@@ -49,6 +49,8 @@ import {
   register,
   requireFinite,
   requireHexColor,
+  requireSchemeColor,
+  requireSchemeShade,
   requireLinkTarget,
   resolveElement,
   resolveGroup,
@@ -284,10 +286,20 @@ register({
     }
     const font = op.font as {
       color?: unknown
+      colorScheme?: unknown
       fontSizePt?: unknown
       fontSizeStep?: unknown
       highlight?: unknown
       letterSpacingPt?: unknown
+    }
+    if (font.colorScheme !== undefined) {
+      requireSchemeColor(font.colorScheme, 'setFont', 'font.colorScheme')
+      if (font.color === undefined) {
+        throw new GuidedError(
+          'op "setFont": "font.colorScheme" needs "font.color" (the resolved #RRGGBB shade) beside it.',
+        )
+      }
+      requireSchemeShade(font.color, 'setFont', 'font.color')
     }
     if (font.color !== undefined) requireHexColor(font.color, 'setFont', 'font.color')
     if (font.highlight != null) requireHexColor(font.highlight, 'setFont', 'font.highlight')
