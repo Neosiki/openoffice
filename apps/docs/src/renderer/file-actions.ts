@@ -72,7 +72,7 @@ import {
 import { labelPlaceholdersInDocx } from './odt-label-docx'
 import { confirmFormatChange } from './components/format-change-bus'
 import { PHASED_APPEND } from './editor/streaming-tail-guard'
-import { docTextLength, docWeight, openTierFor } from './large-document'
+import { docParagraphCount, docTextLength, docWeight, openTierFor } from './large-document'
 import { documentToMarkdown } from './export-markdown'
 import { blocksHaveRevisions } from './editor/revision-view'
 import { docBodyEastAsiaFont, docStyleCss } from './doc-style-css'
@@ -515,7 +515,7 @@ export async function loadFile(
     if (tier === 'refuse') {
       const msg = t('appDocTooLargeBlocks', {
         name: result.name,
-        blocks: parsed.blocks.length,
+        blocks: docParagraphCount(parsed.blocks),
         chars: docTextLength(parsed.blocks),
       })
       ctx.setStatus(msg)
@@ -640,9 +640,9 @@ export async function loadFile(
     const missing = checkMissingFonts(collectDocFonts(parsed))
     // one status line per open: the Read Mode explanation outranks the rest
     if (tier === 'readOnly') {
-      ctx.setStatus(t('appDocLargeReadOnly', { blocks: parsed.blocks.length }))
+      ctx.setStatus(t('appDocLargeReadOnly', { blocks: docParagraphCount(parsed.blocks) }))
     } else if (tier === 'lite') {
-      ctx.setStatus(t('appDocLargeSpellOff', { blocks: parsed.blocks.length }))
+      ctx.setStatus(t('appDocLargeSpellOff', { blocks: docParagraphCount(parsed.blocks) }))
     } else if (missing.length > 0) {
       const names = missing
         .slice(0, 3)
