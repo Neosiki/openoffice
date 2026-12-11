@@ -2772,6 +2772,27 @@ th.cell-rev-del {
   user-select: none;
 }
 
+/* tab mark (genoffice#2809): Word's arrow at the start of each tab's
+   gap. Drawn over the gap, out of flow, so the tab keeps its advance and the
+   line its height; ::before belongs to the tab's leader and wrap break. */
+.show-marks .doc-page .doc-tab {
+  position: relative;
+}
+
+.show-marks .doc-page .doc-tab::after {
+  content: '\2192';
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--docs-paper-mark);
+  opacity: 0.55;
+  font-size: 0.85em;
+  text-indent: 0;
+  white-space: pre;
+  pointer-events: none;
+  user-select: none;
+}
+
 /* multi-column layout (w:cols) */
 .doc-page {
   column-count: var(--page-cols, auto);
@@ -11161,6 +11182,11 @@ body.docs-crop-active
      the canvas with these boxes in the flow. */
   .doc-sectbreak-label {
     visibility: hidden !important;
+  }
+
+  /* the tab mark is out of flow, so it can go entirely */
+  .doc-tab::after {
+    display: none !important;
   }
 
   /* content-control chrome: Word prints the content only, no box or alias tag */
