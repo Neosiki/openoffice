@@ -8,6 +8,7 @@ import { IEditorService } from '@univerjs/docs-ui'
 import { IFormulaEditorManagerService } from '@univerjs/sheets-ui'
 
 import { columnLabel, pickedRangeRef, type PreviewValue } from './function-arguments'
+import { installFormulaPreview, type FormulaPreview } from './function-formula-preview'
 import type { UniverRuntime } from './univer-state'
 
 export interface FunctionTarget {
@@ -29,7 +30,21 @@ export interface FunctionArgumentsHost {
   write(target: FunctionTarget, formula: string): string | null
   evaluate(target: FunctionTarget, expressions: readonly string[]): Promise<PreviewValue[]>
   observeRangePick(target: FunctionTarget, onPick: (ref: string) => void): () => void
+  /** Draw `formula` in the target cell while the dialogs are open (display only); null stops (#3172). */
+  preview(target: FunctionTarget, formula: string | null): void
   cancel(target: FunctionTarget): void
+}
+
+/// One preview interceptor per Univer instance, installed on first use.
+const formulaPreviews = new WeakMap<UniverRuntime, FormulaPreview>()
+
+function formulaPreviewFor(runtime: UniverRuntime): FormulaPreview {
+  let preview = formulaPreviews.get(runtime)
+  if (!preview) {
+    preview = installFormulaPreview(runtime)
+    formulaPreviews.set(runtime, preview)
+  }
+  return preview
 }
 
 function editorTextAndCaret(runtime: UniverRuntime): { text: string; caret: number } | null {
@@ -84,6 +99,7 @@ export function createFunctionArgumentsHost(
       }
     },
     write(target, formula) {
+      this.preview(target, null)
       const workbook = getRuntime()?.univerAPI.getActiveWorkbook()
       const sheet = workbook?.getSheetBySheetId(target.sheetId)
       if (!workbook || !sheet || workbook.getId() !== target.unitId) return notReady()
@@ -145,7 +161,19 @@ export function createFunctionArgumentsHost(
         disposable.dispose()
       }
     },
+    preview(target, formula) {
+      const runtime = getRuntime()
+      if (!runtime) return
+      const preview = formulaPreviewFor(runtime)
+      if (formula === null) preview.clear()
+      else
+        preview.show(
+          { unitId: target.unitId, sheetId: target.sheetId, row: target.row, col: target.col },
+          formula,
+        )
+    },
     cancel(target) {
+      this.preview(target, null)
       if (target.editorText === null) return
       const runtime = getRuntime()
       const workbook = runtime?.univerAPI.getActiveWorkbook()
