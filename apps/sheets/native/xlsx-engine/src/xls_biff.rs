@@ -9,7 +9,7 @@
 
 use std::collections::HashSet;
 use std::fs::File;
-use std::io::Read;
+use std::io::{Cursor, Read, Seek};
 use std::path::Path;
 
 use crate::escher::{self, Blip};
@@ -58,6 +58,20 @@ pub(crate) struct XlsBinary {
 /// stream.
 pub(crate) fn read_xls_binary(source: &Path) -> Option<XlsBinary> {
     let mut container = cfb::CompoundFile::open(File::open(source).ok()?).ok()?;
+    read_xls_binary_from_compound(&mut container)
+}
+
+/// Reads the .xls binary layer from an in-memory container copy (used after
+/// CFB directory-tree repair so styles, widths, drawings, and print setup are
+/// preserved alongside calamine's cells).
+pub(crate) fn read_xls_binary_from_bytes(bytes: &[u8]) -> Option<XlsBinary> {
+    let mut container = cfb::CompoundFile::open(Cursor::new(bytes)).ok()?;
+    read_xls_binary_from_compound(&mut container)
+}
+
+fn read_xls_binary_from_compound<R: Read + Seek>(
+    container: &mut cfb::CompoundFile<R>,
+) -> Option<XlsBinary> {
     let mut stream = ["/Workbook", "/Book"]
         .into_iter()
         .find_map(|name| container.open_stream(name).ok())?;

@@ -1,8 +1,10 @@
 use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use encoding_rs::WINDOWS_1252;
 
+use crate::extract::cfb_repair;
 use crate::protocol::RejectCode;
 
 /// Hard cap per OLE2 stream (and normalized container) read into memory (128 MiB),
@@ -42,12 +44,35 @@ impl OleError {
     }
 }
 
+/// Thin wrapper so `cfb::CompoundFile::open` can take ownership of `R` while
+/// allowing `open_ole` to reclaim `R` on a CFB directory error and fall back to
+/// in-memory repair without double-parsing or buffering normal containers.
+pub struct ReclaimableReader<R>(Arc<Mutex<R>>);
+
+impl<R: Read> Read for ReclaimableReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.0
+            .lock()
+            .map_err(|_| std::io::Error::other("OLE2 reader lock poisoned"))?
+            .read(buf)
+    }
+}
+
+impl<R: Seek> Seek for ReclaimableReader<R> {
+    fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+        self.0
+            .lock()
+            .map_err(|_| std::io::Error::other("OLE2 reader lock poisoned"))?
+            .seek(pos)
+    }
+}
+
 /// Wrapper over `cfb::CompoundFile` that streams directly from the underlying
 /// `Read + Seek` handle on standard containers and falls back to an in-memory
-/// FAT/MiniFAT unused-slot normalization only when a container uses lenient
-/// `0xFFFFFFFE` padding (such as files produced by SheetJS `cfb`).
+/// normalized copy only when a container uses lenient `0xFFFFFFFE` FAT padding
+/// or has a malformed CFB directory sibling tree.
 pub enum OleContainer<R: Read + Seek> {
-    Direct(cfb::CompoundFile<R>),
+    Direct(cfb::CompoundFile<ReclaimableReader<R>>),
     Normalized(cfb::CompoundFile<Cursor<Vec<u8>>>),
 }
 
@@ -302,6 +327,11 @@ pub fn open_ole<R: Read + Seek>(
         if let Ok(true) = needs_fat_free_slot_normalization(&mut reader, file_len as usize) {
             let mut bytes = read_all_capped(&mut reader, MAX_OLE_STREAM_BYTES, cancelled)?;
             if normalize_ole2_free_slots_in_place(&mut bytes) {
+                if let Err(err) = cfb::CompoundFile::open(Cursor::new(bytes.as_slice())) {
+                    if err.to_string().contains("Malformed directory (") {
+                        cfb_repair::repair_directory_tree(&mut bytes);
+                    }
+                }
                 return cfb::CompoundFile::open(Cursor::new(bytes))
                     .map(OleContainer::Normalized)
                     .map_err(|e| OleError::Corrupt(format!("corrupt OLE2 container: {e}")));
@@ -312,9 +342,27 @@ pub fn open_ole<R: Read + Seek>(
     reader
         .seek(SeekFrom::Start(0))
         .map_err(|e| OleError::Io(e.to_string()))?;
-    cfb::CompoundFile::open(reader)
-        .map(OleContainer::Direct)
-        .map_err(|e| OleError::Corrupt(format!("corrupt OLE2 container: {e}")))
+    let shared = Arc::new(Mutex::new(reader));
+    match cfb::CompoundFile::open(ReclaimableReader(Arc::clone(&shared))) {
+        Ok(comp) => Ok(OleContainer::Direct(comp)),
+        Err(err) => {
+            if err.to_string().contains("Malformed directory (")
+                && file_len >= 512
+                && file_len <= MAX_OLE_STREAM_BYTES as u64
+                && let Ok(mutex) = Arc::try_unwrap(shared)
+                && let Ok(mut reclaimed) = mutex.into_inner()
+            {
+                let mut bytes = read_all_capped(&mut reclaimed, MAX_OLE_STREAM_BYTES, cancelled)?;
+                let repaired = cfb_repair::repair_directory_tree(&mut bytes);
+                if repaired {
+                    return cfb::CompoundFile::open(Cursor::new(bytes))
+                        .map(OleContainer::Normalized)
+                        .map_err(|e| OleError::Corrupt(format!("corrupt OLE2 container: {e}")));
+                }
+            }
+            Err(OleError::Corrupt(format!("corrupt OLE2 container: {err}")))
+        }
+    }
 }
 
 /// Peeks only the 512-byte OLE2 header and the last FAT sector to see whether
