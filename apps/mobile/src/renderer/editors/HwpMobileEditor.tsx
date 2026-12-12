@@ -374,6 +374,53 @@ function blurElement(node: unknown): void {
   }
 }
 
+/** Label rhwp-studio puts on its hidden editor input (textarea on Android/PC, contenteditable div on iOS). */
+const STUDIO_INPUT_ARIA_LABEL = '문서 편집 입력'
+
+function findStudioInput(doc: Document): HTMLElement | null {
+  return (
+    doc.querySelector<HTMLElement>(`[aria-label="${STUDIO_INPUT_ARIA_LABEL}"]`) ??
+    doc.querySelector<HTMLElement>(
+      'main > textarea, main > [contenteditable="true"], body > textarea, body > [contenteditable="true"]',
+    )
+  )
+}
+
+/**
+ * Delivers plain text to rhwp-studio's paste listener on its hidden editor input.
+ * Returns true when the editor accepted and handled the paste event.
+ */
+export function dispatchStudioPaste(doc: Document, text: string): boolean {
+  if (!text) return false
+  const input = findStudioInput(doc)
+  const view = doc.defaultView
+  if (!input || !view) return false
+  let event: Event
+  if (view.DataTransfer && view.ClipboardEvent) {
+    const data = new view.DataTransfer()
+    data.setData('text/plain', text)
+    event = new view.ClipboardEvent('paste', {
+      clipboardData: data,
+      bubbles: true,
+      cancelable: true,
+    })
+  } else {
+    event = new view.Event('paste', { bubbles: true, cancelable: true })
+  }
+  if ((event as ClipboardEvent).clipboardData?.getData?.('text/plain') !== text) {
+    Object.defineProperty(event, 'clipboardData', {
+      value: {
+        getData: (type: string) => (type === 'text/plain' ? text : ''),
+        types: ['text/plain'],
+        items: [],
+      },
+      configurable: true,
+    })
+  }
+  input.dispatchEvent(event)
+  return event.defaultPrevented
+}
+
 /** Locks or unlocks text-input elements inside the same-origin rhwp-studio iframe. */
 function syncStudioEditLock(editor: RhwpEditor, interactive: boolean): void {
   try {
@@ -1012,6 +1059,24 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
       },
       [inputGate],
     )
+    const pasteAtCaret = useCallback(
+      async (text: string): Promise<boolean> => {
+        const ed = editorRef.current
+        if (
+          !text ||
+          !ed ||
+          !interactiveEditRef.current ||
+          loadRef.current?.lost ||
+          inputGate.isClosed()
+        ) {
+          return false
+        }
+        const doc = ed.element?.contentDocument
+        if (!doc) return false
+        return dispatchStudioPaste(doc, text)
+      },
+      [inputGate],
+    )
 
     /** The question asked when editing ended, until it is answered. */
     const leftDirtyRef = useRef<Promise<void> | null>(null)
@@ -1591,6 +1656,7 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
           onFormat={runQuickAction}
           onOpenFormatSheet={onOpenFormatSheet}
           formatSheetOpen={formatSheetOpen}
+          onPasteAtCaret={pasteAtCaret}
         />
         <HwpCellSelection
           key={`cell-${frameLoad}`}
