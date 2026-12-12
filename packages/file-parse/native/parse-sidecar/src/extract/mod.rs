@@ -1,3 +1,4 @@
+pub mod cfb_repair;
 pub mod doc;
 pub mod docx;
 pub mod epub;

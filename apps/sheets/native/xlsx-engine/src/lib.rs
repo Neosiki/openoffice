@@ -26,6 +26,7 @@ pub mod stream_patch;
 mod visuals;
 
 mod cell_images;
+mod cfb_repair;
 mod chunks;
 mod escher;
 pub mod external_links;
