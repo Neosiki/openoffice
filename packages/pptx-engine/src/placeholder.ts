@@ -228,7 +228,7 @@ export function parsePlaceholderMap(
   ]
   for (const { node: sp, nvKey, frame } of shapes) {
     const phRaw = asXmlNode(asXmlNode(sp[nvKey])['p:nvPr'])['p:ph']
-    if (!phRaw) continue
+    if (phRaw === undefined) continue
     const ph = asXmlNode(phRaw)
     const type = String(ph['@_type'] ?? 'body')
     const idx = ph['@_idx'] != null ? String(ph['@_idx']) : ''
@@ -335,7 +335,7 @@ function parseLvlPPr(
   if (pPr['a:buNone'] !== undefined) out.bullet = { type: 'none' }
   else if (buChar != null) {
     out.bullet = { type: 'char', char: decodeNumericCharRefs(String(buChar)) }
-  } else if (pPr['a:buAutoNum']) {
+  } else if (pPr['a:buAutoNum'] !== undefined) {
     out.bullet = { type: 'number' }
     const an = asXmlNode(pPr['a:buAutoNum'])
     if (an['@_type'] != null) out.bullet.numType = String(an['@_type'])
@@ -356,8 +356,8 @@ function parseLvlPPr(
     if (buFont) out.bullet.font = buFont
     const buColor = resolveColorNode(pPr['a:buClr'], theme)
     if (buColor) out.bullet.color = buColor
-    const buSz = asXmlNode(pPr['a:buSzPct'])['@_val']
-    if (buSz != null) out.bullet.sizePct = (parseInt(String(buSz), 10) || 0) / 1000
+    const buSzPct = percentPoints(asXmlNode(pPr['a:buSzPct'])['@_val'])
+    if (buSzPct != null) out.bullet.sizePct = buSzPct
     const buSzPts = asXmlNode(pPr['a:buSzPts'])['@_val']
     if (buSzPts != null) out.bullet.sizePt = (parseInt(String(buSzPts), 10) || 0) / 100
   }
