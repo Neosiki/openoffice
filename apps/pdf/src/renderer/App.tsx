@@ -293,6 +293,7 @@ import { buildStamps } from './stamps'
 import type { HeaderFooterConfig, WatermarkConfig } from './stamps'
 import { aiReadOnlyPages, createSearchIndexCache, searchInIndex } from './search'
 import type { SearchIndex, SearchMatch } from './search'
+import { matchCssBounds, matchScrollTarget, rowPageLeft, type PageOffset } from './search-scroll'
 import { mapDocFont, type DocFontStyle } from './doc-font'
 import { groupPageBlocks, reflowOverflows, splitBlockLines, type TextBlock } from './text-block'
 import {
@@ -3555,6 +3556,45 @@ export default function App() {
     [searchAiPages, deleted],
   )
 
+  const matchPageOffset = useCallback(
+    (visIdx: number, origIdx: number, el: HTMLElement): PageOffset => {
+      const pageEl = el.querySelector<HTMLElement>(`.pdf-page[data-page="${origIdx}"]`)
+      if (pageEl) {
+        const pageRect = pageEl.getBoundingClientRect()
+        if (pageRect.width > 0 && pageRect.height > 0) {
+          const elRect = el.getBoundingClientRect()
+          return {
+            left: pageRect.left - (elRect.left + el.clientLeft) + el.scrollLeft,
+            top: pageRect.top - (elRect.top + el.clientTop) + el.scrollTop,
+          }
+        }
+      }
+      const rowIdx = rowOfVis(visIdx)
+      const row = rows[rowIdx] ?? [origIdx]
+      const colIdx = Math.max(0, row.indexOf(origIdx))
+      const rowWidths = row.map((i) => Math.floor(dispSize(i).width * scale))
+      const slots: [number, number] | null = coverWidths && [
+        Math.floor(coverWidths[0] * scale),
+        Math.floor(coverWidths[1] * scale),
+      ]
+      const coverSpacing = slots ? coverRowSpacing(rowWidths, rowIdx, slots, PAGE_GAP) : undefined
+      const extraWidth = bilingual.extraWidth + (noteMarginOn ? NOTE_MARGIN_W + PAGE_GAP : 0)
+      return {
+        left: rowPageLeft({
+          rowWidths,
+          colIdx,
+          coverSpacing,
+          gap: PAGE_GAP,
+          extraWidth,
+          scrollPad: SCROLL_PAD,
+          clientWidth: el.clientWidth,
+        }),
+        top: pageTop(visIdx),
+      }
+    },
+    [rowOfVis, rows, dispSize, scale, coverWidths, bilingual.extraWidth, noteMarginOn, pageTop],
+  )
+
   const gotoMatch = useCallback(
     (idx: number) => {
       const m = activeMatches[idx]
@@ -3562,10 +3602,19 @@ export default function App() {
       if (!m || !el) return
       const visIdx = visList.indexOf(m.pageIndex)
       if (visIdx < 0) return
-      const box = pdfRectToCss(pageGeom(m.pageIndex), m.rects[0] ?? [0, 0, 0, 0], scale)
-      el.scrollTop = Math.max(0, pageTop(visIdx) + box.top - el.clientHeight * 0.35)
+      const box = matchCssBounds(pageGeom(m.pageIndex), m.rects, scale)
+      const next = matchScrollTarget(box, matchPageOffset(visIdx, m.pageIndex, el), {
+        scrollLeft: el.scrollLeft,
+        scrollTop: el.scrollTop,
+        clientWidth: el.clientWidth,
+        clientHeight: el.clientHeight,
+        scrollWidth: el.scrollWidth >= el.clientWidth ? el.scrollWidth : undefined,
+        scrollHeight: el.scrollHeight >= el.clientHeight ? el.scrollHeight : undefined,
+      })
+      if (next.scrollTop !== el.scrollTop) el.scrollTop = next.scrollTop
+      if (next.scrollLeft !== el.scrollLeft) el.scrollLeft = next.scrollLeft
     },
-    [activeMatches, visList, pageGeom, scale, pageTop],
+    [activeMatches, visList, pageGeom, scale, matchPageOffset],
   )
 
   // Scroll to the current match on new results or position changes (unrelated changes like zoom don't re-scroll)
@@ -3580,7 +3629,9 @@ export default function App() {
   const searchStep = (dir: 1 | -1) => {
     const n = activeMatches.length
     if (n === 0) return
-    setSearchCur((searchCurClamped + dir + n) % n)
+    const next = (searchCurClamped + dir + n) % n
+    if (next === searchCurClamped) gotoMatch(next)
+    else setSearchCur(next)
   }
 
   const openSearch = () => {
