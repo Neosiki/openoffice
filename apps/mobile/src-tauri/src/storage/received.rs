@@ -11,6 +11,7 @@ use crate::error::{MobileError, MobileErrorCode, MobileResult};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
+use unicode_normalization::UnicodeNormalization;
 
 pub const RECEIVED_URI_PREFIX: &str = "ieum-received:";
 
@@ -113,11 +114,12 @@ impl ReceivedStore {
     }
 }
 
-/// The last path part of `name`, without characters file systems refuse.
+/// The last path part of `name`, normalized to NFC, without characters file systems refuse,
+/// and clamped within POSIX/APFS `NAME_MAX` bytes while keeping its extension.
 fn safe_name(name: &str) -> String {
     let base = name.rsplit(['/', '\\']).next().unwrap_or(name).trim();
     let cleaned: String = base
-        .chars()
+        .nfc()
         .map(|c| {
             if c.is_control() || ":*?\"<>|".contains(c) {
                 '_'
@@ -129,8 +131,38 @@ fn safe_name(name: &str) -> String {
     if cleaned.is_empty() || cleaned == "." || cleaned == ".." || cleaned == ".writing" {
         "document".to_string()
     } else {
-        cleaned
+        clamp_utf8_file_name(&cleaned, 200)
     }
+}
+
+fn clamp_utf8_file_name(name: &str, max_bytes: usize) -> String {
+    if name.len() <= max_bytes {
+        return name.to_string();
+    }
+    let (stem, ext) = match name.rfind('.') {
+        Some(dot) if dot > 0 => {
+            let candidate_ext = &name[dot..];
+            if candidate_ext.len() <= 32 && candidate_ext.len() < max_bytes {
+                (&name[..dot], candidate_ext)
+            } else {
+                (name, "")
+            }
+        }
+        _ => (name, ""),
+    };
+    let budget = max_bytes.saturating_sub(ext.len()).max(1);
+    let mut kept = String::new();
+    for ch in stem.chars() {
+        if kept.len() + ch.len_utf8() > budget {
+            break;
+        }
+        kept.push(ch);
+    }
+    if kept.is_empty() {
+        kept.push_str("document");
+    }
+    kept.push_str(ext);
+    kept
 }
 
 #[cfg(test)]
@@ -181,5 +213,28 @@ mod tests {
         assert_eq!(store.retain(|id| id == keep.id), 2);
         assert!(store.get(&keep.id).is_some());
         assert!(store.get(&drop.id).is_none());
+    }
+
+    #[test]
+    fn normalizes_macos_nfd_hangul_and_clamps_long_filenames() {
+        use unicode_normalization::UnicodeNormalization;
+
+        let (_dir, store) = store();
+        let nfc = "2026년_매출정산_보고서.xlsx";
+        let nfd: String = nfc.nfd().collect();
+        assert_ne!(nfc.as_bytes(), nfd.as_bytes());
+
+        let from_nfd = store.keep(&nfd, b"xlsx-bytes").unwrap();
+        let from_nfc = store.keep(nfc, b"xlsx-bytes").unwrap();
+        assert_eq!(from_nfd.id, from_nfc.id);
+        assert_eq!(from_nfd.name, nfc);
+
+        // Long NFD Hangul filename (>255 UTF-8 bytes in raw NFD) must clamp safely and keep .xlsx.
+        let long_nfd: String = format!("{}.xlsx", "매출정산보고서".repeat(12)).nfd().collect();
+        assert!(long_nfd.len() > 255);
+        let kept = store.keep(&long_nfd, b"xlsx-bytes").unwrap();
+        assert!(kept.name.len() <= 200);
+        assert!(kept.name.ends_with(".xlsx"));
+        assert!(kept.path.is_file());
     }
 }

@@ -25,6 +25,8 @@ export interface OpenMobileWorkbookInput {
   readonly session: MobileDocSession
   /** UI language passed to the engine as on the desktop (`getUiLang()`). */
   readonly locale: string
+  /** True only for a brand-new unsaved workbook; prevents 0-byte existing files from silently opening blank. */
+  readonly isUntitled?: boolean
   /** A recovery copy (base64 .xlsx) to open instead of the session's file. */
   readonly recoveryBytesBase64?: string
   /**
@@ -93,7 +95,8 @@ export async function openMobileWorkbook(
     lastWorkingCopy = { ...copied, totalMs: Date.now() - started }
     snapshot = { path: copied.path, size: copied.size }
     try {
-      if (copied.size === 0 && ext === 'xlsx') {
+      const isUntitled = input.isUntitled ?? !session.uriHint
+      if (copied.size === 0 && ext === 'xlsx' && isUntitled) {
         // A new, untitled workbook: its session has no bytes yet.
         const { writeBlankWorkbook } = await import('../convert/convertForOpen')
         snapshot = { path: copied.path, size: await writeBlankWorkbook(client, copied.path) }

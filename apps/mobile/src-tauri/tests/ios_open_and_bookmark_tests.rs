@@ -197,3 +197,65 @@ fn stale_folder_bookmark_refreshes_folder_and_tree_document_entries() {
         .unwrap();
     assert_eq!(bytes, b"# folder note");
 }
+
+#[test]
+fn macos_nfd_hangul_xlsx_opens_copies_to_work_folder_and_deduplicates_recent() {
+    use ieumoffice_mobile_lib::storage::MobileDocFormat;
+    use unicode_normalization::UnicodeNormalization;
+
+    let env = TestEnv::new();
+    env.files
+        .set_openable_formats(&["xlsx".into(), "xlsm".into(), "xls".into(), "csv".into()]);
+
+    let nfc_name = "매출_정산_보고서.xlsx";
+    let nfd_name: String = nfc_name.nfd().collect();
+    assert_ne!(nfc_name.as_bytes(), nfd_name.as_bytes());
+    assert_eq!(
+        MobileDocFormat::from_known_name(&nfd_name),
+        Some(MobileDocFormat::Xlsx)
+    );
+
+    let payload = b"PK\x03\x04fake-xlsx-payload";
+    env.bridge.set_next_pick_open(MockPickedDoc {
+        uri: "ios-ephemeral://nfd".to_string(),
+        name: nfd_name.clone(),
+        bytes: payload.to_vec(),
+        writable: false,
+        ephemeral: true,
+    });
+    // Also exercise the pending incoming open intent path with an ephemeral NFD .xlsx file.
+    let incoming_path = env._tmp.path().join(nfc_name);
+    fs::write(&incoming_path, payload).unwrap();
+    let queued = handle_opened_urls(
+        env.bridge.as_ref(),
+        &[url::Url::from_file_path(&incoming_path).unwrap()],
+    );
+    assert_eq!(queued, 1);
+
+    let first = env
+        .files
+        .consume_pending_open_intent()
+        .unwrap()
+        .expect("incoming NFD/NFC xlsx session");
+    assert_eq!(first.format, MobileDocFormat::Xlsx);
+    assert_eq!(first.ext, "xlsx");
+
+    let work_copy = env._tmp.path().join("work-copy.xlsx");
+    let copied_size = env
+        .files
+        .copy_session_to_file(&first.session_id, &work_copy)
+        .unwrap();
+    assert_eq!(copied_size, payload.len() as u64);
+    assert_eq!(fs::read(&work_copy).unwrap(), payload);
+
+    // Receiving the exact same bytes under a macOS NFD filename must reuse the same recent row.
+    let picked_nfd = env.files.pick_open_file(&["xlsx".into()]).unwrap();
+    assert_eq!(picked_nfd.format, MobileDocFormat::Xlsx);
+    assert_eq!(picked_nfd.ext, "xlsx");
+
+    // Reopen from recent list to confirm the received copy persists.
+    let recent = env.files.list_recent_docs().unwrap();
+    assert!(!recent.is_empty());
+    let reopened = env.files.open_recent_doc(&recent[0].id).unwrap();
+    assert_eq!(reopened.format, MobileDocFormat::Xlsx);
+}

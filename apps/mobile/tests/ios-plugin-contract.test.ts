@@ -46,8 +46,44 @@ describe('iOS IeumFilePlugin contracts', () => {
       source.indexOf('private func copyWhileScoped('),
     )
     expect(cacheCopy).toContain('NSFileCoordinator().coordinate(readingItemAt: url')
-    expect(cacheCopy).toContain('copyItem(at: coordinatedUrl, to: dest)')
+    expect(cacheCopy).toContain('streamCoordinatedFile(from: coordinatedUrl, to: dest, maxBytes: nil)')
     expect(source).toContain('copyWhileScoped(url) { copied in')
+  })
+
+  it('allows evicted iCloud Drive items in openPersistentUri and streams copies on a background queue', () => {
+    const openPersistent = source.slice(
+      source.indexOf('public func openPersistentUri('),
+      source.indexOf('private func appLocalFile('),
+    )
+    expect(openPersistent).toContain('.isUbiquitousItemKey')
+    expect(openPersistent).toContain('ubiquitousPlaceholderUrl(for: location.url)')
+    expect(openPersistent).toContain('values?.isWritable')
+
+    const copyUri = source.slice(
+      source.indexOf('public func copyUriToFile('),
+      source.indexOf('public func writeUriFromFile('),
+    )
+    expect(copyUri).toContain('DispatchQueue.global(qos: .userInitiated).async')
+    expect(copyUri).toContain('self.streamCoordinatedFile(')
+    expect(copyUri).toContain('self.isPermissionOrMissingError(err) ? "PERMISSION_DENIED" : "IO_ERROR"')
+    expect(copyUri).not.toContain('copyItem(at: coordinatedUrl, to: dest)')
+
+    const streamHelper = source.slice(
+      source.indexOf('private func streamCoordinatedFile('),
+      source.indexOf('private func isPermissionOrMissingError('),
+    )
+    expect(streamHelper).toContain('FileHandle(forReadingFrom: source)')
+    expect(streamHelper).toContain('URLUbiquitousItemDownloadingStatus.notDownloaded')
+    expect(streamHelper).toContain('CocoaError(.ubiquitousFileUnavailable)')
+  })
+
+  it('normalizes NFD filenames to NFC and bounds UTF-8 byte length in safeFileName', () => {
+    const helper = source.slice(
+      source.indexOf('private func safeFileName('),
+      source.indexOf('private func isInsideAppTemp('),
+    )
+    expect(helper).toContain('precomposedStringWithCanonicalMapping')
+    expect(helper).toContain('clampUtf8FileName(cleaned, maxBytes: 200)')
   })
 
   it('opens an unbookmarked external picker file from an ephemeral cache copy', () => {
