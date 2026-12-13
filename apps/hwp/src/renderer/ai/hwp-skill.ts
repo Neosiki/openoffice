@@ -9669,7 +9669,7 @@ export function createHwpSkill(deps: HwpSkillDeps): HwpSkill {
         let edit: ReturnType<FormReviewRun['beginEdit']> | undefined
         try {
           const actual = withDoubledEscapesUndone(call)
-          edit = tool.edits ? reviewRun?.beginEdit(actual) : null
+          edit = tool.edits ? reviewRun?.beginEdit(actual, selection) : null
           const baseline = edit ? await edit.baseline : null
           if (tool.edits && cutAtStart === 'unmeasured') {
             cutAtStart = baseline?.layoutComplete
@@ -9677,6 +9677,7 @@ export function createHwpSkill(deps: HwpSkillDeps): HwpSkill {
               : ((await cutCellsNow())?.length ?? 'unknown')
           }
           if (edit?.before) await edit.before
+          if (edit?.slots) await edit.slots
           const pagesBefore = tool.edits ? await pagesNow() : null
           const digestBefore = tool.edits ? await digestNow() : null
           tallerRows = []

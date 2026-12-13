@@ -58,6 +58,16 @@ function setup(initial = '신청인 ○○○') {
     replaceAllText: vi.fn(async (find: string, value: string) =>
       write(doc.text.replaceAll(find, value)),
     ),
+    replaceSelection: vi.fn(async (segments: { text: string }[], paragraphs: string[]) => ({
+      ...write(doc.text.replace(segments[0].text, paragraphs.join('\n'))),
+      segments: paragraphs.map((text, para) => ({
+        text,
+        para,
+        sec: 0,
+        offset: 0,
+        length: text.length,
+      })),
+    })),
     fillField: vi.fn(async (_field: number, value: string) => write(value)),
     checkBoxes: vi.fn(async () => write('☑')),
     fillCells: vi.fn(async (_table: number, cells: { text: string }[]) => write(cells[0].text)),
@@ -68,7 +78,7 @@ function setup(initial = '신청인 ○○○') {
   }
   const port = bridge as unknown as AgentBridge
   const session = createFormReviewSession(port)
-  const { beginRun, skill } = createHwpSkill({
+  const { beginRun, skill, setSelection } = createHwpSkill({
     bridge: port,
     formReview: session,
     label: (key) => key,
@@ -77,7 +87,17 @@ function setup(initial = '신청인 ○○○') {
   })
   const call = (name: string, input: Record<string, unknown>) =>
     skill.executeTool({ name, id: 'test', input })
-  return { session, doc, read, bridge, baseline, call, begin: () => beginRun()!, skill }
+  return {
+    session,
+    doc,
+    read,
+    bridge,
+    baseline,
+    call,
+    begin: () => beginRun()!,
+    skill,
+    setSelection,
+  }
 }
 
 describe('one form review per writing request', () => {
@@ -203,6 +223,48 @@ describe('one form review per writing request', () => {
     await run.finish(false)
     expect(read).toHaveBeenCalledTimes(1)
   })
+  it.each(['', '□□', ' - ', '   '])(
+    'does not mistake existing words between repeated marks for an answer when replacing all with %s',
+    async (replace) => {
+      const { call, read, begin } = setup('작성자 ○○○ 님과 ○○○ 님')
+      const run = begin()
+      await call('replace_all', { find: '○○○', replace })
+      await run.finish()
+      expect(read).not.toHaveBeenCalled()
+    },
+  )
+  it.each([
+    ['담당자 ○○○ / 부서 ○○○ / 주소 ○○○', '담당자 김가람 / 부서 ○○○ / 주소 서울', 1],
+    ['작성자 ○○○ 님과 ○○○ 님', '작성자  님과  님', 0],
+    ['작성자 ○○○ 님과 ○○○ 님', '작성자 □□ 님과 □□ 님', 0],
+  ])(
+    'isolates the individual answer positions in a long replacement %s',
+    async (find, replace, count) => {
+      const { call, read, begin } = setup(find)
+      const run = begin()
+      await call('replace_text', { find, replace })
+      await run.finish()
+      expect(read).toHaveBeenCalledTimes(count)
+    },
+  )
+  it.each([
+    ['기존 문장', ['첫 문장', '둘째 문장'], 0],
+    ['이름 ○○○', ['이름 김가람', '둘째 문장'], 1],
+  ])(
+    'only checks the selected paragraphs, not a shifted paragraph after %s',
+    async (text, paragraphs, count) => {
+      const { setSelection, begin, call, read } = setup(text + '\n성명 ○○○')
+      setSelection({
+        segments: [{ sec: 0, para: 0, offset: 0, length: text.length, text }],
+        inTable: false,
+        contiguous: true,
+      })
+      const run = begin()
+      expect((await call('replace_selection', { paragraphs })).mutated).toBe(true)
+      await run.finish()
+      expect(read).toHaveBeenCalledTimes(count)
+    },
+  )
   it('detects a response past the summary limit and ignores a placeholder outside the changed text', async () => {
     const prefix = '행사 안내'.repeat(2000)
     const { read, call, begin } = setup(prefix + '\n주소 ○○')
@@ -294,6 +356,62 @@ describe('one form review per writing request', () => {
     doc.revision++
     await second.finish(true)
     expect(read).toHaveBeenCalledTimes(1)
+  })
+  it('does not promote an unchanged answer next to a removed answer into a fresh round', async () => {
+    const { bridge, doc, call, begin, read } = setup('가람/서울')
+    Object.assign(bridge, {
+      readTable: async () => ({
+        ok: true,
+        cells: doc.text.split('/').map((text, index) => ({ text, row: 1, col: index + 1 })),
+      }),
+    })
+    bridge.fillCells.mockImplementationOnce(async (table, cells) => {
+      doc.text = cells.map((c) => c.text).join('/')
+      doc.revision++
+      return {
+        ok: true,
+        count: 2,
+        table,
+        name: '',
+        inTable: true,
+        place: { sec: 0, para: 0, offset: 0, length: 1 },
+      }
+    })
+    const run = begin()
+    await call('fill_cells', {
+      table: 1,
+      overwrite: true,
+      cells: [
+        { row: 1, col: 1, text: '가람' },
+        { row: 1, col: 2, text: '' },
+      ],
+    })
+    await run.finish()
+    expect(read).not.toHaveBeenCalled()
+  })
+  it('does not review reverted answers even though a spelling correction remains on the same line', async () => {
+    const { call, begin, read } = setup('교정전 / 신청인 ○○○')
+    const run = begin()
+    await call('replace_text', { find: '교정전', replace: '교정 후' })
+    await call('replace_text', { find: '신청인 ○○○', replace: '신청인 가람' })
+    await call('replace_text', { find: '신청인 가람', replace: '신청인 ○○○' })
+    await run.finish(true)
+    expect(read).not.toHaveBeenCalled()
+  })
+  it('retains the active round after an interrupted field edit gets restored, with unrelated edits still present', async () => {
+    const { call, begin, bridge, doc, session, read } = setup('어제')
+    const first = begin()
+    await call('fill_field', { field: 1, value: '이전 값' })
+    await first.finish()
+    Object.assign(bridge, { listFields: async () => [{ field: 1, value: doc.text }] })
+    const run = begin()
+    await call('replace_text', { find: '이전 값', replace: '교정 후' })
+    await call('fill_field', { field: 1, value: '대리' })
+    await call('fill_field', { field: 1, value: '교정 후' })
+    await run.finish(true)
+    expect(read).toHaveBeenCalledTimes(1)
+    await session.scan()
+    expect(read.mock.calls[1][0].roundId).toBe(first.id)
   })
   it('keeps the independent clipping check for a partial layout and never reuses a stale completed result', async () => {
     const { bridge, call, session, read, begin, baseline, skill } = setup()

@@ -4,6 +4,7 @@ import type {
   AgentFormReviewBaseline,
   AgentFormReviewIdentity,
   AgentFormReviewOptions,
+  AgentSegment,
 } from '../../../studio-plugin/agent-plugin.mjs'
 import type { AgentBridge } from '../ai/agent-bridge'
 
@@ -13,6 +14,8 @@ type Port = Pick<
   | 'formReviewBaseline'
   | 'reviewForm'
   | 'readText'
+  | 'readTable'
+  | 'listFields'
   | 'foreignChanges'
   | 'documentDigest'
 >
@@ -36,7 +39,7 @@ const blankMark = /^\s*[○◯〇□]\s*$/u
 
 /** A replacement can span the label as well as the value. Only the changed
  * portion can supply a value. A preserved placeholder next to a typo cannot. */
-function answered(before: string, after: string, previous: string) {
+function answeredSlot(before: string, after: string, previous: string) {
   if (before === after) return false
   let start = 0
   while (start < before.length && before[start] === after[start]) start++
@@ -60,26 +63,140 @@ function answered(before: string, after: string, previous: string) {
   return false
 }
 
-function filledBody(call: AgentToolCall, before: string, after: string) {
+// Split on preserved text between slots, so a conjunction between two removed
+// placeholders cannot be mistaken for a new answer (or hide one either side).
+function answered(before: string, after: string, previous: string) {
+  if (before === after) return false
+  let left = 0,
+    right = 0,
+    last = -1
+  for (const hit of before.matchAll(marker)) {
+    if (last >= 0) {
+      const middle = before.slice(last, hit.index)
+      if (middle.trim()) {
+        const at = after.indexOf(middle, right)
+        if (at >= 0) {
+          if (answeredSlot(before.slice(left, last), after.slice(right, at), previous)) return true
+          left = last
+          right = at
+        }
+      }
+    }
+    last = hit.index + hit[0].length
+  }
+  return answeredSlot(before.slice(left), after.slice(right), previous)
+}
+
+interface BodyAnswer {
+  original: string
+  previous: string
+}
+function rememberBody(
+  answers: Map<number, BodyAnswer>,
+  call: AgentToolCall,
+  before: string,
+  after: string,
+  selection: AgentSegment[] | null,
+) {
   const old = before.split(/\r?\n/)
   const next = after.split(/\r?\n/)
-  if (call.name === 'insert_paragraphs' && next.length !== old.length) return false
-  const find = call.input.find
-  return old.some((line, i) => {
-    if (typeof find === 'string' && !line.includes(find)) return false
-    return answered(line, next[i] ?? '', old[i - 1] ?? '')
+  if (call.name === 'insert_paragraphs' && next.length !== old.length) return
+  const { find, replace, paragraphs, first } = call.input
+  if (typeof replace === 'string' && !hasValue(replace)) return
+  const add = (i: number, original: string, value: string, previous: string) => {
+    if (answered(original, value, previous) && !answers.has(i))
+      answers.set(i, { original, previous })
+  }
+  if (call.name === 'replace_selection') {
+    if (!selection || !Array.isArray(paragraphs)) return
+    const start = typeof first === 'number' ? first - 1 : 0
+    const selected = selection.slice(start, start + paragraphs.length)
+    selected.forEach((s, index) => {
+      const original = old[s.para]
+      const prefix = original ? Array.from(original).slice(0, s.offset).join('') : ''
+      if (typeof paragraphs[index] === 'string')
+        add(s.para, prefix + s.text, prefix + paragraphs[index], old[s.para - 1] ?? '')
+    })
+    return
+  }
+  old.forEach((line, i) => {
+    const current = next[i] ?? ''
+    if (line === current) return
+    if (typeof find === 'string' && typeof replace === 'string') {
+      // A replace-all is a sequence of individual substitutions. Nothing
+      // outside an actual match is new content.
+      if (!find || !line.includes(find)) return
+      if (call.name === 'replace_all' && line.replaceAll(find, () => replace) === current) {
+        for (
+          let start = line.indexOf(find);
+          start !== -1;
+          start = line.indexOf(find, start + find.length)
+        ) {
+          const single = line.slice(0, start) + replace + line.slice(start + find.length)
+          if (answered(line, single, old[i - 1] ?? '')) {
+            if (!answers.has(i)) answers.set(i, { original: line, previous: old[i - 1] ?? '' })
+            return
+          }
+        }
+        return
+      }
+    }
+    add(i, line, current, old[i - 1] ?? '')
   })
 }
-function formTool(call: AgentToolCall) {
-  if (call.name === 'check_boxes') return true
-  if (call.name === 'fill_field')
-    return typeof call.input.value === 'string' && !!call.input.value.trim()
-  if (call.name === 'fill_cells' && Array.isArray(call.input.cells))
-    return call.input.cells.some((cell) => typeof cell?.text === 'string' && cell.text.trim())
-  return false
+type FormTarget =
+  { field: number } | { table: number; cells: { row: number; col: number }[]; choices: boolean }
+function formTarget({ name, input }: AgentToolCall): FormTarget | null {
+  if (
+    name === 'fill_field' &&
+    typeof input.field === 'number' &&
+    typeof input.value === 'string' &&
+    input.value.trim()
+  )
+    return { field: input.field }
+  const choices = name === 'check_boxes'
+  if (
+    (!choices && name !== 'fill_cells') ||
+    !Array.isArray(input.cells) ||
+    typeof input.table !== 'number'
+  )
+    return null
+  const cells = input.cells
+    .filter((c) => c && (choices || (typeof c.text === 'string' && c.text.trim())))
+    .map(({ row, col }) => ({ row, col }))
+  return cells.length ? { table: input.table, cells, choices } : null
 }
 
 const bodyTools = new Set(['replace_text', 'replace_all', 'replace_selection', 'insert_paragraphs'])
+type FormValues = Map<string, string>
+async function formValues(bridge: Port, target: FormTarget) {
+  const values: FormValues = new Map()
+  if ('field' in target) {
+    const { field } = target
+    const entry = (await bridge.listFields()).find((f) => f.field === field)
+    if (entry) values.set('f' + field, entry.value)
+  } else {
+    const { table, cells } = target
+    const wanted = new Set(cells.map((c) => c.row + '/' + c.col))
+    let from = Math.min(...cells.map((c) => c.row))
+    while (Number.isInteger(from) && wanted.size) {
+      const part = await bridge.readTable(table, from)
+      if (!part.ok) break
+      for (const c of part.cells) {
+        const key = c.row + '/' + c.col
+        if (wanted.delete(key))
+          values.set(
+            't' + table + '/' + key,
+            target.choices ? JSON.stringify([c.text, c.box]) : c.text,
+          )
+      }
+      if (!part.nextRow || part.nextRow <= from) break
+      from = part.nextRow
+    }
+    if (wanted.size) return null
+  }
+  return values.size ? values : null
+}
 async function optional<T>(read: () => Promise<T>): Promise<T | null> {
   try {
     return (await read()) ?? null
@@ -214,13 +331,16 @@ export function createFormReviewSession(bridge: Port) {
     const original = identity()
     const beforeForeign = foreign()
     let baseline: Promise<AgentFormReviewBaseline | null> | undefined
-    let changed = false
+    const answers = new Map<number, BodyAnswer>()
+    const values: FormValues = new Map()
+    const recheck: FormTarget[] = []
+    let unmeasured = false
     let digestStart: string | null | undefined
     let digestEnd: string | null = null
     const pending = new Set<Promise<void>>()
     let finishing: Promise<void> | undefined
 
-    function beginEdit(call: AgentToolCall) {
+    function beginEdit(call: AgentToolCall, selection: AgentSegment[] | null) {
       if (liveRun !== id || finishing) return null
       let complete!: () => void
       const done = new Promise<void>((resolve) => {
@@ -230,25 +350,32 @@ export function createFormReviewSession(bridge: Port) {
       baseline ??= optional(() => bridge.formReviewBaseline())
       // This read lives only for this call. The display summary may omit the
       // marker or stop before the affected occurrence of a replace-all.
-      const before = !changed && bodyTools.has(call.name) ? optional(() => bridge.readText()) : null
+      const before = bodyTools.has(call.name) ? optional(() => bridge.readText()) : null
+      const target = formTarget(call)
+      const slots = target ? optional(() => formValues(bridge, target)) : null
       return {
         baseline,
         before,
+        slots,
         async mutated(from: string | null, to: string | null) {
           if (liveRun !== id) return
           invalidate()
           if (digestStart === undefined) digestStart = from
           digestEnd = to
-          if (changed) return
-          if (formTool(call)) {
-            changed = true
+          if (slots && target) {
+            const saved = await slots
+            if (!saved) unmeasured = true
+            else {
+              for (const [key, v] of saved) if (!values.has(key)) values.set(key, v)
+              recheck.push(target)
+            }
             return
           }
           if (!before) return
           const old = await before
           if (old === null) return
           const after = await optional(() => bridge.readText())
-          if (after !== null && filledBody(call, old, after)) changed = true
+          if (after !== null) rememberBody(answers, call, old, after, selection)
         },
         close() {
           pending.delete(done)
@@ -260,6 +387,22 @@ export function createFormReviewSession(bridge: Port) {
       }
     }
 
+    async function remaining() {
+      if (unmeasured) return true
+      if (answers.size) {
+        const text = await optional(() => bridge.readText())
+        if (text === null) return true
+        const lines = text.split(/\r?\n/)
+        for (const [i, slot] of answers)
+          if (answered(slot.original, lines[i] ?? '', slot.previous)) return true
+      }
+      for (const target of recheck) {
+        const now = await optional(() => formValues(bridge, target))
+        if (!now) return true
+        for (const [key, v] of now) if (v.trim() && values.get(key) !== v) return true
+      }
+      return false
+    }
     async function end(interrupted: boolean) {
       await Promise.all(pending)
       if (liveRun !== id) return
@@ -267,6 +410,10 @@ export function createFormReviewSession(bridge: Port) {
       const initial = await baseline
       baseline = undefined
       const from = start ?? initial
+      const changed = (!interrupted && answers.size > 0) || (await remaining())
+      answers.clear()
+      values.clear()
+      recheck.length = 0
       const finalDigest =
         changed && interrupted && digestStart != null
           ? await optional(() => bridge.documentDigest())
