@@ -62,6 +62,27 @@ export function realizedPath(abs: string): string {
   return tail.length ? join(real, ...tail) : real
 }
 
+/**
+ * Default filesystems on these platforms resolve paths case-insensitively
+ * (NTFS on win32, APFS/HFS+ on darwin), so a path that differs from another
+ * only in case is still the same file there. A case-sensitive mount on one
+ * of these platforms (exFAT formatted case-sensitive, a Linux volume shared
+ * over SMB, etc.) is the rarer case and is not detected here.
+ */
+const CASE_INSENSITIVE_PLATFORMS = new Set(['win32', 'darwin'])
+
+/**
+ * Whether two paths name the same file, comparing after resolving symlinks and
+ * (on platforms whose default filesystem ignores case) folding case. Used to
+ * refuse an output path that would silently overwrite its own input.
+ */
+export function sameRealPath(a: string, b: string): boolean {
+  const [x, y] = [realizedPath(a), realizedPath(b)]
+  return CASE_INSENSITIVE_PLATFORMS.has(process.platform)
+    ? x.toLowerCase() === y.toLowerCase()
+    : x === y
+}
+
 export function isInside(root: string, path: string): boolean {
   const rel = relative(root, path)
   // a name that merely starts with ".." (e.g. "..hidden") is still inside

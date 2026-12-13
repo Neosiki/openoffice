@@ -35,7 +35,7 @@ import {
 import type { JobRecordInput, ResultStore } from '../../../pdf-structure/src/store'
 import { flagBool, flagString, type ParsedArgs } from '../args'
 import { resultStore } from '../formats/pdf-structure'
-import { readInput, realizedPath, resolveOutput, writeOutput } from '../fs'
+import { readInput, resolveOutput, sameRealPath, writeOutput } from '../fs'
 import { askPdfModel } from '../pdf-ai'
 import { trackBackgroundJob } from '../pdf-jobs'
 import type { CommandContext } from '../registry'
@@ -161,11 +161,6 @@ function outputPaths(
   return paths
 }
 
-function sameFile(a: string, b: string): boolean {
-  const [x, y] = [realizedPath(a), realizedPath(b)]
-  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y
-}
-
 /** The saved book, or the refusal of a file that cannot be translated. */
 async function openBook(bytes: Uint8Array): Promise<EpubBook> {
   const opened = await openEpub(bytes)
@@ -249,7 +244,7 @@ export async function epubTranslate(
       })
       resolved = resolve(ctx.cwd, target)
     }
-    if (sameFile(resolved, path)) {
+    if (sameRealPath(resolved, path)) {
       throw new CliError(
         EXIT.usage,
         `output path must differ from the input: ${resolved}`,

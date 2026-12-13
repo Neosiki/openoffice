@@ -38,7 +38,7 @@ import {
   resultStore,
   withStoredReadings,
 } from '../formats/pdf-structure'
-import { readInput, realizedPath, resolveOutput } from '../fs'
+import { readInput, resolveOutput, sameRealPath } from '../fs'
 import { askPdfModel } from '../pdf-ai'
 import { trackBackgroundJob } from '../pdf-jobs'
 import type { CommandContext } from '../registry'
@@ -111,11 +111,6 @@ function outputPaths(
   return paths
 }
 
-function sameFile(a: string, b: string): boolean {
-  const [x, y] = [realizedPath(a), realizedPath(b)]
-  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y
-}
-
 export async function pdfTranslate(
   path: string,
   args: ParsedArgs,
@@ -179,7 +174,7 @@ export async function pdfTranslate(
       })
       resolved = resolve(ctx.cwd, target!)
     }
-    if (sameFile(resolved, path)) {
+    if (sameRealPath(resolved, path)) {
       throw new CliError(
         EXIT.usage,
         `output path must differ from the input: ${resolved}`,
