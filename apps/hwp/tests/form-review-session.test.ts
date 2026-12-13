@@ -128,6 +128,50 @@ async function setupEngine() {
   return { doc, plugin, app, session }
 }
 describe('one form review per writing request', () => {
+  describe.each([false, true])(
+    'paragraph changes after a body answer (interrupted %s)',
+    (interrupted) => {
+      it.each([
+        ['insert before', true],
+        ['delete before', true],
+        ['delete answer', false],
+        ['restore moved answer', false],
+      ] as const)('%s', async (action, keep) => {
+        const { doc, plugin, app, session } = await setupEngine()
+        try {
+          for (const [para, text] of ['문서', '안내', '신청인 ○○○', '처리 절차 안내'].entries()) {
+            if (para) doc.splitParagraph(0, para - 1, doc.getLogicalLength(0, para - 1))
+            doc.insertText(0, para, 0, text)
+          }
+          const run = app.beginRun()!
+          const edit = async (name: string, input: Record<string, unknown>) => {
+            expect((await app.skill.executeTool({ id: name, name, input })).mutated).toBe(true)
+          }
+          await edit('replace_text', { find: '○○○', replace: '김가람' })
+          if (action === 'insert before' || action === 'restore moved answer') {
+            await edit('insert_paragraphs', {
+              anchor: '신청인',
+              where: 'before',
+              paragraphs: action === 'insert before' ? [''] : ['접수 자료', '작성일'],
+            })
+            if (action === 'restore moved answer')
+              await edit('replace_text', { find: '김가람', replace: '○○○' })
+          } else
+            await edit('delete_paragraph', {
+              find: action === 'delete before' ? '안내' : '신청인',
+              occurrence: 1,
+            })
+          expect(plugin.readText().includes('신청인 김가람')).toBe(keep)
+          await run.finish(interrupted)
+          if (keep)
+            expect(session.getSnapshot().review).toMatchObject({ roundId: run.id, interrupted })
+          else expect(session.getSnapshot().review).toBeNull()
+        } finally {
+          doc.free()
+        }
+      })
+    },
+  )
   it('sees a changed answer past the table preview without exposing the tail to the tool', async () => {
     const { doc, plugin, app, session } = await setupEngine()
     try {

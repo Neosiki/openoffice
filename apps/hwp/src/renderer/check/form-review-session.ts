@@ -91,6 +91,29 @@ interface BodyAnswer {
   original: string
   previous: string
 }
+
+/** A paragraph edit replaces one consecutive slice. Carry the unchanged
+ * suffix with it, and drop deleted slots instead of reading their neighbours
+ * as answers. No copy of the document survives the tool call. */
+function moveAnswers(answers: Map<number, BodyAnswer>, before: string[], after: string[]) {
+  if (!answers.size || before.length === after.length) return
+  let first = 0
+  while (first < before.length && before[first] === after[first]) first++
+  let end = before.length,
+    next = after.length
+  while (end > first && next > first && before[end - 1] === after[next - 1]) {
+    end--
+    next--
+  }
+  const shifted = new Map<number, BodyAnswer>()
+  for (const [line, answer] of answers) {
+    if (line < first) continue
+    answers.delete(line)
+    if (line >= end) shifted.set(line + next - end, answer)
+  }
+  for (const [line, answer] of shifted) answers.set(line, answer)
+}
+
 function rememberBody(
   answers: Map<number, BodyAnswer>,
   call: AgentToolCall,
@@ -100,6 +123,8 @@ function rememberBody(
 ) {
   const old = before.split(/\r?\n/)
   const next = after.split(/\r?\n/)
+  moveAnswers(answers, old, next)
+  if (call.name === 'delete_paragraph') return
   if (call.name === 'insert_paragraphs' && next.length !== old.length) return
   const { find, replace, paragraphs, first } = call.input
   if (typeof replace === 'string' && !hasValue(replace)) return
@@ -355,7 +380,10 @@ export function createFormReviewSession(bridge: Port) {
       baseline ??= optional(() => bridge.formReviewBaseline())
       // This read lives only for this call. The display summary may omit the
       // marker or stop before the affected occurrence of a replace-all.
-      const before = bodyTools.has(call.name) ? optional(() => bridge.readText()) : null
+      const before =
+        bodyTools.has(call.name) || (answers.size > 0 && call.name === 'delete_paragraph')
+          ? optional(() => bridge.readText())
+          : null
       const target = formTarget(call)
       const slots = target ? optional(() => formValues(bridge, target)) : null
       return {
