@@ -805,7 +805,14 @@ function showPlace(services, place) {
     cursor.setAnchor()
     cursor.moveTo({ ...start, charOffset: offset + place.length })
   }
-  if (input.updateCaret) input.updateCaret()
+  if (place.reviewOnly) {
+    // The normal refresh activates a click-here guide and emits document-changed.
+    // A review visit only paints the caret and reveals its current rectangle.
+    const rect = cursor.getRect()
+    if (!rect) return false
+    input.updateCaretNoScroll()
+    input.scrollCaretIntoView(rect)
+  } else if (input.updateCaret) input.updateCaret()
   return true
 }
 
@@ -9946,7 +9953,7 @@ export const agentPlugin = {
           : Number.isInteger(request.changeIndex) && report.changes[request.changeIndex]
       if (!item) return { status: 'stale' }
       const { place, page } = item.target ?? {}
-      if (place && api.reveal(place).ok) return { status: 'shown' }
+      if (place && api.reveal({ ...place, reviewOnly: true }).ok) return { status: 'shown' }
       if (Number.isInteger(page) && page > 0 && page <= report.pages.after) {
         try {
           shown = false
