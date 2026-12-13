@@ -96,13 +96,13 @@ test('switches rule sets, tidies pages, checks placeholders, and cycles AI priva
     await hwp.keyboard.press('Control+z')
     await expect(panel.locator('.doc-check-failed')).toHaveCount(0)
 
-    // Run form placeholder guard check
-    await panel.getByRole('button', { name: 'Check placeholders', exact: true }).click()
-    await expect(
-      panel
-        .locator('.doc-check-note')
-        .filter({ hasText: /leftover placeholders|No leftover placeholders/ }),
-    ).toBeVisible({ timeout: 30_000 })
+    // The form review now includes the original placeholder scan.
+    const form = panel.locator('.form-review')
+    await form.getByRole('button', { name: 'Form check', exact: true }).click()
+    await expect(form.getByRole('status')).toContainText(/Items to review|Nothing to review/)
+    const coverage = form.locator('details[data-group="coverage"]')
+    await expect(coverage).toContainText('Body text · Checked')
+    await expect(coverage).toContainText('Tables · Checked')
 
     // Verify AI privacy shield opt-in toggle cycles Off -> Standard -> Strict -> Off
     const aiDock = hwp.locator('.ai-dock')
