@@ -100,6 +100,8 @@ const METHODS = [
   'formReviewIdentity',
   'formReviewBaseline',
   'reviewForm',
+  'revealFormReview',
+  'applyFormRepair',
   'checkFormGuard',
   'setColumns',
   'insertBreak',

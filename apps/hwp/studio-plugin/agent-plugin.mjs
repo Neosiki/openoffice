@@ -8982,7 +8982,13 @@ export const agentPlugin = {
         label: 'Show a change',
         execute: (services, place) => {
           try {
-            shown = showPlace(services, place)
+            if (Number.isInteger(place?.page)) {
+              const scroll = services?.getInputHandler?.()?.virtualScroll
+              const viewport = globalThis.document?.querySelector('#scroll-container')
+              const top = scroll?.getPageOffset(place.page - 1)
+              shown = !!viewport && Number.isFinite(top)
+              if (shown) viewport.scrollTop = top
+            } else shown = showPlace(services, place)
           } catch {
             // a place that is no longer there (the change was undone) is not an error
             shown = false
@@ -9906,6 +9912,139 @@ export const agentPlugin = {
       if (options?.memoPolicy !== undefined) tx.memoPolicy = options.memoPolicy
       if (options?.approvedMemoIds !== undefined) tx.approvedMemoIds = options.approvedMemoIds
       return tx
+    }
+
+    const readReview = (doc, options) =>
+      withPrintWidths(doc, screenFonts(), () =>
+        reviewForm(doc, reviewHelpers(doc), formReviewIdentity(), options),
+      )
+
+    // Only the last scan can name a destination. The caller never supplies an address
+    // or an overwrite flag, and a tab reopened on the same file gets a new identity.
+    const currentReview = (request) => {
+      const report = issuedFormReview
+      if (
+        !report ||
+        (report.state !== 'ready' && report.state !== 'partial') ||
+        request?.documentId !== documentId ||
+        report.documentId !== documentId ||
+        request.revision !== revision ||
+        report.revision !== revision ||
+        request.roundId !== report.roundId ||
+        request.scanId !== report.scanId
+      )
+        return null
+      return report
+    }
+
+    const revealFormReview = (request) => {
+      const report = currentReview(request)
+      if (!report) return { status: 'stale' }
+      const item =
+        typeof request.issueId === 'string'
+          ? report.issues.find((issue) => issue.id === request.issueId)
+          : Number.isInteger(request.changeIndex) && report.changes[request.changeIndex]
+      if (!item) return { status: 'stale' }
+      const { place, page } = item.target ?? {}
+      if (place && api.reveal(place).ok) return { status: 'shown' }
+      if (Number.isInteger(page) && page > 0 && page <= report.pages.after) {
+        try {
+          shown = false
+          host.automation.execute(REVEAL_COMMAND, { page })
+          if (shown) return { status: 'shown' }
+        } catch {
+          // The editor may no longer have a viewport.
+        }
+      }
+      return { status: 'unavailable' }
+    }
+
+    const repairCheck = Symbol('reviewed slot')
+    const applyFormRepair = (request) => {
+      const report = currentReview(request)
+      const issue = report?.issues.find((item) => item.id === request.issueId)
+      if (!issue) return { status: 'stale', reason: 'changed' }
+      const { kind, field, table, row, col } = issue.target
+      if (!issue.editable || (kind !== 'cell' && kind !== 'field')) {
+        return { status: 'blocked', reason: 'protected' }
+      }
+      const { value } = request
+      if (typeof value !== 'string' || !value.trim()) return { status: 'invalid', reason: 'empty' }
+
+      // Re-evaluate eligibility inside the existing fill transaction. A missed edit
+      // event must not turn a review of a blank into permission to replace a value.
+      const beforeEdit = (doc) => {
+        if (currentReview(request) !== report) throw fail('CHANGED', 'the review has expired')
+        const fresh = readReview(doc, {
+          source: report.source,
+          roundId: report.roundId,
+          scanId: report.scanId,
+        })
+        const match = fresh.issues.find(
+          (item) =>
+            item.target.kind === kind &&
+            item.target.field === field &&
+            item.target.table === table &&
+            item.target.row === row &&
+            item.target.col === col &&
+            JSON.stringify(item.target.place) === JSON.stringify(issue.target.place),
+        )
+        if (!match || match.label !== issue.label || currentReview(request) !== report) {
+          throw fail('CHANGED', 'the reviewed slot has changed')
+        }
+        if (!match.editable) throw fail('REPAIR_BLOCKED', 'editing is no longer allowed')
+        if (kind === 'field') {
+          const expected = formFieldsOf(doc).map((item) => item.value)
+          expected[field - 1] = value
+          const controls = objectsOf(doc).controls
+          return () => {
+            const values = formFieldsOf(doc).map((item) => item.value)
+            if (
+              objectsOf(doc).controls !== controls ||
+              JSON.stringify(values) !== JSON.stringify(expected)
+            )
+              throw fail('REPAIR_BLOCKED', 'a field or object changed unexpectedly')
+          }
+        }
+      }
+
+      // The write plan resolves ordinals again. A skipped table or field must not
+      // transfer the permission to its neighbour after the eligibility check.
+      const verifyPlace = (place) => {
+        if (
+          !place ||
+          !issue.target.place ||
+          placeKey(place) !== placeKey(issue.target.place) ||
+          currentReview(request) !== report
+        ) {
+          throw fail('CHANGED', 'the resolved form target has changed')
+        }
+      }
+
+      try {
+        const options = { foreign: true, [repairCheck]: { beforeEdit, verifyPlace } }
+        const result =
+          kind === 'field'
+            ? api.fillField(field, value, options)
+            : api.fillCells(table, [{ row, col, text: value }], false, options)
+        if (!result.ok) {
+          if (
+            ['occupied', 'no_such_cell', 'no_such_table', 'no_such_field'].includes(result.reason)
+          )
+            return { status: 'stale', reason: 'changed' }
+          return { status: 'blocked', reason: 'protected' }
+        }
+        issuedFormReview = null
+        return { status: 'applied' }
+      } catch (error) {
+        if (error?.code === 'BAD_ARGUMENT') return { status: 'invalid', reason: 'format' }
+        if (error?.code === 'CHANGED') return { status: 'stale', reason: 'changed' }
+        if (error?.code === 'MEMO_LOCKED') return { status: 'blocked', reason: 'locked' }
+        if (['REPAIR_BLOCKED', 'HAS_OBJECTS', 'AMBIGUOUS_FIELD'].includes(error?.code))
+          return { status: 'blocked', reason: 'protected' }
+        // Engine errors can contain the text the user just entered.
+        return { status: 'failed', reason: 'editor' }
+      }
     }
 
     const api = {
@@ -12067,6 +12206,8 @@ export const agentPlugin = {
       }),
 
       formReviewIdentity,
+      applyFormRepair,
+      revealFormReview,
       formReviewBaseline: guarded(() =>
         host.read((doc) =>
           withPrintWidths(doc, screenFonts(), () =>
@@ -12076,11 +12217,7 @@ export const agentPlugin = {
       ),
       reviewForm: guarded((options) => {
         issuedFormReview = null
-        const current = host.read((doc) =>
-          withPrintWidths(doc, screenFonts(), () =>
-            reviewForm(doc, reviewHelpers(doc), formReviewIdentity(), options),
-          ),
-        )
+        const current = host.read((doc) => readReview(doc, options))
         if (current.revision === revision && current.documentId === documentId)
           issuedFormReview = current
         return issuedFormReview
@@ -13110,8 +13247,18 @@ export const agentPlugin = {
           change(
             'fill-cells',
             (doc) => {
+              const guard = options?.[repairCheck]
+              guard?.beforeEdit(doc)
               const { table, targets } = plan(doc)
               if (!targets) throw fail('CHANGED', 'the document changed mid-call')
+              if (guard) {
+                const target = targets[0]
+                guard.verifyPlace(
+                  targets.length === 1 && !target.field
+                    ? cellBox(doc, table, target.cell).place(0, 0)
+                    : null,
+                )
+              }
               const own = new Set(targets.filter((t) => t.field).map((t) => t.field.fieldId))
               const before = objectsOf(doc, own)
               for (const target of targets) {
@@ -14002,10 +14149,16 @@ export const agentPlugin = {
         return change(
           'fill-field',
           (doc) => {
+            const guard = options?.[repairCheck]
+            const verify = guard?.beforeEdit(doc)
             const field = formFieldsOf(doc)[number - 1]
             if (!field) throw fail('CHANGED', 'the document changed mid-call')
+            guard?.verifyPlace(
+              !field.value?.trim() || field.value === field.guide ? fieldPlace(field) : null,
+            )
             setFieldAt(doc, fieldKey(field), value)
             plainAnswerFields(doc, null, new Set([fieldKey(field)]))
+            verify?.()
             const place = fieldPlace(field)
             return { ok: true, name: field.name ?? '', ...(place ? { place } : {}) }
           },

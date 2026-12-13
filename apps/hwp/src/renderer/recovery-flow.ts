@@ -197,6 +197,7 @@ const READING_CALLS: ReadonlySet<string> = new Set([
   'formReviewIdentity',
   'formReviewBaseline',
   'reviewForm',
+  'revealFormReview',
   'checkFormGuard',
   'findText',
   'listTables',
