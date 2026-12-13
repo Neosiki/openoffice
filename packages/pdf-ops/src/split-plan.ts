@@ -86,8 +86,8 @@ export const MAX_SPLIT_MAX_BYTES = 1024 * 1024 * 1024
 /** Dashes accepted inside a range token */
 const RANGE_TOKEN_RE = /^(\d{1,6})\s*(?:[-‐–—~～]\s*(\d{1,6}))?$/
 
-/** Windows reserved filenames that cannot be used as file or folder stems */
-const WINDOWS_RESERVED_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i
+/** Windows reserved device names, bare or followed by an extension ("aux.report" is reserved too) */
+const WINDOWS_RESERVED_RE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
 
 /**
  * Parse a comma/semicolon-separated list of ranges ("1-3, 4-8, 9") into
