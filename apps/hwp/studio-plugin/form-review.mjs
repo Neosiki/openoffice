@@ -311,7 +311,9 @@ function reviewIssues(doc, helpers, content, after, before, comparable) {
       !!f.place &&
       !own &&
       !hasFieldErrors &&
-      (f.place.path ? f.safe === true : !choice.test(context))
+      // An empty prefix is valid. A missing prefix means we could not read
+      // the surrounding paragraph and may have missed a signature label.
+      (f.place.path ? f.safe === true : f.before !== undefined && !choice.test(context))
     const id = 'f' + f.field
     if (f.empty && !f.occupied) {
       add(id, at, own ? 'personal' : 'priority', own ? 'personal' : 'emptyField', label, editable)

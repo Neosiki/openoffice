@@ -354,6 +354,82 @@ describe('reviewed form repairs', () => {
     expect(plugin.listFields().map((f) => f.value)).toEqual(['', '', '사용자 입력'])
     expect(history).toHaveLength(0)
   })
+  it('never offers a body field for repair when its signature label cannot be read', () => {
+    const { doc, scan, plugin, history } = open()
+    doc().insertText(0, 0, 0, '서명: ')
+    doc().insertClickHereField(0, 0, 4, '안내', '', '이름', true)
+    expect(scan().issues).toMatchObject([{ group: 'personal', editable: false }])
+    vi.spyOn(doc(), 'getTextRange').mockImplementation(() => {
+      throw new Error('unreadable paragraph')
+    })
+    const partial = scan('partial')
+    expect(partial).toMatchObject({ state: 'partial', issues: [{ editable: false }] })
+    expect(plugin.applyFormRepair(entry(partial))).toMatchObject({ status: 'blocked' })
+    expect(history).toHaveLength(0)
+    expect(plugin.listFields()[0].value).toBe('')
+  })
+  it('refuses an otherwise valid named field if the paragraph read fails at commit', () => {
+    const { doc, scan, plugin, history, beforeEdit } = open()
+    doc().insertText(0, 0, 0, '성명: ')
+    doc().insertClickHereField(0, 0, 4, '안내', '', '이름', true)
+    const review = scan()
+    expect(review.issues).toMatchObject([{ label: '이름', editable: true }])
+    beforeEdit(() => {
+      vi.spyOn(doc(), 'getTextRange').mockImplementation(() => {
+        throw new Error('unreadable paragraph')
+      })
+    })
+    expect(plugin.applyFormRepair(entry(review))).toMatchObject({ status: 'blocked' })
+    expect(history).toHaveLength(0)
+    expect(plugin.listFields()[0].value).toBe('')
+  })
+  it('does not redirect a cell write when the final table lookup skips a table', () => {
+    const { doc, scan, plugin, beforeEdit, history } = open()
+    doc().insertText(0, 0, 0, '신청서')
+    for (const [i, label] of ['성명 (필수)', '서명 (직접 기입)'].entries()) {
+      doc().splitParagraph(0, i, doc().getLogicalLength(0, i))
+      doc().pasteHtml(0, i + 1, 0, '<table><tr><td>' + label + '</td><td></td></tr></table>')
+    }
+    const review = scan()
+    expect(review.issues).toMatchObject([
+      { editable: true, target: { table: 1 } },
+      { group: 'personal', target: { table: 2 } },
+    ])
+    let reads = 0
+    beforeEdit(() => {
+      const original = doc().getTableDimensionsByPath.bind(doc())
+      vi.spyOn(doc(), 'getTableDimensionsByPath').mockImplementation((sec, para, path) => {
+        // The content and layout reads succeed, only the final write plan misses the table.
+        if (sec === 0 && para === 1 && JSON.parse(path).length === 1 && ++reads === 3)
+          throw new Error('table skipped')
+        return original(sec, para, path)
+      })
+    })
+    expect(plugin.applyFormRepair(entry(review))).toMatchObject({ status: 'stale' })
+    expect(reads).toBeGreaterThanOrEqual(3)
+    expect(history).toHaveLength(0)
+    for (const n of [1, 2]) expect(plugin.readTable(n)).toMatchObject({ cells: [{}, { text: '' }] })
+  })
+  it('rejects a field whose ordinal resolves to another field after reading the labels', () => {
+    const { doc, scan, plugin, beforeEdit, history } = duplicate()
+    const review = scan()
+    let reorder = false
+    beforeEdit(() => {
+      const read = doc().getTextRange.bind(doc())
+      const list = doc().getFieldList.bind(doc())
+      vi.spyOn(doc(), 'getTextRange').mockImplementation((...args) => {
+        reorder = true
+        return read(...args)
+      })
+      vi.spyOn(doc(), 'getFieldList').mockImplementation(() =>
+        reorder ? JSON.stringify(JSON.parse(list()).reverse()) : list(),
+      )
+    })
+    expect(plugin.applyFormRepair(entry(review, 2))).toMatchObject({ status: 'stale' })
+    expect(reorder).toBe(true)
+    expect(history).toHaveLength(0)
+    expect(plugin.listFields().map((f) => f.value)).toEqual(['', '', ''])
+  })
   it('rechecks protection inside the transaction even if a change event was missed', () => {
     const { scan, plugin, beforeEdit, doc, history } = table()
     const req = entry(scan())

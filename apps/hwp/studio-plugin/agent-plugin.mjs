@@ -10008,8 +10008,21 @@ export const agentPlugin = {
         }
       }
 
+      // The write plan resolves ordinals again. A skipped table or field must not
+      // transfer the permission to its neighbour after the eligibility check.
+      const verifyPlace = (place) => {
+        if (
+          !place ||
+          !issue.target.place ||
+          placeKey(place) !== placeKey(issue.target.place) ||
+          currentReview(request) !== report
+        ) {
+          throw fail('CHANGED', 'the resolved form target has changed')
+        }
+      }
+
       try {
-        const options = { foreign: true, [repairCheck]: beforeEdit }
+        const options = { foreign: true, [repairCheck]: { beforeEdit, verifyPlace } }
         const result =
           kind === 'field'
             ? api.fillField(field, value, options)
@@ -13234,9 +13247,18 @@ export const agentPlugin = {
           change(
             'fill-cells',
             (doc) => {
-              options?.[repairCheck]?.(doc)
+              const guard = options?.[repairCheck]
+              guard?.beforeEdit(doc)
               const { table, targets } = plan(doc)
               if (!targets) throw fail('CHANGED', 'the document changed mid-call')
+              if (guard) {
+                const target = targets[0]
+                guard.verifyPlace(
+                  targets.length === 1 && !target.field
+                    ? cellBox(doc, table, target.cell).place(0, 0)
+                    : null,
+                )
+              }
               const own = new Set(targets.filter((t) => t.field).map((t) => t.field.fieldId))
               const before = objectsOf(doc, own)
               for (const target of targets) {
@@ -14127,9 +14149,13 @@ export const agentPlugin = {
         return change(
           'fill-field',
           (doc) => {
-            const verify = options?.[repairCheck]?.(doc)
+            const guard = options?.[repairCheck]
+            const verify = guard?.beforeEdit(doc)
             const field = formFieldsOf(doc)[number - 1]
             if (!field) throw fail('CHANGED', 'the document changed mid-call')
+            guard?.verifyPlace(
+              !field.value?.trim() || field.value === field.guide ? fieldPlace(field) : null,
+            )
             setFieldAt(doc, fieldKey(field), value)
             plainAnswerFields(doc, null, new Set([fieldKey(field)]))
             verify?.()
