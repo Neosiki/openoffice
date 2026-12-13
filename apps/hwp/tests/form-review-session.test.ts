@@ -100,34 +100,88 @@ function setup(initial = '신청인 ○○○') {
   }
 }
 
+async function setupEngine() {
+  const core = dirname(createRequire(import.meta.url).resolve('@rhwp/core'))
+  await init({ module_or_path: readFileSync(join(core, 'rhwp_bg.wasm')) })
+  const doc = new HwpDocument(readFileSync(join(__dirname, '../src/renderer/assets/blank.hwp')))
+  const plugin = agentPlugin.activate({
+    read: (fn: (d: HwpDocument) => unknown) => fn(doc),
+    transaction: (_label: string, fn: (tx: unknown) => unknown) =>
+      fn({ doc: () => doc, deferPagination: () => {} }),
+    events: { on: () => {} },
+    automation: { execute: () => null },
+  } as unknown as AgentPluginHost)
+  const bridge = new Proxy({} as AgentBridge, {
+    get:
+      (_, key: keyof AgentBridge) =>
+      async (...args: unknown[]) =>
+        (plugin[key] as (...values: unknown[]) => unknown)(...args),
+  })
+  const session = createFormReviewSession(bridge)
+  const app = createHwpSkill({
+    bridge,
+    formReview: session,
+    label: (key) => key,
+    onChange: () => {},
+    confirmMemoRemoval: vi.fn(),
+  })
+  return { doc, plugin, app, session }
+}
 describe('one form review per writing request', () => {
+  it('sees a changed answer past the table preview without exposing the tail to the tool', async () => {
+    const { doc, plugin, app, session } = await setupEngine()
+    try {
+      const prefix = '문서 내용'.repeat(65)
+      doc.pasteHtml(0, 0, 0, '<table><tr><td>비고</td><td>' + prefix + '이전값</td></tr></table>')
+      const read = () =>
+        app.skill.executeTool({ name: 'read_table', id: 'list', input: { table: 1 } })
+      const digest = () => plugin.formCellDigests(1, [{ row: 1, col: 2 }], false)?.[0]
+      const original = digest()
+      expect(original).toMatch(/^[0-9a-f]+:\d+$/)
+      const before = await read()
+      expect(before.output).toContain('문서 내용')
+      expect(before.output).not.toContain('이전값')
+      const run = app.beginRun()!
+      const done = await app.skill.executeTool({
+        name: 'fill_cells',
+        id: 'fill',
+        input: { table: 1, overwrite: true, cells: [{ row: 1, col: 2, text: prefix + '바뀐값' }] },
+      })
+      expect(done.mutated).toBe(true)
+      expect(plugin.readText()).toContain('바뀐값')
+      expect(digest()).toMatch(/^[0-9a-f]+:\d+$/)
+      expect(digest()).not.toBe(original)
+      const after = await read()
+      expect(after.output).toBe(before.output)
+      expect(after.output).not.toContain('바뀐값')
+      expect(after.output).not.toContain(digest())
+      await run.finish(false)
+      expect(session.getSnapshot().review?.roundId).toBe(run.id)
+    } finally {
+      doc.free()
+    }
+  })
+  it('reads merged addresses, blanks and missing locations in request order without edits', async () => {
+    const { doc, plugin } = await setupEngine()
+    try {
+      doc.pasteHtml(0, 0, 0, '<table><tr><td colspan="2">이름</td><td></td></tr></table>')
+      const before = plugin.documentDigest()
+      const result = plugin.formCellDigests(
+        1,
+        [2, 3, 1, 4].map((col) => ({ row: 1, col })),
+        false,
+      )
+      expect(result).toEqual([expect.any(String), '', expect.any(String), null])
+      expect(result?.[0]).toBe(result?.[2])
+      expect(plugin.documentDigest()).toBe(before)
+    } finally {
+      doc.free()
+    }
+  })
   it('reads an actual HWP body before and after the replacement and keeps the local review out of tool output', async () => {
-    const core = dirname(createRequire(import.meta.url).resolve('@rhwp/core'))
-    await init({ module_or_path: readFileSync(join(core, 'rhwp_bg.wasm')) })
-    const doc = new HwpDocument(readFileSync(join(__dirname, '../src/renderer/assets/blank.hwp')))
+    const { doc, app, session } = await setupEngine()
     try {
       doc.insertText(0, 0, 0, '신청인 ○○○ / 담당자(필수):')
-      const plugin = agentPlugin.activate({
-        read: (fn: (d: HwpDocument) => unknown) => fn(doc),
-        transaction: (_label: string, fn: (tx: unknown) => unknown) =>
-          fn({ doc: () => doc, deferPagination: () => {} }),
-        events: { on: () => {} },
-        automation: { execute: () => null },
-      } as unknown as AgentPluginHost)
-      const bridge = new Proxy({} as AgentBridge, {
-        get:
-          (_, key: keyof AgentBridge) =>
-          async (...args: unknown[]) =>
-            (plugin[key] as (...values: unknown[]) => unknown)(...args),
-      })
-      const session = createFormReviewSession(bridge)
-      const app = createHwpSkill({
-        bridge,
-        formReview: session,
-        label: (key) => key,
-        onChange: () => {},
-        confirmMemoRemoval: vi.fn(),
-      })
       const run = app.beginRun()!
       const done = await app.skill.executeTool({
         name: 'replace_text',
@@ -360,10 +414,8 @@ describe('one form review per writing request', () => {
   it('does not promote an unchanged answer next to a removed answer into a fresh round', async () => {
     const { bridge, doc, call, begin, read } = setup('가람/서울')
     Object.assign(bridge, {
-      readTable: async () => ({
-        ok: true,
-        cells: doc.text.split('/').map((text, index) => ({ text, row: 1, col: index + 1 })),
-      }),
+      formCellDigests: async (_table: number, cells: { col: number }[]) =>
+        cells.map((c) => doc.text.split('/')[c.col - 1]),
     })
     bridge.fillCells.mockImplementationOnce(async (table, cells) => {
       doc.text = cells.map((c) => c.text).join('/')
@@ -389,15 +441,18 @@ describe('one form review per writing request', () => {
     await run.finish()
     expect(read).not.toHaveBeenCalled()
   })
-  it('does not review reverted answers even though a spelling correction remains on the same line', async () => {
-    const { call, begin, read } = setup('교정전 / 신청인 ○○○')
-    const run = begin()
-    await call('replace_text', { find: '교정전', replace: '교정 후' })
-    await call('replace_text', { find: '신청인 ○○○', replace: '신청인 가람' })
-    await call('replace_text', { find: '신청인 가람', replace: '신청인 ○○○' })
-    await run.finish(true)
-    expect(read).not.toHaveBeenCalled()
-  })
+  it.each([true, false])(
+    'does not review reverted answers even though a spelling correction remains on the same line (interrupted %s)',
+    async (interrupted) => {
+      const { call, begin, read } = setup('교정전 / 신청인 ○○○')
+      const run = begin()
+      await call('replace_text', { find: '교정전', replace: '교정 후' })
+      await call('replace_text', { find: '신청인 ○○○', replace: '신청인 가람' })
+      await call('replace_text', { find: '신청인 가람', replace: '신청인 ○○○' })
+      await run.finish(interrupted)
+      expect(read).not.toHaveBeenCalled()
+    },
+  )
   it('retains the active round after an interrupted field edit gets restored, with unrelated edits still present', async () => {
     const { call, begin, bridge, doc, session, read } = setup('어제')
     const first = begin()

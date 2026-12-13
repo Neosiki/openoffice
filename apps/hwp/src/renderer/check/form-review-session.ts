@@ -14,7 +14,7 @@ type Port = Pick<
   | 'formReviewBaseline'
   | 'reviewForm'
   | 'readText'
-  | 'readTable'
+  | 'formCellDigests'
   | 'listFields'
   | 'foreignChanges'
   | 'documentDigest'
@@ -177,23 +177,13 @@ async function formValues(bridge: Port, target: FormTarget) {
     if (entry) values.set('f' + field, entry.value)
   } else {
     const { table, cells } = target
-    const wanted = new Set(cells.map((c) => c.row + '/' + c.col))
-    let from = Math.min(...cells.map((c) => c.row))
-    while (Number.isInteger(from) && wanted.size) {
-      const part = await bridge.readTable(table, from)
-      if (!part.ok) break
-      for (const c of part.cells) {
-        const key = c.row + '/' + c.col
-        if (wanted.delete(key))
-          values.set(
-            't' + table + '/' + key,
-            target.choices ? JSON.stringify([c.text, c.box]) : c.text,
-          )
-      }
-      if (!part.nextRow || part.nextRow <= from) break
-      from = part.nextRow
+    const digests = await bridge.formCellDigests(table, cells, target.choices)
+    if (!digests || digests.length !== cells.length) return null
+    for (const [index, cell] of cells.entries()) {
+      const digest = digests[index]
+      if (digest == null) return null
+      values.set('t' + table + '/' + cell.row + '/' + cell.col, digest)
     }
-    if (wanted.size) return null
   }
   return values.size ? values : null
 }
@@ -425,7 +415,7 @@ export function createFormReviewSession(bridge: Port) {
       const initial = await baseline
       baseline = undefined
       const from = start ?? initial
-      const changed = (!interrupted && answers.size > 0) || (await remaining())
+      const changed = await remaining()
       answers.clear()
       values.clear()
       recheck.length = 0
