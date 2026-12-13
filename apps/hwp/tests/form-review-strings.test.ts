@@ -40,10 +40,24 @@ describe('form review messages', () => {
         'formReviewNoBaseline',
         'formReviewRecheckFailed',
         'formReviewLocal',
+        'formReviewMissingValue',
+        'formReviewSingleLine',
+        'formReviewMemoLocked',
+        'formReviewBlocked',
       ]) {
         expect(table[key], lang + '.' + key).toBeTruthy()
         if (lang !== 'en') expect(table[key], lang + '.' + key).not.toBe(en[key])
       }
+      expect(
+        new Set([
+          table.formReviewMissingValue,
+          table.formReviewSingleLine,
+          table.formReviewMemoLocked,
+          table.formReviewBlocked,
+          table.formReviewInvalid,
+        ]).size,
+        lang,
+      ).toBe(5)
       expect(table.formReviewEmpty).not.toBe(table.formReviewFailed)
       expect(table.formReviewPartialCount).not.toBe(table.formReviewCount)
       expect(table.formReviewPersonal).not.toBe(table.formReviewRequired)

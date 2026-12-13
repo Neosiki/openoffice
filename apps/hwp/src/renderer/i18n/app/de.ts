@@ -421,7 +421,11 @@ export const de = {
   formReviewConfirmDiscard: 'Nicht übernommenen Wert verwerfen?',
   formReviewApplied: 'Wert übernommen.',
   formReviewInvalid: 'Bitte prüfen Sie Ihre Eingabe.',
-  formReviewBlocked: 'Diese Stelle lässt sich nicht bearbeiten.',
+  formReviewMissingValue: 'Geben Sie einen Wert ein.',
+  formReviewSingleLine: 'Geben Sie den Feldwert in einer Zeile ein.',
+  formReviewMemoLocked:
+    'Schließen Sie die Bearbeitung des Kommentars ab und versuchen Sie es erneut.',
+  formReviewBlocked: 'Dieser Eintrag ist geschützt. Prüfen Sie ihn im Dokument.',
   formReviewApplyFailed: 'Wert konnte nicht übernommen werden.',
   formReviewRecheckFailed: 'Wert übernommen, aber erneute Prüfung fehlgeschlagen.',
   formReviewBusy: 'Warten Sie, bis der aktuelle Vorgang beendet ist.',

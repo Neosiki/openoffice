@@ -54,7 +54,7 @@ function issue(
     },
   }
 }
-async function mount() {
+async function mount(field = false) {
   const doc = { documentId: 'open', revision: 1 }
   const items = [
     issue('1', 'Name'),
@@ -62,6 +62,7 @@ async function mount() {
     issue('3', 'Address', 'candidate'),
     issue('4', 'Signature', 'personal'),
   ]
+  if (field) items[0]!.target = { ...items[0]!.target, kind: 'field', field: 1 }
   const reviewForm = vi.fn(async (options: AgentFormReviewOptions): Promise<AgentFormReview> => ({
     ...doc,
     scanId: options.scanId,
@@ -214,7 +215,7 @@ describe('local form review in Document check', () => {
     type('answer')
     await click('Apply')
     expect(box.querySelector('textarea')!.value).toBe('answer')
-    expect(box.textContent).toContain("You can't edit this location.")
+    expect(box.textContent).toContain('Finish editing the memo and try again.')
     h.reviewForm.mockRejectedValueOnce(new Error('cannot read'))
     await click('Apply')
     expect(box.textContent).toContain('Value applied, but the new check failed.')
@@ -228,7 +229,7 @@ describe('local form review in Document check', () => {
     await click('Enter value')
     type('   ')
     await click('Apply')
-    expect(box.textContent).toContain('Check the value you entered.')
+    expect(box.textContent).toContain('Enter a value.')
     type('not sent')
     let run!: ReturnType<typeof h.session.beginRun>
     act(() => {
@@ -242,6 +243,40 @@ describe('local form review in Document check', () => {
     expect(document.activeElement).toBe(enter)
     expect(h.applyFormRepair).not.toHaveBeenCalled()
     expect(h.handOff).not.toHaveBeenCalled()
+  })
+  it('explains why a multiline value cannot be applied to a field without sending it', async () => {
+    const h = await mount(true)
+    await click('Enter value')
+    const input = type('first\nsecond')
+    await click('Apply')
+    expect(box.textContent).toContain('Enter the field value on one line.')
+    expect(h.applyFormRepair).not.toHaveBeenCalled()
+    expect(input.value).toBe('first\nsecond')
+    expect(document.activeElement).toBe(input)
+  })
+  it('uses only trusted guidance for rejection reasons and unexpected errors', async () => {
+    const h = await mount()
+    const secret = 'private-repair-input'
+    h.applyFormRepair
+      .mockResolvedValueOnce({ status: 'blocked', reason: 'protected' })
+      .mockResolvedValueOnce({ status: 'invalid', reason: 'empty' })
+      .mockResolvedValueOnce({ status: 'invalid', reason: 'format' })
+      .mockRejectedValueOnce(new Error('editor error: ' + secret))
+    await click('Enter value')
+    const input = type(secret)
+    for (const message of [
+      'This item is protected. Check it in the document.',
+      'Enter a value.',
+      'Check the value you entered.',
+      'Could not apply the value.',
+    ]) {
+      await click('Apply')
+      const status = box.querySelector('.form-review [role="status"]')!.textContent!
+      expect(status).toContain(message)
+      expect(status).not.toContain(secret)
+      expect(status).not.toContain('editor error')
+      expect(input.value).toBe(secret)
+    }
   })
   it('leaves a stale notice if an ordinary edit overtakes the repair receipt', async () => {
     const h = await mount()
