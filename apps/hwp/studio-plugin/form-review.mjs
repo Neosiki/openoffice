@@ -3,7 +3,10 @@ import { cellKey, readFormContent, readFormTables } from './form-guard.mjs'
 // Department, document and book names share their last two syllables with
 // "signature". Still recognise unspaced signer labels such as "guardian signature".
 const personal = /(?<![부문도])서명|날인|결재|자필|직접\s*(?:기입|작성|서명)|\(\s*인\s*\)/
-const required = /필수(?!\s*(?:아님|아니))/
+const required = /필수(?!\s*(?:가\s*)?아(?:님|니|닙))/
+const starDefinition = new RegExp(
+  String.raw`[＊*]\s*(?:표시\s*)?(?:는|가)?\s*(?:${required.source}|반드시\s*(?:입력|기입|작성))`,
+)
 const choice = /[☐☑☒□■✓✔]/
 const named =
   /성명|이름|전화|연락처|담당자|번호|주소|소속|기관|학년|생년월일|금액|일자|날짜|기간|장소|직위|부서|메일|신청인|신청자|신청일|작성자|직급|기한|일시|직장|상호|학번|학급|제목|사유|비고/
@@ -37,14 +40,15 @@ function layoutOf(read) {
     while (cursor) {
       const part = read(cursor.table, cursor.row)
       if (part.measured > 0) measured = true
-      if (part.partial) reason = 'limit'
+      if (part.readError) reason = 'readError'
+      else if (part.partial) reason ??= 'limit'
       for (const { table, row, col, page } of part.cells) clips.push({ table, row, col, page })
       const next = part.next
       if (
         next &&
         !(next.table > cursor.table || (next.table === cursor.table && next.row > cursor.row))
       ) {
-        reason = 'limit'
+        reason ??= 'limit'
         break
       }
       cursor = next
@@ -183,7 +187,7 @@ function reviewIssues(doc, helpers, content, after, before, comparable) {
     return issue
   }
   const { body, cells, fields, metadata, coverage } = content
-  const legend = ({ text }) => /[＊*]\s*(?:표시\s*(?:는|가)?\s*)?(?:필수|반드시)/.test(text)
+  const legend = ({ text }) => starDefinition.test(text)
   const star = body.some(legend) || cells.some(legend)
   const isRequired = (text) => required.test(text) || (star && /[＊*]/.test(text))
   const cellIndex = new Map(cells.map((c) => [cellKey(c.place), c]))

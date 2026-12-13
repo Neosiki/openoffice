@@ -9,6 +9,7 @@ import {
   type AgentPluginHost,
   type AgentPluginSurface,
 } from '../studio-plugin/agent-plugin.mjs'
+import { reviewForm } from '../studio-plugin/form-review.mjs'
 import { withChangeNotes } from '../src/renderer/recovery-flow'
 
 const require = createRequire(import.meta.url)
@@ -52,6 +53,46 @@ function table(
   return form
 }
 describe('form review', () => {
+  it.each([
+    ['*는 필수입니다.', 'priority'],
+    ['＊ 는 필수 항목입니다.', 'priority'],
+    ['* 표시는 필수 항목입니다.', 'priority'],
+    ['*는 선택입니다.', 'candidate'],
+    ['*는 필수가 아닙니다.', 'candidate'],
+    ['* 표시가 필수 아님', 'candidate'],
+    ['이 문서는 필수입니다.', 'candidate'],
+    ['', 'candidate'],
+  ])('only treats stars as required when the form defines them: %s', (legend, group) => {
+    const { doc, plugin } = table('<tr><td>성명 *</td><td></td></tr>')
+    if (legend) doc.insertText(0, 0, 0, legend + ' ')
+    expect(scan(plugin).issues).toMatchObject([{ group, target: { col: 2 } }])
+  })
+  it.each([
+    ['first', [true, false], 'readError'],
+    ['last', [false, true], 'readError'],
+    ['none', [false, false], 'limit'],
+  ] as const)(
+    'keeps the more specific layout failure across partial batches (%s)',
+    (_name, errors, reason) => {
+      const { doc } = open()
+      const layout = vi.fn((_table: number, row: number) => ({
+        measured: 1,
+        cells: [],
+        partial: true,
+        readError: errors[row - 1],
+        next: row === 1 ? { table: 1, row: 2 } : undefined,
+      }))
+      const review = reviewForm(
+        doc,
+        { tablesOf: () => ({ tables: [], partial: false }), layout },
+        { documentId: 'test', revision: 0 },
+        options,
+      )
+      expect(layout).toHaveBeenCalledTimes(2)
+      expect(review.coverage).toContainEqual({ area: 'layout', status: 'partial', reason })
+    },
+  )
+
   it.each(['서명 (필수)', '날인', '결재', '보호자서명'])(
     'does not repair a field under a personal column (%s) even beside a named row',
     (heading) => {
