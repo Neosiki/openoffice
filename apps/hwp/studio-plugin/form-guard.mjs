@@ -132,7 +132,18 @@ export function readFormContent(doc, helpers, inventory, options) {
   // its own field, even when two fields have the same name, value or engine ID.
   const paragraph = (place, text) => {
     const held = fieldsAt.get(locationKey(place)) ?? []
-    for (const f of held) f.before = Array.from(text).slice(0, f.place.offset).join('').trim()
+    if (held.length) {
+      const chars = Array.from(text)
+      let from = 0
+      for (const f of held.sort((a, b) => a.place.offset - b.place.offset)) {
+        f.before = chars
+          .slice(from, f.place.offset)
+          .join('')
+          .replace(/^[\s/|,;:]+/, '')
+          .trim()
+        from = f.place.offset + (f.empty ? 0 : Array.from(f.text).length)
+      }
+    }
     const hits = scan(text).filter(
       (hit) =>
         !held.some((f) =>

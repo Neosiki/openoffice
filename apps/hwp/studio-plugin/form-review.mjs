@@ -90,7 +90,12 @@ function compare(before, after, inventory) {
     changes.push({ kind: 'tableCount', target: null, before: old.size, after: current.size })
   // A path is an address, not an immutable table ID. After an insertion,
   // coordinates can now name the neighbouring table.
+  const signature = (t) => JSON.stringify([t.rows, t.cols, t.merges])
+  const shared = after.tables.filter((t) => old.has(t.key))
+  const sharedShapes = new Set(shared.map(signature))
   const ambiguous =
+    (old.size !== current.size && shared.some((t) => signature(old.get(t.key)) !== signature(t))) ||
+    [...added, ...removed].some((t) => sharedShapes.has(signature(t))) ||
     (added.length && removed.length) ||
     (added.length && added[0].table <= old.size) ||
     (removed.length && removed[0].table <= current.size)
@@ -225,6 +230,7 @@ function reviewIssues(doc, helpers, content, after, before, comparable) {
     const label = side && isLabel(side) ? side : heading || side
     const held = fieldCells.get(cell) ?? []
     const id = 'c' + keyOf(point(cell))
+    let firstRange
     for (const line of cell.lines)
       for (const hit of line.hits) {
         const at = target('cell', {
@@ -232,7 +238,15 @@ function reviewIssues(doc, helpers, content, after, before, comparable) {
           place: { ...line.place, offset: hit.offset, length: hit.length },
         })
         const own = personal.test(label)
-        add(id, at, own ? 'personal' : 'priority', hit.kind, label || hit.token)
+        const range = JSON.stringify(at.place)
+        firstRange ??= range
+        add(
+          range === firstRange ? id : id + ':' + range,
+          at,
+          own ? 'personal' : 'priority',
+          hit.kind,
+          label || hit.token,
+        )
       }
     if (!cell.readable || (!held.length && (!label || text))) continue
     try {
@@ -256,7 +270,8 @@ function reviewIssues(doc, helpers, content, after, before, comparable) {
       if (held.length) {
         for (const f of held) {
           f.label = label
-          f.safe = canEdit && (!f.named || !helpers.cellHoldsObject(doc, table, cell.cell))
+          f.occupied = covered || (f.named && helpers.cellHoldsObject(doc, table, cell.cell))
+          f.safe = canEdit && !f.occupied
         }
       } else if (
         !box &&
@@ -298,7 +313,7 @@ function reviewIssues(doc, helpers, content, after, before, comparable) {
       !hasFieldErrors &&
       (f.place.path ? f.safe === true : !choice.test(context))
     const id = 'f' + f.field
-    if (f.empty) {
+    if (f.empty && !f.occupied) {
       add(id, at, own ? 'personal' : 'priority', own ? 'personal' : 'emptyField', label, editable)
       if (!own && isRequired(context)) add(id, at, 'priority', 'required', label)
     }

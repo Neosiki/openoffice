@@ -5273,7 +5273,13 @@ const tableKey = (sec, para, path) =>
  * are followed `depth` deep, MAX_TABLE_DEPTH unless asked for more, and `budget` engine calls
  * (NESTED_CONTROLS_TRIED for each cell paragraph) are spent looking for tables inside cells.
  */
-export function tablesOf(doc, depth = MAX_TABLE_DEPTH, budget = MAX_NESTED_LOOKUPS) {
+export function tablesOf(
+  doc,
+  depth = MAX_TABLE_DEPTH,
+  budget = MAX_NESTED_LOOKUPS,
+  reportDepth = false,
+) {
+  let deeperTable = false
   const tables = []
   let lookups = budget
   let cut = false
@@ -5296,7 +5302,7 @@ export function tablesOf(doc, depth = MAX_TABLE_DEPTH, budget = MAX_NESTED_LOOKU
       cells: dims.cellCount,
       parent,
     })
-    if (level >= depth) return
+    if (level >= depth && !reportDepth) return
     for (let cell = 0; cell < dims.cellCount && !cut; cell++) {
       const paragraphs = doc.getCellParagraphCountByPath(
         sec,
@@ -5315,7 +5321,9 @@ export function tablesOf(doc, depth = MAX_TABLE_DEPTH, budget = MAX_NESTED_LOOKU
             { controlIndex: inner, cellIndex: 0, cellParaIndex: 0 },
           ]
           const innerDims = dimensions(sec, para, innerPath)
-          if (innerDims) add(sec, para, innerPath, innerDims, index, level + 1)
+          if (!innerDims) continue
+          if (level >= depth) deeperTable = true
+          else add(sec, para, innerPath, innerDims, index, level + 1)
         }
       }
     }
@@ -5332,7 +5340,7 @@ export function tablesOf(doc, depth = MAX_TABLE_DEPTH, budget = MAX_NESTED_LOOKU
       }
     }
   }
-  return { tables, partial: cut }
+  return { tables, partial: cut || deeperTable }
 }
 
 function holdsTable(doc, sec, para) {
@@ -5354,12 +5362,14 @@ function holdsTable(doc, sec, para) {
  * visible text as boxes in CSS px, each with the cell paragraph (`para`), the character it
  * starts at (`start`) and its text, so that whose text a run draws can be checked.
  */
-function cellLinesOn(doc, page) {
+function cellLinesOn(doc, page, strict = false) {
   const lines = new Map()
   let layout
   try {
     layout = parse(doc.getPageTextLayout(page))
-  } catch {
+    if (strict && !Array.isArray(layout?.runs)) throw new Error('Page text layout missing')
+  } catch (error) {
+    if (strict) throw error
     return lines
   }
   for (const run of Array.isArray(layout?.runs) ? layout.runs : []) {
@@ -5829,7 +5839,7 @@ function paragraphText(doc, sec, para, from = 0) {
  * off it, `taller`); a table set at a height on the page stands where it was put.
  */
 function overflowsOf(doc, fromTable, fromRow, toRow = null, reportMissing = false) {
-  let { tables, partial } = tablesOf(doc)
+  let { tables, partial } = tablesOf(doc, MAX_TABLE_DEPTH, MAX_NESTED_LOOKUPS, reportMissing)
   const start = Number.isInteger(fromTable) && fromTable >= 1 ? fromTable - 1 : 0
   const firstRow = Number.isInteger(fromRow) && fromRow >= 1 ? fromRow - 1 : 0
   const end = toRow === null ? tables.length : Math.min(start + 1, tables.length)
@@ -5837,7 +5847,7 @@ function overflowsOf(doc, fromTable, fromRow, toRow = null, reportMissing = fals
   const began = Date.now()
   const pages = new Map()
   const linesOn = (page) => {
-    if (!pages.has(page)) pages.set(page, cellLinesOn(doc, page))
+    if (!pages.has(page)) pages.set(page, cellLinesOn(doc, page, reportMissing))
     return pages.get(page)
   }
   const areas = new Map()
@@ -8324,7 +8334,7 @@ export const agentPlugin = {
     let issuedFormReview = null
     const formReviewIdentity = () => ({ documentId, revision })
     const reviewHelpers = (doc) => ({
-      tablesOf,
+      tablesOf: (source) => tablesOf(source, MAX_TABLE_DEPTH, MAX_NESTED_LOOKUPS, true),
       gridOf,
       cellAt,
       coveredCells: (source, table) => coveredCells(source, table, true),
@@ -12088,7 +12098,7 @@ export const agentPlugin = {
        */
       checkFormGuard: guarded((options) => {
         const given = options && typeof options === 'object' ? options : {}
-        return host.read((doc) => checkFormGuard(doc, { tablesOf, gridOf, cellAt }, given))
+        return host.read((doc) => checkFormGuard(doc, reviewHelpers(doc), given))
       }),
 
       /**

@@ -52,6 +52,103 @@ function table(
   return form
 }
 describe('form review', () => {
+  it('does not equate an address reused by a new first table with the original table', () => {
+    const { doc, plugin } = table()
+    const baseline = plugin.formReviewBaseline()
+    doc.pasteHtml(0, 1, 0, '<table><tr><td>새 표</td></tr></table>')
+    const after = plugin.formReviewBaseline()
+    expect(after.tables.map((t) => t.rows)).toEqual([1, 2])
+    expect(after.tables[0].key).toBe(baseline.tables[0].key)
+    const review = plugin.reviewForm({ ...options, baseline })
+    expect(review).toMatchObject({
+      comparison: 'partial',
+      changes: [{ kind: 'tableCount', before: 1, after: 2 }],
+    })
+    expect(review.coverage).toContainEqual({
+      area: 'structure',
+      status: 'partial',
+      reason: 'ambiguous',
+    })
+    const original = table().plugin
+    const deletion = original.reviewForm({
+      ...options,
+      baseline: { ...after, ...original.formReviewIdentity() },
+    })
+    expect(deletion).toMatchObject({
+      comparison: 'partial',
+      changes: [{ kind: 'tableCount', before: 2, after: 1 }],
+    })
+  })
+  it('flags an unreadable layout even when a previous scan saw the clipped cells', async () => {
+    const { doc, plugin } = await clippedTable()
+    const baseline = plugin.formReviewBaseline()
+    expect(baseline.clips.length).toBeGreaterThan(0)
+    vi.spyOn(doc, 'getPageTextLayout').mockImplementation(() => {
+      throw new Error('unreadable page')
+    })
+    expect(plugin.formReviewBaseline().layoutComplete).toBe(false)
+    const result = plugin.reviewForm({ ...options, baseline })
+    expect(result).toMatchObject({ state: 'partial', comparison: 'partial' })
+    expect(result.coverage).toContainEqual(
+      expect.objectContaining({ area: 'layout', reason: 'readError' }),
+    )
+  })
+  it('marks missing tables below the traversal depth without losing earlier results', () => {
+    const { doc, plugin } = table()
+    const path = [{ controlIndex: 0, cellIndex: 1, cellParaIndex: 0 }]
+    for (let k = 0; k < 3; k++) {
+      const inner = JSON.parse(
+        doc.createTableInCellByPath(
+          0,
+          1,
+          JSON.stringify(path),
+          0,
+          JSON.stringify({ rows: 1, cols: 2 }),
+        ),
+      )
+      expect(inner.ok).toBe(true)
+      path.push({ controlIndex: inner.controlIdx, cellIndex: 0, cellParaIndex: 0 })
+    }
+    doc.insertTextInCellByPath(0, 1, JSON.stringify(path), 0, '성명 (필수)')
+    expect(plugin.formReviewBaseline().structureComplete).toBe(false)
+    expect(plugin.checkFormGuard().coverage).toContainEqual({
+      area: 'tables',
+      status: 'partial',
+      reason: 'limit',
+    })
+    expect(scan(plugin)).toMatchObject({
+      state: 'partial',
+      coverage: expect.arrayContaining([
+        expect.objectContaining({ area: 'tables', status: 'partial', reason: 'limit' }),
+      ]),
+    })
+  })
+  it('uses just the adjacent label for each of two body fields', () => {
+    const { doc, plugin } = open()
+    const text = '서명:  / 성명(필수): '
+    doc.insertText(0, 0, 0, text)
+    doc.insertClickHereField(0, 0, text.length, '둘째', '', '', true)
+    doc.insertClickHereField(0, 0, 4, '첫째', '', '', true)
+    expect(scan(plugin).issues).toMatchObject([
+      { group: 'personal', editable: false, target: { field: 1 } },
+      {
+        group: 'priority',
+        reasons: expect.arrayContaining(['required', 'emptyField']),
+        editable: true,
+        label: '성명(필수):',
+        target: { field: 2 },
+      },
+    ])
+  })
+  it('retains separate ranges in one cell and merges reasons only at one address', () => {
+    const { plugin } = table('<tr><td>신청인 ○○○ / 소속 ○○○</td></tr>')
+    const items = plugin.reviewForm({ ...options, forbidWords: ['○○○'] }).issues
+    expect(items.map((i) => i.target.place?.offset)).toEqual([4, 13])
+    expect(
+      items.every((i) => i.reasons.includes('placeholder') && i.reasons.includes('forbidden')),
+    ).toBe(true)
+  })
+
   it('identifies added and removed tables but does not attribute an ambiguous move', () => {
     const { plugin } = table()
     const baseline = plugin.formReviewBaseline()
@@ -117,32 +214,43 @@ describe('form review', () => {
       },
     ])
   })
-  it('does not offer to fill a blank covered by a floating seal', () => {
-    const { doc, plugin } = table()
-    const png = Uint8Array.from(
-      Buffer.from(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-        'base64',
-      ),
-    )
-    doc.insertPictureEx(
-      JSON.stringify({
-        sectionIdx: 0,
-        paraIdx: 1,
-        charOffset: 0,
-        cellPath: JSON.stringify([{ controlIndex: 0, cellIndex: 1, cellParaIndex: 0 }]),
-        width: 2000,
-        height: 600,
-        naturalWidthPx: 20,
-        naturalHeightPx: 6,
-        extension: 'png',
-      }),
-      png,
-    )
-    const read = plugin.readTable(1)
-    expect(read.ok && read.cells[1].object).toBe(true)
-    expect(scan(plugin).issues.some((i) => i.target.row === 1 && i.target.col === 2)).toBe(false)
-  })
+  it.each([true, false])(
+    'does not flag a blank covered by a floating seal (named: %s)',
+    (named) => {
+      const { doc, plugin } = table()
+      if (named)
+        doc.setCellPropertiesByPath(
+          0,
+          1,
+          JSON.stringify([{ controlIndex: 0, cellIndex: 0, cellParaIndex: 0 }]),
+          1,
+          JSON.stringify({ fieldName: '성명' }),
+        )
+      const png = Uint8Array.from(
+        Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+          'base64',
+        ),
+      )
+      doc.insertPictureEx(
+        JSON.stringify({
+          sectionIdx: 0,
+          paraIdx: 1,
+          charOffset: 0,
+          cellPath: JSON.stringify([{ controlIndex: 0, cellIndex: 1, cellParaIndex: 0 }]),
+          width: 2000,
+          height: 600,
+          naturalWidthPx: 20,
+          naturalHeightPx: 6,
+          extension: 'png',
+        }),
+        png,
+      )
+      const read = plugin.readTable(1)
+      expect(read.ok && read.cells[1].object).toBe(true)
+      expect(scan(plugin).issues.some((i) => i.target.row === 1 && i.target.col === 2)).toBe(false)
+    },
+  )
   it('distinguishes a marked column header from a value and keeps a protected cell read-only', () => {
     const { doc, plugin } = table(
       '<tr><td>성명 *</td><td>비고</td></tr><tr><td></td><td></td></tr>',
@@ -337,7 +445,7 @@ describe('form review', () => {
       ]),
     })
   })
-  it('distinguishes new clipping from an equal number of previous clips', async () => {
+  async function clippedTable() {
     const zip = await JSZip.loadAsync(fixture('generated-form-tables-hancom.hwpx'))
     const name = 'Contents/section0.xml'
     const xml = await zip.file(name)!.async('string')
@@ -348,7 +456,10 @@ describe('form review', () => {
         '<hp:t>' + '길게 입력한 내용 '.repeat(12) + '</hp:t>',
       ),
     )
-    const { plugin } = open(await zip.generateAsync({ type: 'uint8array' }))
+    return open(await zip.generateAsync({ type: 'uint8array' }))
+  }
+  it('distinguishes new clipping from an equal number of previous clips', async () => {
+    const { plugin } = await clippedTable()
     const baseline = plugin.formReviewBaseline()
     expect(baseline.clips.length).toBeGreaterThan(0)
     const origins = () =>
@@ -359,5 +470,7 @@ describe('form review', () => {
     expect(origins()).toContain('existing')
     baseline.clips = baseline.clips.map((c) => ({ ...c, col: c.col + 100 }))
     expect(origins()).toContain('new')
+    baseline.tables[0].key = 'no-longer-at-this-address'
+    expect(origins()).toContain('unknown')
   })
 })
