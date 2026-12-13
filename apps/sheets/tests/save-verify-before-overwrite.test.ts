@@ -375,4 +375,17 @@ describe('save opens its output back before replacing the file', () => {
     expect(again.canceled).toBe(false)
     expect(readFileSync(path)).toEqual(savedFrom('original-bytes-saved'))
   })
+
+  it('reopens a plain open workbook after a sidecar crash while refusing unopened paths', async () => {
+    const path = writeWorkbook('plain.xlsx')
+    const unopened = writeWorkbook('other.xlsx')
+    const session = await openWorkbook(path)
+
+    const reopened = (await call(IPC_CHANNELS.reopenWorkbook, path)) as { sessionId: string }
+    expect(reopened.sessionId).toBeTruthy()
+    expect(reopened.sessionId).not.toBe(session.sessionId)
+    await expect(call(IPC_CHANNELS.reopenWorkbook, unopened)).rejects.toThrow(
+      'Workbook is not open in this view.',
+    )
+  })
 })
