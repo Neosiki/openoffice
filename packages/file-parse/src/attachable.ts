@@ -66,7 +66,15 @@ export function diagramPictureExtOfName(fileName: string): DiagramPictureExt | n
   return format === 'drawio.svg' || format === 'drawio.png' ? format : null
 }
 
-/** office/pdf formats get text extracted via `parseFileToText`; images skip extraction and go multimodal */
+/**
+ * office/pdf formats get text extracted via `parseFileToText`; images skip
+ * extraction and go multimodal.
+ *
+ * `xls` (legacy binary Excel) is deliberately left out: `parseFileToText`'s
+ * dispatch has no case for it, so every `.xls` attachment fails with
+ * "Unsupported file type" regardless. Add it back only once that case exists
+ * (see `doc` and `ppt` for the legacy-binary-format pattern).
+ */
 export const ATTACHABLE_EXTS: ReadonlySet<string> = new Set([
   ...TEXT_EXTS,
   'doc',
@@ -77,7 +85,6 @@ export const ATTACHABLE_EXTS: ReadonlySet<string> = new Set([
   'ppt',
   'xlsx',
   'xlsm',
-  'xls',
   'xmind',
   'whiteboard',
   'hwp',

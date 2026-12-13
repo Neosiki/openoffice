@@ -12,6 +12,8 @@ import {
 // formats added since by decision (`epub`, spec §10 of the EPUB editor plan;
 // the draw.io diagrams, spec §9.1 of the diagram editor plan).
 // Frozen on purpose — the list only widens, and every editor shares it.
+// `xls` was removed (not added): `parseFileToText`'s dispatch has no case
+// for it, so it never actually worked — see `isAttachableExt`'s own test below.
 const DOCS_MAIN_EXTS = [
   'txt',
   'md',
@@ -48,7 +50,6 @@ const DOCS_MAIN_EXTS = [
   'ppt',
   'xlsx',
   'xlsm',
-  'xls',
   'xmind',
   'hwp',
   'hwpx',
@@ -87,5 +88,11 @@ describe('the one shared attachable-format list', () => {
     expect(isAttachableExt('epub')).toBe(true)
     expect(isAttachableExt('whiteboard')).toBe(true)
     expect(isAttachableExt('exe')).toBe(false)
+  })
+
+  it('does not advertise xls: parseFileToText has no case for it and would always refuse it', () => {
+    expect(isAttachableExt('xls')).toBe(false)
+    expect(isAttachableExt('xlsx')).toBe(true)
+    expect(isAttachableExt('xlsm')).toBe(true)
   })
 })
