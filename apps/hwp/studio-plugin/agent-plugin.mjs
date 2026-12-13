@@ -37,7 +37,8 @@ import {
   createMobileTableStructure,
   readMobileTableState,
 } from './mobile-table-structure.mjs'
-import { checkFormGuard, snapshotFormStructure } from './form-guard.mjs'
+import { checkFormGuard, snapshotFormStructure, fieldPlace, formFieldsOf } from './form-guard.mjs'
+import { formReviewBaseline, reviewForm } from './form-review.mjs'
 import { applyPageFit, inspectPageFit, PAGEFIT_PROFILES } from './pagefit.mjs'
 import {
   BORDER_LINES,
@@ -472,29 +473,6 @@ function placeOf(hit, length) {
     ...(path ? { path } : {}),
     offset: hit.charOffset ?? 0,
     length,
-  }
-}
-
-/** Where a form field is; null for a field in a text box or a note, which has no such address. */
-function fieldPlace(field) {
-  const where = field.location
-  if (!where) return null
-  const path = Array.isArray(where.path) ? where.path : []
-  if (path.some((entry) => entry.type !== 'cell')) return null
-  return {
-    sec: where.sectionIndex,
-    para: where.paraIndex,
-    ...(path.length > 0
-      ? {
-          path: path.map((entry) => ({
-            controlIndex: entry.controlIndex,
-            cellIndex: entry.cellIndex,
-            cellParaIndex: entry.paraIndex,
-          })),
-        }
-      : {}),
-    offset: field.startCharIdx ?? 0,
-    length: 0,
   }
 }
 
@@ -5850,8 +5828,8 @@ function paragraphText(doc, sec, para, from = 0) {
  * were measured (a table stands whole on its page here, and one taller than the page runs
  * off it, `taller`); a table set at a height on the page stands where it was put.
  */
-function overflowsOf(doc, fromTable, fromRow, toRow = null) {
-  const { tables, partial } = tablesOf(doc)
+function overflowsOf(doc, fromTable, fromRow, toRow = null, reportMissing = false) {
+  let { tables, partial } = tablesOf(doc)
   const start = Number.isInteger(fromTable) && fromTable >= 1 ? fromTable - 1 : 0
   const firstRow = Number.isInteger(fromRow) && fromRow >= 1 ? fromRow - 1 : 0
   const end = toRow === null ? tables.length : Math.min(start + 1, tables.length)
@@ -5879,15 +5857,20 @@ function overflowsOf(doc, fromTable, fromRow, toRow = null) {
     try {
       boxes = parse(doc.getTableCellBboxesByPath(table.sec, table.para, JSON.stringify(table.path)))
     } catch {
+      if (reportMissing) partial = true
       continue
     }
-    if (!Array.isArray(boxes)) continue
+    if (!Array.isArray(boxes) || !boxes.length) {
+      if (reportMissing) partial = true
+      continue
+    }
     // the boxes number cells as the layout does, which can differ from the document's own
     // cell numbers (a table with a caption): the box's row and column name the cell
     let grid
     try {
       grid = gridOf(doc, table)
     } catch {
+      if (reportMissing) partial = true
       continue
     }
     const cellAtPlace = new Map(grid.map((g) => [`${g.row}/${g.col}`, g.cell]))
@@ -6851,12 +6834,13 @@ function paragraphHoldsObject(doc, sec, para, cellPath) {
  * see it, but text written there lands under it all the same. An object counts for the cell
  * its middle is in; one placed behind the text (a watermark) does not count.
  */
-function coveredCells(doc, table) {
+function coveredCells(doc, table, strict = false) {
   const covered = new Set()
   let boxes
   try {
     boxes = parse(doc.getTableCellBboxesByPath(table.sec, table.para, JSON.stringify(table.path)))
-  } catch {
+  } catch (error) {
+    if (strict) throw error
     return covered
   }
   const pages = new Map()
@@ -6870,7 +6854,8 @@ function coveredCells(doc, table) {
     let controls
     try {
       controls = parse(doc.getPageControlLayout(page)).controls ?? []
-    } catch {
+    } catch (error) {
+      if (strict) throw error
       continue
     }
     for (const control of controls) {
@@ -6891,20 +6876,6 @@ function coveredCells(doc, table) {
  * an emoji or a Han character outside the basic plane is never cut in half.
  */
 const clip = (text, max) => (engineLength(text) > max ? `${engineSlice(text, 0, max)}…` : text)
-
-/**
- * The fields a form asks to be filled in: click-here fields and named table cells, in
- * document order. The engine lists every field, also a formula (a table's =SUM total) and
- * a hyperlink, which are not answers: filling one would overwrite the computed value or
- * the link text. listFields numbers these, and fillField and readTable use the numbers.
- */
-function formFieldsOf(doc) {
-  // a memo is neither: it never takes an answer and never shifts the numbers
-  return parse(doc.getFieldList()).filter(
-    (field) =>
-      field.fieldType !== 'memo' && (field.cellField === true || field.fieldType === 'clickhere'),
-  )
-}
 
 /**
  * The click-here fields that sit directly in a table cell, by table and cell. A cell that
@@ -8347,6 +8318,21 @@ export const agentPlugin = {
     // counts every edit, whoever made it, and every document swapped in: the print preview
     // keeps the pages it gathered while this has not moved
     let revision = 0
+    const nextDocumentId = () =>
+      globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
+    let documentId = nextDocumentId()
+    let issuedFormReview = null
+    const formReviewIdentity = () => ({ documentId, revision })
+    const reviewHelpers = (doc) => ({
+      tablesOf,
+      gridOf,
+      cellAt,
+      coveredCells: (source, table) => coveredCells(source, table, true),
+      bulletChars,
+      boxBulletsOf,
+      cellHoldsObject,
+      layout: (table, row) => overflowsOf(doc, table, row, null, true),
+    })
     // the contents insertToc made in this document: the heading rows each wrote, squashed.
     // The document keeps no mark of them, so another document opened here starts with none.
     const contentsMade = []
@@ -8362,6 +8348,8 @@ export const agentPlugin = {
     fillsTabWidths()
     onDocumentEdit(host, fillsTabWidths)
     host.events.on('document-swapped', () => {
+      documentId = nextDocumentId()
+      issuedFormReview = null
       revision += 1
       contentsMade.length = 0
       fillsTabWidths()
@@ -8803,6 +8791,7 @@ export const agentPlugin = {
     }
 
     onDocumentEdit(host, () => {
+      issuedFormReview = null
       revision += 1
       text = null
       pictures = null
@@ -12065,6 +12054,28 @@ export const agentPlugin = {
             changeOptions,
           ),
         )
+      }),
+
+      formReviewIdentity,
+      formReviewBaseline: guarded(() =>
+        host.read((doc) =>
+          withPrintWidths(doc, screenFonts(), () =>
+            formReviewBaseline(doc, reviewHelpers(doc), formReviewIdentity()),
+          ),
+        ),
+      ),
+      reviewForm: guarded((options) => {
+        issuedFormReview = null
+        const current = host.read((doc) =>
+          withPrintWidths(doc, screenFonts(), () =>
+            reviewForm(doc, reviewHelpers(doc), formReviewIdentity(), options),
+          ),
+        )
+        if (current.revision === revision && current.documentId === documentId)
+          issuedFormReview = current
+        return issuedFormReview
+          ? structuredClone(issuedFormReview)
+          : { ...current, state: 'stale', issues: [], changes: [] }
       }),
 
       /** Capture a structural fingerprint of tables and page count before filling a form. */
