@@ -131,7 +131,8 @@ describe('reviewed form repairs', () => {
       )
       const before = plugin.foreignChanges()
       const request = entry(scan())
-      expect(plugin.applyFormRepair(request)).toEqual({ status: 'applied' })
+      const receipt = plugin.applyFormRepair(request)
+      expect(receipt).toEqual({ status: 'applied', revision: plugin.documentRevision() })
       expect(plugin.applyFormRepair(request)).toMatchObject({ status: 'stale' })
       expect(history).toHaveLength(1)
       expect(plugin.foreignChanges()).toBe(before + 1)
@@ -156,7 +157,10 @@ describe('reviewed form repairs', () => {
     }
     expect(transaction).not.toHaveBeenCalled()
     const fake = { ...entry(review), target: { table: 1, row: 2, col: 2 }, allowMemoRemoval: true }
-    expect(plugin.applyFormRepair(fake)).toEqual({ status: 'applied' })
+    expect(plugin.applyFormRepair(fake)).toEqual({
+      status: 'applied',
+      revision: expect.any(Number),
+    })
     expect(plugin.readTable(1)).toMatchObject({ cells: [{}, { text: '김가람' }, {}, { text: '' }] })
   })
   it('checks the generation, scan, round, issue and revision before moving or editing', () => {
@@ -214,14 +218,20 @@ describe('reviewed form repairs', () => {
     expect(moveTo).toHaveBeenLastCalledWith(expect.objectContaining({ cellIndex: 0 }))
     expect(changed).not.toHaveBeenCalled()
     expect(history).toHaveLength(0)
-    expect(await bridge.applyFormRepair(entry(after))).toEqual({ status: 'applied' })
+    expect(await bridge.applyFormRepair(entry(after))).toEqual({
+      status: 'applied',
+      revision: expect.any(Number),
+    })
     expect(changed).toHaveBeenCalled()
   })
   it('keeps duplicate field ids distinct and refuses a second line inside one field', () => {
     const { scan, plugin } = duplicate()
     const review = scan()
     expect(plugin.applyFormRepair(entry(review, 1, '둘\n셋'))).toMatchObject({ status: 'invalid' })
-    expect(plugin.applyFormRepair(entry(review, 1, '소속'))).toEqual({ status: 'applied' })
+    expect(plugin.applyFormRepair(entry(review, 1, '소속'))).toEqual({
+      status: 'applied',
+      revision: expect.any(Number),
+    })
     expect(plugin.listFields().map((f) => f.value)).toEqual(['', '소속', ''])
   })
   it('uses the measured page if the caret cannot reach a clipped cell', async () => {
@@ -261,7 +271,10 @@ describe('reviewed form repairs', () => {
       doc().insertClickHereFieldByPath(0, 1, path, 0, guide, '', '', true)
     const review = scan()
     expect(review.issues.filter((i) => i.editable)).toHaveLength(2)
-    expect(plugin.applyFormRepair(entry(review, 1))).toEqual({ status: 'applied' })
+    expect(plugin.applyFormRepair(entry(review, 1))).toEqual({
+      status: 'applied',
+      revision: expect.any(Number),
+    })
     expect(plugin.listFields().map((f) => f.value)).toEqual(['', '김가람'])
   })
   it('edits a nested cell without touching its enclosing object', () => {
@@ -285,7 +298,10 @@ describe('reviewed form repairs', () => {
     )
     const review = scan()
     const index = review.issues.findIndex((i) => i.target.table === 2)
-    expect(plugin.applyFormRepair(entry(review, index, '본관'))).toEqual({ status: 'applied' })
+    expect(plugin.applyFormRepair(entry(review, index, '본관'))).toEqual({
+      status: 'applied',
+      revision: expect.any(Number),
+    })
     expect(plugin.readTable(2)).toMatchObject({
       cells: expect.arrayContaining([{ row: 1, col: 2, text: '본관' }]),
     })

@@ -13,10 +13,17 @@ import { defaultAiSettings, type AiSettings } from '@genoffice/ai-provider'
 import { AiPanel } from '../src/renderer/ai/AiPanel'
 import type { AgentBridge } from '../src/renderer/ai/agent-bridge'
 import { t } from '../src/renderer/i18n/locale'
+import {
+  createFormReviewSession,
+  type FormReviewSession,
+} from '../src/renderer/check/form-review-session'
+import type { AgentFormReviewOptions } from '../studio-plugin/agent-plugin.mjs'
 import { fakeProjectFolder, type FakeProjectFolder } from './fake-project-folder'
 
 const model = vi.hoisted(() => ({
   calls: [] as string[],
+  fill: 'off' as 'off' | 'done' | 'error',
+  seen: [] as string[],
   requests: [] as { system: string; tools: string[] }[],
 }))
 
@@ -26,7 +33,17 @@ vi.mock('../src/renderer/ai/transport', () => ({
       model.calls.push('stream')
       model.requests.push({ system: request.system, tools: request.tools.map((tool) => tool.name) })
       setTimeout(() => {
-        callbacks.onDelta('Done.')
+        model.seen.push(JSON.stringify(request))
+        if (model.fill !== 'off' && model.seen.length === 1) {
+          callbacks.onToolCall({
+            id: 'fill-1',
+            name: 'fill_cells',
+            input: { table: 1, cells: [{ row: 1, col: 2, text: 'Test' }] },
+          })
+        } else if (model.fill === 'error') {
+          callbacks.onError('test failure')
+          return
+        } else callbacks.onDelta('Done.')
         callbacks.onDone()
       }, 0)
       return { cancel: () => undefined }
@@ -81,6 +98,8 @@ let root: Root | null = null
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   Element.prototype.scrollTo = () => undefined
+  model.fill = 'off'
+  model.seen.length = 0
   model.calls.length = 0
   model.requests.length = 0
   container = document.createElement('div')
@@ -105,7 +124,12 @@ async function settle(turns = 10): Promise<void> {
   }
 }
 
-async function mount(folder: FakeProjectFolder) {
+async function mount(
+  folder: FakeProjectFolder,
+  bridge = NO_EDITOR,
+  formReview?: FormReviewSession,
+  onOpenFormReview?: () => void,
+) {
   const projectApi = projectApiStub()
   Object.assign(window, { hwpApi: hwpApiStub(), projectApi, projectFolderApi: folder.api })
   // the model's request follows the bridge calls in one log
@@ -117,7 +141,13 @@ async function mount(folder: FakeProjectFolder) {
   root = createRoot(container)
   await act(async () => {
     root!.render(
-      createElement(AiPanel, { bridge: NO_EDITOR, filePath: null, onCollapse: () => undefined }),
+      createElement(AiPanel, {
+        bridge,
+        filePath: null,
+        onCollapse: () => undefined,
+        formReview,
+        onOpenFormReview,
+      }),
     )
   })
   await settle()
@@ -139,6 +169,102 @@ const newChatButton = () =>
   container.querySelector<HTMLButtonElement>(`button[aria-label="${t('aiNewChat')}"]`)
 
 describe('hwp AI panel: project folder', () => {
+  it.each(['done', 'error'] as const)(
+    'binds only the live final answer to a local form check (%s)',
+    async (mode) => {
+      model.fill = mode
+      const identity = { documentId: 'current', revision: 1 }
+      const reviewForm = vi.fn(async (q: AgentFormReviewOptions) => ({
+        ...identity,
+        ...q,
+        state: 'ready',
+        comparison: 'complete',
+        pages: { before: 1, after: 2 },
+        issues: [{ group: 'priority', label: 'private-scan-label' }],
+        changes: [],
+        coverage: [],
+      }))
+      const bridge = new Proxy(
+        {
+          formReviewIdentity: async () => ({ ...identity }),
+          reviewForm,
+          foreignChanges: async () => 0,
+          fillCells: async () => {
+            identity.revision++
+            return { ok: true, count: 1 }
+          },
+        } as unknown as AgentBridge,
+        { get: (target, key) => Reflect.get(target, key) ?? NO_EDITOR[key as keyof AgentBridge] },
+      )
+      const session = createFormReviewSession(bridge)
+      const show = vi.fn()
+      const store = await mount(fakeProjectFolder(null), bridge, session, show)
+      await sendStarter()
+      await settle()
+      expect(reviewForm).toHaveBeenCalledOnce()
+      expect(reviewForm.mock.calls[0]![0]).toMatchObject({
+        interrupted: mode === 'error',
+        source: 'auto',
+      })
+      expect(session.getSnapshot().running).toBe(false)
+      const result = container.querySelector<HTMLButtonElement>('.form-review-summary')!
+      expect(result).not.toBeNull()
+      expect(result.textContent).toContain('1')
+      expect(container.querySelectorAll('.form-review-summary')).toHaveLength(1)
+      expect(result.closest('.ai-msg')).toBe(
+        container
+          .querySelectorAll('.ai-msg-assistant')
+          .item(container.querySelectorAll('.ai-msg-assistant').length - 1),
+      )
+      act(() => result.click())
+      expect(show).toHaveBeenCalledOnce()
+      expect(JSON.stringify(store.appendChat.mock.calls)).not.toMatch(
+        /private-scan-label|reviewRoundId|scanId/,
+      )
+      expect(model.seen.join('')).not.toContain('private-scan-label')
+      act(() => newChatButton()!.click())
+      expect(container.querySelector('.form-review-summary')).toBeNull()
+      expect(session.getSnapshot().review?.state).toBe('ready')
+    },
+  )
+  it.each([true, false])(
+    'a cancelled preparation cannot close the next project scope (review enabled %s)',
+    async (withReview) => {
+      const folder = fakeProjectFolder('p1')
+      const resume: (() => void)[] = []
+      const read = folder.api.readContext
+      folder.api.readContext = async (args) => {
+        await new Promise<void>((resolve) => resume.push(resolve))
+        return read(args)
+      }
+      await mount(folder, NO_EDITOR, withReview ? createFormReviewSession(NO_EDITOR) : undefined)
+      await sendStarter()
+      expect(resume).toHaveLength(1)
+      act(() => container.querySelector<HTMLButtonElement>('.ai-stop-btn')!.click())
+      await settle()
+      const input = container.querySelector<HTMLTextAreaElement>('.ai-input-box textarea')!
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+          input,
+          'Keep my project open',
+        )
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      act(() =>
+        container.querySelector<HTMLButtonElement>('.ai-send-btn:not(.ai-stop-btn)')!.click(),
+      )
+      await settle()
+      expect(resume).toHaveLength(2)
+      await act(async () => resume[0]!())
+      await settle()
+      expect(model.requests).toHaveLength(0)
+      await act(async () => resume[1]!())
+      await settle()
+      expect(model.requests).toHaveLength(1)
+      expect(model.requests[0]!.system).toContain('## Project folder')
+      expect(folder.calls.filter((c) => c === 'closeScope')).toHaveLength(1)
+    },
+  )
   it('puts the project chip on the row under the input and the chat menu in the header', async () => {
     const folder = fakeProjectFolder('p1')
     await mount(folder)
