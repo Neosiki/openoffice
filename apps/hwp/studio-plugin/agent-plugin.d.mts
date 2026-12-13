@@ -436,6 +436,88 @@ export interface AgentPageFitResult {
   pages: { page: number; fillPercent: number; freeMm: number }[]
 }
 
+export type AgentFormCoverage = {
+  area: 'body' | 'tables' | 'fields' | 'layout' | 'structure' | 'metadata'
+  status: 'checked' | 'partial' | 'unavailable' | 'excluded'
+  reason: 'unsupported' | 'readError' | 'limit' | 'ambiguous' | 'noBaseline' | null
+}
+export interface AgentFormReviewIdentity {
+  documentId: string
+  revision: number
+}
+export interface AgentFormReviewShape {
+  rows: number
+  cols: number
+}
+export interface AgentFormReviewMerge {
+  row: number
+  col: number
+  rowSpan: number
+  colSpan: number
+}
+export interface AgentFormReviewBaseline extends AgentFormReviewIdentity {
+  pageCount: number | null
+  tables: (AgentFormReviewShape & { table: number; key: string; merges: AgentFormReviewMerge[] })[]
+  structureComplete: boolean
+  clips: (AgentCutCell & { page: number })[]
+  layoutComplete: boolean
+}
+export interface AgentFormReviewOptions {
+  roundId: string | null
+  scanId: string
+  source: 'manual' | 'auto' | 'repair'
+  interrupted?: boolean
+  mixedEdits?: boolean
+  baseline?: AgentFormReviewBaseline | null
+  forbidWords?: string[]
+}
+export interface AgentFormTarget {
+  kind: 'text' | 'cell' | 'field' | 'page' | 'metadata'
+  place: AgentPlace | null
+  page: number | null
+  table: number | null
+  row: number | null
+  col: number | null
+  field: number | null
+}
+export interface AgentFormIssue {
+  id: string
+  group: 'priority' | 'candidate' | 'personal'
+  reasons: (
+    | 'required'
+    | 'emptyField'
+    | 'placeholder'
+    | 'forbidden'
+    | 'clipped'
+    | 'possibleBlank'
+    | 'personal'
+  )[]
+  label: string
+  target: AgentFormTarget
+  editable: boolean
+  clipOrigin: 'new' | 'existing' | 'unknown' | null
+}
+export type AgentFormChange = { target: AgentFormTarget | null } & (
+  | { kind: 'tableCount'; before: number; after: number }
+  | { kind: 'tableRemoved'; before: AgentFormReviewShape; after: null }
+  | { kind: 'tableAdded'; before: null; after: AgentFormReviewShape }
+  | { kind: 'dimensions'; before: AgentFormReviewShape; after: AgentFormReviewShape }
+  | { kind: 'merges'; before: AgentFormReviewMerge[]; after: AgentFormReviewMerge[] }
+)
+export interface AgentFormReview extends AgentFormReviewIdentity {
+  roundId: string | null
+  scanId: string
+  source: AgentFormReviewOptions['source']
+  interrupted: boolean
+  mixedEdits: boolean
+  state: 'idle' | 'checking' | 'ready' | 'partial' | 'failed' | 'stale'
+  comparison: 'none' | 'complete' | 'partial'
+  pages: { before: number | null; after: number | null }
+  issues: AgentFormIssue[]
+  changes: AgentFormChange[]
+  coverage: AgentFormCoverage[]
+}
+
 export interface AgentFormSnapshot {
   pageCount: number
   tableCount: number
@@ -463,6 +545,7 @@ export interface AgentFormResidue {
 }
 
 export interface AgentFormGuardResult {
+  coverage?: AgentFormCoverage[]
   ok: boolean
   pageCount: number
   pageDelta?: number
@@ -2326,6 +2409,9 @@ export interface AgentPluginSurface {
   fitPages(options?: AgentPageFitOptions, changeOptions?: AgentChangeOptions): AgentPageFitResult
   /** capture table structure and page count before filling a form */
   snapshotForm(): AgentFormSnapshot
+  formReviewIdentity(): AgentFormReviewIdentity
+  formReviewBaseline(): AgentFormReviewBaseline
+  reviewForm(options: AgentFormReviewOptions): AgentFormReview
   /** check form structure integrity, page growth, and leftover placeholders/forbidden words */
   checkFormGuard(options?: AgentFormGuardOptions): AgentFormGuardResult
   setColumns(
