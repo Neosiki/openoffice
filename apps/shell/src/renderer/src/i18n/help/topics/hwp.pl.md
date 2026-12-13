@@ -24,6 +24,12 @@ GenOffice otwiera i edytuje dokumenty Hangul `.hwp` oraz `.hwpx` na karcie, ofer
 - **Widok ▸ Podziel okno obok siebie / góra i dół** pokazuje jeden dokument w dwóch panelach. Każdy panel przewija się osobno, a kursor i cofanie są wspólne, więc wycięcie w jednym panelu i wklejenie w drugim od razu zmienia oba. Kliknij drugi panel, aby tam kontynuować edycję. Przeciągnij linię między panelami, aby zmienić ich rozmiar; dosuń ją do krawędzi lub wybierz **Usuń podział**, aby zamknąć jeden z nich.
 - Opcjonalny panel AI i [polecenia terminala](help://cli) (`ieumoffice hwp read`, `ieumoffice hwp apply`) mogą odczytywać i edytować tekst, style, tabele, równania, układ strony, konspekt oraz wyniki wyszukiwania; każda zmiana AI stanowi jeden krok cofania.
 
+## Sprawdzanie i uzupełnianie formularza
+
+Gdy AI wypełni komórki, pola, pola wyboru lub luki i przykłady w tekście, pod odpowiedzią pojawi się podsumowanie. Sama korekta pisowni nie uruchamia sprawdzania. Po ręcznej edycji lub z wyłączoną AI wybierz **Sprawdzanie dokumentu > Sprawdzanie formularza**. Stan sprzed wypełnienia służy do porównania do czasu kolejnego wypełnienia przez AI lub zamknięcia karty. Wybierz podsumowanie, aby otworzyć panel. Nawet przy częściowym sprawdzaniu liczone są tylko pozycje „Sprawdź najpierw” w sprawdzonej części.
+
+Sprawdź najpierw wymagane dane, puste pola, pozostałe przykłady i ucięty tekst. Rozwiń pozostałe puste miejsca i uzupełnij podpisy oraz zatwierdzenia ręcznie. Wybierz element, by do niego przejść, lub wpisz wartość w edytowalnym polu i kliknij **Zastosuj**. Każda wartość jest stosowana osobno na komputerze bez wysyłania do AI. Jako część dokumentu może być zapisana automatycznie, a przy kolejnych prośbach do AI podlega zwykłym regułom wysyłania i maskowania.
+
 ## Spis treści: tworzenie i aktualizowanie
 
 - Użyj **Narzędzia > Utwórz spis treści** (lub **Narzędzia > Aktualizuj spis treści**, albo kliknij prawym przyciskiem wewnątrz spisu treści), aby wstawić **spis treści** na podstawie nagłówków z Konspektu oraz spisy **tabel**, **rysunków** i **równań** na podstawie podpisów obiektów i akapitów podpisów.

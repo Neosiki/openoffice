@@ -37,7 +37,14 @@ import {
   createMobileTableStructure,
   readMobileTableState,
 } from './mobile-table-structure.mjs'
-import { checkFormGuard, snapshotFormStructure } from './form-guard.mjs'
+import {
+  checkFormGuard,
+  snapshotFormStructure,
+  fieldPlace,
+  formFieldsOf,
+  emptyReviewField,
+} from './form-guard.mjs'
+import { formReviewBaseline, reviewForm } from './form-review.mjs'
 import { applyPageFit, inspectPageFit, PAGEFIT_PROFILES } from './pagefit.mjs'
 import {
   BORDER_LINES,
@@ -475,29 +482,6 @@ function placeOf(hit, length) {
   }
 }
 
-/** Where a form field is; null for a field in a text box or a note, which has no such address. */
-function fieldPlace(field) {
-  const where = field.location
-  if (!where) return null
-  const path = Array.isArray(where.path) ? where.path : []
-  if (path.some((entry) => entry.type !== 'cell')) return null
-  return {
-    sec: where.sectionIndex,
-    para: where.paraIndex,
-    ...(path.length > 0
-      ? {
-          path: path.map((entry) => ({
-            controlIndex: entry.controlIndex,
-            cellIndex: entry.cellIndex,
-            cellParaIndex: entry.paraIndex,
-          })),
-        }
-      : {}),
-    offset: field.startCharIdx ?? 0,
-    length: 0,
-  }
-}
-
 /** The engine's memo path (a type per step) in the form the editor's calls take. */
 function memoPathOf(entry) {
   if (!Array.isArray(entry.path) || entry.path.length === 0) return null
@@ -827,7 +811,14 @@ function showPlace(services, place) {
     cursor.setAnchor()
     cursor.moveTo({ ...start, charOffset: offset + place.length })
   }
-  if (input.updateCaret) input.updateCaret()
+  if (place.reviewOnly) {
+    // The normal refresh activates a click-here guide and emits document-changed.
+    // A review visit only paints the caret and reveals its current rectangle.
+    const rect = cursor.getRect()
+    if (!rect) return false
+    input.updateCaretNoScroll()
+    input.scrollCaretIntoView(rect)
+  } else if (input.updateCaret) input.updateCaret()
   return true
 }
 
@@ -5295,15 +5286,24 @@ const tableKey = (sec, para, path) =>
  * are followed `depth` deep, MAX_TABLE_DEPTH unless asked for more, and `budget` engine calls
  * (NESTED_CONTROLS_TRIED for each cell paragraph) are spent looking for tables inside cells.
  */
-export function tablesOf(doc, depth = MAX_TABLE_DEPTH, budget = MAX_NESTED_LOOKUPS) {
+export function tablesOf(
+  doc,
+  depth = MAX_TABLE_DEPTH,
+  budget = MAX_NESTED_LOOKUPS,
+  strict = false,
+) {
+  let deeperTable = false
   const tables = []
   let lookups = budget
   let cut = false
   const dimensions = (sec, para, path) => {
     try {
       return parse(doc.getTableDimensionsByPath(sec, para, JSON.stringify(path)))
-    } catch {
-      // not a table: a picture, a text box, a section definition
+    } catch (error) {
+      // Probing a control is the only way to distinguish a nested table from
+      // another object or the end of the list. Other failures invalidate a review.
+      if (strict && !/controls\[\d+\](?:가 표가 아닙니다| 범위 초과)$/.test(String(error)))
+        throw error
       return null
     }
   }
@@ -5318,7 +5318,7 @@ export function tablesOf(doc, depth = MAX_TABLE_DEPTH, budget = MAX_NESTED_LOOKU
       cells: dims.cellCount,
       parent,
     })
-    if (level >= depth) return
+    if (level >= depth && !strict) return
     for (let cell = 0; cell < dims.cellCount && !cut; cell++) {
       const paragraphs = doc.getCellParagraphCountByPath(
         sec,
@@ -5337,7 +5337,9 @@ export function tablesOf(doc, depth = MAX_TABLE_DEPTH, budget = MAX_NESTED_LOOKU
             { controlIndex: inner, cellIndex: 0, cellParaIndex: 0 },
           ]
           const innerDims = dimensions(sec, para, innerPath)
-          if (innerDims) add(sec, para, innerPath, innerDims, index, level + 1)
+          if (!innerDims) continue
+          if (level >= depth) deeperTable = true
+          else add(sec, para, innerPath, innerDims, index, level + 1)
         }
       }
     }
@@ -5354,7 +5356,7 @@ export function tablesOf(doc, depth = MAX_TABLE_DEPTH, budget = MAX_NESTED_LOOKU
       }
     }
   }
-  return { tables, partial: cut }
+  return { tables, partial: cut || deeperTable }
 }
 
 function holdsTable(doc, sec, para) {
@@ -5376,12 +5378,14 @@ function holdsTable(doc, sec, para) {
  * visible text as boxes in CSS px, each with the cell paragraph (`para`), the character it
  * starts at (`start`) and its text, so that whose text a run draws can be checked.
  */
-function cellLinesOn(doc, page) {
+function cellLinesOn(doc, page, strict = false) {
   const lines = new Map()
   let layout
   try {
     layout = parse(doc.getPageTextLayout(page))
-  } catch {
+    if (strict && !Array.isArray(layout?.runs)) throw new Error('Page text layout missing')
+  } catch (error) {
+    if (strict) throw error
     return lines
   }
   for (const run of Array.isArray(layout?.runs) ? layout.runs : []) {
@@ -5850,8 +5854,9 @@ function paragraphText(doc, sec, para, from = 0) {
  * were measured (a table stands whole on its page here, and one taller than the page runs
  * off it, `taller`); a table set at a height on the page stands where it was put.
  */
-function overflowsOf(doc, fromTable, fromRow, toRow = null) {
-  const { tables, partial } = tablesOf(doc)
+function overflowsOf(doc, fromTable, fromRow, toRow = null, reportMissing = false) {
+  const { tables, partial } = tablesOf(doc, MAX_TABLE_DEPTH, MAX_NESTED_LOOKUPS, reportMissing)
+  let readError = false
   const start = Number.isInteger(fromTable) && fromTable >= 1 ? fromTable - 1 : 0
   const firstRow = Number.isInteger(fromRow) && fromRow >= 1 ? fromRow - 1 : 0
   const end = toRow === null ? tables.length : Math.min(start + 1, tables.length)
@@ -5859,7 +5864,7 @@ function overflowsOf(doc, fromTable, fromRow, toRow = null) {
   const began = Date.now()
   const pages = new Map()
   const linesOn = (page) => {
-    if (!pages.has(page)) pages.set(page, cellLinesOn(doc, page))
+    if (!pages.has(page)) pages.set(page, cellLinesOn(doc, page, reportMissing))
     return pages.get(page)
   }
   const areas = new Map()
@@ -5879,17 +5884,23 @@ function overflowsOf(doc, fromTable, fromRow, toRow = null) {
     try {
       boxes = parse(doc.getTableCellBboxesByPath(table.sec, table.para, JSON.stringify(table.path)))
     } catch {
+      if (reportMissing) readError = true
       continue
     }
-    if (!Array.isArray(boxes)) continue
+    if (!Array.isArray(boxes) || !boxes.length) {
+      if (reportMissing) readError = true
+      continue
+    }
     // the boxes number cells as the layout does, which can differ from the document's own
     // cell numbers (a table with a caption): the box's row and column name the cell
     let grid
     try {
       grid = gridOf(doc, table)
     } catch {
+      if (reportMissing) readError = true
       continue
     }
+    if (reportMissing && !hasAllCellBoxes(boxes, grid)) readError = true
     const cellAtPlace = new Map(grid.map((g) => [`${g.row}/${g.col}`, g.cell]))
     const key = tableKey(table.sec, table.para, table.path)
     const broken = new Set()
@@ -5977,7 +5988,8 @@ function overflowsOf(doc, fromTable, fromRow, toRow = null) {
     past,
     measured,
     ...(next ? { next } : {}),
-    ...(partial ? { partial: true } : {}),
+    ...(partial || readError ? { partial: true } : {}),
+    ...(readError ? { readError: true } : {}),
   }
 }
 
@@ -6845,19 +6857,39 @@ function paragraphHoldsObject(doc, sec, para, cellPath) {
   }
 }
 
+/** A cell split across pages can have several boxes, so compare grid
+ * coordinates rather than counts or layout-specific cell indices. */
+function hasAllCellBoxes(boxes, grid) {
+  const seen = new Set()
+  for (const box of boxes) {
+    if (
+      !Number.isInteger(box.pageIndex) ||
+      box.pageIndex < 0 ||
+      ![box.x, box.y, box.w, box.h].every(Number.isFinite)
+    )
+      return false
+    seen.add(`${box.row}/${box.col}`)
+  }
+  return grid.every(({ row, col }) => seen.has(`${row}/${col}`))
+}
+
 /**
  * The cells of a table that an object of the page lies on: a seal or a logo that belongs to
  * the body text and floats over the cell. It is not in the cell, so cellHoldsObject does not
  * see it, but text written there lands under it all the same. An object counts for the cell
  * its middle is in; one placed behind the text (a watermark) does not count.
  */
-function coveredCells(doc, table) {
+function coveredCells(doc, table, strict = false) {
   const covered = new Set()
   let boxes
   try {
     boxes = parse(doc.getTableCellBboxesByPath(table.sec, table.para, JSON.stringify(table.path)))
-  } catch {
+  } catch (error) {
+    if (strict) throw error
     return covered
+  }
+  if (strict && !hasAllCellBoxes(boxes, table.grid)) {
+    throw fail('INCOMPLETE_LAYOUT', 'missing table cell geometry')
   }
   const pages = new Map()
   for (const box of boxes) {
@@ -6870,7 +6902,8 @@ function coveredCells(doc, table) {
     let controls
     try {
       controls = parse(doc.getPageControlLayout(page)).controls ?? []
-    } catch {
+    } catch (error) {
+      if (strict) throw error
       continue
     }
     for (const control of controls) {
@@ -6891,20 +6924,6 @@ function coveredCells(doc, table) {
  * an emoji or a Han character outside the basic plane is never cut in half.
  */
 const clip = (text, max) => (engineLength(text) > max ? `${engineSlice(text, 0, max)}…` : text)
-
-/**
- * The fields a form asks to be filled in: click-here fields and named table cells, in
- * document order. The engine lists every field, also a formula (a table's =SUM total) and
- * a hyperlink, which are not answers: filling one would overwrite the computed value or
- * the link text. listFields numbers these, and fillField and readTable use the numbers.
- */
-function formFieldsOf(doc) {
-  // a memo is neither: it never takes an answer and never shifts the numbers
-  return parse(doc.getFieldList()).filter(
-    (field) =>
-      field.fieldType !== 'memo' && (field.cellField === true || field.fieldType === 'clickhere'),
-  )
-}
 
 /**
  * The click-here fields that sit directly in a table cell, by table and cell. A cell that
@@ -8347,6 +8366,21 @@ export const agentPlugin = {
     // counts every edit, whoever made it, and every document swapped in: the print preview
     // keeps the pages it gathered while this has not moved
     let revision = 0
+    const nextDocumentId = () =>
+      globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
+    let documentId = nextDocumentId()
+    let issuedFormReview = null
+    const formReviewIdentity = () => ({ documentId, revision })
+    const reviewHelpers = (doc) => ({
+      tablesOf: (source) => tablesOf(source, MAX_TABLE_DEPTH, MAX_NESTED_LOOKUPS, true),
+      gridOf,
+      cellAt,
+      coveredCells: (source, table) => coveredCells(source, table, true),
+      bulletChars,
+      boxBulletsOf,
+      cellHoldsObject,
+      layout: (table, row) => overflowsOf(doc, table, row, null, true),
+    })
     // the contents insertToc made in this document: the heading rows each wrote, squashed.
     // The document keeps no mark of them, so another document opened here starts with none.
     const contentsMade = []
@@ -8362,6 +8396,8 @@ export const agentPlugin = {
     fillsTabWidths()
     onDocumentEdit(host, fillsTabWidths)
     host.events.on('document-swapped', () => {
+      documentId = nextDocumentId()
+      issuedFormReview = null
       revision += 1
       contentsMade.length = 0
       fillsTabWidths()
@@ -8803,6 +8839,7 @@ export const agentPlugin = {
     }
 
     onDocumentEdit(host, () => {
+      issuedFormReview = null
       revision += 1
       text = null
       pictures = null
@@ -8983,7 +9020,13 @@ export const agentPlugin = {
         label: 'Show a change',
         execute: (services, place) => {
           try {
-            shown = showPlace(services, place)
+            if (Number.isInteger(place?.page)) {
+              const scroll = services?.getInputHandler?.()?.virtualScroll
+              const viewport = globalThis.document?.querySelector('#scroll-container')
+              const top = scroll?.getPageOffset(place.page - 1)
+              shown = !!viewport && Number.isFinite(top)
+              if (shown) viewport.scrollTop = top
+            } else shown = showPlace(services, place)
           } catch {
             // a place that is no longer there (the change was undone) is not an error
             shown = false
@@ -9909,6 +9952,139 @@ export const agentPlugin = {
       return tx
     }
 
+    const readReview = (doc, options) =>
+      withPrintWidths(doc, screenFonts(), () =>
+        reviewForm(doc, reviewHelpers(doc), formReviewIdentity(), options),
+      )
+
+    // Only the last scan can name a destination. The caller never supplies an address
+    // or an overwrite flag, and a tab reopened on the same file gets a new identity.
+    const currentReview = (request) => {
+      const report = issuedFormReview
+      if (
+        !report ||
+        (report.state !== 'ready' && report.state !== 'partial') ||
+        request?.documentId !== documentId ||
+        report.documentId !== documentId ||
+        request.revision !== revision ||
+        report.revision !== revision ||
+        request.roundId !== report.roundId ||
+        request.scanId !== report.scanId
+      )
+        return null
+      return report
+    }
+
+    const revealFormReview = (request) => {
+      const report = currentReview(request)
+      if (!report) return { status: 'stale' }
+      const item =
+        typeof request.issueId === 'string'
+          ? report.issues.find((issue) => issue.id === request.issueId)
+          : Number.isInteger(request.changeIndex) && report.changes[request.changeIndex]
+      if (!item) return { status: 'stale' }
+      const { place, page } = item.target ?? {}
+      if (place && api.reveal({ ...place, reviewOnly: true }).ok) return { status: 'shown' }
+      if (Number.isInteger(page) && page > 0 && page <= report.pages.after) {
+        try {
+          shown = false
+          host.automation.execute(REVEAL_COMMAND, { page })
+          if (shown) return { status: 'shown' }
+        } catch {
+          // The editor may no longer have a viewport.
+        }
+      }
+      return { status: 'unavailable' }
+    }
+
+    const repairCheck = Symbol('reviewed slot')
+    const applyFormRepair = (request) => {
+      const report = currentReview(request)
+      const issue = report?.issues.find((item) => item.id === request.issueId)
+      if (!issue) return { status: 'stale', reason: 'changed' }
+      const { kind, field, table, row, col } = issue.target
+      if (!issue.editable || (kind !== 'cell' && kind !== 'field')) {
+        return { status: 'blocked', reason: 'protected' }
+      }
+      const { value } = request
+      if (typeof value !== 'string' || !value.trim()) return { status: 'invalid', reason: 'empty' }
+
+      // Re-evaluate eligibility inside the existing fill transaction. A missed edit
+      // event must not turn a review of a blank into permission to replace a value.
+      const beforeEdit = (doc) => {
+        if (currentReview(request) !== report) throw fail('CHANGED', 'the review has expired')
+        const fresh = readReview(doc, {
+          source: report.source,
+          roundId: report.roundId,
+          scanId: report.scanId,
+        })
+        const match = fresh.issues.find(
+          (item) =>
+            item.target.kind === kind &&
+            item.target.field === field &&
+            item.target.table === table &&
+            item.target.row === row &&
+            item.target.col === col &&
+            JSON.stringify(item.target.place) === JSON.stringify(issue.target.place),
+        )
+        if (!match || match.label !== issue.label || currentReview(request) !== report) {
+          throw fail('CHANGED', 'the reviewed slot has changed')
+        }
+        if (!match.editable) throw fail('REPAIR_BLOCKED', 'editing is no longer allowed')
+        if (kind === 'field') {
+          const expected = formFieldsOf(doc).map((item) => item.value)
+          expected[field - 1] = value
+          const controls = objectsOf(doc).controls
+          return () => {
+            const values = formFieldsOf(doc).map((item) => item.value)
+            if (
+              objectsOf(doc).controls !== controls ||
+              JSON.stringify(values) !== JSON.stringify(expected)
+            )
+              throw fail('REPAIR_BLOCKED', 'a field or object changed unexpectedly')
+          }
+        }
+      }
+
+      // The write plan resolves ordinals again. A skipped table or field must not
+      // transfer the permission to its neighbour after the eligibility check.
+      const verifyPlace = (place) => {
+        if (
+          !place ||
+          !issue.target.place ||
+          placeKey(place) !== placeKey(issue.target.place) ||
+          currentReview(request) !== report
+        ) {
+          throw fail('CHANGED', 'the resolved form target has changed')
+        }
+      }
+
+      try {
+        const options = { foreign: true, [repairCheck]: { beforeEdit, verifyPlace } }
+        const result =
+          kind === 'field'
+            ? api.fillField(field, value, options)
+            : api.fillCells(table, [{ row, col, text: value }], false, options)
+        if (!result.ok) {
+          if (
+            ['occupied', 'no_such_cell', 'no_such_table', 'no_such_field'].includes(result.reason)
+          )
+            return { status: 'stale', reason: 'changed' }
+          return { status: 'blocked', reason: 'protected' }
+        }
+        issuedFormReview = null
+        return { status: 'applied', revision }
+      } catch (error) {
+        if (error?.code === 'BAD_ARGUMENT') return { status: 'invalid', reason: 'format' }
+        if (error?.code === 'CHANGED') return { status: 'stale', reason: 'changed' }
+        if (error?.code === 'MEMO_LOCKED') return { status: 'blocked', reason: 'locked' }
+        if (['REPAIR_BLOCKED', 'HAS_OBJECTS', 'AMBIGUOUS_FIELD'].includes(error?.code))
+          return { status: 'blocked', reason: 'protected' }
+        // Engine errors can contain the text the user just entered.
+        return { status: 'failed', reason: 'editor' }
+      }
+    }
+
     const api = {
       foreignChanges: () => foreign,
 
@@ -10789,6 +10965,31 @@ export const agentPlugin = {
               preview: preview(table),
             })),
           }
+        }),
+      ),
+
+      // The AI sees only short previews. The on-device review must notice
+      // changes past the preview, without returning the rest of the text.
+      formCellDigests: guarded((number, cells, choices) =>
+        host.read((doc) => {
+          const places = checkBoxCells(cells)
+          const { table, grid } = numberedTable(doc, number)
+          if (!table) return null
+          const encoder = new TextEncoder()
+          const bullets = choices && table.path.length === 1 ? bulletChars(doc) : new Map()
+          return places.map(({ row, col }) => {
+            const place = grid.find(
+              (c) =>
+                row > c.row && row <= c.row + c.rowSpan && col > c.col && col <= c.col + c.colSpan,
+            )
+            if (!place) return null
+            const text = paragraphsOf(cellBox(doc, table, place.cell)).join('\n')
+            if (!choices && !text.trim()) return ''
+            const value = choices
+              ? JSON.stringify([text, boxBulletsOf(doc, table, place.cell, bullets)])
+              : text
+            return bytesDigest(encoder.encode(value))
+          })
         }),
       ),
 
@@ -12067,6 +12268,26 @@ export const agentPlugin = {
         )
       }),
 
+      formReviewIdentity,
+      applyFormRepair,
+      revealFormReview,
+      formReviewBaseline: guarded(() =>
+        host.read((doc) =>
+          withPrintWidths(doc, screenFonts(), () =>
+            formReviewBaseline(doc, reviewHelpers(doc), formReviewIdentity()),
+          ),
+        ),
+      ),
+      reviewForm: guarded((options) => {
+        issuedFormReview = null
+        const current = host.read((doc) => readReview(doc, options))
+        if (current.revision === revision && current.documentId === documentId)
+          issuedFormReview = current
+        return issuedFormReview
+          ? structuredClone(issuedFormReview)
+          : { ...current, state: 'stale', issues: [], changes: [] }
+      }),
+
       /** Capture a structural fingerprint of tables and page count before filling a form. */
       snapshotForm: guarded(() => host.read((doc) => snapshotFormStructure(doc, tablesOf, gridOf))),
 
@@ -12077,7 +12298,7 @@ export const agentPlugin = {
        */
       checkFormGuard: guarded((options) => {
         const given = options && typeof options === 'object' ? options : {}
-        return host.read((doc) => checkFormGuard(doc, { tablesOf, gridOf, cellAt }, given))
+        return host.read((doc) => checkFormGuard(doc, reviewHelpers(doc), given))
       }),
 
       /**
@@ -13089,8 +13310,18 @@ export const agentPlugin = {
           change(
             'fill-cells',
             (doc) => {
+              const guard = options?.[repairCheck]
+              guard?.beforeEdit(doc)
               const { table, targets } = plan(doc)
               if (!targets) throw fail('CHANGED', 'the document changed mid-call')
+              if (guard) {
+                const target = targets[0]
+                guard.verifyPlace(
+                  targets.length === 1 && !target.field
+                    ? cellBox(doc, table, target.cell).place(0, 0)
+                    : null,
+                )
+              }
               const own = new Set(targets.filter((t) => t.field).map((t) => t.field.fieldId))
               const before = objectsOf(doc, own)
               for (const target of targets) {
@@ -13981,10 +14212,14 @@ export const agentPlugin = {
         return change(
           'fill-field',
           (doc) => {
+            const guard = options?.[repairCheck]
+            const verify = guard?.beforeEdit(doc)
             const field = formFieldsOf(doc)[number - 1]
             if (!field) throw fail('CHANGED', 'the document changed mid-call')
+            guard?.verifyPlace(emptyReviewField(field) ? fieldPlace(field) : null)
             setFieldAt(doc, fieldKey(field), value)
             plainAnswerFields(doc, null, new Set([fieldKey(field)]))
+            verify?.()
             const place = fieldPlace(field)
             return { ok: true, name: field.name ?? '', ...(place ? { place } : {}) }
           },

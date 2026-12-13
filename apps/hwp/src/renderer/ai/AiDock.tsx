@@ -22,6 +22,7 @@ import {
 import type { TemplateDocument } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 import type { AgentBridge } from './agent-bridge'
+import type { FormReviewSession } from '../check/form-review-session'
 import type { AiPrefill } from './easy-words'
 import { AiPanel } from './AiPanel'
 import type { BuiltPlacement, BuiltSpot } from './gosu-build-tool'
@@ -32,6 +33,8 @@ export interface HwpAiDockProps {
   setOpen(open: boolean): void
   /** the document operations of the open editor */
   bridge: AgentBridge
+  formReview?: FormReviewSession
+  onOpenFormReview?: () => void
   /** the file of the open document: the conversation is kept with it */
   filePath: string | null
   /** the document while it can go along as a skill's template (spec 5.7) */
@@ -64,6 +67,8 @@ export function HwpAiDock({
   open,
   setOpen,
   bridge,
+  formReview,
+  onOpenFormReview,
   filePath,
   templateDocument,
   prefill,
@@ -90,6 +95,8 @@ export function HwpAiDock({
       )}
       <AiPanel
         bridge={bridge}
+        formReview={formReview}
+        onOpenFormReview={onOpenFormReview}
         filePath={filePath}
         onCollapse={() => setOpen(false)}
         templateDocument={templateDocument}
