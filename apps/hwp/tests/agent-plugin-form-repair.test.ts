@@ -47,7 +47,17 @@ function open(
   const moveTo = vi.fn()
   const getPageOffset = vi.fn(() => 268)
   const commands = new Map<string, (services: unknown, params?: unknown) => void>()
-  const cursor = { moveTo, clearSelection: vi.fn(), setAnchor: vi.fn() }
+  const rect = { pageIndex: 0, x: 50, y: 80, height: 20 }
+  const cursor = { moveTo, clearSelection: vi.fn(), setAnchor: vi.fn(), getRect: () => rect }
+  const input = {
+    cursor,
+    virtualScroll: { getPageOffset },
+    // Entering a click-here field with the regular caret refresh activates its
+    // guide and the studio emits document-changed to rerender the page.
+    updateCaret: vi.fn(() => emit('document-changed')),
+    updateCaretNoScroll: vi.fn(),
+    scrollCaretIntoView: vi.fn(),
+  }
   let onEnter: (() => void) | undefined
   const transaction = vi.fn((_label: string, fn: (tx: unknown) => unknown) => {
     onEnter?.()
@@ -75,10 +85,7 @@ function open(
       }) => commands.set(command.id, command.execute),
       execute: (id: string, params?: unknown) => {
         if (id === 'edit:undo') return { ok: undo() }
-        commands.get(id)?.(
-          { getInputHandler: () => ({ cursor, virtualScroll: { getPageOffset } }) },
-          params,
-        )
+        commands.get(id)?.({ getInputHandler: () => input }, params)
         return { ok: true }
       },
     },
@@ -89,6 +96,7 @@ function open(
     scan,
     emit,
     moveTo,
+    input,
     getPageOffset,
     transaction,
     history,
@@ -224,6 +232,48 @@ describe('reviewed form repairs', () => {
     })
     expect(changed).toHaveBeenCalled()
   })
+  it.each(['hwp', 'hwpx'])(
+    'reveals a click-here cell without activating its guide before repair in %s',
+    (format) => {
+      const source = table().doc()
+      source.insertClickHereFieldByPath(
+        0,
+        1,
+        JSON.stringify([{ controlIndex: 0, cellIndex: 1, cellParaIndex: 0 }]),
+        0,
+        '입력하세요',
+        '',
+        '',
+        true,
+      )
+      const { plugin, scan, input, moveTo, history } = open(
+        format === 'hwp' ? source.exportHwp() : source.exportHwpx(),
+      )
+      const before = plugin.formReviewIdentity()
+      const foreign = plugin.foreignChanges()
+      const report = scan()
+      const request = entry(report)
+      expect(report.issues[0].target.kind).toBe('field')
+      expect(plugin.revealFormReview(request)).toEqual({ status: 'shown' })
+      expect(moveTo).toHaveBeenCalledWith(expect.objectContaining({ cellIndex: 1 }))
+      expect(plugin.formReviewIdentity()).toEqual(before)
+      expect(plugin.foreignChanges()).toBe(foreign)
+      expect(input.updateCaret).not.toHaveBeenCalled()
+      expect(input.updateCaretNoScroll).toHaveBeenCalledOnce()
+      expect(input.scrollCaretIntoView).toHaveBeenCalledWith(input.cursor.getRect())
+      expect(history).toHaveLength(0)
+      expect(plugin.applyFormRepair(request)).toMatchObject({ status: 'applied' })
+      expect(plugin.listFields()[0].value).toBe('김가람')
+      expect(history).toHaveLength(1)
+
+      // A genuine edit notification must still invalidate the latest review.
+      const next = scan('second')
+      expect(plugin.reveal(report.issues[0].target.place!)).toEqual({ ok: true })
+      expect(input.updateCaret).toHaveBeenCalledOnce()
+      expect(plugin.foreignChanges()).toBe(foreign + 2)
+      expect(plugin.revealFormReview(entry(next))).toMatchObject({ status: 'stale' })
+    },
+  )
   it('keeps duplicate field ids distinct and refuses a second line inside one field', () => {
     const { scan, plugin } = duplicate()
     const review = scan()
