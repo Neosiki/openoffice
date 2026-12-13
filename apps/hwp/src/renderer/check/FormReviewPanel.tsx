@@ -51,10 +51,11 @@ const labels = {
   tableRemoved: 'formReviewTableRemoved',
   dimensions: 'formReviewDimensions',
   merges: 'formReviewMerges',
-  failed: 'formReviewApplyFailed',
-  blocked: 'formReviewBlocked',
-  invalid: 'formReviewInvalid',
-  stale: 'formReviewStale',
+  editor: 'formReviewApplyFailed',
+  protected: 'formReviewBlocked',
+  locked: 'formReviewMemoLocked',
+  empty: 'formReviewMissingValue',
+  format: 'formReviewInvalid',
 } as const satisfies Record<string, StringKey>
 
 const join = (...parts: (string | null | false | undefined)[]) => parts.filter(Boolean).join(' · ')
@@ -236,7 +237,7 @@ export function FormReviewPanel({ session, bridge, focusRequest, closeRef, onClo
     if (!draft || writing.current || !active(draft.origin)) return
     const { origin, issue, value } = draft
     if (!value.trim() || (issue.target.kind === 'field' && /[\r\n]/.test(value))) {
-      setMessage('formReviewInvalid')
+      setMessage(value.trim() ? 'formReviewSingleLine' : 'formReviewMissingValue')
       edit.current?.focus()
       return
     }
@@ -255,7 +256,7 @@ export function FormReviewPanel({ session, bridge, focusRequest, closeRef, onClo
       if (live?.scanId !== origin.scanId || live.documentId !== origin.documentId) return
       if (result?.status !== 'applied') {
         if (result?.status === 'stale') session.invalidate()
-        else setMessage(result ? labels[result.status] : 'formReviewApplyFailed')
+        else setMessage(result ? labels[result.reason] : 'formReviewApplyFailed')
         return
       }
       setDraft(null)
