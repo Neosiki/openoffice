@@ -37,7 +37,13 @@ import {
   createMobileTableStructure,
   readMobileTableState,
 } from './mobile-table-structure.mjs'
-import { checkFormGuard, snapshotFormStructure, fieldPlace, formFieldsOf } from './form-guard.mjs'
+import {
+  checkFormGuard,
+  snapshotFormStructure,
+  fieldPlace,
+  formFieldsOf,
+  emptyReviewField,
+} from './form-guard.mjs'
 import { formReviewBaseline, reviewForm } from './form-review.mjs'
 import { applyPageFit, inspectPageFit, PAGEFIT_PROFILES } from './pagefit.mjs'
 import {
@@ -5284,7 +5290,7 @@ export function tablesOf(
   doc,
   depth = MAX_TABLE_DEPTH,
   budget = MAX_NESTED_LOOKUPS,
-  reportDepth = false,
+  strict = false,
 ) {
   let deeperTable = false
   const tables = []
@@ -5293,8 +5299,11 @@ export function tablesOf(
   const dimensions = (sec, para, path) => {
     try {
       return parse(doc.getTableDimensionsByPath(sec, para, JSON.stringify(path)))
-    } catch {
-      // not a table: a picture, a text box, a section definition
+    } catch (error) {
+      // Probing a control is the only way to distinguish a nested table from
+      // another object or the end of the list. Other failures invalidate a review.
+      if (strict && !/controls\[\d+\](?:가 표가 아닙니다| 범위 초과)$/.test(String(error)))
+        throw error
       return null
     }
   }
@@ -5309,7 +5318,7 @@ export function tablesOf(
       cells: dims.cellCount,
       parent,
     })
-    if (level >= depth && !reportDepth) return
+    if (level >= depth && !strict) return
     for (let cell = 0; cell < dims.cellCount && !cut; cell++) {
       const paragraphs = doc.getCellParagraphCountByPath(
         sec,
@@ -5846,7 +5855,8 @@ function paragraphText(doc, sec, para, from = 0) {
  * off it, `taller`); a table set at a height on the page stands where it was put.
  */
 function overflowsOf(doc, fromTable, fromRow, toRow = null, reportMissing = false) {
-  let { tables, partial } = tablesOf(doc, MAX_TABLE_DEPTH, MAX_NESTED_LOOKUPS, reportMissing)
+  const { tables, partial } = tablesOf(doc, MAX_TABLE_DEPTH, MAX_NESTED_LOOKUPS, reportMissing)
+  let readError = false
   const start = Number.isInteger(fromTable) && fromTable >= 1 ? fromTable - 1 : 0
   const firstRow = Number.isInteger(fromRow) && fromRow >= 1 ? fromRow - 1 : 0
   const end = toRow === null ? tables.length : Math.min(start + 1, tables.length)
@@ -5874,11 +5884,11 @@ function overflowsOf(doc, fromTable, fromRow, toRow = null, reportMissing = fals
     try {
       boxes = parse(doc.getTableCellBboxesByPath(table.sec, table.para, JSON.stringify(table.path)))
     } catch {
-      if (reportMissing) partial = true
+      if (reportMissing) readError = true
       continue
     }
     if (!Array.isArray(boxes) || !boxes.length) {
-      if (reportMissing) partial = true
+      if (reportMissing) readError = true
       continue
     }
     // the boxes number cells as the layout does, which can differ from the document's own
@@ -5887,9 +5897,10 @@ function overflowsOf(doc, fromTable, fromRow, toRow = null, reportMissing = fals
     try {
       grid = gridOf(doc, table)
     } catch {
-      if (reportMissing) partial = true
+      if (reportMissing) readError = true
       continue
     }
+    if (reportMissing && !hasAllCellBoxes(boxes, grid)) readError = true
     const cellAtPlace = new Map(grid.map((g) => [`${g.row}/${g.col}`, g.cell]))
     const key = tableKey(table.sec, table.para, table.path)
     const broken = new Set()
@@ -5977,7 +5988,8 @@ function overflowsOf(doc, fromTable, fromRow, toRow = null, reportMissing = fals
     past,
     measured,
     ...(next ? { next } : {}),
-    ...(partial ? { partial: true } : {}),
+    ...(partial || readError ? { partial: true } : {}),
+    ...(readError ? { readError: true } : {}),
   }
 }
 
@@ -6845,6 +6857,22 @@ function paragraphHoldsObject(doc, sec, para, cellPath) {
   }
 }
 
+/** A cell split across pages can have several boxes, so compare grid
+ * coordinates rather than counts or layout-specific cell indices. */
+function hasAllCellBoxes(boxes, grid) {
+  const seen = new Set()
+  for (const box of boxes) {
+    if (
+      !Number.isInteger(box.pageIndex) ||
+      box.pageIndex < 0 ||
+      ![box.x, box.y, box.w, box.h].every(Number.isFinite)
+    )
+      return false
+    seen.add(`${box.row}/${box.col}`)
+  }
+  return grid.every(({ row, col }) => seen.has(`${row}/${col}`))
+}
+
 /**
  * The cells of a table that an object of the page lies on: a seal or a logo that belongs to
  * the body text and floats over the cell. It is not in the cell, so cellHoldsObject does not
@@ -6859,6 +6887,9 @@ function coveredCells(doc, table, strict = false) {
   } catch (error) {
     if (strict) throw error
     return covered
+  }
+  if (strict && !hasAllCellBoxes(boxes, table.grid)) {
+    throw fail('INCOMPLETE_LAYOUT', 'missing table cell geometry')
   }
   const pages = new Map()
   for (const box of boxes) {
@@ -14160,9 +14191,7 @@ export const agentPlugin = {
             const verify = guard?.beforeEdit(doc)
             const field = formFieldsOf(doc)[number - 1]
             if (!field) throw fail('CHANGED', 'the document changed mid-call')
-            guard?.verifyPlace(
-              !field.value?.trim() || field.value === field.guide ? fieldPlace(field) : null,
-            )
+            guard?.verifyPlace(emptyReviewField(field) ? fieldPlace(field) : null)
             setFieldAt(doc, fieldKey(field), value)
             plainAnswerFields(doc, null, new Set([fieldKey(field)]))
             verify?.()

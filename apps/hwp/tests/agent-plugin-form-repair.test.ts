@@ -496,6 +496,97 @@ describe('reviewed form repairs', () => {
     expect(history).toHaveLength(0)
     expect(plugin.listFields().map((f) => f.value)).toEqual(['', '', ''])
   })
+  it.each(['hwp', 'hwpx'])(
+    'preserves a real answer identical to its guide after reopening %s',
+    (format) => {
+      const original = open()
+      const doc = original.doc()
+      doc.insertText(0, 0, 0, '신청지 주소: ')
+      doc.insertClickHereField(0, 0, 8, '서울시', '', '주소', true)
+      expect(original.scan().issues).toMatchObject([{ editable: true, reasons: ['emptyField'] }])
+      expect(original.plugin.fillField(1, '서울시')).toMatchObject({ ok: true })
+      const reopened = open(format === 'hwp' ? doc.exportHwp() : doc.exportHwpx())
+      expect(JSON.parse(reopened.doc().getFieldList())).toMatchObject([
+        { value: '서울시', guide: '서울시', startCharIdx: 8, endCharIdx: 11 },
+      ])
+      const report = reopened.scan()
+      expect(report.issues).toHaveLength(0)
+      expect(
+        reopened.plugin.applyFormRepair({ ...ref(report), issueId: '1', value: '부산시' }),
+      ).toMatchObject({ status: 'stale' })
+      expect(reopened.plugin.listFields()[0].value).toBe('서울시')
+      expect(reopened.history).toHaveLength(0)
+    },
+  )
+  it('refuses a nonempty value equal to the guide at the last field lookup', () => {
+    const { doc, scan, beforeEdit, plugin, history } = open()
+    doc().insertText(0, 0, 0, '주소: ')
+    doc().insertClickHereField(0, 0, 4, '서울시', '', '이름', true)
+    const req = entry(scan(), 0, '부산시')
+    const write = vi.spyOn(doc(), 'setFieldValue')
+    beforeEdit(() => {
+      const list = doc().getFieldList.bind(doc())
+      const read = doc().getTextRange.bind(doc())
+      let late = false
+      vi.spyOn(doc(), 'getTextRange').mockImplementation((...args) => {
+        late = true
+        return read(...args)
+      })
+      vi.spyOn(doc(), 'getFieldList').mockImplementation(() => {
+        const current = JSON.parse(list())
+        if (late) Object.assign(current[0], { value: '서울시', endCharIdx: 7 })
+        return JSON.stringify(current)
+      })
+    })
+    expect(plugin.applyFormRepair(req)).toMatchObject({ status: 'stale' })
+    expect(write).not.toHaveBeenCalled()
+    expect(history).toHaveLength(0)
+  })
+  it('distinguishes a failed table read from probing a non-table control or a missing nested object', () => {
+    const { doc, scan, plugin } = table()
+    expect(scan().state).toBe('ready')
+    const dimensions = doc().getTableDimensionsByPath.bind(doc())
+    vi.spyOn(doc(), 'getTableDimensionsByPath').mockImplementation((sec, para, path) => {
+      if (para === 1 && JSON.parse(path).length === 1)
+        throw new Error('unexpected dimensions failure')
+      return dimensions(sec, para, path)
+    })
+    const failed = scan('failed')
+    expect(failed.state).toBe('partial')
+    for (const area of ['tables', 'layout'])
+      expect(failed.coverage).toContainEqual(expect.objectContaining({ area, reason: 'readError' }))
+    expect(failed.issues.some((i) => i.editable)).toBe(false)
+    expect(plugin.formReviewBaseline()).toMatchObject({
+      structureComplete: false,
+      layoutComplete: false,
+    })
+    expect(plugin.checkFormGuard()).toMatchObject({ ok: false })
+  })
+  it.each(['missing', 'duplicate', 'during cover check'])(
+    'prevents repair with %s cell geometry',
+    (mode) => {
+      const { doc, scan, plugin } = table()
+      const boxes = doc().getTableCellBboxesByPath.bind(doc())
+      let reads = 0
+      vi.spyOn(doc(), 'getTableCellBboxesByPath').mockImplementation((...args) => {
+        const original = boxes(...args)
+        if (++reads === 1 && mode === 'during cover check') return original
+        const data = JSON.parse(original)
+        if (mode === 'duplicate') data[1] = data[0]
+        else data.splice(1, 1)
+        return JSON.stringify(data)
+      })
+      const result = scan()
+      expect(result.state).toBe('partial')
+      expect(
+        result.coverage.find(
+          (c) => c.area === (mode === 'during cover check' ? 'tables' : 'layout'),
+        )?.status,
+      ).not.toBe('checked')
+      expect(result.issues.some((i) => i.editable)).toBe(false)
+      expect(plugin.formReviewBaseline().layoutComplete).toBe(false)
+    },
+  )
   it('rechecks protection inside the transaction even if a change event was missed', () => {
     const { scan, plugin, beforeEdit, doc, history } = table()
     const req = entry(scan())

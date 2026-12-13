@@ -87,6 +87,14 @@ export const cellKey = ({ sec, para, path }) =>
     path: path?.map((step, i) => (i === path.length - 1 ? { ...step, cellParaIndex: 0 } : step)),
   })
 
+/** A real answer may be identical to the guide. Only a zero-length slot with
+ * no stored value can be offered for local repair. */
+export const emptyReviewField = (field) =>
+  field.value === '' &&
+  Number.isInteger(field.startCharIdx) &&
+  field.startCharIdx >= 0 &&
+  field.startCharIdx === field.endCharIdx
+
 export function readFormContent(doc, helpers, inventory, options) {
   const words = Array.isArray(options.forbidWords)
     ? [...new Set(options.forbidWords.filter((w) => typeof w === 'string' && w.trim()))]
@@ -105,7 +113,7 @@ export function readFormContent(doc, helpers, inventory, options) {
     for (const [index, field] of all.entries()) {
       const place = fieldPlace(field)
       const text = String(field.value ?? '')
-      const empty = !text.trim() || text === field.guide
+      const empty = emptyReviewField(field)
       const item = {
         field: index + 1,
         place,
