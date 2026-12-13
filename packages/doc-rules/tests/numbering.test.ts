@@ -34,4 +34,17 @@ describe('numberingOf', () => {
   it('accepts a bare number line', () => {
     expect(numberingOf('1.')).toEqual({ kind: 'arabic', rank: 1 })
   })
+
+  it('does not read an ordinary single-syllable word as a hangul rung', () => {
+    // "끝." closes nearly every government document; it is not numbering
+    expect(numberingOf('끝.')).toBeNull()
+    expect(numberingOf('끝. ')).toBeNull()
+    // a syllable outside 가나다라마바사아자차카타파하 in the same paren forms
+    expect(numberingOf('답) 추가 설명')).toBeNull()
+    expect(numberingOf('(것) 예시')).toBeNull()
+    // the 14 real rungs still read, at every dot/paren/round form
+    expect(numberingOf('하. 마지막 항목')).toEqual({ kind: 'hangul', rank: 2 })
+    expect(numberingOf('하) 마지막 항목')).toEqual({ kind: 'hangul-paren', rank: 4 })
+    expect(numberingOf('(하) 마지막 항목')).toEqual({ kind: 'hangul-round', rank: 6 })
+  })
 })

@@ -30,14 +30,23 @@ export type NumberingToken = {
  */
 const DATE_LIKE = /^\d{1,2}\.\s*\d{1,2}\./
 
+/**
+ * The ladder's hangul rungs only ever count through these 14 syllables
+ * (가나다라마바사아자차카타파하), the same set `circled-hangul` below enumerates as
+ * circled glyphs. Matching any Hangul syllable instead (`[가-힣]`, all 11,172 of
+ * them) misreads an ordinary single-syllable word followed by `.`/`)` — most
+ * commonly the closing word "끝." at the bottom of a document — as a numbered rung.
+ */
+const HANGUL_RUNG = '가나다라마바사아자차카타파하'
+
 const PATTERNS: readonly { kind: NumberingKind; rank: number; re: RegExp }[] = [
   { kind: 'roman', rank: 0, re: /^[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+\.(?=\s|$)/ },
   { kind: 'arabic', rank: 1, re: /^\d{1,2}\.(?=\s|$)/ },
-  { kind: 'hangul', rank: 2, re: /^[가-힣]\.(?=\s|$)/ },
+  { kind: 'hangul', rank: 2, re: new RegExp(`^[${HANGUL_RUNG}]\\.(?=\\s|$)`) },
   { kind: 'arabic-paren', rank: 3, re: /^\d{1,2}\)/ },
-  { kind: 'hangul-paren', rank: 4, re: /^[가-힣]\)/ },
+  { kind: 'hangul-paren', rank: 4, re: new RegExp(`^[${HANGUL_RUNG}]\\)`) },
   { kind: 'arabic-round', rank: 5, re: /^\(\d{1,2}\)/ },
-  { kind: 'hangul-round', rank: 6, re: /^\([가-힣]\)/ },
+  { kind: 'hangul-round', rank: 6, re: new RegExp(`^\\([${HANGUL_RUNG}]\\)`) },
   { kind: 'circled-arabic', rank: 7, re: /^[①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳]/ },
   { kind: 'circled-hangul', rank: 8, re: /^[㉮㉯㉰㉱㉲㉳㉴㉵㉶㉷㉸㉹㉺㉻]/ },
 ]
