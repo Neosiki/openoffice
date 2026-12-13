@@ -10937,6 +10937,31 @@ export const agentPlugin = {
         }),
       ),
 
+      // The AI sees only short previews. The on-device review must notice
+      // changes past the preview, without returning the rest of the text.
+      formCellDigests: guarded((number, cells, choices) =>
+        host.read((doc) => {
+          const places = checkBoxCells(cells)
+          const { table, grid } = numberedTable(doc, number)
+          if (!table) return null
+          const encoder = new TextEncoder()
+          const bullets = choices && table.path.length === 1 ? bulletChars(doc) : new Map()
+          return places.map(({ row, col }) => {
+            const place = grid.find(
+              (c) =>
+                row > c.row && row <= c.row + c.rowSpan && col > c.col && col <= c.col + c.colSpan,
+            )
+            if (!place) return null
+            const text = paragraphsOf(cellBox(doc, table, place.cell)).join('\n')
+            if (!choices && !text.trim()) return ''
+            const value = choices
+              ? JSON.stringify([text, boxBulletsOf(doc, table, place.cell, bullets)])
+              : text
+            return bytesDigest(encoder.encode(value))
+          })
+        }),
+      ),
+
       /**
        * The cells of table `number` row by row, from row `fromRow` (1-based). A merged cell
        * is listed once, at its first place, with its spans. A long table comes in parts:

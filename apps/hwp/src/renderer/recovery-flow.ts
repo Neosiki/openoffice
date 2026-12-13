@@ -202,6 +202,7 @@ const READING_CALLS: ReadonlySet<string> = new Set([
   'findText',
   'listTables',
   'readTable',
+  'formCellDigests',
   'selection',
   'listFields',
   'listNotes',

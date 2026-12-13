@@ -35,6 +35,7 @@ const METHODS = [
   'checkLayout',
   'cutCells',
   'readTable',
+  'formCellDigests',
   'fillCells',
   'checkBoxes',
   'addTableLines',

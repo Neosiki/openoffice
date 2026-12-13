@@ -2238,6 +2238,12 @@ export interface AgentPluginSurface {
   /** every cut-off cell of the document, measured as checkLayout does, in one call; reads only */
   cutCells(): AgentCutCell[]
   readTable(table: number, fromRow?: number | null): AgentReadTableResult
+  /** Local comparison keys in request order, empty for blank text and null for missing locations. */
+  formCellDigests(
+    table: number,
+    cells: { row: number; col: number }[],
+    choices: boolean,
+  ): (string | null)[] | null
   fillCells(
     table: number,
     cells: AgentCellText[],
