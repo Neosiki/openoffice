@@ -24,6 +24,12 @@ GenOffice öffnet und bearbeitet `.hwp`- und `.hwpx`-Hangul-Dokumente in einem T
 - **Ansicht ▸ Fenster teilen: nebeneinander / übereinander** zeigt ein Dokument in zwei Bereichen. Jeder Bereich scrollt für sich; Cursor und Rückgängig sind gemeinsam, daher ändert Ausschneiden in einem Bereich und Einfügen im anderen sofort beide. Klicken Sie in den anderen Bereich, um dort weiterzuarbeiten. Ziehen Sie die Linie zwischen den Bereichen, um die Größe zu ändern; schieben Sie sie an den Rand oder wählen Sie **Teilung aufheben**, um einen zu schließen.
 - Der optionale KI-Bereich und die [Befehlszeilen-Werkzeuge](help://cli) (`ieumoffice hwp read`, `ieumoffice hwp apply`) können Text, Formatvorlagen, Tabellen, Gleichungen, Seitenlayout, Gliederung und Suchergebnisse lesen und bearbeiten; jede KI-Bearbeitung bildet einen einzigen Rückgängig-Schritt.
 
+## Formular prüfen und ergänzen
+
+Füllt die KI Tabellenzellen, Felder, Kontrollkästchen oder Leerstellen und Beispiele im Text aus, erscheint unter der Antwort eine Zusammenfassung. Reine Rechtschreibkorrekturen lösen keine Prüfung aus. Wählen Sie nach manuellen Änderungen oder bei deaktivierter KI **Dokumentprüfung > Formularprüfung**. Der Stand vor dem Ausfüllen dient bis zum nächsten Ausfüllen per KI oder bis zum Schließen des Tabs als Vergleich. Wählen Sie die Zusammenfassung, um den Prüfbereich zu öffnen. Auch bei einer Teilprüfung zählen nur Einträge unter „Zuerst prüfen“ in den geprüften Bereichen.
+
+Prüfen Sie zuerst Pflichtangaben, leere Felder, verbliebene Beispiele und abgeschnittenen Text. Klappen Sie weitere Leerstellen auf und ergänzen Sie Unterschriften und Freigaben von Hand. Wählen Sie einen Eintrag, um zur Stelle zu springen, oder geben Sie in ein bearbeitbares Feld einen Wert ein und wählen Sie **Übernehmen**. Jeder Wert wird einzeln auf diesem PC übernommen und dabei nicht an die KI gesendet. Danach gelten für ihn als Teil des Dokuments die automatische Speicherung und bei späteren KI-Anfragen die üblichen Übertragungs- und Maskierungseinstellungen.
+
 ## Inhaltsverzeichnis erstellen und aktualisieren
 
 - Über **Extras > Inhaltsverzeichnis erstellen** (oder **Extras > Inhaltsverzeichnis aktualisieren** sowie per Rechtsklick in einem Verzeichnis) fügen Sie ein **Inhaltsverzeichnis** aus den Überschriften der Gliederung sowie **Tabellen-**, **Abbildungs-** und **Gleichungsverzeichnisse** aus Objektbeschriftungen und Beschriftungsabsätzen ein.
