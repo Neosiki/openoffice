@@ -289,7 +289,7 @@ import {
 import { XlsxSidecarClient } from './xlsx-sidecar-client'
 import { convertLegacyWorkbook } from './legacy-import'
 import { sessionAfterRename } from './session-rename'
-import { continuedOpenOptions, sessionToContinue } from './session-reopen'
+import { continuedOpenOptions, openSessionForPath, sessionToContinue } from './session-reopen'
 import {
   appendSaveFailure,
   describeReopenFailure,
@@ -4330,7 +4330,9 @@ export function registerSheetsIpc(): void {
     // re-open the twin of the session being continued, so Save still knows
     // the copy is a copy and the original keeps its protection.
     const entry = sessionFor(event)
-    const previous = sessionToContinue(entry.sessions.values(), validated)
+    const previous =
+      sessionToContinue(entry.sessions.values(), validated) ??
+      openSessionForPath(entry.sessions.values(), validated)
     if (previous !== null) {
       if (!existsSync(previous.path)) throw new Error('Workbook file not found.')
       const result = await openWorkbookSession(
