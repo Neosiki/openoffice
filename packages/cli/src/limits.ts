@@ -210,11 +210,23 @@ export function assertPackageWithinLimits(path: string, ext: string): void {
   const limits = LIMITS[family]
   const dir = readZipDirectory(path, limits.maxParts)
   if (!dir) return
-  if (dir.count > limits.maxParts || !dir.entries.length) {
+  if (dir.count > limits.maxParts) {
     throw refuse(
       `${path}: ${dir.count} zip entries exceeds the ${limits.maxParts} limit`,
       { entries: dir.count, limit: limits.maxParts },
       'reduce the number of parts (embedded media, sheets, slides) in the package',
+    )
+  }
+  // entries comes back empty for two other reasons besides a declared count over the
+  // limit: a central directory larger than MAX_DIRECTORY_BYTES (a small declared count
+  // paired with a huge declared directory size is itself the hostile signal), or one
+  // that doesn't parse (a corrupted or truncated file). Neither is "too many entries",
+  // so dir.count must not be blamed for exceeding a limit it may not actually exceed.
+  if (!dir.entries.length) {
+    throw refuse(
+      `${path}: the zip central directory could not be read`,
+      { entries: dir.count, limit: limits.maxParts },
+      'repair the file in Office or re-save it; ieumoffice could not read its zip directory',
     )
   }
   const { entries } = dir

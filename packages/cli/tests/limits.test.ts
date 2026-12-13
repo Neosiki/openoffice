@@ -112,6 +112,30 @@ describe('package limits', () => {
     })
   })
 
+  it('does not blame a small declared count for a hostile oversized directory declaration', () => {
+    // One real entry, but the end record's central-directory-size field lies: a small
+    // count paired with a huge declared directory size is itself the hostile signal
+    // (checked in readZipDirectory before the count-vs-limit comparison even runs).
+    const small = rawZip([{ name: 'word/document.xml' }])
+    const eocdStart = small.length - 22
+    small.writeUInt32LE(100 * MB, eocdStart + 12)
+    const path = file('hostile-cdsize.docx', small)
+    expect(readZipDirectory(path, 10000)).toEqual({ count: 1, entries: [] })
+    expect(() => assertPackageWithinLimits(path, 'docx')).toThrow(
+      /central directory could not be read/,
+    )
+    expect(() => assertPackageWithinLimits(path, 'docx')).not.toThrow(/1 zip entries exceeds/)
+  })
+
+  it('does not claim a declared count of 0 exceeds the limit for an unusable directory', () => {
+    const path = file('empty.docx', rawZip([]))
+    expect(readZipDirectory(path, 10000)).toEqual({ count: 0, entries: [] })
+    expect(() => assertPackageWithinLimits(path, 'docx')).toThrow(
+      /central directory could not be read/,
+    )
+    expect(() => assertPackageWithinLimits(path, 'docx')).not.toThrow(/0 zip entries exceeds/)
+  })
+
   it('ignores a zip64 locator whose record is missing and keeps checking', async () => {
     const bomb = rawZip([{ name: 'word/document.xml', compressed: 1024, uncompressed: 200 * MB }])
     const fakeLocator = Buffer.alloc(20)
