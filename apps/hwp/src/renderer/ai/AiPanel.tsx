@@ -99,6 +99,8 @@ import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import type { AttachmentAddResult, AttachmentMeta } from '../../shared/ipc'
 import type { AgentMemoRemovalRefusal } from '../../../studio-plugin/agent-plugin.mjs'
 import type { AgentBridge } from './agent-bridge'
+import type { FormReviewRun, FormReviewSession } from '../check/form-review-session'
+import { FormReviewSummary } from '../check/FormReviewPanel'
 import type { AiPrefill } from './easy-words'
 import { blockedRunOf, type AiBlockedRun } from './ai-connection'
 import { AttachmentList, MAX_IMAGES_PER_MESSAGE, PASTE_MIME_EXT } from './attachments'
@@ -236,6 +238,8 @@ interface ChatEntry {
   undelivered?: boolean
   tools?: ToolActivity[]
   changes?: RunChanges
+  /** Only an in-memory pointer. The review never joins the transcript. */
+  reviewRoundId?: string
   /** labels of the edits this run left undone, shown under its last reply */
   unfinished?: string[]
   /** attachments this message took from the composer (echoed read-only; a retry sends them again) */
@@ -317,6 +321,8 @@ const MODEL_BRIDGE: AiModelPickerBridge = {
 
 export function AiPanel({
   bridge,
+  formReview,
+  onOpenFormReview,
   filePath,
   onCollapse,
   templateDocument,
@@ -329,6 +335,8 @@ export function AiPanel({
 }: {
   /** the document operations of the open editor */
   bridge: AgentBridge
+  formReview?: FormReviewSession
+  onOpenFormReview?: () => void
   /** the file of the open document: the conversation is kept with it */
   filePath: string | null
   onCollapse: () => void
@@ -373,6 +381,24 @@ export function AiPanel({
   const inlineQuestions = useAiInlineQuestions()
   const [attachedMemos, setAttachedMemos] = useState<ReviewMemoItem[]>([])
   const [busy, setBusy] = useState(false)
+  const reviewRun = useRef<FormReviewRun | null>(null)
+  const preparingRun = useRef(false)
+  const finishReview = (interrupted: boolean) => {
+    const run = reviewRun.current
+    if (!run) {
+      setBusy(false)
+      return {}
+    }
+    // Do not let the next queued request replace this run during its final reads.
+    const release = () => {
+      if (reviewRun.current === run) {
+        reviewRun.current = null
+        if (mountedRef.current) setBusy(false)
+      }
+    }
+    void run.finish(interrupted).then(release, release)
+    return { reviewRoundId: run.id }
+  }
 
   // a request handed over by the document check: it waits in the input box for the user
   useEffect(() => {
@@ -907,6 +933,7 @@ export function AiPanel({
   const skillRef = useRef<ReturnType<typeof createHwpSkill> | null>(null)
   if (!skillRef.current)
     skillRef.current = createHwpSkill({
+      formReview,
       // through the ref: the editor behind the bridge may be replaced while the panel lives
       bridge: new Proxy({} as AgentBridge, {
         get: (_target, method: keyof AgentBridge) => bridgeRef.current[method],
@@ -1143,7 +1170,10 @@ export function AiPanel({
           const final = truncated
             ? [base, tGlobal('aiTruncatedNote')].filter(Boolean).join('\n\n')
             : base
-          const changed = takeRunChanges()
+          const changed = {
+            ...takeRunChanges(),
+            ...finishReview(!!(cancelled || turnLimit || truncated || stalled)),
+          }
           persistMessage('assistant', final, runToolsRef.current)
           runToolsRef.current = []
           // decided from the tool results, not from what the reply says it did
@@ -1157,7 +1187,6 @@ export function AiPanel({
             ...changed,
             ...(unfinished.length > 0 ? { unfinished } : {}),
           }))
-          setBusy(false)
           projectRef.current?.finishSend()
         },
         onError: (error, stop) => {
@@ -1172,7 +1201,7 @@ export function AiPanel({
             refreshSubscriptionRef.current()
           }
           // a run can fail after it already changed the document: those changes stay listed
-          const changed = takeRunChanges()
+          const changed = { ...takeRunChanges(), ...finishReview(true) }
           setChat((prev) => {
             const next = [...prev]
             for (let i = next.length - 1; i >= 0; i--) {
@@ -1198,7 +1227,6 @@ export function AiPanel({
             }
             return next
           })
-          setBusy(false)
           projectRef.current?.finishSend()
         },
       },
@@ -1212,6 +1240,8 @@ export function AiPanel({
       // a question still on screen cannot be answered after the panel is gone
       memoGateRef.current?.cancel()
       loopRef.current?.cancel()
+      void reviewRun.current?.finish(true)
+      reviewRun.current = null
     }
   }, [])
 
@@ -1255,7 +1285,7 @@ export function AiPanel({
   ): boolean => {
     const instruction = text.trim()
     const loop = loopRef.current
-    if (!instruction || !loop || loop.busy || reverting) return false
+    if (!instruction || !loop || loop.busy || reverting || reviewRun.current) return false
     // A request made during a status check or in front of the first-connection notice is
     // held and starts by itself once the way is clear; in front of "not connected" nothing
     // is kept. Either way nothing is sent now and the text stays with the caller.
@@ -1320,7 +1350,9 @@ export function AiPanel({
     runRequestRef.current = text
     runSkillUseRef.current = skillUse
     runStepsRef.current = []
-    skillRef.current!.beginRun()
+    const review = skillRef.current!.beginRun()
+    reviewRun.current = review
+    preparingRun.current = true
     setBusy(true)
     void (async () => {
       try {
@@ -1335,7 +1367,7 @@ export function AiPanel({
         ])
         settingsRef.current = settings
         runForeignRef.current = foreign
-        if (!mountedRef.current) return
+        if (!mountedRef.current || !preparingRun.current || reviewRun.current !== review) return
         setAiSettings(settings)
         const noted = revertedNoteDueRef.current
         revertedNoteDueRef.current = false
@@ -1343,7 +1375,7 @@ export function AiPanel({
         const asked = instruction + skillUse.text
         // the chosen project's context, read now and fixed for this request (spec 5.4)
         await projectRef.current?.prepareSend()
-        if (!mountedRef.current) {
+        if (!mountedRef.current || !preparingRun.current || reviewRun.current !== review) {
           projectRef.current?.finishSend()
           return
         }
@@ -1355,16 +1387,18 @@ export function AiPanel({
         if (privacyModeRef.current !== 'off') {
           setPrivacyCount(privacyVaultRef.current?.size() ?? 0)
         }
+        preparingRun.current = false
         loop.run(outgoingPrompt, images.length > 0 ? images : undefined)
       } catch (err) {
         projectRef.current?.finishSend()
-        if (!mountedRef.current) return
+        if (!mountedRef.current || reviewRun.current !== review) return
+        preparingRun.current = false
         patchLast({
+          ...finishReview(true),
           streaming: false,
           text: err instanceof Error ? err.message : String(err),
           isError: true,
         })
-        setBusy(false)
       }
     })()
     return true
@@ -1383,6 +1417,10 @@ export function AiPanel({
     // a run waiting on the memo question stops now: the call is answered "keep"
     memoGateRef.current?.cancel()
     msgQueue.hold()
+    if (preparingRun.current) {
+      preparingRun.current = false
+      patchLast({ streaming: false, text: t('aiStopped'), ...finishReview(true) })
+    }
     loopRef.current?.cancel()
   }
 
@@ -1491,6 +1529,8 @@ export function AiPanel({
     msgQueue.clear()
     sendGate.reset()
     loopRef.current?.reset()
+    void reviewRun.current?.finish(true)
+    reviewRun.current = null
     // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
     windowMcpState()?.newConversation()
     revertedNoteDueRef.current = false
@@ -1852,6 +1892,13 @@ export function AiPanel({
                     />
                   </div>
                 )
+              )}
+              {entry.reviewRoundId && !entry.restored && formReview && onOpenFormReview && (
+                <FormReviewSummary
+                  session={formReview}
+                  roundId={entry.reviewRoundId}
+                  onOpen={onOpenFormReview}
+                />
               )}
               {entry.unfinished && <UnfinishedSteps steps={entry.unfinished} />}
               <SkillUsedNotes tools={entry.tools} />
