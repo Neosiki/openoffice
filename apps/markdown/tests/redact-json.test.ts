@@ -88,6 +88,21 @@ describe('redactJson — what the model is shown', () => {
     expect(flat).not.toContain('"redaction"')
   })
 
+  it('withholds a marked non-text node (an image), not just marked text', () => {
+    // a block of content selected together with an image can carry the
+    // redaction mark onto the image node itself, which has no `.text` field
+    const markedImage = {
+      type: 'image',
+      attrs: { src: 'secret-internal-screenshot.png', alt: 'org chart' },
+      marks: [{ type: 'redaction', attrs: { label: 'photo' } }],
+    }
+    const flat = dump(redactJson(doc([para([markedImage])])))
+    expect(flat).not.toContain('secret-internal-screenshot.png')
+    expect(flat).not.toContain('org chart')
+    expect(flat).not.toContain('"redaction"')
+    expect(flat).toContain('{{photo}}')
+  })
+
   it('never emits an empty marker for a blank label', () => {
     const flat = dump(redactJson(doc([para([marked(SECRET, '')])])))
     expect(flat).toContain('{{private}}')

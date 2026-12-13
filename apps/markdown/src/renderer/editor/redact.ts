@@ -63,27 +63,30 @@ export function placeholderInstruction(labels: readonly string[]): string {
  * throwing.
  */
 export function redactJson<T>(json: T): T {
-  return walk(json, false) as T
+  return walk(json) as T
 }
 
-function walk(node: unknown, insideMarked: boolean): unknown {
-  if (Array.isArray(node)) return node.map((child) => walk(child, insideMarked))
+function walk(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map((child) => walk(child))
   if (!node || typeof node !== 'object') return node
   const obj = node as Record<string, unknown>
 
   const marks = obj.marks as Array<{ type?: string; attrs?: Record<string, unknown> }> | undefined
-  const marked = marks?.some((m) => m?.type === REDACT_MARK)
-  if (insideMarked) {
-    // text under a withheld span never leaves the machine
-    if (typeof obj.text === 'string') return { ...obj, text: '' }
-  }
-  if (marked && typeof obj.text === 'string') {
-    const label = String(marks?.find((m) => m?.type === REDACT_MARK)?.attrs?.label ?? 'private')
-    return { ...obj, text: placeholderSource(label), marks: withoutRedact(marks) }
+  const redactionMark = marks?.find((m) => m?.type === REDACT_MARK)
+  if (redactionMark) {
+    // Withheld, whatever shape the node is. A text node's `.text` is not the
+    // only place a secret can live: an image's `attrs.src` or an unknown
+    // future node's own fields could carry it just as well. So the whole
+    // node becomes a plain text placeholder rather than being patched in
+    // place — nothing of the original node (its type or attrs) survives into
+    // the model's view. The reader's own marks besides this one (bold on
+    // their own placeholder, say) still apply to it, the same as before.
+    const label = String(redactionMark.attrs?.label ?? 'private')
+    return { type: 'text', text: placeholderSource(label), marks: withoutRedact(marks) }
   }
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(obj)) {
-    out[key] = key === 'content' ? walk(value, insideMarked) : value
+    out[key] = key === 'content' ? walk(value) : value
   }
   return out
 }
