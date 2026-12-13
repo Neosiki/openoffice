@@ -1,6 +1,8 @@
 import { cellKey, readFormContent, readFormTables } from './form-guard.mjs'
 
-const personal = /서명|날인|결재|자필|직접\s*(?:기입|작성|서명)|\(\s*인\s*\)/
+// Department, document and book names share their last two syllables with
+// "signature". Still recognise unspaced signer labels such as "guardian signature".
+const personal = /(?<![부문도])서명|날인|결재|자필|직접\s*(?:기입|작성|서명)|\(\s*인\s*\)/
 const required = /필수(?!\s*(?:아님|아니))/
 const choice = /[☐☑☒□■✓✔]/
 const named =
@@ -207,27 +209,32 @@ function reviewIssues(doc, helpers, content, after, before, comparable) {
       left.set(prefix + (c.row + k) + '/' + (c.col + c.colSpan), c)
     if (c.row === 0) for (let k = 0; k < c.colSpan; k++) top.set(prefix + (c.col + k), c)
   }
+  const labelOfCell = (c) =>
+    !c ||
+    !c.readable ||
+    fieldCells.has(c) ||
+    choice.test(c.text) ||
+    c.text.length > 50 ||
+    c.lines.some((l) => l.hits.length)
+      ? ''
+      : c.text
+  // A first-column label alone belongs to its own row in a two-column form.
   const headers = new Set(
-    cells.filter((c) => c.row === 0 && c.text && c.col > 0 && isLabel(c.text)).map((c) => c.table),
+    cells
+      .filter((c) => c.row === 0 && (c.col > 0 || c.colSpan > 1) && isLabel(labelOfCell(c)))
+      .map((c) => c.table),
   )
   let bullets
   for (const cell of cells) {
     const { table, row, col, text } = cell
     const across = left.get(table.table + '/' + row + '/' + col)
     const above = row > 0 ? top.get(table.table + '/' + col) : null
-    const labelOfCell = (c) =>
-      !c ||
-      !c.readable ||
-      fieldCells.has(c) ||
-      choice.test(c.text) ||
-      c.text.length > 50 ||
-      c.lines.some((l) => l.hits.length)
-        ? ''
-        : c.text
     const side = labelOfCell(across)
     const head = labelOfCell(above)
     const heading = head && isLabel(head) && (headers.has(table) || table.cols === 1) ? head : ''
-    const label = side && isLabel(side) ? side : heading || side
+    const context = [side, heading].join(' ')
+    const own = personal.test(context)
+    const label = personal.test(heading) ? heading : side && isLabel(side) ? side : heading || side
     const held = fieldCells.get(cell) ?? []
     const id = 'c' + keyOf(point(cell))
     let firstRange
@@ -237,7 +244,6 @@ function reviewIssues(doc, helpers, content, after, before, comparable) {
           ...point(cell),
           place: { ...line.place, offset: hit.offset, length: hit.length },
         })
-        const own = personal.test(label)
         const range = JSON.stringify(at.place)
         firstRange ??= range
         add(
@@ -248,6 +254,10 @@ function reviewIssues(doc, helpers, content, after, before, comparable) {
           label || hit.token,
         )
       }
+    for (const f of held) {
+      f.label = label
+      f.context = context
+    }
     if (!cell.readable || (!held.length && (!label || text))) continue
     try {
       if (!contexts.has(table)) {
@@ -269,7 +279,6 @@ function reviewIssues(doc, helpers, content, after, before, comparable) {
         !locked && after.layoutComplete && !hasFieldErrors && tablesCoverage.status === 'checked'
       if (held.length) {
         for (const f of held) {
-          f.label = label
           f.occupied = covered || (f.named && helpers.cellHoldsObject(doc, table, cell.cell))
           f.safe = canEdit && !f.occupied
         }
@@ -279,8 +288,7 @@ function reviewIssues(doc, helpers, content, after, before, comparable) {
         !props.isHeader &&
         !helpers.cellHoldsObject(doc, table, cell.cell)
       ) {
-        const own = personal.test(label)
-        const must = isRequired(label)
+        const must = isRequired(context)
         const eligible =
           canEdit &&
           !own &&
@@ -304,8 +312,8 @@ function reviewIssues(doc, helpers, content, after, before, comparable) {
     const cell = f.place?.path ? cellIndex.get(cellKey(f.place)) : null
     const at = target('field', { ...(cell ? point(cell) : {}), place: f.place, field: f.field })
     const ownName = f.name !== f.guide ? f.name : ''
-    const label = ownName || f.label || f.before || f.guide
-    const context = [f.name, f.guide, f.label, f.before].join(' ')
+    const label = personal.test(f.label) ? f.label : ownName || f.label || f.before || f.guide
+    const context = [f.name, f.guide, f.context, f.before].join(' ')
     const own = personal.test(context)
     const editable =
       !!f.place &&
