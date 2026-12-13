@@ -10,6 +10,7 @@ import {
 } from '@genoffice/agent-core'
 import { brandText, type Params } from '@genoffice/i18n'
 import { lookupHwpGuide, type HwpGuideTopic } from './hwp-guide-index'
+import type { FormReviewRun, FormReviewSession } from '../check/form-review-session'
 import type {
   AgentBatchStyle,
   AgentNumberedMark,
@@ -161,6 +162,8 @@ export interface HwpSelection {
 
 export interface HwpSkillDeps {
   bridge: AgentBridge
+  /** Desktop only. The tab owns reviews, including when the AI panel is closed. */
+  formReview?: FormReviewSession
   /** activity labels, in the UI language */
   label(key: StringKey, params?: Params): string
   /** called once for every change that went into the document (one undo step each) */
@@ -266,7 +269,7 @@ export interface HwpSkill {
    * A new run (one request of the user) starts: what the skill remembers about the run
    * before, the paragraphs it added and the cut-off cells counted at its start, is forgotten.
    */
-  beginRun(): void
+  beginRun(): FormReviewRun | null
   /**
    * The key of what the document held when the skill last read it (refreshContext, and
    * before and after each edit), for the loop to see a run come back to a state it was
@@ -1990,7 +1993,7 @@ const TOOLS: HwpToolDef[] = [
     name: 'check_form_guard',
     edits: false,
     description:
-      'Verify a filled form: check for leftover placeholder tokens (○○, □□, OOO, (예시), YYYY, 홍길동) or caller-supplied forbidden strings across body text, table cells, click-here fields and document summary metadata. Read-only.',
+      'Read-only check for leftover placeholder tokens (○○, □□, OOO, (예시), YYYY, 홍길동) or supplied strings in body text, table cells and form fields. Report limits from coverage, including unavailable or excluded document metadata. A clean token search does not prove all required values are filled.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1998,7 +2001,7 @@ const TOOLS: HwpToolDef[] = [
           type: 'array',
           items: { type: 'string' },
           description:
-            'optional strings that must no longer appear anywhere in the document (e.g. an old agency name or previous year)',
+            'optional strings to flag in the inspected areas (e.g. an old agency name or previous year)',
         },
         check_placeholders: {
           type: 'boolean',
@@ -4422,6 +4425,7 @@ export function createHwpSkill(deps: HwpSkillDeps): HwpSkill {
     return `\n${count} paragraphs have now been given this same formatting one call each in this request. Give it to every other paragraph that still needs it in ONE call: format_paragraph with find and more_finds naming each of them, or, when their lines all start with the same mark, a style applied by that mark with style_paragraphs.`
   }
   let cutAtStart: number | 'unmeasured' | 'unknown' = 'unmeasured'
+  let reviewRun: FormReviewRun | null = null
   // what the change of the call being run said about the rows of a head across the columns
   let tallerRows: AgentTallerRow[] = []
   // app-owned document marks removed by the change of the call being run
@@ -9662,15 +9666,22 @@ export function createHwpSkill(deps: HwpSkillDeps): HwpSkill {
         const call = { ...given, input: prepared.input }
         const refusal = refusalOf(tool, prepared)
         if (refusal) return bad(call, refusal)
+        let edit: ReturnType<FormReviewRun['beginEdit']> | undefined
         try {
+          const actual = withDoubledEscapesUndone(call)
+          edit = tool.edits ? reviewRun?.beginEdit(actual) : null
+          const baseline = edit ? await edit.baseline : null
           if (tool.edits && cutAtStart === 'unmeasured') {
-            cutAtStart = (await cutCellsNow())?.length ?? 'unknown'
+            cutAtStart = baseline?.layoutComplete
+              ? baseline.clips.length
+              : ((await cutCellsNow())?.length ?? 'unknown')
           }
+          if (edit?.before) await edit.before
           const pagesBefore = tool.edits ? await pagesNow() : null
           const digestBefore = tool.edits ? await digestNow() : null
           tallerRows = []
           removedAppMarks = []
-          const done = await run(withDoubledEscapesUndone(call), signal)
+          const done = await run(actual, signal)
           if (done.isError) return done
           if (done.mutated) {
             const digestAfter = await digestNow()
@@ -9684,6 +9695,7 @@ What the edit reported: ${done.output}`,
                 mutated: false,
               }
             }
+            await edit?.mutated(digestBefore, digestAfter)
           }
           const output =
             done.output +
@@ -9698,6 +9710,8 @@ What the edit reported: ${done.output}`,
         } catch (error) {
           // the editor refused or is gone: the model gets the cause and can say so
           return bad(call, inDeclaredWords(error instanceof Error ? error.message : String(error)))
+        } finally {
+          edit?.close()
         }
       },
     },
@@ -9716,6 +9730,8 @@ What the edit reported: ${done.output}`,
       refusedDeletes = new Set()
       formattedOneByOne = new Map()
       cutAtStart = 'unmeasured'
+      reviewRun = deps.formReview?.beginRun() ?? null
+      return reviewRun
     },
     refreshContext: async () => {
       try {

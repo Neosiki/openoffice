@@ -105,7 +105,7 @@ export const HWP_GUIDE_ENTRIES: readonly HwpGuideEntry[] = [
     body: [
       '- Read the table or fields first (read_table / list_fields) and fill with fill_cells / fill_field / check_boxes.',
       '- Never overwrite label cells or cells containing pictures/stamps.',
-      '- After filling, run check_form_guard (optionally with forbid=["이전기관명", "2025"]) to verify no ○○, (예시), YYYY, or stale strings remain in body text, cells, click-here fields, or metadata.',
+      '- After filling, use check_form_guard (optionally with forbid=["이전기관명", "2025"]) to find remaining ○○, (예시), YYYY or stale strings in body text, cells and form fields. Check coverage for omissions, including excluded metadata. Absence of markers does not mean all answers are present.',
     ].join('\n'),
   },
 ]
