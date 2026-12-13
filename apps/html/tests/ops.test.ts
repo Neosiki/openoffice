@@ -333,6 +333,35 @@ describe('structural ops', () => {
     ).toBe('<p>A &amp; <strong>B</strong>&nbsp;C</p>')
   })
 
+  it('wrap_text maps decoded offsets across a legacy entity with no trailing semicolon', async () => {
+    const { decodedToRaw, rawToDecoded } = await import('../src/renderer/document/ops')
+    // the preview's DOM decodes "&amp" (no ";") to "&" too, per the HTML5 spec's
+    // legacy named-reference list — same as if it had been written "&amp;"
+    const raw = 'Fish &amp Chips'
+    expect(raw.slice(0, 5) + '&' + raw.slice(9)).toBe('Fish & Chips')
+    expect(decodedToRaw(raw, 0)).toBe(0)
+    expect(decodedToRaw(raw, 5)).toBe(5) // before "&amp"
+    expect(decodedToRaw(raw, 6)).toBe(9) // after "&amp", at " Chips"
+    expect(decodedToRaw(raw, 7)).toBe(10) // "C"
+    expect(rawToDecoded(raw, 9)).toBe(6)
+    const E = '<p>Fish &amp Chips</p>'
+    const p = sidOf(E, 'p')
+    // DOM selection "Chips" = decoded offsets [7, 12)
+    expect(
+      run([{ op: 'wrap_text', sid: p, index: 0, start: 7, end: 12, tag: 'strong' }], E).next,
+    ).toBe('<p>Fish &amp <strong>Chips</strong></p>')
+  })
+
+  it('does not let a shorter legacy name shadow a longer one at the same position', async () => {
+    const { decodedToRaw } = await import('../src/renderer/document/ops')
+    // "&notin" has no legacy entry of its own: a real browser decodes "&not" (¬)
+    // and leaves "in" as literal text, never treats "notin" as one unit
+    const raw = '&notin test'
+    const decodedNotSign = 1 // "¬in test" — the sign is one decoded unit
+    expect(decodedToRaw(raw, decodedNotSign)).toBe(4) // "i" of "in", just past "&not"
+    expect(decodedToRaw(raw, decodedNotSign + 1)).toBe(5) // "n" of "in"
+  })
+
   it('unwrap removes only the tags', () => {
     const b = sidOf(T, 'b')
     expect(run([{ op: 'unwrap', sid: b }], T).next).toContain('<p class="x">Hello big world</p>')

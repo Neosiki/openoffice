@@ -119,10 +119,144 @@ function findAttribute(
 
 const ENTITY_RE = /&(?:#(\d+)|#x([0-9a-fA-F]+)|[a-zA-Z][a-zA-Z0-9]*);/y
 
+/**
+ * The HTML5 "legacy" named character references: the only named entities a
+ * browser (and this editor's own live preview) decodes without a trailing
+ * semicolon — verified against jsdom, which implements the spec's tokenizer.
+ * Frozen by the spec for compatibility with old HTML4/Latin-1 content; no new
+ * names are ever added to this set. Sorted longest-first: `&notin` has no
+ * legacy entry of its own, so it decodes as `&not` + `in`, and a shorter name
+ * must never shadow a longer one that also matches at the same position.
+ */
+const LEGACY_ENTITY_NAMES = [
+  'AElig',
+  'Aacute',
+  'Acirc',
+  'Agrave',
+  'Aring',
+  'Atilde',
+  'Auml',
+  'Ccedil',
+  'ETH',
+  'Eacute',
+  'Ecirc',
+  'Egrave',
+  'Euml',
+  'Iacute',
+  'Icirc',
+  'Igrave',
+  'Iuml',
+  'Ntilde',
+  'Oacute',
+  'Ocirc',
+  'Ograve',
+  'Oslash',
+  'Otilde',
+  'Ouml',
+  'THORN',
+  'Uacute',
+  'Ucirc',
+  'Ugrave',
+  'Uuml',
+  'Yacute',
+  'aacute',
+  'acirc',
+  'acute',
+  'aelig',
+  'agrave',
+  'aring',
+  'atilde',
+  'auml',
+  'brvbar',
+  'ccedil',
+  'cedil',
+  'cent',
+  'copy',
+  'curren',
+  'deg',
+  'divide',
+  'eacute',
+  'ecirc',
+  'egrave',
+  'eth',
+  'euml',
+  'frac12',
+  'frac14',
+  'frac34',
+  'iacute',
+  'icirc',
+  'iexcl',
+  'igrave',
+  'iquest',
+  'iuml',
+  'laquo',
+  'macr',
+  'micro',
+  'middot',
+  'nbsp',
+  'not',
+  'ntilde',
+  'oacute',
+  'ocirc',
+  'ograve',
+  'ordf',
+  'ordm',
+  'oslash',
+  'otilde',
+  'ouml',
+  'para',
+  'plusmn',
+  'pound',
+  'raquo',
+  'reg',
+  'sect',
+  'shy',
+  'sup1',
+  'sup2',
+  'sup3',
+  'szlig',
+  'thorn',
+  'times',
+  'uacute',
+  'ucirc',
+  'ugrave',
+  'uml',
+  'uuml',
+  'yacute',
+  'yen',
+  'yuml',
+  'AMP',
+  'COPY',
+  'GT',
+  'LT',
+  'QUOT',
+  'REG',
+  'amp',
+  'gt',
+  'lt',
+  'quot',
+].sort((a, b) => b.length - a.length)
+
+const LEGACY_ENTITY_RE = new RegExp(`^&(?:${LEGACY_ENTITY_NAMES.join('|')})`)
+
 /** UTF-16 units the entity decodes to: an astral numeric reference is a surrogate pair */
 function entityUnits(entity: RegExpExecArray): number {
   const code = entity[1] ? parseInt(entity[1], 10) : entity[2] ? parseInt(entity[2], 16) : 0
   return code > 0xffff ? 2 : 1
+}
+
+/**
+ * The entity starting at `raw[i]`, if any: the `;`-terminated general form
+ * first, then (since not every named reference needs the semicolon) the
+ * legacy semicolon-optional names. Every legacy name decodes to exactly one
+ * UTF-16 unit — none of them reach the astral plane.
+ */
+function matchEntity(raw: string, i: number): { length: number; units: number } | null {
+  ENTITY_RE.lastIndex = i
+  const entity = ENTITY_RE.exec(raw)
+  if (entity) return { length: entity[0].length, units: entityUnits(entity) }
+  const legacy = LEGACY_ENTITY_RE.exec(raw.slice(i))
+  return legacy ? { length: legacy[0].length, units: 1 } : null
 }
 
 /** raw index of the character at `decoded` in a text node, counting entities by their decoded width */
@@ -131,11 +265,10 @@ export function decodedToRaw(raw: string, decoded: number): number {
   let i = 0
   let seen = 0
   while (i < raw.length && seen < target) {
-    ENTITY_RE.lastIndex = i
-    const entity = ENTITY_RE.exec(raw)
+    const entity = matchEntity(raw, i)
     if (entity) {
-      i += entity[0].length
-      seen += entityUnits(entity)
+      i += entity.length
+      seen += entity.units
       continue
     }
     const astral = raw.codePointAt(i)! > 0xffff
@@ -161,11 +294,10 @@ export function rawToDecoded(raw: string, rawIndex: number): number {
   let i = 0
   let seen = 0
   while (i < target) {
-    ENTITY_RE.lastIndex = i
-    const entity = ENTITY_RE.exec(raw)
+    const entity = matchEntity(raw, i)
     if (entity) {
-      i += entity[0].length
-      seen += entityUnits(entity)
+      i += entity.length
+      seen += entity.units
       continue
     }
     const astral = raw.codePointAt(i)! > 0xffff
