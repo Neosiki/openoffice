@@ -260,7 +260,7 @@ export function FormReviewPanel({ session, bridge, focusRequest, closeRef, onClo
       }
       setDraft(null)
       session.invalidate()
-      await session.scan('repair')
+      await session.scan('repair', { documentId: origin.documentId, revision: result.revision })
       const updated = session.getSnapshot().review
       if (
         updated?.documentId === origin.documentId &&

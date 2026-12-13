@@ -227,6 +227,44 @@ describe('hwp AI panel: project folder', () => {
       expect(session.getSnapshot().review?.state).toBe('ready')
     },
   )
+  it.each([true, false])(
+    'a cancelled preparation cannot close the next project scope (review enabled %s)',
+    async (withReview) => {
+      const folder = fakeProjectFolder('p1')
+      const resume: (() => void)[] = []
+      const read = folder.api.readContext
+      folder.api.readContext = async (args) => {
+        await new Promise<void>((resolve) => resume.push(resolve))
+        return read(args)
+      }
+      await mount(folder, NO_EDITOR, withReview ? createFormReviewSession(NO_EDITOR) : undefined)
+      await sendStarter()
+      expect(resume).toHaveLength(1)
+      act(() => container.querySelector<HTMLButtonElement>('.ai-stop-btn')!.click())
+      await settle()
+      const input = container.querySelector<HTMLTextAreaElement>('.ai-input-box textarea')!
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+          input,
+          'Keep my project open',
+        )
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      act(() =>
+        container.querySelector<HTMLButtonElement>('.ai-send-btn:not(.ai-stop-btn)')!.click(),
+      )
+      await settle()
+      expect(resume).toHaveLength(2)
+      await act(async () => resume[0]!())
+      await settle()
+      expect(model.requests).toHaveLength(0)
+      await act(async () => resume[1]!())
+      await settle()
+      expect(model.requests).toHaveLength(1)
+      expect(model.requests[0]!.system).toContain('## Project folder')
+      expect(folder.calls.filter((c) => c === 'closeScope')).toHaveLength(1)
+    },
+  )
   it('puts the project chip on the row under the input and the chat menu in the header', async () => {
     const folder = fakeProjectFolder('p1')
     await mount(folder)

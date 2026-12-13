@@ -1,4 +1,4 @@
-﻿export declare const AGENT_PLUGIN_ID: 'ieum-agent'
+export declare const AGENT_PLUGIN_ID: 'ieum-agent'
 
 import type { DocumentProfile } from '@genoffice/doc-rules'
 import type {
@@ -456,7 +456,7 @@ export interface AgentFormRepairRequest extends AgentFormReviewRef {
   value: string
 }
 export type AgentFormRepairResult =
-  | { status: 'applied' }
+  | { status: 'applied'; revision: number }
   | { status: 'stale'; reason: 'changed' }
   | { status: 'invalid'; reason: 'empty' | 'format' }
   | { status: 'blocked'; reason: 'locked' | 'protected' }

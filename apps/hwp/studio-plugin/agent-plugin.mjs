@@ -10035,7 +10035,7 @@ export const agentPlugin = {
           return { status: 'blocked', reason: 'protected' }
         }
         issuedFormReview = null
-        return { status: 'applied' }
+        return { status: 'applied', revision }
       } catch (error) {
         if (error?.code === 'BAD_ARGUMENT') return { status: 'invalid', reason: 'format' }
         if (error?.code === 'CHANGED') return { status: 'stale', reason: 'changed' }

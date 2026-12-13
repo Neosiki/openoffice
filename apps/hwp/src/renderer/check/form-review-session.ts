@@ -268,12 +268,27 @@ export function createFormReviewSession(bridge: Port) {
     if (now && current.documentId !== now.documentId) reset()
     else if (!now || current.revision !== now.revision) invalidate()
   }
-  async function scan(source: AgentFormReviewOptions['source'] = 'manual') {
+  async function scan(
+    source: AgentFormReviewOptions['source'] = 'manual',
+    repair?: AgentFormReviewIdentity,
+  ) {
     if (liveRun) return
     const seq = ++scanSeq
     const scanId = token()
     const initial = await identity()
     if (seq !== scanSeq) return
+    if (initial && repair) {
+      if (initial.documentId !== repair.documentId) {
+        reset()
+        return
+      }
+      // A separate edit during delivery of the receipt requires a manual
+      // recheck. Never adopt its revision as the result of our own repair.
+      if (initial.revision !== repair.revision) {
+        invalidate()
+        return
+      }
+    }
     if (initial && round && initial.documentId !== round.documentId) {
       round = null
       if (source !== 'manual') {

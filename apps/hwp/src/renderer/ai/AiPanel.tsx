@@ -382,7 +382,14 @@ export function AiPanel({
   const [attachedMemos, setAttachedMemos] = useState<ReviewMemoItem[]>([])
   const [busy, setBusy] = useState(false)
   const reviewRun = useRef<FormReviewRun | null>(null)
-  const preparingRun = useRef(false)
+  // The same project channel serves consecutive requests, including requests
+  // with form review disabled. Only its current owner may release it.
+  const preparingRun = useRef<{ release?: () => void } | null>(null)
+  const cancelPreparation = () => {
+    const owner = preparingRun.current
+    preparingRun.current = null
+    owner?.release?.()
+  }
   const finishReview = (interrupted: boolean) => {
     const run = reviewRun.current
     if (!run) {
@@ -1237,6 +1244,7 @@ export function AiPanel({
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      cancelPreparation()
       // a question still on screen cannot be answered after the panel is gone
       memoGateRef.current?.cancel()
       loopRef.current?.cancel()
@@ -1285,7 +1293,15 @@ export function AiPanel({
   ): boolean => {
     const instruction = text.trim()
     const loop = loopRef.current
-    if (!instruction || !loop || loop.busy || reverting || reviewRun.current) return false
+    if (
+      !instruction ||
+      !loop ||
+      loop.busy ||
+      reverting ||
+      preparingRun.current ||
+      reviewRun.current
+    )
+      return false
     // A request made during a status check or in front of the first-connection notice is
     // held and starts by itself once the way is clear; in front of "not connected" nothing
     // is kept. Either way nothing is sent now and the text stays with the caller.
@@ -1352,7 +1368,9 @@ export function AiPanel({
     runStepsRef.current = []
     const review = skillRef.current!.beginRun()
     reviewRun.current = review
-    preparingRun.current = true
+    const owner: { release?: () => void } = {}
+    preparingRun.current = owner
+    const isCurrent = () => mountedRef.current && preparingRun.current === owner
     setBusy(true)
     void (async () => {
       try {
@@ -1365,20 +1383,19 @@ export function AiPanel({
           // request must not go out before it says whether build_document is offered
           gosuReadRef.current,
         ])
+        if (!isCurrent()) return
         settingsRef.current = settings
         runForeignRef.current = foreign
-        if (!mountedRef.current || !preparingRun.current || reviewRun.current !== review) return
         setAiSettings(settings)
         const noted = revertedNoteDueRef.current
         revertedNoteDueRef.current = false
         // the skill text rides with this request only; the bubble and the record keep the chips
         const asked = instruction + skillUse.text
         // the chosen project's context, read now and fixed for this request (spec 5.4)
-        await projectRef.current?.prepareSend()
-        if (!mountedRef.current || !preparingRun.current || reviewRun.current !== review) {
-          projectRef.current?.finishSend()
-          return
-        }
+        const projectForSend = projectRef.current
+        owner.release = () => projectForSend?.finishSend()
+        await projectForSend?.prepareSend()
+        if (!isCurrent()) return
         // Mask user prompt locally when privacy pseudonymization is active
         const rawPrompt = noted ? `${REVERTED_NOTE}\n\n${asked}` : asked
         const outgoingPrompt = privacyVaultRef.current
@@ -1387,12 +1404,11 @@ export function AiPanel({
         if (privacyModeRef.current !== 'off') {
           setPrivacyCount(privacyVaultRef.current?.size() ?? 0)
         }
-        preparingRun.current = false
         loop.run(outgoingPrompt, images.length > 0 ? images : undefined)
+        if (isCurrent()) preparingRun.current = null
       } catch (err) {
-        projectRef.current?.finishSend()
-        if (!mountedRef.current || reviewRun.current !== review) return
-        preparingRun.current = false
+        if (!isCurrent()) return
+        cancelPreparation()
         patchLast({
           ...finishReview(true),
           streaming: false,
@@ -1418,7 +1434,7 @@ export function AiPanel({
     memoGateRef.current?.cancel()
     msgQueue.hold()
     if (preparingRun.current) {
-      preparingRun.current = false
+      cancelPreparation()
       patchLast({ streaming: false, text: t('aiStopped'), ...finishReview(true) })
     }
     loopRef.current?.cancel()

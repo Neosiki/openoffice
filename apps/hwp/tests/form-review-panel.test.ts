@@ -82,7 +82,7 @@ async function mount() {
   const applyFormRepair = vi.fn(async (): Promise<AgentFormRepairResult> => {
     items.shift()
     doc.revision++
-    return { status: 'applied' }
+    return { status: 'applied', revision: doc.revision }
   })
   const revealFormReview = vi.fn(async () => ({ status: 'shown' }))
   const handOff = vi.fn(),
@@ -243,6 +243,30 @@ describe('local form review in Document check', () => {
     expect(h.applyFormRepair).not.toHaveBeenCalled()
     expect(h.handOff).not.toHaveBeenCalled()
   })
+  it('leaves a stale notice if an ordinary edit overtakes the repair receipt', async () => {
+    const h = await mount()
+    await click('Enter value')
+    type('answer')
+    let finish!: (x: AgentFormRepairResult) => void
+    h.applyFormRepair.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    await click('Apply')
+    h.doc.revision += 2
+    await act(async () => h.session.checkRevision())
+    await act(async () => finish({ status: 'applied', revision: 2 }))
+    expect(h.reviewForm).toHaveBeenCalledOnce()
+    expect(h.session.getSnapshot().review?.state).toBe('stale')
+    expect(box.textContent).toContain('The document changed.')
+    expect(box.querySelector('textarea')).toBeNull()
+    await click('Check again')
+    expect(h.session.getSnapshot().review?.revision).toBe(3)
+    expect(h.session.getSnapshot().review?.state).toBe('partial')
+    expect(h.applyFormRepair).toHaveBeenCalledOnce()
+  })
   it('blocks overlapping writes and drops an in-flight reply after tab reset', async () => {
     const h = await mount()
     await click('Enter value')
@@ -256,7 +280,7 @@ describe('local form review in Document check', () => {
     )
     await click('Apply')
     act(() => h.session.reset())
-    await act(async () => finish({ status: 'applied' }))
+    await act(async () => finish({ status: 'applied', revision: 2 }))
     expect(h.reviewForm).toHaveBeenCalledOnce()
     expect(box.textContent).not.toContain('Value applied.')
     expect(box.querySelector('textarea')).toBeNull()
