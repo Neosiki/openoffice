@@ -1545,10 +1545,10 @@ export function AiPanel({
     msgQueue.clear()
     sendGate.reset()
     loopRef.current?.reset()
-    void reviewRun.current?.finish(true)
-    reviewRun.current = null
     // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
     windowMcpState()?.newConversation()
+    void reviewRun.current?.finish(true)
+    reviewRun.current = null
     revertedNoteDueRef.current = false
     sentAttachmentsRef.current = []
     setAttachments([])
