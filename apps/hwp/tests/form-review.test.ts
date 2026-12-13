@@ -9,6 +9,7 @@ import {
   type AgentPluginHost,
   type AgentPluginSurface,
 } from '../studio-plugin/agent-plugin.mjs'
+import { reviewForm } from '../studio-plugin/form-review.mjs'
 import { withChangeNotes } from '../src/renderer/recovery-flow'
 
 const require = createRequire(import.meta.url)
@@ -52,6 +53,126 @@ function table(
   return form
 }
 describe('form review', () => {
+  it.each([
+    ['*는 필수입니다.', 'priority'],
+    ['＊ 는 필수 항목입니다.', 'priority'],
+    ['* 표시는 필수 항목입니다.', 'priority'],
+    ['*는 선택입니다.', 'candidate'],
+    ['*는 필수가 아닙니다.', 'candidate'],
+    ['* 표시가 필수 아님', 'candidate'],
+    ['이 문서는 필수입니다.', 'candidate'],
+    ['', 'candidate'],
+  ])('only treats stars as required when the form defines them: %s', (legend, group) => {
+    const { doc, plugin } = table('<tr><td>성명 *</td><td></td></tr>')
+    if (legend) doc.insertText(0, 0, 0, legend + ' ')
+    expect(scan(plugin).issues).toMatchObject([{ group, target: { col: 2 } }])
+  })
+  it.each([
+    ['first', [true, false], 'readError'],
+    ['last', [false, true], 'readError'],
+    ['none', [false, false], 'limit'],
+  ] as const)(
+    'keeps the more specific layout failure across partial batches (%s)',
+    (_name, errors, reason) => {
+      const { doc } = open()
+      const layout = vi.fn((_table: number, row: number) => ({
+        measured: 1,
+        cells: [],
+        partial: true,
+        readError: errors[row - 1],
+        next: row === 1 ? { table: 1, row: 2 } : undefined,
+      }))
+      const review = reviewForm(
+        doc,
+        { tablesOf: () => ({ tables: [], partial: false }), layout },
+        { documentId: 'test', revision: 0 },
+        options,
+      )
+      expect(layout).toHaveBeenCalledTimes(2)
+      expect(review.coverage).toContainEqual({ area: 'layout', status: 'partial', reason })
+    },
+  )
+
+  it.each(['서명 (필수)', '날인', '결재', '보호자서명'])(
+    'does not repair a field under a personal column (%s) even beside a named row',
+    (heading) => {
+      const { doc, plugin, transaction } = table(
+        '<tr><td>구분</td><td>' + heading + '</td></tr><tr><td>신청인</td><td></td></tr>',
+      )
+      doc.insertClickHereFieldByPath(
+        0,
+        1,
+        JSON.stringify([{ controlIndex: 0, cellIndex: 3, cellParaIndex: 0 }]),
+        0,
+        '이곳을 마우스로 누르고 내용을 입력하세요.',
+        '',
+        '',
+        true,
+      )
+      const review = scan(plugin)
+      const issue = review.issues.find((i) => i.target.field === 1)!
+      expect(
+        plugin.applyFormRepair({
+          ...options,
+          documentId: review.documentId,
+          revision: review.revision,
+          issueId: issue.id,
+          value: '테스트',
+        }),
+      ).toMatchObject({ status: 'blocked' })
+      expect(issue).toMatchObject({ group: 'personal', editable: false, label: heading })
+      expect(plugin.listFields()[0].value).toBe('')
+      expect(transaction).not.toHaveBeenCalled()
+    },
+  )
+  it('gives signing instructions priority in both table directions, including cells without fields', () => {
+    const { plugin } = table(
+      '<tr><td>구분</td><td>서명 (필수)</td><td>성명 (필수)</td></tr><tr><td>신청인</td><td></td><td>보호자</td></tr><tr><td>결재</td><td colspan="2"></td></tr>',
+    )
+    expect(scan(plugin).issues).toMatchObject([
+      { group: 'personal', editable: false, target: { row: 2, col: 2 } },
+      { group: 'personal', editable: false, target: { row: 3, col: 2 } },
+    ])
+  })
+  it.each(['부서명', '문서명'])(
+    'recognises %s as a name, not a signature, in ordinary label and answer rows',
+    (label) => {
+      const { doc, plugin } = table(
+        '<tr><td>서명 (필수)</td><td></td></tr><tr><td>' + label + ' (필수)</td><td></td></tr>',
+      )
+      expect(scan(plugin).issues).toMatchObject([
+        { group: 'personal', editable: false, target: { row: 1, col: 2 } },
+        { group: 'priority', reasons: ['required'], editable: true, target: { row: 2, col: 2 } },
+      ])
+      doc.insertClickHereFieldByPath(
+        0,
+        1,
+        JSON.stringify([{ controlIndex: 0, cellIndex: 3, cellParaIndex: 0 }]),
+        0,
+        label,
+        '',
+        '',
+        true,
+      )
+      const review = scan(plugin)
+      const field = review.issues.find((i) => i.target.field === 1)!
+      expect(field).toMatchObject({
+        group: 'priority',
+        editable: true,
+        reasons: expect.arrayContaining(['required', 'emptyField']),
+      })
+      expect(
+        plugin.applyFormRepair({
+          ...options,
+          documentId: review.documentId,
+          revision: review.revision,
+          issueId: field.id,
+          value: '시험',
+        }),
+      ).toMatchObject({ status: 'applied' })
+    },
+  )
+
   it('does not equate an address reused by a new first table with the original table', () => {
     const { doc, plugin } = table()
     const baseline = plugin.formReviewBaseline()
@@ -262,6 +383,42 @@ describe('form review', () => {
       { group: 'priority', editable: false, target: { row: 2, col: 1 } },
       { group: 'candidate', target: { row: 2, col: 2 } },
     ])
+  })
+  it('blocks repairs of both fields and plain cells if the page layout was not read', () => {
+    const { doc, plugin, transaction } = table(
+      '<tr><td>성명 (필수)</td><td></td></tr><tr><td>주소 (필수)</td><td></td></tr>',
+    )
+    doc.insertClickHereFieldByPath(
+      0,
+      1,
+      JSON.stringify([{ controlIndex: 0, cellIndex: 3, cellParaIndex: 0 }]),
+      0,
+      '주소',
+      '',
+      '',
+      true,
+    )
+    expect(scan(plugin).issues.map((issue) => issue.editable)).toEqual([true, true])
+    vi.spyOn(doc, 'getPageTextLayout').mockImplementation(() => {
+      throw new Error('unreadable page')
+    })
+    const review = scan(plugin)
+    expect(review.issues).toMatchObject([
+      { editable: false, target: { kind: 'cell' } },
+      { editable: false, target: { kind: 'field' } },
+    ])
+    for (const issue of review.issues) {
+      expect(
+        plugin.applyFormRepair({
+          ...options,
+          documentId: review.documentId,
+          revision: review.revision,
+          issueId: issue.id,
+          value: '시험',
+        }),
+      ).toMatchObject({ status: 'blocked' })
+    }
+    expect(transaction).not.toHaveBeenCalled()
   })
   it('labels unmeasured tables and never offers to write under an unseen object', () => {
     const { doc, plugin } = table()
