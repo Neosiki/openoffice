@@ -445,6 +445,24 @@ export interface AgentFormReviewIdentity {
   documentId: string
   revision: number
 }
+export interface AgentFormReviewRef extends AgentFormReviewIdentity {
+  roundId: string | null
+  scanId: string
+}
+export type AgentFormReviewLocation = AgentFormReviewRef &
+  ({ issueId: string } | { changeIndex: number })
+export interface AgentFormRepairRequest extends AgentFormReviewRef {
+  issueId: string
+  value: string
+}
+export type AgentFormRepairResult =
+  | { status: 'applied' }
+  | { status: 'stale'; reason: 'changed' }
+  | { status: 'invalid'; reason: 'empty' | 'format' }
+  | { status: 'blocked'; reason: 'locked' | 'protected' }
+  | { status: 'failed'; reason: 'editor' }
+export type AgentFormRevealResult = { status: 'shown' | 'stale' | 'unavailable' }
+
 export interface AgentFormReviewShape {
   rows: number
   cols: number
@@ -2412,6 +2430,8 @@ export interface AgentPluginSurface {
   formReviewIdentity(): AgentFormReviewIdentity
   formReviewBaseline(): AgentFormReviewBaseline
   reviewForm(options: AgentFormReviewOptions): AgentFormReview
+  applyFormRepair(request: AgentFormRepairRequest): AgentFormRepairResult
+  revealFormReview(request: AgentFormReviewLocation): AgentFormRevealResult
   /** check form structure integrity, page growth, and leftover placeholders/forbidden words */
   checkFormGuard(options?: AgentFormGuardOptions): AgentFormGuardResult
   setColumns(
