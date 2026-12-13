@@ -24,6 +24,12 @@ GenOffice ouvre et modifie les documents Hangul `.hwp` et `.hwpx` dans un onglet
 - **Affichage ▸ Fractionner la fenêtre côte à côte / haut et bas** affiche un document dans deux volets. Chaque volet défile indépendamment ; le curseur et l’annulation sont partagés, donc couper dans un volet et coller dans l’autre modifie aussitôt les deux. Cliquez sur l’autre volet pour y continuer la modification. Faites glisser la ligne entre les volets pour les redimensionner ; poussez-la jusqu’au bord ou choisissez **Supprimer le fractionnement** pour en fermer un.
 - Le panneau IA facultatif et les [commandes du terminal](help://cli) (`ieumoffice hwp read`, `ieumoffice hwp apply`) peuvent lire et modifier le texte, les styles, les tableaux, les équations, la mise en page, le plan et les résultats de recherche ; chaque modification IA correspond à une seule étape d’annulation.
 
+## Vérifier et compléter un formulaire
+
+Quand l’IA remplit des cellules, des champs, des cases ou des blancs et exemples du texte, un bilan apparaît sous sa réponse. Une simple correction orthographique ne le déclenche pas. Après une modification manuelle ou si l’IA est désactivée, choisissez **Vérification du document > Vérification du formulaire**. L’état avant remplissage sert de référence jusqu’au prochain remplissage par l’IA ou à la fermeture de l’onglet. Sélectionnez le bilan pour ouvrir le volet. Même si la vérification est partielle, seuls les éléments « À vérifier en premier » des parties examinées sont comptés.
+
+Vérifiez en priorité les éléments obligatoires, les champs vides, les exemples restants et le texte tronqué. Développez les autres blancs et complétez les signatures et validations à la main. Sélectionnez un élément pour le retrouver ou saisissez une valeur dans un champ modifiable, puis cliquez sur **Appliquer**. Les valeurs sont appliquées une par une sur cet ordinateur sans envoi à l’IA. Elles font ensuite partie du document, y compris pour l’enregistrement automatique et les règles habituelles d’envoi et de masquage des futures demandes à l’IA.
+
 ## Table des matières : créer et mettre à jour
 
 - Utilisez **Outils > Créer une table des matières** (ou **Outils > Mettre à jour la table des matières**, ou un clic droit dans une table des matières) pour insérer une **table des matières** à partir des titres du Plan, ainsi que des **listes des tableaux**, **des figures** et **des équations** issues des légendes d’objets et des paragraphes de légende.

@@ -24,6 +24,12 @@ GenOffice mở và chỉnh sửa tài liệu Hangul `.hwp` và `.hwpx` trong m�
 - **Xem ▸ Chia cửa sổ: Trái phải / Trên dưới** hiển thị một tài liệu trong hai ngăn. Mỗi ngăn cuộn riêng, còn con trỏ và hoàn tác là chung, nên cắt ở ngăn này và dán ở ngăn kia sẽ thay đổi cả hai ngăn ngay lập tức. Nhấp vào ngăn kia để tiếp tục chỉnh sửa ở đó. Kéo đường giữa hai ngăn để đổi kích thước; đẩy nó ra sát mép hoặc chọn **Bỏ chia cửa sổ** để đóng một ngăn.
 - Bảng điều khiển AI tùy chọn và [lệnh dòng lệnh](help://cli) (`ieumoffice hwp read`, `ieumoffice hwp apply`) có thể đọc và chỉnh sửa văn bản, kiểu, bảng, phương trình, bố cục trang, đề cương và kết quả tìm kiếm; mỗi lần chỉnh sửa của AI là một bước hoàn tác duy nhất.
 
+## Kiểm tra và bổ sung biểu mẫu
+
+Khi AI điền ô bảng, trường, hộp kiểm hoặc thay chỗ trống và ví dụ trong văn bản, bản tóm tắt sẽ hiện dưới câu trả lời. Chỉ sửa chính tả sẽ không kích hoạt kiểm tra. Sau khi sửa thủ công hoặc khi tắt AI, chọn **Kiểm tra tài liệu > Kiểm tra biểu mẫu**. Trạng thái trước khi điền được dùng để so sánh cho đến lần AI điền tiếp theo hoặc khi bạn đóng thẻ. Chọn bản tóm tắt để mở bảng kiểm tra. Ngay cả khi chỉ kiểm tra được một phần, số đếm chỉ bao gồm các mục “Xem lại trước” trong phần đã kiểm tra.
+
+Kiểm tra trước các mục bắt buộc, trường trống, ví dụ còn sót và chữ bị cắt. Mở rộng các chỗ trống khác và tự điền phần chữ ký, phê duyệt. Chọn mục để đến vị trí tương ứng hoặc nhập giá trị vào trường có thể sửa và chọn **Áp dụng**. Từng giá trị được áp dụng ngay trên máy này mà không gửi cho AI. Khi trở thành một phần của tài liệu, giá trị có thể được lưu tự động và tuân theo cài đặt gửi và che thông tin thông thường khi bạn yêu cầu AI sau đó.
+
 ## Mục lục: tạo và cập nhật
 
 - Dùng **Công cụ > Tạo mục lục** (hoặc **Công cụ > Cập nhật mục lục**, hay nhấp chuột phải bên trong mục lục) để chèn **Mục lục** từ các tiêu đề trong Đề cương, cùng với **Danh mục bảng**, **Danh mục hình** và **Danh mục phương trình** lấy từ chú thích đối tượng và đoạn chú thích.
