@@ -67,12 +67,30 @@ export type SaveOutcome =
    */
   | {
       kind: 'failed'
-      reason: 'protected' | 'tracked' | 'verify' | 'export' | 'write'
+      reason: 'protected' | 'tracked' | 'verify' | 'export' | 'write' | 'backup_dir'
       detail?: string
       verify?: SaveVerifyInfo
     }
 
 const fileNameOf = (path: string) => path.split(/[\\/]/).pop() ?? path
+
+const dirOf = (path: string): string => {
+  const normalized = path.replace(/\\/g, '/').replace(/\/+$/, '')
+  const sep = normalized.lastIndexOf('/')
+  return sep < 0 ? '' : sep === 0 ? '/' : normalized.slice(0, sep)
+}
+
+/** True when `backupPath` sits inside the same folder as `savedPath`. */
+export function isBackupBesideDocument(savedPath: string, backupPath: string): boolean {
+  const a = dirOf(savedPath)
+  const b = dirOf(backupPath)
+  if (a === b) return true
+  // Case-insensitive comparison for Windows drive paths
+  if (/^[A-Za-z]:(?:\/|$)/.test(a) && /^[A-Za-z]:(?:\/|$)/.test(b)) {
+    return a.toLowerCase() === b.toLowerCase()
+  }
+  return false
+}
 
 const detailOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -218,7 +236,14 @@ export type SubmissionSaveOutcome =
   | {
       kind: 'failed'
       reason:
-        'protected' | 'tracked' | 'same_as_open' | 'strip_failed' | 'verify' | 'export' | 'write'
+        | 'protected'
+        | 'tracked'
+        | 'same_as_open'
+        | 'strip_failed'
+        | 'verify'
+        | 'export'
+        | 'write'
+        | 'backup_dir'
       detail?: string
       failedMarks?: string[]
       verify?: SaveVerifyInfo
@@ -316,6 +341,9 @@ export async function runSave(
     // the write (a deferred autosave or a declined overwrite prompt) — that is
     // a cancel, not a failure, and nothing lands in a notice
     if (commit.error === EXTERNAL_MODIFIED) return { kind: 'canceled' }
+    if (commit.reason === 'backup_dir') {
+      return { kind: 'failed', reason: 'backup_dir', detail: commit.error }
+    }
     return { kind: 'failed', reason: 'write', detail: commit.error }
   }
   // the file is already written; a failed notification only leaves the editor's own dirty flag set
@@ -425,6 +453,9 @@ export async function runSubmissionSave(
   if (!commit.ok) {
     if (commit.error === EXTERNAL_MODIFIED) return { kind: 'canceled' }
     if (commit.reason === 'same_as_open') return { kind: 'failed', reason: 'same_as_open' }
+    if (commit.reason === 'backup_dir') {
+      return { kind: 'failed', reason: 'backup_dir', detail: commit.error }
+    }
     return { kind: 'failed', reason: 'write', detail: commit.error }
   }
   // Never call editor.notifySaved: the original document's path and dirty state stay untouched.

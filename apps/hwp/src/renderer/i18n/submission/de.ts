@@ -47,4 +47,6 @@ export const de = {
     'Prüfung der Einreichungskopie fehlgeschlagen ({before} → {after} Seiten). Versuchen Sie es im HWPX-Format.',
   submissionFailedExport: 'Einreichungskopie konnte nicht erstellt werden: {error}',
   submissionFailedWrite: 'Einreichungskopie konnte nicht gespeichert werden: {error}',
+  submissionFailedBackupDir:
+    'Die Einreichungskopie wurde nicht gespeichert, da der festgelegte Sicherungsordner nicht gefunden wurde oder nicht beschreibbar ist: {error}',
 } satisfies Record<keyof typeof zh, string>

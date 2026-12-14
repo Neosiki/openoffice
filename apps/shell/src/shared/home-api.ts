@@ -404,6 +404,12 @@ export interface HomeApi {
   getHwpDefaultFormat(): Promise<HwpDefaultFormat>
   /** persist the choice; an unknown value is stored as HWP */
   setHwpDefaultFormat(format: HwpDefaultFormat): Promise<HwpDefaultFormat>
+  /** custom folder for Hangul .bak backups, or null when kept beside the document (userData/app-settings.json) */
+  getHwpBackupDir?(): Promise<string | null>
+  /** persist the custom folder, or null to keep .bak backups beside the document */
+  setHwpBackupDir?(dir: string | null): Promise<string | null>
+  /** directory picker to choose the Hangul backup folder; resolves to the new folder, or null when canceled or unusable */
+  pickHwpBackupDir?(): Promise<string | null>
   /** fonts AI slide generation uses when the request names none (userData/app-settings.json) */
   getSlidesAiFonts?(): Promise<SlidesAiFonts>
   /** persist the choice; resolves to the value as stored (unknown parts fall back to the defaults) */
@@ -672,6 +678,9 @@ export const HOME_CHANNELS = {
   pickDefaultSaveDir: 'home:pick-default-save-dir',
   getHwpDefaultFormat: 'home:get-hwp-default-format',
   setHwpDefaultFormat: 'home:set-hwp-default-format',
+  getHwpBackupDir: 'home:get-hwp-backup-dir',
+  setHwpBackupDir: 'home:set-hwp-backup-dir',
+  pickHwpBackupDir: 'home:pick-hwp-backup-dir',
   getSlidesAiFonts: 'home:get-slides-ai-fonts',
   setSlidesAiFonts: 'home:set-slides-ai-fonts',
   openGitHubRepo: 'home:open-github-repo',

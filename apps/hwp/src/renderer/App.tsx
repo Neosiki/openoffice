@@ -95,6 +95,7 @@ import {
 } from './recovery-flow'
 import {
   checkStalenessBeforeAction,
+  isBackupBesideDocument,
   runSave,
   runSubmissionSave,
   type SaveEditorPort,
@@ -1117,24 +1118,33 @@ export default function App() {
             formatRef.current = savedFormat
             setDocFormat(savedFormat)
           }
-          const backup = outcome.backupPath ? { name: fileNameOf(outcome.backupPath) } : null
+          const backupNotice: { key: 'backupKept' | 'backupKeptAt'; params: Params } | null =
+            outcome.backupPath
+              ? isBackupBesideDocument(outcome.path, outcome.backupPath)
+                ? { key: 'backupKept', params: { name: fileNameOf(outcome.backupPath) } }
+                : { key: 'backupKeptAt', params: { path: outcome.backupPath } }
+              : null
           if (outcome.memosLost) {
             // stays until dismissed: the file is written, but some memos are not in it
             setNotice({
               tone: 'error',
               key: 'memoHwpxLost',
               params: { count: outcome.memosLost },
-              ...(backup ? { detail: t('backupKept', backup) } : {}),
+              ...(backupNotice ? { detail: t(backupNotice.key, backupNotice.params) } : {}),
             })
           } else if (outcome.tailsLost) {
             // stays until dismissed: the file is written, but may not open in Hangul
             setNotice({
               tone: 'error',
               key: 'savedTailsLost',
-              ...(backup ? { detail: t('backupKept', backup) } : {}),
+              ...(backupNotice ? { detail: t(backupNotice.key, backupNotice.params) } : {}),
             })
           } else if (!automatic) {
-            setNotice(backup ? { tone: 'info', key: 'backupKept', params: backup } : null)
+            setNotice(
+              backupNotice
+                ? { tone: 'info', key: backupNotice.key, params: backupNotice.params }
+                : null,
+            )
           }
           return true
         }
@@ -1161,7 +1171,9 @@ export default function App() {
                     ? 'saveTracked'
                     : outcome.reason === 'verify'
                       ? 'saveVerifyFailed'
-                      : 'saveFailed',
+                      : outcome.reason === 'backup_dir'
+                        ? 'saveBackupDirFailed'
+                        : 'saveFailed',
               ...(verifyDetail
                 ? { detail: verifyDetail, action: 'saveAsHwpx' as const }
                 : outcome.detail
@@ -1212,7 +1224,9 @@ export default function App() {
         const name = fileNameOf(outcome.path)
         const backupDetail = outcome.backupPath
           ? translateSubmission(lang, 'submissionBackupKept', {
-              name: fileNameOf(outcome.backupPath),
+              name: isBackupBesideDocument(outcome.path, outcome.backupPath)
+                ? fileNameOf(outcome.backupPath)
+                : outcome.backupPath,
             })
           : undefined
         if (outcome.tailsLost) {
@@ -1247,13 +1261,17 @@ export default function App() {
                         before: outcome.verify?.pageCountBefore ?? 0,
                         after: outcome.verify?.pageCountAfter ?? 0,
                       })
-                    : outcome.reason === 'export'
-                      ? translateSubmission(lang, 'submissionFailedExport', {
+                    : outcome.reason === 'backup_dir'
+                      ? translateSubmission(lang, 'submissionFailedBackupDir', {
                           error: outcome.detail ?? '',
                         })
-                      : translateSubmission(lang, 'submissionFailedWrite', {
-                          error: outcome.detail ?? '',
-                        })
+                      : outcome.reason === 'export'
+                        ? translateSubmission(lang, 'submissionFailedExport', {
+                            error: outcome.detail ?? '',
+                          })
+                        : translateSubmission(lang, 'submissionFailedWrite', {
+                            error: outcome.detail ?? '',
+                          })
         setNotice({ tone: 'error', text })
       }
       return false

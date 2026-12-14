@@ -26,6 +26,9 @@ export const en = {
   saveProtected:
     'Not saved: this document is password-protected, and saving it here would write it without the password.',
   backupKept: 'Saved. The previous version was kept as {name}.',
+  backupKeptAt: 'Saved. The previous version was kept at {path}.',
+  saveBackupDirFailed:
+    'Not saved. The configured backup folder could not be found or is not writable. Check the backup location in Settings › General.',
   openedTracked:
     'This document has tracked changes. You see its current text, with the changes applied; saving keeps this text and drops the record of changes.',
   saveTracked:

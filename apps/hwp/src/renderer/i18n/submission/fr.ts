@@ -48,4 +48,6 @@ export const fr = {
     'La vérification de la copie de soumission a échoué ({before} → {after} pages). Essayez au format HWPX.',
   submissionFailedExport: 'Impossible de générer la copie de soumission : {error}',
   submissionFailedWrite: 'Impossible d’enregistrer la copie de soumission : {error}',
+  submissionFailedBackupDir:
+    'La copie de soumission n’a pas été enregistrée car le dossier de sauvegarde configuré est introuvable ou inaccessible en écriture : {error}',
 } satisfies Record<keyof typeof zh, string>

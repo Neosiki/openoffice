@@ -45,4 +45,6 @@ export const tr = {
     'Teslim kopyası doğrulaması başarısız oldu ({before} → {after} sayfa). HWPX biçimini deneyin.',
   submissionFailedExport: 'Teslim kopyası oluşturulamadı: {error}',
   submissionFailedWrite: 'Teslim kopyası kaydedilemedi: {error}',
+  submissionFailedBackupDir:
+    'Belirtilen yedekleme klasörü bulunamadığı veya yazılamadığı için teslim kopyası kaydedilmedi: {error}',
 } satisfies Record<keyof typeof zh, string>

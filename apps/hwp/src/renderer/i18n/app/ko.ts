@@ -26,6 +26,9 @@ export const ko = {
   saveAsHwpx: 'HWPX로 저장…',
   saveProtected: '저장하지 않았습니다. 암호가 걸린 문서인데, 여기서 저장하면 암호 없이 저장됩니다.',
   backupKept: '저장했습니다. 이전 내용은 {name} 파일로 남겨 두었습니다.',
+  backupKeptAt: '저장했습니다. 이전 내용은 {path}에 남겨 두었습니다.',
+  saveBackupDirFailed:
+    '저장하지 않았습니다. 지정한 백업 폴더를 찾을 수 없거나 쓸 수 없습니다. 설정 › 일반에서 백업 위치를 확인해 주세요.',
   openedTracked:
     '변경 내용 추적이 든 문서입니다. 화면에는 변경을 반영한 지금의 내용만 보이고, 저장하면 변경 기록 없이 이 내용으로 저장됩니다.',
   saveTracked:

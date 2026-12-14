@@ -25,6 +25,9 @@ export const zhTW = {
   saveAsHwpx: '另存為 HWPX…',
   saveProtected: '未儲存：此文件有密碼保護，在這裡儲存會寫出不含密碼的檔案。',
   backupKept: '已儲存。先前的版本保留為 {name}。',
+  backupKeptAt: '已儲存。先前的版本已保留於 {path}。',
+  saveBackupDirFailed:
+    '未儲存。找不到指定的備份資料夾或無法寫入。請在 設定 › 一般 中檢查備份位置。',
   openedTracked:
     '此文件包含追蹤修訂。畫面上只顯示套用修訂後的目前內容；儲存時會儲存此內容，不保留修訂記錄。',
   saveTracked:
