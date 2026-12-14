@@ -1586,9 +1586,13 @@ button {
   margin-bottom: 16px;
 }
 
-/* Night reading: invert only the page bitmap; overlays (markup/form/drawing) are separate in the DOM */
-.pdf-night .pdf-page-content canvas {
+/* Night reading: invert the page bitmap; embedded pictures (their own canvas) and the DOM overlays keep their colors */
+.pdf-night .pdf-page-content canvas:not(.pdf-night-images) {
   filter: invert(1) hue-rotate(180deg);
+}
+
+.pdf-night-images {
+  pointer-events: none;
 }
 
 .pdf-night {

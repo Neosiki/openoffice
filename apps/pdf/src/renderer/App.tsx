@@ -14177,6 +14177,7 @@ export default function App() {
                                 scale={scale}
                                 rotationDelta={rotDelta(origIdx)}
                                 visible={rowVisible}
+                                nightMode={nightMode}
                                 onRenderState={pageRenderState}
                                 hiddenAnnotIds={hiddenAnnotsByPage.get(origIdx)}
                               />
