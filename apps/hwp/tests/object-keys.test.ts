@@ -1,4 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import init, { HwpDocument } from '@rhwp/core'
 import {
   OBJECT_MOVE_STEP_MM,
   OBJECT_SIZE_STEP_MM,
@@ -7,6 +11,13 @@ import {
   hancomPictureObjectKey,
   objectsAtPoint,
 } from '../studio-plugin/hancom-keys.mjs'
+
+const require = createRequire(import.meta.url)
+
+beforeAll(async () => {
+  const wasm = join(dirname(require.resolve('@rhwp/core')), 'rhwp_bg.wasm')
+  await init({ module_or_path: readFileSync(wasm) })
+})
 
 interface Ref {
   sec: number
@@ -149,6 +160,8 @@ describe("a selected object's Hancom keys (개체를 선택한 상태에서)", (
       control({ sec: 0, ppi: 9, ci: 0, type: 'image' }),
       control({ sec: 0, ppi: 2, ci: 1, type: 'shape' }),
       control({ sec: 0, ppi: 2, ci: 0, type: 'group' }),
+      // behind-text body objects are emitted on plane 1 with wrap='behindText'
+      control({ sec: 0, ppi: 3, ci: 0, type: 'shape' }, { plane: 1, wrap: 'behindText' }),
       control({ sec: 0, ppi: 0, ci: 0, type: 'image' }, { plane: 1 }),
       control({ sec: 0, ppi: 0, ci: 1, type: 'image' }, { headerFooter: { kind: 'header' } }),
       control({ sec: 0, ppi: 4, ci: 0, type: 'line' }),
@@ -157,6 +170,7 @@ describe("a selected object's Hancom keys (개체를 선택한 상태에서)", (
     expect(objects.map((c) => [c.paraIdx, c.controlIdx, c.type])).toEqual([
       [2, 0, 'group'],
       [2, 1, 'shape'],
+      [3, 0, 'shape'],
       [9, 0, 'image'],
     ])
   })
@@ -284,9 +298,17 @@ describe("a selected object's Hancom keys (개체를 선택한 상태에서)", (
 })
 
 describe('Alt+click (help: 개체 선택, <Alt>로 선택)', () => {
-  // two objects over one point: a picture behind the text and a text box above it
-  const under = control(picture, { x: 0, y: 0, w: 100, h: 100, wrap: 'behindText', zOrder: 0 })
-  const over = control(textBox, { x: 50, y: 50, w: 100, h: 100, zOrder: 3 })
+  // two objects over one point: a picture behind the text (plane 1 in @rhwp/core) and a text box above it
+  const under = control(picture, {
+    x: 0,
+    y: 0,
+    w: 100,
+    h: 100,
+    plane: 1,
+    wrap: 'behindText',
+    zOrder: 0,
+  })
+  const over = control(textBox, { x: 50, y: 50, w: 100, h: 100, plane: 2, zOrder: 3 })
 
   it('finds the objects under a point, the top one first, behind the text too', () => {
     expect(objectsAtPoint([under, over], 60, 60).map((c) => c.type)).toEqual(['shape', 'image'])
@@ -343,5 +365,70 @@ describe('Alt+click (help: 개체 선택, <Alt>로 선택)', () => {
     expect(hancomAltClickObject(ih, altClick(60, 60, { button: 2 }))).toBe(false)
     expect(hancomAltClickObject(ih, altClick(400, 400))).toBe(false)
     expect(ih.current()).toBeNull()
+  })
+
+  it('clears active cell selection mode when Alt+click selects an object', () => {
+    const ih = clickable(null)
+    const exitCellSelectionMode = vi.fn()
+    const clearCellOverlay = vi.fn()
+    Object.assign(ih.cursor, {
+      isInCellSelectionMode: () => true,
+      exitCellSelectionMode,
+    })
+    Object.assign(ih, { cellSelectionRenderer: { clear: clearCellOverlay } })
+    expect(hancomAltClickObject(ih, altClick(10, 10))).toBe(true)
+    expect(exitCellSelectionMode).toHaveBeenCalledTimes(1)
+    expect(clearCellOverlay).toHaveBeenCalledTimes(1)
+    expect(ih.current()).toMatchObject({ type: 'image' })
+  })
+
+  it('selects a real engine BehindText shape (plane 1) and ignores unresolvable master-page controls', () => {
+    const doc = HwpDocument.createEmpty()
+    doc.createShapeControl(
+      JSON.stringify({
+        sectionIdx: 0,
+        paraIdx: 0,
+        shapeType: 'rectangle',
+        width: 12000,
+        height: 8000,
+        x: 5000,
+        y: 5000,
+        textWrap: 'BehindText',
+      }),
+    )
+    const layout = JSON.parse(doc.getPageControlLayout(0))
+    const shape = layout.controls.find((c: { type: string }) => c.type === 'shape')
+    expect(shape).toBeDefined()
+    expect(shape.plane).toBe(1)
+    expect(shape.wrap).toBe('behindText')
+
+    const ih = clickable(null)
+    ih.wasm.getPageControlLayout = vi.fn(() => layout)
+    ih.getObjectProperties = (ref: Ref) =>
+      JSON.parse(doc.getShapeProperties(ref.sec, ref.ppi, ref.ci))
+
+    const cx = shape.x + shape.w / 2
+    const cy = shape.y + shape.h / 2
+    expect(hancomAltClickObject(ih, altClick(cx, cy))).toBe(true)
+    expect(ih.current()).toMatchObject({ sec: 0, ppi: 0, ci: 0, type: 'shape' })
+
+    // Master-page controls in real fixtures are emitted on plane 3 with non-body indices;
+    // Alt+click must ignore them rather than selecting an uneditable target.
+    const mpBytes = readFileSync(join(__dirname, 'fixtures', 'master-page-duplex-both.hwpx'))
+    const mpDoc = new HwpDocument(mpBytes)
+    const mpLayout = JSON.parse(mpDoc.getPageControlLayout(0))
+    const mpShape = mpLayout.controls.find((c: { type: string }) => c.type === 'shape')
+    expect(mpShape).toBeDefined()
+
+    const mpIh = clickable(null)
+    mpIh.wasm.getPageControlLayout = vi.fn(() => mpLayout)
+    mpIh.getObjectProperties = (ref: Ref) =>
+      ref.type === 'image'
+        ? JSON.parse(mpDoc.getPictureProperties(ref.sec, ref.ppi, ref.ci))
+        : JSON.parse(mpDoc.getShapeProperties(ref.sec, ref.ppi, ref.ci))
+    expect(
+      hancomAltClickObject(mpIh, altClick(mpShape.x + mpShape.w / 2, mpShape.y + mpShape.h / 2)),
+    ).toBe(false)
+    expect(mpIh.current()).toBeNull()
   })
 })

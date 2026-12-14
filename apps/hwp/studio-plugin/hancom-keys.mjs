@@ -1132,8 +1132,9 @@ export const MAIN_PROCESS_KEYS = {
     return true
   },
   // Ctrl+E is taken by the main process before the page sees it. In a cell block it
-  // empties the cells, on a selected table it deletes the table, elsewhere it deletes
-  // the selection, as the studio's own command does.
+  // empties the cells, on a selected table it deletes the table, on a selected picture
+  // or drawing object it deletes the object, elsewhere it deletes the selection, as the
+  // studio's own command does.
   'ctrl-e': (ih, dispatcher) => {
     const cursor = ih?.cursor
     if (cursor?.isInCellSelectionMode?.()) {
@@ -1149,6 +1150,9 @@ export const MAIN_PROCESS_KEYS = {
         ih.eventBus?.emit?.('table-object-selection-changed', false)
       }
       return done
+    }
+    if (cursor?.isInPictureObjectSelection?.()) {
+      return dispatcher.isEnabled('edit:delete') ? dispatcher.dispatch('edit:delete') : false
     }
     // not ours: the main process sends the key on so the page keeps its own meaning
     return false
@@ -1598,6 +1602,9 @@ function comparePaths(a, b) {
 /**
  * The page's objects in document order, as Tab goes through them: body objects the studio selects
  * as pictures (not the master page's decorations, not header or footer objects).
+ *
+ * The engine puts every body object with wrap='behindText' on plane 1; only plane-1 entries
+ * without behindText wrap are excluded here as master-page decorations.
  */
 export function cycledObjects(controls) {
   return controls
@@ -1608,11 +1615,45 @@ export function cycledObjects(controls) {
         c.paraIdx !== undefined &&
         c.controlIdx !== undefined &&
         !c.headerFooter &&
-        c.plane !== 1,
+        (c.plane !== 1 || c.wrap === 'behindText'),
     )
     .map((c) => ({ c, path: c.stableIndex ?? [c.secIdx, c.paraIdx, c.controlIdx] }))
     .sort((a, b) => comparePaths(a.path, b.path))
     .map(({ c }) => c)
+}
+
+/**
+ * Filters out non-body layout entries that the engine serialises without a master-page flag
+ * (such as master-page shapes or pictures whose paraIdx refers to the master-page sub-list
+ * rather than the body). Equations have no getObjectProperties lookup, so only their section
+ * paragraph range is checked when not anchored in a note.
+ */
+function isResolvableBodyObject(ih, control) {
+  if (control.type === 'equation') {
+    if (control.noteRef) return true
+    if (typeof ih?.wasm?.getParagraphCount === 'function') {
+      try {
+        const count = ih.wasm.getParagraphCount(control.secIdx)
+        return typeof count !== 'number' || (control.paraIdx >= 0 && control.paraIdx < count)
+      } catch {
+        return false
+      }
+    }
+    return true
+  }
+  if (typeof ih?.getObjectProperties !== 'function') return true
+  try {
+    ih.getObjectProperties({
+      sec: control.secIdx,
+      ppi: control.paraIdx,
+      ci: control.controlIdx,
+      type: control.type,
+      cellPath: control.cellPath,
+    })
+    return true
+  } catch {
+    return false
+  }
 }
 
 const sameObject = (control, ref) =>
@@ -1629,7 +1670,9 @@ function selectNextObject(ih, direction) {
   if (page === undefined) return false
   let objects
   try {
-    objects = cycledObjects(ih.wasm.getPageControlLayout(page).controls ?? [])
+    objects = cycledObjects(ih.wasm.getPageControlLayout(page).controls ?? []).filter((c) =>
+      isResolvableBodyObject(ih, c),
+    )
   } catch {
     return false
   }
@@ -1647,6 +1690,11 @@ function selectNextObject(ih, direction) {
 /** Selects the object a page layout entry names, as the studio does for a clicked one. */
 function selectObjectControl(ih, control, page) {
   ih.cursor.clearSelection?.()
+  if (ih.cursor.isInCellSelectionMode?.()) {
+    ih.cursor.exitCellSelectionMode?.()
+    ih.cellSelectionRenderer?.clear?.()
+  }
+  const hadTable = ih.cursor.isInTableObjectSelection?.() === true
   ih.exitPictureObjectSelectionIfNeeded?.()
   ih.cursor.enterPictureObjectSelectionDirect(
     control.secIdx,
@@ -1662,6 +1710,7 @@ function selectObjectControl(ih, control, page) {
     control.missing,
     page,
   )
+  if (hadTable) ih.eventBus.emit('table-object-selection-changed', false)
   ih.active = true
   ih.caret?.hide?.()
   ih.selectionRenderer?.clear?.()
@@ -1706,7 +1755,9 @@ export function hancomAltClickObject(ih, e) {
   const y = (cy - ih.virtualScroll.getPageOffset(page)) / zoom
   let hits
   try {
-    hits = objectsAtPoint(ih.wasm.getPageControlLayout(page).controls ?? [], x, y)
+    hits = objectsAtPoint(ih.wasm.getPageControlLayout(page).controls ?? [], x, y).filter((c) =>
+      isResolvableBodyObject(ih, c),
+    )
   } catch {
     return false
   }
