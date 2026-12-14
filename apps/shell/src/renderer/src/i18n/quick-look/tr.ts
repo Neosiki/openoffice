@@ -4,6 +4,7 @@ export const tr = {
   windowTitle: 'Hızlı Bakış',
   openInEditor: 'GenOffice’te aç',
   revealInFolder: 'Klasörde göster',
+  deleteFile: 'Çöp Kutusu’na taşı',
   close: 'Kapat',
   prevFile: 'Önceki dosya (↑)',
   nextFile: 'Sonraki dosya (↓)',

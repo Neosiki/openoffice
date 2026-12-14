@@ -3067,7 +3067,13 @@ export function Home({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!active) return
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.defaultPrevented || event.ctrlKey || event.altKey) return
+      const isMacDelete =
+        navigator.platform.toLowerCase().includes('mac') &&
+        event.metaKey &&
+        !event.shiftKey &&
+        event.key === 'Backspace'
+      if (event.metaKey && !isMacDelete) return
       const target = event.target as HTMLElement | null
       const tag = target?.tagName
       if (
@@ -3102,6 +3108,14 @@ export function Home({
           const toOpen = quickLookPath
           closeQuickLook()
           void window.aiOffice.openPath(toOpen)
+          return
+        }
+        if ((!event.shiftKey && event.key === 'Delete') || isMacDelete) {
+          event.preventDefault()
+          event.stopPropagation()
+          const toDelete = quickLookPath
+          closeQuickLook()
+          deleteFiles([toDelete])
           return
         }
         if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
@@ -3863,6 +3877,11 @@ export function Home({
               }}
               onRevealInFolder={() => {
                 void window.aiOffice.revealPath(quickLookPath)
+              }}
+              onDelete={() => {
+                const target = quickLookPath
+                closeQuickLook()
+                deleteFiles([target])
               }}
               onClose={closeQuickLook}
             />

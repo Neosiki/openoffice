@@ -204,7 +204,8 @@
   font-weight: 600;
 }
 
-.fp-preview-btn {
+.fp-preview-btn,
+.fp-delete-btn {
   display: none;
   align-items: center;
   justify-content: center;
@@ -222,13 +223,22 @@
 .fp-file:hover .fp-preview-btn,
 .fp-file:focus-visible .fp-preview-btn,
 .fp-file:focus-within .fp-preview-btn,
-.fp-file.previewing .fp-preview-btn {
+.fp-file.previewing .fp-preview-btn,
+.fp-file:hover .fp-delete-btn,
+.fp-file:focus-visible .fp-delete-btn,
+.fp-file:focus-within .fp-delete-btn,
+.fp-file.previewing .fp-delete-btn {
   display: inline-flex;
 }
 
 .fp-preview-btn:hover {
   background: var(--bg-hover-accent);
   color: var(--text);
+}
+
+.fp-delete-btn:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 .fp-row.unavailable {

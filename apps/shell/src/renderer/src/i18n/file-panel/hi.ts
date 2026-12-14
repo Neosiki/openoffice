@@ -20,4 +20,5 @@ export const hi = {
   noRecent: 'कोई हाल का दस्तावेज़ नहीं',
   searching: 'खोज रहे हैं…',
   quickLook: 'त्वरित पूर्वावलोकन',
+  deleteFile: 'ट्रैश में भेजें',
 } satisfies Record<keyof typeof zh, string>
