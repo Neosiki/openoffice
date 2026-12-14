@@ -27,6 +27,9 @@ export const cs = {
   saveProtected:
     'Neuloženo: tento dokument je chráněn heslem a uložením zde by se zapsal bez hesla.',
   backupKept: 'Uloženo. Předchozí verze byla zachována jako {name}.',
+  backupKeptAt: 'Uloženo. Předchozí verze byla zachována v {path}.',
+  saveBackupDirFailed:
+    'Neuloženo. Nastavenou záložní složku nelze najít nebo do ní nelze zapisovat. Zkontrolujte umístění záloh v Nastavení › Obecné.',
   openedTracked:
     'Tento dokument obsahuje sledované změny. Vidíte jeho aktuální text s použitými změnami; uložením se tento text zachová a záznam změn se odstraní.',
   saveTracked:

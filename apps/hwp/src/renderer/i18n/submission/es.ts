@@ -47,4 +47,6 @@ export const es = {
     'Error al verificar la copia de entrega ({before} → {after} páginas). Intenta guardarla en formato HWPX.',
   submissionFailedExport: 'No se pudo generar la copia de entrega: {error}',
   submissionFailedWrite: 'No se pudo guardar la copia de entrega: {error}',
+  submissionFailedBackupDir:
+    'No se guardó la copia de entrega porque no se encontró la carpeta de copias de seguridad configurada o no se puede escribir en ella: {error}',
 } satisfies Record<keyof typeof zh, string>

@@ -89,6 +89,7 @@ vi.mock('@genoffice/file-parse', () => ({
 import { createHwpView, hwpIsDirty, matchesOpenHwpPath } from '../src/main/hwp-main'
 import {
   checkStalenessBeforeAction,
+  isBackupBesideDocument,
   runSave,
   runSubmissionSave,
   type SaveEditorPort,
@@ -1095,5 +1096,63 @@ describe('open-tab path matching and main submission save guards', () => {
     expect(commitNew).toEqual({ ok: true, path: brandNewSub })
     expect(existsSync(`${brandNewSub}.bak`)).toBe(false)
     expect(Uint8Array.from(readFileSync(brandNewSub))).toEqual(ZIP_BYTES)
+  })
+})
+
+describe('backup directory failure propagation and location check', () => {
+  it('propagates backup_dir failure reason from commitSave', async () => {
+    const ed = editor()
+    const a = api(
+      { ok: true, path: 'C:/d/a.hwpx', format: 'hwpx' },
+      { ok: false, reason: 'backup_dir', error: 'D:/missing-backups' },
+    )
+    const outcome = await runSave(ed, a, 'save')
+    expect(outcome).toEqual({
+      kind: 'failed',
+      reason: 'backup_dir',
+      detail: 'D:/missing-backups',
+    })
+    expect(ed.notifySaved).not.toHaveBeenCalled()
+  })
+
+  it('propagates backup_dir failure reason from commitSubmissionSave', async () => {
+    const subEditor: SubmissionSaveEditorPort = {
+      isPasswordProtected: vi.fn(async () => false),
+      measureTabs: vi.fn(async () => []),
+      savePreview: vi.fn(async () => PREVIEW),
+      exportSubmissionCopy: vi.fn(async () => ({ ok: true, bytes: HWPX })),
+    }
+    const subApi = {
+      beginSubmissionSave: vi.fn(async (): Promise<BeginSubmissionSaveResult> => ({
+        ok: true,
+        path: 'C:/d/a_submission.hwpx',
+        format: 'hwpx',
+      })),
+      newTabs: vi.fn(async (): Promise<TabSpot[]> => []),
+      commitSubmissionSave: vi.fn(async (): Promise<CommitSubmissionSaveResult> => ({
+        ok: false,
+        reason: 'backup_dir',
+        error: 'D:/missing-backups',
+      })),
+      abortSubmissionSave: vi.fn(),
+    }
+    const outcome = await runSubmissionSave(subEditor, subApi)
+    expect(outcome).toEqual({
+      kind: 'failed',
+      reason: 'backup_dir',
+      detail: 'D:/missing-backups',
+    })
+  })
+
+  it('detects whether the backup landed beside the document or in another folder', () => {
+    expect(isBackupBesideDocument('C:\\work\\doc.hwpx', 'C:\\work\\doc.hwpx.bak')).toBe(true)
+    expect(isBackupBesideDocument('C:\\Work\\doc.hwpx', 'c:/work/doc.hwpx.bak')).toBe(true)
+    expect(
+      isBackupBesideDocument('C:\\work\\doc.hwpx', 'D:\\backups\\doc.hwpx.work.12345678.bak'),
+    ).toBe(false)
+    expect(isBackupBesideDocument('/home/u/doc.hwpx', '/home/u/doc.hwpx.bak')).toBe(true)
+    expect(isBackupBesideDocument('/home/u/doc.hwpx', '/tmp/bak/doc.hwpx.u.12345678.bak')).toBe(
+      false,
+    )
   })
 })

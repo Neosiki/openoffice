@@ -27,6 +27,9 @@ export const es = {
   saveProtected:
     'No se guardó: este documento está protegido con contraseña y, al guardarlo aquí, se escribiría sin ella.',
   backupKept: 'Guardado. La versión anterior se conservó como {name}.',
+  backupKeptAt: 'Guardado. La versión anterior se conservó en {path}.',
+  saveBackupDirFailed:
+    'No se guardó. No se encontró la carpeta de copias de seguridad configurada o no se puede escribir en ella. Compruebe la ubicación de copias de seguridad en Configuración › General.',
   openedTracked:
     'Este documento tiene control de cambios. Ve su texto actual, con los cambios aplicados; al guardar se conserva este texto y se descarta el registro de cambios.',
   saveTracked:

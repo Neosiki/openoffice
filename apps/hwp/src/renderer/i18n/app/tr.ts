@@ -26,6 +26,9 @@ export const tr = {
   saveAsHwpx: 'HWPX olarak kaydet…',
   saveProtected: 'Kaydedilmedi: bu belge parola korumalı ve burada kaydetmek onu parolasız yazar.',
   backupKept: 'Kaydedildi. Önceki sürüm {name} olarak saklandı.',
+  backupKeptAt: 'Kaydedildi. Önceki sürüm {path} konumunda saklandı.',
+  saveBackupDirFailed:
+    'Kaydedilmedi. Belirtilen yedekleme klasörü bulunamadı veya yazılamıyor. Ayarlar › Genel bölümünden yedekleme konumunu kontrol edin.',
   openedTracked:
     'Bu belgede değişiklik izleme var. Değişikliklerin uygulandığı güncel metni görüyorsunuz; kaydetmek bu metni korur ve değişiklik kaydını siler.',
   saveTracked:

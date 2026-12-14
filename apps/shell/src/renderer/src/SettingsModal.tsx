@@ -1853,6 +1853,8 @@ export function SettingsModal({
   const [docTheme, setDocTheme] = useState<DocTheme>('follow')
   const [saveDir, setSaveDir] = useState('')
   const [hwpFormat, setHwpFormat] = useState<HwpDefaultFormat>('hwp')
+  const [hwpBackupMode, setHwpBackupMode] = useState<'same' | 'custom'>('same')
+  const [hwpBackupDir, setHwpBackupDir] = useState('')
   const [autoSaveOn, setAutoSaveOn] = useState(false)
   const [autoUpdateCheckOn, setAutoUpdateCheckOn] = useState(true)
   const [defaultApp, setDefaultApp] = useState<DefaultAppStatus | null>(null)
@@ -1882,6 +1884,18 @@ export function SettingsModal({
     void Promise.resolve(window.aiOffice.getHwpDefaultFormat?.())
       .then((format) => {
         if (alive && format) setHwpFormat(format)
+      })
+      .catch(() => undefined)
+    void Promise.resolve(window.aiOffice.getHwpBackupDir?.())
+      .then((dir) => {
+        if (!alive) return
+        if (typeof dir === 'string' && dir) {
+          setHwpBackupDir(dir)
+          setHwpBackupMode('custom')
+        } else {
+          setHwpBackupDir('')
+          setHwpBackupMode('same')
+        }
       })
       .catch(() => undefined)
     void window.aiOffice.getAutoSaveDefault?.().then((v) => {
@@ -1968,6 +1982,17 @@ export function SettingsModal({
     void window.aiOffice.pickDefaultSaveDir?.().then((dir) => {
       if (dir) setSaveDir(dir)
     })
+  }
+
+  const pickHwpBackupDir = () => {
+    void Promise.resolve(window.aiOffice.pickHwpBackupDir?.())
+      .then((dir) => {
+        if (dir) {
+          setHwpBackupDir(dir)
+          setHwpBackupMode('custom')
+        }
+      })
+      .catch(() => undefined)
   }
 
   // Windows only opens the system page; re-read ownership when the user comes back
@@ -2365,6 +2390,52 @@ export function SettingsModal({
                     }}
                   />
                 </div>
+                <div className="set-field">
+                  <div className="set-field-text">
+                    <div className="set-field-stack">
+                      <label className="set-field-label">{t('setHwpBackupLocation')}</label>
+                      <div className="set-field-desc">{t('setHwpBackupLocationDesc')}</div>
+                    </div>
+                  </div>
+                  <Dropdown
+                    className="set-dd"
+                    value={hwpBackupMode}
+                    ariaLabel={t('setHwpBackupLocation')}
+                    options={[
+                      { value: 'same', label: t('setHwpBackupSameFolder') },
+                      { value: 'custom', label: t('setHwpBackupCustomFolder') },
+                    ]}
+                    onPick={(v) => {
+                      if (v === 'custom') {
+                        setHwpBackupMode('custom')
+                        if (hwpBackupDir) {
+                          void Promise.resolve(window.aiOffice.setHwpBackupDir?.(hwpBackupDir))
+                            .then((saved) => {
+                              if (saved) setHwpBackupDir(saved)
+                            })
+                            .catch(() => undefined)
+                        }
+                      } else {
+                        setHwpBackupMode('same')
+                        void Promise.resolve(window.aiOffice.setHwpBackupDir?.(null)).catch(
+                          () => undefined,
+                        )
+                      }
+                    }}
+                  />
+                </div>
+                {hwpBackupMode === 'custom' && (
+                  <Field
+                    label={t('setHwpBackupFolder')}
+                    value={hwpBackupDir || t('setHwpBackupFolderEmpty')}
+                    valueTitle={hwpBackupDir || undefined}
+                    action={
+                      <button type="button" className="set-btn" onClick={pickHwpBackupDir}>
+                        {hwpBackupDir ? t('setChange') : t('setHwpBackupChooseFolder')}
+                      </button>
+                    }
+                  />
+                )}
                 {aiOn && <SlidesFontsField focus={target?.field === 'slidesAiFonts'} />}
                 <div className="set-field">
                   <div className="set-field-text">

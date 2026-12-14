@@ -604,6 +604,18 @@ const homeApi: HomeApi = {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.setHwpDefaultFormat, format)
     return (result === 'hwpx' ? 'hwpx' : 'hwp') satisfies HwpDefaultFormat
   },
+  async getHwpBackupDir() {
+    const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getHwpBackupDir)
+    return typeof result === 'string' && result ? result : null
+  },
+  async setHwpBackupDir(dir) {
+    const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.setHwpBackupDir, dir)
+    return typeof result === 'string' && result ? result : null
+  },
+  async pickHwpBackupDir() {
+    const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.pickHwpBackupDir)
+    return typeof result === 'string' && result ? result : null
+  },
   async getSlidesAiFonts() {
     return normalizeSlidesAiFonts(await ipcRenderer.invoke(HOME_CHANNELS.getSlidesAiFonts), '')
   },

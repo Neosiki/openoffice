@@ -27,6 +27,9 @@ export const pt = {
   saveProtected:
     'Não salvo: este documento é protegido por senha, e salvá-lo aqui o gravaria sem a senha.',
   backupKept: 'Salvo. A versão anterior foi mantida como {name}.',
+  backupKeptAt: 'Salvo. A versão anterior foi mantida em {path}.',
+  saveBackupDirFailed:
+    'Não salvo. A pasta de backup configurada não foi encontrada ou não permite gravação. Verifique o local de backup em Configurações › Geral.',
   openedTracked:
     'Este documento tem alterações controladas. Você vê o texto atual, com as alterações aplicadas; ao salvar, este texto é mantido e o registro de alterações é descartado.',
   saveTracked:

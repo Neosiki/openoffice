@@ -27,6 +27,9 @@ export const fr = {
   saveProtected:
     'Non enregistré : ce document est protégé par mot de passe, et l’enregistrer ici l’écrirait sans mot de passe.',
   backupKept: 'Enregistré. La version précédente a été conservée sous le nom {name}.',
+  backupKeptAt: 'Enregistré. La version précédente a été conservée dans {path}.',
+  saveBackupDirFailed:
+    'Non enregistré. Le dossier de sauvegarde configuré est introuvable ou inaccessible en écriture. Vérifiez l’emplacement de sauvegarde dans Paramètres › Général.',
   openedTracked:
     'Ce document contient des modifications suivies. Vous voyez son texte actuel, modifications appliquées ; l’enregistrement conserve ce texte et supprime l’historique des modifications.',
   saveTracked:

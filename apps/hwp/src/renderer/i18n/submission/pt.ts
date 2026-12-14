@@ -48,4 +48,6 @@ export const pt = {
     'Falha na verificação da cópia de entrega ({before} → {after} páginas). Tente salvar no formato HWPX.',
   submissionFailedExport: 'Não foi possível gerar a cópia de entrega: {error}',
   submissionFailedWrite: 'Não foi possível salvar a cópia de entrega: {error}',
+  submissionFailedBackupDir:
+    'A cópia de envio não foi salva porque a pasta de backup configurada não foi encontrada ou não permite gravação: {error}',
 } satisfies Record<keyof typeof zh, string>

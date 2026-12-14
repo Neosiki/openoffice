@@ -48,4 +48,6 @@ export const nl = {
     'Verificatie van de inleverkopie is mislukt ({before} → {after} pagina’s). Probeer op te slaan als HWPX.',
   submissionFailedExport: 'Kan inleverkopie niet maken: {error}',
   submissionFailedWrite: 'Kan inleverkopie niet opslaan: {error}',
+  submissionFailedBackupDir:
+    'Het inleverexemplaar is niet opgeslagen omdat de ingestelde back-upmap niet is gevonden of niet beschrijfbaar is: {error}',
 } satisfies Record<keyof typeof zh, string>

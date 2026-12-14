@@ -193,6 +193,13 @@ export const strings = {
     docThemeFollowApp: '跟随应用主题',
     setHwpSaveFormat: '新建韩文文档的保存格式',
     setHwpSaveFormatDesc: '新建韩文文档首次保存时优先提供此格式。已打开的文档仍按其原有格式保存。',
+    setHwpBackupLocation: 'HWP 备份文件位置',
+    setHwpBackupLocationDesc: '首次覆盖保存 HWP 文档时，用于保留原始文件 .bak 副本的位置。',
+    setHwpBackupSameFolder: '与原文件同一文件夹',
+    setHwpBackupCustomFolder: '指定文件夹',
+    setHwpBackupFolder: '备份文件夹',
+    setHwpBackupFolderEmpty: '未选择文件夹',
+    setHwpBackupChooseFolder: '选择文件夹',
     saveLocation: '默认保存位置',
     setAutoSave: '所有文档自动保存',
     setAutoSaveDesc: '在每个编辑器中默认开启自动保存，仍可在单个窗口中关闭。',
@@ -791,6 +798,14 @@ export const strings = {
     setHwpSaveFormat: 'Save format for new HWP documents',
     setHwpSaveFormatDesc:
       'When you first save a new HWP document, this format is offered first. Documents you open keep their own format.',
+    setHwpBackupLocation: 'HWP backup file location',
+    setHwpBackupLocationDesc:
+      'Where the .bak copy of the original file is kept before a Hangul document is overwritten for the first time.',
+    setHwpBackupSameFolder: 'Same folder as document',
+    setHwpBackupCustomFolder: 'Custom folder',
+    setHwpBackupFolder: 'Backup folder',
+    setHwpBackupFolderEmpty: 'No folder selected',
+    setHwpBackupChooseFolder: 'Choose folder',
     saveLocation: 'Save Location',
     setAutoSave: 'Auto-save all documents',
     setAutoSaveDesc:
@@ -1415,6 +1430,14 @@ export const strings = {
     setHwpSaveFormat: 'Định dạng lưu cho tài liệu HWP mới',
     setHwpSaveFormatDesc:
       'Lần lưu đầu tiên của tài liệu HWP mới sẽ ưu tiên định dạng này. Tài liệu đã mở vẫn được lưu theo định dạng của nó.',
+    setHwpBackupLocation: 'Vị trí tệp sao lưu HWP',
+    setHwpBackupLocationDesc:
+      'Nơi lưu bản sao .bak của tệp gốc trước khi tài liệu HWP bị ghi đè lần đầu tiên.',
+    setHwpBackupSameFolder: 'Cùng thư mục với tệp gốc',
+    setHwpBackupCustomFolder: 'Thư mục chỉ định',
+    setHwpBackupFolder: 'Thư mục sao lưu',
+    setHwpBackupFolderEmpty: 'Chưa chọn thư mục',
+    setHwpBackupChooseFolder: 'Chọn thư mục',
     saveLocation: 'Vị trí lưu',
     setAutoSave: 'Tự động lưu tất cả tài liệu',
     setAutoSaveDesc:
@@ -2043,6 +2066,14 @@ export const strings = {
     setHwpSaveFormat: 'Yeni HWP belgeleri için kaydetme biçimi',
     setHwpSaveFormatDesc:
       'Yeni bir HWP belgesini ilk kez kaydettiğinizde bu biçim önce sunulur. Açtığınız belgeler kendi biçimlerini korur.',
+    setHwpBackupLocation: 'HWP yedek dosyası konumu',
+    setHwpBackupLocationDesc:
+      'Bir HWP belgesinin üzerine ilk kez yazılmadan önce özgün dosyanın .bak kopyasının saklanacağı konum.',
+    setHwpBackupSameFolder: 'Belgeyle aynı klasör',
+    setHwpBackupCustomFolder: 'Özel klasör',
+    setHwpBackupFolder: 'Yedekleme klasörü',
+    setHwpBackupFolderEmpty: 'Klasör seçilmedi',
+    setHwpBackupChooseFolder: 'Klasör seç',
     saveLocation: 'Kaydetme konumu',
     setAutoSave: 'Tüm belgeleri otomatik kaydet',
     setAutoSaveDesc:
@@ -2678,6 +2709,14 @@ export const strings = {
     setHwpSaveFormat: '新規 HWP 文書の保存形式',
     setHwpSaveFormatDesc:
       '新規 HWP 文書を初めて保存するとき、この形式を優先して提案します。開いた文書は元の形式のまま保存されます。',
+    setHwpBackupLocation: 'HWP バックアップファイルの保存先',
+    setHwpBackupLocationDesc:
+      'HWP 文書を初めて上書き保存する際に、元のファイルの .bak コピーを残す場所です。',
+    setHwpBackupSameFolder: '元の文書と同じフォルダー',
+    setHwpBackupCustomFolder: '指定したフォルダー',
+    setHwpBackupFolder: 'バックアップフォルダー',
+    setHwpBackupFolderEmpty: 'フォルダー未選択',
+    setHwpBackupChooseFolder: 'フォルダーを選択',
     saveLocation: '保存先',
     setAutoSave: 'すべてのドキュメントを自動保存',
     setAutoSaveDesc:
@@ -3315,6 +3354,14 @@ export const strings = {
     setHwpSaveFormat: '새 한글 문서 저장 형식',
     setHwpSaveFormatDesc:
       '새 한글 문서를 처음 저장할 때 이 형식을 먼저 제안합니다. 이미 연 문서는 그 문서의 형식 그대로 저장합니다.',
+    setHwpBackupLocation: '한글 백업 파일 위치',
+    setHwpBackupLocationDesc:
+      '한글 문서를 처음 덮어쓸 때 원본을 남기는 .bak 파일의 저장 위치입니다.',
+    setHwpBackupSameFolder: '원본과 같은 폴더',
+    setHwpBackupCustomFolder: '지정한 폴더',
+    setHwpBackupFolder: '백업 폴더',
+    setHwpBackupFolderEmpty: '선택된 폴더 없음',
+    setHwpBackupChooseFolder: '폴더 선택',
     saveLocation: '저장 위치',
     setAutoSave: '모든 문서 자동 저장',
     setAutoSaveDesc: '모든 편집기에서 자동 저장을 기본으로 켭니다. 개별 창에서는 끌 수 있습니다.',
@@ -3942,6 +3989,14 @@ export const strings = {
     setHwpSaveFormat: "Format d'enregistrement des nouveaux documents HWP",
     setHwpSaveFormatDesc:
       "Le premier enregistrement d'un nouveau document HWP propose ce format. Les documents ouverts conservent leur propre format.",
+    setHwpBackupLocation: 'Emplacement des sauvegardes HWP',
+    setHwpBackupLocationDesc:
+      'Emplacement où la copie .bak du fichier original est conservée avant le premier écrasement d’un document HWP.',
+    setHwpBackupSameFolder: 'Même dossier que le document',
+    setHwpBackupCustomFolder: 'Dossier personnalisé',
+    setHwpBackupFolder: 'Dossier de sauvegarde',
+    setHwpBackupFolderEmpty: 'Aucun dossier sélectionné',
+    setHwpBackupChooseFolder: 'Choisir un dossier',
     saveLocation: "Emplacement d'enregistrement",
     setAutoSave: 'Enregistrer automatiquement tous les documents',
     setAutoSaveDesc:
@@ -4594,6 +4649,14 @@ export const strings = {
     setHwpSaveFormat: 'Speicherformat für neue HWP-Dokumente',
     setHwpSaveFormatDesc:
       'Beim ersten Speichern eines neuen HWP-Dokuments wird dieses Format zuerst angeboten. Geöffnete Dokumente behalten ihr eigenes Format.',
+    setHwpBackupLocation: 'Speicherort für HWP-Sicherungen',
+    setHwpBackupLocationDesc:
+      'Wo die .bak-Kopie der Originaldatei vor dem ersten Überschreiben eines HWP-Dokuments abgelegt wird.',
+    setHwpBackupSameFolder: 'Gleicher Ordner wie das Dokument',
+    setHwpBackupCustomFolder: 'Benutzerdefinierter Ordner',
+    setHwpBackupFolder: 'Sicherungsordner',
+    setHwpBackupFolderEmpty: 'Kein Ordner ausgewählt',
+    setHwpBackupChooseFolder: 'Ordner auswählen',
     saveLocation: 'Speicherort',
     setAutoSave: 'Alle Dokumente automatisch speichern',
     setAutoSaveDesc:
@@ -5249,6 +5312,14 @@ export const strings = {
     setHwpSaveFormat: 'Formato de guardado de nuevos documentos HWP',
     setHwpSaveFormatDesc:
       'El primer guardado de un documento HWP nuevo propone este formato. Los documentos abiertos conservan su propio formato.',
+    setHwpBackupLocation: 'Ubicación de copias de seguridad HWP',
+    setHwpBackupLocationDesc:
+      'Dónde se guarda la copia .bak del archivo original antes de sobrescribir un documento HWP por primera vez.',
+    setHwpBackupSameFolder: 'Misma carpeta que el documento',
+    setHwpBackupCustomFolder: 'Carpeta personalizada',
+    setHwpBackupFolder: 'Carpeta de copias de seguridad',
+    setHwpBackupFolderEmpty: 'Ninguna carpeta seleccionada',
+    setHwpBackupChooseFolder: 'Elegir carpeta',
     saveLocation: 'Ubicación de guardado',
     setAutoSave: 'Guardar automáticamente todos los documentos',
     setAutoSaveDesc:
@@ -5884,6 +5955,14 @@ export const strings = {
     setHwpSaveFormat: 'รูปแบบการบันทึกสำหรับเอกสาร HWP ใหม่',
     setHwpSaveFormatDesc:
       'การบันทึกครั้งแรกของเอกสาร HWP ใหม่จะเสนอรูปแบบนี้ก่อน เอกสารที่เปิดอยู่จะบันทึกตามรูปแบบเดิมของเอกสาร',
+    setHwpBackupLocation: 'ตำแหน่งไฟล์สำรอง HWP',
+    setHwpBackupLocationDesc:
+      'ตำแหน่งสำหรับเก็บสำเนา .bak ของไฟล์ต้นฉบับก่อนบันทึกทับเอกสาร HWP เป็นครั้งแรก',
+    setHwpBackupSameFolder: 'โฟลเดอร์เดียวกับเอกสาร',
+    setHwpBackupCustomFolder: 'โฟลเดอร์ที่กำหนด',
+    setHwpBackupFolder: 'โฟลเดอร์สำรอง',
+    setHwpBackupFolderEmpty: 'ยังไม่ได้เลือกโฟลเดอร์',
+    setHwpBackupChooseFolder: 'เลือกโฟลเดอร์',
     saveLocation: 'ตำแหน่งบันทึก',
     setAutoSave: 'บันทึกอัตโนมัติทุกเอกสาร',
     setAutoSaveDesc: 'เปิดบันทึกอัตโนมัติเป็นค่าเริ่มต้นในทุกตัวแก้ไข คุณยังปิดได้ในแต่ละหน้าต่าง',
@@ -6513,6 +6592,14 @@ export const strings = {
     setHwpSaveFormat: 'Format penyimpanan dokumen HWP baru',
     setHwpSaveFormatDesc:
       'Penyimpanan pertama dokumen HWP baru menawarkan format ini. Dokumen yang dibuka tetap disimpan dalam formatnya sendiri.',
+    setHwpBackupLocation: 'Lokasi file cadangan HWP',
+    setHwpBackupLocationDesc:
+      'Tempat salinan .bak dari file asli disimpan sebelum dokumen HWP ditimpa untuk pertama kalinya.',
+    setHwpBackupSameFolder: 'Folder yang sama dengan dokumen',
+    setHwpBackupCustomFolder: 'Folder khusus',
+    setHwpBackupFolder: 'Folder cadangan',
+    setHwpBackupFolderEmpty: 'Belum ada folder yang dipilih',
+    setHwpBackupChooseFolder: 'Pilih folder',
     saveLocation: 'Lokasi penyimpanan',
     setAutoSave: 'Simpan otomatis semua dokumen',
     setAutoSaveDesc:
@@ -7151,6 +7238,14 @@ export const strings = {
     setHwpSaveFormat: 'Формат сохранения новых документов HWP',
     setHwpSaveFormatDesc:
       'При первом сохранении нового документа HWP этот формат предлагается первым. Открытые документы сохраняются в своём формате.',
+    setHwpBackupLocation: 'Расположение резервных копий HWP',
+    setHwpBackupLocationDesc:
+      'Где сохраняется копия .bak исходного файла перед первой перезаписью документа HWP.',
+    setHwpBackupSameFolder: 'В той же папке, что и документ',
+    setHwpBackupCustomFolder: 'Указанная папка',
+    setHwpBackupFolder: 'Папка резервных копий',
+    setHwpBackupFolderEmpty: 'Папка не выбрана',
+    setHwpBackupChooseFolder: 'Выбрать папку',
     saveLocation: 'Папка сохранения',
     setAutoSave: 'Автосохранение всех документов',
     setAutoSaveDesc:
@@ -7788,6 +7883,14 @@ export const strings = {
     setHwpSaveFormat: 'صيغة حفظ مستندات HWP الجديدة',
     setHwpSaveFormatDesc:
       'يعرض الحفظ الأول لمستند HWP جديد هذه الصيغة أولاً. تحتفظ المستندات المفتوحة بصيغتها الخاصة.',
+    setHwpBackupLocation: 'موقع ملفات النسخ الاحتياطي لـ HWP',
+    setHwpBackupLocationDesc:
+      'المكان الذي تُحفظ فيه نسخة .bak من الملف الأصلي قبل استبدال مستند HWP للمرة الأولى.',
+    setHwpBackupSameFolder: 'نفس مجلد المستند',
+    setHwpBackupCustomFolder: 'مجلد مخصص',
+    setHwpBackupFolder: 'مجلد النسخ الاحتياطي',
+    setHwpBackupFolderEmpty: 'لم يتم تحديد مجلد',
+    setHwpBackupChooseFolder: 'اختيار مجلد',
     saveLocation: 'موقع الحفظ',
     setAutoSave: 'حفظ جميع المستندات تلقائيًا',
     setAutoSaveDesc:
@@ -8410,6 +8513,14 @@ export const strings = {
     setHwpSaveFormat: 'Formato de salvamento de novos documentos HWP',
     setHwpSaveFormatDesc:
       'O primeiro salvamento de um novo documento HWP oferece este formato. Os documentos abertos mantêm o próprio formato.',
+    setHwpBackupLocation: 'Local dos arquivos de backup HWP',
+    setHwpBackupLocationDesc:
+      'Onde a cópia .bak do arquivo original é mantida antes de um documento HWP ser sobrescrito pela primeira vez.',
+    setHwpBackupSameFolder: 'Mesma pasta do documento',
+    setHwpBackupCustomFolder: 'Pasta personalizada',
+    setHwpBackupFolder: 'Pasta de backup',
+    setHwpBackupFolderEmpty: 'Nenhuma pasta selecionada',
+    setHwpBackupChooseFolder: 'Escolher pasta',
     saveLocation: 'Local de salvamento',
     setAutoSave: 'Salvar automaticamente todos os documentos',
     setAutoSaveDesc:
@@ -9046,6 +9157,14 @@ export const strings = {
     setHwpSaveFormat: 'Formato di salvataggio dei nuovi documenti HWP',
     setHwpSaveFormatDesc:
       'Il primo salvataggio di un nuovo documento HWP propone questo formato. I documenti aperti mantengono il proprio formato.',
+    setHwpBackupLocation: 'Posizione dei file di backup HWP',
+    setHwpBackupLocationDesc:
+      'Dove viene conservata la copia .bak del file originale prima che un documento HWP venga sovrascritto per la prima volta.',
+    setHwpBackupSameFolder: 'Stessa cartella del documento',
+    setHwpBackupCustomFolder: 'Cartella personalizzata',
+    setHwpBackupFolder: 'Cartella di backup',
+    setHwpBackupFolderEmpty: 'Nessuna cartella selezionata',
+    setHwpBackupChooseFolder: 'Scegli cartella',
     saveLocation: 'Posizione di salvataggio',
     setAutoSave: 'Salva automaticamente tutti i documenti',
     setAutoSaveDesc:
@@ -9681,6 +9800,14 @@ export const strings = {
     setHwpSaveFormat: 'Format zapisu nowych dokumentów HWP',
     setHwpSaveFormatDesc:
       'Przy pierwszym zapisie nowego dokumentu HWP ten format jest proponowany jako pierwszy. Otwarte dokumenty zachowują swój format.',
+    setHwpBackupLocation: 'Lokalizacja kopii zapasowych HWP',
+    setHwpBackupLocationDesc:
+      'Gdzie zapisywana jest kopia .bak oryginalnego pliku przed pierwszym nadpisaniem dokumentu HWP.',
+    setHwpBackupSameFolder: 'Ten sam folder co dokument',
+    setHwpBackupCustomFolder: 'Własny folder',
+    setHwpBackupFolder: 'Folder kopii zapasowych',
+    setHwpBackupFolderEmpty: 'Nie wybrano folderu',
+    setHwpBackupChooseFolder: 'Wybierz folder',
     saveLocation: 'Lokalizacja zapisu',
     setAutoSave: 'Automatycznie zapisuj wszystkie dokumenty',
     setAutoSaveDesc:
@@ -10312,6 +10439,14 @@ export const strings = {
     setHwpSaveFormat: 'Formát ukládání nových dokumentů HWP',
     setHwpSaveFormatDesc:
       'Při prvním uložení nového dokumentu HWP se nabídne nejprve tento formát. Otevřené dokumenty se ukládají ve svém formátu.',
+    setHwpBackupLocation: 'Umístění záložních souborů HWP',
+    setHwpBackupLocationDesc:
+      'Kam se ukládá kopie .bak původního souboru před prvním přepsáním dokumentu HWP.',
+    setHwpBackupSameFolder: 'Stejná složka jako dokument',
+    setHwpBackupCustomFolder: 'Vlastní složka',
+    setHwpBackupFolder: 'Záložní složka',
+    setHwpBackupFolderEmpty: 'Nebyla vybrána žádná složka',
+    setHwpBackupChooseFolder: 'Vybrat složku',
     saveLocation: 'Umístění pro ukládání',
     settings: 'Nastavení',
     setSecAccount: 'Účet',
@@ -10939,6 +11074,14 @@ export const strings = {
     setHwpSaveFormat: 'Opslagformaat voor nieuwe HWP-documenten',
     setHwpSaveFormatDesc:
       'Bij de eerste opslag van een nieuw HWP-document wordt dit formaat als eerste aangeboden. Geopende documenten behouden hun eigen formaat.',
+    setHwpBackupLocation: 'Locatie van HWP-back-upbestanden',
+    setHwpBackupLocationDesc:
+      'Waar de .bak-kopie van het oorspronkelijke bestand wordt bewaard voordat een HWP-document voor het eerst wordt overschreven.',
+    setHwpBackupSameFolder: 'Zelfde map als document',
+    setHwpBackupCustomFolder: 'Aangepaste map',
+    setHwpBackupFolder: 'Back-upmap',
+    setHwpBackupFolderEmpty: 'Geen map geselecteerd',
+    setHwpBackupChooseFolder: 'Map kiezen',
     saveLocation: 'Opslaglocatie',
     setAutoSave: 'Alle documenten automatisch opslaan',
     setAutoSaveDesc:
@@ -11570,6 +11713,14 @@ export const strings = {
     setHwpSaveFormat: 'Format simpanan dokumen HWP baharu',
     setHwpSaveFormatDesc:
       'Simpanan pertama dokumen HWP baharu menawarkan format ini dahulu. Dokumen yang dibuka kekal dalam formatnya sendiri.',
+    setHwpBackupLocation: 'Lokasi fail sandaran HWP',
+    setHwpBackupLocationDesc:
+      'Tempat salinan .bak bagi fail asal disimpan sebelum dokumen HWP ditulis ganti buat kali pertama.',
+    setHwpBackupSameFolder: 'Folder yang sama dengan dokumen',
+    setHwpBackupCustomFolder: 'Folder tersuai',
+    setHwpBackupFolder: 'Folder sandaran',
+    setHwpBackupFolderEmpty: 'Tiada folder dipilih',
+    setHwpBackupChooseFolder: 'Pilih folder',
     saveLocation: 'Lokasi simpanan',
     setAutoSave: 'Simpan automatik semua dokumen',
     setAutoSaveDesc:
@@ -12198,6 +12349,14 @@ export const strings = {
     setHwpSaveFormat: 'תבנית שמירה למסמכי HWP חדשים',
     setHwpSaveFormatDesc:
       'בשמירה הראשונה של מסמך HWP חדש מוצעת תבנית זו תחילה. מסמכים שנפתחו נשמרים בתבנית שלהם.',
+    setHwpBackupLocation: 'מיקום קובצי גיבוי HWP',
+    setHwpBackupLocationDesc:
+      'המיקום שבו נשמר עותק .bak של הקובץ המקורי לפני שמסמך HWP נדרס בפעם הראשונה.',
+    setHwpBackupSameFolder: 'אותה תיקייה כמו המסמך',
+    setHwpBackupCustomFolder: 'תיקייה מותאמת אישית',
+    setHwpBackupFolder: 'תיקיית גיבוי',
+    setHwpBackupFolderEmpty: 'לא נבחרה תיקייה',
+    setHwpBackupChooseFolder: 'בחר תיקייה',
     saveLocation: 'מיקום שמירה',
     setAutoSave: 'שמירה אוטומטית של כל המסמכים',
     setAutoSaveDesc: 'מפעיל שמירה אוטומטית כברירת מחדל בכל עורך. עדיין אפשר לכבות אותה בחלון בודד.',
@@ -12806,6 +12965,14 @@ export const strings = {
     setHwpSaveFormat: 'नए HWP दस्तावेज़ों का सहेजने का प्रारूप',
     setHwpSaveFormatDesc:
       'नए HWP दस्तावेज़ को पहली बार सहेजते समय यह प्रारूप पहले सुझाया जाता है। खोले गए दस्तावेज़ अपने ही प्रारूप में सहेजे जाते हैं।',
+    setHwpBackupLocation: 'HWP बैकअप फ़ाइल स्थान',
+    setHwpBackupLocationDesc:
+      'किसी HWP दस्तावेज़ को पहली बार ओवरराइट करने से पहले मूल फ़ाइल की .bak प्रति कहाँ रखी जाएगी।',
+    setHwpBackupSameFolder: 'दस्तावेज़ वाला ही फ़ोल्डर',
+    setHwpBackupCustomFolder: 'निर्धारित फ़ोल्डर',
+    setHwpBackupFolder: 'बैकअप फ़ोल्डर',
+    setHwpBackupFolderEmpty: 'कोई फ़ोल्डर चुना नहीं गया',
+    setHwpBackupChooseFolder: 'फ़ोल्डर चुनें',
     saveLocation: 'सहेजने का स्थान',
     setAutoSave: 'सभी दस्तावेज़ स्वतः सहेजें',
     setAutoSaveDesc:
@@ -13421,6 +13588,13 @@ export const strings = {
     docThemeFollowApp: '跟隨應用程式主題',
     setHwpSaveFormat: '新增 HWP 文件的儲存格式',
     setHwpSaveFormatDesc: '新增 HWP 文件首次儲存時優先提供此格式。已開啟的文件仍按其原有格式儲存。',
+    setHwpBackupLocation: 'HWP 備份檔案位置',
+    setHwpBackupLocationDesc: '首次覆寫儲存 HWP 文件時，保留原始檔案 .bak 副本的位置。',
+    setHwpBackupSameFolder: '與原檔案相同資料夾',
+    setHwpBackupCustomFolder: '指定資料夾',
+    setHwpBackupFolder: '備份資料夾',
+    setHwpBackupFolderEmpty: '未選擇資料夾',
+    setHwpBackupChooseFolder: '選擇資料夾',
     saveLocation: '預設儲存位置',
     setAutoSave: '所有文件自動儲存',
     setAutoSaveDesc: '在每個編輯器中預設開啟自動儲存，仍可在單一視窗中關閉。',

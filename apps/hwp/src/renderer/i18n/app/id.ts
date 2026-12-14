@@ -27,6 +27,9 @@ export const id = {
   saveProtected:
     'Tidak disimpan: dokumen ini dilindungi kata sandi, dan menyimpannya di sini akan menulisnya tanpa kata sandi.',
   backupKept: 'Tersimpan. Versi sebelumnya disimpan sebagai {name}.',
+  backupKeptAt: 'Tersimpan. Versi sebelumnya disimpan di {path}.',
+  saveBackupDirFailed:
+    'Tidak disimpan. Folder cadangan yang dikonfigurasi tidak ditemukan atau tidak dapat ditulisi. Periksa lokasi cadangan di Pengaturan › Umum.',
   openedTracked:
     'Dokumen ini berisi pelacakan perubahan. Anda melihat teks terkininya, dengan perubahan diterapkan; menyimpan akan mempertahankan teks ini dan menghapus catatan perubahan.',
   saveTracked:

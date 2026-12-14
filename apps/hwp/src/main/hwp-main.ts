@@ -46,6 +46,7 @@ import { DocumentPassword } from '@genoffice/electron-utils/document-password'
 import { hwp5PasswordKind, transformHwp5Password } from './hwp5-password'
 import { hwpxPasswordKind, transformHwpxPassword } from './hwpx-password'
 import { registerHwpBibliographyIpc } from './bibliography-ipc'
+import { isExistingWritableBackupDir, readHwpBackupDir } from './backup-dir'
 import { readHwpDefaultFormat } from './default-format'
 import { registerHwpMacrosIpc } from './macros-ipc'
 import { validateMacroSyntax } from '../../studio-plugin/macro-interpreter.mjs'
@@ -346,6 +347,47 @@ const recoveryHost: HwpRecoveryHost = {
 
 /** Why a save stood down: the file moved on disk after this copy read or wrote it. */
 const EXTERNAL_MODIFIED = 'hwp: external-modified'
+
+class BackupDirError extends Error {
+  readonly dir: string
+  constructor(dir: string, cause?: unknown) {
+    super(`hwp: backup directory unavailable: ${dir}`, cause !== undefined ? { cause } : undefined)
+    this.dir = dir
+  }
+}
+
+const BACKUP_DIR_ERRNO_CODES = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'EROFS'])
+
+function resolveBackupDestination(target: string, backupDir: string | null): string {
+  if (backupDir !== null && !isExistingWritableBackupDir(backupDir)) {
+    throw new BackupDirError(backupDir)
+  }
+  return backupPathFor(target, backupDir)
+}
+
+async function runBackupWrite(
+  target: string,
+  backupDir: string | null,
+  writeBackup: () => Promise<void>,
+): Promise<void> {
+  try {
+    await writeBackup()
+  } catch (err) {
+    if (backupDir !== null) {
+      const code = (err as NodeJS.ErrnoException | null)?.code
+      const errPath = (err as NodeJS.ErrnoException | null)?.path
+      const isSourceError = typeof errPath === 'string' && errPath === target
+      if (
+        !isSourceError &&
+        ((typeof code === 'string' && BACKUP_DIR_ERRNO_CODES.has(code)) ||
+          !isExistingWritableBackupDir(backupDir))
+      ) {
+        throw new BackupDirError(backupDir, err)
+      }
+    }
+    throw err
+  }
+}
 
 /**
  * Normalize a file path for open-tab comparison so relative segments, separator styles,
@@ -1235,6 +1277,7 @@ function registerHwpIpc(): void {
         }
         const recoveryBefore = hwpRecoveryBeforeSave(wcId)
         const written = writtenByWc.get(wcId) ?? new Set<string>()
+        const backupDir = readHwpBackupDir(app)
         let backupPath: string | undefined
         await withDocumentWriteLock(target, async () => {
           if (
@@ -1267,7 +1310,7 @@ function registerHwpIpc(): void {
               beforeReplace: async () => {
                 await ensureUnchanged()
                 if (needsBackup(target, existsSync(target), written)) {
-                  backupPath = backupPathFor(target)
+                  const dest = resolveBackupDestination(target, backupDir)
                   const previous = await readFile(target)
                   const kind = await passwordKind(previous, pending.format)
                   const backup =
@@ -1277,13 +1320,12 @@ function registerHwpIpc(): void {
                   if (kind === 'unsupported' && snapshot.password !== null) {
                     throw new Error('hwp: cannot protect the previous version')
                   }
-                  await atomicWriteVia(
-                    backupPath,
-                    (temp) => writeFile(temp, backup, { mode: 0o600 }),
-                    {
+                  await runBackupWrite(target, backupDir, () =>
+                    atomicWriteVia(dest, (temp) => writeFile(temp, backup, { mode: 0o600 }), {
                       requireRename: true,
-                    },
+                    }),
                   )
+                  backupPath = dest
                 }
                 await ensureUnchanged()
                 hwpRecoveryClearForProtection(wcId, target)
@@ -1292,8 +1334,9 @@ function registerHwpIpc(): void {
             password.commit(snapshot)
           } else {
             if (needsBackup(target, existsSync(target), written)) {
-              backupPath = backupPathFor(target)
-              await copyFileReplacing(target, backupPath)
+              const dest = resolveBackupDestination(target, backupDir)
+              await runBackupWrite(target, backupDir, () => copyFileReplacing(target, dest))
+              backupPath = dest
             }
             await atomicWriteFile(
               target,
@@ -1331,6 +1374,9 @@ function registerHwpIpc(): void {
           ...(memosLost > 0 ? { memosLost } : {}),
         })
       } catch (err) {
+        if (err instanceof BackupDirError) {
+          return done({ ok: false, reason: 'backup_dir', error: err.dir })
+        }
         return done({ ok: false, error: err instanceof Error ? err.message : String(err) })
       }
     },
@@ -1476,10 +1522,12 @@ function registerHwpIpc(): void {
             `hwp: master pages or memos were not put back on submission save (${fixed.tailsSkipped})`,
           )
         }
+        const backupDir = readHwpBackupDir(app)
         let backupPath: string | undefined
         if (existsSync(pending.path)) {
-          backupPath = backupPathFor(pending.path)
-          await copyFileReplacing(pending.path, backupPath)
+          const dest = resolveBackupDestination(pending.path, backupDir)
+          await runBackupWrite(pending.path, backupDir, () => copyFileReplacing(pending.path, dest))
+          backupPath = dest
         }
         await atomicWriteFile(
           pending.path,
@@ -1494,6 +1542,9 @@ function registerHwpIpc(): void {
           ...(tailsLost ? { tailsLost: true as const } : {}),
         })
       } catch (err) {
+        if (err instanceof BackupDirError) {
+          return done({ ok: false, reason: 'backup_dir', error: err.dir })
+        }
         return done({ ok: false, error: err instanceof Error ? err.message : String(err) })
       }
     },

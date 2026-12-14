@@ -43,4 +43,6 @@ export const ar = {
     'فشل التحقق من نسخة التقديم ({before} → {after} صفحة). جرّب الحفظ بتنسيق HWPX.',
   submissionFailedExport: 'تعذّر إنشاء نسخة التقديم: {error}',
   submissionFailedWrite: 'تعذّر حفظ نسخة التقديم: {error}',
+  submissionFailedBackupDir:
+    'لم يتم حفظ نسخة التقديم لأن مجلد النسخ الاحتياطي المحدد غير موجود أو غير قابل للكتابة: {error}',
 } satisfies Record<keyof typeof zh, string>

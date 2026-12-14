@@ -27,6 +27,9 @@ export const ms = {
   saveProtected:
     'Tidak disimpan: dokumen ini dilindungi kata laluan, dan menyimpannya di sini akan menulisnya tanpa kata laluan.',
   backupKept: 'Disimpan. Versi sebelumnya disimpan sebagai {name}.',
+  backupKeptAt: 'Disimpan. Versi sebelumnya disimpan di {path}.',
+  saveBackupDirFailed:
+    'Tidak disimpan. Folder sandaran yang ditetapkan tidak ditemui atau tidak boleh ditulis. Semak lokasi sandaran dalam Tetapan › Umum.',
   openedTracked:
     'Dokumen ini mengandungi perubahan yang dijejak. Anda melihat teks semasanya, dengan perubahan digunakan; menyimpan akan mengekalkan teks ini dan membuang rekod perubahan.',
   saveTracked:

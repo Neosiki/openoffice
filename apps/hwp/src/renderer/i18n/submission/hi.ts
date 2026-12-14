@@ -47,4 +47,6 @@ export const hi = {
     'जमा करने की प्रति का सत्यापन विफल रहा ({before} → {after} पृष्ठ)। HWPX प्रारूप में सहेजकर देखें।',
   submissionFailedExport: 'जमा करने की प्रति नहीं बन सकी: {error}',
   submissionFailedWrite: 'जमा करने की प्रति सहेजी नहीं जा सकी: {error}',
+  submissionFailedBackupDir:
+    'सबमिशन प्रति सहेजी नहीं गई क्योंकि निर्धारित बैकअप फ़ोल्डर नहीं मिला या उसमें लिखा नहीं जा सकता: {error}',
 } satisfies Record<keyof typeof zh, string>

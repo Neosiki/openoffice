@@ -24,6 +24,9 @@ export const zh = {
   saveAsHwpx: '另存为 HWPX…',
   saveProtected: '未保存：此文档有密码保护，在这里保存会写出不带密码的文件。',
   backupKept: '已保存。之前的版本保留为 {name}。',
+  backupKeptAt: '已保存。之前的版本已保留在 {path}。',
+  saveBackupDirFailed:
+    '未保存。找不到指定的备份文件夹或无法写入。请在 设置 › 通用 中检查备份位置。',
   openedTracked:
     '此文档包含修订记录。屏幕上只显示应用修订后的当前内容；保存时将保存此内容，不保留修订记录。',
   saveTracked:

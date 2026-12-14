@@ -27,6 +27,9 @@ export const it = {
   saveProtected:
     'Non salvato: questo documento è protetto da password e salvarlo qui lo scriverebbe senza password.',
   backupKept: 'Salvato. La versione precedente è stata conservata come {name}.',
+  backupKeptAt: 'Salvato. La versione precedente è stata conservata in {path}.',
+  saveBackupDirFailed:
+    'Non salvato. La cartella di backup configurata non è stata trovata o non è scrivibile. Controlla la posizione di backup in Impostazioni › Generali.',
   openedTracked:
     'Questo documento contiene revisioni. Vedi il testo attuale, con le modifiche applicate; salvando si conserva questo testo e si perde la cronologia delle revisioni.',
   saveTracked:

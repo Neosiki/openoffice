@@ -27,6 +27,9 @@ export const pl = {
   saveProtected:
     'Nie zapisano: ten dokument jest chroniony hasłem, a zapisanie go tutaj zapisałoby go bez hasła.',
   backupKept: 'Zapisano. Poprzednia wersja została zachowana jako {name}.',
+  backupKeptAt: 'Zapisano. Poprzednia wersja została zachowana w {path}.',
+  saveBackupDirFailed:
+    'Nie zapisano. Skonfigurowany folder kopii zapasowych nie został znaleziony lub nie można w nim zapisywać. Sprawdź lokalizację kopii zapasowych w Ustawienia › Ogólne.',
   openedTracked:
     'Ten dokument zawiera śledzone zmiany. Widzisz jego bieżący tekst z zastosowanymi zmianami; zapisanie zachowa ten tekst i usunie historię zmian.',
   saveTracked:

@@ -26,6 +26,9 @@ export const vi = {
   saveProtected:
     'Chưa lưu: tài liệu này được bảo vệ bằng mật khẩu, và lưu ở đây sẽ ghi tệp không có mật khẩu.',
   backupKept: 'Đã lưu. Phiên bản trước được giữ lại dưới tên {name}.',
+  backupKeptAt: 'Đã lưu. Phiên bản trước được giữ lại tại {path}.',
+  saveBackupDirFailed:
+    'Chưa lưu. Không tìm thấy hoặc không thể ghi vào thư mục sao lưu đã chỉ định. Vui lòng kiểm tra vị trí sao lưu trong Cài đặt › Chung.',
   openedTracked:
     'Tài liệu này có theo dõi thay đổi. Bạn đang thấy nội dung hiện tại đã áp dụng các thay đổi; khi lưu, nội dung này được giữ lại và bản ghi thay đổi bị bỏ đi.',
   saveTracked:
