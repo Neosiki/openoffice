@@ -1004,7 +1004,9 @@ export function buildArgv(tool: ResolvedTool, args: Record<string, unknown>): Bu
       })
       continue
     }
-    argv.push(`--${p.option}`, String(v))
+    const value = String(v)
+    if (value.startsWith('--')) argv.push(`--${p.option}=${value}`)
+    else argv.push(`--${p.option}`, value)
   }
   return { argv, inline }
 }
