@@ -203,6 +203,7 @@ function cellText(
   if (type === 'b') {
     // ECMA-376 ST_OnOff / boolean cell values: 1/0 or true/false (any case)
     const token = value.trim().toLowerCase()
+    if (token === '') return ''
     return token === '1' || token === 'true' ? 'TRUE' : 'FALSE'
   }
   if (type === 'str') return decodeXlsxEscapes(value)
