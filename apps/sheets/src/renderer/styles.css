@@ -3007,15 +3007,52 @@ textarea:focus {
   font-weight: 600;
 }
 
-.page-break-line {
+.page-break-line,
+.page-break-edge {
   width: 100%;
   height: 100%;
   box-sizing: border-box;
   pointer-events: none;
+  transition: background-color 120ms ease;
+}
+
+.page-break-line.draggable,
+.page-break-edge.draggable {
+  pointer-events: auto;
+  touch-action: none;
 }
 
 .page-break-outline {
   border: 2px solid var(--sheets-excel-blue);
+}
+
+.page-break-edge-top {
+  border-top: 2px solid var(--sheets-excel-blue);
+}
+
+.page-break-edge-bottom {
+  border-bottom: 2px solid var(--sheets-excel-blue);
+}
+
+.page-break-edge-left {
+  border-left: 2px solid var(--sheets-excel-blue);
+}
+
+.page-break-edge-right {
+  border-right: 2px solid var(--sheets-excel-blue);
+}
+
+.page-break-edge-top.draggable,
+.page-break-edge-bottom.draggable,
+.page-break-row.draggable {
+  cursor: ns-resize;
+}
+
+.page-break-edge-left.draggable,
+.page-break-edge-right.draggable,
+.page-break-col.draggable,
+.page-break-col-rtl.draggable {
+  cursor: ew-resize;
 }
 
 .page-break-row {
@@ -3026,12 +3063,123 @@ textarea:focus {
   border-left: 2px dashed var(--sheets-excel-blue);
 }
 
+.page-break-col-rtl {
+  border-right: 2px dashed var(--sheets-excel-blue);
+}
+
 .page-break-row.manual {
   border-top-style: solid;
 }
 
 .page-break-col.manual {
   border-left-style: solid;
+}
+
+.page-break-col-rtl.manual {
+  border-right-style: solid;
+}
+
+.page-break-line.draggable:hover,
+.page-break-edge.draggable:hover {
+  background-color: var(--sheets-excel-blue-bg);
+}
+
+.page-break-row.draggable:hover,
+.page-break-edge-top.draggable:hover {
+  border-top-width: 3px;
+}
+
+.page-break-edge-bottom.draggable:hover {
+  border-bottom-width: 3px;
+}
+
+.page-break-col.draggable:hover,
+.page-break-edge-left.draggable:hover {
+  border-left-width: 3px;
+}
+
+.page-break-col-rtl.draggable:hover,
+.page-break-edge-right.draggable:hover {
+  border-right-width: 3px;
+}
+
+.page-break-corner {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  pointer-events: auto;
+  touch-action: none;
+  border-radius: 2px;
+  transition: background-color 120ms ease;
+}
+
+.page-break-corner.cursor-nwse {
+  cursor: nwse-resize;
+}
+
+.page-break-corner.cursor-nesw {
+  cursor: nesw-resize;
+}
+
+.page-break-corner:hover {
+  background-color: var(--sheets-excel-blue-bg);
+  border: 2px solid var(--sheets-excel-blue);
+}
+
+.page-break-drag-guide {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  box-sizing: border-box;
+  background-color: var(--sheets-excel-blue);
+}
+
+.page-break-drag-guide.removing {
+  background-color: transparent;
+}
+
+.page-break-drag-guide.removing.horizontal {
+  border-top: 2px dashed var(--sheets-content-danger);
+}
+
+.page-break-drag-guide.removing.vertical {
+  border-left: 2px dashed var(--sheets-content-danger);
+}
+
+.page-break-drag-box {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 2px solid var(--sheets-excel-blue);
+  background-color: var(--sheets-excel-blue-bg);
+}
+
+.page-break-drag-pill {
+  position: fixed;
+  z-index: 10000;
+  pointer-events: none;
+  user-select: none;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  box-shadow: var(--sheets-shadow-menu);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-break-line,
+  .page-break-edge,
+  .page-break-corner {
+    transition: none;
+  }
 }
 
 .allow-edit-list {

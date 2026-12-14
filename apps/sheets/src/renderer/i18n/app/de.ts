@@ -37,6 +37,10 @@ export const de = {
   appPageBreakPreviewOn: 'Umbruchvorschau aktiviert.',
   appPageBreakPreviewOff: 'Umbruchvorschau deaktiviert.',
   appPageWatermark: 'Seite {page}',
+  appPageBreakDragRow: 'Zeile {row}',
+  appPageBreakDragCol: 'Spalte {col}',
+  appPageBreakMoved: 'Seitenumbruch auf {target} verschoben',
+  appPageBreakFitScale: 'Skalierung auf {scale}% für Seitenanpassung geändert',
   appUnprotectWorkbook: 'Arbeitsmappenschutz aufheben',
   appProtectWorkbookTitle: 'Struktur der Arbeitsmappe sperren (ohne Kennwort)',
   appWorkbookProtectionWillWrite:

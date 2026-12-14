@@ -34,6 +34,10 @@ export const ru = {
   appPageBreakPreviewOn: 'Страничный режим включён.',
   appPageBreakPreviewOff: 'Страничный режим выключен.',
   appPageWatermark: 'Страница {page}',
+  appPageBreakDragRow: 'Строка {row}',
+  appPageBreakDragCol: 'Столбец {col}',
+  appPageBreakMoved: 'разрыв страницы перемещён к {target}',
+  appPageBreakFitScale: 'масштаб изменён до {scale}% для размещения на странице',
   appUnprotectWorkbook: 'Снять защиту книги',
   appProtectWorkbookTitle: 'Заблокировать структуру книги (без пароля)',
   appWorkbookProtectionWillWrite:

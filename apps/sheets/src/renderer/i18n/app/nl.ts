@@ -35,6 +35,10 @@ export const nl = {
   appPageBreakPreviewOn: 'Pagina-eindevoorbeeld ingeschakeld.',
   appPageBreakPreviewOff: 'Pagina-eindevoorbeeld uitgeschakeld.',
   appPageWatermark: 'Pagina {page}',
+  appPageBreakDragRow: 'Rij {row}',
+  appPageBreakDragCol: 'Kolom {col}',
+  appPageBreakMoved: 'pagina-einde verplaatst naar {target}',
+  appPageBreakFitScale: 'schaal aangepast naar {scale}% voor pagina-indeling',
   appUnprotectWorkbook: 'Beveiliging werkmap opheffen',
   appProtectWorkbookTitle: 'De werkmapstructuur vergrendelen (zonder wachtwoord)',
   appWorkbookProtectionWillWrite:

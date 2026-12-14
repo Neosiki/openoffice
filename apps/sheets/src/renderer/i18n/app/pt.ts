@@ -37,6 +37,10 @@ export const pt = {
   appPageBreakPreviewOn: 'Visualização de quebra de página ativada.',
   appPageBreakPreviewOff: 'Visualização de quebra de página desativada.',
   appPageWatermark: 'Página {page}',
+  appPageBreakDragRow: 'Linha {row}',
+  appPageBreakDragCol: 'Coluna {col}',
+  appPageBreakMoved: 'quebra de página movida para {target}',
+  appPageBreakFitScale: 'escala ajustada para {scale}% para caber na página',
   appUnprotectWorkbook: 'Desproteger Pasta de Trabalho',
   appProtectWorkbookTitle: 'Bloquear a estrutura da pasta de trabalho (sem senha)',
   appWorkbookProtectionWillWrite:

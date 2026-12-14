@@ -33,6 +33,10 @@ export const th = {
   appPageBreakPreviewOn: 'เปิดตัวอย่างตัวแบ่งหน้าแล้ว',
   appPageBreakPreviewOff: 'ปิดตัวอย่างตัวแบ่งหน้าแล้ว',
   appPageWatermark: 'หน้า {page}',
+  appPageBreakDragRow: 'แถว {row}',
+  appPageBreakDragCol: 'คอลัมน์ {col}',
+  appPageBreakMoved: 'ย้ายตัวแบ่งหน้าไปที่ {target}',
+  appPageBreakFitScale: 'ปรับมาตราส่วนเป็น {scale}% เพื่อให้พอดีกับหน้า',
   appUnprotectWorkbook: 'ยกเลิกการป้องกันเวิร์กบุ๊ก',
   appProtectWorkbookTitle: 'ล็อกโครงสร้างเวิร์กบุ๊ก (ไม่มีรหัสผ่าน)',
   appWorkbookProtectionWillWrite:
