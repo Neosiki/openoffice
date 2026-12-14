@@ -387,6 +387,17 @@ export const ko = {
     '슬라이드 쇼 재구성: 일부 슬라이드를 지정한 순서로 구성하여 재생(여러 개 생성 가능, 관리 후 한 번의 클릭으로 시작)',
   ribbonGroupSetUp: '설정',
   ribbonSetUpShow: '슬라이드 쇼 설정',
+  ribbonSetUpShowTip:
+    '쇼를 넘기는 방법을 고릅니다. 클릭, 저장된 시간, 또는 정한 초마다 자동으로 넘길 수 있습니다',
+  ribbonDlgShowAdvance: '슬라이드 넘기기',
+  ribbonDlgShowManual: '직접 넘기기(클릭이나 키)',
+  ribbonDlgShowTimings: '저장된 시간 사용',
+  ribbonDlgShowTimingsNote:
+    '저장된 시간이 없는 슬라이드는 클릭을 기다립니다. 시간은 [예행 연습]으로 기록합니다.',
+  ribbonDlgShowEvery: '정한 시간마다 자동으로',
+  ribbonDlgShowSeconds: '슬라이드당 시간(초, {min}~{max})',
+  ribbonDlgShowLoop: 'Esc를 누를 때까지 계속 반복',
+  ribbonDlgShowSessionNote: '이 문서를 열어 둔 동안만 적용되고, 파일에는 저장되지 않습니다.',
   ribbonNotSupported: '{name}(아직 지원되지 않음)',
   ribbonHideSlide: '슬라이드 숨기기',
   ribbonHideSlideTip: '현재 슬라이드 숨기기(문서에는 유지되고 쇼에서는 건너뜀, pptx에 저장)',

@@ -393,6 +393,18 @@ export const de = {
     'Benutzerdefinierte Bildschirmpräsentation: ausgewählte Folien in gewünschter Reihenfolge vorführen (mehrere anlegen, dann mit einem Klick starten)',
   ribbonGroupSetUp: 'Einrichten',
   ribbonSetUpShow: 'Bildschirmpräsentation einrichten',
+  ribbonSetUpShowTip:
+    'Festlegen, wie die Präsentation weiterschaltet: per Klick, mit gespeicherten Zeiten oder automatisch alle paar Sekunden',
+  ribbonDlgShowAdvance: 'Nächste Folie',
+  ribbonDlgShowManual: 'Manuell (Klick oder Taste)',
+  ribbonDlgShowTimings: 'Gespeicherte Zeiten verwenden',
+  ribbonDlgShowTimingsNote:
+    'Folien ohne gespeicherte Zeit warten auf einen Klick. Zeiten zeichnen Sie mit „Neue Einblendezeiten testen“ auf.',
+  ribbonDlgShowEvery: 'Automatisch nach einer festen Zeit',
+  ribbonDlgShowSeconds: 'Sekunden pro Folie ({min}–{max})',
+  ribbonDlgShowLoop: 'Wiederholen, bis „Esc“ gedrückt wird',
+  ribbonDlgShowSessionNote:
+    'Gilt, solange dieses Dokument geöffnet ist. Wird nicht in der Datei gespeichert.',
   ribbonNotSupported: '{name} (noch nicht unterstützt)',
   ribbonHideSlide: 'Folie ausblenden',
   ribbonHideSlideTip:

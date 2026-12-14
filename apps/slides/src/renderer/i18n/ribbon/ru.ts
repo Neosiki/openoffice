@@ -387,6 +387,17 @@ export const ru = {
     'Произвольный показ: показать часть слайдов в заданном порядке (можно создать несколько и запускать одним щелчком)',
   ribbonGroupSetUp: 'Настройка',
   ribbonSetUpShow: 'Настройка слайд-шоу',
+  ribbonSetUpShowTip:
+    'Выберите, как переключаются слайды: по щелчку, по сохранённому времени или автоматически через несколько секунд',
+  ribbonDlgShowAdvance: 'Смена слайдов',
+  ribbonDlgShowManual: 'Вручную (щелчок или клавиша)',
+  ribbonDlgShowTimings: 'По сохранённому времени',
+  ribbonDlgShowTimingsNote:
+    'Слайды без сохранённого времени ждут щелчка. Время записывается командой «Настройка времени».',
+  ribbonDlgShowEvery: 'Автоматически через заданное время',
+  ribbonDlgShowSeconds: 'Секунд на слайд ({min}–{max})',
+  ribbonDlgShowLoop: 'Непрерывный цикл до нажатия Esc',
+  ribbonDlgShowSessionNote: 'Действует, пока этот документ открыт. В файл не сохраняется.',
   ribbonNotSupported: '{name} (пока не поддерживается)',
   ribbonHideSlide: 'Скрыть слайд',
   ribbonHideSlideTip:

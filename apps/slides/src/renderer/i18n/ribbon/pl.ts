@@ -388,6 +388,18 @@ export const pl = {
     'Pokaz niestandardowy: prezentuj wybrane slajdy w wybranej kolejności (utwórz kilka, a następnie uruchamiaj jednym kliknięciem)',
   ribbonGroupSetUp: 'Przygotowywanie',
   ribbonSetUpShow: 'Przygotuj pokaz slajdów',
+  ribbonSetUpShowTip:
+    'Wybierz sposób przechodzenia slajdów: kliknięciem, według zapisanych chronometraży lub automatycznie co kilka sekund',
+  ribbonDlgShowAdvance: 'Przechodzenie slajdów',
+  ribbonDlgShowManual: 'Ręcznie (kliknięcie lub klawisz)',
+  ribbonDlgShowTimings: 'Według zapisanych chronometraży',
+  ribbonDlgShowTimingsNote:
+    'Slajdy bez zapisanego chronometrażu czekają na kliknięcie. Chronometraż nagrywa się poleceniem Próba tempa.',
+  ribbonDlgShowEvery: 'Automatycznie po ustalonym czasie',
+  ribbonDlgShowSeconds: 'Sekundy na slajd ({min}–{max})',
+  ribbonDlgShowLoop: 'Odtwarzaj w pętli aż do naciśnięcia klawisza Esc',
+  ribbonDlgShowSessionNote:
+    'Obowiązuje, dopóki ten dokument jest otwarty. Nie jest zapisywane w pliku.',
   ribbonNotSupported: '{name} (jeszcze nieobsługiwane)',
   ribbonHideSlide: 'Ukryj slajd',
   ribbonHideSlideTip:
