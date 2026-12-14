@@ -1132,8 +1132,9 @@ export const MAIN_PROCESS_KEYS = {
     return true
   },
   // Ctrl+E is taken by the main process before the page sees it. In a cell block it
-  // empties the cells, on a selected table it deletes the table, elsewhere it deletes
-  // the selection, as the studio's own command does.
+  // empties the cells, on a selected table it deletes the table, on a selected picture
+  // or drawing object it deletes the object, elsewhere it deletes the selection, as the
+  // studio's own command does.
   'ctrl-e': (ih, dispatcher) => {
     const cursor = ih?.cursor
     if (cursor?.isInCellSelectionMode?.()) {
@@ -1149,6 +1150,9 @@ export const MAIN_PROCESS_KEYS = {
         ih.eventBus?.emit?.('table-object-selection-changed', false)
       }
       return done
+    }
+    if (cursor?.isInPictureObjectSelection?.()) {
+      return dispatcher.isEnabled('edit:delete') ? dispatcher.dispatch('edit:delete') : false
     }
     // not ours: the main process sends the key on so the page keeps its own meaning
     return false
@@ -1598,6 +1602,9 @@ function comparePaths(a, b) {
 /**
  * The page's objects in document order, as Tab goes through them: body objects the studio selects
  * as pictures (not the master page's decorations, not header or footer objects).
+ *
+ * The engine puts every body object with wrap='behindText' on plane 1; only plane-1 entries
+ * without behindText wrap are excluded here as master-page decorations.
  */
 export function cycledObjects(controls) {
   return controls
@@ -1608,11 +1615,108 @@ export function cycledObjects(controls) {
         c.paraIdx !== undefined &&
         c.controlIdx !== undefined &&
         !c.headerFooter &&
-        c.plane !== 1,
+        (c.plane !== 1 || c.wrap === 'behindText'),
     )
     .map((c) => ({ c, path: c.stableIndex ?? [c.secIdx, c.paraIdx, c.controlIdx] }))
     .sort((a, b) => comparePaths(a.path, b.path))
     .map(({ c }) => c)
+}
+
+/**
+ * Filters out non-body layout entries that the engine serialises without a master-page flag
+ * (master-page shapes or pictures on plane 3, or plane 1 with wrap='behindText', whose paraIdx
+ * refers to the master-page sub-list rather than the body). Controls anchored in a header/footer,
+ * footnote/endnote, or table cell, and controls on other planes (such as plane 2), cannot be
+ * master-page decorations and pass through without an extra property lookup.
+ */
+export function isResolvableBodyObject(ih, control) {
+  if (!control) return false
+  if (
+    control.headerFooter ||
+    control.noteRef ||
+    (control.cellPath?.length ?? 0) > 0 ||
+    control.cellIdx !== undefined ||
+    control.outerTableControlIdx !== undefined
+  ) {
+    return true
+  }
+  const mayBeMasterPage =
+    control.plane === 3 || (control.plane === 1 && control.wrap === 'behindText')
+  if (!mayBeMasterPage) return true
+  if (control.type === 'equation') {
+    if (typeof ih?.wasm?.getParagraphCount === 'function') {
+      try {
+        const count = ih.wasm.getParagraphCount(control.secIdx)
+        return typeof count !== 'number' || (control.paraIdx >= 0 && control.paraIdx < count)
+      } catch {
+        return false
+      }
+    }
+    return true
+  }
+  if (typeof ih?.getObjectProperties !== 'function') return true
+  try {
+    ih.getObjectProperties({
+      sec: control.secIdx,
+      ppi: control.paraIdx,
+      ci: control.controlIdx,
+      type: control.type,
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Whether (pageX, pageY) lands inside a non-whitespace text run of getPageTextLayout(pageIdx).
+ * Used when clicking over a behind-text object so clicks on actual characters still place the
+ * caret while clicks in blank line-end space, empty paragraphs, or margins select the object.
+ */
+export function pointHitsVisibleText(textLayout, pageX, pageY) {
+  const runs = textLayout?.runs
+  if (!Array.isArray(runs)) return false
+  for (const run of runs) {
+    const shown = typeof run.displayText === 'string' ? run.displayText : run.text
+    if (typeof shown !== 'string' || shown.trim().length === 0) continue
+    if (!(run.w > 0) || !(run.h > 0)) continue
+    if (pageX >= run.x && pageX <= run.x + run.w && pageY >= run.y && pageY <= run.y + run.h) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Orders multi-selected object refs for deletion so removing one control never shifts the
+ * control index of a later ref in the same container (section, paragraph, cellPath, ci
+ * descending, deduplicated).
+ */
+export function sortObjectsForDelete(refs) {
+  const seen = new Set()
+  const unique = []
+  for (const ref of refs ?? []) {
+    if (!ref) continue
+    const key = `${ref.sec}:${ref.ppi}:${ref.ci}:${JSON.stringify(ref.cellPath ?? [])}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    unique.push(ref)
+  }
+  return unique.sort((a, b) => {
+    if ((b.sec ?? 0) !== (a.sec ?? 0)) return (b.sec ?? 0) - (a.sec ?? 0)
+    if ((b.ppi ?? 0) !== (a.ppi ?? 0)) return (b.ppi ?? 0) - (a.ppi ?? 0)
+    const pa = a.cellPath ?? []
+    const pb = b.cellPath ?? []
+    for (let i = 0; i < Math.min(pa.length, pb.length); i += 1) {
+      if (pb[i].controlIndex !== pa[i].controlIndex) return pb[i].controlIndex - pa[i].controlIndex
+      if (pb[i].cellIndex !== pa[i].cellIndex) return pb[i].cellIndex - pa[i].cellIndex
+      if (pb[i].cellParaIndex !== pa[i].cellParaIndex) {
+        return pb[i].cellParaIndex - pa[i].cellParaIndex
+      }
+    }
+    if (pb.length !== pa.length) return pb.length - pa.length
+    return (b.ci ?? 0) - (a.ci ?? 0)
+  })
 }
 
 const sameObject = (control, ref) =>
@@ -1629,7 +1733,9 @@ function selectNextObject(ih, direction) {
   if (page === undefined) return false
   let objects
   try {
-    objects = cycledObjects(ih.wasm.getPageControlLayout(page).controls ?? [])
+    objects = cycledObjects(ih.wasm.getPageControlLayout(page).controls ?? []).filter((c) =>
+      isResolvableBodyObject(ih, c),
+    )
   } catch {
     return false
   }
@@ -1647,6 +1753,11 @@ function selectNextObject(ih, direction) {
 /** Selects the object a page layout entry names, as the studio does for a clicked one. */
 function selectObjectControl(ih, control, page) {
   ih.cursor.clearSelection?.()
+  if (ih.cursor.isInCellSelectionMode?.()) {
+    ih.cursor.exitCellSelectionMode?.()
+    ih.cellSelectionRenderer?.clear?.()
+  }
+  const hadTable = ih.cursor.isInTableObjectSelection?.() === true
   ih.exitPictureObjectSelectionIfNeeded?.()
   ih.cursor.enterPictureObjectSelectionDirect(
     control.secIdx,
@@ -1662,6 +1773,7 @@ function selectObjectControl(ih, control, page) {
     control.missing,
     page,
   )
+  if (hadTable) ih.eventBus.emit('table-object-selection-changed', false)
   ih.active = true
   ih.caret?.hide?.()
   ih.selectionRenderer?.clear?.()
@@ -1706,7 +1818,9 @@ export function hancomAltClickObject(ih, e) {
   const y = (cy - ih.virtualScroll.getPageOffset(page)) / zoom
   let hits
   try {
-    hits = objectsAtPoint(ih.wasm.getPageControlLayout(page).controls ?? [], x, y)
+    hits = objectsAtPoint(ih.wasm.getPageControlLayout(page).controls ?? [], x, y).filter((c) =>
+      isResolvableBodyObject(ih, c),
+    )
   } catch {
     return false
   }

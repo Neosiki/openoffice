@@ -2342,3 +2342,123 @@ describe('rhwp table cell Shift+arrow selection patch', () => {
     )
   })
 })
+
+describe('rhwp behind-text hit-test and multi-object delete patches', () => {
+  it('allows wrap=behindText in isMasterPageDecoration and exposes getPageTextLayout on WasmBridge', () => {
+    expect(STUDIO_PATCHES).toContain('studio-behind-text-policy')
+    expect(STUDIO_PATCHES).toContain('studio-page-text-layout-bridge')
+
+    const policySource = [
+      'export function isMasterPageDecoration(control: {',
+      '  plane?: number;',
+      '  headerFooter?: unknown;',
+      '}): boolean {',
+      '  return control.plane === 1 && !control.headerFooter;',
+      '}',
+    ].join('\n')
+    const patchedPolicy = applyPatch('studio-behind-text-policy', policySource)
+    expect(patchedPolicy).toContain(
+      "return control.plane === 1 && control.wrap !== 'behindText' && !control.headerFooter;",
+    )
+    expect(() => applyPatch('studio-behind-text-policy', 'export function other() {}')).toThrow(
+      /studio-behind-text-policy/,
+    )
+
+    const bridgeSource = [
+      "  getPageControlLayout(pageNum: number): { controls: import('./types').ControlLayoutItem[] } {",
+      "    if (!this.doc) throw new Error('문서가 로드되지 않았습니다');",
+      '    return JSON.parse(this.doc.getPageControlLayout(pageNum));',
+      '  }',
+    ].join('\n')
+    const patchedBridge = applyPatch('studio-page-text-layout-bridge', bridgeSource)
+    expect(patchedBridge).toContain('getPageTextLayout(pageNum: number)')
+    expect(patchedBridge).toContain('return JSON.parse(this.doc.getPageTextLayout(pageNum));')
+  })
+
+  it('guards hit candidates with isResolvableBodyObject and checks visible text runs in findPictureAtClick', () => {
+    expect(STUDIO_PATCHES).toContain('studio-behind-text-hit')
+    const source = [
+      'import {',
+      '  exactSelectedControlLayoutPages,',
+      '  isMasterPageDecoration,',
+      '  isNestedCellDescendantOfControl,',
+      '  isSupportedPictureControl,',
+      '  isLineControlHit,',
+      '  lineControlReference,',
+      "} from './picture-hit-policy';",
+      'export function findPictureAtClick(this: any, pageIdx: number, pageX: number, pageY: number) {',
+      '  const topLine = layout.controls',
+      '    .filter((ctrl: any) =>',
+      "        ctrl.wrap !== 'behindText' && !isMasterPageDecoration(ctrl) &&",
+      '        isLineControlHit(ctrl, pageX, pageY))',
+      '  for (const ctrl of layout.controls) {',
+      '        const inBox = pageX >= ctrl.x && pageX <= ctrl.x + ctrl.w &&',
+      '          pageY >= ctrl.y && pageY <= ctrl.y + ctrl.h;',
+      '        if (!inBox) continue;',
+      "        if (ctrl.type === 'shape') hitShapes.push(ctrl);",
+      '  }',
+      '      if (hit && (topHit === null || isAboveControl(ctrl, topHit))) {',
+      '        topHit = ctrl;',
+      '      }',
+      '    if (behindCtrls.length > 0) {',
+      '      let textHit = false;',
+      '      try {',
+      '        const ht = this.wasm.hitTest(pageIdx, pageX, pageY);',
+      '        // ht 가 유효하고 charOffset 이 텍스트 영역 안 (charOffset > 0 또는 paragraphIndex 가',
+      '        // 그림이 attach 된 빈 문단이 아님) 이면 텍스트 hit 으로 간주.',
+      '        // 보수적: ht 가 null/undefined 가 아니면 텍스트 영역으로 간주.',
+      "        if (ht && typeof ht.charOffset === 'number' && ht.charOffset > 0) {",
+      '          textHit = true;',
+      '        }',
+      '      } catch { /* hitTest 실패 시 그림 hit 허용 */ }',
+      '',
+      '      if (!textHit) {',
+      '        for (const ctrl of behindCtrls) {',
+      '          if (pageX >= ctrl.x && pageX <= ctrl.x + ctrl.w &&',
+      '              pageY >= ctrl.y && pageY <= ctrl.y + ctrl.h) {',
+      '            return { sec: ctrl.secIdx, ppi: ctrl.paraIdx, ci: ctrl.controlIdx, type: ctrl.type, cellIdx: ctrl.cellIdx, cellParaIdx: ctrl.cellParaIdx, outerTableControlIdx: ctrl.outerTableControlIdx, cellPath: ctrl.cellPath, noteRef: ctrl.noteRef, headerFooter: ctrl.headerFooter, missing: ctrl.missing, pageIndex: pageIdx };',
+      '          }',
+      '        }',
+      '      }',
+      '    }',
+      '}',
+    ].join('\n')
+    const patched = applyPatch('studio-behind-text-hit', source)
+    expect(patched).toContain(
+      `import { isResolvableBodyObject, pointHitsVisibleText } from '${HANCOM_KEYS_MODULE}';`,
+    )
+    expect(patched).toContain(
+      'pointHitsVisibleText(this.wasm.getPageTextLayout(pageIdx), pageX, pageY)',
+    )
+    expect(patched.match(/isResolvableBodyObject\(this, ctrl\)/g)?.length).toBe(4)
+  })
+
+  it('deletes every Shift+clicked object in one snapshot step in input-handler.ts', () => {
+    expect(STUDIO_PATCHES).toContain('studio-multi-object-delete')
+    const source = [
+      "import * as _picture from './input-handler-picture';",
+      '  performDelete(): void {',
+      '    if (this.cursor.isInPictureObjectSelection()) {',
+      '      const ref = this.cursor.getSelectedPictureRef();',
+      '      if (ref) {',
+      '        this.cursor.moveOutOfSelectedPicture();',
+      '        this.pictureObjectRenderer?.clear();',
+      "        this.eventBus.emit('picture-object-selection-changed', false);",
+      "        this.executeOperation({ kind: 'snapshot', operationType: 'deleteObject', operation: (wasm: WasmBridge) => {",
+      '          this.deleteObjectControl(ref);',
+      '          return this.cursor.getPosition();',
+      '        }});',
+      '      }',
+      '      return;',
+      '    }',
+      '  }',
+    ].join('\n')
+    const patched = applyPatch('studio-multi-object-delete', source)
+    expect(patched).toContain(`import { sortObjectsForDelete } from '${HANCOM_KEYS_MODULE}';`)
+    expect(patched).toContain('const refs = this.cursor.getSelectedPictureRefs();')
+    expect(patched).toContain(
+      'const targets = sortObjectsForDelete(refs.length > 0 ? refs : ref ? [ref] : []);',
+    )
+    expect(patched).toContain('for (const target of targets) {')
+  })
+})

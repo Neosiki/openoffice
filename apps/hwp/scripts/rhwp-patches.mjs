@@ -220,6 +220,23 @@
  *   (cropDragBox, cropChange, in studio-hancom-object-drag; the engine keeps the crop in the
  *   resize undo since patch 0052).
  *
+ * studio-behind-text-policy, studio-page-text-layout-bridge, studio-behind-text-hit
+ *   @rhwp/core emits every BehindText body object on plane 1 with wrap='behindText', while
+ *   master-page decorations carry no masterPage flag and can appear on plane 1 or plane 3.
+ *   The studio's isMasterPageDecoration treated every plane-1 control as a master-page
+ *   decoration, making its own behind-text pass dead code, and checked ht.charOffset > 0
+ *   which also rejected clicks in blank line-end space and empty areas below text. Keep
+ *   wrap='behindText' out of isMasterPageDecoration, expose getPageTextLayout on WasmBridge
+ *   so only clicks on actual text runs prefer text editing, and verify potential master-page
+ *   candidates (plane 3 or plane 1 behindText without noteRef/headerFooter/cellPath/cellIdx)
+ *   with isResolvableBodyObject so real master-page controls stay unselectable without
+ *   blocking note or table-cell objects.
+ *
+ * studio-multi-object-delete
+ *   performDelete deleted only getSelectedPictureRef(), leaving every other Shift+clicked
+ *   object behind. Delete all selected refs in descending document/control order inside the
+ *   same snapshot operation so one Undo restores all of them together.
+ *
  * studio-note-text, studio-note-typing, studio-submode-symbols
  *   While a footnote or endnote is open the studio keeps the body caret where it was and
  *   tracks the note's place apart. Its paste, copy and cut ignored that: a paste went into the
@@ -4093,6 +4110,226 @@ const PATCHES = {
       },
     ],
   },
+  // Body BehindText objects are emitted on plane 1 with wrap='behindText'; do not drop them as
+  // master-page decorations here (master-page controls are filtered by body lookup in
+  // studio-behind-text-hit).
+  'studio-behind-text-policy': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]picture-hit-policy\.ts$/,
+    find: [
+      'export function isMasterPageDecoration(control: {',
+      '  plane?: number;',
+      '  headerFooter?: unknown;',
+      '}): boolean {',
+      '  return control.plane === 1 && !control.headerFooter;',
+      '}',
+    ].join('\n'),
+    replace: [
+      'export function isMasterPageDecoration(control: {',
+      '  plane?: number;',
+      '  wrap?: string;',
+      '  headerFooter?: unknown;',
+      '}): boolean {',
+      "  return control.plane === 1 && control.wrap !== 'behindText' && !control.headerFooter;",
+      '}',
+    ].join('\n'),
+  },
+  // Expose the engine's existing getPageTextLayout(pageNum) on WasmBridge so behind-text clicks
+  // distinguish visible text runs from blank line-end or below-text areas.
+  'studio-page-text-layout-bridge': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]core[\\/]wasm-bridge\.ts$/,
+    find: [
+      "  getPageControlLayout(pageNum: number): { controls: import('./types').ControlLayoutItem[] } {",
+      "    if (!this.doc) throw new Error('문서가 로드되지 않았습니다');",
+      '    return JSON.parse(this.doc.getPageControlLayout(pageNum));',
+      '  }',
+    ].join('\n'),
+    replace: [
+      "  getPageControlLayout(pageNum: number): { controls: import('./types').ControlLayoutItem[] } {",
+      "    if (!this.doc) throw new Error('문서가 로드되지 않았습니다');",
+      '    return JSON.parse(this.doc.getPageControlLayout(pageNum));',
+      '  }',
+      '',
+      '  getPageTextLayout(pageNum: number): { runs: Array<{ text?: string; displayText?: string; x: number; y: number; w: number; h: number }> } {',
+      "    if (!this.doc) throw new Error('문서가 로드되지 않았습니다');",
+      '    return JSON.parse(this.doc.getPageTextLayout(pageNum));',
+      '  }',
+    ].join('\n'),
+  },
+  // Guard every hit candidate in findPictureAtClick against unresolvable master-page controls
+  // (plane 3 foreground or plane 1 behindText), and prefer text over behind-text objects only
+  // when the click actually lands on a visible text run.
+  'studio-behind-text-hit': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-picture\.ts$/,
+    edits: [
+      {
+        find: [
+          'import {',
+          '  exactSelectedControlLayoutPages,',
+          '  isMasterPageDecoration,',
+          '  isNestedCellDescendantOfControl,',
+          '  isSupportedPictureControl,',
+          '  isLineControlHit,',
+          '  lineControlReference,',
+          "} from './picture-hit-policy';",
+        ].join('\n'),
+        replace: [
+          'import {',
+          '  exactSelectedControlLayoutPages,',
+          '  isMasterPageDecoration,',
+          '  isNestedCellDescendantOfControl,',
+          '  isSupportedPictureControl,',
+          '  isLineControlHit,',
+          '  lineControlReference,',
+          "} from './picture-hit-policy';",
+          `import { isResolvableBodyObject, pointHitsVisibleText } from '${HANCOM_KEYS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          "        ctrl.wrap !== 'behindText' && !isMasterPageDecoration(ctrl) &&",
+          '        isLineControlHit(ctrl, pageX, pageY))',
+        ].join('\n'),
+        replace: [
+          "        ctrl.wrap !== 'behindText' && !isMasterPageDecoration(ctrl) &&",
+          '        isLineControlHit(ctrl, pageX, pageY) &&',
+          '        isResolvableBodyObject(this, ctrl))',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '        const inBox = pageX >= ctrl.x && pageX <= ctrl.x + ctrl.w &&',
+          '          pageY >= ctrl.y && pageY <= ctrl.y + ctrl.h;',
+          '        if (!inBox) continue;',
+          "        if (ctrl.type === 'shape') hitShapes.push(ctrl);",
+        ].join('\n'),
+        replace: [
+          '        const inBox = pageX >= ctrl.x && pageX <= ctrl.x + ctrl.w &&',
+          '          pageY >= ctrl.y && pageY <= ctrl.y + ctrl.h;',
+          '        if (!inBox || !isResolvableBodyObject(this, ctrl)) continue;',
+          "        if (ctrl.type === 'shape') hitShapes.push(ctrl);",
+        ].join('\n'),
+      },
+      {
+        find: [
+          '      if (hit && (topHit === null || isAboveControl(ctrl, topHit))) {',
+          '        topHit = ctrl;',
+          '      }',
+        ].join('\n'),
+        replace: [
+          '      if (hit && isResolvableBodyObject(this, ctrl) && (topHit === null || isAboveControl(ctrl, topHit))) {',
+          '        topHit = ctrl;',
+          '      }',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    if (behindCtrls.length > 0) {',
+          '      let textHit = false;',
+          '      try {',
+          '        const ht = this.wasm.hitTest(pageIdx, pageX, pageY);',
+          '        // ht 가 유효하고 charOffset 이 텍스트 영역 안 (charOffset > 0 또는 paragraphIndex 가',
+          '        // 그림이 attach 된 빈 문단이 아님) 이면 텍스트 hit 으로 간주.',
+          '        // 보수적: ht 가 null/undefined 가 아니면 텍스트 영역으로 간주.',
+          "        if (ht && typeof ht.charOffset === 'number' && ht.charOffset > 0) {",
+          '          textHit = true;',
+          '        }',
+          '      } catch { /* hitTest 실패 시 그림 hit 허용 */ }',
+          '',
+          '      if (!textHit) {',
+          '        for (const ctrl of behindCtrls) {',
+          '          if (pageX >= ctrl.x && pageX <= ctrl.x + ctrl.w &&',
+          '              pageY >= ctrl.y && pageY <= ctrl.y + ctrl.h) {',
+          '            return { sec: ctrl.secIdx, ppi: ctrl.paraIdx, ci: ctrl.controlIdx, type: ctrl.type, cellIdx: ctrl.cellIdx, cellParaIdx: ctrl.cellParaIdx, outerTableControlIdx: ctrl.outerTableControlIdx, cellPath: ctrl.cellPath, noteRef: ctrl.noteRef, headerFooter: ctrl.headerFooter, missing: ctrl.missing, pageIndex: pageIdx };',
+          '          }',
+          '        }',
+          '      }',
+          '    }',
+        ].join('\n'),
+        replace: [
+          '    if (behindCtrls.length > 0) {',
+          '      let textHit = false;',
+          '      try {',
+          "        if (typeof this.wasm.getPageTextLayout === 'function') {",
+          '          textHit = pointHitsVisibleText(this.wasm.getPageTextLayout(pageIdx), pageX, pageY);',
+          '        } else {',
+          '          const ht = this.wasm.hitTest(pageIdx, pageX, pageY);',
+          "          if (ht && typeof ht.charOffset === 'number' && ht.charOffset > 0) {",
+          '            textHit = true;',
+          '          }',
+          '        }',
+          '      } catch { /* allow behind-text hit when text layout lookup fails */ }',
+          '',
+          '      if (!textHit) {',
+          '        let topBehind: any = null;',
+          '        for (const ctrl of behindCtrls) {',
+          "          const hit = ctrl.type === 'line'",
+          '            ? isLineControlHit(ctrl, pageX, pageY)',
+          '            : (pageX >= ctrl.x && pageX <= ctrl.x + ctrl.w &&',
+          '               pageY >= ctrl.y && pageY <= ctrl.y + ctrl.h);',
+          '          if (hit && isResolvableBodyObject(this, ctrl) &&',
+          '              (topBehind === null || isAboveControl(ctrl, topBehind))) {',
+          '            topBehind = ctrl;',
+          '          }',
+          '        }',
+          '        if (topBehind) {',
+          '          return controlToRef(topBehind, pageIdx);',
+          '        }',
+          '      }',
+          '    }',
+        ].join('\n'),
+      },
+    ],
+  },
+  // Delete every Shift+clicked object in one snapshot undo step, ordered descending so
+  // removing a control never shifts the control index of a later ref in the same container.
+  'studio-multi-object-delete': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
+    edits: [
+      {
+        find: "import * as _picture from './input-handler-picture';",
+        replace: [
+          "import * as _picture from './input-handler-picture';",
+          `import { sortObjectsForDelete } from '${HANCOM_KEYS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    if (this.cursor.isInPictureObjectSelection()) {',
+          '      const ref = this.cursor.getSelectedPictureRef();',
+          '      if (ref) {',
+          '        this.cursor.moveOutOfSelectedPicture();',
+          '        this.pictureObjectRenderer?.clear();',
+          "        this.eventBus.emit('picture-object-selection-changed', false);",
+          "        this.executeOperation({ kind: 'snapshot', operationType: 'deleteObject', operation: (wasm: WasmBridge) => {",
+          '          this.deleteObjectControl(ref);',
+          '          return this.cursor.getPosition();',
+          '        }});',
+          '      }',
+          '      return;',
+          '    }',
+        ].join('\n'),
+        replace: [
+          '    if (this.cursor.isInPictureObjectSelection()) {',
+          '      const refs = this.cursor.getSelectedPictureRefs();',
+          '      const ref = this.cursor.getSelectedPictureRef();',
+          '      const targets = sortObjectsForDelete(refs.length > 0 ? refs : ref ? [ref] : []);',
+          '      if (targets.length > 0) {',
+          '        this.cursor.moveOutOfSelectedPicture();',
+          '        this.pictureObjectRenderer?.clear();',
+          "        this.eventBus.emit('picture-object-selection-changed', false);",
+          "        this.executeOperation({ kind: 'snapshot', operationType: 'deleteObject', operation: () => {",
+          '          for (const target of targets) {',
+          '            this.deleteObjectControl(target);',
+          '          }',
+          '          return this.cursor.getPosition();',
+          '        }});',
+          '      }',
+          '      return;',
+          '    }',
+        ].join('\n'),
+      },
+    ],
+  },
 }
 
 /** The patches the studio build applies, in order; the SDK's own is applied by the renderer builds. */
@@ -4164,6 +4401,10 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-hancom-object-step',
   'studio-hancom-object-mouse',
   'studio-object-duplicate',
+  'studio-behind-text-policy',
+  'studio-page-text-layout-bridge',
+  'studio-behind-text-hit',
+  'studio-multi-object-delete',
   'studio-wheel-zoom',
   'studio-hyperlink-open',
   'studio-hyperlink-bookmark',
