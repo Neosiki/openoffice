@@ -32,6 +32,54 @@ function chatUsage(raw: ChatUsage | undefined): AiTokenUsage | undefined {
   return openAiUsage(raw.prompt_tokens, raw.completion_tokens, raw.prompt_tokens_details)
 }
 
+/**
+ * OpenRouter streams a model's reasoning as `reasoning_details` blocks and wants
+ * them back unchanged on the assistant message of the next request; without them
+ * a reasoning model loses its plan inside a tool loop and repeats the same calls.
+ * Like the Responses route, they ride on the turn's first tool call `signature`.
+ */
+const REASONING_DETAILS_PREFIX = 'or-rd:'
+
+type ReasoningDetail = Record<string, unknown>
+
+const REASONING_DETAIL_TEXT_KEYS = ['text', 'summary', 'data']
+
+/** Folds streamed `reasoning_details` fragments into whole blocks (same type + index = one block). */
+function mergeReasoningDetails(acc: ReasoningDetail[], incoming: unknown): void {
+  if (!Array.isArray(incoming)) return
+  for (const raw of incoming) {
+    if (!raw || typeof raw !== 'object') continue
+    const detail = raw as ReasoningDetail
+    const last = acc.at(-1)
+    if (!last || last.type !== detail.type || last.index !== detail.index) {
+      acc.push({ ...detail })
+      continue
+    }
+    for (const [key, value] of Object.entries(detail)) {
+      if (value === undefined || value === null) continue
+      if (REASONING_DETAIL_TEXT_KEYS.includes(key) && typeof value === 'string') {
+        last[key] = (typeof last[key] === 'string' ? last[key] : '') + value
+      } else {
+        last[key] = value
+      }
+    }
+  }
+}
+
+function reasoningDetailsSignature(details: ReasoningDetail[]): string | undefined {
+  return details.length > 0 ? REASONING_DETAILS_PREFIX + JSON.stringify(details) : undefined
+}
+
+function parseReasoningDetailsSignature(signature: string | undefined): unknown[] | null {
+  if (!signature?.startsWith(REASONING_DETAILS_PREFIX)) return null
+  try {
+    const parsed: unknown = JSON.parse(signature.slice(REASONING_DETAILS_PREFIX.length))
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null
+  } catch {
+    return null
+  }
+}
+
 function openAiMessages(
   system: string,
   messages: AgentMessage[],
@@ -56,12 +104,14 @@ function openAiMessages(
       }
     } else if (m.role === 'assistant') {
       const hasTools = !!(m.toolCalls && m.toolCalls.length > 0)
+      const reasoningDetails = parseReasoningDetailsSignature(m.toolCalls?.[0]?.signature)
       // content:null with no tool_calls is an empty assistant turn; some OpenAI-
       // compatible proxies drop or reject the follow-up conversation after that.
       out.push({
         role: 'assistant',
         content: m.text || (hasTools ? null : '(no content)'),
         ...(echoReasoning && m.reasoning ? { reasoning_content: m.reasoning } : {}),
+        ...(reasoningDetails ? { reasoning_details: reasoningDetails } : {}),
         ...(hasTools
           ? {
               tool_calls: m.toolCalls!.map((call) => ({
@@ -94,6 +144,7 @@ function emitOpenAiJsonMessage(bodyText: string, cb: StreamCallbacks): void {
       message?: {
         content?: unknown
         reasoning_content?: string
+        reasoning_details?: unknown
         tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }>
       }
       finish_reason?: string | null
@@ -140,6 +191,12 @@ function emitOpenAiJsonMessage(bodyText: string, cb: StreamCallbacks): void {
   // a 'length' finish may have cut off the last tool call's arguments
   const lastTool = toolCalls.at(-1)
   if (choice?.finish_reason === 'length' && lastTool) lastTool.truncated = true
+  const details: ReasoningDetail[] = []
+  mergeReasoningDetails(details, choice?.message?.reasoning_details)
+  const detailsSignature = reasoningDetailsSignature(details)
+  if (detailsSignature && toolCalls[0] && !toolCalls[0].signature) {
+    toolCalls[0].signature = detailsSignature
+  }
   for (const call of toolCalls) cb.onToolCall(call)
   if (!emitted) throw new Error(`The model returned no content: ${httpBodyDetail(bodyText)}`)
   if (choice?.finish_reason === 'length') cb.onStopReason?.('max_tokens')
@@ -280,6 +337,8 @@ async function openAiCompatibleTurn(
   let sawDone = false
   let emitted = false
   let turnUsage: AiTokenUsage | undefined
+  const reasoningDetails: ReasoningDetail[] = []
+  let reasoningDetailsAttached = false
   const flushTools = () => {
     const entries = [...pendingTools.entries()].sort(([a], [b]) => a - b)
     const lastIndex = entries.at(-1)?.[0]
@@ -287,6 +346,10 @@ async function openAiCompatibleTurn(
       if (pending.name) {
         const { input, error } = parseToolInput(pending.json)
         emitted = true
+        const signature = reasoningDetailsAttached
+          ? undefined
+          : reasoningDetailsSignature(reasoningDetails)
+        if (signature) reasoningDetailsAttached = true
         cb.onToolCall({
           id: pending.id,
           name: pending.name,
@@ -294,6 +357,7 @@ async function openAiCompatibleTurn(
           inputError: error,
           // a 'length' finish cuts off the last streaming tool's arguments
           ...(stopReason === 'max_tokens' && index === lastIndex ? { truncated: true } : {}),
+          ...(signature ? { signature } : {}),
         })
       }
     }
@@ -314,6 +378,8 @@ async function openAiCompatibleTurn(
           /** DeepSeek/MiniMax native and LiteLLM-normalized thinking stream; OpenRouter uses `reasoning` */
           reasoning_content?: string
           reasoning?: string
+          /** OpenRouter's structured reasoning blocks, echoed back on the next request */
+          reasoning_details?: unknown
           tool_calls?: Array<{
             index: number
             id?: string
@@ -337,6 +403,7 @@ async function openAiCompatibleTurn(
       emitted = true
       cb.onReasoningDelta?.(reasoning)
     }
+    mergeReasoningDetails(reasoningDetails, choice.delta?.reasoning_details)
     if (choice.delta?.content) {
       // Same array-of-parts shape as the JSON body path above.
       const text = openAiContentText(choice.delta.content)
