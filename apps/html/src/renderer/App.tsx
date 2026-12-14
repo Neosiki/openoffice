@@ -55,12 +55,12 @@ import {
   runHeadlessRendererExport,
 } from '@genoffice/electron-utils/headless-export'
 import { useI18n } from './i18n/locale'
-import { htmlTemplatesText, practicalTemplateLabel } from './i18n/strings-templates'
+import { htmlTemplatesText } from './i18n/strings-templates'
 import {
-  PRACTICAL_HTML_TEMPLATES,
   findPracticalHtmlTemplate,
   type PracticalHtmlTemplateId,
 } from './templates/practical-templates'
+import { BlankTemplatesOverlay } from './components/BlankTemplatesOverlay'
 import { parseDocText, serializeDocText, type Envelope } from './document/envelope'
 import {
   SourceEditor,
@@ -474,6 +474,7 @@ export default function App() {
         setServedVersion(map0.version)
         setPath(pending)
         setText(doc.text)
+        setBlankTemplatesDismissed(false)
         // a seeded page is new and unsaved: nothing of it is on disk yet; a
         // restored copy is unsaved work (the file on disk is untouched)
         setSavedText(seed !== null || recovered ? '' : doc.text)
@@ -1138,8 +1139,10 @@ export default function App() {
               selectionSids().map((s) => ({ op: 'remove', sid: s })),
               'clear',
             )
-          else if (msg.command === 'escape') selectSid(null)
-          else if (msg.command === 'askAi') {
+          else if (msg.command === 'escape') {
+            selectSid(null)
+            setBlankTemplatesDismissed(true)
+          } else if (msg.command === 'askAi') {
             if (aiOnRef.current) setAskMode({ kind: 'new' })
           } else if (msg.command === 'bold') wrapSelectionRef.current('strong')
           else if (msg.command === 'italic') wrapSelectionRef.current('em')
@@ -2087,6 +2090,7 @@ export default function App() {
   }, [])
 
   const docEmpty = useMemo(() => isDocEmpty(text), [text])
+  const [blankTemplatesDismissed, setBlankTemplatesDismissed] = useState(false)
 
   const aiDeps = useMemo<HtmlAiDeps>(
     () => ({
@@ -2415,37 +2419,17 @@ export default function App() {
                   onLoad={onPreviewLoad}
                   draft={draftHtml}
                 />
-                {canvasMode === 'edit' && view !== 'source' && docEmpty && !draftHtml && (
-                  <div className="html-blank-templates" data-testid="html-blank-templates">
-                    <div className="html-blank-templates-panel">
-                      <h2 className="html-blank-templates-title">
-                        {htmlTemplatesText(lang, 'templatesTitle')}
-                      </h2>
-                      <p className="html-blank-templates-subtitle">
-                        {htmlTemplatesText(lang, 'templatesSubtitle')}
-                      </p>
-                      <div className="html-blank-templates-grid">
-                        {PRACTICAL_HTML_TEMPLATES.map((tpl) => {
-                          const label = practicalTemplateLabel(lang, tpl.id)
-                          return (
-                            <button
-                              key={tpl.id}
-                              type="button"
-                              className="html-blank-template-card"
-                              data-template-id={tpl.id}
-                              onClick={() => applyPracticalTemplate(tpl.id)}
-                            >
-                              <span className="html-blank-template-card-title">{label.title}</span>
-                              <span className="html-blank-template-card-summary">
-                                {label.summary}
-                              </span>
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                )}
+                {canvasMode === 'edit' &&
+                  view !== 'source' &&
+                  docEmpty &&
+                  !draftHtml &&
+                  !blankTemplatesDismissed && (
+                    <BlankTemplatesOverlay
+                      lang={lang}
+                      onApplyTemplate={applyPracticalTemplate}
+                      onDismiss={() => setBlankTemplatesDismissed(true)}
+                    />
+                  )}
                 {canvasMode === 'present' && (
                   <button
                     type="button"
