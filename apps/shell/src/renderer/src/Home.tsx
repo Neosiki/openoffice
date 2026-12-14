@@ -13,6 +13,7 @@ import type {
   PointerEvent as ReactPointerEvent,
   ReactElement,
 } from 'react'
+import { IconClose } from '@genoffice/ui/icons'
 import logoLockup from './assets/genoffice-logo.svg'
 import iconDocx from './assets/file-docx.svg'
 import iconXlsx from './assets/file-xlsx.svg'
@@ -26,6 +27,11 @@ import iconEpub from './assets/file-epub.svg'
 import iconDiagram from './assets/file-diagram.svg'
 import iconWhiteboard from './assets/file-whiteboard.svg'
 import { placeFolderMenu } from './folder-menu-position'
+import {
+  canQuickRemoveRecentRow,
+  isRecentRowRemoveKey,
+  nextRecentFocusIndex,
+} from './recent-list-actions'
 import type {
   FolderEntry,
   FolderListing,
@@ -1852,8 +1858,19 @@ export function Home({
   }
 
   const removeRecent = (paths: string[]) => {
+    const drop = new Set(paths)
+    if (hoveredFilePathRef.current && drop.has(hoveredFilePathRef.current)) {
+      hoveredFilePathRef.current = null
+    }
     setRowMenu(null)
     setSelected(new Set())
+    setListPage((prev) => {
+      if (!prev || prev.view !== 'recent') return prev
+      const nextEntries = prev.entries.filter((entry) => !drop.has(entry.path))
+      const removed = prev.entries.length - nextEntries.length
+      if (removed === 0) return prev
+      return { ...prev, entries: nextEntries, total: Math.max(0, prev.total - removed) }
+    })
     void window.aiOffice.removeRecent(paths).then(refresh)
   }
 
@@ -2466,6 +2483,12 @@ export function Home({
     const editable = editableAt(entry.path)
     const canDelete =
       context === 'folder' ? folderSelectedPaths.length === 0 : selectedPaths.length === 0
+    const canQuickRemove = canQuickRemoveRecentRow({
+      context,
+      view,
+      selectedCount: selectedPaths.length,
+      isRenaming,
+    })
     return (
       <li className="recent-row" key={entry.path}>
         <div
@@ -2486,9 +2509,33 @@ export function Home({
             else void window.aiOffice.openPath(entry.path)
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && event.target === event.currentTarget) {
+            if (event.target !== event.currentTarget) return
+            if (event.key === 'Enter') {
               if (entry.missing) setConfirmMissing(entry)
               else void window.aiOffice.openPath(entry.path)
+              return
+            }
+            if (
+              canQuickRemove &&
+              isRecentRowRemoveKey({
+                key: event.key,
+                metaKey: event.metaKey,
+                ctrlKey: event.ctrlKey,
+                altKey: event.altKey,
+                shiftKey: event.shiftKey,
+                isComposing: event.nativeEvent.isComposing,
+              })
+            ) {
+              event.preventDefault()
+              const list = event.currentTarget.closest('.recent-list')
+              const items = Array.from(list?.querySelectorAll<HTMLElement>('.recent-item') ?? [])
+              const nextIdx = nextRecentFocusIndex(items.length, items.indexOf(event.currentTarget))
+              removeRecent([entry.path])
+              if (nextIdx >= 0 && list) {
+                requestAnimationFrame(() => {
+                  list.querySelectorAll<HTMLElement>('.recent-item')[nextIdx]?.focus()
+                })
+              }
             }
           }}
         >
@@ -2553,6 +2600,17 @@ export function Home({
             ref={rowMenu === entry.path ? rowMenuWrapRef : undefined}
             onClick={(event) => event.stopPropagation()}
           >
+            {canQuickRemove && (
+              <button
+                type="button"
+                className="row-remove-btn"
+                title={t('removeFromList')}
+                aria-label={t('removeFromList')}
+                onClick={() => removeRecent([entry.path])}
+              >
+                <IconClose size={14} />
+              </button>
+            )}
             <button
               className="more-btn"
               aria-label={t('moreActions')}
