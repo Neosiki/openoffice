@@ -243,6 +243,8 @@ Mac판은 Apple Silicon용과 Intel용을 함께 내고, Developer ID로 서명�
 
 끝나면 릴리스 페이지에서 Mac 파일 다섯 개(dmg 둘, zip 둘, `latest-mac.yml`)가 붙었는지 확인합니다.
 
+**Apple Silicon 실행기가 잡히지 않을 때 (Intel 실행기).** 재실행(`mac-build-retry.yml`)까지 "The job was not acquired by Runner"로 끝나면, 같은 Run workflow에서 **runner**를 `macos-15-intel`로 골라 다시 돌립니다. GitHub의 Intel Mac 풀은 따로 돌아 대기가 짧고, 공개 저장소라 무료입니다. 두 dmg·두 zip·`latest-mac.yml`을 똑같이 만들고 서명·공증·CPU 검사·업데이트 zip 검사도 같습니다. 다만 Intel Mac은 arm64 코드를 실행하지 못해 Apple Silicon 앱을 띄워 보는 검사만 건너뜁니다(경고로 남김). 0.14.2를 이렇게 냈습니다.
+
 **GitHub의 Mac 실행기가 잡히지 않을 때 (Codemagic).** 실행이 15분 기다리다 "The job was not acquired by Runner" 로 취소되면, Codemagic의 `mac-desktop` 워크플로(`codemagic.yaml`, 앱 `6b10ca83301ce6206029d4e9`)로 같은 빌드와 검사를 돌립니다. 변수 그룹 `mac_signing`·`ios_signing`·`google_drive`(드라이브 클라이언트)를 씁니다. 릴리스 태그의 코드로 빌드하려면 태그에서 가지를 만들어 그 가지를 빌드합니다. 결과의 dmg 둘, zip 둘, `latest-mac.yml`을 내려받아 `gh release upload <태그> … --repo pblsketch/ieumoffice`로 붙입니다. 올리기 전에 `latest-mac.yml`의 `version:`이 태그와 같은지, zip 둘의 크기·sha512가 yml과 같은지 봅니다(dmg 값은 다를 수 있습니다, findings). 이렇게 올린 Mac 파일에는 GitHub 출처 증명이 붙지 않습니다. 0.13.5를 이렇게 냈습니다.
 
 **손으로 올리기.** release_tag를 비워 두면 결과를 내려받아 직접 올립니다.
