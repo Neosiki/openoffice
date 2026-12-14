@@ -1625,10 +1625,13 @@ export function cycledObjects(controls) {
 /**
  * Filters out non-body layout entries that the engine serialises without a master-page flag
  * (such as master-page shapes or pictures whose paraIdx refers to the master-page sub-list
- * rather than the body). Equations have no getObjectProperties lookup, so only their section
- * paragraph range is checked when not anchored in a note.
+ * rather than the body). Header/footer controls are already validated by the studio's own
+ * filter; equations have no getObjectProperties lookup, so only their section paragraph range
+ * is checked when not anchored in a note.
  */
-function isResolvableBodyObject(ih, control) {
+export function isResolvableBodyObject(ih, control) {
+  if (!control) return false
+  if (control.headerFooter) return true
   if (control.type === 'equation') {
     if (control.noteRef) return true
     if (typeof ih?.wasm?.getParagraphCount === 'function') {
@@ -1654,6 +1657,57 @@ function isResolvableBodyObject(ih, control) {
   } catch {
     return false
   }
+}
+
+/**
+ * Whether (pageX, pageY) lands inside a non-whitespace text run of getPageTextLayout(pageIdx).
+ * Used when clicking over a behind-text object so clicks on actual characters still place the
+ * caret while clicks in blank line-end space, empty paragraphs, or margins select the object.
+ */
+export function pointHitsVisibleText(textLayout, pageX, pageY) {
+  const runs = textLayout?.runs
+  if (!Array.isArray(runs)) return false
+  for (const run of runs) {
+    const shown = typeof run.displayText === 'string' ? run.displayText : run.text
+    if (typeof shown !== 'string' || shown.trim().length === 0) continue
+    if (!(run.w > 0) || !(run.h > 0)) continue
+    if (pageX >= run.x && pageX <= run.x + run.w && pageY >= run.y && pageY <= run.y + run.h) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Orders multi-selected object refs for deletion so removing one control never shifts the
+ * control index of a later ref in the same container (section, paragraph, cellPath, ci
+ * descending, deduplicated).
+ */
+export function sortObjectsForDelete(refs) {
+  const seen = new Set()
+  const unique = []
+  for (const ref of refs ?? []) {
+    if (!ref) continue
+    const key = `${ref.sec}:${ref.ppi}:${ref.ci}:${JSON.stringify(ref.cellPath ?? [])}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    unique.push(ref)
+  }
+  return unique.sort((a, b) => {
+    if ((b.sec ?? 0) !== (a.sec ?? 0)) return (b.sec ?? 0) - (a.sec ?? 0)
+    if ((b.ppi ?? 0) !== (a.ppi ?? 0)) return (b.ppi ?? 0) - (a.ppi ?? 0)
+    const pa = a.cellPath ?? []
+    const pb = b.cellPath ?? []
+    for (let i = 0; i < Math.min(pa.length, pb.length); i += 1) {
+      if (pb[i].controlIndex !== pa[i].controlIndex) return pb[i].controlIndex - pa[i].controlIndex
+      if (pb[i].cellIndex !== pa[i].cellIndex) return pb[i].cellIndex - pa[i].cellIndex
+      if (pb[i].cellParaIndex !== pa[i].cellParaIndex) {
+        return pb[i].cellParaIndex - pa[i].cellParaIndex
+      }
+    }
+    if (pb.length !== pa.length) return pb.length - pa.length
+    return (b.ci ?? 0) - (a.ci ?? 0)
+  })
 }
 
 const sameObject = (control, ref) =>

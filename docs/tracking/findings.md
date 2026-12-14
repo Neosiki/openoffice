@@ -3,14 +3,14 @@
 ## 한글 편집기(rhwp): 일부 그리기 개체가 일반 클릭으로 선택되지 않거나 삭제·이동이 막힌다
 
 - **조건.** 2026-12-14 외부 사용자 신고(0.14.1, macOS)를 계기로 `@rhwp/core`·`rhwp-studio`·`apps/hwp`의 개체 선택·이동·삭제 경로를 코드와 실제 WASM 픽스처로 점검했다.
-- **보이는 것.** 앱 계층(`hancom-keys.mjs`)의 `Alt+클릭`(`Option+클릭`)/`Tab` 및 `Ctrl+E`/`Cmd+E` 문제는 고쳤지만, 아래는 엔진(`@rhwp/core`)과 `rhwp-studio`에 남는다.
-  1. **글 뒤로(`BehindText`) 개체 일반 클릭 불가.** `@rhwp/core`(`render_layer_plane`)가 본문 `BehindText` 개체를 `plane: 1`로 내보내는데, `rhwp-studio`(`picture-hit-policy.ts`의 `isMasterPageDecoration`)가 `plane === 1`을 모두 바탕쪽 장식으로 건너뛰어 2차 `behindCtrls` 탐색이 죽은 코드가 된다. 반대로 바탕쪽 개체는 별도 플래그 없이 `plane: 3`으로 나와 선택 핸들이 뜬 뒤 이동·삭제가 실패한다(`master-page-duplex-both.hwpx`로 확인).
-  2. **클릭 가로채기.** 글상자 위에 겹친 본문 부동 도형·그림(`input-handler-mouse.ts:1186`이 셀 안 그림·수식만 허용), 보호 셀(`cellProtect`)이나 표 테두리와 겹친 개체(`input-handler-mouse.ts:1051~1107`가 `findPictureAtClick`보다 먼저 실행), 표 셀 안 글상자 테두리 클릭(`isShapeBorderClickByRef`가 `cellPath`를 무시하고 `shape-in-cell-letter.hwp`에서 인접 셀로 빠짐)에서 개체가 선택되지 않는다.
-  3. **머리말·꼬리말 개체와 셀 안 묶음 개체.** 머리말·꼬리말의 도형·선·묶음은 선택 대상에서 제외되고, 그림은 선택되어도 `Delete`/화살표가 `isInHeaderFooter()` 분기에 먼저 잡히며 엔진에 머리말·꼬리말 그림 삭제 API가 없다. 표 셀 안 `Group`은 `rendering.rs`가 `cellPath`를 빠뜨려 이동·삭제가 본문 표에 잘못 호출된다.
-  4. **이동·다중 삭제 한계.** 글자처럼 취급(`treatAsChar: true`) 개체는 안내 없이 드래그·화살표 이동이 무시되고, 다중 선택(`Shift+클릭`) 뒤 `performDelete`는 첫 개체 하나만 지운다.
-- **왜 중요한가.** 공문서·활동지에는 글 뒤로 도형, 글상자 위 도형, 보호 셀 안 도장·그림, 머리말 로고가 흔해 "가끔 개체가 선택되거나 지워지지 않는다"로 체감된다.
-- **지금 하는 일.** 앱 계층에서 `Option+클릭`(`Alt+클릭`)과 `Tab`이 `BehindText` 본문 개체를 선택하고 바탕쪽 개체를 거르도록 고쳤고, 셀 블록 선택 해제와 `Ctrl+E`/`Cmd+E` 직접 삭제를 맞췄다.
-- **지금 못 푸는 이유.** `@rhwp/core`의 `masterPage` 표시·`Group` `cellPath`·머리말 그림 삭제 API 추가와 `rhwp-studio`의 `picture-hit-policy.ts`·`input-handler-mouse.ts`·`input-handler-keyboard.ts`·`input-handler.ts` 수정이 필요해 이번 앱 범위(`rhwp-patches`/`vendor` 수정 금지)에서는 건드리지 않았다.
+- **보이는 것.** 앱 계층(`hancom-keys.mjs`)과 스튜디오 빌드 패치(`studio-behind-text-*`, `studio-multi-object-delete`)로 본문 글 뒤로(`BehindText`) 개체의 일반 클릭·`Option+클릭`/`Tab` 선택(글자 위 제외, 줄 끝 빈 여백 포함)·바탕쪽 개체 차단·셀 블록 해제·`Ctrl+E`/`Cmd+E` 직접 삭제·다중 선택 일괄 삭제는 고쳤지만, 아래는 엔진(`@rhwp/core`)과 `rhwp-studio`에 남는다.
+  1. **클릭 가로채기.** 글상자 위에 겹친 본문 부동 도형·그림(`input-handler-mouse.ts:1186`이 셀 안 그림·수식만 허용), 보호 셀(`cellProtect`)이나 표 테두리와 겹친 개체(`input-handler-mouse.ts:1051~1107`가 `findPictureAtClick`보다 먼저 실행), 표 셀 안 글상자 테두리 클릭(`isShapeBorderClickByRef`가 `cellPath`를 무시하고 `shape-in-cell-letter.hwp`에서 인접 셀로 빠짐)에서 개체가 선택되지 않는다.
+  2. **머리말·꼬리말 개체와 셀 안 묶음 개체.** 머리말·꼬리말의 도형·선·묶음은 선택 대상에서 제외되고, 그림은 선택되어도 `Delete`/화살표가 `isInHeaderFooter()` 분기에 먼저 잡히며 엔진에 머리말·꼬리말 그림 삭제 API가 없다. 표 셀 안 `Group`은 `rendering.rs`가 `cellPath`를 빠뜨려 이동·삭제가 본문 표에 잘못 호출된다.
+  3. **바탕쪽 식별 플래그 부재.** `@rhwp/core`가 바탕쪽 개체에 명시적 `masterPage` 표시를 내보내지 않아 현재는 본문 속성 조회 성공 여부로 거른다. 바탕쪽 개체의 `(secIdx, paraIdx, controlIdx)`가 우연히 본문 같은 종류 개체와 겹치면 걸러지지 않을 수 있다.
+  4. **이동 제한 안내 없음.** 글자처럼 취급(`treatAsChar: true`) 개체는 안내 없이 드래그·화살표 이동이 무시되고, 크기 고정(`sizeProtect: true`) 개체는 크기 조절·회전이 안내 없이 무시된다.
+- **왜 중요한가.** 공문서·활동지에는 글상자 위 도형, 보호 셀 안 도장·그림, 머리말 로고, 표 셀 안 묶음 개체가 흔해 "가끔 개체가 선택되거나 지워지지 않는다"로 체감된다.
+- **지금 하는 일.** 앱 계층과 스튜디오 패치로 가장 유력한 본문 글 뒤로(`BehindText`) 개체 선택(일반 클릭·`Option+클릭`·`Tab`)과 다중 선택 삭제, `Ctrl+E`/`Cmd+E` 직접 삭제를 고쳤다.
+- **지금 못 푸는 이유.** `@rhwp/core`의 `masterPage` 표시·`Group` `cellPath`·머리말 그림 삭제 API 추가와 `rhwp-studio`의 `input-handler-mouse.ts`·`input-handler-keyboard.ts` 클릭 우선순위/머리말 키 순서 수정은 엔진 변경 또는 넓은 상호작용 변경이 필요해 이번 범위에서 남겼다.
 
 ## 한글 엔진: 표 앞 제목의 "다음 문단과 함께"를 따르지 않는다(한글 고수 시험)
 

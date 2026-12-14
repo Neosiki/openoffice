@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import JSZip from 'jszip'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import init, { HwpDocument } from '@rhwp/core'
 import {
@@ -9,7 +10,10 @@ import {
   cycledObjects,
   hancomAltClickObject,
   hancomPictureObjectKey,
+  isResolvableBodyObject,
   objectsAtPoint,
+  pointHitsVisibleText,
+  sortObjectsForDelete,
 } from '../studio-plugin/hancom-keys.mjs'
 
 const require = createRequire(import.meta.url)
@@ -430,5 +434,124 @@ describe('Alt+click (help: 개체 선택, <Alt>로 선택)', () => {
       hancomAltClickObject(mpIh, altClick(mpShape.x + mpShape.w / 2, mpShape.y + mpShape.h / 2)),
     ).toBe(false)
     expect(mpIh.current()).toBeNull()
+  })
+
+  it('distinguishes visible text runs from blank line-end space and rejects behind-text master-page controls', async () => {
+    const doc = HwpDocument.createEmpty()
+    doc.insertText(0, 0, 0, 'Hello world')
+    doc.splitParagraph(0, 0, 11)
+    doc.createShapeControl(
+      JSON.stringify({
+        sectionIdx: 0,
+        paraIdx: 0,
+        shapeType: 'rectangle',
+        width: 30000,
+        height: 15000,
+        x: 6000,
+        y: 5000,
+        textWrap: 'BehindText',
+      }),
+    )
+    const layout = JSON.parse(doc.getPageControlLayout(0))
+    const textLayout = JSON.parse(doc.getPageTextLayout(0))
+    const shape = layout.controls.find((c: { type: string }) => c.type === 'shape')
+    const run = textLayout.runs.find((r: { text: string }) => r.text === 'Hello world')
+    expect(shape).toMatchObject({ plane: 1, wrap: 'behindText' })
+    expect(run).toBeDefined()
+
+    const bodyIh = {
+      getObjectProperties: (ref: Ref) =>
+        JSON.parse(doc.getShapeProperties(ref.sec, ref.ppi, ref.ci)),
+    }
+    expect(isResolvableBodyObject(bodyIh, shape)).toBe(true)
+    // Click directly on visible text -> text wins
+    expect(pointHitsVisibleText(textLayout, run.x + 15, run.y + run.h / 2)).toBe(true)
+    // Click in blank space to the right of the line or on the empty paragraph below -> behind-text shape wins
+    expect(pointHitsVisibleText(textLayout, run.x + run.w + 40, run.y + run.h / 2)).toBe(false)
+    expect(pointHitsVisibleText(textLayout, run.x + 15, run.y + run.h + 30)).toBe(false)
+
+    // Master-page BehindText control also emits plane 1 + wrap='behindText', so body lookup
+    // must still reject it to avoid selecting an uneditable master-page decoration.
+    const mpBytes = readFileSync(join(__dirname, 'fixtures', 'master-page-duplex-both.hwpx'))
+    const zip = await JSZip.loadAsync(mpBytes)
+    const xml = await zip.file('Contents/masterpage0.xml')!.async('string')
+    zip.file('Contents/masterpage0.xml', xml.replaceAll('IN_FRONT_OF_TEXT', 'BEHIND_TEXT'))
+    const mpBehindDoc = new HwpDocument(await zip.generateAsync({ type: 'uint8array' }))
+    const mpBehindLayout = JSON.parse(mpBehindDoc.getPageControlLayout(0))
+    const mpBehindShape = mpBehindLayout.controls.find((c: { type: string }) => c.type === 'shape')
+    expect(mpBehindShape).toMatchObject({ plane: 1, wrap: 'behindText' })
+
+    const mpBehindIh = clickable(null)
+    mpBehindIh.wasm.getPageControlLayout = vi.fn(() => mpBehindLayout)
+    mpBehindIh.getObjectProperties = (ref: Ref) =>
+      ref.type === 'image'
+        ? JSON.parse(mpBehindDoc.getPictureProperties(ref.sec, ref.ppi, ref.ci))
+        : JSON.parse(mpBehindDoc.getShapeProperties(ref.sec, ref.ppi, ref.ci))
+    expect(isResolvableBodyObject(mpBehindIh, mpBehindShape)).toBe(false)
+    expect(
+      hancomAltClickObject(
+        mpBehindIh,
+        altClick(mpBehindShape.x + mpBehindShape.w / 2, mpBehindShape.y + mpBehindShape.h / 2),
+      ),
+    ).toBe(false)
+    expect(mpBehindIh.current()).toBeNull()
+  })
+
+  it('orders multi-selected objects descending so deleting all of them in one snapshot succeeds and undoes cleanly', () => {
+    const doc = HwpDocument.createEmpty()
+    doc.insertText(0, 0, 0, 'First')
+    doc.splitParagraph(0, 0, 5)
+    doc.insertText(0, 1, 0, 'Second')
+    for (const [paraIdx, x] of [
+      [0, 5000],
+      [0, 18000],
+      [1, 5000],
+    ] as const) {
+      doc.createShapeControl(
+        JSON.stringify({
+          sectionIdx: 0,
+          paraIdx,
+          shapeType: 'rectangle',
+          width: 8000,
+          height: 6000,
+          x,
+          y: 5000,
+          textWrap: 'InFrontOfText',
+        }),
+      )
+    }
+
+    const beforeBytes = doc.exportHwp()
+    const beforeShapes = JSON.parse(doc.getPageControlLayout(0)).controls.filter(
+      (c: { type: string }) => c.type === 'shape',
+    )
+    expect(beforeShapes).toHaveLength(3)
+
+    const ordered = sortObjectsForDelete([
+      { sec: 0, ppi: 0, ci: 0, type: 'shape' },
+      { sec: 0, ppi: 0, ci: 1, type: 'shape' },
+      { sec: 0, ppi: 1, ci: 0, type: 'shape' },
+      { sec: 0, ppi: 0, ci: 1, type: 'shape' },
+    ])
+    expect(ordered.map((r) => [r.ppi, r.ci])).toEqual([
+      [1, 0],
+      [0, 1],
+      [0, 0],
+    ])
+
+    for (const target of ordered) {
+      doc.deleteShapeControl(target.sec, target.ppi, target.ci)
+    }
+    const afterShapes = JSON.parse(doc.getPageControlLayout(0)).controls.filter(
+      (c: { type: string }) => c.type === 'shape',
+    )
+    expect(afterShapes).toHaveLength(0)
+
+    // Snapshot undo restores all three shapes together.
+    const restored = new HwpDocument(beforeBytes)
+    const restoredShapes = JSON.parse(restored.getPageControlLayout(0)).controls.filter(
+      (c: { type: string }) => c.type === 'shape',
+    )
+    expect(restoredShapes).toHaveLength(3)
   })
 })
