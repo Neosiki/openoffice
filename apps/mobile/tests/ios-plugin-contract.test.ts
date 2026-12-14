@@ -46,7 +46,9 @@ describe('iOS IeumFilePlugin contracts', () => {
       source.indexOf('private func copyWhileScoped('),
     )
     expect(cacheCopy).toContain('NSFileCoordinator().coordinate(readingItemAt: url')
-    expect(cacheCopy).toContain('streamCoordinatedFile(from: coordinatedUrl, to: dest, maxBytes: nil)')
+    expect(cacheCopy).toContain(
+      'streamCoordinatedFile(from: coordinatedUrl, to: dest, maxBytes: nil)',
+    )
     expect(source).toContain('copyWhileScoped(url) { copied in')
   })
 
@@ -65,7 +67,9 @@ describe('iOS IeumFilePlugin contracts', () => {
     )
     expect(copyUri).toContain('DispatchQueue.global(qos: .userInitiated).async')
     expect(copyUri).toContain('self.streamCoordinatedFile(')
-    expect(copyUri).toContain('self.isPermissionOrMissingError(err) ? "PERMISSION_DENIED" : "IO_ERROR"')
+    expect(copyUri).toContain(
+      'self.isPermissionOrMissingError(err) ? "PERMISSION_DENIED" : "IO_ERROR"',
+    )
     expect(copyUri).not.toContain('copyItem(at: coordinatedUrl, to: dest)')
 
     const streamHelper = source.slice(
