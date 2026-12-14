@@ -33,6 +33,10 @@ export const en = {
   appPageBreakPreviewOn: 'Page Break Preview on.',
   appPageBreakPreviewOff: 'Page Break Preview off.',
   appPageWatermark: 'Page {page}',
+  appPageBreakDragRow: 'Row {row}',
+  appPageBreakDragCol: 'Column {col}',
+  appPageBreakMoved: 'page break moved to {target}',
+  appPageBreakFitScale: 'scaled to {scale}% to fit page',
   appUnprotectWorkbook: 'Unprotect Workbook',
   appProtectWorkbookTitle: 'Lock the workbook structure (no password)',
   appWorkbookProtectionWillWrite:

@@ -37,6 +37,10 @@ export const es = {
   appPageBreakPreviewOn: 'Vista previa de salto de página activada.',
   appPageBreakPreviewOff: 'Vista previa de salto de página desactivada.',
   appPageWatermark: 'Página {page}',
+  appPageBreakDragRow: 'Fila {row}',
+  appPageBreakDragCol: 'Columna {col}',
+  appPageBreakMoved: 'salto de página movido a {target}',
+  appPageBreakFitScale: 'escala ajustada al {scale}% para ajustar a la página',
   appUnprotectWorkbook: 'Desproteger libro',
   appProtectWorkbookTitle: 'Bloquear la estructura del libro (sin contraseña)',
   appWorkbookProtectionWillWrite:

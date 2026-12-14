@@ -629,7 +629,17 @@ import {
   saveThenExportOds,
   type OdsExportContext,
 } from './ods-export'
-import { effectivePageBreaks, installPageBreakPreview } from './page-break-preview'
+import {
+  effectivePageBreaks,
+  installPageBreakPreview,
+  type PageBreakDragEdit,
+} from './page-break-preview'
+import {
+  applyPageSetupUndoMutation,
+  clonePageSetupState,
+  pushPageSetupUndo,
+} from './page-setup-undo'
+import { resolveEffectivePageSetup } from './print-settings'
 import { mapProtectedRanges } from './protected-ranges'
 import {
   handleSave as handleSaveImpl,
@@ -5198,6 +5208,41 @@ export function App({
     }
   }
 
+  function commitPageSetupUndoable(sheetId: string, edit: PageBreakDragEdit): void {
+    const runtime = univerRef.current
+    const state = lazyWorkbookRef.current
+    if (!runtime || !state || refuseWhileSaving()) return
+    const priorEntry = state.editJournal.pageSetup.get(sheetId)
+    const journalBefore = priorEntry ? clonePageSetupState(priorEntry) : null
+    recordPageSetup(state.editJournal, sheetId, edit.patch)
+    pushPageSetupUndo(
+      runtime,
+      {
+        sheetId,
+        originSessionId: state.file.sessionId,
+        journalBefore,
+        effectiveBefore: edit.effectiveBefore,
+        after: edit.patch,
+      },
+      (params) => {
+        const current = lazyWorkbookRef.current
+        if (!current) return false
+        const ok = applyPageSetupUndoMutation(current, params)
+        if (!ok) return false
+        setPendingEdits(journalSize(current.editJournal))
+        if (pageBreakLayersRef.current.has(params.sheetId)) {
+          installPageBreakLayers(params.sheetId)
+        }
+        return true
+      },
+    )
+    setPendingEdits(journalSize(state.editJournal))
+    setMessage(edit.message)
+    if (pageBreakLayersRef.current.has(sheetId)) {
+      installPageBreakLayers(sheetId)
+    }
+  }
+
   /// (Re)installs the overlay for one sheet that has the preview enabled.
   function installPageBreakLayers(sheetId: string): void {
     const runtime = univerRef.current
@@ -5210,24 +5255,39 @@ export function App({
     pageBreakIdRef.current += 1
     const fileSheet = state.file.sheets.find((sheet) => sheet.id === sheetId)
     const ops = state.editJournal.structuralOps.get(sheetId) ?? []
+    const journal = state.editJournal.pageSetup.get(sheetId) ?? {}
+    const fileSetup = state.sheetFilePageSetups.get(sheetId) ?? null
+    const effectiveSetup = resolveEffectivePageSetup(
+      journal,
+      fileSetup,
+      {
+        ...(fileSheet?.printArea === undefined ? {} : { printArea: fileSheet.printArea }),
+        ...(fileSheet?.printTitles === undefined ? {} : { printTitles: fileSheet.printTitles }),
+      },
+      ops,
+    )
     pageBreakLayersRef.current.set(
       sheetId,
       installPageBreakPreview(
         runtime,
         worksheet,
-        state.editJournal.pageSetup.get(sheetId) ?? {},
+        effectiveSetup,
         breaks,
         {
           rows: (fileSheet?.rowCount ?? 0) + netAxisDelta(ops, 'row'),
           columns: (fileSheet?.columnCount ?? 0) + netAxisDelta(ops, 'column'),
         },
         `page-break-${pageBreakIdRef.current}`,
+        {
+          canStartDrag: () => !refuseWhileSaving(),
+          onCommitEdit: (edit) => commitPageSetupUndoable(sheetId, edit),
+        },
       ),
     )
   }
 
   function refreshPageBreakPreview(): void {
-    for (const sheetId of pageBreakPreviewSheets) installPageBreakLayers(sheetId)
+    for (const sheetId of [...pageBreakLayersRef.current.keys()]) installPageBreakLayers(sheetId)
   }
 
   function togglePageBreakPreview(): void {
@@ -6441,11 +6501,24 @@ export function App({
 
   const activePageLayout = (() => {
     const worksheet = univerRef.current?.univerAPI.getActiveWorkbook()?.getActiveSheet()
-    const journalState = worksheet
-      ? (lazyWorkbookRef.current?.editJournal.pageSetup.get(worksheet.getSheetId()) ?? {})
-      : {}
+    const state = lazyWorkbookRef.current
+    const sheetId = worksheet?.getSheetId()
+    const journalState = sheetId && state ? (state.editJournal.pageSetup.get(sheetId) ?? {}) : {}
+    const fileSheet = sheetId && state ? state.file.sheets.find((s) => s.id === sheetId) : undefined
+    const effectivePrintArea =
+      journalState.printArea !== undefined
+        ? journalState.printArea
+        : sheetId && state && fileSheet?.printArea !== undefined
+          ? (resolveEffectivePageSetup(
+              journalState,
+              state.sheetFilePageSetups.get(sheetId) ?? null,
+              { printArea: fileSheet.printArea },
+              state.editJournal.structuralOps.get(sheetId) ?? [],
+            ).printAreas[0] ?? null)
+          : undefined
     return {
       ...journalState,
+      ...(effectivePrintArea !== undefined ? { printArea: effectivePrintArea } : {}),
       showGridlines:
         journalState.showGridlines ?? (worksheet ? !worksheet.hasHiddenGridLines() : true),
       showHeadings:
@@ -6454,7 +6527,7 @@ export function App({
           ? worksheet.getSheet().getConfig().rowHeader.hidden !== BooleanNumber.TRUE
           : true),
       rightToLeft: journalState.rightToLeft ?? (worksheet ? sheetIsRightToLeft(worksheet) : false),
-      pageBreakPreview: worksheet ? pageBreakPreviewSheets.has(worksheet.getSheetId()) : false,
+      pageBreakPreview: sheetId ? pageBreakPreviewSheets.has(sheetId) : false,
     }
   })()
 

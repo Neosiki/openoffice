@@ -34,6 +34,10 @@ export const ms = {
   appPageBreakPreviewOn: 'Pratonton pemisah halaman dihidupkan.',
   appPageBreakPreviewOff: 'Pratonton pemisah halaman dimatikan.',
   appPageWatermark: 'Halaman {page}',
+  appPageBreakDragRow: 'Baris {row}',
+  appPageBreakDragCol: 'Lajur {col}',
+  appPageBreakMoved: 'pemisah halaman dialihkan ke {target}',
+  appPageBreakFitScale: 'skala dilaraskan kepada {scale}% agar muat pada halaman',
   appUnprotectWorkbook: 'Nyahlindung Buku Kerja',
   appProtectWorkbookTitle: 'Kunci struktur buku kerja (tanpa kata laluan)',
   appWorkbookProtectionWillWrite:

@@ -35,6 +35,10 @@ export const tr = {
   appPageBreakPreviewOn: 'Sayfa Sonu Önizleme açık.',
   appPageBreakPreviewOff: 'Sayfa Sonu Önizleme kapalı.',
   appPageWatermark: 'Sayfa {page}',
+  appPageBreakDragRow: 'Satır {row}',
+  appPageBreakDragCol: 'Sütun {col}',
+  appPageBreakMoved: 'sayfa sonu {target} konumuna taşındı',
+  appPageBreakFitScale: 'sayfaya sığdırmak için ölçek %{scale} olarak ayarlandı',
   appUnprotectWorkbook: 'Çalışma Kitabının Korumasını Kaldır',
   appProtectWorkbookTitle: 'Çalışma kitabı yapısını kilitle (parolasız)',
   appWorkbookProtectionWillWrite:

@@ -38,6 +38,10 @@ export const fr = {
   appPageBreakPreviewOn: 'Aperçu des sauts de page activé.',
   appPageBreakPreviewOff: 'Aperçu des sauts de page désactivé.',
   appPageWatermark: 'Page {page}',
+  appPageBreakDragRow: 'Ligne {row}',
+  appPageBreakDragCol: 'Colonne {col}',
+  appPageBreakMoved: 'saut de page déplacé vers {target}',
+  appPageBreakFitScale: 'échelle ajustée à {scale}% pour tenir sur la page',
   appUnprotectWorkbook: 'Ôter la protection du classeur',
   appProtectWorkbookTitle: 'Verrouiller la structure du classeur (sans mot de passe)',
   appWorkbookProtectionWillWrite:
