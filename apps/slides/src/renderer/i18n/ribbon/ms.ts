@@ -389,6 +389,17 @@ export const ms = {
     'Tayangan slaid tersuai: persembahkan slaid terpilih mengikut urutan pilihan (cipta beberapa, kemudian mulakan dengan satu klik)',
   ribbonGroupSetUp: 'Sediakan',
   ribbonSetUpShow: 'Sediakan Tayangan Slaid',
+  ribbonSetUpShowTip:
+    'Pilih cara tayangan beralih slaid: dengan klik, dengan pemasaan tersimpan, atau secara automatik setiap beberapa saat',
+  ribbonDlgShowAdvance: 'Peralihan slaid',
+  ribbonDlgShowManual: 'Secara manual (klik atau kekunci)',
+  ribbonDlgShowTimings: 'Guna pemasaan tersimpan',
+  ribbonDlgShowTimingsNote:
+    'Slaid tanpa pemasaan tersimpan menunggu klik. Rakam pemasaan dengan Raptai Pemasaan.',
+  ribbonDlgShowEvery: 'Automatik selepas masa yang ditetapkan',
+  ribbonDlgShowSeconds: 'Saat bagi setiap slaid ({min}–{max})',
+  ribbonDlgShowLoop: 'Ulang berterusan sehingga Esc ditekan',
+  ribbonDlgShowSessionNote: 'Berkuat kuasa selagi dokumen ini dibuka. Tidak disimpan dalam fail.',
   ribbonNotSupported: '{name} (belum disokong)',
   ribbonHideSlide: 'Sembunyikan Slaid',
   ribbonHideSlideTip:

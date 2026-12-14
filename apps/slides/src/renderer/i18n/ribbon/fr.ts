@@ -396,6 +396,18 @@ export const fr = {
     'Diaporama personnalisé : présenter certaines diapositives dans un ordre choisi (créez-en plusieurs, puis lancez-les en un clic)',
   ribbonGroupSetUp: 'Configuration',
   ribbonSetUpShow: 'Configurer le diaporama',
+  ribbonSetUpShowTip:
+    'Choisir comment le diaporama avance : au clic, selon le minutage enregistré, ou automatiquement toutes les quelques secondes',
+  ribbonDlgShowAdvance: 'Défilement des diapositives',
+  ribbonDlgShowManual: 'Manuel (clic ou touche)',
+  ribbonDlgShowTimings: 'Utiliser le minutage enregistré',
+  ribbonDlgShowTimingsNote:
+    'Les diapositives sans minutage enregistré attendent un clic. Enregistrez le minutage avec Vérification du minutage.',
+  ribbonDlgShowEvery: 'Automatiquement après un délai fixe',
+  ribbonDlgShowSeconds: 'Secondes par diapositive ({min}–{max})',
+  ribbonDlgShowLoop: 'Exécuter en continu jusqu’à Échap',
+  ribbonDlgShowSessionNote:
+    'S’applique tant que ce document est ouvert. Rien n’est enregistré dans le fichier.',
   ribbonNotSupported: '{name} (pas encore pris en charge)',
   ribbonHideSlide: 'Masquer la diapositive',
   ribbonHideSlideTip:

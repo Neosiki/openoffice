@@ -390,6 +390,18 @@ export const nl = {
     "Aangepaste diavoorstelling: presenteer geselecteerde dia's in een gekozen volgorde (maak er meerdere en start met één klik)",
   ribbonGroupSetUp: 'Instellen',
   ribbonSetUpShow: 'Diavoorstelling instellen',
+  ribbonSetUpShowTip:
+    'Kies hoe de diavoorstelling verdergaat: met een klik, met opgeslagen tijden of automatisch om de paar seconden',
+  ribbonDlgShowAdvance: 'Dia’s doorgaan',
+  ribbonDlgShowManual: 'Handmatig (klik of toets)',
+  ribbonDlgShowTimings: 'Opgeslagen tijden gebruiken',
+  ribbonDlgShowTimingsNote:
+    'Dia’s zonder opgeslagen tijd wachten op een klik. Neem tijden op met Tijdsinstellingen repeteren.',
+  ribbonDlgShowEvery: 'Automatisch na een vaste tijd',
+  ribbonDlgShowSeconds: 'Seconden per dia ({min}–{max})',
+  ribbonDlgShowLoop: 'Doorlopend herhalen totdat op Esc wordt gedrukt',
+  ribbonDlgShowSessionNote:
+    'Geldt zolang dit document open is. Wordt niet in het bestand opgeslagen.',
   ribbonNotSupported: '{name} (nog niet ondersteund)',
   ribbonHideSlide: 'Dia verbergen',
   ribbonHideSlideTip:

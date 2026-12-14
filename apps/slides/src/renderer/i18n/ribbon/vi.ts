@@ -384,6 +384,17 @@ export const vi = {
     'Trình chiếu tùy chỉnh: trình chiếu các trang đã chọn theo thứ tự mong muốn (tạo nhiều bản, sau đó bắt đầu bằng một cú nhấp)',
   ribbonGroupSetUp: 'Thiết lập',
   ribbonSetUpShow: 'Thiết lập trình chiếu',
+  ribbonSetUpShowTip:
+    'Chọn cách trình chiếu chuyển trang: bằng cú bấm, theo thời gian đã lưu hoặc tự động sau mỗi vài giây',
+  ribbonDlgShowAdvance: 'Chuyển trang chiếu',
+  ribbonDlgShowManual: 'Thủ công (bấm chuột hoặc phím)',
+  ribbonDlgShowTimings: 'Dùng thời gian đã lưu',
+  ribbonDlgShowTimingsNote:
+    'Trang chiếu chưa có thời gian đã lưu sẽ chờ cú bấm. Ghi thời gian bằng Tập dượt thời gian.',
+  ribbonDlgShowEvery: 'Tự động sau một khoảng thời gian',
+  ribbonDlgShowSeconds: 'Số giây cho mỗi trang chiếu ({min}–{max})',
+  ribbonDlgShowLoop: 'Lặp liên tục cho đến khi nhấn Esc',
+  ribbonDlgShowSessionNote: 'Chỉ áp dụng khi tài liệu này đang mở. Không lưu vào tệp.',
   ribbonNotSupported: '{name} (chưa được hỗ trợ)',
   ribbonHideSlide: 'Ẩn trang chiếu',
   ribbonHideSlideTip:

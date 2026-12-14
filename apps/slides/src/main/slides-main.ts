@@ -138,6 +138,7 @@ import {
   getSlideComments,
   getSlideNotes,
   getSlideTransition,
+  getSlideAdvanceTime,
   elementSpid,
   getSlideAnimations,
   listEmbeddedFonts,
@@ -4716,6 +4717,12 @@ export function registerSlidesIpc(): void {
     const session = sessions.get(e.sender.id)
     const slide = session?.opened.deck.slides[slideIndex]
     return slide ? getSlideTransition(slide) : 'none'
+  })
+
+  // Saved auto-advance times per page (read only; the show's "use saved timings" mode)
+  ipcMain.handle('slides:get-advance-times', (e): Array<number | null> => {
+    const session = sessions.get(e.sender.id)
+    return session ? session.opened.deck.slides.map((slide) => getSlideAdvanceTime(slide)) : []
   })
 
   // Rehearsal timing save: batch-write each page's auto-advance time (<p:transition advTm>, ms)
