@@ -12,6 +12,7 @@ import {
   type RecentDocEntry,
 } from '@genoffice/mobile-bridge/transport'
 import type { MobileStringKey } from '../../i18n'
+import { sheetsRefusalErrorKey } from '../../editors/docx/read/errors'
 import type { PdfToolInput, PdfToolStart } from '../pdfToolsLink'
 import type { HomeBulkAction, HomeFileItem, HomeListKind, HomeRowAction } from './types'
 
@@ -212,6 +213,8 @@ export function homeActErrorKey(messageKey: string | undefined): MobileStringKey
 
 /** The screen string for a rejected action, or null when the user cancelled it. */
 export function homeActErrorKeyOf(err: unknown): MobileStringKey | null {
+  const refusal = sheetsRefusalErrorKey(err)
+  if (refusal) return refusal
   if (isMobileCommandError(err)) {
     if (err.code === 'USER_CANCELLED') return null
     return homeActErrorKey(err.messageKey)

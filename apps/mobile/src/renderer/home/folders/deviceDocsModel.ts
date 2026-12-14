@@ -72,11 +72,11 @@ export function filterDeviceDocs(
   kind: DeviceDocKind,
   query: string,
 ): DeviceDoc[] {
-  const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
+  const words = query.normalize('NFC').trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
   return docs.filter((doc) => {
     if (kind !== 'all' && deviceDocKind(doc.format) !== kind) return false
     if (words.length === 0) return true
-    const hay = `${doc.name} ${doc.location ?? ''}`.toLocaleLowerCase()
+    const hay = `${doc.name} ${doc.location ?? ''}`.normalize('NFC').toLocaleLowerCase()
     return words.every((word) => hay.includes(word))
   })
 }

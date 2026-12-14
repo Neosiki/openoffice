@@ -62,10 +62,11 @@ pub async fn mobile_open_recent_doc(
 }
 
 #[tauri::command]
-pub fn mobile_consume_pending_open_intent(
+pub async fn mobile_consume_pending_open_intent(
     state: State<'_, Arc<MobileFileService>>,
 ) -> MobileResult<Option<MobileDocSession>> {
-    state.consume_pending_open_intent()
+    let svc = state.inner().clone();
+    run_blocking_file_op(move || svc.consume_pending_open_intent()).await
 }
 
 #[tauri::command]
