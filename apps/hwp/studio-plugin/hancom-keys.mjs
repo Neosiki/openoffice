@@ -1624,16 +1624,26 @@ export function cycledObjects(controls) {
 
 /**
  * Filters out non-body layout entries that the engine serialises without a master-page flag
- * (such as master-page shapes or pictures whose paraIdx refers to the master-page sub-list
- * rather than the body). Header/footer controls are already validated by the studio's own
- * filter; equations have no getObjectProperties lookup, so only their section paragraph range
- * is checked when not anchored in a note.
+ * (master-page shapes or pictures on plane 3, or plane 1 with wrap='behindText', whose paraIdx
+ * refers to the master-page sub-list rather than the body). Controls anchored in a header/footer,
+ * footnote/endnote, or table cell, and controls on other planes (such as plane 2), cannot be
+ * master-page decorations and pass through without an extra property lookup.
  */
 export function isResolvableBodyObject(ih, control) {
   if (!control) return false
-  if (control.headerFooter) return true
+  if (
+    control.headerFooter ||
+    control.noteRef ||
+    (control.cellPath?.length ?? 0) > 0 ||
+    control.cellIdx !== undefined ||
+    control.outerTableControlIdx !== undefined
+  ) {
+    return true
+  }
+  const mayBeMasterPage =
+    control.plane === 3 || (control.plane === 1 && control.wrap === 'behindText')
+  if (!mayBeMasterPage) return true
   if (control.type === 'equation') {
-    if (control.noteRef) return true
     if (typeof ih?.wasm?.getParagraphCount === 'function') {
       try {
         const count = ih.wasm.getParagraphCount(control.secIdx)
@@ -1651,7 +1661,6 @@ export function isResolvableBodyObject(ih, control) {
       ppi: control.paraIdx,
       ci: control.controlIdx,
       type: control.type,
-      cellPath: control.cellPath,
     })
     return true
   } catch {

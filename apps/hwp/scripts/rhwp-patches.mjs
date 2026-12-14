@@ -227,9 +227,10 @@
  *   decoration, making its own behind-text pass dead code, and checked ht.charOffset > 0
  *   which also rejected clicks in blank line-end space and empty areas below text. Keep
  *   wrap='behindText' out of isMasterPageDecoration, expose getPageTextLayout on WasmBridge
- *   so only clicks on actual text runs prefer text editing, and verify every hit candidate
- *   with isResolvableBodyObject so real master-page controls (both foreground and behindText)
- *   stay unselectable.
+ *   so only clicks on actual text runs prefer text editing, and verify potential master-page
+ *   candidates (plane 3 or plane 1 behindText without noteRef/headerFooter/cellPath/cellIdx)
+ *   with isResolvableBodyObject so real master-page controls stay unselectable without
+ *   blocking note or table-cell objects.
  *
  * studio-multi-object-delete
  *   performDelete deleted only getSelectedPictureRef(), leaving every other Shift+clicked

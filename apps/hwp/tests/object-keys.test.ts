@@ -554,4 +554,123 @@ describe('Alt+click (help: 개체 선택, <Alt>로 선택)', () => {
     )
     expect(restoredShapes).toHaveLength(3)
   })
+
+  it('passes footnote and table-cell pictures through without master-page property lookup', async () => {
+    // 1. Real table-cell picture from repository fixture (shape-in-cell-letter.hwp)
+    const cellDoc = new HwpDocument(
+      readFileSync(join(__dirname, 'fixtures', 'shape-in-cell-letter.hwp')),
+    )
+    const cellLayout = JSON.parse(cellDoc.getPageControlLayout(0))
+    const cellImg = cellLayout.controls.find(
+      (c: { type: string; cellIdx?: number }) => c.type === 'image' && c.cellIdx !== undefined,
+    )
+    expect(cellImg).toBeDefined()
+
+    const throwingLookup = vi.fn(() => {
+      throw new Error('must not look up non-master-page candidate')
+    })
+    const cellIh = clickable(null)
+    cellIh.wasm.getPageControlLayout = vi.fn(() => cellLayout)
+    cellIh.getObjectProperties = throwingLookup
+
+    expect(isResolvableBodyObject(cellIh, cellImg)).toBe(true)
+    expect(
+      hancomAltClickObject(cellIh, altClick(cellImg.x + cellImg.w / 2, cellImg.y + cellImg.h / 2)),
+    ).toBe(true)
+    expect(cellIh.current()).toMatchObject({ type: 'image', ppi: cellImg.paraIdx })
+    expect(throwingLookup).not.toHaveBeenCalled()
+
+    // 2. Real footnote picture built from repository fixture (caption-footnote-flow.hwpx)
+    const fnRaw = readFileSync(join(__dirname, 'fixtures', 'caption-footnote-flow.hwpx'))
+    const fnZip = await JSZip.loadAsync(fnRaw)
+    const sectionXml = await fnZip.file('Contents/section0.xml')!.async('string')
+    const picXml = sectionXml.match(/<hp:pic\b[\s\S]*?<\/hp:pic>/)?.[0]
+    const footNoteXml = sectionXml.match(/<hp:footNote\b[\s\S]*?<\/hp:footNote>/)?.[0]
+    expect(picXml).toBeDefined()
+    expect(footNoteXml).toBeDefined()
+    fnZip.file(
+      'Contents/section0.xml',
+      sectionXml.replace(
+        footNoteXml!,
+        footNoteXml!.replace('</hp:p>', `<hp:run charPrIDRef="0">${picXml!}</hp:run></hp:p>`),
+      ),
+    )
+    const fnDoc = new HwpDocument(await fnZip.generateAsync({ type: 'uint8array' }))
+    let fnImg: {
+      x: number
+      y: number
+      w: number
+      h: number
+      paraIdx: number
+      plane: number
+    } | null = null
+    let fnLayout: { controls: unknown[] } | null = null
+    for (let p = 0; p < fnDoc.pageCount(); p += 1) {
+      const lay = JSON.parse(fnDoc.getPageControlLayout(p))
+      const found = lay.controls.find(
+        (c: { type: string; paraIdx?: number }) =>
+          c.type === 'image' && (c.paraIdx ?? 0) >= fnDoc.getParagraphCount(0),
+      )
+      if (found) {
+        fnImg = found
+        fnLayout = lay
+        break
+      }
+    }
+    expect(fnImg).not.toBeNull()
+    expect(fnImg!.plane).toBe(2)
+
+    const fnIh = clickable(null)
+    fnIh.wasm.getPageControlLayout = vi.fn(() => fnLayout!)
+    fnIh.getObjectProperties = throwingLookup
+    expect(isResolvableBodyObject(fnIh, fnImg)).toBe(true)
+    expect(
+      hancomAltClickObject(fnIh, altClick(fnImg!.x + fnImg!.w / 2, fnImg!.y + fnImg!.h / 2)),
+    ).toBe(true)
+    expect(fnIh.current()).toMatchObject({ type: 'image', ppi: fnImg!.paraIdx })
+    expect(throwingLookup).not.toHaveBeenCalled()
+
+    // 3. Explicit noteRef, headerFooter, cellIdx-only, and plane-2 controls bypass lookup even
+    // on plane 3 or plane 1 behindText.
+    for (const candidate of [
+      {
+        type: 'image',
+        secIdx: 0,
+        paraIdx: 99,
+        controlIdx: 0,
+        plane: 3,
+        noteRef: { kind: 'footnote' },
+      },
+      {
+        type: 'shape',
+        secIdx: 0,
+        paraIdx: 99,
+        controlIdx: 0,
+        plane: 1,
+        wrap: 'behindText',
+        noteRef: { kind: 'endnote' },
+      },
+      {
+        type: 'image',
+        secIdx: 0,
+        paraIdx: 0,
+        controlIdx: 0,
+        plane: 3,
+        headerFooter: { kind: 'header' },
+      },
+      {
+        type: 'image',
+        secIdx: 0,
+        paraIdx: 2,
+        controlIdx: 0,
+        plane: 3,
+        cellIdx: 1,
+        outerTableControlIdx: 0,
+      },
+      { type: 'shape', secIdx: 0, paraIdx: 2, controlIdx: 0, plane: 2 },
+    ]) {
+      expect(isResolvableBodyObject({ getObjectProperties: throwingLookup }, candidate)).toBe(true)
+    }
+    expect(throwingLookup).not.toHaveBeenCalled()
+  })
 })
