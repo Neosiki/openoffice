@@ -32,6 +32,7 @@ import {
   CLIPBOARD_HTML_MODULE,
   FORMAT_COPY_MODULE,
   HANCOM_KEYS_MODULE,
+  IOS_INPUT_MODULE,
   NOTE_TEXT_MODULE,
   PC_FONTS_MODULE,
   RULER_MARKS_MODULE,
@@ -97,6 +98,7 @@ const OUT = join(APP, 'public', 'studio')
 const PLUGIN_DIR = join(APP, 'studio-plugin')
 const AGENT_PLUGIN = join(PLUGIN_DIR, 'agent-plugin.mjs')
 const HANCOM_KEYS = join(PLUGIN_DIR, 'hancom-keys.mjs')
+const IOS_INPUT = join(PLUGIN_DIR, 'ios-input.mjs')
 const FORMAT_COPY = join(PLUGIN_DIR, 'format-copy.mjs')
 const CLIPBOARD_HTML = join(PLUGIN_DIR, 'clipboard-html.mjs')
 const PC_FONTS = join(PLUGIN_DIR, 'pc-fonts.mjs')
@@ -261,6 +263,7 @@ async function buildStudio() {
         ),
         [AGENT_PLUGIN_MODULE]: AGENT_PLUGIN,
         [HANCOM_KEYS_MODULE]: HANCOM_KEYS,
+        [IOS_INPUT_MODULE]: IOS_INPUT,
         [FORMAT_COPY_MODULE]: FORMAT_COPY,
         [CLIPBOARD_HTML_MODULE]: CLIPBOARD_HTML,
         [PC_FONTS_MODULE]: PC_FONTS,

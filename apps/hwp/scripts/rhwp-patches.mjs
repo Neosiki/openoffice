@@ -101,6 +101,13 @@
  *   goes through studio-plugin/hancom-keys.mjs (quickCorrectTyped) before the editor puts it
  *   in the document, so what is pasted, dropped or still composing is left alone.
  *
+ * studio-ios-input-text, studio-ios-input-keys, studio-ios-input-caret
+ *   Typing on iOS (iPhone and iPad page view) repeated text: Backspace was taken by the studio
+ *   while the hidden div kept the character, composition events re-inserted the div's whole
+ *   text and emptied it under the keyboard, and the mirror's start outlived caret moves. The
+ *   studio's iOS fallback goes to studio-plugin/ios-input.mjs; every hook is a no-op where the
+ *   studio did not decide it is on iOS (`_isIOS`), so PC and Android are unchanged.
+ *
  * studio-format-copy-safety, studio-format-copy, studio-format-copy-state
  *   The studio's format copy takes the cell's field name and form-edit flag with
  *   the cell's look; copying a plain cell over a named cell in a cell block
@@ -278,6 +285,7 @@
 import { CLIPBOARD_HTML_MODULE } from '../studio-plugin/clipboard-html.mjs'
 import { AGENT_PLUGIN_ID, EASY_WORDS_COMMAND } from '../studio-plugin/agent-plugin.mjs'
 import { HANCOM_KEYS_MODULE, studioCommandIds } from '../studio-plugin/hancom-keys.mjs'
+import { IOS_INPUT_MODULE } from '../studio-plugin/ios-input.mjs'
 import { NOTE_TEXT_MODULE } from '../studio-plugin/note-text.mjs'
 import { PC_FONTS_MODULE } from '../studio-plugin/pc-fonts.mjs'
 import { RULER_MARKS_MODULE } from '../studio-plugin/ruler-marks.mjs'
@@ -326,6 +334,9 @@ export { RULER_MARKS_MODULE }
 
 /** Module specifier the studio-split-window patch imports; build-studio.mjs aliases it. */
 export { SPLIT_WINDOW_MODULE }
+
+/** Module specifier the studio-ios-input-* patches import; build-studio.mjs aliases it. */
+export { IOS_INPUT_MODULE }
 
 /** Module specifier the studio-wheel-zoom patch imports; build-studio.mjs aliases it. */
 export const WHEEL_ZOOM_MODULE = '@ieum/wheel-zoom'
@@ -1315,6 +1326,159 @@ const PATCHES = {
         find: '  const text = normalizeTextNewlines(this.textarea.value);',
         replace:
           '  const text = normalizeTextNewlines(quickCorrectTyped(this, this.textarea.value, e?.inputType));',
+      },
+    ],
+  },
+  // Typing on iOS (studio-plugin/ios-input.mjs): the hidden div's text is mirrored into the
+  // document as the only way in, composition events no longer re-insert the div's whole text or
+  // empty it under the keyboard, and the mirror ends when the caret moves elsewhere.
+  'studio-ios-input-text': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-text\.ts$/,
+    edits: [
+      {
+        find: "import type { DocumentPosition } from '@/core/types';",
+        replace: [
+          "import type { DocumentPosition } from '@/core/types';",
+          `import { iosOwnsComposition, iosTextInput } from '${IOS_INPUT_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          "  if (this._cellBlockLetterImeGuard?.consume('compositionstart')) {",
+          '    clearCellBlockLetterImeFollowup.call(this);',
+          '    return;',
+          '  }',
+        ].join('\n'),
+        replace: [
+          "  if (this._cellBlockLetterImeGuard?.consume('compositionstart')) {",
+          '    clearCellBlockLetterImeFollowup.call(this);',
+          '    return;',
+          '  }',
+          '  if (iosOwnsComposition(this)) return;',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '  this.compositionBodyLogical = false;',
+          "  this.textarea.value = '';",
+          '  this.caret.hideComposition();',
+          '  this.updateCaret();',
+        ].join('\n'),
+        replace: [
+          '  this.compositionBodyLogical = false;',
+          "  if (!iosOwnsComposition(this)) this.textarea.value = '';",
+          '  this.caret.hideComposition();',
+          '  this.updateCaret();',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '  if (this._isIOS && !this.isComposing) {',
+          '    // 앵커 설정 (첫 입력 시)',
+          '    if (!this._iosAnchor) {',
+          '      this._iosRequiresFullRefresh = false;',
+          '      this._iosBeforePageIndex = this.cursor.getRect()?.pageIndex;',
+          '      if (this.cursor.isInHeaderFooter()) {',
+          '        this._iosAnchor = { ...this.cursor.getPosition(), charOffset: this.cursor.hfCharOffset };',
+          '      } else if (this.cursor.isInFootnote()) {',
+          '        this._iosAnchor = { ...this.cursor.getPosition(), charOffset: this.cursor.fnCharOffset };',
+          '      } else {',
+          '        this._iosAnchor = this.prepareClickHereInputPosition?.() ?? this.cursor.getPosition();',
+          '      }',
+          '      this._iosLength = 0;',
+          '    }',
+          '    if (!this.canInsertTextInFormMode?.(this._iosAnchor)) {',
+          "      this.textarea.value = '';",
+          '      return;',
+          '    }',
+          '    this.resetRawTextMutationEffects();',
+          '',
+          '    this.replaceTextAtRaw(this._iosAnchor, this._iosLength, text);',
+          '    this._iosLength = charCount(text);',
+          '',
+          '    const boundaryHandled = this.consumeRawTextMutationBeforeCursor();',
+          '    this._iosRequiresFullRefresh = this._iosRequiresFullRefresh || boundaryHandled;',
+          '',
+          '    // 커서 이동 (렌더링 없이 문서만 갱신)',
+          '    const newOffset = this._iosAnchor.charOffset + (text?.length || 0);',
+          '    if (this.cursor.isInHeaderFooter()) {',
+          '      this.cursor.setHfCursorPosition(this.cursor.hfParaIdx, newOffset);',
+          '    } else if (this.cursor.isInFootnote()) {',
+          '      this.cursor.setFnCursorPosition(this.cursor.fnInnerParaIdx, newOffset);',
+          '    } else {',
+          '      this.cursor.moveTo({ ...this._iosAnchor, charOffset: newOffset });',
+          '    }',
+          '',
+          '    clearTimeout(this._iosInputTimer);',
+          '    const iosAnchor = this._iosAnchor;',
+          '    const iosAfterPos = this.cursor.getPosition();',
+          '    const beforePageIndex = this._iosBeforePageIndex;',
+          '    const afterPageIndex = this.cursor.getRect()?.pageIndex;',
+          '    const requiresFullRefresh = this._iosRequiresFullRefresh;',
+          '    this._iosRequiresFullRefresh = false;',
+          '    this.afterTextInputEdit(iosAnchor, iosAfterPos, {',
+          '      insertedText: text,',
+          '      beforePageIndex,',
+          '      afterPageIndex,',
+          '    }, requiresFullRefresh);',
+          '    this.textarea.focus();',
+          '    return;',
+          '  }',
+        ].join('\n'),
+        replace: [
+          '  if (this._isIOS && !this.isComposing) {',
+          '    iosTextInput(this, text);',
+          '    return;',
+          '  }',
+        ].join('\n'),
+      },
+    ],
+  },
+  // Backspace inside the text typed on iOS is the hidden div's own (studio-plugin/ios-input.mjs)
+  'studio-ios-input-keys': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-keyboard\.ts$/,
+    edits: [
+      {
+        find: "import { isBodyControl } from './picture-hit-policy';",
+        replace: [
+          "import { isBodyControl } from './picture-hit-policy';",
+          `import { iosOwnsKey } from '${IOS_INPUT_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          'export function onKeyDown(this: any, e: KeyboardEvent): void {',
+          '  if (!this.active) return;',
+        ].join('\n'),
+        replace: [
+          'export function onKeyDown(this: any, e: KeyboardEvent): void {',
+          '  if (!this.active) return;',
+          '  if (iosOwnsKey(this, e)) return;',
+        ].join('\n'),
+      },
+    ],
+  },
+  // The iOS typing mirror ends when the caret is drawn somewhere it did not put it
+  'studio-ios-input-caret': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
+    edits: [
+      {
+        find: "import { isBodyControl } from './picture-hit-policy';",
+        replace: [
+          "import { isBodyControl } from './picture-hit-policy';",
+          `import { iosCaretMoved } from '${IOS_INPUT_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          '  private updateCaret(skipScroll: boolean = false): void {',
+          '    const rect = this.cursor.getRect();',
+        ].join('\n'),
+        replace: [
+          '  private updateCaret(skipScroll: boolean = false): void {',
+          '    iosCaretMoved(this);',
+          '    const rect = this.cursor.getRect();',
+        ].join('\n'),
       },
     ],
   },
@@ -3966,6 +4130,9 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-style-move-bridge',
   'studio-para-level-kept',
   'studio-quick-correct',
+  'studio-ios-input-text',
+  'studio-ios-input-keys',
+  'studio-ios-input-caret',
   'studio-format-copy-safety',
   'studio-format-copy',
   'studio-format-copy-state',
