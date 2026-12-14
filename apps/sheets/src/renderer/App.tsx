@@ -550,6 +550,7 @@ import { installAutofitWrapBudget } from './autofit-wrap-budget'
 import { installAutofitLinePitch } from './autofit-line-pitch'
 import { installHeaderUnhideDebounce, installRangeThemeVisibilityGate } from './load-perf-patches'
 import { installSparseSheetRender } from './sparse-sheet-render'
+import { installFrozenHeaderResize } from './frozen-header-resize'
 import { installCopyAnimationIdle } from './copy-animation-idle'
 import { installNumberAsTextAlertSeverity } from './number-as-text-alert'
 import { installFormulaStreamHold } from './formula-stream-hold'
@@ -2924,6 +2925,9 @@ export function App({
     installGridlinePrecision()
     installSparseSheetRender()
     installRtlGridMirror()
+    // A frozen row or column must stay resizable from its header after the
+    // sheet is scrolled; stock Univer hides the handle there.
+    installFrozenHeaderResize()
     installDeferredVerticalThumb()
     // Univer defines the right-to-left command/mutation pair but never
     // registers it; without this the View tab's toggle would silently no-op.
