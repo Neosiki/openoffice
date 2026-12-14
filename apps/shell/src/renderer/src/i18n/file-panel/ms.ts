@@ -21,4 +21,5 @@ export const ms = {
   noRecent: 'Tiada dokumen terkini',
   searching: 'Mencari…',
   quickLook: 'Pratonton Pantas',
+  deleteFile: 'Alih ke Sampah',
 } satisfies Record<keyof typeof zh, string>

@@ -4,6 +4,7 @@ export const ms = {
   windowTitle: 'Pratonton Pantas',
   openInEditor: 'Buka dalam GenOffice',
   revealInFolder: 'Tunjukkan dalam Folder',
+  deleteFile: 'Alih ke Sampah',
   close: 'Tutup',
   prevFile: 'Fail sebelumnya (↑)',
   nextFile: 'Fail seterusnya (↓)',

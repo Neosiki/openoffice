@@ -20,4 +20,5 @@ export const ar = {
   noRecent: 'لا توجد مستندات حديثة',
   searching: 'جارٍ البحث…',
   quickLook: 'معاينة سريعة',
+  deleteFile: 'نقل إلى سلة المهملات',
 } satisfies Record<keyof typeof zh, string>

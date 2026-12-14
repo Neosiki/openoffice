@@ -674,6 +674,7 @@ import {
   filePanelScaleChanged,
   installFilePanel,
   notifyFilePanelQuickLookChanged,
+  notifyFilePanelQuickLookDelete,
   notifyFilePanelQuickLookStep,
   registerFilePanelIpc,
   toggleFilePanel,
@@ -695,6 +696,7 @@ import {
   shouldKeepQuickLookInTray,
   showFilePanelQuickLook,
   stopQuickLookRuntime,
+  withFilePanelQuickLookModalGuard,
 } from './quick-look/quick-look-window'
 import { normalizeQuickLookSettings } from '../shared/quick-look-home'
 import {
@@ -6129,6 +6131,14 @@ function createShellWindow(): void {
     isRevealable: (path) => isRevealablePath(path) || isBesideOpenDocument(path),
     openQuickLook: (path, nav) => showFilePanelQuickLook(path, nav),
     closeQuickLook: () => closeFilePanelQuickLook(),
+    onFileDeleted: (path) => {
+      removeRecentFiles([path])
+      removeStarredFiles([path])
+      if (shellWindow && !shellWindow.isDestroyed()) {
+        shellWindow.webContents.send(HOME_CHANNELS.folderChanged, [dirname(path)])
+      }
+    },
+    withQuickLookModalGuard: (task) => withFilePanelQuickLookModalGuard(task),
   })
   win.on('blur', () => handleShellWindowBlurForQuickLook())
   win.on('minimize', () => closeFilePanelQuickLook({ restoreFocus: false }))
@@ -11731,6 +11741,7 @@ app.whenReady().then(async () => {
     },
     onFilePanelStateChanged: (state) => notifyFilePanelQuickLookChanged(state),
     onFilePanelStep: (delta) => notifyFilePanelQuickLookStep(delta),
+    onFilePanelDelete: (path) => notifyFilePanelQuickLookDelete(path),
   })
   // The generate window ("make a new document from these files"): Home's entry
   // points open it; "make" opens a new untitled tab with the request queued

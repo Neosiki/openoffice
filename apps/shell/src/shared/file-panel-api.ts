@@ -96,7 +96,12 @@ export function filePanelInset(
 }
 
 /** What a right click on a panel row asked for; null = the menu was dismissed. */
-export type FilePanelItemAction = 'open' | 'quickLook' | 'reveal' | 'copyPath' | 'addRoot'
+export type FilePanelItemAction =
+  'open' | 'quickLook' | 'reveal' | 'copyPath' | 'addRoot' | 'delete'
+
+/** Outcome of a file-panel move-to-trash request. */
+export type FilePanelDeleteFailure = 'cancelled' | 'open' | 'not-allowed' | 'missing' | 'failed'
+export type FilePanelDeleteResult = { ok: true } | { ok: false; reason: FilePanelDeleteFailure }
 
 /** Navigation metadata sent alongside a file-panel Quick Look open/step request. */
 export interface FilePanelQuickLookNav {
@@ -148,6 +153,10 @@ export interface FilePanelApi {
   onQuickLookChanged(handler: (state: FilePanelQuickLookState) => void): () => void
   /** Subscribe to Up/Down navigation requests coming from the preview window itself. */
   onQuickLookStep(handler: (delta: -1 | 1) => void): () => void
+  /** Confirm and move a file inside the panel's allowed scope to the OS Trash. */
+  deleteFile(path: string): Promise<FilePanelDeleteResult>
+  /** Subscribe to delete requests triggered from the file-panel Quick Look window. */
+  onQuickLookDelete(handler: (path: string) => void): () => void
 }
 
 export const FILE_PANEL_CHANNELS = {
@@ -171,4 +180,8 @@ export const FILE_PANEL_CHANNELS = {
   quickLookChanged: 'file-panel:quick-look-changed',
   /** push: -1 | 1 */
   quickLookStep: 'file-panel:quick-look-step',
+  /** invoke: path → FilePanelDeleteResult */
+  deleteFile: 'file-panel:delete-file',
+  /** push: string (file path) */
+  quickLookDelete: 'file-panel:quick-look-delete',
 } as const

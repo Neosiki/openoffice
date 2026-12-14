@@ -4,6 +4,7 @@ export const he = {
   windowTitle: 'הצצה מהירה',
   openInEditor: 'פתח ב-GenOffice',
   revealInFolder: 'הצג בתיקייה',
+  deleteFile: 'העברה לסל המיחזור',
   close: 'סגור',
   prevFile: 'הקובץ הקודם (↑)',
   nextFile: 'הקובץ הבא (↓)',

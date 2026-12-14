@@ -5,6 +5,7 @@ import type {
   PointerEvent as ReactPointerEvent,
   ReactElement,
 } from 'react'
+import { IconTrash } from '@genoffice/ui/icons'
 import {
   filePanelShortcutLabel,
   type FilePanelApi,
@@ -18,8 +19,11 @@ import {
   baseName,
   filePreviewNav,
   isAtOrUnder,
+  isDeleteShortcut,
   mergeFileMatches,
+  nextPathAfterDelete,
   parentDir,
+  removeFileFromListing,
   rootFor,
   samePath,
   stepPreviewPath,
@@ -393,9 +397,13 @@ export function FilePanel({
     const offStep = window.aiOfficeFilePanel.onQuickLookStep((delta) => {
       stepPreview(delta)
     })
+    const offDelete = window.aiOfficeFilePanel.onQuickLookDelete((path) => {
+      void deleteFileRef.current(path, previewRowElRef.current)
+    })
     return () => {
       offChanged()
       offStep()
+      offDelete()
     }
   }, [hidden, getVisibleFileRows, stepPreview])
 
@@ -408,6 +416,96 @@ export function FilePanel({
     void window.aiOffice.openPath(path)
   }
 
+  const deleteFile = useCallback(
+    async (path: string, rowEl?: HTMLElement | null) => {
+      const wasPreviewing = !!previewPathRef.current && samePath(previewPathRef.current, path)
+      const active = document.activeElement
+      const wasRowFocused = !!rowEl && (active === rowEl || (!!active && rowEl.contains(active)))
+      const rows = getVisibleFileRows()
+      const paths = rows.map((el) => el.dataset.fpFilePath ?? '')
+      const anchorIdx = rowEl && rows.includes(rowEl) ? rows.indexOf(rowEl) : undefined
+      const nextTarget = nextPathAfterDelete(paths, path, anchorIdx)
+
+      const result = await window.aiOfficeFilePanel.deleteFile(path)
+      if (!result.ok) return
+
+      setListings((prev) => {
+        let changed = false
+        const next = new Map<string, FolderListing>()
+        for (const [dir, listing] of prev) {
+          const updated = removeFileFromListing(listing, path)
+          if (updated !== listing) changed = true
+          next.set(dir, updated)
+        }
+        return changed ? next : prev
+      })
+      setRecents((prev) => prev.filter((entry) => !samePath(entry.path, path)))
+      setIndexHits((prev) => (prev ? prev.filter((entry) => !samePath(entry.path, path)) : prev))
+
+      loadRecents()
+      const dir = parentDir(path)
+      if (dir) {
+        for (const shown of listingsRef.current.keys()) {
+          if (samePath(shown, dir)) load(shown, true)
+        }
+      }
+
+      if (wasPreviewing) {
+        if (nextTarget) {
+          lastPreviewPathRef.current = nextTarget.path
+          setPreviewPath(nextTarget.path)
+          previewPathRef.current = nextTarget.path
+          void window.aiOfficeFilePanel
+            .quickLookOpen(nextTarget.path, {
+              canPrev: nextTarget.canPrev,
+              canNext: nextTarget.canNext,
+              direction: nextTarget.direction,
+              index: nextTarget.index,
+              total: nextTarget.total,
+            })
+            .then((ok) => {
+              if (
+                !ok &&
+                previewPathRef.current &&
+                samePath(previewPathRef.current, nextTarget.path)
+              ) {
+                setPreviewPath(null)
+                previewPathRef.current = null
+              }
+            })
+            .catch(() => {
+              if (previewPathRef.current && samePath(previewPathRef.current, nextTarget.path)) {
+                setPreviewPath(null)
+                previewPathRef.current = null
+              }
+            })
+          requestAnimationFrame(() => {
+            const match = getVisibleFileRows().find((el) =>
+              samePath(el.dataset.fpFilePath ?? '', nextTarget.path),
+            )
+            previewRowElRef.current = match ?? null
+            if (match) {
+              match.scrollIntoView({ block: 'nearest' })
+              match.focus({ preventScroll: true })
+            }
+          })
+        } else {
+          closePreview()
+        }
+      } else if (wasRowFocused && nextTarget) {
+        requestAnimationFrame(() => {
+          const match = getVisibleFileRows().find((el) =>
+            samePath(el.dataset.fpFilePath ?? '', nextTarget.path),
+          )
+          match?.focus({ preventScroll: true })
+        })
+      }
+    },
+    [closePreview, getVisibleFileRows, load, loadRecents],
+  )
+  const deleteFileRef = useRef(deleteFile)
+  deleteFileRef.current = deleteFile
+
   const showMenu = (event: ReactMouseEvent, kind: 'file' | 'folder', path: string): void => {
     event.preventDefault()
     const rowEl = event.currentTarget as HTMLElement
@@ -418,6 +516,7 @@ export function FilePanel({
         if (action === 'open') openFile(path)
         else if (action === 'quickLook') openPreview(path, 'none', rowEl)
         else if (action === 'copyPath') void navigator.clipboard?.writeText(path)
+        else if (action === 'delete') void deleteFile(path, rowEl)
         else if (action === 'addRoot') {
           void window.aiOffice.dropFolderRoots([path]).then(loadRoots)
         }
@@ -447,6 +546,11 @@ export function FilePanel({
     const folder = options?.folder
     const filePath = options?.filePath
     const noMods = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
+    if (filePath && !event.nativeEvent.isComposing && isDeleteShortcut(event, IS_MAC)) {
+      event.preventDefault()
+      if (!event.repeat) void deleteFile(filePath, target)
+      return
+    }
     switch (event.key) {
       case ' ':
         if (!noMods || event.nativeEvent.isComposing) break
@@ -600,6 +704,20 @@ export function FilePanel({
               />
               <circle cx="8" cy="8" r="1.8" stroke="currentColor" strokeWidth="1.25" />
             </svg>
+          </button>
+          <button
+            type="button"
+            className="fp-delete-btn"
+            tabIndex={-1}
+            title={`${tx('deleteFile')} (${IS_MAC ? '⌘⌫' : 'Del'})`}
+            aria-label={tx('deleteFile')}
+            onClick={(event) => {
+              event.stopPropagation()
+              const rowEl = event.currentTarget.closest<HTMLElement>('[data-fp-file-path]')
+              void deleteFile(entry.path, rowEl)
+            }}
+          >
+            <IconTrash size={13} />
           </button>
         </div>
       </li>

@@ -81,6 +81,8 @@ import { SPLIT_TABS_CHANNELS } from '../shared/split-view-api'
 import {
   FILE_PANEL_CHANNELS,
   type FilePanelApi,
+  type FilePanelDeleteFailure,
+  type FilePanelDeleteResult,
   type FilePanelItemAction,
   type FilePanelQuickLookState,
   type FilePanelState,
@@ -1072,7 +1074,30 @@ const ITEM_ACTIONS: ReadonlySet<FilePanelItemAction> = new Set([
   'reveal',
   'copyPath',
   'addRoot',
+  'delete',
 ])
+
+const DELETE_FAILURES: ReadonlySet<FilePanelDeleteFailure> = new Set([
+  'cancelled',
+  'open',
+  'not-allowed',
+  'missing',
+  'failed',
+])
+
+function asFilePanelDeleteResult(raw: unknown): FilePanelDeleteResult {
+  if (raw && typeof raw === 'object') {
+    const rec = raw as { ok?: unknown; reason?: unknown }
+    if (rec.ok === true) return { ok: true }
+    if (
+      typeof rec.reason === 'string' &&
+      DELETE_FAILURES.has(rec.reason as FilePanelDeleteFailure)
+    ) {
+      return { ok: false, reason: rec.reason as FilePanelDeleteFailure }
+    }
+  }
+  return { ok: false, reason: 'failed' }
+}
 
 const filePanelApi: FilePanelApi = {
   async get() {
@@ -1133,6 +1158,17 @@ const filePanelApi: FilePanelApi = {
     }
     ipcRenderer.on(FILE_PANEL_CHANNELS.quickLookStep, listener)
     return () => ipcRenderer.removeListener(FILE_PANEL_CHANNELS.quickLookStep, listener)
+  },
+  async deleteFile(path) {
+    if (typeof path !== 'string' || !path) return { ok: false, reason: 'not-allowed' }
+    return asFilePanelDeleteResult(await ipcRenderer.invoke(FILE_PANEL_CHANNELS.deleteFile, path))
+  },
+  onQuickLookDelete(handler) {
+    const listener = (_event: IpcRendererEvent, path: unknown) => {
+      if (typeof path === 'string' && path) handler(path)
+    }
+    ipcRenderer.on(FILE_PANEL_CHANNELS.quickLookDelete, listener)
+    return () => ipcRenderer.removeListener(FILE_PANEL_CHANNELS.quickLookDelete, listener)
   },
 }
 

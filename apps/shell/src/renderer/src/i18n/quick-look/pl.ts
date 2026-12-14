@@ -4,6 +4,7 @@ export const pl = {
   windowTitle: 'Szybki podgląd',
   openInEditor: 'Otwórz w GenOffice',
   revealInFolder: 'Pokaż w folderze',
+  deleteFile: 'Przenieś do kosza',
   close: 'Zamknij',
   prevFile: 'Poprzedni plik (↑)',
   nextFile: 'Następny plik (↓)',

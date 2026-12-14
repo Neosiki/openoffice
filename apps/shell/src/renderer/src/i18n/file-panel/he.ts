@@ -20,4 +20,5 @@ export const he = {
   noRecent: 'אין מסמכים אחרונים',
   searching: 'מחפש…',
   quickLook: 'הצצה מהירה',
+  deleteFile: 'העברה לסל המיחזור',
 } satisfies Record<keyof typeof zh, string>

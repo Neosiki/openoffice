@@ -20,4 +20,5 @@ export const vi = {
   noRecent: 'Không có tài liệu gần đây',
   searching: 'Đang tìm…',
   quickLook: 'Xem nhanh',
+  deleteFile: 'Chuyển vào Thùng rác',
 } satisfies Record<keyof typeof zh, string>

@@ -389,6 +389,12 @@
   padding: 0;
 }
 
+.ql-btn-danger:hover:not(:disabled) {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger);
+}
+
 .ql-btn-primary {
   border-color: var(--color-btn-primary);
   background: var(--color-btn-primary);
