@@ -22,7 +22,8 @@ use std::io::{Cursor, Read, Seek};
 use std::path::Path;
 
 use calamine::{
-    Data, Dimensions, Reader, SheetVisible, Sheets, Xls, open_workbook_auto, open_workbook_from_rs,
+    Data, Dimensions, Reader, SheetVisible, Sheets, Xls, XlsOptions, open_workbook_auto,
+    open_workbook_from_rs,
 };
 
 use crate::SidecarError;
@@ -165,12 +166,27 @@ fn read_repaired_cfb_bytes(source: &Path) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
+/// Opens a BIFF8 workbook with its strings read as UTF-16, the way Excel
+/// reads them, overriding a CODEPAGE record that says otherwise.
+fn reopen_xls_as_utf16<RS: Read + Seek>(reader: RS) -> Option<Xls<RS>> {
+    let mut options = XlsOptions::default();
+    options.force_codepage = Some(1200);
+    Xls::new_with_options(reader, options).ok()
+}
+
 pub fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, SidecarError> {
     match open_workbook_auto(source) {
         Ok(mut workbook) => {
             // The binary layer only exists for real .xls containers; ODF and
             // XML spreadsheets convert without it.
             let binary = xls_biff::read_xls_binary(source);
+            if binary.as_ref().is_some_and(|b| b.biff8_codepage_misdeclared)
+                && let Some(xls) = File::open(source)
+                    .ok()
+                    .and_then(|file| reopen_xls_as_utf16(std::io::BufReader::new(file)))
+            {
+                workbook = Sheets::Xls(xls);
+            }
             convert_opened_workbook(&mut workbook, source, binary, target)
         }
         Err(error) => {
@@ -179,8 +195,12 @@ pub fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, Si
                 && let Ok(xls) =
                     open_workbook_from_rs::<Xls<_>, _>(Cursor::new(repaired.as_slice()))
             {
-                let mut workbook = Sheets::Xls(xls);
                 let binary = xls_biff::read_xls_binary_from_bytes(&repaired);
+                let xls = match binary.as_ref().is_some_and(|b| b.biff8_codepage_misdeclared) {
+                    true => reopen_xls_as_utf16(Cursor::new(repaired.as_slice())).unwrap_or(xls),
+                    false => xls,
+                };
+                let mut workbook = Sheets::Xls(xls);
                 return convert_opened_workbook(&mut workbook, source, binary, target);
             }
             // Excel opens an XML spreadsheet saved under a legacy name by
@@ -1688,9 +1708,23 @@ mod tests {
     /// named `sheet_name` with `text` in A1, both stored as raw bytes of the
     /// code page the CODEPAGE record declares.
     fn biff5_workbook(codepage: u16, sheet_name: &[u8], text: &[u8]) -> Vec<u8> {
+        legacy_workbook(false, codepage, sheet_name, text)
+    }
+
+    /// The same one-sheet workbook as BIFF8 (Excel 97-2003): the sheet name
+    /// and A1 are stored as UTF-16LE strings whatever CODEPAGE declares.
+    fn biff8_workbook(codepage: u16, sheet_name: &str, text: &str) -> Vec<u8> {
+        let utf16 = |s: &str| s.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
+        legacy_workbook(true, codepage, &utf16(sheet_name), &utf16(text))
+    }
+
+    fn legacy_workbook(biff8: bool, codepage: u16, sheet_name: &[u8], text: &[u8]) -> Vec<u8> {
+        let version: u16 = if biff8 { 0x0600 } else { 0x0500 };
+        // BIFF8 strings carry a flags byte (0x01 = UTF-16) and count characters.
+        let chars = |bytes: &[u8]| if biff8 { bytes.len() / 2 } else { bytes.len() };
         let bof = |kind: u16| {
             let mut data = Vec::new();
-            for value in [0x0500u16, kind, 0, 0] {
+            for value in [version, kind, 0, 0] {
                 data.extend_from_slice(&value.to_le_bytes());
             }
             biff_record(0x0809, &data)
@@ -1699,7 +1733,10 @@ mod tests {
             let mut out = bof(0x0005);
             out.extend(biff_record(0x0042, &codepage.to_le_bytes()));
             let mut sheet = sheet_offset.to_le_bytes().to_vec();
-            sheet.extend_from_slice(&[0, 0, sheet_name.len() as u8]);
+            sheet.extend_from_slice(&[0, 0, chars(sheet_name) as u8]);
+            if biff8 {
+                sheet.push(0x01);
+            }
             sheet.extend_from_slice(sheet_name);
             out.extend(biff_record(0x0085, &sheet));
             out.extend(biff_record(0x000A, &[]));
@@ -1708,8 +1745,11 @@ mod tests {
         let mut book = globals(globals(0).len() as u32);
         book.extend(bof(0x0010));
         let mut label = Vec::new();
-        for value in [0u16, 0, 0, text.len() as u16] {
+        for value in [0u16, 0, 0, chars(text) as u16] {
             label.extend_from_slice(&value.to_le_bytes());
+        }
+        if biff8 {
+            label.push(0x01);
         }
         label.extend_from_slice(text);
         book.extend(biff_record(0x0204, &label));
@@ -1794,6 +1834,34 @@ mod tests {
             workbook.contains(r#"<sheet name="명단""#),
             "the sheet name lost its Korean text: {workbook}"
         );
+    }
+
+    #[test]
+    fn a_biff8_workbook_that_misdeclares_its_code_page_keeps_its_text() {
+        // BIFF8 strings are UTF-16 whatever the CODEPAGE record says, and
+        // Excel ignores that record. Some bank exports declare 1252 there;
+        // calamine trusted it and decoded each UTF-16 byte as Windows-1252,
+        // so "주" showed as "üÈ" (external user report, 2026-12-14).
+        let dir = tempfile::tempdir().unwrap();
+        for codepage in [1252u16, 949, 1200] {
+            let source = dir.path().join(format!("biff8-{codepage}.xls"));
+            std::fs::write(&source, biff8_workbook(codepage, "거래내역", "계좌번호 652701"))
+                .unwrap();
+            let target = dir.path().join(format!("converted-{codepage}.xlsx"));
+
+            let result = convert_to_xlsx(&source, &target).unwrap();
+            assert_eq!(result.sheets, 1);
+            let sheet = read_entry(&target, "xl/worksheets/sheet1.xml");
+            assert!(
+                sheet.contains(r#"<t xml:space="preserve">계좌번호 652701</t>"#),
+                "codepage {codepage}: A1 lost its Korean text: {sheet}"
+            );
+            let workbook = read_entry(&target, "xl/workbook.xml");
+            assert!(
+                workbook.contains(r#"<sheet name="거래내역""#),
+                "codepage {codepage}: the sheet name lost its Korean text: {workbook}"
+            );
+        }
     }
 
     #[test]
