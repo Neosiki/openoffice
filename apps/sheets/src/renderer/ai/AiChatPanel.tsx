@@ -16,6 +16,7 @@ import {
   AiScrollToBottom,
   AiModelPicker,
   AiWorkSteps,
+  workByTurn,
   AiEmptyHints,
   useScrollToBottom,
   type AiModelPickerBridge,
@@ -833,6 +834,9 @@ export function AiChatPanel({
     if (paths.length > 0) onAddAttachmentPaths(paths)
   }
 
+  const pastRows = workByTurn(historicChat, false, isQuestionToolActivity, true)
+  const chatRows = workByTurn(chat, aiBusy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -898,7 +902,7 @@ export function AiChatPanel({
         {/* Past conversation (read-only transcript), shown continuously with the current turn */}
         {historicChat.length > 0 && (
           <>
-            {historicChat.map((entry, i) => (
+            {pastRows.map(({ entry, work, workError }, i) => (
               <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
                 {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
                 {entry.role === 'user' && (
@@ -911,7 +915,7 @@ export function AiChatPanel({
                 {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
                   <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
                 )}
-                <ReplyToolSteps lang={lang} tools={entry.tools} restored isError={entry.isError} />
+                <ReplyToolSteps lang={lang} tools={work} restored isError={workError} />
                 <SkillUsedNotes tools={entry.tools} />
                 {project?.messageParts(entry)}
                 {entry.skillProposals?.map((key) => renderSkillCard?.(key))}
@@ -952,7 +956,7 @@ export function AiChatPanel({
             />
           </div>
         )}
-        {chat.map((entry, index) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, index) => {
           const isLast = index === chat.length - 1
           const nextEntry = chat[index + 1]
           const turnEnded = nextEntry ? nextEntry.role === 'user' : !aiBusy
@@ -1000,9 +1004,10 @@ export function AiChatPanel({
                 <>
                   <ReplyToolSteps
                     lang={lang}
-                    tools={entry.tools}
+                    tools={work}
                     restored={entry.restored}
-                    isError={entry.isError}
+                    active={workBusy}
+                    isError={workError}
                   />
                   <SkillUsedNotes tools={entry.tools} />
                   {project?.messageParts(entry)}
@@ -1444,14 +1449,17 @@ function ReplyToolSteps({
   tools,
   restored,
   isError,
+  active,
 }: {
   readonly lang: Lang
   readonly tools: readonly AiToolChip[]
   readonly restored: boolean | undefined
+  readonly active?: boolean | undefined
   readonly isError?: boolean | undefined
 }): React.JSX.Element | null {
   if (tools.length === 0) return null
-  if (!restored) return <AiWorkSteps lang={lang} steps={toWorkSteps(tools)} isError={isError} />
+  if (!restored)
+    return <AiWorkSteps lang={lang} steps={toWorkSteps(tools)} isError={isError} active={active} />
   return (
     <>
       <AiWorkSteps
@@ -1460,6 +1468,7 @@ function ReplyToolSteps({
           tools.filter((tool) => !isQuestionToolActivity({ name: tool.name ?? '' })),
         )}
         isError={isError}
+        active={active}
       />
       {questionToolActivities(tools.map((tool) => ({ ...tool, name: tool.name ?? '' }))).map(
         (activity, k) => (

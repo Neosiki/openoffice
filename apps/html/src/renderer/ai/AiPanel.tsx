@@ -23,6 +23,7 @@ import {
   AiToolsUnsupportedNotice,
   AiSubscriptionUsageLine,
   AiWorkSteps,
+  workByTurn,
   formatStalledRunSummary,
   useAiEscapeStop,
   IconArrowUp,
@@ -2390,6 +2391,8 @@ export const AiPanel = memo(function AiPanel({
   /** a docked card the run is waiting on: the live reply shows it in place of the clock */
   const panelWait = panelWaitOf(waitingForPerson, activeBrief, activePartial)
 
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -2494,7 +2497,7 @@ export const AiPanel = memo(function AiPanel({
             <AiEmptyHints lang={lang} showSkill={Boolean(skills.composer)} showDocMention />
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (entry.role === 'user') {
             const own = receipts.filter((r) => r.afterIdx === i)
             return (
@@ -2559,10 +2562,10 @@ export const AiPanel = memo(function AiPanel({
               key={i}
               className={`ai-msg ai-msg-assistant${entry.isError ? ' ai-msg-error' : ''}${entry.streaming ? ' ai-msg-streaming' : ''}`}
             >
-              {hasTools &&
+              {work.length > 0 &&
                 (entry.restored ? (
                   // a reopened chat: each question card step becomes its read-only card, in place
-                  restoredToolSegments(entry.tools!).map((segment, k) =>
+                  restoredToolSegments(work).map((segment, k) =>
                     segment.kind === 'question' ? (
                       <AiQuestionReceipt key={k} lang={lang} activity={segment.activity} />
                     ) : (
@@ -2570,17 +2573,19 @@ export const AiPanel = memo(function AiPanel({
                         key={k}
                         lang={lang}
                         steps={segment.steps}
-                        isError={entry.isError}
+                        isError={workError}
+                        active={workBusy}
                       />
                     ),
                   )
                 ) : (
                   <AiWorkSteps
                     lang={lang}
-                    steps={entry.tools!}
-                    isError={entry.isError}
+                    steps={work}
+                    isError={workError}
+                    active={workBusy}
                     summaryLabel={(() => {
-                      const wait = stepsWaitOf(entry.tools!)
+                      const wait = stepsWaitOf(work)
                       return wait ? t(WAIT_LABEL[wait]) : undefined
                     })()}
                   />

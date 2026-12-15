@@ -3,6 +3,7 @@ import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AiWorkSteps, type AiWorkStep } from '../src/AiWorkSteps'
+import { workByTurn } from '../src/work-by-turn'
 import { aiPanelText } from '../src/strings-ai-panel'
 
 let container: HTMLDivElement
@@ -28,7 +29,7 @@ describe('AiWorkSteps', () => {
     expect(container.querySelector('.ai-work-group')).toBeNull()
   })
 
-  it('auto-expands while running and auto-collapses once finished', () => {
+  it('shows current activity without opening the timeline', () => {
     const runningSteps: AiWorkStep[] = [
       { name: 'read_doc', summary: 'Read document', running: false },
       { name: 'edit_doc', summary: 'Edit paragraph', running: true },
@@ -37,8 +38,8 @@ describe('AiWorkSteps', () => {
       root.render(<AiWorkSteps lang="ko" steps={runningSteps} />)
     })
     const btn = container.querySelector<HTMLButtonElement>('.ai-work-group-summary')!
-    expect(btn.getAttribute('aria-expanded')).toBe('true')
-    expect(btn.textContent).toContain(aiPanelText('ko', 'workingSteps'))
+    expect(btn.getAttribute('aria-expanded')).toBe('false')
+    expect(btn.textContent).toContain(aiPanelText('ko', 'workEdit'))
 
     const doneSteps: AiWorkStep[] = [
       { name: 'read_doc', summary: 'Read document', running: false, output: 'ok' },
@@ -73,4 +74,70 @@ describe('AiWorkSteps', () => {
     })
     expect(container.querySelector('.ai-tool-output-pre')?.textContent).toBe('Paragraph 1')
   })
+})
+
+it('keeps one disclosure across segments, between calls and through completion', () => {
+  const render = (active: boolean, running: boolean) => {
+    const rows = workByTurn(
+      [
+        { role: 'user' },
+        { role: 'assistant', tools: [{ name: 'read_attachment', summary: 'Read' }] },
+        { role: 'assistant', tools: [{ name: 'build_document', summary: 'Built', running }] },
+        { role: 'assistant' },
+      ],
+      active,
+      () => false,
+    )
+    act(() =>
+      root.render(
+        <>
+          {rows.map(({ work, workBusy }, i) => (
+            <AiWorkSteps key={i} lang="ko" steps={work} active={workBusy} />
+          ))}
+        </>,
+      ),
+    )
+  }
+  render(true, true)
+  expect(container.querySelectorAll('.ai-work-group')).toHaveLength(1)
+  const button = container.querySelector('button')!
+  expect(button.textContent).toContain(aiPanelText('ko', 'workBuild'))
+  act(() => button.click())
+  render(true, false)
+  expect(button.textContent).toContain(aiPanelText('ko', 'workingSteps'))
+  render(false, false)
+  expect(button.getAttribute('aria-expanded')).toBe('true')
+  expect(button.textContent).toContain(aiPanelText('ko', 'workedSteps', { n: 2 }))
+})
+
+it('keeps receipts at their original message and propagates a later error only in that turn', () => {
+  const step = { name: 'read' }
+  const question = { name: 'ask_questions' }
+  const rows = workByTurn(
+    [
+      { role: 'assistant', tools: [question, step, question, step] },
+      { role: 'assistant', tools: [step, question] },
+      { role: 'assistant', isError: true },
+      { role: 'user' },
+      { role: 'assistant', tools: [step] },
+    ],
+    true,
+    (t) => t.name === question.name,
+    true,
+  )
+  expect(rows[0]?.work).toEqual([question, step, step, step, question])
+  expect(rows[1]?.work).toEqual([question])
+  expect(rows[0]).toMatchObject({ workError: true, workBusy: false })
+  expect(rows[4]).toMatchObject({ workError: false, workBusy: true })
+})
+
+it('distinguishes a partial failure from a failed request', () => {
+  const steps = [
+    { name: 'a', summary: 'ok' },
+    { name: 'b', summary: 'failed', isError: true },
+  ]
+  act(() => root.render(<AiWorkSteps lang="ko" steps={steps} />))
+  expect(container.querySelector('button')?.textContent).toContain(aiPanelText('ko', 'workPartial'))
+  act(() => root.render(<AiWorkSteps lang="ko" steps={steps} isError />))
+  expect(container.querySelector('button')?.textContent).toContain(aiPanelText('ko', 'workFailed'))
 })
