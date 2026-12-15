@@ -52,6 +52,7 @@ import type { AiSettings, AiProviderId, AiSubscriptionUsage } from '@genoffice/a
 import { chatOnlyProviderSelected, localModelCapabilities } from '@genoffice/ai-provider/browser'
 import {
   AiComposer,
+  usePanelDocuments,
   AiQueueStrip,
   AI_QUEUE_LABELS,
   AiScopeQuote,
@@ -450,6 +451,7 @@ export function AiPanel({
   onSkillHandoff?: () => void
 }): ReactElement {
   const { lang, t } = useI18n()
+  const documents = usePanelDocuments(lang)
   const [chat, setChat] = useState<ChatEntry[]>([])
   /** a streamed write stopped early: the draft stays in the document until the user keeps or discards it */
   const [activePartial, setActivePartial] = useState<{ blocks: number } | null>(null)
@@ -460,7 +462,7 @@ export function AiPanel({
   const inlineQuestions = useAiInlineQuestions()
   const [busy, setBusy] = useState(false)
   /** messages queued while a reply runs; the pump re-runs them through send on settle */
-  const msgQueue = useChatRunQueue<{ skillUse: SkillUse }>({
+  const msgQueue = useChatRunQueue<{ skillUse: SkillUse; files: typeof documents.attachments }>({
     busy,
     submit: (text, meta) => {
       const loop = loopRef.current
@@ -470,7 +472,7 @@ export function AiPanel({
       if (!sendGateRef.current.admitQueued(() => msgQueueRef.current.setPaused(true))) return false
       // the queued message starts its own run: it gets its one card
       inlineQuestions.supersedeOpen()
-      return send(text, text, null, meta.skillUse)
+      return send(text, text, null, meta.skillUse, meta.files)
     },
   })
   const msgQueueRef = useRef(msgQueue)
@@ -575,13 +577,14 @@ export function AiPanel({
     displayText: string | undefined
     retryScope: AiScopeQuoteData | null | undefined
     skillUse: SkillUse
+    files: typeof documents.attachments
   }>({
     settings: aiSettings,
     statuses,
     store: MODEL_BRIDGE,
     holdOnCheckFailure: true,
     start: (held) => {
-      send(held.text, held.displayText, held.retryScope, held.skillUse)
+      send(held.text, held.displayText, held.retryScope, held.skillUse, held.files)
     },
     onNotConnected: () => refreshSubscriptionRef.current(),
     onSettingsSaved: applyAiSettings,
@@ -938,6 +941,7 @@ export function AiPanel({
           },
         }),
         // the chosen project folder: its context in the system prompt, project_* tools (app-run)
+        ...documents.skills,
         ...panelProjectSkill({ run: projectPanel.chat.run, lang: () => langRef.current }),
       ]),
       captureSnapshot: () => depsRef.current.getSnapshot(),
@@ -1154,6 +1158,7 @@ export function AiPanel({
   const resetConversation = (): void => {
     stop()
     abandonWriter()
+    documents.reset()
     msgQueue.clear()
     sendGate.reset()
     loopRef.current?.reset()
@@ -1248,6 +1253,7 @@ export function AiPanel({
     retryScope?: AiScopeQuoteData | null,
     /** the chosen skills: their text goes to the model, their chips onto the bubble */
     skillUse: SkillUse = NO_SKILL_USE,
+    files: typeof documents.attachments = [],
   ): boolean => {
     const instruction = text.trim()
     const loop = loopRef.current
@@ -1255,7 +1261,7 @@ export function AiPanel({
     // A request made during a status check or in front of the first-connection notice is
     // held and starts by itself once the way is clear; in front of "not connected" nothing
     // is kept. Either way nothing is sent now and the text stays with the caller.
-    if (!sendGate.admit({ text: instruction, displayText, retryScope, skillUse })) {
+    if (!sendGate.admit({ text: instruction, displayText, retryScope, skillUse, files })) {
       showWhatHoldsTheSend()
       return false
     }
@@ -1294,6 +1300,7 @@ export function AiPanel({
     ])
     setPrompt('')
     skillsRef.current.consume(skillUse)
+    documents.commit(files)
     lastSkillUseRef.current = skillUse
     skillTemplatesRef.current.noteRequest(displayText ?? text)
     setBusy(true)
@@ -1344,7 +1351,9 @@ export function AiPanel({
     const text = prompt.trim()
     if (!text) return
     inlineQuestions.supersedeOpen()
-    skills.withSkills(text, (skillUse) => send(text, undefined, undefined, skillUse))
+    skills.withSkills(text, (skillUse) =>
+      send(text, undefined, undefined, skillUse, documents.attachments),
+    )
   }
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
@@ -1355,7 +1364,7 @@ export function AiPanel({
   }
   const enqueueWith = (text: string, skillUse: SkillUse) => {
     skillsRef.current.consume(skillUse)
-    msgQueue.enqueue(text, { skillUse })
+    msgQueue.enqueue(text, { skillUse, files: documents.take() })
     setPrompt('')
     // a message sent while a card waits closes it: the run goes on without the answer
     // (and cannot ask again in this run)
@@ -1937,6 +1946,7 @@ export function AiPanel({
             would otherwise squeeze the footer controls in a narrow panel. */}
         <AiSubscriptionUsageLine usage={subscriptionUsage} lang={lang} />
         <AiComposer
+          docs={documents.docs}
           queueStrip={
             <AiQueueStrip
               items={msgQueue.queued}
@@ -1954,41 +1964,46 @@ export function AiPanel({
           value={prompt}
           busy={busy}
           header={
-            hasScopeSelection && (
-              <div className="ai-scope-row">
-                <span className="ai-scope-hint">
-                  <button
-                    className="ai-scope-label"
-                    onClick={() => setScopePreviewOpen((v) => !v)}
-                    aria-expanded={scopePreviewOpen}
-                    data-tip={t('aiScopeSelectionTip')}
-                  >
-                    {t('aiScopeSelection', { words: countWords(selectionText) })}
-                  </button>
-                  <button
-                    className="ai-scope-clear"
-                    onClick={clearScopeSelection}
-                    data-tip={t('aiScopeClearTitle')}
-                    aria-label={t('aiScopeClearTitle')}
-                  >
-                    <svg width="10" height="10" viewBox="0 0 16 16" aria-hidden>
-                      <path
-                        d="M4 4l8 8M12 4l-8 8"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                      />
-                    </svg>
-                  </button>
-                </span>
-                {scopePreviewOpen && (
-                  <div className="ai-scope-preview">
-                    {selectionText.length > 400 ? `${selectionText.slice(0, 400)}…` : selectionText}
-                  </div>
-                )}
-              </div>
-            )
+            <>
+              {documents.chips}
+              {hasScopeSelection && (
+                <div className="ai-scope-row">
+                  <span className="ai-scope-hint">
+                    <button
+                      className="ai-scope-label"
+                      onClick={() => setScopePreviewOpen((v) => !v)}
+                      aria-expanded={scopePreviewOpen}
+                      data-tip={t('aiScopeSelectionTip')}
+                    >
+                      {t('aiScopeSelection', { words: countWords(selectionText) })}
+                    </button>
+                    <button
+                      className="ai-scope-clear"
+                      onClick={clearScopeSelection}
+                      data-tip={t('aiScopeClearTitle')}
+                      aria-label={t('aiScopeClearTitle')}
+                    >
+                      <svg width="10" height="10" viewBox="0 0 16 16" aria-hidden>
+                        <path
+                          d="M4 4l8 8M12 4l-8 8"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                    </button>
+                  </span>
+                  {scopePreviewOpen && (
+                    <div className="ai-scope-preview">
+                      {selectionText.length > 400
+                        ? `${selectionText.slice(0, 400)}…`
+                        : selectionText}
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
           }
           placeholder={t('aiComposerPlaceholder')}
           hintIdle={t('aiHintIdle')}

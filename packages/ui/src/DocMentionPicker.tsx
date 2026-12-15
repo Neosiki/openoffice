@@ -44,6 +44,10 @@ export function DocMentionPicker({
   listId,
   items,
   active,
+  atLimit,
+  checkedCount,
+  isChecked,
+  onToggle,
   onPick,
   onHover,
 }: {
@@ -53,7 +57,11 @@ export function DocMentionPicker({
   /** highlighted row; `items.length` is the "Find more…" row */
   active: number
   /** a pickable row index; `items.length` is the "Find more…" row */
-  onPick: (index: number) => void
+  atLimit: boolean
+  checkedCount: number
+  isChecked: (path: string | null) => boolean
+  onToggle: (index: number) => void
+  onPick: (index: number | null) => void
   onHover: (index: number) => void
 }): React.JSX.Element {
   const moreIndex = items.length
@@ -67,6 +75,7 @@ export function DocMentionPicker({
     <div
       className="ai-doc-mention-picker"
       role="listbox"
+      aria-multiselectable="true"
       id={listId}
       aria-label={docMentionText(lang, 'listLabel')}
       // keep the caret in the input while a row is clicked
@@ -86,7 +95,8 @@ export function DocMentionPicker({
                 {label}
               </div>
               {run.rows.map(({ item, index }) => {
-                const pickable = isDocMentionPickable(item)
+                const selected = isChecked(item.path)
+                const pickable = isDocMentionPickable(item) && (selected || !atLimit)
                 const reason =
                   item.state === 'modified'
                     ? docMentionText(lang, 'reasonModified')
@@ -98,7 +108,8 @@ export function DocMentionPicker({
                     key={`${item.path ?? item.name}-${index}`}
                     id={docMentionOptionId(listId, index)}
                     role="option"
-                    aria-selected={index === active}
+                    aria-selected={selected}
+                    aria-keyshortcuts="Tab"
                     aria-disabled={pickable ? undefined : true}
                     className={`ai-doc-mention-row${index === active ? ' is-active' : ''}${
                       pickable ? '' : ' is-disabled'
@@ -111,6 +122,14 @@ export function DocMentionPicker({
                       if (pickable) onPick(index)
                     }}
                   >
+                    <span
+                      className="ai-doc-mention-check"
+                      aria-hidden="true"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        if (pickable) onToggle(index)
+                      }}
+                    />
                     <span className="ai-doc-mention-name" dir="auto">
                       {item.name}
                     </span>
@@ -130,14 +149,20 @@ export function DocMentionPicker({
       <div
         id={docMentionOptionId(listId, moreIndex)}
         role="option"
-        aria-selected={active === moreIndex}
+        aria-selected={false}
         className={`ai-doc-mention-row ai-doc-mention-more${
           active === moreIndex ? ' is-active' : ''
         }`}
         onMouseEnter={() => onHover(moreIndex)}
-        onClick={() => onPick(moreIndex)}
+        onClick={() => onPick(checkedCount ? null : moreIndex)}
       >
-        {docMentionText(lang, 'more')}
+        {checkedCount ? (
+          <strong aria-live="polite">
+            {docMentionText(lang, 'attach', { n: checkedCount })} ↵
+          </strong>
+        ) : (
+          docMentionText(lang, 'more')
+        )}
       </div>
     </div>
   )

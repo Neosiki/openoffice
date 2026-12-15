@@ -198,6 +198,8 @@ import {
 } from '@genoffice/file-parse'
 import { createDocList } from './doc-picker/doc-list'
 import { resolveDocAsker } from './doc-picker/doc-asker'
+import { DOC_READ_CHANNEL } from '@genoffice/electron-utils/doc-attach-channels'
+import { readDocument } from './doc-picker/read-document'
 import { createDocPicker } from './doc-picker/doc-picker-window'
 import { createConnectorPicker } from './connector-picker/picker-window'
 import { handleDroppedFiles, type DroppedFilesDeps } from './dropped-files'
@@ -11652,6 +11654,9 @@ app.whenReady().then(async () => {
   // documents it already knows, and the shell hands back the paths it ticked.
   // One window at a time, over the window that asked. The same list, built for
   // the asking editor, answers the AI panel's `@` list.
+  ipcMain.handle(DOC_READ_CHANNEL, (event, path: unknown, offset: unknown) =>
+    readDocument(event.sender.id, path, offset),
+  )
   createDocPicker({
     askerFor: (wcId) =>
       resolveDocAsker(wcId, {

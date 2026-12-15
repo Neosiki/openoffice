@@ -38,6 +38,7 @@ import {
   AiBlockedNotice,
   AiChangesCard,
   AiComposer,
+  usePanelDocuments,
   AiConnectPrompt,
   AiFirstConnectionNotice,
   AiInputTruncatedNotice,
@@ -326,14 +327,18 @@ export function AiPanel({
   onSkillHandoff?: () => void
 }): ReactElement {
   const { lang, t } = useI18n()
+  const documents = usePanelDocuments(lang)
   const [chat, setChat] = useState<ChatEntry[]>([])
   const [prompt, setPrompt] = useState('')
   const inlineQuestions = useAiInlineQuestions()
   const [attachedMemos, setAttachedMemos] = useState<ReviewMemoItem[]>([])
   const [busy, setBusy] = useState(false)
   /** messages queued while a reply runs; the pump re-runs them through send on settle */
-  const msgQueueRef = useRef<ChatRunQueue<{ skillUse: SkillUse }> | null>(null)
-  const msgQueue = useChatRunQueue<{ skillUse: SkillUse }>({
+  const msgQueueRef = useRef<ChatRunQueue<{
+    skillUse: SkillUse
+    files: typeof documents.attachments
+  }> | null>(null)
+  const msgQueue = useChatRunQueue<{ skillUse: SkillUse; files: typeof documents.attachments }>({
     busy,
     submit: (text, meta) => {
       const loop = loopRef.current
@@ -343,7 +348,7 @@ export function AiPanel({
       if (!sendGate.admitQueued(() => msgQueueRef.current?.setPaused(true))) return false
       // the queued message starts its own run: it gets its one card
       inlineQuestions.supersedeOpen()
-      send(text, null, meta.skillUse)
+      send(text, null, meta.skillUse, meta.files)
       return true
     },
   })
@@ -678,12 +683,13 @@ export function AiPanel({
     text: string
     scope: AiScopeQuoteData | null | undefined
     skillUse: SkillUse
+    files: typeof documents.attachments
   }>({
     settings: aiSettings,
     statuses: connection.statuses,
     store: MODEL_BRIDGE,
     holdOnCheckFailure: true,
-    start: (held) => send(held.text, held.scope, held.skillUse),
+    start: (held) => send(held.text, held.scope, held.skillUse, held.files),
     acknowledgeNoticeExtra: (latest) => ({
       ...latest,
       pdfSendNoticeSeen: PDF_SEND_NOTICE_VERSION,
@@ -880,6 +886,7 @@ export function AiPanel({
           },
         }),
         // the chosen project folder: its context in the system prompt, project_* tools (app-run)
+        ...documents.skills,
         ...panelProjectSkill({ run: projectPanel.chat.run, lang: () => langRef.current }),
       ]),
       systemSuffix: () => aiLangDirective(langRef.current),
@@ -1038,12 +1045,13 @@ export function AiPanel({
     retryScope?: AiScopeQuoteData | null,
     /** the chosen skills: their text goes to the model, their chips onto the bubble */
     skillUse: SkillUse = NO_SKILL_USE,
+    files: typeof documents.attachments = [],
   ): void => {
     const instruction = text.trim()
     const loop = loopRef.current
     if (!instruction || !loop || loop.busy) return
     stickToBottomRef.current = true
-    if (!sendGate.admit({ text: instruction, scope: retryScope, skillUse })) {
+    if (!sendGate.admit({ text: instruction, scope: retryScope, skillUse, files })) {
       // nothing is sent: the request stays in the composer while the panel shows what
       // is missing (a connection) or what must be read first (the first-connection notice).
       // A request held for the status check or the notice starts by itself once the way is clear.
@@ -1070,6 +1078,7 @@ export function AiPanel({
     ])
     setPrompt('')
     skillsRef.current.consume(skillUse)
+    documents.commit(files)
     lastSkillUseRef.current = skillUse
     skillTemplatesRef.current.noteRequest(text)
     setBusy(true)
@@ -1128,6 +1137,7 @@ export function AiPanel({
     loopRef.current?.reset()
     // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
     windowMcpState()?.newConversation()
+    documents.reset()
     msgQueue.clear()
     sendGate.reset()
     setBusy(false)
@@ -1188,7 +1198,9 @@ export function AiPanel({
     const memoBlock = buildMemoBatchPromptSection(attachedMemos)
     const composed = memoBlock ? (text ? `${memoBlock}\n\n${text}` : memoBlock) : text
     if (attachedMemos.length > 0) setAttachedMemos([])
-    skills.withSkills(composed, (skillUse) => send(composed, undefined, skillUse))
+    skills.withSkills(composed, (skillUse) =>
+      send(composed, undefined, skillUse, documents.attachments),
+    )
   }
 
   /** Enter while a reply runs: the draft joins the queue above the composer */
@@ -1199,7 +1211,7 @@ export function AiPanel({
   }
   const enqueueWith = (text: string, skillUse: SkillUse) => {
     skillsRef.current.consume(skillUse)
-    msgQueue.enqueue(text, { skillUse })
+    msgQueue.enqueue(text, { skillUse, files: documents.take() })
     setPrompt('')
     // a message sent while a card waits closes it: the run goes on without the answer
     // (and cannot ask again in this run)
@@ -1643,6 +1655,7 @@ export function AiPanel({
           lang={lang}
         />
         <AiComposer
+          docs={documents.docs}
           queueStrip={
             <AiQueueStrip
               items={msgQueue.queued}
@@ -1660,79 +1673,82 @@ export function AiPanel({
           value={prompt}
           busy={busy}
           header={
-            (hasScopeSelection || attachedMemos.length > 0) && (
-              <>
-                {attachedMemos.length > 0 && (
-                  <div className="ai-review-memo-chips">
-                    {attachedMemos.map((memo) => (
-                      <span key={memo.id} className="ai-review-memo-chip">
-                        <span>
-                          {memo.location} · {memo.excerpt.slice(0, 32)}
+            <>
+              {documents.chips}
+              {(hasScopeSelection || attachedMemos.length > 0) && (
+                <>
+                  {attachedMemos.length > 0 && (
+                    <div className="ai-review-memo-chips">
+                      {attachedMemos.map((memo) => (
+                        <span key={memo.id} className="ai-review-memo-chip">
+                          <span>
+                            {memo.location} · {memo.excerpt.slice(0, 32)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAttachedMemos((prev) => prev.filter((m) => m.id !== memo.id))
+                            }
+                            aria-label="Remove memo"
+                          >
+                            ×
+                          </button>
                         </span>
+                      ))}
+                    </div>
+                  )}
+                  {hasScopeSelection && (
+                    <div className="ai-scope-row">
+                      <span className="ai-scope-hint">
                         <button
-                          type="button"
-                          onClick={() =>
-                            setAttachedMemos((prev) => prev.filter((m) => m.id !== memo.id))
-                          }
-                          aria-label="Remove memo"
+                          className="ai-scope-label"
+                          onClick={() => setScopePreviewOpen((v) => !v)}
+                          aria-expanded={scopePreviewOpen}
+                          data-tip={t('aiScopeSelectionTip')}
                         >
-                          ×
+                          {scopeLabel(scopeSel!, countWords(scopeSel!.text))}
+                        </button>
+                        <button
+                          className="ai-scope-clear"
+                          onClick={() => {
+                            setScopePreviewOpen(false)
+                            onClearSelection?.()
+                          }}
+                          data-tip={t('aiScopeClearTitle')}
+                          aria-label={t('aiScopeClearTitle')}
+                        >
+                          <svg width="10" height="10" viewBox="0 0 16 16" aria-hidden>
+                            <path
+                              d="M4 4l8 8M12 4l-8 8"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                              strokeLinecap="round"
+                            />
+                          </svg>
                         </button>
                       </span>
-                    ))}
-                  </div>
-                )}
-                {hasScopeSelection && (
-                  <div className="ai-scope-row">
-                    <span className="ai-scope-hint">
-                      <button
-                        className="ai-scope-label"
-                        onClick={() => setScopePreviewOpen((v) => !v)}
-                        aria-expanded={scopePreviewOpen}
-                        data-tip={t('aiScopeSelectionTip')}
-                      >
-                        {scopeLabel(scopeSel!, countWords(scopeSel!.text))}
-                      </button>
-                      <button
-                        className="ai-scope-clear"
-                        onClick={() => {
-                          setScopePreviewOpen(false)
-                          onClearSelection?.()
-                        }}
-                        data-tip={t('aiScopeClearTitle')}
-                        aria-label={t('aiScopeClearTitle')}
-                      >
-                        <svg width="10" height="10" viewBox="0 0 16 16" aria-hidden>
-                          <path
-                            d="M4 4l8 8M12 4l-8 8"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.8"
-                            strokeLinecap="round"
-                          />
-                        </svg>
-                      </button>
-                    </span>
-                    {scopePreviewOpen && (
-                      <div className="ai-scope-preview">
-                        {scopeSel!.text.length > 400
-                          ? `${scopeSel!.text.slice(0, 400)}…`
-                          : scopeSel!.text}
-                        {scopeSel!.followUp && (
-                          <div className="ai-scope-followup" dir="auto">
-                            <strong>{scopeSel!.followUp.heading}</strong>
-                            <br />
-                            {scopeSel!.followUp.answer.length > 400
-                              ? `${scopeSel!.followUp.answer.slice(0, 400)}…`
-                              : scopeSel!.followUp.answer}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </>
-            )
+                      {scopePreviewOpen && (
+                        <div className="ai-scope-preview">
+                          {scopeSel!.text.length > 400
+                            ? `${scopeSel!.text.slice(0, 400)}…`
+                            : scopeSel!.text}
+                          {scopeSel!.followUp && (
+                            <div className="ai-scope-followup" dir="auto">
+                              <strong>{scopeSel!.followUp.heading}</strong>
+                              <br />
+                              {scopeSel!.followUp.answer.length > 400
+                                ? `${scopeSel!.followUp.answer.slice(0, 400)}…`
+                                : scopeSel!.followUp.answer}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </>
           }
           placeholder={t('aiComposerPlaceholder')}
           hintIdle={t('aiHintIdle')}

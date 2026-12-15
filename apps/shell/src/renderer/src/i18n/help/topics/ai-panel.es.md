@@ -34,7 +34,7 @@ En el panel de IA de los editores Docs, Sheets, Slides, Hangul, HTML y mapas men
 - **Adjuntar desde documentos de GenOffice**: este botón, junto al botón de adjuntar, abre la misma lista en una ventana donde puedes marcar varios documentos y adjuntarlos de una vez.
 - Los documentos con cambios sin guardar y los documentos nuevos que nunca se guardaron aparecen atenuados y no se pueden elegir. Guárdalos y vuelve a elegirlos: la IA lee el archivo guardado.
 - Si dos documentos se llaman igual pero están en carpetas distintas, se añade el nombre de la carpeta inmediatamente superior, como en `@plan.docx(2.º trimestre)`, y ese nombre de carpeta también se le pasa a la IA.
-- Los editores de PDF y Markdown todavía no tienen adjuntos, así que ninguna de las dos formas está disponible allí.
+- En cualquier editor, escribe `@` una vez y selecciona hasta 20 documentos con las casillas o Tab. Pulsa Enter para adjuntarlos o Esc para cancelar.
 
 ## Proyectos
 

@@ -34,7 +34,7 @@ No painel de IA dos editores Docs, Sheets, Slides, Hangul, HTML e mapa mental, v
 - **Anexar de documentos do GenOffice**: este botão, ao lado do botão de anexo, abre a mesma lista em uma janela, onde você pode marcar vários documentos e anexá-los de uma vez.
 - Documentos com alterações não salvas e documentos novos que nunca foram salvos aparecem esmaecidos e não podem ser escolhidos. Salve-os e escolha de novo: a IA lê o arquivo salvo.
 - Quando dois documentos têm o mesmo nome, mas estão em pastas diferentes, o nome da pasta logo acima é acrescentado, como em `@plano.docx(2º semestre)`, e esse nome de pasta também é passado à IA.
-- Os editores de PDF e Markdown ainda não têm anexos, então nenhuma das duas formas está disponível neles.
+- Em qualquer editor, digite `@` uma vez e selecione até 20 documentos com as caixas de seleção ou Tab. Pressione Enter para anexar ou Esc para cancelar.
 
 ## Projetos
 
