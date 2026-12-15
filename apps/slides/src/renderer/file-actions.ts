@@ -7,6 +7,7 @@ import type { RenderSlide } from '@genoffice/pptx-render'
 import type { ExportPdfLink } from '../shared/ipc'
 import { baseName } from '../shared/base-name'
 import type { ActionCtx } from './action-context'
+import { flushActiveEdit } from './active-edit'
 import { collectExportPdfLinks } from './export-links'
 import { renderSlidesToPdfPages } from './export-pages'
 import { renderSlidesToImageBase64 } from './export-render'
@@ -14,19 +15,7 @@ import { projectPanelText } from '@genoffice/ui'
 import { getLang, t } from './i18n/locale'
 import { showToast } from './components/toast-bus'
 
-/**
- * If a text box/table is still being edited on ⌘S/close-save, blur first so the
- * overlay commits (blur→commitEdit), and save only after the commit lands —
- * otherwise we save pre-edit content and get a dirty-close prompt again.
- */
-export async function flushActiveEdit(ctx: ActionCtx): Promise<void> {
-  const active = document.activeElement as HTMLElement | null
-  if (!active?.isContentEditable) return
-  active.blur()
-  for (let i = 0; i < 40 && ctx.editingActiveRef.current; i++) {
-    await new Promise((r) => setTimeout(r, 50))
-  }
-}
+export { flushActiveEdit }
 
 /**
  * After save, the main process reopens the file with all-new element ids: swap

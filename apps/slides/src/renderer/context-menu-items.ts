@@ -18,6 +18,7 @@ import * as pictureEditActions from './picture-edit-actions'
 import * as redactActions from './redact-actions'
 import * as styleActions from './style-actions'
 import * as tableActions from './table-actions'
+import { flushActiveEdit } from './active-edit'
 import { isCellSelected, tableMergeRangePlan } from './table-selection'
 import { TABLE_SHADING_COLORS } from './components/table-shading-colors'
 import { saveDefaultShapeStyle, shapeStyleOf } from './default-shape'
@@ -240,6 +241,16 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
         onClick: native('paste'),
       },
       null,
+      // The cell text being typed is committed first; the row or column then changes around it
+      ...(ctx.editingCell
+        ? [
+            ...rowColumnItems(ctx, ctx.editingCell.sourceId, ctx.editingCell, (change) => {
+              restoreEditSelection()
+              void flushActiveEdit(ctx).then(change)
+            }),
+            null,
+          ]
+        : []),
       { label: t('ribbonBold'), hint: '⌘B', onClick: onSel(() => styleActions.onFormat('bold')) },
       {
         label: t('ribbonItalic'),
@@ -313,38 +324,7 @@ export function buildCtxItems(ctx: ActionCtx): Array<CtxItem | null> {
     multiCells && tblNode ? tableMergeRangePlan(tblNode, tableCellsTarget) : null
   const tableItems: Array<CtxItem | null> = cell
     ? [
-        {
-          label: t('appCtxInsertRowAbove'),
-          onClick: () =>
-            void tableActions.tableStructureOp(ctx, ctxMenu.targetId, 'insert-row', cell.row, true),
-        },
-        {
-          label: t('appCtxInsertRowBelow'),
-          onClick: () =>
-            void tableActions.tableStructureOp(ctx, ctxMenu.targetId, 'insert-row', cell.row),
-        },
-        {
-          label: t('appCtxInsertColLeft'),
-          onClick: () =>
-            void tableActions.tableStructureOp(ctx, ctxMenu.targetId, 'insert-col', cell.col, true),
-        },
-        {
-          label: t('appCtxInsertColRight'),
-          onClick: () =>
-            void tableActions.tableStructureOp(ctx, ctxMenu.targetId, 'insert-col', cell.col),
-        },
-        {
-          label: t('appCtxDeleteRow'),
-          danger: true,
-          onClick: () =>
-            void tableActions.tableStructureOp(ctx, ctxMenu.targetId, 'delete-row', cell.row),
-        },
-        {
-          label: t('appCtxDeleteCol'),
-          danger: true,
-          onClick: () =>
-            void tableActions.tableStructureOp(ctx, ctxMenu.targetId, 'delete-col', cell.col),
-        },
+        ...rowColumnItems(ctx, ctxMenu.targetId, cell),
         null,
         ...(multiCells
           ? [
@@ -731,4 +711,29 @@ function nodeTypeName(node: { type: string } | undefined): string {
     default:
       return t('paneFormatShape')
   }
+}
+
+/** Insert or delete a row or column at `cell`; `run` lets a cell under edit commit first. */
+function rowColumnItems(
+  ctx: ActionCtx,
+  sourceId: string,
+  cell: { row: number; col: number },
+  run: (change: () => void) => void = (change) => change(),
+): CtxItem[] {
+  const op =
+    (
+      kind: 'insert-row' | 'insert-col' | 'delete-row' | 'delete-col',
+      index: number,
+      before?: boolean,
+    ) =>
+    () =>
+      run(() => void tableActions.tableStructureOp(ctx, sourceId, kind, index, before))
+  return [
+    { label: t('appCtxInsertRowAbove'), onClick: op('insert-row', cell.row, true) },
+    { label: t('appCtxInsertRowBelow'), onClick: op('insert-row', cell.row) },
+    { label: t('appCtxInsertColLeft'), onClick: op('insert-col', cell.col, true) },
+    { label: t('appCtxInsertColRight'), onClick: op('insert-col', cell.col) },
+    { label: t('appCtxDeleteRow'), danger: true, onClick: op('delete-row', cell.row) },
+    { label: t('appCtxDeleteCol'), danger: true, onClick: op('delete-col', cell.col) },
+  ]
 }
