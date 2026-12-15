@@ -952,6 +952,7 @@ describe('the studio source the build fetched', () => {
     'src/engine/input-handler-picture.ts',
     'src/engine/input-handler-text.ts',
     'src/engine/input-handler-table.ts',
+    'src/engine/picture-hit-policy.ts',
     'src/command/dispatcher.ts',
     'src/command/commands/edit.ts',
     'src/command/commands/format.ts',

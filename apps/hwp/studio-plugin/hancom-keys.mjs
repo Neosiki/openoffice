@@ -1276,6 +1276,62 @@ export function letterOf(e) {
   return JAMO[e.key] ?? null
 }
 
+/**
+ * Keep the IME's syllable when the desktop textarea presents only its vowel. Never
+ * infer a missing consonant from an earlier key. The 21 modern medial vowels
+ * start at U+314F, in the same order as the 28-final groups in each syllable.
+ */
+export function desktopHangulText(ih, value, data) {
+  if (!ih.isComposing || !ih.compositionAnchor || ih._isIOS || value === data) return value
+  if (
+    value?.length !== 1 ||
+    data?.length !== 1 ||
+    !/^(Mac|Win32$)/.test(globalThis.navigator?.platform)
+  ) {
+    return value
+  }
+  const syllable = data.charCodeAt(0) - 0xac00
+  if (syllable < 0 || syllable >= 11172) return value
+  return value.charCodeAt(0) === 0x314f + (Math.floor(syllable / 28) % 21) ? data : value
+}
+
+// Windows may repeat the last update before compositionend. The latter must
+// still run to record undo, even when there is no new text to lay out.
+export function isRepeatedWindowsHangul(ih, event, text) {
+  const anchor = ih.compositionAnchor
+  if (
+    !anchor ||
+    !ih.isComposing ||
+    ih.compositionLength !== 1 ||
+    text !== ih._lastCompositionText ||
+    text !== ih.textarea.value ||
+    event?.inputType !== 'insertCompositionText' ||
+    !event.isComposing ||
+    event.data !== text ||
+    globalThis.navigator?.platform !== 'Win32' ||
+    !/^[가-힣]$/.test(text) ||
+    !ih.insertMode ||
+    ih.pendingCharShape ||
+    ih.compositionBodyLogical ||
+    ih.cursor.hasSelection() ||
+    ih.cursor.isInHeaderFooter() ||
+    ih.cursor.isInFootnote() ||
+    ih.cursor.isInTextBox()
+  )
+    return false
+
+  const pos = ih.cursor.getPosition()
+  const end = { ...anchor, charOffset: anchor.charOffset + 1 }
+  const samePosition =
+    anchor.parentParaIndex !== undefined
+      ? sameExactCellPosition(end, pos)
+      : pos.parentParaIndex === undefined &&
+        pos.sectionIndex === end.sectionIndex &&
+        pos.paragraphIndex === end.paragraphIndex &&
+        pos.charOffset === end.charOffset
+  return samePosition && ih.getTextAt(anchor, 1) === text
+}
+
 /** A blank that Hangul counts as an opening quote's neighbour: space, tab, no-break space. */
 const QUOTE_OPENS_AFTER = /^\s$/
 

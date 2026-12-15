@@ -101,6 +101,10 @@
  *   goes through studio-plugin/hancom-keys.mjs (quickCorrectTyped) before the editor puts it
  *   in the document, so what is pasted, dropped or still composing is left alone.
  *
+ * studio-desktop-hangul-events (with studio-quick-correct)
+ *   Use a matching syllable supplied by the Mac or Windows Korean IME during input
+ *   or at commit. Skip an unchanged Windows update without skipping compositionend.
+ *
  * studio-ios-input-text, studio-ios-input-keys, studio-ios-input-caret
  *   Typing on iOS (iPhone and iPad page view) repeated text: Backspace was taken by the studio
  *   while the hidden div kept the character, composition events re-inserted the div's whole
@@ -1336,13 +1340,79 @@ const PATCHES = {
         find: "import { showConfirm } from '@/ui/confirm-dialog';",
         replace:
           "import { showConfirm } from '@/ui/confirm-dialog';\n" +
-          `import { quickCorrectTyped } from '${HANCOM_KEYS_MODULE}';`,
+          `import { desktopHangulText, isRepeatedWindowsHangul, quickCorrectTyped } from '${HANCOM_KEYS_MODULE}';`,
+      },
+      {
+        find: 'export function onInput(this: any, e?: InputEvent): void {',
+        replace: 'export function onInput(this: any, e?: InputEvent, committed?: string): void {',
       },
       // the typed character, before the editor decides what to do with it
       {
         find: '  const text = normalizeTextNewlines(this.textarea.value);',
+        replace: [
+          "  const data = e?.inputType === 'insertCompositionText' ? e.data : null;",
+          '  const inputValue = committed ?? desktopHangulText(this, this.textarea.value, data);',
+          '  const text = normalizeTextNewlines(quickCorrectTyped(this, inputValue, e?.inputType));',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    if (!this.canInsertTextInFormMode?.(anchor)) {',
+          "      this.textarea.value = '';",
+          '      return;',
+          '    }',
+          '    this.resetRawTextMutationEffects();',
+        ].join('\n'),
+        replace: [
+          '    if (!this.canInsertTextInFormMode?.(anchor)) {',
+          "      this.textarea.value = '';",
+          '      return;',
+          '    }',
+          '    if (isRepeatedWindowsHangul(this, e, text)) return;',
+          '    this.resetRawTextMutationEffects();',
+        ].join('\n'),
+      },
+      {
+        find: 'export function onCompositionEnd(this: any): void {',
+        replace: 'export function onCompositionEnd(this: any, event?: CompositionEvent): void {',
+      },
+      {
+        find: '  const anchor = this.compositionAnchor;',
+        replace: [
+          '  if (this.compositionLength === 1) {',
+          '    const last = this._lastCompositionText;',
+          '    const committed = desktopHangulText(this, last, event?.data);',
+          '    if (committed !== last) onInput.call(this, undefined, committed);',
+          '  }',
+          '  const anchor = this.compositionAnchor;',
+        ].join('\n'),
+      },
+    ],
+  },
+  'studio-desktop-hangul-events': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
+    edits: [
+      {
+        find: "import { isBodyControl } from './picture-hit-policy';",
+        replace: [
+          "import { isBodyControl } from './picture-hit-policy';",
+          `import { desktopHangulText } from '${HANCOM_KEYS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          '  private onCompositionEnd(): void {',
+          '    _text.onCompositionEnd.call(this);',
+        ].join('\n'),
+        replace: [
+          '  private onCompositionEnd(event?: CompositionEvent): void {',
+          '    _text.onCompositionEnd.call(this, event);',
+        ].join('\n'),
+      },
+      {
+        find: "            const text = this.textarea.value || '';",
         replace:
-          '  const text = normalizeTextNewlines(quickCorrectTyped(this, this.textarea.value, e?.inputType));',
+          "            const text = desktopHangulText(this, this.textarea.value || '', this._lastCompositionText);",
       },
     ],
   },
@@ -2252,6 +2322,55 @@ const PATCHES = {
         find: "    }).catch(error => console.warn('[LocalFonts] View refresh failed:', error));",
         replace:
           "    }).catch(error => console.warn('[LocalFonts] View refresh failed:', error)));",
+      },
+    ],
+  },
+  // Reuse the original normalization only for the synchronous PC catalog pass.
+  // The next microtask drops the names before they can accumulate across edits.
+  'studio-font-alias-cache': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]core[\\/]local-fonts\.ts$/,
+    edits: [
+      {
+        find: [
+          'function normalizeFontAlias(value: unknown): string {',
+          "  if (typeof value !== 'string') return '';",
+          '  return value',
+        ].join('\n'),
+        replace: [
+          'let ieumFontAliases: Map<string, string> | undefined;',
+          'function normalizeFontAlias(value: unknown): string {',
+          "  if (typeof value !== 'string') return '';",
+          '  const cached = ieumFontAliases?.get(value);',
+          '  if (cached !== undefined) return cached;',
+          '  const alias = value',
+        ].join('\n'),
+      },
+      {
+        find: "    .toLocaleLowerCase('en-US');",
+        replace: [
+          "    .toLocaleLowerCase('en-US');",
+          '  if (ieumFontAliases && ieumFontAliases.size < 8192 && value.length <= 256) {',
+          '    ieumFontAliases.set(value, alias);',
+          '  }',
+          '  return alias;',
+        ].join('\n'),
+      },
+      {
+        find: '  const families = normalizeFontNames([fontData.family, ...sfntNames.families]);',
+        replace: [
+          "  if (!ieumFontAliases && detectionSource === 'local-font-access' && !isMobileStudioHostForFontProbe()) {",
+          '    ieumFontAliases = new Map();',
+          '    queueMicrotask(() => { ieumFontAliases = undefined; });',
+          '  }',
+          '  const families = normalizeFontNames([fontData.family, ...sfntNames.families]);',
+        ].join('\n'),
+      },
+      {
+        find: '  const lookup = buildLocalFontLookup(records);',
+        replace: [
+          '  if (!candidateFamilies.length) return [];',
+          '  const lookup = buildLocalFontLookup(records);',
+        ].join('\n'),
       },
     ],
   },
@@ -4367,6 +4486,7 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-style-move-bridge',
   'studio-para-level-kept',
   'studio-quick-correct',
+  'studio-desktop-hangul-events',
   'studio-ios-input-text',
   'studio-ios-input-keys',
   'studio-ios-input-caret',
@@ -4393,6 +4513,7 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-submode-symbols',
   'studio-pc-fonts',
   'studio-font-file-reads',
+  'studio-font-alias-cache',
   'studio-missing-font-marks',
   'studio-equation-fonts',
   'studio-equation-fonts-subst',
