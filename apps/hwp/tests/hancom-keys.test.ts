@@ -20,6 +20,7 @@ import {
   hancomRowDragUpdates,
   hancomTableObjectKey,
   letterOf,
+  macHangulText,
   MAIN_PROCESS_KEYS,
   quickCorrectTyped,
   resizeRowColumnBlock,
@@ -29,6 +30,52 @@ import {
 } from '../studio-plugin/hancom-keys.mjs'
 
 type Key = Partial<KeyboardEvent> & { preventDefault: () => void }
+
+describe('macOS Korean composition', () => {
+  const composing = { isComposing: true, compositionAnchor: {} }
+
+  it('uses only a complete syllable whose medial matches the isolated vowel', () => {
+    vi.stubGlobal('navigator', { platform: 'MacIntel' })
+    try {
+      for (const [value, data] of [
+        ['ㅏ', '하'],
+        ['ㅔ', '세'],
+        ['ㅛ', '요'],
+        ['ㅘ', '광'],
+      ]) {
+        expect(macHangulText(composing, value, data)).toBe(data)
+      }
+      for (const [value, data] of [
+        ['ㅏ', 'ㅏ'],
+        ['ㅏ', '세'],
+        ['ㅏ', '하나'],
+        ['ㅏ', ''],
+        ['ㅏ', null],
+        ['하', '가'],
+        ['ㅏㅏ', '하'],
+        ['ㅎ', '하'],
+        ['', '하'],
+        ['a', '하'],
+      ]) {
+        expect(macHangulText(composing, value, data)).toBe(value)
+      }
+      expect(macHangulText({ ...composing, _isIOS: true }, 'ㅏ', '하')).toBe('ㅏ')
+      expect(macHangulText({ ...composing, isComposing: false }, 'ㅏ', '하')).toBe('ㅏ')
+      expect(macHangulText({ ...composing, compositionAnchor: null }, 'ㅏ', '하')).toBe('ㅏ')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each(['Win32', 'Linux x86_64'])('leaves %s composition alone', (platform) => {
+    vi.stubGlobal('navigator', { platform })
+    try {
+      expect(macHangulText(composing, 'ㅏ', '하')).toBe('ㅏ')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
 
 const key = (init: Partial<KeyboardEvent>): Key => ({
   key: '',

@@ -101,6 +101,10 @@
  *   goes through studio-plugin/hancom-keys.mjs (quickCorrectTyped) before the editor puts it
  *   in the document, so what is pasted, dropped or still composing is left alone.
  *
+ * studio-mac-hangul-events (with studio-quick-correct)
+ *   Use a matching Korean syllable supplied by the Mac IME during composition or at
+ *   commit, before the studio records its undo command. Keep the overlay in sync.
+ *
  * studio-ios-input-text, studio-ios-input-keys, studio-ios-input-caret
  *   Typing on iOS (iPhone and iPad page view) repeated text: Backspace was taken by the studio
  *   while the hidden div kept the character, composition events re-inserted the div's whole
@@ -1336,13 +1340,62 @@ const PATCHES = {
         find: "import { showConfirm } from '@/ui/confirm-dialog';",
         replace:
           "import { showConfirm } from '@/ui/confirm-dialog';\n" +
-          `import { quickCorrectTyped } from '${HANCOM_KEYS_MODULE}';`,
+          `import { macHangulText, quickCorrectTyped } from '${HANCOM_KEYS_MODULE}';`,
+      },
+      {
+        find: 'export function onInput(this: any, e?: InputEvent): void {',
+        replace: 'export function onInput(this: any, e?: InputEvent, committed?: string): void {',
       },
       // the typed character, before the editor decides what to do with it
       {
         find: '  const text = normalizeTextNewlines(this.textarea.value);',
+        replace: [
+          "  const data = e?.inputType === 'insertCompositionText' ? e.data : null;",
+          '  const inputValue = committed ?? macHangulText(this, this.textarea.value, data);',
+          '  const text = normalizeTextNewlines(quickCorrectTyped(this, inputValue, e?.inputType));',
+        ].join('\n'),
+      },
+      {
+        find: 'export function onCompositionEnd(this: any): void {',
+        replace: 'export function onCompositionEnd(this: any, event?: CompositionEvent): void {',
+      },
+      {
+        find: '  const anchor = this.compositionAnchor;',
+        replace: [
+          '  if (this.compositionLength === 1) {',
+          '    const last = this._lastCompositionText;',
+          '    const committed = macHangulText(this, last, event?.data);',
+          '    if (committed !== last) onInput.call(this, undefined, committed);',
+          '  }',
+          '  const anchor = this.compositionAnchor;',
+        ].join('\n'),
+      },
+    ],
+  },
+  'studio-mac-hangul-events': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
+    edits: [
+      {
+        find: "import { isBodyControl } from './picture-hit-policy';",
+        replace: [
+          "import { isBodyControl } from './picture-hit-policy';",
+          `import { macHangulText } from '${HANCOM_KEYS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          '  private onCompositionEnd(): void {',
+          '    _text.onCompositionEnd.call(this);',
+        ].join('\n'),
+        replace: [
+          '  private onCompositionEnd(event?: CompositionEvent): void {',
+          '    _text.onCompositionEnd.call(this, event);',
+        ].join('\n'),
+      },
+      {
+        find: "            const text = this.textarea.value || '';",
         replace:
-          '  const text = normalizeTextNewlines(quickCorrectTyped(this, this.textarea.value, e?.inputType));',
+          "            const text = macHangulText(this, this.textarea.value || '', this._lastCompositionText);",
       },
     ],
   },
@@ -4367,6 +4420,7 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-style-move-bridge',
   'studio-para-level-kept',
   'studio-quick-correct',
+  'studio-mac-hangul-events',
   'studio-ios-input-text',
   'studio-ios-input-keys',
   'studio-ios-input-caret',

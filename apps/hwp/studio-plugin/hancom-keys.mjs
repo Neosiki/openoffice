@@ -1276,6 +1276,21 @@ export function letterOf(e) {
   return JAMO[e.key] ?? null
 }
 
+/**
+ * Keep the IME's syllable when the Mac textarea presents only its vowel. Never
+ * infer a missing consonant from an earlier key. The 21 modern medial vowels
+ * start at U+314F, in the same order as the 28-final groups in each syllable.
+ */
+export function macHangulText(ih, value, data) {
+  if (!ih.isComposing || !ih.compositionAnchor || ih._isIOS || value === data) return value
+  if (value?.length !== 1 || data?.length !== 1 || !/^Mac/.test(globalThis.navigator?.platform)) {
+    return value
+  }
+  const syllable = data.charCodeAt(0) - 0xac00
+  if (syllable < 0 || syllable >= 11172) return value
+  return value.charCodeAt(0) === 0x314f + (Math.floor(syllable / 28) % 21) ? data : value
+}
+
 /** A blank that Hangul counts as an opening quote's neighbour: space, tab, no-break space. */
 const QUOTE_OPENS_AFTER = /^\s$/
 
