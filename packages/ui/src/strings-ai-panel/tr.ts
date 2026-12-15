@@ -12,7 +12,7 @@ export const tr = {
   copiedReply: 'Kopyalandı',
   regenerateReply: 'Yeniden oluştur',
   workingSteps: 'Çalışıyor…',
-  workCount: '· {n}',
+  workCount: 'Adım {n}',
   workFailed: 'Görev başarısız oldu',
   workPartial: 'Bazı adımlar başarısız oldu',
   workRead: 'İçerik okunuyor',

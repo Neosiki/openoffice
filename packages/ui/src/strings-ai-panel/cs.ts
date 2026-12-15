@@ -12,7 +12,7 @@ export const cs = {
   copiedReply: 'Zkopírováno',
   regenerateReply: 'Vygenerovat znovu',
   workingSteps: 'Pracuji…',
-  workCount: '· {n}',
+  workCount: 'Krok {n}',
   workFailed: 'Úloha se nezdařila',
   workPartial: 'Některé kroky se nezdařily',
   workRead: 'Čtení obsahu',

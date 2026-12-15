@@ -12,7 +12,7 @@ export const vi = {
   copiedReply: 'Đã sao chép',
   regenerateReply: 'Tạo lại',
   workingSteps: 'Đang xử lý…',
-  workCount: '· {n}',
+  workCount: 'Bước {n}',
   workFailed: 'Tác vụ thất bại',
   workPartial: 'Một số bước thất bại',
   workRead: 'Đang đọc nội dung',

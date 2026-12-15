@@ -12,7 +12,7 @@ export const de = {
   copiedReply: 'Kopiert',
   regenerateReply: 'Neu generieren',
   workingSteps: 'Wird bearbeitet…',
-  workCount: '· {n}',
+  workCount: 'Schritt {n}',
   workFailed: 'Aufgabe fehlgeschlagen',
   workPartial: 'Einige Schritte fehlgeschlagen',
   workRead: 'Inhalt wird gelesen',

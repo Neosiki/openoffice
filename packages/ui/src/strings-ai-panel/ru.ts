@@ -12,7 +12,7 @@ export const ru = {
   copiedReply: 'Скопировано',
   regenerateReply: 'Сгенерировать заново',
   workingSteps: 'Выполняется…',
-  workCount: '· {n}',
+  workCount: 'Шаг {n}',
   workFailed: 'Задача не выполнена',
   workPartial: 'Часть шагов не выполнена',
   workRead: 'Чтение содержимого',

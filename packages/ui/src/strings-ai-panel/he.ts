@@ -12,7 +12,7 @@ export const he = {
   copiedReply: 'הועתק',
   regenerateReply: 'צור מחדש',
   workingSteps: 'עובד…',
-  workCount: '· {n}',
+  workCount: 'שלב {n}',
   workFailed: 'המשימה נכשלה',
   workPartial: 'חלק מהשלבים נכשלו',
   workRead: 'קריאת תוכן',

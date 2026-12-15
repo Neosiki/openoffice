@@ -12,7 +12,7 @@ export const ms = {
   copiedReply: 'Disalin',
   regenerateReply: 'Jana semula',
   workingSteps: 'Sedang memproses…',
-  workCount: '· {n}',
+  workCount: 'Langkah {n}',
   workFailed: 'Tugas gagal',
   workPartial: 'Beberapa langkah gagal',
   workRead: 'Membaca kandungan',

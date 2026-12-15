@@ -12,7 +12,7 @@ export const ar = {
   copiedReply: 'تم النسخ',
   regenerateReply: 'إعادة الإنشاء',
   workingSteps: 'جارٍ العمل…',
-  workCount: '· {n}',
+  workCount: 'الخطوة {n}',
   workFailed: 'فشلت المهمة',
   workPartial: 'فشلت بعض الخطوات',
   workRead: 'قراءة المحتوى',

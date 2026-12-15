@@ -12,7 +12,7 @@ export const th = {
   copiedReply: 'คัดลอกแล้ว',
   regenerateReply: 'สร้างคำตอบใหม่',
   workingSteps: 'กำลังทำงาน…',
-  workCount: '· {n}',
+  workCount: 'ขั้นตอนที่ {n}',
   workFailed: 'งานล้มเหลว',
   workPartial: 'บางขั้นตอนล้มเหลว',
   workRead: 'กำลังอ่านเนื้อหา',

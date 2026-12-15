@@ -12,7 +12,7 @@ export const nl = {
   copiedReply: 'Gekopieerd',
   regenerateReply: 'Opnieuw genereren',
   workingSteps: 'Bezig…',
-  workCount: '· {n}',
+  workCount: 'Stap {n}',
   workFailed: 'Taak mislukt',
   workPartial: 'Enkele stappen mislukt',
   workRead: 'Inhoud lezen',

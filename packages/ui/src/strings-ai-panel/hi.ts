@@ -12,7 +12,7 @@ export const hi = {
   copiedReply: 'कॉपी किया गया',
   regenerateReply: 'फिर से बनाएँ',
   workingSteps: 'कार्य जारी है…',
-  workCount: '· {n}',
+  workCount: 'चरण {n}',
   workFailed: 'कार्य विफल रहा',
   workPartial: 'कुछ चरण विफल रहे',
   workRead: 'सामग्री पढ़ी जा रही है',

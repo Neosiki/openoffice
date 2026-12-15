@@ -12,7 +12,7 @@ export const id = {
   copiedReply: 'Disalin',
   regenerateReply: 'Buat ulang',
   workingSteps: 'Memproses…',
-  workCount: '· {n}',
+  workCount: 'Langkah {n}',
   workFailed: 'Tugas gagal',
   workPartial: 'Beberapa langkah gagal',
   workRead: 'Membaca konten',
