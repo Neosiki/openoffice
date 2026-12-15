@@ -13,6 +13,7 @@ export {
   connectorAttachText,
   type ConnectorAttachStringKey,
 } from './strings-attach-menu'
+export { workByTurn } from './work-by-turn'
 export { AiWorkSteps, type AiWorkStep, type AiWorkStepsProps } from './AiWorkSteps'
 export { AiReplyFooter, type AiReplyFooterProps } from './AiReplyFooter'
 export { AiScrollToBottom, useScrollToBottom, type ScrollToBottomState } from './AiScrollToBottom'

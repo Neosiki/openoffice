@@ -14,6 +14,7 @@ import {
   AiScrollToBottom,
   AiModelPicker,
   AiWorkSteps,
+  workByTurn,
   formatStalledRunSummary,
   useAiEscapeStop,
   IconArrowUp,
@@ -2793,6 +2794,9 @@ export function AiPanel({
     )
   }
 
+  const pastRows = workByTurn(historicChat, false, isQuestionToolActivity, true)
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -2857,7 +2861,7 @@ export function AiPanel({
         {/* Past conversation (read-only transcript, not fed to the model), displayed continuously with the current turn */}
         {historicChat.length > 0 && (
           <>
-            {historicChat.map((entry, i) => (
+            {pastRows.map(({ entry, work }, i) => (
               <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
                 {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
                 {entry.role === 'user' && (
@@ -2872,7 +2876,7 @@ export function AiPanel({
                 )}
                 <HistoricToolSteps
                   lang={lang}
-                  tools={entry.tools}
+                  tools={work}
                   hasDetail={hasToolDetail}
                   renderDetail={renderToolDetail}
                 />
@@ -2928,7 +2932,7 @@ export function AiPanel({
             )}
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (
             entry.role === 'assistant' &&
             !entry.text &&
@@ -2964,13 +2968,14 @@ export function AiPanel({
               {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
                 <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
               )}
-              {entry.role === 'assistant' && entry.tools && entry.tools.length > 0 && (
+              {entry.role === 'assistant' && work.length > 0 && (
                 <AiWorkSteps
                   lang={lang}
-                  steps={entry.tools}
+                  steps={work}
+                  active={workBusy}
                   hasDetail={hasToolDetail}
                   renderDetail={renderToolDetail}
-                  isError={Boolean(entry.error)}
+                  isError={workError}
                 />
               )}
               {entry.role === 'assistant' ? (

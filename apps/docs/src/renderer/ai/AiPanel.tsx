@@ -18,6 +18,7 @@ import {
   AiModelPicker,
   AiToolsUnsupportedNotice,
   AiWorkSteps,
+  workByTurn,
   AiEmptyHints,
   formatStalledRunSummary,
   useAiEscapeStop,
@@ -198,20 +199,23 @@ function ReplyToolSteps({
   tools,
   restored,
   isError,
+  active,
 }: {
   lang: Lang
   tools: ToolActivity[] | undefined
   restored: boolean | undefined
+  active?: boolean | undefined
   isError?: boolean | undefined
 }) {
   if (!tools || tools.length === 0) return null
-  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} />
+  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} active={active} />
   return (
     <>
       <AiWorkSteps
         lang={lang}
         steps={tools.filter((t) => !isQuestionToolActivity(t))}
         isError={isError}
+        active={active}
       />
       {questionToolActivities(tools).map((activity, k) => (
         <AiQuestionReceipt key={`q${k}`} lang={lang} activity={activity} />
@@ -224,6 +228,7 @@ function ReplyToolSteps({
 function restoredToolOf(t: {
   name: string
   summary: string
+  active?: boolean | undefined
   isError?: boolean
   input?: string
   output?: string
@@ -2073,6 +2078,9 @@ function AiPanelInner({
     )
   }
 
+  const pastRows = workByTurn(historicChat, false, isQuestionToolActivity, true)
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -2137,7 +2145,7 @@ function AiPanelInner({
         {/* past conversation (read-only transcript, not fed to the model), shown continuously with the current turn */}
         {historicChat.length > 0 && (
           <>
-            {historicChat.map((entry, i) => (
+            {pastRows.map(({ entry, work, workError }, i) => (
               <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
                 {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
                 {entry.role === 'user' && (
@@ -2150,12 +2158,7 @@ function AiPanelInner({
                 {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
                   <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
                 )}
-                <ReplyToolSteps
-                  lang={lang}
-                  tools={entry.tools}
-                  restored
-                  isError={Boolean(entry.error)}
-                />
+                <ReplyToolSteps lang={lang} tools={work} restored isError={workError} />
                 <SkillUsedNotes tools={entry.tools} />
                 {project.messageParts(entry)}
                 {entry.skillProposals?.map((key) => skillCards.render(key))}
@@ -2204,7 +2207,7 @@ function AiPanelInner({
             <AiEmptyHints lang={lang} showSkill={Boolean(skills.composer)} showDocMention />
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (
             entry.role === 'assistant' &&
             !entry.text &&
@@ -2242,9 +2245,10 @@ function AiPanelInner({
               {entry.role === 'assistant' && (
                 <ReplyToolSteps
                   lang={lang}
-                  tools={entry.tools}
+                  tools={work}
                   restored={entry.restored}
-                  isError={Boolean(entry.error)}
+                  active={workBusy}
+                  isError={workError}
                 />
               )}
               {entry.role === 'assistant' ? (

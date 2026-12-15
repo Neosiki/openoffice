@@ -41,6 +41,7 @@ import {
   AI_QUEUE_LABELS,
   AiSubscriptionUsageLine,
   AiWorkSteps,
+  workByTurn,
   formatStalledRunSummary,
   useAiEscapeStop,
   IconArrowUp,
@@ -262,19 +263,27 @@ function ReplyToolSteps({
   tools,
   restored,
   isError,
+  active,
 }: {
   lang: Lang
   tools: ToolActivity[]
   restored: boolean
+  active?: boolean | undefined
   isError?: boolean | undefined
 }): ReactNode {
-  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} />
+  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} active={active} />
   const parts: ReactNode[] = []
   let steps: ToolActivity[] = []
   const flush = () => {
     if (steps.length === 0) return
     parts.push(
-      <AiWorkSteps key={`s-${parts.length}`} lang={lang} steps={steps} isError={isError} />,
+      <AiWorkSteps
+        key={`s-${parts.length}`}
+        lang={lang}
+        steps={steps}
+        isError={isError}
+        active={active}
+      />,
     )
     steps = []
   }
@@ -1361,6 +1370,8 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
     resizer.setPointerCapture(e.pointerId)
   }
 
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -1444,7 +1455,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
             <AiEmptyHints lang={lang} showSkill={Boolean(skills.composer)} showDocMention />
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (entry.role === 'user') {
             return (
               <div key={i} className="ai-msg ai-msg-user">
@@ -1489,9 +1500,10 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
               {hasTools && (
                 <ReplyToolSteps
                   lang={lang}
-                  tools={entry.tools!}
+                  tools={work}
                   restored={!!entry.restored}
-                  isError={entry.isError}
+                  active={workBusy}
+                  isError={workError}
                 />
               )}
               {entry.blocked ? (

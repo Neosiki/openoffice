@@ -24,6 +24,7 @@ import {
   AiToolsUnsupportedNotice,
   AiSubscriptionUsageLine,
   AiWorkSteps,
+  workByTurn,
   formatStalledRunSummary,
   useAiEscapeStop,
   IconArrowUp,
@@ -207,20 +208,23 @@ function ReplyToolSteps({
   tools,
   restored,
   isError,
+  active,
 }: {
   lang: Lang
   tools: ToolActivity[] | undefined
   restored: boolean | undefined
+  active?: boolean | undefined
   isError?: boolean | undefined
 }): ReactElement | null {
   if (!tools || tools.length === 0) return null
-  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} />
+  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} active={active} />
   return (
     <>
       <AiWorkSteps
         lang={lang}
         steps={tools.filter((tool) => !isQuestionToolActivity(tool))}
         isError={isError}
+        active={active}
       />
       {questionToolActivities(tools).map((activity, k) => (
         <AiQuestionReceipt key={`q${k}`} lang={lang} activity={activity} />
@@ -1572,6 +1576,8 @@ export function AiPanel({
     resizer.setPointerCapture(e.pointerId)
   }
 
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -1659,7 +1665,7 @@ export function AiPanel({
             <AiEmptyHints lang={lang} showSkill={Boolean(skills.composer)} />
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (entry.role === 'user') {
             return (
               <div key={i} className="ai-msg ai-msg-user">
@@ -1707,9 +1713,10 @@ export function AiPanel({
             >
               <ReplyToolSteps
                 lang={lang}
-                tools={entry.tools}
+                tools={work}
                 restored={entry.restored}
-                isError={entry.isError}
+                active={workBusy}
+                isError={workError}
               />
               {blocked ? (
                 <AiBlockedNotice
