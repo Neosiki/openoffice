@@ -10,6 +10,7 @@ import {
   TEXT_COLORS,
   adaptToHancom,
   deleteLine,
+  desktopHangulText,
   equalizeTableCells,
   hancomCellBlockKey,
   hancomCellKey,
@@ -19,8 +20,8 @@ import {
   hancomContextKey,
   hancomRowDragUpdates,
   hancomTableObjectKey,
+  isRepeatedWindowsHangul,
   letterOf,
-  macHangulText,
   MAIN_PROCESS_KEYS,
   quickCorrectTyped,
   resizeRowColumnBlock,
@@ -31,46 +32,117 @@ import {
 
 type Key = Partial<KeyboardEvent> & { preventDefault: () => void }
 
-describe('macOS Korean composition', () => {
+describe('desktop Korean composition', () => {
   const composing = { isComposing: true, compositionAnchor: {} }
 
-  it('uses only a complete syllable whose medial matches the isolated vowel', () => {
-    vi.stubGlobal('navigator', { platform: 'MacIntel' })
+  it.each(['MacIntel', 'Win32'])(
+    'uses only a syllable whose medial matches the isolated vowel on %s',
+    (platform) => {
+      vi.stubGlobal('navigator', { platform })
+      try {
+        for (const [value, data] of [
+          ['ㅏ', '하'],
+          ['ㅔ', '세'],
+          ['ㅛ', '요'],
+          ['ㅘ', '광'],
+        ]) {
+          expect(desktopHangulText(composing, value, data)).toBe(data)
+        }
+        for (const [value, data] of [
+          ['ㅏ', 'ㅏ'],
+          ['ㅏ', '세'],
+          ['ㅏ', '하나'],
+          ['ㅏ', ''],
+          ['ㅏ', null],
+          ['하', '가'],
+          ['ㅏㅏ', '하'],
+          ['ㅎ', '하'],
+          ['', '하'],
+          ['a', '하'],
+        ]) {
+          expect(desktopHangulText(composing, value, data)).toBe(value)
+        }
+        expect(desktopHangulText({ ...composing, _isIOS: true }, 'ㅏ', '하')).toBe('ㅏ')
+        expect(desktopHangulText({ ...composing, isComposing: false }, 'ㅏ', '하')).toBe('ㅏ')
+        expect(desktopHangulText({ ...composing, compositionAnchor: null }, 'ㅏ', '하')).toBe('ㅏ')
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    },
+  )
+
+  it.each(['Linux x86_64', 'Linux armv8l'])('leaves %s composition alone', (platform) => {
+    vi.stubGlobal('navigator', { platform })
     try {
-      for (const [value, data] of [
-        ['ㅏ', '하'],
-        ['ㅔ', '세'],
-        ['ㅛ', '요'],
-        ['ㅘ', '광'],
-      ]) {
-        expect(macHangulText(composing, value, data)).toBe(data)
-      }
-      for (const [value, data] of [
-        ['ㅏ', 'ㅏ'],
-        ['ㅏ', '세'],
-        ['ㅏ', '하나'],
-        ['ㅏ', ''],
-        ['ㅏ', null],
-        ['하', '가'],
-        ['ㅏㅏ', '하'],
-        ['ㅎ', '하'],
-        ['', '하'],
-        ['a', '하'],
-      ]) {
-        expect(macHangulText(composing, value, data)).toBe(value)
-      }
-      expect(macHangulText({ ...composing, _isIOS: true }, 'ㅏ', '하')).toBe('ㅏ')
-      expect(macHangulText({ ...composing, isComposing: false }, 'ㅏ', '하')).toBe('ㅏ')
-      expect(macHangulText({ ...composing, compositionAnchor: null }, 'ㅏ', '하')).toBe('ㅏ')
+      expect(desktopHangulText(composing, 'ㅏ', '하')).toBe('ㅏ')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
+describe('repeated Windows composition updates', () => {
+  const event = { inputType: 'insertCompositionText', isComposing: true, data: '한' }
+  const body = { sectionIndex: 0, paragraphIndex: 1, charOffset: 3 }
+  const cell = { ...body, parentParaIndex: 2, controlIndex: 0, cellIndex: 3, cellParaIndex: 1 }
+
+  function handler(anchor = body) {
+    return {
+      isComposing: true,
+      insertMode: true,
+      compositionLength: 1,
+      compositionAnchor: anchor,
+      _lastCompositionText: '한',
+      textarea: { value: '한' },
+      cursor: {
+        getPosition: () => ({ ...anchor, charOffset: anchor.charOffset + 1 }),
+        hasSelection: () => false,
+        isInHeaderFooter: () => false,
+        isInFootnote: () => false,
+        isInTextBox: () => false,
+      },
+      getTextAt: () => '한',
+    }
+  }
+
+  it('checks the live text and exact body or cell position', () => {
+    vi.stubGlobal('navigator', { platform: 'Win32' })
+    try {
+      const repeated = (ih: unknown) => isRepeatedWindowsHangul(ih, event, '한')
+      const ih = handler()
+      expect(repeated(ih)).toBe(true)
+      expect(repeated(handler(cell))).toBe(true)
+      expect(repeated({ ...ih, getTextAt: () => '한글' })).toBe(false)
+      expect(repeated({ ...ih, compositionAnchor: { ...body, paragraphIndex: 2 } })).toBe(false)
+      expect(repeated({ ...ih, compositionAnchor: { ...body, charOffset: 4 } })).toBe(false)
+      expect(repeated({ ...handler(cell), compositionAnchor: { ...cell, cellIndex: 4 } })).toBe(
+        false,
+      )
+      const nested = { ...cell, cellPath: [cell, { ...cell, cellIndex: 0 }] }
+      expect(repeated({ ...handler(nested), compositionAnchor: cell })).toBe(false)
     } finally {
       vi.unstubAllGlobals()
     }
   })
 
-  it.each(['Win32', 'Linux x86_64'])('leaves %s composition alone', (platform) => {
-    vi.stubGlobal('navigator', { platform })
+  it('keeps a new composition, pending formatting, overwrites and non-Windows updates', () => {
+    vi.stubGlobal('navigator', { platform: 'Win32' })
     try {
-      expect(macHangulText(composing, 'ㅏ', '하')).toBe('ㅏ')
+      const ih = handler()
+      for (const change of [
+        { compositionLength: 0 },
+        { insertMode: false },
+        { pendingCharShape: { bold: true } },
+        { compositionBodyLogical: true },
+        { cursor: { ...ih.cursor, hasSelection: () => true } },
+        { cursor: { ...ih.cursor, isInTextBox: () => true } },
+      ]) {
+        expect(isRepeatedWindowsHangul({ ...ih, ...change }, event, '한')).toBe(false)
+      }
+      expect(isRepeatedWindowsHangul(ih, { ...event, data: '하' }, '한')).toBe(false)
+      expect(isRepeatedWindowsHangul(ih, { ...event, isComposing: false }, '한')).toBe(false)
+      vi.stubGlobal('navigator', { platform: 'MacIntel' })
+      expect(isRepeatedWindowsHangul(ih, event, '한')).toBe(false)
     } finally {
       vi.unstubAllGlobals()
     }

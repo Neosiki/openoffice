@@ -101,9 +101,9 @@
  *   goes through studio-plugin/hancom-keys.mjs (quickCorrectTyped) before the editor puts it
  *   in the document, so what is pasted, dropped or still composing is left alone.
  *
- * studio-mac-hangul-events (with studio-quick-correct)
- *   Use a matching Korean syllable supplied by the Mac IME during composition or at
- *   commit, before the studio records its undo command. Keep the overlay in sync.
+ * studio-desktop-hangul-events (with studio-quick-correct)
+ *   Use a matching syllable supplied by the Mac or Windows Korean IME during input
+ *   or at commit. Skip an unchanged Windows update without skipping compositionend.
  *
  * studio-ios-input-text, studio-ios-input-keys, studio-ios-input-caret
  *   Typing on iOS (iPhone and iPad page view) repeated text: Backspace was taken by the studio
@@ -1340,7 +1340,7 @@ const PATCHES = {
         find: "import { showConfirm } from '@/ui/confirm-dialog';",
         replace:
           "import { showConfirm } from '@/ui/confirm-dialog';\n" +
-          `import { macHangulText, quickCorrectTyped } from '${HANCOM_KEYS_MODULE}';`,
+          `import { desktopHangulText, isRepeatedWindowsHangul, quickCorrectTyped } from '${HANCOM_KEYS_MODULE}';`,
       },
       {
         find: 'export function onInput(this: any, e?: InputEvent): void {',
@@ -1351,8 +1351,25 @@ const PATCHES = {
         find: '  const text = normalizeTextNewlines(this.textarea.value);',
         replace: [
           "  const data = e?.inputType === 'insertCompositionText' ? e.data : null;",
-          '  const inputValue = committed ?? macHangulText(this, this.textarea.value, data);',
+          '  const inputValue = committed ?? desktopHangulText(this, this.textarea.value, data);',
           '  const text = normalizeTextNewlines(quickCorrectTyped(this, inputValue, e?.inputType));',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    if (!this.canInsertTextInFormMode?.(anchor)) {',
+          "      this.textarea.value = '';",
+          '      return;',
+          '    }',
+          '    this.resetRawTextMutationEffects();',
+        ].join('\n'),
+        replace: [
+          '    if (!this.canInsertTextInFormMode?.(anchor)) {',
+          "      this.textarea.value = '';",
+          '      return;',
+          '    }',
+          '    if (isRepeatedWindowsHangul(this, e, text)) return;',
+          '    this.resetRawTextMutationEffects();',
         ].join('\n'),
       },
       {
@@ -1364,7 +1381,7 @@ const PATCHES = {
         replace: [
           '  if (this.compositionLength === 1) {',
           '    const last = this._lastCompositionText;',
-          '    const committed = macHangulText(this, last, event?.data);',
+          '    const committed = desktopHangulText(this, last, event?.data);',
           '    if (committed !== last) onInput.call(this, undefined, committed);',
           '  }',
           '  const anchor = this.compositionAnchor;',
@@ -1372,14 +1389,14 @@ const PATCHES = {
       },
     ],
   },
-  'studio-mac-hangul-events': {
+  'studio-desktop-hangul-events': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
     edits: [
       {
         find: "import { isBodyControl } from './picture-hit-policy';",
         replace: [
           "import { isBodyControl } from './picture-hit-policy';",
-          `import { macHangulText } from '${HANCOM_KEYS_MODULE}';`,
+          `import { desktopHangulText } from '${HANCOM_KEYS_MODULE}';`,
         ].join('\n'),
       },
       {
@@ -1395,7 +1412,7 @@ const PATCHES = {
       {
         find: "            const text = this.textarea.value || '';",
         replace:
-          "            const text = macHangulText(this, this.textarea.value || '', this._lastCompositionText);",
+          "            const text = desktopHangulText(this, this.textarea.value || '', this._lastCompositionText);",
       },
     ],
   },
@@ -4469,7 +4486,7 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-style-move-bridge',
   'studio-para-level-kept',
   'studio-quick-correct',
-  'studio-mac-hangul-events',
+  'studio-desktop-hangul-events',
   'studio-ios-input-text',
   'studio-ios-input-keys',
   'studio-ios-input-caret',

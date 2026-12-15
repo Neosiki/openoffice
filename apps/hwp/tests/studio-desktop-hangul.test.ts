@@ -65,7 +65,7 @@ type Undo = {
 function tableCell(doc: HwpDocument, { text, listeners }: ReturnType<typeof studioText>) {
   const history: Undo[] = []
   const at = [0, 0, 2, 1, 0] as const
-  const read = () => doc.getTextInCell(...at, 0, 64)
+  const read = (source = doc) => source.getTextInCell(...at, 0, 64)
   const wasm = {
     getTextInCell: doc.getTextInCell.bind(doc),
     deleteTextInCell: doc.deleteTextInCell.bind(doc),
@@ -108,7 +108,7 @@ function tableCell(doc: HwpDocument, { text, listeners }: ReturnType<typeof stud
     canDeleteTextInFormMode: () => true,
     caret: { hideComposition() {} },
     updateCaret() {},
-    afterTextInputEdit() {},
+    afterTextInputEdit: vi.fn(),
     resetRawTextMutationEffects() {},
     consumeRawTextMutationBeforeCursor: () => false,
     executeOperation(op: { kind: string; command: Undo }) {
@@ -124,6 +124,12 @@ function tableCell(doc: HwpDocument, { text, listeners }: ReturnType<typeof stud
     read,
     history,
     wasm,
+    refresh: ih.afterTextInputEdit,
+    sequence(...updates: string[]) {
+      listeners.onCompositionStart.call(ih)
+      for (const value of updates) input(value)
+      listeners.onCompositionEnd.call(ih, { data: updates.at(-1) })
+    },
     compose(initial: string, value: string, data: string, final: string) {
       listeners.onCompositionStart.call(ih)
       input(initial)
@@ -160,7 +166,11 @@ describe.skipIf(!existsSync(src))('desktop Hangul composition in an HWP table ce
     ['the syllable only at compositionend', 'MacIntel', 'ㅏ', 'ㅏ', '하', 'ㅏ', '하'],
     ['a standalone vowel', 'MacIntel', 'ㅏ', 'ㅏ', 'ㅏ', 'ㅏ', 'ㅏ'],
     ['a different medial vowel', 'MacIntel', 'ㅏ', '허', '허', 'ㅏ', 'ㅏ'],
-    ['Windows input', 'Win32', 'ㅏ', '하', '하', 'ㅏ', 'ㅏ'],
+    ['Windows syllable during input', 'Win32', 'ㅏ', '하', '하', '하', '하'],
+    ['Windows syllable only at commit', 'Win32', 'ㅏ', 'ㅏ', '하', 'ㅏ', '하'],
+    ['Windows intentional vowel', 'Win32', 'ㅏ', 'ㅏ', 'ㅏ', 'ㅏ', 'ㅏ'],
+    ['Windows different vowel', 'Win32', 'ㅏ', '허', '허', 'ㅏ', 'ㅏ'],
+    ['unchanged Linux input', 'Linux x86_64', 'ㅏ', '하', '하', 'ㅏ', 'ㅏ'],
   ])('%s', (_name, platform, value, data, final, preview, result) => {
     vi.stubGlobal('navigator', { platform, maxTouchPoints: 0 })
     doc = new HwpDocument(bytes)
@@ -181,5 +191,36 @@ describe.skipIf(!existsSync(src))('desktop Hangul composition in an HWP table ce
     history[2].execute(wasm)
     doc.flushDeferredPagination()
     expect(read()).toBe('안녕' + result)
+  })
+
+  it('skips only the repeated Windows update within one composition', () => {
+    vi.stubGlobal('navigator', { platform: 'Win32' })
+    doc = new HwpDocument(bytes)
+    const { sequence, read, refresh, history, wasm } = tableCell(doc, studio)
+    const replace = vi.spyOn(wasm, 'replaceTextInCellDeferredPagination')
+    sequence('ㅇ', '아', '안', '안')
+    sequence('ㄴ', '녀', '녕', '녕')
+    sequence('ㅎ', '하', '핫', '하')
+    sequence('세', '셍', '세')
+    sequence('요', '요')
+    expect(read()).toBe('안녕하세요')
+    expect(history).toHaveLength(5)
+    expect(refresh).toHaveBeenCalledTimes(14)
+    expect(replace).toHaveBeenCalledTimes(9)
+    history[4].undo(wasm)
+    expect(read()).toBe('안녕하세')
+    history[4].execute(wasm)
+    expect(read()).toBe('안녕하세요')
+    doc.flushDeferredPagination()
+    const reopened = new HwpDocument(doc.exportHwp())
+    try {
+      expect(read(reopened)).toBe('안녕하세요')
+    } finally {
+      reopened.free()
+    }
+    sequence('가', '가')
+    sequence('가', '가')
+    expect(read()).toBe('안녕하세요가가')
+    expect(history).toHaveLength(7)
   })
 })
