@@ -75,6 +75,26 @@ Windows SDK는 스캔 문서 글자 인식 도우미(`win-ocr.exe`)를 만들 �
 
 빌드나 검사가 실패해 파일이 하나도 붙지 않았다면, 그 릴리스와 태그를 지워 직전 릴리스가 다시 "최신"이 되게 하고 고친 뒤 처음부터 다시 합니다. 받은 사람이 없으므로 같은 번호를 다시 써도 됩니다.
 
+### Microsoft Store 업데이트
+
+정식 릴리스 때 위의 **Windows build**에 태그를 한 번 입력합니다. EXE가 붙은 뒤 같은 빌드에서 만든 x64 MSIX를 이음오피스(`9N4S71CQXZWH`) 심사에 제출합니다. 예를 들어 `v0.14.2`는 `0.14.2.0`입니다. 최신 정식 릴리스의 태그와 실행한 커밋이 같아야 합니다. PR, 베타, 태그 없는 빌드는 제출하지 않습니다. GitHub 릴리스만 만들거나 수동으로 EXE만 올려도 스토어에 전송되지 않습니다.
+
+**최초 연결**
+
+1. GitHub 저장소 Settings → Environments에서 `microsoft-store`를 만들고 Deployment branches and tags를 **Selected branches and tags**로 설정합니다. 브랜치 `main`만 허용합니다.
+2. [Partner Center에 연결된 Microsoft Entra 테넌트](https://learn.microsoft.com/windows/apps/publish/msstore-dev-cli/github-actions)에 배포 전용 앱을 등록합니다. Partner Center의 사용자 관리에서 이 앱에 Manager 역할을 부여합니다.
+3. Entra 앱의 페더레이션 자격 증명에 발급자 `https://token.actions.githubusercontent.com`, 대상 `api://AzureADTokenExchange`, 주체 `repo:pblsketch@239486537/ieumoffice@1416407565:environment:microsoft-store`를 등록합니다. 이 저장소는 [숫자 ID가 포함된 주체](https://docs.github.com/en/actions/reference/security/oidc)를 씁니다. 이름을 바꾸면 `gh api repos/pblsketch/ieumoffice/actions/oidc/customization/sub`의 `sub_claim_prefix`를 다시 확인합니다.
+4. GitHub의 위 환경 변수에 디렉터리 ID를 `MSSTORE_TENANT_ID`, 애플리케이션 ID를 `MSSTORE_CLIENT_ID`로 등록합니다. 장기 키는 필요 없습니다.
+5. **Windows build**를 `main`에서 태그 없이 **check_store**만 켜서 실행합니다. 로그의 기존 스토어 버전을 확인합니다. 이 검사는 제출을 생성하지 않습니다.
+
+**확인과 복구**
+
+- `store` 작업 성공은 심사 요청 접수를 뜻합니다. 승인 후 바로 게시하도록 요청하며, 실제 게시 여부는 Partner Center에서 확인합니다. 기존 EXE 사용자는 기존 앱 업데이트를, 스토어 설치자는 Microsoft Store 업데이트를 받습니다.
+- 스토어만 실패하면 이미 올라간 GitHub 릴리스와 태그를 유지합니다. 기존 초안이나 심사 중인 제출은 자동으로 삭제하지 않습니다. 제출 ID가 기록됐다면 Partner Center에서 해당 건부터 확인합니다. 초안이 없고 아직 게시되지 않았다면 연결을 고친 뒤 실패한 제출 작업만 다시 실행합니다.
+- 빌드 결과의 `ieumoffice-store-x64`에 있는 MSIX는 14일간 보관합니다. 필요하면 Partner Center에서 같은 제품의 업데이트에 수동으로 제출합니다. 서명 전 MSIX는 홈페이지에 올리지 않습니다.
+
+### Windows 빌드 설정
+
 **Google 드라이브 클라이언트.** 세 빌드(Windows·macOS·Linux)는 저장소 secrets의 `GENOFFICE_GOOGLE_CLIENT_ID`와 `GENOFFICE_GOOGLE_CLIENT_SECRET`을 앱 빌드와 묶기 단계에 넘깁니다(결정 0033, 0085). 두 값이 없으면 빌드는 그대로 끝나지만 설치본에 드라이브 기능이 빠집니다. 값은 저장소 주인이 `gh secret set GENOFFICE_GOOGLE_CLIENT_ID --repo pblsketch/ieumoffice`처럼 직접 넣고, 커밋이나 로그에 남기지 않습니다.
 
 release_tag를 비워 두면 결과물(`ieumoffice-windows-x64`)만 남습니다. **처음 한 번은 이렇게 돌려** 내려받은 설치 파일이 손으로 만든 것과 똑같이 설치되고 동작하는지 확인합니다. _(확인 필요: 이 워크플로는 아직 Actions에서 돌려 보지 않았습니다. 첫 실행에서 확인한 뒤 이 표시를 지워 주세요.)_
