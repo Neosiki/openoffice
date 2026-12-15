@@ -122,8 +122,8 @@ export function instrumentForPreview(text: string, map: ParseMap, inspectorSourc
   }
 
   const script = `<script data-gx-inspector>${inspectorSource.replace('__GX_VERSION__', String(map.version))}</script>`
-  const bodyCloseMatch = /<\/body\s*>/i.exec(text)
-  const bodyCloseAt = bodyCloseMatch ? bodyCloseMatch.index : -1
+  // Inline scripts and JSON can contain entire HTML documents, including </body>.
+  const bodyCloseAt = els.find((entry) => entry.tag === 'body')?.endTag?.[0] ?? -1
 
   const chunks: string[] = []
   let cursor = 0
