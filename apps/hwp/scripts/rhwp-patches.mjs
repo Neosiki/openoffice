@@ -2308,6 +2308,55 @@ const PATCHES = {
       },
     ],
   },
+  // Reuse the original normalization only for the synchronous PC catalog pass.
+  // The next microtask drops the names before they can accumulate across edits.
+  'studio-font-alias-cache': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]core[\\/]local-fonts\.ts$/,
+    edits: [
+      {
+        find: [
+          'function normalizeFontAlias(value: unknown): string {',
+          "  if (typeof value !== 'string') return '';",
+          '  return value',
+        ].join('\n'),
+        replace: [
+          'let ieumFontAliases: Map<string, string> | undefined;',
+          'function normalizeFontAlias(value: unknown): string {',
+          "  if (typeof value !== 'string') return '';",
+          '  const cached = ieumFontAliases?.get(value);',
+          '  if (cached !== undefined) return cached;',
+          '  const alias = value',
+        ].join('\n'),
+      },
+      {
+        find: "    .toLocaleLowerCase('en-US');",
+        replace: [
+          "    .toLocaleLowerCase('en-US');",
+          '  if (ieumFontAliases && ieumFontAliases.size < 8192 && value.length <= 256) {',
+          '    ieumFontAliases.set(value, alias);',
+          '  }',
+          '  return alias;',
+        ].join('\n'),
+      },
+      {
+        find: '  const families = normalizeFontNames([fontData.family, ...sfntNames.families]);',
+        replace: [
+          "  if (!ieumFontAliases && detectionSource === 'local-font-access' && !isMobileStudioHostForFontProbe()) {",
+          '    ieumFontAliases = new Map();',
+          '    queueMicrotask(() => { ieumFontAliases = undefined; });',
+          '  }',
+          '  const families = normalizeFontNames([fontData.family, ...sfntNames.families]);',
+        ].join('\n'),
+      },
+      {
+        find: '  const lookup = buildLocalFontLookup(records);',
+        replace: [
+          '  if (!candidateFamilies.length) return [];',
+          '  const lookup = buildLocalFontLookup(records);',
+        ].join('\n'),
+      },
+    ],
+  },
   'studio-font-file-reads': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]core[\\/]local-fonts\.ts$/,
     edits: [
@@ -4447,6 +4496,7 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-submode-symbols',
   'studio-pc-fonts',
   'studio-font-file-reads',
+  'studio-font-alias-cache',
   'studio-missing-font-marks',
   'studio-equation-fonts',
   'studio-equation-fonts-subst',
