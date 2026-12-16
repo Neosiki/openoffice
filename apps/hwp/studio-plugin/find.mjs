@@ -18,6 +18,8 @@ const MAX_TABLE_DEPTH = 4
 const NESTED_CONTROLS_TRIED = 4
 const MAX_NESTED_LOOKUPS = 100000
 const MAX_CELL_REPLACE_CHARS = 8
+// Keep the index bounded by its contents. Even a narrow table can span hundreds of pages.
+const MAX_CACHED_TABLE_RANGES = 32_768
 const NOTE_NUMBER_CHARS = 2
 const FONT_SIZE_TOLERANCE_PT = 0.2
 
@@ -480,7 +482,7 @@ function followsInlineObject(doc, sec, para, offset, length) {
  * using `doc.getCursorModel().lists`, covering depth-1 tables, nested tables,
  * and text boxes.
  */
-function indexCellListIds(doc) {
+function indexCellListIds(doc, nestedControls) {
   const byPath = new Map()
   if (typeof doc.getCursorModel !== 'function') return byPath
   const model = tryOr(() => parse(doc.getCursorModel()), null)
@@ -523,8 +525,19 @@ function indexCellListIds(doc) {
     if (!chain) continue
     const key = cellPathToListKey(chain.sec, chain.parentPara, chain.steps)
     byPath.set(key, entry.listId)
+    // In multi-section files getControls can omit inner tables. Each cell still
+    // identifies its table and the paragraph of the enclosing cell in the cursor model.
+    if (entry.isCell && entry.hostListId > 0 && Number.isInteger(entry.controlIndex)) {
+      addNestedControl(nestedControls, entry.hostListId, entry.hostPara, entry.controlIndex)
+    }
   }
   return byPath
+}
+
+function addNestedControl(index, list, para, control) {
+  const key = `${list}:${para}`
+  if (!index.has(key)) index.set(key, new Set())
+  index.get(key).add(control)
 }
 
 function cellPathToListKey(sec, para, path) {
@@ -539,15 +552,15 @@ function cellPathToListKey(sec, para, path) {
 
 /**
  * Group body controls (`list === 0`) by `${sec}:${para}` (sorted by `controlIndex`),
- * index non-body controls (`list !== 0`) by `${list}:${para}`, and count nested tables.
+ * index non-body controls (`list !== 0`) by `${list}:${para}`, and locate nested tables.
  */
 function indexBodyControls(doc) {
   const byPara = new Map()
   const nonBodyByListPara = new Map()
-  let nestedTablesTotal = 0
+  const nestedControls = new Map()
   const all = tryOr(() => parse(doc.getControls()), [])
   if (!Array.isArray(all) || all.length === 0) {
-    return { byPara, nonBodyByListPara, nestedTablesTotal }
+    return { byPara, nonBodyByListPara, nestedControls }
   }
 
   const sections = doc.getSectionCount()
@@ -562,7 +575,9 @@ function indexBodyControls(doc) {
   for (const ctrl of all) {
     if (!ctrl) continue
     if (ctrl.list !== 0) {
-      if (ctrl.ctrlId === 'tbl') nestedTablesTotal += 1
+      if (ctrl.ctrlId === 'tbl' && Number.isInteger(ctrl.controlIndex)) {
+        addNestedControl(nestedControls, ctrl.list, ctrl.para, ctrl.controlIndex)
+      }
       if (Number.isInteger(ctrl.list) && Number.isInteger(ctrl.para)) {
         const key = `${ctrl.list}:${ctrl.para}`
         let list = nonBodyByListPara.get(key)
@@ -597,32 +612,74 @@ function indexBodyControls(doc) {
   for (const list of byPara.values()) {
     list.sort((a, b) => (a.controlIndex ?? 0) - (b.controlIndex ?? 0))
   }
-  return { byPara, nonBodyByListPara, nestedTablesTotal }
+  return { byPara, nonBodyByListPara, nestedControls }
 }
 
 /**
- * Character offsets of inline content objects inside a table cell or text box paragraph.
- * Uses `doc.getControls()` (`list === listId && para === cellPara`) and
- * `doc.getCharIndexAtStreamPos(listId, cellPara, ctrl.pos)`.
+ * A control in a nested cell can be absent from getControls, or its position
+ * can undercount earlier controls. Caret stops include their full widths even
+ * when several share an anchor. Read them once per matching cell paragraph.
  */
-function cellInlineObjectOffsets(doc, listId, cellPara, nonBodyByListPara) {
-  if (!Number.isInteger(listId) || listId <= 0) return []
-  const ctrls = nonBodyByListPara.get(`${listId}:${cellPara}`)
-  if (!ctrls || ctrls.length === 0) return []
+function cellInlineObjectOffsets(doc, listId, { sec, para, path }, chars) {
+  if (!Number.isInteger(listId) || listId <= 0) return null
+  const cellPara = path.at(-1).cellParaIndex ?? 0
+  const stops =
+    typeof doc.getCellCaretStopsByPath === 'function'
+      ? doc.getCellCaretStopsByPath(sec, para, JSON.stringify(path))
+      : parse(doc.getCaretStops(listId, cellPara))
+  if ((!Array.isArray(stops) && !(stops instanceof Uint32Array)) || stops.length < chars.length + 1)
+    return null
+  // Form fields add stops around their contents. Only those paragraphs need
+  // stream-to-character conversions, and only at gaps in the caret map.
+  const hasFields = stops.length > chars.length + 1
+  const characterAt = (pos) => parse(doc.getCharIndexAtStreamPos(listId, cellPara, pos)).charIndex
   const offsets = []
-  for (const ctrl of ctrls) {
-    if (!ctrl || ctrl.ctrlId === 'bokm') continue
-    if (!Number.isInteger(ctrl.pos)) continue
-    if (typeof doc.getCharIndexAtStreamPos === 'function') {
-      const at = tryOr(() => parse(doc.getCharIndexAtStreamPos(listId, cellPara, ctrl.pos)), null)
-      if (at && Number.isInteger(at.charIndex)) {
-        offsets.push(at.charIndex)
-        continue
-      }
+  for (let i = 1; i < stops.length; i++) {
+    const width = stops[i] - stops[i - 1]
+    if (!Number.isInteger(width) || width < 1) return null
+    if (width === 1) continue
+    const anchor = hasFields ? characterAt(stops[i]) : i
+    if (!Number.isInteger(anchor) || anchor < 0 || anchor > chars.length) return null
+    if (
+      width === 8 &&
+      chars[anchor - 1] === '\t' &&
+      (!hasFields || characterAt(stops[i - 1]) < anchor)
+    ) {
+      continue
     }
-    offsets.push(ctrl.pos)
+    offsets.push(anchor)
   }
   return offsets
+}
+
+// A scroll can visit matches out of order. Anchors at either endpoint are safe.
+function crossesCellObject(offsets, { offset, length }) {
+  if (!offsets) return true
+  let lo = 0
+  let hi = offsets.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (offsets[mid] <= offset) lo = mid + 1
+    else hi = mid
+  }
+  return lo < offsets.length && offsets[lo] < offset + length
+}
+
+function checkPendingCell(doc, match, cells) {
+  const { pendingCellList: listId, sec, para, path } = match
+  if (!listId) return false
+  const cellPara = path.at(-1).cellParaIndex ?? 0
+  const key = `${listId}:${cellPara}`
+  if (!cells.has(key)) {
+    const offsets = tryOr(() => {
+      const rawPath = JSON.stringify(path)
+      const length = doc.getCellParagraphLengthByPath(sec, para, rawPath)
+      const text = doc.getTextInCellByPath(sec, para, rawPath, 0, length)
+      return cellInlineObjectOffsets(doc, listId, match, Array.from(text))
+    }, null)
+    cells.set(key, offsets)
+  }
+  return crossesCellObject(cells.get(key), match)
 }
 
 /** Whether a footnote/endnote paragraph contains an inline compose/overlap/ruby control. */
@@ -680,7 +737,7 @@ function rangeCoveredBySpans(spans, start, end) {
 /**
  * Internal search runner that can also keep regex match metadata for backreference replacement.
  */
-function runFind(doc, options = {}, keepExecMeta = false) {
+function runFind(doc, options = {}, keepExecMeta = false, deferTableDetails = false) {
   const query = typeof options?.query === 'string' ? options.query : ''
   const caseSensitive = Boolean(options?.caseSensitive)
   const wholeWord = Boolean(options?.wholeWord)
@@ -697,14 +754,14 @@ function runFind(doc, options = {}, keepExecMeta = false) {
 
   const matches = []
   const execMeta = []
+  const supplementaryBody = new Set()
   const pageCache = new Map()
   const charShapeCache = new Map()
   const citationRanges = citationRangesOf(doc)
-  const { byPara: controlsByPara, nonBodyByListPara, nestedTablesTotal } = indexBodyControls(doc)
-  const cellListIds = indexCellListIds(doc)
+  const { byPara: controlsByPara, nonBodyByListPara, nestedControls } = indexBodyControls(doc)
+  const cellListIds = indexCellListIds(doc, nestedControls)
   const unsupportedScopeSet = new Set()
   let nestedLookups = MAX_NESTED_LOOKUPS
-  let nestedTablesFound = 0
 
   const pageOf = (sec, para) => {
     const key = `${sec}:${para}`
@@ -762,8 +819,10 @@ function runFind(doc, options = {}, keepExecMeta = false) {
     if (hits.length === 0) return
 
     const page = pageOf(sec, para)
+    if (kind === 'body' && cpLen !== text.length) supplementaryBody.add(`${sec}:${para}`)
     const paraCitations = citationRanges.get(`${sec}:${para}`) ?? null
-    let cellObjOffsets = null
+    let cellObjOffsets
+    let pendingCellList
     let fnHasObj = null
 
     for (const hit of hits) {
@@ -806,14 +865,29 @@ function runFind(doc, options = {}, keepExecMeta = false) {
         }
       } else if (kind === 'table' || kind === 'textbox') {
         if (length >= 2) {
-          if (cellObjOffsets === null) {
+          if (cellObjOffsets === undefined) {
             const listId = cellListIds.get(cellPathToListKey(sec, para, path))
             const cellPara = path[path.length - 1]?.cellParaIndex ?? 0
-            cellObjOffsets = cellInlineObjectOffsets(doc, listId, cellPara, nonBodyByListPara)
+            const key = `${listId}:${cellPara}`
+            const controls = nonBodyByListPara.get(key)
+            // The cursor model can identify an inner table in this very
+            // paragraph. Later sections can also lose top-level cell controls.
+            const needsMap =
+              nestedControls.has(key) ||
+              (controls?.length
+                ? controls.some((ctrl) => ctrl.ctrlId !== 'bokm')
+                : sec > 0 || path.length > 1)
+            if (needsMap && deferTableDetails && kind === 'table' && listId > 0) {
+              pendingCellList = listId
+              cellObjOffsets = []
+            } else {
+              cellObjOffsets = needsMap
+                ? tryOr(() => cellInlineObjectOffsets(doc, listId, entry, cpMap.chars), null)
+                : []
+            }
           }
-          if (cellObjOffsets.some((objAt) => offset < objAt && objAt < offset + length)) {
-            entry.spansObject = true
-          }
+          if (pendingCellList) entry.pendingCellList = pendingCellList
+          else if (crossesCellObject(cellObjOffsets, entry)) entry.spansObject = true
         }
         if (paraCitations && overlapsCitation(paraCitations, offset, offset + length)) {
           // Only mark cell/textbox matches as in-citation when this cell actually carries
@@ -880,19 +954,15 @@ function runFind(doc, options = {}, keepExecMeta = false) {
   }
 
   const searchNestedTables = (sec, para, parentCellPath, depth) => {
-    if (
-      nestedTablesTotal === 0 ||
-      nestedTablesFound >= nestedTablesTotal ||
-      depth >= MAX_TABLE_DEPTH ||
-      nestedLookups <= 0
-    ) {
-      return
-    }
-    for (
-      let inner = 0;
-      inner < NESTED_CONTROLS_TRIED && nestedLookups > 0 && nestedTablesFound < nestedTablesTotal;
-      inner++
-    ) {
+    if (nestedControls.size === 0 || depth >= MAX_TABLE_DEPTH || nestedLookups <= 0) return
+    const list = cellListIds.get(cellPathToListKey(sec, para, parentCellPath))
+    const indices = nestedControls.get(`${list}:${parentCellPath.at(-1).cellParaIndex}`)
+    if (!indices && list !== undefined) return
+    const candidates = indices
+      ? [...indices].sort((a, b) => a - b)
+      : Array.from({ length: NESTED_CONTROLS_TRIED }, (_, i) => i)
+    for (const inner of candidates) {
+      if (nestedLookups <= 0) return
       nestedLookups -= 1
       const innerTablePath = [
         ...parentCellPath,
@@ -903,7 +973,6 @@ function runFind(doc, options = {}, keepExecMeta = false) {
         null,
       )
       if (dims && Number.isInteger(dims.cellCount) && dims.cellCount > 0) {
-        nestedTablesFound += 1
         searchTable(sec, para, innerTablePath, dims, depth + 1)
       }
     }
@@ -1045,22 +1114,249 @@ function runFind(doc, options = {}, keepExecMeta = false) {
   const unsupportedScopes = ['nested_table', 'footnote', 'endnote'].filter((scope) =>
     unsupportedScopeSet.has(scope),
   )
-  return { ok: true, total: matches.length, matches, execMeta, unsupportedScopes }
+  return {
+    ok: true,
+    total: matches.length,
+    matches,
+    execMeta,
+    unsupportedScopes,
+    supplementaryBody,
+  }
+}
+
+// Row spans narrow the search without building page trees. A direct cell
+// paragraph can be narrowed further if the first and last hit agree. Bound
+// those probes per paragraph: each position may scan its UTF-16 prefix.
+function resolveCellPages(doc, matches) {
+  const candidates = new Map()
+  if (typeof doc.getCellPageCandidates !== 'function') return { unresolved: matches, candidates }
+  const groups = new Map()
+  const unresolved = []
+  for (const match of matches) {
+    if (match.kind !== 'table' || !match.path?.length) {
+      unresolved.push(match)
+      continue
+    }
+    const { sec, para, offset, path } = match
+    const { controlIndex, cellIndex, cellParaIndex } = path[0]
+    // All paragraphs of an inner table share its enclosing cell. The outer
+    // paragraph's caret cannot locate a hit within that inner table.
+    const paragraph = path.length === 1 ? cellParaIndex : undefined
+    const key = `${sec}:${para}:${controlIndex}:${cellIndex}:${paragraph}`
+    let group = groups.get(key)
+    if (!group) {
+      group = { sec, para, controlIndex, cellIndex, paragraph, min: offset, max: offset, hits: [] }
+      groups.set(key, group)
+    }
+    group.min = Math.min(group.min, offset)
+    group.max = Math.max(group.max, offset)
+    group.hits.push(match)
+  }
+  if (!groups.size) return { unresolved, candidates }
+  const count = doc.pageCount()
+  for (const { sec, para, controlIndex, cellIndex, paragraph, min, max, hits } of groups.values()) {
+    const query = (offset) =>
+      tryOr(
+        () =>
+          doc.getCellPageCandidates(
+            sec,
+            para,
+            controlIndex,
+            cellIndex,
+            offset === undefined ? undefined : paragraph,
+            offset,
+          ),
+        null,
+      )
+    const pages = query()
+    let page = pages?.length === 1 ? pages[0] : undefined
+    if (pages?.length > 1 && paragraph !== undefined) {
+      const start = query(min)
+      if (start?.length === 1 && pages.includes(start[0])) {
+        const end = min === max ? start : query(max)
+        if (end?.length === 1 && end[0] === start[0]) page = start[0]
+      }
+    }
+    for (const hit of hits) {
+      if (Number.isInteger(page) && page >= hit.page - 1 && page < count) hit.page = page + 1
+      else {
+        if (pages?.length > 1) candidates.set(hit, pages)
+        unresolved.push(hit)
+      }
+    }
+  }
+  return { unresolved, candidates }
+}
+
+/**
+ * A caret at a page break can sit at the end of the previous line.
+ * Use the first matched character on the continuation page instead.
+ */
+function refineMatchPages(doc, matches, { cache, supplementaryBody } = {}) {
+  if (!matches.length || typeof doc.getPageCaretStarts !== 'function') return
+  const { unresolved, candidates } = resolveCellPages(doc, matches)
+  if (!unresolved.length) return
+  const rawStarts = tryOr(() => doc.getPageCaretStarts(), null)
+  const starts = tryOr(() => parse(rawStarts), null)
+  if (!Array.isArray(starts) || starts.length < 2) return
+  if (cache) {
+    const fonts = tryOr(() => parse(doc.getDocumentFontSelectionPlan()).environmentId, undefined)
+    const canvas = tryOr(() => doc.canvasMetricsActive(), undefined)
+    if (cache.starts !== rawStarts || cache.fonts !== fonts || cache.canvas !== canvas) {
+      cache.starts = rawStarts
+      cache.fonts = fonts
+      cache.canvas = canvas
+      cache.pages = new Map()
+      cache.rangeCount = 0
+    }
+  }
+  const sectionOffsets = [0]
+  for (let sec = 1; sec < doc.getSectionCount(); sec++) {
+    sectionOffsets.push(sectionOffsets[sec - 1] + doc.getParagraphCount(sec - 1))
+  }
+
+  const breaks = new Map()
+  const tablePages = new Map()
+  const cellKey = (sec, para, path) =>
+    `${cellPathToListKey(sec, para, path)}:${path.at(-1).cellParaIndex}`
+
+  // A split cell may contain several paragraphs or a nested table. Index the
+  // rendered ranges once per page, including the first copy of repeated headings.
+  const cellsOn = (page) => {
+    if (tablePages.has(page)) return tablePages.get(page)
+    const cached = cache?.pages.get(page)
+    if (cached) {
+      tablePages.set(page, cached)
+      return cached
+    }
+    const cells = new Map()
+    const hosts = new Set()
+    let cost = 1
+    const layout = tryOr(() => parse(doc.getPageTextLayout(page - 1)), null)
+    for (const run of Array.isArray(layout?.runs) ? layout.runs : []) {
+      if (!Array.isArray(run.cellPath) || !run.cellPath.length) continue
+      hosts.add(`${run.secIdx}:${run.parentParaIdx}`)
+      if (!run.text) continue
+      const key = cellKey(run.secIdx, run.parentParaIdx, run.cellPath)
+      const ranges = cells.get(key) ?? []
+      ranges.push([run.charStart, run.charStart + Array.from(run.text).length])
+      cost++
+      cells.set(key, ranges)
+    }
+    const index = { cells, hosts, cost: cost + hosts.size }
+    tablePages.set(page, index)
+    // Preserve the prefix of a long table: walking from its first fragment
+    // must not evict the next page right before we look it up.
+    if (
+      cache &&
+      Array.isArray(layout?.runs) &&
+      cache.rangeCount + index.cost <= MAX_CACHED_TABLE_RANGES
+    ) {
+      cache.pages.set(page, index)
+      cache.rangeCount += index.cost
+    }
+    return index
+  }
+  const tableEnds = new Map()
+  for (const match of unresolved) {
+    const { sec, para, offset, page, path } = match
+    if (page >= starts.length) continue
+    if (match.kind === 'body') {
+      const globalPara = sectionOffsets[sec] + para
+      for (let i = page; i < starts.length; i++) {
+        const start = starts[i]
+        if (start?.list !== 0 || start.para !== globalPara || start.pos <= 0) break
+        if (!breaks.has(i)) {
+          const at = tryOr(() => parse(doc.getCharIndexAtStreamPos(0, globalPara, start.pos)), null)
+          // Stored line positions count UTF-16 units, but stream positions count
+          // supplementary characters once. Use the rendered body run in that case.
+          const first = supplementaryBody?.has(`${sec}:${para}`)
+            ? tryOr(
+                () =>
+                  parse(doc.getPageTextLayout(i)).runs.find(
+                    (r) => r.secIdx === sec && r.paraIdx === para && r.parentParaIdx == null,
+                  )?.charStart,
+                null,
+              )
+            : null
+          breaks.set(i, first ?? at?.charIndex)
+        }
+        if (!Number.isInteger(breaks.get(i)) || offset < breaks.get(i)) break
+        match.page = i + 1
+      }
+    } else if (match.kind === 'table' && path?.length) {
+      const possible = candidates.get(match)
+      const key = cellKey(sec, para, path)
+      const includesOffset = (cells) =>
+        cells.get(key)?.some(([from, to]) => from <= offset && offset < to)
+      if (possible) {
+        const index = possible.find(
+          (i) => i >= page - 1 && i < starts.length && includesOffset(cellsOn(i + 1).cells),
+        )
+        if (index !== undefined) {
+          match.page = index + 1
+          continue
+        }
+      }
+      // A later body paragraph may sit beside the first fragment of a split
+      // table. Use it as a bound only when the engine couldn't locate the hit.
+      const host = `${sec}:${para}`
+      if (!tableEnds.has(host)) {
+        const next = tryOr(() => parse(doc.getPageOfPosition(sec, para + 1)), null)
+        tableEnds.set(host, next?.page === page - 1 ? page : starts.length)
+      }
+      const last = tableEnds.get(host)
+      if (last <= page) continue
+      for (let i = page; i <= last; i++) {
+        const { cells, hosts } = cellsOn(i)
+        if (i > page && !hosts.has(host)) {
+          tableEnds.set(host, i - 1)
+          break
+        }
+        if (includesOffset(cells)) {
+          match.page = i
+          break
+        }
+      }
+    }
+  }
 }
 
 /**
  * Find all matches in the document across body, tables (including nested tables),
  * text boxes, footnotes, and endnotes in strict document reading order.
  */
-export function findMatches(doc, options = {}) {
-  const result = runFind(doc, options, false)
+export function findMatches(doc, options = {}, deferTableDetails = false) {
+  const result = runFind(doc, options, false, deferTableDetails)
   if (!result.ok) return result
+  if (deferTableDetails) {
+    // The workpane renders only a window of results. Keep every edit target,
+    // but don't render entire tables just to label rows outside that window.
+    const body = []
+    for (const match of result.matches) {
+      if (match.kind === 'table' && match.path?.length) match.detailsPending = true
+      else if (match.kind === 'body') body.push(match)
+    }
+    refineMatchPages(doc, body, result)
+  } else {
+    refineMatchPages(doc, result.matches, result)
+  }
   return {
     ok: true,
     total: result.total,
     matches: result.matches,
     ...(result.unsupportedScopes.length > 0 ? { unsupportedScopes: result.unsupportedScopes } : {}),
   }
+}
+
+export function findMatchDetails(doc, matches, cache = {}) {
+  const rows = matches.map((match) => ({ ...match }))
+  refineMatchPages(doc, rows, { cache })
+  const cells = (cache.objectOffsets ??= new Map())
+  return rows.map((row) => ({
+    page: row.page,
+    ...(row.spansObject || checkPendingCell(doc, row, cells) ? { spansObject: true } : {}),
+  }))
 }
 
 function cellReplaceHead(text) {
@@ -1189,7 +1485,8 @@ export function replaceFindMatches(doc, options, replacement, selection = 'all')
   }
 
   const useRegex = Boolean(options?.regex && typeof options?.query === 'string' && options.query)
-  const found = runFind(doc, options, useRegex)
+  // Recompute from the live document. No edit trusts a preview's guard or list ID.
+  const found = runFind(doc, options, useRegex, selection !== 'all')
   if (!found.ok) return found
 
   let selectedIndices
@@ -1235,9 +1532,10 @@ export function replaceFindMatches(doc, options, replacement, selection = 'all')
   const byContainer = new Map()
   let firstReplaced = null
 
+  const cells = new Map()
   for (const idx of selectedIndices) {
     const match = found.matches[idx]
-    if (match.spansObject) {
+    if (match.spansObject || checkPendingCell(doc, match, cells)) {
       skippedObjects += 1
       continue
     }

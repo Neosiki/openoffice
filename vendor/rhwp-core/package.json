@@ -1,6 +1,6 @@
 {
   "name": "@rhwp/core",
-  "version": "0.9.1-ieum.50",
+  "version": "0.9.1-ieum.53",
   "description": "rhwp v0.9.1 HWP/HWPX engine (WebAssembly) rebuilt with the patches in ./patches",
   "private": true,
   "type": "module",
@@ -82,9 +82,16 @@
       "0080-zone-under-unstored-band.patch",
       "0081-canvas-text-render-fast-path.patch",
       "0082-canvas-metric-requests-cache.patch",
-      "0083-overlay-table-para-margins.patch"
+      "0083-overlay-table-para-margins.patch",
+      "0084-nested-rowspan-paragraph-restart.patch",
+      "0085-hwpx-widow-split.patch",
+      "0086-hwpx-widow-frame-on-edit.patch",
+      "0087-merged-block-continuation.patch",
+      "0088-hwpx-preserve-widow-line-prefix.patch",
+      "0089-hwpx-single-line-continuation.patch",
+      "0090-find-cell-pages-and-stops.patch"
     ],
     "wasmPack": "0.15.0",
-    "wasmSha256": "575ed8ffc2ff2a6ecc841dfd51cf9b120eb07fad5e962ce89252968aeec1779c"
+    "wasmSha256": "18dbeff2a9b18ca77f1801130844eef52cd6260163c210cc3a5678e8ca880586"
   }
 }

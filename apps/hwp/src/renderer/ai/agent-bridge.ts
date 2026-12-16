@@ -148,6 +148,7 @@ const METHODS = [
   'rewriteCitationKeys',
   'auditCitations',
   'findMatches',
+  'findMatchDetails',
   'replaceFindMatches',
   'revealFindMatch',
   'readOutline',

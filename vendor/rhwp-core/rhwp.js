@@ -3527,6 +3527,24 @@ export class HwpDocument {
         }
     }
     /**
+     * 셀 경로를 이미 아는 호출자는 문서 전체의 목록을 다시 만들지 않는다.
+     * @param {number} section_idx
+     * @param {number} parent_para_idx
+     * @param {string} path_json
+     * @returns {Uint32Array}
+     */
+    getCellCaretStopsByPath(section_idx, parent_para_idx, path_json) {
+        const ptr0 = passStringToWasm0(path_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.hwpdocument_getCellCaretStopsByPath(this.__wbg_ptr, section_idx, parent_para_idx, ptr0, len0);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v2 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
+    }
+    /**
      * 셀 내부 문단의 글자 속성을 조회한다.
      * @param {number} sec_idx
      * @param {number} parent_para_idx
@@ -3698,6 +3716,26 @@ export class HwpDocument {
         } finally {
             wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
         }
+    }
+    /**
+     * 표의 행·분할 정보를 이용해 셀이 놓일 수 있는 쪽을 0부터 센 번호로 반환한다.
+     * 중첩 셀은 바깥 칸의 행으로만 좁힌다. 분할 경계에서는 여러 쪽이 남을 수 있다.
+     * @param {number} section_idx
+     * @param {number} parent_para_idx
+     * @param {number} control_idx
+     * @param {number} cell_idx
+     * @param {number | null} [cell_para_idx]
+     * @param {number | null} [char_offset]
+     * @returns {Uint32Array}
+     */
+    getCellPageCandidates(section_idx, parent_para_idx, control_idx, cell_idx, cell_para_idx, char_offset) {
+        const ret = wasm.hwpdocument_getCellPageCandidates(this.__wbg_ptr, section_idx, parent_para_idx, control_idx, cell_idx, isLikeNone(cell_para_idx) ? Number.MAX_SAFE_INTEGER : (cell_para_idx) >>> 0, isLikeNone(char_offset) ? Number.MAX_SAFE_INTEGER : (char_offset) >>> 0);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
     }
     /**
      * 셀 내부 문단의 문단 속성을 조회한다.

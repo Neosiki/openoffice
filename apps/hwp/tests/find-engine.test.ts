@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import init, { HwpDocument } from '@rhwp/core'
 import {
   findMatches,
+  findMatchDetails,
   replaceFindMatches,
   revealFindMatch,
   type FindMatch,
@@ -173,6 +174,278 @@ describe('findMatches — scopes and reading order', () => {
       total: 0,
       matches: [],
     })
+  })
+
+  it('finds and replaces a nested cell when the control list only reports body tables', () => {
+    const doc = makeDoc(['', ''])
+    doc.pasteHtml(0, 1, 0, '<table><tr><td>needle</td></tr></table>')
+    const outer = JSON.stringify([{ controlIndex: 0, cellIndex: 0, cellParaIndex: 0 }])
+    const nested = JSON.parse(
+      doc.createTableInCellByPath(0, 1, outer, 6, JSON.stringify({ rowCount: 1, colCount: 1 })),
+    )
+    expect(nested.ok).toBe(true)
+    const inner = JSON.stringify(nested.cellPath)
+    doc.insertTextInCellByPath(0, 1, inner, 0, 'needle')
+
+    // Some documents expose the inner table only in the cursor model.
+    const bodyOnly = JSON.parse(doc.getControls()).filter((c: { list: number }) => c.list === 0)
+    vi.spyOn(doc, 'getControls').mockReturnValue(JSON.stringify(bodyOnly))
+    const found = findMatches(doc, { query: 'needle' })
+    expect(found).toMatchObject({
+      ok: true,
+      total: 2,
+      matches: [{ kind: 'table' }, { kind: 'table', path: nested.cellPath }],
+    })
+    if (!found.ok) return
+    expect(
+      replaceFindMatches(doc, { query: 'needle' }, 'changed', { targets: [found.matches[1]!] }),
+    ).toMatchObject({ ok: true, replaced: 1 })
+    expect(doc.getTextInCellByPath(0, 1, inner, 0, 7)).toBe('changed')
+    expect(doc.getTextInCellByPath(0, 1, outer, 0, 6)).toBe('needle')
+
+    doc.insertCharOverlapByPath(
+      0,
+      1,
+      inner,
+      3,
+      JSON.stringify({ text: '1', shape: 1, innerSize: 0, overlap: true }),
+    )
+    expect(replaceFindMatches(doc, { query: 'changed' }, 'bad')).toMatchObject({
+      replaced: 0,
+      skippedObjects: 1,
+    })
+    expect(findMatches(doc, { query: 'nged' })).toMatchObject({
+      total: 1,
+      matches: [expect.not.objectContaining({ spansObject: true })],
+    })
+    expect(doc.getTextInCellByPath(0, 1, inner, 0, 7)).toBe('changed')
+  })
+
+  it('reports the page of the first matched character at a paragraph page break', () => {
+    const doc = makeDoc(['', '가'.repeat(2200)])
+    const start = JSON.parse(doc.getPageTextLayout(1)).runs[0].charStart
+    // At a page break the caret can still sit at the end of the previous line.
+    doc.replaceText(0, 1, start, 1, '나')
+    doc.replaceText(0, 1, 0, 1, '나')
+    expect(JSON.parse(doc.getPageTextLayout(1)).runs[0].text.startsWith('나')).toBe(true)
+    expect(findMatches(doc, { query: '나' })).toMatchObject({
+      ok: true,
+      matches: [
+        { para: 1, offset: 0, page: 1 },
+        { para: 1, offset: start, page: 2 },
+      ],
+    })
+  })
+
+  it('counts supplementary characters once when locating a page break', () => {
+    const doc = makeDoc(['', '𠮷'.repeat(3) + '가'.repeat(2350)])
+    const start = JSON.parse(doc.getPageTextLayout(1)).runs[0].charStart
+    expect(JSON.parse(doc.getPageCaretStarts())[1].pos).toBe(start + 3)
+    for (const deferred of [false, true]) {
+      const found = findMatches(doc, { query: '가' }, deferred)
+      expect(found.ok).toBe(true)
+      if (!found.ok) return
+      const boundary = found.matches.filter((m) => m.offset >= start - 1 && m.offset <= start + 2)
+      expect(boundary.map((m) => m.page)).toEqual([1, 2, 2, 2])
+    }
+    doc.free()
+  })
+
+  it('reports different pages for the first and last rows of a split table', () => {
+    const doc = makeDoc(['', ''])
+    const rows = Array.from(
+      { length: 90 },
+      (_, i) => `<tr><td>${i === 0 || i === 89 ? 'needle' : i}</td></tr>`,
+    )
+    doc.pasteHtml(0, 1, 0, `<table>${rows.join('')}</table>`)
+    doc.setTableProperties(
+      0,
+      1,
+      0,
+      JSON.stringify({ treatAsChar: false, pageBreak: 1, textWrap: 'TopAndBottom' }),
+    )
+    expect(JSON.parse(doc.getPageTextLayout(0)).runs).toContainEqual(
+      expect.objectContaining({ text: 'needle', cellIdx: 0 }),
+    )
+    expect(JSON.parse(doc.getPageTextLayout(1)).runs).toContainEqual(
+      expect.objectContaining({ text: 'needle', cellIdx: 89 }),
+    )
+    const layout = vi.spyOn(doc, 'getPageTextLayout')
+    expect(findMatches(doc, { query: 'needle' })).toMatchObject({
+      ok: true,
+      matches: [
+        { kind: 'table', page: 1 },
+        { kind: 'table', page: 2 },
+      ],
+    })
+    expect(layout).not.toHaveBeenCalled()
+    // Missing pagination metadata must still use the font-sensitive layout cache.
+    vi.spyOn(doc, 'getCellPageCandidates').mockReturnValue(new Uint32Array())
+    const windowed = findMatches(doc, { query: 'needle' }, true)
+    expect(layout).not.toHaveBeenCalled()
+    expect(windowed).toMatchObject({
+      ok: true,
+      total: 2,
+      matches: [{ detailsPending: true }, { detailsPending: true }],
+    })
+    if (!windowed.ok) return
+    const cache = {}
+    expect(findMatchDetails(doc, windowed.matches.slice(0, 1), cache)).toEqual([{ page: 1 }])
+    expect(layout.mock.calls).toEqual([[0]])
+    expect(findMatchDetails(doc, windowed.matches.slice(1), cache)).toEqual([{ page: 2 }])
+    expect(layout.mock.calls).toEqual([[0], [1]])
+    vi.spyOn(doc, 'getDocumentFontSelectionPlan').mockReturnValue('{"environmentId":"changed"}')
+    expect(findMatchDetails(doc, windowed.matches.slice(1), cache)).toEqual([{ page: 2 }])
+    expect(layout.mock.calls).toEqual([[0], [1], [0], [1]])
+    expect(windowed.matches[1]?.detailsPending).toBe(true)
+  })
+
+  it('locates ordinary rows without drawing the prefix and still caches the fallback', () => {
+    const doc = makeDoc(['', ''])
+    const rows = Array.from({ length: 1040 }, (_, i) => `<tr><td>cell ${i}</td></tr>`)
+    doc.pasteHtml(0, 1, 0, `<table>${rows.join('')}</table>`)
+    doc.setTableProperties(
+      0,
+      1,
+      0,
+      JSON.stringify({ treatAsChar: false, pageBreak: 1, textWrap: 'TopAndBottom' }),
+    )
+    const layout = vi.spyOn(doc, 'getPageTextLayout')
+    const found = findMatches(doc, { query: 'cell' }, true)
+    expect(found).toMatchObject({ ok: true, total: 1040 })
+    if (!found.ok) return
+    const starts = vi.spyOn(doc, 'getPageCaretStarts')
+    const cache = {}
+    const last = findMatchDetails(doc, found.matches.slice(-20), cache)
+    expect(last.at(-1)?.page).toBeGreaterThan(16)
+    expect(layout).not.toHaveBeenCalled()
+    expect(starts).not.toHaveBeenCalled()
+    const candidates = vi.spyOn(doc, 'getCellPageCandidates').mockImplementation(() => {
+      throw new Error('no pagination metadata')
+    })
+    expect(findMatchDetails(doc, found.matches.slice(-20), cache)).toEqual(last)
+    expect(candidates).toHaveBeenCalled()
+    const rendered = layout.mock.calls.length
+    expect(rendered).toBeGreaterThan(16)
+    findMatchDetails(doc, found.matches.slice(-40, -20), cache)
+    expect(layout.mock.calls).toHaveLength(rendered)
+  })
+
+  it('keeps a match at the exact start of a split cell continuation on the new page', () => {
+    const doc = makeDoc(['', ''])
+    doc.pasteHtml(0, 1, 0, '<table><tr><td>' + '가'.repeat(2600) + '</td></tr></table>')
+    doc.setTableProperties(
+      0,
+      1,
+      0,
+      JSON.stringify({ treatAsChar: false, pageBreak: 1, textWrap: 'TopAndBottom' }),
+    )
+    const first = JSON.parse(doc.getPageTextLayout(1)).runs.find(
+      (r: { cellIdx?: number; text: string }) => r.cellIdx === 0 && r.text,
+    ).charStart
+    expect(first).toBeGreaterThan(0)
+    expect(Array.from(doc.getCellPageCandidates(0, 1, 0, 0))).toEqual([0, 1])
+    const candidates = vi.spyOn(doc, 'getCellPageCandidates')
+    const layout = vi.spyOn(doc, 'getPageTextLayout')
+    const result = findMatches(doc, { query: '가' })
+    if (!result.ok) throw new Error('expected a valid search')
+    expect(result.matches.slice(first - 1, first + 1).map((match) => match.page)).toEqual([1, 2])
+    expect(candidates.mock.calls.length).toBeLessThanOrEqual(3)
+    expect(layout.mock.calls).toEqual([[0], [1]])
+    layout.mockClear()
+    candidates.mockClear()
+    const pending = findMatches(doc, { query: '가' }, true)
+    if (!pending.ok) throw new Error('expected a valid search')
+    const window = pending.matches.slice(first + 1, first + 21).reverse()
+    expect(findMatchDetails(doc, window).map((x) => x.page)).toEqual(Array(20).fill(2))
+    expect(candidates.mock.calls.length).toBeLessThanOrEqual(3)
+    expect(layout).not.toHaveBeenCalled()
+    doc.free()
+  })
+
+  it('does not use the enclosing paragraph position to locate text in an inner table', () => {
+    const doc = makeDoc(['', ''])
+    doc.pasteHtml(0, 1, 0, '<table><tr><td>outer</td></tr></table>')
+    const path = JSON.stringify([{ controlIndex: 0, cellIndex: 0, cellParaIndex: 0 }])
+    const { cellPath } = JSON.parse(
+      doc.createTableInCellByPath(0, 1, path, 5, JSON.stringify({ rowCount: 1, colCount: 1 })),
+    )
+    doc.insertTextInCellByPath(0, 1, JSON.stringify(cellPath), 0, 'inside')
+    vi.spyOn(doc, 'pageCount').mockReturnValue(2)
+    vi.spyOn(doc, 'getPageCaretStarts').mockReturnValue('[null,null]')
+    vi.spyOn(doc, 'getCellPageCandidates').mockImplementation(
+      (_section, _para, _control, _cell, paragraph) =>
+        new Uint32Array(paragraph === undefined ? [0, 1] : [0]),
+    )
+    vi.spyOn(doc, 'getPageTextLayout').mockImplementation((page) =>
+      JSON.stringify({
+        runs:
+          page === 1
+            ? [{ secIdx: 0, parentParaIdx: 1, cellPath, charStart: 0, text: 'inside' }]
+            : [],
+      }),
+    )
+    expect(findMatches(doc, { query: 'inside' })).toMatchObject({
+      total: 1,
+      matches: [{ page: 2 }],
+    })
+    doc.free()
+  })
+
+  it('checks the first matched character on ambiguous pages without scanning unrelated pages', () => {
+    const doc = makeDoc(['', ''])
+    doc.pasteHtml(0, 1, 0, '<table><tr><td>hit hit hit</td></tr></table>')
+    // The following body paragraph wraps beside the table on the anchor page.
+    vi.spyOn(doc, 'getPageOfPosition').mockReturnValue('{"page":0}')
+    vi.spyOn(doc, 'getPageCaretStarts').mockReturnValue(
+      JSON.stringify(Array.from({ length: 8 }, (_, para) => ({ list: 0, para, pos: 0 }))),
+    )
+    const pages = vi.spyOn(doc, 'getCellPageCandidates').mockReturnValue(new Uint32Array([3, 4]))
+    const layout = vi.spyOn(doc, 'getPageTextLayout').mockImplementation((page) =>
+      JSON.stringify({
+        runs: [
+          {
+            secIdx: 0,
+            parentParaIdx: 1,
+            cellPath: [{ controlIndex: 0, cellIndex: 0, cellParaIndex: 0 }],
+            charStart: page === 3 ? 0 : 4,
+            text: page === 3 ? 'hit ' : 'hit hit',
+          },
+        ],
+      }),
+    )
+    const result = findMatches(doc, { query: 'hit' })
+    expect(result).toMatchObject({ ok: true, matches: [{ page: 4 }, { page: 5 }, { page: 5 }] })
+    expect(pages).toHaveBeenCalledTimes(2)
+    expect(layout.mock.calls).toEqual([[3], [4]])
+    doc.free()
+  })
+
+  it('keeps the first repeated heading and stops reading after the table ends', () => {
+    const doc = makeDoc(['', ''])
+    doc.pasteHtml(0, 1, 0, '<table><tr><td>hit</td><td>hit</td><td>hit</td></tr></table>')
+    // A later body paragraph can appear beside the table before its last fragment.
+    vi.spyOn(doc, 'getCellPageCandidates').mockReturnValue(new Uint32Array())
+    vi.spyOn(doc, 'getPageCaretStarts').mockReturnValue(
+      JSON.stringify(Array.from({ length: 10 }, (_, para) => ({ list: 0, para, pos: 0 }))),
+    )
+    const layout = vi.spyOn(doc, 'getPageTextLayout').mockImplementation((page) => {
+      const cells = [[0], [0], [1]][page] ?? []
+      return JSON.stringify({
+        runs: cells.map((cellIndex) => ({
+          secIdx: 0,
+          parentParaIdx: 1,
+          cellPath: [{ controlIndex: 0, cellIndex, cellParaIndex: 0 }],
+          charStart: 0,
+          text: 'hit',
+        })),
+      })
+    })
+    expect(findMatches(doc, { query: 'hit' })).toMatchObject({
+      ok: true,
+      matches: [{ page: 1 }, { page: 3 }, { page: 1 }],
+    })
+    expect(layout.mock.calls).toEqual([[0], [1], [2], [3]])
   })
 
   it('finds and replaces a nested table appearing after more than 1,000 outer cell paragraphs', () => {
