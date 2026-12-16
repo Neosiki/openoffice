@@ -1875,6 +1875,43 @@ export function objectsAtPoint(controls, x, y) {
 }
 
 /**
+ * Whether the object a click picked lies under a table drawn over it at that point. The studio's
+ * click test never looks at tables, so a page-sized picture under a table took every click on
+ * the table and its cells could not be selected or typed in (external report 2026-12-16): a
+ * picture in front of the text under a table in front of the text, and since the behind-text
+ * click (studio-behind-text-hit) a picture behind the text under a blank part of a cell. Such a
+ * click goes to the table, as in Hangul; Alt+click still reaches the object (objectsAtPoint).
+ * An object drawn above the table, and one inside a cell, a note or a header, keep the click.
+ */
+export function objectUnderTable(controls, ref, x, y) {
+  if (!ref || !Array.isArray(controls)) return false
+  if (
+    ref.headerFooter ||
+    ref.noteRef ||
+    (ref.cellPath?.length ?? 0) > 0 ||
+    ref.cellIdx !== undefined ||
+    ref.outerTableControlIdx !== undefined
+  ) {
+    return false
+  }
+  const holds = (c) => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h
+  const entries = controls.filter(
+    (c) =>
+      c.type === ref.type &&
+      c.secIdx === ref.sec &&
+      c.paraIdx === ref.ppi &&
+      c.controlIdx === ref.ci &&
+      !c.headerFooter &&
+      !((c.cellPath?.length ?? 0) > 0),
+  )
+  const picked = entries.find(holds) ?? entries[0]
+  if (!picked) return false
+  return controls.some(
+    (c) => c.type === 'table' && !c.headerFooter && holds(c) && drawnAbove(c, picked),
+  )
+}
+
+/**
  * Hangul's Alt+click (help: 개체 선택, "<Alt>로 선택"): selects the object under the pointer even
  * when another lies over it, and each further Alt+click the next one down, round to the top. A
  * text box is selected as an object, not opened for typing. Called from the studio's mousedown
