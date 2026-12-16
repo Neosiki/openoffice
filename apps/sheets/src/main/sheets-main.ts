@@ -385,6 +385,9 @@ const tMain = createI18n({
     csvKeepXlsxBtn: '另存为 .xlsx',
     csvContinueBtn: '继续保存为 CSV',
     csvActiveSheetOnlyNotice: 'CSV 文件只包含一张工作表——只会导出当前工作表“{name}”。',
+    saveAsReplaceMsg: '“{name}”已存在。',
+    saveAsReplaceDetail: '文件名没有扩展名，已自动加上 {ext}。要替换现有文件吗？',
+    btnReplace: '替换',
     csvKeepFormatMsg: '继续以 CSV 格式保存吗?',
     csvKeepFormatDetail:
       'CSV 只保留单张工作表的纯文本值——公式、格式和其他工作表不会存入 .csv 文件。',
@@ -472,6 +475,10 @@ const tMain = createI18n({
     csvContinueBtn: 'Continue as CSV',
     csvActiveSheetOnlyNotice:
       'CSV files hold a single sheet — only the active sheet "{name}" will be exported.',
+    saveAsReplaceMsg: '"{name}" already exists.',
+    saveAsReplaceDetail:
+      'The file name had no extension, so {ext} was added. Replace the existing file?',
+    btnReplace: 'Replace',
     csvKeepFormatMsg: 'Keep saving in CSV format?',
     csvKeepFormatDetail:
       'CSV keeps plain values of a single sheet only — formulas, formatting, and any additional sheets are not saved to the .csv file.',
@@ -560,6 +567,9 @@ const tMain = createI18n({
     csvContinueBtn: 'Tiếp tục dưới dạng CSV',
     csvActiveSheetOnlyNotice:
       'Tệp CSV chỉ chứa một trang tính duy nhất — chỉ trang tính đang hoạt động "{name}" sẽ được xuất.',
+    saveAsReplaceMsg: '"{name}" đã tồn tại.',
+    saveAsReplaceDetail: 'Tên tệp không có phần mở rộng nên đã thêm {ext}. Thay thế tệp hiện có?',
+    btnReplace: 'Thay thế',
     csvKeepFormatMsg: 'Tiếp tục lưu ở định dạng CSV?',
     csvKeepFormatDetail:
       'CSV chỉ giữ các giá trị thuần của một trang tính duy nhất — các công thức, định dạng và mọi trang tính bổ sung sẽ không được lưu vào tệp .csv.',
@@ -650,6 +660,10 @@ const tMain = createI18n({
     csvContinueBtn: 'CSV Olarak Devam Et',
     csvActiveSheetOnlyNotice:
       'CSV dosyaları tek sayfa tutar — yalnızca etkin sayfa “{name}” dışa aktarılacak.',
+    saveAsReplaceMsg: '"{name}" zaten var.',
+    saveAsReplaceDetail:
+      'Dosya adında uzantı olmadığı için {ext} eklendi. Mevcut dosya değiştirilsin mi?',
+    btnReplace: 'Değiştir',
     csvKeepFormatMsg: 'CSV biçiminde kaydetmeye devam edilsin mi?',
     csvKeepFormatDetail:
       'CSV yalnızca tek bir sayfanın düz değerlerini korur — formüller, biçimlendirme ve diğer sayfalar .csv dosyasına kaydedilmez.',
@@ -741,6 +755,10 @@ const tMain = createI18n({
     csvContinueBtn: 'CSV のまま保存',
     csvActiveSheetOnlyNotice:
       'CSV ファイルには 1 枚のシートしか含められません — アクティブなシート「{name}」のみがエクスポートされます。',
+    saveAsReplaceMsg: '「{name}」はすでに存在します。',
+    saveAsReplaceDetail:
+      'ファイル名に拡張子がなかったため {ext} を付けました。既存のファイルを置き換えますか?',
+    btnReplace: '置き換える',
     csvKeepFormatMsg: 'CSV 形式のまま保存しますか?',
     csvKeepFormatDetail:
       'CSV は 1 枚のシートの値のみを保持します。数式、書式、追加のシートは .csv ファイルには保存されません。',
@@ -828,6 +846,10 @@ const tMain = createI18n({
     csvContinueBtn: 'CSV로 계속 저장',
     csvActiveSheetOnlyNotice:
       'CSV 파일에는 시트 하나만 포함됩니다 — 활성 시트 "{name}"만 내보냅니다.',
+    saveAsReplaceMsg: '"{name}" 파일이 이미 있습니다.',
+    saveAsReplaceDetail:
+      '파일 이름에 확장자가 없어 {ext} 확장자를 붙였습니다. 있는 파일을 덮어쓸까요?',
+    btnReplace: '덮어쓰기',
     csvKeepFormatMsg: 'CSV 형식으로 계속 저장하시겠습니까?',
     csvKeepFormatDetail:
       'CSV는 시트 하나의 값만 유지합니다 — 수식, 서식, 추가 시트는 .csv 파일에 저장되지 않습니다.',
@@ -921,6 +943,10 @@ const tMain = createI18n({
     csvContinueBtn: 'Continuer en CSV',
     csvActiveSheetOnlyNotice:
       "Les fichiers CSV ne contiennent qu'une seule feuille — seule la feuille active « {name} » sera exportée.",
+    saveAsReplaceMsg: '« {name} » existe déjà.',
+    saveAsReplaceDetail:
+      'Le nom de fichier n’avait pas d’extension : {ext} a été ajoutée. Remplacer le fichier existant ?',
+    btnReplace: 'Remplacer',
     csvKeepFormatMsg: 'Continuer à enregistrer au format CSV ?',
     csvKeepFormatDetail:
       "Le CSV ne conserve que les valeurs d'une seule feuille — les formules, la mise en forme et les feuilles supplémentaires ne sont pas enregistrées dans le fichier .csv.",
@@ -1013,6 +1039,10 @@ const tMain = createI18n({
     csvContinueBtn: 'Als CSV fortfahren',
     csvActiveSheetOnlyNotice:
       'CSV-Dateien enthalten nur ein Blatt – nur das aktive Blatt „{name}“ wird exportiert.',
+    saveAsReplaceMsg: '„{name}“ existiert bereits.',
+    saveAsReplaceDetail:
+      'Der Dateiname hatte keine Erweiterung, daher wurde {ext} angehängt. Vorhandene Datei ersetzen?',
+    btnReplace: 'Ersetzen',
     csvKeepFormatMsg: 'Weiter im CSV-Format speichern?',
     csvKeepFormatDetail:
       'CSV speichert nur die Werte eines einzelnen Blatts – Formeln, Formatierungen und weitere Blätter werden nicht in der .csv-Datei gespeichert.',
@@ -1104,6 +1134,10 @@ const tMain = createI18n({
     csvContinueBtn: 'Continuar como CSV',
     csvActiveSheetOnlyNotice:
       'Los archivos CSV solo contienen una hoja: solo se exportará la hoja activa «{name}».',
+    saveAsReplaceMsg: '"{name}" ya existe.',
+    saveAsReplaceDetail:
+      'El nombre del archivo no tenía extensión, así que se añadió {ext}. ¿Reemplazar el archivo existente?',
+    btnReplace: 'Reemplazar',
     csvKeepFormatMsg: '¿Seguir guardando en formato CSV?',
     csvKeepFormatDetail:
       'CSV solo conserva los valores de una única hoja: las fórmulas, el formato y las hojas adicionales no se guardan en el archivo .csv.',
@@ -1191,6 +1225,9 @@ const tMain = createI18n({
     csvContinueBtn: 'บันทึกเป็น CSV ต่อไป',
     csvActiveSheetOnlyNotice:
       'ไฟล์ CSV มีได้เพียงชีตเดียว — จะส่งออกเฉพาะชีตที่ใช้งานอยู่ “{name}” เท่านั้น',
+    saveAsReplaceMsg: 'มี "{name}" อยู่แล้ว',
+    saveAsReplaceDetail: 'ชื่อไฟล์ไม่มีนามสกุล จึงเพิ่ม {ext} ให้ ต้องการแทนที่ไฟล์เดิมหรือไม่',
+    btnReplace: 'แทนที่',
     csvKeepFormatMsg: 'บันทึกเป็นรูปแบบ CSV ต่อไปหรือไม่',
     csvKeepFormatDetail:
       'CSV เก็บเฉพาะค่าของชีตเดียวเท่านั้น — สูตร การจัดรูปแบบ และชีตอื่น ๆ จะไม่ถูกบันทึกลงในไฟล์ .csv',
@@ -1280,6 +1317,10 @@ const tMain = createI18n({
     csvContinueBtn: 'Lanjutkan sebagai CSV',
     csvActiveSheetOnlyNotice:
       'File CSV hanya memuat satu lembar — hanya lembar aktif “{name}” yang akan diekspor.',
+    saveAsReplaceMsg: '"{name}" sudah ada.',
+    saveAsReplaceDetail:
+      'Nama berkas tidak memiliki ekstensi, jadi {ext} ditambahkan. Ganti berkas yang ada?',
+    btnReplace: 'Ganti',
     csvKeepFormatMsg: 'Terus menyimpan dalam format CSV?',
     csvKeepFormatDetail:
       'CSV hanya menyimpan nilai dari satu lembar — rumus, pemformatan, dan lembar tambahan tidak disimpan ke file .csv.',
@@ -1369,6 +1410,10 @@ const tMain = createI18n({
     csvContinueBtn: 'Продолжить в CSV',
     csvActiveSheetOnlyNotice:
       'Файлы CSV содержат только один лист — будет экспортирован только активный лист «{name}».',
+    saveAsReplaceMsg: 'Файл «{name}» уже существует.',
+    saveAsReplaceDetail:
+      'У имени файла не было расширения, поэтому добавлено {ext}. Заменить существующий файл?',
+    btnReplace: 'Заменить',
     csvKeepFormatMsg: 'Продолжить сохранение в формате CSV?',
     csvKeepFormatDetail:
       'CSV сохраняет только значения одного листа — формулы, форматирование и дополнительные листы не сохраняются в файле .csv.',
@@ -1452,6 +1497,10 @@ const tMain = createI18n({
     csvContinueBtn: 'المتابعة بتنسيق CSV',
     csvActiveSheetOnlyNotice:
       'ملفات CSV تحتوي على ورقة واحدة فقط — سيتم تصدير الورقة النشطة «{name}» فقط.',
+    saveAsReplaceMsg: 'الملف "{name}" موجود بالفعل.',
+    saveAsReplaceDetail:
+      'لم يكن لاسم الملف امتداد، لذا أُضيف {ext}. هل تريد استبدال الملف الموجود؟',
+    btnReplace: 'استبدال',
     csvKeepFormatMsg: 'هل تريد متابعة الحفظ بتنسيق CSV؟',
     csvKeepFormatDetail:
       'يحتفظ CSV بقيم ورقة واحدة فقط — لا تُحفظ الصيغ والتنسيق والأوراق الإضافية في ملف .csv.',
@@ -1542,6 +1591,10 @@ const tMain = createI18n({
     csvContinueBtn: 'Continuar como CSV',
     csvActiveSheetOnlyNotice:
       'Arquivos CSV contêm apenas uma planilha — apenas a planilha ativa “{name}” será exportada.',
+    saveAsReplaceMsg: '"{name}" já existe.',
+    saveAsReplaceDetail:
+      'O nome do arquivo não tinha extensão, então {ext} foi adicionada. Substituir o arquivo existente?',
+    btnReplace: 'Substituir',
     csvKeepFormatMsg: 'Continuar salvando no formato CSV?',
     csvKeepFormatDetail:
       'O CSV mantém apenas os valores de uma única planilha — fórmulas, formatação e planilhas adicionais não são salvas no arquivo .csv.',
@@ -1634,6 +1687,10 @@ const tMain = createI18n({
     csvContinueBtn: 'Continua come CSV',
     csvActiveSheetOnlyNotice:
       'I file CSV contengono un solo foglio: verrà esportato solo il foglio attivo “{name}”.',
+    saveAsReplaceMsg: '"{name}" esiste già.',
+    saveAsReplaceDetail:
+      'Il nome del file non aveva un’estensione, quindi è stata aggiunta {ext}. Sostituire il file esistente?',
+    btnReplace: 'Sostituisci',
     csvKeepFormatMsg: 'Continuare a salvare in formato CSV?',
     csvKeepFormatDetail:
       'Il CSV conserva solo i valori di un singolo foglio: formule, formattazione e fogli aggiuntivi non vengono salvati nel file .csv.',
@@ -1724,6 +1781,10 @@ const tMain = createI18n({
     csvContinueBtn: 'Kontynuuj jako CSV',
     csvActiveSheetOnlyNotice:
       'Pliki CSV zawierają tylko jeden arkusz — wyeksportowany zostanie tylko aktywny arkusz „{name}”.',
+    saveAsReplaceMsg: 'Plik „{name}” już istnieje.',
+    saveAsReplaceDetail:
+      'Nazwa pliku nie miała rozszerzenia, więc dodano {ext}. Zastąpić istniejący plik?',
+    btnReplace: 'Zastąp',
     csvKeepFormatMsg: 'Kontynuować zapisywanie w formacie CSV?',
     csvKeepFormatDetail:
       'CSV zachowuje tylko wartości jednego arkusza — formuły, formatowanie i dodatkowe arkusze nie są zapisywane w pliku .csv.',
@@ -1812,6 +1873,10 @@ const tMain = createI18n({
     csvContinueBtn: 'Pokračovat jako CSV',
     csvActiveSheetOnlyNotice:
       'Soubory CSV obsahují jen jeden list — exportován bude pouze aktivní list „{name}“.',
+    saveAsReplaceMsg: 'Soubor „{name}“ již existuje.',
+    saveAsReplaceDetail:
+      'Název souboru neměl příponu, proto byla přidána {ext}. Nahradit existující soubor?',
+    btnReplace: 'Nahradit',
     csvKeepFormatMsg: 'Pokračovat v ukládání ve formátu CSV?',
     csvKeepFormatDetail:
       'CSV zachovává pouze hodnoty jednoho listu — vzorce, formátování a další listy se do souboru .csv neuloží.',
@@ -1904,6 +1969,10 @@ const tMain = createI18n({
     csvContinueBtn: 'Doorgaan als CSV',
     csvActiveSheetOnlyNotice:
       'CSV-bestanden bevatten slechts één blad — alleen het actieve blad “{name}” wordt geëxporteerd.',
+    saveAsReplaceMsg: '"{name}" bestaat al.',
+    saveAsReplaceDetail:
+      'De bestandsnaam had geen extensie, dus is {ext} toegevoegd. Het bestaande bestand vervangen?',
+    btnReplace: 'Vervangen',
     csvKeepFormatMsg: 'Doorgaan met opslaan in CSV-indeling?',
     csvKeepFormatDetail:
       'CSV bewaart alleen de waarden van één blad — formules, opmaak en extra bladen worden niet in het .csv-bestand opgeslagen.',
@@ -1993,6 +2062,10 @@ const tMain = createI18n({
     csvContinueBtn: 'Teruskan sebagai CSV',
     csvActiveSheetOnlyNotice:
       'Fail CSV hanya mengandungi satu helaian — hanya helaian aktif “{name}” akan dieksport.',
+    saveAsReplaceMsg: '"{name}" sudah wujud.',
+    saveAsReplaceDetail:
+      'Nama fail tiada sambungan, jadi {ext} ditambah. Gantikan fail yang sedia ada?',
+    btnReplace: 'Gantikan',
     csvKeepFormatMsg: 'Terus simpan dalam format CSV?',
     csvKeepFormatDetail:
       'CSV hanya menyimpan nilai satu helaian — formula, pemformatan dan helaian tambahan tidak disimpan ke fail .csv.',
@@ -2077,6 +2150,9 @@ const tMain = createI18n({
     csvKeepXlsxBtn: 'שמירה כ-.xlsx',
     csvContinueBtn: 'המשך שמירה כ-CSV',
     csvActiveSheetOnlyNotice: 'קובצי CSV מכילים גיליון אחד בלבד — רק הגיליון הפעיל "{name}" ייוצא.',
+    saveAsReplaceMsg: 'הקובץ "{name}" כבר קיים.',
+    saveAsReplaceDetail: 'לשם הקובץ לא הייתה סיומת, ולכן נוספה {ext}. להחליף את הקובץ הקיים?',
+    btnReplace: 'החלפה',
     csvKeepFormatMsg: 'להמשיך לשמור בתבנית CSV?',
     csvKeepFormatDetail:
       'CSV שומר רק את הערכים של גיליון אחד — נוסחאות, עיצוב וגיליונות נוספים אינם נשמרים בקובץ ה-.csv.',
@@ -2167,6 +2243,10 @@ const tMain = createI18n({
     csvContinueBtn: 'CSV के रूप में जारी रखें',
     csvActiveSheetOnlyNotice:
       'CSV फ़ाइलों में केवल एक शीट होती है — केवल सक्रिय शीट “{name}” निर्यात की जाएगी।',
+    saveAsReplaceMsg: '"{name}" पहले से मौजूद है।',
+    saveAsReplaceDetail:
+      'फ़ाइल नाम में एक्सटेंशन नहीं था, इसलिए {ext} जोड़ा गया। मौजूदा फ़ाइल बदलें?',
+    btnReplace: 'बदलें',
     csvKeepFormatMsg: 'CSV प्रारूप में सहेजना जारी रखें?',
     csvKeepFormatDetail:
       'CSV केवल एक शीट के मान रखता है — सूत्र, स्वरूपण और अतिरिक्त शीट .csv फ़ाइल में सहेजे नहीं जाते।',
@@ -2249,6 +2329,9 @@ const tMain = createI18n({
     csvKeepXlsxBtn: '另存為 .xlsx',
     csvContinueBtn: '繼續儲存為 CSV',
     csvActiveSheetOnlyNotice: 'CSV 檔案只包含一張工作表——只會匯出目前工作表「{name}」。',
+    saveAsReplaceMsg: '「{name}」已存在。',
+    saveAsReplaceDetail: '檔案名稱沒有副檔名，已自動加上 {ext}。要取代現有檔案嗎？',
+    btnReplace: '取代',
     csvKeepFormatMsg: '要繼續以 CSV 格式儲存嗎?',
     csvKeepFormatDetail: 'CSV 只保留單張工作表的純值——公式、格式和其他工作表不會存入 .csv 檔案。',
   },
@@ -2619,6 +2702,38 @@ async function sameFilePath(a: string, b: string): Promise<boolean> {
   // refusing a name the person can freely change is cheaper than writing over
   // the original on a case-insensitive volume.
   return left.toLowerCase() === right.toLowerCase()
+}
+
+/**
+ * Save As added the workbook extension to a bare name, so the dialog never
+ * asked about the file now at `target`. True when nothing is there, when it is
+ * this workbook's own file, or when the person chose to replace it.
+ */
+async function confirmAddedExtensionReplace(
+  event: IpcMainInvokeEvent,
+  session: SessionInfo,
+  target: string,
+): Promise<boolean> {
+  if (!existsSync(target)) return true
+  // exact match after resolving: case-folding could let budget.xlsx pass as
+  // Budget.xlsx on a case-sensitive volume
+  const own = session.restoreTarget ?? session.path
+  if ((await canonicalPath(target)) === (await canonicalPath(own))) return true
+  const parent = dialogParent(event)
+  const options = {
+    type: 'warning' as const,
+    message: tm('saveAsReplaceMsg', { name: basename(target) }),
+    detail: tm('saveAsReplaceDetail', { ext: extname(target) }),
+    buttons: [tm('btnReplace'), tm('btnCancel')],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  }
+  const { response } =
+    parent && !parent.isDestroyed()
+      ? await dialog.showMessageBox(parent, options)
+      : await dialog.showMessageBox(options)
+  return response === 0
 }
 
 /** Dialogs that omit the extension (some Linux desktops) still write .ods. */
@@ -5069,6 +5184,14 @@ export function registerSheetsIpc(): void {
       if (pick.kind === 'pdf') {
         saveAsExportTargets.authorize(event.sender.id, pick.path)
         return { canceled: true, pdfSaveAsPath: pick.path }
+      }
+      // The dialog asked about replacing the name it returned, not the name
+      // with the extension added here: ask before writing over another file.
+      if (
+        pick.path !== selection.filePath &&
+        !(await confirmAddedExtensionReplace(event, session, pick.path))
+      ) {
+        return { canceled: true }
       }
       targetPath = pick.path
     } else if (session.restoreTarget !== undefined) {

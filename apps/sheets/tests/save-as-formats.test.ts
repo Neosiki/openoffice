@@ -69,7 +69,15 @@ const saveDialogs: {
   filters?: { name: string; extensions: string[] }[]
 }[] = []
 /** the warning boxes the save handler showed */
-const messageBoxes: { type?: string; message?: string; buttons?: string[] }[] = []
+const messageBoxes: {
+  type?: string
+  message?: string
+  detail?: string
+  buttons?: string[]
+  cancelId?: number
+}[] = []
+/** the button index the fake message box answers with */
+const messageBoxAnswer = { value: 0 }
 const userDataDirRef = { value: '' }
 
 vi.mock('electron', () => ({
@@ -103,7 +111,7 @@ vi.mock('electron', () => ({
   dialog: {
     showMessageBox: async (...args: unknown[]) => {
       messageBoxes.push(args.at(-1) as (typeof messageBoxes)[number])
-      return { response: 0 }
+      return { response: messageBoxAnswer.value }
     },
     showSaveDialog: async (...args: unknown[]) => {
       saveDialogs.push(args.at(-1) as (typeof saveDialogs)[number])
@@ -270,6 +278,7 @@ beforeEach(() => {
   saveDialogs.length = 0
   saveDialogAnswer.value = ''
   messageBoxes.length = 0
+  messageBoxAnswer.value = 0
   pdfExports.length = 0
   setUiLang('en')
   resetSheetsShuttingDown()
@@ -564,6 +573,74 @@ describe('Save As in the workbook tab', () => {
     expect(messageBoxes).toHaveLength(0)
     expect(readFileSync(path, 'utf8')).toBe('original-bytes-saved')
     expect(readdirSync(dir)).toEqual(['Budget.xlsx'])
+  })
+
+  it('an added extension that lands on another file asks before replacing it', async () => {
+    const path = writeWorkbook('Budget.xlsx')
+    const other = writeWorkbook('Report.xlsx')
+    const tab = newTab()
+    const opened = await openWorkbook(tab, path)
+    // the dialog only checked "Report", which does not exist
+    saveDialogAnswer.value = join(dir, 'Report')
+    messageBoxAnswer.value = 1
+
+    const result = await call(
+      tab,
+      IPC_CHANNELS.saveWorkbook,
+      saveRequest(opened.sessionId, 'save-as'),
+    )
+
+    expect(result).toEqual({ canceled: true })
+    expect(messageBoxes).toHaveLength(1)
+    expect(messageBoxes[0]).toMatchObject({
+      type: 'warning',
+      message: '"Report.xlsx" already exists.',
+      buttons: ['Replace', 'Cancel'],
+      cancelId: 1,
+    })
+    expect(messageBoxes[0]?.detail).toContain('.xlsx')
+    expect(readFileSync(other, 'utf8')).toBe('original-bytes')
+    expect(readFileSync(path, 'utf8')).toBe('original-bytes')
+  })
+
+  it('choosing Replace writes over the other file', async () => {
+    const path = writeWorkbook('Budget.xlsx')
+    const other = writeWorkbook('Report.xlsx')
+    const tab = newTab()
+    const opened = await openWorkbook(tab, path)
+    saveDialogAnswer.value = join(dir, 'Report')
+    messageBoxAnswer.value = 0
+
+    const saved = (await call(
+      tab,
+      IPC_CHANNELS.saveWorkbook,
+      saveRequest(opened.sessionId, 'save-as'),
+    )) as { canceled: boolean; file?: { path: string } }
+
+    expect(messageBoxes).toHaveLength(1)
+    expect(saved.canceled).toBe(false)
+    expect(saved.file?.path).toBe(other)
+    expect(readFileSync(other, 'utf8')).toBe('original-bytes-saved')
+    expect(readFileSync(path, 'utf8')).toBe('original-bytes')
+  })
+
+  it('a typed extension leaves the replace question to the dialog', async () => {
+    const path = writeWorkbook('Budget.xlsx')
+    const other = writeWorkbook('Report.xlsx')
+    const tab = newTab()
+    const opened = await openWorkbook(tab, path)
+    // the dialog itself confirmed replacing Report.xlsx
+    saveDialogAnswer.value = other
+
+    const saved = (await call(
+      tab,
+      IPC_CHANNELS.saveWorkbook,
+      saveRequest(opened.sessionId, 'save-as'),
+    )) as { canceled: boolean; file?: { path: string } }
+
+    expect(messageBoxes).toHaveLength(0)
+    expect(saved.file?.path).toBe(other)
+    expect(readFileSync(other, 'utf8')).toBe('original-bytes-saved')
   })
 
   it('an .ods pick still returns the ODS copy', async () => {
