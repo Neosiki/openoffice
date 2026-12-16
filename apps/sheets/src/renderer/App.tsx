@@ -610,6 +610,7 @@ import { installExcel365Aggregators } from './excel-365-aggregators'
 import { installExcel365Functions } from './excel-365-functions'
 import { installCriteriaCompareCacheFix } from './criteria-compare-cache'
 import { installRateFallback } from './rate-function'
+import { installLookupArrayVectorFix } from './lookup-vector'
 import {
   handleRibbonCommand as dispatchRibbonCommand,
   type RibbonCommandContext,
@@ -3061,6 +3062,9 @@ export function App({
     })
     // RATE converges near -100% via bisection instead of erroring.
     const rateFallbackDisposable = installRateFallback(runtime)
+    // LOOKUP over a 2-D lookup_vector still answers from result_vector, the
+    // way Excel reduces the range, instead of the engine's array form.
+    const lookupVectorDisposable = installLookupArrayVectorFix(runtime)
     // MINIFS/MAXIFS over zero matching cells return 0, not blank.
     const ifsEmptySetDisposable = installIfsEmptySetFix(runtime)
     // GROUPBY/PIVOTBY with Excel's bare-function argument shape.
@@ -4532,6 +4536,7 @@ export function App({
       errorAlignDisposable.dispose()
       cellFilenameDisposable.dispose()
       rateFallbackDisposable.dispose()
+      lookupVectorDisposable.dispose()
       ifsEmptySetDisposable.dispose()
       excel365AggregatorsDisposable.dispose()
       excel365Disposable.dispose()
