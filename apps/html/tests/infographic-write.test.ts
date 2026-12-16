@@ -1510,6 +1510,36 @@ describe('the document as it was when the conversation started', () => {
     await expectRefused(moved.doc, moved.core, bar(['South', 20], ['East', 10]))
   })
 
+  it('a quote that copies the break placeholder does not reach across a break or a withheld span', async () => {
+    const wall = String.fromCharCode(0xfffc)
+    const quoted = (evidence: string): InfographicRequest => ({
+      kind: 'bar',
+      title: 'Units by region',
+      sample: false,
+      rows: [
+        row({ label: 'North', value: 20, unit: 'units', evidence }),
+        row({ label: 'East', value: 30, unit: 'units', evidence: 'East 30 units' }),
+      ],
+    })
+    const deleted = startedOn(TABLE)
+    const cut = await deleted.core.executeTool(
+      call('apply_ops', {
+        ops: [{ op: 'str_replace', old: '<td>10 units</td></tr><tr><td>South</td>', new: '' }],
+      }),
+    )
+    expect(cut.isError, cut.output).toBeFalsy()
+    for (const evidence of [`North ${wall} 20 units`, `North ${wall} ${wall} 20 units`])
+      await expectRefused(deleted.doc, deleted.core, quoted(evidence))
+
+    const start = DOC.replace(
+      '<p>Closing note.</p>',
+      '<p>North <span data-gx-redact="v">99</span> 20 units.</p><p>East 30 units.</p>',
+    )
+    const withheld = startedOn(start)
+    for (const evidence of [`North ${wall} 20 units`, `North ${wall} ${wall} 20 units`])
+      await expectRefused(withheld.doc, withheld.core, quoted(evidence))
+  })
+
   it('a withheld value of the starting page backs nothing', async () => {
     const start = DOC.replace(
       '<p>Closing note.</p>',

@@ -139,7 +139,14 @@ export function prepareInfographics(
   const total = found.reduce((sum, list) => sum + list.length, 0)
   if (total === 0) return { ok: true, texts: [...texts], figures: 0, samples: 0 }
 
-  const sources = options.sources()
+  // A withheld span or a break between runs is a wall: each side is its own
+  // source, so no quote can reach across one by copying the placeholder.
+  const sources = options.sources().flatMap((source) =>
+    source.text
+      .split(WITHHELD)
+      .filter((part) => part.trim() !== '')
+      .map((text) => ({ name: source.name, text })),
+  )
   const failures: string[] = []
   const splits: string[] = []
   const figures: string[][] = []
