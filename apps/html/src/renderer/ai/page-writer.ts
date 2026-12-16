@@ -12,6 +12,8 @@ import { infographicPageRules } from './infographic-guide'
  */
 export const PAGE_MAX_CHARS = 200_000
 const CONTEXT_CAP = 8000
+/** The page writer sees this much of a write_document plan; what lies past it binds nothing. */
+export const PLAN_MAX_CHARS = 4000
 
 export type PageWriteSpec =
   | { kind: 'design'; brief: Brief; instruction: string; context?: string }
@@ -90,7 +92,7 @@ export function buildPageWriterRequest(
   }
   return {
     system: brandText(CONTENT_SYSTEM, 'en') + langDirective,
-    user: `## Plan\n${spec.title ? `Title: ${spec.title}\n` : ''}${spec.plan.slice(0, 4000)}${context}${instruction}\n\nWrite the document now.`,
+    user: `## Plan\n${spec.title ? `Title: ${spec.title}\n` : ''}${spec.plan.slice(0, PLAN_MAX_CHARS)}${context}${instruction}\n\nWrite the document now.`,
   }
 }
 

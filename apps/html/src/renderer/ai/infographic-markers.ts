@@ -17,13 +17,15 @@ import {
 import type { Lang } from '@genoffice/i18n'
 import {
   formatInfographicProblems,
+  isInfographicKind,
   verifyInfographicRequest,
   type InfographicSourceText,
 } from '@genoffice/pipelines/infographics'
 import { questionRecordText } from '@genoffice/ui'
+import { buildParseMap } from '../document/parse-map'
 import { INFOGRAPHIC_MARKER_ATTR } from './infographic-guide'
 import { INFOGRAPHIC_PHRASES, renderInfographic, type MeasureText } from './infographics'
-import type { RedactionProjection } from './redact'
+import { buildProjection, type RedactionProjection } from './redact'
 
 const ATTR_RE = new RegExp(INFOGRAPHIC_MARKER_ATTR, 'gi')
 
@@ -79,6 +81,12 @@ export const MARKER_FORM_PROBLEM = `A diagram marker is not in the required form
 
 const CHECK_ADVICE =
   "Nothing was written. Fix the requests and send the whole write again: quote each row's evidence word for word from the material of this conversation (the user's messages, the document, attachments, pages and search results read), with the label, value, unit and period as that passage states them. When a value or relationship a diagram needs is missing or conflicts, ask the user for just those items with ask_questions and write no marker for that diagram until they answer; leave the rest of the write as it was."
+
+/** The evidence check's reason for a passage no material holds (`verifyInfographicRequest`). */
+const NOT_FOUND_PROBE = 'not found in any material'
+
+const NOT_FOUND_ADVICE =
+  'In the open document, only text that was already there when this conversation started is evidence; text changed during this conversation and anything the AI wrote are not. Do not quote the same passage again: ask the user for the values with ask_questions.'
 
 export interface PrepareInfographicsOptions {
   /** the material the requests are checked against; withheld content is not in it */
@@ -137,6 +145,7 @@ export function prepareInfographics(
   const figures: string[][] = []
   let samples = 0
   let index = 0
+  let notFound = false
   for (const list of found) {
     const drawn: string[] = []
     for (const marker of list) {
@@ -145,6 +154,7 @@ export function prepareInfographics(
       const verified = verifyInfographicRequest(marker.request, sources, { sampleAllowed: true })
       if (!verified.ok) {
         failures.push(`${label}:\n${formatInfographicProblems(verified.problems)}`)
+        notFound ||= verified.problems.some((p) => p.reason.includes(NOT_FOUND_PROBE))
         continue
       }
       const named = verified.sources.filter((name) => name.trim() !== '')
@@ -171,7 +181,7 @@ export function prepareInfographics(
     return {
       ok: false,
       reason: 'check',
-      message: `${[...failures, ...splits].join('\n\n')}\n\n${CHECK_ADVICE}`,
+      message: `${[...failures, ...splits].join('\n\n')}\n\n${CHECK_ADVICE}${notFound ? `\n${NOT_FOUND_ADVICE}` : ''}`,
     }
   if (splits.length > 0)
     return {
@@ -267,10 +277,166 @@ function readableRuns(html: string): {
 
 const runKey = (text: string) => text.replace(/\s+/g, ' ').trim()
 
-/** The text runs of a page, each as its whitespace-collapsed text. */
-function runKeys(html: string): Set<string> {
-  const { runs } = readableRuns(html)
-  return new Set(runs.map(([from, to]) => runKey(html.slice(from, to))).filter(Boolean))
+/** Edits (items left out or added) past which two pages are not aligned; the trace grows with their square. */
+const MAX_ALIGN_EDITS = 2000
+/** Comparison steps past which the alignment gives up the same way. */
+const MAX_ALIGN_STEPS = 20_000_000
+
+/**
+ * A longest common subsequence of `a` and `b` (Myers): for each item of `a`,
+ * the index of the item of `b` it is matched with, or -1. Matched items keep
+ * their order in both lists, so a moved or copied item matches at most once.
+ * Null when the lists differ by more edits or need more steps than allowed;
+ * the caller then trusts nothing.
+ */
+export function alignSequences(
+  a: readonly number[],
+  b: readonly number[],
+  limits: { edits: number; steps: number } = { edits: MAX_ALIGN_EDITS, steps: MAX_ALIGN_STEPS },
+): Int32Array | null {
+  const match = new Int32Array(a.length).fill(-1)
+  let head = 0
+  while (head < a.length && head < b.length && a[head] === b[head]) {
+    match[head] = head
+    head++
+  }
+  let endA = a.length
+  let endB = b.length
+  while (endA > head && endB > head && a[endA - 1] === b[endB - 1]) {
+    endA--
+    endB--
+    match[endA] = endB
+  }
+  const n = endA - head
+  const m = endB - head
+  if (n === 0 || m === 0) return match
+
+  const limit = Math.min(limits.edits, n + m)
+  const off = limit + 1
+  // furthest x reached on each diagonal k = x - y, at v[off + k]
+  const v = new Int32Array(2 * limit + 3)
+  // trace[d][k + d]: v after d edits, for the walk back
+  const trace: Int32Array[] = []
+  let steps = 0
+  let edits = -1
+  search: for (let d = 0; d <= limit; d++) {
+    for (let k = -d; k <= d; k += 2) {
+      let x =
+        k === -d || (k !== d && v[off + k - 1]! < v[off + k + 1]!)
+          ? v[off + k + 1]!
+          : v[off + k - 1]! + 1
+      let y = x - k
+      steps++
+      while (x < n && y < m && a[head + x] === b[head + y]) {
+        x++
+        y++
+        steps++
+      }
+      v[off + k] = x
+      if (x >= n && y >= m) {
+        edits = d
+        break search
+      }
+    }
+    if (steps > limits.steps) return null
+    trace.push(v.slice(off - d, off + d + 1))
+  }
+  if (edits < 0) return null
+
+  let x = n
+  let y = m
+  for (let d = edits; d > 0; d--) {
+    const prev = trace[d - 1]!
+    const at = (k: number) => prev[k + d - 1]!
+    const k = x - y
+    const fromK = k === -d || (k !== d && at(k - 1) < at(k + 1)) ? k + 1 : k - 1
+    const fromX = at(fromK)
+    const fromY = fromX - fromK
+    while (x > fromX && y > fromY) {
+      x--
+      y--
+      match[head + x] = head + y
+    }
+    x = fromX
+    y = fromY
+  }
+  while (x > 0 && y > 0) {
+    x--
+    y--
+    match[head + x] = head + y
+  }
+  return match
+}
+
+type Span = { readonly rawFrom: number; readonly rawTo: number }
+
+/** The non-empty text runs of a page: where they are, and their text unless withheld (then null). */
+function keyedRuns(
+  raw: string,
+  runs: ReadonlyArray<[number, number]>,
+  spans: readonly Span[],
+): Array<{ from: number; key: string | null }> {
+  const out: Array<{ from: number; key: string | null }> = []
+  for (const [from, to] of runs) {
+    const key = runKey(raw.slice(from, to))
+    if (!key) continue
+    const withheld = spans.some((s) => s.rawFrom < to && s.rawTo > from)
+    out.push({ from, key: withheld ? null : key })
+  }
+  return out
+}
+
+/**
+ * Where the starting page's text runs still stand in the page as it is now,
+ * in the same order: the runs to cut (gone, changed, withheld in either page),
+ * and the places to break between two kept runs that are no longer next to
+ * each other now. Null when the pages are too far apart to align.
+ */
+function runsSinceStart(
+  start: { raw: string; runs: ReadonlyArray<[number, number]>; spans: readonly Span[] },
+  now: RedactionProjection,
+): { cut: number[]; breaks: number[] } | null {
+  const ids = new Map<string, number>()
+  let unique = -1
+  const idsOf = (list: Array<{ key: string | null }>) =>
+    list.map(({ key }) => {
+      if (key === null) return unique--
+      let id = ids.get(key)
+      if (id === undefined) ids.set(key, (id = ids.size))
+      return id
+    })
+  const before = keyedRuns(start.raw, start.runs, start.spans)
+  const after = keyedRuns(now.raw, readableRuns(now.raw).runs, now.spans)
+  const match = alignSequences(idsOf(before), idsOf(after))
+  if (!match) return null
+  const cut: number[] = []
+  const breaks: number[] = []
+  before.forEach((run, i) => {
+    if (match[i]! < 0) cut.push(i)
+    else if (i > 0 && match[i - 1]! >= 0 && match[i]! !== match[i - 1]! + 1) breaks.push(run.from)
+  })
+  return { cut: cut.map((i) => before[i]!.from), breaks }
+}
+
+type Cut = { from: number; to: number; withheld: boolean }
+
+/** `raw` with each cut replaced: a withheld one by a mark that matches nothing, the rest by a space. */
+function applyCuts(raw: string, cuts: Cut[]): string {
+  const sorted = [...cuts].sort((a, b) => a.from - b.from || a.to - b.to)
+  let out = ''
+  let cursor = 0
+  for (let i = 0; i < sorted.length;) {
+    // overlapping cuts become one; it withholds when any of them does
+    const { from } = sorted[i]!
+    let { to, withheld } = sorted[i]!
+    for (i++; i < sorted.length && sorted[i]!.from < to; i++) {
+      to = Math.max(to, sorted[i]!.to)
+      withheld ||= sorted[i]!.withheld
+    }
+    out += raw.slice(cursor, from) + (withheld ? GAP : ' ')
+    cursor = to
+  }
+  return out + raw.slice(cursor)
 }
 
 /** Top-level <figure> elements of `html`: the whole element and its inside. */
@@ -304,34 +470,49 @@ function sourceNames(line: string): string[] {
     .filter(Boolean)
 }
 
+const PARAGRAPH_RE = /<p\b[^>]*>([\s\S]*?)<\/p\s*>/gi
+const ITEM_RE = /<li\b[^>]*>([\s\S]*?)<\/li\s*>/gi
+const SVG_RE = /<svg\b[\s\S]*?(?:<\/svg\s*>|$)/gi
+const ITEM_REFS_RE = /\s\[(\d+(?:,\s*\d+)*)\]$/
+
 /**
  * What a figure with a source line backs: its text under the names of that
  * line. With several names, a description line numbered " [1, 2]" belongs to
  * those names only; the title and notes belong to all of them.
+ *
+ * `clean` is the figure as the starting page held it (only unread and
+ * withheld parts out): it decides the names and which line belongs to which.
+ * `kept` is the same figure with the text that did not survive to now cut as
+ * well: only its text backs anything. Both hold the same tags in the same
+ * order, so their paragraphs and items pair up by position.
  */
-function figureSources(inner: string): InfographicSourceText[] | null {
-  let line: { start: number; end: number; names: string[] } | null = null
-  for (const m of inner.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p\s*>/gi)) {
+function figureSources(clean: string, kept: string): InfographicSourceText[] | null {
+  let line: { index: number; names: string[] } | null = null
+  let index = 0
+  for (const m of clean.matchAll(PARAGRAPH_RE)) {
     const text = phraseForm(plainText(m[1]!))
     const prefix = SOURCE_PREFIXES.find((p) => text.startsWith(p))
-    if (!prefix) continue
-    const names = sourceNames(text.slice(prefix.length).trim())
-    if (names.length) line = { start: m.index!, end: m.index! + m[0].length, names }
+    const names = prefix ? sourceNames(text.slice(prefix.length).trim()) : []
+    if (names.length) line = { index, names }
+    index++
   }
   if (!line) return null
-  const rest = inner.slice(0, line.start) + GAP + inner.slice(line.end)
+  const at = [...kept.matchAll(PARAGRAPH_RE)][line.index]
+  if (!at) return line.names.map((name) => ({ name, text: '' }))
+  const rest = kept.slice(0, at.index) + GAP + kept.slice(at.index! + at[0].length)
   if (line.names.length === 1) return [{ name: line.names[0]!, text: plainText(rest) }]
+  const refs = [...clean.replace(SVG_RE, GAP).matchAll(ITEM_RE)].map(
+    (m) => ITEM_REFS_RE.exec(plainText(m[1]!))?.[1]?.split(',') ?? null,
+  )
   const own = line.names.map((): string[] => [])
-  const common = rest
-    .replace(/<svg\b[\s\S]*?(?:<\/svg\s*>|$)/gi, GAP)
-    .replace(/<li\b[^>]*>([\s\S]*?)<\/li\s*>/gi, (whole, body: string) => {
-      const text = plainText(body)
-      const refs = /\s\[(\d+(?:,\s*\d+)*)\]$/.exec(text)
-      if (!refs) return whole
-      const quoted = text.slice(0, refs.index)
-      for (const n of refs[1]!.split(',')) own[Number(n) - 1]?.push(quoted)
-      return GAP
-    })
+  let item = 0
+  const common = rest.replace(SVG_RE, GAP).replace(ITEM_RE, (whole, body: string) => {
+    const numbers = refs[item++]
+    if (!numbers) return whole
+    const quoted = plainText(body).replace(ITEM_REFS_RE, '')
+    for (const n of numbers) own[Number(n) - 1]?.push(quoted)
+    return GAP
+  })
   const shared = plainText(common)
   return line.names.map((name, i) => ({ name, text: [shared, ...own[i]!].join(GAP) }))
 }
@@ -339,56 +520,69 @@ function figureSources(inner: string): InfographicSourceText[] | null {
 /**
  * The document as diagram evidence (see `documentInfographicSources`): the
  * text no source line names, and the named text of figures with a source line.
+ *
+ * `start` is the page the evidence is read from. Given `now` (the page as it
+ * is), a text run of `start` backs something only where it still stands in
+ * `now` in the same order next to the same neighbours; which figures are
+ * examples and which name sources is decided on `start` alone.
  */
-function readDocument(
-  projection: RedactionProjection,
-  since: string | null,
+function readPage(
+  start: RedactionProjection,
+  now: RedactionProjection | null,
 ): { body: string; named: InfographicSourceText[] } {
-  const { raw, spans } = projection
+  const { raw, spans } = start
   const { unread, runs } = readableRuns(raw)
-  const cuts: Array<{ from: number; to: number; withheld: boolean }> = [
+  const base: Cut[] = [
     ...unread.map(([from, to]) => ({ from, to, withheld: false })),
     ...spans.map((span) => ({ from: span.rawFrom, to: span.rawTo, withheld: true })),
   ]
-  if (since !== null) {
-    const kept = runKeys(since)
-    for (const [from, to] of runs) {
-      const key = runKey(raw.slice(from, to))
-      if (key && !kept.has(key)) cuts.push({ from, to, withheld: true })
-    }
+  const clean = applyCuts(raw, base)
+  let visible = clean
+  if (now) {
+    const since = runsSinceStart({ raw, runs, spans }, now)
+    if (!since) return { body: '', named: [] }
+    const ends = new Map(runs.map(([from, to]) => [from, to]))
+    visible = applyCuts(raw, [
+      ...base,
+      ...since.cut.map((from) => ({ from, to: ends.get(from)!, withheld: true })),
+      // a mark between two runs that are no longer neighbours, so no quote spans them
+      ...since.breaks.map((from) => ({ from, to: from, withheld: true })),
+    ])
   }
-  cuts.sort((a, b) => a.from - b.from)
-  let visible = ''
-  let cursor = 0
-  for (let i = 0; i < cuts.length;) {
-    // overlapping cuts become one; it withholds when any of them does
-    const { from } = cuts[i]!
-    let { to, withheld } = cuts[i]!
-    for (i++; i < cuts.length && cuts[i]!.from < to; i++) {
-      to = Math.max(to, cuts[i]!.to)
-      withheld ||= cuts[i]!.withheld
-    }
-    visible += raw.slice(cursor, from) + (withheld ? GAP : ' ')
-    cursor = to
-  }
-  visible += raw.slice(cursor)
 
+  const cleanFigures = figureRanges(clean)
+  const figures = figureRanges(visible)
+  // cuts never touch a tag, so both views hold the same figures
+  if (cleanFigures.length !== figures.length) return { body: '', named: [] }
   const named: InfographicSourceText[] = []
   let body = ''
-  cursor = 0
-  for (const figure of figureRanges(visible)) {
-    const inner = visible.slice(figure.innerStart, figure.innerEnd)
-    const text = phraseForm(plainText(inner))
-    const sample = SAMPLE_NOTICES.some((notice) => text.includes(notice))
-    const sources = sample ? null : figureSources(inner)
-    if (!sample && !sources) continue
+  let cursor = 0
+  figures.forEach((figure, i) => {
+    const whole = cleanFigures[i]!
+    const cleanInner = clean.slice(whole.innerStart, whole.innerEnd)
+    const sample = SAMPLE_NOTICES.some((notice) =>
+      phraseForm(plainText(cleanInner)).includes(notice),
+    )
+    const sources = sample
+      ? null
+      : figureSources(cleanInner, visible.slice(figure.innerStart, figure.innerEnd))
+    if (!sample && !sources) return
     // an example diagram backs nothing; a sourced one backs its values under its sources' names
     if (sources) named.push(...sources)
     body += visible.slice(cursor, figure.start) + GAP
     cursor = figure.end
-  }
+  })
   body += visible.slice(cursor)
   return { body: plainText(body), named }
+}
+
+/** The page the conversation started on, read against the page as it is now. */
+function readDocument(
+  projection: RedactionProjection,
+  since: string | null,
+): { body: string; named: InfographicSourceText[] } {
+  if (since === null || since === projection.raw) return readPage(projection, null)
+  return readPage(buildProjection(since, buildParseMap(since, 0)), projection)
 }
 
 /**
@@ -399,8 +593,8 @@ function readDocument(
  * text nor the placeholder the model saw can back a value. So do an example
  * diagram (it shows the example notice of the figure writer), a diagram
  * with a source line (its text is named after that line, see
- * `documentInfographicSources`) and, given `since`, every text run the page
- * did not have then.
+ * `documentInfographicSources`) and, given `since`, every text run that did
+ * not stay as it was since then (see `documentInfographicSources`).
  */
 export function documentSourceText(
   projection: RedactionProjection,
@@ -415,10 +609,16 @@ export function documentSourceText(
  * names its sources, under those names, so a diagram drawn again from it
  * keeps its source line. Example diagrams back nothing.
  *
- * `since` is the page when the conversation's first run started: a text run
- * (the text between two tags) that it did not hold, such as a sentence the
- * AI wrote in this conversation or a run the AI changed, backs nothing.
- * Text the person typed during the conversation is left out with it.
+ * `since` is the page when the conversation's first run started, and the
+ * evidence is read from it: a text run (the text between two tags) of that
+ * page backs something only while the page now still holds it in the same
+ * order, and two runs that are no longer next to each other now cannot be
+ * quoted as one passage. So a sentence the AI wrote, a run it changed, moved
+ * or copied, and a pair of cells its deletions brought together back
+ * nothing; text the person typed or deleted during the conversation is left
+ * out with them. Which figures are examples and what a source line names is
+ * read from `since` too, so taking an example notice out later does not
+ * turn its values into evidence. Pages too far apart to align back nothing.
  */
 export function documentInfographicSources(
   projection: RedactionProjection,
@@ -561,10 +761,18 @@ export function conversationInfographicSources(
   return out
 }
 
-/** "Infographic: <kind> — …" lines a confirmed brief proposes; each one is a diagram the page must hold. */
+/** A line that starts (after an optional list mark) with "Infographic: <word>". */
+const DIAGRAM_LINE_RE = /^[ \t]*(?:[-*•][ \t]+|\d+[.)][ \t]+)?Infographic[ \t]*:[ \t]*([a-z]+)\b/gim
+
+/**
+ * "Infographic: <kind> — …" lines a confirmed brief's sections (or the part
+ * of a plan the page writer sees) propose; each one is a diagram the page
+ * must hold. Only a line that starts that way and names one of the kinds counts.
+ */
 export function briefDiagramCount(sections: readonly { brief: string }[]): number {
-  return sections.reduce(
-    (sum, section) => sum + (section.brief.match(/\bInfographic\s*:/gi)?.length ?? 0),
-    0,
-  )
+  let count = 0
+  for (const section of sections)
+    for (const m of section.brief.matchAll(DIAGRAM_LINE_RE))
+      if (isInfographicKind(m[1]!.toLowerCase())) count++
+  return count
 }

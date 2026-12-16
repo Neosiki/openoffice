@@ -9,6 +9,7 @@ import { createHtmlSkillCore, type HtmlDocAccess } from '../src/renderer/ai/tool
 import { createDocumentSkill } from '../src/renderer/ai/html-skill'
 import { infographicMarker, INFOGRAPHIC_MARKER_ATTR } from '../src/renderer/ai/infographic-guide'
 import {
+  alignSequences,
   briefDiagramCount,
   conversationInfographicSources,
   countMarkerAttributes,
@@ -19,7 +20,7 @@ import {
 } from '../src/renderer/ai/infographic-markers'
 import { infographicPhrases } from '../src/renderer/ai/infographics'
 import { runHtmlStaticQualityAudit } from '../src/renderer/ai/html-qc'
-import type { PageWriteResult } from '../src/renderer/ai/page-writer'
+import { PLAN_MAX_CHARS, type PageWriteResult } from '../src/renderer/ai/page-writer'
 
 // ── fixtures ────────────────────────────────────────────────────────────────
 
@@ -269,6 +270,21 @@ describe('infographic markers: finding and material', () => {
         { brief: 'Intro.\nInfographic: bar — sales by year from the user' },
         { brief: 'No diagram here' },
         { brief: 'infographic: steps — release' },
+      ]),
+    ).toBe(2)
+    // only a line that starts with the label and names one of the kinds
+    expect(
+      briefDiagramCount([
+        {
+          brief: [
+            '- Infographic: donut — share by region',
+            '2. Infographic: line — visitors by month',
+            'See the Infographic: bar section below.',
+            'Infographic: none needed here',
+            'Infographic: chart — a chart',
+            'Infographics: bar — a typo of the label',
+          ].join('\n'),
+        },
       ]),
     ).toBe(2)
   })
@@ -1246,6 +1262,19 @@ describe('diagrams a write_document plan names', () => {
     expect(ok.isError, ok.output).toBeFalsy()
     expect(doc.text).toContain('<figure')
   })
+
+  it('does not count a diagram line past the part of the plan the writer sees', async () => {
+    const doc = fakeAccess(DOC, {
+      writePage: async () => ({ ok: true, html: page(marker(SALES)) }),
+    })
+    const core = createHtmlSkillCore(doc.access, ON)
+    core.buildContext()
+    const head = 'A sales memo.\nInfographic: bar — sales by year from the user\n'
+    const plan = `${head}${'x'.repeat(PLAN_MAX_CHARS - head.length)}\nInfographic: steps — release`
+    const r = await core.executeTool(call('write_document', { plan }))
+    expect(r.isError, r.output).toBeFalsy()
+    expect(doc.text).toContain('<figure')
+  })
 })
 
 describe('a marker inside a sentence', () => {
@@ -1339,5 +1368,267 @@ describe('a search result in the source line', () => {
     expect(sourceLines(doc.text)).toEqual(['Source: Release guide (https://example.org/release)'])
     const figure = doc.text.slice(doc.text.indexOf('<figure'), doc.text.indexOf('</figure>'))
     expect(figure).not.toMatch(/\b(href|src|xlink:href)\s*=|url\(|@import/i)
+  })
+})
+
+describe('the document as it was when the conversation started', () => {
+  const NOT_FOUND = 'not found in any material'
+  const START_ONLY = 'only text that was already there when this conversation started'
+  const after = (access: HtmlDocAccess, tag: string, html: string, nth = 0) =>
+    call('apply_ops', {
+      ops: [{ op: 'insert_html', sid: sidOf(access, tag, nth), position: 'after', html }],
+    })
+
+  /** a page that holds an example diagram the person allowed in an earlier conversation */
+  async function pageWithSample(): Promise<string> {
+    const first = fakeAccess(DOC, {
+      getInfographicSources: () => [],
+      confirmSampleInfographics: async () => true,
+    })
+    const core = createHtmlSkillCore(first.access, ON)
+    core.buildContext()
+    const drawn = await core.executeTool(after(first.access, 'h1', marker(SAMPLE)))
+    expect(drawn.isError, drawn.output).toBeFalsy()
+    expect(first.text).toContain(infographicPhrases('en').sample)
+    return first.text
+  }
+
+  function startedOn(start: string, extra: Partial<HtmlDocAccess> = {}) {
+    const confirm = vi.fn(async () => true)
+    const doc = fakeAccess(start, {
+      getInfographicSources: () => [],
+      getConversationStart: () => start,
+      confirmSampleInfographics: confirm,
+      ...extra,
+    })
+    const core = createHtmlSkillCore(doc.access, ON)
+    core.buildContext()
+    return { doc, core, confirm }
+  }
+
+  async function expectRefused(
+    doc: ReturnType<typeof fakeAccess>,
+    core: ReturnType<typeof createHtmlSkillCore>,
+    request: InfographicRequest,
+  ) {
+    const before = doc.text
+    const r = await core.executeTool(after(doc.access, 'h1', marker(request)))
+    expect(r.isError, r.output).toBe(true)
+    expect(r.output).toContain(NOT_FOUND)
+    expect(r.output).toContain(START_ONLY)
+    expect(doc.text).toBe(before)
+  }
+
+  it('P1a: values copied out of an example diagram into the page back nothing', async () => {
+    const start = await pageWithSample()
+    const { doc, core, confirm } = startedOn(start)
+    const copied = await core.executeTool(
+      after(doc.access, 'h1', '<ul><li>North: 10 units</li><li>South: 20 units</li></ul>'),
+    )
+    expect(copied.isError, copied.output).toBeFalsy()
+    await expectRefused(doc, core, REGIONS_DONUT)
+    await expectRefused(doc, core, {
+      ...REGIONS_DONUT,
+      rows: REGIONS_DONUT.rows.map((r) => ({ ...r, evidence: `${r.label} ${r.value} units` })),
+    })
+    expect(confirm).not.toHaveBeenCalled()
+    expect(doc.text).not.toContain('Share by region')
+  })
+
+  it('P1b: an example diagram whose notice the AI took out still backs nothing', async () => {
+    const start = await pageWithSample()
+    const { doc, core, confirm } = startedOn(start)
+    const cleared = await core.executeTool(
+      call('apply_ops', {
+        ops: [
+          {
+            op: 'str_replace',
+            old: infographicPhrases('en').sample,
+            new: 'Regional sales',
+            replace_all: true,
+          },
+        ],
+      }),
+    )
+    expect(cleared.isError, cleared.output).toBeFalsy()
+    expect(doc.text).not.toContain(infographicPhrases('en').sample)
+    await expectRefused(doc, core, REGIONS_DONUT)
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  const TABLE = DOC.replace(
+    '<p>Closing note.</p>',
+    '<table><tr><td>North</td><td>10 units</td></tr><tr><td>South</td><td>20 units</td></tr><tr><td>East</td><td>30 units</td></tr></table>',
+  )
+  const bar = (a: [string, number], b: [string, number]): InfographicRequest => ({
+    kind: 'bar',
+    title: 'Units by region',
+    sample: false,
+    rows: [a, b].map(([label, value]) =>
+      row({ label, value, unit: 'units', evidence: `${label} ${value} units` }),
+    ),
+  })
+
+  it('P3a: a cell the AI rewrote in this conversation does not pair with its row', async () => {
+    const { doc, core } = startedOn(TABLE)
+    const changed = await core.executeTool(
+      call('apply_ops', {
+        ops: [{ op: 'str_replace', old: '<td>10 units</td>', new: '<td>20 units</td>' }],
+      }),
+    )
+    expect(changed.isError, changed.output).toBeFalsy()
+    await expectRefused(doc, core, bar(['North', 20], ['East', 30]))
+    // the rows the AI left alone still back a diagram
+    const ok = await core.executeTool(
+      after(doc.access, 'h1', marker(bar(['South', 20], ['East', 30]))),
+    )
+    expect(ok.isError, ok.output).toBeFalsy()
+    expect(doc.text).toContain('<figure')
+  })
+
+  it('cells the AI deleted do not join their neighbours, and moved cells do not pair anew', async () => {
+    const deleted = startedOn(TABLE)
+    const cut = await deleted.core.executeTool(
+      call('apply_ops', {
+        ops: [{ op: 'str_replace', old: '<td>10 units</td></tr><tr><td>South</td>', new: '' }],
+      }),
+    )
+    expect(cut.isError, cut.output).toBeFalsy()
+    expect(deleted.doc.text).toContain('<td>North</td><td>20 units</td>')
+    await expectRefused(deleted.doc, deleted.core, bar(['North', 20], ['East', 30]))
+
+    const moved = startedOn(TABLE)
+    const swap = await moved.core.executeTool(
+      call('apply_ops', {
+        ops: [
+          { op: 'str_replace', old: '<td>North</td><td>10 units</td>', new: '<td>North</td>' },
+          { op: 'str_replace', old: '<td>East</td>', new: '<td>East</td><td>10 units</td>' },
+        ],
+      }),
+    )
+    expect(swap.isError, swap.output).toBeFalsy()
+    await expectRefused(moved.doc, moved.core, bar(['South', 20], ['East', 10]))
+  })
+
+  it('a withheld value of the starting page backs nothing', async () => {
+    const start = DOC.replace(
+      '<p>Closing note.</p>',
+      '<p>North 40 units.</p><p data-gx-redact="sales">West 90 units.</p>',
+    )
+    const { doc, core } = startedOn(start)
+    await expectRefused(doc, core, bar(['North', 40], ['West', 90]))
+  })
+
+  it('a reopened diagram drawn again keeps its source line, with one source or two', async () => {
+    const two = [
+      '1. North report',
+      '   https://example.org/north',
+      '   North 10 units.',
+      '2. South report',
+      '   https://example.org/south',
+      '   South 20 units.',
+    ].join('\n')
+    for (const output of [MARKET_SEARCH, two]) {
+      const first = fakeAccess(DOC, {
+        getInfographicSources: () =>
+          conversationInfographicSources([], searched('m3', output), 'en'),
+      })
+      const firstCore = createHtmlSkillCore(first.access, ON)
+      firstCore.buildContext()
+      const drawn = await firstCore.executeTool(after(first.access, 'h1', marker(REGIONS_BAR)))
+      expect(drawn.isError, drawn.output).toBeFalsy()
+      const original = sourceLines(first.text)
+      expect(original).toHaveLength(1)
+
+      const { doc, core } = startedOn(first.text)
+      const r = await core.executeTool(
+        call('apply_ops', {
+          ops: [
+            {
+              op: 'replace_element',
+              sid: figureSids(doc.access)[0]!,
+              html: marker(REGIONS_DONUT),
+            },
+          ],
+        }),
+      )
+      expect(r.isError, r.output).toBeFalsy()
+      expect(sourceLines(doc.text)).toEqual(original)
+    }
+  })
+
+  it('a diagram whose description the AI changed backs only what is left as it was', async () => {
+    const first = fakeAccess(DOC, {
+      getInfographicSources: () =>
+        conversationInfographicSources([], searched('m4', MARKET_SEARCH), 'en'),
+    })
+    const firstCore = createHtmlSkillCore(first.access, ON)
+    firstCore.buildContext()
+    await firstCore.executeTool(after(first.access, 'h1', marker(REGIONS_BAR)))
+    const { doc, core } = startedOn(first.text)
+    const changed = await core.executeTool(
+      call('apply_ops', {
+        ops: [
+          { op: 'str_replace', old: '<li>North: 10 units</li>', new: '<li>North: 15 units</li>' },
+        ],
+      }),
+    )
+    expect(changed.isError, changed.output).toBeFalsy()
+    const fifteen: InfographicRequest = {
+      ...REGIONS_DONUT,
+      rows: [
+        { ...REGIONS_DONUT.rows[0]!, value: 15, evidence: 'North: 15 units' },
+        REGIONS_DONUT.rows[1]!,
+      ],
+    }
+    await expectRefused(doc, core, fifteen)
+  })
+})
+
+describe('aligning the starting page with the page now', () => {
+  /** length of a longest common subsequence, the plain way */
+  function lcs(a: number[], b: number[]): number {
+    const row = new Array<number>(b.length + 1).fill(0)
+    for (const x of a) {
+      let diagonal = 0
+      for (let j = 1; j <= b.length; j++) {
+        const above = row[j]!
+        row[j] = x === b[j - 1] ? diagonal + 1 : Math.max(row[j]!, row[j - 1]!)
+        diagonal = above
+      }
+    }
+    return row[b.length]!
+  }
+
+  it('matches a longest common subsequence in order', () => {
+    let seed = 7
+    const next = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      return seed % n
+    }
+    for (let round = 0; round < 300; round++) {
+      const a = Array.from({ length: next(30) }, () => next(5))
+      const b = Array.from({ length: next(30) }, () => next(5))
+      const match = alignSequences(a, b)!
+      expect(match).not.toBeNull()
+      let last = -1
+      let count = 0
+      match.forEach((j, i) => {
+        if (j < 0) return
+        expect(j).toBeGreaterThan(last)
+        expect(b[j]).toBe(a[i])
+        last = j
+        count++
+      })
+      expect(count).toBe(lcs(a, b))
+    }
+  })
+
+  it('gives up past its limits, and then the page backs nothing', () => {
+    const a = Array.from({ length: 50 }, (_, i) => i)
+    const b = Array.from({ length: 50 }, (_, i) => i + 100)
+    expect(alignSequences(a, b, { edits: 20, steps: 1e9 })).toBeNull()
+    expect(alignSequences(a, b, { edits: 1000, steps: 10 })).toBeNull()
+    expect(alignSequences(a, a, { edits: 0, steps: 0 })).toEqual(Int32Array.from(a))
   })
 })
