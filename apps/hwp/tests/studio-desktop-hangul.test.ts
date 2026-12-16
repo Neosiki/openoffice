@@ -121,6 +121,7 @@ function tableCell(doc: HwpDocument, { text, listeners }: ReturnType<typeof stud
     listeners.onInput.call(ih, { data, inputType: 'insertCompositionText', isComposing: true })
   }
   return {
+    ih,
     read,
     history,
     wasm,
@@ -222,5 +223,51 @@ describe.skipIf(!existsSync(src))('desktop Hangul composition in an HWP table ce
     sequence('가', '가')
     expect(read()).toBe('안녕하세요가가')
     expect(history).toHaveLength(7)
+  })
+  // A failed commit fix keeps the IME's vowel. Retrying at the caret would add a second letter.
+  it('keeps one letter when replacing the vowel at compositionend fails', () => {
+    vi.stubGlobal('navigator', { platform: 'MacIntel', maxTouchPoints: 0 })
+    doc = new HwpDocument(bytes)
+    const { compose, read, history, wasm } = tableCell(doc, studio)
+    compose('ㅇ', '안', '안', '안')
+    compose('ㄴ', '녕', '녕', '녕')
+    const replace = wasm.replaceTextInCellDeferredPagination
+    let failed = 0
+    vi.spyOn(wasm, 'replaceTextInCellDeferredPagination').mockImplementation((...args) => {
+      if (args[7] === '하' && failed++ === 0) throw new Error('stale range')
+      return replace(...args)
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    compose('ㅎ', 'ㅏ', 'ㅏ', '하')
+    doc.flushDeferredPagination()
+    expect(failed).toBe(1)
+    expect(read()).toBe('안녕ㅏ')
+    expect(history.map((command) => command.getPageLocalTextEditOptions().insertedText)).toEqual([
+      '안',
+      '녕',
+      'ㅏ',
+    ])
+    history[2].undo(wasm)
+    expect(read()).toBe('안녕')
+  })
+
+  it('leaves the vowel when the caret has left the composition', () => {
+    vi.stubGlobal('navigator', { platform: 'MacIntel', maxTouchPoints: 0 })
+    doc = new HwpDocument(bytes)
+    const { ih, read, wasm } = tableCell(doc, studio)
+    const listeners = studio.listeners
+    listeners.onCompositionStart.call(ih)
+    ih.textarea.value = 'ㅏ'
+    listeners.onInput.call(ih, {
+      data: 'ㅏ',
+      inputType: 'insertCompositionText',
+      isComposing: true,
+    })
+    ih.cursor.moveTo({ ...ih.cursor.getPosition(), charOffset: 0 })
+    const replace = vi.spyOn(wasm, 'replaceTextInCellDeferredPagination')
+    listeners.onCompositionEnd.call(ih, { data: '하' })
+    doc.flushDeferredPagination()
+    expect(replace).not.toHaveBeenCalled()
+    expect(read()).toBe('ㅏ')
   })
 })

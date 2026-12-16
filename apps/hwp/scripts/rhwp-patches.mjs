@@ -103,7 +103,9 @@
  *
  * studio-desktop-hangul-events (with studio-quick-correct)
  *   Use a matching syllable supplied by the Mac or Windows Korean IME during input
- *   or at commit. Skip an unchanged Windows update without skipping compositionend.
+ *   or at commit. The commit fix runs only while the caret still ends the composed
+ *   vowel, and a failed fix keeps that vowel instead of typing the syllable again.
+ *   Skip an unchanged Windows update without skipping compositionend.
  *
  * studio-ios-input-text, studio-ios-input-keys, studio-ios-input-caret
  *   Typing on iOS (iPhone and iPad page view) repeated text: Backspace was taken by the studio
@@ -1340,7 +1342,7 @@ const PATCHES = {
         find: "import { showConfirm } from '@/ui/confirm-dialog';",
         replace:
           "import { showConfirm } from '@/ui/confirm-dialog';\n" +
-          `import { desktopHangulText, isRepeatedWindowsHangul, quickCorrectTyped } from '${HANCOM_KEYS_MODULE}';`,
+          `import { canCommitDesktopHangul, desktopHangulText, isRepeatedWindowsHangul, quickCorrectTyped } from '${HANCOM_KEYS_MODULE}';`,
       },
       {
         find: 'export function onInput(this: any, e?: InputEvent): void {',
@@ -1372,6 +1374,21 @@ const PATCHES = {
           '    this.resetRawTextMutationEffects();',
         ].join('\n'),
       },
+      // A failed commit fix leaves the vowel. Re-inserting at the caret would add a letter.
+      {
+        find: [
+          '      this.replaceTextAtRaw(anchor, this.compositionLength, text);',
+          '    } catch (err) {',
+        ].join('\n'),
+        replace: [
+          '      this.replaceTextAtRaw(anchor, this.compositionLength, text);',
+          '    } catch (err) {',
+          '      if (committed !== undefined) {',
+          "        console.warn('[InputHandler] IME commit fix failed; keeping the typed letter:', err);",
+          '        return;',
+          '      }',
+        ].join('\n'),
+      },
       {
         find: 'export function onCompositionEnd(this: any): void {',
         replace: 'export function onCompositionEnd(this: any, event?: CompositionEvent): void {',
@@ -1382,7 +1399,9 @@ const PATCHES = {
           '  if (this.compositionLength === 1) {',
           '    const last = this._lastCompositionText;',
           '    const committed = desktopHangulText(this, last, event?.data);',
-          '    if (committed !== last) onInput.call(this, undefined, committed);',
+          '    if (committed !== last && canCommitDesktopHangul(this, last)) {',
+          '      onInput.call(this, undefined, committed);',
+          '    }',
           '  }',
           '  const anchor = this.compositionAnchor;',
         ].join('\n'),

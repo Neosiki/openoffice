@@ -1298,9 +1298,7 @@ export function desktopHangulText(ih, value, data) {
 // Windows may repeat the last update before compositionend. The latter must
 // still run to record undo, even when there is no new text to lay out.
 export function isRepeatedWindowsHangul(ih, event, text) {
-  const anchor = ih.compositionAnchor
   if (
-    !anchor ||
     !ih.isComposing ||
     ih.compositionLength !== 1 ||
     text !== ih._lastCompositionText ||
@@ -1311,7 +1309,29 @@ export function isRepeatedWindowsHangul(ih, event, text) {
     globalThis.navigator?.platform !== 'Win32' ||
     !/^[가-힣]$/.test(text) ||
     !ih.insertMode ||
-    ih.pendingCharShape ||
+    ih.pendingCharShape
+  )
+    return false
+  return isAtOneLetterComposition(ih, text)
+}
+
+/**
+ * Whether compositionend may swap the composed vowel for the IME's syllable: the caret
+ * still ends the one letter, and that letter is still the vowel.
+ */
+export function canCommitDesktopHangul(ih, last) {
+  return (
+    ih.compositionLength === 1 &&
+    !ih.compositionAnchor?.isTextBox &&
+    ih.canDeleteTextInFormMode?.(ih.compositionAnchor, 1) !== false &&
+    isAtOneLetterComposition(ih, last)
+  )
+}
+
+function isAtOneLetterComposition(ih, text) {
+  const anchor = ih.compositionAnchor
+  if (
+    !anchor ||
     ih.compositionBodyLogical ||
     ih.cursor.hasSelection() ||
     ih.cursor.isInHeaderFooter() ||
