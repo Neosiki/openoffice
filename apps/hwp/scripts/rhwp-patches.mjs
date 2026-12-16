@@ -273,6 +273,16 @@
  *   mouse rests on it (decision 0169). The marks, their hit test, the drop and the name box
  *   live in studio-plugin/ruler-marks.mjs; these patches only hook it in.
  *
+ * studio-hanging-indent
+ *   Shift+Tab (Ctrl+Shift+Tab in a cell) is Hangul's 빠른 내어쓰기: the paragraph's other
+ *   lines start under the caret. The studio wrote the caret's distance from the first line's
+ *   start rounded straight to the stored unit, so about every other caret position gave an
+ *   odd value, which counts characters and put the lines far to the right (a 12-16 report).
+ *   It also pulled an indented first line back to the margin and cleared the indent when the
+ *   caret stood left of the first line. studio-plugin/ruler-marks.mjs (hangingIndentProps)
+ *   now writes what Hancom Hangul writes: an even hanging indent, a first-line indent moved
+ *   into the left margin, and nothing for a caret left of the first line.
+ *
  * studio-wheel-zoom
  *   The studio scales its zoom by the wheel's pixel delta, so how far one notch zoomed
  *   followed the OS scroll setting. Ctrl/⌘+wheel now goes through the app's shared
@@ -3487,6 +3497,80 @@ const PATCHES = {
   },
   // Macro recorder hooks: active only while a macro recording session is running;
   // idle calls return immediately with zero document or UI side effects.
+  'studio-hanging-indent': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
+    edits: [
+      {
+        find: "import { computeHangingIndentPx } from './hanging-indent';",
+        replace: [
+          "import { computeHangingIndentPx } from './hanging-indent';",
+          `import { hangingIndentProps } from '${RULER_MARKS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          '        const hangingPx = computeHangingIndentPx(cursorRect.x, firstLineStartRect.x);',
+          '        this.executeParaFormatCommand(',
+          '          [{',
+          "            kind: 'cell',",
+          '            sec: pos.sectionIndex,',
+          '            parentPara: pos.parentParaIndex,',
+          '            controlIdx: controlIndex,',
+          '            cellIdx: cellIndex,',
+          '            cellParaIdx: cellParaIndex,',
+          '          }],',
+          '          { indent: -pxToRaw2x(hangingPx) },',
+          '        );',
+          '        return true;',
+        ].join('\n'),
+        replace: [
+          '        const hangingProps = hangingIndentProps(',
+          '          cursorRect.x,',
+          '          firstLineStartRect.x,',
+          '          pos.cellPath?.length === 1',
+          '            ? this.wasm.getCellParaPropertiesAtByPath(pos.sectionIndex, pos.parentParaIndex, JSON.stringify(pos.cellPath))',
+          '            : this.wasm.getCellParaPropertiesAt(pos.sectionIndex, pos.parentParaIndex, controlIndex, cellIndex, cellParaIndex),',
+          '        );',
+          '        if (hangingProps) {',
+          '          this.executeParaFormatCommand(',
+          '            [{',
+          "              kind: 'cell',",
+          '              sec: pos.sectionIndex,',
+          '              parentPara: pos.parentParaIndex,',
+          '              controlIdx: controlIndex,',
+          '              cellIdx: cellIndex,',
+          '              cellParaIdx: cellParaIndex,',
+          '            }],',
+          '            hangingProps,',
+          '          );',
+          '        }',
+          '        return true;',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '      const hangingPx = computeHangingIndentPx(cursorRect.x, firstLineStartRect.x);',
+          '      this.executeParaFormatCommand(',
+          "        [{ kind: 'body', sec: pos.sectionIndex, para: pos.paragraphIndex }],",
+          '        { indent: -pxToRaw2x(hangingPx) },',
+          '      );',
+        ].join('\n'),
+        replace: [
+          '      const hangingProps = hangingIndentProps(',
+          '        cursorRect.x,',
+          '        firstLineStartRect.x,',
+          '        this.wasm.getParaPropertiesAt(pos.sectionIndex, pos.paragraphIndex),',
+          '      );',
+          '      if (hangingProps) {',
+          '        this.executeParaFormatCommand(',
+          "          [{ kind: 'body', sec: pos.sectionIndex, para: pos.paragraphIndex }],",
+          '          hangingProps,',
+          '        );',
+          '      }',
+        ].join('\n'),
+      },
+    ],
+  },
   'studio-macro-record-command': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]command[\\/]dispatcher\.ts$/,
     edits: [
@@ -4610,6 +4694,7 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-textbox-edit-cursor',
   'studio-ruler-para-kinds',
   'studio-ruler-para-marks',
+  'studio-hanging-indent',
   'studio-macro-record-command',
   'studio-macro-record-text',
   'studio-macro-record-key',
