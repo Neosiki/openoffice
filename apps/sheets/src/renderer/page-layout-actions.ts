@@ -55,6 +55,7 @@ import {
   type PrintWorksheet,
   type SheetPrintDocument,
 } from './print-html'
+import { findJobPageOfCell } from './print-layout-pages'
 import {
   clampTitleRows,
   resolveEffectivePageSetup,
@@ -505,6 +506,8 @@ export interface PrintJob {
   readonly documents: readonly SheetPrintDocument[]
   readonly fileName: string
   readonly pageCount: number
+  /// 1-based job page containing the active cell, or null when outside the printed range.
+  readonly activeCellPage: number | null
 }
 
 export interface PrintOutputSettings {
@@ -627,6 +630,16 @@ export function createPrintPreviewHost(ctx: PageLayoutContext): PrintPreviewHost
     state?.editJournal.structuralOps.get(sheetId) ?? [],
   )
   const activeRange = workbook.getActiveRange()
+  const rawActiveCell =
+    (typeof workbook.getActiveCell === 'function' ? workbook.getActiveCell() : null) ?? activeRange
+  const activeCell =
+    rawActiveCell !== null &&
+    Number.isInteger(rawActiveCell.getRow()) &&
+    rawActiveCell.getRow() >= 0 &&
+    Number.isInteger(rawActiveCell.getColumn()) &&
+    rawActiveCell.getColumn() >= 0
+      ? { row: rawActiveCell.getRow(), column: rawActiveCell.getColumn() }
+      : null
   const hasSelection =
     activeRange !== null && (activeRange.getWidth() > 1 || activeRange.getHeight() > 1)
   const selectionA1 = (): string | null => {
@@ -659,8 +672,10 @@ export function createPrintPreviewHost(ctx: PageLayoutContext): PrintPreviewHost
       const now = new Date()
       const sheets = range === 'workbook' ? printableSheets() : [worksheet]
       const documents: SheetPrintDocument[] = []
+      let activeDocumentIndex = -1
       for (const sheet of sheets) {
         const isActive = sheet.getSheetId() === sheetId
+        if (isActive) activeDocumentIndex = documents.length
         documents.push(
           await sheetPrintDocument(
             ctx,
@@ -675,7 +690,8 @@ export function createPrintPreviewHost(ctx: PageLayoutContext): PrintPreviewHost
       }
       const pageCount = documents.reduce((sum, document) => sum + document.pages.length, 0)
       if (pageCount === 0) throw new PrintError(t('appPrintNothing'))
-      return { documents, fileName: `${baseName}.pdf`, pageCount }
+      const activeCellPage = findJobPageOfCell(documents, activeDocumentIndex, activeCell)
+      return { documents, fileName: `${baseName}.pdf`, pageCount, activeCellPage }
     },
     listPrinters: () => window.desktopApi.listPrinters(),
     async print(job, output) {
