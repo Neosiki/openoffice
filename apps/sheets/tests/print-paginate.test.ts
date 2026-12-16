@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { bandIndices, planPrintPages, type PaginationInput } from '../src/renderer/print-paginate'
+import {
+  bandIndices,
+  findCellPageIndex,
+  planPrintPages,
+  type PaginationInput,
+} from '../src/renderer/print-paginate'
 
 function input(overrides: Partial<PaginationInput> = {}): PaginationInput {
   return {
@@ -117,5 +122,92 @@ describe('planPrintPages', () => {
       [0, 3, 3, 3],
       [4, 9, 3, 3],
     ])
+  })
+})
+
+describe('findCellPageIndex', () => {
+  it('maps a cell according to downThenOver and overThenDown page orders', () => {
+    // 4 row bands (0..2, 3..5, 6..8, 9..9) x 2 col bands (0..1, 2..3)
+    const downThenOver = planPrintPages(input({ order: 'downThenOver' }))
+    const overThenDown = planPrintPages(input({ order: 'overThenDown' }))
+    // Cell (row 0, col 2) sits in row band 0, col band 1.
+    expect(findCellPageIndex(downThenOver, { row: 0, column: 2 })).toBe(4)
+    expect(findCellPageIndex(overThenDown, { row: 0, column: 2 })).toBe(1)
+    // Cell (row 7, col 1) sits in row band 2, col band 0.
+    expect(findCellPageIndex(downThenOver, { row: 7, column: 1 })).toBe(2)
+    expect(findCellPageIndex(overThenDown, { row: 7, column: 1 })).toBe(4)
+  })
+
+  it('respects manual row and column breaks', () => {
+    const pages = planPrintPages(
+      input({ pageHeightPt: 1000, pageWidthPt: 1000, rowBreaks: [4], colBreaks: [1, 3] }),
+    )
+    expect(findCellPageIndex(pages, { row: 3, column: 0 })).toBe(0)
+    expect(findCellPageIndex(pages, { row: 4, column: 0 })).toBe(1)
+    expect(findCellPageIndex(pages, { row: 2, column: 2 })).toBe(2)
+    expect(findCellPageIndex(pages, { row: 9, column: 3 })).toBe(5)
+  })
+
+  it('maps across multiple print areas and returns null outside them', () => {
+    const pages = planPrintPages(
+      input({
+        pageHeightPt: 1000,
+        pageWidthPt: 1000,
+        areas: [
+          { startRow: 0, endRow: 2, startColumn: 0, endColumn: 1 },
+          { startRow: 6, endRow: 8, startColumn: 3, endColumn: 4 },
+        ],
+      }),
+    )
+    expect(findCellPageIndex(pages, { row: 1, column: 1 })).toBe(0)
+    expect(findCellPageIndex(pages, { row: 7, column: 4 })).toBe(1)
+    expect(findCellPageIndex(pages, { row: 4, column: 0 })).toBeNull()
+    expect(findCellPageIndex(pages, { row: 1, column: 4 })).toBeNull()
+    expect(findCellPageIndex([], { row: 0, column: 0 })).toBeNull()
+  })
+
+  it('matches repeated title rows and columns against the opposite printed axis', () => {
+    const pages = planPrintPages(
+      input({
+        titleRows: { start: 0, end: 0 },
+        titleColumns: { start: 0, end: 0 },
+        pageHeightPt: 50,
+        pageWidthPt: 150,
+      }),
+    )
+    // Title row 0 + body col 3 -> first page covering column 3.
+    const col3Page = pages.findIndex((p) => p.colStart <= 3 && p.colEnd >= 3)
+    expect(
+      findCellPageIndex(
+        pages,
+        { row: 0, column: 3 },
+        { titleRows: { start: 0, end: 0 }, titleColumns: { start: 0, end: 0 } },
+      ),
+    ).toBe(col3Page)
+    // Title col 0 + body row 9 -> first page covering row 9.
+    const row9Page = pages.findIndex((p) => p.rowStart <= 9 && p.rowEnd >= 9)
+    expect(
+      findCellPageIndex(
+        pages,
+        { row: 9, column: 0 },
+        { titleRows: { start: 0, end: 0 }, titleColumns: { start: 0, end: 0 } },
+      ),
+    ).toBe(row9Page)
+    // Corner inside both title rows and title columns -> page 0.
+    expect(
+      findCellPageIndex(
+        pages,
+        { row: 0, column: 0 },
+        { titleRows: { start: 0, end: 0 }, titleColumns: { start: 0, end: 0 } },
+      ),
+    ).toBe(0)
+    // Title row 0 but column 20 is outside every printed area -> null.
+    expect(
+      findCellPageIndex(
+        pages,
+        { row: 0, column: 20 },
+        { titleRows: { start: 0, end: 0 }, titleColumns: { start: 0, end: 0 } },
+      ),
+    ).toBeNull()
   })
 })

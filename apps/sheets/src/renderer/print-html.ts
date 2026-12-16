@@ -275,6 +275,8 @@ export interface SheetPrintDocument {
   readonly css: string
   readonly pages: readonly SheetPrintPageRecord[]
   readonly now: Date
+  readonly titleRows?: IndexSpan | null | undefined
+  readonly titleColumns?: IndexSpan | null | undefined
 }
 
 export function layoutSheetPrint(
@@ -599,6 +601,8 @@ export function layoutSheetPrint(
     css: visuals.css,
     pages: records,
     now: options.now ?? new Date(),
+    titleRows,
+    titleColumns,
   }
 }
 
