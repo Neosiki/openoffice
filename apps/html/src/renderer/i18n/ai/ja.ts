@@ -77,6 +77,11 @@ export const ja = {
     '{lines} 行を受信した時点で生成が中断されました。この部分を採用しますか、破棄しますか？',
   aiPartialAdopt: '採用',
   aiPartialDiscard: '破棄',
+  aiSampleTitle: '例の数値で図解を入れますか？',
+  aiSampleBody:
+    'AI が実際のデータではなく架空の例の数値で図解を {n} 個描こうとしています。どの図解にも例のデータであることが表示されます。',
+  aiSampleAllow: '例として入れる',
+  aiSampleDecline: '入れない',
   aiWaitingConfirm: '確認を待っています',
   aiWaitingAnswer: '回答を待っています',
   aiWaitingChoice: '選択を待っています',

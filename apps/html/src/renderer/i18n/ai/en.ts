@@ -77,6 +77,11 @@ export const en = {
     '{lines} lines arrived before the generation stopped. Keep this part or discard it?',
   aiPartialAdopt: 'Keep',
   aiPartialDiscard: 'Discard',
+  aiSampleTitle: 'Use example figures in a diagram?',
+  aiSampleBody:
+    'The AI wants to draw {n} diagram(s) with made-up example figures instead of real data. Each one will be labeled as example data.',
+  aiSampleAllow: 'Use examples',
+  aiSampleDecline: "Don't add",
   aiWaitingConfirm: 'Waiting for your confirmation',
   aiWaitingAnswer: 'Waiting for your answers',
   aiWaitingChoice: 'Waiting for your choice',

@@ -77,6 +77,11 @@ export const pl = {
     'Odebrano {lines} wierszy, zanim generowanie zostało przerwane. Zachować tę część czy odrzucić?',
   aiPartialAdopt: 'Zachowaj',
   aiPartialDiscard: 'Odrzuć',
+  aiSampleTitle: 'Użyć przykładowych liczb na diagramie?',
+  aiSampleBody:
+    'AI chce narysować diagramy ({n}) ze zmyślonymi przykładowymi liczbami zamiast prawdziwych danych. Każdy zostanie oznaczony jako dane przykładowe.',
+  aiSampleAllow: 'Użyj przykładów',
+  aiSampleDecline: 'Nie dodawaj',
   aiWaitingConfirm: 'Czeka na Twoje potwierdzenie',
   aiWaitingAnswer: 'Czeka na Twoje odpowiedzi',
   aiWaitingChoice: 'Czeka na Twój wybór',

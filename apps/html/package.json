@@ -28,6 +28,7 @@
     "@genoffice/odt-engine": "*",
     "@genoffice/file-parse": "*",
     "@genoffice/i18n": "*",
+    "@genoffice/pipelines": "*",
     "@genoffice/print-layout": "*",
     "@genoffice/project-store": "*",
     "@genoffice/ui": "*",
