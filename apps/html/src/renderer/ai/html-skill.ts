@@ -1,6 +1,7 @@
 import { attachedImageNote, type AgentSkill } from '@genoffice/agent-core'
 import { brandText } from '@genoffice/i18n'
 import { createHtmlSkill, type HtmlDocAccess } from './tools'
+import { INFOGRAPHIC_CHAT_RULES } from './infographic-guide'
 import { buildProjection, placeholderInstruction } from './redact'
 
 const SYSTEM_PROMPT = [
@@ -22,9 +23,11 @@ const SYSTEM_PROMPT = [
   '- Every color, font, radius, spacing and shadow references a --brief-* variable; never hardcode a second palette or a third font.',
   '- Backgrounds follow the mood: dark, saturated or textured pages are legitimate when the tone calls for them; light neutral is a fallback, not a default. Text must contrast with its background.',
   '- Vary section layouts (see the layout vocabulary in plan_page); adjacent sections should not repeat the same pattern. Cards are surfaces (--brief-surface, --brief-radius, --brief-shadow), not bordered boxes by default.',
-  '- Real data: charts as inline <svg> with width/height, tables as real <table>; never invent facts or numbers, and attribute sources when web_search was used.',
+  '- Real data: tables as real <table>, charts and diagrams of data as infographic markers (see Infographics); never invent facts or numbers, and attribute sources when web_search was used.',
   '- Responsive by construction: CSS grid/flex with min() / clamp() widths, no fixed pixel page width, images with width/height and max-width: 100%.',
   '- Never crop away part of a user-supplied image (logo, screenshot, product shot, chart): size its container to the image (height auto, aspect-ratio) or use object-fit: contain. Reserve object-fit: cover and fixed-height overflow-hidden frames for decorative photos where losing the edges is acceptable.',
+  '',
+  INFOGRAPHIC_CHAT_RULES,
   '',
   '## Word-export friendly HTML (only when the brief has docx_friendly=true or the user asks for Word/DOCX)',
   '- Linear block flow with semantic tags (h1–h3, p, ul/ol, table with thead, figure/figcaption). Side-by-side content as a table with <colgroup> percentages, flowing two-column text as CSS columns.',
