@@ -3,17 +3,8 @@
  * A value keeps the decimals it was given with; a computed percent is marked
  * with "≈" whenever rounding changed it.
  */
-import type { SharePart, TargetProgress } from '@genoffice/pipelines/infographics'
+import { decimalsOf, type SharePart, type TargetProgress } from '@genoffice/pipelines/infographics'
 import { isWideCharacter } from './text'
-
-/** Decimal places of a number as JavaScript writes it, at most 20. */
-export function decimalsOf(value: number): number {
-  const written = String(Math.abs(value))
-  const [mantissa = '', exponent] = written.split('e')
-  const fraction = mantissa.split('.')[1]?.length ?? 0
-  const shift = exponent ? -Number(exponent) : 0
-  return Math.max(0, Math.min(20, fraction + shift))
-}
 
 /** Rounds a computed amount (a total, a difference) to the decimals of the values it came from. */
 export function roundLike(value: number, sources: readonly number[]): number {
@@ -31,13 +22,6 @@ function attachesToNumber(unit: string): boolean {
   return (
     unit.startsWith('%') || unit.startsWith('‰') || unit.startsWith('°') || isWideCharacter(first)
   )
-}
-
-const PERCENT_UNITS: ReadonlySet<string> = new Set(['%', 'percent', 'per cent', '퍼센트', '프로'])
-
-/** Whether a unit already means percent, so its values are shares themselves. */
-export function isPercentUnit(unit: string): boolean {
-  return PERCENT_UNITS.has(unit.normalize('NFKC').trim().toLowerCase())
 }
 
 function resolveLocale(lang: string): string {

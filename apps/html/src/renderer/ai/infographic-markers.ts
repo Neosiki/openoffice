@@ -22,7 +22,7 @@ import {
 } from '@genoffice/pipelines/infographics'
 import { questionRecordText } from '@genoffice/ui'
 import { INFOGRAPHIC_MARKER_ATTR } from './infographic-guide'
-import { renderInfographic, type MeasureText } from './infographics'
+import { INFOGRAPHIC_PHRASES, renderInfographic, type MeasureText } from './infographics'
 import type { RedactionProjection } from './redact'
 
 const ATTR_RE = new RegExp(INFOGRAPHIC_MARKER_ATTR, 'gi')
@@ -213,29 +213,272 @@ function decodeEntities(text: string): string {
 
 /** Stands where withheld content was: no evidence can be quoted across it. */
 const WITHHELD = String.fromCharCode(0xfffc)
+const GAP = ` ${WITHHELD} `
+
+/** Parts of a page no reader sees as text: comments, scripts, styles, templates, noscript. */
+const UNREAD_RE =
+  /<!--[\s\S]*?(?:-->|$)|<(script|style|template|noscript)\b[\s\S]*?(?:<\/\1\s*>|$)/gi
+const TAG_RE = /<[^>]*>/g
+
+/** Markup as plain text: tags become spaces, entities are decoded, whitespace runs become one space. */
+function plainText(html: string): string {
+  return decodeEntities(html.replace(TAG_RE, ' ')).replace(/\s+/g, ' ').trim()
+}
+
+/** The form a figure's text and a generator phrase are compared in. */
+function phraseForm(text: string): string {
+  return text.normalize('NFKC').replace(/\s+/g, ' ').trim()
+}
+
+/** The example notice of every document language: a figure that shows one holds made-up data. */
+const SAMPLE_NOTICES = [
+  ...new Set(Object.values(INFOGRAPHIC_PHRASES).map((p) => phraseForm(p.sample))),
+]
+/** "Source: " in every document language, as a figure's source line starts. */
+const SOURCE_PREFIXES = [
+  ...new Set(Object.values(INFOGRAPHIC_PHRASES).map((p) => `${phraseForm(p.source)}: `)),
+]
+
+/** The unread parts of `html` and the text runs between its tags elsewhere, as [from, to). */
+function readableRuns(html: string): {
+  unread: Array<[number, number]>
+  runs: Array<[number, number]>
+} {
+  const unread: Array<[number, number]> = []
+  const runs: Array<[number, number]> = []
+  const scan = (from: number, to: number) => {
+    let cursor = from
+    for (const m of html.slice(from, to).matchAll(TAG_RE)) {
+      const at = from + m.index!
+      if (at > cursor) runs.push([cursor, at])
+      cursor = at + m[0].length
+    }
+    if (to > cursor) runs.push([cursor, to])
+  }
+  let cursor = 0
+  for (const m of html.matchAll(UNREAD_RE)) {
+    scan(cursor, m.index!)
+    cursor = m.index! + m[0].length
+    unread.push([m.index!, cursor])
+  }
+  scan(cursor, html.length)
+  return { unread, runs }
+}
+
+const runKey = (text: string) => text.replace(/\s+/g, ' ').trim()
+
+/** The text runs of a page, each as its whitespace-collapsed text. */
+function runKeys(html: string): Set<string> {
+  const { runs } = readableRuns(html)
+  return new Set(runs.map(([from, to]) => runKey(html.slice(from, to))).filter(Boolean))
+}
+
+/** Top-level <figure> elements of `html`: the whole element and its inside. */
+function figureRanges(
+  html: string,
+): Array<{ start: number; end: number; innerStart: number; innerEnd: number }> {
+  const out: Array<{ start: number; end: number; innerStart: number; innerEnd: number }> = []
+  let depth = 0
+  let start = 0
+  let innerStart = 0
+  for (const m of html.matchAll(/<(\/?)figure\b[^>]*>/gi)) {
+    if (!m[1]) {
+      if (depth++ === 0) {
+        start = m.index!
+        innerStart = m.index! + m[0].length
+      }
+    } else if (depth > 0 && --depth === 0) {
+      out.push({ start, end: m.index! + m[0].length, innerStart, innerEnd: m.index! })
+    }
+  }
+  if (depth > 0) out.push({ start, end: html.length, innerStart, innerEnd: html.length })
+  return out
+}
+
+/** The names a figure's source line gives: one name, or "[1] a; [2] b". */
+function sourceNames(line: string): string[] {
+  if (!/^\[1\]\s/.test(line)) return line ? [line] : []
+  return line
+    .split(/;\s*(?=\[\d+\]\s)/)
+    .map((part) => part.replace(/^\[\d+\]\s*/, '').trim())
+    .filter(Boolean)
+}
+
+/**
+ * What a figure with a source line backs: its text under the names of that
+ * line. With several names, a description line numbered " [1, 2]" belongs to
+ * those names only; the title and notes belong to all of them.
+ */
+function figureSources(inner: string): InfographicSourceText[] | null {
+  let line: { start: number; end: number; names: string[] } | null = null
+  for (const m of inner.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p\s*>/gi)) {
+    const text = phraseForm(plainText(m[1]!))
+    const prefix = SOURCE_PREFIXES.find((p) => text.startsWith(p))
+    if (!prefix) continue
+    const names = sourceNames(text.slice(prefix.length).trim())
+    if (names.length) line = { start: m.index!, end: m.index! + m[0].length, names }
+  }
+  if (!line) return null
+  const rest = inner.slice(0, line.start) + GAP + inner.slice(line.end)
+  if (line.names.length === 1) return [{ name: line.names[0]!, text: plainText(rest) }]
+  const own = line.names.map((): string[] => [])
+  const common = rest
+    .replace(/<svg\b[\s\S]*?(?:<\/svg\s*>|$)/gi, GAP)
+    .replace(/<li\b[^>]*>([\s\S]*?)<\/li\s*>/gi, (whole, body: string) => {
+      const text = plainText(body)
+      const refs = /\s\[(\d+(?:,\s*\d+)*)\]$/.exec(text)
+      if (!refs) return whole
+      const quoted = text.slice(0, refs.index)
+      for (const n of refs[1]!.split(',')) own[Number(n) - 1]?.push(quoted)
+      return GAP
+    })
+  const shared = plainText(common)
+  return line.names.map((name, i) => ({ name, text: [shared, ...own[i]!].join(GAP) }))
+}
+
+/**
+ * The document as diagram evidence (see `documentInfographicSources`): the
+ * text no source line names, and the named text of figures with a source line.
+ */
+function readDocument(
+  projection: RedactionProjection,
+  since: string | null,
+): { body: string; named: InfographicSourceText[] } {
+  const { raw, spans } = projection
+  const { unread, runs } = readableRuns(raw)
+  const cuts: Array<{ from: number; to: number; withheld: boolean }> = [
+    ...unread.map(([from, to]) => ({ from, to, withheld: false })),
+    ...spans.map((span) => ({ from: span.rawFrom, to: span.rawTo, withheld: true })),
+  ]
+  if (since !== null) {
+    const kept = runKeys(since)
+    for (const [from, to] of runs) {
+      const key = runKey(raw.slice(from, to))
+      if (key && !kept.has(key)) cuts.push({ from, to, withheld: true })
+    }
+  }
+  cuts.sort((a, b) => a.from - b.from)
+  let visible = ''
+  let cursor = 0
+  for (let i = 0; i < cuts.length;) {
+    // overlapping cuts become one; it withholds when any of them does
+    const { from } = cuts[i]!
+    let { to, withheld } = cuts[i]!
+    for (i++; i < cuts.length && cuts[i]!.from < to; i++) {
+      to = Math.max(to, cuts[i]!.to)
+      withheld ||= cuts[i]!.withheld
+    }
+    visible += raw.slice(cursor, from) + (withheld ? GAP : ' ')
+    cursor = to
+  }
+  visible += raw.slice(cursor)
+
+  const named: InfographicSourceText[] = []
+  let body = ''
+  cursor = 0
+  for (const figure of figureRanges(visible)) {
+    const inner = visible.slice(figure.innerStart, figure.innerEnd)
+    const text = phraseForm(plainText(inner))
+    const sample = SAMPLE_NOTICES.some((notice) => text.includes(notice))
+    const sources = sample ? null : figureSources(inner)
+    if (!sample && !sources) continue
+    // an example diagram backs nothing; a sourced one backs its values under its sources' names
+    if (sources) named.push(...sources)
+    body += visible.slice(cursor, figure.start) + GAP
+    cursor = figure.end
+  }
+  body += visible.slice(cursor)
+  return { body: plainText(body), named }
+}
 
 /**
  * The text of the document as a reader sees it, for quoting a table or a
  * paragraph as evidence: markup becomes spaces (so table cells stay apart),
  * scripts, styles, comments and templates go, entities are decoded. Every
  * withheld span becomes a mark that matches nothing, so neither the hidden
- * text nor the placeholder the model saw can back a value.
+ * text nor the placeholder the model saw can back a value. So do an example
+ * diagram (it shows the example notice of the figure writer), a diagram
+ * with a source line (its text is named after that line, see
+ * `documentInfographicSources`) and, given `since`, every text run the page
+ * did not have then.
  */
-export function documentSourceText(projection: RedactionProjection): string {
-  const { raw, spans } = projection
-  let visible = ''
-  let cursor = 0
-  for (const span of spans) {
-    visible += `${raw.slice(cursor, span.rawFrom)} ${WITHHELD} `
-    cursor = Math.max(cursor, span.rawTo)
-  }
-  visible += raw.slice(cursor)
-  const text = visible
-    .replace(/<!--[\s\S]*?(?:-->|$)/g, ' ')
-    .replace(/<(script|style|template|noscript)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ')
-    .replace(/<[^>]*>/g, ' ')
-  return decodeEntities(text).replace(/\s+/g, ' ').trim()
+export function documentSourceText(
+  projection: RedactionProjection,
+  since: string | null = null,
+): string {
+  return readDocument(projection, since).body
 }
+
+/**
+ * The open document as diagram material: its text with no name (a figure
+ * drawn from it shows no source line), then the text of each diagram that
+ * names its sources, under those names, so a diagram drawn again from it
+ * keeps its source line. Example diagrams back nothing.
+ *
+ * `since` is the page when the conversation's first run started: a text run
+ * (the text between two tags) that it did not hold, such as a sentence the
+ * AI wrote in this conversation or a run the AI changed, backs nothing.
+ * Text the person typed during the conversation is left out with it.
+ */
+export function documentInfographicSources(
+  projection: RedactionProjection,
+  since: string | null = null,
+): InfographicSourceText[] {
+  const { body, named } = readDocument(projection, since)
+  return [...(body ? [{ name: '', text: body }] : []), ...named]
+}
+
+/** Elements whose content is text: a <figure> inside one would end it early. */
+const TEXT_LEVEL = [
+  'p',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'pre',
+  'a',
+  'abbr',
+  'b',
+  'bdi',
+  'bdo',
+  'button',
+  'cite',
+  'code',
+  'data',
+  'dfn',
+  'dt',
+  'em',
+  'i',
+  'kbd',
+  'label',
+  'legend',
+  'mark',
+  'q',
+  's',
+  'samp',
+  'small',
+  'span',
+  'strong',
+  'sub',
+  'summary',
+  'sup',
+  'time',
+  'u',
+  'var',
+].join(',')
+
+/** Markers of a page that a parser places inside a paragraph, heading or other text-level element. */
+export function markersInTextLevel(html: string): number {
+  if (countMarkerAttributes(html) === 0) return 0
+  const page = new DOMParser().parseFromString(html, 'text/html')
+  return [...page.querySelectorAll(`template[${INFOGRAPHIC_MARKER_ATTR}]`)].filter(
+    (marker) => marker.parentElement?.closest(TEXT_LEVEL) != null,
+  ).length
+}
+
+export const MARKER_PLACE_PROBLEM = `A diagram marker sits inside a paragraph, heading or other text-level element (such as <p>, <h2>, <span>, <a> or <strong>), where a figure cannot stand, so nothing was written. Put each marker between blocks: insert_html before or after an element, or replace a whole element; never inside a sentence.`
 
 /** Tools whose result starts with "<name> — …" on its first line, then the text read. */
 const READ_TOOLS: ReadonlySet<string> = new Set([
@@ -257,7 +500,11 @@ function searchSources(output: string): InfographicSourceText[] {
     const snippet: string[] = []
     let j = i + 2
     for (; j < lines.length && !/^\d+\.\s/.test(lines[j]!); j++) snippet.push(lines[j]!.trim())
-    out.push({ name: title || address, text: [title, ...snippet].join('\n') })
+    // the address stays readable text in the source line; the figure never links it
+    out.push({
+      name: title ? `${title} (${address})` : address,
+      text: [title, ...snippet].join('\n'),
+    })
     i = j - 1
   }
   return out
@@ -270,7 +517,7 @@ function searchSources(output: string): InfographicSourceText[] {
  * them. What the model itself wrote (replies, briefs, plans, tool calls) is
  * not material. User messages and answers carry no name, so a figure built
  * from them shows no source line; a file or page is named as the tool named
- * it, a search result by its title.
+ * it, a search result by its title and address (as text).
  */
 export function conversationInfographicSources(
   userTexts: readonly string[],

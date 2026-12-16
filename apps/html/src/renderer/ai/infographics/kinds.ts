@@ -4,6 +4,7 @@
  * nothing is taken from the model's prose.
  */
 import {
+  isPercentUnit,
   progressToTarget,
   sharesOfTotal,
   splitCompareText,
@@ -11,7 +12,7 @@ import {
   type InfographicRequest,
   type InfographicRow,
 } from '@genoffice/pipelines/infographics'
-import { isPercentUnit, roundLike, type ValueFormatter } from './format'
+import { roundLike, type ValueFormatter } from './format'
 import type { InfographicPhrases } from './phrases'
 import {
   blockHeight,
