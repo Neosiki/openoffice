@@ -78,6 +78,11 @@ export const it = {
     "Sono arrivate {lines} righe prima dell'interruzione. Conservare questa parte o scartarla?",
   aiPartialAdopt: 'Conserva',
   aiPartialDiscard: 'Scarta',
+  aiSampleTitle: 'Usare cifre di esempio in un diagramma?',
+  aiSampleBody:
+    "L'IA vuole disegnare {n} diagramma/i con cifre di esempio inventate invece di dati reali. Ognuno sarà indicato come dati di esempio.",
+  aiSampleAllow: 'Usa esempi',
+  aiSampleDecline: 'Non aggiungere',
   aiWaitingConfirm: 'In attesa della tua conferma',
   aiWaitingAnswer: 'In attesa delle tue risposte',
   aiWaitingChoice: 'In attesa della tua scelta',

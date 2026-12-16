@@ -78,6 +78,11 @@ export const de = {
     '{lines} Zeilen kamen an, bevor die Erstellung abbrach. Diesen Teil behalten oder verwerfen?',
   aiPartialAdopt: 'Behalten',
   aiPartialDiscard: 'Verwerfen',
+  aiSampleTitle: 'Beispielzahlen in einem Diagramm verwenden?',
+  aiSampleBody:
+    'Die KI möchte {n} Diagramm(e) mit erfundenen Beispielzahlen statt echter Daten zeichnen. Jedes wird als Beispieldaten gekennzeichnet.',
+  aiSampleAllow: 'Beispiele verwenden',
+  aiSampleDecline: 'Nicht hinzufügen',
   aiWaitingConfirm: 'Wartet auf Ihre Bestätigung',
   aiWaitingAnswer: 'Wartet auf Ihre Antworten',
   aiWaitingChoice: 'Wartet auf Ihre Auswahl',

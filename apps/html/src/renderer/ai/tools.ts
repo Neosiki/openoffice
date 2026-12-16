@@ -25,6 +25,16 @@ import {
   type PageWriteSpec,
 } from './page-writer'
 import { BRIEF_FORMAT, BRIEF_TASKS, type BriefPlanResult, type BriefPlanSpec } from './brief-writer'
+import type { InfographicSourceText } from '@genoffice/pipelines/infographics'
+import {
+  briefDiagramCount,
+  countMarkerAttributes,
+  documentSourceText,
+  MARKER_FORM_PROBLEM,
+  pageBodyFont,
+  pageLang,
+  prepareInfographics,
+} from './infographic-markers'
 
 export const CONTEXT_MAX_CHARS = 8000
 export const OUTLINE_MAX_LINES = 80
@@ -74,6 +84,14 @@ export interface HtmlDocAccess {
   listImageAttachmentNames?(): string[]
   /** lay the current text out on the paper it prints on and measure the pages; null when the preview cannot answer */
   measurePages?(): Promise<{ setup: PageSetup; measure: PageMeasure } | null>
+  /**
+   * What this conversation's diagrams may draw values from besides the open
+   * document: the user's messages and answers, and the files, pages and search
+   * results read, as the model received them (withheld content already out).
+   */
+  getInfographicSources?(): InfographicSourceText[]
+  /** ask the person before diagrams with made-up example figures land; false when declined or closed */
+  confirmSampleInfographics?(count: number): Promise<boolean>
 }
 
 export type PlanMode = 'new' | 'redesign' | 'restyle' | 'extract'
@@ -478,8 +496,13 @@ const MODEL_WRITES_NOTE = [
   '\n\n## Writing pages on this connection',
   '- You write the brief and the page yourself; the system writes neither. Where the instructions above say the system drafts the brief or writes the page, or name write_document, follow these steps instead.',
   '- A new designed page or a full redesign: plan_page with the mode (returns the brief format), plan_page again with the brief you drafted, and after the user confirms it write_page with the complete HTML document, following the rules the confirmation returns.',
-  '- Written content (article, guide, memo, announcement): write_page directly, a clean single-column page without hero sections or cards.',
+  '- Written content (article, guide, memo, announcement): write_page directly, a clean single-column page without hero sections or cards. A diagram goes in only where the user asked for one, as an infographic marker (see Infographics), its evidence quoted word for word from the material of this conversation.',
 ].join('\n')
+
+/** what a write's diagrams need from the person, in the model's words */
+const SAMPLE_DECLINED =
+  'The user declined diagrams with made-up example figures, so nothing was written. Do not write them again; use real values from the material or ask the user for the data.'
+const STOPPED_BEFORE_WRITE = 'Stopped by the user before the write; nothing was written.'
 
 const STALE_MESSAGE =
   'The document changed since you last looked at it (the user edited it). Call get_outline or read_source again and re-plan before editing.'
@@ -869,6 +892,41 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
   }
   const stale = () => access.getLastManualVersion() > seenVersion
   let currentSignal: AbortSignal | undefined
+  /** the brief confirmed before write_page (HtmlDocAccess.modelWritesPage): the page must hold the diagrams it names */
+  let briefForWritePage: Brief | null = null
+
+  /** the open document as a reader sees it (withheld spans out), then the conversation's material */
+  const infographicSources = (): InfographicSourceText[] => {
+    const doc = documentSourceText(buildProjection(access.getText(), access.getMap()))
+    return [...(doc ? [{ name: '', text: doc }] : []), ...(access.getInfographicSources?.() ?? [])]
+  }
+
+  type DrawnFigures =
+    { ok: true; texts: string[]; figures: number } | { ok: false; message: string }
+
+  /**
+   * The markers in the new content of one write, swapped for their figures
+   * (`page` is the HTML whose lang and body font the figures follow). Answers
+   * at once unless a figure holds example data: then the person is asked, and
+   * a stop or a user edit while the question is open refuses the write.
+   */
+  const drawFigures = (texts: string[], page: string): DrawnFigures | Promise<DrawnFigures> => {
+    const prepared = prepareInfographics(texts, {
+      sources: infographicSources,
+      lang: pageLang(page),
+      fontFamily: pageBodyFont(page),
+      allowedStray: countMarkerAttributes(access.getText()),
+    })
+    if (!prepared.ok) return { ok: false, message: prepared.message }
+    if (prepared.samples === 0) return prepared
+    const ask = access.confirmSampleInfographics
+    return (ask ? ask(prepared.samples) : Promise.resolve(false)).then((allowed): DrawnFigures => {
+      if (currentSignal?.aborted) return { ok: false, message: STOPPED_BEFORE_WRITE }
+      if (!allowed) return { ok: false, message: SAMPLE_DECLINED }
+      if (access.getText().trim() && stale()) return { ok: false, message: STALE_MESSAGE }
+      return prepared
+    })
+  }
 
   /** the print layout in the model's terms; null when the preview cannot measure it */
   const pageReport = async (): Promise<string | null> => {
@@ -885,7 +943,12 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
     })
   }
 
-  const landPage = async (spec: PageWriteSpec, preface: string): Promise<ToolExecution> => {
+  const landPage = async (
+    spec: PageWriteSpec,
+    preface: string,
+    /** how the model tries again when the page's diagrams are refused */
+    retry: string,
+  ): Promise<ToolExecution> => {
     const summary = t('aiToolWritePage')
     if (!access.writePage)
       return { output: 'page generation is not available here', isError: true, summary }
@@ -896,16 +959,39 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
         isError: true,
         summary: t('aiToolWritePageFailed'),
       }
-    return landHtml({ html: result.html, truncated: result.truncated }, preface)
+    return landHtml({ html: result.html, truncated: result.truncated }, preface, {
+      expected: spec.kind === 'design' ? briefDiagramCount(spec.brief.sections) : 0,
+      retry,
+    })
   }
 
   /** put a written page into the document and report it to the model */
   const landHtml = async (
     result: { html: string; truncated?: boolean | undefined },
     preface: string,
+    /** diagrams the confirmed brief names, and how the model tries again when they are refused */
+    diagrams: { expected: number; retry: string },
   ): Promise<ToolExecution> => {
     const summary = t('aiToolWritePage')
-    let finalHtml = result.html
+    const refuse = (message: string): ToolExecution => ({
+      output: `${preface ? `${preface}\n` : ''}${message}\nThe document is unchanged. ${diagrams.retry}`,
+      isError: true,
+      summary: t('aiToolWritePageFailed'),
+    })
+    const missing = (held: number) =>
+      refuse(
+        `The confirmed brief names ${diagrams.expected} diagram(s), but the page holds ${held} marker(s), so nothing was written. When the material lacks a value a diagram needs, ask the user for it with ask_questions first.`,
+      )
+    // checked before anything is drawn or asked: fewer markers in any form cannot be enough
+    if (countMarkerAttributes(result.html) < diagrams.expected)
+      return missing(countMarkerAttributes(result.html))
+    // every marker becomes its figure before anything lands; one that cannot refuses the page
+    const drawn = await drawFigures([result.html], result.html)
+    if (!drawn.ok) return refuse(drawn.message)
+    if (drawn.figures < diagrams.expected) return missing(drawn.figures)
+    let finalHtml = drawn.texts[0]!
+    if (countMarkerAttributes(finalHtml) > countMarkerAttributes(access.getText()))
+      return refuse(MARKER_FORM_PROBLEM)
     if (finalHtml.includes('file://')) {
       FILE_IMAGE_URL_RE.lastIndex = 0
       const urls = new Set<string>()
@@ -923,6 +1009,9 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
     markSeen()
     const lines = finalHtml.split('\n').length
     const sections = [...finalHtml.matchAll(/data-section="([^"]+)"/g)].map((m) => m[1])
+    const figures = drawn.figures
+      ? ` ${drawn.figures} diagram(s) drawn from the markers as static figures.`
+      : ''
     const note = result.truncated
       ? ' The stream ended early, so the page is INCOMPLETE (the user chose to keep it): the tail is missing. Say so and offer to finish the missing sections with apply_ops.'
       : ''
@@ -932,7 +1021,7 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
       ? `\n\n${report}\nThis page is meant for paper: fix what the layout above shows as the Paper documents rules say, then describe the page.`
       : ''
     return {
-      output: `${preface}\nPage written by the system (${result.html.length} chars, ${lines} lines${sections.length ? `; sections: ${sections.join(', ')}` : ''}). Version ${access.getVersion()}.${note}${paper}\nReply with one or two sentences describing the page; do not paste HTML.`,
+      output: `${preface}\nPage written by the system (${result.html.length} chars, ${lines} lines${sections.length ? `; sections: ${sections.join(', ')}` : ''}). Version ${access.getVersion()}.${figures}${note}${paper}\nReply with one or two sentences describing the page; do not paste HTML.`,
       mutated: true,
       summary: result.truncated ? t('aiToolWritePagePartial') : summary,
     }
@@ -1188,10 +1277,18 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
             // duplicated page no matter which op put it there
             const trial = compileOps(before, access.getMap(), finalOps)
             if (trial.errors.length === 0) {
-              const added = addedDocumentMarkers(before, applyPatches(before, trial.patches))
+              const tried = applyPatches(before, trial.patches)
+              const added = addedDocumentMarkers(before, tried)
               if (added)
                 return {
                   output: `0 of ${ops.length} ops applied — the batch would raise the number of ${added} in the document, a copy of the page. ${WHOLE_DOCUMENT_ADVICE}`,
+                  isError: true,
+                  summary: t('aiToolApplyOpsFailed'),
+                }
+              // a marker the conversion did not take (wrong form, in a text or attribute) must not land
+              if (countMarkerAttributes(tried) > countMarkerAttributes(before))
+                return {
+                  output: `0 of ${ops.length} ops applied — ${MARKER_FORM_PROBLEM}`,
                   isError: true,
                   summary: t('aiToolApplyOpsFailed'),
                 }
@@ -1226,10 +1323,45 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
               summary: t('aiToolApplyOps', { n: ops.length }),
             }
           }
+          /** the infographic markers in the ops' new HTML (html, new) swapped for figures, or the refusal */
+          const withFigures = (
+            working: HtmlOp[],
+          ): { ops: HtmlOp[] } | ToolExecution | Promise<{ ops: HtmlOp[] } | ToolExecution> => {
+            const slots: Array<{ index: number; key: 'html' | 'new' }> = []
+            working.forEach((op, index) => {
+              const fields = op as unknown as Record<string, unknown>
+              for (const key of ['html', 'new'] as const)
+                if (typeof fields[key] === 'string') slots.push({ index, key })
+            })
+            const texts = slots.map(
+              ({ index, key }) => (working[index] as unknown as Record<string, string>)[key]!,
+            )
+            const done = (drawn: DrawnFigures): { ops: HtmlOp[] } | ToolExecution => {
+              if (!drawn.ok)
+                return {
+                  output: `0 of ${ops.length} ops applied — ${drawn.message}`,
+                  isError: true,
+                  summary: t('aiToolApplyOpsFailed'),
+                }
+              const next = working.map((op) => ({ ...op }) as unknown as Record<string, unknown>)
+              slots.forEach(({ index, key }, i) => {
+                next[index]![key] = drawn.texts[i]
+              })
+              return { ops: next as unknown as HtmlOp[] }
+            }
+            const drawn = drawFigures(texts, access.getText())
+            return drawn instanceof Promise ? drawn.then(done) : done(drawn)
+          }
           const needsAttach =
             Boolean(access.resolveAttachmentSrc) && ops.some((op) => hasAttachmentRef(op))
           const needsFileImg = ops.some((op) => hasCachedFileImageRef(op))
-          if (needsAttach || needsFileImg) {
+          const needsFigures = (ops as HtmlOp[]).some((op) => {
+            const fields = op as unknown as Record<string, unknown>
+            return [fields.html, fields.new].some(
+              (v) => typeof v === 'string' && countMarkerAttributes(v) > 0,
+            )
+          })
+          if (needsAttach || needsFileImg || needsFigures) {
             return (async (): Promise<ToolExecution> => {
               let working = ops as HtmlOp[]
               if (needsAttach && access.resolveAttachmentSrc) {
@@ -1255,6 +1387,17 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
                     summary: t('aiToolApplyOpsFailed'),
                   }
                 working = expanded.ops
+              }
+              if (needsFigures) {
+                const drawn = await withFigures(working)
+                if (!('ops' in drawn)) return drawn
+                working = drawn.ops
+                if (currentSignal?.aborted)
+                  return {
+                    output: `0 of ${ops.length} ops applied — ${STOPPED_BEFORE_WRITE}`,
+                    isError: true,
+                    summary: t('aiToolApplyOpsFailed'),
+                  }
               }
               // the user may have typed while the image was read and saved over IPC
               if (stale()) return staleResult()
@@ -1296,7 +1439,7 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
               Array.isArray(call.input.brief))
           )
             return {
-              output: `Draft the brief in this format and call plan_page again with mode "${mode}" and the object in brief (leave out context: you keep the facts yourself).\n\n${BRIEF_FORMAT}\n\n${BRIEF_TASKS[mode]}`,
+              output: `Draft the brief in this format and call plan_page again with mode "${mode}" and the object in brief. Leave out context: you write the page yourself from this conversation, and the evidence of its diagrams is quoted word for word from the original material (the user's messages, the document, files, pages and search results read), not from the brief.\n\n${BRIEF_FORMAT}\n\n${BRIEF_TASKS[mode]}`,
               // no brief yet, so no section count to name
               summary: t('aiDraftingBrief'),
             }
@@ -1336,6 +1479,7 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
                 return { output: STALE_MESSAGE, isError: true, summary: t('aiToolPlanRejected') }
               if (writes) {
                 // the app pins the confirmed brief into the page write_page lands
+                briefForWritePage = decision.brief
                 const request = buildPageWriterRequest(
                   {
                     kind: 'design',
@@ -1346,7 +1490,7 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
                   '',
                 )
                 return {
-                  output: `Brief confirmed.${edited}\nNow write the page and pass the document to write_page; it is not written for you, and it does not go into your reply.\n\n${request.system}\n\n${request.user}`,
+                  output: `Brief confirmed.${edited}\nNow write the page and pass the document to write_page; it is not written for you, and it does not go into your reply. The reference material is this conversation: quote diagram evidence word for word from it.\n\n${request.system}\n\n${request.user}`,
                   summary: t('aiToolPlan', { n: decision.brief.sections.length }),
                 }
               }
@@ -1358,6 +1502,7 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
                   context,
                 },
                 `Brief confirmed.${edited}`,
+                `To try again, call plan_page with mode "${mode}" and notes naming what must change; the user confirms the brief again.`,
               )
             }
             if (stale())
@@ -1411,6 +1556,7 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
               context: str(call.input.context),
             },
             '',
+            'To try again, call write_document again with the passages each diagram draws on quoted word for word in context; ask the user first for a value the material does not state.',
           )
         }
         case 'write_page': {
@@ -1434,7 +1580,14 @@ export function createHtmlSkillCore(access: HtmlDocAccess): {
               isError: true,
               summary,
             }
-          return landHtml(page, '')
+          const brief = briefForWritePage
+          return landHtml(page, '', {
+            expected: brief ? briefDiagramCount(brief.sections) : 0,
+            retry: 'Fix it and call write_page again with the whole page.',
+          }).then((landed) => {
+            if (!landed.isError) briefForWritePage = null
+            return landed
+          })
         }
         case 'image_search':
           return executeImageSearch(call)

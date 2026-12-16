@@ -174,6 +174,7 @@ import {
   type EditQueueItem,
 } from './edit-queue'
 import { buildProjection } from './redact'
+import { conversationInfographicSources } from './infographic-markers'
 import { useGenerateHandoff } from './generate-handoff'
 
 /** [chip label, composer prefill]: blank page → design something new; page with content → rework it */
@@ -633,6 +634,9 @@ export const AiPanel = memo(function AiPanel({
 }): ReactElement {
   const { lang, t } = useI18n()
   const [chat, setChat] = useState<ChatEntry[]>([])
+  /** the transcript as rendered last, for tools that run inside the loop */
+  const chatNowRef = useRef(chat)
+  chatNowRef.current = chat
   const [prompt, setPrompt] = useState('')
   const inlineQuestions = useAiInlineQuestions()
   const [qualityFindings, setQualityFindings] = useState<QualityFinding[]>([])
@@ -806,8 +810,10 @@ export const AiPanel = memo(function AiPanel({
   /** the brief card docked in the composer slot while plan_page waits for the user */
   const [activeBrief, setActiveBrief] = useState<Brief | null>(null)
   const briefResolverRef = useRef<((d: BriefDecision) => void) | null>(null)
-  /** the page writer stopped early: keep-or-discard card for what arrived */
-  const [activePartial, setActivePartial] = useState<{ lines: number } | null>(null)
+  /** the page writer stopped early: keep-or-discard card for what arrived; with `sample`, the same card asks before example-data diagrams land */
+  const [activePartial, setActivePartial] = useState<{ lines: number; sample?: number } | null>(
+    null,
+  )
   const partialResolverRef = useRef<((keep: boolean) => void) | null>(null)
   /** confirmed-brief receipts rendered after the user message they belong to (view-only, not chat data) */
   const [receipts, setReceipts] = useState<Array<{ afterIdx: number; brief: Brief }>>([])
@@ -1355,6 +1361,26 @@ export const AiPanel = memo(function AiPanel({
               availableAttachments()
                 .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
                 .map((a) => a.name),
+            getInfographicSources: () =>
+              conversationInfographicSources(
+                chatNowRef.current.flatMap((e) =>
+                  e.role === 'user' ? [e.instruction ?? e.text] : [],
+                ),
+                loopRef.current?.messages ?? [],
+                langRef.current,
+              ),
+            confirmSampleInfographics: (count) =>
+              awaitPerson(
+                'choice',
+                tGlobal('aiWaitPartialStep', {
+                  adopt: tGlobal('aiSampleAllow'),
+                  discard: tGlobal('aiSampleDecline'),
+                }),
+                new Promise<boolean>((resolve) => {
+                  partialResolverRef.current = resolve
+                  setActivePartial({ lines: 0, sample: count })
+                }),
+              ),
           },
           () => imageGenAvailableRef.current,
         ),
@@ -2765,21 +2791,29 @@ export const AiPanel = memo(function AiPanel({
       )}
       {activePartial && !activeBrief && (
         <div className="ai-composer">
-          <div className="brief-card ai-partial-card" role="group" aria-label={t('aiPartialTitle')}>
-            <div className="ai-partial-title">{t('aiPartialTitle')}</div>
+          <div
+            className="brief-card ai-partial-card"
+            role="group"
+            aria-label={t(activePartial.sample ? 'aiSampleTitle' : 'aiPartialTitle')}
+          >
+            <div className="ai-partial-title">
+              {t(activePartial.sample ? 'aiSampleTitle' : 'aiPartialTitle')}
+            </div>
             <div className="ai-partial-body">
-              {t('aiPartialBody', { lines: activePartial.lines })}
+              {activePartial.sample
+                ? t('aiSampleBody', { n: activePartial.sample })
+                : t('aiPartialBody', { lines: activePartial.lines })}
             </div>
             <div className="brief-actions">
               <button type="button" className="brief-btn" onClick={() => decidePartial(false)}>
-                {t('aiPartialDiscard')}
+                {t(activePartial.sample ? 'aiSampleDecline' : 'aiPartialDiscard')}
               </button>
               <button
                 type="button"
                 className="brief-btn primary"
                 onClick={() => decidePartial(true)}
               >
-                {t('aiPartialAdopt')}
+                {t(activePartial.sample ? 'aiSampleAllow' : 'aiPartialAdopt')}
               </button>
             </div>
           </div>
