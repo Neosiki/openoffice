@@ -317,7 +317,7 @@ describe('Save As format list', () => {
     expect(sheetsSaveAsSuggestion('/d/v1.2 notes')).toBe('/d/v1.2 notes')
   })
 
-  it('reads the pick from the extension; a bare name asks for one when copies are offered', () => {
+  it('reads the pick from the extension; a bare name defaults to the workbook format', () => {
     expect(resolveSheetsSaveAsPick('/d/a.pdf', false, true)).toEqual({
       kind: 'pdf',
       path: '/d/a.pdf',
@@ -342,24 +342,29 @@ describe('Save As format list', () => {
       kind: 'workbook',
       path: '/d/a.xlsx',
     })
-    // with copies on offer a bare name cannot say which format was meant:
-    // writing .xlsx would ignore the filter the person picked
+    // dialogs that do not append the chosen filter's extension (e.g. some Linux
+    // desktops) return a bare name: default to the workbook's own format
     expect(resolveSheetsSaveAsPick('/d/a', false, true)).toEqual({
-      kind: 'needs-extension',
-      path: '/d/a',
+      kind: 'workbook',
+      path: '/d/a.xlsx',
     })
     expect(resolveSheetsSaveAsPick('/d/a', true, true)).toEqual({
-      kind: 'needs-extension',
-      path: '/d/a',
+      kind: 'workbook',
+      path: '/d/a.xlsm',
     })
-    // a dot in a folder name is not an extension
+    // a dot in a folder name or a non-copy dot in the file name still appends
+    // the workbook extension
     expect(resolveSheetsSaveAsPick('/d/v1.2 notes/Budget', false, true)).toEqual({
-      kind: 'needs-extension',
-      path: '/d/v1.2 notes/Budget',
+      kind: 'workbook',
+      path: '/d/v1.2 notes/Budget.xlsx',
     })
     expect(resolveSheetsSaveAsPick('C:\\docs\\Budget', false, true)).toEqual({
-      kind: 'needs-extension',
-      path: 'C:\\docs\\Budget',
+      kind: 'workbook',
+      path: 'C:\\docs\\Budget.xlsx',
+    })
+    expect(resolveSheetsSaveAsPick('/d/v1.2 notes', false, true)).toEqual({
+      kind: 'workbook',
+      path: '/d/v1.2 notes.xlsx',
     })
     // CSV is not offered for a macro workbook: the typed name stays a workbook name
     expect(resolveSheetsSaveAsPick('/d/a.csv', true, true)).toEqual({
@@ -499,29 +504,66 @@ describe('Save As in the workbook tab', () => {
     expect(pdfExports).toEqual([])
   })
 
-  it('an extensionless pick warns and writes nothing', async () => {
+  it('an extensionless pick saves in the workbook format (.xlsx) without warning', async () => {
     const path = writeWorkbook('Budget.xlsx')
     const tab = newTab()
     const opened = await openWorkbook(tab, path)
     // some Linux dialogs do not append the chosen filter's extension
-    saveDialogAnswer.value = join(dir, 'Budget')
+    saveDialogAnswer.value = join(dir, 'Copy')
 
-    const result = await call(
+    const saved = (await call(
       tab,
       IPC_CHANNELS.saveWorkbook,
       saveRequest(opened.sessionId, 'save-as'),
-    )
+    )) as { canceled: boolean; file?: { path: string } }
 
-    expect(result).toEqual({ canceled: true })
-    expect(messageBoxes).toHaveLength(1)
-    expect(messageBoxes[0]).toMatchObject({ type: 'warning' })
-    expect(messageBoxes[0]?.message).toBe(
-      'Add an extension to the file name, for example report.xlsx or report.ods.',
-    )
-    // nothing was guessed or written, and the workbook is untouched
-    expect(readdirSync(dir)).toEqual(['Budget.xlsx'])
+    expect(saved.canceled).toBe(false)
+    expect(saved.file?.path).toBe(join(dir, 'Copy.xlsx'))
+    expect(messageBoxes).toHaveLength(0)
+    expect(readFileSync(join(dir, 'Copy.xlsx'), 'utf8')).toBe('original-bytes-saved')
     expect(readFileSync(path, 'utf8')).toBe('original-bytes')
-    expect(existsSync(join(dir, 'Budget.xlsx'))).toBe(true)
+    expect(sheetsPendingEditCount(tab.id)).toBe(0)
+  })
+
+  it('an extensionless pick on a macro workbook saves as .xlsm without warning', async () => {
+    const path = writeWorkbook('Macro.xlsm')
+    const tab = newTab()
+    const opened = await openWorkbook(tab, path)
+    saveDialogAnswer.value = join(dir, 'MacroCopy')
+
+    const saved = (await call(
+      tab,
+      IPC_CHANNELS.saveWorkbook,
+      saveRequest(opened.sessionId, 'save-as'),
+    )) as { canceled: boolean; file?: { path: string } }
+
+    expect(saved.canceled).toBe(false)
+    expect(saved.file?.path).toBe(join(dir, 'MacroCopy.xlsm'))
+    expect(messageBoxes).toHaveLength(0)
+    expect(readFileSync(join(dir, 'MacroCopy.xlsm'), 'utf8')).toBe('original-bytes-saved')
+    expect(readFileSync(path, 'utf8')).toBe('original-bytes')
+    expect(sheetsPendingEditCount(tab.id)).toBe(0)
+  })
+
+  it('confirming the stripped default suggestion saves cleanly to .xlsx', async () => {
+    const path = writeWorkbook('Budget.xlsx')
+    const tab = newTab()
+    const opened = await openWorkbook(tab, path)
+    // Save As strips .xlsx from defaultPath; confirming it as-is on Linux returns
+    // the bare path and must still save cleanly to Budget.xlsx.
+    saveDialogAnswer.value = join(dir, 'Budget')
+
+    const saved = (await call(
+      tab,
+      IPC_CHANNELS.saveWorkbook,
+      saveRequest(opened.sessionId, 'save-as'),
+    )) as { canceled: boolean; file?: { path: string } }
+
+    expect(saved.canceled).toBe(false)
+    expect(saved.file?.path).toBe(path)
+    expect(messageBoxes).toHaveLength(0)
+    expect(readFileSync(path, 'utf8')).toBe('original-bytes-saved')
+    expect(readdirSync(dir)).toEqual(['Budget.xlsx'])
   })
 
   it('an .ods pick still returns the ODS copy', async () => {
