@@ -784,6 +784,10 @@ export class HwpDocument {
      */
     getCaretStops(list_id: number, para_in_list: number): string;
     /**
+     * 셀 경로를 이미 아는 호출자는 문서 전체의 목록을 다시 만들지 않는다.
+     */
+    getCellCaretStopsByPath(section_idx: number, parent_para_idx: number, path_json: string): Uint32Array;
+    /**
      * 셀 내부 문단의 글자 속성을 조회한다.
      */
     getCellCharPropertiesAt(sec_idx: number, parent_para_idx: number, control_idx: number, cell_idx: number, cell_para_idx: number, char_offset: number): string;
@@ -815,6 +819,11 @@ export class HwpDocument {
      * table the cell path names.
      */
     getCellOwnPropertiesByPath(section_idx: number, parent_para_idx: number, cell_path_json: string, cell_idx: number): string;
+    /**
+     * 표의 행·분할 정보를 이용해 셀이 놓일 수 있는 쪽을 0부터 센 번호로 반환한다.
+     * 중첩 셀은 바깥 칸의 행으로만 좁힌다. 분할 경계에서는 여러 쪽이 남을 수 있다.
+     */
+    getCellPageCandidates(section_idx: number, parent_para_idx: number, control_idx: number, cell_idx: number, cell_para_idx?: number | null, char_offset?: number | null): Uint32Array;
     /**
      * 셀 내부 문단의 문단 속성을 조회한다.
      */
@@ -3456,12 +3465,14 @@ export interface InitOutput {
     readonly hwpdocument_getCanvasPageLayerTree: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly hwpdocument_getCaretPosition: (a: number) => [number, number, number, number];
     readonly hwpdocument_getCaretStops: (a: number, b: number, c: number) => [number, number];
+    readonly hwpdocument_getCellCaretStopsByPath: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly hwpdocument_getCellCharPropertiesAt: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly hwpdocument_getCellCharPropertiesAtByPath: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly hwpdocument_getCellInfo: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly hwpdocument_getCellInfoByPath: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly hwpdocument_getCellOwnProperties: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly hwpdocument_getCellOwnPropertiesByPath: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly hwpdocument_getCellPageCandidates: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly hwpdocument_getCellParaPropertiesAt: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly hwpdocument_getCellParaPropertiesAtByPath: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly hwpdocument_getCellParagraphCount: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];

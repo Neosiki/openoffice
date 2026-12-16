@@ -256,6 +256,7 @@ function bytesOfBase64(text: string): Uint8Array {
 }
 
 export default function App() {
+  const [recoverLateOpen, setRecoverLateOpen] = useState(false)
   const { t, lang } = useI18n()
   const appRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
@@ -504,6 +505,7 @@ export default function App() {
         }
       } catch (error) {
         if (disposed) return
+        if (editor) setRecoverLateOpen(true)
         if (editor && isBridgeTimeout(error)) return
         setPhase('failed')
         if (detailOf(error).includes('HWP_PASSWORD_CANCELLED')) return
@@ -529,19 +531,25 @@ export default function App() {
   // a document can arrive after the load call gave up or failed (a password
   // entered late, a second try in the editor's own prompt): notice it and go on
   useEffect(() => {
-    if (phase !== 'loading' && phase !== 'failed') return
+    if (!recoverLateOpen || phase === 'ready') return
+    let disposed = false
     const timer = setInterval(() => {
       void editorRef.current?.commands
         .context()
         .then((context) => {
-          if (context.hasDocument !== true) return
+          // Parsing sets hasDocument before initialization clears the dirty flag.
+          // Allowing edits in that gap can make the next manual save a no-op.
+          if (disposed || context.documentReady !== true) return
           setPhase('ready')
           setNotice((current) => (current?.key === 'openFailed' ? null : current))
         })
         .catch(() => {})
     }, ARRIVAL_POLL_MS)
-    return () => clearInterval(timer)
-  }, [phase])
+    return () => {
+      disposed = true
+      clearInterval(timer)
+    }
+  }, [phase, recoverLateOpen])
 
   // mirror the editor's unsaved state to the main process, which owns the close prompt: the
   // app's plugin passes each change on in the same task as the edit, so an edit followed at

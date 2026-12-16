@@ -2574,7 +2574,11 @@ export interface AgentPluginSurface {
     options?: AuditCitationsOptions,
   ): AuditCitationsResult
   /** search across body, tables (including nested), text boxes, and footnotes/endnotes */
-  findMatches(options?: FindOptions): FindResult
+  findMatches(options?: FindOptions, deferTableDetails?: boolean): FindResult
+  findMatchDetails(
+    matches: FindMatch[],
+    expectedRevision: number,
+  ): Pick<FindMatch, 'page' | 'spansObject'>[] | null
   /** replace one, selected, or all matches in a single user undo step */
   replaceFindMatches(
     options: FindOptions,

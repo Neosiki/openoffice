@@ -98,7 +98,7 @@ import {
   whenPcFontsSettled,
 } from './pc-fonts.mjs'
 import { printSvgForThisPc, screenFonts } from './print-fonts.mjs'
-import { findMatches, replaceFindMatches, revealFindMatch } from './find.mjs'
+import { findMatches, findMatchDetails, replaceFindMatches, revealFindMatch } from './find.mjs'
 import {
   changeOutlineLevel,
   moveOutlineSection,
@@ -8366,6 +8366,7 @@ export const agentPlugin = {
     // counts every edit, whoever made it, and every document swapped in: the print preview
     // keeps the pages it gathered while this has not moved
     let revision = 0
+    let findDetailCache = {}
     const nextDocumentId = () =>
       globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
     let documentId = nextDocumentId()
@@ -8397,6 +8398,7 @@ export const agentPlugin = {
     onDocumentEdit(host, fillsTabWidths)
     host.events.on('document-swapped', () => {
       documentId = nextDocumentId()
+      findDetailCache = {}
       issuedFormReview = null
       revision += 1
       contentsMade.length = 0
@@ -8840,6 +8842,7 @@ export const agentPlugin = {
 
     onDocumentEdit(host, () => {
       issuedFormReview = null
+      findDetailCache = {}
       revision += 1
       text = null
       pictures = null
@@ -16262,14 +16265,22 @@ export const agentPlugin = {
       ),
 
       /** Search across body, tables (including nested), text boxes, and footnotes/endnotes. */
-      findMatches: guarded((options) => host.read((doc) => findMatches(doc, options))),
+      findMatches: guarded((options, deferTableDetails) => {
+        findDetailCache = {}
+        return host.read((doc) => findMatches(doc, options, deferTableDetails))
+      }),
+      findMatchDetails: guarded((matches, expectedRevision) =>
+        expectedRevision === revision
+          ? host.read((doc) => findMatchDetails(doc, matches, findDetailCache))
+          : null,
+      ),
 
       /**
        * Replace one, selected, or all matches from findMatches in a single undo step.
        * Recorded as a user edit (foreign) so AI undo does not revert workpane replacements.
        */
       replaceFindMatches: guarded((options, replacement, selection, changeOptions) => {
-        const preview = host.read((doc) => findMatches(doc, options))
+        const preview = host.read((doc) => findMatches(doc, options, true))
         if (!preview.ok) return preview
         if (preview.total === 0) {
           return { ok: true, replaced: 0, skippedObjects: 0, skippedCitations: 0 }

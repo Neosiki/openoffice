@@ -766,6 +766,14 @@ const PATCHES = {
     find: '    isDirty: documentState.isDirty(),',
     replace: `    isDirty: documentState.isDirty(),\n    ${PASSWORD_FLAG}: wasm.requiresPasswordForSave,`,
   },
+  'studio-document-ready': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]main\.ts$/,
+    find: '    hasDocument: hasDoc,',
+    replace: [
+      '    hasDocument: hasDoc,',
+      '    documentReady: hasDoc && !documentOpenSession.pending && pendingInitialization === null,',
+    ].join('\n'),
+  },
   'studio-plugin-allow': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]main\.ts$/,
     find: "  if (import.meta.env.DEV && id === 'dev-probe') {",
@@ -4462,6 +4470,7 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-mobile-canvas-font-subst-gen',
   'studio-mobile-canvas-font-cache',
   'studio-password-flag',
+  'studio-document-ready',
   'studio-plugin-allow',
   'studio-table-delete-at',
   'studio-nested-table-delete',

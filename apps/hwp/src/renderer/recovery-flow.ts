@@ -227,6 +227,7 @@ const READING_CALLS: ReadonlySet<string> = new Set([
   'notifySavedAtRevision',
   'installWorkpaneMenu',
   'findMatches',
+  'findMatchDetails',
   'revealFindMatch',
   'readOutline',
   'caretPosition',

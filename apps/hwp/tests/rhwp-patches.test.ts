@@ -78,6 +78,19 @@ describe('rhwp password-flag patch', () => {
   })
 })
 
+describe('late document arrival', () => {
+  it('waits for both the open session and initialization to finish', () => {
+    const source = '({\n    hasDocument: hasDoc,\n})'
+    const patched = applyPatch('studio-document-ready', source)
+    const ready = (hasDoc: boolean, pending: boolean, pendingInitialization: object | null) =>
+      runInNewContext(patched, { hasDoc, documentOpenSession: { pending }, pendingInitialization })
+    expect(ready(true, true, null)).toMatchObject({ hasDocument: true, documentReady: false })
+    expect(ready(true, false, {})).toMatchObject({ hasDocument: true, documentReady: false })
+    expect(ready(false, false, null).documentReady).toBe(false)
+    expect(ready(true, false, null).documentReady).toBe(true)
+  })
+})
+
 describe('rhwp mobile unload guard patch', () => {
   it.each([
     ['?host=ieum-mobile', true, 0],
