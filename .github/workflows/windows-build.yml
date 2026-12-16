@@ -6,7 +6,7 @@ name: Windows build
 # `gh attestation verify <file> --repo pblsketch/ieumoffice` (decision 0056).
 # The installer stays unsigned, as the hand build is: a signed release would
 # lock every later update to that signer (docs/releasing.ko.md, 4).
-# No repository secret is involved.
+# The separate Store job uses GitHub OIDC, never a signing key.
 #
 # Run from the Actions tab on main. With a release tag (v0.12.4), the build
 # is also attached to that existing GitHub release, but only from main and
@@ -15,6 +15,10 @@ name: Windows build
 on:
   workflow_dispatch:
     inputs:
+      check_store:
+        description: 'Only check Microsoft Store access (read-only, leave release_tag empty)'
+        type: boolean
+        default: false
       release_tag:
         description: 'Existing release to attach the Windows files to (e.g. v0.12.4); empty = artifact only'
         required: false
@@ -26,16 +30,20 @@ on:
       - .github/workflows/windows-build.yml
       - apps/shell/electron-builder.cjs
       - apps/shell/build/**
+      - scripts/package-msstore.ps1
+      - scripts/submit-msstore*.mjs
+      - apps/shell/src/main/updater.ts
 
 concurrency:
   group: windows-build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   build:
+    if: github.event_name == 'pull_request' || !inputs.check_store
     runs-on: windows-2025
     timeout-minutes: 90
     permissions:
@@ -80,6 +88,9 @@ jobs:
             ~/AppData/Local/electron-builder/Cache
           key: electron-win-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
           restore-keys: electron-win-${{ runner.arch }}-
+
+      - name: Test Microsoft Store submission safeguards
+        run: node --test scripts/submit-msstore.test.mjs
 
       - name: Install dependencies
         run: npm ci
@@ -195,8 +206,27 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # Keep the EXE available if only the Store packaging fails.
+      - name: Build the Store MSIX from the tested Windows app
+        id: msix
+        if: ${{ !contains(inputs.release_tag, '-') }}
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' }}
+        shell: pwsh
+        run: ./scripts/package-msstore.ps1
+
+      - name: Keep the MSIX for Partner Center
+        if: steps.msix.outcome == 'success'
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ieumoffice-store-x64
+          path: apps/shell/release/IeumOffice-*-x64.msix
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+
   attach:
-    # the one job that writes: it adds the build to a release the maintainer
+    # The only job with contents write permission: it adds the build to a release the maintainer
     # already published, and only for a run started by hand on main
     needs: build
     if: github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && github.ref == 'refs/heads/main'
@@ -220,3 +250,55 @@ jobs:
           [ "v$built" = "$TAG" ] || { echo "built $built, but the release is $TAG"; exit 1; }
           gh release upload "$TAG" windows/IeumOffice-Setup-*.exe windows/IeumOffice-Setup-*.exe.blockmap windows/latest.yml --clobber
           gh release view "$TAG" --json assets --jq '.assets[].name'
+
+  store:
+    needs: attach
+    if: >-
+      !cancelled() && github.event_name == 'workflow_dispatch' &&
+      github.repository == 'pblsketch/ieumoffice' && github.ref == 'refs/heads/main' &&
+      ((inputs.check_store && inputs.release_tag == '') ||
+       (needs.attach.result == 'success' && !contains(inputs.release_tag, '-')))
+    runs-on: ubuntu-latest
+    environment: microsoft-store
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ inputs.release_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify the published release and archive only its MSIX
+        if: ${{ !inputs.check_store }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          gh run download "$GITHUB_RUN_ID" --name ieumoffice-store-x64 --dir store
+          file="store/IeumOffice-${TAG#v}.0-x64.msix"
+          test -s "$file"
+          zip -0 -j store.zip "$file"
+      - name: Check access or submit the new MSIX for certification
+        env:
+          MSSTORE_TENANT_ID: ${{ vars.MSSTORE_TENANT_ID }}
+          MSSTORE_CLIENT_ID: ${{ vars.MSSTORE_CLIENT_ID }}
+        run: |
+          if [[ -z "$TAG" ]]; then
+            node scripts/submit-msstore.mjs --check
+          elif [[ -z "$MSSTORE_TENANT_ID" && -z "$MSSTORE_CLIENT_ID" ]]; then
+            echo "::warning::Store access is not configured. The MSIX was not submitted."
+            echo "Microsoft Store submission skipped. Download ieumoffice-store-x64 for manual submission or configure the microsoft-store environment and rerun this job." >> "$GITHUB_STEP_SUMMARY"
+          else
+            node scripts/submit-msstore.mjs "$TAG"
+          fi
