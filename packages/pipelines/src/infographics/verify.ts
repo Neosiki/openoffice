@@ -1,5 +1,5 @@
 /**
- * Checks an infographic request against the material the current turn was
+ * Checks an infographic request against the material the conversation was
  * allowed to read. The model's evidence is not trusted: it must be found in
  * that material, and the row's label, value, unit and period must be found
  * in it, paired the way the passage pairs them.
@@ -12,7 +12,7 @@ import {
 } from './request'
 import { matchForm, numberTokens, occurrences, type NumberToken } from './text'
 
-/** Text the turn may use as evidence: the user's message, a document read, an attachment, a search result. Hidden content is already removed by the caller. */
+/** Text the conversation may use as evidence: the user's messages, a document read, an attachment, a search result. Hidden content is already removed by the caller. */
 export interface InfographicSourceText {
   name: string
   text: string
@@ -67,7 +67,7 @@ export function verifyInfographicRequest(
       problems.push({
         row: null,
         reason:
-          'Sample is true, but the user has not explicitly asked for example data in this turn; use values from the provided material or ask for the missing numbers.',
+          'Sample is true, but the user has not explicitly asked for example data in this conversation; use values from the provided material or ask for the missing numbers.',
       })
     request.rows.forEach((row, i) => {
       if (row.evidence !== '')
@@ -113,7 +113,7 @@ function rowProblems(row: InfographicRow, evidence: string, found: boolean): str
     ]
   if (!found)
     return [
-      "The evidence is not found in any material provided in this turn; quote it word for word from the user's message, a document read, an attachment or a search result.",
+      "The evidence is not found in any material of this conversation; quote it word for word from the user's messages, a document read, an attachment or a search result.",
     ]
   const out: string[] = []
   const label = matchForm(row.label)

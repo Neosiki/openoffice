@@ -499,7 +499,7 @@ describe('evidence that cannot be trusted', () => {
           ]),
         ),
       ),
-    ).toMatch(/not found in any material/)
+    ).toMatch(/not found in any material of this conversation/)
   })
 
   it('accepts the number in any common spelling and a Unicode minus', () => {
@@ -654,6 +654,8 @@ describe('example data', () => {
       /^- sample is true, but the user has not explicitly asked for example data/m,
     )
     expect(reasons(verify(sample, { sampleAllowed: false }))).toMatch(/not explicitly asked/)
+    // the request is checked against the whole conversation, so no reason speaks of one turn
+    expect(reasons(verify(sample))).not.toMatch(/this turn/)
   })
 
   it('needs no evidence once allowed and names no source', () => {

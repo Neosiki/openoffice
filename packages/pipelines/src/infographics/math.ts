@@ -4,6 +4,18 @@
  * one. Any output (an HTML figure, a PPTX shape) uses the same numbers.
  */
 
+/**
+ * Decimal places of a number as JavaScript writes it, at most 20; a number
+ * written with an exponent (1e-7) counts the places it stands for.
+ */
+export function decimalsOf(value: number): number {
+  const written = String(Math.abs(value))
+  const [mantissa = '', exponent] = written.split('e')
+  const fraction = mantissa.split('.')[1]?.length ?? 0
+  const shift = exponent ? -Number(exponent) : 0
+  return Math.max(0, Math.min(20, fraction + shift))
+}
+
 export interface SharePart {
   value: number
   /** Exact fraction of the total, 0 to 1. */

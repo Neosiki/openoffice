@@ -2,7 +2,7 @@
 
 ## 맡은 범위
 
-AI가 슬라이드를 만들 때 거치는 결정적 단계들을 모아 둔다. 페이지 스펙(JSON)의 검증과 pptx 빌드(`parsePageSpec`, `buildPagePptx`), 여러 페이지 합치기(`parseDeckSpec`, `buildDeckPptx`), 개요 검증(`parseOutline`), 개요·스타일 시트와의 교차 점검(`stage-check.ts`), 기하 점검(`layout-audit.ts`, `auditDeck`), 에이전트용 안내문(`SLIDES_GUIDES`), 내장 디자인 템플릿 62개(`slides/templates/`)와 그 견본(`slides/template-samples/`), 검사기(`slides/template-check.ts`)다. Slides 앱의 메인·렌더러와 명령줄 도구(`packages/cli`)가 같은 구현을 쓴다. 슬라이드 밖의 것은 인포그래픽 공용 기준(`infographics/`, 하위 경로 `@genoffice/pipelines/infographics`)뿐이다. 도해 12종의 목록과 AI 지침 요약(`INFOGRAPHIC_GUIDE`), 도해 요청의 형태·종류별 행 배치 검사(`parseInfographicRequest`), 현재 차례의 원문과의 근거 대조(`verifyInfographicRequest`), 비중·달성률 계산(`sharesOfTotal`, `progressToTarget`)을 둔다.
+AI가 슬라이드를 만들 때 거치는 결정적 단계들을 모아 둔다. 페이지 스펙(JSON)의 검증과 pptx 빌드(`parsePageSpec`, `buildPagePptx`), 여러 페이지 합치기(`parseDeckSpec`, `buildDeckPptx`), 개요 검증(`parseOutline`), 개요·스타일 시트와의 교차 점검(`stage-check.ts`), 기하 점검(`layout-audit.ts`, `auditDeck`), 에이전트용 안내문(`SLIDES_GUIDES`), 내장 디자인 템플릿 62개(`slides/templates/`)와 그 견본(`slides/template-samples/`), 검사기(`slides/template-check.ts`)다. Slides 앱의 메인·렌더러와 명령줄 도구(`packages/cli`)가 같은 구현을 쓴다. 슬라이드 밖의 것은 인포그래픽 공용 기준(`infographics/`, 하위 경로 `@genoffice/pipelines/infographics`)뿐이다. 도해 12종의 목록과 AI 지침 요약(`INFOGRAPHIC_GUIDE`), 도해 요청의 형태·종류별 행 배치 검사(`parseInfographicRequest`), 대화의 원문과의 근거 대조(`verifyInfographicRequest`), 비중·달성률 계산(`sharesOfTotal`, `progressToTarget`)과 그 계산이 쓰는 소수 자릿수·퍼센트 단위 판정(`decimalsOf`, `isPercentUnit`)을 둔다.
 
 ## 맡지 않는 것 (경계)
 

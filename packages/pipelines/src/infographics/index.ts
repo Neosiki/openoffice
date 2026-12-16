@@ -19,6 +19,7 @@ export {
 } from './catalog'
 export {
   formatInfographicProblems,
+  isPercentUnit,
   parseInfographicRequest,
   splitCompareText,
   type InfographicParseResult,
@@ -33,6 +34,7 @@ export {
   type VerifyInfographicOptions,
 } from './verify'
 export {
+  decimalsOf,
   progressToTarget,
   roundHalfAway,
   sharesOfTotal,

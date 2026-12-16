@@ -3,7 +3,13 @@
  * values with the rounded figure kept apart from the exact one.
  */
 import { describe, expect, it } from 'vitest'
-import { progressToTarget, roundHalfAway, sharesOfTotal } from '../src/infographics/index'
+import {
+  decimalsOf,
+  isPercentUnit,
+  progressToTarget,
+  roundHalfAway,
+  sharesOfTotal,
+} from '../src/infographics/index'
 
 describe('sharesOfTotal', () => {
   it('returns the total, the exact ratio and the rounded percent of every part', () => {
@@ -68,5 +74,23 @@ describe('roundHalfAway', () => {
     expect(roundHalfAway(2.5, 0)).toBe(3)
     expect(roundHalfAway(-2.5, 0)).toBe(-3)
     expect(Object.is(roundHalfAway(-0.01, 1), 0)).toBe(true)
+  })
+})
+
+describe('decimalsOf and isPercentUnit, shared with the figure writer', () => {
+  it('counts the decimals a number was given with, also in exponent form', () => {
+    expect(decimalsOf(12)).toBe(0)
+    expect(decimalsOf(-3.25)).toBe(2)
+    expect(decimalsOf(0.1)).toBe(1)
+    expect(decimalsOf(1e-7)).toBe(7)
+    expect(decimalsOf(1.5e-7)).toBe(8)
+    expect(decimalsOf(1e21)).toBe(0)
+  })
+
+  it('reads a unit as percent in any common spelling', () => {
+    for (const unit of ['%', ' % ', '％', 'Percent', 'per  cent', '퍼센트', '프로'])
+      expect(isPercentUnit(unit), unit).toBe(true)
+    for (const unit of ['', 'units', '%p', 'percentage points'])
+      expect(isPercentUnit(unit), unit).toBe(false)
   })
 })
