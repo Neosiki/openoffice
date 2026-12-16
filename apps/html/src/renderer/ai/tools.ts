@@ -21,6 +21,7 @@ import { formatPageReport, type PageMeasure } from '../document/page-report'
 import {
   buildPageWriterRequest,
   extractPageHtml,
+  PLAN_MAX_CHARS,
   type PageWriteResult,
   type PageWriteSpec,
 } from './page-writer'
@@ -994,11 +995,11 @@ export function createHtmlSkillCore(
         summary: t('aiToolWritePageFailed'),
       }
     return landHtml({ html: result.html, truncated: result.truncated }, preface, {
-      // the confirmed brief's "Infographic:" lines, or the plan's for written content
+      // the confirmed brief's "Infographic:" lines, or those of the part of the plan the writer sees
       expected:
         spec.kind === 'design'
           ? briefDiagramCount(spec.brief.sections)
-          : briefDiagramCount([{ brief: spec.plan }]),
+          : briefDiagramCount([{ brief: spec.plan.slice(0, PLAN_MAX_CHARS) }]),
       named: spec.kind === 'design' ? 'confirmed brief' : 'plan',
       retry,
     })
