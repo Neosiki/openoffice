@@ -1,5 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import { useI18n } from '../i18n/locale'
+
+export interface SourcePaneHandle {
+  /** caret (or selection start) offset and current textarea value */
+  cursorInfo(): { offset: number; text: string } | null
+}
 
 interface Props {
   /** the exact file text: frontmatter block plus body, as a save would write it */
@@ -10,13 +15,23 @@ interface Props {
 }
 
 /** Raw Markdown surface: a bare textarea (native undo, no highlighting) over the exact file text. */
-export function SourcePane({ value, onChange, onFocusChange }: Props) {
+export const SourcePane = forwardRef<SourcePaneHandle, Props>(function SourcePane(
+  { value, onChange, onFocusChange },
+  ref,
+) {
   const { t } = useI18n()
-  const ref = useRef<HTMLTextAreaElement>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
-    ref.current?.focus()
+    textareaRef.current?.focus()
   }, [])
+
+  useImperativeHandle(ref, () => ({
+    cursorInfo: () =>
+      textareaRef.current
+        ? { offset: textareaRef.current.selectionStart, text: textareaRef.current.value }
+        : null,
+  }))
 
   return (
     <div className="source-pane">
@@ -25,7 +40,7 @@ export function SourcePane({ value, onChange, onFocusChange }: Props) {
         <span className="source-hint">{t('sourceViewHint')}</span>
       </div>
       <textarea
-        ref={ref}
+        ref={textareaRef}
         className="source-textarea"
         value={value}
         spellCheck={false}
@@ -36,4 +51,4 @@ export function SourcePane({ value, onChange, onFocusChange }: Props) {
       />
     </div>
   )
-}
+})

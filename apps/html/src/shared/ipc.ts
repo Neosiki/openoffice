@@ -265,10 +265,15 @@ export interface HtmlPrintJob {
 /** The document whose print job pages the print dialog counts. */
 export interface PrintJobPagesRequest {
   html: string
+  /** preview-only copy with a hidden named destination at the cursor, never printed */
+  cursorHtml?: string
+  /** named destination id to locate inside the paginated PDF */
+  cursorMarkerId?: string
 }
 
 /** Every page of the print job PDF, in points; the dialog picks a range's pages out of these. */
-export type PrintJobPagesResult = { ok: true; pages: PageSize[] } | { ok: false; error: string }
+export type PrintJobPagesResult =
+  { ok: true; pages: PageSize[]; initialPage?: number } | { ok: false; error: string }
 
 export interface ImageData {
   base64: string

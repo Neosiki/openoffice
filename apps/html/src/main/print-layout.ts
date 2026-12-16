@@ -18,6 +18,7 @@ import {
   readPrintPageRanges,
   type HtmlPrintPageRange,
 } from '../shared/print-range'
+import { findPdfDestinationPage } from './pdf-dest'
 
 /**
  * Advanced print layout for HTML pages (decision 0141). The print job PDF is
@@ -62,6 +63,8 @@ export interface HtmlJobPdfRequest {
   document: string
   /** absent = every page */
   ranges?: readonly HtmlPrintPageRange[] | undefined
+  /** optional PDF named destination id to locate the 1-based cursor page */
+  cursorMarkerId?: string | undefined
   createWindow: () => HtmlJobWindow
   dirPrefix?: string
 }
@@ -70,6 +73,8 @@ export interface HtmlJobPdf {
   pdf: Uint8Array
   /** the job's pages, in points */
   pages: PageSize[]
+  /** 1-based page holding `cursorMarkerId`, when requested and found */
+  initialPage?: number
 }
 
 const bytesOf = (pdf: Uint8Array): Uint8Array =>
@@ -104,7 +109,10 @@ export async function renderHtmlJobPdf(req: HtmlJobPdfRequest): Promise<HtmlJobP
 
     const whole = bytesOf(await win.webContents.printToPDF({ ...HTML_JOB_PDF_OPTIONS }))
     const pages = await readJobPageSizes(whole)
-    if (!req.ranges) return { pdf: whole, pages }
+    const initialPage = req.cursorMarkerId
+      ? (findPdfDestinationPage(whole, req.cursorMarkerId) ?? undefined)
+      : undefined
+    if (!req.ranges) return { pdf: whole, pages, ...(initialPage ? { initialPage } : {}) }
     const picked = pickPrintPages(req.ranges, pages.length)
     if (picked.length === 0) {
       throw new Error(`the page range has none of the document's ${pages.length} pages`)
@@ -202,15 +210,22 @@ export function registerHtmlPrintLayout(setup: HtmlPrintLayoutSetup): () => void
   setup.ipcMain.handle(
     HTML_CHANNELS.printJobPages,
     async (event: PrintLayoutInvokeEvent, raw: unknown): Promise<PrintJobPagesResult> => {
-      const html =
-        typeof raw === 'object' && raw !== null ? (raw as { html?: unknown }).html : undefined
+      const record =
+        typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : null
+      const html = record?.html
       if (typeof html !== 'string') return { ok: false, error: 'html: bad print request' }
+      const cursorHtml = typeof record?.cursorHtml === 'string' ? record.cursorHtml : undefined
+      const cursorMarkerId =
+        typeof record?.cursorMarkerId === 'string' && record.cursorMarkerId.length > 0
+          ? record.cursorMarkerId
+          : undefined
       try {
-        const { pages } = await renderHtmlJobPdf({
-          document: setup.documentOf(event, html),
+        const { pages, initialPage } = await renderHtmlJobPdf({
+          document: setup.documentOf(event, cursorHtml && cursorMarkerId ? cursorHtml : html),
+          ...(cursorHtml && cursorMarkerId ? { cursorMarkerId } : {}),
           createWindow: setup.createJobWindow,
         })
-        return { ok: true, pages }
+        return { ok: true, pages, ...(initialPage ? { initialPage } : {}) }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
       }

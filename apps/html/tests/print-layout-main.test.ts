@@ -279,4 +279,65 @@ describe('the html print layout channels', () => {
     s.remove()
     expect(s.handlers.size).toBe(0)
   })
+
+  it('uses cursorHtml only for printJobPages and returns initialPage from the PDF destination', async () => {
+    const pdfWithDest = new TextEncoder().encode(
+      [
+        '%PDF-1.4',
+        '1 0 obj',
+        '<< /Type /Catalog /Pages 2 0 R /Dests 6 0 R >>',
+        'endobj',
+        '2 0 obj',
+        '<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>',
+        'endobj',
+        '3 0 obj',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>',
+        'endobj',
+        '4 0 obj',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] >>',
+        'endobj',
+        '5 0 obj',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>',
+        'endobj',
+        '6 0 obj',
+        '<< /__genoffice_print_cursor__ [5 0 R /XYZ 0 700 0] >>',
+        'endobj',
+        '%%EOF',
+      ].join('\n'),
+    )
+    const handlers = new Map<string, (event: unknown, arg: unknown) => Promise<unknown>>()
+    const loaded: string[] = []
+    const remove = registerHtmlPrintLayout({
+      ipcMain: {
+        handle: (channel, handler) => void handlers.set(channel, handler),
+        removeHandler: (channel) => void handlers.delete(channel),
+      },
+      documentOf: (_e, html) => html,
+      createJobWindow: () => ({
+        async loadFile(path) {
+          const { readFile } = await import('node:fs/promises')
+          loaded.push(await readFile(path, 'utf8'))
+        },
+        webContents: {
+          executeJavaScript: async () => undefined,
+          printToPDF: async () => pdfWithDest,
+        },
+        isDestroyed: () => false,
+        destroy: () => undefined,
+      }),
+      createPrintWindow: () => {
+        throw new Error('not expected')
+      },
+      pickSavePath: async () => null,
+    })
+    const event = { sender: { id: 9, send: vi.fn(), isDestroyed: () => false } }
+    const result = await handlers.get(HTML_CHANNELS.printJobPages)!(event, {
+      html: '<p>clean</p>',
+      cursorHtml: '<p id="__genoffice_print_cursor__">clean</p>',
+      cursorMarkerId: '__genoffice_print_cursor__',
+    })
+    expect(result).toEqual({ ok: true, pages: sizesOf(SIZES), initialPage: 3 })
+    expect(loaded).toEqual(['<p id="__genoffice_print_cursor__">clean</p>'])
+    remove()
+  })
 })

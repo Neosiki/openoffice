@@ -69,15 +69,38 @@ function selectValue(el: HTMLSelectElement, value: string) {
 
 const DEFAULT_JOB = { deviceName: '', copies: 1, collate: true, duplex: 'simplex' }
 
-function fakeApi(pages: PageSize[] | Error = [A4, A4, A4]) {
+function fakeApi(
+  pages: PageSize[] | Error = [A4, A4, A4],
+  opts: { initialPage?: number; withPreviewFaces?: boolean } = {},
+) {
   return {
     printJobPages: vi.fn(async () =>
       pages instanceof Error
         ? { ok: false as const, error: pages.message }
-        : { ok: true as const, pages },
+        : {
+            ok: true as const,
+            pages,
+            ...(opts.initialPage !== undefined ? { initialPage: opts.initialPage } : {}),
+          },
     ),
     printLayout: {
       preview: vi.fn(async () => ({ ok: true as const, faces: [] })),
+      ...(opts.withPreviewFaces
+        ? {
+            previewFaces: vi.fn(async ({ faceIndices }: { faceIndices: number[] }) => ({
+              ok: true as const,
+              totalFaces: Array.isArray(pages) ? pages.length : 0,
+              faceSizes: Array.isArray(pages) ? pages : [],
+              faces: faceIndices.map((index) => ({
+                index,
+                png: new Uint8Array([1, 2, 3]),
+                widthPt: A4.widthPt,
+                heightPt: A4.heightPt,
+              })),
+            })),
+            closePreview: vi.fn(async () => {}),
+          }
+        : {}),
       print: vi.fn(async () => ({ ok: true }) as { ok: true } | { ok: true; canceled: true }),
       savePdf: vi.fn(async () => ({ ok: true as const, path: 'C:/out.pdf' })),
       saveImages: vi.fn(async () => ({
@@ -92,7 +115,10 @@ function fakeApi(pages: PageSize[] | Error = [A4, A4, A4]) {
   }
 }
 
-async function mount(api = fakeApi()) {
+async function mount(
+  api = fakeApi(),
+  extra: Partial<Pick<HtmlPrintDialogProps, 'cursorProbe' | 'fallbackPage'>> = {},
+) {
   const props = {
     api: api as unknown as HtmlPrintDialogProps['api'],
     documentText: vi.fn(() => DOC),
@@ -100,6 +126,7 @@ async function mount(api = fakeApi()) {
     onPlainPrint: vi.fn(),
     onClose: vi.fn(),
     onNotice: vi.fn(),
+    ...extra,
   }
   act(() => root.render(createElement(HtmlPrintDialog, props)))
   await settle()
@@ -115,6 +142,7 @@ describe('the HTML print dialog', () => {
     expect($('[role="dialog"]')).not.toBeNull()
     expect($$<HTMLInputElement>('input[data-pl="range"]').map((r) => r.value)).toEqual([
       'all',
+      'current',
       'custom',
     ])
     selectValue($<HTMLSelectElement>('select[data-print="printer"]')!, SYSTEM_DIALOG)
@@ -236,6 +264,56 @@ describe('the HTML print dialog', () => {
   it('says when the pages could not be counted', async () => {
     await mount(fakeApi(new Error('no window')))
     expect(host.textContent).toContain('Could not count the pages to print: no window')
+  })
+
+  it('opens on the cursor page, prints Current page with clean HTML, and lets preview navigation win', async () => {
+    const PROBE_HTML =
+      '<p id="__genoffice_print_cursor__">page</p><a href="#__genoffice_print_cursor__" style="display:none" aria-hidden="true"></a>'
+    const api = fakeApi([A4, A4, A4, A4, A4], { initialPage: 3, withPreviewFaces: true })
+    const { props } = await mount(api, {
+      cursorProbe: () => ({ cursorHtml: PROBE_HTML, cursorMarkerId: '__genoffice_print_cursor__' }),
+    })
+
+    expect(api.printJobPages).toHaveBeenCalledWith({
+      html: DOC,
+      cursorHtml: PROBE_HTML,
+      cursorMarkerId: '__genoffice_print_cursor__',
+    })
+    expect($<HTMLInputElement>('input[data-pl="live-page"]')?.value).toBe('3')
+
+    // Choosing Current page prints page 3 with clean HTML (never the probe HTML).
+    selectValue($<HTMLSelectElement>('select[data-print="printer"]')!, SYSTEM_DIALOG)
+    await click(pick('current'))
+    await click($('button[data-pl="print"]'))
+    expect(props.onPlainPrint).not.toHaveBeenCalled()
+    expect(api.printLayout.print).toHaveBeenLastCalledWith({
+      options: createDefaultOptions(),
+      editor: { html: DOC, suggestedName: 'page', ranges: [{ from: 3, to: 3 }] },
+    })
+
+    // Switching back to All, turning to page 4, then choosing Current prints page 4.
+    await click(pick('all'))
+    await click($('button[data-pl="live-next"]'))
+    expect($<HTMLInputElement>('input[data-pl="live-page"]')?.value).toBe('4')
+    await click(pick('current'))
+    await click($('button[data-pl="print"]'))
+    expect(api.printLayout.print).toHaveBeenLastCalledWith({
+      options: createDefaultOptions(),
+      editor: { html: DOC, suggestedName: 'page', ranges: [{ from: 4, to: 4 }] },
+    })
+  })
+
+  it('uses fallbackPage when printJobPages has no initialPage, and falls back to page 1 otherwise', async () => {
+    const api = fakeApi([A4, A4, A4, A4], { withPreviewFaces: true })
+    await mount(api, { fallbackPage: 2 })
+    expect($<HTMLInputElement>('input[data-pl="live-page"]')?.value).toBe('2')
+    selectValue($<HTMLSelectElement>('select[data-print="printer"]')!, SYSTEM_DIALOG)
+    await click(pick('current'))
+    await click($('button[data-pl="print"]'))
+    expect(api.printLayout.print).toHaveBeenLastCalledWith({
+      options: createDefaultOptions(),
+      editor: { html: DOC, suggestedName: 'page', ranges: [{ from: 2, to: 2 }] },
+    })
   })
 })
 
