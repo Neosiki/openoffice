@@ -238,7 +238,7 @@ written for IeumOffice and are under this project's license.
   those skills validate against, exactly as upstream ships them; these ship
   in the installer inside the skill folders.
 - hangeul-gosu: https://github.com/yoorrard/hangeul-gosu, repository root,
-  based on commit eacb9d80c9588c002a1d58f25c30bfc63f310314 (3.7.0). MIT License,
+  based on commit 658db257d755d8397b2056cc7aaaf3bb23eb418e (3.9.0). MIT License,
   Copyright (c) 2026 유영재 (yoorrard); the full text is hangeul-gosu/LICENSE.
   The folder holds the repository's files except its screenshots
   (docs/images), its page renderer files (tools/rhwp_www), its install

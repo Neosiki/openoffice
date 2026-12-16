@@ -18,6 +18,7 @@
 
 ```bash
 bash tools/setup_renderer.sh                          # @rhwp/core를 받아 tools/rhwp_www/에 넣고 playwright·chromium을 설치한다
+python tools/setup_renderer.py                        # 윈도: 같은 일을 파이썬만으로(npm 없이). 끝에 견본을 그려 확인하고, 그리지 못하면 받은 파일을 지운다
 python3 tools/render.py out/plan.hwpx out/render      # PNG=1이면 PNG도 만든다
 ```
 

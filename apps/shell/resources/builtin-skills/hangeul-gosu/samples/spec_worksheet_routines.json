@@ -19,6 +19,8 @@
   ["thinking_frame", "pmi", {"title": "다회용 컵 빌려 주기 아이디어 따져 보기", "h": 30}],
   ["step_head", 4, "닫기: 생각의 변화", "오늘 활동으로 생각이 어떻게 달라졌나요?", {}],
   ["thinking_frame", "before_after", {"h": 30}],
-  ["thinking_frame", "bridge"]
+  ["thinking_frame", "bridge"],
+  ["mini_head", "자기 점검"],
+  ["self_check", ["쟁점을 여러 자리에서 살펴볼 수 있다", "근거를 들어 내 의견을 세울 수 있다", "다른 의견을 듣고 내 생각을 다시 따져 볼 수 있다"]]
  ]
 }

@@ -182,7 +182,7 @@ def _fit(spec_path, out, res):
     except NoRender as e:
         msg = '렌더러가 쪽 그림을 만들지 못해 쪽 채움을 건너뜁니다. 문서는 채움 없이 만들었습니다.'
         print(msg, out)
-        print('  렌더러 준비는 refs/external-tools.md(bash tools/setup_renderer.sh 또는 GOSU_RENDER_CMD). 쪽 끝은 한글에서 확인하세요.')
+        print('  렌더러 준비는 refs/external-tools.md(bash tools/setup_renderer.sh, 윈도는 python tools/setup_renderer.py, 또는 GOSU_RENDER_CMD). 쪽 끝은 한글에서 확인하세요.')
         if str(e): print('  ' + str(e).replace('\n', '\n  '))
         res['messages'] += f.notes + [msg + (' ' + str(e).strip()[-300:] if str(e).strip() else '')]
     except BuildFailed as e:      # 처음 만들 때는 됐으므로 드물다: 채움 없이 다시 만들어 둔다
