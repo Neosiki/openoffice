@@ -4650,9 +4650,12 @@ export const pluginHooks = [
       'moveTo(pos: DocumentPosition): void',
       'setAnchor(): void',
       'getPosition(): DocumentPosition',
+      'getRect(): CursorRect | null',
+      'updateRect(strict = false): void',
       'isInCellSelectionMode(): boolean',
       'getSelectedCellRange()',
       'getCellTableContext()',
+      'getCellSelectionFocus(): CellSelectionPoint | null',
       'getExcludedCells()',
       'isInPictureObjectSelection(): boolean',
       // word and paragraph selection in a header, footer or footnote being edited
@@ -4681,6 +4684,7 @@ export const pluginHooks = [
     needles: [
       'getHeaderFooterParaInfo(sec: number, isHeader: boolean, applyTo: number, hfParaIdx: number): string',
       'getFootnoteInfo(sec: number, para: number, controlIdx: number)',
+      'get pageCount(): number',
     ],
   },
   {
@@ -4688,6 +4692,7 @@ export const pluginHooks = [
     needles: [
       'private cursor: CursorState',
       'updateCaret(',
+      'flushDeferredPaginationIfNeeded(',
       'private virtualScroll: VirtualScroll',
       'private emitCursorFormatState(): void',
     ],

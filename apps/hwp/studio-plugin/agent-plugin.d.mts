@@ -2597,6 +2597,8 @@ export interface AgentPluginSurface {
   ): WriteDocOutlineMapResult
   /** current caret body paragraph `(sec, para)`, or null if unavailable */
   caretPosition(): OutlineCaret | null
+  /** 0-based page index where the caret or active selection focus is rendered, or null */
+  caretPage(): number | null
   /** promote or demote an outline heading (and subtree by default) in one undo step */
   changeOutlineLevel(
     params: ChangeOutlineLevelParams,
@@ -2708,6 +2710,12 @@ export interface AgentPluginHost {
     addMenuItem?(spec: { menuId: string; commandId: string; position?: 'top' | 'bottom' }): void
   }
 }
+
+export declare function resolveCaretPageIndex(
+  input: unknown,
+  wasm: unknown,
+  objectEditingPage?: number | null,
+): number | null
 
 export declare const agentPlugin: {
   id: typeof AGENT_PLUGIN_ID

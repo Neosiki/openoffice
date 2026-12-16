@@ -220,3 +220,40 @@ export async function runWithPrintStalenessCheck<T>(
   }
   return { canceled: false, value: await run() }
 }
+
+/**
+ * Determine the 0-based initial page for the print preview (and its "Current page" range).
+ *
+ * Prefers the editor plugin's live caret page (`caretPage`, 0-based, read from the rendered
+ * caret rect so multi-page paragraphs, table cells, text boxes, headers/footers and notes
+ * resolve to the actual page holding the caret or selection focus). Falls back to the embed
+ * bridge's `getSelectionContext().page` (1-based) only when `caretPage` is unavailable, and
+ * finally to page 0 (page 1) when neither yields a valid page.
+ */
+export async function resolveInitialPrintPage(sources: {
+  caretPage?: (() => Promise<number | null>) | undefined
+  getSelectionContext?: (() => Promise<{ page?: number } | null | undefined>) | undefined
+}): Promise<number> {
+  if (typeof sources.caretPage === 'function') {
+    try {
+      const pageIndex = await sources.caretPage()
+      if (typeof pageIndex === 'number' && Number.isInteger(pageIndex) && pageIndex >= 0) {
+        return pageIndex
+      }
+    } catch {
+      // Fall through to getSelectionContext when the plugin call fails.
+    }
+  }
+  if (typeof sources.getSelectionContext === 'function') {
+    try {
+      const context = await sources.getSelectionContext()
+      const page = context?.page
+      if (typeof page === 'number' && Number.isInteger(page) && page > 0) {
+        return page - 1
+      }
+    } catch {
+      // No caret context yet: open at the first page.
+    }
+  }
+  return 0
+}

@@ -231,6 +231,7 @@ const READING_CALLS: ReadonlySet<string> = new Set([
   'revealFindMatch',
   'readOutline',
   'caretPosition',
+  'caretPage',
 ])
 
 /**
