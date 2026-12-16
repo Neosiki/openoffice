@@ -31,6 +31,7 @@ import {
 import { installDialogTheme } from './dialog-theme.mjs'
 import { installToolbarTheme } from './toolbar-theme.mjs'
 import { createMenuReserve, installMenuReserveStyle } from './menu-reserve.mjs'
+import { installTextCursor } from './text-cursor.mjs'
 import { createMobileTextSelection } from './mobile-text-selection.mjs'
 import {
   MOBILE_TABLE_STATE_EVENT,
@@ -8256,6 +8257,8 @@ let stopMemoChannel = null
 let stopCharCount = null
 /** The slot at the right end of the menu-tab row for the app's buttons (menu-reserve.mjs). */
 let menuReserve = null
+/** Takes away the I-beam over the pages (text-cursor.mjs). */
+let stopTextCursor = null
 /** A redraw of the memo anchors after a change settles, and the probe for pasted memos. */
 let memoSettleTimer = null
 let memoProbeTimer = null
@@ -8452,6 +8455,8 @@ export const agentPlugin = {
     stopCharCount = null
     if (menuReserve) menuReserve.stop()
     menuReserve = null
+    if (stopTextCursor) stopTextCursor()
+    stopTextCursor = null
     if (memoSettleTimer) clearTimeout(memoSettleTimer)
     memoSettleTimer = null
     if (memoProbeTimer) clearTimeout(memoProbeTimer)
@@ -8468,6 +8473,9 @@ export const agentPlugin = {
     // Room in the menu-tab row for the app's own buttons (studio-plugin/menu-reserve.mjs).
     // The style is there from the start; the slot opens when the host says how wide.
     installMenuReserveStyle()
+    // The I-beam over a page, as Hancom Office shows it (studio-plugin/text-cursor.mjs).
+    if (stopTextCursor) stopTextCursor()
+    stopTextCursor = installTextCursor()
 
     // Wire shared TOC layout/formatting helpers without creating an ESM import cycle.
     const tocHelpers = {
