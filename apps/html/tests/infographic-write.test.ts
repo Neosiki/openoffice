@@ -1450,8 +1450,9 @@ describe('the document as it was when the conversation started', () => {
         ],
       }),
     )
-    expect(cleared.isError, cleared.output).toBeFalsy()
-    expect(doc.text).not.toContain(infographicPhrases('en').sample)
+    // the notice sits inside the diagram, which changes only as a whole
+    expect(cleared.isError, cleared.output).toBe(true)
+    expect(doc.text).toContain(infographicPhrases('en').sample)
     await expectRefused(doc, core, REGIONS_DONUT)
     expect(confirm).not.toHaveBeenCalled()
   })
@@ -1587,7 +1588,7 @@ describe('the document as it was when the conversation started', () => {
     }
   })
 
-  it('a diagram whose description the AI changed backs only what is left as it was', async () => {
+  it('an edit inside a diagram figure is refused; only the whole figure can be replaced', async () => {
     const first = fakeAccess(DOC, {
       getInfographicSources: () =>
         conversationInfographicSources([], searched('m4', MARKET_SEARCH), 'en'),
@@ -1596,22 +1597,30 @@ describe('the document as it was when the conversation started', () => {
     firstCore.buildContext()
     await firstCore.executeTool(after(first.access, 'h1', marker(REGIONS_BAR)))
     const { doc, core } = startedOn(first.text)
-    const changed = await core.executeTool(
+    const drawn = doc.text
+    const item = /<li[^>]*>North: 10 units<\/li>/.exec(drawn)![0]
+    for (const op of [
+      { op: 'str_replace', old: item, new: item.replace('10 units', '15 units') },
+      { op: 'str_replace', old: 'viewBox="0 0 640', new: 'viewBox="0 0 200' },
+      { op: 'set_style', sid: figureSids(doc.access)[0]!, styles: { display: 'none' } },
+    ]) {
+      const r = await core.executeTool(call('apply_ops', { ops: [op] }))
+      expect(r.isError, r.output).toBe(true)
+      expect(r.output).toContain('inside of a diagram figure')
+      expect(doc.text).toBe(drawn)
+    }
+    // text next to the figure is an ordinary edit
+    const near = await core.executeTool(after(doc.access, 'h1', '<p>Note.</p>'))
+    expect(near.isError, near.output).toBeFalsy()
+    // the whole figure still gives way to a new marker
+    const replaced = await core.executeTool(
       call('apply_ops', {
         ops: [
-          { op: 'str_replace', old: '<li>North: 10 units</li>', new: '<li>North: 15 units</li>' },
+          { op: 'replace_element', sid: figureSids(doc.access)[0]!, html: marker(REGIONS_DONUT) },
         ],
       }),
     )
-    expect(changed.isError, changed.output).toBeFalsy()
-    const fifteen: InfographicRequest = {
-      ...REGIONS_DONUT,
-      rows: [
-        { ...REGIONS_DONUT.rows[0]!, value: 15, evidence: 'North: 15 units' },
-        REGIONS_DONUT.rows[1]!,
-      ],
-    }
-    await expectRefused(doc, core, fifteen)
+    expect(replaced.isError, replaced.output).toBeFalsy()
   })
 })
 

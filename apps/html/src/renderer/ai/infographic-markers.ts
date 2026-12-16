@@ -21,7 +21,7 @@ import {
   verifyInfographicRequest,
   type InfographicSourceText,
 } from '@genoffice/pipelines/infographics'
-import { questionRecordText } from '@genoffice/ui'
+import { questionRecordText, recordedAnswerText } from '@genoffice/ui'
 import { buildParseMap } from '../document/parse-map'
 import { INFOGRAPHIC_MARKER_ATTR } from './infographic-guide'
 import { INFOGRAPHIC_PHRASES, renderInfographic, type MeasureText } from './infographics'
@@ -71,6 +71,73 @@ export function findInfographicMarkers(text: string): InfographicMarker[] {
   }
   return markers
 }
+
+/**
+ * A text as the person reads it after the write: each well-formed marker
+ * shown as the figure it becomes, named by its title (its kind when the
+ * request cannot be read). For lines that echo what a tool call inserted.
+ */
+export function describeInfographicMarkers(text: string): string {
+  const markers = findInfographicMarkers(text)
+  if (markers.length === 0) return text
+  let out = ''
+  let cursor = 0
+  for (const marker of markers) {
+    let name = ''
+    try {
+      const parsed: unknown = JSON.parse(marker.request)
+      if (parsed && typeof parsed === 'object') {
+        const { title, kind } = parsed as { title?: unknown; kind?: unknown }
+        name =
+          typeof title === 'string' && title.trim() ? title : typeof kind === 'string' ? kind : ''
+      }
+    } catch {
+      /* an unreadable request still reads as a figure */
+    }
+    out += `${text.slice(cursor, marker.start)}<figure>${name}</figure>`
+    cursor = marker.end
+  }
+  return out + text.slice(cursor)
+}
+
+/** How every diagram figure this app draws starts (see `renderInfographic`). */
+const DIAGRAM_START = '<figure style="margin:1.5em 0;break-inside:avoid;page-break-inside:avoid'
+
+/** The source ranges of the diagram figures this app drew, start to end of each. */
+export function diagramFigureRanges(text: string): Array<[number, number]> {
+  const ranges: Array<[number, number]> = []
+  let at = text.indexOf(DIAGRAM_START)
+  while (at >= 0) {
+    const end = text.indexOf('</figure>', at)
+    if (end < 0) break
+    const close = end + '</figure>'.length
+    // a figure of the page's own that merely shares the style has no drawing of ours
+    if (text.slice(at, close).includes('role="img"')) ranges.push([at, close])
+    at = text.indexOf(DIAGRAM_START, close)
+  }
+  return ranges
+}
+
+/**
+ * Whether a batch of patches changes the inside of a diagram figure: a patch
+ * that cuts into one or writes into it. Replacing, moving or removing the
+ * whole figure, and writing next to it, is not inside.
+ */
+export function editsInsideDiagram(
+  patches: readonly { from: number; to: number }[],
+  ranges: readonly (readonly [number, number])[],
+): boolean {
+  return patches.some(({ from, to }) =>
+    ranges.some(([start, end]) => {
+      if (from <= start && to >= end) return false
+      if (from === to) return from > start && from < end
+      return from < end && to > start
+    }),
+  )
+}
+
+export const DIAGRAM_EDIT_PROBLEM =
+  'An op changes the inside of a diagram figure (its drawing, list, notes or source line), so nothing was written. A diagram changes only as a whole: replace the whole <figure> with a new marker (replace_element on the figure), or move or remove it. To fit a page, change the layout around the figure, never the figure itself.'
 
 /** Markers that a parser would read as elements; one inside a comment or a script is text. */
 function markerElements(text: string): number {
@@ -726,6 +793,14 @@ function searchSources(output: string): InfographicSourceText[] {
  * from them shows no source line; a file or page is named as the tool named
  * it, a search result by its title and address (as text).
  */
+/** A text with its numbers taken out, so it can name a row but not state a value. */
+function withoutNumbers(text: string): string {
+  return text
+    .replace(/[0-9０-９]+(?:[.,][0-9０-９]+)*/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 export function conversationInfographicSources(
   userTexts: readonly string[],
   messages: readonly AgentMessage[],
@@ -744,15 +819,23 @@ export function conversationInfographicSources(
     for (const result of message.results) {
       if (result.isError) continue
       if (result.name === ASK_QUESTIONS_TOOL) {
-        const answers = questionRecordText(
-          lang,
-          readQuestionRecord({
-            name: ASK_QUESTIONS_TOOL,
-            input: questions.get(result.id),
-            output: result.output,
-            isError: result.isError,
-          }),
-        )
+        const record = readQuestionRecord({
+          name: ASK_QUESTIONS_TOOL,
+          input: questions.get(result.id),
+          output: result.output,
+          isError: result.isError,
+        })
+        // the AI wrote the questions, the person only the answers: a number in a
+        // question's wording (a year it assumed, say) is not the person's word
+        const answers =
+          record.kind === 'answered'
+            ? record.view.inputs
+                .map(
+                  (input) =>
+                    `${withoutNumbers(input.label)}: ${recordedAnswerText(lang, input, record.answers[input.id])}`,
+                )
+                .join('\n')
+            : questionRecordText(lang, record)
         if (answers.trim()) out.push({ name: '', text: answers })
       } else if (result.name === 'web_search') {
         out.push(...searchSources(result.output))

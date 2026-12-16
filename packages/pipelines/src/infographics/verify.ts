@@ -42,9 +42,10 @@ export type InfographicVerification =
  * - The evidence must occur in one of the sources; the row's sources are the
  *   names of those it occurs in.
  * - A non-empty label, period and unit must occur in the evidence.
- * - Every number written in the label, text, period or unit, and every
- *   number in the title, must be stated in the evidence (the title: in any
- *   row's evidence). 1,234, 1234 and 1234.0 are the same number; the minus
+ * - Every number written in the label, text, period or unit must be stated
+ *   in the row's evidence. A number in the title must be stated in some row's
+ *   evidence or in a source that backs a row (a report's year in its heading,
+ *   say), so a title never carries a number the material does not give. 1,234, 1234 and 1234.0 are the same number; the minus
  *   may be any common minus sign.
  * - A row with a value must have it paired in the evidence: it is the first
  *   number after the later of label and period, or it sits between the label
@@ -93,11 +94,16 @@ export function verifyInfographicRequest(
       problems.push({ row: i, reason })
     stated.push(...numberTokens(evidence))
   })
+  const backing = new Set(rowSources.flat())
+  const inBacking = material.filter((m) => backing.has(m.name)).flatMap((m) => numberTokens(m.form))
   for (const token of numberTokens(matchForm(request.title)))
-    if (!stated.some((s) => s.value === token.value))
+    if (
+      !stated.some((s) => s.value === token.value) &&
+      !inBacking.some((s) => s.value === token.value)
+    )
       problems.push({
         row: null,
-        reason: `The title contains the number ${token.value}, which no row's evidence states; take it out or quote the passage that states it.`,
+        reason: `The title contains the number ${token.value}, which neither the rows' evidence nor the material it comes from states; take it out.`,
       })
 
   if (problems.length > 0) return { ok: false, problems }

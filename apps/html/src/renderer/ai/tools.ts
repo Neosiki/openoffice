@@ -31,6 +31,9 @@ import {
   briefDiagramCount,
   countMarkerAttributes,
   documentInfographicSources,
+  diagramFigureRanges,
+  editsInsideDiagram,
+  DIAGRAM_EDIT_PROBLEM,
   MARKER_FORM_PROBLEM,
   MARKER_PLACE_PROBLEM,
   markersInTextLevel,
@@ -1331,6 +1334,13 @@ export function createHtmlSkillCore(
               if (added)
                 return {
                   output: `0 of ${ops.length} ops applied — the batch would raise the number of ${added} in the document, a copy of the page. ${WHOLE_DOCUMENT_ADVICE}`,
+                  isError: true,
+                  summary: t('aiToolApplyOpsFailed'),
+                }
+              // a diagram states checked values: it changes as a whole or not at all
+              if (figuresOn && editsInsideDiagram(trial.patches, diagramFigureRanges(before)))
+                return {
+                  output: `0 of ${ops.length} ops applied — ${DIAGRAM_EDIT_PROBLEM}`,
                   isError: true,
                   summary: t('aiToolApplyOpsFailed'),
                 }

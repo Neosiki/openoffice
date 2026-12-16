@@ -458,9 +458,15 @@ describe('evidence that cannot be trusted', () => {
       ),
     ).toMatch(/^0 the text contains the number 3, which the evidence does not state/m)
     expect(reasons(verify({ ...GOOD.steps!, title: '2025년 신청 절차' }))).toMatch(
-      /^- the title contains the number 2025, which no row's evidence states/m,
+      /^- the title contains the number 2025, which neither the rows' evidence nor the material/m,
     )
     expect(verify({ ...GOOD.steps!, title: '3단계 신청 절차' }).ok).toBe(true)
+    // the report's year sits in its heading, not in the steps' passages
+    expect(verify({ ...GOOD.steps!, title: '2024년 신청 절차' }).ok).toBe(true)
+    // a number the backing material does not give is still refused
+    expect(reasons(verify({ ...GOOD.steps!, title: '2024년 77개 신청 절차' }))).toMatch(
+      /^- the title contains the number 77, which neither/m,
+    )
   })
 
   it('rejects a missing value that is replaced by zero only when the evidence does not say zero', () => {

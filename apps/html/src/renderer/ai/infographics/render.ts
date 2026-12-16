@@ -58,21 +58,29 @@ export type RenderInfographicResult =
       split?: boolean
     }
 
-const FIGURE_STYLE = 'margin:1.5em 0;break-inside:avoid;page-break-inside:avoid'
+// The page's own stylesheet must not hide, crop or shrink what a diagram
+// states: the parts that carry it pin their display and size (an inline
+// !important outranks any rule of the page).
+const KEEP = 'visibility:visible !important;opacity:1 !important'
+const FIGURE_STYLE = `margin:1.5em 0;break-inside:avoid;page-break-inside:avoid;display:block !important;${KEEP}`
 const SVG_STYLE = [
-  'display:block',
-  'width:100%',
-  `max-width:${FIGURE_WIDTH}px`,
+  'display:block !important',
+  'width:100% !important',
+  `max-width:${FIGURE_WIDTH}px !important`,
   // Narrow screens scroll the drawing instead of shrinking its text below ~10px.
-  `min-width:${Math.round(FIGURE_WIDTH * 0.8)}px`,
-  'height:auto',
+  `min-width:${Math.round(FIGURE_WIDTH * 0.8)}px !important`,
+  'height:auto !important',
+  // a height cap would letterbox the drawing and shrink its text
+  'max-height:none !important',
+  KEEP,
   // Coordinates are laid out left to right; text-anchor would follow an RTL page otherwise.
   'direction:ltr',
   `color:${COLOR.text}`,
   `background:${COLOR.bg}`,
 ].join(';')
-const LIST_STYLE = 'margin:.5em 0 0;padding-inline-start:1.4em;font-size:.9em'
-const NOTE_STYLE = 'margin:.4em 0 0;font-size:.9em'
+const LIST_STYLE = `margin:.5em 0 0;padding-inline-start:1.4em;font-size:.9em;display:block !important;${KEEP}`
+const ITEM_STYLE = `display:list-item !important;${KEEP}`
+const NOTE_STYLE = `margin:.4em 0 0;font-size:.9em;display:block !important;${KEEP}`
 
 function sampleBanner(
   words: InfographicPhrases,
@@ -127,7 +135,8 @@ function descriptionHtml(
   const tag = description.ordered ? 'ol' : 'ul'
   const items = description.items
     .map(
-      (entry) => `<li>${escapeText(entry.text + sourceRefs(entry.rows, sources, rowSources))}</li>`,
+      (entry) =>
+        `<li style="${ITEM_STYLE}">${escapeText(entry.text + sourceRefs(entry.rows, sources, rowSources))}</li>`,
     )
     .join('')
   parts.push(`<${tag} style="${LIST_STYLE}">${items}</${tag}>`)
@@ -137,7 +146,7 @@ function descriptionHtml(
     const names =
       sources.length === 1 ? sources[0]! : sources.map((name, i) => `[${i + 1}] ${name}`).join('; ')
     parts.push(
-      `<p style="margin:.4em 0 0;font-size:.85em">${escapeText(`${words.source}: ${names}`)}</p>`,
+      `<p style="${NOTE_STYLE};font-size:.85em">${escapeText(`${words.source}: ${names}`)}</p>`,
     )
   }
   return parts.join('\n')
@@ -206,8 +215,8 @@ export function renderInfographic(
     `<title>${escapeText(title)}</title>${body}</svg>`
   const html = [
     `<figure style="${FIGURE_STYLE}">`,
-    `<figcaption style="font-weight:600;margin:0 0 .5em">${escapeText(request.title)}</figcaption>`,
-    `<div style="overflow-x:auto">${svg}</div>`,
+    `<figcaption style="font-weight:600;margin:0 0 .5em;display:block !important;${KEEP}">${escapeText(request.title)}</figcaption>`,
+    `<div style="overflow-x:auto !important;display:block !important;${KEEP}">${svg}</div>`,
     descriptionHtml(drawing.description, words, request.sample, sources, verified.rowSources),
     '</figure>',
   ].join('\n')
