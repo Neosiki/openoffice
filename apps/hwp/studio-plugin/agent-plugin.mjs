@@ -250,6 +250,8 @@ const REVEAL_COMMAND = 'ext:ieum-reveal'
 const REVEAL_FIND_COMMAND = 'ext:ieum-reveal-find'
 /** The command this plugin registers to read the current caret paragraph (sec, para). */
 const CARET_POSITION_COMMAND = 'ext:ieum-caret-position'
+/** The command this plugin registers to read the 0-based page where the caret is rendered. */
+const CARET_PAGE_COMMAND = 'ext:ieum-caret-page'
 /** The command this plugin registers to select a multi-paragraph range (e.g. detected legacy TOC). */
 const HIGHLIGHT_RANGE_COMMAND = 'ext:ieum-highlight-range'
 /** Changes triggered from the user's workpane UI: recorded as foreign edits, not AI changes. */
@@ -8294,6 +8296,141 @@ function withPrintWidths(doc, screen, fn) {
   }
 }
 
+function tableBboxesOf(wasm, ref) {
+  if (!wasm || !ref) return []
+  try {
+    if (Array.isArray(ref.cellPath) && ref.cellPath.length > 1) {
+      if (typeof wasm.getTableCellBboxesByPath !== 'function') return []
+      const result = wasm.getTableCellBboxesByPath(ref.sec, ref.ppi, JSON.stringify(ref.cellPath))
+      return Array.isArray(result) ? result : []
+    }
+    if (typeof wasm.getTableCellBboxes !== 'function') return []
+    const result = wasm.getTableCellBboxes(ref.sec, ref.ppi, ref.ci)
+    return Array.isArray(result) ? result : []
+  } catch {
+    return []
+  }
+}
+
+function firstTableBboxPage(wasm, ref) {
+  const bboxes = tableBboxesOf(wasm, ref)
+  for (const box of bboxes) {
+    if (Number.isInteger(box?.pageIndex) && box.pageIndex >= 0) return box.pageIndex
+  }
+  return null
+}
+
+function focusedCellBboxPage(wasm, ctx, focus) {
+  if (!ctx || !focus || !Number.isInteger(focus.row) || !Number.isInteger(focus.col)) return null
+  const bboxes = tableBboxesOf(wasm, ctx)
+  for (const box of bboxes) {
+    if (!Number.isInteger(box?.pageIndex) || box.pageIndex < 0) continue
+    const rowSpan = Number.isInteger(box.rowSpan) && box.rowSpan > 0 ? box.rowSpan : 1
+    const colSpan = Number.isInteger(box.colSpan) && box.colSpan > 0 ? box.colSpan : 1
+    if (
+      focus.row >= box.row &&
+      focus.row < box.row + rowSpan &&
+      focus.col >= box.col &&
+      focus.col < box.col + colSpan
+    ) {
+      return box.pageIndex
+    }
+  }
+  return null
+}
+
+/**
+ * Return the 0-based page index where the caret or active selection focus is rendered,
+ * or null when it cannot be determined.
+ *
+ * Reads the live rendered caret rect (`cursor.getRect().pageIndex`) rather than the
+ * paragraph's starting page (`getPageOfPosition`), so multi-page paragraphs, table cells,
+ * text boxes, headers/footers, footnotes, and selected objects resolve to the actual page.
+ */
+export function resolveCaretPageIndex(input, wasm, objectEditingPage = null) {
+  if (!input || !input.cursor) return null
+  const cursor = input.cursor
+  const pageCount =
+    typeof wasm?.pageCount === 'number' && Number.isInteger(wasm.pageCount) && wasm.pageCount > 0
+      ? wasm.pageCount
+      : null
+  const validPage = (value) => {
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) return null
+    return pageCount !== null ? Math.min(value, pageCount - 1) : value
+  }
+
+  let flushed = false
+  try {
+    if (typeof input.flushDeferredPaginationIfNeeded === 'function') {
+      flushed = input.flushDeferredPaginationIfNeeded('print-current-page', false) === true
+    }
+  } catch {
+    // Keep reading whatever geometry is currently available.
+  }
+
+  const inPictureObject =
+    typeof cursor.isInPictureObjectSelection === 'function' && cursor.isInPictureObjectSelection()
+  const inTableObject =
+    typeof cursor.isInTableObjectSelection === 'function' && cursor.isInTableObjectSelection()
+  if (inPictureObject || inTableObject) {
+    if (inPictureObject && typeof cursor.getSelectedPictureRefs === 'function') {
+      const refs = cursor.getSelectedPictureRefs()
+      if (Array.isArray(refs) && refs.length > 0) {
+        const focusRefPage = validPage(refs[refs.length - 1]?.pageIndex)
+        if (focusRefPage !== null) return focusRefPage
+      }
+    }
+    const edited = validPage(objectEditingPage)
+    if (edited !== null) return edited
+    if (inPictureObject && typeof cursor.getSelectedPictureRef === 'function') {
+      const refPage = validPage(cursor.getSelectedPictureRef()?.pageIndex)
+      if (refPage !== null) return refPage
+    }
+    if (inTableObject && typeof cursor.getSelectedTableRef === 'function') {
+      const bboxPage = validPage(firstTableBboxPage(wasm, cursor.getSelectedTableRef()))
+      if (bboxPage !== null) return bboxPage
+    }
+  }
+
+  if (typeof cursor.isInCellSelectionMode === 'function' && cursor.isInCellSelectionMode()) {
+    const ctx =
+      typeof cursor.getCellTableContext === 'function' ? cursor.getCellTableContext() : null
+    const focus =
+      typeof cursor.getCellSelectionFocus === 'function' ? cursor.getCellSelectionFocus() : null
+    const cellPage = validPage(focusedCellBboxPage(wasm, ctx, focus))
+    if (cellPage !== null) return cellPage
+  }
+
+  let rect
+  try {
+    if (flushed && typeof cursor.updateRect === 'function') cursor.updateRect()
+    rect = typeof cursor.getRect === 'function' ? cursor.getRect() : null
+    if (!rect && typeof cursor.updateRect === 'function') {
+      cursor.updateRect()
+      rect = typeof cursor.getRect === 'function' ? cursor.getRect() : null
+    }
+  } catch {
+    rect = null
+  }
+  const rectPage = validPage(rect?.pageIndex)
+  if (rectPage !== null) return rectPage
+
+  if (typeof cursor.isInHeaderFooter === 'function' && cursor.isInHeaderFooter()) {
+    const hfPage = validPage(cursor.hfPreviewPage)
+    if (hfPage !== null) return hfPage
+  }
+  if (typeof cursor.isInFootnote === 'function' && cursor.isInFootnote()) {
+    const fnPage = validPage(cursor.fnPageNum)
+    if (fnPage !== null) return fnPage
+  }
+  if (typeof cursor.getPosition === 'function') {
+    const pos = cursor.getPosition()
+    const hitPage = validPage(pos?.cursorRect?.pageIndex)
+    if (hitPage !== null) return hitPage
+  }
+  return null
+}
+
 export const agentPlugin = {
   id: AGENT_PLUGIN_ID,
   apiVersion: 1,
@@ -8395,9 +8532,24 @@ export const agentPlugin = {
       tryOr(() => host.read((doc) => doc.setTabWidthsFilledAfterSave?.(true)), undefined)
     fillsTabWidths()
     onDocumentEdit(host, fillsTabWidths)
+    let objectEditingPage = null
+    host.events.on('editing-page-changed', (payload) => {
+      const pageIndex = typeof payload === 'number' ? payload : payload?.pageIndex
+      objectEditingPage =
+        typeof pageIndex === 'number' && Number.isInteger(pageIndex) && pageIndex >= 0
+          ? pageIndex
+          : null
+    })
+    host.events.on('picture-object-selection-changed', (selected) => {
+      if (selected === false) objectEditingPage = null
+    })
+    host.events.on('table-object-selection-changed', (selected) => {
+      if (selected === false) objectEditingPage = null
+    })
     host.events.on('document-swapped', () => {
       documentId = nextDocumentId()
       issuedFormReview = null
+      objectEditingPage = null
       revision += 1
       contentsMade.length = 0
       fillsTabWidths()
@@ -9140,6 +9292,24 @@ export const agentPlugin = {
           } catch {
             caretNow = null
             caretDetailNow = null
+          }
+        },
+      })
+    } catch {
+      // registered by an earlier activation of this plugin, or a host without commands
+    }
+
+    let caretPageNow = null
+    try {
+      host.automation.registerCommand({
+        id: CARET_PAGE_COMMAND,
+        label: 'Read the caret page',
+        execute: (services) => {
+          try {
+            const input = services && services.getInputHandler ? services.getInputHandler() : null
+            caretPageNow = resolveCaretPageIndex(input, services?.wasm ?? null, objectEditingPage)
+          } catch {
+            caretPageNow = null
           }
         },
       })
@@ -16341,6 +16511,17 @@ export const agentPlugin = {
           return null
         }
         return caretNow
+      }),
+
+      /** Read the 0-based page where the caret or active selection focus is rendered, or null. */
+      caretPage: guarded(() => {
+        caretPageNow = null
+        try {
+          host.automation.execute(CARET_PAGE_COMMAND)
+        } catch {
+          return null
+        }
+        return caretPageNow
       }),
 
       /**

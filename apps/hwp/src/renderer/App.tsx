@@ -85,7 +85,12 @@ import {
 import type { BibLibraryErrorInfo, BibNearLimitInfo } from './workpane/BibliographyTab'
 import { openDocumentsDroppedOn } from './editor-drop'
 import { hwpPresentationKeyOf } from './presentation-keys'
-import { checkStalenessBeforePrint, gatherPrintJob, runWithPrintStalenessCheck } from './print-flow'
+import {
+  checkStalenessBeforePrint,
+  gatherPrintJob,
+  resolveInitialPrintPage,
+  runWithPrintStalenessCheck,
+} from './print-flow'
 import { PrintPreview } from './preview/PrintPreview'
 import {
   RECOVERY_TICK_MS,
@@ -1641,17 +1646,17 @@ export default function App() {
         if (verdict === 'cancel') return
         if (previewRef.current || printingRef.current) return
       }
-      let page = 1
-      try {
-        const context = await editorRef.current?.getSelectionContext()
-        if (context && Number.isInteger(context.page) && context.page > 0) page = context.page
-      } catch {
-        // no caret yet: open at the first page
-      }
+      const initialPage = await resolveInitialPrintPage({
+        caretPage: () => pluginBridge.caretPage(),
+        getSelectionContext: editorRef.current
+          ? () => editorRef.current!.getSelectionContext()
+          : undefined,
+      })
+      if (previewRef.current || printingRef.current) return
       previewRef.current = true
-      setPreview({ open: true, initialPage: page - 1, initialDestination })
+      setPreview({ open: true, initialPage, initialDestination })
     },
-    [phase, runStalePrompt],
+    [phase, pluginBridge, runStalePrompt],
   )
 
   const runQuickPrintHwp = useCallback(

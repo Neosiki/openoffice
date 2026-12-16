@@ -153,6 +153,7 @@ const METHODS = [
   'readOutline',
   'setDocOutlineMap',
   'caretPosition',
+  'caretPage',
   'changeOutlineLevel',
   'moveOutlineSection',
   'runMacro',
