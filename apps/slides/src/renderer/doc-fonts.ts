@@ -6,19 +6,37 @@
  * redraw via the FontFaceSet 'loadingdone' listener in SlideCanvas.
  */
 
-const requested = new Set<string>()
+/** A private face this page registered: which file face (`src`) the id served at the time. */
+interface RegisteredFace {
+  src: string
+  family: string
+  face?: FontFace
+}
 
 declare global {
   interface Window {
     /** Set after each private-font sync completes; the fidelity harness waits on it before screenshots. */
     __genofficeDocFontsSynced?: boolean
+    /** id -> registered face; shared with main's ground-truth refine script (shaped-metrics.ts) */
+    __genofficePrivateFaces?: Map<string, RegisteredFace>
   }
+}
+
+function registry(): Map<string, RegisteredFace> {
+  return (window.__genofficePrivateFaces ??= new Map())
 }
 
 /** Fetch and register any private faces not yet requested. Safe to call often (idempotent). */
 export async function syncPrivateFonts(): Promise<void> {
   window.__genofficeDocFontsSynced = false
-  let faces: Array<{ id: string; family: string; bold: boolean; italic: boolean; weight?: string }>
+  let faces: Array<{
+    id: string
+    family: string
+    bold: boolean
+    italic: boolean
+    weight?: string
+    src?: string
+  }>
   try {
     faces = await window.slidesApi.privateFontFaces()
   } catch {
@@ -30,11 +48,16 @@ export async function syncPrivateFonts(): Promise<void> {
     window.__genofficeDocFontsSynced = true
     return
   }
+  const reg = registry()
   const added = await Promise.all(
     faces
-      .filter((f) => !requested.has(f.id))
+      // An id whose source changed (the deck's subset replaced by an installed font) registers again
+      .filter((f) => reg.get(f.id)?.src !== (f.src ?? ''))
       .map(async (f) => {
-        requested.add(f.id)
+        const prev = reg.get(f.id)
+        // Until the new face loads, the old one is what the page draws (and may delete later)
+        const entry: RegisteredFace = { src: f.src ?? '', family: f.family, face: prev?.face }
+        reg.set(f.id, entry)
         try {
           const data = await window.slidesApi.privateFontData(f.id)
           if (!data) return false
@@ -44,6 +67,9 @@ export async function syncPrivateFonts(): Promise<void> {
           })
           document.fonts.add(face)
           await face.load()
+          // The old face of this id would keep winning glyphs it has (blank ones included)
+          if (prev?.face) document.fonts.delete(prev.face)
+          entry.face = face
           return true
         } catch {
           /* unparseable face: keep the CSS fallback chain */
