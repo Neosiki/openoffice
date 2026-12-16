@@ -153,6 +153,7 @@ import {
   CellValueType,
   getNumfmtParseValueFilter,
   BooleanNumber,
+  ICommandService,
   InterceptorEffectEnum,
   isRealNum,
   IUndoRedoService,
@@ -715,6 +716,7 @@ import { EquationDialog } from './EquationDialog'
 import { IconsDialog } from './IconsDialog'
 import { RecommendedChartsDialog } from './RecommendedChartsDialog'
 import { installPictureTransfer } from './picture-paste'
+import { installSheetZoom } from './sheet-zoom'
 import { installWheelZoomSteps } from './wheel-zoom'
 import { ScreenshotDialog } from './ScreenshotDialog'
 import { SymbolDialog } from './SymbolDialog'
@@ -2867,6 +2869,33 @@ export function App({
     // Univer places the open cell editor once; keep it on its cell while the
     // grid scrolls (the bridge refresh is a no-op when no editor is open)
     const editorScrollFollow = installEditorScrollFollow(runtime)
+    /// Zoom with a cell editor open. `worksheet.zoom()` runs
+    /// SetZoomRatioCommand, whose handler returns false while the editor is
+    /// visible (Excel zooms anyway); the operation it delegates to is the same
+    /// call without that guard, so every entry point uses it to stay one path.
+    /// Two things the command did for us have to be done here: the facade's
+    /// SheetZoomChanged event only fires for the command, and the editor
+    /// overlay sits wherever Univer last placed it — on open, or on the last
+    /// scroll — so it is re-placed on the next frame.
+    const applyZoom = (zoom: number): void => {
+      const workbook = runtime.univerAPI.getActiveWorkbook()
+      const sheet = workbook?.getActiveSheet()
+      if (!workbook || !sheet) return
+      void runtime.univer
+        .__getInjector()
+        .get(ICommandService)
+        .executeCommand(SET_ZOOM_OPERATION, {
+          unitId: workbook.getId(),
+          subUnitId: sheet.getSheetId(),
+          zoomRatio: zoom,
+        })
+        .then(() => {
+          // read back: a save in progress refuses the step (save-edit-gate.ts)
+          setZoomPercent(Math.round(sheet.getZoom() * 100))
+          editorScrollFollow.refresh()
+        })
+    }
+    installSheetZoom(runtime, applyZoom)
     // Load-time wrap-row measures queue until Univer's auto-height
     // interceptor exists (lifecycle Rendered).
     const wrapMeasureDisposable = installWrapMeasureLifecycle(runtime)
@@ -4391,11 +4420,8 @@ export function App({
       : () => undefined
     const disposeWheelZoom = gridHost
       ? installWheelZoomSteps(gridHost, {
-          isCellEditing: () => editingCellRef.current,
           getZoom: () => runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()?.getZoom(),
-          setZoom: (zoom) => {
-            runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()?.zoom(zoom)
-          },
+          setZoom: applyZoom,
         })
       : () => undefined
     // the middle button autoscrolls as in the other editors; the grid is drawn on

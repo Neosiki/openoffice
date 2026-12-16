@@ -4,6 +4,7 @@
  * go stale. Page-layout, export and save flows stay in App and arrive here
  * as callbacks.
  */
+import { zoomSheet } from './sheet-zoom'
 import {
   BaselineOffset,
   BooleanNumber,
@@ -996,7 +997,7 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         command === 'zoom-reset'
           ? 100
           : stepZoomPercent(Math.round(worksheet.getZoom() * 100), command === 'zoom-in' ? 1 : -1)
-      worksheet.zoom(percent / 100)
+      zoomSheet(runtime, worksheet, percent / 100)
       ctx.setMessage(t('appZoom', { percent }))
       return
     }
@@ -1521,7 +1522,7 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
     const raw = Number(command.slice('zoom:'.length))
     if (worksheet && Number.isFinite(raw)) {
       const percent = clampZoomPercent(raw)
-      worksheet.zoom(percent / 100)
+      zoomSheet(runtime, worksheet, percent / 100)
       ctx.setMessage(t('appZoom', { percent }))
     }
     return

@@ -9,7 +9,6 @@ export const SHEET_ZOOM_MAX = MAX_PERCENT / 100
 export interface WheelZoomTarget {
   readonly getZoom: () => number | undefined
   readonly setZoom: (zoom: number) => void
-  readonly isCellEditing: () => boolean
 }
 
 type WheelLike = Pick<
@@ -26,12 +25,12 @@ type WheelLike = Pick<
 /// Runs ahead of Univer's own Ctrl+wheel zoom (which scales by pixel delta, so
 /// the step would follow the OS scroll setting): every Ctrl/⌘+wheel event is
 /// stopped before Univer sees it, and a notch, or a trackpad pinch's travel,
-/// steps five points onto the 5% grid.
+/// steps five points onto the 5% grid. While a cell is being edited too, as in
+/// Excel.
 export function createWheelZoomStepper(target: WheelZoomTarget): (event: WheelLike) => void {
   const classifier = createZoomWheelClassifier()
   return (event) => {
     if (!event.ctrlKey && !event.metaKey) return
-    if (target.isCellEditing()) return
     const intent = classifier.feed(event, event.timeStamp)
     event.preventDefault()
     event.stopPropagation()
