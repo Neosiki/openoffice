@@ -238,6 +238,13 @@
  *   with isResolvableBodyObject so real master-page controls stay unselectable without
  *   blocking note or table-cell objects.
  *
+ * studio-table-over-object-hit
+ *   findPictureAtClick never looks at tables, so an object under a table won every click on the
+ *   table: a page-sized picture laid under a page's table left its cells unreachable (external
+ *   report 2026-12-16). The patched function hands the pick to objectUnderTable
+ *   (studio-plugin/hancom-keys.mjs) and gives the click to the table when a table is drawn
+ *   over the picked body object at that point.
+ *
  * studio-multi-object-delete
  *   performDelete deleted only getSelectedPictureRef(), leaving every other Shift+clicked
  *   object behind. Delete all selected refs in descending document/control order inside the
@@ -4418,6 +4425,43 @@ const PATCHES = {
       },
     ],
   },
+  // A click the studio gives to an object a table is drawn over goes to the table instead
+  // (objectUnderTable): its click test never looks at tables.
+  'studio-table-over-object-hit': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-picture\.ts$/,
+    edits: [
+      {
+        find: "import { clearObjectEditingPage, summarizeObjectSelection } from './object-selection-page';",
+        replace: [
+          "import { clearObjectEditingPage, summarizeObjectSelection } from './object-selection-page';",
+          `import { objectUnderTable } from '${HANCOM_KEYS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          'export function findPictureAtClick(this: any,',
+          '  pageIdx: number, pageX: number, pageY: number,',
+          '): PictureObjectRef | null {',
+        ].join('\n'),
+        replace: [
+          'export function findPictureAtClick(this: any,',
+          '  pageIdx: number, pageX: number, pageY: number,',
+          '): PictureObjectRef | null {',
+          '  const picked = findPictureAtClickIgnoringTables.call(this, pageIdx, pageX, pageY);',
+          '  if (!picked) return picked;',
+          '  try {',
+          '    if (objectUnderTable(this.wasm.getPageControlLayout(pageIdx).controls, picked, pageX, pageY)) return null;',
+          '  } catch { /* keep the pick when the layout cannot be read */ }',
+          '  return picked;',
+          '}',
+          '',
+          'function findPictureAtClickIgnoringTables(this: any,',
+          '  pageIdx: number, pageX: number, pageY: number,',
+          '): PictureObjectRef | null {',
+        ].join('\n'),
+      },
+    ],
+  },
   // Delete every Shift+clicked object in one snapshot undo step, ordered descending so
   // removing a control never shifts the control index of a later ref in the same container.
   'studio-multi-object-delete': {
@@ -4544,6 +4588,7 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-behind-text-policy',
   'studio-page-text-layout-bridge',
   'studio-behind-text-hit',
+  'studio-table-over-object-hit',
   'studio-multi-object-delete',
   'studio-wheel-zoom',
   'studio-hyperlink-open',
