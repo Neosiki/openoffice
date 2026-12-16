@@ -238,20 +238,17 @@ written for IeumOffice and are under this project's license.
   those skills validate against, exactly as upstream ships them; these ship
   in the installer inside the skill folders.
 - hangeul-gosu: https://github.com/yoorrard/hangeul-gosu, repository root,
-  based on commit 345ed2951fdac4335e25b5278ce485ad1f1fa478 (3.7.0). MIT License,
+  based on commit eacb9d80c9588c002a1d58f25c30bfc63f310314 (3.7.0). MIT License,
   Copyright (c) 2026 유영재 (yoorrard); the full text is hangeul-gosu/LICENSE.
   The folder holds the repository's files except its screenshots
   (docs/images), its page renderer files (tools/rhwp_www), its install
-  scripts and plugin manifests (install.*, tools/setup_renderer.sh,
+  scripts and plugin manifests (install.*, tools/setup_renderer.*,
   requirements.txt, .claude-plugin/, gemini-extension.json) and its GitHub
   settings (.github/, .gitignore), and its sample pictures (samples/images,
   made with a third-party AI image service under that service's terms; the
   samples fall back to the built-in illustrations). assets/lucide.json holds Lucide icons
   under the ISC License (assets/LUCIDE-LICENSE.txt), as upstream ships them.
-  Modified: changes made for IeumOffice on top of that commit (worksheet
-  writing tables, thinking frames and blank organizers in engine/thinking.py,
-  a light worksheet style and formative-quiz typesetting, offered upstream as
-  pull request #8), a section
+  Modified: a section
   for IeumOffice ("이음오피스에서") right after the front matter of SKILL.md
   with metadata.ieum-editors added to it, and ieumoffice-basic.md, the
   guide the basic AI window reads in place of SKILL.md.

@@ -10,7 +10,7 @@ metadata:
 이음오피스의 에이전트 창에서 이 스킬을 쓸 때는 아래가 '준비(처음 한 번)'보다 먼저다.
 
 - 파이썬은 PATH에 있는 `python`(없으면 `python3`)을 그대로 부른다. 이음오피스가 함께 넣은 파이썬이 PATH 맨 앞에 있고 이 스킬에 필요한 꾸러미가 이미 들어 있다. `pip install`을 하지 않는다.
-- 쪽 그림은 이미 준비돼 있다. 환경 변수 `GOSU_RENDER_CMD`에 이음오피스의 쪽 그리기 명령이 들어 있으니 `tools/setup_renderer.sh`나 설치 스크립트를 찾거나 돌리지 않는다(이 사본에는 없다). 쪽 채움(`tools/autofit.py`, `tools/build.py --fit`)과 쪽 그림 점검은 그대로 쓴다.
+- 쪽 그림은 이미 준비돼 있다. 환경 변수 `GOSU_RENDER_CMD`에 이음오피스의 쪽 그리기 명령이 들어 있으니 `install.py`, `tools/setup_renderer.sh`, `tools/setup_renderer.py` 등 설치 스크립트를 찾거나 돌리지 않는다(이 사본에는 없다). 쪽 채움(`tools/autofit.py`, `tools/build.py --fit`)과 쪽 그림 점검은 그대로 쓴다.
 - 도구는 이 스킬 폴더 안의 경로로 부르고(예: `python <이 스킬 폴더>/tools/build.py spec.json out.hwpx --fit --check`), 만든 파일과 작업 파일은 프로젝트 폴더에 둔다. 스킬 폴더에는 쓰지 않는다.
 - 시험지는 이 스킬로 만들지 않는다. 이음오피스의 시험지 스킬(`hwp-exam-paper`)을 쓴다.
 

@@ -246,10 +246,19 @@ npm run typecheck
 
 ## 한글 고수 사본 다시 맞추기 (결정 0233)
 
-기본 스킬 `hangeul-gosu`(`apps/shell/resources/builtin-skills/hangeul-gosu`)는 원 저장소(`yoorrard/hangeul-gosu`) 3.7.0(커밋 `345ed29`)에 이음오피스의 변경을 얹은 사본이다. 처음 낸 PR 다섯(#1~#5)은 3.7.0에 들어갔다. 활동지 생각 틀·형성평가 조판(결정 0236)은 원 저장소 PR #8(사본 저장소 `pblsketch/hangeul-gosu`의 가지 `feat/worksheet-thinking-quiz`)로 냈고 사본에는 먼저 실었다.
+기본 스킬 `hangeul-gosu`(`apps/shell/resources/builtin-skills/hangeul-gosu`)의 바탕 커밋은 `builtin-skills.json`의 `commit`, 릴리스 판은 `NOTICE`에 있다. 첫 자동 동기화의 바탕은 3.7.0에 활동지·형성평가 PR #8까지 합친 `eacb9d8`이다. 이음오피스 전용 안내 두 곳을 빼면 이 커밋과 같다.
+
+### 자동으로 업데이트 PR 만들기
+
+1. `Sync hangeul-gosu`가 매일 한국 시각 09:17에 `yoorrard/hangeul-gosu`의 최신 정식 릴리스를 확인한다. 바로 확인하려면 GitHub Actions에서 이 작업의 `Run workflow`로 `main`을 고른다. 같은 판에 이미 PR이 있거나 이전 판을 검토 중이면 건너뛴다. 닫은 판을 다시 받으려면 기존 PR을 다시 연다.
+2. 원본 커밋과 사본을 대조하고 이음오피스 안내를 보존한다. 내장 Python 의존성, 라이선스, 로컬 수정이나 예상하지 못한 파일 때문에 실패하면 실행 로그를 보고 아래 수동 절차로 검토한다. 원본 `VERSION`이 태그와 다르면 태그를 기준으로 삼고 PR에 알린다.
+3. 읽기 전용 작업에서 기본 스킬 등록과 생성 도구 테스트를 돌리고 내장 Python으로 보고서·활동지·형성평가지를 만들어 본문 제목과 점검 결과를 확인한다. 쓰기 작업은 같은 Git 트리를 다시 만들고 비교한 뒤 `automation/hangeul-gosu-v…` 가지로 PR만 연다. 저장소 Actions 설정에서 GitHub Actions의 PR 생성·승인이 허용되어야 한다. 작업은 PR을 승인하거나 합치지 않는다.
+4. PR에서 `Approve workflows to run`으로 전체 CI를 실행하고 결과와 변경 내용을 검토한다. 앱에는 다음 배포 때 반영된다.
+
+### 충돌이나 의존성 변경을 직접 검토할 때
 
 1. 원 저장소가 PR을 받으면 그 커밋을, 아니면 `ieum/combined`를 새 바탕에 다시 얹은 커밋을 고른다.
-2. 그 커밋의 저장소 파일을 줄바꿈 변환 없이 사본 폴더에 덮어쓴다. 다음은 빼고 둔다: `docs/images`, `tools/rhwp_www`, `install.*`, `tools/setup_renderer.sh`, `requirements.txt`, `.claude-plugin/`, `gemini-extension.json`, `.github/`, `.gitignore`, `samples/images`(다른 회사 AI 그림 서비스의 약관을 따르는 그림).
+2. 그 커밋의 저장소 파일을 줄바꿈 변환 없이 사본 폴더에 덮어쓴다. 다음은 빼고 둔다: `docs/images`, `tools/rhwp_www`, `install.*`, `tools/setup_renderer.*`, `requirements.txt`, `.claude-plugin/`, `gemini-extension.json`, `.github/`, `.gitignore`, `samples/images`(다른 회사 AI 그림 서비스의 약관을 따르는 그림).
 3. 이음오피스 쪽 파일을 지킨다. `SKILL.md` 앞머리의 `metadata.ieum-editors: hwp`와 그 바로 뒤의 "이음오피스에서" 절, `ieumoffice-basic.md`다. 원 저장소가 받지 않은 변경이 있으면 그것도 남긴다.
 4. 꾸러미가 바뀌었으면(`requirements.txt`) 위 "내장 Python"의 판 올리기를 한다.
 5. `builtin-skills.json`의 `commit`과 `NOTICE`의 바탕 커밋·고친 내용을 고친다. 원 저장소가 모든 변경을 받아 이음오피스 쪽 파일만 다르면 `NOTICE`의 고친 내용을 그만큼 줄인다.
