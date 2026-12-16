@@ -8,6 +8,7 @@ HTML 에디터다. HTML 원문이 기준이고, 옆에서 실시간 미리 보�
 - 메인 프로세스(`src/main/html-main.ts`와 주변): 열기·저장, 미리 보기 스킴(`preview-protocol.ts`, `preview-document.ts`), 문서가 소유한 자산 폴더(`asset-lifecycle.ts`, `asset-mime.ts`), 단일 파일 내보내기(`single-file-html.ts`), PDF 인쇄와 Word 내보내기의 숨은 창, ODT 내보내기(`odt-export.ts`).
 - IPC 계약 `src/shared/ipc.ts`(`HTML_CHANNELS`).
 - HTML의 AI(`src/renderer/ai/`): 패널, skill과 도구(`html-skill.ts`, `tools.ts`), 쪽 전체 생성(`page-writer.ts`, `brief-writer.ts`), 빈 문서의 의도(`intent.ts`), 가림(`redact.ts`, `redact-guard.ts`, `document/redact-edit.ts`), 막힌 실행 판정(`connection.ts`), 연결 상태(`subscription-client.ts`), AI 턴 직후 정적 품질 점검(`html-qc.ts`).
+- AI 도해(인포그래픽 12종): 정적 SVG `<figure>`를 그리는 `ai/infographics/`, 모델에게 주는 고르기 지침과 표식 형식 `ai/infographic-guide.ts`, 쓰기 직전에 표식을 검사해 도해로 바꾸는 `ai/infographic-markers.ts`. 종류 목록·요청 검사·근거 대조는 `@genoffice/pipelines/infographics`의 것이다.
 - 오프라인 1페이지 실무 템플릿 5종(`src/renderer/templates/practical-templates.ts`, 외부 CDN 0건·`@page` 대응), 영구 버전 타임라인 어댑터(`src/renderer/timeline/html-timeline-adapter.ts`, 단일 `Patch` 복원), AI 없이 동작하는 실시간 스타일 미세 조정 패널(`src/renderer/tweaks/html-tweaks.ts`·`HtmlTweaksPanel.tsx`, `<style id="ieum-tweaks">` 단일 `Patch` 적용, AI 끄기 상태에서도 사용 가능).
 
 ## 맡지 않는 것 (경계)
@@ -34,6 +35,7 @@ HTML 에디터다. HTML 원문이 기준이고, 옆에서 실시간 미리 보�
 - 모델에게 주는 프롬프트에서 제품을 가리키는 이름은 `brandText`를 거친다(`tests/ai-prompts-brand.test.ts`가 확인한다). 크롬 색은 토큰만 쓴다. 미리 보기 안의 쪽은 문서 내용이라 토큰의 영향을 받지 않는다.
 - **기본 스킬 `html-document`가 이 편집기의 도구 이름과 쪽 쓰기 단계에 넘기는 것(`plan`, `context`, 대화)을 적는다**(`apps/shell/resources/builtin-skills/html-document`). 도구 이름이나 쪽 쓰기 요청이 받는 것을 바꾸면 그 본문도 고친다(`tests/builtin-skill.test.ts`가 지킨다, 결정 0132).
 - **AI 끄기(설정 › 편집기와 AI, 결정 0143).** preload는 선택의 읽기·구독(`get`, `onChange`)만 내보내고 바꾸기·모두 멈추기는 내보내지 않는다. 화면은 `renderer/ai-visibility.tsx`(`aiVisible(useAppChoice(...))`)로 AI 창과 리본의 AI 입구를 그리지 않는다. 대화는 공용 `ai:stream`이 거절·작업 등록을 맡고, 이 뒷단의 그림 생성·미디어 분석은 AI가 꺼져 있으면 거절하고 도는 동안 `registerAiJob`으로 올린다(`html-main.ts`).
+- **AI 도해의 표식(`<template data-ieum-viz="…">`)은 쓰기를 준비하는 동안에만 있고 문서에 남지 않는다.** `write_document`·`plan_page` 뒤의 쪽, `write_page`, `apply_ops`의 새 HTML에 든 표식은 쓰기 직전에 모두 도해로 바뀌거나, 하나라도 안 되면 그 쓰기 전체가 거절되어 문서가 그대로다. 도해 `<figure>`는 id·class·data-*·`<style>`·스크립트·외부 주소를 더하지 않고 인라인 스타일과 `--brief-*` 변수만 쓴다. 값은 대화의 자료(사용자의 글과 답, 읽은 첨부·쪽·검색 결과)와 열린 문서의 글자에 근거 문장이 그대로 있어야 하고, 가린 구간과 모델 자신의 말은 근거가 되지 못한다. 예시 자료 도해는 앱의 확인 카드에서 사용자가 허락해야 들어간다.
 
 ## 이 모듈의 방식
 
@@ -61,4 +63,5 @@ HTML 에디터다. HTML 원문이 기준이고, 옆에서 실시간 미리 보�
 - 가림을 바꾸면 세 가지 표시 각각에 대해, 줄 번호로 읽은 결과가 실제 줄과 맞는지, 가려진 구간을 가로지르는 치환, 쪼개진 표식이 거절되는지를 테스트한다(`tests/redact*.test.ts`).
 - AI 배선(`tests/ai-connection.test.ts`, `tests/ai-panel-connection.test.ts`, `tests/subscription-bridge.test.ts`, `tests/subscription-client.test.ts`): 막힌 실행 판정, 핸들러가 없을 때의 상태, preload가 내보내는 구독 API. 이 모듈의 테스트는 제공자를 부르지 않는다.
 - AI가 바꾼 곳(`tests/ai-change-marks.test.ts`, `tests/ai-changes-card.test.ts`): 범위가 어느 요소가 되는지, 검사기 상자가 쪽의 요소에 아무것도 남기지 않는지, 카드의 상태(되돌림, 뒤 실행까지 되돌림, 20개 밖의 expired)와 표시 지우기.
+- AI 도해: `tests/infographic-render.test.ts`(종류별 그림·설명·잘림 대신 나누기 제안), `tests/infographic-guide.test.ts`(지침과 표식), `tests/infographic-write.test.ts`(쓰기 경로별 변환·거절·예시 확인·가림), `tests/infographic-output.test.ts`(발표·보고서·대시보드에 12종을 나눠 담은 출력 회귀). 마지막 시험은 실제 쓰기 경로로 `tests/fixtures/infographics/*.html`을 만들어 원자료와 글자·수치·단위·출처·도형 관계를 대조하고 고정 파일과 비교한다. 생성기를 일부러 바꿨으면 `UPDATE_INFOGRAPHIC_FIXTURES=1`로 다시 만든다(손으로 고치지 않는다, prettier 제외 대상).
 - 미리 보기 스킴, 숨은 창의 내보내기, 실제 Word 결과는 단위 테스트로 확인되지 않는다. 빌드한 앱에서 확인한다.
