@@ -19,6 +19,9 @@ $tool = Get-ChildItem "$([Environment]::GetFolderPath('ProgramFilesX86'))/Window
 if (!$tool) { throw 'Windows SDK MakeAppx.exe not found' }
 $null = New-Item -ItemType Directory -Force -Path $Output
 $package = Join-Path $Output "IeumOffice-$msixVersion-x64.msix"
+# python-docx reads default.docx. Its expanded duplicate contains OPC relationship
+# paths (_rels/*.rels) that MakeAppx rejects as package metadata (0x8007007b).
+$templates = 'resources\python\Lib\site-packages\docx\templates'
 $manifest = [IO.Path]::GetTempFileName()
 $mapping = [IO.Path]::GetTempFileName()
 try {
@@ -33,6 +36,7 @@ try {
         }
         foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
             $relative = $file.FullName.Substring($root.Length + 1)
+            if ($relative.StartsWith("$templates\default-docx-template\", [StringComparison]::OrdinalIgnoreCase)) { continue }
             if ($relative -in 'resources\app-update.yml','AppxManifest.xml' -or $relative -like 'StoreAssets\*') { continue }
             '"{0}" "{1}"' -f $file.FullName, $relative
         }
@@ -43,7 +47,7 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead($package)
     try {
-        foreach ($path in 'IeumOffice.exe','resources/app.asar','AppxManifest.xml','AppxBlockMap.xml','StoreAssets/Logo50.png') {
+        foreach ($path in 'IeumOffice.exe','resources/app.asar','AppxManifest.xml','AppxBlockMap.xml','StoreAssets/Logo50.png','resources/python/Lib/site-packages/docx/templates/default.docx') {
             if (!$zip.GetEntry($path)) { throw "Missing MSIX file: $path" }
         }
         if ($zip.GetEntry('resources/app-update.yml')) { throw 'Unexpected updater feed in MSIX' }

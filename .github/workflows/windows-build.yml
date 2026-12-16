@@ -296,6 +296,9 @@ jobs:
         run: |
           if [[ -z "$TAG" ]]; then
             node scripts/submit-msstore.mjs --check
+          elif [[ -z "$MSSTORE_TENANT_ID" && -z "$MSSTORE_CLIENT_ID" ]]; then
+            echo "::warning::Store access is not configured. The MSIX was not submitted."
+            echo "Microsoft Store submission skipped. Download ieumoffice-store-x64 for manual submission or configure the microsoft-store environment and rerun this job." >> "$GITHUB_STEP_SUMMARY"
           else
             node scripts/submit-msstore.mjs "$TAG"
           fi
