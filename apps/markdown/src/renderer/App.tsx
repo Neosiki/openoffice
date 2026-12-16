@@ -72,7 +72,7 @@ import { applyEditorFont, rememberEditorFont, storedEditorFont } from './editor-
 import { ImageHostDialog } from './components/ImageHostDialog'
 import { RedactMenu } from './components/RedactMenu'
 import { OutlinePane } from './components/OutlinePane'
-import { SourcePane } from './components/SourcePane'
+import { SourcePane, type SourcePaneHandle } from './components/SourcePane'
 import { SlashMenu, type SlashMenuHandle } from './components/SlashMenu'
 import { WikiSuggestMenu, type WikiSuggestMenuHandle } from './components/WikiSuggestMenu'
 import { BacklinksPane } from './components/BacklinksPane'
@@ -90,9 +90,15 @@ import { EDIT_QUEUE_MAX, selectionForAnchor, type EditQueueItem } from './ai/edi
 import { addQueueAnchor, clearQueueAnchors, removeQueueAnchors } from './editor/aiQueueAnchors'
 import { DOCX_MAX_IMAGE_PX, exportDocxBytes } from './export/docxExport'
 import { decodeImageDataUrl, toDocxImage } from './export/exportImage'
-import { buildPrintHtml } from './export/printHtml'
+import { buildPrintHtml, buildPrintHtmlWithCursor } from './export/printHtml'
 import { PrintPreviewDialog, type PrintPreviewContent } from './print/PrintPreviewDialog'
 import { selectionPrintRoot, sourcePrintRoot } from './print/print-content'
+import {
+  cursorTargetFromBlockIndex,
+  cursorTargetFromProseMirror,
+  topLevelBlockIndexFromSource,
+  type PrintCursorTarget,
+} from './print/print-cursor-page'
 import { diagramSvgToPng, renderDiagram } from './editor/diagrams'
 import type { DiagramLanguage } from './editor/diagrams'
 import type { ExportFormat, SaveMode } from '../shared/ipc'
@@ -251,6 +257,7 @@ export default function App() {
   const [graphOpen, setGraphOpen] = useState(false)
   const [sourceViewOpen, setSourceViewOpen] = useState(false)
   const [sourceText, setSourceText] = useState('')
+  const sourcePaneRef = useRef<SourcePaneHandle | null>(null)
   const sourceViewOpenRef = useRef(false)
   const pendingSourceRef = useRef<string | null>(null)
   const sourceApplyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -1160,25 +1167,52 @@ export default function App() {
   const buildMarkdownPrintSnapshot = useCallback(() => {
     const current = editorRef.current
     if (!current || statusRef.current !== 'ready') return null
+    if (!sourceMode && sourceViewOpenRef.current) flushSource()
     const title =
       (filePathRef.current
         ? filePathRef.current.replace(/^.*[/\\]/, '').replace(/\.(md|markdown|txt|json)$/i, '')
         : deriveAutoFileName(current)) || 'Untitled'
     let printRoot: HTMLElement = current.view.dom
     let selectionRoot: HTMLElement | null
+    let cursorTarget: PrintCursorTarget | null
     if (sourceMode) {
       printRoot = sourcePrintRoot(sourceTextRef.current)
       const picked = sourceRef.current?.selectedText() ?? ''
       selectionRoot = picked ? sourcePrintRoot(picked) : null
+      const offset = sourceRef.current?.cursorOffset() ?? null
+      cursorTarget = offset !== null ? { kind: 'source-offset', offset } : null
     } else {
       selectionRoot = selectionPrintRoot(current.view)
+      if (sourceViewOpenRef.current) {
+        const info = sourcePaneRef.current?.cursorInfo()
+        let blockIndex: number | null = null
+        if (info) {
+          const parsed = parseDocText(info.text)
+          const body = stripLegacyFencedDivs(parsed.body)
+          const map = buildSourceMap(current, current.state.doc, body) ?? sourceMapRef.current
+          blockIndex = topLevelBlockIndexFromSource(
+            info.text,
+            info.offset,
+            parsed.frontmatter.length,
+            map,
+          )
+        }
+        cursorTarget =
+          cursorTargetFromBlockIndex(current.view.dom, blockIndex) ??
+          cursorTargetFromProseMirror(current.view)
+      } else {
+        cursorTarget = cursorTargetFromProseMirror(current.view)
+      }
     }
+    const marked = cursorTarget ? buildPrintHtmlWithCursor(printRoot, title, cursorTarget) : null
     return {
       html: buildPrintHtml(printRoot, title),
+      previewHtml: marked?.html ?? null,
+      cursorMarkerId: marked?.markerId ?? null,
       selectionHtml: selectionRoot ? buildPrintHtml(selectionRoot, title) : null,
       title,
     }
-  }, [sourceMode])
+  }, [flushSource, sourceMode])
 
   const printDoc = useCallback(
     (initialDestination?: string) => {
@@ -1748,6 +1782,7 @@ export default function App() {
               </div>
               {sourceViewOpen && (
                 <SourcePane
+                  ref={sourcePaneRef}
                   value={sourceText}
                   onChange={onSourceChange}
                   onFocusChange={onSourceFocusChange}
@@ -1873,6 +1908,8 @@ export default function App() {
       {printPreview !== null && (
         <PrintPreviewDialog
           html={printPreview.html}
+          previewHtml={printPreview.previewHtml}
+          cursorMarkerId={printPreview.cursorMarkerId}
           selectionHtml={printPreview.selectionHtml}
           title={printPreview.title}
           initialDestination={printPreview.initialDestination}

@@ -16,8 +16,11 @@ import { PrintPreviewDialog } from '../src/renderer/print/PrintPreviewDialog'
 import { MARKDOWN_PRINT_OPTIONS } from '../src/shared/print-options'
 import type { MarkdownApi } from '../src/shared/ipc'
 
-/** pdf.js stand-in: an A4 document whose page count each test sets. */
-const pdfjs = vi.hoisted(() => ({ pages: 3 }))
+/** pdf.js stand-in: an A4 document whose page count and destinations each test sets. */
+const pdfjs = vi.hoisted(() => ({
+  pages: 3,
+  destinations: {} as Record<string, number>,
+}))
 vi.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url', () => ({ default: 'worker.js' }))
 vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   GlobalWorkerOptions: {},
@@ -25,6 +28,9 @@ vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
     const doc = {
       numPages: pdfjs.pages,
       loadingTask: { destroy: async () => {} },
+      getDestination: async (id: string) =>
+        id in pdfjs.destinations ? [{ pageIndex: pdfjs.destinations[id] }] : null,
+      getPageIndex: async (ref: { pageIndex: number }) => ref.pageIndex,
       getPage: async () => ({
         getViewport: ({ scale }: { scale: number }) => ({
           width: 595.28 * scale,
@@ -68,6 +74,7 @@ let api: {
 
 beforeEach(() => {
   pdfjs.pages = 3
+  pdfjs.destinations = {}
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal(
     'ResizeObserver',
@@ -107,7 +114,13 @@ async function settle(turns = 8): Promise<void> {
   }
 }
 
-async function mount(props: { selectionHtml?: string | null } = {}) {
+async function mount(
+  props: {
+    selectionHtml?: string | null
+    previewHtml?: string | null
+    cursorMarkerId?: string | null
+  } = {},
+) {
   const onClose = vi.fn()
   root = createRoot(container)
   await act(async () => {
@@ -116,6 +129,8 @@ async function mount(props: { selectionHtml?: string | null } = {}) {
         initial: 'en',
         children: createElement(PrintPreviewDialog, {
           html: HTML,
+          previewHtml: props.previewHtml ?? null,
+          cursorMarkerId: props.cursorMarkerId ?? null,
           selectionHtml: props.selectionHtml ?? null,
           title: 'Notes',
           onClose,
@@ -383,6 +398,65 @@ describe('the print dialog with a layout option on', () => {
     await mount()
     expect(pl('reverse').checked).toBe(false)
     expect(mode('single').checked).toBe(true)
+  })
+})
+
+describe('initial cursor page in print preview', () => {
+  const PREVIEW_HTML =
+    '<!doctype html><html><body><p id="__genoffice_print_cursor__">whole note</p>' +
+    '<a href="#__genoffice_print_cursor__" style="display:none" aria-hidden="true"></a></body></html>'
+
+  it('opens on the cursor page, prints that page for Current page, and never sends the marker to print', async () => {
+    pdfjs.pages = 5
+    pdfjs.destinations = { __genoffice_print_cursor__: 3 } // 0-based -> page 4
+    await mount({ previewHtml: PREVIEW_HTML, cursorMarkerId: '__genoffice_print_cursor__' })
+
+    expect(api.renderPrintPreview).toHaveBeenCalledWith({ html: PREVIEW_HTML, options: PAPER })
+    expect(container.querySelector('.md-print-nav')?.textContent).toContain('Page 4 of 5')
+
+    await selectValue('select[data-print="printer"]', SYSTEM_DIALOG)
+    await click(radio(en.appPrintPreviewCurrent))
+    await click(button(en.appPrintPreviewPrint))
+    expect(api.printDocument).toHaveBeenLastCalledWith({
+      html: HTML,
+      pages: { from: 4, to: 4 },
+      options: PAPER,
+    })
+
+    // In-app / arranged route also receives clean HTML without the marker.
+    await selectValue('select[data-print="printer"]', '')
+    await click(button(en.appPrintPreviewPrint))
+    expect(api.printLayout.print).toHaveBeenLastCalledWith({
+      options: expect.objectContaining({ mode: 'single' }),
+      editor: { html: HTML, pages: { from: 4, to: 4 }, options: PAPER, name: 'Notes' },
+      job: DEFAULT_JOB,
+    })
+  })
+
+  it('lets manual page navigation override the initial cursor page', async () => {
+    pdfjs.pages = 5
+    pdfjs.destinations = { __genoffice_print_cursor__: 2 } // page 3
+    await mount({ previewHtml: PREVIEW_HTML, cursorMarkerId: '__genoffice_print_cursor__' })
+    expect(container.querySelector('.md-print-nav')?.textContent).toContain('Page 3 of 5')
+
+    await click(button('›'))
+    expect(container.querySelector('.md-print-nav')?.textContent).toContain('Page 4 of 5')
+
+    await selectValue('select[data-print="printer"]', SYSTEM_DIALOG)
+    await click(radio(en.appPrintPreviewCurrent))
+    await click(button(en.appPrintPreviewPrint))
+    expect(api.printDocument).toHaveBeenLastCalledWith({
+      html: HTML,
+      pages: { from: 4, to: 4 },
+      options: PAPER,
+    })
+  })
+
+  it('falls back to page 1 when the cursor destination is not found', async () => {
+    pdfjs.pages = 5
+    pdfjs.destinations = {}
+    await mount({ previewHtml: PREVIEW_HTML, cursorMarkerId: '__genoffice_print_cursor__' })
+    expect(container.querySelector('.md-print-nav')?.textContent).toContain('Page 1 of 5')
   })
 })
 

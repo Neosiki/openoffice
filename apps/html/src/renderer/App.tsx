@@ -136,6 +136,7 @@ import { adoptImageRewrites } from './document/image-rewrites'
 import { deriveAutoFileName, deriveNameFromPrompt, derivePageTitleName } from './document/auto-name'
 import { runGuardedPrint } from './print-guard'
 import { HtmlPrintDialog } from './PrintDialog'
+import { buildHtmlCursorProbe } from './print-cursor'
 import { startRecoveryCopies } from './recovery-copy'
 import type { ExportFormat, SaveMode } from '../shared/ipc'
 
@@ -1861,6 +1862,17 @@ export default function App() {
     flushPending()
     return serializeDocText({ text: textRef.current, envelope: envelopeRef.current })
   }, [flushPending])
+  const printCursorProbe = useCallback(() => {
+    flushPending()
+    const raw = textRef.current
+    const cursorPos = editorRef.current?.getSelection()?.from ?? null
+    const probe = buildHtmlCursorProbe(raw, getMap(), selectedSidRef.current, cursorPos)
+    if (!probe) return null
+    return {
+      cursorHtml: serializeDocText({ text: probe.cursorHtml, envelope: envelopeRef.current }),
+      cursorMarkerId: probe.cursorMarkerId,
+    }
+  }, [flushPending, getMap])
   const runQuickPrint = useCallback(
     async (printerLabel: string) => {
       if (statusRef.current !== 'ready' || printingRef.current) return
@@ -2685,6 +2697,8 @@ export default function App() {
         <HtmlPrintDialog
           api={window.htmlApi}
           documentText={printDocumentText}
+          cursorProbe={printCursorProbe}
+          fallbackPage={device === 'paper' ? paperPage + 1 : undefined}
           suggestedName={printSuggestedName}
           initialDestination={printDialogState?.initialDestination}
           onPlainPrint={() => void runPrint()}

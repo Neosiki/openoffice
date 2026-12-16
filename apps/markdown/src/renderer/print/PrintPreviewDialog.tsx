@@ -40,6 +40,7 @@ import {
   type MarkdownPaperSize,
 } from '../../shared/print-options'
 import type { MarkdownPrintLayoutJob } from '../../shared/ipc'
+import { findPdfDestinationPage, resolvePreviewPage } from './print-cursor-page'
 
 /** The page range the dialog asks the printer for. */
 type RangeMode = 'all' | 'current' | 'custom' | 'selection'
@@ -48,6 +49,10 @@ type RangeMode = 'all' | 'current' | 'custom' | 'selection'
 export interface PrintPreviewContent {
   /** the self-contained print HTML; the same document the PDF export writes */
   html: string
+  /** preview-only copy with a hidden named destination at the cursor, never printed */
+  previewHtml?: string | null
+  /** named destination id placed inside `previewHtml` for initial page lookup */
+  cursorMarkerId?: string | null
   /** the same print HTML of only the selection; null without a selection */
   selectionHtml: string | null
   /** the document's name, offered when the arranged result is saved */
@@ -92,6 +97,8 @@ function plannedFaceSizes(
  */
 export function PrintPreviewDialog({
   html,
+  previewHtml = null,
+  cursorMarkerId = null,
   selectionHtml = null,
   title,
   initialDestination,
@@ -131,8 +138,18 @@ export function PrintPreviewDialog({
   const printingRef = useRef(false)
   const layoutRunningRef = useRef(false)
   const mountedRef = useRef(true)
+  /** Once resolved on initial open, or once the reader turns a page, their page wins. */
+  const initialPageResolvedRef = useRef(false)
+  const userNavigatedRef = useRef(false)
+  const navigatePage = useCallback((update: (current: number) => number) => {
+    userNavigatedRef.current = true
+    setPage(update)
+  }, [])
   // the "Selection" range prints the selection's own document, paginated from page 1
-  const printHtml = rangeMode === 'selection' && selectionHtml !== null ? selectionHtml : html
+  const isSelectionPreview = rangeMode === 'selection' && selectionHtml !== null
+  const printHtml = isSelectionPreview ? selectionHtml : html
+  // preview rendering may carry a hidden cursor anchor; actual printing always uses `printHtml`
+  const previewSourceHtml = isSelectionPreview ? selectionHtml : (previewHtml ?? html)
 
   useEffect(() => {
     let alive = true
@@ -143,7 +160,7 @@ export function PrintPreviewDialog({
     void (async () => {
       try {
         const result = await window.markdownApi.renderPrintPreview({
-          html: printHtml,
+          html: previewSourceHtml,
           options: { ...MARKDOWN_PRINT_OPTIONS, pageSize: paper, landscape },
         })
         if (!alive) return
@@ -159,14 +176,22 @@ export function PrintPreviewDialog({
         const pdf = await getDocument({ data: result.pdf }).promise
         // every page has the dialog's paper: the first one sizes the layout diagram
         const first = pdf.numPages > 0 ? (await pdf.getPage(1)).getViewport({ scale: 1 }) : null
+        const shouldLocateCursor =
+          !initialPageResolvedRef.current && !isSelectionPreview && !!cursorMarkerId
+        const initialCursorPage = shouldLocateCursor
+          ? await findPdfDestinationPage(pdf, cursorMarkerId)
+          : null
         if (!alive) {
           void pdf.loadingTask.destroy()
           return
         }
+        if (shouldLocateCursor) initialPageResolvedRef.current = true
         setJobPageSize(first ? { widthPt: first.width, heightPt: first.height } : null)
         setDoc(pdf)
         setPageCount(pdf.numPages)
-        setPage((current) => Math.min(Math.max(current, 1), Math.max(pdf.numPages, 1)))
+        setPage((current) =>
+          resolvePreviewPage(current, pdf.numPages, initialCursorPage, userNavigatedRef.current),
+        )
       } catch (cause) {
         if (alive) {
           setDoc(null)
@@ -179,7 +204,7 @@ export function PrintPreviewDialog({
     return () => {
       alive = false
     }
-  }, [printHtml, paper, landscape])
+  }, [previewSourceHtml, isSelectionPreview, paper, landscape, cursorMarkerId])
 
   useEffect(
     () => () => {
@@ -473,10 +498,10 @@ export function PrintPreviewDialog({
       if (target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) return
       if (event.key === 'PageUp' || event.key === 'ArrowLeft') {
         event.preventDefault()
-        setPage((current) => Math.max(1, current - 1))
+        if (pageCount > 0) navigatePage((current) => Math.max(1, current - 1))
       } else if (event.key === 'PageDown' || event.key === 'ArrowRight') {
         event.preventDefault()
-        setPage((current) => Math.min(Math.max(pageCount, 1), current + 1))
+        if (pageCount > 0) navigatePage((current) => Math.min(Math.max(pageCount, 1), current + 1))
       } else if (event.ctrlKey && isShortcutLetter(event, 'p')) {
         event.preventDefault()
         void print()
@@ -544,7 +569,7 @@ export function PrintPreviewDialog({
                 type="button"
                 className="md-print-button"
                 disabled={page <= 1}
-                onClick={() => setPage((current) => Math.max(1, current - 1))}
+                onClick={() => navigatePage((current) => Math.max(1, current - 1))}
               >
                 ‹
               </button>
@@ -553,7 +578,9 @@ export function PrintPreviewDialog({
                 type="button"
                 className="md-print-button"
                 disabled={pageCount === 0 || page >= pageCount}
-                onClick={() => setPage((current) => Math.min(Math.max(pageCount, 1), current + 1))}
+                onClick={() =>
+                  navigatePage((current) => Math.min(Math.max(pageCount, 1), current + 1))
+                }
               >
                 ›
               </button>
