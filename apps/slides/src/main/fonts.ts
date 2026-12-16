@@ -1442,6 +1442,14 @@ export interface PrivateFontFaceInfo {
   italic: boolean
   /** CSS font-weight descriptor overriding the bold flag's 700/400 (a variable face's range) */
   weight?: string
+  /** Which file face the id serves now: an id keeps its name when the family moves to another
+   *  file (deck subset -> installed full font), and the renderer must swap its FontFace then */
+  src: string
+}
+
+/** Short opaque name of one face of one file (ground-truth widths and FontFaces follow it). */
+export function faceToken(path: string, offset: number): string {
+  return createHash('sha1').update(`${path}#${offset}`).digest('hex').slice(0, 16)
 }
 
 /** id -> file location of private faces referenced by layouts so far (grows as decks open). */
@@ -1457,6 +1465,7 @@ export function listPrivateFontFaces(): PrivateFontFaceInfo[] {
     bold: f.bold,
     italic: f.italic,
     ...templateWeightRange(f.path),
+    src: faceToken(f.path, f.offset),
   }))
 }
 
@@ -1512,6 +1521,7 @@ export function createSystemFontMetrics(): FontMetricsProvider {
         family: string
         substituted?: boolean
         gtruth?: boolean
+        face?: string
         path: string
         offset: number
       }
@@ -1525,6 +1535,7 @@ export function createSystemFontMetrics(): FontMetricsProvider {
         family: string
         substituted?: boolean
         gtruth?: boolean
+        face?: string
         path: string
         offset: number
       }
@@ -1540,6 +1551,8 @@ export function createSystemFontMetrics(): FontMetricsProvider {
           /** Measure via renderer ground truth: private faces (FontFace registration may
            *  land on a sibling style file) and variable fonts (instancing drift) */
           gtruth?: boolean
+          /** faceToken of path/offset: ground-truth widths belong to this face only */
+          face?: string
           path: string
           offset: number
         }
@@ -1681,7 +1694,9 @@ export function createSystemFontMetrics(): FontMetricsProvider {
       entry = {
         font,
         family: raw.family,
-        ...(registry.isPrivate(raw.path) || isVariableFont(raw.font) ? { gtruth: true } : {}),
+        ...(registry.isPrivate(raw.path) || isVariableFont(raw.font)
+          ? { gtruth: true, face: faceToken(raw.path, raw.offset) }
+          : {}),
         path: raw.path,
         offset: raw.offset,
         ...(raw.substituted ? { substituted: true } : {}),
@@ -1760,7 +1775,7 @@ export function createSystemFontMetrics(): FontMetricsProvider {
       const fb = scriptFallbackFor(text, e, style)
       if (fb) return provider.measure(text, withFallback(style, fb))
       if (e?.gtruth) {
-        const gt = gtMeasure(text, e.family, style.fontSizePx, style.bold, style.italic)
+        const gt = gtMeasure(text, e.family, style.fontSizePx, style.bold, style.italic, e.face)
         if (gt != null) return gt
       }
       return inner.measure(text, style)

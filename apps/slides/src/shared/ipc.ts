@@ -1380,7 +1380,15 @@ export interface SlidesApi {
   /** Office-private faces referenced by layouts so far; the renderer registers them as FontFaces
    *  (files invisible to Chromium — DFonts/cloud fonts), so drawing uses the measuring font. */
   privateFontFaces: () => Promise<
-    Array<{ id: string; family: string; bold: boolean; italic: boolean; weight?: string }>
+    Array<{
+      id: string
+      family: string
+      bold: boolean
+      italic: boolean
+      weight?: string
+      /** the file face the id serves now; changes when an installed font replaces a deck subset */
+      src: string
+    }>
   >
   /** Single-face sfnt bytes for one private face (null = gone/unreadable) */
   privateFontData: (id: string) => Promise<ArrayBuffer | null>
