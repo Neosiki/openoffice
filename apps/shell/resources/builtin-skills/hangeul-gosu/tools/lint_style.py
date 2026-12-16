@@ -19,6 +19,16 @@ if src.endswith('.hwpx'):
     text = utf8io.run([sys.executable, os.path.join(here, 'dumptext.py'), src]).stdout
 else:
     text = open(src, encoding='utf8').read()
+# 옮겨 실은 시·지문(엔진이 <문서>.heads.json 'quoted'에 적어 둔 줄)은 원문이라 문장 점검에서 뺀다
+quoted = []
+if src.endswith('.hwpx') and os.path.exists(src + '.heads.json'):
+    try:
+        quoted = sorted({q for q in json.load(open(src + '.heads.json', encoding='utf8')).get('quoted', []) if len(q) >= 2}, key=len, reverse=True)
+    except (ValueError, OSError):
+        quoted = []
+if quoted:
+    for q in quoted:
+        text = text.replace(q, ' ')
 paras = [p for p in text.split('\n') if p.strip()]
 def show(p, m):
     a, b = max(0, m.start() - 16), min(len(p), m.end() + 16)
@@ -71,5 +81,7 @@ for p in paras:
     if p.lstrip().startswith('▦'): continue
     for s in re.split(r'(?<=다)\. ', p):
         if len(s) > rules.get('sentence_max', 120): print(f'  {len(s)}자: {s[:46]}…'); nl += 1
+if quoted:
+    print(f'(옮겨 실은 시·지문 {len(quoted)}줄은 원문이라 문장 점검에서 뺐다)')
 print(f'\n반드시 고침 {nb} · 살펴봄 {nw} · 용어 흔들림 {nt} · 끝맺음 섞임 {ne} · 긴 문장 {nl}')
 sys.exit(1 if nb else 0)

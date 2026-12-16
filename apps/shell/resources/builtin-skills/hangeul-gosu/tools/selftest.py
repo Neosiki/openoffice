@@ -516,6 +516,10 @@ if 'worksheet' in _sch:
     check('활동지: 쓰는 자리 7개가 위아래 굵은 선 칸', _areas(_sec, _bfs) == 7, str(_areas(_sec, _bfs)))
     _pn = _sec.find('.//hp:pageNum', _NS)
     check('활동지: 머리말과 숫자만 쓴 쪽 번호', _pn is not None and _pn.get('sideChar') == '' and _sec.find('.//hp:header', _NS) is not None)
+_sw = os.path.join(tmp, 'spec_worksheet.hwpx')
+if os.path.exists(_sw):      # 시 원문의 말줄임표(「새로운 길」)는 고칠 대상이 아니다. 엔진이 적어 둔 인용 줄을 빼고 본다
+    o, rc = run(T('lint_style.py'), _sw, T('style_rules.json'), T('no_terms.json'), '--kind', 'letter')
+    check('문장 점검: 옮겨 실은 시(원문의 말줄임표)는 빼고 본다', '옮겨 실은 시·지문' in o and '반드시 고침 0' in o, o[-300:])
 # 새 견본 설계서: 사고 도식·생각 틀 활동지, 긴 지문 형성평가지
 for name in ('worksheet_organizers', 'worksheet_routines', 'formative_passage', 'formative'):
     out = os.path.join(tmp, f'spec_{name}.hwpx')

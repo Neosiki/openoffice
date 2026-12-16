@@ -20,11 +20,11 @@
 - 있는 문서 고치기: python3 tools/fill_form.py 원본.hwpx 결과.hwpx --replace "전" "후" 뒤 python3 tools/difftext.py 원본.hwpx 결과.hwpx 로 바뀐 곳만 확인한다.
 - 예시 문서 모양으로 새로 쓰기: python3 tools/like.py 예시.hwpx --show 로 문단 종류를 보고, 한 줄 한 문단의 내용 파일(# 제목, > 날짜 줄, Ⅰ., □, ㅇ, -, | 표 |, 붙임)을 써서 python3 tools/like.py 예시.hwpx 내용.txt 결과.hwpx.
 - 점검만 해 달라면 python3 tools/check_all.py 문서.hwpx --no-render 결과를 목록으로 주고 고치지 않는다.
-- 문서 갈래는 사용자가 쓴 말로 정하고 같은 갈래의 견본을 쓴다(계획서 make_plan·make_paged, 결과 보고서 make_report, 기관 보고서 make_memo, 개조식 보고서 make_report_box·make_report_band, 공문 make_official, 안내문·가정통신문 make_letter, 소식지 make_news, 행사 안내·안내 책자 make_guide, 활동지 make_worksheet, 형성평가지 make_formative).
+- 문서 갈래는 사용자가 쓴 말로 정하고 같은 갈래의 견본을 쓴다(계획서 make_plan·make_paged, 결과 보고서 make_report, 기관 보고서 make_memo, 개조식 보고서 make_report_box·make_report_band, 공문 make_official, 안내문·가정통신문 make_letter, 소식지 make_news, 행사 안내·안내 책자 make_guide, 활동지 spec_worksheet*.json, 형성평가지 spec_formative*.json).
 - 사용자가 표지·차례·그림 없이, 쪽수, 목차, 글꼴, 일하는 순서(구성안 먼저 등)를 정했으면 그대로 따른다. 쪽을 채우려고 주지 않은 내용을 더하지 않는다.
 
 새로 만들기
-- 같은 갈래의 견본을 복사해 내용만 바꾼다(빈 손으로 짜지 않는다): samples/make_plan.py(계획서), make_paged.py(짧은 계획서), make_report.py(결과 보고서), make_memo.py(기관 보고서), make_report_box.py·make_report_band.py(개조식 보고서), make_official.py(공문), make_news.py(소식지), make_letter.py(한 쪽 안내문·가정통신문), make_guide.py(행사 안내·안내 책자), make_worksheet.py(활동지), make_formative.py(형성평가지).
+- 같은 갈래의 견본을 복사해 내용만 바꾼다(빈 손으로 짜지 않는다): samples/make_plan.py(계획서), make_paged.py(짧은 계획서), make_report.py(결과 보고서), make_memo.py(기관 보고서), make_report_box.py·make_report_band.py(개조식 보고서), make_official.py(공문), make_news.py(소식지), make_letter.py(한 쪽 안내문·가정통신문), make_guide.py(행사 안내·안내 책자), 활동지·형성평가지는 설계서 samples/spec_worksheet.json(쓰는 표)·spec_worksheet_organizers.json(사고 도식)·spec_worksheet_routines.json(생각 틀), spec_formative.json(과학)·spec_formative_passage.json(긴 지문 국어)을 복사해 tools/build.py로 짓는다.
   견본 맨 위의 fit_state·tight_state·toc_state 인자는 지운다(견본 내용에 맞춘 값이다).
 - 코드 없이 만들고 싶으면 docs/spec.md 꼴의 JSON을 쓰고 python3 tools/build.py spec.json out.hwpx --check.
 - 숫자·서지·인명은 사용자가 준 자료의 것만 쓴다. 없으면 b.unsure('○○')나 b.unsure('출처 확인')으로 빨갛게 남긴다. 지어내지 않는다.

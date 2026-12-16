@@ -25,19 +25,20 @@ python3 tools/selftest.py              # 자체 시험
 1. 받은 양식에 채우기: 양식 파일(.hwpx·.hwp)이 있으면 그 파일을 채운 것이 결과물이다. `python3 tools/fill_form.py 양식 --map` → data.json(cells·below·after·rows·total·drop_guides) → `python3 tools/fill_form.py 양식 결과.hwpx data.json`(.hwp는 HWPX로 바꿔 채움). 양식이 HWP라서, 칸이 모자라서, 더 보기 좋게 하려고 새로 짜지 않는다.
 2. 있는 문서 고치기: `python3 tools/fill_form.py 원본.hwpx 결과.hwpx --replace 전 후` → `python3 tools/difftext.py 원본.hwpx 결과.hwpx`. 고칠 곳 밖은 건드리지 않는다.
 3. 예시 모양 따르기: `python3 tools/like.py 예시.hwpx --show` → 내용 파일(`# 제목`, `> 날짜 줄`, `Ⅰ.`, `□`, `ㅇ`, `-`, `| 표 |`, `붙임`) → `python3 tools/like.py 예시.hwpx 내용.txt 결과.hwpx`.
-4. 자료로 새 문서 / 5. 새로 만들기: SKILL.md '작업 순서'와 `docs/engine.md`. 갈래는 사용자가 쓴 말로 정하고 같은 갈래의 견본을 쓴다(계획서 `make_plan.py`·`make_paged.py`, 결과 보고서 `make_report.py`, 기관 보고서 `make_memo.py`, 개조식 보고서 `make_report_box.py`·`make_report_band.py`, 공문 `make_official.py`, 안내문·가정통신문 `make_letter.py`, 소식지 `make_news.py`, 행사 안내 `make_guide.py`, 활동지 `make_worksheet.py`, 형성평가지 `make_formative.py`).
+4. 자료로 새 문서 / 5. 새로 만들기: SKILL.md '작업 순서'와 `docs/engine.md`. 갈래는 사용자가 쓴 말로 정하고 같은 갈래의 견본을 쓴다(계획서 `make_plan.py`·`make_paged.py`, 결과 보고서 `make_report.py`, 기관 보고서 `make_memo.py`, 개조식 보고서 `make_report_box.py`·`make_report_band.py`, 공문 `make_official.py`, 안내문·가정통신문 `make_letter.py`, 소식지 `make_news.py`, 행사 안내 `make_guide.py`, 활동지 설계서 `spec_worksheet.json`·`spec_worksheet_organizers.json`·`spec_worksheet_routines.json`, 형성평가지 설계서 `spec_formative.json`·`spec_formative_passage.json`. 설계서는 `tools/build.py`로 짓는다).
 6. 점검만: `python3 tools/check_all.py 문서.hwpx --no-render` 결과를 목록으로 준다. 고쳐 달라고 할 때만 2로.
 
 - '구성안 먼저', '초안만'처럼 순서를 정했으면 그 단계에서 멈춘다. '표지·그림 없이', '표 하나만'이면 그대로(`preset='plain'`은 장·절 제목이 표가 아닌 문단).
 - 쪽을 채우려고 사용자가 주지 않은 내용이나 절을 더하지 않는다. 공문·한 장 안내는 쪽 아래가 비어도 된다.
 - 넣으라고 준 완성 문장·기호는 그대로 넣고, 고칠 만한 것은 제안 목록으로만 알린다.
 - 1·2·6은 쪽 그림 한 번으로 충분하다(쪽 채움·그림 생성·웹 검색을 하지 않는다).
-- 렌더러가 없으면(Claude 앱, ChatGPT 등) 쪽은 `b.page(n)`으로만 나누고 `python3 tools/flowfit.py build.py out.hwpx`로 많이 빈 쪽과 꽉 차 넘칠 수 있는 쪽 뒤의 쪽 나눔을 푼다. check_all의 '많이 빔'은 고칠 것이다.
+- 새 문서(4·5)를 만들기 전에 `python3 install.py --check-renderer`로 쪽 채움 렌더러를 본다(아무것도 깔지 않는다). '있음'(`GOSU_RENDER_CMD`, 또는 rhwp.js)이면 그대로 쓰고 다시 준비하지 않는다. '없음'이고 셸과 인터넷이 있으면 한 번 준비한다: 맥·리눅스는 `bash tools/setup_renderer.sh`, 윈도는 `python tools/setup_renderer.py`(실패하면 다시 붙들지 않는다). 준비를 마쳤다고 알릴 때 렌더러까지 했는지 함께 말한다.
+- 렌더러를 쓸 수 없으면(인터넷이 막힌 ChatGPT, 준비 실패) 쪽은 `b.page(n)`으로만 나누고 `python3 tools/flowfit.py build.py out.hwpx`로 많이 빈 쪽과 꽉 차 넘칠 수 있는 쪽 뒤의 쪽 나눔을 푼다. check_all의 '많이 빔'은 고칠 것이다.
 
 ## 문서를 만드는 세 가지 길
 
 1. **파이썬**(쪽 채움까지 가장 정밀): 같은 갈래의 견본을 복사해 내용만 바꾼다.
-   `samples/make_memo.py`(기관 내부 보고서), `make_report_box.py`·`make_report_band.py`(표지 없는 개조식 보고서), `make_official.py`(공문 기안문), `make_diagrams.py`(과제 색 도식 모음: 시청 사업 계획, 표지 + 6쪽), `make_themes.py`(주제 색 32가지), `make_fonts.py`(글꼴 짝 13가지), `make_plan.py`(공모 계획서), `make_report.py`(결과 보고서), `make_news.py`(소식지), `make_letter.py`(한 쪽 안내문·가정통신문), `make_guide.py`(행사 안내·안내 책자), `make_worksheet.py`(활동지·학습지), `make_formative.py`(형성평가지와 정답 쪽).
+   `samples/make_memo.py`(기관 내부 보고서), `make_report_box.py`·`make_report_band.py`(표지 없는 개조식 보고서), `make_official.py`(공문 기안문), `make_diagrams.py`(과제 색 도식 모음: 시청 사업 계획, 표지 + 6쪽), `make_themes.py`(주제 색 32가지), `make_fonts.py`(글꼴 짝 13가지), `make_plan.py`(공모 계획서), `make_report.py`(결과 보고서), `make_news.py`(소식지), `make_letter.py`(한 쪽 안내문·가정통신문), `make_guide.py`(행사 안내·안내 책자), `make_worksheet.py`(활동지·학습지), `make_formative.py`(형성평가지와 정답 쪽). 활동지·형성평가지는 설계서 견본(`spec_worksheet*.json`: 쓰는 표·사고 도식·생각 틀, `spec_formative*.json`: 과학·긴 지문 국어)이 새 부품을 모두 보여 준다.
 2. **JSON 설계서**(코드 없이): [`docs/spec.md`](docs/spec.md) 꼴로 쓰고 `python3 tools/build.py spec.json out.hwpx --check`.
 3. **MCP 도구**: `python3 tools/mcp_server.py`를 MCP 서버로 등록하면 도구 12개(`get_guide`, `list_parts`, `read_source`, `build_document`, `check_document`, `image_prompts`, `fetch_images`, `render_pages`, `map_form`, `fill_form`, `fix_text`, `like_reference`)를 부른다([`docs/ai-platforms.md`](docs/ai-platforms.md)).
 
