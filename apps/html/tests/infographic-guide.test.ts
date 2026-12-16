@@ -36,7 +36,7 @@ const access: HtmlDocAccess = {
   replaceAll: () => undefined,
 }
 
-const chat = createDocumentSkill(access).systemPrompt
+const chat = createDocumentSkill(access, undefined, { infographics: true }).systemPrompt
 
 /** Scripted transport: replays one fixed reply as text deltas. */
 function fixedReply(text: string): AgentTransport {
@@ -198,7 +198,7 @@ describe('when a diagram applies', () => {
       '',
     ).system
     expect(design).toMatch(/only where the confirmed brief names one/i)
-    expect(content).toMatch(/only where the plan or the user's request asks for one/i)
+    expect(content).toMatch(/only where the plan names one \("Infographic: <kind>/i)
     for (const system of [design, content]) expect(system).toMatch(/add none of your own/i)
   })
 

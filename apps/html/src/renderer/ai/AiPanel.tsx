@@ -637,6 +637,8 @@ export const AiPanel = memo(function AiPanel({
   /** the transcript as rendered last, for tools that run inside the loop */
   const chatNowRef = useRef(chat)
   chatNowRef.current = chat
+  /** the document when this conversation's first run started: diagram evidence comes from text it already had */
+  const conversationStartRef = useRef<string | null>(null)
   const [prompt, setPrompt] = useState('')
   const inlineQuestions = useAiInlineQuestions()
   const [qualityFindings, setQualityFindings] = useState<QualityFinding[]>([])
@@ -1381,8 +1383,10 @@ export const AiPanel = memo(function AiPanel({
                   setActivePartial({ lines: 0, sample: count })
                 }),
               ),
+            getConversationStart: () => conversationStartRef.current,
           },
           () => imageGenAvailableRef.current,
+          { infographics: true },
         ),
         createSearchSkill(),
         createFilesSkill(availableAttachments),
@@ -1762,6 +1766,7 @@ export const AiPanel = memo(function AiPanel({
     runMutatedRef.current = false
     runChangeLinesRef.current = []
     runSnapshotRef.current = null
+    conversationStartRef.current ??= depsRef.current.access.getText()
     // the marks show what the last run changed: a new run starts with none
     depsRef.current.clearHighlights()
     depsRef.current.onPrompt(displayText ?? instruction)
@@ -1978,6 +1983,7 @@ export const AiPanel = memo(function AiPanel({
     // the cards go with the chat, and the snapshots and marks with them
     setSnapshots([])
     runSnapshotRef.current = null
+    conversationStartRef.current = null
     depsRef.current.clearHighlights()
     attachmentsRef.current = []
     setAttachments([])
@@ -1996,6 +2002,7 @@ export const AiPanel = memo(function AiPanel({
     // a conversation on screen gives way; an empty panel keeps what its composer holds
     if (busy || chat.length > 0) resetConversation()
     else loopRef.current?.reset()
+    conversationStartRef.current = null
     // another chat opens: no MCP choices of the one before (user MCP spec 7.6)
     windowMcpState()?.newConversation()
     setProjectNotices([])

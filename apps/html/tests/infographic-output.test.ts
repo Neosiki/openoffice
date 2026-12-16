@@ -132,7 +132,7 @@ async function write(scenario: FixtureScenario): Promise<Written> {
       return true
     },
   })
-  const core = createHtmlSkillCore(doc.access)
+  const core = createHtmlSkillCore(doc.access, { infographics: true })
   core.buildContext()
   for (const step of scenario.writes) {
     let result
@@ -622,7 +622,7 @@ describe('a refused write on a finished fixture', () => {
     const doc = fakeAccess(before, {
       getInfographicSources: () => conversationInfographicSources([scenario.user], messages, 'en'),
     })
-    const core = createHtmlSkillCore(doc.access)
+    const core = createHtmlSkillCore(doc.access, { infographics: true })
     core.buildContext()
     const r = await core.executeTool(
       call('apply_ops', {
@@ -649,7 +649,7 @@ describe('a refused write on a finished fixture', () => {
       getInfographicSources: () => conversationInfographicSources([scenario.user], messages, 'en'),
       confirmSampleInfographics: async () => false,
     })
-    const core = createHtmlSkillCore(doc.access)
+    const core = createHtmlSkillCore(doc.access, { infographics: true })
     core.buildContext()
     const at = '<h2>Visits by region</h2>'
     const declined = await core.executeTool(
@@ -691,7 +691,7 @@ describe('editing a reopened fixture', () => {
     const doc = fakeAccess(saved, {
       getInfographicSources: () => conversationInfographicSources([scenario.user], messages, 'en'),
     })
-    const core = createHtmlSkillCore(doc.access)
+    const core = createHtmlSkillCore(doc.access, { infographics: true })
     core.buildContext()
     const figures = doc.access.getMap().elements.filter((e) => e.tag === 'figure')
     const before = figures.map((e) => saved.slice(e.range[0], e.range[1]))

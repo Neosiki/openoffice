@@ -10,6 +10,7 @@ import {
   type InfographicKind,
   type InfographicKindSpec,
 } from './catalog'
+import { decimalsOf } from './math'
 import { cleanBlock, cleanLine, comparePeriodKeys, periodOrderKey, sameForm } from './text'
 
 export interface InfographicRow {
@@ -59,6 +60,11 @@ function hasControl(text: string): boolean {
 }
 
 const PERCENT_UNITS: ReadonlySet<string> = new Set(['%', 'percent', 'per cent', '퍼센트', '프로'])
+
+/** Whether a unit means percent, so its values are shares themselves. */
+export function isPercentUnit(unit: string): boolean {
+  return PERCENT_UNITS.has(sameForm(unit))
+}
 const TOTAL_LABELS: ReadonlySet<string> = new Set([
   'total',
   'sum',
@@ -416,11 +422,6 @@ function lineProblems(rows: InfographicRow[], add: Add): void {
   })
 }
 
-function decimalsOf(value: number): number {
-  const match = /\.(\d+)$/.exec(String(Math.abs(value)))
-  return match ? match[1]!.length : 0
-}
-
 function donutProblems(rows: InfographicRow[], add: Add): void {
   sameUnitProblems(rows, add)
   samePeriodProblems(rows, add, ' A donut shows one whole at one time.')
@@ -444,7 +445,7 @@ function donutProblems(rows: InfographicRow[], add: Add): void {
     add(null, 'The total of the parts must be positive.')
     return
   }
-  if (rows[0] && PERCENT_UNITS.has(sameForm(rows[0].unit))) {
+  if (rows[0] && isPercentUnit(rows[0].unit)) {
     // Published shares are rounded: allow half a unit of the last decimal per part.
     const decimals = Math.max(...numbers.map(decimalsOf))
     const tolerance = numbers.length * 0.5 * 10 ** -decimals + 1e-9

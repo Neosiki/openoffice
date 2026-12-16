@@ -6,6 +6,7 @@ import { compileOps, type HtmlOp } from '../src/renderer/document/ops'
 import { applyPatches } from '../src/renderer/document/patch'
 import { buildProjection } from '../src/renderer/ai/redact'
 import { createHtmlSkillCore, type HtmlDocAccess } from '../src/renderer/ai/tools'
+import { createDocumentSkill } from '../src/renderer/ai/html-skill'
 import { infographicMarker, INFOGRAPHIC_MARKER_ATTR } from '../src/renderer/ai/infographic-guide'
 import {
   briefDiagramCount,
@@ -77,6 +78,9 @@ const TOO_LONG: InfographicRequest = {
 }
 
 const marker = (request: InfographicRequest) => infographicMarker(request)
+
+/** the PC HTML AI: the infographic feature is on */
+const ON = { infographics: true } as const
 
 const DOC = `<!doctype html>
 <html lang="en">
@@ -234,8 +238,9 @@ describe('infographic markers: finding and material', () => {
     const sources = conversationInfographicSources(['typed text'], messages, 'en')
     expect(sources.map((s) => s.name)).toEqual([
       '',
-      'Release guide',
-      'Unrelated page',
+      // a search result is named by its title and address, both as text
+      'Release guide (https://example.org/release)',
+      'Unrelated page (https://example.org/other)',
       'report.pdf',
       'City stats',
     ])
@@ -274,7 +279,7 @@ describe('infographic markers: finding and material', () => {
 describe('apply_ops with infographic markers', () => {
   it('turns markers into figures in one atomic edit, keeping the rest of the page byte for byte', async () => {
     const doc = fakeAccess(DOC)
-    const core = createHtmlSkillCore(doc.access)
+    const core = createHtmlSkillCore(doc.access, ON)
     core.buildContext()
     const applyOps = vi.spyOn(doc.access, 'applyOps')
     const h1 = sidOf(doc.access, 'h1')
@@ -311,7 +316,7 @@ describe('apply_ops with infographic markers', () => {
 
   it('leaves an ordinary batch alone and answers synchronously', () => {
     const doc = fakeAccess(DOC)
-    const core = createHtmlSkillCore(doc.access)
+    const core = createHtmlSkillCore(doc.access, ON)
     core.buildContext()
     const r = core.executeTool(
       call('apply_ops', {
@@ -330,7 +335,7 @@ describe('apply_ops with infographic markers', () => {
     ['cut off', marker(STEPS).slice(0, 60)],
   ])('refuses a %s marker and changes nothing', async (_name, html) => {
     const doc = fakeAccess(DOC)
-    const core = createHtmlSkillCore(doc.access)
+    const core = createHtmlSkillCore(doc.access, ON)
     core.buildContext()
     const r = await core.executeTool(
       call('apply_ops', {
@@ -345,7 +350,7 @@ describe('apply_ops with infographic markers', () => {
 
   it('refuses a marker typed into a text or attribute field', async () => {
     const doc = fakeAccess(DOC)
-    const core = createHtmlSkillCore(doc.access)
+    const core = createHtmlSkillCore(doc.access, ON)
     core.buildContext()
     const r = await core.executeTool(
       call('apply_ops', {
@@ -359,7 +364,7 @@ describe('apply_ops with infographic markers', () => {
 
   it('refuses the whole batch when one of several markers fails the check', async () => {
     const doc = fakeAccess(DOC)
-    const core = createHtmlSkillCore(doc.access)
+    const core = createHtmlSkillCore(doc.access, ON)
     core.buildContext()
     const r = await core.executeTool(
       call('apply_ops', {
@@ -392,7 +397,7 @@ describe('apply_ops with infographic markers', () => {
   it('asks for a split instead of writing a diagram that does not fit, without asking about example data', async () => {
     const confirm = vi.fn(async () => true)
     const doc = fakeAccess(DOC, { confirmSampleInfographics: confirm })
-    const core = createHtmlSkillCore(doc.access)
+    const core = createHtmlSkillCore(doc.access, ON)
     core.buildContext()
     const r = await core.executeTool(
       call('apply_ops', {
@@ -415,7 +420,7 @@ describe('apply_ops with infographic markers', () => {
 
   it('writes example data only after the person agrees, and says so in the figure', async () => {
     const declined = fakeAccess(DOC, { confirmSampleInfographics: async () => false })
-    let core = createHtmlSkillCore(declined.access)
+    let core = createHtmlSkillCore(declined.access, ON)
     core.buildContext()
     const ops = (access: HtmlDocAccess) => ({
       ops: [
@@ -429,14 +434,14 @@ describe('apply_ops with infographic markers', () => {
 
     // no way to ask (no card) is a refusal, never a silent yes
     const unasked = fakeAccess(DOC, { confirmSampleInfographics: undefined })
-    core = createHtmlSkillCore(unasked.access)
+    core = createHtmlSkillCore(unasked.access, ON)
     core.buildContext()
     expect((await core.executeTool(call('apply_ops', ops(unasked.access)))).isError).toBe(true)
     expect(unasked.text).toBe(DOC)
 
     const confirm = vi.fn(async () => true)
     const allowed = fakeAccess(DOC, { confirmSampleInfographics: confirm })
-    core = createHtmlSkillCore(allowed.access)
+    core = createHtmlSkillCore(allowed.access, ON)
     core.buildContext()
     const yes = await core.executeTool(call('apply_ops', ops(allowed.access)))
     expect(yes.isError).toBeFalsy()
@@ -454,7 +459,7 @@ describe('apply_ops with infographic markers', () => {
         return false
       },
     })
-    const core = createHtmlSkillCore(doc.access)
+    const core = createHtmlSkillCore(doc.access, ON)
     core.buildContext()
     const r = await core.executeTool(
       call('apply_ops', {
@@ -476,7 +481,7 @@ describe('apply_ops with infographic markers', () => {
 
   it('does not write over an edit the user made before or during the write', async () => {
     const before = fakeAccess(DOC)
-    let core = createHtmlSkillCore(before.access)
+    let core = createHtmlSkillCore(before.access, ON)
     core.buildContext()
     before.userTypes(DOC.replace('Closing', 'Final'))
     const html = marker(STEPS)
@@ -495,7 +500,7 @@ describe('apply_ops with infographic markers', () => {
         return true
       },
     })
-    core = createHtmlSkillCore(during.access)
+    core = createHtmlSkillCore(during.access, ON)
     core.buildContext()
     const r2 = await core.executeTool(
       call('apply_ops', {
@@ -534,7 +539,7 @@ describe('apply_ops with infographic markers', () => {
       rows: [...table.rows, row({ label: 'West', value: 90, evidence: 'West 90' })],
     }
     const doc = fakeAccess(page, { getInfographicSources: () => [] })
-    const core = createHtmlSkillCore(doc.access)
+    const core = createHtmlSkillCore(doc.access, ON)
     core.buildContext()
     const at = () => sidOf(doc.access, 'table')
 
@@ -561,7 +566,7 @@ describe('apply_ops with infographic markers', () => {
 
   it('after reopening, changes one diagram with replace_element and the change undoes as one step', async () => {
     const first = fakeAccess(DOC)
-    let core = createHtmlSkillCore(first.access)
+    let core = createHtmlSkillCore(first.access, ON)
     core.buildContext()
     await core.executeTool(
       call('apply_ops', {
@@ -586,7 +591,7 @@ describe('apply_ops with infographic markers', () => {
 
     // reopened: plain HTML in a new document access and a new conversation
     const reopened = fakeAccess(saved)
-    core = createHtmlSkillCore(reopened.access)
+    core = createHtmlSkillCore(reopened.access, ON)
     core.buildContext()
     const figures = reopened.access.getMap().elements.filter((e) => e.tag === 'figure')
     const [firstFigure, secondFigure] = figures.map((e) => saved.slice(e.range[0], e.range[1]))
@@ -614,7 +619,7 @@ describe('apply_ops with infographic markers', () => {
 
   it('keeps a figure out of the static quality findings about hardcoded colors', async () => {
     const doc = fakeAccess(DOC)
-    const core = createHtmlSkillCore(doc.access)
+    const core = createHtmlSkillCore(doc.access, ON)
     core.buildContext()
     await core.executeTool(
       call('apply_ops', {
@@ -645,7 +650,7 @@ describe('apply_ops with infographic markers', () => {
 // ── whole pages ─────────────────────────────────────────────────────────────
 
 describe('write_page with infographic markers', () => {
-  const writes = (doc: ReturnType<typeof fakeAccess>) => createHtmlSkillCore(doc.access)
+  const writes = (doc: ReturnType<typeof fakeAccess>) => createHtmlSkillCore(doc.access, ON)
   const modelWrites = { modelWritesPage: () => true }
 
   it('lands the page with figures in one replace', async () => {
@@ -748,7 +753,7 @@ describe('the page writer (plan_page, write_document) with infographic markers',
 
   it('write_document lands the written page with its figures', async () => {
     const doc = fakeAccess('', { writePage: writer(page(marker(SALES))) })
-    const core = createHtmlSkillCore(doc.access)
+    const core = createHtmlSkillCore(doc.access, ON)
     core.buildContext()
     const r = await core.executeTool(call('write_document', { plan: 'A sales memo with a chart' }))
     expect(r.isError).toBeFalsy()
@@ -759,7 +764,7 @@ describe('the page writer (plan_page, write_document) with infographic markers',
 
   it('write_document refuses a page whose diagram fails, and leaves the document as it was', async () => {
     const doc = fakeAccess(DOC, { writePage: writer(page(marker(WRONG_VALUE))) })
-    const core = createHtmlSkillCore(doc.access)
+    const core = createHtmlSkillCore(doc.access, ON)
     core.buildContext()
     const r = await core.executeTool(call('write_document', { plan: 'A sales memo with a chart' }))
     expect(r.isError).toBe(true)
@@ -770,7 +775,7 @@ describe('the page writer (plan_page, write_document) with infographic markers',
 
   it('a stopped writer writes nothing', async () => {
     const doc = fakeAccess(DOC, { writePage: writer(null) })
-    const core = createHtmlSkillCore(doc.access)
+    const core = createHtmlSkillCore(doc.access, ON)
     core.buildContext()
     const r = await core.executeTool(call('write_document', { plan: 'memo' }))
     expect(r.isError).toBe(true)
@@ -792,7 +797,7 @@ describe('the page writer (plan_page, write_document) with infographic markers',
       confirmBrief: async (b) => ({ kind: 'confirmed', brief: b }),
       writePage: async () => ({ ok: true, html }),
     })
-    const core = createHtmlSkillCore(doc.access)
+    const core = createHtmlSkillCore(doc.access, ON)
     core.buildContext()
     const missing = await core.executeTool(call('plan_page', { mode: 'new' }))
     expect(missing.isError).toBe(true)
@@ -805,5 +810,534 @@ describe('the page writer (plan_page, write_document) with infographic markers',
     expect(landed.isError).toBeFalsy()
     expectNoLeak(doc.text)
     expect(doc.text.match(/<figure/g)).toHaveLength(2)
+  })
+})
+
+// ── review fixes ────────────────────────────────────────────────────────────
+
+/** one web_search call and its result, the way the loop records them */
+function searched(id: string, output: string): AgentMessage[] {
+  return [
+    {
+      role: 'assistant',
+      text: '',
+      toolCalls: [{ id, name: 'web_search', input: { query: 'q' } }],
+    },
+    { role: 'tool', results: [{ id, name: 'web_search', output }] },
+  ]
+}
+
+const MARKET_SEARCH = [
+  '1. Market guide',
+  '   https://example.org/market',
+  '   North 10 units and South 20 units this year.',
+].join('\n')
+
+const REGIONS_BAR: InfographicRequest = {
+  kind: 'bar',
+  title: 'Units by region',
+  sample: false,
+  rows: [
+    row({ label: 'North', value: 10, unit: 'units', evidence: 'North 10 units' }),
+    row({ label: 'South', value: 20, unit: 'units', evidence: 'South 20 units' }),
+  ],
+}
+
+/** the same values as a donut, quoting the description lines of a drawn bar */
+const REGIONS_DONUT: InfographicRequest = {
+  kind: 'donut',
+  title: 'Share by region',
+  sample: false,
+  rows: [
+    row({ label: 'North', value: 10, unit: 'units', evidence: 'North: 10 units' }),
+    row({ label: 'South', value: 20, unit: 'units', evidence: 'South: 20 units' }),
+  ],
+}
+
+const figureSids = (access: HtmlDocAccess) =>
+  access
+    .getMap()
+    .elements.filter((e) => e.tag === 'figure')
+    .map((e) => e.sid)
+
+const sourceLines = (html: string) =>
+  [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('figure > p')]
+    .map((p) => p.textContent ?? '')
+    .filter((text) => text.startsWith('Source: '))
+
+describe('example diagrams are never evidence', () => {
+  it('refuses a real diagram whose values only an allowed example diagram states', async () => {
+    const first = fakeAccess(DOC, {
+      getInfographicSources: () => [],
+      confirmSampleInfographics: async () => true,
+    })
+    let core = createHtmlSkillCore(first.access, ON)
+    core.buildContext()
+    const drawn = await core.executeTool(
+      call('apply_ops', {
+        ops: [
+          {
+            op: 'insert_html',
+            sid: sidOf(first.access, 'h1'),
+            position: 'after',
+            html: marker(SAMPLE),
+          },
+        ],
+      }),
+    )
+    expect(drawn.isError).toBeFalsy()
+    expect(first.text).toContain(infographicPhrases('en').sample)
+
+    const real = (evidence: (label: string, value: number) => string): InfographicRequest => ({
+      ...REGIONS_DONUT,
+      rows: REGIONS_DONUT.rows.map((r) => ({ ...r, evidence: evidence(r.label, r.value!) })),
+    })
+    // the same conversation, and the page reopened in a new one
+    const reopened = fakeAccess(first.text, { getInfographicSources: () => [] })
+    for (const doc of [first, reopened]) {
+      core = createHtmlSkillCore(doc.access, ON)
+      core.buildContext()
+      for (const request of [
+        real((label, value) => `${label} ${value} units`),
+        real((label, value) => `${label}: ${value} units`),
+      ]) {
+        const before = doc.text
+        const r = await core.executeTool(
+          call('apply_ops', {
+            ops: [
+              {
+                op: 'insert_html',
+                sid: sidOf(doc.access, 'h1'),
+                position: 'after',
+                html: marker(request),
+              },
+            ],
+          }),
+        )
+        expect(r.isError, r.output).toBe(true)
+        expect(r.output).toContain('not found in any material')
+        expect(doc.text).toBe(before)
+      }
+    }
+  })
+
+  it('still reads the rest of the page around an example diagram', async () => {
+    const doc = fakeAccess(DOC, {
+      getInfographicSources: () => [],
+      confirmSampleInfographics: async () => true,
+    })
+    const core = createHtmlSkillCore(doc.access, ON)
+    core.buildContext()
+    await core.executeTool(
+      call('apply_ops', {
+        ops: [
+          {
+            op: 'insert_html',
+            sid: sidOf(doc.access, 'h1'),
+            position: 'after',
+            html: marker(SAMPLE),
+          },
+          {
+            op: 'insert_html',
+            sid: sidOf(doc.access, 'p', 1),
+            position: 'before',
+            html: '<p>Stores in 2024 were 12 shops and stores in 2025 were 15 shops.</p>\n',
+          },
+        ],
+      }),
+    )
+    const text = documentSourceText(buildProjection(doc.text, buildParseMap(doc.text, 1)))
+    expect(text).toContain('Stores in 2024 were 12 shops')
+    expect(text).toContain('Closing note.')
+    expect(text).not.toContain('North')
+    expect(text).not.toContain(infographicPhrases('en').sample)
+  })
+})
+
+describe('a redrawn diagram keeps its sources', () => {
+  it('names the search result of a reopened diagram when it is drawn again', async () => {
+    const first = fakeAccess(DOC, {
+      getInfographicSources: () =>
+        conversationInfographicSources([], searched('m1', MARKET_SEARCH), 'en'),
+    })
+    let core = createHtmlSkillCore(first.access, ON)
+    core.buildContext()
+    const drawn = await core.executeTool(
+      call('apply_ops', {
+        ops: [
+          {
+            op: 'insert_html',
+            sid: sidOf(first.access, 'h1'),
+            position: 'after',
+            html: marker(REGIONS_BAR),
+          },
+        ],
+      }),
+    )
+    expect(drawn.isError, drawn.output).toBeFalsy()
+    const original = sourceLines(first.text)
+    expect(original).toHaveLength(1)
+    expect(original[0]).toContain('Market guide')
+
+    // reopened: a new conversation that never saw the search
+    const reopened = fakeAccess(first.text, { getInfographicSources: () => [] })
+    core = createHtmlSkillCore(reopened.access, ON)
+    core.buildContext()
+    const r = await core.executeTool(
+      call('apply_ops', {
+        ops: [
+          {
+            op: 'replace_element',
+            sid: figureSids(reopened.access)[0]!,
+            html: marker(REGIONS_DONUT),
+          },
+        ],
+      }),
+    )
+    expect(r.isError, r.output).toBeFalsy()
+    expect(reopened.text).toContain('Share by region')
+    expect(reopened.text).not.toContain('Units by region')
+    expect(sourceLines(reopened.text)).toEqual(original)
+  })
+
+  it('keeps every source of a diagram drawn from two search results', async () => {
+    const two = [
+      '1. North report',
+      '   https://example.org/north',
+      '   North 10 units.',
+      '2. South report',
+      '   https://example.org/south',
+      '   South 20 units.',
+    ].join('\n')
+    const first = fakeAccess(DOC, {
+      getInfographicSources: () => conversationInfographicSources([], searched('m2', two), 'en'),
+    })
+    let core = createHtmlSkillCore(first.access, ON)
+    core.buildContext()
+    const drawn = await core.executeTool(
+      call('apply_ops', {
+        ops: [
+          {
+            op: 'insert_html',
+            sid: sidOf(first.access, 'h1'),
+            position: 'after',
+            html: marker(REGIONS_BAR),
+          },
+        ],
+      }),
+    )
+    expect(drawn.isError, drawn.output).toBeFalsy()
+    const original = sourceLines(first.text)
+    expect(original[0]).toMatch(/^Source: \[1\] North report.*; \[2\] South report/)
+
+    const reopened = fakeAccess(first.text, { getInfographicSources: () => [] })
+    core = createHtmlSkillCore(reopened.access, ON)
+    core.buildContext()
+    const r = await core.executeTool(
+      call('apply_ops', {
+        ops: [
+          {
+            op: 'replace_element',
+            sid: figureSids(reopened.access)[0]!,
+            html: marker(REGIONS_DONUT),
+          },
+        ],
+      }),
+    )
+    expect(r.isError, r.output).toBeFalsy()
+    expect(sourceLines(reopened.text)).toEqual(original)
+    const items = [
+      ...new DOMParser().parseFromString(reopened.text, 'text/html').querySelectorAll('figure li'),
+    ].map((li) => li.textContent ?? '')
+    expect(items.find((t) => t.startsWith('North'))).toMatch(/\[1\]$/)
+    expect(items.find((t) => t.startsWith('South'))).toMatch(/\[2\]$/)
+  })
+})
+
+describe('with the infographic feature off (the mobile HTML AI)', () => {
+  const OLD_CHART_RULE =
+    '- Real data: charts as inline <svg> with width/height, tables as real <table>; never invent facts or numbers, and attribute sources when web_search was used.'
+
+  it('gives the prompt it gave before the feature', () => {
+    const off = createDocumentSkill(fakeAccess(DOC).access).systemPrompt
+    expect(off).toContain(OLD_CHART_RULE)
+    expect(off).not.toContain(INFOGRAPHIC_MARKER_ATTR)
+    expect(off).not.toMatch(/## Infographics|infographic marker/i)
+    const on = createDocumentSkill(fakeAccess(DOC).access, undefined, ON).systemPrompt
+    expect(on).toContain(INFOGRAPHIC_MARKER_ATTR)
+    expect(on).not.toContain(OLD_CHART_RULE)
+  })
+
+  it('draws a chart as inline SVG through apply_ops as before, and never turns a marker into a figure', async () => {
+    const doc = fakeAccess(DOC, { getInfographicSources: () => [] })
+    const core = createHtmlSkillCore(doc.access)
+    core.buildContext()
+    const svg =
+      '<svg width="200" height="100" viewBox="0 0 200 100"><rect x="0" y="0" width="120" height="40"/></svg>'
+    const chart = await core.executeTool(
+      call('apply_ops', {
+        ops: [{ op: 'insert_html', sid: sidOf(doc.access, 'h1'), position: 'after', html: svg }],
+      }),
+    )
+    expect(chart.isError, chart.output).toBeFalsy()
+    expect(doc.text).toContain(svg)
+
+    // a marker is ordinary markup here: it lands as written (an inert empty template), unchecked
+    const before = doc.text
+    const r = await core.executeTool(
+      call('apply_ops', {
+        ops: [
+          {
+            op: 'insert_html',
+            sid: sidOf(doc.access, 'p', 1),
+            position: 'before',
+            html: marker(WRONG_VALUE),
+          },
+        ],
+      }),
+    )
+    expect(r.isError, r.output).toBeFalsy()
+    expect(doc.text).not.toBe(before)
+    expect(doc.text).toContain(marker(WRONG_VALUE))
+    expect(doc.text).not.toContain('<figure')
+  })
+})
+
+describe('text the AI wrote in this conversation is not evidence', () => {
+  const START = DOC.replace('<p>Closing note.</p>', '<p>Visitors in 2023 were 450 people.</p>')
+  const kpi = (label: string, value: number, unit: string, period: string, evidence: string) =>
+    marker({
+      kind: 'kpi',
+      title: label,
+      sample: false,
+      rows: [row({ label, value, unit, period, evidence })],
+    })
+  const insert = (access: HtmlDocAccess, html: string) =>
+    call('apply_ops', {
+      ops: [{ op: 'insert_html', sid: sidOf(access, 'h1'), position: 'after', html }],
+    })
+
+  it('refuses a value only a sentence the AI added states, and takes the text that was there', async () => {
+    const doc = fakeAccess(START, {
+      getInfographicSources: () => [],
+      getConversationStart: () => START,
+    })
+    const core = createHtmlSkillCore(doc.access, ON)
+    core.buildContext()
+    const wrote = await core.executeTool(
+      insert(doc.access, '<p>Revenue in 2024 was 999 units.</p>'),
+    )
+    expect(wrote.isError, wrote.output).toBeFalsy()
+    const before = doc.text
+    const r = await core.executeTool(
+      insert(doc.access, kpi('Revenue', 999, 'units', '2024', 'Revenue in 2024 was 999 units')),
+    )
+    expect(r.isError).toBe(true)
+    expect(r.output).toContain('not found in any material')
+    expect(doc.text).toBe(before)
+
+    const ok = await core.executeTool(
+      insert(
+        doc.access,
+        kpi('Visitors', 450, 'people', '2023', 'Visitors in 2023 were 450 people'),
+      ),
+    )
+    expect(ok.isError, ok.output).toBeFalsy()
+    expect(doc.text).toContain('<figure')
+  })
+
+  it('refuses a value the AI changed in the page, and counts it in a later conversation', async () => {
+    const doc = fakeAccess(START, {
+      getInfographicSources: () => [],
+      getConversationStart: () => START,
+    })
+    let core = createHtmlSkillCore(doc.access, ON)
+    core.buildContext()
+    const changed = await core.executeTool(
+      call('apply_ops', {
+        ops: [{ op: 'str_replace', old: 'were 450 people', new: 'were 460 people' }],
+      }),
+    )
+    expect(changed.isError, changed.output).toBeFalsy()
+    const marker460 = kpi('Visitors', 460, 'people', '2023', 'Visitors in 2023 were 460 people')
+    const refused = await core.executeTool(insert(doc.access, marker460))
+    expect(refused.isError).toBe(true)
+    expect(refused.output).toContain('not found in any material')
+
+    // a new conversation starts from the page as it is now
+    const now = doc.text
+    const later = fakeAccess(now, {
+      getInfographicSources: () => [],
+      getConversationStart: () => now,
+    })
+    core = createHtmlSkillCore(later.access, ON)
+    core.buildContext()
+    const ok = await core.executeTool(insert(later.access, marker460))
+    expect(ok.isError, ok.output).toBeFalsy()
+  })
+
+  it('reads the page as it is when no conversation start is known', () => {
+    const page = '<html><body><p>Kept 1 a.</p><p>New 2 b.</p></body></html>'
+    const proj = buildProjection(page, buildParseMap(page, 1))
+    expect(documentSourceText(proj)).toBe('Kept 1 a. New 2 b.')
+    const since = documentSourceText(proj, '<html><body><p>Kept 1 a.</p></body></html>')
+    expect(since).toContain('Kept 1 a.')
+    expect(since).not.toContain('New 2 b.')
+  })
+})
+
+describe('the brief that binds write_page', () => {
+  const brief = {
+    core_hook: 'Sales grew',
+    style: { tone: 'calm' },
+    sections: [{ title: 'Sales', brief: 'Infographic: bar — sales by year from the user' }],
+  }
+  const plain = page('<p>No chart.</p>')
+
+  it('binds only the run that confirmed it', async () => {
+    const doc = fakeAccess('', {
+      modelWritesPage: () => true,
+      confirmBrief: async (b) => ({ kind: 'confirmed', brief: b }),
+    })
+    const core = createHtmlSkillCore(doc.access, ON)
+    core.buildContext()
+    expect((await core.executeTool(call('plan_page', { mode: 'new', brief }))).isError).toBeFalsy()
+    // the next run starts: the brief of the last one does not count any more
+    core.buildContext()
+    const r = await core.executeTool(call('write_page', { html: plain }))
+    expect(r.isError, r.output).toBeFalsy()
+  })
+
+  it.each([
+    ['dismissed', { kind: 'cancelled' }],
+    ['sent back for a redo', { kind: 'redo', note: 'shorter' }],
+  ] as const)('is gone once a new brief is %s', async (_name, decision) => {
+    let next: 'confirm' | 'other' = 'confirm'
+    const doc = fakeAccess('', {
+      modelWritesPage: () => true,
+      confirmBrief: async (b) =>
+        next === 'confirm' ? { kind: 'confirmed', brief: b } : (decision as never),
+    })
+    const core = createHtmlSkillCore(doc.access, ON)
+    core.buildContext()
+    await core.executeTool(call('plan_page', { mode: 'new', brief }))
+    next = 'other'
+    const again = await core.executeTool(call('plan_page', { mode: 'new', brief }))
+    expect(again.output).not.toContain('Brief confirmed')
+    const r = await core.executeTool(call('write_page', { html: plain }))
+    expect(r.isError, r.output).toBeFalsy()
+  })
+})
+
+describe('diagrams a write_document plan names', () => {
+  it('refuses a written page that leaves out a diagram the plan names, and lands it with the diagram', async () => {
+    let html = page('<p>No chart.</p>')
+    const doc = fakeAccess(DOC, { writePage: async () => ({ ok: true, html }) })
+    const core = createHtmlSkillCore(doc.access, ON)
+    core.buildContext()
+    const plan = 'A sales memo.\nInfographic: bar — sales by year from the user'
+    const missing = await core.executeTool(call('write_document', { plan }))
+    expect(missing.isError).toBe(true)
+    expect(missing.output).toContain('The plan names 1 diagram(s), but the page holds 0')
+    expect(missing.output).toContain('ask the user for it with ask_questions first')
+    expect(doc.text).toBe(DOC)
+    html = page(marker(SALES))
+    const ok = await core.executeTool(call('write_document', { plan }))
+    expect(ok.isError, ok.output).toBeFalsy()
+    expect(doc.text).toContain('<figure')
+  })
+})
+
+describe('a marker inside a sentence', () => {
+  const refusedWith = async (
+    doc: ReturnType<typeof fakeAccess>,
+    ops: Record<string, unknown>[],
+  ) => {
+    const core = createHtmlSkillCore(doc.access, ON)
+    core.buildContext()
+    const before = doc.text
+    const r = await core.executeTool(call('apply_ops', { ops }))
+    expect(r.isError).toBe(true)
+    expect(r.output).toContain('inside a paragraph, heading or other text-level element')
+    expect(doc.text).toBe(before)
+  }
+
+  it('is refused in a paragraph, a heading or a span of the new HTML', async () => {
+    for (const html of [
+      `<p>Intro ${marker(STEPS)} more.</p>`,
+      `<h2>Steps ${marker(STEPS)}</h2>`,
+      `<div><span>${marker(STEPS)}</span></div>`,
+    ]) {
+      const doc = fakeAccess(DOC)
+      await refusedWith(doc, [
+        { op: 'insert_html', sid: sidOf(doc.access, 'h1'), position: 'after', html },
+      ])
+    }
+  })
+
+  it('is refused where an op puts it into an existing paragraph or heading', async () => {
+    let doc = fakeAccess(DOC)
+    await refusedWith(doc, [
+      { op: 'str_replace', old: 'Closing note.', new: `Closing ${marker(STEPS)} note.` },
+    ])
+    doc = fakeAccess(DOC)
+    await refusedWith(doc, [
+      { op: 'set_inner_html', sid: sidOf(doc.access, 'h1'), html: `Quarterly ${marker(STEPS)}` },
+    ])
+  })
+
+  it('is refused in a written page', async () => {
+    const doc = fakeAccess('', { modelWritesPage: () => true })
+    const core = createHtmlSkillCore(doc.access, ON)
+    core.buildContext()
+    const r = await core.executeTool(
+      call('write_page', { html: page(`<h2>Steps ${marker(STEPS)}</h2>`) }),
+    )
+    expect(r.isError).toBe(true)
+    expect(r.output).toContain('inside a paragraph, heading or other text-level element')
+    expect(doc.writes).toEqual([])
+  })
+
+  it('stands between blocks, in a list item, a table cell or a section', async () => {
+    for (const html of [
+      `<section>${marker(STEPS)}</section>`,
+      `<ul><li>${marker(STEPS)}</li></ul>`,
+      `<table><tr><td>${marker(STEPS)}</td></tr></table>`,
+    ]) {
+      const doc = fakeAccess(DOC)
+      const core = createHtmlSkillCore(doc.access, ON)
+      core.buildContext()
+      const r = await core.executeTool(
+        call('apply_ops', {
+          ops: [{ op: 'insert_html', sid: sidOf(doc.access, 'h1'), position: 'after', html }],
+        }),
+      )
+      expect(r.isError, `${html}: ${r.output}`).toBeFalsy()
+      expect(doc.text).toContain('<figure')
+    }
+  })
+})
+
+describe('a search result in the source line', () => {
+  it('names the result by its title and address as text, never as a link', async () => {
+    const doc = fakeAccess(DOC)
+    const core = createHtmlSkillCore(doc.access, ON)
+    core.buildContext()
+    const r = await core.executeTool(
+      call('apply_ops', {
+        ops: [
+          {
+            op: 'insert_html',
+            sid: sidOf(doc.access, 'h1'),
+            position: 'after',
+            html: marker(STEPS),
+          },
+        ],
+      }),
+    )
+    expect(r.isError, r.output).toBeFalsy()
+    expect(sourceLines(doc.text)).toEqual(['Source: Release guide (https://example.org/release)'])
+    const figure = doc.text.slice(doc.text.indexOf('<figure'), doc.text.indexOf('</figure>'))
+    expect(figure).not.toMatch(/\b(href|src|xlink:href)\s*=|url\(|@import/i)
   })
 })

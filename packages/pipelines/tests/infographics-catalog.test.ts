@@ -116,6 +116,15 @@ describe('INFOGRAPHIC_GUIDE', () => {
     expect(INFOGRAPHIC_GUIDE).toMatch(/never mix/i)
   })
 
+  it('names the material of the whole conversation, and leaves the example notice to the app', () => {
+    // the app checks evidence against everything read in the conversation, not one turn
+    expect(INFOGRAPHIC_GUIDE).not.toMatch(/this turn/i)
+    expect(INFOGRAPHIC_GUIDE).toMatch(/material of this conversation/i)
+    // the figure writer adds the example notice itself; one in the title would show twice
+    expect(INFOGRAPHIC_GUIDE).toMatch(/app marks the diagram as example data/i)
+    expect(INFOGRAPHIC_GUIDE).toMatch(/do not write that notice into the title/i)
+  })
+
   it('does not depend on a file format, coordinates or colors and stays short', () => {
     expect(INFOGRAPHIC_GUIDE).not.toMatch(
       /\b(html|pptx|svg|css|slides?|px|pt|emu|coordinates?|colou?rs?|rgb|hex|font)\b/i,

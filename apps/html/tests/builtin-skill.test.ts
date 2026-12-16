@@ -44,6 +44,16 @@ describe('the built-in html-document skill', () => {
     expect(SKILL).toContain('`context` holds')
   })
 
+  it('hands diagrams over the way the page writer and the checks take them', () => {
+    // a write_document page must hold every diagram its plan names (tools.ts landPage)
+    expect(SKILL).toContain('"Infographic: <kind> — what it shows"')
+    // diagram values are compared with the original material word for word
+    expect(SKILL).toMatch(/app refuses a diagram whose values are reworded/)
+    // bar and line charts take two values (INFOGRAPHIC_CATALOG minRows)
+    expect(SKILL).toContain('A chart only for two or more comparable values')
+    expect(SKILL).not.toMatch(/three or more comparable values/)
+  })
+
   it('stays short: a skill sent as a chip rides in the same turn as the request', () => {
     expect(SKILL.length).toBeLessThan(6000)
   })

@@ -245,9 +245,9 @@ export const INFOGRAPHIC_GUIDE = [
   '',
   'Request: {"kind", "title", "sample", "rows": [{"label", "text", "value", "unit", "period", "evidence"}]}.',
   'Every row has all six fields. "value" is a finite number or null; the others are strings, "" when they do not apply. Add no other field.',
-  "Real numbers come only from the user's message, a document you read, an attachment or a search result in this turn. Never fill a missing number, never write 0 for a missing one, and never put two units on one axis.",
+  "Real numbers come only from the material of this conversation: the user's messages and answers, a document you read, an attachment or a search result. Never fill a missing number, never write 0 for a missing one, and never put two units on one axis.",
   '"evidence" is the passage that states the row, copied word for word from that material: it must contain the label, the value as written, the unit and the period. Quote the shortest passage in which the value follows its label or period and no other number does.',
   'Shares and achievement rates are computed from the confirmed values; do not put them in rows.',
   'A diagram that needs no numbers may still be drawn from evidence that names its items.',
-  'Example data only when the user explicitly asks for it: set "sample" to true, leave every "evidence" empty, never mix real values into it, and say in the diagram, in the document\'s language, that the data is made up.',
+  'Example data only when the user explicitly asks for it: set "sample" to true, leave every "evidence" empty and never mix real values into it. The app marks the diagram as example data in the document\'s language; do not write that notice into the title or the rows.',
 ].join('\n')
