@@ -76,6 +76,11 @@ export const tr = {
   aiPartialBody: 'Oluşturma durmadan önce {lines} satır geldi. Bu bölüm tutulsun mu, atılsın mı?',
   aiPartialAdopt: 'Tut',
   aiPartialDiscard: 'At',
+  aiSampleTitle: 'Diyagramda örnek rakamlar kullanılsın mı?',
+  aiSampleBody:
+    'Yapay zekâ gerçek veriler yerine uydurma örnek rakamlarla {n} diyagram çizmek istiyor. Her birinde verilerin örnek olduğu yazacak.',
+  aiSampleAllow: 'Örnek kullan',
+  aiSampleDecline: 'Ekleme',
   aiWaitingConfirm: 'Onayınız bekleniyor',
   aiWaitingAnswer: 'Yanıtlarınız bekleniyor',
   aiWaitingChoice: 'Seçiminiz bekleniyor',

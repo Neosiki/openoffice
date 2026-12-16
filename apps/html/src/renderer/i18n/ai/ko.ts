@@ -76,6 +76,11 @@ export const ko = {
   aiPartialBody: '{lines}줄을 받은 뒤 생성이 중단되었습니다. 이 부분을 사용할까요, 버릴까요?',
   aiPartialAdopt: '사용',
   aiPartialDiscard: '버리기',
+  aiSampleTitle: '예시 수치로 도해를 넣을까요?',
+  aiSampleBody:
+    'AI가 실제 자료가 아닌 꾸며 낸 예시 수치로 도해 {n}개를 그리려 합니다. 도해마다 예시 자료라고 표시됩니다.',
+  aiSampleAllow: '예시로 넣기',
+  aiSampleDecline: '넣지 않기',
   aiWaitingConfirm: '확인을 기다리는 중',
   aiWaitingAnswer: '답을 기다리는 중',
   aiWaitingChoice: '고르기를 기다리는 중',

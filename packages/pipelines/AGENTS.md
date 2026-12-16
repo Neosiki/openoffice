@@ -2,7 +2,7 @@
 
 ## 맡은 범위
 
-AI가 슬라이드를 만들 때 거치는 결정적 단계들을 모아 둔다. 페이지 스펙(JSON)의 검증과 pptx 빌드(`parsePageSpec`, `buildPagePptx`), 여러 페이지 합치기(`parseDeckSpec`, `buildDeckPptx`), 개요 검증(`parseOutline`), 개요·스타일 시트와의 교차 점검(`stage-check.ts`), 기하 점검(`layout-audit.ts`, `auditDeck`), 에이전트용 안내문(`SLIDES_GUIDES`), 내장 디자인 템플릿 62개(`slides/templates/`)와 그 견본(`slides/template-samples/`), 검사기(`slides/template-check.ts`)다. Slides 앱의 메인·렌더러와 명령줄 도구(`packages/cli`)가 같은 구현을 쓴다. 지금 들어 있는 것은 슬라이드용뿐이다.
+AI가 슬라이드를 만들 때 거치는 결정적 단계들을 모아 둔다. 페이지 스펙(JSON)의 검증과 pptx 빌드(`parsePageSpec`, `buildPagePptx`), 여러 페이지 합치기(`parseDeckSpec`, `buildDeckPptx`), 개요 검증(`parseOutline`), 개요·스타일 시트와의 교차 점검(`stage-check.ts`), 기하 점검(`layout-audit.ts`, `auditDeck`), 에이전트용 안내문(`SLIDES_GUIDES`), 내장 디자인 템플릿 62개(`slides/templates/`)와 그 견본(`slides/template-samples/`), 검사기(`slides/template-check.ts`)다. Slides 앱의 메인·렌더러와 명령줄 도구(`packages/cli`)가 같은 구현을 쓴다. 슬라이드 밖의 것은 인포그래픽 공용 기준(`infographics/`, 하위 경로 `@genoffice/pipelines/infographics`)뿐이다. 도해 12종의 목록과 AI 지침 요약(`INFOGRAPHIC_GUIDE`), 도해 요청의 형태·종류별 행 배치 검사(`parseInfographicRequest`), 대화의 원문과의 근거 대조(`verifyInfographicRequest`), 비중·달성률 계산(`sharesOfTotal`, `progressToTarget`)과 그 계산이 쓰는 소수 자릿수·퍼센트 단위 판정(`decimalsOf`, `isPercentUnit`)을 둔다.
 
 ## 맡지 않는 것 (경계)
 
@@ -19,6 +19,7 @@ AI가 슬라이드를 만들 때 거치는 결정적 단계들을 모아 둔다.
 - 스펙 값은 유효한 OOXML이 되는 범위로 좁힌다. 모르는 도형 이름은 `rect`로 바꾸고, 색은 `#RGB`, `#RRGGBB`, `#RRGGBBAA`만 통과시키고, 글자 크기는 6pt 이상 400pt 이하, 선 두께는 0.25pt 이상 24pt 이하로 자른다.
 - `layout-audit.ts`는 `@genoffice/pptx-render`에서 타입만 import한다. 렌더러가 `@genoffice/pipelines/slides/layout-audit` 하위 경로로 이 파일만 가져가기 때문이다. `slides` 진입점은 Node 전용인 `pptx-engine`을 끌고 오므로 렌더러에서 import하지 않는다.
 - Electron을 import하지 않는다.
+- 인포그래픽 진입점(`infographics/`)은 브라우저 렌더러가 그대로 가져간다. 같은 폴더의 상대 경로 파일만 불러오고 Node 모듈, 문서 엔진, 화면 패키지는 형으로도 가져오지 않으며, 루트 진입점(`src/index.ts`)에서 다시 내보내지 않는다(`tests/infographics-catalog.test.ts`가 import를 따라간다). 모델이 쓴 근거(`evidence`)는 믿지 않고 호출자가 준 원문에서 찾아 출처 이름을 얻는다. 원본(awesome-ai-infographics, `NOTICE`)의 파일·예제 수치를 싣거나 실행하지 않는다.
 - 디자인 템플릿 폴더(`slides/templates/`, 하위 경로 `@genoffice/pipelines/slides/templates`)는 렌더러가 가져가는 곳이다. 자료와 찾기 함수(`listSlideTemplates`, `findSlideTemplate`)만 두고, 실행 시점에 다른 패키지나 폴더 밖 파일을 불러오지 않는다. 형은 `import type`으로만 가져온다. `tests/slide-templates.test.ts`가 import 그래프를 따라가고, `pptx-engine`·`pptx-render`를 막은 채 불러 본다.
 - Design Diversity 50종의 견본은 원본 팩의 슬라이드를 옮긴 것이라 크다. 템플릿 자료(`templates/design-diversity/styles.ts`)에는 스타일 글과 `analysisKind`만 두고, 견본은 `slides/template-samples/design-diversity/`에 팩마다 한 파일로 두어 `loadTemplateSamples`가 처음 쓸 때 불러온다. 렌더러는 이 모듈을 가져가지 않는다. 두 폴더의 팩 파일과 `styles.ts`는 `tools/build-design-diversity-templates.mts`가 만든다(손으로 고치지 않는다). 영어 문구와 스타일 글의 원본은 만들어진 파일 자체다. 다시 만들 때는 `extract`로 작업 폴더에 꺼내고, 팩 저장소를 받아 `prepare`를 돌린 뒤 고칠 것을 고쳐 `emit`한다(결정 0199).
 - 템플릿 검사기 `validateSlideTemplate`(`slides/template-check.ts`)는 `pptx-engine`으로 표지·본문·표 또는 도식 견본을 빌드하므로 Node 전용 `slides` 진입점에서만 내보낸다. 모델도 네트워크도 부르지 않는다.

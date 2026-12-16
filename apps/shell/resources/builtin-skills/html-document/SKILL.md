@@ -7,9 +7,9 @@ metadata:
 
 # Making an HTML document
 
-In the HTML editor you do not write whole pages yourself: a page writer does, from a brief or a plan. **The page writer never sees this skill.** It sees the user's request and the confirmed brief, or the `plan` and `context` you pass. So this skill is about what to decide, what to hand over, and what to check afterwards.
+In the HTML editor you do not write whole pages yourself: a page writer does, from a brief or a plan. **The page writer never sees this skill.** It sees the user's request and the confirmed brief, or the `plan` and `context` you pass.
 
-The tool names below are those of the HTML editor's AI panel. In another window, apply the content and checking rules with the tools that window gives you.
+Tool names are the HTML editor's; in another window use the tools it gives you.
 
 ## 1. Choose the route
 
@@ -35,7 +35,7 @@ Settle these from the request and the material. Ask only for what is missing and
 Hand them over where the writer will find them:
 
 - **`plan_page`:** the brief is drafted from the conversation, so the facts and sections must be in it. When they came from an attachment or a search, state the ones to use in your message before the call. Put the choices to honour (reader, length, paper, tone) into `notes`, in three sentences at most.
-- **`write_document`:** `plan` holds the numbered outline with one line per section, the target length, the voice, and the paper and page count when it will be printed; `context` holds the facts, figures and quotations word for word with their sources. `plan` is cut at 4,000 characters and `context` at 8,000, so put the most important first. A decision left out of both is not followed.
+- **`write_document`:** `plan` holds the numbered outline with one line per section, a line "Infographic: <kind> — what it shows" per diagram the user asked for, the target length, the voice, and the paper and page count when it will be printed; `context` holds the facts, figures and quotations word for word with their sources (the app refuses a diagram whose values are reworded). `plan` is cut at 4,000 characters and `context` at 8,000, so put the most important first. A decision left out of both is not followed.
 
 ## 3. What a good document holds
 
@@ -43,7 +43,7 @@ Hand over what matters from this list (section 2). After the page is written, fi
 
 - **The point comes first:** a title that names the subject and one sentence below it that says the conclusion.
 - **Headings are plain labels or short statements,** three levels at most, none skipped. One section, one idea. Paragraphs of four sentences or fewer.
-- **Parallel items are a list; comparisons are a table** with a header row, units in the headers and numbers aligned right. A chart only for three or more comparable values, with one message, labelled directly.
+- **Parallel items are a list; comparisons are a table** with a header row, units in the headers and numbers aligned right. A chart only for two or more comparable values, with one message.
 - **A picture only where it carries information,** with alternative text that says what it shows.
 - **Readable type:** body lines of 60 to 75 characters (35 to 45 in Korean, Japanese or Chinese), line height of at least 1.6, and for Korean text `word-break: keep-all`. The page's `lang` matches its language.
 - **Self-contained:** no outside scripts, fonts or stylesheets unless the user asks. The page must open without a network.

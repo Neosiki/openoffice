@@ -140,6 +140,40 @@ ministries' own reports are not included.
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
+Infographic kinds
+
+The twelve infographic kinds in packages/pipelines/src/infographics (kpi,
+steps, compare, timeline, pyramid, cycle, radial, matrix, bar, line, donut,
+target), their selection rules and the kind summary given to the AI are
+selected from the purpose and data-shape classification of
+awesome-ai-infographics (https://github.com/gongnyang/awesome-ai-infographics),
+files SKILL.md and references/vocabulary.md, read at commit
+c79448441b3f1385bfa6dcc67daaff90e6b1b848, and re-written for this project.
+No file, piece, script or example data of that repository is included or
+run. awesome-ai-infographics is distributed under the MIT License:
+
+  MIT License
+
+  Copyright (c) 2026 gongnyang
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
 Slide design template fonts
 
 packages/ui/template-fonts holds the fonts the design templates use. It

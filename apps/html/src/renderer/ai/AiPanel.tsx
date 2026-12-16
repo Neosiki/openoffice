@@ -87,7 +87,7 @@ import {
   windowMcpUsableServers,
   toolStepLabel,
 } from '@genoffice/agent-core'
-import type { AgentImage, IpcStreamError } from '@genoffice/agent-core'
+import type { AgentImage, AgentMessage, IpcStreamError } from '@genoffice/agent-core'
 import type {
   AddFolderResult,
   ChatMessage,
@@ -174,6 +174,7 @@ import {
   type EditQueueItem,
 } from './edit-queue'
 import { buildProjection } from './redact'
+import { conversationInfographicSources, describeInfographicMarkers } from './infographic-markers'
 import { useGenerateHandoff } from './generate-handoff'
 
 /** [chip label, composer prefill]: blank page → design something new; page with content → rework it */
@@ -447,7 +448,8 @@ const MAX_HTML_CHANGE_LINES = 24
 
 function clipHtmlText(text: unknown, max = 56): string {
   if (typeof text !== 'string') return ''
-  const compact = text.replace(/\s+/g, ' ').trim()
+  // a diagram marker reads as the figure it became, not as its request JSON
+  const compact = describeInfographicMarkers(text).replace(/\s+/g, ' ').trim()
   return compact.length > max ? `${compact.slice(0, max - 1)}…` : compact
 }
 
@@ -633,6 +635,11 @@ export const AiPanel = memo(function AiPanel({
 }): ReactElement {
   const { lang, t } = useI18n()
   const [chat, setChat] = useState<ChatEntry[]>([])
+  /** the transcript as rendered last, for tools that run inside the loop */
+  const chatNowRef = useRef(chat)
+  chatNowRef.current = chat
+  /** the document when this conversation's first run started: diagram evidence comes from text it already had */
+  const conversationStartRef = useRef<string | null>(null)
   const [prompt, setPrompt] = useState('')
   const inlineQuestions = useAiInlineQuestions()
   const [qualityFindings, setQualityFindings] = useState<QualityFinding[]>([])
@@ -806,8 +813,10 @@ export const AiPanel = memo(function AiPanel({
   /** the brief card docked in the composer slot while plan_page waits for the user */
   const [activeBrief, setActiveBrief] = useState<Brief | null>(null)
   const briefResolverRef = useRef<((d: BriefDecision) => void) | null>(null)
-  /** the page writer stopped early: keep-or-discard card for what arrived */
-  const [activePartial, setActivePartial] = useState<{ lines: number } | null>(null)
+  /** the page writer stopped early: keep-or-discard card for what arrived; with `sample`, the same card asks before example-data diagrams land */
+  const [activePartial, setActivePartial] = useState<{ lines: number; sample?: number } | null>(
+    null,
+  )
   const partialResolverRef = useRef<((keep: boolean) => void) | null>(null)
   /** confirmed-brief receipts rendered after the user message they belong to (view-only, not chat data) */
   const [receipts, setReceipts] = useState<Array<{ afterIdx: number; brief: Brief }>>([])
@@ -1045,6 +1054,12 @@ export const AiPanel = memo(function AiPanel({
   const lastSkillUseRef = useRef<SkillUse>(NO_SKILL_USE)
   const runMutatedRef = useRef(false)
   const runChangeLinesRef = useRef<HtmlChangeLine[]>([])
+  /**
+   * The tools this run executed, as messages. A connection that runs the tools
+   * itself (Antigravity) hands the loop its records only when the run ends, so
+   * what the run read is diagram material before it reaches the loop's history.
+   */
+  const runToolMessagesRef = useRef<AgentMessage[]>([])
   /** tool activity of the whole run, for transcript persistence */
   const runToolsRef = useRef<ToolActivity[]>([])
   /** tokens billed so far in the in-flight run (summed across turns) */
@@ -1355,8 +1370,30 @@ export const AiPanel = memo(function AiPanel({
               availableAttachments()
                 .filter((a) => ATTACHMENT_IMAGE_EXTS.has(a.ext))
                 .map((a) => a.name),
+            getInfographicSources: () =>
+              conversationInfographicSources(
+                chatNowRef.current.flatMap((e) =>
+                  e.role === 'user' ? [e.instruction ?? e.text] : [],
+                ),
+                [...(loopRef.current?.messages ?? []), ...runToolMessagesRef.current],
+                langRef.current,
+              ),
+            confirmSampleInfographics: (count) =>
+              awaitPerson(
+                'choice',
+                tGlobal('aiWaitPartialStep', {
+                  adopt: tGlobal('aiSampleAllow'),
+                  discard: tGlobal('aiSampleDecline'),
+                }),
+                new Promise<boolean>((resolve) => {
+                  partialResolverRef.current = resolve
+                  setActivePartial({ lines: 0, sample: count })
+                }),
+              ),
+            getConversationStart: () => conversationStartRef.current,
           },
           () => imageGenAvailableRef.current,
+          { infographics: true },
         ),
         createSearchSkill(),
         createFilesSkill(availableAttachments),
@@ -1399,6 +1436,20 @@ export const AiPanel = memo(function AiPanel({
           }))
         },
         onToolExecuted: ({ call, execution, snapshotBefore }) => {
+          runToolMessagesRef.current.push(
+            { role: 'assistant', text: '', toolCalls: [call] },
+            {
+              role: 'tool',
+              results: [
+                {
+                  id: call.id,
+                  name: call.name,
+                  output: execution.output,
+                  isError: execution.isError,
+                },
+              ],
+            },
+          )
           if (execution.mutated) {
             runMutatedRef.current = true
             if (runChangeLinesRef.current.length < MAX_HTML_CHANGE_LINES) {
@@ -1735,7 +1786,9 @@ export const AiPanel = memo(function AiPanel({
     lastScopeRef.current = scope
     runMutatedRef.current = false
     runChangeLinesRef.current = []
+    runToolMessagesRef.current = []
     runSnapshotRef.current = null
+    conversationStartRef.current ??= depsRef.current.access.getText()
     // the marks show what the last run changed: a new run starts with none
     depsRef.current.clearHighlights()
     depsRef.current.onPrompt(displayText ?? instruction)
@@ -1952,6 +2005,7 @@ export const AiPanel = memo(function AiPanel({
     // the cards go with the chat, and the snapshots and marks with them
     setSnapshots([])
     runSnapshotRef.current = null
+    conversationStartRef.current = null
     depsRef.current.clearHighlights()
     attachmentsRef.current = []
     setAttachments([])
@@ -1970,6 +2024,7 @@ export const AiPanel = memo(function AiPanel({
     // a conversation on screen gives way; an empty panel keeps what its composer holds
     if (busy || chat.length > 0) resetConversation()
     else loopRef.current?.reset()
+    conversationStartRef.current = null
     // another chat opens: no MCP choices of the one before (user MCP spec 7.6)
     windowMcpState()?.newConversation()
     setProjectNotices([])
@@ -2765,21 +2820,29 @@ export const AiPanel = memo(function AiPanel({
       )}
       {activePartial && !activeBrief && (
         <div className="ai-composer">
-          <div className="brief-card ai-partial-card" role="group" aria-label={t('aiPartialTitle')}>
-            <div className="ai-partial-title">{t('aiPartialTitle')}</div>
+          <div
+            className="brief-card ai-partial-card"
+            role="group"
+            aria-label={t(activePartial.sample ? 'aiSampleTitle' : 'aiPartialTitle')}
+          >
+            <div className="ai-partial-title">
+              {t(activePartial.sample ? 'aiSampleTitle' : 'aiPartialTitle')}
+            </div>
             <div className="ai-partial-body">
-              {t('aiPartialBody', { lines: activePartial.lines })}
+              {activePartial.sample
+                ? t('aiSampleBody', { n: activePartial.sample })
+                : t('aiPartialBody', { lines: activePartial.lines })}
             </div>
             <div className="brief-actions">
               <button type="button" className="brief-btn" onClick={() => decidePartial(false)}>
-                {t('aiPartialDiscard')}
+                {t(activePartial.sample ? 'aiSampleDecline' : 'aiPartialDiscard')}
               </button>
               <button
                 type="button"
                 className="brief-btn primary"
                 onClick={() => decidePartial(true)}
               >
-                {t('aiPartialAdopt')}
+                {t(activePartial.sample ? 'aiSampleAllow' : 'aiPartialAdopt')}
               </button>
             </div>
           </div>

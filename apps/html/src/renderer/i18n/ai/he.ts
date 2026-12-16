@@ -74,6 +74,11 @@ export const he = {
   aiPartialBody: 'התקבלו {lines} שורות לפני שהיצירה נעצרה. לשמור את החלק הזה או להשליך?',
   aiPartialAdopt: 'לשמור',
   aiPartialDiscard: 'להשליך',
+  aiSampleTitle: 'להשתמש במספרים לדוגמה בתרשים?',
+  aiSampleBody:
+    'ה-AI רוצה לצייר {n} תרשימים עם מספרים לדוגמה מומצאים במקום נתונים אמיתיים. בכל תרשים יצוין שהנתונים הם לדוגמה.',
+  aiSampleAllow: 'להשתמש בדוגמה',
+  aiSampleDecline: 'לא להוסיף',
   aiWaitingConfirm: 'ממתין לאישור שלך',
   aiWaitingAnswer: 'ממתין לתשובות שלך',
   aiWaitingChoice: 'ממתין לבחירה שלך',

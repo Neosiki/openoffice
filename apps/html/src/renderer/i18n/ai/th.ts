@@ -76,6 +76,11 @@ export const th = {
   aiPartialBody: 'ได้รับ {lines} บรรทัดก่อนที่การสร้างจะหยุดลง ต้องการเก็บส่วนนี้ไว้หรือทิ้ง?',
   aiPartialAdopt: 'เก็บไว้',
   aiPartialDiscard: 'ทิ้ง',
+  aiSampleTitle: 'ใช้ตัวเลขตัวอย่างในแผนภาพไหม',
+  aiSampleBody:
+    'AI ต้องการวาดแผนภาพ {n} รายการด้วยตัวเลขตัวอย่างที่แต่งขึ้นแทนข้อมูลจริง ทุกแผนภาพจะระบุว่าเป็นข้อมูลตัวอย่าง',
+  aiSampleAllow: 'ใช้ตัวอย่าง',
+  aiSampleDecline: 'ไม่เพิ่ม',
   aiWaitingConfirm: 'กำลังรอให้คุณยืนยัน',
   aiWaitingAnswer: 'กำลังรอคำตอบของคุณ',
   aiWaitingChoice: 'กำลังรอให้คุณเลือก',
