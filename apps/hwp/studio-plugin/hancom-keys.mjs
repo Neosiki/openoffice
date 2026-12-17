@@ -1912,6 +1912,26 @@ export function objectUnderTable(controls, ref, x, y) {
 }
 
 /**
+ * Whether a click inside the box of the selected objects lands on a table drawn over every one of
+ * them (objectUnderTable for each). The studio starts moving the selection on any click inside
+ * that box, so once a page-sized picture under a table was selected, every click on the table
+ * dragged the picture and the selection never let go (external report 2026-12-16, after
+ * studio-table-over-object-hit fixed the first click). Such a click drops the selection and goes
+ * to the table, as in Hangul (studio-table-over-selected-object). False when the layout cannot be
+ * read, so the studio keeps its own behaviour.
+ */
+export function tableOverSelectedObjects(ih, page, refs, x, y) {
+  const list = (Array.isArray(refs) ? refs : [refs]).filter(Boolean)
+  if (!list.length) return false
+  try {
+    const controls = ih.wasm.getPageControlLayout(page).controls
+    return list.every((ref) => objectUnderTable(controls, ref, x, y))
+  } catch {
+    return false
+  }
+}
+
+/**
  * Hangul's Alt+click (help: 개체 선택, "<Alt>로 선택"): selects the object under the pointer even
  * when another lies over it, and each further Alt+click the next one down, round to the top. A
  * text box is selected as an object, not opened for typing. Called from the studio's mousedown

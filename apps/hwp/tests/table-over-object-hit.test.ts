@@ -2,7 +2,8 @@
  * A click on a table drawn over a page-sized picture goes to the table (studio-table-over-object-hit,
  * objectUnderTable). Runs the studio's own click test, with the build's patches, on the layouts
  * of the vendored engine. External report 2026-12-16: with a picture laid under each page and a
- * table on it, every click on the table selected the picture.
+ * table on it, every click on the table selected the picture, and once the picture was selected a
+ * click on the table dragged it instead of letting it go (studio-table-over-selected-object).
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -192,6 +193,74 @@ describe.skipIf(!hasStudio)('a click on a table over a page-sized picture', () =
       { compilerOptions: { target: ts.ScriptTarget.ES2022 }, reportDiagnostics: true },
     )
     expect(out.diagnostics ?? []).toEqual([])
+  })
+})
+
+/** The studio's mousedown, whose move checks for selected objects studio-table-over-selected-object guards. */
+const mouse = join(engine, 'input-handler-mouse.ts')
+
+describe.skipIf(!hasStudio)('a click on a table over a selected page-sized picture', () => {
+  const imageRef = (doc: HwpDocument) => {
+    const image = (JSON.parse(doc.getPageControlLayout(0)).controls as Box[]).find(
+      (c) => c.type === 'image',
+    )!
+    return { type: 'image', sec: 0, ppi: image.paraIdx, ci: image.controlIdx }
+  }
+  const over = (doc: HwpDocument, refs: object[], [x, y]: readonly [number, number]) =>
+    hancom.tableOverSelectedObjects(host(doc), 0, refs, x, y)
+
+  it('lets the selection go on the table and keeps moving it elsewhere', () => {
+    for (const [wrap, inFront] of [
+      ['InFrontOfText', true],
+      ['BehindText', false],
+    ] as const) {
+      const { doc, points } = pageWithPicture(wrap, inFront)
+      const ref = imageRef(doc)
+      expect(over(doc, [ref], points.text)).toBe(true)
+      expect(over(doc, [ref], points.blank)).toBe(true)
+      // inside the picture but off the table: the studio still starts the move
+      expect(over(doc, [ref], points.outside)).toBe(false)
+      // and the click, once the selection is gone, reaches the table (studio-table-over-object-hit)
+      expect(finder(STUDIO_PATCHES).call(host(doc), 0, ...points.text)).toBeNull()
+    }
+  })
+
+  it('keeps the move when the selected picture is drawn over the table', () => {
+    const { doc, points } = pageWithPicture('InFrontOfText', false)
+    expect(over(doc, [imageRef(doc)], points.text)).toBe(false)
+  })
+
+  it('keeps a multi selection moving unless the table is over every selected object', () => {
+    const { doc, points } = pageWithPicture('InFrontOfText', true)
+    const ref = imageRef(doc)
+    expect(over(doc, [ref, ref], points.text)).toBe(true)
+    expect(over(doc, [ref, { ...ref, cellPath: [{ controlIndex: 0 }] }], points.text)).toBe(false)
+    expect(over(doc, [], points.text)).toBe(false)
+  })
+
+  it('guards both move checks of the mousedown, once each, and still transpiles', () => {
+    const code = patched(mouse, STUDIO_PATCHES)
+    expect(code.split('!tableOverSelectedObjects(this, pi, refs, px, py)').length).toBe(2)
+    expect(code.split('!tableOverSelectedObjects(this, pi, [ref], px, py)').length).toBe(2)
+    expect(code).toContain('import { tableOverSelectedObjects } from')
+    const out = ts.transpileModule(code, {
+      compilerOptions: { target: ts.ScriptTarget.ES2022 },
+      reportDiagnostics: true,
+    })
+    expect(out.diagnostics ?? []).toEqual([])
+  })
+})
+
+describe('tableOverSelectedObjects', () => {
+  it("keeps the studio's own behaviour when the layout cannot be read", () => {
+    const ih = {
+      wasm: {
+        getPageControlLayout: () => {
+          throw new Error('no layout')
+        },
+      },
+    }
+    expect(hancom.tableOverSelectedObjects(ih, 0, [{ type: 'image' }], 0, 0)).toBe(false)
   })
 })
 
