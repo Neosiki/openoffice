@@ -703,25 +703,30 @@ Ces touches s’appliquent lorsque l’onglet HWP/HWPX est au premier plan et qu
 
 ### Tableau
 
-| Action                                     | macOS        | Windows / Linux        |
-| ------------------------------------------ | ------------ | ---------------------- |
-| Ajouter une ligne/colonne                  | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
-| Supprimer une ligne/colonne                | ⌥⌫           | Alt+Delete             |
-| Fractionner la cellule                     | F5 → S       | F5 → S                 |
-| Fusionner les cellules                     | F5 → M       | F5 → M                 |
-| Propriétés du tableau/de la cellule        | F5 → P       | F5 → P                 |
-| Bordures / trame, chaque cellule           | F5 → L / C   | F5 → L / C             |
-| Bordures / trame, cellules comme une seule | F5 → B / F   | F5 → B / F             |
-| Même hauteur de ligne / largeur de colonne | F5 → H / W   | F5 → H / W             |
-| Remplissage automatique du tableau         | F5 → A       | F5 → A                 |
-| Revenir à la modification de la cellule    | F5 → ⏎       | F5 → Enter             |
-| Retrait négatif rapide (dans une cellule)  | ⌃⇧⇥          | Ctrl+Shift+Tab         |
-| Somme du bloc                              | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
-| Moyenne du bloc                            | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
-| Produit du bloc                            | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
-| Fractionner le tableau                     | ⌃N, A        | Ctrl+N, A              |
-| Joindre les tableaux                       | ⌃N, Z        | Ctrl+N, Z              |
-| Formule de calcul                          | ⌃N, F        | Ctrl+N, F              |
+| Action                                                             | macOS           | Windows / Linux        |
+| ------------------------------------------------------------------ | --------------- | ---------------------- |
+| Ajouter une ligne/colonne                                          | ⌥⏎ / ⌥Insert    | Alt+Enter / Alt+Insert |
+| Supprimer une ligne/colonne                                        | ⌥⌫              | Alt+Delete             |
+| Fractionner la cellule                                             | F5 → S          | F5 → S                 |
+| Fusionner les cellules                                             | F5 → M          | F5 → M                 |
+| Propriétés du tableau/de la cellule                                | F5 → P          | F5 → P                 |
+| Bordures / trame, chaque cellule                                   | F5 → L / C      | F5 → L / C             |
+| Bordures / trame, cellules comme une seule                         | F5 → B / F      | F5 → B / F             |
+| Même hauteur de ligne / largeur de colonne                         | F5 → H / W      | F5 → H / W             |
+| Redimensionner les cellules sélectionnées (taille du tableau fixe) | F5 → ⇧ + flèche | F5 → Shift + flèche    |
+| Redimensionner la ligne/colonne (taille du tableau fixe)           | F5 → ⌥ + flèche | F5 → Alt + flèche      |
+| Redimensionner la ligne/colonne (la taille du tableau change)      | F5 → ⌘ + flèche | F5 → Ctrl + flèche     |
+| Remplissage automatique du tableau                                 | F5 → A          | F5 → A                 |
+| Revenir à la modification de la cellule                            | F5 → ⏎          | F5 → Enter             |
+| Retrait négatif rapide (dans une cellule)                          | ⌃⇧⇥             | Ctrl+Shift+Tab         |
+| Somme du bloc                                                      | F5 → ⇧⌘S        | F5 → Ctrl+Shift+S      |
+| Moyenne du bloc                                                    | F5 → ⌃⇧A        | F5 → Ctrl+Shift+A      |
+| Produit du bloc                                                    | F5 → ⌃⇧P        | F5 → Ctrl+Shift+P      |
+| Fractionner le tableau                                             | ⌃N, A           | Ctrl+N, A              |
+| Joindre les tableaux                                               | ⌃N, Z           | Ctrl+N, Z              |
+| Formule de calcul                                                  | ⌃N, F           | Ctrl+N, F              |
+
+Lorsque plusieurs cellules sont sélectionnées dans un bloc de cellules, les touches de redimensionnement s’appliquent à toutes les cellules sélectionnées. Sur un clavier de MacBook, F5 correspond à fn+F5. Vous pouvez aussi faire glisser la souris sur les cellules pour sélectionner un bloc de cellules. Sans bloc de cellules, appuyer sur Shift+flèche dans une cellule étend la sélection de texte, puis élargit la sélection de cellules en passant à la cellule voisine.
 
 ### Calculs de tableau
 
