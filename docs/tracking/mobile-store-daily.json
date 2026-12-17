@@ -3,8 +3,17 @@
     "appleId": "6840882729",
     "startDate": "2026-12-08",
     "metric": "first-time-downloads",
-    "lastCheckedUtc": null,
-    "daily": {}
+    "lastCheckedUtc": "2026-12-17T12:24:43.415Z",
+    "daily": {
+      "2026-12-08": 381,
+      "2026-12-09": 184,
+      "2026-12-10": 133,
+      "2026-12-11": 129,
+      "2026-12-12": 228,
+      "2026-12-13": 430,
+      "2026-12-14": 186,
+      "2026-12-15": 225
+    }
   },
   "android": {
     "packageName": "com.ieumoffice.mobile",
