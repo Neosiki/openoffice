@@ -650,12 +650,21 @@ export function fillLineBoxes(
         boundaries.unshift(y)
     }
     if (boundaries.length > 0) {
-      block.lineBoxes = tileBoxes(boundaries, textH)
+      block.lineBoxes = tileBoxes(
+        boundaries,
+        textH,
+        parseFloat(getComputedStyle(block.el).lineHeight),
+      )
       changed = true
     }
   }
   return changed
 }
+
+/** a text area this close to n line heights is tiled as n strut-high lines:
+ *  a line any taller than its strut usually adds far more than this, and one
+ *  that adds less is placed within it */
+const UNIFORM_TILE_TOL_PX = 0.05
 
 function replacedSoleLine(el: HTMLElement): boolean {
   if (el.classList.contains('doc-protected-image') || el.classList.contains('doc-protected-chart'))
@@ -664,8 +673,26 @@ function replacedSoleLine(el: HTMLElement): boolean {
 }
 
 /** Boundary list (excluding 0) → line boxes tiling the block height (heights are adjacent-boundary diffs; the first box starts at 0) */
-function tileBoxes(boundaries: number[], blockHeight: number): LineBox[] {
+export function tileBoxes(boundaries: number[], blockHeight: number, pitch?: number): LineBox[] {
   const tops = [0, ...boundaries.filter((b) => b > 0.5 && b < blockHeight)]
+  // every line box holds the block's strut, so none is shorter than its line
+  // height: a text area exactly n line heights tall is n boxes of exactly that
+  // height. The boundaries are then the line tops themselves, not ink
+  // midpoints — Blink's glyph box sits off the line centre (Times New Roman
+  // 0.9px high in a 36.8px line), and a sub- or superscript stretches its
+  // line's ink, so the midpoints drift from the tops; the page-bottom fit then
+  // counts the lines above the cut short and keeps a line Word moves on
+  const n = tops.length
+  if (
+    pitch !== undefined &&
+    pitch > 0 &&
+    n > 1 &&
+    Math.abs(blockHeight - n * pitch) <= UNIFORM_TILE_TOL_PX &&
+    tops.every((t, i) => Math.abs(t - i * pitch) < pitch / 2)
+  ) {
+    const step = blockHeight / n
+    return tops.map((_, i) => ({ offsetInBlock: i * step, height: step }))
+  }
   return tops.map((top, i) => ({
     offsetInBlock: top,
     height: (i + 1 < tops.length ? tops[i + 1] : blockHeight) - top,
