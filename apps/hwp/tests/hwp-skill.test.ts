@@ -1679,6 +1679,31 @@ describe('styles', () => {
     expect(changes).toEqual([])
   })
 
+  it('reads several styles in one call, a name that is not there aside', async () => {
+    const { call, bridge } = setup()
+    bridge.readStyle.mockImplementation(async (name: string) =>
+      name === '없음'
+        ? { ok: false as const, reason: 'no_such_style' as const, kind: 'any' as const, styles: ['바탕글', '본문'] }
+        : {
+            ok: true as const,
+            name,
+            englishName: 'Body',
+            kind: 'paragraph' as const,
+            nextStyle: name,
+            look: { size: 10 },
+          },
+    )
+    const result = await call('read_style', { names: ['본문', '개요 1', '없음'] })
+    expect(result.isError).toBeFalsy()
+    expect(bridge.readStyle).toHaveBeenCalledTimes(3)
+    expect(result.output).toContain('Style "본문"')
+    expect(result.output).toContain('Style "개요 1"')
+    expect(result.output).toContain('"없음": the document has no style by that name.')
+    expect(result.output).toContain('Its styles: 바탕글, 본문.')
+    const none = await call('read_style', {})
+    expect(none.isError).toBe(true)
+  })
+
   it('makes a style from what the model passed, and lists it as a change', async () => {
     const { call, bridge, changes } = setup()
     const result = await call('create_style', {

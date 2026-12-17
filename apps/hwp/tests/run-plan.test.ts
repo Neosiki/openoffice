@@ -166,6 +166,10 @@ describe('which sections a run needs', () => {
     expect(
       planRun({ ...NEEDS, document: FACTS, request: '가정통신문을 써 줘' }).sections,
     ).toContain('look')
+    // putting a formatted document into another look is the same job
+    expect(
+      planRun({ ...NEEDS, document: FACTS, request: '이 문서를 보고 양식으로 바꿔 줘' }).sections,
+    ).toContain('look')
   })
 
   it('reads the document: form fields, tables, notes, memos', () => {

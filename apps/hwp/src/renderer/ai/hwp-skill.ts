@@ -1250,13 +1250,18 @@ const TOOLS: HwpToolDef[] = [
     name: 'read_style',
     edits: false,
     description:
-      'Show one style of the document: whether it is a paragraph or a character style, its English name, the style that follows it, and its look in the units the format tools take.',
+      'Show styles of the document: whether each is a paragraph or a character style, its English name, the style that follows it, and its look in the units the format tools take. Read every style you need in one call with names; read_formatting already shows the styles the body text uses.',
     inputSchema: {
       type: 'object',
       properties: {
         name: { type: 'string', description: 'the style name, or its English name' },
+        names: {
+          type: 'array',
+          items: { type: 'string' },
+          maxItems: 30,
+          description: 'several style names to read at once, in place of name',
+        },
       },
-      required: ['name'],
     },
   },
   {
@@ -6088,14 +6093,37 @@ export function createHwpSkill(deps: HwpSkillDeps): HwpSkill {
         }
       }
       case 'read_style': {
-        const name = textArg(call, 'name')
-        if (!name) return bad(call, 'name must be a style name')
-        const result = await bridge.readStyle(name)
-        if (!result.ok) return bad(call, noSuchStyle(result))
-        const { ok: _ok, name: found, ...style } = result
+        const listed = Array.isArray(call.input.names)
+          ? call.input.names.filter((n): n is string => typeof n === 'string' && n.trim() !== '')
+          : []
+        const one = textArg(call, 'name')
+        const names = [...new Set([...(one ? [one] : []), ...listed.map((n) => n.trim())])]
+        if (names.length === 0) return bad(call, 'name must be a style name, or names a list of them')
+        const lines: string[] = []
+        const found: string[] = []
+        let missing: AgentNoSuchStyle | null = null
+        for (const name of names) {
+          const result = await bridge.readStyle(name)
+          if (!result.ok) {
+            // one name of a list that is not there does not spoil the others
+            if (names.length === 1) return bad(call, noSuchStyle(result))
+            missing = result
+            lines.push(`"${name}": the document has no style by that name.`)
+            continue
+          }
+          const { ok: _ok, name: shown, ...style } = result
+          found.push(shown)
+          lines.push(`Style "${shown}": ${JSON.stringify(inDeclaredNames(style))}`)
+        }
+        if (missing && missing.styles.length > 0)
+          lines.push(`Its styles: ${missing.styles.join(', ')}.`)
+        if (found.length === 0) return bad(call, lines.join('\n'))
+        const shownNames = found.slice(0, 3).map(quote).join(', ')
         return {
-          output: `Style "${found}": ${JSON.stringify(inDeclaredNames(style))}`,
-          summary: label('aiToolStyleRead', { name: quote(found) }),
+          output: lines.join('\n'),
+          summary: label('aiToolStyleRead', {
+            name: found.length > 3 ? `${shownNames} +${found.length - 3}` : shownNames,
+          }),
         }
       }
       case 'create_style': {

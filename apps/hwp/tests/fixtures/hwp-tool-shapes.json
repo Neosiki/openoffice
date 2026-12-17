@@ -854,9 +854,15 @@
     "properties": {
       "name": {
         "type": "string"
+      },
+      "names": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 30
       }
-    },
-    "required": ["name"]
+    }
   },
   "create_style": {
     "type": "object",
