@@ -4,17 +4,16 @@
  * tables it needs — CJK collections run 100MB+ (PingFang.ttc ~180MB), so
  * whole-file reads at scan time are not an option.
  */
-import { execFileSync } from 'node:child_process'
-import {
+import fs, {
   closeSync,
   openSync,
   readdirSync,
   readFileSync,
   readSync,
-  realpathSync,
   statSync,
 } from 'node:fs'
 import type { Dirent } from 'node:fs'
+import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 
@@ -89,6 +88,14 @@ export function parseWindowsRegistryFonts(output: string, systemFontsDir: string
 /** Font files the Windows registry lists for this machine and this user; [] when it cannot be read. */
 export function windowsRegistryFontFiles(systemFontsDir: string): string[] {
   const files: string[] = []
+  let execFileSync: typeof import('node:child_process').execFileSync
+  try {
+    ;({ execFileSync } = createRequire(import.meta.url)(
+      'node:child_process',
+    ) as typeof import('node:child_process'))
+  } catch {
+    return files
+  }
   for (const root of ['HKLM', 'HKCU']) {
     try {
       const out = execFileSync(
@@ -352,7 +359,7 @@ export const FONT_SCAN_DEPTH = 6
 
 function canonicalDir(dir: string): string {
   try {
-    return realpathSync(dir)
+    return typeof fs.realpathSync === 'function' ? fs.realpathSync(dir) : resolve(dir)
   } catch {
     return resolve(dir)
   }
