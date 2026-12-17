@@ -33,8 +33,8 @@ import {
   cellExtents,
   coveringRange,
   equalExtents,
+  moveBlockEdge,
   moveBoundary,
-  moveCellEdge,
   resizeAll,
   resizeLines,
   textLeast,
@@ -2061,6 +2061,7 @@ function selectCellBand(ih, axis) {
   if (!cursor.isInCellSelectionMode?.()) {
     if (!cursor.enterCellSelectionMode?.()) return false
   }
+  ih._ieumShiftCellSelection = false
   if (cursor.getCellSelectionPhase?.() === 1) cursor.advanceCellSelectionPhase?.()
   const focus = cursor.getCellSelectionFocus?.()
   const context = cursor.getCellTableContext?.()
@@ -2104,6 +2105,7 @@ function expandCellSelection(ih) {
   } else if (cursor.getCellSelectionPhase?.() === 1) {
     cursor.advanceCellSelectionPhase?.()
   }
+  ih._ieumShiftCellSelection = false
   ih.caret?.hide?.()
   ih.updateCellSelection?.()
   return true
@@ -4191,15 +4193,17 @@ function applyCellExtents(
   extents,
   vertical,
   operationType,
-  { mustFit, refit } = {},
+  { mustFit, refit, selectionBefore, onPlaced } = {},
 ) {
   const pos = ih.getCursorPosition?.()
   let caret = cells.find((cell) => cell.cellIdx === pos?.cellIndex)
   let status = 'failed'
+  let finalAfter = null
   try {
     ih.executeOperation({
       kind: 'snapshot',
       operationType,
+      ...(selectionBefore ? { selectionBefore } : {}),
       operation: (bridge) => {
         const place = (plan) => {
           if (!bridge.setTableCellExtents(at.sec, at.ppi, at.ci, vertical, plan)?.ok) return null
@@ -4230,6 +4234,7 @@ function applyCellExtents(
           status = 'no room'
           throw new Undone()
         }
+        finalAfter = after
         status = 'done'
         const now = ih.getCursorPosition()
         return caret && now ? { ...now, cellIndex: caret.cellIdx } : now
@@ -4238,6 +4243,7 @@ function applyCellExtents(
   } catch {
     return status === 'no room' ? status : 'failed'
   }
+  if (status === 'done' && finalAfter) onPlaced?.(finalAfter)
   return status
 }
 
@@ -4473,22 +4479,37 @@ function blockTable(services) {
 /** One key press of the table size keys (HWPUNIT, about 1 mm). */
 const SIZE_STEP = 300
 
+/** The cell in `cells` that covers grid point `{ row, col }`, or undefined. */
+function cellAtPoint(cells, point) {
+  if (!point) return undefined
+  return cells.find(
+    (cell) =>
+      point.row >= cell.row &&
+      point.row < cell.row + cell.rowSpan &&
+      point.col >= cell.col &&
+      point.col < cell.col + cell.colSpan,
+  )
+}
+
 /**
- * Alt+arrow in a cell block: the boundary after the block's last column/row moves by one step
- * and the column/row beyond it takes the opposite change, so the table keeps its size, as Hangul
- * does. A merged cell across that boundary stays as it is.
+ * Alt+arrow in a cell block: the boundary after the block's focus cell (end column/row for
+ * forward selection) moves by one step and the column/row beyond it takes the opposite change,
+ * so the table keeps its size, as Hangul does. A merged cell across that boundary stays as it is.
  */
 function resizeCellBlock(services, direction) {
   const block = blockTable(services)
   if (!block) return false
   const horizontal = direction === 'left' || direction === 'right'
   const step = direction === 'right' || direction === 'down' ? SIZE_STEP : -SIZE_STEP
-  const updates = moveBoundary(
-    block.cells,
-    horizontal ? 'col' : 'row',
-    horizontal ? block.range.endCol : block.range.endRow,
-    step,
-  )
+  const focusCell = cellAtPoint(block.cells, block.ih.cursor?.getCellSelectionFocus?.())
+  const boundary = focusCell
+    ? horizontal
+      ? focusCell.col + focusCell.colSpan - 1
+      : focusCell.row + focusCell.rowSpan - 1
+    : horizontal
+      ? block.range.endCol
+      : block.range.endRow
+  const updates = moveBoundary(block.cells, horizontal ? 'col' : 'row', boundary, step)
   if (!applyCellSizes(block.ih, block.at, updates, 'resizeCellBlock', block.cells)) return false
   block.ih.updateCellSelection?.()
   return true
@@ -4524,16 +4545,17 @@ export function resizeRowColumnBlock(services, direction) {
 const CELL_STEP = 283
 
 /**
- * Shift+arrow in a cell block: the current cell's right/bottom boundary moves and the
- * next cell's opposite boundary moves back, as Hangul does; the cells beside it stay, so
- * the grid splits into spans and a later Shift+arrow can move the same cell again. One
- * snapshot, so one undo step. A table inside a cell or a text box takes it through its path.
+ * Shift+arrow in a cell block: the right/bottom boundary of the block's focus cell moves across
+ * every selected cell on that boundary and the adjacent neighbour cells on the far side move
+ * oppositely, as Hancom Hangul 2024 does; the cells outside the block stay, so the grid splits or
+ * re-aligns while the table keeps its outer size. One snapshot, so one undo step. Works on single
+ * cells, multi-cell blocks, merged-cell tables, reopened files, and nested tables (via path).
  *
- * Shift+←/→ is the engine's resizeTableCell (vendor/rhwp-core patches 0016, 0027). Shift+↑/↓ is
- * worked out here from the heights the cells draw at (table-sizes.mjs moveCellEdge), as Hancom
- * Hangul 2024 does it (2026-10-31): the engine's own works from the stored heights and put a
- * cell next to one merged down over several rows on the wrong rows. Where a cell's text would no
- * longer fit, Hangul refuses, and so does this.
+ * Both axes use table-sizes.mjs moveBlockEdge + setTableCellExtents (vendor/rhwp-core patch 0027)
+ * so merged neighbours matched by a multi-cell block, split/collapsed grids, and drawn row heights
+ * all follow Hangul's rules. For vertical moves where text no longer fits, the change is undone.
+ * After a grid rebuild the cell selection's anchor, focus, and table dimensions are refreshed so
+ * repeated Shift+arrow presses stay locked on the same cells.
  */
 export function resizeSelectedCell(services, direction) {
   const ih = services?.getInputHandler?.()
@@ -4553,51 +4575,42 @@ export function resizeSelectedCell(services, direction) {
   }
   const vertical = direction === 'up' || direction === 'down'
   const forward = direction === 'right' || direction === 'down'
-  const pos = ih.getCursorPosition?.()
-  // the block names its cell by row and column, which a split grid keeps for the moved cell;
-  // the caret's cell number is the fallback
-  const active =
-    cells.find((cell) => cell.row === range.startRow && cell.col === range.startCol) ??
-    cells.find((cell) => cell.cellIdx === pos?.cellIndex)
-  if (!active) return false
-  if (vertical) {
-    const extents = moveCellEdge(cells, active.cellIdx, forward ? CELL_STEP : -CELL_STEP)
-    if (!extents) return false
-    if (
-      applyCellExtents(ih, context, cells, extents, true, 'resizeTableCell', { mustFit: true }) !==
-      'done'
-    ) {
-      return false
-    }
-    ih.updateCellSelection?.()
-    return true
-  }
-  let result = null
-  try {
-    ih.executeOperation({
-      kind: 'snapshot',
-      operationType: 'resizeTableCell',
-      operation: (bridge) => {
-        result = bridge.resizeTableCell(
-          context.sec,
-          context.ppi,
-          context.ci,
-          active.row,
-          active.col,
-          false,
-          forward,
-        )
-        if (!result?.ok || result.moved === false) return null
-        return ih.getCursorPosition()
-      },
-    })
-  } catch {
-    return false
-  }
-  if (!result?.ok || result.moved === false) {
-    if (result?.reason) tellUser(result.reason)
-    return false
-  }
+  const focus = cursor.getCellSelectionFocus?.() ?? null
+  const extents = moveBlockEdge(
+    cells,
+    vertical ? 'row' : 'col',
+    range,
+    forward ? CELL_STEP : -CELL_STEP,
+    focus,
+  )
+  if (!extents) return false
+  const captured = cursor.captureCellSelection?.() ?? null
+  const anchorCell = captured ? cellAtPoint(cells, captured.anchor) : null
+  const focusCell = captured ? cellAtPoint(cells, captured.focus) : null
+  const extentOf = (cell) => (cell ? extents.find((e) => e.cellIdx === cell.cellIdx) : null)
+  const status = applyCellExtents(ih, context, cells, extents, vertical, 'resizeTableCell', {
+    mustFit: vertical,
+    selectionBefore: captured ? { mode: 'cellBlock', state: captured } : null,
+    onPlaced: (after) => {
+      if (!captured || typeof cursor.restoreCellSelection !== 'function') return
+      const nextAnchor = placedCell(after, vertical, anchorCell, extentOf(anchorCell))
+      const nextFocus = placedCell(after, vertical, focusCell, extentOf(focusCell))
+      if (!nextAnchor || !nextFocus) return
+      const excluded = (captured.excluded ?? []).map((key) => {
+        const [r, c] = String(key).split(',').map(Number)
+        const cell = cellAtPoint(cells, { row: r, col: c })
+        const moved = placedCell(after, vertical, cell, extentOf(cell))
+        return moved ? `${moved.row},${moved.col}` : key
+      })
+      cursor.restoreCellSelection({
+        ...captured,
+        anchor: { row: nextAnchor.row, col: nextAnchor.col },
+        focus: { row: nextFocus.row, col: nextFocus.col },
+        excluded,
+      })
+    },
+  })
+  if (status !== 'done') return false
   ih.updateCellSelection?.()
   return true
 }

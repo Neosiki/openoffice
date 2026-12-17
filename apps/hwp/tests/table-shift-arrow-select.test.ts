@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { hancomCellBlockKey, hancomCellShiftArrow } from '../studio-plugin/hancom-keys.mjs'
+import {
+  hancomCellBlockKey,
+  hancomCellKey,
+  hancomCellShiftArrow,
+} from '../studio-plugin/hancom-keys.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const REPO = join(HERE, '..', '..', '..')
@@ -467,6 +471,32 @@ describe('hancomCellShiftArrow and shift-promoted cell block selection', () => {
     expect(hancomCellBlockKey(ih, resizeAfterF5)).toBe(true)
     expect(ih.dispatcher.dispatch).toHaveBeenCalledWith('ieum:table-cell-resize', {
       direction: 'down',
+    })
+  })
+
+  it('clears the shift-promoted flag when F7/F8 or F3 explicitly switches the cell block', () => {
+    const start: Pos = {
+      sectionIndex: 0,
+      paragraphIndex: 0,
+      charOffset: 0,
+      parentParaIndex: 1,
+      controlIndex: 0,
+      cellIndex: 0,
+      cellParaIndex: 0,
+    }
+    const ih = makeFakeIh(start, { rows: 2, cols: 2 })
+    ih.cursor.setAnchor()
+    ih.cursor.setPosForTest({ ...start, cellIndex: 2 })
+    expect(hancomCellShiftArrow(ih, start, null, 1)).toBe(true)
+    expect(ih._ieumShiftCellSelection).toBe(true)
+
+    expect(hancomCellKey(ih, keyEvent({ key: 'F7' }))).toBe(true)
+    expect(ih._ieumShiftCellSelection).toBe(false)
+
+    const resize = keyEvent({ key: 'ArrowRight', shiftKey: true })
+    expect(hancomCellBlockKey(ih, resize)).toBe(true)
+    expect(ih.dispatcher.dispatch).toHaveBeenCalledWith('ieum:table-cell-resize', {
+      direction: 'right',
     })
   })
 
