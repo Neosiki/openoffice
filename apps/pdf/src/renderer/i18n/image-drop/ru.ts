@@ -1,7 +1,7 @@
 import type { zh } from './zh'
 
 export const ru = {
-  imagePagesAdded: 'Добавлено страниц из изображений: {n}',
+  imagePagesAdded: 'Добавлено и сохранено страниц из изображений: {n}',
   imagePagesSkipped: 'Пропущено нечитаемых изображений: {n}',
   imagePagesNone:
     'Среди перетащенных файлов нет изображений, которые можно сделать страницей (JPG, PNG, WebP, GIF, BMP).',

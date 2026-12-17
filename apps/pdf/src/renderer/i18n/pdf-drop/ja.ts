@@ -1,7 +1,7 @@
 import type { zh } from './zh'
 
 export const ja = {
-  pdfDropPagesAdded: '{n} ページを挿入しました',
+  pdfDropPagesAdded: '{n} ページを挿入してファイルに保存しました',
   pdfDropSkipped: '挿入できなかったファイル {n} 件',
   pdfDropNone: 'ドロップしたファイルに、挿入できる PDF や画像がありません。',
   pdfDropPwBody:

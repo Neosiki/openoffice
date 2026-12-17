@@ -1,7 +1,7 @@
 import type { zh } from './zh'
 
 export const id = {
-  pdfDropPagesAdded: 'Halaman disisipkan: {n}',
+  pdfDropPagesAdded: 'Halaman disisipkan dan disimpan: {n}',
   pdfDropSkipped: 'File yang tidak dapat disisipkan: {n}',
   pdfDropNone: 'Tidak ada file yang dijatuhkan berupa PDF atau gambar yang dapat disisipkan.',
   pdfDropPwBody:

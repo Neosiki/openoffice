@@ -1486,6 +1486,7 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null)
   const [thumbMenu, setThumbMenu] = useState<ThumbMenu | null>(null)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const savedFlashTimerRef = useRef<number | null>(null)
   /** bumped by every successful save (the note buttons ask again whether the PDF is saved) */
   const [savedRev, setSavedRev] = useState(0)
   const [saveError, setSaveError] = useState('')
@@ -6287,9 +6288,23 @@ export default function App() {
     { autosave: boolean; flushAll: boolean; resolve: (ok: boolean) => void }[]
   >([])
 
+  /** Briefly flash the ribbon's saved confirmation badge */
+  const flashSavedState = () => {
+    setSaveState('saved')
+    if (savedFlashTimerRef.current !== null) window.clearTimeout(savedFlashTimerRef.current)
+    savedFlashTimerRef.current = window.setTimeout(() => {
+      savedFlashTimerRef.current = null
+      setSaveState((s) => (s === 'saved' ? 'idle' : s))
+    }, 2000)
+  }
+
   // flushAll also writes the field whose card is open: callers that treat success as
   // "everything is in the file" (close-tab Save, flushThen) must not leave it behind
-  const saveInPlace = (autosave = false, flushAll = false): Promise<boolean> => {
+  const saveInPlace = (
+    autosave = false,
+    flushAll = false,
+    notifyClean = false,
+  ): Promise<boolean> => {
     if (redactionRequestInFlightRef.current) return Promise.resolve(false)
     // A save is already writing: queue behind it instead of reporting failure — the
     // close prompt's "Save" and ⌘S regularly collide with the blur-triggered autosave
@@ -6318,7 +6333,12 @@ export default function App() {
       noteFlush.drawings !== drawings ||
       noteFlush.noteEdits !== noteEdits ||
       hasOcrBakeInserts(ocrPages, scanPatches)
-    if (!anythingToSave || !filePath) return Promise.resolve(!anythingToSave)
+    if (!anythingToSave || !filePath) {
+      if (!anythingToSave && filePath && !autosave && !untitledCopyRef.current && notifyClean) {
+        flashSavedState()
+      }
+      return Promise.resolve(!anythingToSave)
+    }
     // Writing a protection with no owner password would hand ownership to
     // anyone, so a protection change with both passwords empty is refused. An
     // unchanged owner-only file is not affected: its own /Encrypt entries are
@@ -6442,9 +6462,8 @@ export default function App() {
           /* naming is best-effort; the save itself already succeeded */
         }
       }
-      setSaveState('saved')
+      flashSavedState()
       setSavedRev((v) => v + 1)
-      setTimeout(() => setSaveState((s) => (s === 'saved' ? 'idle' : s)), 2000)
       return true
     })()
     const tracked = run.finally(() => {
@@ -6464,8 +6483,12 @@ export default function App() {
    * copy first, the chosen file becomes this tab's document. Automatic saves
    * stay in the copy.
    */
-  const save = async (autosave = false, flushAll = false): Promise<boolean> => {
-    const ok = await saveInPlace(autosave, flushAll)
+  const save = async (
+    autosave = false,
+    flushAll = false,
+    notifyClean = false,
+  ): Promise<boolean> => {
+    const ok = await saveInPlace(autosave, flushAll, notifyClean)
     if (autosave || !ok || !untitledCopyRef.current || !filePath) return ok
     const target = await window.pdfApi
       .adoptUntitledCopy?.(filePath, fileName || 'document.pdf')
@@ -8585,6 +8608,7 @@ export default function App() {
         anchor: first,
       })
       setPasteLanding(first)
+      flashSavedState()
       const added = t('imagePagesAdded', { n: result.insertedCount })
       showNotice(skipped > 0 ? `${added} · ${t('imagePagesSkipped', { n: skipped })}` : added)
     })
@@ -8695,6 +8719,7 @@ export default function App() {
         anchor: first,
       })
       setPasteLanding(first)
+      flashSavedState()
       const added = t('pdfDropPagesAdded', { n: result.insertedCount })
       const left = skipped + result.skippedCount
       showNotice(left > 0 ? `${added} · ${t('pdfDropSkipped', { n: left })}` : added)
@@ -10111,7 +10136,7 @@ export default function App() {
         }
         if (k === 's') {
           e.preventDefault()
-          void save()
+          void save(false, false, true)
         } else if (k === 'z') {
           e.preventDefault()
           if (e.shiftKey) redo()
