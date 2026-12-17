@@ -24,10 +24,7 @@
         "type": "string"
       }
     },
-    "required": [
-      "memoId",
-      "text"
-    ]
+    "required": ["memoId", "text"]
   },
   "find_text": {
     "type": "object",
@@ -36,9 +33,7 @@
         "type": "string"
       }
     },
-    "required": [
-      "text"
-    ]
+    "required": ["text"]
   },
   "web_search": {
     "type": "object",
@@ -50,9 +45,7 @@
         "type": "integer"
       }
     },
-    "required": [
-      "query"
-    ]
+    "required": ["query"]
   },
   "read_url": {
     "type": "object",
@@ -64,9 +57,7 @@
         "type": "integer"
       }
     },
-    "required": [
-      "url"
-    ]
+    "required": ["url"]
   },
   "list_pictures": {
     "type": "object",
@@ -82,10 +73,7 @@
         "type": "number"
       }
     },
-    "required": [
-      "picture",
-      "width_mm"
-    ]
+    "required": ["picture", "width_mm"]
   },
   "delete_picture": {
     "type": "object",
@@ -94,9 +82,7 @@
         "type": "integer"
       }
     },
-    "required": [
-      "picture"
-    ]
+    "required": ["picture"]
   },
   "replace_picture": {
     "type": "object",
@@ -114,9 +100,7 @@
         "type": "string"
       }
     },
-    "required": [
-      "picture"
-    ]
+    "required": ["picture"]
   },
   "move_picture": {
     "type": "object",
@@ -140,9 +124,7 @@
         "type": "number"
       }
     },
-    "required": [
-      "picture"
-    ]
+    "required": ["picture"]
   },
   "analyze_picture": {
     "type": "object",
@@ -154,10 +136,7 @@
         "type": "string"
       }
     },
-    "required": [
-      "picture",
-      "question"
-    ]
+    "required": ["picture", "question"]
   },
   "replace_text": {
     "type": "object",
@@ -172,10 +151,7 @@
         "type": "integer"
       }
     },
-    "required": [
-      "find",
-      "replace"
-    ]
+    "required": ["find", "replace"]
   },
   "replace_all": {
     "type": "object",
@@ -187,21 +163,14 @@
         "type": "string"
       }
     },
-    "required": [
-      "find",
-      "replace"
-    ]
+    "required": ["find", "replace"]
   },
   "insert_paragraphs": {
     "type": "object",
     "properties": {
       "where": {
         "type": "string",
-        "enum": [
-          "after",
-          "before",
-          "end"
-        ]
+        "enum": ["after", "before", "end"]
       },
       "anchor": {
         "type": "string"
@@ -216,10 +185,7 @@
         }
       }
     },
-    "required": [
-      "where",
-      "paragraphs"
-    ]
+    "required": ["where", "paragraphs"]
   },
   "delete_paragraph": {
     "type": "object",
@@ -231,20 +197,14 @@
         "type": "integer"
       }
     },
-    "required": [
-      "find"
-    ]
+    "required": ["find"]
   },
   "insert_table": {
     "type": "object",
     "properties": {
       "where": {
         "type": "string",
-        "enum": [
-          "after",
-          "before",
-          "end"
-        ]
+        "enum": ["after", "before", "end"]
       },
       "anchor": {
         "type": "string"
@@ -266,11 +226,7 @@
       },
       "look": {
         "type": "string",
-        "enum": [
-          "grid",
-          "open",
-          "rows"
-        ]
+        "enum": ["grid", "open", "rows"]
       },
       "header_color": {
         "type": "string"
@@ -283,11 +239,7 @@
       },
       "align": {
         "type": "string",
-        "enum": [
-          "left",
-          "center",
-          "right"
-        ]
+        "enum": ["left", "center", "right"]
       },
       "size": {
         "type": "number"
@@ -300,11 +252,7 @@
       },
       "place": {
         "type": "string",
-        "enum": [
-          "left",
-          "center",
-          "right"
-        ]
+        "enum": ["left", "center", "right"]
       },
       "repeat_header": {
         "type": "boolean"
@@ -313,10 +261,7 @@
         "type": "boolean"
       }
     },
-    "required": [
-      "where",
-      "rows"
-    ]
+    "required": ["where", "rows"]
   },
   "style_paragraphs": {
     "type": "object",
@@ -337,36 +282,18 @@
             },
             "align": {
               "type": "string",
-              "enum": [
-                "left",
-                "center",
-                "right",
-                "justify"
-              ]
+              "enum": ["left", "center", "right", "justify"]
             },
             "border": {
               "type": "object",
               "properties": {
                 "sides": {
                   "type": "string",
-                  "enum": [
-                    "box",
-                    "top",
-                    "bottom",
-                    "left",
-                    "right",
-                    "top_bottom",
-                    "none"
-                  ]
+                  "enum": ["box", "top", "bottom", "left", "right", "top_bottom", "none"]
                 },
                 "line": {
                   "type": "string",
-                  "enum": [
-                    "solid",
-                    "dashed",
-                    "dotted",
-                    "double"
-                  ]
+                  "enum": ["solid", "dashed", "dotted", "double"]
                 },
                 "width": {
                   "type": "number"
@@ -386,10 +313,7 @@
               "type": "number"
             },
             "indent": {
-              "type": [
-                "number",
-                "string"
-              ]
+              "type": ["number", "string"]
             },
             "margin_left": {
               "type": "number"
@@ -405,11 +329,7 @@
             },
             "list": {
               "type": "string",
-              "enum": [
-                "number",
-                "bullet",
-                "none"
-              ]
+              "enum": ["number", "bullet", "none"]
             },
             "list_level": {
               "type": "integer"
@@ -427,21 +347,11 @@
                   },
                   "align": {
                     "type": "string",
-                    "enum": [
-                      "left",
-                      "right",
-                      "center",
-                      "decimal"
-                    ]
+                    "enum": ["left", "right", "center", "decimal"]
                   },
                   "leader": {
                     "type": "string",
-                    "enum": [
-                      "none",
-                      "dots",
-                      "dashes",
-                      "line"
-                    ]
+                    "enum": ["none", "dots", "dashes", "line"]
                   }
                 }
               }
@@ -477,9 +387,7 @@
               "type": "number"
             }
           },
-          "required": [
-            "name"
-          ]
+          "required": ["name"]
         }
       },
       "apply": {
@@ -495,16 +403,7 @@
             },
             "numbered": {
               "type": "string",
-              "enum": [
-                "Ⅰ",
-                "1.",
-                "가.",
-                "1)",
-                "가)",
-                "(1)",
-                "(가)",
-                "①"
-              ]
+              "enum": ["Ⅰ", "1.", "가.", "1)", "가)", "(1)", "(가)", "①"]
             },
             "find": {
               "type": "string"
@@ -513,9 +412,7 @@
               "type": "integer"
             }
           },
-          "required": [
-            "style"
-          ]
+          "required": ["style"]
         }
       }
     }
@@ -531,12 +428,7 @@
       },
       "look": {
         "type": "string",
-        "enum": [
-          "bands",
-          "lines",
-          "box",
-          "shaded"
-        ]
+        "enum": ["bands", "lines", "box", "shaded"]
       },
       "color": {
         "type": "string"
@@ -557,9 +449,7 @@
         "type": "string"
       }
     },
-    "required": [
-      "find"
-    ]
+    "required": ["find"]
   },
   "image_search": {
     "type": "object",
@@ -571,20 +461,14 @@
         "type": "integer"
       }
     },
-    "required": [
-      "query"
-    ]
+    "required": ["query"]
   },
   "insert_image": {
     "type": "object",
     "properties": {
       "where": {
         "type": "string",
-        "enum": [
-          "after",
-          "before",
-          "end"
-        ]
+        "enum": ["after", "before", "end"]
       },
       "anchor": {
         "type": "string"
@@ -602,20 +486,14 @@
         "type": "number"
       }
     },
-    "required": [
-      "where"
-    ]
+    "required": ["where"]
   },
   "generate_image": {
     "type": "object",
     "properties": {
       "where": {
         "type": "string",
-        "enum": [
-          "after",
-          "before",
-          "end"
-        ]
+        "enum": ["after", "before", "end"]
       },
       "anchor": {
         "type": "string"
@@ -636,10 +514,7 @@
         "type": "number"
       }
     },
-    "required": [
-      "where",
-      "prompt"
-    ]
+    "required": ["where", "prompt"]
   },
   "format_text": {
     "type": "object",
@@ -687,9 +562,7 @@
         "type": "string"
       }
     },
-    "required": [
-      "find"
-    ]
+    "required": ["find"]
   },
   "replace_font": {
     "type": "object",
@@ -701,10 +574,7 @@
         "type": "string"
       }
     },
-    "required": [
-      "from",
-      "to"
-    ]
+    "required": ["from", "to"]
   },
   "format_paragraph": {
     "type": "object",
@@ -715,38 +585,26 @@
       "occurrence": {
         "type": "integer"
       },
+      "more_finds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
       "align": {
         "type": "string",
-        "enum": [
-          "left",
-          "center",
-          "right",
-          "justify"
-        ]
+        "enum": ["left", "center", "right", "justify"]
       },
       "border": {
         "type": "object",
         "properties": {
           "sides": {
             "type": "string",
-            "enum": [
-              "box",
-              "top",
-              "bottom",
-              "left",
-              "right",
-              "top_bottom",
-              "none"
-            ]
+            "enum": ["box", "top", "bottom", "left", "right", "top_bottom", "none"]
           },
           "line": {
             "type": "string",
-            "enum": [
-              "solid",
-              "dashed",
-              "dotted",
-              "double"
-            ]
+            "enum": ["solid", "dashed", "dotted", "double"]
           },
           "width": {
             "type": "number"
@@ -766,10 +624,7 @@
         "type": "number"
       },
       "indent": {
-        "type": [
-          "number",
-          "string"
-        ]
+        "type": ["number", "string"]
       },
       "margin_left": {
         "type": "number"
@@ -788,11 +643,7 @@
       },
       "list": {
         "type": "string",
-        "enum": [
-          "number",
-          "bullet",
-          "none"
-        ]
+        "enum": ["number", "bullet", "none"]
       },
       "list_level": {
         "type": "integer"
@@ -810,21 +661,11 @@
             },
             "align": {
               "type": "string",
-              "enum": [
-                "left",
-                "right",
-                "center",
-                "decimal"
-              ]
+              "enum": ["left", "right", "center", "decimal"]
             },
             "leader": {
               "type": "string",
-              "enum": [
-                "none",
-                "dots",
-                "dashes",
-                "line"
-              ]
+              "enum": ["none", "dots", "dashes", "line"]
             }
           }
         }
@@ -866,9 +707,7 @@
         "type": "boolean"
       }
     },
-    "required": [
-      "find"
-    ]
+    "required": ["find"]
   },
   "replace_selection": {
     "type": "object",
@@ -883,9 +722,7 @@
         "type": "integer"
       }
     },
-    "required": [
-      "paragraphs"
-    ]
+    "required": ["paragraphs"]
   },
   "read_selection": {
     "type": "object",
@@ -900,36 +737,18 @@
     "properties": {
       "align": {
         "type": "string",
-        "enum": [
-          "left",
-          "center",
-          "right",
-          "justify"
-        ]
+        "enum": ["left", "center", "right", "justify"]
       },
       "border": {
         "type": "object",
         "properties": {
           "sides": {
             "type": "string",
-            "enum": [
-              "box",
-              "top",
-              "bottom",
-              "left",
-              "right",
-              "top_bottom",
-              "none"
-            ]
+            "enum": ["box", "top", "bottom", "left", "right", "top_bottom", "none"]
           },
           "line": {
             "type": "string",
-            "enum": [
-              "solid",
-              "dashed",
-              "dotted",
-              "double"
-            ]
+            "enum": ["solid", "dashed", "dotted", "double"]
           },
           "width": {
             "type": "number"
@@ -949,10 +768,7 @@
         "type": "number"
       },
       "indent": {
-        "type": [
-          "number",
-          "string"
-        ]
+        "type": ["number", "string"]
       },
       "margin_left": {
         "type": "number"
@@ -971,11 +787,7 @@
       },
       "list": {
         "type": "string",
-        "enum": [
-          "number",
-          "bullet",
-          "none"
-        ]
+        "enum": ["number", "bullet", "none"]
       },
       "list_level": {
         "type": "integer"
@@ -993,21 +805,11 @@
             },
             "align": {
               "type": "string",
-              "enum": [
-                "left",
-                "right",
-                "center",
-                "decimal"
-              ]
+              "enum": ["left", "right", "center", "decimal"]
             },
             "leader": {
               "type": "string",
-              "enum": [
-                "none",
-                "dots",
-                "dashes",
-                "line"
-              ]
+              "enum": ["none", "dots", "dashes", "line"]
             }
           }
         }
@@ -1054,9 +856,7 @@
         "type": "string"
       }
     },
-    "required": [
-      "name"
-    ]
+    "required": ["name"]
   },
   "create_style": {
     "type": "object",
@@ -1069,10 +869,7 @@
       },
       "kind": {
         "type": "string",
-        "enum": [
-          "paragraph",
-          "character"
-        ]
+        "enum": ["paragraph", "character"]
       },
       "based_on": {
         "type": "string"
@@ -1082,36 +879,18 @@
       },
       "align": {
         "type": "string",
-        "enum": [
-          "left",
-          "center",
-          "right",
-          "justify"
-        ]
+        "enum": ["left", "center", "right", "justify"]
       },
       "border": {
         "type": "object",
         "properties": {
           "sides": {
             "type": "string",
-            "enum": [
-              "box",
-              "top",
-              "bottom",
-              "left",
-              "right",
-              "top_bottom",
-              "none"
-            ]
+            "enum": ["box", "top", "bottom", "left", "right", "top_bottom", "none"]
           },
           "line": {
             "type": "string",
-            "enum": [
-              "solid",
-              "dashed",
-              "dotted",
-              "double"
-            ]
+            "enum": ["solid", "dashed", "dotted", "double"]
           },
           "width": {
             "type": "number"
@@ -1147,11 +926,7 @@
       },
       "list": {
         "type": "string",
-        "enum": [
-          "number",
-          "bullet",
-          "none"
-        ]
+        "enum": ["number", "bullet", "none"]
       },
       "list_level": {
         "type": "integer"
@@ -1169,21 +944,11 @@
             },
             "align": {
               "type": "string",
-              "enum": [
-                "left",
-                "right",
-                "center",
-                "decimal"
-              ]
+              "enum": ["left", "right", "center", "decimal"]
             },
             "leader": {
               "type": "string",
-              "enum": [
-                "none",
-                "dots",
-                "dashes",
-                "line"
-              ]
+              "enum": ["none", "dots", "dashes", "line"]
             }
           }
         }
@@ -1219,9 +984,7 @@
         "type": "number"
       }
     },
-    "required": [
-      "name"
-    ]
+    "required": ["name"]
   },
   "edit_style": {
     "type": "object",
@@ -1240,36 +1003,18 @@
       },
       "align": {
         "type": "string",
-        "enum": [
-          "left",
-          "center",
-          "right",
-          "justify"
-        ]
+        "enum": ["left", "center", "right", "justify"]
       },
       "border": {
         "type": "object",
         "properties": {
           "sides": {
             "type": "string",
-            "enum": [
-              "box",
-              "top",
-              "bottom",
-              "left",
-              "right",
-              "top_bottom",
-              "none"
-            ]
+            "enum": ["box", "top", "bottom", "left", "right", "top_bottom", "none"]
           },
           "line": {
             "type": "string",
-            "enum": [
-              "solid",
-              "dashed",
-              "dotted",
-              "double"
-            ]
+            "enum": ["solid", "dashed", "dotted", "double"]
           },
           "width": {
             "type": "number"
@@ -1289,10 +1034,7 @@
         "type": "number"
       },
       "indent": {
-        "type": [
-          "number",
-          "string"
-        ]
+        "type": ["number", "string"]
       },
       "margin_left": {
         "type": "number"
@@ -1308,11 +1050,7 @@
       },
       "list": {
         "type": "string",
-        "enum": [
-          "number",
-          "bullet",
-          "none"
-        ]
+        "enum": ["number", "bullet", "none"]
       },
       "list_level": {
         "type": "integer"
@@ -1330,21 +1068,11 @@
             },
             "align": {
               "type": "string",
-              "enum": [
-                "left",
-                "right",
-                "center",
-                "decimal"
-              ]
+              "enum": ["left", "right", "center", "decimal"]
             },
             "leader": {
               "type": "string",
-              "enum": [
-                "none",
-                "dots",
-                "dashes",
-                "line"
-              ]
+              "enum": ["none", "dots", "dashes", "line"]
             }
           }
         }
@@ -1380,9 +1108,7 @@
         "type": "number"
       }
     },
-    "required": [
-      "name"
-    ]
+    "required": ["name"]
   },
   "merge_cells": {
     "type": "object",
@@ -1403,13 +1129,7 @@
         "type": "integer"
       }
     },
-    "required": [
-      "table",
-      "from_row",
-      "from_col",
-      "to_row",
-      "to_col"
-    ]
+    "required": ["table", "from_row", "from_col", "to_row", "to_col"]
   },
   "split_cell": {
     "type": "object",
@@ -1430,11 +1150,7 @@
         "type": "integer"
       }
     },
-    "required": [
-      "table",
-      "row",
-      "col"
-    ]
+    "required": ["table", "row", "col"]
   },
   "format_cells": {
     "type": "object",
@@ -1454,10 +1170,7 @@
               "type": "integer"
             }
           },
-          "required": [
-            "row",
-            "col"
-          ]
+          "required": ["row", "col"]
         }
       },
       "range": {
@@ -1476,12 +1189,7 @@
             "type": "integer"
           }
         },
-        "required": [
-          "from_row",
-          "from_col",
-          "to_row",
-          "to_col"
-        ]
+        "required": ["from_row", "from_col", "to_row", "to_col"]
       },
       "background": {
         "type": "string"
@@ -1507,13 +1215,7 @@
             },
             "line": {
               "type": "string",
-              "enum": [
-                "none",
-                "solid",
-                "dashed",
-                "dotted",
-                "double"
-              ]
+              "enum": ["none", "solid", "dashed", "dotted", "double"]
             },
             "width": {
               "type": "number"
@@ -1526,11 +1228,7 @@
       },
       "vertical_align": {
         "type": "string",
-        "enum": [
-          "top",
-          "middle",
-          "bottom"
-        ]
+        "enum": ["top", "middle", "bottom"]
       },
       "row_height_mm": {
         "type": "number"
@@ -1543,21 +1241,11 @@
       },
       "diagonal": {
         "type": "string",
-        "enum": [
-          "down",
-          "up",
-          "both",
-          "none"
-        ]
+        "enum": ["down", "up", "both", "none"]
       },
       "align": {
         "type": "string",
-        "enum": [
-          "left",
-          "center",
-          "right",
-          "justify"
-        ]
+        "enum": ["left", "center", "right", "justify"]
       },
       "bold": {
         "type": "boolean"
@@ -1578,9 +1266,7 @@
         "type": "string"
       }
     },
-    "required": [
-      "table"
-    ]
+    "required": ["table"]
   },
   "list_tables": {
     "type": "object",
@@ -1607,9 +1293,7 @@
         "type": "integer"
       }
     },
-    "required": [
-      "table"
-    ]
+    "required": ["table"]
   },
   "fill_cells": {
     "type": "object",
@@ -1632,21 +1316,14 @@
               "type": "string"
             }
           },
-          "required": [
-            "row",
-            "col",
-            "text"
-          ]
+          "required": ["row", "col", "text"]
         }
       },
       "overwrite": {
         "type": "boolean"
       }
     },
-    "required": [
-      "table",
-      "cells"
-    ]
+    "required": ["table", "cells"]
   },
   "check_boxes": {
     "type": "object",
@@ -1669,17 +1346,11 @@
               "type": "string"
             }
           },
-          "required": [
-            "row",
-            "col"
-          ]
+          "required": ["row", "col"]
         }
       }
     },
-    "required": [
-      "table",
-      "cells"
-    ]
+    "required": ["table", "cells"]
   },
   "add_to_table": {
     "type": "object",
@@ -1689,30 +1360,20 @@
       },
       "what": {
         "type": "string",
-        "enum": [
-          "rows",
-          "columns"
-        ]
+        "enum": ["rows", "columns"]
       },
       "at": {
         "type": "integer"
       },
       "where": {
         "type": "string",
-        "enum": [
-          "after",
-          "before"
-        ]
+        "enum": ["after", "before"]
       },
       "count": {
         "type": "integer"
       }
     },
-    "required": [
-      "table",
-      "what",
-      "at"
-    ]
+    "required": ["table", "what", "at"]
   },
   "remove_from_table": {
     "type": "object",
@@ -1722,10 +1383,7 @@
       },
       "what": {
         "type": "string",
-        "enum": [
-          "rows",
-          "columns"
-        ]
+        "enum": ["rows", "columns"]
       },
       "at": {
         "type": "integer"
@@ -1734,11 +1392,7 @@
         "type": "integer"
       }
     },
-    "required": [
-      "table",
-      "what",
-      "at"
-    ]
+    "required": ["table", "what", "at"]
   },
   "delete_table": {
     "type": "object",
@@ -1747,9 +1401,7 @@
         "type": "integer"
       }
     },
-    "required": [
-      "table"
-    ]
+    "required": ["table"]
   },
   "list_fields": {
     "type": "object",
@@ -1765,29 +1417,18 @@
         "type": "string"
       }
     },
-    "required": [
-      "field",
-      "value"
-    ]
+    "required": ["field", "value"]
   },
   "insert_toc": {
     "type": "object",
     "properties": {
       "kind": {
         "type": "string",
-        "enum": [
-          "body",
-          "table",
-          "figure",
-          "equation"
-        ]
+        "enum": ["body", "table", "figure", "equation"]
       },
       "layout": {
         "type": "string",
-        "enum": [
-          "dotted-tab",
-          "table"
-        ]
+        "enum": ["dotted-tab", "table"]
       },
       "max_level": {
         "type": "integer"
@@ -1812,11 +1453,7 @@
       },
       "where": {
         "type": "string",
-        "enum": [
-          "after",
-          "before",
-          "end"
-        ]
+        "enum": ["after", "before", "end"]
       },
       "overwrite_legacy": {
         "type": "boolean"
@@ -1831,19 +1468,11 @@
     "properties": {
       "kind": {
         "type": "string",
-        "enum": [
-          "body",
-          "table",
-          "figure",
-          "equation"
-        ]
+        "enum": ["body", "table", "figure", "equation"]
       },
       "layout": {
         "type": "string",
-        "enum": [
-          "dotted-tab",
-          "table"
-        ]
+        "enum": ["dotted-tab", "table"]
       },
       "max_level": {
         "type": "integer"
@@ -1871,10 +1500,7 @@
     "properties": {
       "kind": {
         "type": "string",
-        "enum": [
-          "footnote",
-          "endnote"
-        ]
+        "enum": ["footnote", "endnote"]
       },
       "after": {
         "type": "string"
@@ -1886,11 +1512,7 @@
         "type": "string"
       }
     },
-    "required": [
-      "kind",
-      "after",
-      "text"
-    ]
+    "required": ["kind", "after", "text"]
   },
   "edit_note": {
     "type": "object",
@@ -1902,10 +1524,7 @@
         "type": "string"
       }
     },
-    "required": [
-      "note",
-      "text"
-    ]
+    "required": ["note", "text"]
   },
   "delete_note": {
     "type": "object",
@@ -1914,9 +1533,7 @@
         "type": "integer"
       }
     },
-    "required": [
-      "note"
-    ]
+    "required": ["note"]
   },
   "read_note_settings": {
     "type": "object",
@@ -1927,10 +1544,7 @@
     "properties": {
       "kind": {
         "type": "string",
-        "enum": [
-          "footnote",
-          "endnote"
-        ]
+        "enum": ["footnote", "endnote"]
       },
       "number_format": {
         "type": "string",
@@ -1970,29 +1584,17 @@
       },
       "numbering": {
         "type": "string",
-        "enum": [
-          "continue",
-          "restartSection",
-          "restartPage"
-        ]
+        "enum": ["continue", "restartSection", "restartPage"]
       },
       "placement": {
         "type": "string",
-        "enum": [
-          "eachColumn",
-          "belowText",
-          "rightColumn",
-          "documentEnd",
-          "sectionEnd"
-        ]
+        "enum": ["eachColumn", "belowText", "rightColumn", "documentEnd", "sectionEnd"]
       },
       "separator": {
         "type": "boolean"
       }
     },
-    "required": [
-      "kind"
-    ]
+    "required": ["kind"]
   },
   "read_page_setup": {
     "type": "object",
@@ -2003,15 +1605,7 @@
     "properties": {
       "paper": {
         "type": "string",
-        "enum": [
-          "A3",
-          "A4",
-          "A5",
-          "B4",
-          "B5",
-          "Letter",
-          "Legal"
-        ]
+        "enum": ["A3", "A4", "A5", "B4", "B5", "Letter", "Legal"]
       },
       "width": {
         "type": "number"
@@ -2021,10 +1615,7 @@
       },
       "orientation": {
         "type": "string",
-        "enum": [
-          "portrait",
-          "landscape"
-        ]
+        "enum": ["portrait", "landscape"]
       },
       "margin_left": {
         "type": "number"
@@ -2061,11 +1652,7 @@
     "properties": {
       "profile": {
         "type": "string",
-        "enum": [
-          "minimal",
-          "readable",
-          "gongmun"
-        ]
+        "enum": ["minimal", "readable", "gongmun"]
       },
       "adjust_tracking": {
         "type": "boolean"
@@ -2077,11 +1664,7 @@
     "properties": {
       "profile": {
         "type": "string",
-        "enum": [
-          "minimal",
-          "readable",
-          "gongmun"
-        ]
+        "enum": ["minimal", "readable", "gongmun"]
       },
       "dry_run": {
         "type": "boolean"
@@ -2116,14 +1699,7 @@
       },
       "topic": {
         "type": "string",
-        "enum": [
-          "layout",
-          "tables",
-          "pagefit",
-          "official",
-          "equations",
-          "forms"
-        ]
+        "enum": ["layout", "tables", "pagefit", "official", "equations", "forms"]
       }
     }
   },
@@ -2138,12 +1714,7 @@
       },
       "line": {
         "type": "string",
-        "enum": [
-          "none",
-          "solid",
-          "dashed",
-          "dotted"
-        ]
+        "enum": ["none", "solid", "dashed", "dotted"]
       },
       "from": {
         "type": "string"
@@ -2152,9 +1723,7 @@
         "type": "integer"
       }
     },
-    "required": [
-      "count"
-    ]
+    "required": ["count"]
   },
   "insert_break": {
     "type": "object",
@@ -2167,30 +1736,17 @@
       },
       "kind": {
         "type": "string",
-        "enum": [
-          "page",
-          "column",
-          "section"
-        ]
+        "enum": ["page", "column", "section"]
       }
     },
-    "required": [
-      "find",
-      "kind"
-    ]
+    "required": ["find", "kind"]
   },
   "set_page_border": {
     "type": "object",
     "properties": {
       "line": {
         "type": "string",
-        "enum": [
-          "none",
-          "solid",
-          "dashed",
-          "dotted",
-          "double"
-        ]
+        "enum": ["none", "solid", "dashed", "dotted", "double"]
       },
       "width": {
         "type": "number"
@@ -2199,9 +1755,7 @@
         "type": "string"
       }
     },
-    "required": [
-      "line"
-    ]
+    "required": ["line"]
   },
   "insert_equations": {
     "type": "object",
@@ -2224,16 +1778,11 @@
               "type": "boolean"
             }
           },
-          "required": [
-            "find",
-            "script"
-          ]
+          "required": ["find", "script"]
         }
       }
     },
-    "required": [
-      "equations"
-    ]
+    "required": ["equations"]
   },
   "list_equations": {
     "type": "object",
@@ -2252,9 +1801,7 @@
         "type": "boolean"
       }
     },
-    "required": [
-      "equation"
-    ]
+    "required": ["equation"]
   },
   "set_page_number": {
     "type": "object",
@@ -2292,39 +1839,27 @@
         "type": "boolean"
       }
     },
-    "required": [
-      "position"
-    ]
+    "required": ["position"]
   },
   "set_header_footer": {
     "type": "object",
     "properties": {
       "kind": {
         "type": "string",
-        "enum": [
-          "header",
-          "footer"
-        ]
+        "enum": ["header", "footer"]
       },
       "text": {
         "type": "string"
       },
       "align": {
         "type": "string",
-        "enum": [
-          "left",
-          "center",
-          "right"
-        ]
+        "enum": ["left", "center", "right"]
       },
       "size": {
         "type": "number"
       }
     },
-    "required": [
-      "kind",
-      "text"
-    ]
+    "required": ["kind", "text"]
   },
   "read_formatting": {
     "type": "object",
@@ -2350,36 +1885,18 @@
       },
       "align": {
         "type": "string",
-        "enum": [
-          "left",
-          "center",
-          "right",
-          "justify"
-        ]
+        "enum": ["left", "center", "right", "justify"]
       },
       "border": {
         "type": "object",
         "properties": {
           "sides": {
             "type": "string",
-            "enum": [
-              "box",
-              "top",
-              "bottom",
-              "left",
-              "right",
-              "top_bottom",
-              "none"
-            ]
+            "enum": ["box", "top", "bottom", "left", "right", "top_bottom", "none"]
           },
           "line": {
             "type": "string",
-            "enum": [
-              "solid",
-              "dashed",
-              "dotted",
-              "double"
-            ]
+            "enum": ["solid", "dashed", "dotted", "double"]
           },
           "width": {
             "type": "number"
@@ -2399,10 +1916,7 @@
         "type": "number"
       },
       "indent": {
-        "type": [
-          "number",
-          "string"
-        ]
+        "type": ["number", "string"]
       },
       "margin_left": {
         "type": "number"
@@ -2421,11 +1935,7 @@
       },
       "list": {
         "type": "string",
-        "enum": [
-          "number",
-          "bullet",
-          "none"
-        ]
+        "enum": ["number", "bullet", "none"]
       },
       "list_level": {
         "type": "integer"
@@ -2443,21 +1953,11 @@
             },
             "align": {
               "type": "string",
-              "enum": [
-                "left",
-                "right",
-                "center",
-                "decimal"
-              ]
+              "enum": ["left", "right", "center", "decimal"]
             },
             "leader": {
               "type": "string",
-              "enum": [
-                "none",
-                "dots",
-                "dashes",
-                "line"
-              ]
+              "enum": ["none", "dots", "dashes", "line"]
             }
           }
         }
@@ -2499,9 +1999,7 @@
         "type": "boolean"
       }
     },
-    "required": [
-      "look"
-    ]
+    "required": ["look"]
   },
   "read_outline": {
     "type": "object",
@@ -2518,19 +2016,13 @@
       },
       "direction": {
         "type": "string",
-        "enum": [
-          "promote",
-          "demote"
-        ]
+        "enum": ["promote", "demote"]
       },
       "single_only": {
         "type": "boolean"
       }
     },
-    "required": [
-      "paragraph",
-      "direction"
-    ]
+    "required": ["paragraph", "direction"]
   },
   "move_outline_section": {
     "type": "object",
@@ -2549,17 +2041,10 @@
       },
       "position": {
         "type": "string",
-        "enum": [
-          "before",
-          "after"
-        ]
+        "enum": ["before", "after"]
       }
     },
-    "required": [
-      "paragraph",
-      "target_paragraph",
-      "position"
-    ]
+    "required": ["paragraph", "target_paragraph", "position"]
   },
   "find_in_document": {
     "type": "object",
@@ -2675,11 +2160,7 @@
       },
       "where": {
         "type": "string",
-        "enum": [
-          "after",
-          "before",
-          "end"
-        ]
+        "enum": ["after", "before", "end"]
       },
       "title": {
         "type": "string"
@@ -2692,10 +2173,7 @@
       },
       "layout": {
         "type": "string",
-        "enum": [
-          "dotted-tab",
-          "table"
-        ]
+        "enum": ["dotted-tab", "table"]
       },
       "allow_page_split": {
         "type": "boolean"
@@ -2716,10 +2194,7 @@
       },
       "layout": {
         "type": "string",
-        "enum": [
-          "dotted-tab",
-          "table"
-        ]
+        "enum": ["dotted-tab", "table"]
       },
       "overwrite_manual": {
         "type": "boolean"
@@ -2751,12 +2226,7 @@
     "properties": {
       "citation_style": {
         "type": "string",
-        "enum": [
-          "apa",
-          "chicago",
-          "mla",
-          "ieee"
-        ]
+        "enum": ["apa", "chicago", "mla", "ieee"]
       }
     }
   },
@@ -2793,26 +2263,16 @@
               "type": "string"
             }
           },
-          "required": [
-            "key"
-          ]
+          "required": ["key"]
         }
       },
       "mode": {
         "type": "string",
-        "enum": [
-          "parenthetical",
-          "narrative"
-        ]
+        "enum": ["parenthetical", "narrative"]
       },
       "citation_style": {
         "type": "string",
-        "enum": [
-          "apa",
-          "chicago",
-          "mla",
-          "ieee"
-        ]
+        "enum": ["apa", "chicago", "mla", "ieee"]
       },
       "section": {
         "type": "integer"
@@ -2836,12 +2296,7 @@
     "properties": {
       "citation_style": {
         "type": "string",
-        "enum": [
-          "apa",
-          "chicago",
-          "mla",
-          "ieee"
-        ]
+        "enum": ["apa", "chicago", "mla", "ieee"]
       },
       "overwrite_manual": {
         "type": "boolean"
@@ -2850,9 +2305,7 @@
         "type": "boolean"
       }
     },
-    "required": [
-      "citation_style"
-    ]
+    "required": ["citation_style"]
   },
   "insert_bibliography": {
     "type": "object",
@@ -2862,12 +2315,7 @@
       },
       "citation_style": {
         "type": "string",
-        "enum": [
-          "apa",
-          "chicago",
-          "mla",
-          "ieee"
-        ]
+        "enum": ["apa", "chicago", "mla", "ieee"]
       },
       "section": {
         "type": "integer"
@@ -2903,12 +2351,7 @@
       },
       "citation_style": {
         "type": "string",
-        "enum": [
-          "apa",
-          "chicago",
-          "mla",
-          "ieee"
-        ]
+        "enum": ["apa", "chicago", "mla", "ieee"]
       },
       "overwrite_manual": {
         "type": "boolean"
@@ -2934,9 +2377,7 @@
         }
       }
     },
-    "required": [
-      "query"
-    ]
+    "required": ["query"]
   },
   "parse_reference_lines": {
     "type": "object",
@@ -2948,9 +2389,7 @@
         }
       }
     },
-    "required": [
-      "raw_lines"
-    ]
+    "required": ["raw_lines"]
   },
   "open_generated_hwp": {
     "type": "object",
@@ -2959,9 +2398,7 @@
         "type": "string"
       }
     },
-    "required": [
-      "path"
-    ]
+    "required": ["path"]
   },
   "import_attachment": {
     "type": "object",
@@ -2973,8 +2410,6 @@
         "type": "boolean"
       }
     },
-    "required": [
-      "attachment"
-    ]
+    "required": ["attachment"]
   }
 }
