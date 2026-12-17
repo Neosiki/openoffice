@@ -71,8 +71,10 @@ test('wide thumbnail sidebar and page grid overview mode', async () => {
     })
 
     await test.step('page grid opens from ribbon, resizes, selects, reorders, and closes', async () => {
-      // Switch to View tab and click Page grid toggle button
-      await pdf.locator('.ribbon-tab').last().click()
+      // Switch to the View tab (not the last tab: a writable PDF adds the form tabs after it)
+      await pdf
+        .locator('.ribbon-tab:not(.ribbon-tab-context)', { hasText: /^(View|보기|视图)$/ })
+        .click()
       await pdf
         .locator('button.rb-big[aria-pressed]', { hasText: /Page grid|페이지 모아 보기|页面网格/ })
         .click()
