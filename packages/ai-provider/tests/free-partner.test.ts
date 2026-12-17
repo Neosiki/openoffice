@@ -42,6 +42,7 @@ import { withStoredMainFields } from '../src/key-model-refresh'
 import { aiStreamErrorFields, AiRunError } from '../src/run-error'
 import { normalizeAiSettings } from '../src/legacy-settings'
 import type { AiSettings } from '../src/types'
+import type { AgentMessage } from '@genoffice/agent-core'
 
 const BASE = 'https://free.test/ieum-office'
 const TOKEN = 'ppt1.ieum-office.1.abcdef.1796480000.macmacmac'
@@ -482,6 +483,69 @@ describe('the stream', () => {
     expect(body.model).toBe('solar-free')
     expect(body.max_tokens).toBe(4096)
     expect(out).toEqual({ text: 'hello', truncated: true })
+  })
+
+  it('fits a long editing run under the 200-message cap before sending it', async () => {
+    const service = fakeService({ '/v1/chat/completions': [() => sse('done')] })
+    const c = client(service)
+    await c.setEnabled(true)
+    setFreePartnerClient(c)
+    const messages: AgentMessage[] = [{ role: 'user', text: 'tidy every paragraph' }]
+    for (let i = 0; i < 130; i++) {
+      messages.push({
+        role: 'assistant',
+        text: '',
+        toolCalls: [{ id: `c${i}`, name: 'format_paragraph', input: { paragraph: i } }],
+      })
+      messages.push({
+        role: 'tool',
+        results: [{ id: `c${i}`, name: 'format_paragraph', output: 'ok' }],
+      })
+    }
+    const { callbacks } = cb()
+    await streamFreePartner({ apiKey: '', model: '' }, 'sys', messages, [], 1000, callbacks)
+    const body = JSON.parse(service.calls[0]!.init.body as string) as {
+      messages: Array<{ role: string; content: string | null }>
+    }
+    expect(body.messages.length).toBeLessThanOrEqual(190)
+    expect(body.messages[1]!.content).toContain('format_paragraph ×')
+    // the newest step is still there
+    expect(JSON.stringify(body.messages.at(-1))).toContain('c129')
+  })
+
+  it('logs why the service refused a request, without the token', async () => {
+    const service = fakeService({
+      '/v1/chat/completions': [
+        () =>
+          json(400, {
+            error: {
+              message: 'messages has more than 200 entries.',
+              type: 'x',
+              code: 'invalid_request',
+            },
+          }),
+      ],
+    })
+    const c = client(service)
+    await c.setEnabled(true)
+    setFreePartnerClient(c)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { callbacks } = cb()
+    const failure = await streamFreePartner(
+      { apiKey: '', model: '' },
+      's',
+      [{ role: 'user', text: 'hi' }],
+      [],
+      100,
+      callbacks,
+    ).catch((e: unknown) => e)
+    expect((failure as AiRunError).freeCode).toBe('app_error')
+    const line = warn.mock.calls.map((args) => args.join(' ')).find((l) => l.includes('[free-ai]'))
+    warn.mockRestore()
+    expect(line).toBe(
+      '[free-ai] chat refused status=400 code=invalid_request reason="messages has more than 200 entries."',
+    )
+    expect(line).not.toContain(TOKEN)
   })
 
   it('turns the fixed "documents only" answer into its own notice', async () => {
