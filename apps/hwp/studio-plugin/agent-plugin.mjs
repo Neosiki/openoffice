@@ -12002,6 +12002,7 @@ export const agentPlugin = {
               let keptOwnLook = 0
               const marks = []
               const hung = new Map()
+              const numberOff = new Map()
               for (const target of targets) {
                 const rule = wanted.rules[target.rule]
                 const own = looks.get(rule.style.toLowerCase())
@@ -12017,6 +12018,16 @@ export const agentPlugin = {
                   if (own.format.paragraph) box.formatParagraph(k, own.format.paragraph)
                   if (own.format.chars && length > 0) {
                     box.formatChars(k, 0, length, own.format.chars)
+                  }
+                }
+                // a line told by the mark or the number it starts with has its own; a style
+                // that numbers its paragraphs (개요 1, a numbered list) would put a second one
+                // in front, so such a line keeps the look of the style without its number
+                if (rule.find === null) {
+                  const { sec, para } = box.place(k, 0)
+                  if (NUMBERED_HEADS.has(parse(doc.getParaPropertiesAt(sec, para)).headType)) {
+                    box.formatParagraph(k, JSON.stringify({ headType: 'None' }))
+                    numberOff.set(rule.style, (numberOff.get(rule.style) ?? 0) + 1)
                   }
                 }
                 if (own?.hangByMark) {
@@ -12061,6 +12072,14 @@ export const agentPlugin = {
                 })),
                 ...(marks.length > 0 ? { place: marks[0], marks } : {}),
                 ...(keptOwnLook > 0 ? { keptOwnLook } : {}),
+                ...(numberOff.size > 0
+                  ? {
+                      numberOff: [...numberOff].map(([style, paragraphs]) => ({
+                        style,
+                        paragraphs,
+                      })),
+                    }
+                  : {}),
                 ...(wanted.standIns.length > 0 ? { standIn: wanted.standIns } : {}),
               }
             },

@@ -3517,6 +3517,27 @@ describe('the look of a document', () => {
     expect(result.output).toContain('맑은 고딕 was written for HY헤드라인M')
   })
 
+  it('says when lines with a mark of their own took a numbering style without its number', async () => {
+    const { call } = setup({
+      styleParagraphs: vi.fn(async () => ({
+        ok: true as const,
+        made: 0,
+        changed: 0,
+        madeStyles: [],
+        changedStyles: [],
+        paragraphs: 5,
+        rules: [{ style: '개요 1', paragraphs: 5 }],
+        numberOff: [{ style: '개요 1', paragraphs: 5 }],
+      })),
+    })
+    const result = await call('style_paragraphs', {
+      apply: [{ style: '개요 1', starts_with: '□' }],
+    })
+    expect(result.output).toContain(
+      '"개요 1" numbers its paragraphs (Hangul\'s numbering), and these lines start with a mark of their own, so 5 paragraph(s) took the look without the number.',
+    )
+  })
+
   it('names the styles it made and changed, what no rule matched and what hangs apart', async () => {
     const { call } = setup({
       styleParagraphs: vi.fn(async () => ({

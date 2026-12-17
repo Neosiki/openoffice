@@ -3982,6 +3982,14 @@ const MAX_CELLS_LISTED = 8
 const cellList = (cells: { row: number; col: number }[]): string =>
   cells.map((cell) => `${cell.row}.${cell.col}`).join(', ')
 
+/** What style_paragraphs says when a style that numbers its paragraphs met lines with a mark of their own. */
+function numberOffNote(off: { style: string; paragraphs: number }[] | undefined): string {
+  if (!off || off.length === 0) return ''
+  const styles = off.map((item) => `"${item.style}"`).join(', ')
+  const count = off.reduce((sum, item) => sum + item.paragraphs, 0)
+  return ` ${styles} number${off.length === 1 ? 's' : ''} ${off.length === 1 ? 'its' : 'their'} paragraphs (Hangul's numbering), and these lines start with a mark of their own, so ${count} paragraph(s) took the look without the number. For lines with a typed mark, a style of your own (a new name in styles) is the better fit.`
+}
+
 /** Why a call found no style by the name it was given, with the styles of that kind there are. */
 function noSuchStyle(result: AgentNoSuchStyle): string {
   const kind = result.kind === 'any' ? '' : `${result.kind} `
@@ -6098,7 +6106,8 @@ export function createHwpSkill(deps: HwpSkillDeps): HwpSkill {
           : []
         const one = textArg(call, 'name')
         const names = [...new Set([...(one ? [one] : []), ...listed.map((n) => n.trim())])]
-        if (names.length === 0) return bad(call, 'name must be a style name, or names a list of them')
+        if (names.length === 0)
+          return bad(call, 'name must be a style name, or names a list of them')
         const lines: string[] = []
         const found: string[] = []
         let missing: AgentNoSuchStyle | null = null
@@ -7409,6 +7418,7 @@ export function createHwpSkill(deps: HwpSkillDeps): HwpSkill {
               : '') +
             hangNote(result.hang) +
             keptOwnLookNote(result.keptOwnLook) +
+            numberOffNote(result.numberOff) +
             standInNote(result.standIn),
           mutated: true,
           summary: label('aiToolStyleParagraphs', { count: result.paragraphs }),
