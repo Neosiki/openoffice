@@ -1,0 +1,17 @@
+{
+  "ios": {
+    "appleId": "6840882729",
+    "startDate": "2026-12-08",
+    "metric": "first-time-downloads",
+    "lastCheckedUtc": null,
+    "daily": {}
+  },
+  "android": {
+    "packageName": "com.ieumoffice.mobile",
+    "startDate": "2026-12-01",
+    "metric": "daily-user-installs",
+    "lastCheckedUtc": null,
+    "completedMonths": [],
+    "daily": {}
+  }
+}
