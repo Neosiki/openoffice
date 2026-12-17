@@ -245,6 +245,13 @@
  *   (studio-plugin/hancom-keys.mjs) and gives the click to the table when a table is drawn
  *   over the picked body object at that point.
  *
+ * studio-table-over-selected-object
+ *   Once such a picture was selected, the studio's mousedown treated every click inside its box as
+ *   the start of a move, so a click on the table over it dragged the picture and the selection
+ *   never let go (external report 2026-12-16). The single and the multi selection's move checks
+ *   ask tableOverSelectedObjects (studio-plugin/hancom-keys.mjs) first: a click on a table drawn
+ *   over every selected body object drops the selection and goes on to the table.
+ *
  * studio-multi-object-delete
  *   performDelete deleted only getSelectedPictureRef(), leaving every other Shift+clicked
  *   object behind. Delete all selected refs in descending document/control order inside the
@@ -4554,6 +4561,44 @@ const PATCHES = {
       },
     ],
   },
+  // A click inside the selected objects' box that lands on a table drawn over them does not move
+  // them: the selection lets go and the click goes to the table (tableOverSelectedObjects).
+  'studio-table-over-selected-object': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-mouse\.ts$/,
+    edits: [
+      {
+        find: "import { shouldStartPersistentTableResize } from './table-resize-updates';",
+        replace: [
+          "import { shouldStartPersistentTableResize } from './table-resize-updates';",
+          `import { tableOverSelectedObjects } from '${HANCOM_KEYS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          '          if (minX < Infinity && pi === bboxPage &&',
+          '              px >= minX && px <= maxX && py >= minY && py <= maxY) {',
+        ].join('\n'),
+        replace: [
+          '          if (minX < Infinity && pi === bboxPage &&',
+          '              px >= minX && px <= maxX && py >= minY && py <= maxY &&',
+          '              !tableOverSelectedObjects(this, pi, refs, px, py)) {',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '            if (!e.shiftKey && pi === picBbox.pageIndex &&',
+          '                px >= picBbox.x && px <= picBbox.x + picBbox.w &&',
+          '                py >= picBbox.y && py <= picBbox.y + picBbox.h) {',
+        ].join('\n'),
+        replace: [
+          '            if (!e.shiftKey && pi === picBbox.pageIndex &&',
+          '                px >= picBbox.x && px <= picBbox.x + picBbox.w &&',
+          '                py >= picBbox.y && py <= picBbox.y + picBbox.h &&',
+          '                !tableOverSelectedObjects(this, pi, [ref], px, py)) {',
+        ].join('\n'),
+      },
+    ],
+  },
   // Delete every Shift+clicked object in one snapshot undo step, ordered descending so
   // removing a control never shifts the control index of a later ref in the same container.
   'studio-multi-object-delete': {
@@ -4682,6 +4727,7 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-page-text-layout-bridge',
   'studio-behind-text-hit',
   'studio-table-over-object-hit',
+  'studio-table-over-selected-object',
   'studio-multi-object-delete',
   'studio-wheel-zoom',
   'studio-hyperlink-open',
