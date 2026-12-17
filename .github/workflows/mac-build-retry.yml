@@ -6,7 +6,9 @@ name: macOS build retry
 # arm64 label (macos-15, macos-26, macos-latest) draws from the same pool, so
 # changing the label does not help. This re-runs such a run's failed jobs
 # once, and only when the failure carries that annotation: a build or test
-# that really failed, or a run someone cancelled, is left alone.
+# that really failed, or a run someone cancelled, is left alone. The build
+# now runs on the Intel pool by default; this matters for a run started by
+# hand with runner macos-15 and for the pull-request builds' history.
 #
 # workflow_run always runs this file from the default branch with the base
 # repository's token, and nothing here checks out or runs the triggering

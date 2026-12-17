@@ -255,7 +255,7 @@ https://github.com/pblsketch/ieumoffice/releases/latest/download/latest.yml
 
 Mac판은 Apple Silicon용과 Intel용을 함께 내고, Developer ID로 서명해 Apple의 공증까지 받습니다(결정 0196, 0065, 0167). 저장소 비밀값 `MAC_CSC_LINK`·`MAC_CSC_KEY_PASSWORD`(인증서)와 `APP_STORE_CONNECT_*`(공증 키)가 있어야 합니다. `MAC_CSC_LINK`가 없으면 빌드는 ad hoc 서명으로 끝나고 경고를 남깁니다. 공증 때문에 빌드가 몇 분 더 걸립니다. 한 번의 빌드에서 둘이 같이 나옵니다. Windows 설치 파일과 **같은 릴리스**에 함께 올립니다. Mac이 없어도 됩니다. GitHub의 Mac 빌드 기계가 만듭니다.
 
-**자동으로 올리기 (권장).** 6번까지 끝내 Windows 파일로 릴리스를 먼저 공개한 뒤, **Actions** 탭 → **macOS build** → **Run workflow**에서 가지는 `main`, **release_tag** 칸에 그 릴리스의 태그(예: `v0.12.1`)를 적고 실행합니다. 빌드와 검사가 모두 통과하면 dmg, zip, `latest-mac.yml`이 그 릴리스에 저절로 붙습니다. 다음 경우에는 아무것도 올리지 않고 멈춥니다.
+**자동으로 올리기 (권장).** 6번까지 끝내 Windows 파일로 릴리스를 먼저 공개한 뒤, **Actions** 탭 → **macOS build** → **Run workflow**에서 가지는 `main`, **release_tag** 칸에 그 릴리스의 태그(예: `v0.12.1`)를 적고 실행합니다. **runner**는 기본값 `macos-15-intel`(Intel 실행기)을 그대로 둡니다(아래). 빌드와 검사가 모두 통과하면 dmg, zip, `latest-mac.yml`이 그 릴리스에 저절로 붙습니다. 다음 경우에는 아무것도 올리지 않고 멈춥니다.
 
 - 가지가 `main`이 아닐 때
 - 그런 태그의 릴리스가 없을 때(초안도 아니고 공개된 릴리스여야 합니다)
@@ -263,14 +263,14 @@ Mac판은 Apple Silicon용과 Intel용을 함께 내고, Developer ID로 서명�
 
 끝나면 릴리스 페이지에서 Mac 파일 다섯 개(dmg 둘, zip 둘, `latest-mac.yml`)가 붙었는지 확인합니다.
 
-**Apple Silicon 실행기가 잡히지 않을 때 (Intel 실행기).** 재실행(`mac-build-retry.yml`)까지 "The job was not acquired by Runner"로 끝나면, 같은 Run workflow에서 **runner**를 `macos-15-intel`로 골라 다시 돌립니다. GitHub의 Intel Mac 풀은 따로 돌아 대기가 짧고, 공개 저장소라 무료입니다. 두 dmg·두 zip·`latest-mac.yml`을 똑같이 만들고 서명·공증·CPU 검사·업데이트 zip 검사도 같습니다. 다만 Intel Mac은 arm64 코드를 실행하지 못해 Apple Silicon 앱을 띄워 보는 검사만 건너뜁니다(경고로 남김). 0.14.2를 이렇게 냈습니다.
+**기본은 Intel 실행기입니다.** 2026-11월 말부터 GitHub의 Apple Silicon 실행기(`macos-15`)는 거의 잡히지 않아, 재실행(`mac-build-retry.yml`)까지 "The job was not acquired by Runner"로 끝나기 일쑤였습니다. 그래서 0.14.2를 Intel 실행기로 냈고, 0.14.3부터 **runner**의 기본값을 `macos-15-intel`로 바꿨습니다. GitHub의 Intel Mac 풀은 따로 돌아 대기가 짧고, 공개 저장소라 무료입니다. 두 dmg·두 zip·`latest-mac.yml`을 똑같이 만들고 서명·공증·CPU 검사·업데이트 zip 검사도 같습니다. 다만 Intel Mac은 arm64 코드를 실행하지 못해 Apple Silicon 앱을 띄워 보는 검사만 건너뜁니다(경고로 남김). 두 앱을 모두 띄워 봐야 하는 변경(묶는 방식·서명 설정)이면 **runner**를 `macos-15`로 골라 Apple Silicon 실행기를 기다립니다.
 
 **GitHub의 Mac 실행기가 잡히지 않을 때 (Codemagic).** 실행이 15분 기다리다 "The job was not acquired by Runner" 로 취소되면, Codemagic의 `mac-desktop` 워크플로(`codemagic.yaml`, 앱 `6b10ca83301ce6206029d4e9`)로 같은 빌드와 검사를 돌립니다. 변수 그룹 `mac_signing`·`ios_signing`·`google_drive`(드라이브 클라이언트)를 씁니다. 릴리스 태그의 코드로 빌드하려면 태그에서 가지를 만들어 그 가지를 빌드합니다. 결과의 dmg 둘, zip 둘, `latest-mac.yml`을 내려받아 `gh release upload <태그> … --repo pblsketch/ieumoffice`로 붙입니다. 올리기 전에 `latest-mac.yml`의 `version:`이 태그와 같은지, zip 둘의 크기·sha512가 yml과 같은지 봅니다(dmg 값은 다를 수 있습니다, findings). 이렇게 올린 Mac 파일에는 GitHub 출처 증명이 붙지 않습니다. 0.13.5를 이렇게 냈습니다.
 
 **손으로 올리기.** release_tag를 비워 두면 결과를 내려받아 직접 올립니다.
 
 1. 3번에서 버전을 올린 커밋을 push한 뒤, GitHub 저장소의 **Actions** 탭 → 왼쪽의 **macOS build** → **Run workflow**를 누릅니다. 가지는 그 커밋이 있는 가지를 고릅니다.
-2. 40~70분쯤 뒤 초록색 체크가 뜨면 그 실행을 열고, 아래 **Artifacts**의 `ieumoffice-mac`을 내려받아 압축을 풉니다. 빨간색이면 올리지 않습니다. 빌드가 두 앱을 실제로 띄워 보는 검사까지 하기 때문에(Intel판은 Rosetta로), 실패했다면 그 버전의 Mac판에 문제가 있는 것입니다.
+2. 40~70분쯤 뒤 초록색 체크가 뜨면 그 실행을 열고, 아래 **Artifacts**의 `ieumoffice-mac`을 내려받아 압축을 풉니다. 빨간색이면 올리지 않습니다. 빌드가 앱을 실제로 띄워 보는 검사까지 하기 때문에(Intel 실행기에서는 Intel판만, `macos-15`에서는 두 앱 모두), 실패했다면 그 버전의 Mac판에 문제가 있는 것입니다.
 3. 안에 든 파일을 확인합니다.
 
 | 파일                                          | 설명                                                                   | 릴리스에 올리나    |
