@@ -4828,7 +4828,9 @@ export function registerSheetsIpc(): void {
       throw new Error('export target was not authorized')
     }
     const result = await exportPdf(event, request, request.saveAsPath)
-    if (!result.canceled && result.path) openGeneratedFile(result.path)
+    // a job sent in parts writes its file with the last one
+    const written = !request.part || request.part.index === request.part.count - 1
+    if (!result.canceled && result.path && written) openGeneratedFile(result.path)
     return result
   })
 

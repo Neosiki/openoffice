@@ -72,6 +72,7 @@ import {
   MAX_CREATE_DOCUMENT_CONTENT_CHARS,
   MAX_CREATE_DOCUMENT_TITLE_CHARS,
   MAX_CSV_EXPORT_CHARS,
+  MAX_PDF_EXPORT_PARTS,
   MAX_PDF_TEMPLATE_CHARS,
   MAX_SAVE_EDITS,
   MAX_SAVE_EDITS_TOTAL,
@@ -2995,7 +2996,25 @@ function isPdfExportRequest(request: unknown): boolean {
     (request.duplex !== undefined &&
       request.duplex !== 'simplex' &&
       request.duplex !== 'longEdge' &&
-      request.duplex !== 'shortEdge')
+      request.duplex !== 'shortEdge') ||
+    (request.part !== undefined && !isPdfExportPart(request.part))
+  )
+}
+
+function isPdfExportPart(input: unknown): boolean {
+  return (
+    isRecord(input) &&
+    typeof input.id === 'string' &&
+    input.id.length > 0 &&
+    input.id.length <= 64 &&
+    typeof input.count === 'number' &&
+    Number.isInteger(input.count) &&
+    input.count >= 1 &&
+    input.count <= MAX_PDF_EXPORT_PARTS &&
+    typeof input.index === 'number' &&
+    Number.isInteger(input.index) &&
+    input.index >= 0 &&
+    input.index < input.count
   )
 }
 

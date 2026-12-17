@@ -12,6 +12,7 @@ import { BrowserWindow, dialog } from 'electron'
 import { isHeadlessMode, showSaveDialogWithMemory } from '@genoffice/electron-utils'
 
 import { atomicWriteFile } from './atomic-write'
+import { joinPdfs } from './pdf-join'
 import { evenPageRanges, stitchPlan, type PageVariant } from './pdf-page-variants'
 import { printOptionsFor } from './print-options'
 import { sheetsTemplateFontsDir, withTemplateFontFaces } from './template-fonts'
@@ -25,27 +26,82 @@ import type {
   WorkbookPrintResult,
 } from '../shared/desktop-api'
 
+/// A split export in flight, per sender and job id: where it goes and the
+/// PDFs of the parts printed so far, in order.
+interface PartedExport {
+  readonly path: string
+  readonly parts: Buffer[]
+}
+const partedExports = new Map<string, PartedExport>()
+
 /// `presetPath`: a target the caller already authorized (Save As › PDF picked
-/// it in the Save As dialog), so no second dialog opens.
+/// it in the Save As dialog), so no second dialog opens. A job sent in parts
+/// passes it with part 0.
 export async function exportPdf(
   event: IpcMainInvokeEvent,
   request: WorkbookExportPdfRequest,
   presetPath?: string,
 ): Promise<WorkbookExportPdfResult> {
-  const parent = BrowserWindow.fromWebContents(event.sender)
-  const dialogOptions = {
-    defaultPath: request.fileName,
-    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  const part = request.part
+  const key = part ? `${event.sender.id}:${part.id}` : ''
+  // a new job from this sender drops one it abandoned part-way
+  if (part && part.index === 0) {
+    for (const stale of [...partedExports.keys()]) {
+      if (stale.startsWith(`${event.sender.id}:`)) partedExports.delete(stale)
+    }
   }
-  // Headless export has no dialog to authorize a path; the CLI already chose one.
-  const selection =
-    presetPath !== undefined
-      ? { canceled: false as const, filePath: presetPath }
-      : isHeadlessMode() && request.outPath
-        ? { canceled: false as const, filePath: request.outPath }
-        : await showSaveDialogWithMemory(dialog, parent, dialogOptions)
-  if (selection.canceled || !selection.filePath) return { canceled: true }
+  const running = part && part.index > 0 ? partedExports.get(key) : undefined
+  // a later part continues the job its part 0 opened, in order
+  if (part && part.index > 0 && (!running || running.parts.length !== part.index)) {
+    partedExports.delete(key)
+    throw new Error('PDF export part out of order')
+  }
 
+  let filePath: string
+  if (running) {
+    filePath = running.path
+  } else {
+    const parent = BrowserWindow.fromWebContents(event.sender)
+    const dialogOptions = {
+      defaultPath: request.fileName,
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    }
+    // Headless export has no dialog to authorize a path; the CLI already chose one.
+    const selection =
+      presetPath !== undefined
+        ? { canceled: false as const, filePath: presetPath }
+        : isHeadlessMode() && request.outPath
+          ? { canceled: false as const, filePath: request.outPath }
+          : await showSaveDialogWithMemory(dialog, parent, dialogOptions)
+    if (selection.canceled || !selection.filePath) return { canceled: true }
+    filePath = selection.filePath
+  }
+
+  let pdf: Buffer
+  try {
+    pdf = await renderHtmlPdf(request)
+  } catch (error) {
+    if (part) partedExports.delete(key)
+    throw error
+  }
+  if (!part || part.count === 1) {
+    await atomicWriteFile(filePath, pdf)
+    return { canceled: false, path: filePath }
+  }
+  // a tab closed part-way leaves no parts behind
+  if (!running) event.sender.once('destroyed', () => partedExports.delete(key))
+  const job = running ?? { path: filePath, parts: [] }
+  job.parts.push(pdf)
+  if (part.index < part.count - 1) {
+    partedExports.set(key, job)
+    return { canceled: false, path: filePath }
+  }
+  partedExports.delete(key)
+  await atomicWriteFile(filePath, await joinPdfs(job.parts))
+  return { canceled: false, path: filePath }
+}
+
+async function renderHtmlPdf(request: WorkbookExportPdfRequest): Promise<Buffer> {
   const workDir = await mkdtemp(join(tmpdir(), 'ai-excel-pdf-'))
   const htmlPath = join(workDir, 'print.html')
   const window = new BrowserWindow({
@@ -55,9 +111,7 @@ export async function exportPdf(
   try {
     await writeFile(htmlPath, withTemplateFontFaces(request.html, sheetsTemplateFontsDir()), 'utf8')
     await window.loadFile(htmlPath)
-    const pdf = await renderPdf(window.webContents, request)
-    await atomicWriteFile(selection.filePath, pdf)
-    return { canceled: false, path: selection.filePath }
+    return await renderPdf(window.webContents, request)
   } finally {
     window.destroy()
     await rm(workDir, { recursive: true, force: true })
