@@ -62,12 +62,16 @@ describe('fitting a free AI request', () => {
     expect(freePartnerWireCount(fitted.messages)).toBeLessThanOrEqual(190)
     expect(fitted.foldedSteps % 20).toBe(0)
     expect(pairsIntact(fitted.messages)).toBe(true)
-    const first = fitted.messages[0]!
-    expect(first.role).toBe('user')
-    expect((first as { text: string }).text).toMatch(
-      /^tidy every paragraph\n\n\[Note from the app: \d+ earlier tool steps/,
+    // the person's words stay as they were: they are the request the service judges
+    expect(fitted.messages[0]).toEqual({ role: 'user', text: 'tidy every paragraph' })
+    // the first answer kept says what went, in the model's voice
+    const note = fitted.messages[1]!
+    expect(note.role).toBe('assistant')
+    expect((note as { text: string }).text).toMatch(/^\(\d+ earlier tool steps of mine/)
+    expect((note as { text: string }).text).toContain(`format_paragraph ×${fitted.foldedSteps}`)
+    expect((note as { text: string }).text).toContain(
+      'I will not make them again: format_paragraph on "s0-0"',
     )
-    expect((first as { text: string }).text).toContain(`format_paragraph ×${fitted.foldedSteps}`)
     expect(JSON.stringify(fitted.messages.at(-1))).toContain('s129-0')
   })
 
@@ -91,9 +95,29 @@ describe('fitting a free AI request', () => {
     expect(users).toHaveLength(2)
     // the oldest steps go first: 1 + 122 + 121 = 244 entries, two chunks of the earlier request's steps
     expect(fitted.foldedSteps).toBe(40)
-    expect(users[0]!.text).toContain('40 earlier tool steps')
-    expect(users[1]!.text).toBe('now tidy it')
+    expect(users.map((u) => u.text)).toEqual(['make a table', 'now tidy it'])
+    const firstAnswer = fitted.messages[1] as { role: string; text: string }
+    expect(firstAnswer.role).toBe('assistant')
+    expect(firstAnswer.text).toContain('40 earlier tool steps')
     expect(fitted.messages).toContainEqual({ role: 'assistant', text: 'Made the table.' })
+  })
+
+  it('leaves out the steps that only read before the ones that changed something', () => {
+    const messages: AgentMessage[] = [{ role: 'user', text: 'restyle it' }]
+    for (let i = 0; i < 120; i++)
+      messages.push(...step(`m${i}`, 1, 'ok', i % 2 === 0 ? 'read_style' : 'format_paragraph'))
+    const fitted = fitFreePartnerRequest('sys', messages, NO_TOOLS)
+    expect(freePartnerWireCount(fitted.messages)).toBeLessThanOrEqual(190)
+    expect(pairsIntact(fitted.messages)).toBe(true)
+    const kept = fitted.messages.flatMap((m) =>
+      m.role === 'assistant' ? (m.toolCalls ?? []).map((c) => c.name) : [],
+    )
+    // every edit is still there; only reading steps went
+    expect(kept.filter((n) => n === 'format_paragraph')).toHaveLength(60)
+    expect(kept.filter((n) => n === 'read_style')).toHaveLength(60 - fitted.foldedSteps)
+    const note = (fitted.messages[1] as { text: string }).text
+    expect(note).toContain(`read_style ×${fitted.foldedSteps}`)
+    expect(note).not.toContain('will not make them again')
   })
 
   it('keeps the left-out beginning the same while the run grows within a chunk', () => {

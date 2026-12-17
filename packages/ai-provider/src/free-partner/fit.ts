@@ -9,14 +9,18 @@
  * history only between runs.
  *
  * What is left out: whole tool steps (an assistant message that called tools
- * with the results of those calls), oldest first, so every remaining call
- * keeps its result. Person messages and plain answers stay. The person
- * message a left-out step belonged to says how many steps went and which
- * tools they called, so the model does not start over. Steps are left out in
- * chunks: the shortened beginning then stays the same for the next calls of
- * the run, which keeps the service's prompt cache useful. The newest steps
- * are always kept; a request that still does not fit is sent as it is and
- * the service's answer is shown.
+ * with the results of those calls), so every remaining call keeps its result.
+ * Steps that only read go first, oldest first: what they read can be read
+ * again. Steps that changed something go last, so the model still sees what
+ * it already did and does not do it again. Person messages and plain answers
+ * stay as they are: the person's words are the request the service judges.
+ * The first answer kept after a person message says, in the model's own
+ * voice, how many steps went, which tools they called and what the edits
+ * among them were about, so the model neither starts over nor repeats them.
+ * Steps are left out in chunks: the shortened beginning then stays the same
+ * for the next calls of the run, which keeps the service's prompt cache
+ * useful. The newest steps are always kept; a request that still does not fit
+ * is sent as it is and the service's answer is shown.
  */
 import type { AgentMessage, AgentToolDef } from '@genoffice/agent-core'
 
@@ -76,50 +80,98 @@ function stepStarts(messages: readonly AgentMessage[]): number[] {
   return starts
 }
 
-function foldNote(steps: number, tools: Map<string, number>): string {
+/**
+ * Tools that only read, told by their names across the editors (read_document,
+ * list_tables, find_text, inspect_page_fit, …). A tool not named here counts
+ * as one that changes something, and is kept longer.
+ */
+const READS =
+  /^(read|list|find|inspect|lookup|search|audit|get|show|analyze)_|^(check_layout|check_form_guard|check_pages|web_search|image_search|use_skill|open_tools)$/
+
+const onlyReads = (m: AgentMessage): boolean =>
+  m.role === 'assistant' && (m.toolCalls ?? []).every((call) => READS.test(call.name))
+
+/** the order steps are left out in: the reading ones oldest first, then the others oldest first */
+function foldOrder(messages: readonly AgentMessage[], starts: readonly number[]): number[] {
+  const reading = starts.filter((i) => onlyReads(messages[i]!))
+  const changing = starts.filter((i) => !onlyReads(messages[i]!))
+  return [...reading, ...changing]
+}
+
+/** what an edit was about: the first words it was given, short */
+function editTarget(input: Record<string, unknown>): string | null {
+  for (const value of Object.values(input)) {
+    if (typeof value !== 'string') continue
+    const flat = value.replace(/\s+/g, ' ').trim()
+    if (flat) return flat.length > 30 ? `${flat.slice(0, 30)}…` : flat
+  }
+  return null
+}
+
+/** the most edits a note names one by one */
+const NOTE_EDITS = 12
+
+interface Folded {
+  steps: number
+  tools: Map<string, number>
+  edits: string[]
+}
+
+function foldNote({ steps, tools, edits }: Folded): string {
   const called = [...tools.entries()]
     .map(([name, n]) => (n > 1 ? `${name} ×${n}` : name))
     .join(', ')
+  const named = edits.slice(0, NOTE_EDITS).join('; ')
+  const more = edits.length > NOTE_EDITS ? `; and ${edits.length - NOTE_EDITS} more` : ''
   return (
-    `[Note from the app: ${steps} earlier tool step${steps === 1 ? '' : 's'} of this request ` +
-    `were left out to fit the free AI's limits (tools called: ${called}). ` +
-    'Any edits they made are already in the document. Read the document again if you need its ' +
-    'current state, and do not repeat edits that were already made.]'
+    `(${steps} earlier tool step${steps === 1 ? '' : 's'} of mine for this request ` +
+    `are left out here to keep the request small. I called: ${called}.` +
+    (edits.length > 0
+      ? ` Their edits are already in the document, and I will not make them again: ${named}${more}.`
+      : '') +
+    ')'
   )
 }
 
-/** the conversation without the oldest `count` tool steps, notes added to their person messages */
-function withoutSteps(messages: readonly AgentMessage[], starts: readonly number[], count: number) {
+/** the conversation without the steps that start at `fold`, each run's note on its first kept answer */
+function withoutSteps(messages: readonly AgentMessage[], fold: readonly number[]) {
   const dropped = new Set<number>()
-  for (const start of starts.slice(0, count)) {
+  for (const start of fold) {
     dropped.add(start)
     dropped.add(start + 1)
   }
   const out: AgentMessage[] = []
-  // the person message that owns the steps being read, and what was left out of it
-  let owner = -1
-  const folded = new Map<number, { steps: number; tools: Map<string, number> }>()
+  // per person message: what was left out of its run, and where its note goes
+  const runs: { user: number; answer: number; folded: Folded }[] = []
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i]!
+    const run = runs.at(-1)
     if (m.role === 'user') {
-      owner = out.length
+      runs.push({ user: out.length, answer: -1, folded: { steps: 0, tools: new Map(), edits: [] } })
       out.push(m)
       continue
     }
     if (!dropped.has(i)) {
+      if (run && run.answer < 0 && m.role === 'assistant') run.answer = out.length
       out.push(m)
       continue
     }
-    if (m.role !== 'assistant' || owner < 0) continue
-    const entry = folded.get(owner) ?? { steps: 0, tools: new Map<string, number>() }
-    entry.steps++
-    for (const call of m.toolCalls ?? [])
-      entry.tools.set(call.name, (entry.tools.get(call.name) ?? 0) + 1)
-    folded.set(owner, entry)
+    if (m.role !== 'assistant' || !run) continue
+    run.folded.steps++
+    for (const call of m.toolCalls ?? []) {
+      run.folded.tools.set(call.name, (run.folded.tools.get(call.name) ?? 0) + 1)
+      if (READS.test(call.name)) continue
+      const target = editTarget(call.input)
+      run.folded.edits.push(target ? `${call.name} on "${target}"` : call.name)
+    }
   }
-  for (const [index, entry] of folded) {
-    const m = out[index] as Extract<AgentMessage, { role: 'user' }>
-    out[index] = { ...m, text: `${m.text}\n\n${foldNote(entry.steps, entry.tools)}` }
+  for (const run of runs) {
+    if (run.folded.steps === 0) continue
+    const note = foldNote(run.folded)
+    const at = run.answer >= 0 ? run.answer : run.user
+    const m = out[at]!
+    if (m.role === 'assistant') out[at] = { ...m, text: m.text ? `${note}\n\n${m.text}` : note }
+    else if (m.role === 'user') out[at] = { ...m, text: `${m.text}\n\n${note}` }
   }
   return out
 }
@@ -136,11 +188,12 @@ export function fitFreePartnerRequest(
   const starts = stepStarts(messages)
   const foldable = Math.max(0, starts.length - KEEP_RECENT_STEPS)
   if (foldable === 0) return { messages, foldedSteps: 0 }
+  const order = foldOrder(messages, starts.slice(0, foldable))
   let count = Math.min(FOLD_CHUNK, foldable)
-  let fitted = withoutSteps(messages, starts, count)
+  let fitted = withoutSteps(messages, order.slice(0, count))
   while (!fits(fitted) && count < foldable) {
     count = Math.min(count + FOLD_CHUNK, foldable)
-    fitted = withoutSteps(messages, starts, count)
+    fitted = withoutSteps(messages, order.slice(0, count))
   }
   return { messages: fitted, foldedSteps: count }
 }

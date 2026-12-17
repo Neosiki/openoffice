@@ -508,7 +508,8 @@ describe('the stream', () => {
       messages: Array<{ role: string; content: string | null }>
     }
     expect(body.messages.length).toBeLessThanOrEqual(190)
-    expect(body.messages[1]!.content).toContain('format_paragraph ×')
+    expect(body.messages[1]).toEqual({ role: 'user', content: 'tidy every paragraph' })
+    expect(body.messages[2]!.content).toContain('format_paragraph ×')
     // the newest step is still there
     expect(JSON.stringify(body.messages.at(-1))).toContain('c129')
   })
