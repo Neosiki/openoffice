@@ -9,12 +9,14 @@ import {
   type ReactNode,
 } from 'react'
 import type { AgentMessage } from '@genoffice/agent-core'
-import { SUBSCRIPTION_CHATGPT_USAGE_URL } from '@genoffice/ai-provider/browser'
+import { FREE_SOLAR_NAME, SUBSCRIPTION_CHATGPT_USAGE_URL } from '@genoffice/ai-provider/browser'
 import { htmlLang, type Lang } from '@genoffice/i18n'
 import {
   AiChangesCard,
   AiMark,
   AiQuestionCard,
+  aiSubscriptionText,
+  freeSolarStopText,
   type ActiveQuestionCardState,
   type QuestionCardSubmission,
 } from '@genoffice/ui'
@@ -79,6 +81,8 @@ export interface AiSheetPanelProps {
   readonly recoveryNotice: ChatGptRecoveryNoticeKind
   /** free-limit: when the free allowance resets (epoch ms), when known */
   readonly noticeResetsAt?: number | null
+  /** free-ai: why Solar Free stopped (a `FreePartnerStopCode`) */
+  readonly noticeFreeCode?: string | null
   /** sends now, or queues while a run is going (the hook decides) */
   readonly onSend: (prompt: string) => void
   readonly onStop: () => void
@@ -163,6 +167,7 @@ export function AiSheetPanel({
   autoSwitchedNotice,
   recoveryNotice,
   noticeResetsAt,
+  noticeFreeCode,
   onSend,
   onStop,
   onOpenSettings,
@@ -266,7 +271,8 @@ export function AiSheetPanel({
   }
 
   const resetsText =
-    effectiveRecovery === 'free-limit' && typeof noticeResetsAt === 'number'
+    (effectiveRecovery === 'free-limit' || effectiveRecovery === 'free-ai') &&
+    typeof noticeResetsAt === 'number'
       ? resetTimeText(lang, noticeResetsAt)
       : null
 
@@ -309,16 +315,21 @@ export function AiSheetPanel({
             data-testid="ai-model-chip"
             disabled={streaming || !onOpenModelSheet}
             aria-label={t('aiModelChipLabel', {
-              model: currentModel.model || currentModel.provider,
+              model:
+                currentModel.provider === 'upstage-free'
+                  ? FREE_SOLAR_NAME
+                  : currentModel.model || currentModel.provider,
             })}
             title={streaming ? t('aiModelBusyHint') : t('aiModelPickTitle')}
             onClick={onOpenModelSheet}
           >
             <span className="mobile-ai-model-chip-text" dir="auto">
-              {currentModel.model ||
-                (currentModel.provider === 'custom'
-                  ? t('aiModelCustomServer')
-                  : currentModel.provider)}
+              {currentModel.provider === 'upstage-free'
+                ? FREE_SOLAR_NAME
+                : currentModel.model ||
+                  (currentModel.provider === 'custom'
+                    ? t('aiModelCustomServer')
+                    : currentModel.provider)}
             </span>
             <IconChevronDown size={iconPx('s')} />
           </button>
@@ -404,6 +415,20 @@ export function AiSheetPanel({
             <p className="mobile-alert-text" data-testid="ai-free-limit-resets">
               {t('aiFreeLimitResets', { time: resetsText })}
             </p>
+          )}
+        </Notice>
+      )}
+
+      {effectiveRecovery === 'free-ai' && (
+        <Notice
+          testId="ai-recovery-free-ai"
+          title={FREE_SOLAR_NAME}
+          text={freeSolarStopText(lang, noticeFreeCode, resetsText ?? undefined)}
+        >
+          {noticeFreeCode !== 'off_topic' && (
+            <Button variant="secondary" data-testid="ai-notice-free-other" onClick={onOpenSettings}>
+              {aiSubscriptionText(lang, 'freeSolarOtherAi')}
+            </Button>
           )}
         </Notice>
       )}

@@ -39,8 +39,9 @@ import {
   type FreePartnerStopCode,
 } from '../free-partner'
 import { AiRunError } from '../run-error'
-import { PowExpiredError, powChallengeOf, solvePowOffThread, type PowChallenge } from './pow'
-import { isFreePartnerToken, type FreePartnerTokenStore } from './token-store'
+import { solvePowOffThread } from './pow'
+import { PowExpiredError, powChallengeOf, type PowChallenge } from './pow-challenge'
+import { isFreePartnerToken, type FreePartnerTokenStore } from './token'
 
 type FetchLike = (url: string, init: RequestInit, watch?: AiFetchWatch) => Promise<Response>
 
