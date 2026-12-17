@@ -47,7 +47,22 @@ describe('buildSnapshot', () => {
     expect(snapshot.installs.windows).toBe(173)
     expect(snapshot.installs.macos).toBe(18)
     expect(snapshot.installs.linux).toBe(6)
+    expect(snapshot.installs.ios).toBe(0)
+    expect(snapshot.installs.android).toBe(0)
     expect(snapshot.updateChecks).toBe(271)
+  })
+
+  it('adds mobile store installs into totalDownloads and per-platform installs', () => {
+    const withMobile = buildSnapshot({
+      releases: RELEASES,
+      stars: 4,
+      forks: 3,
+      date: '2026-10-17',
+      mobile: { ios: 42, android: 15 },
+    })
+    expect(withMobile.totalDownloads).toBe(254)
+    expect(withMobile.installs.ios).toBe(42)
+    expect(withMobile.installs.android).toBe(15)
   })
 
   it('ignores support files such as .blockmap', () => {
@@ -91,6 +106,8 @@ describe('buildSummary', () => {
       windowsInstalls: 173,
       macosInstalls: 18,
       linuxInstalls: 6,
+      iosInstalls: 0,
+      androidInstalls: 0,
       updateChecks: 271,
       stars: 4,
       forks: 3,
