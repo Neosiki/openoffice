@@ -298,6 +298,13 @@ describe("a topic's own style", () => {
     ).toBe(true)
   })
 
+  it('is plain for a decoration that explicitly cancels to no lines', () => {
+    // a file (or another program) may write `text-decoration: none` itself, rather than
+    // leaving the key out; drawn, that is no different from a topic with no decoration of
+    // its own, so it is plain too, as `format-painter.ts` and `text-format.ts` already treat it
+    expect(isPlainStyle(ownTopicStyle({ textDecoration: 'none' }))).toBe(true)
+  })
+
   it('never hands on a string of the file: what comes out is rebuilt', () => {
     const fromFile = '#ABCDEF'
     const own = ownTopicStyle({ color: fromFile, fill: fromFile })

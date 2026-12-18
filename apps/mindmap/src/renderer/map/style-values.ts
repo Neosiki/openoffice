@@ -284,14 +284,22 @@ export function ownTopicStyle(style: ViewTopicStyle | null | undefined): OwnTopi
   }
 }
 
+/** Whether a value of an own style is drawn: null, and a decoration with no lines, are not. */
+function isBlank(value: unknown): boolean {
+  if (value === null) return true
+  if (typeof value !== 'object') return false
+  const { underline, strike } = value as { underline?: unknown; strike?: unknown }
+  return underline === false && strike === false
+}
+
 /** Whether a topic sets nothing of its own that is drawn. */
 export function isPlainStyle(own: OwnTopicStyle): boolean {
-  return Object.values(own).every((value) => value === null)
+  return Object.values(own).every(isBlank)
 }
 
 /** Whether a part of a title carries nothing of its own that is drawn. */
 export function isPlainText(own: OwnTextStyle): boolean {
-  return Object.values(own).every((value) => value === null)
+  return Object.values(own).every(isBlank)
 }
 
 /** The `#rrggbb` part of a safe colour and its opacity from 0 to 1. */
