@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createBackStack } from '../src/renderer/shell/backStack'
+import { createBackStack, SYSTEM_BACK } from '../src/renderer/shell/backStack'
 
 /**
  * A history like a browser's: pushState takes effect at once and cancels a back()
@@ -121,5 +121,37 @@ describe('back stack with backs answered later', () => {
     stack.push(() => calls.push('first'), [])
     fake.systemBack()
     expect(calls).toEqual(['settings', 'sheet', 'sheet'])
+  })
+})
+
+describe('system Back asked by the native side', () => {
+  const ask = (win: Window) => (win as unknown as Record<string, () => boolean>)[SYSTEM_BACK]!()
+
+  it('runs the top layer without the history, and leaves the app only with no layer open', async () => {
+    const fake = fakeWindow()
+    const stack = createBackStack(fake.win)
+    const calls: string[] = []
+    const screen = stack.push(() => calls.push('screen'))
+    const edit = stack.push(() => {
+      calls.push('edit')
+      stack.remove(edit)
+    })
+
+    expect(ask(fake.win)).toBe(true)
+    await Promise.resolve()
+    fake.flush()
+    // a layer that asks first and is cancelled stays, and is asked again
+    expect(ask(fake.win)).toBe(true)
+    await Promise.resolve()
+    expect(ask(fake.win)).toBe(true)
+    await Promise.resolve()
+    expect(calls).toEqual(['edit', 'screen', 'screen'])
+    expect(fake.entriesAboveApp()).toBe(stack.depth())
+
+    stack.remove(screen)
+    fake.flush()
+    expect(ask(fake.win)).toBe(false)
+    expect(fake.entriesAboveApp()).toBe(0)
+    expect(fake.leftApp()).toBe(false)
   })
 })
