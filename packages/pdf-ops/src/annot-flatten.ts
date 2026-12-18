@@ -6,7 +6,20 @@
  * The same PDFium flatten as the PDF editor's flattened copy (apps/pdf annot-flatten.ts). A
  * file with nothing to draw in is returned as it came.
  */
-import { PDFArray, PDFDict, PDFDocument, PDFName } from 'pdf-lib'
+import {
+  PDFArray,
+  PDFBool,
+  PDFDict,
+  PDFDocument,
+  PDFDropdown,
+  PDFName,
+  PDFRawStream,
+  PDFTextField,
+  StandardFonts,
+  decodePDFRawStream,
+  type PDFField,
+  type PDFFont,
+} from 'pdf-lib'
 import { withPdfiumDocument, type PdfiumDocModule } from './pdfium'
 
 /** the PDFium calls this needs */
@@ -29,9 +42,68 @@ const FLATTEN_FAILED = 0
 /** FPDF_NO_INCREMENTAL: write the whole file */
 const NO_INCREMENTAL = 2
 
+/** A font that can write any field value (Korean too), embedded in `doc` */
+export type FieldTextFont = (doc: PDFDocument) => Promise<PDFFont>
+
+/** The file asks its reader to draw the fields: what is stored for them may be old or empty */
+function leavesFieldsToReader(doc: PDFDocument): boolean {
+  const form = doc.catalog.lookup(PDFName.of('AcroForm'))
+  return form instanceof PDFDict && form.lookup(PDFName.of('NeedAppearances')) === PDFBool.True
+}
+
+function fieldText(field: PDFField): string {
+  if (field instanceof PDFTextField) return field.getText() ?? ''
+  if (field instanceof PDFDropdown) return field.getSelected().join(' ')
+  return ''
+}
+
+/** Whether a stored look writes text at all */
+function writesText(look: unknown): boolean {
+  if (!(look instanceof PDFRawStream)) return false
+  const content = decodePDFRawStream(look).decode()
+  return /T[jJ]\b/.test(new TextDecoder('latin1').decode(content))
+}
+
+/**
+ * Field values stored for the reader to draw, drawn. Saving a value Helvetica cannot write
+ * (Korean) keeps the old look of the field and sets NeedAppearances; PDFium's flatten takes the
+ * stored look, so the value would be gone from the sheet.
+ */
+export async function drawFieldValues(
+  bytes: Uint8Array,
+  textFont: FieldTextFont,
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false })
+  if (!leavesFieldsToReader(doc)) return bytes
+  const helvetica = await doc.embedFont(StandardFonts.Helvetica)
+  const writable = (text: string): boolean => {
+    try {
+      helvetica.encodeText(text)
+      return true
+    } catch {
+      return false
+    }
+  }
+  let font: PDFFont | null = null
+  for (const field of doc.getForm().getFields()) {
+    if (!(field instanceof PDFTextField || field instanceof PDFDropdown)) continue
+    const text = fieldText(field)
+    if (!text) continue
+    const drawn = field.acroField
+      .getWidgets()
+      .every((widget) => writesText(doc.context.lookup(widget.getAppearances()?.normal)))
+    if (drawn && writable(text)) continue
+    font ??= await textFont(doc)
+    field.updateAppearances(font)
+  }
+  if (!font) return bytes
+  return doc.save({ useObjectStreams: false, updateFieldAppearances: false })
+}
+
 /** Whether any page has an annotation or field that draws something (links do not) */
 export async function hasDrawnAnnots(bytes: Uint8Array): Promise<boolean> {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false })
+  if (leavesFieldsToReader(doc)) return true
   return doc.getPages().some((page) => {
     const annots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray)
     if (!annots) return false

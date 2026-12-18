@@ -14,7 +14,12 @@
  * changes one, that test fails and the copy here is changed to match.
  */
 import { PDFBool, PDFDocument, PDFName, degrees, rgb } from 'pdf-lib'
-import { flattenAnnotsWith, type FlattenPdfium } from './annot-flatten'
+import {
+  drawFieldValues,
+  flattenAnnotsWith,
+  type FieldTextFont,
+  type FlattenPdfium,
+} from './annot-flatten'
 import { readPdfTextWith, type PdfTextPdfium } from './mirror-text'
 import type { PageEngine } from './tools'
 
@@ -296,10 +301,12 @@ export async function splitPdfPages(bytes: Uint8Array, perPage: 2 | 4 | 9): Prom
 
 /**
  * A page engine made of the mirrors, for the phone. PDFium is loaded by the
- * caller and only when text is read or annotations are drawn in.
+ * caller and only when text is read or annotations are drawn in, `textFont`
+ * only when a field's value has to be drawn first.
  */
 export function mirrorPageEngine(
   loadPdfium: () => Promise<PdfTextPdfium & FlattenPdfium>,
+  textFont: FieldTextFont,
 ): PageEngine {
   return {
     mergePdfBytes: (first, others) => mergePdfInOrder([first, ...others]),
@@ -310,6 +317,7 @@ export function mirrorPageEngine(
     mergePagesBytes: mergePagesPdf,
     setPageSizeBytes: setPdfPageSize,
     splitPagesBytes: splitPdfPages,
-    flattenAnnotsBytes: async (bytes) => flattenAnnotsWith(await loadPdfium(), bytes),
+    flattenAnnotsBytes: async (bytes) =>
+      flattenAnnotsWith(await loadPdfium(), await drawFieldValues(bytes, textFont)),
   }
 }

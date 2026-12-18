@@ -63,7 +63,10 @@ beforeAll(async () => {
   const edit = (await import(/* @vite-ignore */ PC_TEXT_EDIT)) as {
     loadPdfium(): Promise<unknown>
   }
-  engine = mirrorPageEngine(async () => (await edit.loadPdfium()) as PdfTextPdfium & FlattenPdfium)
+  engine = mirrorPageEngine(
+    async () => (await edit.loadPdfium()) as PdfTextPdfium & FlattenPdfium,
+    (doc) => doc.embedFont(StandardFonts.Helvetica),
+  )
 })
 
 beforeEach(() => {

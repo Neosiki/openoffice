@@ -37,6 +37,7 @@ import {
   type BlankPagesPdfium,
   type CreateQpdf,
   type InspectResult,
+  type FieldTextFont,
   type FlattenPdfium,
   type PdfTextPdfium,
   type PdfToolId,
@@ -63,6 +64,8 @@ export interface CoreDeps {
   loadPdfium(): Promise<EnginePdfium>
   /** qpdf; called only when a password is added or removed */
   loadQpdf(): Promise<QpdfKit>
+  /** A bundled font for field values a file leaves to its reader; called only for such a file */
+  fieldTextFont: FieldTextFont
   pictures: PictureOps
   /** `length` random bytes (crypto.getRandomValues) for the owner password nobody knows */
   randomBytes(length: number): Uint8Array
@@ -154,7 +157,7 @@ function uniqueName(name: string, taken: Set<string>): string {
 export function createEngineCore(deps: CoreDeps): EngineCore {
   const loadPdfium = once(() => deps.loadPdfium())
   const loadQpdf = once(() => deps.loadQpdf())
-  const engine = mirrorPageEngine(loadPdfium)
+  const engine = mirrorPageEngine(loadPdfium, deps.fieldTextFont)
   // names are filled in by run() once the tool has made its files
   const pdf = (bytes: Uint8Array): ToolResultFile => ({ name: '', mime: 'application/pdf', bytes })
 
