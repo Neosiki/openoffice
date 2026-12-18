@@ -1,4 +1,5 @@
 import { Fragment, memo, useMemo, type ReactNode } from 'react'
+import { startsWithKoreanDate } from './korean-markdown'
 
 /**
  * Minimal dependency-free markdown for chat bubbles: paragraphs, ul/ol,
@@ -253,7 +254,8 @@ function parseBlocks(text: string, documentMode: boolean, quoteDepth = 0): MdBlo
       cur.items.push(ul[1] ?? '')
       continue
     }
-    const ol = /^\s*\d+[.、)]\s+(.*)$/.exec(line)
+    // a line that starts with a date (`2026. 3. 2.`) is no item: the year would go with the number
+    const ol = startsWithKoreanDate(line.trim()) ? null : /^\s*\d+[.、)]\s+(.*)$/.exec(line)
     if (ol) {
       if (cur?.kind !== 'ol') {
         flush()
