@@ -5,7 +5,7 @@
  *
  * The spec's element model mirrors what an editable deck needs:
  * absolutely positioned shapes, images
- * (center-cropped to their frame) and text runs on a fixed px canvas.
+ * (center-cropped to their frame), native tables and text runs on a fixed px canvas.
  *
  * Host facilities (network fetch, image decoding, font metrics) are injected so
  * this module stays testable in plain Node and usable from the genoffice CLI.
@@ -43,6 +43,8 @@ import {
   type SpecShapeEffects,
   type SpecStroke,
 } from './page-effects'
+import { parseTable, type SpecTable } from './page-table'
+import { addSpecTable } from './page-table-pptx'
 import { applyShapeEffects, gradientPatch, gradientTextRun } from './page-effects-pptx'
 
 export const SPEC_CANVAS_W = 1280
@@ -50,6 +52,7 @@ export const SPEC_CANVAS_H = 720
 
 const MAX_ELEMENTS = 48
 const MAX_IMAGES = 8
+const MAX_TABLES = 4
 const MAX_TEXT_LEN = 4000
 
 /** Preset geometries the spec may use; unknown kinds fall back to rect instead of emitting invalid prst XML. */
@@ -132,7 +135,14 @@ export interface SpecImage extends SpecBase {
   url: string
 }
 
-export type SpecElement = SpecShape | SpecText | SpecImage
+export type SpecElement = SpecShape | SpecText | SpecImage | SpecTable
+
+/** Every paragraph an element shows, table cells included. */
+export function elementParagraphs(el: SpecElement): readonly SpecParagraph[] {
+  if (el.type === 'image') return []
+  if (el.type === 'table') return el.rows.flatMap((row) => row.flatMap((cell) => cell.paragraphs))
+  return el.paragraphs ?? []
+}
 
 export interface PageSpec {
   background?: SpecBackground
@@ -252,6 +262,7 @@ export function parsePageSpecObject(
     keptRawIdx.push(rawIdx)
   }
   let images = 0
+  let tables = 0
 
   const parseParagraphs = (v: unknown, index: number): SpecParagraph[] => {
     if (!Array.isArray(v)) return []
@@ -316,8 +327,13 @@ export function parsePageSpecObject(
     const el = asRecord(rawEl)
     const x = num(el.x)
     const y = num(el.y)
-    const w = num(el.w)
-    const h = num(el.h)
+    // a table may leave its size to its columns and rows
+    const trackSum = (v: unknown): number | undefined =>
+      el.type === 'table' && Array.isArray(v) && v.length > 0
+        ? num(v.reduce<number>((sum, n) => sum + (num(n) ?? NaN), 0))
+        : undefined
+    const w = num(el.w) ?? trackSum(el.colWidths)
+    const h = num(el.h) ?? trackSum(el.rowHeights)
     if (x === undefined || y === undefined || w === undefined || h === undefined) {
       warnings.push(`element ${i}: missing/non-numeric x/y/w/h, dropped`)
       continue
@@ -362,6 +378,25 @@ export function parsePageSpecObject(
       }
       images += 1
       keep({ type: 'image', url, ...base }, i)
+      continue
+    }
+
+    if (type === 'table') {
+      if (tables >= MAX_TABLES) {
+        warnings.push(`element ${i}: table cap ${MAX_TABLES} reached, dropped`)
+        continue
+      }
+      const table = parseTable(el, {
+        base,
+        paragraphs: (raw) => parseParagraphs(raw, i),
+        warn: (message) => warnings.push(`element ${i}: ${message}`),
+      })
+      if (!table) {
+        warnings.push(`element ${i}: table without any text, dropped`)
+        continue
+      }
+      tables += 1
+      keep(table, i)
       continue
     }
 
@@ -638,7 +673,7 @@ export async function buildPagePptx(
   canvasW = SPEC_CANVAS_W,
 ): Promise<{ bytes: Uint8Array; imageFailures: string[]; imageWarnings: string[] }> {
   const opened = await openPptx(await createBlankPptx())
-  const slide = opened.deck.slides[0]!
+  let slide = opened.deck.slides[0]!
   const scale = opened.deck.size.cx / canvasW
   const toEmu = (px: number) => Math.round(px * scale)
   const anchorOf = (
@@ -701,6 +736,10 @@ export async function buildPagePptx(
           if (warning) imageWarnings.push(warning)
         }
       }
+      continue
+    }
+    if (el.type === 'table') {
+      slide = addSpecTable(opened, el, toEmu, EMU_PER_PT, toEngineParagraphs)
       continue
     }
     if (el.type === 'text') {

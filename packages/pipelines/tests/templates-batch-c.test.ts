@@ -46,7 +46,7 @@ function layoutsOf(styleSheet: string, type: string): string[] {
 
 function runs(spec: PageSpec) {
   return spec.elements.flatMap((el) =>
-    el.type === 'image' ? [] : (el.paragraphs ?? []).flatMap((p) => p.runs),
+    el.type === 'image' || el.type === 'table' ? [] : (el.paragraphs ?? []).flatMap((p) => p.runs),
   )
 }
 

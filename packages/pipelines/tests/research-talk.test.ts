@@ -1,5 +1,6 @@
 /** Research Talk, the first style of the gallery and the only one designed in this project. */
 import { describe, expect, it } from 'vitest'
+import { elementParagraphs } from '../src/slides/page-spec'
 import { validateSlideTemplate } from '../src/slides/template-check'
 import {
   listSlideTemplates,
@@ -68,8 +69,8 @@ describe('research-talk', () => {
   it('shows samples at the sizes it asks for, in navy, ink and gray only', () => {
     for (const page of pages) {
       for (const el of page.elements) {
-        if (el.type === 'image') throw new Error('a sample has no image')
-        for (const run of (el.paragraphs ?? []).flatMap((p) => p.runs)) {
+        expect(el.type).not.toBe('image')
+        for (const run of elementParagraphs(el).flatMap((p) => p.runs)) {
           expect(run.sizePt).toBeGreaterThanOrEqual(PRESENTATION_MIN_TEXT_PT)
           expect(researchTalk.palette).toContain(run.color)
         }
