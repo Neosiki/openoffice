@@ -923,6 +923,24 @@ fn a_single_received_document_stays_on_the_pending_open_path() {
 }
 
 #[test]
+fn shared_text_comes_back_as_a_batch_and_leaves_no_recent_row() {
+    let e = env();
+    e.bridge.enqueue_incoming_batch(vec![MockIncomingFile {
+        name: "Note.md".into(),
+        mime: "application/x-ieum-shared-text".into(),
+        bytes: b"hello".to_vec(),
+    }]);
+    let batch = e.home.take_incoming().unwrap().unwrap();
+    assert_eq!(batch.entries.len(), 1);
+    assert_eq!(batch.entries[0].mime, "application/x-ieum-shared-text");
+    let session = e.home.open_incoming_entry(&batch.id, &batch.entries[0].id).unwrap();
+    let bytes = e.files.read_file_bytes(&session.session_id).unwrap();
+    assert_eq!(B64.decode(bytes.bytes_base64).unwrap(), b"hello");
+    assert!(e.files.list_recent_docs().unwrap().is_empty());
+    assert!(e.files.consume_pending_open_intent().unwrap().is_none());
+}
+
+#[test]
 fn several_files_or_one_picture_come_back_as_a_batch() {
     let e = env();
     e.files.set_openable_formats(&["pdf".into(), "md".into()]);

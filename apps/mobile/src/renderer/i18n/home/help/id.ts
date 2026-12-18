@@ -81,4 +81,18 @@ export const id = {
     'Asisten AI, mati pada awalnya, yang bekerja dengan kunci API atau koneksi gratis.',
   homeHelpNew010Mobile:
     'Berbagi dan menerima file, tampilan baca untuk HWP, panduan awal, pengelolaan penyimpanan, dan layar tetap menyala saat membaca.',
+  homeHelpNew105Word:
+    'Word: perubahan yang belum disimpan kini tetap terlihat di halaman setelah Anda keluar dari mode edit.',
+  homeHelpNew105Epub:
+    'EPUB: nomor halaman dan panah terlihat jelas di latar gelap, dan kata yang dicari disorot.',
+  homeHelpNew105Landscape:
+    'Saat ponsel dalam posisi mendatar, baris yang sedang diketik tetap terlihat di atas papan ketik.',
+  homeHelpNew105Recovery:
+    'Pemberitahuan salinan pemulihan tidak lagi tertinggal untuk dokumen yang sudah disimpan atau yang perubahannya diurungkan.',
+  homeHelpNew105ScreenReader:
+    'Pembaca layar membacakan nama sakelar di Pengaturan dan teks panduan awal.',
+  homeHelpNew105SharedText:
+    'Teks yang dibagikan dari aplikasi lain dibuka sebagai dokumen Markdown baru.',
+  homeHelpNew105FontSize:
+    'Ukuran huruf sistem yang lebih besar tidak lagi mengubah halaman dan baris dokumen Word. Teks aplikasi tetap membesar.',
 } as const satisfies Record<keyof typeof zh, string>

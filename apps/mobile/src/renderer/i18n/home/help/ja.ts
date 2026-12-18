@@ -80,4 +80,18 @@ export const ja = {
   homeHelpNew010Ai: 'AI アシスタント（最初はオフ）：API キーか無料の接続で使えます。',
   homeHelpNew010Mobile:
     'ファイルの共有と受け取り、HWP のリーディングビュー、はじめのガイド、ストレージの管理、読んでいる間に画面を消さない設定。',
+  homeHelpNew105Word:
+    'Word：保存する前に表示モードへ戻っても、編集した内容がページに表示されます。',
+  homeHelpNew105Epub:
+    'EPUB：暗い背景でもページ番号と矢印がはっきり見え、検索した語が強調表示されます。',
+  homeHelpNew105Landscape:
+    'スマートフォンを横向きにして入力しても、入力中の行がキーボードの上に表示されます。',
+  homeHelpNew105Recovery:
+    '保存した文書や、変更をすべて元に戻した文書の復元コピーの通知が残らなくなりました。',
+  homeHelpNew105ScreenReader:
+    'スクリーンリーダーが設定のスイッチの名前と、はじめのガイドの文章を読み上げます。',
+  homeHelpNew105SharedText:
+    'ほかのアプリから共有したテキストが、新しい Markdown ドキュメントとして開きます。',
+  homeHelpNew105FontSize:
+    'システムの文字サイズを大きくしても、Word 文書のページと行が変わりません。アプリの文字はこれまでどおり大きくなります。',
 } as const satisfies Record<keyof typeof zh, string>

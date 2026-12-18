@@ -78,6 +78,7 @@ export function AiReportSheet({
               <label key={value} className="ai-report-row">
                 <input
                   type="radio"
+                  aria-label={t(REASON_LABELS[value])}
                   name="ai-report-reason"
                   checked={reason === value}
                   onChange={() => setReason(value)}
@@ -90,6 +91,7 @@ export function AiReportSheet({
           <label className="ai-report-row">
             <input
               type="checkbox"
+              aria-label={t('aiReportAttach')}
               checked={attach}
               onChange={(e) => setAttach(e.target.checked)}
               data-testid="ai-report-attach"

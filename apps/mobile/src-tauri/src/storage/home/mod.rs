@@ -321,6 +321,9 @@ fn picture_mime(name: &str) -> Option<&'static str> {
     })
 }
 
+/// Type the Android side gives to text shared without a file (`IeumFilePlugin.kt`).
+const SHARED_TEXT_MIME: &str = "application/x-ieum-shared-text";
+
 fn is_picture(name: &str, mime: Option<&str>) -> bool {
     extension(name).is_some_and(|ext| PICTURE_EXTENSIONS.contains(&ext.as_str()))
         || mime.is_some_and(|m| m.to_ascii_lowercase().starts_with("image/"))
@@ -1564,6 +1567,8 @@ impl HomeService {
             }
             if let [only] = batch.files.as_slice()
                 && !is_picture(&only.name, Some(&only.mime))
+                // shared text is not a received file: the app makes a new document of it
+                && only.mime != SHARED_TEXT_MIME
             {
                 self.files
                     .defer_received_document(only.name.clone(), only.path.clone());

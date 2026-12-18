@@ -81,4 +81,16 @@ export const cs = {
     'Pomocník AI, zpočátku vypnutý, který funguje s klíčem API nebo s bezplatným připojením.',
   homeHelpNew010Mobile:
     'Sdílení a přijímání souborů, zobrazení pro čtení u HWP, úvodní průvodce, správa úložiště a obrazovka, která při čtení nezhasne.',
+  homeHelpNew105Word:
+    'Word: dosud neuložené změny jsou nyní vidět na stránkách i po ukončení úprav.',
+  homeHelpNew105Epub:
+    'EPUB: čísla stránek a šipky jsou na tmavém pozadí dobře vidět a hledané slovo je zvýrazněné.',
+  homeHelpNew105Landscape: 'S telefonem na šířku zůstává psaný řádek viditelný nad klávesnicí.',
+  homeHelpNew105Recovery:
+    'Upozornění na kopii pro obnovení už nezůstává u dokumentu, který jste uložili nebo jehož změny jste vrátili zpět.',
+  homeHelpNew105ScreenReader:
+    'Čtečky obrazovky čtou názvy přepínačů v nastavení a text úvodního průvodce.',
+  homeHelpNew105SharedText: 'Text sdílený z jiné aplikace se otevře jako nový dokument Markdown.',
+  homeHelpNew105FontSize:
+    'Větší systémové písmo už nemění stránky ani řádky dokumentu Word. Text aplikace se dál zvětšuje.',
 } as const satisfies Record<keyof typeof zh, string>
