@@ -198,12 +198,23 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
   const key = separator === -1 ? rest : rest.slice(0, separator)
   const value = separator === -1 ? '' : rest.slice(separator + 1)
   const prior = state.editJournal.pageSetup.get(sheetId) ?? {}
+  // Resolved values (journal override, else the file's original, else the
+  // Excel default) to undo scalar page-setup fields back to: `prior.<field>`
+  // alone would be `undefined` with no override yet, which both fails to
+  // revert anything through recordPageSetup's merge-patch (cross-session
+  // undo) and cannot be assigned under this file's exactOptionalPropertyTypes.
+  const currentSetup = resolveEffectivePageSetup(
+    prior,
+    state.sheetFilePageSetups.get(sheetId) ?? null,
+    null,
+  )
   switch (key) {
     case 'orientation':
       if (value !== 'portrait' && value !== 'landscape') return
       record(
         { orientation: value },
         value === 'portrait' ? t('appOrientationPortrait') : t('appOrientationLandscape'),
+        { orientation: currentSetup.orientation },
       )
       return
     case 'margins':
@@ -217,18 +228,28 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
               ? 'appMarginsWide'
               : 'appMarginsNarrow',
         ),
+        // The journal only ever stores a preset name, never the file's raw
+        // inch values, so a custom (non-preset) original has no exact preset
+        // to undo back to; 'normal' (Excel's own default) is the closest
+        // available fallback when there was no prior preset override.
+        { margins: prior.margins ?? 'normal' },
       )
       return
     case 'paper': {
       const code = Number(value)
       if (!Number.isInteger(code) || code < 1 || code > 118) return
-      record({ paperSize: code }, t('appPaperSizeNote', { name: PAPER_NAMES[value] ?? value }))
+      record({ paperSize: code }, t('appPaperSizeNote', { name: PAPER_NAMES[value] ?? value }), {
+        paperSize: currentSetup.paperSize,
+      })
       return
     }
     case 'scale': {
       const scale = Number(value)
       if (!Number.isInteger(scale) || scale < 10 || scale > 400) return
-      record({ scale, fitToPage: false }, t('appPrintScaleNote', { scale }))
+      record({ scale, fitToPage: false }, t('appPrintScaleNote', { scale }), {
+        scale: currentSetup.scale,
+        fitToPage: currentSetup.fitToPage,
+      })
       return
     }
     case 'fit-width':
@@ -245,6 +266,11 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
         key === 'fit-width'
           ? t('appFitWidthNote', { value: fitValue })
           : t('appFitHeightNote', { value: fitValue }),
+        {
+          fitToWidth: currentSetup.fitToWidth,
+          fitToHeight: currentSetup.fitToHeight,
+          fitToPage: currentSetup.fitToPage,
+        },
       )
       return
     }
@@ -257,6 +283,11 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
         t('appFitWidthNote', {
           value: width === 0 ? t('appFitAutomatic') : t('appFitPages', { count: width }),
         }),
+        {
+          fitToWidth: currentSetup.fitToWidth,
+          fitToHeight: currentSetup.fitToHeight,
+          fitToPage: currentSetup.fitToPage,
+        },
       )
       return
     }
@@ -264,12 +295,14 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
       record(
         { printGridlines: value === '1' },
         value === '1' ? t('appGridlinesWillPrint') : t('appGridlinesWontPrint'),
+        { printGridlines: currentSetup.printGridlines },
       )
       return
     case 'print-headings':
       record(
         { printHeadings: value === '1' },
         value === '1' ? t('appHeadingsWillPrint') : t('appHeadingsWontPrint'),
+        { printHeadings: currentSetup.printHeadings },
       )
       return
     case 'print-area': {
@@ -407,12 +440,16 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
       return
     }
     case 'print-titles': {
+      // (No file-names lookup here, unlike print-area below: undoing back to
+      // the file's own original print titles is a pre-existing limitation of
+      // this command, not one introduced by restoring undo for it.)
+      const effectiveBefore: PageSetupJournalState = { printTitles: prior.printTitles ?? null }
       if (value === 'clear') {
-        record({ printTitles: null }, t('appPrintTitlesCleared'))
+        record({ printTitles: null }, t('appPrintTitlesCleared'), effectiveBefore)
         return
       }
       if (value === 'first-row') {
-        record({ printTitles: '1:1' }, t('appRow1Repeats'))
+        record({ printTitles: '1:1' }, t('appRow1Repeats'), effectiveBefore)
         return
       }
       const range = runtime.univerAPI.getActiveWorkbook()?.getActiveRange()
@@ -424,7 +461,7 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
       // Cap at the layout's 21 title rows so a tall selection still repeats
       // its top rows instead of being dropped downstream as an over-cap span.
       const rows = clampTitleRows(start, range.getRow() + range.getHeight())
-      record({ printTitles: rows }, t('appRowsRepeat', { rows }))
+      record({ printTitles: rows }, t('appRowsRepeat', { rows }), effectiveBefore)
       return
     }
     default:
