@@ -1088,7 +1088,7 @@ export function fittedLinePattern(
   let periods = Math.round((seen - first) / period)
   if (seen < (first + period) / 2) periods = 0
   else periods = Math.max(1, periods)
-  if (periods >= KEPT_FROM && (periods + 1) * dashes.length + 2 <= FITTED_MAX) {
+  if (periods >= KEPT_FROM && periods * dashes.length + 2 <= FITTED_MAX) {
     const scale = (seen - period) / ((periods - 1) * period + first)
     const rest = dashes.map((length) => length * scale)
     const list = [...dashes]

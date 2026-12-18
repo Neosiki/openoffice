@@ -483,6 +483,10 @@ describe('a pattern laid onto a line', () => {
       return numbers(fitted.dasharray).slice(0, own.length)
     })
     for (const start of starts) expect(start).toEqual(own)
+    // right at the edge of the written-out list's size (`FITTED_MAX`): still kept, not rescaled
+    const edge = numbers(linePatternDash('dash', 1)!.dasharray)
+    const fitted = fittedLinePattern('dash', 1, { length: 1200, lead: 0, shared: false })!
+    expect(numbers(fitted.dasharray).slice(0, edge.length)).toEqual(edge)
     // a long line of fine dots is stretched all along, its list kept short
     const long = fittedLinePattern('dot', 1, { length: 2000, lead: 0, shared: false })!
     expect(numbers(long.dasharray)).toHaveLength(2)
