@@ -188,11 +188,19 @@ export class BoundaryRoom {
     const top = rectIn(frame, first)
     const bottom = rectIn(frame, last)
     if (piece.row) {
-      add(first, 'left', reach.left + ROOM_HALF_GAP - (content.x - top.x))
+      // half the space between two wrappers is this one's to take (the other half, the neighbour's)
+      const gapToX = (other: Element | null, after: boolean): number => {
+        if (other?.localName !== 'me-wrapper') return 0
+        const box = rectIn(frame, other)
+        return Math.max(0, after ? box.x - (bottom.x + bottom.w) : top.x - (box.x + box.w)) / 2
+      }
+      const before_ = gapToX(first.previousElementSibling, false)
+      const after_ = gapToX(last.nextElementSibling, true)
+      add(first, 'left', reach.left + ROOM_HALF_GAP - (content.x - top.x) - before_)
       add(
         last,
         'right',
-        reach.right + ROOM_HALF_GAP - (bottom.x + bottom.w - content.x - content.w),
+        reach.right + ROOM_HALF_GAP - (bottom.x + bottom.w - content.x - content.w) - after_,
       )
       // above a row of branches under a parent: room for all of the row, so it stays a row
       const holder = first.parentElement

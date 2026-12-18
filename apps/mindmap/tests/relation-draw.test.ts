@@ -12,7 +12,12 @@ import { DocumentSession } from '../src/renderer/document/session'
 import { mapStrings } from '../src/renderer/i18n/map-strings'
 import type { MapArrow, MapSummary } from '../src/renderer/document/convert'
 import { parseSummaryFrame, summaryBracketPath } from '../src/renderer/map/summary-shapes'
-import { BOUNDARY_PAD, BOUNDARY_TITLE_HEIGHT } from '../src/renderer/map/boundary-shapes'
+import {
+  BOUNDARY_PAD,
+  BOUNDARY_TITLE_HEIGHT,
+  BOUNDARY_WIDTH,
+  boundaryReach,
+} from '../src/renderer/map/boundary-shapes'
 import { ROOM_HALF_GAP, ROOM_MARK } from '../src/renderer/map/boundary-room'
 import {
   BOUNDARY_ID_ATTRIBUTE,
@@ -26,7 +31,9 @@ import {
   lineFormatSheet,
   plainSheet,
   richSheet,
+  topic,
 } from './helpers/fixtures'
+import type { XmindSheet } from '@genoffice/xmind-engine'
 
 const mounted: MapController[] = []
 afterEach(() => {
@@ -556,5 +563,93 @@ describe('the room the boundaries take in the layout', () => {
       expect(wrapper.style.paddingTop).toBe('')
       expect(wrapper.style.paddingBottom).toBe('')
     }
+  })
+
+  /** A root with four plain main branches, split into two side-by-side boundaries (A,B | C,D). */
+  const ROW_IDS = {
+    sheet: 'c0000000-0000-4000-8000-000000000000',
+    root: 'c0000000-0000-4000-8000-000000000001',
+    a: 'c0000000-0000-4000-8000-000000000002',
+    b: 'c0000000-0000-4000-8000-000000000003',
+    c: 'c0000000-0000-4000-8000-000000000004',
+    d: 'c0000000-0000-4000-8000-000000000005',
+  }
+
+  function rowBoundariesSheet(): XmindSheet {
+    const id = ROW_IDS
+    const root = topic(
+      id.root,
+      'Centre',
+      {
+        boundaries: [
+          { id: 'c0000000-0000-4000-8000-000000000010', range: '(0,1)', title: '' },
+          { id: 'c0000000-0000-4000-8000-000000000011', range: '(2,3)', title: '' },
+        ],
+      },
+      [topic(id.a, 'A'), topic(id.b, 'B'), topic(id.c, 'C'), topic(id.d, 'D')],
+    )
+    return { id: id.sheet, class: 'sheet', title: 'Row boundaries', rootTopic: root }
+  }
+
+  /** The library's own topic id, from the `data-nodeid` it writes on `me-tpc` (`"me" + id`). */
+  const nodeIdOf = (element: Element): string | null => {
+    const raw = element.getAttribute('data-nodeid')
+    return raw?.startsWith('me') ? raw.slice(2) : null
+  }
+
+  /** Fixed boxes keyed by topic id, with a down (row) layout of main branches A B C D. */
+  function layOutRow(boxes: Record<string, [number, number, number, number]>): void {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1000)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.localName === 'me-nodes') return new DOMRect(0, 0, 1000, 500)
+      if (this.localName === 'me-wrapper') {
+        const inside = [...this.querySelectorAll<HTMLElement>('me-tpc, me-epd:not(.minus)')]
+          .map((el) => {
+            const nodeId = nodeIdOf(el)
+            return nodeId ? boxes[nodeId] : undefined
+          })
+          .filter((box): box is [number, number, number, number] => !!box)
+          .map((box) => new DOMRect(...box))
+        if (inside.length === 0) return new DOMRect(0, 0, 0, 0)
+        const left = Math.min(...inside.map((box) => box.left))
+        const top = Math.min(...inside.map((box) => box.top))
+        const right = Math.max(...inside.map((box) => box.right))
+        const bottom = Math.max(...inside.map((box) => box.bottom))
+        return new DOMRect(left, top, right - left, bottom - top)
+      }
+      const nodeId = nodeIdOf(this)
+      const box = nodeId ? boxes[nodeId] : undefined
+      return box ? new DOMRect(...box) : new DOMRect(0, 0, 0, 0)
+    })
+  }
+
+  it('a row of main branches shares the gap between two side-by-side boundaries, like a column does', async () => {
+    const id = ROW_IDS
+    // B's right edge is at x=180; C starts at x=190: a 10px natural gap, half of
+    // which (5px) is this boundary's own, the other half the neighbour's to take.
+    layOutRow({
+      [id.a]: [0, 100, 80, 30],
+      [id.b]: [100, 100, 80, 30],
+      [id.c]: [190, 100, 80, 30],
+      [id.d]: [290, 100, 80, 30],
+    })
+    const { mind, controller } = show(await documentOf(rowBoundariesSheet()))
+    controller.setLayout('down')
+    const wrapperB = wrapperOf(mind, id.b)
+    const wrapperC = wrapperOf(mind, id.c)
+    expect(wrapperB.hasAttribute(ROOM_MARK)).toBe(true)
+    expect(wrapperC.hasAttribute(ROOM_MARK)).toBe(true)
+    const reach = boundaryReach({
+      content: { x: 0, y: 100, w: 180, h: 30 },
+      shape: 'roundedRect',
+      withTitle: false,
+    })
+    const widened = reach.right + BOUNDARY_WIDTH / 2
+    const sharedGap = 10 / 2
+    const expected = Math.ceil(widened + ROOM_HALF_GAP - sharedGap)
+    expect(parseFloat(wrapperB.style.paddingRight)).toBe(expected)
+    expect(parseFloat(wrapperC.style.paddingLeft)).toBe(expected)
   })
 })
