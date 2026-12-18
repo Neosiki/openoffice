@@ -4,6 +4,7 @@ import {
   COMPLETED_VIA_TOOLS_TEXT,
   REVISITED_STATE_NOTE,
   REPEATED_TURN_NOTE,
+  REPEATED_READ_NOTE,
   MATERIAL_NOT_INSTRUCTIONS,
   TOOL_ABORTED_OUTPUT,
   composeSkills,
@@ -391,6 +392,73 @@ describe('AgentLoop', () => {
       `the document${REPEATED_TURN_NOTE}`,
       `the document${REPEATED_TURN_NOTE}`,
     ])
+  })
+
+  it('tells the model when it reads again what it read before, and stops a run that keeps doing it', async () => {
+    // a walk over the same ten reads, again and again, with nothing changed in between
+    const read = (n: number) => (cb: AgentStreamCallbacks) => {
+      cb.onToolCall({ id: `r${n}`, name: 'do_thing', input: { style: n % 10 } })
+      cb.onDone()
+    }
+    const scripted = scriptedTransport(Array.from({ length: 40 }, (_, i) => read(i)))
+    // what the model was sent, read from the requests (the failed run leaves history)
+    const outputs = new Set<string>()
+    const transport = {
+      ...scripted,
+      stream(request: Parameters<AgentTransport['stream']>[0], cb: AgentStreamCallbacks) {
+        for (const m of request.messages)
+          if (m.role === 'tool') for (const r of m.results) outputs.add(r.output)
+        return scripted.stream(request, cb)
+      },
+    }
+    const onError = vi.fn()
+    const loop = new AgentLoop({
+      transport,
+      skill: makeSkill((call) => ({
+        output: `style ${String(call.input.style)}`,
+        summary: 'read',
+      })),
+      events: { onError },
+    })
+    loop.run('restyle it')
+    for (let i = 0; i < 80; i++) await flush()
+    // ten first reads, then ten repeats, each told at once; the tenth repeat stops the run
+    expect(scripted.requests).toHaveLength(20)
+    expect(outputs.has('style 3')).toBe(true)
+    expect(outputs.has(`style 3${REPEATED_READ_NOTE}`)).toBe(true)
+    expect(onError).toHaveBeenCalledWith(expect.stringContaining('reading the same things again'), {
+      kind: 'repeating',
+      executed: 20,
+      mutated: false,
+    })
+  })
+
+  it('does not count a read again after an edit, or one whose answer moved on', async () => {
+    let n = 0
+    const transport = scriptedTransport([
+      ...Array.from({ length: 15 }, (_, i) => (cb: AgentStreamCallbacks) => {
+        cb.onToolCall({ id: `p${i}`, name: 'do_thing', input: { poll: true } })
+        cb.onDone()
+      }),
+      (cb) => {
+        cb.onDelta('done')
+        cb.onDone()
+      },
+    ])
+    const onError = vi.fn()
+    const loop = new AgentLoop({
+      transport,
+      // a poll whose answer changes every time
+      skill: makeSkill(() => ({ output: `progress ${++n}`, summary: 'poll' })),
+      events: { onError },
+    })
+    loop.run('wait for it')
+    for (let i = 0; i < 40; i++) await flush()
+    expect(onError).not.toHaveBeenCalled()
+    const outputs = loop.messages.flatMap((m) =>
+      m.role === 'tool' ? m.results.map((r) => r.output) : [],
+    )
+    expect(outputs.some((o) => o.includes('Note: you already made'))).toBe(false)
   })
 
   it('tells the model when it sends the same failing call again', async () => {

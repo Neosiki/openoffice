@@ -477,6 +477,17 @@ export const REVISITED_STATE_NOTE =
 export const REPEATED_TURN_NOTE =
   '\n\nNote: you made this same call in the step before and got this same answer; calling it again will not change it. Go on with the next step of the request (an edit, if one is still needed), or answer if the request is done.'
 
+/**
+ * told to the model when a call that changed nothing repeats one made earlier in the run with
+ * nothing changed by the run since: a weaker model walks a list of reads again and again
+ * (every style of the document, every line), which the identical-turn guard does not see
+ */
+export const REPEATED_READ_NOTE =
+  '\n\nNote: you already made this same call earlier in this request, and nothing has been changed since, so this is the answer you had then. Do not read it again: use what you have read to make the change the request asks for, or answer.'
+
+/** repeated reads (see REPEATED_READ_NOTE) since the run last changed something, before it stops */
+const MAX_REPEATED_READS = 10
+
 const MAX_ALL_ERROR_TURNS = 8
 
 /**
@@ -774,6 +785,11 @@ export class AgentLoop<TSnapshot = unknown> {
   /** signature (text + tool calls) of the previous turn, for the identical-turn guard */
   private lastTurnSig = ''
   private identicalTurns = 0
+  /** per call (name and input) of this run that changed nothing: the edits the run had made then, and its answer */
+  private readsAt = new Map<string, string>()
+  /** edits this run made, and reads that repeated one since the last of them */
+  private runEdits = 0
+  private repeatedReads = 0
   private allErrorTurns = 0
   private turnStopReason: string | null = null
   private turnText = ''
@@ -918,6 +934,9 @@ export class AgentLoop<TSnapshot = unknown> {
     this.inputFaults = []
     this.lastTurnSig = ''
     this.identicalTurns = 0
+    this.readsAt = new Map()
+    this.runEdits = 0
+    this.repeatedReads = 0
     this.allErrorTurns = 0
     this.executedCalls = []
     this.verifyRetryUsed = false
@@ -1681,6 +1700,8 @@ export class AgentLoop<TSnapshot = unknown> {
     })
     const generation = this.generation
     const results: AgentToolResult[] = []
+    // the results of this turn that repeat a read of this run (see REPEATED_READ_NOTE)
+    const repeatedReads: AgentToolResult[] = []
     let turnMutated = false
     let turnSubstantive = false
     // unusable-input streak is counted per turn: a batch of empty calls in one
@@ -1770,16 +1791,28 @@ export class AgentLoop<TSnapshot = unknown> {
       if (execution.mutated) {
         this.mutationSeen = true
         turnMutated = true
+        this.runEdits++
+        this.repeatedReads = 0
+      }
+      let repeatsRead = false
+      if (!execution.mutated && !execution.isError) {
+        // the answer counts too: a tool polled for something that moves on is not read again
+        const key = `${call.name}\u0000${JSON.stringify(call.input)}`
+        const seen = `${this.runEdits}:${stateHash(execution.output)}`
+        repeatsRead = this.readsAt.get(key) === seen
+        this.readsAt.set(key, seen)
       }
       if (!execution.isError && (execution.substantive ?? Boolean(execution.mutated))) {
         turnSubstantive = true
       }
-      results.push({
+      const result: AgentToolResult = {
         id: call.id,
         name: call.name,
         output: execution.output,
         isError: execution.isError,
-      })
+      }
+      results.push(result)
+      if (repeatsRead) repeatedReads.push(result)
       events?.onToolExecuted?.({
         call,
         execution,
@@ -1883,6 +1916,34 @@ export class AgentLoop<TSnapshot = unknown> {
     } else {
       this.lastTurnSig = turnSig
       this.identicalTurns = 0
+      // reads that repeat an earlier one of this run, though not the turn just before
+      for (const result of repeatedReads) result.output += REPEATED_READ_NOTE
+    }
+    this.repeatedReads += repeatedReads.length
+    if (this.repeatedReads >= MAX_REPEATED_READS) {
+      // the same reads over and over with nothing changed in between: stop as the
+      // identical-turn guard does, keeping the work of a run that changed something
+      if (this.mutationSeen) {
+        this.history.push({ role: 'assistant', text: this.turnText || COMPLETED_VIA_TOOLS_TEXT })
+        this.running = false
+        this.runUserMsg = null
+        this.mergeRunUsage()
+        events?.onDone?.({
+          text: this.turnText,
+          cancelled: false,
+          turnLimit: true,
+          stalled: true,
+          ...(this.runUsage ? { usage: this.runUsage } : {}),
+        })
+        return
+      }
+      this.running = false
+      this.rollbackFailedRun()
+      events?.onError?.(
+        'The model kept reading the same things again without making progress; the run was stopped. Please send the request again',
+        this.runStop('repeating'),
+      )
+      return
     }
 
     // Stall auto-finish: once the run has mutated the artifact, stop immediately
