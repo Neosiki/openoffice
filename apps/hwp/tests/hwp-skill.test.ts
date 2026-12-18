@@ -1683,7 +1683,12 @@ describe('styles', () => {
     const { call, bridge } = setup()
     bridge.readStyle.mockImplementation(async (name: string) =>
       name === '없음'
-        ? { ok: false as const, reason: 'no_such_style' as const, kind: 'any' as const, styles: ['바탕글', '본문'] }
+        ? {
+            ok: false as const,
+            reason: 'no_such_style' as const,
+            kind: 'any' as const,
+            styles: ['바탕글', '본문'],
+          }
         : {
             ok: true as const,
             name,
