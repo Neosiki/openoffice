@@ -37,21 +37,24 @@ function sumDownloads(releases) {
   return { installers, updateChecks, perAsset }
 }
 
-/** Shape one GitHub API response (array of releases) plus optional mobile store totals into a snapshot record. */
-export function buildSnapshot({ releases, stars, forks, date, mobile }) {
+/** Shape one GitHub API response (array of releases) plus optional store totals into a snapshot record. */
+export function buildSnapshot({ releases, stars, forks, date, mobile, msStore }) {
   if (!Array.isArray(releases)) {
     throw new Error('GitHub API returned a non-array payload: ' + JSON.stringify(releases))
   }
   const { installers, updateChecks, perAsset } = sumDownloads(releases)
+  const msStoreCount = Math.max(0, Math.trunc(Number(msStore ?? 0) || 0))
   const ios = Math.max(0, Math.trunc(Number(mobile?.ios ?? 0) || 0))
   const android = Math.max(0, Math.trunc(Number(mobile?.android ?? 0) || 0))
+  const windowsGitHub = perAsset
+    .filter((a) => a.asset.endsWith('.exe'))
+    .reduce((n, a) => n + a.downloads, 0)
   return {
     date,
-    totalDownloads: installers + ios + android,
+    totalDownloads: installers + msStoreCount + ios + android,
     installs: {
-      windows: perAsset
-        .filter((a) => a.asset.endsWith('.exe'))
-        .reduce((n, a) => n + a.downloads, 0),
+      windows: windowsGitHub + msStoreCount,
+      msStore: msStoreCount,
       // dmg plus the zip alternate package
       macos: perAsset
         .filter((a) => a.asset.endsWith('.dmg') || a.asset.endsWith('.zip'))
@@ -83,6 +86,7 @@ export function buildSummary(snapshot) {
     date: snapshot.date,
     totalDownloads: snapshot.totalDownloads,
     windowsInstalls: snapshot.installs.windows,
+    msStoreInstalls: snapshot.installs.msStore ?? 0,
     macosInstalls: snapshot.installs.macos,
     linuxInstalls: snapshot.installs.linux ?? 0,
     iosInstalls: snapshot.installs.ios ?? 0,
@@ -134,6 +138,11 @@ export function renderReport(history) {
     lines.push(
       `  ${deltaLine('windows installs', previous.installs.windows, latest.installs.windows)}`,
     )
+    if ((previous.installs.msStore ?? 0) > 0 || (latest.installs.msStore ?? 0) > 0) {
+      lines.push(
+        `  ${deltaLine('Microsoft Store installs', previous.installs.msStore ?? 0, latest.installs.msStore ?? 0)}`,
+      )
+    }
     lines.push(`  ${deltaLine('macOS installs', previous.installs.macos, latest.installs.macos)}`)
     lines.push(
       `  ${deltaLine('linux installs', previous.installs.linux ?? 0, latest.installs.linux ?? 0)}`,

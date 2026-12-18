@@ -1679,6 +1679,36 @@ describe('styles', () => {
     expect(changes).toEqual([])
   })
 
+  it('reads several styles in one call, a name that is not there aside', async () => {
+    const { call, bridge } = setup()
+    bridge.readStyle.mockImplementation(async (name: string) =>
+      name === '없음'
+        ? {
+            ok: false as const,
+            reason: 'no_such_style' as const,
+            kind: 'any' as const,
+            styles: ['바탕글', '본문'],
+          }
+        : {
+            ok: true as const,
+            name,
+            englishName: 'Body',
+            kind: 'paragraph' as const,
+            nextStyle: name,
+            look: { size: 10 },
+          },
+    )
+    const result = await call('read_style', { names: ['본문', '개요 1', '없음'] })
+    expect(result.isError).toBeFalsy()
+    expect(bridge.readStyle).toHaveBeenCalledTimes(3)
+    expect(result.output).toContain('Style "본문"')
+    expect(result.output).toContain('Style "개요 1"')
+    expect(result.output).toContain('"없음": the document has no style by that name.')
+    expect(result.output).toContain('Its styles: 바탕글, 본문.')
+    const none = await call('read_style', {})
+    expect(none.isError).toBe(true)
+  })
+
   it('makes a style from what the model passed, and lists it as a change', async () => {
     const { call, bridge, changes } = setup()
     const result = await call('create_style', {
@@ -3490,6 +3520,27 @@ describe('the look of a document', () => {
     })
     expect(result.output).toContain('No paragraph matched the rule(s) for 중제목')
     expect(result.output).toContain('맑은 고딕 was written for HY헤드라인M')
+  })
+
+  it('says when lines with a mark of their own took a numbering style without its number', async () => {
+    const { call } = setup({
+      styleParagraphs: vi.fn(async () => ({
+        ok: true as const,
+        made: 0,
+        changed: 0,
+        madeStyles: [],
+        changedStyles: [],
+        paragraphs: 5,
+        rules: [{ style: '개요 1', paragraphs: 5 }],
+        numberOff: [{ style: '개요 1', paragraphs: 5 }],
+      })),
+    })
+    const result = await call('style_paragraphs', {
+      apply: [{ style: '개요 1', starts_with: '□' }],
+    })
+    expect(result.output).toContain(
+      '"개요 1" numbers its paragraphs (Hangul\'s numbering), and these lines start with a mark of their own, so 5 paragraph(s) took the look without the number.',
+    )
   })
 
   it('names the styles it made and changed, what no rule matched and what hangs apart', async () => {
