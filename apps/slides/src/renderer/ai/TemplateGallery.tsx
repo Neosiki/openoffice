@@ -732,8 +732,8 @@ export function TemplateGallery({
 }
 
 const START_TEMPLATE_IDS = [
+  'research-talk',
   'coral',
-  'blue-professional',
   'design-diversity-ppt-glassmorphism',
   'design-diversity-ppt-data-infographic-heavy',
 ]

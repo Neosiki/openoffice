@@ -257,6 +257,8 @@ export const id = {
   aiTplFontsTwo: 'Font: judul {title}, teks {body}',
   aiTplFontsTemplate: 'Font: milik templat yang dipilih',
   aiTplFontsChange: 'Ubah',
+  aiTplDesc_research_talk:
+    'Latar putih, garis biru tua di bawah judul, hanya kata kunci yang tebal biru. Untuk presentasi penelitian.',
   aiTplDesc_coral:
     'Krem dan merah muda jingga di atas latar hampir hitam, dengan judul besar dan ramping.',
   aiTplDesc_blue_professional:

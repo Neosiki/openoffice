@@ -259,6 +259,8 @@ export const es = {
   aiTplFontsTwo: 'Fuentes: títulos {title}, texto {body}',
   aiTplFontsTemplate: 'Fuentes: las de la plantilla elegida',
   aiTplFontsChange: 'Cambiar',
+  aiTplDesc_research_talk:
+    'Fondo blanco, línea azul marino bajo el título y solo las palabras clave en negrita azul. Para presentar investigaciones.',
   aiTplDesc_coral:
     'Crema y rosa anaranjado sobre un fondo casi negro, con titulares enormes y estrechos.',
   aiTplDesc_blue_professional:

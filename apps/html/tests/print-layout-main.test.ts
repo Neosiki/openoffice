@@ -13,6 +13,8 @@ import type { PrintLayoutRunner } from '@genoffice/electron-utils/print-arranged
 import { PRINT_READY_SCRIPT } from '@genoffice/electron-utils/print-window'
 import {
   HTML_JOB_PDF_OPTIONS,
+  htmlPlainPages,
+  printerPageRanges,
   readHtmlPrintJob,
   registerHtmlPrintLayout,
   renderHtmlJobPdf,
@@ -184,6 +186,39 @@ describe('page ranges', () => {
     expect(() => readHtmlPrintJob({ html: 'x', ranges: [{ from: 2, to: 1 }] })).toThrow(
       'html: bad print range',
     )
+  })
+})
+
+describe('a page printed as it is', () => {
+  const A4: [number, number] = [595, 842]
+
+  it('follows the paper and orientation the page came out with, in the export margins', () => {
+    const portrait = htmlPlainPages(DOC, sizesOf([A4, A4]), undefined)!
+    expect(portrait).toMatchObject({ html: DOC, widthPt: 595, heightPt: 842 })
+    expect(portrait.options).toEqual({
+      landscape: false,
+      margins: { marginType: 'custom', top: 43, bottom: 43, left: 43, right: 43 },
+    })
+    const wide = htmlPlainPages(DOC, sizesOf([[842, 595]]), undefined)!
+    expect(wide).toMatchObject({ widthPt: 595, heightPt: 842, options: { landscape: true } })
+  })
+
+  it('prints only the typed pages, counted from 0', () => {
+    expect(printerPageRanges([1, 2, 3, 5])).toEqual([
+      { from: 0, to: 2 },
+      { from: 4, to: 4 },
+    ])
+    const pages = sizesOf([A4, A4, A4])
+    expect(htmlPlainPages(DOC, pages, [{ from: 2, to: 9 }])!.options!.pageRanges).toEqual([
+      { from: 1, to: 2 },
+    ])
+    expect(htmlPlainPages(DOC, pages, [{ from: 1, to: 3 }])!.options!.pageRanges).toBeUndefined()
+    expect(() => htmlPlainPages(DOC, pages, [{ from: 7, to: 9 }])).toThrow(/none of the document/)
+  })
+
+  it('leaves a page with mixed papers to the images', () => {
+    expect(htmlPlainPages(DOC, sizesOf(SIZES), undefined)).toBeNull()
+    expect(htmlPlainPages(DOC, [], undefined)).toBeNull()
   })
 })
 

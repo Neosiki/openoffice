@@ -54,7 +54,7 @@ import {
 import { registerAiJob } from '@genoffice/electron-utils/ai-activity'
 import { aiFeaturesOn } from '@genoffice/electron-utils/app-choice'
 import { ImageExportSessions } from './image-export'
-import { printMarkdownDocument } from './print-document'
+import { plainPrintWindow, printMarkdownDocument } from './print-document'
 import { printMarkdownPdf } from './print-pdf'
 import { registerMarkdownPrintLayout } from './print-layout'
 import { atomicWriteFile } from './atomic-write'
@@ -1910,6 +1910,7 @@ function registerMarkdownIpc(): void {
     ipcMain,
     // no preload, sandboxed; scripts on for the shared readiness check (the page has none)
     createPrintWindow: () => new BrowserWindow({ show: false, webPreferences: { sandbox: true } }),
+    createPlainWindow: plainPrintWindow,
     pickSavePath: async (event, job) => {
       const safeName =
         String(job?.name || tm('untitledFile'))

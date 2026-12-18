@@ -292,7 +292,9 @@ export async function saveArrangedImages(
 export interface PrintLayoutPrintOptions {
   silent: boolean
   printBackground: boolean
-  margins: { marginType: 'none' }
+  margins:
+    | { marginType: 'none' }
+    | { marginType: 'custom'; top: number; bottom: number; left: number; right: number }
   /** copies are always whole sets: the arranged faces are one set */
   collate: boolean
   deviceName?: string
@@ -300,6 +302,10 @@ export interface PrintLayoutPrintOptions {
   duplexMode?: PrintDuplex
   /** microns; the printed faces' paper for an in-app printer job */
   pageSize?: { width: number; height: number }
+  /** pages laid out sideways by the editor itself (arranged faces are turned upright instead) */
+  landscape?: boolean
+  /** 0-based and inclusive, as Electron counts them */
+  pageRanges?: { from: number; to: number }[]
 }
 
 /** The hidden window the face images print from; the caller owns its webPreferences. */
@@ -342,17 +348,21 @@ export interface PlainPrintPages {
   /** the first page's paper, as it is printed (upright) */
   widthPt: number
   heightPt: number
+  /** what pages the browser breaks itself need besides: orientation, margins, a page range */
+  options?: Pick<PrintLayoutPrintOptions, 'landscape' | 'pageRanges'> &
+    Partial<Pick<PrintLayoutPrintOptions, 'margins'>>
 }
 
 /** A job printed as the editor drew it: nothing arranges it and nothing renders it to pixels. */
 export interface PrintPlainRequest {
-  /** writes the pages' own files into `dir` and answers with the page that shows them */
-  writePages: (dir: string) => Promise<PlainPrintPages>
+  /** the pages; the editor wrote their own files into `dir` */
+  page: PlainPrintPages
+  /** the job's folder, made and removed by the caller */
+  dir: string
   job?: unknown | undefined
   createWindow: () => PrintLayoutWindow
   platform?: NodeJS.Platform | undefined
   signal?: AbortSignal | undefined
-  dirPrefix?: string | undefined
 }
 
 const PT_TO_MICRONS = 25_400 / 72
@@ -522,6 +532,7 @@ async function printPageFile(
             },
           }
         : {}),
+      ...page.options,
     }
     const printed = await new Promise<{ success: boolean; reason: string }>((resolve) => {
       win.webContents.print(options, (success, reason) => resolve({ success, reason }))
@@ -552,18 +563,14 @@ export function printsPlainPages(
 }
 
 /**
- * Prints an unarranged job from the editor's own pages, with the window, the printer
- * choice and the answers of printArranged. The temp folder is always removed.
+ * Prints an unarranged job from the editor's own pages, with the printer choice and the
+ * answers of printArranged.
  */
 export async function printPlain(req: PrintPlainRequest): Promise<PrintLayoutPrintResult> {
   const jobOpts = printJobOptions(req.job)
-  let tempDir: string | null = null
   try {
     req.signal?.throwIfAborted()
-    tempDir = await mkdtemp(join(tmpdir(), req.dirPrefix ?? 'genoffice-print-layout-'))
-    const page = await req.writePages(tempDir)
-    req.signal?.throwIfAborted()
-    return await printPageFile(tempDir, page, {
+    return await printPageFile(req.dir, req.page, {
       createWindow: req.createWindow,
       jobOpts,
       collate: jobOpts.collate ?? true,
@@ -572,8 +579,16 @@ export async function printPlain(req: PrintPlainRequest): Promise<PrintLayoutPri
     })
   } catch (err) {
     return printLayoutFailure(err, req.signal)
+  }
+}
+
+/** Runs `use` with a temp folder of its own, removed whatever happens. */
+async function inJobFolder<T>(use: (dir: string) => Promise<T>): Promise<T> {
+  const dir = await mkdtemp(join(tmpdir(), 'genoffice-print-layout-'))
+  try {
+    return await use(dir)
   } finally {
-    if (tempDir) await rm(tempDir, { recursive: true, force: true }).catch(() => undefined)
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined)
   }
 }
 
@@ -604,13 +619,16 @@ export interface PrintLayoutIpcHandlers<E = unknown> {
   buildJobPdf(event: PrintLayoutInvokeEvent, editor: E | undefined): Promise<Uint8Array>
   /**
    * The pages of a job no option rearranges, written into `dir` as the editor draws them.
-   * With it such a job prints its text as text; without it every job prints as images.
+   * With it such a job prints its text as text; without it, or with null for a job it
+   * cannot print that way, the job prints as images.
    */
   writePlainPages?(
     event: PrintLayoutInvokeEvent,
     editor: E | undefined,
     dir: string,
-  ): Promise<PlainPrintPages>
+  ): Promise<PlainPrintPages | null>
+  /** the window those pages need when it is not `createPrintWindow`'s (no scripts, a session) */
+  createPlainWindow?(event: PrintLayoutInvokeEvent): PrintLayoutWindow
   /** a hidden window with the editor's webPreferences (scripting on, for the readiness check) */
   createPrintWindow(event: PrintLayoutInvokeEvent): PrintLayoutWindow
   /** asks where to save the arranged PDF; null = the user canceled */
@@ -939,13 +957,21 @@ export function registerPrintLayoutIpc<E = unknown>(
         writePlainPages &&
         printsPlainPages(options.options, overlays, req.job, handlers.platform)
       ) {
-        return printPlain({
-          writePages: (dir) => writePlainPages(event, req.editor as E | undefined, dir),
-          job: req.job,
-          createWindow: () => handlers.createPrintWindow(event),
-          platform: handlers.platform,
-          signal,
+        const printed = await inJobFolder(async (dir) => {
+          const page = await writePlainPages(event, req.editor as E | undefined, dir)
+          if (!page) return null
+          return printPlain({
+            page,
+            dir,
+            job: req.job,
+            createWindow: () =>
+              handlers.createPlainWindow?.(event) ?? handlers.createPrintWindow(event),
+            platform: handlers.platform,
+            signal,
+          })
         })
+        if (printed) return printed
+        signal.throwIfAborted()
       }
       const jobPdf = await handlers.buildJobPdf(event, req.editor as E | undefined)
       signal.throwIfAborted()

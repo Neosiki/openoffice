@@ -31,6 +31,7 @@ const ENTRY = resolve(here, '../src/slides/templates/index.ts')
 
 /** The fixed list: id, name and scheme in display order. */
 const ROSTER = [
+  ['research-talk', 'Research Talk', 'light'],
   ['coral', 'Coral', 'mixed'],
   ['blue-professional', 'Blue Professional', 'light'],
   ['monochrome', 'Monochrome', 'light'],
@@ -48,7 +49,7 @@ const ROSTER = [
 describe('listSlideTemplates', () => {
   it('preserves the original roster and adds all pinned Design Diversity styles in source order', () => {
     const list = listSlideTemplates()
-    expect(list).toHaveLength(62)
+    expect(list).toHaveLength(63)
     expect(list.slice(0, ROSTER.length).map((t) => [t.id, t.name, t.scheme])).toEqual(
       ROSTER.map((row) => [...row]),
     )
@@ -78,7 +79,7 @@ describe('listSlideTemplates', () => {
 
 describe('findSlideTemplate', () => {
   it('finds a template by id or by name, ignoring case and outer spaces', () => {
-    const coral = listSlideTemplates()[0]!
+    const coral = listSlideTemplates().find((t) => t.id === 'coral')!
     for (const key of ['coral', 'CORAL', 'Coral', '  coRAL  ']) {
       expect(findSlideTemplate(key)).toBe(coral)
     }

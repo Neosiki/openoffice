@@ -247,6 +247,7 @@ export const zh = {
   aiTplFontsTwo: '字体：标题 {title}，正文 {body}',
   aiTplFontsTemplate: '字体：使用所选模板的字体',
   aiTplFontsChange: '更改',
+  aiTplDesc_research_talk: '白底，标题下方一条深蓝线，只有关键词用深蓝粗体。适合研究汇报',
   aiTplDesc_coral: '近黑底色搭配奶油色与橙粉色，标题字大而粗',
   aiTplDesc_blue_professional: '奶油色底搭配鲜明的钴蓝点缀，简洁利落的商务风',
   aiTplDesc_monochrome: '象牙色底只用黑字，衬线标题，完全不用色彩',
