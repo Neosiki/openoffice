@@ -70,6 +70,16 @@ export const COMPATIBLE_FONTS: readonly string[] = [
  */
 const HANGUL_ONLY_PREFIXES: readonly string[] = ['hy', '한컴']
 
+/**
+ * Every real "HY" vendor font name is "HY" immediately followed by Hangul (HY신명조,
+ * HY헤드라인M), never by more Latin letters. Without this check the "hy" prefix also
+ * caught ordinary Latin names that merely start with it, such as "Hyundai Sans" or
+ * "Hybrid Text" — fonts nobody bundles with the Korean word processor.
+ */
+function continuesWithLatinLetter(key: string, afterPrefixLength: number): boolean {
+  return /^[a-z]/.test(key.slice(afterPrefixLength))
+}
+
 /** Generic families: not a font choice, so they never count as outside the list. */
 const GENERIC_FONTS: readonly string[] = [
   'serif',
@@ -93,7 +103,9 @@ export function isHangulOnlyFont(name: string): boolean {
   const key = fold(name)
   if (key === '') return false
   if (HANGUL_ONLY_SET.has(key)) return true
-  return HANGUL_ONLY_PREFIXES.some((prefix) => key.startsWith(prefix))
+  return HANGUL_ONLY_PREFIXES.some(
+    (prefix) => key.startsWith(prefix) && !continuesWithLatinLetter(key, prefix.length),
+  )
 }
 
 /** True when the name is a real font outside the recommended list. */
