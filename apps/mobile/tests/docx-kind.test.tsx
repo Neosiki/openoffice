@@ -1,4 +1,4 @@
-import { act } from 'react'
+import { act, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { buildBlankDocx, paperSizeForLocale, parseDocx } from '@genoffice/docx-engine'
 import {
@@ -28,11 +28,24 @@ import { MobileLocaleProvider, translateMobile } from '../src/renderer/i18n'
 import { BackStackProvider } from '../src/renderer/shell/backStack'
 
 vi.mock('../src/renderer/editors/docx/page/PageView', () => ({
-  default: ({ savedBytes, since }: { savedBytes: Uint8Array | null; since?: number }) => (
-    <div data-testid="word-fake-pages" data-since={since}>
-      {savedBytes ? 'Saved pages' : 'Page surface'}
-    </div>
-  ),
+  default: function FakePages({
+    savedBytes,
+    unsavedBytes,
+    since,
+  }: {
+    savedBytes: Uint8Array | null
+    unsavedBytes: () => Promise<Uint8Array | null>
+    since?: number
+  }) {
+    const [unsaved, setUnsaved] = useState<Uint8Array | null>(null)
+    // as the real pages do: asked once, when they come on screen
+    useEffect(() => void unsavedBytes().then(setUnsaved), [unsavedBytes])
+    return (
+      <div data-testid="word-fake-pages" data-since={since} data-unsaved={unsaved?.join()}>
+        {savedBytes ? 'Saved pages' : 'Page surface'}
+      </div>
+    )
+  },
 }))
 
 const session: MobileDocSession = {
@@ -374,6 +387,17 @@ it('opens in view mode, mounts the editable surface and saves only verified byte
       title: 'word.docx',
       bytesBase64: 'BAUG',
     })
+    // Back leaves editing without saving: the pages show the edits, and nothing counts as saved
+    const pages = () => container.querySelector<HTMLElement>('[data-testid="word-fake-pages"]')
+    await render('view')
+    await wait(() => expect(pages()?.dataset.unsaved).toBe('1,2,3'))
+    expect(slots.save.buildBytes).toHaveBeenLastCalledWith(
+      { model: 'draft' },
+      new Uint8Array([1, 2, 3]),
+    )
+    expect(slots.handle.markSaved).not.toHaveBeenCalled()
+    expect(request.client.saveFileBytes).not.toHaveBeenCalled()
+    await render('edit')
     slots.save.verify.mockRejectedValueOnce(new Error('invalid output'))
     await expect(doc.save?.(state, false)).rejects.toThrow('invalid output')
     expect(request.client.saveFileBytes).not.toHaveBeenCalled()
