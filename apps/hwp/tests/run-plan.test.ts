@@ -168,8 +168,12 @@ describe('which sections a run needs', () => {
     ).toContain('look')
     // putting a formatted document into another look is the same job
     expect(
-      planRun({ ...NEEDS, document: FACTS, request: '이 문서를 보고 양식으로 바꿔 줘' }).sections,
+      planRun({ ...NEEDS, document: FACTS, request: '이 문서를 우리 구청 양식으로 바꿔 줘' })
+        .sections,
     ).toContain('look')
+    // turning one part into another shape is an ordinary edit
+    for (const request of ['둘째 표를 목록 형식으로 바꿔 줘', '날짜를 2026. 1. 1. 꼴로 고쳐 줘'])
+      expect(planRun({ ...NEEDS, document: FACTS, request }).sections).not.toContain('look')
   })
 
   it('reads the document: form fields, tables, notes, memos', () => {
