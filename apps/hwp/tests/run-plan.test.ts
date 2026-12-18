@@ -171,6 +171,13 @@ describe('which sections a run needs', () => {
       planRun({ ...NEEDS, document: FACTS, request: '이 문서를 우리 구청 양식으로 바꿔 줘' })
         .sections,
     ).toContain('look')
+    // so is asking for a better look, in whatever words
+    for (const request of [
+      '발표용으로 예쁘게 정리해 줘',
+      '문서를 깔끔하게 다듬어 줘',
+      'Make it look professional',
+    ])
+      expect(planRun({ ...NEEDS, document: FACTS, request }).sections).toContain('look')
     // turning one part into another shape is an ordinary edit
     for (const request of ['둘째 표를 목록 형식으로 바꿔 줘', '날짜를 2026. 1. 1. 꼴로 고쳐 줘'])
       expect(planRun({ ...NEEDS, document: FACTS, request }).sections).not.toContain('look')
