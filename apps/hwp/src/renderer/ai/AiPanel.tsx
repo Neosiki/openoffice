@@ -106,6 +106,7 @@ import type { AiPrefill } from './easy-words'
 import { blockedRunOf, type AiBlockedRun } from './ai-connection'
 import { AttachmentList, MAX_IMAGES_PER_MESSAGE, PASTE_MIME_EXT } from './attachments'
 import { createFilesSkill } from './files-skill'
+import { toolDrawerMode, withToolDrawers } from './tool-drawers'
 import {
   SELECTION_POLL_MS,
   countWords,
@@ -1087,29 +1088,33 @@ export function AiPanel({
   const loopRef = useRef<AgentLoop | null>(null)
   if (!loopRef.current) {
     const composedSkill = wrapSkillWithPseudonym(
-      composeWithDrive('hwp+files', '', () => loopRef.current?.messages ?? [], [
-        skillRef.current.skill,
-        createFilesSkill(() => availableAttachmentsRef.current()),
-        inlineQuestions.askQuestionsSkill,
-        // the person's skills: use_skill, read_skill_file, propose_skill (app-run tools)
-        ...panelUserSkills({
-          editor: 'hwp',
-          lang: () => langRef.current,
-          messages: () => loopRef.current?.messages ?? [],
-          // a template skill the model used offers its new document (spec 5.7)
-          onUsed: (skill) => skillTemplatesRef.current.onUsed(skill),
-          // use_skill names the MCP servers it expects that are not usable now (spec 8)
-          mcpServerUsable: (name) => windowMcpUsableServers().has(name),
-          onProposal: (proposal) => {
-            skillCardsRef.current.add(proposal)
-            patchLast((last) => ({
-              skillProposals: [...(last.skillProposals ?? []), proposal.key],
-            }))
-          },
-        }),
-        // the chosen project folder: its context and its four app-run tools (spec 5.4, 5.5)
-        ...panelProjectSkill({ run: project.chat.run, lang: () => langRef.current }),
-      ]),
+      // the run's plan lays the request out: sections at the end, tools in drawers (decision 0237)
+      withToolDrawers(
+        composeWithDrive('hwp+files', '', () => loopRef.current?.messages ?? [], [
+          skillRef.current.skill,
+          createFilesSkill(() => availableAttachmentsRef.current()),
+          inlineQuestions.askQuestionsSkill,
+          // the person's skills: use_skill, read_skill_file, propose_skill (app-run tools)
+          ...panelUserSkills({
+            editor: 'hwp',
+            lang: () => langRef.current,
+            messages: () => loopRef.current?.messages ?? [],
+            // a template skill the model used offers its new document (spec 5.7)
+            onUsed: (skill) => skillTemplatesRef.current.onUsed(skill),
+            // use_skill names the MCP servers it expects that are not usable now (spec 8)
+            mcpServerUsable: (name) => windowMcpUsableServers().has(name),
+            onProposal: (proposal) => {
+              skillCardsRef.current.add(proposal)
+              patchLast((last) => ({
+                skillProposals: [...(last.skillProposals ?? []), proposal.key],
+              }))
+            },
+          }),
+          // the chosen project folder: its context and its four app-run tools (spec 5.4, 5.5)
+          ...panelProjectSkill({ run: project.chat.run, lang: () => langRef.current }),
+        ]),
+        skillRef.current!,
+      ),
       () => privacyModeRef.current,
       privacyVaultRef.current,
       () => setPrivacyCount(privacyVaultRef.current?.size() ?? 0),
@@ -1390,6 +1395,14 @@ export function AiPanel({
         if (!isCurrent()) return
         settingsRef.current = settings
         runForeignRef.current = foreign
+        // what this run sends, fixed now that the document, the selection and the settings are read
+        skillRef.current!.prepareRun({
+          // a skill the person chose says what the work needs as much as their words do
+          request: skillUse.text ? `${text}\n${skillUse.text}` : text,
+          attachments: availableAttachmentsRef.current().map((attachment) => attachment.name),
+          toolDrawers: toolDrawerMode(settings),
+          mcpUsable: windowMcpUsableServers().size > 0,
+        })
         setAiSettings(settings)
         const noted = revertedNoteDueRef.current
         revertedNoteDueRef.current = false

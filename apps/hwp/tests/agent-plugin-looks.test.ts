@@ -846,6 +846,38 @@ describe('styleParagraphs', () => {
     }
   })
 
+  it('gives lines that start with a mark the look of a numbering style without its number', () => {
+    const { plugin, doc } = open()
+    const heads = (para: number) =>
+      (JSON.parse(doc().getParaPropertiesAt(0, para)) as { headType: string }).headType
+    const result = plugin.styleParagraphs({
+      styles: [],
+      apply: [
+        { style: '개요 1', startsWith: '□' },
+        { style: '개요 2', startsWith: '○' },
+      ],
+    })
+    expect(result).toMatchObject({
+      ok: true,
+      paragraphs: 4,
+      numberOff: [
+        { style: '개요 1', paragraphs: 2 },
+        { style: '개요 2', paragraphs: 2 },
+      ],
+    })
+    expect(styleOf(doc(), 1)).toBe('개요 1')
+    expect([1, 2, 4, 5].map(heads)).toEqual(['None', 'None', 'None', 'None'])
+    // nothing is drawn in front of the marks
+    const page = drawnPages(doc())[0]!
+    expect(page).toContain('□추진배경')
+    expect(page).not.toMatch(/\d[.)]\s*□/)
+    // a paragraph the style numbers on purpose, named by find, keeps its number
+    const named = plugin.styleParagraphs({ styles: [], apply: [{ style: '개요 1', find: TITLE }] })
+    expect(named).toMatchObject({ ok: true, paragraphs: 1 })
+    expect(named).not.toHaveProperty('numberOff')
+    expect(heads(0)).toBe('Outline')
+  })
+
   it('changes a style the document already has, and its paragraphs with it', () => {
     const { plugin, doc } = open()
     plugin.styleParagraphs({ styles: STYLES, apply: [{ style: '중제목', startsWith: '□' }] })
