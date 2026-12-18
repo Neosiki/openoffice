@@ -608,14 +608,23 @@ export function AiSheetPanel({
                     </Button>
                   ),
                   secondaryAction: (
-                    <Button variant="ghost" wide onClick={onOpenSettings}>
+                    <Button
+                      variant="ghost"
+                      wide
+                      onClick={onOpenSettings}
+                      data-testid="ai-connect-settings"
+                    >
                       {t('aiOpenSettings')}
                     </Button>
                   ),
                 }
               : {
                   action: (
-                    <Button variant="primary" onClick={onOpenSettings}>
+                    <Button
+                      variant="primary"
+                      onClick={onOpenSettings}
+                      data-testid="ai-connect-settings"
+                    >
                       {t('aiOpenSettings')}
                     </Button>
                   ),
