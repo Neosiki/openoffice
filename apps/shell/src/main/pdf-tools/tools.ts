@@ -31,6 +31,7 @@ import {
   setPageSizeBytes,
   splitPagesBytes,
 } from '../../../../pdf/src/main/save-pdf'
+import { flattenAnnotsBytes } from '../../../../pdf/src/main/annot-flatten'
 import { desktopCompressionCodecs } from '../../../../pdf/src/main/compress'
 import { isSupportedWebImageBytes, readImageInfo } from '../../../../pdf/src/main/images-to-pdf'
 import { readPdfText } from '../../../../pdf/src/main/read-text'
@@ -207,6 +208,7 @@ export const pcPageEngine: PageEngine = {
   mergePagesBytes: (bytes, options) => mergePagesBytes(bytes, options),
   setPageSizeBytes: (bytes, w, h) => setPageSizeBytes(bytes, w, h),
   splitPagesBytes: (bytes, perPage) => splitPagesBytes(bytes, perPage),
+  flattenAnnotsBytes: (bytes) => flattenAnnotsBytes(bytes),
 }
 
 export type PcRunDeps = Omit<SharedRunDeps, 'engine' | 'compressionCodecs'> & {

@@ -271,9 +271,12 @@ describe('runPdfTool with the mirror page engine', () => {
     )
     const filled = await doc.save()
     const options = checked('nup', { perSheet: 2 }, 2)
-    const [sheet] = await runPdfTool('nup', [filled], options, { engine })
-    const text = (await engine.readText(sheet!)).pages.map((p) => p.text).join(' ')
-    expect(text).toContain('FILLED')
+    const [phone] = await runPdfTool('nup', [filled], options, { engine })
+    const [desktop] = await pc.runPdfTool('nup', [filled], options)
+    for (const sheet of [phone!, desktop!]) {
+      const text = (await engine.readText(sheet)).pages.map((p) => p.text).join(' ')
+      expect(text).toContain('FILLED')
+    }
   })
 
   it('draws nothing in, and changes no byte, for a file with nothing over its pages', async () => {
