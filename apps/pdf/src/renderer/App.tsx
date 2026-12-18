@@ -432,6 +432,9 @@ import { probePageGeometry } from './page-probe'
 import { loadPdfForView } from './open-document'
 import { PdfThumb, ThumbPendingOverlay } from './PdfThumb'
 import type { ThumbMenu } from './PdfThumb'
+import { IconPageGrid, PageGrid } from './PageGrid'
+import { loadPageGridSize, stepPageGridSize } from './page-grid-layout'
+import { pageGridText } from './i18n/strings-page-grid'
 import {
   dragCarriesPictures,
   dropSlotAt,
@@ -762,11 +765,19 @@ export default function App() {
   const [compareSwapped, setCompareSwapped] = useState(false)
   const compareSidesRef = useRef<{ mine: PageText[]; theirs: PageText[] } | null>(null)
   const [sidebarW, setSidebarW] = useState(loadSidebarW)
+  const sidebarWRef = useRef(sidebarW)
+  sidebarWRef.current = sidebarW
   /** raster width for thumbnails — only updated when a drag ends (re-rastering every frame would jank) */
   const [thumbRasterW, setThumbRasterW] = useState(() => loadSidebarW() - SIDEBAR_CHROME)
-  // Re-clamp when the window shrinks (max is 40% of the window), same as slides
+  // Re-clamp when the window shrinks (max is proportional to window width), keeping thumbnails sharp
   useEffect(() => {
-    const onResize = () => setSidebarW((w) => clampSidebarW(w))
+    const onResize = () => {
+      const clamped = clampSidebarW(sidebarWRef.current)
+      if (clamped !== sidebarWRef.current) {
+        setSidebarW(clamped)
+        setThumbRasterW(clamped - SIDEBAR_CHROME)
+      }
+    }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
@@ -790,6 +801,7 @@ export default function App() {
     const onUp = () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
       if (raf) cancelAnimationFrame(raf)
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
@@ -799,6 +811,7 @@ export default function App() {
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
   }
   // AI features on (Settings): while off, every AI entrance below is gone, and
   // turning AI on brings them back without reopening the tab
@@ -831,6 +844,10 @@ export default function App() {
   const layout: SpreadLayout = spread === 2 && separateCover ? 'cover' : spread
   // side-by-side translation view; the revision rebuilds its tree after a save
   const [bilingualOn, setBilingualOn] = useState(false)
+  const [pageGridOn, setPageGridOn] = useState(false)
+  const [pageGridSize, setPageGridSize] = useState(loadPageGridSize)
+  const pageGridRef = useRef<HTMLDivElement>(null)
+  const pendingGridExitPageRef = useRef<number | null>(null)
   // the side-by-side translation view is an AI view: it closes when AI is turned off
   useEffect(() => {
     if (!aiOn) setBilingualOn(false)
@@ -1486,6 +1503,7 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null)
   const [thumbMenu, setThumbMenu] = useState<ThumbMenu | null>(null)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const savedFlashTimerRef = useRef<number | null>(null)
   /** bumped by every successful save (the note buttons ask again whether the PDF is saved) */
   const [savedRev, setSavedRev] = useState(0)
   const [saveError, setSaveError] = useState('')
@@ -1624,9 +1642,9 @@ export default function App() {
   const pageCount = visList.length
   /** Thumbnails picked with Ctrl/Shift that are still on screen; page actions cover them when there are 2+ */
   const pickedPages = useMemo(() => {
-    const live = sidebar === 'thumbs' ? livePages(pageSel.pages, visList) : []
+    const live = sidebar === 'thumbs' || pageGridOn ? livePages(pageSel.pages, visList) : []
     return live.length > 1 ? live : []
-  }, [pageSel, visList, sidebar])
+  }, [pageSel, visList, sidebar, pageGridOn])
   // AI tool calls within one turn run before React re-renders, so the order and
   // deletions they read and write go through these refs instead of the closed-over state
   const orderRef = useRef(order)
@@ -1693,21 +1711,21 @@ export default function App() {
     scrollRef,
     rows.length,
     '800px 0px',
-    status === 'ready',
+    status === 'ready' && !pageGridOn,
   )
   const { visible: visibleThumbs, setItemRef: setThumbRef } = useVisibleSet(
     thumbsRef,
     pageCount,
     '400px 0px',
-    status === 'ready' && sidebar === 'thumbs',
+    status === 'ready' && sidebar === 'thumbs' && !pageGridOn,
   )
 
   // Keep the current page's thumbnail in view as the main viewport drives currentPage
   useEffect(() => {
-    if (sidebar !== 'thumbs') return
+    if (sidebar !== 'thumbs' || pageGridOn) return
     const thumbEl = thumbsRef.current?.querySelector<HTMLElement>(`[data-idx="${currentPage - 1}"]`)
     thumbEl?.scrollIntoView({ block: 'nearest' })
-  }, [currentPage, sidebar])
+  }, [currentPage, sidebar, pageGridOn])
 
   // During a normal post-save reload, retain pending visual overlays until every
   // currently rendered page has swapped to the new document bitmap. Resolving the
@@ -2196,6 +2214,7 @@ export default function App() {
       // A save-reload keeps the current tree (page indices already remapped
       // above) visible while headings rescan
       if (!saved) {
+        setPageGridOn(false)
         setOutline(null)
         setOutlineGenerated(false)
         setPendingOutline(null)
@@ -2556,14 +2575,14 @@ export default function App() {
   }, [rows, layout, fitScaleFor, anchorZoomScroll])
 
   useEffect(() => {
-    if (status !== 'ready') return
+    if (status !== 'ready' || pageGridOn) return
     recomputeFit()
     const el = scrollRef.current
     if (!el) return
     const ro = new ResizeObserver(recomputeFit)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [status, recomputeFit])
+  }, [status, pageGridOn, recomputeFit])
 
   /** Apply the restored reading position once the doc is ready. Positions via the
    *  row's DOM offset two frames later: the initial fit recompute (effect above)
@@ -2653,10 +2672,28 @@ export default function App() {
   }, [rows, rowTop, visList])
 
   const scrollToPage = (n: number) => {
+    const target = Math.min(Math.max(1, n), pageCount)
+    if (pageGridOn) {
+      setCurrentPage(target)
+      setPageInput(String(target))
+      const tile = pageGridRef.current?.querySelector<HTMLElement>(`[data-idx="${target - 1}"]`)
+      tile?.scrollIntoView({ block: 'nearest' })
+      return
+    }
     const el = scrollRef.current
     if (!el) return
-    const target = Math.min(Math.max(1, n), pageCount)
     el.scrollTop = rowTop(rowOfVis(target - 1)) - PAGE_GAP / 2
+  }
+
+  const openPageFromGrid = (pageNo: number) => {
+    const target = Math.min(Math.max(1, pageNo), Math.max(1, pageCount))
+    pendingGridExitPageRef.current = target
+    setPageGridOn(false)
+  }
+  const closePageGrid = () => openPageFromGrid(currentPage)
+  const togglePageGrid = () => {
+    if (pageGridOn) closePageGrid()
+    else setPageGridOn(true)
   }
 
   /** Reading spot captured just before a single ↔ two-page switch, written back by
@@ -2693,6 +2730,7 @@ export default function App() {
       const fit = fitScaleFor(spreadRows(visList, nextLayout), nextLayout)
       if (fit !== null) setScale(fit)
     }
+    if (pageGridOn) setPageGridOn(false)
     setSpread(next.spread)
     setBilingualOn(next.bilingual)
     if (cover !== separateCover) {
@@ -2700,6 +2738,19 @@ export default function App() {
       saveSeparateCover(cover)
     }
   }
+  // Restore reading position when leaving Page Grid back to the document viewport
+  useLayoutEffect(() => {
+    if (pageGridOn) return
+    const target = pendingGridExitPageRef.current
+    if (target === null) return
+    pendingGridExitPageRef.current = null
+    const el = scrollRef.current
+    if (!el || rows.length === 0) return
+    const clamped = Math.min(Math.max(1, target), pageCount)
+    el.scrollTop = rowTop(rowOfVis(clamped - 1)) - PAGE_GAP / 2
+    setCurrentPage(clamped)
+    setPageInput(String(clamped))
+  }, [pageGridOn, rows, pageCount, rowTop, rowOfVis])
   // A layout effect, so the spot is back before the first paint of the new rows
   useLayoutEffect(() => {
     const anchor = spreadAnchorRef.current
@@ -2740,6 +2791,7 @@ export default function App() {
 
   const enterPresent = useCallback(
     (fromCurrent: boolean) => {
+      setPageGridOn(false)
       prePresentFitRef.current = fitModeRef.current
       prePresentScaleRef.current = scale
       setPresenting(true)
@@ -6287,9 +6339,23 @@ export default function App() {
     { autosave: boolean; flushAll: boolean; resolve: (ok: boolean) => void }[]
   >([])
 
+  /** Briefly flash the ribbon's saved confirmation badge */
+  const flashSavedState = () => {
+    setSaveState('saved')
+    if (savedFlashTimerRef.current !== null) window.clearTimeout(savedFlashTimerRef.current)
+    savedFlashTimerRef.current = window.setTimeout(() => {
+      savedFlashTimerRef.current = null
+      setSaveState((s) => (s === 'saved' ? 'idle' : s))
+    }, 2000)
+  }
+
   // flushAll also writes the field whose card is open: callers that treat success as
   // "everything is in the file" (close-tab Save, flushThen) must not leave it behind
-  const saveInPlace = (autosave = false, flushAll = false): Promise<boolean> => {
+  const saveInPlace = (
+    autosave = false,
+    flushAll = false,
+    notifyClean = false,
+  ): Promise<boolean> => {
     if (redactionRequestInFlightRef.current) return Promise.resolve(false)
     // A save is already writing: queue behind it instead of reporting failure — the
     // close prompt's "Save" and ⌘S regularly collide with the blur-triggered autosave
@@ -6318,7 +6384,12 @@ export default function App() {
       noteFlush.drawings !== drawings ||
       noteFlush.noteEdits !== noteEdits ||
       hasOcrBakeInserts(ocrPages, scanPatches)
-    if (!anythingToSave || !filePath) return Promise.resolve(!anythingToSave)
+    if (!anythingToSave || !filePath) {
+      if (!anythingToSave && filePath && !autosave && !untitledCopyRef.current && notifyClean) {
+        flashSavedState()
+      }
+      return Promise.resolve(!anythingToSave)
+    }
     // Writing a protection with no owner password would hand ownership to
     // anyone, so a protection change with both passwords empty is refused. An
     // unchanged owner-only file is not affected: its own /Encrypt entries are
@@ -6442,9 +6513,8 @@ export default function App() {
           /* naming is best-effort; the save itself already succeeded */
         }
       }
-      setSaveState('saved')
+      flashSavedState()
       setSavedRev((v) => v + 1)
-      setTimeout(() => setSaveState((s) => (s === 'saved' ? 'idle' : s)), 2000)
       return true
     })()
     const tracked = run.finally(() => {
@@ -6464,8 +6534,12 @@ export default function App() {
    * copy first, the chosen file becomes this tab's document. Automatic saves
    * stay in the copy.
    */
-  const save = async (autosave = false, flushAll = false): Promise<boolean> => {
-    const ok = await saveInPlace(autosave, flushAll)
+  const save = async (
+    autosave = false,
+    flushAll = false,
+    notifyClean = false,
+  ): Promise<boolean> => {
+    const ok = await saveInPlace(autosave, flushAll, notifyClean)
     if (autosave || !ok || !untitledCopyRef.current || !filePath) return ok
     const target = await window.pdfApi
       .adoptUntitledCopy?.(filePath, fileName || 'document.pdf')
@@ -8585,6 +8659,7 @@ export default function App() {
         anchor: first,
       })
       setPasteLanding(first)
+      flashSavedState()
       const added = t('imagePagesAdded', { n: result.insertedCount })
       showNotice(skipped > 0 ? `${added} · ${t('imagePagesSkipped', { n: skipped })}` : added)
     })
@@ -8695,6 +8770,7 @@ export default function App() {
         anchor: first,
       })
       setPasteLanding(first)
+      flashSavedState()
       const added = t('pdfDropPagesAdded', { n: result.insertedCount })
       const left = skipped + result.skippedCount
       showNotice(left > 0 ? `${added} · ${t('pdfDropSkipped', { n: left })}` : added)
@@ -9858,10 +9934,15 @@ export default function App() {
 
   const curOrigIdx = visList[currentPage - 1] ?? -1
 
-  /** Original index of the thumbnail holding keyboard focus; null when focus is elsewhere */
+  /** Original index of the thumbnail or grid tile holding keyboard focus; null when focus is elsewhere */
   const focusedThumbPage = (): number | null => {
-    const thumb = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.pdf-thumb')
-    if (!thumb || !thumbsRef.current?.contains(thumb)) return null
+    const thumb = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(
+      '.pdf-thumb, .pdf-grid-item',
+    )
+    if (!thumb) return null
+    const inThumbs = !!thumbsRef.current?.contains(thumb)
+    const inGrid = !!pageGridRef.current?.contains(thumb)
+    if (!inThumbs && !inGrid) return null
     return visList[Number(thumb.dataset.idx)] ?? null
   }
 
@@ -10085,12 +10166,10 @@ export default function App() {
             return
           }
         }
-        if (
-          !inEditable &&
-          !e.shiftKey &&
-          !e.altKey &&
-          thumbsRef.current?.contains(document.activeElement)
-        ) {
+        const inPageTiles =
+          !!thumbsRef.current?.contains(document.activeElement) ||
+          !!pageGridRef.current?.contains(document.activeElement)
+        if (!inEditable && !e.shiftKey && !e.altKey && inPageTiles) {
           const pages = keyPageTargets(pickedPages, focusedThumbPage())
           if ((k === 'c' || k === 'x') && pages.length > 0) {
             e.preventDefault()
@@ -10104,14 +10183,14 @@ export default function App() {
             return
           }
         }
-        if (k === 'a' && !inEditable && thumbsRef.current?.contains(document.activeElement)) {
+        if (k === 'a' && !inEditable && inPageTiles) {
           e.preventDefault()
           setPageSel({ pages: visList, anchor: curOrigIdx >= 0 ? curOrigIdx : null })
           return
         }
         if (k === 's') {
           e.preventDefault()
-          void save()
+          void save(false, false, true)
         } else if (k === 'z') {
           e.preventDefault()
           if (e.shiftKey) redo()
@@ -10124,13 +10203,15 @@ export default function App() {
           openPrintDlg()
         } else if (e.key === '=' || e.key === '+') {
           e.preventDefault()
-          zoomIn()
+          if (pageGridOn) setPageGridSize((sz) => stepPageGridSize(sz, 1))
+          else zoomIn()
         } else if (e.key === '-') {
           e.preventDefault()
-          zoomOut()
+          if (pageGridOn) setPageGridSize((sz) => stepPageGridSize(sz, -1))
+          else zoomOut()
         } else if (e.key === '0') {
           e.preventDefault()
-          chooseFit('width')
+          if (!pageGridOn) chooseFit('width')
         }
         return
       }
@@ -10154,6 +10235,7 @@ export default function App() {
         else if (selectedFormFieldIds.length > 0) setSelectedFormFieldIds([])
         else if (selected) setSelected(null)
         else if (thumbMenu) setThumbMenu(null)
+        else if (pageGridOn) closePageGrid()
         else if (pickedPages.length) setPageSel(EMPTY_PAGE_SELECTION)
         else if (searchOpen) closeSearch()
         return
@@ -10193,21 +10275,23 @@ export default function App() {
         deleteSelected()
         return
       }
-      if (
-        (e.key === 'Delete' || e.key === 'Backspace') &&
-        thumbsRef.current?.contains(document.activeElement)
-      ) {
-        // the picked pages, else the one thumbnail that holds focus
+      const inThumbsOrGrid =
+        !!thumbsRef.current?.contains(document.activeElement) ||
+        !!pageGridRef.current?.contains(document.activeElement)
+      if ((e.key === 'Delete' || e.key === 'Backspace') && inThumbsOrGrid) {
+        // the picked pages, else the one thumbnail/tile that holds focus
         const pages = keyPageTargets(pickedPages, focusedThumbPage())
         if (pages.length > 0) {
           e.preventDefault()
           const at = visList.indexOf(pages[0]!)
           deletePages(pages)
-          // the focused thumbnail is gone: focus the one now in its place, so the
+          // the focused item is gone: focus the one now in its place, so the
           // arrow keys and the next Delete keep working from there
           requestAnimationFrame(() => {
-            const thumbs = thumbsRef.current?.querySelectorAll<HTMLElement>('.pdf-thumb')
-            thumbs?.[Math.min(at, thumbs.length - 1)]?.focus({ preventScroll: true })
+            const container = pageGridOn ? pageGridRef.current : thumbsRef.current
+            const selector = pageGridOn ? '.pdf-grid-item' : '.pdf-thumb'
+            const items = container?.querySelectorAll<HTMLElement>(selector)
+            items?.[Math.min(at, items.length - 1)]?.focus({ preventScroll: true })
           })
           return
         }
@@ -10216,6 +10300,7 @@ export default function App() {
       // Word parity: Shift+→ grows the selection by a character). Swallowing
       // it here turned the keys into page flips and froze the selection.
       if (e.shiftKey && !window.getSelection()?.isCollapsed) return
+      if (pageGridOn) return
       const el = scrollRef.current
       if (!el) return
       const inThumbs = !!thumbsRef.current?.contains(document.activeElement)
@@ -10447,6 +10532,74 @@ export default function App() {
   const menuPages = pageTargets(pickedPages, menuOrig)
   /** Pages tab buttons act on the picked thumbnails, else on the current page */
   const ribbonPages = pickedPages.length ? pickedPages : [curOrigIdx]
+
+  /** Shared thumbnail/grid context-menu openers so both views use the exact same handlers */
+  const openThumbContextMenu = (e: React.MouseEvent, origIdx: number) => {
+    // right-click inside the selection keeps it; elsewhere it picks that page alone
+    if (!pickedPages.includes(origIdx)) setPageSel({ pages: [origIdx], anchor: origIdx })
+    setThumbMenu({
+      x: Math.min(e.clientX, window.innerWidth - 190),
+      y: Math.min(e.clientY, window.innerHeight - 330),
+      origIdx,
+    })
+  }
+  const openThumbGapContextMenu = (e: React.MouseEvent, afterOrigIdx: number | null) => {
+    setThumbMenu({
+      x: Math.min(e.clientX, window.innerWidth - 190),
+      y: Math.min(e.clientY, window.innerHeight - 150),
+      origIdx: null,
+      afterOrigIdx,
+    })
+  }
+  /** Live erase patch + pending edit overlays mirrored into a thumbnail or page-grid tile */
+  const renderThumbOverlays = (origIdx: number, contentW: number) => {
+    const size = dispSize(origIdx)
+    const lp = livePreview.get(origIdx)
+    const mk = markups.filter((m) => m.pageIndex === origIdx)
+    const dw = drawings.filter((d) => d.input.pageIndex === origIdx)
+    const tes = textEdits.filter((te) => te.input.pageIndex === origIdx)
+    const tis = textInserts.filter((ti) => ti.input.pageIndex === origIdx)
+    const ies = imageEdits.filter((ie) => ie.input.pageIndex === origIdx)
+    const sts = stampPreview.get(origIdx) ?? []
+    const hasPending =
+      mk.length > 0 ||
+      dw.length > 0 ||
+      tes.length > 0 ||
+      tis.length > 0 ||
+      ies.length > 0 ||
+      sts.length > 0
+    if (!lp && !hasPending) return null
+    return (
+      <>
+        {lp && (
+          <img
+            className="pdf-thumb-livepreview"
+            src={`data:image/png;base64,${lp.png}`}
+            alt=""
+            style={{
+              left: `${(lp.clip.x / size.width) * 100}%`,
+              top: `${(lp.clip.y / size.height) * 100}%`,
+              width: `${(lp.clip.width / size.width) * 100}%`,
+              height: `${(lp.clip.height / size.height) * 100}%`,
+            }}
+          />
+        )}
+        {hasPending && (
+          <ThumbPendingOverlay
+            geom={pageGeom(origIdx)}
+            k={contentW / size.width}
+            markups={mk}
+            drawings={dw}
+            textEdits={tes}
+            erasedText={lp?.erased}
+            textInserts={tis}
+            imageEdits={ies}
+            stamps={sts}
+          />
+        )}
+      </>
+    )
+  }
 
   /** Ribbon AI buttons: expand the dock and auto-run the prompt in the assistant */
   const runAiPreset = (text: string): void => {
@@ -10856,12 +11009,34 @@ export default function App() {
     setRibbonTab('home')
   }
 
+  const pageGridBtn = (
+    <button
+      className={`rb-big${pageGridOn ? ' active' : ''}`}
+      disabled={status !== 'ready' || pageCount === 0}
+      data-tip={pageGridText(lang, 'pageGridTip')}
+      aria-pressed={pageGridOn}
+      onClick={togglePageGrid}
+    >
+      <span className="rb-big-icon">
+        <IconPageGrid />
+      </span>
+      <span>{pageGridText(lang, 'pageGrid')}</span>
+    </button>
+  )
+
   const viewNavGroup = (
     <div className="ribbon-group">
       <div className="ribbon-group-items">
         <button
-          className={`rb-big${sidebar === 'thumbs' ? ' active' : ''}`}
-          onClick={() => setSidebar((v) => (v === 'thumbs' ? null : 'thumbs'))}
+          className={`rb-big${sidebar === 'thumbs' && !pageGridOn ? ' active' : ''}`}
+          onClick={() => {
+            if (pageGridOn) {
+              closePageGrid()
+              setSidebar('thumbs')
+            } else {
+              setSidebar((v) => (v === 'thumbs' ? null : 'thumbs'))
+            }
+          }}
         >
           <span className="rb-big-icon">
             <IconThumbs />
@@ -10958,6 +11133,7 @@ export default function App() {
             <span>{t('separateCover')}</span>
           </button>
         )}
+        {pageGridBtn}
         {aiOn && (
           <button
             className={`rb-big${bilingualOn ? ' active' : ''}`}
@@ -11875,6 +12051,10 @@ export default function App() {
             {ribbonTab === 'page' && (
               <>
                 <div className="ribbon-group">
+                  <div className="ribbon-group-items">{pageGridBtn}</div>
+                </div>
+                <div className="ribbon-sep" />
+                <div className="ribbon-group">
                   <div className="ribbon-group-items">
                     <div className="rb-col rb-col-3">
                       <button
@@ -12456,7 +12636,7 @@ export default function App() {
             onRunEnded={() => setHighlightPreviewSwitch(showPreviewForSession)}
             onNotice={showNotice}
           />
-          {bilingual.bar}
+          {!pageGridOn && bilingual.bar}
           <div className="pdf-body">
             {sidebar === 'outline' && outline && (
               <div className="pdf-thumbs pdf-outline-pane" style={{ width: sidebarW }}>
@@ -12633,7 +12813,7 @@ export default function App() {
                 />
               </div>
             )}
-            {sidebar === 'thumbs' && (
+            {sidebar === 'thumbs' && !pageGridOn && (
               <div
                 ref={thumbsRef}
                 className="pdf-thumbs"
@@ -12707,12 +12887,7 @@ export default function App() {
                   for (const el of e.currentTarget.querySelectorAll<HTMLElement>('.pdf-thumb')) {
                     if (el.getBoundingClientRect().top < e.clientY) above = Number(el.dataset.idx)
                   }
-                  setThumbMenu({
-                    x: Math.min(e.clientX, window.innerWidth - 190),
-                    y: Math.min(e.clientY, window.innerHeight - 150),
-                    origIdx: null,
-                    afterOrigIdx: visList[above] ?? null,
-                  })
+                  openThumbGapContextMenu(e, visList[above] ?? null)
                 }}
               >
                 {/* Sticky header with the same collapse button as the outline and notes panes */}
@@ -12799,14 +12974,7 @@ export default function App() {
                       onContextMenu={(e) => {
                         if (e.target === e.currentTarget) return
                         e.preventDefault()
-                        // right-click inside the selection keeps it; elsewhere it picks that page alone
-                        if (!pickedPages.includes(origIdx))
-                          setPageSel({ pages: [origIdx], anchor: origIdx })
-                        setThumbMenu({
-                          x: Math.min(e.clientX, window.innerWidth - 190),
-                          y: Math.min(e.clientY, window.innerHeight - 330),
-                          origIdx,
-                        })
+                        openThumbContextMenu(e, origIdx)
                       }}
                     >
                       <div
@@ -12822,56 +12990,7 @@ export default function App() {
                             rasterW={thumbRasterW}
                           />
                         )}
-                        {/* Pending erase ops patch the thumb too, so it tracks the canvas */}
-                        {livePreview.has(origIdx) &&
-                          (() => {
-                            const lp = livePreview.get(origIdx)!
-                            return (
-                              <img
-                                className="pdf-thumb-livepreview"
-                                src={`data:image/png;base64,${lp.png}`}
-                                alt=""
-                                style={{
-                                  left: `${(lp.clip.x / size.width) * 100}%`,
-                                  top: `${(lp.clip.y / size.height) * 100}%`,
-                                  width: `${(lp.clip.width / size.width) * 100}%`,
-                                  height: `${(lp.clip.height / size.height) * 100}%`,
-                                }}
-                              />
-                            )
-                          })()}
-                        {/* Pending edits mirror (markups/drawings/text/images/stamps) */}
-                        {visibleThumbs.has(v) &&
-                          (() => {
-                            const mk = markups.filter((m) => m.pageIndex === origIdx)
-                            const dw = drawings.filter((d) => d.input.pageIndex === origIdx)
-                            const tes = textEdits.filter((te) => te.input.pageIndex === origIdx)
-                            const tis = textInserts.filter((ti) => ti.input.pageIndex === origIdx)
-                            const ies = imageEdits.filter((ie) => ie.input.pageIndex === origIdx)
-                            const sts = stampPreview.get(origIdx) ?? []
-                            if (
-                              !mk.length &&
-                              !dw.length &&
-                              !tes.length &&
-                              !tis.length &&
-                              !ies.length &&
-                              !sts.length
-                            )
-                              return null
-                            return (
-                              <ThumbPendingOverlay
-                                geom={pageGeom(origIdx)}
-                                k={thumbRasterW / size.width}
-                                markups={mk}
-                                drawings={dw}
-                                textEdits={tes}
-                                erasedText={livePreview.get(origIdx)?.erased}
-                                textInserts={tis}
-                                imageEdits={ies}
-                                stamps={sts}
-                              />
-                            )
-                          })()}
+                        {visibleThumbs.has(v) && renderThumbOverlays(origIdx, thumbRasterW)}
                       </div>
                       <span className="pdf-thumb-no">{v + 1}</span>
                     </div>
@@ -12879,13 +12998,13 @@ export default function App() {
                 })}
               </div>
             )}
-            {(sidebar === 'thumbs' ||
+            {((sidebar === 'thumbs' && !pageGridOn) ||
               sidebar === 'notes' ||
               (sidebar === 'outline' && !!outline)) && (
               <div className="pdf-side-resizer" onPointerDown={startSidebarResize} />
             )}
             {/* A closed sidebar stays closed for the next PDF, so the way back is on screen */}
-            {sidebar === null && status === 'ready' && (
+            {sidebar === null && !pageGridOn && status === 'ready' && (
               <button
                 type="button"
                 className="pdf-side-reopen"
@@ -12908,8 +13027,44 @@ export default function App() {
                 </svg>
               </button>
             )}
+            {pageGridOn && (
+              <PageGrid
+                gridRef={pageGridRef}
+                doc={doc}
+                lang={lang}
+                visList={visList}
+                currentPage={currentPage}
+                pickedPages={pickedPages}
+                readOnly={readOnly}
+                nightMode={nightMode}
+                tileSize={pageGridSize}
+                onTileSizeChange={setPageGridSize}
+                isBlankPage={isBlankPage}
+                dispSize={dispSize}
+                rotDelta={rotDelta}
+                renderPageOverlay={renderThumbOverlays}
+                dragFrom={dragFrom}
+                dragOver={dragOver}
+                onDragFromChange={setDragFrom}
+                onDragOverChange={setDragOver}
+                onDropPages={dropPages}
+                onSelectTile={(origIdx, v, mods) => {
+                  setPageSel((sel) => clickPageSelection(sel, visList, origIdx, curOrigIdx, mods))
+                  if (!mods.shift && !mods.toggle) {
+                    setCurrentPage(v + 1)
+                    setPageInput(String(v + 1))
+                  }
+                }}
+                onOpenPage={openPageFromGrid}
+                onClose={closePageGrid}
+                onTileContextMenu={openThumbContextMenu}
+                onGapContextMenu={openThumbGapContextMenu}
+              />
+            )}
             <div
               ref={scrollRef}
+              hidden={pageGridOn}
+              style={pageGridOn ? { display: 'none' } : undefined}
               className={`pdf-scroll${drawTool ? ' pdf-drawing' : ''}${handTool ? ' pdf-hand' : ''}${nightMode ? ' pdf-night' : ''}`}
               // pictures dragged in from the OS land before or after the page they are over
               onDragOver={(e) => {
@@ -12981,7 +13136,7 @@ export default function App() {
                 }
               }}
             >
-              {rows.map((row, r) => {
+              {(pageGridOn ? [] : rows).map((row, r) => {
                 const rowVisible = visibleRows.has(r)
                 // Comments margin geometry: pin anchors relative to the margin column,
                 // which sits one flex gap right of the row's pages
@@ -15647,34 +15802,36 @@ export default function App() {
                 {t('appPageOf', { current: currentPage, total: pageCount })}
               </span>
             </div>
-            <div className="status-right">
-              <button
-                className="zoom-btn"
-                data-tip={t('zoomOut')}
-                aria-label={t('zoomOut')}
-                onClick={zoomOut}
-              >
-                −
-              </button>
-              <input
-                className="zoom-slider"
-                type="range"
-                min={MIN_SCALE * 100}
-                max={MAX_SCALE * 100}
-                step={5}
-                value={Math.round(scale * 100)}
-                onChange={(e) => applyScale(Number(e.target.value) / 100)}
-              />
-              <button
-                className="zoom-btn"
-                data-tip={t('zoomIn')}
-                aria-label={t('zoomIn')}
-                onClick={zoomIn}
-              >
-                +
-              </button>
-              <span className="zoom-value">{Math.round(scale * 100)}%</span>
-            </div>
+            {!pageGridOn && (
+              <div className="status-right">
+                <button
+                  className="zoom-btn"
+                  data-tip={t('zoomOut')}
+                  aria-label={t('zoomOut')}
+                  onClick={zoomOut}
+                >
+                  −
+                </button>
+                <input
+                  className="zoom-slider"
+                  type="range"
+                  min={MIN_SCALE * 100}
+                  max={MAX_SCALE * 100}
+                  step={5}
+                  value={Math.round(scale * 100)}
+                  onChange={(e) => applyScale(Number(e.target.value) / 100)}
+                />
+                <button
+                  className="zoom-btn"
+                  data-tip={t('zoomIn')}
+                  aria-label={t('zoomIn')}
+                  onClick={zoomIn}
+                >
+                  +
+                </button>
+                <span className="zoom-value">{Math.round(scale * 100)}%</span>
+              </div>
+            )}
           </footer>
         </div>
       </div>

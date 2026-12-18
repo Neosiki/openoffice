@@ -12,6 +12,7 @@
  * mirror-pages.ts and mirror-text.ts, which tests hold to the same bytes.
  */
 import { PDFDocument } from 'pdf-lib'
+import { hasDrawnAnnots } from './annot-flatten'
 import { stripAnnotsBytes } from './annot-strip'
 import {
   compressPdfBytes,
@@ -97,6 +98,11 @@ export interface PageEngine {
   ): Promise<Uint8Array>
   setPageSizeBytes?(bytes: Uint8Array, w: number, h: number): Promise<Uint8Array>
   splitPagesBytes?(bytes: Uint8Array, perPage: 2 | 4 | 9): Promise<Uint8Array>
+  /**
+   * Annotations and filled fields drawn into the pages. N-up loses them with an engine that does
+   * not have this; the PC's does not yet (its recorded results would change).
+   */
+  flattenAnnotsBytes?(bytes: Uint8Array): Promise<Uint8Array>
 }
 
 /** What a tool needs from its caller: the page engine, picture code, progress, a stop */
@@ -235,8 +241,13 @@ export async function runPdfTool(
     }
     case 'nup': {
       const mergePages = needs(engine.mergePagesBytes, tool)
+      // a page placed on a sheet keeps its content only, not what is laid over it
+      const pages =
+        engine.flattenAnnotsBytes && (await hasDrawnAnnots(first))
+          ? await engine.flattenAnnotsBytes(first)
+          : first
       return [
-        await mergePages.call(engine, first, {
+        await mergePages.call(engine, pages, {
           perSheet: options.perSheet ?? 2,
           direction: options.direction ?? 'horizontal',
           separator: options.separator ?? false,

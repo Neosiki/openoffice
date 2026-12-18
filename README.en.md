@@ -261,6 +261,11 @@ Installers are published on the
 `IeumOffice-Setup-<version>.exe`, for 64-bit Windows 10 and 11. If that page
 is still empty, no release has been published yet; build from source instead.
 
+You can also get it from [Microsoft Store](https://apps.microsoft.com/detail/9N4S71CQXZWH). The Store version is
+signed by Microsoft, so it installs without the warnings below or a Smart App
+Control block, and the Store keeps it updated. New versions reach the Store a
+little after the GitHub release, once Microsoft has reviewed them.
+
 **The installer is not code-signed.** Windows will warn that the publisher is
 unknown, typically with a "Windows protected your PC" window in which you
 choose **More info → Run anyway** (the wording differs between Windows
@@ -358,7 +363,9 @@ check fails, nothing happens and the app keeps working. To check yourself, use
 (**Help → Check for Updates…** on a Mac). Pre-release versions are offered
 only when you choose the beta channel under **Settings → About**. The Mac build
 installs updates itself when it sits in Applications; the Linux `deb` and `rpm`
-installs only tell you about a new version.
+installs only tell you about a new version. The Windows version from Microsoft
+Store is updated by the Store, and **Check for Updates…** opens the Store's
+updates page.
 
 ## Building from source
 

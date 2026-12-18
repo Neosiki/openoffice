@@ -45,9 +45,28 @@ describe('buildSnapshot', () => {
   it('counts installers as downloads and keeps update manifests separate', () => {
     expect(snapshot.totalDownloads).toBe(197)
     expect(snapshot.installs.windows).toBe(173)
+    expect(snapshot.installs.msStore).toBe(0)
     expect(snapshot.installs.macos).toBe(18)
     expect(snapshot.installs.linux).toBe(6)
+    expect(snapshot.installs.ios).toBe(0)
+    expect(snapshot.installs.android).toBe(0)
     expect(snapshot.updateChecks).toBe(271)
+  })
+
+  it('adds mobile store and Microsoft Store installs into totalDownloads and per-platform installs', () => {
+    const withStores = buildSnapshot({
+      releases: RELEASES,
+      stars: 4,
+      forks: 3,
+      date: '2026-10-17',
+      mobile: { ios: 42, android: 15 },
+      msStore: 30,
+    })
+    expect(withStores.totalDownloads).toBe(284)
+    expect(withStores.installs.windows).toBe(203)
+    expect(withStores.installs.msStore).toBe(30)
+    expect(withStores.installs.ios).toBe(42)
+    expect(withStores.installs.android).toBe(15)
   })
 
   it('ignores support files such as .blockmap', () => {
@@ -89,8 +108,11 @@ describe('buildSummary', () => {
       date: '2026-10-17',
       totalDownloads: 197,
       windowsInstalls: 173,
+      msStoreInstalls: 0,
       macosInstalls: 18,
       linuxInstalls: 6,
+      iosInstalls: 0,
+      androidInstalls: 0,
       updateChecks: 271,
       stars: 4,
       forks: 3,

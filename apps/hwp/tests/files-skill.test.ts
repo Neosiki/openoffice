@@ -96,8 +96,14 @@ describe('the files skill of the HWP panel', () => {
     expect(failed.output).toBe('password-protected')
   })
 
+  it('says nothing of attachments while there are none', () => {
+    expect(createFilesSkill(() => []).systemPrompt).toBe('')
+  })
+
   it('tells the model how to insert or replace a picture using an attachment', () => {
-    const prompt = createFilesSkill(() => []).systemPrompt
+    const prompt = createFilesSkill(() => [
+      { name: 'a.png', path: 'C:/a.png', ext: 'png', sizeBytes: 10 } as never,
+    ]).systemPrompt
     expect(prompt).not.toContain('cannot be placed into the document')
     expect(prompt).toContain(
       "Use insert_image or replace_picture with attachment set to the image's name when the user asks you to put it into the document.",
