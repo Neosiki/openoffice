@@ -1,3 +1,4 @@
+pub mod free_partner;
 pub mod relay;
 pub mod report;
 pub mod tools;
@@ -5,7 +6,8 @@ pub mod web;
 
 use crate::ai::{
     MobileAiService, MobileAiSettingsPatch, MobileAiSettingsSnapshot, MobileAiStreamRequest,
-    MobileChatGptStatus, ModelPatch, ProviderKeyPatch, ValidateKeyResult,
+    MobileChatGptStatus, ModelPatch, ProviderKeyPatch, StoredFreePartnerConsent,
+    ValidateKeyResult,
 };
 use crate::error::MobileResult;
 use crate::secrets::VaultCheckResult;
@@ -32,6 +34,9 @@ pub fn mobile_set_ai_settings(
     model_patch: Option<ModelPatch>,
     provider_key_patch: Option<ProviderKeyPatch>,
     subscription_notice_version: Option<u32>,
+    free_partner_on: Option<bool>,
+    free_partner_data_consent: Option<StoredFreePartnerConsent>,
+    openrouter_free_only: Option<bool>,
 ) -> MobileResult<MobileAiSettingsSnapshot> {
     state.settings.set_settings(
         MobileAiSettingsPatch {
@@ -39,6 +44,9 @@ pub fn mobile_set_ai_settings(
             model_patch,
             provider_key_patch,
             subscription_notice_version,
+            free_partner_on,
+            free_partner_data_consent,
+            openrouter_free_only,
         },
         state.chatgpt.is_visible(),
     )

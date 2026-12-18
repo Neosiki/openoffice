@@ -17,7 +17,7 @@ export const pl = {
   aiFreeLimitTitle: 'Dzisiejszy bezpłatny limit się wyczerpał',
   aiFreeLimitDesc: 'Spróbuj później albo połącz inną AI w Ustawieniach.',
   aiFreeLimitResets: 'Znów będzie można korzystać o {time}.',
-  aiFreeTierModelTitle: 'Ten model nie jest dostępny w bezpłatnym połączeniu',
+  aiFreeTierModelTitle: 'Ten model nie jest dostępny w bezpłatnym planie',
   aiFreeTierModelDesc: 'Wybierz inny model, z którego można korzystać bezpłatnie.',
   aiCreditsTitle: 'Za mało kredytów',
   aiCreditsDesc: 'Sprawdź kredyty na koncie dostawcy AI albo wybierz inną AI.',
@@ -58,7 +58,7 @@ export const pl = {
     'Po włączeniu pojawią się przyciski AI, które pomagają edytować i streszczać dokumenty. Do korzystania z nich potrzebne jest połączenie z AI.',
   aiConsentTitle: 'Włączyć AI?',
   aiConsentBody:
-    'Gdy prosisz o coś AI, wpisany tekst, rozmowa, treść dokumentu i dołączone zdjęcia są wysyłane do dostawcy AI połączonego w ustawieniach (np. OpenAI, Anthropic, Google lub OpenRouter) albo na podany przez Ciebie serwer. Gdy narzędzia internetowe AI są włączone, zapytania wyszukiwania trafiają do Parallel i DuckDuckGo. Dostawcy bezpłatnych połączeń mogą wykorzystywać otrzymane treści do ulepszania swojej AI. Możesz to wyłączyć w każdej chwili.',
+    'Gdy prosisz o coś AI, wpisany tekst, rozmowa, treść dokumentu i dołączone zdjęcia są wysyłane do dostawcy AI połączonego w ustawieniach (np. OpenAI, Anthropic, Upstage, Google lub OpenRouter) albo na podany przez Ciebie serwer. Gdy narzędzia internetowe AI są włączone, zapytania wyszukiwania trafiają do Parallel i DuckDuckGo. Dostawcy bezpłatnych modeli OpenRouter i bezpłatnego poziomu Gemini mogą wykorzystywać otrzymane treści do ulepszania swojej AI. Możesz to wyłączyć w każdej chwili.',
   aiConsentConfirm: 'Zgadzam się i włączam',
   aiReportOpen: 'Zgłoś',
   aiReportTitle: 'Zgłoś odpowiedź AI',

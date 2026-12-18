@@ -8,10 +8,14 @@
  * - One token per installation, asked for when the person turns it on. It is
  *   asked for again only on `token_invalid`/`token_revoked`, once in a row: a
  *   new token that fails the same way is not followed by another request.
- * - `daily_limit`, `address_daily_limit`, `budget_exhausted`, `token_shared`
- *   and `install_limit` hold the free AI (or new tokens) until their reset; no
- *   request goes out before then. `partner_disabled` holds it until the app
- *   starts again.
+ * - `daily_limit`, `budget_exhausted` and `install_limit` hold the free AI (or
+ *   new tokens) until their reset; no request goes out before then.
+ *   `partner_disabled` holds it until the app starts again.
+ * - `token_shared` and `address_daily_limit` are about the network, not the day:
+ *   the same token works on another network. They hold it for a short pause
+ *   (`NETWORK_PAUSE_MS`), or until the host says the network changed
+ *   (`networkChanged`); after that the person's next request tries once more
+ *   with the same token. No new token is asked for.
  * - Per-minute limits and a busy service are waited out by `aiFetch` on the
  *   chat schedule (Retry-After first); a failing model service is tried twice
  *   more after a growing pause.
@@ -26,6 +30,7 @@ import {
   FREE_PARTNER_ACTIVE_BASE_URL,
   FREE_PARTNER_DATA_HEADER,
   FREE_PARTNER_DATA_HEADER_VALUE,
+  FREE_PARTNER_NETWORK_CODES,
   FREE_PARTNER_NO_DATA_CONSENT,
   freePartnerActionOf,
   freePartnerDataAllowed,
@@ -39,8 +44,9 @@ import {
   type FreePartnerStopCode,
 } from '../free-partner'
 import { AiRunError } from '../run-error'
-import { PowExpiredError, powChallengeOf, solvePowOffThread, type PowChallenge } from './pow'
-import { isFreePartnerToken, type FreePartnerTokenStore } from './token-store'
+import { solvePowOffThread } from './pow'
+import { PowExpiredError, powChallengeOf, type PowChallenge } from './pow-challenge'
+import { isFreePartnerToken, type FreePartnerTokenStore } from './token'
 
 type FetchLike = (url: string, init: RequestInit, watch?: AiFetchWatch) => Promise<Response>
 
@@ -69,6 +75,11 @@ const MAX_POW_ROUNDS = 3
 /** pauses before sending again after `upstream_unavailable` (the API: at most 2 more) */
 const UPSTREAM_BACKOFF_MS: readonly number[] = [1000, 2000]
 const REQUEST_TIMEOUT_MS = 30_000
+/**
+ * After a refusal that is about the network, requests that follow right behind
+ * it (a queued message, the next page of a deck) would only hear the same.
+ */
+export const NETWORK_PAUSE_MS = 60_000
 /** the longest token request: three proofs of work on a slow PC */
 const INSTALL_TIMEOUT_MS = 5 * 60_000
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -111,7 +122,7 @@ const STOP_MESSAGES: Record<FreePartnerStopCode, string> = {
   daily_limit: "Today's free conversations are used up.",
   address_daily_limit: "This network's free use for today is used up.",
   budget_exhausted: "This month's free AI allowance is used up.",
-  token_shared: 'The free AI was used from too many networks today.',
+  token_shared: 'The free AI was used from too many networks today to work on this one.',
   token_too_new: 'The free AI is limited for a while. Try again later.',
   token_revoked: 'Free use was withdrawn and could not be started again.',
   region_not_allowed: 'The free AI cannot be started from this country right now.',
@@ -228,7 +239,7 @@ export class FreePartnerClient {
         ? {
             stopped: {
               code: hold.code,
-              ...(hold.until !== undefined ? { until: hold.until } : {}),
+              ...(this.toldUntil(hold) !== undefined ? { until: this.toldUntil(hold) } : {}),
             },
           }
         : {}),
@@ -473,6 +484,21 @@ export class FreePartnerClient {
 
   // ── holds and the quota ──
 
+  /**
+   * The host noticed the device moved to another network: a stop that was about
+   * the network is over, and the next request tries with the same token.
+   */
+  networkChanged(): void {
+    if (!this.chatHold || !FREE_PARTNER_NETWORK_CODES.has(this.chatHold.code)) return
+    this.chatHold = undefined
+    this.changed()
+  }
+
+  /** the time a stop tells the person: a network pause has none to wait for */
+  private toldUntil(hold: { code: FreePartnerStopCode; until?: number }): number | undefined {
+    return FREE_PARTNER_NETWORK_CODES.has(hold.code) ? undefined : hold.until
+  }
+
   private holdChat(code: FreePartnerStopCode, until?: number): void {
     this.chatHold = { code, ...(until !== undefined ? { until } : {}) }
     this.changed()
@@ -531,7 +557,7 @@ export class FreePartnerClient {
     const signal = (init.signal ?? undefined) as AbortSignal | undefined
     if (!this.enabled) throw new AiRunError('not-connected', 'The free AI is turned off.')
     const hold = this.activeHold(this.chatHold)
-    if (hold) throw freePartnerStop(hold.code, hold.until)
+    if (hold) throw freePartnerStop(hold.code, this.toldUntil(hold))
     // a withdrawal that could not be sent before goes first
     await this.flushWithdrawal()
     let token = await this.deps.store.read(this.baseUrl)
@@ -597,14 +623,12 @@ export class FreePartnerClient {
           break
         }
         case 'address_daily_limit':
-          this.holdChat(action.stop, retryAfterAt(response, now) ?? nextKstMidnight(now))
+        case 'token_shared':
+          // this network's answer, not the day's: the same token works on another one
+          this.holdChat(action.stop, now + NETWORK_PAUSE_MS)
           break
         case 'budget_exhausted':
           this.holdChat(action.stop, retryAfterAt(response, now) ?? nextUtcMonth(now))
-          break
-        case 'token_shared':
-          // the same token works again tomorrow
-          this.holdChat(action.stop, nextKstMidnight(now))
           break
         case 'partner_disabled':
           // asked again when the app starts next
@@ -612,7 +636,10 @@ export class FreePartnerClient {
           break
       }
       const held = this.activeHold(this.chatHold)
-      throw freePartnerStop(action.stop, held && held.code === action.stop ? held.until : undefined)
+      throw freePartnerStop(
+        action.stop,
+        held && held.code === action.stop ? this.toldUntil(held) : undefined,
+      )
     }
   }
 

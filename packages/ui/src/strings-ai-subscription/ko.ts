@@ -207,10 +207,10 @@ export const ko = {
   errSolarDaily: '오늘의 무료 대화를 모두 썼습니다. 한국 시각 자정에 초기화됩니다.',
   errSolarDailyReset: '오늘의 무료 대화를 모두 썼습니다. {time}부터 다시 쓸 수 있습니다.',
   errSolarNetworkDaily:
-    '이 네트워크의 오늘 무료 사용량이 모두 소진되었습니다. 한국 시각 자정에 초기화됩니다.',
+    '이 네트워크의 오늘 무료 사용량이 모두 소진되었습니다. 다른 네트워크에서 쓰거나 한국 시각 자정 뒤에 다시 쓸 수 있습니다.',
   errSolarMonth: '이번 달 Solar Free 제공량이 모두 소진되었습니다. 다음 달에 다시 쓸 수 있습니다.',
   errSolarShared:
-    '오늘은 여러 네트워크에서 사용되어 무료 사용이 제한되었습니다. 내일 다시 쓸 수 있습니다.',
+    '오늘은 여러 네트워크에서 사용되어 이 네트워크에서는 무료 사용이 제한되었습니다. 오늘 쓰던 네트워크에서는 계속 쓸 수 있습니다.',
   errSolarTooNew: '무료 사용이 잠시 제한되었습니다. 몇 시간 뒤에 다시 시도하세요.',
   errSolarRevoked: '무료 사용 권한이 해제되었습니다. 설정 → AI에서 Solar Free를 다시 켜 보세요.',
   errSolarRegion: '지금은 해외에서 Solar Free를 새로 시작할 수 없습니다. 잠시 후 다시 시도하세요.',
@@ -285,6 +285,8 @@ export const ko = {
   freeSolarDataNoDrive: '동의를 켠 동안에는 Google 드라이브 파일을 Solar Free로 보내지 않습니다.',
   freeSolarDataAgreedOn: '{date}에 동의함',
   freeSolarDataWithdrawn: '지금부터 저장하지 않습니다. 저장된 원본 데이터는 5일 뒤 지웁니다.',
+  freeSolarMinAge:
+    'Solar Free는 만 14세 이상만 쓸 수 있습니다. 만 14세 미만은 법정대리인의 동의가 필요합니다.',
   freeSolarTermsName: '업스테이지 이용약관',
   freeSolarTermsPress: '[{button}] 단추를 누르면 {terms}에 동의하는 것으로 봅니다.',
 } satisfies Record<keyof typeof zh, string>

@@ -212,10 +212,10 @@ export const en = {
   errSolarDaily: "Today's free conversations are used up. They reset at midnight Korea time.",
   errSolarDailyReset: "Today's free conversations are used up. You can use it again at {time}.",
   errSolarNetworkDaily:
-    "This network's free use for today is used up. It resets at midnight Korea time.",
+    "This network's free use for today is used up. Use another network, or try again after midnight Korea time.",
   errSolarMonth: "This month's Solar Free allowance is used up. You can use it again next month.",
   errSolarShared:
-    'Free use is limited today because it was used from several networks. You can use it again tomorrow.',
+    'Free use is limited on this network because it was used from several networks today. It still works on the networks you used earlier today.',
   errSolarTooNew: 'Free use is limited for a while. Try again in a few hours.',
   errSolarRevoked: 'Free use was withdrawn. Try turning Solar Free on again in Settings → AI.',
   errSolarRegion: 'Solar Free cannot be started from outside Korea right now. Try again later.',
@@ -293,6 +293,8 @@ export const en = {
   freeSolarDataAgreedOn: 'Agreed on {date}',
   freeSolarDataWithdrawn:
     'From now on nothing is stored. The stored original data will be deleted in 5 days.',
+  freeSolarMinAge:
+    'Solar Free is only for people aged 14 or over. Use under 14 needs the consent of a legal guardian.',
   freeSolarTermsName: "Upstage's Terms of Service",
   freeSolarTermsPress: 'By pressing [{button}], you agree to {terms}.',
   // every language but Korean carries the English text until then

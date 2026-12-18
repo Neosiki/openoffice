@@ -17,7 +17,7 @@ export const id = {
   aiFreeLimitTitle: 'Jatah gratis hari ini sudah habis',
   aiFreeLimitDesc: 'Coba lagi nanti, atau hubungkan AI lain di Pengaturan.',
   aiFreeLimitResets: 'Anda bisa memakainya lagi pukul {time}.',
-  aiFreeTierModelTitle: 'Model ini tidak tersedia dengan koneksi gratis',
+  aiFreeTierModelTitle: 'Model ini tidak tersedia di paket gratis',
   aiFreeTierModelDesc: 'Pilih model lain yang bisa dipakai gratis.',
   aiCreditsTitle: 'Kredit tidak cukup',
   aiCreditsDesc: 'Periksa kredit di akun penyedia AI Anda, atau pilih AI lain.',
@@ -58,7 +58,7 @@ export const id = {
     'Jika diaktifkan, tombol AI yang membantu mengedit dan merangkum dokumen akan muncul. Untuk memakainya perlu koneksi AI.',
   aiConsentTitle: 'Aktifkan AI?',
   aiConsentBody:
-    'Saat Anda meminta sesuatu kepada AI, teks yang Anda ketik, percakapan, isi dokumen, dan foto yang dilampirkan dikirim ke penyedia AI yang Anda hubungkan di Pengaturan (seperti OpenAI, Anthropic, Google, atau OpenRouter) atau ke server yang Anda masukkan. Selama alat internet AI aktif, kata pencarian dikirim ke Parallel dan DuckDuckGo. Penyedia koneksi gratis dapat memakai yang mereka terima untuk meningkatkan AI mereka. Anda dapat mematikannya kapan saja.',
+    'Saat Anda meminta sesuatu kepada AI, teks yang Anda ketik, percakapan, isi dokumen, dan foto yang dilampirkan dikirim ke penyedia AI yang Anda hubungkan di Pengaturan (seperti OpenAI, Anthropic, Upstage, Google, atau OpenRouter) atau ke server yang Anda masukkan. Selama alat internet AI aktif, kata pencarian dikirim ke Parallel dan DuckDuckGo. Penyedia model gratis OpenRouter dan tingkat gratis Gemini dapat memakai yang mereka terima untuk meningkatkan AI mereka. Anda dapat mematikannya kapan saja.',
   aiConsentConfirm: 'Setuju dan aktifkan',
   aiReportOpen: 'Laporkan',
   aiReportTitle: 'Laporkan jawaban AI',

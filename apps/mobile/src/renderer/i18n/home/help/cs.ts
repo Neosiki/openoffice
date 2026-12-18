@@ -81,6 +81,8 @@ export const cs = {
     'Pomocník AI, zpočátku vypnutý, který funguje s klíčem API nebo s bezplatným připojením.',
   homeHelpNew010Mobile:
     'Sdílení a přijímání souborů, zobrazení pro čtení u HWP, úvodní průvodce, správa úložiště a obrazovka, která při čtení nezhasne.',
+  homeHelpNew105SolarFree:
+    'Solar Free: bezplatná AI s až 100 konverzacemi denně, bez přihlášení a klíče API. Zapněte AI a spusťte ji v části AI v nastavení nebo v panelu AI dokumentu.',
   homeHelpNew105Word:
     'Word: dosud neuložené změny jsou nyní vidět na stránkách i po ukončení úprav.',
   homeHelpNew105Epub:

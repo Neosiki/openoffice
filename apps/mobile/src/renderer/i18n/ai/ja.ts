@@ -18,7 +18,7 @@ export const ja = {
   aiFreeLimitTitle: '今日の無料分を使い切りました',
   aiFreeLimitDesc: 'しばらくしてから使うか、設定でほかの AI を接続してください。',
   aiFreeLimitResets: '{time} にまた使えます。',
-  aiFreeTierModelTitle: 'このモデルは無料接続では使えません',
+  aiFreeTierModelTitle: 'このモデルは無料プランでは使えません',
   aiFreeTierModelDesc: '無料で使えるほかのモデルを選んでください。',
   aiCreditsTitle: 'クレジットが足りません',
   aiCreditsDesc:
@@ -60,7 +60,7 @@ export const ja = {
     'オンにすると、文書の修正や要約を手伝う AI ボタンが表示されます。使うには AI の接続が必要です。',
   aiConsentTitle: 'AI をオンにしますか？',
   aiConsentBody:
-    'AI に依頼すると、入力した文章、会話、文書の内容、添付した写真が、設定で接続した AI 提供元（OpenAI、Anthropic、Google、OpenRouter など）または自分で入力したサーバーに送信されます。AI のインターネットツールがオンの間は、検索語が Parallel と DuckDuckGo に送信されます。無料接続の提供元は、受け取った内容を AI の改善に使うことがあります。いつでもオフにできます。',
+    'AI に依頼すると、入力した文章、会話、文書の内容、添付した写真が、設定で接続した AI 提供元（OpenAI、Anthropic、Upstage、Google、OpenRouter など）または自分で入力したサーバーに送信されます。AI のインターネットツールがオンの間は、検索語が Parallel と DuckDuckGo に送信されます。OpenRouter の無料モデルと Gemini の無料枠の提供元は、受け取った内容を AI の改善に使うことがあります。いつでもオフにできます。',
   aiConsentConfirm: '同意してオン',
   aiReportOpen: '報告',
   aiReportTitle: 'AI の回答を報告',

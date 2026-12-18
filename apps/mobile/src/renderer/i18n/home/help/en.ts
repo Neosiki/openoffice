@@ -77,6 +77,8 @@ export const en = {
   homeHelpNew010Ai: 'An AI helper, off at first, that works with an API key or a free connection.',
   homeHelpNew010Mobile:
     'Sharing and receiving files, reading view for HWP, a welcome guide, storage management, and keeping the screen on while you read.',
+  homeHelpNew105SolarFree:
+    'Solar Free: a free AI with up to 100 conversations a day, no sign-in or API key. Turn AI on, then start it under AI in Settings or in a document’s AI panel.',
   homeHelpNew105Word:
     'Word: changes you have not saved yet now show on the pages after you leave editing.',
   homeHelpNew105Epub:

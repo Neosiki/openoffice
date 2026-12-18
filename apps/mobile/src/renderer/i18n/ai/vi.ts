@@ -17,7 +17,7 @@ export const vi = {
   aiFreeLimitTitle: 'Đã dùng hết lượt miễn phí hôm nay',
   aiFreeLimitDesc: 'Hãy thử lại sau, hoặc kết nối AI khác trong Cài đặt.',
   aiFreeLimitResets: 'Bạn có thể dùng lại lúc {time}.',
-  aiFreeTierModelTitle: 'Mô hình này không dùng được với kết nối miễn phí',
+  aiFreeTierModelTitle: 'Mô hình này không dùng được với gói miễn phí',
   aiFreeTierModelDesc: 'Hãy chọn mô hình khác có thể dùng miễn phí.',
   aiCreditsTitle: 'Không đủ tín dụng',
   aiCreditsDesc: 'Hãy kiểm tra tín dụng trong tài khoản nhà cung cấp AI, hoặc chọn AI khác.',
@@ -58,7 +58,7 @@ export const vi = {
     'Khi bật, các nút AI giúp sửa và tóm tắt tài liệu sẽ xuất hiện. Muốn dùng cần có kết nối AI.',
   aiConsentTitle: 'Bật AI?',
   aiConsentBody:
-    'Khi bạn yêu cầu AI, nội dung bạn nhập, cuộc trò chuyện, nội dung tài liệu và ảnh đính kèm sẽ được gửi đến nhà cung cấp AI bạn kết nối trong Cài đặt (như OpenAI, Anthropic, Google hoặc OpenRouter) hoặc đến máy chủ bạn đã nhập. Khi công cụ internet của AI đang bật, từ khóa tìm kiếm được gửi đến Parallel và DuckDuckGo. Nhà cung cấp kết nối miễn phí có thể dùng nội dung nhận được để cải thiện AI của họ. Bạn có thể tắt bất cứ lúc nào.',
+    'Khi bạn yêu cầu AI, nội dung bạn nhập, cuộc trò chuyện, nội dung tài liệu và ảnh đính kèm sẽ được gửi đến nhà cung cấp AI bạn kết nối trong Cài đặt (như OpenAI, Anthropic, Upstage, Google hoặc OpenRouter) hoặc đến máy chủ bạn đã nhập. Khi công cụ internet của AI đang bật, từ khóa tìm kiếm được gửi đến Parallel và DuckDuckGo. Nhà cung cấp các mô hình miễn phí của OpenRouter và bậc miễn phí của Gemini có thể dùng nội dung nhận được để cải thiện AI của họ. Bạn có thể tắt bất cứ lúc nào.',
   aiConsentConfirm: 'Đồng ý và bật',
   aiReportOpen: 'Báo cáo',
   aiReportTitle: 'Báo cáo câu trả lời của AI',

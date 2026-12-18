@@ -242,7 +242,6 @@ describe('SettingsScreen ChatGPT visibility gate, usage link, and HWP backup act
     )
 
     expect(el.querySelector('[data-testid="settings-chatgpt-card"]')).toBeNull()
-    expect(el.querySelector('[data-testid="settings-free-ai-section"]')).not.toBeNull()
     expect(el.querySelector('[data-testid="settings-byok-section"]')).not.toBeNull()
   })
 

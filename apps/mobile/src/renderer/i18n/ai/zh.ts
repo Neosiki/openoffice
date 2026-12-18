@@ -15,7 +15,7 @@ export const zh = {
   aiFreeLimitTitle: '今天的免费额度已用完',
   aiFreeLimitDesc: '请稍后再用，或在设置中连接其他 AI。',
   aiFreeLimitResets: '{time} 后可以再次使用。',
-  aiFreeTierModelTitle: '此模型无法通过免费连接使用',
+  aiFreeTierModelTitle: '此模型无法在免费方案中使用',
   aiFreeTierModelDesc: '请选择可以免费使用的其他模型。',
   aiCreditsTitle: '额度不足',
   aiCreditsDesc: '请检查 AI 服务商账户的额度，或选择其他 AI。',
@@ -54,7 +54,7 @@ export const zh = {
   aiEnabledHint: '开启后会出现帮你修改和总结文档的 AI 按钮。使用前需要先连接 AI。',
   aiConsentTitle: '要开启 AI 吗？',
   aiConsentBody:
-    '向 AI 提出请求时，您输入的文字、对话、文档内容和附加的照片会发送到您在设置中连接的 AI 提供商（如 OpenAI、Anthropic、Google、OpenRouter）或您填写的服务器。AI 互联网工具开启时，搜索词会发送到 Parallel 和 DuckDuckGo。免费连接的提供商可能会用收到的内容改进其 AI。您可以随时关闭。',
+    '向 AI 提出请求时，您输入的文字、对话、文档内容和附加的照片会发送到您在设置中连接的 AI 提供商（如 OpenAI、Anthropic、Upstage、Google、OpenRouter）或您填写的服务器。AI 互联网工具开启时，搜索词会发送到 Parallel 和 DuckDuckGo。OpenRouter 免费模型和 Gemini 免费层级的提供商可能会用收到的内容改进其 AI。您可以随时关闭。',
   aiConsentConfirm: '同意并开启',
   aiReportOpen: '举报',
   aiReportTitle: '举报 AI 回答',

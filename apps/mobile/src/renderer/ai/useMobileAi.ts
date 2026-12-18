@@ -43,6 +43,7 @@ import type { SettingsScreenProps } from '../settings/SettingsScreen'
 import type { MobileAiSettingsSlot } from './settingsSlot'
 import { AiReportHost, type AiReportTarget } from './AiReportHost'
 import { isMobileAiBlocked } from './blocked'
+import { bindMobileFreeSolar, syncMobileFreeSolar } from './freeSolar'
 import {
   mobileCurrentModel,
   mobileModelAllowed,
@@ -299,6 +300,21 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
   useEffect(() => {
     if (aiEnabled) settleVaultNotice()
   }, [aiEnabled, settleVaultNotice])
+
+  // Solar Free's client (decision 0239): one per app client; it follows the switch and
+  // the consent record of every settings snapshot, and is off while AI is off
+  useEffect(
+    () =>
+      bindMobileFreeSolar({
+        client,
+        applyAiSettings: setAiSettings,
+        aiEnabled: () => aiEnabledRef.current,
+        settings: () => aiSettingsRef.current,
+        openSettings: () => optionsRef.current.openSettings(),
+      }),
+    [client],
+  )
+  useEffect(() => syncMobileFreeSolar(aiSettings, aiEnabled), [aiSettings, aiEnabled])
 
   const refreshAiState = useCallback(async () => {
     checkVault()
@@ -793,6 +809,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     autoSwitchedNotice: aiAutoSwitched,
     recoveryNotice: notice?.kind ?? null,
     noticeResetsAt: notice?.resetsAt ?? null,
+    noticeFreeCode: notice?.freeCode ?? null,
     noticeStop: notice?.stop ?? null,
     onSend: (p: string) => void submitPrompt(p),
     onStop: cancel,

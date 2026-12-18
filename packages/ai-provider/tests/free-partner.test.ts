@@ -8,6 +8,7 @@ import {
   FREE_PARTNER_BETA_BASE_URL,
   FREE_PARTNER_ID,
   FREE_PARTNER_IPC_CHANNELS,
+  FREE_PARTNER_MOBILE_BASE_URL,
   FREE_PARTNER_MODEL_ID,
   FREE_SOLAR_BRIDGE_KEY,
   FREE_PARTNER_USE_BETA,
@@ -35,6 +36,7 @@ import {
   solvePow,
   solvePowOffThread,
 } from '../src/free-partner/index'
+import { NETWORK_PAUSE_MS } from '../src/free-partner/client'
 import { streamFreePartner, withoutImages } from '../src/free-partner/stream'
 import { isKeyProviderConfigured, selectAiProvider } from '../src/provider-selection'
 import { sanitizeAiSettings } from '../src/ai-settings-guard'
@@ -146,6 +148,7 @@ describe('constants', () => {
     expect(FREE_PARTNER_BASE_URL).toBe('https://partner.api.upstage.ai/ieum-office')
     expect(FREE_PARTNER_BETA_BASE_URL).not.toBe(FREE_PARTNER_BASE_URL)
     expect(FREE_PARTNER_ACTIVE_BASE_URL.endsWith('/ieum-office')).toBe(true)
+    expect(FREE_PARTNER_MOBILE_BASE_URL).toBe('https://partner.api.upstage.ai/ieum-office-mobile')
   })
 })
 
@@ -365,9 +368,7 @@ describe('a chat request', () => {
         'x-quota-reset': '2000',
       },
     ],
-    ['address_daily_limit', 429, { 'retry-after': '600' }],
     ['budget_exhausted', 429, { 'retry-after': '600' }],
-    ['token_shared', 403, {}],
     ['partner_disabled', 503, {}],
   ] as const)('holds every request after %s', async (code, status, headers) => {
     const service = fakeService({ '/v1/chat/completions': [() => err(status, code, headers)] })
@@ -379,10 +380,65 @@ describe('a chat request', () => {
     if ('retry-after' in headers) expect(c.status().stopped?.until).toBe(1_000_000 + 600_000)
   })
 
-  it('token_shared holds until midnight in Korea', async () => {
+  it('knows the next midnight in Korea', () => {
     const now = Date.UTC(2026, 11, 10, 3, 0, 0) // 12:00 KST
     expect(nextKstMidnight(now)).toBe(Date.UTC(2026, 11, 10, 15, 0, 0))
     expect(nextKstMidnight(Date.UTC(2026, 11, 10, 16, 0, 0))).toBe(Date.UTC(2026, 11, 11, 15, 0, 0))
+  })
+
+  describe.each([
+    ['token_shared', 403, {}],
+    ['address_daily_limit', 429, { 'retry-after': '36000' }],
+  ] as const)('%s is about the network, not the day', (code, status, headers) => {
+    const refusedOnce = () =>
+      fakeService({
+        '/v1/chat/completions': [() => err(status, code, headers), () => json(200, {})],
+      })
+
+    it('sends nothing right behind the refusal and tells no reset time', async () => {
+      const service = refusedOnce()
+      const c = client(service, undefined, { now: () => 1_000_000 })
+      await c.setEnabled(true)
+      const failure = await c.chat(chatInit()).catch((e: unknown) => e)
+      expect(aiStreamErrorFields(failure)).toEqual({ errorCode: 'free-ai', errorFreeCode: code })
+      const held = await c.chat(chatInit()).catch((e: unknown) => e)
+      expect(aiStreamErrorFields(held)).toEqual({ errorCode: 'free-ai', errorFreeCode: code })
+      expect(c.status().stopped).toEqual({ code })
+      expect(service.fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('tries again with the same token at once when the network changed', async () => {
+      const service = refusedOnce()
+      const c = client(service, undefined, { now: () => 1_000_000 })
+      await c.setEnabled(true)
+      await expect(c.chat(chatInit())).rejects.toMatchObject({ freeCode: code })
+      c.networkChanged()
+      expect(c.status().stopped).toBeUndefined()
+      expect((await c.chat(chatInit())).status).toBe(200)
+      expect(service.calls.filter((call) => call.url.endsWith('/v1/installs'))).toHaveLength(0)
+    })
+
+    it('lets the next request after the pause try, long before midnight', async () => {
+      let now = 1_000_000
+      const service = refusedOnce()
+      const c = client(service, undefined, { now: () => now })
+      await c.setEnabled(true)
+      await expect(c.chat(chatInit())).rejects.toMatchObject({ freeCode: code })
+      now += NETWORK_PAUSE_MS
+      expect((await c.chat(chatInit())).status).toBe(200)
+    })
+  })
+
+  it('a changed network does not lift the daily limit', async () => {
+    const service = fakeService({
+      '/v1/chat/completions': [() => err(429, 'daily_limit', { 'retry-after': '600' })],
+    })
+    const c = client(service, undefined, { now: () => 1_000_000 })
+    await c.setEnabled(true)
+    await expect(c.chat(chatInit())).rejects.toMatchObject({ freeCode: 'daily_limit' })
+    c.networkChanged()
+    await expect(c.chat(chatInit())).rejects.toMatchObject({ freeCode: 'daily_limit' })
+    expect(service.fetch).toHaveBeenCalledTimes(1)
   })
 
   it('tries a failing model service twice more, then reports it as busy', async () => {

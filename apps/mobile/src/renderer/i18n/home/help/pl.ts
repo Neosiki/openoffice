@@ -84,6 +84,8 @@ export const pl = {
     'Asystent AI, domyślnie wyłączony, który działa z kluczem API lub bezpłatnym połączeniem.',
   homeHelpNew010Mobile:
     'Udostępnianie i odbieranie plików, widok do czytania dla HWP, przewodnik powitalny, zarządzanie pamięcią i ekran, który nie gaśnie podczas czytania.',
+  homeHelpNew105SolarFree:
+    'Solar Free: darmowa AI, do 100 rozmów dziennie, bez logowania i klucza API. Włącz AI i uruchom ją w sekcji AI w ustawieniach lub w panelu AI dokumentu.',
   homeHelpNew105Word:
     'Word: niezapisane jeszcze zmiany są teraz widoczne na stronach po wyjściu z edycji.',
   homeHelpNew105Epub:

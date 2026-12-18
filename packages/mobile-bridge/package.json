@@ -11,6 +11,7 @@
     "./session-state": "./src/session-state.ts",
     "./view-edit-gate": "./src/view-edit-gate.ts",
     "./ai-bridge": "./src/ai-bridge.ts",
+    "./free-solar": "./src/free-solar.ts",
     "./markdown": "./src/markdown/index.ts",
     "./hwp": "./src/hwp/index.ts",
     "./sheets": "./src/sheets/index.ts",

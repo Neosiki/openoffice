@@ -18,7 +18,7 @@ export const en = {
   aiFreeLimitTitle: "Today's free allowance is used up",
   aiFreeLimitDesc: 'Try again later, or connect another AI in Settings.',
   aiFreeLimitResets: 'You can use it again at {time}.',
-  aiFreeTierModelTitle: 'This model is not available on the free connection',
+  aiFreeTierModelTitle: 'This model is not available on the free plan',
   aiFreeTierModelDesc: 'Choose another model that is free to use.',
   aiCreditsTitle: 'Not enough credits',
   aiCreditsDesc: "Check the credits on your AI provider's account, or choose another AI.",
@@ -59,7 +59,7 @@ export const en = {
     'Turning this on adds AI buttons that help you edit and summarize documents. Using them needs an AI connection.',
   aiConsentTitle: 'Turn on AI?',
   aiConsentBody:
-    'When you ask AI, what you type, the conversation, document content, and photos you attach are sent to the AI provider you connect in Settings (such as OpenAI, Anthropic, Google, or OpenRouter) or to a server you entered. While AI internet tools are on, search queries are sent to Parallel and DuckDuckGo. Providers of free connections may use what they receive to improve their AI. You can turn this off at any time.',
+    'When you ask AI, what you type, the conversation, document content, and photos you attach are sent to the AI provider you connect in Settings (such as OpenAI, Anthropic, Upstage, Google, or OpenRouter) or to a server you entered. While AI internet tools are on, search queries are sent to Parallel and DuckDuckGo. Providers of OpenRouter free models and the Gemini free tier may use what they receive to improve their AI. You can turn this off at any time.',
   aiConsentConfirm: 'Agree and turn on',
   aiReportOpen: 'Report',
   aiReportTitle: 'Report an AI answer',

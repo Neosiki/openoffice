@@ -16,6 +16,7 @@ export type AiNoticeKind =
   // any provider: network and anything not classified
   | 'connection-error'
   // key providers (spec 3.1)
+  | 'free-ai'
   | 'free-limit'
   | 'free-tier-model'
   | 'credits'
@@ -28,8 +29,10 @@ export type AiNoticeKind =
 
 export interface AiNotice {
   readonly kind: AiNoticeKind
-  /** free-limit: when the free allowance resets (epoch ms), when known */
+  /** free-limit, free-ai: when the free allowance resets (epoch ms), when known */
   readonly resetsAt?: number
+  /** free-ai: why Solar Free stopped (a `FreePartnerStopCode`) */
+  readonly freeCode?: string
   /** run-stopped: which rule stopped it and whether the document had been changed */
   readonly stop?: AgentRunStop
 }
@@ -44,6 +47,14 @@ export function noticeForStreamError(detail: MobileStreamErrorDetail): AiNotice 
       return typeof detail.errorResetsAt === 'number' && Number.isFinite(detail.errorResetsAt)
         ? { kind: 'free-limit', resetsAt: detail.errorResetsAt }
         : { kind: 'free-limit' }
+    case 'free-ai':
+      return {
+        kind: 'free-ai',
+        ...(detail.errorFreeCode ? { freeCode: detail.errorFreeCode } : {}),
+        ...(typeof detail.errorResetsAt === 'number' && Number.isFinite(detail.errorResetsAt)
+          ? { resetsAt: detail.errorResetsAt }
+          : {}),
+      }
     case 'free-tier-model':
       return { kind: 'free-tier-model' }
     case 'credits':

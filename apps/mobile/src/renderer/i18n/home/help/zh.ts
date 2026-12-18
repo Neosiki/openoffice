@@ -66,6 +66,8 @@ export const zh = {
   homeHelpNew010Ai: 'AI 助手（默认关闭）：用 API 密钥或免费连接使用。',
   homeHelpNew010Mobile:
     '分享与接收文件、HWP 阅读视图、入门引导、存储空间管理、阅读时保持屏幕常亮。',
+  homeHelpNew105SolarFree:
+    'Solar Free：无需登录或 API 密钥、每天最多 100 次对话的免费 AI。打开 AI 后，在设置的 AI 部分或文档的 AI 面板中开始使用。',
   homeHelpNew105Word: 'Word：尚未保存就返回查看模式时，页面上也会显示修改后的内容。',
   homeHelpNew105Epub: 'EPUB：深色背景下页码和箭头清晰可见，查找到的词会突出显示。',
   homeHelpNew105Landscape: '手机横屏输入时，正在输入的那一行会显示在键盘上方。',

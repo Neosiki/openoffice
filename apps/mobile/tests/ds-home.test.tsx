@@ -230,7 +230,7 @@ async function openSettingsFromEditor(): Promise<void> {
   if (!byTestId('ai-connect-prompt')) {
     await click(byTestId('phone-view-ai-btn') ?? byTestId('phone-ai-open-btn'))
   }
-  await click(byTestId('ai-connect-prompt')?.querySelector('button'))
+  await click(byTestId('ai-connect-settings'))
 }
 
 const originalWidth = window.innerWidth

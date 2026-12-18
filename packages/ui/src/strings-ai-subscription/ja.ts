@@ -215,10 +215,10 @@ export const ja = {
   errSolarDaily: '今日の無料会話をすべて使いました。韓国時間の午前0時にリセットされます。',
   errSolarDailyReset: '今日の無料会話をすべて使いました。{time}から再び使えます。',
   errSolarNetworkDaily:
-    'このネットワークの今日の無料利用分を使い切りました。韓国時間の午前0時にリセットされます。',
+    'このネットワークの今日の無料利用分を使い切りました。別のネットワークで使うか、韓国時間の午前0時以降にもう一度お試しください。',
   errSolarMonth: '今月のSolar Free 提供分を使い切りました。来月また使えます。',
   errSolarShared:
-    '今日は複数のネットワークで使われたため、無料利用が制限されました。明日また使えます。',
+    '今日は複数のネットワークで使われたため、このネットワークでは無料利用が制限されました。今日すでに使ったネットワークでは引き続き使えます。',
   errSolarTooNew: '無料利用がしばらく制限されています。数時間後にもう一度お試しください。',
   errSolarRevoked:
     '無料利用の権限が取り消されました。設定 → AI でSolar Free をもう一度オンにしてください。',
@@ -299,6 +299,8 @@ export const ja = {
   freeSolarDataNoDrive: '同意している間は、Google ドライブのファイルを Solar Free に送りません。',
   freeSolarDataAgreedOn: '{date}に同意済み',
   freeSolarDataWithdrawn: '今後は保存しません。保存された元のデータは5日後に削除します。',
+  freeSolarMinAge:
+    'Solar Free を使えるのは満 14 歳以上の方だけです。満 14 歳未満の利用には法定代理人の同意が必要です。',
   freeSolarTermsName: 'Upstage 利用規約',
   freeSolarTermsPress: '[{button}] を押すと、{terms}に同意したものとみなします。',
   // every language but Korean carries the English text until then

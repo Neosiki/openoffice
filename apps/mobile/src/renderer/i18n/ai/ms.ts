@@ -18,7 +18,7 @@ export const ms = {
   aiFreeLimitTitle: 'Had percuma hari ini sudah habis',
   aiFreeLimitDesc: 'Cuba lagi kemudian, atau sambungkan AI lain dalam Tetapan.',
   aiFreeLimitResets: 'Anda boleh menggunakannya semula pada {time}.',
-  aiFreeTierModelTitle: 'Model ini tidak tersedia dengan sambungan percuma',
+  aiFreeTierModelTitle: 'Model ini tidak tersedia dalam pelan percuma',
   aiFreeTierModelDesc: 'Pilih model lain yang boleh digunakan secara percuma.',
   aiCreditsTitle: 'Kredit tidak mencukupi',
   aiCreditsDesc: 'Semak kredit dalam akaun penyedia AI anda, atau pilih AI lain.',
@@ -59,7 +59,7 @@ export const ms = {
     'Apabila dihidupkan, butang AI yang membantu menyunting dan meringkaskan dokumen akan muncul. Untuk menggunakannya, sambungan AI diperlukan.',
   aiConsentTitle: 'Hidupkan AI?',
   aiConsentBody:
-    'Apabila anda meminta sesuatu daripada AI, teks yang anda taip, perbualan, kandungan dokumen dan foto yang dilampirkan dihantar kepada penyedia AI yang anda sambungkan dalam Tetapan (seperti OpenAI, Anthropic, Google atau OpenRouter) atau ke pelayan yang anda masukkan. Selagi alat internet AI dihidupkan, kata carian dihantar kepada Parallel dan DuckDuckGo. Penyedia sambungan percuma mungkin menggunakan kandungan yang diterima untuk menambah baik AI mereka. Anda boleh mematikannya pada bila-bila masa.',
+    'Apabila anda meminta sesuatu daripada AI, teks yang anda taip, perbualan, kandungan dokumen dan foto yang dilampirkan dihantar kepada penyedia AI yang anda sambungkan dalam Tetapan (seperti OpenAI, Anthropic, Upstage, Google atau OpenRouter) atau ke pelayan yang anda masukkan. Selagi alat internet AI dihidupkan, kata carian dihantar kepada Parallel dan DuckDuckGo. Penyedia model percuma OpenRouter dan peringkat percuma Gemini mungkin menggunakan kandungan yang diterima untuk menambah baik AI mereka. Anda boleh mematikannya pada bila-bila masa.',
   aiConsentConfirm: 'Setuju dan hidupkan',
   aiReportOpen: 'Lapor',
   aiReportTitle: 'Laporkan jawapan AI',

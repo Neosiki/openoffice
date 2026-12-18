@@ -17,7 +17,7 @@ export const it = {
   aiFreeLimitTitle: "L'uso gratuito di oggi è esaurito",
   aiFreeLimitDesc: "Riprova più tardi o collega un'altra IA nelle Impostazioni.",
   aiFreeLimitResets: 'Potrai usarlo di nuovo alle {time}.',
-  aiFreeTierModelTitle: 'Questo modello non è disponibile con la connessione gratuita',
+  aiFreeTierModelTitle: 'Questo modello non è disponibile con il piano gratuito',
   aiFreeTierModelDesc: 'Scegli un altro modello utilizzabile gratis.',
   aiCreditsTitle: 'Crediti insufficienti',
   aiCreditsDesc: "Controlla i crediti nell'account del tuo fornitore di IA o scegli un'altra IA.",
@@ -58,7 +58,7 @@ export const it = {
     'Attivandolo compaiono pulsanti IA che aiutano a modificare e riassumere i documenti. Per usarli serve una connessione a un’IA.',
   aiConsentTitle: 'Attivare l’IA?',
   aiConsentBody:
-    'Quando chiedi qualcosa all’IA, ciò che scrivi, la conversazione, il contenuto del documento e le foto allegate vengono inviati al fornitore di IA collegato nelle impostazioni (ad esempio OpenAI, Anthropic, Google o OpenRouter) o al server che hai indicato. Finché gli strumenti internet dell’IA sono attivi, le ricerche vengono inviate a Parallel e DuckDuckGo. I fornitori delle connessioni gratuite possono usare ciò che ricevono per migliorare la loro IA. Puoi disattivarla in qualsiasi momento.',
+    'Quando chiedi qualcosa all’IA, ciò che scrivi, la conversazione, il contenuto del documento e le foto allegate vengono inviati al fornitore di IA collegato nelle impostazioni (ad esempio OpenAI, Anthropic, Upstage, Google o OpenRouter) o al server che hai indicato. Finché gli strumenti internet dell’IA sono attivi, le ricerche vengono inviate a Parallel e DuckDuckGo. I fornitori dei modelli gratuiti di OpenRouter e del livello gratuito di Gemini possono usare ciò che ricevono per migliorare la loro IA. Puoi disattivarla in qualsiasi momento.',
   aiConsentConfirm: 'Accetta e attiva',
   aiReportOpen: 'Segnala',
   aiReportTitle: 'Segnala una risposta dell’IA',

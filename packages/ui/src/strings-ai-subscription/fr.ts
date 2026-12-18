@@ -222,11 +222,11 @@ export const fr = {
   errSolarDailyReset:
     "Les conversations gratuites d'aujourd'hui sont épuisées. Vous pourrez l'utiliser à nouveau à {time}.",
   errSolarNetworkDaily:
-    "L'utilisation gratuite de ce réseau pour aujourd'hui est épuisée. Réinitialisation à minuit, heure de Corée.",
+    "L'utilisation gratuite de ce réseau pour aujourd'hui est épuisée. Utilisez un autre réseau ou réessayez après minuit, heure de Corée.",
   errSolarMonth:
     "Le quota Solar Free de ce mois est épuisé. Vous pourrez l'utiliser à nouveau le mois prochain.",
   errSolarShared:
-    "L'utilisation gratuite est limitée aujourd'hui car elle a eu lieu depuis plusieurs réseaux. Vous pourrez l'utiliser demain.",
+    "L'utilisation gratuite est limitée sur ce réseau car elle a eu lieu aujourd'hui depuis plusieurs réseaux. Elle reste possible sur les réseaux déjà utilisés aujourd'hui.",
   errSolarTooNew:
     "L'utilisation gratuite est limitée pour un moment. Réessayez dans quelques heures.",
   errSolarRevoked:
@@ -312,6 +312,8 @@ export const fr = {
   freeSolarDataAgreedOn: 'Accepté le {date}',
   freeSolarDataWithdrawn:
     "Désormais, plus rien n'est enregistré. Les données d'origine enregistrées seront supprimées dans 5 jours.",
+  freeSolarMinAge:
+    'Solar Free est réservé aux personnes de 14 ans et plus. Avant 14 ans, l’accord d’un représentant légal est nécessaire.',
   freeSolarTermsName: "les conditions d'utilisation d'Upstage",
   freeSolarTermsPress: 'En appuyant sur [{button}], vous acceptez {terms}.',
   // every language but Korean carries the English text until then

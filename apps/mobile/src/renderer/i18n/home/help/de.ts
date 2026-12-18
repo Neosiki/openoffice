@@ -84,6 +84,8 @@ export const de = {
     'Ein KI-Assistent, anfangs ausgeschaltet, der mit einem API-Schlüssel oder einer kostenlosen Verbindung arbeitet.',
   homeHelpNew010Mobile:
     'Dateien teilen und empfangen, Leseansicht für HWP, Einführung, Speicherverwaltung und Bildschirm bleibt beim Lesen an.',
+  homeHelpNew105SolarFree:
+    'Solar Free: eine kostenlose KI mit bis zu 100 Unterhaltungen am Tag, ohne Anmeldung oder API-Schlüssel. Schalten Sie KI ein und starten Sie sie in den Einstellungen unter KI oder im KI-Bereich eines Dokuments.',
   homeHelpNew105Word:
     'Word: Noch nicht gespeicherte Änderungen sind jetzt auch nach dem Verlassen der Bearbeitung auf den Seiten zu sehen.',
   homeHelpNew105Epub:

@@ -82,6 +82,8 @@ export function projectMobileAiSettings(snapshot: MobileAiSettingsSnapshot): AiS
   return {
     provider: (snapshot.selectedProvider || 'auto') as AiProviderSelection,
     providers,
+    // Solar Free is connected by the person's switch alone (no key, decision 0239)
+    ...(snapshot.freePartnerOn === true ? { freePartnerOn: true as const } : {}),
     subscriptionOff: {
       'claude-code': true,
       codex: true,
@@ -817,9 +819,17 @@ export function mobileAiRelayFetch(url: string, init: MobileFetchInit = {}): Pro
  * The ChatGPT route keeps Rust's own codes (`rate-limit`, `signed-out`, ...).
  */
 export type MobileAiStreamErrorCode =
-  'free-limit' | 'free-tier-model' | 'credits' | 'overloaded' | 'auth' | 'network' | 'unknown'
+  | 'free-ai'
+  | 'free-limit'
+  | 'free-tier-model'
+  | 'credits'
+  | 'overloaded'
+  | 'auth'
+  | 'network'
+  | 'unknown'
 
 export const MOBILE_AI_STREAM_ERROR_CODES: readonly MobileAiStreamErrorCode[] = [
+  'free-ai',
   'free-limit',
   'free-tier-model',
   'credits',
@@ -833,6 +843,8 @@ export const MOBILE_AI_STREAM_ERROR_CODES: readonly MobileAiStreamErrorCode[] = 
 export interface PcStreamErrorFields {
   readonly errorCode?: string | undefined
   readonly errorResetsAt?: number | undefined
+  /** why Solar Free stopped, on errorCode 'free-ai' (a `FreePartnerStopCode`) */
+  readonly errorFreeCode?: string | undefined
 }
 
 const PC_NETWORK_KINDS = new Set([
@@ -883,7 +895,10 @@ export function classifyMobileKeyProviderError(
     return 'unknown'
   }
   const kind = pcFields.errorCode
-  if (kind === 'free-limit' || kind === 'free-tier-model' || kind === 'credits') return kind
+  if (kind === 'free-ai' || kind === 'free-limit' || kind === 'free-tier-model') return kind
+  if (kind === 'credits') return kind
+  // Solar Free's client is off (the switch was turned off mid-turn): set it up again
+  if (kind === 'not-connected') return 'auth'
   const status = httpStatusIn(err)
   if (status === 401 || status === 403) return 'auth'
   if (status === 402) return 'credits'
@@ -906,6 +921,7 @@ async function importKeyProviderProtocols() {
     outputCap,
     runError,
     effort,
+    freePartner,
   ] = await Promise.all([
     import('../../ai-provider/src/protocols/openai-compatible'),
     import('../../ai-provider/src/protocols/openai-responses'),
@@ -915,6 +931,7 @@ async function importKeyProviderProtocols() {
     import('../../ai-provider/src/output-cap'),
     import('../../ai-provider/src/run-error'),
     import('../../ai-provider/src/key-effort'),
+    import('../../ai-provider/src/free-partner/stream'),
   ])
   return {
     streamOpenAiCompatible: openAiCompatible.streamOpenAiCompatible,
@@ -925,6 +942,7 @@ async function importKeyProviderProtocols() {
     withOutputCapFallback: outputCap.withOutputCapFallback,
     aiStreamErrorFields: runError.aiStreamErrorFields,
     keyEffortBody: effort.keyEffortBody,
+    streamFreePartner: freePartner.streamFreePartner,
   }
 }
 
@@ -955,8 +973,10 @@ export interface MobileStreamErrorDetail {
   readonly errorCode?: string
   /** key providers: the provider id; ChatGPT: the subscription provider Rust named */
   readonly errorProvider?: string
-  /** epoch milliseconds: when the free allowance resets (`free-limit`, when known) */
+  /** epoch milliseconds: when the free allowance resets (`free-limit`, `free-ai`, when known) */
   readonly errorResetsAt?: number
+  /** Solar Free: why it stopped (`FreePartnerStopCode`), on errorCode `free-ai` */
+  readonly errorFreeCode?: string
 }
 
 export interface MobileAgentTransportOptions {
@@ -1193,6 +1213,13 @@ function runKeyProviderStream(
       const messages = request.messages
       const tools = request.tools
       const protocols = pc
+      if (endpoint.protocol === 'upstage-free') {
+        // as PC stream.ts: the free client sends (its token, answer codes, quota), one cap
+        await protocols.streamFreePartner(config, request.system, messages, tools, maxTokens, cb)
+        if (stopReason) callbacks.onStopReason?.(stopReason)
+        turn.finish(() => callbacks.onDone())
+        return
+      }
       await protocols.withOutputCapFallback(baseUrl, config.model, maxTokens, (cap) => {
         switch (endpoint.protocol) {
           case 'anthropic':
@@ -1265,8 +1292,12 @@ function runKeyProviderStream(
         error: message,
         errorCode,
         errorProvider: provider,
-        ...(errorCode === 'free-limit' && pcFields.errorResetsAt !== undefined
+        ...((errorCode === 'free-limit' || errorCode === 'free-ai') &&
+        pcFields.errorResetsAt !== undefined
           ? { errorResetsAt: pcFields.errorResetsAt }
+          : {}),
+        ...(errorCode === 'free-ai' && pcFields.errorFreeCode !== undefined
+          ? { errorFreeCode: pcFields.errorFreeCode }
           : {}),
       })
       turn.finish(() => callbacks.onError(message))

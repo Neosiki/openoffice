@@ -137,7 +137,7 @@ describe('SettingsScreen split into per-track sections', () => {
 
     const toggle = el.querySelector('[data-testid="settings-ai-enabled-toggle"]')
     click(toggle)
-    expect(el.querySelector('[data-testid="settings-free-ai-section"]')).toBeNull()
+    expect(el.querySelector('[data-testid="settings-free-solar"]')).toBeNull()
     expect(aiSectionHeading(el)).toBeNull()
 
     click(toggle)

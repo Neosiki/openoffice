@@ -80,6 +80,8 @@ export const ja = {
   homeHelpNew010Ai: 'AI アシスタント（最初はオフ）：API キーか無料の接続で使えます。',
   homeHelpNew010Mobile:
     'ファイルの共有と受け取り、HWP のリーディングビュー、はじめのガイド、ストレージの管理、読んでいる間に画面を消さない設定。',
+  homeHelpNew105SolarFree:
+    'Solar Free：ログインも API キーもなしで、1 日 100 回まで会話できる無料の AI です。AI をオンにしてから、設定の AI か文書の AI 画面で始めます。',
   homeHelpNew105Word:
     'Word：保存する前に表示モードへ戻っても、編集した内容がページに表示されます。',
   homeHelpNew105Epub:

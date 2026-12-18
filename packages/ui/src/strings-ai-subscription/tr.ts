@@ -215,10 +215,10 @@ export const tr = {
   errSolarDailyReset:
     'Bugünkü ücretsiz sohbetler bitti. {time} itibarıyla yeniden kullanabilirsiniz.',
   errSolarNetworkDaily:
-    'Bu ağın bugünkü ücretsiz kullanımı bitti. Kore saatiyle gece yarısı sıfırlanır.',
+    'Bu ağın bugünkü ücretsiz kullanımı bitti. Başka bir ağ kullanın veya Kore saatiyle gece yarısından sonra yeniden deneyin.',
   errSolarMonth: 'Bu ayın Solar Free kotası bitti. Gelecek ay yeniden kullanabilirsiniz.',
   errSolarShared:
-    'Birden fazla ağdan kullanıldığı için ücretsiz kullanım bugün sınırlandı. Yarın yeniden kullanabilirsiniz.',
+    'Bugün birden fazla ağdan kullanıldığı için ücretsiz kullanım bu ağda sınırlandı. Bugün daha önce kullandığınız ağlarda çalışmaya devam eder.',
   errSolarTooNew: 'Ücretsiz kullanım bir süre sınırlandı. Birkaç saat sonra yeniden deneyin.',
   errSolarRevoked:
     "Ücretsiz kullanım izni geri alındı. Ayarlar → Yapay Zekâ bölümünden Solar Free'yi yeniden açın.",
@@ -296,6 +296,8 @@ export const tr = {
   freeSolarDataAgreedOn: '{date} tarihinde onaylandı',
   freeSolarDataWithdrawn:
     'Bundan sonra hiçbir şey saklanmaz. Saklanan özgün veriler 5 gün sonra silinir.',
+  freeSolarMinAge:
+    'Solar Free yalnızca 14 yaş ve üzeri içindir. 14 yaşından küçükler için yasal temsilcinin onayı gerekir.',
   freeSolarTermsName: 'Upstage Hizmet Koşulları',
   freeSolarTermsPress: '[{button}] düğmesine basarak {terms}nı kabul etmiş sayılırsınız.',
   // every language but Korean carries the English text until then

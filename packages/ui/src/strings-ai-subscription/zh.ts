@@ -188,9 +188,10 @@ export const zh = {
     '开启后，对话内容和本次安装的免费使用令牌会发送到 Solar Free 服务。服务根据连接地址判断国家和网络。如不作可选同意，不会保存对话内容。',
   errSolarDaily: '今日免费对话已用完，将于韩国时间零点重置。',
   errSolarDailyReset: '今日免费对话已用完，{time} 起可再次使用。',
-  errSolarNetworkDaily: '此网络今日的免费用量已用完，将于韩国时间零点重置。',
+  errSolarNetworkDaily: '此网络今日的免费用量已用完。请换用其他网络，或在韩国时间零点后重试。',
   errSolarMonth: '本月Solar Free 额度已用完，下个月可再次使用。',
-  errSolarShared: '今天在多个网络中使用，免费使用受到限制。明天可再次使用。',
+  errSolarShared:
+    '今天在多个网络中使用，此网络的免费使用受到限制。在今天用过的网络中仍可继续使用。',
   errSolarTooNew: '免费使用暂时受限，请几小时后再试。',
   errSolarRevoked: '免费使用权限已被撤销。请在 设置 → AI 中重新开启Solar Free。',
   errSolarRegion: '目前无法在海外新开始使用Solar Free，请稍后再试。',
@@ -258,6 +259,7 @@ export const zh = {
   freeSolarDataNoDrive: '同意开启期间，不会将 Google 云端硬盘文件发送给 Solar Free。',
   freeSolarDataAgreedOn: '已于{date}同意',
   freeSolarDataWithdrawn: '从现在起不再保存。已保存的原始数据将在5天后删除。',
+  freeSolarMinAge: 'Solar Free 仅限年满 14 周岁的用户使用。未满 14 周岁需要法定代理人同意。',
   freeSolarTermsName: 'Upstage 服务条款',
   freeSolarTermsPress: '按下 [{button}] 即视为同意{terms}。',
   // every language but Korean carries the English text until then

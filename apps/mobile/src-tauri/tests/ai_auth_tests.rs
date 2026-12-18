@@ -195,6 +195,90 @@ fn sealed_vault_hides_keys_and_enforces_openrouter_free_only_vs_byok() {
         .unwrap();
     assert_eq!(byok.model_by_provider["openrouter"], "anthropic/claude-sonnet-5");
 
+    // The free-only switch keeps the key. On: a paid model is dropped and refused again.
+    let on = store
+        .set_settings(
+            MobileAiSettingsPatch {
+                openrouter_free_only: Some(true),
+                ..Default::default()
+            },
+            false,
+        )
+        .unwrap();
+    assert!(on.configured_providers["openrouter"].has_key);
+    assert_eq!(on.configured_providers["openrouter"].free_only, Some(true));
+    assert!(!on.model_by_provider.contains_key("openrouter"));
+    assert!(store.is_openrouter_free_only().unwrap());
+    let paid = |free_only: Option<bool>| MobileAiSettingsPatch {
+        openrouter_free_only: free_only,
+        model_patch: Some(ModelPatch {
+            provider: "openrouter".into(),
+            model: "openai/gpt-5".into(),
+        }),
+        ..Default::default()
+    };
+    assert_eq!(
+        store.set_settings(paid(None), false).unwrap_err().message_key,
+        "mobile.ai.openrouterFreeOnly"
+    );
+    // One patch that turns the guard on and names a paid model is refused whole.
+    assert!(store.set_settings(paid(Some(true)), false).is_err());
+
+    // Off: the model in use stays a free one until the person picks another.
+    let free_model = "google/gemma-3-27b-it:free";
+    store
+        .set_settings(
+            MobileAiSettingsPatch {
+                model_patch: Some(ModelPatch {
+                    provider: "openrouter".into(),
+                    model: free_model.into(),
+                }),
+                ..Default::default()
+            },
+            false,
+        )
+        .unwrap();
+    let off = store
+        .set_settings(
+            MobileAiSettingsPatch {
+                openrouter_free_only: Some(false),
+                ..Default::default()
+            },
+            false,
+        )
+        .unwrap();
+    assert!(off.configured_providers["openrouter"].has_key);
+    assert_eq!(off.model_by_provider["openrouter"], free_model);
+    assert!(store.set_settings(paid(None), false).is_ok());
+
+    // Without a key there is nothing to switch.
+    store
+        .set_settings(
+            MobileAiSettingsPatch {
+                provider_key_patch: Some(ProviderKeyPatch {
+                    provider: "openrouter".into(),
+                    api_key: None,
+                    free_only: None,
+                }),
+                ..Default::default()
+            },
+            false,
+        )
+        .unwrap();
+    assert_eq!(
+        store
+            .set_settings(
+                MobileAiSettingsPatch {
+                    openrouter_free_only: Some(false),
+                    ..Default::default()
+                },
+                false,
+            )
+            .unwrap_err()
+            .message_key,
+        "mobile.ai.missingKey"
+    );
+
     // custom / http endpoints rejected
     let custom_err = store
         .set_settings(

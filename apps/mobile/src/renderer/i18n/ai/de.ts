@@ -18,7 +18,7 @@ export const de = {
   aiFreeLimitTitle: 'Das kostenlose Kontingent für heute ist aufgebraucht',
   aiFreeLimitDesc: 'Versuche es später wieder oder verbinde in den Einstellungen eine andere KI.',
   aiFreeLimitResets: 'Ab {time} kannst du es wieder nutzen.',
-  aiFreeTierModelTitle: 'Dieses Modell ist mit der kostenlosen Verbindung nicht verfügbar',
+  aiFreeTierModelTitle: 'Dieses Modell ist im kostenlosen Tarif nicht verfügbar',
   aiFreeTierModelDesc: 'Wähle ein anderes Modell, das kostenlos nutzbar ist.',
   aiCreditsTitle: 'Nicht genug Guthaben',
   aiCreditsDesc: 'Prüfe das Guthaben im Konto deines KI-Anbieters oder wähle eine andere KI.',
@@ -59,7 +59,7 @@ export const de = {
     'Wenn eingeschaltet, erscheinen KI-Schaltflächen, die beim Bearbeiten und Zusammenfassen von Dokumenten helfen. Dafür ist eine KI-Verbindung nötig.',
   aiConsentTitle: 'KI einschalten?',
   aiConsentBody:
-    'Wenn Sie die KI etwas fragen, werden Ihre Eingaben, die Unterhaltung, Dokumentinhalte und angehängte Fotos an den in den Einstellungen verbundenen KI-Anbieter (etwa OpenAI, Anthropic, Google oder OpenRouter) oder an den von Ihnen eingetragenen Server gesendet. Solange die Internetwerkzeuge der KI eingeschaltet sind, werden Suchanfragen an Parallel und DuckDuckGo gesendet. Anbieter kostenloser Verbindungen können die empfangenen Inhalte zur Verbesserung ihrer KI verwenden. Sie können die KI jederzeit ausschalten.',
+    'Wenn Sie die KI etwas fragen, werden Ihre Eingaben, die Unterhaltung, Dokumentinhalte und angehängte Fotos an den in den Einstellungen verbundenen KI-Anbieter (etwa OpenAI, Anthropic, Upstage, Google oder OpenRouter) oder an den von Ihnen eingetragenen Server gesendet. Solange die Internetwerkzeuge der KI eingeschaltet sind, werden Suchanfragen an Parallel und DuckDuckGo gesendet. Anbieter der kostenlosen OpenRouter-Modelle und der kostenlosen Gemini-Stufe können die empfangenen Inhalte zur Verbesserung ihrer KI verwenden. Sie können die KI jederzeit ausschalten.',
   aiConsentConfirm: 'Zustimmen und einschalten',
   aiReportOpen: 'Melden',
   aiReportTitle: 'KI-Antwort melden',

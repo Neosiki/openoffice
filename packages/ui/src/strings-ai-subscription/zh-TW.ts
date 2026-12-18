@@ -191,9 +191,10 @@ export const zhTW = {
     '開啟後，對話內容和此安裝的免費使用權杖會傳送到 Solar Free 服務。服務依連線位址判斷國家與網路。若未做選擇性同意，不會儲存對話內容。',
   errSolarDaily: '今日免費對話已用完，將於韓國時間午夜重設。',
   errSolarDailyReset: '今日免費對話已用完，{time} 起可再次使用。',
-  errSolarNetworkDaily: '此網路今日的免費用量已用完，將於韓國時間午夜重設。',
+  errSolarNetworkDaily: '此網路今日的免費用量已用完。請改用其他網路，或在韓國時間午夜後再試。',
   errSolarMonth: '本月Solar Free 額度已用完，下個月可再次使用。',
-  errSolarShared: '今天在多個網路中使用，免費使用受到限制。明天可再次使用。',
+  errSolarShared:
+    '今天在多個網路中使用，此網路的免費使用受到限制。在今天用過的網路中仍可繼續使用。',
   errSolarTooNew: '免費使用暫時受限，請幾小時後再試。',
   errSolarRevoked: '免費使用權限已被撤銷。請在 設定 → AI 中重新開啟Solar Free。',
   errSolarRegion: '目前無法在海外新開始使用Solar Free，請稍後再試。',
@@ -261,6 +262,7 @@ export const zhTW = {
   freeSolarDataNoDrive: '同意開啟期間，不會將 Google 雲端硬碟檔案傳送給 Solar Free。',
   freeSolarDataAgreedOn: '已於{date}同意',
   freeSolarDataWithdrawn: '從現在起不再儲存。已儲存的原始資料將在5天後刪除。',
+  freeSolarMinAge: 'Solar Free 僅限年滿 14 歲的使用者使用。未滿 14 歲需要法定代理人同意。',
   freeSolarTermsName: 'Upstage 服務條款',
   freeSolarTermsPress: '按下 [{button}] 即視為同意{terms}。',
   // every language but Korean carries the English text until then
