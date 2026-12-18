@@ -1788,3 +1788,10 @@
 - **보이는 것.** 마지막 블록의 서식만 풀린다. `editors/flowEditing.ts`의 `runFormat`이 블록마다 `record(...)`를 불러 되돌리기 항목이 블록 수만큼 쌓인다. 여러 문단 지우기처럼 단계를 모아 `recordEdit(steps)`를 한 번 부르면 된다. `tests/hwp-flow-select-format.test.tsx`의 `it.fails('undoes a format over two blocks in one step')`가 이 상태를 붙잡고 있어, 고치면 그 시험이 알린다.
 - **왜 중요한가.** 사용자는 서식 한 번을 되돌리기 한 번으로 취소한다고 기대한다.
 - **지금 못 푸는 이유.** 알파 트랙 B의 고칠 수 있는 파일에 `flowEditing.ts`가 들지 않아, 주인 결정을 기다린다.
+
+## PPTX 저장에서 ZIP 데이터 서술자를 뺀 뒤 옛 PowerPoint에서 여는지 확인하지 못했다
+
+- **조건.** 2026-12-18 #947을 머지했다. `savePptxToFile`이 `streamFiles: false`로 저장해 ZIP 일반 목적 플래그 비트 3(데이터 서술자)을 쓰지 않는다. 이음오피스로 저장한 PPTX를 PowerPoint 2007·2010에서도 열 수 있게 하려는 고침이다.
+- **확인한 것.** 저장한 파일이 비트 3 없이 CRC·크기를 지역 머리말에 적고 엔트리 내용이 원본과 같은지는 `packages/pptx-engine/tests/save-streaming.test.ts`가 본다. 같은 옵션으로 다시 묶은 픽스처를 이 PC의 PowerPoint 2016에서 창 없이 열고 닫아 5쪽짜리 덱으로 읽히는 것도 확인했다. 메모리 사용은 늘지 않았다(JSZip 3.10.1, Node 24, Windows: 작은 덱 61.1→62.8MB, 256MiB STORE 미디어 333.2→334.4MB, 128MiB 네 개 591.5→584.6MB, 256MiB XML 376.9→377.6MB. STORE 엔트리는 원래 버퍼를 그대로 들고, DEFLATE는 압축된 조각만 모은다).
+- **왜 중요한가.** 옛 PowerPoint에서 열리지 않으면 그 사용자는 저장본을 열지 못한다. 지금 근거는 머리말 모양과 저장소 안의 선례(`packages/docx-engine/src/zip-splice.ts`의 `writeZip`, ODS 내보내기가 같은 비트를 지운다)뿐이다.
+- **지금 못 푸는 이유.** 이 PC에 PowerPoint 2007·2010이 없고, LibreOffice 설치는 `program` 폴더에 `soffice.exe`가 없어 실행되지 않는다. 원본 저장소의 같은 수정(genspark-ai/genoffice#3263)도 아직 열려 있고 리뷰가 없다.
