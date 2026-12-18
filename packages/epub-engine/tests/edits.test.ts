@@ -175,6 +175,12 @@ describe('merge', () => {
     expect(result.map.blocks.map((b) => b.id)).toEqual(['b1', 'b3'])
   })
 
+  it('leaves an xml:id (not just a plain id) as a span when the second block has one', () => {
+    const map = open(chapter('<p id="a">One</p><p xml:id="b" class="x">Two</p>'))
+    const result = edit(map, { op: 'merge', blockId: 'b1', with: 'next' })
+    expect(body(result.map.source)).toBe('<p id="a">One<span xml:id="b"></span>Two</p>')
+  })
+
   it('merges with the previous block, writing the first block end tag', () => {
     const map = open(chapter('<h2>Head</h2> <p>tail</p>'))
     const result = edit(map, { op: 'merge', blockId: 'b2', with: 'previous' })
@@ -245,6 +251,13 @@ describe('delete', () => {
     const map = open(chapter('<p>a</p><img src="i.png" alt=""/><p id="t">b</p>'))
     expect(body(edit(map, { op: 'delete', blockId: 'b2' }).map.source)).toBe(
       '<p>a<span id="t"></span></p><img src="i.png" alt=""/>',
+    )
+  })
+
+  it('leaves an xml:id (not just a plain id) as an empty span', () => {
+    const map = open(chapter('<p>a</p><p xml:id="t">b</p>'))
+    expect(body(edit(map, { op: 'delete', blockId: 'b2' }).map.source)).toBe(
+      '<p>a<span xml:id="t"></span></p>',
     )
   })
 

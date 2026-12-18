@@ -85,7 +85,7 @@ function closeTag(source: string, el: XmlElement): string {
 
 /** `<span id="…"></span>` carrying the block's id attribute as written, or '' without one. */
 function idAnchor(source: string, el: XmlElement): string {
-  const m = /\s(id\s*=\s*(?:"[^"]*"|'[^']*'))/.exec(openTag(source, el))
+  const m = /\s((?:xml:)?id\s*=\s*(?:"[^"]*"|'[^']*'))/.exec(openTag(source, el))
   return m ? `<span ${m[1]}></span>` : ''
 }
 
