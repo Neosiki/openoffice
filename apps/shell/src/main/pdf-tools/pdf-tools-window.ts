@@ -698,6 +698,7 @@ async function renderThumbsHandler(
         page: t.page,
         widthPt: t.widthPt,
         heightPt: t.heightPt,
+        rotation: t.rotation,
         thumb: thumbUrl(t),
       })),
     }

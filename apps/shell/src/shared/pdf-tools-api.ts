@@ -413,7 +413,14 @@ export interface PdfMixStatusEvent {
 export interface PdfRenderThumbsResultOk {
   ok: true
   pageCount: number
-  thumbs: { page: number; widthPt: number; heightPt: number; thumb: string }[]
+  thumbs: {
+    page: number
+    widthPt: number
+    heightPt: number
+    /** 0, 90, 180 or 270: how the page is turned; the size above is already turned */
+    rotation: number
+    thumb: string
+  }[]
 }
 
 export type PdfRenderThumbsResult =

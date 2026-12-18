@@ -184,6 +184,8 @@ export interface RenderThumbsJobValue {
     page: number
     widthPt: number
     heightPt: number
+    /** 0, 90, 180 or 270: the turned size above already includes it */
+    rotation: number
     width: number
     height: number
     bgra: Uint8Array
