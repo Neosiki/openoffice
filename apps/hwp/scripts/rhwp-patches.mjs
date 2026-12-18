@@ -85,6 +85,23 @@
  *   drag end asks studio-plugin/hancom-keys.mjs (hancomRowDragUpdates) first, and the drag may
  *   go below the next line.
  *
+ * studio-hancom-column-drag
+ *   A vertical table border dragged with the mouse stopped only 0.7 mm from the next one, so a
+ *   cell could get thinner than its own margins and its letters ran into the next cell. Hangul
+ *   keeps the cell's left and right margins and 1 mm. The drag's bounds go through
+ *   studio-plugin/hancom-keys.mjs (hancomColumnDragBounds), as the size keys' plans do.
+ *
+ * studio-typing-undo-step
+ *   Undo took back typing in pieces: the studio joined a letter to the step before it only within
+ *   300 ms of the step's first letter, so even one word came apart. A letter now joins the step
+ *   when it comes within 600 ms of the last one.
+ *
+ * studio-steady-composition
+ *   While a Hangul syllable is composed it is already in the document and drawn on the page, and
+ *   the studio laid a box over it with the letter written again at 85% of the line's height,
+ *   blinking twice a second: the letter kept shrinking and growing. The box now only inverts the
+ *   letter on the page, without writing it again and without blinking.
+ *
  * studio-hancom-block-format-dialogs
  *   On a cell block the studio's 글자 모양 (Alt+L) wanted a text selection and did
  *   nothing, and its 문단 모양 (Alt+T) formatted the caret's paragraph alone. Hangul
@@ -2278,6 +2295,68 @@ const PATCHES = {
           '      return;',
           '    }',
           "  } else if (state.edge.type === 'col' && inCellSel && range) {",
+        ].join('\n'),
+      },
+    ],
+  },
+  'studio-hancom-column-drag': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-table\.ts$/,
+    edits: [
+      {
+        find: "import { showToast } from '@/ui/toast';",
+        replace:
+          "import { showToast } from '@/ui/toast';\n" +
+          `import { hancomColumnDragBounds } from '${HANCOM_KEYS_MODULE}';`,
+      },
+      {
+        find: '  const resizeBounds = computeResizePositionBounds(this, edge, pageBboxes);',
+        replace: [
+          '  const resizeBounds = hancomColumnDragBounds(',
+          '    this, edge, affectedCellIndices, borderOriginalPos,',
+          '    computeResizePositionBounds(this, edge, pageBboxes),',
+          '  );',
+        ].join('\n'),
+      },
+    ],
+  },
+  'studio-typing-undo-step': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]command\.ts$/,
+    edits: [
+      {
+        find: '    // 300ms 이내\n    if (other.timestamp - this.timestamp > 300) return null;',
+        replace: [
+          '    // ieum: within 600 ms of the last letter (the joined step carries its time)',
+          '    if (other.timestamp - this.timestamp > 600) return null;',
+        ].join('\n'),
+      },
+      {
+        find: '      this.position, this.text + other.text, this.timestamp, this.charFormat,',
+        replace: '      this.position, this.text + other.text, other.timestamp, this.charFormat,',
+      },
+    ],
+  },
+  'studio-steady-composition': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]caret-renderer\.ts$/,
+    edits: [
+      {
+        find: "      'position:absolute;background:#000;color:#fff;pointer-events:none;z-index:10;display:none;' +",
+        replace: [
+          '      // ieum: a white box in difference mode turns the letter on the page white on black',
+          "      'position:absolute;background:#fff;mix-blend-mode:difference;pointer-events:none;z-index:10;display:none;' +",
+        ].join('\n'),
+      },
+      {
+        find: '    this.compEl.textContent = text;',
+        replace: "    this.compEl.textContent = ''; // ieum: the page already shows the letter",
+      },
+      {
+        find: '    this.visible = true;\n    const target = this.isCompMode ? this.compEl : this.caretEl;\n',
+        replace: [
+          '    this.visible = true;',
+          '    const target = this.isCompMode ? this.compEl : this.caretEl;',
+          '    // ieum: the composition box stays steady, only the caret blinks',
+          "    if (this.isCompMode) { target.style.opacity = '1'; return; }",
+          '',
         ].join('\n'),
       },
     ],
@@ -4751,6 +4830,9 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-hancom-cell-props-block',
   'studio-hancom-block-format-dialogs',
   'studio-hancom-row-drag',
+  'studio-hancom-column-drag',
+  'studio-typing-undo-step',
+  'studio-steady-composition',
   'studio-table-props-menu-label',
   'studio-memo-command',
   'studio-memo-context-menu',
