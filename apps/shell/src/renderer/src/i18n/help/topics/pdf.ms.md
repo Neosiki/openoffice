@@ -68,7 +68,7 @@ Alat lukis yang disediakan: **dakwat, segi empat, elips, garis lurus, anak panah
 - **Tandatangan imej**: letakkan gambar sebagai tanda tangan.
 - Tandatangan yang telah disimpan boleh digunakan semula.
 - **Tandatangan sertifikat** (tab Anotasi): tandatangani dengan sertifikat daripada storan sistem atau fail .p12/.pfx; pilihan tunjukkan tandatangan pada halaman, dan pilihan bersertifikatkan dokumen daripada perubahan kemudian.
-- Menandatangani sentiasa menulis **fail baharu** (kemas kini bertambah — tandatangan terdahulu kekal sah) dan membuka salinan bertandatangan di tempatnya. Simpan dahulu: tandatangan meliputi fail seperti tersimpan pada cakera.
+- Menandatangani sentiasa menulis **fail baharu** (kemas kini bertambah — tandatangan terdahulu kekal sah) dan membuka salinan bertandatangan di tempatnya. Simpan dahulu: tandatangan meliputi fail seperti tersimpan pada cakera. Mengubah PDF yang ditandatangani lalu menyimpannya menjadikan tandatangannya tidak sah. Anda ditanya sebelum itu berlaku, dan simpanan automatik tidak menyentuh fail itu. Gunakan **Simpan Sebagai** untuk mengekalkan fail yang ditandatangani.
 - Sepanduk di atas dokumen menyenaraikan tandatangan sedia ada; **Lihat tandatangan** menunjukkan kesahihan, liputan dan rantaian sertifikat setiap satu. Pembatalan (CRL/OCSP) tidak disemak.
 
 ## Operasi halaman (Halaman)
