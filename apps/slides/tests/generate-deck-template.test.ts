@@ -281,7 +281,7 @@ describe('a built-in template is selected (6.2)', () => {
       return deck.skill.buildContext?.() ?? ''
     }
     const context = await contextFor(builtin.id)
-    expect(context).toContain('do not swap it for addTable')
+    expect(context).toContain('do not swap the table for addTable')
     for (const line of builtin.styleSheet.match(/^(?:Colors|Fonts):.*$/gm)!)
       expect(context).toContain(line)
     const plain = listSlideTemplates().find((t) => !t.pageGuide)!

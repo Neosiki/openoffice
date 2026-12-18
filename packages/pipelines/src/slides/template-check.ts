@@ -9,7 +9,13 @@
  */
 import { HeuristicMetrics } from '@genoffice/pptx-render'
 import { auditDeck } from './audit-deck'
-import { buildPagePptx, parsePageSpec, SAMPLE_MAX_ELEMENTS, type PageSpec } from './page-spec'
+import {
+  buildPagePptx,
+  elementParagraphs,
+  parsePageSpec,
+  SAMPLE_MAX_ELEMENTS,
+  type PageSpec,
+} from './page-spec'
 import { pageColors, pageEffects, pageText } from './stage-check'
 import {
   SLIDE_TEMPLATE_EFFECTS,
@@ -425,9 +431,8 @@ export async function validateSlideTemplate(
       // The builder writes a run color as six digits, so alpha on text is lost:
       // a numeral meant to be faint would land fully opaque. Fills and strokes keep alpha.
       for (const [i, el] of spec.elements.entries()) {
-        if (el.type === 'image') continue
         const translucent = new Set<string>()
-        for (const p of el.paragraphs ?? []) {
+        for (const p of elementParagraphs(el)) {
           for (const r of p.runs) if (r.color && !HEX6.test(r.color)) translucent.add(r.color)
         }
         for (const color of translucent) {
@@ -441,8 +446,7 @@ export async function validateSlideTemplate(
       if (fontsValid) {
         const used = new Set<string>()
         for (const el of spec.elements) {
-          if (el.type === 'image') continue
-          for (const p of el.paragraphs ?? []) {
+          for (const p of elementParagraphs(el)) {
             for (const r of p.runs) if (r.text.trim()) used.add(r.font ?? '')
           }
         }

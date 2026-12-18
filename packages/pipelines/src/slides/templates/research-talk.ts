@@ -48,7 +48,7 @@ Page types:
 - points_with_photo: the same points; photo [820, 200, 388, 341]; caption [820, 553, 388, 28] 14pt gray. Only with a supplied photo.
 - columns: equal columns 40 apart. 2: x 72, 660, w 548. 3: x 72, 464, 856, w 352. 4: x 72, 366, 660, 954, w 254. Heading [x, 248, w, 48] 24pt bold ink; an ordered step has its number in navy and one space before it. Text [x, 308, w, 192] 24pt ink (20pt for 4 columns). A 1x252 gray line at 25% opacity in the middle of each gap, from y 248. The text adds to its heading instead of repeating it. No dots.
 - labeled_rows: 3-4 equal rows between y 184 and y 616. Label [72, row y, 220, row h] 24pt bold ink; sentence [312, row y, 896, row h] 24pt ink; both valign middle. A 1136x1 gray line at 25% opacity between rows. No dots.
-- table_with_takeaway: header band [72, 184, 1136, 60] navy, body rows below it 80 high (64 for 4-5 rows, 52 for more), alternating white and the light band, a 1136x1 gray line at 25% opacity under the last row. First column 420 wide, the rest equal; each cell is its own text box as high as its row, inset 20 from the column edge, 20pt, valign middle; header bold white. Only the column that carries the result is bold navy. Caption 14 below the table, 14pt gray: "Table 1. ..." in the deck's language. Takeaway sentence 60 below the table, 24pt ink, one key word bold navy, drawn only from the figures shown.
+- table_with_takeaway: one table element at [72, 184, 1136]: header row 60 high, body rows 80 high (64 for 4-5 rows, 52 for more); first column 420 wide, the rest equal; padX 20; 20pt ink, left-aligned, valign middle; header fill navy with bold white text; bandFill the light band; rule gray at 25% opacity, 0.75pt, where bottom. Only the column that carries the result is bold navy. Caption 14 below the table, 14pt gray: "Table 1. ..." in the deck's language. Takeaway sentence 60 below the table, 24pt ink, one key word bold navy, drawn only from the figures shown.
 - bar_comparison: rows 72 apart from y 208. Label [72, y, 240, 40] 20pt ink, valign middle; bar at x 332, y+4, 32 high, up to 720 wide, in proportion to the value from zero; the value 12 right of the bar, 20pt bold, valign middle. Result bars navy, baseline bars gray at 40% opacity. A takeaway sentence below, as under the table.
 - conclusion_points: key_points with 3 points at 24pt; no oversized sentence.
 - references_list: one box [72, 200, 1136, 430], 20pt ink, one paragraph per source, spaceAfterPt 10, journal and book titles italic.
@@ -157,37 +157,49 @@ function body(copy: Copy): PageSpec {
   }
 }
 
-const COLUMNS = [
-  [72, 420],
-  [492, 358],
-  [850, 358],
-] as const
 const TABLE_Y = 184
 const HEADER_H = 60
 const ROW_H = 80
 
 /** table_with_takeaway */
 function table(copy: Copy): PageSpec {
-  const bottom = TABLE_Y + HEADER_H + (copy.table.length - 1) * ROW_H
+  const rowHeights = copy.table.map((_, i) => (i === 0 ? HEADER_H : ROW_H))
+  const height = rowHeights.reduce((sum, h) => sum + h, 0)
+  const bottom = TABLE_Y + height
   return {
     background: WHITE,
     elements: [
       ...frame(copy.tableTitle, '5'),
-      block('rect', [72, TABLE_Y, 1136, HEADER_H], NAVY),
-      block('rect', [72, TABLE_Y + HEADER_H + ROW_H, 1136, ROW_H], BAND),
-      block('rect', [72, bottom, 1136, 1], `${GRAY}40`),
-      ...copy.table.flatMap((row, i) =>
-        row.map((cell, c) => {
-          const y = i === 0 ? TABLE_Y : TABLE_Y + HEADER_H + (i - 1) * ROW_H
-          const [x, w] = COLUMNS[c]!
-          return text([cell], [x + 20, y, w - 40, i === 0 ? HEADER_H : ROW_H], {
-            sizePt: 20,
-            valign: 'middle',
-            ...(i === 0 ? { bold: true, color: WHITE } : {}),
-            ...(i > 0 && c === 2 ? { bold: true, color: NAVY } : {}),
-          })
-        }),
-      ),
+      {
+        type: 'table',
+        x: 72,
+        y: TABLE_Y,
+        w: 1136,
+        h: height,
+        colWidths: [420, 358, 358],
+        rowHeights,
+        headerRow: true,
+        rule: { color: `${GRAY}40`, widthPt: 0.75, where: 'bottom' },
+        padX: 20,
+        rows: copy.table.map((row, i) =>
+          row.map((text, c) => {
+            const look =
+              i === 0
+                ? { bold: true, color: WHITE }
+                : c === 2
+                  ? { bold: true, color: NAVY }
+                  : { color: INK }
+            const fill = i === 0 ? NAVY : i % 2 === 0 ? BAND : undefined
+            return {
+              paragraphs: [
+                { lineSpacingPct: 125, runs: [{ text, sizePt: 20, font: FONT, ...look }] },
+              ],
+              ...(fill ? { fill } : {}),
+              valign: 'middle' as const,
+            }
+          }),
+        ),
+      },
       text([copy.caption], [72, bottom + 14, 1136, 28], { sizePt: 14, color: GRAY }),
       text([copy.takeaway], [72, bottom + 60, 1136, 48], { sizePt: 24 }),
     ],

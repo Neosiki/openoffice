@@ -1277,7 +1277,7 @@ function handEditNote(template: SlideTemplate): string {
   return (
     `\n- The generated pages sit on exact boxes. When you edit them yourself, fix only a factual error or what the user asks for, keep every element's box, size and color, and add no line breaks to balance lines.\n` +
     `- A headline that states the page's claim and the one takeaway line under a table belong to this design; keep them as long as they only restate the user's facts.\n` +
-    `- Keep a table drawn from text boxes; do not swap it for addTable on your own. When the user asks for an editable table, give its cells the look of the one it replaces. Anything you insert uses only this look. ${look}`
+    `- Tables are already native, editable tables; change a cell with setTableCell and do not swap the table for addTable, which comes in other colors. Anything you insert uses only this look. ${look}`
   )
 }
 

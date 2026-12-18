@@ -133,7 +133,7 @@ describe('coral', () => {
     expect(coral.styleSheet).toMatch(/- Wallpaper numeral: .* numeral in solid #D44A4A /)
     for (const spec of Object.values(coral.sampleCover ?? {})) {
       for (const el of spec.elements) {
-        if (el.type === 'image') continue
+        if (el.type === 'image' || el.type === 'table') continue
         for (const p of el.paragraphs ?? [])
           for (const r of p.runs) expect(r.color).toMatch(/^#[0-9A-F]{6}$/)
       }
