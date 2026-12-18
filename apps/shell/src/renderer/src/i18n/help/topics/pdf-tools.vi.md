@@ -17,7 +17,7 @@ Cửa sổ chuyên dụng cho các tác vụ PDF hằng ngày, bắt đầu từ
 | Trang trí                 | Thêm nền                                                                                                                |
 | Dọn dẹp                   | Xóa chú thích                                                                                                           |
 | Chuyển đổi                | Ảnh sang PDF, Chuyển tài liệu sang PDF, Xuất hình ảnh, Chuyển đổi PDF, Lưu thành văn bản, OCR PDF quét                  |
-| Kích thước và bảo mật     | Giảm dung lượng, Đặt mật khẩu, Gỡ mật khẩu, Sửa tệp                                                                     |
+| Kích thước và bảo mật     | Giảm dung lượng, Đặt mật khẩu, Gỡ mật khẩu, Sửa tệp, Che thông tin cá nhân                                              |
 | Trong trình chỉnh sửa PDF | Hình mờ & đầu/chân trang, Cắt xén trang, Sửa, ký, che                                                                   |
 
 Các thẻ trong nhóm **Trong trình chỉnh sửa PDF** mở tệp PDF đã chọn trong một thẻ chỉnh sửa. Hãy chọn lệnh tương ứng trên thanh công cụ tại đó.
@@ -35,6 +35,17 @@ Các thẻ trong nhóm **Trong trình chỉnh sửa PDF** mở tệp PDF đã ch
 - **Xóa trang trống** chỉ gợi ý các trang ứng viên. Chỉ những trang bạn đánh dấu mới bị xóa, và trang có dù chỉ một ký tự sẽ không bao giờ bị gợi ý.
 - **Xóa chú thích** giữ nguyên ô biểu mẫu và chỉ xóa liên kết khi bạn đánh dấu. Nội dung chú thích đã xóa không còn trong tệp mới.
 - **Tách PDF** hỗ trợ tách theo phạm vi tùy chỉnh (có thể gộp thành một tệp), số trang, dấu trang hoặc dung lượng tối đa, kèm tùy chọn đặt tên và thư mục con.
+
+## Tìm và che thông tin cá nhân
+
+**Che thông tin cá nhân** tìm thông tin cá nhân trong PDF có lớp văn bản, cho bạn xem từng chỗ rồi ghi ra PDF đã bỏ thông tin cá nhân và tệp văn bản dùng tên thay thế. Công cụ chỉ chạy trên máy này, không dùng AI và không dùng mạng.
+
+- Chọn loại cần tìm và mức khớp. Chỉ tìm thấy văn bản viết giống hệt, nên những tên xuất hiện không kèm nhãn, chẳng hạn ở đầu trang, hãy đưa vào **Tên cần che** trước.
+- **Tìm** đi qua từng trang của từng tệp. Tệp không đọc được sẽ ở lại trạng thái lỗi và các tệp khác tiếp tục.
+- Bảng kiểm tra hiện trang, loại, giá trị và ghi chú. Tên và địa chỉ được đánh dấu **Cần kiểm tra**. **Xem giá trị** mở từng giá trị, còn **Toàn bộ giá trị này** chọn hoặc bỏ chọn mọi chỗ có giá trị đó.
+- Không có gì bị che tự động: chỉ những gì còn được chọn mới bị xóa. **Đánh dấu thêm** cho phép kéo một hình chữ nhật quanh chỗ mà tìm kiếm bỏ sót.
+- PDF đã che không thể hoàn tác, và tệp văn bản thay mỗi giá trị bằng một dấu như `{{성명1}}`. Bảng đối chiếu chỉ nằm trong bộ nhớ cho đến khi bạn nhấn **Lưu bảng đối chiếu** và không bao giờ được ghi cạnh kết quả.
+- Thông tin tài liệu, dấu trang và tệp đính kèm cũng được làm sạch, và kết quả được kiểm trước khi lưu. Trang chỉ là hình ảnh thì không tìm được, và công cụ nói rõ điều đó thay vì cho rằng kết quả đã sạch.
 
 ## Thử dùng khi
 

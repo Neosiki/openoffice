@@ -17,7 +17,7 @@ Okno do codziennych zadań z plikami PDF, ułożone według czynności. Wynik je
 | Ozdabianie               | Dodaj tło                                                                                                                                        |
 | Porządkowanie            | Usuń adnotacje                                                                                                                                   |
 | Konwertuj                | Obrazy do PDF, Dokumenty na PDF, Eksportuj obrazy, Konwertuj PDF, Zapisz jako tekst, OCR skanu PDF                                               |
-| Rozmiar i bezpieczeństwo | Zmniejsz rozmiar, Dodaj hasło, Usuń hasło, Napraw plik                                                                                           |
+| Rozmiar i bezpieczeństwo | Zmniejsz rozmiar, Dodaj hasło, Usuń hasło, Napraw plik, Zaczernij dane osobowe                                                                   |
 | W edytorze PDF           | Znak wodny i nagłówek/stopka, Przytnij strony, Edycja, podpis, zaczernienie                                                                      |
 
 Karty w grupie **W edytorze PDF** otwierają wybrany plik PDF w karcie edytora. Tam wybierz odpowiednie polecenie ze wstążki.
@@ -35,6 +35,17 @@ Karty w grupie **W edytorze PDF** otwierają wybrany plik PDF w karcie edytora. 
 - **Usuń puste strony** wskazuje jedynie propozycje. Usuwane są tylko zaznaczone strony, a strona z choćby jednym znakiem nigdy nie trafia na listę.
 - **Usuń adnotacje** zachowuje pola formularza, a linki usuwa tylko po zaznaczeniu. Treść usuniętych adnotacji nie zostaje w nowym pliku.
 - **Podziel PDF** dzieli według zakresów (z opcją scalenia), liczby stron, zakładek lub maksymalnego rozmiaru pliku, z wyborem nazewnictwa i podfolderu.
+
+## Znajdowanie i zaczernianie danych osobowych
+
+**Zaczernij dane osobowe** znajduje dane osobowe w plikach PDF z warstwą tekstową, pozwala przejrzeć każde znalezisko, a potem zapisuje zaczerniony PDF i plik tekstowy z pseudonimami. Pracuje tylko na tym komputerze i nie używa AI ani sieci.
+
+- Wybierz rodzaje do wyszukania i poziom zgodności. Znajdowany jest tylko tekst zapisany dokładnie tak samo, więc nazwiska występujące bez etykiety, np. w nagłówku strony, wpisz najpierw w **Nazwiska do zaczernienia**.
+- **Szukaj** przechodzi każdą stronę każdego pliku. Plik, którego nie da się odczytać, zostaje jako nieudany, a pozostałe są dalej przetwarzane.
+- Tabela przeglądu pokazuje stronę, rodzaj, wartość i uwagę. Imiona, nazwiska i adresy są oznaczone jako **Do sprawdzenia**. **Pokaż wartość** pokazuje jedną wartość, a **Cała ta wartość** zaznacza lub odznacza każde miejsce jej wystąpienia.
+- Nic nie jest zaczerniane samo: usuwane jest tylko to, co zostanie zaznaczone. **Zaznacz więcej** pozwala przeciągnąć prostokąt na tym, co pominęło wyszukiwanie.
+- Zaczernionego PDF nie można cofnąć, a plik tekstowy zamienia każdą wartość na znacznik, np. `{{성명1}}`. Tabela powiązań pozostaje w pamięci, dopóki nie naciśniesz **Zapisz tabelę**, i nigdy nie jest zapisywana obok wyników.
+- Informacje o dokumencie, zakładki i załączniki też są czyszczone, a wynik jest sprawdzany przed zapisem. Strony, która jest tylko obrazem, nie da się przeszukać i narzędzie mówi o tym, zamiast nazywać wynik czystym.
 
 ## Wypróbuj, gdy
 

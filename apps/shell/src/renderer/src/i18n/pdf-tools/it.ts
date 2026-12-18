@@ -358,4 +358,91 @@ export const it = {
   errEmptyOrganize: 'Mantieni almeno una pagina prima di salvare.',
   rejectUnsupportedDoc:
     '{name}: questo formato di file non è supportato per la conversione in PDF.',
+  toolPiiMask: 'Oscurare i dati personali',
+  descPiiMask:
+    'Trova i dati personali nei PDF e rimuove solo ciò che approvi, senza IA e senza rete',
+  piiFindKinds: 'Cosa cercare',
+  piiKindRrn: 'Numero di identificazione nazionale (RRN)',
+  piiKindPhone: 'Telefono (cellulare e fisso)',
+  piiKindEmail: 'Email',
+  piiKindCard: 'Numero di carta',
+  piiKindAccount: 'Numero di conto',
+  piiKindBizno: 'Numero di registrazione dell’impresa',
+  piiKindName: 'Nome',
+  piiKindAddress: 'Indirizzo',
+  piiKindOtherId: 'Altri numeri di identificazione',
+  piiKindClassNo: 'Anno, classe e numero',
+  piiLevelLabel: 'Livello di corrispondenza',
+  piiLevelStandard: 'Standard',
+  piiLevelStrict: 'Rigoroso',
+  piiRosterLabel: 'Nomi da oscurare',
+  piiRosterHint: 'Un nome per riga. Un nome che non è in questo elenco non viene trovato.',
+  piiRosterImport: 'Carica da file',
+  piiLimitNote:
+    'Viene trovato solo il testo scritto esattamente allo stesso modo. Controlla ogni risultato prima di creare i file.',
+  piiFind: 'Cerca',
+  piiFinding: 'Ricerca dei dati personali… file {fileDone}/{fileTotal} · pagina {done}/{total}',
+  piiCancelFind: 'Interrompi la ricerca',
+  piiFoundSummary: '{count} punti su {pages} pagine',
+  piiPageNoText: 'La pagina {n} è solo un’immagine, non vi è stato trovato nulla',
+  piiNoCandidates:
+    'Nessun candidato trovato. La pagina può essere già oscurata o contenere solo un’immagine: non prendere lo zero come prova che il documento sia pulito.',
+  piiColumnPage: 'Pagina',
+  piiColumnKind: 'Tipo',
+  piiColumnValue: 'Valore',
+  piiColumnNote: 'Nota',
+  piiNeedCheck: 'Da controllare',
+  piiPickAllThisValue: 'Tutto questo valore',
+  piiShowValue: 'Mostra valore',
+  piiOccurrences: 'Stesso valore in {n} punti',
+  piiSelectFileAll: 'Seleziona tutto in questo file',
+  piiSelectFileNone: 'Deseleziona tutto in questo file',
+  piiSelectAllFiles: 'Seleziona tutto in tutti i file',
+  piiSelectNoneFiles: 'Deseleziona tutto in tutti i file',
+  piiSelectAllFilesConfirm:
+    'Così si selezionano tutti i candidati di tutti i file, compresi quelli contrassegnati da controllare. Continuare?',
+  piiReviewHint:
+    'Viene oscurato solo ciò che resta selezionato. Per aggiungere un punto sfuggito alla ricerca, trascina un rettangolo sulla pagina con «Segna altro».',
+  piiAddRegion: 'Segna altro',
+  piiOutRedacted: 'PDF senza i dati personali',
+  piiOutRedactedDesc: 'Una copia con i dati personali coperti in modo definitivo',
+  piiOutPseudonym: 'Testo con pseudonimi',
+  piiOutPseudonymDesc:
+    'Un file TXT in cui ogni valore diventa un segno come {{성명1}}. I valori originali sono solo nella tabella di corrispondenza',
+  piiRun: 'Crea i file',
+  piiRunProgress: 'Creazione dei file… file {fileDone}/{fileTotal} · pagina {done}/{total}',
+  piiCancelRun: 'Interrompi la creazione',
+  piiResultLine: '{name}: {redacted} punti rimossi · {pseudonym} punti nel testo',
+  piiFileFailed: '{name}: non creato — {reason}',
+  piiResidualRemoved:
+    'È stato rimosso anche il testo rimasto nelle informazioni del documento ({info}), nei segnalibri ({outlines}) e negli allegati ({attachments})',
+  piiErrHasForm:
+    'Un PDF con campi modulo non può essere oscurato qui. Rimuovi prima i campi del modulo.',
+  piiErrEncrypted: '{name}: questo PDF è protetto da password. Rimuovi prima la password.',
+  piiErrScanned:
+    '{n} pagine erano solo immagini e non sono state cercate. Questo strumento non può oscurare documenti scansionati.',
+  piiErrRegionCap:
+    'Hai selezionato {n} punti, più dei {max} che un file accetta in una volta. Dividi l’intervallo di pagine.',
+  piiErrBlocked:
+    'Un punto da oscurare tocca un’immagine condivisa o un campo modulo, quindi questo file non è stato creato. Oscuralo a mano nell’editor.',
+  piiErrVerify:
+    'Un testo rimosso compare ancora nel risultato, quindi non è stato salvato. Il file originale è invariato.',
+  piiErrMoved:
+    '{name}: il file è cambiato dopo la ricerca, quindi non è stato creato. Cerca di nuovo e poi crea i file.',
+  piiMappingWarn:
+    'Chi ha questo file può riportare gli pseudonimi ai valori originali. Non tenerlo accanto ai risultati.',
+  piiMappingSave: 'Salva tabella',
+  piiMappingDontSave: 'Non salvare',
+  piiUnmaskTitle: 'Riportare gli pseudonimi',
+  piiUnmaskHint:
+    'Aggiungi il testo con pseudonimi e la tabella di corrispondenza. I valori che la tabella conosce vengono ripristinati.',
+  piiUnknownCount: '{n} segni non erano nella tabella e sono rimasti com’erano',
+  piiFilePages: '{n} pagine',
+  piiFileCandidates: '{n} candidati',
+  piiStatusFinding: 'Ricerca in corso…',
+  piiStatusHasItems: 'Con candidati',
+  piiStatusRejected: 'Rifiutato',
+  piiStatusFailed: 'Non riuscito',
+  piiAddMoreFiles: 'Aggiungi altri file',
+  piiNewJob: 'Nuova attività',
 } satisfies Record<keyof typeof zh, string>

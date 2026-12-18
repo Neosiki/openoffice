@@ -17,7 +17,7 @@ Una ventana para las tareas habituales con PDF, empezando por lo que quiere hace
 | Decorar                | Añadir un fondo                                                                                                                                     |
 | Limpiar                | Quitar anotaciones                                                                                                                                  |
 | Convertir              | Imágenes a PDF, Documentos a PDF, Exportar imágenes, Convertir PDF, Guardar como texto, OCR de PDF escaneado                                        |
-| Tamaño y seguridad     | Reducir tamaño, Añadir contraseña, Quitar contraseña, Reparar archivo                                                                               |
+| Tamaño y seguridad     | Reducir tamaño, Añadir contraseña, Quitar contraseña, Reparar archivo, Censurar datos personales                                                    |
 | En el editor de PDF    | Marca de agua y encabezado/pie, Recortar páginas, Editar, firmar, censurar                                                                          |
 
 Las tarjetas de **En el editor de PDF** abren el PDF elegido en una pestaña del editor. Elija allí el comando en la cinta.
@@ -35,6 +35,17 @@ Las tarjetas de **En el editor de PDF** abren el PDF elegido en una pestaña del
 - **Quitar páginas en blanco** solo propone candidatas. Únicamente se eliminan las páginas marcadas, y cualquier página con al menos un carácter nunca aparece como candidata.
 - **Quitar anotaciones** conserva los campos de formulario y solo borra los enlaces si los marca. El contenido de las anotaciones borradas no queda en el archivo nuevo.
 - **Dividir PDF** permite separar por rangos personalizados (con opción de combinar), cantidad de páginas, marcadores o tamaño máximo, con formato de nombre y subcarpeta.
+
+## Buscar y censurar datos personales
+
+**Censurar datos personales** busca datos personales en los PDF que tienen capa de texto, le deja revisar cada hallazgo y después escribe un PDF censurado y un archivo de texto con seudónimos. Trabaja solo en este PC y no usa IA ni red.
+
+- Elija los tipos que buscar y el nivel de coincidencia. Solo se encuentra el texto escrito exactamente igual, así que ponga primero en **Nombres que censurar** los nombres que salen sin etiqueta, como en el encabezado de una página.
+- **Buscar** recorre cada página de cada archivo. Un archivo que no se puede leer queda como fallido y los demás siguen.
+- La tabla de revisión muestra la página, el tipo, el valor y una nota. Los nombres y las direcciones aparecen como **Requiere revisión**. **Ver valor** enseña un valor y **Todo este valor** marca o desmarca todos los lugares donde aparece.
+- Nada se censura solo: únicamente se quita lo que quede marcado. **Marcar más** permite arrastrar un rectángulo sobre lo que la búsqueda no vio.
+- El PDF censurado no se puede deshacer, y el archivo de texto cambia cada valor por una marca como `{{성명1}}`. La tabla de correspondencia se queda en memoria salvo que pulse **Guardar tabla**, y nunca se escribe junto a los resultados.
+- También se limpian la información del documento, los marcadores y los adjuntos, y el resultado se comprueba antes de guardarse. Una página que solo es una imagen no se puede buscar, y la herramienta lo dice en lugar de afirmar que el resultado está limpio.
 
 ## Pruébelo para
 
