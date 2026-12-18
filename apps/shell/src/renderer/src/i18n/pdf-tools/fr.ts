@@ -364,4 +364,92 @@ export const fr = {
   errEmptyOrganize: 'Conservez au moins une page avant d’enregistrer.',
   rejectUnsupportedDoc:
     '{name} : ce format de fichier n’est pas pris en charge pour la conversion en PDF.',
+  toolPiiMask: 'Caviarder les données personnelles',
+  descPiiMask:
+    'Trouve les données personnelles dans les PDF et ne supprime que ce que vous validez, sans IA ni réseau',
+  piiFindKinds: 'À rechercher',
+  piiKindRrn: 'Numéro d’identité national (RRN)',
+  piiKindPhone: 'Téléphone (mobile et fixe)',
+  piiKindEmail: 'Adresse e-mail',
+  piiKindCard: 'Numéro de carte',
+  piiKindAccount: 'Numéro de compte',
+  piiKindBizno: 'Numéro d’immatriculation d’entreprise',
+  piiKindName: 'Nom',
+  piiKindAddress: 'Adresse',
+  piiKindOtherId: 'Autres numéros d’identification',
+  piiKindClassNo: 'Niveau, classe et numéro',
+  piiLevelLabel: 'Niveau de correspondance',
+  piiLevelStandard: 'Standard',
+  piiLevelStrict: 'Strict',
+  piiRosterLabel: 'Noms à caviarder',
+  piiRosterHint: 'Un nom par ligne. Un nom absent de cette liste n’est pas trouvé.',
+  piiRosterImport: 'Importer depuis un fichier',
+  piiLimitNote:
+    'Seul le texte écrit exactement de la même façon est trouvé. Vérifiez chaque résultat avant de créer les fichiers.',
+  piiFind: 'Rechercher',
+  piiFinding:
+    'Recherche des données personnelles… fichier {fileDone}/{fileTotal} · page {done}/{total}',
+  piiCancelFind: 'Arrêter la recherche',
+  piiFoundSummary: '{count} endroits sur {pages} pages',
+  piiPageNoText: 'La page {n} n’est qu’une image, rien n’y a été trouvé',
+  piiNoCandidates:
+    'Aucun candidat trouvé. Une page peut déjà être caviardée ou n’être qu’une image : ne prenez pas zéro comme preuve que le document est propre.',
+  piiColumnPage: 'Page',
+  piiColumnKind: 'Type',
+  piiColumnValue: 'Valeur',
+  piiColumnNote: 'Remarque',
+  piiNeedCheck: 'À vérifier',
+  piiPickAllThisValue: 'Tout pour cette valeur',
+  piiShowValue: 'Afficher la valeur',
+  piiOccurrences: 'Même valeur à {n} endroits',
+  piiSelectFileAll: 'Tout cocher dans ce fichier',
+  piiSelectFileNone: 'Tout décocher dans ce fichier',
+  piiSelectAllFiles: 'Tout cocher dans tous les fichiers',
+  piiSelectNoneFiles: 'Tout décocher dans tous les fichiers',
+  piiSelectAllFilesConfirm:
+    'Cela coche tous les candidats de tous les fichiers, y compris ceux marqués à vérifier. Continuer ?',
+  piiReviewHint:
+    'Seul ce qui reste coché est caviardé. Pour ajouter un endroit oublié, tracez un rectangle sur la page avec « Marquer davantage ».',
+  piiAddRegion: 'Marquer davantage',
+  piiOutRedacted: 'PDF sans les données personnelles',
+  piiOutRedactedDesc: 'Une copie où les données personnelles sont définitivement masquées',
+  piiOutPseudonym: 'Texte avec pseudonymes',
+  piiOutPseudonymDesc:
+    'Un fichier TXT où chaque valeur devient une marque comme {{성명1}}. Les valeurs d’origine ne sont que dans la table de correspondance',
+  piiRun: 'Créer les fichiers',
+  piiRunProgress: 'Création des fichiers… fichier {fileDone}/{fileTotal} · page {done}/{total}',
+  piiCancelRun: 'Arrêter la création',
+  piiResultLine: '{name} : {redacted} endroits supprimés · {pseudonym} endroits dans le texte',
+  piiFileFailed: '{name} : non créé — {reason}',
+  piiResidualRemoved:
+    'Le texte restant dans les informations du document ({info}), les signets ({outlines}) et les pièces jointes ({attachments}) a aussi été supprimé',
+  piiErrHasForm:
+    'Un PDF avec des champs de formulaire ne peut pas être caviardé ici. Retirez d’abord les champs de formulaire.',
+  piiErrEncrypted: '{name} : ce PDF a un mot de passe. Retirez d’abord le mot de passe.',
+  piiErrScanned:
+    '{n} pages n’étaient que des images et n’ont pas été analysées. Cet outil ne peut pas caviarder un document numérisé.',
+  piiErrRegionCap:
+    'Vous avez coché {n} endroits, plus que les {max} qu’un fichier peut traiter d’un coup. Réduisez la plage de pages.',
+  piiErrBlocked:
+    'Un endroit à caviarder touche une image partagée ou un champ de formulaire : ce fichier n’a pas été créé. Caviardez-le à la main dans l’éditeur.',
+  piiErrVerify:
+    'Un texte supprimé apparaît encore dans le résultat : rien n’a été enregistré. Le fichier d’origine est inchangé.',
+  piiErrMoved:
+    '{name} : le fichier a changé après la recherche, il n’a pas été créé. Relancez la recherche puis créez les fichiers.',
+  piiMappingWarn:
+    'Quiconque a ce fichier peut rétablir les valeurs d’origine à partir des pseudonymes. Ne le gardez pas à côté des résultats.',
+  piiMappingSave: 'Enregistrer la table',
+  piiMappingDontSave: 'Ne pas enregistrer',
+  piiUnmaskTitle: 'Rétablir les pseudonymes',
+  piiUnmaskHint:
+    'Ajoutez le texte avec pseudonymes et la table de correspondance. Les valeurs connues de la table sont rétablies.',
+  piiUnknownCount: '{n} marques absentes de la table ont été laissées telles quelles',
+  piiFilePages: '{n} pages',
+  piiFileCandidates: '{n} candidats',
+  piiStatusFinding: 'Recherche…',
+  piiStatusHasItems: 'A des candidats',
+  piiStatusRejected: 'Refusé',
+  piiStatusFailed: 'Échec',
+  piiAddMoreFiles: 'Ajouter des fichiers',
+  piiNewJob: 'Nouvelle tâche',
 } satisfies Record<keyof typeof zh, string>

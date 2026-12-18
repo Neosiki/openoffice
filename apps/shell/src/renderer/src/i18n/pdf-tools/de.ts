@@ -363,4 +363,93 @@ export const de = {
   errEmptyOrganize: 'Behalten Sie mindestens eine Seite vor dem Speichern.',
   rejectUnsupportedDoc:
     '{name}: Dieses Dateiformat wird für die PDF-Konvertierung nicht unterstützt.',
+  toolPiiMask: 'Personenbezogene Daten schwärzen',
+  descPiiMask:
+    'Findet personenbezogene Daten in PDFs und entfernt nur das, was Sie freigeben – ohne KI und ohne Netzwerk',
+  piiFindKinds: 'Was gesucht wird',
+  piiKindRrn: 'Nationale Identitätsnummer (RRN)',
+  piiKindPhone: 'Telefon (Mobil und Festnetz)',
+  piiKindEmail: 'E-Mail-Adresse',
+  piiKindCard: 'Kartennummer',
+  piiKindAccount: 'Kontonummer',
+  piiKindBizno: 'Handelsregisternummer',
+  piiKindName: 'Name',
+  piiKindAddress: 'Adresse',
+  piiKindOtherId: 'Andere Identifikationsnummern',
+  piiKindClassNo: 'Jahrgang, Klasse und Nummer',
+  piiLevelLabel: 'Übereinstimmung',
+  piiLevelStandard: 'Standard',
+  piiLevelStrict: 'Streng',
+  piiRosterLabel: 'Zu schwärzende Namen',
+  piiRosterHint:
+    'Ein Name pro Zeile. Ein Name, der nicht in dieser Liste steht, wird nicht gefunden.',
+  piiRosterImport: 'Aus Datei laden',
+  piiLimitNote:
+    'Nur Text, der genau gleich geschrieben ist, wird gefunden. Sehen Sie sich jede Fundstelle an, bevor Sie die Dateien erstellen.',
+  piiFind: 'Suchen',
+  piiFinding:
+    'Personenbezogene Daten werden gesucht… Datei {fileDone}/{fileTotal} · Seite {done}/{total}',
+  piiCancelFind: 'Suche abbrechen',
+  piiFoundSummary: '{count} Fundstellen auf {pages} Seiten',
+  piiPageNoText: 'Seite {n} ist nur ein Bild, dort wurde nichts gefunden',
+  piiNoCandidates:
+    'Keine Kandidaten gefunden. Eine Seite kann bereits geschwärzt sein oder nur ein Bild enthalten; nehmen Sie null nicht als Beweis, dass das Dokument sauber ist.',
+  piiColumnPage: 'Seite',
+  piiColumnKind: 'Art',
+  piiColumnValue: 'Wert',
+  piiColumnNote: 'Hinweis',
+  piiNeedCheck: 'Zu prüfen',
+  piiPickAllThisValue: 'Dieser Wert komplett',
+  piiShowValue: 'Wert zeigen',
+  piiOccurrences: 'Gleicher Wert an {n} Stellen',
+  piiSelectFileAll: 'Alles in dieser Datei markieren',
+  piiSelectFileNone: 'Alles in dieser Datei abwählen',
+  piiSelectAllFiles: 'Alles in allen Dateien markieren',
+  piiSelectNoneFiles: 'Alles in allen Dateien abwählen',
+  piiSelectAllFilesConfirm:
+    'Damit wird jeder Kandidat in jeder Datei markiert, auch die als zu prüfen gekennzeichneten. Fortfahren?',
+  piiReviewHint:
+    'Nur was markiert bleibt, wird geschwärzt. Um eine übersehene Stelle zu ergänzen, ziehen Sie mit „Mehr markieren“ ein Rechteck auf der Seite.',
+  piiAddRegion: 'Mehr markieren',
+  piiOutRedacted: 'PDF ohne personenbezogene Daten',
+  piiOutRedactedDesc: 'Eine Kopie, in der die personenbezogenen Daten endgültig geschwärzt sind',
+  piiOutPseudonym: 'Text mit Pseudonymen',
+  piiOutPseudonymDesc:
+    'Eine TXT-Datei, in der jeder Wert zu einer Marke wie {{성명1}} wird. Die Originalwerte stehen nur in der Zuordnungstabelle',
+  piiRun: 'Dateien erstellen',
+  piiRunProgress: 'Dateien werden erstellt… Datei {fileDone}/{fileTotal} · Seite {done}/{total}',
+  piiCancelRun: 'Erstellen abbrechen',
+  piiResultLine: '{name}: {redacted} Stellen entfernt · {pseudonym} Stellen im Text',
+  piiFileFailed: '{name}: nicht erstellt — {reason}',
+  piiResidualRemoved:
+    'Auch Text in Dokumentinformationen ({info}), Lesezeichen ({outlines}) und Anhängen ({attachments}) wurde entfernt',
+  piiErrHasForm:
+    'Ein PDF mit Formularfeldern kann hier nicht geschwärzt werden. Entfernen Sie zuerst die Formularfelder.',
+  piiErrEncrypted: '{name}: Dieses PDF ist passwortgeschützt. Entfernen Sie zuerst das Passwort.',
+  piiErrScanned:
+    '{n} Seiten waren nur Bilder und wurden nicht durchsucht. Gescannte Dokumente lassen sich mit diesem Werkzeug nicht schwärzen.',
+  piiErrRegionCap:
+    'Sie haben {n} Stellen markiert, mehr als die {max}, die eine Datei auf einmal aufnimmt. Teilen Sie den Seitenbereich auf.',
+  piiErrBlocked:
+    'Eine zu schwärzende Stelle berührt ein gemeinsames Bild oder ein Formularfeld, daher wurde diese Datei nicht erstellt. Schwärzen Sie sie im Editor von Hand.',
+  piiErrVerify:
+    'Entfernter Text erscheint noch im Ergebnis, daher wurde nichts gespeichert. Die Originaldatei ist unverändert.',
+  piiErrMoved:
+    '{name}: Die Datei hat sich nach der Suche geändert, daher wurde sie nicht erstellt. Suchen Sie erneut und erstellen Sie dann die Dateien.',
+  piiMappingWarn:
+    'Wer diese Datei hat, kann die Pseudonyme in die Originalwerte zurückverwandeln. Bewahren Sie sie nicht neben den Ergebnissen auf.',
+  piiMappingSave: 'Zuordnungstabelle speichern',
+  piiMappingDontSave: 'Nicht speichern',
+  piiUnmaskTitle: 'Pseudonyme zurückwandeln',
+  piiUnmaskHint:
+    'Fügen Sie den Text mit Pseudonymen und die Zuordnungstabelle hinzu. Werte, die die Tabelle kennt, werden zurückgesetzt.',
+  piiUnknownCount: '{n} Marken standen nicht in der Tabelle und blieben stehen',
+  piiFilePages: '{n} Seiten',
+  piiFileCandidates: '{n} Kandidaten',
+  piiStatusFinding: 'Wird gesucht…',
+  piiStatusHasItems: 'Hat Kandidaten',
+  piiStatusRejected: 'Abgelehnt',
+  piiStatusFailed: 'Fehlgeschlagen',
+  piiAddMoreFiles: 'Weitere Dateien hinzufügen',
+  piiNewJob: 'Neue Aufgabe',
 } satisfies Record<keyof typeof zh, string>

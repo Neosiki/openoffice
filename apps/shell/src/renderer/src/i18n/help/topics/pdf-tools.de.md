@@ -17,7 +17,7 @@ Ein eigenes Fenster für alltägliche PDF-Aufgaben, geordnet nach dem Ziel. Das 
 | Gestalten            | Hintergrund hinzufügen                                                                                                                                                     |
 | Bereinigen           | Anmerkungen entfernen                                                                                                                                                      |
 | Umwandeln            | Bilder zu PDF, Dokumente zu PDF, Bilder exportieren, PDF umwandeln, Als Text speichern, Scan-PDF OCR                                                                       |
-| Größe und Sicherheit | Verkleinern, Passwort hinzufügen, Passwort entfernen, Datei reparieren                                                                                                     |
+| Größe und Sicherheit | Verkleinern, Passwort hinzufügen, Passwort entfernen, Datei reparieren, Personenbezogene Daten schwärzen                                                                   |
 | Im PDF-Editor        | Wasserzeichen & Kopf-/Fußzeile, Seiten zuschneiden, Bearbeiten, signieren, schwärzen                                                                                       |
 
 Die Karten unter **Im PDF-Editor** öffnen das gewählte PDF in einem Editor-Tab. Wählen Sie dort den Befehl im Menüband.
@@ -35,6 +35,17 @@ Die Karten unter **Im PDF-Editor** öffnen das gewählte PDF in einem Editor-Tab
 - **Leere Seiten entfernen** schlägt leere Seiten nur vor. Entfernt werden ausschließlich die markierten Seiten; Seiten mit auch nur einem Zeichen werden nie vorgeschlagen.
 - **Anmerkungen entfernen** behält Formularfelder bei und entfernt Links nur auf ausdrückliche Auswahl. Der Inhalt entfernter Kommentare verbleibt nicht in der neuen Datei.
 - **PDF aufteilen** teilt nach eigenen Bereichen (optional zusammengeführt), Seitenanzahl, Lesezeichen oder maximaler Dateigröße – inklusive Benennung und Unterordner.
+
+## Personenbezogene Daten finden und schwärzen
+
+**Personenbezogene Daten schwärzen** findet persönliche Daten in PDFs mit Textebene, lässt Sie jede Fundstelle prüfen und erstellt dann ein geschwärztes PDF und eine Textdatei mit Pseudonymen. Es arbeitet nur auf diesem PC und nutzt weder KI noch Netzwerk.
+
+- Wählen Sie die gesuchten Arten und die Übereinstimmung. Nur Text mit genau derselben Schreibweise wird gefunden; Namen ohne Beschriftung, etwa in einer Kopfzeile, gehören deshalb zuerst in **Zu schwärzende Namen**.
+- **Suchen** geht jede Seite jeder Datei durch. Eine Datei, die nicht gelesen werden kann, bleibt als fehlgeschlagen stehen, die anderen laufen weiter.
+- Die Prüftabelle zeigt Seite, Art, Wert und Hinweis. Namen und Adressen sind als **Zu prüfen** gekennzeichnet. **Wert zeigen** zeigt einen Wert, **Dieser Wert komplett** markiert oder entfernt jede Stelle mit diesem Wert.
+- Nichts wird von selbst geschwärzt: nur was markiert bleibt, wird entfernt. Mit **Mehr markieren** ziehen Sie ein Rechteck über alles, was die Suche übersehen hat.
+- Das geschwärzte PDF lässt sich nicht zurücknehmen, und die Textdatei ersetzt jeden Wert durch eine Marke wie `{{성명1}}`. Die Zuordnungstabelle bleibt im Arbeitsspeicher, bis Sie **Zuordnungstabelle speichern** drücken, und wird nie neben den Ergebnissen angelegt.
+- Dokumentinformationen, Lesezeichen und Anhänge werden ebenfalls bereinigt, und das Ergebnis wird vor dem Speichern geprüft. Eine Seite, die nur ein Bild ist, lässt sich nicht durchsuchen; das Werkzeug sagt das, statt das Ergebnis für sauber zu erklären.
 
 ## Anwendungsbeispiele
 

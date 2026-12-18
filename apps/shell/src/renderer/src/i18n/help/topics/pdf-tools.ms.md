@@ -17,7 +17,7 @@ Tetingkap khas untuk tugasan PDF harian, bermula daripada tugas yang ingin dilak
 | Hias                 | Tambah latar                                                                                                                                           |
 | Kemas                | Buang anotasi                                                                                                                                          |
 | Tukar                | Imej ke PDF, Dokumen ke PDF, Eksport imej, Tukar PDF, Simpan sebagai teks, OCR PDF imbasan                                                             |
-| Saiz dan keselamatan | Kecilkan saiz, Tambah kata laluan, Buang kata laluan, Baiki fail                                                                                       |
+| Saiz dan keselamatan | Kecilkan saiz, Tambah kata laluan, Buang kata laluan, Baiki fail, Redaksi data peribadi                                                                |
 | Dalam editor PDF     | Tera air & pengepala/pengaki, Pangkas halaman, Edit, tandatangan, tapis                                                                                |
 
 Kad dalam **Dalam editor PDF** membuka PDF yang dipilih dalam tab editor. Pilih perintahnya daripada reben di situ.
@@ -35,6 +35,17 @@ Kad dalam **Dalam editor PDF** membuka PDF yang dipilih dalam tab editor. Pilih 
 - **Buang halaman kosong** hanya menunjukkan calon. Hanya halaman yang anda tanda akan dibuang, dan halaman yang mempunyai walau satu aksara tidak akan dicadangkan.
 - **Buang anotasi** mengekalkan medan borang dan membuang pautan hanya apabila ditanda. Kandungan anotasi yang dibuang tidak kekal dalam fail baharu.
 - **Pisahkan PDF** menyokong pemisahan mengikut julat tersuai (boleh digabungkan), bilangan halaman, penanda buku, atau saiz maksimum dengan pilihan penamaan dan subfolder.
+
+## Mencari dan meredaksi data peribadi
+
+**Redaksi data peribadi** mencari data peribadi dalam PDF yang ada lapisan teks, membenarkan anda menyemak setiap penemuan, kemudian menulis PDF tanpa data peribadi dan fail teks dengan nama samaran. Ia berjalan pada komputer ini sahaja dan tidak menggunakan AI mahupun rangkaian.
+
+- Pilih jenis yang dicari dan tahap padanan. Hanya teks yang ditulis betul-betul sama akan ditemui, jadi masukkan dahulu nama yang muncul tanpa label, contohnya pada kepala halaman, ke **Nama untuk diredaksi**.
+- **Cari** menelusuri setiap halaman dalam setiap fail. Fail yang tidak dapat dibaca kekal sebagai gagal dan fail lain diteruskan.
+- Jadual semakan memaparkan halaman, jenis, nilai dan catatan. Nama dan alamat ditanda **Perlu disemak**. **Lihat nilai** menunjukkan satu nilai, dan **Seluruh nilai ini** memilih atau membatalkan semua tempat nilai itu muncul.
+- Tiada apa diredaksi dengan sendirinya: hanya yang kekal dipilih akan dibuang. **Tanda lagi** membolehkan anda menyeret segi empat di sekeliling apa yang terlepas daripada carian.
+- PDF yang sudah diredaksi tidak boleh dikembalikan, dan fail teks menggantikan setiap nilai dengan tanda seperti `{{성명1}}`. Jadual padanan disimpan dalam ingatan sehingga anda menekan **Simpan jadual** dan tidak pernah ditulis di sebelah hasil.
+- Maklumat dokumen, penanda buku dan lampiran turut dibersihkan, dan hasilnya diperiksa sebelum disimpan. Halaman yang hanya gambar tidak boleh dicari, dan alat ini menyatakannya daripada menyebut hasilnya bersih.
 
 ## Cuba untuk
 
