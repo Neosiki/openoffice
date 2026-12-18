@@ -26,6 +26,7 @@ import {
 } from '../src/renderer/home/pdfToolsLink'
 import { resetHomePrefsForTest } from '../src/renderer/home/prefsStore'
 import { MobileLocaleProvider } from '../src/renderer/i18n'
+import { closeDocSearch, openDocSearch } from '../src/renderer/search'
 import { BackStackProvider } from '../src/renderer/shell/backStack'
 import { createEntry } from './helpers/homeEntry'
 
@@ -302,6 +303,23 @@ describe('new documents behind [+]', () => {
     testIds('home-create-').filter(
       (id) => id !== 'home-create-sheet' && !id.startsWith('home-create-open'),
     )
+
+  it('takes the home out of reach while the search screen is over it', async () => {
+    for (const width of [390, 900]) {
+      setWidth(width)
+      const fake = fakeHost()
+      await renderHome({ host: fake.host })
+      const opener = byTestId('home-search-btn')!
+      expect(opener.closest('[inert]')).toBeNull()
+      act(() => openDocSearch({ kind: 'allFolders' }))
+      expect(byTestId('doc-search-screen')!.closest('[inert]')).toBeNull()
+      expect(opener.closest('[inert]')).not.toBeNull()
+      expect(byTestId('home-tab-recent')!.closest('[inert]')).not.toBeNull()
+      act(() => closeDocSearch())
+      expect(document.body.querySelector('[inert]')).toBeNull()
+      unmountAll()
+    }
+  })
 
   it('keeps one way in: no card row on the home, new documents and Open file in the create sheet', async () => {
     const fake = fakeHost()

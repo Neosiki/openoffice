@@ -31,6 +31,7 @@ import android.view.View
 import android.view.WindowManager
 import android.webkit.MimeTypeMap
 import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -227,12 +228,35 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
         }
         applySystemBarInsets()
         installDarkModeObserver(webView)
+        interceptSystemBack(webView)
         inputAccessMonitor.start(webView)
         captureIncomingIntent(activity.intent, notifyWebView = false)
         // The page may not exist yet on the first push; repeat while it loads.
         for (delay in longArrayOf(0, 150, 400, 1500, 3000)) {
             webView.postDelayed({ announcePendingDocument(webView) }, delay)
         }
+    }
+
+    /**
+     * System Back goes to the page's own layers first (src/renderer/shell/backStack.tsx). Tauri
+     * and wry only ask the web view's history, which skips entries made without a touch, so Back
+     * could close the app over a document with changes not saved. With no layer open they decide
+     * as before.
+     */
+    private fun interceptSystemBack(webView: WebView) {
+        val owner = activity as? AppCompatActivity ?: return
+        val callback = object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                webView.evaluateJavascript(SYSTEM_BACK_SCRIPT) { taken ->
+                    if (taken == "true") return@evaluateJavascript
+                    isEnabled = false
+                    owner.onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            }
+        }
+        // Posted: the callback added last is asked first, and theirs are added while this loads.
+        webView.post { owner.onBackPressedDispatcher.addCallback(owner, callback) }
     }
 
     /**
@@ -674,7 +698,7 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
         val args = invoke.parseArgs(CreateSaveArgs::class.java)
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = args.mime.ifBlank { "application/octet-stream" }
+            type = saveMime(args.suggestedName, args.mime)
             putExtra(Intent.EXTRA_TITLE, args.suggestedName)
             addFlags(
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or
@@ -1827,6 +1851,23 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /**
+     * The type to create `name` with. A folder that has the name already adds " (1)" before the
+     * ending only when the system can match type and ending; with a type it does not know
+     * ("application/haansofthwpx") it takes the whole name for the stem and makes
+     * "name.hwpx (1)", which no app opens. An ending it does not know counts as
+     * application/octet-stream, so that is the type to ask with.
+     */
+    private fun saveMime(name: String, asked: String): String {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        if (ext.isEmpty()) return asked.ifBlank { "application/octet-stream" }
+        val types = MimeTypeMap.getSingleton()
+        val known = types.getMimeTypeFromExtension(ext)
+        val matches = asked.isNotBlank() &&
+            (asked == known || types.getExtensionFromMimeType(asked) == ext)
+        return if (matches) asked else known ?: "application/octet-stream"
+    }
+
     private fun guessMime(name: String): String {
         val ext = name.substringAfterLast('.', "").lowercase()
         if (ext.isEmpty()) return "application/octet-stream"
@@ -1945,6 +1986,10 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
 
     private companion object {
         const val LOG_TAG = "IeumFilePlugin"
+
+        /** Answers true when a layer of the page took the Back (SYSTEM_BACK in backStack.tsx). */
+        const val SYSTEM_BACK_SCRIPT =
+            "!!(window.__ieumSystemBack && window.__ieumSystemBack())"
 
         /** Received files go to `<cache>/ieum-tmp/home/incoming/<batchId>/` (T6 temp area). */
         const val INCOMING_DIR = "ieum-tmp/home/incoming"
