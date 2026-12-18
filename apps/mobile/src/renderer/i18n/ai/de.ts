@@ -59,7 +59,7 @@ export const de = {
     'Wenn eingeschaltet, erscheinen KI-Schaltflächen, die beim Bearbeiten und Zusammenfassen von Dokumenten helfen. Dafür ist eine KI-Verbindung nötig.',
   aiConsentTitle: 'KI einschalten?',
   aiConsentBody:
-    'Wenn Sie die KI etwas fragen, werden Ihre Eingaben, die Unterhaltung, Dokumentinhalte und angehängte Fotos an den in den Einstellungen verbundenen KI-Anbieter (etwa OpenAI, Anthropic, Google oder OpenRouter) oder an den von Ihnen eingetragenen Server gesendet. Solange die Internetwerkzeuge der KI eingeschaltet sind, werden Suchanfragen an Parallel und DuckDuckGo gesendet. Anbieter kostenloser Verbindungen können die empfangenen Inhalte zur Verbesserung ihrer KI verwenden. Sie können die KI jederzeit ausschalten.',
+    'Wenn Sie die KI etwas fragen, werden Ihre Eingaben, die Unterhaltung, Dokumentinhalte und angehängte Fotos an den in den Einstellungen verbundenen KI-Anbieter (etwa OpenAI, Anthropic, Upstage, Google oder OpenRouter) oder an den von Ihnen eingetragenen Server gesendet. Solange die Internetwerkzeuge der KI eingeschaltet sind, werden Suchanfragen an Parallel und DuckDuckGo gesendet. Anbieter kostenloser Verbindungen können die empfangenen Inhalte zur Verbesserung ihrer KI verwenden. Sie können die KI jederzeit ausschalten.',
   aiConsentConfirm: 'Zustimmen und einschalten',
   aiReportOpen: 'Melden',
   aiReportTitle: 'KI-Antwort melden',

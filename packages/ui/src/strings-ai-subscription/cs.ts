@@ -213,10 +213,10 @@ export const cs = {
   errSolarDaily: 'Dnešní konverzace zdarma jsou vyčerpány. Obnoví se o půlnoci korejského času.',
   errSolarDailyReset: 'Dnešní konverzace zdarma jsou vyčerpány. Znovu je můžete použít od {time}.',
   errSolarNetworkDaily:
-    'Bezplatné použití této sítě je pro dnešek vyčerpáno. Obnoví se o půlnoci korejského času.',
+    'Bezplatné použití této sítě je pro dnešek vyčerpáno. Použijte jinou síť, nebo to zkuste znovu po půlnoci korejského času.',
   errSolarMonth: 'Měsíční limit Solar Free je vyčerpán. Znovu ho můžete použít příští měsíc.',
   errSolarShared:
-    'Dnes je bezplatné použití omezeno, protože probíhalo z více sítí. Zítra bude opět dostupné.',
+    'Bezplatné použití je v této síti omezeno, protože dnes probíhalo z více sítí. V sítích, které jste dnes už použili, funguje dál.',
   errSolarTooNew: 'Bezplatné použití je na chvíli omezeno. Zkuste to znovu za několik hodin.',
   errSolarRevoked:
     'Oprávnění k bezplatnému použití bylo odebráno. Znovu zapněte Solar Free v Nastavení → AI.',

@@ -12,6 +12,10 @@
  *   (`freePartnerOn`, `freePartnerDataConsent`), as PC keeps them in its
  *   settings file. This module reads them from each settings snapshot.
  *
+ * The phone app has a service address of its own (`FREE_PARTNER_MOBILE_BASE_URL`):
+ * its tokens and limits are apart from PC's. A stop that is about the network
+ * ends when the webview says the connection changed (`networkChanged`).
+ *
  * Rules kept from PC: nothing is sent before the person presses to turn it on;
  * nothing at all while AI is off on the phone; turning it on saves the switch
  * (and selects it) only once a token was had; turning it off moves the
@@ -25,6 +29,7 @@ import {
 } from '../../../../../packages/ai-provider/src/free-partner/client'
 import { PowExpiredError } from '../../../../../packages/ai-provider/src/free-partner/pow-challenge'
 import {
+  FREE_PARTNER_MOBILE_BASE_URL,
   FREE_PARTNER_OFF_STATUS,
   UPSTAGE_PRIVACY_URL,
   UPSTAGE_TERMS_URL,
@@ -103,6 +108,22 @@ function wireOf(stored: StoredFreePartnerDataConsent): MobileFreePartnerDataCons
 }
 
 /**
+ * Tells `changed` when the device's connection changes: back online, or
+ * another kind of network where the webview reports it (Android; iOS has only
+ * `online`). Answers the unsubscribe.
+ */
+function watchNetwork(changed: () => void): () => void {
+  if (typeof window === 'undefined') return () => undefined
+  const connection = (navigator as Navigator & { connection?: EventTarget }).connection
+  window.addEventListener('online', changed)
+  connection?.addEventListener?.('change', changed)
+  return () => {
+    window.removeEventListener('online', changed)
+    connection?.removeEventListener?.('change', changed)
+  }
+}
+
+/**
  * Makes the app's free client for this host (once per client) and registers it
  * as the process's client, which the transport's Solar Free turns use. Answers
  * the unbind; a later bind with another client replaces it.
@@ -116,6 +137,7 @@ export function bindMobileFreeSolar(host: MobileFreeSolarHost): () => void {
   const store = createMobileFreeSolarTokenStore(host.client)
   const free = new FreePartnerClient({
     store,
+    baseUrl: FREE_PARTNER_MOBILE_BASE_URL,
     solvePow: async (challenge) => {
       try {
         return await solveMobileFreeSolarPow(host.client, challenge)
@@ -142,9 +164,11 @@ export function bindMobileFreeSolar(host: MobileFreeSolarHost): () => void {
   bindMobileAiRelay(host.client)
   const mine: Runtime = { host, free, listeners, synced: null, enabling: null }
   runtime = mine
+  const unwatch = watchNetwork(() => free.networkChanged())
   return () => {
-    if (runtime !== mine) return
-    mine.enabling?.abort()
+    unwatch()
+    if (runtime?.free !== free) return
+    runtime.enabling?.abort()
     runtime = null
     setFreePartnerClient(null)
   }
@@ -202,6 +226,11 @@ async function enable(): Promise<FreePartnerEnableResult> {
     bindMobileAiRelay(rt.host.client)
     const result = await rt.free.enable(attempt.signal)
     if (!result.ok) return result
+    // closed while the token was on its way: the person did not go through with it
+    if (attempt.signal.aborted) {
+      rt.free.disable()
+      return { ok: false, code: 'network', status: rt.free.status() }
+    }
     try {
       const snapshot = await save(rt, { freePartnerOn: true, selectedProvider: 'upstage-free' })
       rt.synced = {

@@ -220,11 +220,11 @@ export const es = {
   errSolarDailyReset:
     'Se agotaron las conversaciones gratis de hoy. Podrá usarlo de nuevo a las {time}.',
   errSolarNetworkDaily:
-    'Se agotó el uso gratuito de esta red por hoy. Se restablece a medianoche, hora de Corea.',
+    'Se agotó el uso gratuito de esta red por hoy. Use otra red o inténtelo de nuevo después de medianoche, hora de Corea.',
   errSolarMonth:
     'Se agotó la cuota de Solar Free de este mes. Podrá usarlo de nuevo el mes que viene.',
   errSolarShared:
-    'Hoy el uso gratuito está limitado porque se usó desde varias redes. Podrá usarlo mañana.',
+    'El uso gratuito está limitado en esta red porque hoy se usó desde varias redes. Sigue funcionando en las redes que ya usó hoy.',
   errSolarTooNew: 'El uso gratuito está limitado por un tiempo. Inténtelo de nuevo en unas horas.',
   errSolarRevoked:
     'Se retiró el permiso de uso gratuito. Vuelva a activar Solar Free en Configuración → IA.',

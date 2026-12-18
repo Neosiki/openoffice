@@ -16,6 +16,7 @@ import type {
 import { AiConfirmSheet } from '../../ai/AiConfirmSheet'
 import { AiResultsRows } from '../../ai/AiResultsRows'
 import { AiToolsCard } from '../../ai/AiToolsCard'
+import { FreeSolarCard } from '../../ai/FreeSolarParts'
 import {
   CustomServerRow,
   EMPTY_CUSTOM_DRAFT,
@@ -298,6 +299,13 @@ export function AiSection({
         <div className="mobile-inline-alert" role="alert">
           {keyError}
         </div>
+      )}
+
+      {aiSlot?.client && (
+        <FreeSolarCard
+          inUse={aiSettings.selectedProvider === 'upstage-free'}
+          onUse={() => onSelectProvider('upstage-free')}
+        />
       )}
 
       {aiSettings.chatgptVisible && (

@@ -32,6 +32,23 @@ describe.skipIf(!existsSync(chromium.executablePath()))(
         jsx: 'automatic',
         define: { 'process.env.NODE_ENV': '"production"' },
         logLevel: 'silent',
+        plugins: [
+          {
+            // as the app's own build does (config/tracks/ai.ts): Solar Free's proof of
+            // work runs in Rust, not in PC's Node worker
+            name: 'mobile-free-partner-pow',
+            setup: (b) =>
+              b.onResolve({ filter: /^\.\/pow$/ }, (args) =>
+                /[\\/]free-partner[\\/]/.test(args.importer)
+                  ? {
+                      path: fileURLToPath(
+                        new URL('../src/renderer/ai/net/freePartnerPow.ts', import.meta.url),
+                      ),
+                    }
+                  : undefined,
+              ),
+          },
+        ],
       })
       css = bundle.outputFiles.find((f) => f.path.endsWith('.css'))!.text
       js = bundle.outputFiles.find((f) => f.path.endsWith('.js'))!.text

@@ -241,7 +241,7 @@ pub(crate) fn is_dropped_request_header(name: &str) -> bool {
 }
 
 /// Solar Free's base URL for a request on its route: the origin plus this app's path
-/// segment (`https://partner.api.upstage.ai/ieum-office`). On a test route, the path
+/// segment (`https://partner.api.upstage.ai/ieum-office-mobile`). On a test route, the path
 /// before `/v1/`. Returns the base URL and its path part.
 fn free_partner_base(url: &Url, via_test: bool) -> Option<(String, String)> {
     let base_path = if via_test {

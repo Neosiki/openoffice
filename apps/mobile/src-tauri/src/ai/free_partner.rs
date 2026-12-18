@@ -24,8 +24,9 @@ pub const FREE_PARTNER_PROVIDER: &str = "upstage-free";
 pub const FREE_PARTNER_PLACEHOLDER: &str = "__sealed__:upstage-free";
 /// The official host of the free AI service.
 pub(crate) const FREE_PARTNER_HOST: &str = "partner.api.upstage.ai";
-/// This app's path on that host (the partner id segment, with both slashes).
-pub(crate) const FREE_PARTNER_PATH_PREFIX: &str = "/ieum-office/";
+/// The phone app's path on that host (its own partner id segment, with both slashes). The
+/// desktop app has another one; a token of one does not work on the other.
+pub(crate) const FREE_PARTNER_PATH_PREFIX: &str = "/ieum-office-mobile/";
 /// The model the app sends; the service maps it to its real model.
 pub const FREE_PARTNER_MODEL: &str = "solar-free";
 

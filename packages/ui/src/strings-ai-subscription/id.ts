@@ -213,10 +213,10 @@ export const id = {
   errSolarDailyReset:
     'Percakapan gratis hari ini sudah habis. Anda bisa memakainya lagi mulai {time}.',
   errSolarNetworkDaily:
-    'Penggunaan gratis jaringan ini untuk hari ini sudah habis. Diatur ulang tengah malam waktu Korea.',
+    'Penggunaan gratis jaringan ini untuk hari ini sudah habis. Gunakan jaringan lain atau coba lagi setelah tengah malam waktu Korea.',
   errSolarMonth: 'Jatah Solar Free bulan ini sudah habis. Anda bisa memakainya lagi bulan depan.',
   errSolarShared:
-    'Penggunaan gratis dibatasi hari ini karena dipakai dari beberapa jaringan. Besok bisa dipakai lagi.',
+    'Penggunaan gratis dibatasi di jaringan ini karena hari ini dipakai dari beberapa jaringan. Di jaringan yang sudah Anda pakai hari ini, layanan tetap bisa dipakai.',
   errSolarTooNew: 'Penggunaan gratis dibatasi untuk sementara. Coba lagi beberapa jam lagi.',
   errSolarRevoked: 'Izin penggunaan gratis dicabut. Nyalakan lagi Solar Free di Pengaturan → AI.',
   errSolarRegion: 'Solar Free tidak bisa mulai dipakai dari luar Korea saat ini. Coba lagi nanti.',

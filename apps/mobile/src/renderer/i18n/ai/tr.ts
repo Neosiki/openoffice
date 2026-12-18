@@ -59,7 +59,7 @@ export const tr = {
     'Açıldığında belgeleri düzenlemeye ve özetlemeye yardım eden yapay zekâ düğmeleri görünür. Bunları kullanmak için bir yapay zekâ bağlantısı gerekir.',
   aiConsentTitle: 'Yapay zekâ açılsın mı?',
   aiConsentBody:
-    'Yapay zekâdan bir şey istediğinizde yazdıklarınız, konuşma, belge içeriği ve eklediğiniz fotoğraflar Ayarlar’da bağladığınız yapay zekâ sağlayıcısına (OpenAI, Anthropic, Google veya OpenRouter gibi) ya da girdiğiniz sunucuya gönderilir. Yapay zekâ internet araçları açıkken arama sorguları Parallel ve DuckDuckGo’ya gönderilir. Ücretsiz bağlantıların sağlayıcıları aldıklarını yapay zekâlarını geliştirmek için kullanabilir. İstediğiniz zaman kapatabilirsiniz.',
+    'Yapay zekâdan bir şey istediğinizde yazdıklarınız, konuşma, belge içeriği ve eklediğiniz fotoğraflar Ayarlar’da bağladığınız yapay zekâ sağlayıcısına (OpenAI, Anthropic, Upstage, Google veya OpenRouter gibi) ya da girdiğiniz sunucuya gönderilir. Yapay zekâ internet araçları açıkken arama sorguları Parallel ve DuckDuckGo’ya gönderilir. Ücretsiz bağlantıların sağlayıcıları aldıklarını yapay zekâlarını geliştirmek için kullanabilir. İstediğiniz zaman kapatabilirsiniz.',
   aiConsentConfirm: 'Kabul et ve aç',
   aiReportOpen: 'Bildir',
   aiReportTitle: 'Yapay zekâ yanıtını bildir',

@@ -233,14 +233,14 @@ fn token_format_matches_the_pc_rule() {
 fn token_counts_only_for_its_base_url_and_clears() {
     let f = fixture();
     let tokens = f.store.free_partner_tokens();
-    let base = "https://partner.api.upstage.ai/ieum-office";
+    let base = "https://partner.api.upstage.ai/ieum-office-mobile";
     assert!(!tokens.is_present(base).unwrap());
     tokens.write(base, TOKEN).unwrap();
     assert!(tokens.is_present(base).unwrap());
     assert_eq!(tokens.read(base).unwrap().as_deref(), Some(TOKEN));
     assert!(
         !tokens
-            .is_present("https://other.example/ieum-office")
+            .is_present("https://other.example/ieum-office-mobile")
             .unwrap()
     );
     assert!(tokens.write(base, "bad").is_err());
@@ -279,7 +279,7 @@ async fn key_store_failure_is_an_error_not_a_missing_token() {
     let relay = MobileAiRelay::new(store);
     let server = spawn_mock(200, "{}").await;
     relay.allow_test_route("upstage-free", &server.origin);
-    let base = format!("{}/ieum-office", server.origin);
+    let base = format!("{}/ieum-office-mobile", server.origin);
     tokens.write(&base, TOKEN).unwrap();
 
     *bridge.down.lock().unwrap() = true;
@@ -332,7 +332,7 @@ async fn install_answer_is_sealed_and_the_webview_gets_the_placeholder() {
     let f = fixture();
     let server = spawn_mock(200, &format!(r#"{{"token":"{TOKEN}","daily_limit":100}}"#)).await;
     f.relay.allow_test_route("upstage-free", &server.origin);
-    let base = format!("{}/ieum-office", server.origin);
+    let base = format!("{}/ieum-office-mobile", server.origin);
     let (res, events) = run(
         &f.relay,
         request(
@@ -377,7 +377,7 @@ async fn install_challenge_streams_through_unchanged() {
     let challenge = r#"{"error":{"code":"pow_required"},"challenge":{"challenge":"c","difficulty_bits":8,"expires_at":1}}"#;
     let server = spawn_mock(428, challenge).await;
     f.relay.allow_test_route("upstage-free", &server.origin);
-    let base = format!("{}/ieum-office", server.origin);
+    let base = format!("{}/ieum-office-mobile", server.origin);
     let (res, events) = run(
         &f.relay,
         request(&format!("{base}/v1/installs"), "POST", &[], Some("{}")),
@@ -403,7 +403,7 @@ async fn install_answer_without_a_valid_token_stores_nothing() {
         let f = fixture();
         let server = spawn_mock(200, answer).await;
         f.relay.allow_test_route("upstage-free", &server.origin);
-        let base = format!("{}/ieum-office", server.origin);
+        let base = format!("{}/ieum-office-mobile", server.origin);
         let (res, events) = run(
             &f.relay,
             request(&format!("{base}/v1/installs"), "POST", &[], Some("{}")),
@@ -421,7 +421,7 @@ async fn oversized_install_answer_reads_as_unavailable() {
     let filler = "x".repeat(70 * 1024);
     let server = spawn_mock(200, &format!(r#"{{"token":"{TOKEN}","pad":"{filler}"}}"#)).await;
     f.relay.allow_test_route("upstage-free", &server.origin);
-    let base = format!("{}/ieum-office", server.origin);
+    let base = format!("{}/ieum-office-mobile", server.origin);
     let (res, events) = run(
         &f.relay,
         request(&format!("{base}/v1/installs"), "POST", &[], Some("{}")),
@@ -439,7 +439,7 @@ async fn placeholder_is_swapped_for_the_sealed_token() {
     let f = fixture();
     let server = spawn_mock(200, &format!(r#"{{"echo":"{TOKEN}"}}"#)).await;
     f.relay.allow_test_route("upstage-free", &server.origin);
-    let base = format!("{}/ieum-office", server.origin);
+    let base = format!("{}/ieum-office-mobile", server.origin);
     f.store.free_partner_tokens().write(&base, TOKEN).unwrap();
     let (res, events) = run(
         &f.relay,
@@ -477,7 +477,7 @@ async fn missing_token_or_another_base_url_is_not_configured() {
     let f = fixture();
     let server = spawn_mock(200, "{}").await;
     f.relay.allow_test_route("upstage-free", &server.origin);
-    let base = format!("{}/ieum-office", server.origin);
+    let base = format!("{}/ieum-office-mobile", server.origin);
     let chat = request(
         &format!("{base}/v1/chat/completions"),
         "POST",
@@ -506,7 +506,7 @@ async fn token_placeholder_is_refused_in_the_query_and_on_other_hosts() {
     let f = fixture();
     let server = spawn_mock(200, "{}").await;
     f.relay.allow_test_route("upstage-free", &server.origin);
-    let base = format!("{}/ieum-office", server.origin);
+    let base = format!("{}/ieum-office-mobile", server.origin);
     f.store.free_partner_tokens().write(&base, TOKEN).unwrap();
     let err = f
         .relay
@@ -568,12 +568,12 @@ async fn data_collection_header_goes_to_solar_free_only() {
 
     f.store
         .free_partner_tokens()
-        .write("https://partner.api.upstage.ai/ieum-office", TOKEN)
+        .write("https://partner.api.upstage.ai/ieum-office-mobile", TOKEN)
         .unwrap();
     let planned = f
         .relay
         .plan(&request(
-            "https://partner.api.upstage.ai/ieum-office/v1/chat/completions",
+            "https://partner.api.upstage.ai/ieum-office-mobile/v1/chat/completions",
             "POST",
             &[
                 ("Authorization", "Bearer __sealed__:upstage-free"),
@@ -600,7 +600,7 @@ fn solar_free_host_route_is_this_apps_path_only() {
     let ok = f
         .relay
         .plan(&request(
-            "https://partner.api.upstage.ai/ieum-office/v1/chat/completions",
+            "https://partner.api.upstage.ai/ieum-office-mobile/v1/chat/completions",
             "POST",
             &[],
             Some("{}"),
@@ -612,12 +612,17 @@ fn solar_free_host_route_is_this_apps_path_only() {
             "https://partner.api.upstage.ai/other/v1/chat/completions",
             "mobile.ai.relayHostNotAllowed",
         ),
+        // the desktop app's address
         (
-            "https://partner.api.upstage.ai/ieum-officex/v1/chat/completions",
+            "https://partner.api.upstage.ai/ieum-office/v1/chat/completions",
             "mobile.ai.relayHostNotAllowed",
         ),
         (
-            "http://partner.api.upstage.ai/ieum-office/v1/installs",
+            "https://partner.api.upstage.ai/ieum-office-mobilex/v1/chat/completions",
+            "mobile.ai.relayHostNotAllowed",
+        ),
+        (
+            "http://partner.api.upstage.ai/ieum-office-mobile/v1/installs",
             "mobile.ai.httpsOnly",
         ),
     ] {

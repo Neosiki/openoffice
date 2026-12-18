@@ -59,7 +59,7 @@ export const nl = {
     'Als dit aan staat, verschijnen AI-knoppen die helpen documenten te bewerken en samen te vatten. Daarvoor is een AI-verbinding nodig.',
   aiConsentTitle: 'AI aanzetten?',
   aiConsentBody:
-    'Als u de AI iets vraagt, worden uw tekst, het gesprek, de inhoud van het document en bijgevoegde foto’s verzonden naar de AI-aanbieder die u in de instellingen hebt verbonden (zoals OpenAI, Anthropic, Google of OpenRouter) of naar de server die u hebt ingevoerd. Zolang de internethulpmiddelen van de AI aan staan, gaan zoekopdrachten naar Parallel en DuckDuckGo. Aanbieders van gratis verbindingen kunnen wat ze ontvangen gebruiken om hun AI te verbeteren. U kunt dit altijd uitzetten.',
+    'Als u de AI iets vraagt, worden uw tekst, het gesprek, de inhoud van het document en bijgevoegde foto’s verzonden naar de AI-aanbieder die u in de instellingen hebt verbonden (zoals OpenAI, Anthropic, Upstage, Google of OpenRouter) of naar de server die u hebt ingevoerd. Zolang de internethulpmiddelen van de AI aan staan, gaan zoekopdrachten naar Parallel en DuckDuckGo. Aanbieders van gratis verbindingen kunnen wat ze ontvangen gebruiken om hun AI te verbeteren. U kunt dit altijd uitzetten.',
   aiConsentConfirm: 'Akkoord en aanzetten',
   aiReportOpen: 'Melden',
   aiReportTitle: 'AI-antwoord melden',

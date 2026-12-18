@@ -56,7 +56,7 @@ export const zhTW = {
   aiEnabledHint: '開啟後會出現協助你修改和摘要文件的 AI 按鈕。使用前需要先連接 AI。',
   aiConsentTitle: '要開啟 AI 嗎？',
   aiConsentBody:
-    '向 AI 提出請求時，您輸入的文字、對話、文件內容和附加的照片會傳送到您在設定中連接的 AI 供應商（如 OpenAI、Anthropic、Google、OpenRouter）或您填寫的伺服器。AI 網際網路工具開啟時，搜尋詞會傳送到 Parallel 和 DuckDuckGo。免費連接的供應商可能會用收到的內容改進其 AI。您可以隨時關閉。',
+    '向 AI 提出請求時，您輸入的文字、對話、文件內容和附加的照片會傳送到您在設定中連接的 AI 供應商（如 OpenAI、Anthropic、Upstage、Google、OpenRouter）或您填寫的伺服器。AI 網際網路工具開啟時，搜尋詞會傳送到 Parallel 和 DuckDuckGo。免費連接的供應商可能會用收到的內容改進其 AI。您可以隨時關閉。',
   aiConsentConfirm: '同意並開啟',
   aiReportOpen: '檢舉',
   aiReportTitle: '檢舉 AI 回答',

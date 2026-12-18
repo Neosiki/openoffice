@@ -292,7 +292,7 @@ impl CloudProvider {
         Self {
             id: FREE_PARTNER_PROVIDER,
             host: FREE_PARTNER_HOST,
-            models_path: "/ieum-office/v1/models",
+            models_path: "/ieum-office-mobile/v1/models",
             relay_path: Some(FREE_PARTNER_PATH_PREFIX),
         }
     }

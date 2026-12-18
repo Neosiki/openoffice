@@ -1,6 +1,7 @@
 import { Button, EmptyState, iconPx } from '../ds'
 import {
   Fragment,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -28,6 +29,8 @@ import type {
   MobileChatGptStatus,
 } from '@genoffice/mobile-bridge/transport'
 import { useMobileLocale } from '../i18n'
+import { FreeSolarStartSheet } from '../ai/FreeSolarParts'
+import { mobileFreeSolarBridge } from '../ai/freeSolar'
 import { ModelPickerSheet } from '../ai/ModelPickerSheet'
 import type { MobileCurrentModel, MobileModelGroup } from '../ai/modelChoice'
 import type { AiNoticeKind } from '../ai/notices'
@@ -233,6 +236,27 @@ export function AiSheetPanel({
     followRef.current = list.scrollHeight - list.scrollTop - list.clientHeight <= FOLLOW_SLACK_PX
   }
 
+  const gate = evaluateMobileAiSendGate(aiSettings, chatgptStatus)
+
+  // Solar Free's offer while nothing is connected: what was typed waits for the start
+  const [startOpen, setStartOpen] = useState(false)
+  const [sendOnceOn, setSendOnceOn] = useState(false)
+  const solarOffer = aiEnabled && gate.kind === 'connect' && mobileFreeSolarBridge() !== undefined
+  const closeStart = useCallback(() => setStartOpen(false), [])
+  const solarStarted = useCallback(() => {
+    setStartOpen(false)
+    setSendOnceOn(true)
+  }, [])
+  useEffect(() => {
+    if (!sendOnceOn || gate.kind !== 'run') return
+    setSendOnceOn(false)
+    const text = draft.trim()
+    if (!text || streaming) return
+    setDraft('')
+    followRef.current = true
+    onSend(text)
+  }, [sendOnceOn, gate.kind, draft, streaming, onSend])
+
   if (!aiEnabled) {
     return (
       <div className="mobile-ai-panel" data-testid="mobile-ai-off">
@@ -246,7 +270,6 @@ export function AiSheetPanel({
     )
   }
 
-  const gate = evaluateMobileAiSendGate(aiSettings, chatgptStatus)
   const effectiveRecovery: ChatGptRecoveryNoticeKind =
     recoveryNotice ??
     (chatgptStatus?.sharing === false || chatgptStatus?.loginFailure?.reason === 'no-plan'
@@ -262,7 +285,10 @@ export function AiSheetPanel({
   const sendText = (text: string): boolean => {
     const trimmed = text.trim()
     if (!trimmed) return false
-    if (gate.kind === 'connect') return false
+    if (gate.kind === 'connect') {
+      if (solarOffer) setStartOpen(true)
+      return false
+    }
     if (gate.kind === 'notice') {
       onAcknowledgeSubscriptionNotice()
       return false
@@ -561,11 +587,39 @@ export function AiSheetPanel({
             testId="ai-connect-prompt"
             icon={<AiMark size={iconPx('xl')} />}
             title={t('aiNotConnectedTitle')}
-            action={
-              <Button variant="primary" onClick={onOpenSettings}>
-                {t('aiOpenSettings')}
-              </Button>
-            }
+            {...(solarOffer
+              ? {
+                  body: (
+                    <span className="m-free-solar-offer" data-testid="free-solar-offer">
+                      <span>{aiSubscriptionText(lang, 'freeSolarOfferBody')}</span>
+                      <span className="m-free-solar-by">
+                        {aiSubscriptionText(lang, 'freeSolarProvidedBy')}
+                      </span>
+                    </span>
+                  ),
+                  action: (
+                    <Button
+                      variant="primary"
+                      wide
+                      onClick={() => setStartOpen(true)}
+                      data-testid="free-solar-offer-start"
+                    >
+                      {aiSubscriptionText(lang, 'freeSolarStartTitle')}
+                    </Button>
+                  ),
+                  secondaryAction: (
+                    <Button variant="ghost" wide onClick={onOpenSettings}>
+                      {t('aiOpenSettings')}
+                    </Button>
+                  ),
+                }
+              : {
+                  action: (
+                    <Button variant="primary" onClick={onOpenSettings}>
+                      {t('aiOpenSettings')}
+                    </Button>
+                  ),
+                })}
           />
         )}
         {messages.length === 0 ? (
@@ -723,7 +777,7 @@ export function AiSheetPanel({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={t('aiPlaceholder')}
-          disabled={gate.kind === 'connect'}
+          disabled={gate.kind === 'connect' && !solarOffer}
           aria-label={t('aiPlaceholder')}
         />
         {streaming && (
@@ -742,7 +796,7 @@ export function AiSheetPanel({
           <button
             type="submit"
             className="mobile-ai-send-btn mobile-btn-primary"
-            disabled={!draft.trim() || gate.kind === 'connect' || photoBlocked}
+            disabled={!draft.trim() || (gate.kind === 'connect' && !solarOffer) || photoBlocked}
             aria-label={t('aiSend')}
             title={t('aiSend')}
           >
@@ -756,6 +810,13 @@ export function AiSheetPanel({
           {t('aiPhotoNoVision')}
         </p>
       )}
+
+      <FreeSolarStartSheet
+        open={startOpen}
+        button={aiSubscriptionText(lang, 'freeSolarStartTitle')}
+        onClose={closeStart}
+        onStarted={solarStarted}
+      />
 
       {onChooseModel && onCloseModelSheet && (
         <ModelPickerSheet

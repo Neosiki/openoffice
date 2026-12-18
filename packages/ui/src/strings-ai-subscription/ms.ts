@@ -218,11 +218,11 @@ export const ms = {
   errSolarDailyReset:
     'Perbualan percuma hari ini sudah habis. Anda boleh menggunakannya semula mulai {time}.',
   errSolarNetworkDaily:
-    'Penggunaan percuma rangkaian ini untuk hari ini sudah habis. Ditetapkan semula tengah malam waktu Korea.',
+    'Penggunaan percuma rangkaian ini untuk hari ini sudah habis. Gunakan rangkaian lain atau cuba lagi selepas tengah malam waktu Korea.',
   errSolarMonth:
     'Kuota Solar Free bulan ini sudah habis. Anda boleh menggunakannya semula bulan depan.',
   errSolarShared:
-    'Penggunaan percuma dihadkan hari ini kerana digunakan dari beberapa rangkaian. Esok boleh digunakan semula.',
+    'Penggunaan percuma dihadkan pada rangkaian ini kerana hari ini ia digunakan dari beberapa rangkaian. Ia masih boleh digunakan pada rangkaian yang telah anda gunakan hari ini.',
   errSolarTooNew: 'Penggunaan percuma dihadkan buat seketika. Cuba lagi dalam beberapa jam.',
   errSolarRevoked:
     'Kebenaran penggunaan percuma telah ditarik balik. Hidupkan semula Solar Free di Tetapan → AI.',

@@ -223,11 +223,11 @@ export const de = {
   errSolarDailyReset:
     'Die kostenlosen Unterhaltungen für heute sind aufgebraucht. Ab {time} können Sie es wieder nutzen.',
   errSolarNetworkDaily:
-    'Die kostenlose Nutzung dieses Netzwerks für heute ist aufgebraucht. Sie wird um Mitternacht koreanischer Zeit zurückgesetzt.',
+    'Die kostenlose Nutzung dieses Netzwerks für heute ist aufgebraucht. Verwenden Sie ein anderes Netzwerk oder versuchen Sie es nach Mitternacht koreanischer Zeit erneut.',
   errSolarMonth:
     'Das Solar-Free-Kontingent dieses Monats ist aufgebraucht. Ab nächstem Monat ist es wieder verfügbar.',
   errSolarShared:
-    'Die kostenlose Nutzung ist heute eingeschränkt, weil sie in mehreren Netzwerken verwendet wurde. Morgen geht es wieder.',
+    'Die kostenlose Nutzung ist in diesem Netzwerk eingeschränkt, weil sie heute in mehreren Netzwerken verwendet wurde. In den heute bereits verwendeten Netzwerken funktioniert sie weiter.',
   errSolarTooNew:
     'Die kostenlose Nutzung ist vorübergehend eingeschränkt. Versuchen Sie es in einigen Stunden erneut.',
   errSolarRevoked:

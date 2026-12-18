@@ -31,7 +31,7 @@ import { noticeForStreamError } from '../src/renderer/ai/notices'
 // the `__sealed__:upstage-free` placeholder (Rust's install handling put it in
 // the answer). Nothing here reaches a network.
 
-const BASE = 'https://partner.api.upstage.ai/ieum-office'
+const BASE = 'https://partner.api.upstage.ai/ieum-office-mobile'
 const JSON_HEADERS: Array<[string, string]> = [['content-type', 'application/json']]
 const SSE: Array<[string, string]> = [['content-type', 'text/event-stream']]
 

@@ -58,7 +58,7 @@ export const id = {
     'Jika diaktifkan, tombol AI yang membantu mengedit dan merangkum dokumen akan muncul. Untuk memakainya perlu koneksi AI.',
   aiConsentTitle: 'Aktifkan AI?',
   aiConsentBody:
-    'Saat Anda meminta sesuatu kepada AI, teks yang Anda ketik, percakapan, isi dokumen, dan foto yang dilampirkan dikirim ke penyedia AI yang Anda hubungkan di Pengaturan (seperti OpenAI, Anthropic, Google, atau OpenRouter) atau ke server yang Anda masukkan. Selama alat internet AI aktif, kata pencarian dikirim ke Parallel dan DuckDuckGo. Penyedia koneksi gratis dapat memakai yang mereka terima untuk meningkatkan AI mereka. Anda dapat mematikannya kapan saja.',
+    'Saat Anda meminta sesuatu kepada AI, teks yang Anda ketik, percakapan, isi dokumen, dan foto yang dilampirkan dikirim ke penyedia AI yang Anda hubungkan di Pengaturan (seperti OpenAI, Anthropic, Upstage, Google, atau OpenRouter) atau ke server yang Anda masukkan. Selama alat internet AI aktif, kata pencarian dikirim ke Parallel dan DuckDuckGo. Penyedia koneksi gratis dapat memakai yang mereka terima untuk meningkatkan AI mereka. Anda dapat mematikannya kapan saja.',
   aiConsentConfirm: 'Setuju dan aktifkan',
   aiReportOpen: 'Laporkan',
   aiReportTitle: 'Laporkan jawaban AI',

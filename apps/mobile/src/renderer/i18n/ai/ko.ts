@@ -58,7 +58,7 @@ export const ko = {
     '켜면 문서 고치기·요약을 도와주는 AI 단추가 나타납니다. 쓰려면 AI 연결이 필요합니다.',
   aiConsentTitle: 'AI를 켤까요?',
   aiConsentBody:
-    'AI에 요청하면 입력한 글, 대화, 문서 내용, 첨부한 사진이 설정에서 연결한 AI 제공자(OpenAI, Anthropic, Google, OpenRouter 등)나 직접 넣은 서버로 전송됩니다. AI의 인터넷 도구를 켜 두면 검색어가 Parallel과 DuckDuckGo로 전송됩니다. 무료 연결의 제공자는 받은 내용을 AI 개선에 쓸 수 있습니다. 언제든지 끌 수 있습니다.',
+    'AI에 요청하면 입력한 글, 대화, 문서 내용, 첨부한 사진이 설정에서 연결한 AI 제공자(OpenAI, Anthropic, Upstage, Google, OpenRouter 등)나 직접 넣은 서버로 전송됩니다. AI의 인터넷 도구를 켜 두면 검색어가 Parallel과 DuckDuckGo로 전송됩니다. 무료 연결의 제공자는 받은 내용을 AI 개선에 쓸 수 있습니다. 언제든지 끌 수 있습니다.',
   aiConsentConfirm: '동의하고 켜기',
   aiReportOpen: '신고',
   aiReportTitle: 'AI 답 신고',

@@ -216,10 +216,10 @@ export const vi = {
   errSolarDailyReset:
     'Đã dùng hết lượt trò chuyện miễn phí hôm nay. Bạn có thể dùng lại từ {time}.',
   errSolarNetworkDaily:
-    'Mức dùng miễn phí hôm nay của mạng này đã hết. Sẽ đặt lại lúc nửa đêm giờ Hàn Quốc.',
+    'Mức dùng miễn phí hôm nay của mạng này đã hết. Hãy dùng mạng khác hoặc thử lại sau nửa đêm giờ Hàn Quốc.',
   errSolarMonth: 'Hạn mức Solar Free của tháng này đã hết. Bạn có thể dùng lại vào tháng sau.',
   errSolarShared:
-    'Hôm nay việc dùng miễn phí bị giới hạn vì đã dùng từ nhiều mạng. Ngày mai có thể dùng lại.',
+    'Việc dùng miễn phí bị giới hạn trên mạng này vì hôm nay đã dùng từ nhiều mạng. Bạn vẫn dùng được trên các mạng đã dùng hôm nay.',
   errSolarTooNew: 'Việc dùng miễn phí tạm thời bị giới hạn. Hãy thử lại sau vài giờ.',
   errSolarRevoked: 'Quyền dùng miễn phí đã bị thu hồi. Hãy bật lại Solar Free trong Cài đặt → AI.',
   errSolarRegion: 'Hiện không thể bắt đầu dùng Solar Free từ nước ngoài. Hãy thử lại sau.',

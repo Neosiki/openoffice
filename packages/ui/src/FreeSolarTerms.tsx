@@ -180,10 +180,16 @@ export function FreeSolarConsent({
   lang,
   bridge,
   disabled = false,
+  driveNote = true,
 }: {
   readonly lang: Lang
   readonly bridge: FreeSolarBridge
   readonly disabled?: boolean | undefined
+  /**
+   * the line on Google Drive files being held back while both are ticked; the
+   * phone app has no Drive connection of its own, so it leaves the line out
+   */
+  readonly driveNote?: boolean | undefined
 }): React.JSX.Element {
   const t = (k: AiSubscriptionStringKey) => aiSubscriptionText(lang, k)
   const { consent, agreedAt, withdrawn, saving, save } = useFreeSolarDataConsent(bridge)
@@ -256,9 +262,11 @@ export function FreeSolarConsent({
         </p>
       )}
       <p className="ai-sub-terms-text">{t('freeSolarDataWithdraw')}</p>
-      <p className="ai-sub-terms-text" data-consent-note="drive">
-        {t('freeSolarDataNoDrive')}
-      </p>
+      {driveNote && (
+        <p className="ai-sub-terms-text" data-consent-note="drive">
+          {t('freeSolarDataNoDrive')}
+        </p>
+      )}
     </div>
   )
 }

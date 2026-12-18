@@ -220,11 +220,11 @@ export const nl = {
   errSolarDailyReset:
     'De gratis gesprekken van vandaag zijn op. Vanaf {time} kun je het weer gebruiken.',
   errSolarNetworkDaily:
-    'Het gratis gebruik van dit netwerk voor vandaag is op. Het wordt om middernacht Koreaanse tijd gereset.',
+    'Het gratis gebruik van dit netwerk voor vandaag is op. Gebruik een ander netwerk of probeer het na middernacht Koreaanse tijd opnieuw.',
   errSolarMonth:
     'Het Solar Free-tegoed van deze maand is op. Volgende maand kun je het weer gebruiken.',
   errSolarShared:
-    'Het gratis gebruik is vandaag beperkt omdat het vanaf meerdere netwerken is gebruikt. Morgen kan het weer.',
+    'Het gratis gebruik is op dit netwerk beperkt omdat het vandaag vanaf meerdere netwerken is gebruikt. Op de netwerken die je vandaag al gebruikte, werkt het nog.',
   errSolarTooNew:
     'Het gratis gebruik is een tijdje beperkt. Probeer het over een paar uur opnieuw.',
   errSolarRevoked:

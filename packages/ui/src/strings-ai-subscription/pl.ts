@@ -217,11 +217,11 @@ export const pl = {
   errSolarDaily: 'Darmowe rozmowy na dziś się skończyły. Reset o północy czasu koreańskiego.',
   errSolarDailyReset: 'Darmowe rozmowy na dziś się skończyły. Znów możesz korzystać od {time}.',
   errSolarNetworkDaily:
-    'Darmowy limit tej sieci na dziś się wyczerpał. Reset o północy czasu koreańskiego.',
+    'Darmowy limit tej sieci na dziś się wyczerpał. Użyj innej sieci lub spróbuj ponownie po północy czasu koreańskiego.',
   errSolarMonth:
     'Limit Solar Free na ten miesiąc się wyczerpał. Znów możesz korzystać w przyszłym miesiącu.',
   errSolarShared:
-    'Dziś darmowe użycie jest ograniczone, bo korzystano z kilku sieci. Jutro znów będzie dostępne.',
+    'Darmowe użycie w tej sieci jest ograniczone, bo dziś korzystano z kilku sieci. W sieciach używanych już dzisiaj nadal działa.',
   errSolarTooNew: 'Darmowe użycie jest chwilowo ograniczone. Spróbuj ponownie za kilka godzin.',
   errSolarRevoked:
     'Uprawnienie do darmowego użycia zostało cofnięte. Włącz ponownie Solar Free w Ustawienia → AI.',
