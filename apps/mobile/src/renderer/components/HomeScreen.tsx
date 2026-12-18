@@ -50,7 +50,7 @@ import { useMobileLocale } from '../i18n'
 import { useBackLayer } from '../shell/backStack'
 import { useViewportLayout } from '../shell/useViewportLayout'
 import { ScanFlow } from '../tools/scan'
-import { DocSearchScreen, IconDocSearch, openDocSearch } from '../search'
+import { DocSearchScreen, IconDocSearch, openDocSearch, useDocSearchOpen } from '../search'
 import { HomeActGroupIcon, HomeActStarIcon } from './icons/home'
 import { DocTypeIcon, IconSettings, IeumAppIcon } from './MobileIcons'
 
@@ -138,6 +138,11 @@ export function HomeScreen({
   const [createOpen, setCreateOpen] = useState(false)
   const [flowStart, setFlowStart] = useState<PdfToolStart | null>(null)
   const [scanOpen, setScanOpen] = useState(false)
+  const searchOpen = useDocSearchOpen()
+  // A full screen over the home hides it from the eye only: screen readers would still find [+]
+  // here, and a tap at its place lands on what is drawn there, such as a search result.
+  const covered =
+    host !== undefined && (searchOpen || scanOpen || (flowStart !== null && link !== null))
   const [scrolled, setScrolled] = useState(false)
   const activeFolderPath = useActiveFolderPath()
   const listPrefs = useHomeListPrefs()
@@ -422,6 +427,7 @@ export function HomeScreen({
         tabs={tabs}
         current={tab}
         variant={rail ? 'rail' : 'bottom'}
+        covered={covered}
         onSelect={selectTab}
       />
     ) : null
@@ -433,7 +439,7 @@ export function HomeScreen({
       data-layout={rail ? 'rail' : 'bottom'}
     >
       {rail && tabBar}
-      <div className="home-frame-main">
+      <div className="home-frame-main" inert={covered || undefined}>
         {selecting ? (
           <HomeSelectionHeader count={selection.selectedKeys.length} onClose={selection.clear} />
         ) : (
