@@ -360,6 +360,7 @@ export const ko = {
   piiKindAddress: '주소',
   piiKindOtherId: '기타 식별번호',
   piiKindClassNo: '학년·반·번호',
+  piiKindDirect: '직접 지정',
   piiLevelLabel: '찾는 수준',
   piiLevelStandard: '표준',
   piiLevelStrict: '엄격',
@@ -400,6 +401,12 @@ export const ko = {
   piiRunProgress: '파일을 만드는 중… 파일 {fileDone}/{fileTotal} · 쪽 {done}/{total}',
   piiCancelRun: '그만 만들기',
   piiResultLine: '{name}: 지운 PDF {redacted}곳 · 가명 글 {pseudonym}곳',
+  piiResultPdf: '{name}: 지운 PDF {redacted}곳',
+  piiResultText: '{name}: 가명 글 {pseudonym}곳',
+  piiShownRectOnly: 'PDF에만 지움',
+  piiRectOnlyNeedsPdf:
+    '손으로 그린 사각형은 지운 PDF에만 들어갑니다. [지운 PDF]를 함께 골라 주세요.',
+  piiErrOverlap: '이미 찾은 곳과 겹칩니다. 그 줄을 체크하거나, 겹치지 않게 다시 그려 주세요.',
   piiFileFailed: '{name}: 만들지 못함 — {reason}',
   piiResidualRemoved:
     '문서 정보 {info}곳, 책갈피 {outlines}곳, 첨부 {attachments}곳에 남아 있던 글자도 지웠습니다',

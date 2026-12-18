@@ -377,6 +377,7 @@ export const de = {
   piiKindAddress: 'Adresse',
   piiKindOtherId: 'Andere Identifikationsnummern',
   piiKindClassNo: 'Jahrgang, Klasse und Nummer',
+  piiKindDirect: 'Selbst markiert',
   piiLevelLabel: 'Übereinstimmung',
   piiLevelStandard: 'Standard',
   piiLevelStrict: 'Streng',
@@ -420,6 +421,13 @@ export const de = {
   piiRunProgress: 'Dateien werden erstellt… Datei {fileDone}/{fileTotal} · Seite {done}/{total}',
   piiCancelRun: 'Erstellen abbrechen',
   piiResultLine: '{name}: {redacted} Stellen entfernt · {pseudonym} Stellen im Text',
+  piiResultPdf: '{name}: {redacted} Stellen im PDF entfernt',
+  piiResultText: '{name}: {pseudonym} Stellen im Text',
+  piiShownRectOnly: 'Nur im PDF',
+  piiRectOnlyNeedsPdf:
+    'Ein selbst gezeichnetes Rechteck landet nur in der geschwärzten PDF. Bitte auch die geschwärzte PDF wählen.',
+  piiErrOverlap:
+    'Dies überlappt eine bereits gefundene Stelle. Markieren Sie diese Zeile oder ziehen Sie das Rechteck ohne Überlappung neu auf.',
   piiFileFailed: '{name}: nicht erstellt — {reason}',
   piiResidualRemoved:
     'Auch Text in Dokumentinformationen ({info}), Lesezeichen ({outlines}) und Anhängen ({attachments}) wurde entfernt',

@@ -375,6 +375,7 @@ export const nl = {
   piiKindAddress: 'Adres',
   piiKindOtherId: 'Andere identificatienummers',
   piiKindClassNo: 'Jaarlaag, klas en nummer',
+  piiKindDirect: 'Zelf getekend',
   piiLevelLabel: 'Overeenkomst',
   piiLevelStandard: 'Standaard',
   piiLevelStrict: 'Streng',
@@ -416,6 +417,13 @@ export const nl = {
   piiRunProgress: 'Bestanden maken… bestand {fileDone}/{fileTotal} · pagina {done}/{total}',
   piiCancelRun: 'Maken stoppen',
   piiResultLine: '{name}: {redacted} plaatsen verwijderd · {pseudonym} plaatsen in de tekst',
+  piiResultPdf: '{name}: {redacted} plaatsen verwijderd in de PDF',
+  piiResultText: '{name}: {pseudonym} plaatsen in de tekst',
+  piiShownRectOnly: 'Alleen in de PDF',
+  piiRectOnlyNeedsPdf:
+    'Een zelf getekende rechthoek komt alleen in de zwartgemaakte PDF. Vink ook de zwartgemaakte PDF aan.',
+  piiErrOverlap:
+    'Dit overlapt een al gevonden plek. Vink die rij aan of teken de rechthoek opnieuw zonder overlap.',
   piiFileFailed: '{name}: niet gemaakt — {reason}',
   piiResidualRemoved:
     'Ook tekst in documentinformatie ({info}), bladwijzers ({outlines}) en bijlagen ({attachments}) is verwijderd',

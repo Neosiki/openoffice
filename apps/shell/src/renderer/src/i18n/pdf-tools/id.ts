@@ -370,6 +370,7 @@ export const id = {
   piiKindAddress: 'Alamat',
   piiKindOtherId: 'Nomor identitas lain',
   piiKindClassNo: 'Tingkat, kelas, dan nomor',
+  piiKindDirect: 'Digambar',
   piiLevelLabel: 'Tingkat kecocokan',
   piiLevelStandard: 'Standar',
   piiLevelStrict: 'Ketat',
@@ -411,6 +412,13 @@ export const id = {
   piiRunProgress: 'Membuat berkas… berkas {fileDone}/{fileTotal} · halaman {done}/{total}',
   piiCancelRun: 'Hentikan pembuatan',
   piiResultLine: '{name}: {redacted} tempat dihapus · {pseudonym} tempat di teks',
+  piiResultPdf: '{name}: {redacted} tempat dihapus di PDF',
+  piiResultText: '{name}: {pseudonym} tempat di teks',
+  piiShownRectOnly: 'Hanya PDF',
+  piiRectOnlyNeedsPdf:
+    'Persegi yang digambar hanya masuk ke PDF yang disunting. Centang juga PDF yang disunting.',
+  piiErrOverlap:
+    'Ini tumpang tindih dengan tempat yang sudah ditemukan. Centang baris itu atau gambar ulang persegi tanpa tumpang tindih.',
   piiFileFailed: '{name}: tidak dibuat — {reason}',
   piiResidualRemoved:
     'Teks yang tersisa di informasi dokumen ({info}), penanda buku ({outlines}), dan lampiran ({attachments}) juga dihapus',

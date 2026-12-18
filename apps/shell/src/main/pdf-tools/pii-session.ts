@@ -13,7 +13,13 @@
 import { randomUUID } from 'node:crypto'
 import { PseudonymVault } from '@genoffice/agent-core/pseudonym-vault'
 import { shownValue } from '../../../../pdf/src/main/pii-mask'
-import type { PiiCandidate, PiiMappingEntry, PiiPageNote } from '../../../../pdf/src/main/pii-mask'
+import type {
+  PiiCandidate,
+  PiiMappingEntry,
+  PiiMarkerTables,
+  PiiPageNote,
+} from '../../../../pdf/src/main/pii-mask'
+import type { Rect4 } from '../../../../pdf/src/main/pii-boxes'
 import type {
   PdfPiiCandidateRow,
   PdfPiiFileRow,
@@ -73,14 +79,20 @@ export interface PiiFoundInput {
 export interface PiiRegionInput {
   /** 0-based page index inside the file */
   pageIndex: number
+  /** Character offsets; -1 when the rectangle covers no text (a picture). */
   start: number
   end: number
-  /** the page text the drawn rectangle covers, already trimmed */
+  /** the page text the drawn rectangle covers, already trimmed; empty over a picture */
   value: string
+  /**
+   * the rectangle as drawn, in PDF points. Kept on every drawn row: a row with text
+   * erases its characters and the drawn area, so a picture under the text layer goes too
+   */
+  rect?: Rect4
 }
 
 export type PiiAddRegionResult =
-  { ok: true; id: string } | { ok: false; reason: 'not-found' | 'range' | 'no-text' }
+  { ok: true; id: string } | { ok: false; reason: 'not-found' | 'range' | 'no-text' | 'overlap' }
 
 export type PiiUnmaskResult = { ok: true; text: string; unknown: number } | { ok: false }
 
@@ -102,6 +114,8 @@ function toCandidate(row: Row): PiiCandidate {
     end: row.end,
     value: row.value,
     rects: row.rects,
+    ...(row.rect ? { rect: row.rect } : {}),
+    ...(row.direct ? { direct: true } : {}),
     context: row.context,
     weak: row.weak,
     occurrences: row.occurrences,
@@ -112,6 +126,8 @@ export class PiiSession {
   /** Names the session in every candidate id, so an id cannot be guessed. */
   readonly id: string
   private currentVault = new PseudonymVault()
+  private readonly classMarkers = new Map<string, string>()
+  private readonly directMarkers = new Map<string, string>()
   private files: FileRecord[] = []
   private readonly ids = new Map<string, { row: Row; file: FileRecord }>()
   private counter = 0
@@ -128,6 +144,14 @@ export class PiiSession {
   /** The one vault this session's files share: a value keeps its marker everywhere. */
   get vault(): PseudonymVault {
     return this.currentVault
+  }
+
+  /**
+   * Marker tables for the kinds the vault cannot hold, shared by every file in the
+   * session: a class number and a hand-drawn value keep one marker too.
+   */
+  get markers(): PiiMarkerTables {
+    return { classNo: this.classMarkers, direct: this.directMarkers }
   }
 
   get settings(): PdfPiiSettings {
@@ -308,6 +332,7 @@ export class PiiSession {
     const seen = new Set<string>()
     const values: string[] = []
     for (const candidate of this.candidatesForPicked(inputIds)) {
+      if (candidate.value === '') continue
       if (seen.has(candidate.value)) continue
       seen.add(candidate.value)
       values.push(candidate.value)
@@ -339,6 +364,40 @@ export class PiiSession {
     ) {
       return { ok: false, reason: 'range' }
     }
+    const value = region.value.trim()
+    if (value === '') {
+      // A rectangle over a picture or an empty space: nothing to write into the text
+      // result, but the drawn area still needs erasing (spec R4). The rectangle is the
+      // candidate's only geometry, so the person's coordinates are kept as drawn.
+      const rect = region.rect
+      if (
+        !rect ||
+        !rect.every((n) => Number.isFinite(n)) ||
+        rect[2] <= rect[0] ||
+        rect[3] <= rect[1]
+      ) {
+        return { ok: false, reason: 'no-text' }
+      }
+      const row: Row = {
+        id: this.nextId(fileId),
+        fileId,
+        kind: 'custom',
+        pageIndex: region.pageIndex,
+        start: -1,
+        end: -1,
+        value: '',
+        rects: [],
+        rect,
+        context: '',
+        weak: false,
+        occurrences: 1,
+        picked: true,
+        direct: true,
+      }
+      file.candidates.push(row)
+      this.ids.set(row.id, { row, file })
+      return { ok: true, id: row.id }
+    }
     if (
       !Number.isInteger(region.start) ||
       !Number.isInteger(region.end) ||
@@ -347,8 +406,24 @@ export class PiiSession {
     ) {
       return { ok: false, reason: 'no-text' }
     }
-    const value = region.value.trim()
-    if (value === '') return { ok: false, reason: 'no-text' }
+    // Two spans that only partly overlap cannot both become one marker: the later one
+    // is skipped and the rest of its value would stay in the pseudonym text. Refuse
+    // the drawn area and point the person at the found row instead (spec R10).
+    const clash = file.candidates.some(
+      (row) =>
+        row.pageIndex === region.pageIndex &&
+        row.start >= 0 &&
+        row.start < region.end &&
+        region.start < row.end,
+    )
+    if (clash) return { ok: false, reason: 'overlap' }
+    // The drawn area is kept as well as the span: the characters give the marker, the
+    // rectangle gives the ink (a photo, a stamp, a highlighted row) around them.
+    const rect = region.rect
+    const drawn =
+      rect && rect.every((n) => Number.isFinite(n)) && rect[2] > rect[0] && rect[3] > rect[1]
+        ? rect
+        : undefined
     const row: Row = {
       id: this.nextId(fileId),
       fileId,
@@ -358,6 +433,7 @@ export class PiiSession {
       end: region.end,
       value,
       rects: [],
+      ...(drawn ? { rect: drawn } : {}),
       context: '',
       weak: false,
       occurrences: 1,
@@ -404,21 +480,27 @@ export class PiiSession {
     this.groups.clear()
     this.groupSeq = 0
     this.currentVault = new PseudonymVault()
+    this.classMarkers.clear()
+    this.directMarkers.clear()
     this.settingsValue = defaultSettings()
   }
 
   private rowFor(row: Row): PdfPiiCandidateRow {
+    // A row with no span is a rectangle over a picture: nothing to show or group by.
+    const rectOnly = row.start < 0
     return {
       id: row.id,
       fileId: row.fileId,
       kind: row.kind,
       page: row.pageIndex + 1,
-      shown: shownValue(row.kind, row.value),
+      shown: rectOnly ? '' : shownValue(row.kind, row.value),
       context: row.context,
       weak: row.weak,
       occurrences: row.occurrences,
-      group: this.groupFor(row.kind, row.value),
+      // A picture-only rectangle has no value to group by; its own id keeps it apart.
+      group: rectOnly ? row.id : this.groupFor(row.kind, row.value),
       picked: row.picked,
+      ...(rectOnly ? { rectOnly: true } : {}),
       ...(row.direct ? { direct: true } : {}),
     }
   }

@@ -366,6 +366,7 @@ export const ja = {
   piiKindAddress: '住所',
   piiKindOtherId: 'その他の識別番号',
   piiKindClassNo: '学年・組・番号',
+  piiKindDirect: '手動指定',
   piiLevelLabel: '一致の程度',
   piiLevelStandard: '標準',
   piiLevelStrict: '厳格',
@@ -408,6 +409,13 @@ export const ja = {
     'ファイルを作成しています… ファイル {fileDone}/{fileTotal} · {done}/{total} ページ',
   piiCancelRun: '作成をやめる',
   piiResultLine: '{name}：墨消し {redacted} 箇所 · テキスト {pseudonym} 箇所',
+  piiResultPdf: '{name}：PDF の墨消し {redacted} 箇所',
+  piiResultText: '{name}：テキスト {pseudonym} 箇所',
+  piiShownRectOnly: 'PDF のみ消去',
+  piiRectOnlyNeedsPdf:
+    '手で描いた四角形は墨消し PDF にだけ入ります。[墨消し PDF] も選んでください。',
+  piiErrOverlap:
+    'すでに見つかった箇所と重なっています。その行を選ぶか、重ならないように描き直してください。',
   piiFileFailed: '{name}：作成できませんでした — {reason}',
   piiResidualRemoved:
     '文書情報 {info} 箇所、しおり {outlines} 箇所、添付 {attachments} 箇所に残っていた文字も消しました',

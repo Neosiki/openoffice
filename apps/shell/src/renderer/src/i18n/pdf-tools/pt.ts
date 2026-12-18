@@ -368,6 +368,7 @@ export const pt = {
   piiKindAddress: 'Endereço',
   piiKindOtherId: 'Outros números de identificação',
   piiKindClassNo: 'Ano, turma e número',
+  piiKindDirect: 'Desenhado',
   piiLevelLabel: 'Nível de correspondência',
   piiLevelStandard: 'Padrão',
   piiLevelStrict: 'Estrito',
@@ -409,6 +410,13 @@ export const pt = {
   piiRunProgress: 'Criando arquivos… arquivo {fileDone}/{fileTotal} · página {done}/{total}',
   piiCancelRun: 'Parar de criar',
   piiResultLine: '{name}: {redacted} locais removidos · {pseudonym} locais no texto',
+  piiResultPdf: '{name}: {redacted} locais removidos no PDF',
+  piiResultText: '{name}: {pseudonym} locais no texto',
+  piiShownRectOnly: 'Somente no PDF',
+  piiRectOnlyNeedsPdf:
+    'Um retângulo desenhado à mão só entra no PDF tarjado. Marque também o PDF tarjado.',
+  piiErrOverlap:
+    'Isto se sobrepõe a um local já encontrado. Marque essa linha ou desenhe o retângulo novamente sem sobreposição.',
   piiFileFailed: '{name}: não foi criado — {reason}',
   piiResidualRemoved:
     'Também foi removido o texto que sobrava nas informações do documento ({info}), nos marcadores ({outlines}) e nos anexos ({attachments})',

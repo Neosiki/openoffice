@@ -365,6 +365,7 @@ export const vi = {
   piiKindAddress: 'Địa chỉ',
   piiKindOtherId: 'Số định danh khác',
   piiKindClassNo: 'Khối, lớp và số thứ tự',
+  piiKindDirect: 'Vẽ tay',
   piiLevelLabel: 'Mức khớp',
   piiLevelStandard: 'Tiêu chuẩn',
   piiLevelStrict: 'Nghiêm ngặt',
@@ -405,6 +406,12 @@ export const vi = {
   piiRunProgress: 'Đang tạo tệp… tệp {fileDone}/{fileTotal} · trang {done}/{total}',
   piiCancelRun: 'Dừng tạo',
   piiResultLine: '{name}: đã xóa {redacted} chỗ · {pseudonym} chỗ trong văn bản',
+  piiResultPdf: '{name}: đã xóa {redacted} vị trí trong PDF',
+  piiResultText: '{name}: {pseudonym} vị trí trong văn bản',
+  piiShownRectOnly: 'Chỉ trong PDF',
+  piiRectOnlyNeedsPdf: 'Hình chữ nhật vẽ tay chỉ vào bản PDF đã che. Hãy chọn cả bản PDF đã che.',
+  piiErrOverlap:
+    'Vùng này chồng lên một vị trí đã tìm thấy. Hãy tích dòng đó hoặc vẽ lại hình chữ nhật không chồng lấn.',
   piiFileFailed: '{name}: không tạo được — {reason}',
   piiResidualRemoved:
     'Cũng đã xóa văn bản còn lại trong thông tin tài liệu ({info}), dấu trang ({outlines}) và tệp đính kèm ({attachments})',

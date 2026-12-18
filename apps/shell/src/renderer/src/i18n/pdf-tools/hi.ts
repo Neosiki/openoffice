@@ -366,6 +366,7 @@ export const hi = {
   piiKindAddress: 'पता',
   piiKindOtherId: 'अन्य पहचान संख्याएँ',
   piiKindClassNo: 'कक्षा, वर्ग और क्रमांक',
+  piiKindDirect: 'स्वयं खींचा',
   piiLevelLabel: 'मिलान का स्तर',
   piiLevelStandard: 'मानक',
   piiLevelStrict: 'कड़ा',
@@ -406,6 +407,12 @@ export const hi = {
   piiRunProgress: 'फ़ाइलें बन रही हैं… फ़ाइल {fileDone}/{fileTotal} · पृष्ठ {done}/{total}',
   piiCancelRun: 'बनाना रोकें',
   piiResultLine: '{name}: {redacted} जगह हटीं · पाठ में {pseudonym} जगह',
+  piiResultPdf: '{name}: PDF में {redacted} स्थान हटाए गए',
+  piiResultText: '{name}: टेक्स्ट में {pseudonym} स्थान',
+  piiShownRectOnly: 'केवल PDF में',
+  piiRectOnlyNeedsPdf: 'हाथ से खींचा आयत केवल संशोधित PDF में जाएगा। संशोधित PDF को भी चुनें।',
+  piiErrOverlap:
+    'यह पहले मिल चुके स्थान से टकराता है। उस पंक्ति को चुनें या बिना टकराव के आयत फिर से खींचें।',
   piiFileFailed: '{name}: नहीं बनी — {reason}',
   piiResidualRemoved:
     'दस्तावेज़ जानकारी ({info}), बुकमार्क ({outlines}) और अनुलग्नक ({attachments}) में बचा पाठ भी हटाया गया',

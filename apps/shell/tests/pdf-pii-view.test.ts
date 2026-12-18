@@ -433,7 +433,7 @@ describe('the personal information card', () => {
         name: 'Class2.pdf',
         status: 'ok',
         outputs: [{ id: 'out-1', name: 'Class2-지움.pdf', size: 1000 }],
-        counts: { redacted: 3, residual: 0, info: 2, outlines: 3, attachments: 0 },
+        counts: { redacted: 3, info: 2, outlines: 3, attachments: 0 },
       },
     ]
     const api = makeMockApi({ piiRun: vi.fn().mockResolvedValue({ ok: true, files }) })
@@ -482,6 +482,67 @@ describe('the personal information card', () => {
     expect(api.openResult).toHaveBeenCalledWith('out-1')
     await click(buttonWith(el, 'Show in folder'))
     expect(api.revealResult).toHaveBeenCalledWith('out-1')
+  })
+
+  it('shows a rectangle with no text as a PDF-only row, and names what each file got', async () => {
+    const state = sampleState()
+    state.files[0]!.candidates.push({
+      id: 'c5',
+      fileId: 'f1',
+      kind: 'custom',
+      page: 3,
+      shown: '',
+      context: '',
+      weak: false,
+      occurrences: 1,
+      group: 'c5',
+      picked: true,
+      direct: true,
+      rectOnly: true,
+    })
+    const files: PdfPiiRunFileOutcome[] = [
+      {
+        inputId: 'in-1',
+        fileId: 'f1',
+        name: 'Class.pdf',
+        status: 'ok',
+        outputs: [{ id: 'out-1', name: 'Class-지움.pdf', size: 1000 }],
+        counts: { redacted: 4, info: 0, outlines: 0, attachments: 0 },
+      },
+      {
+        inputId: 'in-2',
+        fileId: 'f2',
+        name: 'Class2.pdf',
+        status: 'ok',
+        outputs: [{ id: 'out-2', name: 'Class2-가명.txt', size: 100 }],
+        counts: { redacted: 0, info: 0, outlines: 0, attachments: 0 },
+      },
+    ]
+    const api = makeMockApi({
+      piiFind: vi.fn().mockResolvedValue({ ok: true, state }),
+      piiRun: vi.fn().mockResolvedValue({ ok: true, files }),
+    })
+    const el = await mountTools(api)
+    await openPii(el)
+    await find(el)
+
+    // A picture-only rectangle has no value: no value to show, nothing to group.
+    const drawn = rowWith(el, 'PDF only')
+    expect(drawn).not.toBeNull()
+    expect(drawn!.textContent).not.toContain('Show value')
+    expect(drawn!.textContent).not.toContain('Pick this value everywhere')
+
+    await click(buttonWith(el, 'Create files'))
+
+    // The drawn row still goes to the run (the PDF has to lose that area), but it is
+    // not a "place in the text".
+    expect(api.piiRun).toHaveBeenCalledWith({
+      inputIds: ['in-1', 'in-2'],
+      picked: ['c1', 'c2', 'c5', 'c4'],
+      outputs: { pdf: true, text: true },
+    })
+    expect(el.textContent).toContain('Class.pdf: 4 places removed in the PDF')
+    expect(el.textContent).toContain('Class2.pdf: 1 places in the text')
   })
 
   it('keeps the person’s own ticks when another file joins the job', async () => {

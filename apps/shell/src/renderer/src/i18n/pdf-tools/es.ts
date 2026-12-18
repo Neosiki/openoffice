@@ -370,6 +370,7 @@ export const es = {
   piiKindAddress: 'Dirección',
   piiKindOtherId: 'Otros números de identificación',
   piiKindClassNo: 'Curso, clase y número',
+  piiKindDirect: 'Dibujado',
   piiLevelLabel: 'Nivel de coincidencia',
   piiLevelStandard: 'Estándar',
   piiLevelStrict: 'Estricto',
@@ -411,6 +412,13 @@ export const es = {
   piiRunProgress: 'Creando archivos… archivo {fileDone}/{fileTotal} · página {done}/{total}',
   piiCancelRun: 'Dejar de crear',
   piiResultLine: '{name}: {redacted} lugares quitados · {pseudonym} lugares en el texto',
+  piiResultPdf: '{name}: {redacted} lugares eliminados en el PDF',
+  piiResultText: '{name}: {pseudonym} lugares en el texto',
+  piiShownRectOnly: 'Solo en el PDF',
+  piiRectOnlyNeedsPdf:
+    'Un rectángulo dibujado a mano solo va al PDF censurado. Marque también el PDF censurado.',
+  piiErrOverlap:
+    'Se superpone con un lugar ya encontrado. Marque esa fila o vuelva a dibujar el rectángulo sin superponerlo.',
   piiFileFailed: '{name}: no se creó — {reason}',
   piiResidualRemoved:
     'También se quitó el texto que quedaba en la información del documento ({info}), los marcadores ({outlines}) y los adjuntos ({attachments})',

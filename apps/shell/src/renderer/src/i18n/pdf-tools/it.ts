@@ -372,6 +372,7 @@ export const it = {
   piiKindAddress: 'Indirizzo',
   piiKindOtherId: 'Altri numeri di identificazione',
   piiKindClassNo: 'Anno, classe e numero',
+  piiKindDirect: 'Disegnato',
   piiLevelLabel: 'Livello di corrispondenza',
   piiLevelStandard: 'Standard',
   piiLevelStrict: 'Rigoroso',
@@ -413,6 +414,13 @@ export const it = {
   piiRunProgress: 'Creazione dei file… file {fileDone}/{fileTotal} · pagina {done}/{total}',
   piiCancelRun: 'Interrompi la creazione',
   piiResultLine: '{name}: {redacted} punti rimossi · {pseudonym} punti nel testo',
+  piiResultPdf: '{name}: {redacted} punti rimossi nel PDF',
+  piiResultText: '{name}: {pseudonym} punti nel testo',
+  piiShownRectOnly: 'Solo nel PDF',
+  piiRectOnlyNeedsPdf:
+    'Un rettangolo disegnato a mano finisce solo nel PDF oscurato. Seleziona anche il PDF oscurato.',
+  piiErrOverlap:
+    'Si sovrappone a un punto già trovato. Seleziona quella riga o ridisegna il rettangolo senza sovrapposizione.',
   piiFileFailed: '{name}: non creato — {reason}',
   piiResidualRemoved:
     'È stato rimosso anche il testo rimasto nelle informazioni del documento ({info}), nei segnalibri ({outlines}) e negli allegati ({attachments})',

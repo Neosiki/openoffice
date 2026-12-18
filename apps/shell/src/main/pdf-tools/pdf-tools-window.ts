@@ -1967,10 +1967,8 @@ async function piiFind(raw: unknown): Promise<PdfPiiFindReply> {
     .filter((input): input is PickedInput => !!input && input.kind === 'pdf')
   if (chosen.length === 0) return { ok: false, error: 'no-input' }
   if (chosen.some((input) => !existsSync(input.path))) return { ok: false, error: 'missing' }
-  // a locked file is never unlocked silently: the person unlocks it first
-  if (chosen.some((input) => input.encrypted && !input.unlocked)) {
-    return { ok: false, error: 'failed' }
-  }
+  // A locked file is never unlocked silently: `findPii` refuses it as `encrypted` and
+  // the file row says to use [암호 풀기] first (spec R7).
 
   const session = pii()
   if (req.startOver === true) session.clear()
@@ -2117,12 +2115,28 @@ async function piiAddRegion(raw: unknown): Promise<PdfPiiAddRegionReply> {
         return { start, end, value: chars.text.slice(start, end).trim() }
       })
     })
-    if (!span) return { ok: false, error: 'no-text' }
+    if (!span) {
+      // No text under the rectangle — a photo, a stamp, a signature. There is nothing
+      // to put into the pseudonym text, so the drawn area is erased from the PDF only
+      // and the row says so (spec R4).
+      const added = session.addRegion(fileId, {
+        pageIndex: page - 1,
+        start: -1,
+        end: -1,
+        value: '',
+        rect: [area.x0, area.y0, area.x1, area.y1],
+      })
+      if (!added.ok) return { ok: false, error: added.reason }
+      return { ok: true, state: session.state() }
+    }
     const added = session.addRegion(fileId, {
       pageIndex: page - 1,
       start: span.start,
       end: span.end,
       value: span.value,
+      // Kept as well as the span: the drawn area is erased even where it holds no
+      // characters (a photo or a stamp under the text layer of a scanned page).
+      rect: [area.x0, area.y0, area.x1, area.y1],
     })
     if (!added.ok) return { ok: false, error: added.reason }
     return { ok: true, state: session.state() }
@@ -2253,7 +2267,7 @@ async function piiRun(raw: unknown): Promise<PdfPiiRunReply> {
         bytes,
         fileId,
         candidates,
-        { outputs },
+        { outputs, markers: session.markers },
         session.vault,
         (event) => {
           sendProgress(contents, {
@@ -2319,15 +2333,9 @@ async function piiRun(raw: unknown): Promise<PdfPiiRunReply> {
         outputs: written,
         counts: {
           redacted: result.counts.redactions,
-          residual: 0,
           info: result.counts.info,
-          xmp: result.counts.xmp,
           outlines: result.counts.outlines,
           attachments: result.counts.attachments,
-          layers: result.counts.layers,
-          pageLabels: result.counts.pageLabels,
-          structTree: result.counts.structTree,
-          javascript: result.counts.javascript,
         },
       })
       sendProgress(contents, {

@@ -363,6 +363,7 @@ export const cs = {
   piiKindAddress: 'Adresa',
   piiKindOtherId: 'Jiná identifikační čísla',
   piiKindClassNo: 'Ročník, třída a číslo',
+  piiKindDirect: 'Nakresleno',
   piiLevelLabel: 'Úroveň shody',
   piiLevelStandard: 'Standardní',
   piiLevelStrict: 'Přísná',
@@ -404,6 +405,13 @@ export const cs = {
   piiRunProgress: 'Vytváření souborů… soubor {fileDone}/{fileTotal} · strana {done}/{total}',
   piiCancelRun: 'Zastavit vytváření',
   piiResultLine: '{name}: odstraněno {redacted} míst · {pseudonym} míst v textu',
+  piiResultPdf: '{name}: v PDF odstraněno {redacted} míst',
+  piiResultText: '{name}: v textu {pseudonym} míst',
+  piiShownRectOnly: 'Jen v PDF',
+  piiRectOnlyNeedsPdf:
+    'Nakreslený obdélník se dostane jen do začerněného PDF. Zaškrtněte i začerněné PDF.',
+  piiErrOverlap:
+    'Překrývá se s již nalezeným místem. Zaškrtněte tento řádek, nebo obdélník nakreslete znovu bez překrytí.',
   piiFileFailed: '{name}: nevytvořeno — {reason}',
   piiResidualRemoved:
     'Odstraněn byl i text zbylý v informacích o dokumentu ({info}), záložkách ({outlines}) a přílohách ({attachments})',

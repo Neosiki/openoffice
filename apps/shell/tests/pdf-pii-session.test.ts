@@ -188,6 +188,76 @@ describe('PiiSession hand-drawn regions', () => {
       reason: 'not-found',
     })
   })
+
+  it('keeps a rectangle with no text under it as a PDF-only row', () => {
+    const session = sessionWith([{ kind: 'phone', value: '010-0000-0000' }])
+    const fileId = session.state().files[0]!.fileId
+    const added = session.addRegion(fileId, {
+      pageIndex: 1,
+      start: -1,
+      end: -1,
+      value: '',
+      rect: [10, 20, 30, 40],
+    })
+    expect(added.ok).toBe(true)
+    const rows = session.state().files[0]!.candidates
+    const row = rows[rows.length - 1]!
+    expect(row.rectOnly).toBe(true)
+    expect(row.direct).toBe(true)
+    // No value, so nothing to show, nothing to group and nothing in the text result.
+    expect(row.shown).toBe('')
+    expect(row.group).toBe(row.id)
+    expect(session.valuesForPicked(['input-1'])).toEqual(['010-0000-0000'])
+    const candidates = session.candidatesForPicked(['input-1'])
+    const drawn = candidates[candidates.length - 1]!
+    expect(drawn.start).toBe(-1)
+    expect(drawn.rect).toEqual([10, 20, 30, 40])
+  })
+
+  it('keeps the drawn area on a row that also has text under it', () => {
+    const session = sessionWith([{ kind: 'phone', value: '010-0000-0000' }])
+    const fileId = session.state().files[0]!.fileId
+    const added = session.addRegion(fileId, {
+      pageIndex: 1,
+      start: 7,
+      end: 10,
+      value: '사진값',
+      rect: [5, 6, 40, 50],
+    })
+    expect(added.ok).toBe(true)
+    const row = session.state().files[0]!.candidates.at(-1)!
+    // A scanned page puts its text layer over the picture: the characters give the
+    // marker and the drawn rectangle gives the ink that must go with it.
+    expect(row.rectOnly).toBeUndefined()
+    const drawn = session.candidatesForPicked(['input-1']).at(-1)!
+    expect(drawn.value).toBe('사진값')
+    expect(drawn.rect).toEqual([5, 6, 40, 50])
+  })
+
+  it('refuses a rectangle that overlaps a found row in any way', () => {
+    const session = sessionWith([{ kind: 'name', value: '홍길동', start: 3, end: 6 }])
+    const fileId = session.state().files[0]!.fileId
+    // Ends inside the found span, starts inside it, or covers it: all would cut the
+    // value in two and leave the rest of it in the text result.
+    expect(session.addRegion(fileId, { pageIndex: 0, start: 0, end: 5, value: '앞 홍길' })).toEqual(
+      { ok: false, reason: 'overlap' },
+    )
+    expect(session.addRegion(fileId, { pageIndex: 0, start: 4, end: 9, value: '길동 뒤' })).toEqual(
+      { ok: false, reason: 'overlap' },
+    )
+    expect(session.addRegion(fileId, { pageIndex: 0, start: 3, end: 6, value: '홍길동' })).toEqual({
+      ok: false,
+      reason: 'overlap',
+    })
+    // A rectangle that only touches the end is not an overlap.
+    expect(session.addRegion(fileId, { pageIndex: 0, start: 6, end: 9, value: '뒤값' }).ok).toBe(
+      true,
+    )
+    // The same span on another page is a different place.
+    expect(session.addRegion(fileId, { pageIndex: 1, start: 0, end: 5, value: '앞 홍길' }).ok).toBe(
+      true,
+    )
+  })
 })
 
 describe('PiiSession picked rows', () => {

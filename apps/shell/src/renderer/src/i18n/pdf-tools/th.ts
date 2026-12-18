@@ -356,6 +356,7 @@ export const th = {
   piiKindAddress: 'ที่อยู่',
   piiKindOtherId: 'หมายเลขระบุตัวตนอื่น ๆ',
   piiKindClassNo: 'ชั้น ปี และเลขที่',
+  piiKindDirect: 'วาดเอง',
   piiLevelLabel: 'ระดับการตรงกัน',
   piiLevelStandard: 'มาตรฐาน',
   piiLevelStrict: 'เข้มงวด',
@@ -396,6 +397,12 @@ export const th = {
   piiRunProgress: 'กำลังสร้างไฟล์… ไฟล์ {fileDone}/{fileTotal} · หน้า {done}/{total}',
   piiCancelRun: 'หยุดสร้าง',
   piiResultLine: '{name}: ลบ {redacted} จุด · ในข้อความ {pseudonym} จุด',
+  piiResultPdf: '{name}: ลบใน PDF {redacted} จุด',
+  piiResultText: '{name}: ในข้อความ {pseudonym} จุด',
+  piiShownRectOnly: 'ลบใน PDF เท่านั้น',
+  piiRectOnlyNeedsPdf:
+    'กรอบที่วาดเองจะอยู่ใน PDF ที่ถูกปิดทับเท่านั้น โปรดเลือก PDF ที่ถูกปิดทับด้วย',
+  piiErrOverlap: 'ทับซ้อนกับตำแหน่งที่พบแล้ว ให้ติ๊กแถวนั้นหรือวาดกรอบใหม่โดยไม่ให้ทับซ้อน',
   piiFileFailed: '{name}: สร้างไม่ได้ — {reason}',
   piiResidualRemoved:
     'ลบข้อความที่เหลือในข้อมูลเอกสาร ({info}) บุ๊กมาร์ก ({outlines}) และไฟล์แนบ ({attachments}) ด้วย',

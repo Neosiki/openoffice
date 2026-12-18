@@ -378,6 +378,7 @@ export const fr = {
   piiKindAddress: 'Adresse',
   piiKindOtherId: 'Autres numéros d’identification',
   piiKindClassNo: 'Niveau, classe et numéro',
+  piiKindDirect: 'Dessiné',
   piiLevelLabel: 'Niveau de correspondance',
   piiLevelStandard: 'Standard',
   piiLevelStrict: 'Strict',
@@ -420,6 +421,13 @@ export const fr = {
   piiRunProgress: 'Création des fichiers… fichier {fileDone}/{fileTotal} · page {done}/{total}',
   piiCancelRun: 'Arrêter la création',
   piiResultLine: '{name} : {redacted} endroits supprimés · {pseudonym} endroits dans le texte',
+  piiResultPdf: '{name} : {redacted} emplacements supprimés dans le PDF',
+  piiResultText: '{name} : {pseudonym} emplacements dans le texte',
+  piiShownRectOnly: 'PDF uniquement',
+  piiRectOnlyNeedsPdf:
+    'Un rectangle tracé à la main ne va que dans le PDF caviardé. Cochez aussi le PDF caviardé.',
+  piiErrOverlap:
+    'Ceci chevauche un emplacement déjà trouvé. Cochez cette ligne ou redessinez le rectangle sans chevauchement.',
   piiFileFailed: '{name} : non créé — {reason}',
   piiResidualRemoved:
     'Le texte restant dans les informations du document ({info}), les signets ({outlines}) et les pièces jointes ({attachments}) a aussi été supprimé',

@@ -3335,7 +3335,7 @@ function PiiPanel({
       setPicked((prev) => new Set([...prev, ...added]))
       setRevealed({})
     } else {
-      setNotice(t(ERROR_TEXT[res.error]))
+      setNotice(res.error === 'overlap' ? t('piiErrOverlap') : t(ERROR_TEXT[res.error]))
     }
   }
 
@@ -3349,9 +3349,22 @@ function PiiPanel({
       )
       .map((file) => file.inputId)
     if (inputIds.length === 0) return
+    // A drawn rectangle has no text to put in the text result: it exists only in the
+    // redacted PDF. Saying so beats writing a TXT that looks like the work was done.
+    const drawnOnly = state.files.some(
+      (file) =>
+        file.status === 'found' &&
+        file.candidates.some((row) => picked.has(row.id) && row.rectOnly === true),
+    )
+    if (drawnOnly && !outPdf) {
+      setNotice(t('piiRectOnlyNeedsPdf'))
+      return
+    }
     const snapshot: Record<string, number> = {}
     for (const file of state.files)
-      snapshot[file.fileId] = file.candidates.filter((row) => picked.has(row.id)).length
+      snapshot[file.fileId] = file.candidates.filter(
+        (row) => picked.has(row.id) && row.rectOnly !== true,
+      ).length
     setNotice(null)
     setResults(null)
     setUnmaskOut(null)
@@ -3573,7 +3586,7 @@ function PiiPanel({
                       {file.name}
                     </span>
                     <span className="pt-pii-file-meta">
-                      {t('piiFilePages', { n: file.pageCount })}
+                      {file.pageCount > 0 ? t('piiFilePages', { n: file.pageCount }) : ''}
                     </span>
                     <span className="pt-pii-file-meta">
                       {t('piiFileCandidates', { n: file.candidates.length })}
@@ -3725,8 +3738,12 @@ function PiiPanel({
                         />
                       </td>
                       <td className="pt-pii-num">{row.page}</td>
-                      <td>{t(PII_KIND_TEXT[row.kind])}</td>
-                      <td className="pt-pii-value">{revealed[row.id] ?? row.shown}</td>
+                      <td>{t(row.direct === true ? 'piiKindDirect' : PII_KIND_TEXT[row.kind])}</td>
+                      <td className="pt-pii-value">
+                        {row.rectOnly === true
+                          ? t('piiShownRectOnly')
+                          : (revealed[row.id] ?? row.shown)}
+                      </td>
                       <td>
                         <span className="pt-pii-note">
                           {row.weak && (
@@ -3741,20 +3758,24 @@ function PiiPanel({
                       </td>
                       <td>
                         <span className="pt-pii-row-actions">
-                          <button
-                            type="button"
-                            className="pt-btn pt-btn-sm"
-                            onClick={() => void reveal(row)}
-                          >
-                            {t('piiShowValue')}
-                          </button>
-                          <button
-                            type="button"
-                            className="pt-btn pt-btn-sm"
-                            onClick={() => toggleThisValue(row, !picked.has(row.id))}
-                          >
-                            {t('piiPickAllThisValue')}
-                          </button>
+                          {row.rectOnly !== true && (
+                            <>
+                              <button
+                                type="button"
+                                className="pt-btn pt-btn-sm"
+                                onClick={() => void reveal(row)}
+                              >
+                                {t('piiShowValue')}
+                              </button>
+                              <button
+                                type="button"
+                                className="pt-btn pt-btn-sm"
+                                onClick={() => toggleThisValue(row, !picked.has(row.id))}
+                              >
+                                {t('piiPickAllThisValue')}
+                              </button>
+                            </>
+                          )}
                         </span>
                       </td>
                     </tr>
@@ -3886,11 +3907,22 @@ function PiiPanel({
               <div className="pt-note pt-note-done" key={file.fileId} role="status">
                 <div className="pt-done-text">
                   <span>
-                    {t('piiResultLine', {
-                      name: file.name,
-                      redacted: file.counts?.redacted ?? 0,
-                      pseudonym: runPicked[file.fileId] ?? 0,
-                    })}
+                    {(() => {
+                      const outs = file.outputs ?? []
+                      const hasPdf = outs.some((out) => out.name.toLowerCase().endsWith('.pdf'))
+                      const hasText = outs.some((out) => out.name.toLowerCase().endsWith('.txt'))
+                      const key: PdfToolsStringKey =
+                        hasPdf && hasText
+                          ? 'piiResultLine'
+                          : hasPdf
+                            ? 'piiResultPdf'
+                            : 'piiResultText'
+                      return t(key, {
+                        name: file.name,
+                        redacted: file.counts?.redacted ?? 0,
+                        pseudonym: runPicked[file.fileId] ?? 0,
+                      })
+                    })()}
                   </span>
                   {(file.outputs ?? []).map((out) => (
                     <span className="pt-pii-out" key={out.id}>
@@ -3929,9 +3961,9 @@ function PiiPanel({
               <div className="pt-note pt-note-error" key={file.fileId} role="alert">
                 <div className="pt-done-text">
                   <span>{piiReasonText(t, file)}</span>
-                  {file.values && file.values.length > 0 && (
+                  {file.page !== undefined && (
                     <span className="pt-done-sub">
-                      {`${t('piiColumnPage')} ${file.page ?? ''} · ${file.values.join(', ')}`}
+                      {[`${t('piiColumnPage')} ${file.page}`, ...(file.values ?? [])].join(' · ')}
                     </span>
                   )}
                 </div>

@@ -370,6 +370,7 @@ export const ms = {
   piiKindAddress: 'Alamat',
   piiKindOtherId: 'Nombor pengenalan lain',
   piiKindClassNo: 'Tingkatan, kelas dan nombor',
+  piiKindDirect: 'Dilukis',
   piiLevelLabel: 'Tahap padanan',
   piiLevelStandard: 'Piawai',
   piiLevelStrict: 'Ketat',
@@ -411,6 +412,13 @@ export const ms = {
   piiRunProgress: 'Mencipta fail… fail {fileDone}/{fileTotal} · halaman {done}/{total}',
   piiCancelRun: 'Hentikan penciptaan',
   piiResultLine: '{name}: {redacted} tempat dibuang · {pseudonym} tempat dalam teks',
+  piiResultPdf: '{name}: {redacted} tempat dipadam dalam PDF',
+  piiResultText: '{name}: {pseudonym} tempat dalam teks',
+  piiShownRectOnly: 'PDF sahaja',
+  piiRectOnlyNeedsPdf:
+    'Segi empat yang dilukis hanya masuk ke PDF yang disunting. Tandakan juga PDF yang disunting.',
+  piiErrOverlap:
+    'Ini bertindih dengan tempat yang sudah ditemui. Tandakan baris itu atau lukis semula segi empat tanpa bertindih.',
   piiFileFailed: '{name}: tidak dicipta — {reason}',
   piiResidualRemoved:
     'Teks yang tinggal dalam maklumat dokumen ({info}), penanda buku ({outlines}) dan lampiran ({attachments}) juga dibuang',

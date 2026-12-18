@@ -366,6 +366,7 @@ export const tr = {
   piiKindAddress: 'Adres',
   piiKindOtherId: 'Diğer kimlik numaraları',
   piiKindClassNo: 'Sınıf düzeyi, şube ve numara',
+  piiKindDirect: 'Elle çizildi',
   piiLevelLabel: 'Eşleşme düzeyi',
   piiLevelStandard: 'Standart',
   piiLevelStrict: 'Katı',
@@ -407,6 +408,13 @@ export const tr = {
   piiRunProgress: 'Dosyalar oluşturuluyor… dosya {fileDone}/{fileTotal} · sayfa {done}/{total}',
   piiCancelRun: 'Oluşturmayı durdur',
   piiResultLine: '{name}: {redacted} yer silindi · metinde {pseudonym} yer',
+  piiResultPdf: '{name}: PDF içinde {redacted} yer silindi',
+  piiResultText: '{name}: metinde {pseudonym} yer',
+  piiShownRectOnly: 'Yalnızca PDF',
+  piiRectOnlyNeedsPdf:
+    'Elle çizdiğiniz dikdörtgen yalnızca karartılmış PDF’e girer. Karartılmış PDF’i de işaretleyin.',
+  piiErrOverlap:
+    'Bu alan zaten bulunmuş bir yerle çakışıyor. O satırı işaretleyin ya da dikdörtgeni çakışmayacak şekilde yeniden çizin.',
   piiFileFailed: '{name}: oluşturulmadı — {reason}',
   piiResidualRemoved:
     'Belge bilgilerinde ({info}), yer imlerinde ({outlines}) ve eklerde ({attachments}) kalan metin de silindi',

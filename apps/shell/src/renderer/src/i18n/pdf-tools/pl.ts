@@ -368,6 +368,7 @@ export const pl = {
   piiKindAddress: 'Adres',
   piiKindOtherId: 'Inne numery identyfikacyjne',
   piiKindClassNo: 'Rocznik, klasa i numer',
+  piiKindDirect: 'Ręcznie',
   piiLevelLabel: 'Poziom zgodności',
   piiLevelStandard: 'Standardowy',
   piiLevelStrict: 'Ścisły',
@@ -410,6 +411,13 @@ export const pl = {
   piiRunProgress: 'Tworzenie plików… plik {fileDone}/{fileTotal} · strona {done}/{total}',
   piiCancelRun: 'Zatrzymaj tworzenie',
   piiResultLine: '{name}: usunięto {redacted} miejsc · {pseudonym} miejsc w tekście',
+  piiResultPdf: '{name}: usunięto {redacted} miejsc w PDF',
+  piiResultText: '{name}: {pseudonym} miejsc w tekście',
+  piiShownRectOnly: 'Tylko w PDF',
+  piiRectOnlyNeedsPdf:
+    'Narysowany prostokąt trafi tylko do zaczernionego PDF. Zaznacz także zaczerniony PDF.',
+  piiErrOverlap:
+    'To nakłada się na już znalezione miejsce. Zaznacz ten wiersz albo narysuj prostokąt ponownie bez nakładania.',
   piiFileFailed: '{name}: nie utworzono — {reason}',
   piiResidualRemoved:
     'Usunięto też tekst pozostawiony w informacjach o dokumencie ({info}), zakładkach ({outlines}) i załącznikach ({attachments})',

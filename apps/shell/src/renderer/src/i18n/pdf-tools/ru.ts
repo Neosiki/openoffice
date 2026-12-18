@@ -368,6 +368,7 @@ export const ru = {
   piiKindAddress: 'Адрес',
   piiKindOtherId: 'Другие идентификационные номера',
   piiKindClassNo: 'Параллель, класс и номер',
+  piiKindDirect: 'Нарисовано',
   piiLevelLabel: 'Уровень совпадения',
   piiLevelStandard: 'Обычный',
   piiLevelStrict: 'Строгий',
@@ -409,6 +410,13 @@ export const ru = {
   piiRunProgress: 'Создание файлов… файл {fileDone}/{fileTotal} · страница {done}/{total}',
   piiCancelRun: 'Остановить создание',
   piiResultLine: '{name}: удалено {redacted} мест · {pseudonym} мест в тексте',
+  piiResultPdf: '{name}: удалено мест в PDF: {redacted}',
+  piiResultText: '{name}: мест в тексте: {pseudonym}',
+  piiShownRectOnly: 'Только в PDF',
+  piiRectOnlyNeedsPdf:
+    'Нарисованный прямоугольник попадёт только в PDF с закрашиванием. Отметьте и этот PDF.',
+  piiErrOverlap:
+    'Область пересекается с уже найденным местом. Отметьте эту строку или нарисуйте прямоугольник заново без пересечения.',
   piiFileFailed: '{name}: не создан — {reason}',
   piiResidualRemoved:
     'Также удалён текст, оставшийся в сведениях о документе ({info}), закладках ({outlines}) и вложениях ({attachments})',

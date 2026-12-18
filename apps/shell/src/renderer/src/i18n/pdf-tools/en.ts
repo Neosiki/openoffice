@@ -365,6 +365,7 @@ export const en = {
   piiKindAddress: 'Address',
   piiKindOtherId: 'Other ID numbers',
   piiKindClassNo: 'Grade, class and number',
+  piiKindDirect: 'Drawn',
   piiLevelLabel: 'Match level',
   piiLevelStandard: 'Standard',
   piiLevelStrict: 'Strict',
@@ -406,6 +407,13 @@ export const en = {
   piiRunProgress: 'Creating files… file {fileDone}/{fileTotal} · page {done}/{total}',
   piiCancelRun: 'Stop creating',
   piiResultLine: '{name}: {redacted} places removed · {pseudonym} places in the text',
+  piiResultPdf: '{name}: {redacted} places removed in the PDF',
+  piiResultText: '{name}: {pseudonym} places in the text',
+  piiShownRectOnly: 'PDF only',
+  piiRectOnlyNeedsPdf:
+    'A rectangle you draw only goes into the redacted PDF. Tick the redacted PDF as well.',
+  piiErrOverlap:
+    'This overlaps a place the search already found. Tick that row, or draw the rectangle again without overlapping.',
   piiFileFailed: '{name}: not created — {reason}',
   piiResidualRemoved:
     'Also removed text left in document information ({info}), bookmarks ({outlines}) and attachments ({attachments})',

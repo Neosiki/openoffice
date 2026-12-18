@@ -362,6 +362,7 @@ export const ar = {
   piiKindAddress: 'العنوان',
   piiKindOtherId: 'أرقام تعريف أخرى',
   piiKindClassNo: 'الصف والفصل والرقم',
+  piiKindDirect: 'محدَّد يدويًا',
   piiLevelLabel: 'درجة المطابقة',
   piiLevelStandard: 'معياري',
   piiLevelStrict: 'صارم',
@@ -403,6 +404,12 @@ export const ar = {
   piiRunProgress: 'جارٍ إنشاء الملفات… الملف {fileDone}/{fileTotal} · الصفحة {done}/{total}',
   piiCancelRun: 'إيقاف الإنشاء',
   piiResultLine: '{name}: حُذف {redacted} موضعًا · {pseudonym} موضعًا في النص',
+  piiResultPdf: '{name}: حُذف {redacted} موضعًا في PDF',
+  piiResultText: '{name}: {pseudonym} موضعًا في النص',
+  piiShownRectOnly: 'في PDF فقط',
+  piiRectOnlyNeedsPdf: 'المستطيل المرسوم يدويًا يذهب إلى PDF المحجوب فقط. حدِّد PDF المحجوب أيضًا.',
+  piiErrOverlap:
+    'هذا يتقاطع مع موضع وُجد سابقًا. حدِّد ذلك الصف أو ارسم المستطيل من جديد بلا تقاطع.',
   piiFileFailed: '{name}: لم يُنشأ — {reason}',
   piiResidualRemoved:
     'حُذف أيضًا النص المتبقي في معلومات المستند ({info}) والإشارات المرجعية ({outlines}) والمرفقات ({attachments})',

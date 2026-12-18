@@ -265,6 +265,8 @@ export interface PdfPiiCandidateRow {
   picked: boolean
   /** the person drew this rectangle by hand */
   direct?: boolean
+  /** the rectangle covers no text (a picture): it is erased from the PDF only */
+  rectOnly?: boolean
 }
 
 export interface PdfPiiFileRow {
@@ -323,7 +325,7 @@ export interface PdfPiiAddRegionRequest {
 
 export type PdfPiiAddRegionReply =
   | { ok: true; state: PdfPiiState }
-  | { ok: false; error: 'not-found' | 'range' | 'no-text' | 'busy' }
+  | { ok: false; error: 'not-found' | 'range' | 'no-text' | 'overlap' | 'busy' }
 
 export interface PdfPiiRunRequest {
   inputIds: string[]
@@ -360,20 +362,15 @@ export interface PdfPiiRunFileOutcome {
   /** the rows to point at in the review table (ids of the values above) */
   rows?: string[]
   /**
-   * What the run removed besides the page content: the scrub counts from the
-   * residual pass come along so the result line can say what left the file.
+   * What the run removed besides the page content. The result line shows the three a
+   * person can point at in an outline or a file viewer; the scrub counts the rest
+   * internally (decision 0243).
    */
   counts?: {
     redacted: number
-    residual: number
-    info?: number
-    xmp?: number
-    outlines?: number
-    attachments?: number
-    layers?: number
-    pageLabels?: number
-    structTree?: number
-    javascript?: number
+    info: number
+    outlines: number
+    attachments: number
   }
 }
 

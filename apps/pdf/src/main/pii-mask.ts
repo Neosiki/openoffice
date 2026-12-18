@@ -14,8 +14,10 @@
  * document-level text a redaction cannot reach, redact in chunks of at most
  * `MAX_REDACTION_REGIONS`, and prove the result clean with `verifyNoResiduals`.
  * The pseudonym text is built from the same picked candidates, using the caller's
- * `PseudonymVault` so one value keeps one marker across every file in a session.
- * Nothing here writes to disk: bytes go back to the caller.
+ * `PseudonymVault` so one value keeps one marker across every file in a session; a
+ * marker table the vault cannot hold (a class number, a drawn value) comes in with
+ * `PiiMaskOptions.markers` from the same session. Nothing here writes to disk: bytes
+ * go back to the caller.
  */
 import { EncryptedPDFError, PDFDocument, PDFName } from 'pdf-lib'
 import { detectKoreanPii, type PiiKind, type PrivacyLevel } from '@genoffice/agent-core/pii-rules'
@@ -47,13 +49,25 @@ export interface PiiCandidate {
   fileId: string
   kind: PiiCandidateKind
   pageIndex: number
-  /** Character offsets into that page's text (`[start, end)`). */
+  /**
+   * Character offsets into that page's text (`[start, end)`). A rectangle the person
+   * drew over a picture has no text at all: both are `-1` and `value` is empty.
+   */
   start: number
   end: number
   /** The page text exactly as found (never the whole page). */
   value: string
   /** PDF user space rectangles, ready for `redactPdf`. */
   rects: Rect4[]
+  /**
+   * The rectangle the person drew, in PDF points. `maskPii` erases it as well as the
+   * boxes of the characters inside it: on a scanned page the text layer sits over the
+   * picture, and the stamp or photo they meant to cover is not a character box. With
+   * no text at all it is the candidate's only geometry.
+   */
+  rect?: Rect4
+  /** The person drew this one; it is not a detector hit. */
+  direct?: boolean
   /** Up to 12 characters on each side of the value. */
   context: string
   /** `true` for a label-adjacent value the operator must confirm. */
@@ -98,9 +112,22 @@ export interface PiiMaskCounts extends ResidualCounts {
 
 export type PiiOutput = 'pdf' | 'text'
 
+/**
+ * Marker tables the window keeps for the whole session, so one value keeps one marker
+ * across every file: a class number in file 4 must not reuse the marker a different
+ * class number got in file 1. `classNo` and a hand-drawn rectangle are not `PiiKind`s,
+ * so the shared vault cannot hold them.
+ */
+export interface PiiMarkerTables {
+  classNo: Map<string, string>
+  direct: Map<string, string>
+}
+
 export interface PiiMaskOptions {
   /** Which results to build; both when omitted. */
   outputs?: readonly PiiOutput[]
+  /** Session-wide marker tables; fresh per call when omitted. */
+  markers?: PiiMarkerTables
 }
 
 export type PiiMaskResult =
@@ -423,6 +450,8 @@ function distinctValues(picked: readonly PiiCandidate[]): string[] {
   const seen = new Set<string>()
   const values: string[] = []
   for (const candidate of picked) {
+    // A rectangle drawn over a picture has no text: nothing can remain from it.
+    if (candidate.value === '') continue
     if (seen.has(candidate.value)) continue
     seen.add(candidate.value)
     values.push(candidate.value)
@@ -474,8 +503,21 @@ async function rereadPages(
         texts.push(chars.text)
         for (const candidate of picked) {
           if (candidate.pageIndex !== pageIndex) continue
+          // A hand-drawn rectangle over a picture has no text to check against; the
+          // rectangle is the whole geometry and the file is still the same file.
+          if (candidate.start < 0) {
+            const rect = candidate.rect
+            if (!rect) return null
+            rects.set(candidate, [rect])
+            matched++
+            continue
+          }
           if (chars.text.slice(candidate.start, candidate.end) !== candidate.value) return null
-          rects.set(candidate, rectsForSpan(chars, candidate.start, candidate.end))
+          const span = rectsForSpan(chars, candidate.start, candidate.end)
+          // A rectangle the person drew keeps its own area too: on a scanned page the
+          // text layer sits over the picture, and erasing only the character boxes
+          // would leave the photo or stamp they meant to cover (spec R4).
+          rects.set(candidate, candidate.rect ? mergeRects([candidate.rect, ...span]) : span)
           matched++
         }
         onProgress?.({ stage: 'check', done: pageIndex + 1, total: pageCount })
@@ -504,26 +546,40 @@ async function isolateBlocked(
         ...own.slice(1).map((extra) => ({ pageIndex: candidate.pageIndex, rect: extra })),
       ])
     } catch {
-      return { pageIndex: candidate.pageIndex, rect, values: [candidate.value] }
+      const values = candidate.value === '' ? [] : [candidate.value]
+      return { pageIndex: candidate.pageIndex, rect, values }
     }
   }
   return null
 }
 
+/** A marker from a session table, numbered by how many values that table already holds. */
+function tableMarker(
+  prefix: string,
+  value: string,
+  table: Map<string, string>,
+  mapping: PiiMappingEntry[],
+): string {
+  const known = table.get(value)
+  if (known !== undefined) return known
+  const marker = `{{${prefix}${table.size + 1}}}`
+  table.set(value, marker)
+  mapping.push({ marker, value })
+  return marker
+}
+
 function markerFor(
   candidate: PiiCandidate,
   vault: PseudonymVault,
-  classMarkers: Map<string, string>,
+  markers: PiiMarkerTables,
   mapping: PiiMappingEntry[],
 ): string {
-  if (candidate.kind === 'classNo') {
-    const known = classMarkers.get(candidate.value)
-    if (known) return known
-    const marker = `{{학급${classMarkers.size + 1}}}`
-    classMarkers.set(candidate.value, marker)
-    mapping.push({ marker, value: candidate.value })
-    return marker
-  }
+  if (candidate.kind === 'classNo')
+    return tableMarker('학급', candidate.value, markers.classNo, mapping)
+  // A hand-drawn rectangle is its own kind: `{{직접지정1}}` says the person marked this,
+  // not that a roster name was found here (spec R5).
+  if (candidate.direct === true)
+    return tableMarker('직접지정', candidate.value, markers.direct, mapping)
   const before = vault.size()
   const entry = vault.register(candidate.kind, candidate.value)
   if (vault.size() > before) mapping.push({ marker: entry.marker, value: candidate.value })
@@ -534,9 +590,9 @@ function pseudonymText(
   texts: readonly string[],
   picked: readonly PiiCandidate[],
   vault: PseudonymVault,
+  markers: PiiMarkerTables,
   mapping: PiiMappingEntry[],
 ): Uint8Array {
-  const classMarkers = new Map<string, string>()
   const bodies: string[] = []
   for (let pageIndex = 0; pageIndex < texts.length; pageIndex++) {
     const text = texts[pageIndex]!
@@ -544,9 +600,14 @@ function pseudonymText(
     let cursor = 0
     for (const candidate of picked) {
       if (candidate.pageIndex !== pageIndex) continue
+      // A picture-only rectangle has no text to replace.
+      if (candidate.start < 0) continue
+      // A span already inside an earlier one is replaced along with it: the detector
+      // never emits partial overlaps, `PiiSession.addRegion` refuses them, and
+      // `partlyCovered` fails the file if one still arrives.
       if (candidate.start < cursor) continue
       body += text.slice(cursor, candidate.start)
-      body += markerFor(candidate, vault, classMarkers, mapping)
+      body += markerFor(candidate, vault, markers, mapping)
       cursor = candidate.end
     }
     bodies.push(body + text.slice(cursor))
@@ -554,6 +615,27 @@ function pseudonymText(
   const body = bodies.join('\n\n').trimEnd()
   const content = body ? `${PSEUDONYM_TEXT_HEADER}\n\n${body}\n` : `${PSEUDONYM_TEXT_HEADER}\n`
   return new TextEncoder().encode(content)
+}
+
+/**
+ * Picked spans that an earlier span covers only in part. Replacing both would keep the
+ * rest of one value in the text, so the file fails closed instead. `PiiSession`
+ * refuses a drawn rectangle that overlaps a found row, and the detector never emits
+ * partial overlaps; this only catches a caller that skipped the session (spec R10).
+ */
+function partlyCovered(picked: readonly PiiCandidate[]): PiiCandidate[] {
+  const rest: PiiCandidate[] = []
+  const cursorByPage = new Map<number, number>()
+  for (const candidate of picked) {
+    if (candidate.start < 0) continue
+    const cursor = cursorByPage.get(candidate.pageIndex) ?? 0
+    if (candidate.start < cursor) {
+      if (candidate.end > cursor) rest.push(candidate)
+      continue
+    }
+    cursorByPage.set(candidate.pageIndex, candidate.end)
+  }
+  return rest
 }
 
 /**
@@ -571,6 +653,10 @@ export async function maskPii(
   onProgress?: PiiProgress,
 ): Promise<PiiMaskResult> {
   const outputs = new Set<PiiOutput>(options.outputs ?? ['pdf', 'text'])
+  const markers = options.markers ?? {
+    classNo: new Map<string, string>(),
+    direct: new Map<string, string>(),
+  }
   const ordered = [...picked].sort(
     (a, b) => a.pageIndex - b.pageIndex || a.start - b.start || a.end - b.end,
   )
@@ -580,10 +666,17 @@ export async function maskPii(
     return {
       ok: true,
       ...(outputs.has('pdf') ? { pdf: bytes } : {}),
-      ...(outputs.has('text') ? { text: pseudonymText([], [], vault, []) } : {}),
+      ...(outputs.has('text') ? { text: pseudonymText([], [], vault, markers, []) } : {}),
       mapping: [],
       counts: zeroCounts(),
     }
+  }
+
+  if (outputs.has('text')) {
+    // Refuse before reading or registering a marker: a file that would leave part of a
+    // value in the text writes nothing, and the session's tables stay as they were.
+    const rest = partlyCovered(ordered)
+    if (rest.length > 0) return { ok: false, reason: 'residual', values: rest.map((c) => c.value) }
   }
 
   const read = await rereadPages(bytes, ordered, onProgress)
@@ -602,14 +695,15 @@ export async function maskPii(
     .map((pageIndex) => ({ pageIndex, rects: mergeRects(perPage.get(pageIndex)!) }))
   const total = pages.reduce((sum, page) => sum + page.rects.length, 0)
 
-  const oversized = pages.some((page) => page.rects.length > MAX_REDACTION_REGIONS)
-  if (oversized) return { ok: false, reason: 'region-cap', done: 0, total }
-
-  const chunks = chunkRegions(pages)
   const counts = zeroCounts()
   let pdf: Uint8Array | undefined
 
   if (outputs.has('pdf')) {
+    // The cap exists for `redactPdf`; a text-only run draws no rectangle and has none.
+    const oversized = pages.some((page) => page.rects.length > MAX_REDACTION_REGIONS)
+    if (oversized) return { ok: false, reason: 'region-cap', done: 0, total }
+    const chunks = chunkRegions(pages)
+
     const scrubbed = await scrubPdfResiduals(bytes)
     Object.assign(counts, scrubbed.counts)
     const annotated = await scrubAnnotations(scrubbed.bytes, values)
@@ -651,7 +745,9 @@ export async function maskPii(
   }
 
   const mapping: PiiMappingEntry[] = []
-  const text = outputs.has('text') ? pseudonymText(read.texts, ordered, vault, mapping) : undefined
+  const text = outputs.has('text')
+    ? pseudonymText(read.texts, ordered, vault, markers, mapping)
+    : undefined
 
   return {
     ok: true,

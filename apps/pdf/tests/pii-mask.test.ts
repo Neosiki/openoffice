@@ -344,6 +344,101 @@ describe('maskPii — region cap', () => {
     const result = await maskPii(bytes, 'file-a', candidates, { outputs: ['pdf', 'text'] }, vault)
     expect(result).toEqual({ ok: false, reason: 'region-cap', done: 0, total: candidates.length })
   }, 120_000)
+
+  it('leaves the cap to the PDF: a text-only run over 500 places still builds', async () => {
+    const bytes = await phoneGrid(504, 504, 12)
+    const { candidates } = await find(bytes)
+    expect(candidates.length).toBeGreaterThan(500)
+
+    const vault = new PseudonymVault()
+    const result = await maskPii(bytes, 'file-a', candidates, { outputs: ['text'] }, vault)
+    expect(result.ok, JSON.stringify(result)).toBe(true)
+    if (!result.ok) return
+    expect(result.pdf).toBeUndefined()
+    expect(decode(result.text!)).not.toContain(PHONE)
+  }, 120_000)
+})
+
+// ── 4b. a rectangle with no text under it ──
+
+describe('maskPii — a rectangle with no text under it', () => {
+  /** The boxes around `value` on page 0, so a drawn rectangle can cover exactly them. */
+  async function boxAround(bytes: Uint8Array, value: string) {
+    const m = await engine()
+    return withDocument(m, bytes, async (doc) => {
+      const chars = readPageChars(m, doc, 0)
+      const at = chars.text.indexOf(value)
+      expect(at).toBeGreaterThanOrEqual(0)
+      const boxes = chars.boxes
+        .slice(at, at + value.length)
+        .filter((b): b is [number, number, number, number] => b !== null)
+      expect(boxes).toHaveLength(value.length)
+      return [
+        Math.min(...boxes.map((b) => b[0])),
+        Math.min(...boxes.map((b) => b[1])),
+        Math.max(...boxes.map((b) => b[2])),
+        Math.max(...boxes.map((b) => b[3])),
+      ] as [number, number, number, number]
+    })
+  }
+
+  /**
+   * A rectangle the person drew over a picture: the session finds no characters under
+   * it, so the row carries coordinates instead of a span. The PDF side erases the
+   * drawn area even though no text was picked there (spec R4).
+   */
+  const drawn = (rect: [number, number, number, number]): PiiCandidate => ({
+    id: 'drawn:1',
+    fileId: 'file-a',
+    kind: 'custom',
+    pageIndex: 0,
+    start: -1,
+    end: -1,
+    value: '',
+    rects: [],
+    rect,
+    direct: true,
+    context: '',
+    weak: false,
+    occurrences: 1,
+  })
+
+  it('erases the drawn area from the PDF', async () => {
+    // The fixture puts text there only so the erase can be checked; the candidate says
+    // there is no text, which is what the session reports over a photo.
+    const bytes = await latinPage(['SECRET'])
+    const rect = await boxAround(bytes, 'SECRET')
+
+    const vault = new PseudonymVault()
+    const result = await maskPii(bytes, 'file-a', [drawn(rect)], { outputs: ['pdf'] }, vault)
+    expect(result.ok, JSON.stringify(result)).toBe(true)
+    if (!result.ok) return
+    expect(await verifyNoResiduals(result.pdf!, ['SECRET'])).toEqual({ clean: true, found: [] })
+    expect(result.mapping).toEqual([])
+  }, 120_000)
+
+  it('writes no marker for it in the text result', async () => {
+    // A rectangle over a picture holds no characters: there is nothing to replace, and
+    // the text copy keeps the page as it was. No marker, so no mapping row either.
+    const bytes = await latinPage(['SECRET'])
+    // Blank paper: the single line sits at y≈360, well above this rectangle.
+    const vault = new PseudonymVault()
+    const result = await maskPii(
+      bytes,
+      'file-a',
+      [drawn([20, 20, 120, 60])],
+      { outputs: ['text'] },
+      vault,
+    )
+    expect(result.ok, JSON.stringify(result)).toBe(true)
+    if (!result.ok) return
+    expect(result.text).toBeDefined()
+    const text = decode(result.text!)
+    expect(text).toContain(await pageText(bytes))
+    expect(text).not.toContain('{{직접지정')
+    expect(result.mapping).toEqual([])
+    expect(vault.size()).toBe(0)
+  }, 120_000)
 })
 
 // ── 5. refusals ──
@@ -424,6 +519,37 @@ describe('maskPii — pseudonym text', () => {
     expect(decode(secondResult.text!)).toContain('{{성명1}}')
     expect(secondResult.mapping).toEqual([])
   })
+
+  it('marks a hand-drawn value as its own kind, not as a roster hit', async () => {
+    const bytes = await koreanPage(['성명 가짜값'])
+    const text = await pageText(bytes)
+    const at = text.indexOf('가짜값')
+    expect(at).toBeGreaterThanOrEqual(0)
+    const drawn: PiiCandidate = {
+      id: 'drawn:1',
+      fileId: 'file-a',
+      kind: 'custom',
+      pageIndex: 0,
+      start: at,
+      end: at + '가짜값'.length,
+      value: '가짜값',
+      rects: [],
+      direct: true,
+      context: '',
+      weak: false,
+      occurrences: 1,
+    }
+
+    const vault = new PseudonymVault()
+    const result = await maskPii(bytes, 'file-a', [drawn], { outputs: ['text'] }, vault)
+    expect(result.ok, JSON.stringify(result)).toBe(true)
+    if (!result.ok) return
+    const out = decode(result.text!)
+    expect(out).toContain('{{직접지정1}}')
+    expect(out).not.toContain('{{보호항목1}}')
+    expect(out).not.toContain('가짜값')
+    expect(result.mapping).toEqual([{ marker: '{{직접지정1}}', value: '가짜값' }])
+  })
 })
 
 // ── 7. erased values are gone from both results ──
@@ -456,6 +582,50 @@ describe('maskPii — erasure', () => {
     const text = decode(result.text!)
     for (const value of values) expect(text).not.toContain(value)
   }, 120_000)
+})
+
+// ── 7b. a span cut in two by a later one ──
+
+describe('maskPii — a partly covered span', () => {
+  it('refuses the text result instead of leaving the rest of a value', async () => {
+    const bytes = await koreanPage(['성명 홍길동'])
+    const page = await pageText(bytes)
+    const name = page.indexOf('홍길동')
+    expect(name).toBeGreaterThan(0)
+    const wide: PiiCandidate = {
+      id: 'drawn:1',
+      fileId: 'file-a',
+      kind: 'custom',
+      pageIndex: 0,
+      start: 0,
+      end: name + 2,
+      value: page.slice(0, name + 2),
+      rects: [],
+      direct: true,
+      context: '',
+      weak: false,
+      occurrences: 1,
+    }
+    expect(wide.value.endsWith('홍길')).toBe(true)
+    const narrow: PiiCandidate = {
+      id: 'found:1',
+      fileId: 'file-a',
+      kind: 'name',
+      pageIndex: 0,
+      start: name,
+      end: name + 3,
+      value: '홍길동',
+      rects: [],
+      context: '',
+      weak: false,
+      occurrences: 1,
+    }
+    const vault = new PseudonymVault()
+    const result = await maskPii(bytes, 'file-a', [wide, narrow], { outputs: ['text'] }, vault)
+    expect(result).toEqual({ ok: false, reason: 'residual', values: ['홍길동'] })
+    // Nothing was registered for a file that wrote nothing.
+    expect(vault.size()).toBe(0)
+  })
 })
 
 // ── 8. the mapping never becomes a file ──
@@ -508,6 +678,38 @@ describe('findPii — class number', () => {
       { marker: '{{학급1}}', value: '3학년 2반 15번' },
       { marker: '{{학급2}}', value: '3-2-15' },
     ])
+  })
+
+  it('numbers class markers across files from the session table', async () => {
+    const firstBytes = await koreanPage(['3학년 2반 15번'])
+    const first = await find(firstBytes, { kinds: AMPLE_KINDS, classNo: true }, 'file-a')
+    const secondBytes = await koreanPage(['3학년 2반 16번'])
+    const second = await find(secondBytes, { kinds: AMPLE_KINDS, classNo: true }, 'file-b')
+
+    const markers = { classNo: new Map<string, string>(), direct: new Map<string, string>() }
+    const vault = new PseudonymVault()
+    const a = await maskPii(
+      firstBytes,
+      'file-a',
+      first.candidates,
+      { outputs: ['text'], markers },
+      vault,
+    )
+    const b = await maskPii(
+      secondBytes,
+      'file-b',
+      second.candidates,
+      { outputs: ['text'], markers },
+      vault,
+    )
+    expect(a.ok, JSON.stringify(a)).toBe(true)
+    expect(b.ok, JSON.stringify(b)).toBe(true)
+    if (!a.ok || !b.ok) return
+    expect(decode(a.text!)).toContain('{{학급1}}')
+    // A different class number in the next file must not reuse the first marker.
+    expect(decode(b.text!)).toContain('{{학급2}}')
+    expect(decode(b.text!)).not.toContain('{{학급1}}')
+    expect(b.mapping).toEqual([{ marker: '{{학급2}}', value: '3학년 2반 16번' }])
   })
 })
 
