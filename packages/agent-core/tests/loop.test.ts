@@ -393,6 +393,31 @@ describe('AgentLoop', () => {
     ])
   })
 
+  it('tells the model when it sends the same failing call again', async () => {
+    const failing = (cb: AgentStreamCallbacks) => {
+      cb.onToolCall({ id: 'f', name: 'do_thing', input: { find: 'gone' } })
+      cb.onDone()
+    }
+    const transport = scriptedTransport([
+      failing,
+      failing,
+      (cb) => {
+        cb.onDelta('could not find it')
+        cb.onDone()
+      },
+    ])
+    const loop = new AgentLoop({
+      transport,
+      skill: makeSkill(() => ({ output: 'not found', summary: 'find', isError: true })),
+    })
+    loop.run('fix it')
+    for (let i = 0; i < 12; i++) await flush()
+    const outputs = loop.messages.flatMap((m) =>
+      m.role === 'tool' ? m.results.map((r) => r.output) : [],
+    )
+    expect(outputs).toEqual(['not found', `not found${REPEATED_TURN_NOTE}`])
+  })
+
   it('edits that keep undoing each other end the run as a stall', async () => {
     // insert a block, delete it, insert it again...: every turn mutates, none moves on
     let state = 'A'
