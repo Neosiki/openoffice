@@ -42,6 +42,13 @@ export const PDF_TOOLS_CHANNELS = {
   readBookmarks: 'pdf-tools:read-bookmarks',
   findBlankPages: 'pdf-tools:find-blank-pages',
   cancelFind: 'pdf-tools:cancel-find',
+  /** personal-information masking: find, reveal, draw, run, undo, save the table */
+  piiFind: 'pdf-tools:pii-find',
+  piiReveal: 'pdf-tools:pii-reveal',
+  piiAddRegion: 'pdf-tools:pii-add-region',
+  piiRun: 'pdf-tools:pii-run',
+  piiUnmask: 'pdf-tools:pii-unmask',
+  piiSaveMapping: 'pdf-tools:pii-save-mapping',
   /** stop a tool that reports progress (compress, batch, ocr, etc.) */
   cancelRun: 'pdf-tools:cancel-run',
   /** the task the PDF editor's ribbon asked for, taken once */
@@ -224,6 +231,144 @@ export type PdfBlankPagesResult =
   | { ok: false; canceled: true }
   | { ok: false; error: 'no-input' | 'missing' | 'busy' | 'failed' }
 
+/** A kind the review table shows; 'classNo' is not a PiiKind (grade/class/number) */
+export type PdfPiiKind =
+  | 'rrn'
+  | 'phone'
+  | 'email'
+  | 'card'
+  | 'account'
+  | 'bizno'
+  | 'name'
+  | 'address'
+  | 'other_id'
+  | 'custom'
+  | 'classNo'
+
+/** One review-table row: no file path, no rectangle, no original value */
+export interface PdfPiiCandidateRow {
+  id: string
+  fileId: string
+  kind: PdfPiiKind
+  /** 1-based page */
+  page: number
+  /** partially masked value for the table */
+  shown: string
+  /** up to 12 characters before and after the value */
+  context: string
+  /** needs a human look ("확인 필요") */
+  weak: boolean
+  /** how many places in this file hold the same value */
+  occurrences: number
+  picked: boolean
+  /** the person drew this rectangle by hand */
+  direct?: boolean
+}
+
+export interface PdfPiiFileRow {
+  fileId: string
+  inputId: string
+  name: string
+  pageCount: number
+  status: 'found' | 'rejected' | 'failed'
+  /** why the file cannot be used; form/encrypted are refusals, unreadable a failure */
+  reason?: 'form' | 'encrypted' | 'unreadable' | 'failed'
+  candidates: PdfPiiCandidateRow[]
+  /** 0-based pages with no text layer */
+  noTextPages: number[]
+}
+
+export interface PdfPiiSettings {
+  kinds: PdfPiiKind[]
+  strict: boolean
+  /** names to mask (the roster) */
+  names: string[]
+  classNo: boolean
+}
+
+export interface PdfPiiState {
+  sessionId: string
+  settings: PdfPiiSettings
+  files: PdfPiiFileRow[]
+}
+
+export interface PdfPiiFindRequest {
+  /** ids from pickInputs/dropInputs; files already in the session are found again */
+  inputIds: string[]
+  kinds: PdfPiiKind[]
+  strict: boolean
+  names: string[]
+  classNo: boolean
+  /** drop the whole session first ([새 작업]) */
+  startOver?: boolean
+}
+
+export type PdfPiiFindReply =
+  | { ok: true; state: PdfPiiState }
+  | { ok: false; canceled: true }
+  | { ok: false; error: 'no-input' | 'missing' | 'busy' | 'failed' }
+
+export type PdfPiiRevealReply =
+  { ok: true; values: { id: string; value: string }[] } | { ok: false; error: 'not-found' }
+
+export interface PdfPiiAddRegionRequest {
+  fileId: string
+  /** 1-based page */
+  page: number
+  /** PDF points, bottom-left origin, unrotated page space */
+  rect: { x0: number; y0: number; x1: number; y1: number }
+}
+
+export type PdfPiiAddRegionReply =
+  | { ok: true; state: PdfPiiState }
+  | { ok: false; error: 'not-found' | 'range' | 'no-text' | 'busy' }
+
+export interface PdfPiiRunRequest {
+  inputIds: string[]
+  /** the candidate ids the person kept; authoritative for this run */
+  picked: string[]
+  outputs: { pdf: boolean; text: boolean }
+}
+
+export interface PdfPiiRunFileOutcome {
+  inputId: string
+  fileId: string
+  name: string
+  status: 'ok' | 'failed'
+  outputs?: { id: string; name: string; size: number }[]
+  reason?:
+    | 'region-cap'
+    | 'residual'
+    | 'blocked'
+    | 'moved'
+    | 'form'
+    | 'encrypted'
+    | 'unreadable'
+    | 'missing'
+    | 'failed'
+    | 'unsaved-target'
+    | 'same-as-source'
+  /** region-cap: how many places were erased out of how many */
+  done?: number
+  total?: number
+  /** blocked: 1-based page */
+  page?: number
+  /** blocked/residual: the values that could not be removed */
+  values?: string[]
+  counts?: { redacted: number; residual: number }
+}
+
+export type PdfPiiRunReply =
+  | { ok: true; files: PdfPiiRunFileOutcome[] }
+  | { ok: false; canceled: true }
+  | { ok: false; error: 'no-input' | 'busy' | 'failed' | 'none-chosen' | 'not-found' }
+
+export type PdfPiiUnmaskReply =
+  { ok: true; text: string; unknown: number } | { ok: false; error: 'no-session' }
+
+export type PdfPiiSaveMappingReply =
+  { ok: true } | { ok: false; canceled: true } | { ok: false; error: 'no-mapping' | 'failed' }
+
 /** A task opened from the PDF editor's ribbon or promoted from another tool */
 export interface PdfToolsStart {
   tool: PdfToolId
@@ -303,6 +448,18 @@ export interface PdfToolsWindowApi {
   readBookmarks(inputId: string): Promise<PdfBookmarksResult>
   /** look for blank pages in a picked PDF, in a process of its own */
   findBlankPages(inputId: string): Promise<PdfBlankPagesResult>
+  /** find personal information in the picked PDFs, in a process of its own */
+  piiFind(request: PdfPiiFindRequest): Promise<PdfPiiFindReply>
+  /** the original text of the rows asked for, one call at a time */
+  piiReveal(ids: string[]): Promise<PdfPiiRevealReply>
+  /** add a hand-drawn rectangle as a candidate */
+  piiAddRegion(request: PdfPiiAddRegionRequest): Promise<PdfPiiAddRegionReply>
+  /** write the masked PDF and the pseudonym text of the rows kept */
+  piiRun(request: PdfPiiRunRequest): Promise<PdfPiiRunReply>
+  /** turn pseudonym markers back into the real values */
+  piiUnmask(text: string): Promise<PdfPiiUnmaskReply>
+  /** save the marker table as CSV, after the person confirmed the warning */
+  piiSaveMapping(): Promise<PdfPiiSaveMappingReply>
   cancelFind(): Promise<void>
   cancelRun(): Promise<void>
   onProgress(handler: (done: number, total: number, detail?: PdfProgressEvent) => void): () => void
