@@ -2605,6 +2605,15 @@ export function hancomCellShiftArrow(ih, beforePos, moveH, moveV) {
   return true
 }
 
+/** A key that changes what the keyboard or the PC does and nothing in the document. */
+const changesKeyboardOnly = (key) =>
+  MODIFIER_KEYS.has(key) ||
+  key === 'NumLock' ||
+  key === 'ScrollLock' ||
+  key === 'AudioVolumeUp' ||
+  key === 'AudioVolumeDown' ||
+  key === 'AudioVolumeMute'
+
 /**
  * A key in a cell block (F5), before the studio closes the block on a key it does not handle.
  * `shortcutOf` names the command the studio's shortcut table gives the key.
@@ -2626,6 +2635,9 @@ export function hancomCellBlockKey(ih, e, shortcutOf = () => null) {
     ih._ieumShiftCellSelection = false
     return false
   }
+  // 한/영, CapsLock and the like change the keyboard, not the document: the key does its own
+  // work, and the studio, which closes the block on any key it has no use for, is not asked
+  if (changesKeyboardOnly(e.key)) return true
   // Shift+arrow moves one cell's boundary and its next cell's opposite boundary,
   // as Hangul does; the table keeps its size. When the block was entered by
   // extending a text selection with Shift+arrow, keep extending the block instead.

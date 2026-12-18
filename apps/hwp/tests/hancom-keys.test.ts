@@ -992,6 +992,18 @@ describe('Phase 1B cell block keys', () => {
     expect(ih.updateCellSelection).toHaveBeenCalled()
   })
 
+  it('keeps the block on a key that only changes the keyboard (한/영, CapsLock …)', () => {
+    for (const name of ['HangulMode', 'HanjaMode', 'CapsLock', 'NumLock', 'ScrollLock']) {
+      const ih = inBlock()
+      ih.cursor.exitCellSelectionMode = vi.fn()
+      const e = key({ key: name, code: name === 'HangulMode' ? 'Lang1' : name })
+      // taken, so the studio does not close the block on it; the key still does its own work
+      expect(hancomCellBlockKey(ih, e), name).toBe(true)
+      expect(e.preventDefault, name).not.toHaveBeenCalled()
+      expect(ih.cursor.exitCellSelectionMode, name).not.toHaveBeenCalled()
+    }
+  })
+
   it('copies the cells for Ctrl+C and cuts them for Ctrl+X', () => {
     const area = {
       value: '',
