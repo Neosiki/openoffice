@@ -174,7 +174,9 @@ export const id = {
     'AI di aplikasi ini berjalan dengan paket ChatGPT Anda. Memutus koneksi hanya berlaku untuk aplikasi ini; program lain di PC ini tetap dalam keadaan masuk.',
   actionContinueWithChatGpt: 'Lanjutkan dengan ChatGPT',
   actionManageUsage: 'Kelola pemakaian',
-  browserPageDoneBody: 'Anda dapat menutup tab ini dan kembali ke aplikasi.',
+  browserPageDoneTitle: 'Diselesaikan di aplikasi',
+  browserPageDoneBody:
+    'Tutup tab ini dan kembali ke aplikasi. Aplikasi menyelesaikan koneksi dan menunjukkan hasilnya.',
   browserPageFailedTitle: 'Koneksi tidak berhasil',
   browserPageFailedBody: 'Kembali ke aplikasi dan coba lagi.',
   cardOff: 'Dimatikan di aplikasi ini',

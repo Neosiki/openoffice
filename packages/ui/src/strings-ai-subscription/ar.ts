@@ -169,7 +169,9 @@ export const ar = {
     'يعمل الذكاء الاصطناعي في هذا التطبيق ضمن خطتك في ChatGPT. قطع الاتصال يُنهيه في هذا التطبيق فقط، وتبقى البرامج الأخرى على هذا الحاسوب مسجّلة الدخول.',
   actionContinueWithChatGpt: 'المتابعة باستخدام ChatGPT',
   actionManageUsage: 'إدارة الاستخدام',
-  browserPageDoneBody: 'يمكنك إغلاق علامة التبويب هذه والعودة إلى التطبيق.',
+  browserPageDoneTitle: 'جارٍ الإكمال في التطبيق',
+  browserPageDoneBody:
+    'أغلق علامة التبويب هذه وعد إلى التطبيق. يُكمل التطبيق الاتصال ويعرض لك النتيجة.',
   browserPageFailedTitle: 'لم يكتمل الاتصال',
   browserPageFailedBody: 'عُد إلى التطبيق وحاول مرة أخرى.',
   cardOff: 'متوقف في هذا التطبيق',

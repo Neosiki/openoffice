@@ -180,7 +180,9 @@ export const nl = {
     'AI in deze app draait op je ChatGPT-abonnement. Als je de verbinding verbreekt, geldt dat alleen voor deze app; andere programma’s op deze pc blijven aangemeld.',
   actionContinueWithChatGpt: 'Doorgaan met ChatGPT',
   actionManageUsage: 'Gebruik beheren',
-  browserPageDoneBody: 'Je kunt dit tabblad sluiten en teruggaan naar de app.',
+  browserPageDoneTitle: 'Wordt afgerond in de app',
+  browserPageDoneBody:
+    'Sluit dit tabblad en ga terug naar de app. De app rondt de verbinding af en laat je het resultaat zien.',
   browserPageFailedTitle: 'De verbinding is niet gelukt',
   browserPageFailedBody: 'Ga terug naar de app en probeer het opnieuw.',
   cardOff: 'Uit in deze app',

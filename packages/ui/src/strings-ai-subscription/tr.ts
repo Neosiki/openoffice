@@ -176,7 +176,9 @@ export const tr = {
     'Bu uygulamadaki AI, ChatGPT planınızla çalışır. Bağlantıyı kesmek yalnızca bu uygulama için onu sonlandırır; bu bilgisayardaki diğer programların oturumu açık kalır.',
   actionContinueWithChatGpt: 'ChatGPT ile devam et',
   actionManageUsage: 'Kullanımı yönet',
-  browserPageDoneBody: 'Bu sekmeyi kapatıp uygulamaya dönebilirsiniz.',
+  browserPageDoneTitle: 'Uygulamada tamamlanıyor',
+  browserPageDoneBody:
+    'Bu sekmeyi kapatıp uygulamaya dönün. Uygulama bağlantıyı tamamlar ve size sonucu gösterir.',
   browserPageFailedTitle: 'Bağlantı kurulamadı',
   browserPageFailedBody: 'Uygulamaya dönüp yeniden deneyin.',
   cardOff: 'Bu uygulamada kapalı',

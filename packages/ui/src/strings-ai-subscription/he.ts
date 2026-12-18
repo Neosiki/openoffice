@@ -168,7 +168,9 @@ export const he = {
     'הבינה המלאכותית באפליקציה הזו פועלת במסגרת תוכנית ה-ChatGPT שלכם. ניתוק החיבור חל רק על האפליקציה הזו; תוכנות אחרות במחשב הזה יישארו מחוברות.',
   actionContinueWithChatGpt: 'המשך עם ChatGPT',
   actionManageUsage: 'ניהול השימוש',
-  browserPageDoneBody: 'אפשר לסגור את הכרטיסייה הזו ולחזור לאפליקציה.',
+  browserPageDoneTitle: 'מסתיים באפליקציה',
+  browserPageDoneBody:
+    'סגרו את הכרטיסייה הזו וחזרו לאפליקציה. האפליקציה תשלים את החיבור ותציג לכם את התוצאה.',
   browserPageFailedTitle: 'החיבור לא הושלם',
   browserPageFailedBody: 'חזרו לאפליקציה ונסו שוב.',
   cardOff: 'כבוי באפליקציה הזו',

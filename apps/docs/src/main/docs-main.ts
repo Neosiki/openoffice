@@ -4554,6 +4554,7 @@ export function registerAiIpc(): void {
       broadcastAiSettingsChanged()
     },
     dataDir: app.getPath('userData'),
+    appVersion: app.getVersion(),
     // every check and model listing, the ones the service starts itself after a login ends
     // included, asks no program while AI features are off (editor choice spec 8.3, 9)
     detect: aiGatedDetect(detectSubscriptionLogin, aiFeaturesOn),

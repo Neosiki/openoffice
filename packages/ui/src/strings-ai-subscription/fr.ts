@@ -182,7 +182,9 @@ export const fr = {
     'L’IA de cette application fonctionne avec votre forfait ChatGPT. La déconnexion ne concerne que cette application ; les autres programmes de ce PC restent connectés.',
   actionContinueWithChatGpt: 'Continuer avec ChatGPT',
   actionManageUsage: 'Gérer l’utilisation',
-  browserPageDoneBody: "Vous pouvez fermer cet onglet et revenir à l'application.",
+  browserPageDoneTitle: "Finalisation dans l'application",
+  browserPageDoneBody:
+    "Fermez cet onglet et revenez à l'application. Elle termine la connexion et vous montre le résultat.",
   browserPageFailedTitle: "La connexion n'a pas abouti",
   browserPageFailedBody: "Revenez à l'application et réessayez.",
   cardOff: 'Désactivé dans cette application',
