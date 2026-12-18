@@ -262,6 +262,43 @@ describe('piiRectToPage', () => {
     })
   })
 
+  it('lands where real ink lands on every turn (measured against PDFium)', () => {
+    // Recorded, not guessed: an "M" drawn at page point (60, 540), size 12, on a
+    // 400x600 page, saved with each /Rotate and rendered by PDFium at longSide
+    // 600 (so one picture pixel is one point). `left`/`top` is where the ink's
+    // centre fell inside the turned picture, as fractions of that picture.
+    // The same measurement backs `page-thumbs-rotation.test.ts`, which proves
+    // the picture itself is the turned page.
+    const measured = [
+      { rotation: 0, widthPt: 400, heightPt: 600, left: 0.1613, top: 0.0917 },
+      { rotation: 90, widthPt: 600, heightPt: 400, left: 0.9058, top: 0.1613 },
+      { rotation: 180, widthPt: 400, heightPt: 600, left: 0.8363, top: 0.9067 },
+      { rotation: 270, widthPt: 600, heightPt: 400, left: 0.0925, top: 0.8363 },
+    ]
+    // the ink of that "M" covers x 60..69, y 541..549 in unrotated page points
+    const inkCentre = { x: 64.5, y: 545 }
+    for (const item of measured) {
+      const box = piiRectToPage(
+        { widthPt: item.widthPt, heightPt: item.heightPt, rotation: item.rotation },
+        {
+          left: item.left - 0.002,
+          top: item.top - 0.002,
+          right: item.left + 0.002,
+          bottom: item.top + 0.002,
+        },
+      )
+      // a turned glyph's bounding box is not the turned bounding box of the
+      // glyph, so its centre may slide by about a point; 2 points is the bar
+      expect(Math.abs((box.x0 + box.x1) / 2 - inkCentre.x)).toBeLessThan(2)
+      expect(Math.abs((box.y0 + box.y1) / 2 - inkCentre.y)).toBeLessThan(2)
+      // and it never leaves the unrotated page
+      expect(box.x0).toBeGreaterThanOrEqual(0)
+      expect(box.y0).toBeGreaterThanOrEqual(0)
+      expect(box.x1).toBeLessThanOrEqual(400)
+      expect(box.y1).toBeLessThanOrEqual(600)
+    }
+  })
+
   it('agrees with corner-by-corner mapping, so a mirrored branch would show', () => {
     const corners = (turn: number, u: number, d: number): [number, number] => {
       const vx = u * page.widthPt
@@ -310,8 +347,9 @@ describe('the personal information card', () => {
     expect(el.textContent).toContain('Resident registration number (RRN)')
     expect(el.textContent).toContain('Names to redact')
     expect(el.textContent).toContain('Only text that matches exactly is found')
-    // the shared picker and the shared run button are not this screen's
-    expect(el.textContent).not.toContain('Choose PDF')
+    // the shared pick zone and the shared run button are not this screen's
+    expect(el.querySelector('.pt-dropzone')).toBeNull()
+    expect(buttonWith(el, 'Add more PDFs')).toBeNull()
     expect(buttonWith(el, 'Save as new file')).toBeNull()
   })
 
@@ -437,6 +475,95 @@ describe('the personal information card', () => {
     expect(el.textContent).toContain(
       'Also removed text left in document information (2), bookmarks (3) and attachments (0)',
     )
+
+    // the result file is reachable without going through the file manager
+    expect(el.textContent).toContain('Class2-지움.pdf')
+    await click(buttonWith(el, 'Open in a tab'))
+    expect(api.openResult).toHaveBeenCalledWith('out-1')
+    await click(buttonWith(el, 'Show in folder'))
+    expect(api.revealResult).toHaveBeenCalledWith('out-1')
+  })
+
+  it('keeps the person’s own ticks when another file joins the job', async () => {
+    const withThird = sampleState()
+    withThird.files.push({
+      fileId: 'f3',
+      inputId: 'in-3',
+      name: 'Class3.pdf',
+      pageCount: 1,
+      status: 'found',
+      noTextPages: [],
+      candidates: [
+        {
+          id: 'c5',
+          fileId: 'f3',
+          kind: 'name',
+          page: 1,
+          shown: '이○○',
+          context: '',
+          weak: false,
+          occurrences: 1,
+          group: 'g4',
+          picked: true,
+        },
+      ],
+    })
+    const api = makeMockApi({
+      pickInputs: vi
+        .fn()
+        .mockResolvedValueOnce({
+          inputs: [{ id: 'in-1', kind: 'pdf', name: 'Class.pdf', pages: 3, size: 120_000 }],
+          rejected: [],
+        })
+        .mockResolvedValue({
+          inputs: [{ id: 'in-3', kind: 'pdf', name: 'Class3.pdf', pages: 1, size: 9000 }],
+          rejected: [],
+        }),
+      piiFind: vi
+        .fn()
+        .mockResolvedValueOnce({ ok: true, state: sampleState() })
+        .mockResolvedValue({ ok: true, state: withThird }),
+    })
+    const el = await mountTools(api)
+    await openPii(el)
+    await find(el)
+
+    // turn two rows off, then add a file, which re-finds and hands back a state
+    await click(rowBox(rowWith(el, '김○○')))
+    expect(rowChecked(el, '김○○')).toBe(false)
+    await click(buttonWith(el, 'Add more files'))
+    // the add flows through pick -> find -> state, so let each hop settle
+    for (let i = 0; i < 4; i++) await act(async () => {})
+
+    expect(el.textContent).toContain('Class3.pdf')
+    // the new row arrives ticked; the row the person turned off stays off
+    await click(fileRow(el, 'Class3.pdf'))
+    expect(rowChecked(el, '이○○')).toBe(true)
+    await click(fileRow(el, 'Class.pdf'))
+    expect(rowChecked(el, '김○○')).toBe(false)
+  })
+
+  it('takes files dropped on the screen, not only through the dialog', async () => {
+    const api = makeMockApi({
+      dropInputs: vi.fn().mockResolvedValue({
+        inputs: [{ id: 'in-3', kind: 'pdf', name: 'Dropped.pdf', pages: 2, size: 5000 }],
+        rejected: [],
+      }),
+    })
+    const el = await mountTools(api)
+    await openPii(el)
+
+    const file = new File(['x'], 'Dropped.pdf', { type: 'application/pdf' })
+    const zone = el.querySelector('.pt-pii')
+    await act(async () => {
+      const event = new Event('drop', { bubbles: true })
+      Object.defineProperty(event, 'dataTransfer', { value: { files: [file] } })
+      zone?.dispatchEvent(event)
+    })
+    for (let i = 0; i < 4; i++) await act(async () => {})
+
+    expect(api.dropInputs).toHaveBeenCalledWith([file], 'pdf', 'pdf')
+    expect(el.textContent).toContain('Dropped.pdf')
   })
 
   it('turns pseudonyms back with the mapping and counts the markers it did not know', async () => {

@@ -1045,6 +1045,12 @@ body {
   flex-direction: column;
   gap: 12px;
   max-width: 980px;
+  border-radius: 8px;
+}
+
+.pt-pii.is-drag-over {
+  outline: 2px dashed var(--accent);
+  outline-offset: 4px;
 }
 
 .pt-pii-settings {
@@ -1239,6 +1245,13 @@ body {
 .pt-pii-results {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+.pt-pii-out {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 

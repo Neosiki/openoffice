@@ -27,6 +27,7 @@ import {
   type PdfImageOrientation,
   type PdfInputProblem,
   type PdfOrganizePageSpec,
+  type PdfPickResult,
   type PdfPiiCandidateRow,
   type PdfPiiFileRow,
   type PdfPiiKind,
@@ -2940,7 +2941,6 @@ const PII_REASON_TEXT: Partial<
   missing: 'errMissing',
   'unsaved-target': 'errUnsavedTarget',
   'same-as-source': 'errSameAsSource',
-  unreadable: 'errFailed',
   failed: 'errFailed',
 }
 
@@ -2964,6 +2964,8 @@ export function piiReasonText(
       return t('piiFileFailed', { name: file.name, reason: t('piiErrBlocked') })
     case 'residual':
       return t('piiFileFailed', { name: file.name, reason: t('piiErrVerify') })
+    case 'unreadable':
+      return t('rejectUnreadable', { name: file.name })
     default:
       return t('piiFileFailed', {
         name: file.name,
@@ -3083,6 +3085,7 @@ function PiiPanel({
   const [regionPage, setRegionPage] = useState(1)
   const [pageThumb, setPageThumb] = useState<PdfRenderThumbsResultOk['thumbs'][number] | null>(null)
   const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
+  const [dragOver, setDragOver] = useState(false)
   const fileInput = useRef<HTMLInputElement | null>(null)
   const canvas = useRef<HTMLDivElement | null>(null)
   const dragStart = useRef<{ x: number; y: number } | null>(null)
@@ -3100,11 +3103,15 @@ function PiiPanel({
     finding && finding.fileDone > 0 ? (piiInputs[finding.fileDone - 1]?.id ?? null) : null
 
   const adopt = (next: PdfPiiState) => {
+    // A row that is already on screen keeps the person's own tick; only rows
+    // that arrive with this state take the session default. Otherwise adding a
+    // file or drawing a region would re-tick everything they had turned off.
+    const before = new Set(state ? piiAllRows(state).map((row) => row.id) : [])
     setState(next)
     setPicked(
       new Set(
         piiAllRows(next)
-          .filter((row) => row.picked)
+          .filter((row) => (before.has(row.id) ? picked.has(row.id) : row.picked))
           .map((row) => row.id),
       ),
     )
@@ -3163,8 +3170,8 @@ function PiiPanel({
     await runFind(ids, startOver)
   }
 
-  const addFiles = async () => {
-    const res = await api.pickInputs(true, 'pdf')
+  /** Files picked in the dialog or dropped on the screen join the same list. */
+  const adoptInputs = async (res: PdfPickResult) => {
     setRejected(res.rejected.map((r) => t(REJECT_TEXT[r.problem], { name: r.name })))
     const fresh = res.inputs.filter((input) => !piiInputs.some((old) => old.id === input.id))
     if (fresh.length === 0) return
@@ -3176,6 +3183,15 @@ function PiiPanel({
         fresh.map((input) => input.id),
         false,
       )
+  }
+
+  const addFiles = async () => {
+    await adoptInputs(await api.pickInputs(true, 'pdf'))
+  }
+
+  const addDropped = async (files: File[]) => {
+    if (files.length === 0) return
+    await adoptInputs(await api.dropInputs(files, 'pdf', 'pdf'))
   }
 
   const newJob = () => {
@@ -3374,6 +3390,7 @@ function PiiPanel({
     const res = await api.piiSaveMapping()
     if ('ok' in res && res.ok) setMapping('saved')
     else if ('canceled' in res) setMapping('idle')
+    else if ('error' in res && res.error === 'no-mapping') setMapping('idle')
     else setMapping('failed')
   }
 
@@ -3404,7 +3421,23 @@ function PiiPanel({
           : t('piiFileFailed', { name: file.name, reason: t('errFailed') })
 
   return (
-    <div className="pt-pii">
+    <div
+      className={`pt-pii${dragOver ? ' is-drag-over' : ''}`}
+      onDragOver={(e) => {
+        if (!busy) {
+          e.preventDefault()
+          setDragOver(true)
+        }
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        e.preventDefault()
+        setDragOver(false)
+        if (busy) return
+        const files = e.dataTransfer.files
+        if (files && files.length > 0) void addDropped(Array.from(files))
+      }}
+    >
       <section className="pt-pii-settings">
         <h3 className="pt-field-label pt-subhead">{t('piiFindKinds')}</h3>
         <div className="pt-pii-kinds">
@@ -3492,7 +3525,7 @@ function PiiPanel({
       <section className="pt-pii-files">
         <div className="pt-actions pt-actions-start">
           <button type="button" className="pt-btn" disabled={busy} onClick={() => void addFiles()}>
-            {t('piiAddMoreFiles')}
+            {state || piiInputs.length > 0 ? t('piiAddMoreFiles') : t('pickFiles')}
           </button>
           <button
             type="button"
@@ -3859,6 +3892,25 @@ function PiiPanel({
                       pseudonym: runPicked[file.fileId] ?? 0,
                     })}
                   </span>
+                  {(file.outputs ?? []).map((out) => (
+                    <span className="pt-pii-out" key={out.id}>
+                      <span className="pt-done-sub">{out.name}</span>
+                      <button
+                        type="button"
+                        className="pt-btn pt-btn-sm"
+                        onClick={() => void api.openResult(out.id)}
+                      >
+                        {t('openResult')}
+                      </button>
+                      <button
+                        type="button"
+                        className="pt-btn pt-btn-sm"
+                        onClick={() => void api.revealResult(out.id)}
+                      >
+                        {t('reveal')}
+                      </button>
+                    </span>
+                  ))}
                   {(file.counts?.info ?? 0) +
                     (file.counts?.outlines ?? 0) +
                     (file.counts?.attachments ?? 0) >
