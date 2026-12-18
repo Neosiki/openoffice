@@ -1323,6 +1323,31 @@ describe('rhwp Hangul-key patches', () => {
   })
 })
 
+describe('a format given to a cell block', () => {
+  it('carries the block, so undo brings it back', () => {
+    const source = [
+      '  private applyCharFormatToCellBlock(block: SelectedCellBlock, props: Partial<CharProperties>): void {',
+      '    const propsJson = JSON.stringify(props);',
+      '        return { ...cursorBefore };',
+      '      },',
+      '    });',
+      '    // [#4151] 블록 적용 경로는 텍스트 선택 경로의',
+      '    const cmd = new ApplyParaFormatCommand(targets, props as Partial<ParaProperties>, this.cursor.getPosition());',
+      "    this.executeOperation({ kind: 'command', command: cmd });",
+    ].join('\n')
+    const patched = applyPatch('studio-cell-block-format-undo', source)
+    expect(patched.match(/this\.cursor\.captureCellSelection\(\)/g)).toHaveLength(2)
+    expect(patched).toContain(
+      "      selectionBefore: ieumBlock ? { mode: 'cellBlock', state: ieumBlock } : null,\n    });",
+    )
+    expect(patched).toContain(
+      "cmd.selectionBefore = () => ({ mode: 'cellBlock', state: ieumBlock });\n" +
+        "    this.executeOperation({ kind: 'command', command: cmd });",
+    )
+    expect(STUDIO_PATCHES).toContain('studio-cell-block-format-undo')
+  })
+})
+
 describe('the table/cell properties dialog on a cell block', () => {
   it('hands what its cell tab wrote to the module, in the same apply', () => {
     const source = [

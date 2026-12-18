@@ -114,6 +114,12 @@
  *   studio's iOS fallback goes to studio-plugin/ios-input.mjs; every hook is a no-op where the
  *   studio did not decide it is on iOS (`_isIOS`), so PC and Android are unchanged.
  *
+ * studio-cell-block-format-undo
+ *   Undoing a character or paragraph format given to a cell block dropped the block, so the
+ *   next key went into the text. Hangul 2024 keeps the block there (and, like the studio,
+ *   drops it on redo and on undoing a resize). Both formats now carry the block the way the
+ *   studio's own block delete does.
+ *
  * studio-format-copy-safety, studio-format-copy, studio-format-copy-state
  *   The studio's format copy takes the cell's field name and form-edit flag with
  *   the cell's look; copying a plain cell over a named cell in a cell block
@@ -2576,6 +2582,50 @@ const PATCHES = {
       },
     ],
   },
+  // Undoing a format given to a cell block brings the block back, as Hangul does
+  'studio-cell-block-format-undo': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
+    edits: [
+      {
+        find: [
+          '  private applyCharFormatToCellBlock(block: SelectedCellBlock, props: Partial<CharProperties>): void {',
+          '    const propsJson = JSON.stringify(props);',
+        ].join('\n'),
+        replace: [
+          '  private applyCharFormatToCellBlock(block: SelectedCellBlock, props: Partial<CharProperties>): void {',
+          '    const ieumBlock = this.cursor.captureCellSelection();',
+          '    const propsJson = JSON.stringify(props);',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '        return { ...cursorBefore };',
+          '      },',
+          '    });',
+          '    // [#4151] 블록 적용 경로는',
+        ].join('\n'),
+        replace: [
+          '        return { ...cursorBefore };',
+          '      },',
+          "      selectionBefore: ieumBlock ? { mode: 'cellBlock', state: ieumBlock } : null,",
+          '    });',
+          '    // [#4151] 블록 적용 경로는',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    const cmd = new ApplyParaFormatCommand(targets, props as Partial<ParaProperties>, this.cursor.getPosition());',
+          "    this.executeOperation({ kind: 'command', command: cmd });",
+        ].join('\n'),
+        replace: [
+          '    const cmd: EditCommand = new ApplyParaFormatCommand(targets, props as Partial<ParaProperties>, this.cursor.getPosition());',
+          '    const ieumBlock = this.cursor.captureCellSelection();',
+          "    if (ieumBlock) cmd.selectionBefore = () => ({ mode: 'cellBlock', state: ieumBlock });",
+          "    this.executeOperation({ kind: 'command', command: cmd });",
+        ].join('\n'),
+      },
+    ],
+  },
   // Hangul's corner handle keeps a picture's ratio, and any object's with Shift; Shift while
   // moving keeps the object on one axis (studio-plugin/object-drag.mjs)
   'studio-hancom-object-drag': {
@@ -4709,6 +4759,7 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-memo-label-ko',
   'studio-memo-label-en',
   'studio-cell-block-paste',
+  'studio-cell-block-format-undo',
   'studio-note-text',
   'studio-note-typing',
   'studio-submode-symbols',
