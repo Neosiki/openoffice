@@ -90,17 +90,60 @@ const PRINT_CSP =
 const mm = (value: number) => `${value}mm`
 
 /**
+ * A page sent straight to a printer is cut this much short of its paper: a driver rounds
+ * the paper to its own dots, and a page a hair taller would spill onto a blank sheet.
+ */
+const PRINTER_SLACK_MM = 0.25
+
+/** The paper a page is sent to a printer on: a page wider than tall is turned upright. */
+export function printerPaperMm(page: Pick<PrintPage, 'width' | 'height'>): {
+  width: number
+  height: number
+  turned: boolean
+} {
+  const width = sideMm(page.width)
+  const height = sideMm(page.height)
+  return width > height
+    ? { width: height, height: width, turned: true }
+    : { width, height, turned: false }
+}
+
+/** One page's rules on its own paper for a printer, its drawing turned clockwise if need be. */
+function printerRules(page: PrintPage, index: number): string[] {
+  const paper = printerPaperMm(page)
+  const size = `width: ${mm(sideMm(page.width))}; height: ${mm(sideMm(page.height))};`
+  return [
+    `@page p${index} { size: ${mm(paper.width)} ${mm(paper.height)}; margin: 0; }`,
+    `.p${index} { page: p${index}; position: relative; width: ${mm(paper.width)}; ` +
+      `height: ${mm(Math.max(1, paper.height - PRINTER_SLACK_MM))}; }`,
+    paper.turned
+      ? `.page.p${index} > svg { ${size} position: absolute; top: 0; left: ${mm(paper.width)}; ` +
+        'transform-origin: 0 0; transform: rotate(90deg); }'
+      : `.page.p${index} > svg { ${size} }`,
+  ]
+}
+
+/**
  * The HTML of the pages: each page on a paper of its own size with no margin, the page's
  * pictures pointing at `picture(i)` (a file name next to the HTML, or the data URL).
+ * `forPrinter` puts every page on upright paper, for a job a printer takes one paper for.
  */
-export function printableHtml(pages: PrintPage[], picture: (index: number) => string): string {
+export function printableHtml(
+  pages: PrintPage[],
+  picture: (index: number) => string,
+  forPrinter = false,
+): string {
   const rules: string[] = []
   const body: string[] = []
   pages.forEach((page, index) => {
-    const width = mm(sideMm(page.width))
-    const height = mm(sideMm(page.height))
-    rules.push(`@page p${index} { size: ${width} ${height}; margin: 0; }`)
-    rules.push(`.p${index} { page: p${index}; width: ${width}; height: ${height}; }`)
+    if (forPrinter) {
+      rules.push(...printerRules(page, index))
+    } else {
+      const width = mm(sideMm(page.width))
+      const height = mm(sideMm(page.height))
+      rules.push(`@page p${index} { size: ${width} ${height}; margin: 0; }`)
+      rules.push(`.p${index} { page: p${index}; width: ${width}; height: ${height}; }`)
+    }
     const svg = ownIds(page.svg, `p${index}-`).replace(
       /\bhref="ieum-image:(\d+)"/g,
       (_, n: string) => `href="${picture(Number(n))}"`,
@@ -132,6 +175,18 @@ export type PrintWindow = Pick<BrowserWindow, 'loadFile' | 'destroy'> & {
   webContents: Pick<BrowserWindow['webContents'], 'printToPDF' | 'print'>
 }
 
+/** The job's pictures as files in `dir`: what each one is called in the HTML next to them. */
+export function writeJobImages(dir: string, images: string[]): Promise<string[]> {
+  return Promise.all(
+    images.map(async (dataUrl, index) => {
+      const file = imageFile(dataUrl, index)
+      if (!file) return dataUrl
+      await writeFile(join(dir, file.name), file.bytes)
+      return file.name
+    }),
+  )
+}
+
 /**
  * Put the job in a folder of its own (the HTML and its pictures), load it in the window
  * `createWindow` makes (hidden, scripts off) and run `use` on it. The window and the
@@ -145,14 +200,7 @@ async function withPrintWindow<T>(
   const dir = await mkdtemp(join(tmpdir(), 'ieum-hwp-print-'))
   let win: PrintWindow | undefined
   try {
-    const names = await Promise.all(
-      job.images.map(async (dataUrl, index) => {
-        const file = imageFile(dataUrl, index)
-        if (!file) return dataUrl
-        await writeFile(join(dir, file.name), file.bytes)
-        return file.name
-      }),
-    )
+    const names = await writeJobImages(dir, job.images)
     const htmlPath = join(dir, 'print.html')
     await writeFile(
       htmlPath,
