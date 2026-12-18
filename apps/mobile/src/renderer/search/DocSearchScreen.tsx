@@ -186,6 +186,15 @@ function sameScope(a: SearchScope, b: SearchScope): boolean {
   return true
 }
 
+/** The search screen is open over the home. */
+export function useDocSearchOpen(): boolean {
+  return useSyncExternalStore(
+    subscribeDocSearch,
+    () => getDocSearchSnapshot().open,
+    () => getDocSearchSnapshot().open,
+  )
+}
+
 export interface DocSearchScreenProps {
   readonly host: HomeHost
 }

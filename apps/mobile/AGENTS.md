@@ -15,6 +15,9 @@
   - AES-256-GCM 봉인 저장소(`src/secrets/`)와 HTTPS 전용 AI 스트리밍·ChatGPT 공식 모바일 OAuth(`src/ai/`).
   - 로컬 모바일 플러그인(`src-tauri/plugins/tauri-plugin-ieum-mobile/`): Android Kotlin(SAF·FileProvider·Keystore·Custom Tabs) / iOS Swift(`UIDocumentPicker`·보안 북마크·`UIActivityViewController`·Keychain·`ASWebAuthenticationSession`) + 호스트 테스트 스텁. Android 파일 열기(`pickOpenFile`)는 `exts`를 읽어 `EXTRA_MIME_TYPES = ["application/*", "text/*"]`(PDF만이면 `application/pdf`)로 거르고, 열기로 마지막에 고른 위치(처음이면 다운로드 폴더)를 `EXTRA_INITIAL_URI`로 준다. 저장(`createSaveFile`)은 시작 위치를 바꾸지 않는다(결정 0197).
 - 네이티브 설정 주입(`native-config/{android,ios}/`, `scripts/apply-native-config.mjs`). Android `<application>`에 백업 제외(`allowBackup="false"`, `@xml/ieum_data_extraction_rules`, `@xml/ieum_backup_rules`)를 넣고, 한국어 앱 이름(`res/values-ko`, iOS `ko.lproj/InfoPlist.strings`는 pbxproj에 지역화 자원으로 연결)은 `productName('ko')`와 같아야 한다(`tests/native-backup-and-name.test.ts`). 2판 시험 앱 덮어쓰기는 `values`와 `values-ko` 둘 다 쓴다(결정 0197).
+- Android 시스템 뒤로는 방문 기록보다 화면의 층에 먼저 묻는다(`IeumFilePlugin.interceptSystemBack` → `window.__ieumSystemBack`, `shell/backStack.tsx`). 웹뷰의 뒤로는 손가락 없이 만들어진 기록을 건너뛰어, 저장 확인이 남은 문서에서도 앱 밖으로 나갔다(2026-12-18 실기기·에뮬레이터 재현). 층이 하나도 없을 때만 Android가 앱을 나간다.
+- 새 파일을 만들 때 시스템이 모르는 형식 이름(`application/haansofthwpx` 등)을 넘기지 않는다(`IeumFilePlugin.saveMime`). 넘기면 같은 이름이 있는 폴더에서 `이름.hwpx (1)`처럼 확장자 뒤에 번호가 붙어 열 수 없는 파일이 된다.
+- 홈을 덮는 전체 화면(검색·PDF 도구·스캔)이 떠 있는 동안 홈은 `inert`다. 빼면 화면 낭독기가 가려진 [+]를 읽고, 그 자리에 있는 다른 단추를 누르게 된다.
 - 사진 선택 창에서 고른 그림(`plugin/PickedPictures.kt`): Android 웹뷰는 고른 파일의 수정 시각이 달라지면 읽기를 거절하는데(`NotReadableError`), 사진 선택 창이 여는 파일은 그 시각이 저절로 바뀌곤 한다(2026-12-18 Galaxy S21, Android 15, WebView 153에서 재현). 그래서 `MainActivity.onActivityResult`(설정 주입 스크립트가 넣음)가 사진 선택 창 주소만 앱 캐시 사본을 내주는 주소로 바꾼다. 주소만 감싸고 원래 파일을 넘기면 낫지 않는다. 그림 고르기는 모두 `<input type="file">`이라 화면 쪽은 고칠 것이 없다.
 
 ## 항상 지켜야 하는 것
