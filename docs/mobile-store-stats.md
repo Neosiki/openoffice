@@ -1,11 +1,12 @@
-# 모바일 스토어 다운로드 수 자동 집계 설정
+# 스토어 다운로드 수 자동 집계 설정
 
-홈페이지(`https://ieumoffice.com`)와 README 배지의 누적 다운로드 수에 iOS(App Store)와 Android(Google Play) 최초 설치 수를 함께 집계하는 방법이다.
+홈페이지(`https://ieumoffice.com`)와 README 배지의 누적 다운로드 수에 iOS(App Store), Android(Google Play), Windows(Microsoft Store) 공식 스토어 설치 수를 함께 집계하는 방법이다.
 
-집계는 앱 안으로 통계를 보내지 않고(`PRIVACY.md`), GitHub Actions `Growth`(`.github/workflows/growth.yml`)가 공식 스토어 리포트를 주기적으로 읽어 `docs/tracking/mobile-store-daily.json`과 `docs/tracking/growth-latest.json`에 기록한다.
+집계는 앱 안으로 통계를 보내지 않고(`PRIVACY.md`), GitHub Actions `Growth`(`.github/workflows/growth.yml`)가 공식 스토어 리포트를 주기적으로 읽어 `docs/tracking/mobile-store-daily.json`, `docs/tracking/ms-store-daily.json`, `docs/tracking/growth-latest.json`에 기록한다.
 
 - **iOS 기준**: App Store Connect Sales Reports (`DAILY SUMMARY SALES`)에서 `Apple Identifier`가 `6840882729`이고 `Product Type Identifier`가 `1`, `1F`, `1T`(최초 다운로드)인 행의 `Units` 합계. 재다운로드(`3`, `3F`)와 업데이트(`7`, `7F`, `7T`)는 뺀다.
 - **Android 기준**: Google Play Console GCS 통계 버킷(`stats/installs/installs_com.ieumoffice.mobile_<YYYYMM>_overview.csv`)의 `Daily User Installs`(최초 고유 사용자 설치) 합계.
+- **Windows(Microsoft Store) 기준**: Microsoft Store Analytics API(`GET /v1.0/my/analytics/appacquisitions`, 제품 ID `9N4S71CQXZWH`)의 일별 `acquisitionQuantity`(최초 라이선스 획득 수; 일반 업데이트·재다운로드 제외) 합계. Partner Center 파이프라인 지연(수 시간~~2~~4일)을 반영해 최근 14일 구간을 주기적으로 다시 조회해 보정하며, GitHub `.exe` 다운로드 수와 합산해 `windowsInstalls`와 `totalDownloads`에 반영한다.
 - 시크릿이 아직 없거나 스토어 API가 일시 실패해도 `npm run growth`는 멈추지 않고 기존에 기록된 일별 수치를 그대로 유지한다.
 
 ## 1. iOS (App Store Connect)
@@ -40,3 +41,15 @@ _(기존 `APP_STORE_CONNECT_KEY_ID` 키에 이미 판매 및 보고서·재무·
 | `GOOGLE_PLAY_STATS_SERVICE_ACCOUNT_JSON` | 서비스 계정 JSON 키 전문                               |
 
 _(기존 `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` 서비스 계정에 보고서 읽기 권한을 함께 부여했다면 `GOOGLE_PLAY_STATS_BUCKET`만 넣어도 동작한다.)_
+
+## 3. Windows (Microsoft Store)
+
+`docs/releasing.ko.md`의 "Microsoft Store 업데이트" 절차대로 `microsoft-store` 환경에 `MSSTORE_TENANT_ID`와 `MSSTORE_CLIENT_ID`가 등록되어 있고 Partner Center에서 Manager 역할이 부여되어 있으면, `Growth` 워크플로가 같은 GitHub Actions OIDC 페더레이션 자격 증명으로 별도 비밀키 없이 바로 조회한다.
+
+배포용 앱과 별도의 읽기용 앱으로 분리하고 싶다면 저장소 Secrets에 아래 세 값을 넣는다(설정되어 있으면 OIDC보다 우선 사용).
+
+| Secret 이름                   | 값                                     |
+| ----------------------------- | -------------------------------------- |
+| `MSSTORE_STATS_TENANT_ID`     | Microsoft Entra 디렉터리(테넌트) ID    |
+| `MSSTORE_STATS_CLIENT_ID`     | 통계 조회용 Entra 애플리케이션 ID      |
+| `MSSTORE_STATS_CLIENT_SECRET` | 통계 조회용 Entra 앱의 클라이언트 암호 |
