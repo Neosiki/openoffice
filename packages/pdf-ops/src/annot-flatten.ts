@@ -42,8 +42,8 @@ const FLATTEN_FAILED = 0
 /** FPDF_NO_INCREMENTAL: write the whole file */
 const NO_INCREMENTAL = 2
 
-/** A font that can write any field value (Korean too), embedded in `doc` */
-export type FieldTextFont = (doc: PDFDocument) => Promise<PDFFont>
+/** A font that can write `text` (Korean too), embedded in `doc` */
+export type FieldTextFont = (doc: PDFDocument, text: string) => Promise<PDFFont>
 
 /** The file asks its reader to draw the fields: what is stored for them may be old or empty */
 function leavesFieldsToReader(doc: PDFDocument): boolean {
@@ -84,7 +84,7 @@ export async function drawFieldValues(
       return false
     }
   }
-  let font: PDFFont | null = null
+  const undrawn: { field: PDFTextField | PDFDropdown; text: string }[] = []
   for (const field of doc.getForm().getFields()) {
     if (!(field instanceof PDFTextField || field instanceof PDFDropdown)) continue
     const text = fieldText(field)
@@ -92,11 +92,11 @@ export async function drawFieldValues(
     const drawn = field.acroField
       .getWidgets()
       .every((widget) => writesText(doc.context.lookup(widget.getAppearances()?.normal)))
-    if (drawn && writable(text)) continue
-    font ??= await textFont(doc)
-    field.updateAppearances(font)
+    if (!drawn || !writable(text)) undrawn.push({ field, text })
   }
-  if (!font) return bytes
+  if (undrawn.length === 0) return bytes
+  const font = await textFont(doc, undrawn.map(({ text }) => text).join(''))
+  for (const { field } of undrawn) field.updateAppearances(font)
   return doc.save({ useObjectStreams: false, updateFieldAppearances: false })
 }
 
