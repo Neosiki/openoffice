@@ -66,7 +66,7 @@ Drawing tools include **ink, rectangle, ellipse, line, arrow, note**, plus the *
 - **Image signature**: place a picture as the signature.
 - Saved signatures can be reused.
 - **Certificate sign** (Annotate tab): sign with a certificate from the system store or a .p12/.pfx file; optionally show the signature on the page, and optionally certify the document against later changes.
-- Signing writes a **new file** (an incremental update — earlier signatures stay valid) and opens the signed copy in its place. Save first: a signature covers the file as saved on disk.
+- Signing writes a **new file** (an incremental update — earlier signatures stay valid) and opens the signed copy in its place. Save first: a signature covers the file as saved on disk. Changing a signed PDF and saving it makes its signature invalid. You are asked before that happens, and autosave leaves the file alone. Use **Save As** to keep the signed file.
 - A banner above the document lists existing signatures; **View signatures** shows each one's validity, coverage and certificate chain. Revocation (CRL/OCSP) is not checked.
 
 ## Page operations (Page)

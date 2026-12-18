@@ -66,7 +66,7 @@ Herramientas de dibujo: **Dibujar, Rectángulo, Elipse, Línea, Flecha, Nota**, 
 - **Firma de imagen**: coloque una imagen como firma.
 - Las firmas guardadas se pueden reutilizar.
 - **Firma con certificado** (pestaña Anotar): firma con un certificado del almacén del sistema o un archivo .p12/.pfx; muestra opcionalmente la firma en la página y certifica opcionalmente el documento contra cambios posteriores.
-- Firmar escribe siempre un **archivo nuevo** (actualización incremental — las firmas anteriores siguen válidas) y abre la copia firmada en su lugar. Guarda antes: una firma cubre el archivo tal cual está en disco.
+- Firmar escribe siempre un **archivo nuevo** (actualización incremental — las firmas anteriores siguen válidas) y abre la copia firmada en su lugar. Guarda antes: una firma cubre el archivo tal cual está en disco. Modificar un PDF firmado y guardarlo invalida su firma. Antes se te pregunta, y el guardado automático no toca el archivo. Usa **Guardar como** para conservar el archivo firmado.
 - Un banner sobre el documento lista las firmas existentes; **Ver firmas** muestra la validez, cobertura y cadena de certificados de cada una. La revocación (CRL/OCSP) no se comprueba.
 
 ## Operaciones de página (Páginas)

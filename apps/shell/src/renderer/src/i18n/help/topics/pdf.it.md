@@ -66,7 +66,7 @@ Strumenti di disegno: **inchiostro, rettangolo, ellisse, linea, freccia, nota**,
 - **Firma come immagine**: posiziona un'immagine come firma.
 - Le firme salvate si possono riutilizzare.
 - **Firma con certificato** (scheda Annota): firma con un certificato dall'archivio di sistema o da un file .p12/.pfx; mostra facoltativamente la firma sulla pagina e certifica facoltativamente il documento contro modifiche successive.
-- Firmare scrive sempre un **nuovo file** (aggiornamento incrementale — le firme precedenti restano valide) e apre la copia firmata al suo posto. Salva prima: una firma copre il file così come è su disco.
+- Firmare scrive sempre un **nuovo file** (aggiornamento incrementale — le firme precedenti restano valide) e apre la copia firmata al suo posto. Salva prima: una firma copre il file così come è su disco. Modificare un PDF firmato e salvarlo rende non valida la firma. Prima viene chiesta conferma e il salvataggio automatico non tocca il file. Usa **Salva con nome** per conservare il file firmato.
 - Un banner sopra il documento elenca le firme esistenti; **Visualizza firme** mostra validità, copertura e catena di certificati di ciascuna. La revoca (CRL/OCSP) non è verificata.
 
 ## Operazioni sulle pagine (Pagine)

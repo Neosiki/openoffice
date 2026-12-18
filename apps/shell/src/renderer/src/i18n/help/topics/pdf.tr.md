@@ -66,7 +66,7 @@ Başvuru:
 - **Resim imza**: imza olarak bir resim yerleştirin.
 - Kaydedilmiş imzalar yeniden kullanılabilir.
 - **Sertifikayla imzala** (Açıklama sekmesi): sistem deposundan ya da bir .p12/.pfx dosyasından sertifikayla imzalayın; isterseniz imzayı sayfada gösterin ve isterseniz belgeyi sonraki değişikliklere karşı onaylayın.
-- İmzalama **yeni bir dosya** yazar (artımlı güncelleme — önceki imzalar geçerli kalır) ve imzalı kopyayı onun yerine açar. Önce kaydedin: bir imza, dosyanın diskteki kaydedilmiş hâlini kapsar.
+- İmzalama **yeni bir dosya** yazar (artımlı güncelleme — önceki imzalar geçerli kalır) ve imzalı kopyayı onun yerine açar. Önce kaydedin: bir imza, dosyanın diskteki kaydedilmiş hâlini kapsar. İmzalı bir PDF'yi değiştirip kaydetmek imzasını geçersiz kılar. Bundan önce size sorulur ve otomatik kaydetme dosyaya dokunmaz. İmzalı dosyayı korumak için **Farklı kaydet** komutunu kullanın.
 - Belgenin üstündeki bir şerit var olan imzaları listeler; **İmzaları görüntüle** her birinin geçerliliğini, kapsamını ve sertifika zincirini gösterir. İptal denetimi (CRL/OCSP) yapılmaz.
 
 ## Sayfa işlemleri (Sayfa)

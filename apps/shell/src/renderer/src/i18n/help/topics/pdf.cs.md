@@ -66,7 +66,7 @@ Nástroje: **tuš, obdélník, elipsa, čára, šipka, poznámka**, navíc **za�
 - **Podpis jako obrázek**: umístěte podpis jako obrázek.
 - Uložené podpisy lze opakovaně používat.
 - **Podpis certifikátem** (karta Anotovat): podepište certifikátem ze systémového úložiště nebo ze souboru .p12/.pfx; volitelně ukážete podpis na stránce a volitelně certifikujete dokument proti pozdějším změnám.
-- Podepsání vždy zapíše **nový soubor** (přírůstková aktualizace — dřívější podpisy zůstávají platné) a podepsaná kopie se otevře na místě. Nejdřív uložte: podpis kryje soubor takový, jaký leží na disku.
+- Podepsání vždy zapíše **nový soubor** (přírůstková aktualizace — dřívější podpisy zůstávají platné) a podepsaná kopie se otevře na místě. Nejdřív uložte: podpis kryje soubor takový, jaký leží na disku. Když podepsané PDF změníte a uložíte, podpis přestane platit. Předem se zobrazí dotaz a automatické ukládání soubor nechá být. Podepsaný soubor zachováte pomocí **Uložit jako**.
 - Banner nad dokumentem vypíše existující podpisy; **Zobrazit podpisy** ukáže platnost, pokrytí a řetěz certifikátů každého z nich. Odvolání (CRL/OCSP) se nekontroluje.
 
 ## Operace se stránkami (Stránky)
