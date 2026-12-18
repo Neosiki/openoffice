@@ -31,7 +31,7 @@ export const vi = {
   homeHelpRecoveryBody3:
     'Nếu ứng dụng đóng trước khi bạn lưu, lần mở sau sẽ có thông báo về bản khôi phục ở đầu thẻ Gần đây. Hãy khôi phục từ đó.',
   homeHelpRecoveryBody4:
-    'Bạn có thể xem các bản khôi phục chiếm bao nhiêu dung lượng và xóa chúng trong Cài đặt > Bộ nhớ.',
+    'Bạn có thể xem các bản khôi phục chiếm bao nhiêu dung lượng và xóa chúng trong Cài đặt > Bộ nhớ và bản sao lưu.',
 
   homeHelpShareTitle: 'Chia sẻ và nhận tệp',
   homeHelpShareBody1:

@@ -36,7 +36,7 @@ export const tr = {
   homeHelpRecoveryBody3:
     'Uygulama siz kaydetmeden kapanırsa, bir sonraki açılışta Son kullanılanlar sekmesinin üstünde kurtarma kopyasıyla ilgili bir bildirim görünür. Kopyayı oradan geri yükleyin.',
   homeHelpRecoveryBody4:
-    'Kurtarma kopyalarının ne kadar yer kapladığını Ayarlar > Depolama bölümünde görebilir ve onları temizleyebilirsiniz.',
+    'Kurtarma kopyalarının ne kadar yer kapladığını Ayarlar > Depolama ve yedekler bölümünde görebilir ve onları temizleyebilirsiniz.',
 
   homeHelpShareTitle: 'Paylaşma ve alma',
   homeHelpShareBody1:

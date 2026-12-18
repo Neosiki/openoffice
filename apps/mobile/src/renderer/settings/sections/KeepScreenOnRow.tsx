@@ -1,5 +1,6 @@
 // Owner: track T6. "Keep the screen on while reading" switch (spec 3.15).
-import { SwitchRow } from '../../ds'
+import { SetScreenIcon } from '../../components/icons/settings'
+import { iconPx, SwitchRow } from '../../ds'
 import { useHomeRuntime } from '../../home/homeRuntime'
 import { updateHomePrefs } from '../../home/prefsStore'
 import { useMobileLocale } from '../../i18n'
@@ -12,6 +13,7 @@ export function KeepScreenOnRow() {
 
   return (
     <SwitchRow
+      leading={<SetScreenIcon size={iconPx('m')} />}
       title={t('homeSetKeepScreenOn')}
       hint={t('homeSetKeepScreenOnDesc')}
       checked={prefs.keepScreenOnWhileReading}
