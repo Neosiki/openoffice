@@ -28,6 +28,7 @@ export const PDF_TOOL_IDS = [
   'encrypt',
   'decrypt',
   'repair',
+  'piiMask',
 ] as const
 export type PdfToolId = (typeof PDF_TOOL_IDS)[number]
 
@@ -62,6 +63,10 @@ export const PDF_TOOL_ANNOT_KINDS = [
   'other',
 ] as const
 export type PdfToolAnnotKind = (typeof PDF_TOOL_ANNOT_KINDS)[number]
+
+/** The two files piiMask writes, in the order the card lists them and their names come out */
+export const PII_MASK_OUTPUTS = ['pdf', 'text'] as const
+export type PiiMaskOutput = (typeof PII_MASK_OUTPUTS)[number]
 
 /** Space around a picture on its page (imagesToPdf) */
 export const PDF_TOOL_MARGINS = ['none', 'small', 'large'] as const
@@ -169,6 +174,22 @@ export interface PdfToolOptions {
   /** merge: per-inputId 1-based page range string ("1-3,5"), empty = all pages */
   mergeRanges?: Record<string, string>
   docsOutputMode?: 'each' | 'merge'
+
+  // piiMask (개인정보 가리기)
+  /** detection kinds to keep after the detector has found everything */
+  piiKinds?: string[]
+  /** stricter matching: fewer false hits on names and addresses */
+  piiStrict?: boolean
+  /** the class roster: names matched as exact substrings where labels do not reach */
+  piiNames?: string[]
+  /** also find "3학년 2반 15번" style grade/class/number (off by default) */
+  piiClassNo?: boolean
+  /** the find session the make step reads; without one there is nothing to write */
+  piiFindId?: string
+  /** the candidates a person left checked in that session */
+  piiPicked?: string[]
+  /** which of the two files to write, in this order */
+  piiOutputs?: PiiMaskOutput[]
 }
 
 export type PdfInputProblem =

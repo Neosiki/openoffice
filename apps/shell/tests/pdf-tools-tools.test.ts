@@ -569,9 +569,70 @@ describe('suggested file names', () => {
   })
 })
 
+describe('piiMask (개인정보 가리기)', () => {
+  it('names the redacted PDF and the pseudonymised text after the source', () => {
+    expect(outputNames('piiMask', 'a.pdf', 1, {})).toEqual(['a-지움.pdf', 'a-가명.txt'])
+    expect(toolOutputExtension('piiMask')).toBe('pdf')
+    expect(toolAccepts('piiMask')).toBe('pdf')
+    expect(toolMinInputs('piiMask')).toBe(1)
+  })
+
+  it('names only the results the person kept switched on', () => {
+    expect(outputNames('piiMask', 'a.pdf', 1, { piiOutputs: ['pdf'] })).toEqual(['a-지움.pdf'])
+    expect(outputNames('piiMask', 'a.pdf', 1, { piiOutputs: ['text'] })).toEqual(['a-가명.txt'])
+  })
+
+  it('refuses when neither result is chosen', () => {
+    expect(checkOptions('piiMask', { piiFindId: 'find-1', piiOutputs: [] }, 3)).toEqual({
+      ok: false,
+      error: 'none-chosen',
+    })
+  })
+
+  it('refuses to make a file before anything was found', () => {
+    expect(checkOptions('piiMask', { piiOutputs: ['pdf', 'text'] }, 3)).toEqual({
+      ok: false,
+      error: 'none-chosen',
+    })
+    expect(checkOptions('piiMask', { piiFindId: '   ', piiOutputs: ['pdf'] }, 3)).toEqual({
+      ok: false,
+      error: 'none-chosen',
+    })
+  })
+
+  it('keeps the find session, both results and the names it was given', () => {
+    expect(
+      checkOptions(
+        'piiMask',
+        {
+          piiFindId: ' find-1 ',
+          piiOutputs: ['text', 'pdf'],
+          piiKinds: ['rrn', ' rrn ', 'phone', ''],
+          piiNames: [' 홍길동 ', '홍길동', ''],
+          piiPicked: ['c1', ' c1 ', 'c2'],
+          piiStrict: true,
+          piiClassNo: 'yes',
+        },
+        3,
+      ),
+    ).toEqual({
+      ok: true,
+      options: {
+        piiFindId: 'find-1',
+        piiOutputs: ['pdf', 'text'],
+        piiKinds: ['rrn', 'phone'],
+        piiNames: ['홍길동'],
+        piiPicked: ['c1', 'c2'],
+        piiStrict: true,
+        piiClassNo: false,
+      },
+    })
+  })
+})
+
 describe('PDF tools v2 contracts', () => {
-  it('exposes 24 direct tools, 3 editor tools, and excludes split from batch & chaining', () => {
-    expect(PDF_TOOL_IDS).toHaveLength(24)
+  it('exposes 25 direct tools, 3 editor tools, and excludes split from batch & chaining', () => {
+    expect(PDF_TOOL_IDS).toHaveLength(25)
     expect(PDF_EDITOR_TOOL_IDS).toEqual(['stamps', 'crop', 'edit'])
     expect(isBatchTool('split')).toBe(false)
     expect(isChainTarget('split')).toBe(false)
