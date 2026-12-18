@@ -25,12 +25,14 @@ export interface DrawOptions {
   readonly mode: 'dock' | 'sheet'
   /** many messages, the read-only hint and a recovery notice with its button */
   readonly crowded: boolean
+  /** the AI is on and nothing is connected yet */
+  readonly unconnected?: boolean
 }
 
 const noop = () => {}
 const root = createRoot(document.getElementById('root')!)
 
-function panel(crowded: boolean) {
+function panel(crowded: boolean, unconnected = false) {
   const messages: AgentMessage[] = crowded
     ? Array.from({ length: 30 }, (_, i) => ({
         role: i % 2 === 0 ? ('user' as const) : ('assistant' as const),
@@ -39,7 +41,7 @@ function panel(crowded: boolean) {
     : []
   const props: AiSheetPanelProps = {
     aiEnabled: true,
-    aiSettings: settings,
+    aiSettings: unconnected ? { ...settings, configuredProviders: {} } : settings,
     chatgptStatus: chatgpt,
     messages,
     streaming: false,
@@ -82,7 +84,7 @@ function Dock({ crowded }: { readonly crowded: boolean }) {
   )
 }
 
-function draw({ mode, crowded }: DrawOptions) {
+function draw({ mode, crowded, unconnected }: DrawOptions) {
   root.render(
     <MobileLocaleProvider lang="ko">
       {mode === 'dock' ? (
@@ -90,7 +92,7 @@ function draw({ mode, crowded }: DrawOptions) {
       ) : (
         <div className="mobile-shell">
           <Sheet open title="AI" closeLabel="close" onClose={noop} testId="editor-ai-sheet">
-            {panel(crowded)}
+            {panel(crowded, unconnected)}
           </Sheet>
         </div>
       )}
