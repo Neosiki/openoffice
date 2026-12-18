@@ -293,6 +293,7 @@ export async function runPdfTool(
     case 'pdfToImages':
     case 'convertFromPdf':
     case 'docsToPdf':
+    case 'piiMask':
       // the window runs these in the PDF job process or headless runner
       throw new Error(`${tool} runs as a job`)
     case 'compress': {
