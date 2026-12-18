@@ -359,7 +359,22 @@ export interface PdfPiiRunFileOutcome {
   values?: string[]
   /** the rows to point at in the review table (ids of the values above) */
   rows?: string[]
-  counts?: { redacted: number; residual: number }
+  /**
+   * What the run removed besides the page content: the scrub counts from the
+   * residual pass come along so the result line can say what left the file.
+   */
+  counts?: {
+    redacted: number
+    residual: number
+    info?: number
+    xmp?: number
+    outlines?: number
+    attachments?: number
+    layers?: number
+    pageLabels?: number
+    structTree?: number
+    javascript?: number
+  }
 }
 
 export type PdfPiiRunReply =

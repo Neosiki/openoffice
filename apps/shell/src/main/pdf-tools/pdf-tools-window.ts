@@ -2312,7 +2312,23 @@ async function piiRun(raw: unknown): Promise<PdfPiiRunReply> {
         results.set(id, target)
         written.push({ id, name: basename(target), size: bytes.length })
       }
-      files.push({ ...base, status: 'ok', outputs: written })
+      files.push({
+        ...base,
+        status: 'ok',
+        outputs: written,
+        counts: {
+          redacted: result.counts.redactions,
+          residual: 0,
+          info: result.counts.info,
+          xmp: result.counts.xmp,
+          outlines: result.counts.outlines,
+          attachments: result.counts.attachments,
+          layers: result.counts.layers,
+          pageLabels: result.counts.pageLabels,
+          structTree: result.counts.structTree,
+          javascript: result.counts.javascript,
+        },
+      })
       sendProgress(contents, {
         done: 1,
         total: 1,
