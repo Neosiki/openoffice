@@ -489,6 +489,15 @@ describe('reading rules', () => {
       layout: 'paged',
       notesOpen: false,
     })
+    const win = window as { __ieumFontScale?: number }
+    win.__ieumFontScale = 1.3
+    try {
+      // the system's font size, until the reader picks one
+      expect(snapReaderSettings(null).fontScale).toBe(1.25)
+      expect(snapReaderSettings({ fontScale: 1 }).fontScale).toBe(1)
+    } finally {
+      delete win.__ieumFontScale
+    }
     expect(snapReaderSettings({ fontScale: 9, lineHeight: 0.2 })).toMatchObject({
       fontScale: 3,
       lineHeight: 1.2,
@@ -795,6 +804,7 @@ describe('reading a book', () => {
     const previous = frameEl(view.el)
     click(hit)
     let marked: Range | null = null
+    const highlights = new Map<string, unknown>()
     await loadFrame(view.el, {
       previous,
       before: (frameDoc) => {
@@ -804,11 +814,16 @@ describe('reading a book', () => {
             marked = range
           }
         }
-        win.CSS = { highlights: new Map() }
+        win.CSS = { highlights }
       },
     })
     expect(chapterName(view.el)).toBe('Chapter Three')
     expect(String(marked)).toBe('paragraph word')
+    expect(highlights.size).toBe(1)
+    // laid out again, as when the keyboard of the search goes away: the mark stays
+    click(byTestId('view-tool-epubSettings'))
+    click(byTestId('epub-font-larger'))
+    expect(highlights.size).toBe(1)
     doc.dispose?.()
   })
 
@@ -965,7 +980,7 @@ describe('reading a book', () => {
       (b) => b.textContent === en('readersEpubThemeSepia'),
     )
     click(sepia!)
-    expect(byTestId('epub-reader')?.getAttribute('data-theme')).toBe('sepia')
+    expect(byTestId('epub-reader')?.getAttribute('data-paper')).toBe('sepia')
     await waitFor(() => store.settings?.theme === 'sepia')
     expect(store.settings).toEqual({
       fontScale: 1.25,

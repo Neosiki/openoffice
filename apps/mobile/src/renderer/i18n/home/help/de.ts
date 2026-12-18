@@ -84,4 +84,18 @@ export const de = {
     'Ein KI-Assistent, anfangs ausgeschaltet, der mit einem API-Schlüssel oder einer kostenlosen Verbindung arbeitet.',
   homeHelpNew010Mobile:
     'Dateien teilen und empfangen, Leseansicht für HWP, Einführung, Speicherverwaltung und Bildschirm bleibt beim Lesen an.',
+  homeHelpNew105Word:
+    'Word: Noch nicht gespeicherte Änderungen sind jetzt auch nach dem Verlassen der Bearbeitung auf den Seiten zu sehen.',
+  homeHelpNew105Epub:
+    'EPUB: Seitenzahlen und Pfeile sind auf dunklem Hintergrund gut lesbar, und das gesuchte Wort wird hervorgehoben.',
+  homeHelpNew105Landscape:
+    'Im Querformat bleibt die Zeile, in der Sie schreiben, über der Tastatur sichtbar.',
+  homeHelpNew105Recovery:
+    'Für gespeicherte Dokumente oder rückgängig gemachte Änderungen bleibt keine Wiederherstellungskopie mehr zurück.',
+  homeHelpNew105ScreenReader:
+    'Screenreader lesen die Namen der Schalter in den Einstellungen und den Text der Einführung vor.',
+  homeHelpNew105SharedText:
+    'Text, der aus einer anderen App geteilt wird, öffnet sich als neues Markdown-Dokument.',
+  homeHelpNew105FontSize:
+    'Eine größere Systemschrift ändert Seiten und Zeilen eines Word-Dokuments nicht mehr. Der Text der App wird weiterhin größer.',
 } as const satisfies Record<keyof typeof zh, string>

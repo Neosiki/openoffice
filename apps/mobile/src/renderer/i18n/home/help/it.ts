@@ -83,4 +83,18 @@ export const it = {
     'Un assistente IA, disattivato all’inizio, che funziona con una chiave API o una connessione gratuita.',
   homeHelpNew010Mobile:
     'Condivisione e ricezione di file, vista lettura per HWP, guida di benvenuto, gestione dell’archiviazione e schermo sempre acceso durante la lettura.',
+  homeHelpNew105Word:
+    'Word: le modifiche non ancora salvate ora si vedono nelle pagine anche dopo aver lasciato la modifica.',
+  homeHelpNew105Epub:
+    'EPUB: numeri di pagina e frecce sono ben visibili su sfondo scuro e la parola cercata viene evidenziata.',
+  homeHelpNew105Landscape:
+    'Con il telefono in orizzontale, la riga che stai scrivendo resta visibile sopra la tastiera.',
+  homeHelpNew105Recovery:
+    'Non resta più l’avviso della copia di ripristino per un documento salvato o di cui hai annullato le modifiche.',
+  homeHelpNew105ScreenReader:
+    'I lettori di schermo leggono i nomi degli interruttori nelle impostazioni e il testo della guida di benvenuto.',
+  homeHelpNew105SharedText:
+    'Il testo condiviso da un’altra app si apre come nuovo documento Markdown.',
+  homeHelpNew105FontSize:
+    'Un carattere di sistema più grande non cambia più le pagine e le righe di un documento Word. Il testo dell’app continua a ingrandirsi.',
 } as const satisfies Record<keyof typeof zh, string>

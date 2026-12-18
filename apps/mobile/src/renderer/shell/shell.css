@@ -85,6 +85,18 @@ html[dir='rtl'] .mobile-header-title {
   flex-shrink: 0;
 }
 
+/* A phone on its side with its keyboard up leaves two or three lines: they are for the text.
+ * The bars, the notice and the tip are back as soon as the keyboard closes. */
+html[data-short] .mobile-shell :is(.ds-edit-bar-top, .ds-edit-bar-above-keyboard),
+html[data-short] .mobile-shell > .ds-inline-notice,
+html[data-short] .home-run-tip {
+  display: none;
+}
+
+html[data-short] .mobile-editor-stage {
+  padding-top: 0;
+}
+
 .mobile-workspace-row {
   display: flex;
   flex: 1;

@@ -357,6 +357,7 @@ describe('Word', () => {
             docKey="k"
             openedAt={Date.now()}
             savedPageBytes={null}
+            unsavedPageBytes={async () => null}
             result={Promise.resolve({ parsed: {} as DocxParsed })}
             original={null}
             getEditor={async () => null}

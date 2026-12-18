@@ -82,4 +82,18 @@ export const nl = {
     'Een AI-assistent, eerst uitgeschakeld, die werkt met een API-sleutel of een gratis verbinding.',
   homeHelpNew010Mobile:
     'Bestanden delen en ontvangen, leesweergave voor HWP, een welkomstrondleiding, opslagbeheer en het scherm aan laten tijdens het lezen.',
+  homeHelpNew105Word:
+    'Word: wijzigingen die nog niet zijn opgeslagen, zijn nu ook na het bewerken op de pagina’s te zien.',
+  homeHelpNew105Epub:
+    'EPUB: paginanummers en pijlen zijn goed leesbaar op een donkere achtergrond en het gezochte woord wordt gemarkeerd.',
+  homeHelpNew105Landscape:
+    'Met de telefoon in liggende stand blijft de regel die u typt zichtbaar boven het toetsenbord.',
+  homeHelpNew105Recovery:
+    'Er blijft geen melding van een herstelkopie meer staan voor een document dat is opgeslagen of waarvan de wijzigingen ongedaan zijn gemaakt.',
+  homeHelpNew105ScreenReader:
+    'Schermlezers lezen de namen van de schakelaars in de instellingen en de tekst van de welkomstgids voor.',
+  homeHelpNew105SharedText:
+    'Tekst die vanuit een andere app wordt gedeeld, opent als een nieuw Markdown-document.',
+  homeHelpNew105FontSize:
+    'Een groter systeemlettertype verandert de pagina’s en regels van een Word-document niet meer. De tekst van de app wordt nog wel groter.',
 } as const satisfies Record<keyof typeof zh, string>

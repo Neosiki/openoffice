@@ -4,7 +4,7 @@ export interface SwitchProps {
   readonly checked: boolean
   readonly onChange: (checked: boolean) => void
   readonly disabled?: boolean
-  /** Spoken name when the switch is not inside a SwitchRow (whose text names it). */
+  /** Spoken name; a SwitchRow gives its title. */
   readonly label?: string
   readonly testId?: string
 }
@@ -32,13 +32,15 @@ export interface SwitchRowProps extends Omit<SwitchProps, 'label'> {
 
 /** Settings row whose whole width presses the switch (rule 4.3). */
 export function SwitchRow({ title, hint, ...switchProps }: SwitchRowProps) {
+  // Newer Android WebViews do not give TalkBack the text of the surrounding label.
+  const label = typeof title === 'string' ? title : undefined
   return (
     <label className="mobile-set-row ds-switch-row">
       <span className="ds-row-text">
         <span className="mobile-set-label">{title}</span>
         {hint && <span className="ds-row-hint">{hint}</span>}
       </span>
-      <Switch {...switchProps} />
+      <Switch {...switchProps} label={label} />
     </label>
   )
 }

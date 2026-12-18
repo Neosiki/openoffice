@@ -37,7 +37,7 @@ import { translateHwpTable } from '../i18n/hwpTable'
 import type { MobileStringKey } from '../i18n/strings'
 import { useEditorCovered } from '../shell/EditorLayer'
 import { rememberedLayout, rememberLayout } from '../shell/layoutMemory'
-import { useViewportLayout } from '../shell/useViewportLayout'
+import { systemFontScale, useViewportLayout } from '../shell/useViewportLayout'
 import { pickHwpStudioMatch } from './hwpSearchJump'
 import {
   EditorShell,
@@ -84,7 +84,13 @@ const FLOW_ZOOM_MAX = 2.4
 const FLOW_ZOOM_STEP = 0.15
 
 /** The flow view's text scale, as before one value for the whole app: the next document keeps it. */
-let lastFlowZoom = FLOW_ZOOM_DEFAULT
+let lastFlowZoom: number | null = null
+
+/** Until the user picks a size, the text is as large as the system's font size asks for. */
+function firstFlowZoom(): number {
+  const zoom = FLOW_ZOOM_DEFAULT * systemFontScale()
+  return +Math.min(FLOW_ZOOM_MAX, Math.max(FLOW_ZOOM_MIN, zoom)).toFixed(2)
+}
 
 /**
  * A failed save check, as before one flag for the whole app: it stays set until a
@@ -274,11 +280,12 @@ function startHwpDocument(
     lost: false,
     flowAiBusy: false,
     lostRecovery: null,
-    flowZoom: lastFlowZoom,
+    flowZoom: lastFlowZoom ?? firstFlowZoom(),
   })
   const setFlowZoom = (next: (zoom: number) => number) => {
-    lastFlowZoom = next(kept.get().flowZoom)
-    kept.set({ flowZoom: lastFlowZoom })
+    const flowZoom = next(kept.get().flowZoom)
+    lastFlowZoom = flowZoom
+    kept.set({ flowZoom })
   }
 
   const hwpEditorRef: { current: HwpMobileEditorHandle | null } = { current: null }

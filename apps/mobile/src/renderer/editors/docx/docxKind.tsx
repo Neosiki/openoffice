@@ -163,6 +163,10 @@ export function createDocxEditorKind(
             return output
           }
 
+          /** The document with edits not saved yet, for the pages; null when the saved file has them all. */
+          const unsavedPageBytes = async (): Promise<Uint8Array | null> =>
+            original && !saving && !disposed && handle?.isDirty() ? build() : null
+
           return {
             get editable() {
               return mayEdit && decision?.editable !== false
@@ -239,6 +243,7 @@ export function createDocxEditorKind(
                     openedAt={openedAt}
                     docKey={pageDocKey}
                     savedPageBytes={persisted !== original ? persisted : null}
+                    unsavedPageBytes={unsavedPageBytes}
                     result={parse.result}
                     original={original}
                     getEditor={getEditor}

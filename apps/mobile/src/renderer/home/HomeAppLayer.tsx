@@ -163,6 +163,7 @@ export function HomeAppLayer({
         hostRef.current.client,
         (session) => hostRef.current.openSession(session),
         (key) => hostRef.current.showToast({ message: t(key), tone: 'error' }),
+        async (text) => hostRef.current.openUntitledCopy?.({ format: 'md', ...text }),
       )
     }
     const onVisibility = () => {
