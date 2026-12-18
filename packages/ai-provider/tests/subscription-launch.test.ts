@@ -450,7 +450,10 @@ function commandRecorder(end: (child: FakeCommand) => void = (child) => child.fi
   return {
     calls,
     spawn: (command, args, options) => {
-      const child = new FakeCommand(4322)
+      // No pid: a timed-out command is ended by the real tree kill, and an invented
+      // number can be a live process here (on Linux even a thread of the npm that
+      // runs this suite, which then dies with exit code 137).
+      const child = new FakeCommand(undefined)
       calls.push({ command, args, options: options as Record<string, unknown>, child })
       setImmediate(() => end(child))
       return child
