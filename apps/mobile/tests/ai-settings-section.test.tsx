@@ -9,6 +9,7 @@ import { resolve } from 'node:path'
 import {
   AI_MEDIA_PROVIDERS,
   AI_PROVIDERS,
+  OPENROUTER_FREE_MODELS,
   getProviderAdapter,
 } from '@genoffice/ai-provider/browser'
 import type {
@@ -21,6 +22,7 @@ import {
   registerMobileAiStopAll,
   stopAllMobileAi,
 } from '../src/renderer/ai/runState'
+import { mobileModelAllowed, mobileModelGroups } from '../src/renderer/ai/modelChoice'
 import { MobileLocaleProvider } from '../src/renderer/i18n'
 import { ko } from '../src/renderer/i18n/ko'
 import { ko as aiKo } from '../src/renderer/i18n/ai/ko'
@@ -307,9 +309,8 @@ describe('desktop API-key providers', () => {
     expect(
       Array.from(section.querySelectorAll('.mobile-accordion-title'), (el) => el.textContent),
     ).toEqual([
-      // a key of the person's own, all in one list: OpenRouter's two ways side by side, then Gemini
-      ko.settingsOpenRouterFree,
-      'OpenRouter (BYOK)',
+      // a key of the person's own, all in one list: OpenRouter, then Gemini, then PC's order
+      'OpenRouter',
       desktop.find(({ id }) => id === 'gemini')!.label,
       ...desktop
         .filter(({ id }) => id !== 'openrouter' && id !== 'gemini')
@@ -362,7 +363,7 @@ describe('desktop API-key providers', () => {
       }))
     const gemini = AI_PROVIDERS.find(({ id }) => id === 'gemini')!.label
     expect(connected).toHaveLength(2)
-    expect(connected).toContainEqual({ name: ko.settingsOpenRouterFree, inUse: true })
+    expect(connected).toContainEqual({ name: 'OpenRouter', inUse: true })
     expect(connected).toContainEqual({ name: gemini, inUse: false })
   })
 
@@ -396,6 +397,109 @@ describe('desktop API-key providers', () => {
 
     await click(row.querySelector('.mobile-row-actions button'))
     expect(fake.snapshot.selectedProvider).toBe('opencode-go')
+  })
+})
+
+describe('free models only, inside the OpenRouter row', () => {
+  const FREE = OPENROUTER_FREE_MODELS[0]!
+  const PAID = 'anthropic/claude-sonnet-5'
+  const saved = (freeOnly: boolean | undefined, model?: string): MobileAiSettingsSnapshot => ({
+    ...EMPTY_SNAPSHOT,
+    selectedProvider: 'openrouter',
+    modelByProvider: model ? { openrouter: model } : {},
+    configuredProviders: {
+      openrouter: {
+        hasKey: true,
+        models: [FREE],
+        ...(freeOnly === undefined ? {} : { freeOnly }),
+      },
+    },
+  })
+  const row = () =>
+    [...byTestId('settings-byok-section')!.querySelectorAll('.mobile-accordion-item')].find(
+      (item) => item.querySelector('.mobile-accordion-title')?.textContent === 'OpenRouter',
+    )!
+  const open = () => click(row().querySelector('.mobile-accordion-trigger'))
+  const freeOnly = () => byTestId<HTMLInputElement>('openrouter-free-only')!
+  const offered = (fake: { snapshot: MobileAiSettingsSnapshot }) =>
+    mobileModelGroups(fake.snapshot).find((group) => group.provider === 'openrouter')!.models
+
+  it('is on for a new key: the key is saved for free models and no paid one is offered', async () => {
+    const fake = makeSettingsFake({ validatedModels: [FREE] })
+    await mountSettings(fake)
+    await open()
+    expect(freeOnly().checked).toBe(true)
+    expect(freeOnly().getAttribute('aria-label')).toBe(ko.settingsOpenRouterFreeOnly)
+    await typeInto(row().querySelector('input[type="password"]'), 'test-or-key')
+    await click(row().querySelector('.mobile-key-form button'))
+    expect(commandsNamed(fake, 'mobile_ai_validate_key')[0]!.args).toMatchObject({
+      provider: 'openrouter',
+      freeOnly: true,
+    })
+    expect(fake.snapshot.configuredProviders.openrouter?.freeOnly).toBe(true)
+    expect(fake.snapshot.modelByProvider.openrouter).toBe(FREE)
+    expect(offered(fake).every((id) => id.endsWith(':free'))).toBe(true)
+    expect(mobileModelAllowed(fake.snapshot, 'openrouter', PAID)).toBe(false)
+  })
+
+  it('saves a new key for every model only when the person turned it off first', async () => {
+    const fake = makeSettingsFake({ validatedModels: [PAID, FREE] })
+    await mountSettings(fake)
+    await open()
+    await click(freeOnly())
+    await typeInto(row().querySelector('input[type="password"]'), 'test-or-key')
+    await click(row().querySelector('.mobile-key-form button'))
+    expect(fake.snapshot.configuredProviders.openrouter?.freeOnly).toBe(false)
+  })
+
+  it.each([
+    ['a free-only connection', true, FREE, true],
+    ['an ordinary connection', false, PAID, false],
+    ['a connection from before the switch', undefined, PAID, false],
+  ] as const)('shows %s as it was saved and changes nothing', async (_, stored, model, checked) => {
+    const fake = makeSettingsFake({ snapshot: saved(stored, model) })
+    const before = fake.snapshot
+    await mountSettings(fake)
+    await open()
+    expect(freeOnly().checked).toBe(checked)
+    expect(fake.snapshot).toEqual(before)
+    expect(commandsNamed(fake, 'mobile_set_ai_settings')).toEqual([])
+  })
+
+  it('turned off, keeps the key and the free model in use, and offers paid ones', async () => {
+    const fake = makeSettingsFake({ snapshot: saved(true, FREE) })
+    await mountSettings(fake)
+    await open()
+    await click(freeOnly())
+    expect(commandsNamed(fake, 'mobile_set_ai_settings').map((c) => c.args)).toEqual([
+      { openrouterFreeOnly: false },
+    ])
+    expect(fake.snapshot.configuredProviders.openrouter).toMatchObject({
+      hasKey: true,
+      freeOnly: false,
+    })
+    expect(fake.snapshot.modelByProvider.openrouter).toBe(FREE)
+    expect(offered(fake)).toContain(PAID)
+    expect(offered(fake)).toContain(FREE)
+    expect(mobileModelAllowed(fake.snapshot, 'openrouter', PAID)).toBe(true)
+  })
+
+  it('turned off with no model saved, names a free one instead of the paid default', async () => {
+    const fake = makeSettingsFake({ snapshot: saved(true) })
+    await mountSettings(fake)
+    await open()
+    await click(freeOnly())
+    expect(fake.snapshot.modelByProvider.openrouter).toBe(FREE)
+  })
+
+  it('turned on with a paid model, moves to a free one and says so', async () => {
+    const fake = makeSettingsFake({ snapshot: saved(false, PAID) })
+    await mountSettings(fake)
+    await open()
+    await click(freeOnly())
+    expect(fake.snapshot.configuredProviders.openrouter?.freeOnly).toBe(true)
+    expect(fake.snapshot.modelByProvider.openrouter).toBe(FREE)
+    expect(byTestId('openrouter-free-note')?.textContent).toContain(FREE)
   })
 })
 

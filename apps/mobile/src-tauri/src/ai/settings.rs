@@ -112,6 +112,9 @@ pub struct MobileAiSettingsPatch {
     /// Replaces the Solar Free data-collection consent as a whole.
     #[serde(default)]
     pub free_partner_data_consent: Option<StoredFreePartnerConsent>,
+    /// Keeps the saved OpenRouter key and turns its free-models-only guard on or off.
+    #[serde(default)]
+    pub openrouter_free_only: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -653,6 +656,35 @@ impl MobileAiSettingsStore {
                 }
             }
             changed_keys = Some(keys);
+        }
+
+        // Before the model, so one patch can turn the guard on and name a free model.
+        if let Some(free_only) = patch.openrouter_free_only {
+            let has_key = match &changed_keys {
+                Some(keys) => keys.contains_key("openrouter"),
+                None => self.load_keys()?.contains_key("openrouter"),
+            };
+            if !has_key {
+                return Err(MobileError::new(
+                    MobileErrorCode::AuthNotConfigured,
+                    "mobile.ai.missingKey",
+                ));
+            }
+            meta.providers
+                .entry("openrouter".to_string())
+                .or_insert_with(|| StoredProviderMeta {
+                    free_only: None,
+                    models: Vec::new(),
+                })
+                .free_only = Some(free_only);
+            if free_only
+                && meta
+                    .model_by_provider
+                    .get("openrouter")
+                    .is_some_and(|model| !model.ends_with(":free"))
+            {
+                meta.model_by_provider.remove("openrouter");
+            }
         }
 
         if let Some(model_patch) = patch.model_patch {

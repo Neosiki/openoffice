@@ -89,7 +89,11 @@ export function mobileModelGroups(
               meta.id,
               configured.models.map((id) => ({ id })),
             )
-      models = keyProviderModels(meta.id, stored, listed)
+      // keyProviderModels reads a stored `:free` model as a free connection: with the switch
+      // off every model is offered, the free one in use among them
+      const freeInUse = meta.id === 'openrouter' && isOpenRouterFreeModel(stored)
+      models = keyProviderModels(meta.id, freeInUse ? '' : stored, listed)
+      if (freeInUse && !models.includes(stored)) models = [stored, ...models]
     }
     if (models.length === 0) continue
     groups.push({ provider: meta.id, label: meta.label, free, models })

@@ -166,8 +166,11 @@ export const he = {
   settingsChatgptDisconnect: 'התנתק',
   settingsChatgptConnectedPlan: 'בקשות AI מבוצעות במסגרת תוכנית ChatGPT שלך.',
   settingsFreeAiSection: 'חיבורים חינמיים',
-  settingsOpenRouterFree: 'OpenRouter חינם (:free)',
-  settingsByokSection: 'ספקי מפתח HTTPS API (BYOK)',
+  settingsOpenRouterFreeOnly: 'שימוש במודלים חינמיים בלבד',
+  settingsOpenRouterFreeOnlyHint:
+    'כשהאפשרות כבויה אפשר להשתמש גם במודלים בתשלום, והחיוב הוא בחשבון OpenRouter שלכם.',
+  settingsOpenRouterMovedToFree: 'עברתם למודל חינמי ({model}).',
+  settingsByokSection: 'חיבור עם מפתח API שלכם',
   settingsApiKeyPlaceholder: 'הדבק מפתח API',
   settingsValidateAndSave: 'אמת ושמור',
   settingsKeyConnected: 'מחובר (מאובטח במכשיר)',

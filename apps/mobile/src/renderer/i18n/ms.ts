@@ -168,8 +168,11 @@ export const ms = {
   settingsChatgptDisconnect: 'Putuskan sambungan',
   settingsChatgptConnectedPlan: 'Permintaan AI berjalan dalam pelan ChatGPT anda.',
   settingsFreeAiSection: 'Sambungan Percuma',
-  settingsOpenRouterFree: 'OpenRouter Percuma (:free)',
-  settingsByokSection: 'Penyedia Kunci API HTTPS (BYOK)',
+  settingsOpenRouterFreeOnly: 'Gunakan model percuma sahaja',
+  settingsOpenRouterFreeOnlyHint:
+    'Jika dimatikan, model berbayar juga boleh digunakan dan caj dikenakan pada akaun OpenRouter anda.',
+  settingsOpenRouterMovedToFree: 'Ditukar kepada model percuma ({model}).',
+  settingsByokSection: 'Sambung dengan kunci API anda',
   settingsApiKeyPlaceholder: 'Tampal kunci API',
   settingsValidateAndSave: 'Sahkan & Simpan',
   settingsKeyConnected: 'Disambungkan (disulitkan pada peranti)',

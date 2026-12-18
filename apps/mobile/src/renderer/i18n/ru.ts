@@ -167,8 +167,11 @@ export const ru = {
   settingsChatgptDisconnect: 'Отключить',
   settingsChatgptConnectedPlan: 'Запросы ИИ выполняются в рамках вашего тарифа ChatGPT.',
   settingsFreeAiSection: 'Бесплатные подключения',
-  settingsOpenRouterFree: 'OpenRouter бесплатно (:free)',
-  settingsByokSection: 'HTTPS API-провайдеры (BYOK)',
+  settingsOpenRouterFreeOnly: 'Использовать только бесплатные модели',
+  settingsOpenRouterFreeOnlyHint:
+    'Если выключить, будут доступны и платные модели; плата спишется с вашего аккаунта OpenRouter.',
+  settingsOpenRouterMovedToFree: 'Выбрана бесплатная модель ({model}).',
+  settingsByokSection: 'Подключить со своим API-ключом',
   settingsApiKeyPlaceholder: 'Вставьте API-ключ',
   settingsValidateAndSave: 'Проверить и сохранить',
   settingsKeyConnected: 'Подключено (защищено в хранилище устройства)',

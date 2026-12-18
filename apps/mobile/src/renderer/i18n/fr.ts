@@ -178,8 +178,11 @@ export const fr = {
   settingsChatgptDisconnect: 'Déconnecter',
   settingsChatgptConnectedPlan: 'Les requêtes IA utilisent votre forfait ChatGPT.',
   settingsFreeAiSection: 'Connexions gratuites',
-  settingsOpenRouterFree: 'OpenRouter gratuit (:free)',
-  settingsByokSection: 'Fournisseurs de clés API HTTPS (BYOK)',
+  settingsOpenRouterFreeOnly: 'Utiliser uniquement les modèles gratuits',
+  settingsOpenRouterFreeOnlyHint:
+    'Si cette option est désactivée, les modèles payants sont aussi utilisables et facturés à votre compte OpenRouter.',
+  settingsOpenRouterMovedToFree: 'Passage à un modèle gratuit ({model}).',
+  settingsByokSection: 'Se connecter avec votre clé API',
   settingsApiKeyPlaceholder: 'Coller la clé API',
   settingsValidateAndSave: 'Vérifier et enregistrer',
   settingsKeyConnected: 'Connecté (stocké de manière sécurisée)',

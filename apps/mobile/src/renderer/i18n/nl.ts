@@ -176,8 +176,11 @@ export const nl = {
   settingsChatgptDisconnect: 'Verbreken',
   settingsChatgptConnectedPlan: 'AI-verzoeken lopen via uw ChatGPT-abonnement.',
   settingsFreeAiSection: 'Gratis verbindingen',
-  settingsOpenRouterFree: 'OpenRouter gratis (:free)',
-  settingsByokSection: 'HTTPS API-sleutelproviders (BYOK)',
+  settingsOpenRouterFreeOnly: 'Alleen gratis modellen gebruiken',
+  settingsOpenRouterFreeOnlyHint:
+    'Als dit uit staat, kunnen ook betaalde modellen worden gebruikt; die komen op uw OpenRouter-account.',
+  settingsOpenRouterMovedToFree: 'Overgeschakeld naar een gratis model ({model}).',
+  settingsByokSection: 'Verbinden met uw API-sleutel',
   settingsApiKeyPlaceholder: 'Plak API-sleutel',
   settingsValidateAndSave: 'Controleren en opslaan',
   settingsKeyConnected: 'Verbonden (versleuteld op apparaat)',

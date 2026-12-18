@@ -169,8 +169,11 @@ export const ja = {
   settingsChatgptDisconnect: '接続解除',
   settingsChatgptConnectedPlan: 'このアプリの AI は ChatGPT プラン内で処理されます。',
   settingsFreeAiSection: '無料接続',
-  settingsOpenRouterFree: 'OpenRouter 無料モデル (:free)',
-  settingsByokSection: 'HTTPS API キープロバイダー (BYOK)',
+  settingsOpenRouterFreeOnly: '無料モデルだけを使う',
+  settingsOpenRouterFreeOnlyHint:
+    'オフにすると有料モデルも使え、OpenRouter アカウントに料金がかかります。',
+  settingsOpenRouterMovedToFree: '無料モデル（{model}）に切り替えました。',
+  settingsByokSection: '自分の API キーで接続',
   settingsApiKeyPlaceholder: 'API キーを貼り付け',
   settingsValidateAndSave: '確認して保存',
   settingsKeyConnected: '接続済み（暗号化保存）',

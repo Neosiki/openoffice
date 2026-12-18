@@ -166,8 +166,11 @@ export const ar = {
   settingsChatgptDisconnect: 'قطع الاتصال',
   settingsChatgptConnectedPlan: 'تُنفَّذ طلبات الذكاء الاصطناعي ضمن خطة ChatGPT الخاصة بك.',
   settingsFreeAiSection: 'اتصالات مجانية',
-  settingsOpenRouterFree: 'OpenRouter مجاني (:free)',
-  settingsByokSection: 'مزوّدو مفاتيح HTTPS API (BYOK)',
+  settingsOpenRouterFreeOnly: 'استخدام النماذج المجانية فقط',
+  settingsOpenRouterFreeOnlyHint:
+    'عند الإيقاف يمكن استخدام النماذج المدفوعة أيضًا، وتُحتسب رسومها على حسابك في OpenRouter.',
+  settingsOpenRouterMovedToFree: 'تم التبديل إلى نموذج مجاني ({model}).',
+  settingsByokSection: 'الاتصال بمفتاح API الخاص بك',
   settingsApiKeyPlaceholder: 'الصق مفتاح API',
   settingsValidateAndSave: 'تحقق واحفظ',
   settingsKeyConnected: 'متصل (محفوظ بأمان على الجهاز)',

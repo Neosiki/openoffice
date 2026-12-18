@@ -36,6 +36,7 @@ pub fn mobile_set_ai_settings(
     subscription_notice_version: Option<u32>,
     free_partner_on: Option<bool>,
     free_partner_data_consent: Option<StoredFreePartnerConsent>,
+    openrouter_free_only: Option<bool>,
 ) -> MobileResult<MobileAiSettingsSnapshot> {
     state.settings.set_settings(
         MobileAiSettingsPatch {
@@ -45,6 +46,7 @@ pub fn mobile_set_ai_settings(
             subscription_notice_version,
             free_partner_on,
             free_partner_data_consent,
+            openrouter_free_only,
         },
         state.chatgpt.is_visible(),
     )

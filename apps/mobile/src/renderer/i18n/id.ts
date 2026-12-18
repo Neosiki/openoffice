@@ -170,8 +170,11 @@ export const id = {
   settingsChatgptDisconnect: 'Putuskan',
   settingsChatgptConnectedPlan: 'Permintaan AI di aplikasi ini berjalan dengan paket ChatGPT Anda.',
   settingsFreeAiSection: 'Koneksi Gratis',
-  settingsOpenRouterFree: 'OpenRouter Gratis (:free)',
-  settingsByokSection: 'Penyedia Kunci API HTTPS (BYOK)',
+  settingsOpenRouterFreeOnly: 'Hanya gunakan model gratis',
+  settingsOpenRouterFreeOnlyHint:
+    'Jika dimatikan, model berbayar juga bisa dipakai dan biayanya ditagihkan ke akun OpenRouter Anda.',
+  settingsOpenRouterMovedToFree: 'Beralih ke model gratis ({model}).',
+  settingsByokSection: 'Hubungkan dengan kunci API Anda',
   settingsApiKeyPlaceholder: 'Tempel kunci API',
   settingsValidateAndSave: 'Validasi & Simpan',
   settingsKeyConnected: 'Terhubung (terenkripsi di perangkat)',

@@ -17,6 +17,7 @@ import { AiConfirmSheet } from '../../ai/AiConfirmSheet'
 import { AiResultsRows } from '../../ai/AiResultsRows'
 import { AiToolsCard } from '../../ai/AiToolsCard'
 import { FreeSolarCard } from '../../ai/FreeSolarParts'
+import { OpenRouterFreeSwitch } from '../../ai/OpenRouterFreeSwitch'
 import {
   CustomServerRow,
   EMPTY_CUSTOM_DRAFT,
@@ -165,6 +166,8 @@ export function AiSection({
   const [expandedSlot, setExpandedSlot] = useState<string | null>(null)
   const [busyProvider, setBusyProvider] = useState<string | null>(null)
   const [keyError, setKeyError] = useState<string | null>(null)
+  // a new OpenRouter key reaches free models only, unless the person turns that off
+  const [freeOnlyDraft, setFreeOnlyDraft] = useState(true)
 
   const setDraft = (slot: string, value: string) => {
     setKeyDrafts((prev) => ({ ...prev, [slot]: value }))
@@ -242,6 +245,13 @@ export function AiSection({
 
         {isExpanded && (
           <div className="mobile-accordion-body">
+            {opts.providerId === 'openrouter' && (
+              <OpenRouterFreeSwitch
+                settings={aiSettings}
+                slot={aiSlot}
+                draft={opts.connected ? null : { on: freeOnlyDraft, onChange: setFreeOnlyDraft }}
+              />
+            )}
             {opts.connected ? (
               <div className="mobile-row-actions">
                 <Button
@@ -390,34 +400,15 @@ export function AiSection({
       <div className="mobile-card" data-testid="settings-byok-section">
         <h3 className="mobile-card-subtitle">{t('settingsByokSection')}</h3>
         <div className="mobile-accordion-group">
-          {BYOK_PROVIDERS.flatMap(({ id, label }) => {
-            const info = aiSettings.configuredProviders[id]
-            if (id !== 'openrouter') {
-              return renderProviderAccordion({
-                slot: `byok-${id}`,
-                providerId: id,
-                label,
-                connected: Boolean(info?.hasKey),
-              })
-            }
-            // two rows side by side: a key saved as free-only never reaches a paid model
-            return [
-              renderProviderAccordion({
-                slot: 'openrouter-free',
-                providerId: id,
-                label: t('settingsOpenRouterFree'),
-                connected: Boolean(info?.hasKey && info.freeOnly),
-                freeOnly: true,
-              }),
-              renderProviderAccordion({
-                slot: 'byok-openrouter',
-                providerId: id,
-                label: 'OpenRouter (BYOK)',
-                connected: Boolean(info?.hasKey && !info.freeOnly),
-                freeOnly: false,
-              }),
-            ]
-          })}
+          {BYOK_PROVIDERS.map(({ id, label }) =>
+            renderProviderAccordion({
+              slot: `byok-${id}`,
+              providerId: id,
+              label,
+              connected: Boolean(aiSettings.configuredProviders[id]?.hasKey),
+              ...(id === 'openrouter' ? { freeOnly: freeOnlyDraft } : {}),
+            }),
+          )}
           {aiSlot?.client && (
             <CustomServerRow
               client={aiSlot.client}

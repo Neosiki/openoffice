@@ -280,6 +280,8 @@ export interface MobileAiSettingsPatch {
   readonly freePartnerOn?: boolean
   /** replaces the consent record whole */
   readonly freePartnerDataConsent?: MobileFreePartnerDataConsent
+  /** keeps the saved OpenRouter key and turns "free models only" on or off; on drops a paid model */
+  readonly openrouterFreeOnly?: boolean
 }
 
 export interface ValidateKeyResult {

@@ -168,8 +168,11 @@ export const tr = {
   settingsChatgptDisconnect: 'Bağlantıyı kes',
   settingsChatgptConnectedPlan: 'Bu uygulamadaki yapay zeka istekleri ChatGPT planınızdan çalışır.',
   settingsFreeAiSection: 'Ücretsiz Bağlantılar',
-  settingsOpenRouterFree: 'OpenRouter Ücretsiz (:free)',
-  settingsByokSection: 'HTTPS API Anahtarı Sağlayıcıları (BYOK)',
+  settingsOpenRouterFreeOnly: 'Yalnızca ücretsiz modelleri kullan',
+  settingsOpenRouterFreeOnlyHint:
+    'Kapatırsanız ücretli modeller de kullanılabilir ve ücret OpenRouter hesabınızdan alınır.',
+  settingsOpenRouterMovedToFree: 'Ücretsiz bir modele geçildi ({model}).',
+  settingsByokSection: 'Kendi API anahtarınızla bağlanın',
   settingsApiKeyPlaceholder: 'API anahtarını yapıştırın',
   settingsValidateAndSave: 'Doğrula ve Kaydet',
   settingsKeyConnected: 'Bağlı (cihazda şifreli saklanır)',

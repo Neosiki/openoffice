@@ -172,8 +172,11 @@ export const en = {
   settingsChatgptDisconnect: 'Disconnect',
   settingsChatgptConnectedPlan: 'AI requests in this app run within your ChatGPT plan.',
   settingsFreeAiSection: 'Free Connections',
-  settingsOpenRouterFree: 'OpenRouter Free (:free only)',
-  settingsByokSection: 'HTTPS API Key Providers (BYOK)',
+  settingsOpenRouterFreeOnly: 'Use free models only',
+  settingsOpenRouterFreeOnlyHint:
+    'When this is off, paid models can be used too and are billed to your OpenRouter account.',
+  settingsOpenRouterMovedToFree: 'Switched to a free model ({model}).',
+  settingsByokSection: 'Connect with your API key',
   settingsApiKeyPlaceholder: 'Paste API key',
   settingsValidateAndSave: 'Validate & Save',
   settingsKeyConnected: 'Connected (sealed in device keystore)',

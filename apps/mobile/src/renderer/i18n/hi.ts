@@ -171,8 +171,11 @@ export const hi = {
   settingsChatgptDisconnect: 'डिस्कनेक्ट करें',
   settingsChatgptConnectedPlan: 'इस ऐप के AI अनुरोध आपके ChatGPT प्लान में चलते हैं।',
   settingsFreeAiSection: 'निःशुल्क कनेक्शन',
-  settingsOpenRouterFree: 'OpenRouter निःशुल्क (:free)',
-  settingsByokSection: 'HTTPS API कुंजी प्रदाता (BYOK)',
+  settingsOpenRouterFreeOnly: 'केवल मुफ़्त मॉडल इस्तेमाल करें',
+  settingsOpenRouterFreeOnlyHint:
+    'इसे बंद करने पर सशुल्क मॉडल भी इस्तेमाल हो सकते हैं और शुल्क आपके OpenRouter खाते से लिया जाएगा।',
+  settingsOpenRouterMovedToFree: 'मुफ़्त मॉडल ({model}) पर बदल दिया गया।',
+  settingsByokSection: 'अपनी API कुंजी से जोड़ें',
   settingsApiKeyPlaceholder: 'API कुंजी पेस्ट करें',
   settingsValidateAndSave: 'सत्यापित करें और सहेजें',
   settingsKeyConnected: 'कनेक्टेड (डिवाइस में एन्क्रिप्टेड)',

@@ -167,8 +167,11 @@ export const th = {
   settingsChatgptDisconnect: 'ยกเลิกการเชื่อมต่อ',
   settingsChatgptConnectedPlan: 'คำขอ AI ในแอปนี้ใช้แผน ChatGPT ของคุณ',
   settingsFreeAiSection: 'การเชื่อมต่อฟรี',
-  settingsOpenRouterFree: 'OpenRouter ฟรี (:free)',
-  settingsByokSection: 'ผู้ให้บริการคีย์ API แบบ HTTPS (BYOK)',
+  settingsOpenRouterFreeOnly: 'ใช้เฉพาะโมเดลฟรี',
+  settingsOpenRouterFreeOnlyHint:
+    'เมื่อปิด จะใช้โมเดลแบบเสียเงินได้ด้วย และเรียกเก็บเงินจากบัญชี OpenRouter ของคุณ',
+  settingsOpenRouterMovedToFree: 'เปลี่ยนเป็นโมเดลฟรีแล้ว ({model})',
+  settingsByokSection: 'เชื่อมต่อด้วยคีย์ API ของคุณ',
   settingsApiKeyPlaceholder: 'วางคีย์ API',
   settingsValidateAndSave: 'ตรวจสอบและบันทึก',
   settingsKeyConnected: 'เชื่อมต่อแล้ว (เก็บแบบเข้ารหัสในอุปกรณ์)',

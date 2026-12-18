@@ -168,8 +168,11 @@ export const vi = {
   settingsChatgptDisconnect: 'Ngắt kết nối',
   settingsChatgptConnectedPlan: 'Yêu cầu AI trong ứng dụng này dùng gói ChatGPT của bạn.',
   settingsFreeAiSection: 'Kết nối miễn phí',
-  settingsOpenRouterFree: 'OpenRouter miễn phí (:free)',
-  settingsByokSection: 'Nhà cung cấp khóa HTTPS API (BYOK)',
+  settingsOpenRouterFreeOnly: 'Chỉ dùng mô hình miễn phí',
+  settingsOpenRouterFreeOnlyHint:
+    'Khi tắt, có thể dùng cả mô hình trả phí và phí được tính vào tài khoản OpenRouter của bạn.',
+  settingsOpenRouterMovedToFree: 'Đã chuyển sang mô hình miễn phí ({model}).',
+  settingsByokSection: 'Kết nối bằng khóa API của bạn',
   settingsApiKeyPlaceholder: 'Dán khóa API',
   settingsValidateAndSave: 'Kiểm tra & Lưu',
   settingsKeyConnected: 'Đã kết nối (mã hóa trên thiết bị)',

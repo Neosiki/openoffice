@@ -167,8 +167,11 @@ export const cs = {
   settingsChatgptDisconnect: 'Odpojit',
   settingsChatgptConnectedPlan: 'Požadavky AI běží v rámci vašeho tarifu ChatGPT.',
   settingsFreeAiSection: 'Bezplatná připojení',
-  settingsOpenRouterFree: 'OpenRouter zdarma (:free)',
-  settingsByokSection: 'Poskytovatelé HTTPS API klíčů (BYOK)',
+  settingsOpenRouterFreeOnly: 'Používat jen bezplatné modely',
+  settingsOpenRouterFreeOnlyHint:
+    'Po vypnutí lze používat i placené modely, které se účtují na váš účet OpenRouter.',
+  settingsOpenRouterMovedToFree: 'Přepnuto na bezplatný model ({model}).',
+  settingsByokSection: 'Připojit vlastním klíčem API',
   settingsApiKeyPlaceholder: 'Vložit API klíč',
   settingsValidateAndSave: 'Ověřit a uložit',
   settingsKeyConnected: 'Připojeno (zabezpečeno v zařízení)',
