@@ -1730,18 +1730,23 @@ impl HomeService {
     }
 }
 
-/// The OS release. Android reads the system property with the platform's own tool (a fixed
-/// program, no shell); elsewhere it is left empty.
+/// The OS release. Android reads the system property in this process: starting `getprop` forked
+/// the app, and the child could hang before it ran, which left the app without its own version.
+/// Elsewhere it is left empty.
 fn os_version() -> String {
     #[cfg(target_os = "android")]
     {
-        std::process::Command::new("/system/bin/getprop")
-            .arg("ro.build.version.release")
-            .output()
-            .ok()
-            .filter(|out| out.status.success())
-            .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
-            .unwrap_or_default()
+        let mut value = [0u8; libc::PROP_VALUE_MAX as usize];
+        // SAFETY: the name is NUL-terminated and the buffer has the size the call asks for; it
+        // writes a NUL-terminated value.
+        let length = unsafe {
+            libc::__system_property_get(
+                c"ro.build.version.release".as_ptr(),
+                value.as_mut_ptr().cast(),
+            )
+        };
+        let length = usize::try_from(length).unwrap_or(0).min(value.len());
+        String::from_utf8_lossy(&value[..length]).trim().to_string()
     }
     #[cfg(not(target_os = "android"))]
     {
