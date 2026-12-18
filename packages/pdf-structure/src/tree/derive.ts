@@ -95,9 +95,12 @@ function translateBlock(b: TreeBlock, lang: string, tr: Translations): TreeBlock
       }))
       const caption = translateCaption(b.caption, lang, tr)
       if (!any && !caption) return null
+      // marked(b, lang) already carries b.caption (untranslated) through the
+      // spread, the same fallback cells get via `t ?? runs` above; only
+      // overwrite it when a translated caption actually exists, or a table
+      // whose caption has no translation yet loses its caption outright
       const out: TableBlock = { ...marked(b, lang), table: { ...b.table, cells } }
       if (caption) out.caption = caption
-      else delete out.caption
       return out
     }
     case 'image': {

@@ -101,6 +101,20 @@ describe('translated tree', () => {
     expect(untranslated).not.toHaveProperty('translationOf')
     expect(textOf(tree.footnotes[0]!.blocks[0]!.runs)).toBe('Notiz')
   })
+
+  it('keeps a table caption untranslated when only its cells have a translation', () => {
+    // the caption (p1.5) is deliberately left out of this map: only the cell
+    // has a translation, so the table block is still emitted (any === true),
+    // and its caption must fall back to the original rather than vanish
+    const cellOnly = new Map<string, InlineRun[]>([['p1.4#0.0.0', t('Zelle')]])
+    const tree = deriveTranslatedTree(sample(), 'de', cellOnly)
+    const table = tree.blocks[3]
+    if (table?.kind !== 'table') throw new Error('table expected')
+    expect(textOf(table.table.cells[0]!.paragraphs[0]!)).toBe('Zelle')
+    expect(table.caption).toBeDefined()
+    expect(textOf(table.caption!.runs)).toBe('Table 1 Sizes')
+    expect(table.caption).not.toHaveProperty('translationOf')
+  })
 })
 
 describe('bilingual tree', () => {
