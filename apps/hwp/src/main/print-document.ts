@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
+import { uprightPageRules } from '@genoffice/electron-utils/print-upright'
 import { MAX_PRINT_CHARS, MAX_PRINT_PAGES } from '../shared/ipc'
 import type { PrintJob, PrintPage } from '../shared/ipc'
 
@@ -89,39 +90,11 @@ const PRINT_CSP =
 
 const mm = (value: number) => `${value}mm`
 
-/**
- * A page sent straight to a printer is cut this much short of its paper: a driver rounds
- * the paper to its own dots, and a page a hair taller would spill onto a blank sheet.
- */
-const PRINTER_SLACK_MM = 0.25
-
-/** The paper a page is sent to a printer on: a page wider than tall is turned upright. */
-export function printerPaperMm(page: Pick<PrintPage, 'width' | 'height'>): {
-  width: number
-  height: number
-  turned: boolean
-} {
-  const width = sideMm(page.width)
-  const height = sideMm(page.height)
-  return width > height
-    ? { width: height, height: width, turned: true }
-    : { width, height, turned: false }
-}
-
-/** One page's rules on its own paper for a printer, its drawing turned clockwise if need be. */
-function printerRules(page: PrintPage, index: number): string[] {
-  const paper = printerPaperMm(page)
-  const size = `width: ${mm(sideMm(page.width))}; height: ${mm(sideMm(page.height))};`
-  return [
-    `@page p${index} { size: ${mm(paper.width)} ${mm(paper.height)}; margin: 0; }`,
-    `.p${index} { page: p${index}; position: relative; width: ${mm(paper.width)}; ` +
-      `height: ${mm(Math.max(1, paper.height - PRINTER_SLACK_MM))}; }`,
-    paper.turned
-      ? `.page.p${index} > svg { ${size} position: absolute; top: 0; left: ${mm(paper.width)}; ` +
-        'transform-origin: 0 0; transform: rotate(90deg); }'
-      : `.page.p${index} > svg { ${size} }`,
-  ]
-}
+/** A page's size in mm, on the paper sides it is meant to be. */
+export const pageMm = (page: Pick<PrintPage, 'width' | 'height'>) => ({
+  width: sideMm(page.width),
+  height: sideMm(page.height),
+})
 
 /**
  * The HTML of the pages: each page on a paper of its own size with no margin, the page's
@@ -137,7 +110,15 @@ export function printableHtml(
   const body: string[] = []
   pages.forEach((page, index) => {
     if (forPrinter) {
-      rules.push(...printerRules(page, index))
+      rules.push(
+        ...uprightPageRules({
+          page: `p${index}`,
+          paper: `.p${index}`,
+          sheet: `.page.p${index} > svg`,
+          ...pageMm(page),
+          unit: 'mm',
+        }),
+      )
     } else {
       const width = mm(sideMm(page.width))
       const height = mm(sideMm(page.height))

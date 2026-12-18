@@ -42,6 +42,7 @@
     "./print-job": "./src/print-job.ts",
     "./print-layout-bridge": "./src/print-layout-bridge.ts",
     "./print-layout-channels": "./src/print-layout-channels.ts",
+    "./print-upright": "./src/print-upright.ts",
     "./print-window": "./src/print-window.ts",
     "./proxy-dispatcher": "./src/proxy-dispatcher.ts",
     "./remote-image": "./src/remote-image.ts",

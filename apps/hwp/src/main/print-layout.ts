@@ -7,10 +7,11 @@ import {
   type PrintLayoutIpcMain,
   type PrintLayoutWindow,
 } from '@genoffice/electron-utils/print-arranged'
+import { uprightPaperPt } from '@genoffice/electron-utils/print-upright'
 import {
   badJob,
+  pageMm,
   printableHtml,
-  printerPaperMm,
   printJobToPdf,
   writeJobImages,
   type PrintWindow,
@@ -26,19 +27,15 @@ import type { PrintJob } from '../shared/ipc'
  * text: as images it came out at 200 dpi, and down to 150 in a long document.
  */
 
-const MM_TO_PT = 72 / 25.4
-
 /** The renderer's pages written into `dir` for a printer; what is not a print job is refused. */
 export async function hwpPlainPages(editor: unknown, dir: string): Promise<PlainPrintPages> {
   const bad = badJob(editor)
   if (bad) throw new Error(`hwp: ${bad}`)
   const { pages, images } = editor as PrintJob
   const names = await writeJobImages(dir, images)
-  const paper = printerPaperMm(pages[0]!)
   return {
     html: printableHtml(pages, (index) => names[index] ?? '', true),
-    widthPt: paper.width * MM_TO_PT,
-    heightPt: paper.height * MM_TO_PT,
+    ...uprightPaperPt(pageMm(pages[0]!), 'mm'),
   }
 }
 

@@ -8,6 +8,7 @@
 import type { ImageExportOptions } from '@genoffice/print-layout/plan'
 import {
   registerPrintLayoutIpc,
+  type PlainPrintPages,
   type PrintLayoutInvokeEvent,
   type PrintLayoutIpcHandlers,
   type PrintLayoutIpcMain,
@@ -39,6 +40,15 @@ export async function mindmapJobPdf(
   return new Uint8Array(pdf.buffer, pdf.byteOffset, pdf.byteLength)
 }
 
+const A4_PT = { widthPt: (210 * 72) / 25.4, heightPt: (297 * 72) / 25.4 }
+
+/** The page itself for a printer: its own CSS asks for landscape A4, and so does the job. */
+export async function mindmapPlainPage(editor: unknown): Promise<PlainPrintPages> {
+  const job = printJobOf(editor)
+  if (typeof job === 'string') throw new Error(`mindmap: ${job}`)
+  return { html: job.html, ...A4_PT, options: { landscape: true } }
+}
+
 export interface MindmapPrintLayoutSetup {
   ipcMain: PrintLayoutIpcMain
   /** the PDF export's page to PDF: landscape A4, no margin, in the export session */
@@ -62,6 +72,7 @@ export function registerMindmapPrintLayout(setup: MindmapPrintLayoutSetup): () =
   return registerPrintLayoutIpc<MindmapPrintJob>(MINDMAP_PRINT_LAYOUT_PREFIX, {
     ipcMain: setup.ipcMain,
     buildJobPdf: (_event, editor) => mindmapJobPdf(editor, setup.pageToPdf),
+    writePlainPages: (_event, editor) => mindmapPlainPage(editor),
     createPrintWindow: setup.createPrintWindow,
     pickSavePath: async (event, editor) => {
       const job = printJobOf(editor)
