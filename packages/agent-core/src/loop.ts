@@ -1,4 +1,5 @@
 import type { AgentSkill, ExecutedToolCall } from './skill'
+import { isReadingTool } from './reading-tools'
 import type {
   AgentImage,
   AgentMessage,
@@ -1795,8 +1796,8 @@ export class AgentLoop<TSnapshot = unknown> {
         this.repeatedReads = 0
       }
       let repeatsRead = false
-      if (!execution.mutated && !execution.isError) {
-        // the answer counts too: a tool polled for something that moves on is not read again
+      if (!execution.mutated && !execution.isError && isReadingTool(call.name)) {
+        // the answer counts too: what was read may have moved on by itself
         const key = `${call.name}\u0000${JSON.stringify(call.input)}`
         const seen = `${this.runEdits}:${stateHash(execution.output)}`
         repeatsRead = this.readsAt.get(key) === seen
@@ -1885,7 +1886,10 @@ export class AgentLoop<TSnapshot = unknown> {
       // the signature above is of the answers as the tools gave them, so the note does not
       // break the streak; the results are the ones history holds
       const last = results.at(-1)
-      if (last) last.output += REPEATED_TURN_NOTE
+      // said of reads and failures only: pressing the same button of a connected server again,
+      // or asking for a status, may well be the next step
+      if (last && results.every((r) => r.isError || isReadingTool(r.name)))
+        last.output += REPEATED_TURN_NOTE
       if (++this.identicalTurns >= MAX_IDENTICAL_TURNS) {
         // Once the run has changed the artifact, a model stuck re-reading it
         // has usually finished and fails to say so: keep the work and the

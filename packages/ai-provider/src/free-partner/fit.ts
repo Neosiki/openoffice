@@ -22,7 +22,7 @@
  * useful. The newest steps are always kept; a request that still does not fit
  * is sent as it is and the service's answer is shown.
  */
-import type { AgentMessage, AgentToolDef } from '@genoffice/agent-core'
+import { isReadingTool, type AgentMessage, type AgentToolDef } from '@genoffice/agent-core'
 
 /** the service's cap on `messages`, the system message included */
 export const FREE_PARTNER_MAX_MESSAGES = 200
@@ -80,16 +80,8 @@ function stepStarts(messages: readonly AgentMessage[]): number[] {
   return starts
 }
 
-/**
- * Tools that only read, told by their names across the editors (read_document,
- * list_tables, find_text, inspect_page_fit, …). A tool not named here counts
- * as one that changes something, and is kept longer.
- */
-const READS =
-  /^(read|list|find|inspect|lookup|search|audit|get|show|analyze)_|^(check_layout|check_form_guard|check_pages|web_search|image_search|use_skill|open_tools)$/
-
 const onlyReads = (m: AgentMessage): boolean =>
-  m.role === 'assistant' && (m.toolCalls ?? []).every((call) => READS.test(call.name))
+  m.role === 'assistant' && (m.toolCalls ?? []).every((call) => isReadingTool(call.name))
 
 /** the order steps are left out in: the reading ones oldest first, then the others oldest first */
 function foldOrder(messages: readonly AgentMessage[], starts: readonly number[]): number[] {
@@ -160,7 +152,7 @@ function withoutSteps(messages: readonly AgentMessage[], fold: readonly number[]
     run.folded.steps++
     for (const call of m.toolCalls ?? []) {
       run.folded.tools.set(call.name, (run.folded.tools.get(call.name) ?? 0) + 1)
-      if (READS.test(call.name)) continue
+      if (isReadingTool(call.name)) continue
       const target = editTarget(call.input)
       run.folded.edits.push(target ? `${call.name} on "${target}"` : call.name)
     }

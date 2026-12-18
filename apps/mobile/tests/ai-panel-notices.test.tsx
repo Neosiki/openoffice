@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { preloadMobileKeyProviderProtocols } from '@genoffice/mobile-bridge/ai-bridge'
 import { setAiTransientRetryDelays } from '../src/renderer/ai/net/providerFetch'
 import { MobileAiBlockedError, isMobileAiBlocked } from '../src/renderer/ai/blocked'
+import { AI_RUN_STOP_LABELS } from '@genoffice/ui'
 import { translateMobile } from '../src/renderer/i18n'
 import type { EditorAiContext } from '../src/renderer/editors/editorKind'
 import {
@@ -234,5 +235,65 @@ describe('not sent because of hidden content', () => {
     expect(rust.relayStarts).toHaveLength(2)
     expect(byTestId('ai-queue-strip')?.dataset.paused).toBe('true')
     expect(document.querySelectorAll('[data-testid="ai-changes-card"]')).toHaveLength(1)
+  })
+})
+
+// the app's own stop (AgentRunStop) is not a lost connection: the notice says why, as on PC
+describe('a run the app stopped', () => {
+  it('says that the AI went in circles, not that the connection failed', async () => {
+    const rust = makeFakeAiRust({ relay: () => reply(toolCallTurn('read_document', {})) })
+    const mounted = await mountAi(rust)
+    mounted.setDoc({
+      createAiRun: async () => ({
+        skill: editSkill(() => ({ output: 'the document', summary: 'read' })),
+      }),
+    })
+    await typeAndSend('tidy it')
+    await waitFor(() => byTestId('ai-recovery-run-stopped') !== null)
+    expect(byTestId('ai-recovery-error')).toBeNull()
+    const notice = byTestId('ai-recovery-run-stopped')!
+    expect(notice.textContent).toContain(AI_RUN_STOP_LABELS.ko.repeating)
+    expect(notice.textContent).toContain(AI_RUN_STOP_LABELS.ko.unchanged)
+    const before = rust.relayStarts.length
+    await click(byTestId('ai-notice-resend'))
+    await waitFor(() => rust.relayStarts.length > before)
+  })
+
+  it('offers to go on when the document was changed before the stop', async () => {
+    // one good edit, then calls that leave out what the tool needs
+    let turn = 0
+    const rust = makeFakeAiRust({
+      relay: () => reply(toolCallTurn('edit_doc', ++turn === 1 ? { text: 'new' } : {})),
+    })
+    const mounted = await mountAi(rust)
+    mounted.setDoc({
+      createAiRun: async () => ({
+        skill: editSkill(() => ({ output: 'edited', summary: 'edit', mutated: true }), {
+          tools: [
+            {
+              name: 'edit_doc',
+              description: 'edit',
+              inputSchema: {
+                type: 'object',
+                properties: { text: { type: 'string' } },
+                required: ['text'],
+              },
+            },
+          ],
+        }),
+      }),
+    })
+    await typeAndSend('tidy it')
+    await waitFor(() => byTestId('ai-notice-continue') !== null)
+    expect(byTestId('ai-recovery-run-stopped')!.textContent).toContain(
+      AI_RUN_STOP_LABELS.ko.keptChanges,
+    )
+    expect(byTestId('ai-notice-continue')!.textContent).toBe(AI_RUN_STOP_LABELS.ko.continueAction)
+    const before = rust.relayStarts.length
+    await click(byTestId('ai-notice-continue'))
+    await waitFor(() => rust.relayStarts.length > before)
+    // the model is told to go on from the document as it is; the list shows the person's words only
+    expect(JSON.stringify(rust.relayStarts[before])).toContain('do only what is left')
+    expect(messageTexts().join(' ')).not.toContain('do only what is left')
   })
 })

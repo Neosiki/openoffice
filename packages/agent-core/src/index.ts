@@ -127,6 +127,7 @@ export type {
   OutboundBridgeLike,
 } from './outbound-guard'
 export * from './user-mcp'
+export { isReadingTool } from './reading-tools'
 export type {
   DriveBridgeLike,
   DriveCallResult,
