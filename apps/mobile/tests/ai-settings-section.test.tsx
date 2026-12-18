@@ -306,11 +306,15 @@ describe('desktop API-key providers', () => {
     const section = byTestId('settings-byok-section')!
     expect(
       Array.from(section.querySelectorAll('.mobile-accordion-title'), (el) => el.textContent),
-    ).toEqual(
-      desktop
-        .filter(({ id }) => id !== 'gemini')
-        .map(({ id, label }) => (id === 'openrouter' ? 'OpenRouter (BYOK)' : label)),
-    )
+    ).toEqual([
+      // a key of the person's own, all in one list: OpenRouter's two ways side by side, then Gemini
+      ko.settingsOpenRouterFree,
+      'OpenRouter (BYOK)',
+      desktop.find(({ id }) => id === 'gemini')!.label,
+      ...desktop
+        .filter(({ id }) => id !== 'openrouter' && id !== 'gemini')
+        .map(({ label }) => label),
+    ])
 
     const nativeSettings = readFileSync(
       resolve(import.meta.dirname, '../src-tauri/src/ai/settings.rs'),
@@ -336,6 +340,30 @@ describe('desktop API-key providers', () => {
       }),
     )
     expect(nativeHosts).toEqual(desktopHosts)
+  })
+
+  it('shows a free-only OpenRouter key and a Gemini key saved before as connected, each on its row', async () => {
+    await mountBare(true, {
+      aiSettings: {
+        ...EMPTY_SNAPSHOT,
+        selectedProvider: 'openrouter',
+        configuredProviders: {
+          openrouter: { hasKey: true, freeOnly: true, models: [] },
+          gemini: { hasKey: true, models: [] },
+        },
+      },
+    })
+    const rows = [...byTestId('settings-byok-section')!.querySelectorAll('.mobile-accordion-item')]
+    const connected = rows
+      .filter((row) => row.querySelector('.mobile-badge'))
+      .map((row) => ({
+        name: row.querySelector('.mobile-accordion-title')?.textContent,
+        inUse: row.querySelector('.mobile-badge-ok') !== null,
+      }))
+    const gemini = AI_PROVIDERS.find(({ id }) => id === 'gemini')!.label
+    expect(connected).toHaveLength(2)
+    expect(connected).toContainEqual({ name: ko.settingsOpenRouterFree, inUse: true })
+    expect(connected).toContainEqual({ name: gemini, inUse: false })
   })
 
   it('stores an OpenCode Go key without selecting it, then uses it on explicit selection', async () => {

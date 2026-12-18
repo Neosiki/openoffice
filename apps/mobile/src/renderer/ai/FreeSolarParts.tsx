@@ -139,6 +139,8 @@ export function FreeSolarStartSheet({
 }
 
 export interface FreeSolarCardProps {
+  /** the group's title, above the name */
+  readonly heading: string
   /** Solar Free is the AI in use */
   readonly inUse: boolean
   readonly onUse: () => void
@@ -149,7 +151,7 @@ export interface FreeSolarCardProps {
  * the start sheet. On: today's count, the folded notice, the two optional
  * boxes and [Turn off]; [Use] while another AI is in use.
  */
-export function FreeSolarCard({ inUse, onUse }: FreeSolarCardProps) {
+export function FreeSolarCard({ heading, inUse, onUse }: FreeSolarCardProps) {
   const { t, lang } = useMobileLocale()
   const status = useFreeSolarStatus(true)
   const [startOpen, setStartOpen] = useState(false)
@@ -165,9 +167,9 @@ export function FreeSolarCard({ inUse, onUse }: FreeSolarCardProps) {
       data-testid="settings-free-solar"
       data-state={status.on ? 'on' : 'off'}
     >
+      <h3 className="mobile-card-subtitle">{heading}</h3>
       <div className="m-free-solar-head">
         <span className="m-free-solar-name">{FREE_SOLAR_NAME}</span>
-        <span className="mobile-badge">{text('freeSolarBadgeFree')}</span>
         {status.on && (
           <span
             className={inUse ? 'mobile-badge mobile-badge-ok' : 'mobile-badge'}

@@ -16,6 +16,7 @@ import {
   type MobileTransport,
 } from '@genoffice/mobile-bridge/transport'
 import { MobileLocaleProvider } from '../src/renderer/i18n'
+import { ko } from '../src/renderer/i18n/ko'
 import { useMobileAi } from '../src/renderer/ai/useMobileAi'
 import { AiSection } from '../src/renderer/settings/sections/AiSection'
 import { BackStackProvider } from '../src/renderer/shell/backStack'
@@ -223,6 +224,9 @@ describe('the settings card', () => {
     await mount(rust, 'settings')
     const card = byTestId('settings-free-solar')!
     expect(card.dataset.state).toBe('off')
+    // the free group holds Solar Free alone
+    expect(card.querySelector('h3')?.textContent).toBe(ko.settingsFreeAiSection)
+    expect(card.querySelector('.mobile-accordion-item')).toBeNull()
     expect(card.parentElement!.querySelector('.mobile-card')).toBe(card)
 
     await click(byTestId('free-solar-turn-on'))

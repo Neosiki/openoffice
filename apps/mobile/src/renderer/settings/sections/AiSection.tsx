@@ -35,10 +35,15 @@ import { useMobileLocale } from '../../i18n'
 import { IconChevronDown, IconChevronRight } from '../../components/MobileIcons'
 import './AiSection.css'
 
-const BYOK_PROVIDERS = AI_PROVIDERS.filter(
-  ({ id }) =>
-    id !== 'custom' && id !== 'gemini' && getProviderAdapter(id).capabilities.auth === 'api-key',
+/** OpenRouter and Gemini first (their keys can be had without paying), then PC's order */
+const FIRST_PROVIDERS: readonly string[] = ['openrouter', 'gemini']
+const KEY_PROVIDERS = AI_PROVIDERS.filter(
+  ({ id }) => id !== 'custom' && getProviderAdapter(id).capabilities.auth === 'api-key',
 )
+const BYOK_PROVIDERS = [
+  ...FIRST_PROVIDERS.flatMap((first) => KEY_PROVIDERS.filter(({ id }) => id === first)),
+  ...KEY_PROVIDERS.filter(({ id }) => !FIRST_PROVIDERS.includes(id)),
+]
 
 /** Rust's refusal while the device key store cannot be reached (nothing was changed). */
 const KEYSTORE_UNAVAILABLE = 'mobile.vault.keystoreUnavailable'
@@ -190,14 +195,12 @@ export function AiSection({
     }
   }
 
-  const openRouterConfigured = aiSettings.configuredProviders.openrouter
   // the providers with a key, so the AI tools card reads the ready image providers again
   const keysVersion = Object.entries(aiSettings.configuredProviders)
     .filter(([, info]) => info?.hasKey)
     .map(([id]) => id)
     .sort()
     .join(',')
-  const geminiConfigured = aiSettings.configuredProviders.gemini
 
   const renderProviderAccordion = (opts: {
     slot: string
@@ -301,8 +304,10 @@ export function AiSection({
         </div>
       )}
 
+      {/* free: Solar Free alone; every provider that needs a key of the person's own is below */}
       {aiSlot?.client && (
         <FreeSolarCard
+          heading={t('settingsFreeAiSection')}
           inUse={aiSettings.selectedProvider === 'upstage-free'}
           onUse={() => onSelectProvider('upstage-free')}
         />
@@ -382,39 +387,36 @@ export function AiSection({
         </div>
       )}
 
-      <div className="mobile-card" data-testid="settings-free-ai-section">
-        <h3 className="mobile-card-subtitle">{t('settingsFreeAiSection')}</h3>
-        <div className="mobile-accordion-group">
-          {renderProviderAccordion({
-            slot: 'openrouter-free',
-            providerId: 'openrouter',
-            label: t('settingsOpenRouterFree'),
-            connected: Boolean(openRouterConfigured?.hasKey && openRouterConfigured.freeOnly),
-            freeOnly: true,
-          })}
-          {renderProviderAccordion({
-            slot: 'gemini-free',
-            providerId: 'gemini',
-            label: t('settingsGeminiFree'),
-            connected: Boolean(geminiConfigured?.hasKey),
-          })}
-        </div>
-      </div>
-
       <div className="mobile-card" data-testid="settings-byok-section">
         <h3 className="mobile-card-subtitle">{t('settingsByokSection')}</h3>
         <div className="mobile-accordion-group">
-          {BYOK_PROVIDERS.map(({ id, label }) => {
+          {BYOK_PROVIDERS.flatMap(({ id, label }) => {
             const info = aiSettings.configuredProviders[id]
-            const isConnected =
-              id === 'openrouter' ? Boolean(info?.hasKey && !info.freeOnly) : Boolean(info?.hasKey)
-            return renderProviderAccordion({
-              slot: `byok-${id}`,
-              providerId: id,
-              label: id === 'openrouter' ? 'OpenRouter (BYOK)' : label,
-              connected: isConnected,
-              freeOnly: id === 'openrouter' ? false : undefined,
-            })
+            if (id !== 'openrouter') {
+              return renderProviderAccordion({
+                slot: `byok-${id}`,
+                providerId: id,
+                label,
+                connected: Boolean(info?.hasKey),
+              })
+            }
+            // two rows side by side: a key saved as free-only never reaches a paid model
+            return [
+              renderProviderAccordion({
+                slot: 'openrouter-free',
+                providerId: id,
+                label: t('settingsOpenRouterFree'),
+                connected: Boolean(info?.hasKey && info.freeOnly),
+                freeOnly: true,
+              }),
+              renderProviderAccordion({
+                slot: 'byok-openrouter',
+                providerId: id,
+                label: 'OpenRouter (BYOK)',
+                connected: Boolean(info?.hasKey && !info.freeOnly),
+                freeOnly: false,
+              }),
+            ]
           })}
           {aiSlot?.client && (
             <CustomServerRow
