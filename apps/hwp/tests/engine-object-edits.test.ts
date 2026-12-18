@@ -169,6 +169,50 @@ describe('pictures in the z order (patch 0053)', () => {
   })
 })
 
+describe('pictures drawn in their z order (patch 0092)', () => {
+  // Hancom Hangul 2024 stacks them by z order whatever they are placed against (2026-12-19);
+  // the engine drew pictures placed against the paragraph in document order
+  it.each([
+    ['Para', 'InFrontOfText'],
+    ['Para', 'BehindText'],
+    ['Paper', 'InFrontOfText'],
+  ])('placed against %s, %s', (rel, wrap) => {
+    const doc = HwpDocument.createEmpty()
+    doc.createBlankDocument()
+    const add = (size: number) => {
+      const spec = { sectionIdx: 0, paraIdx: 0, charOffset: 0, width: size, height: size }
+      const natural = { naturalWidthPx: 20, naturalHeightPx: 10, extension: 'png' }
+      doc.insertPictureEx(JSON.stringify({ ...spec, ...natural }), png(20, 10))
+    }
+    add(9000)
+    add(6000)
+    const pictures = () =>
+      JSON.parse(doc.getPageControlLayout(0)).controls.filter(
+        (c: { type: string }) => c.type === 'image',
+      )
+    for (const { paraIdx, controlIdx } of pictures()) {
+      const place = { treatAsChar: false, textWrap: wrap, vertRelTo: rel, horzRelTo: rel }
+      const offset = { vertOffset: 3000, horzOffset: 3000 }
+      doc.setPictureProperties(0, paraIdx, controlIdx, JSON.stringify({ ...place, ...offset }))
+    }
+    const drawn = () =>
+      [...doc.renderPageSvg(0).matchAll(/<image[^>]*? width="([\d.]+)"/g)].map((m) =>
+        Math.round(Number(m[1]) * 75),
+      )
+    const big = pictures().find((c: { w: number }) => Math.round(c.w * 75) === 9000)
+    expect(drawn()).toEqual([9000, 6000])
+    const order = (to: string) => doc.changeShapeZOrder(0, big.paraIdx, big.controlIdx, to)
+    order('front')
+    expect(drawn()).toEqual([6000, 9000])
+    // the click finds the object on top by the same order
+    const z = (size: number) =>
+      pictures().find((c: { w: number }) => Math.round(c.w * 75) === size).zOrder
+    expect(z(9000)).toBeGreaterThan(z(6000))
+    order('back')
+    expect(drawn()).toEqual([9000, 6000])
+  })
+})
+
 describe('a floating object copied in its own paragraph (patch 0054)', () => {
   it('adds the copy, moved, without a new paragraph or a change to the text', () => {
     const { doc, pictures } = withPicture()
