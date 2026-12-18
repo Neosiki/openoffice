@@ -14,6 +14,7 @@ import { pageColors, pageEffects, pageText } from './stage-check'
 import {
   SLIDE_TEMPLATE_EFFECTS,
   SLIDE_TEMPLATE_FONTS,
+  SLIDE_TEMPLATE_GUIDE_MAX_CHARS,
   type SlideTemplateEffect,
   SLIDE_TEMPLATE_ID_PATTERN,
   SLIDE_TEMPLATE_SCHEMES,
@@ -249,8 +250,8 @@ export async function validateSlideTemplate(
   const inPalette = (color: string): boolean => palette.has(color) || NEUTRAL.has(color)
 
   if (!isRecord(t.source)) {
-    add('field', 'source', 'source must be { repo, commit, path }')
-  } else {
+    add('field', 'source', 'source must be { repo, commit, path }, or { original: true }')
+  } else if (t.source.original !== true) {
     if (!isText(t.source.repo)) add('field', 'source.repo', 'source.repo must name the repository')
     if (typeof t.source.commit !== 'string' || !COMMIT.test(t.source.commit)) {
       add('field', 'source.commit', 'source.commit must be the full 40-character commit hash')
@@ -334,6 +335,25 @@ export async function validateSlideTemplate(
           'styleSheet',
           `"${found[0]}" (banned word "${word}"): a page spec cannot draw it; rewrite the device as solid shapes or drop it`,
         )
+      }
+    }
+  }
+
+  if (t.pageGuide !== undefined) {
+    if (!isText(t.pageGuide) || NON_LATIN_SCRIPT.test(t.pageGuide)) {
+      add('field', 'pageGuide', 'pageGuide must be English text')
+    } else {
+      if (t.pageGuide.length > SLIDE_TEMPLATE_GUIDE_MAX_CHARS) {
+        add(
+          'style_length',
+          'pageGuide',
+          `pageGuide is ${t.pageGuide.length} characters; the limit is ${SLIDE_TEMPLATE_GUIDE_MAX_CHARS}`,
+        )
+      }
+      // Colors are named by role there, so a color the user asked for instead still applies.
+      const color = /#[0-9a-f]{3,8}\b/i.exec(t.pageGuide)
+      if (color) {
+        add('style_color', 'pageGuide', `name colors by their role instead of "${color[0]}"`)
       }
     }
   }

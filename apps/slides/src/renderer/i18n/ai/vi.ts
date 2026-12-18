@@ -256,6 +256,8 @@ export const vi = {
   aiTplFontsTwo: 'Phông chữ: tiêu đề {title}, nội dung {body}',
   aiTplFontsTemplate: 'Phông chữ: của mẫu đã chọn',
   aiTplFontsChange: 'Đổi',
+  aiTplDesc_research_talk:
+    'Nền trắng, đường kẻ xanh navy dưới tiêu đề, chỉ từ khóa in đậm màu xanh. Dành cho trình bày nghiên cứu.',
   aiTplDesc_coral: 'Màu kem và hồng cam trên nền gần như đen, tiêu đề cỡ lớn, nét đậm và hẹp.',
   aiTplDesc_blue_professional:
     'Nền kem với điểm nhấn xanh cô-ban rực rỡ. Gọn gàng, hiện đại, nghiêm túc.',

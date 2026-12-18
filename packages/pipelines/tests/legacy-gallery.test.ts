@@ -42,7 +42,8 @@ describe('legacy template gallery samples', () => {
     expect(Object.keys(LEGACY_SLIDE_GALLERY)).toEqual(TEMPLATE_IDS)
     expect(
       listSlideTemplates()
-        .slice(0, TEMPLATE_IDS.length)
+        // the first style is this project’s own, not a legacy one
+        .slice(1, 1 + TEMPLATE_IDS.length)
         .map(({ id }) => id),
     ).toEqual(TEMPLATE_IDS)
     for (const [id, details] of Object.entries(LEGACY_SLIDE_GALLERY)) {

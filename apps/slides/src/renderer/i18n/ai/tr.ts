@@ -256,6 +256,8 @@ export const tr = {
   aiTplFontsTwo: 'Yazı tipleri: başlıklar {title}, gövde {body}',
   aiTplFontsTemplate: 'Yazı tipleri: seçilen şablonun kendi yazı tipleri',
   aiTplFontsChange: 'Değiştir',
+  aiTplDesc_research_talk:
+    'Beyaz zemin, başlığın altında lacivert çizgi, yalnızca anahtar sözcükler kalın lacivert. Araştırma sunumları için.',
   aiTplDesc_coral:
     'Neredeyse siyah zemin üzerinde krem ve turuncu-pembe; aşırı büyük dar başlıklar.',
   aiTplDesc_blue_professional:
