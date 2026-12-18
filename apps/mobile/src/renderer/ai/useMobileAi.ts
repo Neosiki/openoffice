@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactElement,
 } from 'react'
 import {
@@ -184,6 +185,17 @@ function watchBlocked(skill: AgentSkill, onBlocked: () => void): AgentSkill {
       }
     },
   }
+}
+
+const subscribeVisibility = (listener: () => void) => {
+  document.addEventListener('visibilitychange', listener)
+  return () => document.removeEventListener('visibilitychange', listener)
+}
+const appAway = () => document.visibilityState === 'hidden'
+
+/** Another app is in front of this one. */
+function useAppAway(): boolean {
+  return useSyncExternalStore(subscribeVisibility, appAway, () => false)
 }
 
 export function useMobileAi(options: UseMobileAiOptions): MobileAi {
@@ -429,8 +441,11 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
   const runPromptRef = useRef<(prompt: string, photos: readonly PendingPhoto[]) => Promise<void>>(
     async () => {},
   )
+  // a run going when the app is left goes on, but the next message waits for the person to
+  // come back: the app starts no AI request in the background (PRIVACY.md)
+  const away = useAppAway()
   const queue = useChatRunQueue<QueueMeta>({
-    busy: aiStreaming,
+    busy: aiStreaming || away,
     submit: (text, meta) => {
       if (runningRef.current) return false
       void runPromptRef.current(text, meta.photos)
@@ -470,7 +485,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     [setCardsBoth, setPending],
   )
 
-  /** A Stop (the panel's button, the app going to the background): the queue holds. */
+  /** A Stop (the panel's button): the queue holds. */
   const cancel = useCallback(() => {
     queueRef.current.hold()
     activeRunCancelRef.current?.()

@@ -17,7 +17,7 @@ import { pressNewDocument } from './helpers/homeEntry'
 
 // Pins the AI run App hands its documents (moved into useMobileAi for track T7):
 // the AI-off gate, a kind without createAiRun, a failed preparation, the reset on a
-// document change and the cancel when the app goes to the background.
+// document change and the run that goes on while another app is in front.
 // Every stream here is a scripted mock; no provider or key is ever called.
 // The free OpenRouter key runs on PC's protocol code over the sealed relay (track T7
 // AI-T3), so the mock answers the relay commands with an OpenAI-style SSE body.
@@ -59,7 +59,7 @@ vi.mock('../src/renderer/editors/registry', async (importOriginal) => {
   }
 })
 
-type StreamScript = 'reply' | 'hang'
+type StreamScript = 'reply' | 'hang' | 'on-release'
 
 function makeTransport(options: { aiEnabled: boolean; stream: StreamScript }) {
   const calls: Array<{ command: string; args?: Record<string, unknown> }> = []
@@ -84,6 +84,8 @@ function makeTransport(options: { aiEnabled: boolean; stream: StreamScript }) {
     subscriptionNoticeVersion: 0,
   }
   let untitled = 0
+  // replies waiting for release() ('on-release')
+  const held: Array<() => void> = []
   let relayListener: ((event: MobileAiNetEvent) => void) | null = null
 
   const transport: MobileTransport = {
@@ -119,11 +121,11 @@ function makeTransport(options: { aiEnabled: boolean; stream: StreamScript }) {
           } as T
         case 'mobile_ai_relay_start': {
           const requestId = String((args as { requestId: string }).requestId)
-          if (options.stream === 'reply') {
+          if (options.stream !== 'hang') {
             const body =
               'data: {"choices":[{"delta":{"content":"Mock reply"},"finish_reason":"stop"}]}\n\n' +
               'data: [DONE]\n\n'
-            queueMicrotask(() => {
+            const answer = () => {
               const send = (seq: number, event: Record<string, unknown>) =>
                 relayListener?.({ requestId, seq, ...event } as MobileAiNetEvent)
               send(0, {
@@ -133,7 +135,9 @@ function makeTransport(options: { aiEnabled: boolean; stream: StreamScript }) {
               })
               send(1, { type: 'chunk', dataBase64: Buffer.from(body).toString('base64') })
               send(2, { type: 'end' })
-            })
+            }
+            if (options.stream === 'reply') queueMicrotask(answer)
+            else held.push(answer)
           }
           return { ok: true } as T
         }
@@ -149,7 +153,8 @@ function makeTransport(options: { aiEnabled: boolean; stream: StreamScript }) {
       }
     },
   }
-  return { client: createMobileClient(transport), calls }
+  const release = () => held.splice(0).forEach((answer) => answer())
+  return { client: createMobileClient(transport), calls, release }
 }
 
 const containers: HTMLElement[] = []
@@ -209,6 +214,10 @@ async function newMarkdown(div: HTMLElement) {
 
 async function sendPrompt(div: HTMLElement, prompt: string) {
   await click(div.querySelector('[data-testid="phone-ai-open-btn"]'))
+  await typeAndSubmit(div, prompt)
+}
+
+async function typeAndSubmit(div: HTMLElement, prompt: string) {
   const input = div.querySelector<HTMLInputElement>('.mobile-ai-composer-input')
   expect(input).not.toBeNull()
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
@@ -282,20 +291,48 @@ describe('the mobile AI run', () => {
     expect(div.querySelector('.mobile-ai-composer button[type="submit"]')).not.toBeNull()
   })
 
-  it('cancels the running stream when the app goes to the background', async () => {
-    const { client, calls } = makeTransport({ aiEnabled: true, stream: 'hang' })
+  const leaveApp = (away: boolean) =>
+    act(async () => {
+      Object.defineProperty(document, 'visibilityState', {
+        value: away ? 'hidden' : 'visible',
+        configurable: true,
+      })
+      document.dispatchEvent(new Event('visibilitychange'))
+      await settle()
+    })
+
+  it('goes on while another app is in front, and the reply is there on the way back', async () => {
+    const { client, calls, release } = makeTransport({ aiEnabled: true, stream: 'on-release' })
     const div = await renderApp(client)
     await newMarkdown(div)
     await sendPrompt(div, 'Summarize this')
     expect(streamStarts(calls)).toBe(1)
-    expect(div.querySelector('.mobile-ai-composer button[type="submit"]')).toBeNull()
 
+    await leaveApp(true)
+    expect(calls.some((c) => c.command === 'mobile_ai_relay_cancel')).toBe(false)
     await act(async () => {
-      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
-      document.dispatchEvent(new Event('visibilitychange'))
+      release()
       await settle()
     })
-    expect(calls.some((c) => c.command === 'mobile_ai_relay_cancel')).toBe(true)
-    expect(div.querySelector('.mobile-ai-composer button[type="submit"]')).not.toBeNull()
+    await leaveApp(false)
+    expect(div.querySelector('[data-testid="ai-message-list"]')!.textContent).toContain(
+      'Mock reply',
+    )
+  })
+
+  it('starts no waiting message while another app is in front', async () => {
+    const { client, calls, release } = makeTransport({ aiEnabled: true, stream: 'on-release' })
+    const div = await renderApp(client)
+    await newMarkdown(div)
+    await sendPrompt(div, 'first')
+    await typeAndSubmit(div, 'second')
+    await leaveApp(true)
+    await act(async () => {
+      release()
+      await settle()
+    })
+    expect(streamStarts(calls)).toBe(1)
+    await leaveApp(false)
+    expect(streamStarts(calls)).toBe(2)
   })
 })

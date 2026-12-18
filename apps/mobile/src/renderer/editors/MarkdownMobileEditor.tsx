@@ -15,6 +15,7 @@ import {
   MAX_MOBILE_INLINE_IMAGE_BYTES,
   revealHiddenSpans,
 } from '@genoffice/mobile-bridge/markdown'
+import { mobileAiRunState } from '../ai/runState'
 import { useFloatingReporter, useFloatingSurface } from '../ds'
 import { isVisuallyEmptyText, LARGE_MARKDOWN_PREVIEW_CHARS } from './markdownLimits'
 export { isVisuallyEmptyText }
@@ -401,7 +402,9 @@ export const MarkdownMobileEditor = forwardRef<
   )
 
   useEffect(() => {
-    if (mode === 'edit') {
+    // the AI turned a viewed document to editing: the person is still with the AI panel, and
+    // what they type next belongs there
+    if (mode === 'edit' && !mobileAiRunState().running) {
       textareaRef.current?.focus({ preventScroll: true })
     }
   }, [mode])

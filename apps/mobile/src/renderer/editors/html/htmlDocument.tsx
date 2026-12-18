@@ -36,6 +36,7 @@ import { useViewportLayout } from '../../shell/useViewportLayout'
 import type { EditorDocument, EditorHost, EditorWorkspaceProps } from '../editorKind'
 import { MarkdownHideSheet } from '../markdownHideSheet'
 import { OdtConfirmSheet } from '../markdownOdtConfirmSheet'
+import { createAiTextEdits } from '../shared/aiTextEdits'
 import { HtmlBreadcrumbBar } from './HtmlBreadcrumbBar'
 import { HtmlPreviewFrame, type HtmlPreviewHandle } from './HtmlPreviewFrame'
 import { HtmlSourceView } from './HtmlSourceView'
@@ -1046,8 +1047,8 @@ export function startHtmlDocument(
     async createAiRun(ctx) {
       // the desktop HTML skill and its strings load with the first run (AI is off by default)
       const { createMobileHtmlSkill } = await import('./htmlAi')
-      // one run goes back to the source it started from (spec 5.6, as in Markdown)
-      const before = readSource()
+      // one run is taken back as a whole, and what was edited after it stays (as in Markdown)
+      const edits = createAiTextEdits()
       const skill = createMobileHtmlSkill(
         {
           getText: readSource,
@@ -1058,7 +1059,12 @@ export function startHtmlDocument(
           },
           getLastManualVersion: () => lastManualVersion,
           getSelectedSid: () => kept.get().selection?.sid ?? null,
-          applyPatches,
+          applyPatches: (patches, origin, label) => {
+            const before = readSource()
+            const applied = applyPatches(patches, origin, label)
+            edits.add(before, readSource())
+            return applied
+          },
         },
         {
           getMode: () => ctx.getMode(),
@@ -1070,13 +1076,24 @@ export function startHtmlDocument(
           switchToEdit: () => ctx.switchToEdit(),
           getLang: () => ctx.getLang(),
           onMutated: (summary) => {
-            ctx.setUndo({
+            const entry = {
               summary,
               undo: () => {
-                replaceSource(before)
+                const source = edits.without(readSource())
+                if (source === null) {
+                  // the document stays as it is, and so does the card
+                  ctx.setUndo(entry)
+                  showToast({
+                    message: translateMobile(ctx.getLang(), 'aiUndoRefused'),
+                    tone: 'error',
+                  })
+                  return
+                }
+                replaceSource(source)
                 ctx.setUndo(null)
               },
-            })
+            }
+            ctx.setUndo(entry)
           },
         },
       )

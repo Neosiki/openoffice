@@ -5,6 +5,7 @@ import {
   MarkdownMobileEditor,
   type MarkdownMobileEditorHandle,
 } from '../src/renderer/editors/MarkdownMobileEditor'
+import { publishMobileAiRunState } from '../src/renderer/ai/runState'
 
 const containers: HTMLElement[] = []
 afterEach(() => {
@@ -43,6 +44,25 @@ function mount(initial: string) {
     },
   }
 }
+
+describe('entering edit mode', () => {
+  afterEach(() => publishMobileAiRunState({ running: false, queued: 0 }))
+
+  it('puts the caret in the text', () => {
+    const ed = mount('본문')
+    expect(document.activeElement).toBe(ed.textarea)
+  })
+
+  it('leaves the caret where it is when the AI switched to editing', () => {
+    const composer = document.createElement('input')
+    document.body.appendChild(composer)
+    containers.push(composer)
+    composer.focus()
+    publishMobileAiRunState({ running: true, queued: 0 })
+    mount('본문')
+    expect(document.activeElement).toBe(composer)
+  })
+})
 
 describe('markdown format actions', () => {
   it('replaces a line marker instead of stacking, and the same marker toggles off', () => {

@@ -55,6 +55,7 @@ import { clearFindHighlights, findInRenderedText, paintFindHighlights } from './
 import { MarkdownHideSheet } from './markdownHideSheet'
 import { OdtConfirmSheet } from './markdownOdtConfirmSheet'
 import { IconWebFind, IconWebHide, IconWebUnhide } from '../components/icons/web'
+import { createAiTextEdits } from './shared/aiTextEdits'
 
 const DISPLAY_FONT_KEY = 'ieum.mobile.markdownTextDisplayFont'
 
@@ -935,8 +936,8 @@ function startMarkdownDocument(
     async createAiRun(ctx) {
       // Throws before anything is sent when the hidden spans cannot be verified
       // (spec 4.4); the AI panel shows that, not this editor.
-      // one run goes back to the text it started from, however many edits it made
-      let before: string | null = null
+      // one run is taken back as a whole, and what was typed after it stays
+      const edits = createAiTextEdits()
       let places = 0
       const skill = createMobileMarkdownSkill(
         {
@@ -951,18 +952,29 @@ function startMarkdownDocument(
           getMode: () => ctx.getMode(),
           getCapabilities: () => ctx.getCapabilities(),
           switchToEdit: () => ctx.switchToEdit(),
-          onDocumentMutated: (changed, prev) => {
-            const start = (before ??= prev)
+          onDocumentMutated: (changed, prev, next) => {
+            edits.add(prev, next)
             places += changed
-            ctx.setUndo({
+            const entry = {
               summary: translateMobile(ctx.getLang(), 'aiChangedPlaces', { count: places }),
               undo: () => {
-                markdownEditorRef.current?.setMarkdown(start)
-                setMarkdownText(start)
+                const text = edits.without(readMarkdown())
+                if (text === null) {
+                  // the document stays as it is, and so does the card
+                  ctx.setUndo(entry)
+                  showToast({
+                    message: translateMobile(ctx.getLang(), 'aiUndoRefused'),
+                    tone: 'error',
+                  })
+                  return
+                }
+                markdownEditorRef.current?.setMarkdown(text)
+                setMarkdownText(text)
                 textChanged()
                 ctx.setUndo(null)
               },
-            })
+            }
+            ctx.setUndo(entry)
           },
         },
       )
