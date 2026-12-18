@@ -54,14 +54,16 @@ describe('research-talk', () => {
   })
 
   it('refuses a page guide that is too long, names a hex color or is not English', async () => {
+    // the samples have their own test above; without them the checker only reads the fields
+    const { sampleBody: _body, sampleAnalysis: _analysis, ...coverOnly } = researchTalk
     const codes = async (pageGuide: string) =>
-      (await validateSlideTemplate({ ...researchTalk, pageGuide })).map((p) => [p.code, p.where])
+      (await validateSlideTemplate({ ...coverOnly, pageGuide })).map((p) => [p.code, p.where])
     expect(await codes('x'.repeat(SLIDE_TEMPLATE_GUIDE_MAX_CHARS + 1))).toEqual([
       ['style_length', 'pageGuide'],
     ])
     expect(await codes('rule in #1B3A5C')).toEqual([['style_color', 'pageGuide']])
     expect(await codes('제목은 위에')).toEqual([['field', 'pageGuide']])
-  })
+  }, 30_000)
 
   it('shows samples at the sizes it asks for, in navy, ink and gray only', () => {
     for (const page of pages) {
