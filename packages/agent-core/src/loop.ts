@@ -469,6 +469,13 @@ function stateHash(text: string): string {
 export const REVISITED_STATE_NOTE =
   '\n\nNote: after this edit the document is exactly as it was earlier in this request, so the recent edits undid each other and made no progress. Do not repeat them. If the request is done, reply with a short summary instead of calling more tools.'
 
+/**
+ * told to the model on a turn that repeats the one before it (same words, calls and answers),
+ * while it can still move on: a weaker model re-reads the same thing until the guard ends the run
+ */
+export const REPEATED_TURN_NOTE =
+  '\n\nNote: you made this same call in the step before and got this same answer; calling it again will not change it. Go on with the next step of the request (an edit, if one is still needed), or answer if the request is done.'
+
 const MAX_ALL_ERROR_TURNS = 8
 
 /**
@@ -1841,6 +1848,10 @@ export class AgentLoop<TSnapshot = unknown> {
       results.map((r) => r.output),
     ])
     if (turnSig === this.lastTurnSig && !turnMutated) {
+      // the signature above is of the answers as the tools gave them, so the note does not
+      // break the streak; the results are the ones history holds
+      const last = results.at(-1)
+      if (last && !last.isError) last.output += REPEATED_TURN_NOTE
       if (++this.identicalTurns >= MAX_IDENTICAL_TURNS) {
         // Once the run has changed the artifact, a model stuck re-reading it
         // has usually finished and fails to say so: keep the work and the

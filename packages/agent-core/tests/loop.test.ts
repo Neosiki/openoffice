@@ -3,6 +3,7 @@ import {
   AgentLoop,
   COMPLETED_VIA_TOOLS_TEXT,
   REVISITED_STATE_NOTE,
+  REPEATED_TURN_NOTE,
   MATERIAL_NOT_INSTRUCTIONS,
   TOOL_ABORTED_OUTPUT,
   composeSkills,
@@ -379,6 +380,17 @@ describe('AgentLoop', () => {
     expect(loop.messages[0]).toMatchObject({ role: 'user' })
     expect(loop.messages.length).toBeGreaterThan(2)
     expect(loop.messages.at(-1)).toEqual({ role: 'assistant', text: COMPLETED_VIA_TOOLS_TEXT })
+    // every repeat was told at once that the same call gives the same answer
+    const readOutputs = loop.messages.flatMap((m) =>
+      m.role === 'tool' ? m.results.filter((r) => r.name === 'do_thing').map((r) => r.output) : [],
+    )
+    expect(readOutputs).toEqual([
+      'wrote v1',
+      'the document',
+      `the document${REPEATED_TURN_NOTE}`,
+      `the document${REPEATED_TURN_NOTE}`,
+      `the document${REPEATED_TURN_NOTE}`,
+    ])
   })
 
   it('edits that keep undoing each other end the run as a stall', async () => {
@@ -1418,8 +1430,9 @@ describe('AgentLoop compaction', () => {
 
   it('over budget mid-run truncates stale tool outputs (the 2 most recent keep the full text)', async () => {
     const big = 'z'.repeat(3_000)
+    // three different calls: a repeated one would be told so in its output
     const script = Array.from({ length: 3 }, (_, i) => (cb: AgentStreamCallbacks) => {
-      cb.onToolCall({ id: `t${i}`, name: 'do_thing', input: {} })
+      cb.onToolCall({ id: `t${i}`, name: 'do_thing', input: { part: i } })
       cb.onDone()
     })
     script.push((cb) => {
