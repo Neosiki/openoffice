@@ -560,6 +560,7 @@ import {
   IconProps,
   IconRotateL,
   IconRotateR,
+  IconRotate180,
   IconDeletePage,
   IconExtract,
   IconInsertPdf,
@@ -12056,7 +12057,7 @@ export default function App() {
                 <div className="ribbon-sep" />
                 <div className="ribbon-group">
                   <div className="ribbon-group-items">
-                    <div className="rb-col rb-col-3">
+                    <div className="rb-col">
                       <button
                         className="rb-small"
                         disabled={curOrigIdx < 0 || readOnly}
@@ -12078,6 +12079,19 @@ export default function App() {
                           <IconRotateR />
                         </span>
                         <span>{t('rotateRight')}</span>
+                      </button>
+                    </div>
+                    <div className="rb-col">
+                      <button
+                        className="rb-small"
+                        disabled={curOrigIdx < 0 || readOnly}
+                        data-tip={t('rotate180')}
+                        onClick={() => rotatePages(ribbonPages, 180)}
+                      >
+                        <span className="rb-small-icon">
+                          <IconRotate180 />
+                        </span>
+                        <span>{t('rotate180')}</span>
                       </button>
                       <button
                         className="rb-small"
@@ -15045,6 +15059,14 @@ export default function App() {
                       }}
                     >
                       {t('rotateRight')}
+                    </button>
+                    <button
+                      onClick={() => {
+                        rotatePages(menuPages, 180)
+                        setThumbMenu(null)
+                      }}
+                    >
+                      {t('rotate180')}
                     </button>
                     <button
                       disabled={menuPages.length >= pageCount}
