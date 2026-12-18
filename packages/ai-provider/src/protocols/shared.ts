@@ -276,6 +276,30 @@ export function throwIfToolCountOverBudget(count: number, provider: string): voi
   }
 }
 
+/**
+ * The calls of a complete reply that are run: a subscription CLI hands over its turn whole,
+ * so a long list is work, not a stream without end. The calls past the cap are not run, and
+ * the first of them comes back as `leftOut`, to be passed on with the error that tells the
+ * model so.
+ */
+export function callsWithinCap<T>(calls: T[]): {
+  calls: T[]
+  leftOut?: { call: T; error: string }
+} {
+  const left = calls.length - MAX_STREAM_TOOL_CALLS
+  if (left <= 0) return { calls }
+  return {
+    calls: calls.slice(0, MAX_STREAM_TOOL_CALLS),
+    leftOut: {
+      call: calls[MAX_STREAM_TOOL_CALLS]!,
+      error:
+        `one reply runs at most ${MAX_STREAM_TOOL_CALLS} tool calls. The first ${MAX_STREAM_TOOL_CALLS} were run; ` +
+        `this one and the ${left - 1} after it were not. Send what is still missing in your next reply, ` +
+        'and use the tools that take many places in one call where there are such.',
+    },
+  }
+}
+
 export interface StreamCallbacks {
   onDelta: (text: string) => void
   onToolCall: (call: AgentToolCall) => void
