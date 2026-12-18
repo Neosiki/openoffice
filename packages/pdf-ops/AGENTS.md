@@ -12,6 +12,7 @@ PC "PDF 도구" 창과 모바일 [도구] 화면이 함께 쓰는 PDF 도구 처
 - PDFium과 qpdf는 이 패키지가 불러오지 않는다. 부르는 쪽이 만든 모듈을 넣어 준다(PC는 Node에서 wasm 파일을 읽고, 모바일은 앱 묶음의 wasm 주소로 부른다).
 - 그림 해독·크기 조정·JPEG 인코딩(`ImageRecoder`)도 부르는 쪽이 넣는다(PC는 Chromium `nativeImage`, 모바일은 웹뷰 캔버스).
 - `apps/pdf/src/main/save-pdf.ts`·`read-text.ts`·`text-edit.ts`는 원본(GenOffice)에서 함께 받아오는 파일이라 여기로 옮기지 않는다. 모바일이 필요한 그 함수는 같은 결과를 내는 거울 함수(`mirror-pages.ts`, `mirror-text.ts`)로 둔다.
+- 개인정보 가리기(`piiMask`, 결정 0243)는 **규칙과 이름만** 여기서 정한다(`checkOptions`가 찾기 세션 id와 결과 종류를 보고 `none-chosen`으로 거절, `outputNames`가 `-지움.pdf`·`-가명.txt`). 찾기·가리기·잔여 검사는 이 패키지에 없고 `apps/pdf/src/main/pii-*.ts`가 한다. `runPdfTool`은 `piiMask`를 "runs as a job"으로 던진다. 찾기 전에는 만들 것이 없으므로 이 도구는 `piiFindId` 없이는 시작할 수 없다.
 
 ## 항상 지켜야 하는 것
 
