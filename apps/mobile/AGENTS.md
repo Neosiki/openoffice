@@ -15,6 +15,7 @@
   - AES-256-GCM 봉인 저장소(`src/secrets/`)와 HTTPS 전용 AI 스트리밍·ChatGPT 공식 모바일 OAuth(`src/ai/`).
   - 로컬 모바일 플러그인(`src-tauri/plugins/tauri-plugin-ieum-mobile/`): Android Kotlin(SAF·FileProvider·Keystore·Custom Tabs) / iOS Swift(`UIDocumentPicker`·보안 북마크·`UIActivityViewController`·Keychain·`ASWebAuthenticationSession`) + 호스트 테스트 스텁. Android 파일 열기(`pickOpenFile`)는 `exts`를 읽어 `EXTRA_MIME_TYPES = ["application/*", "text/*"]`(PDF만이면 `application/pdf`)로 거르고, 열기로 마지막에 고른 위치(처음이면 다운로드 폴더)를 `EXTRA_INITIAL_URI`로 준다. 저장(`createSaveFile`)은 시작 위치를 바꾸지 않는다(결정 0197).
 - 네이티브 설정 주입(`native-config/{android,ios}/`, `scripts/apply-native-config.mjs`). Android `<application>`에 백업 제외(`allowBackup="false"`, `@xml/ieum_data_extraction_rules`, `@xml/ieum_backup_rules`)를 넣고, 한국어 앱 이름(`res/values-ko`, iOS `ko.lproj/InfoPlist.strings`는 pbxproj에 지역화 자원으로 연결)은 `productName('ko')`와 같아야 한다(`tests/native-backup-and-name.test.ts`). 2판 시험 앱 덮어쓰기는 `values`와 `values-ko` 둘 다 쓴다(결정 0197).
+- 사진 선택 창에서 고른 그림(`plugin/PickedPictures.kt`): Android 웹뷰는 고른 파일의 수정 시각이 달라지면 읽기를 거절하는데(`NotReadableError`), 사진 선택 창이 여는 파일은 그 시각이 저절로 바뀌곤 한다(2026-12-18 Galaxy S21, Android 15, WebView 153에서 재현). 그래서 `MainActivity.onActivityResult`(설정 주입 스크립트가 넣음)가 사진 선택 창 주소만 앱 캐시 사본을 내주는 주소로 바꾼다. 주소만 감싸고 원래 파일을 넘기면 낫지 않는다. 그림 고르기는 모두 `<input type="file">`이라 화면 쪽은 고칠 것이 없다.
 
 ## 항상 지켜야 하는 것
 

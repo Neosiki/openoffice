@@ -275,6 +275,8 @@ export function applyAndroidConfig(genRoot = GEN_DIR) {
     setTagAttributes(tag, [['android:theme', '@style/IeumMobileLaunchTheme']]),
   )
   writeFileSync(manifestPath, manifest, 'utf8')
+  // the manifest-only projects of the tests have no sources
+  if (existsSync(join(androidAppMain, 'java'))) applyMainActivityHook(androidAppMain)
 
   // Inject env-driven release signing & versionCode override into Gradle when present.
   const gradlePath = join(androidAppDir, 'build.gradle.kts')
@@ -301,6 +303,35 @@ export function applyAndroidConfig(genRoot = GEN_DIR) {
   applyV2TestLabel(androidAppDir, v2Test)
 
   return { applied: true, manifestPath, gradlePatched: existsSync(gradlePath), v2Test }
+}
+
+const MAIN_ACTIVITY_HOOK = `  // IEUM_MOBILE_PICKED_PICTURES_START
+  // Photo picker results reach the web view as copies it can read (PickedPictures.kt).
+  @Deprecated("Deprecated in Java")
+  override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+    @Suppress("DEPRECATION")
+    super.onActivityResult(
+      requestCode,
+      resultCode,
+      com.ieumoffice.mobile.plugin.PickedPictures.stable(this, data),
+    )
+  }
+  // IEUM_MOBILE_PICKED_PICTURES_END`
+
+/** Puts the photo picker hook at the end of the generated MainActivity class. */
+export function applyMainActivityHook(androidAppMain) {
+  const path = join(androidAppMain, 'java', 'com', 'ieumoffice', 'mobile', 'MainActivity.kt')
+  if (!existsSync(path)) throw new Error(`MainActivity.kt is missing at ${path}.`)
+  const source = readFileSync(path, 'utf8')
+    .replace(
+      /\s*\/\/ IEUM_MOBILE_PICKED_PICTURES_START[\s\S]*?\/\/ IEUM_MOBILE_PICKED_PICTURES_END/,
+      '',
+    )
+    .trimEnd()
+  if (!/class MainActivity\b[^{]*\{/.test(source) || !source.endsWith('}')) {
+    throw new Error(`Could not locate the MainActivity class in ${path}.`)
+  }
+  writeFileSync(path, `${source.slice(0, -1).trimEnd()}\n\n${MAIN_ACTIVITY_HOOK}\n}\n`, 'utf8')
 }
 
 function findIosInfoPlist(iosRoot) {
