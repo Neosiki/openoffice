@@ -278,7 +278,8 @@ export const he = {
   freeSolarDataNoDrive: 'כל עוד ההסכמה מופעלת, קבצי Google Drive לא נשלחים ל-Solar Free.',
   freeSolarDataAgreedOn: 'ההסכמה ניתנה ב-{date}',
   freeSolarDataWithdrawn: 'מעכשיו לא נשמר דבר. הנתונים המקוריים שנשמרו יימחקו בעוד 5 ימים.',
-  freeSolarAdultsOnly: 'Solar Free מיועד לבני 18 ומעלה בלבד.',
+  freeSolarMinAge:
+    'Solar Free מיועד לבני 14 ומעלה בלבד. מתחת לגיל 14 נדרשת הסכמה של אפוטרופוס חוקי, אך האפליקציה אינה יכולה לקבל אותה, ולכן השימוש אינו אפשרי.',
   freeSolarTermsName: 'תנאי השירות של Upstage',
   freeSolarTermsPress: 'לחיצה על [{button}] נחשבת להסכמה ל{terms}.',
   // every language but Korean carries the English text until then

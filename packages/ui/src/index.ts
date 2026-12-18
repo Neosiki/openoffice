@@ -560,6 +560,7 @@ export {
 export { AiBlockedNotice } from './AiBlockedNotice'
 export { FreeSolarKeyRow, FREE_SOLAR_KEY_DONE_MS } from './FreeSolarKeyRow'
 export {
+  FreeSolarAgeLine,
   FreeSolarConsent,
   FreeSolarNotice,
   FreeSolarStartTerms,

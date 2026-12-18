@@ -14,6 +14,7 @@ import {
   type FreePartnerStopCode,
 } from '@genoffice/ai-provider/browser'
 import {
+  FreeSolarAgeLine,
   FreeSolarConsent,
   FreeSolarNotice,
   FreeSolarTermsLine,
@@ -110,6 +111,8 @@ export function FreeSolarStartSheet({
     >
       <div className="m-free-solar-sheet">
         <p className="m-free-solar-desc">{aiSubscriptionText(lang, 'freeSolarStartBody')}</p>
+        {/* near the top, so it is read without scrolling and the foot stays short */}
+        <FreeSolarAgeLine lang={lang} />
         <div className="ai-sub-start-terms">
           <FreeSolarNotice lang={lang} bridge={bridge} />
           <FreeSolarConsent lang={lang} bridge={bridge} disabled={starting} driveNote={false} />
@@ -120,10 +123,6 @@ export function FreeSolarStartSheet({
               {freeSolarStopText(lang, failed)}
             </p>
           )}
-          {/* the app's own line beside the terms, not part of the versioned notice and consents */}
-          <p className="ai-sub-terms-text" data-testid="free-solar-age">
-            {aiSubscriptionText(lang, 'freeSolarAdultsOnly')}
-          </p>
           <FreeSolarTermsLine lang={lang} bridge={bridge} button={button} />
           <Button
             variant="primary"

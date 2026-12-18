@@ -124,7 +124,9 @@ it is on and chosen as the AI. No other connection switches to it by itself.
   guide, the question on your first request) shows Upstage's notice and the
   two optional consents above its start button, and says that pressing that
   button accepts Upstage's Terms of Service
-  (<https://www.upstage.ai/terms-of-service>).
+  (<https://www.upstage.ai/terms-of-service>). It also says that Solar Free is only
+  for people aged 14 or over. Use under 14 needs the consent of a legal guardian, which the app has no
+  way to receive, so anyone under 14 cannot use it. The app shows this and does not ask for your age.
 - **Collected automatically by Upstage (a notice, not a consent):** connection
   information (IP), the app install token, and service usage records, for
   Solar Free authentication, managing the usage limit and preventing misuse,
@@ -740,8 +742,7 @@ Scan uses Apple's built-in VisionKit and Vision frameworks and sends nothing.
   connection of its own, so the Google Drive rule does not apply: a document
   another app hands over is treated like any other document. Nothing is sent
   before you press the start button, or while AI is off.
-  The start sheet says that Solar Free is only for people aged 18 or over; the app
-  does not ask for your age or date of birth.
+  The same age limit (14 or over) is shown on the start sheet.
 - **No subscriptions or CLI programs.** Desktop Claude Code / Codex programs and
   ChatGPT direct connection are not used in the mobile v1 release.
 

@@ -295,7 +295,8 @@ export const vi = {
   freeSolarDataNoDrive: 'Trong khi bạn đồng ý, tệp Google Drive sẽ không được gửi tới Solar Free.',
   freeSolarDataAgreedOn: 'Đã đồng ý ngày {date}',
   freeSolarDataWithdrawn: 'Từ giờ sẽ không lưu nữa. Dữ liệu gốc đã lưu sẽ bị xóa sau 5 ngày.',
-  freeSolarAdultsOnly: 'Solar Free chỉ dành cho người từ 18 tuổi trở lên.',
+  freeSolarMinAge:
+    'Solar Free chỉ dành cho người từ đủ 14 tuổi trở lên. Người dưới 14 tuổi cần có sự đồng ý của người đại diện theo pháp luật, nhưng ứng dụng không thể nhận sự đồng ý đó nên không thể sử dụng.',
   freeSolarTermsName: 'Điều khoản dịch vụ của Upstage',
   freeSolarTermsPress: 'Khi nhấn [{button}], bạn được xem là đã đồng ý với {terms}.',
   // every language but Korean carries the English text until then

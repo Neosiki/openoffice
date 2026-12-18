@@ -312,7 +312,8 @@ export const fr = {
   freeSolarDataAgreedOn: 'Accepté le {date}',
   freeSolarDataWithdrawn:
     "Désormais, plus rien n'est enregistré. Les données d'origine enregistrées seront supprimées dans 5 jours.",
-  freeSolarAdultsOnly: 'Solar Free est réservé aux personnes de 18 ans et plus.',
+  freeSolarMinAge:
+    'Solar Free est réservé aux personnes de 14 ans et plus. Avant 14 ans, il faudrait l’accord d’un représentant légal, que l’application ne peut pas recevoir : l’utilisation n’est donc pas possible.',
   freeSolarTermsName: "les conditions d'utilisation d'Upstage",
   freeSolarTermsPress: 'En appuyant sur [{button}], vous acceptez {terms}.',
   // every language but Korean carries the English text until then

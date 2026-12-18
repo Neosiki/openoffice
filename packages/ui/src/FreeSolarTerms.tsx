@@ -273,6 +273,18 @@ export function FreeSolarConsent({
   )
 }
 
+/**
+ * Who may use it: people aged 14 or over. The app's own line, beside the
+ * versioned notice and consents and not part of them; nobody is asked an age.
+ */
+export function FreeSolarAgeLine({ lang }: { readonly lang: Lang }): React.JSX.Element {
+  return (
+    <p className="ai-sub-terms-text" data-free-solar-age="">
+      {aiSubscriptionText(lang, 'freeSolarMinAge')}
+    </p>
+  )
+}
+
 /** "Pressing [button] accepts Upstage's terms", with the terms as a link; right above that button */
 export function FreeSolarTermsLine({
   lang,
@@ -301,7 +313,7 @@ export function FreeSolarTermsLine({
 
 /**
  * Everything a start screen shows above its start button: the notice, the
- * optional boxes and the terms line naming that button.
+ * optional boxes, who may use it and the terms line naming that button.
  */
 export function FreeSolarStartTerms({
   lang,
@@ -318,6 +330,7 @@ export function FreeSolarStartTerms({
     <div className="ai-sub-start-terms" data-free-solar-start="">
       <FreeSolarNotice lang={lang} bridge={bridge} />
       <FreeSolarConsent lang={lang} bridge={bridge} disabled={disabled} />
+      <FreeSolarAgeLine lang={lang} />
       <FreeSolarTermsLine lang={lang} bridge={bridge} button={button} />
     </div>
   )

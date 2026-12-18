@@ -296,7 +296,8 @@ export const cs = {
     'Dokud je souhlas zapnutý, soubory z Disku Google se do Solar Free neposílají.',
   freeSolarDataAgreedOn: 'Souhlas udělen {date}',
   freeSolarDataWithdrawn: 'Od teď se nic neukládá. Uložená původní data se smažou za 5 dní.',
-  freeSolarAdultsOnly: 'Solar Free je jen pro osoby od 18 let.',
+  freeSolarMinAge:
+    'Solar Free je jen pro osoby od 14 let. Mladší by potřebovali souhlas zákonného zástupce, který aplikace nemůže přijmout, proto ho používat nemohou.',
   freeSolarTermsName: 'podmínkami služby Upstage',
   freeSolarTermsPress: 'Stisknutím [{button}] souhlasíte s {terms}.',
   // every language but Korean carries the English text until then
