@@ -40,7 +40,7 @@ import { findEditorKind, openableExtensions } from './editors/registry'
 import { homeActErrorKeyOf } from './home/actions'
 import { confirmEditorOn } from './home/editorGate'
 import { HomeAppLayer } from './home/HomeAppLayer'
-import type { HomeHost } from './home/homeHost'
+import type { HomeHost, UntitledCopy } from './home/homeHost'
 import { receiveIncomingDocument } from './home/incoming'
 import { ensureLoaded } from './home/prefsStore'
 import { MobileLocaleProvider, translateMobile, type MobileStringKey } from './i18n'
@@ -300,6 +300,8 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
   /** Of those, what was waited for in vain. */
   const gaveUpRef = useRef(new WeakSet<Promise<unknown>>())
   const writeRecoveryRef = useRef<() => Promise<void>>(async () => {})
+  /** The recovery copy the open document came from: it stays until that document is in a file. */
+  const restoredFromRef = useRef<{ seq: number; docKey: string } | null>(null)
   const saveDocumentInternal = useCallback(
     async (doc: ActiveDocState, forceSaveAs = false): Promise<boolean> => {
       // a kind without saving does not save
@@ -317,6 +319,11 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
       // a copy begun while the save was ending would stay behind a document that has it all
       if (saved && openSeqRef.current === opening && now && !now.dirty) {
         void client.recoveryDiscard(doc.session.docKey).catch(() => {})
+        const restored = restoredFromRef.current
+        if (restored?.seq === opening) {
+          restoredFromRef.current = null
+          await client.recoveryDiscard(restored.docKey).catch(() => {})
+        }
       }
       return saved
     },
@@ -460,7 +467,13 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
     (opening: number, client: MobileClient): EditorHost => ({
       client,
       markDirty: (dirty) => {
-        if (openSeqRef.current === opening) sessionControllerRef.current?.markDirty(dirty)
+        if (openSeqRef.current !== opening) return
+        const before = sessionControllerRef.current?.getActive()
+        sessionControllerRef.current?.markDirty(dirty)
+        // undone back to what the file holds: the copy of the undone changes is not an unsaved
+        // document any more. A document that was lost keeps its copy.
+        if (dirty || !before?.dirty || openedDocRef.current?.doc.lost?.()) return
+        void client.recoveryDiscard(before.session.docKey).catch(() => {})
       },
       updateSession: (meta) => {
         knowSession(meta.session)
@@ -604,6 +617,25 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
   )
   openLoadedSessionRef.current = openLoadedSession
 
+  /** Opens these bytes as a new document that is in no file yet. */
+  const openUntitledCopy = useCallback(
+    async ({ format, name, bytesBase64 }: UntitledCopy): Promise<boolean> => {
+      const kind = findEditorKind(format)
+      if (!kind) {
+        notifyNotOpenable()
+        return false
+      }
+      const session = await client.createUntitledSession(kind.recoveryFormat(format))
+      const switched = await openLoadedSession(
+        { ...session, name },
+        { isUntitled: true, recoveryBytesBase64: bytesBase64 },
+      )
+      if (switched) sessionControllerRef.current?.markDirty(true)
+      return switched
+    },
+    [client, notifyNotOpenable, openLoadedSession],
+  )
+
   // Initial load + external Share-In / Open-With intent check.
   useEffect(() => {
     let mounted = true
@@ -642,12 +674,13 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
         client,
         (session) => openLoadedSession(session, { isUntitled: false }),
         (key) => showToast({ message: translateMobile(langRef.current, key), tone: 'error' }),
+        (text) => openUntitledCopy({ format: 'md', ...text }),
       )
     })()
     return () => {
       mounted = false
     }
-  }, [client, openLoadedSession, refreshAiState, refreshHomeData, showToast])
+  }, [client, openLoadedSession, openUntitledCopy, refreshAiState, refreshHomeData, showToast])
 
   // Write recovery copy on idle, periodic tick, and backgrounding; cancel active AI stream on hide.
   const writeRecoveryNow = useCallback(async () => {
@@ -722,27 +755,14 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
       showToast: (input) => showToast(input),
       refreshHome: refreshHomeData,
       openSettings: openSettingsFromHome,
-      openUntitledCopy: async ({ format, name, bytesBase64 }) => {
-        const kind = findEditorKind(format)
-        if (!kind) {
-          notifyNotOpenable()
-          return false
-        }
-        const session = await client.createUntitledSession(kind.recoveryFormat(format))
-        const switched = await openLoadedSession(
-          { ...session, name },
-          { isUntitled: true, recoveryBytesBase64: bytesBase64 },
-        )
-        if (switched) sessionControllerRef.current?.markDirty(true)
-        return switched
-      },
+      openUntitledCopy,
     }),
     [
       client,
       handleCreateNew,
-      notifyNotOpenable,
       openLoadedSession,
       openSettingsFromHome,
+      openUntitledCopy,
       refreshHomeData,
       showToast,
     ],
@@ -827,7 +847,10 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
           { ...session, name: entry.title },
           { isUntitled: true, recoveryBytesBase64: bytesBase64 },
         )
-        if (switched) sessionControllerRef.current?.markDirty(true)
+        if (switched) {
+          restoredFromRef.current = { seq: openSeqRef.current, docKey: entry.docKey }
+          sessionControllerRef.current?.markDirty(true)
+        }
       } catch (err) {
         if (documentOpenErrorKey(err)) {
           notifyNotOpenable(err)

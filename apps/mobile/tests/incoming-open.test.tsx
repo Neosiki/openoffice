@@ -10,8 +10,10 @@ import {
 import {
   incomingErrorKey,
   incomingOpeningName,
+  incomingStartup,
   receiveIncomingDocument,
   resetIncomingForTest,
+  takeQueuedIncomingBatch,
 } from '../src/renderer/home/incoming'
 import { OpeningOverlay } from '../src/renderer/home/layer/OpeningOverlay'
 import { MobileLocaleProvider } from '../src/renderer/i18n'
@@ -77,6 +79,71 @@ describe('receiveIncomingDocument', () => {
     expect(incomingErrorKey(refusal('PERMISSION_DENIED'))).toBe('incomingUnreadable')
     expect(incomingErrorKey(refusal('INTERNAL_ERROR'))).toBe('incomingOpenFailed')
     expect(incomingErrorKey(refusal('USER_CANCELLED'))).toBeUndefined()
+  })
+})
+
+describe('text shared without a file', () => {
+  const textBatch = {
+    id: 't1',
+    entries: [
+      {
+        id: 'e0',
+        name: 'Note.md',
+        mime: 'application/x-ieum-shared-text',
+        isPicture: false,
+      },
+    ],
+  }
+  const sharing = (batch: unknown, read: () => unknown = () => ({ bytesBase64: 'aGk=' })) => {
+    const calls: string[] = []
+    const waiting = [batch]
+    const client = {
+      transport: {
+        invoke: async (command: string, args?: Record<string, unknown>) => {
+          calls.push(command)
+          if (command === 'mobile_home_take_incoming') return waiting.shift() ?? null
+          if (command === 'mobile_home_open_incoming_entry') {
+            expect(args).toEqual({ batchId: 't1', entryId: 'e0' })
+            return session('staged')
+          }
+          return { ok: true }
+        },
+      },
+      consumePendingOpenIntent: async () => null,
+      readFileBytes: async () => read(),
+    } as unknown as MobileClient
+    return { client, calls }
+  }
+
+  it('opens as a new document, not as a received file', async () => {
+    const { client } = sharing(textBatch)
+    const open = vi.fn(async () => {})
+    let during: string | null = null
+    const openText = vi.fn(async () => {
+      during = incomingOpeningName()
+    })
+    await receiveIncomingDocument(client, open, () => {}, openText)
+    expect(open).not.toHaveBeenCalled()
+    expect(openText).toHaveBeenCalledWith({ name: 'Note.md', bytesBase64: 'aGk=' })
+    expect(during).toBe('Note.md')
+    expect(incomingOpeningName()).toBeNull()
+    expect(takeQueuedIncomingBatch()).toBeNull()
+    expect(incomingStartup()).toBe('document')
+    await receiveIncomingDocument(client, open, () => {}, openText)
+    expect(openText).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports text that cannot be read', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { client } = sharing(textBatch, () => {
+      throw new Error('gone')
+    })
+    const report = vi.fn()
+    const openText = vi.fn(async () => {})
+    await receiveIncomingDocument(client, async () => {}, report, openText)
+    expect(report).toHaveBeenCalledWith('incomingOpenFailed')
+    expect(openText).not.toHaveBeenCalled()
+    error.mockRestore()
   })
 })
 

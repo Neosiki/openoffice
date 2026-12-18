@@ -307,7 +307,10 @@ describe('native mobile theme plugins', () => {
     expect(kt).toContain("style.setProperty('--m-safe-top'")
     // a page that loads after the timed pushes still gets it: reading the settings calls setAppTheme
     const setTheme = kt.slice(kt.indexOf('fun setAppTheme('))
-    expect(setTheme.slice(0, setTheme.indexOf('@Command'))).toContain('pushSafeTop(it)')
+    expect(setTheme.slice(0, setTheme.indexOf('@Command'))).toContain('pushRootMetrics(it)')
+    // the system font size is the root font size; text zoom would change a document's pages
+    expect(kt).toContain('webView.settings.textZoom = 100')
+    expect(kt).toContain("style.fontSize='${16f * scale}px'")
     expect(kt).toContain('WindowInsetsCompat.CONSUMED')
 
     const swiftPath = resolve(PLUGIN_ROOT, 'ios/Sources/IeumFilePlugin.swift')

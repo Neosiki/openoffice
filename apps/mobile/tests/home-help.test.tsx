@@ -81,7 +81,8 @@ describe('whatsNewToShow', () => {
     }
     expect(whatsNewToShow('', conf.version, WHATS_NEW_ENTRIES)).toEqual([])
     expect(whatsNewToShow(null, conf.version, WHATS_NEW_ENTRIES)).toEqual([])
-    expect(latestWhatsNewEntry(conf.version, WHATS_NEW_ENTRIES)).not.toBeNull()
+    // Help names the installed version, not an older one
+    expect(latestWhatsNewEntry(conf.version, WHATS_NEW_ENTRIES)?.version).toBe(conf.version)
   })
 
   it('Help picks the latest entry not newer than the app', () => {

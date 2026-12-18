@@ -52,6 +52,7 @@ interface Props extends EditorWorkspaceProps {
   openedAt: number
   docKey: string
   savedPageBytes: Uint8Array | null
+  unsavedPageBytes: () => Promise<Uint8Array | null>
   result: Promise<DocxReadResult | null>
   original: Uint8Array | null
   editorContainer?: HTMLElement | undefined
@@ -85,6 +86,7 @@ export default function Workspace({
   docKey,
   openedAt,
   savedPageBytes,
+  unsavedPageBytes,
   initialLocation,
 }: Props) {
   const { t } = useMobileLocale()
@@ -337,6 +339,7 @@ export default function Workspace({
               ref={pageView}
               parsed={parsed}
               savedBytes={savedPageBytes}
+              unsavedBytes={unsavedPageBytes}
               lang={lang}
               since={waitingSince}
               onFitChange={setFitted}

@@ -83,4 +83,18 @@ export const ms = {
     'Pembantu AI, dimatikan pada mulanya, yang berfungsi dengan kunci API atau sambungan percuma.',
   homeHelpNew010Mobile:
     'Berkongsi dan menerima fail, paparan bacaan untuk HWP, panduan selamat datang, pengurusan storan, dan memastikan skrin kekal hidup semasa membaca.',
+  homeHelpNew105Word:
+    'Word: perubahan yang belum disimpan kini kelihatan pada halaman selepas anda keluar daripada mod suntingan.',
+  homeHelpNew105Epub:
+    'EPUB: nombor halaman dan anak panah jelas pada latar gelap, dan perkataan yang dicari diserlahkan.',
+  homeHelpNew105Landscape:
+    'Apabila telefon dalam kedudukan melintang, baris yang ditaip kekal kelihatan di atas papan kekunci.',
+  homeHelpNew105Recovery:
+    'Pemberitahuan salinan pemulihan tidak lagi kekal bagi dokumen yang telah disimpan atau yang perubahannya dibuat asal.',
+  homeHelpNew105ScreenReader:
+    'Pembaca skrin membaca nama suis dalam Tetapan dan teks panduan permulaan.',
+  homeHelpNew105SharedText:
+    'Teks yang dikongsi daripada aplikasi lain dibuka sebagai dokumen Markdown baharu.',
+  homeHelpNew105FontSize:
+    'Saiz fon sistem yang lebih besar tidak lagi mengubah halaman dan baris dokumen Word. Teks aplikasi tetap membesar.',
 } as const satisfies Record<keyof typeof zh, string>

@@ -84,4 +84,18 @@ export const pl = {
     'Asystent AI, domyślnie wyłączony, który działa z kluczem API lub bezpłatnym połączeniem.',
   homeHelpNew010Mobile:
     'Udostępnianie i odbieranie plików, widok do czytania dla HWP, przewodnik powitalny, zarządzanie pamięcią i ekran, który nie gaśnie podczas czytania.',
+  homeHelpNew105Word:
+    'Word: niezapisane jeszcze zmiany są teraz widoczne na stronach po wyjściu z edycji.',
+  homeHelpNew105Epub:
+    'EPUB: numery stron i strzałki są wyraźne na ciemnym tle, a wyszukane słowo jest wyróżnione.',
+  homeHelpNew105Landscape:
+    'Gdy telefon jest w poziomie, wpisywany wiersz pozostaje widoczny nad klawiaturą.',
+  homeHelpNew105Recovery:
+    'Powiadomienie o kopii odzyskiwania nie zostaje już po zapisaniu dokumentu ani po cofnięciu zmian.',
+  homeHelpNew105ScreenReader:
+    'Czytniki ekranu odczytują nazwy przełączników w ustawieniach i tekst przewodnika powitalnego.',
+  homeHelpNew105SharedText:
+    'Tekst udostępniony z innej aplikacji otwiera się jako nowy dokument Markdown.',
+  homeHelpNew105FontSize:
+    'Większa czcionka systemowa nie zmienia już stron ani wierszy dokumentu Word. Tekst aplikacji nadal się powiększa.',
 } as const satisfies Record<keyof typeof zh, string>

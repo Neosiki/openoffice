@@ -76,4 +76,15 @@ export const vi = {
   homeHelpNew010Ai: 'Trợ lý AI, tắt sẵn lúc đầu, dùng được với khóa API hoặc kết nối miễn phí.',
   homeHelpNew010Mobile:
     'Chia sẻ và nhận tệp, chế độ đọc cho HWP, hướng dẫn chào mừng, quản lý bộ nhớ, và giữ màn hình sáng khi đọc.',
+  homeHelpNew105Word:
+    'Word: các thay đổi chưa lưu nay vẫn hiện trên trang sau khi bạn rời chế độ chỉnh sửa.',
+  homeHelpNew105Epub: 'EPUB: số trang và mũi tên hiện rõ trên nền tối, từ bạn tìm được tô sáng.',
+  homeHelpNew105Landscape: 'Khi xoay ngang điện thoại, dòng đang gõ vẫn hiện phía trên bàn phím.',
+  homeHelpNew105Recovery:
+    'Thông báo bản khôi phục không còn lưu lại với tài liệu đã lưu hoặc đã hoàn tác hết thay đổi.',
+  homeHelpNew105ScreenReader:
+    'Trình đọc màn hình đọc tên các công tắc trong Cài đặt và nội dung phần hướng dẫn ban đầu.',
+  homeHelpNew105SharedText: 'Văn bản chia sẻ từ ứng dụng khác sẽ mở thành tài liệu Markdown mới.',
+  homeHelpNew105FontSize:
+    'Tăng cỡ chữ hệ thống không còn làm thay đổi trang và dòng của tài liệu Word. Chữ của ứng dụng vẫn lớn lên.',
 } as const satisfies Record<keyof typeof zh, string>

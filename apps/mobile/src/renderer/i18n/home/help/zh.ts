@@ -66,4 +66,11 @@ export const zh = {
   homeHelpNew010Ai: 'AI 助手（默认关闭）：用 API 密钥或免费连接使用。',
   homeHelpNew010Mobile:
     '分享与接收文件、HWP 阅读视图、入门引导、存储空间管理、阅读时保持屏幕常亮。',
+  homeHelpNew105Word: 'Word：尚未保存就返回查看模式时，页面上也会显示修改后的内容。',
+  homeHelpNew105Epub: 'EPUB：深色背景下页码和箭头清晰可见，查找到的词会突出显示。',
+  homeHelpNew105Landscape: '手机横屏输入时，正在输入的那一行会显示在键盘上方。',
+  homeHelpNew105Recovery: '已保存或已撤销全部修改的文档，不再残留恢复副本提示。',
+  homeHelpNew105ScreenReader: '屏幕阅读器会读出设置中开关的名称和入门引导的文字。',
+  homeHelpNew105SharedText: '从其他应用分享的文字会作为新的 Markdown 文档打开。',
+  homeHelpNew105FontSize: '调大系统字体后，Word 文档的分页和换行不再改变。应用界面的文字仍会变大。',
 } as const

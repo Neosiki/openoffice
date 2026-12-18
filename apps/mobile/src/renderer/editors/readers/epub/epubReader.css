@@ -25,12 +25,12 @@
   color: var(--epub-ink);
 }
 
-.epub-reader[data-theme='sepia'] {
+.epub-reader[data-paper='sepia'] {
   background: var(--epub-sepia-paper);
   color: var(--epub-sepia-ink);
 }
 
-.epub-reader[data-theme='dark'] {
+.epub-reader[data-paper='dark'] {
   background: var(--epub-night-paper);
   color: var(--epub-night-ink);
 }

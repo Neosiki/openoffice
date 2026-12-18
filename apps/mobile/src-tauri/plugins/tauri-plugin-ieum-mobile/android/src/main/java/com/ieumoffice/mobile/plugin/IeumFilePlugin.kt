@@ -191,6 +191,8 @@ private class HomeDoc(val uri: Uri, val treeUri: Uri, val docId: String, val fla
 @TauriPlugin
 class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
     private val pendingIntents = ConcurrentLinkedQueue<JSObject>()
+    /** Name of the shared text waiting to open (see `queueSharedText`). */
+    @Volatile private var pendingTextName: String? = null
     private val incomingBatches = ConcurrentLinkedQueue<JSObject>()
     private val batchCounter = AtomicLong(0)
     private val printIoExecutor = Executors.newSingleThreadExecutor()
@@ -216,10 +218,13 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
         paintLaunchSurface(webView)
         // Keep Android WebView from pinch-zooming app chrome (bars/sheets);
         // individual document viewports handle two-finger zoom in JS.
-        // System font size scaling (settings.textZoom / rem) stays intact.
         webView.settings.setSupportZoom(false)
         webView.settings.builtInZoomControls = false
         webView.settings.displayZoomControls = false
+        // The system font size reaches the app as its root font size (`pushRootMetrics`), so app
+        // text (rem) grows with it. The WebView's own zoom would grow the document's text too and
+        // change its lines and pages.
+        webView.settings.textZoom = 100
         // Disable Android WebView algorithmic darkening on API 33+ so explicit "light" mode and
         // light document iframes (HWP flow/page, HTML, PDF) are never force-inverted under OS dark mode.
         // App theme styling is driven directly via data-theme and CSS color-scheme tokens.
@@ -280,7 +285,7 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
      * Nothing is pushed once the page has taken it.
      */
     private fun announcePendingDocument(webView: WebView) {
-        val name = pendingIntents.peek()?.optString("name").orEmpty()
+        val name = pendingIntents.peek()?.optString("name") ?: pendingTextName.orEmpty()
         if (name.isEmpty()) return
         webView.evaluateJavascript(
             "window.__ieumIncomingPending=${JSONObject.quote(name)};" +
@@ -386,7 +391,7 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
                 ).top
                 val density = activity.resources.displayMetrics.density
                 safeTopCss = if (density > 0f) maxOf(top, insets.top) / density else 0f
-                activeWebView?.let { pushSafeTop(it) }
+                activeWebView?.let { pushRootMetrics(it) }
                 // Consumed so the WebView never adds env(safe-area-inset-*) on top of this.
                 WindowInsetsCompat.CONSUMED
             }
@@ -394,20 +399,24 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
         }
         // The page may not exist yet on the first push; repeat once it has loaded.
         activeWebView?.let { webView ->
-            webView.postDelayed({ pushSafeTop(webView) }, 150)
-            webView.postDelayed({ pushSafeTop(webView) }, 400)
-            webView.postDelayed({ pushSafeTop(webView) }, 1500)
+            webView.postDelayed({ pushRootMetrics(webView) }, 150)
+            webView.postDelayed({ pushRootMetrics(webView) }, 400)
+            webView.postDelayed({ pushRootMetrics(webView) }, 1500)
         }
     }
 
     /** Status bar / cutout height in CSS px, applied by the WebView to its top headers. */
     @Volatile private var safeTopCss = 0f
 
-    private fun pushSafeTop(webView: WebView) {
+    /** Hands the page what only the system knows: the status bar height and the font size. */
+    private fun pushRootMetrics(webView: WebView) {
         val px = safeTopCss
+        val scale = activity.resources.configuration.fontScale.takeIf { it > 0f } ?: 1f
         activity.runOnUiThread {
             webView.evaluateJavascript(
-                "window.__ieumSafeTop=$px;document.documentElement&&document.documentElement.style.setProperty('--m-safe-top','${px}px');",
+                "window.__ieumSafeTop=$px;window.__ieumFontScale=$scale;" +
+                    "document.documentElement&&(document.documentElement.style.setProperty('--m-safe-top','${px}px')," +
+                    "document.documentElement.style.fontSize='${16f * scale}px');",
                 null
             )
         }
@@ -422,7 +431,7 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
                 ViewCompat.requestApplyInsets(it)
             }
         }
-        pushSafeTop(webView)
+        pushRootMetrics(webView)
     }
 
     /** In front again: listen again, and have the web side read again what changed meanwhile. */
@@ -476,6 +485,7 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
             Intent.ACTION_SEND -> intent.getParcelableExtra(Intent.EXTRA_STREAM) ?: firstClipUri(intent)
             else -> null
         }
+        if (uri == null && action == Intent.ACTION_SEND && queueSharedText(intent, notifyWebView)) return
         if (uri == null) {
             if (
                 action == Intent.ACTION_VIEW ||
@@ -609,11 +619,61 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /**
+     * Text another app shares, with no file: it waits as a batch of one Markdown file whose type
+     * tells the app to open it as a new, unsaved document. False when the intent has no text.
+     */
+    private fun queueSharedText(intent: Intent, notifyWebView: Boolean): Boolean {
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+        if (text.isNullOrBlank()) return false
+        // Coming back to the app from the recent apps list is not another share.
+        if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return true
+        val title = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)
+            ?: intent.getCharSequenceExtra(Intent.EXTRA_TITLE)
+        val name = sharedTextName(title?.toString())
+        // The activity may be made again with this same intent.
+        intent.removeExtra(Intent.EXTRA_TEXT)
+        pendingTextName = name
+        val batchId = "t${System.currentTimeMillis()}-${batchCounter.incrementAndGet()}"
+        incomingExecutor.execute {
+            try {
+                val dir = File(activity.cacheDir, "$INCOMING_DIR/$batchId")
+                dir.mkdirs()
+                val target = File(dir, "shared.md")
+                target.writeText(text)
+                incomingBatches.add(JSObject().apply {
+                    put("id", batchId)
+                    put("files", JSArray().apply {
+                        put(JSObject().apply {
+                            put("name", name)
+                            put("mime", SHARED_TEXT_MIME)
+                            put("path", target.absolutePath)
+                            put("sizeBytes", target.length())
+                        })
+                    })
+                })
+                if (notifyWebView) notifyIncomingDocument()
+            } catch (err: Exception) {
+                Log.w(LOG_TAG, "queueSharedText: not kept (${err.javaClass.simpleName})")
+            }
+        }
+        return true
+    }
+
+    /** The subject as a short file name, or the name every new document starts with. */
+    private fun sharedTextName(title: String?): String {
+        val line = title?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
+            ?: return "Untitled.md"
+        val points = line.codePoints().limit(60).toArray()
+        return "${safeFileName(String(points, 0, points.size))}.md"
+    }
+
     @Command
     fun takePendingIncomingBatch(invoke: Invoke) {
         // Queued behind every copy that started before this call.
         incomingExecutor.execute {
             val next = incomingBatches.poll()
+            pendingTextName = null
             invoke.resolve(if (next != null) JSObject().apply { put("batch", next) } else JSObject())
         }
     }
@@ -1327,7 +1387,7 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
         applySystemBarAppearance(isEffectiveDark())
         // The app reads its settings (which lands here) as soon as its page runs: hand it the status
         // bar height then, because the timed pushes can all come before a slow first load.
-        activeWebView?.let { pushSafeTop(it) }
+        activeWebView?.let { pushRootMetrics(it) }
         invoke.resolve(JSObject().apply { put("ok", true) })
     }
 
@@ -1993,6 +2053,8 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
 
         /** Received files go to `<cache>/ieum-tmp/home/incoming/<batchId>/` (T6 temp area). */
         const val INCOMING_DIR = "ieum-tmp/home/incoming"
+        /** Type of shared text; the same value is in `home/mod.rs` and the bridge's `home/index.ts`. */
+        const val SHARED_TEXT_MIME = "application/x-ieum-shared-text"
 
         /** Plugin-private store for the open picker's last location. */
         const val OPEN_PICKER_PREFS = "ieum_open_picker"
