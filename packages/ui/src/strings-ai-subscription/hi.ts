@@ -293,6 +293,7 @@ export const hi = {
   freeSolarDataAgreedOn: '{date} को सहमति दी',
   freeSolarDataWithdrawn:
     'अब से कुछ नहीं सहेजा जाएगा। सहेजा गया मूल डेटा 5 दिन में हटा दिया जाएगा।',
+  freeSolarAdultsOnly: 'Solar Free केवल 18 वर्ष या उससे अधिक आयु के लोगों के लिए है।',
   freeSolarTermsName: 'Upstage की सेवा की शर्तों',
   freeSolarTermsPress: '[{button}] दबाने पर माना जाएगा कि आप {terms} से सहमत हैं।',
   // every language but Korean carries the English text until then

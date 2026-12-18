@@ -293,6 +293,7 @@ export const en = {
   freeSolarDataAgreedOn: 'Agreed on {date}',
   freeSolarDataWithdrawn:
     'From now on nothing is stored. The stored original data will be deleted in 5 days.',
+  freeSolarAdultsOnly: 'Solar Free is only for people aged 18 or over.',
   freeSolarTermsName: "Upstage's Terms of Service",
   freeSolarTermsPress: 'By pressing [{button}], you agree to {terms}.',
   // every language but Korean carries the English text until then

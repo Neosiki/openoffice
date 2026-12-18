@@ -285,6 +285,7 @@ export const ko = {
   freeSolarDataNoDrive: '동의를 켠 동안에는 Google 드라이브 파일을 Solar Free로 보내지 않습니다.',
   freeSolarDataAgreedOn: '{date}에 동의함',
   freeSolarDataWithdrawn: '지금부터 저장하지 않습니다. 저장된 원본 데이터는 5일 뒤 지웁니다.',
+  freeSolarAdultsOnly: 'Solar Free는 만 18세 이상만 쓸 수 있습니다.',
   freeSolarTermsName: '업스테이지 이용약관',
   freeSolarTermsPress: '[{button}] 단추를 누르면 {terms}에 동의하는 것으로 봅니다.',
 } satisfies Record<keyof typeof zh, string>

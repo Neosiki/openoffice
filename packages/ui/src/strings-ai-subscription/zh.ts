@@ -259,6 +259,7 @@ export const zh = {
   freeSolarDataNoDrive: '同意开启期间，不会将 Google 云端硬盘文件发送给 Solar Free。',
   freeSolarDataAgreedOn: '已于{date}同意',
   freeSolarDataWithdrawn: '从现在起不再保存。已保存的原始数据将在5天后删除。',
+  freeSolarAdultsOnly: 'Solar Free 仅限年满 18 周岁的用户使用。',
   freeSolarTermsName: 'Upstage 服务条款',
   freeSolarTermsPress: '按下 [{button}] 即视为同意{terms}。',
   // every language but Korean carries the English text until then

@@ -233,6 +233,9 @@ describe('the settings card', () => {
     const sheet = byTestId('free-solar-start-sheet')!
     expect(sheet.textContent).toContain(aiSubscriptionText('ko', 'freeSolarNoticeLead'))
     expect(sheet.textContent).toContain(aiSubscriptionText('ko', 'freeSolarTermsName'))
+    expect(byTestId('free-solar-age')!.textContent).toBe(
+      aiSubscriptionText('ko', 'freeSolarAdultsOnly'),
+    )
     // the phone has no Drive connection, so it makes no promise about Drive
     expect(sheet.textContent).not.toContain(aiSubscriptionText('ko', 'freeSolarDataNoDrive'))
     expect(boxes()).toEqual([false, false, false])

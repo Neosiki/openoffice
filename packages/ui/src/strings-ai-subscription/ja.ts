@@ -299,6 +299,7 @@ export const ja = {
   freeSolarDataNoDrive: '同意している間は、Google ドライブのファイルを Solar Free に送りません。',
   freeSolarDataAgreedOn: '{date}に同意済み',
   freeSolarDataWithdrawn: '今後は保存しません。保存された元のデータは5日後に削除します。',
+  freeSolarAdultsOnly: 'Solar Free を使えるのは 18 歳以上の方だけです。',
   freeSolarTermsName: 'Upstage 利用規約',
   freeSolarTermsPress: '[{button}] を押すと、{terms}に同意したものとみなします。',
   // every language but Korean carries the English text until then

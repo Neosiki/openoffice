@@ -306,6 +306,7 @@ export const es = {
   freeSolarDataAgreedOn: 'Aceptado el {date}',
   freeSolarDataWithdrawn:
     'A partir de ahora no se guarda nada. Los datos originales guardados se eliminarán en 5 días.',
+  freeSolarAdultsOnly: 'Solar Free es solo para mayores de 18 años.',
   freeSolarTermsName: 'los términos de servicio de Upstage',
   freeSolarTermsPress: 'Al pulsar [{button}], acepta {terms}.',
   // every language but Korean carries the English text until then

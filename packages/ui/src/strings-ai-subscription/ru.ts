@@ -302,6 +302,7 @@ export const ru = {
   freeSolarDataAgreedOn: 'Согласие дано {date}',
   freeSolarDataWithdrawn:
     'С этого момента ничего не сохраняется. Сохранённые исходные данные будут удалены через 5 дней.',
+  freeSolarAdultsOnly: 'Solar Free доступен только лицам от 18 лет.',
   freeSolarTermsName: 'условия использования Upstage',
   freeSolarTermsPress: 'Нажимая [{button}], вы принимаете {terms}.',
   // every language but Korean carries the English text until then

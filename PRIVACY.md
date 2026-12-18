@@ -740,6 +740,8 @@ Scan uses Apple's built-in VisionKit and Vision frameworks and sends nothing.
   connection of its own, so the Google Drive rule does not apply: a document
   another app hands over is treated like any other document. Nothing is sent
   before you press the start button, or while AI is off.
+  The start sheet says that Solar Free is only for people aged 18 or over; the app
+  does not ask for your age or date of birth.
 - **No subscriptions or CLI programs.** Desktop Claude Code / Codex programs and
   ChatGPT direct connection are not used in the mobile v1 release.
 

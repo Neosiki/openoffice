@@ -286,6 +286,7 @@ export const ar = {
   freeSolarDataNoDrive: 'ما دامت موافقتك مفعّلة، لا تُرسل ملفات Google Drive إلى Solar Free.',
   freeSolarDataAgreedOn: 'تمت الموافقة في {date}',
   freeSolarDataWithdrawn: 'من الآن لا يُحفظ شيء. ستُحذف البيانات الأصلية المحفوظة خلال 5 أيام.',
+  freeSolarAdultsOnly: 'Solar Free مخصّص لمن هم في سن 18 عامًا فأكثر فقط.',
   freeSolarTermsName: 'شروط خدمة Upstage',
   freeSolarTermsPress: 'بالضغط على [{button}] تُعدّ موافقًا على {terms}.',
   // every language but Korean carries the English text until then

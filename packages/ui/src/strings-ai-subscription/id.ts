@@ -293,6 +293,7 @@ export const id = {
   freeSolarDataAgreedOn: 'Disetujui pada {date}',
   freeSolarDataWithdrawn:
     'Mulai sekarang tidak ada yang disimpan. Data asli yang tersimpan akan dihapus dalam 5 hari.',
+  freeSolarAdultsOnly: 'Solar Free hanya untuk usia 18 tahun ke atas.',
   freeSolarTermsName: 'Ketentuan Layanan Upstage',
   freeSolarTermsPress: 'Dengan menekan [{button}], Anda menyetujui {terms}.',
   // every language but Korean carries the English text until then

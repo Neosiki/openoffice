@@ -120,6 +120,10 @@ export function FreeSolarStartSheet({
               {freeSolarStopText(lang, failed)}
             </p>
           )}
+          {/* the app's own line beside the terms, not part of the versioned notice and consents */}
+          <p className="ai-sub-terms-text" data-testid="free-solar-age">
+            {aiSubscriptionText(lang, 'freeSolarAdultsOnly')}
+          </p>
           <FreeSolarTermsLine lang={lang} bridge={bridge} button={button} />
           <Button
             variant="primary"

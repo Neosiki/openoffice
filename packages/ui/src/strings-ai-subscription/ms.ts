@@ -303,6 +303,7 @@ export const ms = {
   freeSolarDataAgreedOn: 'Dipersetujui pada {date}',
   freeSolarDataWithdrawn:
     'Mulai sekarang tiada apa-apa disimpan. Data asal yang tersimpan akan dipadam dalam 5 hari.',
+  freeSolarAdultsOnly: 'Solar Free hanya untuk mereka yang berumur 18 tahun ke atas.',
   freeSolarTermsName: 'Terma Perkhidmatan Upstage',
   freeSolarTermsPress: 'Dengan menekan [{button}], anda bersetuju dengan {terms}.',
   // every language but Korean carries the English text until then

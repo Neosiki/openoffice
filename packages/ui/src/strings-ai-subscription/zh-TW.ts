@@ -262,6 +262,7 @@ export const zhTW = {
   freeSolarDataNoDrive: '同意開啟期間，不會將 Google 雲端硬碟檔案傳送給 Solar Free。',
   freeSolarDataAgreedOn: '已於{date}同意',
   freeSolarDataWithdrawn: '從現在起不再儲存。已儲存的原始資料將在5天後刪除。',
+  freeSolarAdultsOnly: 'Solar Free 僅限年滿 18 歲的使用者使用。',
   freeSolarTermsName: 'Upstage 服務條款',
   freeSolarTermsPress: '按下 [{button}] 即視為同意{terms}。',
   // every language but Korean carries the English text until then

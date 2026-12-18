@@ -285,6 +285,7 @@ export const th = {
   freeSolarDataNoDrive: 'ระหว่างที่ให้ความยินยอม จะไม่ส่งไฟล์ Google ไดรฟ์ไปยัง Solar Free',
   freeSolarDataAgreedOn: 'ยินยอมเมื่อ {date}',
   freeSolarDataWithdrawn: 'นับจากนี้จะไม่เก็บอีก ข้อมูลต้นฉบับที่เก็บไว้จะถูกลบใน 5 วัน',
+  freeSolarAdultsOnly: 'Solar Free ใช้ได้เฉพาะผู้ที่มีอายุ 18 ปีขึ้นไป',
   freeSolarTermsName: 'ข้อกำหนดการให้บริการของ Upstage',
   freeSolarTermsPress: 'เมื่อกด [{button}] จะถือว่าคุณยอมรับ{terms}',
   // every language but Korean carries the English text until then

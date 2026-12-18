@@ -296,6 +296,7 @@ export const tr = {
   freeSolarDataAgreedOn: '{date} tarihinde onaylandı',
   freeSolarDataWithdrawn:
     'Bundan sonra hiçbir şey saklanmaz. Saklanan özgün veriler 5 gün sonra silinir.',
+  freeSolarAdultsOnly: 'Solar Free yalnızca 18 yaş ve üzeri içindir.',
   freeSolarTermsName: 'Upstage Hizmet Koşulları',
   freeSolarTermsPress: '[{button}] düğmesine basarak {terms}nı kabul etmiş sayılırsınız.',
   // every language but Korean carries the English text until then
