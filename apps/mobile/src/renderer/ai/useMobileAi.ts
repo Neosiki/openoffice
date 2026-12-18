@@ -14,10 +14,11 @@ import {
   composeSkills,
   type AgentImage,
   type AgentMessage,
+  type AgentRunStop,
   type AgentSkill,
   type ToolExecution,
 } from '@genoffice/agent-core'
-import { useAiInlineQuestions, useChatRunQueue } from '@genoffice/ui'
+import { runContinueNote, useAiInlineQuestions, useChatRunQueue } from '@genoffice/ui'
 import {
   AI_PROVIDERS,
   AI_SUBSCRIPTION_NOTICE_VERSION,
@@ -462,7 +463,12 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
 
   // ── one run ───────────────────────────────────────────────────────────────
 
-  const runPrompt = async (prompt: string, photos: readonly PendingPhoto[]): Promise<void> => {
+  /** `resume`: the stop of an earlier run of this request, to go on from where it left off */
+  const runPrompt = async (
+    prompt: string,
+    photos: readonly PendingPhoto[],
+    resume?: AgentRunStop,
+  ): Promise<void> => {
     const doc = optionsRef.current.getActiveDoc()
     const editorDoc = optionsRef.current.getOpenedDocument()
     if (!doc || !aiEnabledRef.current || !editorDoc?.createAiRun) return
@@ -580,9 +586,12 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
               }
               resolve()
             },
-            onError: () => {
+            onError: (_error, stop) => {
               if (!blocked && !classifiedError && !stale()) {
-                setNotice((prev) => prev ?? { kind: 'connection-error' })
+                setNotice(
+                  (prev) =>
+                    prev ?? (stop ? { kind: 'run-stopped', stop } : { kind: 'connection-error' }),
+                )
               }
               resolve()
             },
@@ -594,7 +603,10 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
           resolve()
           return
         }
-        agentLoop.run(prompt, images.length > 0 ? images : undefined)
+        agentLoop.run(
+          resume ? `${prompt}\n\n${runContinueNote(resume)}` : prompt,
+          images.length > 0 ? images : undefined,
+        )
       })
     } finally {
       if (blocked && !stale()) {
@@ -781,6 +793,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     autoSwitchedNotice: aiAutoSwitched,
     recoveryNotice: notice?.kind ?? null,
     noticeResetsAt: notice?.resetsAt ?? null,
+    noticeStop: notice?.stop ?? null,
     onSend: (p: string) => void submitPrompt(p),
     onStop: cancel,
     // a card shows while its run lasts; the reply that follows carries the answer
@@ -803,6 +816,10 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     onChatgptReconsent: () => void client.chatgptSignIn(true).then(refreshAiState),
     onChatgptReconnect: () => void client.chatgptSignIn(false).then(refreshAiState),
     onRetryLast: lastAiPrompt ? () => void submitPrompt(lastAiPrompt) : undefined,
+    onContinueRun:
+      lastAiPrompt && notice?.stop?.mutated
+        ? () => void runPrompt(lastAiPrompt, [], notice.stop)
+        : undefined,
     currentModel,
     modelGroups,
     modelSheetOpen,

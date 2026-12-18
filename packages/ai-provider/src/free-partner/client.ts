@@ -127,6 +127,26 @@ const STOP_MESSAGES: Record<FreePartnerStopCode, string> = {
   off_topic: 'The free AI works only for document work in this app.',
 }
 
+/**
+ * One log line for a chat request the service refused for good: the status,
+ * its code and the service's own short English reason (`error.message`, cut
+ * short). The screens show only the code's sentence, so without this line a
+ * report of "the request could not be processed" cannot be traced. Never the
+ * token, the request or anything else of the answer.
+ */
+function logRefusal(status: number, code: string | undefined, body: string): void {
+  let reason = ''
+  try {
+    const message = (JSON.parse(body) as { error?: { message?: unknown } })?.error?.message
+    if (typeof message === 'string') reason = message.replace(/\s+/g, ' ').trim().slice(0, 160)
+  } catch {
+    // not JSON: the status says enough
+  }
+  console.warn(
+    `[free-ai] chat refused status=${status} code=${code ?? 'none'}${reason ? ` reason="${reason}"` : ''}`,
+  )
+}
+
 export function freePartnerStop(code: FreePartnerStopCode, until?: number): AiRunError {
   return new AiRunError('free-ai', STOP_MESSAGES[code], {
     freeCode: code,
@@ -564,6 +584,7 @@ export class FreePartnerClient {
       }
       // aiFetch already waited these out as long as the service asked for
       if (action.kind === 'wait' || action.kind === 'pow') throw busyError(response.status)
+      logRefusal(response.status, code, text)
       const now = this.now()
       switch (action.stop) {
         case 'daily_limit': {
