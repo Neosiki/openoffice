@@ -302,11 +302,17 @@ function direct(key: string, display: string, ctx: ResolveContext): StoredFace |
   return word
 }
 
-/** the base family of a name Word matches after dropping a style suffix */
-function styleStripped(key: string, display: string, ctx: ResolveContext): StoredFace | null {
+/** the base family of a name Word matches after dropping a style suffix, with the
+    stripped key itself so the caller can record it in `path` */
+function styleStripped(
+  key: string,
+  display: string,
+  ctx: ResolveContext,
+): { base: string; face: StoredFace } | null {
   const base = key.replace(STYLE_SUFFIX_RE, '')
   if (base === key || !base) return null
-  return direct(base, display.replace(/ [^ ]+( italic)?$/i, ''), ctx)
+  const face = direct(base, display.replace(/ [^ ]+( italic)?$/i, ''), ctx)
+  return face ? { base, face } : null
 }
 
 /** null when the chain ends in a face the context has no metrics for */
@@ -321,9 +327,14 @@ export function resolveFace(name: string, ctx: ResolveContext): ResolvedFace | n
     const hints = ctx.hints(key)
     const found = batangAltNamed(key, hints) ? null : direct(key, display, ctx)
     const stripped = found ? null : styleStripped(key, display, ctx)
-    const face = found ?? stripped
+    const face = found ?? stripped?.face
     if (face) {
-      if (stripped) rules.push('styleSuffix')
+      if (stripped) {
+        // the stripped base is a distinct key the chain actually resolved through,
+        // not the declared name itself, so it belongs in `path` like any other hop
+        path.push(stripped.base)
+        rules.push('styleSuffix')
+      }
       return {
         family: face.family,
         canonical: face.canonical ?? face.family,

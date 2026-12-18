@@ -405,6 +405,11 @@ describe('resolveFace', () => {
       resolveFace('Arial Bold', ctxWith({ 'arial bold': { panose: '020B0604020202090204' } })),
     ).toMatchObject({ family: 'Arial', substituted: true, exception: false })
     expect(resolveFace('Courier New Regular', ctxWith())?.family).toBe('Courier New')
+    // the styleSuffix rule takes path[0] to a base name, so that base belongs in
+    // path like any other hop: path.length must track rules.length + 1
+    expect(
+      resolveFace('Arial Bold', ctxWith({ 'arial bold': { panose: '020B0604020202090204' } })),
+    ).toMatchObject({ path: ['arial bold', 'arial'], rules: ['styleSuffix'] })
     // a weight-worded instance of a cloud family is not laid out as that family: Word for Mac
     // paces Bahnschrift Light Condensed at Calibri-like advances (truth 2026-10-28), so it
     // substitutes like any missing swiss name
