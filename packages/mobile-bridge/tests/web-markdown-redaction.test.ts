@@ -53,7 +53,7 @@ interface Harness {
   readonly skill: AgentSkill
   get text(): string
   set text(next: string)
-  readonly mutations: Array<{ summary: string; prev: string; next: string }>
+  readonly mutations: Array<{ places: number; prev: string; next: string }>
   /** Everything the model was given: prompt, context and every tool output. */
   readonly sent: string[]
   run(name: string, input?: Record<string, unknown>): Promise<ToolExecution>
@@ -78,7 +78,7 @@ function harness(initial: string, mode: DocumentMode = 'edit'): Harness {
       switchToEdit: () => {
         currentMode = 'edit'
       },
-      onDocumentMutated: (summary, prev, next) => mutations.push({ summary, prev, next }),
+      onDocumentMutated: (places, prev, next) => mutations.push({ places, prev, next }),
     },
   )
   sent.push(skill.systemPrompt)
@@ -340,9 +340,7 @@ describe('web markdown redaction: model edits map back to the original spans', (
     expect(h.text).toBe(DOC.replace('연락', '전화 연락'))
     expect(h.text).toContain(pc('가림1', 'HONG-GILDONG'))
     expect(h.text).toContain(pc('가림2', '010-1234-5678'))
-    expect(h.mutations).toEqual([
-      { summary: 'Replaced "연락"', prev: DOC, next: DOC.replace('연락', '전화 연락') },
-    ])
+    expect(h.mutations).toEqual([{ places: 1, prev: DOC, next: DOC.replace('연락', '전화 연락') }])
     expectNoSecrets(h.sent)
   })
 

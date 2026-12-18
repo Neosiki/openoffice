@@ -365,6 +365,38 @@ describe('web markdown hide from AI: preview and AI run', () => {
     expect(h.toasts).toEqual([])
   })
 
+  it('says what a run changed in the app language, and takes the whole run back', async () => {
+    const text = '가 나\n\n나 다\n'
+    const h = await setup(text, { aiEnabled: true, mode: 'edit' })
+    let entry: { summary: string; undo: () => void } | null = null
+    const run = await h.doc.createAiRun!({
+      getMode: () => 'edit',
+      getCapabilities: () => ({
+        writable: true,
+        encrypted: false,
+        distribution: false,
+        isUntitled: false,
+      }),
+      switchToEdit: () => {},
+      setUndo: (next) => {
+        entry = next
+      },
+      getLang: () => 'ko',
+    })
+    const edit = (name: string, input: object) =>
+      act(async () => {
+        await run.skill.executeTool({ id: name, name, input: input as Record<string, unknown> })
+      })
+    await edit('replace_text', { find: '나', replace: '라', replaceAll: true })
+    expect(entry!.summary).toBe('AI가 2곳을 고쳤습니다.')
+    await edit('append_markdown', { markdown: '끝' })
+    expect(entry!.summary).toBe('AI가 3곳을 고쳤습니다.')
+    expect(h.textarea().value).toContain('가 라\n\n라 다')
+    act(() => entry!.undo())
+    expect(h.textarea().value).toBe(text)
+    expect(entry).toBeNull()
+  })
+
   it('createAiRun for a verified document gives the model only placeholders', async () => {
     const text = `고객 ${pc('가림1', '홍길동')} 님\n`
     const h = await setup(text, { aiEnabled: true, mode: 'view' })

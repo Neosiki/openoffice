@@ -935,6 +935,9 @@ function startMarkdownDocument(
     async createAiRun(ctx) {
       // Throws before anything is sent when the hidden spans cannot be verified
       // (spec 4.4); the AI panel shows that, not this editor.
+      // one run goes back to the text it started from, however many edits it made
+      let before: string | null = null
+      let places = 0
       const skill = createMobileMarkdownSkill(
         {
           getMarkdown: () => readMarkdown(),
@@ -948,12 +951,14 @@ function startMarkdownDocument(
           getMode: () => ctx.getMode(),
           getCapabilities: () => ctx.getCapabilities(),
           switchToEdit: () => ctx.switchToEdit(),
-          onDocumentMutated: (summary, prev) => {
+          onDocumentMutated: (changed, prev) => {
+            const start = (before ??= prev)
+            places += changed
             ctx.setUndo({
-              summary,
+              summary: translateMobile(ctx.getLang(), 'aiChangedPlaces', { count: places }),
               undo: () => {
-                markdownEditorRef.current?.setMarkdown(prev)
-                setMarkdownText(prev)
+                markdownEditorRef.current?.setMarkdown(start)
+                setMarkdownText(start)
                 textChanged()
                 ctx.setUndo(null)
               },
