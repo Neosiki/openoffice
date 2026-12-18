@@ -2265,7 +2265,13 @@ async function piiRun(raw: unknown): Promise<PdfPiiRunReply> {
         },
       )
       if (!result.ok) {
-        files.push(piiFailureOf(base, result))
+        const failed = piiFailureOf(base, result)
+        // point the table at the rows that could not be removed, without naming them
+        files.push(
+          failed.values
+            ? { ...failed, rows: session.idsForValues(input.id, failed.values, failed.page) }
+            : failed,
+        )
         continue
       }
       session.noteMapping(result.mapping)

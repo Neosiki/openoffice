@@ -117,6 +117,9 @@ export class PiiSession {
   private counter = 0
   private settingsValue = defaultSettings()
   private readonly mapping = new Map<string, string>()
+  /** opaque per-value ids, so the renderer can say "this value everywhere" without the value */
+  private readonly groups = new Map<string, string>()
+  private groupSeq = 0
 
   constructor(options: { id?: string } = {}) {
     this.id = options.id ?? randomUUID()
@@ -312,6 +315,19 @@ export class PiiSession {
     return values
   }
 
+  /**
+   * The rows of one file that hold any of these values (optionally on one 1-based
+   * page), so a failure can point at them in the table without naming the value.
+   */
+  idsForValues(inputId: string, values: readonly string[], page?: number): string[] {
+    const file = this.fileForInput(inputId)
+    if (!file || values.length === 0) return []
+    const wanted = new Set(values)
+    return file.candidates
+      .filter((row) => wanted.has(row.value) && (page === undefined || row.pageIndex + 1 === page))
+      .map((row) => row.id)
+  }
+
   /** A rectangle the person drew: one direct `custom` candidate, kept at once. */
   addRegion(fileId: string, region: PiiRegionInput): PiiAddRegionResult {
     const file = this.fileById(fileId)
@@ -385,6 +401,8 @@ export class PiiSession {
     this.ids.clear()
     this.counter = 0
     this.mapping.clear()
+    this.groups.clear()
+    this.groupSeq = 0
     this.currentVault = new PseudonymVault()
     this.settingsValue = defaultSettings()
   }
@@ -399,9 +417,21 @@ export class PiiSession {
       context: row.context,
       weak: row.weak,
       occurrences: row.occurrences,
+      group: this.groupFor(row.kind, row.value),
       picked: row.picked,
       ...(row.direct ? { direct: true } : {}),
     }
+  }
+
+  /** One opaque id per distinct value, the same in every file; never the value itself. */
+  private groupFor(kind: PdfPiiKind, value: string): string {
+    const key = `${kind}\u0000${value.trim()}`
+    const known = this.groups.get(key)
+    if (known) return known
+    this.groupSeq++
+    const group = `g${this.groupSeq}`
+    this.groups.set(key, group)
+    return group
   }
 
   private nextId(fileId: string): string {

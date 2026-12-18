@@ -76,7 +76,18 @@ describe('PiiSession state', () => {
     const state = session.state()
     const row = state.files[0]!.candidates[0]!
     expect(Object.keys(row).sort()).toEqual(
-      ['context', 'fileId', 'id', 'kind', 'occurrences', 'page', 'picked', 'shown', 'weak'].sort(),
+      [
+        'context',
+        'fileId',
+        'group',
+        'id',
+        'kind',
+        'occurrences',
+        'page',
+        'picked',
+        'shown',
+        'weak',
+      ].sort(),
     )
     expect(row.page).toBe(1)
     expect(row.shown).not.toBe('010-0000-0000')
@@ -332,6 +343,49 @@ describe('PiiSession markers', () => {
       readdirSync(dir).filter((name) => !seen.has(name) && /가명|대응|pii|mapping|mask/i.test(name))
     expect(grown(process.cwd(), before.cwd)).toEqual([])
     expect(grown(tmpdir(), before.tmp)).toEqual([])
+  })
+})
+
+describe('PiiSession groups', () => {
+  it('gives one value the same opaque group in every file, and another value its own', () => {
+    const session = new PiiSession({ id: 'session-groups' })
+    const one = session.addFile({ inputId: 'input-1', name: 'one.pdf' })
+    const two = session.addFile({ inputId: 'input-2', name: 'two.pdf' })
+    session.setFound(one, found([{ kind: 'name', value: '가짜이름' }]))
+    session.setFound(
+      two,
+      found([
+        { kind: 'name', value: '가짜이름' },
+        { kind: 'name', value: '다른이름' },
+      ]),
+    )
+
+    const state = session.state()
+    const first = state.files[0]!.candidates[0]!
+    const [sameInTwo, otherInTwo] = state.files[1]!.candidates
+    expect(sameInTwo!.group).toBe(first.group)
+    expect(otherInTwo!.group).not.toBe(first.group)
+    // the group names the value for the table, never the value itself
+    expect(JSON.stringify(state)).not.toContain('가짜이름')
+    expect(JSON.stringify(state)).not.toContain('다른이름')
+  })
+
+  it('finds the rows of one file that hold a value, optionally on one page', () => {
+    const session = sessionWith(
+      [
+        { kind: 'name', value: '가짜이름', pageIndex: 0 },
+        { kind: 'name', value: '가짜이름', pageIndex: 2 },
+        { kind: 'name', value: '다른이름', pageIndex: 0 },
+      ],
+      'input-1',
+    )
+    const all = session.idsForValues('input-1', ['가짜이름'])
+    expect(all).toHaveLength(2)
+    const firstPage = session.idsForValues('input-1', ['가짜이름'], 1)
+    expect(firstPage).toHaveLength(1)
+    expect(all).toContain(firstPage[0]!)
+    expect(session.idsForValues('input-1', ['없는값'])).toEqual([])
+    expect(session.idsForValues('input-2', ['가짜이름'])).toEqual([])
   })
 })
 

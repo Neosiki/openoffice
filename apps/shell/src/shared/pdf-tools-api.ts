@@ -260,6 +260,8 @@ export interface PdfPiiCandidateRow {
   weak: boolean
   /** how many places in this file hold the same value */
   occurrences: number
+  /** one opaque id per distinct value, the same in every file; never the value itself */
+  group: string
   picked: boolean
   /** the person drew this rectangle by hand */
   direct?: boolean
@@ -355,6 +357,8 @@ export interface PdfPiiRunFileOutcome {
   page?: number
   /** blocked/residual: the values that could not be removed */
   values?: string[]
+  /** the rows to point at in the review table (ids of the values above) */
+  rows?: string[]
   counts?: { redacted: number; residual: number }
 }
 
