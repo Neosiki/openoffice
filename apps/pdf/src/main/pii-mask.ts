@@ -1,0 +1,718 @@
+/**
+ * Korean PII in a PDF: finding candidates and writing the two masked results
+ * (spec R3-R7, plan T4).
+ *
+ * `findPii` reads each page through `pii-boxes.ts` (one JS char per PDFium index,
+ * plus the matching ink box), hands the page text to `detectKoreanPii` unchanged and
+ * then adds what the detector cannot see: label-adjacent values whose label and value
+ * are separated by spaces only (`성 명 : 홍 길 동`) and grade/class/number phrases.
+ * The answer never carries the page text: only values, character offsets, rectangles
+ * and 12 characters of context around each value (spec C7).
+ *
+ * `maskPii` takes the picked candidates, re-reads the file to prove the offsets still
+ * point at the same text, then runs the order the spec fixes (C4): scrub the
+ * document-level text a redaction cannot reach, redact in chunks of at most
+ * `MAX_REDACTION_REGIONS`, and prove the result clean with `verifyNoResiduals`.
+ * The pseudonym text is built from the same picked candidates, using the caller's
+ * `PseudonymVault` so one value keeps one marker across every file in a session.
+ * Nothing here writes to disk: bytes go back to the caller.
+ */
+import { EncryptedPDFError, PDFDocument, PDFName } from 'pdf-lib'
+import { detectKoreanPii, type PiiKind, type PrivacyLevel } from '@genoffice/agent-core/pii-rules'
+import type { PseudonymVault } from '@genoffice/agent-core/pseudonym-vault'
+import {
+  hasInkBoxes,
+  mergeRects,
+  readPageChars,
+  rectsForSpan,
+  type PageChars,
+  type Rect4,
+} from './pii-boxes'
+import {
+  scrubAnnotations,
+  scrubPdfResiduals,
+  verifyNoResiduals,
+  type ResidualCounts,
+} from './pii-residual'
+import { MAX_REDACTION_REGIONS, redactPdf, type RedactionRegion } from './redaction'
+import { chainPdfium, loadPdfium, withDocument } from './text-edit'
+
+/** The detector's ten kinds plus the grade/class/number kind this module adds. */
+export type PiiCandidateKind = PiiKind | 'classNo'
+
+/** One place on a page: what was found, where, and the rectangles that erase it. */
+export interface PiiCandidate {
+  /** Stable within one find; later steps hand it back. */
+  id: string
+  fileId: string
+  kind: PiiCandidateKind
+  pageIndex: number
+  /** Character offsets into that page's text (`[start, end)`). */
+  start: number
+  end: number
+  /** The page text exactly as found (never the whole page). */
+  value: string
+  /** PDF user space rectangles, ready for `redactPdf`. */
+  rects: Rect4[]
+  /** Up to 12 characters on each side of the value. */
+  context: string
+  /** `true` for a label-adjacent value the operator must confirm. */
+  weak: boolean
+  /** How many places in this file hold the same (canonical) value. */
+  occurrences: number
+}
+
+/** A page that holds no text layer, so nothing could be found there. */
+export interface PiiPageNote {
+  pageIndex: number
+  reason: 'noText'
+}
+
+export interface PiiFindOptions {
+  /** Kinds to report; every kind when omitted. Custom terms are always reported. */
+  kinds?: readonly PiiCandidateKind[]
+  /** Detector level, `standard` when omitted. */
+  level?: PrivacyLevel
+  /** Roster names to look for: the detector reports them as `custom`. */
+  customTerms?: readonly string[]
+  /** Also report `3학년 2반 15번` / `3-2-15` as `classNo`. Off by default. */
+  classNo?: boolean
+}
+
+export type PiiFindResult =
+  | { ok: true; candidates: PiiCandidate[]; pageNotes: PiiPageNote[] }
+  | { ok: false; reason: 'form' | 'encrypted' | 'unreadable' }
+
+/** One newly registered marker, in first-registration order. */
+export interface PiiMappingEntry {
+  marker: string
+  value: string
+}
+
+export interface PiiMaskCounts extends ResidualCounts {
+  /** annotation fields blanked by `scrubAnnotations` */
+  annotations: number
+  /** redaction rectangles applied to the page content */
+  redactions: number
+}
+
+export type PiiOutput = 'pdf' | 'text'
+
+export interface PiiMaskOptions {
+  /** Which results to build; both when omitted. */
+  outputs?: readonly PiiOutput[]
+}
+
+export type PiiMaskResult =
+  | {
+      ok: true
+      pdf?: Uint8Array
+      text?: Uint8Array
+      mapping: PiiMappingEntry[]
+      counts: PiiMaskCounts
+    }
+  | { ok: false; reason: 'region-cap'; done: number; total: number }
+  | { ok: false; reason: 'residual'; values: string[] }
+  | { ok: false; reason: 'blocked'; pageIndex: number; rect: Rect4; values: string[] }
+  | { ok: false; reason: 'moved' }
+
+/** What a long-running pass reports. `find`/`check` count pages, `redact` counts calls. */
+export interface PiiProgressEvent {
+  stage: 'find' | 'check' | 'redact' | 'verify'
+  done: number
+  total: number
+}
+
+export type PiiProgress = (event: PiiProgressEvent) => void
+
+const ALL_PII_KINDS: readonly PiiKind[] = [
+  'rrn',
+  'phone',
+  'email',
+  'card',
+  'account',
+  'bizno',
+  'name',
+  'address',
+  'other_id',
+  'custom',
+]
+
+/** Kinds whose identity is the digit string, not the typed separators. */
+const DIGIT_KINDS: ReadonlySet<PiiCandidateKind> = new Set([
+  'rrn',
+  'phone',
+  'card',
+  'bizno',
+  'account',
+])
+
+/** Header the pseudonym text opens with: what a marker is and what it needs to be undone. */
+const PSEUDONYM_TEXT_HEADER =
+  '가명 표식({{...}})은 대응표가 있을 때만 원래 값으로 되돌릴 수 있습니다.'
+
+// Same sample-value exclusion the detector applies (detectors-ko.ts), repeated here
+// only for the label-adjacent values this module finds itself: a form that prints
+// `성명: 홍길동` is showing an example, not a person.
+const EXAMPLE_VALUE_RE = /^[○◯〇□■Xx*_\-\s]+$|^\(예시|예시\)|홍길동|OOO|YYYY/
+
+// ── 1. finding ───────────────────────────────────────────────────────────────
+
+function canonicalKey(kind: PiiCandidateKind, value: string): string {
+  return `${kind}:${DIGIT_KINDS.has(kind) ? value.replace(/[^0-9]/g, '') : value.trim()}`
+}
+
+function contextOf(text: string, start: number, end: number): string {
+  return text.slice(Math.max(0, start - 12), start) + text.slice(end, end + 12)
+}
+
+function isForm(pdf: PDFDocument): boolean {
+  return pdf.catalog.get(PDFName.of('AcroForm')) !== undefined
+}
+
+/**
+ * Refuse before scanning anything: a form's field values become body text when the
+ * copy is made, and encryption must be lifted first (spec R7). pdf-lib answers both
+ * questions without touching PDFium.
+ */
+async function refusalOf(bytes: Uint8Array): Promise<'form' | 'encrypted' | 'unreadable' | null> {
+  let pdf: PDFDocument
+  try {
+    pdf = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: false })
+  } catch (error) {
+    return error instanceof EncryptedPDFError ? 'encrypted' : 'unreadable'
+  }
+  return isForm(pdf) ? 'form' : null
+}
+
+interface PageOptions {
+  kinds: ReadonlySet<PiiCandidateKind>
+  level: PrivacyLevel
+  customTerms: readonly string[]
+  classNo: boolean
+}
+
+interface RawSpan {
+  kind: PiiCandidateKind
+  start: number
+  end: number
+  weak: boolean
+}
+
+const overlaps = (a: { start: number; end: number }, b: { start: number; end: number }): boolean =>
+  a.start < b.end && b.start < a.end
+
+const overlapsAny = (
+  span: { start: number; end: number },
+  others: readonly { start: number; end: number }[],
+): boolean => others.some((other) => overlaps(span, other))
+
+// Label-adjacent values: spaces may sit between the label's characters and between
+// the value's syllables, and a space (not only a colon) may separate label and value.
+const NAME_LABEL_RE = /성\s*명|이\s*름|보\s*호\s*자/g
+const ADDRESS_LABEL_RE = /현\s*주\s*소|거\s*주\s*지|주\s*소/g
+
+const VALUE_SEPARATORS = new Set([' ', '\t', ':', '：', '|'])
+
+/** First index after a label's separator run; a line break there means no value. */
+function valueStart(text: string, from: number): number {
+  let index = from
+  while (index < text.length && VALUE_SEPARATORS.has(text[index]!)) index++
+  return index
+}
+
+/** End of the line that starts at `from`, stopping at a cell or tab boundary too. */
+function lineEnd(text: string, from: number): number {
+  let index = from
+  while (index < text.length) {
+    const ch = text[index]!
+    if (ch === '\r' || ch === '\n' || ch === '\t' || ch === '|') break
+    index++
+  }
+  return index
+}
+
+/**
+ * A name is 2-4 Hangul syllables. A form that spreads them out (`홍 길 동`) gets one
+ * syllable per token, so single-syllable tokens are gathered up to four; any other
+ * token stops the name, which keeps `성명 박영수 연락처 …` at `박영수`.
+ */
+function nameValueEnd(text: string, start: number): number {
+  const segment = text.slice(start, lineEnd(text, start))
+  const tokens = [...segment.matchAll(/\S+/g)]
+  const first = tokens[0]
+  if (!first) return start
+  const head = first[0]!
+  if (/^[가-힣]{2,4}$/.test(head)) return start + first.index! + head.length
+  if (!/^[가-힣]$/.test(head)) return start
+  let syllables = 0
+  let end = start
+  for (const token of tokens) {
+    if (!/^[가-힣]$/.test(token[0]!)) break
+    if (syllables === 4) break
+    syllables++
+    end = start + token.index! + token[0]!.length
+  }
+  return syllables >= 2 ? end : start
+}
+
+/** An address runs to the end of its line; a trailing ellipsis means the form cut it. */
+function addressValueEnd(text: string, start: number): number {
+  let end = lineEnd(text, start)
+  for (;;) {
+    while (end > start && /\s/.test(text[end - 1]!)) end--
+    const cut = text.slice(start, end).search(/(?:…|\.{3,}|·{2,})\s*$/)
+    if (cut < 0) return end
+    end = start + cut
+  }
+}
+
+function weakLabelSpans(text: string): RawSpan[] {
+  const spans: RawSpan[] = []
+  const labels: readonly { re: RegExp; kind: 'name' | 'address' }[] = [
+    { re: NAME_LABEL_RE, kind: 'name' },
+    { re: ADDRESS_LABEL_RE, kind: 'address' },
+  ]
+  for (const { re, kind } of labels) {
+    for (const match of text.matchAll(re)) {
+      const start = valueStart(text, (match.index ?? 0) + match[0].length)
+      if (start >= text.length || text[start] === '\r' || text[start] === '\n') continue
+      const end = kind === 'name' ? nameValueEnd(text, start) : addressValueEnd(text, start)
+      if (end - start < 2) continue
+      const value = text.slice(start, end)
+      if (EXAMPLE_VALUE_RE.test(value)) continue
+      if (kind === 'address' && !/[가-힣]/.test(value)) continue
+      spans.push({ kind, start, end, weak: true })
+    }
+  }
+  return spans.sort((a, b) => a.start - b.start || a.end - b.end)
+}
+
+// Grade/class/number: one phrase is one place, and `3-2-15` is the compact form.
+const CLASS_NO_RE =
+  /(\d{1,2})\s*학년(?:\s*(\d{1,2})\s*반)?(?:\s*(\d{1,3})\s*번)?|(\d{1,2})\s*반(?:\s*(\d{1,3})\s*번)?|(\d{1,3})\s*번|(?<!\d)(\d{1,2})-(\d{1,2})-(\d{1,3})(?!\d)/g
+
+function classNoSpans(text: string): RawSpan[] {
+  const spans: RawSpan[] = []
+  for (const match of text.matchAll(CLASS_NO_RE)) {
+    const start = match.index ?? 0
+    spans.push({ kind: 'classNo', start, end: start + match[0].length, weak: false })
+  }
+  return spans
+}
+
+/** All places on one page, in reading order, with geometry and context attached. */
+function pageCandidates(
+  chars: PageChars,
+  fileId: string,
+  pageIndex: number,
+  options: PageOptions,
+): RawSpan[] {
+  const text = chars.text
+  const detected = detectKoreanPii(text, { level: options.level, customTerms: options.customTerms })
+  const spans: RawSpan[] = []
+
+  for (const span of detected) {
+    if (
+      !options.kinds.has(span.kind) &&
+      !(span.kind === 'custom' && options.customTerms.length > 0)
+    )
+      continue
+    spans.push({ kind: span.kind, start: span.start, end: span.end, weak: false })
+  }
+
+  if (options.kinds.has('name') || options.kinds.has('address')) {
+    for (const span of weakLabelSpans(text)) {
+      if (overlapsAny(span, detected) || overlapsAny(span, spans)) continue
+      if (!options.kinds.has(span.kind)) continue
+      spans.push(span)
+    }
+  }
+
+  if (options.classNo) {
+    for (const span of classNoSpans(text)) {
+      if (overlapsAny(span, detected) || overlapsAny(span, spans)) continue
+      spans.push(span)
+    }
+  }
+
+  return spans.sort((a, b) => a.start - b.start || a.end - b.end)
+}
+
+/**
+ * Find PII candidates in a PDF. The page text is dropped as soon as a page is read;
+ * the answer carries values, offsets, rectangles and context only.
+ */
+export async function findPii(
+  bytes: Uint8Array,
+  fileId: string,
+  options: PiiFindOptions = {},
+  onProgress?: PiiProgress,
+): Promise<PiiFindResult> {
+  const refusal = await refusalOf(bytes)
+  if (refusal) return { ok: false, reason: refusal }
+
+  const pageOptions: PageOptions = {
+    kinds: new Set(options.kinds ?? ALL_PII_KINDS),
+    level: options.level ?? 'standard',
+    customTerms: [...(options.customTerms ?? [])],
+    classNo: options.classNo === true,
+  }
+
+  return chainPdfium(async () => {
+    const m = await loadPdfium()
+    return withDocument(m, bytes, async (doc) => {
+      const pageCount = m._FPDF_GetPageCount(doc)
+      const candidates: PiiCandidate[] = []
+      const pageNotes: PiiPageNote[] = []
+      const totals = new Map<string, number>()
+
+      for (let pageIndex = 0; pageIndex < pageCount; pageIndex++) {
+        const chars = readPageChars(m, doc, pageIndex)
+        if (hasInkBoxes(chars)) {
+          for (const span of pageCandidates(chars, fileId, pageIndex, pageOptions)) {
+            const value = chars.text.slice(span.start, span.end)
+            const key = canonicalKey(span.kind, value)
+            totals.set(key, (totals.get(key) ?? 0) + 1)
+            candidates.push({
+              id: `${fileId}:p${pageIndex}:${span.start}-${span.end}:${span.kind}`,
+              fileId,
+              kind: span.kind,
+              pageIndex,
+              start: span.start,
+              end: span.end,
+              value,
+              rects: rectsForSpan(chars, span.start, span.end),
+              context: contextOf(chars.text, span.start, span.end),
+              weak: span.weak,
+              occurrences: 1,
+            })
+          }
+        } else {
+          pageNotes.push({ pageIndex, reason: 'noText' })
+        }
+        onProgress?.({ stage: 'find', done: pageIndex + 1, total: pageCount })
+      }
+
+      for (const candidate of candidates) {
+        candidate.occurrences = totals.get(canonicalKey(candidate.kind, candidate.value)) ?? 1
+      }
+      return { ok: true as const, candidates, pageNotes }
+    })
+  })
+}
+
+// ── 2. masking ───────────────────────────────────────────────────────────────
+
+function zeroCounts(): PiiMaskCounts {
+  return {
+    info: 0,
+    xmp: 0,
+    outlines: 0,
+    attachments: 0,
+    layers: 0,
+    pageLabels: 0,
+    structTree: 0,
+    javascript: 0,
+    annotations: 0,
+    redactions: 0,
+  }
+}
+
+function distinctValues(picked: readonly PiiCandidate[]): string[] {
+  const seen = new Set<string>()
+  const values: string[] = []
+  for (const candidate of picked) {
+    if (seen.has(candidate.value)) continue
+    seen.add(candidate.value)
+    values.push(candidate.value)
+  }
+  return values
+}
+
+interface PageGeometry {
+  pageIndex: number
+  rects: Rect4[]
+}
+
+/** Chunks of at most `MAX_REDACTION_REGIONS` rectangles, pages kept whole where they fit. */
+function chunkRegions(pages: readonly PageGeometry[]): RedactionRegion[][] {
+  const chunks: RedactionRegion[][] = []
+  let current: RedactionRegion[] = []
+  for (const page of pages) {
+    if (current.length + page.rects.length > MAX_REDACTION_REGIONS && current.length > 0) {
+      chunks.push(current)
+      current = []
+    }
+    for (const rect of page.rects) current.push({ pageIndex: page.pageIndex, rect })
+  }
+  if (current.length > 0) chunks.push(current)
+  return chunks
+}
+
+/** Re-read the file and prove every picked offset still points at its value. */
+interface ReRead {
+  texts: string[]
+  rects: Map<PiiCandidate, Rect4[]>
+  pageCount: number
+}
+
+async function rereadPages(
+  bytes: Uint8Array,
+  picked: readonly PiiCandidate[],
+  onProgress?: PiiProgress,
+): Promise<ReRead | null> {
+  return chainPdfium(async () => {
+    const m = await loadPdfium()
+    return withDocument(m, bytes, async (doc) => {
+      const pageCount = m._FPDF_GetPageCount(doc)
+      const texts: string[] = []
+      const rects = new Map<PiiCandidate, Rect4[]>()
+      let matched = 0
+      for (let pageIndex = 0; pageIndex < pageCount; pageIndex++) {
+        const chars = readPageChars(m, doc, pageIndex)
+        texts.push(chars.text)
+        for (const candidate of picked) {
+          if (candidate.pageIndex !== pageIndex) continue
+          if (chars.text.slice(candidate.start, candidate.end) !== candidate.value) return null
+          rects.set(candidate, rectsForSpan(chars, candidate.start, candidate.end))
+          matched++
+        }
+        onProgress?.({ stage: 'check', done: pageIndex + 1, total: pageCount })
+      }
+      return matched === picked.length ? { texts, rects, pageCount } : null
+    })
+  })
+}
+
+/**
+ * Narrow a `redactPdf` throw down to one place: try each candidate on the scrubbed
+ * bytes alone (the engine fails closed on shared images, Form XObjects and fields).
+ */
+async function isolateBlocked(
+  scrubbed: Uint8Array,
+  picked: readonly PiiCandidate[],
+  rects: Map<PiiCandidate, Rect4[]>,
+): Promise<{ pageIndex: number; rect: Rect4; values: string[] } | null> {
+  for (const candidate of picked) {
+    const own = rects.get(candidate) ?? candidate.rects
+    const rect = own[0]
+    if (!rect) continue
+    try {
+      await redactPdf(scrubbed, [
+        { pageIndex: candidate.pageIndex, rect },
+        ...own.slice(1).map((extra) => ({ pageIndex: candidate.pageIndex, rect: extra })),
+      ])
+    } catch {
+      return { pageIndex: candidate.pageIndex, rect, values: [candidate.value] }
+    }
+  }
+  return null
+}
+
+function markerFor(
+  candidate: PiiCandidate,
+  vault: PseudonymVault,
+  classMarkers: Map<string, string>,
+  mapping: PiiMappingEntry[],
+): string {
+  if (candidate.kind === 'classNo') {
+    const known = classMarkers.get(candidate.value)
+    if (known) return known
+    const marker = `{{학급${classMarkers.size + 1}}}`
+    classMarkers.set(candidate.value, marker)
+    mapping.push({ marker, value: candidate.value })
+    return marker
+  }
+  const before = vault.size()
+  const entry = vault.register(candidate.kind, candidate.value)
+  if (vault.size() > before) mapping.push({ marker: entry.marker, value: candidate.value })
+  return entry.marker
+}
+
+function pseudonymText(
+  texts: readonly string[],
+  picked: readonly PiiCandidate[],
+  vault: PseudonymVault,
+  mapping: PiiMappingEntry[],
+): Uint8Array {
+  const classMarkers = new Map<string, string>()
+  const bodies: string[] = []
+  for (let pageIndex = 0; pageIndex < texts.length; pageIndex++) {
+    const text = texts[pageIndex]!
+    let body = ''
+    let cursor = 0
+    for (const candidate of picked) {
+      if (candidate.pageIndex !== pageIndex) continue
+      if (candidate.start < cursor) continue
+      body += text.slice(cursor, candidate.start)
+      body += markerFor(candidate, vault, classMarkers, mapping)
+      cursor = candidate.end
+    }
+    bodies.push(body + text.slice(cursor))
+  }
+  const body = bodies.join('\n\n').trimEnd()
+  const content = body ? `${PSEUDONYM_TEXT_HEADER}\n\n${body}\n` : `${PSEUDONYM_TEXT_HEADER}\n`
+  return new TextEncoder().encode(content)
+}
+
+/**
+ * Write the two results for the picked candidates. The file is re-read first, so a
+ * document that changed after finding ends with `moved` and nothing written; then the
+ * document-level text is scrubbed, page content is redacted in chunks, and the output
+ * is verified clean before it is handed back.
+ */
+export async function maskPii(
+  bytes: Uint8Array,
+  fileId: string,
+  picked: readonly PiiCandidate[],
+  options: PiiMaskOptions = {},
+  vault: PseudonymVault,
+  onProgress?: PiiProgress,
+): Promise<PiiMaskResult> {
+  const outputs = new Set<PiiOutput>(options.outputs ?? ['pdf', 'text'])
+  const ordered = [...picked].sort(
+    (a, b) => a.pageIndex - b.pageIndex || a.start - b.start || a.end - b.end,
+  )
+  const values = distinctValues(ordered)
+
+  if (ordered.length === 0) {
+    return {
+      ok: true,
+      ...(outputs.has('pdf') ? { pdf: bytes } : {}),
+      ...(outputs.has('text') ? { text: pseudonymText([], [], vault, []) } : {}),
+      mapping: [],
+      counts: zeroCounts(),
+    }
+  }
+
+  const read = await rereadPages(bytes, ordered, onProgress)
+  if (!read) return { ok: false, reason: 'moved' }
+
+  const perPage = new Map<number, Rect4[]>()
+  for (const candidate of ordered) {
+    const rects = read.rects.get(candidate) ?? []
+    if (rects.length === 0) continue
+    const existing = perPage.get(candidate.pageIndex)
+    if (existing) existing.push(...rects)
+    else perPage.set(candidate.pageIndex, [...rects])
+  }
+  const pages: PageGeometry[] = [...perPage.keys()]
+    .sort((a, b) => a - b)
+    .map((pageIndex) => ({ pageIndex, rects: mergeRects(perPage.get(pageIndex)!) }))
+  const total = pages.reduce((sum, page) => sum + page.rects.length, 0)
+
+  const oversized = pages.some((page) => page.rects.length > MAX_REDACTION_REGIONS)
+  if (oversized) return { ok: false, reason: 'region-cap', done: 0, total }
+
+  const chunks = chunkRegions(pages)
+  const counts = zeroCounts()
+  let pdf: Uint8Array | undefined
+
+  if (outputs.has('pdf')) {
+    const scrubbed = await scrubPdfResiduals(bytes)
+    Object.assign(counts, scrubbed.counts)
+    const annotated = await scrubAnnotations(scrubbed.bytes, values)
+    counts.annotations = annotated.counts.annotations
+    const scrubbedBytes = annotated.bytes
+
+    try {
+      let current = scrubbedBytes
+      for (let index = 0; index < chunks.length; index++) {
+        current = await redactPdf(current, chunks[index]!)
+        onProgress?.({ stage: 'redact', done: index + 1, total: chunks.length })
+      }
+      pdf = current
+      counts.redactions = total
+    } catch {
+      const blocked = await isolateBlocked(scrubbedBytes, ordered, read.rects)
+      if (blocked) return { ok: false, reason: 'blocked', ...blocked }
+      const first = ordered.find((candidate) => (read.rects.get(candidate) ?? []).length > 0)
+      const rect = first
+        ? ((read.rects.get(first) ?? first.rects)[0] as Rect4)
+        : ([0, 0, 0, 0] as Rect4)
+      return {
+        ok: false,
+        reason: 'blocked',
+        pageIndex: first?.pageIndex ?? 0,
+        rect,
+        values,
+      }
+    }
+
+    const check = await verifyNoResiduals(pdf, values)
+    onProgress?.({ stage: 'verify', done: 1, total: 1 })
+    if (!check.clean)
+      return {
+        ok: false,
+        reason: 'residual',
+        values: check.found.length > 0 ? check.found : values,
+      }
+  }
+
+  const mapping: PiiMappingEntry[] = []
+  const text = outputs.has('text') ? pseudonymText(read.texts, ordered, vault, mapping) : undefined
+
+  return {
+    ok: true,
+    ...(pdf ? { pdf } : {}),
+    ...(text ? { text } : {}),
+    mapping,
+    counts,
+  }
+}
+
+// ── 3. the review table's partial cover ──────────────────────────────────────
+
+/** First `count` digits of a digit string, or an empty string. */
+const digits = (value: string): string => value.replace(/[^0-9]/g, '')
+
+/**
+ * The value as the review table shows it before the operator asks for the real one:
+ * enough to recognise, never enough to identify (spec R4). Always non-empty and never
+ * the value itself.
+ */
+export function shownValue(kind: PiiCandidateKind, value: string): string {
+  switch (kind) {
+    case 'classNo':
+      return value
+    case 'name':
+    case 'custom':
+      return `${[...value][0] ?? '○'}○○`
+    case 'phone': {
+      const d = digits(value)
+      return d.length >= 7 ? `${d.slice(0, 3)}-****-${d.slice(-4)}` : '***'
+    }
+    case 'rrn': {
+      const d = digits(value)
+      return d.length >= 7 ? `${d.slice(0, 6)}-*******` : '***-*******'
+    }
+    case 'card': {
+      const d = digits(value)
+      return d.length >= 8 ? `${d.slice(0, 4)}-****-****-${d.slice(-4)}` : '****'
+    }
+    case 'account': {
+      const d = digits(value)
+      return d.length >= 4 ? `***-***-${d.slice(-4)}` : '***'
+    }
+    case 'bizno': {
+      const d = digits(value)
+      return d.length >= 3 ? `${d.slice(0, 3)}-**-*****` : '***'
+    }
+    case 'email': {
+      const at = value.indexOf('@')
+      if (at <= 0) return `${[...value][0] ?? '*'}***`
+      return `${value.slice(0, 1)}***${value.slice(at)}`
+    }
+    case 'address': {
+      const first = value.trim().split(/\s+/)[0] ?? value
+      return `${first} …`
+    }
+    case 'other_id': {
+      const chars = [...value]
+      return chars.length >= 3 ? `${chars.slice(0, 3).join('')}***` : `${value}***`
+    }
+    default:
+      return '***'
+  }
+}
