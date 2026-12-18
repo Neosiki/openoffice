@@ -321,6 +321,18 @@ npm run test -w @genoffice/whiteboard-engine        # freshness(소스·WASM SHA
 
 - `pkg/manifest.json`의 `sourceSha256`과 `wasmSha256`이 맞지 않으면 `packages/whiteboard-engine/tests/freshness.test.ts`가 실패한다. 소스를 고친 뒤 재빌드 없이 커밋하지 않는다.
 
+## 사진·그림 엔진 WASM(`image-engine`) 다시 빌드하기
+
+레이어, 편집 명령, 되돌리기, 필터, 그림 파일 읽기·쓰기를 맡는 `packages/image-engine/rust`는 미리 빌드해 `packages/image-engine/pkg/`에 커밋해 둔다. 일반 앱 빌드와 CI는 `wasm-pack`을 돌리지 않는다. `packages/image-engine/rust/src/**/*.rs`, `Cargo.toml`, `Cargo.lock`을 고쳤을 때만 다시 빌드한다.
+
+```bash
+cargo test --manifest-path packages/image-engine/rust/Cargo.toml   # CI가 돌리지 않는다. 먼저 돌린다
+node tools/build-image-engine.mjs                   # wasm-pack --target web --release(SIMD 켬) → 경로 치환·누출 검사 → pkg/manifest.json 갱신
+npm run test -w @genoffice/image-engine             # freshness(소스·WASM SHA-256), 경로 누출, 엔진 기능, 배경 제거 대조 시험
+```
+
+- `pkg/manifest.json`의 `sourceSha256`과 `wasmSha256`이 맞지 않으면 `packages/image-engine/tests/freshness.test.ts`가 실패한다. 소스를 고친 뒤 재빌드 없이 커밋하지 않는다.
+
 ## draw.io 판 올리기
 
 다이어그램 편집기가 싣는 draw.io는 저장소에 없다. 빌드(`npm run build -w @genoffice/diagram`, 개발 실행 포함)가 `vendor/drawio/drawio.json`에 적힌 판의 `draw.war`를 받아 해시를 확인하고, 뺄 목록을 적용하고, `js/extensions.min.js`에서 ELK·libavoid 구간을 잘라낸 뒤 `apps/diagram/out/drawio/`에 놓는다(결정 0103). 판은 v32.6.9로 시작했다. draw.io는 거의 매주 새 판을 내지만 따라 올리지 않는다. 올릴 까닭(고친 결함, 필요한 기능)이 있을 때 따로 일을 잡아 올린다. 자세한 절차와 목록은 `vendor/drawio/README.md`에 있다.
