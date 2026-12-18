@@ -123,6 +123,7 @@ import type {
   SignaturePosition,
 } from '../shared/ipc'
 import { writePdfAtomically } from './atomic-write'
+import { pacePdfLib } from './pdf-lib-pace'
 import { confirmSignatureLoss, signatureRisk } from './signature-guard'
 import { imagesToPdfBytes, readImageInfo } from './images-to-pdf'
 import { watchDiskFile, type DiskWatch, type DiskWatchDeps } from './disk-watch'
@@ -179,6 +180,8 @@ import { registerPdfPrintLayout } from './print-layout'
 import { ResultStore, documentHashOfFile } from '../../../../packages/pdf-structure/src/store'
 /** the largest slice readFileChunk hands over IPC (the renderer loops) */
 const PDF_READ_CHUNK_MAX_BYTES = 8 * 1024 * 1024
+
+pacePdfLib()
 
 const tDlg = createI18n({
   zh: {
