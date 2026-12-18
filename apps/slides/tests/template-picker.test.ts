@@ -244,9 +244,9 @@ describe('template gallery', () => {
     const root = pickGallery(undefined, 'ko')
     await flush()
     const cards = builtinCards(root)
-    expect(cards).toHaveLength(62)
+    expect(cards).toHaveLength(63)
     expect(cards.map((card) => card.dataset.templateId)).toEqual(TEMPLATES.map(({ id }) => id))
-    expect(root.querySelector('.ai-tpl-result-count')?.textContent).toBe('템플릿 62개')
+    expect(root.querySelector('.ai-tpl-result-count')?.textContent).toBe('템플릿 63개')
     cards.forEach((card, index) => {
       const template = TEMPLATES[index]!
       const name = document.getElementById(card.getAttribute('aria-labelledby')!)!
@@ -266,14 +266,14 @@ describe('template gallery', () => {
     })
   })
 
-  it('provides localized non-fallback descriptions for all 62 styles in each supported language', () => {
+  it('provides localized non-fallback descriptions for all 63 styles in each supported language', () => {
     for (const lang of Object.keys(strings) as Lang[]) {
       const descriptions = TEMPLATES.map((template) =>
         templateDescription(template, lang, (key, params) =>
           str(lang, key, params as Record<string, string>),
         ),
       )
-      expect(new Set(descriptions).size).toBe(62)
+      expect(new Set(descriptions).size).toBe(63)
       expect(descriptions.every((description) => !!description)).toBe(true)
       if (lang !== 'en')
         descriptions.forEach((description, i) =>
@@ -310,7 +310,7 @@ describe('template gallery', () => {
       ),
     )
     expect(search(root).value).toBe('')
-    expect(builtinCards(root)).toHaveLength(62)
+    expect(builtinCards(root)).toHaveLength(63)
     expect(savedCards(root)).toHaveLength(1)
   })
 
@@ -544,10 +544,11 @@ describe('AI panel template entry points', () => {
     expect(empty.textContent).toContain(str('en', 'aiEmptyGenTitle'))
     expect(empty.querySelectorAll('.ai-starter').length).toBeGreaterThan(0)
     expect(builtinCards(empty)).toHaveLength(4)
+    expect(builtinCards(empty)[0]!.dataset.templateId).toBe('research-talk')
     const browse = empty.querySelector<HTMLButtonElement>('[data-template-browse]')!
     await click(browse)
     const modal = gallery()!
-    expect(builtinCards(modal)).toHaveLength(62)
+    expect(builtinCards(modal)).toHaveLength(63)
     expect(document.activeElement).toBe(search(modal))
     const close = modal.querySelector<HTMLButtonElement>('.ai-tpl-dialog-close')!
     const useStyle = apply(modal)!

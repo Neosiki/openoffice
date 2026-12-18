@@ -98,10 +98,7 @@ export interface PageEngine {
   ): Promise<Uint8Array>
   setPageSizeBytes?(bytes: Uint8Array, w: number, h: number): Promise<Uint8Array>
   splitPagesBytes?(bytes: Uint8Array, perPage: 2 | 4 | 9): Promise<Uint8Array>
-  /**
-   * Annotations and filled fields drawn into the pages. N-up loses them with an engine that does
-   * not have this; the PC's does not yet (its recorded results would change).
-   */
+  /** Annotations and filled fields drawn into the pages; N-up loses them without this */
   flattenAnnotsBytes?(bytes: Uint8Array): Promise<Uint8Array>
 }
 

@@ -127,6 +127,7 @@ export type {
   OutboundBridgeLike,
 } from './outbound-guard'
 export * from './user-mcp'
+export { isReadingTool } from './reading-tools'
 export type {
   DriveBridgeLike,
   DriveCallResult,
@@ -184,6 +185,8 @@ export {
   AgentLoop,
   COMPLETED_VIA_TOOLS_TEXT,
   REVISITED_STATE_NOTE,
+  REPEATED_TURN_NOTE,
+  REPEATED_READ_NOTE,
   DEFAULT_MAX_STALL_TURNS,
   DEFAULT_MAX_TURNS,
   DEFAULT_TOOL_TIMEOUTS_MS,

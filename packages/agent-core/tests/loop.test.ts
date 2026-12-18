@@ -3,6 +3,8 @@ import {
   AgentLoop,
   COMPLETED_VIA_TOOLS_TEXT,
   REVISITED_STATE_NOTE,
+  REPEATED_TURN_NOTE,
+  REPEATED_READ_NOTE,
   MATERIAL_NOT_INSTRUCTIONS,
   TOOL_ABORTED_OUTPUT,
   composeSkills,
@@ -57,7 +59,11 @@ function makeSkill(execute?: (call: AgentToolCall) => ToolExecution): AgentSkill
   return {
     id: 'test',
     systemPrompt: 'system',
-    tools: [{ name: 'do_thing', description: 'd', inputSchema: { type: 'object' } }],
+    tools: ['do_thing', 'read_thing', 'mcp__site__next_page'].map((name) => ({
+      name,
+      description: 'd',
+      inputSchema: { type: 'object' },
+    })),
     buildContext: () => 'CTX',
     executeTool: execute ?? (() => ({ output: 'ok', summary: 'done', mutated: true })),
   }
@@ -348,7 +354,7 @@ describe('AgentLoop', () => {
       cb.onDone()
     }
     const sameRead = (cb: AgentStreamCallbacks) => {
-      cb.onToolCall({ id: 'r', name: 'do_thing', input: { read: true } })
+      cb.onToolCall({ id: 'r', name: 'read_thing', input: { read: true } })
       cb.onDone()
     }
     const transport = scriptedTransport([edit, ...Array.from({ length: 6 }, () => sameRead)])
@@ -379,6 +385,136 @@ describe('AgentLoop', () => {
     expect(loop.messages[0]).toMatchObject({ role: 'user' })
     expect(loop.messages.length).toBeGreaterThan(2)
     expect(loop.messages.at(-1)).toEqual({ role: 'assistant', text: COMPLETED_VIA_TOOLS_TEXT })
+    // every repeat was told at once that the same call gives the same answer
+    const readOutputs = loop.messages.flatMap((m) =>
+      m.role === 'tool' ? m.results.map((r) => r.output) : [],
+    )
+    expect(readOutputs).toEqual([
+      'wrote v1',
+      'the document',
+      `the document${REPEATED_TURN_NOTE}`,
+      `the document${REPEATED_TURN_NOTE}`,
+      `the document${REPEATED_TURN_NOTE}`,
+    ])
+  })
+
+  it('tells the model when it reads again what it read before, and stops a run that keeps doing it', async () => {
+    // a walk over the same ten reads, again and again, with nothing changed in between
+    const read = (n: number) => (cb: AgentStreamCallbacks) => {
+      cb.onToolCall({ id: `r${n}`, name: 'read_thing', input: { style: n % 10 } })
+      cb.onDone()
+    }
+    const scripted = scriptedTransport(Array.from({ length: 40 }, (_, i) => read(i)))
+    // what the model was sent, read from the requests (the failed run leaves history)
+    const outputs = new Set<string>()
+    const transport = {
+      ...scripted,
+      stream(request: Parameters<AgentTransport['stream']>[0], cb: AgentStreamCallbacks) {
+        for (const m of request.messages)
+          if (m.role === 'tool') for (const r of m.results) outputs.add(r.output)
+        return scripted.stream(request, cb)
+      },
+    }
+    const onError = vi.fn()
+    const loop = new AgentLoop({
+      transport,
+      skill: makeSkill((call) => ({
+        output: `style ${String(call.input.style)}`,
+        summary: 'read',
+      })),
+      events: { onError },
+    })
+    loop.run('restyle it')
+    for (let i = 0; i < 80; i++) await flush()
+    // ten first reads, then ten repeats, each told at once; the tenth repeat stops the run
+    expect(scripted.requests).toHaveLength(20)
+    expect(outputs.has('style 3')).toBe(true)
+    expect(outputs.has(`style 3${REPEATED_READ_NOTE}`)).toBe(true)
+    expect(onError).toHaveBeenCalledWith(expect.stringContaining('reading the same things again'), {
+      kind: 'repeating',
+      executed: 20,
+      mutated: false,
+    })
+  })
+
+  it('does not count a read again after an edit, or one whose answer moved on', async () => {
+    let n = 0
+    const transport = scriptedTransport([
+      ...Array.from({ length: 15 }, (_, i) => (cb: AgentStreamCallbacks) => {
+        cb.onToolCall({ id: `p${i}`, name: 'read_thing', input: { poll: true } })
+        cb.onDone()
+      }),
+      (cb) => {
+        cb.onDelta('done')
+        cb.onDone()
+      },
+    ])
+    const onError = vi.fn()
+    const loop = new AgentLoop({
+      transport,
+      // a poll whose answer changes every time
+      skill: makeSkill(() => ({ output: `progress ${++n}`, summary: 'poll' })),
+      events: { onError },
+    })
+    loop.run('wait for it')
+    for (let i = 0; i < 40; i++) await flush()
+    expect(onError).not.toHaveBeenCalled()
+    const outputs = loop.messages.flatMap((m) =>
+      m.role === 'tool' ? m.results.map((r) => r.output) : [],
+    )
+    expect(outputs.some((o) => o.includes('Note: you already made'))).toBe(false)
+  })
+
+  it('leaves a tool it does not know alone: pressing the same button again may be the next step', async () => {
+    // a connected server's tool: same input, same answer, and it did something each time
+    const press = (n: number) => (cb: AgentStreamCallbacks) => {
+      cb.onDelta(`page ${n}`)
+      cb.onToolCall({ id: `n${n}`, name: 'mcp__site__next_page', input: {} })
+      cb.onDone()
+    }
+    const transport = scriptedTransport([
+      ...Array.from({ length: 15 }, (_, i) => press(i)),
+      (cb) => {
+        cb.onDelta('reached the end')
+        cb.onDone()
+      },
+    ])
+    const onError = vi.fn()
+    const loop = new AgentLoop({
+      transport,
+      skill: makeSkill(() => ({ output: 'ok', summary: 'pressed' })),
+      events: { onError },
+    })
+    loop.run('go to page 16')
+    for (let i = 0; i < 40; i++) await flush()
+    expect(onError).not.toHaveBeenCalled()
+    expect(loop.messages.at(-1)).toEqual({ role: 'assistant', text: 'reached the end' })
+    expect(JSON.stringify(loop.messages)).not.toContain('Note:')
+  })
+
+  it('tells the model when it sends the same failing call again', async () => {
+    const failing = (cb: AgentStreamCallbacks) => {
+      cb.onToolCall({ id: 'f', name: 'do_thing', input: { find: 'gone' } })
+      cb.onDone()
+    }
+    const transport = scriptedTransport([
+      failing,
+      failing,
+      (cb) => {
+        cb.onDelta('could not find it')
+        cb.onDone()
+      },
+    ])
+    const loop = new AgentLoop({
+      transport,
+      skill: makeSkill(() => ({ output: 'not found', summary: 'find', isError: true })),
+    })
+    loop.run('fix it')
+    for (let i = 0; i < 12; i++) await flush()
+    const outputs = loop.messages.flatMap((m) =>
+      m.role === 'tool' ? m.results.map((r) => r.output) : [],
+    )
+    expect(outputs).toEqual(['not found', `not found${REPEATED_TURN_NOTE}`])
   })
 
   it('edits that keep undoing each other end the run as a stall', async () => {
@@ -1418,8 +1554,9 @@ describe('AgentLoop compaction', () => {
 
   it('over budget mid-run truncates stale tool outputs (the 2 most recent keep the full text)', async () => {
     const big = 'z'.repeat(3_000)
+    // three different calls: a repeated one would be told so in its output
     const script = Array.from({ length: 3 }, (_, i) => (cb: AgentStreamCallbacks) => {
-      cb.onToolCall({ id: `t${i}`, name: 'do_thing', input: {} })
+      cb.onToolCall({ id: `t${i}`, name: 'do_thing', input: { part: i } })
       cb.onDone()
     })
     script.push((cb) => {

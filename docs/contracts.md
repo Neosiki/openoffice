@@ -306,7 +306,7 @@ draw.io 다이어그램(`.drawio`, `.dio`, `.drawio.svg`, `.drawio.png`)을 읽�
 - 환경변수 `GENOFFICE_MCP_COMPACT_SCHEMAS`는 예전 철자를 유지한다. `--http`의 토큰은 `--token`, 없으면 `GENOFFICE_MCP_TOKEN`에서 읽고, 둘 다 없으면 인증 없이 받는다. 인증 없이 받는 것은 이 PC 주소(`127.0.0.1`, `localhost`, `::1`)에서 열 때뿐이다. 그 밖의 `--host`에 토큰이 없으면 서버를 열지 않고 종료 코드 1, `error: "invalid_argument"`로 끝난다. 에이전트 설정 폴더를 찾을 때의 홈 폴더는 `GENOFFICE_HOME`으로 바꿀 수 있다.
 - 안내 자료는 리소스로도 내놓는다(`ieumoffice://guide/docs`, `…/sheets`, `…/hwp`, `…/diagram`, `…/map`, `…/slides`, `…/slides/design`, `…/slides/spec`, `…/slides/templates`, 내장 템플릿마다 `…/slides/templates/<id>`).
 - 내장 디자인 템플릿은 `ieumoffice guide slides templates [<id>]`로 고른다. 목록의 `--json`은 `detail.templates`(`[{ id, name, scheme, description, fonts }]`, 정해진 순서), 템플릿 하나는 `detail`(`{ id, name, scheme, description, fonts, styleSheet }`)이다. 모르는 id는 종료 코드 1, `error: "invalid_argument"`, `detail.templates`에 쓸 수 있는 id 목록이다. MCP `guide` 도구는 세 번째 위치 인자 `name`으로 id를 받는다.
-- 디자인 템플릿 목록에는 기존 12종과 Design Diversity 기반 60종이 이 순서로 나온다. `ieumoffice guide slides spec`에는 기존 색 문자열과 함께 배경·도형·글자 그라디언트, 투명도, 점선, 회전, 자유형 경로, 그림자·광택 및 패턴을 받을 수 있는 입력 형식이 있다.
+- 디자인 템플릿 목록에는 `research-talk`, 기존 12종, Design Diversity 기반 50종이 이 순서로 나온다. `ieumoffice guide slides spec`에는 파워포인트의 진짜 표가 되는 `table` 요소가 있고, 기존 색 문자열과 함께 배경·도형·글자 그라디언트, 투명도, 점선, 회전, 자유형 경로, 그림자·광택 및 패턴을 받을 수 있는 입력 형식이 있다.
 - 새 HTTP에서 `deck_start`의 `dir`에 작업 이름을 보내면 `detail.deck`으로 작업 번호가 돌아온다. 연결을 다시 열어도 `deck_page`, `deck_build`, `deck_replace`의 `dir`에 이 번호를 써서 같은 작업을 이어간다. 서버의 인증 조건을 충족한 클라이언트는 이 번호로 작업에 접근할 수 있으므로 번호를 공개하지 않는다. `deck_build` 결과의 `output_url`은 다운로드하거나 `slides_render`, `slides_audit`, `slides_read`에 파일 인수로 넘긴다. 표준 입출력과 이전 HTTP에서는 `dir`에 폴더 경로를 쓴다.
 - 앱의 설정 → 연동 화면이 지금 설치본에 맞는 등록 예시를 보여 준다.
 

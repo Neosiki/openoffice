@@ -7,7 +7,7 @@
  * Node only in practice (exported from the `slides` entry, never from the
  * renderer-safe `slides/templates` subpath).
  */
-import type { PageSpec, SpecElement } from '../page-spec'
+import type { PageSpec, SpecElement, SpecParagraph } from '../page-spec'
 import {
   findSlideTemplate,
   type SlideTemplate,
@@ -34,14 +34,23 @@ export function localizePage(
   page: PageSpec,
   dictionary: Readonly<Record<string, string>>,
 ): PageSpec {
+  const localize = (paragraphs: readonly SpecParagraph[]): SpecParagraph[] =>
+    paragraphs.map((p) => ({
+      ...p,
+      runs: p.runs.map((r) => (r.text in dictionary ? { ...r, text: dictionary[r.text]! } : r)),
+    }))
   const elements = page.elements.map((el): SpecElement => {
+    if (el.type === 'table')
+      return {
+        ...el,
+        rows: el.rows.map((row) =>
+          row.map((cell) => ({ ...cell, paragraphs: localize(cell.paragraphs) })),
+        ),
+      }
     if (el.type === 'image' || !el.paragraphs) return el
     return {
       ...el,
-      paragraphs: el.paragraphs.map((p) => ({
-        ...p,
-        runs: p.runs.map((r) => (r.text in dictionary ? { ...r, text: dictionary[r.text]! } : r)),
-      })),
+      paragraphs: localize(el.paragraphs),
     } as SpecElement
   })
   return { ...page, elements }

@@ -260,6 +260,8 @@ export const de = {
   aiTplFontsTwo: 'Schriftarten: Titel {title}, Text {body}',
   aiTplFontsTemplate: 'Schriftarten: die der gewählten Vorlage',
   aiTplFontsChange: 'Ändern',
+  aiTplDesc_research_talk:
+    'Weißer Grund, marineblaue Linie unter der Überschrift, nur Schlüsselwörter fett in Blau. Für Forschungsvorträge.',
   aiTplDesc_coral:
     'Creme und Lachsorange auf fast schwarzem Grund, mit übergroßen, schmalen Überschriften.',
   aiTplDesc_blue_professional:

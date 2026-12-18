@@ -4,6 +4,8 @@
  *
  * - Word: the "Selection" range lays the selected paragraph out in a hidden
  *   Docs window, and 2 pages per sheet puts it on one landscape face.
+ * - Word: "Current page" is the page the caret is on, also deep inside a
+ *   paragraph that began pages earlier.
  * - PDF: a booklet of five pages is two sheets (four faces) in booklet order;
  *   grayscale saves every face as a gray picture with no text left.
  * - Diagram: Ctrl+P opens the small print dialog; a 2 x 2 poster of the one
@@ -38,8 +40,21 @@ const ALPHA = 'Alpha paragraph stays out of the print'
 const BRAVO = 'Bravo paragraph is the printed selection'
 const CHARLIE = 'Charlie paragraph stays out as well'
 
+const OPENING = 'Opening line of the first page'
+const LAST_WORDS = 'closing words of the last page'
+
+/** A short paragraph, then one paragraph that runs over several pages to `LAST_WORDS`. */
+const longParagraphDocx = () =>
+  paragraphsDocx([
+    OPENING,
+    `${'Filler words that wrap across many lines. '.repeat(320)}${LAST_WORDS}`,
+  ])
+
 /** A one-page Letter document of three short paragraphs. */
-async function threeParagraphDocx(): Promise<Buffer> {
+const threeParagraphDocx = () => paragraphsDocx([ALPHA, BRAVO, CHARLIE])
+
+/** A Letter document of these paragraphs. */
+async function paragraphsDocx(paragraphs: string[]): Promise<Buffer> {
   const zip = new JSZip()
   zip.file(
     '[Content_Types].xml',
@@ -53,9 +68,7 @@ async function threeParagraphDocx(): Promise<Buffer> {
   zip.file(
     'word/document.xml',
     `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="${W_NS}"><w:body>` +
-      para(ALPHA) +
-      para(BRAVO) +
-      para(CHARLIE) +
+      paragraphs.map(para).join('') +
       '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>',
   )
   return zip.generateAsync({ type: 'nodebuffer' })
@@ -224,6 +237,59 @@ test.describe('advanced print layout', () => {
       expect(text).not.toContain('Charlie')
     } finally {
       await closeAndSaveVideo(launched, 'print-layout-docs')
+    }
+  })
+
+  test('Word: Current page is the page the caret is on, inside a paragraph over several pages', async () => {
+    test.setTimeout(240_000)
+    const dir = await mkdtemp(join(tmpdir(), 'genoffice-print-current-page-'))
+    const docxPath = join(dir, 'long.docx')
+    await writeFile(docxPath, await longParagraphDocx())
+    const target = join(dir, 'current.pdf')
+
+    const launched = await launchShell({
+      onboardingSeen: true,
+      videoDir: 'print-current-page',
+      openFile: docxPath,
+    })
+    const { app } = launched
+    try {
+      const docs = await waitForPageWithUrl(app, '://docs/')
+      await docs.waitForFunction(
+        () => Boolean((window as unknown as { __aidocs?: { editor?: unknown } }).__aidocs?.editor),
+        undefined,
+        { timeout: 60_000 },
+      )
+      await expect(docs.locator('.doc-page p', { hasText: OPENING }).first()).toBeVisible({
+        timeout: 60_000,
+      })
+      await answerSaveDialogs(app, [target])
+
+      await selectParagraph(docs, LAST_WORDS)
+      await printFromDocsMenu(app)
+      const dialog = docs.locator('.print-dialog')
+      await expect(dialog).toBeVisible({ timeout: 60_000 })
+      // the preview opens on the last of several pages, where the caret is
+      await expect(dialog.locator('.print-preview-nav span')).toHaveText(
+        /^\s*([3-9])\s*\/\s*\1\s*$/,
+        {
+          timeout: 60_000,
+        },
+      )
+
+      await dialog.locator('input[data-print="range-current"]').check()
+      await dialog.locator('select[data-print="printer"]').selectOption(SAVE_PDF_DEST)
+      const save = dialog.locator('.modal-actions button.primary')
+      await expect(save).toBeEnabled()
+      await save.click()
+      await expect.poll(() => existsSync(target), { timeout: 120_000 }).toBe(true)
+
+      const texts = await pageTexts(target)
+      expect(texts).toHaveLength(1)
+      expect(noSpace(texts[0]!)).toContain(noSpace(LAST_WORDS))
+      expect(noSpace(texts[0]!)).not.toContain(noSpace(OPENING))
+    } finally {
+      await closeAndSaveVideo(launched, 'print-current-page')
     }
   })
 

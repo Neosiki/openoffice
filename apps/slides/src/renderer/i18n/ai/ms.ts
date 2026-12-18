@@ -256,6 +256,8 @@ export const ms = {
   aiTplFontsTwo: 'Fon: tajuk {title}, teks {body}',
   aiTplFontsTemplate: 'Fon: milik templat yang dipilih',
   aiTplFontsChange: 'Tukar',
+  aiTplDesc_research_talk:
+    'Latar putih, garis biru tua di bawah tajuk, hanya kata kunci ditebalkan biru. Untuk pembentangan penyelidikan.',
   aiTplDesc_coral:
     'Krim dan merah jambu jingga pada latar hampir hitam, dengan tajuk besar dan tirus.',
   aiTplDesc_blue_professional:

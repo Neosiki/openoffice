@@ -256,6 +256,8 @@ export const en = {
   aiTplFontsTwo: 'Fonts: titles {title}, body {body}',
   aiTplFontsTemplate: "Fonts: the chosen template's own",
   aiTplFontsChange: 'Change',
+  aiTplDesc_research_talk:
+    'White pages, a navy rule under each headline, and only the key words in bold navy. Made for research talks.',
   aiTplDesc_coral: 'Cream and orange-pink on near-black, with oversized condensed headlines.',
   aiTplDesc_blue_professional:
     'Cream background with vivid cobalt accents. Clean, modern, and businesslike.',

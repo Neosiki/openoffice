@@ -103,6 +103,34 @@ Run fields: `text` (required), `sizePt` (6 to 400), `bold`, `italic`, `color`, `
 
 `url` is a local file path (absolute, or relative to the current directory and then to the spec file's folder), a `data:` URL, or an `http(s)` URL that ieumoffice downloads. The image is center-cropped to fill its box (object-fit: cover), so give the box roughly the picture's aspect ratio: a box that keeps less than half of the picture (a portrait product shot in a flat strip) lands but is reported as a warning. Up to 8 images per page. An image that cannot be read is dropped and listed in `detail.imageFailures`.
 
+**Table**
+
+```json
+{
+  "type": "table",
+  "x": 72,
+  "y": 184,
+  "w": 1136,
+  "h": 220,
+  "colWidths": [420, 358, 358],
+  "rowHeights": [60, 80, 80],
+  "font": "Pretendard",
+  "sizePt": 20,
+  "color": "#1A1A1A",
+  "padX": 20,
+  "header": { "fill": "#1B3A5C", "color": "#FFFFFF", "bold": true },
+  "bandFill": "#F3F4F6",
+  "rule": { "color": "#6B728040", "widthPt": 0.75, "where": "bottom" },
+  "rows": [
+    ["Item", "Before", "After"],
+    ["Visitors", "210", { "text": "268", "bold": true, "color": "#1B3A5C" }],
+    ["Loans", "145", "190"]
+  ]
+}
+```
+
+Becomes a native PowerPoint table. `rows` (required) holds up to 20 rows of up to 12 cells. A cell is a string, or an object with `text` (or full `paragraphs`) and its own run fields, `align`, `fill` and `valign`. `font`, `sizePt`, `color`, `bold`, `align`, `lineSpacingPct` and `valign` (`middle` by default) on the table are the defaults for every cell. `header` marks and styles the first row, `bandFill` tints every second body row, and `rule` draws a line under every row (`"where": "all"`, the default) or only under the last (`"bottom"`). `colWidths` and `rowHeights` are scaled to `w` and `h`; leave `w` or `h` out to use their sums, or the lists out for equal tracks. `padX` is the left and right cell padding in px (0 to 80, 12 by default). A row grows when its text needs more height. There are no merged cells. Up to 4 tables per page.
+
 ## Editable effects
 
 Each effect is optional. Keep the page within the canvas after rotation, and use effects that the chosen design calls for.

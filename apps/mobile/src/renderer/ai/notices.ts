@@ -5,6 +5,7 @@
  * know is shown as the connection error, and nothing ever moves to another
  * provider.
  */
+import type { AgentRunStop } from '@genoffice/agent-core'
 import type { MobileStreamErrorDetail } from '@genoffice/mobile-bridge/ai-bridge'
 
 export type AiNoticeKind =
@@ -23,6 +24,8 @@ export type AiNoticeKind =
   | 'auth'
   // the editor did not send the document because of hidden content (blocked.ts)
   | 'blocked-hidden'
+  // the app stopped the run by its own rule (the model went in circles): not the connection
+  | 'run-stopped'
 
 export interface AiNotice {
   readonly kind: AiNoticeKind
@@ -30,6 +33,8 @@ export interface AiNotice {
   readonly resetsAt?: number
   /** free-ai: why Solar Free stopped (a `FreePartnerStopCode`) */
   readonly freeCode?: string
+  /** run-stopped: which rule stopped it and whether the document had been changed */
+  readonly stop?: AgentRunStop
 }
 
 export function noticeForStreamError(detail: MobileStreamErrorDetail): AiNotice {

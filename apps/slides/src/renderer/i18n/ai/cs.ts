@@ -257,6 +257,8 @@ export const cs = {
   aiTplFontsTwo: 'Písma: nadpisy {title}, text {body}',
   aiTplFontsTemplate: 'Písma: ze zvolené šablony',
   aiTplFontsChange: 'Změnit',
+  aiTplDesc_research_talk:
+    'Bílé pozadí, tmavě modrá linka pod nadpisem a tučně modrá jen klíčová slova. Pro prezentaci výzkumu.',
   aiTplDesc_coral: 'Krémová a lososově oranžová na téměř černém pozadí, s obřími úzkými nadpisy.',
   aiTplDesc_blue_professional:
     'Krémové pozadí s výraznými kobaltově modrými akcenty. Čistý, moderní a věcný vzhled.',

@@ -8,15 +8,17 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react'
-import type { AgentMessage } from '@genoffice/agent-core'
+import type { AgentMessage, AgentRunStop } from '@genoffice/agent-core'
 import { FREE_SOLAR_NAME, SUBSCRIPTION_CHATGPT_USAGE_URL } from '@genoffice/ai-provider/browser'
 import { htmlLang, type Lang } from '@genoffice/i18n'
 import {
+  AI_RUN_STOP_LABELS,
   AiChangesCard,
   AiMark,
   AiQuestionCard,
   aiSubscriptionText,
   freeSolarStopText,
+  runStopNotice,
   type ActiveQuestionCardState,
   type QuestionCardSubmission,
 } from '@genoffice/ui'
@@ -91,6 +93,10 @@ export interface AiSheetPanelProps {
   readonly onChatgptReconsent: () => void
   readonly onChatgptReconnect: () => void
   readonly onRetryLast?: () => void
+  /** run-stopped: which rule stopped the run */
+  readonly noticeStop?: AgentRunStop | null
+  /** run-stopped after the document was changed: goes on from there */
+  readonly onContinueRun?: () => void
   /** The shared A2UI question card the AI is asking with (ask_questions), if any. */
   readonly questionCard?: ActiveQuestionCardState | null
   readonly onQuestionSubmit?: (answer: QuestionCardSubmission) => void
@@ -168,6 +174,8 @@ export function AiSheetPanel({
   recoveryNotice,
   noticeResetsAt,
   noticeFreeCode,
+  noticeStop,
+  onContinueRun,
   onSend,
   onStop,
   onOpenSettings,
@@ -246,6 +254,7 @@ export function AiSheetPanel({
       : chatgptStatus?.state === 'error'
         ? 'connection-error'
         : null)
+  const stopNotice = noticeStop ? runStopNotice(noticeStop, lang) : null
   const keyRoute = currentModel !== null && currentModel.provider !== 'chatgpt'
   const photoBlocked = photos.length > 0 && !photosAllowed
 
@@ -471,6 +480,36 @@ export function AiSheetPanel({
               {t('aiResend')}
             </Button>
           )}
+        </Notice>
+      )}
+
+      {effectiveRecovery === 'run-stopped' && stopNotice && (
+        <Notice
+          testId="ai-recovery-run-stopped"
+          title={stopNotice.reason}
+          text={[stopNotice.cause, stopNotice.next].filter(Boolean).join(' ')}
+        >
+          {stopNotice.canContinue
+            ? onContinueRun && (
+                <Button
+                  variant="secondary"
+                  data-testid="ai-notice-continue"
+                  disabled={streaming}
+                  onClick={onContinueRun}
+                >
+                  {(AI_RUN_STOP_LABELS[lang] ?? AI_RUN_STOP_LABELS.en).continueAction}
+                </Button>
+              )
+            : onRetryLast && (
+                <Button
+                  variant="secondary"
+                  data-testid="ai-notice-resend"
+                  disabled={streaming}
+                  onClick={onRetryLast}
+                >
+                  {t('aiResend')}
+                </Button>
+              )}
         </Notice>
       )}
 

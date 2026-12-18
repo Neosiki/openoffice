@@ -13,6 +13,7 @@ import { LEGACY_SLIDE_GALLERY } from './legacy-gallery'
 import { monochrome } from './monochrome'
 import { neoGridBold } from './neo-grid-bold'
 import { rawGrid } from './raw-grid'
+import { researchTalk } from './research-talk'
 import { signal } from './signal'
 import { studio } from './studio'
 import { vellum } from './vellum'
@@ -33,6 +34,7 @@ const ORIGINAL_SLIDE_TEMPLATES: readonly SlideTemplate[] = [
 ]
 
 export const SLIDE_TEMPLATES: readonly SlideTemplate[] = [
+  researchTalk,
   ...ORIGINAL_SLIDE_TEMPLATES.map((template) => ({
     ...template,
     ...LEGACY_SLIDE_GALLERY[template.id],
