@@ -51,7 +51,8 @@ export async function mergePdfInOrder(
 export async function extractPdfPages(bytes: Uint8Array, pages: number[]): Promise<Uint8Array> {
   const src = await PDFDocument.load(bytes, { updateMetadata: false })
   const out = await PDFDocument.create()
-  const valid = pages.filter((p) => p >= 0 && p < src.getPageCount())
+  // a repeated index is one page, as in extractPagesBytes
+  const valid = [...new Set(pages.filter((p) => p >= 0 && p < src.getPageCount()))]
   const copied = await out.copyPages(src, valid)
   for (const p of copied) out.addPage(p)
   return out.save({ useObjectStreams: false })
