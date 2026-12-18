@@ -109,12 +109,6 @@ fn backdate(path: &Path) {
         .unwrap();
 }
 
-fn postdate(path: &Path) {
-    let file = fs::OpenOptions::new().write(true).open(path).unwrap();
-    file.set_modified(SystemTime::now() + Duration::from_secs(3600))
-        .unwrap();
-}
-
 fn assert_err(err: MobileError, code: MobileErrorCode, key: &str) {
     assert_eq!(err.code, code, "{err}");
     assert_eq!(err.message_key, key, "{err}");
@@ -1010,11 +1004,17 @@ fn received_copies_from_earlier_runs_are_removed_at_start() {
     fs::create_dir_all(old.parent().unwrap()).unwrap();
     fs::create_dir_all(fresh.parent().unwrap()).unwrap();
     fs::write(&old, b"old").unwrap();
+    // shared by another app to start the app: copied just before the service is made
     fs::write(&fresh, b"new").unwrap();
     backdate(&old);
-    postdate(&fresh);
+    #[cfg(unix)]
+    fs::File::open(old.parent().unwrap())
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(3600))
+        .unwrap();
     let _again = e.restart();
     assert!(!old.exists());
+    #[cfg(unix)]
     assert!(
         !old.parent().unwrap().exists(),
         "empty batch folder removed"

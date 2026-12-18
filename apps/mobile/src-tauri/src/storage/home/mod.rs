@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 use stores::StoredFavorite;
 pub use tauri_plugin_ieum_mobile::fs::DeviceDocsAccess;
 use tauri_plugin_ieum_mobile::fs::{
@@ -510,6 +510,9 @@ enum Target {
     },
 }
 
+/// Received copies younger than this are kept at start: they may have started the app.
+const INCOMING_KEPT_AT_START: Duration = Duration::from_secs(5 * 60);
+
 pub struct HomeService {
     files: Arc<MobileFileService>,
     /// When this service (and so this app run) started; clearing skips files changed since.
@@ -539,10 +542,9 @@ impl HomeService {
             os_version: OnceLock::new(),
         };
         if let Some(dirs) = service.dirs() {
-            disk::clear_tree_older_than(
-                &dirs.cache_dir.join(INCOMING_RELATIVE_DIR),
-                service.started_at,
-            );
+            // What another app shared to start this run was copied before this service was made.
+            let cutoff = service.started_at - INCOMING_KEPT_AT_START;
+            disk::clear_tree_older_than(&dirs.cache_dir.join(INCOMING_RELATIVE_DIR), cutoff);
         }
         service.files.prune_received();
         Ok(service)
