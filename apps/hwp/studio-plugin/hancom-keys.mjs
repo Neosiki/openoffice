@@ -18,6 +18,7 @@
 
 import { openDocumentInfo } from './document-info.mjs'
 import { convertToHanja } from './hanja.mjs'
+import { leadsThroughHeaderFooter } from './header-footer-cells.mjs'
 import { autoFillBlock } from './table-auto-fill.mjs'
 import { isTableCellPosition } from './textbox-edit.mjs'
 import { WORKPANE_COMMAND_EVENT, MACRO_COMMAND_EVENT } from './workpane-menu.mjs'
@@ -366,6 +367,11 @@ function nestedTableNotice(where) {
       ? '표 안의 표나 글상자 안의 표에서는 아직 할 수 없습니다.'
       : 'This cannot be done in a table inside a table or a text box yet.'
   }
+  if (where === 'headerFooter') {
+    return koreanUi
+      ? '머리말이나 꼬리말의 표에서는 아직 할 수 없습니다. 칸 안의 글은 고칠 수 있습니다.'
+      : 'This cannot be done in a table in a header or footer yet. The text in its cells can be edited.'
+  }
   if (where === 'textBox') {
     return koreanUi
       ? '글상자 안의 표에서는 아직 할 수 없습니다.'
@@ -419,6 +425,27 @@ function sameTable(cellPath, target) {
   return !!target && depthOf(cellPath) === target.path.length && throughTable(cellPath, target.path)
 }
 
+/** Where the selected table, the cell block's or the caret's is, by the studio's own numbers. */
+function heldTable(ih) {
+  const cursor = ih?.cursor
+  if (!cursor) return null
+  if (cursor.isInTableObjectSelection?.()) {
+    const ref = cursor.getSelectedTableRef()
+    return { sec: ref?.sec, ppi: ref?.ppi, ci: ref?.ci, cellPath: ref?.cellPath }
+  }
+  if (cursor.isInCellSelectionMode?.()) {
+    const context = cursor.getCellTableContext()
+    return { sec: context?.sec, ppi: context?.ppi, ci: context?.ci, cellPath: context?.cellPath }
+  }
+  const pos = cursor.getPosition?.() ?? ih.getCursorPosition?.()
+  return {
+    sec: pos?.sectionIndex,
+    ppi: pos?.parentParaIndex,
+    ci: pos?.controlIndex,
+    cellPath: pos?.cellPath,
+  }
+}
+
 /**
  * The table inside a cell or a text box a table command would act on, chosen as nestedTableAt
  * chooses: `sec`/`ppi`/`ci` are the numbers the studio's commands name it by (the outermost
@@ -427,23 +454,7 @@ function sameTable(cellPath, target) {
 export function innerTableTarget(ih) {
   const where = nestedTableAt(ih)
   if (!where) return null
-  const cursor = ih.cursor
-  let at
-  if (cursor.isInTableObjectSelection?.()) {
-    const ref = cursor.getSelectedTableRef()
-    at = { sec: ref.sec, ppi: ref.ppi, ci: ref.ci, cellPath: ref.cellPath }
-  } else if (cursor.isInCellSelectionMode?.()) {
-    const context = cursor.getCellTableContext()
-    at = { sec: context.sec, ppi: context.ppi, ci: context.ci, cellPath: context.cellPath }
-  } else {
-    const pos = cursor.getPosition?.() ?? ih.getCursorPosition()
-    at = {
-      sec: pos.sectionIndex,
-      ppi: pos.parentParaIndex,
-      ci: pos.controlIndex,
-      cellPath: pos.cellPath,
-    }
-  }
+  const at = heldTable(ih)
   if (at.ppi === undefined || at.ci === undefined) return null
   return { sec: at.sec, ppi: at.ppi, ci: at.ci, path: tablePathOf(at.cellPath), where, told: false }
 }
@@ -782,6 +793,11 @@ export function nestedTableCommand(commandId, services) {
   if (!edit && !NESTED_TABLE_LATER_SET.has(commandId)) return null
   const ih = services?.getInputHandler?.()
   if (TABLE_OBJECT_ONLY.has(commandId) && !ih?.cursor?.isInTableObjectSelection?.()) return null
+  const held = heldTable(ih)
+  if (held && leadsThroughHeaderFooter(services.wasm, held)) {
+    tellUser(nestedTableNotice('headerFooter'))
+    return false
+  }
   const target = innerTableTarget(ih)
   if (!target) return null
   if (!edit) {
