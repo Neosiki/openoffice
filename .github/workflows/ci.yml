@@ -145,9 +145,6 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Typecheck
-        run: npm run typecheck
-
       - name: Regenerate test fixtures
         run: npm run fixtures
 
