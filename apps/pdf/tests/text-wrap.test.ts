@@ -48,6 +48,19 @@ describe('wrapText', () => {
     expect(lines.join('')).toBe('一二（三四五')
   })
 
+  it('still pulls the preceding unit down when the line ends in a space (Latin word + CJK punctuation)', () => {
+    // "abcde" (25pt) + " " (5pt) fits in 35pt, but adding "）" (10pt) overflows —
+    // the overflow is caused by a unit that follows a synthesized space, so the line
+    // accumulated so far ends in a space rather than a non-space character
+    const lines = wrapText('abcde ）', 35, 10, FAMILY)
+    expect(
+      lines.every(
+        (l) => !'，。、；：！？）】」』〉》〕…‥·—～ヽヾゝゞ々ー%％℃,.;:!?)]}"\'’”°'.includes(l[0]!),
+      ),
+    ).toBe(true)
+    expect(lines.join('')).toBe('abcde）')
+  })
+
   it('hard-breaks a single unit wider than the block', () => {
     const lines = wrapText('aaaaaaaaaaaaaaaaaaaaaaaa', 50, 10, FAMILY)
     expect(lines.length).toBeGreaterThan(1)

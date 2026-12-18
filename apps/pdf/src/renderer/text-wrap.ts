@@ -91,8 +91,12 @@ export function wrapText(
     if (u === ' ' && !line) continue
     if (line && w(line + u) > widthPt && u !== ' ') {
       if (NO_LINE_START.has(u)) {
-        // Pull the last unit down with the punctuation instead of starting a line with it
-        const m = /^(.*?)(\S)$/.exec(line)
+        // Pull the last unit down with the punctuation instead of starting a line with it.
+        // Trim trailing whitespace first: a line ending in a synthesized space unit (e.g.
+        // a Latin word before this unit) has no non-space char at its literal end, so the
+        // un-trimmed regex would fail to match and silently skip the kinsoku pull-down,
+        // letting this unit start the next line anyway.
+        const m = /^(.*?)(\S)$/.exec(line.trimEnd())
         if (m && m[1]!.trim()) {
           line = m[1]!
           push()
