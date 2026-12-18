@@ -310,7 +310,7 @@ export const nl = {
   freeSolarDataWithdrawn:
     'Vanaf nu wordt niets meer opgeslagen. De opgeslagen oorspronkelijke gegevens worden over 5 dagen verwijderd.',
   freeSolarMinAge:
-    'Solar Free is alleen voor mensen van 14 jaar en ouder. Onder de 14 jaar is toestemming van een wettelijke vertegenwoordiger nodig. De app kan die niet ontvangen, dus gebruik is dan niet mogelijk.',
+    'Solar Free is alleen voor mensen van 14 jaar en ouder. Onder de 14 jaar is toestemming van een wettelijke vertegenwoordiger nodig.',
   freeSolarTermsName: 'de gebruiksvoorwaarden van Upstage',
   freeSolarTermsPress: 'Door op [{button}] te drukken, ga je akkoord met {terms}.',
   // every language but Korean carries the English text until then

@@ -286,7 +286,7 @@ export const ko = {
   freeSolarDataAgreedOn: '{date}에 동의함',
   freeSolarDataWithdrawn: '지금부터 저장하지 않습니다. 저장된 원본 데이터는 5일 뒤 지웁니다.',
   freeSolarMinAge:
-    'Solar Free는 만 14세 이상만 쓸 수 있습니다. 만 14세 미만은 법정대리인의 동의가 필요한데, 앱에서 동의를 받을 수 없어 쓸 수 없습니다.',
+    'Solar Free는 만 14세 이상만 쓸 수 있습니다. 만 14세 미만은 법정대리인의 동의가 필요합니다.',
   freeSolarTermsName: '업스테이지 이용약관',
   freeSolarTermsPress: '[{button}] 단추를 누르면 {terms}에 동의하는 것으로 봅니다.',
 } satisfies Record<keyof typeof zh, string>

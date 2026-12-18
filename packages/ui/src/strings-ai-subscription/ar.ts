@@ -287,7 +287,7 @@ export const ar = {
   freeSolarDataAgreedOn: 'تمت الموافقة في {date}',
   freeSolarDataWithdrawn: 'من الآن لا يُحفظ شيء. ستُحذف البيانات الأصلية المحفوظة خلال 5 أيام.',
   freeSolarMinAge:
-    'Solar Free مخصّص فقط لمن أتمّوا 14 عامًا فأكثر. يحتاج من هم دون 14 عامًا إلى موافقة الوليّ القانوني، ولا يستطيع التطبيق استلام هذه الموافقة، لذلك لا يمكنهم استخدامه.',
+    'Solar Free مخصّص فقط لمن أتمّوا 14 عامًا فأكثر. يحتاج من هم دون 14 عامًا إلى موافقة الوليّ القانوني.',
   freeSolarTermsName: 'شروط خدمة Upstage',
   freeSolarTermsPress: 'بالضغط على [{button}] تُعدّ موافقًا على {terms}.',
   // every language but Korean carries the English text until then

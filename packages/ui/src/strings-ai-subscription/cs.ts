@@ -297,7 +297,7 @@ export const cs = {
   freeSolarDataAgreedOn: 'Souhlas udělen {date}',
   freeSolarDataWithdrawn: 'Od teď se nic neukládá. Uložená původní data se smažou za 5 dní.',
   freeSolarMinAge:
-    'Solar Free je jen pro osoby od 14 let. Mladší by potřebovali souhlas zákonného zástupce, který aplikace nemůže přijmout, proto ho používat nemohou.',
+    'Solar Free je jen pro osoby od 14 let. Osoby mladší 14 let potřebují souhlas zákonného zástupce.',
   freeSolarTermsName: 'podmínkami služby Upstage',
   freeSolarTermsPress: 'Stisknutím [{button}] souhlasíte s {terms}.',
   // every language but Korean carries the English text until then

@@ -297,7 +297,7 @@ export const tr = {
   freeSolarDataWithdrawn:
     'Bundan sonra hiçbir şey saklanmaz. Saklanan özgün veriler 5 gün sonra silinir.',
   freeSolarMinAge:
-    'Solar Free yalnızca 14 yaş ve üzeri içindir. 14 yaşından küçükler için yasal temsilcinin onayı gerekir; uygulama bu onayı alamadığından 14 yaşından küçükler kullanamaz.',
+    'Solar Free yalnızca 14 yaş ve üzeri içindir. 14 yaşından küçükler için yasal temsilcinin onayı gerekir.',
   freeSolarTermsName: 'Upstage Hizmet Koşulları',
   freeSolarTermsPress: '[{button}] düğmesine basarak {terms}nı kabul etmiş sayılırsınız.',
   // every language but Korean carries the English text until then

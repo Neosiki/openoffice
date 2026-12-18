@@ -300,7 +300,7 @@ export const ja = {
   freeSolarDataAgreedOn: '{date}に同意済み',
   freeSolarDataWithdrawn: '今後は保存しません。保存された元のデータは5日後に削除します。',
   freeSolarMinAge:
-    'Solar Free を使えるのは満 14 歳以上の方だけです。満 14 歳未満の利用には法定代理人の同意が必要ですが、アプリでは同意を受け取れないため、利用できません。',
+    'Solar Free を使えるのは満 14 歳以上の方だけです。満 14 歳未満の利用には法定代理人の同意が必要です。',
   freeSolarTermsName: 'Upstage 利用規約',
   freeSolarTermsPress: '[{button}] を押すと、{terms}に同意したものとみなします。',
   // every language but Korean carries the English text until then

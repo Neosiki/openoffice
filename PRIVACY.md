@@ -125,8 +125,8 @@ it is on and chosen as the AI. No other connection switches to it by itself.
   two optional consents above its start button, and says that pressing that
   button accepts Upstage's Terms of Service
   (<https://www.upstage.ai/terms-of-service>). It also says that Solar Free is only
-  for people aged 14 or over. Use under 14 needs the consent of a legal guardian, which the app has no
-  way to receive, so anyone under 14 cannot use it. The app shows this and does not ask for your age.
+  for people aged 14 or over. Use under 14 needs the consent of a legal
+  guardian. The app shows this and does not ask for your age.
 - **Collected automatically by Upstage (a notice, not a consent):** connection
   information (IP), the app install token, and service usage records, for
   Solar Free authentication, managing the usage limit and preventing misuse,

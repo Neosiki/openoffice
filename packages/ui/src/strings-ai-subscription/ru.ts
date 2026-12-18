@@ -303,7 +303,7 @@ export const ru = {
   freeSolarDataWithdrawn:
     'С этого момента ничего не сохраняется. Сохранённые исходные данные будут удалены через 5 дней.',
   freeSolarMinAge:
-    'Solar Free доступен только лицам от 14 лет. До 14 лет требуется согласие законного представителя, но приложение не может его получить, поэтому пользоваться нельзя.',
+    'Solar Free доступен только лицам от 14 лет. До 14 лет требуется согласие законного представителя.',
   freeSolarTermsName: 'условия использования Upstage',
   freeSolarTermsPress: 'Нажимая [{button}], вы принимаете {terms}.',
   // every language but Korean carries the English text until then

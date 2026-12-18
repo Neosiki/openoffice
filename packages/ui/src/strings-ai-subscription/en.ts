@@ -294,7 +294,7 @@ export const en = {
   freeSolarDataWithdrawn:
     'From now on nothing is stored. The stored original data will be deleted in 5 days.',
   freeSolarMinAge:
-    'Solar Free is only for people aged 14 or over. Use under 14 needs the consent of a legal guardian, which the app has no way to receive, so anyone under 14 cannot use it.',
+    'Solar Free is only for people aged 14 or over. Use under 14 needs the consent of a legal guardian.',
   freeSolarTermsName: "Upstage's Terms of Service",
   freeSolarTermsPress: 'By pressing [{button}], you agree to {terms}.',
   // every language but Korean carries the English text until then

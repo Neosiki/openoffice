@@ -294,7 +294,7 @@ export const id = {
   freeSolarDataWithdrawn:
     'Mulai sekarang tidak ada yang disimpan. Data asli yang tersimpan akan dihapus dalam 5 hari.',
   freeSolarMinAge:
-    'Solar Free hanya untuk usia 14 tahun ke atas. Usia di bawah 14 tahun memerlukan persetujuan wali yang sah, tetapi aplikasi tidak dapat menerimanya, jadi tidak dapat digunakan.',
+    'Solar Free hanya untuk usia 14 tahun ke atas. Usia di bawah 14 tahun memerlukan persetujuan wali yang sah.',
   freeSolarTermsName: 'Ketentuan Layanan Upstage',
   freeSolarTermsPress: 'Dengan menekan [{button}], Anda menyetujui {terms}.',
   // every language but Korean carries the English text until then
