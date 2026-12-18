@@ -205,6 +205,7 @@ export function FreeSolarConsent({
       <label className="ai-sub-check">
         <input
           type="checkbox"
+          aria-label={t(label)}
           checked={consent[which]}
           disabled={off}
           onChange={(e) => save({ ...consent, [which]: e.target.checked })}
@@ -227,6 +228,7 @@ export function FreeSolarConsent({
       <label className="ai-sub-check" data-consent="all">
         <input
           type="checkbox"
+          aria-label={t('freeSolarDataAll')}
           checked={both}
           disabled={off}
           onChange={(e) => save({ personal: e.target.checked, use: e.target.checked })}

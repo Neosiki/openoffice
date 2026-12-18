@@ -83,6 +83,8 @@ export const ms = {
     'Pembantu AI, dimatikan pada mulanya, yang berfungsi dengan kunci API atau sambungan percuma.',
   homeHelpNew010Mobile:
     'Berkongsi dan menerima fail, paparan bacaan untuk HWP, panduan selamat datang, pengurusan storan, dan memastikan skrin kekal hidup semasa membaca.',
+  homeHelpNew105SolarFree:
+    'Solar Free: AI percuma sehingga 100 perbualan sehari, tanpa log masuk atau kunci API. Hidupkan AI, kemudian mulakan di bahagian AI dalam Tetapan atau di panel AI dokumen.',
   homeHelpNew105Word:
     'Word: perubahan yang belum disimpan kini kelihatan pada halaman selepas anda keluar daripada mod suntingan.',
   homeHelpNew105Epub:

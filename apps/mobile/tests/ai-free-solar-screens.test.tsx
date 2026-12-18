@@ -232,6 +232,15 @@ describe('the settings card', () => {
     // the phone has no Drive connection, so it makes no promise about Drive
     expect(sheet.textContent).not.toContain(aiSubscriptionText('ko', 'freeSolarDataNoDrive'))
     expect(boxes()).toEqual([false, false, false])
+    // a new Android WebView gives screen readers no wrapped label text: each box names itself
+    const names = [...sheet.querySelectorAll('input[type="checkbox"]')].map((box) =>
+      box.getAttribute('aria-label'),
+    )
+    expect(names).toEqual(
+      (['freeSolarDataAll', 'freeSolarDataUse', 'freeSolarDataPersonal'] as const).map((key) =>
+        aiSubscriptionText('ko', key),
+      ),
+    )
     expect(rust.starts).toHaveLength(0)
 
     await click(byTestId('free-solar-start'))

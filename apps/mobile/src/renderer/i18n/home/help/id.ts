@@ -81,6 +81,8 @@ export const id = {
     'Asisten AI, mati pada awalnya, yang bekerja dengan kunci API atau koneksi gratis.',
   homeHelpNew010Mobile:
     'Berbagi dan menerima file, tampilan baca untuk HWP, panduan awal, pengelolaan penyimpanan, dan layar tetap menyala saat membaca.',
+  homeHelpNew105SolarFree:
+    'Solar Free: AI gratis hingga 100 percakapan sehari, tanpa login atau kunci API. Nyalakan AI, lalu mulai di bagian AI pada Pengaturan atau di panel AI dokumen.',
   homeHelpNew105Word:
     'Word: perubahan yang belum disimpan kini tetap terlihat di halaman setelah Anda keluar dari mode edit.',
   homeHelpNew105Epub:

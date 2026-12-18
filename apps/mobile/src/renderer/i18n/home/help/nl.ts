@@ -82,6 +82,8 @@ export const nl = {
     'Een AI-assistent, eerst uitgeschakeld, die werkt met een API-sleutel of een gratis verbinding.',
   homeHelpNew010Mobile:
     'Bestanden delen en ontvangen, leesweergave voor HWP, een welkomstrondleiding, opslagbeheer en het scherm aan laten tijdens het lezen.',
+  homeHelpNew105SolarFree:
+    'Solar Free: een gratis AI met maximaal 100 gesprekken per dag, zonder aanmelden of API-sleutel. Zet AI aan en start hem bij AI in de instellingen of in het AI-paneel van een document.',
   homeHelpNew105Word:
     'Word: wijzigingen die nog niet zijn opgeslagen, zijn nu ook na het bewerken op de pagina’s te zien.',
   homeHelpNew105Epub:

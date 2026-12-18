@@ -83,6 +83,8 @@ export const pt = {
     'Um assistente de IA, desligado no início, que funciona com uma chave de API ou uma conexão gratuita.',
   homeHelpNew010Mobile:
     'Compartilhar e receber arquivos, modo de leitura para HWP, guia de boas-vindas, gerenciamento de armazenamento e tela ligada durante a leitura.',
+  homeHelpNew105SolarFree:
+    'Solar Free: uma IA grátis com até 100 conversas por dia, sem login nem chave de API. Ative a IA e comece na seção de IA das configurações ou no painel de IA de um documento.',
   homeHelpNew105Word:
     'Word: as alterações ainda não salvas agora aparecem nas páginas depois de sair da edição.',
   homeHelpNew105Epub:

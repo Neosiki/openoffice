@@ -45,6 +45,7 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
   {
     version: '1.0.5',
     itemKeys: [
+      'homeHelpNew105SolarFree',
       'homeHelpNew105Word',
       'homeHelpNew105Epub',
       'homeHelpNew105Landscape',

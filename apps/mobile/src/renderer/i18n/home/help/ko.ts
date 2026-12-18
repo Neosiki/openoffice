@@ -72,6 +72,8 @@ export const ko = {
   homeHelpNew010Ai: 'AI 도우미(처음에는 꺼짐): API 키나 무료 연결로 써요.',
   homeHelpNew010Mobile:
     '공유와 받기, 한글 읽기 화면, 처음 안내, 저장 공간 관리, 읽는 동안 화면 꺼짐 막기',
+  homeHelpNew105SolarFree:
+    '로그인이나 API 키 없이 하루 100번까지 대화할 수 있는 무료 AI, Solar Free가 생겼어요. AI를 켠 뒤 설정의 AI 연결이나 문서의 AI 창에서 시작해요.',
   homeHelpNew105Word: '워드: 저장하기 전에 보기 모드로 돌아가도 고친 내용이 쪽 화면에 보여요.',
   homeHelpNew105Epub:
     '전자책: 어두운 바탕에서도 쪽 번호와 화살표가 잘 보이고, 찾은 낱말이 강조돼요.',
