@@ -37,6 +37,7 @@ import {
   type BlankPagesPdfium,
   type CreateQpdf,
   type InspectResult,
+  type FlattenPdfium,
   type PdfTextPdfium,
   type PdfToolId,
   type PdfToolOptions,
@@ -49,7 +50,7 @@ import { isOutOfMemory } from './protocol'
 import type { ToolFile, ToolResultFile, ToolRunOutcome } from './types'
 
 /** The PDFium calls the tools use: text, blank pages, repair and the password check */
-export type EnginePdfium = BlankPagesPdfium & RepairPdfium & PdfTextPdfium
+export type EnginePdfium = BlankPagesPdfium & RepairPdfium & PdfTextPdfium & FlattenPdfium
 
 /** qpdf's module factory and where its wasm is (a bundled asset URL, or a path in Node) */
 export interface QpdfKit {

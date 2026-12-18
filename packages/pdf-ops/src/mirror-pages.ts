@@ -14,6 +14,7 @@
  * changes one, that test fails and the copy here is changed to match.
  */
 import { PDFBool, PDFDocument, PDFName, degrees, rgb } from 'pdf-lib'
+import { flattenAnnotsWith, type FlattenPdfium } from './annot-flatten'
 import { readPdfTextWith, type PdfTextPdfium } from './mirror-text'
 import type { PageEngine } from './tools'
 
@@ -295,9 +296,11 @@ export async function splitPdfPages(bytes: Uint8Array, perPage: 2 | 4 | 9): Prom
 
 /**
  * A page engine made of the mirrors, for the phone. PDFium is loaded by the
- * caller and only when text is read.
+ * caller and only when text is read or annotations are drawn in.
  */
-export function mirrorPageEngine(loadPdfium: () => Promise<PdfTextPdfium>): PageEngine {
+export function mirrorPageEngine(
+  loadPdfium: () => Promise<PdfTextPdfium & FlattenPdfium>,
+): PageEngine {
   return {
     mergePdfBytes: (first, others) => mergePdfInOrder([first, ...others]),
     extractPagesBytes: extractPdfPages,
@@ -307,5 +310,6 @@ export function mirrorPageEngine(loadPdfium: () => Promise<PdfTextPdfium>): Page
     mergePagesBytes: mergePagesPdf,
     setPageSizeBytes: setPdfPageSize,
     splitPagesBytes: splitPdfPages,
+    flattenAnnotsBytes: async (bytes) => flattenAnnotsWith(await loadPdfium(), bytes),
   }
 }
