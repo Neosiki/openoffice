@@ -177,6 +177,8 @@ export const en = {
     'When this is off, paid models can be used too and are billed to your OpenRouter account.',
   settingsOpenRouterMovedToFree: 'Switched to a free model ({model}).',
   settingsByokSection: 'Connect with your API key',
+  settingsMoreProviders: 'Show more providers ({count})',
+  settingsFewerProviders: 'Show fewer',
   settingsApiKeyPlaceholder: 'Paste API key',
   settingsValidateAndSave: 'Validate & Save',
   settingsKeyConnected: 'Connected (sealed in device keystore)',

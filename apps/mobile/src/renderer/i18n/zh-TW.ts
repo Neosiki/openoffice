@@ -170,6 +170,8 @@ export const zhTW = {
   settingsOpenRouterFreeOnlyHint: '關閉後也可以使用付費模型，費用將計入您的 OpenRouter 帳戶。',
   settingsOpenRouterMovedToFree: '已切換到免費模型（{model}）。',
   settingsByokSection: '用自己的 API 金鑰連線',
+  settingsMoreProviders: '顯示更多供應商（{count}）',
+  settingsFewerProviders: '收合',
   settingsApiKeyPlaceholder: '貼上 API 金鑰',
   settingsValidateAndSave: '驗證並儲存',
   settingsKeyConnected: '已連線（安全封存於裝置）',

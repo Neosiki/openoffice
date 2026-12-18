@@ -172,6 +172,8 @@ export const th = {
     'เมื่อปิด จะใช้โมเดลแบบเสียเงินได้ด้วย และเรียกเก็บเงินจากบัญชี OpenRouter ของคุณ',
   settingsOpenRouterMovedToFree: 'เปลี่ยนเป็นโมเดลฟรีแล้ว ({model})',
   settingsByokSection: 'เชื่อมต่อด้วยคีย์ API ของคุณ',
+  settingsMoreProviders: 'แสดงผู้ให้บริการเพิ่มเติม ({count})',
+  settingsFewerProviders: 'แสดงน้อยลง',
   settingsApiKeyPlaceholder: 'วางคีย์ API',
   settingsValidateAndSave: 'ตรวจสอบและบันทึก',
   settingsKeyConnected: 'เชื่อมต่อแล้ว (เก็บแบบเข้ารหัสในอุปกรณ์)',

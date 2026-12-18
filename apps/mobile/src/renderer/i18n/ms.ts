@@ -173,6 +173,8 @@ export const ms = {
     'Jika dimatikan, model berbayar juga boleh digunakan dan caj dikenakan pada akaun OpenRouter anda.',
   settingsOpenRouterMovedToFree: 'Ditukar kepada model percuma ({model}).',
   settingsByokSection: 'Sambung dengan kunci API anda',
+  settingsMoreProviders: 'Tunjukkan penyedia lain ({count})',
+  settingsFewerProviders: 'Tunjukkan kurang',
   settingsApiKeyPlaceholder: 'Tampal kunci API',
   settingsValidateAndSave: 'Sahkan & Simpan',
   settingsKeyConnected: 'Disambungkan (disulitkan pada peranti)',

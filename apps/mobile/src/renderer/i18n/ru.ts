@@ -172,6 +172,8 @@ export const ru = {
     'Если выключить, будут доступны и платные модели; плата спишется с вашего аккаунта OpenRouter.',
   settingsOpenRouterMovedToFree: 'Выбрана бесплатная модель ({model}).',
   settingsByokSection: 'Подключить со своим API-ключом',
+  settingsMoreProviders: 'Показать других провайдеров ({count})',
+  settingsFewerProviders: 'Свернуть',
   settingsApiKeyPlaceholder: 'Вставьте API-ключ',
   settingsValidateAndSave: 'Проверить и сохранить',
   settingsKeyConnected: 'Подключено (защищено в хранилище устройства)',

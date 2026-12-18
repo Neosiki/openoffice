@@ -173,6 +173,8 @@ export const vi = {
     'Khi tắt, có thể dùng cả mô hình trả phí và phí được tính vào tài khoản OpenRouter của bạn.',
   settingsOpenRouterMovedToFree: 'Đã chuyển sang mô hình miễn phí ({model}).',
   settingsByokSection: 'Kết nối bằng khóa API của bạn',
+  settingsMoreProviders: 'Hiện thêm nhà cung cấp ({count})',
+  settingsFewerProviders: 'Thu gọn',
   settingsApiKeyPlaceholder: 'Dán khóa API',
   settingsValidateAndSave: 'Kiểm tra & Lưu',
   settingsKeyConnected: 'Đã kết nối (mã hóa trên thiết bị)',

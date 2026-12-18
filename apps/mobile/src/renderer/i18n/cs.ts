@@ -172,6 +172,8 @@ export const cs = {
     'Po vypnutí lze používat i placené modely, které se účtují na váš účet OpenRouter.',
   settingsOpenRouterMovedToFree: 'Přepnuto na bezplatný model ({model}).',
   settingsByokSection: 'Připojit vlastním klíčem API',
+  settingsMoreProviders: 'Zobrazit další poskytovatele ({count})',
+  settingsFewerProviders: 'Zobrazit méně',
   settingsApiKeyPlaceholder: 'Vložit API klíč',
   settingsValidateAndSave: 'Ověřit a uložit',
   settingsKeyConnected: 'Připojeno (zabezpečeno v zařízení)',

@@ -172,6 +172,8 @@ export const ko = {
   settingsOpenRouterFreeOnlyHint: '끄면 유료 모델도 쓸 수 있고, OpenRouter 계정에 요금이 나갑니다.',
   settingsOpenRouterMovedToFree: '무료 모델({model})로 바꿨습니다.',
   settingsByokSection: '내 API 키로 연결',
+  settingsMoreProviders: '다른 제공자 더 보기 ({count})',
+  settingsFewerProviders: '접기',
   settingsApiKeyPlaceholder: 'API 키 붙여넣기',
   settingsValidateAndSave: '확인 및 저장',
   settingsKeyConnected: '연결됨 (기기 보안 저장소에 보관)',

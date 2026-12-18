@@ -176,6 +176,8 @@ export const hi = {
     'इसे बंद करने पर सशुल्क मॉडल भी इस्तेमाल हो सकते हैं और शुल्क आपके OpenRouter खाते से लिया जाएगा।',
   settingsOpenRouterMovedToFree: 'मुफ़्त मॉडल ({model}) पर बदल दिया गया।',
   settingsByokSection: 'अपनी API कुंजी से जोड़ें',
+  settingsMoreProviders: 'और प्रदाता दिखाएँ ({count})',
+  settingsFewerProviders: 'कम दिखाएँ',
   settingsApiKeyPlaceholder: 'API कुंजी पेस्ट करें',
   settingsValidateAndSave: 'सत्यापित करें और सहेजें',
   settingsKeyConnected: 'कनेक्टेड (डिवाइस में एन्क्रिप्टेड)',

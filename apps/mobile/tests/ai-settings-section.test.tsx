@@ -299,22 +299,26 @@ describe('the device key store out of reach', () => {
   })
 })
 
+const moreRow = () => byTestId<HTMLButtonElement>('settings-more-providers')!
+const rowNames = () =>
+  Array.from(
+    byTestId('settings-byok-section')!.querySelectorAll('.mobile-accordion-title'),
+    (el) => el.textContent,
+  )
+
 describe('desktop API-key providers', () => {
   it('lists the desktop providers in settings and matches the native relay destinations', async () => {
     await mountBare()
     const desktop = AI_PROVIDERS.filter(
       ({ id }) => id !== 'custom' && getProviderAdapter(id).capabilities.auth === 'api-key',
     )
-    const section = byTestId('settings-byok-section')!
-    expect(
-      Array.from(section.querySelectorAll('.mobile-accordion-title'), (el) => el.textContent),
-    ).toEqual([
-      // a key of the person's own, all in one list: OpenRouter, then Gemini, then PC's order
-      'OpenRouter',
-      desktop.find(({ id }) => id === 'gemini')!.label,
-      ...desktop
-        .filter(({ id }) => id !== 'openrouter' && id !== 'gemini')
-        .map(({ label }) => label),
+    await click(moreRow())
+    const front = ['openrouter', 'gemini', 'anthropic', 'openai']
+    expect(rowNames()).toEqual([
+      // a key of the person's own, all in one list: the four first ones, then PC's order
+      ...front.map((first) => desktop.find(({ id }) => id === first)!.label),
+      ko.settingsFewerProviders,
+      ...desktop.filter(({ id }) => !front.includes(id)).map(({ label }) => label),
     ])
 
     const nativeSettings = readFileSync(
@@ -372,6 +376,7 @@ describe('desktop API-key providers', () => {
       validatedModels: ['text-embedding-3-small', 'gpt-6-luna', 'kimi-k3'],
     })
     await mountSettings(fake)
+    await click(moreRow())
     const section = byTestId('settings-byok-section')!
     const trigger = [...section.querySelectorAll('button')].find(
       (button) => button.textContent === 'OpenCode Go',
@@ -397,6 +402,70 @@ describe('desktop API-key providers', () => {
 
     await click(row.querySelector('.mobile-row-actions button'))
     expect(fake.snapshot.selectedProvider).toBe('opencode-go')
+  })
+})
+
+describe('the folded part of the provider list', () => {
+  const FIRST = ['OpenRouter', 'Gemini', 'Claude', 'OpenAI']
+  const SERVER = aiKo.aiModelCustomServer
+  const total = AI_PROVIDERS.filter(
+    ({ id }) => id !== 'custom' && getProviderAdapter(id).capabilities.auth === 'api-key',
+  ).length
+  const more = (count: number) => ko.settingsMoreProviders.replace('{count}', String(count))
+  const keyFor = (provider: string, selected = 'auto'): MobileAiSettingsSnapshot => ({
+    ...EMPTY_SNAPSHOT,
+    selectedProvider: selected,
+    configuredProviders: { [provider]: { hasKey: true, models: [] } },
+  })
+
+  it('starts folded, with four providers, the own server and one row for the rest', async () => {
+    await mountSettings(makeSettingsFake())
+    expect(rowNames()).toEqual([...FIRST, SERVER, more(total - 4)])
+    expect(moreRow().getAttribute('aria-expanded')).toBe('false')
+    await click(moreRow())
+    expect(moreRow().getAttribute('aria-expanded')).toBe('true')
+    expect(moreRow().textContent).toBe(ko.settingsFewerProviders)
+    expect(rowNames()).toHaveLength(total + 2)
+    await click(moreRow())
+    expect(rowNames()).toEqual([...FIRST, SERVER, more(total - 4)])
+  })
+
+  it('never folds away a provider with a key or the one in use', async () => {
+    const fake = makeSettingsFake({ snapshot: keyFor('mistral', 'xai') })
+    await mountSettings(fake)
+    expect(rowNames()).toEqual([...FIRST, 'Grok', 'Mistral', SERVER, more(total - 6)])
+    expect(commandsNamed(fake, 'mobile_set_ai_settings')).toEqual([])
+  })
+
+  it('moves no row when a key is saved in the open list, and keeps it shown once folded', async () => {
+    const fake = makeSettingsFake({ validatedModels: ['deepseek-chat'] })
+    await mountSettings(fake)
+    await click(moreRow())
+    const before = rowNames()
+    const row = [...document.querySelectorAll('.mobile-accordion-item')].find(
+      (item) => item.querySelector('.mobile-accordion-title')?.textContent === 'DeepSeek',
+    )!
+    await click(row.querySelector('.mobile-accordion-trigger'))
+    await typeInto(row.querySelector('input[type="password"]'), 'test-key')
+    await click(row.querySelector('.mobile-key-form button'))
+    expect(fake.snapshot.configuredProviders.deepseek?.hasKey).toBe(true)
+    expect(rowNames()).toEqual(before)
+    expect(row.isConnected).toBe(true)
+    await click(moreRow())
+    expect(rowNames()).toEqual([...FIRST, 'DeepSeek', SERVER, more(total - 5)])
+  })
+
+  it('keeps a row in its place after its key is removed', async () => {
+    const fake = makeSettingsFake({ snapshot: keyFor('mistral') })
+    await mountSettings(fake)
+    const before = rowNames()
+    const row = [...document.querySelectorAll('.mobile-accordion-item')].find(
+      (item) => item.querySelector('.mobile-accordion-title')?.textContent === 'Mistral',
+    )!
+    await click(row.querySelector('.mobile-accordion-trigger'))
+    await click(row.querySelector('.mobile-btn-danger-text'))
+    expect(fake.snapshot.configuredProviders.mistral?.hasKey).toBeFalsy()
+    expect(rowNames()).toEqual(before)
   })
 })
 

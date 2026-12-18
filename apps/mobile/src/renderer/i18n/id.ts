@@ -175,6 +175,8 @@ export const id = {
     'Jika dimatikan, model berbayar juga bisa dipakai dan biayanya ditagihkan ke akun OpenRouter Anda.',
   settingsOpenRouterMovedToFree: 'Beralih ke model gratis ({model}).',
   settingsByokSection: 'Hubungkan dengan kunci API Anda',
+  settingsMoreProviders: 'Tampilkan penyedia lain ({count})',
+  settingsFewerProviders: 'Tampilkan lebih sedikit',
   settingsApiKeyPlaceholder: 'Tempel kunci API',
   settingsValidateAndSave: 'Validasi & Simpan',
   settingsKeyConnected: 'Terhubung (terenkripsi di perangkat)',

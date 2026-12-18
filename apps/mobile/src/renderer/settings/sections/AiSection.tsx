@@ -36,8 +36,11 @@ import { useMobileLocale } from '../../i18n'
 import { IconChevronDown, IconChevronRight } from '../../components/MobileIcons'
 import './AiSection.css'
 
-/** OpenRouter and Gemini first (their keys can be had without paying), then PC's order */
-const FIRST_PROVIDERS: readonly string[] = ['openrouter', 'gemini']
+/**
+ * Always shown: OpenRouter and Gemini first (their keys can be had without
+ * paying). The others, in PC's order, are folded until the person opens them.
+ */
+const FIRST_PROVIDERS: readonly string[] = ['openrouter', 'gemini', 'anthropic', 'openai']
 const KEY_PROVIDERS = AI_PROVIDERS.filter(
   ({ id }) => id !== 'custom' && getProviderAdapter(id).capabilities.auth === 'api-key',
 )
@@ -168,6 +171,21 @@ export function AiSection({
   const [keyError, setKeyError] = useState<string | null>(null)
   // a new OpenRouter key reaches free models only, unless the person turns that off
   const [freeOnlyDraft, setFreeOnlyDraft] = useState(true)
+  const [moreOpen, setMoreOpen] = useState(false)
+
+  // A provider with a key, or the one in use, is never folded away. Rows take
+  // their place only while the list is folded and keep it until the screen is
+  // opened again, so saving or removing a key moves no row under the finger.
+  const [upFront, setUpFront] = useState<readonly string[]>(FIRST_PROVIDERS)
+  const missing = BYOK_PROVIDERS.filter(
+    ({ id }) =>
+      !upFront.includes(id) &&
+      (aiSettings.configuredProviders[id]?.hasKey || aiSettings.selectedProvider === id),
+  )
+  if (!moreOpen && missing.length > 0) {
+    setUpFront([...upFront, ...missing.map(({ id }) => id)])
+  }
+  const folded = BYOK_PROVIDERS.filter(({ id }) => !upFront.includes(id))
 
   const setDraft = (slot: string, value: string) => {
     setKeyDrafts((prev) => ({ ...prev, [slot]: value }))
@@ -294,6 +312,15 @@ export function AiSection({
     )
   }
 
+  const renderKeyProvider = ({ id, label }: (typeof BYOK_PROVIDERS)[number]) =>
+    renderProviderAccordion({
+      slot: `byok-${id}`,
+      providerId: id,
+      label,
+      connected: Boolean(aiSettings.configuredProviders[id]?.hasKey),
+      ...(id === 'openrouter' ? { freeOnly: freeOnlyDraft } : {}),
+    })
+
   if (!prefs.aiEnabled) return null
 
   // the key store did not answer: key presence and the ChatGPT sign-in are unknown, not missing
@@ -400,15 +427,7 @@ export function AiSection({
       <div className="mobile-card" data-testid="settings-byok-section">
         <h3 className="mobile-card-subtitle">{t('settingsByokSection')}</h3>
         <div className="mobile-accordion-group">
-          {BYOK_PROVIDERS.map(({ id, label }) =>
-            renderProviderAccordion({
-              slot: `byok-${id}`,
-              providerId: id,
-              label,
-              connected: Boolean(aiSettings.configuredProviders[id]?.hasKey),
-              ...(id === 'openrouter' ? { freeOnly: freeOnlyDraft } : {}),
-            }),
-          )}
+          {BYOK_PROVIDERS.filter(({ id }) => upFront.includes(id)).map(renderKeyProvider)}
           {aiSlot?.client && (
             <CustomServerRow
               client={aiSlot.client}
@@ -420,6 +439,29 @@ export function AiSection({
               onToggle={() => toggleSlot('custom')}
             />
           )}
+          {folded.length > 0 && (
+            <div className="mobile-accordion-item">
+              <button
+                type="button"
+                className="mobile-accordion-trigger ai-set-provider"
+                onClick={() => setMoreOpen((open) => !open)}
+                aria-expanded={moreOpen}
+                data-testid="settings-more-providers"
+              >
+                <span className="mobile-accordion-title">
+                  {moreOpen
+                    ? t('settingsFewerProviders')
+                    : t('settingsMoreProviders', { count: folded.length })}
+                </span>
+                {moreOpen ? (
+                  <IconChevronDown size={iconPx('m')} className="mobile-chevron" />
+                ) : (
+                  <IconChevronRight size={iconPx('m')} className="mobile-chevron" />
+                )}
+              </button>
+            </div>
+          )}
+          {moreOpen && folded.map(renderKeyProvider)}
         </div>
       </div>
 

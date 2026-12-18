@@ -171,6 +171,8 @@ export const ar = {
     'عند الإيقاف يمكن استخدام النماذج المدفوعة أيضًا، وتُحتسب رسومها على حسابك في OpenRouter.',
   settingsOpenRouterMovedToFree: 'تم التبديل إلى نموذج مجاني ({model}).',
   settingsByokSection: 'الاتصال بمفتاح API الخاص بك',
+  settingsMoreProviders: 'عرض مزودين آخرين ({count})',
+  settingsFewerProviders: 'عرض أقل',
   settingsApiKeyPlaceholder: 'الصق مفتاح API',
   settingsValidateAndSave: 'تحقق واحفظ',
   settingsKeyConnected: 'متصل (محفوظ بأمان على الجهاز)',

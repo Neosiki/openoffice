@@ -167,6 +167,8 @@ export const zh = {
   settingsOpenRouterFreeOnlyHint: '关闭后也可以使用付费模型，费用将计入您的 OpenRouter 账户。',
   settingsOpenRouterMovedToFree: '已切换到免费模型（{model}）。',
   settingsByokSection: '用自己的 API 密钥连接',
+  settingsMoreProviders: '显示更多提供商（{count}）',
+  settingsFewerProviders: '收起',
   settingsApiKeyPlaceholder: '粘贴 API 密钥',
   settingsValidateAndSave: '验证并保存',
   settingsKeyConnected: '已连接（密钥已加密存储）',

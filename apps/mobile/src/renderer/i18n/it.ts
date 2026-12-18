@@ -179,6 +179,8 @@ export const it = {
     'Se è disattivato, si possono usare anche modelli a pagamento, addebitati sul tuo account OpenRouter.',
   settingsOpenRouterMovedToFree: 'Passato a un modello gratuito ({model}).',
   settingsByokSection: 'Collega con la tua chiave API',
+  settingsMoreProviders: 'Mostra altri fornitori ({count})',
+  settingsFewerProviders: 'Mostra meno',
   settingsApiKeyPlaceholder: 'Incolla chiave API',
   settingsValidateAndSave: 'Verifica e salva',
   settingsKeyConnected: 'Connesso (protetto sul dispositivo)',

@@ -173,6 +173,8 @@ export const tr = {
     'Kapatırsanız ücretli modeller de kullanılabilir ve ücret OpenRouter hesabınızdan alınır.',
   settingsOpenRouterMovedToFree: 'Ücretsiz bir modele geçildi ({model}).',
   settingsByokSection: 'Kendi API anahtarınızla bağlanın',
+  settingsMoreProviders: 'Diğer sağlayıcıları göster ({count})',
+  settingsFewerProviders: 'Daha az göster',
   settingsApiKeyPlaceholder: 'API anahtarını yapıştırın',
   settingsValidateAndSave: 'Doğrula ve Kaydet',
   settingsKeyConnected: 'Bağlı (cihazda şifreli saklanır)',

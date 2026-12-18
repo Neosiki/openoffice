@@ -182,6 +182,8 @@ export const de = {
     'Wenn dies aus ist, sind auch kostenpflichtige Modelle möglich; sie werden Ihrem OpenRouter-Konto berechnet.',
   settingsOpenRouterMovedToFree: 'Zu einem kostenlosen Modell gewechselt ({model}).',
   settingsByokSection: 'Mit eigenem API-Schlüssel verbinden',
+  settingsMoreProviders: 'Weitere Anbieter anzeigen ({count})',
+  settingsFewerProviders: 'Weniger anzeigen',
   settingsApiKeyPlaceholder: 'API-Schlüssel einfügen',
   settingsValidateAndSave: 'Prüfen & Speichern',
   settingsKeyConnected: 'Verbunden (sicher gespeichert)',

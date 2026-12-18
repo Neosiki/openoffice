@@ -174,6 +174,8 @@ export const ja = {
     'オフにすると有料モデルも使え、OpenRouter アカウントに料金がかかります。',
   settingsOpenRouterMovedToFree: '無料モデル（{model}）に切り替えました。',
   settingsByokSection: '自分の API キーで接続',
+  settingsMoreProviders: 'ほかのプロバイダーを表示（{count}）',
+  settingsFewerProviders: '折りたたむ',
   settingsApiKeyPlaceholder: 'API キーを貼り付け',
   settingsValidateAndSave: '確認して保存',
   settingsKeyConnected: '接続済み（暗号化保存）',

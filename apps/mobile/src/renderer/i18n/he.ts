@@ -171,6 +171,8 @@ export const he = {
     'כשהאפשרות כבויה אפשר להשתמש גם במודלים בתשלום, והחיוב הוא בחשבון OpenRouter שלכם.',
   settingsOpenRouterMovedToFree: 'עברתם למודל חינמי ({model}).',
   settingsByokSection: 'חיבור עם מפתח API שלכם',
+  settingsMoreProviders: 'הצגת ספקים נוספים ({count})',
+  settingsFewerProviders: 'הצגת פחות',
   settingsApiKeyPlaceholder: 'הדבק מפתח API',
   settingsValidateAndSave: 'אמת ושמור',
   settingsKeyConnected: 'מחובר (מאובטח במכשיר)',

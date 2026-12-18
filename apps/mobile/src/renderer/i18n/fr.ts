@@ -183,6 +183,8 @@ export const fr = {
     'Si cette option est désactivée, les modèles payants sont aussi utilisables et facturés à votre compte OpenRouter.',
   settingsOpenRouterMovedToFree: 'Passage à un modèle gratuit ({model}).',
   settingsByokSection: 'Se connecter avec votre clé API',
+  settingsMoreProviders: 'Afficher plus de fournisseurs ({count})',
+  settingsFewerProviders: 'Afficher moins',
   settingsApiKeyPlaceholder: 'Coller la clé API',
   settingsValidateAndSave: 'Vérifier et enregistrer',
   settingsKeyConnected: 'Connecté (stocké de manière sécurisée)',

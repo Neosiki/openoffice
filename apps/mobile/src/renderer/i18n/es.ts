@@ -178,6 +178,8 @@ export const es = {
     'Si lo desactiva, también se pueden usar modelos de pago, que se cobran en su cuenta de OpenRouter.',
   settingsOpenRouterMovedToFree: 'Se cambió a un modelo gratuito ({model}).',
   settingsByokSection: 'Conectar con su clave API',
+  settingsMoreProviders: 'Mostrar más proveedores ({count})',
+  settingsFewerProviders: 'Mostrar menos',
   settingsApiKeyPlaceholder: 'Pegar clave API',
   settingsValidateAndSave: 'Validar y guardar',
   settingsKeyConnected: 'Conectado (cifrado en el dispositivo)',

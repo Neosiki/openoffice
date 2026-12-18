@@ -175,6 +175,8 @@ export const pl = {
     'Po wyłączeniu można też używać płatnych modeli, a opłaty obciążą Twoje konto OpenRouter.',
   settingsOpenRouterMovedToFree: 'Przełączono na darmowy model ({model}).',
   settingsByokSection: 'Połącz własnym kluczem API',
+  settingsMoreProviders: 'Pokaż więcej dostawców ({count})',
+  settingsFewerProviders: 'Pokaż mniej',
   settingsApiKeyPlaceholder: 'Wklej klucz API',
   settingsValidateAndSave: 'Sprawdź i zapisz',
   settingsKeyConnected: 'Połączono (zaszyfrowano na urządzeniu)',

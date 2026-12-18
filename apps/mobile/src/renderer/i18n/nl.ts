@@ -181,6 +181,8 @@ export const nl = {
     'Als dit uit staat, kunnen ook betaalde modellen worden gebruikt; die komen op uw OpenRouter-account.',
   settingsOpenRouterMovedToFree: 'Overgeschakeld naar een gratis model ({model}).',
   settingsByokSection: 'Verbinden met uw API-sleutel',
+  settingsMoreProviders: 'Meer aanbieders tonen ({count})',
+  settingsFewerProviders: 'Minder tonen',
   settingsApiKeyPlaceholder: 'Plak API-sleutel',
   settingsValidateAndSave: 'Controleren en opslaan',
   settingsKeyConnected: 'Verbonden (versleuteld op apparaat)',
