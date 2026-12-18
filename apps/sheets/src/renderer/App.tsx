@@ -3667,7 +3667,25 @@ export function App({
                   })
                 }
               } else if (info && typeof info === 'object') {
+                const rows = runtime.univerAPI
+                  .getActiveWorkbook()
+                  ?.getSheetBySheetId(params.subUnitId)
+                  ?.getSheet()
+                  .getRowManager()
                 for (let line = start; line <= end; line += 1) {
+                  if (info[line] === 0) {
+                    // Undoing an auto-fit turns auto off again and sends no
+                    // height: the row shows its own height once more, so that
+                    // is what the save writes, not the fit it replaces.
+                    const pixels = rows?.getRow(line)?.h
+                    recordStructuralOp(state.editJournal, params.subUnitId, {
+                      kind: sizeKind,
+                      start: line,
+                      end: line,
+                      size: typeof pixels === 'number' && pixels > 0 ? toFileSize(pixels) : null,
+                    })
+                    continue
+                  }
                   if (info[line] !== 1) continue
                   recordStructuralOp(state.editJournal, params.subUnitId, {
                     kind: sizeKind,
