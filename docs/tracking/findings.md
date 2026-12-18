@@ -1788,3 +1788,11 @@
 - **보이는 것.** 마지막 블록의 서식만 풀린다. `editors/flowEditing.ts`의 `runFormat`이 블록마다 `record(...)`를 불러 되돌리기 항목이 블록 수만큼 쌓인다. 여러 문단 지우기처럼 단계를 모아 `recordEdit(steps)`를 한 번 부르면 된다. `tests/hwp-flow-select-format.test.tsx`의 `it.fails('undoes a format over two blocks in one step')`가 이 상태를 붙잡고 있어, 고치면 그 시험이 알린다.
 - **왜 중요한가.** 사용자는 서식 한 번을 되돌리기 한 번으로 취소한다고 기대한다.
 - **지금 못 푸는 이유.** 알파 트랙 B의 고칠 수 있는 파일에 `flowEditing.ts`가 들지 않아, 주인 결정을 기다린다.
+
+## PPTX 저장에서 ZIP 데이터 서술자를 뺀 뒤 옛 PowerPoint에서 여는지 확인하지 못했다
+
+- **조건.** 2026-12-18 #947을 머지했다. `savePptxToFile`이 `streamFiles: false`로 저장해 ZIP 일반 목적 플래그 비트 3(데이터 서술자)을 쓰지 않는다. 이음오피스로 저장한 PPTX를 PowerPoint 2007·2010에서도 열 수 있게 하려는 고침이다.
+- **확인한 것.** `packages/pptx-engine/tests/save-streaming.test.ts`가 저장본에 비트 3이 없고, 지역 머리말과 중앙 디렉터리의 CRC·크기가 같고, 미디어가 STORE인지 본다. 실제 `savePptxToFile`로 픽스처를 저장해 헤더를 다시 확인해 보니 비트 3은 0개, STORE는 16개, 머리말과 디렉터리가 어긋난 엔트리는 0개였다. 그 파일을 PowerPoint 2016과 LibreOffice 26.8.3에서 열어 둘 다 5쪽 덱으로 읽혔다. 원인도 좁혔다. 데이터 서술자가 붙은 덱은 LibreOffice가 "source file could not be loaded"로 열지 못하지만, 같은 덱을 모두 DEFLATE로 묶어 비트 3를 채우면(60개 중 47개) 열린다. 갈린 것은 서술자 자체가 아니라 **STORE + 서술자**(픽스처에서 3개)다. 메모리는 늘지 않았다(JSZip 3.10.1, Node 24, Windows: 작은 덱 61.1→62.8MB, 256MiB STORE 미디어 333.2→334.4MB, 128MiB 네 개 591.5→584.6MB, 256MiB XML 376.9→377.6MB. STORE 엔트리는 원래 버퍼를 그대로 들고, DEFLATE는 압축된 조각만 모은다).
+- **규격 쪽 사실.** ECMA-376 Part 2(OPC) 5판 Annex B는 비트 3 데이터 서술자를 소비와 생산 양쪽에서 허용하고(Table B.5의 3번 행), B.3은 서명이 있든 없든 읽으라고 한다. 그래서 #947 이전 저장본도 규격 위반은 아니었고, 이 고침은 규격 교정이 아니라 흔히 쓰는 읽기 프로그램과의 호환을 위한 것이다.
+- **왜 중요한가.** 옛 PowerPoint나 LibreOffice에서 열리지 않으면 그 사용자는 저장본을 열지 못한다. 지금 근거는 이음오피스가 저장한 파일을 세 가지 읽기 구현(PowerPoint 2016, LibreOffice 26.8.3, WindowsBase의 OPC 구현)으로 열어 본 결과다.
+- **지금 못 푸는 이유.** 이 PC에 PowerPoint 2007·2010이 없어 그 두 버전의 실물 확인은 아직 없다. 이 PC의 LibreOffice 설치는 `program` 폴더가 비어 실행되지 않아, LibreOffice 공식 배포처에서 받은 26.8.3을 관리 설치로 풀어 확인했다. 원본 #3263은 아직 열려 있고 리뷰가 없으며, 그 수정은 이 포크에 없는 코드(`UNCOMPRESSED` 우회와 `saveTemplateToFile`)까지 건드린다. 그래서 나중에 받아올 때 겹치는 곳은 주석과 `streamFiles` 한 줄뿐이다.
