@@ -1781,3 +1781,10 @@
 - **보이는 것.** 마지막 블록의 서식만 풀린다. `editors/flowEditing.ts`의 `runFormat`이 블록마다 `record(...)`를 불러 되돌리기 항목이 블록 수만큼 쌓인다. 여러 문단 지우기처럼 단계를 모아 `recordEdit(steps)`를 한 번 부르면 된다. `tests/hwp-flow-select-format.test.tsx`의 `it.fails('undoes a format over two blocks in one step')`가 이 상태를 붙잡고 있어, 고치면 그 시험이 알린다.
 - **왜 중요한가.** 사용자는 서식 한 번을 되돌리기 한 번으로 취소한다고 기대한다.
 - **지금 못 푸는 이유.** 알파 트랙 B의 고칠 수 있는 파일에 `flowEditing.ts`가 들지 않아, 주인 결정을 기다린다.
+
+## 화이트보드 템플릿: `zone` 안의 절대 좌표(`frame`) 자식이 흐름 자식의 위치를 아래로 밀어낸다
+
+- **조건.** `apply_template`(`packages/whiteboard-engine/rust/src/template.rs`)에 `zone` 블록을 쓰고, 그 자식 중 하나에 `frame`(절대 좌표)을 지정한 채 그 뒤에 흐름(절대 좌표 없는) 자식을 둔다.
+- **보이는 것.** `stack`/`grid`는 `preferred_size`와 `layout_block` 양쪽에서 `frame`이 있는 자식을 "보이는(흐름) 자식" 집합에서 제외해, 그런 자식을 따로(자기 좌표대로) 배치하고 커서(`cursor_x`/`cursor_y`/`row_y`)를 전혀 건드리지 않는다. `zone`의 자식 배치 루프(785~815줄)만 이 구분이 없다 — 커넥터만 빼고 모든 자식을 똑같이 `cy` 커서 흐름으로 돌며, `frame` 자식도 `self.layout_block(c, bx+pad, cy, ..., ch)`로 불러 `cy += used_h + gap`을 한다. `frame` 자식 자신은 (layout_block 내부에서 지정한 절대 좌표로 밀려) 제자리에 그려지지만, 그 높이만큼 `cy`가 그만큼 밀려서 그 뒤의 흐름 자식이 쓸데없이 아래로 밀린다. 회귀 시험으로 확인: `zone`에 흐름 스티키 1개, 높이 500짜리 `frame` 스티키(멀리 (900,900)에 고정) 1개, 다시 흐름 스티키 1개를 두면, 둘째 흐름 스티키의 y가 기대값(첫 흐름 스티키 바로 아래, 204px 차)이 아니라 840(즉 `frame` 자식의 500 높이만큼 더 밀림)으로 나온다.
+- **왜 중요한가.** AI가 `zone` 템플릿으로 보드를 짤 때 일부 요소를 `frame`으로 고정하면(예: 로고나 범례를 구석에 박아두기), 그 뒤에 오는 흐름 요소들이 그 자식의 높이만큼 불필요하게 밀려 내려가 레이아웃이 깨진다. `stack`/`grid`는 이미 이 문제가 없어 더 눈에 띈다.
+- **고친 내용과 왜 못 올렸나.** `zone`의 자식 루프에서 `c.frame.is_some()`인 자식은 `stack`/`grid`처럼 "커서를 건드리지 않는" 별도 분기로 두는 수정을 만들고, 회귀 시험으로 고치기 전 실패·고친 뒤 통과를 확인했다(`cargo test` 32개 전부 통과). 하지만 `rust/src/**/*.rs`를 고치면 `node tools/build-whiteboard-engine.mjs`로 `pkg/`(WASM)와 `pkg/manifest.json`을 반드시 다시 만들어야 하는데(`tests/freshness.test.ts`가 소스 해시를 검사), 이 스크립트는 `wasm-pack build`가 `rustup target add wasm32-unknown-unknown`을 부르고, 이게 `static.rust-lang.org`에서 컴포넌트를 내려받는다. 이 작업 환경의 네트워크 허용 목록에 그 주소가 없어(`unsuccessful tunnel`/403) WASM을 다시 만들 수 없었다. 그래서 `pkg/`를 갱신하지 못한 채로는 PR을 올리면 `freshness.test.ts`가 바로 깨지므로, 이번에는 소스 수정을 되돌리고 PR로 올리지 않았다. `wasm32-unknown-unknown` 타깃이나 `pkg/` 재생성이 가능한 환경(저장소 주인 PC 등)에서는 바로 고칠 수 있는, 범위가 좁고 검증까지 끝난 수정이다.
