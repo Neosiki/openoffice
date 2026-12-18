@@ -16,6 +16,8 @@ import {
   previewArranged,
   printArranged,
   printFacesHtml,
+  printPlain,
+  printsPlainPages,
   registerPrintLayoutIpc,
   saveArrangedImages,
   saveArrangedPdf,
@@ -402,6 +404,97 @@ describe('printing arranged faces', () => {
       '<img class="f0"',
     ])
     expect(html).toContain('img+img{break-before:page}')
+  })
+})
+
+describe('printing the pages as they are', () => {
+  const page = { html: '<!doctype html><p>page</p>', widthPt: A4.w, heightPt: A4.h }
+  const plain = async (win: FakeWindow, patch: Partial<Parameters<typeof printPlain>[0]> = {}) => {
+    const dirPrefix = uniquePrefix()
+    const outcome = await printPlain({
+      writePages: async () => page,
+      job: { deviceName: 'Office', copies: 3 },
+      createWindow: () => win,
+      platform: 'win32',
+      dirPrefix,
+      ...patch,
+    })
+    return { outcome, dirPrefix }
+  }
+
+  it('loads the page the editor wrote and prints it to the chosen printer', async () => {
+    const win = new FakeWindow()
+    const { outcome, dirPrefix } = await plain(win)
+    expect(outcome).toEqual({ ok: true })
+    expect(win.html).toBe(page.html)
+    expect(win.calls).toEqual(['loadFile', 'ready', 'print', 'destroy'])
+    expect(win.printOptions).toEqual({
+      silent: true,
+      printBackground: true,
+      margins: { marginType: 'none' },
+      collate: true,
+      deviceName: 'Office',
+      copies: 3,
+      pageSize: { width: 210_000, height: 297_000 },
+    })
+    expect(leftovers(dirPrefix)).toEqual([])
+  })
+
+  it('leaves the paper to the system dialog, and reports its cancel as one', async () => {
+    const win = new FakeWindow()
+    win.printResult = { success: false, reason: 'Print job canceled' }
+    const { outcome } = await plain(win, { job: undefined })
+    expect(outcome).toEqual({ ok: true, canceled: true })
+    expect(win.printOptions).not.toHaveProperty('pageSize')
+    expect(win.calls).toEqual(['loadFile', 'ready', 'show', 'focus', 'print', 'destroy'])
+  })
+
+  it('opens no window and leaves no files when the pages cannot be written or it is canceled', async () => {
+    const createWindow = vi.fn(() => new FakeWindow())
+    const failed = await plain(new FakeWindow(), {
+      createWindow,
+      writePages: async () => {
+        throw new Error('no pages')
+      },
+    })
+    expect(failed.outcome).toEqual({ ok: false, error: 'no pages' })
+    const stop = new AbortController()
+    const canceled = await plain(new FakeWindow(), {
+      createWindow,
+      signal: stop.signal,
+      writePages: async () => {
+        stop.abort()
+        return page
+      },
+    })
+    expect(canceled.outcome).toEqual({ ok: false, aborted: true })
+    expect(createWindow).not.toHaveBeenCalled()
+    expect(leftovers(failed.dirPrefix)).toEqual([])
+    expect(leftovers(canceled.dirPrefix)).toEqual([])
+  })
+
+  it('is for default options without overlays, and not for a macOS in-app printer', () => {
+    const job = { deviceName: '' }
+    expect(printsPlainPages(opts(), undefined, job, 'win32')).toBe(true)
+    expect(printsPlainPages(opts(), undefined, undefined, 'darwin')).toBe(true)
+    expect(printsPlainPages(opts(), undefined, job, 'darwin')).toBe(false)
+    expect(
+      printsPlainPages(
+        opts((o) => (o.dpi = 300)),
+        undefined,
+        job,
+        'win32',
+      ),
+    ).toBe(false)
+    expect(
+      printsPlainPages(
+        opts((o) => (o.grayscale = true)),
+        undefined,
+        job,
+        'win32',
+      ),
+    ).toBe(false)
+    expect(printsPlainPages(opts(), { stamps: [], perFace: [] }, job, 'win32')).toBe(false)
   })
 })
 
