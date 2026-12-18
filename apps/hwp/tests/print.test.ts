@@ -514,7 +514,9 @@ describe('the printable HTML', () => {
     expect(html).toContain('@page p0 { size: 210mm 297mm; margin: 0; }')
     expect(html).toContain('@page p1 { size: 210mm 297mm; margin: 0; }')
     // a hair short of the paper, so no page spills onto a blank sheet; drawn at full size
-    expect(html).toContain('.p0 { page: p0; position: relative; width: 210mm; height: 296.75mm; }')
+    expect(html).toContain(
+      '.p0 { page: p0; position: relative; overflow: hidden; width: 210mm; height: 296.75mm; }',
+    )
     expect(html).toContain('.page.p0 > svg { width: 210mm; height: 297mm; }')
     expect(html).toMatch(
       /\.page\.p1 > svg \{ width: 297mm; height: 210mm; position: absolute; top: 0; left: 210mm; .*rotate\(90deg\); \}/,

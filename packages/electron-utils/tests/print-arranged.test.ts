@@ -16,13 +16,13 @@ import {
   previewArranged,
   printArranged,
   printFacesHtml,
-  printPlain,
   printsPlainPages,
   registerPrintLayoutIpc,
   saveArrangedImages,
   saveArrangedPdf,
   workerRunner,
   type PrintArrangedRequest,
+  type PrintLayoutIpcHandlers,
   type PrintLayoutPrintOptions,
   type PrintLayoutRunner,
   type PrintLayoutWindow,
@@ -409,26 +409,40 @@ describe('printing arranged faces', () => {
 
 describe('printing the pages as they are', () => {
   const page = { html: '<!doctype html><p>page</p>', widthPt: A4.w, heightPt: A4.h }
-  const plain = async (win: FakeWindow, patch: Partial<Parameters<typeof printPlain>[0]> = {}) => {
-    const dirPrefix = uniquePrefix()
-    const outcome = await printPlain({
-      writePages: async () => page,
-      job: { deviceName: 'Office', copies: 3 },
-      createWindow: () => win,
+
+  /** One editor's print channel, its job PDF and images counted. */
+  function editorWith(patch: Partial<PrintLayoutIpcHandlers> = {}) {
+    const handlers = new Map<string, (event: unknown, raw: unknown) => unknown>()
+    const win = new FakeWindow()
+    const dirs: string[] = []
+    const { runner, kinds } = recordingRunner()
+    const buildJobPdf = vi.fn(async () => fourA4())
+    const remove = registerPrintLayoutIpc('plain-test', {
+      ipcMain: { handle: (channel, listener) => void handlers.set(channel, listener) },
+      buildJobPdf,
+      writePlainPages: async (_event, _editor, dir) => {
+        dirs.push(dir)
+        return page
+      },
+      createPrintWindow: () => win,
+      pickSavePath: async () => null,
+      runner,
       platform: 'win32',
-      dirPrefix,
       ...patch,
     })
-    return { outcome, dirPrefix }
+    const event = { sender: { id: 1, send: () => {}, isDestroyed: () => false } }
+    const print = (request: object) =>
+      handlers.get('plain-test:print-layout-print')!(event, request)
+    return { win, dirs, kinds, buildJobPdf, print, remove }
   }
+  const silent = { options: opts(), job: { deviceName: 'Office', copies: 3 } }
 
   it('loads the page the editor wrote and prints it to the chosen printer', async () => {
-    const win = new FakeWindow()
-    const { outcome, dirPrefix } = await plain(win)
-    expect(outcome).toEqual({ ok: true })
-    expect(win.html).toBe(page.html)
-    expect(win.calls).toEqual(['loadFile', 'ready', 'print', 'destroy'])
-    expect(win.printOptions).toEqual({
+    const e = editorWith()
+    expect(await e.print(silent)).toEqual({ ok: true })
+    expect(e.win.html).toBe(page.html)
+    expect(e.win.calls).toEqual(['loadFile', 'ready', 'print', 'destroy'])
+    expect(e.win.printOptions).toEqual({
       silent: true,
       printBackground: true,
       margins: { marginType: 'none' },
@@ -437,40 +451,60 @@ describe('printing the pages as they are', () => {
       copies: 3,
       pageSize: { width: 210_000, height: 297_000 },
     })
-    expect(leftovers(dirPrefix)).toEqual([])
+    // neither a job PDF nor an image was made, and the folder is gone
+    expect(e.buildJobPdf).not.toHaveBeenCalled()
+    expect(e.kinds).toEqual([])
+    expect(e.dirs).toHaveLength(1)
+    expect(existsSync(e.dirs[0]!)).toBe(false)
+  })
+
+  it("takes the pages' own orientation, margins and range, and their own window", async () => {
+    const own = new FakeWindow()
+    const margins = { marginType: 'custom', top: 43, bottom: 43, left: 43, right: 43 } as const
+    const e = editorWith({
+      writePlainPages: async () => ({
+        ...page,
+        options: { landscape: true, margins, pageRanges: [{ from: 1, to: 2 }] },
+      }),
+      createPlainWindow: () => own,
+    })
+    expect(await e.print(silent)).toEqual({ ok: true })
+    expect(e.win.calls).toEqual([])
+    expect(own.printOptions).toMatchObject({
+      landscape: true,
+      margins,
+      pageRanges: [{ from: 1, to: 2 }],
+      deviceName: 'Office',
+    })
   })
 
   it('leaves the paper to the system dialog, and reports its cancel as one', async () => {
-    const win = new FakeWindow()
-    win.printResult = { success: false, reason: 'Print job canceled' }
-    const { outcome } = await plain(win, { job: undefined })
-    expect(outcome).toEqual({ ok: true, canceled: true })
-    expect(win.printOptions).not.toHaveProperty('pageSize')
-    expect(win.calls).toEqual(['loadFile', 'ready', 'show', 'focus', 'print', 'destroy'])
+    const e = editorWith()
+    e.win.printResult = { success: false, reason: 'Print job canceled' }
+    expect(await e.print({ options: opts() })).toEqual({ ok: true, canceled: true })
+    expect(e.win.printOptions).not.toHaveProperty('pageSize')
+    expect(e.win.calls).toEqual(['loadFile', 'ready', 'show', 'focus', 'print', 'destroy'])
   })
 
-  it('opens no window and leaves no files when the pages cannot be written or it is canceled', async () => {
-    const createWindow = vi.fn(() => new FakeWindow())
-    const failed = await plain(new FakeWindow(), {
-      createWindow,
-      writePages: async () => {
+  it('opens no window and leaves no folder when the pages cannot be written', async () => {
+    let dir = ''
+    const e = editorWith({
+      writePlainPages: async (_event, _editor, at) => {
+        dir = at
         throw new Error('no pages')
       },
     })
-    expect(failed.outcome).toEqual({ ok: false, error: 'no pages' })
-    const stop = new AbortController()
-    const canceled = await plain(new FakeWindow(), {
-      createWindow,
-      signal: stop.signal,
-      writePages: async () => {
-        stop.abort()
-        return page
-      },
-    })
-    expect(canceled.outcome).toEqual({ ok: false, aborted: true })
-    expect(createWindow).not.toHaveBeenCalled()
-    expect(leftovers(failed.dirPrefix)).toEqual([])
-    expect(leftovers(canceled.dirPrefix)).toEqual([])
+    expect(await e.print(silent)).toEqual({ ok: false, error: 'no pages' })
+    expect(e.win.calls).toEqual([])
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('prints images as before for a job the editor cannot print that way', async () => {
+    const e = editorWith({ writePlainPages: async () => null })
+    expect(await e.print(silent)).toEqual({ ok: true })
+    expect(e.buildJobPdf).toHaveBeenCalledTimes(1)
+    expect(e.kinds).toEqual(['print-images'])
+    expect(e.win.images).toHaveLength(4)
   })
 
   it('is for default options without overlays, and not for a macOS in-app printer', () => {

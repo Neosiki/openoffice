@@ -3,14 +3,25 @@
  * Always renders in light color-scheme so exports and printouts are theme-invariant.
  */
 import { randomBytes } from 'node:crypto'
+import { uprightPageRules } from '@genoffice/electron-utils/print-upright'
 import type { PrintPage } from '../shared/ipc'
 
 const PX_PER_INCH = 96
 
-function pxToInches(px: number, fallback: number): string {
+function inchesOf(px: number, fallback: number): number {
   const safe = Number.isFinite(px) && px > 0 ? px : fallback
-  return `${Math.round((safe / PX_PER_INCH) * 1000) / 1000}in`
+  return Math.round((safe / PX_PER_INCH) * 1000) / 1000
 }
+
+function pxToInches(px: number, fallback: number): string {
+  return `${inchesOf(px, fallback)}in`
+}
+
+/** The sheet a page is printed on, in inches. */
+export const sheetOf = (page: PrintPage): { width: number; height: number } => ({
+  width: inchesOf(page.pageWidth, 1123),
+  height: inchesOf(page.pageHeight, 794),
+})
 
 export function isPrintPage(value: unknown): value is PrintPage {
   if (typeof value !== 'object' || value === null) return false
@@ -49,27 +60,49 @@ function escapeHtml(text: string): string {
 
 /**
  * Produces a theme-invariant multi-page HTML document (one sheet per whiteboard page,
- * sized to each page's own pixel dimensions at 96 DPI).
+ * sized to each page's own pixel dimensions at 96 DPI). `forPrinter` puts every sheet
+ * on upright paper, for a job a printer takes one paper for.
  */
-export function buildPrintHtml(pages: readonly PrintPage[], title = ''): string {
+export function buildPrintHtml(
+  pages: readonly PrintPage[],
+  title = '',
+  forPrinter = false,
+): string {
   const rules: string[] = [
     'html, body { margin: 0; padding: 0; background: #ffffff; color-scheme: light; }',
     '.sheet { display: flex; align-items: center; justify-content: center; overflow: hidden;',
     '  box-sizing: border-box; background: #ffffff; break-after: page; }',
     '.sheet:last-child { break-after: auto; }',
     '.sheet > svg { display: block; max-width: 100%; max-height: 100%; }',
+    ...(forPrinter
+      ? ['.paper { break-after: page; }', '.paper:last-child { break-after: auto; }']
+      : []),
   ]
   const sheets: string[] = []
   pages.forEach((page, index) => {
     const name = `p${index + 1}`
-    const pw = pxToInches(page.pageWidth, 1123)
-    const ph = pxToInches(page.pageHeight, 794)
+    const sheetSize = sheetOf(page)
+    const pw = `${sheetSize.width}in`
+    const ph = `${sheetSize.height}in`
     const w = pxToInches(page.width, page.pageWidth)
     const h = pxToInches(page.height, page.pageHeight)
-    rules.push(`@page ${name} { size: ${pw} ${ph}; margin: 0; }`)
-    rules.push(`.${name} { page: ${name}; width: ${pw}; height: ${ph}; }`)
+    if (forPrinter) {
+      rules.push(
+        ...uprightPageRules({
+          page: name,
+          paper: `.paper-${name}`,
+          sheet: `.${name}`,
+          ...sheetSize,
+          unit: 'in',
+        }),
+      )
+    } else {
+      rules.push(`@page ${name} { size: ${pw} ${ph}; margin: 0; }`)
+      rules.push(`.${name} { page: ${name}; width: ${pw}; height: ${ph}; }`)
+    }
     rules.push(`.${name} > svg { width: ${w}; height: ${h}; }`)
-    sheets.push(`<div class="sheet ${name}">${inertSvg(page.svg)}</div>`)
+    const sheet = `<div class="sheet ${name}">${inertSvg(page.svg)}</div>`
+    sheets.push(forPrinter ? `<div class="paper paper-${name}">${sheet}</div>` : sheet)
   })
   return [
     '<!doctype html>',

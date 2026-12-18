@@ -52,6 +52,7 @@ import {
   type SectionHfHeights,
   type SliceOutputs,
 } from '../pagination'
+import { caretFlowY, caretPageIndex } from '../print-page-of-selection'
 import { pageMargins } from '../page-margins'
 import { cssFontFamily, hfHeaderGeom, FOOTNOTE_SEPARATOR_H } from '../line-metrics'
 import { syncPreviewLineNumbers } from '../editor/line-numbers'
@@ -1073,6 +1074,7 @@ export function PaginationPreview({
   comments,
   anchorBlocks,
   revisionView,
+  caretView,
   onExportPdf,
   onClose,
   suppressEscape,
@@ -1128,6 +1130,8 @@ export function PaginationPreview({
   anchorBlocks?: AnchorBlock[]
   /** editor view while the canvas is in balloon mode (print view, All Markup): deletions / format changes print as margin balloons */
   revisionView?: EditorView | null
+  /** the canvas' editor view: the page its caret is on is where the print dialog opens */
+  caretView?: EditorView | null
   onExportPdf: () => void
   onClose: () => void
   /** While true (e.g. the print dialog is stacked on top), Escape must not close the preview */
@@ -1135,6 +1139,8 @@ export function PaginationPreview({
 }) {
   const { t } = useI18n()
   const [slices, setSlices] = useState<PageSlice[]>([])
+  /** 0-based page of the caret when the preview was measured */
+  const [caretPage, setCaretPage] = useState(0)
   const [splitCss, setSplitCss] = useState('')
   const [vertCss, setVertCss] = useState('')
   const [leakCss, setLeakCss] = useState('')
@@ -1519,6 +1525,13 @@ export function PaginationPreview({
       )
       setLeakCss(leadLeakCss(blocks, computed))
       setSlices(computed)
+      // measured here, while the canvas lies in the very flow the slices were cut from
+      setCaretPage(
+        caretPageIndex(
+          computed,
+          caretView && pm.contains(caretView.dom) ? caretFlowY(caretView, origin, factor) : null,
+        ),
+      )
       setPageNotes(pageFootnotesOf ? pageFootnotesOf(blocks, computed) : [])
       setTextEnds(footnotesBeneathText ? pageTextEnds(blocks, computed) : [])
       // comment anchors, measured in the same neutralized geometry as the blocks;
@@ -1693,7 +1706,7 @@ export function PaginationPreview({
   }
 
   return (
-    <div className="pagination-preview">
+    <div className="pagination-preview" data-caret-page={caretPage}>
       <div className="pv-toolbar">
         <span className="pv-title">{t('appPaginationPreview')}</span>
         <span className="pv-count">{t('appTotalPagesN', { n: slices.length })}</span>

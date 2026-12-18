@@ -23,6 +23,7 @@ import {
   registerPrintLayoutIpc,
   type PrintLayoutInvokeEvent,
 } from '@genoffice/electron-utils/print-arranged'
+import { uprightPaperPt } from '@genoffice/electron-utils/print-upright'
 import { PRINT_READY_SCRIPT } from '@genoffice/electron-utils/print-window'
 import { safeFileNameBase } from '../shared/formats'
 import { WHITEBOARD_CHANNELS } from '../shared/ipc'
@@ -37,7 +38,7 @@ import type {
 } from '../shared/ipc'
 import { pageFilePaths } from './export-paths'
 import { tm } from './i18n-main'
-import { buildPrintHtml, isPrintCancel, isPrintPage } from './print-document'
+import { buildPrintHtml, isPrintCancel, isPrintPage, sheetOf } from './print-document'
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47]
 
@@ -295,6 +296,14 @@ export function registerWhiteboardExportIpc(
       const job = printJobOf(editor)
       if (!job) throw new Error('whiteboard: bad print pages')
       return renderWhiteboardPdf(job.pages, job.title)
+    },
+    writePlainPages: async (_event, editor) => {
+      const job = printJobOf(editor)
+      if (!job) throw new Error('whiteboard: bad print pages')
+      return {
+        html: buildPrintHtml(job.pages, job.title, true),
+        ...uprightPaperPt(sheetOf(job.pages[0]!), 'in'),
+      }
     },
     createPrintWindow: (_event: PrintLayoutInvokeEvent) => createIsolatedPrintWindow(),
     pickSavePath: (event, editor) =>
