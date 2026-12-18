@@ -256,6 +256,8 @@ export const ko = {
   aiTplFontsTwo: '글꼴: 제목 {title}, 본문 {body}',
   aiTplFontsTemplate: '글꼴: 고른 템플릿의 글꼴',
   aiTplFontsChange: '바꾸기',
+  aiTplDesc_research_talk:
+    '흰 바탕에 제목 아래 남색 선 하나, 핵심 단어만 남색으로 굵게. 연구 발표와 보고에 맞는 단정한 느낌',
   aiTplDesc_coral: '검정에 가까운 바탕에 크림색과 주황빛 분홍, 크고 굵은 제목 글씨',
   aiTplDesc_blue_professional: '크림색 바탕에 선명한 파란색 포인트. 깔끔하고 단정한 업무용 느낌',
   aiTplDesc_monochrome: '아이보리 바탕에 검은 글씨만. 명조풍 제목에 색을 전혀 쓰지 않은 차분함',

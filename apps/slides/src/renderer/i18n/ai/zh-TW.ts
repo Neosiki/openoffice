@@ -248,6 +248,7 @@ export const zhTW = {
   aiTplFontsTwo: '字型：標題 {title}，內文 {body}',
   aiTplFontsTemplate: '字型：使用所選範本的字型',
   aiTplFontsChange: '變更',
+  aiTplDesc_research_talk: '白底，標題下方一條深藍線，只有關鍵字用深藍粗體。適合研究發表',
   aiTplDesc_coral: '近黑底色搭配奶油色與橘粉色，標題字大而粗',
   aiTplDesc_blue_professional: '奶油色底搭配鮮明的鈷藍點綴，簡潔俐落的商務風',
   aiTplDesc_monochrome: '象牙色底只用黑字，襯線標題，完全不用色彩',
