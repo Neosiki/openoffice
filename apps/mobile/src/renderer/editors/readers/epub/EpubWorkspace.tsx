@@ -106,7 +106,7 @@ import {
   setScrollOffset,
   type ScrollAxis,
 } from './scrollAxis'
-import { buildTextIndex, rangeOf, type BookSearchHit } from './search'
+import { buildTextIndex, normalizeQuery, rangeOf, type BookSearchHit } from './search'
 
 export { createEpubReader }
 
@@ -1152,6 +1152,20 @@ function ReadingScreen({ frame, lang, theme, reader, initialLocation }: EpubWork
 
   const closeSheet = () => setSheet(null)
 
+  /** Takes the mark off the found word: the reader erased the search or closed it. */
+  const dropHit = () => {
+    const doc = docRef.current
+    const hit = hitRef.current
+    hitRef.current = null
+    if (!doc) return
+    clearHit(doc)
+    // where custom highlights are missing the mark is a selection; one the reader made stays
+    const selection = doc.getSelection()
+    if (hit && selection?.rangeCount && samePlace(selection.getRangeAt(0), hit)) {
+      selection.removeAllRanges()
+    }
+  }
+
   return (
     <EditorShell
       {...frame}
@@ -1244,13 +1258,20 @@ function ReadingScreen({ frame, lang, theme, reader, initialLocation }: EpubWork
       <EpubSearchSheet
         open={sheet === 'search'}
         search={state.search}
-        onQuery={(query) => reader.search(query)}
+        onQuery={(query) => {
+          if (normalizeQuery(query) === '') dropHit()
+          reader.search(query)
+        }}
         onPick={(hit: BookSearchHit) => {
           closeSheet()
           goTo(hit.spineIndex, { kind: 'hit', start: hit.start, length: hit.length })
         }}
         chapterName={(index) => reader.chapterName(index)}
-        onClose={closeSheet}
+        // picking a result closes the sheet too, but not through here: its mark stays
+        onClose={() => {
+          dropHit()
+          closeSheet()
+        }}
         t={t}
       />
       <EpubSettingsSheet
