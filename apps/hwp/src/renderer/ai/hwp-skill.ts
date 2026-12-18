@@ -3987,7 +3987,7 @@ function numberOffNote(off: { style: string; paragraphs: number }[] | undefined)
   if (!off || off.length === 0) return ''
   const styles = off.map((item) => `"${item.style}"`).join(', ')
   const count = off.reduce((sum, item) => sum + item.paragraphs, 0)
-  return ` ${styles} number${off.length === 1 ? 's' : ''} ${off.length === 1 ? 'its' : 'their'} paragraphs (Hangul's numbering), and these lines start with a mark of their own, so ${count} paragraph(s) took the look without the number. For lines with a typed mark, a style of your own (a new name in styles) is the better fit.`
+  return ` ${styles} number${off.length === 1 ? 's' : ''} ${off.length === 1 ? 'its' : 'their'} paragraphs (Hangul's numbering), and lines given ${off.length === 1 ? 'it' : 'them'} start with a mark of their own, so ${count} paragraph(s) took the look without the number. For lines with a typed mark, a style of your own (a new name in styles) is the better fit.`
 }
 
 /** Why a call found no style by the name it was given, with the styles of that kind there are. */

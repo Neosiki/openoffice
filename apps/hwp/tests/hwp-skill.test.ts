@@ -3539,7 +3539,7 @@ describe('the look of a document', () => {
       apply: [{ style: '개요 1', starts_with: '□' }],
     })
     expect(result.output).toContain(
-      '"개요 1" numbers its paragraphs (Hangul\'s numbering), and these lines start with a mark of their own, so 5 paragraph(s) took the look without the number.',
+      '"개요 1" numbers its paragraphs (Hangul\'s numbering), and lines given it start with a mark of their own, so 5 paragraph(s) took the look without the number.',
     )
   })
 

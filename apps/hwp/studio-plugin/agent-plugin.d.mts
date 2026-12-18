@@ -294,9 +294,8 @@ export type AgentStyleParagraphsResult =
       place?: AgentPlace
       keptOwnLook?: number
       /**
-       * paragraphs a rule by startsWith or numbered styled with a style that numbers its
-       * paragraphs: they start with a mark of their own, so they took the look without the
-       * number, by style
+       * paragraphs given a style that numbers its paragraphs where lines start with a mark of
+       * their own: they took the look without the number, by style
        */
       numberOff?: { style: string; paragraphs: number }[]
       standIn?: AgentStandInFont[]

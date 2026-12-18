@@ -878,6 +878,77 @@ describe('styleParagraphs', () => {
     expect(heads(0)).toBe('Outline')
   })
 
+  it('keeps a numbering style from doubling the mark of a line named by its words', () => {
+    const { plugin, doc } = open()
+    const heads = (para: number) =>
+      (JSON.parse(doc().getParaPropertiesAt(0, para)) as { headType: string }).headType
+    const text = (para: number) => doc().getTextRange(0, para, 0, doc().getParagraphLength(0, para))
+    const result = plugin.styleParagraphs({
+      styles: [],
+      apply: [
+        { style: '개요 1', find: TITLE },
+        { style: '개요 1', find: text(1).trim() },
+        { style: '개요 2', find: text(2).trim() },
+      ],
+    })
+    // the title has no mark, but shares its style with a line that has one
+    expect(result).toMatchObject({
+      ok: true,
+      numberOff: [
+        { style: '개요 1', paragraphs: 2 },
+        { style: '개요 2', paragraphs: 1 },
+      ],
+    })
+    expect([0, 1, 2].map(heads)).toEqual(['None', 'None', 'None'])
+    expect(drawnPages(doc())[0]!).not.toMatch(/(?:\d|[가-하])[.)]\s*[□○]/)
+    // one paragraph at a time goes the same way
+    expect(plugin.formatParagraph(text(3).trim(), null, { style: '개요 3' })).toMatchObject({
+      ok: true,
+    })
+    expect(styleOf(doc(), 3)).toBe('개요 3')
+    expect(heads(3)).toBe('None')
+    // a style that numbers lines without a mark still does
+    const fresh = open()
+    expect(fresh.plugin.formatParagraph(TITLE, null, { style: '개요 1' })).toMatchObject({
+      ok: true,
+    })
+    expect(JSON.parse(fresh.doc().getParaPropertiesAt(0, 0))).toMatchObject({ headType: 'Outline' })
+  })
+
+  it('takes the letter typed for a circle as the mark it stands for', () => {
+    const { plugin, doc } = open()
+    const at = doc().getTextRange(0, 2, 0, 3).indexOf('○')
+    doc().deleteText(0, 2, at, 1)
+    doc().insertText(0, 2, at, 'ㅇ')
+    const line = doc().getTextRange(0, 2, 0, doc().getParagraphLength(0, 2)).trim()
+    expect(line).toMatch(/^ㅇ /)
+    expect(
+      plugin.styleParagraphs({ styles: [], apply: [{ style: '개요 2', find: line }] }),
+    ).toMatchObject({ ok: true, numberOff: [{ style: '개요 2', paragraphs: 1 }] })
+    expect(plugin.formatParagraph(line, null, { indent: 'mark' })).toMatchObject({
+      ok: true,
+      hang: { hung: 1 },
+    })
+  })
+
+  it('leaves the bullet a line had when its style goes without the number', () => {
+    const { plugin, doc } = open()
+    const heads = (para: number) =>
+      (JSON.parse(doc().getParaPropertiesAt(0, para)) as { headType: string }).headType
+    expect(plugin.formatParagraph(TITLE, null, { list: 'bullet' })).toMatchObject({ ok: true })
+    expect(heads(0)).toBe('Bullet')
+    const marked = doc().getTextRange(0, 3, 0, doc().getParagraphLength(0, 3)).trim()
+    plugin.styleParagraphs({
+      styles: [],
+      apply: [
+        { style: '개요 3', find: TITLE },
+        { style: '개요 3', find: marked },
+      ],
+    })
+    expect(heads(3)).toBe('None')
+    expect(heads(0)).not.toBe('None')
+  })
+
   it('changes a style the document already has, and its paragraphs with it', () => {
     const { plugin, doc } = open()
     plugin.styleParagraphs({ styles: STYLES, apply: [{ style: '중제목', startsWith: '□' }] })
