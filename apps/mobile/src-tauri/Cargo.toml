@@ -61,6 +61,9 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 
 # V2 scan
 
+[target.'cfg(target_os = "android")'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 cfb = "0.15"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
