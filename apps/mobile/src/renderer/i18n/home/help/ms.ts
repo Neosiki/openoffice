@@ -37,7 +37,7 @@ export const ms = {
   homeHelpRecoveryBody3:
     'Jika aplikasi tertutup sebelum anda menyimpan, notis tentang salinan pemulihan akan muncul di bahagian atas tab Terkini pada kali seterusnya. Pulihkannya dari situ.',
   homeHelpRecoveryBody4:
-    'Anda boleh melihat berapa banyak ruang yang digunakan oleh salinan pemulihan, dan mengosongkannya, dalam Tetapan > Storan.',
+    'Anda boleh melihat berapa banyak ruang yang digunakan oleh salinan pemulihan, dan mengosongkannya, dalam Tetapan > Storan dan sandaran.',
 
   homeHelpShareTitle: 'Berkongsi dan menerima',
   homeHelpShareBody1:

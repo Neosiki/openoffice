@@ -1,5 +1,5 @@
 import { Button, iconPx } from '../ds'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   clearMobileAiCustomEndpoint,
   getMobileAiCustomEndpoint,
@@ -10,6 +10,7 @@ import type { MobileAiSettingsSnapshot, MobileClient } from '@genoffice/mobile-b
 import { IconChevronDown, IconChevronRight } from '../components/MobileIcons'
 import { useMobileLocale, type MobileStringKey } from '../i18n'
 import { listCustomServerModels } from './customServer'
+import { AiConfirmSheet } from './AiConfirmSheet'
 import { customServerReason } from './settingsText'
 
 /** What the person is typing; AiSection keeps it so it survives AI off and on. */
@@ -68,6 +69,8 @@ export function CustomServerRow({
   const [busy, setBusy] = useState(false)
   const [reason, setReason] = useState<MobileStringKey | null>(null)
   const [listFailed, setListFailed] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const keep = useCallback(() => setAsking(false), [])
 
   useEffect(() => {
     let live = true
@@ -291,7 +294,7 @@ export function CustomServerRow({
           variant="ghost"
           className="mobile-btn-danger-text"
           disabled={busy}
-          onClick={() => void clear()}
+          onClick={() => setAsking(true)}
           data-testid="ai-custom-clear"
         >
           {t('aiClear')}
@@ -325,6 +328,20 @@ export function CustomServerRow({
           )}
         </span>
       </button>
+      <AiConfirmSheet
+        open={asking}
+        title={t('homeSetKeyRemoveTitle', { name: t('aiModelCustomServer') })}
+        body={t('homeSetServerRemoveBody')}
+        confirmLabel={t('aiClear')}
+        cancelLabel={t('cancel')}
+        onConfirm={() => {
+          setAsking(false)
+          void clear()
+        }}
+        onCancel={keep}
+        danger
+        testId="ai-custom-clear-sheet"
+      />
       {expanded && (
         <div className="mobile-accordion-body">
           {endpoint === null ? null : connected ? savedView : form}

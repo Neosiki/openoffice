@@ -35,7 +35,8 @@ export const ja = {
   homeHelpRecoveryBody2: '元のファイルは [完了] をタップしたときに保存されます。',
   homeHelpRecoveryBody3:
     '保存する前にアプリが閉じてしまった場合は、次に開いたときに「最近」タブの上部に復元コピーのお知らせが出ます。そこから元に戻せます。',
-  homeHelpRecoveryBody4: '復元コピーが使っている容量は、設定 > ストレージで確認して削除できます。',
+  homeHelpRecoveryBody4:
+    '復元コピーが使っている容量は、設定 > ストレージとバックアップで確認して削除できます。',
 
   homeHelpShareTitle: '共有と受け取り',
   homeHelpShareBody1:

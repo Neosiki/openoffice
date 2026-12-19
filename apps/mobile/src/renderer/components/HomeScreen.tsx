@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode, type UIEvent } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+  type UIEvent,
+} from 'react'
 import { linkFolder, openFavorite, type FavoriteEntry } from '@genoffice/mobile-bridge/home'
 import {
   isMobileCommandError,
@@ -61,7 +69,10 @@ export interface HomeSettingsTab {
   readonly open: boolean
   readonly onOpen: () => void
   readonly onClose: () => void
-  /** `goToRecent` shows the recent tab (the welcome guide appears over it). */
+  /**
+   * Draws the settings with their own header and `<main>`. `goToRecent` shows the recent tab (the
+   * welcome guide appears over it).
+   */
   readonly render: (goToRecent: () => void) => ReactNode
 }
 
@@ -440,7 +451,7 @@ export function HomeScreen({
     >
       {rail && tabBar}
       <div className="home-frame-main" inert={covered || undefined}>
-        {selecting ? (
+        {settingsOpen ? null : selecting ? (
           <HomeSelectionHeader count={selection.selectedKeys.length} onClose={selection.clear} />
         ) : (
           <header
@@ -472,15 +483,7 @@ export function HomeScreen({
         )}
 
         {settingsOpen && settingsTab ? (
-          <main
-            key="settings"
-            className="home-frame-panel"
-            data-testid="home-panel-settings"
-            aria-label={t('settingsTitle')}
-            onScroll={handleBodyScroll}
-          >
-            {settingsTab.render(() => selectTab('recent'))}
-          </main>
+          <Fragment key="settings">{settingsTab.render(() => selectTab('recent'))}</Fragment>
         ) : TabContent && host ? (
           <main
             key={tab}

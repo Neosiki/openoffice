@@ -1,15 +1,11 @@
 import type { zh } from './zh'
 
 export const ar = {
-  homeSetGeneralTitle: 'عام',
-  homeSetEditorsTitle: 'المحررات',
   homeSetEditorsHint:
     'المحررات المتوقفة لا تظهر في قائمة المستندات الجديدة. إيقافها كلها يُعدّ تشغيلًا لها كلها.',
   homeSetEditorHwp: 'HWP',
   homeSetEditorMarkdown: 'Markdown',
   homeSetEditorPdfTools: 'أدوات PDF',
-  homeSetCardsTitle: 'المستندات الجديدة على الشاشة الرئيسية',
-  homeSetCardShow: 'إظهار {name} على الشاشة الرئيسية',
   homeSetCardUp: 'نقل {name} لأعلى',
   homeSetCardDown: 'نقل {name} لأسفل',
   homeSetKeepScreenOn: 'إبقاء الشاشة مضاءة أثناء القراءة',
@@ -27,7 +23,6 @@ export const ar = {
   homeSetFolderRemoveBody:
     'ستُزال أيضًا إدخالات الأخيرة والمفضلة لملفات هذا المجلد وعددها {count}. لن تُحذف الملفات نفسها.',
   homeSetBackupsTotal: 'الإجمالي {size}',
-  homeSetStorageTitle: 'مساحة التخزين',
   homeSetStorageRecovery: 'نسخ الاسترداد',
   homeSetStorageTemp: 'الملفات المؤقتة',
   homeSetStorageBackups: 'النسخ الاحتياطية الأصلية لـ HWP',
@@ -57,4 +52,37 @@ export const ar = {
   homeSetStorageClearReceivedTitle: 'هل تريد مسح نسخ الملفات المستلمة؟',
   homeSetStorageClearReceivedBody:
     'ستُزال من قائمة الملفات الأخيرة. تبقى الملفات الأصلية في التطبيق الذي أرسلها. ويبقى المستند المفتوح الآن.',
+  homeSetAiGroup: 'الذكاء الاصطناعي',
+  homeSetAiNone: 'لا يوجد ذكاء اصطناعي قيد الاستخدام',
+  homeSetScreenGroup: 'الشاشة',
+  homeSetDocsGroup: 'المستندات',
+  homeSetHelpGroup: 'المساعدة والمعلومات',
+  homeSetKindsTitle: 'أنواع المستندات',
+  homeSetKindsAll: 'الكل مفعّل',
+  homeSetKindsSome: 'المفعّل {count} من {total}',
+  homeSetKindsCreate: 'أنواع يمكنك إنشاؤها',
+  homeSetKindsRead: 'القراءة والأدوات',
+  homeSetKindsReadNote: 'عند فتح ملف من نوع معطّل، يسألك التطبيق أولًا إن كنت تريد تفعيله.',
+  homeSetKindsReorder: 'تغيير الترتيب',
+  homeSetKindsUnlisted: 'غير موجود في قائمة إنشاء جديد',
+  homeSetFoldersNone: 'لا توجد مجلدات مرتبطة',
+  homeSetFoldersCount: 'المجلدات المرتبطة: {count}',
+  homeSetStoragePage: 'التخزين والنسخ الاحتياطية',
+  homeSetStorageUsed: 'المستخدم {size}',
+  homeSetStorageLead: 'مسح العناصر أدناه لا يغيّر ملفات مستنداتك.',
+  homeSetStorageClearable: 'يمكن مسحها',
+  homeSetStorageKeep: 'نسخ للرجوع إليها',
+  homeSetStorageEmpty: 'فارغ',
+  homeSetStorageReceivedNote: 'عند مسحها تختفي من قائمة الأخيرة',
+  homeSetStorageRecoveryNote: 'تغييرات غير محفوظة',
+  homeSetBackupDeleteTitle: 'هل تريد حذف النسخة الاحتياطية من {name}؟',
+  homeSetBackupDeleteBody: 'لا يمكن استعادة نسخة احتياطية محذوفة. يبقى المستند الحالي كما هو.',
+  homeSetKeyRemoveTitle: 'هل تريد إزالة الاتصال بـ {name}؟',
+  homeSetKeyRemoveBody:
+    'سيُحذف المفتاح المحفوظ على هذا الجهاز. لاستخدامه مرة أخرى، عليك إدخاله من جديد.',
+  homeSetServerRemoveBody:
+    'سيُحذف عنوان الخادم والمفتاح المحفوظان على هذا الجهاز. لاستخدامه مرة أخرى، عليك إدخالهما من جديد.',
+  homeSetGuideTitle: 'طريقة الاستخدام',
+  homeSetGuideDesc: 'الفتح والتحرير والمشاركة والأذونات',
+  homeSetAboutTitle: 'حول التطبيق',
 } as const satisfies Record<keyof typeof zh, string>

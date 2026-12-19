@@ -34,11 +34,32 @@
   color: var(--text-secondary);
 }
 
-.m-free-solar-quota {
+/* Solar Free's own page in the settings: what is left today, then the notice and the boxes */
+.m-free-solar-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-4);
+}
+
+/* the folded notice brings its own room to press */
+.m-free-solar-page > .m-free-solar:has(> [data-free-solar-notice]) {
+  padding-block: var(--m-space-1);
+}
+
+.m-free-solar-today {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-2);
+  padding: 0 var(--m-space-half);
+}
+
+.m-free-solar-left {
   margin: 0;
-  font-size: var(--m-text-body-s);
-  font-weight: 600;
-  color: var(--text-primary);
+  font-size: var(--m-text-title-l);
+  font-weight: 700;
+  line-height: var(--m-line-tight);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
 }
 
 .m-free-solar-actions {

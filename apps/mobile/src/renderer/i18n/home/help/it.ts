@@ -36,7 +36,7 @@ export const it = {
   homeHelpRecoveryBody3:
     'Se l’app si chiude prima del salvataggio, alla successiva apertura in cima alla scheda «Recenti» compare un avviso sulla copia di ripristino. Ripristinala da lì.',
   homeHelpRecoveryBody4:
-    'In Impostazioni > Archiviazione puoi vedere quanto spazio occupano le copie di ripristino ed eliminarle.',
+    'In Impostazioni > Archiviazione e backup puoi vedere quanto spazio occupano le copie di ripristino ed eliminarle.',
 
   homeHelpShareTitle: 'Condividere e ricevere',
   homeHelpShareBody1:

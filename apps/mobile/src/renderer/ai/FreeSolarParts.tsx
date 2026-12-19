@@ -4,7 +4,7 @@
  * notice, the two optional boxes and the terms line are `@genoffice/ui`'s own
  * parts, so the wording is PC's; this file only lays them out for a phone.
  */
-import { Button, StickyActions } from '../ds'
+import { Button, iconPx, ListRow, StickyActions } from '../ds'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -22,13 +22,14 @@ import {
   formatAiResetTime,
   freeSolarStopText,
 } from '@genoffice/ui'
+import { IconChevronRight } from '../components/MobileIcons'
 import { Sheet } from '../components/Sheet'
 import { useMobileLocale } from '../i18n'
 import { disableMobileFreeSolar, mobileFreeSolarBridge } from './freeSolar'
 import './FreeSolarParts.css'
 
 /** Where Solar Free stands, followed live; `refresh` asks for today's count once on mount */
-function useFreeSolarStatus(refresh: boolean): FreePartnerStatus {
+export function useFreeSolarStatus(refresh: boolean): FreePartnerStatus {
   const [status, setStatus] = useState<FreePartnerStatus>(FREE_PARTNER_OFF_STATUS)
   // the AI state makes the client after the first paint: follow it once it is there
   const present = mobileFreeSolarBridge() !== undefined
@@ -39,8 +40,14 @@ function useFreeSolarStatus(refresh: boolean): FreePartnerStatus {
     const off = bridge.onChanged((next) => {
       if (live) setStatus(next)
     })
-    void bridge.status(refresh).then((next) => {
+    // what is known now first: today's count comes over the network, and until it did the
+    // card would offer to turn on what is already on
+    const show = (next: FreePartnerStatus) => {
       if (live) setStatus(next)
+    }
+    void bridge.status().then((now) => {
+      show(now)
+      if (refresh) return bridge.status(true).then(show)
     })
     return () => {
       live = false
@@ -141,87 +148,90 @@ export function FreeSolarStartSheet({
   return typeof document === 'undefined' ? sheet : createPortal(sheet, document.body)
 }
 
+/** The line under Solar Free's name: why it stopped, or what is left of today. */
+function statusLine(
+  lang: Parameters<typeof aiSubscriptionText>[0],
+  status: FreePartnerStatus,
+): { readonly text: string; readonly problem: boolean } | null {
+  const stop = status.on ? status.stopped : undefined
+  if (stop) {
+    const until = stop.until !== undefined ? formatAiResetTime(lang, stop.until) : undefined
+    return { text: freeSolarStopText(lang, stop.code, until), problem: true }
+  }
+  if (!status.quota) return null
+  return {
+    text: aiSubscriptionText(lang, 'freeSolarQuotaLine', {
+      remaining: status.quota.remaining,
+      limit: status.quota.limit,
+    }),
+    problem: false,
+  }
+}
+
 export interface FreeSolarCardProps {
-  /** the group's title, above the name */
+  /** the group's title */
   readonly heading: string
   /** Solar Free is the AI in use */
   readonly inUse: boolean
-  readonly onUse: () => void
+  /** Opens its own page ({@link FreeSolarDetail}) */
+  readonly onOpen: () => void
 }
 
 /**
- * The first card of Settings → AI. Off: what it is and [Turn on], which opens
- * the start sheet. On: today's count, the folded notice, the two optional
- * boxes and [Turn off]; [Use] while another AI is in use.
+ * The free group, first in Settings → AI connections. Off: what Solar Free is
+ * and [Turn on], which opens the start sheet. On: one row with today's count
+ * that opens its own page.
  */
-export function FreeSolarCard({ heading, inUse, onUse }: FreeSolarCardProps) {
-  const { t, lang } = useMobileLocale()
+export function FreeSolarCard({ heading, inUse, onOpen }: FreeSolarCardProps) {
+  const { lang } = useMobileLocale()
   const status = useFreeSolarStatus(true)
   const [startOpen, setStartOpen] = useState(false)
   const closeStart = useCallback(() => setStartOpen(false), [])
   const bridge = mobileFreeSolarBridge()
   if (!bridge) return null
   const text = (key: Parameters<typeof aiSubscriptionText>[1]) => aiSubscriptionText(lang, key)
-  const stop = status.on ? status.stopped : undefined
+  const line = statusLine(lang, status)
 
   return (
-    <div
-      className="mobile-card m-free-solar"
+    <section
+      className="ds-settings-group"
       data-testid="settings-free-solar"
       data-state={status.on ? 'on' : 'off'}
     >
-      <h3 className="mobile-card-subtitle">{heading}</h3>
-      <div className="m-free-solar-head">
-        <span className="m-free-solar-name">{FREE_SOLAR_NAME}</span>
-        {status.on && (
-          <span
-            className={inUse ? 'mobile-badge mobile-badge-ok' : 'mobile-badge'}
-            data-testid="free-solar-state"
-          >
-            {text(inUse ? 'freeSolarStatusInUse' : 'freeSolarStatusOn')}
-          </span>
-        )}
-      </div>
+      <h2 className="mobile-section-heading">{heading}</h2>
       {status.on ? (
-        <>
-          {status.quota && (
-            <p className="m-free-solar-quota" data-testid="free-solar-quota">
-              {aiSubscriptionText(lang, 'freeSolarQuotaLine', {
-                remaining: status.quota.remaining,
-                limit: status.quota.limit,
-              })}
-            </p>
-          )}
-          {stop && (
-            <p className="m-free-solar-problem" role="alert" data-testid="free-solar-problem">
-              {freeSolarStopText(
-                lang,
-                stop.code,
-                stop.until !== undefined ? formatAiResetTime(lang, stop.until) : undefined,
-              )}
-            </p>
-          )}
-          <p className="m-free-solar-by">{text('freeSolarProvidedBy')}</p>
-          <FreeSolarNotice lang={lang} bridge={bridge} folded />
-          <FreeSolarConsent lang={lang} bridge={bridge} driveNote={false} />
-          <div className="m-free-solar-actions">
-            {!inUse && (
-              <Button variant="secondary" onClick={onUse} data-testid="free-solar-use">
-                {t('aiCustomUse')}
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              className="mobile-btn-danger-text"
-              onClick={() => void disableMobileFreeSolar()}
-              data-testid="free-solar-turn-off"
-            >
-              {text('freeSolarTurnOff')}
-            </Button>
-          </div>
-        </>
+        <div className="mobile-set-card">
+          <ListRow
+            variant="settings"
+            title={
+              <span className="m-free-solar-head">
+                {FREE_SOLAR_NAME}
+                <span
+                  className={inUse ? 'mobile-badge mobile-badge-ok' : 'mobile-badge'}
+                  data-testid="free-solar-state"
+                >
+                  {text(inUse ? 'freeSolarStatusInUse' : 'freeSolarStatusOn')}
+                </span>
+              </span>
+            }
+            subtitle={
+              line && (
+                <span
+                  className={line.problem ? 'm-free-solar-problem' : undefined}
+                  data-testid={line.problem ? 'free-solar-problem' : 'free-solar-quota'}
+                >
+                  {line.text}
+                </span>
+              )
+            }
+            trailing={<IconChevronRight size={iconPx('m')} className="mobile-chevron" />}
+            onPress={onOpen}
+            testId="settings-open-solar"
+          />
+        </div>
       ) : (
-        <>
+        <div className="mobile-card m-free-solar">
+          <span className="m-free-solar-name">{FREE_SOLAR_NAME}</span>
           <p className="m-free-solar-desc">{text('freeSolarDesc')}</p>
           <p className="m-free-solar-by">{text('freeSolarProvidedBy')}</p>
           <div className="m-free-solar-actions">
@@ -233,7 +243,7 @@ export function FreeSolarCard({ heading, inUse, onUse }: FreeSolarCardProps) {
               {text('freeSolarTurnOn')}
             </Button>
           </div>
-        </>
+        </div>
       )}
       <FreeSolarStartSheet
         open={startOpen}
@@ -241,6 +251,63 @@ export function FreeSolarCard({ heading, inUse, onUse }: FreeSolarCardProps) {
         onClose={closeStart}
         onStarted={closeStart}
       />
+    </section>
+  )
+}
+
+export interface FreeSolarDetailProps {
+  /** Solar Free is the AI in use */
+  readonly inUse: boolean
+  readonly onUse: () => void
+}
+
+/**
+ * Solar Free's own page, once it is on: what is left today, the folded notice,
+ * the two optional boxes and [Turn off]; [Use] while another AI is in use.
+ */
+export function FreeSolarDetail({ inUse, onUse }: FreeSolarDetailProps) {
+  const { t, lang } = useMobileLocale()
+  const status = useFreeSolarStatus(false)
+  const bridge = mobileFreeSolarBridge()
+  if (!bridge || !status.on) return null
+  const text = (key: Parameters<typeof aiSubscriptionText>[1]) => aiSubscriptionText(lang, key)
+  const line = statusLine(lang, status)
+
+  return (
+    <div className="m-free-solar-page" data-testid="free-solar-detail">
+      <div className="m-free-solar-today">
+        {line &&
+          (line.problem ? (
+            <p className="m-free-solar-problem" role="alert">
+              {line.text}
+            </p>
+          ) : (
+            <p className="m-free-solar-left">{line.text}</p>
+          ))}
+        <p className="m-free-solar-desc">{text('freeSolarProvidedBy')}</p>
+        {!inUse && (
+          <div className="m-free-solar-actions">
+            <Button variant="secondary" onClick={onUse} data-testid="free-solar-use">
+              {t('aiCustomUse')}
+            </Button>
+          </div>
+        )}
+      </div>
+      <div className="mobile-card m-free-solar">
+        <FreeSolarNotice lang={lang} bridge={bridge} folded />
+      </div>
+      <div className="mobile-card m-free-solar">
+        <FreeSolarConsent lang={lang} bridge={bridge} driveNote={false} />
+      </div>
+      <div className="m-free-solar-actions">
+        <Button
+          variant="danger"
+          onClick={() => void disableMobileFreeSolar()}
+          data-testid="free-solar-turn-off"
+        >
+          {text('freeSolarTurnOff')}
+        </Button>
+      </div>
     </div>
   )
 }
