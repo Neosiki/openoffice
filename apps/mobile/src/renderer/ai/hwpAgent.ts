@@ -14,13 +14,19 @@
  */
 import { createI18n, type Lang } from '@genoffice/i18n'
 import type { AgentSkill } from '@genoffice/agent-core'
+import type { AiChangeLine } from '@genoffice/ui'
 import type { AgentBridge } from '../../../../hwp/src/renderer/ai/agent-bridge'
 import {
   createHwpSkill,
   HWP_EDIT_TOOLS,
   type HwpChange,
+  type HwpSelection,
 } from '../../../../hwp/src/renderer/ai/hwp-skill'
-import { hwpChangeCount, undoOutcome } from '../../../../hwp/src/renderer/ai/run-changes'
+import {
+  hwpChangeCount,
+  hwpChangeLine,
+  undoOutcome,
+} from '../../../../hwp/src/renderer/ai/run-changes'
 import { aiLangDirective } from '../../../../hwp/src/renderer/i18n/locale'
 import { strings } from '../../../../hwp/src/renderer/i18n/strings'
 import type { HwpApi } from '../../../../hwp/src/shared/ipc'
@@ -41,6 +47,9 @@ export type PluginCall = (method: string, ...args: unknown[]) => Promise<unknown
 export interface MobileHwpRunChanges {
   /** places changed (a replace-all or filled cells count each place) */
   readonly places: number
+  /** the changes one by one as lines of the change card, and where each one is */
+  readonly lines: readonly AiChangeLine[]
+  placeOf(index: number): HwpChange['place']
   /** takes the run back in the page editor: all of it, part of it, or none of it */
   readonly undo: () => Promise<'reverted' | 'partial' | 'refused'>
 }
@@ -52,6 +61,8 @@ export interface MobileHwpAgent {
   readonly editTools: ReadonlySet<string>
   /** Before a run: forgets the last run and reads the document state the message goes with. */
   begin(): Promise<void>
+  /** What the message is about: the selection tools act on it, and the model reads it. */
+  setSelection(selection: HwpSelection | null): void
   /** After a run: what it changed, or null when it changed nothing. */
   finish(): MobileHwpRunChanges | null
 }
@@ -289,8 +300,11 @@ export function createMobileHwpAgent(call: PluginCall, lang: () => Lang): Mobile
   return {
     skill,
     editTools: HWP_EDIT_TOOLS,
+    setSelection: (selection) => hwp.setSelection(selection),
     async begin() {
       changes = []
+      // the marks show what the last run did; a new run starts without them, as on the PC
+      void (bridge.clearMarks() as Promise<unknown>).catch(() => {})
       hwp.beginRun()
       // the stand-in lives for the run; finish puts the original back (useMobileAi finishes
       // a run after a stop or an error too), and the next begin undoes one never finished
@@ -315,10 +329,13 @@ export function createMobileHwpAgent(call: PluginCall, lang: () => Lang): Mobile
       if (changes.length === 0) return null
       const steps = changes.length
       const places = hwpChangeCount(changes)
+      const items = changes
       const foreignAtStart = foreign
       changes = []
       return {
         places,
+        lines: items.map(hwpChangeLine),
+        placeOf: (index) => items[index]?.place,
         undo: () =>
           // without the count at the start the plugin cannot tell the run's steps from others
           foreignAtStart === null

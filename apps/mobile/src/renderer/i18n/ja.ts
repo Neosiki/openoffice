@@ -134,7 +134,7 @@ export const ja = {
   imageTooLargeError: '画像サイズが 5 MiB の上限を超えています。',
   imageUnsupportedTypeError: 'PNG・JPG・GIF・WebP 画像のみ対応しています。',
   aiTitle: 'AI アシスタント',
-  aiPlaceholder: '文書について質問または編集を依頼…',
+  aiPlaceholder: '質問・編集を依頼',
   aiSend: '送信',
   aiStop: '停止',
   aiEmptyHint: 'この文書について何でも質問するか、下のボタンから始めてください。',

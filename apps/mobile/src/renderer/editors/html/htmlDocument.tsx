@@ -33,10 +33,10 @@ import type { MobileStringKey } from '../../i18n/strings'
 import { EditorShell, type EditorQuickActionItem } from '../../shell/EditorShell'
 import { useBackLayer } from '../../shell/backStack'
 import { useViewportLayout } from '../../shell/useViewportLayout'
-import type { EditorDocument, EditorHost, EditorWorkspaceProps } from '../editorKind'
+import type { EditorAiUndo, EditorDocument, EditorHost, EditorWorkspaceProps } from '../editorKind'
 import { MarkdownHideSheet } from '../markdownHideSheet'
 import { OdtConfirmSheet } from '../markdownOdtConfirmSheet'
-import { createAiRunSource } from '../shared/aiRunSource'
+import { createAiTextEdits } from '../shared/aiTextEdits'
 import { HtmlBreadcrumbBar } from './HtmlBreadcrumbBar'
 import { HtmlPreviewFrame, type HtmlPreviewHandle } from './HtmlPreviewFrame'
 import { HtmlSourceView } from './HtmlSourceView'
@@ -1043,12 +1043,13 @@ export function startHtmlDocument(
   return {
     save: saveDocumentInternal,
     editable: !readOnly,
+    keepsAiChat: true,
 
     async createAiRun(ctx) {
       // the desktop HTML skill and its strings load with the first run (AI is off by default)
       const { createMobileHtmlSkill } = await import('./htmlAi')
-      // one run is taken back at once (spec 5.6, as in Markdown), never what a person wrote after it
-      const runSource = createAiRunSource()
+      // one run is taken back as a whole, and what was edited after it stays (as in Markdown)
+      const edits = createAiTextEdits()
       const skill = createMobileHtmlSkill(
         {
           getText: readSource,
@@ -1059,11 +1060,10 @@ export function startHtmlDocument(
           },
           getLastManualVersion: () => lastManualVersion,
           getSelectedSid: () => kept.get().selection?.sid ?? null,
-          applyPatches: (...args) => {
-            const previous = readSource()
-            const applied = applyPatches(...args)
-            const next = readSource()
-            if (applied && next !== previous) runSource.edited(previous, next)
+          applyPatches: (patches, origin, label) => {
+            const before = readSource()
+            const applied = applyPatches(patches, origin, label)
+            edits.add(before, readSource())
             return applied
           },
         },
@@ -1077,21 +1077,22 @@ export function startHtmlDocument(
           switchToEdit: () => ctx.switchToEdit(),
           getLang: () => ctx.getLang(),
           onMutated: (summary) => {
-            ctx.setUndo({
+            const entry: EditorAiUndo = {
               summary,
               undo: () => {
-                const before = runSource.undoTarget(readSource())
-                if (before === null) {
+                const source = edits.without(readSource())
+                if (source === null) {
                   showToast({
                     message: translateMobile(ctx.getLang(), 'aiUndoRefused'),
                     tone: 'error',
                   })
                   return false
                 }
-                replaceSource(before)
+                replaceSource(source)
                 ctx.setUndo(null)
               },
-            })
+            }
+            ctx.setUndo(entry)
           },
         },
       )

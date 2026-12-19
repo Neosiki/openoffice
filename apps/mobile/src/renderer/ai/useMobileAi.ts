@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactElement,
 } from 'react'
 import {
@@ -18,7 +19,12 @@ import {
   type AgentSkill,
   type ToolExecution,
 } from '@genoffice/agent-core'
-import { runContinueNote, useAiInlineQuestions, useChatRunQueue } from '@genoffice/ui'
+import {
+  isQuestionToolActivity,
+  runContinueNote,
+  useAiInlineQuestions,
+  useChatRunQueue,
+} from '@genoffice/ui'
 import {
   AI_PROVIDERS,
   AI_SUBSCRIPTION_NOTICE_VERSION,
@@ -28,6 +34,8 @@ import type { Lang } from '@genoffice/i18n'
 import {
   createMobileAgentTransport,
   createMobileAiMemoryStore,
+  readMobileAiChat,
+  writeMobileAiChat,
 } from '@genoffice/mobile-bridge/ai-bridge'
 import type { ActiveDocState } from '@genoffice/mobile-bridge/session-state'
 import type {
@@ -36,11 +44,22 @@ import type {
   MobileClient,
 } from '@genoffice/mobile-bridge/transport'
 import type { DocumentMode } from '@genoffice/mobile-bridge/view-edit-gate'
+import { AiPanelHeader } from '../components/AiPanelHeader'
 import { AiSheetPanel, type AiPanelChangeCard } from '../components/AiSheetPanel'
-import type { EditorAiEditing, EditorAiRun, EditorDocument } from '../editors/editorKind'
+import type {
+  EditorAiChanges,
+  EditorAiEditing,
+  EditorAiRun,
+  EditorAiSelection,
+  EditorAiUndo,
+  EditorDocument,
+} from '../editors/editorKind'
 import { translateMobile } from '../i18n'
 import type { SettingsScreenProps } from '../settings/SettingsScreen'
 import type { MobileAiSettingsSlot } from './settingsSlot'
+import { chatFromText, chatToText } from './chatStore'
+import { AI_CHATS_CLEARED_EVENT } from './AiChatsRows'
+import { AiChangeReview } from './AiChangeReview'
 import { AiReportHost, type AiReportTarget } from './AiReportHost'
 import { isMobileAiBlocked } from './blocked'
 import { bindMobileFreeSolar, syncMobileFreeSolar } from './freeSolar'
@@ -57,6 +76,8 @@ import {
   guardMobileOutbound,
   type MobileOutboundBridge,
 } from './outbound'
+import { stepName } from './stepNames'
+import { useAiTurns, type AiTurn } from './turns'
 import { pickPhotoFile, preparePhoto, type PendingPhoto } from './photos'
 import { publishMobileAiRunState, registerMobileAiStopAll } from './runState'
 import {
@@ -110,8 +131,8 @@ export interface UseMobileAiOptions {
   getLang(): Lang
   /** Shows the settings screen (the AI state is refreshed first). */
   openSettings(): void
-  /** Shows a message in the app's one toast (the vault reset notice). */
-  showNotice?(message: string): void
+  /** Shows a message in the app's one toast, with a button when there is something to do. */
+  showNotice?(message: string, action?: { label: string; onPress: () => void }): void
 }
 
 /** The AI props App passes to SettingsScreen. */
@@ -129,6 +150,17 @@ export type MobileAiSettingsProps = Pick<
 export interface MobileAi {
   /** The AI panel element (EditorShell's aiPanelContent). */
   readonly panel: ReactElement
+  /** What sits in the panel's title row: the model in use and a new chat. */
+  readonly panelHeader: ReactElement
+  /** Whether the panel is open; the shell shows it and reports back. */
+  readonly panelOpen: boolean
+  /** false while the panel is closed to show the document: the keyboard stays away. */
+  readonly panelReturnsFocus: boolean
+  setPanelOpen(open: boolean): void
+  /** The bar for going through the last run's changes; null when there is nothing to go through. */
+  readonly review: ReactElement | null
+  /** The AI is about to be opened: keeps what is selected, for the next message to be about. */
+  takeSelection(): void
   readonly settingsProps: MobileAiSettingsProps
   readonly settingsSlot: MobileAiSettingsSlot
   /** Re-reads the AI settings and the ChatGPT status. */
@@ -150,14 +182,34 @@ interface ChangeCardEntry {
   readonly summary: string
   /** only the most recent changing run keeps its undo */
   readonly undo: (() => boolean | void) | null
+  readonly changes?: EditorAiChanges
   readonly state: 'applied' | 'reverted'
   readonly busy: boolean
 }
 
-/** What a queued message keeps: the photos picked for it. */
-interface QueueMeta {
+/** What goes with a message: the photos picked for it, and the name it shows under. */
+interface SendMeta {
   readonly photos: readonly PendingPhoto[]
+  /** a quick request: its name is shown, not the instruction it sends */
+  readonly label?: string
+  /** the part of the document it is about */
+  readonly scope?: EditorAiSelection
 }
+
+/** The last message sent, to send it once more. */
+interface LastSent extends SendMeta {
+  readonly runId: number
+  readonly prompt: string
+  readonly attachmentIds: readonly string[]
+  /**
+   * Its run broke off after changing the document, whatever the reason: sent once more from
+   * the start, a request such as "delete the minutes" would go on to delete something else.
+   */
+  readonly carryOn?: CarryOn
+}
+
+/** How an earlier run of the request broke off, for the note that the next one goes on from. */
+type CarryOn = Pick<AgentRunStop, 'faults'>
 
 /**
  * Catches "not sent because of hidden content" (blocked.ts) where an editor
@@ -193,6 +245,36 @@ function watchBlocked(skill: AgentSkill, onBlocked: () => void): AgentSkill {
   }
 }
 
+/** A longer selection goes along only this far; the model reads the rest in the document. */
+const SCOPE_MAX_CHARS = 8000
+
+/** A message about a part of the document, for an editor that gives only the words of it. */
+function aboutSelection(text: string, prompt: string): string {
+  const part = text.length > SCOPE_MAX_CHARS ? `${text.slice(0, SCOPE_MAX_CHARS)}…` : text
+  return `The user selected this text in the document; the request is about it:\n<selected_text>\n${part}\n</selected_text>\n\n${prompt}`
+}
+
+/** The lines of a run's changes whose place can be shown. */
+const showableLines = (changes: EditorAiChanges | undefined): number[] =>
+  (changes?.lines ?? []).flatMap((line, index) => (line.showable ? [index] : []))
+
+const SPREADSHEETS: ReadonlySet<string> = new Set(['xlsx', 'xlsm', 'xls', 'csv'])
+
+/** A wide screen shows the panel beside the document (useViewportLayout writes the class). */
+const panelIsDocked = () =>
+  ['expanded', 'large'].includes(document.documentElement.dataset.window ?? '')
+
+const subscribeVisibility = (listener: () => void) => {
+  document.addEventListener('visibilitychange', listener)
+  return () => document.removeEventListener('visibilitychange', listener)
+}
+const appAway = () => document.visibilityState === 'hidden'
+
+/** Another app is in front of this one. */
+function useAppAway(): boolean {
+  return useSyncExternalStore(subscribeVisibility, appAway, () => false)
+}
+
 export function useMobileAi(options: UseMobileAiOptions): MobileAi {
   const { client, aiEnabled, canMutate } = options
   const optionsRef = useRef(options)
@@ -223,7 +305,35 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
   const inlineQuestions = useAiInlineQuestions()
   const inlineQuestionsRef = useRef(inlineQuestions)
   inlineQuestionsRef.current = inlineQuestions
-  const [lastAiPrompt, setLastAiPrompt] = useState<string | null>(null)
+  const [lastSent, setLastSent] = useState<LastSent | null>(null)
+  const turnStore = useAiTurns()
+  const turnStoreRef = useRef(turnStore)
+  turnStoreRef.current = turnStore
+  const [scope, setScope] = useState<EditorAiSelection | null>(null)
+  const scopeRef = useRef(scope)
+  scopeRef.current = scope
+  const takeSelection = useCallback(() => {
+    const gen = convGenRef.current
+    void Promise.resolve(optionsRef.current.getOpenedDocument()?.readAiSelection?.() ?? null)
+      .catch(() => null)
+      .then((picked) => {
+        // another document came meanwhile
+        if (convGenRef.current === gen) setScope(picked)
+      })
+  }, [])
+  const [panelOpen, setPanelOpenState] = useState(false)
+  const panelOpenRef = useRef(false)
+  const [panelReturnsFocus, setPanelReturnsFocus] = useState(true)
+  const setPanelOpen = useCallback((open: boolean) => {
+    panelOpenRef.current = open
+    setPanelOpenState(open)
+    setPanelReturnsFocus(true)
+  }, [])
+  /** Closes the panel to let the document be seen. */
+  const yieldPanel = useCallback(() => {
+    setPanelOpen(false)
+    setPanelReturnsFocus(false)
+  }, [setPanelOpen])
 
   const activeRunCancelRef = useRef<(() => void) | null>(null)
   // the truth about a run in flight (state lags a render behind)
@@ -335,6 +445,29 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
 
   // ── the conversation ──────────────────────────────────────────────────────
 
+  // The conversation of a document is kept on the device and read when the AI is first used
+  // on it again. Writes go one after another, so the last one is what stays.
+  const chatLoadRef = useRef<Promise<void> | null>(null)
+  const chatWritesRef = useRef<Promise<unknown>>(Promise.resolve())
+
+  /** The key the open document's conversation is kept under; null when it is not kept. */
+  const chatKey = useCallback((): string | null => {
+    const doc = optionsRef.current.getActiveDoc()
+    if (!doc || doc.isUntitled || doc.encrypted || doc.distribution) return null
+    if (optionsRef.current.getOpenedDocument()?.keepsAiChat !== true) return null
+    return doc.session.docKey
+  }, [])
+
+  const writeChat = useCallback(
+    (key: string, text: string | null) => {
+      chatWritesRef.current = chatWritesRef.current
+        .then(() => writeMobileAiChat(client, key, text))
+        // not kept this time; the conversation on screen is not touched by it
+        .catch(() => {})
+    },
+    [client],
+  )
+
   const syncConversation = useCallback(() => {
     setAiMessages(aiMemoryRef.current.getMessages())
     setMessageRuns([...messageRunsRef.current])
@@ -373,6 +506,54 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     setPendingPhotos(next)
   }, [])
 
+  const keepChat = useCallback(() => {
+    const key = chatKey()
+    if (key === null) return
+    const runs = messageRunsRef.current
+    writeChat(
+      key,
+      chatToText(aiMemoryRef.current.getMessages(), (index) =>
+        turnStoreRef.current.latest().get(runs[index] ?? 0),
+      ),
+    )
+  }, [chatKey, writeChat])
+
+  /** Reads the document's kept conversation, once, before anything new is said about it. */
+  const loadChat = useCallback((): Promise<void> => {
+    chatLoadRef.current ??= (async () => {
+      const key = chatKey()
+      if (key === null) return
+      const gen = convGenRef.current
+      const kept = chatFromText(await readMobileAiChat(client, key).catch(() => null))
+      if (gen !== convGenRef.current || kept.length === 0) return
+      if (aiMemoryRef.current.getMessages().length > 0) return
+      const turns: AiTurn[] = []
+      const runs: number[] = []
+      for (const message of kept) {
+        if (message.role === 'user' || runs.length === 0) {
+          runSeqRef.current += 1
+          turns.push({
+            runId: runSeqRef.current,
+            ...(message.label !== undefined ? { label: message.label } : {}),
+            ...(message.scope !== undefined ? { scope: message.scope } : {}),
+            steps: (message.steps ?? []).map((summary) => ({ name: '', summary })),
+            running: false,
+            liveText: '',
+          })
+        }
+        runs.push(runSeqRef.current)
+      }
+      aiMemoryRef.current.setMessages(kept.map(({ role, text }) => ({ role, text })))
+      messageRunsRef.current = runs
+      turnStoreRef.current.restore(turns)
+      syncConversation()
+    })()
+    return chatLoadRef.current
+  }, [chatKey, client, syncConversation])
+  useEffect(() => {
+    if (panelOpen && aiEnabled) void loadChat()
+  }, [panelOpen, aiEnabled, loadChat])
+
   // ── change cards (decision 0151) ──────────────────────────────────────────
 
   const setCardsBoth = useCallback((next: readonly ChangeCardEntry[]) => {
@@ -382,13 +563,14 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
 
   /** The editor's setUndo for one run. */
   const applyUndo = useCallback(
-    (runId: number, entry: { summary: string; undo: () => boolean | void } | null) => {
+    (runId: number, entry: EditorAiUndo | null) => {
       const current = cardsRef.current
       if (entry) {
         const card: ChangeCardEntry = {
           runId,
           summary: entry.summary,
           undo: entry.undo,
+          ...(entry.changes ? { changes: entry.changes } : {}),
           state: 'applied',
           busy: false,
         }
@@ -434,23 +616,53 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     [setCardsBoth],
   )
 
+  // ── going through the changes (phone: the panel would cover them) ──────────
+
+  const [review, setReview] = useState<{ runId: number; index: number } | null>(null)
+  // the run whose changes are gone through once it ends
+  const toReviewRef = useRef<number | null>(null)
+  const startReview = useCallback(
+    (runId: number, line?: number) => {
+      const changes = cardsRef.current.find((card) => card.runId === runId)?.changes
+      const shown = showableLines(changes)
+      if (!changes || shown.length === 0) return
+      const index = line === undefined ? 0 : Math.max(0, shown.indexOf(line))
+      if (!panelIsDocked()) {
+        yieldPanel()
+        setReview({ runId, index })
+      }
+      changes.show(shown[index]!)
+    },
+    [yieldPanel],
+  )
+  useEffect(() => {
+    const runId = toReviewRef.current
+    if (aiStreaming || runId === null) return
+    // the card may come a moment after the run (the spreadsheet waits for its last apply)
+    if (!cards.some((card) => card.runId === runId && card.state === 'applied')) return
+    toReviewRef.current = null
+    // a closed panel says so itself; a docked one leaves the document in sight
+    if (panelOpenRef.current && !panelIsDocked()) startReview(runId)
+  }, [aiStreaming, cards, startReview])
+
   // ── the queue (PC's useChatRunQueue) ──────────────────────────────────────
 
-  const runPromptRef = useRef<(prompt: string, photos: readonly PendingPhoto[]) => Promise<void>>(
-    async () => {},
-  )
-  const queue = useChatRunQueue<QueueMeta>({
-    busy: aiStreaming,
+  const runPromptRef = useRef<(prompt: string, meta: SendMeta) => Promise<void>>(async () => {})
+  // a run going when the app is left goes on, but the next message waits for the person to
+  // come back: the app starts no AI request in the background (PRIVACY.md)
+  const away = useAppAway()
+  const queue = useChatRunQueue<SendMeta>({
+    busy: aiStreaming || away,
     submit: (text, meta) => {
       if (runningRef.current) return false
-      void runPromptRef.current(text, meta.photos)
+      void runPromptRef.current(text, meta)
       return true
     },
   })
   const queueRef = useRef(queue)
   queueRef.current = queue
 
-  const resetForDocument = useCallback(
+  const clearConversation = useCallback(
     (nextDocKey: string | null) => {
       convGenRef.current += 1
       // the queue goes first, so the settle of the stopped run starts nothing
@@ -467,6 +679,8 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
       clearMobileAiAttachments()
       resetMobileAiTools()
       undoPendingRef.current = null
+      toReviewRef.current = null
+      setReview(null)
       setCardsBoth([])
       setPending([])
       setPhotoError(false)
@@ -476,9 +690,30 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
       setAiMessages([])
       setMessageRuns([])
       setAiAutoSwitched(false)
+      setLastSent(null)
+      setScope(null)
+      turnStoreRef.current.clear()
     },
     [setCardsBoth, setPending],
   )
+
+  const resetForDocument = useCallback(
+    (nextDocKey: string | null) => {
+      clearConversation(nextDocKey)
+      // the next document's own conversation is read when the AI is used on it
+      chatLoadRef.current = null
+      setPanelOpen(false)
+    },
+    [clearConversation, setPanelOpen],
+  )
+
+  // deleted in the settings, with a document open behind them
+  useEffect(() => {
+    const forget = () =>
+      clearConversation(optionsRef.current.getActiveDoc()?.session.docKey ?? null)
+    window.addEventListener(AI_CHATS_CLEARED_EVENT, forget)
+    return () => window.removeEventListener(AI_CHATS_CLEARED_EVENT, forget)
+  }, [clearConversation])
 
   /** A Stop (the panel's button): the queue holds. */
   const cancel = useCallback(() => {
@@ -490,18 +725,17 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
   // ── one run ───────────────────────────────────────────────────────────────
 
   /** `resume`: the stop of an earlier run of this request, to go on from where it left off */
-  const runPrompt = async (
-    prompt: string,
-    photos: readonly PendingPhoto[],
-    resume?: AgentRunStop,
-  ): Promise<void> => {
+  const runPrompt = async (prompt: string, meta: SendMeta, resume?: CarryOn): Promise<void> => {
+    const { photos, label, scope } = meta
+    // an editor without its own form of a selection gets the words with the message
+    const sent = scope && scope.token === undefined ? aboutSelection(scope.text, prompt) : prompt
     const doc = optionsRef.current.getActiveDoc()
     const editorDoc = optionsRef.current.getOpenedDocument()
     if (!doc || !aiEnabledRef.current || !editorDoc?.createAiRun) return
     // a document that keeps AI away sends nothing, whatever reached here
     if (editorDoc.aiAvailable === false) return
     if (runningRef.current) {
-      queueRef.current.enqueue(prompt, { photos })
+      queueRef.current.enqueue(prompt, meta)
       return
     }
     runningRef.current = true
@@ -511,6 +745,10 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     let stopped = false
     let blocked = false
     let classifiedError = false
+    // the reply so far, kept when the run ends without finishing it
+    let partial = ''
+    let answered = false
+    let mutated = resume !== undefined
     let loop: AgentLoop | null = null
     let resolveRun: (() => void) | null = null
     let run: EditorAiRun | null = null
@@ -521,18 +759,31 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     }
     activeRunCancelRef.current = ownCancel
 
-    setLastAiPrompt(prompt)
+    setAiAutoSwitched(false)
+    toReviewRef.current = runId
+    setReview(null)
     setNotice(null)
     setPhotoError(false)
     setAiStreaming(true)
     // the message shows at once; reading the document for the tools comes after
     const history = [...aiMemoryRef.current.getMessages()]
-    appendMessage({ role: 'user', text: prompt }, runId)
+    appendMessage({ role: 'user', text: sent }, runId)
     // the photos of this message stay with the conversation (the tools' attachments())
     // one copy of each photo: the store keeps the same base64 string the message sends
     const attached = photos.map((p) =>
       addMobileAiAttachment({ name: p.name, mime: p.mime, base64: p.base64 }),
     )
+    setLastSent({
+      ...meta,
+      runId,
+      prompt,
+      attachmentIds: attached.map((a) => a.id),
+      carryOn: resume,
+    })
+    turnStore.start(runId, {
+      ...(label !== undefined || sent !== prompt ? { label: label ?? prompt } : {}),
+      ...(scope ? { scope: scope.text } : {}),
+    })
     const images: AgentImage[] = photos.map((p) => ({ base64: p.base64, mime: p.mime }))
 
     const canEdit = optionsRef.current.canMutate
@@ -571,6 +822,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
             if (!stale()) applyUndo(runId, entry)
           },
           getLang: () => optionsRef.current.getLang(),
+          getSelection: () => scope ?? null,
         })
       } catch (err) {
         if (isMobileAiBlocked(err)) blocked = true
@@ -608,13 +860,39 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
           formatUserMessage: (instruction, context) =>
             [instruction, SENT_WITH_DOCUMENT, context].filter(Boolean).join('\n\n'),
           events: {
+            onText: (text) => {
+              if (stopped || blocked || stale()) return
+              partial = text
+              turnStore.text(runId, text)
+            },
+            onToolStart: (call) => {
+              if (!stale() && !isQuestionToolActivity(call)) turnStore.stepStarted(runId, call.name)
+            },
+            onToolExecuted: ({ call, execution }) => {
+              if (execution.mutated) mutated = true
+              if (stale() || isQuestionToolActivity(call)) return
+              turnStore.stepDone(runId, {
+                name: call.name,
+                summary: stepName(optionsRef.current.getLang(), call.name, execution.summary),
+                isError: execution.isError,
+                hiddenFromSteps: execution.hiddenFromSteps,
+              })
+            },
             onDone: (result) => {
+              partial = ''
+              answered = true
               if (result.text && !blocked && !stale()) {
                 appendMessage({ role: 'assistant', text: result.text }, runId)
               }
               resolve()
             },
-            onError: (_error, stop) => {
+            onError: (_error, loopStop) => {
+              const stop = loopStop && { ...loopStop, mutated: loopStop.mutated || mutated }
+              if (mutated && !stale()) {
+                setLastSent((prev) =>
+                  prev?.runId === runId ? { ...prev, carryOn: stop ?? resume ?? {} } : prev,
+                )
+              }
               if (!blocked && !classifiedError && !stale()) {
                 setNotice(
                   (prev) =>
@@ -640,7 +918,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
           return
         }
         agentLoop.run(
-          resume ? `${prompt}\n\n${runContinueNote(resume)}` : prompt,
+          resume ? `${sent}\n\n${runContinueNote(resume)}` : sent,
           images.length > 0 ? images : undefined,
         )
       })
@@ -650,11 +928,18 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
         // and the queue holds (the next message would be refused for the same reason)
         queueRef.current.hold()
         dropRunMessages(runId)
+        turnStore.remove(runId)
         for (const photo of attached) removeMobileAiAttachment(photo.id)
         setPending([...photos, ...pendingPhotosRef.current])
+        if (scope) setScope(scope)
         restoreSeqRef.current += 1
         setRestoreDraft({ text: prompt, nonce: restoreSeqRef.current })
         setNotice({ kind: 'blocked-hidden' })
+      } else if (!stale()) {
+        // stopped or cut off half way: what was already on screen stays
+        if (partial) appendMessage({ role: 'assistant', text: partial }, runId)
+        turnStore.end(runId)
+        keepChat()
       }
       if (activeRunCancelRef.current === ownCancel) activeRunCancelRef.current = null
       outbound.endRun()
@@ -664,30 +949,80 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
         // the editor's clean-up failing must not wedge the panel
       }
       runningRef.current = false
+      // broken off: the panel stays open with the notice and the way on, not the changes
+      if (!answered && !stopped && toReviewRef.current === runId) toReviewRef.current = null
       setAiStreaming(false)
+      // nobody is looking at the panel: say that there is something to read
+      if (!panelOpenRef.current && !stopped && !stale()) {
+        const lang = optionsRef.current.getLang()
+        optionsRef.current.showNotice?.(
+          translateMobile(lang, answered ? 'aiReplyReady' : 'aiReplyNotDone'),
+          {
+            label: translateMobile(lang, 'aiReplyReadyShow'),
+            onPress: () => setPanelOpen(true),
+          },
+        )
+      }
     }
   }
   runPromptRef.current = runPrompt
 
   /** The panel's send (composer, quick requests, resend): now, or into the queue. */
   const submitPrompt = useCallback(
-    (prompt: string): Promise<void> => {
+    async (prompt: string, label?: string): Promise<void> => {
       if (
         !optionsRef.current.aiEnabled ||
         optionsRef.current.getOpenedDocument()?.aiAvailable === false
       ) {
-        return Promise.resolve()
+        return
       }
-      const photos = pendingPhotosRef.current
+      const meta: SendMeta = {
+        photos: pendingPhotosRef.current,
+        ...(label !== undefined ? { label } : {}),
+        ...(scopeRef.current ? { scope: scopeRef.current } : {}),
+      }
+      setScope(null)
       setPending([])
-      if (runningRef.current) {
-        queueRef.current.enqueue(prompt, { photos })
-        return Promise.resolve()
+      // what was said before comes first, also for the model
+      if (!runningRef.current && aiMemoryRef.current.getMessages().length === 0) {
+        const gen = convGenRef.current
+        await loadChat()
+        if (gen !== convGenRef.current) return
       }
-      return runPromptRef.current(prompt, photos)
+      if (runningRef.current) {
+        queueRef.current.enqueue(prompt, meta)
+        return
+      }
+      return runPromptRef.current(prompt, meta)
     },
-    [setPending],
+    [loadChat, setPending],
   )
+
+  /** Sends the last message once more, in place of its run: nothing of that run was kept. */
+  const resendLast = () => {
+    if (!lastSent || runningRef.current) return
+    const { runId, prompt, attachmentIds } = lastSent
+    // a run that changed the document stays in the conversation with its card
+    if (!cardsRef.current.some((card) => card.runId === runId)) {
+      dropRunMessages(runId)
+      turnStore.remove(runId)
+      for (const id of attachmentIds) removeMobileAiAttachment(id)
+    }
+    void runPrompt(prompt, lastSent)
+  }
+
+  /** Sends the last message again for what its broken-off run left to do. */
+  const continueLast = () => {
+    if (!lastSent?.carryOn || runningRef.current) return
+    // its photos go along again: one copy of each stays with the conversation
+    for (const id of lastSent.attachmentIds) removeMobileAiAttachment(id)
+    const { photos, label, scope } = lastSent
+    void runPrompt(
+      lastSent.prompt,
+      { photos, ...(label !== undefined ? { label } : {}), ...(scope ? { scope } : {}) },
+      lastSent.carryOn,
+    )
+  }
 
   const stopAll = useCallback(() => {
     queueRef.current.clear()
@@ -795,6 +1130,10 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     },
   }
 
+  const openModelSheet = () => {
+    if (!runningRef.current) setModelSheetOpen(true)
+  }
+
   // a card sits under the last message of its run (or the last one before it, if the run's went)
   const changeCards: AiPanelChangeCard[] = cards.map((card) => {
     let afterIndex = -1
@@ -809,9 +1148,23 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
       afterIndex,
       summary: card.summary,
       state: card.state,
+      ...(card.changes
+        ? {
+            lines: card.changes.lines,
+            onShowLine: (line: number) => startReview(card.runId, line),
+          }
+        : {}),
       ...(card.undo ? { onUndo: () => undoCard(card.runId) } : {}),
       undoBusy: card.busy,
     }
+  })
+
+  // a run that changed the document is not asked again: it would change it twice
+  const lastRunChanged = cards.some((card) => card.runId === lastSent?.runId)
+  const aiLinks = options.getOpenedDocument()?.aiLinks
+  const turns = messageRuns.flatMap((runId, index) => {
+    const turn = turnStore.turns.get(runId)
+    return turn && aiMessages[index]?.role === 'user' ? [{ ...turn, messageIndex: index }] : []
   })
 
   const effectiveAiEnabled = aiEnabled && options.getOpenedDocument()?.aiAvailable !== false
@@ -822,16 +1175,23 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     aiSettings,
     chatgptStatus,
     messages: aiMessages,
+    turns,
+    ...(aiLinks ? { links: aiLinks } : {}),
+    onFollowLink: (href: string) => {
+      // the phone's panel covers the document; the dock of a wide screen stands beside it
+      if (aiLinks?.follow(href) && !panelIsDocked()) yieldPanel()
+    },
     streaming: aiStreaming,
     canMutate,
     readOnlyKind: aiEditing === 'readOnly',
     canPolish: aiEditing === 'text' && canMutate,
-    autoSwitchedNotice: aiAutoSwitched,
+    spreadsheet: SPREADSHEETS.has(options.getActiveDoc()?.session.format ?? ''),
+    autoSwitchedNotice: aiAutoSwitched && aiStreaming,
     recoveryNotice: notice?.kind ?? null,
     noticeResetsAt: notice?.resetsAt ?? null,
     noticeFreeCode: notice?.freeCode ?? null,
     noticeStop: notice?.stop ?? null,
-    onSend: (p: string) => void submitPrompt(p),
+    onSend: (p: string, label?: string) => void submitPrompt(p, label),
     onStop: cancel,
     // a card shows while its run lasts; the reply that follows carries the answer
     questionCard:
@@ -852,17 +1212,13 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     },
     onChatgptReconsent: () => void client.chatgptSignIn(true).then(refreshAiState),
     onChatgptReconnect: () => void client.chatgptSignIn(false).then(refreshAiState),
-    onRetryLast: lastAiPrompt ? () => void submitPrompt(lastAiPrompt) : undefined,
-    onContinueRun:
-      lastAiPrompt && notice?.stop?.mutated
-        ? () => void runPrompt(lastAiPrompt, [], notice.stop)
-        : undefined,
+    onRetryLast: lastSent && !lastSent.carryOn ? resendLast : undefined,
+    onAnswerAgain: lastSent && !lastSent.carryOn && !lastRunChanged ? resendLast : undefined,
+    onContinueRun: lastSent?.carryOn ? continueLast : undefined,
     currentModel,
     modelGroups,
     modelSheetOpen,
-    onOpenModelSheet: () => {
-      if (!runningRef.current) setModelSheetOpen(true)
-    },
+    onOpenModelSheet: openModelSheet,
     onCloseModelSheet: () => setModelSheetOpen(false),
     onChooseModel: chooseModel,
     changeCards,
@@ -881,6 +1237,8 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     onRemovePhoto: (id: string) => setPending(pendingPhotosRef.current.filter((p) => p.id !== id)),
     photoError,
     restoreDraft,
+    scopeText: scope?.text ?? null,
+    onClearScope: () => setScope(null),
     onReportAnswer: (answer: string) => setReportTarget({ answer, model: currentModel }),
   })
   // the address question sits with the panel: while the panel is off screen nothing is asked
@@ -896,8 +1254,60 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     }),
   )
 
+  const reviewed = review && cards.find((card) => card.runId === review.runId)
+  const reviewLines = showableLines(reviewed?.changes)
+  const reviewBar =
+    review && reviewed?.changes && reviewed.state === 'applied' && !panelOpen && effectiveAiEnabled
+      ? createElement(AiChangeReview, {
+          summary: reviewed.summary,
+          lines: reviewLines.map((line) => reviewed.changes!.lines[line]!),
+          index: review.index,
+          onMove: (index: number) => {
+            setReview({ ...review, index })
+            reviewed.changes?.show(reviewLines[index]!)
+          },
+          ...(reviewed.undo && !reviewed.busy && !aiStreaming
+            ? {
+                onUndo: () => {
+                  setReview(null)
+                  undoCard(reviewed.runId)
+                },
+              }
+            : {}),
+          onOpenChat: () => {
+            setReview(null)
+            setPanelOpen(true)
+          },
+          onDone: () => {
+            setReview(null)
+            reviewed.changes?.clearMarks?.()
+          },
+        })
+      : null
+
+  const panelHeader = createElement(AiPanelHeader, {
+    model: effectiveAiEnabled ? currentModel : null,
+    busy: aiStreaming,
+    onOpenModelSheet: openModelSheet,
+    ...(aiMessages.length > 0
+      ? {
+          onNewChat: () => {
+            clearConversation(optionsRef.current.getActiveDoc()?.session.docKey ?? null)
+            const key = chatKey()
+            if (key !== null) writeChat(key, null)
+          },
+        }
+      : {}),
+  })
+
   return {
     panel,
+    panelHeader,
+    panelOpen,
+    panelReturnsFocus,
+    setPanelOpen,
+    review: reviewBar,
+    takeSelection,
     settingsProps,
     settingsSlot,
     refreshAiState,

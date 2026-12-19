@@ -135,7 +135,7 @@ export const id = {
   imageTooLargeError: 'Ukuran gambar melebihi batas 5 MiB.',
   imageUnsupportedTypeError: 'Hanya gambar PNG, JPG, GIF, dan WebP yang didukung.',
   aiTitle: 'Asisten AI',
-  aiPlaceholder: 'Tanyakan tentang dokumen atau minta pengeditan…',
+  aiPlaceholder: 'Tanya atau minta ubah',
   aiSend: 'Kirim',
   aiStop: 'Hentikan',
   aiEmptyHint: 'Tanyakan apa saja tentang dokumen ini, atau mulai dengan tombol di bawah.',

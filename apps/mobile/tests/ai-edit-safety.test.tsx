@@ -11,7 +11,6 @@ import {
 import type { DocumentMode } from '@genoffice/mobile-bridge/view-edit-gate'
 import type { ToastRequest } from '../src/renderer/components/Toast'
 import { markdownEditorKind } from '../src/renderer/editors/markdownKind'
-import { createAiRunSource } from '../src/renderer/editors/shared/aiRunSource'
 import type { EditorAiRun, EditorFrameProps, EditorHost } from '../src/renderer/editors/editorKind'
 import { MobileLocaleProvider, translateMobile } from '../src/renderer/i18n'
 
@@ -167,10 +166,21 @@ describe("the undo of an AI run's change card", () => {
     expect(h.undo.at(-1)).toBeNull()
   })
 
-  it('is refused, and deletes nothing, once the person has written in the document', async () => {
+  it('leaves what the person wrote in the document since', async () => {
     const h = await setup('edit')
     await append(h.run, 'one')
-    const mine = `${h.textarea().value}my own words`
+    await h.type(`${h.textarea().value}\n\nmy own words`)
+    await act(async () => void h.undo.at(-1)!.undo())
+    expect(h.textarea().value).not.toContain('one')
+    expect(h.textarea().value).toContain('my own words')
+    expect(h.textarea().value.startsWith(TEXT)).toBe(true)
+    expect(h.toasts).toEqual([])
+  })
+
+  it('is refused, and deletes nothing, once the person has written inside its words', async () => {
+    const h = await setup('edit')
+    await append(h.run, 'one line of the AI')
+    const mine = h.textarea().value.replace('line of the AI', 'line of mine, then the AI')
     await h.type(mine)
     const entry = h.undo.at(-1)!
     let answer: boolean | void = undefined
@@ -181,25 +191,5 @@ describe("the undo of an AI run's change card", () => {
     expect(h.textarea().value).toBe(mine)
     expect(h.undo.at(-1)).toBe(entry)
     expect(h.toasts).toEqual([{ message: translateMobile('ko', 'aiUndoRefused'), tone: 'error' }])
-  })
-})
-
-describe('createAiRunSource', () => {
-  it('keeps what the person wrote between two edits of the run', () => {
-    const source = createAiRunSource()
-    source.edited('a', 'a1')
-    source.edited('a1 mine', 'a1 mine 2')
-    expect(source.undoTarget('a1 mine 2')).toBe('a1 mine')
-    expect(source.undoTarget('a1')).toBeNull()
-  })
-
-  it('goes back from any text the run left, e.g. after one press of the toolbar undo', () => {
-    const source = createAiRunSource()
-    expect(source.undoTarget('a')).toBeNull()
-    source.edited('a', 'b')
-    source.edited('b', 'c')
-    expect(source.undoTarget('b')).toBe('a')
-    expect(source.undoTarget('c')).toBe('a')
-    expect(source.undoTarget('c!')).toBeNull()
   })
 })

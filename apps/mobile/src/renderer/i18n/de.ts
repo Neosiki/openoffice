@@ -140,7 +140,7 @@ export const de = {
   imageTooLargeError: 'Das Bild überschreitet das Limit von 5 MiB.',
   imageUnsupportedTypeError: 'Nur PNG-, JPG-, GIF- und WebP-Bilder werden unterstützt.',
   aiTitle: 'KI-Assistent',
-  aiPlaceholder: 'Fragen zum Dokument stellen oder Änderungen anfordern…',
+  aiPlaceholder: 'Fragen oder ändern lassen',
   aiSend: 'Senden',
   aiStop: 'Stopp',
   aiEmptyHint: 'Fragen Sie alles zu diesem Dokument oder starten Sie mit einer Schaltfläche unten.',

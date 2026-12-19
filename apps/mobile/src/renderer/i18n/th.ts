@@ -132,7 +132,7 @@ export const th = {
   imageTooLargeError: 'ขนาดรูปภาพเกินขีดจำกัด 5 MiB',
   imageUnsupportedTypeError: 'รองรับเฉพาะไฟล์ภาพ PNG, JPG, GIF และ WebP เท่านั้น',
   aiTitle: 'ผู้ช่วย AI',
-  aiPlaceholder: 'ถามเกี่ยวกับเอกสารหรือขอให้ช่วยแก้ไข…',
+  aiPlaceholder: 'ถามหรือขอให้แก้ไข',
   aiSend: 'ส่ง',
   aiStop: 'หยุด',
   aiEmptyHint: 'ถามอะไรก็ได้เกี่ยวกับเอกสารนี้ หรือเริ่มด้วยปุ่มด้านล่าง',

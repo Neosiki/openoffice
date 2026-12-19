@@ -466,6 +466,36 @@ export function readMobileAiResultImage(
   return invokeMobileCommand(client.transport, 'mobile_ai_results_read_image', { address })
 }
 
+/** The conversation kept with a document on this device, as it was handed over; null when none. */
+export async function readMobileAiChat(
+  client: MobileAiCommandClient,
+  docKey: string,
+): Promise<string | null> {
+  const chat: unknown = await invokeMobileCommand(client.transport, 'mobile_ai_chat_read', {
+    docKey,
+  })
+  return typeof chat === 'string' ? chat : null
+}
+
+/** Keeps a document's conversation in place of the one before; null deletes it. */
+export async function writeMobileAiChat(
+  client: MobileAiCommandClient,
+  docKey: string,
+  chat: string | null,
+): Promise<void> {
+  await invokeMobileCommand(client.transport, 'mobile_ai_chat_write', { docKey, chat })
+}
+
+/** How many documents have a conversation on this device. */
+export async function countMobileAiChats(client: MobileAiCommandClient): Promise<number> {
+  const count: unknown = await invokeMobileCommand(client.transport, 'mobile_ai_chats_count')
+  return typeof count === 'number' ? count : 0
+}
+
+export async function clearMobileAiChats(client: MobileAiCommandClient): Promise<void> {
+  await invokeMobileCommand(client.transport, 'mobile_ai_chats_clear')
+}
+
 // ---------------------------------------------------------------------------
 // A streamed Rust request as a WHATWG Response
 // ---------------------------------------------------------------------------

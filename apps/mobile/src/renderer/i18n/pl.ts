@@ -135,7 +135,7 @@ export const pl = {
   imageTooLargeError: 'Obraz przekracza limit 5 MiB.',
   imageUnsupportedTypeError: 'Obsługiwane są tylko obrazy PNG, JPG, GIF i WebP.',
   aiTitle: 'Asystent AI',
-  aiPlaceholder: 'Zapytaj o dokument lub poproś o edycję…',
+  aiPlaceholder: 'Zapytaj lub zleć zmianę',
   aiSend: 'Wyślij',
   aiStop: 'Zatrzymaj',
   aiEmptyHint: 'Zapytaj o cokolwiek w tym dokumencie albo zacznij od przycisku poniżej.',

@@ -166,16 +166,21 @@ function stubTokens(): void {
   }))
 }
 
+/** Univer's context: every colour set on it is changed on its way to the canvas (a dark grid). */
 function drawOn(mode: string) {
   const fills: { style: string; rect: number[] }[] = []
+  const raw = { fillStyle: '' }
   const canvas = {
     __mode: mode,
-    fillStyle: '',
+    _context: raw,
+    set fillStyle(_color: string) {
+      raw.fillStyle = 'inverted'
+    },
     save: vi.fn(),
     restore: vi.fn(),
     getScale: () => ({ scaleX: 1, scaleY: 1 }),
     fillRect(...rect: number[]) {
-      fills.push({ style: this.fillStyle, rect })
+      fills.push({ style: raw.fillStyle, rect })
     },
   }
   const skeleton = {
@@ -204,7 +209,7 @@ describe('installAiChangeMarks', () => {
     journalSuppression.active = false
   })
 
-  it('paints the shared mark tokens on screen and nothing in the printing pass', () => {
+  it('paints the shared mark tokens as they are and nothing in the printing pass', () => {
     stubTokens()
     const { runtime, makeDirty, executeCommand } = fakeRuntime()
     const handle = installAiChangeMarks(runtime, { onCleared: vi.fn() })

@@ -1,3 +1,4 @@
+pub mod chats;
 pub mod free_partner;
 pub mod relay;
 pub mod report;

@@ -229,6 +229,37 @@ export function revealHit(
 }
 
 /**
+ * Goes to a reference such as `B12` or `'My Sheet'!B2:D9` and selects it, as the desktop's
+ * goToReference does. False when the workbook has no such place.
+ */
+export function revealReference(
+  runtime: UniverRuntime,
+  lazyWorkbookRef: LazyRef,
+  reference: string,
+): boolean {
+  try {
+    const workbook = runtime.univerAPI.getActiveWorkbook()
+    // an unknown sheet name throws here; a reference that is none gives no numbers
+    const range = workbook?.getActiveSheet()?.getRange(reference)
+    if (!workbook || !range) return false
+    const row = range.getRow()
+    const column = range.getColumn()
+    if (!Number.isInteger(row) || !Number.isInteger(column) || row < 0 || column < 0) return false
+    const sheetId = range.getSheetId()
+    revealHit(
+      runtime,
+      lazyWorkbookRef,
+      { sheetId, row, column, matchedText: null, isFormula: false, rawValue: null },
+      () => {},
+    )
+    workbook.getSheetBySheetId(sheetId)?.getRange(range.getRange()).activate()
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
  * lazy-find.ts `replaceAllOccurrences` (not exported there): every
  * occurrence, with the query's case sensitivity, like Excel's Replace All.
  */

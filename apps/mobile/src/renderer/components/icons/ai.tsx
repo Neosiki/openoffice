@@ -44,3 +44,23 @@ export function IconAiResume(props: IconProps) {
     </SvgIcon>
   )
 }
+
+/** Copy an AI reply. */
+export function IconAiCopy(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <rect x="8.5" y="8.5" width="12" height="12" rx="2.5" />
+      <path d="M15.5 8.5V6A2.5 2.5 0 0 0 13 3.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5" />
+    </SvgIcon>
+  )
+}
+
+/** Have the AI answer once more. */
+export function IconAiRetry(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M4 12a8 8 0 1 0 2.5-5.8" />
+      <path d="M4 4v4.5h4.5" />
+    </SvgIcon>
+  )
+}
