@@ -78,6 +78,7 @@ import {
   slidesIsDirty,
 } from '../../../slides/src/main/slides-main'
 import { rendererUrl, safeExternalUrl } from '@genoffice/electron-utils'
+import { createVideoView } from '../../../video/src/main/video-main'
 import type { DocumentTabKind, OpenDocumentTab, TabKind, TabSummary } from '../shared/tabs-api'
 import { isSettledRect, tabStripHeight } from '../shared/tab-drag-geometry'
 import {
@@ -702,6 +703,27 @@ export class TabManager {
     this.tabs.push({ id, kind: 'help', view, title: this.untitled('help', `${PRODUCT_NAME} Help`) })
     this.activateTab(id)
     return id
+  }
+
+  /** Video prototype (video/video-main.ts): the project folder at `path`, or a new project. */
+  openVideoTab(path?: string): string {
+    const title = path ? basename(path) : this.untitled('video', 'Video')
+    const view = createVideoView(title, path)
+    const id = `t${this.nextId++}`
+    this.shellWindow.contentView.addChildView(view)
+    view.setVisible(false)
+    this.trackHtmlFullScreen(view)
+    this.tabs.push({ id, kind: 'video', view, title })
+    this.activateTab(id)
+    return id
+  }
+
+  /** the active tab's video view, if the active tab is one (video menu target) */
+  activeVideoTab(): { id: string; webContents: WebContents } | undefined {
+    const tab = this.tabs.find((t) => t.id === this.activeId)
+    return tab?.kind === 'video' && tab.view
+      ? { id: tab.id, webContents: tab.view.webContents }
+      : undefined
   }
 
   openDocsTab(
@@ -1348,7 +1370,7 @@ export class TabManager {
 
     // Dead, crashed, or viewless document tab: detach the dead view first.
     this.disposeDeadView(target)
-    if (target.present || target.kind === 'help') {
+    if (target.present || target.kind === 'help' || target.kind === 'video') {
       this.removeTab(target.id)
       return false
     }
@@ -1693,6 +1715,7 @@ export class TabManager {
     if (!a || !b || (!a.view && !a.opener) || (!b.view && !b.opener)) return
     if (a.present || b.present) return
     if (a.kind === 'home' || a.kind === 'help' || b.kind === 'home' || b.kind === 'help') return
+    if (a.kind === 'video' || b.kind === 'video') return
     const safeRatio = Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : SPLIT_EVEN_RATIO
     this.setSplit(
       { aTabId, bTabId, orientation, ratio: safeRatio, focus },
@@ -2206,6 +2229,7 @@ export class TabManager {
    *  New Window): every document tab except a chrome-free Present tab. */
   canDetachTab(id: string): boolean {
     const tab = this.tabs.find((t) => t.id === id)
+    if (tab?.kind === 'video') return false
     return !!tab && (!!tab.view || !!tab.opener) && !tab.present && !this.closingIds.has(id)
   }
 

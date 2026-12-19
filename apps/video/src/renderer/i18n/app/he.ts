@@ -1,0 +1,17 @@
+import type { zh } from './zh'
+
+export const he = {
+  appName: 'וידאו',
+  untitled: 'סרטון חדש',
+  loading: 'עורך הווידאו נפתח…',
+  failEditor: 'לא ניתן היה להפעיל את עורך הווידאו.',
+  btnRetry: 'ניסיון נוסף',
+  menuOpenProject: 'פתיחת פרויקט וידאו…',
+  menuExport: 'ייצוא ל-MP4…',
+  exportFailed: 'הייצוא נכשל: {error}',
+  exporting: 'מתבצע ייצוא… {percent}%',
+  exportDone: 'נשמר בשם {name}.',
+  exportShow: 'הצגה בתיקייה',
+  btnCancel: 'ביטול',
+  btnClose: 'סגירה',
+} satisfies Record<keyof typeof zh, string>

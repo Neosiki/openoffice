@@ -1,0 +1,94 @@
+/**
+ * The video tab: the editing frame (the local server's page) and the shared
+ * AI panel beside it. The frame and the AI change the same project files; the
+ * frame shows a change the AI made by itself.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactElement } from 'react'
+import { aiVisible, useAppChoice } from '@genoffice/ui'
+import type { VideoProject } from '../shared/ipc'
+import { VideoAiDock } from './ai/AiDock'
+import { ExportStatus } from './ExportStatus'
+import type { VideoAiHost } from './ai/video-skill'
+import { useI18n } from './i18n/locale'
+
+type State = { url: string } | 'loading' | 'failed'
+
+export default function App(): ReactElement {
+  const { t } = useI18n()
+  const [state, setState] = useState<State>('loading')
+  const [project, setProject] = useState<VideoProject | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const ready = useRef(false)
+  const frame = useRef<HTMLIFrameElement>(null)
+  const aiOn = aiVisible(useAppChoice(window.aiOfficeEditorChoice))
+
+  useEffect(() => {
+    let alive = true
+    setState('loading')
+    window.videoApi
+      .start()
+      .then(({ url, project: opened }) => {
+        if (!alive) return
+        ready.current = true
+        setProject(opened)
+        setState({ url })
+      })
+      .catch(() => {
+        if (alive) setState('failed')
+      })
+    return () => {
+      alive = false
+    }
+  }, [attempt])
+
+  useEffect(() => window.videoApi.onProjectChanged(setProject), [])
+
+  const host = useMemo<VideoAiHost>(
+    () => ({
+      ready: () => ready.current,
+      read: () => window.videoApi.readVideo(),
+      apply: (ops) => window.videoApi.applyVideoOps(ops),
+      undo: (token) => window.videoApi.undoVideoStep(token),
+    }),
+    [],
+  )
+
+  return (
+    <div className="vd-body">
+      <div className="vd-stage">
+        {typeof state === 'object' ? (
+          <iframe
+            ref={frame}
+            className="vd-frame"
+            src={state.url}
+            title={t('appName')}
+            allow="fullscreen"
+          />
+        ) : (
+          <div className="vd-progress" role="status">
+            {state === 'loading' ? (
+              <>
+                <div className="vd-spinner" aria-hidden />
+                <span>{t('loading')}</span>
+              </>
+            ) : (
+              <>
+                <span>{t('failEditor')}</span>
+                <button
+                  type="button"
+                  className="vd-button"
+                  onClick={() => setAttempt((n) => n + 1)}
+                >
+                  {t('btnRetry')}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        <ExportStatus frame={frame} />
+      </div>
+      {aiOn && <VideoAiDock host={host} projectPath={project?.path ?? null} />}
+    </div>
+  )
+}

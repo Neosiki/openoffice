@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AiSettings } from '@genoffice/ai-provider/browser'
+import type {
+  AiSettings,
+  AiSubscriptionProviderId,
+  AiSubscriptionStatuses,
+} from '@genoffice/ai-provider/browser'
 import { ensureWhiteboardEngineSync } from '@genoffice/whiteboard-engine/node'
 import { WhiteboardSession } from '../src/renderer/document/session'
 import { modelSupportsVision } from '../src/renderer/ai/vision-capability'
@@ -21,7 +25,7 @@ describe('Whiteboard AI tools & vision capability', () => {
         images: [{ title: 'Sunset', url: 'https://example.com/sunset.png' }],
       })),
       fetchImage: vi.fn(async () => ({ base64: ONE_BY_ONE_PNG_B64, mime: 'image/png' })),
-      generateImage: vi.fn(async () => ({ base64: ONE_BY_ONE_PNG_B64 })),
+      generateImage: vi.fn(async () => ({ url: 'file:///made/picture.png' })),
     }
 
     // 1. read_board
@@ -128,6 +132,16 @@ describe('Whiteboard AI tools & vision capability', () => {
     )
     expect(genRes.isError).toBeFalsy()
     expect(genRes.mutated).toBe(true)
+    expect(backend.fetchImage).toHaveBeenLastCalledWith('file:///made/picture.png')
+
+    const refused = await runWhiteboardTool(
+      session,
+      WHITEBOARD_TOOL_NAMES.generateImage,
+      { prompt: 'a second icon' },
+      { ...backend, generateImage: async () => ({ error: 'no image provider' }) },
+    )
+    expect(refused).toMatchObject({ isError: true })
+    expect(refused.output).toContain('no image provider')
 
     // User edits after AI turn -> undoBatches refuses rather than reverting user edit.
     session.addObject({ kind: 'sticky', x: 500, y: 500, width: 160, height: 120 })
@@ -141,38 +155,55 @@ describe('Whiteboard AI tools & vision capability', () => {
   })
 
   it('detects vision-capable vs text-only models accurately', () => {
-    expect(modelSupportsVision({ provider: 'claude-subscription' } as AiSettings)).toBe(true)
+    const ready = (provider: AiSubscriptionProviderId): AiSubscriptionStatuses => ({
+      [provider]: { provider, state: 'ready', loginMethod: 'subscription' },
+    })
+    const chosen = (provider: string, model = '') =>
+      ({ provider, providers: { [provider]: { apiKey: 'key', model } } }) as unknown as AiSettings
+    for (const provider of ['claude-code', 'codex', 'chatgpt', 'antigravity'] as const) {
+      expect(modelSupportsVision(chosen(provider), ready(provider)), provider).toBe(true)
+    }
+    expect(modelSupportsVision(chosen('auto'), ready('claude-code'))).toBe(true)
+    expect(modelSupportsVision(chosen('auto'), {})).toBe(false)
+    expect(modelSupportsVision(chosen('anthropic', 'claude-sonnet-4-6'), {})).toBe(true)
+    expect(modelSupportsVision(chosen('deepseek', 'deepseek-v4-pro'), {})).toBe(false)
     expect(
-      modelSupportsVision({
-        provider: 'custom',
-        customEndpoint: 'ep-local',
-        customEndpoints: [
-          {
-            id: 'ep-local',
-            kind: 'local',
-            name: 'Local',
-            baseUrl: 'http://127.0.0.1:11434/v1',
-            model: 'llama3-text',
-            modelProfiles: { 'llama3-text': { vision: false } },
-          },
-        ],
-      } as unknown as AiSettings),
+      modelSupportsVision(
+        {
+          provider: 'custom',
+          customEndpoint: 'ep-local',
+          customEndpoints: [
+            {
+              id: 'ep-local',
+              kind: 'local',
+              name: 'Local',
+              baseUrl: 'http://127.0.0.1:11434/v1',
+              model: 'llama3-text',
+              modelProfiles: { 'llama3-text': { vision: false } },
+            },
+          ],
+        } as unknown as AiSettings,
+        {},
+      ),
     ).toBe(false)
     expect(
-      modelSupportsVision({
-        provider: 'custom',
-        customEndpoint: 'ep-local',
-        customEndpoints: [
-          {
-            id: 'ep-local',
-            kind: 'local',
-            name: 'Local',
-            baseUrl: 'http://127.0.0.1:11434/v1',
-            model: 'llava-vision',
-            modelProfiles: { 'llava-vision': { vision: true } },
-          },
-        ],
-      } as unknown as AiSettings),
+      modelSupportsVision(
+        {
+          provider: 'custom',
+          customEndpoint: 'ep-local',
+          customEndpoints: [
+            {
+              id: 'ep-local',
+              kind: 'local',
+              name: 'Local',
+              baseUrl: 'http://127.0.0.1:11434/v1',
+              model: 'llava-vision',
+              modelProfiles: { 'llava-vision': { vision: true } },
+            },
+          ],
+        } as unknown as AiSettings,
+        {},
+      ),
     ).toBe(true)
   })
 })

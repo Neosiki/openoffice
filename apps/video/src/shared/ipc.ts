@@ -1,0 +1,184 @@
+/** The contract between the video editor's page, its preload and the main process. */
+import type { AiPanelPrefs } from '@genoffice/ui'
+import type { AiSettings, AiStreamChunk, AiStreamRequest } from '@genoffice/ai-provider'
+import type { Lang } from '@genoffice/i18n'
+import type { VideoSubscriptionApi } from './subscription-api'
+
+export const VIDEO_CHANNELS = {
+  start: 'video:start',
+  projectChanged: 'video:project-changed',
+  read: 'video:read',
+  apply: 'video:apply',
+  undo: 'video:undo',
+  exportRequest: 'video:export-request',
+  exportRun: 'video:export-run',
+  exportProgress: 'video:export-progress',
+  exportStop: 'video:export-stop',
+  exportShow: 'video:export-show',
+  filesPick: 'video:files-pick',
+  filesAdd: 'video:files-add',
+  filesAddPastedImage: 'video:files-add-pasted-image',
+  filesRead: 'video:files-read',
+  filesReadImage: 'video:files-read-image',
+} as const
+
+export const APP_CHANNELS = {
+  getLanguage: 'app:get-language',
+  languageChanged: 'app:language-changed',
+  getTheme: 'app:get-theme',
+  themeChanged: 'app:theme-changed',
+  getAiPanelPrefs: 'app:get-ai-panel-prefs',
+  setAiPanelPrefs: 'app:set-ai-panel-prefs',
+  aiPanelPrefsChanged: 'app:ai-panel-prefs-changed',
+  openSourcePath: 'home:open-path',
+} as const
+
+/** The shared AI channels, registered once for the whole app by the docs main. Called, never registered. */
+export const AI_CHANNELS = {
+  getSettings: 'ai:get-settings',
+  setSettings: 'ai:set-settings',
+  settingsChanged: 'ai:settings-changed',
+  openModelSettings: 'ai:open-model-settings',
+  stream: 'ai:stream',
+  streamChunk: 'ai:stream-chunk',
+  streamCancel: 'ai:stream-cancel',
+  toolCancel: 'ai:tool-cancel',
+  webSearch: 'ai:web-search',
+  readUrl: 'ai:read-url',
+} as const
+
+export type UiTheme = 'light' | 'dark' | 'system'
+
+/** A video project: a folder with the film, its captions and its media. */
+export interface VideoProject {
+  id: string
+  name: string
+  path: string
+}
+
+export interface VideoStart {
+  /** the editor's address for the frame; it signs the frame in to the local server */
+  url: string
+  project: VideoProject
+}
+
+export interface VideoApplyResult {
+  ok: boolean
+  /** each op tried, in order; the last one is the refused one when `ok` is false */
+  results: { op: string; ok: boolean; text: string }[]
+  changed?: boolean
+  /** takes this change back while nothing else changed the video after it */
+  token?: string
+}
+
+/** How an export ended: the file's name, or that the person gave no place for it or stopped it. */
+export type VideoExportOutcome = { saved: string } | { cancelled: true }
+
+export interface VideoCoreApi {
+  /** starts the editor for this tab's project; again after a failure */
+  start(): Promise<VideoStart>
+  /** the person opened another project inside the editor */
+  onProjectChanged(handler: (project: VideoProject) => void): () => void
+  readVideo(): Promise<string>
+  applyVideoOps(ops: unknown[]): Promise<VideoApplyResult>
+  undoVideoStep(token: string): Promise<boolean>
+  /** asks where to save, then exports; rejects with the reason when it fails */
+  exportVideo(): Promise<VideoExportOutcome>
+  stopExport(): void
+  /** shows the last exported file in its folder */
+  showExported(): void
+  onExportProgress(handler: (done: number) => void): () => void
+  /** Export was picked in the app's menu */
+  onExportRequest(handler: () => void): () => void
+  getLanguage(): Promise<Lang>
+  onLanguageChanged(handler: (lang: Lang) => void): () => void
+  getTheme(): Promise<UiTheme>
+  onThemeChanged(handler: (theme: UiTheme) => void): () => void
+}
+
+export const ATTACHMENT_IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp'])
+
+export interface AttachmentMeta {
+  path: string
+  name: string
+  ext: string
+  sizeBytes: number
+}
+
+export interface AttachmentAddResult {
+  accepted: AttachmentMeta[]
+  /** per-file reasons, already localized */
+  rejected: string[]
+}
+
+export interface AttachmentReadResult {
+  ok: boolean
+  name?: string
+  totalChars?: number
+  offset?: number
+  text?: string
+  error?: string
+}
+
+export interface AttachmentImageResult {
+  ok: boolean
+  base64?: string
+  mime?: string
+  error?: string
+}
+
+export interface WebSearchResult {
+  answer?: string
+  results: Array<{ title: string; url: string; snippet: string }>
+  method: string
+  /** failure reason when method === 'error' */
+  error?: string
+}
+
+/** One page of a web page read for the AI (the shared ai:read-url handler) */
+export type ReadUrlResult =
+  | {
+      ok: true
+      /** the final address after redirects */
+      url: string
+      title?: string
+      text: string
+      /** where this slice of the text starts */
+      offset: number
+      totalChars: number
+      truncated: boolean
+      /** where the next slice starts; only when truncated */
+      nextOffset?: number
+    }
+  | { ok: false; error: string; errorCode: string }
+
+export interface VideoAiApi {
+  pickAttachments(): Promise<AttachmentAddResult | null>
+  addAttachmentPaths(paths: string[]): Promise<AttachmentAddResult>
+  addPastedImage(data: ArrayBuffer, ext: string): Promise<AttachmentAddResult>
+  readAttachment(path: string, offset: number, maxChars: number): Promise<AttachmentReadResult>
+  readAttachmentImage(path: string): Promise<AttachmentImageResult>
+  /** local path of a dropped / pasted File, '' when it has none */
+  getPathForFile(file: File): string
+  /** open any shell-routed document path (a citation in an AI answer) */
+  openSourcePath(path: string): Promise<void>
+  getAiPanelPrefs(): Promise<AiPanelPrefs>
+  setAiPanelPrefs(patch: Partial<AiPanelPrefs>): Promise<AiPanelPrefs>
+  onAiPanelPrefsChanged(handler: (prefs: AiPanelPrefs) => void): () => void
+  getAiSettings(): Promise<AiSettings>
+  setAiSettings(settings: AiSettings): Promise<void>
+  onAiSettingsChanged(handler: () => void): () => void
+  /** shell only: switch to Home and open Settings › AI Model (rejects in standalone) */
+  openAiModelSettings(): Promise<void>
+  subscription: VideoSubscriptionApi
+  aiStream(request: AiStreamRequest): Promise<void>
+  aiStreamCancel(requestId: string): Promise<void>
+  onAiStream(handler: (chunk: AiStreamChunk) => void): () => void
+  webSearch(query: string, maxResults?: number, callId?: string): Promise<WebSearchResult>
+  /** Read one web page as text (the shared ai:read-url handler), paged by character offset */
+  readUrl(url: string, offset?: number, callId?: string): Promise<ReadUrlResult>
+  /** Cancel a single in-flight read_url / web_search call without aborting the AI stream */
+  cancelToolCall?(callId: string): Promise<void>
+}
+
+export type VideoApi = VideoCoreApi & VideoAiApi

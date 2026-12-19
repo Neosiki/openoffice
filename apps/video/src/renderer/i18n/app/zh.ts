@@ -1,0 +1,15 @@
+export const zh = {
+  appName: '视频',
+  untitled: '新建视频',
+  loading: '正在打开视频编辑器…',
+  failEditor: '无法启动视频编辑器。',
+  btnRetry: '重试',
+  menuOpenProject: '打开视频项目…',
+  menuExport: '导出为 MP4…',
+  exportFailed: '导出失败：{error}',
+  exporting: '正在导出… {percent}%',
+  exportDone: '已保存为 {name}。',
+  exportShow: '在文件夹中显示',
+  btnCancel: '取消',
+  btnClose: '关闭',
+}
