@@ -9,7 +9,7 @@ import {
   packageFiles,
   standIn,
   verifyIntegrity,
-  withOwnEdits,
+  withPageChanges,
   withProductName,
   // @ts-expect-error plain JavaScript of the build, without types
 } from '../../../vendor/video-kit/bundle.mjs'
@@ -147,10 +147,31 @@ describe("the app's own saves", () => {
     const run = (own: boolean) =>
       new Function(
         'window',
-        `let now;const said=[],Ce={current:"old"},Q9=(a,b)=>a+">"+b;${withOwnEdits(rule)};took("new","server");return [said,Ce.current,now]`,
+        `let now;const said=[],Ce={current:"old"},Q9=(a,b)=>a+">"+b;${withPageChanges(rule)};took("new","server");return [said,Ce.current,now]`,
       )({ ieumOwnEdit: () => own })
     expect(run(false)).toEqual([['old>new'], 'new', 'new'])
     expect(run(true)).toEqual([[], 'new', 'new'])
-    expect(withOwnEdits('if(h==="server"){go()}')).toBe('if(h==="server"){go()}')
+    expect(withPageChanges('if(h==="server"){go()}')).toBe('if(h==="server"){go()}')
+  })
+})
+
+describe('what the page cannot do here', () => {
+  it('is not where the captions panel starts, nor among its tabs', () => {
+    const made = new Map<string, number>()
+    const maker =
+      'const [a,o]=f.useState("speech"),i=[{id:"speech",label:r("plugin.cut.assetDrawer.captionsFromSpeech")},{id:"file"},{id:"hand"}]'
+    expect(withPageChanges(maker, made)).toBe(
+      'const [a,o]=f.useState("hand"),i=[{id:"file"},{id:"hand"}]',
+    )
+    expect([...made.values()]).toEqual([1])
+  })
+
+  it('leaves the recorder of the tab of voices, under its own name', () => {
+    expect(withPageChanges('Qc=t=>mn.group[t]??(t==="text"?ua:t==="captions"?"speech":"")')).toBe(
+      'Qc=t=>mn.group[t]??(t==="voice"?"record":t==="text"?ua:t==="captions"?"speech":"")',
+    )
+    expect(withPageChanges('r?.title??r.id:n(`assetDrawer.cat_${a}`)}')).toBe(
+      'r?.title??r.id:n(a==="voice"?"assetDrawer.voiceRecord":`assetDrawer.cat_${a}`)}',
+    )
   })
 })

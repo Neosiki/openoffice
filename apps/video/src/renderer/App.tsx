@@ -80,7 +80,7 @@ export default function App(): ReactElement {
             className="vd-frame"
             src={state.url}
             title={t('appName')}
-            allow="fullscreen"
+            allow="fullscreen; microphone"
           />
         ) : (
           <div className="vd-progress" role="status">
