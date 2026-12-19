@@ -71,6 +71,17 @@ describe('a conversation kept with its document', () => {
     expect(messageTexts()).toEqual(['전에 한 질문', '전에 받은 답', '이어서', '새 답'])
   })
 
+  it('is read when the AI is turned on with the document already open', async () => {
+    const rust = makeFakeAiRust({})
+    const messages = [{ role: 'user', text: '전에 한 질문' }]
+    rust.chats.set('doc-1', JSON.stringify({ version: 1, messages }))
+    const mounted = await mountAi(rust, { doc: doc(true), aiEnabled: false })
+    await act(async () => mounted.ai().setPanelOpen(true))
+    await settle()
+    await mounted.setAiEnabled(true)
+    await waitFor(() => messageTexts().includes('전에 한 질문'))
+  })
+
   it('is deleted by a new chat', async () => {
     const rust = makeFakeAiRust({ relay: () => reply(textTurn('답')) })
     await mountAi(rust, { doc: doc(true) })

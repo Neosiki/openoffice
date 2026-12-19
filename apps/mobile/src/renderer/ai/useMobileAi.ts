@@ -505,7 +505,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
   const loadChat = useCallback((): Promise<void> => {
     chatLoadRef.current ??= (async () => {
       const key = chatKey()
-      if (key === null || !aiEnabledRef.current) return
+      if (key === null) return
       const gen = convGenRef.current
       const kept = chatFromText(await readMobileAiChat(client, key).catch(() => null))
       if (gen !== convGenRef.current || kept.length === 0) return
@@ -759,7 +759,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     const attached = photos.map((p) =>
       addMobileAiAttachment({ name: p.name, mime: p.mime, base64: p.base64 }),
     )
-    setLastSent({ runId, prompt, ...meta, attachmentIds: attached.map((a) => a.id) })
+    setLastSent({ ...meta, runId, prompt, attachmentIds: attached.map((a) => a.id) })
     turnStore.start(runId, {
       ...(label !== undefined || sent !== prompt ? { label: label ?? prompt } : {}),
       ...(scope ? { scope: scope.text } : {}),

@@ -150,6 +150,9 @@ describe('a finished answer', () => {
     expect(messageTexts()).toEqual(['질문', '답 1'])
     // the model does not see the answer it replaces
     expect(JSON.stringify(relayJson(rust.relayStarts[1]!).messages)).not.toContain('답 0')
+    await click(byTestId('ai-reply-retry'))
+    await waitFor(() => messageTexts().includes('답 2'))
+    expect(messageTexts()).toEqual(['질문', '답 2'])
   })
 
   it('does not offer to repeat a run that changed the document', async () => {
