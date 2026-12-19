@@ -128,7 +128,7 @@ export const zh = {
   imageTooLargeError: '图片大小超过 5 MiB 限制。',
   imageUnsupportedTypeError: '仅支持 PNG、JPG、GIF 和 WebP 图片。',
   aiTitle: 'AI 助手',
-  aiPlaceholder: '向 AI 提问或请求编辑文档…',
+  aiPlaceholder: '提问或请求修改',
   aiSend: '发送',
   aiStop: '停止',
   aiEmptyHint: '可以就这份文档随便提问，或点下面的按钮开始。',

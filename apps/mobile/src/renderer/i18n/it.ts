@@ -139,7 +139,7 @@ export const it = {
   imageTooLargeError: 'L’immagine supera il limite di 5 MiB.',
   imageUnsupportedTypeError: 'Sono supportate solo immagini PNG, JPG, GIF e WebP.',
   aiTitle: 'Assistente IA',
-  aiPlaceholder: 'Fai una domanda o chiedi modifiche al documento…',
+  aiPlaceholder: 'Chiedi o fai modificare',
   aiSend: 'Invia',
   aiStop: 'Ferma',
   aiEmptyHint: 'Chiedi qualsiasi cosa su questo documento o inizia con un pulsante qui sotto.',

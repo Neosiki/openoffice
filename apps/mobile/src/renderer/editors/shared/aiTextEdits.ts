@@ -84,7 +84,11 @@ function movedPlace(
 const LINE_MAX = 60
 
 const oneLine = (text: string): string => {
-  const line = text.replace(/\s+/g, ' ').trim()
+  // the bars of a table row separate its cells; on one line a dot does that better
+  const line = text
+    .replace(/(\s*\|\s*)+/g, ' · ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[ ·]+|[ ·]+$/g, '')
   return line.length > LINE_MAX ? `${line.slice(0, LINE_MAX - 1)}…` : line
 }
 

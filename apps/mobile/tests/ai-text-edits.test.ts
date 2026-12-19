@@ -63,6 +63,12 @@ describe('the edits as lines of the change card', () => {
     ])
   })
 
+  it('reads a table row as its cells', () => {
+    const row = createAiTextEdits()
+    row.add('| 가 | 1 |\n', '| 가 | 1 |\n| 쉬는 시간 | 14:40 | |\n')
+    expect(row.lines()[0]!.to).toBe('쉬는 시간 · 14:40')
+  })
+
   it('finds each place in the text as it is now', () => {
     const now = '새 줄\n# 안내\n\n장소: 대강당\n\n붙임 1부\n'
     const at = (index: number) => {

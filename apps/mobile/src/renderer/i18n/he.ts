@@ -131,7 +131,7 @@ export const he = {
   imageTooLargeError: 'גודל התמונה חורג ממגבלת 5 MiB.',
   imageUnsupportedTypeError: 'נתמכות תמונות PNG, JPG, GIF ו-WebP בלבד.',
   aiTitle: 'עוזר AI',
-  aiPlaceholder: 'שאל על המסמך או בקש עריכות…',
+  aiPlaceholder: 'לשאול או לבקש עריכה',
   aiSend: 'שלח',
   aiStop: 'עצור',
   aiEmptyHint: 'שאלו כל דבר על המסמך הזה, או התחילו עם אחד הכפתורים למטה.',

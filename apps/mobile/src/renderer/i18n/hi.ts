@@ -136,7 +136,7 @@ export const hi = {
   imageTooLargeError: 'छवि का आकार 5 MiB सीमा से अधिक है।',
   imageUnsupportedTypeError: 'केवल PNG, JPG, GIF और WebP छवियाँ समर्थित हैं।',
   aiTitle: 'AI सहायक',
-  aiPlaceholder: 'दस्तावेज़ के बारे में पूछें या संपादन का अनुरोध करें…',
+  aiPlaceholder: 'पूछें या बदलाव माँगें',
   aiSend: 'भेजें',
   aiStop: 'रोकें',
   aiEmptyHint: 'इस दस्तावेज़ के बारे में कुछ भी पूछें, या नीचे दिए बटन से शुरू करें।',

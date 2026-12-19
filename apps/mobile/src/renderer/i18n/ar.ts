@@ -131,7 +131,7 @@ export const ar = {
   imageTooLargeError: 'يتجاوز حجم الصورة الحد المسموح به (5 MiB).',
   imageUnsupportedTypeError: 'يُدعم فقط صور PNG وJPG وGIF وWebP.',
   aiTitle: 'مساعد الذكاء الاصطناعي',
-  aiPlaceholder: 'اسأل عن المستند أو اطلب تعديلات…',
+  aiPlaceholder: 'اسأل أو اطلب تعديلًا',
   aiSend: 'إرسال',
   aiStop: 'إيقاف',
   aiEmptyHint: 'اسأل أي شيء عن هذا المستند، أو ابدأ بأحد الأزرار أدناه.',

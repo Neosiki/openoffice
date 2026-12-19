@@ -132,7 +132,7 @@ export const ko = {
   imageTooLargeError: '그림 크기가 5 MiB 제한을 넘습니다.',
   imageUnsupportedTypeError: 'PNG, JPG, GIF, WebP 그림만 넣을 수 있습니다.',
   aiTitle: 'AI 도우미',
-  aiPlaceholder: '문서에 대해 질문하거나 수정을 요청하세요…',
+  aiPlaceholder: '묻거나 고쳐 달라고 하기',
   aiSend: '보내기',
   aiStop: '중단',
   aiEmptyHint: '이 문서에 대해 무엇이든 물어보거나, 아래 단추로 시작해 보세요.',

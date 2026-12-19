@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { preloadMobileKeyProviderProtocols } from '@genoffice/mobile-bridge/ai-bridge'
 import type { EditorAiContext, EditorAiSelection } from '../src/renderer/editors/editorKind'
+import { stepName } from '../src/renderer/ai/stepNames'
 import { readableAiText } from '../src/renderer/ai/aiLinks'
 import {
   byTestId,
@@ -75,6 +77,32 @@ describe('a run under way', () => {
     await settle()
     expect(byTestId('ai-live-steps')).toBeNull()
     expect(messageTexts()).toEqual(['first', '다 쓴 답', 'second'])
+  })
+})
+
+describe('the names of the steps', () => {
+  it('are in the app language for the tools that name them in English', () => {
+    expect(stepName('ko', 'read_document', 'Read Markdown document')).toBe('문서를 읽음')
+    expect(stepName('ko', 'read_url', 'Read example.com')).toBe('웹 페이지를 읽음 (example.com)')
+    expect(stepName('ko', 'replace_text', 'replace_text')).not.toContain('replace_text')
+    // the desktop's tools name theirs already
+    expect(stepName('ko', 'find_text', "'예산' 찾음")).toBe("'예산' 찾음")
+  })
+
+  it('cover every step of the Markdown and read-only tools', () => {
+    const sources = [
+      '../../packages/mobile-bridge/src/markdown/index.ts',
+      'src/renderer/ai/readOnlyDocSkill.ts',
+    ]
+    const names = sources.flatMap((file) =>
+      [
+        ...readFileSync(file, 'utf8').matchAll(
+          /'((?:Read|Replace|Append|Update|Listed|Searched) [A-Za-z ]+)'/g,
+        ),
+      ].map((m) => m[1]!),
+    )
+    expect(names.length).toBeGreaterThanOrEqual(7)
+    for (const name of names) expect(stepName('ko', 'tool', name)).not.toBe(name)
   })
 })
 

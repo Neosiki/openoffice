@@ -133,7 +133,7 @@ export const vi = {
   imageTooLargeError: 'Kích thước ảnh vượt quá giới hạn 5 MiB.',
   imageUnsupportedTypeError: 'Chỉ hỗ trợ ảnh PNG, JPG, GIF và WebP.',
   aiTitle: 'Trợ lý AI',
-  aiPlaceholder: 'Hỏi về tài liệu hoặc yêu cầu chỉnh sửa…',
+  aiPlaceholder: 'Hỏi hoặc yêu cầu sửa',
   aiSend: 'Gửi',
   aiStop: 'Dừng',
   aiEmptyHint: 'Hãy hỏi bất cứ điều gì về tài liệu này, hoặc bắt đầu bằng một nút bên dưới.',

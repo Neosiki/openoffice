@@ -76,6 +76,7 @@ import {
   guardMobileOutbound,
   type MobileOutboundBridge,
 } from './outbound'
+import { stepName } from './stepNames'
 import { useAiTurns, type AiTurn } from './turns'
 import { pickPhotoFile, preparePhoto, type PendingPhoto } from './photos'
 import { publishMobileAiRunState, registerMobileAiStopAll } from './runState'
@@ -839,7 +840,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
               if (stale() || isQuestionToolActivity(call)) return
               turnStore.stepDone(runId, {
                 name: call.name,
-                summary: execution.summary,
+                summary: stepName(optionsRef.current.getLang(), call.name, execution.summary),
                 isError: execution.isError,
                 hiddenFromSteps: execution.hiddenFromSteps,
               })

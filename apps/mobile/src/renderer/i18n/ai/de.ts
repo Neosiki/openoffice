@@ -128,7 +128,7 @@ export const de = {
   aiKeyStoreUnavailable: 'Kann gerade nicht geprüft werden. Bitte versuche es erneut.',
   aiKeyStoreSaveBlocked:
     'Kann gerade nicht gespeichert werden. Bitte versuche es gleich noch einmal.',
-  aiPlaceholderAsk: 'Fragen zu diesem Dokument stellen…',
+  aiPlaceholderAsk: 'Frage stellen',
   aiNewChat: 'Neuer Chat',
   aiNewChatTitle: 'Neuen Chat beginnen?',
   aiNewChatBody: 'Dieser Chat wird gelöscht. Das Dokument bleibt, wie es ist.',
@@ -153,4 +153,10 @@ export const de = {
   aiChatsHint: 'Chats werden je Dokument und nur auf diesem Gerät gespeichert.',
   aiChatsClear: 'Alle Chats löschen',
   aiChatsClearTitle: 'Alle gespeicherten KI-Chats löschen?',
+  aiStepRead: 'Dokument gelesen',
+  aiStepOutline: 'Inhalt angesehen',
+  aiStepEdit: 'Text geändert',
+  aiStepAppend: 'Text hinzugefügt',
+  aiStepWeb: 'Im Web gesucht',
+  aiStepPage: 'Webseite gelesen',
 } as const satisfies Record<keyof typeof zh, string>
