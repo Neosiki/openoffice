@@ -15,6 +15,7 @@ import {
   univerRevertOutcome,
   univerRevertVerdict,
 } from '../src/renderer/ai/ai-run-receipt'
+import { setModuleLang } from '../src/renderer/i18n/locale'
 
 const entries = (count: number, tag: string) =>
   Array.from({ length: count }, (_, index) => ({ tag: `${tag}${index}` }))
@@ -173,9 +174,43 @@ describe('planChangeLines', () => {
       (id) => (id === 's1' ? 'Summary' : undefined),
     )
     expect(lines).toHaveLength(3)
-    expect(lines[0]).toMatchObject({ kind: 'replace', from: 'Sheet1', to: 'Summary', showable: true })
+    expect(lines[0]).toMatchObject({
+      kind: 'replace',
+      from: 'Sheet1',
+      to: 'Summary',
+      showable: true,
+    })
     expect(lines[1]).toMatchObject({ kind: 'named', from: 'Summary!A1:C1', showable: true })
     expect(lines[2]).toMatchObject({ kind: 'insert', to: 'Summary!B2 = 42', showable: true })
     expect(lines[2]!.navHref).toBe('sheetnav://Summary!B2')
+  })
+
+  it('says format and structure changes in the language of the app, without colour codes', () => {
+    setModuleLang('ko')
+    const plan = {
+      cellChanges: [],
+      sheetRenames: [],
+      formatChanges: [
+        {
+          sheetId: 's1',
+          range: 'A1:F1',
+          label: 'A1:F1: bold, fill #FFFF00',
+          format: { bold: true, fillColor: '#FFFF00', fontSize: 12, italic: false },
+        },
+      ],
+      structuralChanges: [
+        {
+          op: { op: 'insert_rows', sheetId: 's1', row: 5, count: 2 },
+          label: 'Insert 2 rows before row 5',
+        },
+        { op: { op: 'refresh_pivot', sheetId: 's1' }, label: 'Refresh pivot tables' },
+      ],
+    } as unknown as Parameters<typeof planChangeLines>[0]
+    expect(planChangeLines(plan, () => '명단').map(({ from, to }) => [from, to])).toEqual([
+      ['명단', '행 삽입 5–6'],
+      // a kind without wording of its own keeps the label of the plan
+      ['명단', 'Refresh pivot tables'],
+      ['명단!A1:F1', '굵게, 채우기 색, 글꼴 크기 12, 기울임꼴: 없음'],
+    ])
   })
 })

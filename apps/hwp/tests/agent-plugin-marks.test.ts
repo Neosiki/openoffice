@@ -162,6 +162,16 @@ describe('marks of changes', () => {
     ])
   })
 
+  it('draws a place changed twice once, so the text under it stays readable', () => {
+    const { plugin, doc } = open(['담당자는 홍길동'])
+    plugin.replaceText('홍길동', '김철수', null)
+    plugin.replaceText('담당자는 김철수', '책임자는 김철수', null)
+    plugin.replaceText('김철수', '이영희', null)
+    const [box, ...more] = marksOnPage()
+    expect(more).toEqual([])
+    expect(box).toEqual(rectsOf(doc, 0, 0, 8)[0])
+  })
+
   it('marks each paragraph it added, and moves the marks of earlier changes below them', () => {
     const { plugin, doc } = open(['첫째', '둘째', '셋째'])
     plugin.replaceText('셋째', '세 번째', null)

@@ -3,6 +3,7 @@ import { act } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { preloadMobileKeyProviderProtocols } from '@genoffice/mobile-bridge/ai-bridge'
 import type { EditorAiContext, EditorAiSelection } from '../src/renderer/editors/editorKind'
+import { inAppScript } from '../src/renderer/ai/liveText'
 import { stepName } from '../src/renderer/ai/stepNames'
 import { readableAiText } from '../src/renderer/ai/aiLinks'
 import {
@@ -23,6 +24,7 @@ import {
   waitFor,
   type RelayReply,
 } from './ai-panel-fake'
+import { sse } from './ai-tools-fake'
 
 // What the panel shows of a run: the step under way and the steps done while the
 // model works, the reply as Markdown with links into the document, and what can be
@@ -77,6 +79,70 @@ describe('a run under way', () => {
     await settle()
     expect(byTestId('ai-live-steps')).toBeNull()
     expect(messageTexts()).toEqual(['first', '다 쓴 답', 'second'])
+  })
+})
+
+describe('a run that ends without a word', () => {
+  const nothing = sse([{ choices: [{ delta: {}, finish_reason: 'stop' }] }], true)
+
+  it('is asked once, without tools, for the answer', async () => {
+    const rust = makeFakeAiRust({
+      relay: (_start, index) =>
+        reply(
+          index === 0
+            ? toolCallTurn('edit_doc', {})
+            : index === 1
+              ? nothing
+              : textTurn('97점인 세 사람입니다.'),
+        ),
+    })
+    await mountAi(rust)
+    await typeAndSend('점수가 가장 높은 사람을 알려 주고 칠해 주세요')
+    await waitFor(() => messageTexts().includes('97점인 세 사람입니다.'))
+    expect(rust.relayStarts).toHaveLength(3)
+    expect(JSON.parse(rust.relayStarts[2]!.body).tools ?? []).toEqual([])
+    // what the app told the model is not part of the conversation
+    await typeAndSend('고마워')
+    await waitFor(() => rust.relayStarts.length >= 4)
+    expect(rust.relayStarts[3]!.body).not.toContain('No more tools may be called')
+  })
+
+  it('does not ask a second time', async () => {
+    const rust = makeFakeAiRust({
+      relay: (_start, index) => reply(index === 0 ? toolCallTurn('edit_doc', {}) : nothing),
+    })
+    await mountAi(rust)
+    await typeAndSend('go')
+    await waitFor(() => rust.relayStarts.length === 3)
+    await waitFor(() => byTestId('ai-live-steps') === null)
+    expect(rust.relayStarts).toHaveLength(3)
+  })
+})
+
+describe('text written before a tool', () => {
+  const live = () => document.querySelector('.mobile-ai-assistant')?.textContent ?? ''
+  const thenTool = (text: string) =>
+    sse([{ choices: [{ delta: { content: text } }] }], false) + toolCallTurn('edit_doc', {})
+
+  it('goes when the tool starts, and is not kept as the answer when stopped', async () => {
+    const tool = deferred<{ output: string; summary: string }>()
+    const rust = makeFakeAiRust({ relay: () => reply(thenTool('먼저 서식을 읽겠습니다.')) })
+    const mounted = await mountAi(rust, {
+      doc: { createAiRun: async () => ({ skill: editSkill(() => tool.promise) }) },
+    })
+    await typeAndSend('go')
+    await waitFor(() => steps() !== '')
+    await settle(100)
+    expect(live()).toBe('')
+    await act(async () => mounted.ai().cancel())
+    await settle()
+    expect(messageTexts()).toEqual(['go'])
+  })
+
+  it('waits while it has no letter of the language of the app', () => {
+    expect(inAppScript("I'll start by reading the document.", 'ko')).toBe(false)
+    expect(inAppScript('B2 칸', 'ko')).toBe(true)
+    expect(inAppScript("I'll start", 'de')).toBe(true)
   })
 })
 

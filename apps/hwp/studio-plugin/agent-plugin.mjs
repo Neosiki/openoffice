@@ -8127,6 +8127,32 @@ function markRects(doc, mark) {
 }
 
 /**
+ * The rectangles with those that overlap on a line made one: a place changed more than once
+ * has a mark for each change, and fills drawn over each other would hide the text.
+ */
+function withoutOverlaps(rects) {
+  const lines = new Map()
+  for (const rect of rects) {
+    const key = `${rect.pageIndex}:${Math.round(rect.y)}:${Math.round(rect.height)}`
+    const line = lines.get(key) ?? []
+    let { x, width } = rect
+    let at = -1
+    for (let k = line.length - 1; k >= 0; k--) {
+      const other = line[k]
+      if (other.x >= x + width || x >= other.x + other.width) continue
+      const end = Math.max(x + width, other.x + other.width)
+      x = Math.min(x, other.x)
+      width = end - x
+      line.splice(k, 1)
+      at = k
+    }
+    line.splice(at < 0 ? line.length : at, 0, { ...rect, x, width })
+    lines.set(key, line)
+  }
+  return [...lines.values()].flat()
+}
+
+/**
  * The table cell the `depth`-th step of a path is in, as a key: the body paragraph, the
  * steps above it with their cell paragraphs, and its own table and cell.
  */
@@ -9130,7 +9156,7 @@ export const agentPlugin = {
           }
         }),
       )
-      for (const rect of rects) {
+      for (const rect of withoutOverlaps(rects)) {
         const box = page.createElement('div')
         const left = scroll.getPageLeftResolved(rect.pageIndex, width) + rect.x * zoom
         const top = scroll.getPageOffset(rect.pageIndex) + rect.y * zoom

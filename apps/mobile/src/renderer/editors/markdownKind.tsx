@@ -988,10 +988,14 @@ function startMarkdownDocument(
           onDocumentMutated: (changed, prev, next) => {
             edits.add(prev, next)
             places += changed
+            const lines = edits.lines()
             const entry: EditorAiUndo = {
-              summary: translateMobile(ctx.getLang(), 'aiChangedPlaces', { count: places }),
+              // one replacement over several lines is told line by line: never fewer than shown
+              summary: translateMobile(ctx.getLang(), 'aiChangedPlaces', {
+                count: Math.max(places, lines.length),
+              }),
               changes: {
-                lines: edits.lines(),
+                lines,
                 show: (index) => {
                   const place = edits.placeOf(index, readMarkdown())
                   if (!place) return
