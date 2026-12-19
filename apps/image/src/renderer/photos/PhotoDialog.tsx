@@ -146,7 +146,7 @@ export function PhotoNames({
 }: {
   photos: readonly Photo[]
   selected: Photo | null
-  noteOf(photo: Photo): string
+  noteOf(photo: Photo): ReactNode
   onSelect(id: string): void
   onMove?: (id: string, to: number) => void
 }): ReactElement {

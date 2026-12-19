@@ -1,5 +1,5 @@
 /** The side panels. One that tries values out starts over when the picture changes (its `key` does that). */
-import { useState, type ReactElement } from 'react'
+import { useState, type ReactElement, type ReactNode } from 'react'
 import { Dropdown } from '@genoffice/ui'
 import type { ImageCommand } from '@genoffice/image-engine'
 import type { Box } from '../draw/annotation'
@@ -9,6 +9,7 @@ import type { ImageView } from '../engine/image-document'
 import { fileSizeText } from '../file-size'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { IconButton, NumberField, PanelActions, Slider } from './controls'
+import { Dimensions } from './Dimensions'
 
 /** The longest side a canvas can draw without falling back to slow software. */
 const MAX_SIDE = 16384
@@ -90,7 +91,9 @@ export function CropPanel({
           onPick={onRatio}
         />
       </div>
-      <p className="im-value">{`${frame.width} × ${frame.height}`}</p>
+      <p className="im-value">
+        <Dimensions {...frame} />
+      </p>
       <PanelActions>
         <button type="button" className="im-btn" onClick={onCancel}>
           {t('cancel')}
@@ -339,8 +342,8 @@ const FORMAT_NAME = { png: 'PNG', jpeg: 'JPEG', webp: 'WebP', gif: 'GIF', bmp: '
 export function InfoPanel({ view }: { view: ImageView }): ReactElement {
   const { lang, t } = useI18n()
   const { filePath, info, source, sizeBytes } = view
-  const rows = [
-    [t('infoSize'), `${info.width} × ${info.height}`],
+  const rows: [name: string, value: ReactNode][] = [
+    [t('infoSize'), <Dimensions {...info} />],
     [t('infoFormat'), source.format ? FORMAT_NAME[source.format] : ''],
     [t('infoFileSize'), fileSizeText(sizeBytes, lang)],
   ]

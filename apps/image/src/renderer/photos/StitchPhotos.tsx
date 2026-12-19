@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { Dropdown } from '@genoffice/ui'
 import { PanelActions, Slider } from '../components/controls'
+import { Dimensions } from '../components/Dimensions'
 import { Swatches } from '../components/NotePanel'
 import { useI18n } from '../i18n/locale'
 import { PhotoDialog, PhotoNames, STATE_NOTE, usePhotoList } from './PhotoDialog'
@@ -64,7 +65,7 @@ export function StitchPhotos({ onClose }: { onClose(): void }): ReactElement {
           photos={photos}
           selected={selected}
           noteOf={({ state, width, height }) =>
-            state === 'ready' ? `${width} × ${height}` : t(STATE_NOTE[state])
+            state === 'ready' ? <Dimensions width={width} height={height} /> : t(STATE_NOTE[state])
           }
           onSelect={select}
           onMove={working ? undefined : (id, to) => list.move(id, to)}
@@ -155,7 +156,7 @@ function Preview({ photos, plan }: { photos: readonly Photo[]; plan: StitchPlan 
     <figure className="im-stitched im-body">
       <canvas ref={canvas} aria-hidden="true" />
       <figcaption>
-        <bdi dir="ltr">{`${width} × ${height}`}</bdi>
+        <Dimensions width={width} height={height} />
       </figcaption>
     </figure>
   )

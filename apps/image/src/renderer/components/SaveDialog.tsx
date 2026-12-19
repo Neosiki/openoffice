@@ -6,6 +6,7 @@ import { fileSizeText } from '../file-size'
 import { failureKey } from '../failures'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { PanelActions, Slider } from './controls'
+import { Dimensions } from './Dimensions'
 import { DetailsField, LimitField } from './SaveFields'
 
 /** Waits for a pause in typing or dragging before a file is made to show its size. */
@@ -110,7 +111,7 @@ export function SaveDialog({
           </div>
           <div>
             <dt>{t('infoSize')}</dt>
-            <dd data-fact="side">{file ? `${file.width} × ${file.height}` : ''}</dd>
+            <dd data-fact="side">{file && <Dimensions {...file} />}</dd>
           </div>
         </dl>
         <PanelActions>
