@@ -229,7 +229,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
     openSettings: () => setScreen('settings'),
     showNotice: (message) => showToast(message),
   })
-  const { refreshAiState, resetForDocument: resetAiForDocument, cancel: cancelAiRun } = ai
+  const { refreshAiState, resetForDocument: resetAiForDocument } = ai
 
   const nativeSystemDark = useNativeSystemDark()
 
@@ -682,7 +682,8 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
     }
   }, [client, openLoadedSession, openUntitledCopy, refreshAiState, refreshHomeData, showToast])
 
-  // Write recovery copy on idle, periodic tick, and backgrounding; cancel active AI stream on hide.
+  // Write recovery copy on idle, periodic tick, and backgrounding. A running AI request goes on
+  // while another app is in front; a connection the system cuts shows the usual notice with [Retry].
   const writeRecoveryNow = useCallback(async () => {
     const doc = activeDocRef.current
     if (!doc || !doc.dirty || doc.encrypted || doc.distribution) return
@@ -715,14 +716,11 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
   useEffect(() => {
     if (typeof document === 'undefined') return
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        cancelAiRun()
-        void writeRecoveryNow()
-      }
+      if (document.visibilityState === 'hidden') void writeRecoveryNow()
     }
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
-  }, [cancelAiRun, writeRecoveryNow])
+  }, [writeRecoveryNow])
 
   const handleCreateNew = useCallback(
     async (format: MobileDocFormat) => {
