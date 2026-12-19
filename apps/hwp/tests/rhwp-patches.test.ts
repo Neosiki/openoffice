@@ -962,6 +962,7 @@ describe('the studio source the build fetched', () => {
     'src/core/font-substitution.ts',
     'src/core/wasm-bridge.ts',
     'src/core/local-fonts.ts',
+    'src/engine/caret-renderer.ts',
     'src/engine/command.ts',
     'src/engine/cursor.ts',
     'src/engine/input-handler.ts',
@@ -1516,6 +1517,55 @@ describe("Hangul's plain drag of a horizontal table border", () => {
     )
     expect(patched).toContain("  } else if (state.edge.type === 'col' && inCellSel && range) {")
     expect(STUDIO_PATCHES).toContain('studio-hancom-row-drag')
+  })
+})
+
+describe('typing undone in one step (studio-typing-undo-step)', () => {
+  const source = [
+    '    // 300ms 이내',
+    '    if (other.timestamp - this.timestamp > 300) return null;',
+    '      this.position, this.text + other.text, this.timestamp, this.charFormat,',
+    '',
+  ].join('\n')
+
+  it('measures from the last letter, not the first', () => {
+    const patched = applyPatch('studio-typing-undo-step', source)
+    expect(patched).toContain('if (other.timestamp - this.timestamp > 600) return null;')
+    expect(patched).toContain('this.text + other.text, other.timestamp, this.charFormat,')
+    expect(STUDIO_PATCHES).toContain('studio-typing-undo-step')
+  })
+})
+
+describe('the box over a syllable being composed (studio-steady-composition)', () => {
+  it('inverts the letter on the page instead of writing its own, and does not blink', () => {
+    const source = [
+      "      'position:absolute;background:#000;color:#fff;pointer-events:none;z-index:10;display:none;' +",
+      '    this.compEl.textContent = text;',
+      '    this.visible = true;',
+      '    const target = this.isCompMode ? this.compEl : this.caretEl;',
+      "    target.style.opacity = '1';",
+      '    this.blinkTimer = 1;',
+      '',
+    ].join('\n')
+    const patched = applyPatch('studio-steady-composition', source)
+    expect(patched).toContain('background:#fff;mix-blend-mode:difference;')
+    expect(patched).not.toContain('textContent = text')
+    expect(patched.indexOf('if (this.isCompMode)')).toBeLessThan(patched.indexOf('blinkTimer = 1'))
+    expect(STUDIO_PATCHES).toContain('studio-steady-composition')
+  })
+})
+
+describe('a dragged vertical table border (studio-hancom-column-drag)', () => {
+  it('asks the module how far it may go', () => {
+    const source = [
+      "import { showToast } from '@/ui/toast';",
+      '  const resizeBounds = computeResizePositionBounds(this, edge, pageBboxes);',
+      '',
+    ].join('\n')
+    const patched = applyPatch('studio-hancom-column-drag', source)
+    expect(patched).toContain(`import { hancomColumnDragBounds } from '${HANCOM_KEYS_MODULE}';`)
+    expect(patched).toContain('  const resizeBounds = hancomColumnDragBounds(')
+    expect(STUDIO_PATCHES).toContain('studio-hancom-column-drag')
   })
 })
 
