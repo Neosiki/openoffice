@@ -375,7 +375,7 @@ function crumbsOf(root: FolderRoot, dir: string): Array<{ path: string; name: st
   return crumbs
 }
 
-const ALL_FILTERS: { key: string; label: StringKey }[] = [
+const FILTERS: { key: string; label: StringKey }[] = [
   { key: 'all', label: 'filterAll' },
   { key: 'docx', label: 'filterDocs' },
   { key: 'xlsx', label: 'filterSheets' },
@@ -390,7 +390,7 @@ const ALL_FILTERS: { key: string; label: StringKey }[] = [
   { key: 'whiteboard', label: 'filterWhiteboard' },
   { key: 'image', label: 'filterImage' },
 ]
-const FILTERS = ALL_FILTERS.filter(({ key }) => key !== 'image' || imageEditorOffered())
+const OFFERED_FILTERS = FILTERS.filter(({ key }) => key !== 'image' || imageEditorOffered())
 
 /** sidebar filter keys that stand for a family of extensions (mirrors recent-files.ts) */
 const FILTER_FAMILY: Record<string, readonly string[]> = {
@@ -3279,7 +3279,7 @@ export function Home({
               </div>
             ) : (
               <div className="filter-pills" role="tablist" aria-label={t('filterAria')}>
-                {FILTERS.map((f) => (
+                {OFFERED_FILTERS.map((f) => (
                   <button
                     key={f.key}
                     className={`filter-pill${filter === f.key ? ' active' : ''}`}
@@ -3405,7 +3405,7 @@ export function Home({
             ) : (
               <div className="toolbar-filters">
                 <div className="filter-pills" role="tablist" aria-label={t('filterAria')}>
-                  {FILTERS.map((f) => (
+                  {OFFERED_FILTERS.map((f) => (
                     <button
                       key={f.key}
                       className={`filter-pill${filter === f.key ? ' active' : ''}`}
