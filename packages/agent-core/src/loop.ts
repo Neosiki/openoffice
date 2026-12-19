@@ -113,6 +113,13 @@ export interface AgentLoopOptions<TSnapshot = unknown> {
    * change between turns of one run.
    */
   toolsAllowed?(): boolean
+  /**
+   * A run that used tools and ends without a word gets one more turn, without
+   * tools, to answer the person: the model said nothing after its last tool, or
+   * the loop ended a run that only kept reading. One request at most per run.
+   * Absent: such a run ends with empty text, as before.
+   */
+  askForReply?: boolean
 }
 
 const COMPACT_MAX_BYTES = 256 * 1024
@@ -512,6 +519,15 @@ const TURN_LIMIT_NOTE =
   '[System] The tool-call turn limit for this request has been reached; no more tools may be called this turn. ' +
   'Answer directly from the information already gathered; if the task is unfinished, briefly state what is done and what remains.'
 
+const MISSING_REPLY_NOTE =
+  '[System] No more tools may be called for this request, and the person has not been answered yet. ' +
+  'Answer the request now from what was already read and done: give what was asked for, then say in a sentence what was changed and what remains, if anything. ' +
+  'Do not announce further steps.'
+
+/** Directives of the loop itself: never part of a kept conversation. */
+const isLoopNote = (text: string): boolean =>
+  text === TURN_LIMIT_NOTE || text === MISSING_REPLY_NOTE
+
 /**
  * Appended to the system prompt when the selected model reported that it cannot
  * call tools. Fixed English: it is a model instruction, like the other system
@@ -776,6 +792,10 @@ export class AgentLoop<TSnapshot = unknown> {
   private turns = 0
   /** Finalizing turn after hitting the turn limit: no tools, let the model answer from what it has read */
   private finalizing = false
+  /** the no-tools turn was asked for because the run had no reply (askForReply) */
+  private replyAsked = false
+  /** that run had been ended by the loop for making no progress */
+  private replyAfterStall = false
   private mutationSeen = false
   /** documentState keys seen in this run */
   private seenStates = new Set<string>()
@@ -840,7 +860,7 @@ export class AgentLoop<TSnapshot = unknown> {
     // Turn-limit notes persisted by older builds are stripped: they are stale
     // directives ("no more tools may be called") that poison every later run.
     const normalized = messages
-      .filter((m) => !(m.role === 'user' && m.text === TURN_LIMIT_NOTE))
+      .filter((m) => !(m.role === 'user' && isLoopNote(m.text)))
       .map((m) =>
         m.role === 'assistant' && !m.text ? { ...m, text: COMPLETED_VIA_TOOLS_TEXT } : m,
       )
@@ -907,7 +927,7 @@ export class AgentLoop<TSnapshot = unknown> {
       const m = messages[i]!
       const next = messages[i + 1]
       if (m.role !== 'user' || next?.role !== 'assistant') continue
-      if (m.text === TURN_LIMIT_NOTE) continue
+      if (isLoopNote(m.text)) continue
       added.push({ role: 'user', text: m.text })
       added.push({ role: 'assistant', text: next.text || COMPLETED_VIA_TOOLS_TEXT })
       i++
@@ -927,6 +947,8 @@ export class AgentLoop<TSnapshot = unknown> {
     this.cancelled = false
     this.turns = 0
     this.finalizing = false
+    this.replyAsked = false
+    this.replyAfterStall = false
     this.mutationSeen = false
     this.seenStates = new Set()
     this.recordDocumentState()
@@ -1230,11 +1252,29 @@ export class AgentLoop<TSnapshot = unknown> {
     if (!this.finalizing) return
     for (let i = this.history.length - 1; i >= 0; i--) {
       const m = this.history[i]!
-      if (m.role === 'user' && m.text === TURN_LIMIT_NOTE) {
+      if (m.role === 'user' && isLoopNote(m.text)) {
         this.history.splice(i, 1)
         break
       }
     }
+  }
+
+  /** One more turn, without tools, for a run that ends without a reply; false: let it end. */
+  private askForReply(stalled = false): boolean {
+    if (!this.options.askForReply || this.replyAsked || this.finalizing || this.cancelled) {
+      return false
+    }
+    if (this.executedCalls.length === 0) return false
+    // the text of a run the loop ends came before one more tool: no answer either
+    if (!stalled && this.turnText.trim() !== '') return false
+    this.replyAsked = true
+    this.replyAfterStall = stalled
+    this.finalizing = true
+    this.history.push({ role: 'user', text: MISSING_REPLY_NOTE })
+    this.squashStaleToolOutputs()
+    this.options.events?.onTurnEnd?.()
+    this.startTurn()
+    return true
   }
 
   private clearRetryTimer(): void {
@@ -1647,6 +1687,8 @@ export class AgentLoop<TSnapshot = unknown> {
       }
     }
 
+    if (toolCalls.length === 0 && this.askForReply()) return
+
     // final turn: no tools requested, the user stopped the run, or the
     // no-tools finalizing turn after hitting the limit
     // (a cancelled turn drops its tool calls — no results would follow)
@@ -1673,7 +1715,8 @@ export class AgentLoop<TSnapshot = unknown> {
       events?.onDone?.({
         text: this.turnText,
         cancelled: this.cancelled,
-        turnLimit: this.finalizing,
+        turnLimit: this.finalizing && (!this.replyAsked || this.replyAfterStall),
+        ...(this.replyAfterStall ? { stalled: true } : {}),
         // set only when true so exact-shape consumers/tests stay unaffected
         ...(this.turnStopReason === 'max_tokens' && !this.cancelled ? { truncated: true } : {}),
         ...(this.runUsage ? { usage: this.runUsage } : {}),
@@ -1896,6 +1939,7 @@ export class AgentLoop<TSnapshot = unknown> {
         // conversation and end like a stall, instead of reporting an error
         // and dropping the run from history.
         if (this.mutationSeen) {
+          if (this.askForReply(true)) return
           this.history.push({ role: 'assistant', text: this.turnText || COMPLETED_VIA_TOOLS_TEXT })
           this.running = false
           this.runUserMsg = null
@@ -1928,6 +1972,7 @@ export class AgentLoop<TSnapshot = unknown> {
       // the same reads over and over with nothing changed in between: stop as the
       // identical-turn guard does, keeping the work of a run that changed something
       if (this.mutationSeen) {
+        if (this.askForReply(true)) return
         this.history.push({ role: 'assistant', text: this.turnText || COMPLETED_VIA_TOOLS_TEXT })
         this.running = false
         this.runUserMsg = null
@@ -1960,6 +2005,7 @@ export class AgentLoop<TSnapshot = unknown> {
     } else if (this.mutationSeen && maxStall > 0 && Number.isFinite(maxStall)) {
       this.stallTurns++
       if (this.stallTurns >= maxStall) {
+        if (this.askForReply(true)) return
         this.history.push({ role: 'assistant', text: this.turnText || COMPLETED_VIA_TOOLS_TEXT })
         this.running = false
         this.runUserMsg = null
