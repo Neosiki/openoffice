@@ -7,8 +7,7 @@ export const pt = {
   aiStarterCut: 'Cortar um trecho',
   aiStarterCutPrompt: 'Corte do segundo 10 ao 15 e feche o espaço.',
   aiStarterCaptions: 'Adicionar legendas',
-  aiStarterCaptionsPrompt:
-    'Adicione o texto abaixo como legendas, distribuído ao longo do vídeo.\n',
+  aiStarterCaptionsPrompt: 'Coloque como legendas o que é dito no vídeo.',
   aiStarterOrder: 'Mudar a ordem',
   aiStarterOrderPrompt: 'Mova o último clipe para o início.',
   aiStarterExplain: 'Descrever o vídeo',
@@ -17,6 +16,8 @@ export const pt = {
   aiToolReadVideo: 'Vídeo lido',
   aiToolApply: 'Vídeo alterado · {count} operações',
   aiToolApplyFailed: 'O vídeo não foi alterado',
+  aiToolSpeech: 'Legendas criadas a partir da fala · {count} linhas',
+  aiToolSpeechFailed: 'Nenhuma legenda criada a partir da fala',
   aiOpenAssistant: 'Abrir assistente de IA',
   aiCollapsePanel: 'Recolher painel',
   aiNewChat: 'Nova conversa',

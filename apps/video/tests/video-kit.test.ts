@@ -1,6 +1,9 @@
 // The editing kit's intake (vendor/video-kit/bundle.mjs): the pin, what is
 // left out, the shown name and the stand-ins. No network.
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import {
@@ -9,12 +12,15 @@ import {
   packageFiles,
   standIn,
   verifyIntegrity,
-  withPageChanges,
+  withChanges,
   withProductName,
   // @ts-expect-error plain JavaScript of the build, without types
 } from '../../../vendor/video-kit/bundle.mjs'
 // @ts-expect-error plain JavaScript of the host, without types
 import { knowOwnEdits } from '../host/editor-page.mjs'
+
+/** code of the kit's page as the build changes it */
+const withPageChanges = (text: string): string => withChanges('studio/ui/dist/assets/page.js', text)
 
 /** one entry of a tar, as npm writes them */
 function entry(name: string, text: string, type = '0'): Buffer {
@@ -157,13 +163,16 @@ describe("the app's own saves", () => {
 
 describe('what the page cannot do here', () => {
   it('is not where the captions panel starts, nor among its tabs', () => {
-    const made = new Map<string, number>()
     const maker =
-      'const [a,o]=f.useState("speech"),i=[{id:"speech",label:r("plugin.cut.assetDrawer.captionsFromSpeech")},{id:"file"},{id:"hand"}]'
-    expect(withPageChanges(maker, made)).toBe(
-      'const [a,o]=f.useState("hand"),i=[{id:"file"},{id:"hand"}]',
-    )
-    expect([...made.values()]).toEqual([1])
+      'const [a]=f.useState("speech"),i=[{id:"speech",label:r("plugin.cut.assetDrawer.captionsFromSpeech")},{id:"file"},{id:"hand"}];return [a,i.map((x)=>x.id)]'
+    const panel = (ieumNoSpeech: boolean) =>
+      new Function('window', 'f', 'r', withPageChanges(maker))(
+        { ieumNoSpeech },
+        { useState: (first: string) => [first] },
+        String,
+      )
+    expect(panel(true)).toEqual(['hand', ['file', 'hand']])
+    expect(panel(false)).toEqual(['speech', ['speech', 'file', 'hand']])
   })
 
   it('leaves the recorder of the tab of voices, under its own name', () => {
@@ -174,4 +183,30 @@ describe('what the page cannot do here', () => {
       'r?.title??r.id:n(a==="voice"?"assetDrawer.voiceRecord":`assetDrawer.cat_${a}`)}',
     )
   })
+})
+
+describe('a Korean caption', () => {
+  const kit = join(__dirname, '../out/kit/node_modules/openfilm/studio/server')
+  // the kit is there after `npm run build -w @genoffice/video`; CI's unit tests run without it
+  it.runIf(existsSync(kit))(
+    'breaks between phrases, and never before a word that leans',
+    async () => {
+      const load = (file: string) => import(/* @vite-ignore */ pathToFileURL(join(kit, file)).href)
+      const { spokenLines } = await load('transcripts.mjs')
+      const { segmentLine } = await load('subtitle-segments.mjs')
+      const said =
+        '그는 도장 파는 사람 중 정말 몇 되지 않는 누구나 아는 이름의 소유자이다. 해당 문서는 국경 분쟁과 관련이 있을 것입니다.'
+      // a quick, even speaker: no pause anywhere
+      const words = said
+        .split(' ')
+        .map((token, i) => ({ token, startSec: i / 2, endSec: i / 2 + 0.5 }))
+      const captions: string[] = spokenLines(said, words, words.length * 500)
+        .flatMap((line: object) => segmentLine(line))
+        .map((piece: { text: string }) => piece.text)
+      expect(captions.join(' ')).toBe(said)
+      expect(captions.every((text) => text.includes(' '))).toBe(true)
+      expect(captions.some((text) => /^(중|것입니다|않는|있을)/.test(text))).toBe(false)
+      expect(captions.length).toBeLessThan(8)
+    },
+  )
 })

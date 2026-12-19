@@ -14,4 +14,14 @@ export const vi = {
   exportShow: 'Hiện trong thư mục',
   btnCancel: 'Hủy',
   btnClose: 'Đóng',
+  speechAskTitle: 'Tạo phụ đề từ lời nói?',
+  speechAsk:
+    'Chỉ cần tải mô hình giọng nói ({size} MB) một lần. Âm thanh chỉ được xử lý trên máy tính này và không gửi đi đâu cả.',
+  speechGet: 'Tải xuống',
+  speechGetting: 'Đang tải mô hình giọng nói… {percent}%',
+  speechHearing: 'Đang chép lại lời nói… {percent}%',
+  speechNoModel: 'Cần tải mô hình giọng nói để tạo phụ đề từ lời nói.',
+  speechGetFailed: 'Không tải được mô hình giọng nói. Hãy kiểm tra kết nối internet rồi thử lại.',
+  speechFailed: 'Không chép lại được lời nói. Hãy thử lại.',
+  speechStopped: 'Đã dừng chép lời nói.',
 } satisfies Record<keyof typeof zh, string>

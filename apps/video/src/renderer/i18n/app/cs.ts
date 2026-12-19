@@ -14,4 +14,15 @@ export const cs = {
   exportShow: 'Zobrazit ve složce',
   btnCancel: 'Zrušit',
   btnClose: 'Zavřít',
+  speechAskTitle: 'Vytvořit titulky z řeči?',
+  speechAsk:
+    'Je potřeba jednou stáhnout model řeči ({size} MB). Zvuk se zpracovává jen v tomto počítači a nikam se neodesílá.',
+  speechGet: 'Stáhnout',
+  speechGetting: 'Stahování modelu řeči… {percent} %',
+  speechHearing: 'Přepisování řeči… {percent} %',
+  speechNoModel: 'K vytvoření titulků z řeči je potřeba stáhnout model řeči.',
+  speechGetFailed:
+    'Model řeči se nepodařilo stáhnout. Zkontrolujte připojení k internetu a zkuste to znovu.',
+  speechFailed: 'Řeč se nepodařilo přepsat. Zkuste to znovu.',
+  speechStopped: 'Přepisování řeči zastaveno.',
 } satisfies Record<keyof typeof zh, string>

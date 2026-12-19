@@ -7,8 +7,7 @@ export const id = {
   aiStarterCut: 'Potong satu bagian',
   aiStarterCutPrompt: 'Potong detik 10 sampai 15 dan rapatkan celahnya.',
   aiStarterCaptions: 'Tambahkan teks film',
-  aiStarterCaptionsPrompt:
-    'Tambahkan teks di bawah ini sebagai teks film, dibagi sepanjang video.\n',
+  aiStarterCaptionsPrompt: 'Jadikan apa yang diucapkan di video sebagai teks film.',
   aiStarterOrder: 'Ubah urutan',
   aiStarterOrderPrompt: 'Pindahkan klip terakhir ke awal.',
   aiStarterExplain: 'Jelaskan video',
@@ -17,6 +16,8 @@ export const id = {
   aiToolReadVideo: 'Video dibaca',
   aiToolApply: 'Video diubah · {count} operasi',
   aiToolApplyFailed: 'Video tidak diubah',
+  aiToolSpeech: 'Teks film dibuat dari ucapan · {count} baris',
+  aiToolSpeechFailed: 'Teks film dari ucapan tidak dibuat',
   aiOpenAssistant: 'Buka asisten AI',
   aiCollapsePanel: 'Ciutkan panel',
   aiNewChat: 'Obrolan baru',

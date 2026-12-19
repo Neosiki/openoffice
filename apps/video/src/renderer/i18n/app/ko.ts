@@ -14,4 +14,14 @@ export const ko = {
   exportShow: '폴더에서 보기',
   btnCancel: '취소',
   btnClose: '닫기',
+  speechAskTitle: '말소리를 자막으로 만들까요?',
+  speechAsk:
+    '받아쓰기 모델({size}MB)을 한 번만 내려받으면 됩니다. 소리는 이 PC 안에서만 처리하고 밖으로 보내지 않습니다.',
+  speechGet: '내려받기',
+  speechGetting: '받아쓰기 모델 내려받는 중… {percent}%',
+  speechHearing: '말소리 받아쓰는 중… {percent}%',
+  speechNoModel: '받아쓰기 모델을 내려받아야 말소리로 자막을 만들 수 있습니다.',
+  speechGetFailed: '받아쓰기 모델을 내려받지 못했습니다. 인터넷 연결을 확인하고 다시 해 보세요.',
+  speechFailed: '말소리를 받아쓰지 못했습니다. 다시 해 보세요.',
+  speechStopped: '받아쓰기를 멈췄습니다.',
 } satisfies Record<keyof typeof zh, string>

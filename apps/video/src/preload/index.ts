@@ -30,7 +30,14 @@ import { connectorAttachBridge } from '@genoffice/electron-utils/connector-attac
 import { CONNECTOR_ATTACH_BRIDGE_KEY } from '@genoffice/electron-utils/connector-attach-channels'
 import type { Lang } from '@genoffice/i18n'
 import { AI_CHANNELS, APP_CHANNELS, VIDEO_CHANNELS } from '../shared/ipc'
-import type { UiTheme, VideoAiApi, VideoApi, VideoCoreApi, VideoProject } from '../shared/ipc'
+import type {
+  UiTheme,
+  VideoAiApi,
+  VideoApi,
+  VideoCoreApi,
+  VideoProject,
+  VideoSpeechState,
+} from '../shared/ipc'
 import {
   SUBSCRIPTION_CONNECT_HELP_CHANNEL,
   SUBSCRIPTION_INSTALL_HELP_CHANNEL,
@@ -57,6 +64,11 @@ const core: VideoCoreApi = {
   readVideo: () => ipcRenderer.invoke(VIDEO_CHANNELS.read),
   applyVideoOps: (ops) => ipcRenderer.invoke(VIDEO_CHANNELS.apply, ops),
   undoVideoStep: (token) => ipcRenderer.invoke(VIDEO_CHANNELS.undo, token),
+  captionSpeech: (replace) => ipcRenderer.invoke(VIDEO_CHANNELS.captionSpeech, replace),
+  stopCaptionSpeech: () => ipcRenderer.send(VIDEO_CHANNELS.captionSpeechStop),
+  onSpeechState: (handler) => listen<[VideoSpeechState]>(VIDEO_CHANNELS.speechState, handler),
+  answerSpeech: (yes) => ipcRenderer.send(VIDEO_CHANNELS.speechAnswer, yes),
+  stopSpeech: () => ipcRenderer.send(VIDEO_CHANNELS.speechStop),
   exportVideo: () => ipcRenderer.invoke(VIDEO_CHANNELS.exportRun),
   stopExport: () => ipcRenderer.send(VIDEO_CHANNELS.exportStop),
   showExported: () => ipcRenderer.send(VIDEO_CHANNELS.exportShow),

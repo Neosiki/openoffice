@@ -142,7 +142,7 @@ openoffice/
 | HWP 5 컨테이너·레코드 처리(`hwp5-wasm`)를 고친다       | `packages/hwp5-wasm/AGENTS.md`, `docs/operations.md`의 "HWP 5 컨테이너 WASM(`hwp5-wasm`) 다시 빌드하기"  |
 | 마인드맵 파일의 열기·저장을 고친다                     | `packages/xmind-engine/AGENTS.md`. 바뀐 것이 없는 저장은 원본 바이트 그대로다                            |
 | 다이어그램 편집기·draw.io 묶음을 고친다                | `apps/diagram/AGENTS.md`, `vendor/drawio/README.md`, 결정 0103                                           |
-| 영상 편집기·편집 도구 묶음을 고친다                    | `apps/video/AGENTS.md`, `vendor/video-kit/README.md`, 결정 0247                                          |
+| 영상 편집기·편집 도구 묶음을 고친다                    | `apps/video/AGENTS.md`, `vendor/video-kit/README.md`, `vendor/speech-kit/README.md`, 결정 0247·0250      |
 | 화이트보드 편집기·화이트보드 엔진(Rust WASM)을 고친다  | `apps/whiteboard/AGENTS.md`, `packages/whiteboard-engine/AGENTS.md`, `docs/operations.md`의 WASM 재빌드  |
 | 이미지 편집기·이미지 엔진(Rust WASM)을 고친다          | `apps/image/AGENTS.md`, `packages/image-engine/AGENTS.md`, `docs/operations.md`의 WASM 재빌드            |
 | 설정 파일의 값을 더하거나 읽는 방식을 바꾼다           | `docs/engineering-notes.md`의 "설정 파일", `docs/contracts.md`의 "설정 파일"                             |

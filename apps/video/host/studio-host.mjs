@@ -9,8 +9,9 @@ import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createFastExporter } from './fast-export.mjs'
-import { editorPage } from './editor-page.mjs'
+import { captionsName, editorPage } from './editor-page.mjs'
 import { createFilmEditor } from './film-edit.mjs'
+import { createSpeechCaptions, hearWith } from './speech.mjs'
 
 const kit = process.env.IEUM_VIDEO_KIT
 const port = process.parentPort
@@ -31,7 +32,8 @@ const trace = process.env.IEUM_VIDEO_TRACE
   ? (what) => process.stderr.write(`[video-trace] ${process.uptime().toFixed(1)}s ${what}\n`)
   : () => {}
 
-const page = (look) => editorPage({ kit, home: process.env.OPENFILM_HOME, look })
+const canHear = Boolean(process.env.IEUM_VIDEO_SPEECH)
+const page = (look) => editorPage({ kit, home: process.env.OPENFILM_HOME, look, canHear })
 const editorDir = page({
   language: process.env.IEUM_VIDEO_LANGUAGE,
   theme: process.env.IEUM_VIDEO_THEME,
@@ -51,6 +53,27 @@ const studio = await startStudio({
 const { openProject, listProjects } = await fromKit('studio/server/projects.mjs')
 const exporter = createFastExporter({ fromKit, askShell, trace })
 const editor = createFilmEditor({ fromKit, kitFile })
+hearWith((await fromKit('studio/server/providers/local.mjs')).default, {
+  askShell,
+  ffmpeg: (await fromKit('src/media-tools.mjs')).ffmpeg,
+  available: canHear,
+})
+const speech = createSpeechCaptions({
+  editor,
+  label: captionsName(kit, process.env.IEUM_VIDEO_LANGUAGE),
+  request: async (path, body, signal) => {
+    const response = await fetch(`${studio.origin}${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-studio-key': key },
+      body: JSON.stringify(body),
+      signal,
+    })
+    const answer = await response.json().catch(() => ({}))
+    // a failed hearing says why itself
+    if (!response.ok && !answer.failed) throw new Error(answer.error ?? `HTTP ${response.status}`)
+    return answer
+  },
+})
 
 const handlers = {
   // the app's language and theme, for the next page opened
@@ -77,6 +100,8 @@ const handlers = {
   readFilm: (args) => editor.read(args),
   applyFilm: (args) => editor.apply(args),
   undoFilm: (args) => editor.undo(args),
+  captionSpeech: (args) => speech.make(args),
+  stopCaptionSpeech: (args) => speech.stop(args),
   cancelExport: (args) => exporter.cancel(args),
   export: ({ path, out, job }) =>
     exporter.run({

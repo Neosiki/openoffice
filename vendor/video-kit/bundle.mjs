@@ -11,8 +11,8 @@
  * maker's (its license, MIT, covers the code; the license and notices ship as
  * they are). And the packages it would draw or think with (a browser of its
  * own, two model runtimes) are stand-ins that say they are not there: the app
- * draws in its own windows. And a few places of its page's code are changed
- * (PAGE_CHANGES).
+ * draws in its own windows. And a few places of its code are changed
+ * (CHANGES).
  *
  * Two things are added. The app's own transitions and filters go into the
  * kit's library (apps/video/host/library.mjs, their pictures in
@@ -39,6 +39,7 @@ import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 import { libraryEntries } from '../../apps/video/host/library.mjs'
 import { globToRegExp, isSafeEntryName } from '../drawio/bundle.mjs'
+import * as korean from './korean-captions.mjs'
 
 export const VENDOR_DIR = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(VENDOR_DIR, '..', '..')
@@ -131,12 +132,16 @@ export function withOwnLibrary(index, own = libraryEntries()) {
   return { ...index, groups, items: [...index.items, ...own.items] }
 }
 
+const PAGE = /^studio\/ui\/dist\/.*\.js$/
+const HANGUL = '/\\p{Script=Hangul}/u'
+
 /**
- * What the app changes in the code of the kit's built page, each in exactly one
- * place: the build stops when a release has none or several. What only has to
- * go out of sight is hidden by apps/video/host/editor-page.mjs instead.
+ * What the app changes in the kit's code, each in exactly one place: the build
+ * stops when a release has none or several. They are in the kit's built page,
+ * but for those that name another file (`where`). What only has to go out of
+ * sight is hidden by apps/video/host/editor-page.mjs instead.
  */
-export const PAGE_CHANGES = [
+export const CHANGES = [
   {
     // The page takes any save of the film by others as a program writing over
     // the person's edits: a clip that no longer starts where an edit put it
@@ -149,11 +154,13 @@ export const PAGE_CHANGES = [
       `${from}==="server"&&!(window.ieumOwnEdit?.(${film})&&(${last}.current=${film},!0))){`,
   },
   {
-    // Captions from speech need a paid service the app does not connect to:
-    // the panel starts with writing them by hand, and with no such tab.
-    name: 'captions without a speech service',
-    find: /useState\("speech"\),([\w$]+)=\[\{id:"speech",label:[\w$]+\("plugin\.cut\.assetDrawer\.captionsFromSpeech"\)\},/g,
-    put: (_start, tabs) => `useState("hand"),${tabs}=[`,
+    // Captions from speech are the app's (apps/video/host/speech.mjs). Where its
+    // engine is not there (`window.ieumNoSpeech`, editor-page.mjs), the panel
+    // starts with writing them by hand, and with no such tab.
+    name: 'captions where nothing hears speech',
+    find: /useState\("speech"\),([\w$]+)=\[(\{id:"speech",label:[\w$]+\("plugin\.cut\.assetDrawer\.captionsFromSpeech"\)\}),/g,
+    put: (_start, tabs, tab) =>
+      `useState(window.ieumNoSpeech?"hand":"speech"),${tabs}=[...window.ieumNoSpeech?[]:[${tab}],`,
   },
   {
     // The tab of voices opens on the recorder; its other parts are services.
@@ -173,11 +180,50 @@ export const PAGE_CHANGES = [
     find: /\?(?=[\w$]+\.jsx\("button",\{type:"button",disabled:[^{}]*,onClick:\(\)=>\{[\w$]+\(\),[\w$]+\([\w$]+\.projectId\)\},className:"[^"]*",children:[\w$]+\("assetDrawer\.shareFilm"\)\}\))/g,
     put: () => '&&!1?',
   },
+  {
+    // An export draws captions whose words are timed frame by frame, as one
+    // may light its words while they are said. Only a look for :past or :future
+    // words does that, and the kit tests for it beside this: without one, a
+    // caption is one picture, and the export ten times as fast.
+    name: 'timed words that look the same',
+    where: 'plugins/film/lib/direct.mjs',
+    find: / \|\| vtt\.cues\.some\(\(c\) => \/<\\d\+:\\d\\d\/\.test\(c\.text\)\)/g,
+    put: () => '',
+  },
+  {
+    // A Korean line is kept whole, up to a long sentence, and cut by what its
+    // words say (below), not at the last space of so many characters.
+    name: 'whole lines in Korean',
+    where: 'studio/server/transcripts.mjs',
+    find: /cells\(t\.slice\(from, i \+ 1\)\) >= MAX_CELLS;/g,
+    put: () => `cells(t.slice(from, i + 1)) >= (${HANGUL}.test(t) ? 6 * MAX_CELLS : MAX_CELLS);`,
+  },
+  {
+    // The kit knows when a word starts, and guesses how long it lasts by a pace
+    // too quick for Korean: it heard pauses after most words, and cut there.
+    name: 'the pace of Korean',
+    where: 'studio/server/subtitle-segments.mjs',
+    find: /Math\.min\(R\.msPerCell, room \/ total\)/g,
+    put: () => 'Math.min(HANGUL.test(t) ? 2 * R.msPerCell : R.msPerCell, room / total)',
+  },
+  {
+    name: 'where a Korean caption breaks',
+    where: 'studio/server/subtitle-segments.mjs',
+    find: /if \(next\.cjk && LEANS_BACK\.has\(next\.core\)\) cost \+= C\.leansBack;/g,
+    put: (chinese) => `${chinese}
+    if (HANGUL.test(next.core)) {
+      if (${korean.LEANS_BACK}.test(next.core)) cost += C.leansBack;
+      else if (!trail && ${korean.LEANS_FORWARD}.test(a.core)) cost += C.leansForward;
+      else if (${korean.CLOSES}.test(a.core)) cost += C.particle;
+      else if (${korean.PARTICLE}.test(a.core)) cost -= 1;
+    }`,
+  },
 ]
 
-/** `text` of the page with the changes it has a place for; `made` counts them by name. */
-export function withPageChanges(text, made = new Map()) {
-  return PAGE_CHANGES.reduce(
+/** A file of the kit with the changes it has a place for; `made` counts them by name. */
+export function withChanges(path, text, made = new Map()) {
+  const here = ({ where = PAGE }) => (typeof where === 'string' ? where === path : where.test(path))
+  return CHANGES.filter(here).reduce(
     (code, { name, find, put }) =>
       code.replace(find, (...match) => {
         made.set(name, (made.get(name) ?? 0) + 1)
@@ -235,19 +281,24 @@ async function bundleEditModel(kitDir, file) {
   })
 }
 
-async function ensurePackage(config, { fetchImpl = globalThis.fetch, log = console.log } = {}) {
-  const dest = join(CACHE_DIR, `${config.name}-${config.version}.tgz`)
+/** The bytes of a pinned npm package: from `cacheDir` when it is there, else downloaded; verified either way. */
+export async function ensurePackage(
+  config,
+  { cacheDir = CACHE_DIR, fetchImpl = globalThis.fetch, log = console.log } = {},
+) {
+  const what = `${config.name} ${config.version}`
+  const dest = join(cacheDir, `${config.name.replace('/', '-')}-${config.version}.tgz`)
   if (existsSync(dest)) {
     const bytes = readFileSync(dest)
     verifyIntegrity(bytes, config.integrity, `cached ${dest} (delete it to download it again)`)
     return bytes
   }
-  log(`video kit ${config.version}: downloading ${config.url}`)
+  log(`${what}: downloading ${config.url}`)
   const res = await fetchImpl(config.url, { redirect: 'follow' })
   if (!res.ok) throw new Error(`download failed: ${config.url}: HTTP ${res.status}`)
   const bytes = Buffer.from(await res.arrayBuffer())
   verifyIntegrity(bytes, config.integrity, `downloaded ${config.url}`)
-  mkdirSync(CACHE_DIR, { recursive: true })
+  mkdirSync(cacheDir, { recursive: true })
   writeFileSync(`${dest}.part`, bytes)
   renameSync(`${dest}.part`, dest)
   return bytes
@@ -265,7 +316,12 @@ export async function prepareKit({ outDir = KIT_OUT, log = console.log } = {}) {
   const name = productName()
   // the bundle depends on the pin, the product's name, this file and the app's library
   const hash = createHash('sha256').update(JSON.stringify(config)).update(name)
-  for (const file of [fileURLToPath(import.meta.url), LIBRARY_LIST, ...filesIn(LIBRARY_FILES)]) {
+  for (const file of [
+    fileURLToPath(import.meta.url),
+    join(VENDOR_DIR, 'korean-captions.mjs'),
+    LIBRARY_LIST,
+    ...filesIn(LIBRARY_FILES),
+  ]) {
     hash.update(file).update(readFileSync(file))
   }
   const stamp = hash.digest('hex')
@@ -282,9 +338,9 @@ export async function prepareKit({ outDir = KIT_OUT, log = console.log } = {}) {
     if (!isShipped(path, config)) continue
     const shown = /^studio\/ui\/dist\/.*\.(js|html)$|^plugins\/[^/]+\/i18n\//.test(path)
     let out = bytes
-    if (shown) {
-      const named = withProductName(bytes.toString('utf8'), name)
-      out = Buffer.from(path.endsWith('.js') ? withPageChanges(named, changes) : named)
+    if (shown || CHANGES.some(({ where }) => where === path)) {
+      const text = bytes.toString('utf8')
+      out = Buffer.from(withChanges(path, shown ? withProductName(text, name) : text, changes))
     }
     const file = join(modules, config.name, ...path.split('/'))
     mkdirSync(dirname(file), { recursive: true })
@@ -302,10 +358,10 @@ export async function prepareKit({ outDir = KIT_OUT, log = console.log } = {}) {
     writeFileSync(join(dir, 'index.js'), standIn(stub))
   }
   if (!readdirSync(modules).includes(config.name)) throw new Error('the package was empty')
-  for (const { name: change } of PAGE_CHANGES) {
+  for (const { name: change } of CHANGES) {
     const times = changes.get(change) ?? 0
     if (times !== 1)
-      throw new Error(`the place in the page for "${change}" was found ${times} times`)
+      throw new Error(`the place in the kit for "${change}" was found ${times} times`)
   }
   const kitDir = join(modules, config.name)
   const index = join(kitDir, 'library', 'index.json')

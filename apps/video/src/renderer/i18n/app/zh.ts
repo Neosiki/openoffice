@@ -12,4 +12,13 @@ export const zh = {
   exportShow: '在文件夹中显示',
   btnCancel: '取消',
   btnClose: '关闭',
+  speechAskTitle: '要根据语音生成字幕吗？',
+  speechAsk: '只需下载一次语音模型（{size} MB）。声音只在这台电脑上处理，不会发送到外部。',
+  speechGet: '下载',
+  speechGetting: '正在下载语音模型… {percent}%',
+  speechHearing: '正在听写语音… {percent}%',
+  speechNoModel: '需要先下载语音模型，才能根据语音生成字幕。',
+  speechGetFailed: '无法下载语音模型。请检查网络连接后重试。',
+  speechFailed: '无法听写语音。请重试。',
+  speechStopped: '已停止听写。',
 }

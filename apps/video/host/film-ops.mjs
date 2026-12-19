@@ -16,9 +16,13 @@ const refuse = (why) => {
   throw new OpRefused(why)
 }
 
-const EPS = 1e-6
-/** seconds as a film writes them */
-const tidy = (n) => Math.round(n * 1e6) / 1e6
+/**
+ * Two times this close are one: what writing in thousandths leaves between the
+ * ends of two pieces, also of a slowed clip, and less than half a frame.
+ */
+const EPS = 0.004
+/** seconds as a film writes them, in thousandths: a cut is where its pieces will say they end */
+const tidy = (n) => Math.round(n * 1000) / 1000
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n)
 
 /**
@@ -26,7 +30,9 @@ const isNum = (n) => typeof n === 'number' && Number.isFinite(n)
  *   track), `media` (Map of file -> { duration, w, h, audio }), `fps`, `readText` (a file of the project as text, or null)
  * @param {object[]} ops
  * @param {{ applyOps: Function, clipKind: Function, plan?: object, standardColors?: object }} kit
- * @returns {{ ok: boolean, results: { op: string, ok: boolean, text: string }[], cuesChanged: boolean, files: Map<string, string> }}
+ * @returns {{ ok: boolean, results: { op: string, ok: boolean, text: string }[], cuesChanged: boolean, linesEdited: boolean, files: Map<string, string> }}
+ *   `cuesChanged`: the caption lines are not as they were; `linesEdited`: by an op on the lines themselves, not only
+ *   because they went along with the clips.
  *   `files`: what the changed film names and the project may not have yet
  */
 export function applyFilmOps(film, ops, kit) {
@@ -52,6 +58,7 @@ export function applyFilmOps(film, ops, kit) {
     ok: results.every((r) => r.ok),
     results,
     cuesChanged: work.cuesChanged(),
+    linesEdited: work.linesEdited(),
     files: work.files,
   }
 }
@@ -59,6 +66,7 @@ export function applyFilmOps(film, ops, kit) {
 function createEditor(film, kit) {
   const { value, media, fps } = film
   let touched = false
+  let edited = false
   const frame = (t) => tidy(Math.round(t * fps) / fps)
   const kindOf = (clip) => kit.clipKind(clip.src)
 
@@ -142,8 +150,15 @@ function createEditor(film, kit) {
     setCues: (cues) => {
       film.cues = cues.sort((a, b) => a.start - b.start)
       touched = true
+      edited = true
+    },
+    /** the lines go along with the clips */
+    moveCues: (cues) => {
+      film.cues = cues.sort((a, b) => a.start - b.start)
+      touched = true
     },
     cuesChanged: () => touched,
+    linesEdited: () => edited,
     end: () => Math.max(0, ...all().map((p) => p.end)),
   }
 }
@@ -203,7 +218,7 @@ export const OPS = {
     for (const p of e.all()) {
       if (p.at >= to - EPS) e.kitOps({ op: 'move', clip: p.clip.id, at: tidy(p.at - (to - from)) })
     }
-    if (e.cues().length) e.setCues(e.cues().flatMap((c) => cueWithout(c, from, to) ?? []))
+    if (e.cues().length) e.moveCues(e.cues().flatMap((c) => cueWithout(c, from, to) ?? []))
     return `cut ${s(from)} to ${s(to)} out of every track and closed the gap (${gone} pieces)${renamed.length ? `; ${renamed.join(', ')}` : ''}`
   },
 
@@ -244,7 +259,7 @@ export const OPS = {
       e.kitOps({ op: 'move', clip: p.clip.id, at: tidy(at) })
       at = tidy(at + p.end - p.at)
     }
-    if (moved.size) e.setCues(cues.map((cue) => moved.get(cue) ?? cue))
+    if (moved.size) e.moveCues(cues.map((cue) => moved.get(cue) ?? cue))
     return `put ${ids.map((id) => `"${id}"`).join(', ')} one after another from ${s(first)}; caption lines went with them`
   },
 

@@ -14,4 +14,15 @@ export const it = {
   exportShow: 'Mostra nella cartella',
   btnCancel: 'Annulla',
   btnClose: 'Chiudi',
+  speechAskTitle: 'Creare sottotitoli dal parlato?',
+  speechAsk:
+    'Un modello vocale ({size} MB) va scaricato una sola volta. L’audio viene elaborato solo su questo computer e non viene mai inviato altrove.',
+  speechGet: 'Scarica',
+  speechGetting: 'Download del modello vocale… {percent}%',
+  speechHearing: 'Trascrizione del parlato… {percent}%',
+  speechNoModel: 'Per creare sottotitoli dal parlato bisogna scaricare il modello vocale.',
+  speechGetFailed:
+    'Impossibile scaricare il modello vocale. Controlla la connessione a Internet e riprova.',
+  speechFailed: 'Impossibile trascrivere il parlato. Riprova.',
+  speechStopped: 'Trascrizione interrotta.',
 } satisfies Record<keyof typeof zh, string>
