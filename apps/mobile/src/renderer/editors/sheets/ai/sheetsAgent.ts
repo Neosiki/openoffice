@@ -51,7 +51,7 @@ import {
   type FrozenSelection,
   type SheetsSkillDeps,
 } from '../../../../../../sheets/src/renderer/ai/tools'
-import { parseSheetNavHref, type SheetNavTarget } from '../../../../../../sheets/src/renderer/ai/sheet-nav'
+import { parseSheetNavHref } from '../../../../../../sheets/src/renderer/ai/sheet-nav'
 import { createWorkbookSkill } from '../../../../../../sheets/src/renderer/ai/workbook-skill'
 import {
   aiLangDirective,
@@ -112,7 +112,7 @@ export interface MobileSheetsRunChanges {
   /** the changes one by one, each with a link to its cells */
   readonly lines: readonly SheetsChangeLine[]
   /** the cells of one line, or null when it has none to show */
-  placeOf(index: number): SheetNavTarget | null
+  placeOf(index: number): string | null
   /** takes the marks off the changed cells */
   readonly clearMarks: () => void
   /** takes the run back in one step, or refuses when something was done since */
