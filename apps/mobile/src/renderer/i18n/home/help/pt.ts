@@ -83,6 +83,13 @@ export const pt = {
     'Um assistente de IA, desligado no início, que funciona com uma chave de API ou uma conexão gratuita.',
   homeHelpNew010Mobile:
     'Compartilhar e receber arquivos, modo de leitura para HWP, guia de boas-vindas, gerenciamento de armazenamento e tela ligada durante a leitura.',
+  homeHelpNew106Ai:
+    'O painel de IA mostra na hora as etapas e a resposta, e você pode ver cada lugar alterado. As conversas ficam neste dispositivo, por documento.',
+  homeHelpNew106Settings:
+    'As configurações agora têm uma primeira tela curta, com o restante agrupado dentro dela.',
+  homeHelpNew106Hwp:
+    'Hangul: um único desfazer remove o texto digitado em sequência, e digitar não apaga mais o espaço abaixo do parágrafo.',
+  homeHelpNew106PdfSigned: 'PDF: há uma pergunta antes de substituir um PDF assinado.',
   homeHelpNew105SolarFree:
     'Solar Free: uma IA grátis com até 100 conversas por dia, sem login nem chave de API. Ative a IA e comece na seção de IA das configurações ou no painel de IA de um documento.',
   homeHelpNew105Word:

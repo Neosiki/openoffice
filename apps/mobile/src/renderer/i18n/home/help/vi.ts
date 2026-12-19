@@ -76,6 +76,12 @@ export const vi = {
   homeHelpNew010Ai: 'Trợ lý AI, tắt sẵn lúc đầu, dùng được với khóa API hoặc kết nối miễn phí.',
   homeHelpNew010Mobile:
     'Chia sẻ và nhận tệp, chế độ đọc cho HWP, hướng dẫn chào mừng, quản lý bộ nhớ, và giữ màn hình sáng khi đọc.',
+  homeHelpNew106Ai:
+    'Bảng AI hiện ngay các bước và câu trả lời, và bạn có thể xem từng chỗ đã sửa. Cuộc trò chuyện được giữ trên thiết bị này theo từng tài liệu.',
+  homeHelpNew106Settings: 'Cài đặt nay có màn hình đầu ngắn gọn, phần còn lại được nhóm bên trong.',
+  homeHelpNew106Hwp:
+    'Hangul: một lần hoàn tác sẽ bỏ đoạn chữ gõ liền nhau, và khi gõ không còn mất khoảng cách dưới đoạn văn.',
+  homeHelpNew106PdfSigned: 'PDF: ứng dụng hỏi trước khi ghi đè một tệp PDF đã ký.',
   homeHelpNew105SolarFree:
     'Solar Free: AI miễn phí, tối đa 100 cuộc trò chuyện mỗi ngày, không cần đăng nhập hay khóa API. Bật AI rồi bắt đầu trong mục AI ở Cài đặt hoặc trong khung AI của tài liệu.',
   homeHelpNew105Word:

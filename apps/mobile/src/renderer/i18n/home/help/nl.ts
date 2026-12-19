@@ -82,6 +82,14 @@ export const nl = {
     'Een AI-assistent, eerst uitgeschakeld, die werkt met een API-sleutel of een gratis verbinding.',
   homeHelpNew010Mobile:
     'Bestanden delen en ontvangen, leesweergave voor HWP, een welkomstrondleiding, opslagbeheer en het scherm aan laten tijdens het lezen.',
+  homeHelpNew106Ai:
+    'Het AI-paneel toont stappen en antwoord meteen, en je kunt elke gewijzigde plek bekijken. Gesprekken blijven per document op dit apparaat.',
+  homeHelpNew106Settings:
+    'Instellingen heeft nu een kort beginscherm; de rest staat gegroepeerd daarachter.',
+  homeHelpNew106Hwp:
+    'Hangul: tekst die je achter elkaar typt, maak je in één keer ongedaan, en typen haalt de ruimte onder de alinea niet meer weg.',
+  homeHelpNew106PdfSigned:
+    'PDF: er wordt om bevestiging gevraagd voordat een ondertekende pdf wordt overschreven.',
   homeHelpNew105SolarFree:
     'Solar Free: een gratis AI met maximaal 100 gesprekken per dag, zonder aanmelden of API-sleutel. Zet AI aan en start hem bij AI in de instellingen of in het AI-paneel van een document.',
   homeHelpNew105Word:

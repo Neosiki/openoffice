@@ -83,6 +83,13 @@ export const it = {
     'Un assistente IA, disattivato all’inizio, che funziona con una chiave API o una connessione gratuita.',
   homeHelpNew010Mobile:
     'Condivisione e ricezione di file, vista lettura per HWP, guida di benvenuto, gestione dell’archiviazione e schermo sempre acceso durante la lettura.',
+  homeHelpNew106Ai:
+    'Il pannello IA mostra subito i passaggi e la risposta, e puoi scorrere ogni punto modificato. Le conversazioni restano su questo dispositivo, documento per documento.',
+  homeHelpNew106Settings:
+    'Le impostazioni hanno ora una prima schermata breve e il resto raggruppato al suo interno.',
+  homeHelpNew106Hwp:
+    'Hangul: un solo annullamento toglie il testo digitato di seguito, e scrivendo non si perde più lo spazio sotto il paragrafo.',
+  homeHelpNew106PdfSigned: 'PDF: viene chiesta conferma prima di sovrascrivere un PDF firmato.',
   homeHelpNew105SolarFree:
     'Solar Free: un’IA gratuita con un massimo di 100 conversazioni al giorno, senza accesso né chiave API. Attiva l’IA e avviala nella sezione IA delle impostazioni o nel pannello IA di un documento.',
   homeHelpNew105Word:
