@@ -27,6 +27,25 @@ export function isAllowedVideoRequest(url: string, ports: ReadonlySet<string>): 
   )
 }
 
+/**
+ * Whether the tab may have what it asks of the PC. The recorder of the editing
+ * page hears the microphone, which stays on this PC: the tab reaches nothing
+ * else. Never the camera, and never for a page that is not the editor's own.
+ */
+export function isAllowedVideoPermission(
+  permission: string,
+  asked: { origin: string; media: readonly string[] },
+  editorOrigin: string | null,
+): boolean {
+  if (permission === 'clipboard-sanitized-write' || permission === 'fullscreen') return true
+  if (permission !== 'media' || !editorOrigin) return false
+  return (
+    asked.origin.replace(/\/$/, '') === editorOrigin &&
+    asked.media.length > 0 &&
+    asked.media.every((kind) => kind === 'audio')
+  )
+}
+
 /** The project shown at an editor address (`/projects/<id>`), or null. */
 export function projectIdOf(url: string): string | null {
   try {

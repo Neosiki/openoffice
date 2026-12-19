@@ -11,8 +11,8 @@
  * maker's (its license, MIT, covers the code; the license and notices ship as
  * they are). And the packages it would draw or think with (a browser of its
  * own, two model runtimes) are stand-ins that say they are not there: the app
- * draws in its own windows. One rule of its page knows the app's own edits
- * (`withOwnEdits`).
+ * draws in its own windows. And a few places of its page's code are changed
+ * (PAGE_CHANGES).
  *
  * Two things are added. The app's own transitions and filters go into the
  * kit's library (apps/video/host/library.mjs, their pictures in
@@ -132,18 +132,58 @@ export function withOwnLibrary(index, own = libraryEntries()) {
 }
 
 /**
- * The page takes any save of the film by others as a program writing over the
- * person's edits: a clip that no longer starts where an edit put it counts as
- * an edit undone, and the page offers to put it back. The app's AI works on the
- * film as it is and moves clips on purpose, so a film it made
- * (`window.ieumOwnEdit`, apps/video/host/editor-page.mjs) is taken as it is.
+ * What the app changes in the code of the kit's built page, each in exactly one
+ * place: the build stops when a release has none or several. What only has to
+ * go out of sight is hidden by apps/video/host/editor-page.mjs instead.
  */
-const OUTSIDE_SAVE = /([\w$]+)==="server"\)\{(?=const [\w$]+=[\w$]+\(([\w$]+)\.current,([\w$]+),)/g
-export function withOwnEdits(text) {
-  return text.replace(
-    OUTSIDE_SAVE,
-    (_rule, from, last, film) =>
+export const PAGE_CHANGES = [
+  {
+    // The page takes any save of the film by others as a program writing over
+    // the person's edits: a clip that no longer starts where an edit put it
+    // counts as an edit undone, and the page offers to put it back. The app's
+    // AI works on the film as it is and moves clips on purpose, so a film it
+    // made (`window.ieumOwnEdit`, editor-page.mjs) is taken as it is.
+    name: "the app's own edits",
+    find: /([\w$]+)==="server"\)\{(?=const [\w$]+=[\w$]+\(([\w$]+)\.current,([\w$]+),)/g,
+    put: (_rule, from, last, film) =>
       `${from}==="server"&&!(window.ieumOwnEdit?.(${film})&&(${last}.current=${film},!0))){`,
+  },
+  {
+    // Captions from speech need a paid service the app does not connect to:
+    // the panel starts with writing them by hand, and with no such tab.
+    name: 'captions without a speech service',
+    find: /useState\("speech"\),([\w$]+)=\[\{id:"speech",label:[\w$]+\("plugin\.cut\.assetDrawer\.captionsFromSpeech"\)\},/g,
+    put: (_start, tabs) => `useState("hand"),${tabs}=[`,
+  },
+  {
+    // The tab of voices opens on the recorder; its other parts are services.
+    name: 'the recorder first in the tab of voices',
+    find: /\?\?\(([\w$]+)==="text"\?(?=[\w$]+:\1==="captions"\?"speech":)/g,
+    put: (_start, tab) => `??(${tab}==="voice"?"record":${tab}==="text"?`,
+  },
+  {
+    name: 'the name of that tab',
+    find: /\?\?([\w$]+)\.id:([\w$]+)\(`assetDrawer\.cat_\$\{([\w$]+)\}`\)/g,
+    put: (_name, tab, say, id) =>
+      `??${tab}.id:${say}(${id}==="voice"?"assetDrawer.voiceRecord":\`assetDrawer.cat_\${${id}}\`)`,
+  },
+  {
+    // sharing goes to the kit's maker, whom the app does not reach
+    name: 'no sharing of the film',
+    find: /\?(?=[\w$]+\.jsx\("button",\{type:"button",disabled:[^{}]*,onClick:\(\)=>\{[\w$]+\(\),[\w$]+\([\w$]+\.projectId\)\},className:"[^"]*",children:[\w$]+\("assetDrawer\.shareFilm"\)\}\))/g,
+    put: () => '&&!1?',
+  },
+]
+
+/** `text` of the page with the changes it has a place for; `made` counts them by name. */
+export function withPageChanges(text, made = new Map()) {
+  return PAGE_CHANGES.reduce(
+    (code, { name, find, put }) =>
+      code.replace(find, (...match) => {
+        made.set(name, (made.get(name) ?? 0) + 1)
+        return put(...match)
+      }),
+    text,
   )
 }
 
@@ -237,16 +277,14 @@ export async function prepareKit({ outDir = KIT_OUT, log = console.log } = {}) {
   const modules = join(outDir, 'node_modules')
   let files = 0
   let size = 0
-  let rules = 0
+  const changes = new Map()
   for (const { path, bytes } of packageFiles(archive)) {
     if (!isShipped(path, config)) continue
     const shown = /^studio\/ui\/dist\/.*\.(js|html)$|^plugins\/[^/]+\/i18n\//.test(path)
     let out = bytes
     if (shown) {
       const named = withProductName(bytes.toString('utf8'), name)
-      const text = path.endsWith('.js') ? withOwnEdits(named) : named
-      if (text !== named) rules++
-      out = Buffer.from(text)
+      out = Buffer.from(path.endsWith('.js') ? withPageChanges(named, changes) : named)
     }
     const file = join(modules, config.name, ...path.split('/'))
     mkdirSync(dirname(file), { recursive: true })
@@ -264,7 +302,11 @@ export async function prepareKit({ outDir = KIT_OUT, log = console.log } = {}) {
     writeFileSync(join(dir, 'index.js'), standIn(stub))
   }
   if (!readdirSync(modules).includes(config.name)) throw new Error('the package was empty')
-  if (rules !== 1) throw new Error(`the page's rule for saves by others was found ${rules} times`)
+  for (const { name: change } of PAGE_CHANGES) {
+    const times = changes.get(change) ?? 0
+    if (times !== 1)
+      throw new Error(`the place in the page for "${change}" was found ${times} times`)
+  }
   const kitDir = join(modules, config.name)
   const index = join(kitDir, 'library', 'index.json')
   writeFileSync(index, JSON.stringify(withOwnLibrary(JSON.parse(readFileSync(index, 'utf8')))))

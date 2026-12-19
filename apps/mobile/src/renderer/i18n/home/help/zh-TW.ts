@@ -67,6 +67,11 @@ export const zhTW = {
   homeHelpNew010Ai: 'AI 助理（預設關閉）：使用 API 金鑰或免費連線。',
   homeHelpNew010Mobile:
     '分享與接收檔案、HWP 閱讀檢視、入門導覽、儲存空間管理、閱讀時保持螢幕常亮。',
+  homeHelpNew106Ai:
+    'AI 面板會立即顯示處理步驟和回答，並可逐處檢視修改。對話會依文件保存在這部裝置上。',
+  homeHelpNew106Settings: '設定分為簡短的首頁和分組的子頁面，更容易尋找。',
+  homeHelpNew106Hwp: 'HWP 文件：連續輸入的文字可一次復原，輸入時也不再遺失段落下方的間距。',
+  homeHelpNew106PdfSigned: 'PDF：覆寫已簽署的 PDF 之前會先詢問。',
   homeHelpNew105SolarFree:
     'Solar Free：無需登入或 API 金鑰、每天最多 100 次對話的免費 AI。開啟 AI 後，在設定的 AI 區段或文件的 AI 面板中開始使用。',
   homeHelpNew105Word: 'Word：尚未儲存就返回檢視模式時，頁面上也會顯示修改後的內容。',

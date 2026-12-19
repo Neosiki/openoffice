@@ -84,6 +84,13 @@ export const pl = {
     'Asystent AI, domyślnie wyłączony, który działa z kluczem API lub bezpłatnym połączeniem.',
   homeHelpNew010Mobile:
     'Udostępnianie i odbieranie plików, widok do czytania dla HWP, przewodnik powitalny, zarządzanie pamięcią i ekran, który nie gaśnie podczas czytania.',
+  homeHelpNew106Ai:
+    'Panel AI od razu pokazuje kroki i odpowiedź, a każde zmienione miejsce można obejrzeć po kolei. Rozmowy zostają na tym urządzeniu, osobno dla każdego dokumentu.',
+  homeHelpNew106Settings:
+    'Ustawienia mają teraz krótki pierwszy ekran, a resztę pogrupowano w dalszych ekranach.',
+  homeHelpNew106Hwp:
+    'Hangul: jedno cofnięcie usuwa tekst wpisany ciągiem, a pisanie nie usuwa już odstępu pod akapitem.',
+  homeHelpNew106PdfSigned: 'PDF: przed zastąpieniem podpisanego pliku PDF pojawia się pytanie.',
   homeHelpNew105SolarFree:
     'Solar Free: darmowa AI, do 100 rozmów dziennie, bez logowania i klucza API. Włącz AI i uruchom ją w sekcji AI w ustawieniach lub w panelu AI dokumentu.',
   homeHelpNew105Word:

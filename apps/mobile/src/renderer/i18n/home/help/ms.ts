@@ -83,6 +83,14 @@ export const ms = {
     'Pembantu AI, dimatikan pada mulanya, yang berfungsi dengan kunci API atau sambungan percuma.',
   homeHelpNew010Mobile:
     'Berkongsi dan menerima fail, paparan bacaan untuk HWP, panduan selamat datang, pengurusan storan, dan memastikan skrin kekal hidup semasa membaca.',
+  homeHelpNew106Ai:
+    'Panel AI terus menunjukkan langkah dan jawapannya, dan anda boleh melihat setiap tempat yang diubah. Perbualan kekal pada peranti ini bagi setiap dokumen.',
+  homeHelpNew106Settings:
+    'Tetapan kini mempunyai skrin pertama yang ringkas, dan yang lain dikumpulkan di dalamnya.',
+  homeHelpNew106Hwp:
+    'Hangul: satu buat asal membatalkan teks yang ditaip berturut-turut, dan menaip tidak lagi menghilangkan jarak di bawah perenggan.',
+  homeHelpNew106PdfSigned:
+    'PDF: anda ditanya dahulu sebelum PDF yang ditandatangani ditulis ganti.',
   homeHelpNew105SolarFree:
     'Solar Free: AI percuma sehingga 100 perbualan sehari, tanpa log masuk atau kunci API. Hidupkan AI, kemudian mulakan di bahagian AI dalam Tetapan atau di panel AI dokumen.',
   homeHelpNew105Word:

@@ -54,6 +54,15 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
     ],
     androidItemKeys: ['homeHelpNew105SharedText', 'homeHelpNew105FontSize'],
   },
+  {
+    version: '1.0.6',
+    itemKeys: [
+      'homeHelpNew106Ai',
+      'homeHelpNew106Settings',
+      'homeHelpNew106Hwp',
+      'homeHelpNew106PdfSigned',
+    ],
+  },
 ]
 
 interface ParsedVersion {

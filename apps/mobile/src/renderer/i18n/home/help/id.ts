@@ -81,6 +81,13 @@ export const id = {
     'Asisten AI, mati pada awalnya, yang bekerja dengan kunci API atau koneksi gratis.',
   homeHelpNew010Mobile:
     'Berbagi dan menerima file, tampilan baca untuk HWP, panduan awal, pengelolaan penyimpanan, dan layar tetap menyala saat membaca.',
+  homeHelpNew106Ai:
+    'Panel AI langsung menampilkan langkah dan jawabannya, dan Anda dapat melihat setiap bagian yang diubah. Percakapan tetap di perangkat ini untuk tiap dokumen.',
+  homeHelpNew106Settings:
+    'Pengaturan kini memiliki layar pertama yang ringkas, sisanya dikelompokkan di dalamnya.',
+  homeHelpNew106Hwp:
+    'Hangul: satu kali urungkan membatalkan teks yang diketik beruntun, dan mengetik tidak lagi menghilangkan jarak di bawah paragraf.',
+  homeHelpNew106PdfSigned: 'PDF: Anda ditanya dahulu sebelum PDF bertanda tangan ditimpa.',
   homeHelpNew105SolarFree:
     'Solar Free: AI gratis hingga 100 percakapan sehari, tanpa login atau kunci API. Nyalakan AI, lalu mulai di bagian AI pada Pengaturan atau di panel AI dokumen.',
   homeHelpNew105Word:

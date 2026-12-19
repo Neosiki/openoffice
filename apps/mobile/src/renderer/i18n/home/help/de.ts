@@ -84,6 +84,13 @@ export const de = {
     'Ein KI-Assistent, anfangs ausgeschaltet, der mit einem API-Schlüssel oder einer kostenlosen Verbindung arbeitet.',
   homeHelpNew010Mobile:
     'Dateien teilen und empfangen, Leseansicht für HWP, Einführung, Speicherverwaltung und Bildschirm bleibt beim Lesen an.',
+  homeHelpNew106Ai:
+    'Der KI-Bereich zeigt Schritte und Antwort sofort, und Sie können jede geänderte Stelle einzeln ansehen. Unterhaltungen bleiben pro Dokument auf diesem Gerät.',
+  homeHelpNew106Settings:
+    'Die Einstellungen haben jetzt eine kurze Startseite; alles Weitere ist in Gruppen geordnet.',
+  homeHelpNew106Hwp:
+    'Hangul: Fortlaufend getippter Text lässt sich auf einmal rückgängig machen, und beim Tippen geht der Abstand unter dem Absatz nicht mehr verloren.',
+  homeHelpNew106PdfSigned: 'PDF: Bevor eine signierte PDF überschrieben wird, werden Sie gefragt.',
   homeHelpNew105SolarFree:
     'Solar Free: eine kostenlose KI mit bis zu 100 Unterhaltungen am Tag, ohne Anmeldung oder API-Schlüssel. Schalten Sie KI ein und starten Sie sie in den Einstellungen unter KI oder im KI-Bereich eines Dokuments.',
   homeHelpNew105Word:

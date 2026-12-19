@@ -20,7 +20,13 @@ import {
   utilityProcess,
   WebContentsView,
 } from 'electron'
-import type { Session, UtilityProcess, WebContents, WebFrameMain } from 'electron'
+import type {
+  MediaAccessPermissionRequest,
+  Session,
+  UtilityProcess,
+  WebContents,
+  WebFrameMain,
+} from 'electron'
 import { RENDERER_SCHEME, resolveRendererFile } from '@genoffice/electron-utils/renderer-scheme'
 import { uiFontResponse } from '@genoffice/electron-utils/ui-font-response'
 import { uiFontsDir } from '@genoffice/electron-utils/ui-fonts-dir'
@@ -36,7 +42,7 @@ import type {
 import { registerVideoAiIpc } from './ai-attachments'
 import { rendererResponse } from './renderer-files'
 import { closeFilmPages, filmPageRequest } from './film-page'
-import { isAllowedVideoRequest, projectIdOf } from './video-guard'
+import { isAllowedVideoPermission, isAllowedVideoRequest, projectIdOf } from './video-guard'
 
 export type { VideoProject }
 
@@ -86,6 +92,8 @@ export function videoKitDir(): string | null {
 let server: Promise<Server> | null = null
 let running: UtilityProcess | null = null
 const ports = new Set<string>()
+/** where the editing page itself is served; films and their pages have other origins */
+let editorOrigin: string | null = null
 /** addresses the tab's session refused, host only */
 const refused: string[] = []
 let nextId = 1
@@ -114,11 +122,18 @@ function sessionOfVideo(): Session {
     callback({ cancel: !allowed })
   })
   ses.setSpellCheckerEnabled(false)
-  const granted = new Set(['clipboard-sanitized-write', 'fullscreen'])
-  ses.setPermissionRequestHandler((_contents, permission, callback) =>
-    callback(granted.has(permission)),
+  ses.setPermissionRequestHandler((_contents, permission, callback, details) => {
+    const { mediaTypes = [], securityOrigin = '' } = details as MediaAccessPermissionRequest
+    const asked = { origin: securityOrigin, media: mediaTypes }
+    callback(isAllowedVideoPermission(permission, asked, editorOrigin))
+  })
+  ses.setPermissionCheckHandler((_contents, permission, origin, { mediaType }) =>
+    isAllowedVideoPermission(
+      permission,
+      { origin, media: mediaType ? [mediaType] : [] },
+      editorOrigin,
+    ),
   )
-  ses.setPermissionCheckHandler((_contents, permission) => granted.has(permission))
   return (videoSession = ses)
 }
 
@@ -180,6 +195,7 @@ function startServer(kit: string): Promise<Server> {
         clearTimeout(timer)
         ports.clear()
         for (const origin of message.origins) if (origin) ports.add(new URL(origin).port)
+        editorOrigin = new URL(message.origin).origin
         resolve({ process: child, origin: message.origin, key: message.key })
       } else if (message.type === 'reply') {
         const call = calls.get(message.id)

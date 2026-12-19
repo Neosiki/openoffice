@@ -23,19 +23,46 @@ const LANGUAGES = { ko: 'ko', en: 'en', ja: 'ja', es: 'es', zh: 'zh-CN', 'zh-TW'
 
 /**
  * The library's tabs that have nothing to show here, by their place in the row
- * (voices, templates, sound effects, music, stickers, effects): the kit fills
- * them from its maker's site and from paid voice services, and the app connects
- * to neither. Media (1) and text (6) are the person's; filters (8) and
- * transitions (10) are the app's own (`library.mjs`). A tab comes back when the
- * app has something of its own to put in it.
+ * (templates, sound effects, music, stickers, effects): the kit fills them from
+ * its maker's site, and the app does not connect to it. Media (1), the recorder
+ * (2) and text (6) are the person's; filters (8) and transitions (10) are the
+ * app's own (`library.mjs`). A tab comes back when the app has something of its
+ * own to put in it.
  */
-const EMPTY_LIBRARY_TABS = [2, 3, 4, 5, 7, 9]
+const EMPTY_LIBRARY_TABS = [3, 4, 5, 7, 9]
+
+/**
+ * Buttons that could only fail here. The recorder's tab also holds voices of
+ * paid services and the copying of a voice by one; cutting a person out and
+ * smoothing a face need models, and a cover a browser, that the app does not
+ * carry.
+ */
+const NOT_WORKING = [
+  '[data-studio-library]:has([data-voice-mine]) [data-drawer-rail]',
+  '[data-voice-mine] > :nth-child(n + 3)',
+  '[data-section="cutout"]',
+  '[data-section="beauty"]',
+  '[data-cover-tile]',
+  // its own settings: an account and services of the kit's maker
+  '[data-openfilm-settings]',
+  // sharing with the maker's community
+  '#ctxmenu-share',
+  '#ctxmenu-publish',
+  // of the kit's own exports, what it draws in a browser: films, GIFs, pictures,
+  // see-through clips and the mixed sound; clips as they are, captions and the
+  // project's archive work
+  '[role="dialog"] nav div:has(> div > button svg.lucide-film)',
+  '[role="dialog"] nav button:has(svg.lucide-layers) + button:has(svg.lucide-layers)',
+  '[role="dialog"] nav button:has(svg.lucide-audio-lines)',
+]
 
 /** Parts of the kit's page the app does not show: its menu and mark, its desktop app, the other workbench. */
 const HIDDEN = [
   ...EMPTY_LIBRARY_TABS.map(
-    (place) => `[data-studio-library] nav button[aria-pressed]:nth-child(${place})`,
+    (place) =>
+      `[data-studio-library] nav:not([data-drawer-rail] nav) button[aria-pressed]:nth-child(${place})`,
   ),
+  ...NOT_WORKING,
   // asks the kit's own chat, which the app's AI panel stands in for
   'button:has(> svg.lucide-message-square-plus)',
   // its menu: the only button of the bar whose label holds the product's name
@@ -55,7 +82,7 @@ const OWN_FILMS = 20
  * Tells the kit's page which saves of the film are the app's own (the AI's
  * edits and their undo): `App.tsx` says when one begins and, when it is over,
  * the film it left. The page may read the new film before or after that, so
- * both count. vendor/video-kit/bundle.mjs (`withOwnEdits`) has the page ask.
+ * both count. vendor/video-kit/bundle.mjs (PAGE_CHANGES) has the page ask.
  * Runs in the page: nothing outside of the function is there.
  */
 export function knowOwnEdits(page, kept) {
@@ -79,11 +106,18 @@ try {
   localStorage.setItem('openfilm.language', ${escaped(LANGUAGES[language] ?? 'en')})
   localStorage.setItem('openfilm.theme', ${escaped(theme)})
 } catch {}
-addEventListener('click', (event) => {
-  if (window === parent || !event.target.closest?.(${escaped(EXPORT_BUTTON)})) return
+const exportByApp = (event) => {
   event.preventDefault()
   event.stopImmediatePropagation()
   parent.postMessage('ieum-video-export', '*')
+}
+addEventListener('click', (event) => {
+  if (window !== parent && event.target.closest?.(${escaped(EXPORT_BUTTON)})) exportByApp(event)
+}, true)
+// the same by key: Ctrl+M, Cmd+M on a Mac
+addEventListener('keydown', (event) => {
+  const plain = !event.shiftKey && !event.altKey && event.ctrlKey !== event.metaKey
+  if (window !== parent && plain && event.code === 'KeyM') exportByApp(event)
 }, true)
 if (window !== parent) (${knowOwnEdits})(window, ${OWN_FILMS})
 </script>
