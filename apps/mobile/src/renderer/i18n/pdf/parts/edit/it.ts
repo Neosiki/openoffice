@@ -17,6 +17,10 @@ export const it = {
   pdfEditKeepAnnots: 'Mantieni annotazioni (modificabili in altre app)',
   pdfEditFlattenAnnots: 'Incorpora nelle pagine (visibile in ogni app)',
   pdfEditStripAnnots: 'Escludi annotazioni (collegamenti e campi restano)',
+  pdfEditSignedTitle: 'Questo PDF contiene una firma con certificato',
+  pdfEditSignedHint:
+    'Salvando, la firma di questo file non sarà più valida. Per conservare il file firmato, salvi una copia con "Salva con nome".',
+  pdfEditSignedOverwrite: 'Salva comunque',
   pdfEditSaveVerifyFailed:
     'Le modifiche a pagina {pages} non sono state riscritte integralmente; il salvataggio è stato annullato e il file è rimasto invariato. Annulla la modifica interessata e riprova',
 } as const satisfies Record<keyof typeof zh, string>

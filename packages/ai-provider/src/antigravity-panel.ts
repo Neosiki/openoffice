@@ -10,6 +10,8 @@
  * - Isolated per-session `--gemini-dir` + empty `cwd` (no user files on disk)
  *   + `--sandbox` + `--include-default-customizations=false` + `--disable-telemetry`;
  *   `--dangerously-skip-permissions` is never passed.
+ * - Its own agent definition (`--agent`) with an empty tool list, so the model is
+ *   not given the program's file, shell, web and planning tools at all.
  * - `antigravity-cli/settings.json` locks `toolPermission: 'request-review'`,
  *   `allowNonWorkspaceAccess: false`, `enableTerminalSandbox: true`.
  * - Every `session/request_permission` allows ONLY allowlisted tools on
@@ -51,9 +53,17 @@ import {
   parseAntigravityModels,
   parseAntigravityTier,
   writeAntigravityMcpConfig,
+  writeAntigravityPanelAgent,
   type AcpClient,
 } from './antigravity-acp'
 import { antigravitySessionSettings } from './agent-session/antigravity'
+import {
+  PANEL_TOOL_CALL,
+  PANEL_TOOL_DEFINITION,
+  offerPanelTools,
+  panelToolCallOf,
+  panelToolDefinitions,
+} from './antigravity-tool-budget'
 import { aiEffortOf } from './effort'
 import type { StreamCallbacks } from './protocols/shared'
 import { AiRunError } from './run-error'
@@ -119,12 +129,18 @@ function selectOptionId(
 }
 
 function buildPanelSystemAppend(system: string, tools: readonly AgentToolDef[]): string {
+  const byName = [...offerPanelTools(tools).byName.keys()]
   const toolRule =
     tools.length > 0
       ? [
           `You are running inside ${PRODUCT_NAME}'s document AI panel via ACP.`,
           `Use ONLY the MCP tools provided by the "${PANEL_MCP_SERVER_NAME}" server to read or edit the open document and perform requested actions.`,
           'Never attempt to read or write local files on disk, run shell commands, or call built-in filesystem/terminal/web tools — those are disabled in this panel.',
+          ...(byName.length > 0
+            ? [
+                `These editor tools are not in your tool list: ${byName.join(', ')}. When an instruction names one of them or the task needs it, read it with ${PANEL_TOOL_DEFINITION} and run it with ${PANEL_TOOL_CALL}. They are as available as the others; never tell the person they are missing.`,
+              ]
+            : []),
         ].join(' ')
       : [
           `You are running inside ${PRODUCT_NAME}'s document AI panel via ACP with tools disabled for this turn.`,
@@ -224,8 +240,10 @@ interface PanelMcpServer {
 async function startPanelMcpServer(initialTools: readonly AgentToolDef[]): Promise<PanelMcpServer> {
   const { createServer } = await import('node:http')
   const token = randomBytes(24).toString('hex')
-  let activeTools: readonly AgentToolDef[] = initialTools
+  let activeOffer = offerPanelTools(initialTools)
   let activeAllowed: ReadonlySet<string> = new Set(initialTools.map((t) => t.name))
+  /** tools whose definition this session's model has been given */
+  const readByName = new Set<string>()
   let activeExecutor: ((call: AgentToolCall) => Promise<AgentToolResult>) | undefined
 
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
@@ -309,7 +327,7 @@ async function startPanelMcpServer(initialTools: readonly AgentToolDef[]): Promi
           jsonrpc: '2.0',
           id: msg.id,
           result: {
-            tools: activeTools.map((t) => ({
+            tools: activeOffer.offered.map((t) => ({
               name: t.name,
               description: t.description,
               inputSchema: t.inputSchema,
@@ -320,29 +338,37 @@ async function startPanelMcpServer(initialTools: readonly AgentToolDef[]): Promi
       }
       if (method === 'tools/call') {
         const params = asRecord(msg.params)
-        const name = typeof params?.name === 'string' ? params.name : ''
-        const rawArgs = asRecord(params?.arguments) ?? {}
-        if (!name || !activeAllowed.has(name)) {
+        let name = typeof params?.name === 'string' ? params.name : ''
+        let rawArgs = asRecord(params?.arguments) ?? {}
+        const answer = (text: string, isError = false): void =>
           sendJson({
             jsonrpc: '2.0',
             id: msg.id,
-            result: {
-              content: [{ type: 'text', text: `Tool "${name}" is not available in this turn.` }],
-              isError: true,
-            },
+            result: { content: [{ type: 'text', text }], ...(isError ? { isError: true } : {}) },
           })
+        const { byName } = activeOffer
+        if (byName.size > 0 && name === PANEL_TOOL_DEFINITION) {
+          const { text, isError, read } = panelToolDefinitions(rawArgs, byName)
+          for (const tool of read) readByName.add(tool)
+          answer(text, isError)
+          return
+        }
+        if (byName.size > 0 && name === PANEL_TOOL_CALL) {
+          const inner = panelToolCallOf(rawArgs)
+          if ('error' in inner) {
+            answer(inner.error, true)
+            return
+          }
+          name = inner.name
+          rawArgs = inner.input
+        }
+        if (!name || !activeAllowed.has(name)) {
+          answer(`Tool "${name}" is not available in this turn.`, true)
           return
         }
         const executor = activeExecutor
         if (!executor) {
-          sendJson({
-            jsonrpc: '2.0',
-            id: msg.id,
-            result: {
-              content: [{ type: 'text', text: 'No active editor turn to execute this tool.' }],
-              isError: true,
-            },
-          })
+          answer('No active editor turn to execute this tool.', true)
           return
         }
         const call: AgentToolCall = {
@@ -352,26 +378,17 @@ async function startPanelMcpServer(initialTools: readonly AgentToolDef[]): Promi
         }
         void executor(call)
           .then((result) => {
-            sendJson({
-              jsonrpc: '2.0',
-              id: msg.id,
-              result: {
-                content: [{ type: 'text', text: result.output }],
-                ...(result.isError ? { isError: true } : {}),
-              },
-            })
+            // a tool called blind and refused: hand over the definition with the refusal
+            const unread = result.isError && byName.has(name) && !readByName.has(name)
+            if (unread) readByName.add(name)
+            answer(
+              unread
+                ? `${result.output}\n\n${panelToolDefinitions({ names: [name] }, byName).text}`
+                : result.output,
+              result.isError === true,
+            )
           })
-          .catch((err: unknown) => {
-            const text = err instanceof Error ? err.message : String(err)
-            sendJson({
-              jsonrpc: '2.0',
-              id: msg.id,
-              result: {
-                content: [{ type: 'text', text }],
-                isError: true,
-              },
-            })
-          })
+          .catch((err: unknown) => answer(err instanceof Error ? err.message : String(err), true))
         return
       }
       sendJson({
@@ -398,7 +415,7 @@ async function startPanelMcpServer(initialTools: readonly AgentToolDef[]): Promi
     url: `http://127.0.0.1:${addr.port}/mcp`,
     token,
     setTurn(tools, executor) {
-      activeTools = tools
+      activeOffer = offerPanelTools(tools)
       activeAllowed = new Set(tools.map((t) => t.name))
       activeExecutor = executor
     },
@@ -545,7 +562,7 @@ async function createPanelSession(
             name: PANEL_MCP_SERVER_NAME,
             url: mcp.url,
             token: mcp.token,
-            tools: tools.map((tool) => tool.name),
+            tools: offerPanelTools(tools).offered.map((tool) => tool.name),
           },
         ],
         PANEL_TURN_TIMEOUT_MS,
@@ -554,6 +571,7 @@ async function createPanelSession(
 
     const args = antigravityAcpLaunchArgs({
       geminiDir,
+      agent: await writeAntigravityPanelAgent(geminiDir),
       processPerSession: true,
       sandbox: true,
     })
@@ -820,7 +838,10 @@ export async function streamAntigravityPanel(
   session.busy = true
 
   let unsafeError: AiRunError | undefined
-  const allowedToolNames = new Set(tools.map((t) => t.name))
+  // the turn's own tools, and the two panel tools when some of them are reached by name
+  const allowedToolNames = new Set(
+    [...tools, ...offerPanelTools(tools).offered].map((tool) => tool.name),
+  )
   const currentSession = session
 
   session.activeTurn = {

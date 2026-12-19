@@ -446,6 +446,7 @@ PDF has no menu of its own, so every chord below follows the active tab and work
 | Undo               | ⌘Z    | Ctrl+Z          |
 | Redo               | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Find (open search) | ⌘F    | Ctrl+F          |
+| Replace            | ⌃H    | Ctrl+H          |
 | Print              | ⌘P    | Ctrl+P          |
 
 Undo and Redo step the document history; when the cursor sits in a text field they leave ⌘Z to that field. ⌘P opens the same in-app print dialog as the toolbar's Print button.

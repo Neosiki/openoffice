@@ -105,6 +105,30 @@ describe('mobile Word flow editor', () => {
     expect(paper.dataset.docxEditing).toBe('false')
   })
 
+  it('offers undo again when editing is taken up where it was left', async () => {
+    const { editor } = await open()
+    const published = vi.fn()
+    const last = () => published.mock.lastCall?.[0]
+    let off = editor.onSelectionChange(published)
+    editor.commands.insertText('kept')
+    await vi.waitFor(() => expect(last()).toMatchObject({ canUndo: true }))
+
+    // 완료: the app bar stops listening and the paper turns read-only
+    off()
+    editor.setEditable(false)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    // [편집] again: the bar reads the state before the paper is editable, then listens
+    published.mockClear()
+    off = editor.onSelectionChange(published)
+    expect(editor.getSelectionState().canUndo).toBe(false)
+    editor.setEditable(true)
+    await vi.waitFor(() => expect(last()).toMatchObject({ canUndo: true }))
+    editor.commands.undo()
+    expect(editor.isDirty()).toBe(false)
+    off()
+  })
+
   it('puts the caret at the end of the document when the blank paper is tapped', async () => {
     const { editor, element } = await open()
     const paper = element.querySelector<HTMLElement>('.m-docx-flow-editor')!

@@ -446,6 +446,7 @@ PDF nie ma własnego menu, więc każdy skrót poniżej podąża za aktywną kar
 | Cofnij                       | ⌘Z    | Ctrl+Z          |
 | Ponów                        | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Znajdź (otwórz wyszukiwanie) | ⌘F    | Ctrl+F          |
+| Zamień                       | ⌃H    | Ctrl+H          |
 | Drukuj                       | ⌘P    | Ctrl+P          |
 
 Cofnij i Ponów przechodzą po historii dokumentu; gdy kursor znajduje się w polu tekstowym, zostawiają ⌘Z temu polu. ⌘P otwiera to samo okno drukowania w aplikacji co przycisk Drukuj na pasku narzędzi.

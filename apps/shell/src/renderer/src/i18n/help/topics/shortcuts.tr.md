@@ -446,6 +446,7 @@ PDF'in kendi menüsü yoktur, bu yüzden aşağıdaki her birleşim etkin sekmey
 | Geri Al          | ⌘Z    | Ctrl+Z          |
 | Yinele           | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Bul (aramayı aç) | ⌘F    | Ctrl+F          |
+| Değiştir         | ⌃H    | Ctrl+H          |
 | Yazdır           | ⌘P    | Ctrl+P          |
 
 Geri Al ve Yinele belge geçmişinde adım adım ilerler; imleç bir metin alanındayken ⌘Z'yi o alana bırakırlar. ⌘P, araç çubuğunun Yazdır düğmesiyle aynı uygulama içi yazdırma penceresini açar.

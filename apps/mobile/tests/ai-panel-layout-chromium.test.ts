@@ -141,6 +141,32 @@ describe.skipIf(!existsSync(chromium.executablePath()))(
       expect(await p.locator('.mobile-ai-composer-input').isEnabled()).toBe(true)
     })
 
+    it('opens the connect prompt at its top when nothing is connected', async () => {
+      const p = await open(412, 600, 'sheet', false)
+      await p.evaluate(() =>
+        (window as any).draw({ mode: 'sheet', crowded: false, unconnected: true }),
+      )
+      // closed and opened again, as the panel is each time
+      await p.evaluate(() => (window as any).draw({ mode: 'dock', crowded: false }))
+      await p.evaluate(() =>
+        (window as any).draw({ mode: 'sheet', crowded: false, unconnected: true }),
+      )
+      const title = p.locator('[data-testid="ai-connect-prompt"] .ds-empty-title')
+      await title.waitFor()
+      const at = await p.evaluate(() => {
+        const list = document.querySelector('.mobile-ai-messages') as HTMLElement
+        const heading = list.querySelector('.ds-empty-title') as HTMLElement
+        return {
+          scrolls: list.scrollHeight > list.clientHeight,
+          scrollTop: list.scrollTop,
+          above: list.getBoundingClientRect().top - heading.getBoundingClientRect().top,
+        }
+      })
+      expect(at.scrolls, 'a list shorter than the prompt').toBe(true)
+      expect(at.scrollTop).toBe(0)
+      expect(at.above).toBeLessThanOrEqual(0)
+    })
+
     const cases = [
       { mode: 'dock', width: 900, height: 700 },
       { mode: 'dock', width: 1200, height: 800 },
