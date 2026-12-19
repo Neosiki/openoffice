@@ -13,6 +13,7 @@
  */
 import type { AiChangeLine, AiChangesState } from '@genoffice/ui'
 import type { ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
+import { t } from '../i18n/locale'
 import { formatChangeText, structuralChangeText } from './change-line-text'
 import { SHEET_NAV_SCHEME } from './sheet-nav'
 
@@ -271,8 +272,7 @@ export function planChangeLines(
       push({
         kind: 'named',
         from: sheetRef(sName, span),
-        to: `${addrs.length}`,
-        count: addrs.length,
+        to: t('aiCellCount', { count: addrs.length }),
         showable: true,
         navHref: sheetNavHref(sName, span),
       })

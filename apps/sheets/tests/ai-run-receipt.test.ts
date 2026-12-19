@@ -185,6 +185,20 @@ describe('planChangeLines', () => {
     expect(lines[2]!.navHref).toBe('sheetnav://Summary!B2')
   })
 
+  it('says how many cells a large change wrote, once', () => {
+    setModuleLang('ko')
+    const cellChanges = Array.from({ length: 20 }, (_, i) => ({
+      sheetId: 's1',
+      address: `A${i + 2}`,
+      before: { value: i },
+      after: { value: i + 1 },
+    }))
+    const plan = { cellChanges, formatChanges: [], structuralChanges: [], sheetRenames: [] }
+    const [line] = planChangeLines(plan as never, () => '명단')
+    expect(line).toMatchObject({ kind: 'named', from: '명단!A2:A21', to: '셀 20개' })
+    expect(line!.count).toBeUndefined()
+  })
+
   it('says format and structure changes in the language of the app, without colour codes', () => {
     setModuleLang('ko')
     const plan = {

@@ -520,7 +520,7 @@ const TURN_LIMIT_NOTE =
   'Answer directly from the information already gathered; if the task is unfinished, briefly state what is done and what remains.'
 
 const MISSING_REPLY_NOTE =
-  '[System] No more tools may be called for this request, and the person has not been answered yet. ' +
+  'Note: no more tools may be called for this request, and the person has not been answered yet. ' +
   'Answer the request now from what was already read and done: give what was asked for, then say in a sentence what was changed and what remains, if anything. ' +
   'Do not announce further steps.'
 
@@ -796,6 +796,8 @@ export class AgentLoop<TSnapshot = unknown> {
   private replyAsked = false
   /** that run had been ended by the loop for making no progress */
   private replyAfterStall = false
+  /** the tool results as they were before the missing-reply note was put behind them */
+  private resultsBeforeReplyNote: { noted: AgentMessage; original: AgentMessage } | null = null
   private mutationSeen = false
   /** documentState keys seen in this run */
   private seenStates = new Set<string>()
@@ -949,6 +951,7 @@ export class AgentLoop<TSnapshot = unknown> {
     this.finalizing = false
     this.replyAsked = false
     this.replyAfterStall = false
+    this.resultsBeforeReplyNote = null
     this.mutationSeen = false
     this.seenStates = new Set()
     this.recordDocumentState()
@@ -1250,6 +1253,13 @@ export class AgentLoop<TSnapshot = unknown> {
 
   private dropTurnLimitNote(): void {
     if (!this.finalizing) return
+    const noted = this.resultsBeforeReplyNote
+    if (noted) {
+      const at = this.history.lastIndexOf(noted.noted)
+      if (at >= 0) this.history[at] = noted.original
+      this.resultsBeforeReplyNote = null
+      return
+    }
     for (let i = this.history.length - 1; i >= 0; i--) {
       const m = this.history[i]!
       if (m.role === 'user' && isLoopNote(m.text)) {
@@ -1270,11 +1280,34 @@ export class AgentLoop<TSnapshot = unknown> {
     this.replyAsked = true
     this.replyAfterStall = stalled
     this.finalizing = true
-    this.history.push({ role: 'user', text: MISSING_REPLY_NOTE })
     this.squashStaleToolOutputs()
+    this.addMissingReplyNote()
     this.options.events?.onTurnEnd?.()
     this.startTurn()
     return true
+  }
+
+  /**
+   * Behind the last tool results, not as a message of its own: the turn still answers the
+   * person's one request, and a free service counts a call that ends with a user message as
+   * one more conversation (decision 0239).
+   */
+  private addMissingReplyNote(): void {
+    const original = this.history.at(-1)
+    const last = original?.role === 'tool' ? original.results.at(-1) : undefined
+    if (original?.role !== 'tool' || !last) {
+      this.history.push({ role: 'user', text: MISSING_REPLY_NOTE })
+      return
+    }
+    const noted: AgentMessage = {
+      ...original,
+      results: [
+        ...original.results.slice(0, -1),
+        { ...last, output: `${last.output}\n\n${MISSING_REPLY_NOTE}` },
+      ],
+    }
+    this.history[this.history.length - 1] = noted
+    this.resultsBeforeReplyNote = { noted, original }
   }
 
   private clearRetryTimer(): void {
