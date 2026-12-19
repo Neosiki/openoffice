@@ -1,6 +1,6 @@
 /**
  * Where a Korean caption may break. The kit cuts Chinese by words that lean on
- * a neighbor (the 了 and 的 of it) and treats Korean, whose words have spaces,
+ * a neighbor (its particles) and treats Korean, whose words have spaces,
  * as if any space were as good as another: "파는 사람 / 중 정말". These say which
  * words lean on the one before or after them, and after which a thought ends.
  */
