@@ -354,6 +354,28 @@ describe('going through the changes', () => {
     expect(byTestId('ai-changes-card')!.dataset.state).toBe('reverted')
   })
 
+  it('is there again when the chat it opened is closed', async () => {
+    const { mounted, undo, clearMarks } = await changed()
+    await click(byTestId('ai-review-next'))
+    await click(byTestId('ai-review-chat'))
+    expect(bar()).toBeNull()
+    await act(async () => mounted.ai().setPanelOpen(false))
+    expect(bar()!.textContent).toContain('2/2')
+    expect(clearMarks).not.toHaveBeenCalled()
+    await click(byTestId('ai-review-undo'))
+    expect(undo).toHaveBeenCalledOnce()
+    expect(bar()).toBeNull()
+  })
+
+  it('stays away when the run was taken back in the chat', async () => {
+    const { mounted } = await changed()
+    await click(byTestId('ai-review-chat'))
+    await click(byTestId('ai-changes-card')!.querySelector('button')!)
+    expect(byTestId('ai-changes-card')!.dataset.state).toBe('reverted')
+    await act(async () => mounted.ai().setPanelOpen(false))
+    expect(bar()).toBeNull()
+  })
+
   it('goes back to the chat, and from a line of its card to that place', async () => {
     const { mounted, show } = await changed()
     await click(byTestId('ai-review-chat'))

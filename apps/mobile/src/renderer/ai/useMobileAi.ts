@@ -1282,10 +1282,8 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
                 },
               }
             : {}),
-          onOpenChat: () => {
-            setReview(null)
-            setPanelOpen(true)
-          },
+          // the panel covers the bar while it is open; closed again, the bar is back
+          onOpenChat: () => setPanelOpen(true),
           onDone: () => {
             setReview(null)
             reviewed.changes?.clearMarks?.()

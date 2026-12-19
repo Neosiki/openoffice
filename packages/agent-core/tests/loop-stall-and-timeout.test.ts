@@ -463,6 +463,10 @@ describe('AgentLoop askForReply', () => {
     for (let i = 0; i < 20; i++) await flush()
     expect(transport.requests).toHaveLength(8)
     expect(transport.requests[7]!.toolCount).toBe(0)
+    // a free service counts a call that ends with a user message as one more conversation
+    const asked = transport.requests[7]!.messages.at(-1)!
+    expect(asked.role).toBe('tool')
+    expect(JSON.stringify(asked)).toContain('has not been answered yet')
     expect(onDone).toHaveBeenCalledWith({
       text: 'Kim has the top score.',
       cancelled: false,
@@ -471,6 +475,7 @@ describe('AgentLoop askForReply', () => {
     })
     // the directive does not stay in the conversation: later runs would obey it
     expect(loop.messages.filter((m) => m.role === 'user')).toHaveLength(1)
+    expect(JSON.stringify(loop.messages)).not.toContain('has not been answered yet')
     expect(loop.messages.at(-1)).toEqual({ role: 'assistant', text: 'Kim has the top score.' })
   })
 
@@ -482,7 +487,13 @@ describe('AgentLoop askForReply', () => {
     loop.run('go')
     for (let i = 0; i < 10; i++) await flush()
     expect(transport.requests).toHaveLength(3)
+    expect(transport.requests[2]!.messages.map((m) => m.role)).toEqual([
+      'user',
+      'assistant',
+      'tool',
+    ])
     expect(onDone).toHaveBeenCalledWith({ text: '', cancelled: false, turnLimit: false })
+    expect(JSON.stringify(loop.messages)).not.toContain('has not been answered yet')
 
     const plain = scriptedTransport([empty])
     const alone = new AgentLoop({ transport: plain, skill: skill(), askForReply: true })

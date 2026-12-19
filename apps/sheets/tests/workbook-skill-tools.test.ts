@@ -563,6 +563,8 @@ describe('executeWorkbookTool: load_guide', () => {
     expect(result.output).toContain('set_range')
     expect(result.output).toContain('insert_rows')
     expect(result.mutated).toBe(false)
+    // the names are the model's own: the step says only that a guide was read
+    expect(result.summary).not.toMatch(/writing|structure/)
   })
 
   it('rejects unknown guide names, listing the valid ones', () => {

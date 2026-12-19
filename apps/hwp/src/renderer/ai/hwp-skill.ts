@@ -7386,17 +7386,19 @@ export function createHwpSkill(deps: HwpSkillDeps): HwpSkill {
         }
         const applied = result.rules.filter((rule) => rule.paragraphs > 0)
         const unmatched = result.rules.filter((rule) => rule.paragraphs === 0 && !rule.skipped)
+        // several rules may give the same style: each is named once, with its places added up
+        const places = new Map<string, number>()
+        for (const rule of applied) {
+          places.set(rule.style, (places.get(rule.style) ?? 0) + rule.paragraphs)
+        }
+        if (applied.length === 0) for (const style of styles) places.set(style.name, 0)
         deps.onChange({
           kind: 'format',
           from: label('aiFmtStyle'),
           to: changeText(
-            (applied.length > 0
-              ? applied
-              : styles.map((style) => ({ style: style.name, paragraphs: 0 }))
-            )
-              .map((rule) =>
-                rule.paragraphs > 0 ? `${rule.style} ×${rule.paragraphs}` : rule.style,
-              )
+            [...places]
+              // one style's places are the count behind the line
+              .map(([name, n]) => (n > 0 && places.size > 1 ? `${name} ×${n}` : name))
               .join(' · '),
           ),
           count: Math.max(1, result.paragraphs),

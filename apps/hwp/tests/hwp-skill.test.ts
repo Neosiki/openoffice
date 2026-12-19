@@ -3500,6 +3500,31 @@ describe('the look of a document', () => {
     expect(changes[0]).toMatchObject({ kind: 'format', to: '중제목 ×2 · 본문항목 ×3', count: 5 })
   })
 
+  it('names a style once on the card however many rules gave it', async () => {
+    const said = async (rules: Array<{ style: string; paragraphs: number }>) => {
+      const { call, changes } = setup({
+        styleParagraphs: vi.fn(async () => ({
+          ok: true as const,
+          made: 0,
+          changed: 0,
+          madeStyles: [],
+          changedStyles: [],
+          paragraphs: rules.length,
+          rules,
+        })),
+      })
+      await call('style_paragraphs', { apply: [{ style: '개요 1', starts_with: '1.' }] })
+      return changes[0]
+    }
+    const one = { style: '개요 1', paragraphs: 1 }
+    const two = { style: '개요 2', paragraphs: 1 }
+    expect(await said([one, one, two, two, two])).toMatchObject({
+      to: '개요 1 ×2 · 개요 2 ×3',
+      count: 5,
+    })
+    expect(await said([one, one])).toMatchObject({ to: '개요 1', count: 2 })
+  })
+
   it('tells the model which rule matched nothing and which font stood in', async () => {
     const { call } = setup({
       styleParagraphs: vi.fn(async () => ({

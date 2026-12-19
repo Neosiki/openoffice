@@ -1211,7 +1211,8 @@ export function executeWorkbookTool(
       return {
         output: outcome.content,
         mutated: false,
-        summary: t('aiToolLoadGuideOf', { names: raw.join(', ') }),
+        // the guides' names are the model's own words, not the person's
+        summary: t('aiToolLoadGuide'),
       }
     }
 
