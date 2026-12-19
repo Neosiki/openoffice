@@ -1,15 +1,11 @@
 import type { zh } from './zh'
 
 export const id = {
-  homeSetGeneralTitle: 'Umum',
-  homeSetEditorsTitle: 'Editor',
   homeSetEditorsHint:
     'Editor yang dimatikan tidak muncul di daftar dokumen baru. Jika semua dimatikan, semuanya dianggap menyala.',
   homeSetEditorHwp: 'HWP',
   homeSetEditorMarkdown: 'Markdown',
   homeSetEditorPdfTools: 'Alat PDF',
-  homeSetCardsTitle: 'Dokumen baru di layar beranda',
-  homeSetCardShow: 'Tampilkan {name} di layar beranda',
   homeSetCardUp: 'Naikkan {name}',
   homeSetCardDown: 'Turunkan {name}',
   homeSetKeepScreenOn: 'Biarkan layar menyala saat membaca',
@@ -29,7 +25,6 @@ export const id = {
   homeSetFolderRemoveBody:
     '{count} entri terbaru dan favorit untuk file di folder ini juga akan dilepas. File-nya sendiri tidak dihapus.',
   homeSetBackupsTotal: 'Total {size}',
-  homeSetStorageTitle: 'Penyimpanan',
   homeSetStorageRecovery: 'Salinan pemulihan',
   homeSetStorageTemp: 'File sementara',
   homeSetStorageBackups: 'Cadangan asli HWP',
@@ -59,4 +54,39 @@ export const id = {
   homeSetStorageClearReceivedTitle: 'Hapus salinan file diterima?',
   homeSetStorageClearReceivedBody:
     'File akan hilang dari daftar terbaru. File asli di aplikasi pengirim tetap ada. Dokumen yang sedang terbuka tetap disimpan.',
+  homeSetAiGroup: 'AI',
+  homeSetAiNone: 'Tidak ada AI yang dipakai',
+  homeSetScreenGroup: 'Layar',
+  homeSetDocsGroup: 'Dokumen',
+  homeSetHelpGroup: 'Bantuan dan info',
+  homeSetKindsTitle: 'Jenis dokumen',
+  homeSetKindsAll: 'Semua aktif',
+  homeSetKindsSome: '{count} dari {total} aktif',
+  homeSetKindsCreate: 'Jenis yang bisa dibuat',
+  homeSetKindsRead: 'Membaca dan alat',
+  homeSetKindsReadNote:
+    'Saat membuka file dengan jenis yang dimatikan, aplikasi bertanya dulu apakah ingin mengaktifkannya.',
+  homeSetKindsReorder: 'Ubah urutan',
+  homeSetKindsUnlisted: 'Tidak ada di daftar Buat baru',
+  homeSetFoldersNone: 'Belum ada folder tertaut',
+  homeSetFoldersCount: 'Folder tertaut: {count}',
+  homeSetStoragePage: 'Penyimpanan dan cadangan',
+  homeSetStorageUsed: '{size} terpakai',
+  homeSetStorageLead: 'Menghapus yang ada di sini tidak mengubah file dokumen Anda.',
+  homeSetStorageClearable: 'Boleh dihapus',
+  homeSetStorageKeep: 'Salinan untuk kembali',
+  homeSetStorageEmpty: 'Kosong',
+  homeSetStorageReceivedNote: 'Jika dihapus, hilang dari Terbaru',
+  homeSetStorageRecoveryNote: 'Perubahan yang belum disimpan',
+  homeSetBackupDeleteTitle: 'Hapus cadangan {name}?',
+  homeSetBackupDeleteBody:
+    'Cadangan yang dihapus tidak bisa dipulihkan. Dokumen saat ini tetap seperti semula.',
+  homeSetKeyRemoveTitle: 'Hapus koneksi {name}?',
+  homeSetKeyRemoveBody:
+    'Kunci yang tersimpan di perangkat ini akan dihapus. Untuk memakainya lagi, Anda harus memasukkannya kembali.',
+  homeSetServerRemoveBody:
+    'Alamat server dan kunci yang tersimpan di perangkat ini akan dihapus. Untuk memakainya lagi, Anda harus memasukkannya kembali.',
+  homeSetGuideTitle: 'Cara pakai',
+  homeSetGuideDesc: 'Membuka, mengedit, berbagi, izin',
+  homeSetAboutTitle: 'Tentang aplikasi',
 } as const satisfies Record<keyof typeof zh, string>

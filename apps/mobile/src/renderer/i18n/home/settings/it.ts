@@ -1,15 +1,11 @@
 import type { zh } from './zh'
 
 export const it = {
-  homeSetGeneralTitle: 'Generali',
-  homeSetEditorsTitle: 'Editor',
   homeSetEditorsHint:
     "Gli editor disattivati spariscono dall'elenco dei nuovi documenti. Disattivarli tutti equivale ad averli tutti attivi.",
   homeSetEditorHwp: 'HWP',
   homeSetEditorMarkdown: 'Markdown',
   homeSetEditorPdfTools: 'Strumenti PDF',
-  homeSetCardsTitle: 'Nuovi documenti nella schermata Home',
-  homeSetCardShow: 'Mostra {name} nella schermata Home',
   homeSetCardUp: 'Sposta su {name}',
   homeSetCardDown: 'Sposta giù {name}',
   homeSetKeepScreenOn: 'Tieni acceso lo schermo durante la lettura',
@@ -29,7 +25,6 @@ export const it = {
   homeSetFolderRemoveBody:
     'Verranno rimosse anche le {count} voci recenti e preferite dei file di questa cartella. I file restano dove sono.',
   homeSetBackupsTotal: 'Totale {size}',
-  homeSetStorageTitle: 'Spazio di archiviazione',
   homeSetStorageRecovery: 'Copie di ripristino',
   homeSetStorageTemp: 'File temporanei',
   homeSetStorageBackups: 'Backup originali HWP',
@@ -59,4 +54,39 @@ export const it = {
   homeSetStorageClearReceivedTitle: 'Cancellare le copie dei file ricevuti?',
   homeSetStorageClearReceivedBody:
     'Spariranno dall’elenco dei recenti. Gli originali restano nell’app che li ha inviati. Il documento aperto ora viene mantenuto.',
+  homeSetAiGroup: 'IA',
+  homeSetAiNone: 'Nessuna IA in uso',
+  homeSetScreenGroup: 'Schermo',
+  homeSetDocsGroup: 'Documenti',
+  homeSetHelpGroup: 'Guida e informazioni',
+  homeSetKindsTitle: 'Tipi di documento',
+  homeSetKindsAll: 'Tutti attivi',
+  homeSetKindsSome: '{count} di {total} attivi',
+  homeSetKindsCreate: 'Tipi che puoi creare',
+  homeSetKindsRead: 'Lettura e strumenti',
+  homeSetKindsReadNote:
+    "Quando apri un file di un tipo disattivato, l'app chiede prima se attivarlo.",
+  homeSetKindsReorder: 'Cambia ordine',
+  homeSetKindsUnlisted: "Non è nell'elenco Crea nuovo",
+  homeSetFoldersNone: 'Nessuna cartella collegata',
+  homeSetFoldersCount: 'Cartelle collegate: {count}',
+  homeSetStoragePage: 'Archiviazione e backup',
+  homeSetStorageUsed: '{size} in uso',
+  homeSetStorageLead: 'Cancellare questi elementi non modifica i tuoi file di documenti.',
+  homeSetStorageClearable: 'Si può cancellare',
+  homeSetStorageKeep: 'Copie per tornare indietro',
+  homeSetStorageEmpty: 'Vuoto',
+  homeSetStorageReceivedNote: 'Se le cancelli, escono dai Recenti',
+  homeSetStorageRecoveryNote: 'Modifiche non salvate',
+  homeSetBackupDeleteTitle: 'Eliminare il backup di {name}?',
+  homeSetBackupDeleteBody:
+    'Un backup eliminato non si può recuperare. Il documento attuale non cambia.',
+  homeSetKeyRemoveTitle: 'Rimuovere il collegamento a {name}?',
+  homeSetKeyRemoveBody:
+    'La chiave salvata su questo dispositivo verrà eliminata. Per usarla ancora dovrai inserirla di nuovo.',
+  homeSetServerRemoveBody:
+    "L'indirizzo del server e la chiave salvati su questo dispositivo verranno eliminati. Per usarlo ancora dovrai inserirli di nuovo.",
+  homeSetGuideTitle: 'Come si usa',
+  homeSetGuideDesc: 'Aprire, modificare, condividere, autorizzazioni',
+  homeSetAboutTitle: "Informazioni sull'app",
 } as const satisfies Record<keyof typeof zh, string>

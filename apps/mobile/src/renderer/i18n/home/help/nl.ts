@@ -36,7 +36,7 @@ export const nl = {
   homeHelpRecoveryBody3:
     'Sluit de app voordat je hebt opgeslagen, dan verschijnt de volgende keer bovenaan het tabblad Recent een melding over de herstelkopie. Daar kun je hem terugzetten.',
   homeHelpRecoveryBody4:
-    'Bij Instellingen > Opslag zie je hoeveel ruimte herstelkopieën innemen en kun je ze wissen.',
+    'Bij Instellingen > Opslag en back-ups zie je hoeveel ruimte herstelkopieën innemen en kun je ze wissen.',
 
   homeHelpShareTitle: 'Delen en ontvangen',
   homeHelpShareBody1:

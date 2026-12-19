@@ -36,7 +36,7 @@ export const pl = {
   homeHelpRecoveryBody3:
     'Jeśli aplikacja zamknie się przed zapisaniem, przy następnym uruchomieniu u góry karty Ostatnie pojawi się powiadomienie o kopii odzyskiwania. Stamtąd możesz ją przywrócić.',
   homeHelpRecoveryBody4:
-    'Ile miejsca zajmują kopie odzyskiwania, sprawdzisz i wyczyścisz w Ustawienia > Pamięć.',
+    'Ile miejsca zajmują kopie odzyskiwania, sprawdzisz i wyczyścisz w Ustawienia > Pamięć i kopie zapasowe.',
 
   homeHelpShareTitle: 'Udostępnianie i odbieranie',
   homeHelpShareBody1:

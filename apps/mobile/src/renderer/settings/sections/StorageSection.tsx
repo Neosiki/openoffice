@@ -1,6 +1,6 @@
 // Owner: track T6 (storage: sizes, clearing temp files, recovery copies, received copies). Draws the AI result
-// store rows that T7 owns below its own card.
-import { useCallback, useEffect, useState } from 'react'
+// store row that T7 owns among its own.
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
   clearStorage,
   storageUsage,
@@ -13,9 +13,11 @@ import {
   getSearchIndexStats,
   type SearchIndexStats,
 } from '@genoffice/mobile-bridge/search'
+import type { HwpBackupEntry } from '@genoffice/mobile-bridge/transport'
+import { IconChevronRight } from '../../components/MobileIcons'
 import type { MobileAiSettingsSlot } from '../../ai/settingsSlot'
 import { useActiveDocKey, useHomeRuntime } from '../../home/homeRuntime'
-import { Button, SettingsGroup } from '../../ds'
+import { Button, iconPx, ListRow, SettingsGroup } from '../../ds'
 import type { HomeHost } from '../../home/homeHost'
 import { useMobileLocale } from '../../i18n'
 import { AiStorageRows } from './AiSection'
@@ -27,16 +29,74 @@ export interface StorageSectionProps {
   readonly aiSlot?: MobileAiSettingsSlot
   readonly aiEnabled?: boolean
   readonly platform?: AppPlatform
+  readonly backups?: readonly HwpBackupEntry[]
+  /** Everything below together; null until it was read. */
+  readonly usedBytes?: number | null
+  /** Told what the app keeps besides the AI results, each time it is read. */
+  readonly onUsage?: (bytes: number) => void
+  readonly onAiResults?: (bytes: number) => void
+  readonly onOpenBackups?: () => void
 }
 
-export function StorageSection({ aiSlot, aiEnabled = false, platform }: StorageSectionProps) {
+/**
+ * What the app keeps besides the person's documents: the size of each kind with its own [Clear]
+ * beside it (none when there is nothing to clear), then the copies one goes back to.
+ */
+export function StorageSection({
+  aiSlot,
+  aiEnabled = false,
+  platform,
+  backups = [],
+  usedBytes = null,
+  onUsage,
+  onAiResults,
+  onOpenBackups,
+}: StorageSectionProps) {
+  const { t, lang } = useMobileLocale()
   const runtime = useHomeRuntime()
   // the document the app layer reports as open keeps its recovery copy when clearing
   const keepDocKey = useActiveDocKey() ?? undefined
+  const aiRow = <AiStorageRows slot={aiSlot} aiEnabled={aiEnabled} onBytes={onAiResults} />
+  const backupBytes = backups.reduce(
+    (sum, item) => sum + (Number.isFinite(item.sizeBytes) ? item.sizeBytes : 0),
+    0,
+  )
+  const backupsRow = (
+    <ListRow
+      variant="settings"
+      title={t('homeSetStorageBackups')}
+      subtitle={backups.length > 0 ? formatBytes(backupBytes, lang) : t('homeSetStorageEmpty')}
+      trailing={<IconChevronRight size={iconPx('m')} className="mobile-chevron" />}
+      onPress={onOpenBackups}
+      testId="settings-open-backups"
+    />
+  )
   return (
     <>
-      {runtime && <StorageCard host={runtime} activeDocKey={keepDocKey} platform={platform} />}
-      <AiStorageRows slot={aiSlot} aiEnabled={aiEnabled} />
+      <div className="home-set-total">
+        {usedBytes !== null && (
+          <p className="home-set-total-size">
+            {t('homeSetStorageUsed', { size: formatBytes(usedBytes, lang) })}
+          </p>
+        )}
+        <p className="home-set-desc">{t('homeSetStorageLead')}</p>
+      </div>
+      {runtime ? (
+        <StorageCards
+          host={runtime}
+          activeDocKey={keepDocKey}
+          platform={platform}
+          aiRow={aiRow}
+          backupsRow={backupsRow}
+          backupBytes={backupBytes}
+          onUsage={onUsage}
+        />
+      ) : (
+        <>
+          {aiRow}
+          <SettingsGroup title={t('homeSetStorageKeep')}>{backupsRow}</SettingsGroup>
+        </>
+      )}
     </>
   )
 }
@@ -60,9 +120,22 @@ interface StorageCardProps {
   readonly host: HomeHost
   readonly activeDocKey?: string
   readonly platform?: AppPlatform
+  readonly aiRow: ReactNode
+  readonly backupsRow: ReactNode
+  /** The listed backups together: the sizes are read again when one was deleted. */
+  readonly backupBytes: number
+  readonly onUsage?: ((bytes: number) => void) | undefined
 }
 
-function StorageCard({ host, activeDocKey, platform }: StorageCardProps) {
+function StorageCards({
+  host,
+  activeDocKey,
+  platform,
+  aiRow,
+  backupsRow,
+  backupBytes,
+  onUsage,
+}: StorageCardProps) {
   const { t, lang } = useMobileLocale()
   const client = host.client
   const [usage, setUsage] = useState<StorageUsage | null>(null)
@@ -85,7 +158,15 @@ function StorageCard({ host, activeDocKey, platform }: StorageCardProps) {
 
   useEffect(() => {
     void reload()
-  }, [reload])
+  }, [reload, backupBytes])
+
+  useEffect(() => {
+    if (!usage) return
+    const { recoveryBytes, tempBytes, receivedBytes = 0 } = usage
+    onUsage?.(
+      recoveryBytes + tempBytes + usage.backupBytes + receivedBytes + (indexStats?.bytes ?? 0),
+    )
+  }, [usage, indexStats, onUsage])
 
   const confirmClear = async () => {
     if (!pending || busy) return
@@ -119,46 +200,68 @@ function StorageCard({ host, activeDocKey, platform }: StorageCardProps) {
 
   const cancel = useCallback(() => setPending(null), [])
 
-  const sizeRow = (label: string, bytes: number | undefined) => (
-    <div className="mobile-set-row">
-      <span className="mobile-set-label">{label}</span>
-      {bytes !== undefined && <span className="home-set-size">{formatBytes(bytes, lang)}</span>}
-    </div>
-  )
+  const clearRow = (
+    kind: ClearStorageKind | 'searchIndex',
+    label: string,
+    clearLabel: string,
+    bytes: number | undefined,
+    note?: string,
+  ) => {
+    const size = bytes === undefined ? undefined : formatBytes(bytes, lang)
+    return (
+      <div className="mobile-set-row">
+        <span className="ds-row-text">
+          <span className="mobile-set-label">{label}</span>
+          {size !== undefined && (
+            <span className="ds-row-hint">
+              {bytes === 0 ? t('homeSetStorageEmpty') : note ? `${size} · ${note}` : size}
+            </span>
+          )}
+        </span>
+        {bytes !== undefined && bytes > 0 && (
+          <Button
+            variant={kind === 'recovery' ? 'danger' : 'secondary'}
+            aria-label={clearLabel}
+            onClick={() => setPending(kind)}
+            disabled={busy}
+            data-testid={`home-set-storage-clear-${kind === 'searchIndex' ? 'search-index' : kind}`}
+          >
+            {t('homeSetStorageClearAction')}
+          </Button>
+        )}
+      </div>
+    )
+  }
 
   return (
     <>
-      <SettingsGroup title={t('homeSetStorageTitle')} testId="home-set-storage">
-        {sizeRow(t('homeSetStorageRecovery'), usage?.recoveryBytes)}
-        {sizeRow(t('homeSetStorageTemp'), usage?.tempBytes)}
-        {sizeRow(t('homeSetStorageBackups'), usage?.backupBytes)}
+      <SettingsGroup title={t('homeSetStorageClearable')} testId="home-set-storage">
         {usage?.receivedBytes !== undefined &&
-          sizeRow(t('homeSetStorageReceived'), usage.receivedBytes)}
-        {sizeRow(t('docSearchStorageIndex'), indexStats?.bytes)}
-        <div className="mobile-row-actions home-set-block">
-          <Button onClick={() => setPending('temp')} disabled={busy}>
-            {t('homeSetStorageClearTemp')}
-          </Button>
-          <Button
-            onClick={() => setPending('searchIndex')}
-            disabled={busy}
-            data-testid="home-set-storage-clear-search-index"
-          >
-            {t('docSearchStorageClearIndex')}
-          </Button>
-          {usage?.receivedBytes !== undefined && (
-            <Button
-              onClick={() => setPending('received')}
-              disabled={busy}
-              data-testid="home-set-storage-clear-received"
-            >
-              {t('homeSetStorageClearReceived')}
-            </Button>
+          clearRow(
+            'received',
+            t('homeSetStorageReceived'),
+            t('homeSetStorageClearReceived'),
+            usage.receivedBytes,
+            t('homeSetStorageReceivedNote'),
           )}
-          <Button variant="danger" onClick={() => setPending('recovery')} disabled={busy}>
-            {t('homeSetStorageClearRecovery')}
-          </Button>
-        </div>
+        {clearRow('temp', t('homeSetStorageTemp'), t('homeSetStorageClearTemp'), usage?.tempBytes)}
+        {clearRow(
+          'searchIndex',
+          t('docSearchStorageIndex'),
+          t('docSearchStorageClearIndex'),
+          indexStats?.bytes,
+        )}
+        {aiRow}
+      </SettingsGroup>
+      <SettingsGroup title={t('homeSetStorageKeep')}>
+        {clearRow(
+          'recovery',
+          t('homeSetStorageRecovery'),
+          t('homeSetStorageClearRecovery'),
+          usage?.recoveryBytes,
+          t('homeSetStorageRecoveryNote'),
+        )}
+        {backupsRow}
       </SettingsGroup>
       <SettingsConfirm
         open={pending !== null}

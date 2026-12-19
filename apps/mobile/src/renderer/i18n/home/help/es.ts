@@ -36,7 +36,7 @@ export const es = {
   homeHelpRecoveryBody3:
     'Si la app se cierra antes de guardar, la próxima vez aparecerá un aviso de la copia de recuperación arriba en la pestaña «Recientes». Restáurala desde ahí.',
   homeHelpRecoveryBody4:
-    'En Ajustes > Almacenamiento puedes ver cuánto espacio ocupan las copias de recuperación y borrarlas.',
+    'En Ajustes > Almacenamiento y copias de seguridad puedes ver cuánto espacio ocupan las copias de recuperación y borrarlas.',
 
   homeHelpShareTitle: 'Compartir y recibir',
   homeHelpShareBody1:

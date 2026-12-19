@@ -35,7 +35,7 @@ export const id = {
   homeHelpRecoveryBody3:
     'Jika aplikasi tertutup sebelum Anda menyimpan, pemberitahuan tentang salinan pemulihan muncul di bagian atas tab Terbaru saat aplikasi dibuka lagi. Pulihkan dari sana.',
   homeHelpRecoveryBody4:
-    'Anda bisa melihat berapa banyak ruang yang dipakai salinan pemulihan, dan menghapusnya, di Pengaturan > Penyimpanan.',
+    'Anda bisa melihat berapa banyak ruang yang dipakai salinan pemulihan, dan menghapusnya, di Pengaturan > Penyimpanan dan cadangan.',
 
   homeHelpShareTitle: 'Berbagi dan menerima',
   homeHelpShareBody1:

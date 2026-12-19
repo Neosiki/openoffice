@@ -1,15 +1,11 @@
 import type { zh } from './zh'
 
 export const en = {
-  homeSetGeneralTitle: 'General',
-  homeSetEditorsTitle: 'Editors',
   homeSetEditorsHint:
     'Editors you turn off leave the new-document list. Turning all of them off counts as all on.',
   homeSetEditorHwp: 'HWP',
   homeSetEditorMarkdown: 'Markdown',
   homeSetEditorPdfTools: 'PDF tools',
-  homeSetCardsTitle: 'New documents on the home screen',
-  homeSetCardShow: 'Show {name} on the home screen',
   homeSetCardUp: 'Move {name} up',
   homeSetCardDown: 'Move {name} down',
   homeSetKeepScreenOn: 'Keep the screen on while reading',
@@ -27,7 +23,6 @@ export const en = {
   homeSetFolderRemoveBody:
     'The {count} recent and favorite entries for files in this folder will be removed too. The files themselves stay.',
   homeSetBackupsTotal: 'Total {size}',
-  homeSetStorageTitle: 'Storage',
   homeSetStorageRecovery: 'Recovery copies',
   homeSetStorageTemp: 'Temporary files',
   homeSetStorageBackups: 'HWP original backups',
@@ -57,4 +52,38 @@ export const en = {
   homeSetStorageClearReceivedTitle: 'Clear received file copies?',
   homeSetStorageClearReceivedBody:
     'They leave the recent list. The originals in the app that sent them stay. The document open now is kept.',
+  homeSetAiGroup: 'AI',
+  homeSetAiNone: 'No AI in use',
+  homeSetScreenGroup: 'Display',
+  homeSetDocsGroup: 'Documents',
+  homeSetHelpGroup: 'Help and about',
+  homeSetKindsTitle: 'Document types',
+  homeSetKindsAll: 'All on',
+  homeSetKindsSome: '{count} of {total} on',
+  homeSetKindsCreate: 'Types you can create',
+  homeSetKindsRead: 'Reading and tools',
+  homeSetKindsReadNote: 'Opening a file of a type that is off asks whether to turn it on first.',
+  homeSetKindsReorder: 'Change order',
+  homeSetKindsUnlisted: 'Not in the Create new list',
+  homeSetFoldersNone: 'No folders linked',
+  homeSetFoldersCount: 'Linked folders: {count}',
+  homeSetStoragePage: 'Storage and backups',
+  homeSetStorageUsed: '{size} used',
+  homeSetStorageLead: 'Clearing anything here leaves your document files as they are.',
+  homeSetStorageClearable: 'Safe to clear',
+  homeSetStorageKeep: 'Copies to go back to',
+  homeSetStorageEmpty: 'Empty',
+  homeSetStorageReceivedNote: 'Clearing removes them from Recent',
+  homeSetStorageRecoveryNote: 'Unsaved changes',
+  homeSetBackupDeleteTitle: 'Delete the backup of {name}?',
+  homeSetBackupDeleteBody:
+    "A deleted backup can't be restored. The document itself stays as it is.",
+  homeSetKeyRemoveTitle: 'Remove the {name} connection?',
+  homeSetKeyRemoveBody:
+    'This deletes the key stored on this device. To use it again, enter the key again.',
+  homeSetServerRemoveBody:
+    'This deletes the server address and key stored on this device. To use it again, enter them again.',
+  homeSetGuideTitle: 'How to use',
+  homeSetGuideDesc: 'Opening, editing, sharing, permissions',
+  homeSetAboutTitle: 'About this app',
 } as const satisfies Record<keyof typeof zh, string>

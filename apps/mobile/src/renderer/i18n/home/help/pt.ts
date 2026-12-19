@@ -37,7 +37,7 @@ export const pt = {
   homeHelpRecoveryBody3:
     'Se o app fechar antes de você salvar, na próxima vez aparece um aviso sobre a cópia de recuperação no topo da aba “Recentes”. Restaure por ali.',
   homeHelpRecoveryBody4:
-    'Em Configurações > Armazenamento, você vê quanto espaço as cópias de recuperação ocupam e pode apagá-las.',
+    'Em Configurações > Armazenamento e backups, você vê quanto espaço as cópias de recuperação ocupam e pode apagá-las.',
 
   homeHelpShareTitle: 'Compartilhar e receber',
   homeHelpShareBody1:
