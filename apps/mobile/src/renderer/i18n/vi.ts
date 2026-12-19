@@ -12,6 +12,8 @@ export const vi = {
   recoveryBannerTitle: 'Có bản khôi phục chưa lưu',
   recoveryRestore: 'Khôi phục',
   recoveryDiscard: 'Bỏ qua',
+  recoveryDiscardAsk: 'Bỏ bản sao khôi phục?',
+  recoveryDiscardBody: 'Các thay đổi chưa lưu trong “{name}” sẽ bị xóa và không thể khôi phục.',
   settings: 'Cài đặt',
   viewMode: 'Xem',
   editMode: 'Chỉnh sửa',

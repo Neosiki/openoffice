@@ -12,6 +12,8 @@ export const ja = {
   recoveryBannerTitle: '未保存の復元コピーがあります',
   recoveryRestore: '復元',
   recoveryDiscard: '破棄',
+  recoveryDiscardAsk: '復元用コピーを破棄しますか?',
+  recoveryDiscardBody: '「{name}」の保存していない変更は削除され、元に戻せません。',
   settings: '設定',
   viewMode: '閲覧',
   editMode: '編集',

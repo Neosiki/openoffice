@@ -12,6 +12,8 @@ export const he = {
   recoveryBannerTitle: 'קיים עותק שחזור שלא נשמר',
   recoveryRestore: 'שחזר',
   recoveryDiscard: 'מחק',
+  recoveryDiscardAsk: 'למחוק את עותק השחזור?',
+  recoveryDiscardBody: 'השינויים שלא נשמרו ב"{name}" יימחקו ולא ניתן יהיה לשחזר אותם.',
   settings: 'הגדרות',
   viewMode: 'תצוגה',
   editMode: 'עריכה',

@@ -12,6 +12,8 @@ export const ar = {
   recoveryBannerTitle: 'تتوفر نسخة استرداد غير محفوظة',
   recoveryRestore: 'استعادة',
   recoveryDiscard: 'تجاهل',
+  recoveryDiscardAsk: 'حذف نسخة الاسترداد؟',
+  recoveryDiscardBody: 'سيتم حذف التغييرات غير المحفوظة في "{name}" ولا يمكن استعادتها.',
   settings: 'الإعدادات',
   viewMode: 'عرض',
   editMode: 'تحرير',

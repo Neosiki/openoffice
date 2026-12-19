@@ -12,6 +12,8 @@ export const cs = {
   recoveryBannerTitle: 'K dispozici je kopie pro obnovení',
   recoveryRestore: 'Obnovit',
   recoveryDiscard: 'Zahodit',
+  recoveryDiscardAsk: 'Zahodit kopii pro obnovení?',
+  recoveryDiscardBody: 'Neuložené změny v dokumentu „{name}“ budou smazány a nepůjde je vrátit.',
   settings: 'Nastavení',
   viewMode: 'Zobrazení',
   editMode: 'Úpravy',

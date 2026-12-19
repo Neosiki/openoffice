@@ -13,6 +13,9 @@ export const de = {
   recoveryBannerTitle: 'Ungesicherte Wiederherstellungskopie verfügbar',
   recoveryRestore: 'Wiederherstellen',
   recoveryDiscard: 'Verwerfen',
+  recoveryDiscardAsk: 'Wiederherstellungskopie verwerfen?',
+  recoveryDiscardBody:
+    'Die nicht gespeicherten Änderungen in „{name}“ werden gelöscht und lassen sich nicht zurückholen.',
   settings: 'Einstellungen',
   viewMode: 'Ansicht',
   editMode: 'Bearbeiten',

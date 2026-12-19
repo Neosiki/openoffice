@@ -12,6 +12,8 @@ export const th = {
   recoveryBannerTitle: 'พบสำเนากู้คืนที่ยังไม่ได้บันทึก',
   recoveryRestore: 'กู้คืน',
   recoveryDiscard: 'ละทิ้ง',
+  recoveryDiscardAsk: 'ละทิ้งสำเนากู้คืนหรือไม่',
+  recoveryDiscardBody: 'การเปลี่ยนแปลงที่ยังไม่ได้บันทึกใน “{name}” จะถูกลบและกู้คืนไม่ได้',
   settings: 'การตั้งค่า',
   viewMode: 'ดู',
   editMode: 'แก้ไข',

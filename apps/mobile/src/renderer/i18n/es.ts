@@ -12,6 +12,9 @@ export const es = {
   recoveryBannerTitle: 'Copia de recuperación disponible',
   recoveryRestore: 'Restaurar',
   recoveryDiscard: 'Descartar',
+  recoveryDiscardAsk: '¿Descartar la copia de recuperación?',
+  recoveryDiscardBody:
+    'Los cambios sin guardar de «{name}» se eliminarán y no se podrán recuperar.',
   settings: 'Ajustes',
   viewMode: 'Vista',
   editMode: 'Edición',

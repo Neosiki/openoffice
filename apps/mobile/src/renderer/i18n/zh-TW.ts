@@ -12,6 +12,8 @@ export const zhTW = {
   recoveryBannerTitle: '發現未儲存的復原副本',
   recoveryRestore: '復原',
   recoveryDiscard: '捨棄',
+  recoveryDiscardAsk: '要捨棄復原副本嗎?',
+  recoveryDiscardBody: '「{name}」中未儲存的變更會被刪除，且無法復原。',
   settings: '設定',
   viewMode: '檢視',
   editMode: '編輯',

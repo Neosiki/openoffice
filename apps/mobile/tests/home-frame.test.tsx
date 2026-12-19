@@ -512,6 +512,41 @@ describe('filter chips and lists', () => {
   })
 })
 
+describe('recovery copies', () => {
+  it('asks before a copy is discarded, and only [Discard] there deletes it', async () => {
+    const props = await renderHome({
+      recoveryEntries: [
+        {
+          docKey: 'doc-1',
+          title: 'Minutes.hwp',
+          format: 'hwp',
+          updatedAt: 1700000000000,
+          sizeBytes: 1,
+        },
+      ],
+    })
+    const card = document.querySelector('[data-testid="home-recovery-banner"]')!
+    const discard = [...card.querySelectorAll('button')].at(-1)!
+    const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`)
+
+    click(discard)
+    await flush()
+    expect(byId('home-recovery-discard')?.textContent).toContain('Minutes.hwp')
+    expect(props.onDiscardRecovery).not.toHaveBeenCalled()
+    click(byId('home-recovery-discard-cancel'))
+    await flush()
+    expect(byId('home-recovery-discard')).toBeNull()
+    expect(props.onDiscardRecovery).not.toHaveBeenCalled()
+
+    click(discard)
+    await flush()
+    click(byId('home-recovery-discard-ok'))
+    await flush()
+    expect(props.onDiscardRecovery).toHaveBeenCalledExactlyOnceWith('doc-1')
+    expect(byId('home-recovery-discard')).toBeNull()
+  })
+})
+
 describe('empty state', () => {
   it('offers open file and create new without an example document', async () => {
     const fake = fakeHost()

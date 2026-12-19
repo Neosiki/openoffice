@@ -10,6 +10,8 @@ export const zh = {
   recoveryBannerTitle: '发现未保存的恢复副本',
   recoveryRestore: '恢复',
   recoveryDiscard: '放弃',
+  recoveryDiscardAsk: '要放弃恢复副本吗?',
+  recoveryDiscardBody: '“{name}”中未保存的更改将被删除，且无法恢复。',
   settings: '设置',
   viewMode: '阅读',
   editMode: '编辑',

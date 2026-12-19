@@ -13,6 +13,9 @@ export const fr = {
   recoveryBannerTitle: 'Copie de récupération disponible',
   recoveryRestore: 'Restaurer',
   recoveryDiscard: 'Ignorer',
+  recoveryDiscardAsk: 'Supprimer la copie de récupération ?',
+  recoveryDiscardBody:
+    'Les modifications non enregistrées de « {name} » seront supprimées et ne pourront pas être récupérées.',
   settings: 'Paramètres',
   viewMode: 'Lecture',
   editMode: 'Édition',

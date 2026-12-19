@@ -12,6 +12,9 @@ export const it = {
   recoveryBannerTitle: 'Copia di ripristino disponibile',
   recoveryRestore: 'Ripristina',
   recoveryDiscard: 'Scarta',
+  recoveryDiscardAsk: 'Scartare la copia di recupero?',
+  recoveryDiscardBody:
+    'Le modifiche non salvate in “{name}” verranno eliminate e non potranno essere recuperate.',
   settings: 'Impostazioni',
   viewMode: 'Lettura',
   editMode: 'Modifica',

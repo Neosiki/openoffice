@@ -13,6 +13,9 @@ export const hi = {
   recoveryBannerTitle: 'असहेजी गई रिकवरी प्रति उपलब्ध है',
   recoveryRestore: 'पुनर्स्थापित करें',
   recoveryDiscard: 'हटाएँ',
+  recoveryDiscardAsk: 'रिकवरी कॉपी हटाएँ?',
+  recoveryDiscardBody:
+    '“{name}” में सहेजे न गए बदलाव हटा दिए जाएँगे और उन्हें वापस नहीं लाया जा सकेगा।',
   settings: 'सेटिंग्स',
   viewMode: 'देखें',
   editMode: 'संपादन',
