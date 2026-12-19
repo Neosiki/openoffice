@@ -81,6 +81,12 @@ export const cs = {
     'Pomocník AI, zpočátku vypnutý, který funguje s klíčem API nebo s bezplatným připojením.',
   homeHelpNew010Mobile:
     'Sdílení a přijímání souborů, zobrazení pro čtení u HWP, úvodní průvodce, správa úložiště a obrazovka, která při čtení nezhasne.',
+  homeHelpNew106Ai:
+    'Panel AI hned ukazuje kroky i odpověď a každé změněné místo si můžete projít. Konverzace zůstávají v tomto zařízení u každého dokumentu zvlášť.',
+  homeHelpNew106Settings: 'Nastavení má nyní krátkou první obrazovku a ostatní je seskupené za ní.',
+  homeHelpNew106Hwp:
+    'Hangul: souvisle napsaný text vrátíte jedním krokem zpět a při psaní už nemizí mezera pod odstavcem.',
+  homeHelpNew106PdfSigned: 'PDF: před přepsáním podepsaného PDF se aplikace zeptá.',
   homeHelpNew105SolarFree:
     'Solar Free: bezplatná AI s až 100 konverzacemi denně, bez přihlášení a klíče API. Zapněte AI a spusťte ji v části AI v nastavení nebo v panelu AI dokumentu.',
   homeHelpNew105Word:

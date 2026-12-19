@@ -81,6 +81,12 @@ export const ja = {
   homeHelpNew010Ai: 'AI アシスタント（最初はオフ）：API キーか無料の接続で使えます。',
   homeHelpNew010Mobile:
     'ファイルの共有と受け取り、HWP のリーディングビュー、はじめのガイド、ストレージの管理、読んでいる間に画面を消さない設定。',
+  homeHelpNew106Ai:
+    'AIパネルに作業の様子と回答がすぐに表示され、変更した箇所を一つずつ確認できます。会話は文書ごとにこの端末に残ります。',
+  homeHelpNew106Settings: '設定が短い最初の画面と詳細画面に分かれ、探しやすくなりました。',
+  homeHelpNew106Hwp:
+    'ハングル文書：続けて入力した文字を一度の操作で元に戻せます。入力しても段落の下の間隔は変わりません。',
+  homeHelpNew106PdfSigned: 'PDF：署名済みのPDFを上書きする前に確認します。',
   homeHelpNew105SolarFree:
     'Solar Free：ログインも API キーもなしで、1 日 100 回まで会話できる無料の AI です。AI をオンにしてから、設定の AI か文書の AI 画面で始めます。',
   homeHelpNew105Word:

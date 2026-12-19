@@ -73,6 +73,12 @@ export const ko = {
   homeHelpNew010Ai: 'AI 도우미(처음에는 꺼짐): API 키나 무료 연결로 써요.',
   homeHelpNew010Mobile:
     '공유와 받기, 한글 읽기 화면, 처음 안내, 저장 공간 관리, 읽는 동안 화면 꺼짐 막기',
+  homeHelpNew106Ai:
+    'AI 창에서 하는 일과 답이 바로 보이고, 고친 곳을 하나씩 볼 수 있어요. 대화는 문서마다 기기 안에 남아요.',
+  homeHelpNew106Settings: '설정이 짧은 첫 화면과 안쪽 화면으로 나뉘어 찾기 쉬워졌어요.',
+  homeHelpNew106Hwp:
+    '한글: 이어서 친 글을 실행 취소 한 번으로 되돌리고, 입력해도 문단 아래 간격이 그대로예요.',
+  homeHelpNew106PdfSigned: 'PDF: 서명된 PDF를 덮어쓰기 전에 먼저 물어봐요.',
   homeHelpNew105SolarFree:
     '로그인이나 API 키 없이 하루 100번까지 대화할 수 있는 무료 AI, Solar Free가 생겼어요. AI를 켠 뒤 설정의 AI 연결이나 문서의 AI 창에서 시작해요.',
   homeHelpNew105Word: '워드: 저장하기 전에 보기 모드로 돌아가도 고친 내용이 쪽 화면에 보여요.',

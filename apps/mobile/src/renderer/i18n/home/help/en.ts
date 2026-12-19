@@ -77,6 +77,12 @@ export const en = {
   homeHelpNew010Ai: 'An AI helper, off at first, that works with an API key or a free connection.',
   homeHelpNew010Mobile:
     'Sharing and receiving files, reading view for HWP, a welcome guide, storage management, and keeping the screen on while you read.',
+  homeHelpNew106Ai:
+    'The AI panel shows its steps and reply right away, and you can go through each changed place. Chats stay on this device with each document.',
+  homeHelpNew106Settings: 'Settings now has a short first screen with the rest grouped behind it.',
+  homeHelpNew106Hwp:
+    'Hangul: one undo takes back text typed in a row, and typing no longer removes the space below a paragraph.',
+  homeHelpNew106PdfSigned: 'PDF: you are asked before a signed PDF is overwritten.',
   homeHelpNew105SolarFree:
     'Solar Free: a free AI with up to 100 conversations a day, no sign-in or API key. Turn AI on, then start it under AI in Settings or in a document’s AI panel.',
   homeHelpNew105Word:

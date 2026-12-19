@@ -83,6 +83,13 @@ export const tr = {
     'Başta kapalı olan, API anahtarı ya da ücretsiz bir bağlantıyla çalışan bir yapay zekâ yardımcısı.',
   homeHelpNew010Mobile:
     'Dosya paylaşma ve alma, HWP için okuma görünümü, karşılama rehberi, depolama yönetimi ve okurken ekranı açık tutma.',
+  homeHelpNew106Ai:
+    'Yapay zekâ paneli adımlarını ve yanıtını hemen gösterir; değişen her yere tek tek bakabilirsiniz. Sohbetler her belge için bu cihazda kalır.',
+  homeHelpNew106Settings:
+    'Ayarlar artık kısa bir ilk ekrandan ve gruplanmış alt ekranlardan oluşuyor.',
+  homeHelpNew106Hwp:
+    'Hangul: Art arda yazılan metin tek geri almayla silinir ve yazarken paragrafın altındaki boşluk artık kaybolmaz.',
+  homeHelpNew106PdfSigned: 'PDF: İmzalı bir PDF’nin üzerine yazmadan önce size sorulur.',
   homeHelpNew105SolarFree:
     'Solar Free: oturum açmadan ve API anahtarı olmadan günde 100 sohbete kadar ücretsiz yapay zekâ. Yapay zekâyı açın, ardından Ayarlar’daki yapay zekâ bölümünden veya bir belgenin yapay zekâ panelinden başlatın.',
   homeHelpNew105Word:
