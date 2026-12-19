@@ -55,6 +55,7 @@ export type RendererHost =
   | 'epub'
   | 'diagram'
   | 'whiteboard'
+  | 'video'
   | 'help'
 
 export const MAX_RENDERER_QUERY_ENTRIES = 20

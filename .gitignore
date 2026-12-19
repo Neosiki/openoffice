@@ -51,6 +51,7 @@ _scratch-*
 
 # draw.io release downloaded and verified by vendor/drawio/bundle.mjs
 /vendor/drawio/.cache/
+/vendor/video-kit/.cache/
 
 # Python runtime the installers ship, prepared by tools/prepare-bundled-python.mjs
 /apps/shell/python-runtime/

@@ -92,6 +92,8 @@ const KIND_ICON: Record<TabSummary['kind'], ReactElement> = {
   epub: <FileKindIcon src={iconEpub} />,
   diagram: <FileKindIcon src={iconDiagram} />,
   whiteboard: <FileKindIcon src={iconWhiteboard} />,
+  // the prototype has no icon of its own yet
+  video: <HomeIcon />,
   help: <HelpIcon />,
 }
 

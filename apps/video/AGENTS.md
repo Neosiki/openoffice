@@ -1,0 +1,38 @@
+# apps/video (`@genoffice/video`)
+
+영상 편집기다. 배포 전 시험 중이다(결정 0247). 컷, 자막, 효과가 든 영상을 고쳐 MP4로 내보낸다. **개발 실행에서만 켜진다**(`videoKitDir`: `app.isPackaged`면 항상 꺼짐). 화면과 서버 파일은 설치본에 들어가지 않고, 잇는 코드만 껍데기 앱 번들에 꺼진 채로 든다. 시험 방법과 배포 조건은 `docs/plans/video-editor.md` 4절.
+
+## 맡은 범위
+
+편집 화면과 프로젝트 형식은 공개된 편집 도구(MIT)의 것이다. 도구는 저장소에 싣지 않고 빌드할 때 받아 `out/kit/`에 놓는다(`vendor/video-kit/README.md`). 여기에는 잇는 코드만 있다.
+
+- `host/`: 유틸리티 프로세스에서 도는 평범한 JavaScript. 도구를 실행 중에 불러오므로 묶지 않는다.
+  - `studio-host.mjs`: 도구의 로컬 서버를 127.0.0.1의 빈 포트에 띄우고 앱의 요청에 답한다.
+  - `guard.cjs`: 바깥 연결과 정해 두지 않은 프로그램을 막는다. 하위 Node 프로세스에도 `NODE_OPTIONS`로 실린다.
+  - `editor-page.mjs`: 도구의 화면에 앱의 언어와 밝기를 넣고, 도구 제작사의 메뉴와 단추, 내용이 없는 자료 탭을 숨긴다. 내보내기 단추는 앱의 내보내기를 부른다.
+  - `film-ops.mjs`(순수), `film-edit.mjs`(파일): AI가 부르는 편집 명령과 되돌리기.
+  - `library.mjs`: 이음오피스의 전환과 필터 목록. 빌드가 도구의 자료실에 합치고, AI 명령과 지침도 이 목록을 쓴다. 바꾸면 `tools/video-library-pictures.cjs`로 그림을 다시 그린다.
+  - `film-looks.mjs`: AI의 전환·필터 명령. 계산은 도구의 코드(`out/kit/edit-model.mjs`)가 한다.
+  - `fast-export.mjs`, `frame-check.mjs`: 내보내기. 컷과 자막만 있는 구간은 FFmpeg가 파일에서 바로 읽고, 효과가 있는 구간은 숨은 창이 그린다.
+- `src/main/`: 탭, 전용 세션, 서버와 주고받기, 숨은 창(`film-page.ts`), 주소 규칙(`video-guard.ts`). 껍데기 앱의 메인 번들에 함께 묶인다.
+- `src/renderer/`: 편집 화면 틀(iframe), 공용 AI 창, 내보내기 상태 줄.
+
+## 지킬 것
+
+- AI에게 영상의 장면과 소리를 보내지 않는다. 클립 표, 자막 글, 소재 파일 이름만 간다. 이것을 바꾸면 `PRIVACY.md`와 첫 연결 안내도 바꿔야 한다.
+- 편집 명령 한 묶음은 전부 되거나 하나도 되지 않는다. 사람이 그 사이에 고쳤으면 쓰지 않는다.
+- FFmpeg로 바로 읽은 프레임은 화면이 그린 프레임과 견줘서 같을 때만 쓴다(`frame-check.mjs`). 기준값을 풀기 전에 한 프레임 늦음, 색조 5%, 2픽셀 밀림이 여전히 걸리는지 본다.
+- 필터가 걸린 소재는 화면을 열기 전에 필터를 입힌 사본을 먼저 만든다(`filteredFootage`). 화면이 먼저 열리면 그리는 도중에 사본으로 바뀌면서 전환 모양이 사라진다.
+- FFmpeg의 영상 → RGB 빠른 변환은 폭이 16의 배수가 아니면(1080 세로 영상) 오른쪽 몇 픽셀을 검게 남긴다. RGB로 바꿀 때는 `accurate_rnd+full_chroma_int`를 쓴다.
+
+## 실행과 시험
+
+```
+npm run build -w @genoffice/video && npm run build -w @genoffice/shell
+node tools/video-trial.mjs <폴더>          # 설치된 앱과 따로 된 설정·프로젝트로 띄운다(--build면 먼저 다시 빌드)
+IEUM_VIDEO=1 npx electron apps/shell      # 직접 띄울 때. IEUM_VIDEO_KIT(다른 도구 폴더), IEUM_VIDEO_LIBRARY,
+                                          # IEUM_VIDEO_FFMPEG, IEUM_VIDEO_TRACE=1은 선택
+npm test -w @genoffice/video
+```
+
+시험 창을 화면 밖에 두면 Windows가 가려진 창으로 보아 편집 화면이 멈춘다. `--disable-features=CalculateNativeWinOcclusion`을 준다.
