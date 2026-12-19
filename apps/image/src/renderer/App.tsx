@@ -12,6 +12,7 @@ import { aiVisible, printLayoutText, useAppChoice, useSplitPaneFocusPing } from 
 import { createDefaultOptions } from '@genoffice/print-layout/plan'
 import type { ImageCommand, SaveFormat } from '@genoffice/image-engine'
 import { saveFormatOfPath } from '../shared/formats'
+import { isPastedPicture } from '@genoffice/electron-utils/pasted-picture'
 import type { ImageMenuCommand, LoadResult, Neighbors, SaveMode } from '../shared/ipc'
 import type { ImagePrintJob } from '../shared/print-api'
 import { AiDock, useAiDock } from './ai/AiDock'
@@ -135,7 +136,7 @@ export default function App(): ReactElement {
     const { info, source } = doc.getView()!
     setOpenError(null)
     setNotice(
-      result.ok && result.image.restored
+      result.ok && result.image.restored && !result.image.pasted
         ? 'noticeRestored'
         : source.animated
           ? 'noticeMoving'
@@ -298,6 +299,16 @@ export default function App(): ReactElement {
     setToast({ text: t(copied ? 'copied' : 'failCopy') })
   }
 
+  const pasteNew = async (): Promise<void> => {
+    if (!(await window.imageApi.openClipboard())) setToast({ text: t('pasteNothing') })
+  }
+
+  const onPaste = (e: ClipboardEvent): void => {
+    if (saveDialog || printing || manyPhotos || e.defaultPrevented) return
+    if (e.target instanceof Element && e.target.closest('input, textarea, .ai-dock')) return
+    if (isPastedPicture(e.clipboardData)) void pasteNew()
+  }
+
   const latestSettle = useLatest(settleEdits)
   const latestChange = useLatest(change)
   const aiHost = useMemo(
@@ -414,11 +425,13 @@ export default function App(): ReactElement {
   const latestSave = useLatest(save)
   const latestMenu = useLatest(runMenu)
   const latestKey = useLatest(onKeyDown)
+  const latestPaste = useLatest(onPaste)
   useEffect(() => {
     const api = window.imageApi
     void api.load().then(latestOpen)
     const copyTimer = window.setInterval(() => void writeCopy(), RECOVERY_INTERVAL_MS)
     window.addEventListener('keydown', latestKey)
+    window.addEventListener('paste', latestPaste)
     const stops = [
       api.onSaveRequest((mode) => void latestSave(mode).then(api.sendSaveRequestAck)),
       api.onMenuCommand(latestMenu),
@@ -428,6 +441,7 @@ export default function App(): ReactElement {
     return () => {
       window.clearInterval(copyTimer)
       window.removeEventListener('keydown', latestKey)
+      window.removeEventListener('paste', latestPaste)
       stops.forEach((stop) => stop())
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -579,6 +593,7 @@ export default function App(): ReactElement {
         onUndo={() => void undo('undo')}
         onRedo={() => void undo('redo')}
         onCopy={() => void copy()}
+        onPaste={() => void pasteNew()}
         onAskPrint={(destination) => void askPrint(destination)}
         onPrintNow={printNow}
         onNotice={(text) => setToast({ text })}

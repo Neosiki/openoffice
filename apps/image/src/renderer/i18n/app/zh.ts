@@ -8,6 +8,8 @@ export const zh = {
   copy: '复制图片',
   copied: '已复制图片。',
   failCopy: '无法复制图片。',
+  pasteNew: '粘贴为新图片',
+  pasteNothing: '剪贴板中没有图片。请先截屏或复制图片。',
   statusSaving: '正在保存…',
   statusUnsaved: '有未保存的更改',
   statusSaved: '已保存',

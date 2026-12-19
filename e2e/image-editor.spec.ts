@@ -603,3 +603,49 @@ test('covers the faces in a folder of photos, and leaves the photos alone', asyn
     await expect(batch).toBeHidden()
   })
 })
+
+test('opens a screenshot from the clipboard, also from the home screen, and saves it as a new file', async () => {
+  await withPictures(async ({ app, shell, dir }) => {
+    const screenshot = (await drawnPicture(shell, 'image/png', 640, 400)).toString('base64')
+    // the system clipboard is the user's own, so the app is given one that only it can see
+    await app.evaluate(({ clipboard, nativeImage }, data) => {
+      const picture = nativeImage.createFromBuffer(Buffer.from(data, 'base64'))
+      clipboard.readImage = () => picture
+    }, screenshot)
+    const paste = (page: Page, text?: string) =>
+      page.evaluate((words) => {
+        const data = new DataTransfer()
+        data.items.add(new File([new Uint8Array([1])], 'image.png', { type: 'image/png' }))
+        if (words) data.setData('text/plain', words)
+        document.body.dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData: data, bubbles: true }),
+        )
+      }, text)
+    const tabs = async () =>
+      (await shell.evaluate(() => (window as unknown as ShellApis).aiOfficeTabs.list())).filter(
+        (tab) => tab.kind === 'image',
+      )
+
+    await expect(shell.locator('[data-kind="pasteImage"]')).toBeVisible()
+    // a copied table brings a picture of itself along, but means its text
+    await paste(shell, 'a table')
+    await paste(shell)
+    const page = await waitForPageWithUrl(app, '://image/')
+    await expect(size(page)).toHaveText('640 × 400', { timeout: 20_000 })
+    await expect(status(page)).toHaveText('Unsaved changes')
+    await expect(page.locator('.im-notice')).toHaveCount(0)
+    expect(await tabs()).toEqual([expect.objectContaining({ title: 'Untitled Image' })])
+
+    const target = join(dir, 'screenshot.png')
+    await answerDialogs(app, { savePath: target })
+    await page.locator('.im-quick [data-action="save"]').click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+    await expect(status(page)).toHaveText('Saved')
+    expect(await decoded(page, target)).toMatchObject({ width: 640, height: 400 })
+    expect((await tabs())[0].title).toBe('screenshot.png')
+
+    await paste(page)
+    await expect.poll(async () => (await tabs()).length).toBe(2)
+    await answerDialogs(app, { button: 1 })
+  })
+})

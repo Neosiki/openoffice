@@ -10,6 +10,8 @@ export const zhTW = {
   copy: '複製圖片',
   copied: '已複製圖片。',
   failCopy: '無法複製圖片。',
+  pasteNew: '貼上為新圖片',
+  pasteNothing: '剪貼簿中沒有圖片。請先擷取螢幕畫面或複製圖片。',
   statusSaving: '正在儲存…',
   statusUnsaved: '有未儲存的變更',
   statusSaved: '已儲存',

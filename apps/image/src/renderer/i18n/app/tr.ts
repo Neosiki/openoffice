@@ -10,6 +10,8 @@ export const tr = {
   copy: 'Görüntüyü Kopyala',
   copied: 'Görüntü kopyalandı.',
   failCopy: 'Görüntü kopyalanamadı.',
+  pasteNew: 'Yeni görüntü olarak yapıştır',
+  pasteNothing: 'Panoda görüntü yok. Önce ekran görüntüsü alın veya bir görüntü kopyalayın.',
   statusSaving: 'Kaydediliyor…',
   statusUnsaved: 'Kaydedilmemiş değişiklikler var',
   statusSaved: 'Kaydedildi',

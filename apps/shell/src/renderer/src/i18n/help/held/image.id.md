@@ -5,6 +5,7 @@ Editor gambar membuka foto dan gambar di sebuah tab. Perbaiki sendiri atau beri 
 ## Membuka dan melihat
 
 - Berkas PNG, JPEG, WebP, GIF, dan BMP dibuka dari dialog buka, dari berkas terbaru, atau dengan menjatuhkannya ke Beranda atau ke tab gambar yang terbuka. Gambar yang dijatuhkan ke dokumen lain masuk ke dokumen itu.
+- Ambil tangkapan layar atau salin gambar, lalu tekan Ctrl+V di layar beranda atau tab gambar untuk membukanya sebagai gambar baru. Nama berkas dipilih saat menyimpan.
 - Di Windows editor ini ada di daftar "Buka dengan". Memasang GenOffice tidak mengubah aplikasi gambar bawaan Anda.
 - Tombol panah kiri dan kanan menampilkan gambar sebelumnya dan berikutnya di folder yang sama.
 - Gambar bergerak hanya ditampilkan. **Edit Bingkai Pertama** memungkinkan Anda memperbaiki bingkai pertama, yang disimpan sebagai berkas baru.

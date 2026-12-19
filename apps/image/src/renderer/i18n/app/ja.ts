@@ -10,6 +10,9 @@ export const ja = {
   copy: '画像をコピー',
   copied: '画像をコピーしました。',
   failCopy: '画像をコピーできませんでした。',
+  pasteNew: '新しい画像として貼り付け',
+  pasteNothing:
+    'クリップボードに画像がありません。先に画面をキャプチャするか、画像をコピーしてください。',
   statusSaving: '保存中…',
   statusUnsaved: '未保存の変更あり',
   statusSaved: '保存済み',

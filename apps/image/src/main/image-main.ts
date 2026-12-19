@@ -23,6 +23,7 @@ import {
   createRecoveryStore,
   configuredDefaultSaveDir,
   isUntitledIdentity,
+  newUntitledRecoveryId,
   recordDiskState,
   registerRecoveryEditor,
   resolveRecoveryOnOpen,
@@ -72,6 +73,8 @@ interface ViewState {
   identity: RecoveryIdentity | null
   /** what to show instead of the file, when that was settled before the load */
   decided: Promise<Uint8Array | null> | null
+  /** `decided` is a picture from the clipboard, not a copy kept from before a crash */
+  pasted: boolean
   dirty: boolean
   disk: SaveDiskState | null
   saveTargets: Map<string, { filePath: string; format: SaveFormat }>
@@ -141,7 +144,13 @@ async function load(view: ViewState): Promise<LoadResult> {
     if (!restored) return { ok: false, error: tm('failUnreadable') }
     return {
       ok: true,
-      image: { filePath: null, bytes: restored, sizeBytes: restored.length, restored: true },
+      image: {
+        filePath: null,
+        bytes: restored,
+        sizeBytes: restored.length,
+        restored: true,
+        pasted: view.pasted,
+      },
     }
   }
   try {
@@ -321,6 +330,7 @@ export function registerImageIpc(): void {
     clipboard.writeImage(image)
     return true
   })
+  handle(IMAGE_CHANNELS.openClipboard, () => openClipboardHook?.() ?? false)
   handle(IMAGE_CHANNELS.confirmFlatten, async (view) => {
     const answer = await ask(view.contents, {
       type: 'question',
@@ -383,8 +393,11 @@ export function registerImageIpc(): void {
   })
 }
 
-/** `filePath` is absent only for a kept copy whose file is gone (`openUntitledCopy` follows). */
-export function createImageView(filePath?: string): WebContentsView {
+/**
+ * `filePath` is absent for a picture from the clipboard (`pasted`), and for a kept copy whose file
+ * is gone (`openUntitledCopy` follows).
+ */
+export function createImageView(filePath?: string, pasted?: Uint8Array): WebContentsView {
   registerImageIpc()
   const view = new WebContentsView({
     webPreferences: {
@@ -401,8 +414,13 @@ export function createImageView(filePath?: string): WebContentsView {
     contents,
     filePath: filePath ?? null,
     saveBeside: null,
-    identity: filePath ? { kind: 'image', filePath } : null,
-    decided: null,
+    identity: filePath
+      ? { kind: 'image', filePath }
+      : pasted
+        ? { kind: 'image', untitledId: newUntitledRecoveryId(), ext: '.png' }
+        : null,
+    decided: pasted ? Promise.resolve(pasted) : null,
+    pasted: pasted !== undefined,
     dirty: false,
     disk: null,
     saveTargets: new Map(),
@@ -476,6 +494,12 @@ type FileHook = (contents: WebContents, filePath: string) => void
 
 let fileSavedHook: FileHook | null = null
 let fileShownHook: FileHook | null = null
+let openClipboardHook: (() => boolean) | null = null
+
+/** Opens the picture on the clipboard in a new tab; false when there is none. */
+export function setImageOpenClipboardHook(hook: () => boolean): void {
+  openClipboardHook = hook
+}
 
 export function setImageFileSavedHook(hook: FileHook): void {
   fileSavedHook = hook

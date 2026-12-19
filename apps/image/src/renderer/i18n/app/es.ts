@@ -10,6 +10,9 @@ export const es = {
   copy: 'Copiar imagen',
   copied: 'Imagen copiada.',
   failCopy: 'No se pudo copiar la imagen.',
+  pasteNew: 'Pegar como imagen nueva',
+  pasteNothing:
+    'No hay ninguna imagen en el portapapeles. Haga antes una captura de pantalla o copie una imagen.',
   statusSaving: 'Guardando…',
   statusUnsaved: 'Cambios sin guardar',
   statusSaved: 'Guardado',

@@ -506,6 +506,7 @@ import {
   imageTriggerSave,
   setImageFileSavedHook,
   setImageFileShownHook,
+  setImageOpenClipboardHook,
 } from '../../../image/src/main/image-main'
 import type { ImageMenuCommand } from '../../../image/src/shared/ipc'
 import type {
@@ -1496,6 +1497,7 @@ const tMain = createI18n({
     untitledDiagram: '未命名图表',
     untitledWhiteboard: '未命名白板',
     untitledImage: '无标题图片',
+    clipboardNoImage: '剪贴板中没有图片。请先截屏或复制图片。',
     untitledHwp: '未命名 HWP',
     untitledPdf: '未命名 PDF',
     menuNewSlide: 'Slides',
@@ -1671,6 +1673,8 @@ const tMain = createI18n({
     untitledDiagram: 'Untitled Diagram',
     untitledWhiteboard: 'Untitled Whiteboard',
     untitledImage: 'Untitled Image',
+    clipboardNoImage:
+      'There is no image on the clipboard. Take a screenshot or copy an image first.',
     untitledHwp: 'Untitled HWP',
     untitledPdf: 'Untitled PDF',
     menuNewSlide: 'Slides',
@@ -1847,6 +1851,8 @@ const tMain = createI18n({
     untitledDiagram: 'Sơ đồ chưa có tiêu đề',
     untitledWhiteboard: 'Bảng trắng chưa đặt tên',
     untitledImage: 'Hình ảnh chưa đặt tên',
+    clipboardNoImage:
+      'Không có ảnh trong bộ nhớ tạm. Hãy chụp màn hình hoặc sao chép một ảnh trước.',
     untitledHwp: 'HWP chưa có tiêu đề',
     untitledPdf: 'PDF chưa có tiêu đề',
     menuNewSlide: 'Slides',
@@ -2032,6 +2038,7 @@ const tMain = createI18n({
     untitledDiagram: 'Başlıksız Diyagram',
     untitledWhiteboard: 'Adsız Beyaz Tahta',
     untitledImage: 'Adsız Görüntü',
+    clipboardNoImage: 'Panoda görüntü yok. Önce ekran görüntüsü alın veya bir görüntü kopyalayın.',
     untitledHwp: 'Başlıksız HWP',
     untitledPdf: 'Başlıksız PDF',
     menuNewSlide: 'Sunumlar',
@@ -2208,6 +2215,8 @@ const tMain = createI18n({
     untitledDiagram: '無題のダイアグラム',
     untitledWhiteboard: '無題のホワイトボード',
     untitledImage: '無題の画像',
+    clipboardNoImage:
+      'クリップボードに画像がありません。先に画面をキャプチャするか、画像をコピーしてください。',
     untitledHwp: '無題の HWP',
     untitledPdf: '無題の PDF',
     menuNewSlide: 'Slides',
@@ -2390,6 +2399,7 @@ const tMain = createI18n({
     untitledDiagram: '제목 없는 다이어그램',
     untitledWhiteboard: '제목 없는 화이트보드',
     untitledImage: '제목 없는 이미지',
+    clipboardNoImage: '클립보드에 이미지가 없습니다. 먼저 화면을 캡처하거나 이미지를 복사하세요.',
     untitledHwp: '제목 없는 한글 문서',
     untitledPdf: '제목 없는 PDF',
     menuNewSlide: 'Slides',
@@ -2569,6 +2579,8 @@ const tMain = createI18n({
     untitledDiagram: 'Diagramme sans titre',
     untitledWhiteboard: 'Tableau blanc sans titre',
     untitledImage: 'Image sans titre',
+    clipboardNoImage:
+      'Le presse-papiers ne contient pas d’image. Faites d’abord une capture d’écran ou copiez une image.',
     untitledHwp: 'HWP sans titre',
     untitledPdf: 'PDF sans titre',
     menuNewSlide: 'Slides',
@@ -2752,6 +2764,8 @@ const tMain = createI18n({
     untitledDiagram: 'Unbenanntes Diagramm',
     untitledWhiteboard: 'Unbenanntes Whiteboard',
     untitledImage: 'Unbenanntes Bild',
+    clipboardNoImage:
+      'In der Zwischenablage ist kein Bild. Machen Sie zuerst einen Screenshot oder kopieren Sie ein Bild.',
     untitledHwp: 'Unbenanntes HWP',
     untitledPdf: 'Unbenanntes PDF',
     menuNewSlide: 'Slides',
@@ -2935,6 +2949,8 @@ const tMain = createI18n({
     untitledDiagram: 'Diagrama sin título',
     untitledWhiteboard: 'Pizarra sin título',
     untitledImage: 'Imagen sin título',
+    clipboardNoImage:
+      'No hay ninguna imagen en el portapapeles. Haga antes una captura de pantalla o copie una imagen.',
     untitledHwp: 'HWP sin título',
     untitledPdf: 'PDF sin título',
     menuNewSlide: 'Slides',
@@ -3117,6 +3133,7 @@ const tMain = createI18n({
     untitledDiagram: 'ไดอะแกรมไม่มีชื่อ',
     untitledWhiteboard: 'ไวท์บอร์ดไม่มีชื่อ',
     untitledImage: 'รูปภาพไม่มีชื่อ',
+    clipboardNoImage: 'ไม่มีรูปในคลิปบอร์ด โปรดจับภาพหน้าจอหรือคัดลอกรูปก่อน',
     untitledHwp: 'HWP ไม่มีชื่อ',
     untitledPdf: 'PDF ไม่มีชื่อ',
     menuNewSlide: 'Slides',
@@ -3295,6 +3312,8 @@ const tMain = createI18n({
     untitledDiagram: 'Diagram tanpa judul',
     untitledWhiteboard: 'Papan Tulis Tanpa Judul',
     untitledImage: 'Gambar Tanpa Judul',
+    clipboardNoImage:
+      'Tidak ada gambar di papan klip. Ambil tangkapan layar atau salin gambar terlebih dahulu.',
     untitledHwp: 'HWP tanpa judul',
     untitledPdf: 'PDF tanpa judul',
     menuNewSlide: 'Slides',
@@ -3477,6 +3496,8 @@ const tMain = createI18n({
     untitledDiagram: 'Диаграмма без названия',
     untitledWhiteboard: 'Доска без названия',
     untitledImage: 'Изображение без названия',
+    clipboardNoImage:
+      'В буфере обмена нет изображения. Сначала сделайте снимок экрана или скопируйте изображение.',
     untitledHwp: 'HWP без названия',
     untitledPdf: 'PDF без названия',
     menuNewSlide: 'Slides',
@@ -3658,6 +3679,7 @@ const tMain = createI18n({
     untitledDiagram: 'مخطط بدون عنوان',
     untitledWhiteboard: 'لوح أبيض بدون عنوان',
     untitledImage: 'صورة بلا عنوان',
+    clipboardNoImage: 'لا توجد صورة في الحافظة. التقط لقطة شاشة أو انسخ صورة أولاً.',
     untitledHwp: 'HWP بدون عنوان',
     untitledPdf: 'PDF بدون عنوان',
     menuNewSlide: 'Slides',
@@ -3836,6 +3858,8 @@ const tMain = createI18n({
     untitledDiagram: 'Diagrama sem título',
     untitledWhiteboard: 'Quadro branco sem título',
     untitledImage: 'Imagem sem título',
+    clipboardNoImage:
+      'Não há imagem na área de transferência. Primeiro faça uma captura de tela ou copie uma imagem.',
     untitledHwp: 'HWP sem título',
     untitledPdf: 'PDF sem título',
     menuNewSlide: 'Slides',
@@ -4018,6 +4042,8 @@ const tMain = createI18n({
     untitledDiagram: 'Diagramma senza titolo',
     untitledWhiteboard: 'Lavagna senza titolo',
     untitledImage: 'Immagine senza titolo',
+    clipboardNoImage:
+      'Negli appunti non c’è un’immagine. Prima cattura una schermata o copia un’immagine.',
     untitledHwp: 'HWP senza titolo',
     untitledPdf: 'PDF senza titolo',
     menuNewSlide: 'Slides',
@@ -4200,6 +4226,7 @@ const tMain = createI18n({
     untitledDiagram: 'Diagram bez tytułu',
     untitledWhiteboard: 'Tablica bez tytułu',
     untitledImage: 'Obraz bez tytułu',
+    clipboardNoImage: 'W schowku nie ma obrazu. Najpierw zrób zrzut ekranu lub skopiuj obraz.',
     untitledHwp: 'HWP bez tytułu',
     untitledPdf: 'PDF bez tytułu',
     menuNewSlide: 'Slides',
@@ -4381,6 +4408,8 @@ const tMain = createI18n({
     untitledDiagram: 'Diagram bez názvu',
     untitledWhiteboard: 'Tabule bez názvu',
     untitledImage: 'Obrázek bez názvu',
+    clipboardNoImage:
+      'Ve schránce není obrázek. Nejprve pořiďte snímek obrazovky nebo zkopírujte obrázek.',
     untitledHwp: 'HWP bez názvu',
     untitledPdf: 'PDF bez názvu',
     menuNewSlide: 'Slides',
@@ -4561,6 +4590,8 @@ const tMain = createI18n({
     untitledDiagram: 'Naamloos diagram',
     untitledWhiteboard: 'Naamloos whiteboard',
     untitledImage: 'Naamloze afbeelding',
+    clipboardNoImage:
+      'Er staat geen afbeelding op het klembord. Maak eerst een schermafbeelding of kopieer een afbeelding.',
     untitledHwp: 'Naamloos HWP',
     untitledPdf: 'Naamloze PDF',
     menuNewSlide: 'Slides',
@@ -4744,6 +4775,7 @@ const tMain = createI18n({
     untitledDiagram: 'Rajah tanpa tajuk',
     untitledWhiteboard: 'Papan Putih Tanpa Tajuk',
     untitledImage: 'Imej Tanpa Tajuk',
+    clipboardNoImage: 'Tiada imej pada papan klip. Ambil tangkapan skrin atau salin imej dahulu.',
     untitledHwp: 'HWP tanpa tajuk',
     untitledPdf: 'PDF tanpa tajuk',
     menuNewSlide: 'Slides',
@@ -4924,6 +4956,7 @@ const tMain = createI18n({
     untitledDiagram: 'תרשים ללא שם',
     untitledWhiteboard: 'לוח לבן ללא כותרת',
     untitledImage: 'תמונה ללא שם',
+    clipboardNoImage: 'אין תמונה בלוח. צלמו קודם את המסך או העתיקו תמונה.',
     untitledHwp: 'HWP ללא שם',
     untitledPdf: 'PDF ללא שם',
     menuNewSlide: 'Slides',
@@ -5103,6 +5136,7 @@ const tMain = createI18n({
     untitledDiagram: 'अनाम आरेख',
     untitledWhiteboard: 'शीर्षकहीन व्हाइटबोर्ड',
     untitledImage: 'शीर्षकहीन चित्र',
+    clipboardNoImage: 'क्लिपबोर्ड पर कोई छवि नहीं है। पहले स्क्रीनशॉट लें या कोई छवि कॉपी करें।',
     untitledHwp: 'अनाम HWP',
     untitledPdf: 'अनाम PDF',
     menuNewSlide: 'Slides',
@@ -5284,6 +5318,7 @@ const tMain = createI18n({
     untitledDiagram: '未命名圖表',
     untitledWhiteboard: '未命名白板',
     untitledImage: '未命名圖片',
+    clipboardNoImage: '剪貼簿中沒有圖片。請先擷取螢幕畫面或複製圖片。',
     untitledHwp: '未命名 HWP',
     untitledPdf: '未命名 PDF',
     menuNewSlide: 'Slides',
@@ -6550,6 +6585,7 @@ function createShellWindow(): void {
     applyPendingDir(wc.id, path)
   })
   setImageFileSavedHook((_wc, path) => recordRecentFile(path))
+  setImageOpenClipboardHook(openClipboardPicture)
   setImageFileShownHook((wc, path) => {
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
@@ -7346,6 +7382,16 @@ function newDiagramTab(): void {
   }
 }
 
+/** The picture on the clipboard, such as a screenshot, as a new untitled one. False: there is none. */
+function openClipboardPicture(): boolean {
+  if (!imageEditorOn()) return false
+  const picture = clipboard.readImage()
+  if (picture.isEmpty()) return false
+  revealShellWindow()
+  ensureTabManager().openImageTab(null, new Uint8Array(picture.toPNG()))
+  return true
+}
+
 function newWhiteboardTab(): void {
   try {
     bindPendingDir('whiteboard', tabManager?.openWhiteboardTab())
@@ -8027,6 +8073,10 @@ function registerHomeIpc(): void {
   ipcMain.handle(HOME_CHANNELS.newWhiteboard, (_event, opts?: NewFileOpts) => {
     rememberPendingDir('whiteboard', opts)
     newWhiteboardTab()
+  })
+
+  ipcMain.handle(HOME_CHANNELS.pasteImage, () => {
+    if (!openClipboardPicture()) showAppWarning(tm('clipboardNoImage'))
   })
 
   ipcMain.handle(HOME_CHANNELS.newHwp, (_event, opts?: NewFileOpts) => {

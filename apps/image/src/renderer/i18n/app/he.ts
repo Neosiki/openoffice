@@ -10,6 +10,8 @@ export const he = {
   copy: 'העתקת תמונה',
   copied: 'התמונה הועתקה.',
   failCopy: 'לא ניתן להעתיק את התמונה.',
+  pasteNew: 'הדבקה כתמונה חדשה',
+  pasteNothing: 'אין תמונה בלוח. צלמו קודם את המסך או העתיקו תמונה.',
   statusSaving: 'שומר…',
   statusUnsaved: 'יש שינויים שלא נשמרו',
   statusSaved: 'נשמר',

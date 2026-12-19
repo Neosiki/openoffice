@@ -10,6 +10,9 @@ export const pt = {
   copy: 'Copiar imagem',
   copied: 'Imagem copiada.',
   failCopy: 'Não foi possível copiar a imagem.',
+  pasteNew: 'Colar como nova imagem',
+  pasteNothing:
+    'Não há imagem na área de transferência. Primeiro faça uma captura de tela ou copie uma imagem.',
   statusSaving: 'Salvando…',
   statusUnsaved: 'Alterações não salvas',
   statusSaved: 'Salvo',

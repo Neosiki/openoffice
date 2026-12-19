@@ -5,6 +5,7 @@ Editor imej membuka foto dan gambar dalam satu tab. Baiki sendiri atau beritahu 
 ## Membuka dan melihat
 
 - Fail PNG, JPEG, WebP, GIF dan BMP dibuka daripada dialog buka, daripada fail terkini, atau dengan melepaskannya pada Laman Utama atau pada tab imej yang terbuka. Imej yang dilepaskan pada dokumen lain masuk ke dalam dokumen itu.
+- Ambil tangkapan skrin atau salin imej, kemudian tekan Ctrl+V di skrin utama atau tab imej untuk membukanya sebagai imej baharu. Nama fail dipilih semasa menyimpan.
 - Dalam Windows, editor ini ada dalam senarai "Buka dengan". Memasang GenOffice tidak mengubah aplikasi imej lalai anda.
 - Kekunci anak panah kiri dan kanan menunjukkan imej sebelumnya dan seterusnya dalam folder yang sama.
 - Imej bergerak hanya dipaparkan. **Edit Bingkai Pertama** membolehkan anda membaiki bingkai pertama, yang disimpan sebagai fail baharu.

@@ -10,6 +10,9 @@ export const nl = {
   copy: 'Afbeelding kopiëren',
   copied: 'Afbeelding gekopieerd.',
   failCopy: 'De afbeelding kan niet worden gekopieerd.',
+  pasteNew: 'Plakken als nieuwe afbeelding',
+  pasteNothing:
+    'Er staat geen afbeelding op het klembord. Maak eerst een schermafbeelding of kopieer een afbeelding.',
   statusSaving: 'Opslaan…',
   statusUnsaved: 'Niet-opgeslagen wijzigingen',
   statusSaved: 'Opgeslagen',

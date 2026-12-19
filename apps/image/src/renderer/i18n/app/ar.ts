@@ -10,6 +10,8 @@ export const ar = {
   copy: 'نسخ الصورة',
   copied: 'تم نسخ الصورة.',
   failCopy: 'تعذّر نسخ الصورة.',
+  pasteNew: 'لصق كصورة جديدة',
+  pasteNothing: 'لا توجد صورة في الحافظة. التقط لقطة شاشة أو انسخ صورة أولاً.',
   statusSaving: 'جارٍ الحفظ…',
   statusUnsaved: 'توجد تغييرات غير محفوظة',
   statusSaved: 'تم الحفظ',

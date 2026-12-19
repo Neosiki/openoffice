@@ -10,6 +10,9 @@ export const fr = {
   copy: 'Copier l’image',
   copied: 'Image copiée.',
   failCopy: 'Impossible de copier l’image.',
+  pasteNew: 'Coller comme nouvelle image',
+  pasteNothing:
+    'Le presse-papiers ne contient pas d’image. Faites d’abord une capture d’écran ou copiez une image.',
   statusSaving: 'Enregistrement…',
   statusUnsaved: 'Modifications non enregistrées',
   statusSaved: 'Enregistré',

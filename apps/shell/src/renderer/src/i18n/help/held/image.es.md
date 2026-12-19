@@ -5,6 +5,7 @@ El editor de imágenes abre fotos e imágenes en una pestaña. Retócalas a mano
 ## Abrir y ver
 
 - Los archivos PNG, JPEG, WebP, GIF y BMP se abren desde el diálogo de abrir, desde los archivos recientes o soltándolos en Inicio o en una pestaña de imagen abierta. Una imagen soltada sobre otro documento entra en ese documento.
+- Haz una captura de pantalla o copia una imagen y pulsa Ctrl+V en el inicio o en una pestaña de imagen para abrirla como imagen nueva. El nombre del archivo se elige al guardar.
 - En Windows el editor aparece en la lista «Abrir con». Instalar GenOffice no cambia tu aplicación de imágenes predeterminada.
 - Las flechas izquierda y derecha muestran la imagen anterior y la siguiente de la misma carpeta.
 - Las imágenes animadas solo se muestran. **Editar el primer fotograma** permite retocar el primer fotograma, que se guarda en un archivo nuevo.

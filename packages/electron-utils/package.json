@@ -27,6 +27,7 @@
     "./drive-ai-channels": "./src/drive-ai-channels.ts",
     "./outbound-bridge": "./src/outbound-bridge.ts",
     "./outbound-channels": "./src/outbound-channels.ts",
+    "./pasted-picture": "./src/pasted-picture.ts",
     "./project-folder-bridge": "./src/project-folder-bridge.ts",
     "./generated-images": "./src/generated-images.ts",
     "./mcp-tools-bridge": "./src/mcp-tools-bridge.ts",

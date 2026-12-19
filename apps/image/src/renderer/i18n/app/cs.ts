@@ -10,6 +10,9 @@ export const cs = {
   copy: 'Kopírovat obrázek',
   copied: 'Obrázek byl zkopírován.',
   failCopy: 'Obrázek se nepodařilo zkopírovat.',
+  pasteNew: 'Vložit jako nový obrázek',
+  pasteNothing:
+    'Ve schránce není obrázek. Nejprve pořiďte snímek obrazovky nebo zkopírujte obrázek.',
   statusSaving: 'Ukládání…',
   statusUnsaved: 'Neuložené změny',
   statusSaved: 'Uloženo',

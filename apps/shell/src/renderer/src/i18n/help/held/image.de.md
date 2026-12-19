@@ -5,6 +5,7 @@ Der Bildeditor öffnet Fotos und Bilder in einem Tab. Bearbeiten Sie sie von Han
 ## Öffnen und ansehen
 
 - PNG-, JPEG-, WebP-, GIF- und BMP-Dateien öffnen Sie über den Öffnen-Dialog, über die zuletzt verwendeten Dateien oder indem Sie sie auf die Startseite oder einen offenen Bild-Tab ziehen. Ein Bild, das Sie auf ein anderes Dokument ziehen, kommt in dieses Dokument.
+- Machen Sie einen Screenshot oder kopieren Sie ein Bild und drücken Sie auf der Startseite oder in einem Bild-Tab Strg+V, um es als neues Bild zu öffnen. Den Dateinamen wählen Sie beim Speichern.
 - Unter Windows steht der Editor in der Liste „Öffnen mit“. Die Installation von GenOffice ändert Ihre Standard-App für Bilder nicht.
 - Die Pfeiltasten links und rechts zeigen das vorige und das nächste Bild im selben Ordner.
 - Bewegte Bilder werden nur angezeigt. Mit **Erstes Einzelbild bearbeiten** bearbeiten Sie das erste Einzelbild, das als neue Datei gespeichert wird.

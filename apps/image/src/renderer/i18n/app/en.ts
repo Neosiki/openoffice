@@ -10,6 +10,8 @@ export const en = {
   copy: 'Copy Image',
   copied: 'Image copied.',
   failCopy: 'The image could not be copied.',
+  pasteNew: 'Paste as New Image',
+  pasteNothing: 'There is no image on the clipboard. Take a screenshot or copy an image first.',
   statusSaving: 'Saving…',
   statusUnsaved: 'Unsaved changes',
   statusSaved: 'Saved',

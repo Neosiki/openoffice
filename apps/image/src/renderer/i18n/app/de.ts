@@ -10,6 +10,9 @@ export const de = {
   copy: 'Bild kopieren',
   copied: 'Bild kopiert.',
   failCopy: 'Das Bild konnte nicht kopiert werden.',
+  pasteNew: 'Als neues Bild einfügen',
+  pasteNothing:
+    'In der Zwischenablage ist kein Bild. Machen Sie zuerst einen Screenshot oder kopieren Sie ein Bild.',
   statusSaving: 'Wird gespeichert…',
   statusUnsaved: 'Nicht gespeicherte Änderungen',
   statusSaved: 'Gespeichert',

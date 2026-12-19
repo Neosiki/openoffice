@@ -5,6 +5,7 @@ De afbeeldingseditor opent foto's en afbeeldingen in een tabblad. Bewerk ze met 
 ## Openen en bekijken
 
 - PNG-, JPEG-, WebP-, GIF- en BMP-bestanden open je via het openvenster, via recente bestanden, of door ze op Start of op een open afbeeldingstabblad te slepen. Een afbeelding die je op een ander document sleept, komt in dat document.
+- Maak een schermafbeelding of kopieer een afbeelding en druk op Ctrl+V in het startscherm of een afbeeldingstab om die als nieuwe afbeelding te openen. De bestandsnaam kies je bij het opslaan.
 - In Windows staat de editor in de lijst "Openen met". GenOffice installeren verandert je standaardapp voor afbeeldingen niet.
 - Met de pijltoetsen links en rechts zie je de vorige en de volgende afbeelding in dezelfde map.
 - Bewegende afbeeldingen worden alleen getoond. Met **Eerste beeld bewerken** bewerk je het eerste beeld, dat als nieuw bestand wordt opgeslagen.

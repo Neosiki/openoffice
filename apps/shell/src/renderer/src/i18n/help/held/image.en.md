@@ -5,6 +5,7 @@ The image editor opens photos and pictures in a tab. Fix them by hand or tell th
 ## Open and look
 
 - PNG, JPEG, WebP, GIF and BMP files open from the open dialog, from recent files, and by dropping them on Home or on an open image tab. A picture dropped on another document goes into that document.
+- Take a screenshot or copy an image, then press Ctrl+V on the home screen or in an image tab to open it as a new image. You choose the file name when you save.
 - On Windows the editor is listed under "Open with". Installing GenOffice does not change your default picture app.
 - The left and right arrow keys show the previous and the next picture in the same folder.
 - Moving pictures are only shown. **Edit First Frame** lets you edit the first frame, which is saved as a new file.

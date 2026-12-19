@@ -10,6 +10,8 @@ export const ms = {
   copy: 'Salin Imej',
   copied: 'Imej disalin.',
   failCopy: 'Imej tidak dapat disalin.',
+  pasteNew: 'Tampal sebagai imej baharu',
+  pasteNothing: 'Tiada imej pada papan klip. Ambil tangkapan skrin atau salin imej dahulu.',
   statusSaving: 'Menyimpan…',
   statusUnsaved: 'Ada perubahan belum disimpan',
   statusSaved: 'Disimpan',

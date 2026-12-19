@@ -904,15 +904,21 @@ export class TabManager {
     return id
   }
 
-  /** Opens a picture; it always has its file (there is no new, blank one) */
-  openImageTab(openPath: string): string {
-    const view = createImageView(openPath)
+  /** Opens a picture: a file, or `pasted` from the clipboard, which has no file until it is saved */
+  openImageTab(openPath: string | null, pasted?: Uint8Array): string {
+    const view = openPath ? createImageView(openPath) : createImageView(undefined, pasted)
     const id = `t${this.nextId++}`
     this.shellWindow.contentView.addChildView(view)
     view.setVisible(false)
     this.trackHtmlFullScreen(view)
     this.trackPaneFocus(view)
-    this.tabs.push({ id, kind: 'image', view, title: basename(openPath), filePath: openPath })
+    this.tabs.push({
+      id,
+      kind: 'image',
+      view,
+      title: openPath ? basename(openPath) : this.untitled('image', 'Image'),
+      filePath: openPath ?? undefined,
+    })
     this.activateTab(id)
     return id
   }

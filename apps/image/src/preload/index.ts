@@ -19,6 +19,7 @@ const api: ImageApi = {
   onFileRenamed: (handler) => listen(IMAGE_CHANNELS.fileRenamed, handler),
   onMenuCommand: (handler) => listen(IMAGE_CHANNELS.menuCommand, handler),
   copyImage: (png) => ipcRenderer.invoke(IMAGE_CHANNELS.copyImage, png),
+  openClipboard: () => ipcRenderer.invoke(IMAGE_CHANNELS.openClipboard),
   confirmFlatten: () => ipcRenderer.invoke(IMAGE_CHANNELS.confirmFlatten),
   showInFolder: () => ipcRenderer.send(IMAGE_CHANNELS.showInFolder),
   writeRecoveryCopy: (png) => ipcRenderer.invoke(IMAGE_CHANNELS.recoveryCopy, png),

@@ -10,6 +10,9 @@ export const id = {
   copy: 'Salin Gambar',
   copied: 'Gambar disalin.',
   failCopy: 'Gambar tidak dapat disalin.',
+  pasteNew: 'Tempel sebagai gambar baru',
+  pasteNothing:
+    'Tidak ada gambar di papan klip. Ambil tangkapan layar atau salin gambar terlebih dahulu.',
   statusSaving: 'Menyimpan…',
   statusUnsaved: 'Ada perubahan belum disimpan',
   statusSaved: 'Tersimpan',

@@ -5,6 +5,7 @@ L'editor di immagini apre foto e immagini in una scheda. Ritoccale a mano o di' 
 ## Aprire e guardare
 
 - I file PNG, JPEG, WebP, GIF e BMP si aprono dalla finestra di apertura, dai file recenti o trascinandoli sulla Home o su una scheda immagine aperta. Un'immagine trascinata su un altro documento entra in quel documento.
+- Cattura una schermata o copia un’immagine, poi premi Ctrl+V nella schermata iniziale o in una scheda immagine per aprirla come nuova immagine. Il nome del file si sceglie al salvataggio.
 - Su Windows l'editor compare nell'elenco «Apri con». Installare GenOffice non cambia la tua app predefinita per le immagini.
 - Le frecce sinistra e destra mostrano l'immagine precedente e quella successiva della stessa cartella.
 - Le immagini animate vengono solo mostrate. **Modifica il primo fotogramma** permette di ritoccare il primo fotogramma, che viene salvato in un nuovo file.

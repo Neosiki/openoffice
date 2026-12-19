@@ -5,6 +5,7 @@ L'éditeur d'images ouvre les photos et les images dans un onglet. Retouchez-les
 ## Ouvrir et regarder
 
 - Les fichiers PNG, JPEG, WebP, GIF et BMP s'ouvrent depuis la boîte de dialogue d'ouverture, depuis les fichiers récents, ou en les déposant sur l'accueil ou sur un onglet d'image ouvert. Une image déposée sur un autre document entre dans ce document.
+- Faites une capture d’écran ou copiez une image, puis appuyez sur Ctrl+V dans l’accueil ou un onglet d’image pour l’ouvrir comme nouvelle image. Le nom du fichier se choisit à l’enregistrement.
 - Sous Windows, l'éditeur figure dans la liste « Ouvrir avec ». Installer GenOffice ne change pas votre application d'images par défaut.
 - Les flèches gauche et droite montrent l'image précédente et l'image suivante du même dossier.
 - Les images animées sont seulement affichées. **Modifier la première image** permet de retoucher la première image, enregistrée dans un nouveau fichier.

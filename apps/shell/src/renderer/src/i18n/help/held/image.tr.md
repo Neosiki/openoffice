@@ -5,6 +5,7 @@ Görüntü düzenleyici fotoğrafları ve resimleri bir sekmede açar. Elle düz
 ## Açma ve görme
 
 - PNG, JPEG, WebP, GIF ve BMP dosyaları açma penceresinden, son dosyalardan ya da Ana Sayfa'ya veya açık bir görüntü sekmesine bırakılarak açılır. Başka bir belgeye bırakılan resim o belgeye girer.
+- Ekran görüntüsü alın veya bir görüntü kopyalayın, sonra ana ekranda ya da bir görüntü sekmesinde Ctrl+V tuşlarına basın; yeni görüntü olarak açılır. Dosya adını kaydederken seçersiniz.
 - Windows'ta düzenleyici "Birlikte aç" listesinde yer alır. GenOffice'i kurmak varsayılan resim uygulamanızı değiştirmez.
 - Sol ve sağ ok tuşları aynı klasördeki önceki ve sonraki görüntüyü gösterir.
 - Hareketli görüntüler yalnızca gösterilir. **İlk Kareyi Düzenle** ilk kareyi düzeltmenizi sağlar; bu kare yeni bir dosyaya kaydedilir.

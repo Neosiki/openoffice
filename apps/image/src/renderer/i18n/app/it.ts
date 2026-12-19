@@ -10,6 +10,9 @@ export const it = {
   copy: 'Copia immagine',
   copied: 'Immagine copiata.',
   failCopy: 'Impossibile copiare l’immagine.',
+  pasteNew: 'Incolla come nuova immagine',
+  pasteNothing:
+    'Negli appunti non c’è un’immagine. Prima cattura una schermata o copia un’immagine.',
   statusSaving: 'Salvataggio…',
   statusUnsaved: 'Modifiche non salvate',
   statusSaved: 'Salvato',

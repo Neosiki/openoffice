@@ -5,6 +5,7 @@ Editor obrázků otevírá fotky a obrázky na kartě. Upravte je ručně, nebo 
 ## Otevření a prohlížení
 
 - Soubory PNG, JPEG, WebP, GIF a BMP otevřete z okna pro otevření, z posledních souborů nebo přetažením na domovskou obrazovku či na otevřenou kartu s obrázkem. Obrázek přetažený na jiný dokument se vloží do toho dokumentu.
+- Pořiďte snímek obrazovky nebo zkopírujte obrázek a na úvodní obrazovce nebo na kartě obrázku stiskněte Ctrl+V. Otevře se jako nový obrázek, název souboru zvolíte při uložení.
 - Ve Windows je editor v seznamu „Otevřít v programu“. Instalace GenOffice nezmění výchozí aplikaci pro obrázky.
 - Šipky vlevo a vpravo ukážou předchozí a další obrázek ve stejné složce.
 - Pohyblivé obrázky se jen zobrazují. **Upravit první snímek** umožní upravit první snímek, který se uloží jako nový soubor.

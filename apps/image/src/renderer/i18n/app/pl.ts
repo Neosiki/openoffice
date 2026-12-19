@@ -10,6 +10,8 @@ export const pl = {
   copy: 'Kopiuj obraz',
   copied: 'Skopiowano obraz.',
   failCopy: 'Nie udało się skopiować obrazu.',
+  pasteNew: 'Wklej jako nowy obraz',
+  pasteNothing: 'W schowku nie ma obrazu. Najpierw zrób zrzut ekranu lub skopiuj obraz.',
   statusSaving: 'Zapisywanie…',
   statusUnsaved: 'Niezapisane zmiany',
   statusSaved: 'Zapisano',

@@ -5,6 +5,7 @@ O editor de imagens abre fotos e imagens em uma aba. Retoque à mão ou diga à 
 ## Abrir e ver
 
 - Arquivos PNG, JPEG, WebP, GIF e BMP abrem pela caixa de diálogo de abrir, pelos arquivos recentes ou soltando-os no Início ou em uma aba de imagem aberta. Uma imagem solta sobre outro documento entra nesse documento.
+- Faça uma captura de tela ou copie uma imagem e pressione Ctrl+V na tela inicial ou em uma guia de imagem para abri-la como nova imagem. O nome do arquivo é escolhido ao salvar.
 - No Windows, o editor aparece na lista "Abrir com". Instalar o GenOffice não muda o seu aplicativo de imagens padrão.
 - As setas para a esquerda e para a direita mostram a imagem anterior e a próxima da mesma pasta.
 - Imagens animadas são apenas exibidas. **Editar o primeiro quadro** permite retocar o primeiro quadro, que é salvo em um novo arquivo.

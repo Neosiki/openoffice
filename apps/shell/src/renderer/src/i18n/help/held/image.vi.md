@@ -5,6 +5,7 @@ Trình chỉnh sửa hình ảnh mở ảnh trong một thẻ. Hãy tự chỉnh
 ## Mở và xem
 
 - Tệp PNG, JPEG, WebP, GIF và BMP mở được từ hộp thoại mở tệp, từ tệp gần đây, hoặc bằng cách thả vào Trang chủ hay một thẻ hình ảnh đang mở. Ảnh thả lên tài liệu khác sẽ vào tài liệu đó.
+- Chụp màn hình hoặc sao chép một ảnh rồi nhấn Ctrl+V ở màn hình chính hoặc trong thẻ ảnh để mở thành ảnh mới. Bạn chọn tên tệp khi lưu.
 - Trên Windows, trình chỉnh sửa có trong danh sách "Mở bằng". Cài GenOffice không đổi ứng dụng xem ảnh mặc định của bạn.
 - Phím mũi tên trái và phải hiện ảnh trước và ảnh sau trong cùng thư mục.
 - Ảnh động chỉ để xem. **Sửa khung hình đầu tiên** cho phép chỉnh khung hình đầu tiên và lưu thành tệp mới.

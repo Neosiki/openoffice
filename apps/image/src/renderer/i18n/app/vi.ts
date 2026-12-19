@@ -10,6 +10,8 @@ export const vi = {
   copy: 'Sao chép hình ảnh',
   copied: 'Đã sao chép hình ảnh.',
   failCopy: 'Không thể sao chép hình ảnh.',
+  pasteNew: 'Dán thành ảnh mới',
+  pasteNothing: 'Không có ảnh trong bộ nhớ tạm. Hãy chụp màn hình hoặc sao chép một ảnh trước.',
   statusSaving: 'Đang lưu…',
   statusUnsaved: 'Có thay đổi chưa lưu',
   statusSaved: 'Đã lưu',

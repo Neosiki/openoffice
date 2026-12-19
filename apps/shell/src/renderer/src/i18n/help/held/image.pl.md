@@ -5,6 +5,7 @@ Edytor obrazów otwiera zdjęcia i obrazy na karcie. Popraw je ręcznie albo nap
 ## Otwieranie i oglądanie
 
 - Pliki PNG, JPEG, WebP, GIF i BMP otworzysz z okna otwierania, z ostatnich plików albo upuszczając je na ekran główny lub na otwartą kartę z obrazem. Obraz upuszczony na inny dokument trafia do tego dokumentu.
+- Zrób zrzut ekranu lub skopiuj obraz, a potem naciśnij Ctrl+V na ekranie głównym albo w karcie obrazu, aby otworzyć go jako nowy. Nazwę pliku wybierasz przy zapisie.
 - W systemie Windows edytor jest na liście „Otwórz za pomocą”. Instalacja GenOffice nie zmienia domyślnej aplikacji do obrazów.
 - Strzałki w lewo i w prawo pokazują poprzedni i następny obraz z tego samego folderu.
 - Ruchome obrazy są tylko wyświetlane. **Edytuj pierwszą klatkę** pozwala poprawić pierwszą klatkę, którą zapisuje się jako nowy plik.

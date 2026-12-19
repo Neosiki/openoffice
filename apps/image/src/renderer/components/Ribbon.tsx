@@ -42,6 +42,7 @@ export function Ribbon({
   onUndo,
   onRedo,
   onCopy,
+  onPaste,
   onAskPrint,
   onPrintNow,
   onNotice,
@@ -61,6 +62,8 @@ export function Ribbon({
   onUndo(): void
   onRedo(): void
   onCopy(): void
+  /** the picture on the clipboard, in a tab of its own */
+  onPaste(): void
   /** opens the print dialog, on the destination picked in the button's menu */
   onAskPrint(destination?: string): void
   /** straight to the printer, without the dialog */
@@ -91,6 +94,7 @@ export function Ribbon({
           onNoPrinter={onNotice}
         />
         {quick('copy', t('copy'), 'Ctrl+C', ready, onCopy)}
+        {quick('paste', t('pasteNew'), 'Ctrl+V', true, onPaste)}
         <span className="im-save-status" aria-live="polite">
           {status}
         </span>

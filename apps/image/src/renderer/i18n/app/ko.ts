@@ -10,6 +10,8 @@ export const ko = {
   copy: '이미지 복사',
   copied: '이미지를 복사했습니다.',
   failCopy: '이미지를 복사하지 못했습니다.',
+  pasteNew: '붙여넣어 새 이미지로 열기',
+  pasteNothing: '클립보드에 이미지가 없습니다. 먼저 화면을 캡처하거나 이미지를 복사하세요.',
   statusSaving: '저장 중…',
   statusUnsaved: '저장하지 않은 변경 있음',
   statusSaved: '저장됨',
