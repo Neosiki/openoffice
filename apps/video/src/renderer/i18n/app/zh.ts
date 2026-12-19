@@ -21,4 +21,9 @@ export const zh = {
   speechGetFailed: '无法下载语音模型。请检查网络连接后重试。',
   speechFailed: '无法听写语音。请重试。',
   speechStopped: '已停止听写。',
+  speechRemove: '删除语音模型…',
+  speechRemoveAsk:
+    '要删除语音模型（{size} MB）吗？已生成的字幕会保留。下次根据语音生成字幕时会重新下载。',
+  speechRemoveYes: '删除',
+  speechNone: '尚未下载语音模型。',
 }

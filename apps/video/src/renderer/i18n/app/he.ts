@@ -24,4 +24,9 @@ export const he = {
   speechGetFailed: 'לא ניתן להוריד את מודל הדיבור. יש לבדוק את החיבור לאינטרנט ולנסות שוב.',
   speechFailed: 'לא ניתן לכתוב את הדיבור. יש לנסות שוב.',
   speechStopped: 'כתיבת הדיבור הופסקה.',
+  speechRemove: 'מחיקת מודל הדיבור…',
+  speechRemoveAsk:
+    'למחוק את מודל הדיבור ({size} מ״ב)? כתוביות שכבר נוצרו יישארו. הוא יורד שוב בפעם הבאה שייווצרו כתוביות מהדיבור.',
+  speechRemoveYes: 'מחיקה',
+  speechNone: 'לא הורד מודל דיבור.',
 } satisfies Record<keyof typeof zh, string>

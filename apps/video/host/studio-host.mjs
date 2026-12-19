@@ -100,6 +100,7 @@ const handlers = {
   readFilm: (args) => editor.read(args),
   applyFilm: (args) => editor.apply(args),
   undoFilm: (args) => editor.undo(args),
+  backgroundOf: (args) => editor.backgroundOf(args),
   captionSpeech: (args) => speech.make(args),
   stopCaptionSpeech: (args) => speech.stop(args),
   cancelExport: (args) => exporter.cancel(args),

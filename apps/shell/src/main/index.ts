@@ -472,6 +472,7 @@ import {
   videoRefusedRequests,
 } from '../../../video/src/main/video-main'
 import { tv } from '../../../video/src/main/i18n-main'
+import { askToRemoveModel, canHearSpeech } from '../../../video/src/main/speech'
 import {
   diagramApplyOps,
   diagramReadPage,
@@ -10374,6 +10375,10 @@ async function openVideoProject(): Promise<void> {
   if (!picked.canceled && picked.filePaths[0]) tabManager?.openVideoTab(picked.filePaths[0])
 }
 
+async function removeSpeechModel(): Promise<void> {
+  if (shellWindow) await askToRemoveModel(shellWindow)
+}
+
 function exportActiveVideo(): void {
   const tab = tabManager?.activeVideoTab()
   if (tab) requestVideoExport(tab.webContents)
@@ -10389,6 +10394,9 @@ function buildVideoMenu(): void {
       submenu: [
         ...videoPreviewMenuItems(),
         { label: tv('menuExport'), click: () => exportActiveVideo() },
+        ...(canHearSpeech()
+          ? [{ label: tv('speechRemove'), click: () => void removeSpeechModel() }]
+          : []),
         { type: 'separator' },
         {
           label: tm('backToHome'),

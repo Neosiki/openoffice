@@ -25,4 +25,9 @@ export const it = {
     'Impossibile scaricare il modello vocale. Controlla la connessione a Internet e riprova.',
   speechFailed: 'Impossibile trascrivere il parlato. Riprova.',
   speechStopped: 'Trascrizione interrotta.',
+  speechRemove: 'Elimina modello vocale…',
+  speechRemoveAsk:
+    'Eliminare il modello vocale ({size} MB)? I sottotitoli già creati restano. Verrà scaricato di nuovo la prossima volta che crei sottotitoli dal parlato.',
+  speechRemoveYes: 'Elimina',
+  speechNone: 'Nessun modello vocale scaricato.',
 } satisfies Record<keyof typeof zh, string>

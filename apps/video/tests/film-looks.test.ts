@@ -10,6 +10,12 @@ import { applyFilmOps, filmTable } from '../host/film-ops.mjs'
 // @ts-expect-error plain JavaScript of the server process, without types
 import { FILTERS, SAMPLE, TRANSITIONS, libraryEntries, transitionId } from '../host/library.mjs'
 // @ts-expect-error plain JavaScript of the build, without types
+import { titleEntries } from '../host/titles.mjs'
+// @ts-expect-error plain JavaScript of the build, without types
+import { edgeColor } from '../host/background-color.mjs'
+// @ts-expect-error plain JavaScript of the server process, without types
+import { ownWords } from '../host/own-words.mjs'
+// @ts-expect-error plain JavaScript of the build, without types
 import { withOwnLibrary } from '../../../vendor/video-kit/bundle.mjs'
 import { VIDEO_TOOLS } from '../src/renderer/ai/video-skill'
 
@@ -96,7 +102,9 @@ describe('the library of the kit', () => {
     const text = { id: 'text/text', cat: 'text' }
     const index = withOwnLibrary({ version: 1, groups: { text: [] }, items: [text] })
     expect(index.items[0]).toEqual(text)
-    expect(index.items).toHaveLength(1 + TRANSITIONS.length + FILTERS.length)
+    expect(index.items).toHaveLength(
+      1 + titleEntries().length + TRANSITIONS.length + FILTERS.length,
+    )
     expect(Object.keys(index.groups)).toEqual(['text', 'transition', 'filter'])
     expect(() => withOwnLibrary(index)).toThrow(/of its own/)
   })
@@ -190,5 +198,64 @@ describe.runIf(existsSync(join(KIT, 'edit-model.mjs')))('on the kit', async () =
     expect(run(film(), { op: 'transition', clip: 'a', name: 'circle' }).ok).toBe(false)
     expect(run(film(), { op: 'transition', clip: 'b', name: 'star' }).ok).toBe(false)
     expect(run(film(), { op: 'filter', name: 'film', strength: 2 }).ok).toBe(false)
+  })
+})
+
+describe('a background of one color', () => {
+  /** a 64 x 36 picture: `edge` at its border, a person in the middle and below */
+  const picture = (edge: (x: number, y: number) => number[]) => {
+    const pixels = new Uint8Array(64 * 36 * 3)
+    for (let y = 0; y < 36; y++) {
+      for (let x = 0; x < 64; x++) {
+        const person = (Math.abs(x - 32) < 14 && y > 5) || y > 25
+        pixels.set(person ? [200, 150, 120] : edge(x, y), (y * 64 + x) * 3)
+      }
+    }
+    return pixels
+  }
+  it('is read from the edge, also where the cloth is darker toward a corner', () => {
+    const cloth = picture((x) =>
+      [30, 185, 60].map((v) => Math.round(v * (1 - Math.abs(x - 32) / 90))),
+    )
+    expect(edgeColor(cloth)).toMatch(/^#[12].[89a-b].[234].$/)
+  })
+  it('is not there in a picture of many colors', () => {
+    const colors = [
+      [200, 40, 40],
+      [40, 60, 200],
+      [220, 200, 40],
+      [30, 160, 60],
+      [128, 128, 128],
+      [160, 40, 180],
+    ]
+    expect(edgeColor(picture((x, y) => colors[(x * 7 + y * 3) % 6]!))).toBeNull()
+  })
+  it('has the same words in every language of the page', () => {
+    const keys = Object.keys(ownWords('en')).sort()
+    for (const lang of ['ko', 'ja', 'zh-CN', 'es'])
+      expect(Object.keys(ownWords(lang)).sort()).toEqual(keys)
+  })
+  it.skipIf(!existsSync(KIT))('is taken out by the AI, changed, and brought back', async () => {
+    const from = (path: string) => import(pathToFileURL(join(KIT, path)).href)
+    const core = await from('node_modules/openfilm/plugins/film/lib/film-core.mjs')
+    const kit = { ...core, plan: await from('edit-model.mjs') }
+    const f = {
+      value: {
+        tracks: [
+          { clips: [{ id: 'a', src: 'assets/a.mp4', time: [0, 4], style: 'opacity: 0.9' }] },
+        ],
+      },
+      cues: null,
+      media: new Map([['assets/a.mp4', { kind: 'video', duration: 4 }]]),
+      fps: 30,
+    }
+    const run = (op: object) => applyFilmOps(f, [{ op: 'remove_color', clips: ['a'], ...op }], kit)
+    expect(run({ color: '#17942e' }).ok).toBe(true)
+    expect(filmTable(f, kit)).toContain('color #17942e taken out')
+    expect(run({ strength: 0.5 }).ok).toBe(true)
+    expect(f.value.tracks[0]!.clips[0]!.style).toMatch(/color: #17942e.*tolerance: 0\.5/)
+    expect(run({ color: 'green' }).results[0].text).toMatch(/like #00ff00/)
+    expect(run({ color: 'none' }).ok).toBe(true)
+    expect(f.value.tracks[0]!.clips[0]!.style).toBe('opacity: 0.9')
   })
 })

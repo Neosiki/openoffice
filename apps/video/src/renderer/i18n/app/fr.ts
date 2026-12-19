@@ -26,4 +26,9 @@ export const fr = {
     'Impossible de télécharger le modèle vocal. Vérifiez la connexion Internet et réessayez.',
   speechFailed: 'Impossible de transcrire la voix. Réessayez.',
   speechStopped: 'Transcription arrêtée.',
+  speechRemove: 'Supprimer le modèle vocal…',
+  speechRemoveAsk:
+    'Supprimer le modèle vocal ({size} Mo) ? Les sous-titres déjà créés sont conservés. Il sera téléchargé à nouveau la prochaine fois que vous créerez des sous-titres à partir de la voix.',
+  speechRemoveYes: 'Supprimer',
+  speechNone: 'Aucun modèle vocal n’a été téléchargé.',
 } satisfies Record<keyof typeof zh, string>

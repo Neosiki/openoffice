@@ -17,9 +17,19 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { ownWords } from './own-words.mjs'
 
 /** The kit's languages by the app's; any other app language reads English. */
 const LANGUAGES = { ko: 'ko', en: 'en', ja: 'ja', es: 'es', zh: 'zh-CN', 'zh-TW': 'zh-CN' }
+
+/** What a title says until the person writes in it, by the kit's languages. */
+const FIRST_WORDS = {
+  ko: '제목을 입력하세요',
+  en: 'Type a title',
+  ja: 'タイトルを入力',
+  es: 'Escribe un título',
+  'zh-CN': '输入标题',
+}
 
 /**
  * The library's tabs that have nothing to show here, by their place in the row
@@ -33,14 +43,14 @@ const EMPTY_LIBRARY_TABS = [3, 4, 5, 7, 9]
 
 /**
  * Buttons that could only fail here. The recorder's tab also holds voices of
- * paid services and the copying of a voice by one; cutting a person out and
- * smoothing a face need models, and a cover a browser, that the app does not
- * carry.
+ * paid services and the copying of a voice by one; smoothing a face
+ * needs a model, and a cover a browser, that the app does not carry.
  */
 const NOT_WORKING = [
   '[data-studio-library]:has([data-voice-mine]) [data-drawer-rail]',
   '[data-voice-mine] > :nth-child(n + 3)',
-  '[data-section="cutout"]',
+  // what the effects of a clip say of their models and their speed
+  '[data-section="vision-status"]',
   '[data-section="beauty"]',
   '[data-cover-tile]',
   // putting captions in another language asks a service: the AI panel can do it
@@ -100,6 +110,30 @@ export function knowOwnEdits(page, kept) {
   page.ieumOwnEdit = (film) => making > 0 || films.includes(JSON.stringify(film))
 }
 
+/**
+ * Asks the app for the color of a clip's plain background: a question to the
+ * frame's parent (`App.tsx`) and its answer. Null when there is no plain one,
+ * or no answer soon. Runs in the page: nothing outside of the function is there.
+ */
+export function askBackground(page, patience) {
+  let asked = 0
+  page.ieumBackground = (clip) =>
+    new Promise((answer) => {
+      const id = ++asked
+      const hear = (event) => {
+        if (event.source !== page.parent || event.data?.ieumBackground?.id !== id) return
+        done(event.data.ieumBackground.color ?? null)
+      }
+      const done = (color) => {
+        page.removeEventListener('message', hear)
+        answer(color)
+      }
+      page.addEventListener('message', hear)
+      page.setTimeout(() => done(null), patience)
+      page.parent.postMessage({ ieumBackground: { id, clip } }, '*')
+    })
+}
+
 const escaped = (value) => JSON.stringify(String(value)).replaceAll('<', '\\u003c')
 
 /** What the kit calls a track of captions, in the language of its page. */
@@ -111,6 +145,8 @@ export function captionsName(kit, language) {
 /** Runs in the page before anything else does. */
 const beforeStart = ({ language, theme, canHear }) => `<script>
 window.ieumNoSpeech = ${!canHear}
+window.ieumWords = ${JSON.stringify(ownWords(LANGUAGES[language] ?? 'en')).replaceAll('<', '\\u003c')}
+window.ieumFirstWords = ${escaped(FIRST_WORDS[LANGUAGES[language] ?? 'en'])}
 try {
   localStorage.setItem('openfilm.language', ${escaped(LANGUAGES[language] ?? 'en')})
   localStorage.setItem('openfilm.theme', ${escaped(theme)})
@@ -129,6 +165,7 @@ addEventListener('keydown', (event) => {
   if (window !== parent && plain && event.code === 'KeyM') exportByApp(event)
 }, true)
 if (window !== parent) (${knowOwnEdits})(window, ${OWN_FILMS})
+;(${askBackground})(window, 6000)
 </script>
 <style>${HIDDEN.join(',')} { display: none !important; }</style>`
 

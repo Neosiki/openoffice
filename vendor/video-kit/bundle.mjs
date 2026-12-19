@@ -37,7 +37,9 @@ import {
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
+import { KEY_START } from '../../apps/video/host/film-looks.mjs'
 import { libraryEntries } from '../../apps/video/host/library.mjs'
+import { KIT_FONT, TITLE_FONT, TITLE_FONTS, titleFaces } from '../../apps/video/host/titles.mjs'
 import { globToRegExp, isSafeEntryName } from '../drawio/bundle.mjs'
 import * as korean from './korean-captions.mjs'
 
@@ -46,7 +48,11 @@ const ROOT = join(VENDOR_DIR, '..', '..')
 const CACHE_DIR = join(VENDOR_DIR, '.cache')
 export const KIT_OUT = join(ROOT, 'apps', 'video', 'out', 'kit')
 /** the app's part of the library: what it lists, and its pictures */
-const LIBRARY_LIST = join(ROOT, 'apps', 'video', 'host', 'library.mjs')
+const LIBRARY_LISTS = ['library.mjs', 'titles.mjs', 'film-looks.mjs'].map((file) =>
+  join(ROOT, 'apps', 'video', 'host', file),
+)
+/** the app's own typeface, which a title starts in */
+const UI_FONT = join(ROOT, 'packages', 'ui', 'ui-fonts')
 const LIBRARY_FILES = join(ROOT, 'apps', 'video', 'library')
 
 export const loadConfig = () => JSON.parse(readFileSync(join(VENDOR_DIR, 'kit.json'), 'utf8'))
@@ -132,6 +138,13 @@ export function withOwnLibrary(index, own = libraryEntries()) {
   return { ...index, groups, items: [...index.items, ...own.items] }
 }
 
+const TITLE_PAGE = 'library/text/text/files/text.html'
+/** the kit's file that loads its models, and what the app puts in its place */
+const NO_MODELS = {
+  path: 'plugins/film/lib/vision-analyzer.mjs',
+  ours: join(VENDOR_DIR, 'no-models.mjs'),
+}
+const literally = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const PAGE = /^studio\/ui\/dist\/.*\.js$/
 const HANGUL = '/\\p{Script=Hangul}/u'
 
@@ -179,6 +192,78 @@ export const CHANGES = [
     name: 'no sharing of the film',
     find: /\?(?=[\w$]+\.jsx\("button",\{type:"button",disabled:[^{}]*,onClick:\(\)=>\{[\w$]+\(\),[\w$]+\([\w$]+\.projectId\)\},className:"[^"]*",children:[\w$]+\("assetDrawer\.shareFilm"\)\}\))/g,
     put: () => '&&!1?',
+  },
+  {
+    // A title's typefaces hold no Korean: the app's (apps/video/host/titles.mjs)
+    // are beside them, and a title is in the first of them until one is picked.
+    name: 'the typefaces of a title',
+    where: TITLE_PAGE,
+    find: /(?=@font-face \{ font-family: 'Smiley Sans')/g,
+    put: () => `${titleFaces()}\n`,
+  },
+  {
+    name: 'the typeface a title starts in',
+    where: TITLE_PAGE,
+    find: new RegExp(`(--font: )${literally(KIT_FONT)}`, 'g'),
+    put: (_all, what) => `${what}${TITLE_FONT}`,
+  },
+  {
+    // the words alone moved: a band or a label stood there empty till they came
+    name: "a title's motions, on its box too",
+    where: TITLE_PAGE,
+    find: /(border-radius: var\(--box-radius\);\n)(\}\n\.t \{[^}]*?)( {2}animation:\n[^}]*?forwards;\n)/g,
+    put: (_all, box, words, motions) => `${box}${motions}${words}`,
+  },
+  {
+    // what the page reads where a title has set nothing
+    name: 'the same typeface in the panel',
+    find: new RegExp(`("--font":")${literally(KIT_FONT)}`, 'g'),
+    put: (_all, what) => `${what}${TITLE_FONT}`,
+  },
+  {
+    // the cards show a look in the title's own typefaces
+    name: 'the typefaces on the cards',
+    find: /=\[(?=\["Smiley Sans","SmileySans\.woff2","woff2"\])/g,
+    put: () =>
+      `=[${TITLE_FONTS.map((f) => `${JSON.stringify([f.family, f.file, 'woff2'])},`).join('')}`,
+  },
+  {
+    // the kit lists only looks fetched from its community; the app's come with it
+    name: 'the looks of a title in the library',
+    find: /=>([\w$]+)\.by&&\((?=[\w$]+\.includes\(\1\.id\)\|\|)/g,
+    put: (_all, group) => `=>(!${group}.by||`,
+  },
+  {
+    name: 'no taking those out of it',
+    find: /(kind:"pack",name:([\w$]+)\.name,)(?=group:`)/g,
+    put: (_all, what, group) => `${what}official:!${group}.by,`,
+  },
+  {
+    name: 'the first words of a title',
+    find: /\{return [\w$]+\(`\$\{[\w$]+\}\/\$\{[\w$]+\}`\)\?\.name\.en\?\?"Default text"\}/g,
+    put: (kit) => `{return window.ieumFirstWords??${kit.slice('{return '.length)}`,
+  },
+  {
+    // the app's words for some of the kit's (apps/video/host/own-words.mjs)
+    name: "the app's own words",
+    find: /(function [\w$]+\(([\w$]+),([\w$]+)\)\{const ([\w$]+)=)(?=[\w$]+\(\2,\3\);return typeof \4=="string"\?\4:null\})/g,
+    put: (_all, start, _words, key) => `${start}window.ieumWords?.[${key}]??`,
+  },
+  {
+    // Of the ways to take a background out, the one by its color needs no model.
+    name: 'a background taken out by its color',
+    // Its switch starts with the color the picture's edge has (editor-page.mjs asks the app).
+    find: /(clipId:([\w$]+)\}\)(?:(?!clipId:)[\s\S]){0,9000}?)\(\)=>([\w$]+)\.commit\(\(\)=>\(\{\[([\w$]+)\.cutout\]:([\w$]+)\.cutout\?null:"1"\}\)\)/g,
+    put: (_all, before, clip, look, vars, now) => {
+      const { tolerance, spill, trim } = KEY_START
+      const on = `[${vars}.cutout]:"1",[${vars}.mode]:"3",[${vars}.keyTolerance]:"${tolerance}",[${vars}.despill]:"${spill}",[${vars}.shrink]:"${trim}"`
+      return `${before}()=>${now}.cutout?${look}.commit(()=>({[${vars}.cutout]:null,[${vars}.mode]:null})):window.ieumBackground(${clip}).then(color=>${look}.commit(()=>({${on},...color?{"--of-cutout-color":color}:{}})))`
+    },
+  },
+  {
+    name: 'no choice of the other ways',
+    find: /[\w$]+\.jsx\([\w$]+,\{label:[\w$]+\("plugin\.cut\.videoEffects\.mode"\),value:[^{}]*?options:\[1,4,2,0,3\]\.map\([\w$]+=>\(\{[^{}]*\{[\w$]+\}[^{}]*\}\)\),onCommit:[\w$]+=>[\w$]+\.commit\(\(\)=>\(\{[^{}]*\}\)\)\}\),/g,
+    put: () => '',
   },
   {
     // An export draws captions whose words are timed frame by frame, as one
@@ -241,6 +326,7 @@ export { mainTrackOf } from './plugins/film/src/lib/timeline-edit.ts'
 export { gradeFilter, gradeOf, withGrade } from './plugins/film/src/lib/grade.ts'
 export { declared, withDeclarations } from './plugins/film/src/lib/clip-look.ts'
 export { clipFilter, filterWrite } from './plugins/cut/src/lib/clip-color.ts'
+export { LOOK_VARS, MOTION_VARS, currentOf, textVars, textWords, withLook, withMotion, withVars, withWords } from './plugins/film/src/lib/text-look.ts'
 `
 const FILM_PAGE = `
 export { declared, withDeclarations } from './clip-look.ts'
@@ -319,7 +405,9 @@ export async function prepareKit({ outDir = KIT_OUT, log = console.log } = {}) {
   for (const file of [
     fileURLToPath(import.meta.url),
     join(VENDOR_DIR, 'korean-captions.mjs'),
-    LIBRARY_LIST,
+    NO_MODELS.ours,
+    ...LIBRARY_LISTS,
+    join(UI_FONT, TITLE_FONTS[0].file),
     ...filesIn(LIBRARY_FILES),
   ]) {
     hash.update(file).update(readFileSync(file))
@@ -342,6 +430,7 @@ export async function prepareKit({ outDir = KIT_OUT, log = console.log } = {}) {
       const text = bytes.toString('utf8')
       out = Buffer.from(withChanges(path, shown ? withProductName(text, name) : text, changes))
     }
+    if (path === NO_MODELS.path) out = readFileSync(NO_MODELS.ours)
     const file = join(modules, config.name, ...path.split('/'))
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, out)
@@ -367,6 +456,9 @@ export async function prepareKit({ outDir = KIT_OUT, log = console.log } = {}) {
   const index = join(kitDir, 'library', 'index.json')
   writeFileSync(index, JSON.stringify(withOwnLibrary(JSON.parse(readFileSync(index, 'utf8')))))
   cpSync(LIBRARY_FILES, join(kitDir, 'library'), { recursive: true })
+  for (const file of [TITLE_FONTS[0].file, 'Pretendard-OFL.txt']) {
+    cpSync(join(UI_FONT, file), join(kitDir, dirname(TITLE_PAGE), 'fonts', file))
+  }
   await bundleEditModel(kitDir, join(outDir, 'edit-model.mjs'))
   writeFileSync(stampFile, stamp)
   log(`video kit ${config.version}: ${files} files, ${Math.round(size / 1e6)} MB`)

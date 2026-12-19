@@ -25,4 +25,9 @@ export const tr = {
     'Konuşma modeli indirilemedi. İnternet bağlantısını kontrol edip yeniden deneyin.',
   speechFailed: 'Konuşma yazıya dökülemedi. Yeniden deneyin.',
   speechStopped: 'Yazıya dökme durduruldu.',
+  speechRemove: 'Konuşma Modelini Sil…',
+  speechRemoveAsk:
+    'Konuşma modeli ({size} MB) silinsin mi? Yapılmış altyazılar olduğu gibi kalır. Konuşmadan yeniden altyazı yaptığınızda tekrar indirilir.',
+  speechRemoveYes: 'Sil',
+  speechNone: 'İndirilmiş bir konuşma modeli yok.',
 } satisfies Record<keyof typeof zh, string>

@@ -25,4 +25,9 @@ export const ja = {
     '音声認識モデルをダウンロードできませんでした。インターネット接続を確認して、もう一度お試しください。',
   speechFailed: '音声を書き起こせませんでした。もう一度お試しください。',
   speechStopped: '書き起こしを中止しました。',
+  speechRemove: '音声認識モデルを削除…',
+  speechRemoveAsk:
+    '音声認識モデル（{size} MB）を削除しますか？作成済みの字幕はそのまま残ります。次に音声から字幕を作るときに、もう一度ダウンロードします。',
+  speechRemoveYes: '削除',
+  speechNone: 'ダウンロード済みの音声認識モデルはありません。',
 } satisfies Record<keyof typeof zh, string>

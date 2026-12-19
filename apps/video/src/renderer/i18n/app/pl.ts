@@ -25,4 +25,9 @@ export const pl = {
     'Nie udało się pobrać modelu mowy. Sprawdź połączenie z internetem i spróbuj ponownie.',
   speechFailed: 'Nie udało się spisać mowy. Spróbuj ponownie.',
   speechStopped: 'Zatrzymano spisywanie mowy.',
+  speechRemove: 'Usuń model mowy…',
+  speechRemoveAsk:
+    'Usunąć model mowy ({size} MB)? Utworzone już napisy pozostaną. Model zostanie pobrany ponownie przy następnym tworzeniu napisów z mowy.',
+  speechRemoveYes: 'Usuń',
+  speechNone: 'Nie pobrano modelu mowy.',
 } satisfies Record<keyof typeof zh, string>

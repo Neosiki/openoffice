@@ -25,4 +25,9 @@ export const en = {
     'The speech model could not be downloaded. Check the internet connection and try again.',
   speechFailed: 'The speech could not be written down. Try again.',
   speechStopped: 'Stopped writing down the speech.',
+  speechRemove: 'Delete Speech Model…',
+  speechRemoveAsk:
+    'Delete the speech model ({size} MB)? Captions you have made stay as they are. It is downloaded again the next time you make captions from speech.',
+  speechRemoveYes: 'Delete',
+  speechNone: 'No speech model has been downloaded.',
 } satisfies Record<keyof typeof zh, string>
