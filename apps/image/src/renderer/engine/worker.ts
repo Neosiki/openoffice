@@ -4,6 +4,7 @@ import {
   ImageSession,
   initImageEngine,
   type ImageCommand,
+  type ImageFile,
   type Pixels,
 } from '@genoffice/image-engine'
 import type { Drawn, EngineCalls, EngineReply, EngineRequest, PictureState } from './protocol'
@@ -89,7 +90,11 @@ const calls: { [K in keyof EngineCalls]: Async<EngineCalls[K]> } = {
     for (let i = 3; i < data.length; i += 4) if (data[i] !== 255) return false
     return true
   },
-  encode: (format, quality, keepMetadata) => current().encode(format, { quality, keepMetadata }),
+  encode({ format, quality, maxBytes, keepMetadata }) {
+    if (maxBytes !== null) return current().encodeWithin(format, maxBytes, keepMetadata)
+    const { width, height } = current().info()
+    return { bytes: current().encode(format, { quality, keepMetadata }), width, height }
+  },
   faces: () => current().faces(),
   scan: (bytes, thumbSide) =>
     withFile(bytes, async (file) => {
@@ -112,7 +117,8 @@ const calls: { [K in keyof EngineCalls]: Async<EngineCalls[K]> } = {
 function transfersOf(value: unknown): Transferable[] {
   if (value instanceof ImageBitmap) return [value]
   if (value instanceof Uint8Array) return [value.buffer as ArrayBuffer]
-  const frame = (value as Partial<PictureState> | null)?.frame
+  const { frame, bytes } = (value ?? {}) as Partial<PictureState & ImageFile>
+  if (bytes) return [bytes.buffer as ArrayBuffer]
   return frame ? [frame] : []
 }
 

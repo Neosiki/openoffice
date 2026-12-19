@@ -34,6 +34,7 @@ Trình chỉnh sửa hình ảnh mở ảnh trong một thẻ. Hãy tự chỉnh
 - Không có gì tự lưu: tệp gốc chỉ thay đổi khi bạn lưu. Sau khi ứng dụng đóng đột ngột, bạn có thể khôi phục các chỉnh sửa chưa lưu.
 - Ảnh được lưu thành PNG, JPEG hoặc WebP. Tệp GIF và BMP được lưu thành tệp mới ở một trong các định dạng này.
 - **Lưu thành** có tùy chọn **Lưu không kèm thông tin ảnh**, bỏ đi nơi chụp, ngày chụp và thông tin máy ảnh.
+- **Giới hạn dung lượng tệp** trong cùng cửa sổ giữ tệp dưới mức bạn nhập, chẳng hạn 500 KB. JPEG giảm chất lượng một chút trước, nếu chưa đủ thì hình ảnh được thu nhỏ. Dung lượng tệp và kích thước hình ảnh hiện ra trước khi lưu.
 - Trong tệp đã lưu, chữ, hình và phần làm mờ là một phần của ảnh và không gỡ ra được nữa.
 - In (Ctrl+P) đặt ảnh lên một tờ A4 theo hướng của ảnh. Ảnh nhỏ không bị phóng to. Áp phích, nhiều trang trên một tờ và lưu thành PDF được mô tả trong [Thao tác với tệp](help://file-ops).
 

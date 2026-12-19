@@ -8,6 +8,7 @@ use crate::codec::{self, Format, Source};
 use crate::command::{self, Command, Context, Resources};
 use crate::document::{Document, LayerInfo};
 use crate::error::{ErrorCode, ImageError, Result};
+use crate::fit::{self, Fitted};
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -299,6 +300,17 @@ impl Session {
     pub fn encode(&self, format: Format, quality: u8, keep_metadata: bool) -> Result<Vec<u8>> {
         let picture = self.composite()?;
         codec::encode(&picture, format, quality, &self.source, keep_metadata)
+    }
+
+    /// A file of at most `max_bytes`, smaller in width and height where quality alone is not enough.
+    pub fn encode_within(
+        &self,
+        format: Format,
+        max_bytes: usize,
+        keep_metadata: bool,
+    ) -> Result<Fitted> {
+        let picture = self.composite()?;
+        fit::encode_within(&picture, format, max_bytes, &self.source, keep_metadata)
     }
 
     pub fn info(&self) -> SessionInfo<'_> {

@@ -82,6 +82,12 @@ export const ko = {
   formatJpeg: 'JPEG (작은 파일)',
   formatWebp: 'WebP (투명 유지)',
   quality: '품질',
+  fitSize: '용량 맞추기',
+  fitHint: '이 용량을 넘지 않게 품질을 낮추고, 그래도 넘으면 이미지 크기를 줄입니다.',
+  fitHintLossless: '이 용량을 넘으면 이미지 크기를 줄입니다. JPEG을 고르면 덜 줄어듭니다.',
+  fitLimit: '최대 용량',
+  failFit: '이 용량까지 줄일 수 없습니다. 더 큰 값을 넣으세요.',
+  sizeMeasuring: '계산하는 중…',
   dropMetadata: '사진 정보 빼고 저장',
   dropMetadataHint: '촬영 위치, 날짜, 기기 이름이 파일에 남지 않습니다.',
   noticeMoving:

@@ -455,6 +455,30 @@ textarea {
   background: var(--surface);
 }
 
+.im-fit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* lines up with the words beside the check box */
+.im-limit {
+  display: flex;
+  gap: 8px;
+  margin-inline-start: 24px;
+}
+
+.im-limit input {
+  width: 96px;
+  height: 28px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  font-variant-numeric: tabular-nums;
+}
+
 .im-check {
   display: flex;
   align-items: flex-start;

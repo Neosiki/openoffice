@@ -34,6 +34,7 @@ El editor de imágenes abre fotos e imágenes en una pestaña. Retócalas a mano
 - Nada se guarda solo: tu original cambia únicamente cuando guardas. Después de un cierre inesperado puedes recuperar los cambios sin guardar.
 - Las imágenes se guardan en PNG, JPEG o WebP. Los archivos GIF y BMP se guardan en un archivo nuevo en uno de esos formatos.
 - **Guardar como** ofrece **Guardar sin la información de la foto**, que quita el lugar, la fecha y la cámara.
+- **Limitar el tamaño del archivo**, en la misma ventana, mantiene el archivo por debajo del tamaño que escribas, por ejemplo 500 KB. Un JPEG pierde primero un poco de calidad y, si no basta, se reduce la imagen. El tamaño del archivo y el de la imagen se ven antes de guardar.
 - En el archivo guardado, el texto, las formas y el pixelado forman parte de la imagen y ya no se pueden quitar.
 - Imprimir (Ctrl+P) coloca la imagen en una hoja A4 con su propia orientación. Las imágenes pequeñas no se amplían. Los pósteres, varias páginas por hoja y guardar como PDF se explican en [Operaciones con archivos](help://file-ops).
 

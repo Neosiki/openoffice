@@ -104,6 +104,13 @@ export interface Pixels {
   data: Uint8ClampedArray<ArrayBuffer>
 }
 
+/** A finished file and the size of the picture in it. */
+export interface ImageFile {
+  bytes: Uint8Array
+  width: number
+  height: number
+}
+
 export type ImageErrorCode =
   | 'unsupported_format'
   | 'damaged'
@@ -113,6 +120,7 @@ export type ImageErrorCode =
   | 'unknown_layer'
   | 'unknown_resource'
   | 'encode_failed'
+  | 'cannot_fit'
 
 export class ImageEngineError extends Error {
   constructor(

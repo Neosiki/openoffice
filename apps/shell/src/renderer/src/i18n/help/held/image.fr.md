@@ -34,6 +34,7 @@ L'éditeur d'images ouvre les photos et les images dans un onglet. Retouchez-les
 - Rien n'est enregistré tout seul : l'original ne change que lorsque vous enregistrez. Après un plantage, vous pouvez récupérer les modifications non enregistrées.
 - Les images s'enregistrent en PNG, JPEG ou WebP. Les fichiers GIF et BMP sont enregistrés dans un nouveau fichier, dans l'un de ces formats.
 - **Enregistrer sous** propose **Enregistrer sans les informations de la photo**, qui retire le lieu, la date et l'appareil photo.
+- **Limiter la taille du fichier**, dans la même fenêtre, garde le fichier sous la taille que vous saisissez, par exemple 500 Ko. Un JPEG perd d'abord un peu de qualité, puis l'image est réduite si nécessaire. La taille du fichier et celle de l'image s'affichent avant l'enregistrement.
 - Dans le fichier enregistré, le texte, les formes et la pixellisation font partie de l'image et ne peuvent plus être retirés.
 - L'impression (Ctrl+P) place l'image sur une feuille A4, dans son propre sens. Les petites images ne sont pas agrandies. Les affiches, plusieurs pages par feuille et l'enregistrement en PDF sont décrits dans [Opérations sur les fichiers](help://file-ops).
 

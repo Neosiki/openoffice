@@ -82,6 +82,13 @@ export const vi = {
   formatJpeg: 'JPEG (tệp nhỏ hơn)',
   formatWebp: 'WebP (giữ độ trong suốt)',
   quality: 'Chất lượng',
+  fitSize: 'Giới hạn dung lượng tệp',
+  fitHint: 'Giảm chất lượng để không vượt quá dung lượng này, nếu chưa đủ thì thu nhỏ hình ảnh.',
+  fitHintLossless:
+    'Thu nhỏ hình ảnh để không vượt quá dung lượng này. Chọn JPEG thì ít phải thu nhỏ hơn.',
+  fitLimit: 'Dung lượng tệp tối đa',
+  failFit: 'Không thể giảm hình ảnh xuống mức này. Hãy nhập giá trị lớn hơn.',
+  sizeMeasuring: 'Đang tính…',
   dropMetadata: 'Lưu không kèm thông tin ảnh',
   dropMetadataHint: 'Địa điểm, ngày chụp và tên thiết bị không nằm trong tệp.',
   noticeMoving:

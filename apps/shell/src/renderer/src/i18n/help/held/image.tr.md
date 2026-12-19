@@ -34,6 +34,7 @@ Görüntü düzenleyici fotoğrafları ve resimleri bir sekmede açar. Elle düz
 - Hiçbir şey kendiliğinden kaydedilmez: özgün dosya yalnızca siz kaydettiğinizde değişir. Uygulama aniden kapanırsa kaydedilmemiş değişiklikleri geri getirebilirsiniz.
 - Görüntüler PNG, JPEG veya WebP olarak kaydedilir. GIF ve BMP dosyaları bu biçimlerden birinde yeni bir dosyaya kaydedilir.
 - **Farklı Kaydet** penceresindeki **Fotoğraf bilgileri olmadan kaydet** seçeneği yeri, tarihi ve kamera bilgisini çıkarır.
+- Aynı penceredeki **Dosya boyutunu sınırla** seçeneğine 500 KB gibi bir değer girerseniz dosya bu boyutu aşmaz. JPEG önce biraz kalite kaybeder, yetmezse görüntü küçültülür. Dosya ve görüntü boyutu kaydetmeden önce gösterilir.
 - Kaydedilen dosyada metin, şekiller ve mozaik görüntünün parçası olur ve artık çıkarılamaz.
 - Yazdırma (Ctrl+P) görüntüyü kendi yönünde bir A4 kâğıda yerleştirir. Küçük görüntüler büyütülmez. Posterler, bir kâğıda birden çok sayfa ve PDF olarak kaydetme [Dosya işlemleri](help://file-ops) konusunda anlatılır.
 

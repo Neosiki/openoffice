@@ -6,6 +6,7 @@ import type { Box } from '../draw/annotation'
 import { lookCommands, PLAIN_LOOK, type Look } from '../draw/look'
 import type { Ratio } from '../draw/crop'
 import type { ImageView } from '../engine/image-document'
+import { fileSizeText } from '../file-size'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { IconButton, NumberField, PanelActions, Slider } from './controls'
 
@@ -314,21 +315,14 @@ export function MosaicPanel({
 }
 
 const FORMAT_NAME = { png: 'PNG', jpeg: 'JPEG', webp: 'WebP', gif: 'GIF', bmp: 'BMP' }
-const MEGABYTE = 1024 * 1024
 
 export function InfoPanel({ view }: { view: ImageView }): ReactElement {
   const { lang, t } = useI18n()
   const { filePath, info, source, sizeBytes } = view
-  const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 })
   const rows = [
     [t('infoSize'), `${info.width} × ${info.height}`],
     [t('infoFormat'), source.format ? FORMAT_NAME[source.format] : ''],
-    [
-      t('infoFileSize'),
-      sizeBytes >= MEGABYTE
-        ? `${number.format(sizeBytes / MEGABYTE)} MB`
-        : `${number.format(sizeBytes / 1024)} KB`,
-    ],
+    [t('infoFileSize'), fileSizeText(sizeBytes, lang)],
   ]
   return (
     <>

@@ -1,6 +1,68 @@
 /* @ts-self-types="./image_engine.d.ts" */
 
 /**
+ * A finished file and the size of the picture in it.
+ */
+export class WasmFile {
+    static __wrap(ptr) {
+        const obj = Object.create(WasmFile.prototype);
+        obj.__wbg_ptr = ptr;
+        WasmFileFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        WasmFileFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_wasmfile_free(ptr, 0);
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    get bytes() {
+        const ret = wasm.__wbg_get_wasmfile_bytes(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    get height() {
+        const ret = wasm.__wbg_get_wasmfile_height(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    get width() {
+        const ret = wasm.__wbg_get_wasmfile_width(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {Uint8Array} arg0
+     */
+    set bytes(arg0) {
+        wasm.__wbg_set_wasmfile_bytes(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @param {number} arg0
+     */
+    set height(arg0) {
+        wasm.__wbg_set_wasmfile_height(this.__wbg_ptr, arg0);
+    }
+    /**
+     * @param {number} arg0
+     */
+    set width(arg0) {
+        wasm.__wbg_set_wasmfile_width(this.__wbg_ptr, arg0);
+    }
+}
+if (Symbol.dispose) WasmFile.prototype[Symbol.dispose] = WasmFile.prototype.free;
+
+/**
  * Pixels copied out of the module, so a later growth of its memory cannot detach them.
  */
 export class WasmPicture {
@@ -125,6 +187,23 @@ export class WasmSession {
             throw takeFromExternrefTable0(ret[1]);
         }
         return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * @param {string} format
+     * @param {number} max_bytes
+     * @param {boolean} keep_metadata
+     * @returns {WasmFile}
+     */
+    encode_within(format, max_bytes, keep_metadata) {
+        const val2 = +max_bytes;
+        const val3 = +keep_metadata;
+        const ptr0 = passStringToWasm0(format, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.wasmsession_encode_within(this.__wbg_ptr, ptr0, len0, val2, val3);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return WasmFile.__wrap(ret[0]);
     }
     /**
      * The faces in the picture as it stands.
@@ -294,6 +373,9 @@ function __wbg_get_imports() {
     };
 }
 
+const WasmFileFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_wasmfile_free(ptr, 1));
 const WasmPictureFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_wasmpicture_free(ptr, 1));

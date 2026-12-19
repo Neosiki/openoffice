@@ -10,6 +10,7 @@ pub mod exif;
 pub mod face_net;
 pub mod faces;
 pub mod filters;
+pub mod fit;
 pub mod geometry;
 pub mod session;
 pub mod wasm;

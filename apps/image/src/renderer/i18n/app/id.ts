@@ -84,6 +84,14 @@ export const id = {
   formatJpeg: 'JPEG (file lebih kecil)',
   formatWebp: 'WebP (transparansi tetap)',
   quality: 'Kualitas',
+  fitSize: 'Batasi ukuran file',
+  fitHint:
+    'Menurunkan kualitas agar tidak melebihi ukuran ini, lalu memperkecil gambar bila masih perlu.',
+  fitHintLossless:
+    'Memperkecil gambar agar tidak melebihi ukuran ini. Dengan JPEG, pengecilannya lebih sedikit.',
+  fitLimit: 'Ukuran file terbesar',
+  failFit: 'Gambar tidak bisa dibuat sekecil itu. Masukkan nilai yang lebih besar.',
+  sizeMeasuring: 'Menghitung…',
   dropMetadata: 'Simpan tanpa informasi foto',
   dropMetadataHint: 'Lokasi, tanggal, dan nama perangkat tidak disertakan dalam file.',
   noticeMoving:

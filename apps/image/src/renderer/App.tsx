@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { aiVisible, printLayoutText, useAppChoice, useSplitPaneFocusPing } from '@genoffice/ui'
 import { createDefaultOptions } from '@genoffice/print-layout/plan'
-import type { ImageCommand, SaveFormat } from '@genoffice/image-engine'
+import type { ImageCommand } from '@genoffice/image-engine'
 import { saveFormatOfPath } from '../shared/formats'
 import { isPastedPicture } from '@genoffice/electron-utils/pasted-picture'
 import type { ImageMenuCommand, LoadResult, Neighbors, SaveMode } from '../shared/ipc'
@@ -21,7 +21,7 @@ import { PanelActions } from './components/controls'
 import { NotePanel } from './components/NotePanel'
 import { PrintDialog } from './components/PrintDialog'
 import { Ribbon, TOOL_LABEL, type Tool } from './components/Ribbon'
-import { DEFAULT_QUALITY, SaveDialog, type SaveChoice } from './components/SaveDialog'
+import { SaveDialog } from './components/SaveDialog'
 import { Stage, type StageMode } from './components/Stage'
 import { StatusBar } from './components/StatusBar'
 import {
@@ -42,6 +42,7 @@ import { packed } from './draw/pack'
 import { firstStyle, styleOf, withStyle, type NoteStyle } from './draw/note-style'
 import { EngineCallError, EngineClient } from './engine/client'
 import { ImageDocument, loadedImage, LoadError } from './engine/image-document'
+import type { SaveChoice } from './engine/protocol'
 import {
   coverEdit,
   marksOf,
@@ -52,6 +53,7 @@ import {
 } from './faces/face-marks'
 import { FaceBatch } from './faces/FaceBatch'
 import { CoverChoice, FaceSummary } from './faces/FaceControls'
+import { failureKey } from './failures'
 import { useI18n, type StringKey } from './i18n/locale'
 import { useNotes } from './use-notes'
 import { useViewport } from './use-viewport'
@@ -62,16 +64,8 @@ const TOAST_MS = 4_000
 const PRINT_SIDE = 7000
 const PRINT_QUALITY = 0.95
 
-const FAILURE_KEYS = {
-  unsupported_format: 'failUnsupported',
-  damaged: 'failDamaged',
-  out_of_memory: 'failTooLarge',
-} as const satisfies Record<string, StringKey>
-
-function failureKey(err: unknown): StringKey {
-  const code = err instanceof EngineCallError ? err.code : ''
-  return code in FAILURE_KEYS ? FAILURE_KEYS[code as keyof typeof FAILURE_KEYS] : 'failEdit'
-}
+/** As good as the engine makes it, with everything the file carried. */
+const PLAIN_SAVE = { quality: 92, maxBytes: null, keepMetadata: true }
 
 /** Runs whichever `run` the last render made: listeners set up once stay current. */
 function useLatest<A extends unknown[], R>(run: (...args: A) => R): (...args: A) => R {
@@ -112,7 +106,9 @@ export default function App(): ReactElement {
   const [trialRound, setTrialRound] = useState(0)
   const trial = useRef<ImageCommand[]>([])
   const askedSave = useRef<((choice: SaveChoice | null) => void) | null>(null)
-  const [saveDialog, setSaveDialog] = useState<SaveFormat | null>(null)
+  const [saveDialog, setSaveDialog] = useState<SaveChoice | null>(null)
+  /** how this picture was last saved: saving again must not bring back its size or its place */
+  const lastSave = useRef<SaveChoice | null>(null)
   const { viewport, stageSize, setStageSize, setZoom, zoomTo, zoomBy } = useViewport(
     view?.shown ?? { width: 1, height: 1 },
   )
@@ -145,6 +141,7 @@ export default function App(): ReactElement {
             : null,
     )
     trial.current = []
+    lastSave.current = null
     setTool(null)
     setZoom(null)
     setStyle(firstStyle(info))
@@ -236,10 +233,10 @@ export default function App(): ReactElement {
     if (!dropTrial()) await change(() => doc[by]()).catch(fail)
   }
 
-  const askHowToSave = (format: SaveFormat): Promise<SaveChoice | null> =>
+  const askHowToSave = (initial: SaveChoice): Promise<SaveChoice | null> =>
     new Promise((resolve) => {
       askedSave.current = resolve
-      setSaveDialog(format)
+      setSaveDialog(initial)
     })
 
   const save = async (mode: SaveMode): Promise<boolean> => {
@@ -252,9 +249,8 @@ export default function App(): ReactElement {
       const inPlace = mode === 'save' && own !== null && !source.animated
       if (inPlace && !dirty) return true
 
-      const choice: SaveChoice | null = inPlace
-        ? { format: own, quality: DEFAULT_QUALITY, keepMetadata: true }
-        : await askHowToSave(own ?? 'png')
+      const usual = { ...(lastSave.current ?? PLAIN_SAVE), format: own ?? 'png' }
+      const choice = inPlace ? usual : await askHowToSave(usual)
       if (!choice) return false
       if (choice.format === 'jpeg' && !(await doc.isOpaque())) {
         if (!(await window.imageApi.confirmFlatten())) return false
@@ -268,20 +264,24 @@ export default function App(): ReactElement {
         if (!target.canceled) setToast({ text: t('failSave'), detail: target.error })
         return false
       }
-      const bytes = await doc.encode(target.format, choice.quality, choice.keepMetadata)
+      const { bytes } = await doc.encode({ ...choice, format: target.format })
       const saved = await window.imageApi.save(target.token, bytes)
       if (!saved.ok) {
         if (!saved.canceled) setToast({ text: t('failSave'), detail: saved.error })
         return false
       }
+      lastSave.current = choice
       doc.markSaved(saved.filePath, saved.sizeBytes, info.head)
       setNeighbors(await window.imageApi.neighbors())
       return true
     } catch (err) {
       console.error('[image]', err)
-      setToast({ text: t('failSave'), detail: (err as Error).message })
+      const key = failureKey(err, 'failSave')
+      const detail = key === 'failSave' ? (err as Error).message : t(key)
+      setToast({ text: t('failSave'), detail })
       return false
     } finally {
+      doc.dropEncoded()
       setSaving(false)
     }
   }
@@ -658,7 +658,8 @@ export default function App(): ReactElement {
       />
       {saveDialog && (
         <SaveDialog
-          initialFormat={saveDialog}
+          initial={saveDialog}
+          make={(choice) => doc.encode(choice)}
           onAnswer={(choice) => {
             setSaveDialog(null)
             askedSave.current?.(choice)

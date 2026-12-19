@@ -34,6 +34,7 @@ Edytor obrazów otwiera zdjęcia i obrazy na karcie. Popraw je ręcznie albo nap
 - Nic nie zapisuje się samo: oryginał zmienia się tylko wtedy, gdy zapiszesz. Po awarii możesz odzyskać niezapisane zmiany.
 - Obrazy zapisuje się jako PNG, JPEG lub WebP. Pliki GIF i BMP zapisuje się jako nowy plik w jednym z tych formatów.
 - **Zapisz jako** ma opcję **Zapisz bez informacji o zdjęciu**, która pomija miejsce, datę i aparat.
+- **Ogranicz rozmiar pliku** w tym samym oknie pilnuje, aby plik nie przekroczył podanego rozmiaru, na przykład 500 KB. W JPEG najpierw nieco spada jakość, a jeśli to nie wystarczy, obraz jest zmniejszany. Rozmiar pliku i wymiary obrazu widać przed zapisaniem.
 - W zapisanym pliku tekst, kształty i mozaika są częścią obrazu i nie da się ich już usunąć.
 - Drukowanie (Ctrl+P) umieszcza obraz na kartce A4 zgodnie z jego kierunkiem. Małe obrazy nie są powiększane. Plakaty, kilka stron na kartce i zapis do PDF opisuje temat [Operacje na plikach](help://file-ops).
 

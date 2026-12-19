@@ -34,6 +34,7 @@ The image editor opens photos and pictures in a tab. Fix them by hand or tell th
 - Nothing is saved on its own: your original changes only when you save. After a crash you can bring unsaved edits back.
 - Pictures are saved as PNG, JPEG or WebP. GIF and BMP files are saved as a new file in one of these formats.
 - **Save As** offers **Save without photo details**, which leaves out the place, the date and the camera.
+- **Limit the file size** in the same window keeps the file under a size you enter, such as 500 KB. A JPEG first loses a little quality, then the picture gets smaller if it has to. The file size and the picture size are shown before you save.
 - In the saved file, text, shapes and the mosaic are part of the picture and cannot be taken off again.
 - Print (Ctrl+P) puts the picture on an A4 sheet in its own direction. Small pictures are not enlarged. Posters, several pages per sheet and saving as PDF are described in [File operations](help://file-ops).
 

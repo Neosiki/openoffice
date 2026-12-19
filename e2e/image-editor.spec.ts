@@ -649,3 +649,53 @@ test('opens a screenshot from the clipboard, also from the home screen, and save
     await answerDialogs(app, { button: 1 })
   })
 })
+
+test('saves a photo under a size, and keeps to it when saving again', async () => {
+  await withPictures(async ({ app, shell, dir }) => {
+    const photo = join(dir, 'a photo.jpg')
+    await writeFile(photo, asPhonePhoto(await drawnPicture(shell, 'image/jpeg', 2400, 1600)))
+    const page = await open(app, shell, photo)
+    await page.locator('.im-quick .im-text-btn').click()
+    const dialog = page.getByRole('dialog')
+    const bytes = dialog.locator('[data-fact="bytes"]')
+    const save = dialog.getByRole('button', { name: 'Save' })
+    await expect(bytes).toHaveText(/^[\d.]+ KB$/, { timeout: 20_000 })
+    await expect(dialog.locator('[data-fact="side"]')).toHaveText('1600 × 2400')
+
+    await dialog.getByRole('checkbox', { name: /Limit the file size/ }).check()
+    const limit = dialog.getByRole('textbox')
+    await limit.fill('')
+    await expect(save).toBeDisabled()
+    await limit.fill('0.2')
+    await expect(bytes).toHaveText(/cannot be made that small/)
+    await expect(save).toBeDisabled()
+    await limit.fill('20')
+    await expect(bytes).toHaveText(/^1\d(\.\d)? KB$/, { timeout: 20_000 })
+    await dialog.getByRole('checkbox', { name: /Leave out photo details|without/i }).check()
+    await expect(bytes).toHaveText(/^1\d(\.\d)? KB$/, { timeout: 20_000 })
+    await shot(page, '8-limit.png')
+    const side = await dialog.locator('[data-fact="side"]').textContent()
+
+    const target = join(dir, 'small.jpg')
+    await answerDialogs(app, { savePath: target })
+    await save.click()
+    await expect.poll(() => existsSync(target), { timeout: 20_000 }).toBe(true)
+    const small = await decoded(page, target)
+    expect(`${small.width} × ${small.height}`).toBe(side)
+    const check = async () => {
+      const file = await readFile(target)
+      expect(file.length).toBeLessThanOrEqual(20_000)
+      expect(file.includes('Exif')).toBe(false)
+      return file
+    }
+    const first = await check()
+
+    // a later edit saved in place neither grows the file nor brings the place back
+    await tool(page, 'adjust').click()
+    await page.getByRole('button', { name: /^Invert/ }).click()
+    await expect(status(page)).toHaveText('Unsaved changes')
+    await page.locator('.im-quick [data-action="save"]').click()
+    await expect(status(page)).toHaveText('Saved', { timeout: 20_000 })
+    expect((await check()).equals(first)).toBe(false)
+  })
+})

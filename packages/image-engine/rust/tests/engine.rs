@@ -461,3 +461,57 @@ fn an_animation_is_reported() {
     assert!(s.source().animated);
     assert_eq!(s.source().format, Some(Format::Gif));
 }
+
+/// Soft shapes with some grain, so a size is as hard to meet as with a photo.
+fn photo(width: usize, height: usize) -> Bitmap {
+    let px = (0..width * height)
+        .flat_map(|i| {
+            let (x, y) = ((i % width) as f32, (i / width) as f32);
+            let grain = (i.wrapping_mul(2_654_435_761) >> 13 & 31) as f32;
+            let at =
+                |p: f32| (110.0 + 90.0 * (x / 37.0 + p).sin() * (y / 23.0).cos() + grain) as u8;
+            [at(0.0), at(1.0), at(2.0), 255]
+        })
+        .collect();
+    Bitmap::from_rgba(width, height, px).unwrap()
+}
+
+#[test]
+fn a_file_stays_under_the_limit_and_gives_up_quality_before_size() {
+    let s = Session::from_bitmap(photo(900, 600));
+    let best = s.encode(Format::Jpeg, 92, true).unwrap();
+    let rough = s.encode(Format::Jpeg, 70, true).unwrap();
+
+    // room enough: the same file as without a limit
+    let free = s.encode_within(Format::Jpeg, best.len(), true).unwrap();
+    assert_eq!(free.bytes, best);
+
+    let max = (best.len() + rough.len()) / 2;
+    let softer = s.encode_within(Format::Jpeg, max, true).unwrap();
+    assert_eq!((softer.width, softer.height), (900, 600));
+    assert!(softer.bytes.len() <= max && softer.bytes.len() > rough.len());
+
+    for format in [Format::Jpeg, Format::Png, Format::Webp] {
+        let max = 40_000;
+        let small = s.encode_within(format, max, true).unwrap();
+        assert!(small.bytes.len() <= max, "{format:?}");
+        assert!(
+            small.bytes.len() > max * 3 / 4,
+            "{format:?}: {}",
+            small.bytes.len()
+        );
+        assert!(small.width < 900);
+        assert!((small.width as f64 / small.height as f64 - 1.5).abs() < 0.02);
+        let (back, _) = codec::decode(&small.bytes).unwrap();
+        assert_eq!((back.width, back.height), (small.width, small.height));
+    }
+}
+
+#[test]
+fn a_limit_nothing_fits_under_is_refused() {
+    let s = Session::from_bitmap(photo(300, 200));
+    for max in [0, 100, 700] {
+        let failed = s.encode_within(Format::Jpeg, max, true).err().unwrap();
+        assert_eq!(failed.code, ErrorCode::CannotFit);
+    }
+}

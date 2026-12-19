@@ -34,6 +34,7 @@ Editor obrázků otevírá fotky a obrázky na kartě. Upravte je ručně, nebo 
 - Nic se neukládá samo: původní soubor se změní, jen když ho uložíte. Po pádu aplikace můžete neuložené změny obnovit.
 - Obrázky se ukládají jako PNG, JPEG nebo WebP. Soubory GIF a BMP se uloží jako nový soubor v jednom z těchto formátů.
 - **Uložit jako** nabízí **Uložit bez údajů o fotografii**, což vynechá místo, datum a fotoaparát.
+- **Omezit velikost souboru** ve stejném okně udrží soubor pod zadanou velikostí, například 500 KB. U JPEG se nejdřív trochu sníží kvalita, a když to nestačí, obrázek se zmenší. Velikost souboru i rozměry obrázku uvidíte před uložením.
 - V uloženém souboru jsou text, tvary a mozaika součástí obrázku a už je nelze odstranit.
 - Tisk (Ctrl+P) umístí obrázek na list A4 podle jeho orientace. Malé obrázky se nezvětšují. Plakáty, více stran na list a uložení do PDF popisují [Operace se soubory](help://file-ops).
 

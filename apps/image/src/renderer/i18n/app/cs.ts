@@ -84,6 +84,14 @@ export const cs = {
   formatJpeg: 'JPEG (menší soubor)',
   formatWebp: 'WebP (zachová průhlednost)',
   quality: 'Kvalita',
+  fitSize: 'Omezit velikost souboru',
+  fitHint:
+    'Sníží kvalitu, aby se soubor vešel do této velikosti, a když to nestačí, zmenší obrázek.',
+  fitHintLossless:
+    'Zmenší obrázek, aby se soubor vešel do této velikosti. U JPEG stačí zmenšit méně.',
+  fitLimit: 'Největší velikost souboru',
+  failFit: 'Tak malý obrázek být nemůže. Zadejte větší hodnotu.',
+  sizeMeasuring: 'Počítá se…',
   dropMetadata: 'Uložit bez údajů o fotografii',
   dropMetadataHint: 'Místo, datum ani název zařízení v souboru nezůstanou.',
   noticeMoving:

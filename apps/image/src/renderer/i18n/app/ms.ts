@@ -83,6 +83,14 @@ export const ms = {
   formatJpeg: 'JPEG (fail lebih kecil)',
   formatWebp: 'WebP (kekal telus)',
   quality: 'Kualiti',
+  fitSize: 'Hadkan saiz fail',
+  fitHint:
+    'Merendahkan kualiti supaya tidak melebihi saiz ini, kemudian mengecilkan imej jika masih perlu.',
+  fitHintLossless:
+    'Mengecilkan imej supaya tidak melebihi saiz ini. Dengan JPEG, imej kurang dikecilkan.',
+  fitLimit: 'Saiz fail terbesar',
+  failFit: 'Imej tidak boleh dijadikan sekecil itu. Masukkan nilai yang lebih besar.',
+  sizeMeasuring: 'Mengira…',
   dropMetadata: 'Simpan tanpa maklumat foto',
   dropMetadataHint: 'Tempat, tarikh dan nama peranti tidak disertakan dalam fail.',
   noticeMoving:

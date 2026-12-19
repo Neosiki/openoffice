@@ -34,6 +34,7 @@ Editor imej membuka foto dan gambar dalam satu tab. Baiki sendiri atau beritahu 
 - Tiada apa-apa disimpan sendiri: fail asal hanya berubah apabila anda menyimpannya. Selepas aplikasi terhenti tiba-tiba, perubahan yang belum disimpan boleh dipulihkan.
 - Imej disimpan sebagai PNG, JPEG atau WebP. Fail GIF dan BMP disimpan sebagai fail baharu dalam salah satu format ini.
 - **Simpan Sebagai** menawarkan **Simpan tanpa maklumat foto**, yang membuang tempat, tarikh dan maklumat kamera.
+- **Hadkan saiz fail** dalam tetingkap yang sama memastikan fail tidak melebihi saiz yang anda masukkan, contohnya 500 KB. JPEG mula-mula hilang sedikit kualiti, kemudian imej dikecilkan jika masih perlu. Saiz fail dan saiz imej dipaparkan sebelum anda menyimpan.
 - Dalam fail yang disimpan, teks, bentuk dan mozek menjadi sebahagian daripada imej dan tidak boleh ditanggalkan lagi.
 - Cetak (Ctrl+P) meletakkan imej pada sehelai kertas A4 mengikut arahnya. Imej kecil tidak dibesarkan. Poster, beberapa halaman sehelai dan menyimpan sebagai PDF diterangkan dalam [Operasi fail](help://file-ops).
 

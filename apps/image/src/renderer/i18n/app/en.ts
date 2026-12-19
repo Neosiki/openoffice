@@ -83,6 +83,12 @@ export const en = {
   formatJpeg: 'JPEG (smaller file)',
   formatWebp: 'WebP (keeps transparency)',
   quality: 'Quality',
+  fitSize: 'Limit the file size',
+  fitHint: 'Lowers the quality to stay under this size, then makes the image smaller if it has to.',
+  fitHintLossless: 'Makes the image smaller to stay under this size. JPEG needs less of that.',
+  fitLimit: 'Largest file size',
+  failFit: 'The image cannot be made that small. Enter a larger size.',
+  sizeMeasuring: 'Working it out…',
   dropMetadata: 'Save without photo details',
   dropMetadataHint: 'The place, date and camera name are left out of the file.',
   noticeMoving:

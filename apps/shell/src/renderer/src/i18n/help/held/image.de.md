@@ -34,6 +34,7 @@ Der Bildeditor öffnet Fotos und Bilder in einem Tab. Bearbeiten Sie sie von Han
 - Nichts wird von selbst gespeichert: Ihr Original ändert sich nur, wenn Sie speichern. Nach einem Absturz können Sie nicht gespeicherte Änderungen zurückholen.
 - Bilder werden als PNG, JPEG oder WebP gespeichert. GIF- und BMP-Dateien werden in einem dieser Formate als neue Datei gespeichert.
 - **Speichern unter** bietet **Ohne Fotoinformationen speichern** an. Damit fehlen Ort, Datum und Kamera.
+- Mit **Dateigröße begrenzen** im selben Fenster bleibt die Datei unter einem Wert wie 500 KB. Bei JPEG sinkt zuerst die Qualität ein wenig, dann wird das Bild verkleinert, wenn das nicht reicht. Dateigröße und Bildgröße sehen Sie vor dem Speichern.
 - In der gespeicherten Datei gehören Text, Formen und Verpixelung zum Bild und lassen sich nicht mehr entfernen.
 - Drucken (Strg+P) legt das Bild in seiner eigenen Ausrichtung auf ein A4-Blatt. Kleine Bilder werden nicht vergrößert. Poster, mehrere Seiten pro Blatt und das Speichern als PDF beschreibt [Dateivorgänge](help://file-ops).
 

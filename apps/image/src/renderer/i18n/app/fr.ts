@@ -84,6 +84,13 @@ export const fr = {
   formatJpeg: 'JPEG (fichier plus petit)',
   formatWebp: 'WebP (garde la transparence)',
   quality: 'Qualité',
+  fitSize: 'Limiter la taille du fichier',
+  fitHint: 'Baisse la qualité pour rester sous cette taille, puis réduit l’image si nécessaire.',
+  fitHintLossless:
+    'Réduit l’image pour rester sous cette taille. Le JPEG demande moins de réduction.',
+  fitLimit: 'Taille maximale du fichier',
+  failFit: 'Impossible de réduire l’image à ce point. Saisissez une taille plus grande.',
+  sizeMeasuring: 'Calcul en cours…',
   dropMetadata: 'Enregistrer sans les informations de la photo',
   dropMetadataHint: 'Le lieu, la date et le nom de l’appareil ne figurent pas dans le fichier.',
   noticeMoving:

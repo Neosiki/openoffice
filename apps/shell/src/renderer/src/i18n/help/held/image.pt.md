@@ -34,6 +34,7 @@ O editor de imagens abre fotos e imagens em uma aba. Retoque à mão ou diga à 
 - Nada é salvo sozinho: o original só muda quando você salva. Depois de uma falha, você pode recuperar as mudanças não salvas.
 - As imagens são salvas em PNG, JPEG ou WebP. Arquivos GIF e BMP são salvos em um novo arquivo em um desses formatos.
 - **Salvar como** oferece **Salvar sem as informações da foto**, que tira o local, a data e a câmera.
+- **Limitar o tamanho do arquivo**, na mesma janela, mantém o arquivo abaixo do tamanho que você digitar, por exemplo 500 KB. Um JPEG perde primeiro um pouco de qualidade e, se não bastar, a imagem é reduzida. O tamanho do arquivo e o da imagem aparecem antes de salvar.
 - No arquivo salvo, o texto, as formas e o mosaico fazem parte da imagem e não podem mais ser retirados.
 - Imprimir (Ctrl+P) coloca a imagem em uma folha A4 na orientação dela. Imagens pequenas não são ampliadas. Pôsteres, várias páginas por folha e salvar como PDF estão em [Operações com arquivos](help://file-ops).
 

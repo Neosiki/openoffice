@@ -2,6 +2,7 @@ import type {
   Face,
   ImageCommand,
   ImageErrorCode,
+  ImageFile,
   ImageInfo,
   ImageSource,
   Pixels,
@@ -31,6 +32,17 @@ export interface ScannedPhoto {
   frame: ImageBitmap
 }
 
+/** How to write the picture as a file. */
+export interface SaveChoice {
+  format: SaveFormat
+  /** 1 to 100, for a JPEG without `maxBytes` */
+  quality: number
+  /** the most the file may take; the picture gets smaller where it has to */
+  maxBytes: number | null
+  /** where and when a photo was taken, and with what */
+  keepMetadata: boolean
+}
+
 export interface EngineCalls {
   open(bytes: Uint8Array): OpenedPicture
   apply(label: string, commands: ImageCommand[], drawn: Drawn[]): PictureState
@@ -39,7 +51,7 @@ export interface EngineCalls {
   /** The picture with `commands` applied but not kept, shrunk to `maxSide`. */
   preview(commands: ImageCommand[], maxSide: number): ImageBitmap
   isOpaque(): boolean
-  encode(format: SaveFormat, quality: number, keepMetadata: boolean): Uint8Array
+  encode(choice: SaveChoice): ImageFile
   /** The faces in the picture as it stands. */
   faces(): Face[]
   /** Looks through a file without opening it as the picture. */

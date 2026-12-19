@@ -34,6 +34,7 @@ Editor gambar membuka foto dan gambar di sebuah tab. Perbaiki sendiri atau beri 
 - Tidak ada yang tersimpan sendiri: berkas asli hanya berubah saat Anda menyimpan. Setelah aplikasi berhenti mendadak, perubahan yang belum disimpan bisa dipulihkan.
 - Gambar disimpan sebagai PNG, JPEG, atau WebP. Berkas GIF dan BMP disimpan sebagai berkas baru dalam salah satu format ini.
 - **Simpan Sebagai** menawarkan **Simpan tanpa informasi foto**, yang menghilangkan tempat, tanggal, dan data kamera.
+- **Batasi ukuran file** di jendela yang sama menjaga berkas tetap di bawah ukuran yang Anda masukkan, misalnya 500 KB. JPEG lebih dulu sedikit menurunkan kualitas, lalu gambar diperkecil bila masih perlu. Ukuran berkas dan ukuran gambar terlihat sebelum disimpan.
 - Di berkas yang disimpan, teks, bentuk, dan mosaik menjadi bagian dari gambar dan tidak bisa dilepas lagi.
 - Cetak (Ctrl+P) menaruh gambar di selembar kertas A4 sesuai arahnya. Gambar kecil tidak diperbesar. Poster, beberapa halaman per lembar, dan menyimpan sebagai PDF dijelaskan di [Operasi berkas](help://file-ops).
 

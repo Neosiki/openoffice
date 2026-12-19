@@ -5,6 +5,7 @@
 사진·그림 편집기의 핵심 엔진을 순수 Rust로 작성해 WebAssembly(`pkg/image_engine_bg.wasm`)로 묶은 패키지다.
 
 - 파일 읽기(PNG·JPEG·WebP·GIF·BMP)와 쓰기(PNG·JPEG·WebP). 휴대전화 사진의 방향 표시를 풀어 세우고, 색 프로필과 EXIF를 이어 준다(`rust/src/codec.rs`). EXIF에 든 작은 미리보기 그림은 열 때 지운다(`rust/src/exif.rs`).
+- 정한 용량 안으로 저장하기(`fit.rs`). JPEG는 품질을 먼저 낮추고(70까지), 모자라면 그림 크기를 줄인다. PNG·WebP는 손실 없이 쓰므로 크기만 줄인다.
 - 레이어 더미와 합치기(`document.rs`), 자르기·회전·수평 맞추기·뒤집기·크기(`geometry.rs`), 색 보정과 필터(`filters.rs`), 배경 제거(`cutout.rs`).
 - 얼굴 찾기(`faces.rs`)와 그 모델을 돌리는 계산(`face_net.rs`). 모델은 `rust/model/`에 공개된 파일 그대로 있다(결정 0251). 사람을 알아보는 일은 하지 않는다.
 - 편집 명령(`command.rs`)과 되돌리기(`session.rs`). 화면의 클릭, AI 도구 호출, 앞으로의 명령줄이 모두 같은 JSON 명령을 보낸다.

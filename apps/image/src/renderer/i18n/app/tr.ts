@@ -84,6 +84,12 @@ export const tr = {
   formatJpeg: 'JPEG (daha küçük dosya)',
   formatWebp: 'WebP (saydamlığı korur)',
   quality: 'Kalite',
+  fitSize: 'Dosya boyutunu sınırla',
+  fitHint: 'Bu boyutu aşmamak için kaliteyi düşürür, yetmezse görüntüyü küçültür.',
+  fitHintLossless: 'Bu boyutu aşmamak için görüntüyü küçültür. JPEG seçilirse daha az küçülür.',
+  fitLimit: 'En büyük dosya boyutu',
+  failFit: 'Görüntü bu kadar küçültülemez. Daha büyük bir değer girin.',
+  sizeMeasuring: 'Hesaplanıyor…',
   dropMetadata: 'Fotoğraf bilgileri olmadan kaydet',
   dropMetadataHint: 'Yer, tarih ve cihaz adı dosyada kalmaz.',
   noticeMoving:

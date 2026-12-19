@@ -2,6 +2,18 @@
 /* eslint-disable */
 
 /**
+ * A finished file and the size of the picture in it.
+ */
+export class WasmFile {
+    private constructor();
+    free(): void;
+    [Symbol.dispose](): void;
+    bytes: Uint8Array;
+    height: number;
+    width: number;
+}
+
+/**
  * Pixels copied out of the module, so a later growth of its memory cannot detach them.
  */
 export class WasmPicture {
@@ -21,6 +33,7 @@ export class WasmSession {
     apply(label: string, list: string): void;
     composite(): WasmPicture;
     encode(format: string, quality: number, keep_metadata: boolean): Uint8Array;
+    encode_within(format: string, max_bytes: number, keep_metadata: boolean): WasmFile;
     /**
      * The faces in the picture as it stands.
      */
@@ -40,6 +53,13 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_get_wasmfile_bytes: (a: number) => any;
+    readonly __wbg_get_wasmfile_height: (a: number) => number;
+    readonly __wbg_get_wasmfile_width: (a: number) => number;
+    readonly __wbg_set_wasmfile_bytes: (a: number, b: any) => void;
+    readonly __wbg_set_wasmfile_height: (a: number, b: number) => void;
+    readonly __wbg_set_wasmfile_width: (a: number, b: number) => void;
+    readonly __wbg_wasmfile_free: (a: number, b: number) => void;
     readonly __wbg_wasmpicture_free: (a: number, b: number) => void;
     readonly __wbg_wasmsession_free: (a: number, b: number) => void;
     readonly wasmpicture_height: (a: number) => number;
@@ -49,6 +69,7 @@ export interface InitOutput {
     readonly wasmsession_apply: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly wasmsession_composite: (a: number) => [number, number, number];
     readonly wasmsession_encode: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+    readonly wasmsession_encode_within: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly wasmsession_faces: (a: number) => [number, number, number, number];
     readonly wasmsession_from_rgba: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly wasmsession_go_to: (a: number, b: number) => [number, number];

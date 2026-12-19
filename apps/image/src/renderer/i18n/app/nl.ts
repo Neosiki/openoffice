@@ -85,6 +85,14 @@ export const nl = {
   formatJpeg: 'JPEG (kleiner bestand)',
   formatWebp: 'WebP (behoudt transparantie)',
   quality: 'Kwaliteit',
+  fitSize: 'Bestandsgrootte beperken',
+  fitHint:
+    'Verlaagt de kwaliteit om onder deze grootte te blijven en verkleint de afbeelding als dat niet genoeg is.',
+  fitHintLossless:
+    'Verkleint de afbeelding om onder deze grootte te blijven. Bij JPEG is dat minder nodig.',
+  fitLimit: 'Maximale bestandsgrootte',
+  failFit: 'Zo klein kan de afbeelding niet worden. Voer een grotere waarde in.',
+  sizeMeasuring: 'Berekenen…',
   dropMetadata: 'Opslaan zonder fotogegevens',
   dropMetadataHint: 'Plaats, datum en apparaatnaam blijven uit het bestand.',
   noticeMoving:
