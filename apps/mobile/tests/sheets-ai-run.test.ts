@@ -278,6 +278,34 @@ describe('the phone spreadsheet AI run', () => {
     expect(toolNames).not.toContain('create_document')
   }, 180_000)
 
+  it('tells the model whose rows its cells landed in, as the grid holds them', async () => {
+    const { sheet, grid } = boot()
+    const { host } = fakeHost()
+    // the number column is one off from the sheet row, as under any header
+    sheet.getRange('A1:C4').setValues([
+      ['No.', 'Name', 'Team'],
+      [1, 'Kim', 'Sales'],
+      [2, 'Lee', 'Sales'],
+      [3, 'Park', 'Sales'],
+    ])
+    const model = await runScript(documentContext(grid, host), aiContext().ctx, [
+      [
+        {
+          id: 'call-3',
+          name: 'propose_operations',
+          input: {
+            summary: 'Move Park to Research',
+            operations: [{ op: 'set_cell', sheetId: 'sheet-1', address: 'C3', value: 'Research' }],
+          },
+        },
+      ],
+      'Done.',
+    ])
+    expect(JSON.stringify(model.requests.at(-1)!.messages)).toContain(
+      'Changed rows now read: row 3: A3=2, B3=Lee, C3=Research.',
+    )
+  }, 180_000)
+
   it('marks the changed cells on screen only, never in the save request', async () => {
     const { runtime, lazyWorkbookRef, grid } = boot()
     const { host } = fakeHost()
