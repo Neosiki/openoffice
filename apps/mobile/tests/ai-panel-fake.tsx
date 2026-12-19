@@ -134,6 +134,8 @@ export interface FakeAiRust {
   readonly commands: Array<{ command: string; args: Record<string, unknown> }>
   readonly relayStarts: RelayStart[]
   readonly relayCancels: string[]
+  /** the conversations kept on the device, by docKey */
+  readonly chats: Map<string, string>
   snapshot: MobileAiSettingsSnapshot
   toolSettings: MobileAiToolSettings
   relay: RelayScript
@@ -149,6 +151,7 @@ export function makeFakeAiRust(init: {
     commands: [] as Array<{ command: string; args: Record<string, unknown> }>,
     relayStarts: [] as RelayStart[],
     relayCancels: [] as string[],
+    chats: new Map<string, string>(),
     snapshot: init.snapshot ?? freeOpenRouter(),
     toolSettings: init.toolSettings ?? TOOLS_OFF,
     relay: init.relay ?? (() => reply(textTurn('Done.'))),
@@ -217,6 +220,14 @@ export function makeFakeAiRust(init: {
         case 'mobile_ai_relay_cancel':
           fake.relayCancels.push(String(args.requestId))
           return { ok: true } as T
+        case 'mobile_ai_chat_read':
+          return (fake.chats.get(String(args.docKey)) ?? null) as T
+        case 'mobile_ai_chat_write': {
+          const key = String(args.docKey)
+          if (typeof args.chat === 'string') fake.chats.set(key, args.chat)
+          else fake.chats.delete(key)
+          return { ok: true } as T
+        }
         default:
           return { ok: true } as T
       }
@@ -251,6 +262,7 @@ export interface DocScript {
   aiAvailable?: boolean
   aiLinks?: EditorAiLinks
   readAiSelection?: EditorDocument['readAiSelection']
+  keepsAiChat?: boolean
 }
 
 export interface ShownNotice {
@@ -297,6 +309,7 @@ export async function mountAi(
   const editorDoc = (): EditorDocument =>
     ({
       ...(script.aiAvailable === false ? { aiAvailable: false } : {}),
+      ...(script.keepsAiChat !== undefined ? { keepsAiChat: script.keepsAiChat } : {}),
       ...(script.aiLinks ? { aiLinks: script.aiLinks } : {}),
       ...(script.readAiSelection ? { readAiSelection: script.readAiSelection } : {}),
       createAiRun: script.createAiRun

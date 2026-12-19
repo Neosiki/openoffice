@@ -1346,6 +1346,7 @@ impl HomeService {
                             .favorite_store()
                             .remove_where(|f| f.doc_key == doc_key || same_location(&f.uri))?;
                         self.files.evict_thumbnail_cache(&doc_key);
+                        let _ = self.files.chat_store().remove(&doc_key);
                         self.forget_uri(&uri);
                         Ok(())
                     }),

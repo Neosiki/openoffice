@@ -941,6 +941,8 @@ function startMarkdownDocument(
       await markdownApi.writeRecovery(doc.session, text).catch(() => {})
     },
 
+    keepsAiChat: true,
+
     readAiSelection() {
       const editor = markdownEditorRef.current
       const source = readMarkdown()

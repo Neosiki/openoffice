@@ -34,6 +34,8 @@ import type { Lang } from '@genoffice/i18n'
 import {
   createMobileAgentTransport,
   createMobileAiMemoryStore,
+  readMobileAiChat,
+  writeMobileAiChat,
 } from '@genoffice/mobile-bridge/ai-bridge'
 import type { ActiveDocState } from '@genoffice/mobile-bridge/session-state'
 import type {
@@ -55,6 +57,8 @@ import type {
 import { translateMobile } from '../i18n'
 import type { SettingsScreenProps } from '../settings/SettingsScreen'
 import type { MobileAiSettingsSlot } from './settingsSlot'
+import { chatFromText, chatToText } from './chatStore'
+import { AI_CHATS_CLEARED_EVENT } from './AiChatsRows'
 import { AiChangeReview } from './AiChangeReview'
 import { AiReportHost, type AiReportTarget } from './AiReportHost'
 import { isMobileAiBlocked } from './blocked'
@@ -72,7 +76,7 @@ import {
   guardMobileOutbound,
   type MobileOutboundBridge,
 } from './outbound'
-import { useAiTurns } from './turns'
+import { useAiTurns, type AiTurn } from './turns'
 import { pickPhotoFile, preparePhoto, type PendingPhoto } from './photos'
 import { publishMobileAiRunState, registerMobileAiStopAll } from './runState'
 import {
@@ -285,6 +289,8 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
   inlineQuestionsRef.current = inlineQuestions
   const [lastSent, setLastSent] = useState<LastSent | null>(null)
   const turnStore = useAiTurns()
+  const turnStoreRef = useRef(turnStore)
+  turnStoreRef.current = turnStore
   const [scope, setScope] = useState<EditorAiSelection | null>(null)
   const scopeRef = useRef(scope)
   scopeRef.current = scope
@@ -414,6 +420,29 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
 
   // ── the conversation ──────────────────────────────────────────────────────
 
+  // The conversation of a document is kept on the device and read when the AI is first used
+  // on it again. Writes go one after another, so the last one is what stays.
+  const chatLoadRef = useRef<Promise<void> | null>(null)
+  const chatWritesRef = useRef<Promise<unknown>>(Promise.resolve())
+
+  /** The key the open document's conversation is kept under; null when it is not kept. */
+  const chatKey = useCallback((): string | null => {
+    const doc = optionsRef.current.getActiveDoc()
+    if (!doc || doc.isUntitled || doc.encrypted || doc.distribution) return null
+    if (optionsRef.current.getOpenedDocument()?.keepsAiChat !== true) return null
+    return doc.session.docKey
+  }, [])
+
+  const writeChat = useCallback(
+    (key: string, text: string | null) => {
+      chatWritesRef.current = chatWritesRef.current
+        .then(() => writeMobileAiChat(client, key, text))
+        // not kept this time; the conversation on screen is not touched by it
+        .catch(() => {})
+    },
+    [client],
+  )
+
   const syncConversation = useCallback(() => {
     setAiMessages(aiMemoryRef.current.getMessages())
     setMessageRuns([...messageRunsRef.current])
@@ -451,6 +480,54 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     pendingPhotosRef.current = next
     setPendingPhotos(next)
   }, [])
+
+  const keepChat = useCallback(() => {
+    const key = chatKey()
+    if (key === null) return
+    const runs = messageRunsRef.current
+    writeChat(
+      key,
+      chatToText(aiMemoryRef.current.getMessages(), (index) =>
+        turnStoreRef.current.latest().get(runs[index] ?? 0),
+      ),
+    )
+  }, [chatKey, writeChat])
+
+  /** Reads the document's kept conversation, once, before anything new is said about it. */
+  const loadChat = useCallback((): Promise<void> => {
+    chatLoadRef.current ??= (async () => {
+      const key = chatKey()
+      if (key === null || !aiEnabledRef.current) return
+      const gen = convGenRef.current
+      const kept = chatFromText(await readMobileAiChat(client, key).catch(() => null))
+      if (gen !== convGenRef.current || kept.length === 0) return
+      if (aiMemoryRef.current.getMessages().length > 0) return
+      const turns: AiTurn[] = []
+      const runs: number[] = []
+      for (const message of kept) {
+        if (message.role === 'user' || runs.length === 0) {
+          runSeqRef.current += 1
+          turns.push({
+            runId: runSeqRef.current,
+            ...(message.label !== undefined ? { label: message.label } : {}),
+            ...(message.scope !== undefined ? { scope: message.scope } : {}),
+            steps: (message.steps ?? []).map((summary) => ({ name: '', summary })),
+            running: false,
+            liveText: '',
+          })
+        }
+        runs.push(runSeqRef.current)
+      }
+      aiMemoryRef.current.setMessages(kept.map(({ role, text }) => ({ role, text })))
+      messageRunsRef.current = runs
+      turnStoreRef.current.restore(turns)
+      syncConversation()
+    })()
+    return chatLoadRef.current
+  }, [chatKey, client, syncConversation])
+  useEffect(() => {
+    if (panelOpen && aiEnabled) void loadChat()
+  }, [panelOpen, aiEnabled, loadChat])
 
   // ── change cards (decision 0151) ──────────────────────────────────────────
 
@@ -557,9 +634,6 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
   const queueRef = useRef(queue)
   queueRef.current = queue
 
-  const turnStoreRef = useRef(turnStore)
-  turnStoreRef.current = turnStore
-
   const clearConversation = useCallback(
     (nextDocKey: string | null) => {
       convGenRef.current += 1
@@ -598,10 +672,20 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
   const resetForDocument = useCallback(
     (nextDocKey: string | null) => {
       clearConversation(nextDocKey)
+      // the next document's own conversation is read when the AI is used on it
+      chatLoadRef.current = null
       setPanelOpen(false)
     },
     [clearConversation, setPanelOpen],
   )
+
+  // deleted in the settings, with a document open behind them
+  useEffect(() => {
+    const forget = () =>
+      clearConversation(optionsRef.current.getActiveDoc()?.session.docKey ?? null)
+    window.addEventListener(AI_CHATS_CLEARED_EVENT, forget)
+    return () => window.removeEventListener(AI_CHATS_CLEARED_EVENT, forget)
+  }, [clearConversation])
 
   /** A Stop (the panel's button): the queue holds. */
   const cancel = useCallback(() => {
@@ -807,6 +891,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
         // stopped or cut off half way: what was already on screen stays
         if (partial) appendMessage({ role: 'assistant', text: partial }, runId)
         turnStore.end(runId)
+        keepChat()
       }
       if (activeRunCancelRef.current === ownCancel) activeRunCancelRef.current = null
       outbound.endRun()
@@ -834,12 +919,12 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
 
   /** The panel's send (composer, quick requests, resend): now, or into the queue. */
   const submitPrompt = useCallback(
-    (prompt: string, label?: string): Promise<void> => {
+    async (prompt: string, label?: string): Promise<void> => {
       if (
         !optionsRef.current.aiEnabled ||
         optionsRef.current.getOpenedDocument()?.aiAvailable === false
       ) {
-        return Promise.resolve()
+        return
       }
       const meta: SendMeta = {
         photos: pendingPhotosRef.current,
@@ -848,13 +933,19 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
       }
       setScope(null)
       setPending([])
+      // what was said before comes first, also for the model
+      if (!runningRef.current && aiMemoryRef.current.getMessages().length === 0) {
+        const gen = convGenRef.current
+        await loadChat()
+        if (gen !== convGenRef.current) return
+      }
       if (runningRef.current) {
         queueRef.current.enqueue(prompt, meta)
-        return Promise.resolve()
+        return
       }
       return runPromptRef.current(prompt, meta)
     },
-    [setPending],
+    [loadChat, setPending],
   )
 
   /** Sends the last message once more, in place of its run: nothing of that run was kept. */
@@ -1149,8 +1240,11 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     onOpenModelSheet: openModelSheet,
     ...(aiMessages.length > 0
       ? {
-          onNewChat: () =>
-            clearConversation(optionsRef.current.getActiveDoc()?.session.docKey ?? null),
+          onNewChat: () => {
+            clearConversation(optionsRef.current.getActiveDoc()?.session.docKey ?? null)
+            const key = chatKey()
+            if (key !== null) writeChat(key, null)
+          },
         }
       : {}),
   })

@@ -14,6 +14,7 @@ import type {
   MobileChatGptStatus,
 } from '@genoffice/mobile-bridge/transport'
 import { AiConfirmSheet } from '../../ai/AiConfirmSheet'
+import { AiChatsRows } from '../../ai/AiChatsRows'
 import { AiResultsRows } from '../../ai/AiResultsRows'
 import { AiToolsCard } from '../../ai/AiToolsCard'
 import { FreeSolarCard } from '../../ai/FreeSolarParts'
@@ -476,10 +477,16 @@ export interface AiStorageRowsProps {
 }
 
 /**
- * The AI result store card. Shown when AI is enabled or when stored AI result files remain to
+ * What the AI leaves on the device: the conversations kept with their documents (shown while there
+ * are any) and the result store card. The latter is shown when AI is enabled or when stored AI result files remain to
  * clear (hidden on fresh installs with AI off and an empty store).
  */
 export function AiStorageRows({ slot, aiEnabled = false }: AiStorageRowsProps) {
   if (!slot?.client) return null
-  return <AiResultsRows client={slot.client} aiEnabled={aiEnabled} />
+  return (
+    <>
+      <AiChatsRows client={slot.client} />
+      <AiResultsRows client={slot.client} aiEnabled={aiEnabled} />
+    </>
+  )
 }

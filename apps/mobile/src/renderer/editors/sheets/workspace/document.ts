@@ -41,6 +41,7 @@ export function startSheetsDocument(
       if (opened.unlocked) return
       await saveActions.writeRecovery?.(doc)
     },
+    keepsAiChat: !opened.unlocked,
     aiLinks: {
       scheme: SHEET_NAV_SCHEME,
       follow(href) {

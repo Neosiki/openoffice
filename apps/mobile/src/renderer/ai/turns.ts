@@ -27,7 +27,11 @@ export interface AiTurnStore {
   /** The run is over: nothing of it is under way any more. */
   end(runId: number): void
   remove(runId: number): void
+  /** Finished turns of a kept conversation. */
+  restore(turns: readonly AiTurn[]): void
   clear(): void
+  /** The turns as they are now (`turns` lags a render behind). */
+  latest(): ReadonlyMap<number, AiTurn>
 }
 
 export function useAiTurns(): AiTurnStore {
@@ -96,10 +100,15 @@ export function useAiTurns(): AiTurnStore {
       ref.current = next
       publish()
     },
+    restore(kept) {
+      ref.current = new Map([...ref.current, ...kept.map((turn) => [turn.runId, turn] as const)])
+      publish()
+    },
     clear() {
       ref.current = new Map()
       publish()
     },
+    latest: () => ref.current,
   }
   return { ...store.current, turns }
 }

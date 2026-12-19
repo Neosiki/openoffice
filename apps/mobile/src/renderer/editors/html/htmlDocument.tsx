@@ -1043,6 +1043,7 @@ export function startHtmlDocument(
   return {
     save: saveDocumentInternal,
     editable: !readOnly,
+    keepsAiChat: true,
 
     async createAiRun(ctx) {
       // the desktop HTML skill and its strings load with the first run (AI is off by default)

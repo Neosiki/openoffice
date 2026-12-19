@@ -197,6 +197,8 @@ function startHwpDocument(
   protection: { readonly encrypted: boolean; readonly distribution: boolean },
   initialLocation?: DocumentJumpTarget,
 ): EditorDocument {
+  // asked now: a save gives the document another session
+  const passwordOpened = openedWithPassword(openedSession.sessionId)
   let pendingSearchJump = initialLocation?.kind === 'hwp' ? initialLocation : null
   const tNow = host.translate
   let tableDeleteUndoToken = 0
@@ -2117,6 +2119,8 @@ function startHwpDocument(
       // No copy this time when it fails.
       await tracked(api.writeRecovery(doc.session, port, flags)).catch(() => {})
     },
+
+    keepsAiChat: !passwordOpened,
 
     async readAiSelection() {
       const studio = hwpEditorRef.current

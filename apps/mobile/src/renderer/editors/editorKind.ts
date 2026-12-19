@@ -128,6 +128,11 @@ export interface EditorDocument {
    * Null when nothing is, or when the text may not go to the AI.
    */
   readAiSelection?(): EditorAiSelection | null | Promise<EditorAiSelection | null>
+  /**
+   * true: the conversation about this document is kept on the device with it. Left out for a
+   * document opened with a password: nothing of it is written outside the document.
+   */
+  readonly keepsAiChat?: boolean
   /** Links to places of this document in the AI's answers, when it can go to them. */
   readonly aiLinks?: EditorAiLinks
   /** Created once per document; renders EditorShell with `frame` plus its own bars and sheets. */

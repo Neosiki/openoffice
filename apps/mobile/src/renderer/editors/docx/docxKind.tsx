@@ -177,6 +177,7 @@ export function createDocxEditorKind(
             get aiAvailable() {
               return !unreadable && decision?.reason !== 'encrypted'
             },
+            keepsAiChat: true,
             readAiSelection() {
               const stage = document.querySelector('.mobile-editor-stage')
               const text = stage ? selectedTextIn(stage) : ''
