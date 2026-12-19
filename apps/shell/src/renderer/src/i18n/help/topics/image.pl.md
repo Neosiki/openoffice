@@ -22,7 +22,7 @@ Edytor obrazów otwiera zdjęcia i obrazy na karcie. Popraw je ręcznie albo nap
 
 - Napisz w [panelu AI](help://ai-panel), co zmienić, na przykład „zakryj wszystkie twarze”, „trochę jaśniej” albo „wskaż drzwi strzałką i napisz Wejście”.
 - AI używa tych samych narzędzi co Ty, więc to, o czym nie wspomnisz, zostaje bez zmian. Dodany przez nią tekst i kształty możesz zmienić, a karta pod odpowiedzią cofa całą turę.
-- To, czego nie ma na zdjęciu, musi namalować AI do obrazów. Potrzebny jest płatny plan ChatGPT połączony przez Codex albo klucz dostawcy obrazów. Malowana jest tylko ta część i może wyglądać mniej ostro niż reszta.
+- To, czego nie ma na zdjęciu, musi namalować AI do obrazów. Potrzebny jest płatny plan ChatGPT połączony przez Codex albo klucz dostawcy obrazów. Malowana jest tylko ta część i może wyglądać mniej ostro niż reszta. Gdy połączono Google Antigravity, obrazy można generować także w ramach planu Google AI.
 - Sprawdź wynik, zanim udostępnisz obraz. AI może przeoczyć twarz lub tablicę rejestracyjną.
 - AI dostaje pomniejszoną kopię otwartego obrazu oraz tekst i kształty, które na nim leżą. Miejsce i data zrobienia zdjęcia nie są wysyłane.
 - Model, który nie widzi obrazów, może zmieniać tylko cały obraz naraz.

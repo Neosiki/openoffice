@@ -22,7 +22,7 @@ Trình chỉnh sửa hình ảnh mở ảnh trong một thẻ. Hãy tự chỉnh
 
 - Viết điều cần thay đổi trong [bảng AI](help://ai-panel), ví dụ "che tất cả khuôn mặt", "sáng hơn một chút" hoặc "chỉ mũi tên vào cửa và viết Lối vào".
 - AI dùng cùng công cụ với bạn nên những gì bạn không nhắc tới vẫn giữ nguyên. Bạn có thể thay đổi chữ và hình AI thêm vào, và thẻ dưới câu trả lời hoàn tác cả lượt.
-- Những gì không có trong ảnh phải do AI tạo hình vẽ ra. Việc này cần gói ChatGPT trả phí kết nối qua Codex, hoặc khóa của nhà cung cấp hình ảnh. Chỉ phần đó được vẽ lại và có thể trông mềm hơn phần còn lại.
+- Những gì không có trong ảnh phải do AI tạo hình vẽ ra. Việc này cần gói ChatGPT trả phí kết nối qua Codex, hoặc khóa của nhà cung cấp hình ảnh. Chỉ phần đó được vẽ lại và có thể trông mềm hơn phần còn lại. Khi đã kết nối Google Antigravity, bạn cũng có thể tạo hình ảnh bằng gói Google AI của mình.
 - Hãy kiểm tra kết quả trước khi chia sẻ ảnh. AI có thể bỏ sót khuôn mặt hoặc biển số xe.
 - AI nhận bản thu nhỏ của ảnh đang mở cùng chữ và hình trên ảnh. Nơi chụp và ngày chụp không được gửi đi.
 - Mô hình không xem được ảnh chỉ có thể chỉnh toàn bộ ảnh cùng lúc.

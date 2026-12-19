@@ -22,7 +22,7 @@ Editor obrázků otevírá fotky a obrázky na kartě. Upravte je ručně, nebo 
 
 - Do [panelu AI](help://ai-panel) napište, co změnit, třeba „zakryj všechny obličeje“, „trochu světlejší“ nebo „ukaž šipkou na dveře a napiš Vchod“.
 - AI používá stejné nástroje jako vy, takže to, co nezmíníte, zůstane beze změny. Text a tvary, které přidá, můžete upravit a karta pod odpovědí vrátí celé kolo.
-- Co na fotce není, musí namalovat AI pro obrázky. K tomu je potřeba placený tarif ChatGPT připojený přes Codex nebo klíč poskytovatele obrázků. Přemaluje se jen ta část a může působit méně ostře než zbytek.
+- Co na fotce není, musí namalovat AI pro obrázky. K tomu je potřeba placený tarif ChatGPT připojený přes Codex nebo klíč poskytovatele obrázků. Přemaluje se jen ta část a může působit méně ostře než zbytek. S připojeným Google Antigravity lze obrázky generovat i přes váš tarif Google AI.
 - Než obrázek někomu pošlete, zkontrolujte výsledek. AI může přehlédnout obličej nebo registrační značku.
 - AI dostane zmenšenou kopii otevřeného obrázku a text a tvary na něm. Místo a datum pořízení se neposílají.
 - Model, který obrázky nevidí, může měnit jen obrázek jako celek.

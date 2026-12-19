@@ -22,7 +22,7 @@ Editor gambar membuka foto dan gambar di sebuah tab. Perbaiki sendiri atau beri 
 
 - Tulis apa yang harus diubah di [panel AI](help://ai-panel), misalnya "tutupi semua wajah", "sedikit lebih terang", atau "tunjuk pintu dengan panah dan tulis Masuk".
 - AI memakai alat yang sama dengan Anda, jadi yang tidak Anda sebut tetap seperti semula. Teks dan bentuk yang ditambahkannya bisa Anda ubah, dan kartu di bawah jawaban membatalkan seluruh giliran.
-- Hal yang tidak ada di foto harus dilukis oleh AI gambar. Untuk itu perlu paket ChatGPT berbayar yang terhubung lewat Codex, atau kunci penyedia gambar. Hanya bagian itu yang dilukis ulang dan bisa tampak lebih lembut daripada sisanya.
+- Hal yang tidak ada di foto harus dilukis oleh AI gambar. Untuk itu perlu paket ChatGPT berbayar yang terhubung lewat Codex, atau kunci penyedia gambar. Hanya bagian itu yang dilukis ulang dan bisa tampak lebih lembut daripada sisanya. Jika Google Antigravity terhubung, gambar juga bisa dibuat dengan paket Google AI Anda.
 - Periksa hasilnya sebelum membagikan gambar. AI bisa melewatkan wajah atau pelat nomor.
 - AI menerima salinan kecil dari gambar yang terbuka beserta teks dan bentuk di atasnya. Tempat dan tanggal pemotretan tidak dikirim.
 - Model yang tidak bisa melihat gambar hanya dapat mengubah gambar secara keseluruhan.

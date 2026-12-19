@@ -449,9 +449,9 @@ describe('the ChatGPT plan line under image generation', () => {
 })
 
 describe('media choices', () => {
-  it('offers the Codex subscription for image generation only when the build can do it', () => {
-    expect(mediaSpecialChoices('image', true)).toEqual(['codex', 'none'])
-    expect(mediaSpecialChoices('image', false)).toEqual(['none'])
+  it('offers Antigravity for image generation, and Codex only when the build can do it', () => {
+    expect(mediaSpecialChoices('image', true)).toEqual(['codex', 'antigravity', 'none'])
+    expect(mediaSpecialChoices('image', false)).toEqual(['antigravity', 'none'])
   })
 
   it('offers "ask the current AI" for image analysis and "none" for video analysis', () => {

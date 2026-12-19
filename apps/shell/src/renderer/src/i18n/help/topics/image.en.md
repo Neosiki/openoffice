@@ -22,7 +22,7 @@ The image editor opens photos and pictures in a tab. Fix them by hand or tell th
 
 - Write what to change in the [AI panel](help://ai-panel), for example "hide every face", "make it a little brighter" or "point an arrow at the door and write Entrance".
 - The AI uses the same tools as you, so everything it does not name stays as it was. You can change the text and shapes it adds, and the card below the answer takes back the whole turn.
-- Things that are not in the picture have to be painted by an image AI. That needs a paid ChatGPT plan connected through Codex, or the key of an image provider. Only that part is repainted, and it can look softer than the rest.
+- Things that are not in the picture have to be painted by an image AI. That needs a paid ChatGPT plan connected through Codex, or the key of an image provider. Only that part is repainted, and it can look softer than the rest. With Google Antigravity connected, pictures can also be made on your Google AI plan.
 - Check the result before you share a picture. The AI can miss a face or a number plate.
 - The AI gets a smaller copy of the open picture and the text and shapes on it. The place and the date the photo was taken are not sent.
 - A model that cannot see pictures can only edit the picture as a whole.
