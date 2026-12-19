@@ -308,6 +308,10 @@ public final class IeumFilePlugin: Plugin {
     /// fixed app header into the status bar or Dynamic Island; inner CSS containers scroll instead.
     @objc public override func load(webview: WKWebView) {
         super.load(webview: webview)
+        // Has to happen now, before the first layout: WebKit before iOS 26.4 (bug 302696) does not
+        // size the page again when this changes later, so the page stayed shorter than the window
+        // by the safe areas and left a blank strip at the bottom until the window was resized.
+        webview.scrollView.contentInsetAdjustmentBehavior = .never
         Self.installOpenUrlHooksIfNeeded()
         self.activeWebView = webview
         self.applyAppTheme(self.appTheme)
@@ -315,7 +319,6 @@ public final class IeumFilePlugin: Plugin {
             guard let self, let webview else { return }
             self.inputAccessMonitor.start(webview)
             let scrollView = webview.scrollView
-            scrollView.contentInsetAdjustmentBehavior = .never
             scrollView.isScrollEnabled = false
             scrollView.bounces = false
             self.pinWebViewScrollToTop(webview)
