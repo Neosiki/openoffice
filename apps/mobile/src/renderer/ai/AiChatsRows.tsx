@@ -45,18 +45,20 @@ export function AiChatsRows({ client }: { readonly client: MobileAiCommandClient
 
   if (!any) return null
   return (
-    <div className="mobile-card" data-testid="ai-chats-card">
-      <h3 className="mobile-card-subtitle">{t('aiChatsTitle')}</h3>
-      <p className="ai-set-hint">{t('aiChatsHint')}</p>
-      <div className="mobile-list-row ai-set-results-row">
+    <div className="ai-set-results" data-testid="ai-chats-card">
+      <div className="mobile-set-row">
+        <span className="ds-row-text">
+          <span className="mobile-set-label">{t('aiChatsTitle')}</span>
+          <span className="ds-row-hint">{t('aiChatsHint')}</span>
+        </span>
         <Button
           variant="secondary"
-          className="mobile-btn-danger-text"
+          aria-label={t('aiChatsClear')}
           disabled={run.running}
           onClick={() => setConfirming(true)}
           data-testid="ai-chats-clear"
         >
-          {t('aiChatsClear')}
+          {t('aiClear')}
         </Button>
       </div>
       {run.running && <p className="ai-set-hint">{t('aiResultsClearBusy')}</p>}

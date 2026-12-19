@@ -35,7 +35,7 @@ export const cs = {
   homeHelpRecoveryBody3:
     'Pokud se aplikace zavře dřív, než uložíte, při příštím spuštění se nahoře na kartě Nedávné objeví upozornění na kopii pro obnovení. Odtud ji obnovíte.',
   homeHelpRecoveryBody4:
-    'Kolik místa kopie pro obnovení zabírají, zjistíte a vymažete v Nastavení > Úložiště.',
+    'Kolik místa kopie pro obnovení zabírají, zjistíte a vymažete v Nastavení > Úložiště a zálohy.',
 
   homeHelpShareTitle: 'Sdílení a přijímání',
   homeHelpShareBody1:

@@ -1,11 +1,12 @@
 // Owner: track T7 (AI switch, AI connections and AI storage rows).
 import { Button, SwitchRow, iconPx } from '../../ds'
-import { useCallback, useState, useSyncExternalStore } from 'react'
+import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
   AI_PROVIDERS,
   getProviderAdapter,
   SUBSCRIPTION_CHATGPT_USAGE_URL,
 } from '@genoffice/ai-provider/browser'
+import { aiSubscriptionText } from '@genoffice/ui'
 import { openExternalUrl } from '@genoffice/mobile-bridge/home'
 import type {
   MobileAiSettingsSnapshot,
@@ -56,17 +57,18 @@ const KEYSTORE_UNAVAILABLE = 'mobile.vault.keystoreUnavailable'
 export interface AiEnabledRowProps {
   readonly prefs: MobileAppPrefs
   readonly onUpdatePrefs: (patch: MobileAppPrefsPatch) => void
+  readonly leading?: ReactNode
 }
 
 /**
- * The AI on/off switch: one row inside the general settings card, with the
- * one-line hint of design system 6.1 under its label. Turning AI on first asks
+ * The AI on/off switch: the first row of the settings, with the one-line hint
+ * of design system 6.1 under its label while AI is off. Turning AI on first asks
  * for consent: what is sent and to whom (App Review Guideline 5.1.2(i)); until
  * the user agrees nothing changes. Turning AI off while a
  * run is going or messages wait in the queue asks "stop and turn off?" first;
  * cancelling (or Back) leaves AI on and the work running.
  */
-export function AiEnabledRow({ prefs, onUpdatePrefs }: AiEnabledRowProps) {
+export function AiEnabledRow({ prefs, onUpdatePrefs, leading }: AiEnabledRowProps) {
   const { t } = useMobileLocale()
   const run = useSyncExternalStore(subscribeMobileAiRunState, mobileAiRunState, mobileAiRunState)
   const [askOff, setAskOff] = useState(false)
@@ -103,8 +105,13 @@ export function AiEnabledRow({ prefs, onUpdatePrefs }: AiEnabledRowProps) {
   return (
     <>
       <SwitchRow
+        leading={leading}
         title={t('settingsAiEnabled')}
-        hint={<span data-testid="ai-enabled-hint">{t('aiEnabledHint')}</span>}
+        hint={
+          prefs.aiEnabled ? undefined : (
+            <span data-testid="ai-enabled-hint">{t('aiEnabledHint')}</span>
+          )
+        }
         checked={prefs.aiEnabled}
         onChange={onSwitch}
         testId="settings-ai-enabled-toggle"
@@ -146,11 +153,13 @@ export interface AiSectionProps {
   readonly onRemoveKey: (provider: string) => Promise<void>
   readonly onChatgptSignIn: (reconsent?: boolean) => Promise<void>
   readonly onChatgptSignOut: () => Promise<void>
+  /** Opens Solar Free's own page (shown as a row once it is on). */
+  readonly onOpenFreeSolar: () => void
   readonly slot?: MobileAiSettingsSlot
 }
 
 /**
- * The AI connections section. It stays mounted and draws nothing while AI is
+ * The AI connections page. It stays mounted and draws nothing while AI is
  * off, so key drafts and the open provider survive switching AI off and on.
  */
 export function AiSection({
@@ -162,9 +171,10 @@ export function AiSection({
   onRemoveKey,
   onChatgptSignIn,
   onChatgptSignOut,
+  onOpenFreeSolar,
   slot: aiSlot,
 }: AiSectionProps) {
-  const { t } = useMobileLocale()
+  const { t, lang } = useMobileLocale()
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({})
   const [customDraft, setCustomDraft] = useState<CustomServerDraft>(EMPTY_CUSTOM_DRAFT)
   const [expandedSlot, setExpandedSlot] = useState<string | null>(null)
@@ -173,6 +183,9 @@ export function AiSection({
   // a new OpenRouter key reaches free models only, unless the person turns that off
   const [freeOnlyDraft, setFreeOnlyDraft] = useState(true)
   const [moreOpen, setMoreOpen] = useState(false)
+  // the provider whose key is about to be removed, while the question is open
+  const [removing, setRemoving] = useState<{ id: string; label: string } | null>(null)
+  const keepKey = useCallback(() => setRemoving(null), [])
 
   // A provider with a key, or the one in use, is never folded away. Rows take
   // their place only while the list is folded and keep it until the screen is
@@ -251,7 +264,10 @@ export function AiSection({
           <span className="mobile-accordion-right">
             {opts.connected && (
               <span className={isSelected ? 'mobile-badge mobile-badge-ok' : 'mobile-badge'}>
-                {t('settingsKeyConnected')}
+                {aiSubscriptionText(
+                  lang,
+                  isSelected ? 'freeSolarStatusInUse' : 'freeSolarStatusOn',
+                )}
               </span>
             )}
             {isExpanded ? (
@@ -271,6 +287,7 @@ export function AiSection({
                 draft={opts.connected ? null : { on: freeOnlyDraft, onChange: setFreeOnlyDraft }}
               />
             )}
+            {opts.connected && <p className="ai-set-hint">{t('settingsKeyConnected')}</p>}
             {opts.connected ? (
               <div className="mobile-row-actions">
                 <Button
@@ -283,7 +300,7 @@ export function AiSection({
                 <Button
                   variant="ghost"
                   className="mobile-btn-danger-text"
-                  onClick={() => void onRemoveKey(opts.providerId)}
+                  onClick={() => setRemoving({ id: opts.providerId, label: opts.label })}
                 >
                   {t('settingsKeyRemove')}
                 </Button>
@@ -329,8 +346,7 @@ export function AiSection({
   const chatgptUnknown = keyStoreUnavailable && chatgptStatus.state === 'error'
 
   return (
-    <section className="mobile-section" aria-label={t('settingsAiSection')}>
-      <h2 className="mobile-section-heading">{t('settingsAiSection')}</h2>
+    <>
       {keyStoreUnavailable && (
         <p className="mobile-muted" role="status" data-testid="ai-keystore-unavailable">
           {t('aiKeyStoreUnavailable')}
@@ -347,7 +363,7 @@ export function AiSection({
         <FreeSolarCard
           heading={t('settingsFreeAiSection')}
           inUse={aiSettings.selectedProvider === 'upstage-free'}
-          onUse={() => onSelectProvider('upstage-free')}
+          onOpen={onOpenFreeSolar}
         />
       )}
 
@@ -425,8 +441,8 @@ export function AiSection({
         </div>
       )}
 
-      <div className="mobile-card" data-testid="settings-byok-section">
-        <h3 className="mobile-card-subtitle">{t('settingsByokSection')}</h3>
+      <section className="ds-settings-group" data-testid="settings-byok-section">
+        <h2 className="mobile-section-heading">{t('settingsByokSection')}</h2>
         <div className="mobile-accordion-group">
           {BYOK_PROVIDERS.filter(({ id }) => upFront.includes(id)).map(renderKeyProvider)}
           {aiSlot?.client && (
@@ -464,29 +480,47 @@ export function AiSection({
           )}
           {moreOpen && folded.map(renderKeyProvider)}
         </div>
-      </div>
+      </section>
 
       {aiSlot?.client && <AiToolsCard keysVersion={keysVersion} />}
-    </section>
+
+      <AiConfirmSheet
+        open={removing !== null}
+        title={t('homeSetKeyRemoveTitle', { name: removing?.label ?? '' })}
+        body={t('homeSetKeyRemoveBody')}
+        confirmLabel={t('settingsKeyRemove')}
+        cancelLabel={t('cancel')}
+        onConfirm={() => {
+          const provider = removing?.id
+          setRemoving(null)
+          if (provider) void onRemoveKey(provider)
+        }}
+        onCancel={keepKey}
+        danger
+        testId="ai-key-remove-sheet"
+      />
+    </>
   )
 }
 
 export interface AiStorageRowsProps {
   readonly slot?: MobileAiSettingsSlot
   readonly aiEnabled?: boolean
+  /** Told what the store holds each time it is read. */
+  readonly onBytes?: (bytes: number) => void
 }
 
 /**
- * What the AI leaves on the device: the conversations kept with their documents (shown while there
- * are any) and the result store card. The latter is shown when AI is enabled or when stored AI result files remain to
+ * What the AI leaves on the device: the conversations kept with their documents (shown while
+ * there are any) and the result store. The latter is shown when AI is enabled or when stored AI result files remain to
  * clear (hidden on fresh installs with AI off and an empty store).
  */
-export function AiStorageRows({ slot, aiEnabled = false }: AiStorageRowsProps) {
+export function AiStorageRows({ slot, aiEnabled = false, onBytes }: AiStorageRowsProps) {
   if (!slot?.client) return null
   return (
     <>
       <AiChatsRows client={slot.client} />
-      <AiResultsRows client={slot.client} aiEnabled={aiEnabled} />
+      <AiResultsRows client={slot.client} aiEnabled={aiEnabled} onBytes={onBytes} />
     </>
   )
 }

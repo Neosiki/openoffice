@@ -37,7 +37,7 @@ export const de = {
   homeHelpRecoveryBody3:
     'Schließt sich die App, bevor Sie speichern, erscheint beim nächsten Start oben im Tab „Zuletzt“ ein Hinweis auf die Wiederherstellungskopie. Dort können Sie sie wiederherstellen.',
   homeHelpRecoveryBody4:
-    'Unter Einstellungen > Speicher sehen Sie, wie viel Platz die Wiederherstellungskopien belegen, und können sie löschen.',
+    'Unter Einstellungen > Speicher und Sicherungen sehen Sie, wie viel Platz die Wiederherstellungskopien belegen, und können sie löschen.',
 
   homeHelpShareTitle: 'Teilen und empfangen',
   homeHelpShareBody1:

@@ -46,6 +46,7 @@ import { ensureLoaded } from './home/prefsStore'
 import { MobileLocaleProvider, translateMobile, type MobileStringKey } from './i18n'
 import { DEFAULT_PREFS, detectSystemLang, resolveInitialLang } from './settings/defaultPrefs'
 import { SettingsContent, SettingsScreen } from './settings/SettingsScreen'
+import type { SettingsPageId } from './settings/settingsPages'
 import { documentClient, type DocumentLease } from './documentClient'
 import { orderRecovery } from './recoveryOrder'
 import { BackStackProvider } from './shell/backStack'
@@ -143,6 +144,12 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
   const [screen, setScreen] = useState<ScreenView>('home')
   // The home's [Settings] tab. 'settings' of ScreenView is the Back screen over an open document.
   const [settingsTabOpen, setSettingsTabOpen] = useState(false)
+  // the page the Back screen opens at: the AI panel and [Original backups] go straight to theirs
+  const [settingsPage, setSettingsPage] = useState<SettingsPageId>('root')
+  const openSettingsOver = useCallback((page: SettingsPageId) => {
+    setSettingsPage(page)
+    setScreen('settings')
+  }, [])
   // The open document was restored in the settings tab: closing it goes back there, once.
   const returnToSettingsTabRef = useRef(false)
   const [startupReady, setStartupReady] = useState(false)
@@ -226,7 +233,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
       modeRef.current = 'edit'
     },
     getLang: () => langRef.current,
-    openSettings: () => setScreen('settings'),
+    openSettings: () => openSettingsOver('ai'),
     showNotice: (message, action) => showToast(action ? { message, action } : message),
   })
   const { refreshAiState, resetForDocument: resetAiForDocument } = ai
@@ -733,8 +740,8 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
   const openSettingsFromHome = useCallback(() => {
     void refreshAiState()
     void refreshHomeData()
-    setScreen('settings')
-  }, [refreshAiState, refreshHomeData])
+    openSettingsOver('root')
+  }, [openSettingsOver, refreshAiState, refreshHomeData])
 
   const openSettingsTab = useCallback(() => {
     void refreshAiState()
@@ -1225,6 +1232,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
         {screen === 'settings' && (
           <SettingsScreen
             {...settingsProps}
+            initialPage={settingsPage}
             onBack={() => setScreen(activeDoc ? 'editor' : 'home')}
             onRestoreBackup={(backupId, target) => handleRestoreBackup(backupId, target, false)}
           />
@@ -1266,7 +1274,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
                   : {}),
                 onOpenBackups: () => {
                   void refreshHomeData()
-                  setScreen('settings')
+                  openSettingsOver('backups')
                 },
                 aiPanelContent: ai.panel,
                 aiPanelHeader: ai.panelHeader,

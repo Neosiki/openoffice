@@ -35,7 +35,7 @@ export const fr = {
   homeHelpRecoveryBody3:
     'Si l’app se ferme avant l’enregistrement, un avis de copie de récupération apparaît en haut de l’onglet « Récents » à la prochaine ouverture. Restaurez-la depuis cet avis.',
   homeHelpRecoveryBody4:
-    'Dans Paramètres > Stockage, vous voyez la place prise par les copies de récupération et pouvez les effacer.',
+    'Dans Paramètres > Stockage et sauvegardes, vous voyez la place prise par les copies de récupération et pouvez les effacer.',
 
   homeHelpShareTitle: 'Partager et recevoir',
   homeHelpShareBody1:

@@ -29,7 +29,7 @@
    - 서버 규격: 동의한 사람의 요청에 HTTP 헤더 `X-Data-Collection: allow`를 붙인다. 동의하지 않았거나 철회하면 헤더를 아예 보내지 않는다(`deny` 같은 값도 없다). 헤더가 없으면 서버는 저장하지 않는다.
    - 동의는 두 가지를 따로 받는다: [선택] 1. 대화 내용 활용 동의(`use`), [선택] 2. 개인정보 수집 및 이용 동의(`personal`). 둘 다 켜져야 헤더를 붙인다. 위에 "선택 항목 모두 동의" 칸이 있어 둘을 한 번에 켜고 끈다. 체크하지 않아도 시작할 수 있다.
    - 문구는 확정 문구를 그대로 쓴다(`freeSolarCollector`·`freeSolarNotice*`·`freeSolarData*`·`freeSolarTerms*`, 22개 언어 모두 번역). 각 항목의 설명 줄(목적, 보유 기간 1년, 학습에 반영된 모델은 지우지 않음, 개인정보는 가린 뒤 저장, 거부해도 이용 제한 없음)은 「자세히」 안에 두고, 1번 끝에는 이용약관 제22조(`UPSTAGE_TERMS_URL`), 2번 끝에는 개인정보처리방침(`UPSTAGE_PRIVACY_URL`) 링크를 둔다. 아래에 철회 안내(설정에서 언제든 끔, 그 뒤로 저장하지 않고 5일이 지나면 저장된 원본 데이터를 지움)를 둔다. 만 14세 안내는 확정 문구에 없어 두지 않는다(만 14세 이상 안내는 확정 문구 밖의 앱 안내로 따로 둔다, 18항).
-   - 화면: 시작 화면 세 곳(12항)과, 켠 뒤 설정 → AI의 Solar Free 카드 안. 모두 같은 부품(`@genoffice/ui`의 `FreeSolarConsent`)이고, 시작 화면에서 고른 값이 설정의 칸과 같은 값이다.
+   - 화면: 시작 화면 세 곳(12항)과, 켠 뒤 설정 → AI의 Solar Free 카드 안(모바일은 설정 → AI 연결 → Solar Free 화면, 결정 0244). 모두 같은 부품(`@genoffice/ui`의 `FreeSolarConsent`)이고, 시작 화면에서 고른 값이 설정의 칸과 같은 값이다.
    - 저장: 설정 파일의 `freePartnerDataConsent: { personal, use, at, version, agreedAt, withdrawnAt }`. `at`은 마지막으로 바뀐 시각, `version`은 칸을 켤 때 보던 문구의 판(`FREE_PARTNER_CONSENT_VERSION`, 지금 `2026-12-11`), `agreedAt`은 칸을 마지막으로 켠 시각, `withdrawnAt`은 마지막으로 끈 시각이다(`nextFreePartnerDataConsent`). 없으면 꺼짐이다. 2항의 스위치처럼 뒷단만 쓰고(IPC `ai:free-partner-data-consent`, 창마다 `window.ieumFreeSolar.setDataConsent`), 창이 설정을 저장해도 바뀌지 않는다. 엑셀 설정 스키마도 이 값을 받는다. 이 PC의 설정 파일에만 남고 밖으로 보내지 않는다. 문구의 뜻이 바뀌면 판을 올린다.
    - 철회(체크 해제)는 저장과 함께 뒷단 클라이언트에 바로 전해져 다음 요청부터 헤더가 빠진다.
    - 헤더는 뒷단 Solar Free 클라이언트의 대화 요청(`/v1/chat/completions`)에만 붙인다. 남은 횟수 조회(`GET /v1/quota`)에는 동의와 상관없이 붙이지 않고, 들어온 같은 이름의 헤더도 지운다. 사람의 Upstage 키 경로에도 붙이지 않는다.

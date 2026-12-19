@@ -115,7 +115,7 @@ async function mountBare(
 
 describe('the AI switch', () => {
   it('shows the one-line hint under the switch', async () => {
-    await mountBare()
+    await mountBare(false)
     const hint = byTestId('ai-enabled-hint')
     expect(hint?.textContent).toBe(aiKo.aiEnabledHint)
     expect(toggle().closest('.mobile-set-row')?.contains(hint)).toBe(true)
@@ -463,7 +463,13 @@ describe('the folded part of the provider list', () => {
       (item) => item.querySelector('.mobile-accordion-title')?.textContent === 'Mistral',
     )!
     await click(row.querySelector('.mobile-accordion-trigger'))
+    // asks first, naming the provider; cancel keeps the key
     await click(row.querySelector('.mobile-btn-danger-text'))
+    expect(byTestId('ai-key-remove-sheet')?.textContent).toContain('Mistral')
+    await click(byTestId('ai-key-remove-cancel'))
+    expect(fake.snapshot.configuredProviders.mistral?.hasKey).toBe(true)
+    await click(row.querySelector('.mobile-btn-danger-text'))
+    await click(byTestId('ai-key-remove-confirm'))
     expect(fake.snapshot.configuredProviders.mistral?.hasKey).toBeFalsy()
     expect(rowNames()).toEqual(before)
   })
@@ -700,7 +706,12 @@ describe('the self-hosted server row', () => {
     await click(byTestId('ai-custom-use'))
     expect(fake.snapshot.selectedProvider).toBe('custom')
 
+    // asks first; cancel forgets nothing
     await click(byTestId('ai-custom-clear'))
+    await click(byTestId('ai-custom-clear-cancel'))
+    expect(fake.endpoint.baseUrl).not.toBeNull()
+    await click(byTestId('ai-custom-clear'))
+    await click(byTestId('ai-custom-clear-confirm'))
     expect(commandsNamed(fake, 'mobile_ai_clear_custom_endpoint')).toHaveLength(1)
     expect(fake.endpoint.baseUrl).toBeNull()
     expect(fake.snapshot.selectedProvider).toBe('auto')

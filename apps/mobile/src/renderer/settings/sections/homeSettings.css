@@ -1,20 +1,20 @@
-/* Owner: track T6. Settings rows for editors, home cards, screen-on, folders, storage. */
+/* Owner: track T6. Settings rows for document types, folders and storage. */
 
-.home-set-group {
-  display: flex;
-  flex-direction: column;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.home-set-group-head {
+/* What the app keeps in all, above the storage rows. */
+.home-set-total {
   display: flex;
   flex-direction: column;
   gap: var(--m-space-1);
-  padding: var(--m-space-3) 0 var(--m-space-1);
+  padding: 0 var(--m-space-half);
 }
 
-.home-set-group > .mobile-set-row {
-  padding-inline-start: var(--m-space-3);
+.home-set-total-size {
+  margin: 0;
+  font-size: var(--m-text-title-l);
+  font-weight: 700;
+  line-height: var(--m-line-tight);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
 }
 
 .home-set-text {
@@ -24,15 +24,8 @@
   min-width: 0;
 }
 
-.home-set-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: var(--m-text-body-s);
-  color: var(--text-primary);
-}
-
 .home-set-desc {
+  margin: 0;
   font-size: var(--m-text-caption);
   line-height: var(--m-line-body);
   color: var(--text-secondary);
@@ -78,13 +71,6 @@
 .mobile-set-card > .ds-list-row .ds-list-row-title {
   font-size: var(--m-text-body-s);
   font-weight: 500;
-}
-
-.home-set-size {
-  font-size: var(--m-text-body-s);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-secondary);
-  white-space: nowrap;
 }
 
 .home-set-confirm-actions {
