@@ -2,6 +2,7 @@
 
 use crate::bitmap::Bitmap;
 use crate::error::{ErrorCode, ImageError, Result};
+use crate::exif::drop_thumbnails;
 use image::codecs::gif::GifDecoder;
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::{PngDecoder, PngEncoder};
@@ -36,7 +37,7 @@ pub struct Source {
     pub deep: bool,
     #[serde(skip)]
     pub icc: Option<Vec<u8>>,
-    /// With the orientation tag reset: the pixels are already upright.
+    /// With the orientation tag reset (the pixels are already upright) and without thumbnails.
     #[serde(skip)]
     pub exif: Option<Vec<u8>>,
 }
@@ -96,6 +97,7 @@ pub fn decode(bytes: &[u8]) -> Result<(Bitmap, Source)> {
     let mut exif = decoder.exif_metadata().unwrap_or(None);
     if let Some(chunk) = &mut exif {
         let _ = Orientation::remove_from_exif_chunk(chunk);
+        drop_thumbnails(chunk);
     }
     let color = decoder.color_type();
     let deep = color.bits_per_pixel() / u16::from(color.channel_count()) > 8;

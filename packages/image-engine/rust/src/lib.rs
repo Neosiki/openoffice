@@ -6,6 +6,7 @@ pub mod command;
 pub mod cutout;
 pub mod document;
 pub mod error;
+pub mod exif;
 pub mod filters;
 pub mod geometry;
 pub mod session;

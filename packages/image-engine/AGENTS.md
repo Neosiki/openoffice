@@ -4,7 +4,7 @@
 
 사진·그림 편집기의 핵심 엔진을 순수 Rust로 작성해 WebAssembly(`pkg/image_engine_bg.wasm`)로 묶은 패키지다.
 
-- 파일 읽기(PNG·JPEG·WebP·GIF·BMP)와 쓰기(PNG·JPEG·WebP). 휴대전화 사진의 방향 표시를 풀어 세우고, 색 프로필과 EXIF를 이어 준다(`rust/src/codec.rs`).
+- 파일 읽기(PNG·JPEG·WebP·GIF·BMP)와 쓰기(PNG·JPEG·WebP). 휴대전화 사진의 방향 표시를 풀어 세우고, 색 프로필과 EXIF를 이어 준다(`rust/src/codec.rs`). EXIF에 든 작은 미리보기 그림은 열 때 지운다(`rust/src/exif.rs`).
 - 레이어 더미와 합치기(`document.rs`), 자르기·회전·수평 맞추기·뒤집기·크기(`geometry.rs`), 색 보정과 필터(`filters.rs`), 배경 제거(`cutout.rs`).
 - 편집 명령(`command.rs`)과 되돌리기(`session.rs`). 화면의 클릭, AI 도구 호출, 앞으로의 명령줄이 모두 같은 JSON 명령을 보낸다.
 - 줄인 사본으로 하는 미리보기(`Session::preview`).
@@ -26,6 +26,7 @@
 - `src/index.ts`와 `src/types.ts`에는 `node:*` import, `Buffer`, `require`를 두지 않는다(`tests/browser-safety.test.ts`).
 - `rust/Cargo.toml`, `rust/Cargo.lock`, `rust/src/**/*.rs`를 고쳤으면 `node tools/build-image-engine.mjs`로 `pkg/`를 갱신한다(`tests/freshness.test.ts`).
 - 모든 Rust 크레이트는 `rust/deny.toml` 허용 라이선스 안에 있어야 한다.
+- **EXIF의 미리보기 그림을 되살리지 않는다.** 고치기 전의 사진이라, 남기면 모자이크로 가린 얼굴이 저장한 파일에서 그대로 나온다.
 
 ## 알려진 한계
 
