@@ -596,6 +596,9 @@ import {
   appForPath,
   renameStaysInApp,
 } from './app-routing'
+import imageRelease from '../../../image/release.json'
+import { IMAGE_EDITOR_OFF_QUERY } from '../shared/image-editor-query'
+import { PICTURE_EXTENSIONS, imageEditorOn, setImageEditorOn } from './image-editor-on'
 import { isSameFile, pdfSaveAsTarget, isValidRawRenameName } from './rename-validation'
 import { convertLegacyFile, legacyEditorFor } from './legacy-open'
 import {
@@ -1002,6 +1005,8 @@ const VIDEO_OUT = join(APPS_ROOT, 'video', 'out')
 const WHITEBOARD_OUT = app.isPackaged
   ? join(process.resourcesPath, 'modules', 'whiteboard')
   : join(APPS_ROOT, 'whiteboard', 'out')
+// before anything below lists the formats or the editors
+setImageEditorOn(imageRelease.released || !app.isPackaged)
 const IMAGE_OUT = app.isPackaged
   ? join(process.resourcesPath, 'modules', 'image')
   : join(APPS_ROOT, 'image', 'out')
@@ -6640,7 +6645,10 @@ function createShellWindow(): void {
   if (process.env.ELECTRON_RENDERER_URL) {
     void win.loadURL(process.env.ELECTRON_RENDERER_URL)
   } else {
-    void win.loadFile(join(__dirname, '../renderer/index.html'))
+    void win.loadFile(
+      join(__dirname, '../renderer/index.html'),
+      imageEditorOn() ? {} : { query: IMAGE_EDITOR_OFF_QUERY },
+    )
   }
 }
 
@@ -6686,13 +6694,7 @@ const OPEN_DIALOG_EXTENSIONS = [
   'excalidraw',
   'excalidraw.png',
   'excalidraw.svg',
-  'png',
-  'jpg',
-  'jpeg',
-  'jfif',
-  'webp',
-  'gif',
-  'bmp',
+  ...(imageEditorOn() ? PICTURE_EXTENSIONS : []),
 ]
 
 function notifyUnsupportedFile(filePath: string): void {
@@ -7006,7 +7008,7 @@ function routeDocumentPath(filePath: string): boolean {
       warn: (message, path) => showAppWarning(message, basename(path)),
     })
   }
-  if (IMAGE_RE.test(filePath)) {
+  if (IMAGE_RE.test(filePath) && imageEditorOn()) {
     const existing = tabManager.findImageTabByPath(filePath)
     const refusal = existing ? null : imageOpenRefusal(filePath)
     if (refusal) {
@@ -7974,10 +7976,9 @@ function registerHomeIpc(): void {
           name: tm('filterWhiteboard'),
           extensions: ['whiteboard', 'excalidraw', 'excalidraw.png', 'excalidraw.svg'],
         },
-        {
-          name: tm('filterImage'),
-          extensions: ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp'],
-        },
+        ...(imageEditorOn()
+          ? [{ name: tm('filterImage'), extensions: [...PICTURE_EXTENSIONS] }]
+          : []),
       ],
       properties: ['openFile', 'multiSelections'],
     })

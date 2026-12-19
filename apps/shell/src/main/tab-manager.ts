@@ -83,6 +83,8 @@ import {
   slidesIsDirty,
 } from '../../../slides/src/main/slides-main'
 import { rendererUrl, safeExternalUrl } from '@genoffice/electron-utils'
+import { IMAGE_EDITOR_OFF_QUERY } from '../shared/image-editor-query'
+import { imageEditorOn } from './image-editor-on'
 import { createVideoView } from '../../../video/src/main/video-main'
 import type { DocumentTabKind, OpenDocumentTab, TabKind, TabSummary } from '../shared/tabs-api'
 import { isSettledRect, tabStripHeight } from '../shared/tab-drag-geometry'
@@ -2573,7 +2575,10 @@ export function helpTopicParam(topic: unknown): string | undefined {
 
 /** The manual's URL, at one topic when given (the help screen reads `topic`) */
 export function helpViewUrl(topic?: string): string {
-  const query: Record<string, string> = { mode: 'help' }
+  const query: Record<string, string> = {
+    mode: 'help',
+    ...(imageEditorOn() ? {} : IMAGE_EDITOR_OFF_QUERY),
+  }
   const wanted = helpTopicParam(topic)
   if (wanted) query.topic = wanted
   return rendererUrl(process.env.ELECTRON_RENDERER_URL, 'help', query)

@@ -183,7 +183,8 @@ jobs:
             test -s "$work/$input.pdf"
           done
 
-      # The installer itself: pictures are offered in "Open with" and nothing else about them
+      # The installer itself. While the image editor is on trial nothing of it may be installed.
+      # Once it is released, pictures are offered in "Open with" and nothing else about them
       # changes, the entry opens a picture in its tab, and uninstalling takes the entry away
       - name: Install it and open a picture through "Open with"
         shell: pwsh
@@ -198,6 +199,15 @@ jobs:
           $setup = Get-Item apps/shell/release/IeumOffice-Setup-*.exe | Select-Object -First 1
           $done = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
           if ($done.ExitCode -ne 0) { throw "the installer ended with $($done.ExitCode)" }
+
+          if (-not (Get-Content apps/image/release.json -Raw | ConvertFrom-Json).released) {
+            if (Test-Path "$classes\IeumOffice.Image") { throw 'the image editor is registered before its release' }
+            $exe = Get-ChildItem $env:LOCALAPPDATA, $env:ProgramFiles -Filter IeumOffice.exe -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $exe) { throw 'the installed app was not found' }
+            if (Test-Path (Join-Path $exe.Directory 'resources\modules\image')) { throw 'the image editor ships before its release' }
+            Write-Output "installed without the image editor: $($exe.FullName)"
+            exit 0
+          }
 
           foreach ($type in $types) {
             if ((Get-Item "$classes\$type\OpenWithProgids").GetValueNames() -notcontains 'IeumOffice.Image') { throw "$type is not offered" }

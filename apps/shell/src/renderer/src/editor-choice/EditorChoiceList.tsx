@@ -5,6 +5,7 @@ import {
   setEditorItemOn,
   type EditorItemId,
 } from '../../../shared/editor-choice'
+import { imageEditorOffered } from '../../../shared/image-editor-query'
 import { editorItemName, editorPickText } from '../i18n/strings-editor-pick'
 import { useI18n } from '../locale'
 import './editor-choice.css'
@@ -61,7 +62,7 @@ export function EditorChoiceList({
   return (
     <div className="ec-list-wrap">
       <ul className="ec-list" aria-label={editorPickText(lang, 'pickEditorsLabel')}>
-        {EDITOR_ITEM_IDS.map((item) => {
+        {EDITOR_ITEM_IDS.filter((item) => item !== 'image' || imageEditorOffered()).map((item) => {
           const on = !off.includes(item)
           const last = isLastEditorOn(choice, item)
           const name = editorItemName(lang, item)

@@ -263,12 +263,14 @@ test.describe('Image editor', () => {
       await page.mouse.down()
       await page.mouse.move(words.x + 60, words.y + 20, { steps: 3 })
       await page.mouse.up()
+      // opened again at once, while the move is still being written into the picture
+      await page.mouse.dblclick(words.x + 60, words.y + 20)
+      await expect(page.locator('.im-typing')).toHaveValue('안녕하세요\nhello')
+      await page.waitForTimeout(600)
+      await page.locator('.im-typing').press('Escape')
       await expect
         .poll(async () => Math.round((await page.locator('.im-selected').boundingBox())!.x))
         .toBe(Math.round(placed.x + 60))
-      await page.mouse.dblclick(words.x + 60, words.y + 20)
-      await expect(page.locator('.im-typing')).toHaveValue('안녕하세요\nhello')
-      await page.keyboard.press('Escape')
 
       // saving in place: same format, upright, and no thumbnail of what the mosaic covers
       await page.keyboard.press('Control+z')

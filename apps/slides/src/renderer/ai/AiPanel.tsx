@@ -3041,6 +3041,7 @@ export function AiPanel({
                 ))}
               {entry.deckProgress && <DeckProgressCard progress={entry.deckProgress} />}
               <AiReplyProgress
+                lang={lang}
                 reply={entry}
                 thinking={t('aiThinking')}
                 working={t('aiContinuing')}
