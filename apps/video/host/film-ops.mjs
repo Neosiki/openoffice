@@ -10,6 +10,7 @@
  */
 
 import { LOOK_OPS, filterOf, transitionsOf } from './film-looks.mjs'
+import { TITLE_OPS, isTitle, keepTitleEnds, titleOf } from './film-titles.mjs'
 
 export class OpRefused extends Error {}
 const refuse = (why) => {
@@ -53,6 +54,7 @@ export function applyFilmOps(film, ops, kit) {
   if (results.every((r) => r.ok)) {
     const clash = work.overlap()
     if (clash) results.push({ op: 'check', ok: false, text: clash })
+    keepTitleEnds(film.value)
   }
   return {
     ok: results.every((r) => r.ok),
@@ -139,6 +141,7 @@ function createEditor(film, kit) {
     files: new Map(),
     readText: film.readText ?? (() => null),
     frame,
+    tidy,
     all,
     find,
     open,
@@ -377,6 +380,7 @@ export const OPS = {
   },
 
   ...LOOK_OPS,
+  ...TITLE_OPS,
 
   set_frame(e, op) {
     const size = [op.width, op.height]
@@ -434,7 +438,9 @@ export function filmTable(film, kit, { name = '', seen = null } = {}) {
       const { clip } = p
       const fade = clip.overrides?.find?.((o) => o && o.at === undefined)?.fade
       const worn = filterOf(e, clip)
+      const title = titleOf(e, clip)
       const notes = [
+        ...(title ?? []),
         p.speed !== 1 && `speed ${p.speed}`,
         clip.reverse && 'backwards',
         clip.volume !== undefined && `volume ${clip.volume}`,
@@ -449,7 +455,7 @@ export function filmTable(film, kit, { name = '', seen = null } = {}) {
         clip.style && !worn && 'has its own look',
       ].filter(Boolean)
       out.push(
-        `${clip.id} | ${t + 1} | ${p.kind} | ${clip.src} | ${n(p.at)}-${n(p.end)} | ${n(p.from)}-${n(p.to)} | ${notes.join(', ')}`,
+        `${clip.id} | ${t + 1} | ${title ? 'title | -' : `${p.kind} | ${clip.src}`} | ${n(p.at)}-${n(p.end)} | ${n(p.from)}-${n(p.to)} | ${notes.join(', ')}`,
       )
     }
   }
@@ -462,7 +468,7 @@ export function filmTable(film, kit, { name = '', seen = null } = {}) {
   const used = new Set(clips.map((p) => p.clip.src))
   out.push('', 'Media in the project (file | kind | length s | size | in the video):')
   for (const [file, f] of film.media) {
-    if (!f.kind) continue
+    if (!f.kind || isTitle({ src: file })) continue
     out.push(
       `${file} | ${f.kind} | ${f.duration ? n(f.duration) : '-'} | ${f.w ? `${f.w}x${f.h}` : '-'} | ${used.has(file) ? 'yes' : 'no'}`,
     )

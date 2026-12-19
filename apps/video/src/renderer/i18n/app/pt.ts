@@ -25,4 +25,9 @@ export const pt = {
     'Não foi possível baixar o modelo de fala. Verifique a conexão com a internet e tente de novo.',
   speechFailed: 'Não foi possível transcrever a fala. Tente de novo.',
   speechStopped: 'Transcrição interrompida.',
+  speechRemove: 'Excluir modelo de fala…',
+  speechRemoveAsk:
+    'Excluir o modelo de fala ({size} MB)? As legendas já criadas continuam como estão. Ele será baixado de novo na próxima vez que você criar legendas a partir da fala.',
+  speechRemoveYes: 'Excluir',
+  speechNone: 'Nenhum modelo de fala foi baixado.',
 } satisfies Record<keyof typeof zh, string>

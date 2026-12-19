@@ -24,4 +24,9 @@ export const id = {
   speechGetFailed: 'Model ucapan tidak dapat diunduh. Periksa koneksi internet lalu coba lagi.',
   speechFailed: 'Ucapan tidak dapat dituliskan. Coba lagi.',
   speechStopped: 'Penulisan ucapan dihentikan.',
+  speechRemove: 'Hapus Model Ucapan…',
+  speechRemoveAsk:
+    'Hapus model ucapan ({size} MB)? Teks film yang sudah dibuat tetap ada. Model akan diunduh lagi saat Anda membuat teks film dari ucapan berikutnya.',
+  speechRemoveYes: 'Hapus',
+  speechNone: 'Belum ada model ucapan yang diunduh.',
 } satisfies Record<keyof typeof zh, string>

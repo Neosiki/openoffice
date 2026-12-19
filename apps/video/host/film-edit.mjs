@@ -8,6 +8,7 @@ import { mkdir, readFile, readdir, writeFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { applyFilmOps, filmTable } from './film-ops.mjs'
+import { TITLE_ITEM } from './film-titles.mjs'
 
 const CAPTIONS = 'captions.vtt'
 /** how many steps can be taken back */
@@ -41,13 +42,15 @@ export function createFilmEditor({ fromKit, kitFile }) {
       fromKit('src/webvtt.mjs'),
       fromKit('plugins/film/lib/captions.mjs'),
       fromKit('plugins/film/server/caption-tracks.mjs'),
+      fromKit('studio/server/saved.mjs'),
       existsSync(kitFile(EDIT_MODEL)) ? fromKit(EDIT_MODEL) : undefined,
-    ]).then(([core, host, vtt, captions, tracks, plan]) => ({
+    ]).then(([core, host, vtt, captions, tracks, saved, plan]) => ({
       ...core,
       mediaFacts: host.mediaFacts,
       ...vtt,
       madeOfSpeech: captions.madeOfSpeech,
       untouchedSpeech: captions.untouchedSpeech,
+      takeSaved: saved.takeSaved,
       syncSpeechCaptions: tracks.syncSpeechCaptions,
       plan,
       standardColors: Object.fromEntries(
@@ -160,6 +163,7 @@ export function createFilmEditor({ fromKit, kitFile }) {
         if (error.code !== 'EEXIST') throw error
       })
     }
+    if (ops.some((op) => op?.op === 'add_title')) await k.takeSaved(path, TITLE_ITEM)
     const filmChanged = JSON.stringify(before.film) !== JSON.stringify(state.value)
     const writeCaptions = () => writeFile(join(path, decodeURI(captionFile)), captionText)
     // a new caption file is there before the film names it

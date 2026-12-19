@@ -11,6 +11,8 @@
  * values (0 to 1) stand at even steps from black to white.
  * Names: the languages of the kit's page.
  */
+import { TITLE_GROUPS, titleEntries } from './titles.mjs'
+
 const names = (en, ko, ja, zh, es) => ({ en, ko, ja, 'zh-CN': zh, es })
 
 const SMOOTH = 'cubic-bezier(0.65, 0, 0.35, 1)'
@@ -266,6 +268,7 @@ export const FILTERS = [
 ]
 
 const GROUPS = {
+  text: TITLE_GROUPS,
   transition: [
     { id: 'fade', name: names('Fade', '서서히', 'フェード', '淡化', 'Fundido') },
     { id: 'slide', name: names('Slide', '움직이기', 'スライド', '滑动', 'Deslizar') },
@@ -292,6 +295,7 @@ export const filterId = (slug) => `filters/${slug}`
 export const libraryEntries = () => ({
   groups: GROUPS,
   items: [
+    ...titleEntries(),
     ...TRANSITIONS.map((t) => ({
       id: transitionId(t),
       cat: 'transition',

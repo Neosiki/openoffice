@@ -36,6 +36,19 @@ export async function hasModel(path: string, model = SPEECH_MODEL): Promise<bool
   return (await sizeOf(path)) === model.bytes
 }
 
+/** Megabytes the model takes on the disk, a part of it an earlier try left as well; 0: nothing is there. */
+export async function modelSize(path: string): Promise<number> {
+  const sizes = await Promise.all([sizeOf(path), sizeOf(`${path}.part`)])
+  return Math.ceil(sizes.reduce((sum, size) => sum + Math.max(0, size), 0) / 1e6)
+}
+
+/** Takes the model away. A process that just had it open lets go of it a moment later. */
+export async function removeModel(path: string): Promise<void> {
+  for (const file of [path, `${path}.part`]) {
+    await rm(file, { force: true, maxRetries: 10, retryDelay: 100 })
+  }
+}
+
 async function hashOf(path: string): Promise<string> {
   const hash = createHash('sha256')
   for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer)

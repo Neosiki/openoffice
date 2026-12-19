@@ -24,4 +24,9 @@ export const th = {
   speechGetFailed: 'ดาวน์โหลดโมเดลเสียงพูดไม่สำเร็จ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง',
   speechFailed: 'ถอดเสียงพูดไม่สำเร็จ ลองอีกครั้ง',
   speechStopped: 'หยุดถอดเสียงแล้ว',
+  speechRemove: 'ลบโมเดลเสียงพูด…',
+  speechRemoveAsk:
+    'ลบโมเดลเสียงพูด ({size} MB) ไหม คำบรรยายที่สร้างไว้แล้วจะยังอยู่ และจะดาวน์โหลดใหม่เมื่อสร้างคำบรรยายจากเสียงพูดครั้งถัดไป',
+  speechRemoveYes: 'ลบ',
+  speechNone: 'ยังไม่ได้ดาวน์โหลดโมเดลเสียงพูด',
 } satisfies Record<keyof typeof zh, string>

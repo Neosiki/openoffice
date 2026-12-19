@@ -24,4 +24,9 @@ export const ko = {
   speechGetFailed: '받아쓰기 모델을 내려받지 못했습니다. 인터넷 연결을 확인하고 다시 해 보세요.',
   speechFailed: '말소리를 받아쓰지 못했습니다. 다시 해 보세요.',
   speechStopped: '받아쓰기를 멈췄습니다.',
+  speechRemove: '받아쓰기 모델 지우기…',
+  speechRemoveAsk:
+    '받아쓰기 모델({size}MB)을 지울까요? 이미 만든 자막은 그대로 있습니다. 말소리로 자막을 다시 만들 때는 새로 내려받습니다.',
+  speechRemoveYes: '지우기',
+  speechNone: '내려받은 받아쓰기 모델이 없습니다.',
 } satisfies Record<keyof typeof zh, string>

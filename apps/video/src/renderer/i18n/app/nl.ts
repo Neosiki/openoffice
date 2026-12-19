@@ -25,4 +25,9 @@ export const nl = {
     'Het spraakmodel kon niet worden gedownload. Controleer de internetverbinding en probeer het opnieuw.',
   speechFailed: 'De spraak kon niet worden uitgeschreven. Probeer het opnieuw.',
   speechStopped: 'Uitschrijven gestopt.',
+  speechRemove: 'Spraakmodel verwijderen…',
+  speechRemoveAsk:
+    'Het spraakmodel ({size} MB) verwijderen? Ondertitels die al zijn gemaakt, blijven staan. Het wordt opnieuw gedownload als u weer ondertitels van spraak maakt.',
+  speechRemoveYes: 'Verwijderen',
+  speechNone: 'Er is geen spraakmodel gedownload.',
 } satisfies Record<keyof typeof zh, string>

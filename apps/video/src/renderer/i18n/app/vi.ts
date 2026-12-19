@@ -24,4 +24,9 @@ export const vi = {
   speechGetFailed: 'Không tải được mô hình giọng nói. Hãy kiểm tra kết nối internet rồi thử lại.',
   speechFailed: 'Không chép lại được lời nói. Hãy thử lại.',
   speechStopped: 'Đã dừng chép lời nói.',
+  speechRemove: 'Xóa mô hình giọng nói…',
+  speechRemoveAsk:
+    'Xóa mô hình giọng nói ({size} MB)? Phụ đề đã tạo vẫn được giữ. Mô hình sẽ được tải lại khi bạn tạo phụ đề từ lời nói lần sau.',
+  speechRemoveYes: 'Xóa',
+  speechNone: 'Chưa tải mô hình giọng nói nào.',
 } satisfies Record<keyof typeof zh, string>
