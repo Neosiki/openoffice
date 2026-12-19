@@ -33,7 +33,7 @@ export const en = {
   homeHelpRecoveryBody3:
     'If the app closes before you save, a notice about the recovery copy appears at the top of the Recent tab next time. Restore it from there.',
   homeHelpRecoveryBody4:
-    'You can see how much space recovery copies take, and clear them, in Settings > Storage.',
+    'You can see how much space recovery copies take, and clear them, in Settings > Storage and backups.',
 
   homeHelpShareTitle: 'Sharing and receiving',
   homeHelpShareBody1:

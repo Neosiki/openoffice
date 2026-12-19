@@ -18,6 +18,7 @@ import {
 import { MobileLocaleProvider } from '../src/renderer/i18n'
 import { ko } from '../src/renderer/i18n/ko'
 import { useMobileAi } from '../src/renderer/ai/useMobileAi'
+import { FreeSolarDetail } from '../src/renderer/ai/FreeSolarParts'
 import { AiSection } from '../src/renderer/settings/sections/AiSection'
 import { BackStackProvider } from '../src/renderer/shell/backStack'
 import type { EditorDocument } from '../src/renderer/editors/editorKind'
@@ -178,11 +179,18 @@ async function mount(rust: Rust, screen: 'settings' | 'panel') {
     holder.refresh = ai.refreshAiState
     if (screen === 'panel') return createElement(Fragment, null, ai.panel)
     return (
-      <AiSection
-        {...ai.settingsProps}
-        prefs={{ lang: 'ko', theme: 'system', hwpDefaultFormat: 'hwp', aiEnabled: true }}
-        slot={ai.settingsSlot}
-      />
+      <>
+        <AiSection
+          {...ai.settingsProps}
+          prefs={{ lang: 'ko', theme: 'system', hwpDefaultFormat: 'hwp', aiEnabled: true }}
+          slot={ai.settingsSlot}
+          onOpenFreeSolar={() => {}}
+        />
+        <FreeSolarDetail
+          inUse={ai.settingsProps.aiSettings.selectedProvider === 'upstage-free'}
+          onUse={() => ai.settingsProps.onSelectProvider('upstage-free')}
+        />
+      </>
     )
   }
   const holder: { refresh: (() => Promise<void>) | null } = { refresh: null }
@@ -225,9 +233,11 @@ describe('the settings card', () => {
     const card = byTestId('settings-free-solar')!
     expect(card.dataset.state).toBe('off')
     // the free group holds Solar Free alone
-    expect(card.querySelector('h3')?.textContent).toBe(ko.settingsFreeAiSection)
+    expect(card.querySelector('h2')?.textContent).toBe(ko.settingsFreeAiSection)
     expect(card.querySelector('.mobile-accordion-item')).toBeNull()
-    expect(card.parentElement!.querySelector('.mobile-card')).toBe(card)
+    expect(card.parentElement!.querySelector('section')).toBe(card)
+    // its own page has nothing to show before it is on
+    expect(byTestId('free-solar-detail')).toBeNull()
 
     await click(byTestId('free-solar-turn-on'))
     const sheet = byTestId('free-solar-start-sheet')!
@@ -259,6 +269,11 @@ describe('the settings card', () => {
       aiSubscriptionText('ko', 'freeSolarStatusInUse'),
     )
     expect(byTestId('free-solar-quota')!.textContent).toContain('99')
+    // the notice and the optional boxes stand on its own page, one press away
+    const detail = byTestId('free-solar-detail')!
+    expect(detail.textContent).toContain(aiSubscriptionText('ko', 'freeSolarNoticeLead'))
+    expect(detail.querySelectorAll('input[type="checkbox"]')).toHaveLength(3)
+    expect(byTestId('settings-free-solar')!.querySelector('input')).toBeNull()
     expect(rust.paths()[0]).toBe('/v1/installs')
   })
 

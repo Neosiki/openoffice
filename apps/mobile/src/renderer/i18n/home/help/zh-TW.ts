@@ -26,7 +26,7 @@ export const zhTW = {
   homeHelpRecoveryBody2: '點 [完成] 時，才會寫入原始檔案。',
   homeHelpRecoveryBody3:
     '如果還沒儲存應用程式就關閉了，下次開啟時「最近」分頁上方會出現復原副本的提示，在那裡還原即可。',
-  homeHelpRecoveryBody4: '復原副本佔用多少空間，可以在「設定 > 儲存空間」中查看並清除。',
+  homeHelpRecoveryBody4: '復原副本佔用多少空間，可以在「設定 > 儲存空間與備份」中查看並清除。',
 
   homeHelpShareTitle: '分享與接收',
   homeHelpShareBody1:

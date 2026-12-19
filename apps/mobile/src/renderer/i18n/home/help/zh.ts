@@ -25,7 +25,7 @@ export const zh = {
   homeHelpRecoveryBody2: '点 [完成] 时，才会写入原文件。',
   homeHelpRecoveryBody3:
     '如果还没保存应用就关闭了，下次打开时“最近”标签页顶部会出现恢复副本的提示，在那里恢复即可。',
-  homeHelpRecoveryBody4: '恢复副本占用多少空间，可以在“设置 > 存储空间”中查看和清除。',
+  homeHelpRecoveryBody4: '恢复副本占用多少空间，可以在“设置 > 存储空间与备份”中查看和清除。',
 
   homeHelpShareTitle: '分享与接收',
   homeHelpShareBody1:

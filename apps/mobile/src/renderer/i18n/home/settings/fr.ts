@@ -1,15 +1,11 @@
 import type { zh } from './zh'
 
 export const fr = {
-  homeSetGeneralTitle: 'Général',
-  homeSetEditorsTitle: 'Éditeurs',
   homeSetEditorsHint:
     'Les éditeurs désactivés disparaissent de la liste des nouveaux documents. Tout désactiver revient à tout activer.',
   homeSetEditorHwp: 'HWP',
   homeSetEditorMarkdown: 'Markdown',
   homeSetEditorPdfTools: 'Outils PDF',
-  homeSetCardsTitle: "Nouveaux documents sur l'écran d'accueil",
-  homeSetCardShow: "Afficher {name} sur l'écran d'accueil",
   homeSetCardUp: 'Monter {name}',
   homeSetCardDown: 'Descendre {name}',
   homeSetKeepScreenOn: "Garder l'écran allumé pendant la lecture",
@@ -29,7 +25,6 @@ export const fr = {
   homeSetFolderRemoveBody:
     'Les {count} entrées récentes et favorites des fichiers de ce dossier seront aussi retirées. Les fichiers eux-mêmes restent en place.',
   homeSetBackupsTotal: 'Total {size}',
-  homeSetStorageTitle: 'Stockage',
   homeSetStorageRecovery: 'Copies de récupération',
   homeSetStorageTemp: 'Fichiers temporaires',
   homeSetStorageBackups: 'Sauvegardes originales HWP',
@@ -59,4 +54,39 @@ export const fr = {
   homeSetStorageClearReceivedTitle: 'Effacer les copies des fichiers reçus ?',
   homeSetStorageClearReceivedBody:
     'Elles quittent la liste des récents. Les originaux restent dans l’app qui les a envoyés. Le document ouvert est conservé.',
+  homeSetAiGroup: 'IA',
+  homeSetAiNone: 'Aucune IA utilisée',
+  homeSetScreenGroup: 'Affichage',
+  homeSetDocsGroup: 'Documents',
+  homeSetHelpGroup: 'Aide et informations',
+  homeSetKindsTitle: 'Types de documents',
+  homeSetKindsAll: 'Tous activés',
+  homeSetKindsSome: '{count} sur {total} activés',
+  homeSetKindsCreate: 'Types que vous pouvez créer',
+  homeSetKindsRead: 'Lecture et outils',
+  homeSetKindsReadNote:
+    "À l'ouverture d'un fichier d'un type désactivé, l'application demande d'abord s'il faut l'activer.",
+  homeSetKindsReorder: "Modifier l'ordre",
+  homeSetKindsUnlisted: 'Absent de la liste de création',
+  homeSetFoldersNone: 'Aucun dossier lié',
+  homeSetFoldersCount: 'Dossiers liés : {count}',
+  homeSetStoragePage: 'Stockage et sauvegardes',
+  homeSetStorageUsed: '{size} utilisés',
+  homeSetStorageLead: 'Effacer ces éléments ne change rien à vos fichiers de documents.',
+  homeSetStorageClearable: 'Peut être effacé',
+  homeSetStorageKeep: 'Copies pour revenir en arrière',
+  homeSetStorageEmpty: 'Vide',
+  homeSetStorageReceivedNote: 'Les effacer les retire des récents',
+  homeSetStorageRecoveryNote: 'Modifications non enregistrées',
+  homeSetBackupDeleteTitle: 'Supprimer la sauvegarde de {name} ?',
+  homeSetBackupDeleteBody:
+    'Une sauvegarde supprimée ne peut pas être récupérée. Le document actuel ne change pas.',
+  homeSetKeyRemoveTitle: 'Supprimer la connexion {name} ?',
+  homeSetKeyRemoveBody:
+    "La clé enregistrée sur cet appareil sera supprimée. Pour l'utiliser à nouveau, il faudra la saisir de nouveau.",
+  homeSetServerRemoveBody:
+    "L'adresse du serveur et la clé enregistrées sur cet appareil seront supprimées. Pour l'utiliser à nouveau, il faudra les saisir de nouveau.",
+  homeSetGuideTitle: "Mode d'emploi",
+  homeSetGuideDesc: 'Ouverture, modification, partage, autorisations',
+  homeSetAboutTitle: "À propos de l'application",
 } as const satisfies Record<keyof typeof zh, string>

@@ -1,15 +1,11 @@
 import type { zh } from './zh'
 
 export const ms = {
-  homeSetGeneralTitle: 'Umum',
-  homeSetEditorsTitle: 'Editor',
   homeSetEditorsHint:
     'Editor yang dimatikan tidak muncul dalam senarai dokumen baharu. Jika semua dimatikan, semuanya dikira hidup.',
   homeSetEditorHwp: 'HWP',
   homeSetEditorMarkdown: 'Markdown',
   homeSetEditorPdfTools: 'Alat PDF',
-  homeSetCardsTitle: 'Dokumen baharu pada skrin utama',
-  homeSetCardShow: 'Tunjukkan {name} pada skrin utama',
   homeSetCardUp: 'Alihkan {name} ke atas',
   homeSetCardDown: 'Alihkan {name} ke bawah',
   homeSetKeepScreenOn: 'Biarkan skrin hidup semasa membaca',
@@ -29,7 +25,6 @@ export const ms = {
   homeSetFolderRemoveBody:
     '{count} entri terkini dan kegemaran bagi fail dalam folder ini juga akan dialih keluar. Fail itu sendiri kekal.',
   homeSetBackupsTotal: 'Jumlah {size}',
-  homeSetStorageTitle: 'Storan',
   homeSetStorageRecovery: 'Salinan pemulihan',
   homeSetStorageTemp: 'Fail sementara',
   homeSetStorageBackups: 'Sandaran asal HWP',
@@ -59,4 +54,39 @@ export const ms = {
   homeSetStorageClearReceivedTitle: 'Kosongkan salinan fail diterima?',
   homeSetStorageClearReceivedBody:
     'Fail akan hilang daripada senarai terkini. Fail asal dalam apl yang menghantarnya kekal. Dokumen yang sedang dibuka dikekalkan.',
+  homeSetAiGroup: 'AI',
+  homeSetAiNone: 'Tiada AI sedang digunakan',
+  homeSetScreenGroup: 'Skrin',
+  homeSetDocsGroup: 'Dokumen',
+  homeSetHelpGroup: 'Bantuan dan maklumat',
+  homeSetKindsTitle: 'Jenis dokumen',
+  homeSetKindsAll: 'Semua dihidupkan',
+  homeSetKindsSome: '{count} daripada {total} dihidupkan',
+  homeSetKindsCreate: 'Jenis yang boleh dicipta',
+  homeSetKindsRead: 'Membaca dan alatan',
+  homeSetKindsReadNote:
+    'Apabila membuka fail jenis yang dimatikan, apl akan bertanya dahulu sama ada mahu menghidupkannya.',
+  homeSetKindsReorder: 'Tukar susunan',
+  homeSetKindsUnlisted: 'Tiada dalam senarai Cipta baharu',
+  homeSetFoldersNone: 'Tiada folder dipautkan',
+  homeSetFoldersCount: 'Folder dipautkan: {count}',
+  homeSetStoragePage: 'Storan dan sandaran',
+  homeSetStorageUsed: '{size} digunakan',
+  homeSetStorageLead: 'Mengosongkan item di sini tidak mengubah fail dokumen anda.',
+  homeSetStorageClearable: 'Boleh dikosongkan',
+  homeSetStorageKeep: 'Salinan untuk kembali',
+  homeSetStorageEmpty: 'Kosong',
+  homeSetStorageReceivedNote: 'Jika dikosongkan, hilang daripada Terkini',
+  homeSetStorageRecoveryNote: 'Perubahan yang belum disimpan',
+  homeSetBackupDeleteTitle: 'Padam sandaran {name}?',
+  homeSetBackupDeleteBody:
+    'Sandaran yang dipadam tidak boleh dipulihkan. Dokumen semasa kekal seperti sedia ada.',
+  homeSetKeyRemoveTitle: 'Alih keluar sambungan {name}?',
+  homeSetKeyRemoveBody:
+    'Kunci yang disimpan pada peranti ini akan dipadam. Untuk menggunakannya lagi, anda perlu memasukkannya semula.',
+  homeSetServerRemoveBody:
+    'Alamat pelayan dan kunci yang disimpan pada peranti ini akan dipadam. Untuk menggunakannya lagi, anda perlu memasukkannya semula.',
+  homeSetGuideTitle: 'Cara menggunakan',
+  homeSetGuideDesc: 'Membuka, mengedit, berkongsi, kebenaran',
+  homeSetAboutTitle: 'Perihal apl',
 } as const satisfies Record<keyof typeof zh, string>

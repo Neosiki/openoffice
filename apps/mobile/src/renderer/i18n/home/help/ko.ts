@@ -29,7 +29,8 @@ export const ko = {
   homeHelpRecoveryBody2: '원본 파일은 [완료]를 누를 때 저장돼요.',
   homeHelpRecoveryBody3:
     '저장하기 전에 앱이 꺼졌다면, 다음에 켤 때 [최근] 탭 위에 복구 사본 알림이 떠요. 거기서 되살리면 돼요.',
-  homeHelpRecoveryBody4: '복구 사본이 차지하는 공간은 설정 > 저장 공간에서 보고 지울 수 있어요.',
+  homeHelpRecoveryBody4:
+    '복구 사본이 차지하는 공간은 설정 > 저장 공간과 백업에서 보고 지울 수 있어요.',
 
   homeHelpShareTitle: '공유와 받기',
   homeHelpShareBody1:
