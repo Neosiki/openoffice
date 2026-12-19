@@ -335,6 +335,7 @@ export async function mountAi(
       <>
         {ai.panelHeader}
         {ai.panel}
+        {ai.review}
       </>
     )
   }

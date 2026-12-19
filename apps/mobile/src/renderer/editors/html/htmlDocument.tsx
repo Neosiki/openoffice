@@ -33,7 +33,7 @@ import type { MobileStringKey } from '../../i18n/strings'
 import { EditorShell, type EditorQuickActionItem } from '../../shell/EditorShell'
 import { useBackLayer } from '../../shell/backStack'
 import { useViewportLayout } from '../../shell/useViewportLayout'
-import type { EditorDocument, EditorHost, EditorWorkspaceProps } from '../editorKind'
+import type { EditorAiUndo, EditorDocument, EditorHost, EditorWorkspaceProps } from '../editorKind'
 import { MarkdownHideSheet } from '../markdownHideSheet'
 import { OdtConfirmSheet } from '../markdownOdtConfirmSheet'
 import { createAiTextEdits } from '../shared/aiTextEdits'
@@ -1076,7 +1076,7 @@ export function startHtmlDocument(
           switchToEdit: () => ctx.switchToEdit(),
           getLang: () => ctx.getLang(),
           onMutated: (summary) => {
-            const entry = {
+            const entry: EditorAiUndo = {
               summary,
               undo: () => {
                 const source = edits.without(readSource())

@@ -50,3 +50,28 @@ describe('taking a whole run back', () => {
     expect(edits.without('라 나 바마')).toBe('가 나 바다')
   })
 })
+
+describe('the edits as lines of the change card', () => {
+  const edits = createAiTextEdits()
+  edits.add('# 안내\n\n장소: 소강당\n', '# 안내\n\n장소: 대강당\n')
+  edits.add('# 안내\n\n장소: 대강당\n', '# 안내\n\n장소: 대강당\n\n붙임 1부\n')
+
+  it('says what went and what came, in whole words', () => {
+    expect(edits.lines()).toEqual([
+      { kind: 'replace', from: '소강당', to: '대강당', showable: true },
+      { kind: 'insert', to: '붙임 1부', showable: true },
+    ])
+  })
+
+  it('finds each place in the text as it is now', () => {
+    const now = '새 줄\n# 안내\n\n장소: 대강당\n\n붙임 1부\n'
+    const at = (index: number) => {
+      const place = edits.placeOf(index, now)!
+      return now.slice(place.start, place.end).trim()
+    }
+    expect('대강당').toContain(at(0))
+    expect(at(0)).not.toBe('')
+    expect(at(1)).toBe('붙임 1부')
+    expect(edits.placeOf(1, '# 안내\n')).toBeNull()
+  })
+})

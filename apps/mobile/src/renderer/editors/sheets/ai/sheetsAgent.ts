@@ -34,10 +34,12 @@ import {
 } from '../../../../../../sheets/src/renderer/ai-change-marks'
 import {
   joinUndoGuards,
+  planChangeLines,
   univerApplyGuard,
   univerRevertOutcome,
   univerRevertVerdict,
   type AiRunUndoGuard,
+  type SheetsChangeLine,
 } from '../../../../../../sheets/src/renderer/ai/ai-run-receipt'
 import {
   boundsToA1,
@@ -106,6 +108,10 @@ export type SheetsUndoOutcome = 'reverted' | 'partial' | 'refused' | 'expired'
 export interface MobileSheetsRunChanges {
   /** places changed as planned: cells, ranges, renames and structural edits */
   readonly places: number
+  /** the changes one by one, each with a link to its cells */
+  readonly lines: readonly SheetsChangeLine[]
+  /** takes the marks off the changed cells */
+  readonly clearMarks: () => void
   /** takes the run back in one step, or refuses when something was done since */
   readonly undo: () => Promise<SheetsUndoOutcome>
 }
@@ -230,6 +236,7 @@ export function createMobileSheetsAgent(
   let scope: FrozenSelection | null = null
   let applies: Promise<boolean>[] = []
   let runMarks: AiMarkRanges = new Map()
+  let lines: readonly SheetsChangeLine[] = []
   let receipt: { opCount: number; steps: number; guard: AiRunUndoGuard | undefined } = {
     opCount: 0,
     steps: 0,
@@ -334,6 +341,9 @@ export function createMobileSheetsAgent(
       plan.sheetRenames.length +
       plan.structuralChanges.length
     const planned = planMarkRanges(plan)
+    const planLines = planChangeLines(plan, (id) =>
+      runtime.univerAPI.getActiveWorkbook()?.getSheetBySheetId(id)?.getSheetName(),
+    )
     let undoBefore: readonly unknown[] = []
     const applying = lazyApply(
       state,
@@ -352,6 +362,7 @@ export function createMobileSheetsAgent(
           guard: joinUndoGuards(receipt.guard, guard),
         }
         runMarks = mergeMarkRanges(runMarks, planned)
+        lines = [...lines, ...planLines]
         marks.show(runMarks)
         options.onEdited()
       } else {
@@ -452,6 +463,7 @@ export function createMobileSheetsAgent(
       await commitActiveCellEditor(runtime.univerAPI.getActiveWorkbook())
       applies = []
       runMarks = new Map()
+      lines = []
       receipt = { opCount: 0, steps: 0, guard: undefined }
       // a new run: the marks of the last one go
       marks.clear()
@@ -466,6 +478,8 @@ export function createMobileSheetsAgent(
       if (opCount === 0) return null
       return {
         places: opCount,
+        lines,
+        clearMarks: () => marks.clear(),
         async undo() {
           if (!guard || guard.kind !== 'univer') return 'expired'
           // an open cell editor is an edit made after the run: commit it before judging

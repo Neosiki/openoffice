@@ -42,7 +42,13 @@ import {
   type EditorFormatGroup,
   type EditorQuickActionItem,
 } from '../shell/EditorShell'
-import type { EditorDocument, EditorHost, EditorKind, EditorWorkspaceProps } from './editorKind'
+import type {
+  EditorAiUndo,
+  EditorDocument,
+  EditorHost,
+  EditorKind,
+  EditorWorkspaceProps,
+} from './editorKind'
 import { ChunkedTextViewer } from './ChunkedTextViewer'
 import {
   MarkdownMobileEditor,
@@ -955,8 +961,17 @@ function startMarkdownDocument(
           onDocumentMutated: (changed, prev, next) => {
             edits.add(prev, next)
             places += changed
-            const entry = {
+            const entry: EditorAiUndo = {
               summary: translateMobile(ctx.getLang(), 'aiChangedPlaces', { count: places }),
+              changes: {
+                lines: edits.lines(),
+                show: (index) => {
+                  const place = edits.placeOf(index, readMarkdown())
+                  if (!place) return
+                  // selected without focus: the keyboard would cover what is being looked at
+                  markdownEditorRef.current?.selectRange(place.start, place.end, { focus: false })
+                },
+              },
               undo: () => {
                 const text = edits.without(readMarkdown())
                 if (text === null) {

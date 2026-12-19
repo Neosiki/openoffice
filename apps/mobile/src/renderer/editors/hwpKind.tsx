@@ -44,7 +44,14 @@ import {
   type EditorFormatGroup,
   type EditorQuickActionItem,
 } from '../shell/EditorShell'
-import type { EditorDocument, EditorHost, EditorKind, EditorWorkspaceProps } from './editorKind'
+import type { AgentPlace } from '../../../../hwp/studio-plugin/agent-plugin.mjs'
+import type {
+  EditorAiUndo,
+  EditorDocument,
+  EditorHost,
+  EditorKind,
+  EditorWorkspaceProps,
+} from './editorKind'
 import type { FlowFormatAction, FlowMemo, HwpFontSelection } from './flowEditing'
 import { createFlowSyncedPort } from './flowSyncedPort'
 import { HwpCellSplitSheet } from './HwpCellSplitSheet'
@@ -1014,17 +1021,24 @@ function startHwpDocument(
   }
 
   /** Shows a checked place: in the flow view by its block, on the page through the plugin. */
-  const revealCheckedPlace = (place: Place) => {
-    const path = place.anchor.path?.map((step) => ({
-      controlIndex: step.controlIndex,
-      cellIndex: step.cellIndex,
-      cellParaIndex: step.cellParaIndex ?? 0,
-    }))
-    const sec = place.anchor.section ?? 0
+  const revealCheckedPlace = (place: Place) =>
+    revealAgentPlace({
+      sec: place.anchor.section ?? 0,
+      para: place.anchor.para,
+      path: place.anchor.path?.map((step) => ({
+        controlIndex: step.controlIndex,
+        cellIndex: step.cellIndex,
+        cellParaIndex: step.cellParaIndex ?? 0,
+      })),
+      offset: 0,
+      length: 0,
+    })
+
+  const revealAgentPlace = ({ sec, para, path, offset }: AgentPlace) => {
     if (hwpLayoutRef.current === 'flow') {
       flowRef.current?.reveal({
         sec,
-        para: place.anchor.para,
+        para,
         path: path && path.length > 0 ? path : null,
       })
       return
@@ -1032,9 +1046,10 @@ function startHwpDocument(
     void hwpEditorRef.current
       ?.callPlugin('reveal', {
         sec,
-        para: place.anchor.para,
+        para,
         ...(path && path.length > 0 ? { path } : {}),
-        offset: 0,
+        offset,
+        // a place, not a selection: the marks already show the changed text
         length: 0,
       })
       .catch(() => {})
@@ -2156,10 +2171,19 @@ function startHwpDocument(
               }
               if (studioEditedRef.current) reloading = await operation.publish()
               if (!changed || disposed || lost) return
-              ctx.setUndo({
+              const entry: EditorAiUndo = {
                 summary: translateMobile(ctx.getLang(), 'aiChangedPlaces', {
                   count: changed.places,
                 }),
+                changes: {
+                  lines: changed.lines,
+                  show: (index) => {
+                    const place = changed.placeOf(index)
+                    if (place) revealAgentPlace(place)
+                  },
+                  clearMarks: () =>
+                    void hwpEditorRef.current?.callPlugin('clearMarks').catch(() => {}),
+                },
                 undo: () => {
                   void (async () => {
                     const undo = await startAiOperation()
@@ -2175,6 +2199,8 @@ function startHwpDocument(
                         rebuilt = await undo.publish()
                       }
                       if (outcome !== 'reverted') undoRefused()
+                      // nothing went back: the card must not say that it did
+                      if (outcome === 'refused') ctx.setUndo(entry)
                     } finally {
                       accepting = false
                       aiTouched = false
@@ -2182,7 +2208,8 @@ function startHwpDocument(
                     }
                   })().catch(undoRefused)
                 },
-              })
+              }
+              ctx.setUndo(entry)
             } finally {
               aiTouched = false
               operation.finish(reloading)

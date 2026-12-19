@@ -2,6 +2,8 @@
 // typed since. Each edit of the run is kept as the text before and after it; going
 // back walks them from the last one, and each step moves only the part that edit changed.
 
+import type { AiChangeLine } from '@genoffice/ui'
+
 /** How far two texts are the same from the start and, after that, from the end. */
 function sameEnds(a: string, b: string): { start: number; end: number } {
   const max = Math.min(a.length, b.length)
@@ -62,7 +64,42 @@ export function withoutEdit(before: string, after: string, now: string): string 
   )
 }
 
+/** The place a text has after `before` became `after`, or null when it was changed itself. */
+function movedPlace(
+  before: string,
+  after: string,
+  place: { start: number; end: number },
+): { start: number; end: number } | null {
+  if (before === after) return place
+  const edit = sameEnds(before, after)
+  if (place.end <= edit.start) return place
+  const moved = after.length - before.length
+  if (place.start >= before.length - edit.end) {
+    return { start: place.start + moved, end: place.end + moved }
+  }
+  const at = findMoved(before, place.start, place.end, after)
+  return at === null ? null : { start: at, end: at + place.end - place.start }
+}
+
+const LINE_MAX = 60
+
+const oneLine = (text: string): string => {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > LINE_MAX ? `${line.slice(0, LINE_MAX - 1)}…` : line
+}
+
+/** The words around [from, to): an edit inside a word reads as the whole word. */
+function wholeWords(text: string, from: number, to: number): string {
+  while (from > 0 && /\S/.test(text[from - 1]!) && /\S/.test(text[from] ?? ' ')) from -= 1
+  while (to < text.length && /\S/.test(text[to]!) && /\S/.test(text[to - 1] ?? ' ')) to += 1
+  return oneLine(text.slice(from, to))
+}
+
 export interface AiTextEdits {
+  /** The run's edits as lines of its change card, in the order they were made. */
+  lines(): AiChangeLine[]
+  /** Where the edit of that line is in `now`; null when it was changed since or took text away. */
+  placeOf(index: number, now: string): { start: number; end: number } | null
   /** One edit of the run: the document's text before and after it. */
   add(before: string, after: string): void
   /** `now` without any edit of the run, or null when they cannot all be taken out. */
@@ -72,6 +109,25 @@ export interface AiTextEdits {
 export function createAiTextEdits(): AiTextEdits {
   const edits: Array<{ before: string; after: string }> = []
   return {
+    lines: () =>
+      edits.map(({ before, after }) => {
+        const edit = sameEnds(before, after)
+        const from = wholeWords(before, edit.start, before.length - edit.end)
+        const to = wholeWords(after, edit.start, after.length - edit.end)
+        if (!from) return { kind: 'insert', to, showable: true }
+        if (!to) return { kind: 'delete', from, showable: true }
+        return { kind: 'replace', from, to, showable: true }
+      }),
+    placeOf(index, now) {
+      const edit = edits[index]
+      if (!edit) return null
+      const { start, end } = sameEnds(edit.before, edit.after)
+      let place: { start: number; end: number } | null = { start, end: edit.after.length - end }
+      for (const later of edits.slice(index + 1)) {
+        place = place && movedPlace(later.before, later.after, place)
+      }
+      return place && movedPlace(edits[edits.length - 1]!.after, now, place)
+    },
     add(before, after) {
       if (before !== after) edits.push({ before, after })
     },

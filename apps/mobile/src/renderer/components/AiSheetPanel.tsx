@@ -21,6 +21,7 @@ import {
   freeSolarStopText,
   runStopNotice,
   type ActiveQuestionCardState,
+  type AiChangeLine,
   type QuestionCardSubmission,
 } from '@genoffice/ui'
 import { evaluateMobileAiSendGate } from '@genoffice/mobile-bridge/ai-bridge'
@@ -84,6 +85,9 @@ export interface AiPanelChangeCard {
   /** the editor's own summary, shown as a line of its own under the card */
   readonly summary: string
   readonly state: 'applied' | 'reverted'
+  /** the changes one by one, where the editor can tell */
+  readonly lines?: readonly AiChangeLine[]
+  readonly onShowLine?: (index: number) => void
   /** only the most recent changing run's card can take its run back */
   readonly onUndo?: () => void
   /** the undo was pressed and the editor has not answered yet */
@@ -408,6 +412,8 @@ export function AiSheetPanel({
       <AiChangesCard
         lang={lang}
         state={card.state}
+        lines={card.lines}
+        onShowLine={card.onShowLine}
         canRevert={!streaming && !card.undoBusy}
         onRevert={card.state === 'applied' ? card.onUndo : undefined}
       />

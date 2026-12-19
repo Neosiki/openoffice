@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { preloadMobileKeyProviderProtocols } from '@genoffice/mobile-bridge/ai-bridge'
+import type { EditorAiContext } from '../src/renderer/editors/editorKind'
 import { readableAiText } from '../src/renderer/ai/aiLinks'
 import {
   byTestId,
@@ -176,5 +177,91 @@ describe('a new chat', () => {
     await typeAndSend('새 질문')
     await waitFor(() => rust.relayStarts.length === 2)
     expect(rust.relayStarts[1]!.body).not.toContain('비밀 질문')
+  })
+})
+
+describe('going through the changes', () => {
+  /** A run that changes three places, one of which is gone. */
+  function changing(show: (index: number) => void, clearMarks = vi.fn(), undo = vi.fn()) {
+    return {
+      createAiRun: async (ctx: EditorAiContext) => ({
+        skill: editSkill(() => ({ output: 'ok', summary: 'edit' })),
+        finish: () =>
+          ctx.setUndo({
+            summary: 'AI가 3곳을 고쳤습니다.',
+            undo: () => {
+              undo()
+              ctx.setUndo(null)
+            },
+            changes: {
+              lines: [
+                { kind: 'replace', from: '소강당', to: '대강당', showable: true },
+                { kind: 'delete', from: '없앤 줄', showable: false },
+                { kind: 'insert', to: '쉬는 시간', showable: true },
+              ],
+              show,
+              clearMarks,
+            },
+          }),
+      }),
+    }
+  }
+  const bar = () => byTestId('ai-change-review')
+
+  async function changed(show = vi.fn(), clearMarks = vi.fn(), undo = vi.fn()) {
+    document.documentElement.dataset.window = 'compact'
+    const rust = makeFakeAiRust({ relay: () => reply(textTurn('고쳤습니다')) })
+    const mounted = await mountAi(rust, { doc: changing(show, clearMarks, undo) })
+    await act(async () => mounted.ai().setPanelOpen(true))
+    await typeAndSend('고쳐 줘')
+    await waitFor(() => bar() !== null)
+    return { mounted, show, clearMarks, undo }
+  }
+
+  it('makes way for the document and shows each place in turn', async () => {
+    const { mounted, show, clearMarks } = await changed()
+    expect(mounted.ai().panelOpen).toBe(false)
+    expect(bar()!.textContent).toContain('AI가 3곳을 고쳤습니다.')
+    expect(bar()!.textContent).toContain('1/2 · 소강당 → 대강당')
+    expect(show).toHaveBeenLastCalledWith(0)
+    await click(byTestId('ai-review-next'))
+    // the place that is gone is not a stop
+    expect(show).toHaveBeenLastCalledWith(2)
+    expect(bar()!.textContent).toContain('2/2 · + 쉬는 시간')
+    await click(byTestId('ai-review-done'))
+    expect(bar()).toBeNull()
+    expect(clearMarks).toHaveBeenCalledOnce()
+  })
+
+  it('takes the run back from the bar', async () => {
+    const { undo } = await changed()
+    await click(byTestId('ai-review-undo'))
+    expect(undo).toHaveBeenCalledOnce()
+    expect(bar()).toBeNull()
+    expect(byTestId('ai-changes-card')!.dataset.state).toBe('reverted')
+  })
+
+  it('goes back to the chat, and from a line of its card to that place', async () => {
+    const { mounted, show } = await changed()
+    await click(byTestId('ai-review-chat'))
+    expect(mounted.ai().panelOpen).toBe(true)
+    expect(bar()).toBeNull()
+    const lines = document.querySelectorAll('.ai-run-change-go')
+    expect(lines).toHaveLength(2)
+    await click(lines[1]!)
+    expect(show).toHaveBeenLastCalledWith(2)
+    expect(bar()!.textContent).toContain('2/2')
+  })
+
+  it('leaves a docked panel open: it does not cover the document', async () => {
+    document.documentElement.dataset.window = 'expanded'
+    const rust = makeFakeAiRust({ relay: () => reply(textTurn('고쳤습니다')) })
+    const mounted = await mountAi(rust, { doc: changing(vi.fn()) })
+    await act(async () => mounted.ai().setPanelOpen(true))
+    await typeAndSend('고쳐 줘')
+    await waitFor(() => byTestId('ai-changes-card') !== null)
+    await settle()
+    expect(bar()).toBeNull()
+    expect(mounted.ai().panelOpen).toBe(true)
   })
 })

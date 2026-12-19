@@ -44,10 +44,17 @@ import type {
 import type { DocumentMode } from '@genoffice/mobile-bridge/view-edit-gate'
 import { AiPanelHeader } from '../components/AiPanelHeader'
 import { AiSheetPanel, type AiPanelChangeCard } from '../components/AiSheetPanel'
-import type { EditorAiEditing, EditorAiRun, EditorDocument } from '../editors/editorKind'
+import type {
+  EditorAiChanges,
+  EditorAiEditing,
+  EditorAiRun,
+  EditorAiUndo,
+  EditorDocument,
+} from '../editors/editorKind'
 import { translateMobile } from '../i18n'
 import type { SettingsScreenProps } from '../settings/SettingsScreen'
 import type { MobileAiSettingsSlot } from './settingsSlot'
+import { AiChangeReview } from './AiChangeReview'
 import { AiReportHost, type AiReportTarget } from './AiReportHost'
 import { isMobileAiBlocked } from './blocked'
 import { bindMobileFreeSolar, syncMobileFreeSolar } from './freeSolar'
@@ -135,6 +142,8 @@ export interface MobileAi {
   /** Whether the panel is open; the shell shows it and reports back. */
   readonly panelOpen: boolean
   setPanelOpen(open: boolean): void
+  /** The bar for going through the last run's changes; null when there is nothing to go through. */
+  readonly review: ReactElement | null
   readonly settingsProps: MobileAiSettingsProps
   readonly settingsSlot: MobileAiSettingsSlot
   /** Re-reads the AI settings and the ChatGPT status. */
@@ -156,6 +165,7 @@ interface ChangeCardEntry {
   readonly summary: string
   /** only the most recent changing run keeps its undo */
   readonly undo: (() => void) | null
+  readonly changes?: EditorAiChanges
   readonly state: 'applied' | 'reverted'
   readonly busy: boolean
 }
@@ -207,6 +217,10 @@ function watchBlocked(skill: AgentSkill, onBlocked: () => void): AgentSkill {
     },
   }
 }
+
+/** The lines of a run's changes whose place can be shown. */
+const showableLines = (changes: EditorAiChanges | undefined): number[] =>
+  (changes?.lines ?? []).flatMap((line, index) => (line.showable ? [index] : []))
 
 const SPREADSHEETS: ReadonlySet<string> = new Set(['xlsx', 'xlsm', 'xls', 'csv'])
 
@@ -421,13 +435,14 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
 
   /** The editor's setUndo for one run. */
   const applyUndo = useCallback(
-    (runId: number, entry: { summary: string; undo: () => void } | null) => {
+    (runId: number, entry: EditorAiUndo | null) => {
       const current = cardsRef.current
       if (entry) {
         const card: ChangeCardEntry = {
           runId,
           summary: entry.summary,
           undo: entry.undo,
+          ...(entry.changes ? { changes: entry.changes } : {}),
           state: 'applied',
           busy: false,
         }
@@ -470,6 +485,35 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     [setCardsBoth],
   )
 
+  // ── going through the changes (phone: the panel would cover them) ──────────
+
+  const [review, setReview] = useState<{ runId: number; index: number } | null>(null)
+  // the run whose changes are gone through once it ends
+  const toReviewRef = useRef<number | null>(null)
+  const startReview = useCallback(
+    (runId: number, line?: number) => {
+      const changes = cardsRef.current.find((card) => card.runId === runId)?.changes
+      const shown = showableLines(changes)
+      if (!changes || shown.length === 0) return
+      const index = line === undefined ? 0 : Math.max(0, shown.indexOf(line))
+      if (!panelIsDocked()) {
+        setPanelOpen(false)
+        setReview({ runId, index })
+      }
+      changes.show(shown[index]!)
+    },
+    [setPanelOpen],
+  )
+  useEffect(() => {
+    const runId = toReviewRef.current
+    if (aiStreaming || runId === null) return
+    // the card may come a moment after the run (the spreadsheet waits for its last apply)
+    if (!cards.some((card) => card.runId === runId && card.state === 'applied')) return
+    toReviewRef.current = null
+    // a closed panel says so itself; a docked one leaves the document in sight
+    if (panelOpenRef.current && !panelIsDocked()) startReview(runId)
+  }, [aiStreaming, cards, startReview])
+
   // ── the queue (PC's useChatRunQueue) ──────────────────────────────────────
 
   const runPromptRef = useRef<(prompt: string, meta: SendMeta) => Promise<void>>(async () => {})
@@ -507,6 +551,8 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
       clearMobileAiAttachments()
       resetMobileAiTools()
       undoPendingRef.current = null
+      toReviewRef.current = null
+      setReview(null)
       setCardsBoth([])
       setPending([])
       setPhotoError(false)
@@ -576,6 +622,8 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     activeRunCancelRef.current = ownCancel
 
     setAiAutoSwitched(false)
+    toReviewRef.current = runId
+    setReview(null)
     setNotice(null)
     setPhotoError(false)
     setAiStreaming(true)
@@ -910,6 +958,12 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
       afterIndex,
       summary: card.summary,
       state: card.state,
+      ...(card.changes
+        ? {
+            lines: card.changes.lines,
+            onShowLine: (line: number) => startReview(card.runId, line),
+          }
+        : {}),
       ...(card.undo ? { onUndo: () => undoCard(card.runId) } : {}),
       undoBusy: card.busy,
     }
@@ -1016,6 +1070,37 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     }),
   )
 
+  const reviewed = review && cards.find((card) => card.runId === review.runId)
+  const reviewLines = showableLines(reviewed?.changes)
+  const reviewBar =
+    review && reviewed?.changes && reviewed.state === 'applied' && !panelOpen && effectiveAiEnabled
+      ? createElement(AiChangeReview, {
+          summary: reviewed.summary,
+          lines: reviewLines.map((line) => reviewed.changes!.lines[line]!),
+          index: review.index,
+          onMove: (index: number) => {
+            setReview({ ...review, index })
+            reviewed.changes?.show(reviewLines[index]!)
+          },
+          ...(reviewed.undo && !reviewed.busy && !aiStreaming
+            ? {
+                onUndo: () => {
+                  setReview(null)
+                  undoCard(reviewed.runId)
+                },
+              }
+            : {}),
+          onOpenChat: () => {
+            setReview(null)
+            setPanelOpen(true)
+          },
+          onDone: () => {
+            setReview(null)
+            reviewed.changes?.clearMarks?.()
+          },
+        })
+      : null
+
   const panelHeader = createElement(AiPanelHeader, {
     model: effectiveAiEnabled ? currentModel : null,
     busy: aiStreaming,
@@ -1033,6 +1118,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     panelHeader,
     panelOpen,
     setPanelOpen,
+    review: reviewBar,
     settingsProps,
     settingsSlot,
     refreshAiState,

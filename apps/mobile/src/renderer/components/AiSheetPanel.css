@@ -13,6 +13,22 @@
   min-height: var(--m-hit);
 }
 
+.mobile-ai-change .ai-run-changes {
+  margin-top: 0;
+  border-radius: var(--m-radius-card);
+  font-size: var(--m-text-body-s);
+}
+
+/* the message list scrolls; a second scroller inside it would catch the finger */
+.mobile-ai-change .ai-run-changes .ai-run-changes-list {
+  max-height: none;
+  overflow: visible;
+}
+
+.mobile-ai-change .ai-run-changes .ai-run-change-go {
+  min-height: var(--m-hit);
+}
+
 .mobile-ai-change-summary {
   margin: 0;
   padding: 0 var(--m-space-1);

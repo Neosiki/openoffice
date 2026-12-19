@@ -199,6 +199,8 @@ export interface EditorShellProps {
   /** Whether the AI panel is open, when its owner holds that; else the shell keeps it. */
   readonly aiPanelOpen?: boolean
   readonly onAiPanelOpenChange?: (open: boolean) => void
+  /** The bar for going through what the AI changed, over the document. */
+  readonly aiReview?: ReactNode
   readonly onBack: () => void
   /** [편집]: view -> edit. */
   readonly onEnterEdit: () => void
@@ -337,6 +339,7 @@ export function EditorShell({
   aiPanelHeader,
   aiPanelOpen,
   onAiPanelOpenChange,
+  aiReview,
   onBack,
   onEnterEdit,
   onDone,
@@ -904,6 +907,8 @@ export function EditorShell({
           {aiPanelContent}
         </Sheet>
       )}
+
+      {!covered && aiReview}
 
       <Sheet
         open={isEdit && insertOpen && effectiveInsertItems.length > 0}

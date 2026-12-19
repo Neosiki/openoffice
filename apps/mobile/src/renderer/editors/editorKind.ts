@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import type { AiChangeLine } from '@genoffice/ui'
 import type { AgentSkill } from '@genoffice/agent-core'
 import type { Lang, Params } from '@genoffice/i18n'
 import type { ActiveDocState } from '@genoffice/mobile-bridge/session-state'
@@ -184,6 +185,22 @@ export interface EditorAiLinks {
   follow(href: string): boolean
 }
 
+/** What one AI run changed, place by place, where the editor can tell. */
+export interface EditorAiChanges {
+  readonly lines: readonly AiChangeLine[]
+  /** Brings the place of a `showable` line into view, without opening the keyboard. */
+  show(index: number): void
+  /** Takes the marks of the changes off the document: the person has seen them. */
+  clearMarks?(): void
+}
+
+/** What one AI run did to the document, and the way back. */
+export interface EditorAiUndo {
+  readonly summary: string
+  readonly undo: () => void
+  readonly changes?: EditorAiChanges
+}
+
 export interface EditorAiContext {
   getMode(): DocumentMode
   getCapabilities(): {
@@ -193,7 +210,7 @@ export interface EditorAiContext {
     isUntitled: boolean
   }
   switchToEdit(): void
-  setUndo(entry: { summary: string; undo: () => void } | null): void
+  setUndo(entry: EditorAiUndo | null): void
   getLang(): Lang
 }
 
