@@ -221,10 +221,13 @@ textarea {
   position: absolute;
 }
 
-/* squares that show through where the picture is transparent */
+/* squares that show through where the picture is transparent; they end a pixel early, because the
+   picture's own edge can cover only a part of its last pixel */
 .im-paper {
+  box-sizing: border-box;
+  padding: 1px;
   background: repeating-conic-gradient(var(--im-check-b) 0 25%, var(--im-check-a) 0 50%) 0 0 / 16px
-    16px;
+    16px content-box;
   box-shadow: var(--shadow-sm);
 }
 
