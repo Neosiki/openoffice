@@ -358,6 +358,31 @@ describe('going through the changes', () => {
     expect(byTestId('ai-changes-card')!.dataset.state).toBe('reverted')
   })
 
+  it('tells the model of the next message that the person took the run back', async () => {
+    const { mounted } = await changed()
+    const asked = () =>
+      relayJson(mounted.rust.relayStarts.at(-1)!).messages.filter((m) => m.role === 'user')
+    expect(JSON.stringify(asked())).not.toContain('undid the document changes')
+    await click(byTestId('ai-review-undo'))
+    await act(async () => mounted.ai().setPanelOpen(true))
+    await typeAndSend('표만 정리해 줘')
+    await waitFor(() => mounted.rust.relayStarts.length === 2)
+    await settle()
+    expect(asked()).toHaveLength(2)
+    expect(JSON.stringify(asked()[0])).not.toContain('undid the document changes')
+    expect(JSON.stringify(asked()[1])).toContain('undid the document changes')
+    // it belongs to that message: what is asked later keeps it there and gets none of its own
+    await act(async () => mounted.ai().setPanelOpen(true))
+    await typeAndSend('고마워')
+    await waitFor(() => mounted.rust.relayStarts.length === 3)
+    expect(asked().map((m) => JSON.stringify(m).includes('undid the document changes'))).toEqual([
+      false,
+      true,
+      false,
+    ])
+    expect(messageTexts().join()).not.toContain('undid')
+  })
+
   it('is there again when the chat it opened is closed', async () => {
     const { mounted, undo, clearMarks } = await changed()
     await click(byTestId('ai-review-next'))

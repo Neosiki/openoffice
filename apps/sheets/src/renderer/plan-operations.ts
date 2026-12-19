@@ -819,8 +819,21 @@ export function proposeOperations(
     const convertBatchError = convertToValuesBatchError(operations)
     if (convertBatchError) return { ok: false, error: convertBatchError }
     const demoWorkbook = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
+    const settled = settleBatchReads(operations, (address, sheetId) => {
+      const sheet = snapshot.sheets.find((candidate) => candidate.id === sheetId)
+      if (!sheet) throw new Error(`Unknown sheet: ${sheetId}`)
+      return sheet.cells[address] ?? { value: null }
+    })
+    if (settled.length > operations.length && settled.length > MAX_BATCH_OPERATIONS) {
+      return {
+        ok: false,
+        error:
+          'This batch writes cells and then sorts or replaces over a large part of them — nothing was applied. ' +
+          'Propose the writes first, then the sort_range or find_replace in a separate batch.',
+      }
+    }
     const prepared: WorkbookOperation[] = []
-    for (const operation of operations) {
+    for (const operation of settled) {
       if (operation.op !== 'convert_to_values') {
         prepared.push(operation)
         continue
@@ -897,25 +910,12 @@ export function proposeOperations(
         if (costError) return { ok: false, error: costError }
       }
     }
-    const settled = settleBatchReads(prepared, (address, sheetId) => {
-      const sheet = snapshot.sheets.find((candidate) => candidate.id === sheetId)
-      if (!sheet) throw new Error(`Unknown sheet: ${sheetId}`)
-      return sheet.cells[address] ?? { value: null }
-    })
-    if (settled.length > prepared.length && settled.length > MAX_BATCH_OPERATIONS) {
-      return {
-        ok: false,
-        error:
-          'This batch writes cells and then sorts or replaces over a large part of them — nothing was applied. ' +
-          'Propose the writes first, then the sort_range or find_replace in a separate batch.',
-      }
-    }
     const plan = ctx.adapterRef.current.plan({
       dslVersion: 1,
       transactionId: `agent-${crypto.randomUUID()}`,
       baseRevision: snapshot.revision,
       summary,
-      operations: settled,
+      operations: prepared,
     })
     ctx.setPreview(plan)
     // All plans auto-apply (undo covers them); on failure the preview
