@@ -1,6 +1,6 @@
 {
   "name": "@rhwp/core",
-  "version": "0.9.1-ieum.55",
+  "version": "0.9.1-ieum.56",
   "description": "rhwp v0.9.1 HWP/HWPX engine (WebAssembly) rebuilt with the patches in ./patches",
   "private": true,
   "type": "module",
@@ -92,9 +92,10 @@
       "0090-find-cell-pages-and-stops.patch",
       "0091-insert-line-keeps-base-look.patch",
       "0092-body-picture-z-order-paint.patch",
-      "0093-edited-ladder-keeps-omitted-gaps.patch"
+      "0093-edited-ladder-keeps-omitted-gaps.patch",
+      "0094-legacy-hwp5-des-encrypt-version-0.patch"
     ],
     "wasmPack": "0.15.0",
-    "wasmSha256": "5098f4c6703cedca819b7b4de196ce5949ba0b39813d10940b12a1323d2029f6"
+    "wasmSha256": "dfe8b0b2fb254e57da35e58f0f0250dbe4a741b22e8c08c4b54edbee4285061d"
   }
 }

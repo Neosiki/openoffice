@@ -8,6 +8,8 @@ const HEADER = '/FileHeader'
 const ENCRYPTED = 0x02
 const UNSUPPORTED_FLAGS = 0x04 | 0x10
 const ENCRYPT_VERSION = 4
+const LEGACY_DES_ENCRYPT_VERSION = 0
+const LEGACY_DES_FOOTER = 0x38a4ce59
 const DOC_INFO_LIMIT = 64 * 1024 * 1024
 const NATIVE_CFB1 = getCiphers().includes('aes-128-cfb1')
 
@@ -18,7 +20,10 @@ function kindOf(header: Buffer | null): HwpPasswordKind {
   const flags = header.readUInt32LE(36)
   if ((flags & UNSUPPORTED_FLAGS) !== 0) return 'unsupported'
   if ((flags & ENCRYPTED) === 0) return 'plain'
-  return header.readUInt32LE(44) === ENCRYPT_VERSION ? 'protected' : 'unsupported'
+  const version = header.readUInt32LE(44)
+  return version === ENCRYPT_VERSION || version === LEGACY_DES_ENCRYPT_VERSION
+    ? 'protected'
+    : 'unsupported'
 }
 
 function readEnvelope(data: Uint8Array) {
@@ -54,6 +59,55 @@ function keyOf(password: string): Buffer {
   input.fill(0)
   bytes.fill(0)
   return key
+}
+
+// HWP5 EncryptVersion 0 (legacy DES) key derivation, as in rhwp-password-crypto.
+export function legacyDesKeyOf(password: string): Buffer {
+  const rolling = Buffer.alloc(7)
+  const input = Buffer.alloc(password.length * 2)
+  for (let i = 0; i < password.length; i++) {
+    const unit = password.charCodeAt(i)
+    input[2 * i] = unit & 0xff
+    input[2 * i + 1] = unit >>> 8
+  }
+  for (let i = 0; i < input.length; i++) {
+    const slot = i % rolling.length
+    const value = rolling[slot]! ^ input[i]!
+    rolling[slot] = ((value << 1) | (value >>> 7)) & 0xff
+  }
+  const key = Buffer.alloc(8)
+  for (let bit = 0; bit < 56; bit++) {
+    const source = rolling[Math.floor(bit / 8)]!
+    const sourceBit = (source >>> (7 - (bit % 8))) & 1
+    key[Math.floor(bit / 7)]! |= sourceBit << (7 - (bit % 7))
+  }
+  input.fill(0)
+  rolling.fill(0)
+  return key
+}
+
+function decryptLegacyDesStream(input: Buffer, key: Buffer): Buffer {
+  let payload = input
+  if (
+    payload.length >= 8 &&
+    payload.length - 8 > 0 &&
+    (payload.length - 8) % 8 === 0 &&
+    payload.readUInt32BE(payload.length - 8) === LEGACY_DES_FOOTER
+  ) {
+    payload = payload.subarray(0, payload.length - 8)
+  }
+  if (payload.length === 0 || payload.length % 8 !== 0) {
+    throw new Error('hwp: corrupt legacy DES stream')
+  }
+  // `des-ede` with identical keys reduces to single DES; Node and Electron both expose it.
+  const cipherKey = Buffer.concat([key, key])
+  try {
+    const decipher = createDecipheriv('des-ede', cipherKey, null)
+    decipher.setAutoPadding(false)
+    return Buffer.concat([decipher.update(payload), decipher.final()])
+  } finally {
+    cipherKey.fill(0)
+  }
 }
 
 // Electron's BoringSSL exposes AES block operations but no CFB1 cipher.
@@ -119,15 +173,19 @@ export function transformHwp5Password(
     throw new Error('hwp: unsupported password envelope')
   }
   const flags = bytes.readUInt32LE(36)
-  const key = keyOf(password)
-  const schedule = NATIVE_CFB1 ? null : aes.expandKeyLE(key)
+  const encryptVersion = bytes.readUInt32LE(44)
+  const legacy = !encrypt && encryptVersion === LEGACY_DES_ENCRYPT_VERSION
+  const key = legacy ? legacyDesKeyOf(password) : keyOf(password)
+  const schedule = !legacy && !NATIVE_CFB1 ? aes.expandKeyLE(key) : null
   const root = file.FullPaths[0]!
-  const transformStream = (input: Buffer) => {
-    if (schedule !== null) return transformHwp5Feedback(input, schedule, encrypt)
-    const create = encrypt ? createCipheriv : createDecipheriv
-    const transform = create('aes-128-cfb1', key, Buffer.alloc(16))
-    return Buffer.concat([transform.update(input), transform.final()])
-  }
+  const transformStream = legacy
+    ? (input: Buffer) => decryptLegacyDesStream(input, key)
+    : (input: Buffer) => {
+        if (schedule !== null) return transformHwp5Feedback(input, schedule, encrypt)
+        const create = encrypt ? createCipheriv : createDecipheriv
+        const transform = create('aes-128-cfb1', key, Buffer.alloc(16))
+        return Buffer.concat([transform.update(input), transform.final()])
+      }
   try {
     const docInfo = CFB.find(file, '/DocInfo')?.content
     if (!docInfo) throw new Error('hwp: missing DocInfo')
@@ -143,8 +201,9 @@ export function transformHwp5Password(
       const plainCompression =
         id === undefined ? compressed : (binCompression.get(parseInt(id, 16)) ?? compressed)
       let bytes = encrypt ? input : transformStream(input)
-      if (plainCompression !== compressed) {
-        // With EncryptVersion 4 Hancom uses the global compression flag for BinData.
+      // With EncryptVersion 4 Hancom uses the global compression flag for BinData.
+      // Legacy DES follows the BinData compression attribute, so its plain form already matches.
+      if (!legacy && plainCompression !== compressed) {
         bytes = (encrypt ? compressed : plainCompression)
           ? deflateRawSync(bytes)
           : inflateRawSync(bytes, { maxOutputLength: 512 * 1024 * 1024 })
