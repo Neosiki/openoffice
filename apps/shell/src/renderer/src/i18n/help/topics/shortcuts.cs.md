@@ -446,6 +446,7 @@ PDF nemá vlastní menu, takže každý chord níže sleduje aktivní panel a fu
 | Zpět                    | ⌘Z    | Ctrl+Z          |
 | Znovu                   | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Najít (otevřít hledání) | ⌘F    | Ctrl+F          |
+| Nahradit                | ⌃H    | Ctrl+H          |
 | Tisk                    | ⌘P    | Ctrl+P          |
 
 Zpět a Znovu procházejí historií dokumentu; když je kurzor v textovém poli, nechají ⌘Z tomu poli. ⌘P otevírá stejné dialogové okno tisku v aplikaci jako tlačítko Tisk na panelu nástrojů.

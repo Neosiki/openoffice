@@ -291,6 +291,9 @@ import {
 import { StampDialog } from './StampDialog'
 import { buildStamps } from './stamps'
 import type { HeaderFooterConfig, WatermarkConfig } from './stamps'
+import { planReplacements, withoutReplaced } from './replace-text'
+import { ReplaceRow } from './ReplaceRow'
+import type { ReplaceStatus } from './ReplaceRow'
 import { aiReadOnlyPages, createSearchIndexCache, searchInIndex } from './search'
 import type { SearchIndex, SearchMatch } from './search'
 import { matchCssBounds, matchScrollTarget, rowPageLeft, type PageOffset } from './search-scroll'
@@ -1518,6 +1521,14 @@ export default function App() {
   const [searchWholeWord, setSearchWholeWord] = useState(false)
   const [searchMatches, setSearchMatches] = useState<SearchMatch[]>([])
   const [searchCur, setSearchCur] = useState(0)
+  const [replaceOpen, setReplaceOpen] = useState(false)
+  const [replaceWith, setReplaceWith] = useState('')
+  const [replaceBusy, setReplaceBusy] = useState(false)
+  const [replaceStatus, setReplaceStatus] = useState<ReplaceStatus | null>(null)
+  const replaceInputRef = useRef<HTMLInputElement>(null)
+  /** Where the last single replacement ended: the search reruns after a save reloads
+      the file, and goes on from there instead of jumping back to the first hit */
+  const searchFromRef = useRef<{ pageIndex: number; offset: number } | null>(null)
   const [printing, setPrinting] = useState(false)
   const [undoStack, setUndoStack] = useState<EditSnapshot[]>([])
   const [redoStack, setRedoStack] = useState<EditSnapshot[]>([])
@@ -2099,8 +2110,10 @@ export default function App() {
             if (saved.textEditIds.has(te.id)) return []
             const ni = remap.get(te.input.pageIndex)
             if (ni === undefined) return []
+            // the text index is read anew: the offsets of a replacement mean nothing there
+            const kept = te.replaced ? { ...te, replaced: undefined } : te
             return [
-              ni === te.input.pageIndex ? te : { ...te, input: { ...te.input, pageIndex: ni } },
+              ni === te.input.pageIndex ? kept : { ...kept, input: { ...te.input, pageIndex: ni } },
             ]
           }),
         )
@@ -3288,6 +3301,7 @@ export default function App() {
           baseInk: e.baseInk,
           baseFont: e.baseFont,
           paper: e.paper,
+          replaced: e.replaced,
         })),
     ]
   }
@@ -3582,10 +3596,20 @@ export default function App() {
       void getSearchIndex()?.then((idx) => {
         if (cancelled) return
         const query = searchQuery.trim()
-        setSearchMatches(
-          searchInIndex(idx, query, { matchCase: searchMatchCase, wholeWord: searchWholeWord }),
-        )
-        setSearchCur(0)
+        const found = searchInIndex(idx, query, {
+          matchCase: searchMatchCase,
+          wholeWord: searchWholeWord,
+        })
+        setSearchMatches(found)
+        const from = searchFromRef.current
+        const next = from
+          ? withoutReplaced(textEditsRef.current, found).findIndex(
+              (m) =>
+                m.pageIndex > from.pageIndex ||
+                (m.pageIndex === from.pageIndex && m.start >= from.offset),
+            )
+          : 0
+        setSearchCur(Math.max(0, next))
         // pages whose positioned text has no hit may still have it in their AI reading
         void getAiReadTexts().then((texts) => {
           if (!cancelled) setSearchAiPages(aiReadOnlyPages(idx, texts, query))
@@ -3598,10 +3622,21 @@ export default function App() {
     }
   }, [searchOpen, searchQuery, searchMatchCase, searchWholeWord, getSearchIndex, getAiReadTexts])
 
-  /** Pages with unsaved deletion are excluded from match navigation */
+  // another search starts over, and its result says nothing about the last replacement
+  useEffect(() => {
+    searchFromRef.current = null
+    setReplaceStatus(null)
+  }, [searchOpen, searchQuery, searchMatchCase, searchWholeWord])
+
+  /** Pages with unsaved deletion and hits with a pending replacement are excluded from
+      match navigation */
   const activeMatches = useMemo(
-    () => searchMatches.filter((m) => !deleted.has(m.pageIndex)),
-    [searchMatches, deleted],
+    () =>
+      withoutReplaced(
+        textEdits,
+        searchMatches.filter((m) => !deleted.has(m.pageIndex)),
+      ),
+    [searchMatches, deleted, textEdits],
   )
   const searchCurClamped = Math.min(searchCur, Math.max(0, activeMatches.length - 1))
   const activeAiPages = useMemo(
@@ -3682,6 +3717,7 @@ export default function App() {
   const searchStep = (dir: 1 | -1) => {
     const n = activeMatches.length
     if (n === 0) return
+    searchFromRef.current = null
     const next = (searchCurClamped + dir + n) % n
     if (next === searchCurClamped) gotoMatch(next)
     else setSearchCur(next)
@@ -3695,7 +3731,24 @@ export default function App() {
     })
   }
 
-  const closeSearch = () => setSearchOpen(false)
+  const closeSearch = () => {
+    setSearchOpen(false)
+    setReplaceOpen(false)
+  }
+
+  /** Ctrl+H: the search bar with its replace row; a read-only document only searches */
+  const openReplace = () => {
+    openSearch()
+    if (readOnly) return
+    setReplaceOpen(true)
+    // with a search already typed, the new text is what is missing
+    if (searchQuery.trim()) {
+      requestAnimationFrame(() => {
+        replaceInputRef.current?.focus()
+        replaceInputRef.current?.select()
+      })
+    }
+  }
 
   /** a term of the document overview: the viewer search, opened on it */
   const searchFor = (text: string) => {
@@ -5290,6 +5343,107 @@ export default function App() {
       .catch(() => {
         /* best-effort: the save path skips-and-reports unmatched edits anyway */
       })
+  }
+
+  const replaceEnv = { doc, filePath, readOnly, getSearchIndex }
+  const replaceEnvRef = useRef(replaceEnv)
+  replaceEnvRef.current = replaceEnv
+
+  /** Replace the current hit, or every hit of the search, as one undo step */
+  const replaceMatches = async (scope: 'one' | 'all') => {
+    const target = activeMatches[searchCurClamped]
+    const query = searchQuery.trim()
+    if (replaceBusy || readOnly || !query || (scope === 'one' && !target)) return
+    setReplaceBusy(true)
+    setReplaceStatus(null)
+    try {
+      if (replaceWith && !(await window.pdfApi.canDrawText(replaceWith).catch(() => true))) {
+        setReplaceStatus({ kind: 'noFont' })
+        return
+      }
+      // A save that finishes meanwhile reloads the file, and an edit made meanwhile
+      // changes what can be replaced: then the plan is made again from what is there.
+      for (let attempt = 0; attempt < 4; attempt++) {
+        await saveInFlightRef.current?.catch(() => false)
+        const env = replaceEnvRef.current
+        const path = env.filePath
+        const index = await env.getSearchIndex()
+        if (!index || !path || env.readOnly) return
+        const pending = textEditsRef.current
+        const hits = withoutReplaced(
+          pending,
+          searchInIndex(index, query, {
+            matchCase: searchMatchCase,
+            wholeWord: searchWholeWord,
+            limit: Infinity,
+          }).filter((m) => !deletedRef.current.has(m.pageIndex)),
+        )
+        const chosen =
+          scope === 'all'
+            ? hits
+            : hits
+                .filter((m) => m.pageIndex === target!.pageIndex && m.start >= target!.start)
+                .slice(0, 1)
+        // words recognized on a page picture are not text of the file
+        const inFile = chosen.filter((m) => !ocrPages.has(m.pageIndex))
+        const plan = await planReplacements(index, inFile, replaceWith, pending, {
+          validate: (edits) => window.pdfApi.validateTextEdits({ path, edits }),
+          measure: (text) => measureTextWidth(text, '16px sans-serif'),
+          newId,
+          pageSpan: (origIdx) => {
+            const geom = pageGeomRef.current(origIdx)
+            const left = geom.x0 ?? 0
+            return [left, left + geom.pw]
+          },
+        })
+        const changed = new Set(plan.changed)
+        const looks = new Map<string, Partial<LocalTextEdit>>()
+        for (const te of plan.edits) {
+          if (!changed.has(te.id)) continue
+          const paper = te.paper ?? samplePaper(te.input.pageIndex, te.input.rect)
+          const base = plan.colors.get(te.id)
+          looks.set(te.id, {
+            paper,
+            baseInk: te.baseInk ?? (base ? visibleInk(base, paper) : undefined),
+            baseFont:
+              te.baseFont ?? (await docFontIn(te.input.pageIndex, te.input.rect)) ?? undefined,
+          })
+        }
+        if (
+          saveInFlightRef.current !== null ||
+          textEditsRef.current !== pending ||
+          replaceEnvRef.current.doc !== env.doc
+        ) {
+          continue
+        }
+        if (plan.changed.length > 0) {
+          const next = plan.edits.map((te) => {
+            const look = looks.get(te.id)
+            return look ? { ...te, ...look } : te
+          })
+          if (scope === 'one') {
+            const hit = chosen[0]!
+            searchFromRef.current = {
+              pageIndex: hit.pageIndex,
+              offset: hit.start + replaceWith.length,
+            }
+          }
+          applyEditOpsRef.current(textEditListOps(pending, next))
+        }
+        setReplaceStatus({
+          kind: 'done',
+          replaced: plan.replaced,
+          skipped: plan.skipped + chosen.length - inFile.length,
+          longPages: plan.tightPages.map((p) => visList.indexOf(p) + 1).filter((p) => p > 0),
+        })
+        return
+      }
+      setReplaceStatus({ kind: 'busy' })
+    } catch (err) {
+      opFailed(err instanceof Error ? err.message : String(err))
+    } finally {
+      setReplaceBusy(false)
+    }
   }
 
   /** Close the floating editor and commit its content. Returns the effective edit list
@@ -10212,6 +10366,9 @@ export default function App() {
         } else if (k === 'f') {
           e.preventDefault()
           openSearch()
+        } else if (k === 'h' && !e.shiftKey) {
+          e.preventDefault()
+          openReplace()
         } else if (k === 'p' && !e.shiftKey) {
           e.preventDefault()
           openPrintDlg()
@@ -14521,68 +14678,95 @@ export default function App() {
             </div>
             {searchOpen && (
               <div className="pdf-search-bar">
-                <input
-                  ref={searchInputRef}
-                  className="pdf-search-input"
-                  placeholder={t('search')}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') searchStep(e.shiftKey ? -1 : 1)
-                    else if (e.key === 'Escape') closeSearch()
-                  }}
-                />
-                <button
-                  className={`rb-icon pdf-search-opt${searchMatchCase ? ' is-active' : ''}`}
-                  data-tip={t('searchMatchCase')}
-                  aria-label={t('searchMatchCase')}
-                  aria-pressed={searchMatchCase}
-                  onClick={() => setSearchMatchCase((v) => !v)}
-                >
-                  Aa
-                </button>
-                <button
-                  className={`rb-icon pdf-search-opt${searchWholeWord ? ' is-active' : ''}`}
-                  data-tip={t('searchWholeWord')}
-                  aria-label={t('searchWholeWord')}
-                  aria-pressed={searchWholeWord}
-                  onClick={() => setSearchWholeWord((v) => !v)}
-                >
-                  W
-                </button>
-                <span className="pdf-search-count">
-                  {searchQuery.trim()
-                    ? activeMatches.length > 0
-                      ? t('searchCount', {
-                          current: searchCurClamped + 1,
-                          total: activeMatches.length,
-                        })
-                      : activeAiPages.length > 0
-                        ? ''
-                        : t('searchNoResults')
-                    : ''}
-                </span>
-                <button
-                  className="rb-icon"
-                  data-tip={t('searchPrev')}
-                  aria-label={t('searchPrev')}
-                  disabled={activeMatches.length === 0}
-                  onClick={() => searchStep(-1)}
-                >
-                  ‹
-                </button>
-                <button
-                  className="rb-icon"
-                  data-tip={t('searchNext')}
-                  aria-label={t('searchNext')}
-                  disabled={activeMatches.length === 0}
-                  onClick={() => searchStep(1)}
-                >
-                  ›
-                </button>
-                <button className="rb-icon" onClick={closeSearch}>
-                  ×
-                </button>
+                <div className="pdf-search-line">
+                  {!readOnly && (
+                    <button
+                      className={`rb-icon pdf-replace-toggle${replaceOpen ? ' is-open' : ''}`}
+                      data-tip={`${t('replace')} (${platformShortcuts('⌃H')})`}
+                      aria-label={t('replace')}
+                      aria-expanded={replaceOpen}
+                      onClick={() => setReplaceOpen((v) => !v)}
+                    >
+                      <RbCaret />
+                    </button>
+                  )}
+                  <input
+                    ref={searchInputRef}
+                    className="pdf-search-input"
+                    placeholder={t('search')}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') searchStep(e.shiftKey ? -1 : 1)
+                      else if (e.key === 'Escape') closeSearch()
+                    }}
+                  />
+                  <button
+                    className={`rb-icon pdf-search-opt${searchMatchCase ? ' is-active' : ''}`}
+                    data-tip={t('searchMatchCase')}
+                    aria-label={t('searchMatchCase')}
+                    aria-pressed={searchMatchCase}
+                    onClick={() => setSearchMatchCase((v) => !v)}
+                  >
+                    Aa
+                  </button>
+                  <button
+                    className={`rb-icon pdf-search-opt${searchWholeWord ? ' is-active' : ''}`}
+                    data-tip={t('searchWholeWord')}
+                    aria-label={t('searchWholeWord')}
+                    aria-pressed={searchWholeWord}
+                    onClick={() => setSearchWholeWord((v) => !v)}
+                  >
+                    W
+                  </button>
+                  <span className="pdf-search-count">
+                    {searchQuery.trim()
+                      ? activeMatches.length > 0
+                        ? t('searchCount', {
+                            current: searchCurClamped + 1,
+                            total: activeMatches.length,
+                          })
+                        : activeAiPages.length > 0
+                          ? ''
+                          : t('searchNoResults')
+                      : ''}
+                  </span>
+                  <button
+                    className="rb-icon"
+                    data-tip={t('searchPrev')}
+                    aria-label={t('searchPrev')}
+                    disabled={activeMatches.length === 0}
+                    onClick={() => searchStep(-1)}
+                  >
+                    ‹
+                  </button>
+                  <button
+                    className="rb-icon"
+                    data-tip={t('searchNext')}
+                    aria-label={t('searchNext')}
+                    disabled={activeMatches.length === 0}
+                    onClick={() => searchStep(1)}
+                  >
+                    ›
+                  </button>
+                  <button className="rb-icon" onClick={closeSearch}>
+                    ×
+                  </button>
+                </div>
+                {replaceOpen && !readOnly && (
+                  <ReplaceRow
+                    inputRef={replaceInputRef}
+                    value={replaceWith}
+                    onChange={setReplaceWith}
+                    canReplace={activeMatches.length > 0}
+                    busy={replaceBusy}
+                    status={replaceStatus}
+                    onReplace={() => void replaceMatches('one')}
+                    onReplaceAll={() => void replaceMatches('all')}
+                    onClose={closeSearch}
+                    t={t}
+                  />
+                )}
                 {activeAiPages.length > 0 && (
                   <div className="pdf-search-ai" data-tip={t('searchAiReadTip')}>
                     <span className="pdf-search-ai-label">{t('searchAiRead')}</span>
