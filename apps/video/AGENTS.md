@@ -9,9 +9,11 @@
 - `host/`: 유틸리티 프로세스에서 도는 평범한 JavaScript. 도구를 실행 중에 불러오므로 묶지 않는다.
   - `studio-host.mjs`: 도구의 로컬 서버를 127.0.0.1의 빈 포트에 띄우고 앱의 요청에 답한다.
   - `guard.cjs`: 바깥 연결과 정해 두지 않은 프로그램을 막는다. 하위 Node 프로세스에도 `NODE_OPTIONS`로 실린다.
-  - `editor-page.mjs`: 도구의 화면에 앱의 언어와 밝기를 넣고, 도구 제작사의 메뉴와 단추, 내용이 없는 자료 탭, 눌러도 실패하는 것(`NOT_WORKING`: 배경 제거, 얼굴 보정, 커버, 브라우저로 그리는 내보내기)을 숨긴다. 내보내기 단추는 앱의 내보내기를 부른다. AI가 저장한 영상을 화면이 알아보게 한다(`knowOwnEdits`).
+  - `editor-page.mjs`: 도구의 화면에 앱의 언어와 밝기를 넣고, 도구 제작사의 메뉴와 단추, 내용이 없는 자료 탭, 눌러도 실패하는 것(`NOT_WORKING`: 얼굴 보정, 커버, 브라우저로 그리는 내보내기)을 숨긴다. 내보내기 단추는 앱의 내보내기를 부른다. AI가 저장한 영상을 화면이 알아보게 한다(`knowOwnEdits`).
   - `film-ops.mjs`(순수), `film-edit.mjs`(파일): AI가 부르는 편집 명령과 되돌리기.
   - `library.mjs`: 이음오피스의 전환과 필터 목록. 빌드가 도구의 자료실에 합치고, AI 명령과 지침도 이 목록을 쓴다. 바꾸면 `tools/video-library-pictures.cjs`로 그림을 다시 그린다.
+  - `background-color.mjs`: 한 색 배경의 색을 영상 한 장면의 가장자리에서 읽는다. 사람이 켤 때와 AI의 `remove_color`가 함께 쓴다.
+  - `own-words.mjs`: 도구의 화면 글 대신 보일 우리 글.
   - `titles.mjs`: 제목의 꾸밈, 움직임, 글꼴 목록. `film-titles.mjs`: AI의 제목 명령(`add_title`, `edit_title`). 사람이 꾸밈을 눌러 넣은 것과 같은 클립을 만든다.
   - `film-looks.mjs`: AI의 전환·필터 명령. 계산은 도구의 코드(`out/kit/edit-model.mjs`)가 한다.
   - `speech.mjs`: 도구의 "이 PC의 서비스" 자리에 앱의 받아쓰기를 넣고(`hearWith`), AI의 자막 만들기를 처리한다. `speech-run.mjs`: 실제로 받아 적는 프로세스. 소리를 조용한 곳에서 90초 안쪽으로 나눠 듣는다.

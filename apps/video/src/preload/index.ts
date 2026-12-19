@@ -64,6 +64,7 @@ const core: VideoCoreApi = {
   readVideo: () => ipcRenderer.invoke(VIDEO_CHANNELS.read),
   applyVideoOps: (ops) => ipcRenderer.invoke(VIDEO_CHANNELS.apply, ops),
   undoVideoStep: (token) => ipcRenderer.invoke(VIDEO_CHANNELS.undo, token),
+  backgroundOf: (clip) => ipcRenderer.invoke(VIDEO_CHANNELS.background, clip),
   captionSpeech: (replace) => ipcRenderer.invoke(VIDEO_CHANNELS.captionSpeech, replace),
   stopCaptionSpeech: () => ipcRenderer.send(VIDEO_CHANNELS.captionSpeechStop),
   onSpeechState: (handler) => listen<[VideoSpeechState]>(VIDEO_CHANNELS.speechState, handler),

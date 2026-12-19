@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readFile, readdir, writeFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { backgroundColor } from './background-color.mjs'
 import { applyFilmOps, filmTable } from './film-ops.mjs'
 import { TITLE_ITEM } from './film-titles.mjs'
 
@@ -128,7 +129,32 @@ export function createFilmEditor({ fromKit, kitFile }) {
     return { text: filmTable(state, k, { name, seen: seen && { clips, playhead } }) }
   }
 
-  async function apply({ path, ops }) {
+  /** The color of the plain background in a clip's picture, read from the middle of it; null: none is plain. */
+  async function backgroundOf({ path, clip: id }) {
+    const k = await load()
+    const { value } = await k.readProjectFilm(path)
+    const clip = value?.tracks.flatMap((track) => track.clips).find((c) => c.id === id)
+    if (!clip || !['video', 'still'].includes(k.clipKind(clip.src))) return null
+    const [from, to] = clip.time ?? [0, 0]
+    const still = k.clipKind(clip.src) === 'still'
+    return backgroundColor(
+      join(path, decodeURI(clip.src.split('#')[0])),
+      still ? 0 : (from + to) / 2,
+    )
+  }
+
+  /** An op that takes a background out and names no color: the color is the picture's own. */
+  const withColors = (path, ops) =>
+    Promise.all(
+      ops.map(async (op) => {
+        if (op?.op !== 'remove_color' || op.color !== undefined) return op
+        const color = await backgroundOf({ path, clip: op.clips?.[0] ?? op.clip })
+        return color ? { ...op, color } : op
+      }),
+    )
+
+  async function apply({ path, ops: asked }) {
+    const ops = await withColors(path, asked)
     const { k, before, src, vtt, state } = await open(path)
     const plain = new Map((state.cues ?? []).map((c) => [c.label, c.text]))
     const done = applyFilmOps(state, ops, k)
@@ -292,5 +318,5 @@ export function createFilmEditor({ fromKit, kitFile }) {
     return { undone: true, film: JSON.stringify((await k.readProjectFilm(path)).value) }
   }
 
-  return { read, apply, undo, captionsFromSpeech }
+  return { read, apply, undo, captionsFromSpeech, backgroundOf }
 }

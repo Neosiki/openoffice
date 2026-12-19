@@ -9,7 +9,7 @@
  * Pure: no file, no clock. The kit's functions come in as `kit`.
  */
 
-import { LOOK_OPS, filterOf, transitionsOf } from './film-looks.mjs'
+import { LOOK_OPS, filterOf, keyOf, transitionsOf } from './film-looks.mjs'
 import { TITLE_OPS, isTitle, keepTitleEnds, titleOf } from './film-titles.mjs'
 
 export class OpRefused extends Error {}
@@ -439,6 +439,7 @@ export function filmTable(film, kit, { name = '', seen = null } = {}) {
       const fade = clip.overrides?.find?.((o) => o && o.at === undefined)?.fade
       const worn = filterOf(e, clip)
       const title = titleOf(e, clip)
+      const key = keyOf(e, clip)
       const notes = [
         ...(title ?? []),
         p.speed !== 1 && `speed ${p.speed}`,
@@ -452,7 +453,8 @@ export function filmTable(film, kit, { name = '', seen = null } = {}) {
           x.head === clip.id && `the first part of "${x.to}", over the cut`,
         ]),
         worn && `filter ${worn.slug}${worn.strength === 1 ? '' : ` at ${worn.strength}`}`,
-        clip.style && !worn && 'has its own look',
+        key && `color ${key} taken out`,
+        clip.style && !worn && !key && 'has its own look',
       ].filter(Boolean)
       out.push(
         `${clip.id} | ${t + 1} | ${title ? 'title | -' : `${p.kind} | ${clip.src}`} | ${n(p.at)}-${n(p.end)} | ${n(p.from)}-${n(p.to)} | ${notes.join(', ')}`,

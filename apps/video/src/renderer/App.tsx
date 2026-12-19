@@ -45,6 +45,24 @@ export default function App(): ReactElement {
 
   useEffect(() => window.videoApi.onProjectChanged(setProject), [])
 
+  // the editing page asks for the color of a clip's background (editor-page.mjs)
+  useEffect(() => {
+    const hear = (event: MessageEvent): void => {
+      const target = frame.current
+      const asked = (event.data as { ieumBackground?: { id: number; clip: string } } | null)
+        ?.ieumBackground
+      if (!asked || !target || event.source !== target.contentWindow) return
+      const answer = (color: string | null): void =>
+        target.contentWindow?.postMessage(
+          { ieumBackground: { id: asked.id, color } },
+          new URL(target.src).origin,
+        )
+      window.videoApi.backgroundOf(asked.clip).then(answer, () => answer(null))
+    }
+    window.addEventListener('message', hear)
+    return () => window.removeEventListener('message', hear)
+  }, [])
+
   const host = useMemo<VideoAiHost>(() => {
     // the editing page offers to put back what others' saves undo; these are not others' (editor-page.mjs)
     const tell = (edit: { begun: true } | { film?: string }): void => {
