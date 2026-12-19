@@ -13,6 +13,7 @@ export type TabKind =
   | 'epub'
   | 'diagram'
   | 'whiteboard'
+  | 'image'
   | 'help'
 
 /** a tab that holds a document — every kind except the Home screen and the in-app manual */

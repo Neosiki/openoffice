@@ -101,7 +101,7 @@ describe('collectLaunchPaths', () => {
     expect(collectLaunchPaths(['GenOffice.exe', '/novel.epub'], undefined, () => false)).toEqual([])
   })
 
-  it('accepts diagrams, draw.io pictures and Visio drawings, not plain pictures', () => {
+  it('accepts diagrams, draw.io pictures, Visio drawings and plain pictures', () => {
     const argv = [
       'GenOffice.exe',
       'C:\\maps\\flow.drawio',
@@ -110,8 +110,9 @@ describe('collectLaunchPaths', () => {
       '/maps/FLOW.DRAWIO.PNG',
       '/maps/plan.vsdx',
       '/maps/photo.png',
+      '/maps/logo.svg',
     ]
-    expect(collectLaunchPaths(argv, undefined, () => true)).toEqual(argv.slice(1, 6))
+    expect(collectLaunchPaths(argv, undefined, () => true)).toEqual(argv.slice(1, 7))
     expect(
       collectLaunchPaths(['GenOffice.exe'], { launchPaths: ['/maps/flow.drawio'] }, () => true),
     ).toEqual(['/maps/flow.drawio'])
@@ -125,7 +126,7 @@ describe('collectLaunchPaths', () => {
 
   it('still drops a path nothing opens', () => {
     // a file that exists but is not a document the shell can route
-    expect(collectLaunchPaths(['GenOffice.app', '/photo.png'], undefined, () => true)).toEqual([])
+    expect(collectLaunchPaths(['GenOffice.app', '/song.mp3'], undefined, () => true)).toEqual([])
     expect(collectLaunchPaths(['GenOffice.app', '/notes.txt'], undefined, () => false)).toEqual([])
   })
 

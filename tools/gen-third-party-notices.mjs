@@ -72,6 +72,7 @@ const SRC_GLOBS = [
   'apps/epub/src',
   'apps/diagram/src',
   'apps/whiteboard/src',
+  'apps/image/src',
   'apps/markdown/src',
   'apps/mobile/src',
   'apps/pdf/src',
@@ -633,6 +634,14 @@ function whiteboardEngineWasmCrates() {
   )
 }
 
+/** Rust crates compiled into image_engine_bg.wasm (bundled with the image editor's page) */
+function imageEngineWasmCrates() {
+  return linkedRustCrates(join(ROOT, 'packages/image-engine/rust/Cargo.toml'), 'image-engine', [
+    '--filter-platform',
+    RHWP_TARGET,
+  ])
+}
+
 /** Rust crates statically linked into the Tauri 2 Mobile backend (apps/mobile/src-tauri) */
 function mobileTauriCrates() {
   return linkedRustCrates(join(ROOT, 'apps/mobile/src-tauri/Cargo.toml'), 'ieumoffice-mobile')
@@ -788,6 +797,20 @@ if (mobileCrates === null) {
   out += ' apps/mobile/src-tauri/Cargo.lock for the full crate list.\n'
 } else {
   out += crateSection(mobileCrates)
+}
+
+const imageEngineCrates = imageEngineWasmCrates()
+out += hr('7c. Rust crates (image-engine, compiled into image_engine_bg.wasm)')
+out += `
+image-engine (packages/image-engine/rust) is built for ${RHWP_TARGET} and ships inside the
+image editor's page: layers, edit commands, filters, and reading and writing picture files.
+`
+if (imageEngineCrates === null) {
+  gap('cargo metadata failed for packages/image-engine/rust (is cargo on PATH?)')
+  out += '\ncargo metadata unavailable at generation time; see'
+  out += ' packages/image-engine/rust/Cargo.lock for the full crate list.\n'
+} else {
+  out += crateSection(imageEngineCrates)
 }
 
 const GOTHIC_KR_COPYRIGHT = [
@@ -1104,7 +1127,7 @@ console.log(
     `${resolved.length} npm packages, ${crates?.length ?? 0} xlsx-sidecar crates, ` +
     `${wasmCrates?.length ?? 0} rhwp crates, ${sidecarCrates?.length ?? 0} parse-sidecar crates, ` +
     `${hwp5Crates?.length ?? 0} hwp5-wasm crates, ${printLayoutCrates?.length ?? 0} print-layout-wasm crates, ` +
-    `${whiteboardEngineCrates?.length ?? 0} whiteboard-engine crates, ${mobileCrates?.length ?? 0} mobile crates, draw.io ${drawio ? drawio.config.version : 'missing'}`,
+    `${whiteboardEngineCrates?.length ?? 0} whiteboard-engine crates, ${mobileCrates?.length ?? 0} mobile crates, ${imageEngineCrates?.length ?? 0} image-engine crates, draw.io ${drawio ? drawio.config.version : 'missing'}`,
 )
 if (noText.length > 0) console.warn(`no license file published: ${noText.join(', ')}`)
 if (missing.size > 0) console.warn(`not installed, skipped: ${[...missing].join(', ')}`)

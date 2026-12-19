@@ -56,6 +56,20 @@ describe('packaged file associations', () => {
     expect(config.fileAssociations).toBeUndefined()
   })
 
+  it('offers pictures in Open With only, and leaves their viewer alone', () => {
+    const winExts = config.win.fileAssociations.map((entry: { ext: string }) => entry.ext)
+    for (const ext of ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp']) {
+      expect(winExts).not.toContain(ext)
+      const offered = fileAssociations.find((entry) => entry.ext === ext) as { rank?: string }
+      expect(offered.rank, ext).toBe('Alternate')
+      const value = `"Software\\Classes\\.${ext}\\OpenWithProgids" "\${GENOFFICE_IMAGE_PROGID}"`
+      expect(installerScript).toContain(`WriteRegNone SHELL_CONTEXT ${value}`)
+      expect(installerScript).toContain(`DeleteRegValue SHELL_CONTEXT ${value}`)
+      expect(installerScript).not.toContain(`FileAssociations" ".${ext}"`)
+    }
+    expect(config.win.extraResources.map((r: { to: string }) => r.to)).toContain('image.ico')
+  })
+
   it('gives every association the mimeType the Linux desktop entry needs', () => {
     for (const association of fileAssociations) {
       expect(

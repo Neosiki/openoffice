@@ -1,0 +1,93 @@
+import type { ReactElement } from 'react'
+import { useI18n, type StringKey } from '../i18n/locale'
+import { IconButton } from './controls'
+import type { IconName } from './icons'
+
+const GROUPS = [
+  ['crop', 'turn', 'resize'],
+  ['adjust', 'cutout'],
+  ['text', 'arrow', 'box', 'mosaic'],
+  ['info'],
+] as const
+
+export type Tool = (typeof GROUPS)[number][number]
+
+export const TOOL_LABEL = {
+  crop: 'toolCrop',
+  turn: 'toolTurn',
+  resize: 'toolResize',
+  adjust: 'toolAdjust',
+  cutout: 'toolCutout',
+  text: 'toolText',
+  arrow: 'toolArrow',
+  box: 'toolBox',
+  mosaic: 'toolMosaic',
+  info: 'toolInfo',
+} satisfies Record<Tool, StringKey>
+
+export function Ribbon({
+  tool,
+  ready,
+  editable,
+  canUndo,
+  canRedo,
+  status,
+  onTool,
+  onSave,
+  onSaveAs,
+  onUndo,
+  onRedo,
+  onCopy,
+}: {
+  tool: Tool | null
+  ready: boolean
+  /** false while a moving picture is only being watched */
+  editable: boolean
+  canUndo: boolean
+  canRedo: boolean
+  status: string
+  onTool(tool: Tool | null): void
+  onSave(): void
+  onSaveAs(): void
+  onUndo(): void
+  onRedo(): void
+  onCopy(): void
+}): ReactElement {
+  const { t } = useI18n()
+  const quick = (icon: IconName, label: string, kbd: string, on: boolean, run: () => void) => (
+    <IconButton icon={icon} label={label} kbd={kbd} disabled={!on} onClick={run} />
+  )
+  return (
+    <header className="im-ribbon">
+      <div className="im-quick">
+        {quick('save', t('save'), 'Ctrl+S', ready, onSave)}
+        <button type="button" className="im-text-btn" disabled={!ready} onClick={onSaveAs}>
+          {t('saveAs')}
+        </button>
+        {quick('undo', t('undo'), 'Ctrl+Z', canUndo, onUndo)}
+        {quick('redo', t('redo'), 'Ctrl+Y', canRedo, onRedo)}
+        {quick('copy', t('copy'), 'Ctrl+C', ready, onCopy)}
+        <span className="im-save-status" aria-live="polite">
+          {status}
+        </span>
+      </div>
+      <div className="im-tools" role="toolbar" aria-label={t('appName')}>
+        {GROUPS.map((group) => (
+          <div className="im-group" key={group[0]}>
+            {group.map((name) => (
+              <IconButton
+                key={name}
+                icon={name}
+                label={t(TOOL_LABEL[name])}
+                showLabel
+                active={tool === name}
+                disabled={!ready || (!editable && name !== 'info')}
+                onClick={() => onTool(tool === name ? null : name)}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+    </header>
+  )
+}

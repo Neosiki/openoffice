@@ -85,7 +85,7 @@ describe('handleDroppedFiles', () => {
   it('ignores junk payloads and unrecognized file types entirely', async () => {
     const deps = fakeDeps()
     await handleDroppedFiles(null, deps)
-    await handleDroppedFiles(['/tmp/photo.png', 42, ''], deps)
+    await handleDroppedFiles(['/tmp/song.mp3', 42, ''], deps)
     expect(deps.opened).toEqual([])
     expect(deps.revealed).not.toHaveBeenCalled()
     expect(deps.warned).toEqual([])

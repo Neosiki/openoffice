@@ -34,6 +34,7 @@ describe('item mapping', () => {
       whiteboard: 'whiteboard',
       hwp: 'hwp',
       epub: 'epub',
+      image: 'image',
     })
   })
 
@@ -50,13 +51,15 @@ describe('item mapping', () => {
       'epub',
       'diagram',
       'whiteboard',
+      'image',
     ]
     for (const kind of kinds) expect(editorItemOfTabKind(kind)).toBe(kind)
     expect(editorItemOfTabKind('home')).toBeNull()
     expect(editorItemOfTabKind('help')).toBeNull()
   })
 
-  it('maps items to new-document kinds; EPUB has none', () => {
+  it('maps items to new-document kinds; EPUB and images have none', () => {
+    expect(EDITOR_ITEM_HOME_KIND.image).toBeNull()
     expect(EDITOR_ITEM_HOME_KIND.epub).toBeNull()
     expect(EDITOR_ITEM_HOME_KIND.pdfTools).toBe('pdfTools')
     expect(EDITOR_ITEM_HOME_KIND.docs).toBe('docx')
