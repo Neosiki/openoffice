@@ -949,6 +949,8 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
         // the editor's clean-up failing must not wedge the panel
       }
       runningRef.current = false
+      // broken off: the panel stays open with the notice and the way on, not the changes
+      if (!answered && !stopped && toReviewRef.current === runId) toReviewRef.current = null
       setAiStreaming(false)
       // nobody is looking at the panel: say that there is something to read
       if (!panelOpenRef.current && !stopped && !stale()) {

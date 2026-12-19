@@ -249,6 +249,21 @@ describe('going through the changes', () => {
     return { mounted, show, clearMarks, undo }
   }
 
+  it('stays with the notice when the run broke off after its changes', async () => {
+    document.documentElement.dataset.window = 'compact'
+    const gone = { status: 400, headers: [], body: '{"error":{"message":"gone"}}' }
+    const rust = makeFakeAiRust({ relay: () => gone })
+    const show = vi.fn()
+    const mounted = await mountAi(rust, { doc: changing(show) })
+    await act(async () => mounted.ai().setPanelOpen(true))
+    await typeAndSend('고쳐 줘')
+    await waitFor(() => byTestId('ai-changes-card') !== null)
+    await settle(80)
+    expect(bar()).toBeNull()
+    expect(show).not.toHaveBeenCalled()
+    expect(mounted.ai().panelOpen).toBe(true)
+  })
+
   it('makes way for the document and shows each place in turn', async () => {
     const { mounted, show, clearMarks } = await changed()
     expect(mounted.ai().panelOpen).toBe(false)
