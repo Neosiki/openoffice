@@ -32,6 +32,21 @@ export interface AiWorkStepsProps<T extends AiWorkStep = AiWorkStep> {
   readonly showHiddenOnError?: boolean | undefined
 }
 
+/**
+ * Tools whose call is all or nothing and that the model sends again after a refusal. The
+ * refusal stays in the list, but the call that went through later is the work of the run.
+ */
+const RESENT_TOOLS: ReadonlySet<string> = new Set(['propose_operations'])
+
+/** The failure was made good: a later call of the same tool did the work. */
+function failureMadeGood(steps: readonly AiWorkStep[], index: number): boolean {
+  const { name } = steps[index]!
+  return (
+    RESENT_TOOLS.has(name) &&
+    steps.slice(index + 1).some((step) => step.name === name && !step.isError && !step.running)
+  )
+}
+
 function StepStatusIcon({ status }: { readonly status: 'running' | 'done' | 'error' }) {
   if (status === 'running') return <IconStepRunning size={14} />
   if (status === 'error') return <IconStepError size={14} />
@@ -92,7 +107,9 @@ export function AiWorkSteps<T extends AiWorkStep = AiWorkStep>({
 
   const current = visibleEntries.find(({ step }) => step.running)?.step
   const anyRunning = Boolean(current || active)
-  const anyError = visibleEntries.some(({ step }) => step.isError)
+  const anyError = visibleEntries.some(
+    ({ step, originalIndex }) => step.isError && !failureMadeGood(steps, originalIndex),
+  )
   const failed = isError || visibleEntries.every(({ step }) => step.isError)
   const summaryStatus = anyRunning ? 'running' : failed || anyError ? 'error' : 'done'
   const label =
