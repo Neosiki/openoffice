@@ -374,7 +374,8 @@ export function detachedRenameFile(
 export function detachedSessionTabs(): SessionDetachedTab[] {
   const out: SessionDetachedTab[] = []
   for (const [wcId, rec] of detached) {
-    if (rec.window.isDestroyed() || rec.kind === 'home' || rec.kind === 'help') continue
+    if (rec.window.isDestroyed()) continue
+    if (rec.kind === 'home' || rec.kind === 'help' || rec.kind === 'video') continue
     out.push({
       id: ID_PREFIX + wcId,
       kind: rec.kind,

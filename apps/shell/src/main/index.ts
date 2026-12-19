@@ -458,6 +458,13 @@ import {
 } from '../../../diagram/src/main/diagram-main'
 import { openDiagramChecked } from './diagram-open-gate'
 import {
+  exportVideoFast,
+  stopVideoEditor,
+  videoKitDir,
+  videoProjectOf,
+  videoRefusedRequests,
+} from './video/video-main'
+import {
   diagramApplyOps,
   diagramReadPage,
   diagramReadText,
@@ -5740,6 +5747,9 @@ function applyMenuFor(kind: TabKind): void {
     case 'whiteboard':
       buildWhiteboardMenu()
       break
+    case 'video':
+      buildVideoMenu()
+      break
     default:
       buildHomeMenu()
   }
@@ -6147,23 +6157,25 @@ function createShellWindow(): void {
     (kind) =>
       kind === 'help'
         ? tm('menuUserGuide')
-        : kind === 'docs'
-          ? tm('untitledDoc')
-          : kind === 'slides'
-            ? tm('untitledDeck')
-            : kind === 'markdown'
-              ? tm('untitledMarkdown')
-              : kind === 'html'
-                ? tm('untitledHtml')
-                : kind === 'mindmap'
-                  ? tm('untitledMindmap')
-                  : kind === 'hwp'
-                    ? tm('untitledHwp')
-                    : kind === 'diagram'
-                      ? tm('untitledDiagram')
-                      : kind === 'whiteboard'
-                        ? tm('untitledWhiteboard')
-                        : tm('untitledSheet'),
+        : kind === 'video'
+          ? VIDEO_PREVIEW_NAME
+          : kind === 'docs'
+            ? tm('untitledDoc')
+            : kind === 'slides'
+              ? tm('untitledDeck')
+              : kind === 'markdown'
+                ? tm('untitledMarkdown')
+                : kind === 'html'
+                  ? tm('untitledHtml')
+                  : kind === 'mindmap'
+                    ? tm('untitledMindmap')
+                    : kind === 'hwp'
+                      ? tm('untitledHwp')
+                      : kind === 'diagram'
+                        ? tm('untitledDiagram')
+                        : kind === 'whiteboard'
+                          ? tm('untitledWhiteboard')
+                          : tm('untitledSheet'),
     // the tab strip is interface chrome, so its height follows the scale
     () => currentUiScale,
     // every split change: remember it, re-role the pane views, tell the strip
@@ -8598,6 +8610,7 @@ const TAB_MENU_ICON: Record<TabKind, keyof MenuIconSet> = {
   epub: 'epub',
   diagram: 'diagram',
   whiteboard: 'whiteboard',
+  video: 'home',
   help: 'home',
 }
 
@@ -9459,6 +9472,7 @@ function registerTabsIpc(): void {
     if (!tabManager || !shellWindow) return
     const menu = Menu.buildFromTemplate([
       ...newDocumentMenuItems({ icons: true, section: true }),
+      ...videoPreviewMenuItems(),
       { label: tm('menuOpen'), click: () => void openFileViaDialog() },
     ])
     menu.popup({
@@ -10167,6 +10181,101 @@ function buildDiagramMenu(): void {
     },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
+// ---- video prototype (off unless IEUM_VIDEO_KIT is set; its labels are not translated yet) ----
+
+const VIDEO_PREVIEW_NAME = 'Video'
+
+/** the "+" menu's entries for the prototype, or none when it is off */
+function videoPreviewMenuItems(): MenuItemConstructorOptions[] {
+  if (!videoKitDir()) return []
+  return [
+    { label: 'Video (prototype)', click: () => void tabManager?.openVideoTab() },
+    { label: 'Open video project… (prototype)', click: () => void openVideoProject() },
+    { type: 'separator' },
+  ]
+}
+
+async function openVideoProject(): Promise<void> {
+  if (!shellWindow) return
+  const picked = await dialog.showOpenDialog(shellWindow, { properties: ['openDirectory'] })
+  if (!picked.canceled && picked.filePaths[0]) tabManager?.openVideoTab(picked.filePaths[0])
+}
+
+async function exportActiveVideo(): Promise<void> {
+  const tab = tabManager?.activeVideoTab()
+  if (!tab || !shellWindow) return
+  const win = shellWindow
+  try {
+    const project = await videoProjectOf(tab.webContents)
+    if (!project) return
+    const picked = await dialog.showSaveDialog(win, {
+      defaultPath: `${project.name}.mp4`,
+      filters: [{ name: 'MP4', extensions: ['mp4'] }],
+    })
+    if (picked.canceled || !picked.filePath) return
+    const made = await exportVideoFast(project.path, picked.filePath, (done) =>
+      win.isDestroyed() ? undefined : win.setProgressBar(done),
+    )
+    shell.showItemInFolder(made.out)
+  } catch (error) {
+    const needsMore = (error as { code?: string }).code === 'needs-full-render'
+    void dialog.showMessageBox(win, {
+      type: needsMore ? 'info' : 'error',
+      message: needsMore
+        ? 'This film has effects or motion. Use Export in the editor.'
+        : (error as Error).message,
+    })
+  } finally {
+    if (!win.isDestroyed()) win.setProgressBar(-1)
+  }
+}
+
+function buildVideoMenu(): void {
+  const labels = appMenuLabels(currentLang())
+  // undo, redo and the editing keys are the page's own; registering them here would run them twice
+  const template: MenuItemConstructorOptions[] = [
+    ...(process.platform === 'darwin' ? [macAppMenuTemplate(labels)] : []),
+    {
+      label: tm('menuFile'),
+      submenu: [
+        ...videoPreviewMenuItems(),
+        { label: 'Fast export to MP4…', click: () => void exportActiveVideo() },
+        { type: 'separator' },
+        {
+          label: tm('backToHome'),
+          accelerator: 'Shift+CmdOrCtrl+H',
+          click: () => tabManager?.openHomeTab(),
+        },
+        {
+          label: tm('menuClose'),
+          accelerator: 'CmdOrCtrl+W',
+          click: () => closeFocusedEditor(),
+        },
+      ],
+    },
+    {
+      label: labels.view,
+      submenu: [{ role: 'togglefullscreen', label: labels.fullscreen }],
+    },
+    windowMenuTemplate(process.platform, labels),
+    { role: 'help', label: tm('menuHelp'), submenu: [aboutMenuItem(labels)] },
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
+// a scripted run opens, exports and checks without the native dialogs
+if (videoKitDir()) {
+  ;(globalThis as Record<string, unknown>).__ieumVideoPreview = {
+    open: (path?: string) => tabManager?.openVideoTab(path),
+    project: () => {
+      const tab = tabManager?.activeVideoTab()
+      return tab ? videoProjectOf(tab.webContents) : null
+    },
+    export: exportVideoFast,
+    refused: videoRefusedRequests,
+  }
 }
 
 function buildWhiteboardMenu(): void {
@@ -12171,7 +12280,7 @@ app.whenReady().then(async () => {
       return crashedUntitledCopy({ ...doc, ...(id ? { id } : {}) }, wc)
     },
     reopenUntitled: (doc, copy) => {
-      if (doc.kind === 'home' || doc.kind === 'help') return
+      if (doc.kind === 'home' || doc.kind === 'help' || doc.kind === 'video') return
       revealShellWindow()
       reopenUntitledCopy(
         ensureTabManager(),
@@ -12328,6 +12437,7 @@ function releaseAppResources(): void {
   driveService?.stop()
   void mcpHub?.stopAll()
   stopQuickLookRuntime()
+  stopVideoEditor()
   cleanupPdfToolsOnQuit()
   stopGosuBuilds()
   stopBundledPythonCheck()
