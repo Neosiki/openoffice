@@ -365,6 +365,30 @@ export function AiSheetPanel({
         ? 'connection-error'
         : null)
   const stopNotice = noticeStop ? runStopNotice(noticeStop, lang) : null
+  const stopLabels = AI_RUN_STOP_LABELS[lang] ?? AI_RUN_STOP_LABELS.en
+  /** The way on from a run that broke off: the rest of it when it had changed the document. */
+  const runAgainButton = (label: string) =>
+    onContinueRun ? (
+      <Button
+        variant="secondary"
+        data-testid="ai-notice-continue"
+        disabled={streaming}
+        onClick={onContinueRun}
+      >
+        {stopLabels.continueAction}
+      </Button>
+    ) : (
+      onRetryLast && (
+        <Button
+          variant="secondary"
+          data-testid="ai-notice-resend"
+          disabled={streaming}
+          onClick={onRetryLast}
+        >
+          {label}
+        </Button>
+      )
+    )
   const keyRoute = currentModel !== null && currentModel.provider !== 'chatgpt'
   const photoBlocked = photos.length > 0 && !photosAllowed
 
@@ -500,13 +524,9 @@ export function AiSheetPanel({
         <Notice
           testId="ai-recovery-error"
           title={keyRoute ? t('aiKeyConnectionErrorTitle') : t('aiConnectionErrorTitle')}
-          text={t('aiConnectionErrorDesc')}
+          text={onContinueRun ? stopLabels.keptChanges : t('aiConnectionErrorDesc')}
         >
-          {onRetryLast && (
-            <Button variant="secondary" onClick={onRetryLast}>
-              {t('aiRetry')}
-            </Button>
-          )}
+          {runAgainButton(t('aiRetry'))}
         </Notice>
       )}
 
@@ -569,13 +589,9 @@ export function AiSheetPanel({
         <Notice
           testId="ai-recovery-overloaded"
           title={t('aiOverloadedTitle')}
-          text={t('aiOverloadedDesc')}
+          text={onContinueRun ? stopLabels.keptChanges : t('aiOverloadedDesc')}
         >
-          {onRetryLast && (
-            <Button variant="secondary" data-testid="ai-notice-resend" onClick={onRetryLast}>
-              {t('aiResend')}
-            </Button>
-          )}
+          {runAgainButton(t('aiResend'))}
         </Notice>
       )}
 
@@ -585,27 +601,7 @@ export function AiSheetPanel({
           title={stopNotice.reason}
           text={[stopNotice.cause, stopNotice.next].filter(Boolean).join(' ')}
         >
-          {stopNotice.canContinue
-            ? onContinueRun && (
-                <Button
-                  variant="secondary"
-                  data-testid="ai-notice-continue"
-                  disabled={streaming}
-                  onClick={onContinueRun}
-                >
-                  {(AI_RUN_STOP_LABELS[lang] ?? AI_RUN_STOP_LABELS.en).continueAction}
-                </Button>
-              )
-            : onRetryLast && (
-                <Button
-                  variant="secondary"
-                  data-testid="ai-notice-resend"
-                  disabled={streaming}
-                  onClick={onRetryLast}
-                >
-                  {t('aiResend')}
-                </Button>
-              )}
+          {runAgainButton(t('aiResend'))}
         </Notice>
       )}
 

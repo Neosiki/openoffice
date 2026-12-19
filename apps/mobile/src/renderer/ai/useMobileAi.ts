@@ -201,7 +201,15 @@ interface LastSent extends SendMeta {
   readonly runId: number
   readonly prompt: string
   readonly attachmentIds: readonly string[]
+  /**
+   * Its run broke off after changing the document, whatever the reason: sent once more from
+   * the start, a request such as "delete the minutes" would go on to delete something else.
+   */
+  readonly carryOn?: CarryOn
 }
+
+/** How an earlier run of the request broke off, for the note that the next one goes on from. */
+type CarryOn = Pick<AgentRunStop, 'faults'>
 
 /**
  * Catches "not sent because of hidden content" (blocked.ts) where an editor
@@ -717,11 +725,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
   // ── one run ───────────────────────────────────────────────────────────────
 
   /** `resume`: the stop of an earlier run of this request, to go on from where it left off */
-  const runPrompt = async (
-    prompt: string,
-    meta: SendMeta,
-    resume?: AgentRunStop,
-  ): Promise<void> => {
+  const runPrompt = async (prompt: string, meta: SendMeta, resume?: CarryOn): Promise<void> => {
     const { photos, label, scope } = meta
     // an editor without its own form of a selection gets the words with the message
     const sent = scope && scope.token === undefined ? aboutSelection(scope.text, prompt) : prompt
@@ -744,6 +748,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     // the reply so far, kept when the run ends without finishing it
     let partial = ''
     let answered = false
+    let mutated = resume !== undefined
     let loop: AgentLoop | null = null
     let resolveRun: (() => void) | null = null
     let run: EditorAiRun | null = null
@@ -768,7 +773,13 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     const attached = photos.map((p) =>
       addMobileAiAttachment({ name: p.name, mime: p.mime, base64: p.base64 }),
     )
-    setLastSent({ ...meta, runId, prompt, attachmentIds: attached.map((a) => a.id) })
+    setLastSent({
+      ...meta,
+      runId,
+      prompt,
+      attachmentIds: attached.map((a) => a.id),
+      carryOn: resume,
+    })
     turnStore.start(runId, {
       ...(label !== undefined || sent !== prompt ? { label: label ?? prompt } : {}),
       ...(scope ? { scope: scope.text } : {}),
@@ -858,6 +869,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
               if (!stale() && !isQuestionToolActivity(call)) turnStore.stepStarted(runId, call.name)
             },
             onToolExecuted: ({ call, execution }) => {
+              if (execution.mutated) mutated = true
               if (stale() || isQuestionToolActivity(call)) return
               turnStore.stepDone(runId, {
                 name: call.name,
@@ -874,7 +886,13 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
               }
               resolve()
             },
-            onError: (_error, stop) => {
+            onError: (_error, loopStop) => {
+              const stop = loopStop && { ...loopStop, mutated: loopStop.mutated || mutated }
+              if (mutated && !stale()) {
+                setLastSent((prev) =>
+                  prev?.runId === runId ? { ...prev, carryOn: stop ?? resume ?? {} } : prev,
+                )
+              }
               if (!blocked && !classifiedError && !stale()) {
                 setNotice(
                   (prev) =>
@@ -989,6 +1007,19 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
       for (const id of attachmentIds) removeMobileAiAttachment(id)
     }
     void runPrompt(prompt, lastSent)
+  }
+
+  /** Sends the last message again for what its broken-off run left to do. */
+  const continueLast = () => {
+    if (!lastSent?.carryOn || runningRef.current) return
+    // its photos go along again: one copy of each stays with the conversation
+    for (const id of lastSent.attachmentIds) removeMobileAiAttachment(id)
+    const { photos, label, scope } = lastSent
+    void runPrompt(
+      lastSent.prompt,
+      { photos, ...(label !== undefined ? { label } : {}), ...(scope ? { scope } : {}) },
+      lastSent.carryOn,
+    )
   }
 
   const stopAll = useCallback(() => {
@@ -1179,21 +1210,9 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     },
     onChatgptReconsent: () => void client.chatgptSignIn(true).then(refreshAiState),
     onChatgptReconnect: () => void client.chatgptSignIn(false).then(refreshAiState),
-    onRetryLast: lastSent ? resendLast : undefined,
-    onAnswerAgain: lastSent && !lastRunChanged ? resendLast : undefined,
-    onContinueRun:
-      lastSent && notice?.stop?.mutated
-        ? () =>
-            void runPrompt(
-              lastSent.prompt,
-              {
-                photos: [],
-                ...(lastSent.label !== undefined ? { label: lastSent.label } : {}),
-                ...(lastSent.scope ? { scope: lastSent.scope } : {}),
-              },
-              notice.stop,
-            )
-        : undefined,
+    onRetryLast: lastSent && !lastSent.carryOn ? resendLast : undefined,
+    onAnswerAgain: lastSent && !lastSent.carryOn && !lastRunChanged ? resendLast : undefined,
+    onContinueRun: lastSent?.carryOn ? continueLast : undefined,
     currentModel,
     modelGroups,
     modelSheetOpen,
