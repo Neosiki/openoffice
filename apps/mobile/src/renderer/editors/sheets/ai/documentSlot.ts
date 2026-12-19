@@ -11,7 +11,6 @@
 import type { AgentSkill } from '@genoffice/agent-core'
 import { wrapSkillWithViewEditGate } from '@genoffice/mobile-bridge/view-edit-gate'
 import { translateMobile } from '../../../i18n'
-import { parseSheetNavHref } from '../../../../../../sheets/src/renderer/ai/sheet-nav'
 import type { EditorAiContext, EditorAiRun, EditorAiUndo } from '../../editorKind'
 import type { SheetsDocumentContext } from '../workspace/slots'
 
@@ -62,8 +61,7 @@ export const createSheetsAiRun: SheetsAiRunFactory | undefined = async (context,
           changes: {
             lines: changed.lines,
             show: (index) => {
-              const href = changed.lines[index]?.navHref
-              const reference = href ? parseSheetNavHref(href) : null
+              const reference = changed.placeOf(index)
               if (reference) grid.handle?.showReference(reference)
             },
             clearMarks: changed.clearMarks,

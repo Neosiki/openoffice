@@ -995,9 +995,10 @@ function startMarkdownDocument(
                 show: (index) => {
                   const place = edits.placeOf(index, readMarkdown())
                   if (!place) return
-                  // selected without focus: the keyboard would cover what is being looked at
-                  markdownEditorRef.current?.selectRange(place.start, place.end, { focus: false })
+                  // without the focus: the keyboard would cover what is being looked at
+                  markdownEditorRef.current?.markRange(place.start, place.end)
                 },
+                clearMarks: () => markdownEditorRef.current?.clearMark(),
               },
               undo: () => {
                 const text = edits.without(readMarkdown())

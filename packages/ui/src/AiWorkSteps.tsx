@@ -155,11 +155,15 @@ export function AiWorkSteps<T extends AiWorkStep = AiWorkStep>({
                       aria-expanded={isOpen}
                       onClick={() => toggleStep(originalIndex)}
                     >
-                      {step.running && !summaryLabel ? aiStepRunningLabel(lang, step.name) : step.summary}
+                      {step.running && !summaryLabel
+                        ? aiStepRunningLabel(lang, step.name)
+                        : step.summary}
                     </button>
                   ) : (
                     <span className="ai-step-title" data-tip={step.name}>
-                      {step.running && !summaryLabel ? aiStepRunningLabel(lang, step.name) : step.summary}
+                      {step.running && !summaryLabel
+                        ? aiStepRunningLabel(lang, step.name)
+                        : step.summary}
                     </span>
                   )}
                   {canExpand && isOpen && (

@@ -51,6 +51,7 @@ import {
   type FrozenSelection,
   type SheetsSkillDeps,
 } from '../../../../../../sheets/src/renderer/ai/tools'
+import { parseSheetNavHref, type SheetNavTarget } from '../../../../../../sheets/src/renderer/ai/sheet-nav'
 import { createWorkbookSkill } from '../../../../../../sheets/src/renderer/ai/workbook-skill'
 import {
   aiLangDirective,
@@ -110,6 +111,8 @@ export interface MobileSheetsRunChanges {
   readonly places: number
   /** the changes one by one, each with a link to its cells */
   readonly lines: readonly SheetsChangeLine[]
+  /** the cells of one line, or null when it has none to show */
+  placeOf(index: number): SheetNavTarget | null
   /** takes the marks off the changed cells */
   readonly clearMarks: () => void
   /** takes the run back in one step, or refuses when something was done since */
@@ -476,9 +479,14 @@ export function createMobileSheetsAgent(
       const { opCount, guard } = receipt
       receipt = { opCount: 0, steps: 0, guard: undefined }
       if (opCount === 0) return null
+      const items = lines
       return {
         places: opCount,
-        lines,
+        lines: items,
+        placeOf: (index) => {
+          const href = items[index]?.navHref
+          return href ? parseSheetNavHref(href) : null
+        },
         clearMarks: () => marks.clear(),
         async undo() {
           if (!guard || guard.kind !== 'univer') return 'expired'
