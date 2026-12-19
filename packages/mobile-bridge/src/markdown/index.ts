@@ -398,7 +398,8 @@ export interface MobileMarkdownSkillGate {
   readonly getCapabilities: () => DocumentEditCapabilities
   readonly switchToEdit: () => void | Promise<void>
   readonly onAutoSwitchedToEdit?: (toolName: string) => void
-  readonly onDocumentMutated?: (summary: string, prevMarkdown: string, nextMarkdown: string) => void
+  /** `places`: how many places the edit changed, for the change card in the user's language. */
+  readonly onDocumentMutated?: (places: number, prevMarkdown: string, nextMarkdown: string) => void
 }
 
 const MOBILE_MARKDOWN_TOOLS: AgentToolDef[] = [
@@ -474,7 +475,7 @@ export function createMobileMarkdownSkill(
   const applyViewEdit = (
     prev: { source: string; view: MarkdownRedactedView },
     nextView: string,
-    summary: string,
+    places: number,
     done: string,
     toolSummary: string,
     toolName: string,
@@ -486,7 +487,7 @@ export function createMobileMarkdownSkill(
       next = restored.source
     }
     editor.setMarkdown(next)
-    gate.onDocumentMutated?.(summary, prev.source, next)
+    gate.onDocumentMutated?.(places, prev.source, next)
     return { output: done, mutated: true, summary: toolSummary }
   }
 
@@ -536,7 +537,7 @@ export function createMobileMarkdownSkill(
         return applyViewEdit(
           prev,
           nextView,
-          `Replaced "${find.slice(0, 24)}"`,
+          replaceAll ? prevView.split(find).length - 1 : 1,
           'Replaced text in document.',
           'Replace text',
           call.name,
@@ -557,7 +558,7 @@ export function createMobileMarkdownSkill(
         return applyViewEdit(
           prev,
           `${prevView}${sep}${addition}`,
-          'Appended markdown content',
+          1,
           'Appended content to document.',
           'Append content',
           call.name,
@@ -570,7 +571,7 @@ export function createMobileMarkdownSkill(
         return applyViewEdit(
           prev,
           nextView,
-          'Updated document content',
+          1,
           'Updated full document.',
           'Update document',
           call.name,

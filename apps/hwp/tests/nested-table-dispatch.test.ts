@@ -196,6 +196,31 @@ describe('a table command in a table inside a cell or a text box', () => {
     hancomCommands('en', { showToast: vi.fn() })
   })
 
+  it('refuses them all on a table in a header or footer, whose text alone can be edited', () => {
+    const showToast = vi.fn()
+    hancomCommands('ko', { showToast })
+    const wasm = {
+      getHeaderFooterList: () => ({ items: [{ sectionIdx: 0, isHeader: false, applyTo: 0 }] }),
+      getHeaderFooter: () => '{"exists":true,"paraIndex":4,"controlIndex":3}',
+    }
+    const path = [step(3), step(0)]
+    for (const id of REFUSED) {
+      for (const where of [
+        { path, object: id === 'format:object-properties' },
+        { path, block: true },
+      ]) {
+        if (id === 'format:object-properties' && !where.object) continue
+        showToast.mockClear()
+        expect(nestedTableCommand(id, servicesAt(where, wasm)), id).toBe(false)
+        expect(showToast, id).toHaveBeenCalledWith({
+          message:
+            '머리말이나 꼬리말의 표에서는 아직 할 수 없습니다. 칸 안의 글은 고칠 수 있습니다.',
+        })
+      }
+    }
+    hancomCommands('en', { showToast: vi.fn() })
+  })
+
   it('lets a table in the body take every command as before', () => {
     const showToast = vi.fn()
     hancomCommands('en', { showToast })
@@ -288,6 +313,8 @@ function recordingBridge(answers: Record<string, (...args: unknown[]) => unknown
     get(_, prop) {
       if (typeof prop !== 'string') return undefined
       return (...args: unknown[]) => {
+        // asked before a command runs (header-footer-cells.mjs); this document has none
+        if (prop === 'getHeaderFooterList') return { items: [] }
         calls.push([prop, ...args])
         return answers[prop]?.(...args) ?? { ok: true }
       }

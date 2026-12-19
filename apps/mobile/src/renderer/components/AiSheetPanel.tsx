@@ -228,7 +228,9 @@ export function AiSheetPanel({
   ].join('|')
   useLayoutEffect(() => {
     const list = listRef.current
-    if (list && followRef.current) list.scrollTop = list.scrollHeight
+    // without a conversation there is nothing to follow: the connect prompt starts at its top
+    if (list && followRef.current && messages.length > 0) list.scrollTop = list.scrollHeight
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contentKey])
   const onListScroll = () => {
     const list = listRef.current
