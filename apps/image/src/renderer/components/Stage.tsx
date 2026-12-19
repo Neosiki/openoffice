@@ -67,6 +67,7 @@ export function Stage({
   viewport,
   size,
   mode,
+  waiting,
   live,
   selected,
   newNote,
@@ -83,6 +84,8 @@ export function Stage({
   viewport: Viewport
   size: Size
   mode: StageMode
+  /** an edit or a save is on its way: no new edit starts until it is done */
+  waiting: boolean
   live: LiveNote | null
   selected: number | null
   /** a fresh note of this kind in the current style */
@@ -220,7 +223,8 @@ export function Stage({
     if (drag.current) return
     // a press outside the text being typed ends the typing, and does nothing more
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-    if (live) return
+    // an edit on its way may still move what is under the pointer; a double click waits for nothing
+    if (live || waiting) return
     drag.current = startOf(e, toPicture(viewport, pointIn(stage.current!, e)))
     if (!drag.current) return
     e.preventDefault()

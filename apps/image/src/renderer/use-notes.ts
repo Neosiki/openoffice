@@ -65,12 +65,14 @@ export function useNotes(doc: ImageDocument): Notes {
         return
       }
       // the words stop being a text field at once, and stay drawn until the layer is there
-      setLive({ note, layer, typing: false })
+      const kept: LiveNote = { note, layer, typing: false }
+      setLive(kept)
       hidden.current = undefined
       const { commands, drawn } = noteEdit(note, layer)
       await doc.apply(`${note.kind}Note`, commands, drawn)
       select(layer ?? doc.getView()!.info.layers.at(-1)!.id)
-      setLive(null)
+      // a large photo takes a moment; whoever opened the words meanwhile is still typing
+      setLive((now) => (now === kept ? null : now))
     },
     [doc, remove, show],
   )

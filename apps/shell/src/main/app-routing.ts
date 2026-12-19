@@ -1,5 +1,6 @@
 import { extname } from 'node:path'
 import type { DocumentTabKind } from '../shared/tabs-api'
+import { imageEditorOn } from './image-editor-on'
 
 // shared by the open route, the open-dialog filter and the rename gate so they cannot drift
 const DOCX_RE = /\.docx$/i
@@ -70,7 +71,7 @@ export function appForPath(path: string): DocumentTabKind | undefined {
   if (EPUB_RE.test(path)) return 'epub'
   if (DIAGRAM_RE.test(path)) return 'diagram'
   if (WHITEBOARD_RE.test(path)) return 'whiteboard'
-  if (IMAGE_RE.test(path)) return 'image'
+  if (IMAGE_RE.test(path) && imageEditorOn()) return 'image'
   return undefined
 }
 

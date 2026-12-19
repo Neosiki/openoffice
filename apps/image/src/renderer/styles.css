@@ -306,11 +306,12 @@ textarea {
   white-space: pre;
 }
 
-/* shown only when the wait is long enough to wonder */
+/* shown only when the wait is long enough to wonder; the stage itself holds back new edits, so
+   that a double click on words that were just moved is not lost under it */
 .im-busy {
   position: absolute;
   inset: 0;
-  cursor: progress;
+  pointer-events: none;
   background: var(--fill-muted);
   opacity: 0;
   animation: im-appear 120ms 400ms forwards;

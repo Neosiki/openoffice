@@ -541,6 +541,7 @@ export default function App(): ReactElement {
             viewport={viewport}
             size={stageSize}
             mode={stageMode}
+            waiting={view.busy || saving}
             live={notes.live}
             selected={notes.selected}
             newNote={newNote}
