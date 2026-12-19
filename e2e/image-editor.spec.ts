@@ -829,3 +829,50 @@ test('joins photos into a new picture, and converts a folder of them', async () 
     await answerDialogs(app, { button: 1 })
   })
 })
+
+test('rubs a wire out of the sky, and covers with a brush', async () => {
+  await withPictures(async ({ app, shell, dir }) => {
+    const file = join(dir, 'sky.png')
+    const base64 = await shell.evaluate(() => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 1200, height: 800 })
+      const ctx = canvas.getContext('2d')!
+      const sky = ctx.createLinearGradient(0, 0, 0, 800)
+      sky.addColorStop(0, '#5a9bd8')
+      sky.addColorStop(1, '#d8e8f4')
+      ctx.fillStyle = sky
+      ctx.fillRect(0, 0, 1200, 800)
+      ctx.fillStyle = '#101010'
+      ctx.fillRect(0, 396, 1200, 8)
+      for (let x = 300; x < 900; x += 8) ctx.fillRect(x, 600, 4, 60)
+      return canvas.toDataURL('image/png').split(',')[1]
+    })
+    await writeFile(file, Buffer.from(base64, 'base64'))
+    const page = await open(app, shell, file)
+
+    await tool(page, 'erase').click()
+    // all of it: what is left of a wire would be drawn on
+    await dragOnPicture(page, [0, 0.5], [1, 0.5])
+    await expect(status(page)).toHaveText('Unsaved changes', { timeout: 20_000 })
+    await tool(page, 'mosaic').click()
+    await page.getByRole('button', { name: 'Cover with' }).click()
+    await page.getByText('Brush', { exact: true }).last().click()
+    await page.getByRole('slider', { name: 'Brush size' }).fill('90')
+    await dragOnPicture(page, [0.3, 0.7875], [0.6, 0.7875])
+    await shot(page, '12-brush.png')
+
+    await page.locator('.im-quick [data-action="save"]').click()
+    await expect(status(page)).toHaveText('Saved', { timeout: 20_000 })
+    const { pixels } = await decoded(page, file, [
+      [600, 400],
+      [600, 300],
+      [450, 630],
+      [454, 630],
+      [850, 630],
+    ])
+    // sky where the wire was, and the sky above it untouched
+    expect(Math.abs(pixels[0][0] - 153)).toBeLessThan(14)
+    expect(Math.abs(pixels[1][0] - 137)).toBeLessThan(3)
+    // the bars ran into each other under the brush
+    expect(Math.abs(pixels[2][0] - pixels[3][0])).toBeLessThan(30)
+  })
+})

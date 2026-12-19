@@ -72,6 +72,13 @@ export const de = {
   blur: 'Weichzeichnen',
   cutoutHint: 'Macht einen nahezu einfarbigen Hintergrund transparent.',
   cutoutTolerance: 'Toleranz',
+  toolErase: 'Entfernen',
+  eraseHint:
+    'Streichen Sie ganz über etwas Kleines wie einen Fleck oder ein Kabel: Es wird aus der Umgebung gefüllt. Bleibt ein Teil übrig, kann er wieder weitergehen. Für Großes fragen Sie die KI.',
+  mosaicWith: 'Abdecken mit',
+  mosaicFrame: 'Rahmen',
+  mosaicBrush: 'Pinsel',
+  brushSize: 'Pinselgröße',
   mosaicHint:
     'Ziehen Sie über den Bereich, den Sie verdecken möchten. Das ändert nur das Foto; darüber gezeichneter Text und Formen bleiben sichtbar.',
   mosaicSize: 'Blockgröße',

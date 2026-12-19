@@ -67,6 +67,13 @@ export const zh = {
   blur: '模糊',
   cutoutHint: '将接近单一颜色的背景变为透明。',
   cutoutTolerance: '容差',
+  toolErase: '擦除',
+  eraseHint:
+    '把斑点、电线、污渍等小东西全部涂抹，会用周围的图案填补。留下一部分时可能会重新连上。较大的东西请交给 AI。',
+  mosaicWith: '遮盖方式',
+  mosaicFrame: '框选',
+  mosaicBrush: '画笔涂抹',
+  brushSize: '画笔大小',
   mosaicHint: '拖动选择要遮住的区域。只作用于照片，不会遮住上面添加的文字和图形。',
   mosaicSize: '方块大小',
   color: '颜色',

@@ -16,8 +16,11 @@ O editor de imagens abre fotos e imagens em uma aba. Retoque à mão ou diga à 
 - **Ajustar** muda o brilho, as cores e a nitidez. O resultado aparece enquanto você move um controle.
 - **Remover fundo** deixa transparente um fundo de mais ou menos uma só cor.
 - **Texto**, **Seta** e **Retângulo** continuam como objetos separados: clique para mover ou mudar. Depois de girar a imagem ou mudar o tamanho dela, não é mais possível mudá-los.
+- **Número** coloca o próximo número a cada clique. As linhas de **Caneta** e **Marca-texto** passam logo a fazer parte da foto; Desfazer as remove. Segure Shift para uma linha reta.
 - **Mosaico** cobre a área que você arrasta. Cobre só a foto, não o texto nem as formas por cima.
+- **Apagar** preenche algo pequeno que você esfrega, como uma mancha ou um fio, com o que há em volta. Esfregue por inteiro. **Mosaico** também pode ser aplicado com pincel.
 - **Cobrir rostos** encontra todos os rostos da foto e os cobre com um mosaico, um desfoque ou um adesivo. Clique em um rosto para deixá-lo visível e arraste sobre um que faltou. **Várias fotos de uma vez…** faz isso com uma pasta inteira e salva o resultado em uma nova pasta. Os rostos são procurados neste computador e suas fotos não são enviadas a lugar nenhum.
+- **Várias fotos** junta várias fotos de cima para baixo ou lado a lado, ou muda o tamanho e o formato de muitas de uma vez. As fotos juntadas abrem como uma nova imagem e as convertidas são salvas em uma nova pasta. Os originais não mudam.
 - Ctrl+Z desfaz quantos passos você quiser.
 
 ## Pedir à IA
@@ -40,6 +43,5 @@ O editor de imagens abre fotos e imagens em uma aba. Retoque à mão ou diga à 
 
 ## Ainda não é possível
 
-- Pincéis, seleções livres e um painel de camadas.
+- Seleções de forma livre e um painel de camadas.
 - Abrir arquivos PSD e arquivos RAW de câmera.
-- Mudar várias imagens de uma vez (cobrir rostos funciona).

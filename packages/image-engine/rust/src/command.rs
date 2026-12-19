@@ -1,8 +1,9 @@
 //! The edit commands. A click in the app, an AI tool call and a script all send the same JSON.
 
-use crate::bitmap::{Bitmap, Rect, make_mut};
+use crate::bitmap::{Area, Bitmap, Rect, make_mut};
 use crate::cutout::remove_background;
 use crate::document::{Document, Layer, draw};
+use crate::erase::erase;
 use crate::error::{ErrorCode, ImageError, Result};
 use crate::{filters, geometry, stroke};
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,14 @@ use std::sync::Arc;
 pub enum Axis {
     Horizontal,
     Vertical,
+}
+
+/// Where a brush went, in picture coordinates.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Path {
+    pub points: Vec<[f64; 2]>,
+    pub width: f64,
 }
 
 /// Colour commands change `layer` (the photo when left out), inside `region` (all of it when left
@@ -101,10 +110,20 @@ pub enum Command {
         layer: Option<u32>,
         region: Option<Rect>,
     },
+    /// With a `path` only what the brush passed over. The blocks then lie on one grid for the whole
+    /// picture, so that a second pass beside the first one fits to it.
     Mosaic {
         block_size: i64,
         layer: Option<u32>,
         region: Option<Rect>,
+        path: Option<Path>,
+    },
+    /// Takes a small thing out and fills the place from what is around it: under the brush, or in a
+    /// region.
+    Erase {
+        path: Option<Path>,
+        region: Option<Rect>,
+        layer: Option<u32>,
     },
     RemoveBackground {
         #[serde(default = "default_tolerance")]
@@ -381,9 +400,35 @@ impl Command {
                 block_size,
                 layer,
                 region,
+                path,
             } => {
                 let block = ctx.length(side("blockSize", *block_size)?);
+                if let Some(path) = path {
+                    return mosaic_along(doc, ctx, *layer, path, block);
+                }
                 paint(doc, ctx, *layer, *region, |b| filters::mosaic(b, block))
+            }
+            Self::Erase {
+                path,
+                region,
+                layer,
+            } => {
+                let at = target(doc, *layer)?;
+                let layer = &mut doc.layers[at];
+                let (area, cover, width) = if let Some(path) = path {
+                    let (area, cover) = brushed(ctx, path, layer)?;
+                    (area, cover, path.width * ctx.scale)
+                } else if let Some(region) = region {
+                    let area = inside(ctx.rect(*region), layer)?;
+                    let cover = vec![1.0; area.width * area.height];
+                    (area, cover, area.width.min(area.height) as f64)
+                } else {
+                    return Err(ImageError::new(
+                        ErrorCode::InvalidCommand,
+                        "erase needs a path or a region",
+                    ));
+                };
+                erase(make_mut(&mut layer.bitmap)?, area, &cover, width)
             }
             Self::RemoveBackground { tolerance, layer } => {
                 let tolerance = range("tolerance", *tolerance, 0.0, 100.0)?;
@@ -465,7 +510,7 @@ impl Command {
                 layer,
             } => {
                 let color = rgb(color)?;
-                let width = range("width", *width, 0.1, MAX_SIDE as f64)? * ctx.scale;
+                let width = brush_width(*width)? * ctx.scale;
                 let opacity = range("opacity", *opacity, 0.0, 1.0)?;
                 let at = target(doc, *layer)?;
                 let layer = &mut doc.layers[at];
@@ -515,6 +560,63 @@ fn target(doc: &Document, layer: Option<u32>) -> Result<usize> {
     layer.map_or(Ok(0), |id| doc.position(id))
 }
 
+/// The part of `layer` a region of the picture covers.
+fn inside(mut region: Rect, layer: &Layer) -> Result<Area> {
+    region.x = region.x.saturating_sub(layer.x);
+    region.y = region.y.saturating_sub(layer.y);
+    region
+        .clip(layer.bitmap.width, layer.bitmap.height)
+        .ok_or_else(|| {
+            ImageError::new(
+                ErrorCode::OutOfRange,
+                "the region lies outside the layer or is empty",
+            )
+        })
+}
+
+fn brush_width(width: f64) -> Result<f64> {
+    range("width", width, 0.1, MAX_SIDE as f64)
+}
+
+/// The part of `layer` the brush touched, and how much of each pixel.
+fn brushed(ctx: &Context<'_>, path: &Path, layer: &Layer) -> Result<(Area, Vec<f32>)> {
+    let width = brush_width(path.width)? * ctx.scale;
+    let size = (layer.bitmap.width, layer.bitmap.height);
+    stroke::mask(&ctx.path(&path.points, layer)?, width, size)
+        .ok_or_else(|| ImageError::new(ErrorCode::OutOfRange, "the path lies outside the layer"))
+}
+
+fn mosaic_along(
+    doc: &mut Document,
+    ctx: &Context<'_>,
+    layer: Option<u32>,
+    path: &Path,
+    block: usize,
+) -> Result<()> {
+    let at = target(doc, layer)?;
+    let layer = &mut doc.layers[at];
+    let (area, cover) = brushed(ctx, path, layer)?;
+    let (x, y) = (area.x / block * block, area.y / block * block);
+    let end = |v: usize, all: usize| (v.div_ceil(block) * block).min(all);
+    let whole = Area {
+        x,
+        y,
+        width: end(area.x + area.width, layer.bitmap.width) - x,
+        height: end(area.y + area.height, layer.bitmap.height) - y,
+    };
+    let mut blocks = layer.bitmap.copy_area(whole)?;
+    filters::mosaic(&mut blocks, block);
+    let bitmap = make_mut(&mut layer.bitmap)?;
+    for (i, over) in cover.iter().enumerate().filter(|(_, over)| **over > 0.0) {
+        let (px, py) = (area.x + i % area.width, area.y + i / area.width);
+        let new = &blocks.row(py - y)[(px - x) * 4..][..4];
+        for (c, n) in bitmap.row_mut(py)[px * 4..][..4].iter_mut().zip(new) {
+            *c = (f32::from(*c) * (1.0 - over) + f32::from(*n) * over + 0.5) as u8;
+        }
+    }
+    Ok(())
+}
+
 fn paint(
     doc: &mut Document,
     ctx: &Context<'_>,
@@ -528,17 +630,7 @@ fn paint(
         filter(make_mut(&mut layer.bitmap)?);
         return Ok(());
     };
-    let mut local = ctx.rect(region);
-    local.x = local.x.saturating_sub(layer.x);
-    local.y = local.y.saturating_sub(layer.y);
-    let area = local
-        .clip(layer.bitmap.width, layer.bitmap.height)
-        .ok_or_else(|| {
-            ImageError::new(
-                ErrorCode::OutOfRange,
-                "the region lies outside the layer or is empty",
-            )
-        })?;
+    let area = inside(ctx.rect(region), layer)?;
     let mut part = layer.bitmap.copy_area(area)?;
     filter(&mut part);
     make_mut(&mut layer.bitmap)?.paste(&part, area.x, area.y);

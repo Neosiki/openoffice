@@ -155,6 +155,9 @@ class Translation {
         this.push({ op, ...(tolerance !== undefined && { tolerance }) })
         return
       }
+      case 'erase':
+        this.push({ op, region: this.region(c) })
+        return
       case 'highlight': {
         const { x, y, width, height } = this.region(c)
         // one line through the middle, as wide as the region is across

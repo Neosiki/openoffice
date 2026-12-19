@@ -13,7 +13,7 @@ export function isDrawTool(tool: Tool | null): tool is DrawTool {
 
 const GROUPS = [
   ['crop', 'turn', 'resize'],
-  ['adjust', 'cutout'],
+  ['adjust', 'cutout', 'erase'],
   DRAW_TOOLS,
   ['mosaic', 'faces'],
   ['many', 'info'],
@@ -27,6 +27,7 @@ export const TOOL_LABEL = {
   resize: 'toolResize',
   adjust: 'toolAdjust',
   cutout: 'toolCutout',
+  erase: 'toolErase',
   text: 'toolText',
   arrow: 'toolArrow',
   box: 'toolBox',

@@ -71,6 +71,13 @@ export const cs = {
   blur: 'Rozostřit',
   cutoutHint: 'Zprůhlední pozadí, které má téměř jednu barvu.',
   cutoutTolerance: 'Tolerance',
+  toolErase: 'Vymazat',
+  eraseHint:
+    'Přejeďte celou malou věc, třeba skvrnu nebo drát: místo se vyplní okolím. Když kus zůstane, může se zase spojit. O velké věci požádejte AI.',
+  mosaicWith: 'Zakrýt pomocí',
+  mosaicFrame: 'Rámeček',
+  mosaicBrush: 'Štětec',
+  brushSize: 'Velikost štětce',
   mosaicHint:
     'Tažením vyberte část, kterou chcete zakrýt. Změní se jen fotografie; text a tvary nakreslené navrch zůstanou vidět.',
   mosaicSize: 'Velikost bloku',

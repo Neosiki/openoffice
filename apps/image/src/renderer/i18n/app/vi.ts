@@ -70,6 +70,13 @@ export const vi = {
   blur: 'Làm mờ',
   cutoutHint: 'Làm trong suốt nền gần như một màu.',
   cutoutTolerance: 'Dung sai',
+  toolErase: 'Xóa',
+  eraseHint:
+    'Chà hết vật nhỏ như vết bẩn hay dây điện: chỗ đó được lấp bằng phần xung quanh. Nếu còn sót một phần, nó có thể nối lại. Với vật lớn, hãy nhờ AI.',
+  mosaicWith: 'Che bằng',
+  mosaicFrame: 'Khung',
+  mosaicBrush: 'Cọ',
+  brushSize: 'Cỡ cọ',
   mosaicHint: 'Kéo trên phần cần che. Chỉ ảnh thay đổi; văn bản và hình vẽ bên trên vẫn hiển thị.',
   mosaicSize: 'Kích thước ô',
   color: 'Màu',

@@ -71,6 +71,13 @@ export const ja = {
   blur: 'ぼかし',
   cutoutHint: '単色に近い背景を透明にします。',
   cutoutTolerance: '許容範囲',
+  toolErase: '消す',
+  eraseHint:
+    'シミ、電線、汚れなどの小さなものを全体になぞると、周りの模様で埋めます。一部を残すと、またつながることがあります。大きなものは AI に頼んでください。',
+  mosaicWith: '隠し方',
+  mosaicFrame: '枠で選ぶ',
+  mosaicBrush: 'ブラシでなぞる',
+  brushSize: 'ブラシの大きさ',
   mosaicHint:
     '隠したい部分をドラッグで選んでください。写真にだけ適用され、上に描いた文字や図形は隠れません。',
   mosaicSize: 'マスの大きさ',

@@ -17,7 +17,7 @@ import type { ImageMenuCommand, LoadResult, Neighbors, SaveMode } from '../share
 import type { ImagePrintJob } from '../shared/print-api'
 import { AiDock, useAiDock } from './ai/AiDock'
 import type { ImageAiHost } from './ai/host'
-import { PanelActions } from './components/controls'
+import { PanelActions, Slider } from './components/controls'
 import { NotePanel } from './components/NotePanel'
 import { PrintDialog } from './components/PrintDialog'
 import { isDrawTool, Ribbon, TOOL_LABEL, type DrawTool, type Tool } from './components/Ribbon'
@@ -40,7 +40,7 @@ import { nextNumber, noteOfLayer, type Box, type Note, type Point } from './draw
 import { fitRatio, wholePixels } from './draw/crop'
 import { packed } from './draw/pack'
 import { firstMarkerStyle, firstStyle, styleOf, withStyle, type NoteStyle } from './draw/note-style'
-import { MARKER_OPACITY, strokeCommand, type Stroke } from './draw/stroke'
+import { BRUSH_MARK, MARKER_OPACITY, pathOf, strokeCommand, type Stroke } from './draw/stroke'
 import { EngineCallError, EngineClient } from './engine/client'
 import { ImageDocument, loadedImage, LoadError } from './engine/image-document'
 import { PLAIN_SAVE, type SaveChoice } from './engine/protocol'
@@ -116,6 +116,8 @@ export default function App(): ReactElement {
   const [strokes, setStrokes] = useState<readonly Stroke[]>([])
   const strokesDone = useRef(Promise.resolve())
   const [blockSize, setBlockSize] = useState(16)
+  const [mosaicBrush, setMosaicBrush] = useState(false)
+  const [brushWidth, setBrushWidth] = useState(40)
   /** the faces while their tool is in hand; null while they are looked for */
   const [faces, setFaces] = useState<FaceMark[] | null>(null)
   const [cover, setCover] = useState<Cover>({ kind: 'mosaic' })
@@ -167,6 +169,7 @@ export default function App(): ReactElement {
     setInkStyle(firstStyle(info))
     setMarkerStyle(firstMarkerStyle(info))
     setBlockSize(Math.max(8, Math.round(Math.max(info.width, info.height) / 60)))
+    setBrushWidth(Math.max(6, Math.round(Math.max(info.width, info.height) / 50)))
     notes.select(null)
     setNeighbors(await window.imageApi.neighbors())
   }
@@ -208,8 +211,14 @@ export default function App(): ReactElement {
 
   /** The next line may start before this one is in the picture: handwriting does not wait. */
   const addStroke = (stroke: Stroke): void => {
+    const command: ImageCommand =
+      tool === 'erase'
+        ? { op: 'erase', path: pathOf(stroke) }
+        : tool === 'mosaic'
+          ? { op: 'mosaic', blockSize, path: pathOf(stroke) }
+          : strokeCommand(stroke)
     setStrokes((now) => [...now, stroke])
-    strokesDone.current = change(() => doc.apply('stroke', [strokeCommand(stroke)]))
+    strokesDone.current = change(() => doc.apply(command.op, [command]))
       .catch(fail)
       .then(() => setStrokes((now) => now.filter((s) => s !== stroke)))
   }
@@ -554,10 +563,22 @@ export default function App(): ReactElement {
               width: style.width,
               opacity: tool === 'marker' ? MARKER_OPACITY : 1,
             }
-          : tool === 'mosaic' || isDrawTool(tool)
-            ? { kind: tool }
-            : { kind: 'look' }
+          : tool === 'erase' || (tool === 'mosaic' && mosaicBrush)
+            ? { kind: 'stroke', width: brushWidth, ...BRUSH_MARK }
+            : tool === 'mosaic' || isDrawTool(tool)
+              ? { kind: tool }
+              : { kind: 'look' }
 
+  const brushSize = (
+    <Slider
+      label={t('brushSize')}
+      value={brushWidth}
+      min={4}
+      max={Math.max(brushWidth, Math.round(Math.max(info.width, info.height) / 8))}
+      unit="px"
+      onChange={setBrushWidth}
+    />
+  )
   const trialKey = `${info.head}:${trialRound}`
   const panel = noteKind ? (
     <NotePanel
@@ -588,7 +609,18 @@ export default function App(): ReactElement {
       onCancel={() => setTool(null)}
     />
   ) : tool === 'mosaic' ? (
-    <MosaicPanel blockSize={blockSize} onBlockSize={setBlockSize} />
+    <MosaicPanel
+      blockSize={blockSize}
+      onBlockSize={setBlockSize}
+      brush={mosaicBrush}
+      onBrush={setMosaicBrush}
+      brushSize={brushSize}
+    />
+  ) : tool === 'erase' ? (
+    <>
+      <p className="im-hint">{t('eraseHint')}</p>
+      {brushSize}
+    </>
   ) : tool === 'faces' ? (
     <>
       <CoverChoice cover={cover} onCover={setCover} />

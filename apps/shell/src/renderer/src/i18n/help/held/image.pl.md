@@ -16,8 +16,11 @@ Edytor obrazów otwiera zdjęcia i obrazy na karcie. Popraw je ręcznie albo nap
 - **Dostosuj** zmienia jasność, kolory i ostrość. Wynik widać już podczas przesuwania suwaka.
 - **Usuń tło** robi przezroczyste tło, które ma mniej więcej jeden kolor.
 - **Tekst**, **Strzałka** i **Prostokąt** pozostają osobnymi obiektami: kliknij, aby je przesunąć lub zmienić. Po obróceniu obrazu albo zmianie jego rozmiaru nie można ich już zmieniać.
+- **Numer** dodaje następny numer przy każdym kliknięciu. Linie narysowane narzędziami **Pióro** i **Zakreślacz** od razu stają się częścią zdjęcia; usuwa je Cofnij. Przytrzymaj Shift, aby uzyskać prostą linię.
 - **Mozaika** zakrywa miejsce zaznaczone przeciągnięciem. Zakrywa tylko zdjęcie, a nie tekst i kształty leżące na nim.
+- **Wymaż** wypełnia coś małego, co potrzesz, na przykład plamkę lub przewód, tym, co jest wokół. Potrzyj całość. **Mozaika** też można nakładać pędzlem.
 - **Zakryj twarze** znajduje wszystkie twarze na zdjęciu i zakrywa je mozaiką, rozmyciem lub naklejką. Kliknij twarz, aby jej nie zakrywać, i przeciągnij po pominiętej. **Wiele zdjęć naraz…** robi to dla całego folderu i zapisuje wynik w nowym folderze. Twarze są wyszukiwane na tym komputerze, a zdjęcia nie są nigdzie wysyłane.
+- **Wiele zdjęć** łączy kilka zdjęć z góry na dół lub obok siebie albo zmienia rozmiar i format wielu naraz. Połączone zdjęcia otwierają się jako nowy obraz, a przekonwertowane trafiają do nowego folderu. Oryginały się nie zmieniają.
 - Ctrl+Z cofa dowolną liczbę kroków.
 
 ## Poproś AI
@@ -40,6 +43,5 @@ Edytor obrazów otwiera zdjęcia i obrazy na karcie. Popraw je ręcznie albo nap
 
 ## Jeszcze niemożliwe
 
-- Pędzle, dowolne zaznaczenia i panel warstw.
+- Dowolne kształty zaznaczenia i panel warstw.
 - Otwieranie plików PSD i plików RAW z aparatu.
-- Zmienianie kilku obrazów naraz (zakrywanie twarzy działa).

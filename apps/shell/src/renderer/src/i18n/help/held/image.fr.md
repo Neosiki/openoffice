@@ -16,8 +16,11 @@ L'éditeur d'images ouvre les photos et les images dans un onglet. Retouchez-les
 - **Ajuster** change la luminosité, les couleurs et la netteté. Le résultat se voit pendant que vous déplacez un curseur.
 - **Supprimer l’arrière-plan** rend transparent un arrière-plan d'à peu près une seule couleur.
 - **Texte**, **Flèche** et **Rectangle** restent des objets séparés : cliquez pour les déplacer ou les modifier. Après une rotation ou un changement de taille de l'image, ils ne sont plus modifiables.
+- **Numéro** place le numéro suivant à chaque clic. Les traits faits avec **Stylo** et **Surligneur** font aussitôt partie de la photo ; Annuler les retire. Maintenez Maj pour une ligne droite.
 - **Pixelliser** cache la zone que vous tracez. Seule la photo est cachée, pas le texte ni les formes posés dessus.
+- **Effacer** remplace un petit élément que vous frottez, comme une tache ou un câble, par ce qui l'entoure. Frottez-le en entier. **Pixelliser** peut aussi s'appliquer au pinceau.
 - **Masquer les visages** trouve tous les visages de la photo et les masque par une mosaïque, un flou ou un autocollant. Cliquez sur un visage pour le laisser visible et faites glisser sur un visage oublié. **Plusieurs photos à la fois…** traite tout un dossier et enregistre le résultat dans un nouveau dossier. Les visages sont recherchés sur cet ordinateur et vos photos ne sont envoyées nulle part.
+- **Plusieurs photos** assemble plusieurs photos de haut en bas ou côte à côte, ou change la taille et le format de plusieurs photos à la fois. Les photos assemblées s'ouvrent comme nouvelle image, les photos converties vont dans un nouveau dossier. Les originaux ne changent pas.
 - Ctrl+Z annule autant d'étapes que vous voulez.
 
 ## Demander à l'IA
@@ -40,6 +43,5 @@ L'éditeur d'images ouvre les photos et les images dans un onglet. Retouchez-les
 
 ## Pas encore possible
 
-- Les pinceaux, les sélections libres et un panneau de calques.
+- Les sélections de forme libre et un panneau de calques.
 - Ouvrir les fichiers PSD et les fichiers RAW d'appareil photo.
-- Modifier plusieurs images à la fois (masquer les visages est possible).

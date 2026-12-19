@@ -16,8 +16,11 @@ De afbeeldingseditor opent foto's en afbeeldingen in een tabblad. Bewerk ze met 
 - **Aanpassen** verandert helderheid, kleur en scherpte. Je ziet het resultaat terwijl je een schuifregelaar beweegt.
 - **Achtergrond verwijderen** maakt een achtergrond van ongeveer één kleur doorzichtig.
 - **Tekst**, **Pijl** en **Rechthoek** blijven losse objecten: klik erop om ze te verplaatsen of te veranderen. Nadat je de afbeelding hebt gedraaid of het formaat hebt veranderd, kan dat niet meer.
+- **Nummer** plaatst bij elke klik het volgende nummer. Lijnen met **Pen** en **Markeerstift** worden meteen deel van de foto; Ongedaan maken verwijdert ze. Houd Shift ingedrukt voor een rechte lijn.
 - **Mozaïek** bedekt het deel dat je sleept. Alleen de foto wordt bedekt, niet de tekst of vormen erop.
+- **Wissen** vult iets kleins waar je over wrijft, zoals een vlek of een draad, met wat eromheen ligt. Wrijf over alles ervan. Ook **Mozaïek** kun je met een penseel aanbrengen.
 - **Gezichten bedekken** vindt alle gezichten in de foto en bedekt ze met een mozaïek, een vervaging of een sticker. Klik op een gezicht om het zichtbaar te laten en sleep over een gemist gezicht. **Veel foto’s tegelijk…** doet dit voor een hele map en slaat het resultaat op in een nieuwe map. Gezichten worden op deze computer gezocht en je foto’s worden nergens heen gestuurd.
+- **Meerdere foto’s** voegt meerdere foto's onder of naast elkaar samen, of wijzigt grootte en indeling van veel foto's tegelijk. Samengevoegde foto's openen als nieuwe afbeelding, omgezette foto's komen in een nieuwe map. De originelen veranderen niet.
 - Ctrl+Z maakt zoveel stappen ongedaan als je wilt.
 
 ## De AI vragen
@@ -40,6 +43,5 @@ De afbeeldingseditor opent foto's en afbeeldingen in een tabblad. Bewerk ze met 
 
 ## Nog niet mogelijk
 
-- Penselen, vrije selecties en een lagenpaneel.
+- Vrije selecties en een lagenvenster.
 - PSD-bestanden en RAW-bestanden van camera's openen.
-- Meerdere afbeeldingen tegelijk veranderen (gezichten bedekken kan wel).

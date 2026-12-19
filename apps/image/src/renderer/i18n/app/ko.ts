@@ -70,6 +70,13 @@ export const ko = {
   blur: '흐리게',
   cutoutHint: '한 가지 색에 가까운 배경을 투명하게 만듭니다.',
   cutoutTolerance: '허용 범위',
+  toolErase: '지우기',
+  eraseHint:
+    '잡티, 전선, 얼룩처럼 작은 것을 빠짐없이 문지르면 주변 무늬로 채웁니다. 일부만 문지르면 남은 부분이 이어질 수 있습니다. 큰 것은 AI에게 부탁하세요.',
+  mosaicWith: '가리는 방법',
+  mosaicFrame: '네모로 고르기',
+  mosaicBrush: '붓으로 문지르기',
+  brushSize: '붓 크기',
   mosaicHint: '가릴 곳을 끌어서 고르세요. 사진에만 적용되고, 덧그린 글자와 도형은 가리지 않습니다.',
   mosaicSize: '칸 크기',
   color: '색',

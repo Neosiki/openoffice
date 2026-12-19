@@ -71,6 +71,13 @@ export const fr = {
   blur: 'Flou',
   cutoutHint: 'Rend transparent un arrière-plan presque uni.',
   cutoutTolerance: 'Tolérance',
+  toolErase: 'Effacer',
+  eraseHint:
+    'Frottez entièrement un petit élément, comme une tache ou un câble : il est remplacé par ce qui l’entoure. S’il en reste une partie, elle peut se prolonger. Pour les grands éléments, demandez à l’IA.',
+  mosaicWith: 'Masquer avec',
+  mosaicFrame: 'Cadre',
+  mosaicBrush: 'Pinceau',
+  brushSize: 'Taille du pinceau',
   mosaicHint:
     'Faites glisser sur la zone à masquer. Seule la photo est modifiée ; le texte et les formes ajoutés restent visibles.',
   mosaicSize: 'Taille des blocs',

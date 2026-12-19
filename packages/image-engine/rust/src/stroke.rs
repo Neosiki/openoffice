@@ -1,6 +1,6 @@
 //! The path of a pen or a brush: which pixels it passes over, and painting them.
 
-use crate::bitmap::Bitmap;
+use crate::bitmap::{Area, Bitmap};
 
 /// Calls `visit(y, first x, coverage)` for each row the path touches. Coverage runs from 0 to 1 and
 /// counts a pixel once, however often the path crosses it.
@@ -92,4 +92,29 @@ pub fn paint(b: &mut Bitmap, points: &[[f64; 2]], width: f64, color: [u8; 3], op
             p[3] = (alpha * 255.0 + 0.5) as u8;
         }
     });
+}
+
+/// The part of the picture the path touches, and how much of each of its pixels it covers. `None`
+/// when it passes the picture by.
+pub fn mask(points: &[[f64; 2]], width: f64, size: (usize, usize)) -> Option<(Area, Vec<f32>)> {
+    let (mut left, mut top, mut right, mut bottom) = (size.0, size.1, 0, 0);
+    rows(points, width, size, |y, x, coverage| {
+        (left, right) = (left.min(x), right.max(x + coverage.len()));
+        (top, bottom) = (top.min(y), y + 1);
+    });
+    if left >= right {
+        return None;
+    }
+    let area = Area {
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
+    };
+    let mut cover = vec![0.0; area.width * area.height];
+    rows(points, width, size, |y, x, coverage| {
+        let at = (y - top) * area.width + x - left;
+        cover[at..at + coverage.len()].copy_from_slice(coverage);
+    });
+    Some((area, cover))
 }

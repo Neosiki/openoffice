@@ -16,8 +16,11 @@ Der Bildeditor öffnet Fotos und Bilder in einem Tab. Bearbeiten Sie sie von Han
 - **Anpassen** ändert Helligkeit, Farben und Schärfe. Das Ergebnis ist schon zu sehen, während Sie einen Regler bewegen.
 - **Hintergrund entfernen** macht einen Hintergrund in ungefähr einer Farbe transparent.
 - **Text**, **Pfeil** und **Rechteck** bleiben eigene Objekte: Klicken Sie darauf, um sie zu verschieben oder zu ändern. Nachdem Sie das Bild gedreht oder seine Größe geändert haben, geht das nicht mehr.
+- **Nummer** setzt mit jedem Klick die nächste Nummer. Linien mit **Stift** und **Textmarker** werden sofort Teil des Fotos; Rückgängig entfernt sie. Mit der Umschalttaste wird die Linie gerade.
 - **Verpixeln** verdeckt den Bereich, den Sie aufziehen. Verdeckt wird nur das Foto, nicht Text oder Formen darauf.
+- **Entfernen** füllt etwas Kleines, über das Sie streichen, etwa einen Fleck oder ein Kabel, aus der Umgebung. Streichen Sie über alles davon. Auch **Verpixeln** lässt sich mit einem Pinsel auftragen.
 - **Gesichter verdecken** findet alle Gesichter im Foto und verdeckt sie mit einem Mosaik, einer Unschärfe oder einem Sticker. Klicken Sie auf ein Gesicht, um es offen zu lassen, und ziehen Sie über ein übersehenes. **Viele Fotos auf einmal…** erledigt das für einen ganzen Ordner und speichert das Ergebnis in einem neuen Ordner. Gesichter werden auf diesem Computer gesucht, Ihre Fotos werden nirgendwohin gesendet.
+- **Mehrere Fotos** fügt mehrere Fotos unter- oder nebeneinander zusammen oder ändert Größe und Format vieler Fotos auf einmal. Zusammengefügte Fotos öffnen sich als neues Bild, umgewandelte liegen in einem neuen Ordner. Die Originale ändern sich nicht.
 - Strg+Z nimmt beliebig viele Schritte zurück.
 
 ## Die KI bitten
@@ -40,6 +43,5 @@ Der Bildeditor öffnet Fotos und Bilder in einem Tab. Bearbeiten Sie sie von Han
 
 ## Noch nicht möglich
 
-- Pinsel, freie Auswahlen und ein Ebenenbereich.
+- Freie Auswahlformen und ein Ebenenfenster.
 - PSD-Dateien und RAW-Dateien von Kameras öffnen.
-- Mehrere Bilder auf einmal ändern (Gesichter verdecken geht).

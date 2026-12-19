@@ -588,3 +588,89 @@ fn a_stroke_lies_in_the_same_place_in_a_preview() {
     assert_eq!(pixel(&preview, 50, 24), [255; 4]);
     assert_eq!(pixel(&preview, 50, 36), [255; 4]);
 }
+
+#[test]
+fn a_mosaic_brush_covers_its_path_and_meets_a_second_one() {
+    let b = numbered(120, 80);
+    let mut s = Session::from_bitmap(b.try_clone().unwrap());
+    let one = r#"[{"op":"mosaic","blockSize":10,"path":{"points":[[23,40],[60,40]],"width":20}}]"#;
+    run(&mut s, one);
+    let after = shown(&s);
+    // a whole block has one colour, and nothing changes beside the path
+    for (x, y) in [(40, 40), (49, 40), (45, 45)] {
+        assert_eq!(pixel(&after, x, y), pixel(&after, 40, 40));
+    }
+    assert_ne!(pixel(&after, 40, 40), pixel(&after, 50, 40));
+    for (x, y) in [(40, 28), (40, 52), (5, 40), (90, 40)] {
+        assert_eq!(pixel(&after, x, y), pixel(&b, x, y));
+    }
+    // the same place again: the blocks lie where they lay
+    run(&mut s, one);
+    assert_eq!(pixel(&shown(&s), 45, 45), pixel(&after, 45, 45));
+}
+
+/// How far two pictures are apart on average, inside a box.
+fn apart(a: &Bitmap, b: &Bitmap, (x0, y0, x1, y1): (usize, usize, usize, usize)) -> f64 {
+    let mut sum = 0.0;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            for (p, q) in pixel(a, x, y).iter().zip(pixel(b, x, y)) {
+                sum += (f64::from(*p) - f64::from(q)).abs();
+            }
+        }
+    }
+    sum / ((x1 - x0) * (y1 - y0) * 4) as f64
+}
+
+#[test]
+fn erasing_brings_back_the_pattern_behind() {
+    // stripes: a fill that only smears would lose them
+    let px = (0..160 * 120)
+        .flat_map(|i| {
+            let (x, y) = (i % 160, i / 160);
+            let light = if (x + y) / 6 % 2 == 0 { 210 } else { 90 };
+            [light, light, 120, 255]
+        })
+        .collect();
+    let clean = Bitmap::from_rgba(160, 120, px).unwrap();
+    let mut spoiled = Session::from_bitmap(clean.try_clone().unwrap());
+    run(
+        &mut spoiled,
+        r##"[{"op":"stroke","points":[[60,60],[100,60]],"width":8,"color":"#ff00ff"}]"##,
+    );
+    let hole = (56, 56, 104, 64);
+    assert!(apart(&shown(&spoiled), &clean, hole) > 40.0);
+    let erase = r#"[{"op":"erase","path":{"points":[[60,60],[100,60]],"width":14}}]"#;
+    run(&mut spoiled, erase);
+    let filled = shown(&spoiled);
+    assert!(
+        apart(&filled, &clean, hole) < 8.0,
+        "{}",
+        apart(&filled, &clean, hole)
+    );
+    assert_eq!(apart(&filled, &clean, (0, 0, 160, 50)), 0.0);
+
+    // running it again gives the same picture, or undo and redo would change it
+    spoiled.undo().unwrap();
+    run(&mut spoiled, erase);
+    assert_eq!(shown(&spoiled), filled);
+}
+
+#[test]
+fn erasing_works_at_the_edge_and_refuses_the_whole_picture() {
+    let mut s = Session::from_bitmap(flat(90, 60, [40, 90, 160, 255]));
+    run(
+        &mut s,
+        r##"[{"op":"stroke","points":[[0,0]],"width":16,"color":"#ffffff"},
+            {"op":"erase","region":{"x":-5,"y":-5,"width":16,"height":16}}]"##,
+    );
+    assert_eq!(pixel(&shown(&s), 0, 0), [40, 90, 160, 255]);
+    assert_eq!(pixel(&shown(&s), 8, 3), [40, 90, 160, 255]);
+    for bad in [
+        r#"[{"op":"erase","region":{"x":0,"y":0,"width":90,"height":60}}]"#,
+        r#"[{"op":"erase"}]"#,
+        r#"[{"op":"erase","path":{"points":[[500,500]],"width":4}}]"#,
+    ] {
+        assert!(s.apply("bad", list(bad)).is_err(), "{bad}");
+    }
+}

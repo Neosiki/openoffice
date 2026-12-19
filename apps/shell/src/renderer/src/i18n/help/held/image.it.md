@@ -16,8 +16,11 @@ L'editor di immagini apre foto e immagini in una scheda. Ritoccale a mano o di' 
 - **Regola** cambia luminosità, colori e nitidezza. Il risultato si vede mentre muovi un cursore.
 - **Rimuovi sfondo** rende trasparente uno sfondo più o meno di un solo colore.
 - **Testo**, **Freccia** e **Rettangolo** restano oggetti separati: fai clic per spostarli o cambiarli. Dopo aver ruotato l'immagine o averne cambiato le dimensioni non si possono più cambiare.
+- **Numero** aggiunge il numero successivo a ogni clic. Le linee di **Penna** e **Evidenziatore** diventano subito parte della foto; Annulla le toglie. Tieni premuto Maiusc per una linea dritta.
 - **Mosaico** copre la zona che trascini. Copre solo la foto, non il testo o le forme che ci stanno sopra.
+- **Cancella** riempie qualcosa di piccolo che strofini, come una macchia o un cavo, con ciò che c'è intorno. Strofinalo per intero. Anche **Mosaico** si può applicare con il pennello.
 - **Copri volti** trova tutti i volti nella foto e li copre con un mosaico, una sfocatura o un adesivo. Fai clic su un volto per lasciarlo visibile e trascina su uno mancante. **Molte foto insieme…** lo fa per un’intera cartella e salva il risultato in una nuova cartella. I volti vengono cercati su questo computer e le foto non vengono inviate da nessuna parte.
+- **Più foto** unisce più foto dall'alto in basso o affiancate, oppure cambia dimensioni e formato di molte foto insieme. Le foto unite si aprono come nuova immagine, quelle convertite si salvano in una nuova cartella. Gli originali non cambiano.
 - Ctrl+Z annulla quanti passaggi vuoi.
 
 ## Chiedere all'IA
@@ -40,6 +43,5 @@ L'editor di immagini apre foto e immagini in una scheda. Ritoccale a mano o di' 
 
 ## Non ancora possibile
 
-- Pennelli, selezioni libere e un pannello dei livelli.
+- Selezioni a forma libera e un pannello dei livelli.
 - Aprire file PSD e file RAW della fotocamera.
-- Cambiare più immagini insieme (coprire i volti è possibile).

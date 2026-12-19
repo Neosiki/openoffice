@@ -70,6 +70,13 @@ export const pl = {
   blur: 'Rozmyj',
   cutoutHint: 'Sprawia, że prawie jednolite tło staje się przezroczyste.',
   cutoutTolerance: 'Tolerancja',
+  toolErase: 'Wymaż',
+  eraseHint:
+    'Potrzyj w całości coś małego, na przykład plamkę lub przewód: miejsce zostanie wypełnione tym, co jest wokół. Pozostawiony fragment może się znów połączyć. O duże rzeczy poproś AI.',
+  mosaicWith: 'Zakryj za pomocą',
+  mosaicFrame: 'Ramka',
+  mosaicBrush: 'Pędzel',
+  brushSize: 'Rozmiar pędzla',
   mosaicHint:
     'Przeciągnij po części, którą chcesz zakryć. Zmienia się tylko zdjęcie; dodany tekst i kształty pozostają widoczne.',
   mosaicSize: 'Rozmiar bloku',

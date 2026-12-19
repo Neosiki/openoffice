@@ -147,6 +147,12 @@ describe('commands from the model', () => {
     expect(words.y + words.height).toBeLessThanOrEqual(200)
   })
 
+  it('erase a small thing where the model saw it', () => {
+    expect(run({ op: 'erase', region: { x: 10, y: 10, width: 5, height: 5 } }).commands).toEqual([
+      { op: 'erase', region: { x: 20, y: 20, width: 10, height: 10 } },
+    ])
+  })
+
   it('highlight a line of words, and number steps in order', async () => {
     const first = run(
       { op: 'highlight', region: { x: 20, y: 30, width: 60, height: 10 } },

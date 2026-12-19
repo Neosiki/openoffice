@@ -71,6 +71,13 @@ export const it = {
   blur: 'Sfocatura',
   cutoutHint: 'Rende trasparente uno sfondo quasi a tinta unita.',
   cutoutTolerance: 'Tolleranza',
+  toolErase: 'Cancella',
+  eraseHint:
+    'Strofina per intero qualcosa di piccolo, come una macchia o un cavo: viene riempito con ciò che c’è intorno. Se ne resta una parte, può ricongiungersi. Per cose grandi chiedi all’IA.',
+  mosaicWith: 'Copri con',
+  mosaicFrame: 'Riquadro',
+  mosaicBrush: 'Pennello',
+  brushSize: 'Dimensione del pennello',
   mosaicHint:
     'Trascina sulla parte da nascondere. Cambia solo la foto; testi e forme disegnati sopra restano visibili.',
   mosaicSize: 'Dimensione dei blocchi',

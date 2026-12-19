@@ -70,6 +70,13 @@ export const ms = {
   blur: 'Kaburkan',
   cutoutHint: 'Menjadikan latar belakang yang hampir sewarna telus.',
   cutoutTolerance: 'Toleransi',
+  toolErase: 'Padam',
+  eraseHint:
+    'Gosok keseluruhan benda kecil, seperti tompok atau wayar: tempatnya diisi daripada sekelilingnya. Jika ada yang tertinggal, ia boleh bersambung semula. Untuk yang besar, minta AI.',
+  mosaicWith: 'Tutup dengan',
+  mosaicFrame: 'Bingkai',
+  mosaicBrush: 'Berus',
+  brushSize: 'Saiz berus',
   mosaicHint:
     'Seret pada bahagian yang mahu disembunyikan. Hanya foto berubah; teks dan bentuk di atasnya kekal kelihatan.',
   mosaicSize: 'Saiz petak',

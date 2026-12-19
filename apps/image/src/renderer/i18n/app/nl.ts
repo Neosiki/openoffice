@@ -71,6 +71,13 @@ export const nl = {
   blur: 'Vervagen',
   cutoutHint: 'Maakt een bijna effen achtergrond doorzichtig.',
   cutoutTolerance: 'Tolerantie',
+  toolErase: 'Wissen',
+  eraseHint:
+    'Wrijf helemaal over iets kleins, zoals een vlek of een draad: het wordt gevuld met wat eromheen ligt. Blijft er een stuk over, dan kan het weer doorlopen. Vraag voor grote dingen de AI.',
+  mosaicWith: 'Bedekken met',
+  mosaicFrame: 'Kader',
+  mosaicBrush: 'Penseel',
+  brushSize: 'Penseelgrootte',
   mosaicHint:
     'Sleep over het deel dat u wilt verbergen. Alleen de foto verandert; tekst en vormen die erop staan blijven zichtbaar.',
   mosaicSize: 'Blokgrootte',

@@ -2,7 +2,7 @@
  * Lines drawn by hand. The engine paints them into the photo: one bitmap per line, as the notes have,
  * would fill the memory after a few lines across a large photo.
  */
-import type { ImageCommand } from '@genoffice/image-engine'
+import type { BrushPath, ImageCommand } from '@genoffice/image-engine'
 import type { Point } from './annotation'
 
 export interface Stroke {
@@ -11,6 +11,9 @@ export interface Stroke {
   width: number
   opacity: number
 }
+
+/** How the brushes show where they went until it is done: no colour of a photo hides it. */
+export const BRUSH_MARK = { color: '#7048e8', opacity: 0.5 }
 
 /** Yellow enough on white, and what it lies on can still be read, also in a dark picture. */
 export const MARKER_OPACITY = 0.4
@@ -56,12 +59,16 @@ export function drawStroke(ctx: Context, { points, color, width, opacity }: Stro
   ctx.restore()
 }
 
-export function strokeCommand({ points, color, width, opacity }: Stroke): ImageCommand {
+/** Where the line went, in short numbers. */
+export function pathOf({ points, width }: Pick<Stroke, 'points' | 'width'>): BrushPath {
   const tenths = (v: number) => Math.round(v * 10) / 10
+  return { points: points.map(({ x, y }) => [tenths(x), tenths(y)]), width }
+}
+
+export function strokeCommand({ color, opacity, ...line }: Stroke): ImageCommand {
   return {
     op: 'stroke',
-    points: points.map(({ x, y }) => [tenths(x), tenths(y)]),
-    width,
+    ...pathOf(line),
     color,
     ...(opacity < 1 && { opacity }),
   }

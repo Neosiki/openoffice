@@ -5,6 +5,7 @@ pub mod codec;
 pub mod command;
 pub mod cutout;
 pub mod document;
+pub mod erase;
 pub mod error;
 pub mod exif;
 pub mod face_net;

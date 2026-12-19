@@ -70,6 +70,13 @@ export const tr = {
   blur: 'Bulanıklaştır',
   cutoutHint: 'Neredeyse tek renk olan arka planı saydam yapar.',
   cutoutTolerance: 'Tolerans',
+  toolErase: 'Sil',
+  eraseHint:
+    'Leke veya kablo gibi küçük bir şeyin tamamının üzerine sürün: yeri çevresindekilerle doldurulur. Bir parçası kalırsa yeniden uzayabilir. Büyük şeyler için yapay zekâdan isteyin.',
+  mosaicWith: 'Kapatma yolu',
+  mosaicFrame: 'Çerçeve',
+  mosaicBrush: 'Fırça',
+  brushSize: 'Fırça boyutu',
   mosaicHint:
     'Gizlemek istediğiniz bölümün üzerinde sürükleyin. Yalnızca fotoğraf değişir; üzerine eklenen metin ve şekiller görünür kalır.',
   mosaicSize: 'Kare boyutu',

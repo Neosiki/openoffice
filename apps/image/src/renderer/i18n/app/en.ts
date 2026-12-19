@@ -70,6 +70,13 @@ export const en = {
   blur: 'Blur',
   cutoutHint: 'Makes a background of nearly one color transparent.',
   cutoutTolerance: 'Tolerance',
+  toolErase: 'Erase',
+  eraseHint:
+    'Rub over all of something small, such as a spot, a wire or a stain: it is filled from what is around it. If a part is left, it may grow back. For large things, ask the AI.',
+  mosaicWith: 'Cover with',
+  mosaicFrame: 'Frame',
+  mosaicBrush: 'Brush',
+  brushSize: 'Brush size',
   mosaicHint:
     'Drag over the part to hide. It changes the photo only; text and shapes drawn on top stay visible.',
   mosaicSize: 'Block size',

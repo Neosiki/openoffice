@@ -71,6 +71,13 @@ export const pt = {
   blur: 'Desfoque',
   cutoutHint: 'Deixa transparente um fundo de quase uma só cor.',
   cutoutTolerance: 'Tolerância',
+  toolErase: 'Apagar',
+  eraseHint:
+    'Esfregue por inteiro algo pequeno, como uma mancha ou um fio: o lugar é preenchido com o que há em volta. Se sobrar uma parte, ela pode voltar a se ligar. Para coisas grandes, peça à IA.',
+  mosaicWith: 'Cobrir com',
+  mosaicFrame: 'Quadro',
+  mosaicBrush: 'Pincel',
+  brushSize: 'Tamanho do pincel',
   mosaicHint:
     'Arraste sobre a parte que deseja ocultar. Só a foto muda; textos e formas desenhados por cima continuam visíveis.',
   mosaicSize: 'Tamanho do bloco',

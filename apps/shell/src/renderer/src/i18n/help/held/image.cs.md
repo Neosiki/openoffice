@@ -16,8 +16,11 @@ Editor obrázků otevírá fotky a obrázky na kartě. Upravte je ručně, nebo 
 - **Upravit** mění jas, barvy a ostrost. Výsledek vidíte už při posouvání jezdce.
 - **Odstranit pozadí** zprůhlední pozadí, které má přibližně jednu barvu.
 - **Text**, **Šipka** a **Obdélník** zůstávají samostatné: kliknutím je přesunete nebo změníte. Po otočení obrázku nebo změně jeho velikosti už je změnit nelze.
+- **Číslo** přidá při každém kliknutí další číslo. Čáry nástrojů **Pero** a **Zvýrazňovač** se hned stanou součástí fotky; odstraní je Zpět. S klávesou Shift je čára rovná.
 - **Mozaika** zakryje místo, které označíte tažením. Zakryje jen fotku, ne text a tvary na ní.
+- **Vymazat** vyplní něco malého, po čem přejedete, třeba skvrnu nebo drát, tím, co je okolo. Přejeďte to celé. I **Mozaika** lze nanášet štětcem.
 - **Zakrýt obličeje** najde na fotce všechny obličeje a zakryje je mozaikou, rozmazáním nebo nálepkou. Kliknutím necháte obličej odkrytý, přes vynechaný přetáhněte myší. **Více fotek najednou…** to udělá pro celou složku a výsledek uloží do nové složky. Obličeje se hledají v tomto počítači a fotky se nikam neodesílají.
+- **Více fotek** spojí několik fotek pod sebe nebo vedle sebe, nebo změní velikost a formát mnoha fotek najednou. Spojené fotky se otevřou jako nový obrázek, převedené se uloží do nové složky. Originály se nemění.
 - Ctrl+Z vrátí libovolný počet kroků.
 
 ## Požádat AI
@@ -40,6 +43,5 @@ Editor obrázků otevírá fotky a obrázky na kartě. Upravte je ručně, nebo 
 
 ## Zatím nejde
 
-- Štětce, volný výběr a panel vrstev.
+- Výběr volným tvarem a panel vrstev.
 - Otevírat soubory PSD a soubory RAW z fotoaparátu.
-- Měnit více obrázků najednou (zakrývání obličejů funguje).

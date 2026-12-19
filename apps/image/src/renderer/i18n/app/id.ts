@@ -71,6 +71,13 @@ export const id = {
   blur: 'Buramkan',
   cutoutHint: 'Membuat latar belakang yang hampir satu warna menjadi transparan.',
   cutoutTolerance: 'Toleransi',
+  toolErase: 'Hapus',
+  eraseHint:
+    'Gosok seluruh bagian benda kecil, seperti noda atau kabel: tempatnya diisi dari sekitarnya. Jika ada yang tersisa, bisa tersambung lagi. Untuk yang besar, minta AI.',
+  mosaicWith: 'Tutup dengan',
+  mosaicFrame: 'Bingkai',
+  mosaicBrush: 'Kuas',
+  brushSize: 'Ukuran kuas',
   mosaicHint:
     'Seret di bagian yang ingin ditutupi. Hanya foto yang berubah; teks dan bentuk di atasnya tetap terlihat.',
   mosaicSize: 'Ukuran kotak',

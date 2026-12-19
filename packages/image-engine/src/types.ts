@@ -19,6 +19,12 @@ interface PaintTarget {
   region?: ImageRect
 }
 
+/** Where a brush went, in picture pixels. */
+export interface BrushPath {
+  points: [x: number, y: number][]
+  width: number
+}
+
 export type ImageCommand =
   | ({ op: 'crop' } & ImageRect)
   | { op: 'rotate'; degrees: number }
@@ -35,7 +41,11 @@ export type ImageCommand =
   | ({ op: 'invert' } & PaintTarget)
   | ({ op: 'sharpen'; amount: number } & PaintTarget)
   | ({ op: 'blur'; radius: number } & PaintTarget)
-  | ({ op: 'mosaic'; blockSize: number } & PaintTarget)
+  /** With a `path` only what the brush passed over. */
+  | ({ op: 'mosaic'; blockSize: number; path?: BrushPath } & PaintTarget)
+  /** Takes a small thing out, under the brush or in the region, and fills the place from around it. */
+  | { op: 'erase'; path: BrushPath; layer?: number }
+  | { op: 'erase'; region: ImageRect; layer?: number }
   | { op: 'removeBackground'; tolerance?: number; layer?: number }
   | {
       op: 'addLayer'
@@ -64,7 +74,7 @@ export type ImageCommand =
   /** Draws a line with round ends into the photo (or `layer`) for good; below an opacity of 1 as a highlighter. */
   | {
       op: 'stroke'
-      points: [x: number, y: number][]
+      points: BrushPath['points']
       width: number
       /** like `#ff0000` */
       color: string

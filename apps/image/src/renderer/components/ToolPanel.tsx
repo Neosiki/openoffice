@@ -294,14 +294,33 @@ export function CutoutPanel({ edit }: { edit: EditActions }): ReactElement {
 export function MosaicPanel({
   blockSize,
   onBlockSize,
+  brush,
+  onBrush,
+  brushSize,
 }: {
   blockSize: number
   onBlockSize(size: number): void
+  /** rubbing over what is to be covered, instead of a frame around it */
+  brush: boolean
+  onBrush(brush: boolean): void
+  brushSize: ReactElement
 }): ReactElement {
   const { t } = useI18n()
   return (
     <>
       <p className="im-hint">{t('mosaicHint')}</p>
+      <div className="im-field">
+        <span>{t('mosaicWith')}</span>
+        <Dropdown<'frame' | 'brush'>
+          value={brush ? 'brush' : 'frame'}
+          ariaLabel={t('mosaicWith')}
+          options={[
+            { value: 'frame', label: t('mosaicFrame') },
+            { value: 'brush', label: t('mosaicBrush') },
+          ]}
+          onPick={(how) => onBrush(how === 'brush')}
+        />
+      </div>
       <Slider
         label={t('mosaicSize')}
         value={blockSize}
@@ -310,6 +329,7 @@ export function MosaicPanel({
         unit="px"
         onChange={onBlockSize}
       />
+      {brush && brushSize}
     </>
   )
 }
