@@ -9,9 +9,12 @@ import {
   packageFiles,
   standIn,
   verifyIntegrity,
+  withOwnEdits,
   withProductName,
   // @ts-expect-error plain JavaScript of the build, without types
 } from '../../../vendor/video-kit/bundle.mjs'
+// @ts-expect-error plain JavaScript of the host, without types
+import { knowOwnEdits } from '../host/editor-page.mjs'
 
 /** one entry of a tar, as npm writes them */
 function entry(name: string, text: string, type = '0'): Buffer {
@@ -101,5 +104,53 @@ describe('the stand-ins', () => {
     }
     expect(chromium.executablePath()).toBe('')
     await expect(chromium.launch()).rejects.toThrow('playwright-core is not part of this app')
+  })
+})
+
+describe("the app's own saves", () => {
+  const page = () => {
+    const heard: ((event: { source: unknown; data: unknown }) => void)[] = []
+    const win = {
+      parent: {},
+      addEventListener: (_type: string, handler: (typeof heard)[number]) => heard.push(handler),
+    } as { parent: object; ieumOwnEdit?: (film: unknown) => boolean }
+    knowOwnEdits(win, 2)
+    const tell = (edit: unknown, source: unknown = win.parent) =>
+      heard.forEach((handler) => handler({ source, data: { ieumVideoEdit: edit } }))
+    return { own: (film: unknown) => win.ieumOwnEdit!(film), tell }
+  }
+  const film = (at: number) => ({ tracks: [{ clips: [{ id: 'a', at }] }] })
+
+  it('are known while one is made and by the film it left', () => {
+    const { own, tell } = page()
+    expect(own(film(1))).toBe(false)
+    tell({ begun: true })
+    expect(own(film(1))).toBe(true)
+    tell({ film: JSON.stringify(film(1)) })
+    expect(own(film(1))).toBe(true)
+    expect(own(film(2))).toBe(false)
+  })
+
+  it('end with an edit that failed, and are told by the app alone', () => {
+    const { own, tell } = page()
+    tell({ begun: true })
+    tell({ film: undefined })
+    expect(own(film(1))).toBe(false)
+    tell({ begun: true }, {})
+    expect(own(film(1))).toBe(false)
+  })
+
+  it('are left out of what the page takes for edits undone by others', () => {
+    // the rule as the kit's built page has it: `seen` is the film compared with next time
+    const rule =
+      'const took=(d,h)=>{if(now=d,h==="server"){const O=Q9(Ce.current,d,0);said.push(O);Ce.current=d}}'
+    const run = (own: boolean) =>
+      new Function(
+        'window',
+        `let now;const said=[],Ce={current:"old"},Q9=(a,b)=>a+">"+b;${withOwnEdits(rule)};took("new","server");return [said,Ce.current,now]`,
+      )({ ieumOwnEdit: () => own })
+    expect(run(false)).toEqual([['old>new'], 'new', 'new'])
+    expect(run(true)).toEqual([[], 'new', 'new'])
+    expect(withOwnEdits('if(h==="server"){go()}')).toBe('if(h==="server"){go()}')
   })
 })

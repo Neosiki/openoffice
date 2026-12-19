@@ -6,12 +6,13 @@
  * release's package is downloaded once into vendor/video-kit/.cache
  * (gitignored), verified, and unpacked from there.
  *
- * Two things differ from the release. The kit's name in the texts of its
+ * Three things differ from the release. The kit's name in the texts of its
  * built page becomes this product's, because the name and mark are the
  * maker's (its license, MIT, covers the code; the license and notices ship as
  * they are). And the packages it would draw or think with (a browser of its
  * own, two model runtimes) are stand-ins that say they are not there: the app
- * draws in its own windows.
+ * draws in its own windows. One rule of its page knows the app's own edits
+ * (`withOwnEdits`).
  *
  * Two things are added. The app's own transitions and filters go into the
  * kit's library (apps/video/host/library.mjs, their pictures in
@@ -130,6 +131,22 @@ export function withOwnLibrary(index, own = libraryEntries()) {
   return { ...index, groups, items: [...index.items, ...own.items] }
 }
 
+/**
+ * The page takes any save of the film by others as a program writing over the
+ * person's edits: a clip that no longer starts where an edit put it counts as
+ * an edit undone, and the page offers to put it back. The app's AI works on the
+ * film as it is and moves clips on purpose, so a film it made
+ * (`window.ieumOwnEdit`, apps/video/host/editor-page.mjs) is taken as it is.
+ */
+const OUTSIDE_SAVE = /([\w$]+)==="server"\)\{(?=const [\w$]+=[\w$]+\(([\w$]+)\.current,([\w$]+),)/g
+export function withOwnEdits(text) {
+  return text.replace(
+    OUTSIDE_SAVE,
+    (_rule, from, last, film) =>
+      `${from}==="server"&&!(window.ieumOwnEdit?.(${film})&&(${last}.current=${film},!0))){`,
+  )
+}
+
 /** The parts of the kit's page that plan an edit, by the file each is in. */
 const EDIT_MODEL = `
 export { WHITE_PAGE, findTransitions, planRemoveTransition, planTransition } from './plugins/film/src/lib/transitions.ts'
@@ -220,10 +237,17 @@ export async function prepareKit({ outDir = KIT_OUT, log = console.log } = {}) {
   const modules = join(outDir, 'node_modules')
   let files = 0
   let size = 0
+  let rules = 0
   for (const { path, bytes } of packageFiles(archive)) {
     if (!isShipped(path, config)) continue
     const shown = /^studio\/ui\/dist\/.*\.(js|html)$|^plugins\/[^/]+\/i18n\//.test(path)
-    const out = shown ? Buffer.from(withProductName(bytes.toString('utf8'), name)) : bytes
+    let out = bytes
+    if (shown) {
+      const named = withProductName(bytes.toString('utf8'), name)
+      const text = path.endsWith('.js') ? withOwnEdits(named) : named
+      if (text !== named) rules++
+      out = Buffer.from(text)
+    }
     const file = join(modules, config.name, ...path.split('/'))
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, out)
@@ -240,6 +264,7 @@ export async function prepareKit({ outDir = KIT_OUT, log = console.log } = {}) {
     writeFileSync(join(dir, 'index.js'), standIn(stub))
   }
   if (!readdirSync(modules).includes(config.name)) throw new Error('the package was empty')
+  if (rules !== 1) throw new Error(`the page's rule for saves by others was found ${rules} times`)
   const kitDir = join(modules, config.name)
   const index = join(kitDir, 'library', 'index.json')
   writeFileSync(index, JSON.stringify(withOwnLibrary(JSON.parse(readFileSync(index, 'utf8')))))

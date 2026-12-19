@@ -44,15 +44,32 @@ export default function App(): ReactElement {
 
   useEffect(() => window.videoApi.onProjectChanged(setProject), [])
 
-  const host = useMemo<VideoAiHost>(
-    () => ({
+  const host = useMemo<VideoAiHost>(() => {
+    // the editing page offers to put back what others' saves undo; these are not others' (editor-page.mjs)
+    const tell = (edit: { begun: true } | { film?: string }): void => {
+      const target = frame.current
+      if (target) {
+        target.contentWindow?.postMessage({ ieumVideoEdit: edit }, new URL(target.src).origin)
+      }
+    }
+    const own = async <T extends { film?: string }>(change: () => Promise<T>): Promise<T> => {
+      tell({ begun: true })
+      let film: string | undefined
+      try {
+        const done = await change()
+        film = done.film
+        return done
+      } finally {
+        tell({ film })
+      }
+    }
+    return {
       ready: () => ready.current,
       read: () => window.videoApi.readVideo(),
-      apply: (ops) => window.videoApi.applyVideoOps(ops),
-      undo: (token) => window.videoApi.undoVideoStep(token),
-    }),
-    [],
-  )
+      apply: (ops) => own(() => window.videoApi.applyVideoOps(ops)),
+      undo: async (token) => (await own(() => window.videoApi.undoVideoStep(token))).undone,
+    }
+  }, [])
 
   return (
     <div className="vd-body">

@@ -176,7 +176,13 @@ export function createFilmEditor({ fromKit, kitFile }) {
     const token = randomUUID()
     steps.set(token, { path, before, after, captionFile })
     if (steps.size > KEPT_STEPS) steps.delete(steps.keys().next().value)
-    return { ok: true, results: done.results, changed: filmChanged || done.cuesChanged, token }
+    return {
+      ok: true,
+      results: done.results,
+      changed: filmChanged || done.cuesChanged,
+      token,
+      film: JSON.stringify(after.film),
+    }
   }
 
   /** Takes a step back; false when the film is not as that step left it. */
@@ -200,7 +206,7 @@ export function createFilmEditor({ fromKit, kitFile }) {
     }
     if (file && before.captionText !== null) await writeFile(file, before.captionText)
     steps.delete(token)
-    return { undone: true }
+    return { undone: true, film: JSON.stringify((await k.readProjectFilm(path)).value) }
   }
 
   return { read, apply, undo }

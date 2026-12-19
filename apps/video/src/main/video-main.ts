@@ -26,7 +26,13 @@ import { uiFontResponse } from '@genoffice/electron-utils/ui-font-response'
 import { uiFontsDir } from '@genoffice/electron-utils/ui-fonts-dir'
 import { getUiLang } from '@genoffice/i18n'
 import { VIDEO_CHANNELS } from '../shared/ipc'
-import type { VideoApplyResult, VideoExportOutcome, VideoProject, VideoStart } from '../shared/ipc'
+import type {
+  VideoApplyResult,
+  VideoExportOutcome,
+  VideoProject,
+  VideoStart,
+  VideoUndoResult,
+} from '../shared/ipc'
 import { registerVideoAiIpc } from './ai-attachments'
 import { rendererResponse } from './renderer-files'
 import { closeFilmPages, filmPageRequest } from './film-page'
@@ -337,9 +343,9 @@ function registerVideoIpc(): void {
       ops: Array.isArray(ops) ? ops : [],
     }),
   )
-  ipcMain.handle(VIDEO_CHANNELS.undo, async (e, token: unknown) => {
+  ipcMain.handle(VIDEO_CHANNELS.undo, (e, token: unknown) => {
     projectPath(e.sender)
-    return (await ask<{ undone: boolean }>('undoFilm', { token: String(token) })).undone
+    return ask<VideoUndoResult>('undoFilm', { token: String(token) })
   })
   ipcMain.handle(VIDEO_CHANNELS.exportRun, (e) => exportFromTab(tabOf(e.sender)))
   ipcMain.on(VIDEO_CHANNELS.exportStop, (e) => {
