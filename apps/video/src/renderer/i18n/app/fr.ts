@@ -14,4 +14,16 @@ export const fr = {
   exportShow: 'Afficher dans le dossier',
   btnCancel: 'Annuler',
   btnClose: 'Fermer',
+  speechAskTitle: 'Créer des sous-titres à partir de la voix ?',
+  speechAsk:
+    'Un modèle vocal ({size} Mo) doit être téléchargé une seule fois. Le son est traité uniquement sur cet ordinateur et n’est jamais envoyé ailleurs.',
+  speechGet: 'Télécharger',
+  speechGetting: 'Téléchargement du modèle vocal… {percent} %',
+  speechHearing: 'Transcription de la voix… {percent} %',
+  speechNoModel:
+    'Il faut télécharger le modèle vocal pour créer des sous-titres à partir de la voix.',
+  speechGetFailed:
+    'Impossible de télécharger le modèle vocal. Vérifiez la connexion Internet et réessayez.',
+  speechFailed: 'Impossible de transcrire la voix. Réessayez.',
+  speechStopped: 'Transcription arrêtée.',
 } satisfies Record<keyof typeof zh, string>

@@ -14,4 +14,15 @@ export const ms = {
   exportShow: 'Tunjukkan dalam folder',
   btnCancel: 'Batal',
   btnClose: 'Tutup',
+  speechAskTitle: 'Buat sari kata daripada pertuturan?',
+  speechAsk:
+    'Model pertuturan ({size} MB) perlu dimuat turun sekali sahaja. Bunyi hanya diproses pada komputer ini dan tidak dihantar ke mana-mana.',
+  speechGet: 'Muat turun',
+  speechGetting: 'Memuat turun model pertuturan… {percent}%',
+  speechHearing: 'Menyalin pertuturan… {percent}%',
+  speechNoModel: 'Model pertuturan perlu dimuat turun untuk membuat sari kata daripada pertuturan.',
+  speechGetFailed:
+    'Model pertuturan tidak dapat dimuat turun. Semak sambungan internet dan cuba lagi.',
+  speechFailed: 'Pertuturan tidak dapat disalin. Cuba lagi.',
+  speechStopped: 'Penyalinan pertuturan dihentikan.',
 } satisfies Record<keyof typeof zh, string>

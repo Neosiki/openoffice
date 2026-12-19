@@ -14,4 +14,15 @@ export const es = {
   exportShow: 'Mostrar en la carpeta',
   btnCancel: 'Cancelar',
   btnClose: 'Cerrar',
+  speechAskTitle: '¿Crear subtítulos a partir de la voz?',
+  speechAsk:
+    'Hay que descargar una sola vez un modelo de voz ({size} MB). El sonido se procesa solo en este equipo y no se envía a ningún sitio.',
+  speechGet: 'Descargar',
+  speechGetting: 'Descargando el modelo de voz… {percent} %',
+  speechHearing: 'Transcribiendo la voz… {percent} %',
+  speechNoModel: 'Hay que descargar el modelo de voz para crear subtítulos a partir de la voz.',
+  speechGetFailed:
+    'No se pudo descargar el modelo de voz. Comprueba la conexión a internet e inténtalo de nuevo.',
+  speechFailed: 'No se pudo transcribir la voz. Inténtalo de nuevo.',
+  speechStopped: 'Transcripción detenida.',
 } satisfies Record<keyof typeof zh, string>

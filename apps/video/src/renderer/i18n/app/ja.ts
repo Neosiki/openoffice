@@ -14,4 +14,15 @@ export const ja = {
   exportShow: 'フォルダーで表示',
   btnCancel: 'キャンセル',
   btnClose: '閉じる',
+  speechAskTitle: '音声から字幕を作りますか？',
+  speechAsk:
+    '音声認識モデル（{size} MB）を一度だけダウンロードします。音声はこのパソコンの中だけで処理し、外部には送りません。',
+  speechGet: 'ダウンロード',
+  speechGetting: '音声認識モデルをダウンロード中… {percent}%',
+  speechHearing: '音声を書き起こし中… {percent}%',
+  speechNoModel: '音声から字幕を作るには、音声認識モデルのダウンロードが必要です。',
+  speechGetFailed:
+    '音声認識モデルをダウンロードできませんでした。インターネット接続を確認して、もう一度お試しください。',
+  speechFailed: '音声を書き起こせませんでした。もう一度お試しください。',
+  speechStopped: '書き起こしを中止しました。',
 } satisfies Record<keyof typeof zh, string>

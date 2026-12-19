@@ -14,4 +14,14 @@ export const he = {
   exportShow: 'הצגה בתיקייה',
   btnCancel: 'ביטול',
   btnClose: 'סגירה',
+  speechAskTitle: 'ליצור כתוביות מהדיבור?',
+  speechAsk:
+    'צריך להוריד פעם אחת מודל דיבור ({size} מ״ב). הצליל מעובד רק במחשב הזה ולא נשלח לשום מקום.',
+  speechGet: 'הורדה',
+  speechGetting: 'מוריד את מודל הדיבור… {percent}%',
+  speechHearing: 'כותב את מה שנאמר… {percent}%',
+  speechNoModel: 'כדי ליצור כתוביות מהדיבור צריך להוריד את מודל הדיבור.',
+  speechGetFailed: 'לא ניתן להוריד את מודל הדיבור. יש לבדוק את החיבור לאינטרנט ולנסות שוב.',
+  speechFailed: 'לא ניתן לכתוב את הדיבור. יש לנסות שוב.',
+  speechStopped: 'כתיבת הדיבור הופסקה.',
 } satisfies Record<keyof typeof zh, string>

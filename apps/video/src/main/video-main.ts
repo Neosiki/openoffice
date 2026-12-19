@@ -8,7 +8,7 @@
  * cuts and captions goes straight through ffmpeg.
  */
 import { existsSync, mkdirSync } from 'node:fs'
-import { basename, delimiter, join } from 'node:path'
+import { basename, delimiter, join, relative } from 'node:path'
 import { showSaveDialogWithMemory } from '@genoffice/electron-utils'
 import {
   app,
@@ -36,12 +36,22 @@ import type {
   VideoApplyResult,
   VideoExportOutcome,
   VideoProject,
+  VideoSpeechResult,
   VideoStart,
   VideoUndoResult,
 } from '../shared/ipc'
 import { registerVideoAiIpc } from './ai-attachments'
 import { rendererResponse } from './renderer-files'
 import { closeFilmPages, filmPageRequest } from './film-page'
+import {
+  answerSpeech,
+  canHearSpeech,
+  hearSpeech,
+  readySpeech,
+  stopSpeech,
+  stopSpeechOf,
+  type SpeechTab,
+} from './speech'
 import { isAllowedVideoPermission, isAllowedVideoRequest, projectIdOf } from './video-guard'
 
 export type { VideoProject }
@@ -170,6 +180,7 @@ function serverEnv(kit: string): NodeJS.ProcessEnv {
     OPENFILM_NO_UPDATE_CHECK: '1',
     IEUM_VIDEO_LANGUAGE: getUiLang(),
     IEUM_VIDEO_THEME: runtime?.theme() ?? 'system',
+    IEUM_VIDEO_SPEECH: canHearSpeech() ? '1' : '',
   }
 }
 
@@ -227,6 +238,11 @@ async function answer(
   try {
     let value: unknown = null
     if (ask.op === 'reveal') shell.showItemInFolder(String(ask.args.file))
+    else if (ask.op === 'readySpeech') {
+      await readySpeech(Number(ask.args.run), speechTabOf(String(ask.args.root)))
+    } else if (ask.op === 'hearSpeech') {
+      value = await hearSpeech(Number(ask.args.run), String(ask.args.samples))
+    } else if (ask.op === 'stopSpeech') stopSpeech(Number(ask.args.run))
     else {
       // the film is served for this one export on a port of its own
       if (ask.op === 'page.open') {
@@ -270,12 +286,23 @@ interface VideoTab {
   /** the export running, and the last one's file */
   job?: number
   exported?: string
+  /** where captions from speech show how far they are */
+  speech: SpeechTab
 }
 const tabs = new Map<number, VideoTab>()
 let projectHook: ((contents: WebContents, project: VideoProject) => void) | null = null
 /** Told when a tab shows a project, also another one opened inside the editor. */
 export function setVideoProjectHook(hook: typeof projectHook): void {
   projectHook = hook
+}
+
+/** The tab that shows the project in `root`: its person is asked, and told how far it is. */
+function speechTabOf(root: string): SpeechTab {
+  const tab = [...tabs.values()].find(
+    ({ project }) => project && relative(project.path, root) === '',
+  )
+  if (!tab) throw new Error('no tab shows this project')
+  return tab.speech
 }
 
 function setProject(tab: VideoTab, project: VideoProject): void {
@@ -363,6 +390,27 @@ function registerVideoIpc(): void {
     projectPath(e.sender)
     return ask<VideoUndoResult>('undoFilm', { token: String(token) })
   })
+  ipcMain.handle(VIDEO_CHANNELS.captionSpeech, (e, replace: unknown) =>
+    ask<VideoSpeechResult>('captionSpeech', {
+      ...tabOf(e.sender).project,
+      path: projectPath(e.sender),
+      replace: replace === true,
+    }),
+  )
+  ipcMain.on(VIDEO_CHANNELS.captionSpeechStop, (e) => {
+    const tab = tabs.get(e.sender.id)
+    if (!tab?.project) return
+    stopSpeechOf(tab.speech)
+    void ask('stopCaptionSpeech', { path: tab.project.path }).catch(() => {})
+  })
+  ipcMain.on(VIDEO_CHANNELS.speechAnswer, (e, yes: unknown) => {
+    const tab = tabs.get(e.sender.id)
+    if (tab) answerSpeech(tab.speech, yes === true)
+  })
+  ipcMain.on(VIDEO_CHANNELS.speechStop, (e) => {
+    const tab = tabs.get(e.sender.id)
+    if (tab) stopSpeechOf(tab.speech)
+  })
   ipcMain.handle(VIDEO_CHANNELS.exportRun, (e) => exportFromTab(tabOf(e.sender)))
   ipcMain.on(VIDEO_CHANNELS.exportStop, (e) => {
     const job = tabs.get(e.sender.id)?.job
@@ -393,10 +441,18 @@ export function createVideoView(name: string, path?: string): WebContentsView {
     },
   })
   const contents = view.webContents
-  const tab: VideoTab = { contents, name, path, project: null }
+  const speech: SpeechTab = {
+    show: (state) => {
+      if (!contents.isDestroyed()) contents.send(VIDEO_CHANNELS.speechState, state)
+    },
+  }
+  const tab: VideoTab = { contents, name, path, project: null, speech }
   const { id } = contents
   tabs.set(id, tab)
-  contents.once('destroyed', () => tabs.delete(id))
+  contents.once('destroyed', () => {
+    tabs.delete(id)
+    stopSpeechOf(speech)
+  })
   contents.setWindowOpenHandler(() => ({ action: 'deny' }))
   // the page stays where it is; its frame may move within the local server
   contents.on('will-navigate', (details) => details.preventDefault())

@@ -115,6 +115,16 @@ describe('cut_range', () => {
     expect(done.ok).toBe(true)
     expect(places(f)).toEqual(['b@0 7-15', 'a@8 2-6'])
   })
+  it('leaves nothing of a part between frames that are no whole thousandths', () => {
+    const f = film()
+    f.fps = 30
+    f.value.tracks[1]!.clips[0]!.speed = 0.25
+    f.value.tracks[1]!.clips[1]!.at = 32
+    expect(run(f, { op: 'cut_range', from: 8.48, to: 11.98 }).ok).toBe(true)
+    expect(f.value.tracks[1]!.clips).toHaveLength(3)
+    expect(run(f, { op: 'cut_range', from: 26.01, to: 30.34 }).ok).toBe(true)
+    expect(f.value.tracks[1]!.clips).toHaveLength(3)
+  })
   it('drops a caption line that was wholly inside', () => {
     const f = film()
     run(f, { op: 'cut_range', from: 13, to: 17 })
@@ -125,6 +135,20 @@ describe('cut_range', () => {
     f.value.tracks[1]!.locked = true
     expect(run(f, { op: 'cut_range', from: 1, to: 2 }).ok).toBe(false)
   })
+})
+
+it('tells lines that only went with the clips from lines that were edited', () => {
+  expect(run(film(), { op: 'cut_range', from: 4, to: 10 })).toMatchObject({
+    cuesChanged: true,
+    linesEdited: false,
+  })
+  expect(
+    run(
+      film(),
+      { op: 'cut_range', from: 4, to: 10 },
+      { op: 'edit_caption', caption: 'c1', text: 'x' },
+    ),
+  ).toMatchObject({ cuesChanged: true, linesEdited: true })
 })
 
 it('moves caption lines with their clips when the order changes', () => {

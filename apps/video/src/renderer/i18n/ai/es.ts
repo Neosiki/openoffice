@@ -7,8 +7,7 @@ export const es = {
   aiStarterCut: 'Cortar una parte',
   aiStarterCutPrompt: 'Corta del segundo 10 al 15 y cierra el hueco.',
   aiStarterCaptions: 'Añadir subtítulos',
-  aiStarterCaptionsPrompt:
-    'Añade el texto de abajo como subtítulos, repartido a lo largo del vídeo.\n',
+  aiStarterCaptionsPrompt: 'Pon como subtítulos lo que se dice en el vídeo.',
   aiStarterOrder: 'Cambiar el orden',
   aiStarterOrderPrompt: 'Mueve el último clip al principio.',
   aiStarterExplain: 'Describir el vídeo',
@@ -17,6 +16,8 @@ export const es = {
   aiToolReadVideo: 'Vídeo leído',
   aiToolApply: 'Vídeo modificado · {count} operaciones',
   aiToolApplyFailed: 'El vídeo no se modificó',
+  aiToolSpeech: 'Subtítulos creados a partir de la voz · {count} líneas',
+  aiToolSpeechFailed: 'No se crearon subtítulos a partir de la voz',
   aiOpenAssistant: 'Abrir asistente de IA',
   aiCollapsePanel: 'Contraer panel',
   aiNewChat: 'Nueva conversación',

@@ -14,4 +14,15 @@ export const pt = {
   exportShow: 'Mostrar na pasta',
   btnCancel: 'Cancelar',
   btnClose: 'Fechar',
+  speechAskTitle: 'Criar legendas a partir da fala?',
+  speechAsk:
+    'É preciso baixar um modelo de fala ({size} MB) uma única vez. O som é processado somente neste computador e nunca é enviado a lugar nenhum.',
+  speechGet: 'Baixar',
+  speechGetting: 'Baixando o modelo de fala… {percent}%',
+  speechHearing: 'Transcrevendo a fala… {percent}%',
+  speechNoModel: 'É preciso baixar o modelo de fala para criar legendas a partir da fala.',
+  speechGetFailed:
+    'Não foi possível baixar o modelo de fala. Verifique a conexão com a internet e tente de novo.',
+  speechFailed: 'Não foi possível transcrever a fala. Tente de novo.',
+  speechStopped: 'Transcrição interrompida.',
 } satisfies Record<keyof typeof zh, string>

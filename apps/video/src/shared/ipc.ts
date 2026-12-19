@@ -15,6 +15,11 @@ export const VIDEO_CHANNELS = {
   exportProgress: 'video:export-progress',
   exportStop: 'video:export-stop',
   exportShow: 'video:export-show',
+  captionSpeech: 'video:caption-speech',
+  captionSpeechStop: 'video:caption-speech-stop',
+  speechState: 'video:speech-state',
+  speechAnswer: 'video:speech-answer',
+  speechStop: 'video:speech-stop',
   filesPick: 'video:files-pick',
   filesAdd: 'video:files-add',
   filesAddPastedImage: 'video:files-add-pasted-image',
@@ -79,6 +84,27 @@ export interface VideoUndoResult {
   film?: string
 }
 
+/** Captions made from what is said in the video, and how to take them back. */
+export interface VideoSpeechResult {
+  ok: boolean
+  /** what came of it, for the AI */
+  text: string
+  /** how many caption lines there are now */
+  lines?: number
+  changed?: boolean
+  token?: string
+  /** as in `VideoApplyResult` */
+  film?: string
+}
+
+/** Captions from speech, as the tab shows it. */
+export type VideoSpeechState =
+  | { kind: 'idle' }
+  /** may the model that hears be fetched? */
+  | { kind: 'ask'; megabytes: number }
+  | { kind: 'getting'; done: number }
+  | { kind: 'hearing'; done: number }
+
 /** How an export ended: the file's name, or that the person gave no place for it or stopped it. */
 export type VideoExportOutcome = { saved: string } | { cancelled: true }
 
@@ -90,6 +116,14 @@ export interface VideoCoreApi {
   readVideo(): Promise<string>
   applyVideoOps(ops: unknown[]): Promise<VideoApplyResult>
   undoVideoStep(token: string): Promise<VideoUndoResult>
+  /** writes down what is said and puts it on the film as captions; `replace` those there already */
+  captionSpeech(replace: boolean): Promise<VideoSpeechResult>
+  stopCaptionSpeech(): void
+  onSpeechState(handler: (state: VideoSpeechState) => void): () => void
+  /** may the model be fetched? */
+  answerSpeech(yes: boolean): void
+  /** stops fetching or hearing */
+  stopSpeech(): void
   /** asks where to save, then exports; rejects with the reason when it fails */
   exportVideo(): Promise<VideoExportOutcome>
   stopExport(): void

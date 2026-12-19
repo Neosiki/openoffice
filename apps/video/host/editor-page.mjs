@@ -43,6 +43,8 @@ const NOT_WORKING = [
   '[data-section="cutout"]',
   '[data-section="beauty"]',
   '[data-cover-tile]',
+  // putting captions in another language asks a service: the AI panel can do it
+  '[data-captions-make]:has([aria-haspopup="listbox"])',
   // its own settings: an account and services of the kit's maker
   '[data-openfilm-settings]',
   // sharing with the maker's community
@@ -82,7 +84,7 @@ const OWN_FILMS = 20
  * Tells the kit's page which saves of the film are the app's own (the AI's
  * edits and their undo): `App.tsx` says when one begins and, when it is over,
  * the film it left. The page may read the new film before or after that, so
- * both count. vendor/video-kit/bundle.mjs (PAGE_CHANGES) has the page ask.
+ * both count. vendor/video-kit/bundle.mjs (CHANGES) has the page ask.
  * Runs in the page: nothing outside of the function is there.
  */
 export function knowOwnEdits(page, kept) {
@@ -100,8 +102,15 @@ export function knowOwnEdits(page, kept) {
 
 const escaped = (value) => JSON.stringify(String(value)).replaceAll('<', '\\u003c')
 
+/** What the kit calls a track of captions, in the language of its page. */
+export function captionsName(kit, language) {
+  const file = join(kit, 'plugins', 'cut', 'i18n', `${LANGUAGES[language] ?? 'en'}.json`)
+  return JSON.parse(readFileSync(file, 'utf8')).captionTrack?.name ?? 'Captions'
+}
+
 /** Runs in the page before anything else does. */
-const beforeStart = ({ language, theme }) => `<script>
+const beforeStart = ({ language, theme, canHear }) => `<script>
+window.ieumNoSpeech = ${!canHear}
 try {
   localStorage.setItem('openfilm.language', ${escaped(LANGUAGES[language] ?? 'en')})
   localStorage.setItem('openfilm.theme', ${escaped(theme)})
@@ -124,7 +133,7 @@ if (window !== parent) (${knowOwnEdits})(window, ${OWN_FILMS})
 <style>${HIDDEN.join(',')} { display: none !important; }</style>`
 
 /** Makes the page's folder and returns it. Call again with another look: the next opening has it. */
-export function editorPage({ kit, home, look }) {
+export function editorPage({ kit, home, look, canHear = false }) {
   const dist = join(kit, 'studio', 'ui', 'dist')
   const dir = join(home, 'editor')
   mkdirSync(dir, { recursive: true })
@@ -139,7 +148,7 @@ export function editorPage({ kit, home, look }) {
   const page = readFileSync(join(dist, 'index.html'), 'utf8')
     .replace(/<title>[^<]*<\/title>/, '<title></title>')
     .replace(/<link rel="icon"[^>]*>/, '')
-    .replace(/<head>/, `<head>\n<meta charset="utf-8">\n${beforeStart(look)}`)
+    .replace(/<head>/, `<head>\n<meta charset="utf-8">\n${beforeStart({ ...look, canHear })}`)
   writeFileSync(join(dir, 'index.html'), page)
   return dir
 }

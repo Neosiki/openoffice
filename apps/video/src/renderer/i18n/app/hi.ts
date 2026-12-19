@@ -14,4 +14,14 @@ export const hi = {
   exportShow: 'फ़ोल्डर में दिखाएँ',
   btnCancel: 'रद्द करें',
   btnClose: 'बंद करें',
+  speechAskTitle: 'बोली गई बात से कैप्शन बनाएँ?',
+  speechAsk:
+    'स्पीच मॉडल ({size} MB) केवल एक बार डाउनलोड करना होगा। आवाज़ पर काम केवल इसी कंप्यूटर में होता है और वह कहीं नहीं भेजी जाती।',
+  speechGet: 'डाउनलोड करें',
+  speechGetting: 'स्पीच मॉडल डाउनलोड हो रहा है… {percent}%',
+  speechHearing: 'बोली गई बात लिखी जा रही है… {percent}%',
+  speechNoModel: 'बोली गई बात से कैप्शन बनाने के लिए स्पीच मॉडल डाउनलोड करना ज़रूरी है।',
+  speechGetFailed: 'स्पीच मॉडल डाउनलोड नहीं हो सका। इंटरनेट कनेक्शन जाँचकर फिर कोशिश करें।',
+  speechFailed: 'बोली गई बात लिखी नहीं जा सकी। फिर कोशिश करें।',
+  speechStopped: 'लिखना रोक दिया गया।',
 } satisfies Record<keyof typeof zh, string>

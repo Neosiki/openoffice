@@ -14,4 +14,15 @@ export const nl = {
   exportShow: 'Tonen in map',
   btnCancel: 'Annuleren',
   btnClose: 'Sluiten',
+  speechAskTitle: 'Ondertitels maken van de spraak?',
+  speechAsk:
+    'Een spraakmodel ({size} MB) moet één keer worden gedownload. Het geluid wordt alleen op deze computer verwerkt en nergens naartoe gestuurd.',
+  speechGet: 'Downloaden',
+  speechGetting: 'Spraakmodel downloaden… {percent}%',
+  speechHearing: 'Spraak uitschrijven… {percent}%',
+  speechNoModel: 'Om ondertitels van spraak te maken moet het spraakmodel worden gedownload.',
+  speechGetFailed:
+    'Het spraakmodel kon niet worden gedownload. Controleer de internetverbinding en probeer het opnieuw.',
+  speechFailed: 'De spraak kon niet worden uitgeschreven. Probeer het opnieuw.',
+  speechStopped: 'Uitschrijven gestopt.',
 } satisfies Record<keyof typeof zh, string>

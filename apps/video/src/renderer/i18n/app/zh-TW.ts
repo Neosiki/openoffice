@@ -14,4 +14,13 @@ export const zhTW = {
   exportShow: '在資料夾中顯示',
   btnCancel: '取消',
   btnClose: '關閉',
+  speechAskTitle: '要依語音產生字幕嗎？',
+  speechAsk: '只需下載一次語音模型（{size} MB）。聲音只在這台電腦上處理，不會傳送到外部。',
+  speechGet: '下載',
+  speechGetting: '正在下載語音模型… {percent}%',
+  speechHearing: '正在聽寫語音… {percent}%',
+  speechNoModel: '需要先下載語音模型，才能依語音產生字幕。',
+  speechGetFailed: '無法下載語音模型。請檢查網路連線後再試一次。',
+  speechFailed: '無法聽寫語音。請再試一次。',
+  speechStopped: '已停止聽寫。',
 } satisfies Record<keyof typeof zh, string>

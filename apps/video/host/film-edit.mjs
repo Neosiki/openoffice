@@ -39,11 +39,16 @@ export function createFilmEditor({ fromKit, kitFile }) {
       fromKit('plugins/film/lib/film-core.mjs'),
       fromKit('plugins/film/lib/host.mjs'),
       fromKit('src/webvtt.mjs'),
+      fromKit('plugins/film/lib/captions.mjs'),
+      fromKit('plugins/film/server/caption-tracks.mjs'),
       existsSync(kitFile(EDIT_MODEL)) ? fromKit(EDIT_MODEL) : undefined,
-    ]).then(([core, host, vtt, plan]) => ({
+    ]).then(([core, host, vtt, captions, tracks, plan]) => ({
       ...core,
       mediaFacts: host.mediaFacts,
       ...vtt,
+      madeOfSpeech: captions.madeOfSpeech,
+      untouchedSpeech: captions.untouchedSpeech,
+      syncSpeechCaptions: tracks.syncSpeechCaptions,
       plan,
       standardColors: Object.fromEntries(
         STANDARD_COLORS.map((name) => [
@@ -127,7 +132,11 @@ export function createFilmEditor({ fromKit, kitFile }) {
     if (!done.ok) return { ok: false, results: done.results }
     let captionFile = src
     let captionText = before.captionText
-    if (done.cuesChanged) {
+    // lines as they were made of what is said are made again of it below: moved here, they would
+    // keep words that were cut and pass for the person's own, which no longer follow the film
+    const remade = Boolean(src) && !done.linesEdited && k.untouchedSpeech(vtt)
+    const ownLines = done.cuesChanged && !remade
+    if (ownLines) {
       if (!src) {
         captionFile = existsSync(join(path, CAPTIONS))
           ? `captions-${randomUUID().slice(0, 8)}.vtt`
@@ -154,7 +163,7 @@ export function createFilmEditor({ fromKit, kitFile }) {
     const filmChanged = JSON.stringify(before.film) !== JSON.stringify(state.value)
     const writeCaptions = () => writeFile(join(path, decodeURI(captionFile)), captionText)
     // a new caption file is there before the film names it
-    if (done.cuesChanged) await writeCaptions()
+    if (ownLines) await writeCaptions()
     if (filmChanged) {
       await k
         .changeProjectFilm(path, (_value, current) => {
@@ -166,11 +175,16 @@ export function createFilmEditor({ fromKit, kitFile }) {
           return { value: state.value }
         })
         .catch(async (error) => {
-          if (done.cuesChanged && src)
-            await writeFile(join(path, decodeURI(src)), before.captionText)
-          else if (done.cuesChanged) await rm(join(path, captionFile), { force: true })
+          if (ownLines && src) await writeFile(join(path, decodeURI(src)), before.captionText)
+          else if (ownLines) await rm(join(path, captionFile), { force: true })
           throw error
         })
+      // captions of what is said move with the cuts: here, as a part of this step, or the
+      // page does it a moment later and the step no longer finds the film as it left it
+      if (src && k.madeOfSpeech(vtt)) {
+        await k.syncSpeechCaptions(path, { label: '' })
+        captionText = await readFile(join(path, decodeURI(src)), 'utf8')
+      }
     }
     const after = { film: (await k.readProjectFilm(path)).value, captionText }
     const token = randomUUID()
@@ -182,6 +196,71 @@ export function createFilmEditor({ fromKit, kitFile }) {
       changed: filmChanged || done.cuesChanged,
       token,
       film: JSON.stringify(after.film),
+    }
+  }
+
+  /**
+   * Captions of what is said, on the film: `hear` writes down what is not yet,
+   * `sync` and `make` are the editing kit's (`speech.mjs`). One step, like `apply`.
+   */
+  async function captionsFromSpeech({ path, replace, hear, sync, make, label }) {
+    const { k, before } = await open(path)
+    const trackOf = async () => {
+      const { value } = await k.readProjectFilm(path)
+      const src = value?.tracks.find((t) => t.captions)?.captions.src
+      const text = src && (await readFile(join(path, decodeURI(src)), 'utf8').catch(() => ''))
+      return src ? { src, vtt: k.readVtt(text) } : null
+    }
+    const own = await trackOf()
+    const ofSpeech = (track) => Boolean(track && k.madeOfSpeech(track.vtt))
+    if (own?.vtt.cues.length && !ofSpeech(own) && !replace) {
+      return {
+        ok: false,
+        text: 'The video already has caption lines that were not made from its speech. Ask the user whether to replace them, then call this again with replace: true.',
+      }
+    }
+    const heard = await hear()
+    if (heard.failed?.length && !heard.transcribed?.length) {
+      return { ok: false, text: heard.failed[0].error }
+    }
+    if (!own || ofSpeech(own)) await sync()
+    let now = await trackOf()
+    if (!ofSpeech(now)) {
+      const made = await make()
+      if (!k.readVtt(made.text).cues.length) {
+        await rm(join(path, decodeURI(made.src)), { force: true })
+        return { ok: false, text: 'No speech was found in the sound of the video.' }
+      }
+      await k.changeProjectFilm(path, (value) => {
+        const track = value.tracks.find((t) => t.captions)
+        const captions = { src: made.src, kind: 'captions', label }
+        if (track) track.captions = captions
+        else k.applyOps(value, [{ op: 'captions', at: 0, captions }])
+        return { value }
+      })
+      now = await trackOf()
+    }
+    const film = (await k.readProjectFilm(path)).value
+    const changed = JSON.stringify(film) !== JSON.stringify(before.film)
+    const token = randomUUID()
+    if (changed) {
+      // only the film is taken back: the file of the lines stays, and nothing names it
+      const kept = { captionText: null }
+      steps.set(token, {
+        path,
+        before: { film: before.film, ...kept },
+        after: { film, ...kept },
+        captionFile: null,
+      })
+    }
+    const lines = now.vtt.cues.length
+    return {
+      ok: true,
+      text: `${lines} caption lines were made from the speech. They follow later cuts by themselves.`,
+      lines,
+      changed,
+      ...(changed ? { token } : {}),
+      film: JSON.stringify(film),
     }
   }
 
@@ -209,5 +288,5 @@ export function createFilmEditor({ fromKit, kitFile }) {
     return { undone: true, film: JSON.stringify((await k.readProjectFilm(path)).value) }
   }
 
-  return { read, apply, undo }
+  return { read, apply, undo, captionsFromSpeech }
 }

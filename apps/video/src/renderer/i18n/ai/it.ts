@@ -7,8 +7,7 @@ export const it = {
   aiStarterCut: 'Taglia una parte',
   aiStarterCutPrompt: 'Taglia dal secondo 10 al 15 e chiudi il vuoto.',
   aiStarterCaptions: 'Aggiungi sottotitoli',
-  aiStarterCaptionsPrompt:
-    'Aggiungi il testo qui sotto come sottotitoli, distribuito lungo il video.\n',
+  aiStarterCaptionsPrompt: 'Metti come sottotitoli quello che si dice nel video.',
   aiStarterOrder: 'Cambia l’ordine',
   aiStarterOrderPrompt: 'Sposta l’ultima clip all’inizio.',
   aiStarterExplain: 'Descrivi il video',
@@ -17,6 +16,8 @@ export const it = {
   aiToolReadVideo: 'Video letto',
   aiToolApply: 'Video modificato · {count} operazioni',
   aiToolApplyFailed: 'Il video non è stato modificato',
+  aiToolSpeech: 'Sottotitoli creati dal parlato · {count} righe',
+  aiToolSpeechFailed: 'Nessun sottotitolo creato dal parlato',
   aiOpenAssistant: 'Apri assistente IA',
   aiCollapsePanel: 'Comprimi pannello',
   aiNewChat: 'Nuova chat',

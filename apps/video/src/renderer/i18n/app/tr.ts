@@ -14,4 +14,15 @@ export const tr = {
   exportShow: 'Klasörde göster',
   btnCancel: 'İptal',
   btnClose: 'Kapat',
+  speechAskTitle: 'Konuşmadan altyazı yapılsın mı?',
+  speechAsk:
+    'Konuşma modelinin ({size} MB) bir kez indirilmesi gerekir. Ses yalnızca bu bilgisayarda işlenir ve hiçbir yere gönderilmez.',
+  speechGet: 'İndir',
+  speechGetting: 'Konuşma modeli indiriliyor… %{percent}',
+  speechHearing: 'Konuşma yazıya dökülüyor… %{percent}',
+  speechNoModel: 'Konuşmadan altyazı yapmak için konuşma modelinin indirilmesi gerekir.',
+  speechGetFailed:
+    'Konuşma modeli indirilemedi. İnternet bağlantısını kontrol edip yeniden deneyin.',
+  speechFailed: 'Konuşma yazıya dökülemedi. Yeniden deneyin.',
+  speechStopped: 'Yazıya dökme durduruldu.',
 } satisfies Record<keyof typeof zh, string>

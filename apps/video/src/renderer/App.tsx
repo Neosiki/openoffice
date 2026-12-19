@@ -9,6 +9,7 @@ import { aiVisible, useAppChoice } from '@genoffice/ui'
 import type { VideoProject } from '../shared/ipc'
 import { VideoAiDock } from './ai/AiDock'
 import { ExportStatus } from './ExportStatus'
+import { SpeechStatus } from './SpeechStatus'
 import type { VideoAiHost } from './ai/video-skill'
 import { useI18n } from './i18n/locale'
 
@@ -67,6 +68,8 @@ export default function App(): ReactElement {
       ready: () => ready.current,
       read: () => window.videoApi.readVideo(),
       apply: (ops) => own(() => window.videoApi.applyVideoOps(ops)),
+      captionSpeech: (replace) => own(() => window.videoApi.captionSpeech(replace)),
+      stopCaptionSpeech: () => window.videoApi.stopCaptionSpeech(),
       undo: async (token) => (await own(() => window.videoApi.undoVideoStep(token))).undone,
     }
   }, [])
@@ -103,7 +106,10 @@ export default function App(): ReactElement {
             )}
           </div>
         )}
-        <ExportStatus frame={frame} />
+        <div className="vd-notes">
+          <SpeechStatus />
+          <ExportStatus frame={frame} />
+        </div>
       </div>
       {aiOn && <VideoAiDock host={host} projectPath={project?.path ?? null} />}
     </div>

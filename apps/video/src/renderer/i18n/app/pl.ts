@@ -14,4 +14,15 @@ export const pl = {
   exportShow: 'Pokaż w folderze',
   btnCancel: 'Anuluj',
   btnClose: 'Zamknij',
+  speechAskTitle: 'Utworzyć napisy z mowy?',
+  speechAsk:
+    'Trzeba raz pobrać model mowy ({size} MB). Dźwięk jest przetwarzany tylko na tym komputerze i nigdzie nie jest wysyłany.',
+  speechGet: 'Pobierz',
+  speechGetting: 'Pobieranie modelu mowy… {percent}%',
+  speechHearing: 'Spisywanie mowy… {percent}%',
+  speechNoModel: 'Aby utworzyć napisy z mowy, trzeba pobrać model mowy.',
+  speechGetFailed:
+    'Nie udało się pobrać modelu mowy. Sprawdź połączenie z internetem i spróbuj ponownie.',
+  speechFailed: 'Nie udało się spisać mowy. Spróbuj ponownie.',
+  speechStopped: 'Zatrzymano spisywanie mowy.',
 } satisfies Record<keyof typeof zh, string>
