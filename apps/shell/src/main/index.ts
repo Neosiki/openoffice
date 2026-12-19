@@ -507,6 +507,7 @@ import {
   setImageFileSavedHook,
   setImageFileShownHook,
   setImageOpenClipboardHook,
+  setImageOpenNewHook,
 } from '../../../image/src/main/image-main'
 import type { ImageMenuCommand } from '../../../image/src/shared/ipc'
 import type {
@@ -6586,6 +6587,7 @@ function createShellWindow(): void {
   })
   setImageFileSavedHook((_wc, path) => recordRecentFile(path))
   setImageOpenClipboardHook(openClipboardPicture)
+  setImageOpenNewHook((png) => void manager.openImageTab(null, png))
   setImageFileShownHook((wc, path) => {
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)

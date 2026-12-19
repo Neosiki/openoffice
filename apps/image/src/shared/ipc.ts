@@ -19,6 +19,7 @@ export const IMAGE_CHANNELS = {
   menuCommand: 'image:menu-command',
   copyImage: 'image:copy-image',
   openClipboard: 'image:open-clipboard',
+  openNew: 'image:open-new',
   print: 'image:print',
   confirmFlatten: 'image:confirm-flatten',
   showInFolder: 'image:show-in-folder',
@@ -52,7 +53,7 @@ export interface OpenedImage {
   sizeBytes: number
   /** the bytes are a copy kept before a crash, not what is on disk */
   restored: boolean
-  /** it came from the clipboard and has never been a file */
+  /** it came from the clipboard or was put together, and has never been a file */
   pasted?: boolean
 }
 
@@ -97,6 +98,8 @@ export interface ImageApi {
   copyImage(png: Uint8Array): Promise<boolean>
   /** The picture on the clipboard in a tab of its own; false when there is none. */
   openClipboard(): Promise<boolean>
+  /** A picture made here, in a tab of its own and without a file. */
+  openNew(png: Uint8Array): Promise<void>
   /** JPEG has no transparency: asks before see-through parts turn white */
   confirmFlatten(): Promise<boolean>
   showInFolder(): void

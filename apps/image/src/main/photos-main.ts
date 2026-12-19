@@ -106,7 +106,11 @@ async function read(tab: PhotoTab, id: unknown): Promise<PhotoBytes | null> {
   }
 }
 
-async function startSaving(tab: PhotoTab, owner: BrowserWindow | undefined): Promise<boolean> {
+async function startSaving(
+  tab: PhotoTab,
+  owner: BrowserWindow | undefined,
+  kind: unknown,
+): Promise<boolean> {
   const picked = await showOpenDialogWithMemory(
     dialog,
     owner,
@@ -118,7 +122,10 @@ async function startSaving(tab: PhotoTab, owner: BrowserWindow | undefined): Pro
     tab.filePath ? dirname(tab.filePath) : undefined,
   )
   if (picked.canceled || !picked.filePaths[0]) return false
-  const folder = freePath(picked.filePaths[0], tm('coveredFolder'))
+  const folder = freePath(
+    picked.filePaths[0],
+    tm(kind === 'converted' ? 'convertedFolder' : 'coveredFolder'),
+  )
   await mkdir(folder)
   jobOf(tab).folder = folder
   return true
@@ -140,7 +147,7 @@ async function write(tab: PhotoTab, photo: PhotoWrite): Promise<boolean> {
     )
     return true
   } catch (err) {
-    console.error('[image] a covered photo was not written', err)
+    console.error('[image] a photo was not written', err)
     return false
   }
 }
@@ -161,7 +168,9 @@ export function registerPhotosIpc(
   )
   handle(IMAGE_CHANNELS.photosPick, (tab, from) => pick(tab, ownerOf(tab.contents), from))
   handle(IMAGE_CHANNELS.photosRead, read)
-  handle(IMAGE_CHANNELS.photosStartSaving, (tab) => startSaving(tab, ownerOf(tab.contents)))
+  handle(IMAGE_CHANNELS.photosStartSaving, (tab, kind) =>
+    startSaving(tab, ownerOf(tab.contents), kind),
+  )
   handle(IMAGE_CHANNELS.photosWrite, (tab, photo) => write(tab, photo as PhotoWrite))
   ipcMain.on(IMAGE_CHANNELS.photosOpenSaved, (event) => {
     const folder = jobs.get(event.sender.id)?.folder

@@ -16,4 +16,5 @@ export const zh = {
   dlgPickSaveFolder: '选择保存位置',
   btnSaveHere: '保存到这里',
   coveredFolder: '已遮住人脸的照片',
+  convertedFolder: '转换后的照片',
 }

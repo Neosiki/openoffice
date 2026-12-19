@@ -18,4 +18,5 @@ export const vi = {
   dlgPickSaveFolder: 'Chọn nơi lưu',
   btnSaveHere: 'Lưu vào đây',
   coveredFolder: 'Ảnh đã che mặt',
+  convertedFolder: 'Ảnh đã chuyển đổi',
 } satisfies Record<keyof typeof zh, string>

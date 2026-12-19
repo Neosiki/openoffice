@@ -18,4 +18,5 @@ export const ar = {
   dlgPickSaveFolder: 'اختيار مكان الحفظ',
   btnSaveHere: 'الحفظ هنا',
   coveredFolder: 'صور بوجوه مخفية',
+  convertedFolder: 'صور محوّلة',
 } satisfies Record<keyof typeof zh, string>

@@ -10,7 +10,7 @@ import {
   toggled,
   withMark,
 } from '../src/renderer/faces/face-marks'
-import { PhotoBatch } from '../src/renderer/faces/photo-batch'
+import { FacePhotos } from '../src/renderer/faces/face-photos'
 
 const PICTURE = { width: 400, height: 300 }
 const face = (x: number, y: number, size: number, score = 0.9): Face => ({
@@ -94,12 +94,12 @@ function setUp(names: string[], source = { format: 'jpeg', animated: false, deep
       ? { ...PICTURE, source, faces: [face(40, 40, 60)], frame: { close() {} } }
       : new Uint8Array([2]),
   )
-  const batch = new PhotoBatch({ call } as never, files)
+  const batch = new FacePhotos({ call } as never, files)
   batch.add(names.map((name) => ({ id: name, name })))
   const settled = () =>
     vi.waitFor(() => {
       const states = batch.getPhotos().map((photo) => photo.state)
-      if (states.some((s) => s === 'waiting' || s === 'finding')) throw new Error('not yet')
+      if (states.some((s) => s === 'waiting' || s === 'reading')) throw new Error('not yet')
     })
   return { batch, versions, written, call, settled }
 }

@@ -16,7 +16,7 @@ const GROUPS = [
   ['adjust', 'cutout'],
   DRAW_TOOLS,
   ['mosaic', 'faces'],
-  ['info'],
+  ['many', 'info'],
 ] as const
 
 export type Tool = (typeof GROUPS)[number][number]
@@ -35,6 +35,7 @@ export const TOOL_LABEL = {
   marker: 'toolMarker',
   mosaic: 'toolMosaic',
   faces: 'toolFaces',
+  many: 'toolMany',
   info: 'toolInfo',
 } satisfies Record<Tool, StringKey>
 

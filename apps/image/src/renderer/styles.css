@@ -455,6 +455,11 @@ textarea {
   min-width: 0;
 }
 
+/* it shares a row with another; alone it would stretch downwards */
+.im-panel > .im-number {
+  flex: none;
+}
+
 .im-number input {
   height: 28px;
   width: 100%;
@@ -755,6 +760,81 @@ textarea {
 
 .im-photo small {
   font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* ---- many photos: the cards and the stitched picture ---- */
+
+.im-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  align-content: start;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  list-style: none;
+  background: var(--canvas);
+}
+
+.im-cards li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.im-cards canvas {
+  width: 100%;
+  height: 112px;
+  margin-bottom: 6px;
+  object-fit: contain;
+}
+
+.im-cards .im-photo-name {
+  align-self: stretch;
+}
+
+.im-cards small {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.im-cards .im-tool {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  background: var(--surface);
+}
+
+.im-stitched {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 0;
+  margin: 0;
+  padding: 24px;
+  box-sizing: border-box;
+  background: var(--canvas);
+}
+
+.im-stitched canvas {
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  box-shadow: var(--shadow-sm);
+}
+
+.im-stitched figcaption {
+  font-size: 12px;
   color: var(--text-secondary);
 }
 

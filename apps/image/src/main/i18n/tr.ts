@@ -18,4 +18,5 @@ export const tr = {
   dlgPickSaveFolder: 'Kaydedilecek yeri seçin',
   btnSaveHere: 'Buraya kaydet',
   coveredFolder: 'Yüzleri kapatılmış fotoğraflar',
+  convertedFolder: 'Dönüştürülen fotoğraflar',
 } satisfies Record<keyof typeof zh, string>

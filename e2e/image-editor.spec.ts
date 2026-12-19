@@ -758,3 +758,74 @@ test('writes by hand without losing a line, highlights, and numbers the steps', 
     await answerDialogs(app, { button: 1 })
   })
 })
+
+test('joins photos into a new picture, and converts a folder of them', async () => {
+  await withPictures(async ({ app, shell, dir }) => {
+    const folder = join(dir, 'trip')
+    mkdirSync(folder)
+    const wide = await drawnPicture(shell, 'image/jpeg', 1200, 800)
+    await writeFile(join(folder, '1.jpg'), asPhonePhoto(wide))
+    await writeFile(join(folder, '2.png'), await drawnPicture(shell, 'image/png', 400, 400))
+    await writeFile(join(folder, '3.jpg'), 'not a picture')
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = (async () => ({
+        canceled: false,
+        filePaths: [path],
+      })) as typeof dialog.showOpenDialog
+    }, folder)
+    const page = await open(app, shell, join(folder, '1.jpg'))
+
+    await tool(page, 'many').click()
+    await page.getByRole('button', { name: 'Change Size and Format' }).click()
+    const convert = page.getByRole('dialog', { name: 'Change Size and Format' })
+    await convert.getByRole('button', { name: 'Add Folder' }).click()
+    await expect(convert.locator('.im-cards li')).toHaveCount(3)
+    const pixels = convert.getByRole('textbox', { name: 'Longer side (pixels)' })
+    await pixels.fill('600')
+    await pixels.press('Enter')
+    await expect(convert.locator('.im-cards li').first()).toContainText('800 × 1200 → 400 × 600')
+    await convert.getByRole('button', { name: 'File format' }).click()
+    await page.getByText(/^JPEG/).last().click()
+    await shot(page, '11-convert.png')
+    await convert.getByRole('button', { name: 'Save All' }).click()
+    await expect(convert.getByText('Photos saved: 2.')).toBeVisible({ timeout: 30_000 })
+    const results = join(folder, 'Converted photos')
+    expect(readdirSync(results).sort()).toEqual(['1.jpg', '2.jpg'])
+    expect(await decoded(page, join(results, '1.jpg'))).toMatchObject({ width: 400, height: 600 })
+    expect(await decoded(page, join(results, '2.jpg'))).toMatchObject({ width: 400, height: 400 })
+    expect(await readFile(join(folder, '1.jpg'))).toEqual(asPhonePhoto(wide))
+    await convert.getByRole('button', { name: 'Close' }).click()
+
+    await page.getByRole('button', { name: 'Join Photos' }).click()
+    const joining = page.getByRole('dialog', { name: 'Join Photos' })
+    const make = joining.getByRole('button', { name: 'Join Photos' })
+    await expect(make).toBeDisabled()
+    await joining.getByRole('button', { name: 'Add Folder' }).click()
+    const names = joining.locator('.im-photo-name')
+    await expect(names).toHaveText(['1.jpg', '2.png', '3.jpg'])
+    await expect(joining.locator('.im-photo').nth(2)).toContainText('Cannot be opened')
+    // the phone photo stands upright: 800 wide, and so is the square below it
+    await expect(joining.locator('figcaption')).toHaveText('800 × 2000')
+    await joining.locator('.im-photo').nth(1).click()
+    await joining.getByRole('button', { name: 'Earlier' }).click()
+    await expect(names).toHaveText(['2.png', '1.jpg', '3.jpg'])
+    const gap = joining.getByRole('slider', { name: 'Gap' })
+    await gap.focus()
+    await gap.press('End')
+    await expect(joining.locator('figcaption')).toHaveText('800 × 2200')
+    await shot(page, '10-join.png')
+    await make.click()
+    await expect(joining).toBeHidden({ timeout: 20_000 })
+    const tabs = async () =>
+      (await shell.evaluate(() => (window as unknown as ShellApis).aiOfficeTabs.list())).filter(
+        (tab) => tab.kind === 'image',
+      )
+    await expect.poll(async () => (await tabs()).length).toBe(2)
+    // its page comes up a moment after its tab
+    const made = () => app.windows().filter((w) => w.url().includes('://image/'))
+    await expect
+      .poll(async () => Promise.all(made().map((w) => size(w).allTextContents())))
+      .toContainEqual(['800 × 2200'])
+    await answerDialogs(app, { button: 1 })
+  })
+})

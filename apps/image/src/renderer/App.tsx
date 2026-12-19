@@ -43,7 +43,7 @@ import { firstMarkerStyle, firstStyle, styleOf, withStyle, type NoteStyle } from
 import { MARKER_OPACITY, strokeCommand, type Stroke } from './draw/stroke'
 import { EngineCallError, EngineClient } from './engine/client'
 import { ImageDocument, loadedImage, LoadError } from './engine/image-document'
-import type { SaveChoice } from './engine/protocol'
+import { PLAIN_SAVE, type SaveChoice } from './engine/protocol'
 import {
   coverEdit,
   marksOf,
@@ -56,6 +56,8 @@ import { FaceBatch } from './faces/FaceBatch'
 import { CoverChoice, FaceSummary } from './faces/FaceControls'
 import { failureKey } from './failures'
 import { useI18n, type StringKey } from './i18n/locale'
+import { ConvertPhotos } from './photos/ConvertPhotos'
+import { StitchPhotos } from './photos/StitchPhotos'
 import { useNotes } from './use-notes'
 import { useViewport } from './use-viewport'
 
@@ -65,8 +67,12 @@ const TOAST_MS = 4_000
 const PRINT_SIDE = 7000
 const PRINT_QUALITY = 0.95
 
-/** As good as the engine makes it, with everything the file carried. */
-const PLAIN_SAVE = { quality: 92, maxBytes: null, keepMetadata: true }
+const MANY_PHOTOS = [
+  ['faces', 'batchTitle'],
+  ['stitch', 'stitchTitle'],
+  ['convert', 'convertTitle'],
+] as const satisfies readonly (readonly [string, StringKey])[]
+type ManyPhotos = (typeof MANY_PHOTOS)[number][0]
 
 const DRAW_HINT = {
   text: 'textHint',
@@ -113,7 +119,7 @@ export default function App(): ReactElement {
   /** the faces while their tool is in hand; null while they are looked for */
   const [faces, setFaces] = useState<FaceMark[] | null>(null)
   const [cover, setCover] = useState<Cover>({ kind: 'mosaic' })
-  const [manyPhotos, setManyPhotos] = useState(false)
+  const [manyPhotos, setManyPhotos] = useState<ManyPhotos | null>(null)
   const pendingFaces = useRef<{ marks: FaceMark[]; cover: Cover } | null>(null)
   pendingFaces.current = tool === 'faces' && faces ? { marks: faces, cover } : null
   /** counts thrown-away trials, so that their panel starts over */
@@ -602,10 +608,24 @@ export default function App(): ReactElement {
       </PanelActions>
       <div className="im-batch-entry">
         <p className="im-hint">{t('facesLocal')}</p>
-        <button type="button" className="im-btn" onClick={() => setManyPhotos(true)}>
+        <button type="button" className="im-btn" onClick={() => setManyPhotos('faces')}>
           {t('batchOpen')}
         </button>
       </div>
+    </>
+  ) : tool === 'many' ? (
+    <>
+      <p className="im-hint">{t('manyHint')}</p>
+      {MANY_PHOTOS.map(([which, title]) => (
+        <button
+          key={which}
+          type="button"
+          className="im-btn large"
+          onClick={() => setManyPhotos(which)}
+        >
+          {t(title)}
+        </button>
+      ))}
     </>
   ) : tool === 'info' ? (
     <InfoPanel view={view} />
@@ -718,9 +738,11 @@ export default function App(): ReactElement {
           onMessage={(text) => setToast({ text })}
         />
       )}
-      {manyPhotos && (
-        <FaceBatch cover={cover} onCover={setCover} onClose={() => setManyPhotos(false)} />
+      {manyPhotos === 'faces' && (
+        <FaceBatch cover={cover} onCover={setCover} onClose={() => setManyPhotos(null)} />
       )}
+      {manyPhotos === 'stitch' && <StitchPhotos onClose={() => setManyPhotos(null)} />}
+      {manyPhotos === 'convert' && <ConvertPhotos onClose={() => setManyPhotos(null)} />}
       {toast && (
         <div className="im-toast" role="status">
           {toast.text}

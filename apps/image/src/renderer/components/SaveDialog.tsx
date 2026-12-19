@@ -6,13 +6,10 @@ import { fileSizeText } from '../file-size'
 import { failureKey } from '../failures'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { PanelActions, Slider } from './controls'
+import { DetailsField, LimitField } from './SaveFields'
 
 /** Waits for a pause in typing or dragging before a file is made to show its size. */
 const PAUSE_MS = 200
-/** Where files are handed in, a kilobyte may be 1000 bytes or 1024: the smaller one passes both. */
-const UNIT_BYTES = { KB: 1000, MB: 1000 * 1000 }
-type Unit = keyof typeof UNIT_BYTES
-
 type Result = { of: string; file: ImageFile } | { of: string; failure: StringKey }
 
 /** What `choice` comes to. While one file is being made only the latest wish waits behind it. */
@@ -60,18 +57,13 @@ export function SaveDialog({
   const { lang, t } = useI18n()
   const [format, setFormat] = useState(initial.format)
   const [quality, setQuality] = useState(initial.quality)
-  const [fit, setFit] = useState(initial.maxBytes !== null)
-  const [limit, setLimit] = useState(String((initial.maxBytes ?? 500_000) / UNIT_BYTES.KB))
-  const [unit, setUnit] = useState<Unit>('KB')
+  const [maxBytes, setMaxBytes] = useState(initial.maxBytes)
   const [keepMetadata, setKeepMetadata] = useState(initial.keepMetadata)
   const modal = useModalKeys(() => onAnswer(null), { restoreFocus: true })
 
-  const maxBytes = Math.floor(Number(limit.replace(',', '.')) * UNIT_BYTES[unit])
-  const choice: SaveChoice | null =
-    fit && !(maxBytes > 0)
-      ? null
-      : { format, quality, maxBytes: fit ? maxBytes : null, keepMetadata }
-  const result = useResult(choice, make)
+  const choice: SaveChoice = { format, quality, maxBytes, keepMetadata }
+  const typing = maxBytes === 0
+  const result = useResult(typing ? null : choice, make)
   const file = result && 'file' in result ? result.file : null
 
   return (
@@ -98,49 +90,11 @@ export function SaveDialog({
             onPick={setFormat}
           />
         </div>
-        {format === 'jpeg' && !fit && (
+        {format === 'jpeg' && maxBytes === null && (
           <Slider label={t('quality')} value={quality} min={10} max={100} onChange={setQuality} />
         )}
-        <div className="im-fit">
-          <label className="im-check">
-            <input type="checkbox" checked={fit} onChange={(e) => setFit(e.target.checked)} />
-            <span>
-              {t('fitSize')}
-              <small>{t(format === 'jpeg' ? 'fitHint' : 'fitHintLossless')}</small>
-            </span>
-          </label>
-          {fit && (
-            <div className="im-limit">
-              <input
-                type="text"
-                inputMode="decimal"
-                aria-label={t('fitLimit')}
-                value={limit}
-                onChange={(e) => setLimit(e.target.value.replace(/[^\d.,]/g, ''))}
-              />
-              <Dropdown<Unit>
-                value={unit}
-                ariaLabel={t('fitLimit')}
-                options={[
-                  { value: 'KB', label: 'KB' },
-                  { value: 'MB', label: 'MB' },
-                ]}
-                onPick={setUnit}
-              />
-            </div>
-          )}
-        </div>
-        <label className="im-check">
-          <input
-            type="checkbox"
-            checked={!keepMetadata}
-            onChange={(e) => setKeepMetadata(!e.target.checked)}
-          />
-          <span>
-            {t('dropMetadata')}
-            <small>{t('dropMetadataHint')}</small>
-          </span>
-        </label>
+        <LimitField initial={initial.maxBytes} lossy={format === 'jpeg'} onChange={setMaxBytes} />
+        <DetailsField keep={keepMetadata} onChange={setKeepMetadata} />
         <dl className="im-facts" aria-live="polite">
           <div>
             <dt>{t('infoFileSize')}</dt>
@@ -149,9 +103,9 @@ export function SaveDialog({
                 ? fileSizeText(file.bytes.length, lang)
                 : result && 'failure' in result
                   ? t(result.failure)
-                  : choice
-                    ? t('sizeMeasuring')
-                    : ''}
+                  : typing
+                    ? ''
+                    : t('sizeMeasuring')}
             </dd>
           </div>
           <div>
@@ -166,7 +120,7 @@ export function SaveDialog({
           <button
             type="button"
             className="im-btn large primary"
-            disabled={!choice || (result !== null && 'failure' in result)}
+            disabled={typing || (result !== null && 'failure' in result)}
             onClick={() => onAnswer(choice)}
           >
             {t('save')}

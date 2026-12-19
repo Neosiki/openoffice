@@ -331,6 +331,10 @@ export function registerImageIpc(): void {
     return true
   })
   handle(IMAGE_CHANNELS.openClipboard, () => openClipboardHook?.() ?? false)
+  handle(IMAGE_CHANNELS.openNew, (_view, png) => {
+    if (!(png instanceof Uint8Array) || sniffFormat(png) !== 'png') throw new Error('not a PNG')
+    openNewHook?.(png)
+  })
   handle(IMAGE_CHANNELS.confirmFlatten, async (view) => {
     const answer = await ask(view.contents, {
       type: 'question',
@@ -495,10 +499,16 @@ type FileHook = (contents: WebContents, filePath: string) => void
 let fileSavedHook: FileHook | null = null
 let fileShownHook: FileHook | null = null
 let openClipboardHook: (() => boolean) | null = null
+let openNewHook: ((png: Uint8Array) => void) | null = null
 
 /** Opens the picture on the clipboard in a new tab; false when there is none. */
 export function setImageOpenClipboardHook(hook: () => boolean): void {
   openClipboardHook = hook
+}
+
+/** Opens a picture without a file in a new tab. */
+export function setImageOpenNewHook(hook: (png: Uint8Array) => void): void {
+  openNewHook = hook
 }
 
 export function setImageFileSavedHook(hook: FileHook): void {

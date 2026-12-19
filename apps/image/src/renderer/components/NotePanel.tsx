@@ -17,7 +17,7 @@ const NOTE_COLORS = [
   '#ffffff',
 ]
 
-function Swatches({
+export function Swatches({
   label,
   value,
   noneLabel,
