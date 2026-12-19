@@ -228,7 +228,7 @@ const whiteboardIsDirty = vi.fn(() => false)
 const requestWhiteboardClose = vi.fn(() => Promise.resolve(true))
 const whiteboardTabIdentity = vi.fn((_id: number): Record<string, unknown> | null => null)
 
-vi.mock('../src/main/video/video-main', () => ({ createVideoView: () => makeFakeView() }))
+vi.mock('../../video/src/main/video-main', () => ({ createVideoView: () => makeFakeView() }))
 vi.mock('../../whiteboard/src/main/whiteboard-main', () => ({
   createWhiteboardView: (...args: unknown[]) => createWhiteboardView(...(args as [])),
   whiteboardIsDirty: (...args: unknown[]) => whiteboardIsDirty(...(args as [])),

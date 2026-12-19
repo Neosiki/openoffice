@@ -458,12 +458,16 @@ import {
 } from '../../../diagram/src/main/diagram-main'
 import { openDiagramChecked } from './diagram-open-gate'
 import {
-  exportVideoFast,
+  configureVideoRuntime,
+  exportVideo,
+  requestVideoExport,
+  setVideoProjectHook,
   stopVideoEditor,
   videoKitDir,
   videoProjectOf,
   videoRefusedRequests,
-} from './video/video-main'
+} from '../../../video/src/main/video-main'
+import { tv } from '../../../video/src/main/i18n-main'
 import {
   diagramApplyOps,
   diagramReadPage,
@@ -978,6 +982,8 @@ const EPUB_OUT = app.isPackaged
 const DIAGRAM_OUT = app.isPackaged
   ? join(process.resourcesPath, 'modules', 'diagram')
   : join(APPS_ROOT, 'diagram', 'out')
+// the video prototype runs from the repository only (video-main.ts videoKitDir)
+const VIDEO_OUT = join(APPS_ROOT, 'video', 'out')
 const WHITEBOARD_OUT = app.isPackaged
   ? join(process.resourcesPath, 'modules', 'whiteboard')
   : join(APPS_ROOT, 'whiteboard', 'out')
@@ -1152,6 +1158,11 @@ configureDiagramRuntime({
   packaged: app.isPackaged,
   newDocumentDir: (id) => newDocumentFolderFor(id),
   writeNewDocument: (id, fileName, bytes) => writeProjectNewDocument(id, fileName, bytes),
+})
+configureVideoRuntime({
+  preloadPath: join(VIDEO_OUT, 'preload', 'index.js'),
+  rendererDir: join(VIDEO_OUT, 'renderer'),
+  theme: () => currentTheme(),
 })
 configureWhiteboardRuntime({
   preloadPath: join(WHITEBOARD_OUT, 'preload', 'index.js'),
@@ -6158,7 +6169,7 @@ function createShellWindow(): void {
       kind === 'help'
         ? tm('menuUserGuide')
         : kind === 'video'
-          ? VIDEO_PREVIEW_NAME
+          ? tv('untitled')
           : kind === 'docs'
             ? tm('untitledDoc')
             : kind === 'slides'
@@ -6456,6 +6467,7 @@ function createShellWindow(): void {
     manager.setTabTitleFor(wc.id, title)
     detachedSetTitleFor(wc.id, title)
   })
+  setVideoProjectHook((wc, project) => manager.setTabTitleFor(wc.id, project.name))
   setWhiteboardFileSavedHook((wc, path) => {
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
@@ -10183,16 +10195,14 @@ function buildDiagramMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
-// ---- video prototype (off unless IEUM_VIDEO_KIT is set; its labels are not translated yet) ----
-
-const VIDEO_PREVIEW_NAME = 'Video'
+// ---- video prototype (off unless IEUM_VIDEO_KIT is set) ----
 
 /** the "+" menu's entries for the prototype, or none when it is off */
 function videoPreviewMenuItems(): MenuItemConstructorOptions[] {
   if (!videoKitDir()) return []
   return [
-    { label: 'Video (prototype)', click: () => void tabManager?.openVideoTab() },
-    { label: 'Open video project… (prototype)', click: () => void openVideoProject() },
+    { label: tv('untitled'), click: () => void tabManager?.openVideoTab() },
+    { label: tv('menuOpenProject'), click: () => void openVideoProject() },
     { type: 'separator' },
   ]
 }
@@ -10203,33 +10213,9 @@ async function openVideoProject(): Promise<void> {
   if (!picked.canceled && picked.filePaths[0]) tabManager?.openVideoTab(picked.filePaths[0])
 }
 
-async function exportActiveVideo(): Promise<void> {
+function exportActiveVideo(): void {
   const tab = tabManager?.activeVideoTab()
-  if (!tab || !shellWindow) return
-  const win = shellWindow
-  try {
-    const project = await videoProjectOf(tab.webContents)
-    if (!project) return
-    const picked = await dialog.showSaveDialog(win, {
-      defaultPath: `${project.name}.mp4`,
-      filters: [{ name: 'MP4', extensions: ['mp4'] }],
-    })
-    if (picked.canceled || !picked.filePath) return
-    const made = await exportVideoFast(project.path, picked.filePath, (done) =>
-      win.isDestroyed() ? undefined : win.setProgressBar(done),
-    )
-    shell.showItemInFolder(made.out)
-  } catch (error) {
-    const needsMore = (error as { code?: string }).code === 'needs-full-render'
-    void dialog.showMessageBox(win, {
-      type: needsMore ? 'info' : 'error',
-      message: needsMore
-        ? 'This film has effects or motion. Use Export in the editor.'
-        : (error as Error).message,
-    })
-  } finally {
-    if (!win.isDestroyed()) win.setProgressBar(-1)
-  }
+  if (tab) requestVideoExport(tab.webContents)
 }
 
 function buildVideoMenu(): void {
@@ -10241,7 +10227,7 @@ function buildVideoMenu(): void {
       label: tm('menuFile'),
       submenu: [
         ...videoPreviewMenuItems(),
-        { label: 'Fast export to MP4…', click: () => void exportActiveVideo() },
+        { label: tv('menuExport'), click: () => exportActiveVideo() },
         { type: 'separator' },
         {
           label: tm('backToHome'),
@@ -10273,7 +10259,7 @@ if (videoKitDir()) {
       const tab = tabManager?.activeVideoTab()
       return tab ? videoProjectOf(tab.webContents) : null
     },
-    export: exportVideoFast,
+    export: exportVideo,
     refused: videoRefusedRequests,
   }
 }

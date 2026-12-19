@@ -49,7 +49,8 @@ openoffice/
 │   │   ├── print-upgrade.md       ← 인쇄 기능 고도화 계획(구현됨, 사람 확인 남음)
 │   │   ├── project-folder.md      ← 프로젝트 폴더(AI 맥락을 폴더 단위로) 계획(확정)
 │   │   ├── skills-v2.md           ← 스킬 고도화(만들기·고치기·나누기·스킬 모음) 계획(방향 확정)
-│   │   └── update-details.md      ← 업데이트 상세 내역 표시 계획(확정)
+│   │   ├── update-details.md      ← 업데이트 상세 내역 표시 계획(확정)
+│   │   └── video-editor.md        ← 영상 편집기 계획(시제품 확인 끝, 들일지 주인 결정 대기)
 │   └── tracking/
 │       ├── status.md              ← 된 것과 남은 것
 │       ├── findings.md            ← 풀리지 않은 문제
@@ -70,6 +71,7 @@ openoffice/
 │   ├── epub/AGENTS.md             ← 전자책(EPUB) 편집기: 읽기, 책 화면에서 고치기, 책 번역
 │   ├── diagram/AGENTS.md          ← 다이어그램 편집기(draw.io 본체를 PC 안에서만 띄움)
 │   ├── whiteboard/AGENTS.md       ← 화이트보드 편집기(`.whiteboard`, Excalidraw 가져오기, PDF 배경)
+│   ├── video/AGENTS.md            ← 영상 편집기 시제품(개발 실행에서만 켜짐, 배포판에 없음)
 │   └── mobile/AGENTS.md           ← 모바일 앱(Android·iOS, Tauri 2 Mobile, 한글·마크다운·AI 도우미)
 ├── packages/
 │   ├── mobile-bridge/AGENTS.md    ← 모바일 어댑터(Tauri 전송, 세션 상태, 보기/편집 게이트, HWP·마크다운·AI 브리지)
