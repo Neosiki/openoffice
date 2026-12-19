@@ -19,6 +19,9 @@ import { CoverChoice, FaceSummary } from './FaceControls'
 import { toggled, withMark, type Cover, type FaceMark } from './face-marks'
 import { PhotoBatch, type Photo, type SaveOutcome } from './photo-batch'
 
+/** the same list every time, or the stage would paint again for nothing */
+const NO_STROKES: readonly never[] = []
+
 const STILL = { layers: [], history: [], position: 0, head: 0 }
 
 export function FaceBatch({
@@ -379,6 +382,7 @@ function PhotoStage({
         }
         waiting={false}
         live={null}
+        strokes={NO_STROKES}
         selected={null}
         newNote={() => {
           throw new Error('no notes here')
@@ -388,6 +392,7 @@ function PhotoStage({
         onWheelZoom={zoomBy}
         onCropFrame={() => {}}
         onRegion={(region) => onMarks(withMark(marks, region, view.info))}
+        onStroke={() => {}}
         onSelect={() => {}}
         onLive={() => {}}
         onKeep={() => {}}

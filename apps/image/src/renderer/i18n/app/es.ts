@@ -25,6 +25,12 @@ export const es = {
   toolText: 'Texto',
   toolArrow: 'Flecha',
   toolBox: 'Rectángulo',
+  toolNumber: 'Número',
+  toolPen: 'Lápiz',
+  toolMarker: 'Resaltador',
+  numberHint: 'Cada clic coloca el número siguiente. Haz clic en un número para cambiarlo.',
+  strokeHint:
+    'Arrastra sobre la imagen para dibujar. Mantén Mayús para una línea recta. Las líneas pasan a ser parte de la foto; Deshacer las quita.',
   toolMosaic: 'Pixelar',
   toolInfo: 'Información',
   previousPicture: 'Imagen anterior',

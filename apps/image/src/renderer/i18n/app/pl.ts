@@ -24,6 +24,12 @@ export const pl = {
   toolText: 'Tekst',
   toolArrow: 'Strzałka',
   toolBox: 'Prostokąt',
+  toolNumber: 'Numer',
+  toolPen: 'Pióro',
+  toolMarker: 'Zakreślacz',
+  numberHint: 'Każde kliknięcie dodaje następny numer. Kliknij numer, aby go zmienić.',
+  strokeHint:
+    'Przeciągnij po obrazie, aby rysować. Przytrzymaj Shift, aby uzyskać prostą linię. Linie stają się częścią zdjęcia; usuwa je Cofnij.',
   toolMosaic: 'Mozaika',
   toolInfo: 'Informacje',
   previousPicture: 'Poprzedni obraz',

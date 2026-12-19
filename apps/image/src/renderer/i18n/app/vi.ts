@@ -24,6 +24,12 @@ export const vi = {
   toolText: 'Văn bản',
   toolArrow: 'Mũi tên',
   toolBox: 'Hình chữ nhật',
+  toolNumber: 'Số thứ tự',
+  toolPen: 'Bút',
+  toolMarker: 'Bút dạ quang',
+  numberHint: 'Mỗi lần nhấp sẽ đặt số tiếp theo. Nhấp vào số để thay đổi.',
+  strokeHint:
+    'Kéo trên hình ảnh để vẽ. Giữ Shift để vẽ đường thẳng. Nét vẽ trở thành một phần của ảnh; dùng Hoàn tác để bỏ.',
   toolMosaic: 'Làm mờ ô vuông',
   toolInfo: 'Thông tin',
   previousPicture: 'Hình trước',

@@ -25,6 +25,12 @@ export const nl = {
   toolText: 'Tekst',
   toolArrow: 'Pijl',
   toolBox: 'Rechthoek',
+  toolNumber: 'Nummer',
+  toolPen: 'Pen',
+  toolMarker: 'Markeerstift',
+  numberHint: 'Elke klik plaatst het volgende nummer. Klik op een nummer om het te wijzigen.',
+  strokeHint:
+    'Sleep over de afbeelding om te tekenen. Houd Shift ingedrukt voor een rechte lijn. Lijnen worden deel van de foto; Ongedaan maken verwijdert ze.',
   toolMosaic: 'Mozaïek',
   toolInfo: 'Info',
   previousPicture: 'Vorige afbeelding',

@@ -25,6 +25,12 @@ export const it = {
   toolText: 'Testo',
   toolArrow: 'Freccia',
   toolBox: 'Rettangolo',
+  toolNumber: 'Numero',
+  toolPen: 'Penna',
+  toolMarker: 'Evidenziatore',
+  numberHint: 'Ogni clic aggiunge il numero successivo. Fai clic su un numero per cambiarlo.',
+  strokeHint:
+    'Trascina sull’immagine per disegnare. Tieni premuto Maiusc per una linea dritta. Le linee diventano parte della foto; Annulla le toglie.',
   toolMosaic: 'Mosaico',
   toolInfo: 'Informazioni',
   previousPicture: 'Immagine precedente',

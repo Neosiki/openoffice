@@ -20,7 +20,7 @@ import type { ImageAiHost } from './ai/host'
 import { PanelActions } from './components/controls'
 import { NotePanel } from './components/NotePanel'
 import { PrintDialog } from './components/PrintDialog'
-import { Ribbon, TOOL_LABEL, type Tool } from './components/Ribbon'
+import { isDrawTool, Ribbon, TOOL_LABEL, type DrawTool, type Tool } from './components/Ribbon'
 import { SaveDialog } from './components/SaveDialog'
 import { Stage, type StageMode } from './components/Stage'
 import { StatusBar } from './components/StatusBar'
@@ -36,10 +36,11 @@ import {
   type EditActions,
   type RatioChoice,
 } from './components/ToolPanel'
-import { noteOfLayer, type Box, type Note, type Point } from './draw/annotation'
+import { nextNumber, noteOfLayer, type Box, type Note, type Point } from './draw/annotation'
 import { fitRatio, wholePixels } from './draw/crop'
 import { packed } from './draw/pack'
-import { firstStyle, styleOf, withStyle, type NoteStyle } from './draw/note-style'
+import { firstMarkerStyle, firstStyle, styleOf, withStyle, type NoteStyle } from './draw/note-style'
+import { MARKER_OPACITY, strokeCommand, type Stroke } from './draw/stroke'
 import { EngineCallError, EngineClient } from './engine/client'
 import { ImageDocument, loadedImage, LoadError } from './engine/image-document'
 import type { SaveChoice } from './engine/protocol'
@@ -66,6 +67,15 @@ const PRINT_QUALITY = 0.95
 
 /** As good as the engine makes it, with everything the file carried. */
 const PLAIN_SAVE = { quality: 92, maxBytes: null, keepMetadata: true }
+
+const DRAW_HINT = {
+  text: 'textHint',
+  arrow: 'lineHint',
+  box: 'lineHint',
+  number: 'numberHint',
+  pen: 'strokeHint',
+  marker: 'strokeHint',
+} as const satisfies Record<DrawTool, StringKey>
 
 /** Runs whichever `run` the last render made: listeners set up once stay current. */
 function useLatest<A extends unknown[], R>(run: (...args: A) => R): (...args: A) => R {
@@ -94,7 +104,11 @@ export default function App(): ReactElement {
   const [tool, setTool] = useState<Tool | null>(null)
   const [crop, setCrop] = useState<Box>({ x: 0, y: 0, width: 1, height: 1 })
   const [ratio, setRatio] = useState<RatioChoice>('free')
-  const [style, setStyle] = useState<NoteStyle | null>(null)
+  const [inkStyle, setInkStyle] = useState<NoteStyle | null>(null)
+  const [markerStyle, setMarkerStyle] = useState<NoteStyle | null>(null)
+  /** shown by the stage until the picture has them */
+  const [strokes, setStrokes] = useState<readonly Stroke[]>([])
+  const strokesDone = useRef(Promise.resolve())
   const [blockSize, setBlockSize] = useState(16)
   /** the faces while their tool is in hand; null while they are looked for */
   const [faces, setFaces] = useState<FaceMark[] | null>(null)
@@ -144,7 +158,8 @@ export default function App(): ReactElement {
     lastSave.current = null
     setTool(null)
     setZoom(null)
-    setStyle(firstStyle(info))
+    setInkStyle(firstStyle(info))
+    setMarkerStyle(firstMarkerStyle(info))
     setBlockSize(Math.max(8, Math.round(Math.max(info.width, info.height) / 60)))
     notes.select(null)
     setNeighbors(await window.imageApi.neighbors())
@@ -185,6 +200,14 @@ export default function App(): ReactElement {
     await change(() => doc.apply(commands[0].op, commands)).catch(fail)
   }
 
+  /** The next line may start before this one is in the picture: handwriting does not wait. */
+  const addStroke = (stroke: Stroke): void => {
+    setStrokes((now) => [...now, stroke])
+    strokesDone.current = change(() => doc.apply('stroke', [strokeCommand(stroke)]))
+      .catch(fail)
+      .then(() => setStrokes((now) => now.filter((s) => s !== stroke)))
+  }
+
   const coverFaces = async (): Promise<void> => {
     const pending = pendingFaces.current
     putFacesAway()
@@ -202,6 +225,7 @@ export default function App(): ReactElement {
 
   /** What was tried out is kept when the user goes on to something else: it is what the window shows. */
   const settleEdits = async (): Promise<void> => {
+    await strokesDone.current
     if (pendingFaces.current?.marks.some((mark) => mark.covered)) await coverFaces()
     if (trial.current.length > 0) await apply(...trial.current)
     if (notes.live) await notes.keep(notes.live)
@@ -466,21 +490,25 @@ export default function App(): ReactElement {
       </div>
     )
   }
-  if (!view || !style) return <div className="im-empty">{t('loading')}</div>
+  if (!view || !inkStyle || !markerStyle) return <div className="im-empty">{t('loading')}</div>
 
   const { info } = view
   const ready = !view.busy && !saving
   const editable = view.moving === null
   const noteLayer = info.layers.find((layer) => layer.id === notes.selected)
   const note = notes.live?.note ?? (noteLayer ? noteOfLayer(noteLayer) : null)
-  const noteKind: Note['kind'] | null =
-    note?.kind ?? (tool === 'text' || tool === 'arrow' || tool === 'box' ? tool : null)
+  const noteKind: DrawTool | null = note?.kind ?? (isDrawTool(tool) ? tool : null)
+  const [style, setStyle] =
+    noteKind === 'marker' ? [markerStyle, setMarkerStyle] : [inkStyle, setInkStyle]
 
   const restyle = (next: NoteStyle, done: boolean): void => {
     setStyle(next)
-    if (!note) return
+    if (note) changeNote(withStyle(note, next), done)
+  }
+
+  const changeNote = (changed: Note, done: boolean): void => {
     const live = {
-      note: withStyle(note, next),
+      note: changed,
       layer: notes.live ? notes.live.layer : noteLayer!.id,
       typing: notes.live?.typing ?? false,
     }
@@ -493,11 +521,13 @@ export default function App(): ReactElement {
     setNotice(null)
   }
 
-  const newNote = (kind: 'text' | 'arrow' | 'box', at: Point): Note => {
+  const newNote = (kind: Note['kind'], at: Point): Note => {
     const blank: Note =
       kind === 'text'
         ? { kind, at, text: '', size: 0, color: '', bold: false, plate: null }
-        : { kind, from: at, to: at, color: '', width: 0 }
+        : kind === 'number'
+          ? { kind, at, value: nextNumber(info.layers), size: 0, color: '' }
+          : { kind, from: at, to: at, color: '', width: 0 }
     return withStyle(blank, style)
   }
 
@@ -511,17 +541,29 @@ export default function App(): ReactElement {
             cover,
             onToggle: (id) => setFaces(toggled(faces, id)),
           }
-        : tool === 'mosaic' || tool === 'text' || tool === 'arrow' || tool === 'box'
-          ? { kind: tool }
-          : { kind: 'look' }
+        : tool === 'pen' || tool === 'marker'
+          ? {
+              kind: 'stroke',
+              color: style.color,
+              width: style.width,
+              opacity: tool === 'marker' ? MARKER_OPACITY : 1,
+            }
+          : tool === 'mosaic' || isDrawTool(tool)
+            ? { kind: tool }
+            : { kind: 'look' }
 
   const trialKey = `${info.head}:${trialRound}`
   const panel = noteKind ? (
     <NotePanel
       kind={noteKind}
-      hint={t(note ? 'noteHint' : noteKind === 'text' ? 'textHint' : 'lineHint')}
+      hint={t(note ? 'noteHint' : DRAW_HINT[noteKind])}
       style={note ? styleOf(note, style) : style}
       longestSide={Math.max(info.width, info.height)}
+      number={
+        note?.kind === 'number'
+          ? { value: note.value, onChange: (value) => changeNote({ ...note, value }, true) }
+          : undefined
+      }
       onChange={(next) => restyle(next, false)}
       onDone={(next) => restyle(next, true)}
       onDelete={noteLayer && (() => void notes.remove(noteLayer.id).catch(fail))}
@@ -619,8 +661,9 @@ export default function App(): ReactElement {
             viewport={viewport}
             size={stageSize}
             mode={stageMode}
-            waiting={view.busy || saving}
+            waiting={saving || (view.busy && stageMode.kind !== 'stroke')}
             live={notes.live}
+            strokes={strokes}
             selected={notes.selected}
             newNote={newNote}
             onSize={setStageSize}
@@ -632,6 +675,7 @@ export default function App(): ReactElement {
                 ? setFaces(withMark(faces, region, info))
                 : void apply({ op: 'mosaic', blockSize, region })
             }
+            onStroke={addStroke}
             onSelect={notes.select}
             onLive={notes.show}
             onKeep={(live) => void notes.keep(live).catch(fail)}

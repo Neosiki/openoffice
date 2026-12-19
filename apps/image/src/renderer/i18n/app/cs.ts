@@ -25,6 +25,12 @@ export const cs = {
   toolText: 'Text',
   toolArrow: 'Šipka',
   toolBox: 'Obdélník',
+  toolNumber: 'Číslo',
+  toolPen: 'Pero',
+  toolMarker: 'Zvýrazňovač',
+  numberHint: 'Každé kliknutí přidá další číslo. Kliknutím na číslo ho změníte.',
+  strokeHint:
+    'Kreslete tažením po obrázku. S klávesou Shift je čára rovná. Čáry se stanou součástí fotky; odstraní je Zpět.',
   toolMosaic: 'Mozaika',
   toolInfo: 'Informace',
   previousPicture: 'Předchozí obrázek',

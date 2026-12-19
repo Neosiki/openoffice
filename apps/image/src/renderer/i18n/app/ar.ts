@@ -24,6 +24,12 @@ export const ar = {
   toolText: 'نص',
   toolArrow: 'سهم',
   toolBox: 'مستطيل',
+  toolNumber: 'رقم',
+  toolPen: 'قلم',
+  toolMarker: 'قلم تمييز',
+  numberHint: 'كل نقرة تضع الرقم التالي. انقر رقمًا لتغييره.',
+  strokeHint:
+    'اسحب فوق الصورة للرسم. اضغط Shift باستمرار لرسم خط مستقيم. تصبح الخطوط جزءًا من الصورة، ويزيلها التراجع.',
   toolMosaic: 'فسيفساء',
   toolInfo: 'معلومات',
   previousPicture: 'الصورة السابقة',

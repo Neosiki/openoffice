@@ -4,7 +4,7 @@ use crate::bitmap::{Bitmap, Rect, make_mut};
 use crate::cutout::remove_background;
 use crate::document::{Document, Layer, draw};
 use crate::error::{ErrorCode, ImageError, Result};
-use crate::{filters, geometry};
+use crate::{filters, geometry, stroke};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -143,6 +143,16 @@ pub enum Command {
         y: i64,
         layer: Option<u32>,
     },
+    /// Draws a line through `points` into the photo (or `layer`) for good, with round ends.
+    /// `color` is written like `#ff0000`. Below an `opacity` of 1 it works as a highlighter.
+    Stroke {
+        points: Vec<[f64; 2]>,
+        width: f64,
+        color: String,
+        #[serde(default = "full")]
+        opacity: f64,
+        layer: Option<u32>,
+    },
     DeleteLayer {
         layer: u32,
     },
@@ -197,6 +207,21 @@ impl Context<'_> {
         }
     }
 
+    /// The points of a stroke, counted from the corner of `layer`.
+    fn path(&self, points: &[[f64; 2]], layer: &Layer) -> Result<Vec<[f64; 2]>> {
+        if points.is_empty() {
+            return Err(ImageError::new(
+                ErrorCode::InvalidCommand,
+                "a stroke needs at least one point",
+            ));
+        }
+        let (x, y) = (layer.x as f64, layer.y as f64);
+        Ok(points
+            .iter()
+            .map(|p| [p[0] * self.scale - x, p[1] * self.scale - y])
+            .collect())
+    }
+
     fn resource(&self, id: u32) -> Result<Arc<Bitmap>> {
         let whole = self.resources.get(&id).ok_or_else(|| {
             ImageError::new(
@@ -219,6 +244,19 @@ fn range(name: &str, value: f64, low: f64, high: f64) -> Result<f64> {
         ErrorCode::OutOfRange,
         format!("{name} is {value}; it goes from {low} to {high}"),
     ))
+}
+
+fn rgb(text: &str) -> Result<[u8; 3]> {
+    text.strip_prefix('#')
+        .filter(|hex| hex.len() == 6 && hex.is_ascii())
+        .and_then(|hex| u32::from_str_radix(hex, 16).ok())
+        .map(|v| [(v >> 16) as u8, (v >> 8) as u8, v as u8])
+        .ok_or_else(|| {
+            ImageError::new(
+                ErrorCode::InvalidCommand,
+                format!("color is {text}; it is written like #ff0000"),
+            )
+        })
 }
 
 /// What JPEG can store on one side.
@@ -417,6 +455,22 @@ impl Command {
                 let layer = &mut doc.layers[at];
                 let (x, y) = (ctx.at(*x) - layer.x, ctx.at(*y) - layer.y);
                 draw(make_mut(&mut layer.bitmap)?, &bitmap, x, y, 1.0);
+                Ok(())
+            }
+            Self::Stroke {
+                points,
+                width,
+                color,
+                opacity,
+                layer,
+            } => {
+                let color = rgb(color)?;
+                let width = range("width", *width, 0.1, MAX_SIDE as f64)? * ctx.scale;
+                let opacity = range("opacity", *opacity, 0.0, 1.0)?;
+                let at = target(doc, *layer)?;
+                let layer = &mut doc.layers[at];
+                let path = ctx.path(points, layer)?;
+                stroke::paint(make_mut(&mut layer.bitmap)?, &path, width, color, opacity);
                 Ok(())
             }
             Self::DeleteLayer { layer } => {

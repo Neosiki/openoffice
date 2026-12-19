@@ -25,6 +25,12 @@ export const fr = {
   toolText: 'Texte',
   toolArrow: 'Flèche',
   toolBox: 'Rectangle',
+  toolNumber: 'Numéro',
+  toolPen: 'Stylo',
+  toolMarker: 'Surligneur',
+  numberHint: 'Chaque clic place le numéro suivant. Cliquez sur un numéro pour le modifier.',
+  strokeHint:
+    'Faites glisser sur l’image pour dessiner. Maintenez Maj pour une ligne droite. Les traits font partie de la photo ; Annuler les retire.',
   toolMosaic: 'Pixelliser',
   toolInfo: 'Infos',
   previousPicture: 'Image précédente',

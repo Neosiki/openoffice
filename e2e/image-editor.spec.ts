@@ -699,3 +699,62 @@ test('saves a photo under a size, and keeps to it when saving again', async () =
     expect((await check()).equals(first)).toBe(false)
   })
 })
+
+test('writes by hand without losing a line, highlights, and numbers the steps', async () => {
+  await withPictures(async ({ app, shell, dir }) => {
+    const file = join(dir, 'screen.png')
+    const white = await shell.evaluate(() => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 4000, height: 2500 })
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, 4000, 2500)
+      return canvas.toDataURL('image/png').split(',')[1]
+    })
+    await writeFile(file, Buffer.from(white, 'base64'))
+    const page = await open(app, shell, file)
+
+    // five lines one right after the other: none waits for the one before
+    await tool(page, 'pen').click()
+    const columns = [0.1, 0.15, 0.2, 0.25, 0.3]
+    for (const x of columns) await dragOnPicture(page, [x, 0.1], [x, 0.3])
+    await tool(page, 'marker').click()
+    await dragOnPicture(page, [0.05, 0.2], [0.35, 0.2])
+    await tool(page, 'number').click()
+    for (const x of [0.5, 0.6, 0.7]) {
+      const spot = await onPicture(page, x, 0.2)
+      await page.mouse.click(spot.x, spot.y)
+      await expect(page.locator('.im-selected')).toBeVisible()
+    }
+    const number = page.locator('.im-number input')
+    await expect(number).toHaveValue('3')
+    await number.fill('12')
+    await number.press('Enter')
+    await tool(page, 'pen').click()
+    await shot(page, '9-drawn.png')
+
+    // a narrow window keeps every tool in sight, by its picture
+    await expect(tool(page, 'info')).toBeInViewport({ ratio: 1 })
+
+    await page.locator('.im-quick [data-action="save"]').click()
+    await expect(status(page)).toHaveText('Saved', { timeout: 20_000 })
+    const at = (x: number, y: number): [number, number] => [
+      Math.round(x * 4000),
+      Math.round(y * 2500),
+    ]
+    const { pixels } = await decoded(page, file, [
+      ...columns.map((x) => at(x, 0.15)),
+      at(0.275, 0.2),
+      at(0.48, 0.2),
+      at(0.275, 0.15),
+    ])
+    for (const pixel of pixels.slice(0, 5)) expect(pixel).toEqual([224, 49, 49, 255])
+    expect(pixels[5]).toEqual([255, 238, 177, 255])
+    expect(pixels[6]).toEqual([224, 49, 49, 255])
+    expect(pixels[7]).toEqual([255, 255, 255, 255])
+
+    // one step back takes one line off; nothing drawn by hand is a thing to pick up
+    await page.keyboard.press('Control+z')
+    await expect(status(page)).toHaveText('Unsaved changes')
+    await answerDialogs(app, { button: 1 })
+  })
+})

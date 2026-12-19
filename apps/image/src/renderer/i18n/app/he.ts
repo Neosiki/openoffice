@@ -24,6 +24,12 @@ export const he = {
   toolText: 'טקסט',
   toolArrow: 'חץ',
   toolBox: 'מלבן',
+  toolNumber: 'מספר',
+  toolPen: 'עט',
+  toolMarker: 'מרקר',
+  numberHint: 'כל לחיצה מניחה את המספר הבא. לוחצים על מספר כדי לשנות אותו.',
+  strokeHint:
+    'גוררים על התמונה כדי לצייר. עם Shift הקו ישר. הקווים נעשים חלק מהתמונה, וביטול מסיר אותם.',
   toolMosaic: 'פסיפס',
   toolInfo: 'מידע',
   previousPicture: 'התמונה הקודמת',

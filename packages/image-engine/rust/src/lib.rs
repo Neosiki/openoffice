@@ -13,4 +13,5 @@ pub mod filters;
 pub mod fit;
 pub mod geometry;
 pub mod session;
+pub mod stroke;
 pub mod wasm;

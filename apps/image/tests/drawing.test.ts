@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   boundsOf,
   movedBy,
+  nextNumber,
   noteAt,
   noteOfLayer,
   noteToMeta,
@@ -12,6 +13,7 @@ import {
 import { boxBetween, dragCrop, fitRatio, wholePixels } from '../src/renderer/draw/crop'
 import { lookCommands, PLAIN_LOOK } from '../src/renderer/draw/look'
 import { firstStyle, styleOf, withStyle } from '../src/renderer/draw/note-style'
+import { smooth, strokeCommand } from '../src/renderer/draw/stroke'
 import { fitViewport, settle, toPicture, zoomAt } from '../src/renderer/draw/viewport'
 
 const picture = { width: 400, height: 200 }
@@ -152,6 +154,23 @@ describe('notes', () => {
     expect(noteAt([{ ...layers[0], visible: false }], { x: 60, y: 70 }, 2)).toBeNull()
   })
 
+  it('counts numbers on from the highest, and picks one up by its circle', () => {
+    const three: Note = {
+      kind: 'number',
+      at: { x: 100, y: 80 },
+      value: 3,
+      size: 20,
+      color: '#e03131',
+    }
+    expect(boundsOf(three)).toEqual({ x: 85, y: 65, width: 30, height: 30 })
+    const layer = layerOf(three, 4)
+    expect(noteOfLayer(layer)).toEqual(three)
+    expect(noteAt([layer], { x: 90, y: 80 }, 2)).toBe(4)
+    expect(nextNumber([])).toBe(1)
+    expect(nextNumber([layer, layerOf({ ...three, value: 1 }, 5), layerOf(text, 6)])).toBe(4)
+    expect(nextNumber([layerOf({ ...three, value: 999 }, 7)])).toBe(999)
+  })
+
   it('takes a style and gives it back', () => {
     const style = {
       ...firstStyle({ width: 2400, height: 1600 }),
@@ -165,6 +184,34 @@ describe('notes', () => {
       size: 100,
     })
     expect(withStyle(arrow, style)).toEqual({ ...arrow, color: '#123456', width: style.width })
+  })
+})
+
+describe('lines by hand', () => {
+  it('are round where the hand was quick, and end where it did', () => {
+    const corner = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 100 },
+    ]
+    const line = smooth(corner, 10)
+    expect(line[0]).toEqual(corner[0])
+    expect(line.at(-1)).toEqual(corner[2])
+    expect(line.length).toBeGreaterThan(8)
+    expect(Math.max(...line.map((p) => p.x - p.y))).toBeLessThan(80)
+    expect(smooth(corner.slice(0, 2), 10)).toEqual(corner.slice(0, 2))
+  })
+
+  it('go to the engine in short numbers', () => {
+    const points = [{ x: 1.23456, y: 2 }]
+    const line = { points, color: '#ff0000', width: 4 }
+    expect(strokeCommand({ ...line, opacity: 1 })).toEqual({
+      op: 'stroke',
+      points: [[1.2, 2]],
+      width: 4,
+      color: '#ff0000',
+    })
+    expect(strokeCommand({ ...line, opacity: 0.4 })).toMatchObject({ opacity: 0.4 })
   })
 })
 

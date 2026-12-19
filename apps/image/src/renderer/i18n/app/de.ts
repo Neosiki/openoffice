@@ -25,6 +25,13 @@ export const de = {
   toolText: 'Text',
   toolArrow: 'Pfeil',
   toolBox: 'Rechteck',
+  toolNumber: 'Nummer',
+  toolPen: 'Stift',
+  toolMarker: 'Textmarker',
+  numberHint:
+    'Jeder Klick setzt die nächste Nummer. Klicken Sie auf eine Nummer, um sie zu ändern.',
+  strokeHint:
+    'Ziehen Sie über das Bild, um zu zeichnen. Mit der Umschalttaste wird die Linie gerade. Linien werden Teil des Fotos; Rückgängig entfernt sie.',
   toolMosaic: 'Verpixeln',
   toolInfo: 'Info',
   previousPicture: 'Vorheriges Bild',

@@ -208,6 +208,8 @@ textarea {
 }
 
 .im-stage[data-mode='mosaic'],
+.im-stage[data-mode='number'],
+.im-stage[data-mode='stroke'],
 .im-stage[data-mode='faces'],
 .im-stage[data-mode='arrow'],
 .im-stage[data-mode='box'] {
@@ -295,6 +297,14 @@ textarea {
 .im-crop-third {
   stroke: var(--im-mark);
   stroke-opacity: 0.4;
+}
+
+/* as wide as the line it draws; the dark edge shows it on a light picture */
+.im-tip {
+  fill: none;
+  stroke: var(--im-mark);
+  stroke-width: 1;
+  filter: drop-shadow(0 0 1px var(--im-mark-edge));
 }
 
 .im-handle {

@@ -24,6 +24,12 @@ export const ko = {
   toolText: '글자',
   toolArrow: '화살표',
   toolBox: '사각형',
+  toolNumber: '번호',
+  toolPen: '펜',
+  toolMarker: '형광펜',
+  numberHint: '누르는 곳마다 다음 번호가 붙습니다. 번호를 누르면 값을 바꿀 수 있습니다.',
+  strokeHint:
+    '이미지 위에서 끌어 그리세요. Shift를 누르면 곧은 선이 됩니다. 그린 선은 사진에 바로 들어가고, 실행 취소로 지웁니다.',
   toolMosaic: '모자이크',
   toolInfo: '정보',
   previousPicture: '이전 이미지',

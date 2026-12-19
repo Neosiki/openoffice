@@ -515,3 +515,76 @@ fn a_limit_nothing_fits_under_is_refused() {
         assert_eq!(failed.code, ErrorCode::CannotFit);
     }
 }
+
+#[test]
+fn a_stroke_covers_its_width_and_is_no_denser_where_it_crosses_itself() {
+    let mut s = Session::from_bitmap(flat(60, 40, [255, 255, 255, 255]));
+    run(
+        &mut s,
+        r##"[{"op":"stroke","points":[[10,20],[50,20]],"width":6,"color":"#ff0000"}]"##,
+    );
+    let red = [255, 0, 0, 255];
+    let b = shown(&s);
+    for (x, y, color) in [
+        (30, 17, red),
+        (30, 22, red),
+        (30, 16, [255; 4]),
+        (30, 23, [255; 4]),
+        (8, 19, red),
+        (51, 20, red),
+        (6, 20, [255; 4]),
+        (53, 20, [255; 4]),
+        // the ends are round
+        (7, 17, [255; 4]),
+    ] {
+        assert_eq!(pixel(&b, x, y), color, "{x},{y}");
+    }
+
+    s.undo().unwrap();
+    run(
+        &mut s,
+        r##"[{"op":"stroke","points":[[5,5],[55,35],[55,5],[5,35]],"width":4,"color":"#ffff00","opacity":0.4}]"##,
+    );
+    let b = shown(&s);
+    assert_eq!(pixel(&b, 30, 20), [255, 255, 153, 255]);
+    assert_eq!(pixel(&b, 55, 20), [255, 255, 153, 255]);
+    assert_eq!(pixel(&b, 2, 20), [255; 4]);
+}
+
+#[test]
+fn a_stroke_may_leave_the_picture_and_shows_on_transparent_parts() {
+    let mut s = Session::from_bitmap(flat(20, 20, [0, 0, 0, 0]));
+    run(
+        &mut s,
+        r##"[{"op":"stroke","points":[[-50,10],[900,10.5],[1e6,-1e6]],"width":4,"color":"#0000ff","opacity":0.5},
+            {"op":"stroke","points":[[3,17]],"width":4,"color":"#00ff00"}]"##,
+    );
+    let b = shown(&s);
+    assert_eq!(pixel(&b, 10, 10), [0, 0, 255, 128]);
+    assert_eq!(pixel(&b, 3, 17), [0, 255, 0, 255]);
+    assert_eq!(pixel(&b, 10, 3)[3], 0);
+    for bad in [
+        r##"[{"op":"stroke","points":[],"width":4,"color":"#0000ff"}]"##,
+        r##"[{"op":"stroke","points":[[1,1]],"width":4,"color":"blue"}]"##,
+        r##"[{"op":"stroke","points":[[1,1]],"width":0,"color":"#0000ff"}]"##,
+    ] {
+        assert!(s.apply("bad", list(bad)).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn a_stroke_lies_in_the_same_place_in_a_preview() {
+    let mut s = Session::from_bitmap(flat(200, 100, [255; 4]));
+    let preview = s
+        .preview(
+            &list(
+                r##"[{"op":"stroke","points":[[40,60],[160,60]],"width":20,"color":"#000000"}]"##,
+            ),
+            100,
+        )
+        .unwrap();
+    assert_eq!((preview.width, preview.height), (100, 50));
+    assert_eq!(pixel(&preview, 50, 30), [0, 0, 0, 255]);
+    assert_eq!(pixel(&preview, 50, 24), [255; 4]);
+    assert_eq!(pixel(&preview, 50, 36), [255; 4]);
+}

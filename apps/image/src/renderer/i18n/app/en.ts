@@ -24,6 +24,12 @@ export const en = {
   toolText: 'Text',
   toolArrow: 'Arrow',
   toolBox: 'Rectangle',
+  toolNumber: 'Number',
+  toolPen: 'Pen',
+  toolMarker: 'Highlighter',
+  numberHint: 'Each click places the next number. Click a number to change it.',
+  strokeHint:
+    'Drag over the image to draw. Hold Shift for a straight line. Lines become part of the photo; Undo removes them.',
   toolMosaic: 'Mosaic',
   toolInfo: 'Info',
   previousPicture: 'Previous Image',

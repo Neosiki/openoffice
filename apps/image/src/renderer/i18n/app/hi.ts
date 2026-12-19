@@ -24,6 +24,12 @@ export const hi = {
   toolText: 'पाठ',
   toolArrow: 'तीर',
   toolBox: 'आयत',
+  toolNumber: 'क्रमांक',
+  toolPen: 'पेन',
+  toolMarker: 'हाइलाइटर',
+  numberHint: 'हर क्लिक पर अगला क्रमांक लगता है। बदलने के लिए क्रमांक पर क्लिक करें।',
+  strokeHint:
+    'बनाने के लिए चित्र पर खींचें। सीधी रेखा के लिए Shift दबाए रखें। रेखाएँ फ़ोटो का हिस्सा बन जाती हैं; पूर्ववत करने से हटती हैं।',
   toolMosaic: 'मोज़ेक',
   toolInfo: 'जानकारी',
   previousPicture: 'पिछला चित्र',

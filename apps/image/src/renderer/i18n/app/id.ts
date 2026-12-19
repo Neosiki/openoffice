@@ -25,6 +25,12 @@ export const id = {
   toolText: 'Teks',
   toolArrow: 'Panah',
   toolBox: 'Persegi Panjang',
+  toolNumber: 'Nomor',
+  toolPen: 'Pena',
+  toolMarker: 'Stabilo',
+  numberHint: 'Setiap klik menaruh nomor berikutnya. Klik nomor untuk mengubahnya.',
+  strokeHint:
+    'Seret di atas gambar untuk menggambar. Tahan Shift untuk garis lurus. Garis menjadi bagian dari foto; Urungkan menghapusnya.',
   toolMosaic: 'Mosaik',
   toolInfo: 'Info',
   previousPicture: 'Gambar Sebelumnya',

@@ -61,6 +61,16 @@ export type ImageCommand =
     }
   /** Draws a resource into the photo (or `layer`) for good, so later colour commands change it too. */
   | { op: 'stamp'; resource: number; x: number; y: number; layer?: number }
+  /** Draws a line with round ends into the photo (or `layer`) for good; below an opacity of 1 as a highlighter. */
+  | {
+      op: 'stroke'
+      points: [x: number, y: number][]
+      width: number
+      /** like `#ff0000` */
+      color: string
+      opacity?: number
+      layer?: number
+    }
   | { op: 'deleteLayer'; layer: number }
   | { op: 'moveLayer'; layer: number; to: number }
   | { op: 'flatten' }

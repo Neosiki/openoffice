@@ -25,6 +25,12 @@ export const pt = {
   toolText: 'Texto',
   toolArrow: 'Seta',
   toolBox: 'Retângulo',
+  toolNumber: 'Número',
+  toolPen: 'Caneta',
+  toolMarker: 'Marca-texto',
+  numberHint: 'Cada clique coloca o próximo número. Clique em um número para alterá-lo.',
+  strokeHint:
+    'Arraste sobre a imagem para desenhar. Segure Shift para uma linha reta. As linhas passam a fazer parte da foto; Desfazer as remove.',
   toolMosaic: 'Mosaico',
   toolInfo: 'Informações',
   previousPicture: 'Imagem anterior',

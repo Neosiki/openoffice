@@ -25,6 +25,12 @@ export const ja = {
   toolText: '文字',
   toolArrow: '矢印',
   toolBox: '四角形',
+  toolNumber: '番号',
+  toolPen: 'ペン',
+  toolMarker: '蛍光ペン',
+  numberHint: 'クリックするたびに次の番号が付きます。番号をクリックすると変更できます。',
+  strokeHint:
+    '画像の上をドラッグして描きます。Shift を押すとまっすぐな線になります。線はそのまま写真の一部になり、元に戻すで消せます。',
   toolMosaic: 'モザイク',
   toolInfo: '情報',
   previousPicture: '前の画像',

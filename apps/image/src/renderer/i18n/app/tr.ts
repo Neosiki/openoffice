@@ -24,6 +24,12 @@ export const tr = {
   toolText: 'Metin',
   toolArrow: 'Ok',
   toolBox: 'Dikdörtgen',
+  toolNumber: 'Numara',
+  toolPen: 'Kalem',
+  toolMarker: 'Fosforlu kalem',
+  numberHint: 'Her tıklama sıradaki numarayı koyar. Değiştirmek için numaraya tıklayın.',
+  strokeHint:
+    'Çizmek için görüntünün üzerinde sürükleyin. Düz çizgi için Shift tuşunu basılı tutun. Çizgiler fotoğrafın parçası olur; Geri Al ile kaldırılır.',
   toolMosaic: 'Mozaik',
   toolInfo: 'Bilgi',
   previousPicture: 'Önceki Görüntü',

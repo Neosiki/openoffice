@@ -24,6 +24,12 @@ export const ms = {
   toolText: 'Teks',
   toolArrow: 'Anak Panah',
   toolBox: 'Segi Empat',
+  toolNumber: 'Nombor',
+  toolPen: 'Pen',
+  toolMarker: 'Pen penyerlah',
+  numberHint: 'Setiap klik meletakkan nombor seterusnya. Klik nombor untuk mengubahnya.',
+  strokeHint:
+    'Seret pada imej untuk melukis. Tahan Shift untuk garis lurus. Garisan menjadi sebahagian daripada foto; Buat Asal membuangnya.',
   toolMosaic: 'Mozek',
   toolInfo: 'Maklumat',
   previousPicture: 'Imej Sebelumnya',
