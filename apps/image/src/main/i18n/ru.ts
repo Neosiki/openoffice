@@ -12,4 +12,10 @@ export const ru = {
   flattenDetail: 'Чтобы сохранить прозрачность, выберите PNG или WebP.',
   failUnreadable: 'Не удаётся прочитать файл.',
   failNotPicture: 'Это не изображение PNG, JPEG, WebP, GIF или BMP.',
+  photoFiles: 'Изображения',
+  dlgPickPhotos: 'Выбор фотографий',
+  dlgPickFolder: 'Выбор папки',
+  dlgPickSaveFolder: 'Куда сохранить',
+  btnSaveHere: 'Сохранить сюда',
+  coveredFolder: 'Фото со скрытыми лицами',
 } satisfies Record<keyof typeof zh, string>

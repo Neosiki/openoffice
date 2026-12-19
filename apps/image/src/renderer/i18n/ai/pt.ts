@@ -47,5 +47,6 @@ export const pt = {
   aiStarterExplainPrompt: 'Adicione setas com explicações curtas nas partes importantes.',
   aiComposerPlaceholder: 'Escreva como mudar a imagem…',
   aiToolEditImage: 'Imagem editada · {count} comandos',
+  aiToolCoverFaces: 'Rostos cobertos · {count}',
   aiToolEditFailed: 'Imagem não alterada',
 } satisfies Record<keyof typeof zh, string>

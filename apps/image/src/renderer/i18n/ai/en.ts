@@ -46,5 +46,6 @@ export const en = {
   aiStarterExplainPrompt: 'Add arrows with short explanations to the important parts.',
   aiComposerPlaceholder: 'Say how to change the image…',
   aiToolEditImage: 'Edited the image · {count} commands',
+  aiToolCoverFaces: 'Covered faces · {count}',
   aiToolEditFailed: 'Image not changed',
 } satisfies Record<keyof typeof zh, string>

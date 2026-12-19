@@ -12,4 +12,10 @@ export const de = {
   flattenDetail: 'Um die Transparenz zu behalten, speichern Sie als PNG oder WebP.',
   failUnreadable: 'Die Datei kann nicht gelesen werden.',
   failNotPicture: 'Das ist kein PNG-, JPEG-, WebP-, GIF- oder BMP-Bild.',
+  photoFiles: 'Bilder',
+  dlgPickPhotos: 'Fotos auswählen',
+  dlgPickFolder: 'Ordner auswählen',
+  dlgPickSaveFolder: 'Speicherort auswählen',
+  btnSaveHere: 'Hier speichern',
+  coveredFolder: 'Fotos mit verdeckten Gesichtern',
 } satisfies Record<keyof typeof zh, string>

@@ -7,6 +7,8 @@ pub mod cutout;
 pub mod document;
 pub mod error;
 pub mod exif;
+pub mod face_net;
+pub mod faces;
 pub mod filters;
 pub mod geometry;
 pub mod session;

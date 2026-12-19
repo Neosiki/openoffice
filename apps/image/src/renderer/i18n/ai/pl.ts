@@ -46,5 +46,6 @@ export const pl = {
   aiStarterExplainPrompt: 'Dodaj strzałki z krótkimi objaśnieniami w ważnych miejscach.',
   aiComposerPlaceholder: 'Napisz, jak zmienić obraz…',
   aiToolEditImage: 'Zmieniono obraz · poleceń: {count}',
+  aiToolCoverFaces: 'Zakryto twarze · {count}',
   aiToolEditFailed: 'Obraz bez zmian',
 } satisfies Record<keyof typeof zh, string>

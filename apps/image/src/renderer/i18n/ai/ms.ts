@@ -46,5 +46,6 @@ export const ms = {
   aiStarterExplainPrompt: 'Tambah anak panah dengan penerangan ringkas pada bahagian penting.',
   aiComposerPlaceholder: 'Tulis cara imej perlu diubah…',
   aiToolEditImage: 'Imej diedit · {count} arahan',
+  aiToolCoverFaces: 'Wajah ditutup · {count}',
   aiToolEditFailed: 'Imej tidak diubah',
 } satisfies Record<keyof typeof zh, string>

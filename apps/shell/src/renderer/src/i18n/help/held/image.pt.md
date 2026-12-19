@@ -16,6 +16,7 @@ O editor de imagens abre fotos e imagens em uma aba. Retoque à mão ou diga à 
 - **Remover fundo** deixa transparente um fundo de mais ou menos uma só cor.
 - **Texto**, **Seta** e **Retângulo** continuam como objetos separados: clique para mover ou mudar. Depois de girar a imagem ou mudar o tamanho dela, não é mais possível mudá-los.
 - **Mosaico** cobre a área que você arrasta. Cobre só a foto, não o texto nem as formas por cima.
+- **Cobrir rostos** encontra todos os rostos da foto e os cobre com um mosaico, um desfoque ou um adesivo. Clique em um rosto para deixá-lo visível e arraste sobre um que faltou. **Várias fotos de uma vez…** faz isso com uma pasta inteira e salva o resultado em uma nova pasta. Os rostos são procurados neste computador e suas fotos não são enviadas a lugar nenhum.
 - Ctrl+Z desfaz quantos passos você quiser.
 
 ## Pedir à IA
@@ -39,4 +40,4 @@ O editor de imagens abre fotos e imagens em uma aba. Retoque à mão ou diga à 
 
 - Pincéis, seleções livres e um painel de camadas.
 - Abrir arquivos PSD e arquivos RAW de câmera.
-- Mudar várias imagens de uma vez.
+- Mudar várias imagens de uma vez (cobrir rostos funciona).

@@ -47,5 +47,6 @@ export const nl = {
   aiStarterExplainPrompt: 'Voeg pijlen met korte uitleg toe bij de belangrijke plekken.',
   aiComposerPlaceholder: 'Schrijf hoe de afbeelding moet veranderen…',
   aiToolEditImage: 'Afbeelding bewerkt · {count} opdrachten',
+  aiToolCoverFaces: 'Gezichten bedekt · {count}',
   aiToolEditFailed: 'Afbeelding niet gewijzigd',
 } satisfies Record<keyof typeof zh, string>

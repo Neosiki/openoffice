@@ -46,5 +46,6 @@ export const hi = {
   aiStarterExplainPrompt: 'महत्वपूर्ण जगहों पर तीर और छोटी व्याख्या जोड़ दो।',
   aiComposerPlaceholder: 'लिखें कि चित्र को कैसे बदलना है…',
   aiToolEditImage: 'चित्र संपादित किया गया · {count} आदेश',
+  aiToolCoverFaces: 'चेहरे ढके गए · {count}',
   aiToolEditFailed: 'चित्र नहीं बदला गया',
 } satisfies Record<keyof typeof zh, string>

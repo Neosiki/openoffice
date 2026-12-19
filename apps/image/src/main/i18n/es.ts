@@ -12,4 +12,10 @@ export const es = {
   flattenDetail: 'Para conservar la transparencia, guarde como PNG o WebP.',
   failUnreadable: 'No se puede leer el archivo.',
   failNotPicture: 'No es una imagen PNG, JPEG, WebP, GIF ni BMP.',
+  photoFiles: 'Imágenes',
+  dlgPickPhotos: 'Elegir fotos',
+  dlgPickFolder: 'Elegir una carpeta',
+  dlgPickSaveFolder: 'Elegir dónde guardar',
+  btnSaveHere: 'Guardar aquí',
+  coveredFolder: 'Fotos con caras tapadas',
 } satisfies Record<keyof typeof zh, string>

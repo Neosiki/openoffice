@@ -16,6 +16,7 @@ Trình chỉnh sửa hình ảnh mở ảnh trong một thẻ. Hãy tự chỉnh
 - **Xóa nền** làm trong suốt nền gần như một màu.
 - **Văn bản**, **Mũi tên** và **Hình chữ nhật** vẫn là các đối tượng riêng: nhấp để di chuyển hoặc thay đổi. Sau khi xoay hoặc đổi kích thước ảnh thì không thay đổi được nữa.
 - **Làm mờ ô vuông** che phần bạn kéo chọn. Chỉ che ảnh, không che chữ hay hình nằm trên ảnh.
+- **Che khuôn mặt** tìm mọi khuôn mặt trong ảnh và che bằng mảng ô vuông, làm mờ hoặc nhãn dán. Bấm vào khuôn mặt để không che và kéo chuột qua khuôn mặt bị bỏ sót. **Nhiều ảnh cùng lúc…** làm việc này cho cả thư mục và lưu kết quả vào thư mục mới. Khuôn mặt được tìm trên máy tính này, ảnh của bạn không được gửi đi đâu.
 - Ctrl+Z hoàn tác bao nhiêu bước cũng được.
 
 ## Nhờ AI
@@ -39,4 +40,4 @@ Trình chỉnh sửa hình ảnh mở ảnh trong một thẻ. Hãy tự chỉnh
 
 - Cọ vẽ, vùng chọn tự do và bảng lớp.
 - Mở tệp PSD và tệp RAW của máy ảnh.
-- Thay đổi nhiều ảnh cùng lúc.
+- Thay đổi nhiều ảnh cùng lúc (che khuôn mặt thì được).

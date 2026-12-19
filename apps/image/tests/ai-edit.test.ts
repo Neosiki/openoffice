@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { initImageEngineSync, ImageSession, type ImageCommand } from '@genoffice/image-engine'
+import {
+  initImageEngineSync,
+  ImageSession,
+  type Face,
+  type ImageCommand,
+} from '@genoffice/image-engine'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Drawn } from '../src/renderer/engine/protocol'
 import type { ImageView } from '../src/renderer/engine/image-document'
@@ -57,6 +62,8 @@ class Page implements ImageAiHost {
       ),
     )
   }
+  found: Face[] = []
+  faces = async () => this.found
   takeBack = async () => false
   shrunk = () => Promise.reject(new Error('not here'))
   preview = () => Promise.reject(new Error('not here'))
@@ -188,6 +195,28 @@ describe('the tools', () => {
   beforeEach(() => {
     edited.mockClear()
     page = new Page(400, 200)
+  })
+
+  it('cover every face the engine finds but the ones to keep, in one undo step', async () => {
+    const face = (x: number, score: number) => ({ x, y: 40, width: 40, height: 50, score })
+    page.found = [face(20, 0.9), face(120, 0.9), face(300, 0.6)]
+    const tool = skill()
+    tool.startRun({ x: 2, y: 2 })
+    const cover = (input: Record<string, unknown>) =>
+      Promise.resolve(tool.executeTool({ id: '1', name: 'cover_faces', input }))
+    const done = await cover({ keep: [{ x: 70, y: 30 }] })
+    expect(done.isError).toBeFalsy()
+    expect(done.output).toMatch(
+      /^Done. Covered 2, .*: 6,15 28x34; 146,15 28x34 \(may not be a face\)$/,
+    )
+    expect(page.view().info.history).toHaveLength(1)
+
+    expect((await cover({ with: 'a bag' })).isError).toBe(true)
+    page.found = []
+    const none = await cover({ with: 'sticker' })
+    expect(none).toMatchObject({ mutated: false })
+    expect(none.output).toContain('no faces were found')
+    expect(page.view().info.history).toHaveLength(1)
   })
 
   it('make one undo step of a call and tell the model what there is now', async () => {

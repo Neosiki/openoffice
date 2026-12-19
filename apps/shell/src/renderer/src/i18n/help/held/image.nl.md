@@ -16,6 +16,7 @@ De afbeeldingseditor opent foto's en afbeeldingen in een tabblad. Bewerk ze met 
 - **Achtergrond verwijderen** maakt een achtergrond van ongeveer één kleur doorzichtig.
 - **Tekst**, **Pijl** en **Rechthoek** blijven losse objecten: klik erop om ze te verplaatsen of te veranderen. Nadat je de afbeelding hebt gedraaid of het formaat hebt veranderd, kan dat niet meer.
 - **Mozaïek** bedekt het deel dat je sleept. Alleen de foto wordt bedekt, niet de tekst of vormen erop.
+- **Gezichten bedekken** vindt alle gezichten in de foto en bedekt ze met een mozaïek, een vervaging of een sticker. Klik op een gezicht om het zichtbaar te laten en sleep over een gemist gezicht. **Veel foto’s tegelijk…** doet dit voor een hele map en slaat het resultaat op in een nieuwe map. Gezichten worden op deze computer gezocht en je foto’s worden nergens heen gestuurd.
 - Ctrl+Z maakt zoveel stappen ongedaan als je wilt.
 
 ## De AI vragen
@@ -39,4 +40,4 @@ De afbeeldingseditor opent foto's en afbeeldingen in een tabblad. Bewerk ze met 
 
 - Penselen, vrije selecties en een lagenpaneel.
 - PSD-bestanden en RAW-bestanden van camera's openen.
-- Meerdere afbeeldingen tegelijk veranderen.
+- Meerdere afbeeldingen tegelijk veranderen (gezichten bedekken kan wel).

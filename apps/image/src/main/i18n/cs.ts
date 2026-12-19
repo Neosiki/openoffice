@@ -12,4 +12,10 @@ export const cs = {
   flattenDetail: 'Chcete-li průhlednost zachovat, uložte obrázek jako PNG nebo WebP.',
   failUnreadable: 'Soubor nelze přečíst.',
   failNotPicture: 'Toto není obrázek PNG, JPEG, WebP, GIF ani BMP.',
+  photoFiles: 'Obrázky',
+  dlgPickPhotos: 'Vybrat fotky',
+  dlgPickFolder: 'Vybrat složku',
+  dlgPickSaveFolder: 'Vybrat místo uložení',
+  btnSaveHere: 'Uložit sem',
+  coveredFolder: 'Fotky se zakrytými obličeji',
 } satisfies Record<keyof typeof zh, string>

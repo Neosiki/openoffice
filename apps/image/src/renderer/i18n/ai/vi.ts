@@ -46,5 +46,6 @@ export const vi = {
   aiStarterExplainPrompt: 'Hãy thêm mũi tên và chú thích ngắn vào những chỗ quan trọng.',
   aiComposerPlaceholder: 'Viết cách bạn muốn sửa hình ảnh…',
   aiToolEditImage: 'Đã sửa hình ảnh · {count} lệnh',
+  aiToolCoverFaces: 'Đã che khuôn mặt · {count}',
   aiToolEditFailed: 'Không thay đổi hình ảnh',
 } satisfies Record<keyof typeof zh, string>

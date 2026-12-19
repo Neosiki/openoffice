@@ -12,4 +12,10 @@ export const ko = {
   flattenDetail: '투명한 부분을 남기려면 PNG나 WebP로 저장하세요.',
   failUnreadable: '파일을 읽을 수 없습니다.',
   failNotPicture: 'PNG, JPEG, WebP, GIF, BMP 이미지가 아닙니다.',
+  photoFiles: '이미지',
+  dlgPickPhotos: '사진 고르기',
+  dlgPickFolder: '폴더 고르기',
+  dlgPickSaveFolder: '저장할 곳 고르기',
+  btnSaveHere: '여기에 저장',
+  coveredFolder: '얼굴 가린 사진',
 } satisfies Record<keyof typeof zh, string>

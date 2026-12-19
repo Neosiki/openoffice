@@ -47,5 +47,6 @@ export const it = {
   aiStarterExplainPrompt: 'Aggiungi frecce con brevi spiegazioni nei punti importanti.',
   aiComposerPlaceholder: "Scrivi come cambiare l'immagine…",
   aiToolEditImage: 'Immagine modificata · {count} comandi',
+  aiToolCoverFaces: 'Volti coperti · {count}',
   aiToolEditFailed: 'Immagine non modificata',
 } satisfies Record<keyof typeof zh, string>

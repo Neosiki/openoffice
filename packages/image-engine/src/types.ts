@@ -7,6 +7,12 @@ export interface ImageRect {
   height: number
 }
 
+/** A face found in the picture. The box goes from brow to chin and may reach outside the picture. */
+export interface Face extends ImageRect {
+  /** 0 to 1. Under 0.7 it is often something else. */
+  score: number
+}
+
 /** A colour command changes the photo unless `layer` names another one, and all of it unless `region` says where. */
 interface PaintTarget {
   layer?: number

@@ -45,5 +45,6 @@ export const ja = {
   aiStarterExplainPrompt: '大事なところに矢印と短い説明を付けて。',
   aiComposerPlaceholder: '画像をどう変えるか書いてください…',
   aiToolEditImage: '画像を編集しました · コマンド {count} 件',
+  aiToolCoverFaces: '顔を隠しました · {count} か所',
   aiToolEditFailed: '画像は変更していません',
 } satisfies Record<keyof typeof zh, string>

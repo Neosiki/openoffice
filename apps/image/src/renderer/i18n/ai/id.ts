@@ -46,5 +46,6 @@ export const id = {
   aiStarterExplainPrompt: 'Tambahkan panah dan penjelasan singkat pada bagian penting.',
   aiComposerPlaceholder: 'Tulis bagaimana gambar diubah…',
   aiToolEditImage: 'Gambar diedit · {count} perintah',
+  aiToolCoverFaces: 'Wajah ditutupi · {count}',
   aiToolEditFailed: 'Gambar tidak diubah',
 } satisfies Record<keyof typeof zh, string>
