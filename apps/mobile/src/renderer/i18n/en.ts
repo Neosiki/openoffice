@@ -12,6 +12,9 @@ export const en = {
   recoveryBannerTitle: 'Unsaved recovery copy available',
   recoveryRestore: 'Restore',
   recoveryDiscard: 'Discard',
+  recoveryDiscardAsk: 'Discard the recovery copy?',
+  recoveryDiscardBody:
+    'The unsaved changes in “{name}” will be deleted and cannot be brought back.',
   settings: 'Settings',
   viewMode: 'View',
   editMode: 'Edit',

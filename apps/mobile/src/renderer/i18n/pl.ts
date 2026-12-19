@@ -12,6 +12,9 @@ export const pl = {
   recoveryBannerTitle: 'Dostępna niezapisana kopia odzyskiwania',
   recoveryRestore: 'Przywróć',
   recoveryDiscard: 'Odrzuć',
+  recoveryDiscardAsk: 'Odrzucić kopię odzyskiwania?',
+  recoveryDiscardBody:
+    'Niezapisane zmiany w dokumencie „{name}” zostaną usunięte i nie będzie można ich przywrócić.',
   settings: 'Ustawienia',
   viewMode: 'Podgląd',
   editMode: 'Edycja',

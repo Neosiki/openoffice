@@ -12,6 +12,9 @@ export const id = {
   recoveryBannerTitle: 'Salinan pemulihan belum disimpan tersedia',
   recoveryRestore: 'Pulihkan',
   recoveryDiscard: 'Buang',
+  recoveryDiscardAsk: 'Buang salinan pemulihan?',
+  recoveryDiscardBody:
+    'Perubahan yang belum disimpan di “{name}” akan dihapus dan tidak dapat dikembalikan.',
   settings: 'Pengaturan',
   viewMode: 'Lihat',
   editMode: 'Edit',

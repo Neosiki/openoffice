@@ -12,6 +12,8 @@ export const tr = {
   recoveryBannerTitle: 'Kaydedilmemiş kurtarma kopyası mevcut',
   recoveryRestore: 'Geri yükle',
   recoveryDiscard: 'Sil',
+  recoveryDiscardAsk: 'Kurtarma kopyası silinsin mi?',
+  recoveryDiscardBody: '“{name}” içindeki kaydedilmemiş değişiklikler silinir ve geri getirilemez.',
   settings: 'Ayarlar',
   viewMode: 'Görüntüle',
   editMode: 'Düzenle',

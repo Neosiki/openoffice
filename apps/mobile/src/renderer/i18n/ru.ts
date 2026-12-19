@@ -12,6 +12,9 @@ export const ru = {
   recoveryBannerTitle: 'Доступна резервная копия для восстановления',
   recoveryRestore: 'Восстановить',
   recoveryDiscard: 'Удалить',
+  recoveryDiscardAsk: 'Удалить копию для восстановления?',
+  recoveryDiscardBody:
+    'Несохранённые изменения в «{name}» будут удалены без возможности восстановления.',
   settings: 'Настройки',
   viewMode: 'Просмотр',
   editMode: 'Правка',

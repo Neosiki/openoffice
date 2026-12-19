@@ -7,7 +7,12 @@ import {
   type ReactNode,
   type UIEvent,
 } from 'react'
-import { linkFolder, openFavorite, type FavoriteEntry } from '@genoffice/mobile-bridge/home'
+import {
+  linkFolder,
+  openFavorite,
+  type AppPlatform,
+  type FavoriteEntry,
+} from '@genoffice/mobile-bridge/home'
 import {
   isMobileCommandError,
   type MobileDocFormat,
@@ -41,6 +46,8 @@ import {
   useHomeListPrefs,
   type HomeContentTabId,
 } from '../home/frame/frameModel'
+import { HomeConfirmDialog } from '../home/actions'
+import { platformOf } from '../home/folders/folderModel'
 import { chipLabel, HomeChips } from '../home/frame/HomeChips'
 import { HomeCreateSheet, HomeFab } from '../home/frame/HomeCreateSheet'
 import { HomeEmpty } from '../home/frame/HomeEmpty'
@@ -135,6 +142,19 @@ export function HomeScreen({
 
   // ── Tabs ──
   const tabs = host ? visibleHomeTabs(isEditorOn) : []
+  // [Discard] stands next to [Restore] and cannot be undone: it asks first
+  const [discarding, setDiscarding] = useState<{
+    readonly docKey: string
+    readonly title: string
+    readonly platform: AppPlatform
+  } | null>(null)
+  const askDiscard = async (entry: { readonly docKey: string; readonly title: string }) => {
+    setDiscarding({
+      docKey: entry.docKey,
+      title: entry.title,
+      platform: await platformOf(client),
+    })
+  }
   const [tabState, setTabState] = useState<HomeContentTabId>(() =>
     host ? getLastHomeTab() : 'recent',
   )
@@ -344,7 +364,7 @@ export function HomeScreen({
                   <Button variant="primary" onClick={() => onRestoreRecovery(entry)}>
                     {t('recoveryRestore')}
                   </Button>
-                  <Button variant="ghost" onClick={() => onDiscardRecovery(entry.docKey)}>
+                  <Button variant="ghost" onClick={() => void askDiscard(entry)}>
                     {t('recoveryDiscard')}
                   </Button>
                 </div>
@@ -512,6 +532,21 @@ export function HomeScreen({
 
       {recentActions.element}
       {favoriteActions.element}
+
+      <HomeConfirmDialog
+        open={discarding !== null}
+        title={t('recoveryDiscardAsk')}
+        message={t('recoveryDiscardBody', { name: discarding?.title ?? '' })}
+        confirmLabel={t('recoveryDiscard')}
+        danger
+        platform={discarding?.platform ?? 'other'}
+        onConfirm={() => {
+          if (discarding) onDiscardRecovery(discarding.docKey)
+          setDiscarding(null)
+        }}
+        onCancel={() => setDiscarding(null)}
+        testId="home-recovery-discard"
+      />
 
       <HomeCreateSheet
         open={createOpen}

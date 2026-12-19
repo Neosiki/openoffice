@@ -12,6 +12,8 @@ export const ko = {
   recoveryBannerTitle: '저장하지 못한 복구 사본이 있습니다',
   recoveryRestore: '복구',
   recoveryDiscard: '버리기',
+  recoveryDiscardAsk: '복구 사본을 버릴까요?',
+  recoveryDiscardBody: '「{name}」에서 저장하지 않은 변경 내용이 지워지고 되살릴 수 없습니다.',
   settings: '설정',
   viewMode: '보기',
   editMode: '편집',

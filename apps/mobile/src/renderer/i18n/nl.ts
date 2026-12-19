@@ -13,6 +13,9 @@ export const nl = {
   recoveryBannerTitle: 'Niet-opgeslagen herstelkopie beschikbaar',
   recoveryRestore: 'Herstellen',
   recoveryDiscard: 'Verwijderen',
+  recoveryDiscardAsk: 'Herstelkopie verwijderen?',
+  recoveryDiscardBody:
+    'De niet-opgeslagen wijzigingen in ‘{name}’ worden verwijderd en kunnen niet worden teruggehaald.',
   settings: 'Instellingen',
   viewMode: 'Weergave',
   editMode: 'Bewerken',
