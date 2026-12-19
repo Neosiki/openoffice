@@ -446,6 +446,7 @@ PDF không có menu riêng, nên mọi tổ hợp phím bên dưới đi theo th
 | Hoàn tác          | ⌘Z    | Ctrl+Z          |
 | Làm lại           | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Tìm (mở tìm kiếm) | ⌘F    | Ctrl+F          |
+| Thay thế          | ⌃H    | Ctrl+H          |
 | In                | ⌘P    | Ctrl+P          |
 
 Hoàn tác và Làm lại chuyển bước trong lịch sử tài liệu; khi con trỏ nằm trong một ô nhập, chúng để `⌘Z` lại cho ô đó. `⌘P` mở đúng hộp thoại in trong ứng dụng như nút In trên thanh công cụ.

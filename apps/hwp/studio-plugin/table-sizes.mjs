@@ -16,6 +16,22 @@
 /** The engine's least cell width or height (HWPUNIT); it raises anything below it. */
 export const MIN_CELL_SIZE = 200
 
+/**
+ * What Hangul keeps of a cell's width between its left and right margins (HWPUNIT, 1 mm): its
+ * size keys stop a column there, whatever the margins (Hancom Hangul 2024, 2026-12-19: margins of
+ * 0, 500, 1020 and 1900 stop at 283, 783, 1303 and 2183). Rows need no such number: a row draws
+ * no lower than its text.
+ */
+export const LEAST_CELL_ROOM = 283
+
+/** The least width of a cell with these left and right margins. */
+export const leastCellWidth = (left, right) =>
+  Math.max(MIN_CELL_SIZE, Math.max(0, left) + Math.max(0, right) + LEAST_CELL_ROOM)
+
+/** The least size a cell may shrink to; `leastWidth` is on the cells read from a document. */
+const leastOf = (cell, axis) =>
+  axis === 'col' ? Math.max(MIN_CELL_SIZE, cell.leastWidth ?? 0) : MIN_CELL_SIZE
+
 /** HWPUNIT per CSS pixel at 100%, the unit of the engine's cell boxes. */
 export const HWPUNIT_PER_PX = 7200 / 96
 
@@ -94,8 +110,8 @@ export function spanUpdates(cells, axis, deltas) {
 }
 
 /**
- * The deltas made safe: a cell the engine would raise to MIN_CELL_SIZE breaks the sums of the
- * cells beside it, and a staggered grid column without a 1-span cell must not shrink to zero
+ * The deltas made safe: no cell shrinks below its least size (a cell already below it stays as it
+ * is; one the engine would raise to MIN_CELL_SIZE breaks the sums of the cells beside it), and a staggered grid column without a 1-span cell must not shrink to zero
  * (resizeTableCells keeps column order), so the whole change is scaled back until every cell and
  * virtual column stays valid. Null when nothing can move.
  */
@@ -108,7 +124,7 @@ function withinLimits(cells, axis, deltas, grid = null) {
     }
     if (change >= 0) continue
     const size = axis === 'col' ? cell.width : cell.height
-    const room = Math.max(0, size - MIN_CELL_SIZE)
+    const room = Math.max(0, size - leastOf(cell, axis))
     scale = Math.min(scale, room / -change)
   }
   if (axis === 'col' && grid) {
@@ -374,7 +390,8 @@ const cellContaining = (cells, point) => {
  *
  * Returns every cell's start and end ([{ cellIdx, start, end }]) for setTableCellExtents, or null
  * where Hangul refuses: the table's outer edge (nothing beyond to give way), a neighbour reaching
- * past the moving cells' cross-axis span, or any moved cell shrinking below MIN_CELL_SIZE.
+ * past the moving cells' cross-axis span, or a moved cell with no room left to shrink. A column
+ * edge stops where a shrinking cell reaches its least width; a row lower than its least is refused.
  */
 export function moveBlockEdge(cells, axis, range, step, focus = null) {
   const extents = cellExtents(cells, axis)
@@ -436,6 +453,16 @@ export function moveBlockEdge(cells, axis, range, step, focus = null) {
       }
     }
   }
+  if (axis === 'col') {
+    for (const i of step < 0 ? before : after) {
+      const [s, e] = extents[i]
+      const least = leastOf(cells[i], axis)
+      newEdge =
+        step < 0
+          ? Math.max(newEdge, Math.min(edge, s + least))
+          : Math.min(newEdge, Math.max(edge, e - least))
+    }
+  }
   if (Math.abs(newEdge - edge) < 1) return null
 
   const next = extents.map(([s, e]) => [s, e])
@@ -465,6 +492,23 @@ export function moveCellEdge(cells, cellIdx, step) {
     endCol: active.col + active.colSpan - 1,
   }
   return moveBlockEdge(cells, 'row', range, step, { row: active.row, col: active.col })
+}
+
+/**
+ * How far a dragged column border may go (`{ min, max }`, page px): no further than where a cell it
+ * narrows reaches its least width. `boxes` are the drawn cells the border touches, `leastPx` the
+ * least width of one; a cell already below it does not narrow more. Narrows `bounds`.
+ */
+export function columnDragBounds(boxes, pos, leastPx, bounds) {
+  let { min, max } = bounds
+  for (const box of boxes) {
+    const least = leastPx(box)
+    if (!Number.isFinite(least)) continue
+    const right = box.x + box.w
+    if (Math.abs(right - pos) <= 1) min = Math.max(min, Math.min(pos, box.x + least))
+    else if (Math.abs(box.x - pos) <= 1) max = Math.min(max, Math.max(pos, right - least))
+  }
+  return { min, max }
 }
 
 /**

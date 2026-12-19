@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   MIN_CELL_SIZE,
+  columnDragBounds,
+  leastCellWidth,
   coveringRange,
   equalExtents,
   gridOf,
@@ -180,6 +182,52 @@ describe('Ctrl+arrow: the selected columns/rows and the table change size', () =
     ])
     const thin = grid([], MIN_CELL_SIZE)
     expect(resizeLines(thin, 'col', 0, 0, -300)).toEqual([])
+  })
+})
+
+describe('the least width of a cell: its left and right margins and 1 mm', () => {
+  it('is what Hancom Hangul 2024 stops at, whatever the margins', () => {
+    expect(leastCellWidth(0, 0)).toBe(283)
+    expect(leastCellWidth(300, 200)).toBe(783)
+    expect(leastCellWidth(510, 510)).toBe(1303)
+    expect(leastCellWidth(1000, 900)).toBe(2183)
+  })
+
+  const withLeast = (width: number) =>
+    grid([], width).map((cell) => ({ ...cell, leastWidth: leastCellWidth(510, 510) }))
+
+  it('stops Ctrl+arrow and Alt+arrow there', () => {
+    const cells = withLeast(1500)
+    expect(changes(cells, resizeLines(cells, 'col', 0, 0, -300))).toEqual([
+      '00:-197',
+      '10:-197',
+      '20:-197',
+    ])
+    expect(changes(cells, moveBoundary(cells, 'col', 0, 300))[1]).toBe('01:-197')
+  })
+
+  it('stops Shift+arrow there, and leaves a cell that is already narrower as it is', () => {
+    const block = { startRow: 0, startCol: 0, endRow: 0, endCol: 0 }
+    const widthOf = (cells: ReturnType<typeof withLeast>, step: number) => {
+      const extent = moveBlockEdge(cells, 'col', block, step)?.[0]
+      return extent ? extent.end - extent.start : null
+    }
+    expect(widthOf(withLeast(1500), -283)).toBe(1303)
+    expect(widthOf(withLeast(1500), 283)).toBe(1697)
+    expect(widthOf(withLeast(900), -283)).toBeNull()
+  })
+
+  it('bounds a dragged border by the cells on both sides of it', () => {
+    const boxes = [
+      { x: 0, w: 100 },
+      { x: 100, w: 60 },
+      { x: 300, w: 50 },
+    ]
+    const free = { min: -Infinity, max: Infinity }
+    expect(columnDragBounds(boxes, 100, () => 20, free)).toEqual({ min: 20, max: 140 })
+    // a cell below its least width does not jump open, and does not get thinner
+    expect(columnDragBounds(boxes, 100, () => 80, free)).toEqual({ min: 80, max: 100 })
+    expect(columnDragBounds(boxes, 100, () => Number.NaN, free)).toEqual(free)
   })
 })
 

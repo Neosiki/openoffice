@@ -446,6 +446,7 @@ PDF hat kein eigenes Menü, daher folgen alle Tastenkombinationen unten dem akti
 | Rückgängig            | ⌘Z    | Ctrl+Z          |
 | Wiederholen           | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Suchen (Suche öffnen) | ⌘F    | Ctrl+F          |
+| Ersetzen              | ⌃H    | Ctrl+H          |
 | Drucken               | ⌘P    | Ctrl+P          |
 
 Rückgängig und Wiederholen gehen durch die Dokumenthistorie; steht der Cursor in einem Textfeld, lassen sie `⌘Z` diesem Feld. `⌘P` öffnet denselben Druckdialog in der App wie die Schaltfläche Drucken in der Symbolleiste.
