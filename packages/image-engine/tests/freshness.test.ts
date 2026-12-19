@@ -13,7 +13,7 @@ const WASM_PATH = join(PKG_DIR, 'image_engine_bg.wasm')
 const MANIFEST_PATH = join(PKG_DIR, 'manifest.json')
 
 function collectSourceFiles(crateDir: string): string[] {
-  const files: string[] = ['Cargo.toml', 'Cargo.lock']
+  const files: string[] = ['Cargo.toml', 'Cargo.lock', 'model/face_detection_yunet_2023mar.onnx']
   const srcDir = join(crateDir, 'src')
   const walk = (dir: string): void => {
     for (const entry of readdirSync(dir)) {

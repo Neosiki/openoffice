@@ -7,6 +7,7 @@ import init, { initSync, WasmSession } from '../pkg/image_engine.js'
 import type { InitInput, SyncInitInput, WasmPicture } from '../pkg/image_engine.js'
 import {
   ImageEngineError,
+  type Face,
   type ImageCommand,
   type ImageInfo,
   type ImageSource,
@@ -102,6 +103,11 @@ export class ImageSession {
 
   composite(): Pixels {
     return guarded(() => takePixels(this.inner.composite()))
+  }
+
+  /** The faces in the picture as it stands, the surest first. Takes about a second, whatever its size. */
+  faces(): Face[] {
+    return guarded(() => JSON.parse(this.inner.faces()))
   }
 
   /** The picture as the commands would leave it, shrunk to `maxSide`. Lengths in the commands stay full-size. */

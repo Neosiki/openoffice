@@ -21,6 +21,10 @@ export class WasmSession {
     apply(label: string, list: string): void;
     composite(): WasmPicture;
     encode(format: string, quality: number, keep_metadata: boolean): Uint8Array;
+    /**
+     * The faces in the picture as it stands.
+     */
+    faces(): string;
     static from_rgba(width: number, height: number, rgba: Uint8Array | number[]): WasmSession;
     go_to(position: number): void;
     info(): string;
@@ -45,6 +49,7 @@ export interface InitOutput {
     readonly wasmsession_apply: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly wasmsession_composite: (a: number) => [number, number, number];
     readonly wasmsession_encode: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+    readonly wasmsession_faces: (a: number) => [number, number, number, number];
     readonly wasmsession_from_rgba: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly wasmsession_go_to: (a: number, b: number) => [number, number];
     readonly wasmsession_info: (a: number) => [number, number];

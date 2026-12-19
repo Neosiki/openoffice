@@ -4,6 +4,7 @@ use crate::bitmap::Bitmap;
 use crate::codec::Format;
 use crate::command::Command;
 use crate::error::{ErrorCode, ImageError, Result};
+use crate::faces;
 use crate::session::Session;
 use js_sys::{Uint8Array, Uint8ClampedArray};
 use serde::Serialize;
@@ -116,6 +117,12 @@ impl WasmSession {
     pub fn composite(&self) -> JsResult<WasmPicture> {
         let picture = self.inner.composite().map_err(js)?;
         Ok(WasmPicture::from(&*picture))
+    }
+
+    /// The faces in the picture as it stands.
+    pub fn faces(&self) -> JsResult<String> {
+        let picture = self.inner.composite().map_err(js)?;
+        Ok(json(&faces::find(&picture).map_err(js)?))
     }
 
     pub fn preview(&mut self, list: &str, max_side: usize) -> JsResult<WasmPicture> {

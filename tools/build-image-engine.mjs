@@ -35,7 +35,7 @@ const REQUIRED_PKG_FILES = [
 
 function collectSourceFiles(crateDir) {
   const files = []
-  for (const top of ['Cargo.toml', 'Cargo.lock']) {
+  for (const top of ['Cargo.toml', 'Cargo.lock', 'model/face_detection_yunet_2023mar.onnx']) {
     const abs = join(crateDir, top)
     if (!existsSync(abs)) {
       throw new Error(`Missing required source file: ${abs}`)
