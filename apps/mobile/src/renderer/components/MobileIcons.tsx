@@ -271,6 +271,14 @@ export function IconHistory(props: IconProps) {
   )
 }
 
+export function IconChevronLeft(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <polyline points="15 18 9 12 15 6" />
+    </SvgIcon>
+  )
+}
+
 export function IconChevronRight(props: IconProps) {
   return (
     <SvgIcon {...props}>

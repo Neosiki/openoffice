@@ -788,6 +788,16 @@ Nothing in this list is uploaded by the app.
   (`recovery/`, never written for password-protected HWP, Excel, or PDF files)
   and up to 20 original HWP/HWPX backups created before first overwrite
   (`hwp-backups/`).
+- **AI conversations** (`ai-chats/`): what you and the AI wrote about a document,
+  the selected text a message was about, and the names of the steps the AI took,
+  kept with the document so you can go on later. The last 100 documents are kept.
+  Photos you attached and what the AI's tools read are not kept, and nothing is
+  kept for a document opened with a password or a distribution document, or for
+  a new document you have not saved yet. The folder is left out of device
+  backups. A new chat deletes the document's conversation, deleting the file in
+  the app deletes it too, and **Settings → Storage** deletes all of them. When
+  you go on with a conversation, it is sent to the AI you use, as it is while
+  you chat.
 - **AI settings, sealed keys, and generated images**: non-secret AI settings
   (`ai-settings.json`, `ai-tool-settings.json`), AI-generated images
   (`ai-results/`), and any API keys you entered (`secrets/`), encrypted with

@@ -296,4 +296,38 @@ describe('a run the app stopped', () => {
     expect(JSON.stringify(rust.relayStarts[before])).toContain('do only what is left')
     expect(messageTexts().join(' ')).not.toContain('do only what is left')
   })
+
+  // S3-1 of the 1.0.5 phone check: [Retry] sent "delete the minutes" once more from the start
+  it('goes on, not from the start, when the connection was cut after a change', async () => {
+    let turn = 0
+    const cut = { status: 500, headers: JSON_HEADERS, body: '{"error":{"message":"gone"}}' }
+    const rust = makeFakeAiRust({
+      relay: () => (++turn === 1 ? reply(toolCallTurn('edit_doc', { text: 'new' })) : cut),
+    })
+    const mounted = await mountAi(rust)
+    mounted.setDoc({
+      createAiRun: async () => ({
+        skill: editSkill(() => ({ output: 'edited', summary: 'edit', mutated: true })),
+      }),
+    })
+    const cutOff = () =>
+      byTestId('ai-streaming') === null && byTestId('ai-notice-continue') !== null
+    await typeAndSend('delete the minutes')
+    await waitFor(cutOff)
+    expect(byTestId('ai-recovery-run-stopped')).toBeNull()
+    expect(byTestId('ai-notice-resend')).toBeNull()
+    expect(document.querySelector('[role="alert"]')!.textContent).toContain(
+      AI_RUN_STOP_LABELS.ko.keptChanges,
+    )
+    // cut again before it did anything more: the earlier change is still in the document
+    for (let again = 0; again < 2; again += 1) {
+      const before = rust.relayStarts.length
+      await click(byTestId('ai-notice-continue'))
+      await waitFor(() => rust.relayStarts.length > before)
+      expect(JSON.stringify(rust.relayStarts[before])).toContain('do only what is left')
+      await settle(80)
+      await waitFor(cutOff)
+      expect(byTestId('ai-notice-resend')).toBeNull()
+    }
+  })
 })

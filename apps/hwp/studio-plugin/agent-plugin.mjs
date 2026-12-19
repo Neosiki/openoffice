@@ -350,6 +350,12 @@ function printPageOf(doc, page, screen) {
  */
 const MARK_FILL = 'rgba(255, 193, 7, 0.24)'
 const MARK_LINE = 'rgba(214, 140, 0, 0.85)'
+/**
+ * The line's share of a mark's height: 2 px under 10 pt text at 100%. On a page drawn small (a
+ * phone fits the page to its width) a line that stays 2 px covers the lower half of the text.
+ */
+const MARK_LINE_SHARE = 0.15
+const MARK_LINE_MAX_PX = 2
 /** Under the editor's selection (5) and caret. */
 const MARK_LAYER_Z = 4
 /** The editor lays pages out again after a change, in its own time: the marks follow then. */
@@ -9128,15 +9134,17 @@ export const agentPlugin = {
         const box = page.createElement('div')
         const left = scroll.getPageLeftResolved(rect.pageIndex, width) + rect.x * zoom
         const top = scroll.getPageOffset(rect.pageIndex) + rect.y * zoom
+        const height = rect.height * zoom
+        const line = Math.min(MARK_LINE_MAX_PX, Number((height * MARK_LINE_SHARE).toFixed(2)))
         // one property at a time: a style string is dropped whole where one part is not understood
         Object.assign(box.style, {
           position: 'absolute',
           left: `${left.toFixed(2)}px`,
           top: `${top.toFixed(2)}px`,
           width: `${(rect.width * zoom).toFixed(2)}px`,
-          height: `${(rect.height * zoom).toFixed(2)}px`,
+          height: `${height.toFixed(2)}px`,
           background: MARK_FILL,
-          boxShadow: `inset 0 -2px 0 ${MARK_LINE}`,
+          boxShadow: `inset 0 -${line}px 0 ${MARK_LINE}`,
           borderRadius: '2px',
         })
         layer.appendChild(box)

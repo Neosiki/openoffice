@@ -132,7 +132,7 @@ export const ru = {
   imageTooLargeError: 'Размер изображения превышает 5 МиБ.',
   imageUnsupportedTypeError: 'Поддерживаются только изображения PNG, JPG, GIF и WebP.',
   aiTitle: 'ИИ-помощник',
-  aiPlaceholder: 'Задайте вопрос по документу или попросите отредактировать…',
+  aiPlaceholder: 'Вопрос или правка',
   aiSend: 'Отправить',
   aiStop: 'Остановить',
   aiEmptyHint: 'Спросите что угодно об этом документе или начните с кнопки ниже.',

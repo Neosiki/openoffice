@@ -1,4 +1,4 @@
-import { Button, EmptyState, iconPx } from '../ds'
+import { Button, EmptyState, IconButton, iconPx } from '../ds'
 import {
   Fragment,
   useCallback,
@@ -21,6 +21,7 @@ import {
   freeSolarStopText,
   runStopNotice,
   type ActiveQuestionCardState,
+  type AiChangeLine,
   type QuestionCardSubmission,
 } from '@genoffice/ui'
 import { evaluateMobileAiSendGate } from '@genoffice/mobile-bridge/ai-bridge'
@@ -28,7 +29,7 @@ import type {
   MobileAiSettingsSnapshot,
   MobileChatGptStatus,
 } from '@genoffice/mobile-bridge/transport'
-import { useMobileLocale } from '../i18n'
+import { useMobileLocale, type MobileStringKey } from '../i18n'
 import { FreeSolarStartSheet } from '../ai/FreeSolarParts'
 import { mobileFreeSolarBridge } from '../ai/freeSolar'
 import { ModelPickerSheet } from '../ai/ModelPickerSheet'
@@ -36,15 +37,45 @@ import type { MobileCurrentModel, MobileModelGroup } from '../ai/modelChoice'
 import type { AiNoticeKind } from '../ai/notices'
 import type { PendingPhoto } from '../ai/photos'
 import { QueueStrip, type QueueStripItem } from '../ai/QueueStrip'
+import type { AiTurn } from '../ai/turns'
+import type { EditorAiLinks } from '../editors/editorKind'
+import { AiReplyActions, AiReplyText, AiTurnSteps } from './AiTurnParts'
 import { IconAiPhoto } from './icons/ai'
-import { IconChevronDown, IconClose, IconSend, IconStop } from './MobileIcons'
+import { IconClose, IconSend, IconStop } from './MobileIcons'
 import './AiSheetPanel.css'
 
 /** How close to the end the message list must be to keep following new messages (one hit size). */
 const FOLLOW_SLACK_PX = 48
 
+/** A quick request: its id, its name, and the instruction it sends. */
+type QuickRequest = readonly [id: string, label: MobileStringKey, prompt: MobileStringKey]
+
+const SUMMARY: QuickRequest = ['summary', 'aiQuickSummary', 'aiQuickSummaryPrompt']
+const TRANSLATE: QuickRequest = ['translate', 'aiQuickTranslate', 'aiQuickTranslatePrompt']
+const TEXT_REQUESTS: readonly QuickRequest[] = [
+  ['easy', 'aiQuickEasy', 'aiQuickEasyPrompt'],
+  TRANSLATE,
+  SUMMARY,
+]
+const EDIT_REQUESTS: readonly QuickRequest[] = [
+  ...TEXT_REQUESTS,
+  ['polish', 'aiQuickPolish', 'aiQuickPolishPrompt'],
+]
+const SHEET_REQUESTS: readonly QuickRequest[] = [
+  SUMMARY,
+  ['check', 'aiQuickCheck', 'aiQuickCheckPrompt'],
+  ['totals', 'aiQuickTotals', 'aiQuickTotalsPrompt'],
+  TRANSLATE,
+]
+
 /** The notice the panel shows; the name stays for the ChatGPT notices it started with. */
 export type ChatGptRecoveryNoticeKind = AiNoticeKind | null
+
+/** One run as the panel shows it, under the message it answers. */
+export interface AiPanelTurn extends AiTurn {
+  /** its message in `messages` */
+  readonly messageIndex: number
+}
 
 /** The card of a run that changed the document (decision 0151). */
 export interface AiPanelChangeCard {
@@ -54,6 +85,9 @@ export interface AiPanelChangeCard {
   /** the editor's own summary, shown as a line of its own under the card */
   readonly summary: string
   readonly state: 'applied' | 'reverted'
+  /** the changes one by one, where the editor can tell */
+  readonly lines?: readonly AiChangeLine[]
+  readonly onShowLine?: (index: number) => void
   /** only the most recent changing run's card can take its run back */
   readonly onUndo?: () => void
   /** the undo was pressed and the editor has not answered yet */
@@ -76,26 +110,34 @@ export interface AiSheetPanelProps {
   readonly aiSettings: MobileAiSettingsSnapshot | null
   readonly chatgptStatus: MobileChatGptStatus | null
   readonly messages: readonly AgentMessage[]
+  readonly turns?: readonly AiPanelTurn[]
+  /** the links of an answer the open document can follow */
+  readonly links?: EditorAiLinks
+  readonly onFollowLink?: (href: string) => void
   readonly streaming: boolean
   readonly canMutate: boolean
   /** the kind's AI only reads (aiEditing 'readOnly'): one notice line in place of the read-only hint */
   readonly readOnlyKind?: boolean
   /** the AI can rewrite this document's text: shows the [Polish] chip */
   readonly canPolish?: boolean
+  /** a workbook: the quick requests are about its cells, not about prose */
+  readonly spreadsheet?: boolean
   readonly autoSwitchedNotice: boolean
   readonly recoveryNotice: ChatGptRecoveryNoticeKind
   /** free-limit: when the free allowance resets (epoch ms), when known */
   readonly noticeResetsAt?: number | null
   /** free-ai: why Solar Free stopped (a `FreePartnerStopCode`) */
   readonly noticeFreeCode?: string | null
-  /** sends now, or queues while a run is going (the hook decides) */
-  readonly onSend: (prompt: string) => void
+  /** sends now, or queues while a run is going (the hook decides); `label` is shown in its place */
+  readonly onSend: (prompt: string, label?: string) => void
   readonly onStop: () => void
   readonly onOpenSettings: () => void
   readonly onAcknowledgeSubscriptionNotice: () => void
   readonly onChatgptReconsent: () => void
   readonly onChatgptReconnect: () => void
   readonly onRetryLast?: () => void
+  /** has the last message answered once more; absent when that run changed the document */
+  readonly onAnswerAgain?: () => void
   /** run-stopped: which rule stopped the run */
   readonly noticeStop?: AgentRunStop | null
   /** run-stopped after the document was changed: goes on from there */
@@ -123,6 +165,9 @@ export interface AiSheetPanelProps {
   readonly photoError?: boolean
   /** text put back into the composer (a message not sent); a new nonce applies it again */
   readonly restoreDraft?: { readonly text: string; readonly nonce: number } | null
+  /** what the next message is about: the text that was selected when the panel was opened */
+  readonly scopeText?: string | null
+  readonly onClearScope?: () => void
   /** Opens the report sheet for one finished AI answer. */
   readonly onReportAnswer?: (answer: string) => void
 }
@@ -169,10 +214,14 @@ export function AiSheetPanel({
   aiSettings,
   chatgptStatus,
   messages,
+  turns = [],
+  links,
+  onFollowLink,
   streaming,
   canMutate,
   readOnlyKind = false,
   canPolish = false,
+  spreadsheet = false,
   autoSwitchedNotice,
   recoveryNotice,
   noticeResetsAt,
@@ -186,6 +235,7 @@ export function AiSheetPanel({
   onChatgptReconsent,
   onChatgptReconnect,
   onRetryLast,
+  onAnswerAgain,
   questionCard,
   onQuestionSubmit,
   onQuestionSkip,
@@ -203,6 +253,8 @@ export function AiSheetPanel({
   onRemovePhoto,
   photoError = false,
   restoreDraft = null,
+  scopeText = null,
+  onClearScope,
   onReportAnswer,
 }: AiSheetPanelProps) {
   const { t, lang } = useMobileLocale()
@@ -215,27 +267,60 @@ export function AiSheetPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restoreNonce])
 
-  // The message list follows what arrives (replies, change cards, a question card)
-  // while the person is at its end; scrolled up to read, it stays where it is.
+  const [photoReason, setPhotoReason] = useState(false)
+
+  // Grows with what is written, up to the height the style sheet allows. Past one line the
+  // buttons move under the text, and stay there until it is empty: going back and forth at
+  // the edge of a line would move the text under the person's finger.
+  const inputRef = useRef<HTMLTextAreaElement | null>(null)
+  const [tall, setTall] = useState(false)
+  useLayoutEffect(() => {
+    const input = inputRef.current
+    if (!input) return
+    input.style.height = 'auto'
+    const oneLine = parseFloat(getComputedStyle(input).lineHeight) || Infinity
+    setTall((was) => draft !== '' && (was || input.scrollHeight > oneLine * 1.5))
+    input.style.height = `${input.scrollHeight}px`
+  }, [draft, tall])
+
+  // The message list follows what arrives while the person is where it arrives; scrolled up
+  // to read, it stays where it is. An answer longer than the list is followed only until its
+  // question reaches the top: it is read from its beginning, not from its end.
   const listRef = useRef<HTMLDivElement | null>(null)
   const followRef = useRef(true)
+  const askingRef = useRef(false)
+  askingRef.current = questionCard?.status === 'open' || (recoveryNotice !== null && !streaming)
+  const followTarget = (list: HTMLElement): number => {
+    const end = list.scrollHeight - list.clientHeight
+    const asked = list.querySelectorAll<HTMLElement>('.mobile-ai-user')
+    const question = asked[asked.length - 1]
+    // what waits for the person is at the very end
+    if (!question || askingRef.current) return end
+    const top =
+      question.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop
+    return Math.max(0, Math.min(end, top))
+  }
   const last = messages[messages.length - 1]
+  const lastTurn = turns[turns.length - 1]
   const contentKey = [
     messages.length,
     last && last.role !== 'tool' ? last.text.length : 0,
+    lastTurn ? `${lastTurn.liveText.length},${lastTurn.steps.length}` : '',
     changeCards.map((card) => `${card.id}${card.state}`).join(),
     questionCard?.id ?? '',
+    recoveryNotice ?? '',
   ].join('|')
   useLayoutEffect(() => {
     const list = listRef.current
     // without a conversation there is nothing to follow: the connect prompt starts at its top
-    if (list && followRef.current && messages.length > 0) list.scrollTop = list.scrollHeight
+    if (!list || !followRef.current || messages.length === 0) return
+    list.scrollTop = Math.max(list.scrollTop, followTarget(list))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contentKey])
   const onListScroll = () => {
     const list = listRef.current
     if (!list) return
-    followRef.current = list.scrollHeight - list.scrollTop - list.clientHeight <= FOLLOW_SLACK_PX
+    followRef.current = followTarget(list) - list.scrollTop <= FOLLOW_SLACK_PX
   }
 
   const gate = evaluateMobileAiSendGate(aiSettings, chatgptStatus)
@@ -280,11 +365,35 @@ export function AiSheetPanel({
         ? 'connection-error'
         : null)
   const stopNotice = noticeStop ? runStopNotice(noticeStop, lang) : null
+  const stopLabels = AI_RUN_STOP_LABELS[lang] ?? AI_RUN_STOP_LABELS.en
+  /** The way on from a run that broke off: the rest of it when it had changed the document. */
+  const runAgainButton = (label: string) =>
+    onContinueRun ? (
+      <Button
+        variant="secondary"
+        data-testid="ai-notice-continue"
+        disabled={streaming}
+        onClick={onContinueRun}
+      >
+        {stopLabels.continueAction}
+      </Button>
+    ) : (
+      onRetryLast && (
+        <Button
+          variant="secondary"
+          data-testid="ai-notice-resend"
+          disabled={streaming}
+          onClick={onRetryLast}
+        >
+          {label}
+        </Button>
+      )
+    )
   const keyRoute = currentModel !== null && currentModel.provider !== 'chatgpt'
   const photoBlocked = photos.length > 0 && !photosAllowed
 
   /** The one send path of the composer, the quick requests and [resend]: the gate first. */
-  const sendText = (text: string): boolean => {
+  const sendText = (text: string, label?: string): boolean => {
     const trimmed = text.trim()
     if (!trimmed) return false
     if (gate.kind === 'connect') {
@@ -298,13 +407,16 @@ export function AiSheetPanel({
     if (photoBlocked) return false
     // the person's own message always brings the list to its end
     followRef.current = true
-    onSend(trimmed)
+    onSend(trimmed, label)
     return true
   }
 
+  const submitDraft = () => {
+    if (sendText(draft)) setDraft('')
+  }
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
-    if (sendText(draft)) setDraft('')
+    submitDraft()
   }
 
   const resetsText =
@@ -329,6 +441,8 @@ export function AiSheetPanel({
       <AiChangesCard
         lang={lang}
         state={card.state}
+        lines={card.lines}
+        onShowLine={card.onShowLine}
         canRevert={!streaming && !card.undoBusy}
         onRevert={card.state === 'applied' ? card.onUndo : undefined}
       />
@@ -340,39 +454,13 @@ export function AiSheetPanel({
     </div>
   )
 
-  const showQuick = gate.kind !== 'connect' && (messages.length === 0 || !draft.trim())
+  const showQuick = gate.kind !== 'connect' && !streaming && !draft.trim()
+  const quickRequests = spreadsheet ? SHEET_REQUESTS : canPolish ? EDIT_REQUESTS : TEXT_REQUESTS
+  const placeholder = t(readOnlyKind || !canMutate ? 'aiPlaceholderAsk' : 'aiPlaceholder')
 
-  return (
-    <div className="mobile-ai-panel" data-testid="mobile-ai-panel">
-      {gate.kind !== 'connect' && currentModel && (
-        <div className="mobile-ai-model-row">
-          <button
-            type="button"
-            className="mobile-ai-model-chip"
-            data-testid="ai-model-chip"
-            disabled={streaming || !onOpenModelSheet}
-            aria-label={t('aiModelChipLabel', {
-              model:
-                currentModel.provider === 'upstage-free'
-                  ? FREE_SOLAR_NAME
-                  : currentModel.model || currentModel.provider,
-            })}
-            title={streaming ? t('aiModelBusyHint') : t('aiModelPickTitle')}
-            onClick={onOpenModelSheet}
-          >
-            <span className="mobile-ai-model-chip-text" dir="auto">
-              {currentModel.provider === 'upstage-free'
-                ? FREE_SOLAR_NAME
-                : currentModel.model ||
-                  (currentModel.provider === 'custom'
-                    ? t('aiModelCustomServer')
-                    : currentModel.provider)}
-            </span>
-            <IconChevronDown size={iconPx('s')} />
-          </button>
-        </div>
-      )}
-
+  // what the AI can do with this document: said before the first message, not over every answer
+  const limits = (
+    <>
       {readOnlyKind ? (
         <div className="mobile-inline-info" role="status" data-testid="ai-readonly-kind-notice">
           {t('aiReadOnlyKindNotice')}
@@ -384,7 +472,11 @@ export function AiSheetPanel({
           </div>
         )
       )}
-
+    </>
+  )
+  // about the last message, so they come after it
+  const notices = (
+    <>
       {autoSwitchedNotice && (
         <div className="mobile-inline-info" role="status" data-testid="ai-auto-edit-notice">
           {t('aiSwitchedToEditNotice')}
@@ -432,13 +524,9 @@ export function AiSheetPanel({
         <Notice
           testId="ai-recovery-error"
           title={keyRoute ? t('aiKeyConnectionErrorTitle') : t('aiConnectionErrorTitle')}
-          text={t('aiConnectionErrorDesc')}
+          text={onContinueRun ? stopLabels.keptChanges : t('aiConnectionErrorDesc')}
         >
-          {onRetryLast && (
-            <Button variant="secondary" onClick={onRetryLast}>
-              {t('aiRetry')}
-            </Button>
-          )}
+          {runAgainButton(t('aiRetry'))}
         </Notice>
       )}
 
@@ -501,13 +589,9 @@ export function AiSheetPanel({
         <Notice
           testId="ai-recovery-overloaded"
           title={t('aiOverloadedTitle')}
-          text={t('aiOverloadedDesc')}
+          text={onContinueRun ? stopLabels.keptChanges : t('aiOverloadedDesc')}
         >
-          {onRetryLast && (
-            <Button variant="secondary" data-testid="ai-notice-resend" onClick={onRetryLast}>
-              {t('aiResend')}
-            </Button>
-          )}
+          {runAgainButton(t('aiResend'))}
         </Notice>
       )}
 
@@ -517,27 +601,7 @@ export function AiSheetPanel({
           title={stopNotice.reason}
           text={[stopNotice.cause, stopNotice.next].filter(Boolean).join(' ')}
         >
-          {stopNotice.canContinue
-            ? onContinueRun && (
-                <Button
-                  variant="secondary"
-                  data-testid="ai-notice-continue"
-                  disabled={streaming}
-                  onClick={onContinueRun}
-                >
-                  {(AI_RUN_STOP_LABELS[lang] ?? AI_RUN_STOP_LABELS.en).continueAction}
-                </Button>
-              )
-            : onRetryLast && (
-                <Button
-                  variant="secondary"
-                  data-testid="ai-notice-resend"
-                  disabled={streaming}
-                  onClick={onRetryLast}
-                >
-                  {t('aiResend')}
-                </Button>
-              )}
+          {runAgainButton(t('aiResend'))}
         </Notice>
       )}
 
@@ -576,7 +640,27 @@ export function AiSheetPanel({
           </Button>
         </div>
       )}
+    </>
+  )
 
+  // after an answer they follow it, so the answer keeps the room
+  const quick = showQuick && (
+    <div className="mobile-ai-quick" data-testid="ai-quick-chips">
+      {quickRequests.map(([id, label, prompt]) => (
+        <Button
+          key={id}
+          variant="secondary"
+          data-testid={`ai-quick-${id}`}
+          onClick={() => sendText(t(prompt), t(label))}
+        >
+          {t(label)}
+        </Button>
+      ))}
+    </div>
+  )
+
+  return (
+    <div className="mobile-ai-panel" data-testid="mobile-ai-panel">
       <div
         className="mobile-ai-messages"
         data-testid="ai-message-list"
@@ -635,6 +719,7 @@ export function AiSheetPanel({
         )}
         {messages.length === 0 ? (
           <>
+            {limits}
             {gate.kind !== 'connect' && (
               <div className="mobile-ai-empty">
                 <span className="mobile-ai-empty-mark">
@@ -644,37 +729,42 @@ export function AiSheetPanel({
               </div>
             )}
             {changeCards.map(renderCard)}
+            {notices}
           </>
         ) : (
-          messages.map((msg, idx) => (
-            <Fragment key={`${msg.role}-${idx}`}>
-              {msg.role !== 'tool' && (
-                <div
-                  className={
-                    msg.role === 'user'
-                      ? 'mobile-ai-bubble mobile-ai-user'
-                      : 'mobile-ai-bubble mobile-ai-assistant'
-                  }
-                >
-                  {msg.text}
-                </div>
-              )}
-              {msg.role === 'assistant' &&
-                onReportAnswer &&
-                msg.text.trim() !== '' &&
-                !(streaming && idx === messages.length - 1) && (
-                  <button
-                    type="button"
-                    className="ai-report-open"
-                    onClick={() => onReportAnswer(msg.text)}
-                    data-testid="ai-report-open"
-                  >
-                    {t('aiReportOpen')}
-                  </button>
+          messages.map((msg, idx) => {
+            const turn = turns.find((item) => item.messageIndex === idx)
+            const isLast = idx === messages.length - 1
+            return (
+              <Fragment key={`${msg.role}-${idx}`}>
+                {msg.role === 'user' && (
+                  <div className="mobile-ai-bubble mobile-ai-user" dir="auto">
+                    {turn?.scope && (
+                      <span className="mobile-ai-scope-sent" dir="auto">
+                        {turn.scope}
+                      </span>
+                    )}
+                    {turn?.label ?? msg.text}
+                  </div>
                 )}
-              {cardsAfter(idx).map(renderCard)}
-            </Fragment>
-          ))
+                {turn && <AiTurnSteps turn={turn} waiting={questionCard?.status === 'open'} />}
+                {turn?.running && turn.liveText && (
+                  <AiReplyText text={turn.liveText} links={links} onFollow={onFollowLink} />
+                )}
+                {msg.role === 'assistant' && msg.text.trim() !== '' && (
+                  <>
+                    <AiReplyText text={msg.text} links={links} onFollow={onFollowLink} />
+                    <AiReplyActions
+                      text={msg.text}
+                      onRetry={isLast && !streaming ? onAnswerAgain : undefined}
+                      onReport={onReportAnswer}
+                    />
+                  </>
+                )}
+                {cardsAfter(idx).map(renderCard)}
+              </Fragment>
+            )
+          })
         )}
         {questionCard && (
           <AiQuestionCard
@@ -687,6 +777,8 @@ export function AiSheetPanel({
             onSkip={onQuestionSkip}
           />
         )}
+        {messages.length > 0 && notices}
+        {messages.length > 0 && quick}
       </div>
 
       {queue && (
@@ -733,94 +825,87 @@ export function AiSheetPanel({
         </div>
       )}
 
-      {showQuick && (
-        <div className="mobile-ai-quick" data-testid="ai-quick-chips">
-          <Button
-            variant="secondary"
-            data-testid="ai-quick-easy"
-            onClick={() => sendText(t('aiQuickEasyPrompt'))}
-          >
-            {t('aiQuickEasy')}
-          </Button>
-          <Button
-            variant="secondary"
-            data-testid="ai-quick-translate"
-            onClick={() => sendText(t('aiQuickTranslatePrompt'))}
-          >
-            {t('aiQuickTranslate')}
-          </Button>
-          <Button
-            variant="secondary"
-            data-testid="ai-quick-summary"
-            onClick={() => sendText(t('aiQuickSummaryPrompt'))}
-          >
-            {t('aiQuickSummary')}
-          </Button>
-          {canPolish && (
-            <Button
-              variant="secondary"
-              data-testid="ai-quick-polish"
-              onClick={() => sendText(t('aiQuickPolishPrompt'))}
-            >
-              {t('aiQuickPolish')}
-            </Button>
-          )}
+      {/* said when the button is pressed, and while a picked photo cannot go to this model */}
+      {gate.kind !== 'connect' && !photosAllowed && (photoReason || photos.length > 0) && (
+        <p className="mobile-ai-photo-reason" role="status" data-testid="ai-photo-no-vision">
+          {t('aiPhotoNoVision')}
+        </p>
+      )}
+
+      {messages.length === 0 && quick}
+
+      {scopeText && (
+        <div className="mobile-ai-scope" data-testid="ai-scope">
+          <div className="mobile-ai-scope-text">
+            <strong>{t('aiScopeTitle')}</strong>
+            <span dir="auto">{scopeText}</span>
+          </div>
+          <IconButton
+            label={t('aiScopeRemove')}
+            icon={<IconClose size={iconPx('m')} />}
+            onClick={onClearScope}
+            data-testid="ai-scope-remove"
+          />
         </div>
       )}
 
-      <form className="mobile-ai-composer" onSubmit={handleSubmit}>
+      <form className="mobile-ai-composer" data-tall={tall || undefined} onSubmit={handleSubmit}>
         {onAddPhoto && (
           <button
             type="button"
             className="mobile-ai-photo-btn"
             data-testid="ai-photo-btn"
-            onClick={onAddPhoto}
-            disabled={gate.kind === 'connect' || !photosAllowed}
+            onClick={photosAllowed ? onAddPhoto : () => setPhotoReason(true)}
+            disabled={gate.kind === 'connect'}
+            aria-disabled={!photosAllowed || undefined}
             aria-label={t('aiPhotoAttach')}
             title={photosAllowed ? t('aiPhotoAttach') : t('aiPhotoNoVision')}
           >
             <IconAiPhoto size={iconPx('m')} />
           </button>
         )}
-        <input
-          type="text"
+        <textarea
+          ref={inputRef}
+          rows={1}
           className="mobile-ai-composer-input"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder={t('aiPlaceholder')}
+          // a phone's Enter starts a new line; a keyboard's Ctrl+Enter sends
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return
+            e.preventDefault()
+            submitDraft()
+          }}
+          placeholder={placeholder}
           disabled={gate.kind === 'connect' && !solarOffer}
-          aria-label={t('aiPlaceholder')}
+          aria-label={placeholder}
         />
-        {streaming && (
-          <button
-            type="button"
-            className="mobile-ai-send-btn mobile-btn-secondary"
-            onClick={onStop}
-            aria-label={t('aiStop')}
-            title={t('aiStop')}
-            data-testid="ai-stop-btn"
-          >
-            <IconStop size={iconPx('s')} />
-          </button>
-        )}
-        {(!streaming || draft.trim()) && (
-          <button
-            type="submit"
-            className="mobile-ai-send-btn mobile-btn-primary"
-            disabled={!draft.trim() || (gate.kind === 'connect' && !solarOffer) || photoBlocked}
-            aria-label={t('aiSend')}
-            title={t('aiSend')}
-          >
-            <IconSend size={iconPx('m')} />
-          </button>
-        )}
+        <div className="mobile-ai-composer-send">
+          {streaming && (
+            <button
+              type="button"
+              className="mobile-ai-send-btn mobile-btn-secondary"
+              onClick={onStop}
+              aria-label={t('aiStop')}
+              title={t('aiStop')}
+              data-testid="ai-stop-btn"
+            >
+              <IconStop size={iconPx('s')} />
+            </button>
+          )}
+          {(!streaming || draft.trim()) && (
+            <button
+              type="submit"
+              className="mobile-ai-send-btn mobile-btn-primary"
+              disabled={!draft.trim() || (gate.kind === 'connect' && !solarOffer) || photoBlocked}
+              aria-label={t('aiSend')}
+              title={t('aiSend')}
+            >
+              <IconSend size={iconPx('m')} />
+            </button>
+          )}
+        </div>
       </form>
-
-      {onAddPhoto && gate.kind !== 'connect' && currentModel && !photosAllowed && (
-        <p className="mobile-ai-photo-reason" data-testid="ai-photo-no-vision">
-          {t('aiPhotoNoVision')}
-        </p>
-      )}
 
       <FreeSolarStartSheet
         open={startOpen}

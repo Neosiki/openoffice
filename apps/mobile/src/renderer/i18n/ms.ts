@@ -133,7 +133,7 @@ export const ms = {
   imageTooLargeError: 'Saiz imej melebihi had 5 MiB.',
   imageUnsupportedTypeError: 'Hanya imej PNG, JPG, GIF dan WebP disokong.',
   aiTitle: 'Pembantu AI',
-  aiPlaceholder: 'Tanya tentang dokumen atau minta suntingan…',
+  aiPlaceholder: 'Tanya atau minta ubah',
   aiSend: 'Hantar',
   aiStop: 'Henti',
   aiEmptyHint: 'Tanya apa sahaja tentang dokumen ini, atau mulakan dengan butang di bawah.',

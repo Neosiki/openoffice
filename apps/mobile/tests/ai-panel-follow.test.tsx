@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { preloadMobileKeyProviderProtocols } from '@genoffice/mobile-bridge/ai-bridge'
 import {
   byTestId,
@@ -16,19 +16,31 @@ import {
 } from './ai-panel-fake'
 
 // The AI sheet's message list follows what arrives while the person is at its
-// end (found in the T7 preview walk: a reply below the fold stayed hidden), and
-// stays put once the person has scrolled up to read. jsdom has no layout, so
-// the list's sizes are stubbed.
+// end (found in the T7 preview walk: a reply below the fold stayed hidden), until
+// the question reaches the top: a long answer is read from its beginning. It stays
+// put once the person has scrolled up to read. jsdom has no layout, so the list's
+// sizes and the places of the questions are stubbed.
 
 beforeAll(async () => {
   await preloadMobileKeyProviderProtocols()
 }, 60_000)
 
-afterEach(() => unmountAll())
+afterEach(() => {
+  unmountAll()
+  vi.restoreAllMocks()
+})
 
 /** Gives the message list a fixed size and a scrollTop that keeps what is set. */
-function stubListGeometry(list: HTMLElement, height = 1000, visible = 200) {
+function stubListGeometry(list: HTMLElement, height = 1000, visible = 200, questionAt = 900) {
   let top = 0
+  const real = HTMLElement.prototype.getBoundingClientRect
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.classList.contains('mobile-ai-user')
+      ? new DOMRect(0, questionAt - top, 100, 40)
+      : real.call(this)
+  })
   Object.defineProperty(list, 'scrollHeight', { configurable: true, get: () => height })
   Object.defineProperty(list, 'clientHeight', { configurable: true, get: () => visible })
   Object.defineProperty(list, 'scrollTop', {
@@ -48,7 +60,17 @@ describe('the AI message list', () => {
     stubListGeometry(list)
     await typeAndSend('question')
     await waitFor(() => messageTexts().includes('the answer'))
-    expect(list.scrollTop).toBe(1000)
+    expect(list.scrollTop).toBe(800)
+  })
+
+  it('stops where the question is at the top of a long answer', async () => {
+    const rust = makeFakeAiRust({ relay: () => reply(textTurn('the answer')) })
+    await mountAi(rust)
+    const list = byTestId('ai-message-list')!
+    stubListGeometry(list, 3000, 200, 300)
+    await typeAndSend('question')
+    await waitFor(() => messageTexts().includes('the answer'))
+    expect(list.scrollTop).toBe(300)
   })
 
   it('stays where the person scrolled to, and follows again after they send', async () => {
@@ -64,7 +86,7 @@ describe('the AI message list', () => {
 
     await typeAndSend('second')
     await waitFor(() => rust.relayStarts.length === 2)
-    expect(list.scrollTop).toBe(1000)
+    expect(list.scrollTop).toBe(800)
     // the person scrolls up to read while the answer is on its way
     list.scrollTop = 100
     list.dispatchEvent(new Event('scroll'))
@@ -75,6 +97,6 @@ describe('the AI message list', () => {
 
     await typeAndSend('third')
     await waitFor(() => messageTexts().includes('reply 2'))
-    expect(list.scrollTop).toBe(1000)
+    expect(list.scrollTop).toBe(800)
   })
 })

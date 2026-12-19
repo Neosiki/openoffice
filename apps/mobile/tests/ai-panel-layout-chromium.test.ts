@@ -167,6 +167,45 @@ describe.skipIf(!existsSync(chromium.executablePath()))(
       expect(at.above).toBeLessThanOrEqual(0)
     })
 
+    for (const { talk, keyboard } of [
+      { talk: 'working', keyboard: 0 },
+      { talk: 'done', keyboard: 0 },
+      { talk: 'done', keyboard: 300 },
+    ] as const) {
+      it(`an answer (${talk}, keyboard ${keyboard}px) gets the panel's whole width and reads from its start`, async () => {
+        const p = await open(360, 780, 'sheet', false, keyboard)
+        await p.evaluate((o) => (window as any).draw({ mode: 'sheet', crowded: false, ...o }), {
+          talk,
+          folded: keyboard > 0,
+        })
+        await p.locator('.mobile-ai-assistant').first().waitFor()
+        const at = await p.evaluate(() => {
+          const box = (selector: string) =>
+            (document.querySelector(selector) as HTMLElement).getBoundingClientRect()
+          const list = document.querySelector('.mobile-ai-messages') as HTMLElement
+          return {
+            list: list.clientHeight,
+            width: list.clientWidth,
+            answer: box('.mobile-ai-assistant').width,
+            question: box('.mobile-ai-user').top - list.getBoundingClientRect().top,
+            overflow: list.scrollWidth - list.clientWidth,
+          }
+        })
+        const shots = process.env.SHOTS_DIR
+        if (shots) {
+          mkdirSync(shots, { recursive: true })
+          await p.screenshot({ path: join(shots, `ai-talk-${talk}-${keyboard}.png`) })
+        }
+        const info = JSON.stringify(at)
+        expect(at.answer, info).toBeGreaterThan(at.width - 1)
+        expect(at.overflow, info).toBeLessThanOrEqual(0)
+        expect(at.question, info).toBeGreaterThanOrEqual(-1)
+        // on a phone's medium sheet the answer had three lines; with the keyboard up, one
+        expect(at.list, info).toBeGreaterThanOrEqual(keyboard === 0 ? 300 : 200)
+        expectVisible(await measure(p, 'sheet'))
+      })
+    }
+
     const cases = [
       { mode: 'dock', width: 900, height: 700 },
       { mode: 'dock', width: 1200, height: 800 },

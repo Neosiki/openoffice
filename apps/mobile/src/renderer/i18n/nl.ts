@@ -140,7 +140,7 @@ export const nl = {
   imageTooLargeError: 'Afbeelding overschrijdt de limiet van 5 MiB.',
   imageUnsupportedTypeError: 'Alleen PNG-, JPG-, GIF- en WebP-afbeeldingen worden ondersteund.',
   aiTitle: 'AI-assistent',
-  aiPlaceholder: 'Stel een vraag of vraag om bewerkingen…',
+  aiPlaceholder: 'Vraag of laat wijzigen',
   aiSend: 'Verzenden',
   aiStop: 'Stoppen',
   aiEmptyHint: 'Vraag alles over dit document, of begin met een knop hieronder.',

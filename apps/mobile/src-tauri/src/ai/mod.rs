@@ -1,4 +1,5 @@
 pub(crate) mod cancel;
+pub mod chats;
 pub mod chatgpt;
 pub mod free_partner;
 #[cfg(test)]

@@ -132,7 +132,7 @@ export const cs = {
   imageTooLargeError: 'Obrázek překračuje limit 5 MiB.',
   imageUnsupportedTypeError: 'Podporovány jsou pouze obrázky PNG, JPG, GIF a WebP.',
   aiTitle: 'AI asistent',
-  aiPlaceholder: 'Zeptejte se na dokument nebo požádejte o úpravy…',
+  aiPlaceholder: 'Dotaz nebo úprava',
   aiSend: 'Odeslat',
   aiStop: 'Zastavit',
   aiEmptyHint: 'Zeptejte se na cokoli k tomuto dokumentu, nebo začněte tlačítkem níže.',

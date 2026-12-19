@@ -1,3 +1,4 @@
+import { selectedTextIn } from '../shared/selectedText'
 import { lazy, Suspense } from 'react'
 import { isMobileCommandError, MobileCommandError } from '@genoffice/mobile-bridge/transport'
 import { base64ToBytes } from '@genoffice/mobile-bridge/html'
@@ -175,6 +176,12 @@ export function createDocxEditorKind(
             // make the document read-only but keep the read-only AI.
             get aiAvailable() {
               return !unreadable && decision?.reason !== 'encrypted'
+            },
+            keepsAiChat: true,
+            readAiSelection() {
+              const stage = document.querySelector('.mobile-editor-stage')
+              const text = stage ? selectedTextIn(stage) : ''
+              return text ? { text } : null
             },
             async createAiRun(ctx) {
               const loaded = await parse.result

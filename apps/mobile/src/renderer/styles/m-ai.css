@@ -35,6 +35,11 @@
   min-height: 0;
 }
 
+/* An answer is read here: half the screen left it three lines. */
+.mobile-sheet-surface[data-detent='medium']:has(> .mobile-sheet-body > .mobile-ai-panel) {
+  height: 62dvh;
+}
+
 .mobile-ai-empty {
   flex: 1;
   display: flex;
@@ -116,13 +121,38 @@
   position: sticky;
   bottom: 0;
   flex-shrink: 0;
-  display: flex;
+  display: grid;
+  /* photo, text, send; past one line the text takes a row of its own */
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas: 'photo text send';
   align-items: center;
-  gap: var(--m-space-2);
-  padding: var(--m-space-1) var(--m-space-1) var(--m-space-1) var(--m-space-4);
+  padding: var(--m-space-1);
   border-radius: var(--radius-30);
   border: 1px solid var(--border-strong);
   background: var(--ai-composer-bg);
+}
+
+.mobile-ai-composer[data-tall] {
+  grid-template-areas:
+    'text text text'
+    'photo . send';
+  row-gap: var(--m-space-1);
+  padding-top: var(--m-space-3);
+  border-radius: var(--radius-16);
+}
+
+.mobile-ai-composer > .mobile-ai-photo-btn {
+  grid-area: photo;
+}
+
+.mobile-ai-composer > .mobile-ai-composer-input {
+  grid-area: text;
+}
+
+.mobile-ai-composer-send {
+  grid-area: send;
+  display: flex;
+  gap: var(--m-space-2);
 }
 
 .mobile-ai-composer:focus-within {
@@ -131,15 +161,19 @@
 }
 
 .mobile-ai-composer-input {
-  flex: 1;
+  width: 100%;
   min-width: 0;
-  min-height: var(--m-hit);
+  /* grows with what is written (AiSheetPanel.tsx sets the height), up to five lines */
+  max-height: calc(5 * var(--m-line-body) * var(--m-text-body));
+  padding: 0 var(--m-space-2);
   border: 0;
   outline: none;
+  resize: none;
   background: transparent;
   color: var(--text-primary);
   font-family: inherit;
-  font-size: var(--m-text-body-s);
+  font-size: var(--m-text-body);
+  line-height: var(--m-line-body);
 }
 
 .mobile-ai-composer-input:focus-visible {
@@ -159,4 +193,15 @@
   padding: 0;
   cursor: pointer;
   flex-shrink: 0;
+}
+
+/* one line, so an empty composer keeps one line's height */
+.mobile-ai-composer-input::placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-ai-composer-send > .mobile-btn-secondary {
+  border: 1px solid var(--border-strong);
 }

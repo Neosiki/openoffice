@@ -131,7 +131,7 @@ export const zhTW = {
   imageTooLargeError: '圖片大小超過 5 MiB 上限。',
   imageUnsupportedTypeError: '僅支援 PNG、JPG、GIF 與 WebP 圖片。',
   aiTitle: 'AI 助理',
-  aiPlaceholder: '詢問文件內容或請求編輯…',
+  aiPlaceholder: '提問或請求修改',
   aiSend: '傳送',
   aiStop: '停止',
   aiEmptyHint: '可以針對這份文件隨意提問，或點下方的按鈕開始。',

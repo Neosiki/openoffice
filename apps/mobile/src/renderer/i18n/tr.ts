@@ -133,7 +133,7 @@ export const tr = {
   imageTooLargeError: 'Resim 5 MiB sınırını aşıyor.',
   imageUnsupportedTypeError: 'Yalnızca PNG, JPG, GIF ve WebP resimleri desteklenir.',
   aiTitle: 'Yapay Zeka Asistanı',
-  aiPlaceholder: 'Belge hakkında soru sorun veya düzenleme isteyin…',
+  aiPlaceholder: 'Sor ya da düzelttir',
   aiSend: 'Gönder',
   aiStop: 'Durdur',
   aiEmptyHint: 'Bu belge hakkında istediğinizi sorun ya da aşağıdaki bir düğmeyle başlayın.',
