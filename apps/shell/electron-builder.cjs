@@ -267,7 +267,7 @@ function assertModuleTreesPresent() {
     '../epub/out',
     '../diagram/out/drawio/index.html',
     '../whiteboard/out',
-    '../image/out',
+    ...(IMAGE_EDITOR_RELEASED ? ['../image/out'] : []),
     '../../packages/cli/dist/genoffice.cjs',
     '../../packages/cli/dist/node_modules/jsdom',
   ]) {
@@ -570,6 +570,29 @@ const WIN_OPEN_WITH_ONLY_EXTS = new Set([
 // product-scoped ProgIds instead ("IeumOffice.WordDocument"). The same ids are
 // spelled out in src/main/default-app.ts and build/installer.nsh.
 const winProgId = (name) => `${PRODUCT_NAME}.${name.replace(/[^A-Za-z0-9]/g, '')}`
+// On trial until this says otherwise (decision 0249): the editor's files, its Open With
+// entries and its place in the app all follow it. build/installer.nsh repeats it.
+const IMAGE_EDITOR_RELEASED = JSON.parse(
+  readFileSync(join(__dirname, '../image/release.json'), 'utf8'),
+).released
+
+const PICTURE_ASSOCIATIONS = [
+  ['png', 'image/png'],
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['webp', 'image/webp'],
+  ['gif', 'image/gif'],
+  ['bmp', 'image/bmp'],
+].map(([ext, mimeType]) => ({
+  ext,
+  name: 'Image',
+  description: 'Image',
+  role: 'Editor',
+  rank: 'Alternate',
+  icon: 'image',
+  mimeType,
+}))
+
 const FILE_ASSOCIATIONS = [
   {
     ext: 'docx',
@@ -779,22 +802,7 @@ const FILE_ASSOCIATIONS = [
     mimeType: 'application/vnd.excalidraw+json',
   },
   // Open With only: a picture already has the viewer the person is used to
-  ...[
-    ['png', 'image/png'],
-    ['jpg', 'image/jpeg'],
-    ['jpeg', 'image/jpeg'],
-    ['webp', 'image/webp'],
-    ['gif', 'image/gif'],
-    ['bmp', 'image/bmp'],
-  ].map(([ext, mimeType]) => ({
-    ext,
-    name: 'Image',
-    description: 'Image',
-    role: 'Editor',
-    rank: 'Alternate',
-    icon: 'image',
-    mimeType,
-  })),
+  ...(IMAGE_EDITOR_RELEASED ? PICTURE_ASSOCIATIONS : []),
 ]
 
 const config = {
@@ -881,10 +889,7 @@ const config = {
       from: '../whiteboard/out',
       to: 'modules/whiteboard',
     },
-    {
-      from: '../image/out',
-      to: 'modules/image',
-    },
+    ...(IMAGE_EDITOR_RELEASED ? [{ from: '../image/out', to: 'modules/image' }] : []),
     // PDF text editing engines: the bundled main resolves these under
     // Resources/wasm when node_modules is absent (apps/pdf/src/main/wasm-path.ts)
     {

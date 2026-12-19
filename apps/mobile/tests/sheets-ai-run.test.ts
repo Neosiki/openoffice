@@ -124,6 +124,7 @@ function boot() {
     lazyWorkbookRef,
     edits: createEditHold(async () => true),
     takeNotice: () => null,
+    setViewMode: () => undefined,
   } as unknown as MobileGrid
   return { univer, runtime, state, lazyWorkbookRef, recorded, sheet, grid }
 }
@@ -345,6 +346,31 @@ describe('the phone spreadsheet AI run', () => {
         tone: 'error',
       },
     ])
+  }, 180_000)
+
+  it('lands the first edit of a viewed workbook, before the screen follows the mode', async () => {
+    const { runtime, sheet, grid } = boot()
+    const guard = installViewModeGuard(runtime, { initialView: true, contextMenu: null })
+    // the screen unlocks the grid in an effect, after the switch: here it never gets to it
+    grid.setViewMode = (view) => guard.setViewMode(view)
+    const { host } = fakeHost()
+    const ai = aiContext({ mode: 'view' })
+    await runScript(documentContext(grid, host), ai.ctx, [WRITE, 'Done.'])
+    expect(ai.mode()).toBe('edit')
+    expect(sheet.getRange('A1').getValue()).toBe(42)
+    expect(sheet.getRange('B1').getFormula()).toBe('=A1*2')
+    guard.dispose()
+  }, 180_000)
+
+  it('leaves a workbook the AI only reads locked in view mode', async () => {
+    const { grid } = boot()
+    const setViewMode = vi.fn()
+    grid.setViewMode = setViewMode
+    const { host } = fakeHost()
+    const ai = aiContext({ mode: 'view' })
+    await runScript(documentContext(grid, host), ai.ctx, [READ, 'Done.'])
+    expect(ai.mode()).toBe('view')
+    expect(setViewMode).not.toHaveBeenCalled()
   }, 180_000)
 
   it('switches a viewed workbook to edit through the gate before the AI writes', async () => {

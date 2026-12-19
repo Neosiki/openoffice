@@ -1917,6 +1917,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
                 />
               )}
               <AiReplyProgress
+                lang={lang}
                 reply={entry}
                 thinking={t('aiThinking')}
                 working={t('aiWorking')}

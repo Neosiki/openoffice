@@ -1546,6 +1546,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
               {entry.skillProposals?.map((key) => skillCards.render(key))}
               {entry.changes !== undefined && changesCard(entry.changes)}
               <AiReplyProgress
+                lang={lang}
                 reply={entry}
                 thinking={t('aiThinking')}
                 working={t('aiWorking')}
