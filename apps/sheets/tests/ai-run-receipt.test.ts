@@ -185,6 +185,22 @@ describe('planChangeLines', () => {
     expect(lines[2]!.navHref).toBe('sheetnav://Summary!B2')
   })
 
+  it('names a range of one cell as that cell', () => {
+    const plan = {
+      cellChanges: [],
+      structuralChanges: [],
+      sheetRenames: [],
+      formatChanges: [
+        { sheetId: 's1', range: 'F5:F5', label: '', format: { bold: true } },
+        { sheetId: 's1', range: 'F5:F55', label: '', format: { bold: true } },
+      ],
+    }
+    expect(planChangeLines(plan as never, () => '명단').map((line) => line.from)).toEqual([
+      '명단!F5',
+      '명단!F5:F55',
+    ])
+  })
+
   it('says how many cells a large change wrote, once', () => {
     setModuleLang('ko')
     const cellChanges = Array.from({ length: 20 }, (_, i) => ({

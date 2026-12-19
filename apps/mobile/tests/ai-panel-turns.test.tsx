@@ -203,6 +203,10 @@ describe('a finished answer', () => {
   it('shows only the words of a link the document cannot follow', () => {
     const text = '[명단 (2)!B2](sheetnav://명단%20(2)!B2)와 [3쪽](pdfnav://3), [밖](https://a.b)'
     expect(readableAiText(text)).toBe('명단 (2)!B2와 3쪽, [밖](https://a.b)')
+    // a scheme the model made up
+    expect(readableAiText('[F5](sheet-1://F5)를 칠했습니다.', { scheme: 'sheetnav://' })).toBe(
+      'F5를 칠했습니다.',
+    )
     expect(readableAiText(text, { scheme: 'pdfnav://' })).toContain('[3쪽](pdfnav://3)')
   })
 
