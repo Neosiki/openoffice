@@ -112,6 +112,20 @@ export class ImageDocument {
     return new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer())
   }
 
+  /** The picture as it stands, at another size. */
+  shrunk(width: number, height: number): Promise<ImageBitmap> {
+    return createImageBitmap(this.frame!, {
+      resizeWidth: width,
+      resizeHeight: height,
+      resizeQuality: 'high',
+    })
+  }
+
+  /** What `commands` would make of the picture, shrunk to `maxSide` before they run. Shows nothing. */
+  preview(commands: ImageCommand[], maxSide: number): Promise<ImageBitmap> {
+    return this.engine.call('preview', commands, maxSide)
+  }
+
   /** The bytes to keep in case of a crash; null when the last copy still stands. */
   async recoveryCopy(): Promise<Uint8Array | null> {
     const view = this.view

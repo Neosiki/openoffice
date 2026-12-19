@@ -1826,4 +1826,11 @@
 - **조건.** 파일이 있는 화이트보드(`.whiteboard`)를 고치고 저장하지 않은 채 앱이 강제로 끝난다. 다시 켜서 목록에서 "되살리기"를 고른다.
 - **보이는 것.** 코드로 보면 파일 원본이 열린다. 되살릴지는 편집기가 파일을 열 때 `resolveRecoveryOnOpen`(`packages/electron-utils`)으로 확인해야 하는데, `apps/whiteboard/src/main`에는 이 호출이 없다. 셸은 파일 탭에 `openFileWithDecision`을 부르지 않는다. 이어서 탭을 그냥 닫으면 사본도 지워진다. 앱에서 재현해 보지는 않았다. 저장한 적 없는 화이트보드는 다른 길(`openUntitledCopy`)이라 해당하지 않는다.
 - **왜 중요한가.** 되살린다고 한 작업을 잃는다.
-- **지금 못 푸는 이유.** 2026-12-19 이미지 편집기를 만들다 같은 빈틈을 시험으로 찾았다. 그 작업의 범위 밖이라 적어 둔다. `apps/image/src/main/image-main.ts`의 `keptCopy`처럼 고치면 된다.
+- **지금 상태.** 2026-12-19 앱에서 재현하고 고쳤다. 고친 것은 가지 `fix/whiteboard-restore`에 있다. 그 가지가 `main`에 들어가면 이 항목을 지운다.
+
+## 화이트보드 AI: 그림 생성이 늘 실패로 끝나고, 직접 고른 구독에는 화면 그림이 가지 않는다
+
+- **조건.** (1) 화이트보드 AI 창에서 그림을 만들어 달라고 한다. (2) AI를 "자동"이 아니라 Claude·ChatGPT·Codex·Antigravity 가운데 하나로 직접 고르고 보드에 관해 묻는다.
+- **보이는 것.** 코드로 확인했고 앱에서 재현해 보지는 않았다. (1) 공용 그림 생성은 만든 그림의 주소(`url`)를 돌려주는데 `apps/whiteboard/src/renderer/ai/whiteboard-tools.ts`는 `base64`·`data`만 읽는다. 그림을 만들고도 "no image returned"가 된다. (2) `vision-capability.ts`의 목록이 실제 제공자 이름(`claude-code`, `codex`, `chatgpt`, `antigravity`)과 달라, 그림을 볼 수 있는 모델에도 보드의 글 표만 간다.
+- **왜 중요한가.** (1)은 사용자의 한도를 쓰고 아무것도 남기지 않는다. (2)는 손으로 그린 선과 그림을 AI가 보지 못한 채 답한다.
+- **지금 못 푸는 이유.** 2026-12-19 이미지 편집기의 AI 창을 만들며 찾았다. 그 작업의 범위 밖이다. (1)은 `apps/mindmap/src/renderer/ai/image-tools.ts`처럼 주소를 받아 읽으면 되고, (2)는 `apps/image/src/renderer/ai/vision.ts`처럼 제공자 표에서 읽으면 된다. 같은 창의 MCP 단추에는 `.ai-attach-btn` 스타일도 빠져 있다.

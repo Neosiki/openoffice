@@ -4,6 +4,8 @@ export class EngineCallError extends Error {
   constructor(
     readonly code: EngineFailure['code'],
     message: string,
+    /** which command of the list was refused */
+    readonly index?: number,
   ) {
     super(message)
     this.name = 'EngineCallError'
@@ -26,7 +28,8 @@ export class EngineClient {
       const waiting = this.waiting.get(reply.id)
       this.waiting.delete(reply.id)
       if ('failure' in reply) {
-        waiting?.reject(new EngineCallError(reply.failure.code, reply.failure.message))
+        const { code, message, index } = reply.failure
+        waiting?.reject(new EngineCallError(code, message, index))
       } else waiting?.resolve(reply.value)
     }
     worker.onerror = (event) => {

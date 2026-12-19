@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { blockedRunOf as diagram } from '../../../apps/diagram/src/renderer/ai/connection'
 import { blockedRunOf as epub } from '../../../apps/epub/src/renderer/ai/connection'
 import { blockedRunOf as html } from '../../../apps/html/src/renderer/ai/connection'
+import { blockedRunOf as image } from '../../../apps/image/src/renderer/ai/connection'
 import { blockedRunOf as mindmap } from '../../../apps/mindmap/src/renderer/ai/connection'
 import { blockedRunOf as whiteboard } from '../../../apps/whiteboard/src/renderer/ai/connection'
 import { blockedRunOf as hwp } from '../../../apps/hwp/src/renderer/ai/ai-connection'
@@ -20,6 +21,7 @@ describe.each([
   ['diagram', diagram],
   ['epub', epub],
   ['html', html],
+  ['image', image],
   ['mindmap', mindmap],
   ['whiteboard', whiteboard],
   ['hwp', hwp],

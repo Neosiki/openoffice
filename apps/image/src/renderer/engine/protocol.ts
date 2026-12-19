@@ -42,6 +42,8 @@ export interface EngineRequest {
 export interface EngineFailure {
   code: ImageErrorCode | 'crashed'
   message: string
+  /** which command of the list was refused */
+  index?: number
 }
 
 export type EngineReply = { id: number; value: unknown } | { id: number; failure: EngineFailure }

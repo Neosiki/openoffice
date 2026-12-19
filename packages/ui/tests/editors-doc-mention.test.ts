@@ -62,7 +62,7 @@ describe('the @ document list in the AI panels', () => {
     expect(slides).toMatch(/useComposerPickers\(/)
   })
 
-  for (const name of ['epub', 'diagram', 'whiteboard']) {
+  for (const name of ['epub', 'diagram', 'whiteboard', 'image']) {
     it(name + ' uses the shared document picker', () => {
       const panel = source('apps/' + name + '/src/renderer/ai/AiPanel.tsx')
       expect(panel).toMatch(/docMentionActions(?:<AttachmentMeta>)?\(/)

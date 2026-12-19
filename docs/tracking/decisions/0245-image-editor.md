@@ -25,6 +25,6 @@
 
 ## 결과
 
-- 엔진과 편집 화면(`apps/image`)이 생겼고 이미지 파일이 탭에서 열린다. AI 창은 아직 없다. 다음 순서는 `docs/plans/image-editor.md`에 있다.
+- 엔진과 편집 화면(`apps/image`), 말로 고치는 AI 창이 생겼고 이미지 파일이 탭에서 열린다. 다음 순서는 `docs/plans/image-editor.md`에 있다.
 - 많은 사람이 써서 다져진 편집기를 쓰는 이점은 없다. 대신 시험과 기록 대조로 채운다.
 - WebAssembly의 SIMD를 켜고 빌드한다. 데스크톱 앱의 Chromium에는 늘 있다. 모바일에서 쓰려면 기기를 확인해야 한다.

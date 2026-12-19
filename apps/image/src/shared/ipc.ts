@@ -1,6 +1,8 @@
 /** Channels and shapes between the image editor's main process part and its page. All names start with `image:`. */
 import type { SaveFormat } from '@genoffice/image-engine'
 import type { Lang } from '@genoffice/i18n'
+import type { ImageAiApi } from './ai-api'
+import type { ImageSubscriptionApi } from './subscription-api'
 
 export const IMAGE_CHANNELS = {
   load: 'image:load',
@@ -90,4 +92,6 @@ export interface ImageApi {
   onLanguageChanged(handler: (lang: Lang) => void): () => void
   getTheme(): Promise<UiTheme>
   onThemeChanged(handler: (theme: UiTheme) => void): () => void
+  ai: ImageAiApi
+  subscription: ImageSubscriptionApi
 }

@@ -80,10 +80,10 @@ async function answer({ id, call, args }: EngineRequest): Promise<void> {
     const value = await (calls[call] as (...args: unknown[]) => unknown)(...args)
     scope.postMessage({ id, value }, transfersOf(value))
   } catch (err) {
-    const failure = {
-      code: err instanceof ImageEngineError ? err.code : ('crashed' as const),
-      message: err instanceof Error ? err.message : String(err),
-    }
+    const failure =
+      err instanceof ImageEngineError
+        ? { code: err.code, message: err.message, index: err.index }
+        : { code: 'crashed' as const, message: err instanceof Error ? err.message : String(err) }
     scope.postMessage({ id, failure })
   }
 }

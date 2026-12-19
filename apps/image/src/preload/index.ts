@@ -3,15 +3,8 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { SPLIT_PANE_BRIDGE_KEY, splitPaneBridge } from '@genoffice/electron-utils/split-pane-bridge'
 import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
 import { APP_CHANNELS, IMAGE_CHANNELS, type ImageApi } from '../shared/ipc'
-
-function listen<Args extends unknown[]>(
-  channel: string,
-  handler: (...args: Args) => void,
-): () => void {
-  const listener = (_e: Electron.IpcRendererEvent, ...args: unknown[]) => handler(...(args as Args))
-  ipcRenderer.on(channel, listener)
-  return () => ipcRenderer.removeListener(channel, listener)
-}
+import { ai, exposeSharedAiBridges, subscription } from './ai'
+import { listen } from './listen'
 
 const api: ImageApi = {
   load: () => ipcRenderer.invoke(IMAGE_CHANNELS.load),
@@ -34,8 +27,11 @@ const api: ImageApi = {
   onLanguageChanged: (handler) => listen(APP_CHANNELS.languageChanged, handler),
   getTheme: () => ipcRenderer.invoke(APP_CHANNELS.getTheme),
   onThemeChanged: (handler) => listen(APP_CHANNELS.themeChanged, handler),
+  ai,
+  subscription,
 }
 
 contextBridge.exposeInMainWorld('imageApi', api)
 contextBridge.exposeInMainWorld(SPLIT_PANE_BRIDGE_KEY, splitPaneBridge(ipcRenderer))
+exposeSharedAiBridges()
 installDropOpenBridge({ pictures: true })

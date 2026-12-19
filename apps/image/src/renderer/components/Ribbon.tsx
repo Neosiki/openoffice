@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import { AiMark, aiSubscriptionText } from '@genoffice/ui'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { IconButton } from './controls'
 import type { IconName } from './icons'
@@ -32,6 +33,7 @@ export function Ribbon({
   canUndo,
   canRedo,
   status,
+  ai,
   onTool,
   onSave,
   onSaveAs,
@@ -46,6 +48,8 @@ export function Ribbon({
   canUndo: boolean
   canRedo: boolean
   status: string
+  /** null while AI is turned off in the settings */
+  ai: { open: boolean; toggle(): void } | null
   onTool(tool: Tool | null): void
   onSave(): void
   onSaveAs(): void
@@ -53,7 +57,7 @@ export function Ribbon({
   onRedo(): void
   onCopy(): void
 }): ReactElement {
-  const { t } = useI18n()
+  const { lang, t } = useI18n()
   const quick = (icon: IconName, label: string, kbd: string, on: boolean, run: () => void) => (
     <IconButton icon={icon} label={label} kbd={kbd} disabled={!on} onClick={run} />
   )
@@ -72,6 +76,19 @@ export function Ribbon({
         </span>
       </div>
       <div className="im-tools" role="toolbar" aria-label={t('appName')}>
+        {ai && (
+          <div className="im-group">
+            <button
+              type="button"
+              className={`im-tool im-tool-ai labelled${ai.open ? ' active' : ''}`}
+              aria-pressed={ai.open}
+              onClick={ai.toggle}
+            >
+              <AiMark size={20} />
+              <span>{aiSubscriptionText(lang, 'aiAssistant')}</span>
+            </button>
+          </div>
+        )}
         {GROUPS.map((group) => (
           <div className="im-group" key={group[0]}>
             {group.map((name) => (

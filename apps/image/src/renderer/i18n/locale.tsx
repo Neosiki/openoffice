@@ -9,9 +9,16 @@ export type StringKey = keyof typeof strings.zh
 export type TFunc = (key: StringKey, params?: Params) => string
 
 const LocaleContext = createContext<Lang>('zh')
+let current: Lang = 'zh'
+
+/** For code outside components, in the language shown now. */
+export function t(key: StringKey, params?: Params): string {
+  return translate(current, key, params)
+}
 
 export function LocaleProvider({ initial, children }: { initial: Lang; children: ReactNode }) {
   const [lang, setLang] = useState<Lang>(initial)
+  current = lang
   useEffect(
     () =>
       window.imageApi.onLanguageChanged((next) => {

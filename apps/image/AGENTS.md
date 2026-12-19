@@ -10,7 +10,9 @@
   - `draw/`: 글자·화살표·사각형(`annotation.ts`), 자르기 틀(`crop.ts`), 확대와 이동(`viewport.ts`), 캔버스에 그리기(`paint.ts`). 화면 부품 없이 시험할 수 있는 순수 코드다.
   - `use-notes.ts`: 손에 든 글자·도형을 레이어로 만들기까지.
   - `components/`, `App.tsx`: 리본, 옆 창, 무대, 저장 창.
-- 문구: 화면은 `src/renderer/i18n/app/`, 대화 상자는 `src/main/i18n/`. 각 22개 언어.
+  - `ai/`: AI 창. 모델에게 보이는 그림과 설명(`look.ts`), 모델의 명령을 엔진 명령으로(`edit-commands.ts`), 그림 생성의 앞뒤(`generate.ts`), 도구와 지시문(`image-skill.ts`), 화면에 손대는 유일한 통로(`host.ts`). `AiPanel.tsx`·`AiDock.tsx`는 다른 편집기와 같은 공용 부품으로 짠다.
+- AI 창의 메인 쪽: 첨부 읽기(`src/main/ai-attachments.ts`), 그림 생성(`src/main/ai-image.ts`). 공용 `ai:*` 통로는 `apps/docs`가 등록한다.
+- 문구: 화면은 `src/renderer/i18n/app/`, AI 창은 `i18n/ai/`, 대화 상자는 `src/main/i18n/`. 각 22개 언어.
 
 탭·메뉴·홈 목록·파일 연결은 `apps/shell`이 맡는다.
 
@@ -25,7 +27,19 @@
 - 이미지에 들어가는 색(글자·도형 색표)은 앱 테마를 따르지 않는다.
 - `shared/formats.ts`의 확장자 목록을 바꾸면 셸의 `IMAGE_RE`, `LAUNCHABLE_EXTS`, 열기 창 목록, `installer.nsh`도 맞춘다.
 
+AI 창:
+
+- **모델에게는 줄인 사본만 보낸다.** 사진 정보(EXIF)와 파일 경로는 보내지 않는다. 제공자가 말없이 다시 줄이면 모델이 말하는 좌표가 어긋나므로, 크기 상한(`look.ts`)을 올리지 않는다.
+- 모델의 좌표와 길이는 그 사본의 픽셀이다. 앞 명령이 자르거나 돌린 뒤의 좌표는 그때의 그림 기준이다. 실제 픽셀을 쓰는 것은 크기 바꾸기뿐이다.
+- 도구 호출 하나가 되돌리기 한 번이다. 거절되면 아무것도 바뀌지 않고, 몇 번째 명령이 왜 안 되는지 모델에게 돌려준다.
+- 모델이 답하는 사이 사용자가 다른 이미지로 넘어가거나 모양을 바꾸면 그 편집은 거절한다.
+- 도구 결과에는 그림을 실을 수 없다. 모델은 고친 결과를 다음 메시지에서야 본다. 지시문도 그렇게 말한다.
+- 새 메시지를 보낼 때 앞서 보낸 사본은 대화에서 뺀다. 낡은 그림이고, 남겨 두면 대화가 크기 상한을 넘겨 매번 요약 요청이 나간다.
+- 그림 생성 결과는 레이어로 얹지 않고 사진에 그려 넣는다(`stamp`). 얹으면 다음 보정과 모자이크가 그 부분만 비켜 간다.
+- 화면을 못 보는 모델에도 AI 창은 열린다. 그때는 그림을 보내지 않고, 볼 수 없다는 것을 모델에게 알린다(`vision.ts`).
+
 ## 시험
 
 - `npm run test -w @genoffice/image`, `npm run typecheck -w @genoffice/image`, `npm run build -w @genoffice/image`
+- AI 흐름은 `"image-ai\.spec"`이 본다. PC 안의 가짜 서버가 대화 모델과 그림 모델을 대신하므로 구독을 쓰지 않는다.
 - 앱에서: `E2E_NO_VIDEO=1 npx playwright test --config e2e/playwright.config.ts "image-editor\.spec"`. 먼저 이 앱과 셸을 빌드한다. 확장자까지 적는다. 작업 폴더 이름이 `image-editor`면 앞부분만으로는 모든 시험이 걸린다.

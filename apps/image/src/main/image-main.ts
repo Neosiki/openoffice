@@ -53,6 +53,8 @@ import {
   type SaveTargetRequest,
   type SaveTargetResult,
 } from '../shared/ipc'
+import { registerAttachmentIpc } from './ai-attachments'
+import { registerGenerateImageIpc } from './ai-image'
 import { tm } from './i18n-main'
 
 let preloadPath = ''
@@ -289,6 +291,9 @@ let registered = false
 export function registerImageIpc(): void {
   if (registered) return
   registered = true
+
+  registerAttachmentIpc((id) => views.get(id)?.filePath ?? undefined)
+  registerGenerateImageIpc()
 
   const handle = (channel: string, run: (view: ViewState, ...args: unknown[]) => unknown): void => {
     ipcMain.handle(channel, (event, ...args) => {

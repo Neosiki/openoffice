@@ -8,10 +8,12 @@ import {
   useSyncExternalStore,
   type ReactElement,
 } from 'react'
-import { useSplitPaneFocusPing } from '@genoffice/ui'
+import { aiVisible, useAppChoice, useSplitPaneFocusPing } from '@genoffice/ui'
 import type { ImageCommand, SaveFormat } from '@genoffice/image-engine'
 import { saveFormatOfPath } from '../shared/formats'
 import type { ImageMenuCommand, LoadResult, Neighbors, SaveMode } from '../shared/ipc'
+import { AiDock, useAiDock } from './ai/AiDock'
+import type { ImageAiHost } from './ai/host'
 import { NotePanel } from './components/NotePanel'
 import { Ribbon, TOOL_LABEL, type Tool } from './components/Ribbon'
 import { DEFAULT_QUALITY, SaveDialog, type SaveChoice } from './components/SaveDialog'
@@ -66,6 +68,8 @@ export default function App(): ReactElement {
   const doc = useMemo(() => new ImageDocument(engine), [engine])
   const view = useSyncExternalStore(doc.subscribe, doc.getView)
   const notes = useNotes(doc)
+  const selectedNote = useRef(notes.selected)
+  selectedNote.current = notes.selected
 
   const [openError, setOpenError] = useState<string | null>(null)
   const [notice, setNotice] = useState<StringKey | null>(null)
@@ -86,6 +90,8 @@ export default function App(): ReactElement {
   const askedSave = useRef<((choice: SaveChoice | null) => void) | null>(null)
   const [saveDialog, setSaveDialog] = useState<SaveFormat | null>(null)
   useSplitPaneFocusPing()
+  const aiOn = aiVisible(useAppChoice(window.aiOfficeEditorChoice))
+  const aiDock = useAiDock()
 
   const fail = (err: unknown) => {
     console.error('[image]', err)
@@ -128,18 +134,21 @@ export default function App(): ReactElement {
     return true
   }
 
-  const apply = async (...commands: ImageCommand[]): Promise<void> => {
+  /** Runs a change to the picture; when that gave it another size, it is shown whole again. */
+  const change = async (run: () => Promise<void>): Promise<void> => {
     const { width, height } = doc.getView()!.info
-    trial.current = []
     notes.select(null)
-    try {
-      await doc.apply(commands[0].op, commands)
-    } catch (err) {
-      fail(err)
-      return
-    }
+    await run()
     const { info } = doc.getView()!
-    if (info.width !== width || info.height !== height) setZoom(null)
+    if (info.width === width && info.height === height) return
+    setZoom(null)
+    setRatio('free')
+    setCrop({ x: 0, y: 0, width: info.width, height: info.height })
+  }
+
+  const apply = async (...commands: ImageCommand[]): Promise<void> => {
+    trial.current = []
+    await change(() => doc.apply(commands[0].op, commands)).catch(fail)
   }
 
   /** What was tried out with a slider is kept when the user goes on to something else. */
@@ -170,13 +179,7 @@ export default function App(): ReactElement {
   }
 
   const undo = async (by: 'undo' | 'redo'): Promise<void> => {
-    if (dropTrial()) return
-    const { width, height } = doc.getView()!.info
-    notes.select(null)
-    await doc[by]().catch(fail)
-    const { info } = doc.getView()!
-    if (info.width !== width || info.height !== height) setZoom(null)
-    if (tool === 'crop') setCrop({ x: 0, y: 0, width: info.width, height: info.height })
+    if (!dropTrial()) await change(() => doc[by]()).catch(fail)
   }
 
   const askHowToSave = (format: SaveFormat): Promise<SaveChoice | null> =>
@@ -242,6 +245,27 @@ export default function App(): ReactElement {
     setToast({ key: copied ? 'copied' : 'failCopy' })
   }
 
+  const latestSettle = useLatest(settleEdits)
+  const latestChange = useLatest(change)
+  const aiHost = useMemo(
+    (): ImageAiHost => ({
+      view: doc.getView,
+      selected: () => selectedNote.current,
+      settle: latestSettle,
+      edit: (commands, drawn) => latestChange(() => doc.apply('ai', commands, drawn)),
+      takeBack: async (steps, { source, head }) => {
+        await latestSettle()
+        const view = doc.getView()
+        if (view?.source !== source || view.info.head !== head) return false
+        for (let i = 0; i < steps; i++) await latestChange(() => doc.undo())
+        return true
+      },
+      shrunk: (width, height) => doc.shrunk(width, height),
+      preview: (commands, maxSide) => doc.preview(commands, maxSide),
+    }),
+    [doc, latestSettle, latestChange],
+  )
+
   const shownSize = view?.shown ?? { width: 1, height: 1 }
   const viewport = useMemo(
     () => (zoom ? settle(zoom, shownSize, stageSize) : fitViewport(shownSize, stageSize)),
@@ -270,6 +294,7 @@ export default function App(): ReactElement {
 
   const onKeyDown = (e: KeyboardEvent): void => {
     if (!view || saveDialog || e.defaultPrevented) return
+    if (e.target instanceof Element && e.target.closest('.ai-dock')) return
     const field = e.target instanceof HTMLElement && e.target.closest('input, textarea')
     if (e.ctrlKey || e.metaKey) {
       const command = (
@@ -435,6 +460,7 @@ export default function App(): ReactElement {
   return (
     <div className="im-app">
       <Ribbon
+        ai={aiOn ? aiDock : null}
         tool={tool}
         ready={ready}
         editable={editable}
@@ -463,33 +489,36 @@ export default function App(): ReactElement {
           </button>
         </div>
       )}
-      <div className="im-body">
-        <Stage
-          view={view}
-          viewport={viewport}
-          size={stageSize}
-          mode={stageMode}
-          live={notes.live}
-          selected={notes.selected}
-          newNote={newNote}
-          onSize={setStageSize}
-          onPan={setZoom}
-          onWheelZoom={zoomBy}
-          onCropFrame={setCrop}
-          onMosaic={(region) => void apply({ op: 'mosaic', blockSize, region })}
-          onSelect={notes.select}
-          onLive={notes.show}
-          onKeep={(live) => void notes.keep(live).catch(fail)}
-        />
-        {panel && (
-          <aside className="im-panel" aria-label={t(TOOL_LABEL[noteKind ?? tool!])}>
-            <h2>{t(TOOL_LABEL[noteKind ?? tool!])}</h2>
-            {panel}
-          </aside>
-        )}
-        {(view.busy || saving) && (
-          <div className="im-busy" role="status" aria-label={t('working')} />
-        )}
+      <div className="im-main">
+        {aiOn && <AiDock dock={aiDock} host={aiHost} filePath={view.filePath} />}
+        <div className="im-body">
+          <Stage
+            view={view}
+            viewport={viewport}
+            size={stageSize}
+            mode={stageMode}
+            live={notes.live}
+            selected={notes.selected}
+            newNote={newNote}
+            onSize={setStageSize}
+            onPan={setZoom}
+            onWheelZoom={zoomBy}
+            onCropFrame={setCrop}
+            onMosaic={(region) => void apply({ op: 'mosaic', blockSize, region })}
+            onSelect={notes.select}
+            onLive={notes.show}
+            onKeep={(live) => void notes.keep(live).catch(fail)}
+          />
+          {panel && (
+            <aside className="im-panel" aria-label={t(TOOL_LABEL[noteKind ?? tool!])}>
+              <h2>{t(TOOL_LABEL[noteKind ?? tool!])}</h2>
+              {panel}
+            </aside>
+          )}
+          {(view.busy || saving) && (
+            <div className="im-busy" role="status" aria-label={t('working')} />
+          )}
+        </div>
       </div>
       <StatusBar
         size={view.shown}

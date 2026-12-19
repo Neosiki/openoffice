@@ -151,6 +151,10 @@ textarea {
   color: var(--accent-dark);
 }
 
+.im-tool-ai svg {
+  color: var(--accent);
+}
+
 .im-tool:disabled,
 .im-text-btn:disabled {
   opacity: 0.4;
@@ -170,11 +174,17 @@ textarea {
 
 /* ---- picture ---- */
 
+.im-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
 .im-body {
   position: relative;
   display: flex;
   flex: 1;
-  min-height: 0;
+  min-width: 0;
 }
 
 .im-stage {

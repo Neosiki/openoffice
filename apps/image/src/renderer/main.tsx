@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { htmlDir, htmlLang, type Lang } from '@genoffice/i18n'
-import { installScreenTips } from '@genoffice/ui'
+import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
 import '@genoffice/ui/tokens.css'
 import '@genoffice/ui/screentip.css'
 import '@genoffice/ui/dropdown.css'
@@ -16,9 +16,11 @@ function applyTheme(theme: UiTheme): void {
 
 installScreenTips()
 window.imageApi.onThemeChanged(applyTheme)
+window.imageApi.ai.onPanelPrefsChanged(applyAiPanelPrefs)
 void Promise.all([
   window.imageApi.getLanguage().catch((): Lang => 'zh'),
   window.imageApi.getTheme().catch((): UiTheme => 'system'),
+  window.imageApi.ai.getPanelPrefs().then(applyAiPanelPrefs, () => {}),
 ]).then(([lang, theme]) => {
   document.documentElement.lang = htmlLang(lang)
   document.documentElement.dir = htmlDir(lang)

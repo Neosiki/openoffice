@@ -5,6 +5,11 @@ const bundled = [
   '@genoffice/i18n',
   '@genoffice/electron-utils',
   '@genoffice/image-engine',
+  '@genoffice/file-parse',
+  '@genoffice/ai-provider',
+  '@genoffice/ai-search',
+  '@genoffice/agent-core',
+  '@genoffice/project-store',
   '@genoffice/ui',
 ]
 
