@@ -298,21 +298,23 @@ export async function runWhiteboardTool(
       prompt,
       aspectRatio: typeof input.aspectRatio === 'string' ? input.aspectRatio : undefined,
     })) as {
-      ok?: boolean
+      url?: string
+      note?: string
       error?: string
-      base64?: string
-      imageBase64?: string
-      data?: string
     }
-    const b64 = res?.base64 || res?.imageBase64 || res?.data
-    if (!b64) {
+    if (!res?.url) {
       return {
         output: `generate_image failed: ${res?.error ?? 'no image returned'}`,
         isError: true,
       }
     }
+    // the shared generator answers with a file of the app's own store
+    const made = await backend.fetchImage(res.url)
+    if (!made) {
+      return { output: 'generate_image failed: the made image could not be read', isError: true }
+    }
     const inserted = await host.insertImage({
-      bytes: base64ToUint8(b64),
+      bytes: base64ToUint8(made.base64),
       alt: typeof input.alt === 'string' ? input.alt : prompt.slice(0, 80),
       x: typeof input.x === 'number' ? input.x : undefined,
       y: typeof input.y === 'number' ? input.y : undefined,
@@ -321,7 +323,11 @@ export async function runWhiteboardTool(
       return { output: `insert generated image failed: ${inserted.error}`, isError: true }
     }
     return {
-      output: JSON.stringify({ objectId: inserted.objectId, resourceId: inserted.resourceId }),
+      output: JSON.stringify({
+        objectId: inserted.objectId,
+        resourceId: inserted.resourceId,
+        ...(res.note ? { note: res.note } : {}),
+      }),
       mutated: true,
       changedIds: [inserted.objectId],
       detail: { count: 1 },
