@@ -107,27 +107,26 @@ impl Document {
         }
         let mut out = Bitmap::new(self.width, self.height)?;
         for layer in self.layers.iter().filter(|l| l.is_shown()) {
-            draw(&mut out, layer);
+            draw(&mut out, &layer.bitmap, layer.x, layer.y, layer.opacity);
         }
         Ok(Arc::new(out))
     }
 }
 
 /// Source over destination, both with straight alpha.
-fn draw(out: &mut Bitmap, layer: &Layer) {
-    let src = &*layer.bitmap;
+pub(crate) fn draw(out: &mut Bitmap, src: &Bitmap, x: i64, y: i64, opacity: f64) {
     let rect = Rect {
-        x: layer.x,
-        y: layer.y,
+        x,
+        y,
         width: src.width as i64,
         height: src.height as i64,
     };
     let Some(area) = rect.clip(out.width, out.height) else {
         return;
     };
-    let opacity = (layer.opacity * 255.0 + 0.5) as u32;
-    let left = (area.x as i64 - layer.x) as usize;
-    let top = (area.y as i64 - layer.y) as usize;
+    let opacity = (opacity * 255.0 + 0.5) as u32;
+    let left = (area.x as i64 - x) as usize;
+    let top = (area.y as i64 - y) as usize;
     for y in 0..area.height {
         let from = &src.row(top + y)[left * 4..(left + area.width) * 4];
         let to = &mut out.row_mut(area.y + y)[area.x * 4..(area.x + area.width) * 4];

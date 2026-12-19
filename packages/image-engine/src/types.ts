@@ -53,6 +53,8 @@ export type ImageCommand =
       resource?: number
       meta?: string
     }
+  /** Draws a resource into the photo (or `layer`) for good, so later colour commands change it too. */
+  | { op: 'stamp'; resource: number; x: number; y: number; layer?: number }
   | { op: 'deleteLayer'; layer: number }
   | { op: 'moveLayer'; layer: number; to: number }
   | { op: 'flatten' }

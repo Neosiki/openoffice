@@ -2,7 +2,7 @@
 
 use crate::bitmap::{Bitmap, Rect, make_mut};
 use crate::cutout::remove_background;
-use crate::document::{Document, Layer};
+use crate::document::{Document, Layer, draw};
 use crate::error::{ErrorCode, ImageError, Result};
 use crate::{filters, geometry};
 use serde::{Deserialize, Serialize};
@@ -135,6 +135,14 @@ pub enum Command {
         resource: Option<u32>,
         meta: Option<String>,
     },
+    /// Draws a bitmap handed over as a resource into the photo (or `layer`) for good, so later
+    /// colour commands change it too. What sticks out is cut off.
+    Stamp {
+        resource: u32,
+        x: i64,
+        y: i64,
+        layer: Option<u32>,
+    },
     DeleteLayer {
         layer: u32,
     },
@@ -232,7 +240,7 @@ impl Command {
     /// The handed-over bitmap this command needs, so the session keeps it.
     pub fn resource(&self) -> Option<u32> {
         match self {
-            Self::AddLayer { resource, .. } => Some(*resource),
+            Self::AddLayer { resource, .. } | Self::Stamp { resource, .. } => Some(*resource),
             Self::UpdateLayer { resource, .. } => *resource,
             _ => None,
         }
@@ -396,6 +404,19 @@ impl Command {
                 if meta.is_some() {
                     layer.meta.clone_from(meta);
                 }
+                Ok(())
+            }
+            Self::Stamp {
+                resource,
+                x,
+                y,
+                layer,
+            } => {
+                let at = target(doc, *layer)?;
+                let bitmap = ctx.resource(*resource)?;
+                let layer = &mut doc.layers[at];
+                let (x, y) = (ctx.at(*x) - layer.x, ctx.at(*y) - layer.y);
+                draw(make_mut(&mut layer.bitmap)?, &bitmap, x, y, 1.0);
                 Ok(())
             }
             Self::DeleteLayer { layer } => {

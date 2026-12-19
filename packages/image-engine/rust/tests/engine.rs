@@ -220,6 +220,27 @@ fn layers_lie_where_they_are_put_and_follow_the_photo() {
 }
 
 #[test]
+fn a_stamp_becomes_part_of_the_photo_and_stays_under_the_notes() {
+    let mut s = Session::from_bitmap(flat(8, 8, [10, 20, 30, 255]));
+    let note = s.add_resource(flat(2, 2, [0, 0, 200, 255]));
+    let patch = s.add_resource(flat(4, 4, [200, 0, 0, 255]));
+    run(
+        &mut s,
+        &format!(
+            r#"[{{"op":"addLayer","resource":{note},"meta":"note"}},
+                {{"op":"crop","x":0,"y":0,"width":7,"height":7}},
+                {{"op":"stamp","resource":{patch},"x":4,"y":4}},
+                {{"op":"invert"}}]"#
+        ),
+    );
+    let out = shown(&s);
+    assert_eq!(pixel(&out, 6, 6), [55, 255, 255, 255]);
+    assert_eq!(pixel(&out, 3, 3), [245, 235, 225, 255]);
+    assert_eq!(pixel(&out, 0, 0), [0, 0, 200, 255]);
+    assert_eq!(s.document().layers[1].meta.as_deref(), Some("note"));
+}
+
+#[test]
 fn straighten_leaves_no_empty_corner() {
     for degrees in [-45.0, -7.5, 0.3, 12.0, 44.0] {
         for (w, h) in [(60, 40), (31, 90)] {
