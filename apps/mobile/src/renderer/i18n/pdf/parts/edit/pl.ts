@@ -18,6 +18,10 @@ export const pl = {
   pdfEditKeepAnnots: 'Zachowaj adnotacje (edytowalne w innych aplikacjach)',
   pdfEditFlattenAnnots: 'Wtop w strony (widoczne w każdej aplikacji)',
   pdfEditStripAnnots: 'Pomiń adnotacje (linki i pola pozostają)',
+  pdfEditSignedTitle: 'Ten plik PDF ma podpis certyfikatem',
+  pdfEditSignedHint:
+    'Zapisanie unieważni podpis w tym pliku. Aby zachować podpisany plik, zapisz kopię poleceniem „Zapisz jako”.',
+  pdfEditSignedOverwrite: 'Zapisz mimo to',
   pdfEditSaveVerifyFailed:
     'Zmian na stronie {pages} nie udało się zapisać w całości; zapis anulowano, a plik pozostał nietknięty. Cofnij problematyczną edycję i spróbuj ponownie',
 } as const satisfies Record<keyof typeof zh, string>

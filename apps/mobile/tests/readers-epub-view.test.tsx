@@ -824,6 +824,30 @@ describe('reading a book', () => {
     click(byTestId('view-tool-epubSettings'))
     click(byTestId('epub-font-larger'))
     expect(highlights.size).toBe(1)
+    const closeSheet = (testId: string) =>
+      click(byTestId(testId)!.querySelector(`button[aria-label="${en('readersClose')}"]`))
+    closeSheet('epub-settings-sheet')
+
+    // picking a result closes the search by itself and keeps the mark; erasing the word takes it off
+    const type = (value: string) =>
+      act(() => {
+        const field = byTestId('epub-search-input') as HTMLInputElement
+        setValue.call(field, value)
+        field.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    click(byTestId('view-tool-epubSearch'))
+    expect(highlights.size).toBe(1)
+    type('')
+    expect(highlights.size).toBe(0)
+
+    // and so does closing the search, with the word still in it
+    type('paragraph word')
+    click(await waitFor(() => byTestId('epub-search-hit')))
+    await waitFor(() => (highlights.size === 1 ? true : null))
+    click(byTestId('view-tool-epubSearch'))
+    closeSheet('epub-search-sheet')
+    expect(byTestId('epub-search-sheet')).toBeNull()
+    expect(highlights.size).toBe(0)
     doc.dispose?.()
   })
 

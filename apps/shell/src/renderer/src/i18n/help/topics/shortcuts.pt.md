@@ -446,6 +446,7 @@ O PDF não tem menu próprio, por isso todas as combinações abaixo seguem o se
 | Anular                       | ⌘Z    | Ctrl+Z          |
 | Refazer                      | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Localizar (abrir a pesquisa) | ⌘F    | Ctrl+F          |
+| Substituir                   | ⌃H    | Ctrl+H          |
 | Imprimir                     | ⌘P    | Ctrl+P          |
 
 Anular e Refazer avançam no histórico do documento; quando o cursor está num campo de texto, deixam `⌘Z` para esse campo. `⌘P` abre a mesma caixa de diálogo de impressão da aplicação que o botão Imprimir na barra de ferramentas.

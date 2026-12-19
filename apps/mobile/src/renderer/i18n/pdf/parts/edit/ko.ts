@@ -17,6 +17,10 @@ export const ko = {
   pdfEditKeepAnnots: '주석 포함 (다른 앱에서 고칠 수 있음)',
   pdfEditFlattenAnnots: '페이지에 굽기 (모든 앱에서 보임)',
   pdfEditStripAnnots: '주석 빼기 (링크·입력란은 남김)',
+  pdfEditSignedTitle: '인증서 서명이 있는 PDF입니다',
+  pdfEditSignedHint:
+    '저장하면 이 파일의 서명이 무효가 됩니다. 서명된 파일을 남기려면 다른 이름으로 저장하세요.',
+  pdfEditSignedOverwrite: '그래도 저장',
   pdfEditSaveVerifyFailed:
     '{pages}쪽의 변경 사항을 온전히 기록할 수 없어 저장을 취소했으며 파일은 변경되지 않았습니다. 해당 편집을 실행 취소한 후 다시 시도하세요',
 } as const satisfies Record<keyof typeof zh, string>

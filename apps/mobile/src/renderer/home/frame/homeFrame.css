@@ -594,7 +594,11 @@ html[dir='rtl'] .home-frame {
   height: 100%;
 }
 
-/* In compact list rows, avoid illegible miniature text snippets: keep the crisp format icon instead. */
+/* In compact list rows, avoid illegible miniature text snippets and previews that look like
+   blank paper there: keep the crisp format icon instead. */
+.mobile-doc-list:not([data-view='grid'])
+  .home-act-thumb[data-thumb-faint='true']
+  .home-act-thumb-img,
 .mobile-doc-list:not([data-view='grid'])
   .home-act-thumb[data-thumb-kind='text']
   .home-act-thumb-paper,
@@ -605,7 +609,7 @@ html[dir='rtl'] .home-frame {
 }
 
 .mobile-doc-list:not([data-view='grid'])
-  .home-act-thumb[data-thumb-kind='text']
+  .home-act-thumb:is([data-thumb-kind='text'], [data-thumb-faint='true'])
   .home-act-thumb-list-fallback {
   display: inline-flex;
 }

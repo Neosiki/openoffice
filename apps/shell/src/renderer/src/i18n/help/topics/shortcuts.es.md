@@ -446,6 +446,7 @@ PDF no tiene menú propio, así que todas las combinaciones de abajo siguen la p
 | Deshacer                   | ⌘Z    | Ctrl+Z          |
 | Rehacer                    | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Buscar (abrir la búsqueda) | ⌘F    | Ctrl+F          |
+| Reemplazar                 | ⌃H    | Ctrl+H          |
 | Imprimir                   | ⌘P    | Ctrl+P          |
 
 Deshacer y Rehacer avanzan por el historial del documento; cuando el cursor está en un campo de texto, le dejan `⌘Z` a ese campo. `⌘P` abre el mismo cuadro de diálogo de impresión de la aplicación que el botón Imprimir de la barra de herramientas.

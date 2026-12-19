@@ -446,6 +446,7 @@ PDF heeft geen eigen menu, dus elke combinatie hieronder volgt het actieve tabbl
 | Ongedaan maken              | ⌘Z    | Ctrl+Z          |
 | Opnieuw uitvoeren           | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Zoeken (zoekvenster openen) | ⌘F    | Ctrl+F          |
+| Vervangen                   | ⌃H    | Ctrl+H          |
 | Afdrukken                   | ⌘P    | Ctrl+P          |
 
 Ongedaan maken en Opnieuw uitvoeren lopen door de documentgeschiedenis; staan de cursor in een tekstveld, dan laten ze ⌘Z aan dat veld. ⌘P opent hetzelfde afdrukdialoogvenster in de app als de afdruknop op de werkbalk.

@@ -32,7 +32,7 @@ import {
   MAX_SSE_LINE_BYTES,
   isPlainObject,
   parseToolInput,
-  throwIfToolCountOverBudget,
+  callsWithinCap,
   throwIfToolJsonOverBudget,
   usageCount,
   type StreamCallbacks,
@@ -398,9 +398,9 @@ export function parseClaudeCodeTurn(
     throw new ClaudeCodeStructureError('the "toolCalls" field is not an array')
   }
   // the schema is not enforced by the CLI, so the parsed turn is capped here
-  throwIfToolCountOverBudget(calls.length, BUDGET_LABEL)
+  const { calls: run, leftOut } = callsWithinCap<unknown>(calls)
   const names = new Set(tools.map((tool) => tool.name))
-  const toolCalls = calls.map((call: unknown): AgentToolCall => {
+  const toolCalls = run.map((call: unknown): AgentToolCall => {
     if (!isPlainObject(call) || typeof call.name !== 'string' || !call.name) {
       throw new ClaudeCodeStructureError('a tool call has no name')
     }
@@ -424,6 +424,16 @@ export function parseClaudeCodeTurn(
     const { input, error } = parseToolInput(inputJson)
     return { id, name: call.name, input, ...(error ? { inputError: error } : {}) }
   })
+  if (leftOut) {
+    const { call, error } = leftOut
+    const name = isPlainObject(call) && typeof call.name === 'string' ? call.name.slice(0, 200) : ''
+    toolCalls.push({
+      id: `${idPrefix}-${randomUUID()}`,
+      name: name || 'unknown',
+      input: {},
+      inputError: error,
+    })
+  }
   return { text: parsed.text, toolCalls }
 }
 

@@ -11,8 +11,13 @@
  * Markdown construct (heading, fence, link, emphasis, table) or a repeated
  * one (several list/quote lines).
  */
-import { marked } from 'marked'
+import { Marked, Tokenizer } from 'marked'
+import { keepKoreanDatesAndRanges } from '@genoffice/ui/korean-markdown'
 import { sanitizeMarkdownHtml } from './sanitize-markdown-html'
+
+/// This module's own parser, so dates (`2026. 3. 2.`) and ranges (`14:00~16:00`) stay text.
+const marked = new Marked()
+keepKoreanDatesAndRanges(marked, Tokenizer)
 
 /// Constructs that essentially never appear in prose accidentally.
 const STRONG_SIGNALS: readonly RegExp[] = [

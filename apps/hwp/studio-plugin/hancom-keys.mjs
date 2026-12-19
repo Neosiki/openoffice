@@ -18,6 +18,7 @@
 
 import { openDocumentInfo } from './document-info.mjs'
 import { convertToHanja } from './hanja.mjs'
+import { leadsThroughHeaderFooter } from './header-footer-cells.mjs'
 import { autoFillBlock } from './table-auto-fill.mjs'
 import { isTableCellPosition } from './textbox-edit.mjs'
 import { WORKPANE_COMMAND_EVENT, MACRO_COMMAND_EVENT } from './workpane-menu.mjs'
@@ -31,8 +32,10 @@ import { currentOutlineStyleMaps, planHeadLevelChange, planMappedLevelChange } f
 import {
   HWPUNIT_PER_PX,
   cellExtents,
+  columnDragBounds,
   coveringRange,
   equalExtents,
+  leastCellWidth,
   moveBlockEdge,
   moveBoundary,
   resizeAll,
@@ -366,6 +369,11 @@ function nestedTableNotice(where) {
       ? '표 안의 표나 글상자 안의 표에서는 아직 할 수 없습니다.'
       : 'This cannot be done in a table inside a table or a text box yet.'
   }
+  if (where === 'headerFooter') {
+    return koreanUi
+      ? '머리말이나 꼬리말의 표에서는 아직 할 수 없습니다. 칸 안의 글은 고칠 수 있습니다.'
+      : 'This cannot be done in a table in a header or footer yet. The text in its cells can be edited.'
+  }
   if (where === 'textBox') {
     return koreanUi
       ? '글상자 안의 표에서는 아직 할 수 없습니다.'
@@ -419,6 +427,27 @@ function sameTable(cellPath, target) {
   return !!target && depthOf(cellPath) === target.path.length && throughTable(cellPath, target.path)
 }
 
+/** Where the selected table, the cell block's or the caret's is, by the studio's own numbers. */
+function heldTable(ih) {
+  const cursor = ih?.cursor
+  if (!cursor) return null
+  if (cursor.isInTableObjectSelection?.()) {
+    const ref = cursor.getSelectedTableRef()
+    return { sec: ref?.sec, ppi: ref?.ppi, ci: ref?.ci, cellPath: ref?.cellPath }
+  }
+  if (cursor.isInCellSelectionMode?.()) {
+    const context = cursor.getCellTableContext()
+    return { sec: context?.sec, ppi: context?.ppi, ci: context?.ci, cellPath: context?.cellPath }
+  }
+  const pos = cursor.getPosition?.() ?? ih.getCursorPosition?.()
+  return {
+    sec: pos?.sectionIndex,
+    ppi: pos?.parentParaIndex,
+    ci: pos?.controlIndex,
+    cellPath: pos?.cellPath,
+  }
+}
+
 /**
  * The table inside a cell or a text box a table command would act on, chosen as nestedTableAt
  * chooses: `sec`/`ppi`/`ci` are the numbers the studio's commands name it by (the outermost
@@ -427,23 +456,7 @@ function sameTable(cellPath, target) {
 export function innerTableTarget(ih) {
   const where = nestedTableAt(ih)
   if (!where) return null
-  const cursor = ih.cursor
-  let at
-  if (cursor.isInTableObjectSelection?.()) {
-    const ref = cursor.getSelectedTableRef()
-    at = { sec: ref.sec, ppi: ref.ppi, ci: ref.ci, cellPath: ref.cellPath }
-  } else if (cursor.isInCellSelectionMode?.()) {
-    const context = cursor.getCellTableContext()
-    at = { sec: context.sec, ppi: context.ppi, ci: context.ci, cellPath: context.cellPath }
-  } else {
-    const pos = cursor.getPosition?.() ?? ih.getCursorPosition()
-    at = {
-      sec: pos.sectionIndex,
-      ppi: pos.parentParaIndex,
-      ci: pos.controlIndex,
-      cellPath: pos.cellPath,
-    }
-  }
+  const at = heldTable(ih)
   if (at.ppi === undefined || at.ci === undefined) return null
   return { sec: at.sec, ppi: at.ppi, ci: at.ci, path: tablePathOf(at.cellPath), where, told: false }
 }
@@ -782,6 +795,11 @@ export function nestedTableCommand(commandId, services) {
   if (!edit && !NESTED_TABLE_LATER_SET.has(commandId)) return null
   const ih = services?.getInputHandler?.()
   if (TABLE_OBJECT_ONLY.has(commandId) && !ih?.cursor?.isInTableObjectSelection?.()) return null
+  const held = heldTable(ih)
+  if (held && leadsThroughHeaderFooter(services.wasm, held)) {
+    tellUser(nestedTableNotice('headerFooter'))
+    return false
+  }
   const target = innerTableTarget(ih)
   if (!target) return null
   if (!edit) {
@@ -4061,9 +4079,29 @@ function drawnHeights(wasm, at) {
   return drawn
 }
 
-/** The table's cells with their stored sizes and how tall each draws (HWPUNIT). */
+/**
+ * The least width of a cell (table-sizes.mjs), from the margins it uses: its own when it has them
+ * (`applyInnerMargin`), the table's otherwise. Undefined when the table's margins cannot be read.
+ */
+function leastWidthOf(props, table) {
+  const from = props?.applyInnerMargin ? props : table
+  if (!Number.isFinite(from?.paddingLeft) || !Number.isFinite(from?.paddingRight)) return undefined
+  return leastCellWidth(from.paddingLeft, from.paddingRight)
+}
+
+/** The table's own properties, or null where the engine does not give them. */
+function tablePropsAt(wasm, at) {
+  try {
+    return wasm.getTableProperties(at.sec, at.ppi, at.ci)
+  } catch {
+    return null
+  }
+}
+
+/** The table's cells with their stored sizes, least widths and how tall each draws (HWPUNIT). */
 function tableCells(wasm, at) {
   const dims = wasm.getTableDimensions(at.sec, at.ppi, at.ci)
+  const table = tablePropsAt(wasm, at)
   let drawn = new Map()
   try {
     drawn = drawnHeights(wasm, at)
@@ -4082,6 +4120,7 @@ function tableCells(wasm, at) {
       colSpan: info.colSpan,
       width: props.width,
       height: props.height,
+      leastWidth: leastWidthOf(props, table),
       drawnHeight: drawn.has(i) ? Math.round(drawn.get(i)) : undefined,
     })
   }
@@ -4466,6 +4505,45 @@ export function hancomRowDragUpdates(ih, state, delta, alt) {
     if (ih.cursor?.isInCellSelectionMode?.()) ih.updateCellSelection?.()
   }
   return []
+}
+
+/**
+ * The bounds of a vertical border's drag, narrowed so that no cell gets thinner than Hangul lets
+ * it (its left and right margins and 1 mm): the studio stopped at 0.7 mm, where the letters of a
+ * cell run into the next one. With a cell block only its own rows move (studio-hancom-column-drag).
+ */
+export function hancomColumnDragBounds(ih, edge, affectedCellIndices, pos, bounds) {
+  const ref = ih?.cachedTableRef
+  const boxes = ih?.cachedCellBboxes
+  if (edge?.type !== 'col' || !ref || !boxes || !ih.wasm) return bounds
+  const inner = (ref.path?.length ?? 0) > 1
+  const wasm = inner ? innerTableBridge(ih.wasm, { ...ref, path: ref.path, told: true }) : ih.wasm
+  const block = ih.cursor?.isInCellSelectionMode?.() ? ih.cursor.getSelectedCellRange?.() : null
+  const inBlock = (box) =>
+    !block ||
+    (box.row <= block.endRow &&
+      box.row + box.rowSpan > block.startRow &&
+      box.col <= block.endCol &&
+      box.col + box.colSpan > block.startCol)
+  const moving = boxes.filter((box) => affectedCellIndices.includes(box.cellIdx) && inBlock(box))
+  const beside = boxes.filter(
+    (box) =>
+      !affectedCellIndices.includes(box.cellIdx) &&
+      moving.some((m) => box.row < m.row + m.rowSpan && box.row + box.rowSpan > m.row),
+  )
+  const table = tablePropsAt(wasm, ref)
+  const leastPx = (box) => {
+    try {
+      const least = leastWidthOf(
+        wasm.getCellProperties(ref.sec, ref.ppi, ref.ci, box.cellIdx),
+        table,
+      )
+      return least === undefined ? Number.NaN : least / HWPUNIT_PER_PX
+    } catch {
+      return Number.NaN
+    }
+  }
+  return columnDragBounds([...moving, ...beside], pos, leastPx, bounds)
 }
 
 /**
