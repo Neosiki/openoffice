@@ -154,6 +154,8 @@ export interface MobileAi {
   readonly panelHeader: ReactElement
   /** Whether the panel is open; the shell shows it and reports back. */
   readonly panelOpen: boolean
+  /** false while the panel is closed to show the document: the keyboard stays away. */
+  readonly panelReturnsFocus: boolean
   setPanelOpen(open: boolean): void
   /** The bar for going through the last run's changes; null when there is nothing to go through. */
   readonly review: ReactElement | null
@@ -313,10 +315,17 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
   }, [])
   const [panelOpen, setPanelOpenState] = useState(false)
   const panelOpenRef = useRef(false)
+  const [panelReturnsFocus, setPanelReturnsFocus] = useState(true)
   const setPanelOpen = useCallback((open: boolean) => {
     panelOpenRef.current = open
     setPanelOpenState(open)
+    setPanelReturnsFocus(true)
   }, [])
+  /** Closes the panel to let the document be seen. */
+  const yieldPanel = useCallback(() => {
+    setPanelOpen(false)
+    setPanelReturnsFocus(false)
+  }, [setPanelOpen])
 
   const activeRunCancelRef = useRef<(() => void) | null>(null)
   // the truth about a run in flight (state lags a render behind)
@@ -611,12 +620,12 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
       if (!changes || shown.length === 0) return
       const index = line === undefined ? 0 : Math.max(0, shown.indexOf(line))
       if (!panelIsDocked()) {
-        setPanelOpen(false)
+        yieldPanel()
         setReview({ runId, index })
       }
       changes.show(shown[index]!)
     },
-    [setPanelOpen],
+    [yieldPanel],
   )
   useEffect(() => {
     const runId = toReviewRef.current
@@ -1137,7 +1146,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     ...(aiLinks ? { links: aiLinks } : {}),
     onFollowLink: (href: string) => {
       // the phone's panel covers the document; the dock of a wide screen stands beside it
-      if (aiLinks?.follow(href) && !panelIsDocked()) setPanelOpen(false)
+      if (aiLinks?.follow(href) && !panelIsDocked()) yieldPanel()
     },
     streaming: aiStreaming,
     canMutate,
@@ -1274,6 +1283,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     panel,
     panelHeader,
     panelOpen,
+    panelReturnsFocus,
     setPanelOpen,
     review: reviewBar,
     takeSelection,

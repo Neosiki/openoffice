@@ -252,6 +252,7 @@ describe('going through the changes', () => {
   it('makes way for the document and shows each place in turn', async () => {
     const { mounted, show, clearMarks } = await changed()
     expect(mounted.ai().panelOpen).toBe(false)
+    expect(mounted.ai().panelReturnsFocus).toBe(false)
     expect(bar()!.textContent).toContain('AI가 3곳을 고쳤습니다.')
     expect(bar()!.textContent).toContain('1/2 · 소강당 → 대강당')
     expect(show).toHaveBeenLastCalledWith(0)

@@ -2220,7 +2220,9 @@ function startHwpDocument(
                         studioEditedRef.current = true
                         rebuilt = await undo.publish()
                       }
-                      if (outcome !== 'reverted') undoRefused()
+                      // what went back is marked as changed too: there is nothing to look at any more
+                      if (outcome === 'reverted') entry.changes?.clearMarks?.()
+                      else undoRefused()
                       // nothing went back: the card must not say that it did
                       if (outcome === 'refused') ctx.setUndo(entry)
                     } finally {

@@ -203,6 +203,8 @@ export interface EditorShellProps {
   /** Whether the AI panel is open, when its owner holds that; else the shell keeps it. */
   readonly aiPanelOpen?: boolean
   readonly onAiPanelOpenChange?: (open: boolean) => void
+  /** false: the panel closes to show the document, so the keyboard must not come back with it. */
+  readonly aiPanelReturnsFocus?: boolean
   /** A button that opens the AI is being pressed: what is selected now is about to be let go. */
   readonly onAiPress?: () => void
   /** The bar for going through what the AI changed, over the document. */
@@ -345,6 +347,7 @@ export function EditorShell({
   aiPanelHeader,
   aiPanelOpen,
   onAiPanelOpenChange,
+  aiPanelReturnsFocus = true,
   onAiPress,
   aiReview,
   onBack,
@@ -910,6 +913,7 @@ export function EditorShell({
           closeLabel={t('cancel')}
           onClose={() => setAiOpen(false)}
           headerContent={aiPanelHeader}
+          returnFocus={aiPanelReturnsFocus}
           // what is written and the answer need the room more than the title does
           headerHidden={keyboardOpen}
           testId="editor-ai-sheet"

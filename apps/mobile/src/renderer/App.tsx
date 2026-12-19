@@ -1272,6 +1272,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
                 aiPanelHeader: ai.panelHeader,
                 aiPanelOpen: ai.panelOpen,
                 onAiPanelOpenChange: ai.setPanelOpen,
+                aiPanelReturnsFocus: ai.panelReturnsFocus,
                 onAiPress: ai.takeSelection,
                 aiReview: ai.review,
               }}

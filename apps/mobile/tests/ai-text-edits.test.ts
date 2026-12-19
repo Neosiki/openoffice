@@ -75,8 +75,8 @@ describe('the edits as lines of the change card', () => {
       const place = edits.placeOf(index, now)!
       return now.slice(place.start, place.end).trim()
     }
-    expect('대강당').toContain(at(0))
-    expect(at(0)).not.toBe('')
+    // the whole word, not the one letter that differs
+    expect(at(0)).toBe('대강당')
     expect(at(1)).toBe('붙임 1부')
     expect(edits.placeOf(1, '# 안내\n')).toBeNull()
   })

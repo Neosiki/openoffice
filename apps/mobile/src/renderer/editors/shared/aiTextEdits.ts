@@ -93,10 +93,15 @@ const oneLine = (text: string): string => {
 }
 
 /** The words around [from, to): an edit inside a word reads as the whole word. */
-function wholeWords(text: string, from: number, to: number): string {
+function wholeWords(text: string, from: number, to: number): { start: number; end: number } {
   while (from > 0 && /\S/.test(text[from - 1]!) && /\S/.test(text[from] ?? ' ')) from -= 1
   while (to < text.length && /\S/.test(text[to]!) && /\S/.test(text[to - 1] ?? ' ')) to += 1
-  return oneLine(text.slice(from, to))
+  return { start: from, end: to }
+}
+
+function wordsIn(text: string, from: number, to: number): string {
+  const { start, end } = wholeWords(text, from, to)
+  return oneLine(text.slice(start, end))
 }
 
 export interface AiTextEdits {
@@ -116,8 +121,8 @@ export function createAiTextEdits(): AiTextEdits {
     lines: () =>
       edits.map(({ before, after }) => {
         const edit = sameEnds(before, after)
-        const from = wholeWords(before, edit.start, before.length - edit.end)
-        const to = wholeWords(after, edit.start, after.length - edit.end)
+        const from = wordsIn(before, edit.start, before.length - edit.end)
+        const to = wordsIn(after, edit.start, after.length - edit.end)
         if (!from) return { kind: 'insert', to, showable: true }
         if (!to) return { kind: 'delete', from, showable: true }
         return { kind: 'replace', from, to, showable: true }
@@ -130,7 +135,8 @@ export function createAiTextEdits(): AiTextEdits {
       for (const later of edits.slice(index + 1)) {
         place = place && movedPlace(later.before, later.after, place)
       }
-      return place && movedPlace(edits[edits.length - 1]!.after, now, place)
+      place = place && movedPlace(edits[edits.length - 1]!.after, now, place)
+      return place && wholeWords(now, place.start, place.end)
     },
     add(before, after) {
       if (before !== after) edits.push({ before, after })
