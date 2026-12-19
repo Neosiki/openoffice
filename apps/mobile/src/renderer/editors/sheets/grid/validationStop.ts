@@ -112,7 +112,13 @@ export function installValidationStop(
 
   const stackOf = (unitId: string) => undoRedo._undoStacks?.get(unitId)
   /** The cell editor's write, before it runs: Univer asks the rules in the same turn after it. */
-  let writing: { id: string; item: UndoItem | undefined; undo: number; redo: number } | null = null
+  let writing: {
+    id: string
+    item: UndoItem | undefined
+    undo: number
+    redo: number
+    firstUndo: IMutationInfo | undefined
+  } | null = null
   const before = commands.beforeCommandExecuted((info) => {
     if (info.id !== SetRangeValuesCommand.id) return
     const params = info.params as { unitId?: string; redoUndoId?: string }
@@ -124,6 +130,7 @@ export function installValidationStop(
       item,
       undo: item?.undoMutations.length ?? 0,
       redo: item?.redoMutations.length ?? 0,
+      firstUndo: item?.undoMutations[0],
     }
   })
 
@@ -138,11 +145,15 @@ export function installValidationStop(
     // a batch (an AI run) takes the write's mutations into its own entry
     const merged = top === writing.item
     if (!merged && top.id !== writing.id) return { place, item: null, undo: [], redo: [], value }
+    // a batch puts a step's undo before the earlier steps' (installReversedUndoBatches)
+    const inFront = merged && writing.undo > 0 && top.undoMutations[0] !== writing.firstUndo
     return {
       place,
       value,
       item: top,
-      undo: top.undoMutations.slice(merged ? writing.undo : 0),
+      undo: inFront
+        ? top.undoMutations.slice(0, top.undoMutations.length - writing.undo)
+        : top.undoMutations.slice(merged ? writing.undo : 0),
       redo: top.redoMutations.slice(merged ? writing.redo : 0),
     }
   }
