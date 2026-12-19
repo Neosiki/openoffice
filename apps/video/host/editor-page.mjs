@@ -3,7 +3,7 @@
  * language and theme, and without what belongs to the kit's maker (its name
  * and mark, its desktop app, its community, its account and updates).
  *
- * The kit is not changed: a small folder of ours holds the changed page, and a
+ * The kit's folder is not changed: a small folder of ours holds the changed page, and a
  * link to the kit's built files.
  */
 import {
@@ -48,6 +48,29 @@ const HIDDEN = [
 /** The kit's Export button: the app exports in its place (`App.tsx` hears the message). */
 const EXPORT_BUTTON = '[data-titlebar] button[aria-haspopup="dialog"]:has(svg.lucide-upload)'
 
+/** how many of the films the app made last are known */
+const OWN_FILMS = 20
+
+/**
+ * Tells the kit's page which saves of the film are the app's own (the AI's
+ * edits and their undo): `App.tsx` says when one begins and, when it is over,
+ * the film it left. The page may read the new film before or after that, so
+ * both count. vendor/video-kit/bundle.mjs (`withOwnEdits`) has the page ask.
+ * Runs in the page: nothing outside of the function is there.
+ */
+export function knowOwnEdits(page, kept) {
+  let making = 0
+  const films = []
+  page.addEventListener('message', (event) => {
+    const edit = event.data?.ieumVideoEdit
+    if (!edit || event.source !== page.parent) return
+    making = Math.max(0, making + (edit.begun ? 1 : -1))
+    if (edit.film) films.push(edit.film)
+    if (films.length > kept) films.shift()
+  })
+  page.ieumOwnEdit = (film) => making > 0 || films.includes(JSON.stringify(film))
+}
+
 const escaped = (value) => JSON.stringify(String(value)).replaceAll('<', '\\u003c')
 
 /** Runs in the page before anything else does. */
@@ -62,6 +85,7 @@ addEventListener('click', (event) => {
   event.stopImmediatePropagation()
   parent.postMessage('ieum-video-export', '*')
 }, true)
+if (window !== parent) (${knowOwnEdits})(window, ${OWN_FILMS})
 </script>
 <style>${HIDDEN.join(',')} { display: none !important; }</style>`
 

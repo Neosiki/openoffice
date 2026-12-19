@@ -69,6 +69,14 @@ export interface VideoApplyResult {
   changed?: boolean
   /** takes this change back while nothing else changed the video after it */
   token?: string
+  /** the film as the change left it, as JSON: the editing page is told it is the app's own */
+  film?: string
+}
+
+export interface VideoUndoResult {
+  undone: boolean
+  /** as in `VideoApplyResult` */
+  film?: string
 }
 
 /** How an export ended: the file's name, or that the person gave no place for it or stopped it. */
@@ -81,7 +89,7 @@ export interface VideoCoreApi {
   onProjectChanged(handler: (project: VideoProject) => void): () => void
   readVideo(): Promise<string>
   applyVideoOps(ops: unknown[]): Promise<VideoApplyResult>
-  undoVideoStep(token: string): Promise<boolean>
+  undoVideoStep(token: string): Promise<VideoUndoResult>
   /** asks where to save, then exports; rejects with the reason when it fails */
   exportVideo(): Promise<VideoExportOutcome>
   stopExport(): void

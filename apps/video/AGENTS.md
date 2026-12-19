@@ -9,7 +9,7 @@
 - `host/`: 유틸리티 프로세스에서 도는 평범한 JavaScript. 도구를 실행 중에 불러오므로 묶지 않는다.
   - `studio-host.mjs`: 도구의 로컬 서버를 127.0.0.1의 빈 포트에 띄우고 앱의 요청에 답한다.
   - `guard.cjs`: 바깥 연결과 정해 두지 않은 프로그램을 막는다. 하위 Node 프로세스에도 `NODE_OPTIONS`로 실린다.
-  - `editor-page.mjs`: 도구의 화면에 앱의 언어와 밝기를 넣고, 도구 제작사의 메뉴와 단추, 내용이 없는 자료 탭을 숨긴다. 내보내기 단추는 앱의 내보내기를 부른다.
+  - `editor-page.mjs`: 도구의 화면에 앱의 언어와 밝기를 넣고, 도구 제작사의 메뉴와 단추, 내용이 없는 자료 탭을 숨긴다. 내보내기 단추는 앱의 내보내기를 부른다. AI가 저장한 영상을 화면이 알아보게 한다(`knowOwnEdits`).
   - `film-ops.mjs`(순수), `film-edit.mjs`(파일): AI가 부르는 편집 명령과 되돌리기.
   - `library.mjs`: 이음오피스의 전환과 필터 목록. 빌드가 도구의 자료실에 합치고, AI 명령과 지침도 이 목록을 쓴다. 바꾸면 `tools/video-library-pictures.cjs`로 그림을 다시 그린다.
   - `film-looks.mjs`: AI의 전환·필터 명령. 계산은 도구의 코드(`out/kit/edit-model.mjs`)가 한다.
