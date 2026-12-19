@@ -172,7 +172,9 @@ function clipCell(text: string): string {
 }
 
 function sheetRef(sheetName: string | undefined, address: string): string {
-  return sheetName ? `${sheetName}!${address}` : address
+  // a range of one cell (F5:F5) is that cell
+  const place = address.replace(/^([A-Z]+\d+):\1$/i, '$1')
+  return sheetName ? `${sheetName}!${place}` : place
 }
 
 function sheetNavHref(sheetName: string | undefined, address: string): string {

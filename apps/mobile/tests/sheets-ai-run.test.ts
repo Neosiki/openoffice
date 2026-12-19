@@ -370,6 +370,55 @@ describe('the phone spreadsheet AI run', () => {
     expect(look()).toEqual(before)
   }, 180_000)
 
+  it('sorts with what the same step wrote first, and one undo gives all of it back', async () => {
+    const { runtime, sheet, grid } = boot()
+    const { host } = fakeHost()
+    const ai = aiContext()
+    sheet.getRange('A2:B5').setValues([
+      ['Kim', 82],
+      ['Choi', 97],
+      ['Lee', 75],
+      ['Park', 91],
+    ])
+    const values = () => sheet.getRange('A2:B5').getValues()
+    const before = values()
+    await runScript(documentContext(grid, host), ai.ctx, [
+      [
+        {
+          id: 'call-7',
+          name: 'propose_operations',
+          input: {
+            summary: 'Fix the score of Lee and sort',
+            operations: [
+              { op: 'set_cell', sheetId: 'sheet-1', address: 'B4', value: 99 },
+              {
+                op: 'sort_range',
+                sheetId: 'sheet-1',
+                range: 'A2:B5',
+                byColumn: 'B',
+                order: 'desc',
+                hasHeader: false,
+              },
+            ],
+          },
+        },
+      ],
+      'Done.',
+    ])
+    const sorted = [
+      ['Lee', 99],
+      ['Choi', 97],
+      ['Park', 91],
+      ['Kim', 82],
+    ]
+    expect(values()).toEqual(sorted)
+    ai.undo()!.undo()
+    for (let i = 0; i < 20; i += 1) await flush()
+    expect(values()).toEqual(before)
+    await runtime.univerAPI.redo()
+    expect(values()).toEqual(sorted)
+  }, 180_000)
+
   it('one undo gives back a sort, a value and a format changed in the same step', async () => {
     const { runtime, sheet, grid } = boot()
     const { host } = fakeHost()

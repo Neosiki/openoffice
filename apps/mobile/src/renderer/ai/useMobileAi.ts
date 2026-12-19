@@ -113,6 +113,12 @@ const BLOCKED_TOOL_OUTPUT =
  * document work only, then refused the follow-up questions ("summarize this", 2026-12).
  */
 const SENT_WITH_DOCUMENT = '(Sent from the editor with the document open.)'
+/**
+ * Goes before the message that follows a run the person took back: the conversation still says
+ * the run did its work, and the model did it again with the next request.
+ */
+const REVERTED_NOTE =
+  '(Note: the user undid the document changes of your previous reply. Do not make them again unless asked; the document is as it is now.)'
 
 /** What App supplies; the getters read App's latest state through its refs. */
 export interface UseMobileAiOptions {
@@ -768,6 +774,10 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     setAiStreaming(true)
     // the message shows at once; reading the document for the tools comes after
     const history = [...aiMemoryRef.current.getMessages()]
+    const historyRuns = [...messageRunsRef.current]
+    const afterUndo = (index: number): boolean =>
+      cardsRef.current.some((c) => c.state === 'reverted' && c.runId === historyRuns[index - 1])
+    const sentAfterUndo = afterUndo(history.length)
     appendMessage({ role: 'user', text: sent }, runId)
     // the photos of this message stay with the conversation (the tools' attachments())
     // one copy of each photo: the store keeps the same base64 string the message sends
@@ -861,7 +871,9 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
           // a run that ends without a word would leave what was asked unanswered
           askForReply: true,
           formatUserMessage: (instruction, context) =>
-            [instruction, SENT_WITH_DOCUMENT, context].filter(Boolean).join('\n\n'),
+            [sentAfterUndo ? REVERTED_NOTE : '', instruction, SENT_WITH_DOCUMENT, context]
+              .filter(Boolean)
+              .join('\n\n'),
           events: {
             onText: (text) => {
               if (stopped || blocked || stale()) return
@@ -914,9 +926,14 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
         loop = agentLoop
         if (history.length > 0) {
           agentLoop.appendHistory(
-            history.map((message) =>
+            history.map((message, index) =>
               message.role === 'user'
-                ? { ...message, text: `${message.text}\n\n${SENT_WITH_DOCUMENT}` }
+                ? {
+                    ...message,
+                    text: [afterUndo(index) ? REVERTED_NOTE : '', message.text, SENT_WITH_DOCUMENT]
+                      .filter(Boolean)
+                      .join('\n\n'),
+                  }
                 : message,
             ),
           )
