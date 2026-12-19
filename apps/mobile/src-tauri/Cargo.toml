@@ -20,6 +20,7 @@ aes-gcm = "0.10"
 base64 = "0.22"
 cbc = "0.1"
 cfb = "0.15"
+des = "0.8"
 encoding_rs = "0.8"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 futures-util = "0.3"
