@@ -48,7 +48,12 @@ export const createSheetsAiRun: SheetsAiRunFactory | undefined = async (context,
     isMutatingTool: (name) => agent.editTools.has(name),
     getMode: () => ai.getMode(),
     getCapabilities: () => ai.getCapabilities(),
-    switchToEdit: () => ai.switchToEdit(),
+    switchToEdit: () => {
+      ai.switchToEdit()
+      // The grid's own lock opens in an effect of the screen, after this returns: the first
+      // edit was cancelled by it while the AI was told that it landed.
+      live.setViewMode(false)
+    },
   })
   return {
     skill,
