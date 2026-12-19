@@ -14,7 +14,12 @@ export {
   type ConnectorAttachStringKey,
 } from './strings-attach-menu'
 export { workByTurn } from './work-by-turn'
-export { AiWorkSteps, type AiWorkStep, type AiWorkStepsProps } from './AiWorkSteps'
+export {
+  AiWorkSteps,
+  aiStepRunningLabel,
+  type AiWorkStep,
+  type AiWorkStepsProps,
+} from './AiWorkSteps'
 export { AiReplyFooter, type AiReplyFooterProps } from './AiReplyFooter'
 export { AiScrollToBottom, useScrollToBottom, type ScrollToBottomState } from './AiScrollToBottom'
 export { AI_PANEL_STRINGS, aiPanelText, type AiPanelStringKey } from './strings-ai-panel'

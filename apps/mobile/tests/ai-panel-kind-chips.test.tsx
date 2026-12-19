@@ -2,8 +2,10 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { preloadMobileKeyProviderProtocols } from '@genoffice/mobile-bridge/ai-bridge'
 import { translateMobile } from '../src/renderer/i18n'
 import {
+  DOC,
   byTestId,
   click,
+  composer,
   makeFakeAiRust,
   messageTexts,
   mountAi,
@@ -60,12 +62,24 @@ describe('the quick chips by kind', () => {
     expect(byTestId('ai-quick-polish')).toBeNull()
   })
 
+  it('asks about cells in a workbook, not about prose', async () => {
+    const activeDoc = { ...DOC, session: { ...DOC.session, format: 'xlsx' as const } }
+    await mountAi(makeFakeAiRust({}), { activeDoc })
+    expect(chipIds()).toEqual([
+      'ai-quick-summary',
+      'ai-quick-check',
+      'ai-quick-totals',
+      'ai-quick-translate',
+    ])
+  })
+
   it('[Summary] sends the summary request', async () => {
     const rust = makeFakeAiRust({})
     await mountAi(rust, { aiEditing: 'readOnly' })
     await click(byTestId('ai-quick-summary'))
     await waitFor(() => rust.relayStarts.length === 1)
-    expect(messageTexts()[0]).toBe(translateMobile('ko', 'aiQuickSummaryPrompt'))
+    // the name of the request stands in the conversation, its long instruction is only sent
+    expect(messageTexts()[0]).toBe('요약')
     expect(rust.relayStarts[0]!.body).toContain('요약')
   })
 
@@ -74,7 +88,8 @@ describe('the quick chips by kind', () => {
     await mountAi(rust, { aiEditing: 'text', canMutate: true })
     await click(byTestId('ai-quick-polish'))
     await waitFor(() => rust.relayStarts.length === 1)
-    expect(messageTexts()[0]).toBe(translateMobile('ko', 'aiQuickPolishPrompt'))
+    expect(messageTexts()[0]).toBe('다듬기')
+    expect(rust.relayStarts[0]!.body).toContain('맞춤법과 문장을 다듬어')
   })
 })
 
@@ -102,6 +117,18 @@ describe('the read-only notices', () => {
     await mountAi(makeFakeAiRust({}), { aiEditing: 'text', canMutate: true })
     expect(byTestId('ai-readonly-kind-notice')).toBeNull()
     expect(panelText()).not.toContain(readOnlyHint)
+  })
+})
+
+describe('the composer', () => {
+  const placeholder = () => composer().placeholder
+
+  it('offers edits only where the AI can make them', async () => {
+    await mountAi(makeFakeAiRust({}), { aiEditing: 'text', canMutate: true })
+    expect(placeholder()).toBe(translateMobile('ko', 'aiPlaceholder'))
+    unmountAll()
+    await mountAi(makeFakeAiRust({}), { aiEditing: 'readOnly', canMutate: true })
+    expect(placeholder()).toBe(translateMobile('ko', 'aiPlaceholderAsk'))
   })
 })
 

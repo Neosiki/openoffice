@@ -38,7 +38,8 @@ function StepStatusIcon({ status }: { readonly status: 'running' | 'done' | 'err
   return <IconStepDone size={14} />
 }
 
-function runningLabel(lang: Lang, name: string) {
+/** What a step under way is called: by what its tool does, not by the tool's name. */
+export function aiStepRunningLabel(lang: Lang, name: string): string {
   if (name === 'read_attachment') return aiPanelText(lang, 'workAttachment')
   if (name === 'insert_table') return aiPanelText(lang, 'workTable')
   if (name === 'generate_image') return aiPanelText(lang, 'workImage')
@@ -97,7 +98,7 @@ export function AiWorkSteps<T extends AiWorkStep = AiWorkStep>({
   const label =
     summaryLabel ??
     (anyRunning
-      ? runningLabel(lang, current?.name ?? '')
+      ? aiStepRunningLabel(lang, current?.name ?? '')
       : failed
         ? aiPanelText(lang, 'workFailed')
         : anyError
@@ -154,11 +155,11 @@ export function AiWorkSteps<T extends AiWorkStep = AiWorkStep>({
                       aria-expanded={isOpen}
                       onClick={() => toggleStep(originalIndex)}
                     >
-                      {step.running && !summaryLabel ? runningLabel(lang, step.name) : step.summary}
+                      {step.running && !summaryLabel ? aiStepRunningLabel(lang, step.name) : step.summary}
                     </button>
                   ) : (
                     <span className="ai-step-title" data-tip={step.name}>
-                      {step.running && !summaryLabel ? runningLabel(lang, step.name) : step.summary}
+                      {step.running && !summaryLabel ? aiStepRunningLabel(lang, step.name) : step.summary}
                     </span>
                   )}
                   {canExpand && isOpen && (

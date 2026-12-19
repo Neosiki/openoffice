@@ -194,6 +194,11 @@ export interface EditorShellProps {
   /** Enables the edit-mode keyboard lock toggle; defaults to true for text-centric formats. */
   readonly keyboardLockable?: boolean
   readonly aiPanelContent: ReactNode
+  /** Beside the panel's title: the model in use, a new chat. */
+  readonly aiPanelHeader?: ReactNode
+  /** Whether the AI panel is open, when its owner holds that; else the shell keeps it. */
+  readonly aiPanelOpen?: boolean
+  readonly onAiPanelOpenChange?: (open: boolean) => void
   readonly onBack: () => void
   /** [편집]: view -> edit. */
   readonly onEnterEdit: () => void
@@ -329,6 +334,9 @@ export function EditorShell({
   viewTools = [],
   keyboardLockable,
   aiPanelContent,
+  aiPanelHeader,
+  aiPanelOpen,
+  onAiPanelOpenChange,
   onBack,
   onEnterEdit,
   onDone,
@@ -351,7 +359,14 @@ export function EditorShell({
   const sheetId = useId()
   const covered = useEditorCovered()
   const stageRef = useRef<HTMLElement | null>(null)
-  const [aiOpen, setAiOpen] = useState(false)
+  const [aiOpenOwn, setAiOpenOwn] = useState(false)
+  const aiOpen = aiPanelOpen ?? aiOpenOwn
+  const onAiPanelOpenChangeRef = useRef(onAiPanelOpenChange)
+  onAiPanelOpenChangeRef.current = onAiPanelOpenChange
+  const setAiOpen = useCallback((open: boolean) => {
+    setAiOpenOwn(open)
+    onAiPanelOpenChangeRef.current?.(open)
+  }, [])
   const [moreOpen, setMoreOpen] = useState(false)
   const [formatOpenOwn, setFormatOpenOwn] = useState(false)
   const formatOpen = formatOpenProp ?? formatOpenOwn
@@ -380,7 +395,7 @@ export function EditorShell({
     setMoreOpen(false)
     setFormatOpen(false)
     setInsertOpen(false)
-  }, [covered, setFormatOpen])
+  }, [covered, setAiOpen, setFormatOpen])
 
   // Reset edit-only panels and keyboard lock when returning to view mode.
   useEffect(() => {
@@ -765,7 +780,7 @@ export function EditorShell({
               label={t('aiTitle')}
               icon={<AiMark size={iconPx('m')} />}
               pressed={aiOpen}
-              onClick={() => setAiOpen((prev) => !prev)}
+              onClick={() => setAiOpen(!aiOpen)}
               data-testid="tablet-ai-toggle"
             />
           )}
@@ -853,6 +868,7 @@ export function EditorShell({
                 <AiMark size={iconPx('m')} />
                 <h2 className="mobile-sheet-title">{t('aiTitle')}</h2>
               </div>
+              {aiPanelHeader}
               <IconButton
                 label={t('cancel')}
                 icon={<IconClose size={iconPx('m')} />}
@@ -880,6 +896,9 @@ export function EditorShell({
           title={t('aiTitle')}
           closeLabel={t('cancel')}
           onClose={() => setAiOpen(false)}
+          headerContent={aiPanelHeader}
+          // what is written and the answer need the room more than the title does
+          headerHidden={keyboardOpen}
           testId="editor-ai-sheet"
         >
           {aiPanelContent}

@@ -122,6 +122,8 @@ export interface EditorDocument {
   settled?(): Promise<void>
   /** Throws when the tools cannot be prepared (shown as a connection error). */
   createAiRun?(ctx: EditorAiContext): Promise<EditorAiRun>
+  /** Links to places of this document in the AI's answers, when it can go to them. */
+  readonly aiLinks?: EditorAiLinks
   /** Created once per document; renders EditorShell with `frame` plus its own bars and sheets. */
   readonly Workspace: ComponentType<EditorWorkspaceProps>
   /** false: this document is read-only even though its kind can edit. */
@@ -172,6 +174,14 @@ export interface EditorHost {
   translate(key: MobileStringKey, params?: Params): string
   /** From shell/useViewportLayout.ts. */
   windowClass(): MobileWindowClass
+}
+
+/** Links the model writes to a place in the document, such as `[B12](sheetnav://B12)`. */
+export interface EditorAiLinks {
+  /** what the links start with, e.g. `sheetnav://` */
+  readonly scheme: string
+  /** Shows the place; false when the document has no such place. */
+  follow(href: string): boolean
 }
 
 export interface EditorAiContext {

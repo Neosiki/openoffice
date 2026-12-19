@@ -12,6 +12,10 @@
  *   closes the one it swaps in), deletes its working copy and drops the
  *   password, once.
  */
+import {
+  parseSheetNavHref,
+  SHEET_NAV_SCHEME,
+} from '../../../../../../sheets/src/renderer/ai/sheet-nav'
 import type { DocumentJumpTarget } from '@genoffice/mobile-bridge/search'
 import type { EditorDocument, EditorHost } from '../../editorKind'
 import { createSheetsAiRun } from '../ai/documentSlot'
@@ -36,6 +40,13 @@ export function startSheetsDocument(
     async writeRecovery(doc) {
       if (opened.unlocked) return
       await saveActions.writeRecovery?.(doc)
+    },
+    aiLinks: {
+      scheme: SHEET_NAV_SCHEME,
+      follow(href) {
+        const reference = parseSheetNavHref(href)
+        return reference !== null && (grid.handle?.showReference(reference) ?? false)
+      },
     },
     ...(aiRun ? { createAiRun: (ai) => aiRun(context, ai) } : {}),
     Workspace: createSheetsWorkspace(host, opened, grid, initialLocation),

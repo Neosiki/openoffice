@@ -17,6 +17,10 @@ export interface SheetProps {
   /** Id of the dialog, for `aria-controls` of the button that opens it. */
   readonly id?: string
   readonly testId?: string
+  /** Between the title and the close button; a press there does not drag the sheet. */
+  readonly headerContent?: ReactNode
+  /** Folds the title row away (the handle stays) when the room is short. */
+  readonly headerHidden?: boolean
   readonly children: ReactNode
 }
 
@@ -37,6 +41,8 @@ export function Sheet({
   initialDetent = 'medium',
   id,
   testId = 'mobile-bottom-sheet',
+  headerContent,
+  headerHidden = false,
   children,
 }: SheetProps) {
   const [detent, setDetent] = useState<SheetDetent>(initialDetent)
@@ -117,8 +123,13 @@ export function Sheet({
         onPointerCancel={onHandleUp}
       >
         <div className="mobile-sheet-handle" aria-hidden="true" />
-        <header className="mobile-sheet-header">
+        <header className="mobile-sheet-header" hidden={headerHidden}>
           <h2 className="mobile-sheet-title">{title}</h2>
+          {headerContent && (
+            <div className="mobile-sheet-header-content" onPointerDown={(e) => e.stopPropagation()}>
+              {headerContent}
+            </div>
+          )}
           <button
             type="button"
             className="mobile-icon-btn"

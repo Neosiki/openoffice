@@ -218,9 +218,9 @@ async function sendPrompt(div: HTMLElement, prompt: string) {
 }
 
 async function typeAndSubmit(div: HTMLElement, prompt: string) {
-  const input = div.querySelector<HTMLInputElement>('.mobile-ai-composer-input')
+  const input = div.querySelector<HTMLTextAreaElement>('.mobile-ai-composer-input')
   expect(input).not.toBeNull()
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
   await act(async () => {
     setter?.call(input, prompt)
     input!.dispatchEvent(new Event('input', { bubbles: true }))

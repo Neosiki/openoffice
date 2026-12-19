@@ -18,6 +18,7 @@ import { BackStackProvider } from '../src/renderer/shell/backStack'
 import type {
   EditorAiContext,
   EditorAiEditing,
+  EditorAiLinks,
   EditorAiRun,
   EditorDocument,
 } from '../src/renderer/editors/editorKind'
@@ -248,9 +249,17 @@ export function editSkill(
 export interface DocScript {
   createAiRun?: (ctx: EditorAiContext) => Promise<EditorAiRun>
   aiAvailable?: boolean
+  aiLinks?: EditorAiLinks
+}
+
+export interface ShownNotice {
+  readonly message: string
+  readonly action?: { label: string; onPress: () => void }
 }
 
 export interface Mounted {
+  /** what went to the app's toast */
+  readonly notices: ShownNotice[]
   readonly rust: FakeAiRust
   readonly ai: () => MobileAi
   readonly contexts: EditorAiContext[]
@@ -287,6 +296,7 @@ export async function mountAi(
   const editorDoc = (): EditorDocument =>
     ({
       ...(script.aiAvailable === false ? { aiAvailable: false } : {}),
+      ...(script.aiLinks ? { aiLinks: script.aiLinks } : {}),
       createAiRun: script.createAiRun
         ? async (ctx: EditorAiContext) => {
             contexts.push(ctx)
@@ -299,6 +309,7 @@ export async function mountAi(
     setOn: null,
   }
   const openSettings = { calls: 0 }
+  const notices: ShownNotice[] = []
   function Harness() {
     const [on, setOn] = useState(options.aiEnabled ?? true)
     holder.setOn = setOn
@@ -315,9 +326,17 @@ export async function mountAi(
       openSettings: () => {
         openSettings.calls += 1
       },
+      showNotice: (message, action) => {
+        notices.push({ message, ...(action ? { action } : {}) })
+      },
     })
     holder.ai = ai
-    return ai.panel
+    return (
+      <>
+        {ai.panelHeader}
+        {ai.panel}
+      </>
+    )
   }
   const div = document.createElement('div')
   document.body.appendChild(div)
@@ -338,6 +357,7 @@ export async function mountAi(
     ai: () => holder.ai!,
     contexts,
     openSettings,
+    notices,
     async setAiEnabled(on) {
       await act(async () => holder.setOn?.(on))
     },
@@ -360,8 +380,8 @@ export async function click(el: Element | null): Promise<void> {
   })
 }
 
-export function composer(): HTMLInputElement {
-  const input = q<HTMLInputElement>('.mobile-ai-composer-input')
+export function composer(): HTMLTextAreaElement {
+  const input = q<HTMLTextAreaElement>('.mobile-ai-composer-input')
   if (!input) throw new Error('no composer')
   return input
 }
@@ -369,7 +389,7 @@ export function composer(): HTMLInputElement {
 /** Types into the composer and submits it, as a person would. */
 export async function typeAndSend(text: string): Promise<void> {
   const input = composer()
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
   await act(async () => {
     setter?.call(input, text)
     input.dispatchEvent(new Event('input', { bubbles: true }))

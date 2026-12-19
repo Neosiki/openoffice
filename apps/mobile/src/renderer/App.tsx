@@ -227,7 +227,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
     },
     getLang: () => langRef.current,
     openSettings: () => setScreen('settings'),
-    showNotice: (message) => showToast(message),
+    showNotice: (message, action) => showToast(action ? { message, action } : message),
   })
   const { refreshAiState, resetForDocument: resetAiForDocument } = ai
 
@@ -1269,6 +1269,9 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
                   setScreen('settings')
                 },
                 aiPanelContent: ai.panel,
+                aiPanelHeader: ai.panelHeader,
+                aiPanelOpen: ai.panelOpen,
+                onAiPanelOpenChange: ai.setPanelOpen,
               }}
               mode={mode}
               canEdit={canEditActive}

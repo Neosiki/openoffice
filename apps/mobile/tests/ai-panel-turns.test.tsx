@@ -1,0 +1,180 @@
+import { act } from 'react'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { preloadMobileKeyProviderProtocols } from '@genoffice/mobile-bridge/ai-bridge'
+import { readableAiText } from '../src/renderer/ai/aiLinks'
+import {
+  byTestId,
+  click,
+  deferred,
+  editSkill,
+  makeFakeAiRust,
+  messageTexts,
+  mountAi,
+  relayJson,
+  reply,
+  settle,
+  textTurn,
+  toolCallTurn,
+  typeAndSend,
+  unmountAll,
+  waitFor,
+  type RelayReply,
+} from './ai-panel-fake'
+
+// What the panel shows of a run: the step under way and the steps done while the
+// model works, the reply as Markdown with links into the document, and what can be
+// done with it. On a phone an answer took 15 to 20 seconds with nothing on screen.
+
+beforeAll(async () => {
+  await preloadMobileKeyProviderProtocols()
+}, 60_000)
+
+afterEach(() => {
+  unmountAll()
+  delete document.documentElement.dataset.window
+})
+
+const steps = () => byTestId('ai-live-steps')?.textContent ?? ''
+const work = () => document.querySelector('.ai-work-group')?.textContent ?? ''
+
+describe('a run under way', () => {
+  it('shows what the AI is doing, then one line for it', async () => {
+    const tool = deferred<{ output: string; summary: string }>()
+    const answer = deferred<RelayReply>()
+    const rust = makeFakeAiRust({
+      relay: (_start, index) =>
+        index === 0 ? reply(toolCallTurn('edit_doc', {})) : answer.promise,
+    })
+    await mountAi(rust, {
+      doc: { createAiRun: async () => ({ skill: editSkill(() => tool.promise) }) },
+    })
+    await typeAndSend('go')
+    await waitFor(() => steps().includes('내용을 편집하고 있어요'))
+    await act(async () => tool.resolve({ output: 'ok', summary: '표에 한 줄 넣음' }))
+    await waitFor(() => steps().includes('표에 한 줄 넣음'))
+    expect(steps()).toContain('작업 중')
+
+    await act(async () => answer.resolve(reply(textTurn('넣었습니다.'))))
+    await waitFor(() => messageTexts().includes('넣었습니다.'))
+    expect(byTestId('ai-live-steps')).toBeNull()
+    expect(work()).toContain('작업 과정 1단계')
+  })
+
+  it('keeps what was already written when the person stops it', async () => {
+    const rust = makeFakeAiRust({
+      relay: (_start, index) =>
+        index === 0 ? reply(textTurn('다 쓴 답')) : deferred<RelayReply>().promise,
+    })
+    const mounted = await mountAi(rust)
+    await typeAndSend('first')
+    await waitFor(() => messageTexts().includes('다 쓴 답'))
+    await typeAndSend('second')
+    await waitFor(() => rust.relayStarts.length === 2)
+    await act(async () => mounted.ai().cancel())
+    await settle()
+    expect(byTestId('ai-live-steps')).toBeNull()
+    expect(messageTexts()).toEqual(['first', '다 쓴 답', 'second'])
+  })
+})
+
+describe('a finished answer', () => {
+  it('draws a table as a table and follows a link into the document', async () => {
+    const follow = vi.fn(() => true)
+    const rust = makeFakeAiRust({
+      relay: () =>
+        reply(
+          textTurn(
+            '| 부서 | 인원 |\n|---|---|\n| 교육팀 | 7 |\n\n자리: [명단!C2:C21](sheetnav://명단!C2:C21)',
+          ),
+        ),
+    })
+    const mounted = await mountAi(rust, {
+      doc: {
+        aiLinks: { scheme: 'sheetnav://', follow },
+        createAiRun: async () => ({ skill: editSkill(() => ({ output: '', summary: '' })) }),
+      },
+    })
+    document.documentElement.dataset.window = 'compact'
+    await act(async () => mounted.ai().setPanelOpen(true))
+    await typeAndSend('세어 줘')
+    await waitFor(() => document.querySelector('.mobile-ai-assistant table') !== null)
+    expect(document.querySelectorAll('.mobile-ai-assistant td')).toHaveLength(2)
+    await click(document.querySelector('.ai-md-nav'))
+    expect(follow).toHaveBeenCalledWith('sheetnav://명단!C2:C21')
+    // the phone's panel covers the document, so it makes way
+    expect(mounted.ai().panelOpen).toBe(false)
+  })
+
+  it('shows only the words of a link the document cannot follow', () => {
+    const text = '[명단 (2)!B2](sheetnav://명단%20(2)!B2)와 [3쪽](pdfnav://3), [밖](https://a.b)'
+    expect(readableAiText(text)).toBe('명단 (2)!B2와 3쪽, [밖](https://a.b)')
+    expect(readableAiText(text, { scheme: 'pdfnav://' })).toContain('[3쪽](pdfnav://3)')
+  })
+
+  it('answers once more in place of the last answer', async () => {
+    const rust = makeFakeAiRust({ relay: (_s, index) => reply(textTurn(`답 ${index}`)) })
+    await mountAi(rust)
+    await typeAndSend('질문')
+    await waitFor(() => messageTexts().includes('답 0'))
+    await click(byTestId('ai-reply-retry'))
+    await waitFor(() => messageTexts().includes('답 1'))
+    expect(messageTexts()).toEqual(['질문', '답 1'])
+    // the model does not see the answer it replaces
+    expect(JSON.stringify(relayJson(rust.relayStarts[1]!).messages)).not.toContain('답 0')
+  })
+
+  it('does not offer to repeat a run that changed the document', async () => {
+    const rust = makeFakeAiRust({ relay: () => reply(textTurn('고쳤습니다')) })
+    await mountAi(rust, {
+      doc: {
+        createAiRun: async (ctx) => ({
+          skill: editSkill(() => ({ output: 'ok', summary: 'edit' })),
+          finish: () => ctx.setUndo({ summary: 'changed', undo: () => {} }),
+        }),
+      },
+    })
+    await typeAndSend('고쳐 줘')
+    await waitFor(() => byTestId('ai-changes-card') !== null)
+    expect(byTestId('ai-reply-copy')).not.toBeNull()
+    expect(byTestId('ai-reply-retry')).toBeNull()
+  })
+})
+
+describe('the panel closed while the AI works', () => {
+  it('says when the answer is there, and opens on it', async () => {
+    const rust = makeFakeAiRust({ relay: () => reply(textTurn('답')) })
+    const mounted = await mountAi(rust)
+    await typeAndSend('질문')
+    await waitFor(() => mounted.notices.length === 1)
+    expect(mounted.notices[0]!.message).toBe('AI가 답을 마쳤습니다.')
+    await act(async () => mounted.notices[0]!.action!.onPress())
+    expect(mounted.ai().panelOpen).toBe(true)
+  })
+
+  it('says nothing to a person who is looking at the panel', async () => {
+    const rust = makeFakeAiRust({ relay: () => reply(textTurn('답')) })
+    const mounted = await mountAi(rust)
+    await act(async () => mounted.ai().setPanelOpen(true))
+    await typeAndSend('질문')
+    await waitFor(() => messageTexts().includes('답'))
+    await settle()
+    expect(mounted.notices).toEqual([])
+  })
+})
+
+describe('a new chat', () => {
+  it('asks first, then starts empty and forgets the old one', async () => {
+    const rust = makeFakeAiRust({ relay: () => reply(textTurn('답')) })
+    await mountAi(rust)
+    expect(byTestId('ai-new-chat')).toBeNull()
+    await typeAndSend('비밀 질문')
+    await waitFor(() => messageTexts().includes('답'))
+    await click(byTestId('ai-new-chat'))
+    expect(messageTexts()).toHaveLength(2)
+    await click(byTestId('ai-new-chat-confirm'))
+    expect(messageTexts()).toEqual([])
+    await typeAndSend('새 질문')
+    await waitFor(() => rust.relayStarts.length === 2)
+    expect(rust.relayStarts[1]!.body).not.toContain('비밀 질문')
+  })
+})
