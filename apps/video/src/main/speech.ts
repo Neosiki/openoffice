@@ -6,10 +6,11 @@
  */
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { app, net, utilityProcess } from 'electron'
+import { app, dialog, net, utilityProcess } from 'electron'
+import type { BrowserWindow } from 'electron'
 import type { VideoSpeechState } from '../shared/ipc'
 import { tv } from './i18n-main'
-import { fetchModel, hasModel, SPEECH_MODEL } from './speech-model'
+import { fetchModel, hasModel, modelSize, removeModel, SPEECH_MODEL } from './speech-model'
 
 /** what is heard: the text, and each word with its seconds */
 export interface HeardSpeech {
@@ -47,6 +48,27 @@ function refuse(tab: SpeechTab, why: string): never {
 }
 
 let fetching: Promise<void> | null = null
+
+/** Deletes the model when the person says so, and ends what is using it. */
+export async function askToRemoveModel(window: BrowserWindow): Promise<void> {
+  const size = await modelSize(modelPath())
+  if (!size) {
+    await dialog.showMessageBox(window, { type: 'info', message: tv('speechNone') })
+    return
+  }
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'question',
+    message: tv('speechRemoveAsk', { size }),
+    buttons: [tv('speechRemoveYes'), tv('btnCancel')],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  })
+  if (response !== 0) return
+  for (const { stopped } of runs.values()) stopped.abort()
+  await fetching?.catch(() => {})
+  await removeModel(modelPath())
+}
 
 /** The model is there, or the person is asked and it is fetched; throws a sentence for the person. */
 export async function readySpeech(run: number, tab: SpeechTab): Promise<void> {

@@ -23,4 +23,9 @@ export const zhTW = {
   speechGetFailed: '無法下載語音模型。請檢查網路連線後再試一次。',
   speechFailed: '無法聽寫語音。請再試一次。',
   speechStopped: '已停止聽寫。',
+  speechRemove: '刪除語音模型…',
+  speechRemoveAsk:
+    '要刪除語音模型（{size} MB）嗎？已產生的字幕會保留。下次依語音產生字幕時會重新下載。',
+  speechRemoveYes: '刪除',
+  speechNone: '尚未下載語音模型。',
 } satisfies Record<keyof typeof zh, string>

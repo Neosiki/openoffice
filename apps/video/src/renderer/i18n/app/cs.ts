@@ -25,4 +25,9 @@ export const cs = {
     'Model řeči se nepodařilo stáhnout. Zkontrolujte připojení k internetu a zkuste to znovu.',
   speechFailed: 'Řeč se nepodařilo přepsat. Zkuste to znovu.',
   speechStopped: 'Přepisování řeči zastaveno.',
+  speechRemove: 'Smazat model řeči…',
+  speechRemoveAsk:
+    'Smazat model řeči ({size} MB)? Už vytvořené titulky zůstanou. Při příštím vytváření titulků z řeči se stáhne znovu.',
+  speechRemoveYes: 'Smazat',
+  speechNone: 'Žádný model řeči není stažený.',
 } satisfies Record<keyof typeof zh, string>

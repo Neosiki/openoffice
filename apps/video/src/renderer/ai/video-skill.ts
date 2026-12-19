@@ -14,6 +14,10 @@ import type { VideoApplyResult, VideoSpeechResult } from '../../shared/ipc'
 import { t } from '../i18n/locale'
 // @ts-expect-error plain JavaScript shared with the server process, without types
 import { FILTERS, TRANSITIONS } from '../../../host/library.mjs'
+// @ts-expect-error plain JavaScript of the server process, without types
+import { TITLE_PLACES, TITLE_SIZES } from '../../../host/film-titles.mjs'
+// @ts-expect-error plain JavaScript of the server process, without types
+import { TITLE_LOOKS, TITLE_MOTIONS } from '../../../host/titles.mjs'
 
 export const VIDEO_TOOL_NAMES = {
   read: 'read_video',
@@ -39,6 +43,7 @@ export interface VideoAiHost {
 const num = (description: string) => ({ type: 'number', description })
 const str = (description: string) => ({ type: 'string', description })
 
+const keys = (choices: object) => Object.keys(choices).join(', ')
 const slugs = (list: readonly { slug: string }[]) => list.map((item) => item.slug).join(', ')
 
 /** `op {keys}: what it does`, as the tool's description lists them. */
@@ -52,6 +57,8 @@ const OP_LIST = [
   'set {clip, speed?, volume?, fade_in?, fade_out?, source_from?, source_to?}: volume 1 is as recorded and 0 silent; fades are seconds; source_from/source_to are the part of the file that plays (its start on the film stays).',
   `transition {clip, name, seconds?}: turn the cut where \`clip\` starts into a transition from the clip that ends there; "none" takes it off. Names: ${slugs(TRANSITIONS)}. Most of them (not the dip ones) lay the two clips over each other, so the video gets shorter by the transition's length and caption lines follow.`,
   `filter {name, clips?, strength?}: change the colors of these clips, of every picture without \`clips\`; "none" takes it off. strength is 0 to 1. Names: ${slugs(FILTERS)}.`,
+  `add_title {text, start, end?, look?, place?, size?, in?, loop?, out?}: words over the picture: a title, a name, a label; 5 s without \`end\`. place: ${keys(TITLE_PLACES)}; size: ${keys(TITLE_SIZES)}. look: ${slugs(TITLE_LOOKS)}. in (how it comes): ${slugs(TITLE_MOTIONS.in)}. loop (while shown): ${slugs(TITLE_MOTIONS.loop)}. out: ${slugs(TITLE_MOTIONS.out)}.`,
+  'edit_title {clip, text?, look?, place?, size?, in?, loop?, out?}: change a title of the table; "none" takes a look or a motion off. Its times change with move and set.',
   'set_captions {lines}: replace all caption lines.',
   'add_caption {start, end, text}, edit_caption {caption, start?, end?, text?}, remove_caption {caption}: one caption line.',
   'set_frame {width, height}: the size of the picture in pixels (1920x1080 wide, 1080x1920 upright).',
@@ -67,6 +74,8 @@ const OP_NAMES = [
   'set',
   'transition',
   'filter',
+  'add_title',
+  'edit_title',
   'set_captions',
   'add_caption',
   'edit_caption',
@@ -120,9 +129,15 @@ export const VIDEO_TOOLS: readonly AgentToolDef[] = [
               volume: num('0 to 4.'),
               fade_in: num('Seconds.'),
               fade_out: num('Seconds.'),
-              start: num('Caption start, film second.'),
-              end: num('Caption end, film second.'),
-              text: str('Caption text; a line break is \\n.'),
+              start: num('Caption or title start, film second.'),
+              end: num('Caption or title end, film second.'),
+              text: str('Caption or title text; a line break is \\n.'),
+              look: str('add_title, edit_title: one of its looks.'),
+              place: str('add_title, edit_title: where the words are.'),
+              size: str('add_title, edit_title: how big they are.'),
+              in: str('add_title, edit_title: how it comes in.'),
+              loop: str('add_title, edit_title: how it moves while shown.'),
+              out: str('add_title, edit_title: how it goes.'),
               lines: {
                 type: 'array',
                 description: 'set_captions: every line of the video.',
@@ -179,6 +194,7 @@ export const VIDEO_SYSTEM_PROMPT = [
   '- To delete a part of the video use cut_range. Use remove only when the gap should stay or the clip is on a track of its own.',
   '- A clip that comes in by a transition is cut in two: its first part, on the track above, lies over the cut, and the rest goes on after it. Leave the first part where it is, and name the rest when you change the clip. Do cuts, order and moves before transitions; take a transition off before you move its clips.',
   '- When the user names a mood and no filter ("like an old film"), pick the nearest one and say which. For "a transition" without a name use dissolve. The same transition on every cut usually looks best.',
+  '- A title is for a heading, a place or name, or words to stress; what is said goes in caption lines. Keep a title to 1 or 2 short lines, in the words the user gave or the topic they named. Without a wish for its look: plain or serif for a quiet video, outline-yellow or round for a lively one, and label-blue or band-dark at the bottom for a name tag. Headings of one video share one look.',
   '- Cut only what the user asked for. Files are never changed: a cut part can always be brought back.',
   '- Caption lines: 1 to 2 short lines at a time, usually 1 to 6 seconds, none over another. Write captions only from text the user gave you or from the caption lines there; never invent what is said. When the user wants captions and gives no text, call caption_speech.',
   '- Caption lines made by caption_speech follow the cuts by themselves. To cut by what is said ("take out where I repeat myself"), make them first, then use their times. They can have small mistakes in names and rare words: correct those you are sure of with edit_caption when the user asks.',

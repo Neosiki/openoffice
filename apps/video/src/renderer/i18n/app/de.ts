@@ -25,4 +25,9 @@ export const de = {
     'Das Sprachmodell konnte nicht heruntergeladen werden. Prüfen Sie die Internetverbindung und versuchen Sie es erneut.',
   speechFailed: 'Das Gesprochene konnte nicht mitgeschrieben werden. Versuchen Sie es erneut.',
   speechStopped: 'Mitschreiben angehalten.',
+  speechRemove: 'Sprachmodell löschen…',
+  speechRemoveAsk:
+    'Das Sprachmodell ({size} MB) löschen? Bereits erstellte Untertitel bleiben erhalten. Beim nächsten Erstellen von Untertiteln aus der Sprache wird es erneut heruntergeladen.',
+  speechRemoveYes: 'Löschen',
+  speechNone: 'Es wurde kein Sprachmodell heruntergeladen.',
 } satisfies Record<keyof typeof zh, string>

@@ -10,6 +10,8 @@ import { applyFilmOps, filmTable } from '../host/film-ops.mjs'
 // @ts-expect-error plain JavaScript of the server process, without types
 import { FILTERS, SAMPLE, TRANSITIONS, libraryEntries, transitionId } from '../host/library.mjs'
 // @ts-expect-error plain JavaScript of the build, without types
+import { titleEntries } from '../host/titles.mjs'
+// @ts-expect-error plain JavaScript of the build, without types
 import { withOwnLibrary } from '../../../vendor/video-kit/bundle.mjs'
 import { VIDEO_TOOLS } from '../src/renderer/ai/video-skill'
 
@@ -96,7 +98,9 @@ describe('the library of the kit', () => {
     const text = { id: 'text/text', cat: 'text' }
     const index = withOwnLibrary({ version: 1, groups: { text: [] }, items: [text] })
     expect(index.items[0]).toEqual(text)
-    expect(index.items).toHaveLength(1 + TRANSITIONS.length + FILTERS.length)
+    expect(index.items).toHaveLength(
+      1 + titleEntries().length + TRANSITIONS.length + FILTERS.length,
+    )
     expect(Object.keys(index.groups)).toEqual(['text', 'transition', 'filter'])
     expect(() => withOwnLibrary(index)).toThrow(/of its own/)
   })

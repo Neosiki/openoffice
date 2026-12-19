@@ -24,4 +24,9 @@ export const hi = {
   speechGetFailed: 'स्पीच मॉडल डाउनलोड नहीं हो सका। इंटरनेट कनेक्शन जाँचकर फिर कोशिश करें।',
   speechFailed: 'बोली गई बात लिखी नहीं जा सकी। फिर कोशिश करें।',
   speechStopped: 'लिखना रोक दिया गया।',
+  speechRemove: 'स्पीच मॉडल हटाएँ…',
+  speechRemoveAsk:
+    'स्पीच मॉडल ({size} MB) हटाएँ? बन चुके कैप्शन बने रहेंगे। अगली बार बोली गई बात से कैप्शन बनाते समय यह फिर डाउनलोड होगा।',
+  speechRemoveYes: 'हटाएँ',
+  speechNone: 'कोई स्पीच मॉडल डाउनलोड नहीं किया गया है।',
 } satisfies Record<keyof typeof zh, string>

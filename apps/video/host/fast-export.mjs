@@ -1,5 +1,5 @@
 /**
- * Export of a film to an MP4. Where the film is only cuts and captions,
+ * Export of a film to an MP4. Where the film is only cuts, captions and titles,
  * ffmpeg reads the footage from its files and encodes it once, with no page
  * drawing frames. Where it is more (effects, pages, moving captions, fades),
  * the film's own page draws each frame. The parts join without a second
@@ -11,11 +11,12 @@
  * its clips are, draws two frames of each file to compare, and draws the
  * captions alone as pictures with alpha.
  */
-/* global document -- the functions given to evaluate() run in the film's page */
+/* global document, window -- the functions given to evaluate() run in the film's page */
 import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { frameDistance, isSameFrame } from './frame-check.mjs'
+import { liftTitles, stripsOf } from './title-overlays.mjs'
 
 const FILM = 'film.html'
 /** the work folder beside the file being made: on its disk, so the last step is a rename */
@@ -94,7 +95,8 @@ export function createFastExporter({ fromKit, askShell, trace = () => {} }) {
       fromKit('src/media-tools.mjs'),
       fromKit('plugins/film/lib/film-videos.mjs'),
       fromKit('src/seekable.mjs'),
-    ]).then(([direct, host, shared, rate, settings, encoders, media, videos, copies]) => ({
+      fromKit('plugins/film/lib/film-core.mjs'),
+    ]).then(([direct, host, shared, rate, settings, encoders, media, videos, copies, core]) => ({
       ...direct,
       serve: host.serve,
       filmSound: shared.filmSound,
@@ -107,6 +109,7 @@ export function createFastExporter({ fromKit, askShell, trace = () => {} }) {
       gradedCopies: copies.gradedCopies,
       gradeKey: copies.gradeKey,
       gradeRange: copies.gradeRange,
+      readProjectFilm: core.readProjectFilm,
     })))
 
   /**
@@ -253,10 +256,10 @@ export function createFastExporter({ fromKit, askShell, trace = () => {} }) {
    * whose frames differ in every way a screen may show its tones loses its
    * footage, and the film is then not exported this way.
    */
-  async function checkFootage(k, film, layers, rate, duration) {
+  async function checkFootage(k, film, layers, rate, duration, titles) {
     const bare = { ...layers, captions: { tracks: [], still: true } }
     const hidden = await film.page.addStyleTag({
-      content: '[data-film-captions] { visibility: hidden !important; }',
+      content: `${['[data-film-captions]', ...titles.map((id) => `[id=${JSON.stringify(id)}]`)].join()} { visibility: hidden !important; }`,
     })
     const files = Map.groupBy(
       layers.layers.filter((l) => l.footage),
@@ -300,6 +303,46 @@ export function createFastExporter({ fromKit, askShell, trace = () => {} }) {
         signal.throwIfAborted()
         await page.seek(Math.min(frame / rate.fps, duration - 1e-4))
         const drawn = await page.capture({ format: 'jpeg' })
+        if (proc.exitCode !== null) break
+        if (!proc.stdin.write(drawn)) {
+          await Promise.race([new Promise((go) => proc.stdin.once('drain', go)), done])
+        }
+        onFrame()
+      }
+    } finally {
+      proc.stdin.end()
+    }
+    await done
+  }
+
+  /**
+   * Moving titles, a picture with alpha for each frame, in one file that the
+   * kit lays over the footage as it lays a caption's. The pictures are put half
+   * a frame early, on the part's clock: each is there when its frame is asked for.
+   */
+  async function drawStrip(k, page, strip, file, { rate, duration, signal, onFrame }) {
+    const [[from, to]] = strip.runs
+    const { proc, done } = k.ffmpeg(
+      [
+        ...['-f', 'image2pipe', '-c:v', 'png', '-framerate', `${rate.num}/${rate.den}`],
+        ...[
+          '-i',
+          'pipe:0',
+          '-c',
+          'copy',
+          '-output_ts_offset',
+          String(Math.max(0, from - 0.5) / rate.fps),
+        ],
+        ...['-avoid_negative_ts', 'disabled', file],
+      ],
+      { input: true, signal },
+    )
+    proc.stdin.on('error', () => {})
+    try {
+      for (let frame = from; frame < to; frame++) {
+        signal.throwIfAborted()
+        await page.seek(Math.min((strip.a + frame) / rate.fps, duration - 1e-4))
+        const drawn = await page.capture()
         if (proc.exitCode !== null) break
         if (!proc.stdin.write(drawn)) {
           await Promise.race([new Promise((go) => proc.stdin.once('drain', go)), done])
@@ -365,7 +408,10 @@ export function createFastExporter({ fromKit, askShell, trace = () => {} }) {
       const chosen = encoderFor(k, size, rate.fps)
       chosen.catch(() => {})
       const layers = await k.layersOf(film, path, FILM, filtered.copyOf)
-      if (layers) await checkFootage(k, film, layers, rate, duration)
+      const titles = layers
+        ? liftTitles(layers, (await k.readProjectFilm(path)).value, rate.fps)
+        : { ids: [], moving: () => false }
+      if (layers) await checkFootage(k, film, layers, rate, duration, titles.ids)
       signal.throwIfAborted()
       const second = Math.max(1, Math.round(rate.fps))
       const runs = layers
@@ -387,15 +433,46 @@ export function createFastExporter({ fromKit, askShell, trace = () => {} }) {
 
       await mkdir(work, { recursive: true })
       const pictures = new Map()
-      const overlays = parts.flatMap(({ a, plan }) =>
-        (plan?.overlays ?? []).map(({ key, at }) => ({ key, at, a })),
-      )
-      if (overlays.length) {
+      const strips = []
+      for (const { a, plan } of parts) {
+        if (!plan?.overlays.length) continue
+        const laid = stripsOf(plan.overlays, a, titles.moving)
+        plan.overlays = laid.overlays
+        strips.push(...laid.strips.map((strip) => ({ ...strip, a })))
+      }
+      const made = new Map()
+      // a picture over the footage is about the work of a frame, and there are few of them
+      const pictured = strips.reduce((n, { runs: [[from, to]] }) => n + to - from, 0)
+      const told = () => {
+        let all = 0
+        for (const n of made.values()) all += n
+        onProgress(Math.min(0.98, all / (frames + pictured)))
+      }
+      if (parts.some(({ plan }) => plan?.overlays.length)) {
         await k.captionsAlone(film)
+        await film.page.evaluate((ids) => {
+          for (const clip of window.__filmEditor.stage.clips()) {
+            if (ids.includes(clip.id)) clip.hidden = false
+          }
+        }, titles.ids)
         await film.transparent()
-        for (const { key, at } of overlays) {
+        for (const strip of strips) {
+          const file = join(work, `strip-${pictures.size}.nut`)
+          await drawStrip(k, film, strip, file, {
+            rate,
+            duration,
+            signal,
+            onFrame: () => {
+              made.set('strips', (made.get('strips') ?? 0) + 1)
+              told()
+            },
+          })
+          pictures.set(strip.key, file)
+        }
+        for (const { key, at } of parts.flatMap(({ plan }) => plan?.overlays ?? [])) {
           if (pictures.has(key)) continue
-          await film.seek(at / rate.fps)
+          signal.throwIfAborted()
+          await film.seek(Math.min(at / rate.fps, duration - 1e-4))
           const file = join(work, `caption-${pictures.size}.png`)
           await writeFile(file, await film.capture())
           pictures.set(key, file)
@@ -407,12 +484,6 @@ export function createFastExporter({ fromKit, askShell, trace = () => {} }) {
       step('encoder')
       const clips = await k.filmSound({ film, root: path, entry: FILM }, 0, signal)
       const length = frames / rate.fps
-      const made = new Map()
-      const told = () => {
-        let all = 0
-        for (const n of made.values()) all += n
-        onProgress(Math.min(0.98, all / frames))
-      }
       for (const [i, part] of parts.entries()) part.file = join(work, `part-${i}.mp4`)
       const straightParts = async () => {
         for (const part of parts.filter((p) => p.plan)) {

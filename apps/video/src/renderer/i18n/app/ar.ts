@@ -24,4 +24,9 @@ export const ar = {
   speechGetFailed: 'تعذّر تنزيل نموذج الكلام. تحقّق من الاتصال بالإنترنت وحاول مجددًا.',
   speechFailed: 'تعذّرت كتابة الكلام. حاول مجددًا.',
   speechStopped: 'توقفت كتابة الكلام.',
+  speechRemove: 'حذف نموذج الكلام…',
+  speechRemoveAsk:
+    'هل تريد حذف نموذج الكلام ({size} م.ب)؟ تبقى الترجمات التي أنشأتها كما هي. سيُنزَّل من جديد عند إنشاء ترجمة من الكلام في المرة القادمة.',
+  speechRemoveYes: 'حذف',
+  speechNone: 'لم يُنزَّل أي نموذج للكلام.',
 } satisfies Record<keyof typeof zh, string>

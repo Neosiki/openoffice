@@ -25,4 +25,9 @@ export const es = {
     'No se pudo descargar el modelo de voz. Comprueba la conexión a internet e inténtalo de nuevo.',
   speechFailed: 'No se pudo transcribir la voz. Inténtalo de nuevo.',
   speechStopped: 'Transcripción detenida.',
+  speechRemove: 'Eliminar el modelo de voz…',
+  speechRemoveAsk:
+    '¿Eliminar el modelo de voz ({size} MB)? Los subtítulos ya creados se conservan. Se descargará de nuevo la próxima vez que crees subtítulos a partir de la voz.',
+  speechRemoveYes: 'Eliminar',
+  speechNone: 'No se ha descargado ningún modelo de voz.',
 } satisfies Record<keyof typeof zh, string>

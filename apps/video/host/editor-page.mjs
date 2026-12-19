@@ -21,6 +21,15 @@ import { join } from 'node:path'
 /** The kit's languages by the app's; any other app language reads English. */
 const LANGUAGES = { ko: 'ko', en: 'en', ja: 'ja', es: 'es', zh: 'zh-CN', 'zh-TW': 'zh-CN' }
 
+/** What a title says until the person writes in it, by the kit's languages. */
+const FIRST_WORDS = {
+  ko: '제목을 입력하세요',
+  en: 'Type a title',
+  ja: 'タイトルを入力',
+  es: 'Escribe un título',
+  'zh-CN': '输入标题',
+}
+
 /**
  * The library's tabs that have nothing to show here, by their place in the row
  * (templates, sound effects, music, stickers, effects): the kit fills them from
@@ -111,6 +120,7 @@ export function captionsName(kit, language) {
 /** Runs in the page before anything else does. */
 const beforeStart = ({ language, theme, canHear }) => `<script>
 window.ieumNoSpeech = ${!canHear}
+window.ieumFirstWords = ${escaped(FIRST_WORDS[LANGUAGES[language] ?? 'en'])}
 try {
   localStorage.setItem('openfilm.language', ${escaped(LANGUAGES[language] ?? 'en')})
   localStorage.setItem('openfilm.theme', ${escaped(theme)})

@@ -25,4 +25,9 @@ export const ms = {
     'Model pertuturan tidak dapat dimuat turun. Semak sambungan internet dan cuba lagi.',
   speechFailed: 'Pertuturan tidak dapat disalin. Cuba lagi.',
   speechStopped: 'Penyalinan pertuturan dihentikan.',
+  speechRemove: 'Padam Model Pertuturan…',
+  speechRemoveAsk:
+    'Padam model pertuturan ({size} MB)? Sari kata yang sudah dibuat kekal. Model akan dimuat turun semula apabila anda membuat sari kata daripada pertuturan lagi.',
+  speechRemoveYes: 'Padam',
+  speechNone: 'Tiada model pertuturan yang dimuat turun.',
 } satisfies Record<keyof typeof zh, string>

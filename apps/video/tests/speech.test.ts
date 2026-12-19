@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { fetchModel, hasModel } from '../src/main/speech-model'
+import { fetchModel, hasModel, modelSize, removeModel } from '../src/main/speech-model'
 // @ts-expect-error plain JavaScript of the host, without types
 import { hear, quietEnd, RATE, wordsFrom } from '../host/speech-run.mjs'
 // @ts-expect-error plain JavaScript of the host, without types
@@ -100,6 +100,17 @@ describe('the model', () => {
     await expect(half).rejects.toThrow(/ended early/)
     await fetchModel(path, { fetch: answer(bytes), signal, model })
     expect(await hasModel(path, model)).toBe(true)
+  })
+
+  it('is taken away whole, with what an earlier try left', async () => {
+    const path = join(dir, 'e.gguf')
+    expect(await modelSize(path)).toBe(0)
+    await removeModel(path)
+    await writeFile(path, bytes)
+    await writeFile(`${path}.part`, bytes)
+    expect(await modelSize(path)).toBe(1)
+    await removeModel(path)
+    expect(await modelSize(path)).toBe(0)
   })
 
   it('is never another file', async () => {
