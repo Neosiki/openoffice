@@ -24,6 +24,7 @@ import {
   type MobileMarkdownApi,
   type MobileMarkdownOpenedDocument,
   type MobileTextChunkSource,
+  scanHiddenSpans,
 } from '@genoffice/mobile-bridge/markdown'
 import { isMobileCommandError, type MobileDocSession } from '@genoffice/mobile-bridge/transport'
 import type { DocumentJumpTarget } from '@genoffice/mobile-bridge/search'
@@ -62,6 +63,7 @@ import { MarkdownHideSheet } from './markdownHideSheet'
 import { OdtConfirmSheet } from './markdownOdtConfirmSheet'
 import { IconWebFind, IconWebHide, IconWebUnhide } from '../components/icons/web'
 import { createAiTextEdits } from './shared/aiTextEdits'
+import { selectedTextIn } from './shared/selectedText'
 
 const DISPLAY_FONT_KEY = 'ieum.mobile.markdownTextDisplayFont'
 
@@ -937,6 +939,25 @@ function startMarkdownDocument(
     async writeRecovery(doc) {
       const text = readMarkdown()
       await markdownApi.writeRecovery(doc.session, text).catch(() => {})
+    },
+
+    readAiSelection() {
+      const editor = markdownEditorRef.current
+      const source = readMarkdown()
+      const { spans, unpairedAt } = scanHiddenSpans(source)
+      if (unpairedAt !== null) return null
+      const preview = editor?.getPreviewElement()
+      if (preview) {
+        // the preview shows hidden words as plain text, and a selection there cannot be told
+        // from them: such a document gives none
+        const text = spans.length === 0 ? selectedTextIn(preview) : ''
+        return text ? { text } : null
+      }
+      const range = editor?.getSelection()
+      if (!range || range.start === range.end) return null
+      if (spans.some((span) => span.start < range.end && span.end > range.start)) return null
+      const text = source.slice(range.start, range.end)
+      return text.trim() ? { text } : null
     },
 
     async createAiRun(ctx) {

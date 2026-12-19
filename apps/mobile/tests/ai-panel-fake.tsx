@@ -250,6 +250,7 @@ export interface DocScript {
   createAiRun?: (ctx: EditorAiContext) => Promise<EditorAiRun>
   aiAvailable?: boolean
   aiLinks?: EditorAiLinks
+  readAiSelection?: EditorDocument['readAiSelection']
 }
 
 export interface ShownNotice {
@@ -297,6 +298,7 @@ export async function mountAi(
     ({
       ...(script.aiAvailable === false ? { aiAvailable: false } : {}),
       ...(script.aiLinks ? { aiLinks: script.aiLinks } : {}),
+      ...(script.readAiSelection ? { readAiSelection: script.readAiSelection } : {}),
       createAiRun: script.createAiRun
         ? async (ctx: EditorAiContext) => {
             contexts.push(ctx)

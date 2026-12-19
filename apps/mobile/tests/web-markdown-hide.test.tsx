@@ -444,6 +444,20 @@ describe('web markdown hide from AI: preview and AI run', () => {
     expect(entries.at(-1)).toBeNull()
   })
 
+  it('never gives the AI a selection that holds hidden words', async () => {
+    const text = `앞 ${pc('가림1', '홍길동')} 뒤쪽 글\n`
+    const h = await setup(text, { aiEnabled: true, mode: 'edit' })
+    const area = h.textarea()
+    area.setSelectionRange(0, text.length)
+    expect(await h.doc.readAiSelection!()).toBeNull()
+    area.setSelectionRange(text.indexOf('홍'), text.indexOf('홍') + 2)
+    expect(await h.doc.readAiSelection!()).toBeNull()
+    area.setSelectionRange(text.indexOf('뒤쪽'), text.indexOf('뒤쪽') + 4)
+    expect(await h.doc.readAiSelection!()).toEqual({ text: '뒤쪽 글' })
+    area.setSelectionRange(3, 3)
+    expect(await h.doc.readAiSelection!()).toBeNull()
+  })
+
   it('createAiRun for a verified document gives the model only placeholders', async () => {
     const text = `고객 ${pc('가림1', '홍길동')} 님\n`
     const h = await setup(text, { aiEnabled: true, mode: 'view' })

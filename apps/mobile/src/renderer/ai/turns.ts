@@ -7,6 +7,8 @@ export interface AiTurn {
   readonly runId: number
   /** shown in place of what was sent (a quick request sends a long instruction) */
   readonly label?: string
+  /** the part of the document the message is about */
+  readonly scope?: string
   readonly steps: readonly AiWorkStep[]
   readonly running: boolean
   /** the reply so far; empty once it is a message of the conversation */
@@ -18,7 +20,7 @@ const LIVE_TEXT_MS = 60
 
 export interface AiTurnStore {
   readonly turns: ReadonlyMap<number, AiTurn>
-  start(runId: number, label?: string): void
+  start(runId: number, shown?: { label?: string; scope?: string }): void
   text(runId: number, text: string): void
   stepStarted(runId: number, name: string): void
   stepDone(runId: number, step: AiWorkStep): void
@@ -53,10 +55,10 @@ export function useAiTurns(): AiTurnStore {
 
   const store = useRef<Omit<AiTurnStore, 'turns'> | null>(null)
   store.current ??= {
-    start(runId, label) {
+    start(runId, shown) {
       ref.current = new Map(ref.current).set(runId, {
         runId,
-        ...(label !== undefined ? { label } : {}),
+        ...shown,
         steps: [],
         running: true,
         liveText: '',

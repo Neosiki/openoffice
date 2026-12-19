@@ -20,6 +20,7 @@ import {
   createHwpSkill,
   HWP_EDIT_TOOLS,
   type HwpChange,
+  type HwpSelection,
 } from '../../../../hwp/src/renderer/ai/hwp-skill'
 import {
   hwpChangeCount,
@@ -60,6 +61,8 @@ export interface MobileHwpAgent {
   readonly editTools: ReadonlySet<string>
   /** Before a run: forgets the last run and reads the document state the message goes with. */
   begin(): Promise<void>
+  /** What the message is about: the selection tools act on it, and the model reads it. */
+  setSelection(selection: HwpSelection | null): void
   /** After a run: what it changed, or null when it changed nothing. */
   finish(): MobileHwpRunChanges | null
 }
@@ -297,8 +300,11 @@ export function createMobileHwpAgent(call: PluginCall, lang: () => Lang): Mobile
   return {
     skill,
     editTools: HWP_EDIT_TOOLS,
+    setSelection: (selection) => hwp.setSelection(selection),
     async begin() {
       changes = []
+      // the marks show what the last run did; a new run starts without them, as on the PC
+      void (bridge.clearMarks() as Promise<unknown>).catch(() => {})
       hwp.beginRun()
       // the stand-in lives for the run; finish puts the original back (useMobileAi finishes
       // a run after a stop or an error too), and the next begin undoes one never finished

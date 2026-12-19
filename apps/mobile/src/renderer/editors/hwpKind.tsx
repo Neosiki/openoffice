@@ -44,7 +44,11 @@ import {
   type EditorFormatGroup,
   type EditorQuickActionItem,
 } from '../shell/EditorShell'
-import type { AgentPlace } from '../../../../hwp/studio-plugin/agent-plugin.mjs'
+import type { HwpSelection } from '../../../../hwp/src/renderer/ai/hwp-skill'
+import type {
+  AgentPlace,
+  AgentSelectionResult,
+} from '../../../../hwp/studio-plugin/agent-plugin.mjs'
 import type {
   EditorAiUndo,
   EditorDocument,
@@ -2114,6 +2118,19 @@ function startHwpDocument(
       await tracked(api.writeRecovery(doc.session, port, flags)).catch(() => {})
     },
 
+    async readAiSelection() {
+      const studio = hwpEditorRef.current
+      if (hwpLayoutRef.current !== 'page' || !studioReady || !studio) return null
+      const picked = (await studio.callPlugin('selection')) as AgentSelectionResult | null
+      // a selection the editor made itself to show a change is not the person's
+      if (!picked?.ok || picked.own) return null
+      const { inTable, contiguous } = picked
+      const segments = picked.segments.filter((segment) => segment.length > 0)
+      if (segments.length === 0) return null
+      const token: HwpSelection = { segments, inTable, contiguous }
+      return { text: segments.map((segment) => segment.text).join('\n'), token }
+    },
+
     async createAiRun(ctx) {
       const operation = await startAiOperation()
       let accepting = true
@@ -2148,6 +2165,7 @@ function startHwpDocument(
           () => ctx.getLang(),
         )
         await agent.begin()
+        agent.setSelection((ctx.getSelection?.()?.token as HwpSelection | undefined) ?? null)
         aiTouched = false
         const skill = wrapSkillWithViewEditGate(agent.skill, {
           isMutatingTool: (name) => agent.editTools.has(name),

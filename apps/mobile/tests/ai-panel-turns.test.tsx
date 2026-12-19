@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { preloadMobileKeyProviderProtocols } from '@genoffice/mobile-bridge/ai-bridge'
-import type { EditorAiContext } from '../src/renderer/editors/editorKind'
+import type { EditorAiContext, EditorAiSelection } from '../src/renderer/editors/editorKind'
 import { readableAiText } from '../src/renderer/ai/aiLinks'
 import {
   byTestId,
@@ -263,5 +263,55 @@ describe('going through the changes', () => {
     await settle()
     expect(bar()).toBeNull()
     expect(mounted.ai().panelOpen).toBe(true)
+  })
+})
+
+describe('a message about the selected text', () => {
+  const doc = (selection: EditorAiSelection, seen: Array<EditorAiSelection | null> = []) => ({
+    readAiSelection: () => selection,
+    createAiRun: async (ctx: EditorAiContext) => {
+      seen.push(ctx.getSelection?.() ?? null)
+      return { skill: editSkill(() => ({ output: '', summary: '' })) }
+    },
+  })
+
+  it('shows the text, sends it once with the message and keeps the bubble short', async () => {
+    const rust = makeFakeAiRust({ relay: () => reply(textTurn('답')) })
+    const mounted = await mountAi(rust, { doc: doc({ text: '남은 예산은 장비에 쓴다.' }) })
+    await act(async () => mounted.ai().takeSelection())
+    expect(byTestId('ai-scope')?.textContent).toContain('남은 예산은 장비에 쓴다.')
+    await typeAndSend('담당자를 정리해 줘')
+    await waitFor(() => messageTexts().includes('답'))
+    expect(byTestId('ai-scope')).toBeNull()
+    expect(rust.relayStarts[0]!.body).toContain('<selected_text>')
+    expect(rust.relayStarts[0]!.body).toContain('남은 예산은 장비에 쓴다.')
+    expect(messageTexts()[0]).not.toContain('selected_text')
+    expect(messageTexts()[0]).toContain('담당자를 정리해 줘')
+    await typeAndSend('고마워')
+    await waitFor(() => rust.relayStarts.length === 2)
+    const last = relayJson(rust.relayStarts[1]!).messages.filter((m) => m.role === 'user')
+    expect(JSON.stringify(last.at(-1))).not.toContain('selected_text')
+  })
+
+  it('hands an editor its own form of the selection instead of the words', async () => {
+    const seen: Array<EditorAiSelection | null> = []
+    const picked = { text: '고른 문단', token: { segments: [1] } }
+    const rust = makeFakeAiRust({ relay: () => reply(textTurn('답')) })
+    const mounted = await mountAi(rust, { doc: doc(picked, seen) })
+    await act(async () => mounted.ai().takeSelection())
+    await typeAndSend('다듬어 줘')
+    await waitFor(() => messageTexts().includes('답'))
+    expect(seen).toEqual([picked])
+    expect(rust.relayStarts[0]!.body).not.toContain('selected_text')
+  })
+
+  it('leaves the text out when the person takes it off', async () => {
+    const rust = makeFakeAiRust({ relay: () => reply(textTurn('답')) })
+    const mounted = await mountAi(rust, { doc: doc({ text: '고른 글' }) })
+    await act(async () => mounted.ai().takeSelection())
+    await click(byTestId('ai-scope-remove'))
+    await typeAndSend('요약')
+    await waitFor(() => rust.relayStarts.length === 1)
+    expect(rust.relayStarts[0]!.body).not.toContain('고른 글')
   })
 })

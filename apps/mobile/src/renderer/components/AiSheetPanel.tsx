@@ -1,4 +1,4 @@
-import { Button, EmptyState, iconPx } from '../ds'
+import { Button, EmptyState, IconButton, iconPx } from '../ds'
 import {
   Fragment,
   useCallback,
@@ -165,6 +165,9 @@ export interface AiSheetPanelProps {
   readonly photoError?: boolean
   /** text put back into the composer (a message not sent); a new nonce applies it again */
   readonly restoreDraft?: { readonly text: string; readonly nonce: number } | null
+  /** what the next message is about: the text that was selected when the panel was opened */
+  readonly scopeText?: string | null
+  readonly onClearScope?: () => void
   /** Opens the report sheet for one finished AI answer. */
   readonly onReportAnswer?: (answer: string) => void
 }
@@ -250,6 +253,8 @@ export function AiSheetPanel({
   onRemovePhoto,
   photoError = false,
   restoreDraft = null,
+  scopeText = null,
+  onClearScope,
   onReportAnswer,
 }: AiSheetPanelProps) {
   const { t, lang } = useMobileLocale()
@@ -738,6 +743,11 @@ export function AiSheetPanel({
               <Fragment key={`${msg.role}-${idx}`}>
                 {msg.role === 'user' && (
                   <div className="mobile-ai-bubble mobile-ai-user" dir="auto">
+                    {turn?.scope && (
+                      <span className="mobile-ai-scope-sent" dir="auto">
+                        {turn.scope}
+                      </span>
+                    )}
                     {turn?.label ?? msg.text}
                   </div>
                 )}
@@ -827,6 +837,21 @@ export function AiSheetPanel({
       )}
 
       {messages.length === 0 && quick}
+
+      {scopeText && (
+        <div className="mobile-ai-scope" data-testid="ai-scope">
+          <div className="mobile-ai-scope-text">
+            <strong>{t('aiScopeTitle')}</strong>
+            <span dir="auto">{scopeText}</span>
+          </div>
+          <IconButton
+            label={t('aiScopeRemove')}
+            icon={<IconClose size={iconPx('m')} />}
+            onClick={onClearScope}
+            data-testid="ai-scope-remove"
+          />
+        </div>
+      )}
 
       <form className="mobile-ai-composer" data-tall={tall || undefined} onSubmit={handleSubmit}>
         {onAddPhoto && (

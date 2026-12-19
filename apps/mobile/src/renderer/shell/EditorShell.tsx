@@ -155,6 +155,10 @@ function isEditableElement(el: unknown): el is HTMLElement {
 /** What the app bar says about saving (design system 5.2). */
 export type EditorSaveState = 'saved' | 'dirty' | 'saving' | 'error'
 
+/** The buttons that open the AI panel: the edit bar's, the floating one, a wide screen's. */
+const AI_OPEN_BUTTONS =
+  '[data-testid="phone-ai-open-btn"], [data-testid="phone-view-ai-btn"], [data-testid="tablet-ai-toggle"]'
+
 /** Quick action ids that live in the app bar instead of the toolbars. */
 const APP_BAR_ACTION_IDS = new Set(['undo', 'redo'])
 
@@ -199,6 +203,8 @@ export interface EditorShellProps {
   /** Whether the AI panel is open, when its owner holds that; else the shell keeps it. */
   readonly aiPanelOpen?: boolean
   readonly onAiPanelOpenChange?: (open: boolean) => void
+  /** A button that opens the AI is being pressed: what is selected now is about to be let go. */
+  readonly onAiPress?: () => void
   /** The bar for going through what the AI changed, over the document. */
   readonly aiReview?: ReactNode
   readonly onBack: () => void
@@ -339,6 +345,7 @@ export function EditorShell({
   aiPanelHeader,
   aiPanelOpen,
   onAiPanelOpenChange,
+  onAiPress,
   aiReview,
   onBack,
   onEnterEdit,
@@ -702,6 +709,9 @@ export function EditorShell({
       className={isTablet ? 'mobile-shell mobile-shell-tablet' : 'mobile-shell mobile-shell-phone'}
       data-layout={isTablet ? 'tablet' : 'phone'}
       data-mode={mode}
+      onPointerDownCapture={(e) => {
+        if (!aiOpen && (e.target as Element).closest?.(AI_OPEN_BUTTONS)) onAiPress?.()
+      }}
     >
       <header className="mobile-editor-header" data-testid="editor-header">
         <IconButton

@@ -48,6 +48,7 @@ import type {
   EditorAiChanges,
   EditorAiEditing,
   EditorAiRun,
+  EditorAiSelection,
   EditorAiUndo,
   EditorDocument,
 } from '../editors/editorKind'
@@ -144,6 +145,8 @@ export interface MobileAi {
   setPanelOpen(open: boolean): void
   /** The bar for going through the last run's changes; null when there is nothing to go through. */
   readonly review: ReactElement | null
+  /** The AI is about to be opened: keeps what is selected, for the next message to be about. */
+  takeSelection(): void
   readonly settingsProps: MobileAiSettingsProps
   readonly settingsSlot: MobileAiSettingsSlot
   /** Re-reads the AI settings and the ChatGPT status. */
@@ -175,6 +178,8 @@ interface SendMeta {
   readonly photos: readonly PendingPhoto[]
   /** a quick request: its name is shown, not the instruction it sends */
   readonly label?: string
+  /** the part of the document it is about */
+  readonly scope?: EditorAiSelection
 }
 
 /** The last message sent, to send it once more. */
@@ -216,6 +221,15 @@ function watchBlocked(skill: AgentSkill, onBlocked: () => void): AgentSkill {
       }
     },
   }
+}
+
+/** A longer selection goes along only this far; the model reads the rest in the document. */
+const SCOPE_MAX_CHARS = 8000
+
+/** A message about a part of the document, for an editor that gives only the words of it. */
+function aboutSelection(text: string, prompt: string): string {
+  const part = text.length > SCOPE_MAX_CHARS ? `${text.slice(0, SCOPE_MAX_CHARS)}…` : text
+  return `The user selected this text in the document; the request is about it:\n<selected_text>\n${part}\n</selected_text>\n\n${prompt}`
 }
 
 /** The lines of a run's changes whose place can be shown. */
@@ -271,6 +285,18 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
   inlineQuestionsRef.current = inlineQuestions
   const [lastSent, setLastSent] = useState<LastSent | null>(null)
   const turnStore = useAiTurns()
+  const [scope, setScope] = useState<EditorAiSelection | null>(null)
+  const scopeRef = useRef(scope)
+  scopeRef.current = scope
+  const takeSelection = useCallback(() => {
+    const gen = convGenRef.current
+    void Promise.resolve(optionsRef.current.getOpenedDocument()?.readAiSelection?.() ?? null)
+      .catch(() => null)
+      .then((picked) => {
+        // another document came meanwhile
+        if (convGenRef.current === gen) setScope(picked)
+      })
+  }, [])
   const [panelOpen, setPanelOpenState] = useState(false)
   const panelOpenRef = useRef(false)
   const setPanelOpen = useCallback((open: boolean) => {
@@ -563,6 +589,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
       setMessageRuns([])
       setAiAutoSwitched(false)
       setLastSent(null)
+      setScope(null)
       turnStoreRef.current.clear()
     },
     [setCardsBoth, setPending],
@@ -591,7 +618,9 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     meta: SendMeta,
     resume?: AgentRunStop,
   ): Promise<void> => {
-    const { photos, label } = meta
+    const { photos, label, scope } = meta
+    // an editor without its own form of a selection gets the words with the message
+    const sent = scope && scope.token === undefined ? aboutSelection(scope.text, prompt) : prompt
     const doc = optionsRef.current.getActiveDoc()
     const editorDoc = optionsRef.current.getOpenedDocument()
     if (!doc || !aiEnabledRef.current || !editorDoc?.createAiRun) return
@@ -629,14 +658,17 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     setAiStreaming(true)
     // the message shows at once; reading the document for the tools comes after
     const history = [...aiMemoryRef.current.getMessages()]
-    appendMessage({ role: 'user', text: prompt }, runId)
+    appendMessage({ role: 'user', text: sent }, runId)
     // the photos of this message stay with the conversation (the tools' attachments())
     // one copy of each photo: the store keeps the same base64 string the message sends
     const attached = photos.map((p) =>
       addMobileAiAttachment({ name: p.name, mime: p.mime, base64: p.base64 }),
     )
     setLastSent({ runId, prompt, ...meta, attachmentIds: attached.map((a) => a.id) })
-    turnStore.start(runId, label)
+    turnStore.start(runId, {
+      ...(label !== undefined || sent !== prompt ? { label: label ?? prompt } : {}),
+      ...(scope ? { scope: scope.text } : {}),
+    })
     const images: AgentImage[] = photos.map((p) => ({ base64: p.base64, mime: p.mime }))
 
     const canEdit = optionsRef.current.canMutate
@@ -675,6 +707,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
             if (!stale()) applyUndo(runId, entry)
           },
           getLang: () => optionsRef.current.getLang(),
+          getSelection: () => scope ?? null,
         })
       } catch (err) {
         if (isMobileAiBlocked(err)) blocked = true
@@ -753,7 +786,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
           return
         }
         agentLoop.run(
-          resume ? `${prompt}\n\n${runContinueNote(resume)}` : prompt,
+          resume ? `${sent}\n\n${runContinueNote(resume)}` : sent,
           images.length > 0 ? images : undefined,
         )
       })
@@ -766,6 +799,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
         turnStore.remove(runId)
         for (const photo of attached) removeMobileAiAttachment(photo.id)
         setPending([...photos, ...pendingPhotosRef.current])
+        if (scope) setScope(scope)
         restoreSeqRef.current += 1
         setRestoreDraft({ text: prompt, nonce: restoreSeqRef.current })
         setNotice({ kind: 'blocked-hidden' })
@@ -810,7 +844,9 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
       const meta: SendMeta = {
         photos: pendingPhotosRef.current,
         ...(label !== undefined ? { label } : {}),
+        ...(scopeRef.current ? { scope: scopeRef.current } : {}),
       }
+      setScope(null)
       setPending([])
       if (runningRef.current) {
         queueRef.current.enqueue(prompt, meta)
@@ -1029,7 +1065,11 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
         ? () =>
             void runPrompt(
               lastSent.prompt,
-              { photos: [], ...(lastSent.label !== undefined ? { label: lastSent.label } : {}) },
+              {
+                photos: [],
+                ...(lastSent.label !== undefined ? { label: lastSent.label } : {}),
+                ...(lastSent.scope ? { scope: lastSent.scope } : {}),
+              },
               notice.stop,
             )
         : undefined,
@@ -1055,6 +1095,8 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     onRemovePhoto: (id: string) => setPending(pendingPhotosRef.current.filter((p) => p.id !== id)),
     photoError,
     restoreDraft,
+    scopeText: scope?.text ?? null,
+    onClearScope: () => setScope(null),
     onReportAnswer: (answer: string) => setReportTarget({ answer, model: currentModel }),
   })
   // the address question sits with the panel: while the panel is off screen nothing is asked
@@ -1119,6 +1161,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     panelOpen,
     setPanelOpen,
     review: reviewBar,
+    takeSelection,
     settingsProps,
     settingsSlot,
     refreshAiState,

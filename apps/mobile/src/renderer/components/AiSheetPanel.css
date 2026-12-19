@@ -148,3 +148,37 @@
   color: var(--m-selected-fg);
   border-color: var(--m-selected-border);
 }
+
+/* The part of the document the next message is about. */
+.mobile-ai-scope {
+  display: flex;
+  align-items: center;
+  gap: var(--m-space-2);
+  padding-inline-start: var(--m-space-3);
+  border-radius: var(--m-radius-control);
+  background: var(--surface-subtle);
+  font-size: var(--m-text-body-s);
+  line-height: var(--m-line-body);
+}
+
+.mobile-ai-scope-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--m-space-2) 0;
+}
+
+.mobile-ai-scope-text > span,
+.mobile-ai-scope-sent {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-secondary);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.mobile-ai-scope-sent {
+  margin-bottom: var(--m-space-1);
+  font-size: var(--m-text-caption);
+}
