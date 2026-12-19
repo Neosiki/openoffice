@@ -1,6 +1,6 @@
 /**
- * The video editor (prototype). Off unless IEUM_VIDEO_KIT names the folder of
- * the editor kit; a packaged app never turns it on.
+ * The video editor, on trial: off unless a development run turns it on
+ * (`videoKitDir`); a packaged app never does.
  *
  * The kit's local server runs in a utility process (`host/`). The tab is this
  * module's page: the kit's page in a frame, and the shared AI panel beside it.
@@ -64,10 +64,17 @@ interface Server {
 const START_MS = 60_000
 const HOST = 'video'
 
-/** The kit's folder when the prototype is turned on, else null. */
+/**
+ * The kit's folder when the video editor is on, else null. It is on in a
+ * development run with IEUM_VIDEO=1 (the trial, `tools/video-trial.mjs`);
+ * IEUM_VIDEO_KIT names another folder of the kit to try. A packaged app never
+ * turns it on until the trial is over (decision 0247).
+ */
 export function videoKitDir(): string | null {
-  const dir = process.env.IEUM_VIDEO_KIT
-  return !app.isPackaged && dir && existsSync(join(dir, 'studio/server/server.mjs')) ? dir : null
+  if (app.isPackaged) return null
+  const built = join(app.getAppPath(), '..', 'video', 'out', 'kit', 'node_modules', 'openfilm')
+  const dir = process.env.IEUM_VIDEO_KIT || (process.env.IEUM_VIDEO === '1' ? built : '')
+  return dir && existsSync(join(dir, 'studio/server/server.mjs')) ? dir : null
 }
 
 let server: Promise<Server> | null = null
@@ -114,10 +121,15 @@ export function videoRefusedRequests(): readonly string[] {
   return refused
 }
 
+/** The folder new projects are made in. */
+export function videoLibraryDir(): string {
+  const dir = process.env.IEUM_VIDEO_LIBRARY ?? join(app.getPath('userData'), 'video', 'projects')
+  mkdirSync(dir, { recursive: true })
+  return dir
+}
+
 function serverEnv(kit: string): NodeJS.ProcessEnv {
   const home = join(app.getPath('userData'), 'video')
-  const library = process.env.IEUM_VIDEO_LIBRARY ?? join(home, 'projects')
-  mkdirSync(library, { recursive: true })
   const guard = join(hostDir(), 'guard.cjs').replace(/\\/g, '/')
   // the media tools to use in place of the PC's own (a folder holding ffmpeg and ffprobe)
   const tools = process.env.IEUM_VIDEO_FFMPEG
@@ -131,7 +143,7 @@ function serverEnv(kit: string): NodeJS.ProcessEnv {
     NODE_OPTIONS: `--require "${guard}"`,
     OPENFILM_HOME: join(home, 'home'),
     OPENFILM_SHARED_HOME: join(home, 'shared'),
-    OPENFILM_LIBRARY: library,
+    OPENFILM_LIBRARY: videoLibraryDir(),
     OPENFILM_NO_STATS: '1',
     OPENFILM_NO_BROWSER: '1',
     OPENFILM_NO_UPDATE_CHECK: '1',
@@ -332,7 +344,7 @@ function registerVideoIpc(): void {
   ipcMain.handle(VIDEO_CHANNELS.exportRun, (e) => exportFromTab(tabOf(e.sender)))
   ipcMain.on(VIDEO_CHANNELS.exportStop, (e) => {
     const job = tabs.get(e.sender.id)?.job
-    if (job !== undefined) void ask('cancelExport', { job }).catch(() => {})
+    if (job !== undefined) cancelVideoExport(job)
   })
   ipcMain.on(VIDEO_CHANNELS.exportShow, (e) => {
     const file = tabs.get(e.sender.id)?.exported
@@ -434,6 +446,11 @@ export async function exportVideo(
   } finally {
     progress.delete(job)
   }
+}
+
+/** Stops an export; `exportVideo` ends once what it wrote is taken away. */
+export function cancelVideoExport(job: number): void {
+  void ask('cancelExport', { job }).catch(() => {})
 }
 
 /** Ends the server and the hidden pages; called on every way out of the app. */

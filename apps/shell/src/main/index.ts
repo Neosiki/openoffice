@@ -458,12 +458,14 @@ import {
 } from '../../../diagram/src/main/diagram-main'
 import { openDiagramChecked } from './diagram-open-gate'
 import {
+  cancelVideoExport,
   configureVideoRuntime,
   exportVideo,
   requestVideoExport,
   setVideoProjectHook,
   stopVideoEditor,
   videoKitDir,
+  videoLibraryDir,
   videoProjectOf,
   videoRefusedRequests,
 } from '../../../video/src/main/video-main'
@@ -10195,7 +10197,7 @@ function buildDiagramMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
-// ---- video prototype (off unless IEUM_VIDEO_KIT is set) ----
+// ---- video editor on trial (off unless videoKitDir says so) ----
 
 /** the "+" menu's entries for the prototype, or none when it is off */
 function videoPreviewMenuItems(): MenuItemConstructorOptions[] {
@@ -10209,7 +10211,10 @@ function videoPreviewMenuItems(): MenuItemConstructorOptions[] {
 
 async function openVideoProject(): Promise<void> {
   if (!shellWindow) return
-  const picked = await dialog.showOpenDialog(shellWindow, { properties: ['openDirectory'] })
+  const picked = await dialog.showOpenDialog(shellWindow, {
+    defaultPath: videoLibraryDir(),
+    properties: ['openDirectory'],
+  })
   if (!picked.canceled && picked.filePaths[0]) tabManager?.openVideoTab(picked.filePaths[0])
 }
 
@@ -10260,6 +10265,7 @@ if (videoKitDir()) {
       return tab ? videoProjectOf(tab.webContents) : null
     },
     export: exportVideo,
+    cancel: cancelVideoExport,
     refused: videoRefusedRequests,
   }
 }

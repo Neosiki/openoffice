@@ -21,8 +21,24 @@ import { join } from 'node:path'
 /** The kit's languages by the app's; any other app language reads English. */
 const LANGUAGES = { ko: 'ko', en: 'en', ja: 'ja', es: 'es', zh: 'zh-CN', 'zh-TW': 'zh-CN' }
 
+/**
+ * The library's tabs that have nothing to show here, by their place in the row
+ * (voices, templates, sound effects, music, stickers, filters, effects,
+ * transitions): the kit fills them from its maker's site and from paid voice
+ * services, and the app connects to neither. Media (1) and text (6) stay. A
+ * tab comes back when the app has something of its own to put in it.
+ */
+const EMPTY_LIBRARY_TABS = [2, 3, 4, 5, 7, 8, 9, 10]
+
 /** Parts of the kit's page the app does not show: its menu and mark, its desktop app, the other workbench. */
 const HIDDEN = [
+  ...EMPTY_LIBRARY_TABS.map(
+    (place) => `[data-studio-library] nav button[aria-pressed]:nth-child(${place})`,
+  ),
+  // asks the kit's own chat, which the app's AI panel stands in for
+  'button:has(> svg.lucide-message-square-plus)',
+  // its menu: the only button of the bar whose label holds the product's name
+  '[data-titlebar] button[aria-label*="IeumOffice"]',
   '[data-titlebar] button[aria-label*="OpenFilm"]',
   '[data-desktop-offer]',
   '[data-work-mode]',

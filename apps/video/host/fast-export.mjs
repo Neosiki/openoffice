@@ -28,10 +28,10 @@ const DRAWN_SECONDS = 2
 const READ_SECONDS = 30
 /** bits for each pixel of each frame, what the kit gives a chip's encoder */
 const BITS_PER_PIXEL = 0.165
-/** 8-bit 4:2:0 as every player takes it, its colors said to be BT.709 */
 /** a page's picture (full range RGB) as video takes it; exact, for widths that are no multiple of 16 */
 const DRAWN_TO_VIDEO =
   'scale=flags=accurate_rnd+full_chroma_int:out_color_matrix=bt709:out_range=tv'
+/** 8-bit 4:2:0 as every player takes it, its colors said to be BT.709 */
 const PIXELS =
   'format=yuv420p,setsar=1,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709'
 
@@ -445,8 +445,12 @@ export function createFastExporter({ fromKit, askShell, trace = () => {} }) {
       }
     } finally {
       await film?.close().catch(() => {})
-      await site.close()
-      await rm(work, { recursive: true, force: true })
+      await Promise.resolve(site.close()).catch(() => {})
+      // a stopped encoder lets go of its file a moment after it is told to; a
+      // folder that stays even so is cleared a day later, and spoils no export
+      await rm(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }).catch(
+        (error) => trace(`left ${work}: ${error.message}`),
+      )
     }
   }
   return { run, cancel }
