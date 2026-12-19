@@ -238,6 +238,7 @@ vi.mock('../../image/src/main/image-main', () => ({
   requestImageClose: (...args: unknown[]) => requestImageClose(...(args as [])),
 }))
 
+vi.mock('../../video/src/main/video-main', () => ({ createVideoView: () => makeFakeView() }))
 vi.mock('../../whiteboard/src/main/whiteboard-main', () => ({
   createWhiteboardView: (...args: unknown[]) => createWhiteboardView(...(args as [])),
   whiteboardIsDirty: (...args: unknown[]) => whiteboardIsDirty(...(args as [])),
@@ -1267,9 +1268,9 @@ describe('file path bookkeeping', () => {
       const after = manager.list()
       if (after.length > before) opened.push(after[after.length - 1]!.kind)
     }
-    // file-less tabs (the in-app manual) have no path to rename, so they are
+    // file-less tabs (the in-app manual, the video prototype) have no path to rename, so they are
     // opened by the enumeration but must not demand a RENAMABLE case
-    const fileless = new Set(['help'])
+    const fileless = new Set(['help', 'video'])
     expect([...new Set(opened.filter((k) => !fileless.has(k)))].sort()).toEqual(
       RENAMABLE.map((c) => c.kind).sort(),
     )

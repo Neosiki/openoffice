@@ -28,6 +28,7 @@ import {
   confirmOverwriteIfConflicted,
   recordDiskState,
   registerRecoveryEditor,
+  resolveRecoveryOnOpen,
   shouldDeferAutoSave,
   showOpenDialogWithMemory,
   showSaveDialogWithMemory,
@@ -216,6 +217,29 @@ async function openPathAsResult(filePath: string, wcId?: number): Promise<OpenFi
   return { ok: true, kind: 'whiteboard', filePath, bytes: raw }
 }
 
+/**
+ * The edit a crash left behind for a board that has its file, when the person wants it back.
+ * The file stays the save target; null opens it as it is on disk.
+ */
+async function keptCopyOf(st: ViewState, filePath: string): Promise<OpenFileResult | null> {
+  const answer = await resolveRecoveryOnOpen({
+    store: whiteboardRecoveryStore(),
+    identity: ensureViewIdentity(st.wcId, filePath),
+    dialog,
+    parent: parentOf(st.contents),
+    lang: getUiLang(),
+  })
+  if (answer.action === 'original') return null
+  st.diskState = await recordDiskState(filePath)
+  return {
+    ok: true,
+    kind: 'whiteboard',
+    filePath,
+    bytes: new Uint8Array(answer.bytes),
+    restoredFromRecovery: true,
+  }
+}
+
 export function registerWhiteboardIpc(): void {
   if (ipcRegistered) return
   ipcRegistered = true
@@ -261,6 +285,8 @@ export function registerWhiteboardIpc(): void {
     const pending = st.pendingPath
     st.pendingPath = null
     if (!pending) return { ok: true, kind: 'new' }
+    const kept = st.filePath ? await keptCopyOf(st, st.filePath) : null
+    if (kept) return kept
     return openPathAsResult(pending, e.sender.id)
   })
 

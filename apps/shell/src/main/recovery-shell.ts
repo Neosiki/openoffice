@@ -158,7 +158,7 @@ export function crashedUntitledCopy(
   tab: { id?: string; kind: TabKind; filePath?: string },
   contents: WebContents,
 ): RecoveryUntitledIdentity | null {
-  if (tab.kind === 'home' || tab.kind === 'help') return null
+  if (tab.kind === 'home' || tab.kind === 'help' || tab.kind === 'video') return null
   // editorRecoveryIdentity never throws: it answers null instead
   let identity: RecoveryIdentity | null = editorRecoveryIdentity(tab.kind, contents)
   if (!identity && !tab.filePath && tab.id) identity = plannedUntitled.get(tab.id) ?? null
