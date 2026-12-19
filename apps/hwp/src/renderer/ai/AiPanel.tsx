@@ -1956,6 +1956,7 @@ export function AiPanel({
                 />
               )}
               <AiReplyProgress
+                lang={lang}
                 reply={entry}
                 thinking={t('aiThinking')}
                 working={t('aiWorking')}
