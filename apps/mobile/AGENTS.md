@@ -69,6 +69,7 @@
 - **복구 사본은 순서를 지키는 길로만 쓴다.** 앱이 쓰는 client는 `recoveryOrder.ts`의 `orderRecovery`를 거친 것이고, 앱이 부르는 사본은 `copy`로 만든다. 원래 client나 transport로 `mobile_recovery_write`·`mobile_recovery_discard`를 부르지 않는다. 새 저장 명령이나 새 사본 명령을 더하면 그 파일의 `SAVES`·`SAVES_AS`·`WRITES`에 넣는다. 다른 이름으로 저장 명령이면 `documentClient.ts`의 `SAVE_AS`에도 넣는다.
 - **복구 사본을 지우는 때**: 저장이 끝났을 때, 저장하지 않기로 답했을 때, 고친 것을 모두 되돌려 `markDirty(false)`가 됐을 때(잃은 문서는 빼고). 복구 카드에서 연 문서는 원래 사본을 `App.tsx`의 `restoredFromRef`가 기억했다가 **파일에 저장된 뒤에만** 지운다. 저장하지 않고 닫으면 카드가 남는다.
 - **문서 하나의 말은 그 문서가 열려 있을 때만 듣는다.** `EditorHost`의 `markDirty`·`updateSession`·`setNotice`·`contentChanged`는 연 차례(`openSeqRef`)가 같을 때만 적용된다. 기다린 뒤에 문서를 닫거나 바꾸는 코드는 여전히 그 문서인지 다시 본다(`closeActive(stillOpen)`). 떠날 때는 다른 이름으로 저장을 `SAVE_AS_WAIT_MS`(10초)까지 기다린다(`settleWrites`).
+- **엑셀 AI가 보기 상태의 문서를 고칠 때는 격자의 잠금도 바로 푼다**(`editors/sheets/ai/documentSlot.ts`의 `switchToEdit`). 화면의 편집 상태는 다음 그리기에서야 격자에 닿아, 그 사이의 첫 변경이 `viewModeGuard`에서 취소되고도 고쳤다고 나왔다.
 - **엑셀은 저장하는 동안 편집을 거절한다**(`editors/sheets/grid/editHold.ts`). 저장은 `grid.edits.hold()`로 시작하고, 입력 중인 칸이 확정되지 않으면 `null`이라 저장하지 않는다. 여러 걸음의 편집(AI 도구)은 `edits.run()`으로 한다. 저장 중에는 편집 기록이 듣는 변경, 확대, 틀 고정, 모든 되돌리기를 취소하고 알린다(`viewModeGuard.ts`).
 - 시험: `hwp-frame-lost`·`hwp-lost-app`·`hwp-dirty-after-save`·`hwp-leave-app`·`hwp-settings-app`·`editor-cover-keys`·`input-gate`·`recovery-order`·`document-client`·`text-save-while-typing`·`sheets-commit-cell`·`sheets-save-held`·`sheets-close-after-save`.
 
