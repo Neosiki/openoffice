@@ -70,6 +70,7 @@ export const RECOVERY_EDITOR_KINDS = [
   'mindmap',
   'diagram',
   'whiteboard',
+  'image',
 ] as const
 
 export type RecoveryEditorKind = (typeof RECOVERY_EDITOR_KINDS)[number]
@@ -381,6 +382,7 @@ const KIND_DEFAULT_EXT: Record<RecoveryEditorKind, string> = {
   mindmap: '.xmind',
   diagram: '.drawio',
   whiteboard: '.whiteboard',
+  image: '.png',
 }
 
 export function recoveryFolderName(kind: RecoveryEditorKind): string {

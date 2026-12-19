@@ -31,6 +31,7 @@ const FAMILY_BY_KIND: Record<Exclude<TabKind, 'home' | 'help' | 'video'>, Editor
   epub: 'epub',
   diagram: 'drawio',
   whiteboard: 'whiteboard',
+  image: 'image',
 }
 
 /** families whose live content can be read back over MCP */

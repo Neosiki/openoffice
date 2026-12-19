@@ -23,6 +23,8 @@ const DIAGRAM_PICTURE_RE = /\.drawio\.(svg|png)$/i
 // Whiteboards and Excalidraw imports (GUI import-only, never overwritten).
 const WHITEBOARD_RE = /\.(whiteboard|excalidraw|excalidraw\.png|excalidraw\.svg)$/i
 const EXCALIDRAW_PICTURE_RE = /\.excalidraw\.(svg|png)$/i
+// Plain pictures. Tested after the diagram and whiteboard pictures, which end in .png too.
+const IMAGE_RE = /\.(png|jpe?g|jfif|webp|gif|bmp)$/i
 
 const TEXT_RE = /\.(md|markdown|txt|json)$/i
 
@@ -39,6 +41,7 @@ export {
   EPUB_RE,
   DIAGRAM_RE,
   WHITEBOARD_RE,
+  IMAGE_RE,
   TEXT_RE,
 }
 
@@ -67,6 +70,7 @@ export function appForPath(path: string): DocumentTabKind | undefined {
   if (EPUB_RE.test(path)) return 'epub'
   if (DIAGRAM_RE.test(path)) return 'diagram'
   if (WHITEBOARD_RE.test(path)) return 'whiteboard'
+  if (IMAGE_RE.test(path)) return 'image'
   return undefined
 }
 
@@ -80,10 +84,10 @@ export function renameStaysInApp(from: string, newName: string): boolean {
   // .ods is its own container (an ODF package, opened as a converted .xlsx
   // copy), so renaming it into or out of any other sheet form breaks the file
   if (current === 'sheets' && ODS_RE.test(from) !== ODS_RE.test(newName)) return false
-  // each diagram / map / whiteboard form keeps its own bytes: renaming one into
-  // another leaves a file that no longer opens
+  // each diagram / map / whiteboard / picture form keeps its own bytes: renaming one into
+  // another leaves a file that no longer opens, or a picture other programs refuse
   if (
-    (current === 'diagram' || current === 'mindmap' || current === 'whiteboard') &&
+    ['diagram', 'mindmap', 'whiteboard', 'image'].includes(current) &&
     documentExtension(from) !== documentExtension(newName)
   ) {
     return false

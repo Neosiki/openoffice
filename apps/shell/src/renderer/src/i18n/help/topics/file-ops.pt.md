@@ -46,7 +46,7 @@ As regras: a extensão é preservada automaticamente; caracteres proibidos, pont
 
 ## Imprimir
 
-Arquivo ▸ Imprimir (⌘P/ctrl+P) abre uma janela de impressão com pré-visualização ao vivo em todos os editores — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram e Whiteboard. Sem alterar o Layout de página e usando a caixa de diálogo do sistema, a impressão funciona como antes.
+Arquivo ▸ Imprimir (⌘P/ctrl+P) abre uma janela de impressão com pré-visualização ao vivo em todos os editores — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram, Whiteboard e Image. Sem alterar o Layout de página e usando a caixa de diálogo do sistema, a impressão funciona como antes.
 
 - **Destino (impressora, PDF, imagens)**: escolha numa única lista uma impressora instalada, **Salvar como PDF**, **Salvar como imagens** ou **Diálogo de impressão do sistema**. A exportação de imagens oferece PNG e JPG (Alta 90%, Média 80%, Arquivo menor 65%), em arquivos numerados ou compactados em um ZIP. PDFs com restrições bloqueiam PDF e imagens, mantendo a impressão ativa.
 - **Pré-visualização ao vivo**: todos os dez editores exibem pré-visualização antes da saída. Quando layout, tons de cinza, marca d’água ou cabeçalhos/rodapés alteram as faces finais, a visualização renderiza sob demanda com navegação, zoom e alternância para o esquema.

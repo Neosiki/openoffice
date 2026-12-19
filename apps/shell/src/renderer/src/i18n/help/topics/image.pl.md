@@ -1,0 +1,42 @@
+# Obraz: oglądanie i poprawianie zdjęć
+
+Edytor obrazów otwiera zdjęcia i obrazy na karcie. Popraw je ręcznie albo napisz AI, co zmienić, a potem zapisz lub wydrukuj.
+
+## Otwieranie i oglądanie
+
+- Pliki PNG, JPEG, WebP, GIF i BMP otworzysz z okna otwierania, z ostatnich plików albo upuszczając je na ekran główny lub na otwartą kartę z obrazem. Obraz upuszczony na inny dokument trafia do tego dokumentu.
+- W systemie Windows edytor jest na liście „Otwórz za pomocą”. Instalacja GenOffice nie zmienia domyślnej aplikacji do obrazów.
+- Strzałki w lewo i w prawo pokazują poprzedni i następny obraz z tego samego folderu.
+- Ruchome obrazy są tylko wyświetlane. **Edytuj pierwszą klatkę** pozwala poprawić pierwszą klatkę, którą zapisuje się jako nowy plik.
+
+## Poprawianie ręczne
+
+- **Przytnij**, **Obróć** i **Rozmiar** zmieniają kształt. **Obróć** prostuje też przekrzywione zdjęcie i je odbija.
+- **Dostosuj** zmienia jasność, kolory i ostrość. Wynik widać już podczas przesuwania suwaka.
+- **Usuń tło** robi przezroczyste tło, które ma mniej więcej jeden kolor.
+- **Tekst**, **Strzałka** i **Prostokąt** pozostają osobnymi obiektami: kliknij, aby je przesunąć lub zmienić. Po obróceniu obrazu albo zmianie jego rozmiaru nie można ich już zmieniać.
+- **Mozaika** zakrywa miejsce zaznaczone przeciągnięciem. Zakrywa tylko zdjęcie, a nie tekst i kształty leżące na nim.
+- Ctrl+Z cofa dowolną liczbę kroków.
+
+## Poproś AI
+
+- Napisz w [panelu AI](help://ai-panel), co zmienić, na przykład „zakryj wszystkie twarze”, „trochę jaśniej” albo „wskaż drzwi strzałką i napisz Wejście”.
+- AI używa tych samych narzędzi co Ty, więc to, o czym nie wspomnisz, zostaje bez zmian. Dodany przez nią tekst i kształty możesz zmienić, a karta pod odpowiedzią cofa całą turę.
+- To, czego nie ma na zdjęciu, musi namalować AI do obrazów. Potrzebny jest płatny plan ChatGPT połączony przez Codex albo klucz dostawcy obrazów. Malowana jest tylko ta część i może wyglądać mniej ostro niż reszta.
+- Sprawdź wynik, zanim udostępnisz obraz. AI może przeoczyć twarz lub tablicę rejestracyjną.
+- AI dostaje pomniejszoną kopię otwartego obrazu oraz tekst i kształty, które na nim leżą. Miejsce i data zrobienia zdjęcia nie są wysyłane.
+- Model, który nie widzi obrazów, może zmieniać tylko cały obraz naraz.
+
+## Zapisywanie i drukowanie
+
+- Nic nie zapisuje się samo: oryginał zmienia się tylko wtedy, gdy zapiszesz. Po awarii możesz odzyskać niezapisane zmiany.
+- Obrazy zapisuje się jako PNG, JPEG lub WebP. Pliki GIF i BMP zapisuje się jako nowy plik w jednym z tych formatów.
+- **Zapisz jako** ma opcję **Zapisz bez informacji o zdjęciu**, która pomija miejsce, datę i aparat.
+- W zapisanym pliku tekst, kształty i mozaika są częścią obrazu i nie da się ich już usunąć.
+- Drukowanie (Ctrl+P) umieszcza obraz na kartce A4 zgodnie z jego kierunkiem. Małe obrazy nie są powiększane. Plakaty, kilka stron na kartce i zapis do PDF opisuje temat [Operacje na plikach](help://file-ops).
+
+## Jeszcze niemożliwe
+
+- Pędzle, dowolne zaznaczenia i panel warstw.
+- Otwieranie plików PSD i plików RAW z aparatu.
+- Zmienianie kilku obrazów naraz.

@@ -55,6 +55,7 @@ export type RendererHost =
   | 'epub'
   | 'diagram'
   | 'whiteboard'
+  | 'image'
   | 'video'
   | 'help'
 

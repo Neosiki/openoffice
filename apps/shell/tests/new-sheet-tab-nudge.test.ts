@@ -149,6 +149,11 @@ vi.mock('../../diagram/src/main/diagram-main', () => ({
   diagramTabIdentity: vi.fn(),
   requestDiagramClose: vi.fn(() => Promise.resolve(true)),
 }))
+vi.mock('../../image/src/main/image-main', () => ({
+  createImageView: vi.fn(() => makeFakeView()),
+  imageIsDirty: vi.fn(() => false),
+  requestImageClose: vi.fn(() => Promise.resolve(true)),
+}))
 vi.mock('../../whiteboard/src/main/whiteboard-main', () => ({
   createWhiteboardView: vi.fn(() => makeFakeView()),
   whiteboardIsDirty: vi.fn(() => false),

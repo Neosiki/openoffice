@@ -46,7 +46,7 @@ Regels: de extensie blijft automatisch behouden; ongeldige tekens, afsluitende p
 
 ## Afdrukken
 
-Bestand ▸ Afdrukken (⌘P/ctrl+P) opent in elke editor — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram en Whiteboard — een afdrukvenster met live voorbeeld. Als je niets onder Pagina-indeling wijzigt en via het systeemvenster afdrukt, werkt afdrukken zoals voorheen.
+Bestand ▸ Afdrukken (⌘P/ctrl+P) opent in elke editor — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram, Whiteboard en Image — een afdrukvenster met live voorbeeld. Als je niets onder Pagina-indeling wijzigt en via het systeemvenster afdrukt, werkt afdrukken zoals voorheen.
 
 - **Bestemming (printer, pdf, afbeeldingen)**: kies uit één lijst een geïnstalleerde printer, **Opslaan als PDF**, **Opslaan als afbeeldingen** of het **Systeemafdrukvenster**. Afbeeldingen ondersteunen PNG en JPG (Hoog 90%, Normaal 80%, Klein bestand 65%) als aparte genummerde bestanden of één ZIP-archief. Bij beveiligde pdf’s zijn pdf- en afbeeldingsopslag uitgeschakeld, terwijl afdrukken beschikbaar blijft.
 - **Live afdrukvoorbeeld**: alle tien editors tonen een live voorbeeld vóór uitvoer. Wanneer indeling, grijstinten, watermerk of kop-/voetteksten de uiteindelijke zijden veranderen, rendert het voorbeeld ze op aanvraag met navigatie, zoom en schakelaar voor het indelingsschema.

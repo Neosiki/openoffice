@@ -1,0 +1,42 @@
+# Afbeelding: foto's bekijken en bewerken
+
+De afbeeldingseditor opent foto's en afbeeldingen in een tabblad. Bewerk ze met de hand of zeg de AI wat er moet veranderen, en sla ze daarna op of druk ze af.
+
+## Openen en bekijken
+
+- PNG-, JPEG-, WebP-, GIF- en BMP-bestanden open je via het openvenster, via recente bestanden, of door ze op Start of op een open afbeeldingstabblad te slepen. Een afbeelding die je op een ander document sleept, komt in dat document.
+- In Windows staat de editor in de lijst "Openen met". GenOffice installeren verandert je standaardapp voor afbeeldingen niet.
+- Met de pijltoetsen links en rechts zie je de vorige en de volgende afbeelding in dezelfde map.
+- Bewegende afbeeldingen worden alleen getoond. Met **Eerste beeld bewerken** bewerk je het eerste beeld, dat als nieuw bestand wordt opgeslagen.
+
+## Met de hand bewerken
+
+- **Bijsnijden**, **Draaien** en **Formaat** veranderen de vorm. **Draaien** zet ook een scheve foto recht en spiegelt hem.
+- **Aanpassen** verandert helderheid, kleur en scherpte. Je ziet het resultaat terwijl je een schuifregelaar beweegt.
+- **Achtergrond verwijderen** maakt een achtergrond van ongeveer één kleur doorzichtig.
+- **Tekst**, **Pijl** en **Rechthoek** blijven losse objecten: klik erop om ze te verplaatsen of te veranderen. Nadat je de afbeelding hebt gedraaid of het formaat hebt veranderd, kan dat niet meer.
+- **Mozaïek** bedekt het deel dat je sleept. Alleen de foto wordt bedekt, niet de tekst of vormen erop.
+- Ctrl+Z maakt zoveel stappen ongedaan als je wilt.
+
+## De AI vragen
+
+- Schrijf in het [AI-paneel](help://ai-panel) wat er moet veranderen, bijvoorbeeld "verberg alle gezichten", "iets lichter" of "wijs de deur aan met een pijl en schrijf Ingang".
+- De AI gebruikt dezelfde gereedschappen als jij, dus wat je niet vraagt blijft zoals het was. De tekst en vormen die hij toevoegt kun je veranderen, en de kaart onder het antwoord maakt de hele beurt ongedaan.
+- Wat niet op de foto staat, moet een beeld-AI schilderen. Daarvoor heb je een betaald ChatGPT-abonnement nodig dat via Codex is verbonden, of de sleutel van een beeldaanbieder. Alleen dat deel wordt opnieuw geschilderd en het kan zachter ogen dan de rest.
+- Controleer het resultaat voordat je een afbeelding deelt. De AI kan een gezicht of een nummerplaat missen.
+- De AI krijgt een verkleinde kopie van de open afbeelding met de tekst en vormen erop. De plaats en datum van de foto worden niet verstuurd.
+- Een model dat geen afbeeldingen kan zien, kan alleen de afbeelding als geheel bewerken.
+
+## Opslaan en afdrukken
+
+- Niets wordt vanzelf opgeslagen: je origineel verandert alleen als je opslaat. Na een crash kun je niet-opgeslagen wijzigingen terughalen.
+- Afbeeldingen worden opgeslagen als PNG, JPEG of WebP. GIF- en BMP-bestanden worden in een van deze indelingen als nieuw bestand opgeslagen.
+- **Opslaan als** biedt **Opslaan zonder fotogegevens**, waarmee de plaats, de datum en de camera worden weggelaten.
+- In het opgeslagen bestand horen tekst, vormen en het mozaïek bij de afbeelding en kun je ze niet meer weghalen.
+- Afdrukken (Ctrl+P) zet de afbeelding in haar eigen richting op een A4-vel. Kleine afbeeldingen worden niet vergroot. Posters, meerdere pagina's per vel en opslaan als pdf staan in [Bestandsbewerkingen](help://file-ops).
+
+## Nog niet mogelijk
+
+- Penselen, vrije selecties en een lagenpaneel.
+- PSD-bestanden en RAW-bestanden van camera's openen.
+- Meerdere afbeeldingen tegelijk veranderen.

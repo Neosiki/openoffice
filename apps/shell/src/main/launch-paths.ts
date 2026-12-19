@@ -29,6 +29,12 @@ export const LAUNCHABLE_EXTS = [
   'vsdx',
   'whiteboard',
   'excalidraw',
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'gif',
+  'bmp',
 ] as const
 
 /**

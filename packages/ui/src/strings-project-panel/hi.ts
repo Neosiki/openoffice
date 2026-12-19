@@ -46,6 +46,7 @@ export const hi = {
   editorHtml: 'HTML',
   editorMindmap: 'माइंड मैप',
   editorWhiteboard: 'व्हाइटबोर्ड',
+  editorImage: 'चित्र',
   editorHwp: 'HWP',
   editorEpub: 'EPUB',
   editorHome: 'होम',
