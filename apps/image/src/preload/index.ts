@@ -1,6 +1,7 @@
 /** Preload bridge of the image editor: `window.imageApi` and the shared shell bridges. */
 import { contextBridge, ipcRenderer } from 'electron'
 import { SPLIT_PANE_BRIDGE_KEY, splitPaneBridge } from '@genoffice/electron-utils/split-pane-bridge'
+import { createPrintLayoutBridge } from '@genoffice/electron-utils/print-layout-bridge'
 import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
 import { APP_CHANNELS, IMAGE_CHANNELS, type ImageApi } from '../shared/ipc'
 import { ai, exposeSharedAiBridges, subscription } from './ai'
@@ -27,6 +28,10 @@ const api: ImageApi = {
   onLanguageChanged: (handler) => listen(APP_CHANNELS.languageChanged, handler),
   getTheme: () => ipcRenderer.invoke(APP_CHANNELS.getTheme),
   onThemeChanged: (handler) => listen(APP_CHANNELS.themeChanged, handler),
+  print: {
+    plain: (job) => ipcRenderer.invoke(IMAGE_CHANNELS.print, job),
+    layout: createPrintLayoutBridge(ipcRenderer, 'image'),
+  },
   ai,
   subscription,
 }

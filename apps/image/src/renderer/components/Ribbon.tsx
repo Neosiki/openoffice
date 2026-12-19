@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { AiMark, aiSubscriptionText } from '@genoffice/ui'
+import { AiMark, QuickPrintButton, aiSubscriptionText } from '@genoffice/ui'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { IconButton } from './controls'
 import type { IconName } from './icons'
@@ -40,6 +40,9 @@ export function Ribbon({
   onUndo,
   onRedo,
   onCopy,
+  onAskPrint,
+  onPrintNow,
+  onNotice,
 }: {
   tool: Tool | null
   ready: boolean
@@ -56,8 +59,14 @@ export function Ribbon({
   onUndo(): void
   onRedo(): void
   onCopy(): void
+  /** opens the print dialog, on the destination picked in the button's menu */
+  onAskPrint(destination?: string): void
+  /** straight to the printer, without the dialog */
+  onPrintNow(printer: string): Promise<void>
+  onNotice(text: string): void
 }): ReactElement {
   const { lang, t } = useI18n()
+  const { layout } = window.imageApi.print
   const quick = (icon: IconName, label: string, kbd: string, on: boolean, run: () => void) => (
     <IconButton icon={icon} label={label} kbd={kbd} disabled={!on} onClick={run} />
   )
@@ -70,6 +79,15 @@ export function Ribbon({
         </button>
         {quick('undo', t('undo'), 'Ctrl+Z', canUndo, onUndo)}
         {quick('redo', t('redo'), 'Ctrl+Y', canRedo, onRedo)}
+        <QuickPrintButton
+          lang={lang}
+          disabled={!ready}
+          listPrinters={layout.listPrinters}
+          prefStore={layout}
+          onOpenDialog={onAskPrint}
+          onQuickPrint={onPrintNow}
+          onNoPrinter={onNotice}
+        />
         {quick('copy', t('copy'), 'Ctrl+C', ready, onCopy)}
         <span className="im-save-status" aria-live="polite">
           {status}

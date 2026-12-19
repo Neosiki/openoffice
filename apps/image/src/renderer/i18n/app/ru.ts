@@ -95,4 +95,6 @@ export const ru = {
   failTooLarge: 'Изображение слишком большое для обработки.',
   failEdit: 'Не удалось изменить изображение.',
   failSave: 'Не удалось сохранить изображение.',
+  failPrint: 'Не удалось напечатать: {error}',
+  failSaveDetail: 'Не удалось сохранить изображение: {error}',
 } satisfies Record<keyof typeof zh, string>

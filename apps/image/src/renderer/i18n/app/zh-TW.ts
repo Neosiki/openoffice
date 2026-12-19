@@ -92,4 +92,6 @@ export const zhTW = {
   failTooLarge: '圖片太大，無法處理。',
   failEdit: '無法編輯圖片。',
   failSave: '無法儲存圖片。',
+  failPrint: '列印失敗：{error}',
+  failSaveDetail: '無法儲存圖片：{error}',
 } satisfies Record<keyof typeof zh, string>

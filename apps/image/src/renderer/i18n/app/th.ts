@@ -93,4 +93,6 @@ export const th = {
   failTooLarge: 'รูปภาพใหญ่เกินกว่าจะประมวลผลได้',
   failEdit: 'แก้ไขรูปภาพไม่ได้',
   failSave: 'บันทึกรูปภาพไม่ได้',
+  failPrint: 'พิมพ์ไม่สำเร็จ: {error}',
+  failSaveDetail: 'บันทึกรูปภาพไม่ได้: {error}',
 } satisfies Record<keyof typeof zh, string>

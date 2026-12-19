@@ -46,7 +46,7 @@ Pravidla: přípona se zachovává automaticky; nepovolené znaky, tečky na kon
 
 ## Tisk
 
-Soubor ▸ Tisk (⌘P/ctrl+P) otevře okno tisku s živým náhledem v každém editoru — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram i Whiteboard. Pokud nic v rozvržení stránky nezměníte a zvolíte systémový dialog, tisk probíhá stejně jako dříve.
+Soubor ▸ Tisk (⌘P/ctrl+P) otevře okno tisku s živým náhledem v každém editoru — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram, Whiteboard i Image. Pokud nic v rozvržení stránky nezměníte a zvolíte systémový dialog, tisk probíhá stejně jako dříve.
 
 - **Cíl výstupu (tiskárna, PDF, obrázky)**: v jednom seznamu zvolte nainstalovanou tiskárnu, **Uložit jako PDF**, **Uložit jako obrázky** nebo **Systémový dialog tisku**. Uložení obrázků podporuje PNG a JPG (Vysoká 90 %, Střední 80 %, Menší soubor 65 %) jako samostatné číslované soubory nebo jeden ZIP. U PDF s omezením oprávnění je ukládání PDF i obrázků zakázáno, tisk zůstává dostupný.
 - **Živý náhled tisku**: všech deset editorů zobrazuje náhled před výstupem. Pokud rozvržení, stupně šedi, vodoznak nebo záhlaví/zápatí mění výsledné strany, náhled je na vyžádání vykreslí včetně přepínání stran, lupy a přepínače schématu.

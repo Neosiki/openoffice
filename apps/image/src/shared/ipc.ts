@@ -2,6 +2,7 @@
 import type { SaveFormat } from '@genoffice/image-engine'
 import type { Lang } from '@genoffice/i18n'
 import type { ImageAiApi } from './ai-api'
+import type { ImagePrintApi } from './print-api'
 import type { ImageSubscriptionApi } from './subscription-api'
 
 export const IMAGE_CHANNELS = {
@@ -16,6 +17,7 @@ export const IMAGE_CHANNELS = {
   fileRenamed: 'image:file-renamed',
   menuCommand: 'image:menu-command',
   copyImage: 'image:copy-image',
+  print: 'image:print',
   confirmFlatten: 'image:confirm-flatten',
   showInFolder: 'image:show-in-folder',
   recoveryCopy: 'image:recovery-copy',
@@ -32,7 +34,8 @@ export const APP_CHANNELS = {
 
 export type UiTheme = 'light' | 'dark' | 'system'
 export type SaveMode = 'save' | 'save-as'
-export type ImageMenuCommand = 'undo' | 'redo' | 'copy' | 'zoom-in' | 'zoom-out' | 'zoom-fit'
+export type ImageMenuCommand =
+  'undo' | 'redo' | 'copy' | 'print' | 'zoom-in' | 'zoom-out' | 'zoom-fit'
 
 export interface OpenedImage {
   /** null for a copy brought back after a crash whose file is gone */
@@ -92,6 +95,7 @@ export interface ImageApi {
   onLanguageChanged(handler: (lang: Lang) => void): () => void
   getTheme(): Promise<UiTheme>
   onThemeChanged(handler: (theme: UiTheme) => void): () => void
+  print: ImagePrintApi
   ai: ImageAiApi
   subscription: ImageSubscriptionApi
 }

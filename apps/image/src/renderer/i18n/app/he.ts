@@ -94,4 +94,6 @@ export const he = {
   failTooLarge: 'התמונה גדולה מדי לעיבוד.',
   failEdit: 'לא ניתן לערוך את התמונה.',
   failSave: 'לא ניתן לשמור את התמונה.',
+  failPrint: 'ההדפסה נכשלה: {error}',
+  failSaveDetail: 'לא ניתן לשמור את התמונה: {error}',
 } satisfies Record<keyof typeof zh, string>

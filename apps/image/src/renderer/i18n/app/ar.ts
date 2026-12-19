@@ -94,4 +94,6 @@ export const ar = {
   failTooLarge: 'الصورة كبيرة جدًا ولا يمكن معالجتها.',
   failEdit: 'تعذّر تعديل الصورة.',
   failSave: 'تعذّر حفظ الصورة.',
+  failPrint: 'فشلت الطباعة: {error}',
+  failSaveDetail: 'تعذّر حفظ الصورة: {error}',
 } satisfies Record<keyof typeof zh, string>

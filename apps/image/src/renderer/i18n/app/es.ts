@@ -95,4 +95,6 @@ export const es = {
   failTooLarge: 'La imagen es demasiado grande para procesarla.',
   failEdit: 'No se pudo editar la imagen.',
   failSave: 'No se pudo guardar la imagen.',
+  failPrint: 'Error al imprimir: {error}',
+  failSaveDetail: 'No se pudo guardar la imagen: {error}',
 } satisfies Record<keyof typeof zh, string>

@@ -94,4 +94,6 @@ export const ko = {
   failTooLarge: '이미지가 너무 커서 처리할 수 없습니다.',
   failEdit: '이미지를 고치지 못했습니다.',
   failSave: '저장하지 못했습니다.',
+  failPrint: '인쇄하지 못했습니다: {error}',
+  failSaveDetail: '저장하지 못했습니다: {error}',
 } satisfies Record<keyof typeof zh, string>

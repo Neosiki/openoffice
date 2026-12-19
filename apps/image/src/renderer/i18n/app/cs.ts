@@ -95,4 +95,6 @@ export const cs = {
   failTooLarge: 'Obrázek je příliš velký na zpracování.',
   failEdit: 'Obrázek se nepodařilo upravit.',
   failSave: 'Obrázek se nepodařilo uložit.',
+  failPrint: 'Tisk se nezdařil: {error}',
+  failSaveDetail: 'Obrázek se nepodařilo uložit: {error}',
 } satisfies Record<keyof typeof zh, string>

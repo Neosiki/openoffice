@@ -97,9 +97,9 @@ class Translation {
       case 'mosaic': {
         const region = this.region(c)
         const given = optional(c, 'blockSize')
-        // blocks small for what they cover would leave a face recognizable
+        // at ten blocks a face is still the person it was; at six it is not
         const blockSize =
-          given !== undefined ? this.length(given) : Math.max(8, longest(region) / 10)
+          given !== undefined ? this.length(given) : Math.max(8, longest(region) / 6)
         this.push({ op, region, blockSize: Math.max(1, Math.round(blockSize)) })
         return
       }

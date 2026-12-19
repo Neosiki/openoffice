@@ -46,7 +46,7 @@ Regole: l'estensione viene conservata automaticamente; i caratteri non ammessi, 
 
 ## Stampa
 
-File ▸ Stampa (⌘P/ctrl+P) apre una finestra di stampa con anteprima in tempo reale in tutti gli editor — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram e Whiteboard. Senza modificare Layout di pagina e usando la finestra di sistema, la stampa resta identica a prima.
+File ▸ Stampa (⌘P/ctrl+P) apre una finestra di stampa con anteprima in tempo reale in tutti gli editor — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram, Whiteboard e Image. Senza modificare Layout di pagina e usando la finestra di sistema, la stampa resta identica a prima.
 
 - **Destinazione (stampante, PDF, immagini)**: scegli in un solo elenco una stampante installata, **Salva come PDF**, **Salva come immagini** o la **Finestra di stampa di sistema**. Il salvataggio immagini supporta PNG e JPG (Alta 90%, Media 80%, File ridotto 65%) in file numerati separati o in un archivio ZIP. I PDF protetti disabilitano PDF e immagini mantenendo attiva la stampa.
 - **Anteprima di stampa dal vivo**: tutti i dieci editor mostrano un’anteprima prima dell’output. Quando layout, scala di grigi, filigrana o intestazioni/piè di pagina modificano le facciate, l’anteprima renderizza le facciate reali su richiesta con navigazione, zoom e schema di layout.

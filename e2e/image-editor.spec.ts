@@ -7,6 +7,7 @@ import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PDFDocument } from 'pdf-lib'
 import {
   closeAndSaveVideo,
   hardKill,
@@ -380,6 +381,37 @@ test.describe('Image editor', () => {
       await shell.evaluate(() => (window as unknown as ShellApis).aiOffice.setTheme('dark'))
       await page.waitForTimeout(300)
       await shot(page, '8-dark.png')
+    })
+  })
+
+  test('prints the picture on one sheet, edits included', async () => {
+    test.setTimeout(120_000)
+    await withPictures(async ({ app, shell, dir }) => {
+      const photo = join(dir, 'photo.jpg')
+      await writeFile(photo, await drawnPicture(shell, 'image/jpeg', 2400, 1600))
+      const page = await open(app, shell, photo)
+      await tool(page, 'turn').click()
+      await page.locator('[data-action="turnRight"]').click()
+      await expect(size(page)).toHaveText('1600 × 2400')
+
+      // never to a printer: the dialog's own "Save as PDF"
+      const pdf = join(dir, 'photo.pdf')
+      await answerDialogs(app, { savePath: pdf })
+      await page.locator('[data-quick-print="menu-toggle"]').click()
+      await page.locator('[data-quick-print="save-pdf"]').click()
+      const dialog = page.locator('.gs-pl-dialog')
+      await expect(dialog).toBeVisible()
+      await expect(dialog.locator('canvas, img').first()).toBeVisible({ timeout: 20_000 })
+      await page.waitForTimeout(500)
+      await shot(page, '9-print.png')
+      await dialog.locator('button.primary').click()
+      await expect.poll(() => existsSync(pdf), { timeout: 30_000 }).toBe(true)
+      await expect(dialog).toHaveCount(0)
+
+      const made = (await PDFDocument.load(await readFile(pdf))).getPages()
+      expect(made).toHaveLength(1)
+      const { width, height } = made[0].getSize()
+      expect([Math.round(width), Math.round(height)]).toEqual([595, 842])
     })
   })
 

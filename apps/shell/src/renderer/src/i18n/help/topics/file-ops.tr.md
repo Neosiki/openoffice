@@ -46,7 +46,7 @@ Kurallar: uzantı kendiliğinden korunur; geçersiz karakterler, sonu noktayla b
 
 ## Yazdırma
 
-Her düzenleyicide — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram ve Whiteboard — Dosya ▸ Yazdır (⌘P/ctrl+P) canlı önizlemeli yazdırma penceresini açar. Sayfa düzeninde hiçbir ayar değiştirilmeden sistem yazdırma penceresi kullanıldığında yazdırma eskisi gibi çalışır.
+Her düzenleyicide — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram, Whiteboard ve Image — Dosya ▸ Yazdır (⌘P/ctrl+P) canlı önizlemeli yazdırma penceresini açar. Sayfa düzeninde hiçbir ayar değiştirilmeden sistem yazdırma penceresi kullanıldığında yazdırma eskisi gibi çalışır.
 
 - **Hedef (yazıcı, PDF, görseller)**: tek listeden kurulu bir yazıcı, **PDF olarak kaydet**, **Görsel olarak kaydet** veya **Sistem yazdırma penceresi** seçin. Görsel kaydetme PNG ve JPG (Yüksek %90, Orta %80, Küçük dosya %65) biçimlerini, çok sayfalı işler için ayrı numaralı dosyalar veya tek bir ZIP arşivi olarak destekler. İzin kısıtlı PDF’lerde PDF ve görsel kaydetme kapalıdır, yazdırma açıktır.
 - **Canlı yazdırma önizlemesi**: on düzenleyicinin tümü çıktıdan önce canlı önizleme sunar. Düzen, gri tonlama, filigran veya üstbilgi/altbilgi çıktı yüzlerini değiştirdiğinde önizleme sayfaları isteğe bağlı olarak oluşturur; sayfa geçişi, yakınlaştırma ve yerleşim şeması geçişi sunar.

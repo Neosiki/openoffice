@@ -46,7 +46,7 @@ Regeln: Die Dateiendung bleibt automatisch erhalten; unzulässige Zeichen, Punkt
 
 ## Drucken
 
-Datei ▸ Drucken (⌘P/Strg+P) öffnet in jedem Editor — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram und Whiteboard — ein Druckfenster mit Live-Vorschau. Wenn unter Seitenlayout nichts geändert wird und der Systemdruckdialog gewählt ist, bleibt der Druckweg unverändert.
+Datei ▸ Drucken (⌘P/Strg+P) öffnet in jedem Editor — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram, Whiteboard und Image — ein Druckfenster mit Live-Vorschau. Wenn unter Seitenlayout nichts geändert wird und der Systemdruckdialog gewählt ist, bleibt der Druckweg unverändert.
 
 - **Ausgabeziel (Drucker, PDF, Bilder)**: Wählen Sie in einer Liste einen installierten Drucker, **Als PDF speichern**, **Als Bilder speichern** oder den **Systemdruckdialog**. Der Bildexport unterstützt PNG und JPG (Hoch 90 %, Mittel 80 %, Kleine Datei 65 %) als nummerierte Einzeldateien oder als ZIP-Archiv. Bei geschützten PDFs sind PDF- und Bildspeicherung deaktiviert, Drucken bleibt möglich.
 - **Live-Druckvorschau**: Alle zehn Editoren zeigen vor der Ausgabe eine Live-Vorschau. Ändern Seitenlayout, Graustufen, Wasserzeichen oder Kopf-/Fußzeilen die Ausgabeseiten, werden die tatsächlichen Seiten bei Bedarf mit Seitenwechsel, Zoom und Seitenplan-Umschalter gerendert.

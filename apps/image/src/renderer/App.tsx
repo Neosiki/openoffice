@@ -8,13 +8,16 @@ import {
   useSyncExternalStore,
   type ReactElement,
 } from 'react'
-import { aiVisible, useAppChoice, useSplitPaneFocusPing } from '@genoffice/ui'
+import { aiVisible, printLayoutText, useAppChoice, useSplitPaneFocusPing } from '@genoffice/ui'
+import { createDefaultOptions } from '@genoffice/print-layout/plan'
 import type { ImageCommand, SaveFormat } from '@genoffice/image-engine'
 import { saveFormatOfPath } from '../shared/formats'
 import type { ImageMenuCommand, LoadResult, Neighbors, SaveMode } from '../shared/ipc'
+import type { ImagePrintJob } from '../shared/print-api'
 import { AiDock, useAiDock } from './ai/AiDock'
 import type { ImageAiHost } from './ai/host'
 import { NotePanel } from './components/NotePanel'
+import { PrintDialog } from './components/PrintDialog'
 import { Ribbon, TOOL_LABEL, type Tool } from './components/Ribbon'
 import { DEFAULT_QUALITY, SaveDialog, type SaveChoice } from './components/SaveDialog'
 import { Stage, type StageMode } from './components/Stage'
@@ -33,6 +36,7 @@ import {
 } from './components/ToolPanel'
 import { noteOfLayer, type Box, type Note, type Point } from './draw/annotation'
 import { fitRatio, wholePixels } from './draw/crop'
+import { packed } from './draw/pack'
 import { firstStyle, styleOf, withStyle, type NoteStyle } from './draw/note-style'
 import { fitViewport, settle, zoomAt, type Size, type Viewport } from './draw/viewport'
 import { EngineCallError, EngineClient } from './engine/client'
@@ -43,6 +47,9 @@ import { useNotes } from './use-notes'
 const RECOVERY_INTERVAL_MS = 20_000
 const TOAST_MS = 4_000
 const ZOOM_STEP = 1.15
+/** A4 at 600 dots per inch: no printer shows more, and a poster of several sheets stays sharp. */
+const PRINT_SIDE = 7000
+const PRINT_QUALITY = 0.95
 
 const FAILURE_KEYS = {
   unsupported_format: 'failUnsupported',
@@ -63,7 +70,7 @@ function useLatest<A extends unknown[], R>(run: (...args: A) => R): (...args: A)
 }
 
 export default function App(): ReactElement {
-  const { t } = useI18n()
+  const { lang, t } = useI18n()
   const engine = useMemo(() => EngineClient.start(), [])
   const doc = useMemo(() => new ImageDocument(engine), [engine])
   const view = useSyncExternalStore(doc.subscribe, doc.getView)
@@ -73,7 +80,10 @@ export default function App(): ReactElement {
 
   const [openError, setOpenError] = useState<string | null>(null)
   const [notice, setNotice] = useState<StringKey | null>(null)
-  const [toast, setToast] = useState<{ key: StringKey; detail?: string } | null>(null)
+  const [toast, setToast] = useState<{ text: string; detail?: string } | null>(null)
+  const [printing, setPrinting] = useState<{ job: ImagePrintJob; destination?: string } | null>(
+    null,
+  )
   const [saving, setSaving] = useState(false)
   const [neighbors, setNeighbors] = useState<Neighbors | null>(null)
   const [tool, setTool] = useState<Tool | null>(null)
@@ -96,7 +106,7 @@ export default function App(): ReactElement {
   const fail = (err: unknown) => {
     console.error('[image]', err)
     const detail = err instanceof EngineCallError ? undefined : String((err as Error).message)
-    setToast({ key: failureKey(err), detail })
+    setToast({ text: t(failureKey(err)), detail })
   }
 
   const open = async (result: LoadResult): Promise<void> => {
@@ -211,13 +221,13 @@ export default function App(): ReactElement {
         keepOriginal: source.animated,
       })
       if (!target.ok) {
-        if (!target.canceled) setToast({ key: 'failSave', detail: target.error })
+        if (!target.canceled) setToast({ text: t('failSave'), detail: target.error })
         return false
       }
       const bytes = await doc.encode(target.format, choice.quality, choice.keepMetadata)
       const saved = await window.imageApi.save(target.token, bytes)
       if (!saved.ok) {
-        if (!saved.canceled) setToast({ key: 'failSave', detail: saved.error })
+        if (!saved.canceled) setToast({ text: t('failSave'), detail: saved.error })
         return false
       }
       doc.markSaved(saved.filePath, saved.sizeBytes, info.head)
@@ -225,7 +235,7 @@ export default function App(): ReactElement {
       return true
     } catch (err) {
       console.error('[image]', err)
-      setToast({ key: 'failSave', detail: (err as Error).message })
+      setToast({ text: t('failSave'), detail: (err as Error).message })
       return false
     } finally {
       setSaving(false)
@@ -242,7 +252,7 @@ export default function App(): ReactElement {
   const copy = async (): Promise<void> => {
     await settleEdits()
     const copied = await window.imageApi.copyImage(await doc.toPng()).catch(() => false)
-    setToast({ key: copied ? 'copied' : 'failCopy' })
+    setToast({ text: t(copied ? 'copied' : 'failCopy') })
   }
 
   const latestSettle = useLatest(settleEdits)
@@ -266,6 +276,36 @@ export default function App(): ReactElement {
     [doc, latestSettle, latestChange],
   )
 
+  const printJob = async (): Promise<ImagePrintJob> => {
+    await settleEdits()
+    const { info, filePath } = doc.getView()!
+    const { width, height } = info
+    const shrink = Math.min(1, PRINT_SIDE / Math.max(width, height))
+    const bitmap = await doc.shrunk(Math.round(width * shrink), Math.round(height * shrink))
+    const title = filePath?.split(/[\\/]/).at(-1) ?? t('appName')
+    return { title, width, height, ...(await packed(bitmap, PRINT_QUALITY)) }
+  }
+
+  const askPrint = async (destination?: string): Promise<void> => {
+    if (printing || saving) return
+    await printJob().then((job) => setPrinting({ job, destination }), fail)
+  }
+
+  const printNow = async (printer: string): Promise<void> => {
+    setToast({ text: printLayoutText(lang, 'quickPrintSending', { printer }) })
+    try {
+      const done = await window.imageApi.print.layout.print({
+        options: createDefaultOptions(),
+        editor: await printJob(),
+        job: { deviceName: '', copies: 1, collate: true, duplex: 'simplex' },
+      })
+      if (done.ok) setToast({ text: printLayoutText(lang, 'quickPrintSent', { printer }) })
+      else if (!('aborted' in done)) setToast({ text: t('failPrint', { error: done.error }) })
+    } catch (err) {
+      fail(err)
+    }
+  }
+
   const shownSize = view?.shown ?? { width: 1, height: 1 }
   const viewport = useMemo(
     () => (zoom ? settle(zoom, shownSize, stageSize) : fitViewport(shownSize, stageSize)),
@@ -282,6 +322,7 @@ export default function App(): ReactElement {
     if (!view) return
     if (command === 'undo' || command === 'redo') void undo(command)
     else if (command === 'copy') void copy()
+    else if (command === 'print') void askPrint()
     else if (command === 'zoom-fit') setZoom(null)
     else zoomBy(command === 'zoom-in' ? 1 : -1)
   }
@@ -293,7 +334,7 @@ export default function App(): ReactElement {
   }
 
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (!view || saveDialog || e.defaultPrevented) return
+    if (!view || saveDialog || printing || e.defaultPrevented) return
     if (e.target instanceof Element && e.target.closest('.ai-dock')) return
     const field = e.target instanceof HTMLElement && e.target.closest('input, textarea')
     if (e.ctrlKey || e.metaKey) {
@@ -475,6 +516,9 @@ export default function App(): ReactElement {
         onUndo={() => void undo('undo')}
         onRedo={() => void undo('redo')}
         onCopy={() => void copy()}
+        onAskPrint={(destination) => void askPrint(destination)}
+        onPrintNow={printNow}
+        onNotice={(text) => setToast({ text })}
       />
       {notice && (
         <div className="im-notice" role="status">
@@ -539,9 +583,16 @@ export default function App(): ReactElement {
           }}
         />
       )}
+      {printing && (
+        <PrintDialog
+          {...printing}
+          onClose={() => setPrinting(null)}
+          onMessage={(text) => setToast({ text })}
+        />
+      )}
       {toast && (
         <div className="im-toast" role="status">
-          {t(toast.key)}
+          {toast.text}
           {toast.detail && <small>{toast.detail}</small>}
         </div>
       )}

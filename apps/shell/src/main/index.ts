@@ -10436,6 +10436,8 @@ function buildImageMenu(): void {
         { label: tm('menuSave'), accelerator: 'CmdOrCtrl+S', click: save('save') },
         { label: tm('menuSaveAs'), accelerator: 'CmdOrCtrl+Shift+S', click: save('save-as') },
         { type: 'separator' },
+        { label: tm('menuPrint'), accelerator: 'CmdOrCtrl+P', click: toImage('print') },
+        { type: 'separator' },
         { label: tm('menuClose'), accelerator: 'CmdOrCtrl+W', click: () => closeFocusedEditor() },
       ],
     },

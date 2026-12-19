@@ -95,4 +95,6 @@ export const id = {
   failTooLarge: 'Gambar terlalu besar untuk diproses.',
   failEdit: 'Gambar tidak dapat diedit.',
   failSave: 'Gambar tidak dapat disimpan.',
+  failPrint: 'Gagal mencetak: {error}',
+  failSaveDetail: 'Gambar tidak dapat disimpan: {error}',
 } satisfies Record<keyof typeof zh, string>

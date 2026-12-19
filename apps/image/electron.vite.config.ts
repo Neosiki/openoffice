@@ -6,6 +6,7 @@ const bundled = [
   '@genoffice/electron-utils',
   '@genoffice/image-engine',
   '@genoffice/file-parse',
+  '@genoffice/print-layout',
   '@genoffice/ai-provider',
   '@genoffice/ai-search',
   '@genoffice/agent-core',

@@ -96,4 +96,6 @@ export const nl = {
   failTooLarge: 'De afbeelding is te groot om te verwerken.',
   failEdit: 'De afbeelding kan niet worden bewerkt.',
   failSave: 'De afbeelding kan niet worden opgeslagen.',
+  failPrint: 'Afdrukken mislukt: {error}',
+  failSaveDetail: 'De afbeelding kan niet worden opgeslagen: {error}',
 } satisfies Record<keyof typeof zh, string>

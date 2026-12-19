@@ -1,0 +1,42 @@
+# Görüntü: fotoğrafları görme ve düzeltme
+
+Görüntü düzenleyici fotoğrafları ve resimleri bir sekmede açar. Elle düzeltin veya yapay zekâya neyin değişeceğini söyleyin, ardından kaydedin ya da yazdırın.
+
+## Açma ve görme
+
+- PNG, JPEG, WebP, GIF ve BMP dosyaları açma penceresinden, son dosyalardan ya da Ana Sayfa'ya veya açık bir görüntü sekmesine bırakılarak açılır. Başka bir belgeye bırakılan resim o belgeye girer.
+- Windows'ta düzenleyici "Birlikte aç" listesinde yer alır. GenOffice'i kurmak varsayılan resim uygulamanızı değiştirmez.
+- Sol ve sağ ok tuşları aynı klasördeki önceki ve sonraki görüntüyü gösterir.
+- Hareketli görüntüler yalnızca gösterilir. **İlk Kareyi Düzenle** ilk kareyi düzeltmenizi sağlar; bu kare yeni bir dosyaya kaydedilir.
+
+## Elle düzeltme
+
+- **Kırp**, **Döndür** ve **Boyut** biçimi değiştirir. **Döndür** eğik bir fotoğrafı düzeltir ve aynalar da.
+- **Ayarla** parlaklığı, renkleri ve keskinliği değiştirir. Sonuç, kaydırıcıyı hareket ettirirken görünür.
+- **Arka Planı Kaldır** yaklaşık tek renkli bir arka planı saydam yapar.
+- **Metin**, **Ok** ve **Dikdörtgen** ayrı nesneler olarak kalır: taşımak veya değiştirmek için tıklayın. Görüntüyü döndürdükten veya boyutunu değiştirdikten sonra bunlar artık değiştirilemez.
+- **Mozaik** sürükleyerek seçtiğiniz yeri kapatır. Yalnızca fotoğrafı kapatır, üzerindeki metin ve şekilleri kapatmaz.
+- Ctrl+Z istediğiniz kadar adımı geri alır.
+
+## Yapay zekâdan isteme
+
+- [Yapay zekâ paneline](help://ai-panel) neyin değişeceğini yazın, örneğin "bütün yüzleri gizle", "biraz daha aydınlık" veya "kapıyı okla göster ve Giriş yaz".
+- Yapay zekâ sizinle aynı araçları kullanır, bu yüzden söylemediğiniz yerler olduğu gibi kalır. Eklediği metin ve şekilleri değiştirebilirsiniz; yanıtın altındaki kart bütün turu geri alır.
+- Fotoğrafta olmayan şeyleri bir görüntü yapay zekâsının çizmesi gerekir. Bunun için Codex ile bağlanmış ücretli bir ChatGPT planı veya bir görüntü sağlayıcısının anahtarı gerekir. Yalnızca o bölüm yeniden çizilir ve diğer yerlerden daha yumuşak görünebilir.
+- Görüntüyü paylaşmadan önce sonucu kontrol edin. Yapay zekâ bir yüzü veya plakayı gözden kaçırabilir.
+- Yapay zekâya açık görüntünün küçültülmüş bir kopyası ile üzerindeki metin ve şekiller gider. Fotoğrafın çekildiği yer ve tarih gönderilmez.
+- Görüntüleri göremeyen bir model yalnızca görüntünün tamamını değiştirebilir.
+
+## Kaydetme ve yazdırma
+
+- Hiçbir şey kendiliğinden kaydedilmez: özgün dosya yalnızca siz kaydettiğinizde değişir. Uygulama aniden kapanırsa kaydedilmemiş değişiklikleri geri getirebilirsiniz.
+- Görüntüler PNG, JPEG veya WebP olarak kaydedilir. GIF ve BMP dosyaları bu biçimlerden birinde yeni bir dosyaya kaydedilir.
+- **Farklı Kaydet** penceresindeki **Fotoğraf bilgileri olmadan kaydet** seçeneği yeri, tarihi ve kamera bilgisini çıkarır.
+- Kaydedilen dosyada metin, şekiller ve mozaik görüntünün parçası olur ve artık çıkarılamaz.
+- Yazdırma (Ctrl+P) görüntüyü kendi yönünde bir A4 kâğıda yerleştirir. Küçük görüntüler büyütülmez. Posterler, bir kâğıda birden çok sayfa ve PDF olarak kaydetme [Dosya işlemleri](help://file-ops) konusunda anlatılır.
+
+## Henüz yapılamayanlar
+
+- Fırçalar, serbest seçim ve katman paneli.
+- PSD dosyalarını ve kamera RAW dosyalarını açma.
+- Birden çok görüntüyü aynı anda değiştirme.

@@ -1833,4 +1833,11 @@
 - **조건.** (1) 화이트보드 AI 창에서 그림을 만들어 달라고 한다. (2) AI를 "자동"이 아니라 Claude·ChatGPT·Codex·Antigravity 가운데 하나로 직접 고르고 보드에 관해 묻는다.
 - **보이는 것.** 코드로 확인했고 앱에서 재현해 보지는 않았다. (1) 공용 그림 생성은 만든 그림의 주소(`url`)를 돌려주는데 `apps/whiteboard/src/renderer/ai/whiteboard-tools.ts`는 `base64`·`data`만 읽는다. 그림을 만들고도 "no image returned"가 된다. (2) `vision-capability.ts`의 목록이 실제 제공자 이름(`claude-code`, `codex`, `chatgpt`, `antigravity`)과 달라, 그림을 볼 수 있는 모델에도 보드의 글 표만 간다.
 - **왜 중요한가.** (1)은 사용자의 한도를 쓰고 아무것도 남기지 않는다. (2)는 손으로 그린 선과 그림을 AI가 보지 못한 채 답한다.
-- **지금 못 푸는 이유.** 2026-12-19 이미지 편집기의 AI 창을 만들며 찾았다. 그 작업의 범위 밖이다. (1)은 `apps/mindmap/src/renderer/ai/image-tools.ts`처럼 주소를 받아 읽으면 되고, (2)는 `apps/image/src/renderer/ai/vision.ts`처럼 제공자 표에서 읽으면 된다. 같은 창의 MCP 단추에는 `.ai-attach-btn` 스타일도 빠져 있다.
+- **지금 상태.** 2026-12-19 고쳤다. 고친 것은 가지 `fix/whiteboard-restore`에 있다. 그 가지가 `main`에 들어가면 이 항목을 지운다.
+
+## Codex: 도구를 쓴 뒤 빈 답으로 끝나면 일을 마쳤는데도 "완료하지 못했어요"로 보인다
+
+- **조건.** Codex가 도구를 부르면서 설명까지 함께 적고, 도구 결과를 받은 다음 차례에 아무 글도 보내지 않는다. 2026-12-19 이미지 편집기에서 실제 구독으로 한 번 나왔다.
+- **보이는 것.** 편집은 들어갔는데 답 자리에 "Codex app-server returned no content"가 나오고 작업 과정이 실패로 표시된다.
+- **왜 중요한가.** 된 일을 안 된 것으로 읽는다. 모든 편집기가 같은 실행부를 쓴다. Claude와 ChatGPT의 같은 오류에는 `(empty stream)` 표시가 있어 `agent-core`가 그 차례를 다시 보내는데, `packages/ai-provider/src/codex-app-server.ts`의 오류에는 그 표시가 없다.
+- **지금 못 푸는 이유.** 이미지 편집기는 지시문으로 막았다(마지막에 꼭 답하라고 적음). 공용 실행부를 고치면 다시 보내는 만큼 사용자의 한도를 쓰고, 이어 쓰는 Codex 스레드가 같은 차례를 두 번 받을 때의 동작을 실제 구독으로 봐야 한다.

@@ -90,4 +90,6 @@ export const zh = {
   failTooLarge: '图片太大，无法处理。',
   failEdit: '无法编辑图片。',
   failSave: '无法保存图片。',
+  failPrint: '打印失败：{error}',
+  failSaveDetail: '无法保存图片：{error}',
 }

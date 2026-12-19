@@ -46,7 +46,7 @@ Quy tắc: phần mở rộng được giữ tự động; ký tự không hợp
 
 ## In
 
-Tệp ▸ In (⌘P/ctrl+P) mở cửa sổ in có xem trước trực tiếp trong mọi trình chỉnh sửa — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram và Whiteboard. Khi giữ nguyên bố cục trang và chọn hộp thoại in hệ thống, việc in hoạt động như trước.
+Tệp ▸ In (⌘P/ctrl+P) mở cửa sổ in có xem trước trực tiếp trong mọi trình chỉnh sửa — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram, Whiteboard và Image. Khi giữ nguyên bố cục trang và chọn hộp thoại in hệ thống, việc in hoạt động như trước.
 
 - **Đích xuất (máy in, PDF, hình ảnh)**: chọn máy in đã cài, **Lưu thành PDF**, **Lưu thành hình ảnh** hoặc **Hộp thoại in hệ thống** trong cùng một danh sách. Lưu ảnh hỗ trợ PNG và JPG (Cao 90%, Trung bình 80%, Tệp nhỏ 65%), xuất thành từng tệp đánh số hoặc gộp một tệp ZIP cho tài liệu nhiều trang. PDF bị giới hạn quyền sẽ tắt cả lưu PDF và lưu ảnh nhưng vẫn cho phép in.
 - **Xem trước khi in trực tiếp**: cả 10 trình chỉnh sửa đều có bản xem trước trước khi xuất. Khi bố cục, thang độ xám, hình mờ hoặc đầu trang/chân trang làm thay đổi mặt in, bản xem trước sẽ dựng mặt in thực tế theo nhu cầu cùng điều hướng trang, thu phóng và chuyển sang sơ đồ bố cục.

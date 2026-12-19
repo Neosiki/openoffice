@@ -96,4 +96,6 @@ export const pl = {
   failTooLarge: 'Obraz jest zbyt duży, aby go przetworzyć.',
   failEdit: 'Nie udało się zmienić obrazu.',
   failSave: 'Nie udało się zapisać obrazu.',
+  failPrint: 'Nie udało się wydrukować: {error}',
+  failSaveDetail: 'Nie udało się zapisać obrazu: {error}',
 } satisfies Record<keyof typeof zh, string>

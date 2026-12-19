@@ -95,4 +95,6 @@ export const hi = {
   failTooLarge: 'चित्र इतना बड़ा है कि उस पर काम नहीं हो सकता।',
   failEdit: 'चित्र संपादित नहीं हो सका।',
   failSave: 'चित्र सहेजा नहीं जा सका।',
+  failPrint: 'मुद्रण विफल रहा: {error}',
+  failSaveDetail: 'चित्र सहेजा नहीं जा सका: {error}',
 } satisfies Record<keyof typeof zh, string>

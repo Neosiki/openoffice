@@ -95,4 +95,6 @@ export const ms = {
   failTooLarge: 'Imej terlalu besar untuk diproses.',
   failEdit: 'Imej tidak dapat diedit.',
   failSave: 'Imej tidak dapat disimpan.',
+  failPrint: 'Gagal mencetak: {error}',
+  failSaveDetail: 'Imej tidak dapat disimpan: {error}',
 } satisfies Record<keyof typeof zh, string>

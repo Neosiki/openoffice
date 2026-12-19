@@ -56,6 +56,7 @@ import {
 import { registerAttachmentIpc } from './ai-attachments'
 import { registerGenerateImageIpc } from './ai-image'
 import { tm } from './i18n-main'
+import { registerPrintIpc } from './print-main'
 
 let preloadPath = ''
 
@@ -294,6 +295,10 @@ export function registerImageIpc(): void {
 
   registerAttachmentIpc((id) => views.get(id)?.filePath ?? undefined)
   registerGenerateImageIpc()
+  registerPrintIpc(
+    (id) => views.get(id)?.filePath ?? undefined,
+    (id) => views.has(id),
+  )
 
   const handle = (channel: string, run: (view: ViewState, ...args: unknown[]) => unknown): void => {
     ipcMain.handle(channel, (event, ...args) => {

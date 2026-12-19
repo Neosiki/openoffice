@@ -94,4 +94,6 @@ export const vi = {
   failTooLarge: 'Hình ảnh quá lớn để xử lý.',
   failEdit: 'Không thể sửa hình ảnh.',
   failSave: 'Không thể lưu hình ảnh.',
+  failPrint: 'In không thành công: {error}',
+  failSaveDetail: 'Không thể lưu hình ảnh: {error}',
 } satisfies Record<keyof typeof zh, string>

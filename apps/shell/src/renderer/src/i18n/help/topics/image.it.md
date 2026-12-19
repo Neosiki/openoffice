@@ -1,0 +1,42 @@
+# Immagine: guardare e ritoccare le foto
+
+L'editor di immagini apre foto e immagini in una scheda. Ritoccale a mano o di' all'IA che cosa cambiare, poi salva o stampa.
+
+## Aprire e guardare
+
+- I file PNG, JPEG, WebP, GIF e BMP si aprono dalla finestra di apertura, dai file recenti o trascinandoli sulla Home o su una scheda immagine aperta. Un'immagine trascinata su un altro documento entra in quel documento.
+- Su Windows l'editor compare nell'elenco «Apri con». Installare GenOffice non cambia la tua app predefinita per le immagini.
+- Le frecce sinistra e destra mostrano l'immagine precedente e quella successiva della stessa cartella.
+- Le immagini animate vengono solo mostrate. **Modifica il primo fotogramma** permette di ritoccare il primo fotogramma, che viene salvato in un nuovo file.
+
+## Ritoccare a mano
+
+- **Ritaglia**, **Ruota** e **Dimensioni** cambiano la forma. **Ruota** raddrizza anche una foto storta e la capovolge.
+- **Regola** cambia luminosità, colori e nitidezza. Il risultato si vede mentre muovi un cursore.
+- **Rimuovi sfondo** rende trasparente uno sfondo più o meno di un solo colore.
+- **Testo**, **Freccia** e **Rettangolo** restano oggetti separati: fai clic per spostarli o cambiarli. Dopo aver ruotato l'immagine o averne cambiato le dimensioni non si possono più cambiare.
+- **Mosaico** copre la zona che trascini. Copre solo la foto, non il testo o le forme che ci stanno sopra.
+- Ctrl+Z annulla quanti passaggi vuoi.
+
+## Chiedere all'IA
+
+- Scrivi che cosa cambiare nel [pannello IA](help://ai-panel), per esempio «nascondi tutti i volti», «un po' più chiara» o «indica la porta con una freccia e scrivi Ingresso».
+- L'IA usa i tuoi stessi strumenti, quindi ciò che non chiedi resta com'era. Puoi cambiare il testo e le forme che aggiunge, e la scheda sotto la risposta annulla l'intero turno.
+- Ciò che non c'è nella foto deve dipingerlo un'IA per immagini. Serve un piano ChatGPT a pagamento collegato tramite Codex, oppure la chiave di un fornitore di immagini. Viene ridipinta solo quella parte, che può sembrare più sfocata del resto.
+- Controlla il risultato prima di condividere un'immagine. L'IA può non vedere un volto o una targa.
+- L'IA riceve una copia ridotta dell'immagine aperta, con il testo e le forme che ci stanno sopra. Il luogo e la data dello scatto non vengono inviati.
+- Un modello che non vede le immagini può solo cambiare l'immagine intera.
+
+## Salvare e stampare
+
+- Niente si salva da solo: l'originale cambia solo quando salvi. Dopo un arresto anomalo puoi recuperare le modifiche non salvate.
+- Le immagini si salvano in PNG, JPEG o WebP. I file GIF e BMP si salvano in un nuovo file in uno di questi formati.
+- **Salva con nome** offre **Salva senza le informazioni della foto**, che toglie il luogo, la data e la fotocamera.
+- Nel file salvato il testo, le forme e il mosaico fanno parte dell'immagine e non si possono più togliere.
+- La stampa (Ctrl+P) mette l'immagine su un foglio A4 secondo il suo orientamento. Le immagini piccole non vengono ingrandite. Poster, più pagine per foglio e salvataggio in PDF sono descritti in [Operazioni sui file](help://file-ops).
+
+## Non ancora possibile
+
+- Pennelli, selezioni libere e un pannello dei livelli.
+- Aprire file PSD e file RAW della fotocamera.
+- Cambiare più immagini insieme.

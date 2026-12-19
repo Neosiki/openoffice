@@ -94,4 +94,6 @@ export const ja = {
   failTooLarge: '画像が大きすぎて処理できません。',
   failEdit: '画像を編集できませんでした。',
   failSave: '保存できませんでした。',
+  failPrint: '印刷に失敗しました: {error}',
+  failSaveDetail: '保存できませんでした: {error}',
 } satisfies Record<keyof typeof zh, string>

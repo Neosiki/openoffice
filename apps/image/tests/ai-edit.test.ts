@@ -98,7 +98,7 @@ describe('commands from the model', () => {
   it('are in the pixels it was shown, and stay inside the picture', () => {
     const region = { x: 150, y: 80, width: 100, height: 100 }
     expect(run({ op: 'mosaic', region }).commands).toEqual([
-      { op: 'mosaic', region: { x: 300, y: 160, width: 100, height: 40 }, blockSize: 10 },
+      { op: 'mosaic', region: { x: 300, y: 160, width: 100, height: 40 }, blockSize: 17 },
     ])
     expect(run({ op: 'blur', radius: 3 }).commands).toEqual([{ op: 'blur', radius: 6 }])
     expect(() =>

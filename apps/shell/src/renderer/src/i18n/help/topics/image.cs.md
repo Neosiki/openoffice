@@ -1,0 +1,42 @@
+# Obrázek: prohlížení a úprava fotek
+
+Editor obrázků otevírá fotky a obrázky na kartě. Upravte je ručně, nebo řekněte AI, co změnit, a pak je uložte či vytiskněte.
+
+## Otevření a prohlížení
+
+- Soubory PNG, JPEG, WebP, GIF a BMP otevřete z okna pro otevření, z posledních souborů nebo přetažením na domovskou obrazovku či na otevřenou kartu s obrázkem. Obrázek přetažený na jiný dokument se vloží do toho dokumentu.
+- Ve Windows je editor v seznamu „Otevřít v programu“. Instalace GenOffice nezmění výchozí aplikaci pro obrázky.
+- Šipky vlevo a vpravo ukážou předchozí a další obrázek ve stejné složce.
+- Pohyblivé obrázky se jen zobrazují. **Upravit první snímek** umožní upravit první snímek, který se uloží jako nový soubor.
+
+## Ruční úpravy
+
+- **Oříznout**, **Otočit** a **Velikost** mění tvar. **Otočit** také narovná nakloněnou fotku a převrátí ji.
+- **Upravit** mění jas, barvy a ostrost. Výsledek vidíte už při posouvání jezdce.
+- **Odstranit pozadí** zprůhlední pozadí, které má přibližně jednu barvu.
+- **Text**, **Šipka** a **Obdélník** zůstávají samostatné: kliknutím je přesunete nebo změníte. Po otočení obrázku nebo změně jeho velikosti už je změnit nelze.
+- **Mozaika** zakryje místo, které označíte tažením. Zakryje jen fotku, ne text a tvary na ní.
+- Ctrl+Z vrátí libovolný počet kroků.
+
+## Požádat AI
+
+- Do [panelu AI](help://ai-panel) napište, co změnit, třeba „zakryj všechny obličeje“, „trochu světlejší“ nebo „ukaž šipkou na dveře a napiš Vchod“.
+- AI používá stejné nástroje jako vy, takže to, co nezmíníte, zůstane beze změny. Text a tvary, které přidá, můžete upravit a karta pod odpovědí vrátí celé kolo.
+- Co na fotce není, musí namalovat AI pro obrázky. K tomu je potřeba placený tarif ChatGPT připojený přes Codex nebo klíč poskytovatele obrázků. Přemaluje se jen ta část a může působit méně ostře než zbytek.
+- Než obrázek někomu pošlete, zkontrolujte výsledek. AI může přehlédnout obličej nebo registrační značku.
+- AI dostane zmenšenou kopii otevřeného obrázku a text a tvary na něm. Místo a datum pořízení se neposílají.
+- Model, který obrázky nevidí, může měnit jen obrázek jako celek.
+
+## Uložení a tisk
+
+- Nic se neukládá samo: původní soubor se změní, jen když ho uložíte. Po pádu aplikace můžete neuložené změny obnovit.
+- Obrázky se ukládají jako PNG, JPEG nebo WebP. Soubory GIF a BMP se uloží jako nový soubor v jednom z těchto formátů.
+- **Uložit jako** nabízí **Uložit bez údajů o fotografii**, což vynechá místo, datum a fotoaparát.
+- V uloženém souboru jsou text, tvary a mozaika součástí obrázku a už je nelze odstranit.
+- Tisk (Ctrl+P) umístí obrázek na list A4 podle jeho orientace. Malé obrázky se nezvětšují. Plakáty, více stran na list a uložení do PDF popisují [Operace se soubory](help://file-ops).
+
+## Zatím nejde
+
+- Štětce, volný výběr a panel vrstev.
+- Otevírat soubory PSD a soubory RAW z fotoaparátu.
+- Měnit více obrázků najednou.

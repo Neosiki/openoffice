@@ -96,4 +96,6 @@ export const tr = {
   failTooLarge: 'Görüntü işlenemeyecek kadar büyük.',
   failEdit: 'Görüntü düzenlenemedi.',
   failSave: 'Görüntü kaydedilemedi.',
+  failPrint: 'Yazdırma başarısız: {error}',
+  failSaveDetail: 'Görüntü kaydedilemedi: {error}',
 } satisfies Record<keyof typeof zh, string>

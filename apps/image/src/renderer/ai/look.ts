@@ -5,6 +5,7 @@
 import type { AgentImage } from '@genoffice/agent-core'
 import type { ImageInfo } from '@genoffice/image-engine'
 import { noteOfLayer } from '../draw/annotation'
+import { packed } from '../draw/pack'
 import type { Size } from '../draw/viewport'
 import type { ImageAiHost } from './host'
 
@@ -50,18 +51,9 @@ export async function takeLook(host: ImageAiHost): Promise<Look> {
   return { image: await encoded(bitmap), scale: scaleOf(info, size) }
 }
 
-/** JPEG is a tenth of the size, and has no transparency. */
 export async function encoded(bitmap: ImageBitmap): Promise<AgentImage> {
-  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-  ctx.drawImage(bitmap, 0, 0)
-  bitmap.close()
-  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
-  let opaque = true
-  for (let i = 3; i < data.length && opaque; i += 4) opaque = data[i] === 255
-  const mime = opaque ? 'image/jpeg' : 'image/png'
-  const blob = await canvas.convertToBlob({ type: mime, quality: JPEG_QUALITY })
-  return { base64: base64Of(new Uint8Array(await blob.arrayBuffer())), mime }
+  const { bytes, mime } = await packed(bitmap, JPEG_QUALITY)
+  return { base64: base64Of(bytes), mime }
 }
 
 function base64Of(bytes: Uint8Array): string {
