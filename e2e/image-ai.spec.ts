@@ -265,7 +265,12 @@ test.describe('Image editor AI panel', () => {
       }, sent[0])
       expect(copy).toEqual(shown)
       expect(JSON.stringify(first.messages.at(-1))).toContain('real size: 3000 x 2000')
-      expect(second.messages.at(-1)!.content).toContain('text "Hello" at x 522, y 40')
+      // the text's width depends on the machine's font, its middle does not
+      const note = /text "Hello" at x (\d+), y 40, (\d+) x/.exec(
+        String(second.messages.at(-1)!.content),
+      )
+      expect(note).not.toBeNull()
+      expect(Math.abs(Number(note![1]) + Number(note![2]) / 2 - shown.width / 2)).toBeLessThan(2)
 
       // 2. a repainted region goes into the photo; what surrounds it stays
       models.script.push(
