@@ -156,6 +156,16 @@ describe('an AI run that edits a viewed Markdown document', () => {
   })
 })
 
+describe('the number of places on the change card', () => {
+  it('is never smaller than the changes it goes through', async () => {
+    const h = await setup('edit')
+    await h.type('- [ ] one\n- [ ] two\n')
+    const input = { find: '- [ ] one\n- [ ] two', replace: '- [x] one\n- [x] two' }
+    await act(async () => h.run.skill.executeTool({ id: 'r', name: 'replace_text', input }))
+    expect(h.undo.at(-1)!.summary).toBe('AI가 2곳을 고쳤습니다.')
+  })
+})
+
 describe("the undo of an AI run's change card", () => {
   it('takes back every edit of the run', async () => {
     const h = await setup('edit')

@@ -76,6 +76,7 @@ import {
   guardMobileOutbound,
   type MobileOutboundBridge,
 } from './outbound'
+import { inAppScript } from './liveText'
 import { stepName } from './stepNames'
 import { useAiTurns, type AiTurn } from './turns'
 import { pickPhotoFile, preparePhoto, type PendingPhoto } from './photos'
@@ -857,15 +858,20 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
         const agentLoop = new AgentLoop({
           transport,
           skill,
+          // a run that ends without a word would leave what was asked unanswered
+          askForReply: true,
           formatUserMessage: (instruction, context) =>
             [instruction, SENT_WITH_DOCUMENT, context].filter(Boolean).join('\n\n'),
           events: {
             onText: (text) => {
               if (stopped || blocked || stale()) return
               partial = text
-              turnStore.text(runId, text)
+              turnStore.text(runId, inAppScript(text, optionsRef.current.getLang()) ? text : '')
             },
             onToolStart: (call) => {
+              // what was written before a tool said what comes next; the step says that now
+              partial = ''
+              if (!stale()) turnStore.text(runId, '')
               if (!stale() && !isQuestionToolActivity(call)) turnStore.stepStarted(runId, call.name)
             },
             onToolExecuted: ({ call, execution }) => {
@@ -879,10 +885,12 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
               })
             },
             onDone: (result) => {
+              // a run stopped during a tool ends with what was written before that tool
+              const text = result.cancelled ? partial : result.text
               partial = ''
               answered = true
-              if (result.text && !blocked && !stale()) {
-                appendMessage({ role: 'assistant', text: result.text }, runId)
+              if (text && !blocked && !stale()) {
+                appendMessage({ role: 'assistant', text }, runId)
               }
               resolve()
             },

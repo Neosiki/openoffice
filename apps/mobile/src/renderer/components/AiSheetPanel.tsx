@@ -309,6 +309,9 @@ export function AiSheetPanel({
     changeCards.map((card) => `${card.id}${card.state}`).join(),
     questionCard?.id ?? '',
     recoveryNotice ?? '',
+    // the notice and its button count as waiting for the person only once the run is over
+    streaming,
+    onContinueRun !== undefined,
   ].join('|')
   useLayoutEffect(() => {
     const list = listRef.current

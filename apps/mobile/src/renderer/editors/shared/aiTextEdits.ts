@@ -104,10 +104,77 @@ function wordsIn(text: string, from: number, to: number): string {
   return oneLine(text.slice(start, end))
 }
 
+const CHECK_BOX = /^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s*/
+/** The marks a Markdown line starts with: heading, list item with or without a box, quote. */
+const LINE_START = /^\s*(?:#{1,6}\s+|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s*)?|>\s*)+/
+
+/** A whole line as it reads: a task's box as a box. */
+const wholeLine = (line: string): string =>
+  oneLine(line.replace(CHECK_BOX, (_all, mark: string) => (mark === ' ' ? '☐ ' : '☑ ')))
+
+/** One change of an edit: the same stretch before and after it. */
+interface Part {
+  readonly before: { readonly start: number; readonly end: number }
+  readonly after: { readonly start: number; readonly end: number }
+  /** said as whole lines: the change starts in the marks of the line, not in its words */
+  readonly whole: boolean
+}
+
+/** More changed lines than this in one edit read better as one change. */
+const PARTS_MAX = 20
+
+/**
+ * The changes one edit made. An edit of several lines that keeps their number (a list ticked
+ * off) is a change for each line; anything else is one change from its first to its last
+ * changed word.
+ */
+function partsOf(before: string, after: string): Part[] {
+  const ends = sameEnds(before, after)
+  const single: Part = {
+    before: { start: ends.start, end: before.length - ends.end },
+    after: { start: ends.start, end: after.length - ends.end },
+    whole: false,
+  }
+  const from = before.lastIndexOf('\n', ends.start - 1) + 1
+  const toLineEnd = (text: string, at: number) => {
+    const end = text.indexOf('\n', at)
+    return end < 0 ? text.length : end
+  }
+  const was = before.slice(from, toLineEnd(before, single.before.end)).split('\n')
+  const now = after.slice(from, toLineEnd(after, single.after.end)).split('\n')
+  if (was.length !== now.length) return [single]
+  const parts: Part[] = []
+  let wasAt = from
+  let nowAt = from
+  was.forEach((line, i) => {
+    const next = now[i]!
+    if (line !== next) {
+      const same = sameEnds(line, next)
+      const marks = Math.max(
+        LINE_START.exec(line)?.[0].length ?? 0,
+        LINE_START.exec(next)?.[0].length ?? 0,
+      )
+      const whole = line.trim() !== '' && next.trim() !== '' && same.start < marks
+      parts.push({
+        before: whole
+          ? { start: wasAt, end: wasAt + line.length }
+          : { start: wasAt + same.start, end: wasAt + line.length - same.end },
+        after: whole
+          ? { start: nowAt, end: nowAt + next.length }
+          : { start: nowAt + same.start, end: nowAt + next.length - same.end },
+        whole,
+      })
+    }
+    wasAt += line.length + 1
+    nowAt += next.length + 1
+  })
+  return parts.length > 0 && parts.length <= PARTS_MAX ? parts : [single]
+}
+
 export interface AiTextEdits {
-  /** The run's edits as lines of its change card, in the order they were made. */
+  /** The run's changes as lines of its change card, in the order they were made. */
   lines(): AiChangeLine[]
-  /** Where the edit of that line is in `now`; null when it was changed since or took text away. */
+  /** Where the change of that line is in `now`; null when it was changed since or took text away. */
   placeOf(index: number, now: string): { start: number; end: number } | null
   /** One edit of the run: the document's text before and after it. */
   add(before: string, after: string): void
@@ -117,29 +184,34 @@ export interface AiTextEdits {
 
 export function createAiTextEdits(): AiTextEdits {
   const edits: Array<{ before: string; after: string }> = []
+  // what the lines of the card are about, in their order
+  const changes: Array<{ edit: number; part: Part }> = []
   return {
     lines: () =>
-      edits.map(({ before, after }) => {
-        const edit = sameEnds(before, after)
-        const from = wordsIn(before, edit.start, before.length - edit.end)
-        const to = wordsIn(after, edit.start, after.length - edit.end)
+      changes.map(({ edit, part }) => {
+        const { before, after } = edits[edit]!
+        const said = (text: string, { start, end }: Part['before']) =>
+          part.whole ? wholeLine(text.slice(start, end)) : wordsIn(text, start, end)
+        const from = said(before, part.before)
+        const to = said(after, part.after)
         if (!from) return { kind: 'insert', to, showable: true }
         if (!to) return { kind: 'delete', from, showable: true }
         return { kind: 'replace', from, to, showable: true }
       }),
     placeOf(index, now) {
-      const edit = edits[index]
-      if (!edit) return null
-      const { start, end } = sameEnds(edit.before, edit.after)
-      let place: { start: number; end: number } | null = { start, end: edit.after.length - end }
-      for (const later of edits.slice(index + 1)) {
+      const change = changes[index]
+      if (!change) return null
+      let place: { start: number; end: number } | null = { ...change.part.after }
+      for (const later of edits.slice(change.edit + 1)) {
         place = place && movedPlace(later.before, later.after, place)
       }
       place = place && movedPlace(edits[edits.length - 1]!.after, now, place)
       return place && wholeWords(now, place.start, place.end)
     },
     add(before, after) {
-      if (before !== after) edits.push({ before, after })
+      if (before === after) return
+      edits.push({ before, after })
+      for (const part of partsOf(before, after)) changes.push({ edit: edits.length - 1, part })
     },
     without(now) {
       let text: string | null = now

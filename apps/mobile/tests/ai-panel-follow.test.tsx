@@ -3,12 +3,14 @@ import { preloadMobileKeyProviderProtocols } from '@genoffice/mobile-bridge/ai-b
 import {
   byTestId,
   deferred,
+  editSkill,
   makeFakeAiRust,
   messageTexts,
   mountAi,
   reply,
   settle,
   textTurn,
+  toolCallTurn,
   typeAndSend,
   unmountAll,
   waitFor,
@@ -71,6 +73,33 @@ describe('the AI message list', () => {
     await typeAndSend('question')
     await waitFor(() => messageTexts().includes('the answer'))
     expect(list.scrollTop).toBe(300)
+  })
+
+  it('goes to the way on from a run that broke off after its changes', async () => {
+    const gone = { status: 400, headers: [], body: '{"error":{"message":"gone"}}' } as const
+    const rust = makeFakeAiRust({
+      relay: (_start, index) =>
+        index === 0 ? reply(toolCallTurn('edit_doc', {})) : { ...gone, headers: [] },
+    })
+    await mountAi(rust, {
+      doc: {
+        createAiRun: async (ctx) => ({
+          // the card comes with the change, long before the run breaks off
+          skill: editSkill(() => {
+            ctx.setUndo({ summary: 'changed', undo: () => {} })
+            return { output: 'ok', summary: 'edit', mutated: true }
+          }),
+          // the notice is there before the editor has finished with the run
+          finish: () => new Promise<void>((done) => setTimeout(done, 100)),
+        }),
+      },
+    })
+    const list = byTestId('ai-message-list')!
+    // the question is far above the end: only what waits for the person brings the list there
+    stubListGeometry(list, 3000, 200, 300)
+    await typeAndSend('question')
+    await waitFor(() => byTestId<HTMLButtonElement>('ai-notice-continue')?.disabled === false)
+    expect(list.scrollTop).toBe(2800)
   })
 
   it('stays where the person scrolled to, and follows again after they send', async () => {
