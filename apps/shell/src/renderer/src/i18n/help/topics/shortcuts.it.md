@@ -446,6 +446,7 @@ PDF non ha un menu proprio, quindi tutte le combinazioni qui sotto seguono la sc
 | Annulla                 | ⌘Z    | Ctrl+Z          |
 | Ripeti                  | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Trova (apri la ricerca) | ⌘F    | Ctrl+F          |
+| Sostituisci             | ⌃H    | Ctrl+H          |
 | Stampa                  | ⌘P    | Ctrl+P          |
 
 Annulla e Ripeti scorrono la cronologia del documento; quando il cursore è in un campo di testo, lasciano `⌘Z` a quel campo. `⌘P` apre la stessa finestra di stampa dell’app del pulsante Stampa nella barra degli strumenti.
