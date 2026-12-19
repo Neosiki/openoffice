@@ -332,6 +332,7 @@ describe('rhwp nested-table patches', () => {
 
   it('make Delete Table take the table the caret is in, not the outer one', () => {
     const source = [
+      "import { clampedCellAfterDelete } from '@/engine/table-cell-clamp';",
       '    execute(services) {',
       '      const ih = services.getInputHandler();',
       '      if (!ih) return;',
@@ -353,6 +354,10 @@ describe('rhwp nested-table patches', () => {
     expect(patched).toContain('(at.cellPath?.length ?? 0) > 1')
     expect(patched).toContain('cellPath: at.cellPath')
     expect(patched).toContain('cellPath: outer,')
+    // the step outside a header's table is no cell: the caret goes to the body paragraph
+    expect(patched).toContain(
+      'if (inHeaderFooter) return { sectionIndex: table.sec, paragraphIndex: table.ppi, charOffset: 0 };',
+    )
     // a table in the body is still deleted as before
     expect(patched).toContain('      if (ref) {\n        safeTableOp(() => ih.executeOperation({')
     expect(patched).toContain('wasm.deleteTableControl(ref.sec, ref.ppi, ref.ci);')

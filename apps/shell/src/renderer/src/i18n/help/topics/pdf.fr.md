@@ -66,7 +66,7 @@ Outils de dessin : **Dessin, Rectangle, Ellipse, Ligne, Flèche, Note**, plus le
 - **Signature image** : placez une image comme signature.
 - Les signatures enregistrées peuvent être réutilisées.
 - **Signature par certificat** (onglet Annoter) : signez avec un certificat du magasin système ou d'un fichier .p12/.pfx ; affichez ou non la signature sur la page, et certifiez ou non le document contre des changements ultérieurs.
-- Signer écrit toujours un **nouveau fichier** (mise à jour incrémentale — les signatures antérieures restent valides) et ouvre la copie signée à sa place. Enregistrez d'abord : une signature couvre le fichier tel qu'enregistré sur disque.
+- Signer écrit toujours un **nouveau fichier** (mise à jour incrémentale — les signatures antérieures restent valides) et ouvre la copie signée à sa place. Enregistrez d'abord : une signature couvre le fichier tel qu'enregistré sur disque. Modifier un PDF signé puis l'enregistrer rend sa signature non valide. Une confirmation vous est demandée avant, et l'enregistrement automatique ne touche pas au fichier. Utilisez **Enregistrer sous** pour conserver le fichier signé.
 - Une bannière au-dessus du document liste les signatures existantes ; **Afficher les signatures** montre validité, couverture et chaîne de certificats de chacune. La révocation (CRL/OCSP) n'est pas vérifiée.
 
 ## Opérations sur les pages (Pages)

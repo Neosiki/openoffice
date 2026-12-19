@@ -66,7 +66,7 @@ Narzędzia do rysowania: **tusz, prostokąt, elipsa, linia, strzałka, notatka**
 - **Podpis obrazkowy**: umieść obraz jako podpis.
 - Zapisane podpisy można wykorzystywać ponownie.
 - **Podpis certyfikatem** (karta Adnotacje): podpisz certyfikatem z magazynu systemowego lub z pliku .p12/.pfx; opcjonalnie pokaż podpis na stronie i opcjonalnie certyfikuj dokument przed późniejszymi zmianami.
-- Podpisanie zawsze zapisuje **nowy plik** (aktualizacja przyrostowa — wcześniejsze podpisy zostają ważne) i otwiera podpisaną kopię na miejscu. Zapisz najpierw: podpis obejmuje plik taki, jaki leży na dysku.
+- Podpisanie zawsze zapisuje **nowy plik** (aktualizacja przyrostowa — wcześniejsze podpisy zostają ważne) i otwiera podpisaną kopię na miejscu. Zapisz najpierw: podpis obejmuje plik taki, jaki leży na dysku. Zmiana podpisanego pliku PDF i zapisanie go unieważnia podpis. Wcześniej pojawia się pytanie, a autozapis nie rusza tego pliku. Aby zachować podpisany plik, użyj **Zapisz jako**.
 - Baner nad dokumentem wylicza istniejące podpisy; **Pokaż podpisy** prezentuje ważność, zakres i łańcuch certyfikatów każdego. Odwołania (CRL/OCSP) nie są sprawdzane.
 
 ## Operacje na stronach (Strony)

@@ -355,6 +355,7 @@
 import { CLIPBOARD_HTML_MODULE } from '../studio-plugin/clipboard-html.mjs'
 import { AGENT_PLUGIN_ID, EASY_WORDS_COMMAND } from '../studio-plugin/agent-plugin.mjs'
 import { HANCOM_KEYS_MODULE, studioCommandIds } from '../studio-plugin/hancom-keys.mjs'
+import { HEADER_FOOTER_CELLS_MODULE } from '../studio-plugin/header-footer-cells.mjs'
 import { IOS_INPUT_MODULE } from '../studio-plugin/ios-input.mjs'
 import { NOTE_TEXT_MODULE } from '../studio-plugin/note-text.mjs'
 import { PC_FONTS_MODULE } from '../studio-plugin/pc-fonts.mjs'
@@ -383,6 +384,9 @@ export const AGENT_PLUGIN_MODULE = '@ieum/agent-plugin'
 
 /** Module specifier the studio-hancom-* patches import; build-studio.mjs aliases it. */
 export { HANCOM_KEYS_MODULE }
+
+/** Module specifier the studio-header-footer-cell* patches import; build-studio.mjs aliases it. */
+export { HEADER_FOOTER_CELLS_MODULE }
 
 /** Module specifier the studio-format-copy patches import; build-studio.mjs aliases it. */
 export const FORMAT_COPY_MODULE = '@ieum/format-copy'
@@ -906,50 +910,65 @@ const PATCHES = {
   },
   'studio-nested-table-command': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]command[\\/]commands[\\/]table\.ts$/,
-    find: [
-      '      const ref = ih.getSelectedTableRef();',
-      '      if (ref) {',
-      '        safeTableOp(() => ih.executeOperation({',
-      "          kind: 'snapshot',",
-      "          operationType: 'deleteTable',",
-    ].join('\n'),
-    replace: [
-      '      const ref = ih.getSelectedTableRef();',
-      '      // a table in a cell: a selected one goes the way Delete takes it, and from',
-      '      // the caret the table the caret is in goes, not the outer one',
-      '      if ((ref?.cellPath?.length ?? 0) > 1) {',
-      '        ih.performDelete();',
-      '        return;',
-      '      }',
-      '      const at = ih.getCursorPosition();',
-      '      if (!ref && at.parentParaIndex !== undefined && at.controlIndex !== undefined && (at.cellPath?.length ?? 0) > 1) {',
-      '        const outer = at.cellPath!.slice(0, -1);',
-      '        const cell = outer[outer.length - 1];',
-      '        safeTableOp(() => ih.executeOperation({',
-      "          kind: 'snapshot',",
-      "          operationType: 'deleteTable',",
-      '          operation: (wasm) => {',
-      '            wasm.deleteTableAt({ sec: at.sectionIndex, ppi: at.parentParaIndex!, ci: at.controlIndex!, cellPath: at.cellPath });',
-      '            return {',
-      '              sectionIndex: at.sectionIndex,',
-      '              paragraphIndex: cell.cellParaIndex,',
-      '              charOffset: 0,',
-      '              parentParaIndex: at.parentParaIndex,',
-      '              controlIndex: outer[0].controlIndex,',
-      '              cellIndex: cell.cellIndex,',
-      '              cellParaIndex: cell.cellParaIndex,',
-      '              cellPath: outer,',
-      '              isTextBox: at.isTextBox && outer.length === 1 ? true : undefined,',
-      '            };',
-      '          },',
-      "        }), '표 지우기');",
-      '        return;',
-      '      }',
-      '      if (ref) {',
-      '        safeTableOp(() => ih.executeOperation({',
-      "          kind: 'snapshot',",
-      "          operationType: 'deleteTable',",
-    ].join('\n'),
+    edits: [
+      {
+        find: "import { clampedCellAfterDelete } from '@/engine/table-cell-clamp';",
+        replace: [
+          "import { clampedCellAfterDelete } from '@/engine/table-cell-clamp';",
+          `import { leadsThroughHeaderFooter } from '${HEADER_FOOTER_CELLS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          '      const ref = ih.getSelectedTableRef();',
+          '      if (ref) {',
+          '        safeTableOp(() => ih.executeOperation({',
+          "          kind: 'snapshot',",
+          "          operationType: 'deleteTable',",
+        ].join('\n'),
+        replace: [
+          '      const ref = ih.getSelectedTableRef();',
+          '      // a table in a cell: a selected one goes the way Delete takes it, and from',
+          '      // the caret the table the caret is in goes, not the outer one',
+          '      if ((ref?.cellPath?.length ?? 0) > 1) {',
+          '        ih.performDelete();',
+          '        return;',
+          '      }',
+          '      const at = ih.getCursorPosition();',
+          '      if (!ref && at.parentParaIndex !== undefined && at.controlIndex !== undefined && (at.cellPath?.length ?? 0) > 1) {',
+          '        const outer = at.cellPath!.slice(0, -1);',
+          '        const cell = outer[outer.length - 1];',
+          '        safeTableOp(() => ih.executeOperation({',
+          "          kind: 'snapshot',",
+          "          operationType: 'deleteTable',",
+          '          operation: (wasm) => {',
+          '            const table = { sec: at.sectionIndex, ppi: at.parentParaIndex!, ci: at.controlIndex!, cellPath: at.cellPath };',
+          '            const inHeaderFooter = leadsThroughHeaderFooter(wasm, table);',
+          '            wasm.deleteTableAt(table);',
+          '            // the paragraph a header table stood in takes no caret of its own here: the body does',
+          '            if (inHeaderFooter) return { sectionIndex: table.sec, paragraphIndex: table.ppi, charOffset: 0 };',
+          '            return {',
+          '              sectionIndex: at.sectionIndex,',
+          '              paragraphIndex: cell.cellParaIndex,',
+          '              charOffset: 0,',
+          '              parentParaIndex: at.parentParaIndex,',
+          '              controlIndex: outer[0].controlIndex,',
+          '              cellIndex: cell.cellIndex,',
+          '              cellParaIndex: cell.cellParaIndex,',
+          '              cellPath: outer,',
+          '              isTextBox: at.isTextBox && outer.length === 1 ? true : undefined,',
+          '            };',
+          '          },',
+          "        }), '표 지우기');",
+          '        return;',
+          '      }',
+          '      if (ref) {',
+          '        safeTableOp(() => ih.executeOperation({',
+          "          kind: 'snapshot',",
+          "          operationType: 'deleteTable',",
+        ].join('\n'),
+      },
+    ],
   },
   'studio-nested-table-dispatch': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]command[\\/]dispatcher\.ts$/,
@@ -4391,6 +4410,93 @@ const PATCHES = {
       '      });',
     ].join('\n'),
   },
+  // A press on a table in a header or footer gets the address the engine can edit it by, and a
+  // press on empty paper never lands in such a table (studio-plugin/header-footer-cells.mjs).
+  // The engine answers with the table's place inside the header as if it were the body's, so the
+  // first typed letter failed there and the studio locked the whole document.
+  'studio-header-footer-cell-hit': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]core[\\/]wasm-bridge\.ts$/,
+    edits: [
+      {
+        find: "import { RecoveryCipher } from '../recovery/recovery-crypto';",
+        replace: [
+          "import { RecoveryCipher } from '../recovery/recovery-crypto';",
+          `import { bodyOrHeaderFooterHit } from '${HEADER_FOOTER_CELLS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: '    return JSON.parse(this.doc.hitTest(pageNum, x, y));',
+        replace:
+          '    return bodyOrHeaderFooterHit(this.doc, pageNum, x, y, JSON.parse(this.doc.hitTest(pageNum, x, y)));',
+      },
+    ],
+  },
+  // While the header is being edited, and on a double click: a press on its table edits the cell.
+  'studio-header-footer-cell-press': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-mouse\.ts$/,
+    edits: [
+      {
+        find: "import { emitHeaderFooterModeChanged } from './header-footer-mode';",
+        replace: [
+          "import { emitHeaderFooterModeChanged } from './header-footer-mode';",
+          `import { pressesHeaderFooterCell } from '${HEADER_FOOTER_CELLS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: '      if (!hfHit.hit) {\n        // 본문 영역 클릭 → 편집 모드 탈출 (스크롤 없이',
+        replace:
+          '      if (!hfHit.hit || pressesHeaderFooterCell(this.wasm, pageIdx, pageX, pageY, hfHit)) {\n        // 본문 영역 클릭 → 편집 모드 탈출 (스크롤 없이',
+      },
+      {
+        find: '          if (hfHit.hit) {\n            e.preventDefault();',
+        replace:
+          '          if (hfHit.hit && !pressesHeaderFooterCell(this.wasm, pageIdx, pageX, pageY, hfHit)) {\n            e.preventDefault();',
+      },
+    ],
+  },
+  // Backspace and Delete in such a cell: the link reader does not follow a header or footer.
+  'studio-header-footer-cell-delete': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]command\.ts$/,
+    edits: [
+      {
+        find: "import { hyperlinkTarget } from '../core/hyperlink';",
+        replace: [
+          "import { hyperlinkTarget } from '../core/hyperlink';",
+          `import { linksForDeletion } from '${HEADER_FOOTER_CELLS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: '      const context = wasm.getHyperlinkContext(target);',
+        replace: '      const context = linksForDeletion(wasm, target, this.position, this.count);',
+      },
+    ],
+  },
+  // Leaving such a table (Esc, or deleting it) goes to the body paragraph that holds the header:
+  // the step outside the table is the header control, which is no cell a caret can stand in.
+  'studio-header-footer-table-leave': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]cursor\.ts$/,
+    edits: [
+      {
+        find: "import type { WasmBridge } from '@/core/wasm-bridge';",
+        replace: [
+          "import type { WasmBridge } from '@/core/wasm-bridge';",
+          `import { leadsThroughHeaderFooter } from '${HEADER_FOOTER_CELLS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    if (cellPath && cellPath.length > 1) {',
+          '      // 중첩 표 객체 선택 → 외부 셀로 이동 (한 단계 위)',
+        ].join('\n'),
+        replace: [
+          '    if (cellPath?.length === 2 && leadsThroughHeaderFooter(this.wasm, { sec, ppi, cellPath })) {',
+          '      this.position = { sectionIndex: sec, paragraphIndex: ppi, charOffset: 0 };',
+          '    } else if (cellPath && cellPath.length > 1) {',
+          '      // 중첩 표 객체 선택 → 외부 셀로 이동 (한 단계 위)',
+        ].join('\n'),
+      },
+    ],
+  },
   // Shift+arrow inside a table cell promotes to cell-block selection on adjacent cells
   // and clamps inside the cell on outer table boundaries instead of dropping selection.
   'studio-hancom-cell-shift-arrow': {
@@ -4881,6 +4987,10 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-macro-error-toast',
   'studio-plugin-tx-noop',
   'studio-hancom-cell-shift-arrow',
+  'studio-header-footer-cell-hit',
+  'studio-header-footer-cell-press',
+  'studio-header-footer-cell-delete',
+  'studio-header-footer-table-leave',
 ])
 
 /** Whether a patch is written against this file. */

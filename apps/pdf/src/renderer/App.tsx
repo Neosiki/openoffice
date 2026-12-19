@@ -396,7 +396,7 @@ import type {
   PdfPrintLayoutEditor,
   PrintJobOptions,
 } from '../shared/ipc'
-import { PDF_PRINT_SAVE_RESTRICTED } from '../shared/ipc'
+import { isSignatureKept, PDF_PRINT_SAVE_RESTRICTED } from '../shared/ipc'
 import {
   ZOOM_STEPS,
   MIN_SCALE,
@@ -6214,7 +6214,15 @@ export default function App() {
     return error
   }
 
+  /** Document whose certificate signature holds its automatic saves back, until it is reloaded */
+  const signatureHeldAutosaveRef = useRef<PDFDocumentProxy | null>(null)
+
   const opFailed = (error: string) => {
+    // the person kept the signed file in the prompt: nothing failed
+    if (isSignatureKept(error)) {
+      setSaveState('idle')
+      return
+    }
     const friendly = friendlySaveError(error)
     setSaveError(friendly)
     setSaveState('error')
@@ -6437,6 +6445,10 @@ export default function App() {
       if (!result.ok) {
         // external-modified: the main process already prompted (or the autosave
         // deferred to a manual save) — stay dirty, no failure badge
+        if (autosave && isSignatureKept(result.error)) {
+          signatureHeldAutosaveRef.current = doc
+          showNotice(t('sigAutosaveHeld'))
+        }
         if (result.error !== 'external-modified') opFailed(result.error)
         else setSaveState('idle')
         return false
@@ -6823,6 +6835,7 @@ export default function App() {
       diskChange === null &&
       saveInFlightRef.current === null &&
       filePath !== '' &&
+      signatureHeldAutosaveRef.current !== doc &&
       !untitledCopyRef.current &&
       !readOnly &&
       !presenting &&

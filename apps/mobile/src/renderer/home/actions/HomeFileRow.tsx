@@ -80,6 +80,17 @@ export function HomeFileRow({
     <IconFileText size={iconPx('m')} />
   )
 
+  // the list shows the icon where its small picture would be illegible text or blank paper
+  const listFallback = (
+    <span className="home-act-thumb-list-fallback">
+      {item.format ? (
+        <DocTypeIcon format={item.format} size={iconPx('xl')} />
+      ) : (
+        <span className="home-act-row-glyph">{glyph}</span>
+      )}
+    </span>
+  )
+
   const onClick = () => {
     if (longPress.consumeClick()) return
     if (selecting) onToggleSelect()
@@ -115,16 +126,20 @@ export function HomeFileRow({
           <span
             className="home-act-thumb"
             data-thumb-kind={thumbnail.kind}
+            data-thumb-faint={thumbnail.faint || undefined}
             data-testid={`home-file-thumb-${item.key}`}
             aria-hidden="true"
           >
             {thumbnail.kind === 'image' ? (
-              <img
-                className="home-act-thumb-img"
-                src={`data:${thumbnail.mime};base64,${thumbnail.dataBase64}`}
-                alt=""
-                loading="lazy"
-              />
+              <>
+                <img
+                  className="home-act-thumb-img"
+                  src={`data:${thumbnail.mime};base64,${thumbnail.dataBase64}`}
+                  alt=""
+                  loading="lazy"
+                />
+                {thumbnail.faint && listFallback}
+              </>
             ) : thumbnail.kind === 'text' ? (
               <>
                 <span className="home-act-thumb-paper">
@@ -133,13 +148,7 @@ export function HomeFileRow({
                   )}
                   <span className="home-act-thumb-snippet">{thumbnail.snippet}</span>
                 </span>
-                <span className="home-act-thumb-list-fallback">
-                  {item.format ? (
-                    <DocTypeIcon format={item.format} size={iconPx('xl')} />
-                  ) : (
-                    <span className="home-act-row-glyph">{glyph}</span>
-                  )}
-                </span>
+                {listFallback}
               </>
             ) : item.format ? (
               <DocTypeIcon format={item.format} size={iconPx('xl')} />

@@ -75,6 +75,13 @@ export const PDF_TOOLS_HANDOFF = [
 ] as const
 export type PdfToolsHandoffTool = (typeof PDF_TOOLS_HANDOFF)[number]
 
+/** The error of a write over the open file that stopped to keep its certificate signature */
+export const SIGNATURE_KEPT_ERROR =
+  'pdf: signature-kept (the file has a certificate signature that this change would break; nothing was written)'
+
+/** True for SIGNATURE_KEPT_ERROR: a choice or a held automatic save, not a failure to report */
+export const isSignatureKept = (error: string): boolean => error.includes('signature-kept')
+
 export const PDF_CHANNELS = {
   consumePending: 'pdf:consume-pending',
   readFile: 'pdf:read-file',
