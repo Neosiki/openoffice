@@ -46,7 +46,7 @@ Aturannya: ekstensi dipertahankan otomatis; karakter terlarang, titik di akhir, 
 
 ## Mencetak
 
-Berkas ▸ Cetak (⌘P/ctrl+P) membuka jendela cetak dengan pratinjau langsung di setiap editor — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram, dan Whiteboard. Jika tidak ada perubahan pada Tata letak halaman dan Anda memakai dialog cetak sistem, pencetakan berjalan seperti sebelumnya.
+Berkas ▸ Cetak (⌘P/ctrl+P) membuka jendela cetak dengan pratinjau langsung di setiap editor — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram, Whiteboard, dan Image. Jika tidak ada perubahan pada Tata letak halaman dan Anda memakai dialog cetak sistem, pencetakan berjalan seperti sebelumnya.
 
 - **Tujuan keluaran (printer, PDF, gambar)**: pilih printer terpasang, **Simpan sebagai PDF**, **Simpan sebagai gambar**, atau **Dialog cetak sistem** dari satu daftar. Ekspor gambar mendukung PNG dan JPG (Tinggi 90%, Sedang 80%, Berkas kecil 65%), sebagai berkas bernomor terpisah atau satu arsip ZIP untuk banyak halaman. PDF dengan pembatasan izin menonaktifkan simpan PDF dan gambar, sementara pencetakan tetap tersedia.
 - **Pratinjau cetak langsung**: seluruh sepuluh editor menampilkan pratinjau langsung sebelum keluaran. Saat tata letak, skala abu-abu, tanda air, atau header/footer mengubah sisi keluaran, pratinjau merender sisi sebenarnya sesuai kebutuhan lengkap dengan navigasi halaman, zoom, dan tombol diagram tata letak.

@@ -85,6 +85,7 @@ describe('copy addressing', () => {
       'mindmap-autosave',
       'diagram-autosave',
       'whiteboard-autosave',
+      'image-autosave',
     ])
   })
 

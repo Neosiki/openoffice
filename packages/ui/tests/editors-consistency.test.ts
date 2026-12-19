@@ -247,6 +247,7 @@ describe('usage reported outside the chat stream', () => {
     'slides',
     'epub',
     'diagram',
+    'image',
   ]) {
     USAGE[name] = {
       // sheets keeps the panel's usage state in App, beside its transport
@@ -254,7 +255,7 @@ describe('usage reported outside the chat stream', () => {
         name === 'sheets'
           ? 'apps/sheets/src/renderer/App.tsx'
           : `apps/${name}/src/renderer/ai/AiPanel.tsx`,
-      preload: `apps/${name}/src/preload/index.ts`,
+      preload: `apps/${name}/src/preload/${name === 'image' ? 'ai' : 'index'}.ts`,
       contract: `apps/${name}/src/shared/subscription-api.ts`,
       client:
         name === 'pdf'

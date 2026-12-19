@@ -13,6 +13,7 @@ export type TabKind =
   | 'epub'
   | 'diagram'
   | 'whiteboard'
+  | 'image'
   | 'video'
   | 'help'
 

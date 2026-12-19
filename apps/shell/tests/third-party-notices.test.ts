@@ -158,6 +158,7 @@ describe('third-party license aggregation', () => {
     expect(text).toContain(
       '7. Rust crates (whiteboard-engine, compiled into whiteboard_engine_bg.wasm)',
     )
+    expect(text).toContain('7c. Rust crates (image-engine, compiled into image_engine_bg.wasm)')
   })
 })
 
@@ -204,6 +205,7 @@ const VALID_NOTICE = [
   '40 crates, all under permissive terms:',
   '25 crates, all under permissive terms:',
   '56 crates, all under permissive terms:',
+  '48 crates, all under permissive terms:',
   '32 crates, all under permissive terms:',
   '',
 ].join('\n')
@@ -300,7 +302,7 @@ describe('packaging gate on the third-party notice', () => {
       'crate list unavailable at generation time',
     )
     const { pack, generatorRuns } = packWithNotice(partial, partial)
-    await expect(pack()).rejects.toThrow(/5 of 6 Rust crate sections are listed/)
+    await expect(pack()).rejects.toThrow(/6 of 7 Rust crate sections are listed/)
     expect(generatorRuns).toHaveLength(1)
   })
 

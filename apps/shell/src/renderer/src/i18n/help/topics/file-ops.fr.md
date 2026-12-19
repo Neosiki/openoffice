@@ -46,7 +46,7 @@ Règles : l’extension est conservée automatiquement ; les caractères interdi
 
 ## Impression
 
-Fichier ▸ Imprimer (⌘P/ctrl+P) ouvre une fenêtre d’impression avec aperçu en direct dans chaque éditeur — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram et Whiteboard. Sans modification sous Mise en page via la boîte de dialogue système, l’impression fonctionne comme avant.
+Fichier ▸ Imprimer (⌘P/ctrl+P) ouvre une fenêtre d’impression avec aperçu en direct dans chaque éditeur — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram, Whiteboard et Image. Sans modification sous Mise en page via la boîte de dialogue système, l’impression fonctionne comme avant.
 
 - **Sortie (imprimante, PDF, images)** : choisissez une imprimante installée, **Enregistrer en PDF**, **Enregistrer en images** ou **Boîte de dialogue système** dans une seule liste. L’export d’images prend en charge PNG et JPG (Élevée 90 %, Moyenne 80 %, Fichier léger 65 %) en fichiers numérotés séparés ou en archive ZIP. Les PDF protégés désactivent l’enregistrement PDF et image tout en conservant l’impression.
 - **Aperçu avant impression en direct** : les dix éditeurs affichent un aperçu avant la sortie. Lorsque la mise en page, les niveaux de gris, un filigrane ou les en-têtes/pieds de page modifient le rendu, l’aperçu génère les faces finales à la demande avec navigation, zoom et bascule vers le schéma.

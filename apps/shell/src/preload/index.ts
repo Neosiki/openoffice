@@ -1307,4 +1307,4 @@ contextBridge.exposeInMainWorld('aiOfficeDiagnostics', {
 })
 
 // open documents dragged from the OS anywhere over Home or the tab strip
-installDropOpenBridge()
+installDropOpenBridge({ pictures: true })

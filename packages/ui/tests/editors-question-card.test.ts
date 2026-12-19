@@ -1,5 +1,5 @@
 /**
- * Every AI panel (the eleven editors and the home question panel) asks the
+ * Every AI panel (the twelve editors and the home question panel) asks the
  * person through the one shared A2UI question card. These guards read the
  * panel sources and keep the wiring the same everywhere: the shared hook and
  * its tool, the live card, the read-only card for reopened chats, restored
@@ -37,6 +37,7 @@ const PANELS: Record<string, Panel> = {
   epub: { files: ['apps/epub/src/renderer/ai/AiPanel.tsx'], queues: true },
   diagram: { files: ['apps/diagram/src/renderer/ai/AiPanel.tsx'], queues: true },
   whiteboard: { files: ['apps/whiteboard/src/renderer/ai/AiPanel.tsx'], queues: true },
+  image: { files: ['apps/image/src/renderer/ai/AiPanel.tsx'], queues: true },
   // the home panel returns early while busy, so nothing is ever queued there
   home: { files: ['apps/shell/src/renderer/src/KbAskPanel.tsx'], queues: false },
 }

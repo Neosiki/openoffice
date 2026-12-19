@@ -85,13 +85,13 @@ const FORMATS = {
   epub: { color: '#9A5B2E', picto: 'book' }, // leather brown
   diagram: { color: '#7A9A12', picto: 'flow' }, // olive
   whiteboard: { color: '#12A39A', picto: 'board' }, // teal
+  image: { color: '#5A9E2C', picto: 'picture' }, // leaf green
   txt: { color: '#7B8494', picto: 'lines' }, // gray
   json: { color: '#C08A0A', picto: 'braces' }, // gold
 }
 
 /** Attachment kinds that are not a single format. */
 const GENERIC = {
-  image: { color: '#5A9E2C', picto: 'picture' }, // leaf green
   video: { color: '#6A4FD0', picto: 'play' }, // blue violet
   voice: { color: '#D4552E', picto: 'wave' }, // terracotta
   document: { color: '#7B8494', picto: 'lines' }, // gray
@@ -125,6 +125,7 @@ const MENU_TYPES = [
   'epub',
   'diagram',
   'whiteboard',
+  'image',
 ]
 
 /** attachment-card file name -> icon key (FORMATS or GENERIC) */

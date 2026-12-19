@@ -46,7 +46,7 @@ Zasady: rozszerzenie jest zachowywane automatycznie; niedozwolone znaki, kropki 
 
 ## Drukowanie
 
-Plik ▸ Drukuj (⌘P/ctrl+P) otwiera okno drukowania z podglądem na żywo w każdym edytorze — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram i Whiteboard. Bez zmian w układzie strony i przy użyciu okna systemowego drukowanie działa jak dotychczas.
+Plik ▸ Drukuj (⌘P/ctrl+P) otwiera okno drukowania z podglądem na żywo w każdym edytorze — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram, Whiteboard i Image. Bez zmian w układzie strony i przy użyciu okna systemowego drukowanie działa jak dotychczas.
 
 - **Miejsce docelowe (drukarka, PDF, obrazy)**: wybierz z jednej listy zainstalowaną drukarkę, **Zapisz jako PDF**, **Zapisz jako obrazy** lub **Systemowe okno drukowania**. Zapis obrazów obsługuje PNG i JPG (Wysoka 90%, Średnia 80%, Mniejszy plik 65%) jako osobne numerowane pliki lub pojedyncze archiwum ZIP. W chronionych PDF-ach zapis do PDF i obrazów jest zablokowany, a drukowanie pozostaje dostępne.
 - **Podgląd wydruku na żywo**: wszystkie dziesięć edytorów pokazuje podgląd przed wyjściem. Gdy układ, skala szarości, znak wodny lub nagłówki/stopki zmieniają wynikowe strony, podgląd renderuje je na żądanie z nawigacją, powiększeniem i przełącznikiem schematu.

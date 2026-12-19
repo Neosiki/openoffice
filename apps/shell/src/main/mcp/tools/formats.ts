@@ -32,6 +32,7 @@ export type EditorFamily =
   | 'epub'
   | 'drawio'
   | 'whiteboard'
+  | 'image'
 
 export interface McpFormats {
   /** format the headless `create_*` tool writes, when exposed */
@@ -171,6 +172,14 @@ export const FORMAT_FAMILIES: readonly FormatFamily[] = [
     editorOpen: ['whiteboard', 'excalidraw', 'excalidraw.png', 'excalidraw.svg'],
     editorSave: ['whiteboard'],
     editorExport: ['png', 'svg', 'pdf'],
+  },
+  {
+    family: 'image',
+    label: 'image',
+    editorOpen: ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp'],
+    editorSave: ['png', 'jpg', 'webp'],
+    editorExport: [],
+    // no `mcp` block: an open image is only listed; its editor has no tools for an agent yet
   },
 ]
 

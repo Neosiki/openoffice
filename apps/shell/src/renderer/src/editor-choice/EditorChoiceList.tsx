@@ -23,6 +23,7 @@ const ITEM_FORMATS: Readonly<Record<EditorItemId, string | null>> = {
   whiteboard: '.whiteboard · .excalidraw',
   hwp: '.hwp · .hwpx',
   epub: '.epub',
+  image: '.png · .jpg · .webp · .gif · .bmp',
 }
 
 export interface EditorChoiceListProps {

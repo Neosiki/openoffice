@@ -46,7 +46,7 @@ Peraturannya ialah seperti berikut. Sambungan dikekalkan secara automatik. Aksar
 
 ## Cetakan
 
-Fail ▸ Cetak (⌘P/ctrl+P) membuka tetingkap cetakan dengan pratonton langsung dalam setiap editor — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram dan Whiteboard. Jika tiada tetapan Susun atur halaman diubah dan dialog cetakan sistem dipilih, cetakan berfungsi seperti biasa.
+Fail ▸ Cetak (⌘P/ctrl+P) membuka tetingkap cetakan dengan pratonton langsung dalam setiap editor — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram, Whiteboard dan Image. Jika tiada tetapan Susun atur halaman diubah dan dialog cetakan sistem dipilih, cetakan berfungsi seperti biasa.
 
 - **Destinasi output (pencetak, PDF, imej)**: pilih pencetak terpasang, **Simpan sebagai PDF**, **Simpan sebagai imej**, atau **Dialog cetakan sistem** daripada satu senarai. Eksport imej menyokong PNG dan JPG (Tinggi 90%, Sederhana 80%, Fail kecil 65%) sebagai fail bernombor berasingan atau satu arkib ZIP bagi berbilang muka. PDF yang mempunyai sekatan kebenaran menyahdayakan simpanan PDF dan imej, namun cetakan masih dibenarkan.
 - **Pratonton cetakan langsung**: kesemua sepuluh editor memaparkan pratonton langsung sebelum output. Apabila susun atur, skala kelabu, tera air atau pengepala/pengaki mengubah sisi output, pratonton memaparkan hasil sebenar atas permintaan berserta navigasi halaman, zum dan togol rajah susun atur.

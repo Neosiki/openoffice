@@ -45,6 +45,7 @@ const DOCUMENT_KINDS: readonly DocumentTabKind[] = [
   'epub',
   'diagram',
   'whiteboard',
+  'image',
 ]
 
 /** the same shape the recovery store accepts for an untitled copy */

@@ -44,6 +44,7 @@ import {
   whiteboardMarkDontSave,
   whiteboardViewIdentity,
 } from '../../../whiteboard/src/main/whiteboard-main'
+import { imageMarkDontSave, imageRecoveryIdentity } from '../../../image/src/main/image-main'
 import type { DocumentTabKind, TabKind } from '../shared/tabs-api'
 import {
   planLaunch,
@@ -113,6 +114,8 @@ export function editorRecoveryIdentity(
         return diagramRecoveryIdentity(contents.id)
       case 'whiteboard':
         return whiteboardViewIdentity(contents.id)
+      case 'image':
+        return imageRecoveryIdentity(contents.id)
       default:
         return null
     }
@@ -281,6 +284,7 @@ export function discardEditorRecovery(kind: TabKind, contents: WebContents): voi
   else if (kind === 'hwp') hwpDiscardRecoveryCopy(contents)
   else if (kind === 'diagram') discardDiagramRecovery(contents)
   else if (kind === 'whiteboard') whiteboardMarkDontSave(contents)
+  else if (kind === 'image') imageMarkDontSave(contents)
 }
 
 /** the untitled documents' copies are listed under their real tab titles */

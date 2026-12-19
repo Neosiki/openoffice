@@ -228,6 +228,16 @@ const whiteboardIsDirty = vi.fn(() => false)
 const requestWhiteboardClose = vi.fn(() => Promise.resolve(true))
 const whiteboardTabIdentity = vi.fn((_id: number): Record<string, unknown> | null => null)
 
+const createImageView = vi.fn(() => makeFakeView())
+const imageIsDirty = vi.fn(() => false)
+const requestImageClose = vi.fn(() => Promise.resolve(true))
+
+vi.mock('../../image/src/main/image-main', () => ({
+  createImageView: (...args: unknown[]) => createImageView(...(args as [])),
+  imageIsDirty: (...args: unknown[]) => imageIsDirty(...(args as [])),
+  requestImageClose: (...args: unknown[]) => requestImageClose(...(args as [])),
+}))
+
 vi.mock('../../video/src/main/video-main', () => ({ createVideoView: () => makeFakeView() }))
 vi.mock('../../whiteboard/src/main/whiteboard-main', () => ({
   createWhiteboardView: (...args: unknown[]) => createWhiteboardView(...(args as [])),
@@ -1203,6 +1213,15 @@ describe('file path bookkeeping', () => {
       open: () => {
         manager.openWhiteboardTab('/tmp/one.whiteboard')
         return lastCreatedView(createWhiteboardView)
+      },
+    },
+    {
+      kind: 'image',
+      file: '/tmp/one.png',
+      renamed: '/tmp/two.png',
+      open: () => {
+        manager.openImageTab('/tmp/one.png')
+        return lastCreatedView(createImageView)
       },
     },
   ]

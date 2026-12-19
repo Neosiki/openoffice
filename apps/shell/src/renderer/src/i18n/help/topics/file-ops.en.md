@@ -46,7 +46,7 @@ Rules: the extension is preserved automatically; illegal characters, trailing do
 
 ## Print
 
-File ▸ Print (⌘P/ctrl+P) opens a print window with live preview in every editor — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram and Whiteboard. When nothing under Page layout is changed and you print through the system dialog, printing behaves the same way as before.
+File ▸ Print (⌘P/ctrl+P) opens a print window with live preview in every editor — Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram, Whiteboard and Image. When nothing under Page layout is changed and you print through the system dialog, printing behaves the same way as before.
 
 - **Destination (printer, PDF, images)**: pick an installed printer, **Save as PDF**, **Save as images**, or the **System print dialog** from one list. Image export supports PNG and JPG (High 90%, Medium 80%, Small file 65%), writing separate numbered files or a single ZIP archive for multi-page jobs. Documents with permission restrictions disable both PDF and image saving while keeping printing available.
 - **Live print preview**: all ten editors show a live preview before output. When layout arrangement, grayscale, watermarks or headers and footers change the output faces, the preview renders the actual arranged faces on demand with page navigation, zoom and a layout diagram toggle.

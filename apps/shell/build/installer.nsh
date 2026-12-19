@@ -162,6 +162,32 @@
   DeleteRegKey SHELL_CONTEXT "Software\Classes\${GENOFFICE_EXCALIDRAW_PROGID}"
 !macroend
 
+; Pictures are offered in "Open with" only, and left out of the capabilities below:
+; they already have the viewer the person is used to.
+!define GENOFFICE_IMAGE_PROGID "IeumOffice.Image"
+
+!macro GenOfficeRegisterOpenWithImage
+  WriteRegStr SHELL_CONTEXT "Software\Classes\${GENOFFICE_IMAGE_PROGID}" "" "Image"
+  WriteRegStr SHELL_CONTEXT "Software\Classes\${GENOFFICE_IMAGE_PROGID}\DefaultIcon" "" "$INSTDIR\resources\image.ico"
+  WriteRegStr SHELL_CONTEXT "Software\Classes\${GENOFFICE_IMAGE_PROGID}\shell\open\command" "" '"$appExe" "%1"'
+  WriteRegNone SHELL_CONTEXT "Software\Classes\.png\OpenWithProgids" "${GENOFFICE_IMAGE_PROGID}"
+  WriteRegNone SHELL_CONTEXT "Software\Classes\.jpg\OpenWithProgids" "${GENOFFICE_IMAGE_PROGID}"
+  WriteRegNone SHELL_CONTEXT "Software\Classes\.jpeg\OpenWithProgids" "${GENOFFICE_IMAGE_PROGID}"
+  WriteRegNone SHELL_CONTEXT "Software\Classes\.webp\OpenWithProgids" "${GENOFFICE_IMAGE_PROGID}"
+  WriteRegNone SHELL_CONTEXT "Software\Classes\.gif\OpenWithProgids" "${GENOFFICE_IMAGE_PROGID}"
+  WriteRegNone SHELL_CONTEXT "Software\Classes\.bmp\OpenWithProgids" "${GENOFFICE_IMAGE_PROGID}"
+!macroend
+
+!macro GenOfficeUnregisterOpenWithImage
+  DeleteRegValue SHELL_CONTEXT "Software\Classes\.png\OpenWithProgids" "${GENOFFICE_IMAGE_PROGID}"
+  DeleteRegValue SHELL_CONTEXT "Software\Classes\.jpg\OpenWithProgids" "${GENOFFICE_IMAGE_PROGID}"
+  DeleteRegValue SHELL_CONTEXT "Software\Classes\.jpeg\OpenWithProgids" "${GENOFFICE_IMAGE_PROGID}"
+  DeleteRegValue SHELL_CONTEXT "Software\Classes\.webp\OpenWithProgids" "${GENOFFICE_IMAGE_PROGID}"
+  DeleteRegValue SHELL_CONTEXT "Software\Classes\.gif\OpenWithProgids" "${GENOFFICE_IMAGE_PROGID}"
+  DeleteRegValue SHELL_CONTEXT "Software\Classes\.bmp\OpenWithProgids" "${GENOFFICE_IMAGE_PROGID}"
+  DeleteRegKey SHELL_CONTEXT "Software\Classes\${GENOFFICE_IMAGE_PROGID}"
+!macroend
+
 ; Windows' "Default apps" page picks an app by its registered capabilities and
 ; records the ProgId the app declared for the type. Without this entry Windows
 ; only knows the bare IeumOffice.exe application and records
@@ -271,6 +297,7 @@
   !insertmacro GenOfficeRegisterOpenWithEpub
   !insertmacro GenOfficeRegisterOpenWithVsdx
   !insertmacro GenOfficeRegisterOpenWithExcalidraw
+  !insertmacro GenOfficeRegisterOpenWithImage
   !insertmacro GenOfficeRegisterApplicationCapabilities
   !insertmacro UPDATEFILEASSOC
 !macroend
@@ -290,6 +317,7 @@
   !insertmacro GenOfficeUnregisterOpenWithEpub
   !insertmacro GenOfficeUnregisterOpenWithVsdx
   !insertmacro GenOfficeUnregisterOpenWithExcalidraw
+  !insertmacro GenOfficeUnregisterOpenWithImage
   !insertmacro GenOfficeUnregisterApplicationCapabilities
   Pop $0
   !insertmacro UPDATEFILEASSOC

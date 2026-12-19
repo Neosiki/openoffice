@@ -46,7 +46,7 @@ Reglas: la extensión se conserva automáticamente; los caracteres no permitidos
 
 ## Imprimir
 
-Archivo ▸ Imprimir (⌘P/ctrl+P) abre una ventana de impresión con vista previa en vivo en todos los editores: Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram y Whiteboard. Si no cambias Diseño de página y usas el diálogo del sistema, imprime igual que antes.
+Archivo ▸ Imprimir (⌘P/ctrl+P) abre una ventana de impresión con vista previa en vivo en todos los editores: Docs, Sheets, Slides, PDF, Markdown, Hangul, HTML, Mind Map, Diagram, Whiteboard y Image. Si no cambias Diseño de página y usas el diálogo del sistema, imprime igual que antes.
 
 - **Destino (impresora, PDF, imágenes)**: elige en una sola lista una impresora instalada, **Guardar como PDF**, **Guardar como imágenes** o el **Diálogo de impresión del sistema**. El guardado como imágenes admite PNG y JPG (Alta 90 %, Media 80 %, Archivo pequeño 65 %) en archivos numerados o en un ZIP único. En PDF con restricciones se desactivan PDF e imágenes, pero la impresión sigue activa.
 - **Vista previa en vivo**: los diez editores muestran una vista previa antes de imprimir o guardar. Cuando el diseño, la escala de grises, la marca de agua o los encabezados/pies cambian las caras finales, se renderizan bajo demanda con navegación, zoom y cambio al diagrama.
