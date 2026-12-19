@@ -11,6 +11,8 @@ import type { AgentSkill, AgentToolDef } from '@genoffice/agent-core'
 import { brandText } from '@genoffice/i18n'
 import type { VideoApplyResult } from '../../shared/ipc'
 import { t } from '../i18n/locale'
+// @ts-expect-error plain JavaScript shared with the server process, without types
+import { FILTERS, TRANSITIONS } from '../../../host/library.mjs'
 
 export const VIDEO_TOOL_NAMES = { read: 'read_video', apply: 'apply_video_ops' } as const
 
@@ -29,6 +31,8 @@ export interface VideoAiHost {
 const num = (description: string) => ({ type: 'number', description })
 const str = (description: string) => ({ type: 'string', description })
 
+const slugs = (list: readonly { slug: string }[]) => list.map((item) => item.slug).join(', ')
+
 /** `op {keys}: what it does`, as the tool's description lists them. */
 const OP_LIST = [
   'split {clip, at}: cut a clip in two at film second `at`.',
@@ -38,6 +42,8 @@ const OP_LIST = [
   'order {clips}: put these clips of one track one after another in this order, without gaps; their caption lines go with them.',
   'insert {file, at?, track?, source_from?, source_to?}: put a file of the media list in; without `at`, after the last clip of its kind. A picture stays 4 s unless source_to says otherwise.',
   'set {clip, speed?, volume?, fade_in?, fade_out?, source_from?, source_to?}: volume 1 is as recorded and 0 silent; fades are seconds; source_from/source_to are the part of the file that plays (its start on the film stays).',
+  `transition {clip, name, seconds?}: turn the cut where \`clip\` starts into a transition from the clip that ends there; "none" takes it off. Names: ${slugs(TRANSITIONS)}. Most of them (not the dip ones) lay the two clips over each other, so the video gets shorter by the transition's length and caption lines follow.`,
+  `filter {name, clips?, strength?}: change the colors of these clips, of every picture without \`clips\`; "none" takes it off. strength is 0 to 1. Names: ${slugs(FILTERS)}.`,
   'set_captions {lines}: replace all caption lines.',
   'add_caption {start, end, text}, edit_caption {caption, start?, end?, text?}, remove_caption {caption}: one caption line.',
   'set_frame {width, height}: the size of the picture in pixels (1920x1080 wide, 1080x1920 upright).',
@@ -51,6 +57,8 @@ const OP_NAMES = [
   'order',
   'insert',
   'set',
+  'transition',
+  'filter',
   'set_captions',
   'add_caption',
   'edit_caption',
@@ -84,7 +92,14 @@ export const VIDEO_TOOLS: readonly AgentToolDef[] = [
             properties: {
               op: { type: 'string', enum: OP_NAMES, description: 'The op to do.' },
               clip: str('A clip id from the table.'),
-              clips: { type: 'array', items: { type: 'string' }, description: 'order: clip ids.' },
+              clips: {
+                type: 'array',
+                items: { type: 'string' },
+                description: 'order, filter: clip ids.',
+              },
+              name: str('transition, filter: one of its names, or none.'),
+              seconds: num('transition: its length, 0.1 to 5; usually left out.'),
+              strength: num('filter: 0 to 1.'),
               caption: str('A caption id from the table (c1, c2, ...).'),
               file: str('insert: a file exactly as the media list names it.'),
               at: num('Film second.'),
@@ -139,6 +154,8 @@ export const VIDEO_SYSTEM_PROMPT = [
   '- Do a request in as few calls as you can; one call can carry many ops. Do not ask for confirmation before ordinary edits: the user can take your whole turn back from the panel.',
   '- Times shift after cut_range, order and insert. When one list has several cut_range ops, write them from the latest time to the earliest, so the earlier ones do not move.',
   '- To delete a part of the video use cut_range. Use remove only when the gap should stay or the clip is on a track of its own.',
+  '- A clip that comes in by a transition is cut in two: its first part, on the track above, lies over the cut, and the rest goes on after it. Leave the first part where it is, and name the rest when you change the clip. Do cuts, order and moves before transitions; take a transition off before you move its clips.',
+  '- When the user names a mood and no filter ("like an old film"), pick the nearest one and say which. For "a transition" without a name use dissolve. The same transition on every cut usually looks best.',
   '- Cut only what the user asked for. Files are never changed: a cut part can always be brought back.',
   '- Caption lines: 1 to 2 short lines at a time, usually 1 to 6 seconds, none over another. Write captions only from text the user gave you or from the caption lines there; never invent what is said.',
   '- Tracks marked locked belong to the user: leave them.',

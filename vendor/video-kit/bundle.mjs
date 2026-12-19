@@ -13,11 +13,18 @@
  * own, two model runtimes) are stand-ins that say they are not there: the app
  * draws in its own windows.
  *
+ * Two things are added. The app's own transitions and filters go into the
+ * kit's library (apps/video/host/library.mjs, their pictures in
+ * apps/video/library/). And the kit's planner of transitions and color, which
+ * only its page has as TypeScript, is bundled as `edit-model.mjs` beside it, so
+ * an edit the AI asks for is the one the person's hand would make.
+ *
  * Output: apps/video/out/kit/ (KIT_OUT), a node_modules folder, so the kit
  * finds itself and the stand-ins by name.
  */
 import { createHash } from 'node:crypto'
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -29,12 +36,16 @@ import {
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
+import { libraryEntries } from '../../apps/video/host/library.mjs'
 import { globToRegExp, isSafeEntryName } from '../drawio/bundle.mjs'
 
 export const VENDOR_DIR = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(VENDOR_DIR, '..', '..')
 const CACHE_DIR = join(VENDOR_DIR, '.cache')
 export const KIT_OUT = join(ROOT, 'apps', 'video', 'out', 'kit')
+/** the app's part of the library: what it lists, and its pictures */
+const LIBRARY_LIST = join(ROOT, 'apps', 'video', 'host', 'library.mjs')
+const LIBRARY_FILES = join(ROOT, 'apps', 'video', 'library')
 
 export const loadConfig = () => JSON.parse(readFileSync(join(VENDOR_DIR, 'kit.json'), 'utf8'))
 
@@ -107,6 +118,66 @@ export const chromium = { launch: missing, executablePath: () => '' }
 export default { chromium }
 `
 
+/** The kit's library index with the app's own groups and things in it. */
+export function withOwnLibrary(index, own = libraryEntries()) {
+  const ids = new Set(index.items.map((item) => item.id))
+  const twice = own.items.find((item) => ids.has(item.id))
+  if (twice) throw new Error(`the kit's library has "${twice.id}" of its own`)
+  const groups = { ...index.groups }
+  for (const [cat, list] of Object.entries(own.groups)) {
+    groups[cat] = [...(groups[cat] ?? []), ...list]
+  }
+  return { ...index, groups, items: [...index.items, ...own.items] }
+}
+
+/** The parts of the kit's page that plan an edit, by the file each is in. */
+const EDIT_MODEL = `
+export { WHITE_PAGE, findTransitions, planRemoveTransition, planTransition } from './plugins/film/src/lib/transitions.ts'
+export { cutMovesOn, headStyle, joinedStyle, restStyle, withCutMove } from './plugins/film/src/lib/clip-presets.ts'
+export { mainTrackOf } from './plugins/film/src/lib/timeline-edit.ts'
+export { gradeFilter, gradeOf, withGrade } from './plugins/film/src/lib/grade.ts'
+export { declared, withDeclarations } from './plugins/film/src/lib/clip-look.ts'
+export { clipFilter, filterWrite } from './plugins/cut/src/lib/clip-color.ts'
+`
+const FILM_PAGE = `
+export { declared, withDeclarations } from './clip-look.ts'
+export { withGrade } from './grade.ts'
+`
+
+/** Bundles EDIT_MODEL into `file`; what it needs of the kit's own modules stays with the kit. */
+async function bundleEditModel(kitDir, file) {
+  const { build } = await import('esbuild')
+  await build({
+    stdin: { contents: EDIT_MODEL, resolveDir: kitDir, sourcefile: 'edit-model.ts', loader: 'ts' },
+    outfile: file,
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    external: ['openfilm/*'],
+    logLevel: 'error',
+    banner: {
+      js: '// Bundled from the editing kit (LICENSE beside the kit). Made by vendor/video-kit.',
+    },
+    plugins: [
+      {
+        // the whole page for three functions of it
+        name: 'film-page',
+        setup(b) {
+          b.onResolve({ filter: /^@openfilm\/film\/page$/ }, () => ({
+            path: 'page',
+            namespace: 'film',
+          }))
+          b.onLoad({ filter: /.*/, namespace: 'film' }, () => ({
+            contents: FILM_PAGE,
+            loader: 'ts',
+            resolveDir: join(kitDir, 'plugins', 'film', 'src', 'lib'),
+          }))
+        },
+      },
+    ],
+  })
+}
+
 async function ensurePackage(config, { fetchImpl = globalThis.fetch, log = console.log } = {}) {
   const dest = join(CACHE_DIR, `${config.name}-${config.version}.tgz`)
   if (existsSync(dest)) {
@@ -125,16 +196,22 @@ async function ensurePackage(config, { fetchImpl = globalThis.fetch, log = conso
   return bytes
 }
 
+const filesIn = (dir) =>
+  readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .sort()
+
 /** Writes the bundle to `outDir` unless it is already the one this config makes. */
 export async function prepareKit({ outDir = KIT_OUT, log = console.log } = {}) {
   const config = loadConfig()
   const name = productName()
-  // the bundle depends on the pin, the product's name and this file
-  const stamp = createHash('sha256')
-    .update(JSON.stringify(config))
-    .update(name)
-    .update(readFileSync(fileURLToPath(import.meta.url)))
-    .digest('hex')
+  // the bundle depends on the pin, the product's name, this file and the app's library
+  const hash = createHash('sha256').update(JSON.stringify(config)).update(name)
+  for (const file of [fileURLToPath(import.meta.url), LIBRARY_LIST, ...filesIn(LIBRARY_FILES)]) {
+    hash.update(file).update(readFileSync(file))
+  }
+  const stamp = hash.digest('hex')
   const stampFile = join(outDir, '.stamp')
   if (existsSync(stampFile) && readFileSync(stampFile, 'utf8') === stamp) return { fresh: false }
 
@@ -163,6 +240,11 @@ export async function prepareKit({ outDir = KIT_OUT, log = console.log } = {}) {
     writeFileSync(join(dir, 'index.js'), standIn(stub))
   }
   if (!readdirSync(modules).includes(config.name)) throw new Error('the package was empty')
+  const kitDir = join(modules, config.name)
+  const index = join(kitDir, 'library', 'index.json')
+  writeFileSync(index, JSON.stringify(withOwnLibrary(JSON.parse(readFileSync(index, 'utf8')))))
+  cpSync(LIBRARY_FILES, join(kitDir, 'library'), { recursive: true })
+  await bundleEditModel(kitDir, join(outDir, 'edit-model.mjs'))
   writeFileSync(stampFile, stamp)
   log(`video kit ${config.version}: ${files} files, ${Math.round(size / 1e6)} MB`)
   return { fresh: true, files, size }

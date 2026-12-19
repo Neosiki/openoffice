@@ -9,6 +9,8 @@
  * Pure: no file, no clock. The kit's functions come in as `kit`.
  */
 
+import { LOOK_OPS, filterOf, transitionsOf } from './film-looks.mjs'
+
 export class OpRefused extends Error {}
 const refuse = (why) => {
   throw new OpRefused(why)
@@ -21,10 +23,11 @@ const isNum = (n) => typeof n === 'number' && Number.isFinite(n)
 
 /**
  * @param {object} film `value` (changed in place), `cues` (the caption lines, each with its `label`; null: no caption
- *   track), `media` (Map of file -> { duration, w, h, audio }), `fps`
+ *   track), `media` (Map of file -> { duration, w, h, audio }), `fps`, `readText` (a file of the project as text, or null)
  * @param {object[]} ops
- * @param {{ applyOps: Function, clipKind: Function }} kit
- * @returns {{ ok: boolean, results: { op: string, ok: boolean, text: string }[], cuesChanged: boolean }}
+ * @param {{ applyOps: Function, clipKind: Function, plan?: object, standardColors?: object }} kit
+ * @returns {{ ok: boolean, results: { op: string, ok: boolean, text: string }[], cuesChanged: boolean, files: Map<string, string> }}
+ *   `files`: what the changed film names and the project may not have yet
  */
 export function applyFilmOps(film, ops, kit) {
   const results = []
@@ -45,7 +48,12 @@ export function applyFilmOps(film, ops, kit) {
     const clash = work.overlap()
     if (clash) results.push({ op: 'check', ok: false, text: clash })
   }
-  return { ok: results.every((r) => r.ok), results, cuesChanged: work.cuesChanged() }
+  return {
+    ok: results.every((r) => r.ok),
+    results,
+    cuesChanged: work.cuesChanged(),
+    files: work.files,
+  }
 }
 
 function createEditor(film, kit) {
@@ -118,6 +126,10 @@ function createEditor(film, kit) {
   return {
     value,
     media,
+    kit,
+    refuse,
+    files: new Map(),
+    readText: film.readText ?? (() => null),
     frame,
     all,
     find,
@@ -349,6 +361,8 @@ export const OPS = {
     return `removed caption ${op.caption}`
   },
 
+  ...LOOK_OPS,
+
   set_frame(e, op) {
     const size = [op.width, op.height]
     if (size.some((n) => !Number.isInteger(n) || n < 64 || n > 8192 || n % 2))
@@ -388,6 +402,7 @@ export function filmTable(film, kit, { name = '', seen = null } = {}) {
   const clips = e.all()
   const { w = 1920, h = 1080 } = film.value.stage ?? {}
   const n = (x) => String(tidy(Math.round(x * 1000) / 1000))
+  const transitions = transitionsOf(e)
   const out = [
     `Video: ${name} | ${n(e.end())} s | ${w}x${h} | ${film.fps} fps`,
     '',
@@ -403,6 +418,7 @@ export function filmTable(film, kit, { name = '', seen = null } = {}) {
     for (const p of clips.filter((c) => c.track === t).sort((a, b) => a.at - b.at)) {
       const { clip } = p
       const fade = clip.overrides?.find?.((o) => o && o.at === undefined)?.fade
+      const worn = filterOf(e, clip)
       const notes = [
         p.speed !== 1 && `speed ${p.speed}`,
         clip.reverse && 'backwards',
@@ -410,7 +426,12 @@ export function filmTable(film, kit, { name = '', seen = null } = {}) {
         clip.muted && 'muted',
         clip.disabled && 'turned off',
         fade && `fade in ${fade[0]} out ${fade[1]}`,
-        clip.style && 'has its own look',
+        ...transitions.flatMap((x) => [
+          x.to === clip.id && `transition ${x.slug} ${n(x.seconds)} s from "${x.from}"`,
+          x.head === clip.id && `the first part of "${x.to}", over the cut`,
+        ]),
+        worn && `filter ${worn.slug}${worn.strength === 1 ? '' : ` at ${worn.strength}`}`,
+        clip.style && !worn && 'has its own look',
       ].filter(Boolean)
       out.push(
         `${clip.id} | ${t + 1} | ${p.kind} | ${clip.src} | ${n(p.at)}-${n(p.end)} | ${n(p.from)}-${n(p.to)} | ${notes.join(', ')}`,

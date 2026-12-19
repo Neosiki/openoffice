@@ -23,12 +23,13 @@ const LANGUAGES = { ko: 'ko', en: 'en', ja: 'ja', es: 'es', zh: 'zh-CN', 'zh-TW'
 
 /**
  * The library's tabs that have nothing to show here, by their place in the row
- * (voices, templates, sound effects, music, stickers, filters, effects,
- * transitions): the kit fills them from its maker's site and from paid voice
- * services, and the app connects to neither. Media (1) and text (6) stay. A
- * tab comes back when the app has something of its own to put in it.
+ * (voices, templates, sound effects, music, stickers, effects): the kit fills
+ * them from its maker's site and from paid voice services, and the app connects
+ * to neither. Media (1) and text (6) are the person's; filters (8) and
+ * transitions (10) are the app's own (`library.mjs`). A tab comes back when the
+ * app has something of its own to put in it.
  */
-const EMPTY_LIBRARY_TABS = [2, 3, 4, 5, 7, 8, 9, 10]
+const EMPTY_LIBRARY_TABS = [2, 3, 4, 5, 7, 9]
 
 /** Parts of the kit's page the app does not show: its menu and mark, its desktop app, the other workbench. */
 const HIDDEN = [
