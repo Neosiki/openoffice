@@ -22,7 +22,7 @@ Der Bildeditor öffnet Fotos und Bilder in einem Tab. Bearbeiten Sie sie von Han
 
 - Schreiben Sie im [KI-Bereich](help://ai-panel), was sich ändern soll, zum Beispiel „verdecke alle Gesichter“, „etwas heller“ oder „zeige mit einem Pfeil auf die Tür und schreibe Eingang“.
 - Die KI benutzt dieselben Werkzeuge wie Sie, alles andere bleibt, wie es war. Text und Formen, die sie hinzufügt, können Sie ändern, und die Karte unter der Antwort nimmt die ganze Runde zurück.
-- Was nicht auf dem Foto ist, muss eine Bild-KI malen. Dafür brauchen Sie ein bezahltes ChatGPT-Abo, das über Codex verbunden ist, oder den Schlüssel eines Bildanbieters. Nur dieser Teil wird neu gemalt, und er kann weicher aussehen als der Rest.
+- Was nicht auf dem Foto ist, muss eine Bild-KI malen. Dafür brauchen Sie ein bezahltes ChatGPT-Abo, das über Codex verbunden ist, oder den Schlüssel eines Bildanbieters. Nur dieser Teil wird neu gemalt, und er kann weicher aussehen als der Rest. Ist Google Antigravity verbunden, können Bilder auch mit Ihrem Google-AI-Tarif erzeugt werden.
 - Prüfen Sie das Ergebnis, bevor Sie ein Bild weitergeben. Die KI kann ein Gesicht oder ein Nummernschild übersehen.
 - Die KI bekommt eine verkleinerte Kopie des offenen Bildes mit dem Text und den Formen darauf. Ort und Datum der Aufnahme werden nicht gesendet.
 - Ein Modell, das keine Bilder sehen kann, bearbeitet das Bild nur als Ganzes.

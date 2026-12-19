@@ -22,7 +22,7 @@ L'éditeur d'images ouvre les photos et les images dans un onglet. Retouchez-les
 
 - Écrivez ce qu'il faut changer dans le [panneau IA](help://ai-panel), par exemple « cache tous les visages », « éclaircis un peu » ou « montre la porte avec une flèche et écris Entrée ».
 - L'IA utilise les mêmes outils que vous : ce que vous n'avez pas demandé reste tel quel. Vous pouvez modifier le texte et les formes qu'elle ajoute, et la carte sous la réponse annule tout le tour.
-- Ce qui n'est pas dans la photo doit être peint par une IA d'images. Il faut pour cela un abonnement ChatGPT payant connecté par Codex, ou la clé d'un fournisseur d'images. Seule cette partie est repeinte, et elle peut paraître plus floue que le reste.
+- Ce qui n'est pas dans la photo doit être peint par une IA d'images. Il faut pour cela un abonnement ChatGPT payant connecté par Codex, ou la clé d'un fournisseur d'images. Seule cette partie est repeinte, et elle peut paraître plus floue que le reste. Si Google Antigravity est connecté, les images peuvent aussi être générées avec votre forfait Google AI.
 - Vérifiez le résultat avant de partager une image. L'IA peut oublier un visage ou une plaque d'immatriculation.
 - L'IA reçoit une copie réduite de l'image ouverte, avec le texte et les formes posés dessus. Le lieu et la date de la prise de vue ne sont pas envoyés.
 - Un modèle qui ne voit pas les images peut seulement modifier l'image dans son ensemble.

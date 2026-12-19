@@ -114,7 +114,8 @@ export function matchPanelMcpTool(
   return undefined
 }
 
-function selectOptionId(
+/** The answer to a permission request: allow or reject this one call, or cancel when neither is offered */
+export function selectOptionId(
   optionsRaw: unknown,
   allow: boolean,
 ): { outcome: 'selected'; optionId: string } | { outcome: 'cancelled' } {

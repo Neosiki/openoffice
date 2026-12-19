@@ -22,7 +22,7 @@ Editor imej membuka foto dan gambar dalam satu tab. Baiki sendiri atau beritahu 
 
 - Tulis perkara yang perlu diubah dalam [panel AI](help://ai-panel), contohnya "tutup semua wajah", "cerah sedikit" atau "tunjuk pintu dengan anak panah dan tulis Masuk".
 - AI menggunakan alat yang sama dengan anda, jadi perkara yang tidak disebut kekal seperti asal. Teks dan bentuk yang ditambahnya boleh anda ubah, dan kad di bawah jawapan membatalkan seluruh giliran.
-- Perkara yang tiada dalam foto perlu dilukis oleh AI imej. Untuk itu, pelan ChatGPT berbayar yang disambungkan melalui Codex atau kunci penyedia imej diperlukan. Hanya bahagian itu dilukis semula dan mungkin kelihatan lebih lembut daripada yang lain.
+- Perkara yang tiada dalam foto perlu dilukis oleh AI imej. Untuk itu, pelan ChatGPT berbayar yang disambungkan melalui Codex atau kunci penyedia imej diperlukan. Hanya bahagian itu dilukis semula dan mungkin kelihatan lebih lembut daripada yang lain. Jika Google Antigravity disambungkan, imej juga boleh dijana dengan pelan Google AI anda.
 - Semak hasilnya sebelum berkongsi imej. AI mungkin terlepas wajah atau nombor plat.
 - AI menerima salinan kecil imej yang terbuka berserta teks dan bentuk di atasnya. Tempat dan tarikh foto diambil tidak dihantar.
 - Model yang tidak dapat melihat imej hanya boleh mengubah imej secara keseluruhan.

@@ -54,7 +54,7 @@ Het menu volgt de plek waar je met de rechtermuisknop klikt:
 ## Genereren met AI
 
 - De tegel **Slides** op Start: geef een onderwerp of een outline en de AI bouwt de presentatie.
-- Is er geen manier om afbeeldingen te maken (geen ChatGPT-abonnement via het Codex-programma en geen sleutel van een afbeeldingsprovider), dan kan de AI geen afbeeldingen genereren, en gebruikt een presentatie in plaats daarvan afbeeldingen die via het zoeken naar afbeeldingen zijn gevonden; zie [AI-modellen en instellingen](help://ai-models).
+- Is er geen manier om afbeeldingen te maken (geen ChatGPT-abonnement via het Codex-programma en geen sleutel van een afbeeldingsprovider), dan kan de AI geen afbeeldingen genereren, en gebruikt een presentatie in plaats daarvan afbeeldingen die via het zoeken naar afbeeldingen zijn gevonden; zie [AI-modellen en instellingen](help://ai-models). Als Google Antigravity is verbonden, kunnen afbeeldingen ook met je Google AI-abonnement worden gegenereerd.
 - Ga daarna door met het AI-paneel.
 - Rechtsklik op een tekstselectie of een afbeeldings/video/audio-element ▸ **Selectie voor AI verbergen** houdt het uit het zicht van het model (details in het hoofdstuk over het AI-paneel); een dia met verborgen inhoud slaat de automatische screenshotcontrole over.
 

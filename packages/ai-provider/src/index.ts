@@ -98,6 +98,8 @@ export {
   listCodexModels,
 } from './codex-image'
 export type { CodexImageCall, CodexImageOutcome, CodexImageReference } from './codex-image'
+export { generateAntigravityImage } from './antigravity-image'
+export type { AntigravityImageCall, AntigravityImageOutcome } from './antigravity-image'
 export {
   AI_EFFORTS,
   CLAUDE_EFFORTS,

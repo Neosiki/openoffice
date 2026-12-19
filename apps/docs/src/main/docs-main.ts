@@ -173,8 +173,10 @@ import {
   abortMediaCalls,
   abortToolCall,
   aiToolCapabilities,
+  createAntigravityImageGenerator,
   createCodexImageGenerator,
   generateImageTool,
+  registerAntigravityImageGenerator,
   registerCodexImageGenerator,
   testSearchProvider,
   webSearchTool,
@@ -4524,6 +4526,10 @@ function registerCodexImageBackend(): void {
     }),
   )
   setCodexImageGenerationAvailable(true)
+  // the same for a connected Antigravity plan, for people asking in the app only (decision 0248)
+  registerAntigravityImageGenerator(
+    createAntigravityImageGenerator({ settingsPath: SETTINGS_PATH }),
+  )
 }
 
 /** a tab's picture or media call: refused while AI is off, else one running AI job its Stop ends */

@@ -26,7 +26,7 @@ export interface AiToolCapability {
   available: boolean
   /** null when unavailable */
   route: AiToolRouteKind | null
-  /** who answers: a search backend, a media key provider, `codex`, or the chat provider's id; null when unavailable */
+  /** who answers: a search backend, a media key provider, `codex`, `antigravity`, or the chat provider's id; null when unavailable */
   provider: string | null
   /** the route is a metered CLI login the user accepted: reported as `key`, because it is billed like one */
   metered?: true
@@ -84,9 +84,9 @@ export function aiToolCapabilities(
     imageGeneration:
       image.kind === 'none'
         ? unavailable(imageGenerationUnavailableMessage(resolved, context))
-        : image.kind === 'codex'
-          ? via('subscription', 'codex')
-          : via('key', image.provider),
+        : image.kind === 'key'
+          ? via('key', image.provider)
+          : via('subscription', image.kind),
     imageAnalysis:
       analysis.kind === 'none'
         ? unavailable(analysis.message)

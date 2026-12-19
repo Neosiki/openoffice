@@ -22,7 +22,7 @@ Görüntü düzenleyici fotoğrafları ve resimleri bir sekmede açar. Elle düz
 
 - [Yapay zekâ paneline](help://ai-panel) neyin değişeceğini yazın, örneğin "bütün yüzleri gizle", "biraz daha aydınlık" veya "kapıyı okla göster ve Giriş yaz".
 - Yapay zekâ sizinle aynı araçları kullanır, bu yüzden söylemediğiniz yerler olduğu gibi kalır. Eklediği metin ve şekilleri değiştirebilirsiniz; yanıtın altındaki kart bütün turu geri alır.
-- Fotoğrafta olmayan şeyleri bir görüntü yapay zekâsının çizmesi gerekir. Bunun için Codex ile bağlanmış ücretli bir ChatGPT planı veya bir görüntü sağlayıcısının anahtarı gerekir. Yalnızca o bölüm yeniden çizilir ve diğer yerlerden daha yumuşak görünebilir.
+- Fotoğrafta olmayan şeyleri bir görüntü yapay zekâsının çizmesi gerekir. Bunun için Codex ile bağlanmış ücretli bir ChatGPT planı veya bir görüntü sağlayıcısının anahtarı gerekir. Yalnızca o bölüm yeniden çizilir ve diğer yerlerden daha yumuşak görünebilir. Google Antigravity bağlıysa görüntüler Google AI planınızla da oluşturulabilir.
 - Görüntüyü paylaşmadan önce sonucu kontrol edin. Yapay zekâ bir yüzü veya plakayı gözden kaçırabilir.
 - Yapay zekâya açık görüntünün küçültülmüş bir kopyası ile üzerindeki metin ve şekiller gider. Fotoğrafın çekildiği yer ve tarih gönderilmez.
 - Görüntüleri göremeyen bir model yalnızca görüntünün tamamını değiştirebilir.

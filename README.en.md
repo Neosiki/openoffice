@@ -204,11 +204,16 @@ OpenAI, and their terms can change.
 
 ## Images, pictures and search
 
-- **Image generation** works when you have entered the key of an image
-  provider under **Settings → AI → Advanced**, or when the Codex program on
-  this PC is signed in with a paid ChatGPT plan; pictures made through Codex
-  are charged to that plan. ChatGPT connected directly in the app does not
-  make images. Without either, slides use pictures found by search instead.
+- **Image generation** works with any one of these:
+  - a paid ChatGPT plan signed in to the Codex program on this PC
+  - a connected Google Antigravity (your Google AI plan), only when you ask
+    inside the app, never for terminal commands or MCP
+  - the key of an image provider entered under **Settings → AI → Advanced**
+
+  Pictures made through Codex or Antigravity count against that plan. ChatGPT
+  connected directly in the app does not make images. Without any of them,
+  slides use pictures found by search instead.
+
 - **Looking at pictures**: a picture you attach is shown to the AI you are
   using, subscription included. Video and sound analysis need a key-based
   provider that supports video.
@@ -432,9 +437,9 @@ project easy to take.
   the Windows proxy setting. Claude Code and Codex are separate programs: they
   see only the proxy environment variables (`HTTPS_PROXY` and the like), not a
   proxy that is set in Windows alone.
-- **Image generation needs a key or a paid ChatGPT plan**: either the key
-  of an image provider, or the Codex program on this PC signed in with a
-  paid ChatGPT plan (Plus or higher), as described above.
+- **Image generation needs a plan or a key**: a paid ChatGPT plan (Plus or
+  higher) signed in to Codex, a connected Google Antigravity, or the key of
+  an image provider, as described above.
 - **Translations.** 20 of the 22 interface languages are machine-translated
   and have not been reviewed by native speakers.
 - **Hiding does not reach everywhere.** Parts you hid from AI in the

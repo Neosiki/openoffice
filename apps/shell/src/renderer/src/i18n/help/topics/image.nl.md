@@ -22,7 +22,7 @@ De afbeeldingseditor opent foto's en afbeeldingen in een tabblad. Bewerk ze met 
 
 - Schrijf in het [AI-paneel](help://ai-panel) wat er moet veranderen, bijvoorbeeld "verberg alle gezichten", "iets lichter" of "wijs de deur aan met een pijl en schrijf Ingang".
 - De AI gebruikt dezelfde gereedschappen als jij, dus wat je niet vraagt blijft zoals het was. De tekst en vormen die hij toevoegt kun je veranderen, en de kaart onder het antwoord maakt de hele beurt ongedaan.
-- Wat niet op de foto staat, moet een beeld-AI schilderen. Daarvoor heb je een betaald ChatGPT-abonnement nodig dat via Codex is verbonden, of de sleutel van een beeldaanbieder. Alleen dat deel wordt opnieuw geschilderd en het kan zachter ogen dan de rest.
+- Wat niet op de foto staat, moet een beeld-AI schilderen. Daarvoor heb je een betaald ChatGPT-abonnement nodig dat via Codex is verbonden, of de sleutel van een beeldaanbieder. Alleen dat deel wordt opnieuw geschilderd en het kan zachter ogen dan de rest. Als Google Antigravity is verbonden, kunnen afbeeldingen ook met je Google AI-abonnement worden gegenereerd.
 - Controleer het resultaat voordat je een afbeelding deelt. De AI kan een gezicht of een nummerplaat missen.
 - De AI krijgt een verkleinde kopie van de open afbeelding met de tekst en vormen erop. De plaats en datum van de foto worden niet verstuurd.
 - Een model dat geen afbeeldingen kan zien, kan alleen de afbeelding als geheel bewerken.

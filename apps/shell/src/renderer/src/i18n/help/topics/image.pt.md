@@ -22,7 +22,7 @@ O editor de imagens abre fotos e imagens em uma aba. Retoque à mão ou diga à 
 
 - Escreva o que mudar no [painel de IA](help://ai-panel), por exemplo "esconda todos os rostos", "um pouco mais clara" ou "aponte a porta com uma seta e escreva Entrada".
 - A IA usa as mesmas ferramentas que você, então o que você não pediu fica como estava. Você pode mudar o texto e as formas que ela adiciona, e o cartão abaixo da resposta desfaz a rodada inteira.
-- O que não está na foto precisa ser pintado por uma IA de imagens. Para isso é preciso um plano pago do ChatGPT conectado pelo Codex ou a chave de um provedor de imagens. Só essa parte é repintada, e ela pode parecer mais suave que o resto.
+- O que não está na foto precisa ser pintado por uma IA de imagens. Para isso é preciso um plano pago do ChatGPT conectado pelo Codex ou a chave de um provedor de imagens. Só essa parte é repintada, e ela pode parecer mais suave que o resto. Com o Google Antigravity conectado, as imagens também podem ser geradas com o seu plano do Google AI.
 - Confira o resultado antes de compartilhar uma imagem. A IA pode deixar passar um rosto ou uma placa de carro.
 - A IA recebe uma cópia reduzida da imagem aberta, com o texto e as formas por cima. O local e a data da foto não são enviados.
 - Um modelo que não vê imagens só pode mudar a imagem inteira.
