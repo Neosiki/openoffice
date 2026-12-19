@@ -66,7 +66,7 @@ The author's own account, in Korean, is at
 
 - **Editors in one tabbed window**: Word (`.docx`), Excel (`.xlsx`),
   PowerPoint (`.pptx`), PDF, Hangul (`.hwp`, `.hwpx`), Markdown, HTML, mind
-  maps, diagrams (draw.io files `.drawio`) and images. Files are opened and saved in their real formats on your own PC; edits are written back as narrow changes
+  maps and diagrams (draw.io files `.drawio`). Files are opened and saved in their real formats on your own PC; edits are written back as narrow changes
   to the original file, so the parts you did not touch are kept as they were.
 - **An AI panel in every editor.** You ask in plain words, and the AI changes
   the document through the app's own editing tools. You see what was changed
@@ -84,11 +84,6 @@ The author's own account, in Korean, is at
   on this PC only and sends nothing to the internet.
   Visio files (`.vsdx`) are imported as new diagrams. Export to PNG, SVG or
   PDF, printing, and drawing from Mermaid in the AI panel.
-- **Images**: opens PNG, JPEG, WebP, GIF and BMP files to crop, adjust, cut out
-  the background, add text and arrows, and cover parts with a mosaic. Or tell
-  the AI, for example "hide every face". The place and date can be left out of
-  the saved file. Painting things that are not in the photo needs an image
-  generation connection.
 - **New documents from your documents**: start "Make a new document" from a
   starred group on the home screen, from files you picked, or from an
   editor's File menu, and the material is turned into a PowerPoint deck, an

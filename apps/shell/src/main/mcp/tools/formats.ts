@@ -18,6 +18,8 @@
  *   3. register it in app-mcp.ts. Nothing else in the MCP layer needs touching.
  */
 
+import { imageEditorOn } from '../../image-editor-on'
+
 /** families with a visible editing session today */
 export type SessionFamily = 'docx' | 'pptx' | 'xlsx'
 
@@ -243,7 +245,7 @@ export function capabilityReport(options: { generating?: boolean } = {}): Array<
   mcp?: McpFormats
 }> {
   const generating = options.generating !== false
-  return FORMAT_FAMILIES.map((f) => {
+  return FORMAT_FAMILIES.filter((f) => f.family !== 'image' || imageEditorOn()).map((f) => {
     const mcp = f.mcp ? { ...f.mcp } : undefined
     if (mcp && !generating) delete mcp.generate
     return {

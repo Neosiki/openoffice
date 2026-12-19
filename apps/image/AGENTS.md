@@ -2,6 +2,8 @@
 
 이미지 뷰어와 편집기다. PNG·JPEG·WebP·GIF·BMP를 열고 PNG·JPEG·WebP로 저장한다. 픽셀 계산은 모두 `packages/image-engine`(Rust WebAssembly)이 한다. 계획과 남은 일은 `docs/plans/image-editor.md`, 결정은 0245에 있다.
 
+**배포 전 시험 중이라 설치본에서는 꺼져 있다(결정 0249).** 스위치는 `release.json`이고, 셸은 `src/main/image-editor-on.ts`의 `imageEditorOn()`으로 묻는다. 개발 실행과 자동 시험에서는 켜져 있다. 켜는 순서는 계획 문서 8장에 있다.
+
 ## 맡은 범위
 
 - 메인 프로세스(`src/main/image-main.ts`): 보기 만들기, 열기 전 검사(`imageOpenRefusal`), 파일 읽기와 원자적 쓰기, 같은 폴더의 앞뒤 이미지, 닫기 확인, 복구 사본. 픽셀을 풀지 않는다.

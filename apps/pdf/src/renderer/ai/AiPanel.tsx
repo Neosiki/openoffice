@@ -1631,7 +1631,11 @@ export function AiPanel({
         {projectPanel.notices}
         {/* In-progress state: a standalone three-dot row at the end of the stream, kept until done */}
         {busy && (
-          <AiTypingIndicator label={typingLabel} paused={inlineQuestions.waitingForPerson} />
+          <AiTypingIndicator
+            lang={lang}
+            label={typingLabel}
+            paused={inlineQuestions.waitingForPerson}
+          />
         )}
       </div>
 
