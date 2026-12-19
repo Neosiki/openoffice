@@ -79,9 +79,11 @@ export function describe(info: ImageInfo, scale: Scale, selected: number | null)
       ? `pixels ${place}; can only be deleted`
       : note.kind === 'text'
         ? `text ${JSON.stringify(note.text)} ${place}, size ${across(note.size)}, color ${note.color}${note.plate ? `, background ${note.plate}` : ''}${note.bold ? ', bold' : ''}`
-        : note.kind === 'arrow'
-          ? `arrow from x ${across(note.from.x)}, y ${down(note.from.y)} to x ${across(note.to.x)}, y ${down(note.to.y)}, color ${note.color}`
-          : `box ${place}, color ${note.color}`
+        : note.kind === 'number'
+          ? `number ${note.value}, middle at x ${across(note.at.x)}, y ${down(note.at.y)}, size ${across(note.size)}, color ${note.color}`
+          : note.kind === 'arrow'
+            ? `arrow from x ${across(note.from.x)}, y ${down(note.from.y)} to x ${across(note.to.x)}, y ${down(note.to.y)}, color ${note.color}`
+            : `box ${place}, color ${note.color}`
     return `- note ${layer.id}${layer.id === selected ? ' (selected by the user)' : ''}: ${what}`
   })
   return [...lines, ...(notes.length > 0 ? ['notes on it, lowest first:', ...notes] : [])].join(

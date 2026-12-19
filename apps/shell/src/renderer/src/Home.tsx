@@ -90,6 +90,7 @@ import { DriveNavIcon, useDriveState } from './drive-state'
 import { driveUiText } from './i18n/strings-drive'
 import { subscribeProjectScreen, type ProjectScreenRequest } from './project-screen-events'
 import { projectsText } from './i18n/strings-projects'
+import { isPastedPicture } from '@genoffice/electron-utils/pasted-picture'
 import { imageEditorOffered } from '../../shared/image-editor-query'
 import { skillsText } from './i18n/strings-skills'
 
@@ -2161,10 +2162,33 @@ export function Home({
               </span>
             </button>
           )}
+          {imageEditorOffered() && (
+            <button
+              className="quick-pdf-tools"
+              data-kind="pasteImage"
+              data-tip="Ctrl+V"
+              onClick={() => void window.aiOffice.pasteImage()}
+            >
+              {t('pasteImage')}
+            </button>
+          )}
         </div>
       </>
     )
   }
+
+  useEffect(() => {
+    if (!imageEditorOffered()) return
+    const onPaste = (event: ClipboardEvent) => {
+      const typing =
+        event.target instanceof Element &&
+        event.target.closest('input, textarea, [contenteditable="true"], [role="dialog"]')
+      if (typing || event.defaultPrevented || !isPastedPicture(event.clipboardData)) return
+      void window.aiOffice.pasteImage()
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [])
 
   // ── Sidebar folder tree ──
 

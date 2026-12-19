@@ -18,4 +18,5 @@ export const ms = {
   dlgPickSaveFolder: 'Pilih Tempat Menyimpan',
   btnSaveHere: 'Simpan di Sini',
   coveredFolder: 'Foto dengan wajah ditutup',
+  convertedFolder: 'Foto yang ditukar',
 } satisfies Record<keyof typeof zh, string>

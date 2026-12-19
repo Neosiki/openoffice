@@ -18,4 +18,5 @@ export const nl = {
   dlgPickSaveFolder: 'Kiezen waar u opslaat',
   btnSaveHere: 'Hier opslaan',
   coveredFolder: 'Foto’s met bedekte gezichten',
+  convertedFolder: 'Omgezette foto’s',
 } satisfies Record<keyof typeof zh, string>

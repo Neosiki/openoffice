@@ -18,4 +18,5 @@ export const th = {
   dlgPickSaveFolder: 'เลือกที่บันทึก',
   btnSaveHere: 'บันทึกที่นี่',
   coveredFolder: 'รูปที่ปิดใบหน้าแล้ว',
+  convertedFolder: 'รูปที่แปลงแล้ว',
 } satisfies Record<keyof typeof zh, string>

@@ -18,4 +18,5 @@ export const ja = {
   dlgPickSaveFolder: '保存先を選ぶ',
   btnSaveHere: 'ここに保存',
   coveredFolder: '顔を隠した写真',
+  convertedFolder: '変換した写真',
 } satisfies Record<keyof typeof zh, string>

@@ -18,4 +18,5 @@ export const it = {
   dlgPickSaveFolder: 'Scegli dove salvare',
   btnSaveHere: 'Salva qui',
   coveredFolder: 'Foto con volti coperti',
+  convertedFolder: 'Foto convertite',
 } satisfies Record<keyof typeof zh, string>

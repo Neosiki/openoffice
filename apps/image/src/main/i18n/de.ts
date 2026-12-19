@@ -18,4 +18,5 @@ export const de = {
   dlgPickSaveFolder: 'Speicherort auswählen',
   btnSaveHere: 'Hier speichern',
   coveredFolder: 'Fotos mit verdeckten Gesichtern',
+  convertedFolder: 'Umgewandelte Fotos',
 } satisfies Record<keyof typeof zh, string>

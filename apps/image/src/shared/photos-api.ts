@@ -14,12 +14,15 @@ export interface PhotoBytes {
 
 export interface PhotoWrite {
   id: string
-  /** the version the covers were made for */
+  /** the version the result was made from */
   version: string
   format: SaveFormat
   /** null: the file as it is */
   bytes: Uint8Array | null
 }
+
+/** Names the folder the results go into. */
+export type SavedKind = 'covered' | 'converted'
 
 export interface ImagePhotosApi {
   /** the file of the tab, unless it has unsaved changes */
@@ -28,7 +31,7 @@ export interface ImagePhotosApi {
   /** null when it cannot be read */
   read(id: string): Promise<PhotoBytes | null>
   /** asks where, and makes a new folder there; false when the user backed out */
-  startSaving(): Promise<boolean>
+  startSaving(kind: SavedKind): Promise<boolean>
   write(photo: PhotoWrite): Promise<boolean>
   openSaved(): void
 }

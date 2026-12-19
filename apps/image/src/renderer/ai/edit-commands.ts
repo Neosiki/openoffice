@@ -4,8 +4,17 @@
  * A refusal is written for the model: what was wrong and what to send instead.
  */
 import type { ImageCommand, ImageInfo, ImageRect } from '@genoffice/image-engine'
-import { boundsOf, noteEdit, noteOfLayer, type Note, type Point } from '../draw/annotation'
-import { firstStyle } from '../draw/note-style'
+import {
+  boundsOf,
+  MOST_NUMBER,
+  nextNumber,
+  noteEdit,
+  noteOfLayer,
+  type Note,
+  type Point,
+} from '../draw/annotation'
+import { firstMarkerStyle, firstStyle } from '../draw/note-style'
+import { MARKER_OPACITY, strokeCommand } from '../draw/stroke'
 import type { Size } from '../draw/viewport'
 import type { Drawn } from '../engine/protocol'
 import type { Scale } from './look'
@@ -48,12 +57,14 @@ class Translation {
   private size: Size | null
   /** the places in `info` no longer hold */
   private moved = false
+  private nextNumber: number
 
   constructor(
     private readonly info: ImageInfo,
     public scale: Scale,
   ) {
     this.size = { width: info.width, height: info.height }
+    this.nextNumber = nextNumber(info.layers)
   }
 
   add(c: Fields): void {
@@ -144,6 +155,31 @@ class Translation {
         this.push({ op, ...(tolerance !== undefined && { tolerance }) })
         return
       }
+      case 'erase':
+        this.push({ op, region: this.region(c) })
+        return
+      case 'highlight': {
+        const { x, y, width, height } = this.region(c)
+        // one line through the middle, as wide as the region is across
+        const wide = Math.min(width, height)
+        const [left, top] = [x + wide / 2, y + wide / 2]
+        this.push(
+          strokeCommand({
+            points: [
+              { x: left, y: top },
+              { x: left + width - wide, y: top + height - wide },
+            ],
+            width: wide,
+            color:
+              c.color === undefined
+                ? firstMarkerStyle({ width, height }).color
+                : colorOf(c.color, 'color'),
+            opacity: MARKER_OPACITY,
+          }),
+        )
+        return
+      }
+      case 'number':
       case 'text':
       case 'arrow':
       case 'box':
@@ -240,6 +276,7 @@ class Translation {
   private blank(kind: Note['kind']): Note {
     const { color, bold, plate, size, width } = firstStyle(this.known())
     const at = { x: 0, y: 0 }
+    if (kind === 'number') return { kind, at, value: this.nextNumber, size, color }
     return kind === 'text'
       ? { kind, at, text: '', size, color, bold, plate }
       : { kind, from: at, to: at, color, width }
@@ -247,6 +284,20 @@ class Translation {
 
   private withFields(old: Note, c: Fields, fresh: boolean): Note {
     const color = c.color === undefined ? old.color : colorOf(c.color, 'color')
+    if (old.kind === 'number') {
+      const [value, size] = [optional(c, 'value') ?? old.value, optional(c, 'size')]
+      if (!Number.isInteger(value) || value < 1 || value > MOST_NUMBER) {
+        throw new CommandRefusal(`value must be a whole number from 1 to ${MOST_NUMBER}`)
+      }
+      this.nextNumber = Math.min(MOST_NUMBER, Math.max(this.nextNumber, value + 1))
+      return {
+        ...old,
+        value,
+        color,
+        size: size === undefined ? old.size : Math.max(1, Math.round(this.length(size))),
+        at: c.at === undefined && !fresh ? old.at : this.point(c.at, 'at'),
+      }
+    }
     if (old.kind !== 'text') {
       const lineWidth = optional(c, 'lineWidth')
       const ends = this.ends(old.kind, c, fresh)

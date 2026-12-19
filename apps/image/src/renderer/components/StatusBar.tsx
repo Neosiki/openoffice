@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import type { Neighbors } from '../../shared/ipc'
 import { useI18n } from '../i18n/locale'
 import { IconButton } from './controls'
+import { Dimensions } from './Dimensions'
 
 export function StatusBar({
   size,
@@ -40,7 +41,9 @@ export function StatusBar({
           />
         </div>
       )}
-      <span className="im-size">{`${size.width} × ${size.height}`}</span>
+      <span className="im-size">
+        <Dimensions {...size} />
+      </span>
       <div className="im-group">
         <IconButton icon="minus" label={t('zoomOut')} onClick={() => onZoom(-1)} />
         <button

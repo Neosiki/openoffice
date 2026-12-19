@@ -1,8 +1,8 @@
 /** The open picture as the page knows it: the engine's state, its file, and what is being tried out. */
-import type { ImageCommand, ImageInfo, ImageSource, SaveFormat } from '@genoffice/image-engine'
+import type { ImageCommand, ImageFile, ImageInfo, ImageSource } from '@genoffice/image-engine'
 import type { LoadResult, OpenedImage } from '../../shared/ipc'
 import type { EngineClient } from './client'
-import type { Drawn, PictureState } from './protocol'
+import type { Drawn, PictureState, SaveChoice } from './protocol'
 
 /** What the stage draws. A preview is smaller than the picture it stands for. */
 export interface Shown {
@@ -34,6 +34,7 @@ export class ImageDocument {
   private frame: ImageBitmap | null = null
   private savedHead = 0
   private copiedHead: number | null = null
+  private encoded: { of: string; file: Promise<ImageFile> } | null = null
   private running = 0
   private trial = 0
   private trialRunning = false
@@ -96,8 +97,16 @@ export class ImageDocument {
     if (!this.trialRunning) void this.runTrials()
   }
 
-  async encode(format: SaveFormat, quality: number, keepMetadata: boolean): Promise<Uint8Array> {
-    return this.engine.call('encode', format, quality, keepMetadata)
+  /** The picture as a file. The last one is kept, so what was measured is what gets saved. */
+  encode({ format, quality, maxBytes, keepMetadata }: SaveChoice): Promise<ImageFile> {
+    const choice = { format, quality, maxBytes, keepMetadata }
+    const of = JSON.stringify([this.view!.info.head, choice])
+    if (this.encoded?.of !== of) this.encoded = { of, file: this.engine.call('encode', choice) }
+    return this.encoded.file
+  }
+
+  dropEncoded(): void {
+    this.encoded = null
   }
 
   isOpaque(): Promise<boolean> {

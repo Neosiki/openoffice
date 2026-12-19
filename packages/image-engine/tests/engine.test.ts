@@ -35,6 +35,21 @@ describe('ImageSession', () => {
     page.dispose()
   })
 
+  it('saves under a size, or says that it cannot', () => {
+    const next = random(3)
+    const noise = picture(300, 200, () => [next() * 255, next() * 255, next() * 255, 255])
+    const session = ImageSession.fromPixels(noise)
+    const file = session.encodeWithin('jpeg', 20_000)
+    expect(file.bytes.length).toBeLessThanOrEqual(20_000)
+    const back = ImageSession.open(file.bytes)
+    expect(back.info()).toMatchObject({ width: file.width, height: file.height })
+    expect(() => session.encodeWithin('png', 50)).toThrow(
+      expect.objectContaining({ code: 'cannot_fit' }),
+    )
+    back.dispose()
+    session.dispose()
+  })
+
   it('edits, undoes, redoes and saves', () => {
     const start = picture(6, 4, (x, y) => [x * 40, y * 60, 10, 255])
     const session = ImageSession.fromPixels(start)

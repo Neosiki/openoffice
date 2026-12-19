@@ -18,4 +18,5 @@ export const ko = {
   dlgPickSaveFolder: '저장할 곳 고르기',
   btnSaveHere: '여기에 저장',
   coveredFolder: '얼굴 가린 사진',
+  convertedFolder: '바꾼 사진',
 } satisfies Record<keyof typeof zh, string>

@@ -12,6 +12,8 @@ pub enum ErrorCode {
     UnknownLayer,
     UnknownResource,
     EncodeFailed,
+    /// No size and quality brings the file under the limit asked for.
+    CannotFit,
 }
 
 /// Every failure of the engine. The text is English and meant for a model or a log; the app

@@ -18,4 +18,5 @@ export const zhTW = {
   dlgPickSaveFolder: '選擇儲存位置',
   btnSaveHere: '儲存在這裡',
   coveredFolder: '已遮住臉部的照片',
+  convertedFolder: '轉換後的照片',
 } satisfies Record<keyof typeof zh, string>

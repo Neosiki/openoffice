@@ -18,4 +18,5 @@ export const ru = {
   dlgPickSaveFolder: 'Куда сохранить',
   btnSaveHere: 'Сохранить сюда',
   coveredFolder: 'Фото со скрытыми лицами',
+  convertedFolder: 'Преобразованные фото',
 } satisfies Record<keyof typeof zh, string>

@@ -10,17 +10,18 @@ import {
 } from 'react'
 import { aiVisible, printLayoutText, useAppChoice, useSplitPaneFocusPing } from '@genoffice/ui'
 import { createDefaultOptions } from '@genoffice/print-layout/plan'
-import type { ImageCommand, SaveFormat } from '@genoffice/image-engine'
+import type { ImageCommand } from '@genoffice/image-engine'
 import { saveFormatOfPath } from '../shared/formats'
+import { isPastedPicture } from '@genoffice/electron-utils/pasted-picture'
 import type { ImageMenuCommand, LoadResult, Neighbors, SaveMode } from '../shared/ipc'
 import type { ImagePrintJob } from '../shared/print-api'
 import { AiDock, useAiDock } from './ai/AiDock'
 import type { ImageAiHost } from './ai/host'
-import { PanelActions } from './components/controls'
+import { PanelActions, Slider } from './components/controls'
 import { NotePanel } from './components/NotePanel'
 import { PrintDialog } from './components/PrintDialog'
-import { Ribbon, TOOL_LABEL, type Tool } from './components/Ribbon'
-import { DEFAULT_QUALITY, SaveDialog, type SaveChoice } from './components/SaveDialog'
+import { isDrawTool, Ribbon, TOOL_LABEL, type DrawTool, type Tool } from './components/Ribbon'
+import { SaveDialog } from './components/SaveDialog'
 import { Stage, type StageMode } from './components/Stage'
 import { StatusBar } from './components/StatusBar'
 import {
@@ -35,12 +36,14 @@ import {
   type EditActions,
   type RatioChoice,
 } from './components/ToolPanel'
-import { noteOfLayer, type Box, type Note, type Point } from './draw/annotation'
+import { nextNumber, noteOfLayer, type Box, type Note, type Point } from './draw/annotation'
 import { fitRatio, wholePixels } from './draw/crop'
 import { packed } from './draw/pack'
-import { firstStyle, styleOf, withStyle, type NoteStyle } from './draw/note-style'
+import { firstMarkerStyle, firstStyle, styleOf, withStyle, type NoteStyle } from './draw/note-style'
+import { BRUSH_MARK, MARKER_OPACITY, pathOf, strokeCommand, type Stroke } from './draw/stroke'
 import { EngineCallError, EngineClient } from './engine/client'
 import { ImageDocument, loadedImage, LoadError } from './engine/image-document'
+import { PLAIN_SAVE, type SaveChoice } from './engine/protocol'
 import {
   coverEdit,
   marksOf,
@@ -51,7 +54,10 @@ import {
 } from './faces/face-marks'
 import { FaceBatch } from './faces/FaceBatch'
 import { CoverChoice, FaceSummary } from './faces/FaceControls'
+import { failureKey } from './failures'
 import { useI18n, type StringKey } from './i18n/locale'
+import { ConvertPhotos } from './photos/ConvertPhotos'
+import { StitchPhotos } from './photos/StitchPhotos'
 import { useNotes } from './use-notes'
 import { useViewport } from './use-viewport'
 
@@ -61,16 +67,21 @@ const TOAST_MS = 4_000
 const PRINT_SIDE = 7000
 const PRINT_QUALITY = 0.95
 
-const FAILURE_KEYS = {
-  unsupported_format: 'failUnsupported',
-  damaged: 'failDamaged',
-  out_of_memory: 'failTooLarge',
-} as const satisfies Record<string, StringKey>
+const MANY_PHOTOS = [
+  ['faces', 'batchTitle'],
+  ['stitch', 'stitchTitle'],
+  ['convert', 'convertTitle'],
+] as const satisfies readonly (readonly [string, StringKey])[]
+type ManyPhotos = (typeof MANY_PHOTOS)[number][0]
 
-function failureKey(err: unknown): StringKey {
-  const code = err instanceof EngineCallError ? err.code : ''
-  return code in FAILURE_KEYS ? FAILURE_KEYS[code as keyof typeof FAILURE_KEYS] : 'failEdit'
-}
+const DRAW_HINT = {
+  text: 'textHint',
+  arrow: 'lineHint',
+  box: 'lineHint',
+  number: 'numberHint',
+  pen: 'strokeHint',
+  marker: 'strokeHint',
+} as const satisfies Record<DrawTool, StringKey>
 
 /** Runs whichever `run` the last render made: listeners set up once stay current. */
 function useLatest<A extends unknown[], R>(run: (...args: A) => R): (...args: A) => R {
@@ -99,19 +110,27 @@ export default function App(): ReactElement {
   const [tool, setTool] = useState<Tool | null>(null)
   const [crop, setCrop] = useState<Box>({ x: 0, y: 0, width: 1, height: 1 })
   const [ratio, setRatio] = useState<RatioChoice>('free')
-  const [style, setStyle] = useState<NoteStyle | null>(null)
+  const [inkStyle, setInkStyle] = useState<NoteStyle | null>(null)
+  const [markerStyle, setMarkerStyle] = useState<NoteStyle | null>(null)
+  /** shown by the stage until the picture has them */
+  const [strokes, setStrokes] = useState<readonly Stroke[]>([])
+  const strokesDone = useRef(Promise.resolve())
   const [blockSize, setBlockSize] = useState(16)
+  const [mosaicBrush, setMosaicBrush] = useState(false)
+  const [brushWidth, setBrushWidth] = useState(40)
   /** the faces while their tool is in hand; null while they are looked for */
   const [faces, setFaces] = useState<FaceMark[] | null>(null)
   const [cover, setCover] = useState<Cover>({ kind: 'mosaic' })
-  const [manyPhotos, setManyPhotos] = useState(false)
+  const [manyPhotos, setManyPhotos] = useState<ManyPhotos | null>(null)
   const pendingFaces = useRef<{ marks: FaceMark[]; cover: Cover } | null>(null)
   pendingFaces.current = tool === 'faces' && faces ? { marks: faces, cover } : null
   /** counts thrown-away trials, so that their panel starts over */
   const [trialRound, setTrialRound] = useState(0)
   const trial = useRef<ImageCommand[]>([])
   const askedSave = useRef<((choice: SaveChoice | null) => void) | null>(null)
-  const [saveDialog, setSaveDialog] = useState<SaveFormat | null>(null)
+  const [saveDialog, setSaveDialog] = useState<SaveChoice | null>(null)
+  /** how this picture was last saved: saving again must not bring back its size or its place */
+  const lastSave = useRef<SaveChoice | null>(null)
   const { viewport, stageSize, setStageSize, setZoom, zoomTo, zoomBy } = useViewport(
     view?.shown ?? { width: 1, height: 1 },
   )
@@ -135,7 +154,7 @@ export default function App(): ReactElement {
     const { info, source } = doc.getView()!
     setOpenError(null)
     setNotice(
-      result.ok && result.image.restored
+      result.ok && result.image.restored && !result.image.pasted
         ? 'noticeRestored'
         : source.animated
           ? 'noticeMoving'
@@ -144,10 +163,13 @@ export default function App(): ReactElement {
             : null,
     )
     trial.current = []
+    lastSave.current = null
     setTool(null)
     setZoom(null)
-    setStyle(firstStyle(info))
+    setInkStyle(firstStyle(info))
+    setMarkerStyle(firstMarkerStyle(info))
     setBlockSize(Math.max(8, Math.round(Math.max(info.width, info.height) / 60)))
+    setBrushWidth(Math.max(6, Math.round(Math.max(info.width, info.height) / 50)))
     notes.select(null)
     setNeighbors(await window.imageApi.neighbors())
   }
@@ -187,6 +209,20 @@ export default function App(): ReactElement {
     await change(() => doc.apply(commands[0].op, commands)).catch(fail)
   }
 
+  /** The next line may start before this one is in the picture: handwriting does not wait. */
+  const addStroke = (stroke: Stroke): void => {
+    const command: ImageCommand =
+      tool === 'erase'
+        ? { op: 'erase', path: pathOf(stroke) }
+        : tool === 'mosaic'
+          ? { op: 'mosaic', blockSize, path: pathOf(stroke) }
+          : strokeCommand(stroke)
+    setStrokes((now) => [...now, stroke])
+    strokesDone.current = change(() => doc.apply(command.op, [command]))
+      .catch(fail)
+      .then(() => setStrokes((now) => now.filter((s) => s !== stroke)))
+  }
+
   const coverFaces = async (): Promise<void> => {
     const pending = pendingFaces.current
     putFacesAway()
@@ -204,6 +240,7 @@ export default function App(): ReactElement {
 
   /** What was tried out is kept when the user goes on to something else: it is what the window shows. */
   const settleEdits = async (): Promise<void> => {
+    await strokesDone.current
     if (pendingFaces.current?.marks.some((mark) => mark.covered)) await coverFaces()
     if (trial.current.length > 0) await apply(...trial.current)
     if (notes.live) await notes.keep(notes.live)
@@ -235,10 +272,10 @@ export default function App(): ReactElement {
     if (!dropTrial()) await change(() => doc[by]()).catch(fail)
   }
 
-  const askHowToSave = (format: SaveFormat): Promise<SaveChoice | null> =>
+  const askHowToSave = (initial: SaveChoice): Promise<SaveChoice | null> =>
     new Promise((resolve) => {
       askedSave.current = resolve
-      setSaveDialog(format)
+      setSaveDialog(initial)
     })
 
   const save = async (mode: SaveMode): Promise<boolean> => {
@@ -251,9 +288,8 @@ export default function App(): ReactElement {
       const inPlace = mode === 'save' && own !== null && !source.animated
       if (inPlace && !dirty) return true
 
-      const choice: SaveChoice | null = inPlace
-        ? { format: own, quality: DEFAULT_QUALITY, keepMetadata: true }
-        : await askHowToSave(own ?? 'png')
+      const usual = { ...(lastSave.current ?? PLAIN_SAVE), format: own ?? 'png' }
+      const choice = inPlace ? usual : await askHowToSave(usual)
       if (!choice) return false
       if (choice.format === 'jpeg' && !(await doc.isOpaque())) {
         if (!(await window.imageApi.confirmFlatten())) return false
@@ -267,20 +303,24 @@ export default function App(): ReactElement {
         if (!target.canceled) setToast({ text: t('failSave'), detail: target.error })
         return false
       }
-      const bytes = await doc.encode(target.format, choice.quality, choice.keepMetadata)
+      const { bytes } = await doc.encode({ ...choice, format: target.format })
       const saved = await window.imageApi.save(target.token, bytes)
       if (!saved.ok) {
         if (!saved.canceled) setToast({ text: t('failSave'), detail: saved.error })
         return false
       }
+      lastSave.current = choice
       doc.markSaved(saved.filePath, saved.sizeBytes, info.head)
       setNeighbors(await window.imageApi.neighbors())
       return true
     } catch (err) {
       console.error('[image]', err)
-      setToast({ text: t('failSave'), detail: (err as Error).message })
+      const key = failureKey(err, 'failSave')
+      const detail = key === 'failSave' ? (err as Error).message : t(key)
+      setToast({ text: t('failSave'), detail })
       return false
     } finally {
+      doc.dropEncoded()
       setSaving(false)
     }
   }
@@ -296,6 +336,16 @@ export default function App(): ReactElement {
     await settleEdits()
     const copied = await window.imageApi.copyImage(await doc.toPng()).catch(() => false)
     setToast({ text: t(copied ? 'copied' : 'failCopy') })
+  }
+
+  const pasteNew = async (): Promise<void> => {
+    if (!(await window.imageApi.openClipboard())) setToast({ text: t('pasteNothing') })
+  }
+
+  const onPaste = (e: ClipboardEvent): void => {
+    if (saveDialog || printing || manyPhotos || e.defaultPrevented) return
+    if (e.target instanceof Element && e.target.closest('input, textarea, .ai-dock')) return
+    if (isPastedPicture(e.clipboardData)) void pasteNew()
   }
 
   const latestSettle = useLatest(settleEdits)
@@ -414,11 +464,13 @@ export default function App(): ReactElement {
   const latestSave = useLatest(save)
   const latestMenu = useLatest(runMenu)
   const latestKey = useLatest(onKeyDown)
+  const latestPaste = useLatest(onPaste)
   useEffect(() => {
     const api = window.imageApi
     void api.load().then(latestOpen)
     const copyTimer = window.setInterval(() => void writeCopy(), RECOVERY_INTERVAL_MS)
     window.addEventListener('keydown', latestKey)
+    window.addEventListener('paste', latestPaste)
     const stops = [
       api.onSaveRequest((mode) => void latestSave(mode).then(api.sendSaveRequestAck)),
       api.onMenuCommand(latestMenu),
@@ -428,6 +480,7 @@ export default function App(): ReactElement {
     return () => {
       window.clearInterval(copyTimer)
       window.removeEventListener('keydown', latestKey)
+      window.removeEventListener('paste', latestPaste)
       stops.forEach((stop) => stop())
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -452,21 +505,25 @@ export default function App(): ReactElement {
       </div>
     )
   }
-  if (!view || !style) return <div className="im-empty">{t('loading')}</div>
+  if (!view || !inkStyle || !markerStyle) return <div className="im-empty">{t('loading')}</div>
 
   const { info } = view
   const ready = !view.busy && !saving
   const editable = view.moving === null
   const noteLayer = info.layers.find((layer) => layer.id === notes.selected)
   const note = notes.live?.note ?? (noteLayer ? noteOfLayer(noteLayer) : null)
-  const noteKind: Note['kind'] | null =
-    note?.kind ?? (tool === 'text' || tool === 'arrow' || tool === 'box' ? tool : null)
+  const noteKind: DrawTool | null = note?.kind ?? (isDrawTool(tool) ? tool : null)
+  const [style, setStyle] =
+    noteKind === 'marker' ? [markerStyle, setMarkerStyle] : [inkStyle, setInkStyle]
 
   const restyle = (next: NoteStyle, done: boolean): void => {
     setStyle(next)
-    if (!note) return
+    if (note) changeNote(withStyle(note, next), done)
+  }
+
+  const changeNote = (changed: Note, done: boolean): void => {
     const live = {
-      note: withStyle(note, next),
+      note: changed,
       layer: notes.live ? notes.live.layer : noteLayer!.id,
       typing: notes.live?.typing ?? false,
     }
@@ -479,11 +536,13 @@ export default function App(): ReactElement {
     setNotice(null)
   }
 
-  const newNote = (kind: 'text' | 'arrow' | 'box', at: Point): Note => {
+  const newNote = (kind: Note['kind'], at: Point): Note => {
     const blank: Note =
       kind === 'text'
         ? { kind, at, text: '', size: 0, color: '', bold: false, plate: null }
-        : { kind, from: at, to: at, color: '', width: 0 }
+        : kind === 'number'
+          ? { kind, at, value: nextNumber(info.layers), size: 0, color: '' }
+          : { kind, from: at, to: at, color: '', width: 0 }
     return withStyle(blank, style)
   }
 
@@ -497,17 +556,41 @@ export default function App(): ReactElement {
             cover,
             onToggle: (id) => setFaces(toggled(faces, id)),
           }
-        : tool === 'mosaic' || tool === 'text' || tool === 'arrow' || tool === 'box'
-          ? { kind: tool }
-          : { kind: 'look' }
+        : tool === 'pen' || tool === 'marker'
+          ? {
+              kind: 'stroke',
+              color: style.color,
+              width: style.width,
+              opacity: tool === 'marker' ? MARKER_OPACITY : 1,
+            }
+          : tool === 'erase' || (tool === 'mosaic' && mosaicBrush)
+            ? { kind: 'stroke', width: brushWidth, ...BRUSH_MARK }
+            : tool === 'mosaic' || isDrawTool(tool)
+              ? { kind: tool }
+              : { kind: 'look' }
 
+  const brushSize = (
+    <Slider
+      label={t('brushSize')}
+      value={brushWidth}
+      min={4}
+      max={Math.max(brushWidth, Math.round(Math.max(info.width, info.height) / 8))}
+      unit="px"
+      onChange={setBrushWidth}
+    />
+  )
   const trialKey = `${info.head}:${trialRound}`
   const panel = noteKind ? (
     <NotePanel
       kind={noteKind}
-      hint={t(note ? 'noteHint' : noteKind === 'text' ? 'textHint' : 'lineHint')}
+      hint={t(note ? 'noteHint' : DRAW_HINT[noteKind])}
       style={note ? styleOf(note, style) : style}
       longestSide={Math.max(info.width, info.height)}
+      number={
+        note?.kind === 'number'
+          ? { value: note.value, onChange: (value) => changeNote({ ...note, value }, true) }
+          : undefined
+      }
       onChange={(next) => restyle(next, false)}
       onDone={(next) => restyle(next, true)}
       onDelete={noteLayer && (() => void notes.remove(noteLayer.id).catch(fail))}
@@ -526,7 +609,18 @@ export default function App(): ReactElement {
       onCancel={() => setTool(null)}
     />
   ) : tool === 'mosaic' ? (
-    <MosaicPanel blockSize={blockSize} onBlockSize={setBlockSize} />
+    <MosaicPanel
+      blockSize={blockSize}
+      onBlockSize={setBlockSize}
+      brush={mosaicBrush}
+      onBrush={setMosaicBrush}
+      brushSize={brushSize}
+    />
+  ) : tool === 'erase' ? (
+    <>
+      <p className="im-hint">{t('eraseHint')}</p>
+      {brushSize}
+    </>
   ) : tool === 'faces' ? (
     <>
       <CoverChoice cover={cover} onCover={setCover} />
@@ -546,10 +640,24 @@ export default function App(): ReactElement {
       </PanelActions>
       <div className="im-batch-entry">
         <p className="im-hint">{t('facesLocal')}</p>
-        <button type="button" className="im-btn" onClick={() => setManyPhotos(true)}>
+        <button type="button" className="im-btn" onClick={() => setManyPhotos('faces')}>
           {t('batchOpen')}
         </button>
       </div>
+    </>
+  ) : tool === 'many' ? (
+    <>
+      <p className="im-hint">{t('manyHint')}</p>
+      {MANY_PHOTOS.map(([which, title]) => (
+        <button
+          key={which}
+          type="button"
+          className="im-btn large"
+          onClick={() => setManyPhotos(which)}
+        >
+          {t(title)}
+        </button>
+      ))}
     </>
   ) : tool === 'info' ? (
     <InfoPanel view={view} />
@@ -579,6 +687,7 @@ export default function App(): ReactElement {
         onUndo={() => void undo('undo')}
         onRedo={() => void undo('redo')}
         onCopy={() => void copy()}
+        onPaste={() => void pasteNew()}
         onAskPrint={(destination) => void askPrint(destination)}
         onPrintNow={printNow}
         onNotice={(text) => setToast({ text })}
@@ -604,8 +713,9 @@ export default function App(): ReactElement {
             viewport={viewport}
             size={stageSize}
             mode={stageMode}
-            waiting={view.busy || saving}
+            waiting={saving || (view.busy && stageMode.kind !== 'stroke')}
             live={notes.live}
+            strokes={strokes}
             selected={notes.selected}
             newNote={newNote}
             onSize={setStageSize}
@@ -617,6 +727,7 @@ export default function App(): ReactElement {
                 ? setFaces(withMark(faces, region, info))
                 : void apply({ op: 'mosaic', blockSize, region })
             }
+            onStroke={addStroke}
             onSelect={notes.select}
             onLive={notes.show}
             onKeep={(live) => void notes.keep(live).catch(fail)}
@@ -643,7 +754,8 @@ export default function App(): ReactElement {
       />
       {saveDialog && (
         <SaveDialog
-          initialFormat={saveDialog}
+          initial={saveDialog}
+          make={(choice) => doc.encode(choice)}
           onAnswer={(choice) => {
             setSaveDialog(null)
             askedSave.current?.(choice)
@@ -658,9 +770,11 @@ export default function App(): ReactElement {
           onMessage={(text) => setToast({ text })}
         />
       )}
-      {manyPhotos && (
-        <FaceBatch cover={cover} onCover={setCover} onClose={() => setManyPhotos(false)} />
+      {manyPhotos === 'faces' && (
+        <FaceBatch cover={cover} onCover={setCover} onClose={() => setManyPhotos(null)} />
       )}
+      {manyPhotos === 'stitch' && <StitchPhotos onClose={() => setManyPhotos(null)} />}
+      {manyPhotos === 'convert' && <ConvertPhotos onClose={() => setManyPhotos(null)} />}
       {toast && (
         <div className="im-toast" role="status">
           {toast.text}

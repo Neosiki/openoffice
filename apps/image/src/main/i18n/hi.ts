@@ -18,4 +18,5 @@ export const hi = {
   dlgPickSaveFolder: 'सहेजने की जगह चुनें',
   btnSaveHere: 'यहाँ सहेजें',
   coveredFolder: 'चेहरे ढकी फ़ोटो',
+  convertedFolder: 'बदली हुई फ़ोटो',
 } satisfies Record<keyof typeof zh, string>

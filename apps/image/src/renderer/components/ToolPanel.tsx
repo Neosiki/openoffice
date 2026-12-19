@@ -1,13 +1,15 @@
 /** The side panels. One that tries values out starts over when the picture changes (its `key` does that). */
-import { useState, type ReactElement } from 'react'
+import { useState, type ReactElement, type ReactNode } from 'react'
 import { Dropdown } from '@genoffice/ui'
 import type { ImageCommand } from '@genoffice/image-engine'
 import type { Box } from '../draw/annotation'
 import { lookCommands, PLAIN_LOOK, type Look } from '../draw/look'
 import type { Ratio } from '../draw/crop'
 import type { ImageView } from '../engine/image-document'
+import { fileSizeText } from '../file-size'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { IconButton, NumberField, PanelActions, Slider } from './controls'
+import { Dimensions } from './Dimensions'
 
 /** The longest side a canvas can draw without falling back to slow software. */
 const MAX_SIDE = 16384
@@ -89,7 +91,9 @@ export function CropPanel({
           onPick={onRatio}
         />
       </div>
-      <p className="im-value">{`${frame.width} × ${frame.height}`}</p>
+      <p className="im-value">
+        <Dimensions {...frame} />
+      </p>
       <PanelActions>
         <button type="button" className="im-btn" onClick={onCancel}>
           {t('cancel')}
@@ -293,14 +297,33 @@ export function CutoutPanel({ edit }: { edit: EditActions }): ReactElement {
 export function MosaicPanel({
   blockSize,
   onBlockSize,
+  brush,
+  onBrush,
+  brushSize,
 }: {
   blockSize: number
   onBlockSize(size: number): void
+  /** rubbing over what is to be covered, instead of a frame around it */
+  brush: boolean
+  onBrush(brush: boolean): void
+  brushSize: ReactElement
 }): ReactElement {
   const { t } = useI18n()
   return (
     <>
       <p className="im-hint">{t('mosaicHint')}</p>
+      <div className="im-field">
+        <span>{t('mosaicWith')}</span>
+        <Dropdown<'frame' | 'brush'>
+          value={brush ? 'brush' : 'frame'}
+          ariaLabel={t('mosaicWith')}
+          options={[
+            { value: 'frame', label: t('mosaicFrame') },
+            { value: 'brush', label: t('mosaicBrush') },
+          ]}
+          onPick={(how) => onBrush(how === 'brush')}
+        />
+      </div>
       <Slider
         label={t('mosaicSize')}
         value={blockSize}
@@ -309,26 +332,20 @@ export function MosaicPanel({
         unit="px"
         onChange={onBlockSize}
       />
+      {brush && brushSize}
     </>
   )
 }
 
 const FORMAT_NAME = { png: 'PNG', jpeg: 'JPEG', webp: 'WebP', gif: 'GIF', bmp: 'BMP' }
-const MEGABYTE = 1024 * 1024
 
 export function InfoPanel({ view }: { view: ImageView }): ReactElement {
   const { lang, t } = useI18n()
   const { filePath, info, source, sizeBytes } = view
-  const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 })
-  const rows = [
-    [t('infoSize'), `${info.width} × ${info.height}`],
+  const rows: [name: string, value: ReactNode][] = [
+    [t('infoSize'), <Dimensions {...info} />],
     [t('infoFormat'), source.format ? FORMAT_NAME[source.format] : ''],
-    [
-      t('infoFileSize'),
-      sizeBytes >= MEGABYTE
-        ? `${number.format(sizeBytes / MEGABYTE)} MB`
-        : `${number.format(sizeBytes / 1024)} KB`,
-    ],
+    [t('infoFileSize'), fileSizeText(sizeBytes, lang)],
   ]
   return (
     <>

@@ -147,6 +147,44 @@ describe('commands from the model', () => {
     expect(words.y + words.height).toBeLessThanOrEqual(200)
   })
 
+  it('erase a small thing where the model saw it', () => {
+    expect(run({ op: 'erase', region: { x: 10, y: 10, width: 5, height: 5 } }).commands).toEqual([
+      { op: 'erase', region: { x: 20, y: 20, width: 10, height: 10 } },
+    ])
+  })
+
+  it('highlight a line of words, and number steps in order', async () => {
+    const first = run(
+      { op: 'highlight', region: { x: 20, y: 30, width: 60, height: 10 } },
+      { op: 'number', at: { x: 50, y: 50 } },
+      { op: 'number', at: { x: 80, y: 50 } },
+      { op: 'number', at: { x: 110, y: 50 }, value: 7 },
+      { op: 'number', at: { x: 140, y: 50 } },
+    )
+    expect(first.commands[0]).toMatchObject({
+      op: 'stroke',
+      points: [
+        [50, 70],
+        [150, 70],
+      ],
+      width: 20,
+      opacity: 0.4,
+    })
+    await page.edit(first.commands, first.drawn)
+    const words = inWords(page.view().info, half, null)
+    expect([...words.matchAll(/number (\d+), middle at x (\d+)/g)].map((m) => m[1])).toEqual([
+      '1',
+      '2',
+      '7',
+      '8',
+    ])
+    const [, one] = page.view().info.layers
+    const changed = run({ op: 'changeNote', note: one.id, value: 5, at: { x: 10, y: 20 } })
+    await page.edit(changed.commands, changed.drawn)
+    expect(inWords(page.view().info, half, null)).toContain('number 5, middle at x 10, y 20')
+    expect(() => run({ op: 'number', at: { x: 1, y: 1 }, value: 1.5 })).toThrow('whole number')
+  })
+
   it('change and delete a note by its number', async () => {
     const added = run(
       { op: 'text', text: 'ab', at: { x: 100, y: 10 }, align: 'center', size: 10 },

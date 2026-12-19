@@ -25,6 +25,23 @@ fn commands(text: &str) -> Result<Vec<Command>> {
         .map_err(|e| ImageError::new(ErrorCode::InvalidCommand, e.to_string()))
 }
 
+fn format_named(name: &str) -> Result<Format> {
+    serde_json::from_value(name.into()).map_err(|_| {
+        ImageError::new(
+            ErrorCode::UnsupportedFormat,
+            format!("unknown format {name}"),
+        )
+    })
+}
+
+/// A finished file and the size of the picture in it.
+#[wasm_bindgen(getter_with_clone)]
+pub struct WasmFile {
+    pub width: u32,
+    pub height: u32,
+    pub bytes: Uint8Array,
+}
+
 /// Pixels copied out of the module, so a later growth of its memory cannot detach them.
 #[wasm_bindgen]
 pub struct WasmPicture {
@@ -133,16 +150,25 @@ impl WasmSession {
     }
 
     pub fn encode(&self, format: &str, quality: u8, keep_metadata: bool) -> JsResult<Uint8Array> {
-        let format: Format = serde_json::from_value(format.into()).map_err(|_| {
-            js(ImageError::new(
-                ErrorCode::UnsupportedFormat,
-                format!("unknown format {format}"),
-            ))
-        })?;
-        let bytes = self
-            .inner
-            .encode(format, quality, keep_metadata)
+        let bytes = format_named(format)
+            .and_then(|format| self.inner.encode(format, quality, keep_metadata))
             .map_err(js)?;
         Ok(Uint8Array::from(&bytes[..]))
+    }
+
+    pub fn encode_within(
+        &self,
+        format: &str,
+        max_bytes: usize,
+        keep_metadata: bool,
+    ) -> JsResult<WasmFile> {
+        let fitted = format_named(format)
+            .and_then(|format| self.inner.encode_within(format, max_bytes, keep_metadata))
+            .map_err(js)?;
+        Ok(WasmFile {
+            width: fitted.width as u32,
+            height: fitted.height as u32,
+            bytes: Uint8Array::from(&fitted.bytes[..]),
+        })
     }
 }

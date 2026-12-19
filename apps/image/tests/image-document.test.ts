@@ -7,6 +7,8 @@ import { ImageDocument } from '../src/renderer/engine/image-document'
 class FakeEngine {
   head = 0
   fail = false
+  /** how many files were made */
+  files = 0
   readonly previews: { commands: ImageCommand[]; answer(): Promise<void> }[] = []
   private size = { width: 3200, height: 1600 }
 
@@ -38,6 +40,10 @@ class FakeEngine {
           },
         })
       })
+    }
+    if (name === 'encode') {
+      const bytes = new Uint8Array([++this.files])
+      return Promise.resolve({ bytes, ...this.size })
     }
     if (this.fail) return Promise.reject(new Error('refused'))
     this.head = name === 'undo' ? 0 : this.head + 1
@@ -105,6 +111,17 @@ describe('the open picture', () => {
     await doc.apply('invert', [{ op: 'invert' }])
     await engine.previews[1].answer()
     expect(doc.getView()!.shown.bitmap.width).toBe(3200)
+  })
+
+  it('saves the file whose size was shown, and makes a new one after an edit', async () => {
+    const choice = { format: 'jpeg', quality: 80, maxBytes: null, keepMetadata: true } as const
+    const shown = await doc.encode(choice)
+    expect(await doc.encode({ ...choice })).toBe(shown)
+    await doc.encode({ ...choice, maxBytes: 500 })
+    expect(engine.files).toBe(2)
+    await doc.apply('invert', [{ op: 'invert' }])
+    await doc.encode({ ...choice, maxBytes: 500 })
+    expect(engine.files).toBe(3)
   })
 
   it('keeps showing the picture when an edit is refused', async () => {

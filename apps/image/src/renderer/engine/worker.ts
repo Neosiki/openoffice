@@ -4,9 +4,18 @@ import {
   ImageSession,
   initImageEngine,
   type ImageCommand,
+  type ImageFile,
   type Pixels,
 } from '@genoffice/image-engine'
-import type { Drawn, EngineCalls, EngineReply, EngineRequest, PictureState } from './protocol'
+import type {
+  Drawn,
+  EngineCalls,
+  EngineReply,
+  EngineRequest,
+  GlancedPhoto,
+  PictureState,
+  SaveChoice,
+} from './protocol'
 
 /** `self` is typed as a window here; in a worker it has these two. */
 const scope = self as unknown as {
@@ -62,6 +71,21 @@ async function withFile<T>(
   }
 }
 
+function fileOf(
+  picture: ImageSession,
+  { format, quality, maxBytes, keepMetadata }: SaveChoice,
+): ImageFile {
+  if (maxBytes !== null) return picture.encodeWithin(format, maxBytes, keepMetadata)
+  const { width, height } = picture.info()
+  return { bytes: picture.encode(format, { quality, keepMetadata }), width, height }
+}
+
+async function glanceAt(file: ImageSession, thumbSide: number): Promise<GlancedPhoto> {
+  const { width, height } = file.info()
+  const frame = await bitmapOf(file.preview([], thumbSide))
+  return { width, height, source: file.source(), frame }
+}
+
 type Async<F> = F extends (...args: infer A) => infer R ? (...args: A) => R | Promise<R> : never
 
 const calls: { [K in keyof EngineCalls]: Async<EngineCalls[K]> } = {
@@ -89,30 +113,26 @@ const calls: { [K in keyof EngineCalls]: Async<EngineCalls[K]> } = {
     for (let i = 3; i < data.length; i += 4) if (data[i] !== 255) return false
     return true
   },
-  encode: (format, quality, keepMetadata) => current().encode(format, { quality, keepMetadata }),
+  encode: (choice) => fileOf(current(), choice),
   faces: () => current().faces(),
+  glance: (bytes, thumbSide) => withFile(bytes, (file) => glanceAt(file, thumbSide)),
   scan: (bytes, thumbSide) =>
-    withFile(bytes, async (file) => {
-      const { width, height } = file.info()
-      return {
-        width,
-        height,
-        source: file.source(),
-        faces: file.faces(),
-        frame: await bitmapOf(file.preview([], thumbSide)),
-      }
-    }),
-  rewrite: (bytes, commands, drawn, format, quality, keepMetadata) =>
+    withFile(bytes, async (file) => ({
+      ...(await glanceAt(file, thumbSide)),
+      faces: file.faces(),
+    })),
+  rewrite: (bytes, commands, drawn, choice) =>
     withFile(bytes, (file) => {
-      if (commands.length > 0) applyTo(file, 'faces', commands, drawn)
-      return file.encode(format, { quality, keepMetadata })
+      if (commands.length > 0) applyTo(file, 'rewrite', commands, drawn)
+      return fileOf(file, choice).bytes
     }),
 }
 
 function transfersOf(value: unknown): Transferable[] {
   if (value instanceof ImageBitmap) return [value]
   if (value instanceof Uint8Array) return [value.buffer as ArrayBuffer]
-  const frame = (value as Partial<PictureState> | null)?.frame
+  const { frame, bytes } = (value ?? {}) as Partial<PictureState & ImageFile>
+  if (bytes) return [bytes.buffer as ArrayBuffer]
   return frame ? [frame] : []
 }
 

@@ -18,4 +18,5 @@ export const cs = {
   dlgPickSaveFolder: 'Vybrat místo uložení',
   btnSaveHere: 'Uložit sem',
   coveredFolder: 'Fotky se zakrytými obličeji',
+  convertedFolder: 'Převedené fotky',
 } satisfies Record<keyof typeof zh, string>

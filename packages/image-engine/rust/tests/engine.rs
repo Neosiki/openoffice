@@ -461,3 +461,216 @@ fn an_animation_is_reported() {
     assert!(s.source().animated);
     assert_eq!(s.source().format, Some(Format::Gif));
 }
+
+/// Soft shapes with some grain, so a size is as hard to meet as with a photo.
+fn photo(width: usize, height: usize) -> Bitmap {
+    let px = (0..width * height)
+        .flat_map(|i| {
+            let (x, y) = ((i % width) as f32, (i / width) as f32);
+            let grain = (i.wrapping_mul(2_654_435_761) >> 13 & 31) as f32;
+            let at =
+                |p: f32| (110.0 + 90.0 * (x / 37.0 + p).sin() * (y / 23.0).cos() + grain) as u8;
+            [at(0.0), at(1.0), at(2.0), 255]
+        })
+        .collect();
+    Bitmap::from_rgba(width, height, px).unwrap()
+}
+
+#[test]
+fn a_file_stays_under_the_limit_and_gives_up_quality_before_size() {
+    let s = Session::from_bitmap(photo(900, 600));
+    let best = s.encode(Format::Jpeg, 92, true).unwrap();
+    let rough = s.encode(Format::Jpeg, 70, true).unwrap();
+
+    // room enough: the same file as without a limit
+    let free = s.encode_within(Format::Jpeg, best.len(), true).unwrap();
+    assert_eq!(free.bytes, best);
+
+    let max = (best.len() + rough.len()) / 2;
+    let softer = s.encode_within(Format::Jpeg, max, true).unwrap();
+    assert_eq!((softer.width, softer.height), (900, 600));
+    assert!(softer.bytes.len() <= max && softer.bytes.len() > rough.len());
+
+    for format in [Format::Jpeg, Format::Png, Format::Webp] {
+        let max = 40_000;
+        let small = s.encode_within(format, max, true).unwrap();
+        assert!(small.bytes.len() <= max, "{format:?}");
+        assert!(
+            small.bytes.len() > max * 3 / 4,
+            "{format:?}: {}",
+            small.bytes.len()
+        );
+        assert!(small.width < 900);
+        assert!((small.width as f64 / small.height as f64 - 1.5).abs() < 0.02);
+        let (back, _) = codec::decode(&small.bytes).unwrap();
+        assert_eq!((back.width, back.height), (small.width, small.height));
+    }
+}
+
+#[test]
+fn a_limit_nothing_fits_under_is_refused() {
+    let s = Session::from_bitmap(photo(300, 200));
+    for max in [0, 100, 700] {
+        let failed = s.encode_within(Format::Jpeg, max, true).err().unwrap();
+        assert_eq!(failed.code, ErrorCode::CannotFit);
+    }
+}
+
+#[test]
+fn a_stroke_covers_its_width_and_is_no_denser_where_it_crosses_itself() {
+    let mut s = Session::from_bitmap(flat(60, 40, [255, 255, 255, 255]));
+    run(
+        &mut s,
+        r##"[{"op":"stroke","points":[[10,20],[50,20]],"width":6,"color":"#ff0000"}]"##,
+    );
+    let red = [255, 0, 0, 255];
+    let b = shown(&s);
+    for (x, y, color) in [
+        (30, 17, red),
+        (30, 22, red),
+        (30, 16, [255; 4]),
+        (30, 23, [255; 4]),
+        (8, 19, red),
+        (51, 20, red),
+        (6, 20, [255; 4]),
+        (53, 20, [255; 4]),
+        // the ends are round
+        (7, 17, [255; 4]),
+    ] {
+        assert_eq!(pixel(&b, x, y), color, "{x},{y}");
+    }
+
+    s.undo().unwrap();
+    run(
+        &mut s,
+        r##"[{"op":"stroke","points":[[5,5],[55,35],[55,5],[5,35]],"width":4,"color":"#ffff00","opacity":0.4}]"##,
+    );
+    let b = shown(&s);
+    assert_eq!(pixel(&b, 30, 20), [255, 255, 153, 255]);
+    assert_eq!(pixel(&b, 55, 20), [255, 255, 153, 255]);
+    assert_eq!(pixel(&b, 2, 20), [255; 4]);
+}
+
+#[test]
+fn a_stroke_may_leave_the_picture_and_shows_on_transparent_parts() {
+    let mut s = Session::from_bitmap(flat(20, 20, [0, 0, 0, 0]));
+    run(
+        &mut s,
+        r##"[{"op":"stroke","points":[[-50,10],[900,10.5],[1e6,-1e6]],"width":4,"color":"#0000ff","opacity":0.5},
+            {"op":"stroke","points":[[3,17]],"width":4,"color":"#00ff00"}]"##,
+    );
+    let b = shown(&s);
+    assert_eq!(pixel(&b, 10, 10), [0, 0, 255, 128]);
+    assert_eq!(pixel(&b, 3, 17), [0, 255, 0, 255]);
+    assert_eq!(pixel(&b, 10, 3)[3], 0);
+    for bad in [
+        r##"[{"op":"stroke","points":[],"width":4,"color":"#0000ff"}]"##,
+        r##"[{"op":"stroke","points":[[1,1]],"width":4,"color":"blue"}]"##,
+        r##"[{"op":"stroke","points":[[1,1]],"width":0,"color":"#0000ff"}]"##,
+    ] {
+        assert!(s.apply("bad", list(bad)).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn a_stroke_lies_in_the_same_place_in_a_preview() {
+    let mut s = Session::from_bitmap(flat(200, 100, [255; 4]));
+    let preview = s
+        .preview(
+            &list(
+                r##"[{"op":"stroke","points":[[40,60],[160,60]],"width":20,"color":"#000000"}]"##,
+            ),
+            100,
+        )
+        .unwrap();
+    assert_eq!((preview.width, preview.height), (100, 50));
+    assert_eq!(pixel(&preview, 50, 30), [0, 0, 0, 255]);
+    assert_eq!(pixel(&preview, 50, 24), [255; 4]);
+    assert_eq!(pixel(&preview, 50, 36), [255; 4]);
+}
+
+#[test]
+fn a_mosaic_brush_covers_its_path_and_meets_a_second_one() {
+    let b = numbered(120, 80);
+    let mut s = Session::from_bitmap(b.try_clone().unwrap());
+    let one = r#"[{"op":"mosaic","blockSize":10,"path":{"points":[[23,40],[60,40]],"width":20}}]"#;
+    run(&mut s, one);
+    let after = shown(&s);
+    // a whole block has one colour, and nothing changes beside the path
+    for (x, y) in [(40, 40), (49, 40), (45, 45)] {
+        assert_eq!(pixel(&after, x, y), pixel(&after, 40, 40));
+    }
+    assert_ne!(pixel(&after, 40, 40), pixel(&after, 50, 40));
+    for (x, y) in [(40, 28), (40, 52), (5, 40), (90, 40)] {
+        assert_eq!(pixel(&after, x, y), pixel(&b, x, y));
+    }
+    // the same place again: the blocks lie where they lay
+    run(&mut s, one);
+    assert_eq!(pixel(&shown(&s), 45, 45), pixel(&after, 45, 45));
+}
+
+/// How far two pictures are apart on average, inside a box.
+fn apart(a: &Bitmap, b: &Bitmap, (x0, y0, x1, y1): (usize, usize, usize, usize)) -> f64 {
+    let mut sum = 0.0;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            for (p, q) in pixel(a, x, y).iter().zip(pixel(b, x, y)) {
+                sum += (f64::from(*p) - f64::from(q)).abs();
+            }
+        }
+    }
+    sum / ((x1 - x0) * (y1 - y0) * 4) as f64
+}
+
+#[test]
+fn erasing_brings_back_the_pattern_behind() {
+    // stripes: a fill that only smears would lose them
+    let px = (0..160 * 120)
+        .flat_map(|i| {
+            let (x, y) = (i % 160, i / 160);
+            let light = if (x + y) / 6 % 2 == 0 { 210 } else { 90 };
+            [light, light, 120, 255]
+        })
+        .collect();
+    let clean = Bitmap::from_rgba(160, 120, px).unwrap();
+    let mut spoiled = Session::from_bitmap(clean.try_clone().unwrap());
+    run(
+        &mut spoiled,
+        r##"[{"op":"stroke","points":[[60,60],[100,60]],"width":8,"color":"#ff00ff"}]"##,
+    );
+    let hole = (56, 56, 104, 64);
+    assert!(apart(&shown(&spoiled), &clean, hole) > 40.0);
+    let erase = r#"[{"op":"erase","path":{"points":[[60,60],[100,60]],"width":14}}]"#;
+    run(&mut spoiled, erase);
+    let filled = shown(&spoiled);
+    assert!(
+        apart(&filled, &clean, hole) < 8.0,
+        "{}",
+        apart(&filled, &clean, hole)
+    );
+    assert_eq!(apart(&filled, &clean, (0, 0, 160, 50)), 0.0);
+
+    // running it again gives the same picture, or undo and redo would change it
+    spoiled.undo().unwrap();
+    run(&mut spoiled, erase);
+    assert_eq!(shown(&spoiled), filled);
+}
+
+#[test]
+fn erasing_works_at_the_edge_and_refuses_the_whole_picture() {
+    let mut s = Session::from_bitmap(flat(90, 60, [40, 90, 160, 255]));
+    run(
+        &mut s,
+        r##"[{"op":"stroke","points":[[0,0]],"width":16,"color":"#ffffff"},
+            {"op":"erase","region":{"x":-5,"y":-5,"width":16,"height":16}}]"##,
+    );
+    assert_eq!(pixel(&shown(&s), 0, 0), [40, 90, 160, 255]);
+    assert_eq!(pixel(&shown(&s), 8, 3), [40, 90, 160, 255]);
+    for bad in [
+        r#"[{"op":"erase","region":{"x":0,"y":0,"width":90,"height":60}}]"#,
+        r#"[{"op":"erase"}]"#,
+        r#"[{"op":"erase","path":{"points":[[500,500]],"width":4}}]"#,
+    ] {
+        assert!(s.apply("bad", list(bad)).is_err(), "{bad}");
+    }
+}

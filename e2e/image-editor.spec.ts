@@ -603,3 +603,276 @@ test('covers the faces in a folder of photos, and leaves the photos alone', asyn
     await expect(batch).toBeHidden()
   })
 })
+
+test('opens a screenshot from the clipboard, also from the home screen, and saves it as a new file', async () => {
+  await withPictures(async ({ app, shell, dir }) => {
+    const screenshot = (await drawnPicture(shell, 'image/png', 640, 400)).toString('base64')
+    // the system clipboard is the user's own, so the app is given one that only it can see
+    await app.evaluate(({ clipboard, nativeImage }, data) => {
+      const picture = nativeImage.createFromBuffer(Buffer.from(data, 'base64'))
+      clipboard.readImage = () => picture
+    }, screenshot)
+    const paste = (page: Page, text?: string) =>
+      page.evaluate((words) => {
+        const data = new DataTransfer()
+        data.items.add(new File([new Uint8Array([1])], 'image.png', { type: 'image/png' }))
+        if (words) data.setData('text/plain', words)
+        document.body.dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData: data, bubbles: true }),
+        )
+      }, text)
+    const tabs = async () =>
+      (await shell.evaluate(() => (window as unknown as ShellApis).aiOfficeTabs.list())).filter(
+        (tab) => tab.kind === 'image',
+      )
+
+    await expect(shell.locator('[data-kind="pasteImage"]')).toBeVisible()
+    // a copied table brings a picture of itself along, but means its text
+    await paste(shell, 'a table')
+    await paste(shell)
+    const page = await waitForPageWithUrl(app, '://image/')
+    await expect(size(page)).toHaveText('640 × 400', { timeout: 20_000 })
+    await expect(status(page)).toHaveText('Unsaved changes')
+    await expect(page.locator('.im-notice')).toHaveCount(0)
+    expect(await tabs()).toEqual([expect.objectContaining({ title: 'Untitled Image' })])
+
+    const target = join(dir, 'screenshot.png')
+    await answerDialogs(app, { savePath: target })
+    await page.locator('.im-quick [data-action="save"]').click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+    await expect(status(page)).toHaveText('Saved')
+    expect(await decoded(page, target)).toMatchObject({ width: 640, height: 400 })
+    expect((await tabs())[0].title).toBe('screenshot.png')
+
+    await paste(page)
+    await expect.poll(async () => (await tabs()).length).toBe(2)
+    await answerDialogs(app, { button: 1 })
+  })
+})
+
+test('saves a photo under a size, and keeps to it when saving again', async () => {
+  await withPictures(async ({ app, shell, dir }) => {
+    const photo = join(dir, 'a photo.jpg')
+    await writeFile(photo, asPhonePhoto(await drawnPicture(shell, 'image/jpeg', 2400, 1600)))
+    const page = await open(app, shell, photo)
+    await page.locator('.im-quick .im-text-btn').click()
+    const dialog = page.getByRole('dialog')
+    const bytes = dialog.locator('[data-fact="bytes"]')
+    const save = dialog.getByRole('button', { name: 'Save' })
+    await expect(bytes).toHaveText(/^[\d.]+ KB$/, { timeout: 20_000 })
+    await expect(dialog.locator('[data-fact="side"]')).toHaveText('1600 × 2400')
+
+    await dialog.getByRole('checkbox', { name: /Limit the file size/ }).check()
+    const limit = dialog.getByRole('textbox')
+    await limit.fill('')
+    await expect(save).toBeDisabled()
+    await limit.fill('0.2')
+    await expect(bytes).toHaveText(/cannot be made that small/)
+    await expect(save).toBeDisabled()
+    await limit.fill('20')
+    await expect(bytes).toHaveText(/^1\d(\.\d)? KB$/, { timeout: 20_000 })
+    await dialog.getByRole('checkbox', { name: /Leave out photo details|without/i }).check()
+    await expect(bytes).toHaveText(/^1\d(\.\d)? KB$/, { timeout: 20_000 })
+    await shot(page, '8-limit.png')
+    const side = await dialog.locator('[data-fact="side"]').textContent()
+
+    const target = join(dir, 'small.jpg')
+    await answerDialogs(app, { savePath: target })
+    await save.click()
+    await expect.poll(() => existsSync(target), { timeout: 20_000 }).toBe(true)
+    const small = await decoded(page, target)
+    expect(`${small.width} × ${small.height}`).toBe(side)
+    const check = async () => {
+      const file = await readFile(target)
+      expect(file.length).toBeLessThanOrEqual(20_000)
+      expect(file.includes('Exif')).toBe(false)
+      return file
+    }
+    const first = await check()
+
+    // a later edit saved in place neither grows the file nor brings the place back
+    await tool(page, 'adjust').click()
+    await page.getByRole('button', { name: /^Invert/ }).click()
+    await expect(status(page)).toHaveText('Unsaved changes')
+    await page.locator('.im-quick [data-action="save"]').click()
+    await expect(status(page)).toHaveText('Saved', { timeout: 20_000 })
+    expect((await check()).equals(first)).toBe(false)
+  })
+})
+
+test('writes by hand without losing a line, highlights, and numbers the steps', async () => {
+  await withPictures(async ({ app, shell, dir }) => {
+    const file = join(dir, 'screen.png')
+    const white = await shell.evaluate(() => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 4000, height: 2500 })
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, 4000, 2500)
+      return canvas.toDataURL('image/png').split(',')[1]
+    })
+    await writeFile(file, Buffer.from(white, 'base64'))
+    const page = await open(app, shell, file)
+
+    // five lines one right after the other: none waits for the one before
+    await tool(page, 'pen').click()
+    const columns = [0.1, 0.15, 0.2, 0.25, 0.3]
+    for (const x of columns) await dragOnPicture(page, [x, 0.1], [x, 0.3])
+    await tool(page, 'marker').click()
+    await dragOnPicture(page, [0.05, 0.2], [0.35, 0.2])
+    await tool(page, 'number').click()
+    for (const x of [0.5, 0.6, 0.7]) {
+      const spot = await onPicture(page, x, 0.2)
+      await page.mouse.click(spot.x, spot.y)
+      await expect(page.locator('.im-selected')).toBeVisible()
+    }
+    const number = page.locator('.im-number input')
+    await expect(number).toHaveValue('3')
+    await number.fill('12')
+    await number.press('Enter')
+    await tool(page, 'pen').click()
+    await shot(page, '9-drawn.png')
+
+    // a narrow window keeps every tool in sight, by its picture
+    await expect(tool(page, 'info')).toBeInViewport({ ratio: 1 })
+
+    await page.locator('.im-quick [data-action="save"]').click()
+    await expect(status(page)).toHaveText('Saved', { timeout: 20_000 })
+    const at = (x: number, y: number): [number, number] => [
+      Math.round(x * 4000),
+      Math.round(y * 2500),
+    ]
+    const { pixels } = await decoded(page, file, [
+      ...columns.map((x) => at(x, 0.15)),
+      at(0.275, 0.2),
+      at(0.48, 0.2),
+      at(0.275, 0.15),
+    ])
+    for (const pixel of pixels.slice(0, 5)) expect(pixel).toEqual([224, 49, 49, 255])
+    expect(pixels[5]).toEqual([255, 238, 177, 255])
+    expect(pixels[6]).toEqual([224, 49, 49, 255])
+    expect(pixels[7]).toEqual([255, 255, 255, 255])
+
+    // one step back takes one line off; nothing drawn by hand is a thing to pick up
+    await page.keyboard.press('Control+z')
+    await expect(status(page)).toHaveText('Unsaved changes')
+    await answerDialogs(app, { button: 1 })
+  })
+})
+
+test('joins photos into a new picture, and converts a folder of them', async () => {
+  await withPictures(async ({ app, shell, dir }) => {
+    const folder = join(dir, 'trip')
+    mkdirSync(folder)
+    const wide = await drawnPicture(shell, 'image/jpeg', 1200, 800)
+    await writeFile(join(folder, '1.jpg'), asPhonePhoto(wide))
+    await writeFile(join(folder, '2.png'), await drawnPicture(shell, 'image/png', 400, 400))
+    await writeFile(join(folder, '3.jpg'), 'not a picture')
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = (async () => ({
+        canceled: false,
+        filePaths: [path],
+      })) as typeof dialog.showOpenDialog
+    }, folder)
+    const page = await open(app, shell, join(folder, '1.jpg'))
+
+    await tool(page, 'many').click()
+    await page.getByRole('button', { name: 'Change Size and Format' }).click()
+    const convert = page.getByRole('dialog', { name: 'Change Size and Format' })
+    await convert.getByRole('button', { name: 'Add Folder' }).click()
+    await expect(convert.locator('.im-cards li')).toHaveCount(3)
+    const pixels = convert.getByRole('textbox', { name: 'Longer side (pixels)' })
+    await pixels.fill('600')
+    await pixels.press('Enter')
+    await expect(convert.locator('.im-cards li').first()).toContainText('800 × 1200 → 400 × 600')
+    await convert.getByRole('button', { name: 'File format' }).click()
+    await page.getByText(/^JPEG/).last().click()
+    await shot(page, '11-convert.png')
+    await convert.getByRole('button', { name: 'Save All' }).click()
+    await expect(convert.getByText('Photos saved: 2.')).toBeVisible({ timeout: 30_000 })
+    const results = join(folder, 'Converted photos')
+    expect(readdirSync(results).sort()).toEqual(['1.jpg', '2.jpg'])
+    expect(await decoded(page, join(results, '1.jpg'))).toMatchObject({ width: 400, height: 600 })
+    expect(await decoded(page, join(results, '2.jpg'))).toMatchObject({ width: 400, height: 400 })
+    expect(await readFile(join(folder, '1.jpg'))).toEqual(asPhonePhoto(wide))
+    await convert.getByRole('button', { name: 'Close' }).click()
+
+    await page.getByRole('button', { name: 'Join Photos' }).click()
+    const joining = page.getByRole('dialog', { name: 'Join Photos' })
+    const make = joining.getByRole('button', { name: 'Join Photos' })
+    await expect(make).toBeDisabled()
+    await joining.getByRole('button', { name: 'Add Folder' }).click()
+    const names = joining.locator('.im-photo-name')
+    await expect(names).toHaveText(['1.jpg', '2.png', '3.jpg'])
+    await expect(joining.locator('.im-photo').nth(2)).toContainText('Cannot be opened')
+    // the phone photo stands upright: 800 wide, and so is the square below it
+    await expect(joining.locator('figcaption')).toHaveText('800 × 2000')
+    await joining.locator('.im-photo').nth(1).click()
+    await joining.getByRole('button', { name: 'Earlier' }).click()
+    await expect(names).toHaveText(['2.png', '1.jpg', '3.jpg'])
+    const gap = joining.getByRole('slider', { name: 'Gap' })
+    await gap.focus()
+    await gap.press('End')
+    await expect(joining.locator('figcaption')).toHaveText('800 × 2200')
+    await shot(page, '10-join.png')
+    await make.click()
+    await expect(joining).toBeHidden({ timeout: 20_000 })
+    const tabs = async () =>
+      (await shell.evaluate(() => (window as unknown as ShellApis).aiOfficeTabs.list())).filter(
+        (tab) => tab.kind === 'image',
+      )
+    await expect.poll(async () => (await tabs()).length).toBe(2)
+    // its page comes up a moment after its tab
+    const made = () => app.windows().filter((w) => w.url().includes('://image/'))
+    await expect
+      .poll(async () => Promise.all(made().map((w) => size(w).allTextContents())))
+      .toContainEqual(['800 × 2200'])
+    await answerDialogs(app, { button: 1 })
+  })
+})
+
+test('rubs a wire out of the sky, and covers with a brush', async () => {
+  await withPictures(async ({ app, shell, dir }) => {
+    const file = join(dir, 'sky.png')
+    const base64 = await shell.evaluate(() => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 1200, height: 800 })
+      const ctx = canvas.getContext('2d')!
+      const sky = ctx.createLinearGradient(0, 0, 0, 800)
+      sky.addColorStop(0, '#5a9bd8')
+      sky.addColorStop(1, '#d8e8f4')
+      ctx.fillStyle = sky
+      ctx.fillRect(0, 0, 1200, 800)
+      ctx.fillStyle = '#101010'
+      ctx.fillRect(0, 396, 1200, 8)
+      for (let x = 300; x < 900; x += 8) ctx.fillRect(x, 600, 4, 60)
+      return canvas.toDataURL('image/png').split(',')[1]
+    })
+    await writeFile(file, Buffer.from(base64, 'base64'))
+    const page = await open(app, shell, file)
+
+    await tool(page, 'erase').click()
+    // all of it: what is left of a wire would be drawn on
+    await dragOnPicture(page, [0, 0.5], [1, 0.5])
+    await expect(status(page)).toHaveText('Unsaved changes', { timeout: 20_000 })
+    await tool(page, 'mosaic').click()
+    await page.getByRole('button', { name: 'Cover with' }).click()
+    await page.getByText('Brush', { exact: true }).last().click()
+    await page.getByRole('slider', { name: 'Brush size' }).fill('90')
+    await dragOnPicture(page, [0.3, 0.7875], [0.6, 0.7875])
+    await shot(page, '12-brush.png')
+
+    await page.locator('.im-quick [data-action="save"]').click()
+    await expect(status(page)).toHaveText('Saved', { timeout: 20_000 })
+    const { pixels } = await decoded(page, file, [
+      [600, 400],
+      [600, 300],
+      [450, 630],
+      [454, 630],
+      [850, 630],
+    ])
+    // sky where the wire was, and the sky above it untouched
+    expect(Math.abs(pixels[0][0] - 153)).toBeLessThan(14)
+    expect(Math.abs(pixels[1][0] - 137)).toBeLessThan(3)
+    // the bars ran into each other under the brush
+    expect(Math.abs(pixels[2][0] - pixels[3][0])).toBeLessThan(30)
+  })
+})

@@ -1,5 +1,5 @@
 /**
- * Text, arrows and boxes drawn over the photo. Each is one layer: the page draws it into a bitmap,
+ * Text, arrows, boxes and numbers drawn over the photo. Each is one layer: the page draws it into a bitmap,
  * and keeps what it drew in the layer's `meta` so it can be changed until the file is saved.
  * Points are in picture pixels.
  */
@@ -31,7 +31,18 @@ export interface LineNote {
   width: number
 }
 
-export type Note = TextNote | LineNote
+/** A number in a filled circle, to point out steps one after the other. */
+export interface NumberNote {
+  kind: 'number'
+  /** the middle of the circle */
+  at: Point
+  value: number
+  /** letter height */
+  size: number
+  color: string
+}
+
+export type Note = TextNote | LineNote | NumberNote
 
 export interface Box {
   x: number
@@ -44,6 +55,8 @@ export interface Box {
 const FONT_STACK =
   "'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans CJK KR', 'Segoe UI', sans-serif"
 export const LINE_HEIGHT = 1.3
+/** The circle around a number, in letter heights. */
+const CIRCLE = 1.5
 
 export function fontOf(note: Pick<TextNote, 'size' | 'bold'>): string {
   return `${note.bold ? 700 : 400} ${note.size}px ${FONT_STACK}`
@@ -76,6 +89,11 @@ export function boundsOf(note: Note, measure: Measure = measureText): Box {
       height: Math.ceil(lines.length * note.size * LINE_HEIGHT) + pad * 2,
     }
   }
+  if (note.kind === 'number') {
+    const across = Math.ceil(note.size * CIRCLE)
+    const corner = (v: number) => Math.round(v - across / 2)
+    return { x: corner(note.at.x), y: corner(note.at.y), width: across, height: across }
+  }
   const reach = note.kind === 'arrow' ? headLength(note) : note.width / 2
   const x = Math.floor(Math.min(note.from.x, note.to.x) - reach)
   const y = Math.floor(Math.min(note.from.y, note.to.y) - reach)
@@ -95,7 +113,7 @@ function headLength(note: LineNote): number {
 
 export function movedBy(note: Note, dx: number, dy: number): Note {
   const by = (p: Point): Point => ({ x: p.x + dx, y: p.y + dy })
-  return note.kind === 'text'
+  return 'at' in note
     ? { ...note, at: by(note.at) }
     : { ...note, from: by(note.from), to: by(note.to) }
 }
@@ -106,6 +124,7 @@ type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 export function drawNote(ctx: Context, note: Note): void {
   ctx.save()
   if (note.kind === 'text') drawText(ctx, note)
+  else if (note.kind === 'number') drawNumber(ctx, note)
   else if (note.kind === 'box') {
     ctx.strokeStyle = note.color
     ctx.lineWidth = note.width
@@ -132,6 +151,29 @@ function drawText(ctx: Context, note: TextNote): void {
   note.text.split('\n').forEach((line, i) => {
     ctx.fillText(line, box.x + pad, box.y + pad + i * lineHeight + baseline)
   })
+}
+
+function drawNumber(ctx: Context, note: NumberNote): void {
+  const box = boundsOf(note)
+  const radius = box.width / 2
+  const [x, y] = [box.x + radius, box.y + radius]
+  ctx.fillStyle = note.color
+  ctx.beginPath()
+  ctx.arc(x, y, radius, 0, Math.PI * 2)
+  ctx.fill()
+  const digits = String(note.value)
+  // three digits still fit into the circle
+  ctx.font = fontOf({ size: note.size * [1, 0.9, 0.7][digits.length - 1], bold: true })
+  ctx.fillStyle = isLight(note.color) ? '#000000' : '#ffffff'
+  ctx.textAlign = 'center'
+  const { actualBoundingBoxAscent: up, actualBoundingBoxDescent: down } = ctx.measureText(digits)
+  ctx.fillText(digits, x, y + (up - down) / 2)
+}
+
+/** Black letters read better than white ones on it. */
+function isLight(color: string): boolean {
+  const value = parseInt(color.slice(1), 16)
+  return 0.3 * (value >> 16) + 0.59 * ((value >> 8) & 255) + 0.11 * (value & 255) > 160
 }
 
 function drawArrow(ctx: Context, note: LineNote): void {
@@ -171,7 +213,7 @@ const isPoint = (v: unknown): v is Point =>
 export function noteOfLayer(layer: ImageLayer): Note | null {
   if (!layer.meta) return null
   const note = JSON.parse(layer.meta) as Note
-  const known = note.kind === 'text' ? isPoint(note.at) : isPoint(note.from) && isPoint(note.to)
+  const known = 'at' in note ? isPoint(note.at) : isPoint(note.from) && isPoint(note.to)
   return known ? movedBy(note, layer.x, layer.y) : null
 }
 
@@ -203,6 +245,17 @@ export function noteEdit(note: Note, layer?: number): LayerEdit {
   }
 }
 
+export const MOST_NUMBER = 999
+
+/** What the next number shows: one more than the highest in the picture. */
+export function nextNumber(layers: readonly ImageLayer[]): number {
+  const values = layers.map((layer) => {
+    const note = noteOfLayer(layer)
+    return note?.kind === 'number' ? note.value : 0
+  })
+  return Math.min(MOST_NUMBER, Math.max(0, ...values) + 1)
+}
+
 /** The topmost note under the point. */
 export function noteAt(layers: readonly ImageLayer[], point: Point, slack: number): number | null {
   for (const layer of [...layers].reverse()) {
@@ -219,7 +272,7 @@ function touches(note: Note, box: Box, p: Point, slack: number): boolean {
     p.y >= box.y - slack &&
     p.x <= box.x + box.width + slack &&
     p.y <= box.y + box.height + slack
-  if (!inside || note.kind === 'text') return inside
+  if (!inside || 'at' in note) return inside
   const reach = note.width / 2 + slack
   if (note.kind === 'arrow') return distanceToLine(p, note.from, note.to) <= reach
   const { from, to } = note

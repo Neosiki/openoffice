@@ -1,8 +1,9 @@
 import type { ReactElement } from 'react'
-import type { Note } from '../draw/annotation'
+import { MOST_NUMBER } from '../draw/annotation'
 import type { NoteStyle } from '../draw/note-style'
 import { useI18n } from '../i18n/locale'
-import { IconButton, Slider } from './controls'
+import { IconButton, NumberField, Slider } from './controls'
+import type { DrawTool } from './Ribbon'
 
 /** Colours that go into the picture: they do not follow the app's theme. */
 const NOTE_COLORS = [
@@ -16,7 +17,7 @@ const NOTE_COLORS = [
   '#ffffff',
 ]
 
-function Swatches({
+export function Swatches({
   label,
   value,
   noneLabel,
@@ -71,14 +72,17 @@ export function NotePanel({
   hint,
   style,
   longestSide,
+  number,
   onChange,
   onDone,
   onDelete,
 }: {
-  kind: Note['kind']
+  kind: DrawTool
   hint: string
   style: NoteStyle
   longestSide: number
+  /** given when a number is selected */
+  number?: { value: number; onChange(value: number): void }
   /** while a slider moves */
   onChange(style: NoteStyle): void
   onDone(style: NoteStyle): void
@@ -86,6 +90,17 @@ export function NotePanel({
   onDelete?: () => void
 }): ReactElement {
   const { t } = useI18n()
+  const sizeSlider = (
+    <Slider
+      label={t('textSize')}
+      value={style.size}
+      min={8}
+      max={Math.max(style.size, Math.round(longestSide / 4))}
+      unit="px"
+      onChange={(size) => onChange({ ...style, size })}
+      onDone={(size) => onDone({ ...style, size })}
+    />
+  )
   return (
     <>
       <p className="im-hint">{hint}</p>
@@ -94,7 +109,16 @@ export function NotePanel({
         value={style.color}
         onPick={(color) => onDone({ ...style, color: color! })}
       />
-      {kind === 'text' ? (
+      {number && (
+        <NumberField
+          label={t('toolNumber')}
+          value={number.value}
+          max={MOST_NUMBER}
+          onChange={number.onChange}
+        />
+      )}
+      {kind === 'number' && sizeSlider}
+      {kind === 'text' && (
         <>
           <Swatches
             label={t('plate')}
@@ -102,15 +126,7 @@ export function NotePanel({
             noneLabel={t('none')}
             onPick={(plate) => onDone({ ...style, plate })}
           />
-          <Slider
-            label={t('textSize')}
-            value={style.size}
-            min={8}
-            max={Math.max(style.size, Math.round(longestSide / 4))}
-            unit="px"
-            onChange={(size) => onChange({ ...style, size })}
-            onDone={(size) => onDone({ ...style, size })}
-          />
+          {sizeSlider}
           <label className="im-check">
             <input
               type="checkbox"
@@ -120,12 +136,13 @@ export function NotePanel({
             {t('bold')}
           </label>
         </>
-      ) : (
+      )}
+      {kind !== 'text' && kind !== 'number' && (
         <Slider
           label={t('lineWidth')}
           value={style.width}
           min={1}
-          max={Math.max(style.width, Math.round(longestSide / 40))}
+          max={Math.max(style.width, Math.round(longestSide / (kind === 'marker' ? 10 : 40)))}
           unit="px"
           onChange={(width) => onChange({ ...style, width })}
           onDone={(width) => onDone({ ...style, width })}

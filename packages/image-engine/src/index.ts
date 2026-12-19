@@ -9,6 +9,7 @@ import {
   ImageEngineError,
   type Face,
   type ImageCommand,
+  type ImageFile,
   type ImageInfo,
   type ImageSource,
   type Pixels,
@@ -121,6 +122,19 @@ export class ImageSession {
     { quality = 92, keepMetadata = true }: { quality?: number; keepMetadata?: boolean } = {},
   ): Uint8Array {
     return guarded(() => this.inner.encode(format, quality, keepMetadata))
+  }
+
+  /**
+   * A file of at most `maxBytes`. A JPEG loses quality first, down to where it would show; after that,
+   * and for the other formats, the picture gets smaller. Throws `cannot_fit` when that is not enough.
+   */
+  encodeWithin(format: SaveFormat, maxBytes: number, keepMetadata = true): ImageFile {
+    return guarded(() => {
+      const file = this.inner.encode_within(format, maxBytes, keepMetadata)
+      const { bytes, width, height } = file
+      file.free()
+      return { bytes, width, height }
+    })
   }
 
   /** How much memory may hold earlier states. Less makes undo slower, never shorter. */
