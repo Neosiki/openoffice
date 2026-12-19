@@ -10,4 +10,10 @@ export const zh = {
   flattenDetail: '要保留透明，请保存为 PNG 或 WebP。',
   failUnreadable: '无法读取此文件。',
   failNotPicture: '这不是 PNG、JPEG、WebP、GIF 或 BMP 图片。',
+  photoFiles: '图片',
+  dlgPickPhotos: '选择照片',
+  dlgPickFolder: '选择文件夹',
+  dlgPickSaveFolder: '选择保存位置',
+  btnSaveHere: '保存到这里',
+  coveredFolder: '已遮住人脸的照片',
 }

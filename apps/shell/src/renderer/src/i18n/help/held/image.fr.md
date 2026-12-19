@@ -16,6 +16,7 @@ L'éditeur d'images ouvre les photos et les images dans un onglet. Retouchez-les
 - **Supprimer l’arrière-plan** rend transparent un arrière-plan d'à peu près une seule couleur.
 - **Texte**, **Flèche** et **Rectangle** restent des objets séparés : cliquez pour les déplacer ou les modifier. Après une rotation ou un changement de taille de l'image, ils ne sont plus modifiables.
 - **Pixelliser** cache la zone que vous tracez. Seule la photo est cachée, pas le texte ni les formes posés dessus.
+- **Masquer les visages** trouve tous les visages de la photo et les masque par une mosaïque, un flou ou un autocollant. Cliquez sur un visage pour le laisser visible et faites glisser sur un visage oublié. **Plusieurs photos à la fois…** traite tout un dossier et enregistre le résultat dans un nouveau dossier. Les visages sont recherchés sur cet ordinateur et vos photos ne sont envoyées nulle part.
 - Ctrl+Z annule autant d'étapes que vous voulez.
 
 ## Demander à l'IA
@@ -39,4 +40,4 @@ L'éditeur d'images ouvre les photos et les images dans un onglet. Retouchez-les
 
 - Les pinceaux, les sélections libres et un panneau de calques.
 - Ouvrir les fichiers PSD et les fichiers RAW d'appareil photo.
-- Modifier plusieurs images à la fois.
+- Modifier plusieurs images à la fois (masquer les visages est possible).

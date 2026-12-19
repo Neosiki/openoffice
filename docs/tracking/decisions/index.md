@@ -242,3 +242,4 @@
 | [0248](0248-antigravity-images.md)                            | 사람이 요청한 그림 한 장은 Antigravity 구독으로도 만든다                                                          | 2026-12-19 |
 | [0249](0249-image-editor-trial.md)                            | 이미지 편집기는 설치본에서 꺼 두고, 더 시험한 뒤에 배포한다                                                       | 2026-12-19 |
 | [0250](0250-captions-from-speech.md)                          | 영상의 말은 PC 안에서 받아 적고, 모델은 Cohere Transcribe 2 Nano를 쓴다                                           | 2026-12-19 |
+| [0251](0251-cover-faces.md)                                   | 사진의 얼굴은 PC 안에서 찾아 가리고, 모델은 YuNet을 쓴다                                                          | 2026-12-19 |

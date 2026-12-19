@@ -12,4 +12,10 @@ export const zhTW = {
   flattenDetail: '若要保留透明，請儲存為 PNG 或 WebP。',
   failUnreadable: '無法讀取此檔案。',
   failNotPicture: '這不是 PNG、JPEG、WebP、GIF 或 BMP 圖片。',
+  photoFiles: '圖片',
+  dlgPickPhotos: '選擇照片',
+  dlgPickFolder: '選擇資料夾',
+  dlgPickSaveFolder: '選擇儲存位置',
+  btnSaveHere: '儲存在這裡',
+  coveredFolder: '已遮住臉部的照片',
 } satisfies Record<keyof typeof zh, string>

@@ -45,5 +45,6 @@ export const th = {
   aiStarterExplainPrompt: 'ช่วยใส่ลูกศรพร้อมคำอธิบายสั้น ๆ ในจุดสำคัญ',
   aiComposerPlaceholder: 'พิมพ์บอกว่าจะแก้ไขรูปภาพอย่างไร…',
   aiToolEditImage: 'แก้ไขรูปภาพแล้ว · {count} คำสั่ง',
+  aiToolCoverFaces: 'ปิดใบหน้าแล้ว · {count} จุด',
   aiToolEditFailed: 'ไม่ได้แก้ไขรูปภาพ',
 } satisfies Record<keyof typeof zh, string>

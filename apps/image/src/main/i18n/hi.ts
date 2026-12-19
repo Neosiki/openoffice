@@ -12,4 +12,10 @@ export const hi = {
   flattenDetail: 'पारदर्शिता बनाए रखने के लिए PNG या WebP में सहेजें।',
   failUnreadable: 'फ़ाइल पढ़ी नहीं जा सकती।',
   failNotPicture: 'यह PNG, JPEG, WebP, GIF या BMP चित्र नहीं है।',
+  photoFiles: 'छवियाँ',
+  dlgPickPhotos: 'फ़ोटो चुनें',
+  dlgPickFolder: 'फ़ोल्डर चुनें',
+  dlgPickSaveFolder: 'सहेजने की जगह चुनें',
+  btnSaveHere: 'यहाँ सहेजें',
+  coveredFolder: 'चेहरे ढकी फ़ोटो',
 } satisfies Record<keyof typeof zh, string>

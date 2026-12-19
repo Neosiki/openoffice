@@ -47,5 +47,6 @@ export const tr = {
   aiStarterExplainPrompt: 'Önemli yerlere oklar ve kısa açıklamalar ekle.',
   aiComposerPlaceholder: 'Görüntünün nasıl değişeceğini yazın…',
   aiToolEditImage: 'Görüntü düzenlendi · {count} komut',
+  aiToolCoverFaces: 'Yüzler kapatıldı · {count}',
   aiToolEditFailed: 'Görüntü değiştirilmedi',
 } satisfies Record<keyof typeof zh, string>

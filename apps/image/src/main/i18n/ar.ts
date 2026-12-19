@@ -12,4 +12,10 @@ export const ar = {
   flattenDetail: 'للحفاظ على الشفافية، احفظ بتنسيق PNG أو WebP.',
   failUnreadable: 'تعذّرت قراءة الملف.',
   failNotPicture: 'هذه ليست صورة PNG أو JPEG أو WebP أو GIF أو BMP.',
+  photoFiles: 'الصور',
+  dlgPickPhotos: 'اختيار الصور',
+  dlgPickFolder: 'اختيار مجلد',
+  dlgPickSaveFolder: 'اختيار مكان الحفظ',
+  btnSaveHere: 'الحفظ هنا',
+  coveredFolder: 'صور بوجوه مخفية',
 } satisfies Record<keyof typeof zh, string>

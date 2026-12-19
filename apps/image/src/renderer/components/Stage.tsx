@@ -24,6 +24,8 @@ import {
   type Point,
   type TextNote,
 } from '../draw/annotation'
+import { markAt, type Cover, type FaceMark } from '../faces/face-marks'
+import { paintCovers } from '../faces/paint-covers'
 import { boxBetween, dragCrop, type CropHandle, type Ratio } from '../draw/crop'
 import { paintPicture, Shrinker } from '../draw/paint'
 import { toPicture, type Size, type Viewport } from '../draw/viewport'
@@ -38,6 +40,7 @@ export type StageMode =
   | { kind: 'mosaic' }
   | { kind: 'text' }
   | { kind: 'arrow' | 'box' }
+  | { kind: 'faces'; marks: readonly FaceMark[]; cover: Cover; onToggle(id: number): void }
 
 type Drag =
   | { kind: 'pan'; from: Point; view: Viewport }
@@ -75,7 +78,7 @@ export function Stage({
   onPan,
   onWheelZoom,
   onCropFrame,
-  onMosaic,
+  onRegion,
   onSelect,
   onLive,
   onKeep,
@@ -94,7 +97,8 @@ export function Stage({
   onPan(view: Viewport): void
   onWheelZoom(direction: 1 | -1, at: Point): void
   onCropFrame(frame: Box): void
-  onMosaic(region: Box): void
+  /** a part of the picture was picked out, for the mosaic or as one more face */
+  onRegion(region: Box): void
   onSelect(layer: number | null): void
   onLive(live: LiveNote | null): void
   onKeep(live: LiveNote): void
@@ -109,6 +113,8 @@ export function Stage({
   const [repaints, repaint] = useState(0)
   const { shown, info } = view
   const { scale } = viewport
+  const faces = mode.kind === 'faces' ? mode : null
+  const [marks, cover] = [faces?.marks, faces?.cover]
 
   useLayoutEffect(() => {
     const watch = new ResizeObserver(([entry]) => {
@@ -130,12 +136,11 @@ export function Stage({
     const ctx = element.getContext('2d')!
     ctx.setTransform(density, 0, 0, density, 0, 0)
     paintPicture(ctx, shown, viewport, size, shrinker.current, () => repaint((n) => n + 1))
-    if (live && !live.typing) {
-      ctx.translate(viewport.x, viewport.y)
-      ctx.scale(viewport.scale, viewport.scale)
-      drawNote(ctx, live.note)
-    }
-  }, [shown, viewport, size, live, repaints])
+    ctx.translate(viewport.x, viewport.y)
+    ctx.scale(viewport.scale, viewport.scale)
+    if (marks && cover) paintCovers(ctx, shown, marks, cover)
+    if (live && !live.typing) drawNote(ctx, live.note)
+  }, [shown, viewport, size, live, marks, cover, repaints])
 
   // React listens to the wheel passively, and a passive listener cannot stop the page from zooming
   const wheel = useRef({ viewport, onPan, onWheelZoom })
@@ -163,7 +168,8 @@ export function Stage({
     const onKey = (e: KeyboardEvent) => {
       if (
         e.code !== 'Space' ||
-        (e.target instanceof HTMLElement && e.target.closest('input, textarea, button'))
+        (e.target instanceof Element &&
+          e.target.closest('input, textarea, button, [role="checkbox"]'))
       )
         return
       e.preventDefault()
@@ -199,7 +205,7 @@ export function Stage({
       const grip = (handle as CropHandle | undefined) ?? (inside ? 'move' : null)
       return grip ? { kind: 'crop', handle: grip, from: at, frame } : pan
     }
-    if (mode.kind === 'mosaic') return { kind: 'mosaic', from: at }
+    if (mode.kind === 'mosaic' || faces) return { kind: 'mosaic', from: at }
     if (end && selected !== null && selectedNote && selectedNote.kind !== 'text') {
       return { kind: 'end', layer: selected, note: selectedNote, end: end as 'from' | 'to' }
     }
@@ -282,7 +288,11 @@ export function Stage({
     setPanning(false)
     if (now?.kind === 'mosaic') {
       setRegion(null)
-      if (region && Math.min(region.width, region.height) * scale >= CLICK_SLACK) onMosaic(region)
+      if (region && Math.min(region.width, region.height) * scale >= CLICK_SLACK) onRegion(region)
+      else {
+        const mark = faces && markAt(faces.marks, now.from)
+        if (mark) faces.onToggle(mark.id)
+      }
     }
     if (!live || live.typing || !now) return
     if (now.kind === 'move' || now.kind === 'end') onKeep(live)
@@ -331,7 +341,15 @@ export function Stage({
       ) : (
         <canvas ref={canvas} className="im-canvas" />
       )}
-      <svg className="im-marks" aria-hidden="true">
+      <svg className="im-marks" aria-hidden={!faces}>
+        {faces?.marks.map((mark) => (
+          <FaceFrame
+            key={mark.id}
+            mark={mark}
+            frame={onScreen(mark.box)}
+            onToggle={() => faces.onToggle(mark.id)}
+          />
+        ))}
         {mode.kind === 'crop' && (
           <CropMarks frame={onScreen(mode.frame)} picture={picture} stage={size} />
         )}
@@ -427,6 +445,35 @@ function CropMarks({
           />
         ))}
     </>
+  )
+}
+
+function FaceFrame({
+  mark,
+  frame,
+  onToggle,
+}: {
+  mark: FaceMark
+  frame: Box
+  onToggle(): void
+}): ReactElement {
+  const { t } = useI18n()
+  return (
+    <rect
+      className={`im-face${mark.covered ? '' : ' open'}${mark.sure ? '' : ' unsure'}`}
+      {...frame}
+      rx={4}
+      role="checkbox"
+      aria-checked={mark.covered}
+      aria-label={t(mark.sure ? 'faceMark' : 'faceMarkUnsure', { number: mark.id })}
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key !== ' ' && e.key !== 'Enter') return
+        e.preventDefault()
+        e.stopPropagation()
+        onToggle()
+      }}
+    />
   )
 }
 

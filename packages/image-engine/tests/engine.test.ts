@@ -28,6 +28,13 @@ function random(seed: number): () => number {
 }
 
 describe('ImageSession', () => {
+  // what it finds is tested in `rust/tests/faces.rs`
+  it('has no faces on an empty page', () => {
+    const page = ImageSession.fromPixels(picture(90, 60, () => [240, 240, 240, 255]))
+    expect(page.faces()).toEqual([])
+    page.dispose()
+  })
+
   it('edits, undoes, redoes and saves', () => {
     const start = picture(6, 4, (x, y) => [x * 40, y * 60, 10, 255])
     const session = ImageSession.fromPixels(start)

@@ -44,5 +44,6 @@ export const he = {
   aiStarterExplainPrompt: 'הוסף חצים עם הסברים קצרים במקומות החשובים.',
   aiComposerPlaceholder: 'כתבו איך לשנות את התמונה…',
   aiToolEditImage: 'התמונה נערכה · {count} פקודות',
+  aiToolCoverFaces: 'הפנים הוסתרו · {count}',
   aiToolEditFailed: 'התמונה לא שונתה',
 } satisfies Record<keyof typeof zh, string>

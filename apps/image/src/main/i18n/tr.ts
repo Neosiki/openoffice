@@ -12,4 +12,10 @@ export const tr = {
   flattenDetail: 'Saydamlığı korumak için PNG veya WebP olarak kaydedin.',
   failUnreadable: 'Dosya okunamıyor.',
   failNotPicture: 'Bu bir PNG, JPEG, WebP, GIF veya BMP görüntüsü değil.',
+  photoFiles: 'Görüntüler',
+  dlgPickPhotos: 'Fotoğraf seçin',
+  dlgPickFolder: 'Klasör seçin',
+  dlgPickSaveFolder: 'Kaydedilecek yeri seçin',
+  btnSaveHere: 'Buraya kaydet',
+  coveredFolder: 'Yüzleri kapatılmış fotoğraflar',
 } satisfies Record<keyof typeof zh, string>

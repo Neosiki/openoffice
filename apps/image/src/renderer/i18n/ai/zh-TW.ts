@@ -44,5 +44,6 @@ export const zhTW = {
   aiStarterExplainPrompt: '請在重要的地方加上箭頭和簡短說明。',
   aiComposerPlaceholder: '寫下想怎麼修改圖片…',
   aiToolEditImage: '已修改圖片 · {count} 個指令',
+  aiToolCoverFaces: '已遮住臉部 · {count} 處',
   aiToolEditFailed: '未修改圖片',
 } satisfies Record<keyof typeof zh, string>

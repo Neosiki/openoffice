@@ -46,5 +46,6 @@ export const ko = {
   aiStarterExplainPrompt: '중요한 곳에 화살표와 짧은 설명을 붙여 줘.',
   aiComposerPlaceholder: '이미지를 어떻게 고칠지 적으세요…',
   aiToolEditImage: '이미지 고침 · 명령 {count}개',
+  aiToolCoverFaces: '얼굴 가림 · {count}곳',
   aiToolEditFailed: '이미지를 고치지 않음',
 } satisfies Record<keyof typeof zh, string>

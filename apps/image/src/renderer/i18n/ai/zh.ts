@@ -42,5 +42,6 @@ export const zh = {
   aiStarterExplainPrompt: '请在重要的地方加上箭头和简短说明。',
   aiComposerPlaceholder: '写下想怎么修改图片…',
   aiToolEditImage: '已修改图片 · {count} 条命令',
+  aiToolCoverFaces: '已遮住人脸 · {count} 处',
   aiToolEditFailed: '未修改图片',
 }

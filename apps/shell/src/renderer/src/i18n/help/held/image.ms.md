@@ -16,6 +16,7 @@ Editor imej membuka foto dan gambar dalam satu tab. Baiki sendiri atau beritahu 
 - **Buang Latar Belakang** menjadikan latar belakang yang lebih kurang satu warna lut sinar.
 - **Teks**, **Anak Panah** dan **Segi Empat** kekal sebagai objek berasingan: klik untuk mengalih atau mengubahnya. Selepas imej diputar atau diubah saiznya, objek itu tidak boleh diubah lagi.
 - **Mozek** menutup bahagian yang anda seret. Yang ditutup hanya foto, bukan teks atau bentuk di atasnya.
+- **Tutup Wajah** mencari semua wajah dalam foto dan menutupnya dengan mozek, kabur atau pelekat. Klik wajah untuk membiarkannya kelihatan, dan seret pada wajah yang tertinggal. **Banyak Foto Sekali Gus…** melakukannya untuk seluruh folder dan menyimpan hasilnya dalam folder baharu. Wajah dicari dalam komputer ini, dan foto anda tidak dihantar ke mana-mana.
 - Ctrl+Z membatalkan seberapa banyak langkah.
 
 ## Meminta AI
@@ -39,4 +40,4 @@ Editor imej membuka foto dan gambar dalam satu tab. Baiki sendiri atau beritahu 
 
 - Berus, pilihan bebas dan panel lapisan.
 - Membuka fail PSD dan fail RAW kamera.
-- Mengubah beberapa imej serentak.
+- Mengubah beberapa imej serentak (menutup wajah boleh).

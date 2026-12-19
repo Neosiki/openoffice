@@ -1,5 +1,5 @@
 /** What the AI panel may do with the open picture. The page gives it; the tools only go through here. */
-import type { ImageCommand, ImageSource } from '@genoffice/image-engine'
+import type { Face, ImageCommand, ImageSource } from '@genoffice/image-engine'
 import type { Drawn } from '../engine/protocol'
 import type { ImageView } from '../engine/image-document'
 
@@ -17,6 +17,8 @@ export interface ImageAiHost {
   settle(): Promise<void>
   /** One undo step. Rejects, with nothing changed, when the engine refuses. */
   edit(commands: ImageCommand[], drawn: Drawn[]): Promise<void>
+  /** Every face in the picture, found on this computer. */
+  faces(): Promise<Face[]>
   /** Takes back the last `steps` edits, unless the picture changed after `mark`. */
   takeBack(steps: number, mark: PictureMark): Promise<boolean>
   /** The whole picture, shrunk. */

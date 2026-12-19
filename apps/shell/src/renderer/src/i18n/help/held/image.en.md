@@ -16,6 +16,7 @@ The image editor opens photos and pictures in a tab. Fix them by hand or tell th
 - **Remove Background** makes a background of about one colour transparent.
 - **Text**, **Arrow** and **Rectangle** stay separate objects: click one to move or change it. After you rotate or resize the picture they can no longer be changed.
 - **Mosaic** covers the part you drag over. It covers the photo only, not text or shapes lying on it.
+- **Cover Faces** finds every face in the photo and covers it with a mosaic, a blur or a sticker. Click a face to leave it open, and drag over one that was missed. **Many Photos at Once…** does this for a whole folder and saves the results in a new folder. Faces are found on this computer, and your photos are not sent anywhere.
 - Ctrl+Z takes back any number of steps.
 
 ## Ask the AI
@@ -39,4 +40,4 @@ The image editor opens photos and pictures in a tab. Fix them by hand or tell th
 
 - Brushes, free-form selections and a layers panel.
 - Opening PSD files and camera raw files.
-- Changing several pictures at once.
+- Changing several pictures at once (covering faces works).

@@ -16,6 +16,7 @@ Görüntü düzenleyici fotoğrafları ve resimleri bir sekmede açar. Elle düz
 - **Arka Planı Kaldır** yaklaşık tek renkli bir arka planı saydam yapar.
 - **Metin**, **Ok** ve **Dikdörtgen** ayrı nesneler olarak kalır: taşımak veya değiştirmek için tıklayın. Görüntüyü döndürdükten veya boyutunu değiştirdikten sonra bunlar artık değiştirilemez.
 - **Mozaik** sürükleyerek seçtiğiniz yeri kapatır. Yalnızca fotoğrafı kapatır, üzerindeki metin ve şekilleri kapatmaz.
+- **Yüzleri kapat** fotoğraftaki tüm yüzleri bulur ve mozaik, bulanıklık veya çıkartmayla kapatır. Açık kalacak yüze tıklayın, atlanan yüzün üzerinde sürükleyin. **Birçok fotoğraf birden…** bunu bütün bir klasör için yapar ve sonucu yeni bir klasöre kaydeder. Yüzler bu bilgisayarda aranır, fotoğraflarınız hiçbir yere gönderilmez.
 - Ctrl+Z istediğiniz kadar adımı geri alır.
 
 ## Yapay zekâdan isteme
@@ -39,4 +40,4 @@ Görüntü düzenleyici fotoğrafları ve resimleri bir sekmede açar. Elle düz
 
 - Fırçalar, serbest seçim ve katman paneli.
 - PSD dosyalarını ve kamera RAW dosyalarını açma.
-- Birden çok görüntüyü aynı anda değiştirme.
+- Birden çok görüntüyü aynı anda değiştirme (yüz kapatma yapılabilir).

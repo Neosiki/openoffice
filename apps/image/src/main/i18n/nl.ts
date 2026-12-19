@@ -12,4 +12,10 @@ export const nl = {
   flattenDetail: 'Sla op als PNG of WebP om de transparantie te behouden.',
   failUnreadable: 'Het bestand kan niet worden gelezen.',
   failNotPicture: 'Dit is geen PNG-, JPEG-, WebP-, GIF- of BMP-afbeelding.',
+  photoFiles: 'Afbeeldingen',
+  dlgPickPhotos: 'Foto’s kiezen',
+  dlgPickFolder: 'Een map kiezen',
+  dlgPickSaveFolder: 'Kiezen waar u opslaat',
+  btnSaveHere: 'Hier opslaan',
+  coveredFolder: 'Foto’s met bedekte gezichten',
 } satisfies Record<keyof typeof zh, string>

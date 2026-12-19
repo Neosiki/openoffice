@@ -1,4 +1,5 @@
 import type {
+  Face,
   ImageCommand,
   ImageErrorCode,
   ImageInfo,
@@ -20,6 +21,16 @@ export interface OpenedPicture extends PictureState {
 /** A bitmap the page drew. Commands name it by its place in the list that travels with them. */
 export type Drawn = Pixels
 
+/** What is known of a photo after looking through it for faces. */
+export interface ScannedPhoto {
+  width: number
+  height: number
+  source: ImageSource
+  faces: Face[]
+  /** a small picture of it */
+  frame: ImageBitmap
+}
+
 export interface EngineCalls {
   open(bytes: Uint8Array): OpenedPicture
   apply(label: string, commands: ImageCommand[], drawn: Drawn[]): PictureState
@@ -29,6 +40,19 @@ export interface EngineCalls {
   preview(commands: ImageCommand[], maxSide: number): ImageBitmap
   isOpaque(): boolean
   encode(format: SaveFormat, quality: number, keepMetadata: boolean): Uint8Array
+  /** The faces in the picture as it stands. */
+  faces(): Face[]
+  /** Looks through a file without opening it as the picture. */
+  scan(bytes: Uint8Array, thumbSide: number): ScannedPhoto
+  /** A file with `commands` applied, as a file again. */
+  rewrite(
+    bytes: Uint8Array,
+    commands: ImageCommand[],
+    drawn: Drawn[],
+    format: SaveFormat,
+    quality: number,
+    keepMetadata: boolean,
+  ): Uint8Array
 }
 
 export type EngineCall = keyof EngineCalls

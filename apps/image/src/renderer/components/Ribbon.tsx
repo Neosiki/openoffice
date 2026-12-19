@@ -7,7 +7,8 @@ import type { IconName } from './icons'
 const GROUPS = [
   ['crop', 'turn', 'resize'],
   ['adjust', 'cutout'],
-  ['text', 'arrow', 'box', 'mosaic'],
+  ['text', 'arrow', 'box'],
+  ['mosaic', 'faces'],
   ['info'],
 ] as const
 
@@ -23,6 +24,7 @@ export const TOOL_LABEL = {
   arrow: 'toolArrow',
   box: 'toolBox',
   mosaic: 'toolMosaic',
+  faces: 'toolFaces',
   info: 'toolInfo',
 } satisfies Record<Tool, StringKey>
 

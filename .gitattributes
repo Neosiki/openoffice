@@ -15,6 +15,7 @@
 *.otf binary
 *.woff binary
 *.woff2 binary
+*.onnx binary
 
 # Template and UI font license texts ship byte-identical to the distributors' files.
 packages/ui/template-fonts/*.txt -text

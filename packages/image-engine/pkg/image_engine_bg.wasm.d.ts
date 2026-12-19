@@ -10,6 +10,7 @@ export const wasmsession_add_resource: (a: number, b: number, c: number, d: numb
 export const wasmsession_apply: (a: number, b: number, c: number, d: number, e: number) => [number, number];
 export const wasmsession_composite: (a: number) => [number, number, number];
 export const wasmsession_encode: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+export const wasmsession_faces: (a: number) => [number, number, number, number];
 export const wasmsession_from_rgba: (a: number, b: number, c: number, d: number) => [number, number, number];
 export const wasmsession_go_to: (a: number, b: number) => [number, number];
 export const wasmsession_info: (a: number) => [number, number];

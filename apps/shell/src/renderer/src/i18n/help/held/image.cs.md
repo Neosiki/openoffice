@@ -16,6 +16,7 @@ Editor obrázků otevírá fotky a obrázky na kartě. Upravte je ručně, nebo 
 - **Odstranit pozadí** zprůhlední pozadí, které má přibližně jednu barvu.
 - **Text**, **Šipka** a **Obdélník** zůstávají samostatné: kliknutím je přesunete nebo změníte. Po otočení obrázku nebo změně jeho velikosti už je změnit nelze.
 - **Mozaika** zakryje místo, které označíte tažením. Zakryje jen fotku, ne text a tvary na ní.
+- **Zakrýt obličeje** najde na fotce všechny obličeje a zakryje je mozaikou, rozmazáním nebo nálepkou. Kliknutím necháte obličej odkrytý, přes vynechaný přetáhněte myší. **Více fotek najednou…** to udělá pro celou složku a výsledek uloží do nové složky. Obličeje se hledají v tomto počítači a fotky se nikam neodesílají.
 - Ctrl+Z vrátí libovolný počet kroků.
 
 ## Požádat AI
@@ -39,4 +40,4 @@ Editor obrázků otevírá fotky a obrázky na kartě. Upravte je ručně, nebo 
 
 - Štětce, volný výběr a panel vrstev.
 - Otevírat soubory PSD a soubory RAW z fotoaparátu.
-- Měnit více obrázků najednou.
+- Měnit více obrázků najednou (zakrývání obličejů funguje).

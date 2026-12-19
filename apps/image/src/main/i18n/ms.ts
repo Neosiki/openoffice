@@ -12,4 +12,10 @@ export const ms = {
   flattenDetail: 'Untuk mengekalkan ketelusan, simpan sebagai PNG atau WebP.',
   failUnreadable: 'Fail tidak dapat dibaca.',
   failNotPicture: 'Ini bukan imej PNG, JPEG, WebP, GIF atau BMP.',
+  photoFiles: 'Imej',
+  dlgPickPhotos: 'Pilih Foto',
+  dlgPickFolder: 'Pilih Folder',
+  dlgPickSaveFolder: 'Pilih Tempat Menyimpan',
+  btnSaveHere: 'Simpan di Sini',
+  coveredFolder: 'Foto dengan wajah ditutup',
 } satisfies Record<keyof typeof zh, string>

@@ -12,4 +12,10 @@ export const th = {
   flattenDetail: 'หากต้องการคงความโปร่งใส ให้บันทึกเป็น PNG หรือ WebP',
   failUnreadable: 'อ่านไฟล์ไม่ได้',
   failNotPicture: 'ไม่ใช่รูปภาพ PNG, JPEG, WebP, GIF หรือ BMP',
+  photoFiles: 'รูปภาพ',
+  dlgPickPhotos: 'เลือกรูป',
+  dlgPickFolder: 'เลือกโฟลเดอร์',
+  dlgPickSaveFolder: 'เลือกที่บันทึก',
+  btnSaveHere: 'บันทึกที่นี่',
+  coveredFolder: 'รูปที่ปิดใบหน้าแล้ว',
 } satisfies Record<keyof typeof zh, string>

@@ -12,4 +12,10 @@ export const id = {
   flattenDetail: 'Agar tetap transparan, simpan sebagai PNG atau WebP.',
   failUnreadable: 'File tidak dapat dibaca.',
   failNotPicture: 'Ini bukan gambar PNG, JPEG, WebP, GIF, atau BMP.',
+  photoFiles: 'Gambar',
+  dlgPickPhotos: 'Pilih Foto',
+  dlgPickFolder: 'Pilih Folder',
+  dlgPickSaveFolder: 'Pilih Tempat Menyimpan',
+  btnSaveHere: 'Simpan di Sini',
+  coveredFolder: 'Foto dengan wajah tertutup',
 } satisfies Record<keyof typeof zh, string>

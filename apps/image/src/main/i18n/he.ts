@@ -12,4 +12,10 @@ export const he = {
   flattenDetail: 'כדי לשמור על השקיפות, שמרו כ-PNG או כ-WebP.',
   failUnreadable: 'לא ניתן לקרוא את הקובץ.',
   failNotPicture: 'זו אינה תמונת PNG, JPEG, WebP, GIF או BMP.',
+  photoFiles: 'תמונות',
+  dlgPickPhotos: 'בחירת תמונות',
+  dlgPickFolder: 'בחירת תיקייה',
+  dlgPickSaveFolder: 'בחירת מקום לשמירה',
+  btnSaveHere: 'שמירה כאן',
+  coveredFolder: 'תמונות עם פנים מוסתרות',
 } satisfies Record<keyof typeof zh, string>

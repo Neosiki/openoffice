@@ -46,5 +46,6 @@ export const ru = {
   aiStarterExplainPrompt: 'Добавь стрелки с короткими пояснениями к важным местам.',
   aiComposerPlaceholder: 'Напишите, как изменить изображение…',
   aiToolEditImage: 'Изображение изменено · команд: {count}',
+  aiToolCoverFaces: 'Лица скрыты · {count}',
   aiToolEditFailed: 'Изображение не изменено',
 } satisfies Record<keyof typeof zh, string>

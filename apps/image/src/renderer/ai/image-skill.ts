@@ -1,8 +1,12 @@
-/** The AI panel's two ways to change the picture: edit commands, and a new picture from an image model. */
+/**
+ * The AI panel's ways to change the picture: edit commands, covering the faces the engine finds, and
+ * a new picture from an image model.
+ */
 import type { AgentSkill, ToolExecution } from '@genoffice/agent-core'
 import { brandText } from '@genoffice/i18n'
 import type { ImageRect, ImageSource } from '@genoffice/image-engine'
 import type { Size } from '../draw/viewport'
+import { coverEdit, markAt, marksOf, type Cover } from '../faces/face-marks'
 import { t } from '../i18n/locale'
 import type { ImageAiHost } from './host'
 import { CommandRefusal, regionOf, translate } from './edit-commands'
@@ -20,7 +24,9 @@ const SYSTEM_PROMPT = `You are the assistant inside GenOffice Image, a local pho
 ## How to change it
 - Use edit_image for everything it can do: it changes exactly what you name and leaves all other pixels alone. Put everything that belongs to one request into one call, in order; one call is one undo step and takes effect completely or not at all.
 - Use generate_image only when something has to be painted that is not there: adding, replacing or removing an object, filling a background, changing the style. It redraws its region, at a low resolution and never exactly as it was, so name the smallest region that does the job. Do not use it on the whole picture, on faces or on writing unless the user asks for that.
-- To hide something (a face, a number plate, a name, an account number), use mosaic without blockSize over all of it, and look for every place it appears. Too large a region is better than too small: for a face take in the hair, the ears and the neck below the chin. Do not hide with a box note or with blur: a note can be taken off again.
+- To hide the faces in the picture, use cover_faces first: it looks through the full-size picture on the user's computer and finds small faces you can hardly see. It can miss faces that are turned away or half hidden, so compare its list with the picture and cover what is left with mosaic.
+- To hide anything else (a number plate, a name tag, an account number) or only one particular face, use mosaic without blockSize over all of it, and look for every place it appears. Too large a region is better than too small: for a face take in the hair, the ears and the neck below the chin. Do not hide with a box note or with blur: a note can be taken off again.
+- After hiding faces, tell the user to look the picture over before passing it on.
 - When the user only asks about the picture, answer without changing it.
 - If the request is clear, do it at once. Use moderate values unless the user wants a strong effect.
 - The user saves the file; say nothing about saving unless asked.
@@ -134,6 +140,29 @@ Colours are written like #ff0000; background may be "none". Left out sizes and w
   },
 }
 
+const COVER_WITH = ['mosaic', 'blur', 'sticker'] as const satisfies readonly Cover['kind'][]
+
+const COVER_FACES = {
+  name: 'cover_faces',
+  description:
+    'Finds every face in the open picture on this computer and covers them all in one undo step. Answers with the places it covered.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      with: {
+        type: 'string',
+        enum: COVER_WITH,
+        description: 'mosaic unless the user asks for something else. sticker: funny drawn faces.',
+      },
+      keep: {
+        type: 'array',
+        items: POINT,
+        description: 'A point on each face that is to stay visible.',
+      },
+    },
+  },
+}
+
 const GENERATE_IMAGE = {
   name: 'generate_image',
   description:
@@ -237,6 +266,54 @@ export function createImageSkill(deps: ImageSkillDeps): ImageSkill {
     }
   }
 
+  const coverFaces = async (input: Record<string, unknown>): Promise<ToolExecution> => {
+    const kind = COVER_WITH.find((k) => k === (input.with ?? 'mosaic'))
+    if (!kind) {
+      return failed(`with must be one of ${COVER_WITH.join(', ')}`, t('aiToolEditFailed'))
+    }
+    const host = deps.host()
+    await host.settle()
+    const refused = refusal()
+    if (refused) return failed(refused, t('aiToolEditFailed'))
+    try {
+      const { info } = host.view()!
+      const found = marksOf(await host.faces(), info)
+      const keep = (Array.isArray(input.keep) ? input.keep : []) as Partial<Size & Scale>[]
+      const kept = new Set(
+        keep.map(({ x = 0, y = 0 }) => markAt(found, { x: x * scale.x, y: y * scale.y })?.id),
+      )
+      const marks = found.filter((mark) => !kept.has(mark.id))
+      if (marks.length === 0) {
+        return {
+          output: `Nothing was changed: ${found.length === 0 ? 'no faces were found' : 'every face found was to stay visible'}. If you see a face that should be hidden, use mosaic on it.`,
+          mutated: false,
+          summary: t('aiToolCoverFaces', { count: 0 }),
+        }
+      }
+      // it takes a second: the user may have gone to another picture meanwhile
+      const changed = refusal()
+      if (changed) return failed(changed, t('aiToolEditFailed'))
+      const { commands, drawn } = coverEdit(
+        marks,
+        kind === 'sticker' ? { kind, sticker: 'mixed' } : { kind },
+      )
+      await host.edit(commands, drawn)
+      deps.onEdited(1)
+      const places = marks.map(({ box, sure }) => {
+        const [x, y] = [box.x / scale.x, box.y / scale.y].map(Math.round)
+        const [width, height] = [box.width / scale.x, box.height / scale.y].map(Math.round)
+        return `${x},${y} ${width}x${height}${sure ? '' : ' (may not be a face)'}`
+      })
+      return {
+        output: `Done. Covered ${marks.length}, as x,y width x height: ${places.join('; ')}`,
+        mutated: true,
+        summary: t('aiToolCoverFaces', { count: marks.length }),
+      }
+    } catch (err) {
+      return failed(`Nothing was changed. ${(err as Error).message}`, t('aiToolEditFailed'))
+    }
+  }
+
   const generate = async (
     input: Record<string, unknown>,
     signal?: AbortSignal,
@@ -305,7 +382,7 @@ export function createImageSkill(deps: ImageSkillDeps): ImageSkill {
     get systemPrompt() {
       return brandText(SYSTEM_PROMPT, 'en')
     },
-    tools: [EDIT_IMAGE, GENERATE_IMAGE],
+    tools: [EDIT_IMAGE, COVER_FACES, GENERATE_IMAGE],
     startRun(next) {
       const { info } = deps.host().view()!
       sees = next !== null
@@ -319,9 +396,11 @@ export function createImageSkill(deps: ImageSkillDeps): ImageSkill {
     executeTool: (call, signal) =>
       call.name === EDIT_IMAGE.name
         ? edit(call.input)
-        : call.name === GENERATE_IMAGE.name
-          ? generate(call.input, signal)
-          : Promise.resolve(failed(`unknown tool: ${call.name}`, call.name)),
+        : call.name === COVER_FACES.name
+          ? coverFaces(call.input)
+          : call.name === GENERATE_IMAGE.name
+            ? generate(call.input, signal)
+            : Promise.resolve(failed(`unknown tool: ${call.name}`, call.name)),
   }
 }
 
