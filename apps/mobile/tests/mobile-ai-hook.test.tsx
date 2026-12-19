@@ -17,7 +17,7 @@ import { pressNewDocument } from './helpers/homeEntry'
 
 // Pins the AI run App hands its documents (moved into useMobileAi for track T7):
 // the AI-off gate, a kind without createAiRun, a failed preparation, the reset on a
-// document change and the cancel when the app goes to the background.
+// document change and the run that goes on while another app is in front.
 // Every stream here is a scripted mock; no provider or key is ever called.
 // The free OpenRouter key runs on PC's protocol code over the sealed relay (track T7
 // AI-T3), so the mock answers the relay commands with an OpenAI-style SSE body.
@@ -207,8 +207,8 @@ async function newMarkdown(div: HTMLElement) {
   expect(div.querySelector('[data-editor="markdown"]')).not.toBeNull()
 }
 
-async function sendPrompt(div: HTMLElement, prompt: string) {
-  await click(div.querySelector('[data-testid="phone-ai-open-btn"]'))
+async function sendPrompt(div: HTMLElement, prompt: string, openPanel = true) {
+  if (openPanel) await click(div.querySelector('[data-testid="phone-ai-open-btn"]'))
   const input = div.querySelector<HTMLInputElement>('.mobile-ai-composer-input')
   expect(input).not.toBeNull()
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
@@ -282,7 +282,7 @@ describe('the mobile AI run', () => {
     expect(div.querySelector('.mobile-ai-composer button[type="submit"]')).not.toBeNull()
   })
 
-  it('cancels the running stream when the app goes to the background', async () => {
+  it('keeps the running request when the app goes to the background', async () => {
     const { client, calls } = makeTransport({ aiEnabled: true, stream: 'hang' })
     const div = await renderApp(client)
     await newMarkdown(div)
@@ -295,7 +295,36 @@ describe('the mobile AI run', () => {
       document.dispatchEvent(new Event('visibilitychange'))
       await settle()
     })
-    expect(calls.some((c) => c.command === 'mobile_ai_relay_cancel')).toBe(true)
-    expect(div.querySelector('.mobile-ai-composer button[type="submit"]')).not.toBeNull()
+    expect(calls.some((c) => c.command === 'mobile_ai_relay_cancel')).toBe(false)
+    expect(div.querySelector('.mobile-ai-composer button[type="submit"]')).toBeNull()
+  })
+
+  it('says with every message, earlier ones too, that it came from the open document', async () => {
+    const { client, calls } = makeTransport({ aiEnabled: true, stream: 'reply' })
+    const div = await renderApp(client)
+    await newMarkdown(div)
+    await sendPrompt(div, 'Add one line')
+    await sendPrompt(div, 'Summarize this', false)
+    const starts = calls.filter((c) => c.command === 'mobile_ai_relay_start')
+    expect(starts).toHaveLength(2)
+    const sent = JSON.stringify(starts[1]!.args)
+    const body = JSON.parse(
+      (JSON.parse(sent) as { body?: string }).body ??
+        Buffer.from(
+          (JSON.parse(sent) as { bodyBase64?: string }).bodyBase64 ?? '',
+          'base64',
+        ).toString('utf8'),
+    ) as { messages: Array<{ role: string; content: unknown }> }
+    const users = body.messages
+      .filter((m) => m.role === 'user')
+      .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))
+    expect(users).toHaveLength(2)
+    expect(users[0]).toContain('Add one line')
+    expect(users[1]).toContain('Summarize this')
+    for (const text of users) expect(text).toContain('Sent from the editor with the document open.')
+    // the note is for the model only
+    expect(div.querySelector('[data-testid="ai-message-list"]')!.textContent).not.toContain(
+      'Sent from the editor',
+    )
   })
 })
