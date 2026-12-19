@@ -2,7 +2,11 @@ import { execFile } from 'node:child_process'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
-import { isAllowedVideoRequest, projectIdOf } from '../src/main/video-guard'
+import {
+  isAllowedVideoPermission,
+  isAllowedVideoRequest,
+  projectIdOf,
+} from '../src/main/video-guard'
 
 const run = promisify(execFile)
 const GUARD = join(__dirname, '../host/guard.cjs')
@@ -70,5 +74,26 @@ describe('the server process guard', () => {
         console.log(e.code, shell)
       })`)
     expect(out).toBe('ENOENT refused')
+  })
+})
+
+describe('what the tab may have of the PC', () => {
+  const editor = 'http://127.0.0.1:5123'
+  const may = (permission: string, media: string[] = [], origin = `${editor}/`) =>
+    isAllowedVideoPermission(permission, { origin, media }, editor)
+
+  it('is the microphone, for the editing page alone', () => {
+    expect(may('media', ['audio'])).toBe(true)
+    expect(may('media', ['audio'], 'http://localhost:5124/')).toBe(false)
+    expect(may('media', ['audio'], '')).toBe(false)
+    expect(isAllowedVideoPermission('media', { origin: '', media: ['audio'] }, null)).toBe(false)
+  })
+
+  it('is never the camera or anything else', () => {
+    expect(may('media', ['video'])).toBe(false)
+    expect(may('media', ['audio', 'video'])).toBe(false)
+    expect(may('media')).toBe(false)
+    expect(may('geolocation')).toBe(false)
+    expect(may('fullscreen')).toBe(true)
   })
 })
