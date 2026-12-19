@@ -17,6 +17,10 @@ export const en = {
   pdfEditKeepAnnots: 'Keep annotations (editable in other apps)',
   pdfEditFlattenAnnots: 'Bake into pages (visible in every app)',
   pdfEditStripAnnots: 'Leave annotations out (links and form fields stay)',
+  pdfEditSignedTitle: 'This PDF has a certificate signature',
+  pdfEditSignedHint:
+    'Saving makes the signature in this file invalid. To keep the signed file, save a copy with Save As.',
+  pdfEditSignedOverwrite: 'Save anyway',
   pdfEditSaveVerifyFailed:
     'Changes on page {pages} could not be written back intact, so the save was cancelled and the file left untouched; undo the affected edit and try again',
 } as const satisfies Record<keyof typeof zh, string>
