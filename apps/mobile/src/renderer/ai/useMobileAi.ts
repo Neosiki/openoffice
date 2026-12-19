@@ -85,6 +85,13 @@ const DEFAULT_CHATGPT_STATUS: MobileChatGptStatus = { state: 'hidden' }
 const BLOCKED_TOOL_OUTPUT =
   'The document was not sent: the editor could not verify its hidden parts. The run was stopped.'
 
+/**
+ * Goes with every message of the conversation. A new run gets the earlier ones as
+ * their bare words, without the document they were about; Solar Free, which answers
+ * document work only, then refused the follow-up questions ("summarize this", 2026-12).
+ */
+const SENT_WITH_DOCUMENT = '(Sent from the editor with the document open.)'
+
 /** What App supplies; the getters read App's latest state through its refs. */
 export interface UseMobileAiOptions {
   readonly client: MobileClient
@@ -142,7 +149,7 @@ interface ChangeCardEntry {
   readonly runId: number
   readonly summary: string
   /** only the most recent changing run keeps its undo */
-  readonly undo: (() => void) | null
+  readonly undo: (() => boolean | void) | null
   readonly state: 'applied' | 'reverted'
   readonly busy: boolean
 }
@@ -375,7 +382,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
 
   /** The editor's setUndo for one run. */
   const applyUndo = useCallback(
-    (runId: number, entry: { summary: string; undo: () => void } | null) => {
+    (runId: number, entry: { summary: string; undo: () => boolean | void } | null) => {
       const current = cardsRef.current
       if (entry) {
         const card: ChangeCardEntry = {
@@ -414,12 +421,15 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
       if (!card?.undo || card.busy || runningRef.current) return
       undoPendingRef.current = runId
       setCardsBoth(cardsRef.current.map((c) => (c.runId === runId ? { ...c, busy: true } : c)))
+      let refused: boolean
       try {
-        card.undo()
+        refused = card.undo() === false
       } catch {
-        undoPendingRef.current = null
-        setCardsBoth(cardsRef.current.map((c) => (c.runId === runId ? { ...c, busy: false } : c)))
+        refused = true
       }
+      if (!refused) return
+      undoPendingRef.current = null
+      setCardsBoth(cardsRef.current.map((c) => (c.runId === runId ? { ...c, busy: false } : c)))
     },
     [setCardsBoth],
   )
@@ -470,7 +480,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     [setCardsBoth, setPending],
   )
 
-  /** A Stop (the panel's button, the app going to the background): the queue holds. */
+  /** A Stop (the panel's button): the queue holds. */
   const cancel = useCallback(() => {
     queueRef.current.hold()
     activeRunCancelRef.current?.()
@@ -595,6 +605,8 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
         const agentLoop = new AgentLoop({
           transport,
           skill,
+          formatUserMessage: (instruction, context) =>
+            [instruction, SENT_WITH_DOCUMENT, context].filter(Boolean).join('\n\n'),
           events: {
             onDone: (result) => {
               if (result.text && !blocked && !stale()) {
@@ -614,7 +626,15 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
           },
         })
         loop = agentLoop
-        if (history.length > 0) agentLoop.appendHistory(history)
+        if (history.length > 0) {
+          agentLoop.appendHistory(
+            history.map((message) =>
+              message.role === 'user'
+                ? { ...message, text: `${message.text}\n\n${SENT_WITH_DOCUMENT}` }
+                : message,
+            ),
+          )
+        }
         if (stopped) {
           resolve()
           return

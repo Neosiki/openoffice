@@ -183,7 +183,8 @@ export interface EditorAiContext {
     isUntitled: boolean
   }
   switchToEdit(): void
-  setUndo(entry: { summary: string; undo: () => void } | null): void
+  /** `undo` answers false when it changed nothing: the card keeps its undo. */
+  setUndo(entry: { summary: string; undo: () => boolean | void } | null): void
   getLang(): Lang
 }
 
