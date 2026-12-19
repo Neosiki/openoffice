@@ -15,7 +15,6 @@ import {
   MAX_MOBILE_INLINE_IMAGE_BYTES,
   revealHiddenSpans,
 } from '@genoffice/mobile-bridge/markdown'
-import { mobileAiRunState } from '../ai/runState'
 import { useFloatingReporter, useFloatingSurface } from '../ds'
 import { isVisuallyEmptyText, LARGE_MARKDOWN_PREVIEW_CHARS } from './markdownLimits'
 export { isVisuallyEmptyText }
@@ -55,6 +54,8 @@ export interface MarkdownMobileEditorHandle {
   readonly getPreviewElement: () => HTMLElement | null
   /** Edit mode: the textarea's selection; null in view mode. */
   readonly getSelection: () => { readonly start: number; readonly end: number } | null
+  /** The next switch to edit mode does not take the focus: the AI makes it, not the person. */
+  readonly keepFocusOnEdit: () => void
 }
 
 /** CSS properties that decide where text wraps inside the textarea. */
@@ -159,6 +160,8 @@ export const MarkdownMobileEditor = forwardRef<
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const undoStackRef = useRef<string[]>([])
   const redoStackRef = useRef<string[]>([])
+  // the next switch to edit mode leaves the focus where it is (the AI's input)
+  const keepFocusRef = useRef(false)
   const valueRef = useRef(value)
   valueRef.current = value
   const zoomScaleRef = useRef(zoomScale)
@@ -392,6 +395,9 @@ export const MarkdownMobileEditor = forwardRef<
         el.scrollTop = Math.max(0, textOffsetTop(el, start) - el.clientHeight / 3)
       },
       getPreviewElement: () => previewRef.current,
+      keepFocusOnEdit() {
+        keepFocusRef.current = true
+      },
       getSelection() {
         const el = textareaRef.current
         if (!el) return null
@@ -402,11 +408,9 @@ export const MarkdownMobileEditor = forwardRef<
   )
 
   useEffect(() => {
-    // the AI turned a viewed document to editing: the person is still with the AI panel, and
-    // what they type next belongs there
-    if (mode === 'edit' && !mobileAiRunState().running) {
-      textareaRef.current?.focus({ preventScroll: true })
-    }
+    const keepFocus = keepFocusRef.current
+    keepFocusRef.current = false
+    if (mode === 'edit' && !keepFocus) textareaRef.current?.focus({ preventScroll: true })
   }, [mode])
 
   const hasSelectionListener = Boolean(onSelectionChange)

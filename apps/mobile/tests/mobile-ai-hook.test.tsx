@@ -335,4 +335,33 @@ describe('the mobile AI run', () => {
     await leaveApp(false)
     expect(streamStarts(calls)).toBe(2)
   })
+
+  it('says with every message, earlier ones too, that it came from the open document', async () => {
+    const { client, calls } = makeTransport({ aiEnabled: true, stream: 'reply' })
+    const div = await renderApp(client)
+    await newMarkdown(div)
+    await sendPrompt(div, 'Add one line')
+    await typeAndSubmit(div, 'Summarize this')
+    const starts = calls.filter((c) => c.command === 'mobile_ai_relay_start')
+    expect(starts).toHaveLength(2)
+    const sent = JSON.stringify(starts[1]!.args)
+    const body = JSON.parse(
+      (JSON.parse(sent) as { body?: string }).body ??
+        Buffer.from(
+          (JSON.parse(sent) as { bodyBase64?: string }).bodyBase64 ?? '',
+          'base64',
+        ).toString('utf8'),
+    ) as { messages: Array<{ role: string; content: unknown }> }
+    const users = body.messages
+      .filter((m) => m.role === 'user')
+      .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))
+    expect(users).toHaveLength(2)
+    expect(users[0]).toContain('Add one line')
+    expect(users[1]).toContain('Summarize this')
+    for (const text of users) expect(text).toContain('Sent from the editor with the document open.')
+    // the note is for the model only
+    expect(div.querySelector('[data-testid="ai-message-list"]')!.textContent).not.toContain(
+      'Sent from the editor',
+    )
+  })
 })

@@ -682,7 +682,8 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
     }
   }, [client, openLoadedSession, openUntitledCopy, refreshAiState, refreshHomeData, showToast])
 
-  // Write recovery copy on idle, periodic tick, and backgrounding.
+  // Write recovery copy on idle, periodic tick, and backgrounding. A running AI request goes on
+  // while another app is in front; a connection the system cuts shows the usual notice with [Retry].
   const writeRecoveryNow = useCallback(async () => {
     const doc = activeDocRef.current
     if (!doc || !doc.dirty || doc.encrypted || doc.distribution) return
@@ -715,7 +716,6 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
   useEffect(() => {
     if (typeof document === 'undefined') return
     const onVisibility = () => {
-      // an AI run goes on: leaving for a moment must not lose what was asked
       if (document.visibilityState === 'hidden') void writeRecoveryNow()
     }
     document.addEventListener('visibilitychange', onVisibility)

@@ -980,7 +980,11 @@ function startMarkdownDocument(
         {
           getMode: () => ctx.getMode(),
           getCapabilities: () => ctx.getCapabilities(),
-          switchToEdit: () => ctx.switchToEdit(),
+          switchToEdit: () => {
+            // the person may be typing the next message: the document must not take the focus
+            markdownEditorRef.current?.keepFocusOnEdit()
+            ctx.switchToEdit()
+          },
           onDocumentMutated: (changed, prev, next) => {
             edits.add(prev, next)
             places += changed
@@ -998,13 +1002,11 @@ function startMarkdownDocument(
               undo: () => {
                 const text = edits.without(readMarkdown())
                 if (text === null) {
-                  // the document stays as it is, and so does the card
-                  ctx.setUndo(entry)
                   showToast({
                     message: translateMobile(ctx.getLang(), 'aiUndoRefused'),
                     tone: 'error',
                   })
-                  return
+                  return false
                 }
                 markdownEditorRef.current?.setMarkdown(text)
                 setMarkdownText(text)

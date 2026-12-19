@@ -214,7 +214,8 @@ export interface EditorAiChanges {
 /** What one AI run did to the document, and the way back. */
 export interface EditorAiUndo {
   readonly summary: string
-  readonly undo: () => void
+  /** Answers false when it changed nothing: the card keeps its undo. */
+  readonly undo: () => boolean | void
   readonly changes?: EditorAiChanges
 }
 

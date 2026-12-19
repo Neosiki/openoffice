@@ -1082,13 +1082,11 @@ export function startHtmlDocument(
               undo: () => {
                 const source = edits.without(readSource())
                 if (source === null) {
-                  // the document stays as it is, and so does the card
-                  ctx.setUndo(entry)
                   showToast({
                     message: translateMobile(ctx.getLang(), 'aiUndoRefused'),
                     tone: 'error',
                   })
-                  return
+                  return false
                 }
                 replaceSource(source)
                 ctx.setUndo(null)

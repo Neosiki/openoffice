@@ -193,17 +193,18 @@ describe('Codex app-server bridge', () => {
     ).toThrow('no content')
   })
 
-  it('rejects a turn over the per-turn tool call and argument budgets', () => {
+  it('caps the tool calls of a turn and rejects one over the argument budget', () => {
     const call = (i: number) => ({ id: `c${i}`, name: 'replace_text', inputJson: '{"a":1}' })
-    expect(() =>
-      parseCodexAppServerTurn(
-        JSON.stringify({
-          text: 'working on it',
-          toolCalls: Array.from({ length: MAX_STREAM_TOOL_CALLS + 1 }, (_, i) => call(i)),
-        }),
-        tools,
-      ),
-    ).toThrow(/Too many streamed tool calls/)
+    const { toolCalls } = parseCodexAppServerTurn(
+      JSON.stringify({
+        text: 'working on it',
+        toolCalls: Array.from({ length: MAX_STREAM_TOOL_CALLS + 3 }, (_, i) => call(i)),
+      }),
+      tools,
+    )
+    expect(toolCalls).toHaveLength(MAX_STREAM_TOOL_CALLS + 1)
+    expect(toolCalls.slice(0, -1).some((one) => one.inputError)).toBe(false)
+    expect(toolCalls.at(-1)?.inputError).toContain('this one and the 2 after it were not')
     expect(() =>
       parseCodexAppServerTurn(
         JSON.stringify({

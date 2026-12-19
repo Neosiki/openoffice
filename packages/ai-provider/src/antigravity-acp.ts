@@ -59,6 +59,8 @@ export interface AcpRpcError {
 }
 
 export interface AcpLaunchOptions {
+  /** name of an agent definition in the session's own configuration (`writeAntigravityPanelAgent`) */
+  agent?: string | undefined
   /** isolated directory passed to `--gemini-dir` (omitted only for `logout` so the CLI can clear its own auth store) */
   geminiDir?: string | undefined
   /** required when passing HTTP MCP servers in `session/new` */
@@ -76,6 +78,7 @@ export function antigravityAcpLaunchArgs(options: AcpLaunchOptions): string[] {
     'acp',
     ...(options.processPerSession ? ['--process-per-session'] : []),
     ...(options.sandbox ? ['--sandbox'] : []),
+    ...(options.agent ? ['--agent', options.agent] : []),
     '--disable-telemetry',
     '--include-default-customizations=false',
     ...(options.geminiDir ? ['--gemini-dir', options.geminiDir] : []),
@@ -308,6 +311,38 @@ export async function writeAntigravityMcpConfig(
     JSON.stringify(antigravityMcpConfig(servers, timeoutMs)),
     { encoding: 'utf8', mode: 0o600 },
   )
+}
+
+const PANEL_AGENT_NAME = 'ieumoffice-panel'
+
+/**
+ * The agent the basic AI panel runs: no tools of the program, only those of the
+ * session's MCP servers. The default agent holds file, shell, web and planning tools,
+ * and the planning one (`update_steps`) asks no permission, so the panel's own check
+ * could only end the run when the model had already used it (seen live on 1.6.0).
+ * A version that does not know the definition runs its default agent, and that check
+ * still stands.
+ */
+const PANEL_AGENT_DEFINITION = `---
+name: ${PANEL_AGENT_NAME}
+description: Reads and edits the document open in the app, with the tools the app offers.
+mainAgent: true
+subagent: false
+inheritMcp: true
+tools: []
+---
+
+# Role
+
+You read and edit the document that is open in the app, with the tools of the app's MCP server.
+`
+
+/** Write the panel's agent definition into a session's private `--gemini-dir`; answers its name */
+export async function writeAntigravityPanelAgent(geminiDir: string): Promise<string> {
+  const dir = join(geminiDir, 'config', 'agents', PANEL_AGENT_NAME)
+  await mkdir(dir, { recursive: true })
+  await writeFile(join(dir, 'agent.md'), PANEL_AGENT_DEFINITION, 'utf8')
+  return PANEL_AGENT_NAME
 }
 
 /**

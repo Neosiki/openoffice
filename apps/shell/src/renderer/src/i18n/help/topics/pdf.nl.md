@@ -66,7 +66,7 @@ Tekengereedschappen: **inkt, rechthoek, ellips, lijn, pijl, notitie**, plus de *
 - **Afbeeldingshandtekening**: plaats een afbeelding als handtekening.
 - Opgeslagen handtekeningen zijn herbruikbaar.
 - **Certificaatondertekening** (tabblad Aantekenen): onderteken met een certificaat uit het systeemarchief of een .p12/.pfx-bestand; toon desgewenst de ondertekening op de pagina en certificeer desgewenst het document tegen latere wijzigingen.
-- Ondertekenen schrijft altijd een **nieuw bestand** (incrementele update — eerdere ondertekeningen blijven geldig) en opent de ondertekende kopie op zijn plek. Sla eerst op: een ondertekening dekt het bestand zoals het op schijf staat.
+- Ondertekenen schrijft altijd een **nieuw bestand** (incrementele update — eerdere ondertekeningen blijven geldig) en opent de ondertekende kopie op zijn plek. Sla eerst op: een ondertekening dekt het bestand zoals het op schijf staat. Als u een ondertekende PDF wijzigt en opslaat, wordt de handtekening ongeldig. Dat wordt vooraf gevraagd, en automatisch opslaan laat het bestand met rust. Gebruik **Opslaan als** om het ondertekende bestand te behouden.
 - Een banner boven het document somt bestaande ondertekeningen op; **Ondertekeningen bekijken** toont geldigheid, dekking en certificaatketen van elk. Intrekking (CRL/OCSP) wordt niet gecontroleerd.
 
 ## Paginabewerkingen (Pagina's)

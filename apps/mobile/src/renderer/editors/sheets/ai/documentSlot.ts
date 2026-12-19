@@ -76,7 +76,7 @@ export const createSheetsAiRun: SheetsAiRunFactory | undefined = async (context,
                 (outcome) => {
                   if (outcome === 'reverted') return
                   // nothing went back: the card must not say that it did
-                  if (outcome === 'refused') ai.setUndo(entry)
+                  if (outcome !== 'partial') ai.setUndo(entry)
                   host.showToast({
                     message: translateMobile(
                       lang,

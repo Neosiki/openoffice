@@ -5,7 +5,7 @@
 import { wrapSkillWithViewEditGate } from '@genoffice/mobile-bridge/view-edit-gate'
 import { MobileAiBlockedError } from '../../../ai/blocked'
 import { translateMobile } from '../../../i18n/strings'
-import type { EditorAiContext, EditorAiRun, EditorAiUndo, EditorHost } from '../../editorKind'
+import type { EditorAiContext, EditorAiRun, EditorHost } from '../../editorKind'
 import type { PdfEditSession } from '../edit/editSession'
 import type { FormMarkPainter } from '../features/form/formModel'
 import type { PdfKeptView, PdfViewerHandle } from '../view'
@@ -44,7 +44,7 @@ export async function createPdfAiRun(env: PdfAiEnv, ctx: EditorAiContext): Promi
       const changed = agent.finish()
       if (!changed) return
       // one run is one change card: taken back at once, unless the document changed since
-      const entry: EditorAiUndo = {
+      ctx.setUndo({
         summary: translateMobile(ctx.getLang(), 'aiChangedPlaces', { count: changed.places }),
         changes: {
           lines: changed.lines.map((line) => ({ ...line, showable: line.page !== undefined })),
@@ -54,19 +54,17 @@ export async function createPdfAiRun(env: PdfAiEnv, ctx: EditorAiContext): Promi
           },
         },
         undo: () => {
-          ctx.setUndo(null)
-          const outcome = changed.undo()
           // nothing went back: the card must not say that it did
-          if (outcome === 'refused') ctx.setUndo(entry)
-          if (outcome !== 'reverted') {
+          if (changed.undo() !== 'reverted') {
             env.host.showToast({
               message: translateMobile(ctx.getLang(), 'aiUndoRefused'),
               tone: 'error',
             })
+            return false
           }
+          ctx.setUndo(null)
         },
-      }
-      ctx.setUndo(entry)
+      })
     },
   }
 }
