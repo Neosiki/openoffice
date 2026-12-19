@@ -92,6 +92,27 @@ export function filterOf(e, clip) {
   return null
 }
 
+const KEY = {
+  on: '--of-cutout',
+  way: '--of-cutout-mode',
+  color: '--of-cutout-color',
+  tolerance: '--of-cutout-key-tolerance',
+  spill: '--of-cutout-despill',
+  trim: '--of-cutout-shrink',
+}
+/** where a key starts (the page's switch as well): the kit's own values leave a rim of the cloth */
+export const KEY_START = { tolerance: '.35', spill: '.8', trim: '.15' }
+/** the kit's way of taking a background out by its color */
+const BY_COLOR = '3'
+
+/** The color taken out of a clip's picture; null: none. */
+export function keyOf(e, clip) {
+  if (!e.kit.plan || !clip.style) return null
+  const said = (name) => e.kit.plan.declared(clip.style, name)
+  if (said(KEY.on) !== '1' || said(KEY.way) !== BY_COLOR) return null
+  return said(KEY.color) || '#00ff00'
+}
+
 /** Caption lines that start once the next shot is on keep to it when the film closes up or opens. */
 function captionsFollow(e, cut, by) {
   if (!e.cues().length || Math.abs(by) < 0.001) return
@@ -111,10 +132,48 @@ function captionsFollow(e, cut, by) {
       before.end = moved[i].start
     }
   }
-  e.setCues(moved)
+  e.moveCues(moved)
 }
 
 export const LOOK_OPS = {
+  remove_color(e, op) {
+    const ids = Array.isArray(op.clips) && op.clips.length ? op.clips : [op.clip]
+    const off = op.color === 'none'
+    if (!off && op.color !== undefined && !/^#[0-9a-f]{6}$/i.test(op.color)) {
+      e.refuse('color is like #00ff00, or none')
+    }
+    const tolerance = e.second(op, 'strength', { optional: true })
+    if (tolerance > 1) e.refuse('strength is 0 to 1')
+    const k = plan(e)
+    const picked = ids.map((id) => e.open(e.find(id)))
+    if (picked.some((p) => p.kind === 'sound')) e.refuse('a sound has no picture')
+    const edits = picked.map(({ clip }) => {
+      const fresh = !keyOf(e, clip)
+      const set = off
+        ? Object.fromEntries(Object.values(KEY).map((name) => [name, null]))
+        : {
+            [KEY.on]: '1',
+            [KEY.way]: BY_COLOR,
+            ...(fresh || op.color ? { [KEY.color]: op.color ?? '#00ff00' } : {}),
+            ...(fresh
+              ? {
+                  [KEY.tolerance]: KEY_START.tolerance,
+                  [KEY.spill]: KEY_START.spill,
+                  [KEY.trim]: KEY_START.trim,
+                }
+              : {}),
+            ...(tolerance === undefined ? {} : { [KEY.tolerance]: String(tolerance) }),
+          }
+      const style = k.withDeclarations(clip.style ?? '', set)
+      return { clip: clip.id, prop: 'style', value: style || null }
+    })
+    e.kitOps({ op: 'props', edits })
+    const named = ids.map((id) => `"${id}"`).join(', ')
+    return off
+      ? `the background of ${named} is shown again`
+      : `took the color ${op.color ?? '#00ff00'} out of ${named}; the track below shows there`
+  },
+
   transition(e, op) {
     const p = e.open(e.find(op.clip))
     const want = TRANSITIONS.find((t) => t.slug === op.name)

@@ -10,6 +10,7 @@ export const VIDEO_CHANNELS = {
   read: 'video:read',
   apply: 'video:apply',
   undo: 'video:undo',
+  background: 'video:background',
   exportRequest: 'video:export-request',
   exportRun: 'video:export-run',
   exportProgress: 'video:export-progress',
@@ -116,6 +117,8 @@ export interface VideoCoreApi {
   readVideo(): Promise<string>
   applyVideoOps(ops: unknown[]): Promise<VideoApplyResult>
   undoVideoStep(token: string): Promise<VideoUndoResult>
+  /** the color of the plain background in a clip's picture, as #rrggbb; null when it has none */
+  backgroundOf(clip: string): Promise<string | null>
   /** writes down what is said and puts it on the film as captions; `replace` those there already */
   captionSpeech(replace: boolean): Promise<VideoSpeechResult>
   stopCaptionSpeech(): void

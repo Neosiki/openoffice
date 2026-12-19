@@ -390,6 +390,9 @@ function registerVideoIpc(): void {
     projectPath(e.sender)
     return ask<VideoUndoResult>('undoFilm', { token: String(token) })
   })
+  ipcMain.handle(VIDEO_CHANNELS.background, (e, clip: unknown) =>
+    ask<string | null>('backgroundOf', { path: projectPath(e.sender), clip: String(clip) }),
+  )
   ipcMain.handle(VIDEO_CHANNELS.captionSpeech, (e, replace: unknown) =>
     ask<VideoSpeechResult>('captionSpeech', {
       ...tabOf(e.sender).project,

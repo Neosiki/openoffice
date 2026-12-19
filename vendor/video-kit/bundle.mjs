@@ -37,6 +37,7 @@ import {
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
+import { KEY_START } from '../../apps/video/host/film-looks.mjs'
 import { libraryEntries } from '../../apps/video/host/library.mjs'
 import { KIT_FONT, TITLE_FONT, TITLE_FONTS, titleFaces } from '../../apps/video/host/titles.mjs'
 import { globToRegExp, isSafeEntryName } from '../drawio/bundle.mjs'
@@ -47,7 +48,7 @@ const ROOT = join(VENDOR_DIR, '..', '..')
 const CACHE_DIR = join(VENDOR_DIR, '.cache')
 export const KIT_OUT = join(ROOT, 'apps', 'video', 'out', 'kit')
 /** the app's part of the library: what it lists, and its pictures */
-const LIBRARY_LISTS = ['library.mjs', 'titles.mjs'].map((file) =>
+const LIBRARY_LISTS = ['library.mjs', 'titles.mjs', 'film-looks.mjs'].map((file) =>
   join(ROOT, 'apps', 'video', 'host', file),
 )
 /** the app's own typeface, which a title starts in */
@@ -138,6 +139,11 @@ export function withOwnLibrary(index, own = libraryEntries()) {
 }
 
 const TITLE_PAGE = 'library/text/text/files/text.html'
+/** the kit's file that loads its models, and what the app puts in its place */
+const NO_MODELS = {
+  path: 'plugins/film/lib/vision-analyzer.mjs',
+  ours: join(VENDOR_DIR, 'no-models.mjs'),
+}
 const literally = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const PAGE = /^studio\/ui\/dist\/.*\.js$/
 const HANGUL = '/\\p{Script=Hangul}/u'
@@ -236,6 +242,28 @@ export const CHANGES = [
     name: 'the first words of a title',
     find: /\{return [\w$]+\(`\$\{[\w$]+\}\/\$\{[\w$]+\}`\)\?\.name\.en\?\?"Default text"\}/g,
     put: (kit) => `{return window.ieumFirstWords??${kit.slice('{return '.length)}`,
+  },
+  {
+    // the app's words for some of the kit's (apps/video/host/own-words.mjs)
+    name: "the app's own words",
+    find: /(function [\w$]+\(([\w$]+),([\w$]+)\)\{const ([\w$]+)=)(?=[\w$]+\(\2,\3\);return typeof \4=="string"\?\4:null\})/g,
+    put: (_all, start, _words, key) => `${start}window.ieumWords?.[${key}]??`,
+  },
+  {
+    // Of the ways to take a background out, the one by its color needs no model.
+    name: 'a background taken out by its color',
+    // Its switch starts with the color the picture's edge has (editor-page.mjs asks the app).
+    find: /(clipId:([\w$]+)\}\)(?:(?!clipId:)[\s\S]){0,9000}?)\(\)=>([\w$]+)\.commit\(\(\)=>\(\{\[([\w$]+)\.cutout\]:([\w$]+)\.cutout\?null:"1"\}\)\)/g,
+    put: (_all, before, clip, look, vars, now) => {
+      const { tolerance, spill, trim } = KEY_START
+      const on = `[${vars}.cutout]:"1",[${vars}.mode]:"3",[${vars}.keyTolerance]:"${tolerance}",[${vars}.despill]:"${spill}",[${vars}.shrink]:"${trim}"`
+      return `${before}()=>${now}.cutout?${look}.commit(()=>({[${vars}.cutout]:null,[${vars}.mode]:null})):window.ieumBackground(${clip}).then(color=>${look}.commit(()=>({${on},...color?{"--of-cutout-color":color}:{}})))`
+    },
+  },
+  {
+    name: 'no choice of the other ways',
+    find: /[\w$]+\.jsx\([\w$]+,\{label:[\w$]+\("plugin\.cut\.videoEffects\.mode"\),value:[^{}]*?options:\[1,4,2,0,3\]\.map\([\w$]+=>\(\{[^{}]*\{[\w$]+\}[^{}]*\}\)\),onCommit:[\w$]+=>[\w$]+\.commit\(\(\)=>\(\{[^{}]*\}\)\)\}\),/g,
+    put: () => '',
   },
   {
     // An export draws captions whose words are timed frame by frame, as one
@@ -377,6 +405,7 @@ export async function prepareKit({ outDir = KIT_OUT, log = console.log } = {}) {
   for (const file of [
     fileURLToPath(import.meta.url),
     join(VENDOR_DIR, 'korean-captions.mjs'),
+    NO_MODELS.ours,
     ...LIBRARY_LISTS,
     join(UI_FONT, TITLE_FONTS[0].file),
     ...filesIn(LIBRARY_FILES),
@@ -401,6 +430,7 @@ export async function prepareKit({ outDir = KIT_OUT, log = console.log } = {}) {
       const text = bytes.toString('utf8')
       out = Buffer.from(withChanges(path, shown ? withProductName(text, name) : text, changes))
     }
+    if (path === NO_MODELS.path) out = readFileSync(NO_MODELS.ours)
     const file = join(modules, config.name, ...path.split('/'))
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, out)
