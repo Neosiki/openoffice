@@ -17,6 +17,9 @@ export const zhTW = {
   pdfEditKeepAnnots: '保留註解（可在其他應用程式編輯）',
   pdfEditFlattenAnnots: '嵌入頁面（所有應用程式都看得到）',
   pdfEditStripAnnots: '不包含註解（保留連結和表單欄位）',
+  pdfEditSignedTitle: '此 PDF 帶有憑證簽章',
+  pdfEditSignedHint: '儲存後，此檔案的簽章將失效。若要保留已簽署的檔案，請使用「另存新檔」。',
+  pdfEditSignedOverwrite: '仍要儲存',
   pdfEditSaveVerifyFailed:
     '第 {pages} 頁的修改未能完整寫回，已取消儲存以保護原檔；請復原該頁的相關修改後重試',
 } as const satisfies Record<keyof typeof zh, string>

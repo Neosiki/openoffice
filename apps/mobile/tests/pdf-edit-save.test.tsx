@@ -30,6 +30,7 @@ import {
 } from '../src/renderer/editors/pdf/edit'
 import { setEngineAssetLoader } from '../src/renderer/editors/pdf/engine/assets'
 import { setSharedPdfEngine, type PdfEngine } from '../src/renderer/editors/pdf/engine'
+import { hasIntactSignature } from '../src/renderer/editors/pdf/edit/signatureRisk'
 import { createInThreadPdfEngine } from '../src/renderer/editors/pdf/engine/inThread'
 import { createPdfEditorKind } from '../src/renderer/editors/pdf/kind'
 import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
@@ -488,6 +489,104 @@ async function pdfWithHighlight(): Promise<Uint8Array> {
   )
   return (await createInThreadPdfEngine().saveBytes(source, request)).bytes
 }
+
+describe('a certificate-signed file', () => {
+  // a real file signed by the PC code (a self-made test certificate, one signature)
+  const signed = new Uint8Array(
+    readFileSync(resolve(__dirname, '../../pdf/tests/fixtures/signed-sample.pdf')),
+  )
+
+  const press = async (testId: string) => {
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)!.click()
+    })
+  }
+
+  it('is recognized only while the signature still frames its own bytes', async () => {
+    expect(hasIntactSignature(signed)).toBe(true)
+    expect(hasIntactSignature(await textPdf(['Contract']))).toBe(false)
+    // any rewrite moves the signature away from the offsets it lists
+    const rewritten = await PDFDocument.load(signed, { updateMetadata: false })
+    expect(hasIntactSignature(await rewritten.save({ useObjectStreams: false }))).toBe(false)
+    expect(hasIntactSignature(signed.subarray(0, signed.length - 10))).toBe(false)
+  })
+
+  it('asks before the save and writes over the file once the person agrees, then stops asking', async () => {
+    const { doc, edit, fake, s } = await startDoc(signed)
+    mountWorkspace(doc)
+    edit.services.dispatch([rectOp()])
+    const saving = doc.save!(docState(s), false)
+    await press('pdf-signed-save-overwrite')
+    await act(async () => expect(await saving).toBe(true))
+    expect(fake.saved).toHaveLength(1)
+    expect(fake.savedAs).toHaveLength(0)
+
+    act(() => void edit.services.dispatch([highlightOp()]))
+    await act(async () => expect(await doc.save!(docState(s), false)).toBe(true))
+    expect(fake.saved).toHaveLength(2)
+  }, 60_000)
+
+  it('keeps the file and the edits when the sheet is closed', async () => {
+    const { doc, edit, fake, log, s } = await startDoc(signed)
+    mountWorkspace(doc)
+    edit.services.dispatch([rectOp()])
+    const saving = doc.save!(docState(s), false)
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    const sheet = document.querySelector('[data-testid="pdf-signed-save-sheet"]')!
+    expect(sheet.textContent).toContain(translateMobile('ko', 'pdfEditSignedHint'))
+    await act(async () => {
+      sheet
+        .querySelector<HTMLButtonElement>(`[aria-label="${translateMobile('ko', 'cancel')}"]`)!
+        .click()
+    })
+    await act(async () => expect(await saving).toBe(false))
+    expect(fake.saved).toHaveLength(0)
+    expect(edit.store.hasEdits()).toBe(true)
+    // the person chose this: it is not a failed save
+    expect(log.toasts).toEqual([])
+  }, 60_000)
+
+  it('saves the edits to a copy and leaves the signed file alone', async () => {
+    const { doc, edit, fake, s } = await startDoc(signed)
+    mountWorkspace(doc)
+    edit.services.dispatch([rectOp()])
+    const saving = doc.save!(docState(s), false)
+    await press('pdf-signed-save-copy')
+    await act(async () => expect(await saving).toBe(true))
+    expect(fake.saved).toHaveLength(0)
+    expect(fake.savedAs).toHaveLength(1)
+    expect(await annotSubtypes(fake.savedAs[0]!.bytes)).toContain('/Square')
+  }, 60_000)
+
+  it('asks before pages are written into it, without offering a copy', async () => {
+    const { doc, edit, fake } = await startDoc(signed)
+    mountWorkspace(doc)
+    const bytes = await textPdf(['One', 'Two'])
+    const writing = edit.services.writeFileBytes(bytes)
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(document.querySelector('[data-testid="pdf-signed-save-copy"]')).toBeNull()
+    await press('pdf-signed-save-overwrite')
+    await act(async () => expect(await writing).toBe(true))
+    expect(fake.saved).toHaveLength(1)
+  }, 60_000)
+
+  it('is never written over when nobody can be asked, and Save As never asks', async () => {
+    const { doc, edit, fake, s } = await startDoc(signed)
+    edit.services.dispatch([rectOp()])
+    await expect(doc.save!(docState(s), false)).resolves.toBe(false)
+    await expect(edit.services.writeFileBytes(signed)).resolves.toBe(false)
+    expect(fake.saved).toHaveLength(0)
+    await expect(doc.save!(docState(s), true)).resolves.toBe(true)
+    expect(fake.savedAs).toHaveLength(1)
+  }, 60_000)
+})
 
 describe('Save As', () => {
   it('asks how the copy handles annotations: keep, flatten, strip', async () => {
