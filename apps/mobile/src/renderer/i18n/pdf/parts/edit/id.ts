@@ -17,6 +17,10 @@ export const id = {
   pdfEditKeepAnnots: 'Pertahankan anotasi (dapat diedit di aplikasi lain)',
   pdfEditFlattenAnnots: 'Bakar ke halaman (terlihat di semua aplikasi)',
   pdfEditStripAnnots: 'Tanpa anotasi (tautan dan kolom formulir tetap)',
+  pdfEditSignedTitle: 'PDF ini memiliki tanda tangan sertifikat',
+  pdfEditSignedHint:
+    'Menyimpan membuat tanda tangan di file ini tidak valid. Untuk mempertahankan file yang ditandatangani, simpan salinan dengan "Simpan Sebagai".',
+  pdfEditSignedOverwrite: 'Tetap simpan',
   pdfEditSaveVerifyFailed:
     'Perubahan di halaman {pages} tidak dapat ditulis kembali secara utuh; penyimpanan dibatalkan dan file tidak diubah. Urungkan pengeditan terkait lalu coba lagi',
 } as const satisfies Record<keyof typeof zh, string>

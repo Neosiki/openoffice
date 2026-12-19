@@ -127,9 +127,20 @@ export const keyRunsToStyleRuns = (
     }
   })
 
+/** One hit of Find and Replace: where it sat in the page's indexed text, and its new text */
+export interface ReplacedSpan {
+  start: number
+  end: number
+  text: string
+}
+
 export interface LocalTextEdit {
   id: string
   input: TextEditInput
+  /** Queued by Find and Replace (renderer only): the hits it holds, so the search stops
+      listing them and a later replacement in the same text object is planned with them.
+      `newText` is the text they produced; any other edit of this run makes it differ. */
+  replaced?: { spans: ReplacedSpan[]; newText: string }
   /** Deletes a scan's invisible OCR run (it went with a scan edit): nothing to
       preview, the patch over the picture already shows the change */
   scanLayer?: true

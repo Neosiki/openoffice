@@ -19,6 +19,10 @@ export const fr = {
   pdfEditKeepAnnots: 'Conserver les annotations (modifiables dans d’autres applis)',
   pdfEditFlattenAnnots: 'Incruster dans les pages (visibles dans toutes les applis)',
   pdfEditStripAnnots: 'Exclure les annotations (liens et champs conservés)',
+  pdfEditSignedTitle: 'Ce PDF porte une signature par certificat',
+  pdfEditSignedHint:
+    'L’enregistrement rend la signature de ce fichier non valide. Pour conserver le fichier signé, enregistrez une copie avec « Enregistrer sous ».',
+  pdfEditSignedOverwrite: 'Enregistrer quand même',
   pdfEditSaveVerifyFailed:
     "Les modifications de la page {pages} n'ont pas pu être réécrites intégralement ; l'enregistrement a été annulé et le fichier est resté intact. Annulez la modification concernée puis réessayez",
 } as const satisfies Record<keyof typeof zh, string>
