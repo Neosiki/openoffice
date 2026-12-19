@@ -2,6 +2,7 @@
 import type { SaveFormat } from '@genoffice/image-engine'
 import type { Lang } from '@genoffice/i18n'
 import type { ImageAiApi } from './ai-api'
+import type { ImagePhotosApi } from './photos-api'
 import type { ImagePrintApi } from './print-api'
 import type { ImageSubscriptionApi } from './subscription-api'
 
@@ -23,6 +24,12 @@ export const IMAGE_CHANNELS = {
   recoveryCopy: 'image:recovery-copy',
   recoveryCopyNow: 'image:recovery-copy-now',
   recoveryCopyNowDone: 'image:recovery-copy-now-done',
+  photosCurrent: 'image:photos-current',
+  photosPick: 'image:photos-pick',
+  photosRead: 'image:photos-read',
+  photosStartSaving: 'image:photos-start-saving',
+  photosWrite: 'image:photos-write',
+  photosOpenSaved: 'image:photos-open-saved',
 } as const
 
 export const APP_CHANNELS = {
@@ -96,6 +103,7 @@ export interface ImageApi {
   getTheme(): Promise<UiTheme>
   onThemeChanged(handler: (theme: UiTheme) => void): () => void
   print: ImagePrintApi
+  photos: ImagePhotosApi
   ai: ImageAiApi
   subscription: ImageSubscriptionApi
 }

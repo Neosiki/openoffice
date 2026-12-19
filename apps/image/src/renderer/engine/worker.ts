@@ -31,6 +31,37 @@ async function state(): Promise<PictureState> {
   return { info: current().info(), frame: await bitmapOf(current().composite()) }
 }
 
+/** Commands name a drawn bitmap by its place in `drawn`. */
+function applyTo(
+  target: ImageSession,
+  label: string,
+  commands: readonly ImageCommand[],
+  drawn: readonly Drawn[],
+): void {
+  const ids = drawn.map((pixels) => target.addResource(pixels))
+  target.apply(
+    label,
+    commands.map((command) =>
+      'resource' in command && command.resource !== undefined
+        ? { ...command, resource: ids[command.resource] }
+        : command,
+    ),
+  )
+}
+
+/** For one look at a file beside the open picture. Its pixels are gone again afterwards. */
+async function withFile<T>(
+  bytes: Uint8Array,
+  use: (file: ImageSession) => T | Promise<T>,
+): Promise<T> {
+  const file = ImageSession.open(bytes)
+  try {
+    return await use(file)
+  } finally {
+    file.dispose()
+  }
+}
+
 type Async<F> = F extends (...args: infer A) => infer R ? (...args: A) => R | Promise<R> : never
 
 const calls: { [K in keyof EngineCalls]: Async<EngineCalls[K]> } = {
@@ -41,13 +72,7 @@ const calls: { [K in keyof EngineCalls]: Async<EngineCalls[K]> } = {
     return { source: session.source(), ...(await state()) }
   },
   apply(label, commands, drawn) {
-    const ids = drawn.map((pixels: Drawn) => current().addResource(pixels))
-    const resolved = commands.map((command: ImageCommand) =>
-      'resource' in command && command.resource !== undefined
-        ? { ...command, resource: ids[command.resource] }
-        : command,
-    )
-    current().apply(label, resolved)
+    applyTo(current(), label, commands, drawn)
     return state()
   },
   undo() {
@@ -65,6 +90,23 @@ const calls: { [K in keyof EngineCalls]: Async<EngineCalls[K]> } = {
     return true
   },
   encode: (format, quality, keepMetadata) => current().encode(format, { quality, keepMetadata }),
+  faces: () => current().faces(),
+  scan: (bytes, thumbSide) =>
+    withFile(bytes, async (file) => {
+      const { width, height } = file.info()
+      return {
+        width,
+        height,
+        source: file.source(),
+        faces: file.faces(),
+        frame: await bitmapOf(file.preview([], thumbSide)),
+      }
+    }),
+  rewrite: (bytes, commands, drawn, format, quality, keepMetadata) =>
+    withFile(bytes, (file) => {
+      if (commands.length > 0) applyTo(file, 'faces', commands, drawn)
+      return file.encode(format, { quality, keepMetadata })
+    }),
 }
 
 function transfersOf(value: unknown): Transferable[] {

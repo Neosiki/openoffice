@@ -47,5 +47,6 @@ export const de = {
   aiStarterExplainPrompt: 'Füge an den wichtigen Stellen Pfeile mit kurzen Erklärungen hinzu.',
   aiComposerPlaceholder: 'Schreiben Sie, wie das Bild geändert werden soll…',
   aiToolEditImage: 'Bild bearbeitet · {count} Befehle',
+  aiToolCoverFaces: 'Gesichter verdeckt · {count}',
   aiToolEditFailed: 'Bild nicht geändert',
 } satisfies Record<keyof typeof zh, string>

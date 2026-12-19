@@ -16,6 +16,7 @@ import type { ImageMenuCommand, LoadResult, Neighbors, SaveMode } from '../share
 import type { ImagePrintJob } from '../shared/print-api'
 import { AiDock, useAiDock } from './ai/AiDock'
 import type { ImageAiHost } from './ai/host'
+import { PanelActions } from './components/controls'
 import { NotePanel } from './components/NotePanel'
 import { PrintDialog } from './components/PrintDialog'
 import { Ribbon, TOOL_LABEL, type Tool } from './components/Ribbon'
@@ -38,15 +39,24 @@ import { noteOfLayer, type Box, type Note, type Point } from './draw/annotation'
 import { fitRatio, wholePixels } from './draw/crop'
 import { packed } from './draw/pack'
 import { firstStyle, styleOf, withStyle, type NoteStyle } from './draw/note-style'
-import { fitViewport, settle, zoomAt, type Size, type Viewport } from './draw/viewport'
 import { EngineCallError, EngineClient } from './engine/client'
 import { ImageDocument, loadedImage, LoadError } from './engine/image-document'
+import {
+  coverEdit,
+  marksOf,
+  toggled,
+  withMark,
+  type Cover,
+  type FaceMark,
+} from './faces/face-marks'
+import { FaceBatch } from './faces/FaceBatch'
+import { CoverChoice, FaceSummary } from './faces/FaceControls'
 import { useI18n, type StringKey } from './i18n/locale'
 import { useNotes } from './use-notes'
+import { useViewport } from './use-viewport'
 
 const RECOVERY_INTERVAL_MS = 20_000
 const TOAST_MS = 4_000
-const ZOOM_STEP = 1.15
 /** A4 at 600 dots per inch: no printer shows more, and a poster of several sheets stays sharp. */
 const PRINT_SIDE = 7000
 const PRINT_QUALITY = 0.95
@@ -87,18 +97,24 @@ export default function App(): ReactElement {
   const [saving, setSaving] = useState(false)
   const [neighbors, setNeighbors] = useState<Neighbors | null>(null)
   const [tool, setTool] = useState<Tool | null>(null)
-  /** null: the whole picture fits the window, whatever its size */
-  const [zoom, setZoom] = useState<Viewport | null>(null)
-  const [stageSize, setStageSize] = useState<Size>({ width: 0, height: 0 })
   const [crop, setCrop] = useState<Box>({ x: 0, y: 0, width: 1, height: 1 })
   const [ratio, setRatio] = useState<RatioChoice>('free')
   const [style, setStyle] = useState<NoteStyle | null>(null)
   const [blockSize, setBlockSize] = useState(16)
+  /** the faces while their tool is in hand; null while they are looked for */
+  const [faces, setFaces] = useState<FaceMark[] | null>(null)
+  const [cover, setCover] = useState<Cover>({ kind: 'mosaic' })
+  const [manyPhotos, setManyPhotos] = useState(false)
+  const pendingFaces = useRef<{ marks: FaceMark[]; cover: Cover } | null>(null)
+  pendingFaces.current = tool === 'faces' && faces ? { marks: faces, cover } : null
   /** counts thrown-away trials, so that their panel starts over */
   const [trialRound, setTrialRound] = useState(0)
   const trial = useRef<ImageCommand[]>([])
   const askedSave = useRef<((choice: SaveChoice | null) => void) | null>(null)
   const [saveDialog, setSaveDialog] = useState<SaveFormat | null>(null)
+  const { viewport, stageSize, setStageSize, setZoom, zoomTo, zoomBy } = useViewport(
+    view?.shown ?? { width: 1, height: 1 },
+  )
   useSplitPaneFocusPing()
   const aiOn = aiVisible(useAppChoice(window.aiOfficeEditorChoice))
   const aiDock = useAiDock()
@@ -136,7 +152,17 @@ export default function App(): ReactElement {
     setNeighbors(await window.imageApi.neighbors())
   }
 
+  const putFacesAway = () => {
+    pendingFaces.current = null
+    setFaces(null)
+    setTool(null)
+  }
+
   const dropTrial = () => {
+    if (pendingFaces.current?.marks.length) {
+      putFacesAway()
+      return true
+    }
     if (trial.current.length === 0) return false
     trial.current = []
     doc.tryOut([])
@@ -161,8 +187,24 @@ export default function App(): ReactElement {
     await change(() => doc.apply(commands[0].op, commands)).catch(fail)
   }
 
-  /** What was tried out with a slider is kept when the user goes on to something else. */
+  const coverFaces = async (): Promise<void> => {
+    const pending = pendingFaces.current
+    putFacesAway()
+    const { commands, drawn } = coverEdit(pending?.marks ?? [], pending?.cover ?? cover)
+    if (commands.length === 0) return
+    await change(() => doc.apply('faces', commands, drawn)).catch(fail)
+  }
+
+  const findFaces = async (): Promise<void> => {
+    const { head, width, height } = doc.getView()!.info
+    setFaces(null)
+    const found = await engine.call('faces')
+    if (doc.getView()!.info.head === head) setFaces(marksOf(found, { width, height }))
+  }
+
+  /** What was tried out is kept when the user goes on to something else: it is what the window shows. */
   const settleEdits = async (): Promise<void> => {
+    if (pendingFaces.current?.marks.some((mark) => mark.covered)) await coverFaces()
     if (trial.current.length > 0) await apply(...trial.current)
     if (notes.live) await notes.keep(notes.live)
   }
@@ -176,6 +218,7 @@ export default function App(): ReactElement {
     }
     if (next) notes.select(null)
     setTool(next)
+    if (next === 'faces') await findFaces().catch(fail)
   }
 
   const edit: EditActions = {
@@ -263,6 +306,7 @@ export default function App(): ReactElement {
       selected: () => selectedNote.current,
       settle: latestSettle,
       edit: (commands, drawn) => latestChange(() => doc.apply('ai', commands, drawn)),
+      faces: () => engine.call('faces'),
       takeBack: async (steps, { source, head }) => {
         await latestSettle()
         const view = doc.getView()
@@ -273,7 +317,7 @@ export default function App(): ReactElement {
       shrunk: (width, height) => doc.shrunk(width, height),
       preview: (commands, maxSide) => doc.preview(commands, maxSide),
     }),
-    [doc, latestSettle, latestChange],
+    [doc, engine, latestSettle, latestChange],
   )
 
   const printJob = async (): Promise<ImagePrintJob> => {
@@ -306,18 +350,6 @@ export default function App(): ReactElement {
     }
   }
 
-  const shownSize = view?.shown ?? { width: 1, height: 1 }
-  const viewport = useMemo(
-    () => (zoom ? settle(zoom, shownSize, stageSize) : fitViewport(shownSize, stageSize)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [zoom, shownSize.width, shownSize.height, stageSize],
-  )
-  const middle: Point = { x: stageSize.width / 2, y: stageSize.height / 2 }
-  const zoomTo = (scale: number, at: Point = middle) =>
-    setZoom(zoomAt(viewport, scale, at, shownSize, stageSize))
-  const zoomBy = (direction: 1 | -1, at?: Point) =>
-    zoomTo(viewport.scale * ZOOM_STEP ** direction, at)
-
   const runMenu = (command: ImageMenuCommand): void => {
     if (!view) return
     if (command === 'undo' || command === 'redo') void undo(command)
@@ -334,7 +366,7 @@ export default function App(): ReactElement {
   }
 
   const onKeyDown = (e: KeyboardEvent): void => {
-    if (!view || saveDialog || printing || e.defaultPrevented) return
+    if (!view || saveDialog || printing || manyPhotos || e.defaultPrevented) return
     if (e.target instanceof Element && e.target.closest('.ai-dock')) return
     const field = e.target instanceof HTMLElement && e.target.closest('input, textarea')
     if (e.ctrlKey || e.metaKey) {
@@ -401,7 +433,9 @@ export default function App(): ReactElement {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const dirty = view?.dirty ?? false
+  // covers in sight look done: leaving without them would give the faces away
+  const coversPending = tool === 'faces' && !!faces?.some((mark) => mark.covered)
+  const dirty = coversPending || (view?.dirty ?? false)
   useEffect(() => window.imageApi.setDirty(dirty), [dirty])
 
   useEffect(() => {
@@ -456,9 +490,16 @@ export default function App(): ReactElement {
   const stageMode: StageMode =
     tool === 'crop'
       ? { kind: 'crop', frame: crop, ratio: ratioOf(ratio, info) }
-      : tool === 'mosaic' || tool === 'text' || tool === 'arrow' || tool === 'box'
-        ? { kind: tool }
-        : { kind: 'look' }
+      : tool === 'faces' && faces
+        ? {
+            kind: 'faces',
+            marks: faces,
+            cover,
+            onToggle: (id) => setFaces(toggled(faces, id)),
+          }
+        : tool === 'mosaic' || tool === 'text' || tool === 'arrow' || tool === 'box'
+          ? { kind: tool }
+          : { kind: 'look' }
 
   const trialKey = `${info.head}:${trialRound}`
   const panel = noteKind ? (
@@ -486,6 +527,30 @@ export default function App(): ReactElement {
     />
   ) : tool === 'mosaic' ? (
     <MosaicPanel blockSize={blockSize} onBlockSize={setBlockSize} />
+  ) : tool === 'faces' ? (
+    <>
+      <CoverChoice cover={cover} onCover={setCover} />
+      <FaceSummary marks={faces} onMarks={setFaces} />
+      <PanelActions>
+        <button type="button" className="im-btn" onClick={putFacesAway}>
+          {t('cancel')}
+        </button>
+        <button
+          type="button"
+          className="im-btn primary"
+          disabled={!faces?.some((mark) => mark.covered)}
+          onClick={() => void coverFaces()}
+        >
+          {t('apply')}
+        </button>
+      </PanelActions>
+      <div className="im-batch-entry">
+        <p className="im-hint">{t('facesLocal')}</p>
+        <button type="button" className="im-btn" onClick={() => setManyPhotos(true)}>
+          {t('batchOpen')}
+        </button>
+      </div>
+    </>
   ) : tool === 'info' ? (
     <InfoPanel view={view} />
   ) : tool === 'turn' ? (
@@ -507,9 +572,7 @@ export default function App(): ReactElement {
         editable={editable}
         canUndo={ready && info.position > 0}
         canRedo={ready && info.position < info.history.length}
-        status={t(
-          saving && !saveDialog ? 'statusSaving' : view.dirty ? 'statusUnsaved' : 'statusSaved',
-        )}
+        status={t(saving && !saveDialog ? 'statusSaving' : dirty ? 'statusUnsaved' : 'statusSaved')}
         onTool={(next) => void pickTool(next)}
         onSave={() => void save('save')}
         onSaveAs={() => void save('save-as')}
@@ -549,7 +612,11 @@ export default function App(): ReactElement {
             onPan={setZoom}
             onWheelZoom={zoomBy}
             onCropFrame={setCrop}
-            onMosaic={(region) => void apply({ op: 'mosaic', blockSize, region })}
+            onRegion={(region) =>
+              faces && tool === 'faces'
+                ? setFaces(withMark(faces, region, info))
+                : void apply({ op: 'mosaic', blockSize, region })
+            }
             onSelect={notes.select}
             onLive={notes.show}
             onKeep={(live) => void notes.keep(live).catch(fail)}
@@ -590,6 +657,9 @@ export default function App(): ReactElement {
           onClose={() => setPrinting(null)}
           onMessage={(text) => setToast({ text })}
         />
+      )}
+      {manyPhotos && (
+        <FaceBatch cover={cover} onCover={setCover} onClose={() => setManyPhotos(false)} />
       )}
       {toast && (
         <div className="im-toast" role="status">

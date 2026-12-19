@@ -16,6 +16,7 @@ Editor gambar membuka foto dan gambar di sebuah tab. Perbaiki sendiri atau beri 
 - **Hapus Latar Belakang** membuat latar yang kira-kira satu warna menjadi transparan.
 - **Teks**, **Panah**, dan **Persegi Panjang** tetap menjadi objek terpisah: klik untuk memindahkan atau mengubahnya. Setelah gambar diputar atau diubah ukurannya, objek itu tidak bisa diubah lagi.
 - **Mosaik** menutupi bagian yang Anda seret. Yang ditutupi hanya foto, bukan teks atau bentuk di atasnya.
+- **Tutupi Wajah** menemukan semua wajah di foto dan menutupinya dengan mosaik, buram, atau stiker. Klik wajah untuk membiarkannya terlihat, dan seret di atas wajah yang terlewat. **Banyak Foto Sekaligus…** melakukannya untuk seluruh folder dan menyimpan hasilnya di folder baru. Wajah dicari di komputer ini, dan foto Anda tidak dikirim ke mana pun.
 - Ctrl+Z membatalkan sebanyak apa pun langkah.
 
 ## Meminta AI
@@ -39,4 +40,4 @@ Editor gambar membuka foto dan gambar di sebuah tab. Perbaiki sendiri atau beri 
 
 - Kuas, pilihan bebas, dan panel lapisan.
 - Membuka berkas PSD dan berkas RAW kamera.
-- Mengubah beberapa gambar sekaligus.
+- Mengubah beberapa gambar sekaligus (menutupi wajah bisa).

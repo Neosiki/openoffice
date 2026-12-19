@@ -16,6 +16,7 @@ Edytor obrazów otwiera zdjęcia i obrazy na karcie. Popraw je ręcznie albo nap
 - **Usuń tło** robi przezroczyste tło, które ma mniej więcej jeden kolor.
 - **Tekst**, **Strzałka** i **Prostokąt** pozostają osobnymi obiektami: kliknij, aby je przesunąć lub zmienić. Po obróceniu obrazu albo zmianie jego rozmiaru nie można ich już zmieniać.
 - **Mozaika** zakrywa miejsce zaznaczone przeciągnięciem. Zakrywa tylko zdjęcie, a nie tekst i kształty leżące na nim.
+- **Zakryj twarze** znajduje wszystkie twarze na zdjęciu i zakrywa je mozaiką, rozmyciem lub naklejką. Kliknij twarz, aby jej nie zakrywać, i przeciągnij po pominiętej. **Wiele zdjęć naraz…** robi to dla całego folderu i zapisuje wynik w nowym folderze. Twarze są wyszukiwane na tym komputerze, a zdjęcia nie są nigdzie wysyłane.
 - Ctrl+Z cofa dowolną liczbę kroków.
 
 ## Poproś AI
@@ -39,4 +40,4 @@ Edytor obrazów otwiera zdjęcia i obrazy na karcie. Popraw je ręcznie albo nap
 
 - Pędzle, dowolne zaznaczenia i panel warstw.
 - Otwieranie plików PSD i plików RAW z aparatu.
-- Zmienianie kilku obrazów naraz.
+- Zmienianie kilku obrazów naraz (zakrywanie twarzy działa).

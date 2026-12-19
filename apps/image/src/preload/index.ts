@@ -32,6 +32,14 @@ const api: ImageApi = {
     plain: (job) => ipcRenderer.invoke(IMAGE_CHANNELS.print, job),
     layout: createPrintLayoutBridge(ipcRenderer, 'image'),
   },
+  photos: {
+    current: () => ipcRenderer.invoke(IMAGE_CHANNELS.photosCurrent),
+    pick: (from) => ipcRenderer.invoke(IMAGE_CHANNELS.photosPick, from),
+    read: (id) => ipcRenderer.invoke(IMAGE_CHANNELS.photosRead, id),
+    startSaving: () => ipcRenderer.invoke(IMAGE_CHANNELS.photosStartSaving),
+    write: (photo) => ipcRenderer.invoke(IMAGE_CHANNELS.photosWrite, photo),
+    openSaved: () => ipcRenderer.send(IMAGE_CHANNELS.photosOpenSaved),
+  },
   ai,
   subscription,
 }

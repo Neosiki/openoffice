@@ -46,5 +46,6 @@ export const cs = {
   aiStarterExplainPrompt: 'Přidej k důležitým místům šipky s krátkým vysvětlením.',
   aiComposerPlaceholder: 'Napište, jak obrázek změnit…',
   aiToolEditImage: 'Obrázek upraven · příkazů: {count}',
+  aiToolCoverFaces: 'Zakryté obličeje · {count}',
   aiToolEditFailed: 'Obrázek nezměněn',
 } satisfies Record<keyof typeof zh, string>

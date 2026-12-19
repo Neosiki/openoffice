@@ -48,5 +48,6 @@ export const fr = {
   aiStarterExplainPrompt: 'Ajoute des flèches et de courtes explications aux endroits importants.',
   aiComposerPlaceholder: "Dites comment modifier l'image…",
   aiToolEditImage: 'Image modifiée · {count} commandes',
+  aiToolCoverFaces: 'Visages masqués · {count}',
   aiToolEditFailed: 'Image non modifiée',
 } satisfies Record<keyof typeof zh, string>

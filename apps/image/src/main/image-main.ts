@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { openSync, closeSync, readSync } from 'node:fs'
-import { readFile, readdir } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
   BrowserWindow,
@@ -38,7 +38,6 @@ import type { SaveFormat } from '@genoffice/image-engine'
 import {
   SAVE_EXT,
   baseNameOf,
-  formatOfPath,
   saveFormatOfPath,
   sniffFormat,
   withFormatExt,
@@ -56,6 +55,7 @@ import {
 import { registerAttachmentIpc } from './ai-attachments'
 import { registerGenerateImageIpc } from './ai-image'
 import { tm } from './i18n-main'
+import { picturesIn, registerPhotosIpc } from './photos-main'
 import { registerPrintIpc } from './print-main'
 
 let preloadPath = ''
@@ -161,18 +161,8 @@ async function load(view: ViewState): Promise<LoadResult> {
   }
 }
 
-/** The pictures beside `filePath`, in the order a file window shows them. */
-async function picturesBeside(filePath: string): Promise<string[]> {
-  const entries = await readdir(dirname(filePath), { withFileTypes: true }).catch(() => [])
-  const order = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
-  return entries
-    .filter((entry) => entry.isFile() && !entry.name.startsWith('.') && formatOfPath(entry.name))
-    .map((entry) => entry.name)
-    .sort(order.compare)
-}
-
 async function neighbors(filePath: string): Promise<(Neighbors & { names: string[] }) | null> {
-  const names = await picturesBeside(filePath)
+  const names = await picturesIn(dirname(filePath))
   const index = names.indexOf(basename(filePath))
   return index < 0 ? null : { index, total: names.length, names }
 }
@@ -299,6 +289,7 @@ export function registerImageIpc(): void {
     (id) => views.get(id)?.filePath ?? undefined,
     (id) => views.has(id),
   )
+  registerPhotosIpc((id) => views.get(id), ownerOf)
 
   const handle = (channel: string, run: (view: ViewState, ...args: unknown[]) => unknown): void => {
     ipcMain.handle(channel, (event, ...args) => {

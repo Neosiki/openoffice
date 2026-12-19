@@ -3,7 +3,7 @@
  * picture, and what ends up in the saved file.
  */
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { existsSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -112,6 +112,46 @@ async function decoded(
     },
     [base64, at] as const,
   )
+}
+
+/** People drawn by the page, `[x, y, radius]` each. The face finder takes them for real ones. */
+async function drawnPeople(
+  page: Page,
+  width: number,
+  height: number,
+  people: [number, number, number][],
+): Promise<Buffer> {
+  const base64 = await page.evaluate(
+    ([w, h, heads]) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = w
+      canvas.height = h
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = '#bacdd6'
+      ctx.fillRect(0, 0, w, h)
+      const oval = (x: number, y: number, rx: number, ry: number, color: string) => {
+        ctx.fillStyle = color
+        ctx.beginPath()
+        ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      for (const [x, y, r] of heads) {
+        oval(x, y - r * 0.25, r * 1.12, r * 1.2, '#32221c')
+        oval(x, y + r * 0.1, r * 0.92, r * 1.15, '#e2b296')
+        for (const side of [-1, 1]) {
+          const at = x + side * r * 0.38
+          oval(at, y - r * 0.32, r * 0.24, r * 0.05, '#3c2a24')
+          oval(at, y - r * 0.08, r * 0.19, r * 0.1, '#faf8f5')
+          oval(at, y - r * 0.08, r * 0.09, r * 0.1, '#281c18')
+        }
+        oval(x, y + r * 0.3, r * 0.13, r * 0.1, '#c89278')
+        oval(x, y + r * 0.66, r * 0.34, r * 0.1, '#b04a4a')
+      }
+      return canvas.toDataURL('image/jpeg', 0.95).split(',')[1]
+    },
+    [width, height, people] as const,
+  )
+  return Buffer.from(base64, 'base64')
 }
 
 /** Answers the native dialogs: where to save, and which button to press. */
@@ -461,5 +501,105 @@ test.describe('Image editor', () => {
       await closeAndSaveVideo(second, 'image-recovery')
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+test('finds the faces, leaves one open, and covers one that was missed', async () => {
+  await withPictures(async ({ app, shell, dir }) => {
+    const file = join(dir, 'class.jpg')
+    await writeFile(
+      file,
+      await drawnPeople(shell, 1200, 800, [
+        [300, 330, 120],
+        [700, 320, 40],
+        [950, 330, 60],
+      ]),
+    )
+    const page = await open(app, shell, file)
+    await tool(page, 'faces').click()
+    const marks = page.locator('.im-face')
+    await expect(marks).toHaveCount(3, { timeout: 20_000 })
+    await shot(page, 'faces.png')
+    // covers in sight are not in the file yet, and say so
+    await expect(status(page)).toHaveText('Unsaved changes')
+
+    // the press goes to the picture, the key to the mark itself
+    const large = await onPicture(page, 300 / 1200, 340 / 800)
+    await page.mouse.click(large.x, large.y)
+    await expect(page.locator('.im-face.open')).toHaveCount(1)
+    await marks.nth(0).press('Enter')
+    await marks.nth(0).press('Enter')
+    await expect(page.locator('.im-face.open')).toHaveCount(1)
+    await dragOnPicture(page, [0.1, 0.8], [0.2, 0.95])
+    await expect(marks).toHaveCount(4)
+
+    // what the window shows is what gets saved, also without pressing Apply
+    await page.locator('.im-quick [data-action="save"]').click()
+    const brightest = async (x: number, y: number, r: number) => {
+      const eye: [number, number] = [Math.round(x - r * 0.38), Math.round(y - r * 0.08)]
+      return Math.max(...(await decoded(page, file, [eye])).pixels[0].slice(0, 3))
+    }
+    await expect(status(page)).toHaveText('Saved', { timeout: 20_000 })
+    expect(await brightest(950, 330, 60)).toBeGreaterThan(110)
+    expect(await brightest(700, 320, 40)).toBeGreaterThan(110)
+    expect(await brightest(300, 330, 120)).toBeLessThan(80)
+    await page.keyboard.press('Control+z')
+    await expect(status(page)).toHaveText('Unsaved changes')
+  })
+})
+
+test('covers the faces in a folder of photos, and leaves the photos alone', async () => {
+  await withPictures(async ({ app, shell, dir }) => {
+    const folder = join(dir, 'trip')
+    mkdirSync(folder)
+    const one = await drawnPeople(shell, 900, 600, [[300, 280, 90]])
+    const two = await drawnPeople(shell, 900, 600, [
+      [250, 280, 70],
+      [600, 280, 70],
+    ])
+    await writeFile(join(folder, '1.jpg'), one)
+    await writeFile(join(folder, '2.jpg'), two)
+    await writeFile(join(folder, '3.jpg'), await drawnPicture(shell, 'image/jpeg', 900, 600))
+    await writeFile(join(folder, '4.jpg'), 'not a picture')
+
+    const page = await open(app, shell, join(folder, '1.jpg'))
+    await tool(page, 'faces').click()
+    await page.getByRole('button', { name: 'Many Photos at Once…' }).click()
+    const batch = page.getByRole('dialog', { name: 'Cover Faces in Many Photos' })
+    await expect(batch.locator('.im-photo')).toHaveCount(1)
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = (async () => ({
+        canceled: false,
+        filePaths: [path],
+      })) as typeof dialog.showOpenDialog
+    }, folder)
+    await batch.getByRole('button', { name: 'Add Folder' }).click()
+    const photos = batch.locator('.im-photo')
+    await expect(photos).toHaveCount(4)
+    await expect(photos.nth(1)).toContainText('Faces: 2', { timeout: 30_000 })
+    await expect(photos.nth(2)).toContainText('No faces', { timeout: 30_000 })
+    await expect(photos.nth(3)).toContainText('Cannot be opened', { timeout: 30_000 })
+
+    await photos.nth(1).click()
+    await expect(batch.locator('.im-face')).toHaveCount(2)
+    await batch.locator('[data-cover="sticker"]').click()
+    await batch.getByRole('radio', { name: 'Bear' }).click()
+    await shot(page, 'faces-many.png')
+
+    await batch.getByRole('button', { name: 'Save All' }).click()
+    await expect(batch.getByRole('alertdialog')).toContainText('not looked at yet: 1')
+    await batch.getByRole('button', { name: 'Save Anyway' }).click()
+    await expect(batch.getByText('Photos saved: 3.')).toBeVisible({ timeout: 30_000 })
+    const made = join(folder, 'Covered photos')
+    expect(readdirSync(made).sort()).toEqual(['1.jpg', '2.jpg', '3.jpg'])
+    expect(await readFile(join(folder, '1.jpg'))).toEqual(one)
+    expect(await readFile(join(folder, '2.jpg'))).toEqual(two)
+    // the fur of the bear where the cheek was
+    const { pixels } = await decoded(page, join(made, '2.jpg'), [[200, 270]])
+    expect(pixels[0][0]).toBeLessThan(200)
+    expect(pixels[0][2]).toBeLessThan(110)
+
+    await batch.getByRole('button', { name: 'Close' }).click()
+    await expect(batch).toBeHidden()
   })
 })

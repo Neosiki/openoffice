@@ -45,5 +45,6 @@ export const ar = {
   aiStarterExplainPrompt: 'أضف أسهمًا مع شروح قصيرة إلى الأماكن المهمة.',
   aiComposerPlaceholder: 'اكتب كيف تريد تغيير الصورة…',
   aiToolEditImage: 'تم تعديل الصورة · عدد الأوامر: {count}',
+  aiToolCoverFaces: 'تم إخفاء الوجوه · {count}',
   aiToolEditFailed: 'لم تتغير الصورة',
 } satisfies Record<keyof typeof zh, string>

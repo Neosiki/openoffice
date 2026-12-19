@@ -12,4 +12,10 @@ export const vi = {
   flattenDetail: 'Để giữ độ trong suốt, hãy lưu dưới dạng PNG hoặc WebP.',
   failUnreadable: 'Không thể đọc tệp.',
   failNotPicture: 'Đây không phải hình ảnh PNG, JPEG, WebP, GIF hoặc BMP.',
+  photoFiles: 'Hình ảnh',
+  dlgPickPhotos: 'Chọn ảnh',
+  dlgPickFolder: 'Chọn thư mục',
+  dlgPickSaveFolder: 'Chọn nơi lưu',
+  btnSaveHere: 'Lưu vào đây',
+  coveredFolder: 'Ảnh đã che mặt',
 } satisfies Record<keyof typeof zh, string>

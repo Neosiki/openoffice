@@ -12,4 +12,10 @@ export const pl = {
   flattenDetail: 'Aby zachować przezroczystość, zapisz jako PNG lub WebP.',
   failUnreadable: 'Nie można odczytać pliku.',
   failNotPicture: 'To nie jest obraz PNG, JPEG, WebP, GIF ani BMP.',
+  photoFiles: 'Obrazy',
+  dlgPickPhotos: 'Wybierz zdjęcia',
+  dlgPickFolder: 'Wybierz folder',
+  dlgPickSaveFolder: 'Wybierz miejsce zapisu',
+  btnSaveHere: 'Zapisz tutaj',
+  coveredFolder: 'Zdjęcia z zakrytymi twarzami',
 } satisfies Record<keyof typeof zh, string>
