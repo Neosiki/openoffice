@@ -1303,6 +1303,13 @@ function startHwpDocument(
       }
     }, [tableState])
 
+    // The sheet lies over the lower half, where the keyboard would come up again over its
+    // buttons; the docked panel stands beside the page and leaves the typing alone.
+    const tableSheetCovers = tableSheetOpen && !isWideTableDock
+    useEffect(() => {
+      if (tableSheetCovers) hwpEditorRef.current?.hideKeyboard()
+    }, [tableSheetCovers])
+
     const handleTableAction = useCallback(
       (request: MobileTableActionRequest) => {
         void (async () => {
