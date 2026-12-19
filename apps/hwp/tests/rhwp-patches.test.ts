@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { RENDERER_SCHEME } from '../../../packages/electron-utils/src/renderer-scheme'
 import {
   AGENT_PLUGIN_MODULE,
@@ -2105,6 +2105,85 @@ describe('rhwp mobile typing perf patches', () => {
     expect(runCase('?chrome=embed&host=ieum-mobile')).toBe(1)
     expect(runCase('?chrome=embed')).toBe(3)
     expect(runCase('')).toBe(3)
+  })
+
+  it('keeps the top of the page when the phone keyboard changes only the height', () => {
+    expect(STUDIO_PATCHES).toContain('studio-mobile-keyboard-keeps-top')
+    const source = [
+      '      const nextScroll = keep(',
+      '        {',
+      '          scrollTop,',
+      '        },',
+      '        CENTER_ZOOM_ANCHOR,',
+      '        nextViewport,',
+      '      );',
+      '      this.viewportManager.setScrollLeft(this.clampScrollLeft(nextScroll.scrollLeft));',
+    ].join('\n')
+    const patched = applyPatch('studio-mobile-keyboard-keeps-top', source)
+    const anchorFor = (search: string, nextWidth: number) => {
+      let anchor: unknown
+      runInNewContext(`(function () { ${patched} }).call(self)`, {
+        self: {
+          viewportManager: { setScrollLeft: () => {} },
+          clampScrollLeft: (left: number) => left,
+        },
+        window: { location: { search } },
+        URLSearchParams,
+        CENTER_ZOOM_ANCHOR: 'center',
+        scrollTop: 100,
+        previousViewport: { width: 390, height: 800 },
+        nextViewport: { width: nextWidth, height: 420 },
+        keep: (_from: unknown, at: unknown) => {
+          anchor = at
+          return { scrollLeft: 0 }
+        },
+      })
+      return anchor
+    }
+    expect(anchorFor('?host=ieum-mobile', 390)).toEqual({ x: 0.5, y: 0 })
+    expect(anchorFor('?host=ieum-mobile', 800)).toBe('center')
+    expect(anchorFor('?chrome=embed', 390)).toBe('center')
+  })
+
+  it('scrolls to the caret the phone keyboard came up over, and only then', () => {
+    expect(STUDIO_PATCHES).toContain('studio-mobile-keyboard-shows-caret')
+    const source = [
+      "    eventBus.on('viewport-resize', () => {",
+      '      window.setTimeout(() => this.updateViewportOverlayPositions(), 0);',
+      '    });',
+    ].join('\n')
+    const patched = applyPatch('studio-mobile-keyboard-shows-caret', source)
+    const scrollsFor = (search: string, focused = true) => {
+      const textarea = {}
+      const scrolled: unknown[] = []
+      const container = { clientHeight: 800 }
+      let resized = () => {}
+      const overlays = vi.fn()
+      runInNewContext(`(function () { ${patched} }).call(self)`, {
+        self: {
+          active: true,
+          container,
+          textarea,
+          cursor: { getRect: () => 'caret' },
+          updateViewportOverlayPositions: overlays,
+          scrollCaretIntoView: (rect: unknown) => scrolled.push(rect),
+        },
+        eventBus: { on: (_name: string, run: () => void) => (resized = run) },
+        window: { location: { search }, setTimeout: (run: () => void) => run() },
+        document: { activeElement: focused ? textarea : null },
+        URLSearchParams,
+      })
+      const counts = [420, 420, 800, 420].map((height) => {
+        container.clientHeight = height
+        resized()
+        return scrolled.length
+      })
+      expect(overlays).toHaveBeenCalledTimes(4)
+      return counts
+    }
+    expect(scrollsFor('?host=ieum-mobile')).toEqual([1, 1, 1, 2])
+    expect(scrollsFor('?host=ieum-mobile', false)).toEqual([0, 0, 0, 0])
+    expect(scrollsFor('?chrome=embed')).toEqual([0, 0, 0, 0])
   })
 
   it('extends deferred pagination idle flush delay only on host=ieum-mobile', () => {

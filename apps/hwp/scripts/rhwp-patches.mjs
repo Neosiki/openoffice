@@ -333,6 +333,13 @@
  *   exact raw names before percent-decoded fallback, move and scroll the caret to the target
  *   bookmark, and skip applying visited-link purple formatting so TOC lines stay clean.
  *
+ * studio-mobile-keyboard-keeps-top, studio-mobile-keyboard-shows-caret
+ *   On `host=ieum-mobile` the on-screen keyboard takes the lower part of the view. The studio
+ *   keeps the middle of the view in place on every resize, so the page slid up by half the
+ *   keyboard and a line tapped near the top went out of sight until the next key. A change of
+ *   the height alone keeps the top in place instead, and a caret the keyboard came up over is
+ *   scrolled into view. A change of the width (turning the phone) keeps the middle, as on a PC.
+ *
  * studio-mobile-font-probe-cache, studio-mobile-typing-idle-flush, studio-mobile-embed-flush,
  * studio-mobile-canvas-font-subst-gen, studio-mobile-canvas-font-cache
  *   Mobile typing latency patches gated on `host=ieum-mobile` (PC behavior is unchanged):
@@ -515,6 +522,49 @@ const PATCHES = {
       '    return false;',
       '  }',
       '}',
+    ].join('\n'),
+  },
+  'studio-mobile-keyboard-keeps-top': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]view[\\/]canvas-view\.ts$/,
+    find: [
+      '          scrollTop,',
+      '        },',
+      '        CENTER_ZOOM_ANCHOR,',
+      '        nextViewport,',
+      '      );',
+      '      this.viewportManager.setScrollLeft(this.clampScrollLeft(nextScroll.scrollLeft));',
+    ].join('\n'),
+    replace: [
+      '          scrollTop,',
+      '        },',
+      '        // Only the height changed on a phone: the keyboard or a bar took or gave back room at',
+      '        // the bottom. The page stays where it is instead of sliding half of that up or down.',
+      "        new URLSearchParams(window.location.search).get('host') === 'ieum-mobile' &&",
+      '        nextViewport.width === previousViewport.width',
+      '          ? { x: 0.5, y: 0 }',
+      '          : CENTER_ZOOM_ANCHOR,',
+      '        nextViewport,',
+      '      );',
+      '      this.viewportManager.setScrollLeft(this.clampScrollLeft(nextScroll.scrollLeft));',
+    ].join('\n'),
+  },
+  'studio-mobile-keyboard-shows-caret': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
+    find: '      window.setTimeout(() => this.updateViewportOverlayPositions(), 0);\n    });',
+    replace: [
+      '      window.setTimeout(() => {',
+      '        this.updateViewportOverlayPositions();',
+      "        if (new URLSearchParams(window.location.search).get('host') !== 'ieum-mobile') return;",
+      '        // The keyboard may have come up over the line that was tapped. Not while another field',
+      '        // (a dialog, the find box) has the focus, nor when the room grew back.',
+      '        const height = this.container.clientHeight;',
+      '        const lower = height < (this._ieumViewHeight ?? Infinity);',
+      '        this._ieumViewHeight = height;',
+      '        if (!lower || !this.active || document.activeElement !== this.textarea) return;',
+      '        const rect = this.cursor.getRect();',
+      '        if (rect) this.scrollCaretIntoView(rect);',
+      '      }, 0);',
+      '    });',
     ].join('\n'),
   },
   'studio-mobile-typing-idle-flush': {
@@ -4892,6 +4942,8 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-mobile-unload-guard',
   'studio-mobile-section-selection',
   'studio-mobile-font-probe-cache',
+  'studio-mobile-keyboard-keeps-top',
+  'studio-mobile-keyboard-shows-caret',
   'studio-mobile-typing-idle-flush',
   'studio-mobile-embed-flush',
   'studio-mobile-canvas-font-subst-gen',
