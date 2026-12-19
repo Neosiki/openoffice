@@ -327,6 +327,10 @@
 - **PC가 꺼질 때 닫기 확인이 뜨거나 사본이 지워진다.** 운영체제의 세션 종료(`query-session-end`·`session-end`, macOS·Linux의 `powerMonitor` `shutdown`)는 `createOsSessionEnd`가 맡는다. 래치를 세우고, 세션 기록의 정상 표시를 막고, 등록된 편집기마다 `writeCopiesNow`를 불러(최대 10초) 기다린 뒤 `app.exit(0)`으로 끝낸다. `app.exit`는 `before-quit`·`will-quit`와 창 닫기 정리를 건너뛰므로 닫기 확인이 뜨지 않고 정상 표시도 남지 않는다. 대신 프로그램 정리(`releaseAppResources`)를 그 앞에서 직접 부른다. macOS·Linux의 이 경로는 실제 기기로 확인하지 못했다.
 - **편집기의 세 가지 시간 값.** 사본 간격 약 30초, 무거운 편집기(한글, PDF, 큰 마인드맵)가 기다리는 입력 멈춤 약 2초, 실패 뒤 건너뛰는 차례 10번. 성능 문제를 이 값을 키우거나 사본을 끄는 것으로 풀지 않는다.
 
+## 모바일 iOS 웹뷰의 화면 크기
+
+- **iPadOS 26.2에서 화면 맨 아래에 빈 띠가 남는다(밝으면 흰색, 어두우면 검은색).** 띠의 높이는 위아래 안전 영역의 합이고, `window.innerHeight`도 그만큼 작다. 웹뷰는 창을 다 채우는데 페이지만 짧다. iOS 26.4보다 앞선 WebKit은 스크롤 뷰의 `contentInsetAdjustmentBehavior`가 첫 배치 뒤에 바뀌면 페이지 크기를 다시 계산하지 않는다(WebKit 버그 302696). 창 크기가 바뀌어야 풀린다. → `IeumFilePlugin.swift`의 `load(webview:)`에서 바로 `.never`로 둔다. `DispatchQueue.main.async` 안으로 옮기지 않는다. 26.4 이상의 시뮬레이터에서는 잘못 옮겨도 보이지 않으니, 확인은 26.3 이하에서 한다.
+
 ## 모바일 편집기의 글 잃음 (2판 바탕, 결정 0193의 8~12번)
 
 규칙은 `apps/mobile/AGENTS.md`의 "글을 잃지 않는 규칙"에 있다. 아래는 증상과 까닭이다.
