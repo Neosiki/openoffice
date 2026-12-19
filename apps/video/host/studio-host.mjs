@@ -14,7 +14,8 @@ import { createFilmEditor } from './film-edit.mjs'
 
 const kit = process.env.IEUM_VIDEO_KIT
 const port = process.parentPort
-const fromKit = (path) => import(pathToFileURL(join(kit, path)).href)
+const kitFile = (path) => join(kit, path)
+const fromKit = (path) => import(pathToFileURL(kitFile(path)).href)
 
 /** requests this process makes of the shell (the hidden drawing page), by number */
 const waiting = new Map()
@@ -49,7 +50,7 @@ const studio = await startStudio({
 })
 const { openProject, listProjects } = await fromKit('studio/server/projects.mjs')
 const exporter = createFastExporter({ fromKit, askShell, trace })
-const editor = createFilmEditor({ fromKit })
+const editor = createFilmEditor({ fromKit, kitFile })
 
 const handlers = {
   // the app's language and theme, for the next page opened

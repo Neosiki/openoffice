@@ -92,7 +92,9 @@ export function createFastExporter({ fromKit, askShell, trace = () => {} }) {
       fromKit('plugins/film/server/project-settings.mjs'),
       fromKit('src/encoders.mjs'),
       fromKit('src/media-tools.mjs'),
-    ]).then(([direct, host, shared, rate, settings, encoders, media]) => ({
+      fromKit('plugins/film/lib/film-videos.mjs'),
+      fromKit('src/seekable.mjs'),
+    ]).then(([direct, host, shared, rate, settings, encoders, media, videos, copies]) => ({
       ...direct,
       serve: host.serve,
       filmSound: shared.filmSound,
@@ -101,7 +103,36 @@ export function createFastExporter({ fromKit, askShell, trace = () => {} }) {
       ...encoders,
       mix: media.mix,
       ffmpeg: media.ffmpeg,
+      filmGrades: videos.filmGrades,
+      gradedCopies: copies.gradedCopies,
+      gradeKey: copies.gradeKey,
+      gradeRange: copies.gradeRange,
     })))
+
+  /**
+   * The footage under a filter, as copies with the filter in them (kept in the
+   * project's cache, shared with the editor). They are made before a page opens:
+   * a page that opens first changes over to a copy in the middle of drawing.
+   * Returns where a clip's copy is, by its file, its color files and the part it plays.
+   */
+  async function filteredFootage(k, path, signal) {
+    const grades = k.filmGrades(path, FILM)
+    const copies = grades.length
+      ? await k.gradedCopies(grades, path, {
+          signal,
+          failed: ({ file }) => {
+            throw new Error(`the filter on ${basename(file)} could not be drawn`)
+          },
+        })
+      : new Map()
+    signal.throwIfAborted()
+    const copyOf = (file, luts, time) => {
+      const range = k.gradeRange(time)
+      const key = k.gradeKey(file, luts, false, range)
+      return copies.has(key) ? { key, file: copies.get(key), from: range?.from ?? 0 } : null
+    }
+    return { copies, copyOf }
+  }
 
   /** The film's page in the hidden window, with the few calls the kit makes of a browser page. */
   async function openPage(url) {
@@ -316,7 +347,12 @@ export function createFastExporter({ fromKit, askShell, trace = () => {} }) {
     trace('kit loaded')
     await clearLeftovers(dirname(out))
     const work = join(dirname(out), `${WORK_FOLDER}${randomUUID()}`)
-    const site = await k.serve(path)
+    const filtered = await filteredFootage(k, path, signal)
+    step('filters')
+    const site = await k.serve(path, {
+      swap: (_file, query) => filtered.copies.get(query?.get('of-grade') ?? '') ?? null,
+      grade: filtered.copyOf,
+    })
     let film
     try {
       film = await openPage(`${site.url}/${FILM}`)
@@ -328,7 +364,7 @@ export function createFastExporter({ fromKit, askShell, trace = () => {} }) {
       const size = { w: width, h: height }
       const chosen = encoderFor(k, size, rate.fps)
       chosen.catch(() => {})
-      const layers = await k.layersOf(film, path, FILM)
+      const layers = await k.layersOf(film, path, FILM, filtered.copyOf)
       if (layers) await checkFootage(k, film, layers, rate, duration)
       signal.throwIfAborted()
       const second = Math.max(1, Math.round(rate.fps))

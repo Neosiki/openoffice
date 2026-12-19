@@ -16,6 +16,6 @@
     "README.md",
     "SYSTEM_PROMPT.md"
   ],
-  "keep": ["library/text/**", "plugins/film/src/**"],
+  "keep": ["library/text/**", "plugins/film/src/**", "plugins/cut/src/lib/clip-color.ts"],
   "stubs": ["playwright-core", "@mediapipe/tasks-vision", "onnxruntime-web"]
 }

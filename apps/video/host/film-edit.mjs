@@ -3,9 +3,9 @@
  * work in `film-ops.mjs`. One change is one step that can be taken back while
  * nothing else has changed the film since.
  */
-import { existsSync } from 'node:fs'
-import { readFile, readdir, writeFile, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { mkdir, readFile, readdir, writeFile, rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { applyFilmOps, filmTable } from './film-ops.mjs'
 
@@ -27,14 +27,31 @@ export function shownClip({ value, cues }, block) {
   return (line !== undefined && cues?.find((cue) => cue.id === line)?.label) || null
 }
 
-export function createFilmEditor({ fromKit }) {
+/** the kit's planner of transitions and filters (vendor/video-kit); without it an AI only has the other ops */
+const EDIT_MODEL = '../../edit-model.mjs'
+/** the kit's files for ordinary video color, by the names a project keeps them under */
+const STANDARD_COLORS = ['in-rec709.ctf', 'out-rec709.ctf']
+
+export function createFilmEditor({ fromKit, kitFile }) {
   let kit
   const load = () =>
     (kit ??= Promise.all([
       fromKit('plugins/film/lib/film-core.mjs'),
       fromKit('plugins/film/lib/host.mjs'),
       fromKit('src/webvtt.mjs'),
-    ]).then(([core, host, vtt]) => ({ ...core, mediaFacts: host.mediaFacts, ...vtt })))
+      existsSync(kitFile(EDIT_MODEL)) ? fromKit(EDIT_MODEL) : undefined,
+    ]).then(([core, host, vtt, plan]) => ({
+      ...core,
+      mediaFacts: host.mediaFacts,
+      ...vtt,
+      plan,
+      standardColors: Object.fromEntries(
+        STANDARD_COLORS.map((name) => [
+          `looks/${name}`,
+          readFileSync(kitFile(`src/color/transforms/${name}`), 'utf8'),
+        ]),
+      ),
+    })))
   const steps = new Map()
 
   async function mediaOf(k, root, value) {
@@ -85,6 +102,10 @@ export function createFilmEditor({ fromKit }) {
         cues: src ? cues : null,
         media: await mediaOf(k, root, value),
         fps: fps > 0 ? fps : 30,
+        readText: (path) => {
+          const file = join(root, path)
+          return existsSync(file) ? readFileSync(file, 'utf8') : null
+        },
       },
     }
   }
@@ -121,6 +142,14 @@ export function createFilmEditor({ fromKit }) {
         text: raw !== undefined && plain.get(label) === cue.text ? raw : k.cueEscape(cue.text),
       }))
       captionText = k.writeVtt({ ...vtt, cues })
+    }
+    // what the film is about to name is there before it does; what is there already is the person's
+    for (const [name, text] of done.files) {
+      const file = join(path, name)
+      await mkdir(dirname(file), { recursive: true })
+      await writeFile(file, text, { flag: 'wx' }).catch((error) => {
+        if (error.code !== 'EEXIST') throw error
+      })
     }
     const filmChanged = JSON.stringify(before.film) !== JSON.stringify(state.value)
     const writeCaptions = () => writeFile(join(path, decodeURI(captionFile)), captionText)
@@ -164,7 +193,8 @@ export function createFilmEditor({ fromKit }) {
     if (JSON.stringify(before.film) !== JSON.stringify(after.film)) {
       await k.changeProjectFilm(
         path,
-        () => ({ value: structuredClone(before.film ?? k.EMPTY_FILM) }),
+        // a film without keyframes says so, or the writer keeps the ones it finds
+        () => ({ value: { keyframes: {}, ...structuredClone(before.film ?? k.EMPTY_FILM) } }),
         { undo: true },
       )
     }
