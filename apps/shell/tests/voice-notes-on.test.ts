@@ -10,9 +10,9 @@ import { listFolder } from '../src/main/folder-tree'
 import { collectLaunchPaths, LAUNCHABLE_EXTS } from '../src/main/launch-paths'
 import { capabilityReport } from '../src/main/mcp/tools/formats'
 import { extractQuickLook } from '../src/main/quick-look/extract'
-import { setVoiceNotesOn } from '../src/main/voice-notes-on'
+import { offeredHomeKinds, setVoiceNotesOn } from '../src/main/voice-notes-on'
 import { EDITOR_ITEM_HOME_KIND, EDITOR_ITEM_TAB_KIND } from '../src/shared/editor-choice'
-import { HOME_KINDS } from '../src/shared/home-kinds'
+import { HOME_KINDS, normalizeHomeKinds, visibleHomeKinds } from '../src/shared/home-kinds'
 import { isQuickLookSupportedPath } from '../src/shared/quick-look-api'
 import { VOICE_NOTES_OFF_QUERY, voiceNotesOffered } from '../src/shared/voice-notes-query'
 
@@ -75,6 +75,18 @@ describe('while voice notes are not offered', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it('has no card on the home screen, also when the person had moved it or hidden others', () => {
+    const shown = (stored?: object) =>
+      visibleHomeKinds(offeredHomeKinds(normalizeHomeKinds(stored)))
+    const own = { order: ['voice', 'pdf', ...HOME_KINDS], hidden: ['hwp'] }
+    expect(shown()).toEqual(HOME_KINDS)
+    expect(shown(own)[0]).toBe('voice')
+    setVoiceNotesOn(false)
+    expect(shown()).toEqual(HOME_KINDS.filter((kind) => kind !== 'voice'))
+    expect(shown(own)[0]).toBe('pdf')
+    expect(shown(own)).not.toContain('voice')
   })
 
   it('has no place in the manual', async () => {
