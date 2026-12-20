@@ -82,11 +82,10 @@ async function hear(note: Omit<NoteToHear, 'known' | 'fromMs' | 'gaps'>, every =
     let pieces = 0
     const { heard } = got
     const known = !heard ? 'nothing' : heard.stretches === null ? 'start' : 'voices'
-    const stretches = heard?.alike ? null : heard?.stretches
     const fromMs = heard?.nextMs ?? 0
     try {
       await speech.hearNote(
-        { ...note, gaps: [], known, fromMs, ...(stretches && { stretches }) },
+        { ...note, gaps: [], known, fromMs },
         {
           signal: new AbortController().signal,
           onRecord: (record) => {
@@ -141,14 +140,31 @@ if (command === 'silence') {
   const note = { sounds, durationMs, language: values.language, tool: TOOL }
   const { heard, records } = await hear(note, Number(values.kill ?? Infinity))
   const seconds = (performance.now() - began) / 1000
+  const stretches = heard.stretches ?? []
+  const known = { known: 'voices', fromMs: durationMs, gaps: [] } as const
+  let alike = heard.alike
+  await speech.hearNote(
+    { ...note, ...known, alike: 'only', stretches },
+    {
+      signal: new AbortController().signal,
+      onRecord: (record) => {
+        records.push(record)
+        if (record.kind === 'alike') alike = record.groups
+      },
+      onProgress: (progress) => (step = progress.step),
+    },
+  )
+  const toCompare = (performance.now() - began) / 1000 - seconds
   if (values.out) writeFileSync(values.out, records.map(heardLine).join(''))
   console.log(
     `${(durationMs / 60_000).toFixed(1)} minutes in ${seconds.toFixed(0)} s (${(durationMs / 1000 / seconds).toFixed(1)}x),`,
     `${heard.pieces.length} pieces, ${heard.pieces.flatMap(({ words }) => words).length} words,`,
     `${new Set(heard.stretches?.map(({ voice }) => voice)).size} voices, to the end: ${heard.nextMs === durationMs}`,
   )
-  const groups = heard.alike?.map((group) => group.length)
-  console.log(`  one person: ${groups ? groups.join(', ') || 'none' : 'not asked'}`)
+  const sizes = alike?.map((group) => group.length)
+  console.log(
+    `  one person: ${sizes ? sizes.join(', ') || 'none' : 'no answer'}, in ${toCompare.toFixed(0)} s`,
+  )
   for (const [name, [all, own]] of peaks) console.log(`  ${name}: ${all} MB, ${own} of its own`)
 } else {
   console.log(readFileSync(import.meta.filename, 'utf8').split('*/')[0])

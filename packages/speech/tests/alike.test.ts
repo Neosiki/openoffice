@@ -101,8 +101,10 @@ describe('what the comparison says', () => {
 
   it('is one person when nearly all of both goes to the same voice', () => {
     expect(sureness(same(0))).toBe(1)
-    expect(sureness(same(0, 980))).toBe(0.98)
-    expect(sureness(same(0, 970))).toBe(0)
+    // the least of one person, read back from Opus, and two people who came near it
+    expect(sureness(same(0, 967))).toBe(0.967)
+    expect(sureness(same(0, 949))).toBe(0)
+    expect(sureness(same(0, 950))).toBe(0.95)
     expect(sureness(differ(0))).toBe(0)
     // nothing was recognised of one of them
     expect(sureness(compared(0, [], [[0, 1000]]))).toBe(0)

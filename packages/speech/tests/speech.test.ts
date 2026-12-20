@@ -349,17 +349,21 @@ describe('voices that may be one person', () => {
       { ...part, startMs: half, at: 7 + length },
     ]
     const rest = { gaps: [], language: 'auto', fromMs: DURATION, known: 'voices' as const }
-    job = { sounds, durationMs: DURATION, ...rest, stretches }
+    job = { sounds, durationMs: DURATION, ...rest, stretches, alike: 'only' }
   })
-  const withWords = () => ({ ...job, fromMs: DURATION - 60_000 })
+  const withWords = () => ({ ...job, fromMs: DURATION - 60_000, alike: 'first' as const })
   const kinds = (records: readonly HeardRecord[]) => records.map(({ kind }) => kind)
 
-  it('are played to it by turns once the words are there', async () => {
+  it('are played to it by turns, and nothing else is heard then', async () => {
     await hears(5, 5)
-    const records = await hear(new Speech(setup), withWords())
-    expect(kinds(records)).toEqual(['piece', 'alike'])
-    expect(records.at(-1)).toEqual({ kind: 'alike', groups: [[1, 3]] })
-    expect(pids).toHaveLength(2)
+    await rm(join(dir, 'models', 'words.gguf'))
+    const steps: string[] = []
+    const records = await hear(new Speech(setup), job, {
+      onProgress: ({ step }) => steps.push(step),
+    })
+    expect(records).toEqual([{ kind: 'alike', groups: [[1, 3]] }])
+    expect(steps).toEqual(['alike'])
+    expect(pids).toHaveLength(1)
     expect(pids.some(alive)).toBe(false)
   })
 
@@ -369,18 +373,20 @@ describe('voices that may be one person', () => {
     expect(records).toEqual([{ kind: 'alike', groups: [] }])
   })
 
-  it('are looked for first when nobody sees the words before they are complete', async () => {
+  it('are looked for before the words when that is asked, and not at all when it is not', async () => {
     await hears(5, 5)
-    const records = await hear(new Speech(setup), { ...withWords(), alikeFirst: true })
-    expect(kinds(records)).toEqual(['alike', 'piece'])
+    const speech = new Speech(setup)
+    expect(kinds(await hear(speech, withWords()))).toEqual(['alike', 'piece'])
+    const { alike: _asked, ...plain } = withWords()
+    expect(kinds(await hear(speech, plain))).toEqual(['piece'])
+    const { stretches: _known, ...done } = withWords()
+    expect(kinds(await hear(speech, done))).toEqual(['piece'])
   })
 
-  it('are not looked for when they talk with each other, or when that was done before', async () => {
-    await hears(5, 5)
+  it('are two people when they talk with each other, for which nothing is started', async () => {
     const talking = stretches.map((one) => ({ ...one, voice: one.voice === 3 ? 1 : one.voice }))
-    expect(await hear(new Speech(setup), { ...job, stretches: talking })).toEqual([])
-    const { stretches: _known, ...done } = job
-    expect(await hear(new Speech(setup), done)).toEqual([])
+    const records = await hear(new Speech(setup), { ...job, stretches: talking })
+    expect(records).toEqual([{ kind: 'alike', groups: [] }])
     expect(pids).toEqual([])
   })
 

@@ -11,6 +11,11 @@
  * Measured (2026-12-21) on a recording of four and a half hours, in which it
  * found the one person who had become three voices and nothing else, and on 31
  * others of 10 to 60 minutes. Nothing is merged because of it: a person is asked.
+ *
+ * For the pairs of that one person the share that went to the same voice was 99
+ * to 100% with the sound as it was, and 96.7 to 100% when it was read back from
+ * Opus of 32 kbit/s, as a note holds it. The nearest two different people came
+ * to 94.9%, and they talk with each other, so they are not compared at all.
  */
 import type { HeardAlike, Stretch } from '@genoffice/voice-note'
 import type { Comparison, Span } from './messages'
@@ -38,7 +43,7 @@ const FULL_MS = 50
 export const PAUSE_MS = 500
 
 /** So much of what is recognised of both has to be one and the same voice. */
-const SAME_VOICE = 0.98
+const SAME_VOICE = 0.95
 
 /** The longest it may take altogether. What was found until then counts. */
 export const ALIKE_LIMIT_MS = 120_000

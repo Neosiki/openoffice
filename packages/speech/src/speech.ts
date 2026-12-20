@@ -1,6 +1,6 @@
 /**
- * Hearing on this computer: who speaks when, then what is said, then whether two
- * of the voices are one person. No sound and no word leaves it; the only thing
+ * Hearing on this computer: who speaks when, what is said, and whether two of
+ * the voices are one person. No sound and no word leaves it; the only thing
  * that goes out is the request for the models' files.
  */
 import { existsSync } from 'node:fs'
@@ -50,12 +50,12 @@ export interface NoteToHear extends SoundToHear {
   /** What an earlier run already gave: nothing, the `start` record, or the voices as well. */
   known: 'nothing' | 'start' | 'voices'
   /**
-   * With `known: 'voices'`: the voices that are known, when nobody has looked yet
-   * which of them are one person. Left out, that question is not asked.
+   * Whether to find out which voices are one person: before the words, or only
+   * that and nothing else. Left out, it is not looked for.
    */
+  alike?: 'first' | 'only'
+  /** The voices an earlier run found, for `alike`. Without any there is nothing to look at. */
   stretches?: readonly Stretch[]
-  /** Looks for that before the words, for a text that is not shown before it is complete. */
-  alikeFirst?: boolean
 }
 
 export interface HearOptions {
@@ -67,7 +67,7 @@ export interface HearOptions {
 export interface HearNoteOptions extends HearOptions {
   /** Takes each record as it comes, in order; the next one waits until it has been put away. */
   onRecord: (record: HeardRecord) => void | Promise<void>
-  onProgress?: (progress: { step: 'voices' | 'words'; atMs: number }) => void
+  onProgress?: (progress: { step: 'voices' | 'words' | 'alike'; atMs: number }) => void
 }
 
 export class Speech {
@@ -106,9 +106,9 @@ export class Speech {
    * is stopped, the records given so far are good, and a later run goes on
    * behind them: the result is the one an uninterrupted run would have given.
    *
-   * Whether two voices are one person comes last, as the record `alike`. The
-   * note is complete without it: when that is stopped, fails or takes too long,
-   * the job still ends well.
+   * Which voices are one person comes as the record `alike`, when it is asked
+   * for. The note is complete without it: when that is stopped, fails or takes
+   * too long there is no such record, and the job still ends well.
    */
   async hearNote(note: NoteToHear, options: HearNoteOptions): Promise<void> {
     const { signal, onPlace, onRecord, onProgress } = options
@@ -120,7 +120,9 @@ export class Speech {
     }
     await this.queue.add(
       async (turn) => {
-        const models = await this.modelFiles([DIARIZE_MODEL, TRANSCRIBE_MODEL])
+        const only = note.alike === 'only'
+        const needed = only ? [DIARIZE_MODEL] : [DIARIZE_MODEL, TRANSCRIBE_MODEL]
+        const models = await this.modelFiles(needed)
         const write = inOrder(onRecord)
         let { stretches } = note
         const step = (name: 'voices' | 'words', model: SpeechModel) => {
@@ -143,6 +145,7 @@ export class Speech {
         const alike = async () => {
           await write.written()
           if (!stretches || turn.aborted) return
+          onProgress?.({ step: 'alike', atMs: 0 })
           const record = await this.findAlike(task, models.get(DIARIZE_MODEL)!, stretches, turn)
           try {
             if (record) await onRecord(record)
@@ -150,12 +153,12 @@ export class Speech {
             // It could not be put away. Whatever else the disk does not take is told of as ever.
           }
         }
+        if (only) return alike()
         try {
           if (note.known === 'nothing') write.add(heardStart(note.fromMs, MODEL_NAMES))
           if (note.known !== 'voices') await step('voices', DIARIZE_MODEL)
-          if (note.alikeFirst) await alike()
+          if (note.alike === 'first') await alike()
           if (note.fromMs < note.durationMs) await step('words', TRANSCRIBE_MODEL)
-          if (!note.alikeFirst) await alike()
         } finally {
           await write.written()
         }
@@ -164,7 +167,7 @@ export class Speech {
     )
   }
 
-  /** Never fails. Null: no two voices could be one person, or it did not come to an answer. */
+  /** Never fails. Null: it did not come to an answer. */
   private async findAlike(
     task: Omit<Task, 'step' | 'model'>,
     model: string,
@@ -172,7 +175,7 @@ export class Speech {
     turn: AbortSignal,
   ): Promise<HeardAlike | null> {
     const plan = alikePlan(stretches)
-    if (!plan) return null
+    if (!plan) return { kind: 'alike', groups: [] }
     const compared: Comparison[] = []
     const limit = AbortSignal.timeout(ALIKE_LIMIT_MS)
     const alike = { ...plan, pauseMs: PAUSE_MS }
