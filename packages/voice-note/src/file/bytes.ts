@@ -9,6 +9,8 @@ export interface ByteSource {
   readonly size: number
   /** Exactly the bytes from `start` up to, not including, `end`. */
   read(start: number, end: number): Promise<Uint8Array>
+  /** The CRC-32 of all of it, where that can be had without bringing the bytes here. */
+  checksum?(): Promise<number>
 }
 
 /**
@@ -18,6 +20,11 @@ export interface ByteSource {
 export interface ByteSink {
   /** The chunk is only valid until the promise settles. */
   write(chunk: Uint8Array): Promise<void>
+  /**
+   * Writes a part of a source without bringing it here, and gives its CRC-32.
+   * Null: it cannot for this source, and has written nothing.
+   */
+  copy?(source: ByteSource, start: number, end: number): Promise<number | null>
 }
 
 export const PIECE_BYTES = 1 << 20
