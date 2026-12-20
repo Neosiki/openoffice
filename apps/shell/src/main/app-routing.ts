@@ -30,8 +30,8 @@ const IMAGE_RE = /\.(png|jpe?g|jfif|webp|gif|bmp)$/i
 
 const VOICE_RE = /\.voicenote$/i
 
-// subtitles are plain text; only a voice note makes them
-const TEXT_RE = /\.(md|markdown|txt|json|srt)$/i
+const TEXT_RE = /\.(md|markdown|txt|json)$/i
+const SUBTITLES_RE = /\.srt$/i
 
 export {
   DOCX_RE,
@@ -51,6 +51,10 @@ export {
   TEXT_RE,
 }
 
+/** What the text editor opens. Subtitles are plain text that only voice notes make. */
+export const isTextFile = (path: string): boolean =>
+  TEXT_RE.test(path) || (SUBTITLES_RE.test(path) && voiceNotesOn())
+
 /**
  * A file's extension as the app names its format, lower-case without the dot:
  * `drawio.svg` / `drawio.png` / `excalidraw.svg` / `excalidraw.png` for
@@ -69,7 +73,7 @@ export function appForPath(path: string): DocumentTabKind | undefined {
   if (XLSX_RE.test(path)) return 'sheets'
   if (PPTX_RE.test(path)) return 'slides'
   if (PDF_RE.test(path)) return 'pdf'
-  if (TEXT_RE.test(path)) return 'markdown'
+  if (isTextFile(path)) return 'markdown'
   if (HTML_RE.test(path)) return 'html'
   if (MINDMAP_RE.test(path)) return 'mindmap'
   if (HWP_RE.test(path)) return 'hwp'

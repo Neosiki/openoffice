@@ -616,7 +616,7 @@ import {
   VOICE_RE,
   PDF_RE,
   PPTX_RE,
-  TEXT_RE,
+  isTextFile,
   XLSX_RE,
   appForPath,
   renameStaysInApp,
@@ -7086,7 +7086,7 @@ function routeDocumentPath(filePath: string): boolean {
     else tabManager.openPdfTab(filePath)
     return true
   }
-  if (TEXT_RE.test(filePath)) {
+  if (isTextFile(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findMarkdownTabByPath(filePath)
     if (existing) tabManager.activateTab(existing)
@@ -12383,7 +12383,7 @@ app.whenReady().then(async () => {
       revealShellWindow()
       // a text tab already on this path shows the old file: read it again, as a
       // PDF tab is (the tools never write over a file with unsaved changes)
-      const textTab = TEXT_RE.test(path) ? tabManager?.findMarkdownTabByPath(path) : undefined
+      const textTab = isTextFile(path) ? tabManager?.findMarkdownTabByPath(path) : undefined
       if (tabManager && textTab) {
         tabManager.reloadTab(textTab)
         tabManager.activateTab(textTab)

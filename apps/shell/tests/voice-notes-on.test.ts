@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import voiceRelease from '../../voice/release.json'
-import { appForPath, renameStaysInApp } from '../src/main/app-routing'
+import { appForPath, isTextFile, renameStaysInApp } from '../src/main/app-routing'
 import { handleDroppedFiles, type DroppedFilesDeps } from '../src/main/dropped-files'
 import { listFolder } from '../src/main/folder-tree'
 import { collectLaunchPaths, LAUNCHABLE_EXTS } from '../src/main/launch-paths'
@@ -21,6 +21,7 @@ afterEach(() => setVoiceNotesOn(true))
 describe('voice notes in the shell', () => {
   it('have their place in every list', () => {
     expect(appForPath('C:/a/회의.voicenote')).toBe('voice')
+    expect([appForPath('C:/a/회의.srt'), isTextFile('회의.SRT')]).toEqual(['markdown', true])
     expect(renameStaysInApp('C:/a/a.voicenote', 'b.voicenote')).toBe(true)
     expect(renameStaysInApp('C:/a/a.voicenote', 'b.docx')).toBe(false)
     expect(LAUNCHABLE_EXTS).toContain('voicenote')
@@ -39,6 +40,8 @@ describe('while voice notes are not offered', () => {
   it('opens none', async () => {
     setVoiceNotesOn(false)
     expect(appForPath('C:/a/회의.voicenote')).toBeUndefined()
+    // Subtitles come from nowhere else.
+    expect([appForPath('C:/a/회의.srt'), isTextFile('회의.srt')]).toEqual([undefined, false])
     const named = ['C:/a/회의.voicenote', 'C:/a/b.docx']
     expect(collectLaunchPaths(named, undefined, () => true)).toEqual(['C:/a/b.docx'])
     const opened: string[] = []
