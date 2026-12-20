@@ -149,6 +149,7 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
     const live: Live = {
       recording,
       session: recording.session,
+      createdAt: new Date().toISOString(),
       status: recording.status,
       trouble: null,
       appendFromMs: 0,
@@ -178,6 +179,7 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
     if (!live) return
     const note = await this.host.folders.readNote(live.session).catch(() => null)
     const items = await this.host.folders.readItems(live.session).catch(() => [])
+    live.createdAt = note?.createdAt ?? live.createdAt
     live.appendFromMs = note?.base?.appendFromMs ?? 0
     const known = new Set(live.items.map(({ id }) => id))
     live.items = [...items.filter(({ id }) => !known.has(id)), ...live.items]
@@ -261,11 +263,11 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
   async retry(): Promise<void> {
     const live = this.mine()
     if (live.trouble !== 'lost') return
-    const { session, status, items, appendFromMs } = live
+    const { session, status, items, appendFromMs, createdAt } = live
     const order = { session, microphone: status.microphone?.id ?? null }
     const recording = await resumeRecording(await this.host.recorder(), order)
     this.take(recording)
-    Object.assign(this.mine(), { items, appendFromMs })
+    Object.assign(this.mine(), { items, appendFromMs, createdAt })
     this.emit('status')
   }
 

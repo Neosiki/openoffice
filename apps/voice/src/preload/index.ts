@@ -35,6 +35,7 @@ const api: VoiceApi = {
   sendDraftNowDone: () => ipcRenderer.send(VOICE_CHANNELS.draftNowDone),
   setDirty: (dirty) => ipcRenderer.send(VOICE_CHANNELS.dirtyChanged, dirty),
   onFileRenamed: (handler) => listen(VOICE_CHANNELS.fileRenamed, handler),
+  onMenuCommand: (handler) => listen(VOICE_CHANNELS.menuCommand, handler),
   deleteSound: () => ipcRenderer.invoke(VOICE_CHANNELS.deleteSound),
 
   goOnHearing: () => ipcRenderer.invoke(VOICE_CHANNELS.hearGoOn),

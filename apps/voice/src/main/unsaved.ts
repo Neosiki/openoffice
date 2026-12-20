@@ -90,6 +90,8 @@ export class UnsavedRecordings {
     if (note.kind === 'import') {
       return (note.audio ?? []).reduce((sum, { durationMs }) => sum + durationMs, 0)
     }
+    const finished = await this.folders.finishedLength(name)
+    if (finished !== null) return finished
     return this.tool.recover(this.folders.dir(name)).then(
       ({ durationMs }) => durationMs,
       () => 0,

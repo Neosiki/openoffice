@@ -212,6 +212,14 @@ export class WorkFolders {
     return sizes.reduce((sum, size) => sum + size, 0)
   }
 
+  /** The length of a recording that ended as it should; any other has to be measured first. */
+  async finishedLength(name: string): Promise<number | null> {
+    const session = parse<{ state?: string; durationMs?: number }>(
+      await readText(this.file(name, 'session.json')),
+    )
+    return session?.state === 'finished' ? (session.durationMs ?? null) : null
+  }
+
   /**
    * Deletes a folder with its sound because the person said so: [Discard] after a
    * recording, or [Delete] in the list of unsaved recordings.

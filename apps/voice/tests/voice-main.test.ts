@@ -147,6 +147,7 @@ const shell = {
   showTab: vi.fn(),
   fileSaved: vi.fn(),
   titleChanged: vi.fn(),
+  folderFor: () => null,
   trayIcon: () => null,
 }
 
@@ -223,7 +224,7 @@ describe('a recording', () => {
     const { recorder } = await recording()
     const other = new Tab()
     expect(await other.record()).toEqual({ ok: true, already: true })
-    expect(shell.showRecording).toHaveBeenCalledWith(recorder.session)
+    expect(shell.showRecording).toHaveBeenCalledWith(recorder.session, tabs[0]!.contents)
     expect(FakeRecording.running).toBe(recorder)
     await other.load('start')
   })
@@ -294,8 +295,8 @@ describe('a recording', () => {
     again.setVoiceShell(shell)
     shell.showRecording.mockClear()
     await again.startVoice()
-    expect(shell.showRecording).toHaveBeenCalledWith(recorder.session)
-    expect(again.voiceRecording()).toMatchObject({ session: recorder.session, hasTab: false })
+    expect(shell.showRecording).toHaveBeenCalledWith(recorder.session, null)
+    expect(again.voiceRecording()).toEqual({ paused: false, contents: null })
   })
 
   it('tells the person what they have to know', async () => {
@@ -312,7 +313,7 @@ describe('a recording', () => {
       '녹음이 멈췄고 다시 시작하지 못했습니다',
     ])
     electron.notifications[0]!.click()
-    expect(shell.showRecording).toHaveBeenCalledWith(recorder.session)
+    expect(shell.showRecording).toHaveBeenCalledWith(recorder.session, tabs[0]!.contents)
   })
 })
 
@@ -330,14 +331,10 @@ describe('closing the tab of a recording', () => {
     expect(await tab.mayClose()).toBe(true)
     tab.close()
     expect(FakeRecording.running).toBe(recorder)
-    expect(main.voiceRecording()).toEqual({
-      session: recorder.session,
-      paused: false,
-      hasTab: false,
-    })
+    expect(main.voiceRecording()).toEqual({ paused: false, contents: null })
     const back = new Tab({ session: recorder.session })
     expect(await back.load('recording')).toMatchObject({ status: { durationMs: 5_000 } })
-    expect(main.voiceRecording()!.hasTab).toBe(true)
+    expect(main.voiceRecording()!.contents).toBe(back.contents)
   })
 
   it('keeps the sound with [Finish], also when the person backs out of the save dialog', async () => {
@@ -385,7 +382,7 @@ describe('closing the tab of a recording', () => {
 })
 
 describe('closing the window or ending the app', () => {
-  const window = { isDestroyed: () => false } as never
+  const window = { isDestroyed: () => false, isVisible: () => true } as never
 
   it('asks nothing without a recording', async () => {
     expect(await main.requestVoiceWindowClose(window)).toBe('close')
@@ -428,7 +425,7 @@ describe('an update', () => {
     expect(await main.holdUpdateForRecording(undefined)).toBe(true)
     expect(electron.questions).toEqual(['녹음을 마치면 업데이트를 설치합니다.'])
     const changed = vi.fn()
-    main.onVoiceRecordingChanged(changed)
+    main.onVoiceChanged(changed)
     await tab.ask('command', { type: 'pause' })
     expect(main.voiceIsBusy()).toBe(true)
     await tab.ask('command', { type: 'finish' })
@@ -525,6 +522,22 @@ describe('a note in a tab', () => {
     expect(after).toMatchObject({ justRecorded: false, unsavedSound: null })
     expect(after.note.manifest.audio).toEqual(shown.note.manifest.audio)
     expect(after.note.manifest.durationMs).toBe(5_000)
+  })
+
+  it('is read by other programs as text, as it is now, and never with its sound', async () => {
+    const { tab, recorder } = await recording()
+    await tab.ask('add-item', { kind: 'memo', text: 'ask again' })
+    expect(await main.voiceReadText(tab.contents as never)).toBe('* 00:05 메모: ask again')
+    expect(main.voiceIsRecordingIn(tab.contents.id)).toBe(true)
+    await tab.ask('command', { type: 'finish' })
+    await until('a reload', () => tab.contents.sent.at(-1)?.[0] === 'voice:reload')
+    const { note } = await tab.load('note')
+    const items = [{ id: 'x', kind: 'memo', atMs: 0, text: 'changed' }]
+    await tab.ask('draft', { ...edited(note), notes: { ...note.notes, items } })
+    const text = await main.voiceReadText(tab.contents as never)
+    expect(text).toBe('* 00:00 메모: changed')
+    expect(text).not.toContain(recorder.session)
+    expect(main.voiceIsRecordingIn(tab.contents.id)).toBe(false)
   })
 
   it('says why a file cannot be opened', async () => {

@@ -315,6 +315,11 @@ export class NoteDoc extends EventEmitter<DocEvents> {
     return this.opened?.readOnly ?? false
   }
 
+  /** The note as the person sees it, up to a moment ago. */
+  get now(): VoiceNote {
+    return this.edited ?? this.saved
+  }
+
   get issues(): OpenedNote['issues'] | null {
     return this.opened?.issues ?? null
   }
@@ -386,7 +391,7 @@ export class NoteDoc extends EventEmitter<DocEvents> {
   }
 
   private needsText(): boolean {
-    const { manifest, transcript } = this.edited ?? this.saved
+    const { manifest, transcript } = this.now
     if (this.stopped || transcript.state === 'done') return false
     return manifest.audio.length > 0 && manifest.durationMs > 0
   }
@@ -436,9 +441,15 @@ export class NoteDoc extends EventEmitter<DocEvents> {
       this.redo = addRecord(this.redo, record)
     } else {
       this.heard = addRecord(this.heard, record)
-      if (this.heard) this.saved = withHeard(this.saved, this.heard)
+      this.saved = this.withNews(this.saved)
+      this.edited = this.edited && this.withNews(this.edited)
     }
     this.emit('record', file, record)
+  }
+
+  /** With everything that was heard by now, which a page may not have seen yet. */
+  private withNews(note: VoiceNote): VoiceNote {
+    return withStopped(this.heard ? withHeard(note, this.heard) : note, this.stopped)
   }
 
   /** [Stop]: what there is stays, and it goes on only when the person says so. */
@@ -502,6 +513,7 @@ export class NoteDoc extends EventEmitter<DocEvents> {
     return this.turn(async () => {
       if (this.readOnly) return
       this.dirty = true
+      this.edited = this.withNews(withDraft(this.saved, draft))
       const { name } = await this.workFolder()
       await this.host.folders.writeDraft(name, draft)
       if (tookRedo && this.redoIsComplete) await this.forgetRedo()
@@ -566,8 +578,7 @@ export class NoteDoc extends EventEmitter<DocEvents> {
       }
       const goOn = await this.hearing.pause()
       try {
-        const mine = withDraft(this.saved, draft)
-        const next = withStopped(this.heard ? withHeard(mine, this.heard) : mine, this.stopped)
+        const next = this.withNews(withDraft(this.saved, draft))
         if (tookRedo && this.redoIsComplete) await this.forgetRedo()
         const before = this.sounds().filter(({ place }) => place !== null)
         await this.write(next, path, await this.baseNow(), false)

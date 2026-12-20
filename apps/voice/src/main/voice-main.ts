@@ -31,7 +31,7 @@ import {
 import { rendererUrl } from '@genoffice/electron-utils/renderer-scheme'
 import { getUiLang } from '@genoffice/i18n'
 import { appSpeech, SPEECH_MODELS, SpeechError, type Speech } from '@genoffice/speech'
-import { VoiceNoteError } from '@genoffice/voice-note'
+import { createNote, noteTextForAi, VoiceNoteError } from '@genoffice/voice-note'
 import {
   findRecorderProgram,
   mayUseMicrophone,
@@ -47,11 +47,14 @@ import {
   type MeterEvent,
   type ModelsResult,
   type RecordingCommand,
+  type SaveMode,
   type SaveRequest,
   type SaveResult,
   type StartResult,
+  type VoiceMenuCommand,
   type VoiceScreen,
 } from '../shared/ipc'
+import { noteLabels } from '../shared/labels'
 import { draftOf } from './compose'
 import { tm } from './i18n-main'
 import { DocError, NoteDoc, type DocHost, type NoteKey } from './note-doc'
@@ -87,13 +90,15 @@ export interface VoiceRuntime {
 }
 
 export interface VoiceShell {
-  /** Brings the window and the tab of the recording to the front, or opens a tab for it. */
-  showRecording(session: string): void
+  /** Brings the window and the tab of the recording to the front; `contents` is null when it has none. */
+  showRecording(session: string, contents: WebContents | null): void
   /** Brings a tab that is already there to the front. */
   showTab(contents: WebContents): void
   fileSaved(contents: WebContents, filePath: string): void
-  /** The tab has a name but no file, or is recording (null: it has a file). */
-  titleChanged(contents: WebContents, title: string | null): void
+  /** The tab has a name but no file. */
+  titleChanged(contents: WebContents, title: string): void
+  /** The folder a new note of this tab is meant for, or null. */
+  folderFor(contents: WebContents): string | null
   trayIcon(): NativeImage | null
 }
 
@@ -103,6 +108,7 @@ let shellSide: VoiceShell = {
   showTab: () => {},
   fileSaved: () => {},
   titleChanged: () => {},
+  folderFor: () => null,
   trayIcon: () => null,
 }
 
@@ -199,10 +205,12 @@ const closing = new Set<Promise<void>>()
 /** The end of the recording is being asked about by the main process, not by a page. */
 let settling = false
 
-const windowOf = (view: View | undefined): BrowserWindow | undefined =>
-  (view && BrowserWindow.fromWebContents(view.contents)) ??
-  BrowserWindow.getFocusedWindow() ??
-  undefined
+/** The window a question belongs to. None for a hidden one: its question would be hidden too. */
+function windowOf(view: View | undefined): BrowserWindow | undefined {
+  const window =
+    (view && BrowserWindow.fromWebContents(view.contents)) ?? BrowserWindow.getFocusedWindow()
+  return window?.isVisible() ? window : undefined
+}
 
 function send(view: View, channel: string, ...args: unknown[]): void {
   if (!view.contents.isDestroyed()) view.contents.send(channel, ...args)
@@ -274,9 +282,10 @@ async function load(view: View): Promise<VoiceScreen> {
     view.wanted = null
   }
   if (view.session && desk.live?.session === view.session) {
-    const { session, status, trouble, appendFromMs, items } = desk.live
-    shellSide.titleChanged(view.contents, tm('trayRecording'))
-    return { screen: 'recording', session, status, trouble, appendFromMs, items }
+    const { session, createdAt, status, trouble, appendFromMs, items } = desk.live
+    if (!view.doc?.path) shellSide.titleChanged(view.contents, recordingName(createdAt))
+    tellListeners()
+    return { screen: 'recording', session, createdAt, status, trouble, appendFromMs, items }
   }
   if (wanted) {
     const open =
@@ -298,13 +307,13 @@ async function load(view: View): Promise<VoiceScreen> {
   if (!doc) return { screen: 'start', nothingRecorded: view.nothingRecorded }
 
   const title = nameOf(doc)
-  shellSide.titleChanged(view.contents, doc.path ? null : title)
+  if (!doc.path) shellSide.titleChanged(view.contents, title)
   doc.goOn()
   return {
     screen: 'note',
     filePath: doc.path,
     title,
-    note: doc.edited ?? doc.saved,
+    note: doc.now,
     restored: doc.edited !== null,
     heard: doc.heard,
     redo: doc.redo,
@@ -364,6 +373,7 @@ export function createVoiceView(open?: NoteKey): WebContentsView {
     views.delete(id)
     const { doc } = state
     if (doc) leaveDoc(doc, doc.dirty && !state.mayDrop)
+    tellListeners()
   })
   void contents.loadURL(rendererUrl(process.env.VOICE_RENDERER_URL, 'voice'))
   return view
@@ -375,13 +385,19 @@ function leaveDoc(doc: NoteDoc, keepDrafts: boolean): void {
   doc.removeAllListeners()
   const left = doc.close({ keepDrafts }).catch(() => {})
   closing.add(left)
-  void left.finally(() => closing.delete(left))
+  void left.finally(() => {
+    closing.delete(left)
+    tellListeners()
+  })
 }
 
 // ---- the recording ----------------------------------------------------------------
 
 const tray = new RecordingTray()
 const listeners = new Set<() => void>()
+const tellListeners = (): void => {
+  for (const listener of listeners) listener()
+}
 
 function listenToDesk({ desk, speech }: Parts): void {
   const shown = (): View | undefined => {
@@ -391,7 +407,7 @@ function listenToDesk({ desk, speech }: Parts): void {
   desk.on('changed', () => {
     speech.setRecording(desk.busy)
     tray.show(recordingTrayEntry(), shellSide.trayIcon)
-    for (const listener of listeners) listener()
+    tellListeners()
     const view = shown()
     if (view) sendStatus(view, desk)
     if (desk.live?.trouble === 'lost') notify(lostMessage())
@@ -410,13 +426,15 @@ function listenToDesk({ desk, speech }: Parts): void {
 }
 
 function sendStatus(view: View, desk: RecordingDesk): void {
-  const { session, status, trouble, appendFromMs } = desk.live!
-  send(view, VOICE_CHANNELS.status, { session, status, trouble, appendFromMs })
+  const { items: _items, ...live } = desk.live!
+  const { session, createdAt, status, trouble, appendFromMs } = live
+  send(view, VOICE_CHANNELS.status, { session, createdAt, status, trouble, appendFromMs })
 }
 
 function showRecording(): void {
   const session = voice().desk.live?.session
-  if (session !== undefined) shellSide.showRecording(session)
+  if (session === undefined) return
+  shellSide.showRecording(session, recordingView(session)?.contents ?? null)
 }
 
 /** Not while the person looks at the recording: its screen says the same. */
@@ -482,7 +500,7 @@ async function start(
   try {
     const { session, already } = await desk.start(order.note, order.microphone)
     if (already && recordingView(session) !== view) {
-      shellSide.showRecording(session)
+      showRecording()
     } else {
       view.session = session
       view.nothingRecorded = false
@@ -617,7 +635,9 @@ async function pickPlace(
   other: boolean,
 ): Promise<string | null> {
   const name = other ? `${nameOf(doc)} 2` : nameOf(doc)
-  const folder = doc.path ? dirname(doc.path) : configuredDefaultSaveDir(app)
+  const contents = [...views.values()].find((view) => view.doc === doc)?.contents
+  const wished = contents ? shellSide.folderFor(contents) : null
+  const folder = doc.path ? dirname(doc.path) : (wished ?? configuredDefaultSaveDir(app))
   for (;;) {
     const picked = await showSaveDialogWithMemory(dialog, window, {
       title: tm('dlgSaveTitle'),
@@ -681,20 +701,24 @@ function saved(view: View, doc: NoteDoc): void {
     view.justRecorded = false
     void doc.decided()
   }
-  shellSide.titleChanged(view.contents, null)
   shellSide.fileSaved(view.contents, doc.path!)
+  tellListeners()
 }
 
 /** Resolves when the page has saved, or false when it did not or the person backed out. */
-export function voiceTriggerSave(contents: WebContents): Promise<boolean> {
+export function voiceTriggerSave(contents: WebContents, mode: SaveMode = 'save'): Promise<boolean> {
   const view = views.get(contents.id)
   if (!view || contents.isDestroyed()) return Promise.resolve(false)
   view.saveWaiter?.(false)
   // There is no time limit: the person may be looking for a place.
   return new Promise((done) => {
     view.saveWaiter = done
-    send(view, VOICE_CHANNELS.saveRequest)
+    send(view, VOICE_CHANNELS.saveRequest, mode)
   })
+}
+
+export function voiceSendMenuCommand(contents: WebContents, command: VoiceMenuCommand): void {
+  if (!contents.isDestroyed()) contents.send(VOICE_CHANNELS.menuCommand, command)
 }
 
 // ---- models -----------------------------------------------------------------------
@@ -795,7 +819,7 @@ async function settle(
     const path = await placeToSave(window, doc, 'save')
     if (path === null) continue
     try {
-      await doc.save(draftOf(doc.edited ?? doc.saved), path)
+      await doc.save(draftOf(doc.now), path)
       if (view) saved(view, doc)
       return
     } catch (error) {
@@ -830,21 +854,48 @@ export async function requestVoiceClose(contents: WebContents): Promise<boolean>
 export async function requestVoiceWindowClose(
   window: BrowserWindow,
 ): Promise<'close' | 'hide' | 'minimize' | 'stay'> {
-  const { desk } = voice()
-  if (!desk.live) return 'close'
+  const desk = parts?.desk
+  if (!desk?.live) return 'close'
+  const parent = window.isVisible() ? window : undefined
   const leaving = (await canHideWindow()) ? 'hide' : 'minimize'
-  const answer = await askAboutRecording(window, leaving)
+  const answer = await askAboutRecording(parent, leaving)
   if (answer === 'keep') return leaving
   if (answer === 'stay') return 'stay'
   const { session } = desk.live ?? {}
   const view = session === undefined ? undefined : recordingView(session)
-  return (await finishAndSettle(window, view)) ? 'close' : 'stay'
+  return (await finishAndSettle(parent, view)) ? 'close' : 'stay'
 }
 
 export function voiceIsDirty(webContentsId: number): boolean {
   const view = views.get(webContentsId)
-  if (!view) return false
-  return view.doc?.dirty === true || (view.session !== null && voice().desk.isLive(view.session))
+  return view !== undefined && (view.doc?.dirty === true || voiceIsRecordingIn(webContentsId))
+}
+
+/** Such a tab closes only when a person says so. */
+export function voiceIsRecordingIn(webContentsId: number): boolean {
+  const session = views.get(webContentsId)?.session ?? null
+  return session !== null && (parts?.desk.isLive(session) ?? false)
+}
+
+/**
+ * What an AI program outside of the app may read of an open note: text, shown
+ * names, times, marks and memos, as they are right now. Of a recording that runs
+ * there are only the marks and memos.
+ */
+export async function voiceReadText(contents: WebContents): Promise<string> {
+  const view = views.get(contents.id)
+  // The tab may have come up only for this question.
+  if (view?.wanted) await load(view)
+  const labels = noteLabels(getUiLang())
+  if (view && voiceIsRecordingIn(contents.id)) {
+    const { createdAt, items, appendFromMs } = parts!.desk.live!
+    const own = items.map((item) => ({ ...item, atMs: item.atMs + appendFromMs }))
+    const before = view.doc?.now ?? createNote({ segments: [], createdAt })
+    const notes = { ...before.notes, items: [...before.notes.items, ...own] }
+    return noteTextForAi({ ...before, notes }, labels).text
+  }
+  if (!view?.doc) return ''
+  return noteTextForAi(view.doc.now, labels).text
 }
 
 // ---- what the shell has to know ------------------------------------------------------
@@ -869,30 +920,39 @@ export function startVoice(): Promise<void> {
 let started: Promise<void> = Promise.resolve()
 
 /** The recording that runs, for the red button in the tab strip. */
-export function voiceRecording(): { session: string; paused: boolean; hasTab: boolean } | null {
-  const live = voice().desk.live
+export function voiceRecording(): { paused: boolean; contents: WebContents | null } | null {
+  const live = parts?.desk.live
   if (!live) return null
   const { session, status } = live
   return {
-    session,
     paused: status.state === 'paused',
-    hasTab: recordingView(session) !== undefined,
+    contents: recordingView(session)?.contents ?? null,
   }
 }
 
-/** While this is true, no update is installed and the app is not ended without asking. */
-export const voiceIsBusy = (): boolean => voice().desk.busy
+/** Brings the recording that runs to the front. */
+export const showVoiceRecording = showRecording
 
-/** Told when a recording begins, ends, pauses, or gets into trouble. */
-export function onVoiceRecordingChanged(listener: () => void): () => void {
+/** While this is true, no update is installed and the app is not ended without asking. */
+export const voiceIsBusy = (): boolean => parts?.desk.busy ?? false
+
+/** Nothing is recorded, and no page asks what becomes of a recording that just ended. */
+export const voiceIsSettled = (): boolean =>
+  !voiceIsBusy() && !settling && ![...views.values()].some(({ justRecorded }) => justRecorded)
+
+/**
+ * Told when a recording begins, ends, pauses, or gets into trouble, when its tab
+ * comes or goes, and when the list of unsaved recordings may have changed.
+ */
+export function onVoiceChanged(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
 
 /** What the icon beside the clock shows while a recording runs. */
 export function recordingTrayEntry(): TrayEntry | null {
-  const live = voice().desk.live
-  return live && trayEntryOf(live, showRecording)
+  const live = parts?.desk.live
+  return live ? trayEntryOf(live, showRecording) : null
 }
 
 /** [Restart and install] during a recording: says why it waits, and returns true. */
@@ -907,7 +967,8 @@ export async function holdUpdateForRecording(window: BrowserWindow | undefined):
  * it again, and text that was heard is put into its files.
  */
 export async function leaveVoice(): Promise<void> {
-  const { desk, speech } = voice()
+  if (!parts) return
+  const { desk, speech } = parts
   await desk.leave()
   await speech.stopAll()
   await Promise.all(closing)
@@ -918,7 +979,7 @@ export async function leaveVoice(): Promise<void> {
  * of it by itself and saves; here only what the pages have not sent is fetched.
  */
 export async function voiceWriteDraftsNow(withinMs = 5_000): Promise<void> {
-  void voice().desk.leave()
+  void parts?.desk.leave()
   const unsaved = [...views.values()].filter(({ doc }) => doc?.dirty)
   await Promise.all(
     unsaved.map(
@@ -944,6 +1005,7 @@ export async function deleteUnsavedRecording(session: string): Promise<boolean> 
   const open = [...views.values()].some(({ doc }) => doc?.sessions.includes(session))
   if (open || voice().desk.isLive(session)) return false
   await voice().unsaved.delete(session)
+  tellListeners()
   return true
 }
 
@@ -1018,12 +1080,14 @@ export function registerVoiceIpc(): void {
 
   handle(VOICE_CHANNELS.keepForLater, async (view) => {
     view.justRecorded = false
+    tellListeners()
     await docOf(view).decided()
   })
   handle(VOICE_CHANNELS.discardRecording, async (view) => {
     if (!view.justRecorded) throw new Error('nothing was just recorded here')
     const left = await docOf(view).discardRecording()
     view.justRecorded = false
+    tellListeners()
     if (left) return
     leaveDoc(docOf(view), false)
     view.doc = null

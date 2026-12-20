@@ -36,6 +36,7 @@ export const VOICE_CHANNELS = {
   keepForLater: 'voice:keep-for-later',
   discardRecording: 'voice:discard-recording',
   save: 'voice:save',
+  menuCommand: 'voice:menu-command',
   saveRequest: 'voice:save-request',
   saveRequestAck: 'voice:save-request-ack',
   draft: 'voice:draft',
@@ -84,6 +85,8 @@ export type VoiceScreen =
 
 export interface LiveRecording {
   session: string
+  /** ISO 8601 */
+  createdAt: string
   status: RecordingStatus
   /**
    * `lost`: the recorder died and could not be started again. Nothing is
@@ -187,8 +190,11 @@ export interface EditedNote extends NoteText {
   tookRedo?: boolean
 }
 
+export type SaveMode = 'save' | 'save-as'
+export type VoiceMenuCommand = 'undo' | 'redo' | 'find'
+
 export interface SaveRequest {
-  mode: 'save' | 'save-as'
+  mode: SaveMode
   /** The app saves by itself: nothing is asked, and it may be refused. */
   auto?: boolean
   note: EditedNote
@@ -248,8 +254,8 @@ export interface VoiceApi {
   /** [Discard], after the person was asked twice. */
   discardRecording(): Promise<void>
   save(request: SaveRequest): Promise<SaveResult>
-  /** The tab is closing and the person chose [Save]: save, then acknowledge. */
-  onSaveRequest(handler: () => void): Stop
+  /** From the menu, or because the tab is closing: save, then acknowledge. */
+  onSaveRequest(handler: (mode: SaveMode) => void): Stop
   sendSaveRequestAck(ok: boolean): void
   /** Keeps changes that are not saved for after a crash. At most every two seconds or so. */
   writeDraft(note: EditedNote): Promise<void>
@@ -259,6 +265,7 @@ export interface VoiceApi {
   /** Say it again after a save during which the person went on typing. */
   setDirty(dirty: boolean): void
   onFileRenamed(handler: (filePath: string) => void): Stop
+  onMenuCommand(handler: (command: VoiceMenuCommand) => void): Stop
   /** [Delete the sound and keep the text], after the person was asked. */
   deleteSound(): Promise<{ ok: true } | { ok: false; error: string }>
 
