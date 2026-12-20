@@ -220,7 +220,7 @@ export const he = {
   errSolarUnavailable: 'אירעה שגיאה זמנית. נסו שוב בעוד רגע.',
   errSolarUnreachable: 'לא ניתן היה להתחבר ל-Solar Free. בדקו את החיבור לאינטרנט.',
   errSolarOffTopic:
-    'Solar Free מיועד רק לעבודה על מסמכים באפליקציה הזו. שלחו בקשה שקשורה למסמך שלכם.',
+    'Solar Free מיועד רק לעבודה על מסמכים באפליקציה הזו. אם הבקשה הייתה על המסמך, הוסיפו לה ״במסמך הזה״ ושלחו שוב.',
   connectFreeSolarTitle: 'Solar Free כבוי',
   connectFreeSolarBody:
     'הפעילו את Solar Free בהגדרות ← AI כדי להשתמש בו מיד, בלי התחברות. אפשר גם לבחור AI אחר.',

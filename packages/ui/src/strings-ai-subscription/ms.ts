@@ -240,7 +240,7 @@ export const ms = {
   errSolarUnavailable: 'Ralat sementara berlaku. Cuba lagi sebentar lagi.',
   errSolarUnreachable: 'Solar Free tidak dapat dihubungi. Semak sambungan internet anda.',
   errSolarOffTopic:
-    'Solar Free hanya untuk kerja dokumen dalam aplikasi ini. Hantar permintaan tentang dokumen anda.',
+    'Solar Free hanya untuk kerja dokumen dalam aplikasi ini. Jika permintaan anda tentang dokumen, tambah “dalam dokumen ini” dan hantar semula.',
   connectFreeSolarTitle: 'Solar Free dimatikan',
   connectFreeSolarBody:
     'Hidupkan Solar Free di Tetapan → AI untuk terus menggunakannya tanpa log masuk. Anda juga boleh memilih AI lain.',

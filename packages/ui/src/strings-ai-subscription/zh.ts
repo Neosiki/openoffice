@@ -204,7 +204,8 @@ export const zh = {
   errSolarFailed: '无法处理该请求。',
   errSolarUnavailable: '发生临时错误，请稍后再试。',
   errSolarUnreachable: '无法连接到Solar Free 服务，请检查网络连接。',
-  errSolarOffTopic: 'Solar Free 仅用于本应用的文档工作。请改为发送与文档相关的请求。',
+  errSolarOffTopic:
+    'Solar Free 仅用于本应用的文档工作。如果您的请求与文档有关，请加上“在这个文档中”后重新发送。',
   connectFreeSolarTitle: 'Solar Free 已关闭',
   connectFreeSolarBody: '在 设置 → AI 中开启Solar Free，无需登录即可立即使用。也可以选择其他 AI。',
   freeSolarQuotaLine: '今日免费对话剩余 {remaining}/{limit} 次',

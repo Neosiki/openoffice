@@ -242,7 +242,7 @@ export const it = {
   errSolarUnavailable: 'Si è verificato un errore temporaneo. Riprova tra poco.',
   errSolarUnreachable: 'Impossibile raggiungere Solar Free. Controlla la connessione a Internet.',
   errSolarOffTopic:
-    'Solar Free serve solo per lavorare sui documenti in questa app. Invia una richiesta sul tuo documento.',
+    'Solar Free serve solo per lavorare sui documenti in questa app. Se la richiesta riguardava il documento, aggiungi “in questo documento” e inviala di nuovo.',
   connectFreeSolarTitle: 'Solar Free è disattivato',
   connectFreeSolarBody:
     "Attiva Solar Free in Impostazioni → IA per usarlo subito, senza accesso. Puoi anche scegliere un'altra IA.",
