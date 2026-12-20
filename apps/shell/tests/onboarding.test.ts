@@ -191,7 +191,7 @@ describe('Onboarding', () => {
     expect(activeStep()).toBe('welcome')
   })
 
-  it('lists the eleven items and AI on the pick step, everything on to begin with', async () => {
+  it('lists every item and AI on the pick step, everything on to begin with', async () => {
     renderOnboarding()
     await click('.onb-next')
     expect(activeStep()).toBe('pick')
@@ -214,10 +214,11 @@ describe('Onboarding', () => {
       'hwp',
       'epub',
       'image',
+      'voice',
       'ai',
     ])
     const switches = Array.from(step.querySelectorAll<HTMLButtonElement>('[role="switch"]'))
-    expect(switches).toHaveLength(14)
+    expect(switches).toHaveLength(15)
     expect(switches.every((el) => el.getAttribute('aria-checked') === 'true')).toBe(true)
     expect(switches.some((el) => el.disabled)).toBe(false)
     expect(step.querySelector('[data-item="docs"]')!.textContent).toContain(
@@ -328,6 +329,7 @@ describe('Onboarding', () => {
       'whiteboard',
       'hwp',
       'image',
+      'voice',
     ]) {
       await click(pickSelector(item))
     }

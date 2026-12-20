@@ -31,4 +31,5 @@ export const vi = {
   itemHwp: 'HWP (Hangul)',
   itemEpub: 'Sách điện tử (EPUB)',
   itemImage: 'Hình ảnh',
+  itemVoice: 'Ghi chú giọng nói',
 } satisfies Record<keyof typeof zh, string>

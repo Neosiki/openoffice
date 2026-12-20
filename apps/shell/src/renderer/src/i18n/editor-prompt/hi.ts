@@ -14,6 +14,7 @@ export const hi = {
   item_hwp: 'हंगुल (HWP) संपादक',
   item_epub: 'EPUB संपादक',
   item_image: 'चित्र संपादक',
+  item_voice: 'वॉइस नोट',
   offMessage: '{item} बंद है। चालू करके खोलें?',
   offDetailFiles: 'इससे {count} फ़ाइलें खुलेंगी।',
   turnOnAndOpen: 'चालू करें और खोलें',

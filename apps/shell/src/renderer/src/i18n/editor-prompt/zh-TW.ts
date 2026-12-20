@@ -14,6 +14,7 @@ export const zhTW = {
   item_hwp: '韓文(HWP)編輯器',
   item_epub: 'EPUB 電子書編輯器',
   item_image: '圖片編輯器',
+  item_voice: '錄音筆記',
   offMessage: '{item}已關閉。要啟用並開啟嗎？',
   offDetailFiles: '將以它開啟 {count} 個檔案。',
   turnOnAndOpen: '啟用並開啟',

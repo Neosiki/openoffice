@@ -19,6 +19,7 @@
  */
 
 import { imageEditorOn } from '../../image-editor-on'
+import { voiceNotesOn } from '../../voice-notes-on'
 
 /** families with a visible editing session today */
 export type SessionFamily = 'docx' | 'pptx' | 'xlsx'
@@ -35,6 +36,7 @@ export type EditorFamily =
   | 'drawio'
   | 'whiteboard'
   | 'image'
+  | 'voice'
 
 export interface McpFormats {
   /** format the headless `create_*` tool writes, when exposed */
@@ -183,6 +185,14 @@ export const FORMAT_FAMILIES: readonly FormatFamily[] = [
     editorExport: [],
     // no `mcp` block: an open image is only listed; its editor has no tools for an agent yet
   },
+  {
+    family: 'voice',
+    label: 'voice note',
+    editorOpen: ['voicenote'],
+    editorSave: ['voicenote'],
+    editorExport: [],
+    // no `mcp` block: an open note is listed and read through open_documents only
+  },
 ]
 
 const BY_FAMILY = new Map(FORMAT_FAMILIES.map((f) => [f.family, f]))
@@ -245,7 +255,10 @@ export function capabilityReport(options: { generating?: boolean } = {}): Array<
   mcp?: McpFormats
 }> {
   const generating = options.generating !== false
-  return FORMAT_FAMILIES.filter((f) => f.family !== 'image' || imageEditorOn()).map((f) => {
+  return FORMAT_FAMILIES.filter(
+    (f) =>
+      (f.family !== 'image' || imageEditorOn()) && (f.family !== 'voice' || voiceNotesOn()),
+  ).map((f) => {
     const mcp = f.mcp ? { ...f.mcp } : undefined
     if (mcp && !generating) delete mcp.generate
     return {

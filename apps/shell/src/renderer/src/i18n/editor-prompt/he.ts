@@ -14,6 +14,7 @@ export const he = {
   item_hwp: 'עורך האנגול (HWP)',
   item_epub: 'עורך EPUB',
   item_image: 'עורך תמונות',
+  item_voice: 'הערה קולית',
   offMessage: '{item} כבוי. להפעיל ולפתוח?',
   offDetailFiles: 'ייפתחו בו {count} קבצים.',
   turnOnAndOpen: 'הפעלה ופתיחה',

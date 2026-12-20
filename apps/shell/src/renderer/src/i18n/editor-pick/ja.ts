@@ -30,4 +30,5 @@ export const ja = {
   itemHwp: 'HWP（ハングル）',
   itemEpub: '電子書籍（EPUB）',
   itemImage: '画像',
+  itemVoice: '録音ノート',
 } satisfies Record<keyof typeof zh, string>

@@ -232,6 +232,17 @@ const createImageView = vi.fn(() => makeFakeView())
 const imageIsDirty = vi.fn(() => false)
 const requestImageClose = vi.fn(() => Promise.resolve(true))
 
+const createVoiceView = vi.fn((_open?: unknown) => makeFakeView())
+const voiceIsDirty = vi.fn(() => false)
+const voiceIsRecordingIn = vi.fn(() => false)
+const requestVoiceClose = vi.fn(() => Promise.resolve(true))
+vi.mock('../../voice/src/main/voice-main', () => ({
+  createVoiceView: (open?: unknown) => createVoiceView(open),
+  voiceIsDirty: (...args: unknown[]) => voiceIsDirty(...(args as [])),
+  voiceIsRecordingIn: (...args: unknown[]) => voiceIsRecordingIn(...(args as [])),
+  requestVoiceClose: (...args: unknown[]) => requestVoiceClose(...(args as [])),
+}))
+
 vi.mock('../../image/src/main/image-main', () => ({
   createImageView: (...args: unknown[]) => createImageView(...(args as [])),
   imageIsDirty: (...args: unknown[]) => imageIsDirty(...(args as [])),
@@ -1224,6 +1235,15 @@ describe('file path bookkeeping', () => {
         return lastCreatedView(createImageView)
       },
     },
+    {
+      kind: 'voice',
+      file: '/tmp/one.voicenote',
+      renamed: '/tmp/two.voicenote',
+      open: () => {
+        manager.openVoiceTab({ path: '/tmp/one.voicenote' })
+        return lastCreatedView(createVoiceView)
+      },
+    },
   ]
 
   it.each(RENAMABLE)('a rename reports the $kind view', (c) => {
@@ -1264,7 +1284,8 @@ describe('file path bookkeeping', () => {
     for (const name of openers) {
       const before = manager.list().length
       const opener = (manager as unknown as Record<string, (arg?: unknown) => unknown>)[name]
-      opener?.call(manager, '/tmp/probe.probe')
+      // a recording that is in no file has a name instead of a path
+      opener?.call(manager, name === 'openVoiceTab' ? { path: '/tmp/probe' } : '/tmp/probe.probe')
       const after = manager.list()
       if (after.length > before) opened.push(after[after.length - 1]!.kind)
     }
@@ -1598,5 +1619,31 @@ describe('detach / attach (Open in New Window, tear-off, dock)', () => {
     expect(teardownDocsRenderer).toHaveBeenCalledWith(record.view.webContents)
     expect(record.view.webContents.close).not.toHaveBeenCalled()
     expect(manager.list()).toHaveLength(1)
+  })
+})
+
+describe('a tab in which sound is recorded', () => {
+  it('says so, and is closed by nobody but a person', async () => {
+    const id = manager.openVoiceTab()
+    const tab = () => manager.list().find((one) => one.id === id)
+    expect(tab()).not.toHaveProperty('recording')
+    voiceIsRecordingIn.mockReturnValue(true)
+    voiceIsDirty.mockReturnValue(true)
+    expect(tab()).toMatchObject({ kind: 'voice', recording: true })
+    expect(manager.dirtyVoiceTabs()).toHaveLength(1)
+    expect(manager.closeTabWithoutPrompt(id)).toBe(false)
+    requestVoiceClose.mockResolvedValueOnce(false)
+    await manager.closeTab(id)
+    expect(tab()).toBeDefined()
+    await manager.closeTab(id)
+    expect(tab()).toBeUndefined()
+    voiceIsRecordingIn.mockReturnValue(false)
+    voiceIsDirty.mockReturnValue(false)
+  })
+
+  it('opens a recording that is in no file by its name', () => {
+    const id = manager.openVoiceTab({ session: 'abc' })
+    expect(createVoiceView).toHaveBeenLastCalledWith({ session: 'abc' })
+    expect(manager.list().find((one) => one.id === id)).not.toHaveProperty('filePath')
   })
 })

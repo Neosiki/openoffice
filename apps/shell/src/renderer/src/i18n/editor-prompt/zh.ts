@@ -12,6 +12,7 @@ export const zh = {
   item_hwp: '韩文(HWP)编辑器',
   item_epub: 'EPUB 电子书编辑器',
   item_image: '图片编辑器',
+  item_voice: '录音笔记',
   offMessage: '{item}已关闭。要启用并打开吗？',
   offDetailFiles: '将用它打开 {count} 个文件。',
   turnOnAndOpen: '启用并打开',

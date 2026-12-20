@@ -6,6 +6,7 @@ import {
   type EditorItemId,
 } from '../../../shared/editor-choice'
 import { imageEditorOffered } from '../../../shared/image-editor-query'
+import { voiceNotesOffered } from '../../../shared/voice-notes-query'
 import { editorItemName, editorPickText } from '../i18n/strings-editor-pick'
 import { useI18n } from '../locale'
 import './editor-choice.css'
@@ -25,7 +26,12 @@ const ITEM_FORMATS: Readonly<Record<EditorItemId, string | null>> = {
   hwp: '.hwp · .hwpx',
   epub: '.epub',
   image: '.png · .jpg · .webp · .gif · .bmp',
+  voice: '.voicenote',
 }
+
+/** on trial, and not part of this app yet: it is no editor that is left on either */
+const isOffered = (item: EditorItemId): boolean =>
+  (item !== 'image' || imageEditorOffered()) && (item !== 'voice' || voiceNotesOffered())
 
 export interface EditorChoiceListProps {
   /** the items turned off */
@@ -58,13 +64,14 @@ export function EditorChoiceList({
   const { lang } = useI18n()
   const baseId = useId()
   const choice = { off: [...off] }
+  const notOffered = EDITOR_ITEM_IDS.filter((item) => !isOffered(item))
 
   return (
     <div className="ec-list-wrap">
       <ul className="ec-list" aria-label={editorPickText(lang, 'pickEditorsLabel')}>
-        {EDITOR_ITEM_IDS.filter((item) => item !== 'image' || imageEditorOffered()).map((item) => {
+        {EDITOR_ITEM_IDS.filter(isOffered).map((item) => {
           const on = !off.includes(item)
-          const last = isLastEditorOn(choice, item)
+          const last = isLastEditorOn({ off: [...off, ...notOffered] }, item)
           const name = editorItemName(lang, item)
           const nameId = `${baseId}-${item}-name`
           const reasonId = `${baseId}-${item}-reason`

@@ -40,6 +40,7 @@
     "@genoffice/ui": "*",
     "@genoffice/whiteboard": "*",
     "@genoffice/image": "*",
+    "@genoffice/voice": "*",
     "@genoffice/whiteboard-engine": "*",
     "@genoffice/xlsx-gateway": "*",
     "@modelcontextprotocol/sdk": "^1.32.1",

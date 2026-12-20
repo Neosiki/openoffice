@@ -28,6 +28,7 @@ export const EDITOR_ITEM_IDS = [
   'hwp',
   'epub',
   'image',
+  'voice',
 ] as const
 
 export type EditorItemId = (typeof EDITOR_ITEM_IDS)[number]

@@ -20,6 +20,9 @@ import iconEpub from './assets/file-epub.svg'
 import iconDiagram from './assets/file-diagram.svg'
 import iconWhiteboard from './assets/file-whiteboard.svg'
 import iconImage from './assets/file-image.svg'
+import iconVoice from './assets/file-voice.svg'
+import type { RecordingNow } from '../../shared/voice-api'
+import { voiceText } from './i18n/strings-voice'
 
 declare global {
   interface Window {
@@ -94,6 +97,7 @@ const KIND_ICON: Record<TabSummary['kind'], ReactElement> = {
   diagram: <FileKindIcon src={iconDiagram} />,
   whiteboard: <FileKindIcon src={iconWhiteboard} />,
   image: <FileKindIcon src={iconImage} />,
+  voice: <FileKindIcon src={iconVoice} />,
   // the prototype has no icon of its own yet
   video: <HomeIcon />,
   help: <HelpIcon />,
@@ -152,6 +156,8 @@ function FilePanelIcon({ open }: { open: boolean }) {
 export function TabBar({ split, filePanel = null }: TabBarProps) {
   const { t, lang } = useI18n()
   const [tabs, setTabs] = useState<TabSummary[]>([])
+  // the one recording of the app, whichever window has it
+  const [recording, setRecording] = useState<RecordingNow | null>(null)
   // where a tab drag would split the window (main sends it while dragging)
   const [splitHint, setSplitHint] = useState<SplitHint | null>(null)
   const stripRef = useRef<HTMLDivElement>(null)
@@ -281,6 +287,15 @@ export function TabBar({ split, filePanel = null }: TabBarProps) {
     void window.aiOfficeTabs.list().then(setTabs)
     return window.aiOfficeTabs.onChanged(setTabs)
   }, [])
+
+  useEffect(() => {
+    const api = window.aiOfficeVoice
+    if (!api) return
+    void api.recording().then(setRecording, () => {})
+    return api.onRecording(setRecording)
+  }, [])
+  const recordingText = voiceText(lang, recording?.paused ? 'paused' : 'recording')
+  const recordingHasTab = tabs.some((tab) => tab.recording)
 
   // document tabs are sibling WebContentsViews: they see neither this press
   // nor a focus change, so relay it for them to dismiss open popovers
@@ -604,6 +619,7 @@ export function TabBar({ split, filePanel = null }: TabBarProps) {
                   {tab.kind === 'home' ? productName(lang) : tab.title}
                 </span>
               )}
+              {tab.recording && <span className="tab-recording">{recordingText}</span>}
               {tab.closable && (
                 <button
                   className="tab-close"
@@ -647,6 +663,16 @@ export function TabBar({ split, filePanel = null }: TabBarProps) {
         >
           {t(splitHint.orientation === 'side' ? 'splitHintRight' : 'splitHintBottom')}
         </div>
+      )}
+      {recording && !recordingHasTab && (
+        // nothing is recorded without a sign: its tab is closed, or in another window
+        <button
+          className="tab-recording-btn"
+          title={voiceText(lang, 'showRecording')}
+          onClick={() => window.aiOfficeVoice?.showRecording()}
+        >
+          {recordingText}
+        </button>
       )}
       <button
         className="tab-overflow-btn"

@@ -60,6 +60,12 @@ import {
   requestImageClose,
 } from '../../../image/src/main/image-main'
 import {
+  createVoiceView,
+  requestVoiceClose,
+  voiceIsDirty,
+  voiceIsRecordingIn,
+} from '../../../voice/src/main/voice-main'
+import {
   createPdfView,
   clearPdfDirty,
   markPdfUntitledCopy,
@@ -84,7 +90,9 @@ import {
 } from '../../../slides/src/main/slides-main'
 import { rendererUrl, safeExternalUrl } from '@genoffice/electron-utils'
 import { IMAGE_EDITOR_OFF_QUERY } from '../shared/image-editor-query'
+import { VOICE_NOTES_OFF_QUERY } from '../shared/voice-notes-query'
 import { imageEditorOn } from './image-editor-on'
+import { voiceNotesOn } from './voice-notes-on'
 import { createVideoView } from '../../../video/src/main/video-main'
 import type { DocumentTabKind, OpenDocumentTab, TabKind, TabSummary } from '../shared/tabs-api'
 import { isSettledRect, tabStripHeight } from '../shared/tab-drag-geometry'
@@ -620,7 +628,15 @@ export class TabManager {
       closable: t.id !== HOME_ID,
       active: t.id === this.activeId,
       ...(t.filePath ? { filePath: t.filePath } : {}),
+      ...(t.kind === 'voice' && t.view && voiceIsRecordingIn(t.view.webContents.id)
+        ? { recording: true }
+        : {}),
     }))
+  }
+
+  /** what a tab says of its document changed without a change of the tabs */
+  refresh(): void {
+    this.onChanged()
   }
 
   /**
@@ -679,6 +695,8 @@ export class TabManager {
         return whiteboardIsDirty(wc.id)
       case 'image':
         return imageIsDirty(wc.id)
+      case 'voice':
+        return voiceIsDirty(wc.id)
       default:
         return false
     }
@@ -918,6 +936,29 @@ export class TabManager {
       view,
       title: openPath ? basename(openPath) : this.untitled('image', 'Image'),
       filePath: openPath ?? undefined,
+    })
+    this.activateTab(id)
+    return id
+  }
+
+  /**
+   * Opens a voice note, or a recording that is in no file yet; without either the
+   * screen from which one is recorded.
+   */
+  openVoiceTab(open?: { path: string } | { session: string }): string {
+    const view = createVoiceView(open)
+    const id = `t${this.nextId++}`
+    const filePath = open && 'path' in open ? open.path : undefined
+    this.shellWindow.contentView.addChildView(view)
+    view.setVisible(false)
+    this.trackHtmlFullScreen(view)
+    this.trackPaneFocus(view)
+    this.tabs.push({
+      id,
+      kind: 'voice',
+      view,
+      title: filePath ? basename(filePath) : this.untitled('voice', 'Voice Note'),
+      ...(filePath && { filePath }),
     })
     this.activateTab(id)
     return id
@@ -2046,6 +2087,13 @@ export class TabManager {
       .map((t) => ({ id: t.id, webContents: t.view!.webContents }))
   }
 
+  /** voice note tabs with changes that are not saved (shell-close guard) */
+  dirtyVoiceTabs(): Array<{ id: string; webContents: WebContents }> {
+    return this.tabs
+      .filter((t) => t.kind === 'voice' && t.view && voiceIsDirty(t.view.webContents.id))
+      .map((t) => ({ id: t.id, webContents: t.view!.webContents }))
+  }
+
   /** slides tabs whose main-process session has unsaved edits (shell-close guard) */
   dirtySlidesTabs(): Array<{ id: string; webContents: WebContents }> {
     return this.tabs
@@ -2114,6 +2162,9 @@ export class TabManager {
     if (!closeGuard && tab.kind === 'image' && tab.view) {
       if (imageIsDirty(tab.view.webContents.id)) closeGuard = requestImageClose
     }
+    if (!closeGuard && tab.kind === 'voice' && tab.view) {
+      if (voiceIsDirty(tab.view.webContents.id)) closeGuard = requestVoiceClose
+    }
     // docs dirty state lives in the renderer and needs an async query; skip the guard when clean (avoids a flash activation)
     if (!closeGuard && tab.kind === 'docs' && tab.view) {
       this.closingIds.add(id)
@@ -2162,6 +2213,9 @@ export class TabManager {
     ) {
       return false
     }
+    // only a person ends a recording, or leaves it alone
+    if (tab.kind === 'voice' && tab.view && voiceIsRecordingIn(tab.view.webContents.id))
+      return false
     this.removeTab(id)
     return true
   }
@@ -2449,6 +2503,17 @@ export class TabManager {
       : undefined
   }
 
+  findVoiceTabByPath(path?: string): string | undefined {
+    return this.findTabOfKindByPath('voice', path)
+  }
+
+  activeVoiceTab(): { id: string; webContents: WebContents } | undefined {
+    const tab = this.tabs.find((t) => t.id === this.activeId)
+    return tab?.kind === 'voice' && tab.view
+      ? { id: tab.id, webContents: tab.view.webContents }
+      : undefined
+  }
+
   findHwpTabByPath(path?: string): string | undefined {
     return this.findTabOfKindByPath('hwp', path)
   }
@@ -2535,6 +2600,8 @@ export function createPlainEditorView(kind: DocumentTabKind, filePath?: string):
       return createWhiteboardView({ filePath })
     case 'image':
       return createImageView(filePath)
+    case 'voice':
+      return createVoiceView(filePath ? { path: filePath } : undefined)
   }
 }
 
@@ -2584,6 +2651,7 @@ export function helpViewUrl(topic?: string): string {
   const query: Record<string, string> = {
     mode: 'help',
     ...(imageEditorOn() ? {} : IMAGE_EDITOR_OFF_QUERY),
+    ...(voiceNotesOn() ? {} : VOICE_NOTES_OFF_QUERY),
   }
   const wanted = helpTopicParam(topic)
   if (wanted) query.topic = wanted

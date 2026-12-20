@@ -32,6 +32,7 @@ const FAMILY_BY_KIND: Record<Exclude<TabKind, 'home' | 'help' | 'video'>, Editor
   diagram: 'drawio',
   whiteboard: 'whiteboard',
   image: 'image',
+  voice: 'voice',
 }
 
 /** families whose live content can be read back over MCP */
@@ -46,6 +47,7 @@ const READABLE_KINDS: ReadonlySet<TabKind> = new Set<TabKind>([
   'epub',
   'diagram',
   'whiteboard',
+  'voice',
 ])
 
 export interface OpenDocumentsControl {
