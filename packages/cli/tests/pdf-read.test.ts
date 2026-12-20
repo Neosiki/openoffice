@@ -159,6 +159,17 @@ describe('genoffice pdf read', () => {
     expect(lines.map((l) => l.replace(/ /g, ''))).toEqual(['Word', 'Next', 'MenuPrice'])
     expect(lines[2]).toMatch(/u P/)
   })
+
+  it('reads a line-end hyphen as the hyphen and break the page paints', async () => {
+    // pdfium folds a line-end hyphen and its break into one U+FFFE, a
+    // noncharacter; the app's reader restores "-\n" (apps/pdf read-text.ts)
+    const content =
+      'BT /F1 14 Tf 72 700 Td (a hyphen-) Tj ET BT /F1 14 Tf 72 680 Td (ated word) Tj ET'
+    const pdf = writeRawPdf(join(tempDir(), 'hyphen.pdf'), content)
+    const r = await run(['pdf', 'read', pdf, '--json'])
+    expect(r.code).toBe(0)
+    expect(r.json().detail.pages_read[0].text).toBe('a hyphen-\nated word')
+  })
 })
 
 /** One-page Helvetica PDF around a raw content stream. */

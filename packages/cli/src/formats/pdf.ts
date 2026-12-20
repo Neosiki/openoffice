@@ -170,7 +170,19 @@ function pageText(m: PdfiumModule, textPage: number): string {
     if (written <= 0) return ''
     return new TextDecoder('utf-16le').decode(m.HEAPU8.subarray(buf, buf + written * 2))
   })
-  return joinSameLineBreaks(m, textPage, text).replace(/\0+$/, '').replace(/\r\n?/g, '\n').trimEnd()
+  return restoreLineHyphens(joinSameLineBreaks(m, textPage, text))
+    .replace(/\0+$/, '')
+    .replace(/\r\n?/g, '\n')
+    .trimEnd()
+}
+
+/**
+ * pdfium folds a line-end hyphen and its break into one codepoint, U+FFFE (U+0002 from the
+ * per-object read), a noncharacter. Both become the hyphen and the break the page paints, as
+ * the app's reader does (apps/pdf text-edit.ts `restoreLineHyphens`).
+ */
+function restoreLineHyphens(text: string): string {
+  return text.replaceAll('\u0002', '-\n').replaceAll('\uFFFE', '-\n')
 }
 
 /**
