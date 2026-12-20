@@ -234,7 +234,7 @@ export const vi = {
   errSolarUnavailable: 'Đã xảy ra lỗi tạm thời. Hãy thử lại sau giây lát.',
   errSolarUnreachable: 'Không kết nối được tới Solar Free. Hãy kiểm tra kết nối Internet.',
   errSolarOffTopic:
-    'Solar Free chỉ dùng cho công việc tài liệu trong ứng dụng này. Hãy gửi yêu cầu liên quan đến tài liệu của bạn.',
+    'Solar Free chỉ dùng cho công việc tài liệu trong ứng dụng này. Nếu yêu cầu của bạn là về tài liệu, hãy thêm “trong tài liệu này” rồi gửi lại.',
   connectFreeSolarTitle: 'Solar Free đang tắt',
   connectFreeSolarBody:
     'Bật Solar Free trong Cài đặt → AI để dùng ngay mà không cần đăng nhập. Bạn cũng có thể chọn AI khác.',

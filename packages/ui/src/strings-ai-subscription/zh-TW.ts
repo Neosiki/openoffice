@@ -207,7 +207,8 @@ export const zhTW = {
   errSolarFailed: '無法處理此請求。',
   errSolarUnavailable: '發生暫時性錯誤，請稍後再試。',
   errSolarUnreachable: '無法連線到Solar Free 服務，請檢查網路連線。',
-  errSolarOffTopic: 'Solar Free 只用於本應用程式的文件工作。請改為傳送與文件相關的請求。',
+  errSolarOffTopic:
+    'Solar Free 只用於本應用程式的文件工作。如果您的請求與文件有關，請加上「在這份文件中」後重新傳送。',
   connectFreeSolarTitle: 'Solar Free 已關閉',
   connectFreeSolarBody: '在 設定 → AI 中開啟Solar Free，無需登入即可立即使用。也可以選擇其他 AI。',
   freeSolarQuotaLine: '今日免費對話剩餘 {remaining}/{limit} 次',

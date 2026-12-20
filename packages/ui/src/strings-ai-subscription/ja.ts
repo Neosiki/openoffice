@@ -238,7 +238,7 @@ export const ja = {
   errSolarUnreachable:
     'Solar Free サービスに接続できませんでした。インターネット接続を確認してください。',
   errSolarOffTopic:
-    'Solar Free はこのアプリの文書作業専用です。文書に関する依頼として送り直してください。',
+    'Solar Free はこのアプリの文書作業専用です。文書に関する依頼だった場合は、「この文書で」と書き添えてもう一度送ってください。',
   connectFreeSolarTitle: 'Solar Free はオフになっています',
   connectFreeSolarBody:
     '設定 → AI でSolar Free をオンにすると、ログインなしですぐに使えます。他のAIを選ぶこともできます。',

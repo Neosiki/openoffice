@@ -234,7 +234,7 @@ export const cs = {
   errSolarUnreachable:
     'Službu Solar Free se nepodařilo zastihnout. Zkontrolujte připojení k internetu.',
   errSolarOffTopic:
-    'Solar Free slouží jen k práci s dokumenty v této aplikaci. Pošlete požadavek týkající se dokumentu.',
+    'Solar Free slouží jen k práci s dokumenty v této aplikaci. Pokud se váš požadavek týkal dokumentu, doplňte do něj „v tomto dokumentu“ a pošlete ho znovu.',
   connectFreeSolarTitle: 'Solar Free je vypnutý',
   connectFreeSolarBody:
     'Zapněte Solar Free v Nastavení → AI a hned ho používejte bez přihlášení. Můžete také zvolit jinou AI.',

@@ -231,7 +231,7 @@ export const en = {
   errSolarUnavailable: 'A temporary error occurred. Try again shortly.',
   errSolarUnreachable: 'Solar Free could not be reached. Check your internet connection.',
   errSolarOffTopic:
-    'Solar Free works only for document work in this app. Send a request about your document instead.',
+    'Solar Free works only for document work in this app. If your request was about the document, say “in this document” and send it again.',
   connectFreeSolarTitle: 'Solar Free is turned off',
   connectFreeSolarBody:
     'Turn on Solar Free in Settings → AI to use it right away, with no sign-in. You can also choose another AI.',

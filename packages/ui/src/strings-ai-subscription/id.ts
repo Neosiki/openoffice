@@ -232,7 +232,7 @@ export const id = {
   errSolarUnavailable: 'Terjadi kesalahan sementara. Coba lagi sebentar lagi.',
   errSolarUnreachable: 'Solar Free tidak dapat dihubungi. Periksa koneksi internet Anda.',
   errSolarOffTopic:
-    'Solar Free hanya untuk pekerjaan dokumen di aplikasi ini. Kirim permintaan tentang dokumen Anda.',
+    'Solar Free hanya untuk pekerjaan dokumen di aplikasi ini. Jika permintaan Anda tentang dokumen, tambahkan “di dokumen ini” lalu kirim lagi.',
   connectFreeSolarTitle: 'Solar Free sedang mati',
   connectFreeSolarBody:
     'Nyalakan Solar Free di Pengaturan → AI untuk langsung memakainya tanpa masuk. Anda juga bisa memilih AI lain.',

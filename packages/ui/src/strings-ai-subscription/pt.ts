@@ -240,7 +240,7 @@ export const pt = {
   errSolarUnreachable:
     'Não foi possível conectar ao Solar Free. Verifique sua conexão com a internet.',
   errSolarOffTopic:
-    'O Solar Free serve apenas para trabalhar com documentos neste app. Envie um pedido sobre o seu documento.',
+    'O Solar Free serve apenas para trabalhar com documentos neste app. Se o pedido era sobre o documento, acrescente “neste documento” e envie de novo.',
   connectFreeSolarTitle: 'O Solar Free está desligado',
   connectFreeSolarBody:
     'Ligue o Solar Free em Configurações → IA para usar na hora, sem login. Você também pode escolher outra IA.',

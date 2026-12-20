@@ -235,7 +235,7 @@ export const tr = {
   errSolarUnavailable: 'Geçici bir hata oluştu. Birazdan yeniden deneyin.',
   errSolarUnreachable: "Solar Free'ye ulaşılamadı. İnternet bağlantınızı denetleyin.",
   errSolarOffTopic:
-    'Solar Free yalnızca bu uygulamadaki belge işleri içindir. Bunun yerine belgenizle ilgili bir istek gönderin.',
+    'Solar Free yalnızca bu uygulamadaki belge işleri içindir. İsteğiniz belgeyle ilgiliyse “bu belgede” ifadesini ekleyip yeniden gönderin.',
   connectFreeSolarTitle: 'Solar Free kapalı',
   connectFreeSolarBody:
     "Oturum açmadan hemen kullanmak için Ayarlar → Yapay Zekâ bölümünden Solar Free'yi açın. Başka bir yapay zekâ da seçebilirsiniz.",

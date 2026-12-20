@@ -244,7 +244,7 @@ export const nl = {
   errSolarUnavailable: 'Er is een tijdelijke fout opgetreden. Probeer het zo opnieuw.',
   errSolarUnreachable: 'Solar Free was niet bereikbaar. Controleer je internetverbinding.',
   errSolarOffTopic:
-    'Solar Free is alleen voor documentwerk in deze app. Stuur in plaats daarvan een verzoek over je document.',
+    'Solar Free is alleen voor documentwerk in deze app. Ging je verzoek over het document, zet er dan “in dit document” bij en stuur het opnieuw.',
   connectFreeSolarTitle: 'Solar Free staat uit',
   connectFreeSolarBody:
     'Zet Solar Free aan via Instellingen → AI om het meteen te gebruiken, zonder inloggen. Je kunt ook een andere AI kiezen.',

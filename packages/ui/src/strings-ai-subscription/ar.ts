@@ -226,7 +226,7 @@ export const ar = {
   errSolarUnavailable: 'حدث خطأ مؤقت. حاول مجددًا بعد قليل.',
   errSolarUnreachable: 'تعذّر الوصول إلى Solar Free. تحقق من اتصالك بالإنترنت.',
   errSolarOffTopic:
-    'Solar Free مخصص لأعمال المستندات في هذا التطبيق فقط. أرسل طلبًا يتعلق بمستندك.',
+    'Solar Free مخصص لأعمال المستندات في هذا التطبيق فقط. إذا كان طلبك عن المستند، فأضف إليه «في هذا المستند» وأرسله مرة أخرى.',
   connectFreeSolarTitle: 'Solar Free متوقف',
   connectFreeSolarBody:
     'فعّل Solar Free من الإعدادات ← الذكاء الاصطناعي لاستخدامه فورًا دون تسجيل دخول. يمكنك أيضًا اختيار ذكاء اصطناعي آخر.',

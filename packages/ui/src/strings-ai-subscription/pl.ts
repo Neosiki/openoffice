@@ -240,7 +240,7 @@ export const pl = {
   errSolarUnavailable: 'Wystąpił chwilowy błąd. Spróbuj za moment.',
   errSolarUnreachable: 'Nie udało się połączyć z Solar Free. Sprawdź połączenie z internetem.',
   errSolarOffTopic:
-    'Solar Free służy tylko do pracy z dokumentami w tej aplikacji. Wyślij prośbę dotyczącą dokumentu.',
+    'Solar Free służy tylko do pracy z dokumentami w tej aplikacji. Jeśli prośba dotyczyła dokumentu, dopisz „w tym dokumencie” i wyślij ją ponownie.',
   connectFreeSolarTitle: 'Solar Free jest wyłączony',
   connectFreeSolarBody:
     'Włącz Solar Free w Ustawienia → AI, aby od razu z niego korzystać bez logowania. Możesz też wybrać inną AI.',

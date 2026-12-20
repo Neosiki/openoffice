@@ -225,7 +225,7 @@ export const ko = {
   errSolarUnavailable: '일시적인 오류가 발생했습니다. 잠시 후 다시 시도하세요.',
   errSolarUnreachable: 'Solar Free 서비스에 연결하지 못했습니다. 인터넷 연결을 확인하세요.',
   errSolarOffTopic:
-    'Solar Free는 이 앱의 문서 작업에만 쓸 수 있습니다. 문서와 관련된 요청으로 다시 보내 주세요.',
+    'Solar Free는 이 앱의 문서 작업에만 쓸 수 있습니다. 문서에 관한 요청이었다면 “이 문서에서”를 넣어 다시 보내 주세요.',
   connectFreeSolarTitle: 'Solar Free가 꺼져 있습니다',
   connectFreeSolarBody:
     '설정 → AI에서 Solar Free를 켜면 로그인 없이 바로 쓸 수 있습니다. 다른 AI를 골라도 됩니다.',

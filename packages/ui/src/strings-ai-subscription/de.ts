@@ -249,7 +249,7 @@ export const de = {
     'Ein vorübergehender Fehler ist aufgetreten. Versuchen Sie es gleich noch einmal.',
   errSolarUnreachable: 'Solar Free war nicht erreichbar. Prüfen Sie Ihre Internetverbindung.',
   errSolarOffTopic:
-    'Solar Free ist nur für die Dokumentarbeit in dieser App gedacht. Senden Sie stattdessen eine Anfrage zu Ihrem Dokument.',
+    'Solar Free ist nur für die Dokumentarbeit in dieser App gedacht. Wenn es um das Dokument ging, ergänzen Sie „in diesem Dokument“ und senden Sie die Anfrage erneut.',
   connectFreeSolarTitle: 'Solar Free ist ausgeschaltet',
   connectFreeSolarBody:
     'Schalten Sie Solar Free unter Einstellungen → KI ein, um es sofort ohne Anmeldung zu nutzen. Sie können auch eine andere KI wählen.',

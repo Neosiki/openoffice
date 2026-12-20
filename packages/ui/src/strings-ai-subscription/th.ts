@@ -226,7 +226,8 @@ export const th = {
   errSolarFailed: 'ไม่สามารถประมวลผลคำขอได้',
   errSolarUnavailable: 'เกิดข้อผิดพลาดชั่วคราว โปรดลองอีกครั้งในอีกสักครู่',
   errSolarUnreachable: 'ไม่สามารถเชื่อมต่อกับ Solar Free ได้ โปรดตรวจสอบการเชื่อมต่ออินเทอร์เน็ต',
-  errSolarOffTopic: 'Solar Free ใช้ได้เฉพาะงานเอกสารในแอปนี้ โปรดส่งคำขอที่เกี่ยวกับเอกสารของคุณ',
+  errSolarOffTopic:
+    'Solar Free ใช้ได้เฉพาะงานเอกสารในแอปนี้ หากคำขอของคุณเกี่ยวกับเอกสาร โปรดเพิ่มคำว่า “ในเอกสารนี้” แล้วส่งอีกครั้ง',
   connectFreeSolarTitle: 'Solar Free ปิดอยู่',
   connectFreeSolarBody:
     'เปิด Solar Free ใน การตั้งค่า → AI เพื่อใช้ได้ทันทีโดยไม่ต้องลงชื่อเข้าใช้ หรือจะเลือก AI อื่นก็ได้',
