@@ -7,4 +7,30 @@
   <array>
     <string>audio</string>
   </array>
+  <!-- The type is our own: a ZIP file that other apps take for no archive. -->
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.ieumoffice.voicenote</string>
+      <key>UTTypeDescription</key>
+      <string>Voice Note</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.data</string>
+        <string>public.content</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>voicenote</string>
+        </array>
+        <key>public.mime-type</key>
+        <array>
+          <string>application/x-voicenote</string>
+        </array>
+      </dict>
+    </dict>
+  </array>
 <!-- IEUM_MOBILE_IOS_VOICE_END -->

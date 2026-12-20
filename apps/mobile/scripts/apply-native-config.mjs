@@ -419,6 +419,17 @@ function wireIosPrivacyManifestInPbxproj(iosRoot, targetDir, targetDirName) {
   return { pbxprojPatched: true, pbxPath }
 }
 
+/** What Info.plist gets in every build, and the files the app opens. */
+function iosInfo(voice) {
+  const fragment = readFileSync(join(NATIVE_CONFIG, 'ios', 'Info-fragment.plist'), 'utf8')
+  if (!voice) return fragment
+  const type = readFileSync(join(NATIVE_CONFIG, 'ios', 'voice-document-type.plist'), 'utf8')
+  const list = /<key>CFBundleDocumentTypes<\/key>\s*<array>\r?\n/
+  if (!list.test(fragment))
+    throw new Error('CFBundleDocumentTypes not found in Info-fragment.plist')
+  return fragment.replace(list, (found) => found + type)
+}
+
 const VOICE_PLIST_START = '<!-- IEUM_MOBILE_IOS_VOICE_START -->'
 const VOICE_PLIST_END = '<!-- IEUM_MOBILE_IOS_VOICE_END -->'
 
@@ -598,7 +609,8 @@ export function applyIosConfig(genRoot = GEN_DIR) {
     return { applied: false, reason: `Info.plist not found under ${iosRoot}` }
   }
 
-  const fragment = readFileSync(join(NATIVE_CONFIG, 'ios', 'Info-fragment.plist'), 'utf8')
+  const voice = hasIosVoice()
+  const fragment = iosInfo(voice)
   let plist = readFileSync(plistPath, 'utf8')
   if (plist.includes('NSLocalNetworkUsageDescription')) {
     throw new Error('NSLocalNetworkUsageDescription must not be present in Cycle 1 iOS Info.plist')
@@ -610,7 +622,6 @@ export function applyIosConfig(genRoot = GEN_DIR) {
     fragment,
     /<\/dict>\s*<\/plist>/,
   )
-  const voice = hasIosVoice()
   plist = applyIosVoice(plist, voice)
   writeFileSync(plistPath, plist, 'utf8')
 

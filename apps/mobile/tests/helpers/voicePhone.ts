@@ -319,6 +319,9 @@ export class VoicePhone {
           this.endHearing('stopped')
         }
         return null
+      case 'mobile_voice_models_remove':
+        this.models = { ...this.models, ready: false, have: 0 }
+        return null
       case 'mobile_voice_heard': {
         const { session, redo, from } = args as { session: string; redo: boolean; from: number }
         const text = this.text(`voice/sessions/${session}/${redo ? 'redo' : 'heard'}.json`) ?? ''

@@ -2040,6 +2040,7 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
             "application/x-hwp", "application/haansofthwp", "application/vnd.hancom.hwp" -> "hwp"
             "application/hwp+zip", "application/vnd.hancom.hwpx", "application/haansofthwpx" -> "hwpx"
             "application/vnd.xmind.workbook", "application/x-xmind" -> "xmind"
+            "application/x-voicenote" -> "voicenote"
             else -> null
         }
     }

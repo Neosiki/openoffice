@@ -18,6 +18,7 @@ import { IconChevronRight } from '../../components/MobileIcons'
 import type { MobileAiSettingsSlot } from '../../ai/settingsSlot'
 import { useActiveDocKey, useHomeRuntime } from '../../home/homeRuntime'
 import { Button, iconPx, ListRow, SettingsGroup } from '../../ds'
+import { SettingsVoiceNotes } from '../../editors/voice/settings/SettingsVoiceNotes'
 import type { HomeHost } from '../../home/homeHost'
 import { useMobileLocale } from '../../i18n'
 import { AiStorageRows } from './AiSection'
@@ -82,15 +83,18 @@ export function StorageSection({
         <p className="home-set-desc">{t('homeSetStorageLead')}</p>
       </div>
       {runtime ? (
-        <StorageCards
-          host={runtime}
-          activeDocKey={keepDocKey}
-          platform={platform}
-          aiRow={aiRow}
-          backupsRow={backupsRow}
-          backupBytes={backupBytes}
-          onUsage={onUsage}
-        />
+        <>
+          <StorageCards
+            host={runtime}
+            activeDocKey={keepDocKey}
+            platform={platform}
+            aiRow={aiRow}
+            backupsRow={backupsRow}
+            backupBytes={backupBytes}
+            onUsage={onUsage}
+          />
+          <SettingsVoiceNotes host={runtime} />
+        </>
       ) : (
         <>
           {aiRow}

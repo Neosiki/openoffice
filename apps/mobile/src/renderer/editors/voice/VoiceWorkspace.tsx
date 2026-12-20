@@ -37,9 +37,7 @@ export function VoiceWorkspace({
         />
       )
     case 'recording':
-      return (
-        <RecordScreen service={doc.service} platform={platform} host={doc.host} onBack={onBack} />
-      )
+      return <RecordScreen service={doc.service} platform={platform} onBack={onBack} />
     case 'note':
       return <NoteScreen doc={doc} view={screen.view} platform={platform} {...props} />
     case 'opening':
@@ -79,6 +77,10 @@ function NoteScreen({
   const engine = useSyncExternalStore(board.subscribe, board.getState, board.getState)
   const [asksForModels, setAsksForModels] = useState(false)
   const saving = frame.saveState === 'saving'
+  useEffect(() => {
+    document.documentElement.dataset.voiceNote = ''
+    return () => void delete document.documentElement.dataset.voiceNote
+  }, [])
 
   // Right after a recording the models are asked for once. Later there is the button.
   const recorded = useRef(false)
