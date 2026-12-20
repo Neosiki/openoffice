@@ -5785,6 +5785,7 @@ export function registerSheetsAiIpc(): void {
       broadcastAiSettingsChanged()
     },
     dataDir: app.getPath('userData'),
+    appVersion: app.getVersion(),
     broadcast: (channel, payload) => {
       for (const wc of webContents.getAllWebContents())
         if (!wc.isDestroyed()) wc.send(channel, payload)

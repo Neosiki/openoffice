@@ -177,7 +177,9 @@ export const vi = {
     'AI trong ứng dụng này chạy bằng gói ChatGPT của bạn. Ngắt kết nối chỉ có tác dụng với ứng dụng này; các chương trình khác trên máy tính này vẫn giữ trạng thái đăng nhập.',
   actionContinueWithChatGpt: 'Tiếp tục với ChatGPT',
   actionManageUsage: 'Quản lý mức sử dụng',
-  browserPageDoneBody: 'Bạn có thể đóng thẻ này và quay lại ứng dụng.',
+  browserPageDoneTitle: 'Đang hoàn tất trong ứng dụng',
+  browserPageDoneBody:
+    'Hãy đóng thẻ này và quay lại ứng dụng. Ứng dụng sẽ hoàn tất kết nối và cho bạn biết kết quả.',
   browserPageFailedTitle: 'Không kết nối được',
   browserPageFailedBody: 'Hãy quay lại ứng dụng và thử lại.',
   cardOff: 'Đã tắt trong ứng dụng này',

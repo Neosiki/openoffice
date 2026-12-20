@@ -174,7 +174,9 @@ export const en = {
     'AI in this app runs on your ChatGPT plan. Disconnecting ends it for this app only; other programs on this PC stay signed in.',
   actionContinueWithChatGpt: 'Continue with ChatGPT',
   actionManageUsage: 'Manage usage',
-  browserPageDoneBody: 'You can close this tab and go back to the app.',
+  browserPageDoneTitle: 'Finishing in the app',
+  browserPageDoneBody:
+    'Close this tab and go back to the app. The app finishes the connection and shows you the result.',
   browserPageFailedTitle: 'The connection was not made',
   browserPageFailedBody: 'Go back to the app and try again.',
   cardOff: 'Off in this app',
