@@ -2,7 +2,8 @@
 //! gives the exact length, jumps that land on the sample, and a header that
 //! makes a browser seek exactly too.
 
-use std::io::{Read, Seek, SeekFrom};
+use std::cell::Cell;
+use std::io::{self, Read, Seek, SeekFrom};
 use std::ops::ControlFlow;
 
 use nanomp3::{Decoder, MAX_SAMPLES_PER_FRAME, VbrTag};
@@ -16,6 +17,32 @@ const DECODER_DELAY: u64 = 529;
 const RESERVOIR: u64 = 511;
 /// The most a frame spends on other things than sound data.
 const OVERHEAD: u64 = 38;
+
+/// Bytes without any frame after which the rest is not looked at.
+const MAX_JUNK: u64 = 8 << 20;
+
+/// Ends a file early that has only junk left.
+struct UntilJunk<'a> {
+    from: &'a mut dyn Source,
+    junk: &'a Cell<u64>,
+}
+
+impl Read for UntilJunk<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.junk.get() > MAX_JUNK {
+            return Ok(0);
+        }
+        let n = self.from.read(buf)?;
+        self.junk.set(self.junk.get() + n as u64);
+        Ok(n)
+    }
+}
+
+impl Seek for UntilJunk<'_> {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.from.seek(to)
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Frame {
@@ -53,7 +80,13 @@ impl Mp3 {
         let mut tag: Option<VbrTag> = None;
         let mut frames: Vec<Frame> = Vec::new();
         let mut too_long = false;
-        nanomp3::for_each_frame_reader(&mut from, |f| {
+        let junk = Cell::new(0);
+        let reader = UntilJunk {
+            from: &mut from,
+            junk: &junk,
+        };
+        nanomp3::for_each_frame_reader(reader, |f| {
+            junk.set(0);
             let Some((rate, layer, _, per_frame)) = first else {
                 let channels = f.channels as u32;
                 first = Some((f.sample_rate, f.layer, channels, f.samples as u64));

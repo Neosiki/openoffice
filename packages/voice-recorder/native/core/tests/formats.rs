@@ -443,3 +443,130 @@ fn the_mp4_head_describes_the_untouched_mp3() {
 fn ieum_rate(sound: &Mp3) -> u32 {
     ieum_voice_core::formats::Sound::rate(sound)
 }
+
+// ---- files made to waste time ------------------------------------------------
+
+/// Gives up within seconds. This build is slower than the shipped one, and other
+/// tests run beside it.
+fn gives_up(name: &str, b: Vec<u8>) {
+    let start = std::time::Instant::now();
+    let mut from: Box<dyn Source> = Box::new(Cursor::new(b));
+    let known = ieum_voice_core::formats::detect(&mut from);
+    if known.is_ok() {
+        let _ = open(from, 16_000).map(|mut s| {
+            let sink = Sink::new(s.rate(), None, None, 0).unwrap();
+            let _ = convert(s.as_mut(), sink);
+        });
+    }
+    let took = start.elapsed().as_secs_f64();
+    assert!(took < 10.0, "{name}: {took} s");
+}
+
+#[test]
+fn files_made_to_waste_time_are_given_up() {
+    const MB: usize = 1 << 20;
+    gives_up(
+        "empty chunks",
+        [b"RIFF\0\0\0\0WAVE".to_vec(), vec![0; 64 * MB]].concat(),
+    );
+    gives_up("empty boxes", b"\0\0\0\x08free".repeat(8 * MB));
+    let opus = bytes("other.opus");
+    gives_up(
+        "page starts",
+        [&opus[..200], &b"OggS\0".repeat(20 * MB)].concat(),
+    );
+    // Page starts that claim to be as long as a page can be.
+    let mut long = b"OggS\0".to_vec();
+    long.resize(27, 1);
+    long[26] = 255;
+    long.resize(27 + 255, 255);
+    gives_up(
+        "long page starts",
+        [&opus[..200], &long.repeat(200_000)].concat(),
+    );
+    gives_up(
+        "an MP3 tag and junk",
+        [b"ID3\x03\0\0\0\0\0\0".to_vec(), vec![0xff; 64 * MB]].concat(),
+    );
+    let mp3 = bytes("vbr.mp3");
+    gives_up("an MP3 and junk", [&mp3[..], &vec![0xff; 64 * MB]].concat());
+    // Elements of WebM that hold nothing.
+    let webm = bytes("live.webm");
+    gives_up(
+        "empty elements",
+        [&webm[..], &[0xec, 0x80].repeat(16 * MB)].concat(),
+    );
+    gives_up(
+        "empty elements first",
+        [&webm[..60], &[0xec, 0x80].repeat(16 * MB)].concat(),
+    );
+    let flac = bytes("mono.flac");
+    gives_up(
+        "empty blocks",
+        [&flac[..42], &[4, 0, 0, 0].repeat(8 * MB)].concat(),
+    );
+}
+
+#[test]
+fn an_mp4_index_of_many_empty_boxes_is_read_once() {
+    let mut b = bytes("lossless.m4a");
+    let at = b.windows(4).position(|w| w == b"stbl").unwrap() - 4;
+    let size = u32::from_be_bytes(b[at..at + 4].try_into().unwrap());
+    let empty = b"\0\0\0\x08free".repeat(1 << 20);
+    b.splice(at + 8..at + 8, empty.iter().copied());
+    // Every box around it grows with it.
+    for name in [b"stbl", b"minf", b"mdia", b"trak", b"moov"] {
+        let at = b.windows(4).position(|w| w == name).unwrap() - 4;
+        let old = u32::from_be_bytes(b[at..at + 4].try_into().unwrap());
+        b[at..at + 4].copy_from_slice(&(old + empty.len() as u32).to_be_bytes());
+    }
+    assert!(size > 0);
+    let start = std::time::Instant::now();
+    let (x, _) = speech(&b).unwrap();
+    assert!((47_900..=48_100).contains(&x.len()));
+    assert!(start.elapsed().as_secs() < 5);
+}
+
+// ---- more than a day ----------------------------------------------------------
+
+#[test]
+fn our_own_recording_of_thirty_hours_opens_and_a_lie_does_not() {
+    use ieum_voice_core::ogg::{Place, write_page};
+    // A minute of nothing is the least a recording can weigh.
+    let mut w = opus_file::OpusWriter::new(1, 0).unwrap();
+    w.push(&vec![0.0; 48_000 * 60]).unwrap();
+    assert!(w.out.len() > 2 * 60 * 100, "{}", w.out.len());
+
+    let head = bytes("other.opus");
+    let packets: Vec<Vec<u8>> = vec![vec![0x78, 1, 2, 3, 4, 5]; 25];
+    let start = {
+        let mut p = ieum_voice_core::ogg::Pages::new(Cursor::new(&head)).unwrap();
+        p.next_page().unwrap();
+        p.next_page().unwrap().unwrap().end as usize
+    };
+    let serial = u32::from_le_bytes(head[14..18].try_into().unwrap());
+    let mut whole = head[..start].to_vec();
+    let mut lie = whole.clone();
+    let pages = 30 * 3_600 * 2;
+    for n in 1..=pages {
+        let place = Place {
+            serial,
+            sequence: n + 1,
+            granule: u64::from(n) * 24_000,
+            first: false,
+            last: n == pages,
+        };
+        write_page(place, &packets, &mut whole);
+        if n == 1 || n == pages {
+            write_page(place, &packets, &mut lie);
+        }
+    }
+    let mut sound = open(source(&whole), 16_000).unwrap();
+    let length = sound.length().unwrap();
+    assert!((30 * 3_600 - 1..=30 * 3_600).contains(&(length / 16_000)));
+    let at = sound.seek(29 * 3_600 * 16_000).unwrap();
+    assert!(at > 29 * 3_590 * 16_000);
+    let mut x = Vec::new();
+    assert!(sound.read(&mut x).unwrap() && !x.is_empty());
+    assert!(matches!(open(source(&lie), 16_000), Err(Error::TooLong)));
+}

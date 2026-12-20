@@ -8,7 +8,7 @@
 use std::io::{Read, Seek, Write};
 
 use crate::codec::{self, Decoder, Encoder, FRAME};
-use crate::formats::{MAX_SECONDS, Sound};
+use crate::formats::Sound;
 use crate::ogg::{self, Page, Pages, Place};
 use crate::{Error, RATE, Result};
 
@@ -269,12 +269,6 @@ impl<R: Read + Seek> OpusFile<R> {
         let Some(first) = links.first() else {
             return Err(Error::Damaged);
         };
-        let samples = links
-            .iter()
-            .fold(0u64, |n, l| n.saturating_add(l.samples()));
-        if samples > MAX_SECONDS * u64::from(RATE) {
-            return Err(Error::TooLong);
-        }
         let decoder = Decoder::new(rate, first.head.gain)?;
         let mut file = Self {
             pages,
@@ -293,7 +287,8 @@ impl<R: Read + Seek> OpusFile<R> {
     /// The exact length in samples of [`RATE`].
     #[must_use]
     pub fn samples(&self) -> u64 {
-        self.links.iter().map(Link::samples).sum()
+        let all = self.links.iter().map(Link::samples);
+        all.fold(0, u64::saturating_add)
     }
 
     fn start_link(&mut self, link: usize) -> Result<()> {
@@ -366,7 +361,8 @@ impl<R: Read + Seek> Sound for OpusFile<R> {
     }
 
     fn length(&self) -> Option<u64> {
-        Some(self.links.iter().map(|l| self.out_len(l)).sum())
+        let all = self.links.iter().map(|l| self.out_len(l));
+        Some(all.fold(0, u64::saturating_add))
     }
 
     fn seek(&mut self, to: u64) -> Result<u64> {
@@ -483,7 +479,7 @@ pub fn measure<R: Read + Seek>(from: R) -> Result<Measured> {
     let links = find_links(&mut pages)?;
     let last = pages.last()?.ok_or(Error::Damaged)?;
     Ok(Measured {
-        samples: links.iter().map(Link::samples).sum(),
+        samples: (links.iter().map(Link::samples)).fold(0, u64::saturating_add),
         bytes: last.end,
     })
 }

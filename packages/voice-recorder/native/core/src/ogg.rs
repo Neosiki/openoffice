@@ -9,6 +9,9 @@ const MAX_PAGE: usize = HEADER + 255 + 255 * 255;
 const CONTINUED: u8 = 1;
 const FIRST: u8 = 2;
 const LAST: u8 = 4;
+/// This many false starts of a page with no whole one between them are not
+/// damage but a file made to waste time.
+const MAX_MISSES: u32 = 2_000;
 /// The granule of a page on which no packet ends.
 const NO_GRANULE: u64 = u64::MAX;
 
@@ -153,6 +156,7 @@ pub struct Pages<R> {
     /// Where `buf` begins in the file, and how far into it reading has come.
     base: u64,
     at: usize,
+    misses: u32,
 }
 
 impl<R: Read + Seek> Pages<R> {
@@ -162,6 +166,7 @@ impl<R: Read + Seek> Pages<R> {
             buf: Vec::new(),
             base: 0,
             at: 0,
+            misses: 0,
         };
         pages.jump(0)?;
         Ok(pages)
@@ -172,6 +177,7 @@ impl<R: Read + Seek> Pages<R> {
         self.base = self.from.seek(SeekFrom::Start(to))?;
         self.buf.clear();
         self.at = 0;
+        self.misses = 0;
         Ok(())
     }
 
@@ -206,7 +212,7 @@ impl<R: Read + Seek> Pages<R> {
 
     /// The next whole page, past anything that is not one.
     pub fn next_page(&mut self) -> io::Result<Option<Page>> {
-        loop {
+        while self.misses < MAX_MISSES {
             self.fill(HEADER)?;
             let left = &self.buf[self.at..];
             let Some(skip) = left.windows(4).position(|w| w == b"OggS") else {
@@ -222,10 +228,13 @@ impl<R: Read + Seek> Pages<R> {
             let start = self.base + self.at as u64;
             if let Some(page) = Page::parse(&self.buf[self.at..], start) {
                 self.at += page.bytes.len();
+                self.misses = 0;
                 return Ok(Some(page));
             }
             self.at += 4;
+            self.misses += 1;
         }
+        Ok(None)
     }
 
     /// The last whole page on which a packet ends. Looks from the back.

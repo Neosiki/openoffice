@@ -8,6 +8,8 @@ use crate::{Error, Result};
 /// Frames decoded at a time.
 const PIECE: u64 = 4096;
 const FLOAT: u16 = 3;
+/// Real files have a handful before the sound.
+const MAX_CHUNKS: usize = 1_000;
 const EXTENSIBLE: u16 = 0xfffe;
 
 pub struct Wav {
@@ -31,7 +33,7 @@ impl Wav {
         let mut format: Option<[u8; 40]> = None;
         // A 64-bit size, in files that outgrew the 32-bit one.
         let mut long = None;
-        loop {
+        for _ in 0..MAX_CHUNKS {
             let mut head = [0u8; 8];
             from.seek(SeekFrom::Start(at)).map_err(Error::reading)?;
             from.read_exact(&mut head).map_err(Error::reading)?;
@@ -68,6 +70,7 @@ impl Wav {
             }
             at = body + size + (size & 1);
         }
+        Err(Error::Damaged)
     }
 
     fn new(from: BufReader<Box<dyn Source>>, f: &[u8; 40], data: u64, size: u64) -> Result<Self> {

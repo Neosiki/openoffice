@@ -7,6 +7,8 @@ use crate::{Error, Result};
 
 /// Tables of a day of sound take less.
 const MAX_MOOV: u64 = 64 << 20;
+/// Boxes looked at on the way to the index.
+const MAX_BOXES: usize = 100_000;
 const MAX_PACKET: u32 = 16 << 20;
 
 pub(super) const AAC_RATES: [u32; 13] = [
@@ -68,7 +70,10 @@ fn inner<'a>(data: &'a [u8], path: &[&[u8; 4]]) -> Option<&'a [u8]> {
 fn moov(from: &mut impl Source) -> Result<Vec<u8>> {
     let end = from.seek(SeekFrom::End(0)).map_err(Error::reading)?;
     let mut at = 0u64;
-    while at < end {
+    for _ in 0..MAX_BOXES {
+        if at >= end {
+            break;
+        }
         let mut head = [0u8; 16];
         let n = read_up_to(from, at, &mut head)?;
         if n < 8 {
@@ -265,7 +270,8 @@ fn packets(table: &[u8], end: u64) -> Option<Vec<(u64, u32)>> {
     let stsz = inner(table, &[b"stsz"])?;
     let stsc = inner(table, &[b"stsc"])?;
     let (same, count) = (u32_at(stsz, 4)?, u32_at(stsz, 8)? as usize);
-    let chunk = |i: usize| match (inner(table, &[b"stco"]), inner(table, &[b"co64"])) {
+    let places = (inner(table, &[b"stco"]), inner(table, &[b"co64"]));
+    let chunk = |i: usize| match places {
         (Some(b), _) => u32_at(b, 8 + i * 4).map(u64::from),
         (_, Some(b)) => u64_at(b, 8 + i * 8),
         _ => None,

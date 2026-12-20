@@ -21,8 +21,12 @@ use crate::mp3::Mp3;
 use crate::opus_file::OpusFile;
 use crate::{Error, Result};
 
-/// The longest file that is opened. A few damaged bytes can claim any length.
+/// The longest file from elsewhere that is opened. A few damaged bytes can claim
+/// any length.
 pub const MAX_SECONDS: u64 = 24 * 3600;
+/// Our own recordings have no limit, and are told by their size: even pure
+/// silence takes them twice as many bytes as this.
+const OWN_BYTES_PER_SECOND: u64 = 100;
 /// Rates outside this range are damage, not sound.
 pub(crate) const RATES: std::ops::RangeInclusive<u32> = 4_000..=384_000;
 
@@ -135,6 +139,7 @@ pub fn detect(from: &mut impl Source) -> Result<Format> {
 /// it directly, everything else comes out at its own rate.
 pub fn open(mut from: Box<dyn Source>, rate: u32) -> Result<Box<dyn Sound>> {
     let format = detect(&mut from)?;
+    let bytes = from.seek(SeekFrom::End(0)).map_err(Error::reading)?;
     from.seek(SeekFrom::Start(0)).map_err(Error::reading)?;
     let opus_rate = if [8_000, 12_000, 16_000, 24_000].contains(&rate) {
         rate
@@ -154,10 +159,9 @@ pub fn open(mut from: Box<dyn Source>, rate: u32) -> Result<Box<dyn Sound>> {
     if !RATES.contains(&sound.rate()) || sound.channels() == 0 {
         return Err(Error::Damaged);
     }
-    if sound
-        .length()
-        .is_some_and(|n| n / u64::from(sound.rate()) > MAX_SECONDS)
-    {
+    let seconds = sound.length().unwrap_or(0) / u64::from(sound.rate());
+    let whole = format == Format::OggOpus && seconds <= bytes / OWN_BYTES_PER_SECOND;
+    if seconds > MAX_SECONDS && !whole {
         return Err(Error::TooLong);
     }
     Ok(sound)

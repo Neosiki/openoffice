@@ -1,6 +1,8 @@
 //! Opus in WebM, which is what browsers record.
 
-use std::io::BufReader;
+use std::io::{self, BufReader, ErrorKind, Read, Seek, SeekFrom};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use matroska_demuxer::{DemuxError, Frame, MatroskaFile};
 
@@ -12,8 +14,44 @@ use crate::{Error, RATE, Result};
 /// Frames carry their time in milliseconds, so a smaller step is rounding.
 const HOLE: u64 = RATE as u64 / 20;
 
+/// Reads and jumps between two frames, and frames without sound in a row, after
+/// which a file is taken for one made to waste time.
+const MAX_STEPS: u32 = 1_000_000;
+const MAX_BARREN: u32 = 100_000;
+
+/// Counts what the demuxer does, which may be a lot for very few bytes.
+struct Counted {
+    from: Box<dyn Source>,
+    steps: Arc<AtomicU32>,
+}
+
+impl Counted {
+    fn step(&self) -> io::Result<()> {
+        if self.steps.fetch_add(1, Ordering::Relaxed) > MAX_STEPS {
+            return Err(ErrorKind::InvalidData.into());
+        }
+        Ok(())
+    }
+}
+
+impl Read for Counted {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.step()?;
+        self.from.read(buf)
+    }
+}
+
+impl Seek for Counted {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.step()?;
+        self.from.seek(to)
+    }
+}
+
 pub struct Webm {
-    file: MatroskaFile<BufReader<Box<dyn Source>>>,
+    file: MatroskaFile<BufReader<Counted>>,
+    steps: Arc<AtomicU32>,
+    barren: u32,
     frame: Frame,
     track: u64,
     /// Nanoseconds in one step of the file's clock.
@@ -36,7 +74,13 @@ fn error(e: DemuxError) -> Error {
 
 impl Webm {
     pub fn open(from: Box<dyn Source>, rate: u32) -> Result<Self> {
-        let file = MatroskaFile::open(BufReader::with_capacity(1 << 16, from)).map_err(error)?;
+        let steps = Arc::new(AtomicU32::new(0));
+        let from = Counted {
+            from,
+            steps: Arc::clone(&steps),
+        };
+        // Small, because every jump empties it and the demuxer jumps a lot.
+        let file = MatroskaFile::open(BufReader::with_capacity(1 << 12, from)).map_err(error)?;
         let track = file
             .tracks()
             .iter()
@@ -52,6 +96,8 @@ impl Webm {
             .map(|d| (d * tick as f64 / 1e9 * f64::from(rate)) as u64);
         Ok(Self {
             file,
+            steps,
+            barren: 0,
             frame: Frame::default(),
             track: number,
             tick,
@@ -86,6 +132,11 @@ impl Sound for Webm {
         if !self.file.next_frame(&mut self.frame).map_err(error)? {
             return Ok(false);
         }
+        self.steps.store(0, Ordering::Relaxed);
+        self.barren += 1;
+        if self.barren > MAX_BARREN {
+            return Err(Error::Damaged);
+        }
         if self.frame.track != self.track {
             return Ok(true);
         }
@@ -110,7 +161,10 @@ impl Sound for Webm {
             .min(len)
             .div_ceil(k) as usize;
         match self.decoder.decode(&self.frame.data) {
-            Ok(x) => out.extend_from_slice(x.get(skip..).unwrap_or(&[])),
+            Ok(x) => {
+                self.barren = 0;
+                out.extend_from_slice(x.get(skip..).unwrap_or(&[]));
+            }
             Err(_) => out.resize(out.len() + (len / k) as usize - skip, 0.0),
         }
         self.raw += len;

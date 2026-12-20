@@ -14,7 +14,6 @@ pub const SPEECH_RATE: u32 = 16_000;
 pub struct Sink<'a> {
     speech: Option<(Resampler, &'a mut dyn Write)>,
     opus: Option<(Resampler, OpusWriter, &'a mut dyn Write)>,
-    rate: u32,
     taken: u64,
     out: Vec<f32>,
     bytes: Vec<u8>,
@@ -39,7 +38,6 @@ impl<'a> Sink<'a> {
         Ok(Self {
             speech: speech.map(|to| (Resampler::new(rate, SPEECH_RATE), to)),
             opus,
-            rate,
             taken: 0,
             out: Vec::new(),
             bytes: Vec::new(),
@@ -48,9 +46,6 @@ impl<'a> Sink<'a> {
 
     pub fn push(&mut self, x: &[f32]) -> Result<()> {
         self.taken += x.len() as u64;
-        if self.taken > MAX_SECONDS * u64::from(self.rate) {
-            return Err(Error::TooLong);
-        }
         if let Some((r, to)) = &mut self.speech {
             r.push(x, &mut self.out);
             write_s16(&mut self.out, &mut self.bytes, *to)?;
@@ -110,9 +105,13 @@ pub struct Converted {
 pub fn convert(sound: &mut dyn Sound, mut sink: Sink<'_>) -> Result<Converted> {
     let mut x = Vec::new();
     let mut damaged = false;
+    // A length that is known was looked at when the sound was opened.
+    let most = sound.length().unwrap_or(0);
+    let most = most.max(MAX_SECONDS * u64::from(sound.rate()));
     loop {
         x.clear();
         match sound.read(&mut x) {
+            Ok(true) if sink.taken > most => return Err(Error::TooLong),
             Ok(true) => sink.push(&x)?,
             Ok(false) => break,
             Err(Error::Damaged) => {
