@@ -357,11 +357,18 @@
  *     substitution changes, cache substituted CSS font strings across frames on mobile (cleared
  *     when substitution generation, local-font stored state, or invalidateCanvasMetrics changes),
  *     and skip awaiting document.fonts.ready when document.fonts.status is already 'loaded'.
+ *
+ * studio-hangul-faces
+ *   Answers the engine's question about the Hangul widths of fonts it has no widths for
+ *   (engine patch 0095, studio-plugin/hangul-faces.mjs). The answer goes in before the
+ *   per-letter replies, which publish both in one layout. The measured layout also stays on
+ *   when only Hangul was measured: a page without digits or marks has no per-letter replies.
  */
 
 import { CLIPBOARD_HTML_MODULE } from '../studio-plugin/clipboard-html.mjs'
 import { AGENT_PLUGIN_ID, EASY_WORDS_COMMAND } from '../studio-plugin/agent-plugin.mjs'
 import { HANCOM_KEYS_MODULE, studioCommandIds } from '../studio-plugin/hancom-keys.mjs'
+import { HANGUL_FACES_MODULE } from '../studio-plugin/hangul-faces.mjs'
 import { HEADER_FOOTER_CELLS_MODULE } from '../studio-plugin/header-footer-cells.mjs'
 import { IOS_INPUT_MODULE } from '../studio-plugin/ios-input.mjs'
 import { NOTE_TEXT_MODULE } from '../studio-plugin/note-text.mjs'
@@ -391,6 +398,9 @@ export const AGENT_PLUGIN_MODULE = '@ieum/agent-plugin'
 
 /** Module specifier the studio-hancom-* patches import; build-studio.mjs aliases it. */
 export { HANCOM_KEYS_MODULE }
+
+/** Module specifier the studio-hangul-faces patch imports; build-studio.mjs aliases it. */
+export { HANGUL_FACES_MODULE }
 
 /** Module specifier the studio-header-footer-cell* patches import; build-studio.mjs aliases it. */
 export { HEADER_FOOTER_CELLS_MODULE }
@@ -876,6 +886,51 @@ const PATCHES = {
       '    hasDocument: hasDoc,',
       '    documentReady: hasDoc && !documentOpenSession.pending && pendingInitialization === null,',
     ].join('\n'),
+  },
+  'studio-hangul-faces': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]core[\\/]canvas-metric-session\.ts$/,
+    edits: [
+      {
+        find: "import { CanvasSupplementalMetricProvider } from './supplemental-text-metrics.ts';",
+        replace: [
+          `import { measureHangulFaces } from '${HANGUL_FACES_MODULE}';`,
+          "import { resolveLocalFont } from './local-fonts.ts';",
+          "import { CanvasSupplementalMetricProvider } from './supplemental-text-metrics.ts';",
+        ].join('\n'),
+      },
+      {
+        find: '  selectCanvasMetrics(enabled: boolean): boolean;',
+        replace: [
+          '  supplyCanvasHangulAdvances?(document: number, fonts: number, revision: number, json: string): void;',
+          '  selectCanvasMetrics(enabled: boolean): boolean;',
+        ].join('\n'),
+      },
+      {
+        find: '        revision: number; requests: SupplementalMetricRequest[];',
+        replace: [
+          '        revision: number; requests: SupplementalMetricRequest[];',
+          '        hangulFaces?: { id: number; family: string; font: string; text: string }[];',
+          '        hangulPrepared?: boolean;',
+        ].join('\n'),
+      },
+      {
+        find: '      const registered = doc.registerCanvasMetricReplies(',
+        replace: [
+          '      let hangulPrepared = batch.hangulPrepared === true;',
+          '      if (batch.hangulFaces?.length && doc.supplyCanvasHangulAdvances) {',
+          '        const faces = measureHangulFaces(batch.hangulFaces, createContext,',
+          '          family => resolveLocalFont(family) !== null);',
+          '        doc.supplyCanvasHangulAdvances(generation.document, generation.fonts, batch.revision, JSON.stringify(faces));',
+          '        hangulPrepared ||= faces.some(face => face.advances !== undefined);',
+          '      }',
+          '      const registered = doc.registerCanvasMetricReplies(',
+        ].join('\n'),
+      },
+      {
+        find: 'doc.selectCanvasMetrics(replies.length > 0);',
+        replace: 'doc.selectCanvasMetrics(replies.length > 0 || hangulPrepared);',
+      },
+    ],
   },
   'studio-plugin-allow': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]main\.ts$/,
@@ -4950,6 +5005,7 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-mobile-canvas-font-cache',
   'studio-password-flag',
   'studio-document-ready',
+  'studio-hangul-faces',
   'studio-plugin-allow',
   'studio-table-delete-at',
   'studio-nested-table-delete',
