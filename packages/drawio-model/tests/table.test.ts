@@ -40,6 +40,7 @@ describe('htmlLabelToText', () => {
     ['x<div>y</div>', 'x\ny'],
     ['<div>x</div><div><br></div><div>y</div>', 'x\n\ny'],
     ['<span style="color:red">r&amp;d &lt;3&nbsp;&#65;&#x42;</span>', 'r&d <3 AB'],
+    ['&#X48;&#X69;', 'Hi'],
     ['<p>one</p><p>two</p>', 'one\ntwo'],
     [
       '<table><tr><td>Q1</td><td>100</td></tr><tr><td>Q2</td><td>200</td></tr></table>',

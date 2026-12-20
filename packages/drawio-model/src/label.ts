@@ -10,7 +10,9 @@ const NAMED_ENTITIES: Record<string, string> = {
 }
 
 function decodeHtmlEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (match, ref: string) => {
+  // The hex branch must match the marker case-insensitively: `&#X41;` is as valid as
+  // `&#x41;` (HTML5 numeric character references), and the check below already expects both.
+  return text.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/gi, (match, ref: string) => {
     if (ref.startsWith('#x') || ref.startsWith('#X')) {
       return String.fromCodePoint(parseInt(ref.slice(2), 16))
     }
