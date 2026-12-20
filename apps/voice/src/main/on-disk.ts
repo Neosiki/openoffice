@@ -52,21 +52,14 @@ export const soundTool = (folders: WorkFolders, tool: VoiceTool): SoundTool => (
   isHeld,
 })
 
-export const hearer = (
-  speech: SpeechForNotes,
-  tool: VoiceTool,
-  folders: WorkFolders,
-): Hearer<SpeechErrorCode> => ({
+export const hearer = (speech: SpeechForNotes, tool: VoiceTool): Hearer<SpeechErrorCode> => ({
   async cannot() {
     if (!speech.available()) return 'no-engine'
     const missing = await speech.models.missing([DIARIZE_MODEL, TRANSCRIBE_MODEL])
     return missing.length > 0 ? 'no-models' : null
   },
-  async hear({ folder, file: _file, ...note }, told) {
-    await speech.hearNote({ ...note, tool: tool.program }, told)
-    // All of it is written down. Should it be heard again, it is decoded again.
-    await folders.forgetDecoded(folder).catch(() => {})
-  },
+  hear: ({ folder: _folder, file: _file, ...note }, told) =>
+    speech.hearNote({ ...note, tool: tool.program }, told),
   whatFailed(error) {
     // Somebody who deletes the models ends everything that uses them.
     if (error instanceof DOMException && error.name === 'AbortError') return { kind: 'no-models' }

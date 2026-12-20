@@ -8,6 +8,7 @@ import App from '../src/renderer/App'
 import { barsOf } from '../src/renderer/start/StartScreen'
 import type { SaveResult, VoiceApi, VoiceScreen } from '../src/shared/ipc'
 import {
+  fakeBrowser,
   FakePage,
   heardBegins,
   noteOf,
@@ -26,7 +27,7 @@ let root: Root
 
 beforeEach(() => {
   localStorage.clear()
-  window.matchMedia = vi.fn(() => ({ matches: false })) as never
+  fakeBrowser()
   page = new FakePage()
   window.voiceApi = page.api as unknown as VoiceApi
   host = document.createElement('div')
@@ -175,6 +176,27 @@ describe('the recording', () => {
     expect(button('녹음 마치기').disabled).toBe(false)
   })
 
+  it('keeps a memo once, however often it has to be finished', async () => {
+    await show(recordingOf())
+    page.api.command.mockResolvedValueOnce(false)
+    await type(host.querySelector<HTMLInputElement>('.vn-field')!, '인쇄 부수')
+    await click('녹음 마치기')
+    await click('녹음 마치기')
+    expect(page.api.command).toHaveBeenCalledTimes(2)
+    expect(page.api.addItem).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps every letter of a memo that is written over, whenever the app answers', async () => {
+    const items = [{ id: 'm', kind: 'memo' as const, atMs: 1_000, text: '인쇄' }]
+    await show(recordingOf({ items }))
+    const memo = host.querySelector<HTMLInputElement>('.vn-memo')!
+    await type(memo, '인쇄 3')
+    await type(memo, '인쇄 300')
+    await say(() => page.items([{ ...items[0]!, text: '인쇄 3' }]))
+    expect(memo.value).toBe('인쇄 300')
+    expect(page.api.editItem).toHaveBeenLastCalledWith('m', '인쇄 300')
+  })
+
   it('asks after a long break, and asks again before anything is thrown away', async () => {
     const lengthMs = 12 * 60_000
     const notice = {
@@ -206,6 +228,10 @@ describe('the recording', () => {
     expect(host.querySelector('.vn-record')!.getAttribute('data-state')).not.toBe('recording')
     await click('이어서 녹음')
     expect(page.api.command).toHaveBeenCalledWith({ type: 'resume' })
+    await type(host.querySelector<HTMLInputElement>('.vn-field')!, '인쇄 부수')
+    await click('여기서 마치기')
+    expect(page.api.addItem).toHaveBeenCalledWith({ kind: 'memo', text: '인쇄 부수' })
+    expect(page.api.command).toHaveBeenLastCalledWith({ type: 'finish' })
   })
 
   it('never looks as if it recorded when it does not', async () => {
@@ -214,8 +240,24 @@ describe('the recording', () => {
     expect(host.querySelector('.vn-record')!.getAttribute('data-state')).toBe('lost')
     expect(has('잠시 멈춤')).toBe(false)
     expect(host.querySelector('.vn-status')!.textContent).toContain('소리를 저장하지 않는 중')
+    let resumed: (taken: boolean) => void = () => {}
+    page.api.command.mockReturnValue(new Promise((done) => (resumed = done)))
     await click('다시 시도')
     expect(page.api.command).toHaveBeenCalledWith({ type: 'retry' })
+    expect(button('녹음을 다시 잇는 중').disabled).toBe(true)
+    await say(() => resumed(false))
+    expect(button('다시 시도').disabled).toBe(false)
+  })
+
+  it('does not say that sound is saved when it is not, or when nobody knows', async () => {
+    const foot = () => host.querySelector('.vn-status span')!.textContent
+    await show(recordingOf({ status: statusOf({ notices: [{ type: 'cannot-write' }] }) }))
+    expect(foot()).toBe('소리를 저장하지 않는 중')
+    const { screen: _screen, items: _items, ...live } = recordingOf()
+    await say(() => page.status({ ...live, trouble: 'silent' }))
+    expect(foot()).toBe('녹음 상태를 확인하는 중')
+    await say(() => page.status(live))
+    expect(foot()).toBe('이 PC에 저장하는 중')
   })
 
   it('says which microphone it took instead of the one that went', async () => {
@@ -230,6 +272,7 @@ describe('the recording', () => {
 describe('a recording that just ended', () => {
   it('is kept when the question is closed, and the models are asked for after that', async () => {
     await show(noteScreenOf())
+    expect(dialog()!.textContent).toContain('10초 녹음했습니다')
     expect(document.activeElement).toBe(dialog()!.querySelector('.primary'))
     const missing = [
       { file: 'cohere-transcribe.gguf', bytes: 385_788_960 },
@@ -270,6 +313,20 @@ describe('a recording that just ended', () => {
     await save()
     expect(dialog()).toBeNull()
     expect(host.querySelector('.vn-status')!.textContent).toContain('저장됨')
+  })
+
+  it('is thrown away once, and nothing says that it was not meanwhile', async () => {
+    await show(noteScreenOf())
+    let gone: (error?: Error) => void = () => {}
+    page.api.discardRecording.mockReturnValue(
+      new Promise((done, fail) => (gone = (error) => (error ? fail(error) : done()))),
+    )
+    await click('버리기')
+    await click('버리기')
+    expect(button('버리는 중').disabled).toBe(true)
+    await say(() => gone(new Error('in use')))
+    expect(dialog()!.textContent).toContain('버리지 못했습니다')
+    expect(button('버리기').disabled).toBe(false)
   })
 
   it('is thrown away only after a second question', async () => {
@@ -406,6 +463,22 @@ describe('saving', () => {
       mock.invocationCallOrder.at(-1)!,
     )
     expect(draft).toBeLessThan(load!)
+  })
+
+  it('brings along what is typed while the note is being loaded anew', async () => {
+    await changed()
+    let load: () => void = () => {}
+    const { screen } = page
+    page.api.load.mockReturnValueOnce(new Promise((done) => (load = () => done(screen))))
+    await say(() => page.reload())
+    await key(window, { code: 'KeyZ', key: 'z', ctrlKey: true })
+    await key(window, { code: 'KeyY', key: 'y', ctrlKey: true })
+    const [loads, drafts] = [page.api.load, page.api.writeDraft].map(
+      ({ mock }) => mock.calls.length,
+    )
+    await say(() => load())
+    expect(page.api.writeDraft).toHaveBeenCalledTimes(drafts! + 1)
+    expect(page.api.load).toHaveBeenCalledTimes(loads! + 1)
   })
 
   it('answers when the computer shuts down', async () => {

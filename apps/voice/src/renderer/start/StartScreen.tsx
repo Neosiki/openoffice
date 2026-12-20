@@ -4,20 +4,13 @@ import type { ModelsState, StartResult } from '../../shared/ipc'
 import { Button } from '../components/controls'
 import { languageName } from '../format'
 import { useI18n, type StringKey } from '../i18n/locale'
+import { LanguageChoice } from './LanguageChoice'
 import { useMeter, type Meter } from './use-meter'
+import { MICROPHONE_KEY, WHY_NOT } from './why-not'
 
-const MICROPHONE_KEY = 'voice.microphone'
 const LANGUAGE_KEY = 'voice.language'
 const SYSTEM = ''
 const BARS = 24
-
-const WHY_NOT: Record<Extract<StartResult, { ok: false }>['why'], StringKey> = {
-  'not-allowed': 'failNotAllowed',
-  'no-recorder': 'failNoRecorder',
-  disk: 'failDisk',
-  'not-possible': 'failNotPossible',
-  failed: 'failStart',
-}
 
 /** Loudness is heard in steps of equal ratio: 24 bars for 48 decibels. */
 export const barsOf = (level: number): number =>
@@ -125,22 +118,9 @@ export function StartScreen({ nothingRecorded }: { nothingRecorded: boolean }): 
           )}
         </div>
         <div className="vn-group">
-          <span className="vn-label">{t('language')}</span>
-          <Dropdown
+          <LanguageChoice
             value={language}
-            ariaLabel={t('language')}
-            options={[
-              { value: 'auto', label: t('languageAuto') },
-              ...languages
-                .map((code) => ({ value: code, label: languageName(code, lang) }))
-                .sort((a, b) =>
-                  a.value === uiLanguage
-                    ? -1
-                    : b.value === uiLanguage
-                      ? 1
-                      : a.label.localeCompare(b.label, lang),
-                ),
-            ]}
+            languages={languages}
             onPick={(value) => pick(LANGUAGE_KEY, value, setLanguage)}
           />
           {engine && !engine.available && <p className="vn-cap">{t('noEngineHere')}</p>}

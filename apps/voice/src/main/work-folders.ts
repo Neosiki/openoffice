@@ -213,6 +213,7 @@ export class WorkFolders implements Folders {
     const { base: _base, audio: _audio, ...rest } = note
     this.writeNote(name, { ...rest, ...(id && { id }), kind: 'transcribe', savedPath: path })
     if (!keepText) return this.removeAll(name)
+    // What was decoded stays while there is something left to hear.
     await this.removeSound(name)
   }
 
@@ -232,7 +233,10 @@ export class WorkFolders implements Folders {
       const note = parse<FolderNote>(await readText(this.file(name, 'note.json')).catch(() => null))
       if (note?.gone) await this.removeAll(name).catch(() => {})
       // It became one only after its sound was found in the note file.
-      else if (note?.kind === 'transcribe') await this.removeSound(name).catch(() => {})
+      else if (note?.kind === 'transcribe') {
+        await this.removeSound(name).catch(() => {})
+        await this.forgetDecoded(name).catch(() => {})
+      }
     }
   }
 
@@ -252,7 +256,6 @@ export class WorkFolders implements Folders {
     for (const file of ['audio', 'session.json', 'recorder.lock', 'notes.json']) {
       await rm(this.file(name, file), REMOVE)
     }
-    await this.forgetDecoded(name)
   }
 
   /** `note.json` says what is happening and goes last, so half a folder never comes back as a recording. */

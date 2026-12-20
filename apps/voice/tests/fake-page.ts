@@ -15,6 +15,56 @@ import type {
 
 type Say = (...args: never[]) => void
 
+/** What jsdom does not have of a browser: marks over text, and sound. */
+export class FakeHighlight {
+  readonly ranges: Range[]
+  constructor(...ranges: Range[]) {
+    this.ranges = ranges
+  }
+}
+export const marked = new Map<string, FakeHighlight>()
+export const markedText = (name: string): string[] =>
+  (marked.get(name)?.ranges ?? []).map((range) => range.toString())
+
+/** Plays without a sound: a test says how far it got. */
+export class FakeAudio extends EventTarget {
+  static last: FakeAudio
+  src = ''
+  preload = ''
+  currentTime = 0
+  playbackRate = 1
+  defaultPlaybackRate = 1
+  paused = true
+  constructor() {
+    super()
+    FakeAudio.last = this
+  }
+  load() {
+    if (this.src) queueMicrotask(() => this.dispatchEvent(new Event('loadedmetadata')))
+  }
+  play() {
+    this.paused = false
+    return Promise.resolve()
+  }
+  pause() {
+    this.paused = true
+  }
+  removeAttribute() {
+    this.src = ''
+  }
+}
+
+export function fakeBrowser(): void {
+  marked.clear()
+  Object.assign(globalThis, {
+    CSS: { escape: (text: string) => text, highlights: marked },
+    Highlight: FakeHighlight,
+    Audio: FakeAudio,
+  })
+  window.matchMedia = (() => ({ matches: false })) as never
+  Element.prototype.scrollIntoView = () => {}
+}
+
 export class FakePage {
   screen: VoiceScreen = { screen: 'start', nothingRecorded: false }
   private readonly handlers = new Map<string, Set<Say>>()
@@ -39,7 +89,7 @@ export class FakePage {
     openMicrophoneSettings: vi.fn(),
     freeSpace: vi.fn(() => Promise.resolve(182e9)),
     record: vi.fn<VoiceApi['record']>(() => Promise.resolve({ ok: true, already: false })),
-    recordMore: vi.fn(),
+    recordMore: vi.fn<VoiceApi['recordMore']>(() => Promise.resolve({ ok: true, already: false })),
     openSound: vi.fn<VoiceApi['openSound']>(() => Promise.resolve({ ok: true, damaged: false })),
     cancelOpenSound: vi.fn(),
     onOpeningSound: this.on('opening-sound'),
@@ -66,7 +116,7 @@ export class FakePage {
     setDirty: vi.fn(),
     onFileRenamed: this.on('renamed'),
     onMenuCommand: this.on('menu'),
-    deleteSound: vi.fn(),
+    deleteSound: vi.fn<VoiceApi['deleteSound']>(() => Promise.resolve({ ok: true })),
     goOnHearing: vi.fn(() => Promise.resolve()),
     stopHearing: vi.fn(() => Promise.resolve()),
     hearAgain: vi.fn(() => Promise.resolve()),

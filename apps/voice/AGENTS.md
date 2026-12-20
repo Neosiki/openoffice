@@ -2,21 +2,21 @@
 
 ## 맡은 범위
 
-녹음 노트(`.voicenote`)의 PC 편집기다. 시작, 녹음, 글로 옮기는 화면이 있고, 글 고치기와 듣기는 아직 없다.
+녹음 노트(`.voicenote`)의 PC 편집기다. 문서로 만들기와 AI, 소리 파일 열기는 아직 없다.
 
 - `src/main/voice-main.ts`: 탭, IPC, 껍데기 앱이 부르는 함수. Electron을 아는 얇은 층이다.
 - `src/main/recording-desk.ts`: 앱 전체에 하나인 녹음. 시작, 앱이 새로 떴을 때 다시 붙기, 마치기, 표시와 메모.
 - 열린 노트 하나를 맡는 규칙(`NoteDoc`, 맞추기, 옮기기의 쉼과 이어 하기, 저장하지 않은 녹음)은 휴대폰과 함께 쓰는 `packages/voice-note/src/doc`에 있다. `src/main/on-disk.ts`가 이 PC의 작업 폴더·노트 파일·소리 도구·엔진을 그 인터페이스에 맞추고, `note-doc.ts`와 `unsaved.ts`는 그것을 끼운 얇은 층이다. 규칙을 보는 시험은 이 모듈에 있다.
 - `src/main/work-folders.ts`: 작업 폴더의 앱 쪽 파일. 파일 이름과 `note.json`의 꼴은 맨 위 설명이 기준이다.
 - `src/main/note-file.ts`(읽기, 바꿔치기, 되읽어 맞대기), `sound-server.ts`(화면에 소리를 범위로), `questions.ts`, `notices.ts`, `recording-tray.ts`, `voice-session.ts`.
-- `src/renderer/App.tsx`: 뒷단이 말한 화면 하나를 그린다. `start/`(마이크와 소리 세기), `record/`(녹음, 끊긴 뒤의 두 질문, 메모), `progress/`(글로 옮기는 줄, 모델 받기), `dialogs/`, `note/`(`open-note.ts`가 열린 노트 하나의 되돌리기, 저장, 고치던 글의 사본을 맡는다).
+- `src/main/sound-files.ts`: 오디오 파일 열기. 압축된 소리는 바이트 그대로, 나머지(wav, flac, ALAC, 영상이 든 파일, 400MB가 넘는 것)는 Opus로 압축해 작업 폴더에 넣고, 엔진이 읽을 16kHz 소리(`sound16k.tmp`)를 함께 만든다. AAC만 `aac-decoder.ts`가 보이지 않는 창의 Chromium으로 풀고(`src/decoder/`), 나머지는 `ieum-voice-tool`이 푼다.
+- `src/renderer/App.tsx`: 뒷단이 말한 화면 하나를 그린다. `start/`(마이크와 소리 세기), `record/`(녹음, 끊긴 뒤의 두 질문, 메모), `progress/`(글로 옮기는 줄, 모델 받기), `dialogs/`, `note/`(`open-note.ts`가 열린 노트 하나의 되돌리기, 저장, 고치던 글의 사본을 맡는다), `editor/`(문단 하나의 글 치기), `player/`(여러 소리 조각을 하나로 재생, 듣는 낱말 표시), `speakers/`(이름, 합치기, 목소리 듣기), `find/`(공용 찾기 창에 잇기).
 - `src/shared/ipc.ts`: 화면과의 약속. 화면이 무엇을 언제 불러야 하는지 여기 적혀 있다.
 
 ## 맡지 않는 것 (경계)
 
 - 마이크와 소리 쓰기는 `packages/voice-recorder`, 글로 옮기기는 `packages/speech`, 노트의 꼴과 고치기는 `packages/voice-note`가 한다.
 - 탭 줄, 창, Windows의 시계 옆 아이콘, 업데이트는 껍데기 앱의 것이다. `setVoiceShell`로 부르는 자리를 받고, `requestVoiceWindowClose`·`holdUpdateForRecording`·`recordingTrayEntry`를 내준다. 닫기가 취소되면 껍데기 앱이 `voiceCloseCancelled`를 부른다.
-- AAC 소리 파일은 아직 글로 옮기지 못한다. `soundForEngine`이 들어갈 자리다.
 
 ## 항상 지켜야 하는 것
 
@@ -39,8 +39,19 @@
 - 시작 화면의 마이크는 그 화면이 보일 때만 연다(`use-meter.ts`). 숨은 탭에서는 닫는다.
 - 녹음하지 않을 때 녹음하는 것처럼 보이면 안 된다. 화면의 상태는 `stateText` 하나로 정하고, 끊김과 멈춤을 모두 나눠 적는다.
 - 되돌릴 수 없는 일(버리기, 이어진 부분 버리기)은 두 번 묻고, 창을 닫거나 Esc를 누르면 늘 남기는 쪽이다. 창이 열릴 때 글자판은 안전한 단추에 있다(`first`).
+- 칸에 치는 글(이름, 메모)은 치는 대로 노트에 넣는다(`components/use-typed.ts`). 저장과 종료는 칸에서 초점을 빼지 않으므로, 칸을 떠날 때 넣으면 빠진다.
+- "다시 글로 옮기기"로 모은 글은 사람이 [멈추기]를 누른 때만 버린다(`OpenNote.stopHearing`). 엔진은 저장할 때도 잠깐 쉰다.
+- 녹음기의 답을 끝없이 기다리지 않는다. 마치기는 20초 뒤 `NoAnswer`로 끝나고, 소리는 남아 있다고 말한다.
 - 저장하는 동안 사람이 더 고쳤거나 되돌렸으면 저장된 것으로 보지 않는다(`OpenNote.apart`).
+- 문단의 글은 React가 그리지 않는다(`TurnText.tsx`). 브라우저가 치는 대로 두고, 노트의 글이 다를 때만 고쳐 쓴다. 입력기가 글자를 만드는 동안에는 손대지 않으며, 그동안의 일은 `afterComposing`으로 미룬다.
+- Enter는 키가 아니라 `beforeinput`으로 받는다. 한글 입력기는 글자를 끝내는 데에도 Enter를 쓴다.
+- 나누거나 붙인 뒤의 커서는 그 자리에서 바로 옮긴다(`flushSync`). `requestAnimationFrame`에 맡기면 숨거나 바쁜 창에서 늦어져, 그사이 친 글자가 옛 문단에 들어간다.
+- 재생하면서 바뀌는 것(시각, 막대, 듣는 낱말)은 React를 거치지 않고 제자리에서 바꾼다. 치거나 굴린 지 5초 안에는 화면을 옮기지 않는다.
+- 화자를 합치는 것은 사람만 한다. 앱이 스스로 합치지 않는다.
 - 탭의 세션은 마이크·카메라와 바깥 주소를 모두 거절한다.
+- 소리 파일을 여는 동안 작업 폴더의 `note.json`은 지우는 중(`gone`)이라고 적는다. 다 된 뒤에 제대로 적는다. 그래서 열다가 꺼진 것은 다음 시작 때 치워지고 저장하지 않은 녹음으로 보이지 않는다.
+- `sound16k.tmp`는 들을 것이 하나도 남지 않으면 지운다(`soundIsHeard`). 같은 사람인지 확인하는 일까지 끝난 뒤다. 없으면 다시 만든다.
+- AAC를 푸는 화면은 창에 붙어 있어야 한다. 창이 없으면 Chromium이 0.5초 뒤 멈춰 세우고, 짧은 파일에서는 드러나지 않는다.
 - 소리, 글, 사람의 파일 경로를 로그와 오류에 넣지 않는다. 화면에 가는 오류는 `namingNoFile`을 거친다.
 
 ## 이 모듈의 방식
@@ -49,10 +60,14 @@
 - 이어 녹음의 `base.sessionId`는 늘 맨 처음 폴더를 가리킨다. 이어 녹음 위에 또 이어도 같다.
 - 사용자 프로토콜의 206은 물어본 끝까지 준다. 줄이면 Chromium이 파일이 거기서 끝난 것으로 안다.
 - 소리 주소는 저장해도 바뀌지 않는다. 조각을 줄 때마다 지금 자리를 다시 묻는다.
+- 재생 키는 F7(5초 뒤로), F8(재생), F9(5초 앞으로)이고 Ctrl+Space도 재생이다. Ctrl+Space는 중국어·일본어 입력기와 Mac이 먼저 가져갈 수 있고, Ctrl+Shift+방향키는 낱말 고르기라 쓰지 않는다.
+- 인쇄는 없다. Ctrl+P는 문서로 만들어 인쇄하라고 알린다.
 - 문구는 한국어와 영어만 있고 나머지 언어는 영어로 나온다.
 
 ## 테스트
 
 `npm run test -w @genoffice/voice && npm run typecheck -w @genoffice/voice`
+
+소리 파일 열기를 고치면 `node apps/voice/scripts/check-sounds.mjs`로 실제 Electron에서 풀어 본다(창도 소리도 없다). 긴 파일을 주면 걸린 시간과 메모리도 나온다. `tests/sound-files.test.ts`는 `packages/voice-recorder`의 `native:build`가 만든 도구가 있을 때만 돈다.
 
 `tests/real-recorder.test.ts`는 실제 녹음기를 띄워 앱을 죽였다 살린다. `IEUM_VOICE_RECORDER`에 `packages/voice-recorder`의 시험이 만든 `target/debug`의 녹음기를 적어야 돌고, 적지 않으면 건너뛴다. 소리 파일을 듣는 시험용이 아니면 띄우지 않고 실패한다.

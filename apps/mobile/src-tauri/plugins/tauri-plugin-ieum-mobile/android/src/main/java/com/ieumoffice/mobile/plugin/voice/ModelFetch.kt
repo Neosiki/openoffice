@@ -18,8 +18,7 @@ import kotlin.concurrent.thread
  */
 internal class ModelFetch(
     private val context: Context,
-    /** Not over a connection that is paid by the amount. */
-    private val wifiOnly: Boolean,
+    wifiOnly: Boolean,
     /** Something in [bytes], [have] or [waiting] is new. */
     private val changed: () -> Unit,
     /** Null: everything is there. Otherwise `stopped`, `no-wifi`, `no-network`, `disk` or `damaged`. */
@@ -34,15 +33,24 @@ internal class ModelFetch(
     @Volatile var waiting: String? = null
         private set
 
+    /** Not over a connection that is paid by the amount. */
+    @Volatile private var wifiOnly = wifiOnly
+
+    /** What may be used is another thing than a moment ago. */
+    @Volatile private var turned = false
     @Volatile private var stopped = false
+    @Volatile private var connection: HttpURLConnection? = null
     private val network = context.getSystemService(ConnectivityManager::class.java)
-    private var lastCame = SystemClock.elapsedRealtime()
+    @Volatile private var lastCame = SystemClock.elapsedRealtime()
 
     private class Ended(val why: String) : Exception()
 
     fun start() {
-        thread(name = "voice-models") {
+        val before = newest
+        newest = thread(name = "voice-models") {
             val why = try {
+                // Two must never write into one file. It was told to stop.
+                before?.join()
                 all()
                 null
             } catch (e: Ended) {
@@ -52,8 +60,19 @@ internal class ModelFetch(
         }
     }
 
+    /** The person has answered anew. Holds at once, also in the middle of a file. */
+    fun use(wifiOnly: Boolean) {
+        lastCame = SystemClock.elapsedRealtime()
+        if (this.wifiOnly == wifiOnly) return
+        this.wifiOnly = wifiOnly
+        turned = true
+        if (wifiOnly && missing() != null) connection?.disconnect()
+    }
+
+    /** [ended] may still come, some seconds later. */
     fun stop() {
         stopped = true
+        connection?.disconnect()
     }
 
     private fun all() {
@@ -81,9 +100,13 @@ internal class ModelFetch(
         val from = have - at
         val connection = URL(model.getString("url")).openConnection() as HttpURLConnection
         try {
+            this.connection = connection
+            if (stopped) throw Ended("stopped")
             connection.connectTimeout = PATIENCE_MS
             connection.readTimeout = PATIENCE_MS
             connection.setRequestProperty("Accept-Encoding", "identity")
+            // The system's own name for itself tells which phone it is.
+            connection.setRequestProperty("User-Agent", "IeumOffice")
             if (at > 0) connection.setRequestProperty("Range", "bytes=$at-")
             val begun = connection.responseCode == HttpURLConnection.HTTP_PARTIAL &&
                 connection.getHeaderField("Content-Range").orEmpty().startsWith("bytes $at-")
@@ -105,8 +128,9 @@ internal class ModelFetch(
                         have = from + at
                         lastCame = SystemClock.elapsedRealtime()
                         if (stopped) throw Ended("stopped")
-                        if (at - told < TELL) continue
+                        if (at - told < TELL && !turned) continue
                         told = at
+                        turned = false
                         changed()
                         if (missing() != null) return false
                     }
@@ -114,11 +138,14 @@ internal class ModelFetch(
             }
             return at >= whole
         } catch (e: IOException) {
+            if (stopped) throw Ended("stopped")
+            if (turned) return false
             // Never more than its kind: the message can name a server or a file.
             Log.w(LOG_TAG, "fetching broke off: ${e.javaClass.simpleName}")
             pause("network")
             return false
         } finally {
+            this.connection = null
             connection.disconnect()
         }
     }
@@ -140,6 +167,7 @@ internal class ModelFetch(
 
     private fun waitForNetwork() {
         while (true) {
+            turned = false
             val what = missing() ?: break
             pause(what)
         }
@@ -158,6 +186,7 @@ internal class ModelFetch(
         if (SystemClock.elapsedRealtime() - lastCame > GIVE_UP_MS) throw Ended("no-$what")
         for (i in 0 until PAUSE_MS / STEP_MS) {
             if (stopped) throw Ended("stopped")
+            if (turned) return
             Thread.sleep(STEP_MS)
         }
     }
@@ -175,5 +204,8 @@ internal class ModelFetch(
         /** Space that stays free beside the models. */
         const val ROOM = 200_000_000L
         const val TRIES = 2
+
+        /** The thread of the last one, which may outlive the service that began it. */
+        @Volatile private var newest: Thread? = null
     }
 }

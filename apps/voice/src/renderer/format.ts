@@ -25,6 +25,14 @@ export function lengthText(ms: number, t: TFunc): string {
   return t('hoursMinutes', { hours: Math.floor(minutes / 60), minutes: minutes % 60 })
 }
 
+/** `22분 47초`: to the second, for somebody who wants to know that all of it is there. */
+export function exactLength(ms: number, t: TFunc): string {
+  const all = Math.floor(ms / 1_000)
+  const [hours, minutes, seconds] = [Math.floor(all / 3_600), Math.floor(all / 60) % 60, all % 60]
+  if (hours > 0) return t('allUnits', { hours, minutes, seconds })
+  return minutes > 0 ? t('minutesSeconds', { minutes, seconds }) : t('seconds', { seconds })
+}
+
 export function languageName(code: string, lang: Lang): string {
   const locale = htmlLang(lang)
   return new Intl.DisplayNames([locale], { type: 'language' }).of(code) ?? code

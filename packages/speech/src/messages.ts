@@ -14,8 +14,14 @@ export interface Sound {
   raw?: 's16' | 'f32'
 }
 
+/** A part of the sound, in its own time. */
+export interface Span {
+  startMs: number
+  endMs: number
+}
+
 export interface Task {
-  step: 'voices' | 'words'
+  step: 'voices' | 'words' | 'alike'
   kit: string
   model: string
   threads: number
@@ -26,12 +32,27 @@ export interface Task {
   gaps: number[]
   /** Null: the engine finds out. */
   language: string | null
+  /** For the step `alike`: pairs of voices, and the clips of each voice, put together from parts. */
+  alike?: { pairs: [number, number][]; clips: Record<number, Span[][]>; pauseMs: number }
+}
+
+/**
+ * Two voices that were heard side by side: how many milliseconds went to each
+ * voice of that short sound, `[its number, ms]`.
+ */
+export interface Comparison {
+  kind: 'compared'
+  /** The place in `alike.pairs`. */
+  pair: number
+  a: [number, number][]
+  b: [number, number][]
 }
 
 export type Message =
   | { kind: 'progress'; atMs: number }
   | { kind: 'voices'; stretches: Stretch[] }
   | HeardText
+  | Comparison
   | { kind: 'end' }
   /** `why` is a short name, never a path or words of the sound. */
   | { kind: 'error'; code: 'model' | 'sound' | 'engine'; why: string }

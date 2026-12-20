@@ -71,18 +71,22 @@ internal class HearNotices(private val context: Context, language: String?) {
 
     fun show(notification: Notification) = post(ID, notification)
 
-    /** It ended and no screen saw it. A person who stopped it knows. */
-    fun ended(why: String) {
+    /** It ended and no screen saw it. A person who stopped it knows. Not [ofNote]: only the models came. */
+    fun ended(why: String, ofNote: Boolean) {
         val text = when (why) {
-            "done" -> R.string.ieum_voice_heard_text
+            "done" -> if (ofNote) R.string.ieum_voice_heard_text else R.string.ieum_voice_fetched_text
             "stopped" -> return
             "hot" -> R.string.ieum_voice_hearing_hot
             "memory" -> R.string.ieum_voice_hearing_memory
             "disk" -> R.string.ieum_voice_hearing_disk
             "no-wifi", "no-network" -> R.string.ieum_voice_fetching_ended
-            else -> R.string.ieum_voice_hearing_ended_text
+            else -> if (ofNote) R.string.ieum_voice_hearing_ended_text else R.string.ieum_voice_fetching_ended
         }
-        val title = if (why == "done") R.string.ieum_voice_heard else R.string.ieum_voice_hearing_ended
+        val title = when {
+            why == "done" -> if (ofNote) R.string.ieum_voice_heard else R.string.ieum_voice_fetched
+            ofNote -> R.string.ieum_voice_hearing_ended
+            else -> R.string.ieum_voice_fetching_stopped
+        }
         val notification = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ieum_ic_voice)
             .setContentTitle(texts.getString(title))
@@ -95,6 +99,8 @@ internal class HearNotices(private val context: Context, language: String?) {
     }
 
     fun clear() = manager?.cancel(ENDED)
+
+    fun over() = manager?.cancel(ID)
 
     private fun post(id: Int, notification: Notification) {
         try {

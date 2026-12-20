@@ -136,6 +136,12 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   private stopped = false
   /** It is being written down again, from the beginning. */
   private again = false
+  /** The page is there, and the note was not closed since. */
+  private shown = false
+  /** The result (`run`) whose voices are compared in this opening of the note. */
+  private comparedHere: string | null = null
+  /** The same, when that ended without an answer. */
+  private comparedInVain: string | null = null
   /** A recording just ended and the person has not said yet what becomes of it. */
   private undecided = false
   private last: Promise<unknown> = Promise.resolve()
@@ -145,7 +151,12 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     this.hearing = new Hearing(host.hearer, {
       next: (signal) => this.nextToHear(signal),
       take: (file, record) => this.take(file, record),
-      complete: () => void this.turn(() => this.keepText()).catch(() => {}),
+      complete: () => void this.turn(() => this.finished()).catch(() => {}),
+      onlyCompares: () => this.toCompare,
+      compared: () => {
+        this.comparedInVain = this.heard?.run ?? null
+        void this.turn(() => this.letSoundGo()).catch(() => {})
+      },
       show: (state) => this.emit('hearing', state),
     })
   }
@@ -263,7 +274,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     const { saved, edited } = compose(base, layers)
     const drafts = layers.flatMap(({ draft }) => (draft && !draft.own ? [draft] : []))
     const stopped = work?.note.stopped ?? saved.transcript.state === 'stopped'
-    const heard = last(layers)?.heard ?? null
+    const heard = last(layers)?.heard ?? voicesOf(work, saved)
     // One that lags behind the note, or begins after it, cannot be gone on with.
     const { nextMs } = saved.transcript
     const goesOn = heard && heard.fromMs <= nextMs && heard.nextMs >= nextMs
@@ -458,9 +469,65 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
 
   /** Goes on with writing down whatever is left, unless a person stopped it. */
   goOn(): void {
+    this.shown = true
     if (this.undecided || this.readOnly) return
     if (this.again ? !this.redoIsComplete : this.needsText()) this.hearing.start()
     else if (this.stopped) this.hearing.show({ kind: 'stopped' })
+    else this.compare()
+  }
+
+  /** A run came to its end: first the text goes into the file, then comes what nobody waits for. */
+  private async finished(): Promise<void> {
+    const folder = this.work?.name
+    await this.keepText()
+    this.compare()
+    await this.letSoundGo(folder)
+  }
+
+  private async letSoundGo(folder = this.work?.name): Promise<void> {
+    if (folder === undefined || this.toCompare || this.needsText()) return
+    if (this.again && !this.redoIsComplete) return
+    await this.host.soundIsHeard?.(folder)
+  }
+
+  private compare(): void {
+    if (this.toCompare) this.hearing.start()
+  }
+
+  private get toCompare(): boolean {
+    if (!this.shown || this.undecided || this.readOnly || this.again) return false
+    return this.notCompared && this.heard?.run !== this.comparedInVain
+  }
+
+  /**
+   * Nobody knows yet whether two voices of this text are one person. While that
+   * is so, `heard.json` stays beside a note that is saved: it has the voices.
+   */
+  private get notCompared(): boolean {
+    const { heard } = this
+    const { manifest, transcript } = this.now
+    if (!heard?.stretches || heard.alike || this.host.hearer.cannotCompare) return false
+    if (this.gaveUp(heard.run)) return false
+    if (manifest.audio.length === 0 || transcript.state !== 'done') return false
+    const { speakers, turns, alikeRuns } = transcript
+    const voices = new Set(heard.stretches.map(({ voice }) => voice))
+    if (voices.size < 2 || speakers.length < 2 || alikeRuns?.includes(heard.run)) return false
+    // "Transcribe again" may have put another text in the place of this one.
+    return turns.some(({ id }) => id.startsWith(`${heard.run}-`))
+  }
+
+  /** It was tried often enough, unless this is the last time and not over yet. */
+  private gaveUp(run: string): boolean {
+    if ((this.work?.note.comparedIn ?? 0) < MOST_OPENINGS) return false
+    return !this.shown || run !== this.comparedHere || run === this.comparedInVain
+  }
+
+  /** Counted when it begins: also what ends the whole app must not go on forever. */
+  private async countOpening(work: WorkFolder, run: string): Promise<void> {
+    if (run === this.comparedHere) return
+    this.comparedHere = run
+    work.note = { ...work.note, comparedIn: (work.note.comparedIn ?? 0) + 1 }
+    await this.host.folders.writeNote(work.name, work.note)
   }
 
   /** Nothing is written down until the person has said what becomes of a new recording. */
@@ -485,11 +552,13 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
 
   private async nextToHear(signal: AbortSignal): Promise<HearingOrder | null> {
     const { again } = this
-    if (again ? this.redoIsComplete : !this.needsText()) return null
+    const compares = this.toCompare
+    if (!compares && (again ? this.redoIsComplete : !this.needsText())) return null
     const { folders } = this.host
     const file: HeardFile = again ? 'redo.json' : 'heard.json'
     const heard = again ? this.redo : this.heard
     const work = await this.workFolder()
+    if (compares && heard) await this.countOpening(work, heard.run)
     // What lies there belongs to an older state of the note, or was torn at its first line.
     if (heard === null) await folders.removeHeard(work.name, file)
     const sounds: SoundToHear[] = []
@@ -512,7 +581,14 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       language: again ? work.note.language : manifest.language,
       fromMs: heard?.nextMs ?? (again ? 0 : transcript.nextMs),
       known: heard === null ? 'nothing' : heard.stretches === null ? 'start' : 'voices',
+      ...this.comparing(heard, compares),
     }
+  }
+
+  private comparing(heard: Heard | null, only: boolean): Pick<HearingOrder, 'alike' | 'stretches'> {
+    if (this.host.hearer.cannotCompare || heard?.alike || !(only || this.again)) return {}
+    const { stretches } = heard ?? {}
+    return { alike: only ? 'only' : 'first', ...(stretches && { stretches }) }
   }
 
   /** On the disk first, then on the screen: what is seen is also there after a crash. */
@@ -538,10 +614,12 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   stopHearing(): Promise<void> {
     return this.turn(async () => {
       await this.hearing.pause()
-      if (this.again) {
-        // The old text is whole; half of a new one is nothing to go on with.
-        await this.forgetRedo()
-        if (!this.needsText()) return this.hearing.show({ kind: 'idle' })
+      const { again } = this
+      // The old text is whole; half of a new one is nothing to go on with.
+      if (again) await this.forgetRedo()
+      if (this.now.transcript.state === 'done' || (again && !this.needsText())) {
+        this.hearing.show({ kind: 'idle' })
+        return this.finished()
       }
       await this.setStopped(true)
       this.hearing.show({ kind: 'stopped' })
@@ -712,9 +790,15 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       }
       const all = await this.host.folders.list()
       if (all.some(({ note }) => this.isAdded(note))) throw new DocError('not-possible')
-      const conflict = await this.lookAtFile()
-      if (conflict) throw new DocError(conflict)
-      await this.write(removeSound(this.saved), this.ownFile())
+      const goOn = await this.hearing.pause()
+      try {
+        const conflict = await this.lookAtFile()
+        if (conflict) throw new DocError(conflict)
+        await this.write(removeSound(this.saved), this.ownFile())
+      } catch (error) {
+        goOn()
+        throw error
+      }
       if (this.opened?.archive.entries.some(({ name }) => name.startsWith('audio/'))) {
         throw new DocError('not-written')
       }
@@ -818,6 +902,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
    * text that was heard goes into the file.
    */
   close({ keepDrafts = false } = {}): Promise<void> {
+    this.shown = false
     return this.turn(async () => {
       await this.hearing.pause()
       if (keepDrafts) return
@@ -837,7 +922,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     // Its times are guesses. Written down they would pass for right.
     if (this.notMeasured) return
     const next = withStopped(this.saved, this.stopped)
-    if (next === this.opened?.note) return
+    if (next === this.opened?.note) return this.forgetText()
     const goOn = await this.hearing.pause()
     try {
       // Somebody else's version is not written over; the folder still has the text.
@@ -847,6 +932,26 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     } finally {
       goOn()
     }
+  }
+
+  /** The file has all that was heard, so it is not kept beside it, but for the voices while they are needed. */
+  private async forgetText(): Promise<void> {
+    const { work, heard } = this
+    if (!work || !heard || work.note.kind !== 'transcribe' || this.again) return
+    if (this.saved.transcript.state !== 'done') return
+    if (this.notCompared) return this.keepOnlyVoices(work, heard)
+    this.work = this.heard = null
+    this.texts = this.texts.filter((one) => one !== work)
+    await this.host.folders.removeText(work.name).catch(() => {})
+  }
+
+  private async keepOnlyVoices(work: WorkFolder, heard: Heard): Promise<void> {
+    const { run, fromMs, stretches } = heard
+    if (work.note.voices?.run !== run) {
+      work.note = { ...work.note, voices: { run, fromMs, stretches: stretches ?? [] } }
+      await this.host.folders.writeNote(work.name, work.note)
+    }
+    await this.host.folders.removeHeard(work.name, 'heard.json')
   }
 
   private ownFile(): Target {
@@ -878,12 +983,12 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     const all = this.folders()
     const unfinished = disk.opened.note.transcript.state !== 'done'
     if (tookRedo) await this.forgetRedo().catch(() => {})
-    const keepText = (unfinished && this.heard !== null) || this.again
     this.path = path
     this.opened = disk.opened
     this.stamp = disk.stamp
     this.saved = disk.opened.note
     this.edited = this.madeOn = null
+    const keepText = (unfinished && this.heard !== null) || this.again || this.notCompared
     this.notMeasured = false
     this.outside = new Map()
     this.root = this.ownId = null
@@ -900,6 +1005,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     }
     if (keepText && work) {
       work.note = (await folders.readNote(work.name).catch(() => null)) ?? work.note
+      if (this.notCompared) await this.forgetText().catch(() => {})
     }
   }
 
@@ -989,6 +1095,16 @@ const pathOf = ({ base, savedPath }: FolderNote): string | null =>
   base ? ('path' in base ? base.path : null) : savedPath
 
 const fromMs = ({ note }: WorkFolder): number => note.base?.appendFromMs ?? 0
+
+/** A note is opened this many times with the question which voices are one person, if no answer comes. */
+const MOST_OPENINGS = 3
+
+/** What was heard of a note whose file has the text: the voices, when they are still to be compared. */
+function voicesOf(work: WorkFolder | null, { manifest, transcript }: VoiceNote): Heard | null {
+  const voices = work?.note.voices
+  if (!voices || transcript.state !== 'done') return null
+  return { ...voices, models: manifest.models, alike: null, pieces: [], nextMs: transcript.nextMs }
+}
 
 /** What is known of a note file that a recording is added to. */
 type FileState = Pick<Extract<Base, { path: string }>, 'fileStamp' | 'contents'>

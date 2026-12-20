@@ -9,6 +9,7 @@ import type { TrackBuild } from './types'
 const here = dirname(fileURLToPath(import.meta.url))
 const ENGINE = resolve(here, '../../licenses/transcribe.cpp-0.6.0.txt')
 const MODELS = resolve(here, '../../../../vendor/speech-kit/licenses')
+const SWITCH = resolve(here, '../../voice-release.json')
 
 /** Where the app finds the texts, next to its page. */
 export const VOICE_NOTICES = 'licenses/voice-notes.txt'
@@ -21,6 +22,12 @@ export function voiceNotices(): string {
       return `${'='.repeat(72)}\n${name}\n${'='.repeat(72)}\n\n${readFileSync(file, 'utf8').trim()}\n`
     })
     .join('\n')
+}
+
+/** Release builds have voice notes once the switch says so, and debug builds always (`build.rs`). */
+export function hasVoiceNotes(env: NodeJS.ProcessEnv = process.env): boolean {
+  const { released } = JSON.parse(readFileSync(SWITCH, 'utf8')) as { released: boolean }
+  return released || env.TAURI_ENV_DEBUG === 'true'
 }
 
 function voiceNoticesPlugin(): Plugin {
@@ -38,4 +45,4 @@ function voiceNoticesPlugin(): Plugin {
   }
 }
 
-export const voiceBuild: TrackBuild = { plugins: [voiceNoticesPlugin()] }
+export const voiceBuild: TrackBuild = { plugins: hasVoiceNotes() ? [voiceNoticesPlugin()] : [] }

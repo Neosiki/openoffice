@@ -7,6 +7,7 @@ import type { Finished, RecorderHost, RecordingStatus } from '@genoffice/voice-r
 export class FakeRecording extends EventEmitter {
   static running: FakeRecording | null = null
   left = false
+  systemEnds = false
   status: RecordingStatus = {
     state: 'recording',
     saving: false,
@@ -56,6 +57,10 @@ export class FakeRecording extends EventEmitter {
     return this.finish()
   }
   keepRecording(): Promise<void> {
+    return Promise.resolve()
+  }
+  systemIsEnding(): Promise<void> {
+    this.systemEnds = true
     return Promise.resolve()
   }
   leave(): Promise<void> {

@@ -75,6 +75,16 @@ export interface Transcript {
   speakers: readonly Speaker[]
   turns: readonly Turn[]
   lanes: readonly Lane[]
+  /**
+   * Speakers who sound like one person, as groups of ids, whoever spoke most
+   * first. Only a suggestion: a group goes when the person answers. Missing when
+   * there is none. Read it through `alikeGroups`.
+   */
+  alike?: readonly (readonly string[])[]
+  /** Pairs of speakers a person said are two people. They are not asked about again. */
+  notAlike?: readonly (readonly [string, string])[]
+  /** The results (`run`) whose suggestion was taken in, so that none is made twice. */
+  alikeRuns?: readonly string[]
 }
 
 export interface NoteItem {

@@ -314,15 +314,16 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 휴대폰 안에서만 한다. 소리도 글도 밖으로 나가지 않고, 나가는 것은 모델을 받는 요청뿐이다. 같은 공개 스위치(`voice-release.json`)를 쓴다.
 
 - **옮기는 규칙은 PC와 같아야 한다.** 플러그인의 `hear/`(Rust)는 `packages/speech/host/*.mjs`를 옮긴 것이다: 소리 고르기, 말소리 찾기, 조각 나누기, 같은 말을 되풀이한 자리 다시 듣기. 한쪽을 고치면 다른 쪽도 고친다. 다른 것은 하나, 조각이 90초가 아니라 30초다. 멈출 때 잃는 것이 적어진다. 두 쪽을 맞대 보려면 `hear/examples/hear.rs`를 쓴다. 모델의 주소와 해시는 시험이 `packages/speech/src/models.ts`와 맞댄다.
-- **된 것은 바로 파일에 남는다**: `voice/sessions/<id>/heard.json`(다시 옮기기는 `redo.json`). 형식은 `packages/voice-note/src/merge/heard.ts`가 정한다. 파일이 있으면 거기서부터 잇는다. 소리가 늘었거나 처음부터 다시 하려면 먼저 `mobile_voice_heard_drop`으로 지운다. 화면은 `mobile_voice_heard`로 늘어난 만큼만 읽는다.
+- **된 것은 바로 파일에 남는다**: `voice/sessions/<id>/heard.json`(다시 옮기기는 `redo.json`). 형식은 `packages/voice-note/src/merge/heard.ts`가 정한다. 파일이 있으면 거기서부터 잇는다. 소리가 늘었거나 처음부터 다시 하려면 먼저 멈추고, 끝났다는 소식을 받은 뒤 `mobile_voice_heard_drop`으로 지운다. 엔진이 그 노트를 쥐고 있는 동안(`hearing.lock`)은 `in-use`로 거절한다. 지워진 파일에 계속 쓰고 끝났다고 하기 때문이다. 화면은 `mobile_voice_heard`로 늘어난 만큼만 읽는다.
 - 줄은 앱 전체에 하나다. 큰 모델은 한 번에 하나만 메모리에 올린다.
 - **Android는 `:hearing` 프로세스의 `VoiceHearService`가 한다.** 엔진은 안에서 잘못되면 오류를 주지 않고 프로세스를 끝낸다(`GGML_ABORT`). 그래서 앱과도 녹음기와도 다른 프로세스다. 죽으면 저절로 다시 시작하지 않고 `died`로 알린다. 서비스 종류는 `dataSync`이고 Android 15부터 하루 6시간이다. 다 쓰면 `time`으로 멈추고 된 데까지 남는다.
-- **iPhone은 앱 안에서 한다**(`ios/Voice/…/HearService.swift`). 뒤에 있는 동안은 쉬고 돌아오면 잇는다. 옮기는 동안에는 화면이 저절로 꺼지지 않게 한다. 꺼지면 앱이 뒤로 가서 멈추기 때문이다.
-- **녹음 중에는 쉰다.** 하던 조각은 버리고 나중에 다시 듣는다. iPhone은 모델의 메모리까지 돌려준다(녹음과 같은 프로세스라서 메모리가 모자라면 녹음이 끝난다).
+- **iPhone은 앱 안에서 한다**(`ios/Voice/…/HearService.swift`). 뒤에 있는 동안은 쉬고 돌아오면 잇는다. 정말 옮기거나 받는 동안에만 화면이 저절로 꺼지지 않게 한다. 꺼지면 앱이 뒤로 가서 멈추기 때문이다. 녹음 때문에 쉬거나 네트워크를 기다리는 동안에는 켜 두지 않는다. 화면을 켜 두는 일은 모두 `ScreenOn`을 거친다(읽는 동안 켜 두기와 서로 끄지 않게).
+- **iPhone은 앱이 왜 죽었는지 알려 주지 않는다.** 엔진이 일하는 동안 `voice/hearing-now.json`에 노트 이름을 적어 두고, 시작할 때 그것이 남아 있으면 `died`로 알린다. `died`인 노트는 저절로 잇지 않는다. 이으면 열 때마다 앱이 꺼질 수 있다.
+- **녹음 중에는 쉰다.** 하던 조각은 버리고 나중에 다시 듣는다. iPhone은 모델의 메모리까지 돌려준다(녹음과 같은 프로세스라서 메모리가 모자라면 녹음이 끝난다). 마이크를 열기 전에 엔진이 손을 뗐는지(`working`) 먼저 보되 1초를 넘기면 그냥 연다.
 - 뜨겁거나 메모리가 모자라면 멈춘다(`hot`, `memory`). Android는 알려 주는 것이 없어 2초마다 본다.
 - **못 하는 기기**(`available: false`): 32비트, dotprod·fp16 명령이 없는 처리기(이 명령으로 지었으므로 부르면 앱이 죽는다. `can_hear`가 먼저 본다), 메모리 3.5GB 미만(4GB 휴대폰은 그보다 작게 나온다), iOS 15.
 - 엔진의 빌드 설정은 플러그인 `build.rs`가 준다(`TRANSCRIBE_CMAKE_ARGS`). 빠지면 오류 없이 거의 두 배 느려지므로 `mobile-build.yml`이 빌드 기록에서 확인한다. CMake가 있어야 한다. 한국어 Windows에서 PC용으로 시험할 때는 `CFLAGS=-utf-8 CXXFLAGS=-utf-8`이 있어야 한다.
-- 모델을 받는 일은 플랫폼 쪽이 하고(`ModelFetch`), 어떤 파일이 어디로 가는지와 해시 검사는 Rust가 한다(`hear/src/models.rs`). 받다 만 것은 `.part`로 남아 이어진다. "Wi‑Fi에서만"은 요금이 매겨지지 않는 연결만 쓴다는 뜻이다.
+- 모델을 받는 일은 플랫폼 쪽이 하고(`ModelFetch`), 어떤 파일이 어디로 가는지와 해시 검사는 Rust가 한다(`hear/src/models.rs`). 받다 만 것은 `.part`로 남아 이어진다. "Wi‑Fi에서만"은 요금이 매겨지지 않는 연결만 쓴다는 뜻이다. 받는 중에 다시 부탁하면 새 값을 바로 따른다(`use`). 파일 하나에 둘이 쓰지 않게, 멈춘 뒤의 새 받기는 앞의 것이 손을 뗀 다음 시작한다. 받는 요청에는 앱 이름만 넣는다. 시스템 기본값은 휴대폰 모델을 알린다.
 - 화면은 `mobile_voice_hear*`, `mobile_voice_heard*`, `mobile_voice_models_remove`(`src-tauri/src/commands/voice_hear.rs`)로 묻고, 바뀜은 창 이벤트 `ieum:voice-hearing`으로 안다. 이벤트에는 내용이 없다. 무엇이 어떻게 끝났는지는 `state`의 `ended`가 한 번만 준다. 앱이 없을 때 끝난 것도 남아 있다.
-- 라이선스 원문은 빌드가 `dist/licenses/voice-notes.txt`로 만든다(`config/tracks/voice.ts`).
+- 라이선스 원문은 빌드가 `dist/licenses/voice-notes.txt`로 만든다(`config/tracks/voice.ts`). 스위치가 꺼진 출시 빌드에는 넣지 않는다.
 - 시험: `cargo test`(플러그인의 `hear/`에서), `cargo test --test transcribe`(플러그인에서), `tests/voice-recorder-native.test.ts`.

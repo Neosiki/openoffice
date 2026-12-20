@@ -4,7 +4,7 @@
  */
 import type { ByteSource } from '../file/bytes'
 import type { OpenedNote } from '../file/read-note'
-import type { Heard, HeardRecord } from '../merge/heard'
+import type { Heard, HeardRecord, Stretch } from '../merge/heard'
 import type { AudioSegment, Manifest, NoteItem, Notes, Transcript, VoiceNote } from '../model/types'
 
 // ---- work folders ---------------------------------------------------------------
@@ -44,6 +44,13 @@ export interface FolderNote {
   audio?: readonly { file: string; durationMs: number; originalName?: string }[]
   /** The person stopped the writing down; it does not go on by itself. */
   stopped?: boolean
+  /**
+   * What is needed to find out which voices are one person, once the note file
+   * has the text. `heard.json` is gone then: no text lies beside a saved note.
+   */
+  voices?: { run: string; fromMs: number; stretches: readonly Stretch[] }
+  /** In how many openings of the note that was begun. */
+  comparedIn?: number
   /** The folder is being deleted. What a crash left of it is deleted at the next start. */
   gone?: boolean
 }
@@ -203,12 +210,24 @@ export interface HearingOrder {
   fromMs: number
   /** What an earlier run already gave: nothing, the `start` record, or the voices as well. */
   known: 'nothing' | 'start' | 'voices'
+  /**
+   * Whether to find out which voices are one person. `only` is a run of its own
+   * after a text that is complete. `first` is before the words, for a text that
+   * is not shown before all of it is there and then taken over in one step.
+   */
+  alike?: 'first' | 'only'
+  /** For `alike`: the voices an earlier run found. */
+  stretches?: readonly Stretch[]
 }
 
 /** `Code`: the names the app's engine gives its failures. */
 export type NoteHearing<Code extends string = string> =
-  /** nothing is left to write down, or it waits for what the person says */
-  | { kind: 'idle' }
+  /**
+   * Nothing is left to write down, or it waits for what the person says.
+   * `comparing`: it is being looked whether two voices are one person, which
+   * nobody has to wait for or know about.
+   */
+  | { kind: 'idle'; comparing?: true }
   /** this device cannot write down speech */
   | { kind: 'no-engine' }
   /** the models have to be fetched first: ask the person */
@@ -224,7 +243,7 @@ export interface HearingTold {
   signal: AbortSignal
   /** How many are ahead in the line. 0: it has begun. */
   onPlace(ahead: number): void
-  onProgress(progress: { step: 'voices' | 'words'; atMs: number }): void
+  onProgress(progress: { step: 'voices' | 'words' | 'alike'; atMs: number }): void
   /** Takes each record as it comes, in order; the next one waits until it has been put away. */
   onRecord(record: HeardRecord): Promise<void>
 }
@@ -233,6 +252,8 @@ export interface HearingTold {
 export interface Hearer<Code extends string = string> {
   /** Why nothing can be heard now, or null. */
   cannot(): Promise<'no-engine' | 'no-models' | null>
+  /** It does not know the orders with `alike`: they are not given then. */
+  cannotCompare?: true
   hear(order: HearingOrder, told: HearingTold): Promise<void>
   whatFailed(error: unknown): NoteHearing<Code>
 }
@@ -256,4 +277,6 @@ export interface NoteHost<Code extends string = string> {
     folder: string,
     signal: AbortSignal,
   ): Promise<SoundPlace & Pick<SoundToHear, 'raw'>>
+  /** Nothing of the note is left to hear: what was decoded for it into `folder` may go. */
+  soundIsHeard?(folder: string): Promise<void>
 }

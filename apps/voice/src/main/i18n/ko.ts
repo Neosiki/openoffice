@@ -31,6 +31,9 @@ export const ko = {
   recordingHideDetail: '계속 녹음하면 창만 숨깁니다. 시계 옆 아이콘을 누르면 창이 돌아옵니다.',
   recordingMinimizeDetail: '계속 녹음하면 창을 내려 둡니다.',
 
+  noAnswerMsg:
+    '녹음기가 답하지 않아 아직 마치지 못했습니다. 지금까지의 소리는 이 PC에 남아 있습니다. 잠시 뒤 다시 해 보세요.',
+
   settleMsg: '녹음을 저장할까요?',
   settleDetail: '[나중에]를 누르면 이 PC의 저장하지 않은 녹음 목록에 남습니다.',
   discardMsg: '이 녹음을 버릴까요?',

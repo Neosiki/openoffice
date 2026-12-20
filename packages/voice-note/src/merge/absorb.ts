@@ -8,6 +8,7 @@
  * open note, the last saved one ("do not save") and a recovered draft.
  */
 
+import { readGroups, regroup, stillOpen, withGroups } from '../model/alike'
 import { newId } from '../model/ids'
 import type { Lane, Speaker, Transcript, Turn, VoiceNote } from '../model/types'
 import { NoteHistory } from '../ops/history'
@@ -29,7 +30,7 @@ export function absorbHeard(history: NoteHistory, heard: Heard): void {
 export function withHeard(note: VoiceNote, heard: Heard, { growLast = true } = {}): VoiceNote {
   const { turns } = note.transcript
   const old = heard.fromMs > 0 ? turns.filter((turn) => turn.startMs < heard.fromMs) : []
-  return bringIn(note, heard, old, growLast)
+  return withSuggestion(bringIn(note, heard, old, growLast), heard, old)
 }
 
 /**
@@ -46,13 +47,42 @@ export function withRedo(note: VoiceNote, redo: Heard): VoiceNote {
   const { durationMs } = manifest
   if (redo.stretches === null || redo.fromMs > 0) return note
   if (durationMs === 0 || redo.nextMs < durationMs) return note
-  const empty: Transcript = { ...transcript, state: 'partial', nextMs: 0, turns: [], lanes: [] }
+  const emptied = { ...transcript, state: 'partial', nextMs: 0, turns: [], lanes: [] } as const
+  const empty = withGroups(emptied, [])
   const next = bringIn({ ...note, transcript: empty }, redo, transcript.turns, false)
   const speaking = new Set(next.transcript.turns.map((turn) => turn.speaker))
   const speakers = next.transcript.speakers.filter(
     ({ id, name }) => name !== null || speaking.has(id),
   )
-  return { ...next, transcript: { ...next.transcript, speakers } }
+  const listed = new Set(speakers.map(({ id }) => id))
+  const told = { ...next.transcript, speakers }
+  const written = { ...next, transcript: regroup(told, (id) => (listed.has(id) ? id : null)) }
+  return withSuggestion(written, redo, transcript.turns)
+}
+
+/**
+ * Adds which speakers sound like one person, once for every result: whatever
+ * the person made of it since, merging, naming or saying no, is their answer.
+ * It waits for the whole text, because only then every voice is somebody.
+ */
+function withSuggestion(note: VoiceNote, heard: Heard, old: readonly Turn[]): VoiceNote {
+  const { transcript } = note
+  const { alikeRuns = [], alike = [] } = transcript
+  if (!heard.alike?.length || heard.stretches === null) return note
+  if (transcript.state !== 'done' || alikeRuns.includes(heard.run)) return note
+  const gaps = note.notes.gaps.map((gap) => gap.atMs)
+  const people = new People(transcript, heard, new Voices(heard.stretches), old, gaps)
+  const listed = new Set(transcript.speakers.map(({ id }) => id))
+  const found = readGroups(heard.alike, (voice) => {
+    const speaker = people.find(voice as number)
+    return speaker !== null && listed.has(speaker) ? speaker : null
+  })
+  const open = stillOpen(transcript, found)
+  // What an earlier result said and nobody answered stands, unless this one speaks of the same people.
+  const now = new Set(open.flat())
+  const waiting = alike.filter((group) => !group.some((id) => now.has(id)))
+  const told = { ...transcript, alikeRuns: [...alikeRuns, heard.run] }
+  return { ...note, transcript: withGroups(told, [...open, ...waiting]) }
 }
 
 /** `old` is the text in which the people are already known, from another result than `heard`. */

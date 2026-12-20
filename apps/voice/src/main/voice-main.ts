@@ -91,7 +91,7 @@ import {
   askToSettle,
   tell,
 } from './questions'
-import { RecordingDesk, withProgram, type Ended } from './recording-desk'
+import { NoAnswer, RecordingDesk, withProgram, type Ended } from './recording-desk'
 import { canHideWindow, RecordingTray, trayEntryOf, type TrayEntry } from './recording-tray'
 import { OpenSoundError, SoundFiles } from './sound-files'
 import { SoundServer } from './sound-server'
@@ -1032,20 +1032,23 @@ async function finishAndSettle(
   const { desk } = voice()
   const session = desk.live?.session
   if (session === undefined) return true
+  let hangs = false
   settling.add(session)
   try {
     await desk.finish()
     if (view) await settleInTab(window, view, session)
     // Nobody else opens a note meanwhile: it may be this one.
     else await inTurn(await keysOf({ session }), () => settleWithoutTab(window, session))
-  } catch {
-    // The sound is in its folder and in the list of unsaved recordings.
+  } catch (error) {
+    // Else the sound is in its folder and in the list of unsaved recordings.
+    hangs = error instanceof NoAnswer
   } finally {
     settling.delete(session)
     if (view) send(view, VOICE_CHANNELS.reload)
     tellListeners()
   }
-  return true
+  if (hangs) await tell(window, tm('noAnswerMsg'))
+  return !hangs
 }
 
 async function settleInTab(
@@ -1262,11 +1265,11 @@ export async function leaveVoice(): Promise<void> {
  * The computer is shutting down or the person is signing out. The recorder hears
  * of it by itself and saves; here only what the pages have not sent is fetched.
  *
- * It is not told that the app leaves on purpose. Another program may call the
- * shutdown off when this app is gone already, and then the recording, which goes
- * on, needs the app back: without one it would end after ten minutes.
+ * This is no `leave`: another program may call the shutdown off when this app is
+ * gone already, and then the recording, which goes on, needs the app back.
  */
 export async function voiceWriteDraftsNow(withinMs = 5_000): Promise<void> {
+  void parts?.desk.systemIsEnding()
   await Promise.all([...views.values()].map((view) => fetchDraft(view, withinMs)))
 }
 

@@ -20,9 +20,10 @@ export class NoteDoc extends SharedNoteDoc<SpeechErrorCode> {
       folders,
       files: noteFiles(folders),
       tool: soundTool(folders, tool),
-      hearer: hearer(speech, tool, folders),
+      hearer: hearer(speech, tool),
       isLive: (folder) => host.isLive(folder),
       soundForEngine: (sound, folder, signal) => host.soundForEngine(sound, folder, signal),
+      soundIsHeard: (folder) => folders.forgetDecoded(folder),
     }).load(key)
   }
 }

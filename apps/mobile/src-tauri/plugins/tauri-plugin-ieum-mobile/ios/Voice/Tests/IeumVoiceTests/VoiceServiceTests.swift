@@ -501,6 +501,9 @@ final class VoiceServiceTests: XCTestCase {
     }
 
     func testTellsOnLeavingWhatTheScreenSaid() throws {
+        // The core tries again every three seconds, and its failure is to call the person here, not the
+        // call that is due anyway.
+        VoiceRecorder.callAfter = 6
         try begin("left")
         record(1)
         input.refusal = .system(561_017_449)
