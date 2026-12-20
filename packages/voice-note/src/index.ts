@@ -15,3 +15,20 @@ export { carryWords, isUnspaced, wordPlaces } from './ops/words'
 export { NoteHistory } from './ops/history'
 
 export { writeNoteToSend, type SendChoice } from './send/copy'
+
+export {
+  formatNoteTime,
+  speakerNames,
+  type ExportChoice,
+  type ExportLabels,
+} from './export/timeline'
+export { noteToMarkdown, noteToPlainText } from './export/documents'
+export { noteToSrt } from './export/subtitles'
+export {
+  checkTurnEdits,
+  noteTextForAi,
+  type AiText,
+  type AiTextRange,
+  type TurnEdit,
+  type TurnEditRefusal,
+} from './export/for-ai'
