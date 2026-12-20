@@ -32,6 +32,7 @@ const electron = vi.hoisted(() => ({
   /** The answers to come, by the text of the button, and the questions that were asked. */
   answers: [] as string[],
   questions: [] as string[],
+  details: [] as (string | undefined)[],
   /** Every question after the first one waits for it. */
   held: undefined as Promise<void> | undefined,
   /** The places to come in the save dialog; null backs out. */
@@ -84,8 +85,9 @@ vi.mock('electron', () => {
     ipcMain: { handle: on, on },
     dialog: {
       showMessageBox: async (...args: unknown[]) => {
-        const options = args.at(-1) as { message: string; buttons: string[] }
+        const options = args.at(-1) as { message: string; detail?: string; buttons: string[] }
         electron.questions.push(options.message)
+        electron.details.push(options.detail)
         if (electron.questions.length > 1) await electron.held
         if (options.buttons.length === 1) return Promise.resolve({ response: 0 })
         const answer = electron.answers.shift()
@@ -165,6 +167,17 @@ vi.mock('@genoffice/voice-recorder', async (original) => ({
   findRecording: () =>
     silent.recorder ? Promise.reject(new Error('it does not answer')) : FakeRecording.find(),
 }))
+
+/** Whether this Linux desktop says that it has a place for icons. Only a Linux is asked. */
+const desktop = vi.hoisted(() => ({ hasIcons: true }))
+vi.mock('node:child_process', async (original) => {
+  const real = await original<typeof import('node:child_process')>()
+  const execFile = (program: string, ...rest: unknown[]) =>
+    program === 'gdbus'
+      ? (rest.at(-1) as (error: null, said: string) => void)(null, `(${desktop.hasIcons},)`)
+      : (real.execFile as (...args: unknown[]) => unknown)(program, ...rest)
+  return { ...real, execFile, default: { ...real, execFile } }
+})
 
 const started = vi.fn<(program: string) => void>()
 
@@ -260,10 +273,12 @@ beforeEach(async () => {
   Object.assign(electron, {
     answers: [],
     questions: [],
+    details: [],
     held: undefined,
     places: [],
     notifications: [],
   })
+  desktop.hasIcons = true
   Object.assign(opening, { paths: [], fails: null, goOn: null, holds: false, aborted: false })
   speech.begin()
   FakeRecording.running = null
@@ -720,10 +735,31 @@ describe('closing the window or ending the app', () => {
     expect(electron.questions).toEqual([])
   })
 
-  it('hides the window, stays, or finishes first', async () => {
+  it.each([
+    { platform: 'win32', icons: true, leaves: 'hide', says: '창만 숨깁니다' },
+    { platform: 'darwin', icons: true, leaves: 'hide', says: '창만 숨깁니다' },
+    { platform: 'linux', icons: true, leaves: 'hide', says: '창만 숨깁니다' },
+    // Some Linux desktops have no place for an icon that would bring the window back.
+    { platform: 'linux', icons: false, leaves: 'minimize', says: '내려 둡니다' },
+  ] as const)(
+    'keeps recording with the window out of the way: $platform, a place for icons: $icons, $leaves',
+    async ({ platform, icons, leaves, says }) => {
+      const { recorder } = await recording()
+      desktop.hasIcons = icons
+      electron.answers = ['계속 녹음']
+      const here = Object.getOwnPropertyDescriptor(process, 'platform')!
+      Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+      const answer = await main
+        .requestVoiceWindowClose(window)
+        .finally(() => Object.defineProperty(process, 'platform', here))
+      expect(answer).toBe(leaves)
+      expect(electron.details.at(-1)).toContain(says)
+      expect(FakeRecording.running).toBe(recorder)
+    },
+  )
+
+  it('stays, or finishes first', async () => {
     const { tab, recorder } = await recording()
-    electron.answers = ['계속 녹음']
-    expect(await main.requestVoiceWindowClose(window)).toBe('hide')
     electron.answers = ['취소']
     expect(await main.requestVoiceWindowClose(window)).toBe('stay')
     expect(FakeRecording.running).toBe(recorder)
