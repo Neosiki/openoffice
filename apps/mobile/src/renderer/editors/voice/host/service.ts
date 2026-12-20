@@ -31,11 +31,12 @@ export class VoiceService {
   readonly board: HearingBoard
   readonly desk: RecordingDesk
   /** What the next voice note that is opened shows, in place of the start screen. */
-  next: { session: string } | null = null
+  next: NoteKey | null = null
   private readonly unsaved: UnsavedRecordings
   private readonly tool: SoundTool
   /** Notes that were left and are still being written. Whoever opens one waits for them. */
   private readonly closing = new Set<Promise<unknown>>()
+  private readonly hearers = new Set<PhoneHearer>()
   private readonly listeners = new Set<() => void>()
   private readonly ready: Promise<void>
 
@@ -45,7 +46,7 @@ export class VoiceService {
   ) {
     this.bridge = voiceBridge(transport)
     this.folders = new PhoneFolders(this.bridge)
-    this.files = new PhoneFiles(this.bridge)
+    this.files = new PhoneFiles(this.bridge, () => this.changed())
     this.board = new HearingBoard(this.bridge)
     this.desk = new RecordingDesk(this.bridge, this.folders)
     this.tool = phoneSoundTool(this.bridge)
@@ -59,8 +60,12 @@ export class VoiceService {
     this.desk.onEnded(() => this.changed())
     this.board.subscribe(() => {
       for (const { session, why } of this.board.state.ended) {
-        if (why === 'done' && session !== null && this.folders.behind.has(session)) {
+        if (session === null) continue
+        if (why === 'done' && this.folders.behind.has(session)) {
           this.whileClosing(this.takeIn(session), null)
+        }
+        if ((why === 'stopped' || why === 'died') && !this.isFollowed(session)) {
+          this.whileClosing(this.keepStopped(session, why, [...this.closing]), null)
         }
       }
     })
@@ -73,6 +78,22 @@ export class VoiceService {
     const { current, waiting } = this.board.state
     // On Android the engine may outlive the app, and read from a copy that nobody else knows.
     if (!current && waiting.length === 0) await this.bridge.tidy(this.files.files).catch(() => {})
+    // Nobody waits for it: a cloud may take its time. Whoever opens such a note does.
+    void this.files.finish().catch(() => {})
+  }
+
+  /** An open note sees by itself how the engine ends with it. */
+  private isFollowed(session: string): boolean {
+    return [...this.hearers].some(({ folder, leaving }) => folder === session && !leaving)
+  }
+
+  private async keepStopped(
+    session: string,
+    why: 'stopped' | 'died',
+    closing: readonly Promise<unknown>[],
+  ): Promise<void> {
+    await Promise.allSettled(closing)
+    await this.folders.keepStopped(session, why)
   }
 
   stop(): void {
@@ -118,6 +139,7 @@ export class VoiceService {
       isLive: this.isLive,
       soundForEngine: ({ place }) => Promise.resolve(place),
     })
+    this.hearers.add(hearer)
     return { doc: await doc.load(key), hearer }
   }
 
@@ -125,6 +147,7 @@ export class VoiceService {
   leave({ doc, hearer }: OpenDoc, keepDrafts: boolean): void {
     doc.removeAllListeners()
     hearer.leaving = true
+    this.hearers.delete(hearer)
     if (hearer.folder !== null) this.folders.behind.set(hearer.folder, doc.path)
     this.whileClosing(doc.close({ keepDrafts }), doc)
   }
@@ -183,7 +206,7 @@ export class VoiceService {
 
   async deleteUnsaved(session: string, alsoChanges = false): Promise<Deleted> {
     // The engine lets go first, or the folder is refused.
-    await this.bridge.stopHearing(session).catch(() => {})
+    await this.folders.stopHearing(session).catch(() => {})
     const deleted = await this.unsaved.delete(session, alsoChanges)
     this.changed()
     return deleted

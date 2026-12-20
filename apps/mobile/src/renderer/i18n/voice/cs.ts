@@ -150,6 +150,8 @@ export const cs = {
   voiceSoundMissing:
     'Původní soubor byl změněn nebo odstraněn, takže část dřívějšího zvuku se nepodařilo uložit.',
   voiceChangedElsewhere: 'Tento soubor byl změněn jinde. Vaše poznámka se uloží jako nový soubor.',
+  voiceBehind:
+    'Původní soubor se nepodařilo zapsat celý. Celá poznámka je v aplikaci. Uložte ji jinam.',
   voiceSaveNoSpace: 'K uložení poznámky není dost místa. Nahrávka tu stále je.',
   voiceSaveFailed: 'Poznámku se nepodařilo uložit. Nahrávka tu stále je.',
   voiceShareFailed: 'Poznámku se nepodařilo odeslat.',

@@ -156,6 +156,8 @@ export const nl = {
     'Het oorspronkelijke bestand is gewijzigd of verwijderd, dus een deel van het eerdere geluid kon niet worden opgeslagen.',
   voiceChangedElsewhere:
     'Dit bestand is ergens anders gewijzigd. Je notitie wordt als nieuw bestand opgeslagen.',
+  voiceBehind:
+    'Het oorspronkelijke bestand kon niet volledig worden geschreven. De hele notitie staat in de app. Sla haar op een andere plek op.',
   voiceSaveNoSpace: 'Er is niet genoeg ruimte om de notitie op te slaan. De opname is er nog.',
   voiceSaveFailed: 'De notitie kon niet worden opgeslagen. De opname is er nog.',
   voiceShareFailed: 'De notitie kon niet worden verstuurd.',

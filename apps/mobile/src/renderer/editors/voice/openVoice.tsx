@@ -15,7 +15,7 @@ export async function openVoiceNote(request: EditorOpenRequest): Promise<EditorO
   return {
     noticeKey: null,
     start(host) {
-      const doc = new VoiceDocument(service, host, session)
+      const doc = new VoiceDocument(service, host, session, isUntitled)
       void doc.begin(async () =>
         isUntitled ? next : { path: await service.files.open(session.sessionId) },
       )

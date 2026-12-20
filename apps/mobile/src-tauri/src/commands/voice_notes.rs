@@ -3,7 +3,7 @@
 use crate::error::{MobileError, MobileErrorCode, MobileResult};
 use crate::storage::MobileDocSession;
 use crate::voice::folders::{Folder, Folders, Remove};
-use crate::voice::notes::{Compared, NoteCopy, Notes};
+use crate::voice::notes::{Behind, Compared, NoteCopy, Notes};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tauri::State;
@@ -170,6 +170,19 @@ pub async fn mobile_voice_note_write(
     build: String,
 ) -> MobileResult<NoteCopy> {
     with(files, move |f| f.notes.write(&key, &build)).await
+}
+
+/// Once, when the app starts: goes on with documents that were being written when it died. Gives the notes
+/// for which that is not possible; all of them lies in the app.
+#[tauri::command]
+pub async fn mobile_voice_note_finish(files: Files<'_>) -> MobileResult<Vec<Behind>> {
+    with(files, |f| Ok(f.notes.finish_all())).await
+}
+
+/// The person has saved such a note somewhere else.
+#[tauri::command]
+pub async fn mobile_voice_note_let_go(files: Files<'_>, key: String) -> MobileResult<()> {
+    with(files, move |f| f.notes.let_go(&key)).await
 }
 
 #[tauri::command]

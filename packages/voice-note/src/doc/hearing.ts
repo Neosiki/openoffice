@@ -15,6 +15,8 @@ export interface HearingHost<Code extends string> {
   onlyCompares(): boolean
   /** That came to its end, with an answer or without one; not called when it was paused. */
   compared(): void
+  /** It could not go on; not called for a comparison, nor when it was paused. */
+  failed(state: NoteHearing<Code>): void
   show(state: NoteHearing<Code>): void
 }
 
@@ -90,7 +92,9 @@ export class Hearing<Code extends string = string> {
       show({ kind: 'idle' })
       return next?.file ?? null
     } catch (error) {
-      show(signal.aborted ? { kind: 'idle' } : this.hearer.whatFailed(error))
+      const failed = this.hearer.whatFailed(error)
+      show(signal.aborted ? { kind: 'idle' } : failed)
+      if (!signal.aborted && !quiet) this.host.failed(failed)
       return null
     }
   }

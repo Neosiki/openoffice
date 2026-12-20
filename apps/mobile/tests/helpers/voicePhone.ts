@@ -98,6 +98,13 @@ export class VoicePhone {
   readonly shared: { name: string; bytes: Bytes }[] = []
   /** Where the next "save as" goes; null: the person backs out. */
   place: string | null = 'saved'
+  /**
+   * What happens when a document is written: the app dies with the document cut short, or it stays
+   * cut short because not even the old one can be put back.
+   */
+  writing: 'well' | 'dies' | 'cut-short' = 'well'
+  /** `voice/unwritten.json`: documents that were cut short, and all that they were to be. */
+  readonly unwritten = new Map<string, Bytes>()
   /** Commands that are refused, with the word they are refused with. */
   readonly refuse = new Map<string, string>()
 
@@ -133,6 +140,10 @@ export class VoicePhone {
   readonly asked: { note: HearNote | null; fetch: { wifiOnly: boolean } | null }[] = []
 
   private made = 0
+  /** `voice/places.json`: the documents the app has seen. They may be gone, or be empty ones by now. */
+  readonly places = new Set<string>()
+  /** The copy the app still has of a document that was cut short under its eyes. */
+  private readonly cutFrom = new Map<string, string>()
 
   // ---- what happens on the phone -----------------------------------------------------
 
@@ -241,12 +252,31 @@ export class VoicePhone {
   private drop(start: string): void {
     for (const path of [...this.files.keys()]) if (path.startsWith(start)) this.files.delete(path)
   }
+  /** Goes on with a document that was cut short, when its place takes it. */
+  private finishNote(key: string): boolean {
+    const whole = this.unwritten.get(key)
+    if (whole && this.writing === 'well') {
+      this.documents.get(key)!.bytes = whole
+      this.unwritten.delete(key)
+    }
+    return !this.unwritten.has(key)
+  }
   private copyOf(key: string) {
+    if (!this.finishNote(key)) {
+      const bytes = this.unwritten.get(key)!
+      const file = `voice/open/${++this.made}.voicenote`
+      this.files.set(file, bytes)
+      const { name } = this.documents.get(key)!
+      return { key, name, file, size: bytes.length, behind: true }
+    }
     const document = this.documents.get(key)
-    if (!document?.bytes) throw refusal('gone')
+    if (!document || (!document.bytes && !this.places.has(key))) throw refusal('gone')
+    this.places.add(key)
+    // One that was just picked is there, and empty.
+    const bytes = document.bytes ?? new Uint8Array(0)
     const file = `voice/open/${++this.made}.voicenote`
-    this.files.set(file, document.bytes)
-    return { key, name: document.name, file, size: document.bytes.length }
+    this.files.set(file, bytes)
+    return { key, name: document.name, file, size: bytes.length, behind: false }
   }
 
   // ---- the commands ------------------------------------------------------------------
@@ -310,6 +340,7 @@ export class VoicePhone {
         if (session === this.session) throw 'in-use'
         if (session === this.interrupted) this.interrupted = null
         const found = this.json<Record<string, unknown>>(`${session}/session.json`)
+        if (!found) throw 'failed'
         const ended = { ...found, state: 'finished' }
         this.put(`${session}/session.json`, ended)
         return ended
@@ -412,10 +443,12 @@ export class VoicePhone {
       case 'mobile_voice_note_copy':
         return this.copyOf(args.key as string)
       case 'mobile_voice_note_exists':
-        return this.documents.get(args.key as string)?.bytes != null
+        return this.documents.has(args.key as string) && this.places.has(args.key as string)
       case 'mobile_voice_note_compare': {
-        const there = this.documents.get(args.key as string)?.bytes
+        const key = args.key as string
+        const there = this.unwritten.get(key) ?? this.documents.get(key)?.bytes
         if (!there) return 'gone'
+        if (this.cutFrom.get(key) === file) return 'same'
         return Buffer.from(there).equals(Buffer.from(this.files.get(file)!)) ? 'same' : 'changed'
       }
       case 'mobile_voice_size':
@@ -492,15 +525,33 @@ export class VoicePhone {
         if (this.place === null) return null
         const name = args.name as string
         this.documents.set(this.place, { name, bytes: null })
-        return { key: this.place, name, file: '', size: 0 }
+        return { key: this.place, name, file: '', size: 0, behind: false }
       }
       case 'mobile_voice_note_write': {
         const { key, build } = args as { key: string; build: string }
         const { name } = this.documents.get(key)!
-        this.documents.set(key, { name, bytes: this.files.get(build)! })
+        const bytes = this.files.get(build)!
         this.files.delete(build)
+        if (this.writing !== 'well' && this.documents.get(key)!.bytes) {
+          this.unwritten.set(key, bytes)
+          this.documents.set(key, { name, bytes: bytes.slice(0, 5_000) })
+          if (this.writing === 'dies') return new Promise(() => {})
+          const last = [...this.files.keys()].filter((path) => path.startsWith('voice/open/')).pop()
+          this.cutFrom.set(key, last!)
+          throw refusal('cutShort')
+        }
+        this.documents.set(key, { name, bytes })
+        this.unwritten.delete(key)
+        this.cutFrom.delete(key)
         return this.copyOf(key)
       }
+      case 'mobile_voice_note_finish':
+        return [...this.unwritten.keys()]
+          .filter((key) => !this.finishNote(key))
+          .map((key) => ({ key, name: this.documents.get(key)!.name }))
+      case 'mobile_voice_note_let_go':
+        this.unwritten.delete(args.key as string)
+        return null
       case 'mobile_voice_note_saved_as':
         return this.sessionOf(args.key as string)
       default:

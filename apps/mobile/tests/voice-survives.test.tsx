@@ -1,0 +1,280 @@
+import { act } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FolderNote } from '@genoffice/voice-note'
+import {
+  beginAnew,
+  byId,
+  command,
+  fileOf,
+  named,
+  newNote,
+  openApp,
+  phone,
+  press,
+  putAway,
+  record,
+  recorded,
+  settle,
+  text,
+  until,
+} from './helpers/voiceApp'
+import { SAID } from './helpers/voicePhone'
+
+// What becomes of a note when the app, or the engine, dies in the middle of something.
+vi.mock('../src/renderer/editors/voice/released', () => ({ hasVoiceNotes: true }))
+
+beforeEach(beginAnew)
+afterEach(putAway)
+
+const goHome = async () => {
+  await press('editor-back-btn')
+  await until(() => byId('mobile-home-screen'))
+}
+const openRecent = () => press(document.querySelector('[data-testid="home-recent-list"] button')!)
+const asked = () => phone.asked.filter(({ note }) => note?.alike !== 'only').length
+
+/** Saved, with its sound only in its file; the text comes, and that is written as `writing` says. */
+async function savedAndCut(writing: 'dies' | 'cut-short'): Promise<void> {
+  await openApp()
+  await recorded()
+  await press('voice-settle-save')
+  await until(() => phone.hearing)
+  phone.writing = writing
+  await act(async () => phone.hear(SAID))
+  await until(() => phone.unwritten.size === 1)
+  await settle()
+  expect(phone.documents.get('saved')!.bytes!.length).toBe(5_000)
+}
+
+describe('a saved note that was cut short when the app died', () => {
+  it('is finished by itself when the app begins anew', async () => {
+    await savedAndCut('dies')
+    phone.writing = 'well'
+    await openApp()
+    await until(() => phone.unwritten.size === 0)
+    const { note, sounds } = await fileOf()
+    expect([note.transcript.state, sounds.size]).toEqual(['done', 1])
+    expect(byId('voice-home-unsaved')).toBeNull()
+    await openRecent()
+    await until(() => text().includes('시작합시다.'))
+    expect(byId('voice-behind')).toBeNull()
+    expect(byId('voice-strip')).toBeTruthy()
+  })
+
+  for (const way of ['the recent files', 'the home'] as const) {
+    it(`opens whole from ${way} when its place takes nothing, and is saved elsewhere`, async () => {
+      await savedAndCut('dies')
+      phone.writing = 'cut-short'
+      await openApp()
+      await until(() => byId('voice-home-behind'))
+      expect(byId('voice-home-behind')!.textContent).toContain('원래 파일에 끝까지 쓰지 못했습니다')
+      if (way === 'the home') await press('열기')
+      else await openRecent()
+      await until(() => byId('voice-behind'))
+      expect(text()).toContain('시작합시다.')
+      expect(byId('voice-strip')).toBeTruthy()
+
+      // Backing out changes nothing.
+      phone.place = null
+      await press('voice-behind-save')
+      await settle()
+      expect([byId('voice-behind') !== null, phone.unwritten.size]).toEqual([true, 1])
+      phone.place = 'elsewhere'
+      await press('voice-behind-save')
+      await until(() => !byId('voice-behind'))
+      const { note, sounds } = await fileOf('elsewhere')
+      expect([note.transcript.state, sounds.size]).toEqual(['done', 1])
+      expect(phone.unwritten.size).toBe(0)
+      await goHome()
+      await settle()
+      expect(byId('voice-home-behind')).toBeNull()
+    })
+  }
+})
+
+describe('a place that stops taking the note while it is open', () => {
+  it('is said in a band, and the note goes somewhere else with everything in it', async () => {
+    await savedAndCut('cut-short')
+    await until(() => byId('voice-behind'))
+    expect(text()).toContain('시작합시다.')
+    phone.writing = 'well'
+    phone.place = 'elsewhere'
+    await press('voice-behind-save')
+    await until(() => phone.documents.get('elsewhere')?.bytes && !byId('voice-behind'))
+    const { note, sounds } = await fileOf('elsewhere')
+    expect([note.transcript.state, sounds.size]).toEqual(['done', 1])
+    expect(phone.unwritten.size).toBe(0)
+  })
+})
+
+describe('writing down that ended the app, or was stopped in the notification', () => {
+  for (const why of ['died', 'stopped'] as const) {
+    for (const when of ['while it is open', 'while it is closed', 'with the app'] as const) {
+      it(`is asked about after "${why}" ${when}`, async () => {
+        await openApp()
+        await recorded()
+        await press('voice-settle-later')
+        await until(() => phone.hearing)
+        const [session] = phone.folders
+        if (when === 'while it is closed') await goHome()
+        if (when === 'with the app') {
+          // Nobody is there to hear of it; the phone keeps it for the next start.
+          phone.hearing = null
+          putAway()
+          phone.ended.push({ session: session!, redo: false, why })
+        } else {
+          await act(async () => phone.endHearing(why))
+          await settle(300)
+          if (when === 'while it is open') {
+            expect(named('이어서 옮기기')).toBeTruthy()
+            await goHome()
+          }
+        }
+
+        // Once in this app or the next one, and once more after that.
+        for (let i = 0; i < 2; i++) {
+          if (when === 'with the app' || i > 0) await openApp()
+          await until(() => phone.json<FolderNote>(`${session}/note.json`)?.stopped)
+          await until(() => byId('voice-home-unsaved'))
+          await press('열기')
+          await until(() => byId('voice-hearing-go-on'))
+          await settle(300)
+          expect(text()).toContain('글로 옮기기를 멈췄습니다.')
+          expect([asked(), phone.hearing]).toEqual([1, null])
+          await goHome()
+        }
+        await press('열기')
+        await until(() => byId('voice-hearing-go-on'))
+        await press('voice-hearing-go-on')
+        await until(() => phone.hearing)
+        await act(async () => phone.hear(SAID))
+        await until(() => text().includes('시작합시다.'))
+      })
+    }
+  }
+
+  it('is not mistaken for a stop that the app itself asked for', async () => {
+    await openApp()
+    await recorded()
+    await press('voice-settle-later')
+    await until(() => phone.hearing)
+    await goHome()
+    await until(() => byId('voice-home-unsaved'))
+    await press('지우기')
+    await press('voice-home-delete-ok')
+    await until(() => phone.folders.length === 0)
+    await settle(300)
+    expect(phone.folders).toEqual([])
+  })
+})
+
+describe('leaving the app', () => {
+  const hide = async (state: 'hidden' | 'visible') => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+  }
+  afterEach(() => Reflect.deleteProperty(document, 'visibilityState'))
+
+  it('keeps what was written at once', async () => {
+    await openApp()
+    await recorded()
+    await press('voice-settle-save')
+    await until(() => phone.hearing)
+    await act(async () => phone.hear(SAID))
+    await until(() => command('mobile_voice_note_write').length === 2)
+    await settle()
+    await press('editor-mode-toggle')
+    const drafts = () => [...phone.files.keys()].filter((path) => path.endsWith('draft.json'))
+    const write = async (value: string) => {
+      const turn = document.querySelector<HTMLElement>('[data-text]')!
+      await act(async () => {
+        turn.focus()
+        turn.textContent = value
+        turn.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }))
+      })
+    }
+    const kept = () => new TextDecoder().decode(phone.files.get(drafts()[0]!))
+    await write('시작하겠습니다.')
+    expect(drafts()).toEqual([])
+    await hide('hidden')
+    await settle(100)
+    expect(kept()).toContain('시작하겠습니다.')
+    // A word the keyboard had held open comes after that.
+    await write('시작하겠습니다, 여러분.')
+    await settle(100)
+    expect(kept()).toContain('여러분')
+    await hide('visible')
+  })
+})
+
+describe('a place the app knows from before', () => {
+  it('takes a new note when the old one was deleted there', async () => {
+    await openApp()
+    for (const name of ['first', 'second']) {
+      await recorded()
+      await press('voice-settle-save')
+      await until(() => phone.documents.get('saved')?.bytes, 5_000)
+      await until(() => !byId('voice-settle'))
+      await until(() => phone.hearing)
+      await act(async () => phone.hear(SAID))
+      await until(() => command('mobile_voice_note_write').length >= (name === 'first' ? 2 : 4))
+      await settle(200)
+      await goHome()
+      await settle(200)
+      if (name === 'first') {
+        phone.documents.delete('saved')
+        await openApp()
+      }
+    }
+  })
+})
+
+describe('sound that cannot be read', () => {
+  it('stays in its folder when the rest of the recording is saved', async () => {
+    await openApp()
+    await record()
+    const session = phone.session!
+    // After a power cut a file may be nothing but zeros. The recorder leaves it out without a word.
+    const lost = `voice/sessions/${session}/audio/0002.opus`
+    phone.files.set(lost, new Uint8Array(20_000))
+    await press('voice-finish')
+    await until(() => byId('voice-settle'))
+    await press('voice-settle-save')
+    await until(() => phone.documents.get('saved')?.bytes && !byId('voice-settle'))
+    await settle(300)
+    expect((await fileOf()).sounds.size).toBe(1)
+    expect(phone.files.has(lost)).toBe(true)
+    // The person is told as soon as nothing more important is.
+    await until(() => phone.hearing)
+    await act(async () => phone.hear(SAID))
+    await until(() => text().includes('저장하지 않은 녹음에 남아 있습니다'))
+    await goHome()
+    await openApp()
+    await until(() => byId('voice-home-unsaved'))
+    expect(phone.files.has(lost)).toBe(true)
+  })
+})
+
+describe('an opening the person calls off', () => {
+  it('does not leave the recording for the next new note', async () => {
+    await openApp()
+    await recorded()
+    await press('voice-settle-later')
+    await until(() => phone.hearing)
+    await act(async () => phone.hear(SAID))
+    await goHome()
+    await until(() => byId('voice-home-unsaved'))
+    const { invoke } = phone.transport
+    const calledOff = vi.spyOn(phone.transport, 'invoke')
+    calledOff.mockImplementation((name, args) =>
+      name === 'mobile_create_untitled_session'
+        ? Promise.reject(new Error('no'))
+        : invoke(name, args),
+    )
+    await press('열기')
+    await settle(200)
+    calledOff.mockRestore()
+    await newNote()
+    expect(byId('voice-start')).toBeTruthy()
+  })
+})

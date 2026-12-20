@@ -41,8 +41,24 @@ export class PhoneFolders implements Folders {
    * known here, so nothing of it may go. With the file of each note, or null.
    */
   readonly behind = new Map<string, string | null>()
+  /** When the app itself stopped the engine in a folder: that is no wish of the person. */
+  private readonly ownStops = new Map<string, number>()
 
   constructor(private readonly bridge: VoiceBridge) {}
+
+  async stopHearing(name: string): Promise<void> {
+    this.ownStops.set(name, Date.now())
+    await this.bridge.stopHearing(name)
+  }
+
+  /** The engine ended in a folder that nobody has open, and is not to go on there by itself. */
+  async keepStopped(name: string, why: 'stopped' | 'died'): Promise<void> {
+    const own = this.ownStops.get(name)
+    this.ownStops.delete(name)
+    if (why === 'stopped' && own !== undefined && Date.now() - own < HELD_FOR_MS) return
+    const note = await this.readNote(name)
+    if (note && !note.stopped) await this.writeNote(name, { ...note, stopped: true })
+  }
 
   async create(note: FolderNote, name: string = newId()): Promise<string> {
     await this.writeNote(name, note)
@@ -126,7 +142,7 @@ export class PhoneFolders implements Folders {
         return
       } catch (error) {
         if (!isHeld(error) || Date.now() > end) throw error
-        await this.bridge.stopHearing(name)
+        await this.stopHearing(name)
         await pause(AGAIN_MS)
       }
     }

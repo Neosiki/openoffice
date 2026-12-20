@@ -2,8 +2,8 @@
  * Voice notes on the home: the recording that runs, as a line at the top, and the recordings that
  * are in no file yet.
  */
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import { formatNoteTime, type UnsavedRecording } from '@genoffice/voice-note'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { formatNoteTime, type NoteKey, type UnsavedRecording } from '@genoffice/voice-note'
 import { DocTypeIcon } from '../../../components/MobileIcons'
 import { Button, iconPx } from '../../../ds'
 import { HomeConfirmDialog } from '../../../home/actions/HomeConfirmDialog'
@@ -12,6 +12,7 @@ import { useMobileLocale } from '../../../i18n'
 import { useAppInfo } from '../../../settings/sections/settingsHooks'
 import { recordingWhen, whyNotRecording } from '../document'
 import { lengthText, sizeText } from '../format'
+import { withoutExtension } from '../host/files'
 import { voiceService, type VoiceService } from '../host/service'
 import { isRecording, stateText } from '../record/RecordScreen'
 import '../voice.css'
@@ -82,21 +83,36 @@ function Unsaved({ service, host }: { readonly service: VoiceService; readonly h
   const { lang, t } = useMobileLocale()
   const platform = useAppInfo(host.client)?.platform ?? 'other'
   const [list, setList] = useState<readonly UnsavedRecording[]>([])
+  const [behind, setBehind] = useState<readonly (readonly [string, string])[]>([])
   const [asked, setAsked] = useState<Asked | null>(null)
   const [busy, setBusy] = useState(false)
   const broken = useDesk(service).recorder?.interrupted ?? null
 
+  // An answer may come after that to a later question, and then it is out of date.
+  const asks = useRef(0)
   const look = useCallback(() => {
-    service.unsavedRecordings().then(setList, () => {})
+    const ask = ++asks.current
+    setBehind([...service.files.behind])
+    service.unsavedRecordings().then(
+      (found) => ask === asks.current && setList(found),
+      () => {},
+    )
   }, [service])
   useEffect(() => {
     look()
     return service.subscribe(look)
   }, [service, look, broken])
 
-  const open = (session: string) => {
-    service.next = { session }
-    void host.createNew('voicenote')
+  const open = async (key: NoteKey) => {
+    service.next = key
+    try {
+      await host.createNew('voicenote')
+    } catch {
+      host.showToast({ message: t('voiceCannotOpen'), tone: 'error' })
+    } finally {
+      // The person thought better of it: the next new note is not this one.
+      if (service.next === key) service.next = null
+    }
   }
   const remove = async ({ recording, changes }: Asked) => {
     setAsked(null)
@@ -126,7 +142,7 @@ function Unsaved({ service, host }: { readonly service: VoiceService; readonly h
     setBusy(true)
     try {
       await service.desk.finishBroken(broken)
-      open(broken)
+      await open({ session: broken })
     } catch {
       host.showToast({ message: t('voiceFinishFailed'), tone: 'error' })
     } finally {
@@ -134,7 +150,7 @@ function Unsaved({ service, host }: { readonly service: VoiceService; readonly h
     }
   }
 
-  if (list.length === 0 && !broken) return null
+  if (list.length === 0 && behind.length === 0 && !broken) return null
   return (
     <section
       className="mobile-card mobile-recovery-banner voice-home"
@@ -164,6 +180,24 @@ function Unsaved({ service, host }: { readonly service: VoiceService; readonly h
             </div>
           </li>
         )}
+        {behind.map(([path, name]) => (
+          <li key={path} className="mobile-list-item-col" data-testid="voice-home-behind">
+            <div className="mobile-list-row">
+              <div className="mobile-list-meta">
+                <DocTypeIcon format="voicenote" size={iconPx('l')} />
+                <span className="voice-home-what">
+                  <span className="mobile-list-name">{withoutExtension(name)}</span>
+                  <span className="voice-caption">{t('voiceBehind')}</span>
+                </span>
+              </div>
+            </div>
+            <div className="mobile-row-actions">
+              <Button variant="primary" onClick={() => void open({ path })}>
+                {t('voiceHomeOpen')}
+              </Button>
+            </div>
+          </li>
+        ))}
         {list.map((recording) => {
           const { session, createdAt, durationMs, bytes, parts, addedTo } = recording
           const about = [
@@ -186,7 +220,7 @@ function Unsaved({ service, host }: { readonly service: VoiceService; readonly h
                 </div>
               </div>
               <div className="mobile-row-actions">
-                <Button variant="primary" onClick={() => open(session)}>
+                <Button variant="primary" onClick={() => void open({ session })}>
                   {t('voiceHomeOpen')}
                 </Button>
                 <Button

@@ -135,6 +135,7 @@ export const zhTW = {
   voiceLeftOut: '有一段後來加上的錄音無法讀取，已略過。它仍在首頁的未儲存錄音中。',
   voiceSoundMissing: '原檔案已變更或刪除，因此之前的部分聲音無法儲存。',
   voiceChangedElsewhere: '這個檔案在別處被修改過。筆記會另存為新檔案。',
+  voiceBehind: '無法完整寫入原始檔案。筆記完整保存在 App 中，請將它儲存到其他位置。',
   voiceSaveNoSpace: '空間不足，無法儲存筆記。錄音仍然保留。',
   voiceSaveFailed: '無法儲存筆記。錄音仍然保留。',
   voiceShareFailed: '無法傳送筆記。',
