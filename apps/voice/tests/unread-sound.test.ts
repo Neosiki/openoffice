@@ -95,6 +95,21 @@ describe('sound that cannot be read', () => {
     expect(isThere(session, '0002.opus')).toBe(true)
   })
 
+  it('goes as what was mended only with the mended file, once that is in the note', async () => {
+    for (const [file, stays] of [
+      ['0001.damaged', false],
+      ['0002.damaged', true],
+    ] as const) {
+      const session = await place.recorded()
+      damage(session, file)
+      const doc = await place.open({ session })
+      expect([doc.mendedSound, doc.leftOut], file).toEqual([!stays, stays])
+      await doc.save(draftOf(doc.saved), place.file(`${file}.voicenote`))
+      await doc.close()
+      expect(isThere(session, file), file).toBe(stays)
+    }
+  })
+
   it('is not what a file is that was begun and got no sound, nor what cutting leaves', async () => {
     for (const [file, bytes] of [
       ['0002.opus', bareHead()],

@@ -225,7 +225,9 @@ export function NoteScreen({
       ? 'voiceDamaged'
       : view.leftOut
         ? 'voiceLeftOut'
-        : null
+        : view.mended
+          ? 'voiceMended'
+          : null
   // One band at a time, the one that matters most. What is asked about voices is also in [Speakers].
   const band = view.behind
     ? 'behind'

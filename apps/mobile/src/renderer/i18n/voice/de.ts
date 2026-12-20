@@ -157,6 +157,8 @@ export const de = {
   voiceDamaged: 'Ein Teil der Notizdatei ist beschädigt. Was lesbar war, wurde geöffnet.',
   voiceLeftOut:
     'Ein Teil des aufgenommenen Tons war nicht lesbar und wurde weggelassen. Er wurde nicht gelöscht, sondern bleibt auf der Startseite unter den nicht gespeicherten Aufnahmen.',
+  voiceMended:
+    'Der Anfang einer Aufnahmedatei war beschädigt und wurde wiederhergestellt. Ein sehr kurzer Moment an der beschädigten Stelle kann fehlen.',
   voiceSoundMissing:
     'Die ursprüngliche Datei wurde geändert oder entfernt, deshalb konnte ein Teil des früheren Tons nicht gespeichert werden.',
   voiceChangedElsewhere:

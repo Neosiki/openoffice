@@ -149,6 +149,8 @@ export const id = {
   voiceDamaged: 'Sebagian file catatan rusak. Yang bisa dibaca telah dibuka.',
   voiceLeftOut:
     'Sebagian suara rekaman tidak dapat dibaca dan dilewatkan. Suara itu tidak dihapus: masih ada di antara rekaman yang belum disimpan di layar beranda.',
+  voiceMended:
+    'Bagian awal file rekaman rusak dan telah dipulihkan. Bagian yang sangat singkat di tempat yang rusak mungkin hilang.',
   voiceSoundMissing:
     'File asli diubah atau dihapus, jadi sebagian suara sebelumnya tidak dapat disimpan.',
   voiceChangedElsewhere: 'File ini diubah di tempat lain. Catatan Anda disimpan sebagai file baru.',

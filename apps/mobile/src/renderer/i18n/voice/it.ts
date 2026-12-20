@@ -155,6 +155,8 @@ export const it = {
     'Una parte del file della nota è danneggiata. È stato aperto ciò che era leggibile.',
   voiceLeftOut:
     'Una parte del suono registrato non era leggibile ed è stata esclusa. Non è stata eliminata: resta tra le registrazioni non salvate nella schermata iniziale.',
+  voiceMended:
+    'L’inizio di un file di registrazione era danneggiato ed è stato ripristinato. Potrebbe mancare un istante molto breve nel punto danneggiato.',
   voiceSoundMissing:
     'Il file originale è stato modificato o rimosso, quindi una parte del suono precedente non è stata salvata.',
   voiceChangedElsewhere:

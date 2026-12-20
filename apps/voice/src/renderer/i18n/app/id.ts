@@ -282,6 +282,8 @@ export const id = {
     'Sebagian file audio tidak dapat dibaca. Bagian itu senyap atau hilang dalam catatan ini.',
   leftOut:
     'Sebagian suara rekaman tidak dapat dibaca dan dilewatkan. Suara itu tidak dihapus: masih ada di antara rekaman yang belum disimpan di layar beranda.',
+  mended:
+    'Bagian awal file rekaman rusak dan telah dipulihkan. Bagian yang sangat singkat di tempat yang rusak mungkin hilang.',
   soundMissing:
     'File asli diubah atau dihapus, jadi sebagian suara sebelumnya tidak dapat disimpan.',
   emptyNote: 'Belum ada yang ditranskripsikan.',

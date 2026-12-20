@@ -145,6 +145,8 @@ export const tr = {
   voiceDamaged: 'Not dosyasının bir bölümü bozuk. Okunabilen bölüm açıldı.',
   voiceLeftOut:
     'Kaydedilen sesin bir bölümü okunamadı ve dışarıda bırakıldı. Silinmedi: ana ekrandaki kaydedilmemiş ses kayıtları arasında duruyor.',
+  voiceMended:
+    'Bir kayıt dosyasının başı bozuktu ve onarıldı. Bozuk yerdeki çok kısa bir an eksik olabilir.',
   voiceSoundMissing:
     'Özgün dosya değiştirilmiş veya kaldırılmış, bu yüzden önceki sesin bir bölümü kaydedilemedi.',
   voiceChangedElsewhere:

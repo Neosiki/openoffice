@@ -296,6 +296,8 @@ export const de = {
     'Ein Teil der Audiodatei war nicht lesbar. Er ist in dieser Notiz stumm oder fehlt.',
   leftOut:
     'Ein Teil des aufgenommenen Tons war nicht lesbar und wurde weggelassen. Er wurde nicht gelöscht, sondern bleibt auf der Startseite unter den nicht gespeicherten Aufnahmen.',
+  mended:
+    'Der Anfang einer Aufnahmedatei war beschädigt und wurde wiederhergestellt. Ein sehr kurzer Moment an der beschädigten Stelle kann fehlen.',
   soundMissing:
     'Die ursprüngliche Datei wurde geändert oder entfernt, deshalb konnte ein Teil des früheren Tons nicht gespeichert werden.',
   emptyNote: 'Es gibt noch keinen Text.',

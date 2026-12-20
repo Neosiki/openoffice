@@ -134,6 +134,7 @@ export const zhTW = {
   voiceDamaged: '筆記檔案有一部分損壞。已開啟能讀取的部分。',
   voiceLeftOut:
     '錄音中有一部分無法讀取，已略過後開啟。這部分聲音沒有刪除，仍保留在首頁的未儲存錄音中。',
+  voiceMended: '錄音檔的開頭已損壞，已修復後開啟。損壞處極短的一段聲音可能遺失。',
   voiceSoundMissing: '原檔案已變更或刪除，因此之前的部分聲音無法儲存。',
   voiceChangedElsewhere: '這個檔案在別處被修改過。筆記會另存為新檔案。',
   voiceBehind: '無法完整寫入原始檔案。筆記完整保存在 App 中，請將它儲存到其他位置。',

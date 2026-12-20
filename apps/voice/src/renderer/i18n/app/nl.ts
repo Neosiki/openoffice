@@ -291,6 +291,8 @@ export const nl = {
     'Een deel van het audiobestand was niet leesbaar. Dat deel is stil of ontbreekt in deze notitie.',
   leftOut:
     'Een deel van het opgenomen geluid was niet leesbaar en is weggelaten. Het is niet verwijderd: het blijft bij de niet-opgeslagen opnamen op het startscherm.',
+  mended:
+    'Het begin van een opnamebestand was beschadigd en is hersteld. Een heel kort moment op de beschadigde plek kan ontbreken.',
   soundMissing:
     'Het oorspronkelijke bestand is gewijzigd of verwijderd, dus een deel van het eerdere geluid kon niet worden opgeslagen.',
   emptyNote: 'Er is nog niets uitgeschreven.',

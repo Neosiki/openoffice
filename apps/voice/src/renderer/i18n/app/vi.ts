@@ -280,6 +280,8 @@ export const vi = {
     'Không đọc được một phần tệp âm thanh. Trong ghi chú này, phần đó im lặng hoặc bị thiếu.',
   leftOut:
     'Không đọc được một phần âm thanh đã ghi nên đã bỏ qua. Phần đó không bị xóa: nó vẫn nằm trong các bản ghi chưa lưu ở màn hình chính.',
+  mended:
+    'Phần đầu của tệp ghi âm bị hỏng và đã được khôi phục. Có thể thiếu một khoảnh khắc rất ngắn ở chỗ bị hỏng.',
   soundMissing: 'Tệp gốc đã bị thay đổi hoặc xóa nên không lưu được một phần âm thanh trước đó.',
   emptyNote: 'Chưa chép được chữ nào.',
   openElsewhere: 'Ghi chú này đang mở ở thẻ khác',

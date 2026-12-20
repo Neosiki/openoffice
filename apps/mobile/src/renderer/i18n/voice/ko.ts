@@ -140,6 +140,8 @@ export const ko = {
   voiceDamaged: '노트 파일의 일부가 망가져 읽을 수 있는 것만 열었습니다.',
   voiceLeftOut:
     '녹음한 소리 가운데 읽지 못한 부분이 있어 빼고 열었습니다. 그 소리는 지우지 않고 홈의 저장하지 않은 녹음에 그대로 두었습니다.',
+  voiceMended:
+    '녹음 파일의 앞부분이 망가져 되살려 열었습니다. 망가진 곳의 아주 짧은 소리는 빠졌을 수 있습니다.',
   voiceSoundMissing: '원래 파일이 바뀌거나 없어져 앞서 녹음한 소리 일부는 저장하지 못했습니다.',
   voiceChangedElsewhere: '이 파일은 다른 곳에서 바뀌었습니다. 새 파일로 저장합니다.',
   voiceBehind:

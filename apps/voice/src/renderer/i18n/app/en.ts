@@ -281,6 +281,8 @@ export const en = {
   soundDamaged: 'Part of the audio file could not be read. It is silent or missing in this note.',
   leftOut:
     'Part of the recorded sound could not be read and was left out. It has not been deleted: it stays among the unsaved recordings on the home screen.',
+  mended:
+    'The beginning of a recording file was damaged and has been restored. A very short moment where it was damaged may be missing.',
   soundMissing:
     'The original file was changed or removed, so part of the earlier sound could not be saved.',
   emptyNote: 'Nothing is written down yet.',

@@ -280,6 +280,8 @@ export const cs = {
   soundDamaged: 'Část zvukového souboru nešlo přečíst. V této poznámce je tam ticho, nebo chybí.',
   leftOut:
     'Část nahraného zvuku nešlo přečíst a byla vynechána. Nebyla smazána: zůstává na domovské obrazovce mezi neuloženými nahrávkami.',
+  mended:
+    'Začátek souboru nahrávky byl poškozený a byl obnoven. Velmi krátký okamžik v poškozeném místě může chybět.',
   soundMissing:
     'Původní soubor byl změněn nebo odstraněn, takže část dřívějšího zvuku se nepodařilo uložit.',
   emptyNote: 'Zatím není nic přepsáno.',

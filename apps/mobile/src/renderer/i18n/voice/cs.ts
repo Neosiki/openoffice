@@ -147,6 +147,8 @@ export const cs = {
   voiceDamaged: 'Část souboru poznámky je poškozená. Otevřelo se to, co šlo přečíst.',
   voiceLeftOut:
     'Část nahraného zvuku nešlo přečíst a byla vynechána. Nebyla smazána: zůstává na domovské obrazovce mezi neuloženými nahrávkami.',
+  voiceMended:
+    'Začátek souboru nahrávky byl poškozený a byl obnoven. Velmi krátký okamžik v poškozeném místě může chybět.',
   voiceSoundMissing:
     'Původní soubor byl změněn nebo odstraněn, takže část dřívějšího zvuku se nepodařilo uložit.',
   voiceChangedElsewhere: 'Tento soubor byl změněn jinde. Vaše poznámka se uloží jako nový soubor.',

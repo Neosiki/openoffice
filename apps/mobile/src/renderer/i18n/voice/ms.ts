@@ -151,6 +151,8 @@ export const ms = {
   voiceDamaged: 'Sebahagian fail nota rosak. Apa yang boleh dibaca telah dibuka.',
   voiceLeftOut:
     'Sebahagian bunyi rakaman tidak dapat dibaca dan diketepikan. Ia tidak dipadam: ia kekal antara rakaman yang belum disimpan pada skrin utama.',
+  voiceMended:
+    'Bahagian awal fail rakaman rosak dan telah dipulihkan. Bunyi yang sangat singkat di tempat yang rosak mungkin hilang.',
   voiceSoundMissing:
     'Fail asal telah diubah atau dialih keluar, jadi sebahagian bunyi terdahulu tidak dapat disimpan.',
   voiceChangedElsewhere: 'Fail ini diubah di tempat lain. Nota anda disimpan sebagai fail baharu.',

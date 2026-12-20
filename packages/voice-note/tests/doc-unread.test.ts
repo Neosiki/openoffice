@@ -54,6 +54,33 @@ describe('sound that is not in the note', () => {
   })
 })
 
+describe('what was mended', () => {
+  it('goes with the file it was mended to, once that is in the note', async () => {
+    const { doc, computer } = await savedWith('audio/0001.damaged', new Uint8Array(20_000))
+    expect([doc.leftOut, computer.folders.has('first')]).toEqual([false, false])
+  })
+
+  it('stays when the file it was mended to is not in the note', async () => {
+    const { doc, kept } = await savedWith('audio/0002.damaged', new Uint8Array(20_000))
+    expect(doc.leftOut).toBe(true)
+    expect(kept?.unread).toBe(true)
+  })
+
+  it('is said before the note is saved', async () => {
+    const computer = new Computer()
+    computer.more = [{ file: 'audio/0001.damaged', bytes: new Uint8Array(20_000) }]
+    const doc = await computer.open()
+    expect([doc.mendedSound, doc.leftOut]).toEqual([true, false])
+  })
+})
+
+describe('a file that is no sound and not known', () => {
+  it('keeps its folder', async () => {
+    const { kept } = await savedWith('audio/0001.wav', new Uint8Array(20))
+    expect(kept?.unread).toBe(true)
+  })
+})
+
 describe('the head of an Opus file', () => {
   it('is told from the beginning of sound', () => {
     expect(isBareOpus(new Uint8Array(0))).toBe(true)

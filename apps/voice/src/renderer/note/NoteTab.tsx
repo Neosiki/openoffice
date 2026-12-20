@@ -355,6 +355,7 @@ export function NoteTab({
   if (view.damaged) said.push('damaged')
   if (opened?.damaged) said.push('soundDamaged')
   if (view.leftOut) said.push('leftOut')
+  else if (view.mendedSound) said.push('mended')
   if (view.soundMissing) said.push('soundMissing')
   const state: StringKey = view.saving
     ? 'saving'

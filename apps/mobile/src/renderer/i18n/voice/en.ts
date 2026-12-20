@@ -149,6 +149,8 @@ export const en = {
   voiceDamaged: 'Part of the note file is damaged. What could be read was opened.',
   voiceLeftOut:
     'Part of the recorded sound could not be read and was left out. It has not been deleted: it stays among the unsaved recordings on the home screen.',
+  voiceMended:
+    'The beginning of a recording file was damaged and has been restored. A very short moment where it was damaged may be missing.',
   voiceSoundMissing:
     'The original file was changed or removed, so part of the earlier sound could not be saved.',
   voiceChangedElsewhere: 'This file was changed somewhere else. Your note is saved as a new file.',

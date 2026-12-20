@@ -126,6 +126,8 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   leftOut = false
   /** Folders with sound that is not in the note, as it cannot be read: a save does not end them. */
   private readonly unread = new Set<string>()
+  /** Folders with a sound file whose head the recorder had to write anew. */
+  private readonly mended = new Set<string>()
   /** Of a recording that was added to a note it cannot be added to: it is a note of its own. */
   private ownId: string | null = null
   /** The length of a sound in it is not known, so its times are not right. */
@@ -383,9 +385,11 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   }
 
   /**
-   * What the recorder cannot read it leaves out without a word: a file of `audio` that is not listed,
-   * however small, unless it is only the beginning of an Opus file that never got any sound. What
-   * cutting a recording short leaves behind (`.tmp`) is no sound of it.
+   * What the recorder cannot read it leaves out without a word. Sound is `NNNN.opus`, and one that is
+   * not listed is kept however small it is, unless it is only the beginning of a file that never got
+   * any. `NNNN.damaged` is what a mended `NNNN.opus` was: it may go with that one once that is in the
+   * note, and not before. What cutting a recording short leaves behind (`.tmp`) goes with the folder;
+   * any other file keeps it.
    */
   private async lookForUnread(
     folder: WorkFolder,
@@ -393,15 +397,21 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   ): Promise<boolean> {
     const { folders, files } = this.host
     const { name } = folder
+    const isListed = (file: string) => listed.some((sound) => sound.file === file)
     let isUnread = false
+    this.mended.delete(name)
     for (const { file, size } of await folders.soundFiles(name)) {
-      if (file.endsWith('.tmp') || listed.some((sound) => sound.file === file)) continue
-      if (size <= BARE_OPUS_BYTES) {
+      if (file.endsWith('.tmp') || isListed(file)) continue
+      const mended = /^(audio\/\d+)\.damaged$/.exec(file)
+      if (mended && isListed(`${mended[1]}.opus`)) {
+        this.mended.add(name)
+        continue
+      }
+      if (!mended && file.endsWith('.opus') && size <= BARE_OPUS_BYTES) {
         const sound = await files.sound(name, file)
         if (isBareOpus(await sound.read(0, size))) continue
       }
       isUnread = true
-      break
     }
     if (!isUnread) {
       this.unread.delete(name)
@@ -465,6 +475,11 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   }
 
   // ---- what it is ------------------------------------------------------------
+
+  /** The head of a sound file was lost and written anew: a moment of it may be missing. */
+  get mendedSound(): boolean {
+    return this.sessions.some((name) => this.mended.has(name))
+  }
 
   /** Made by a newer version of the app. */
   get readOnly(): boolean {

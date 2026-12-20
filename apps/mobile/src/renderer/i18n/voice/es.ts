@@ -155,6 +155,8 @@ export const es = {
   voiceDamaged: 'Parte del archivo de la nota está dañada. Se abrió lo que se pudo leer.',
   voiceLeftOut:
     'No se pudo leer parte del sonido grabado y se dejó fuera. No se ha eliminado: sigue entre las grabaciones sin guardar de la pantalla de inicio.',
+  voiceMended:
+    'El principio de un archivo de grabación estaba dañado y se ha recuperado. Puede faltar un instante muy breve donde estaba dañado.',
   voiceSoundMissing:
     'El archivo original se modificó o eliminó, así que no se pudo guardar parte del sonido anterior.',
   voiceChangedElsewhere:

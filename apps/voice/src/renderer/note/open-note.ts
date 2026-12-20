@@ -38,6 +38,7 @@ export interface NoteView {
   readOnly: boolean
   damaged: boolean
   leftOut: boolean
+  mendedSound: boolean
   soundMissing: boolean
   unsavedSound: NoteScreen['unsavedSound']
   justRecorded: boolean
@@ -87,6 +88,7 @@ export class OpenNote {
       readOnly: screen.readOnly,
       damaged: Object.values(screen.issues ?? {}).some((issue) => issue !== null),
       leftOut: screen.leftOut,
+      mendedSound: screen.mendedSound,
       soundMissing: false,
       unsavedSound: screen.unsavedSound,
       justRecorded: screen.justRecorded,

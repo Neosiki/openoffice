@@ -51,6 +51,8 @@ export interface NoteView {
   readonly readOnly: boolean
   readonly damaged: boolean
   readonly leftOut: boolean
+  /** The head of a sound file was written anew; a moment of it may be missing. */
+  readonly mended: boolean
   /** Its file could not be written to its end. All of it is in the app, and needs another place. */
   readonly behind: boolean
   /** the answer of the AI whose changes are marked */
@@ -272,6 +274,7 @@ export class VoiceDocument implements NoteBookForAi {
         readOnly: doc.readOnly,
         damaged: Object.values(doc.issues ?? {}).some((issue) => issue !== null),
         leftOut: doc.leftOut,
+        mended: doc.mendedSound,
         behind: this.isBehind,
         marked: this.marked,
       },

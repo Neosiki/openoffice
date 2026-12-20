@@ -152,6 +152,8 @@ export const nl = {
   voiceDamaged: 'Een deel van het notitiebestand is beschadigd. Wat leesbaar was, is geopend.',
   voiceLeftOut:
     'Een deel van het opgenomen geluid was niet leesbaar en is weggelaten. Het is niet verwijderd: het blijft bij de niet-opgeslagen opnamen op het startscherm.',
+  voiceMended:
+    'Het begin van een opnamebestand was beschadigd en is hersteld. Een heel kort moment op de beschadigde plek kan ontbreken.',
   voiceSoundMissing:
     'Het oorspronkelijke bestand is gewijzigd of verwijderd, dus een deel van het eerdere geluid kon niet worden opgeslagen.',
   voiceChangedElsewhere:

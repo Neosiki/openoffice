@@ -288,6 +288,8 @@ export const ms = {
     'Sebahagian fail audio tidak dapat dibaca. Bahagian itu senyap atau tiada dalam nota ini.',
   leftOut:
     'Sebahagian bunyi rakaman tidak dapat dibaca dan diketepikan. Ia tidak dipadam: ia kekal antara rakaman yang belum disimpan pada skrin utama.',
+  mended:
+    'Bahagian awal fail rakaman rosak dan telah dipulihkan. Bunyi yang sangat singkat di tempat yang rosak mungkin hilang.',
   soundMissing:
     'Fail asal telah diubah atau dialih keluar, jadi sebahagian bunyi terdahulu tidak dapat disimpan.',
   emptyNote: 'Belum ada apa-apa yang ditranskripsikan.',

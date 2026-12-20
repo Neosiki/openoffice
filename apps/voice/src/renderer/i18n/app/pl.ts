@@ -287,6 +287,8 @@ export const pl = {
     'Nie udało się odczytać części pliku audio. W tej notatce jest tam cisza albo brak tego fragmentu.',
   leftOut:
     'Części nagranego dźwięku nie udało się odczytać i została pominięta. Nie została usunięta: pozostaje wśród niezapisanych nagrań na ekranie głównym.',
+  mended:
+    'Początek pliku nagrania był uszkodzony i został odtworzony. Może brakować bardzo krótkiego fragmentu w uszkodzonym miejscu.',
   soundMissing:
     'Pierwotny plik został zmieniony lub usunięty, więc nie udało się zapisać części wcześniejszego dźwięku.',
   emptyNote: 'Nie ma jeszcze tekstu.',

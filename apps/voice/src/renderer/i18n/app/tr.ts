@@ -279,6 +279,8 @@ export const tr = {
   soundDamaged: 'Ses dosyasının bir bölümü okunamadı. Bu notta o bölüm sessiz veya eksik.',
   leftOut:
     'Kaydedilen sesin bir bölümü okunamadı ve dışarıda bırakıldı. Silinmedi: ana ekrandaki kaydedilmemiş ses kayıtları arasında duruyor.',
+  mended:
+    'Bir kayıt dosyasının başı bozuktu ve onarıldı. Bozuk yerdeki çok kısa bir an eksik olabilir.',
   soundMissing:
     'Özgün dosya değiştirilmiş veya kaldırılmış, bu yüzden önceki sesin bir bölümü kaydedilemedi.',
   emptyNote: 'Henüz yazıya dökülen bir şey yok.',

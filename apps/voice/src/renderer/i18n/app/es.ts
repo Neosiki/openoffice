@@ -290,6 +290,8 @@ export const es = {
     'No se pudo leer parte del archivo de audio. En esta nota esa parte está en silencio o falta.',
   leftOut:
     'No se pudo leer parte del sonido grabado y se dejó fuera. No se ha eliminado: sigue entre las grabaciones sin guardar de la pantalla de inicio.',
+  mended:
+    'El principio de un archivo de grabación estaba dañado y se ha recuperado. Puede faltar un instante muy breve donde estaba dañado.',
   soundMissing:
     'El archivo original se modificó o eliminó, así que no se pudo guardar parte del sonido anterior.',
   emptyNote: 'Aún no hay nada transcrito.',

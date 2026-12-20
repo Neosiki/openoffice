@@ -287,6 +287,8 @@ export const pt = {
     'Parte do arquivo de áudio não pôde ser lida. Nesta nota, ela está em silêncio ou faltando.',
   leftOut:
     'Parte do som gravado não pôde ser lida e ficou de fora. Ela não foi excluída: continua entre as gravações não salvas na tela inicial.',
+  mended:
+    'O início de um arquivo de gravação estava danificado e foi recuperado. Um instante muito curto no ponto danificado pode estar faltando.',
   soundMissing:
     'O arquivo original foi alterado ou removido, então parte do som anterior não pôde ser salva.',
   emptyNote: 'Ainda não há nada transcrito.',

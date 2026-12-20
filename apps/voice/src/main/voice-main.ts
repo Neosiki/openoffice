@@ -473,6 +473,7 @@ async function load(view: View): Promise<VoiceScreen> {
     readOnly: doc.readOnly,
     issues: doc.issues,
     leftOut: doc.leftOut,
+    mendedSound: doc.mendedSound,
     unsavedSound: doc.unsavedSound,
     justRecorded: view.justRecorded !== null,
   }

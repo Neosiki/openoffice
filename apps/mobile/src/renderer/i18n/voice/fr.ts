@@ -158,6 +158,8 @@ export const fr = {
     'Une partie du fichier de la note est endommagée. Ce qui était lisible a été ouvert.',
   voiceLeftOut:
     'Une partie du son enregistré est illisible et a été laissée de côté. Elle n’a pas été supprimée : elle reste parmi les enregistrements non sauvegardés de l’écran d’accueil.',
+  voiceMended:
+    'Le début d’un fichier d’enregistrement était endommagé et a été restauré. Un très court passage à cet endroit peut manquer.',
   voiceSoundMissing:
     'Le fichier d’origine a été modifié ou supprimé, une partie du son précédent n’a donc pas pu être enregistrée.',
   voiceChangedElsewhere:

@@ -289,6 +289,8 @@ export const it = {
   soundDamaged: 'Una parte del file audio non era leggibile. In questa nota è muta o manca.',
   leftOut:
     'Una parte del suono registrato non era leggibile ed è stata esclusa. Non è stata eliminata: resta tra le registrazioni non salvate nella schermata iniziale.',
+  mended:
+    'L’inizio di un file di registrazione era danneggiato ed è stato ripristinato. Potrebbe mancare un istante molto breve nel punto danneggiato.',
   soundMissing:
     'Il file originale è stato modificato o rimosso, quindi una parte del suono precedente non è stata salvata.',
   emptyNote: 'Non c’è ancora nulla di trascritto.',

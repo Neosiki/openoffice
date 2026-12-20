@@ -151,6 +151,8 @@ export const pl = {
   voiceDamaged: 'Część pliku notatki jest uszkodzona. Otwarto to, co dało się odczytać.',
   voiceLeftOut:
     'Części nagranego dźwięku nie udało się odczytać i została pominięta. Nie została usunięta: pozostaje wśród niezapisanych nagrań na ekranie głównym.',
+  voiceMended:
+    'Początek pliku nagrania był uszkodzony i został odtworzony. Może brakować bardzo krótkiego fragmentu w uszkodzonym miejscu.',
   voiceSoundMissing:
     'Pierwotny plik został zmieniony lub usunięty, więc nie udało się zapisać części wcześniejszego dźwięku.',
   voiceChangedElsewhere:

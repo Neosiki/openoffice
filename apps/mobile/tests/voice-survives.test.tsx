@@ -261,6 +261,42 @@ describe('sound that cannot be read', () => {
   })
 })
 
+describe('a recording file whose head was mended', () => {
+  for (const [file, stays] of [
+    ['0001.damaged', false],
+    ['0002.damaged', true],
+  ] as const) {
+    it(`${stays ? 'stays when its pair is not in the note' : 'goes with its pair'}: ${file}`, async () => {
+      await openApp()
+      await record()
+      const kept = `voice/sessions/${phone.session!}/audio/${file}`
+      phone.files.set(kept, new Uint8Array(20_000))
+      await press('voice-finish')
+      await until(() => byId('voice-settle'))
+      await press('voice-settle-save')
+      await until(() => phone.documents.get('saved')?.bytes && !byId('voice-settle'))
+      await until(() => phone.hearing)
+      await act(async () => phone.hear(SAID))
+      await until(() => text().includes('시작합시다.'))
+      await settle(300)
+      expect(phone.files.has(kept)).toBe(stays)
+      if (stays) expect(text()).toContain('저장하지 않은 녹음에 그대로 두었습니다')
+    })
+  }
+
+  it('is said before the note is saved', async () => {
+    await openApp()
+    await record()
+    phone.files.set(`voice/sessions/${phone.session!}/audio/0001.damaged`, new Uint8Array(20_000))
+    await press('voice-finish')
+    await until(() => byId('voice-settle'))
+    await press('voice-settle-later')
+    await until(() => phone.hearing)
+    await act(async () => phone.hear(SAID))
+    await until(() => text().includes('되살려 열었습니다'))
+  })
+})
+
 describe('an opening the person calls off', () => {
   it('does not leave the recording for the next new note', async () => {
     await openApp()
