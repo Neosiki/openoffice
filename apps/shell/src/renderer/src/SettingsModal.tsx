@@ -68,6 +68,8 @@ import { RecentFilesSettingsField } from './SettingsRecentFiles'
 import { QuickLookField } from './SettingsQuickLook'
 import { SlidesFontsField } from './SettingsSlidesFonts'
 import { ResultStoreField } from './SettingsResultStore'
+import { SpeechModelsField } from './SettingsSpeechModels'
+import { voiceNotesOffered } from '../../shared/voice-notes-query'
 import { VersionTimelineStoreField } from './SettingsVersionTimeline'
 import { DiagnosticsPreviewModal, type DiagnosticsPreviewPayload } from './DiagnosticsPreviewModal'
 import { diagnosticsUiText } from './i18n/strings-diagnostics'
@@ -2464,6 +2466,7 @@ export function SettingsModal({
                 <RecentFilesSettingsField />
                 <QuickLookField />
                 <ResultStoreField />
+                {voiceNotesOffered() && <SpeechModelsField />}
                 <VersionTimelineStoreField />
               </>
             )}

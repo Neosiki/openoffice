@@ -29,6 +29,7 @@ import type {
 } from '../shared/home-api'
 import { documentExtension } from './app-routing'
 import { imageEditorOn, isPlainPicture } from './image-editor-on'
+import { isVoiceNote, voiceNotesOn } from './voice-notes-on'
 import { isValidRenameName } from './rename-validation'
 import { PerFolderWatch } from './per-folder-watch'
 import { statPathEntries } from './recent-files'
@@ -73,7 +74,7 @@ const HIDDEN_FILE_NAMES = new Set(['thumbs.db', 'desktop.ini'])
 const MD_ASSET_MANIFEST = '.genoffice-assets.json'
 
 export function isSupportedTreeFile(name: string): boolean {
-  return TREE_FILE_EXTENSIONS.has(documentExtension(name))
+  return TREE_FILE_EXTENSIONS.has(documentExtension(name)) || (voiceNotesOn() && isVoiceNote(name))
 }
 
 /**

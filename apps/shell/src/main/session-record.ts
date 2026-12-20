@@ -46,6 +46,7 @@ const DOCUMENT_KINDS: readonly DocumentTabKind[] = [
   'diagram',
   'whiteboard',
   'image',
+  'voice',
 ]
 
 /** the same shape the recovery store accepts for an untitled copy */

@@ -75,6 +75,8 @@ import menuDiagramIcon1x from './assets/menu-diagram.png?asset'
 import menuDiagramIcon2x from './assets/menu-diagram@2x.png?asset'
 import menuWhiteboardIcon1x from './assets/menu-whiteboard.png?asset'
 import menuWhiteboardIcon2x from './assets/menu-whiteboard@2x.png?asset'
+import menuVoiceIcon1x from './assets/menu-voice.png?asset'
+import menuVoiceIcon2x from './assets/menu-voice@2x.png?asset'
 import menuHomeIcon1x from './assets/menu-home.png?asset'
 import menuHomeIcon2x from './assets/menu-home@2x.png?asset'
 import { createI18n, isLang, normalizeLang, setUiLang, type Lang } from '@genoffice/i18n'
@@ -188,6 +190,7 @@ import { freeAiInUse, solarFreeTrains } from './drive/drive-consent'
 import { registerOutboundIpc } from './outbound-confirm'
 import { projectSkillsAllowed, projectSkillsView, setProjectSkills } from './agent/project-skills'
 import {
+  allowVoiceNotes,
   ATTACHABLE_EXTS,
   ATTACHABLE_IMAGE_EXTS,
   ATTACHABLE_IMAGE_MAX_BYTES,
@@ -497,6 +500,23 @@ import {
   whiteboardTriggerPrint,
   whiteboardTriggerSave,
 } from '../../../whiteboard/src/main/whiteboard-main'
+import {
+  configureVoiceRuntime,
+  recordingTrayEntry,
+  voiceIsBusy,
+  voiceNotifyFileRenamed,
+  voiceReadText,
+  voiceSendMenuCommand,
+  voiceTriggerSave,
+  voiceWriteDraftsNow,
+} from '../../../voice/src/main/voice-main'
+import type { SaveMode, VoiceMenuCommand } from '../../../voice/src/shared/ipc'
+import {
+  installVoiceShell,
+  recordingHoldsApp,
+  recordingHoldsQuit,
+  voiceHoldsEnd,
+} from './voice-shell'
 import { openWhiteboardChecked } from './whiteboard-open-gate'
 import type { WhiteboardMenuCommand } from '../../../whiteboard/src/shared/ipc'
 import {
@@ -592,6 +612,7 @@ import {
   DIAGRAM_RE,
   WHITEBOARD_RE,
   IMAGE_RE,
+  VOICE_RE,
   PDF_RE,
   PPTX_RE,
   TEXT_RE,
@@ -600,6 +621,9 @@ import {
   renameStaysInApp,
 } from './app-routing'
 import imageRelease from '../../../image/release.json'
+import voiceRelease from '../../../voice/release.json'
+import { VOICE_NOTES_OFF_QUERY } from '../shared/voice-notes-query'
+import { setVoiceNotesOn, voiceNotesOn } from './voice-notes-on'
 import { IMAGE_EDITOR_OFF_QUERY } from '../shared/image-editor-query'
 import { PICTURE_EXTENSIONS, imageEditorOn, setImageEditorOn } from './image-editor-on'
 import { isSameFile, pdfSaveAsTarget, isValidRawRenameName } from './rename-validation'
@@ -1013,6 +1037,12 @@ setImageEditorOn(imageRelease.released || !app.isPackaged)
 const IMAGE_OUT = app.isPackaged
   ? join(process.resourcesPath, 'modules', 'image')
   : join(APPS_ROOT, 'image', 'out')
+// Decided once, before any list that depends on it is built.
+setVoiceNotesOn(voiceRelease.released || !app.isPackaged)
+if (voiceNotesOn()) allowVoiceNotes()
+const VOICE_OUT = app.isPackaged
+  ? join(process.resourcesPath, 'modules', 'voice')
+  : join(APPS_ROOT, 'voice', 'out')
 const SIDECAR_BIN = app.isPackaged
   ? join(process.resourcesPath, 'native', SIDECAR_EXE)
   : join(APPS_ROOT, 'sheets', 'native', 'xlsx-engine', 'target', 'release', SIDECAR_EXE)
@@ -1186,6 +1216,10 @@ configureDiagramRuntime({
   writeNewDocument: (id, fileName, bytes) => writeProjectNewDocument(id, fileName, bytes),
 })
 configureImageRuntime({ preloadPath: join(IMAGE_OUT, 'preload', 'index.js') })
+configureVoiceRuntime({
+  preloadPath: join(VOICE_OUT, 'preload', 'index.js'),
+  rendererDir: join(VOICE_OUT, 'renderer'),
+})
 configureVideoRuntime({
   preloadPath: join(VIDEO_OUT, 'preload', 'index.js'),
   rendererDir: join(VIDEO_OUT, 'renderer'),
@@ -1309,7 +1343,7 @@ const endForOsSession = createOsSessionEnd({
     markSessionOsEnd()
     mainHeartbeat?.markEnded('os')
   },
-  editors: () => recoveryEditors(),
+  editors: () => [...recoveryEditors(), { writeCopiesNow: voiceWriteDraftsNow }],
   finish: () => {
     stopSheetsSidecar()
     stopMcpSync()
@@ -1499,6 +1533,7 @@ const tMain = createI18n({
     untitledDiagram: '未命名图表',
     untitledWhiteboard: '未命名白板',
     untitledImage: '无标题图片',
+    untitledVoice: '未命名录音笔记',
     clipboardNoImage: '剪贴板中没有图片。请先截屏或复制图片。',
     untitledHwp: '未命名 HWP',
     untitledPdf: '未命名 PDF',
@@ -1508,6 +1543,7 @@ const tMain = createI18n({
     menuNewMindmap: '思维导图',
     menuNewDiagram: '图表',
     menuNewWhiteboard: '白板',
+    menuNewVoice: '录音笔记',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: '导入 PDF…',
@@ -1552,6 +1588,7 @@ const tMain = createI18n({
     filterDiagram: '图表 (draw.io, VSDX)',
     filterWhiteboard: '白板 (.whiteboard, Excalidraw)',
     filterImage: '图片 (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: '录音笔记 (.voicenote)',
     menuFind: '查找…',
     menuReplace: '替换…',
     menuTranslateBook: '翻译图书…',
@@ -1675,6 +1712,7 @@ const tMain = createI18n({
     untitledDiagram: 'Untitled Diagram',
     untitledWhiteboard: 'Untitled Whiteboard',
     untitledImage: 'Untitled Image',
+    untitledVoice: 'Untitled Voice Note',
     clipboardNoImage:
       'There is no image on the clipboard. Take a screenshot or copy an image first.',
     untitledHwp: 'Untitled HWP',
@@ -1685,6 +1723,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Mind Map',
     menuNewDiagram: 'Diagram',
     menuNewWhiteboard: 'Whiteboard',
+    menuNewVoice: 'Voice note',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Import PDF…',
@@ -1725,6 +1764,7 @@ const tMain = createI18n({
     filterDiagram: 'Diagrams (draw.io, VSDX)',
     filterWhiteboard: 'Whiteboards (.whiteboard, Excalidraw)',
     filterImage: 'Images (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Voice notes (.voicenote)',
     menuFind: 'Find…',
     menuReplace: 'Replace…',
     menuTranslateBook: 'Translate Book…',
@@ -1853,6 +1893,7 @@ const tMain = createI18n({
     untitledDiagram: 'Sơ đồ chưa có tiêu đề',
     untitledWhiteboard: 'Bảng trắng chưa đặt tên',
     untitledImage: 'Hình ảnh chưa đặt tên',
+    untitledVoice: 'Ghi chú giọng nói chưa đặt tên',
     clipboardNoImage:
       'Không có ảnh trong bộ nhớ tạm. Hãy chụp màn hình hoặc sao chép một ảnh trước.',
     untitledHwp: 'HWP chưa có tiêu đề',
@@ -1863,6 +1904,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Sơ đồ tư duy',
     menuNewDiagram: 'Sơ đồ',
     menuNewWhiteboard: 'Bảng trắng',
+    menuNewVoice: 'Ghi chú giọng nói',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Nhập PDF…',
@@ -1907,6 +1949,7 @@ const tMain = createI18n({
     filterDiagram: 'Sơ đồ (draw.io, VSDX)',
     filterWhiteboard: 'Bảng trắng (.whiteboard, Excalidraw)',
     filterImage: 'Hình ảnh (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Ghi chú giọng nói (.voicenote)',
     menuFind: 'Tìm…',
     menuReplace: 'Thay thế…',
     menuTranslateBook: 'Dịch sách…',
@@ -2040,6 +2083,7 @@ const tMain = createI18n({
     untitledDiagram: 'Başlıksız Diyagram',
     untitledWhiteboard: 'Adsız Beyaz Tahta',
     untitledImage: 'Adsız Görüntü',
+    untitledVoice: 'Adsız Sesli Not',
     clipboardNoImage: 'Panoda görüntü yok. Önce ekran görüntüsü alın veya bir görüntü kopyalayın.',
     untitledHwp: 'Başlıksız HWP',
     untitledPdf: 'Başlıksız PDF',
@@ -2049,6 +2093,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Zihin Haritası',
     menuNewDiagram: 'Diyagram',
     menuNewWhiteboard: 'Beyaz Tahta',
+    menuNewVoice: 'Sesli not',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'PDF İçe Aktar…',
@@ -2089,6 +2134,7 @@ const tMain = createI18n({
     filterDiagram: 'Diyagramlar (draw.io, VSDX)',
     filterWhiteboard: 'Beyaz Tahtalar (.whiteboard, Excalidraw)',
     filterImage: 'Görüntüler (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Sesli notlar (.voicenote)',
     menuFind: 'Bul…',
     menuReplace: 'Değiştir…',
     menuTranslateBook: 'Kitabı çevir…',
@@ -2217,6 +2263,7 @@ const tMain = createI18n({
     untitledDiagram: '無題のダイアグラム',
     untitledWhiteboard: '無題のホワイトボード',
     untitledImage: '無題の画像',
+    untitledVoice: '無題の録音ノート',
     clipboardNoImage:
       'クリップボードに画像がありません。先に画面をキャプチャするか、画像をコピーしてください。',
     untitledHwp: '無題の HWP',
@@ -2227,6 +2274,7 @@ const tMain = createI18n({
     menuNewMindmap: 'マインドマップ',
     menuNewDiagram: 'ダイアグラム',
     menuNewWhiteboard: 'ホワイトボード',
+    menuNewVoice: '録音ノート',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'PDF を取り込む…',
@@ -2271,6 +2319,7 @@ const tMain = createI18n({
     filterDiagram: 'ダイアグラム (draw.io, VSDX)',
     filterWhiteboard: 'ホワイトボード (.whiteboard, Excalidraw)',
     filterImage: '画像 (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: '録音ノート (.voicenote)',
     menuFind: '検索…',
     menuReplace: '置換…',
     menuTranslateBook: '本を翻訳…',
@@ -2401,6 +2450,7 @@ const tMain = createI18n({
     untitledDiagram: '제목 없는 다이어그램',
     untitledWhiteboard: '제목 없는 화이트보드',
     untitledImage: '제목 없는 이미지',
+    untitledVoice: '제목 없는 녹음 노트',
     clipboardNoImage: '클립보드에 이미지가 없습니다. 먼저 화면을 캡처하거나 이미지를 복사하세요.',
     untitledHwp: '제목 없는 한글 문서',
     untitledPdf: '제목 없는 PDF',
@@ -2410,6 +2460,7 @@ const tMain = createI18n({
     menuNewMindmap: '마인드맵',
     menuNewDiagram: '다이어그램',
     menuNewWhiteboard: '화이트보드',
+    menuNewVoice: '녹음 노트',
     menuNewHwp: '한글',
     menuNewPdf: 'PDF',
     menuImportPdf: 'PDF 가져오기…',
@@ -2454,6 +2505,7 @@ const tMain = createI18n({
     filterDiagram: '다이어그램 (draw.io, VSDX)',
     filterWhiteboard: '화이트보드 (.whiteboard, Excalidraw)',
     filterImage: '이미지 (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: '녹음 노트 (.voicenote)',
     menuFind: '찾기…',
     menuReplace: '바꾸기…',
     menuTranslateBook: '책 번역…',
@@ -2581,6 +2633,7 @@ const tMain = createI18n({
     untitledDiagram: 'Diagramme sans titre',
     untitledWhiteboard: 'Tableau blanc sans titre',
     untitledImage: 'Image sans titre',
+    untitledVoice: 'Note vocale sans titre',
     clipboardNoImage:
       'Le presse-papiers ne contient pas d’image. Faites d’abord une capture d’écran ou copiez une image.',
     untitledHwp: 'HWP sans titre',
@@ -2591,6 +2644,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Carte mentale',
     menuNewDiagram: 'Diagramme',
     menuNewWhiteboard: 'Tableau blanc',
+    menuNewVoice: 'Note vocale',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Importer un PDF…',
@@ -2635,6 +2689,7 @@ const tMain = createI18n({
     filterDiagram: 'Diagrammes (draw.io, VSDX)',
     filterWhiteboard: 'Tableaux blancs (.whiteboard, Excalidraw)',
     filterImage: 'Images (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Notes vocales (.voicenote)',
     menuFind: 'Rechercher…',
     menuReplace: 'Remplacer…',
     menuTranslateBook: 'Traduire le livre…',
@@ -2766,6 +2821,7 @@ const tMain = createI18n({
     untitledDiagram: 'Unbenanntes Diagramm',
     untitledWhiteboard: 'Unbenanntes Whiteboard',
     untitledImage: 'Unbenanntes Bild',
+    untitledVoice: 'Unbenannte Sprachnotiz',
     clipboardNoImage:
       'In der Zwischenablage ist kein Bild. Machen Sie zuerst einen Screenshot oder kopieren Sie ein Bild.',
     untitledHwp: 'Unbenanntes HWP',
@@ -2776,6 +2832,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Mindmap',
     menuNewDiagram: 'Diagramm',
     menuNewWhiteboard: 'Whiteboard',
+    menuNewVoice: 'Sprachnotiz',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'PDF importieren…',
@@ -2820,6 +2877,7 @@ const tMain = createI18n({
     filterDiagram: 'Diagramme (draw.io, VSDX)',
     filterWhiteboard: 'Whiteboards (.whiteboard, Excalidraw)',
     filterImage: 'Bilder (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Sprachnotizen (.voicenote)',
     menuFind: 'Suchen…',
     menuReplace: 'Ersetzen…',
     menuTranslateBook: 'Buch übersetzen…',
@@ -2951,6 +3009,7 @@ const tMain = createI18n({
     untitledDiagram: 'Diagrama sin título',
     untitledWhiteboard: 'Pizarra sin título',
     untitledImage: 'Imagen sin título',
+    untitledVoice: 'Nota de voz sin título',
     clipboardNoImage:
       'No hay ninguna imagen en el portapapeles. Haga antes una captura de pantalla o copie una imagen.',
     untitledHwp: 'HWP sin título',
@@ -2961,6 +3020,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Mapa mental',
     menuNewDiagram: 'Diagrama',
     menuNewWhiteboard: 'Pizarra',
+    menuNewVoice: 'Nota de voz',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Importar PDF…',
@@ -3005,6 +3065,7 @@ const tMain = createI18n({
     filterDiagram: 'Diagramas (draw.io, VSDX)',
     filterWhiteboard: 'Pizarras (.whiteboard, Excalidraw)',
     filterImage: 'Imágenes (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Notas de voz (.voicenote)',
     menuFind: 'Buscar…',
     menuReplace: 'Reemplazar…',
     menuTranslateBook: 'Traducir libro…',
@@ -3135,6 +3196,7 @@ const tMain = createI18n({
     untitledDiagram: 'ไดอะแกรมไม่มีชื่อ',
     untitledWhiteboard: 'ไวท์บอร์ดไม่มีชื่อ',
     untitledImage: 'รูปภาพไม่มีชื่อ',
+    untitledVoice: 'บันทึกเสียงไม่มีชื่อ',
     clipboardNoImage: 'ไม่มีรูปในคลิปบอร์ด โปรดจับภาพหน้าจอหรือคัดลอกรูปก่อน',
     untitledHwp: 'HWP ไม่มีชื่อ',
     untitledPdf: 'PDF ไม่มีชื่อ',
@@ -3144,6 +3206,7 @@ const tMain = createI18n({
     menuNewMindmap: 'แผนที่ความคิด',
     menuNewDiagram: 'ไดอะแกรม',
     menuNewWhiteboard: 'ไวท์บอร์ด',
+    menuNewVoice: 'บันทึกเสียง',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'นำเข้า PDF…',
@@ -3188,6 +3251,7 @@ const tMain = createI18n({
     filterDiagram: 'ไดอะแกรม (draw.io, VSDX)',
     filterWhiteboard: 'ไวท์บอร์ด (.whiteboard, Excalidraw)',
     filterImage: 'รูปภาพ (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'บันทึกเสียง (.voicenote)',
     menuFind: 'ค้นหา…',
     menuReplace: 'แทนที่…',
     menuTranslateBook: 'แปลหนังสือ…',
@@ -3314,6 +3378,7 @@ const tMain = createI18n({
     untitledDiagram: 'Diagram tanpa judul',
     untitledWhiteboard: 'Papan Tulis Tanpa Judul',
     untitledImage: 'Gambar Tanpa Judul',
+    untitledVoice: 'Catatan Suara Tanpa Judul',
     clipboardNoImage:
       'Tidak ada gambar di papan klip. Ambil tangkapan layar atau salin gambar terlebih dahulu.',
     untitledHwp: 'HWP tanpa judul',
@@ -3324,6 +3389,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Peta pikiran',
     menuNewDiagram: 'Diagram',
     menuNewWhiteboard: 'Papan Tulis',
+    menuNewVoice: 'Catatan suara',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Impor PDF…',
@@ -3368,6 +3434,7 @@ const tMain = createI18n({
     filterDiagram: 'Diagram (draw.io, VSDX)',
     filterWhiteboard: 'Papan Tulis (.whiteboard, Excalidraw)',
     filterImage: 'Gambar (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Catatan suara (.voicenote)',
     menuFind: 'Cari…',
     menuReplace: 'Ganti…',
     menuTranslateBook: 'Terjemahkan buku…',
@@ -3498,6 +3565,7 @@ const tMain = createI18n({
     untitledDiagram: 'Диаграмма без названия',
     untitledWhiteboard: 'Доска без названия',
     untitledImage: 'Изображение без названия',
+    untitledVoice: 'Голосовая заметка без названия',
     clipboardNoImage:
       'В буфере обмена нет изображения. Сначала сделайте снимок экрана или скопируйте изображение.',
     untitledHwp: 'HWP без названия',
@@ -3508,6 +3576,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Интеллект-карта',
     menuNewDiagram: 'Диаграмма',
     menuNewWhiteboard: 'Доска',
+    menuNewVoice: 'Голосовая заметка',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Импортировать PDF…',
@@ -3552,6 +3621,7 @@ const tMain = createI18n({
     filterDiagram: 'Диаграммы (draw.io, VSDX)',
     filterWhiteboard: 'Доски (.whiteboard, Excalidraw)',
     filterImage: 'Изображения (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Голосовые заметки (.voicenote)',
     menuFind: 'Найти…',
     menuReplace: 'Заменить…',
     menuTranslateBook: 'Перевести книгу…',
@@ -3681,6 +3751,7 @@ const tMain = createI18n({
     untitledDiagram: 'مخطط بدون عنوان',
     untitledWhiteboard: 'لوح أبيض بدون عنوان',
     untitledImage: 'صورة بلا عنوان',
+    untitledVoice: 'ملاحظة صوتية بلا عنوان',
     clipboardNoImage: 'لا توجد صورة في الحافظة. التقط لقطة شاشة أو انسخ صورة أولاً.',
     untitledHwp: 'HWP بدون عنوان',
     untitledPdf: 'PDF بدون عنوان',
@@ -3690,6 +3761,7 @@ const tMain = createI18n({
     menuNewMindmap: 'خريطة ذهنية',
     menuNewDiagram: 'مخطط',
     menuNewWhiteboard: 'لوح أبيض',
+    menuNewVoice: 'ملاحظة صوتية',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'استيراد PDF…',
@@ -3734,6 +3806,7 @@ const tMain = createI18n({
     filterDiagram: 'مخططات (draw.io, VSDX)',
     filterWhiteboard: 'ألواح بيضاء (.whiteboard, Excalidraw)',
     filterImage: 'الصور (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'ملاحظات صوتية (.voicenote)',
     menuFind: 'بحث…',
     menuReplace: 'استبدال…',
     menuTranslateBook: 'ترجمة الكتاب…',
@@ -3860,6 +3933,7 @@ const tMain = createI18n({
     untitledDiagram: 'Diagrama sem título',
     untitledWhiteboard: 'Quadro branco sem título',
     untitledImage: 'Imagem sem título',
+    untitledVoice: 'Nota de voz sem título',
     clipboardNoImage:
       'Não há imagem na área de transferência. Primeiro faça uma captura de tela ou copie uma imagem.',
     untitledHwp: 'HWP sem título',
@@ -3870,6 +3944,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Mapa mental',
     menuNewDiagram: 'Diagrama',
     menuNewWhiteboard: 'Quadro branco',
+    menuNewVoice: 'Nota de voz',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Importar PDF…',
@@ -3914,6 +3989,7 @@ const tMain = createI18n({
     filterDiagram: 'Diagramas (draw.io, VSDX)',
     filterWhiteboard: 'Quadros brancos (.whiteboard, Excalidraw)',
     filterImage: 'Imagens (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Notas de voz (.voicenote)',
     menuFind: 'Localizar…',
     menuReplace: 'Substituir…',
     menuTranslateBook: 'Traduzir livro…',
@@ -4044,6 +4120,7 @@ const tMain = createI18n({
     untitledDiagram: 'Diagramma senza titolo',
     untitledWhiteboard: 'Lavagna senza titolo',
     untitledImage: 'Immagine senza titolo',
+    untitledVoice: 'Nota vocale senza titolo',
     clipboardNoImage:
       'Negli appunti non c’è un’immagine. Prima cattura una schermata o copia un’immagine.',
     untitledHwp: 'HWP senza titolo',
@@ -4054,6 +4131,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Mappa mentale',
     menuNewDiagram: 'Diagramma',
     menuNewWhiteboard: 'Lavagna',
+    menuNewVoice: 'Nota vocale',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Importa PDF…',
@@ -4098,6 +4176,7 @@ const tMain = createI18n({
     filterDiagram: 'Diagrammi (draw.io, VSDX)',
     filterWhiteboard: 'Lavagne (.whiteboard, Excalidraw)',
     filterImage: 'Immagini (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Note vocali (.voicenote)',
     menuFind: 'Trova…',
     menuReplace: 'Sostituisci…',
     menuTranslateBook: 'Traduci libro…',
@@ -4228,6 +4307,7 @@ const tMain = createI18n({
     untitledDiagram: 'Diagram bez tytułu',
     untitledWhiteboard: 'Tablica bez tytułu',
     untitledImage: 'Obraz bez tytułu',
+    untitledVoice: 'Notatka głosowa bez tytułu',
     clipboardNoImage: 'W schowku nie ma obrazu. Najpierw zrób zrzut ekranu lub skopiuj obraz.',
     untitledHwp: 'HWP bez tytułu',
     untitledPdf: 'PDF bez tytułu',
@@ -4237,6 +4317,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Mapa myśli',
     menuNewDiagram: 'Diagram',
     menuNewWhiteboard: 'Tablica',
+    menuNewVoice: 'Notatka głosowa',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Importuj PDF…',
@@ -4281,6 +4362,7 @@ const tMain = createI18n({
     filterDiagram: 'Diagramy (draw.io, VSDX)',
     filterWhiteboard: 'Tablice (.whiteboard, Excalidraw)',
     filterImage: 'Obrazy (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Notatki głosowe (.voicenote)',
     menuFind: 'Znajdź…',
     menuReplace: 'Zamień…',
     menuTranslateBook: 'Przetłumacz książkę…',
@@ -4410,6 +4492,7 @@ const tMain = createI18n({
     untitledDiagram: 'Diagram bez názvu',
     untitledWhiteboard: 'Tabule bez názvu',
     untitledImage: 'Obrázek bez názvu',
+    untitledVoice: 'Hlasová poznámka bez názvu',
     clipboardNoImage:
       'Ve schránce není obrázek. Nejprve pořiďte snímek obrazovky nebo zkopírujte obrázek.',
     untitledHwp: 'HWP bez názvu',
@@ -4420,6 +4503,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Myšlenková mapa',
     menuNewDiagram: 'Diagram',
     menuNewWhiteboard: 'Tabule',
+    menuNewVoice: 'Hlasová poznámka',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Importovat PDF…',
@@ -4464,6 +4548,7 @@ const tMain = createI18n({
     filterDiagram: 'Diagramy (draw.io, VSDX)',
     filterWhiteboard: 'Tabule (.whiteboard, Excalidraw)',
     filterImage: 'Obrázky (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Hlasové poznámky (.voicenote)',
     menuFind: 'Najít…',
     menuReplace: 'Nahradit…',
     menuTranslateBook: 'Přeložit knihu…',
@@ -4592,6 +4677,7 @@ const tMain = createI18n({
     untitledDiagram: 'Naamloos diagram',
     untitledWhiteboard: 'Naamloos whiteboard',
     untitledImage: 'Naamloze afbeelding',
+    untitledVoice: 'Naamloze spraaknotitie',
     clipboardNoImage:
       'Er staat geen afbeelding op het klembord. Maak eerst een schermafbeelding of kopieer een afbeelding.',
     untitledHwp: 'Naamloos HWP',
@@ -4602,6 +4688,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Mindmap',
     menuNewDiagram: 'Diagram',
     menuNewWhiteboard: 'Whiteboard',
+    menuNewVoice: 'Spraaknotitie',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'PDF importeren…',
@@ -4646,6 +4733,7 @@ const tMain = createI18n({
     filterDiagram: 'Diagrammen (draw.io, VSDX)',
     filterWhiteboard: 'Whiteboards (.whiteboard, Excalidraw)',
     filterImage: 'Afbeeldingen (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Spraaknotities (.voicenote)',
     menuFind: 'Zoeken…',
     menuReplace: 'Vervangen…',
     menuTranslateBook: 'Boek vertalen…',
@@ -4777,6 +4865,7 @@ const tMain = createI18n({
     untitledDiagram: 'Rajah tanpa tajuk',
     untitledWhiteboard: 'Papan Putih Tanpa Tajuk',
     untitledImage: 'Imej Tanpa Tajuk',
+    untitledVoice: 'Nota Suara Tanpa Tajuk',
     clipboardNoImage: 'Tiada imej pada papan klip. Ambil tangkapan skrin atau salin imej dahulu.',
     untitledHwp: 'HWP tanpa tajuk',
     untitledPdf: 'PDF tanpa tajuk',
@@ -4786,6 +4875,7 @@ const tMain = createI18n({
     menuNewMindmap: 'Peta minda',
     menuNewDiagram: 'Rajah',
     menuNewWhiteboard: 'Papan Putih',
+    menuNewVoice: 'Nota suara',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'Import PDF…',
@@ -4830,6 +4920,7 @@ const tMain = createI18n({
     filterDiagram: 'Rajah (draw.io, VSDX)',
     filterWhiteboard: 'Papan Putih (.whiteboard, Excalidraw)',
     filterImage: 'Imej (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'Nota suara (.voicenote)',
     menuFind: 'Cari…',
     menuReplace: 'Ganti…',
     menuTranslateBook: 'Terjemah buku…',
@@ -4958,6 +5049,7 @@ const tMain = createI18n({
     untitledDiagram: 'תרשים ללא שם',
     untitledWhiteboard: 'לוח לבן ללא כותרת',
     untitledImage: 'תמונה ללא שם',
+    untitledVoice: 'הערה קולית ללא שם',
     clipboardNoImage: 'אין תמונה בלוח. צלמו קודם את המסך או העתיקו תמונה.',
     untitledHwp: 'HWP ללא שם',
     untitledPdf: 'PDF ללא שם',
@@ -4967,6 +5059,7 @@ const tMain = createI18n({
     menuNewMindmap: 'מפת חשיבה',
     menuNewDiagram: 'תרשים',
     menuNewWhiteboard: 'לוח לבן',
+    menuNewVoice: 'הערה קולית',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'ייבוא PDF…',
@@ -5011,6 +5104,7 @@ const tMain = createI18n({
     filterDiagram: 'תרשימים (draw.io, VSDX)',
     filterWhiteboard: 'לוחות לבנים (.whiteboard, Excalidraw)',
     filterImage: 'תמונות (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'הערות קוליות (.voicenote)',
     menuFind: 'חיפוש…',
     menuReplace: 'החלפה…',
     menuTranslateBook: 'תרגום הספר…',
@@ -5138,6 +5232,7 @@ const tMain = createI18n({
     untitledDiagram: 'अनाम आरेख',
     untitledWhiteboard: 'शीर्षकहीन व्हाइटबोर्ड',
     untitledImage: 'शीर्षकहीन चित्र',
+    untitledVoice: 'शीर्षकहीन वॉइस नोट',
     clipboardNoImage: 'क्लिपबोर्ड पर कोई छवि नहीं है। पहले स्क्रीनशॉट लें या कोई छवि कॉपी करें।',
     untitledHwp: 'अनाम HWP',
     untitledPdf: 'अनाम PDF',
@@ -5147,6 +5242,7 @@ const tMain = createI18n({
     menuNewMindmap: 'माइंड मैप',
     menuNewDiagram: 'आरेख',
     menuNewWhiteboard: 'व्हाइटबोर्ड',
+    menuNewVoice: 'वॉइस नोट',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: 'PDF आयात करें…',
@@ -5191,6 +5287,7 @@ const tMain = createI18n({
     filterDiagram: 'आरेख (draw.io, VSDX)',
     filterWhiteboard: 'व्हाइटबोर्ड (.whiteboard, Excalidraw)',
     filterImage: 'चित्र (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: 'वॉइस नोट (.voicenote)',
     menuFind: 'खोजें…',
     menuReplace: 'बदलें…',
     menuTranslateBook: 'पुस्तक का अनुवाद करें…',
@@ -5320,6 +5417,7 @@ const tMain = createI18n({
     untitledDiagram: '未命名圖表',
     untitledWhiteboard: '未命名白板',
     untitledImage: '未命名圖片',
+    untitledVoice: '未命名錄音筆記',
     clipboardNoImage: '剪貼簿中沒有圖片。請先擷取螢幕畫面或複製圖片。',
     untitledHwp: '未命名 HWP',
     untitledPdf: '未命名 PDF',
@@ -5329,6 +5427,7 @@ const tMain = createI18n({
     menuNewMindmap: '心智圖',
     menuNewDiagram: '圖表',
     menuNewWhiteboard: '白板',
+    menuNewVoice: '錄音筆記',
     menuNewHwp: 'HWP',
     menuNewPdf: 'PDF',
     menuImportPdf: '匯入 PDF…',
@@ -5373,6 +5472,7 @@ const tMain = createI18n({
     filterDiagram: '圖表 (draw.io, VSDX)',
     filterWhiteboard: '白板 (.whiteboard, Excalidraw)',
     filterImage: '圖片 (PNG, JPEG, WebP, GIF, BMP)',
+    filterVoice: '錄音筆記 (.voicenote)',
     menuFind: '尋找…',
     menuReplace: '取代…',
     menuTranslateBook: '翻譯書籍…',
@@ -5614,6 +5714,7 @@ function afterFileMoved(oldPath: string, newPath: string): void {
     else if (t.kind === 'diagram') diagramFileRenamed(t.webContents, oldPath, newPath)
     else if (t.kind === 'whiteboard') whiteboardNotifyFileRenamed(t.webContents, newPath)
     else if (t.kind === 'image') imageNotifyFileRenamed(t.webContents, newPath)
+    else if (t.kind === 'voice') voiceNotifyFileRenamed(t.webContents, newPath)
     else if (t.kind === 'pdf') pdfFileRenamed(t.webContents, oldPath, newPath)
   }
 }
@@ -5715,6 +5816,7 @@ const SEARCH_EXT_FAMILY: Record<string, readonly string[]> = {
   drawio: ['drawio', 'dio', 'drawio.svg', 'drawio.png', 'vsdx'],
   whiteboard: ['whiteboard', 'excalidraw', 'excalidraw.png', 'excalidraw.svg'],
   image: ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp'],
+  voice: ['voicenote'],
 }
 
 /** one recursive watcher per tree root; follows the save-folder setting and the added folders */
@@ -5867,6 +5969,9 @@ function applyMenuFor(kind: TabKind): void {
       break
     case 'image':
       buildImageMenu()
+      break
+    case 'voice':
+      buildVoiceMenu()
       break
     case 'video':
       buildVideoMenu()
@@ -6051,6 +6156,7 @@ const HOME_KIND_TO_EDITOR: Record<Exclude<HomeKind, 'pdfTools'>, string> = {
   xmind: 'mindmap',
   drawio: 'diagram',
   whiteboard: 'whiteboard',
+  voice: 'voice',
   hwp: 'hwp',
   pdf: 'pdf',
 }
@@ -6298,7 +6404,9 @@ function createShellWindow(): void {
                           ? tm('untitledWhiteboard')
                           : kind === 'image'
                             ? tm('untitledImage')
-                            : tm('untitledSheet'),
+                            : kind === 'voice'
+                              ? tm('untitledVoice')
+                              : tm('untitledSheet'),
     // the tab strip is interface chrome, so its height follows the scale
     () => currentUiScale,
     // every split change: remember it, re-role the pane views, tell the strip
@@ -6684,10 +6792,12 @@ function createShellWindow(): void {
   if (process.env.ELECTRON_RENDERER_URL) {
     void win.loadURL(process.env.ELECTRON_RENDERER_URL)
   } else {
-    void win.loadFile(
-      join(__dirname, '../renderer/index.html'),
-      imageEditorOn() ? {} : { query: IMAGE_EDITOR_OFF_QUERY },
-    )
+    void win.loadFile(join(__dirname, '../renderer/index.html'), {
+      query: {
+        ...(imageEditorOn() ? {} : IMAGE_EDITOR_OFF_QUERY),
+        ...(voiceNotesOn() ? {} : VOICE_NOTES_OFF_QUERY),
+      },
+    })
   }
 }
 
@@ -6734,6 +6844,7 @@ const OPEN_DIALOG_EXTENSIONS = [
   'excalidraw.png',
   'excalidraw.svg',
   ...(imageEditorOn() ? PICTURE_EXTENSIONS : []),
+  ...(voiceNotesOn() ? ['voicenote'] : []),
 ]
 
 function notifyUnsupportedFile(filePath: string): void {
@@ -7057,6 +7168,13 @@ function routeDocumentPath(filePath: string): boolean {
     recordRecentFile(filePath)
     if (existing) tabManager.activateTab(existing)
     else tabManager.openImageTab(filePath)
+    return true
+  }
+  if (VOICE_RE.test(filePath) && voiceNotesOn()) {
+    recordRecentFile(filePath)
+    const existing = tabManager.findVoiceTabByPath(filePath)
+    if (existing) tabManager.activateTab(existing)
+    else tabManager.openVoiceTab({ path: filePath })
     return true
   }
   notifyUnsupportedFile(filePath)
@@ -7393,6 +7511,14 @@ function openClipboardPicture(): boolean {
   revealShellWindow()
   ensureTabManager().openImageTab(null, new Uint8Array(picture.toPNG()))
   return true
+}
+
+function newVoiceTab(): void {
+  try {
+    bindPendingDir('voice', tabManager?.openVoiceTab())
+  } catch (err) {
+    surfaceNewTabError(err)
+  }
 }
 
 function newWhiteboardTab(): void {
@@ -8028,6 +8154,7 @@ function registerHomeIpc(): void {
         ...(imageEditorOn()
           ? [{ name: tm('filterImage'), extensions: [...PICTURE_EXTENSIONS] }]
           : []),
+        ...(voiceNotesOn() ? [{ name: tm('filterVoice'), extensions: ['voicenote'] }] : []),
       ],
       properties: ['openFile', 'multiSelections'],
     })
@@ -8076,6 +8203,12 @@ function registerHomeIpc(): void {
   ipcMain.handle(HOME_CHANNELS.newWhiteboard, (_event, opts?: NewFileOpts) => {
     rememberPendingDir('whiteboard', opts)
     newWhiteboardTab()
+  })
+
+  ipcMain.handle(HOME_CHANNELS.newVoice, (_event, opts?: NewFileOpts) => {
+    if (!voiceNotesOn()) return
+    rememberPendingDir('voice', opts)
+    newVoiceTab()
   })
 
   ipcMain.handle(HOME_CHANNELS.pasteImage, () => {
@@ -8721,6 +8854,7 @@ interface MenuIconSet {
   diagram: NativeImage
   whiteboard: NativeImage
   image: NativeImage
+  voice: NativeImage
   home: NativeImage
 }
 const MENU_ICON_PATHS: Record<keyof MenuIconSet, readonly [string, string]> = {
@@ -8736,6 +8870,7 @@ const MENU_ICON_PATHS: Record<keyof MenuIconSet, readonly [string, string]> = {
   diagram: [menuDiagramIcon1x, menuDiagramIcon2x],
   whiteboard: [menuWhiteboardIcon1x, menuWhiteboardIcon2x],
   image: [menuImageIcon1x, menuImageIcon2x],
+  voice: [menuVoiceIcon1x, menuVoiceIcon2x],
   home: [menuHomeIcon1x, menuHomeIcon2x],
 }
 // Decode each icon on first demand rather than all 24 PNGs when e.g. only the tray icon is read.
@@ -8777,12 +8912,15 @@ const TAB_MENU_ICON: Record<TabKind, keyof MenuIconSet> = {
   diagram: 'diagram',
   whiteboard: 'whiteboard',
   image: 'image',
+  voice: 'voice',
   video: 'home',
   help: 'home',
 }
 
 function readHomeKinds(): HomeKindsSettings {
-  return normalizeHomeKinds(readAppSettings(APP_SETTINGS_PATH())[HOME_KINDS_SETTING_KEY])
+  const kinds = normalizeHomeKinds(readAppSettings(APP_SETTINGS_PATH())[HOME_KINDS_SETTING_KEY])
+  if (voiceNotesOn()) return kinds
+  return { ...kinds, order: kinds.order.filter((kind) => kind !== 'voice') }
 }
 
 /** what each new-document entry is called and opens in the shell's menus */
@@ -8798,6 +8936,7 @@ const NEW_KIND_MENU: Record<
   xmind: { label: 'menuNewMindmap', icon: 'mindmap', open: () => newMindmapTab() },
   drawio: { label: 'menuNewDiagram', icon: 'diagram', open: () => newDiagramTab() },
   whiteboard: { label: 'menuNewWhiteboard', icon: 'whiteboard', open: () => newWhiteboardTab() },
+  voice: { label: 'menuNewVoice', icon: 'voice', open: () => newVoiceTab() },
   hwp: { label: 'menuNewHwp', icon: 'hwp', open: () => newHwpTab() },
   pdf: { label: 'menuNewPdf', icon: 'pdf', open: () => void newPdfTab() },
 }
@@ -9300,6 +9439,10 @@ function activeWhiteboardTarget() {
 
 function activeImageTarget() {
   return activeEditorTarget('image', () => tabManager?.activeImageTab())
+}
+
+function activeVoiceTarget() {
+  return activeEditorTarget('voice', () => tabManager?.activeVoiceTab())
 }
 
 /** the document a kind's File menu acts on, for the provenance entries (spec 8.2, 9) */
@@ -10646,6 +10789,97 @@ function buildImageMenu(): void {
         { type: 'separator' },
         { role: 'togglefullscreen', label: labels.fullscreen },
       ],
+    },
+    windowMenuTemplate(process.platform, labels),
+    {
+      role: 'help',
+      label: tm('menuHelp'),
+      submenu: [
+        { label: tm('thirdPartyNotices'), click: () => void openThirdPartyNotices() },
+        { type: 'separator' },
+        ...helpCheckUpdatesItems(labels),
+        aboutMenuItem(labels),
+      ],
+    },
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
+// ---- voice note menu (voice-main has no menu of its own; the shell owns its tabs) ----
+
+function buildVoiceMenu(): void {
+  const isMac = process.platform === 'darwin'
+  const labels = appMenuLabels(currentLang())
+  const toNote = (command: VoiceMenuCommand) => () => {
+    const tab = activeVoiceTarget()
+    if (tab) voiceSendMenuCommand(tab.webContents, command)
+  }
+  const save = (mode: SaveMode) => () => {
+    const tab = activeVoiceTarget()
+    if (tab) void voiceTriggerSave(tab.webContents, mode)
+  }
+  const template: MenuItemConstructorOptions[] = [
+    ...(isMac ? [macAppMenuTemplate(labels)] : []),
+    {
+      label: tm('menuFile'),
+      submenu: [
+        {
+          label: tm('menuSectionNew'),
+          accelerator: 'CmdOrCtrl+N',
+          click: () => newVoiceTab(),
+        },
+        {
+          label: tm('menuOpen'),
+          accelerator: 'CmdOrCtrl+O',
+          click: () => void openFileViaDialog(),
+        },
+        { type: 'separator' },
+        {
+          label: tm('backToHome'),
+          accelerator: 'Shift+CmdOrCtrl+H',
+          click: () => tabManager?.openHomeTab(),
+        },
+        { type: 'separator' },
+        { label: tm('menuSave'), accelerator: 'CmdOrCtrl+S', click: save('save') },
+        { label: tm('menuSaveAs'), accelerator: 'CmdOrCtrl+Shift+S', click: save('save-as') },
+        { type: 'separator' },
+        { label: tm('menuClose'), accelerator: 'CmdOrCtrl+W', click: () => closeFocusedEditor() },
+      ],
+    },
+    {
+      label: labels.edit,
+      submenu: [
+        {
+          label: labels.undo,
+          accelerator: 'CmdOrCtrl+Z',
+          registerAccelerator: false,
+          click: toNote('undo'),
+        },
+        {
+          label: labels.redo,
+          accelerator: isMac ? 'Shift+Cmd+Z' : 'Ctrl+Y',
+          registerAccelerator: false,
+          click: toNote('redo'),
+        },
+        { type: 'separator' },
+        { role: 'cut', label: labels.cut },
+        { role: 'copy', label: labels.copy },
+        { role: 'paste', label: labels.paste },
+        { role: 'delete', label: labels.delete },
+        { type: 'separator' },
+        { role: 'selectAll', label: labels.selectAll },
+        { type: 'separator' },
+        {
+          label: tm('menuFind'),
+          accelerator: 'CmdOrCtrl+F',
+          registerAccelerator: false,
+          click: toNote('find'),
+        },
+      ],
+    },
+    {
+      label: labels.view,
+      submenu: [{ role: 'togglefullscreen', label: labels.fullscreen }],
     },
     windowMenuTemplate(process.platform, labels),
     {
@@ -12179,6 +12413,7 @@ app.whenReady().then(async () => {
         return null
       }
     },
+    recordingEntry: () => recordingTrayEntry(),
     readSettings: () => normalizeQuickLookSettings(readAppSettings(APP_SETTINGS_PATH()).quickLook),
     writeSettings: (next) => writeAppSetting(APP_SETTINGS_PATH(), 'quickLook', next),
     openInEditor: (filePath) => {
@@ -12189,7 +12424,8 @@ app.whenReady().then(async () => {
       revealShellWindow()
     },
     quitApp: () => {
-      stopQuickLookRuntime()
+      // the icon is the way back to a window that a recording only hid
+      if (!voiceIsBusy()) stopQuickLookRuntime()
       app.quit()
     },
     filePanelLayout: () => {
@@ -12344,6 +12580,7 @@ app.whenReady().then(async () => {
           if (!ok) throw new Error('whiteboard save failed')
         },
       },
+      voice: { read: voiceReadText },
     }),
     // the headless create_*/read_* tools delegate to the bundled genoffice CLI
     // (the same engines, no second implementation); it runs on the app's own
@@ -12486,6 +12723,34 @@ app.whenReady().then(async () => {
   installPointerSize(app)
   installTabShortcuts()
   createShellWindow()
+  if (voiceNotesOn()) {
+    installVoiceShell({
+      window: () => shellWindow,
+      reveal: revealShellWindow,
+      manager: () => tabManager,
+      fileSaved: (contents, path) => {
+        tabManager?.setTabFileFor(contents.id, path)
+        detachedSetFileFor(contents.id, path)
+        recordRecentFile(path)
+        pendingDirByWc.delete(contents.id)
+      },
+      titleChanged: (contents, title) => {
+        tabManager?.setTabTitleFor(contents.id, title)
+        detachedSetTitleFor(contents.id, title)
+      },
+      folderFor: (contents) => {
+        const dir = pendingDirByWc.get(contents.id)?.dir
+        return dir && existsSync(dir) ? dir : null
+      },
+      trayIcon: () => {
+        try {
+          return menuIcons().home
+        } catch {
+          return null
+        }
+      },
+    })
+  }
   // deferred to ready: labels need currentLang(), which reads app.getLocale()
   installBackToHomeItems()
   installDocumentLinkMenuItems()
@@ -12637,11 +12902,12 @@ app.on('window-all-closed', () => {
   // A headless export destroys its hidden window between documents; only
   // runHeadlessExportEntry decides when that run is over.
   if (headlessArgv.kind !== 'none' || renderPagesArgv.kind !== 'none') return
-  if (shouldKeepQuickLookInTray()) return
+  if (recordingHoldsApp() || shouldKeepQuickLookInTray()) return
   if (process.platform !== 'darwin') app.quit()
 })
 
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
+  if (recordingHoldsQuit()) return event.preventDefault()
   // "Restart & Install": the tabs as they are now come back after the update,
   // whatever the closing windows report on the way out
   if (updateRestartRequested()) holdSessionTabsForUpdateRestart()
@@ -12659,7 +12925,8 @@ app.on('before-quit', () => {
 })
 
 // after every window has closed, so the shell window's own 'closed' republish cannot revive the file
-app.on('will-quit', () => {
+app.on('will-quit', (event) => {
+  if (voiceHoldsEnd()) return event.preventDefault()
   // the quit path completed: the next launch is a normal one (a no-op in a
   // second instance or a headless export, which never started a record),
   // unless it is the restart into an update, which brings the tabs back.

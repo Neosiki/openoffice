@@ -14,6 +14,7 @@ export const en = {
   item_hwp: 'Hangul (HWP) editor',
   item_epub: 'EPUB editor',
   item_image: 'Image editor',
+  item_voice: 'Voice note',
   offMessage: '{item} is turned off. Turn it on and open?',
   offDetailFiles: '{count} files will open in it.',
   turnOnAndOpen: 'Turn on and open',

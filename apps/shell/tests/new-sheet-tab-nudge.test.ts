@@ -149,6 +149,12 @@ vi.mock('../../diagram/src/main/diagram-main', () => ({
   diagramTabIdentity: vi.fn(),
   requestDiagramClose: vi.fn(() => Promise.resolve(true)),
 }))
+vi.mock('../../voice/src/main/voice-main', () => ({
+  createVoiceView: vi.fn(() => makeFakeView()),
+  voiceIsDirty: vi.fn(() => false),
+  voiceIsRecordingIn: vi.fn(() => false),
+  requestVoiceClose: vi.fn(() => Promise.resolve(true)),
+}))
 vi.mock('../../image/src/main/image-main', () => ({
   createImageView: vi.fn(() => makeFakeView()),
   imageIsDirty: vi.fn(() => false),

@@ -86,6 +86,7 @@ const FORMATS = {
   diagram: { color: '#7A9A12', picto: 'flow' }, // olive
   whiteboard: { color: '#12A39A', picto: 'board' }, // teal
   image: { color: '#5A9E2C', picto: 'picture' }, // leaf green
+  voice: { color: '#D4552E', picto: 'wave' }, // terracotta
   txt: { color: '#7B8494', picto: 'lines' }, // gray
   json: { color: '#C08A0A', picto: 'braces' }, // gold
 }
@@ -93,7 +94,6 @@ const FORMATS = {
 /** Attachment kinds that are not a single format. */
 const GENERIC = {
   video: { color: '#6A4FD0', picto: 'play' }, // blue violet
-  voice: { color: '#D4552E', picto: 'wave' }, // terracotta
   document: { color: '#7B8494', picto: 'lines' }, // gray
   general: { color: '#A0A7B2', picto: 'none' }, // light gray
 }
@@ -126,6 +126,7 @@ const MENU_TYPES = [
   'diagram',
   'whiteboard',
   'image',
+  'voice',
 ]
 
 /** attachment-card file name -> icon key (FORMATS or GENERIC) */

@@ -23,7 +23,12 @@ import {
   startMacSwap,
 } from './mac-update'
 import type { UpdateLogger } from './update-log'
-import { reopenedByInstaller, requestUpdateRestart, updateRestartRequested } from './update-restart'
+import {
+  reopenedByInstaller,
+  requestUpdateRestart,
+  updateRestartHeld,
+  updateRestartRequested,
+} from './update-restart'
 import type { UpdateInfo } from 'electron-updater'
 import { createI18n, getUiLang, htmlLang } from '@genoffice/i18n'
 import { GITHUB_LATEST_RELEASE_URL, githubReleaseTagUrl } from '@genoffice/electron-utils'
@@ -1120,7 +1125,9 @@ export function initAutoUpdater(
   // cancelled: the right moment to hand over to the installer. Only "Restart &
   // Install" installs. An ordinary quit never does: the user would not know an
   // install is running and could open the app into it (decision 0077).
-  app.on('will-quit', () => {
+  app.on('will-quit', (event) => {
+    // held for what is still being written: it comes once more
+    if (event.defaultPrevented) return
     if (!selfUpdates || phase !== 'downloaded' || latestSeenVersion === null) return
     if (!updateRestartRequested()) return
     if (isMac) startMacSwapFor(latestSeenVersion)
@@ -1191,6 +1198,7 @@ export function initAutoUpdater(
     onInstall: () => {
       closeUpdateWindow()
       if (latestSeenVersion === null || phase !== 'downloaded') return
+      if (updateRestartHeld(actions.onInstall)) return
       log('restart requested to install', latestSeenVersion)
       requestUpdateRestart()
       // let the window fully close before tearing the app down; the installer

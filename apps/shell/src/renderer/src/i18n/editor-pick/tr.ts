@@ -31,4 +31,5 @@ export const tr = {
   itemHwp: 'HWP (Hangıl)',
   itemEpub: 'E-kitap (EPUB)',
   itemImage: 'Görüntü',
+  itemVoice: 'Sesli not',
 } satisfies Record<keyof typeof zh, string>

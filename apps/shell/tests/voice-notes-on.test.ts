@@ -1,0 +1,81 @@
+/** Voice notes on trial: an app that does not offer them knows nothing of their files. */
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import voiceRelease from '../../voice/release.json'
+import { appForPath, renameStaysInApp } from '../src/main/app-routing'
+import { handleDroppedFiles, type DroppedFilesDeps } from '../src/main/dropped-files'
+import { listFolder } from '../src/main/folder-tree'
+import { collectLaunchPaths, LAUNCHABLE_EXTS } from '../src/main/launch-paths'
+import { capabilityReport } from '../src/main/mcp/tools/formats'
+import { extractQuickLook } from '../src/main/quick-look/extract'
+import { setVoiceNotesOn } from '../src/main/voice-notes-on'
+import { EDITOR_ITEM_HOME_KIND, EDITOR_ITEM_TAB_KIND } from '../src/shared/editor-choice'
+import { HOME_KINDS } from '../src/shared/home-kinds'
+import { isQuickLookSupportedPath } from '../src/shared/quick-look-api'
+import { VOICE_NOTES_OFF_QUERY, voiceNotesOffered } from '../src/shared/voice-notes-query'
+
+afterEach(() => setVoiceNotesOn(true))
+
+describe('voice notes in the shell', () => {
+  it('have their place in every list', () => {
+    expect(appForPath('C:/a/회의.voicenote')).toBe('voice')
+    expect(renameStaysInApp('C:/a/a.voicenote', 'b.voicenote')).toBe(true)
+    expect(renameStaysInApp('C:/a/a.voicenote', 'b.docx')).toBe(false)
+    expect(LAUNCHABLE_EXTS).toContain('voicenote')
+    expect(HOME_KINDS).toContain('voice')
+    expect(EDITOR_ITEM_TAB_KIND.voice).toBe('voice')
+    expect(EDITOR_ITEM_HOME_KIND.voice).toBe('voice')
+    expect(isQuickLookSupportedPath('a.voicenote')).toBe(true)
+  })
+
+  it('are not released yet', () => {
+    expect(voiceRelease.released).toBe(false)
+  })
+})
+
+describe('while voice notes are not offered', () => {
+  it('opens none', async () => {
+    setVoiceNotesOn(false)
+    expect(appForPath('C:/a/회의.voicenote')).toBeUndefined()
+    const named = ['C:/a/회의.voicenote', 'C:/a/b.docx']
+    expect(collectLaunchPaths(named, undefined, () => true)).toEqual(['C:/a/b.docx'])
+    const opened: string[] = []
+    const deps = {
+      openDocumentPath: (path: string) => opened.push(path) > 0,
+      revealShellWindow: vi.fn(),
+      showWarning: vi.fn(),
+      unsupportedMessage: () => '',
+      skillSourceOf: async () => undefined,
+      importSkills: vi.fn(),
+      noSkillsFound: vi.fn(),
+    } as unknown as DroppedFilesDeps
+    await handleDroppedFiles(named, deps)
+    expect(opened).toEqual(['C:/a/b.docx'])
+  })
+
+  it('shows none in a folder, in a preview or to an agent', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ieum-notes-'))
+    try {
+      const path = join(dir, '회의.voicenote')
+      writeFileSync(path, '')
+      const names = () => listFolder(dir, new Set()).files.map((file) => basename(file.path))
+      const families = () => capabilityReport().map(({ family }) => family)
+      expect(names()).toEqual(['회의.voicenote'])
+      expect(families()).toContain('voice')
+      expect(await extractQuickLook(path)).toMatchObject({ error: 'unreadable' })
+      setVoiceNotesOn(false)
+      expect(names()).toEqual([])
+      expect(families()).not.toContain('voice')
+      expect(await extractQuickLook(path)).toMatchObject({ error: 'unsupported' })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('tells the pages by their address', () => {
+    expect(voiceNotesOffered('')).toBe(true)
+    expect(voiceNotesOffered(`?${new URLSearchParams(VOICE_NOTES_OFF_QUERY)}`)).toBe(false)
+  })
+})

@@ -3,6 +3,7 @@
 /// booting the whole shell main process.
 import { partitionDropPayload } from '@genoffice/electron-utils'
 import { imageEditorOn, isPlainPicture } from './image-editor-on'
+import { isVoiceNote, voiceNotesOn } from './voice-notes-on'
 import type { DroppedSkillSource } from './user-skills'
 
 export interface DroppedFilesDeps {
@@ -44,8 +45,11 @@ export interface DroppedFilesDeps {
  */
 export async function handleDroppedFiles(raw: unknown, deps: DroppedFilesDeps): Promise<void> {
   const { supported: known, skillFiles, unsupportedExts } = partitionDropPayload(raw)
-  // a picture dropped on home is passed over while the image editor is not offered
-  const supported = known.filter((path) => imageEditorOn() || !isPlainPicture(path))
+  // a picture or a voice note dropped on home is passed over while its editor is not offered
+  const supported = known.filter(
+    (path) =>
+      (imageEditorOn() || !isPlainPicture(path)) && (voiceNotesOn() || !isVoiceNote(path)),
+  )
   let opened = false
   if (deps.openPaths) {
     if (supported.length > 0) opened = await deps.openPaths(supported)

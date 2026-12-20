@@ -11,6 +11,16 @@
 
 let restartRequested = false
 
+/** Says that the installer has to wait, and calls `goOn` when it need not any more. */
+type Gate = (goOn: () => void) => boolean
+let gate: Gate | null = null
+
+export function setUpdateRestartGate(next: Gate): void {
+  gate = next
+}
+
+export const updateRestartHeld: Gate = (goOn) => gate?.(goOn) ?? false
+
 export function requestUpdateRestart(): void {
   restartRequested = true
 }

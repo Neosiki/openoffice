@@ -14,6 +14,7 @@ export const ar = {
   item_hwp: 'محرر الهانغول (HWP)',
   item_epub: 'محرر EPUB',
   item_image: 'محرر الصور',
+  item_voice: 'ملاحظة صوتية',
   offMessage: '{item} متوقف. هل تريد تشغيله والفتح؟',
   offDetailFiles: 'سيُفتح به {count} من الملفات.',
   turnOnAndOpen: 'تشغيل وفتح',

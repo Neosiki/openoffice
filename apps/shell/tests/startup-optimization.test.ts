@@ -53,6 +53,7 @@ const {
   configureQuickLookWindow,
   shouldKeepQuickLookInTray,
   stopQuickLookRuntime,
+  syncQuickLookTray,
 } = await import('../src/main/quick-look/quick-look-window')
 
 const { POINTER_SIZE_FOCUS_COOLDOWN_MS, POINTER_SIZE_INITIAL_DELAY_MS, installPointerSize } =
@@ -102,6 +103,33 @@ describe('startup optimizations', () => {
     // Advancing past the delay does not recreate the tray.
     vi.advanceTimersByTime(QUICK_LOOK_STARTUP_DELAY_MS + 100)
     expect(trayCtorMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the one icon while sound is recorded, whatever the settings say', () => {
+    if (process.platform !== 'win32') return
+    let recording = false
+    configureQuickLookWindow({
+      parentWindow: () => null,
+      lang: () => 'en',
+      theme: () => 'system',
+      trayIcon: () => ({ fake: true }) as unknown as Electron.NativeImage,
+      recordingEntry: () => (recording ? { tooltip: 'Recording', menu: [], open: () => {} } : null),
+      readSettings: () => ({ explorerSpacePreview: false, keepInTray: false }),
+      writeSettings: () => {},
+      openInEditor: () => {},
+      showShellWindow: () => {},
+      quitApp: () => {},
+    })
+    syncQuickLookTray()
+    expect(trayCtorMock).not.toHaveBeenCalled()
+    recording = true
+    syncQuickLookTray()
+    vi.advanceTimersByTime(QUICK_LOOK_STARTUP_DELAY_MS + 100)
+    syncQuickLookTray()
+    expect(trayCtorMock).toHaveBeenCalledTimes(1)
+    recording = false
+    syncQuickLookTray()
+    expect(trayDestroyMock).toHaveBeenCalledTimes(1)
   })
 
   it('cancels the deferred QuickLook startup timer when stopped before it fires', () => {

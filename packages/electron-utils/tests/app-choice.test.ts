@@ -21,7 +21,7 @@ import {
 
 afterEach(() => setAppChoiceSource(null))
 
-const TWELVE_EDITORS = [
+const ALL_EDITORS = [
   'docs',
   'sheets',
   'slides',
@@ -34,10 +34,11 @@ const TWELVE_EDITORS = [
   'hwp',
   'epub',
   'image',
+  'voice',
 ]
 
 describe('editor items', () => {
-  it('lists thirteen items in a fixed order, twelve editors and one tool', () => {
+  it('lists its items in a fixed order, the editors and one tool', () => {
     expect(EDITOR_ITEM_IDS).toEqual([
       'docs',
       'sheets',
@@ -52,8 +53,9 @@ describe('editor items', () => {
       'hwp',
       'epub',
       'image',
+      'voice',
     ])
-    expect(EDITOR_ONLY_ITEM_IDS).toEqual(TWELVE_EDITORS)
+    expect(EDITOR_ONLY_ITEM_IDS).toEqual(ALL_EDITORS)
     expect(EDITOR_ITEM_IDS.filter(isToolItem)).toEqual(['pdfTools'])
   })
 
@@ -81,11 +83,11 @@ describe('reading the stored choice', () => {
   })
 
   it('reads all twelve editors off as everything on, with or without the tool', () => {
-    expect(normalizeEditorOff({ off: TWELVE_EDITORS })).toEqual([])
+    expect(normalizeEditorOff({ off: ALL_EDITORS })).toEqual([])
     expect(normalizeEditorOff({ off: [...EDITOR_ITEM_IDS] })).toEqual([])
     // only the PDF tools on still means no editor is on
-    expect(allEditorsOff(editorOffList({ off: TWELVE_EDITORS }))).toBe(true)
-    expect(allEditorsOff(editorOffList({ off: TWELVE_EDITORS.slice(1) }))).toBe(false)
+    expect(allEditorsOff(editorOffList({ off: ALL_EDITORS }))).toBe(true)
+    expect(allEditorsOff(editorOffList({ off: ALL_EDITORS.slice(1) }))).toBe(false)
   })
 
   it('keeps the tool alone off', () => {

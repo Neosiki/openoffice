@@ -14,6 +14,7 @@ export const th = {
   item_hwp: 'ตัวแก้ไขฮันกึล (HWP)',
   item_epub: 'ตัวแก้ไข EPUB',
   item_image: 'ตัวแก้ไขรูปภาพ',
+  item_voice: 'บันทึกเสียง',
   offMessage: '{item} ปิดอยู่ เปิดใช้แล้วเปิดไฟล์ไหม',
   offDetailFiles: 'มีไฟล์ {count} ไฟล์ที่จะเปิดด้วยตัวนี้',
   turnOnAndOpen: 'เปิดใช้และเปิด',
