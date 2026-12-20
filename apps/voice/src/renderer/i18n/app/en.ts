@@ -1,8 +1,6 @@
-import { notices } from '../../shared/i18n/notices-en'
+import type { zh } from './zh'
 
-export const strings = {
-  ...notices,
-
+export const en = {
   // the first rows of the window
   save: 'Save',
   undo: 'Undo',
@@ -341,4 +339,4 @@ export const strings = {
   aiToolNotChanged: 'Note not changed',
   aiToolDocument: 'Make a document',
   aiToolDocumentMade: 'Made {name}',
-}
+} satisfies Record<keyof typeof zh, string>

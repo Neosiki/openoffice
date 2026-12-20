@@ -1,5 +1,6 @@
-/** What the recorder has to say: in a system notification, and on the screen of the recording. */
-export const notices = {
+import type { zh } from './zh'
+
+export const en = {
   noticeAskBreak: 'The recording went on after a break of {minutes} minutes',
   noticeAskBreakBody: 'Keep what was recorded since, or discard it and finish?',
   noticeAskSleep: 'Recording stopped while the computer slept',
@@ -28,4 +29,4 @@ export const notices = {
   noticeLostBody: 'What was recorded until now is kept. Open the recording.',
   noticeEndedDisk: 'The recording ended because the disk is full',
   noticeEndedBody: 'What was recorded until then is kept.',
-}
+} satisfies Record<keyof typeof zh, string>

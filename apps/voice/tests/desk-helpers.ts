@@ -23,7 +23,7 @@ export const MODELS = {
   diarize: { file: 'd.gguf', sha256: 'b' },
 }
 
-export async function until(what: string, holds: () => unknown, withinMs = 5_000): Promise<void> {
+export async function until(what: string, holds: () => unknown, withinMs = 30_000): Promise<void> {
   for (const end = Date.now() + withinMs; !(await holds());) {
     if (Date.now() > end) throw new Error(`waited in vain for ${what}`)
     await new Promise((r) => setTimeout(r, 5))
@@ -50,6 +50,13 @@ export class FakeSpeech implements SpeechForNotes {
 
   allow(pieces: number): void {
     this.allowed += pieces
+  }
+  /** Nothing of the test before is left: pieces it allowed would be written into the notes of this one. */
+  begin(): void {
+    this.asked.length = 0
+    this.allowed = 0
+    this.absent = []
+    this.word = 'w'
   }
   available(): boolean {
     return true

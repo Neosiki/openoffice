@@ -1,4 +1,4 @@
-import { notices } from '../../shared/i18n/notices-en'
+import type { zh } from './zh'
 
 export const en = {
   recordingName: 'Recording {when}',
@@ -87,6 +87,4 @@ export const en = {
   trayRecording: 'Recording',
   trayPaused: 'Recording paused',
   trayOpen: 'Show the recording',
-
-  ...notices,
-}
+} satisfies Record<keyof typeof zh, string>

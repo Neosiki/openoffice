@@ -1021,6 +1021,11 @@ html[data-ai-panel-side='right'] .vn-body > .ai-dock {
   background: var(--fill-subtle);
 }
 
+/* Time runs from the right there, and back and forward point along it. */
+[dir='rtl'] .vn-player .vn-icon:not(.round) svg {
+  transform: scaleX(-1);
+}
+
 [dir='rtl'] .vn-lane {
   transform: scaleX(-1);
 }

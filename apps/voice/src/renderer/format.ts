@@ -1,11 +1,15 @@
 import { htmlLang, type Lang } from '@genoffice/i18n'
 import type { TFunc } from './i18n/locale'
 
+/** With the digits of the other numbers on the screen, which are Latin in every language. */
+const numbers = (lang: Lang, options: Intl.NumberFormatOptions) =>
+  new Intl.NumberFormat(`${htmlLang(lang)}-u-nu-latn`, options)
+
 /** `386MB`, `1.2GB`: decimal units, as download pages and disks count. */
 export function sizeText(bytes: number, lang: Lang): string {
   const [amount, unit] = bytes >= 1e9 ? [bytes / 1e9, 'GB'] : [bytes / 1e6, 'MB']
   const digits = unit === 'GB' && amount < 10 ? 1 : 0
-  const shown = new Intl.NumberFormat(htmlLang(lang), { maximumFractionDigits: digits })
+  const shown = numbers(lang, { maximumFractionDigits: digits })
   return `${shown.format(amount)}${unit}`
 }
 
@@ -39,4 +43,4 @@ export function languageName(code: string, lang: Lang): string {
 }
 
 export const percentText = (part: number, lang: Lang): string =>
-  new Intl.NumberFormat(htmlLang(lang), { style: 'percent' }).format(part)
+  numbers(lang, { style: 'percent' }).format(part)
