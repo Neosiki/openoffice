@@ -245,12 +245,27 @@ describe('what the person asked for last', () => {
     await cutShort(place, () => recording.finish())
     await until('the end', () => recording.ended)
     expect(events).toEqual(['finished'])
-    expect(place.sessionJson()).toMatchObject({ state: 'finished', finishReason: 'person' })
+    expect(place.sessionJson()).toMatchObject({
+      ...{ state: 'finished', finishReason: 'person' },
+      // Whoever ends it misses nothing after that.
+      gaps: [],
+    })
     const [only, ...more] = place.stretches()
     expect(more).toEqual([])
     expect(only!.playedMs + only!.lengthMs).toBeLessThan(asked + 100)
     await until('the last process', () => place.processes().length === 0)
   }, 30_000)
+
+  it('can be asked for twice, and once more when it is done', async () => {
+    const place = enter()
+    const { recording, events } = await start(place)
+    await wait(1_000)
+    await Promise.all([recording.finish(), recording.finish()])
+    expect(events).toEqual(['finished'])
+    await recording.finish()
+    // That is not what was done.
+    await expect(recording.discardAndFinish(0)).rejects.toMatchObject({ code: 'unreachable' })
+  }, 60_000)
 
   it('leaves it paused', async () => {
     const place = enter()
@@ -384,6 +399,18 @@ describe('an app that leaves', () => {
     expect(isRunning(pid)).toBe(true)
     expect(existsSync(back)).toBe(false)
     await finish(place, pid)
+  }, 60_000)
+
+  it('with the system that then does not end is back after a minute', async () => {
+    // ten minutes in one
+    const place = enter({ speed: 10 })
+    const app = place.startApp(undefined, true)
+    await place.heard('said')
+    killTree(app.pid!)
+    const gone = Date.now()
+    const back = await until('the app', () => place.news().find((n) => n.what === 'attached-again'))
+    expect(back.at - gone).toBeGreaterThan(5_900)
+    await finish(place, await place.recorderPid())
   }, 60_000)
 
   it('is not held up by a recorder that does not answer', async () => {

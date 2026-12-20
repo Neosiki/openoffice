@@ -93,6 +93,7 @@ export type Command =
   | { type: 'keep-recording'; confirmFromMs: number }
   | { type: 'discard-and-finish'; confirmFromMs: number }
   | { type: 'leave' }
+  | { type: 'system-is-ending' }
 
 export type RefusedWhy = 'wrong-session' | 'unknown' | 'finished' | 'out-of-date'
 

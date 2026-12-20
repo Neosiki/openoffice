@@ -561,6 +561,11 @@ impl Recorder {
         }
     }
 
+    /// See [`Machine::was_to_end`].
+    pub fn was_to_end(&mut self) {
+        self.machine.was_to_end();
+    }
+
     pub fn status(&mut self) -> Status {
         let mut notices = self.machine.standing();
         if self.warned_at.is_some() {

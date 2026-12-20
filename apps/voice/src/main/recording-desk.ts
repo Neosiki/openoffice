@@ -317,6 +317,11 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
     await this.current?.recording.leave()
   }
 
+  /** The recorder brings the app back if the computer is still there a minute after it. */
+  systemIsEnding(): Promise<void> {
+    return this.current?.recording.systemIsEnding() ?? Promise.resolve()
+  }
+
   private mine(): Live {
     if (!this.current) throw new RecorderError('closed')
     return this.current

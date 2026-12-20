@@ -8,6 +8,11 @@ const TRIES: u32 = 3;
 const START_MS: i64 = 45_000;
 /// The old one may still be leaving when its process is called gone.
 const PAUSE_MS: i64 = 1_000;
+/// The same when the system is said to end: it takes everything down by then, or
+/// somebody has called it off.
+const ENDING_MS: i64 = 60_000;
+/// An app that is still there so much later outlived an end that was called off.
+const CALLED_OFF_MS: i64 = 600_000;
 /// An app that stayed for this long did not fail to start.
 const STAYED_MS: i64 = 60_000;
 
@@ -19,6 +24,8 @@ pub struct Presence {
     attached_at: i64,
     /// It said that it goes on purpose.
     left: bool,
+    /// When it said that the system is about to end.
+    ending_at: Option<i64>,
     last_gone: Option<u32>,
     gone_at: Option<i64>,
     tries: u32,
@@ -74,6 +81,10 @@ impl Presence {
         self.left = true;
     }
 
+    pub fn system_is_ending(&mut self, now: i64) {
+        self.ending_at = Some(now);
+    }
+
     fn look(&mut self, now: i64) {
         if self.attached == 0 && self.running.is_empty() {
             self.gone_at.get_or_insert(now);
@@ -85,10 +96,11 @@ impl Presence {
         let Some(gone_at) = self.gone_at.filter(|_| !self.left) else {
             return false;
         };
+        let ending = (self.ending_at).is_some_and(|t| gone_at - t < CALLED_OFF_MS);
         // Attached since the last try and gone again, or still on its way?
         let due = match self.tried_at {
             Some(t) if t >= gone_at => t + START_MS,
-            _ => gone_at + PAUSE_MS,
+            _ => gone_at + if ending { ENDING_MS } else { PAUSE_MS },
         };
         if self.tries >= TRIES || now < due {
             return false;
@@ -141,6 +153,23 @@ mod tests {
         p.detached(1_000_000);
         p.process_gone(9, 1_000_000);
         assert_eq!(starts(&mut p, 1_000_000, 1_020_000), [1_001_000]);
+    }
+
+    #[test]
+    fn the_end_of_the_system_is_waited_for_and_can_be_called_off() {
+        let mut p = app(7);
+        p.system_is_ending(100_000);
+        p.detached(103_000);
+        p.process_gone(7, 103_000);
+        assert_eq!(starts(&mut p, 103_000, 200_000), [163_000]);
+
+        // Called off, and the app is still there. Hours later it crashes.
+        let mut p = app(7);
+        p.system_is_ending(100_000);
+        assert!(starts(&mut p, 100_000, 9_000_000).is_empty());
+        p.detached(9_000_000);
+        p.process_gone(7, 9_000_000);
+        assert_eq!(starts(&mut p, 9_000_000, 9_040_000), [9_001_000]);
     }
 
     #[test]

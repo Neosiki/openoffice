@@ -2,7 +2,7 @@
 import { appendFileSync } from 'node:fs'
 import { findRecording, startRecording } from '../../src'
 
-const { log, session, leaves, ...rest } = JSON.parse(process.env.ROOM ?? '{}')
+const { log, session, leaves, ending, ...rest } = JSON.parse(process.env.ROOM ?? '{}')
 const host = { ...rest, mayUseMicrophone: () => Promise.resolve(true) }
 const tell = (what: string, data?: unknown): void =>
   appendFileSync(log, `${JSON.stringify({ pid: process.pid, at: Date.now(), what, data })}\n`)
@@ -16,6 +16,7 @@ recording.on('interrupted', () => {
   if (leaves === undefined) return
   setTimeout(() => void recording.leave().then(() => process.exit(0)), leaves)
 })
+if (ending && !running) void recording.systemIsEnding().then(() => tell('said'))
 recording.on('resumed', () => tell('resumed', recording.status))
 recording.on('lost', (code) => tell('lost', code))
 recording.on('finished', (finished) => {

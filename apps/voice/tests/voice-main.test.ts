@@ -629,7 +629,7 @@ describe('the end of the computer', () => {
   it('that may still be called off lets the recorder bring the app back', async () => {
     const { recorder } = await recording()
     await main.voiceWriteDraftsNow()
-    expect(recorder.left).toBe(false)
+    expect([recorder.left, recorder.systemEnds]).toEqual([false, true])
   })
 })
 

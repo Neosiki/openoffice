@@ -376,6 +376,9 @@ impl Loop<'_> {
         }
         if let Some(ask) = then {
             let ends = matches!(ask, Ask::Finish | Ask::DiscardAndFinish { .. });
+            if ends {
+                self.recorder.was_to_end();
+            }
             if self.ask(ask, now()).is_err() && ends {
                 // The question it answered did not live to be answered.
                 let _ = self.ask(Ask::Finish, now());
@@ -447,6 +450,10 @@ impl Loop<'_> {
         let event = match ask {
             Ask::Leave => {
                 self.watched.presence.leaves();
+                return Ok(());
+            }
+            Ask::SystemIsEnding => {
+                self.watched.presence.system_is_ending(now.boot_ms);
                 return Ok(());
             }
             _ if status.state == State::Finished => return Err(Why::Finished),
