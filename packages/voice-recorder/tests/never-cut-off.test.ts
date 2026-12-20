@@ -115,16 +115,19 @@ describe('a recording', () => {
     await place.heard('started')
     const pid = await place.recorderPid()
     await wait(1_000)
-    const left = place.origin + (Date.now() - place.origin) * 60
+    // On a busy computer the killing itself takes seconds: minutes in here.
+    const inside = (): number => place.origin + (Date.now() - place.origin) * 60
+    const before = inside()
     killTree(app.pid!)
+    const after = inside()
     await wait(7_000)
     expect(isRunning(pid)).toBe(true)
     await until('the end of the recorder', () => !isRunning(pid), 8_000)
     const session = place.sessionJson()
     expect(session).toMatchObject({ state: 'finished', finishReason: 'app-absent' })
-    const alone = Date.parse(session.soundUntil) - left
-    expect(alone).toBeGreaterThan(9 * 60_000)
-    expect(alone).toBeLessThan(13 * 60_000)
+    const end = Date.parse(session.soundUntil)
+    expect(end - before).toBeGreaterThan(9 * 60_000)
+    expect(end - after).toBeLessThan(13 * 60_000)
     expect(place.processes()).toEqual([])
   }, 60_000)
 })
