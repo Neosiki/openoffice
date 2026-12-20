@@ -20,7 +20,7 @@ import type { EditorAiContext, EditorAiUndo, EditorHost } from '../src/renderer/
 import { createVoiceAiRun } from '../src/renderer/editors/voice/ai/voiceAi'
 import { VoiceDocument } from '../src/renderer/editors/voice/document'
 import { voiceService } from '../src/renderer/editors/voice/host/service'
-import { pieceEnds } from '../src/renderer/editors/voice/player/pieces'
+import { pieceEnds, SoundPieces } from '../src/renderer/editors/voice/player/pieces'
 import { fileNameOf } from '../src/renderer/editors/voice/export/make'
 import { FakeAudio, marked, sounds } from './helpers/soundAndMarks'
 import {
@@ -323,6 +323,18 @@ describe('where a long sound is cut', () => {
     ])
     // Somebody speaks all the time.
     expect(pieceEnds(5_000, 300_000, [lane(0, 300)])).toEqual([125_000, 245_000, 300_000])
+  })
+
+  it('is sooner in a sound that takes the phone long', () => {
+    const lengths = (file: string) =>
+      new SoundPieces(
+        [{ file, startMs: 0, durationMs: 95_000 }],
+        [lane(0, 28), lane(32, 95)],
+        new Set([file]),
+        async () => new Blob(),
+      ).sounds.map(({ durationMs }) => durationMs)
+    expect(lengths('audio/1.m4a')).toEqual([30_000, 30_000, 35_000])
+    expect(lengths('audio/1.ogg')).toEqual([95_000])
   })
 })
 
