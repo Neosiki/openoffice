@@ -105,7 +105,7 @@ html[data-short] .voice-body {
 /* Korean reads badly when a word is cut at the end of a line. */
 :root:lang(ko)
   :is(.voice-body, .voice-foot, .voice-sheet, .voice-band, .voice-home-line, .voice-home),
-.voice-turn p[data-korean] {
+.voice-turn[data-korean] p {
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
@@ -156,6 +156,7 @@ html[data-short] .voice-body {
   align-items: center;
   gap: var(--m-space-1);
   color: var(--text-secondary);
+  font-size: var(--m-text-body-s);
   text-align: end;
 }
 
@@ -444,6 +445,11 @@ html[data-short] .voice-wave {
   html[data-voice-note] .mobile-header-title-wrap {
     padding: 0;
   }
+
+  html[data-voice-note]
+    :is(.mobile-header-actions .mobile-text-btn > svg, .mobile-editor-header .mobile-save-dot) {
+    display: none;
+  }
 }
 
 .voice-note {
@@ -466,14 +472,14 @@ html[data-short] .voice-wave {
 .voice-text-column {
   display: flex;
   flex-direction: column;
-  gap: var(--m-space-4);
+  gap: var(--m-space-2);
   width: 100%;
   max-width: var(--m-measure);
   margin: 0 auto;
 }
 
 .voice-turn p {
-  margin: var(--m-space-1) 0 0;
+  margin: 0;
   line-height: var(--m-line-body);
   overflow-wrap: anywhere;
   user-select: text;
@@ -482,6 +488,8 @@ html[data-short] .voice-wave {
 
 .voice-who {
   display: flex;
+  /* The buttons are as high as a finger needs; the name still belongs to its words. */
+  margin-bottom: calc(-1 * var(--m-space-1));
   align-items: center;
   justify-content: space-between;
   gap: var(--m-space-2);
@@ -551,6 +559,252 @@ html[data-short] .voice-wave {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--m-text-body-s);
+}
+
+.voice-turn p[contenteditable] {
+  /* A turn without words still has to be found by a finger. */
+  min-height: calc(var(--m-line-body) * 1em);
+  outline: none;
+}
+
+.voice-turn p[contenteditable]:focus {
+  border-radius: 2px;
+  outline: 4px solid var(--bg-hover-subtle);
+  background: var(--bg-hover-subtle);
+}
+
+/* The turn that is heard, for phones that cannot mark the word. */
+.voice-turn[data-now] .voice-seek {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+::highlight(vn-heard) {
+  background-color: var(--m-accent-tint);
+  color: var(--m-accent);
+}
+
+::highlight(vn-ai) {
+  background-color: var(--color-ai-changed-bg);
+  text-decoration: underline var(--color-ai-changed-line);
+}
+
+button.voice-name,
+.voice-seek {
+  min-height: var(--m-hit);
+  padding: 0 var(--m-space-2);
+  margin-inline: calc(-1 * var(--m-space-2));
+  border: 0;
+  border-radius: var(--m-radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.voice-seek {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--m-space-1);
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+}
+
+button.voice-name:active,
+.voice-seek:active {
+  background: var(--bg-hover-subtle);
+}
+
+.voice-name bdi {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.voice-choice {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--m-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.voice-quote {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--m-text-body-s);
+  line-height: var(--m-line-body);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+/* Four tools with their names fit beside the AI when the name stands below the picture. */
+html[data-voice-note] .ds-edit-bar:not(.ds-edit-bar-top) .ds-edit-bar-btn-text {
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 var(--m-space-1);
+  font-size: var(--m-text-caption);
+}
+
+:root:lang(ko)[data-voice-note] :is(.mobile-menu-row-btn, .ds-sticky-actions) {
+  word-break: keep-all;
+}
+
+/* ── Listening ── */
+
+.voice-strip {
+  --voice-at: 0%;
+
+  position: relative;
+  flex-shrink: 0;
+  height: var(--m-hit);
+  margin-inline: calc(var(--m-space-4) + var(--m-safe-left))
+    calc(var(--m-space-4) + var(--m-safe-right));
+  cursor: pointer;
+  /* A finger on it moves the place and not the page. */
+  touch-action: none;
+}
+
+.voice-sheet .voice-strip {
+  margin-inline: 0;
+}
+
+.voice-strip[aria-disabled] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.voice-strip svg {
+  position: absolute;
+  inset: 10px 0;
+  width: 100%;
+  height: calc(100% - 20px);
+  border-radius: 2px;
+  background: var(--surface-subtle);
+}
+
+html[dir='rtl'] .voice-strip svg {
+  transform: scaleX(-1);
+}
+
+.voice-strip path {
+  fill: var(--voice-who);
+}
+
+.voice-head {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  inset-inline-start: var(--voice-at);
+  width: 2px;
+  margin-inline-start: -1px;
+  border-radius: 1px;
+  background: var(--text-primary);
+}
+
+/* Where the finger is: the sound goes there when it is lifted. */
+.voice-strip[data-time]::after {
+  content: attr(data-time);
+  position: absolute;
+  top: 100%;
+  inset-inline-start: clamp(2rem, var(--voice-at), calc(100% - 2rem));
+  padding: var(--m-space-1) var(--m-space-2);
+  border-radius: var(--m-radius-control);
+  background: var(--m-primary);
+  color: var(--m-on-primary);
+  font-size: var(--m-text-body-s);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+html[dir='rtl'] .voice-strip[data-time]::after {
+  transform: translateX(50%);
+}
+
+.voice-play-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--m-space-2);
+}
+
+.voice-play-row > .voice-num {
+  flex: 1 1 auto;
+}
+
+.voice-play-buttons {
+  display: flex;
+  align-items: center;
+  gap: var(--m-space-2);
+}
+
+/* On its side a phone has no room for buttons that stay. */
+@media (max-height: 480px) {
+  html[data-voice-note] .mobile-sheet-body .ds-sticky-actions {
+    position: static;
+  }
+}
+
+html[data-short] .voice-band {
+  padding-top: var(--m-space-1);
+  padding-bottom: var(--m-space-1);
+}
+
+/* ── Speakers ── */
+
+.voice-people {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.voice-person {
+  display: flex;
+  align-items: center;
+  gap: var(--m-space-2);
+}
+
+.voice-person .mobile-input,
+.voice-pick {
+  flex: 1;
+  min-width: 0;
+}
+
+.voice-person + .voice-caption {
+  display: block;
+  padding-inline-start: calc(10px + var(--m-space-2));
+}
+
+.voice-people[data-picking] .voice-person + .voice-caption {
+  padding-inline-start: calc(32px + 2 * var(--m-space-2));
+}
+
+.voice-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--m-space-2);
+  min-height: var(--m-hit);
+  font-weight: 600;
+}
+
+.voice-pick input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--m-primary);
+}
+
+.voice-ask [data-heard] {
+  color: var(--m-accent);
 }
 
 /* ── Home ── */

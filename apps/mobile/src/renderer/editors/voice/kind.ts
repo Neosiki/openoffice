@@ -9,7 +9,7 @@ export const voiceEditorKind: EditorKind = {
   labelKey: 'voiceKindLabel',
   editable: true,
   hasAi: true,
-  aiEditing: 'readOnly',
+  aiEditing: 'text',
   recoveryFormat: () => 'voicenote',
   async open(request) {
     const { openVoiceNote } = await import('./openVoice')

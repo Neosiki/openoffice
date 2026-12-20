@@ -109,7 +109,7 @@ export class VoiceService {
   }
 
   private async load(key: NoteKey): Promise<OpenDoc> {
-    const hearer = new PhoneHearer(this.board, this.language)
+    const hearer = new PhoneHearer(this.board, this.language, this.files.fileOf)
     const doc = new NoteDoc<HearingFailure>({
       folders: this.folders,
       files: this.files,

@@ -47,3 +47,51 @@ export function IconVoiceTrash(props: IconProps) {
     </SvgIcon>
   )
 }
+
+export function IconVoicePlay(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M8 5.5v13l10.5-6.5z" />
+    </SvgIcon>
+  )
+}
+
+export function IconVoiceBack(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M11.5 6l-6 6 6 6M18.5 6l-6 6 6 6" />
+    </SvgIcon>
+  )
+}
+
+export function IconVoiceForward(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M12.5 6l6 6-6 6M5.5 6l6 6-6 6" />
+    </SvgIcon>
+  )
+}
+
+export function IconVoicePeople(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M9 5.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM3.5 19c0-3 2.4-4.8 5.5-4.8s5.5 1.8 5.5 4.8M15.8 6a2.8 2.8 0 0 1 0 5.2M17.2 14.6c2 .6 3.3 2.1 3.3 4.4" />
+    </SvgIcon>
+  )
+}
+
+export function IconVoiceSplit(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M4.5 6h15M4.5 18h15M9 12h6" />
+    </SvgIcon>
+  )
+}
+
+export function IconVoiceAgain(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M19 12a7 7 0 1 1-2-4.9M19 4v4h-4" />
+    </SvgIcon>
+  )
+}

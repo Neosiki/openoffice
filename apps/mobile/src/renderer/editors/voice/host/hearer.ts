@@ -112,13 +112,13 @@ export class PhoneHearer implements Hearer<HearingFailure> {
   leaving = false
   /** The folder the engine writes to for this note, or waits to. */
   folder: string | null = null
-  /** The engine here does not compare voices yet (`packages/speech/src/alike.ts` is how). */
-  readonly cannotCompare = true
 
   constructor(
     private readonly board: HearingBoard,
     /** the language of the app, for notifications */
     private readonly language: () => string,
+    /** Where the app keeps what lies at a place: a note file is read from its copy. */
+    private readonly fileOf: (path: string) => string,
   ) {}
 
   async cannot(): Promise<'no-engine' | 'no-models' | null> {
@@ -146,7 +146,8 @@ export class PhoneHearer implements Hearer<HearingFailure> {
 
   private async hearNow(order: HearingOrder, told: HearingTold): Promise<void> {
     const { bridge } = this.board
-    const { folder: session, sounds, file, known, ...rest } = order
+    // The engine takes the voices it compares from the folder itself.
+    const { folder: session, sounds, file, known, stretches: _, ...rest } = order
     const redo = file === 'redo.json'
     const note: HearNote = {
       ...rest,
@@ -155,7 +156,7 @@ export class PhoneHearer implements Hearer<HearingFailure> {
       run: newId(),
       sounds: sounds.map(({ path, raw, ...sound }) => ({
         ...sound,
-        file: path,
+        file: this.fileOf(path),
         ...(raw && { raw: true }),
       })),
     }

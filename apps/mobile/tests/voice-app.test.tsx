@@ -1,113 +1,32 @@
 import { act } from 'react'
-import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { bytesSource, openNote, type OpenedNote } from '@genoffice/voice-note'
-import { createMobileClient } from '@genoffice/mobile-bridge/transport'
-import { MobileApp } from '../src/renderer/App'
-import { resetVoiceService } from '../src/renderer/editors/voice/host/service'
+import { bytesSource, openNote } from '@genoffice/voice-note'
 import { SYSTEM_BACK } from '../src/renderer/shell/backStack'
-import { pressNewDocument } from './helpers/homeEntry'
-import { SAID, VoicePhone } from './helpers/voicePhone'
+import {
+  beginAnew,
+  byId,
+  command,
+  fileOf,
+  named,
+  newNote,
+  openApp,
+  phone,
+  press,
+  putAway,
+  record,
+  recorded,
+  settle,
+  text,
+  type,
+  until,
+} from './helpers/voiceApp'
+import { SAID } from './helpers/voicePhone'
 
 // Voice notes in the whole app: from [+] to a saved note, with a phone in memory.
 vi.mock('../src/renderer/editors/voice/released', () => ({ hasVoiceNotes: true }))
 
-;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-
-let phone: VoicePhone
-const mounts: { div: HTMLElement; root: Root }[] = []
-const settle = (ms = 60) => act(() => new Promise<void>((done) => setTimeout(done, ms)))
-
-async function until(what: () => unknown, ms = 4_000): Promise<void> {
-  for (const end = Date.now() + ms; ;) {
-    try {
-      if (what()) return
-    } catch (error) {
-      if (Date.now() > end) throw error
-    }
-    if (Date.now() > end) throw new Error(`it did not come: ${what}\n${text().slice(0, 600)}`)
-    await settle(20)
-  }
-}
-
-const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
-const text = () => document.body.textContent ?? ''
-const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('button')]
-const named = (name: string) => buttons().find((button) => button.textContent === name)
-const command = (name: string) => phone.calls.filter(({ command }) => command === name)
-
-async function press(target: string | Element | null | undefined): Promise<void> {
-  const element = typeof target === 'string' ? (byId(target) ?? named(target)) : target
-  expect(element, String(target)).toBeTruthy()
-  await act(async () => {
-    ;(element as HTMLElement).click()
-  })
-  await settle(20)
-}
-
-async function type(id: string, value: string, enter = true): Promise<void> {
-  const input = byId(id) as HTMLInputElement
-  await act(async () => {
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
-    set.call(input, value)
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  })
-  if (!enter) return
-  await act(async () => {
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-  })
-}
-
-/** The app as it begins; a second call is the app begun anew on the same phone. */
-async function openApp(): Promise<HTMLElement> {
-  closeApp()
-  resetVoiceService()
-  const div = document.createElement('div')
-  document.body.appendChild(div)
-  const root = createRoot(div)
-  mounts.push({ div, root })
-  await act(async () => {
-    root.render(<MobileApp client={createMobileClient(phone.transport)} />)
-  })
-  await until(() => byId('mobile-home-screen'))
-  return div
-}
-function closeApp(): void {
-  for (const { div, root } of mounts.splice(0)) {
-    act(() => root.unmount())
-    div.remove()
-  }
-}
-
-async function newNote(): Promise<void> {
-  await pressNewDocument(document, 'voicenote', press)
-  await until(() => byId('voice-start'))
-}
-async function record(durationMs = 10_000): Promise<void> {
-  await newNote()
-  await press('voice-start')
-  await until(() => byId('voice-finish'))
-  await act(async () => phone.record(durationMs))
-  await settle()
-}
-/** A recording that is finished and asked about. */
-async function recorded(durationMs?: number): Promise<void> {
-  await record(durationMs)
-  await press('voice-finish')
-  await until(() => byId('voice-settle'))
-}
-const fileOf = async (key = 'saved'): Promise<OpenedNote> =>
-  openNote(bytesSource(phone.documents.get(key)!.bytes!))
-
-beforeEach(() => {
-  phone = new VoicePhone()
-  localStorage.clear()
-})
-afterEach(() => {
-  closeApp()
-  resetVoiceService()
-  document.body.innerHTML = ''
-})
+beforeEach(beginAnew)
+afterEach(putAway)
 
 describe('recording', () => {
   it('goes from [+] to a saved note that is written down', async () => {
@@ -415,6 +334,9 @@ describe('writing down', () => {
     await until(() => byId('voice-send-pc'))
     expect(text()).toContain('이 휴대폰에서는 글로 옮길 수 없습니다.')
     await press('voice-send-pc')
+    // It is a copy with everything that the computer needs.
+    expect(phone.shared).toEqual([])
+    await press('voice-export-make')
     await until(() => phone.shared.length === 1)
     const { note, sounds } = await openNote(bytesSource(phone.shared[0]!.bytes))
     expect(note.manifest.durationMs).toBe(10_000)

@@ -90,6 +90,8 @@ export interface HearNote {
   readonly gaps: readonly number[]
   readonly language: string
   readonly fromMs: number
+  /** Find out which voices are one person: before the words, or that and nothing else. */
+  readonly alike?: 'first' | 'only'
 }
 
 export type HearEndedWhy =
@@ -113,7 +115,7 @@ export interface HearingState {
   readonly current: {
     session: string
     redo: boolean
-    step: 'voices' | 'words'
+    step: 'voices' | 'words' | 'alike'
     atMs: number
     durationMs: number
   } | null
@@ -149,6 +151,24 @@ export interface NoteCopy {
   readonly name: string
   readonly file: string
   readonly size: number
+}
+
+/** Opening an audio file: `copying` counts bytes, `reading` what was decoded. `whole` 0: unknown. */
+export interface ImportState {
+  readonly step: 'copying' | 'reading'
+  readonly done: number
+  readonly whole: number
+}
+
+/** Where a sound lies, and the part of it that is wanted, in its own time. */
+export interface WantedSound {
+  /** in the app's data */
+  readonly file: string
+  /** its place in a note file */
+  readonly at?: number
+  readonly length?: number
+  readonly fromMs: number
+  readonly toMs: number
 }
 
 /** At most this many bytes come at once. */
@@ -261,6 +281,25 @@ export function voiceBridge(transport: MobileTransport) {
       file<null>('mobile_voice_build_add', { build, bytesBase64: base64Of(bytes) }),
     addPartToBuild: (build: string, path: string, at: number, length: number) =>
       file<number>('mobile_voice_build_add_part', { build, file: path, at, length }),
+    /** Asks the person for an audio file and copies it to the folder, which is there. Null: none. */
+    importSound: (session: string) =>
+      ask<{ name: string; bytes: number } | null>(transport, 'mobile_voice_import', { session }),
+    /** Reads it once to its end, and keeps it in a form that can be played and written down. */
+    prepareSound: (session: string) =>
+      ask<{ file: string; durationMs: number; damaged: boolean }>(
+        transport,
+        'mobile_voice_import_prepare',
+        { session },
+      ),
+    importState: () => ask<ImportState>(transport, 'mobile_voice_import_state'),
+    stopImport: (session: string) => ask<null>(transport, 'mobile_voice_import_stop', { session }),
+
+    /** A piece of a sound as a whole WAV file: every phone can play that. */
+    sound: async (wanted: WantedSound): Promise<Uint8Array<ArrayBuffer>> =>
+      new Uint8Array(
+        await ask<ArrayBuffer | readonly number[]>(transport, 'mobile_voice_sound', { ...wanted }),
+      ),
+
     /** Hands it to another app; the build is used up by it. */
     shareBuild: (build: string, name: string) =>
       file<null>('mobile_voice_build_share', { build, name }),

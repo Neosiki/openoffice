@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useImeEnterGuard } from '@genoffice/ui'
 import { formatNoteTime, type NoteItem } from '@genoffice/voice-note'
-import { IconVoiceFlag, IconVoiceTrash } from '../../../components/icons/voice'
+import { IconVoiceFlag, IconVoicePlay, IconVoiceTrash } from '../../../components/icons/voice'
 import { IconButton, iconPx } from '../../../ds'
 import { useMobileLocale } from '../../../i18n'
 import type { RecordingDesk } from '../host/recorder'
@@ -78,15 +78,20 @@ export function Memos({
   )
 }
 
-function Memo({
+/** One of them, here and in the list of a finished note. */
+export function Memo({
   item,
   time,
+  onTime = null,
   onEdit,
   onRemove,
 }: {
   readonly item: NoteItem
   readonly time: string
-  readonly onEdit: (text: string) => void
+  /** null: there is nothing to hear */
+  readonly onTime?: (() => void) | null
+  /** null: it can only be read */
+  readonly onEdit: ((text: string) => void) | null
   readonly onRemove: () => void
 }) {
   const { t } = useMobileLocale()
@@ -107,15 +112,28 @@ function Memo({
     const text = draft.trim()
     // A memo without a word would not be seen any more; there is a button to delete it.
     if (text === item.text || (text === '' && item.kind === 'memo')) return
-    onEdit(text)
+    onEdit?.(text)
   }
   return (
     <li>
-      <span className="voice-time">{time}</span>
+      {onTime ? (
+        <button
+          type="button"
+          className="voice-time voice-seek"
+          aria-label={t('voiceListenFrom', { time })}
+          onClick={onTime}
+        >
+          <IconVoicePlay size={iconPx('s')} />
+          {time}
+        </button>
+      ) : (
+        <span className="voice-time">{time}</span>
+      )}
       {item.kind === 'mark' && <IconVoiceFlag size={iconPx('s')} />}
       <textarea
         ref={box}
         rows={1}
+        readOnly={onEdit === null}
         className="voice-memo-text"
         aria-label={t('voiceEditMemo', { time })}
         placeholder={item.kind === 'mark' ? t('voiceMark') : undefined}
@@ -131,11 +149,13 @@ function Memo({
           event.currentTarget.blur()
         }}
       />
-      <IconButton
-        label={t('voiceRemoveMemo', { time })}
-        icon={<IconVoiceTrash size={iconPx('m')} />}
-        onClick={onRemove}
-      />
+      {onEdit && (
+        <IconButton
+          label={t('voiceRemoveMemo', { time })}
+          icon={<IconVoiceTrash size={iconPx('m')} />}
+          onClick={onRemove}
+        />
+      )}
     </li>
   )
 }
