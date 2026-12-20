@@ -38,8 +38,12 @@ pub struct Sound {
     pub raw: bool,
 }
 
-/// A file inside `data`, or `None` for a name that leads out of it.
+/// A file inside `data`, or `None` for a name that leads out of it. The app gives
+/// no name with `:` or `\`, which only Windows reads as more than a letter.
 fn inside(data: &Path, file: &str) -> Option<PathBuf> {
+    if file.contains([':', '\\']) {
+        return None;
+    }
     let file = Path::new(file);
     let plain = file.components().all(|c| matches!(c, Component::Normal(_)));
     (plain && file.components().next().is_some()).then(|| data.join(file))
@@ -216,7 +220,15 @@ mod tests {
 
     #[test]
     fn a_name_cannot_lead_out_of_the_apps_data() {
-        for file in ["../x", "a/../../x", "/etc/hosts", "C:/x", "", "a/./../b"] {
+        for file in [
+            "../x",
+            "a/../../x",
+            "/etc/hosts",
+            "C:/x",
+            "a\\..\\..\\x",
+            "",
+            "a/./../b",
+        ] {
             assert!(
                 Sounds::new(Path::new("data"), &[raw(file, 0, 1)]).is_err(),
                 "{file}"
