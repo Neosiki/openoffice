@@ -751,7 +751,7 @@ fn whatever_happens_the_files_and_the_account_agree() {
         let x = sound(dir.path(), &s);
         assert_eq!(x.len() as u64 / PER_MS, s.duration_ms, "round {round}");
         assert!(s.gaps.is_sorted_by_key(|g| g.at_ms));
-        assert!(s.gaps.iter().all(|g| g.at_ms < s.duration_ms));
+        assert!(s.gaps.iter().all(|g| g.at_ms <= s.duration_ms));
         // Nothing is counted twice: sound and breaks fit into the time there was.
         let away: u64 = s.gaps.iter().map(|g| g.length_ms).sum();
         assert!(

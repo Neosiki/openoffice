@@ -285,6 +285,50 @@ fn keep_recording_closes_the_question_and_keeps_everything() {
     assert_eq!(s.gaps().len(), 1);
 }
 
+/// What was missed at the end is missed all the same, and the note says so.
+#[test]
+fn a_break_that_the_end_comes_into_is_written_down() {
+    let finish = || Event::Finish {
+        reason: FinishReason::Person,
+    };
+    // The call goes on.
+    let mut s = Sim::computer();
+    s.event(call());
+    s.silent(20_000);
+    s.event(finish());
+    assert_eq!(s.gaps(), [(5_000, 20_000, Reason::Call)]);
+
+    // It is over and the microphone is open again, but no sound has come from it yet.
+    let mut s = Sim::computer();
+    s.event(call());
+    s.silent(20_000);
+    s.event(Event::InterruptionEnded);
+    s.silent(300);
+    s.event(finish());
+    assert_eq!(s.gaps(), [(5_000, 20_300, Reason::Call)]);
+
+    // However long it was, nobody is asked about a part that does not exist.
+    let mut s = Sim::computer();
+    s.event(call());
+    s.silent(LONG * 2);
+    s.clear();
+    s.event(finish());
+    assert_eq!(s.gaps(), [(5_000, (LONG * 2) as u64, Reason::Call)]);
+    assert!(s.notices.is_empty() && s.m.confirm_from_ms().is_none());
+
+    // Whoever pauses and then ends it has missed nothing, and before the first sound there is no note.
+    let mut s = Sim::computer();
+    s.event(Event::Pause);
+    s.silent(20_000);
+    s.event(finish());
+    assert!(s.gaps().is_empty());
+    let mut s = Sim::new(Platform::Phone, None);
+    s.event(call());
+    s.silent(20_000);
+    s.event(finish());
+    assert!(s.gaps().is_empty());
+}
+
 fn long_call() -> Sim {
     let mut s = Sim::computer();
     s.event(call());
@@ -310,6 +354,20 @@ fn discard_goes_back_to_where_it_went_on() {
     assert_eq!(s.m.samples(), 5_000 * PER_MS);
     assert!(s.gaps().is_empty());
     assert_eq!(s.m.confirm_from_ms(), None);
+}
+
+/// The break it ends in lies behind the cut, so it goes as well.
+#[test]
+fn discard_in_the_middle_of_another_break_leaves_nothing_behind_the_cut() {
+    let mut s = long_call();
+    s.record(60_000);
+    s.event(call());
+    s.silent(20_000);
+    s.event(Event::DiscardAndFinish {
+        confirm_from_ms: 5_000,
+    });
+    assert_eq!(s.m.samples(), 5_000 * PER_MS);
+    assert!(s.gaps().is_empty(), "{:?}", s.gaps());
 }
 
 #[test]

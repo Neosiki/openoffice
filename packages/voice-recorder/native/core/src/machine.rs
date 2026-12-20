@@ -1302,6 +1302,7 @@ impl Machine {
                     && at / PER_MS == confirm_from_ms
                 {
                     self.gaps.retain(|g| g.at < at);
+                    self.open = None;
                     self.samples = at;
                     self.cut = Some(at);
                     self.finish(FinishReason::Person);
@@ -1424,9 +1425,20 @@ impl Machine {
         if self.finished().is_none() {
             self.end_pace();
             self.close();
-            // Whatever is unanswered is kept, and a break with nothing behind
-            // it is none.
-            self.open = None;
+            // What was missed at the end is written down too. Not after a pause
+            // or a sleep: then the person ends it where they had left it.
+            let open = self.open.take().filter(|b| b.at > 0);
+            if let Some(open) = open.filter(|_| self.mode == Mode::Running) {
+                let length_ms = (self.seen.boot_ms - open.since.boot_ms).max(0) as u64;
+                if length_ms > 0 {
+                    self.gaps.push(ClosedBreak {
+                        at: open.at,
+                        length_ms,
+                        reason: open.reason,
+                    });
+                }
+            }
+            // Whatever is unanswered is kept.
             self.confirm_from = None;
             self.breaks += 1;
             self.mode = Mode::Finished(reason);

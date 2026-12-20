@@ -435,6 +435,31 @@ describe('a recorder', () => {
     expect(place.stretches()).toHaveLength(1)
   }, 60_000)
 
+  it('writes down what was missed when it ends without a microphone', async () => {
+    const place = enter()
+    const { recording } = await start(place)
+    const pid = await place.recorderPid()
+    const rig = await RawLine.attached(place)
+    await rig.status((s) => s.durationMs > 1_000)
+    for (const microphone of ['test-1', 'test-2']) rig.change('unplug', { microphone })
+    await rig.next('no-microphone')
+    await wait(2_000)
+    rig.hangUp()
+    await recording.finish()
+    await until('the end of the recorder', () => !isRunning(pid))
+
+    const ended = place.sessionJson()
+    expect(ended.gaps).toEqual([
+      { atMs: ended.durationMs, lengthMs: expect.any(Number), reason: 'microphone' },
+    ])
+    expect(ended.gaps[0].lengthMs).toBeGreaterThanOrEqual(2_000)
+    // Whoever opens the folder later finds the same.
+    const tool = place.recorder.replace('ieum-voice-recorder', 'ieum-voice-tool')
+    const folder = join(place.home, 'sessions', place.session)
+    expect(spawnSync(tool, ['recover', '--dir', folder], { windowsHide: true }).status).toBe(0)
+    expect(place.sessionJson()).toEqual(ended)
+  }, 60_000)
+
   it('does not let strangers who say nothing keep the app out', async () => {
     const place = enter()
     const { recording } = await start(place)
