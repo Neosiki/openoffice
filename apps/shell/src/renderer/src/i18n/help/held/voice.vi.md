@@ -27,7 +27,7 @@ Ghi chú giọng nói ghi lại cuộc họp, buổi phỏng vấn hoặc bài g
 
 - Lần đầu, bạn được hỏi có tải các mô hình giọng nói không, khoảng 500 MB. Sau đó tính năng hoạt động không cần internet.
 - Tính năng hiểu 14 ngôn ngữ, trong đó có tiếng Anh, Hàn, Nhật và Trung, và phân biệt tối đa 8 người nói.
-- Một giờ âm thanh mất khoảng 10 đến 20 phút trên máy tính mới, và lâu hơn trên máy cũ. Trong lúc đó bạn vẫn làm việc tiếp và sửa phần văn bản đã có.
+- Thời gian cần thiết tùy vào máy tính của bạn. Trong lúc đó bạn vẫn làm việc tiếp và sửa phần văn bản đã có.
 - Văn bản không hoàn hảo. Tên riêng, con số và những chỗ nhiều người nói cùng lúc thường bị sai. Nhấn thời điểm bên cạnh đoạn văn để nghe từ đó.
 
 ## Sửa văn bản và người nói

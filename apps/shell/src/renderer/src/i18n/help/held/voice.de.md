@@ -27,7 +27,7 @@ Eine Sprachnotiz nimmt eine Besprechung, ein Interview oder einen Vortrag auf un
 
 - Beim ersten Mal werden Sie gefragt, ob die Sprachmodelle heruntergeladen werden sollen, etwa 500 MB. Danach geht es ohne Internet.
 - Es werden 14 Sprachen verstanden, darunter Englisch, Koreanisch, Japanisch und Chinesisch, und bis zu 8 Sprechende unterschieden.
-- Eine Stunde Ton dauert auf einem neueren Computer etwa 10 bis 20 Minuten, auf einem älteren länger. Sie können weiterarbeiten und den Text korrigieren, der schon da ist.
+- Wie lange das dauert, hängt von Ihrem Computer ab. Sie können weiterarbeiten und den Text korrigieren, der schon da ist.
 - Der Text ist nicht fehlerfrei. Namen, Zahlen und Stellen, an denen mehrere gleichzeitig sprechen, sind oft falsch. Drücken Sie auf die Zeit neben einem Absatz, um ab dort zu hören.
 
 ## Text und Sprechende korrigieren

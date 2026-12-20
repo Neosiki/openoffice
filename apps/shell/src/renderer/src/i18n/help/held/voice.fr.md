@@ -27,7 +27,7 @@ Une note vocale enregistre une réunion, un entretien ou un cours et le transfor
 
 - La première fois, il vous est proposé de télécharger les modèles de reconnaissance vocale, environ 500 Mo. Ensuite, tout fonctionne sans Internet.
 - 14 langues sont comprises, dont l'anglais, le coréen, le japonais et le chinois, et jusqu'à 8 personnes sont distinguées.
-- Une heure de son demande environ 10 à 20 minutes sur un ordinateur récent, davantage sur un ancien. Vous pouvez continuer à travailler et corriger le texte déjà présent.
+- La durée dépend de votre ordinateur. Vous pouvez continuer à travailler et corriger le texte déjà présent.
 - Le texte n'est pas parfait. Les noms, les nombres et les moments où plusieurs personnes parlent à la fois sont souvent faux. Appuyez sur l'heure à côté d'un paragraphe pour écouter à partir de là.
 
 ## Corriger le texte et les intervenants

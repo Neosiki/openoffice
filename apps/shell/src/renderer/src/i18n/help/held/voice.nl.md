@@ -27,7 +27,7 @@ Een spraaknotitie neemt een vergadering, een interview of een lezing op en maakt
 
 - De eerste keer wordt gevraagd of je de spraakmodellen wilt downloaden, ongeveer 500 MB. Daarna werkt het zonder internet.
 - Er worden 14 talen begrepen, waaronder Engels, Koreaans, Japans en Chinees, en maximaal 8 sprekers onderscheiden.
-- Een uur geluid duurt op een recente computer ongeveer 10 tot 20 minuten, en langer op een oudere. Je kunt intussen doorwerken en de tekst die er al is verbeteren.
+- Hoelang dit duurt, hangt af van je computer. Je kunt intussen doorwerken en de tekst die er al is verbeteren.
 - De tekst is niet volmaakt. Namen, getallen en plekken waar meerdere mensen tegelijk praten, zijn vaak fout. Druk op de tijd naast een alinea om vanaf daar te luisteren.
 
 ## De tekst en de sprekers verbeteren
