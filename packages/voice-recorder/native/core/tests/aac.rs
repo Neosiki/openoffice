@@ -313,14 +313,17 @@ fn an_upper_half_that_nobody_announced_is_found() {
             }) as Box<dyn FrameDecoder>)
         });
         let sound = Aac::open(source(&b), true, make).unwrap();
-        let (rate, samples) = if upper {
+        // Android's own decoder finds it, so nothing is asked for there.
+        let looks = !cfg!(target_os = "android");
+        let (rate, samples) = if upper && looks {
             (48_000, 73 * 2_048)
         } else {
             (24_000, 73 * 1_024)
         };
         assert_eq!((sound.rate(), sound.length()), (rate, Some(samples)));
         // As the encoder wrote them into the file that says so.
-        assert!(seen.lock().unwrap().contains(&vec![0x2b, 0x09, 0x88, 0x00]));
+        let told = seen.lock().unwrap().contains(&vec![0x2b, 0x09, 0x88, 0x00]);
+        assert_eq!(told, looks);
     }
 }
 
