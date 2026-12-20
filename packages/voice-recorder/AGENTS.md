@@ -52,6 +52,7 @@
 - 사람이 마지막으로 시킨 멈춤·잇기·마치기·버리기는 녹음기가 그 순간 죽어도 지킨다. `Recording`이 기억했다가 `--then`으로 넘기고, 새 녹음기는 마이크를 열기 전에 그것부터 한다.
 - 되살리기 전에 그 폴더의 살아 있는 녹음기를 먼저 찾아 붙는다. 따라가는 쪽이 둘이면 하나만 띄우고 나머지는 거기에 붙는다.
 - 통로로 받는 이름은 그 녹음의 이름과 같은지만 본다. 경로를 받지 않는다. 녹음 폴더와 그 위 폴더가 링크면 거절한다.
+- **시험은 실제 마이크를 열지 않는다.** 설치본이 아니면 녹음기를 저절로 찾지 않고, `IEUM_VOICE_RECORDER`로 이름을 대야만 쓴다(`findRecorderProgram`). 개발 실행도 같다. 시험용 빌드는 틀 소리(`IEUM_VOICE_TEST_INPUT`)가 없으면 아무것도 하지 않는다. 소리를 읽기만 하는 `ieum-voice-tool`은 `findVoiceTool`이 저장소에서도 찾는다.
 - 시험용 입력(`test-input`)은 `target/debug`에만 들어간다. `target/release`에 그 글자가 없는 것을 `tests/units.test.ts`가 본다.
 - cpal의 `realtime`(MPL)과 `pipewire` 기능을 켜지 않는다. Linux는 `handy-cpal`을 쓴다. cpal 0.18.2는 PulseAudio에서 소리를 조용히 버린다.
 - 오류 줄과 로그에 파일 경로를 넣지 않는다.
@@ -68,4 +69,4 @@
 
 `npm run test -w @genoffice/voice-recorder && npm run typecheck -w @genoffice/voice-recorder`
 
-세 시간 시험과 끊김 시험이 들어 있어 6~10분 걸린다. 시험 프로그램이 통로에 직접 붙으면(`RawLine`) 녹음기는 그것도 앱으로 본다. 그동안은 앱을 다시 띄우지 않는다. `tests/never-cut-off.test.ts`는 소리 파일을 마이크처럼 틀고 앱과 녹음기를 실제로 죽인 뒤, 나온 소리를 틀었던 소리와 맞댄다. 실제 마이크가 시각을 지키는지는 `cargo test -p ieum-voice-recorder -- --ignored --nocapture`로 본다(10초, 수만 센다). Linux에서 스피커의 모니터는 마이크로 치지 않으므로, 가상 마이크는 `module-remap-source`로 만든다. 라이선스: `cd native && cargo deny check licenses`.
+세 시간 시험과 끊김 시험이 들어 있어 6~10분 걸린다. 시험 프로그램이 통로에 직접 붙으면(`RawLine`) 녹음기는 그것도 앱으로 본다. 그동안은 앱을 다시 띄우지 않는다. `tests/never-cut-off.test.ts`는 소리 파일을 마이크처럼 틀고 앱과 녹음기를 실제로 죽인 뒤, 나온 소리를 틀었던 소리와 맞댄다. 실제 마이크가 시각을 지키는지는 `cargo test -p ieum-voice-recorder -- --ignored --nocapture`로 본다(10초, 수만 센다). 진짜 마이크를 여므로 사람이 쓰는 PC에서는 돌리지 않고, GitHub의 가상 마이크에서 본다. Linux에서 스피커의 모니터는 마이크로 치지 않으므로, 가상 마이크는 `module-remap-source`로 만든다. 라이선스: `cd native && cargo deny check licenses`.

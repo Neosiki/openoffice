@@ -9,8 +9,8 @@
 //! `IEUM_VOICE_TEST_INPUT` holds `{"sound":"…","origin":…,"speed":…}`: a file of
 //! bare 48 kHz s16 in one channel, which starts over at its end, the wall clock
 //! when it began to play, and how fast time passes. With `slowStartMs` the app
-//! takes that long to start, as behind a virus scanner. Without the variable,
-//! this is a recorder like any other.
+//! takes that long to start, as behind a virus scanner. Without the variable this
+//! program does nothing at all: a test must never open a real microphone.
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
@@ -101,11 +101,9 @@ struct Input {
     slow_start_ms: u64,
 }
 
-/// `None` when it is asked for and cannot be had.
+/// `None` when there is none.
 pub fn set_up() -> Option<()> {
-    let Ok(input) = std::env::var("IEUM_VOICE_TEST_INPUT") else {
-        return Some(());
-    };
+    let input = std::env::var("IEUM_VOICE_TEST_INPUT").ok()?;
     let Input {
         sound,
         origin,
@@ -240,5 +238,15 @@ impl Rig {
                 intake.put(frames.map(|i| if mute { 0.0 } else { value(i) }), at);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// `main` goes no further than this, so no test opens a real microphone.
+    #[test]
+    fn without_a_sound_there_is_no_recorder() {
+        assert!(std::env::var_os("IEUM_VOICE_TEST_INPUT").is_none());
+        assert!(super::set_up().is_none());
     }
 }

@@ -5,25 +5,48 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const NAME = 'ieum-voice-recorder'
+const TOOL = 'ieum-voice-tool'
+/** Names the recorder of a run that is not an installed app. */
+const PATH_VARIABLE = 'IEUM_VOICE_RECORDER'
 
 export interface ProgramPlaces {
-  /** Electron's `process.resourcesPath`, for an installed app */
+  /** Electron's `process.resourcesPath`, for an installed app only */
   resourcesPath?: string
   platform?: NodeJS.Platform
   exists?: (path: string) => boolean
-  /** where the search for a build of this repository begins */
+  env?: NodeJS.ProcessEnv
+  /** where the search for a build of this repository begins; for the tool only */
   from?: string[]
 }
 
-/** The program in an installed app, or the one built in this repository. */
+const named = (name: string, { platform = process.platform }: ProgramPlaces): string =>
+  platform === 'win32' ? `${name}.exe` : name
+
+function installed(name: string, places: ProgramPlaces): string | null {
+  const path = join(places.resourcesPath ?? '', 'native', named(name, places))
+  return places.resourcesPath && (places.exists ?? existsSync)(path) ? path : null
+}
+
+/**
+ * The recorder of an installed app. Any other run, a test above all, gets one only
+ * by naming it in `IEUM_VOICE_RECORDER`: a recorder that was merely lying
+ * there would open the real microphone of whoever works on this computer.
+ */
 export function findRecorderProgram(places: ProgramPlaces = {}): string | null {
+  if (places.resourcesPath) return installed(NAME, places)
+  const path = (places.env ?? process.env)[PATH_VARIABLE]
+  return path && (places.exists ?? existsSync)(path) ? path : null
+}
+
+/**
+ * `ieum-voice-tool` of an installed app, or the one built in this repository. It
+ * reads and converts sound files and cannot record.
+ */
+export function findVoiceTool(places: ProgramPlaces = {}): string | null {
+  if (places.resourcesPath) return installed(TOOL, places)
   const exists = places.exists ?? existsSync
-  const exe = (places.platform ?? process.platform) === 'win32' ? `${NAME}.exe` : NAME
-  if (places.resourcesPath) {
-    const installed = join(places.resourcesPath, 'native', exe)
-    if (exists(installed)) return installed
-  }
-  const built = join('packages', 'voice-recorder', 'native', 'target', 'release', exe)
+  const target = ['packages', 'voice-recorder', 'native', 'target', 'release']
+  const built = join(...target, named(TOOL, places))
   for (const start of places.from ?? [dirname(fileURLToPath(import.meta.url)), process.cwd()]) {
     for (let dir = start; ; dir = dirname(dir)) {
       const path = join(dir, built)

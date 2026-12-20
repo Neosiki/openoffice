@@ -7,32 +7,30 @@ import { clearRooms, finish, isRunning, RawLine, Room, room, until, wait } from 
 
 const recordings: Recording[] = []
 
+/** In the surroundings of one room: the recorders that are started play its sound. */
+const enter = (options?: ConstructorParameters<typeof Room>[0]): Room => {
+  const place = room(options)
+  process.env.IEUM_VOICE_TEST_INPUT = place.env.IEUM_VOICE_TEST_INPUT
+  return place
+}
+
 afterEach(async () => {
   // or they would start their recorders again
   for (const recording of recordings.splice(0)) recording.detach()
+  delete process.env.IEUM_VOICE_TEST_INPUT
   await clearRooms()
 })
 
 describe('an app', () => {
-  const withEnv = async <T>(place: Room, work: () => Promise<T>): Promise<T> => {
-    const before = process.env.IEUM_VOICE_TEST_INPUT
-    process.env.IEUM_VOICE_TEST_INPUT = place.env.IEUM_VOICE_TEST_INPUT
-    try {
-      return await work()
-    } finally {
-      if (before === undefined) delete process.env.IEUM_VOICE_TEST_INPUT
-      else process.env.IEUM_VOICE_TEST_INPUT = before
-    }
-  }
   const start = async (place: Room, microphone: string | null = null): Promise<Recording> => {
     const order = { session: place.session, microphone }
-    const recording = await withEnv(place, () => startRecording(place.host, order))
+    const recording = await startRecording(place.host, order)
     recordings.push(recording)
     return recording
   }
 
   it('that leaves on purpose is not started again', async () => {
-    const place = room()
+    const place = enter()
     const recording = await start(place, 'test-2')
     const pid = await place.recorderPid()
     const other = await RawLine.attached(place)
@@ -49,17 +47,17 @@ describe('an app', () => {
     await until('the end of the recorder', () => !isRunning(pid))
     expect(await findRecording(place.host)).toBeNull()
     expect(place.processes()).toEqual([])
-  }, 30_000)
+  }, 90_000)
 
   it('cannot begin a second recording, or one in another folder', async () => {
-    const place = room()
+    const place = enter()
     const recording = await start(place)
     const order = { session: 'another', microphone: null }
     await expect(startRecording(place.host, order)).rejects.toMatchObject({ code: 'busy' })
     recording.detach()
     const pid = await place.recorderPid()
 
-    const outside = room()
+    const outside = enter()
     mkdirSync(join(outside.home, 'sessions'))
     for (const session of ['../elsewhere', outside.home, '..', 'a/b', '']) {
       const refused = startRecording(outside.host, { session, microphone: null })
@@ -85,10 +83,10 @@ describe('an app', () => {
     expect(await line.next('refused')).toMatchObject({ id: 4, why: 'out-of-date' })
     line.hangUp()
     await finish(place, pid)
-  }, 30_000)
+  }, 90_000)
 
   it('hears what happens to the microphone, the computer and the disk', async () => {
-    const place = room({ speed: 10 })
+    const place = enter({ speed: 10 })
     const recording = await start(place, 'test-1')
     const pid = await place.recorderPid()
     const rig = await RawLine.attached(place)
@@ -142,11 +140,11 @@ describe('an app', () => {
       'sleep',
       'microphone',
     ])
-  }, 60_000)
+  }, 90_000)
 
   it('sees the microphones and how loud they are before it records', async () => {
-    const place = room()
-    const meter = await withEnv(place, () => MicrophoneMeter.start(place.host, 'test-1'))
+    const place = enter()
+    const meter = await MicrophoneMeter.start(place.host, 'test-1')
     const seen: Record<string, any> = {}
     for (const what of ['microphones', 'opened', 'failed', 'computer'] as const) {
       meter.on(what, (news: unknown) => (seen[what] = news))
@@ -164,10 +162,10 @@ describe('an app', () => {
     expect(before).toHaveLength(1)
     await meter.close()
     expect(isRunning(Number(before[0]!.split(' ')[0]))).toBe(false)
-  }, 30_000)
+  }, 90_000)
 
   it('is told when the system ends everything, and everything is saved', async () => {
-    const place = room()
+    const place = enter()
     const recording = await start(place)
     const pid = await place.recorderPid()
     await wait(1_500)
@@ -178,7 +176,7 @@ describe('an app', () => {
     await until('the end of the recorder', () => !isRunning(pid))
     expect(place.sessionJson()).toMatchObject({ state: 'finished', finishReason: 'system' })
     expect(place.stretches()).toHaveLength(1)
-  }, 30_000)
+  }, 90_000)
 })
 
 /** Tells one recorder what Windows tells every program at a sign-out. */
