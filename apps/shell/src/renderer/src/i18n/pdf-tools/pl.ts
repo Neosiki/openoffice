@@ -354,4 +354,103 @@ export const pl = {
   errMixFailed: 'Usuń pliki z błędem przed scaleniem.',
   errEmptyOrganize: 'Pozostaw co najmniej jedną stronę przed zapisem.',
   rejectUnsupportedDoc: '{name}: ten format pliku nie jest obsługiwany przy konwersji do PDF.',
+  toolPiiMask: 'Zaczernij dane osobowe',
+  descPiiMask:
+    'Znajduje dane osobowe w plikach PDF i usuwa tylko to, co zatwierdzisz, bez AI i bez sieci',
+  piiFindKinds: 'Czego szukać',
+  piiKindRrn: 'Numer identyfikacji krajowej (RRN)',
+  piiKindPhone: 'Telefon (komórkowy i stacjonarny)',
+  piiKindEmail: 'E-mail',
+  piiKindCard: 'Numer karty',
+  piiKindAccount: 'Numer konta',
+  piiKindBizno: 'Numer rejestracji firmy',
+  piiKindName: 'Imię i nazwisko',
+  piiKindAddress: 'Adres',
+  piiKindOtherId: 'Inne numery identyfikacyjne',
+  piiKindClassNo: 'Rocznik, klasa i numer',
+  piiKindDirect: 'Ręcznie',
+  piiLevelLabel: 'Poziom zgodności',
+  piiLevelStandard: 'Standardowy',
+  piiLevelStrict: 'Ścisły',
+  piiRosterLabel: 'Nazwiska do zaczernienia',
+  piiRosterHint:
+    'Jedno nazwisko w wierszu. Nazwisko, którego nie ma na tej liście, nie zostanie znalezione.',
+  piiRosterImport: 'Wczytaj z pliku',
+  piiLimitNote:
+    'Imiona są znajdowane także bez nazwiska oraz gdy rozdziela je koniec wiersza. Coś może zostać pominięte, więc przejrzyj każde znalezisko przed utworzeniem plików.',
+  piiGivenName: 'Bez nazwiska',
+  piiDoubtfulNote:
+    'Imiona pozostawione bez zaznaczenia, bo mogą być zwykłymi słowami: {n}. Przeczytaj tekst wokół nich i wybierz.',
+  piiFind: 'Szukaj',
+  piiFinding: 'Szukanie danych osobowych… plik {fileDone}/{fileTotal} · strona {done}/{total}',
+  piiCancelFind: 'Zatrzymaj szukanie',
+  piiFoundSummary: '{count} miejsc na {pages} stronach',
+  piiPageNoText: 'Strona {n} to tylko obraz, nic tam nie znaleziono',
+  piiNoCandidates:
+    'Nie znaleziono kandydatów. Strona może być już zaczerniona albo zawierać tylko obraz, więc nie traktuj zera jako dowodu, że dokument jest czysty.',
+  piiColumnPage: 'Strona',
+  piiColumnKind: 'Rodzaj',
+  piiColumnValue: 'Wartość',
+  piiColumnNote: 'Uwaga',
+  piiNeedCheck: 'Do sprawdzenia',
+  piiPickAllThisValue: 'Cała ta wartość',
+  piiShowValue: 'Pokaż wartość',
+  piiOccurrences: 'Ta sama wartość w {n} miejscach',
+  piiSelectFileAll: 'Zaznacz wszystko w tym pliku',
+  piiSelectFileNone: 'Odznacz wszystko w tym pliku',
+  piiSelectAllFiles: 'Zaznacz wszystko we wszystkich plikach',
+  piiSelectNoneFiles: 'Odznacz wszystko we wszystkich plikach',
+  piiSelectAllFilesConfirm:
+    'Spowoduje to zaznaczenie wszystkich kandydatów we wszystkich plikach, także oznaczonych do sprawdzenia. Kontynuować?',
+  piiReviewHint:
+    'Zaczerniane jest tylko to, co zostanie zaznaczone. Aby dodać miejsce pominięte przez wyszukiwanie, przeciągnij prostokąt na stronie za pomocą **Zaznacz więcej**.',
+  piiAddRegion: 'Zaznacz więcej',
+  piiOutRedacted: 'PDF bez danych osobowych',
+  piiOutRedactedDesc: 'Kopia z trwale zakrytymi danymi osobowymi',
+  piiOutPseudonym: 'Tekst z pseudonimami',
+  piiOutPseudonymDesc:
+    'Plik TXT, w którym każda wartość staje się znacznikiem, np. {{성명1}}. Pierwotne wartości są tylko w tabeli powiązań',
+  piiRun: 'Utwórz pliki',
+  piiRunProgress: 'Tworzenie plików… plik {fileDone}/{fileTotal} · strona {done}/{total}',
+  piiCancelRun: 'Zatrzymaj tworzenie',
+  piiResultLine: '{name}: usunięto {redacted} miejsc · {pseudonym} miejsc w tekście',
+  piiResultPdf: '{name}: usunięto {redacted} miejsc w PDF',
+  piiResultText: '{name}: {pseudonym} miejsc w tekście',
+  piiShownRectOnly: 'Tylko w PDF',
+  piiRectOnlyNeedsPdf:
+    'Narysowany prostokąt trafi tylko do zaczernionego PDF. Zaznacz także zaczerniony PDF.',
+  piiErrOverlap:
+    'To nakłada się na już znalezione miejsce. Zaznacz ten wiersz albo narysuj prostokąt ponownie bez nakładania.',
+  piiFileFailed: '{name}: nie utworzono — {reason}',
+  piiResidualRemoved:
+    'Usunięto też tekst pozostawiony w informacjach o dokumencie ({info}), zakładkach ({outlines}) i załącznikach ({attachments})',
+  piiErrHasForm:
+    'Pliku PDF z polami formularza nie można tu zaczernić. Najpierw usuń pola formularza.',
+  piiErrEncrypted: '{name}: ten PDF ma hasło. Najpierw usuń hasło.',
+  piiErrScanned:
+    '{n} stron to tylko obrazy i nie zostały przeszukane. Zeskanowanych dokumentów to narzędzie nie zaczerni.',
+  piiErrRegionCap:
+    'Zaznaczono {n} miejsc, więcej niż {max}, które plik przyjmuje naraz. Podziel zakres stron.',
+  piiErrBlocked:
+    'Miejsce do zaczernienia dotyka wspólnego obrazu lub pola formularza, więc ten plik nie został utworzony. Zaczernij go ręcznie w edytorze.',
+  piiErrVerify:
+    'Usunięty tekst nadal występuje w wyniku, więc nic nie zapisano. Plik źródłowy jest bez zmian.',
+  piiErrMoved:
+    '{name}: plik zmienił się po wyszukaniu, więc go nie utworzono. Wyszukaj ponownie i utwórz pliki.',
+  piiMappingWarn:
+    'Kto ma ten plik, może zamienić pseudonimy z powrotem na pierwotne wartości. Nie trzymaj go obok wyników.',
+  piiMappingSave: 'Zapisz tabelę',
+  piiMappingDontSave: 'Nie zapisuj',
+  piiUnmaskTitle: 'Przywróć pseudonimy',
+  piiUnmaskHint:
+    'Dodaj tekst z pseudonimami i tabelę powiązań. Wartości znane tabeli zostaną przywrócone.',
+  piiUnknownCount: 'Znaczniki nieobecne w tabeli ({n}) pozostawiono bez zmian',
+  piiFilePages: '{n} stron',
+  piiFileCandidates: '{n} kandydatów',
+  piiStatusFinding: 'Szukanie…',
+  piiStatusHasItems: 'Ma kandydatów',
+  piiStatusRejected: 'Odrzucono',
+  piiStatusFailed: 'Nie udało się',
+  piiAddMoreFiles: 'Dodaj więcej plików',
+  piiNewJob: 'Nowe zadanie',
 } satisfies Record<keyof typeof zh, string>

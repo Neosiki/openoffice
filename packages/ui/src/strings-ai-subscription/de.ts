@@ -183,7 +183,9 @@ export const de = {
     'Die KI in dieser App läuft über Ihren ChatGPT-Tarif. Wenn Sie die Verbindung trennen, gilt das nur für diese App; andere Programme auf diesem PC bleiben angemeldet.',
   actionContinueWithChatGpt: 'Mit ChatGPT fortfahren',
   actionManageUsage: 'Nutzung verwalten',
-  browserPageDoneBody: 'Sie können diesen Tab schließen und zur App zurückkehren.',
+  browserPageDoneTitle: 'Wird in der App abgeschlossen',
+  browserPageDoneBody:
+    'Schließen Sie diesen Tab und kehren Sie zur App zurück. Die App schließt die Verbindung ab und zeigt Ihnen das Ergebnis.',
   browserPageFailedTitle: 'Die Verbindung wurde nicht hergestellt',
   browserPageFailedBody: 'Kehren Sie zur App zurück und versuchen Sie es erneut.',
   cardOff: 'In dieser App aus',

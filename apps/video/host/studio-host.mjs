@@ -2,7 +2,8 @@
  * The video editor's local server, run by the shell in a utility process
  * (src/main/video/studio-process.ts). It starts the editor kit named by
  * IEUM_VIDEO_KIT on a loopback port and answers the shell's requests over the
- * process port. The process ends with the app: it has no life of its own.
+ * process port. It ends when the last video tab is gone for a while, and with the
+ * app: it has no life of its own.
  */
 import './guard.cjs'
 import { randomBytes } from 'node:crypto'
@@ -104,6 +105,11 @@ const handlers = {
   captionSpeech: (args) => speech.make(args),
   stopCaptionSpeech: (args) => speech.stop(args),
   cancelExport: (args) => exporter.cancel(args),
+  // the last tab is gone: what is being written is finished, then this process ends
+  close: async () => {
+    await studio.close()
+    process.exit(0)
+  },
   export: ({ path, out, job }) =>
     exporter.run({
       path,

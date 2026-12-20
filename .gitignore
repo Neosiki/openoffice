@@ -53,6 +53,7 @@ _scratch-*
 /vendor/drawio/.cache/
 /vendor/video-kit/.cache/
 /vendor/speech-kit/.cache/
+/vendor/ffmpeg/.cache/
 
 # Python runtime the installers ship, prepared by tools/prepare-bundled-python.mjs
 /apps/shell/python-runtime/

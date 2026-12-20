@@ -18,7 +18,9 @@
     "./doubled-escapes": "./src/doubled-escapes.ts",
     "./hiding-memo": "./src/hiding-memo.ts",
     "./hiding-name": "./src/hiding-name.ts",
-    "./hiding-values": "./src/hiding-values.ts"
+    "./hiding-values": "./src/hiding-values.ts",
+    "./pii-rules": "./src/pseudonym/pii-rules.ts",
+    "./pseudonym-vault": "./src/pseudonym/pseudonym-vault.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

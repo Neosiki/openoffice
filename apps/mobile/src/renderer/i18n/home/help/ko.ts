@@ -73,6 +73,9 @@ export const ko = {
   homeHelpNew010Ai: 'AI 도우미(처음에는 꺼짐): API 키나 무료 연결로 써요.',
   homeHelpNew010Mobile:
     '공유와 받기, 한글 읽기 화면, 처음 안내, 저장 공간 관리, 읽는 동안 화면 꺼짐 막기',
+  homeHelpNew107IosExcel: 'iPhone·iPad: 엑셀 파일이 열리지 않던 문제를 고쳤어요.',
+  homeHelpNew107Redact:
+    'PDF: 영구 가림에서 한 쪽의 여러 곳을 한 번에 가리면 지운 글자가 파일 안에 남을 수 있던 문제를 고쳤어요. 전에 그렇게 가린 파일은 원본에서 다시 가려 주세요.',
   homeHelpNew106Ai:
     'AI 창에서 하는 일과 답이 바로 보이고, 고친 곳을 하나씩 볼 수 있어요. 대화는 문서마다 기기 안에 남아요.',
   homeHelpNew106Settings: '설정이 짧은 첫 화면과 안쪽 화면으로 나뉘어 찾기 쉬워졌어요.',

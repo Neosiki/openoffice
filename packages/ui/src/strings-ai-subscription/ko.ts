@@ -171,7 +171,9 @@ export const ko = {
     '이 앱에서 쓰는 AI는 ChatGPT 요금제 안에서 처리됩니다. 연결을 끊으면 이 앱에서만 끊기고, 이 PC의 다른 프로그램은 그대로입니다.',
   actionContinueWithChatGpt: 'ChatGPT로 계속',
   actionManageUsage: '사용량 관리',
-  browserPageDoneBody: '이 탭을 닫고 앱으로 돌아가세요.',
+  browserPageDoneTitle: '앱에서 마무리하는 중',
+  browserPageDoneBody:
+    '이 탭을 닫고 앱으로 돌아가세요. 앱에서 연결을 마무리하고 결과를 알려 드립니다.',
   browserPageFailedTitle: '연결하지 못했습니다',
   browserPageFailedBody: '앱으로 돌아가 다시 시도하세요.',
   cardOff: '이 앱에서 꺼 둠',

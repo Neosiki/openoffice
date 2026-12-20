@@ -74,7 +74,7 @@ openoffice/
 │   ├── diagram/AGENTS.md          ← 다이어그램 편집기(draw.io 본체를 PC 안에서만 띄움)
 │   ├── whiteboard/AGENTS.md       ← 화이트보드 편집기(`.whiteboard`, Excalidraw 가져오기, PDF 배경)
 │   ├── image/AGENTS.md            ← 이미지 뷰어와 편집기(배포 전 시험 중, 설치본에서는 꺼짐)
-│   ├── video/AGENTS.md            ← 영상 편집기(배포 전 시험 중, 설치본에서는 꺼짐)
+│   ├── video/AGENTS.md            ← 영상 편집기(배포 전 시험 중, 배포되면 설정에서 추가)
 │   ├── voice/AGENTS.md            ← 녹음 노트 편집기(`.voicenote`, 배포 전, 설치본에서는 꺼짐)
 │   └── mobile/AGENTS.md           ← 모바일 앱(Android·iOS, Tauri 2 Mobile, 한글·마크다운·AI 도우미)
 ├── packages/
@@ -134,29 +134,29 @@ openoffice/
 
 하려는 일에 따라 먼저 읽을 것:
 
-| 하려는 일                                              | 먼저 읽을 것                                                                                             |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| 구독 연동(프로그램 실행, 상태 판정, 환경변수)을 고친다 | `docs/security.md` 전체, `packages/ai-provider/AGENTS.md`, `docs/engineering-notes.md`의 "구독 프로그램" |
-| 제공자 선택이나 AI 창의 보내기·막힘 처리를 고친다      | `docs/business-rules.md`의 "제공자 선택", "보내기 전의 문지기", "실행 중 막혔을 때"                      |
-| 편집기 뒷단(`apps/*/src/main`)이나 preload를 고친다    | `docs/engineering-notes.md`의 "빌드와 실행". 껍데기 앱을 다시 빌드해야 반영된다                          |
-| 화면 문구나 도움말을 더하거나 고친다                   | `docs/standards.md`의 "글과 언어", "제품 이름". 22개 언어(터키어 `tr` 포함) 모두 채운다                  |
-| 화면 스타일을 고친다                                   | `DESIGN.md`, `docs/standards.md`의 "화면 색"                                                             |
-| 아이콘·그림을 더하거나 다른 회사 이름을 화면에 적는다  | `docs/standards.md`의 "상표와 아이콘"(결정 0052)                                                         |
-| 터미널 명령어·MCP·스킬을 고친다                        | `docs/contracts.md`. 출력 구조와 이름은 밖에서 기대고 있다                                               |
-| 가리기나 다른 파일로 읽기를 고친다                     | `docs/security.md`의 "문서 내용", `packages/file-parse/AGENTS.md`                                        |
-| HWP 5 컨테이너·레코드 처리(`hwp5-wasm`)를 고친다       | `packages/hwp5-wasm/AGENTS.md`, `docs/operations.md`의 "HWP 5 컨테이너 WASM(`hwp5-wasm`) 다시 빌드하기"  |
-| 마인드맵 파일의 열기·저장을 고친다                     | `packages/xmind-engine/AGENTS.md`. 바뀐 것이 없는 저장은 원본 바이트 그대로다                            |
-| 다이어그램 편집기·draw.io 묶음을 고친다                | `apps/diagram/AGENTS.md`, `vendor/drawio/README.md`, 결정 0103                                           |
-| 영상 편집기·편집 도구 묶음을 고친다                    | `apps/video/AGENTS.md`, `vendor/video-kit/README.md`, `vendor/speech-kit/README.md`, 결정 0247·0250      |
-| 녹음 노트·녹음기·받아쓰기를 고친다                     | `apps/voice/AGENTS.md`, 맡은 패키지의 `AGENTS.md`, `docs/security.md`의 "녹음 노트", 결정 0255·0256      |
-| 화이트보드 편집기·화이트보드 엔진(Rust WASM)을 고친다  | `apps/whiteboard/AGENTS.md`, `packages/whiteboard-engine/AGENTS.md`, `docs/operations.md`의 WASM 재빌드  |
-| 이미지 편집기·이미지 엔진(Rust WASM)을 고친다          | `apps/image/AGENTS.md`, `packages/image-engine/AGENTS.md`, `docs/operations.md`의 WASM 재빌드            |
-| 설정 파일의 값을 더하거나 읽는 방식을 바꾼다           | `docs/engineering-notes.md`의 "설정 파일", `docs/contracts.md`의 "설정 파일"                             |
-| 원본의 변경을 받아온다                                 | `docs/operations.md`의 "원본의 개선 받아오기". 끝나면 `npm run check:no-genspark`                        |
-| 문서 엔진 패키지를 고쳐야 할 것 같다                   | 멈추고 사람에게 묻는다. 그 패키지의 `AGENTS.md`를 읽는다                                                 |
-| 에이전트 모드(도구를 켠 구독 프로그램)를 고친다        | `docs/tracking/decisions/0032-agent-mode-in-project-folder.md`, `docs/security.md`의 "에이전트 모드"     |
-| AI를 실제 구독으로 돌려 확인한다                       | `docs/operations.md`의 "실제 구독으로 확인하기". 사용자의 한도를 쓴다                                    |
-| 새 버전을 낸다                                         | `docs/releasing.ko.md`. 첫 항목은 저장소 주인의 약관 동의다                                              |
+| 하려는 일                                              | 먼저 읽을 것                                                                                                                        |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| 구독 연동(프로그램 실행, 상태 판정, 환경변수)을 고친다 | `docs/security.md` 전체, `packages/ai-provider/AGENTS.md`, `docs/engineering-notes.md`의 "구독 프로그램"                            |
+| 제공자 선택이나 AI 창의 보내기·막힘 처리를 고친다      | `docs/business-rules.md`의 "제공자 선택", "보내기 전의 문지기", "실행 중 막혔을 때"                                                 |
+| 편집기 뒷단(`apps/*/src/main`)이나 preload를 고친다    | `docs/engineering-notes.md`의 "빌드와 실행". 껍데기 앱을 다시 빌드해야 반영된다                                                     |
+| 화면 문구나 도움말을 더하거나 고친다                   | `docs/standards.md`의 "글과 언어", "제품 이름". 22개 언어(터키어 `tr` 포함) 모두 채운다                                             |
+| 화면 스타일을 고친다                                   | `DESIGN.md`, `docs/standards.md`의 "화면 색"                                                                                        |
+| 아이콘·그림을 더하거나 다른 회사 이름을 화면에 적는다  | `docs/standards.md`의 "상표와 아이콘"(결정 0052)                                                                                    |
+| 터미널 명령어·MCP·스킬을 고친다                        | `docs/contracts.md`. 출력 구조와 이름은 밖에서 기대고 있다                                                                          |
+| 가리기나 다른 파일로 읽기를 고친다                     | `docs/security.md`의 "문서 내용", `packages/file-parse/AGENTS.md`                                                                   |
+| HWP 5 컨테이너·레코드 처리(`hwp5-wasm`)를 고친다       | `packages/hwp5-wasm/AGENTS.md`, `docs/operations.md`의 "HWP 5 컨테이너 WASM(`hwp5-wasm`) 다시 빌드하기"                             |
+| 마인드맵 파일의 열기·저장을 고친다                     | `packages/xmind-engine/AGENTS.md`. 바뀐 것이 없는 저장은 원본 바이트 그대로다                                                       |
+| 다이어그램 편집기·draw.io 묶음을 고친다                | `apps/diagram/AGENTS.md`, `vendor/drawio/README.md`, 결정 0103                                                                      |
+| 영상 편집기·편집 도구 묶음을 고친다                    | `apps/video/AGENTS.md`, `vendor/video-kit/README.md`, `vendor/speech-kit/README.md`, `vendor/ffmpeg/README.md`, 결정 0247·0250·0254 |
+| 녹음 노트·녹음기·받아쓰기를 고친다                     | `apps/voice/AGENTS.md`, 맡은 패키지의 `AGENTS.md`, `docs/security.md`의 "녹음 노트", 결정 0255·0256                                 |
+| 화이트보드 편집기·화이트보드 엔진(Rust WASM)을 고친다  | `apps/whiteboard/AGENTS.md`, `packages/whiteboard-engine/AGENTS.md`, `docs/operations.md`의 WASM 재빌드                             |
+| 이미지 편집기·이미지 엔진(Rust WASM)을 고친다          | `apps/image/AGENTS.md`, `packages/image-engine/AGENTS.md`, `docs/operations.md`의 WASM 재빌드                                       |
+| 설정 파일의 값을 더하거나 읽는 방식을 바꾼다           | `docs/engineering-notes.md`의 "설정 파일", `docs/contracts.md`의 "설정 파일"                                                        |
+| 원본의 변경을 받아온다                                 | `docs/operations.md`의 "원본의 개선 받아오기". 끝나면 `npm run check:no-genspark`                                                   |
+| 문서 엔진 패키지를 고쳐야 할 것 같다                   | 멈추고 사람에게 묻는다. 그 패키지의 `AGENTS.md`를 읽는다                                                                            |
+| 에이전트 모드(도구를 켠 구독 프로그램)를 고친다        | `docs/tracking/decisions/0032-agent-mode-in-project-folder.md`, `docs/security.md`의 "에이전트 모드"                                |
+| AI를 실제 구독으로 돌려 확인한다                       | `docs/operations.md`의 "실제 구독으로 확인하기". 사용자의 한도를 쓴다                                                               |
+| 새 버전을 낸다                                         | `docs/releasing.ko.md`. 첫 항목은 저장소 주인의 약관 동의다                                                                         |
 
 - **UI를 만들거나 고치기 전에 반드시 `DESIGN.md`를 읽고, 규칙과 다르게 해야 하면 먼저 물어볼 것.** 모바일 화면은 `apps/mobile/DESIGN.md`를 따른다.
 - **릴리스 본문은 사용자가 앱 안에서 그대로 읽는다.** 첫 문단 요약 → 새로 들어간 것 → 고친 것 → 설치 안내(맨 아래) 순서와 humanize-korean 윤문은 `docs/releasing.ko.md` 6번이 정한다. 에이전트는 `.claude/skills/release-ieumoffice/SKILL.md`도 함께 읽는다.

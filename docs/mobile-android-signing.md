@@ -20,6 +20,8 @@
 
 ## 2. Google Play 내부 테스트 연결 절차
 
+> **새 버전은 테스트 트랙을 거치지 않고 프로덕션에 바로 낸다**(2026-12-20, `docs/releasing.ko.md` 14번). 아래는 앱을 처음 등록할 때와, 저장소 주인이 테스트 트랙을 쓰라고 할 때의 절차다.
+
 1. [Google Play Console](https://play.google.com/console)에서 앱을 새로 만들고 패키지 이름 `com.ieumoffice.mobile`에 GitHub Actions 아티팩트 **`ieumoffice-mobile-android-aab`**(`ieumoffice-mobile-arm64.aab`)를 **최초 1회 수동 업로드**합니다. (Google Play 정책상 앱의 첫 AAB 업로드는 콘솔에서 직접 해야 합니다.)
 2. 내부 테스트 트랙에 테스터 이메일 목록을 등록하고 초대 링크로 폰에 설치합니다.
 3. 이후 자동 업로드를 켜려면:

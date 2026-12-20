@@ -8,6 +8,7 @@ import {
   fontFilesToRead,
   isHeadlessStudio,
   linuxFontFileReads,
+  PC_FONTS_META_VERSION,
   noteFontsApplying,
   readHostFontNames,
   refreshPcFonts,
@@ -102,6 +103,20 @@ describe('refreshPcFonts', () => {
     const { deps, calls } = studio([malgun, nanum], [kept(malgun), kept(nanum)])
     expect(await refreshPcFonts(deps)).toBe(false)
     expect(calls).toEqual(['stored', 'query'])
+  })
+
+  it('detects anew once when the kept list was read by older code, then trusts it', async () => {
+    const items = new Map<string, string>([['rhwp-local-fonts', '{}']])
+    const storage = {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+    }
+    const { deps } = studio([malgun, nanum], [kept(malgun), kept(nanum)], { storage })
+    expect(await refreshPcFonts(deps)).toBe(true)
+    expect(deps.detect).toHaveBeenCalledTimes(1)
+    expect(items.get('ieum:pc-fonts-meta-version')).toBe(PC_FONTS_META_VERSION)
+    expect(await refreshPcFonts(deps)).toBe(false)
+    expect(deps.detect).toHaveBeenCalledTimes(1)
   })
 
   it('detects anew when a font was installed since', async () => {

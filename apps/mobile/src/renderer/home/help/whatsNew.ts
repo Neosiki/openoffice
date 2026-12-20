@@ -63,6 +63,10 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
       'homeHelpNew106PdfSigned',
     ],
   },
+  {
+    version: '1.0.7',
+    itemKeys: ['homeHelpNew107IosExcel', 'homeHelpNew107Redact'],
+  },
 ]
 
 interface ParsedVersion {

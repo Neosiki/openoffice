@@ -67,6 +67,9 @@ export const zhTW = {
   homeHelpNew010Ai: 'AI 助理（預設關閉）：使用 API 金鑰或免費連線。',
   homeHelpNew010Mobile:
     '分享與接收檔案、HWP 閱讀檢視、入門導覽、儲存空間管理、閱讀時保持螢幕常亮。',
+  homeHelpNew107IosExcel: 'iPhone 與 iPad：修正了無法開啟 Excel 檔案的問題。',
+  homeHelpNew107Redact:
+    'PDF：修正了在同一頁一次遮蔽多處時，已刪除的文字可能仍留在檔案中的問題。以前這樣遮蔽過的檔案，請用原始檔案重新遮蔽。',
   homeHelpNew106Ai:
     'AI 面板會立即顯示處理步驟和回答，並可逐處檢視修改。對話會依文件保存在這部裝置上。',
   homeHelpNew106Settings: '設定分為簡短的首頁和分組的子頁面，更容易尋找。',

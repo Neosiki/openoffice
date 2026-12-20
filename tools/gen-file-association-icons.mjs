@@ -129,6 +129,9 @@ const MENU_TYPES = [
   'voice',
 ]
 
+/** kinds with a tab but no file of their own to associate (a video project is a folder) */
+const SVG_ONLY = ['video']
+
 /** attachment-card file name -> icon key (FORMATS or GENERIC) */
 const ATTACHMENT_ICONS = {
   'file-word.png': 'docx',
@@ -695,6 +698,7 @@ try {
   // retina copies: laid out at the display size, rendered at twice the pixels
   const page2x = await browser.newPage({ deviceScaleFactor: 2 })
 
+  for (const key of SVG_ONLY) write(`${SVG_DIR}/file-${key}.svg`, svgs.get(key))
   for (const key of Object.keys(FORMATS)) {
     const svg = svgs.get(key)
     write(`${SVG_DIR}/file-${key}.svg`, svg)

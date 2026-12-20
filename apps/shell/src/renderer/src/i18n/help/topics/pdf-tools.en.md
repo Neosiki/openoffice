@@ -17,7 +17,7 @@ A window for everyday PDF tasks, starting from the task. The result is always sa
 | Decorate          | Add a background                                                                                                            |
 | Clean up          | Remove annotations                                                                                                          |
 | Convert           | Images to PDF, Documents to PDF, Export images, PDF Converter, Save as text, Scan PDF OCR                                   |
-| Size and security | Make smaller, Add password, Remove password, Repair file                                                                    |
+| Size and security | Make smaller, Add password, Remove password, Repair file, Redact personal information                                       |
 | In the PDF editor | Watermark & header/footer, Crop pages, Edit, sign, redact                                                                   |
 
 The cards in **In the PDF editor** open the chosen PDF in an editor tab. Pick the command there in the ribbon.
@@ -35,6 +35,18 @@ The cards in **In the PDF editor** open the chosen PDF in an editor tab. Pick th
 - **Remove blank pages** only shows candidates. Only the pages you pick are removed, and a page with even one character is never a candidate.
 - **Remove annotations** keeps form fields and removes links only when you tick them. What the removed annotations said does not stay in the new file.
 - **Split PDF** can split by custom ranges (optionally merged into one file), page count or equal parts, bookmarks, or maximum file size, with custom naming and an optional subfolder.
+
+## Redacting personal information
+
+**Redact personal information** finds personal data in PDFs that have a text layer, lets you review every hit, and then writes a redacted PDF and a text file with pseudonyms. It works on this PC only and uses neither AI nor the network.
+
+- Pick the kinds to find and the match level. Put names that appear without a label, such as a page header, in **Names to redact** first.
+- Korean names on the list are also found without the surname and when a line break or spaces split them. Names that are ordinary words too, such as 지원 or 하늘, are listed unticked with the text around them, so you can decide. A one-syllable given name is not searched for on its own.
+- **Find** goes through every page of every file. A file that cannot be read is left as failed and the other files carry on.
+- The review table lists the page, kind, value and a note. Names and addresses are marked **Needs a check**. **Show value** shows one value, and **All of this value** ticks or unticks every place that value appears.
+- Nothing is redacted on its own: only what you leave ticked is removed. **Mark more** lets you drag a rectangle over anything the search missed.
+- The redacted PDF cannot be undone, and the text file replaces each value with a marker such as `{{성명1}}`. The mapping is kept in memory unless you press **Save mapping**, and it is never written next to the results.
+- Document information, bookmarks and attachments are cleaned too, and the result is checked before it is saved. A page that is only a picture cannot be found, and the tool says so instead of calling the result clean.
 
 ## Try it for
 

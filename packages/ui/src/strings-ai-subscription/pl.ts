@@ -179,7 +179,9 @@ export const pl = {
     'AI w tej aplikacji działa w ramach Twojego planu ChatGPT. Rozłączenie dotyczy tylko tej aplikacji; inne programy na tym komputerze pozostają zalogowane.',
   actionContinueWithChatGpt: 'Kontynuuj z ChatGPT',
   actionManageUsage: 'Zarządzaj użyciem',
-  browserPageDoneBody: 'Możesz zamknąć tę kartę i wrócić do aplikacji.',
+  browserPageDoneTitle: 'Dokańczanie w aplikacji',
+  browserPageDoneBody:
+    'Zamknij tę kartę i wróć do aplikacji. Aplikacja dokończy połączenie i pokaże wynik.',
   browserPageFailedTitle: 'Nie udało się połączyć',
   browserPageFailedBody: 'Wróć do aplikacji i spróbuj ponownie.',
   cardOff: 'Wyłączone w tej aplikacji',

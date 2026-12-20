@@ -586,6 +586,12 @@ const IMAGE_EDITOR_RELEASED = JSON.parse(
   readFileSync(join(__dirname, '../image/release.json'), 'utf8'),
 ).released
 
+// The video editor's page, preload and local server, once it is released (decisions 0247, 0254).
+// Its editing kit and media tools never ship: the person adds them in Settings.
+const VIDEO_EDITOR_RELEASED = JSON.parse(
+  readFileSync(join(__dirname, '../video/release.json'), 'utf8'),
+).released
+
 const PICTURE_ASSOCIATIONS = [
   ['png', 'image/png'],
   ['jpg', 'image/jpeg'],
@@ -901,6 +907,13 @@ const config = {
       to: 'modules/whiteboard',
     },
     ...(IMAGE_EDITOR_RELEASED ? [{ from: '../image/out', to: 'modules/image' }] : []),
+    ...(VIDEO_EDITOR_RELEASED
+      ? [
+          { from: '../video/out/renderer', to: 'modules/video/renderer' },
+          { from: '../video/out/preload', to: 'modules/video/preload' },
+          { from: '../video/host', to: 'modules/video/host' },
+        ]
+      : []),
     ...voice.resources,
     // PDF text editing engines: the bundled main resolves these under
     // Resources/wasm when node_modules is absent (apps/pdf/src/main/wasm-path.ts)

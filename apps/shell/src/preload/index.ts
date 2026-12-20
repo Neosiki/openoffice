@@ -112,6 +112,11 @@ import {
   normalizeMobileStoreState,
   type MobileStoreApi,
 } from '../shared/mobile-store'
+import {
+  VIDEO_ADDON_CHANNELS,
+  type VideoAddonApi,
+  type VideoAddonState,
+} from '../../../video/src/shared/addon'
 import type { SubscriptionApi } from '../shared/subscription-api'
 import {
   SHELL_SUBSCRIPTION_CHANNELS,
@@ -1310,6 +1315,21 @@ const mobileStoreApi: MobileStoreApi = {
   },
 }
 contextBridge.exposeInMainWorld('aiOfficeMobileStore', mobileStoreApi)
+
+// The video editor as an add-on (decision 0254): Settings → Editors and AI
+const videoAddonApi: VideoAddonApi = {
+  get: () => ipcRenderer.invoke(VIDEO_ADDON_CHANNELS.get),
+  add: () => ipcRenderer.invoke(VIDEO_ADDON_CHANNELS.add),
+  addFile: () => ipcRenderer.invoke(VIDEO_ADDON_CHANNELS.addFile),
+  cancel: () => ipcRenderer.invoke(VIDEO_ADDON_CHANNELS.cancel),
+  remove: () => ipcRenderer.invoke(VIDEO_ADDON_CHANNELS.remove),
+  onChange(handler) {
+    const listener = (_event: IpcRendererEvent, state: VideoAddonState) => handler(state)
+    ipcRenderer.on(VIDEO_ADDON_CHANNELS.changed, listener)
+    return () => ipcRenderer.removeListener(VIDEO_ADDON_CHANNELS.changed, listener)
+  },
+}
+contextBridge.exposeInMainWorld('aiOfficeVideoAddon', videoAddonApi)
 
 // Which editors are on and whether AI is on; the running AI job count and "stop all"
 // (EditorChoiceApi in ../shared/editor-choice)

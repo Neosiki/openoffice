@@ -14525,6 +14525,22 @@ export class HwpDocument {
         }
     }
     /**
+     * `collectCanvasMetricRequests`가 준 `hangulFaces`의 답. `registerCanvasMetricReplies`보다
+     * 먼저 부르며, 그 호출이 두 답을 함께 조판에 올린다.
+     * @param {number} document
+     * @param {number} fonts
+     * @param {number} revision
+     * @param {string} json
+     */
+    supplyCanvasHangulAdvances(document, fonts, revision, json) {
+        const ptr0 = passStringToWasm0(json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.hwpdocument_supplyCanvasHangulAdvances(this.__wbg_ptr, document, fonts, revision, ptr0, len0);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
      * 현재 WASM 빌드에서 PDF 입력을 사용할 수 있는지 문서 생성 전에 조회한다.
      * @returns {boolean}
      */

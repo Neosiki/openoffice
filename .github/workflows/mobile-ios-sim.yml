@@ -37,6 +37,14 @@ jobs:
         with:
           persist-credentials: false
 
+      # A Mac has the same two spellings of one folder (/var, /private/var) as a real iPhone; the
+      # Simulator does not, so this is the only run that sees a path refused for its spelling.
+      - name: Check the app folder rule
+        working-directory: apps/mobile/src-tauri/plugins/tauri-plugin-ieum-mobile/ios
+        run: |
+          swiftc Sources/AppLocalPath.swift Checks/main.swift -o "$RUNNER_TEMP/app-local-path-check"
+          "$RUNNER_TEMP/app-local-path-check"
+
       - name: Setup Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:

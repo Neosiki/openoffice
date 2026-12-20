@@ -9,4 +9,23 @@ export const hi = {
   aiOffStop: 'रोकें और बंद करें',
   aiOffCancel: 'रद्द करें',
   saveFailed: 'बदला नहीं जा सका। फिर से कोशिश करें।',
+  videoName: 'वीडियो एडिटर',
+  videoNone:
+    'वीडियो काटें, कैप्शन जोड़ें और MP4 में सहेजें। ज़रूरत होने पर ही जोड़ें (लगभग {size} MB डाउनलोड)।',
+  videoOutdated:
+    'इस संस्करण के लिए नया डाउनलोड चाहिए (लगभग {size} MB)। आपके वीडियो सुरक्षित रहेंगे।',
+  videoAdd: 'जोड़ें',
+  videoAddFile: 'फ़ाइल से जोड़ें…',
+  videoUpdate: 'अपडेट करें',
+  videoGetting: 'डाउनलोड हो रहा है {percent}%',
+  videoUnpacking: 'इंस्टॉल हो रहा है {percent}%',
+  videoReady: 'जोड़ दिया गया। टैब पट्टी के + से नया वीडियो बनाएँ ({size} MB उपयोग में)।',
+  videoRemove: 'हटाएँ',
+  videoRemoving: 'हटाया जा रहा है…',
+  videoRemoveAsk: 'वीडियो एडिटर हटाएँ? आपके वीडियो सुरक्षित रहेंगे।',
+  videoFailedDownload: 'डाउनलोड नहीं हो सका। इंटरनेट कनेक्शन जाँचें और फिर कोशिश करें।',
+  videoFailedFile: 'यह फ़ाइल इस संस्करण के लिए नहीं है।',
+  videoFailedDisk: 'सहेजा नहीं जा सका। डिस्क में खाली जगह जाँचें।',
+  videoFailedOpen: 'पहले खुले हुए सभी वीडियो टैब बंद करें, फिर हटाएँ।',
+  videoFailedRemove: 'कुछ फ़ाइलें हटाई नहीं जा सकीं। ऐप फिर से शुरू करके कोशिश करें।',
 } satisfies Record<keyof typeof zh, string>

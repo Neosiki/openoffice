@@ -7,6 +7,7 @@ export const hi = {
   failEditor: 'वीडियो एडिटर शुरू नहीं हो सका।',
   btnRetry: 'फिर कोशिश करें',
   menuOpenProject: 'वीडियो प्रोजेक्ट खोलें…',
+  menuUpdate: 'वीडियो एडिटर अपडेट करें…',
   menuExport: 'MP4 में निर्यात करें…',
   exportFailed: 'निर्यात नहीं हो सका: {error}',
   exporting: 'निर्यात हो रहा है… {percent}%',

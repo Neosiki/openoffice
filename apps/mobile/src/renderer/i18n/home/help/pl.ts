@@ -84,6 +84,9 @@ export const pl = {
     'Asystent AI, domyślnie wyłączony, który działa z kluczem API lub bezpłatnym połączeniem.',
   homeHelpNew010Mobile:
     'Udostępnianie i odbieranie plików, widok do czytania dla HWP, przewodnik powitalny, zarządzanie pamięcią i ekran, który nie gaśnie podczas czytania.',
+  homeHelpNew107IosExcel: 'iPhone i iPad: pliki Excel się nie otwierały. Błąd został naprawiony.',
+  homeHelpNew107Redact:
+    'PDF: po zaczernieniu kilku miejsc na jednej stronie naraz usunięty tekst mógł pozostać w pliku. Błąd został naprawiony. Takie pliki należy zredagować ponownie z oryginału.',
   homeHelpNew106Ai:
     'Panel AI od razu pokazuje kroki i odpowiedź, a każde zmienione miejsce można obejrzeć po kolei. Rozmowy zostają na tym urządzeniu, osobno dla każdego dokumentu.',
   homeHelpNew106Settings:

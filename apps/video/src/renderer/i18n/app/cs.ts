@@ -7,6 +7,7 @@ export const cs = {
   failEditor: 'Editor videa se nepodařilo spustit.',
   btnRetry: 'Zkusit znovu',
   menuOpenProject: 'Otevřít projekt videa…',
+  menuUpdate: 'Aktualizovat editor videa…',
   menuExport: 'Exportovat do MP4…',
   exportFailed: 'Export se nezdařil: {error}',
   exporting: 'Exportuje se… {percent} %',

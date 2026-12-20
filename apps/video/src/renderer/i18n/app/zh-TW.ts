@@ -7,6 +7,7 @@ export const zhTW = {
   failEditor: '無法啟動影片編輯器。',
   btnRetry: '重試',
   menuOpenProject: '開啟影片專案…',
+  menuUpdate: '更新影片編輯器…',
   menuExport: '匯出為 MP4…',
   exportFailed: '匯出失敗：{error}',
   exporting: '正在匯出… {percent}%',
