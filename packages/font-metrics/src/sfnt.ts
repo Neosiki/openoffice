@@ -449,11 +449,13 @@ function* fontFiles(
   dir: string,
   depth: number,
   visited: Set<string> = new Set(),
+  onDir?: (dir: string) => void,
 ): Generator<string> {
   // a symlink back up the tree would otherwise be walked until the depth runs out
   const canonical = canonicalDir(dir)
   if (visited.has(canonical)) return
   visited.add(canonical)
+  onDir?.(dir)
   let entries: Dirent[]
   try {
     entries = readdirSync(dir, { withFileTypes: true })
@@ -473,16 +475,18 @@ function* fontFiles(
         continue
       }
     }
-    if (isDir && depth > 0) yield* fontFiles(full, depth - 1, visited)
+    if (isDir && depth > 0) yield* fontFiles(full, depth - 1, visited, onDir)
     else if (isFile && FONT_FILE_RE.test(e.name)) yield full
   }
 }
 
 /**
  * Every font file under the platform's font directories, and on Windows the files the
- * registry lists (shortcut installs, other programs' fonts). Each file once.
+ * registry lists (shortcut installs, other programs' fonts). Each file once. `onDir` hears
+ * of every folder whose listing decides the result, before it is read: those walked (the
+ * font directories too, present or not) and those holding a file the registry lists.
  */
-export function* systemFontFiles(): Generator<string> {
+export function* systemFontFiles(onDir?: (dir: string) => void): Generator<string> {
   const caseless = process.platform === 'win32'
   const seen = new Set<string>()
   const fresh = (path: string): boolean => {
@@ -493,10 +497,17 @@ export function* systemFontFiles(): Generator<string> {
   }
   const visited = new Set<string>()
   for (const dir of fontDirs()) {
-    for (const file of fontFiles(dir, FONT_SCAN_DEPTH, visited)) if (fresh(file)) yield file
+    for (const file of fontFiles(dir, FONT_SCAN_DEPTH, visited, onDir)) {
+      if (fresh(file)) yield file
+    }
   }
   if (process.platform === 'win32') {
-    for (const file of windowsRegistryFontFiles(windowsFontsDir())) if (fresh(file)) yield file
+    for (const file of windowsRegistryFontFiles(windowsFontsDir())) {
+      if (!fresh(file)) continue
+      // by hand: the phone's stand-in for node:path has no Windows flavour to import
+      onDir?.(file.slice(0, Math.max(file.lastIndexOf('\\'), file.lastIndexOf('/'))))
+      yield file
+    }
   }
 }
 

@@ -14,7 +14,6 @@ import { closeSync, openSync, statSync } from 'node:fs'
 import {
   decodeKoreanLegacy,
   faceOffsets,
-  fontDirs,
   isUtf16NameRecord,
   readTable,
   readTableDir,
@@ -357,37 +356,48 @@ export function scanLocalFontFile(path: string, out: ParsedLocalFontFace[]): voi
 }
 
 let cachedScan: Promise<LocalFontNameIndex> | null = null
-let cachedSignature = ''
+/** Each folder the finished scan read, with the modification time it had; null while a scan runs. */
+let scannedDirs: ReadonlyMap<string, number> | null = null
 
-/** The font directories' modification times: a font installed since the last scan changes it. */
-function fontDirsSignature(): string {
-  const parts: string[] = []
-  for (const dir of fontDirs()) {
-    try {
-      parts.push(`${dir}:${statSync(dir).mtimeMs}`)
-    } catch {
-      parts.push(`${dir}:-`)
-    }
+/** A folder's modification time: it moves when a file or folder is added to it or removed. */
+function dirStamp(dir: string): number {
+  try {
+    return statSync(dir).mtimeMs
+  } catch {
+    return -1
   }
-  return parts.join('|')
 }
 
 /**
  * Scan the OS's installed font directories, yielding every 16 files so the main process
- * stays responsive, and again when a font directory changed since. Uses systemFontFiles()
- * only (never app template dirs).
+ * stays responsive. Uses systemFontFiles() only (never app template dirs).
+ *
+ * The scan is kept until one of the folders it read changes: a font added to or removed
+ * from any of them, subfolders included, or a font directory that was missing and now
+ * exists. The check is one stat per folder read; which folders there are (fontconfig's list,
+ * the Windows registry's) is read again only by a scan. So a font registered in the Windows
+ * registry from a folder no scan has read is found by the next scan another change starts,
+ * or the next start of the app.
  */
 function installedLocalFontIndex(): Promise<LocalFontNameIndex> {
-  const signature = fontDirsSignature()
-  if (cachedScan && signature !== cachedSignature) cachedScan = null
-  cachedSignature = signature
+  if (cachedScan && scannedDirs) {
+    for (const [dir, stamp] of scannedDirs) {
+      if (dirStamp(dir) === stamp) continue
+      cachedScan = null
+      scannedDirs = null
+      break
+    }
+  }
   cachedScan ??= (async () => {
+    const dirs = new Map<string, number>()
     const faces: ParsedLocalFontFace[] = []
     let count = 0
-    for (const path of systemFontFiles()) {
+    // stamped before the folder is read: a font added while it is read shows as a change
+    for (const path of systemFontFiles((dir) => dirs.set(dir, dirStamp(dir)))) {
       scanLocalFontFile(path, faces)
       if (++count % 16 === 0) await new Promise<void>((r) => setImmediate(r))
     }
+    scannedDirs = dirs
     return buildLocalFontNameIndex(faces)
   })()
   return cachedScan

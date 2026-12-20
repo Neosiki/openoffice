@@ -1,10 +1,10 @@
 // Per-face SFNT metadata for the Hangul editor (local-font-names.ts).
 // The main process reads only the name, OS/2 and head tables from disk so the
 // HWP renderer never pulls gigabytes of font files through FontData.blob().
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   buildLocalFontNameIndex,
@@ -487,6 +487,111 @@ describe('scanLocalFontFile', () => {
       expect(pfSemi?.weightClass).toBe(600)
     } finally {
       rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('localFontNamesFor after the font folders change', () => {
+  const font = (family: string) =>
+    buildSfnt({
+      name: nameTable([
+        { id: 1, lang: EN, text: family },
+        { id: 6, lang: EN, text: family.replaceAll(' ', '') },
+      ]),
+      'OS/2': os2Table(400, 0),
+      head: headTable(0),
+    })
+
+  it('finds a font added to a subfolder, forgets one removed, and reads a new font directory', async () => {
+    if (process.platform !== 'linux') return
+    const root = mkdtempSync(join(tmpdir(), 'ieum-local-font-rescan-'))
+    const prevData = process.env.XDG_DATA_HOME
+    try {
+      // fonts sit in vendor and family folders: nothing here touches the font directory itself
+      const family = join(root, 'data', 'fonts', 'truetype', 'ieum-probe')
+      mkdirSync(family, { recursive: true })
+      writeFileSync(join(family, 'first.ttf'), font('Ieum Rescan First'))
+      process.env.XDG_DATA_HOME = join(root, 'data')
+      // each test file has its own module registry, but this test wants a scan of its own
+      vi.resetModules()
+      const { localFontNamesFor: lookup } = await import('../src/local-font-names')
+      const families = async (...names: string[]) =>
+        (await lookup(names.map((name) => ({ family: name })))).map((hit) => hit?.families ?? null)
+
+      expect(await families('Ieum Rescan First', 'Ieum Rescan Second')).toEqual([
+        ['Ieum Rescan First'],
+        null,
+      ])
+
+      writeFileSync(join(family, 'second.ttf'), font('Ieum Rescan Second'))
+      expect(await families('Ieum Rescan Second')).toEqual([['Ieum Rescan Second']])
+
+      const added = join(root, 'data', 'fonts', 'truetype', 'ieum-probe-2', 'static')
+      mkdirSync(added, { recursive: true })
+      writeFileSync(join(added, 'third.ttf'), font('Ieum Rescan Third'))
+      expect(await families('Ieum Rescan Third')).toEqual([['Ieum Rescan Third']])
+
+      rmSync(join(family, 'first.ttf'))
+      expect(await families('Ieum Rescan First', 'Ieum Rescan Second')).toEqual([
+        null,
+        ['Ieum Rescan Second'],
+      ])
+    } finally {
+      if (prevData === undefined) delete process.env.XDG_DATA_HOME
+      else process.env.XDG_DATA_HOME = prevData
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('reads a font directory that did not exist at the first scan', async () => {
+    if (process.platform !== 'linux') return
+    const root = mkdtempSync(join(tmpdir(), 'ieum-local-font-rescan-'))
+    const prevData = process.env.XDG_DATA_HOME
+    try {
+      process.env.XDG_DATA_HOME = join(root, 'data')
+      vi.resetModules()
+      const { localFontNamesFor: lookup } = await import('../src/local-font-names')
+      expect(await lookup([{ family: 'Ieum Rescan Late' }])).toEqual([null])
+
+      mkdirSync(join(root, 'data', 'fonts'), { recursive: true })
+      writeFileSync(join(root, 'data', 'fonts', 'late.ttf'), font('Ieum Rescan Late'))
+      expect((await lookup([{ family: 'Ieum Rescan Late' }]))[0]?.families).toEqual([
+        'Ieum Rescan Late',
+      ])
+    } finally {
+      if (prevData === undefined) delete process.env.XDG_DATA_HOME
+      else process.env.XDG_DATA_HOME = prevData
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps the scan while no folder changed', async () => {
+    if (process.platform !== 'linux') return
+    const root = mkdtempSync(join(tmpdir(), 'ieum-local-font-rescan-'))
+    const prevData = process.env.XDG_DATA_HOME
+    try {
+      const dir = join(root, 'data', 'fonts')
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'kept.ttf'), font('Ieum Rescan Kept'))
+      process.env.XDG_DATA_HOME = join(root, 'data')
+      vi.resetModules()
+      const sfnt = await import('../src/sfnt')
+      const scans = vi.spyOn(sfnt, 'faceOffsets')
+      const { localFontNamesFor: lookup } = await import('../src/local-font-names')
+      expect((await lookup([{ family: 'Ieum Rescan Kept' }]))[0]?.families).toEqual([
+        'Ieum Rescan Kept',
+      ])
+      const read = scans.mock.calls.length
+      expect(read).toBeGreaterThan(0)
+      expect((await lookup([{ family: 'Ieum Rescan Kept' }]))[0]?.families).toEqual([
+        'Ieum Rescan Kept',
+      ])
+      expect(scans.mock.calls.length).toBe(read)
+    } finally {
+      vi.restoreAllMocks()
+      if (prevData === undefined) delete process.env.XDG_DATA_HOME
+      else process.env.XDG_DATA_HOME = prevData
+      rmSync(root, { recursive: true, force: true })
     }
   })
 })
