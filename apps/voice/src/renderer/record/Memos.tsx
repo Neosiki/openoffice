@@ -47,11 +47,12 @@ export function Memos({
       <h2>{t('memos')}</h2>
       <ul>
         {items.map((item) => (
-          <Memo
+          <ItemRow
             key={item.id}
             item={item}
             time={formatNoteTime(item.atMs + fromMs)}
-            onFailed={onFailed}
+            onEdit={(text) => void window.voiceApi.editItem(item.id, text).catch(onFailed)}
+            onRemove={() => void window.voiceApi.removeItem(item.id).catch(onFailed)}
           />
         ))}
       </ul>
@@ -73,14 +74,21 @@ export function Memos({
   )
 }
 
-function Memo({
+/** A mark or a memo, which can be written over and deleted. */
+export function ItemRow({
   item,
   time,
-  onFailed,
+  onTime,
+  onEdit,
+  onRemove,
 }: {
   item: NoteItem
   time: string
-  onFailed(): void
+  /** goes to its time, where there is something to go to */
+  onTime?: () => void
+  /** null: it is only read */
+  onEdit: ((text: string) => void) | null
+  onRemove(): void
 }): ReactElement {
   const { t } = useI18n()
   const [draft, setDraft] = useState<string | null>(null)
@@ -91,16 +99,23 @@ function Memo({
     const text = draft.trim()
     // A memo without a word would not be seen any more; there is a button to delete it.
     if (text === item.text || (text === '' && item.kind === 'memo')) return
-    window.voiceApi.editItem(item.id, text).catch(onFailed)
+    onEdit?.(text)
   }
   return (
     <li>
-      <span className="vn-time">{time}</span>
+      {onTime ? (
+        <button type="button" className="vn-time vn-seek" onClick={onTime}>
+          {time}
+        </button>
+      ) : (
+        <span className="vn-time">{time}</span>
+      )}
       {item.kind === 'mark' && <Icon name="flag" />}
       <input
         className="vn-memo"
         aria-label={t('editMemo', { time })}
         placeholder={item.kind === 'mark' ? t('mark') : undefined}
+        readOnly={!onEdit}
         value={draft ?? item.text}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={keep}
@@ -112,11 +127,9 @@ function Memo({
           if (event.key === 'Escape') setDraft(null)
         }}
       />
-      <IconButton
-        icon="trash"
-        label={t('removeMemo', { time })}
-        onClick={() => window.voiceApi.removeItem(item.id).catch(onFailed)}
-      />
+      {onEdit && (
+        <IconButton icon="trash" label={t('removeMemo', { time })} onClick={onRemove} />
+      )}
     </li>
   )
 }

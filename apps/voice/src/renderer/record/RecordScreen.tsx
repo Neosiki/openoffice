@@ -161,14 +161,16 @@ export function RecordScreen({ screen }: { screen: RecordingScreen }): ReactElem
         )}
         {maySleep && (
           <p className="vn-say" role="status">
-            <b>{t('noticeMaySleep')}</b> {t('noticeMaySleepBody')}
+            <b>{t('noticeMaySleep')}</b>
+            <span>{t('noticeMaySleepBody')}</span>
           </p>
         )}
         {notices.map((notice) => {
           const { title, body } = noticeMessage(notice, t)
           return (
             <section key={notice.type} className="vn-say" role="status">
-              <b>{title}</b> {body}
+              <b>{title}</b>
+              <span>{body}</span>
               {notice.type === 'microphone-not-allowed' && (
                 <Button onClick={() => window.voiceApi.openMicrophoneSettings()}>
                   {t('openSettings')}

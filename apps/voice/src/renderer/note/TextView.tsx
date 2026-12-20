@@ -1,10 +1,19 @@
 /** Who said what, in the order it was said, with the breaks of the recording. */
-import { memo, useMemo, type ReactElement } from 'react'
-import { formatNoteTime, speakerNames, type Turn } from '@genoffice/voice-note'
+import { memo, useMemo, useState, type ReactElement, type RefObject } from 'react'
+import {
+  formatNoteTime,
+  setTurnSpeaker,
+  setTurnToNewSpeaker,
+  type Transcript,
+  type Turn,
+} from '@genoffice/voice-note'
 import { noteLabels } from '../../shared/labels'
+import { Icon } from '../components/icons'
+import { Menu } from '../components/Menu'
+import { TurnText } from '../editor/TurnText'
 import { useI18n } from '../i18n/locale'
-import { comingText } from '../progress/coming'
-import type { NoteView } from './open-note'
+import type { Person } from '../player/PlayerBar'
+import type { NoteView, OpenNote } from './open-note'
 
 /** Colours only help to tell speakers apart: the name always stands beside them. */
 export const SPEAKER_COLORS = 5
@@ -13,24 +22,58 @@ const BONES = [64, 48, 88, 72]
 
 const TurnRow = memo(function TurnRow({
   turn,
+  open,
   name,
   color,
   coming,
+  readOnly,
+  onWho,
+  onListen,
 }: {
   turn: Turn
+  open: OpenNote
   name: string
   color: number
   /** It is known who speaks here, and the words are not written down yet. */
   coming: boolean
+  readOnly: boolean
+  onWho(turn: string, anchor: HTMLElement): void
+  onListen(atMs: number): void
 }): ReactElement {
+  const { t } = useI18n()
+  const time = formatNoteTime(turn.startMs)
+  const who = (
+    <>
+      <span className="vn-spot" data-color={color} aria-hidden="true" />
+      <bdi>{name}</bdi>
+    </>
+  )
   return (
     <div className="vn-turn" data-coming={coming || undefined}>
       <div className="vn-who">
-        <span className="vn-name">
-          <span className="vn-spot" data-color={color} aria-hidden="true" />
-          <bdi>{name}</bdi>
-        </span>
-        <span className="vn-time">{formatNoteTime(turn.startMs)}</span>
+        {coming || readOnly ? (
+          <span className="vn-name">{who}</span>
+        ) : (
+          <button
+            type="button"
+            className="vn-name"
+            aria-haspopup="menu"
+            aria-label={t('changeWho', { name })}
+            onClick={(event) => onWho(turn.id, event.currentTarget)}
+          >
+            {who}
+          </button>
+        )}
+        <button
+          type="button"
+          className="vn-time vn-seek"
+          aria-label={t('listenFrom', { time })}
+          onClick={() => onListen(turn.startMs)}
+        >
+          <Icon name="play" />
+          {time}
+        </button>
+        {turn.overlap && <span className="vn-cap">{t('overlapped')}</span>}
       </div>
       {coming ? (
         <span
@@ -38,43 +81,67 @@ const TurnRow = memo(function TurnRow({
           style={{ width: `${BONES[Math.round(turn.startMs / 1_000) % BONES.length]}%` }}
         />
       ) : (
-        <p dir="auto">{turn.text}</p>
+        <TurnText turn={turn} open={open} name={name} readOnly={readOnly} />
       )}
     </div>
   )
 })
 
-export function TextView({ view }: { view: NoteView }): ReactElement {
+export function TextView({
+  open,
+  view,
+  text,
+  people,
+  scroller,
+  onListen,
+}: {
+  open: OpenNote
+  view: NoteView
+  /** the transcript with the turns that are still to come */
+  text: Transcript
+  people: readonly Person[]
+  scroller: RefObject<HTMLElement | null>
+  onListen(atMs: number): void
+}): ReactElement {
   const { lang, t } = useI18n()
-  const { note, heard, hearing } = view
-  const writing = hearing.kind === 'hearing' && !hearing.again
+  const { note, hearing, readOnly } = view
+  const [asking, setAsking] = useState<{ turn: string; anchor: HTMLElement } | null>(null)
   const labels = useMemo(() => noteLabels(lang), [lang])
-  const text = useMemo(
-    () => (writing ? comingText(note, heard) : note.transcript),
-    [writing, note, heard],
-  )
   const written = useMemo(
     () => new Set(note.transcript.turns.map(({ id }) => id)),
     [note.transcript.turns],
   )
-  const names = useMemo(() => speakerNames(text, labels), [text, labels])
-  const order = [...names.keys()]
-  const rows = [
-    ...text.turns.map((turn) => ({ atMs: turn.startMs, gap: null, turn })),
-    ...note.notes.gaps.map((gap) => ({ atMs: gap.atMs, gap, turn: null })),
-  ].sort((a, b) => a.atMs - b.atMs)
+  const order = useMemo(() => new Map(people.map((person, i) => [person.id, { ...person, i }])), [people])
+  const { gaps } = note.notes
+  const rows = useMemo(
+    () =>
+      [
+        ...text.turns.map((turn) => ({ atMs: turn.startMs, gap: null, turn })),
+        ...gaps.map((gap) => ({ atMs: gap.atMs, gap, turn: null })),
+      ].sort((a, b) => a.atMs - b.atMs),
+    [text.turns, gaps],
+  )
+  const askWho = useMemo(
+    () => (turn: string, anchor: HTMLElement) => setAsking({ turn, anchor }),
+    [],
+  )
+  const writing = hearing.kind === 'hearing' && !hearing.again
 
   return (
-    <main className="vn-text" aria-label={t('text')}>
+    <main ref={scroller} className="vn-text" aria-label={t('text')}>
       <div>
         {rows.map(({ turn, gap }, i) =>
           turn ? (
             <TurnRow
               key={turn.id}
               turn={turn}
-              name={names.get(turn.speaker) ?? ''}
-              color={order.indexOf(turn.speaker) % SPEAKER_COLORS}
+              open={open}
+              name={order.get(turn.speaker)?.name ?? ''}
+              color={(order.get(turn.speaker)?.i ?? 0) % SPEAKER_COLORS}
               coming={!written.has(turn.id)}
+              readOnly={readOnly}
+              onWho={askWho}
+              onListen={onListen}
             />
           ) : (
             <p key={`gap-${i}`} className="vn-gap">
@@ -88,6 +155,40 @@ export function TextView({ view }: { view: NoteView }): ReactElement {
         )}
         {writing && <p className="vn-cap">{t('moreComing')}</p>}
       </div>
+      {asking && (
+        <Menu
+          anchor={asking.anchor}
+          title={t('whoSaid')}
+          onClose={() => setAsking(null)}
+          items={[
+            ...note.transcript.speakers
+              .flatMap(({ id }) => order.get(id) ?? [])
+              .sort((a, b) => a.i - b.i)
+              .map(({ id, name, i }) => ({
+                key: id,
+                checked: open.turn(asking.turn)?.speaker === id,
+                content: (
+                  <>
+                    <span className="vn-spot" data-color={i % SPEAKER_COLORS} />
+                    <bdi>{name}</bdi>
+                  </>
+                ),
+                run: () => open.edit(setTurnSpeaker(open.note, asking.turn, id)),
+              })),
+            {
+              key: 'new',
+              checked: false,
+              content: (
+                <>
+                  <Icon name="plus" />
+                  {t('newSpeaker')}
+                </>
+              ),
+              run: () => open.edit(setTurnToNewSpeaker(open.note, asking.turn)),
+            },
+          ]}
+        />
+      )}
     </main>
   )
 }

@@ -44,10 +44,6 @@ function useScreen(): Shown | null {
         voiceApi.sendDraftNowDone()
       }),
       voiceApi.onFileRenamed((filePath) => open.current?.renamed(filePath)),
-      voiceApi.onMenuCommand((command) => {
-        if (command === 'undo') open.current?.undoStep()
-        if (command === 'redo') open.current?.redoStep()
-      }),
       voiceApi.onHearing((state) => open.current?.hears(state)),
       voiceApi.onHeard(({ record, again }) => open.current?.heardRecord(record, again)),
     ]
@@ -102,7 +98,7 @@ export default function App(): ReactElement | null {
       return null
     case 'start':
       return (
-        <Frame status={[t('notSaved'), '']}>
+        <Frame status={['', '']}>
           <StartScreen nothingRecorded={shown.nothingRecorded} />
         </Frame>
       )

@@ -9,6 +9,7 @@ import {
   withRedo,
   type Heard,
   type HeardRecord,
+  type Turn,
   type VoiceNote,
 } from '@genoffice/voice-note'
 import type {
@@ -108,6 +109,20 @@ export class OpenNote {
     const { note, canUndo, canRedo } = this.history
     this.view = { ...this.view, ...change, note, dirty: this.dirty, canUndo, canRedo }
     for (const listener of this.listeners) listener()
+  }
+
+  get note(): VoiceNote {
+    return this.history.note
+  }
+  turn(id: string): Turn | undefined {
+    return this.history.note.transcript.turns.find((turn) => turn.id === id)
+  }
+
+  /** For [Continue recording]: what has to come along, or null when all of it is in the file. */
+  async beforeRecording(): Promise<EditedNote | null> {
+    await this.saveRuns?.catch(() => {})
+    this.dropTimer()
+    return this.dirty ? this.edited() : null
   }
 
   // ---- what the person does ------------------------------------------------------

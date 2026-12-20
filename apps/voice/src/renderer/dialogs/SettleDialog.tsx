@@ -1,10 +1,12 @@
 /** A recording just ended: save it, keep it for later, or discard it. Closing the question keeps it. */
 import { useState, type ReactElement } from 'react'
 import { Button, Dialog } from '../components/controls'
+import { exactLength } from '../format'
 import { useI18n } from '../i18n/locale'
 
 export function SettleDialog({
   added,
+  lengthMs,
   saving,
   error,
   onSave,
@@ -13,6 +15,8 @@ export function SettleDialog({
 }: {
   /** It was recorded onto a note that was there before. */
   added: boolean
+  /** of what was just recorded */
+  lengthMs: number
   saving: boolean
   /** why it could not be saved or discarded */
   error: string | null
@@ -69,7 +73,11 @@ export function SettleDialog({
         </>
       }
     >
-      <p>{t(added ? 'settleAdded' : 'settleNew')}</p>
+      <p>
+        <b>{t('recordedLength', { length: exactLength(lengthMs, t) })}</b>
+        <br />
+        {t(added ? 'settleAdded' : 'settleNew')}
+      </p>
       {said}
     </Dialog>
   )

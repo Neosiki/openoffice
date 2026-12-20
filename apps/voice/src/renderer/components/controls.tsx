@@ -1,4 +1,4 @@
-import { useLayoutEffect, type ReactElement, type ReactNode } from 'react'
+import { useLayoutEffect, type MouseEvent, type ReactElement, type ReactNode } from 'react'
 import { useModalKeys } from '@genoffice/ui'
 import { Icon, type IconName } from './icons'
 
@@ -7,18 +7,24 @@ export function IconButton({
   label,
   kbd,
   disabled,
+  round,
+  popup,
   onClick,
 }: {
   icon: IconName
   label: string
   kbd?: string
   disabled?: boolean
-  onClick(): void
+  round?: boolean
+  /** it opens a menu */
+  popup?: boolean
+  onClick(event: MouseEvent<HTMLButtonElement>): void
 }): ReactElement {
   return (
     <button
       type="button"
-      className="vn-icon"
+      className={`vn-icon${round ? ' round' : ''}`}
+      aria-haspopup={popup ? 'menu' : undefined}
       aria-label={label}
       data-tip={label}
       data-tip-kbd={kbd}
@@ -35,6 +41,7 @@ export function Button({
   icon,
   disabled,
   first,
+  small,
   children,
   onClick,
 }: {
@@ -44,13 +51,15 @@ export function Button({
   disabled?: boolean
   /** has the keyboard when its dialog opens */
   first?: boolean
+  /** beside other small things, as in a panel */
+  small?: boolean
   children: ReactNode
   onClick(): void
 }): ReactElement {
   return (
     <button
       type="button"
-      className={`vn-btn ${kind}`}
+      className={`vn-btn ${kind}${small ? ' small' : ''}`}
       disabled={disabled}
       data-first={first || undefined}
       onClick={onClick}
