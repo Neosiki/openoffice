@@ -12749,6 +12749,17 @@ app.whenReady().then(async () => {
         const dir = pendingDirByWc.get(contents.id)?.dir
         return dir && existsSync(dir) ? dir : null
       },
+      // the same converter and look as the Markdown editor's HWP export
+      hwp: {
+        convert: (docx, format) => hwpCopy.convert(docx, format, 'hangul'),
+        confirm: (window, losses) =>
+          hwpCopy.confirm(window, losses as Parameters<typeof hwpCopy.confirm>[1]),
+      },
+      isOpen: isDocumentOpen,
+      openDocument: (path) => void openMadeDocument(path),
+      writeNewDocument: async (contents, fileName, bytes) =>
+        (await writeProjectNewDocument(contents.id, fileName, bytes)) ??
+        writeInDefaultSaveFolder(fileName, bytes),
       trayIcon: () => {
         try {
           return menuIcons().home

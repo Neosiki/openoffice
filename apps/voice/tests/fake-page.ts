@@ -114,6 +114,12 @@ export class FakePage {
     onFileRenamed: this.on('renamed'),
     onMenuCommand: this.on('menu'),
     deleteSound: vi.fn<VoiceApi['deleteSound']>(() => Promise.resolve({ ok: true })),
+    makeDocument: vi.fn<VoiceApi['makeDocument']>(() =>
+      Promise.resolve({ ok: true, fileName: '회의.hwp', soundMissing: false }),
+    ),
+    makeCopy: vi.fn<VoiceApi['makeCopy']>(() =>
+      Promise.resolve({ ok: true, fileName: '회의 2.voicenote', soundMissing: false }),
+    ),
     goOnHearing: vi.fn(() => Promise.resolve()),
     stopHearing: vi.fn(() => Promise.resolve()),
     hearAgain: vi.fn(() => Promise.resolve()),

@@ -7,6 +7,14 @@ export const en = {
   dlgPickModel: 'Pick a speech model file',
   modelFiles: 'Speech models',
 
+  dlgMakeTitle: 'Make a document',
+  filesHwp: 'HWP documents',
+  filesWord: 'Word documents',
+  filesMarkdown: 'Markdown',
+  filesSubtitles: 'Subtitles',
+  openNow: 'That file is open right now. Choose another name.',
+  failMake: 'It could not be made. The note is as it was. Try another name or another place.',
+
   btnSave: 'Save',
   btnDontSave: "Don't save",
   btnCancel: 'Cancel',

@@ -8,6 +8,7 @@ import type {
   NoteItem,
   NoteText,
   OpenedNote,
+  SendChoice,
   VoiceNote,
 } from '@genoffice/voice-note'
 import type { Microphone, PowerStatus, RecordingStatus } from '@genoffice/voice-recorder'
@@ -45,6 +46,8 @@ export const VOICE_CHANNELS = {
   dirtyChanged: 'voice:dirty-changed',
   fileRenamed: 'voice:file-renamed',
   deleteSound: 'voice:delete-sound',
+  makeDocument: 'voice:make-document',
+  makeCopy: 'voice:make-copy',
 
   hearGoOn: 'voice:hear-go-on',
   hearStop: 'voice:hear-stop',
@@ -204,6 +207,28 @@ export type SaveResult =
   | { ok: false; why: 'ask-person' }
   | { ok: false; why: 'failed'; error: string }
 
+/** `srt` is a file of subtitles. `hwp` stands for either of the two kinds of HWP documents. */
+export type DocumentKind = 'hwp' | 'docx' | 'md' | 'srt'
+
+export interface DocumentToMake {
+  kind: DocumentKind
+  title: string
+  /** The file itself. For `hwp` it is a Word document, which the app turns into one. */
+  bytes: Uint8Array
+  /**
+   * An AI makes it: it gets a free name in the folder for new documents, and nothing
+   * is asked. `error` is then a sentence in English for the AI.
+   */
+  byAi?: boolean
+}
+
+/** The document was opened in a tab of its own, or is shown in its folder. */
+export type MakeResult =
+  /** `soundMissing`: some of the sound of the note could not be read, and is not in the copy */
+  | { ok: true; fileName: string; soundMissing: boolean }
+  | { ok: false; why: 'canceled' }
+  | { ok: false; why: 'failed'; error: string }
+
 export interface ModelsState {
   /** There is an engine for this computer. */
   available: boolean
@@ -268,6 +293,9 @@ export interface VoiceApi {
   onMenuCommand(handler: (command: VoiceMenuCommand) => void): Stop
   /** [Delete the sound and keep the text], after the person was asked. */
   deleteSound(): Promise<{ ok: true } | { ok: false; error: string }>
+  makeDocument(document: DocumentToMake): Promise<MakeResult>
+  /** A copy of the note to give to somebody else. The note itself stays as it is. */
+  makeCopy(copy: { note: EditedNote; choice: SendChoice }): Promise<MakeResult>
 
   goOnHearing(): Promise<void>
   stopHearing(): Promise<void>

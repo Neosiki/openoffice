@@ -1070,6 +1070,102 @@ button.vn-name:hover,
   box-shadow: var(--shadow-lg);
 }
 
+.vn-dialog.wide {
+  width: 720px;
+}
+
+.vn-two {
+  display: grid;
+  grid-template-columns: 208px 1fr;
+  gap: 24px;
+}
+
+.vn-kinds {
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.vn-kinds label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.vn-kinds label:hover {
+  background: var(--hover);
+}
+
+.vn-kinds label[data-on] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.vn-kinds label:has(:disabled) {
+  opacity: 0.4;
+  background: none;
+  cursor: default;
+}
+
+.vn-kinds input {
+  position: absolute;
+  opacity: 0;
+}
+
+.vn-kinds label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.vn-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vn-parts input {
+  accent-color: var(--accent);
+}
+
+.vn-parts label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vn-preview {
+  height: 336px;
+  padding: 16px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  line-height: 1.6;
+  user-select: none;
+}
+
+.vn-preview p,
+.vn-preview ul {
+  margin: 0 0 12px;
+}
+
+.vn-preview pre {
+  margin: 0 0 12px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  white-space: pre-wrap;
+}
+
+.vn-preview-title {
+  display: block;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+
 .vn-dialog:focus {
   outline: 0;
 }

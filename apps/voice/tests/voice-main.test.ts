@@ -186,6 +186,17 @@ const shell = {
   titleChanged: vi.fn(),
   folderFor: () => null,
   trayIcon: () => null,
+  hwp: {
+    convert: vi.fn((docx: Uint8Array, format: string) =>
+      Promise.resolve({ bytes: Buffer.from(`${format} of ${Buffer.from(docx)}`), losses: [] }),
+    ),
+    confirm: vi.fn(() => Promise.resolve(true)),
+  },
+  isOpen: vi.fn((_path: string) => false),
+  openDocument: vi.fn(),
+  writeNewDocument: vi.fn((_contents: unknown, fileName: string, _bytes: Uint8Array) =>
+    Promise.resolve(`C:\\문서\\${fileName}`),
+  ),
 }
 
 beforeEach(async () => {
@@ -1061,5 +1072,104 @@ describe('the page', () => {
     ]) {
       expect(electron.request!(url), url).toBe(false)
     }
+  })
+})
+
+describe('what is made of a note', () => {
+  const bytes = Buffer.from('docx')
+  /** A saved note with sound, one memo and one sentence. */
+  async function noteTab(): Promise<{ tab: Tab; note: VoiceNote; path: string }> {
+    const { tab, recorder } = await recording()
+    await tab.ask('add-item', { kind: 'memo', text: 'secret memo', atMs: 1_000 })
+    await tab.ask('command', { type: 'finish' })
+    await reloaded(tab)
+    const { note: recorded } = await tab.load('note')
+    const times = { startMs: 0, endMs: 1_000 }
+    const said = { id: 't', speaker: 's', text: 'hello', edited: true, overlap: false }
+    const note: VoiceNote = {
+      ...recorded,
+      transcript: {
+        ...recorded.transcript,
+        speakers: [{ id: 's', name: 'Kim' }],
+        turns: [{ ...said, ...times, words: [{ text: 'hello', ...times }] }],
+      },
+    }
+    electron.places = [place('회의')]
+    await tab.ask('save', { mode: 'save', note: edited(note) })
+    expect(recorder.session).not.toBe('')
+    return { tab, note, path: place('회의.voicenote') }
+  }
+  const make = (tab: Tab, order: object) =>
+    tab.ask('make-document', { title: '회의', bytes, ...order })
+  const copy = (tab: Tab, note: VoiceNote, choice: object) =>
+    tab.ask('make-copy', { note: edited(note), choice })
+
+  it('is a document in the place that was chosen, and opens in a tab', async () => {
+    const { tab } = await noteTab()
+    electron.places = [place('보고.docx')]
+    expect(await make(tab, { kind: 'docx' })).toMatchObject({ ok: true, fileName: '보고.docx' })
+    expect(readFileSync(place('보고.docx'), 'utf8')).toBe('docx')
+    expect(shell.openDocument).toHaveBeenLastCalledWith(place('보고.docx'))
+
+    electron.places = [place('보고.hwpx'), place('이름만')]
+    await make(tab, { kind: 'hwp' })
+    expect(readFileSync(place('보고.hwpx'), 'utf8')).toBe('hwpx of docx')
+    expect(await make(tab, { kind: 'srt' })).toMatchObject({ fileName: '이름만.srt' })
+    expect(await make(tab, { kind: 'md' })).toEqual({ ok: false, why: 'canceled' })
+  })
+
+  it('is not written when the person does not want what it leaves out', async () => {
+    const { tab } = await noteTab()
+    shell.hwp.convert.mockResolvedValueOnce({ bytes: Buffer.from('x'), losses: [{}] as never })
+    shell.hwp.confirm.mockResolvedValueOnce(false)
+    electron.places = [place('보고.hwp')]
+    expect(await make(tab, { kind: 'hwp' })).toEqual({ ok: false, why: 'canceled' })
+    expect(existsSync(place('보고.hwp'))).toBe(false)
+  })
+
+  it('gets a free name without a question when an AI makes it', async () => {
+    const { tab } = await noteTab()
+    electron.questions = []
+    const made = await make(tab, { kind: 'docx', byAi: true, title: '../회의: "정리"?' })
+    expect(made).toMatchObject({ ok: true, fileName: '회의 정리.docx' })
+    expect(shell.writeNewDocument).toHaveBeenCalledWith(tab.contents, '회의 정리.docx', bytes)
+    expect(electron.questions).toEqual([])
+  })
+
+  it('never takes the place of a file that is open, the note itself least of all', async () => {
+    const { tab, note, path } = await noteTab()
+    const before = readFileSync(path)
+    electron.questions = []
+    electron.places = [path, place('남.voicenote'), null]
+    shell.isOpen.mockImplementation((asked) => asked === place('남.voicenote'))
+    const result = await copy(tab, note, { sound: false, items: false })
+    shell.isOpen.mockImplementation(() => false)
+    expect(result).toEqual({ ok: false, why: 'canceled' })
+    expect(electron.questions).toHaveLength(2)
+    expect(readFileSync(path).equals(before)).toBe(true)
+    expect(existsSync(place('남.voicenote'))).toBe(false)
+  })
+
+  it('is a copy without the sound and the memos, or with them', async () => {
+    const { tab, note, path } = await noteTab()
+    const before = readFileSync(path)
+    const has = (file: string, what: string) => readFileSync(place(file)).includes(what)
+    electron.places = [place('글만')]
+    const sent = await copy(tab, note, { sound: false, items: false })
+    expect(sent).toEqual({ ok: true, fileName: '글만.voicenote', soundMissing: false })
+    expect(has('글만.voicenote', 'sound of')).toBe(false)
+    electron.places = [place('모두')]
+    await copy(tab, note, { sound: true, items: true })
+    expect(has('모두.voicenote', 'sound of')).toBe(true)
+    expect(shell.openDocument).toHaveBeenLastCalledWith(place('모두.voicenote'))
+    expect(readFileSync(path).equals(before)).toBe(true)
+
+    const { openNote, bytesSource } = await import('@genoffice/voice-note')
+    const opened = await openNote(
+      bytesSource(new Uint8Array(readFileSync(place('글만.voicenote')))),
+    )
+    expect(opened.note.notes.items).toEqual([])
+    expect(opened.note.transcript.turns[0]!.text).toBe('hello')
+    expect(opened.note.manifest.id).not.toBe(note.manifest.id)
   })
 })

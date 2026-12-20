@@ -147,7 +147,8 @@ export class OpenNote {
     this.show()
   }
 
-  private edited(): EditedNote {
+  /** Everything the person sees, as the app takes it. */
+  edited(): EditedNote {
     const { manifest, transcript, notes } = this.history.note
     const { language, models } = manifest
     return { language, models, transcript, notes, tookRedo: this.tookRedo }

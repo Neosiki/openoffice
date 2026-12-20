@@ -38,6 +38,8 @@ const api: VoiceApi = {
   onFileRenamed: (handler) => listen(VOICE_CHANNELS.fileRenamed, handler),
   onMenuCommand: (handler) => listen(VOICE_CHANNELS.menuCommand, handler),
   deleteSound: () => ipcRenderer.invoke(VOICE_CHANNELS.deleteSound),
+  makeDocument: (document) => ipcRenderer.invoke(VOICE_CHANNELS.makeDocument, document),
+  makeCopy: (copy) => ipcRenderer.invoke(VOICE_CHANNELS.makeCopy, copy),
 
   goOnHearing: () => ipcRenderer.invoke(VOICE_CHANNELS.hearGoOn),
   stopHearing: () => ipcRenderer.invoke(VOICE_CHANNELS.hearStop),

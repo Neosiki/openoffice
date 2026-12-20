@@ -75,9 +75,11 @@ export function Dialog({
   title,
   children,
   buttons,
+  wide,
   onClose,
 }: {
   title: string
+  wide?: boolean
   children: ReactNode
   buttons: ReactNode
   onClose(): void
@@ -95,7 +97,7 @@ export function Dialog({
     <div className="vn-scrim">
       <div
         {...modal}
-        className="vn-dialog"
+        className={`vn-dialog${wide ? ' wide' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}

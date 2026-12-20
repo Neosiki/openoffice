@@ -33,8 +33,10 @@ export { writeNoteToSend, type SendChoice } from './send/copy'
 export {
   formatNoteTime,
   speakerNames,
+  timelineOf,
   type ExportChoice,
   type ExportLabels,
+  type TimelineEntry,
 } from './export/timeline'
 export { noteToMarkdown, noteToPlainText } from './export/documents'
 export { noteToSrt } from './export/subtitles'

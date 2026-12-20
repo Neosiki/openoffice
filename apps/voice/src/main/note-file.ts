@@ -10,11 +10,14 @@ import {
   openNote,
   sameStamp,
   writeNote,
+  writeNoteToSend,
   type ByteSink,
   type FileStamp,
   type NoteOnDisk,
   type OpenedNote,
   type OutsideSound,
+  type SendChoice,
+  type VoiceNote,
   type WriteOrder,
 } from '@genoffice/voice-note'
 
@@ -105,24 +108,49 @@ async function writeAll(out: FileHandle, chunk: Uint8Array): Promise<void> {
 /** What Windows says of a file that another program has open. */
 const HELD = ['EPERM', 'EACCES', 'EBUSY']
 
+/** What the sound of a new file is read from. */
+interface Sources {
+  base: OpenedNote | null
+  sounds: ReadonlyMap<string, FileBytes>
+}
+
+/** Makes the file at `temporary`. What it is read from stays open meanwhile. */
+async function writeNew(
+  temporary: string,
+  { base, sounds }: Sources,
+  write: (sink: ByteSink) => Promise<void>,
+): Promise<void> {
+  const out = await open(temporary, 'wx')
+  const sink: ByteSink = { write: (chunk) => writeAll(out, chunk) }
+  const run = [base?.archive.source, ...sounds.values()].reduce<() => Promise<void>>(
+    (inner, source) => (source instanceof FileBytes ? () => source.during(inner) : inner),
+    () => write(sink),
+  )
+  try {
+    await run()
+  } finally {
+    await out.close()
+  }
+}
+
+/** A copy to give to somebody else. Whatever stands at `path` is replaced whole, or not at all. */
+export const writeCopyFile = (
+  path: string,
+  { note, choice, ...from }: Sources & { note: VoiceNote; choice: SendChoice },
+): Promise<void> =>
+  atomicWriteVia(
+    path,
+    (temporary) =>
+      writeNew(temporary, from, (sink) => writeNoteToSend({ note, choice, ...from, sink })),
+    { requireRename: true },
+  )
+
 /** Writes beside the file and puts the result in its place. */
 export async function writeNoteFile(order: WriteOrder<FileBytes>): Promise<void> {
   const { path, note, base, sounds, expected, mayWriteInto = false } = order
   const requireRename = !mayWriteInto || note.manifest.audio.length > 0
-  const writeBeside = async (temporary: string): Promise<void> => {
-    const out = await open(temporary, 'wx')
-    const sink: ByteSink = { write: (chunk) => writeAll(out, chunk) }
-    const sources = [base?.archive.source, ...sounds.values()]
-    const write = sources.reduce<() => Promise<void>>(
-      (inner, source) => (source instanceof FileBytes ? () => source.during(inner) : inner),
-      () => writeNote({ note, base, sounds, sink }),
-    )
-    try {
-      await write()
-    } finally {
-      await out.close()
-    }
-  }
+  const writeBeside = (temporary: string): Promise<void> =>
+    writeNew(temporary, order, (sink) => writeNote({ note, base, sounds, sink }))
   let replacing = false
   const beforeReplace = async (): Promise<void> => {
     const there = await stampOf(path)

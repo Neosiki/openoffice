@@ -16,6 +16,7 @@ import { ModelsDialog } from '../dialogs/ModelsDialog'
 import { DeleteSoundDialog, HearAgainDialog } from '../dialogs/NoteDialogs'
 import { SettleDialog } from '../dialogs/SettleDialog'
 import { afterComposing, watchComposing } from '../editor/composing'
+import { ExportDialog } from '../export/ExportDialog'
 import { findTarget } from '../find/find-target'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { followPlayer } from '../player/following'
@@ -87,7 +88,7 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
   const { transcript, manifest, notes } = note
   const models = useModels()
   const [getting, setGetting] = useState(false)
-  const [asking, setAsking] = useState<'again' | 'delete-sound' | null>(null)
+  const [asking, setAsking] = useState<'again' | 'delete-sound' | 'make' | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [discarding, setDiscarding] = useState(false)
@@ -352,7 +353,13 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
             : '',
       ]}
     >
-      <Tools menu={menu}>
+      <Tools
+        menu={menu}
+        onMake={() => {
+          player.pause()
+          setAsking('make')
+        }}
+      >
         <Tool icon="people" on={side} onClick={() => showSide(!side)}>
           {t('showSpeakers')}
         </Tool>
@@ -469,6 +476,18 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
           language={manifest.language}
           languages={engine?.languages ?? []}
           onAgain={hearAgain}
+          onClose={() => setAsking(null)}
+        />
+      )}
+      {asking === 'make' && (
+        <ExportDialog
+          open={open}
+          title={view.title}
+          readOnly={readOnly}
+          onMade={({ fileName, soundMissing: missing }) => {
+            setAsking(null)
+            say(t(missing ? 'madeWithoutSound' : 'made', { name: fileName }))
+          }}
           onClose={() => setAsking(null)}
         />
       )}
