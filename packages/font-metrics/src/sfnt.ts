@@ -54,20 +54,81 @@ export function xdgUserFontDir(dataHome = process.env.XDG_DATA_HOME): string {
 
 const FONT_FILE_RE = /\.(ttf|otf|ttc|otc)$/i
 
+/** A `"..."` string of a .reg file starting at `from`: its text, and the index after the closing quote. */
+function readRegString(line: string, from: number): { text: string; end: number } | null {
+  if (line[from] !== '"') return null
+  let text = ''
+  for (let i = from + 1; i < line.length; i++) {
+    const ch = line[i]!
+    if (ch === '\\' && i + 1 < line.length) text += line[++i]
+    else if (ch === '"') return { text, end: i + 1 }
+    else text += ch
+  }
+  return null
+}
+
+/** `%NAME%` references replaced from `env` (names matched without case); null when one is not set. */
+function expandWindowsEnv(
+  value: string,
+  env: Readonly<Record<string, string | undefined>>,
+): string | null {
+  const byName = new Map<string, string>()
+  for (const [name, v] of Object.entries(env)) {
+    if (v !== undefined) byName.set(name.toLowerCase(), v)
+  }
+  let unset = false
+  const expanded = value.replace(/%([^%]+)%/g, (_all, name: string) => {
+    const v = byName.get(name.toLowerCase())
+    if (v === undefined) unset = true
+    return v ?? ''
+  })
+  return unset ? null : expanded
+}
+
 /**
- * Font files named by the output of `reg query <Fonts key>`. Fonts installed "as a shortcut",
- * and fonts of other programs (Hancom Office keeps its TrueType set under its own folder),
- * are registered there with an absolute path, while system fonts carry a bare file name that
- * lives under the system fonts folder. Values that are not font files are skipped.
+ * Font files named by a `reg export` of a Fonts key (the text of the .reg file). Fonts
+ * installed "as a shortcut", and fonts of other programs (Hancom Office keeps its TrueType
+ * set under its own folder), are registered there with an absolute path, while system fonts
+ * carry a bare file name that lives under the system fonts folder. Only the key's own values
+ * are read, not those of the subkeys the export also holds. A REG_EXPAND_SZ value
+ * (`hex(2):`) has its `%NAME%` references expanded, and is skipped when one is not set.
+ * Values that are not font files are skipped.
  */
-export function parseWindowsRegistryFonts(output: string, systemFontsDir: string): string[] {
+export function parseWindowsRegistryFonts(
+  exported: string,
+  systemFontsDir: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string[] {
   const seen = new Set<string>()
   const files: string[] = []
-  for (const line of output.split(/\r?\n/)) {
-    const m = /^\s+.+?\s+REG_(?:EXPAND_)?SZ\s+(.+?)\s*$/.exec(line)
-    if (!m) continue
-    const value = m[1]!
-    if (!FONT_FILE_RE.test(value)) continue
+  const lines = exported.replace(/^\uFEFF/, '').split(/\r?\n/)
+  let sections = 0
+  for (let n = 0; n < lines.length; n++) {
+    let line = lines[n]!
+    if (line.startsWith('[')) {
+      if (++sections > 1) break
+      continue
+    }
+    if (sections !== 1) continue
+    const name = readRegString(line, 0)
+    if (!name || line[name.end] !== '=') continue
+    // a long hex value runs over several lines, each but the last ending in a backslash
+    while (line.endsWith('\\') && n + 1 < lines.length)
+      line = line.slice(0, -1) + lines[++n]!.trim()
+    const data = line.slice(name.end + 1)
+    let value: string | null = null
+    if (data.startsWith('"')) {
+      value = readRegString(data, 0)?.text ?? null
+    } else if (data.startsWith('hex(2):')) {
+      const bytes = data
+        .slice('hex(2):'.length)
+        .split(',')
+        .map((byte) => Number.parseInt(byte, 16))
+      if (bytes.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 255)) continue
+      const text = Buffer.from(bytes).toString('utf16le').replaceAll('\u0000', '')
+      value = expandWindowsEnv(text, env)
+    }
+    if (!value || !FONT_FILE_RE.test(value)) continue
     const absolute = /^(?:[a-z]:[\\/]|\\\\)/i.test(value)
     const path = absolute ? value : `${systemFontsDir.replace(/[\\/]+$/, '')}\\${value}`
     const key = path.toLowerCase()
@@ -78,7 +139,15 @@ export function parseWindowsRegistryFonts(output: string, systemFontsDir: string
   return files
 }
 
-/** Font files the Windows registry lists for this machine and this user; [] when it cannot be read. */
+const WINDOWS_FONTS_KEY = 'SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts'
+const warnedRegistryRoots = new Set<string>()
+
+/**
+ * Font files the Windows registry lists for this machine and this user; [] when it cannot
+ * be read. The key is exported to a file, which `reg` writes in UTF-16: `reg query` prints in
+ * the OEM code page, where a path in a script that page lacks (a Hangul folder on an English
+ * Windows) comes out as question marks.
+ */
 export function windowsRegistryFontFiles(systemFontsDir: string): string[] {
   const files: string[] = []
   let execFileSync: typeof import('node:child_process').execFileSync
@@ -89,16 +158,34 @@ export function windowsRegistryFontFiles(systemFontsDir: string): string[] {
   } catch {
     return files
   }
+  const tempDir = process.env.TEMP || process.env.TMP
   for (const root of ['HKLM', 'HKCU']) {
+    const file = join(tempDir ?? '', `ieum-fonts-${process.pid}-${root}.reg`)
     try {
-      const out = execFileSync(
-        'reg',
-        ['query', `${root}\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts`],
-        { encoding: 'utf8', windowsHide: true, timeout: 5000 },
-      )
-      files.push(...parseWindowsRegistryFonts(out, systemFontsDir))
-    } catch {
-      /* key missing, reg.exe blocked or timed out: the folders still cover most fonts */
+      if (!tempDir) throw new Error('no TEMP folder to export the key to')
+      execFileSync('reg', ['export', `${root}\\${WINDOWS_FONTS_KEY}`, file, '/y'], {
+        stdio: 'ignore',
+        windowsHide: true,
+        timeout: 5000,
+      })
+      files.push(...parseWindowsRegistryFonts(readFileSync(file, 'utf16le'), systemFontsDir))
+    } catch (error) {
+      // `reg` ends with 1 for a key that is not there, as the user's is until a font is
+      // installed for that user alone. Anything else leaves fonts out without a trace.
+      const expected = root === 'HKCU' && (error as { status?: unknown }).status === 1
+      if (!expected && !warnedRegistryRoots.has(root)) {
+        warnedRegistryRoots.add(root)
+        console.warn(
+          `[font-metrics] Fonts registered under ${root} were not read; only the font folders are scanned:`,
+          error,
+        )
+      }
+    } finally {
+      try {
+        fs.unlinkSync(file)
+      } catch {
+        /* never written */
+      }
     }
   }
   return files

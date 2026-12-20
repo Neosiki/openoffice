@@ -41,27 +41,104 @@ describe('fontDirs', () => {
   })
 })
 
+/** `text` as `reg export` writes a REG_EXPAND_SZ value: UTF-16LE bytes with a closing NUL, wrapped */
+function expandSz(name: string, text: string): string {
+  const bytes = [...Buffer.from(`${text}\0`, 'utf16le')].map((b) => b.toString(16).padStart(2, '0'))
+  const lines: string[] = []
+  let line = `"${name}"=hex(2):`
+  for (const [i, byte] of bytes.entries()) {
+    const part = i < bytes.length - 1 ? `${byte},` : byte
+    if (line.length + part.length > 76) {
+      lines.push(`${line}\\`)
+      line = '  '
+    }
+    line += part
+  }
+  lines.push(line)
+  return lines.join('\r\n')
+}
+
 describe('parseWindowsRegistryFonts', () => {
-  const output = [
-    '',
-    'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts',
-    '    Malgun Gothic (TrueType)    REG_SZ    malgun.ttf',
-    '    Batang & Gungsuh (TrueType)    REG_SZ    batang.ttc',
-    '    Hancom Batang (TrueType)    REG_SZ    C:\\Program Files\\Hnc\\Shared\\TTF\\HBATANG.TTF',
-    '    Network Font (TrueType)    REG_EXPAND_SZ    \\\\server\\fonts\\net.otf',
-    '    Duplicate (TrueType)    REG_SZ    MALGUN.TTF',
-    '    Not A Font    REG_SZ    readme.txt',
-    '    Binary Value    REG_BINARY    0102',
-    '',
-  ].join('\r\n')
+  const key = 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts'
+  const exported = (...values: string[]) =>
+    ['\uFEFFWindows Registry Editor Version 5.00', '', `[${key}]`, ...values, '', ''].join('\r\n')
 
   it('resolves bare file names under the fonts folder and keeps absolute paths', () => {
-    expect(parseWindowsRegistryFonts(output, 'C:\\Windows\\Fonts')).toEqual([
+    const text = exported(
+      '@="default value.ttf"',
+      '"Malgun Gothic (TrueType)"="malgun.ttf"',
+      '"Batang & Gungsuh (TrueType)"="batang.ttc"',
+      '"Hancom Batang (TrueType)"="C:\\\\Program Files\\\\Hnc\\\\Shared\\\\TTF\\\\HBATANG.TTF"',
+      '"Network Font (TrueType)"="\\\\\\\\server\\\\fonts\\\\net.otf"',
+      '"Duplicate (TrueType)"="MALGUN.TTF"',
+      '"Quoted \\"Name\\" = odd (TrueType)"="odd.ttf"',
+      '"Not A Font"="readme.txt"',
+      '"Bitmap"="COURE.FON"',
+      '"A Number"=dword:00000001',
+      '"Binary Value"=hex:01,02',
+    )
+    expect(parseWindowsRegistryFonts(text, 'C:\\Windows\\Fonts')).toEqual([
       'C:\\Windows\\Fonts\\malgun.ttf',
       'C:\\Windows\\Fonts\\batang.ttc',
       'C:\\Program Files\\Hnc\\Shared\\TTF\\HBATANG.TTF',
       '\\\\server\\fonts\\net.otf',
+      'C:\\Windows\\Fonts\\odd.ttf',
     ])
+  })
+
+  it('keeps a path in Hangul', () => {
+    // `reg query` printed this value as `C:\?? ??\?? ??.ttf` on an English Windows
+    const text = exported('"시험 글꼴 (TrueType)"="C:\\\\글꼴 시험\\\\맑은 시험.ttf"')
+    expect(parseWindowsRegistryFonts(text, 'C:\\Windows\\Fonts')).toEqual([
+      'C:\\글꼴 시험\\맑은 시험.ttf',
+    ])
+  })
+
+  it('expands the variables of a REG_EXPAND_SZ value, and skips it when one is not set', () => {
+    // copied from a `reg export` on Windows Server 2025
+    const fromWindows = [
+      '"Probe Expand (TrueType)"=hex(2):25,00,53,00,79,00,73,00,74,00,65,00,6d,00,52,\\',
+      '  00,6f,00,6f,00,74,00,25,00,5c,00,46,00,6f,00,6e,00,74,00,73,00,5c,00,61,00,\\',
+      '  72,00,69,00,61,00,6c,00,2e,00,74,00,74,00,66,00,00,00',
+    ].join('\r\n')
+    const text = exported(
+      fromWindows,
+      expandSz('Per User (TrueType)', '%localappdata%\\Microsoft\\Windows\\Fonts\\글꼴.otf'),
+      expandSz('Bare Name (TrueType)', 'bare.ttf'),
+      expandSz('Unset (TrueType)', '%NoSuchVariable%\\lost.ttf'),
+      '"Plain String (TrueType)"="%SystemRoot%\\\\literal.ttf"',
+    )
+    const env = { SYSTEMROOT: 'D:\\WinNT', LocalAppData: 'C:\\Users\\민지\\AppData\\Local' }
+    expect(parseWindowsRegistryFonts(text, 'D:\\WinNT\\Fonts', env)).toEqual([
+      'D:\\WinNT\\Fonts\\arial.ttf',
+      'C:\\Users\\민지\\AppData\\Local\\Microsoft\\Windows\\Fonts\\글꼴.otf',
+      'D:\\WinNT\\Fonts\\bare.ttf',
+      // a REG_SZ value is a file name as written: Windows expands REG_EXPAND_SZ alone
+      'D:\\WinNT\\Fonts\\%SystemRoot%\\literal.ttf',
+    ])
+  })
+
+  it("reads the key's own values and not those of its subkeys", () => {
+    const text = [
+      exported('"Arial (TrueType)"="arial.ttf"').trimEnd(),
+      '',
+      `[${key}\\Microsoft.WindowsTerminal_1.23.20211.0_x64__8wekyb3d8bbwe]`,
+      '"CascadiaCode.ttf"="C:\\\\Program Files\\\\WindowsApps\\\\Terminal\\\\CascadiaCode.ttf"',
+      '',
+    ].join('\r\n')
+    expect(parseWindowsRegistryFonts(text, 'C:\\Windows\\Fonts')).toEqual([
+      'C:\\Windows\\Fonts\\arial.ttf',
+    ])
+  })
+
+  it('reads nothing from text that is not an export', () => {
+    expect(parseWindowsRegistryFonts('', 'C:\\Windows\\Fonts')).toEqual([])
+    expect(
+      parseWindowsRegistryFonts(
+        '    Arial (TrueType)    REG_SZ    arial.ttf',
+        'C:\\Windows\\Fonts',
+      ),
+    ).toEqual([])
   })
 })
 
