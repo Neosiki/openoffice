@@ -122,11 +122,34 @@ describe('the Windows installer', () => {
     expect(/^!define GENOFFICE_VOICE_RELEASED$/m.test(script)).toBe(voiceRelease.released)
     const inside = [
       ...script.matchAll(/^ *!ifdef GENOFFICE_VOICE_RELEASED$([\s\S]*?)^ *!endif$/gm),
-    ].map(([, body]) => body)
-    const outside = inside.reduce((rest, body) => rest.replace(body!, ''), script)
-    expect(outside.replace(/^;.*$/gm, '')).not.toMatch(/voice(?!_RELEASED)/i)
-    expect(inside.join()).toContain('".voicenote" "IeumOffice.VoiceNote"')
-    expect(inside.join()).toContain('!macro customCheckAppRunning')
+    ].map(([, body]) => body!.trim())
+    expect(inside).toEqual([
+      '!insertmacro GenOfficeFinishRecording',
+      expect.stringContaining('".voicenote" "IeumOffice.VoiceNote"'),
+    ])
+    expect(script.match(/insertmacro GenOfficeFinishRecording/g)).toHaveLength(1)
+    expect(script.match(/\.voicenote"/g)).toHaveLength(1)
+  })
+
+  // Only read: what this does to a computer when it is wrong is tried on none of ours.
+  it('ends programs only in a folder that is its own', () => {
+    const script = read('build/installer.nsh')
+    const macro = (name: string): string =>
+      new RegExp(`^!macro ${name}\\b.*$([\\s\\S]*?)^!macroend$`, 'm').exec(script)![1]!
+    const check = macro('customCheckAppRunning')
+    expect(check.trim()).toMatch(
+      /^!insertmacro GenOfficeMayEndPrograms\s+\$\{If\} \$R5 == 1\n[\s\S]*\$\{EndIf\}$/,
+    )
+    expect(check.indexOf('_CHECK_APP_RUNNING')).toBeGreaterThan(check.indexOf('== 1'))
+    const guard = macro('GenOfficeMayEndPrograms')
+    for (const shared of ['WINDIR', 'PROGRAMFILES', 'PROGRAMFILES64', 'LOCALAPPDATA', 'PROFILE']) {
+      expect(guard).toContain(`$R2 == $${shared}\n`)
+    }
+    expect(guard).toContain('${If} $R3 < 4')
+    expect(guard).toContain('${IfNot} ${FileExists} "$R2\\${APP_EXECUTABLE_FILENAME}"')
+    // nothing else in here ends a program, and the one that does has compared the folder
+    expect(script.match(/KILL_PROCESS|taskkill|Stop-Process/g)).toHaveLength(1)
+    expect(macro('GenOfficeFinishRecording')).toMatch(/\$R4 == "\$INSTDIR\\"[\s\S]*KILL_PROCESS/)
   })
 })
 
