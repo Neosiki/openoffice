@@ -66,21 +66,44 @@ describe('voice notes in the Android project', () => {
 
   it.each([
     ['voice', 'RecorderCore'],
+    ['voice', 'SoundsCore'],
     ['hear', 'HearCore'],
-  ])('names the native functions of %s as Kotlin calls them', (crate, core) => {
+  ])('names the native functions of %s as %s calls them', (crate, core) => {
     const kotlin = read(ANDROID, `src/main/java/com/ieumoffice/mobile/plugin/voice/${core}.kt`)
     const rust = read(PLUGIN, crate, 'src/android.rs')
     const called = [...kotlin.matchAll(/external fun (\w+)/g)].map((m) => m[1]).sort()
     const there = [
       ...rust.matchAll(/fn Java_com_ieumoffice_mobile_plugin_voice_([A-Za-z]+)_(\w+)/g),
     ]
-    expect(there.every((m) => m[1] === core)).toBe(true)
-    expect(there.map((m) => m[2]).sort()).toEqual(called)
+    const cores = crate === 'voice' ? ['RecorderCore', 'SoundsCore'] : ['HearCore']
+    expect([...new Set(there.map((m) => m[1]))].sort()).toEqual(cores)
+    expect(
+      there
+        .filter((m) => m[1] === core)
+        .map((m) => m[2])
+        .sort(),
+    ).toEqual(called)
+  })
+
+  it('opens sound files away from the app and the recorder', () => {
+    const manifest = read(ANDROID, 'src/voice/AndroidManifest.xml')
+    const service = manifest.match(/<service[^>]*VoiceSoundsService[^>]*>/)![0]
+    expect(service).toContain('android:process=":hearing"')
+    expect(service).toContain('android:exported="false"')
+    const kotlin = join(ANDROID, 'src/main/java/com/ieumoffice/mobile/plugin/voice')
+    const callers = readdirSync(kotlin).filter((f) => /SoundsCore\.\w+\(/.test(read(kotlin, f)))
+    expect(callers).toEqual(['VoiceSoundsService.kt'])
   })
 })
 
 describe('voice notes in the iPhone project', () => {
   const VOICE = join(PLUGIN, 'ios/Voice')
+  const names = (text: string, pattern: RegExp) =>
+    [...new Set([...text.matchAll(pattern)].map((m) => m[1]))].sort()
+  /** What the linker keeps of the two libraries. */
+  const linked = [...read(PLUGIN, 'build.rs').matchAll(/functions: &\[([^\]]+)\]/g)].flatMap((m) =>
+    names(m[1], /"(\w+)"/g),
+  )
   let made: string | undefined
 
   afterEach(() => {
@@ -191,15 +214,21 @@ describe('voice notes in the iPhone project', () => {
     ['voice', 'ieum_voice'],
     ['hear', 'ieum_hear'],
   ])('names the same functions of %s in Rust, in the header and for the linker', (crate, name) => {
-    const names = (text: string, pattern: RegExp) =>
-      [...new Set([...text.matchAll(pattern)].map((m) => m[1]))].sort()
-    const rust = names(read(PLUGIN, crate, 'src/c_api.rs'), /extern "C" fn (\w+)/g)
+    const rust = names(read(PLUGIN, crate, 'src/c_api.rs'), /extern "C" fn (\w+)/g).filter((n) =>
+      n.startsWith(name),
+    )
     expect(rust.length).toBeGreaterThan(5)
     const header = read(VOICE, `Sources/CIeumVoice/include/${name}.h`)
     expect(names(header, /(ieum_\w+)\(/g)).toEqual(rust)
-    const lists = [...read(PLUGIN, 'build.rs').matchAll(/functions: &\[([^\]]+)\]/g)]
-    const list = lists.map((m) => names(m[1], /"(\w+)"/g)).find((l) => l[0].startsWith(name))
-    expect(list).toEqual(rust)
+    expect(linked.filter((n) => n.startsWith(name))).toEqual(rust)
+  })
+
+  it('names the functions that open sound files where they are called, in the app’s Rust', () => {
+    const own = (list: string[]) => list.filter((n) => n.startsWith('ieum_sounds'))
+    const rust = own(names(read(PLUGIN, 'voice/src/c_api.rs'), /extern "C" fn (\w+)/g))
+    expect(rust).toHaveLength(5)
+    expect(own(names(read(PLUGIN, 'src/sounds.rs'), /^ {8}fn (\w+)\(/gm))).toEqual(rust)
+    expect(own(linked)).toEqual(rust)
   })
 })
 

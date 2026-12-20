@@ -1,4 +1,4 @@
-//! What Kotlin's `RecorderCore` calls.
+//! What Kotlin's `RecorderCore` and `SoundsCore` call.
 
 use std::ptr;
 use std::time::Duration;
@@ -10,6 +10,7 @@ use jni::sys::{jboolean, jint, jlong, jstring};
 
 use crate::driver::Next;
 use crate::registry::{self, DAMAGED, driver, safely};
+use crate::sounds::{self, door};
 
 fn text(env: &mut JNIEnv, s: &JString) -> Option<String> {
     env.get_string(s).ok().map(Into::into)
@@ -152,4 +153,51 @@ extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_RecorderCore_lowAtSta
     _: JClass,
 ) -> jlong {
     jlong::try_from(LOW_AT_START).unwrap_or(jlong::MAX)
+}
+
+// ---- `SoundsCore`: called in the process that opens sound files ------------
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_SoundsCore_prepare(
+    mut env: JNIEnv,
+    _: JClass,
+    folder: JString,
+) -> jstring {
+    let folder = text(&mut env, &folder).unwrap_or_default();
+    give(&env, &door::prepare(&folder))
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_SoundsCore_progress(
+    env: JNIEnv,
+    _: JClass,
+) -> jstring {
+    give(&env, &door::progress())
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_SoundsCore_stop(
+    mut env: JNIEnv,
+    _: JClass,
+    folder: JString,
+) {
+    door::stop(&text(&mut env, &folder).unwrap_or_default());
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_SoundsCore_play(
+    mut env: JNIEnv,
+    _: JClass,
+    data: JString,
+    what: JString,
+    to: JString,
+) -> jstring {
+    let mut read = |s: &JString| text(&mut env, s).unwrap_or_default();
+    let (data, what, to) = (read(&data), read(&what), read(&to));
+    give(&env, &door::play(&data, &what, &to))
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_SoundsCore_close(_: JNIEnv, _: JClass) {
+    sounds::close();
 }

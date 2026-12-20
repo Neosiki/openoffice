@@ -65,14 +65,46 @@ function off(samples, at, ms) {
   return (turned * 1000) / (2 * Math.PI * climb * (WINDOW_MS / 2000))
 }
 
+/** Every tenth millisecond of the tone is tried where the time is not known. */
+const STEPS = (PERIOD_S * 1000) / 10
+const PER_STEP = WINDOW / SKIP
+let table = null
+
+/** The tone for a window from each tried time on, made once: the same for every window. */
+function tones() {
+  if (table) return table
+  const cos = new Float64Array(STEPS * PER_STEP)
+  const sin = new Float64Array(STEPS * PER_STEP)
+  for (let k = 0; k < STEPS; k++) {
+    for (let j = 0, i = 0; i < WINDOW; i += SKIP, j++) {
+      const p = phase(k * 10 + (i * 1000) / RATE)
+      cos[k * PER_STEP + j] = Math.cos(p)
+      sin[k * PER_STEP + j] = Math.sin(p)
+    }
+  }
+  table = { cos, sin }
+  return table
+}
+
 /** The time at which the window was captured, or null when it fits none: it lies over a hole. */
 function capturedAt(samples, at, expected) {
   const near = expected === null ? null : expected + off(samples, at, expected)
   if (near !== null && fit(samples, at, near) > 0.95) return near
   let found = { ms: 0, fit: -1 }
-  for (let ms = 0; ms < PERIOD_S * 1000; ms += 10) {
-    const f = fit(samples, at, ms)
-    if (f > found.fit) found = { ms, fit: f }
+  const { cos, sin } = tones()
+  let own = 0
+  for (let i = 0; i < WINDOW; i += SKIP) own += samples[at + i] * samples[at + i]
+  // As fit() does it, in the same order, with the tone looked up instead of worked out.
+  for (let k = 0; k < STEPS; k++) {
+    let re = 0
+    let im = 0
+    for (let j = 0, i = 0; i < WINDOW; i += SKIP, j++) {
+      const x = samples[at + i]
+      re += x * cos[k * PER_STEP + j]
+      im -= x * sin[k * PER_STEP + j]
+    }
+    const f = own === 0 ? 0 : Math.sqrt((2 * (re * re + im * im)) / (own * (WINDOW / SKIP)))
+    if (f > found.fit) found = { ms: k * 10, fit: f }
   }
   const ms = found.ms + off(samples, at, found.ms)
   return fit(samples, at, ms) > 0.95 ? ms : null

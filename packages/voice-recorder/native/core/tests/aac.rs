@@ -259,6 +259,57 @@ fn the_rate_is_the_one_that_comes_out() {
     }
 }
 
+/// Gives the lower half of a sound, and with the settings of the other kind the
+/// upper half as well. Whether there is one, it cannot tell.
+struct Halves {
+    announced: bool,
+}
+
+impl FrameDecoder for Halves {
+    fn put(&mut self, _: &[u8], out: &mut Vec<Piece>) -> Result<(), Failed> {
+        let (rate, per) = if self.announced {
+            (48_000, 2_048)
+        } else {
+            (24_000, 1_024)
+        };
+        out.push(Piece {
+            rate,
+            samples: vec![0.1; per],
+        });
+        Ok(())
+    }
+
+    fn end(&mut self, _: &mut Vec<Piece>) -> Result<(), Failed> {
+        Ok(())
+    }
+}
+
+#[test]
+fn an_upper_half_that_nobody_announced_is_found() {
+    // Bare frames at 24 kHz, which cannot say that there is more. The first
+    // file has more; the frames say so.
+    for (name, upper) in [("high.aac", true), ("low.aac", false)] {
+        let b = bytes(name);
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let settings = Arc::clone(&seen);
+        let make: Make = Arc::new(move |config: &Config| {
+            settings.lock().unwrap().push(config.settings.clone());
+            let announced = config.settings[0] >> 3 == 5;
+            Some(Box::new(Halves { announced }) as Box<dyn FrameDecoder>)
+        });
+        let sound = Aac::open(source(&b), true, make).unwrap();
+        let frames = sound.length().unwrap() / if sound.rate() == 48_000 { 2_048 } else { 1_024 };
+        // Android's own decoder finds it, so nothing is asked for there.
+        let looks = upper && !cfg!(target_os = "android");
+        let rate = if looks { 48_000 } else { 24_000 };
+        assert_eq!(sound.rate(), rate, "{name}");
+        assert!(frames > 70, "{name}");
+        // As the encoder wrote them into the file that says so.
+        let told = seen.lock().unwrap().iter().any(|s| s[0] >> 3 == 5);
+        assert_eq!(told, looks, "{name}");
+    }
+}
+
 #[test]
 fn a_decoder_that_hangs_or_says_nothing_ends_the_sound() {
     let b = adts((0..900).map(Some));
@@ -308,6 +359,33 @@ fn a_decoder_that_hangs_or_says_nothing_ends_the_sound() {
     let none: Make = Arc::new(|_: &Config| None);
     let refused = Aac::open(source(&b), true, none);
     assert!(matches!(refused, Err(Error::NeedsPlatform)));
+}
+
+#[test]
+fn a_decoder_that_cannot_take_many_frames_gets_one_at_a_time() {
+    let b = adts((0..60).map(Some));
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&asked);
+    let make: Make = Arc::new(move |config: &Config| {
+        seen.lock().unwrap().push(config.alone);
+        Some(Box::new(Fake {
+            manner: Manner {
+                silent: !config.alone,
+                ..Manner::default()
+            },
+            rate: config.rate,
+            inside: Vec::new(),
+            given: 0,
+        }) as Box<dyn FrameDecoder>)
+    });
+    let mut sound = Aac::open(source(&b), true, make).unwrap();
+    let (x, damaged) = rest(&mut sound);
+    assert_eq!((x.len(), damaged), (60 * PER, false));
+    in_place(&x, 0, &[]);
+    // Once it is known, nobody tries again.
+    let asked = asked.lock().unwrap();
+    assert!(asked.iter().rev().take(2).all(|alone| *alone));
+    assert!(!asked[0]);
 }
 
 #[test]
@@ -368,7 +446,8 @@ fn an_mp4_says_what_is_heard_of_it() {
             Some(Config {
                 settings: seen.1.as_ref().unwrap().settings.clone(),
                 rate: 44_100,
-                channels: 2
+                channels: 2,
+                alone: false,
             })
         );
         assert_eq!(seen.1.as_ref().unwrap().settings[..2], [0x12, 0x10]);
@@ -460,6 +539,43 @@ fn a_fragment_that_lies_about_its_time_is_not_believed() {
         Aac::open(source(&b), false, any),
         Err(Error::TooLong)
     ));
+}
+
+#[test]
+fn the_head_of_a_bare_frame_comes_from_the_settings() {
+    let config = |settings: &[u8]| Config {
+        settings: settings.to_vec(),
+        rate: 44_100,
+        channels: 2,
+        alone: false,
+    };
+    // The files say the same in both ways.
+    let bare = bytes("bare.aac");
+    let size =
+        usize::from(bare[3] & 3) << 11 | usize::from(bare[4]) << 3 | usize::from(bare[5] >> 5);
+    let mono = config(&[0x12, 0x08]);
+    let head = mono.bare_head(size - 7).unwrap();
+    assert_eq!(head[..5], bare[..5]);
+    assert_eq!(
+        (head[5] >> 5, mono.bare_form()),
+        (bare[5] >> 5, Some((44_100, 1)))
+    );
+    // The kind with an upper half says the rate of the lower one.
+    let high = config(&[0x2b, 0x09, 0x88, 0x00]);
+    assert_eq!(high.bare_form(), Some((24_000, 1)));
+    assert_eq!(high.bare_head(100).unwrap()[..4], bytes("high.aac")[..4]);
+    assert!(high.bare_head(8_184).is_some() && high.bare_head(8_185).is_none());
+    // Settings that end early, a rate in full, short frames, no channels, a kind of its own.
+    for other in [
+        &[][..],
+        &[0x12],
+        &[0x17, 0x80, 0x56, 0x22, 0x08],
+        &[0x12, 0x14],
+        &[0x12, 0x00],
+        &[0xf9, 0x46, 0x40],
+    ] {
+        assert_eq!(config(other).bare_head(100), None, "{other:x?}");
+    }
 }
 
 #[test]

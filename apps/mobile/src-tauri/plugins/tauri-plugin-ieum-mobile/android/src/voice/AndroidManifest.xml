@@ -54,5 +54,11 @@
             android:foregroundServiceType="dataSync"
             android:process=":hearing"
             android:stopWithTask="false" />
+        <!-- Opens sound files from elsewhere and gives the player stretches of them. In the same process:
+             a file made to do harm must reach neither the app nor the recorder. -->
+        <service
+            android:name="com.ieumoffice.mobile.plugin.voice.VoiceSoundsService"
+            android:exported="false"
+            android:process=":hearing" />
     </application>
 </manifest>

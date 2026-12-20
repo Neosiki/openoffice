@@ -36,8 +36,8 @@
 //! seconds old; everything else is written as soon as it changes.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, BufReader, Write};
-use std::path::Path;
+use std::io::{self, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
@@ -52,6 +52,9 @@ pub const VERSION: u32 = 1;
 pub const FILE: &str = "session.json";
 const TEMPORARY: &str = "session.json.tmp";
 const AUDIO: &str = "audio";
+/// The extension of a sound file's bytes as they were before its lost head was
+/// written anew. It stays beside the mended file and goes with the folder.
+pub const DAMAGED: &str = "damaged";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
@@ -355,7 +358,25 @@ pub(crate) fn open(dir: &Path) -> Result<Opened> {
     let mut sounds = Vec::new();
     for number in &numbers {
         let path = dir.join(file_name(*number));
-        let measured = patiently(|| opus_file::measure(File::open(&path)?));
+        let mut measured = patiently(|| opus_file::measure(File::open(&path)?));
+        let silent = matches!(
+            measured,
+            Ok(Measured { samples: 0, .. }) | Err(Error::Damaged)
+        );
+        if silent && !newer {
+            match patiently(|| mend(&path)) {
+                Ok(true) => measured = patiently(|| opus_file::measure(File::open(&path)?)),
+                Ok(false) => {}
+                // Mending is more than there was before: what fails leaves the
+                // file as it was, without sound, and the folder opens.
+                Err(e) => {
+                    for left in temporaries(&path) {
+                        let _ = fs::remove_file(left);
+                    }
+                    eprintln!("a sound file whose head is lost was not mended: {e}");
+                }
+            }
+        }
         let Measured { samples, bytes } = match measured {
             Ok(m) => m,
             // No page of it is whole. It stays where it is, but holds no sound.
@@ -390,6 +411,77 @@ pub(crate) fn open(dir: &Path) -> Result<Opened> {
     })
 }
 
+/// Writes a sound file whose head is lost anew, so that all but its damaged pages
+/// is heard again (`opus_file::mend`). Its bytes as they were are kept first,
+/// beside it. `false` when there is nothing to mend.
+fn mend(path: &Path) -> Result<bool> {
+    match opus_file::mend(BufReader::new(File::open(path)?), &mut io::sink()) {
+        Ok(()) => {}
+        Err(Error::Damaged | Error::Unsupported) => return Ok(false),
+        Err(e) => return Err(e),
+    }
+    // A file that was mended once and lost its head again is kept a second time.
+    let copies = kept_copies(path);
+    if !copies.iter().any(|copy| same_bytes(path, copy)) {
+        let Some(free) = copies.iter().find(|c| !c.exists()) else {
+            return Ok(false);
+        };
+        replace(&Real, free, &temporary(free), |to| {
+            io::copy(&mut File::open(path)?, to)?;
+            Ok(())
+        })?;
+    }
+    replace(&Real, path, &path.with_extension("tmp"), |to| {
+        let mut to = io::BufWriter::new(to);
+        opus_file::mend(BufReader::new(File::open(path)?), &mut to)?;
+        Ok(to.flush()?)
+    })?;
+    Ok(true)
+}
+
+/// Where the bytes of a sound file are kept before it is mended: [`DAMAGED`],
+/// and for one that lost its head again `damaged.2` and so on.
+fn kept_copies(path: &Path) -> Vec<PathBuf> {
+    let first = path.with_extension(DAMAGED);
+    let more = (2..10).map(|n| path.with_extension(format!("{DAMAGED}.{n}")));
+    std::iter::once(first).chain(more).collect()
+}
+
+/// Read piece by piece: a recording can be long.
+fn same_bytes(a: &Path, b: &Path) -> bool {
+    let open = |p: &Path| Some((File::open(p).ok()?, fs::metadata(p).ok()?.len()));
+    let (Some((mut a, n)), Some((mut b, m))) = (open(a), open(b)) else {
+        return false;
+    };
+    let (mut x, mut y) = (vec![0; 1 << 16], vec![0; 1 << 16]);
+    let mut left = n;
+    while n == m && left > 0 {
+        let take = left.min(1 << 16) as usize;
+        if a.read_exact(&mut x[..take]).is_err() || b.read_exact(&mut y[..take]).is_err() {
+            return false;
+        }
+        if x[..take] != y[..take] {
+            return false;
+        }
+        left -= take as u64;
+    }
+    n == m
+}
+
+fn temporary(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".tmp");
+    PathBuf::from(name)
+}
+
+/// What a mending that broke off may leave.
+fn temporaries(path: &Path) -> Vec<PathBuf> {
+    let copies = kept_copies(path).into_iter().map(|c| temporary(&c));
+    std::iter::once(path.with_extension("tmp"))
+        .chain(copies)
+        .collect()
+}
+
 /// The sounds as they are once everything after `keep` samples is gone.
 pub(crate) fn shortened(sounds: &[Sound], keep: u64) -> Vec<Sound> {
     let mut left = keep;
@@ -413,7 +505,17 @@ pub(crate) fn cut(disk: &dyn Disk, dir: &Path, sounds: &[Sound], keep: u64) -> R
     let kept = shortened(sounds, keep);
     for sound in sounds {
         let path = dir.join(sound.name());
-        let Some(left) = kept.iter().find(|k| k.number == sound.number) else {
+        let left = kept.iter().find(|k| k.number == sound.number);
+        if left.is_none_or(|left| left.samples < sound.samples) {
+            // What was there before it was mended holds what is cut off as well.
+            for copy in kept_copies(&path) {
+                match fs::remove_file(copy) {
+                    Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
+                    _ => {}
+                }
+            }
+        }
+        let Some(left) = left else {
             match fs::remove_file(&path) {
                 Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
                 _ => continue,
@@ -541,5 +643,124 @@ mod tests {
         drop(held);
         write(&Real, dir.path(), b"three").unwrap();
         assert_eq!(fs::read(dir.path().join(FILE)).unwrap(), b"three");
+    }
+
+    #[test]
+    fn a_sound_file_whose_head_is_lost_is_heard_again() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join(AUDIO)).unwrap();
+        let mut w = opus_file::OpusWriter::new(7, 5).unwrap();
+        w.push(&vec![0.1; 48_000 * 10]).unwrap();
+        w.finish().unwrap();
+        let mut bytes = w.out;
+        bytes[..200].fill(0);
+        let path = dir.path().join(file_name(1));
+        fs::write(&path, &bytes).unwrap();
+        for _ in 0..2 {
+            let opened = open(dir.path()).unwrap();
+            let [sound] = opened.sounds.as_slice() else {
+                panic!("{:?}", opened.sounds.len());
+            };
+            // Half a second is lost with the first page.
+            assert_eq!(sound.samples, 48_000 * 10);
+            assert_eq!(fs::read(path.with_extension(DAMAGED)).unwrap(), bytes);
+            assert_eq!(opened.next, 2);
+        }
+        // One that holds nothing yet is not one to mend.
+        let empty = opus_file::OpusWriter::new(8, 5).unwrap().out;
+        fs::write(dir.path().join(file_name(2)), &empty).unwrap();
+        let opened = open(dir.path()).unwrap();
+        assert_eq!(opened.sounds.len(), 2);
+        assert!(
+            !dir.path()
+                .join(file_name(2))
+                .with_extension(DAMAGED)
+                .exists()
+        );
+        assert_eq!(fs::read(dir.path().join(file_name(2))).unwrap(), empty);
+    }
+
+    /// A recording whose first 200 bytes are gone.
+    fn headless(serial: u32, seconds: usize) -> Vec<u8> {
+        let mut w = opus_file::OpusWriter::new(serial, 5).unwrap();
+        w.push(&vec![0.1; 48_000 * seconds]).unwrap();
+        w.finish().unwrap();
+        let mut bytes = w.out;
+        bytes[..200].fill(0);
+        bytes
+    }
+
+    fn whole(serial: u32, seconds: usize) -> Vec<u8> {
+        let mut w = opus_file::OpusWriter::new(serial, 5).unwrap();
+        w.push(&vec![0.1; 48_000 * seconds]).unwrap();
+        w.finish().unwrap();
+        w.out
+    }
+
+    #[test]
+    fn a_folder_opens_when_mending_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join(AUDIO)).unwrap();
+        let broken = headless(1, 4);
+        fs::write(dir.path().join(file_name(1)), &broken).unwrap();
+        fs::write(dir.path().join(file_name(2)), whole(2, 3)).unwrap();
+        // Nothing can be written where the mended file goes first.
+        let blocked = dir.path().join(file_name(1)).with_extension("tmp");
+        fs::create_dir(&blocked).unwrap();
+        let opened = open(dir.path()).unwrap();
+        let heard: Vec<u64> = opened.sounds.iter().map(|s| s.samples).collect();
+        assert_eq!(heard, [0, 48_000 * 3]);
+        assert_eq!(fs::read(dir.path().join(file_name(1))).unwrap(), broken);
+        let tmp = |p: &PathBuf| p.extension().is_some_and(|e| e == "tmp") && p.is_file();
+        assert!(
+            !fs::read_dir(dir.path().join(AUDIO))
+                .unwrap()
+                .any(|e| tmp(&e.unwrap().path()))
+        );
+        // Once it can, it is mended.
+        fs::remove_dir(&blocked).unwrap();
+        let heard: Vec<u64> = open(dir.path())
+            .unwrap()
+            .sounds
+            .iter()
+            .map(|s| s.samples)
+            .collect();
+        assert_eq!(heard, [48_000 * 4, 48_000 * 3]);
+    }
+
+    #[test]
+    fn what_is_cut_off_goes_with_what_was_kept_of_it() {
+        for keep in [48_000 * 2, 48_000 * 6] {
+            let dir = tempfile::tempdir().unwrap();
+            fs::create_dir(dir.path().join(AUDIO)).unwrap();
+            fs::write(dir.path().join(file_name(1)), whole(1, 4)).unwrap();
+            fs::write(dir.path().join(file_name(2)), headless(2, 5)).unwrap();
+            let opened = open(dir.path()).unwrap();
+            let copy = dir.path().join(file_name(2)).with_extension(DAMAGED);
+            assert!(copy.exists());
+            let kept = cut(&Real, dir.path(), &opened.sounds, keep).unwrap();
+            assert_eq!(kept.iter().map(|s| s.samples).sum::<u64>(), keep);
+            assert!(!copy.exists(), "{keep}");
+        }
+    }
+
+    #[test]
+    fn a_head_that_is_lost_again_keeps_its_bytes_again() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join(AUDIO)).unwrap();
+        let path = dir.path().join(file_name(1));
+        let first = headless(1, 4);
+        fs::write(&path, &first).unwrap();
+        open(dir.path()).unwrap();
+        let mut again = fs::read(&path).unwrap();
+        again[..120].fill(0xee);
+        fs::write(&path, &again).unwrap();
+        for _ in 0..2 {
+            let opened = open(dir.path()).unwrap();
+            assert_eq!(opened.sounds[0].samples, 48_000 * 4);
+            assert_eq!(fs::read(path.with_extension(DAMAGED)).unwrap(), first);
+            assert_eq!(fs::read(path.with_extension("damaged.2")).unwrap(), again);
+            assert!(!path.with_extension("damaged.3").exists());
+        }
     }
 }

@@ -1,5 +1,9 @@
 //! AAC through AudioToolbox. It runs in the app, so whatever it answers to a
 //! broken frame ends this decoder and nothing else.
+//!
+//! It gives the samples of a frame at once. At a damaged one it may give none and
+//! not say so; everything behind that would come too early, so what comes out is
+//! counted for each frame.
 
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
@@ -143,7 +147,12 @@ struct Decoder {
     converter: NonNull<OpaqueConverter>,
     rate: u32,
     channels: usize,
+    /// Samples that a frame has to give, where that is known.
+    per_frame: Option<usize>,
     room: Vec<f32>,
+    /// No frame has come out yet. With the upper half told in the settings, the
+    /// system gives less for the first one (seen on a Mac).
+    fresh: bool,
 }
 
 // SAFETY: a converter may be used from any thread, by one at a time.
@@ -211,6 +220,10 @@ fn form_of(config: &Config, cookie: &[u8]) -> Form {
 }
 
 pub fn decoder(config: &Config) -> Option<Box<dyn FrameDecoder>> {
+    open(config).map(|d| Box::new(d) as Box<dyn FrameDecoder>)
+}
+
+fn open(config: &Config) -> Option<Decoder> {
     let cookie = cookie(&config.settings)?;
     let from = form_of(config, &cookie);
     let size = 4 * from.channels;
@@ -232,13 +245,17 @@ pub fn decoder(config: &Config) -> Option<Box<dyn FrameDecoder>> {
         converter: NonNull::new(made).filter(|_| status == 0)?,
         rate: from.rate as u32,
         channels: from.channels as usize,
+        per_frame: config
+            .bare_form()
+            .map(|(rate, _)| 1024 * from.rate as usize / rate as usize),
         room: vec![0.0; ROOM * from.channels as usize],
+        fresh: true,
     };
     // SAFETY: the converter copies the settings.
     let status = unsafe {
         AudioConverterSetProperty(made, COOKIE, cookie.len() as u32, cookie.as_ptr().cast())
     };
-    (status == 0).then(|| Box::new(decoder) as Box<dyn FrameDecoder>)
+    (status == 0).then_some(decoder)
 }
 
 /// # Safety
@@ -336,7 +353,28 @@ impl Decoder {
 
 impl FrameDecoder for Decoder {
     fn put(&mut self, frame: &[u8], out: &mut Vec<Piece>) -> Result<(), Failed> {
-        self.turn(Some(frame), out)
+        let before = out.len();
+        self.turn(Some(frame), out)?;
+        let given: usize = out[before..].iter().map(|p| p.samples.len()).sum();
+        let fresh = std::mem::take(&mut self.fresh);
+        if let Some(whole) = self.per_frame.filter(|whole| fresh && given < *whole) {
+            // Silence in front of the first frame keeps every frame at its time.
+            out.insert(
+                before,
+                Piece {
+                    rate: self.rate,
+                    samples: vec![0.0; whole - given],
+                },
+            );
+            return Ok(());
+        }
+        if self.per_frame.is_some_and(|whole| given != whole) {
+            // What there is of it is of no use: the frame is silent, and the next
+            // decoder begins behind it.
+            out.truncate(before);
+            return Err(Failed::Frame);
+        }
+        Ok(())
     }
 
     fn end(&mut self, out: &mut Vec<Piece>) -> Result<(), Failed> {
@@ -354,5 +392,70 @@ mod tests {
         assert_eq!((b[0], b[1] as usize), (3, b.len() - 2));
         assert_eq!((b[5], b[6] as usize), (4, b.len() - 7 - 3));
         assert_eq!(b[20..24], [5, 2, 0x12, 0x10]);
+    }
+
+    /// The frames of a bare file.
+    fn frames(file: &[u8]) -> Vec<&[u8]> {
+        let mut at = 0;
+        let mut frames = Vec::new();
+        while let Some(head) = file.get(at..at + 7) {
+            let size = usize::from(head[3] & 3) << 11
+                | usize::from(head[4]) << 3
+                | usize::from(head[5] >> 5);
+            frames.extend(file.get(at + 7..at + size));
+            at += size.max(7);
+        }
+        frames
+    }
+
+    /// Everything that is counted depends on it: no frame keeps another one waiting.
+    #[test]
+    fn a_frame_gives_all_its_samples_at_once() {
+        let bare = include_bytes!("../../tests/fixtures/bare.aac");
+        let high = include_bytes!("../../tests/fixtures/high.aac");
+        for (file, settings, rate) in [
+            (&bare[..], &[0x12, 0x08][..], 44_100),
+            (&high[..], &[0x13, 0x08], 24_000),
+            (&high[..], &[0x2b, 0x09, 0x88, 0x00], 48_000),
+        ] {
+            let config = Config {
+                settings: settings.to_vec(),
+                rate,
+                channels: 1,
+                alone: false,
+            };
+            let made = decoder(&config);
+            assert!(made.is_some(), "{settings:x?}");
+            let mut made = made.into_iter();
+            let Some(mut decoder) = made.next() else {
+                return;
+            };
+            let mut given = Vec::new();
+            for frame in frames(file) {
+                let mut out = Vec::new();
+                let went = decoder.put(frame, &mut out);
+                let samples: usize = out.iter().map(|p| p.samples.len()).sum();
+                given.push((went, samples, out.first().map(|p| p.rate)));
+            }
+            let first = given.iter().take(6);
+            println!("{settings:x?}: {:?}", first.collect::<Vec<_>>());
+            // What the system itself gives, before the first frame is filled up.
+            use crate::formats::aac::FrameDecoder as _;
+            if let Some(mut bare) = open(&config) {
+                let mut raw = Vec::new();
+                for frame in frames(file).into_iter().take(4) {
+                    let mut out = Vec::new();
+                    let went = bare.turn(Some(frame), &mut out);
+                    raw.push((went, out.iter().map(|p| p.samples.len()).sum::<usize>()));
+                }
+                let mut out = Vec::new();
+                let went = bare.end(&mut out);
+                let left: usize = out.iter().map(|p| p.samples.len()).sum();
+                println!("{settings:x?} from the system: {raw:?}, at the end {went:?} {left}");
+            }
+            let whole = if rate == 48_000 { 2_048 } else { 1_024 };
+            let want = (Ok(()), whole, Some(rate));
+            assert!(given.len() > 70 && given.iter().all(|g| *g == want));
+        }
     }
 }

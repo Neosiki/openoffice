@@ -174,12 +174,19 @@ internal object OpenPickerFilter {
     const val PDF_MIME = "application/pdf"
     val GENERAL_MIME_TYPES: Array<String> = arrayOf("application/*", "text/*")
 
+    /** Sound files, and videos for the sound in them. Some devices know an Opus file by no type. */
+    val SOUND_MIME_TYPES: Array<String> =
+        arrayOf("audio/*", "video/*", "application/ogg", "application/octet-stream")
+
     /** Lower-cased extensions without a leading dot; blank entries dropped. */
     fun normalizeExts(exts: List<String>): List<String> =
         exts.map { it.trim().trimStart('.').lowercase() }.filter { it.isNotEmpty() }
 
     /** True when the call asks for PDF files only (the PDF tools). */
     fun isPdfOnly(exts: List<String>): Boolean = normalizeExts(exts) == listOf("pdf")
+
+    /** True when the call asks for sound files (voice notes). */
+    fun isSound(exts: List<String>): Boolean = "m4a" in normalizeExts(exts)
 }
 
 /** A document under a linked folder, with the folder's persisted grant. */
@@ -693,7 +700,12 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
                 type = OpenPickerFilter.PDF_MIME
             } else {
                 type = "*/*"
-                putExtra(Intent.EXTRA_MIME_TYPES, OpenPickerFilter.GENERAL_MIME_TYPES)
+                val types = if (OpenPickerFilter.isSound(exts)) {
+                    OpenPickerFilter.SOUND_MIME_TYPES
+                } else {
+                    OpenPickerFilter.GENERAL_MIME_TYPES
+                }
+                putExtra(Intent.EXTRA_MIME_TYPES, types)
             }
             // A start location is only a hint; a picker that ignores it still opens.
             if (initialUri != null) {

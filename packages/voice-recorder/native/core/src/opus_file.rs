@@ -37,25 +37,6 @@ impl OpusWriter {
     pub fn new(serial: u32, complexity: i32) -> Result<Self> {
         let mut encoder = Encoder::new(complexity)?;
         let pre_skip = encoder.delay();
-        let mut head = b"OpusHead\x01\x01".to_vec();
-        head.extend_from_slice(&pre_skip.to_le_bytes());
-        head.extend_from_slice(&RATE.to_le_bytes());
-        head.extend_from_slice(&[0, 0, 0]);
-        let library = codec::library().as_bytes();
-        let mut tags = b"OpusTags".to_vec();
-        tags.extend_from_slice(&(library.len() as u32).to_le_bytes());
-        tags.extend_from_slice(library);
-        tags.extend_from_slice(&0u32.to_le_bytes());
-        let mut out = Vec::new();
-        for (sequence, packet) in [head, tags].into_iter().enumerate() {
-            let place = Place {
-                serial,
-                sequence: sequence as u32,
-                first: sequence == 0,
-                ..Place::default()
-            };
-            ogg::write_page(place, &[packet], &mut out);
-        }
         Ok(Self {
             encoder,
             pre_skip,
@@ -65,7 +46,7 @@ impl OpusWriter {
             packets: Vec::with_capacity(PER_PAGE),
             taken: 0,
             encoded: 0,
-            out,
+            out: head_pages(serial, pre_skip),
         })
     }
 
@@ -130,6 +111,30 @@ impl OpusWriter {
         self.packets.clear();
         self.sequence += 1;
     }
+}
+
+/// The first two pages of a file of [`OpusWriter`]: `OpusHead` and `OpusTags`.
+fn head_pages(serial: u32, pre_skip: u16) -> Vec<u8> {
+    let mut head = b"OpusHead\x01\x01".to_vec();
+    head.extend_from_slice(&pre_skip.to_le_bytes());
+    head.extend_from_slice(&RATE.to_le_bytes());
+    head.extend_from_slice(&[0, 0, 0]);
+    let library = codec::library().as_bytes();
+    let mut tags = b"OpusTags".to_vec();
+    tags.extend_from_slice(&(library.len() as u32).to_le_bytes());
+    tags.extend_from_slice(library);
+    tags.extend_from_slice(&0u32.to_le_bytes());
+    let mut out = Vec::new();
+    for (sequence, packet) in [head, tags].into_iter().enumerate() {
+        let place = Place {
+            serial,
+            sequence: sequence as u32,
+            first: sequence == 0,
+            ..Place::default()
+        };
+        ogg::write_page(place, &[packet], &mut out);
+    }
+    out
 }
 
 /// The `OpusHead` packet, which WebM carries as well.
@@ -484,6 +489,83 @@ pub fn measure<R: Read + Seek>(from: R) -> Result<Measured> {
     })
 }
 
+/// Writes a file made by [`OpusWriter`] whose head is lost anew: the head as the
+/// writer writes it, then every whole page that is left, numbered on from it.
+/// Where pages are lost, pages of silence take their place, so that the sound
+/// after them stays where it was for every player.
+///
+/// Fails with [`Error::Unsupported`] when the file has a head, and with
+/// [`Error::Damaged`] when no page is left that the writer could have written.
+pub fn mend<R: Read + Seek, W: Write>(from: R, to: &mut W) -> Result<()> {
+    let mut pages = Pages::new(from)?;
+    // The stream, the next page's number, and the raw position written up to.
+    let mut written: Option<(u32, u32, u64)> = None;
+    let mut silence = Vec::new();
+    let mut bytes = Vec::new();
+    while let Some(page) = pages.next_page()? {
+        if page.first {
+            return Err(Error::Unsupported);
+        }
+        let packets: Vec<&[u8]> = page.packets().map(|(p, _)| p).collect();
+        let (Some(first), Some(granule)) = (packets.first(), page.granule) else {
+            continue;
+        };
+        if page.sequence < 2 || first.starts_with(b"OpusTags") {
+            continue;
+        }
+        // Whole packets of 20 ms of one channel, as the writer writes them.
+        let whole = !page.continued && page.packets().all(|(_, ends)| ends);
+        let ours = |p: &&[u8]| codec::packet_samples(p) == FRAME as u64 && p[0] & 4 == 0;
+        let (serial, mut sequence, mut raw) = match written {
+            None if whole && packets.iter().all(ours) => {
+                let mut encoder = codec::Encoder::new(0)?;
+                to.write_all(&head_pages(page.serial, encoder.delay()))?;
+                silence = encoder.encode(&[0.0; FRAME])?;
+                (page.serial, 2, 0)
+            }
+            Some(at) if at.0 == page.serial && whole => at,
+            _ => continue,
+        };
+        let held = packets.len() as u64 * FRAME as u64;
+        // The last page says less: its sound ends before its last packet does.
+        let start = granule.saturating_sub(held).div_ceil(FRAME as u64) * FRAME as u64;
+        if start < raw {
+            continue;
+        }
+        while raw < start {
+            let n = ((start - raw) / FRAME as u64).min(PER_PAGE as u64);
+            raw += n * FRAME as u64;
+            let quiet = vec![silence.as_slice(); n as usize];
+            ogg::write_page(place(serial, sequence, raw, false), &quiet, &mut bytes);
+            to.write_all(&bytes)?;
+            bytes.clear();
+            sequence += 1;
+        }
+        ogg::write_page(
+            place(serial, sequence, granule, page.last),
+            &packets,
+            &mut bytes,
+        );
+        to.write_all(&bytes)?;
+        bytes.clear();
+        written = Some((serial, sequence + 1, start + held));
+    }
+    if written.is_none() {
+        return Err(Error::Damaged);
+    }
+    Ok(())
+}
+
+fn place(serial: u32, sequence: u32, granule: u64, last: bool) -> Place {
+    Place {
+        serial,
+        sequence,
+        granule,
+        first: false,
+        last,
+    }
+}
+
 /// Copies a file made by [`OpusWriter`] up to `keep` samples. Packets are
 /// copied as they are; the last page says where the sound ends, so the cut is
 /// exact to the sample.
@@ -714,5 +796,128 @@ mod tests {
         assert_eq!(y[50_000..], decode(&w.out, 48_000));
         let mut f = OpusFile::open(Cursor::new(&bytes), 48_000).unwrap();
         assert_eq!(f.seek(60_000).unwrap(), 50_000);
+    }
+
+    fn page_starts(bytes: &[u8]) -> Vec<usize> {
+        let mut pages = Pages::new(Cursor::new(bytes)).unwrap();
+        let mut starts = Vec::new();
+        while let Some(p) = pages.next_page().unwrap() {
+            starts.push(p.start as usize);
+        }
+        starts
+    }
+
+    /// What any player sees: pages numbered one after another, each starting
+    /// where the one before ended.
+    fn pages_follow_on(bytes: &[u8]) {
+        let mut pages = Pages::new(Cursor::new(bytes)).unwrap();
+        let (mut n, mut end) = (0, 0);
+        while let Some(p) = pages.next_page().unwrap() {
+            assert_eq!(p.sequence, n);
+            n += 1;
+            if n <= 2 {
+                continue;
+            }
+            let start = end;
+            end = p.granule.unwrap();
+            if !p.last {
+                assert_eq!(end - start, duration(&p), "page {n}");
+            }
+        }
+        // The crate outside reads it whole, to the same end.
+        let mut theirs = ::ogg::PacketReader::new(Cursor::new(bytes));
+        let mut last = 0;
+        while let Some(p) = theirs.read_packet().unwrap() {
+            last = p.absgp_page();
+        }
+        assert_eq!(last, end);
+    }
+
+    #[test]
+    fn a_lost_head_is_written_anew_and_nothing_moves() {
+        let bytes = encode(&speechlike(48_000 * 20));
+        let whole = decode(&bytes, 48_000);
+        let starts = page_starts(&bytes);
+        let cases = [
+            (1, None),
+            (30, None),
+            (starts[1] + 5, None),
+            (starts[2] - 1, None),
+            (starts[2] + 40, None),
+            (starts[6] + 1, None),
+            (starts[3] + 1, Some(20)),
+        ];
+        for (until, also) in cases {
+            let mut broken = bytes.clone();
+            broken[..until].fill(0);
+            if let Some(page) = also {
+                broken[starts[page] + 40] ^= 1;
+            }
+            // So it was: nothing of it could be heard.
+            assert!(measure(Cursor::new(&broken)).map_or(true, |m| m.samples == 0));
+            let mut mended = Vec::new();
+            mend(Cursor::new(&broken), &mut mended).unwrap();
+            pages_follow_on(&mended);
+            let y = decode(&mended, 48_000);
+            assert_eq!(y.len(), whole.len(), "{until}");
+            assert_eq!(
+                measure(Cursor::new(&mended)).unwrap().samples,
+                whole.len() as u64
+            );
+            // The sound pages that are touched, each half a second.
+            let lost = starts.iter().skip(2).filter(|s| **s < until).count();
+            if lost == 0 && also.is_none() {
+                assert_eq!(y, whole, "{until}");
+                continue;
+            }
+            let silent = (lost * 24_000).saturating_sub(312);
+            assert!(y[..silent].iter().all(|v| v.abs() < 1e-3), "{until}");
+            for at in [silent + 9_600, (20 - 1) * 24_000 + 9_600] {
+                let same = snr(&whole[at..], &y[at..]);
+                assert!(same > 10.0, "{until} at {at}: {same}");
+                assert!(same > snr(&whole[at..], &y[at - 3..]) + 3.0);
+            }
+        }
+    }
+
+    #[test]
+    fn only_a_file_of_ours_without_its_head_is_mended() {
+        let bytes = encode(&speechlike(48_000 * 3));
+        let mut out = Vec::new();
+        assert!(matches!(
+            mend(Cursor::new(&bytes), &mut out),
+            Err(Error::Unsupported)
+        ));
+        let noise: Vec<u8> = (0..50_000u32)
+            .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
+            .collect();
+        assert!(matches!(
+            mend(Cursor::new(&noise), &mut out),
+            Err(Error::Damaged)
+        ));
+        // Two channels are not what the writer writes.
+        let mut stereo = bytes.clone();
+        let starts = page_starts(&bytes);
+        stereo[..starts[2]].fill(0);
+        let mut pages = Pages::new(Cursor::new(&stereo)).unwrap();
+        let page = pages.next_page().unwrap().unwrap();
+        let mut packets: Vec<Vec<u8>> = page.packets().map(|(p, _)| p.to_vec()).collect();
+        for p in &mut packets {
+            p[0] |= 4;
+        }
+        let place = Place {
+            serial: page.serial,
+            sequence: page.sequence,
+            granule: page.granule.unwrap(),
+            first: false,
+            last: true,
+        };
+        let mut only = Vec::new();
+        ogg::write_page(place, &packets, &mut only);
+        assert!(matches!(
+            mend(Cursor::new(&only), &mut out),
+            Err(Error::Damaged)
+        ));
+        assert!(out.is_empty());
     }
 }

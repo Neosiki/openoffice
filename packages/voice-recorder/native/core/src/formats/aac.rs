@@ -27,10 +27,14 @@ const FIRST: usize = 24;
 /// Decoded before a place that is jumped to: half a second, in which the decoder
 /// finds what it needs for the upper half of the sound.
 const WARM: usize = 12;
+const HIDDEN_HALF: bool = !cfg!(target_os = "android");
 /// So many frames without an answer, and the decoder is taken for a stuck one.
-const MOST_INSIDE: u64 = 200;
+const MOST_INSIDE: u64 = 2_000;
 /// Silence handed over at once: a damaged clock can ask for any amount.
 const MOST_QUIET: u64 = 1 << 16;
+
+/// Bytes in front of every frame of a bare file.
+pub const BARE_HEAD: usize = 7;
 
 /// What a decoder has to know before the first frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +44,96 @@ pub struct Config {
     /// What the file says, which is half of the real rate for one kind of AAC.
     pub rate: u32,
     pub channels: u32,
+    /// The decoder gets one frame at a time, because with many at once it did not
+    /// do what was expected of it.
+    pub alone: bool,
+}
+
+impl Config {
+    /// What stands in front of a frame of `size` bytes in a bare file, for a
+    /// decoder that takes several frames at once. `None`: such a file cannot hold
+    /// this kind.
+    #[must_use]
+    pub fn bare_head(&self, size: usize) -> Option<[u8; BARE_HEAD]> {
+        let (kind, rate, channels) = self.plain_kind()?;
+        let size = u32::try_from(size + BARE_HEAD).ok()?;
+        if size >= 1 << 13 {
+            return None;
+        }
+        Some([
+            0xff,
+            0xf1,
+            (kind - 1) << 6 | rate << 2 | channels >> 2,
+            channels << 6 | (size >> 11) as u8,
+            (size >> 3) as u8,
+            (size << 5) as u8 | 0x1f,
+            0xfc,
+        ])
+    }
+
+    /// The rate of the lower half and the channels, as a bare file would name them.
+    #[must_use]
+    pub fn bare_form(&self) -> Option<(u32, u32)> {
+        let (_, rate, channels) = self.plain_kind()?;
+        let rate = mp4::AAC_RATES.get(usize::from(rate)).copied()?;
+        // The last number stands for eight.
+        Some((rate, if channels == 7 { 8 } else { channels.into() }))
+    }
+
+    /// The same sound, with an upper half announced. `None` when it is announced
+    /// already, or cannot be there: only a low rate is given one.
+    fn with_upper_half(&self) -> Option<Self> {
+        let (kind, rate, channels) = self.plain_kind()?;
+        let hz = *mp4::AAC_RATES.get(usize::from(rate))?;
+        let upper = mp4::AAC_RATES.iter().position(|r| *r == 2 * hz)?;
+        if kind != 2 || hz > 24_000 || self.settings.first()? >> 3 != 2 {
+            return None;
+        }
+        // The kind 5, the lower rate, the channels, the rate with the upper half,
+        // the kind of the lower half, and three zeros: 25 bits.
+        let bits = [
+            (5, 5),
+            (rate, 4),
+            (channels, 4),
+            (upper as u8, 4),
+            (2, 5),
+            (0, 3),
+        ];
+        let all = bits
+            .iter()
+            .fold(0u32, |all, (value, n)| all << n | u32::from(*value));
+        Some(Self {
+            settings: (all << 7).to_be_bytes().to_vec(),
+            rate: 2 * hz,
+            ..self.clone()
+        })
+    }
+
+    /// The kind, the number of the rate, and the channels, as long as each is one
+    /// that a bare file has a word for.
+    fn plain_kind(&self) -> Option<(u8, u8, u8)> {
+        let mut at = 0;
+        let mut bits = |n: usize| {
+            let value = (at..at + n).try_fold(0u8, |value, i| {
+                let byte = self.settings.get(i / 8)?;
+                Some(value << 1 | byte >> (7 - i % 8) & 1)
+            });
+            at += n;
+            value
+        };
+        let (mut kind, rate, channels) = (bits(5)?, bits(4)?, bits(4)?);
+        // The upper half is announced in front of the plain kind; a decoder finds it by itself.
+        if matches!(kind, 5 | 29) {
+            let upper = bits(4)?;
+            kind = bits(5)?;
+            if upper == 15 || kind != 2 {
+                return None;
+            }
+        }
+        let long = bits(1)? == 0;
+        let fine = (1..=4).contains(&kind) && usize::from(rate) < mp4::AAC_RATES.len();
+        (fine && (1..=7).contains(&channels) && long).then_some((kind, rate, channels))
+    }
 }
 
 /// Samples that came out, mixed to one channel.
@@ -179,6 +273,56 @@ impl Aac {
 
     /// Decodes a few frames to see what rate comes out, and how much for each.
     fn find_form(&mut self) -> Result<()> {
+        match self.try_form() {
+            Err(Error::Damaged) => {
+                self.config.alone = true;
+                self.try_form()?;
+            }
+            other => other?,
+        }
+        // Android's decoder finds an upper half that is not announced.
+        if HIDDEN_HALF {
+            self.find_upper_half()?;
+        }
+        Ok(())
+    }
+
+    /// Looks whether there is an upper half that nobody announced, in the frames
+    /// themselves: what comes out above the lower half can be next to nothing.
+    fn find_upper_half(&mut self) -> Result<()> {
+        let Some(config) = self.config.with_upper_half() else {
+            return Ok(());
+        };
+        if self.rate >= config.rate {
+            return Ok(());
+        }
+        let frames: Vec<Frame> = self
+            .frames
+            .iter()
+            .filter(|f| (1..=MAX_FRAME).contains(&f.size))
+            .take(FIRST)
+            .copied()
+            .collect();
+        let mut carry = 0;
+        for frame in &frames {
+            if self.load(*frame)? && carries_upper_half(&self.bytes) {
+                carry += 1;
+            }
+        }
+        // One frame in a hundred may look so by chance; a sound that has an
+        // upper half has it in every frame.
+        if frames.is_empty() || carry * 4 < frames.len() * 3 {
+            return Ok(());
+        }
+        let plain = (self.rate, self.per_frame, self.config.clone());
+        self.config = config;
+        if self.try_form().is_err() {
+            (self.rate, self.per_frame, self.config) = plain;
+        }
+        Ok(())
+    }
+
+    fn try_form(&mut self) -> Result<()> {
         for some in 0..8 {
             let frames: Vec<Frame> = self
                 .frames
@@ -379,6 +523,44 @@ impl Aac {
     }
 }
 
+/// Whether a frame ends with the data of an upper half: an encoder that does not
+/// say so in the settings puts it into a fill element right before the end of
+/// the frame (ISO 14496-3, `EXT_SBR_DATA` with or without CRC).
+fn carries_upper_half(block: &[u8]) -> bool {
+    let all = block.len() * 8;
+    let bits = |at: usize, n: usize| -> Option<u32> {
+        let bit = |i: usize| u32::from(block[i / 8] >> (7 - i % 8) & 1);
+        (at + n <= all).then(|| (at..at + n).fold(0, |v, i| v << 1 | bit(i)))
+    };
+    // The end element (seven) and then up to seven bits to the end of the byte.
+    // Empty fill elements may come between.
+    let ends = (0..8).filter_map(|pad| all.checked_sub(pad + 3));
+    let ends = ends.filter(|end| bits(*end, 3) == Some(7)).flat_map(|end| {
+        let empty = |at: &usize| {
+            at.checked_sub(7)
+                .filter(|at| bits(*at, 7) == Some(0b110_0000))
+        };
+        std::iter::successors(Some(end), empty).take(4)
+    });
+    ends.into_iter().any(|end| {
+        // A fill element (six) of `count` bytes: four bits for the count, and
+        // eight more when that is fifteen or more.
+        (1..270usize).any(|count| {
+            let long = count >= 15;
+            let head = if long { 15 } else { 7 };
+            let Some(at) = end.checked_sub(count * 8 + head) else {
+                return false;
+            };
+            let counted = if long {
+                bits(at + 3, 4) == Some(15) && bits(at + 7, 8) == Some(count as u32 - 14)
+            } else {
+                bits(at + 3, 4) == Some(count as u32)
+            };
+            bits(at, 3) == Some(6) && counted && matches!(bits(at + head, 4), Some(13 | 14))
+        })
+    })
+}
+
 /// `None`: the sound goes on at a rate that has nothing to do with the first one.
 fn same_rate(piece: &Piece, rate: u32) -> Option<Vec<f32>> {
     let x = &piece.samples;
@@ -577,6 +759,7 @@ fn bare_track(from: &mut impl Source) -> Result<Track> {
             } else {
                 first.channels
             },
+            alone: false,
         },
         clock,
         skip: 0.0,
@@ -603,4 +786,48 @@ fn next_frame<S: Source>(
         }
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frames(file: &[u8]) -> Vec<&[u8]> {
+        let mut at = 0;
+        let mut frames = Vec::new();
+        while let Some(head) = file.get(at..at + 7) {
+            let size = usize::from(head[3] & 3) << 11
+                | usize::from(head[4]) << 3
+                | usize::from(head[5] >> 5);
+            let skip = if head[1] & 1 == 0 { 9 } else { 7 };
+            frames.extend(file.get(at + skip..at + size));
+            at += size.max(7);
+        }
+        frames
+    }
+
+    #[test]
+    fn an_upper_half_is_seen_in_the_frames() {
+        let share = |file: &[u8]| {
+            let all = frames(file);
+            let carry = all.iter().filter(|f| carries_upper_half(f)).count();
+            (carry, all.len())
+        };
+        let (carry, all) = share(include_bytes!("../../tests/fixtures/high.aac"));
+        assert!(all > 70 && carry * 20 >= all * 19, "{carry} of {all}");
+        for file in [
+            &include_bytes!("../../tests/fixtures/low.aac")[..],
+            include_bytes!("../../tests/fixtures/bare.aac"),
+        ] {
+            let (carry, all) = share(file);
+            assert!(all > 70 && carry * 20 < all, "{carry} of {all}");
+        }
+        // Frames that are no frames.
+        for n in 0..300u32 {
+            let noise: Vec<u8> = (0..n)
+                .map(|i| (i.wrapping_mul(2_654_435_761) >> 11) as u8)
+                .collect();
+            let _ = carries_upper_half(&noise);
+        }
+    }
 }

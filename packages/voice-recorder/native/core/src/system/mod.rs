@@ -7,11 +7,23 @@
 
 #[cfg(target_os = "android")]
 mod android;
-/// On a Mac only the tests use it: the app has Chromium there.
 #[cfg(any(target_os = "ios", target_os = "macos"))]
-pub mod apple;
+mod apple;
+#[cfg(any(target_os = "android", test))]
+mod batch;
+
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::formats::aac::Make;
+
+static ON_THIS_MAC: AtomicBool = AtomicBool::new(false);
+
+/// For tests: a Mac has the decoder of the iPhone, and the app does not use it
+/// there, because Chromium decodes on a computer. Nothing happens elsewhere.
+#[doc(hidden)]
+pub fn decode_on_this_mac() {
+    ON_THIS_MAC.store(cfg!(target_os = "macos"), Ordering::Relaxed);
+}
 
 /// `None` where sounds in AAC are not opened.
 #[must_use]
@@ -20,7 +32,11 @@ pub fn aac() -> Option<Make> {
     let make: Option<Make> = Some(std::sync::Arc::new(android::decoder));
     #[cfg(target_os = "ios")]
     let make: Option<Make> = Some(std::sync::Arc::new(apple::decoder));
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(target_os = "macos")]
+    let make: Option<Make> = ON_THIS_MAC
+        .load(Ordering::Relaxed)
+        .then(|| std::sync::Arc::new(apple::decoder) as Make);
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "macos")))]
     let make: Option<Make> = None;
     make
 }

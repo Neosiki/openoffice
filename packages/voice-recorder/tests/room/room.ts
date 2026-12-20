@@ -195,7 +195,8 @@ export class Room {
           ])
         : execFileSync('sh', [
             '-c',
-            `ps -eo pid=,comm=,args= | grep '${mark}' | grep -v grep || true`,
+            // `comm` is the whole path on a Mac; `ucomm` is the name on both
+            `ps -eo pid=,ucomm=,args= | grep '${mark}' | grep -v grep || true`,
           ])
     return (
       list

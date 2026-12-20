@@ -12,6 +12,7 @@
 //! 2`, `fragments.m4a` that with `-c copy -movflags +delay_moov -frag_duration 500000`,
 //! `bare.aac` `-ar 44100`, `amr.3gp` `-ar 8000 -c:a libopencore_amrnb`.
 //! `long.ogg` `-ar 8000 -c:a libvorbis -q:a 0` (from `lossless.m4a` seven times).
+//! `low.aac` `-ar 24000 -c:a aac -b:a 32k` (from `lossless.m4a`).
 //! `high.aac` and `high.m4a` are HE-AAC at 48 kHz from the encoder of an Android
 //! phone; only the second one says so.
 
@@ -58,7 +59,9 @@ const AAC: [(&str, Format, u32, u32, i32); 5] = [
 const HIGH_LATE: i32 = 1_686;
 const HIGH_EARLY: i32 = 325;
 
+/// Whether the decoder of a system is here: on phones, and on a Mac when it is asked.
 fn on_a_phone() -> bool {
+    ieum_voice_core::system::decode_on_this_mac();
     !Format::Aac.needs_platform()
 }
 
@@ -108,6 +111,16 @@ fn lag(x: &[i16]) -> i32 {
     (FROM..=TO)
         .max_by(|a, b| fit(*a).total_cmp(&fit(*b)))
         .unwrap()
+}
+
+#[test]
+fn aac_without_an_upper_half_keeps_its_rate() {
+    on_a_phone();
+    let info = probe(source(&bytes("low.aac"))).unwrap();
+    assert_eq!(
+        (info.format, info.sample_rate, info.channels),
+        (Format::Aac, 24_000, 1)
+    );
 }
 
 #[test]
@@ -246,6 +259,47 @@ fn a_stretch_is_the_same_as_in_the_whole() {
         }
         assert!(take(99_000, 100_000, rate).0.is_empty());
         assert!(take(500, 500, rate).0.is_empty());
+    }
+}
+
+/// The decoder of the system does not always say that a frame was damaged. After
+/// one, a new decoder goes on; on an iPhone its first frame of the kind with an
+/// upper half is filled up in front (`system/apple.rs`), and nothing moves.
+#[test]
+fn damaged_aac_is_silent_and_moves_nothing() {
+    if !on_a_phone() {
+        return;
+    }
+    let files = [
+        ("aac.m4a", 0.45),
+        ("bare.aac", 0.45),
+        ("high.aac", 0.4),
+        ("high.m4a", 0.4),
+    ];
+    for (name, from) in files {
+        let whole = bytes(name);
+        let (x, _) = speech(&whole).unwrap();
+        for what in [0u8, 0xa5, 0xff] {
+            let mut b = whole.clone();
+            let at = (b.len() as f64 * from) as usize;
+            b[at..at + 700].fill(what);
+            let (y, done) = speech(&b).unwrap();
+            assert!(done.damaged, "{name} with {what}");
+            let same = y.len().abs_diff(x.len()) <= 3_000;
+            assert!(same, "{name} with {what}: {} of {}", y.len(), x.len());
+            if !name.ends_with(".m4a") {
+                // Bare frames that are gone leave no trace of how many there were.
+                continue;
+            }
+            assert_eq!(y.len(), x.len());
+            for (i, (a, b)) in x.iter().zip(&y).enumerate() {
+                let near = (17_000..30_000).contains(&i);
+                assert!(
+                    near || a.abs_diff(*b) < 600,
+                    "{name} with {what}: {a} {b} at {i}"
+                );
+            }
+        }
     }
 }
 

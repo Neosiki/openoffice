@@ -32,6 +32,12 @@ const VOICE: Library = Library {
         "ieum_voice_low_at_start",
         "ieum_voice_boot_ms",
         "ieum_voice_free",
+        // These are called by the app's Rust (`src/sounds.rs`).
+        "ieum_sounds_prepare",
+        "ieum_sounds_progress",
+        "ieum_sounds_stop",
+        "ieum_sounds_recording",
+        "ieum_sounds_play",
     ],
 };
 

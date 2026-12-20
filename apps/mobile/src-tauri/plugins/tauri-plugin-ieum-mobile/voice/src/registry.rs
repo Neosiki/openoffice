@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use ieum_voice_core::machine::Event;
@@ -12,6 +13,7 @@ use ieum_voice_core::{Error, session};
 
 use crate::clock;
 use crate::driver::{Driver, Settings};
+use crate::sounds;
 
 /// Why something failed, as a word for the screen. Never a path, never the
 /// system's message.
@@ -41,9 +43,35 @@ fn word(e: &Error) -> Why {
     }
 }
 
+/// Recordings that are about to begin.
+static STARTING: AtomicUsize = AtomicUsize::new(0);
+
+struct Starting;
+
+impl Starting {
+    fn new() -> Self {
+        STARTING.fetch_add(1, Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for Starting {
+    fn drop(&mut self) {
+        STARTING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// A recording runs in this process, or is about to. One counts until it is
+/// forgotten, whatever it says of itself.
+pub fn recording() -> bool {
+    STARTING.load(Ordering::SeqCst) > 0 || !drivers().1.is_empty()
+}
+
 /// `settings` is [`Settings`] as JSON.
 pub fn start(dir: &str, settings: &str) -> Result<i64, Why> {
     safely(Err(DAMAGED), || {
+        let _starting = Starting::new();
+        sounds::make_way();
         let settings: Settings = serde_json::from_str(settings).map_err(|_| DAMAGED)?;
         let driver = Driver::start(Path::new(dir), &settings, Box::new(clock::system))
             .map_err(|e| word(&e))?;
