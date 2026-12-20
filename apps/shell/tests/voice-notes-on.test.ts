@@ -77,6 +77,28 @@ describe('while voice notes are not offered', () => {
     }
   })
 
+  it('has no place in the manual', async () => {
+    const path = '../src/renderer/src/i18n/help/help-registry'
+    const topics = async (search: string) => {
+      vi.resetModules()
+      vi.stubGlobal('location', { search })
+      const { HELP_TOPICS, helpBody, helpImage } = await import(path)
+      vi.unstubAllGlobals()
+      const listed = HELP_TOPICS.some(({ id }: { id: string }) => id === 'voice')
+      return { listed, helpBody, helpImage }
+    }
+    expect((await topics(`?${new URLSearchParams(VOICE_NOTES_OFF_QUERY)}`)).listed).toBe(false)
+    const { listed, helpBody, helpImage } = await topics('')
+    expect(listed).toBe(true)
+    const body: string = await helpBody('voice', 'fr')
+    const pictures = [...body.matchAll(/\((img\/[^)]+)\)/g)].map(([, href]) => href!)
+    expect(pictures).toHaveLength(2)
+    for (const href of pictures) {
+      expect(helpImage(href, 'ko')).toContain('.ko.png')
+      expect(helpImage(href, 'fr')).toContain('.en.png')
+    }
+  })
+
   it('tells the pages by their address', () => {
     expect(voiceNotesOffered('')).toBe(true)
     expect(voiceNotesOffered(`?${new URLSearchParams(VOICE_NOTES_OFF_QUERY)}`)).toBe(false)
