@@ -81,6 +81,9 @@ export const cs = {
     'Pomocník AI, zpočátku vypnutý, který funguje s klíčem API nebo s bezplatným připojením.',
   homeHelpNew010Mobile:
     'Sdílení a přijímání souborů, zobrazení pro čtení u HWP, úvodní průvodce, správa úložiště a obrazovka, která při čtení nezhasne.',
+  homeHelpNew107IosExcel: 'iPhone a iPad: soubory Excel se neotevíraly. Chyba je opravena.',
+  homeHelpNew107Redact:
+    'PDF: při začernění více míst na jedné stránce najednou mohl smazaný text zůstat v souboru. Chyba je opravena. Takové soubory prosím začerněte znovu z originálu.',
   homeHelpNew106Ai:
     'Panel AI hned ukazuje kroky i odpověď a každé změněné místo si můžete projít. Konverzace zůstávají v tomto zařízení u každého dokumentu zvlášť.',
   homeHelpNew106Settings: 'Nastavení má nyní krátkou první obrazovku a ostatní je seskupené za ní.',

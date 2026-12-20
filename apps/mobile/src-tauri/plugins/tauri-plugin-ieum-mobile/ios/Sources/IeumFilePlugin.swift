@@ -560,12 +560,10 @@ public final class IeumFilePlugin: Plugin {
 
     /// A file URL inside the app's Caches or tmp directory, or nil for any other path.
     private func appLocalFile(_ path: String) -> URL? {
-        let file = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
-        let roots = [
+        AppLocalPath.file(path, inside: [
             FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
             FileManager.default.temporaryDirectory
-        ].compactMap { $0?.standardizedFileURL.resolvingSymlinksInPath().path }
-        return roots.contains(where: { file.path.hasPrefix($0 + "/") }) ? file : nil
+        ].compactMap { $0 })
     }
 
     /// Copies a document or its bounded prefix into a local file (replaced if it exists).
