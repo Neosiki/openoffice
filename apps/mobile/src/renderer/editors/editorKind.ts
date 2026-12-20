@@ -232,10 +232,30 @@ export interface EditorAiContext {
   getLang(): Lang
   /** What the message is about, when the editor gave its own form of it (`readAiSelection`). */
   getSelection?(): EditorAiSelection | null
+  /** What is sent, for an editor that fits the request to it. */
+  readonly request?: EditorAiRequest
+}
+
+export interface EditorAiRequest {
+  /** the person's words, those of the conversation so far included */
+  readonly text: string
+  /** the names of the photos that go with the message */
+  readonly attachments: readonly string[]
+  /** the provider that answers; null while none is connected */
+  readonly provider: string | null
 }
 
 export interface EditorAiRun {
   readonly skill: AgentSkill
+  /**
+   * Lays out the whole request around everything the panel put together, the question card
+   * included: the tools and the rules this request needs. Absent: all of them go.
+   */
+  layOut?(composed: AgentSkill): AgentSkill
+  /** What goes at the very end of the system text, behind what `layOut` adds. */
+  systemSuffix?(): string
+  /** The loop's `documentState`: equal answers mean the document holds the same. */
+  documentState?(): string | undefined
   /** After the run ends (done, error or stop). */
   finish?(): void | Promise<void>
 }

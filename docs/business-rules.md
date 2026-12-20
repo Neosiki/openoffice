@@ -100,7 +100,7 @@ PDF·EPUB 일괄 문서 작업과 터미널 자동 호출은 1~3번만 확인한
 
 ### 고른 제공자에 따라 달라지는 한글 AI 요청 (결정 0237)
 
-- 한글 편집기의 기본 AI 창은 고른 제공자의 종류에 따라 보내는 도구가 다르다. 판정은 `apps/hwp/src/renderer/ai/tool-drawers.ts`의 `toolDrawerMode` 한 곳이다.
+- 한글 편집기의 기본 AI 창(PC와 모바일)은 고른 제공자의 종류에 따라 보내는 도구가 다르다. 판정은 `apps/hwp/src/renderer/ai/tool-drawers.ts`의 `toolDrawerMode` 한 곳이다.
 - 구독(`auto`, Claude, ChatGPT, Codex, Antigravity): 모든 도구를 보낸다.
 - 키·로컬 제공자: 핵심 도구만 늘 보내고, 나머지는 서랍에 두었다가 요청과 문서에 맞춰 미리 열거나 모델이 `open_tools`로 연다. 닫힌 도구를 바로 부르면 앱이 그 서랍을 연다.
 - 지시문은 어느 제공자든 요청과 문서에 필요한 구역만 싣는다. 문서를 읽지 못한 실행은 모두 싣는다.

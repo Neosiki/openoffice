@@ -196,7 +196,7 @@ export const SECTIONS = {
     '- Leave numbers, dates, names, amounts and legal references as they are unless the user asks to change them.',
     '- Never invent a fact to fill a field or a blank. Fill what the user gave you and ask for the rest in one question.',
     '- Where the text shows the guide of an empty form field (for example "이곳을 마우스로 누르고 내용을 입력하세요."), that is not document text: fill it with fill_field, not with replace_text.',
-    '- For proofreading or rewording requests, read the text first, then fix each place with its own replace_text call.',
+    '- For proofreading or rewording requests, read the text first, then fix all the places in one replace_text call: find and replace for the first, more_edits for the others.',
     '- If a tool says the text was not found, read that part of the document again before trying anything else.',
     '- If a tool says an object is in the way (a table, a picture or a form field sits in that paragraph), pick the paragraph before or after it as the anchor, or tell the user.',
   ].join('\n'),
