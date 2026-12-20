@@ -51,7 +51,8 @@ openoffice/
 │   │   ├── project-folder.md      ← 프로젝트 폴더(AI 맥락을 폴더 단위로) 계획(확정)
 │   │   ├── skills-v2.md           ← 스킬 고도화(만들기·고치기·나누기·스킬 모음) 계획(방향 확정)
 │   │   ├── update-details.md      ← 업데이트 상세 내역 표시 계획(확정)
-│   │   └── video-editor.md        ← 영상 편집기 계획(들이기로 확정, 배포는 오래 시험한 뒤)
+│   │   ├── video-editor.md        ← 영상 편집기 계획(들이기로 확정, 배포는 오래 시험한 뒤)
+│   │   └── voice-note.md          ← 녹음 노트(녹음, 화자 나눈 받아쓰기) 계획(설계, PC와 모바일 함께)
 │   └── tracking/
 │       ├── status.md              ← 된 것과 남은 것
 │       ├── findings.md            ← 풀리지 않은 문제
