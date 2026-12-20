@@ -4,13 +4,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { applyIosConfig, hasIosVoice } from '../scripts/apply-native-config.mjs'
+import { VOICE_NOTICES, voiceNotices } from '../config/tracks/voice'
 import { compare, findJumps } from '../scripts/voice-test-sound.mjs'
 
 const PLUGIN = join(__dirname, '../src-tauri/plugins/tauri-plugin-ieum-mobile')
 const ANDROID = join(PLUGIN, 'android')
 const read = (...path: string[]) => readFileSync(join(...path), 'utf8')
 
-describe('the Android voice recorder in the project', () => {
+describe('voice notes in the Android project', () => {
   it('asks for the microphone only in builds with voice notes', () => {
     expect(read(ANDROID, 'src/main/AndroidManifest.xml')).not.toMatch(/RECORD_AUDIO|voice/i)
     const gradle = read(ANDROID, 'build.gradle.kts')
@@ -34,6 +35,15 @@ describe('the Android voice recorder in the project', () => {
     expect(manifest).toMatch(/android\.hardware\.microphone"\s+android:required="false"/)
   })
 
+  it('writes notes down in another process, which Android calls data sync', () => {
+    const manifest = read(ANDROID, 'src/voice/AndroidManifest.xml')
+    const service = manifest.match(/<service[^>]*VoiceHearService[^>]*>/)![0]
+    expect(service).toContain('android:process=":hearing"')
+    expect(service).toContain('android:foregroundServiceType="dataSync"')
+    expect(service).toContain('android:exported="false"')
+    expect(manifest).toContain('android.permission.FOREGROUND_SERVICE_DATA_SYNC')
+  })
+
   it('puts a test sound in the microphone’s place in debug builds only', () => {
     const at = 'java/com/ieumoffice/mobile/plugin/voice/TestSound.kt'
     expect(read(ANDROID, 'src/release', at)).not.toMatch(/File\(|test-sound/)
@@ -54,18 +64,22 @@ describe('the Android voice recorder in the project', () => {
     }
   })
 
-  it('names the native functions as Kotlin calls them', () => {
-    const kotlin = read(ANDROID, 'src/main/java/com/ieumoffice/mobile/plugin/voice/RecorderCore.kt')
-    const rust = read(PLUGIN, 'voice/src/android.rs')
+  it.each([
+    ['voice', 'RecorderCore'],
+    ['hear', 'HearCore'],
+  ])('names the native functions of %s as Kotlin calls them', (crate, core) => {
+    const kotlin = read(ANDROID, `src/main/java/com/ieumoffice/mobile/plugin/voice/${core}.kt`)
+    const rust = read(PLUGIN, crate, 'src/android.rs')
     const called = [...kotlin.matchAll(/external fun (\w+)/g)].map((m) => m[1]).sort()
     const there = [
-      ...rust.matchAll(/fn Java_com_ieumoffice_mobile_plugin_voice_RecorderCore_(\w+)/g),
+      ...rust.matchAll(/fn Java_com_ieumoffice_mobile_plugin_voice_([A-Za-z]+)_(\w+)/g),
     ]
-    expect(there.map((m) => m[1]).sort()).toEqual(called)
+    expect(there.every((m) => m[1] === core)).toBe(true)
+    expect(there.map((m) => m[2]).sort()).toEqual(called)
   })
 })
 
-describe('the iPhone voice recorder in the project', () => {
+describe('voice notes in the iPhone project', () => {
   const VOICE = join(PLUGIN, 'ios/Voice')
   let made: string | undefined
 
@@ -156,13 +170,12 @@ describe('the iPhone voice recorder in the project', () => {
     expect(without()).toEqual(TODAY)
   })
 
-  it('compiles the recorder into no other build', () => {
-    expect(read(PLUGIN, 'ios/Sources/IeumVoicePlugin.swift')).toMatch(
-      /^#if IEUM_VOICE\r?\n[\s\S]*#endif\r?\n$/,
-    )
-    const sources = readdirSync(join(PLUGIN, 'ios/Sources')).filter(
-      (f) => f !== 'IeumVoicePlugin.swift',
-    )
+  it('compiles them into no other build', () => {
+    const own = ['IeumVoicePlugin.swift', 'IeumHearingPlugin.swift']
+    for (const file of own) {
+      expect(read(PLUGIN, 'ios/Sources', file)).toMatch(/^#if IEUM_VOICE\r?\n[\s\S]*#endif\r?\n$/)
+    }
+    const sources = readdirSync(join(PLUGIN, 'ios/Sources')).filter((f) => !own.includes(f))
     for (const file of sources) {
       expect(read(PLUGIN, 'ios/Sources', file), file).not.toMatch(/requestRecordPermission|AVAudio/)
     }
@@ -171,14 +184,41 @@ describe('the iPhone voice recorder in the project', () => {
     expect(read(VOICE, 'Sources/IeumVoice/TestInput.swift')).toMatch(/^#if DEBUG\r?\n/)
   })
 
-  it('names the same functions in Rust, in the header and for the linker', () => {
+  it.each([
+    ['voice', 'ieum_voice'],
+    ['hear', 'ieum_hear'],
+  ])('names the same functions of %s in Rust, in the header and for the linker', (crate, name) => {
     const names = (text: string, pattern: RegExp) =>
       [...new Set([...text.matchAll(pattern)].map((m) => m[1]))].sort()
-    const rust = names(read(PLUGIN, 'voice/src/c_api.rs'), /extern "C" fn (ieum_voice_\w+)/g)
-    const header = read(VOICE, 'Sources/CIeumVoice/include/ieum_voice.h')
-    expect(names(header, /(ieum_voice_\w+)\(/g)).toEqual(rust)
-    const list = read(PLUGIN, 'build.rs').match(/VOICE_FUNCTIONS[^;]+;/)![0]
-    expect(names(list, /"(ieum_voice_\w+)"/g)).toEqual(rust)
+    const rust = names(read(PLUGIN, crate, 'src/c_api.rs'), /extern "C" fn (\w+)/g)
+    expect(rust.length).toBeGreaterThan(5)
+    const header = read(VOICE, `Sources/CIeumVoice/include/${name}.h`)
+    expect(names(header, /(ieum_\w+)\(/g)).toEqual(rust)
+    const lists = [...read(PLUGIN, 'build.rs').matchAll(/functions: &\[([^\]]+)\]/g)]
+    const list = lists.map((m) => names(m[1], /"(\w+)"/g)).find((l) => l[0].startsWith(name))
+    expect(list).toEqual(rust)
+  })
+})
+
+describe('the licenses of what writes notes down', () => {
+  it('come with the app', () => {
+    const texts = voiceNotices()
+    const named = [
+      'transcribe.cpp',
+      'ggml',
+      'miniz',
+      'Silero',
+      'Cohere Labs',
+      'OpenMDW',
+      'Nemotron',
+    ]
+    for (const name of named) expect(texts, name).toContain(name)
+    expect(VOICE_NOTICES).toMatch(/\.txt$/)
+    // The text of the version that is built.
+    const version = read(PLUGIN, 'hear/Cargo.toml').match(
+      /transcribe-cpp = \{ version = "=([\d.]+)"/,
+    )![1]
+    expect(texts).toContain(`transcribe.cpp-${version}`)
   })
 })
 

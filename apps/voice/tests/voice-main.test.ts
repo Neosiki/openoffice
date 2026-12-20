@@ -807,7 +807,7 @@ describe('a note in a tab', () => {
   it('that another program holds is saved when that lets go, under the same name', async () => {
     const { tab, shown } = await savedNote()
     const { NoteDoc } = await import('../src/main/note-doc')
-    const { DocError } = await import('../src/main/doc-error')
+    const { DocError } = await import('@genoffice/voice-note')
     vi.spyOn(NoteDoc.prototype, 'save').mockRejectedValueOnce(new DocError('in-use'))
     electron.answers = ['다시 시도']
     electron.questions = []

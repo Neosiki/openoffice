@@ -1,29 +1,17 @@
 /**
  * Has one note written down: starts, pauses, goes on, and says how far it is.
- * What is heard is put away by the note; the line of the whole app is `Speech`'s.
+ * What is heard is put away by the note; the line of the whole app is the engine's.
  */
-import {
-  DIARIZE_MODEL,
-  SpeechError,
-  TRANSCRIBE_MODEL,
-  type NoteToHear,
-  type Speech,
-} from '@genoffice/speech'
-import type { HeardRecord } from '@genoffice/voice-note'
-import type { HearingState } from '../shared/ipc'
-import type { HeardFile } from './work-folders'
+import type { HeardRecord } from '../merge/heard'
+import type { Hearer, HeardFile, HearingOrder, NoteHearing } from './host'
 
-export type SpeechForNotes = Pick<Speech, 'available' | 'hearNote'> & {
-  models: Pick<Speech['models'], 'missing'>
-}
-
-export interface HearingHost {
+export interface HearingHost<Code extends string> {
   /** What to hear next and where it is put, or null when nothing is left. */
-  next(): Promise<{ file: HeardFile; note: NoteToHear } | null>
+  next(): Promise<HearingOrder | null>
   take(file: HeardFile, record: HeardRecord): Promise<void>
   /** A run came to its end; not called for one that was paused or failed. */
   complete(file: HeardFile): void
-  show(state: HearingState): void
+  show(state: NoteHearing<Code>): void
 }
 
 interface Run {
@@ -31,13 +19,13 @@ interface Run {
   ended: Promise<void>
 }
 
-export class Hearing {
-  state: HearingState = { kind: 'idle' }
+export class Hearing<Code extends string = string> {
+  state: NoteHearing<Code> = { kind: 'idle' }
   private run: Run | null = null
 
   constructor(
-    private readonly speech: SpeechForNotes,
-    private readonly host: HearingHost,
+    private readonly hearer: Hearer<Code>,
+    private readonly host: HearingHost<Code>,
   ) {}
 
   start(): void {
@@ -60,28 +48,25 @@ export class Hearing {
     return () => this.start()
   }
 
-  show(state: HearingState): void {
+  show(state: NoteHearing<Code>): void {
     this.state = state
     this.host.show(state)
   }
 
   private async hear(signal: AbortSignal): Promise<HeardFile | null> {
     try {
-      if (!this.speech.available()) {
-        this.show({ kind: 'no-engine' })
+      const cannot = await this.hearer.cannot()
+      if (cannot) {
+        this.show({ kind: cannot })
         return null
       }
-      if ((await this.speech.models.missing([DIARIZE_MODEL, TRANSCRIBE_MODEL])).length > 0) {
-        this.show({ kind: 'no-models' })
-        return null
-      }
-      signal.throwIfAborted()
+      unlessPaused(signal)
       const next = await this.host.next()
-      signal.throwIfAborted()
+      unlessPaused(signal)
       if (next) {
-        const { file, note } = next
+        const { file } = next
         const again = file === 'redo.json'
-        await this.speech.hearNote(note, {
+        await this.hearer.hear(next, {
           signal,
           onPlace: (ahead) => this.show({ kind: 'waiting', ahead, again }),
           onProgress: ({ step, atMs }) => this.show({ kind: 'hearing', step, atMs, again }),
@@ -91,15 +76,13 @@ export class Hearing {
       this.show({ kind: 'idle' })
       return next?.file ?? null
     } catch (error) {
-      this.show(signal.aborted ? { kind: 'idle' } : whatFailed(error))
+      this.show(signal.aborted ? { kind: 'idle' } : this.hearer.whatFailed(error))
       return null
     }
   }
 }
 
-function whatFailed(error: unknown): HearingState {
-  // Somebody who deletes the models ends everything that uses them.
-  if (error instanceof DOMException && error.name === 'AbortError') return { kind: 'no-models' }
-  const code = error instanceof SpeechError ? error.code : 'storage'
-  return code === 'no-model' ? { kind: 'no-models' } : { kind: 'failed', code }
+/** `signal.throwIfAborted()`, which iOS 15.0 does not have. */
+function unlessPaused(signal: AbortSignal): void {
+  if (signal.aborted) throw new DOMException('paused', 'AbortError')
 }

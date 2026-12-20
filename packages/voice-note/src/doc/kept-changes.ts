@@ -3,11 +3,12 @@
  * cover the whole note. When that recording goes away, stands alone or cannot be
  * read, they have to come apart: what was changed before it belongs to the note.
  */
-import { isDeepStrictEqual } from 'node:util'
-import { createNote, cutAfter, type VoiceNote } from '@genoffice/voice-note'
+import { createNote } from '../model/create'
+import type { VoiceNote } from '../model/types'
+import { cutAfter } from '../ops/sound'
 import { draftOf, withDraft } from './compose'
-import { readNoteFile } from './note-file'
-import type { Draft, FolderNote, KeptDraft, WorkFolders } from './work-folders'
+import type { Draft, FolderNote, Folders, KeptDraft, NoteHost, WorkFolder } from './host'
+import { last, sameJson } from './small'
 
 /** What was changed in everything that was said before this time. */
 export function changesBefore(draft: Draft, atMs: number): Draft {
@@ -48,21 +49,22 @@ export function changesAfter({ transcript, notes, ...rest }: Draft, atMs: number
 
 /** Nothing was changed, or the note has it all. */
 export const saysTheSame = (draft: Draft, note: VoiceNote): boolean =>
-  isDeepStrictEqual(asStored(draftOf(withDraft(note, draft))), asStored(draftOf(note)))
+  sameJson(asStored(draftOf(withDraft(note, draft))), asStored(draftOf(note)))
 
 /** As it comes back from a file. */
 const asStored = (draft: Draft): unknown => JSON.parse(JSON.stringify(draft))
 
 /** Puts changes to a saved note where they are found when its file is opened. */
 export async function giveBack(
-  folders: WorkFolders,
+  folders: Folders,
   { id, language, path }: { id: string; language: string; path: string },
   draft: KeptDraft,
 ): Promise<void> {
-  const there = (await folders.list())
-    .filter(({ note }) => note.kind === 'transcribe' && note.id === id && note.savedPath === path)
-    .sort((a, b) => a.note.createdAt.localeCompare(b.note.createdAt))
-    .at(-1)
+  const there = last(
+    (await folders.list())
+      .filter(({ note }) => note.kind === 'transcribe' && note.id === id && note.savedPath === path)
+      .sort((a, b) => a.note.createdAt.localeCompare(b.note.createdAt)),
+  )
   const createdAt = new Date().toISOString()
   const note: FolderNote = { id, kind: 'transcribe', language, createdAt, savedPath: path }
   await folders.writeDraft(there?.name ?? (await folders.create(note)), draft)
@@ -74,16 +76,16 @@ export async function giveBack(
  * lost, or never be seen again.
  */
 export async function rescueChanges(
-  folders: WorkFolders,
-  added: readonly { name: string; note: FolderNote }[],
+  { folders, files }: Pick<NoteHost, 'folders' | 'files'>,
+  added: readonly WorkFolder[],
 ): Promise<boolean> {
   const first = added[0]?.note
   if (!first?.base || !('path' in first.base)) return true
   const drafts = await Promise.all(added.map(({ name }) => folders.readDraft(name)))
-  const newest = drafts.filter((draft) => draft && !draft.own).at(-1)
+  const newest = last(drafts.filter((draft) => draft && !draft.own))
   if (!newest) return true
   const { path, appendFromMs } = first.base
-  const there = await readNoteFile(path).catch(() => null)
+  const there = await files.read(path).catch(() => null)
   if (there?.opened.note.manifest.id !== first.id) return false
   const before = changesBefore(newest, appendFromMs)
   if (saysTheSame(before, there.opened.note)) return true

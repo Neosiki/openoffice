@@ -5,7 +5,7 @@
  */
 import { existsSync } from 'node:fs'
 import { findRecorderProgram, type RecorderHost } from '@genoffice/voice-recorder'
-import { DocError } from './doc-error'
+import { DocError } from '@genoffice/voice-note'
 
 export function recorderProgram(places: {
   packaged: boolean

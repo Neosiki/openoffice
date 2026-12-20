@@ -4,11 +4,13 @@ pub mod fs;
 pub mod input_access;
 pub mod recorder;
 pub mod scan;
+pub mod transcribe;
 
 use crate::auth::{HostAuthBridge, NativeAuthBridge};
 use crate::fs::{HostFileBridge, NativeFileBridge};
 use crate::recorder::{HostRecorderBridge, NativeRecorderBridge};
 use crate::scan::{HostScanBridge, NativeScanBridge};
+use crate::transcribe::{HostHearingBridge, NativeHearingBridge};
 use std::sync::Arc;
 use tauri::{
     AppHandle, Manager, Runtime,
@@ -37,6 +39,9 @@ mod mobile_bridge {
     use crate::scan::{
         NativeOcrLine, NativeScanBridge, NativeScanError, NativeScanErrorKind, ScanCapability,
         ScannedPageFile,
+    };
+    use crate::transcribe::{
+        FetchModels, HearNote, HearRefusal, HearingState, NativeHearingBridge,
     };
     use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
     use serde::{Deserialize, Serialize};
@@ -937,6 +942,72 @@ mod mobile_bridge {
             self.call("openSettings", ())
         }
     }
+
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct HearArgs<'a> {
+        job: Option<String>,
+        wifi_only: Option<bool>,
+        language: Option<&'a str>,
+    }
+
+    #[derive(Serialize)]
+    struct StopHearingArgs<'a> {
+        session: Option<&'a str>,
+    }
+
+    #[cfg_attr(not(ieum_voice), allow(dead_code))]
+    pub struct MobilePluginHearingBridge<R: Runtime> {
+        handle: PluginHandle<R>,
+    }
+
+    impl<R: Runtime> MobilePluginHearingBridge<R> {
+        pub fn new(handle: PluginHandle<R>) -> Self {
+            Self { handle }
+        }
+
+        fn call<T: serde::de::DeserializeOwned>(
+            &self,
+            command: &str,
+            args: impl Serialize,
+        ) -> Result<T, HearRefusal> {
+            self.handle
+                .run_mobile_plugin(command, args)
+                .map_err(|e| HearRefusal::from_message(&e.to_string()))
+        }
+    }
+
+    impl<R: Runtime> NativeHearingBridge for MobilePluginHearingBridge<R> {
+        fn state(&self) -> Result<HearingState, HearRefusal> {
+            self.call("state", ())
+        }
+
+        fn hear(
+            &self,
+            note: Option<&HearNote>,
+            fetch: Option<FetchModels>,
+            app_language: Option<&str>,
+        ) -> Result<(), HearRefusal> {
+            let job = note
+                .map(serde_json::to_string)
+                .transpose()
+                .map_err(|_| HearRefusal::Damaged)?;
+            let args = HearArgs {
+                job,
+                wifi_only: fetch.map(|f| f.wifi_only),
+                language: app_language,
+            };
+            self.call("hear", args)
+        }
+
+        fn stop(&self, session: Option<&str>) -> Result<(), HearRefusal> {
+            self.call("stop", StopHearingArgs { session })
+        }
+
+        fn remove_models(&self) -> Result<(), HearRefusal> {
+            self.call("removeModels", ())
+        }
+    }
 }
 
 /// Managed wrapper holding the platform-selected native file bridge.
@@ -957,6 +1028,11 @@ pub struct MobileScanBridgeHandle {
 /// Managed wrapper holding the platform-selected native voice recorder bridge.
 pub struct MobileRecorderBridgeHandle {
     pub recorder_bridge: Arc<dyn NativeRecorderBridge>,
+}
+
+/// Managed wrapper holding the platform-selected native bridge that writes voice notes down.
+pub struct MobileHearingBridgeHandle {
+    pub hearing_bridge: Arc<dyn NativeHearingBridge>,
 }
 
 /// Returns the active file/share bridge registered by `init_file()`, or a host stub in tests.
@@ -987,6 +1063,13 @@ pub fn resolve_recorder_bridge<R: Runtime>(app: &AppHandle<R>) -> Arc<dyn Native
         .unwrap_or_else(|| Arc::new(HostRecorderBridge::default()))
 }
 
+/// Returns the active bridge registered by `init_hearing()`, or a host stub in tests.
+pub fn resolve_hearing_bridge<R: Runtime>(app: &AppHandle<R>) -> Arc<dyn NativeHearingBridge> {
+    app.try_state::<MobileHearingBridgeHandle>()
+        .map(|s| s.hearing_bridge.clone())
+        .unwrap_or_else(|| Arc::new(HostHearingBridge::default()))
+}
+
 #[cfg(target_os = "ios")]
 tauri::ios_plugin_binding!(init_plugin_ieum_file);
 #[cfg(target_os = "ios")]
@@ -995,6 +1078,15 @@ tauri::ios_plugin_binding!(init_plugin_ieum_auth);
 tauri::ios_plugin_binding!(init_plugin_ieum_scan);
 #[cfg(all(target_os = "ios", ieum_voice))]
 tauri::ios_plugin_binding!(init_plugin_ieum_voice);
+#[cfg(all(target_os = "ios", ieum_voice))]
+tauri::ios_plugin_binding!(init_plugin_ieum_hearing);
+// What the speech engine in `hear/` needs from the system. A Rust library cannot tell Xcode that, so
+// the request travels inside this object.
+#[cfg(all(target_os = "ios", ieum_voice))]
+core::arch::global_asm!(
+    ".linker_option \"-lc++\"",
+    ".linker_option \"-framework\", \"Accelerate\""
+);
 
 /// Initializes the native OS file/SAF/FileProvider bridge plugin (`ieum-file`).
 /// Must be registered under its own plugin name so Android/iOS `PluginManager`
@@ -1100,6 +1192,35 @@ pub fn init_voice<R: Runtime>() -> TauriPlugin<R> {
                 Arc::new(HostRecorderBridge::default())
             };
             app.manage(MobileRecorderBridgeHandle { recorder_bridge });
+            Ok(())
+        })
+        .build()
+}
+
+/// Initializes the plugin that writes voice notes down (`ieum-voice-hearing`). A build without voice
+/// notes, and a phone that cannot, answer that it is not available.
+pub fn init_hearing<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ieum-voice-hearing")
+        .setup(|app, api| {
+            #[cfg(target_os = "android")]
+            let hearing_bridge: Arc<dyn NativeHearingBridge> = {
+                let handle = api.register_android_plugin(
+                    "com.ieumoffice.mobile.plugin.voice",
+                    "IeumHearingPlugin",
+                )?;
+                Arc::new(mobile_bridge::MobilePluginHearingBridge::new(handle))
+            };
+            #[cfg(all(target_os = "ios", ieum_voice))]
+            let hearing_bridge: Arc<dyn NativeHearingBridge> = {
+                let handle = api.register_ios_plugin(init_plugin_ieum_hearing)?;
+                Arc::new(mobile_bridge::MobilePluginHearingBridge::new(handle))
+            };
+            #[cfg(not(any(target_os = "android", all(target_os = "ios", ieum_voice))))]
+            let hearing_bridge: Arc<dyn NativeHearingBridge> = {
+                let _ = api;
+                Arc::new(HostHearingBridge::default())
+            };
+            app.manage(MobileHearingBridgeHandle { hearing_bridge });
             Ok(())
         })
         .build()
