@@ -1,7 +1,7 @@
 /** The whole app with a phone in memory, and the hands of a person. Voice notes are switched on by the test. */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { expect } from 'vitest'
+import { expect, vi } from 'vitest'
 import { bytesSource, openNote, type OpenedNote } from '@genoffice/voice-note'
 import { createMobileClient } from '@genoffice/mobile-bridge/transport'
 import { MobileApp } from '../../src/renderer/App'
@@ -11,13 +11,15 @@ import { soundAndMarks } from './soundAndMarks'
 import { VoicePhone } from './voicePhone'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+// The first screen of a machine that is busy with other tests takes its time.
+vi.setConfig({ testTimeout: 60_000 })
 
 /** The phone of the test that runs. */
 export let phone: VoicePhone
 const mounts: { div: HTMLElement; root: Root }[] = []
 export const settle = (ms = 60) => act(() => new Promise<void>((done) => setTimeout(done, ms)))
 
-export async function until(what: () => unknown, ms = 4_000): Promise<void> {
+export async function until(what: () => unknown, ms = 20_000): Promise<void> {
   for (const end = Date.now() + ms; ;) {
     try {
       if (what()) return

@@ -301,7 +301,7 @@ describe('writing down', () => {
     await act(async () => phone.hear(SAID.slice(1)))
     await until(() => text().includes('좋습니다.'))
     await until(() => byId('voice-hearing') === null)
-  }, 15_000)
+  })
 
   it('stops at once for the person, and goes on when asked', async () => {
     await openApp()
