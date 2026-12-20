@@ -387,8 +387,9 @@ final class VoiceRecorder {
     /// Whoever had the microphone may have given it back.
     private func goOn() {
         // Sound may have come back before anybody says so. Then nothing is missing, and nothing would
-        // take back the call for the person.
-        guard interrupted || seeking.value else { return }
+        // take back the call for the person. The core still has to hear it, or it takes the next zeros
+        // for the same interruption.
+        guard interrupted || seeking.value else { return core.tell("interruption-ended") }
         interrupted = false
         seek(anew: true)
         core.tell("interruption-ended")

@@ -353,6 +353,29 @@ final class VoiceServiceTests: XCTestCase {
         _ = try finish("late-front")
     }
 
+    /// Once the interruption has ended, a quiet moment is no part of it.
+    func testZerosAfterALateEndAreNoCall() throws {
+        try begin("late-zeros")
+        record(1)
+        service.front(false)
+        interruption(.began)
+        wait(state: "waiting-microphone")
+        service.front(true)
+        wait("armed again") { board.notes["stopped"]?.after == VoiceRecorder.stoppedAfter }
+        record(1)
+        interruption(.ended)
+        record(0.5)
+        input.dead = "phone"
+        record(4)
+        XCTAssertEqual(status()?["state"] as? String, "recording")
+        XCTAssertTrue(input.isOpen)
+        input.dead = nil
+        record(1)
+        let session = try finish("late-zeros")
+        XCTAssertEqual(gaps(session).map(\.reason), ["call"])
+        XCTAssertGreaterThan(session["durationMs"] as! Int, 6_500)
+    }
+
     func testALateEndAfterALostRouteChangesNothing() throws {
         try begin("late-route")
         record(1)
