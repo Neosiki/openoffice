@@ -14,3 +14,4 @@ export { appendSound, cutAfter, nextSoundFile, removeSound } from './ops/sound'
 export { carryWords, isUnspaced, wordPlaces } from './ops/words'
 export { NoteHistory } from './ops/history'
 
+export { writeNoteToSend, type SendChoice } from './send/copy'
