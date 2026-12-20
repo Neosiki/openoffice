@@ -1,0 +1,163 @@
+import { notices } from '../../shared/i18n/notices-en'
+
+export const strings = {
+  ...notices,
+
+  // the first rows of the window
+  save: 'Save',
+  undo: 'Undo',
+  redo: 'Redo',
+  autoSave: 'AutoSave',
+  tabHome: 'Home',
+  saving: 'Saving',
+  saved: 'Saved',
+  notSaved: 'Not saved',
+  saveFailed: 'The note could not be saved.',
+  changed: 'Unsaved changes',
+  close: 'Close',
+  cancel: 'Cancel',
+
+  // start
+  startTitle: 'Record, and read who said what',
+  startStays: 'The sound never leaves this computer.',
+  startFits: 'Made for meetings, interviews and lectures with up to 8 speakers.',
+  microphone: 'Microphone',
+  systemMicrophone: 'System default microphone',
+  systemMicrophoneNow: 'System default microphone ({name})',
+  level: 'Sound level',
+  soundComes: 'Sound is coming in',
+  soundQuiet: 'It is quiet. Say something and see whether the bar moves',
+  microphoneOpening: 'Opening the microphone',
+  microphoneNotAllowed: 'GenOffice may not use the microphone. Allow it in the system settings.',
+  microphoneFailed: 'The microphone could not be opened. Check the connection and try again.',
+  microphoneNone: 'No microphone is connected. Connect one.',
+  openSettings: 'Open settings',
+  tryAgain: 'Try again',
+  language: 'Spoken language',
+  languageAuto: 'Detect automatically',
+  languageUnknown:
+    'Speech in {name}, the language of the app, cannot be written down. You can still record it, and other languages are written down.',
+  noEngineHere:
+    'This computer cannot write down speech. Recording, listening and memos work all the same.',
+  startRecording: 'Start recording',
+  starting: 'Starting',
+  tellOthers: 'Let everyone present know before you record.',
+  nothingRecorded: 'No sound came in, so there is no recording to keep.',
+  diskShort: 'There is not enough free space for a recording of 3 hours.',
+  lidStops: 'Closing the lid stops the recording.',
+  screenStaysOn: 'The screen stays on while the computer runs on battery.',
+  failNotAllowed: 'Recording did not start, because the microphone may not be used.',
+  failNoRecorder: 'A part of GenOffice needed for recording is missing. Install GenOffice again.',
+  failDisk: 'Recording did not start, because the disk cannot be written to. Check the free space.',
+  failNotPossible: 'A recording cannot be started right now.',
+  failStart: 'Recording could not be started. Try again.',
+
+  // recording
+  recording: 'Recording',
+  paused: 'Paused',
+  waitingMicrophone: 'Waiting for a microphone',
+  waitingAnswer: 'Stopped until you answer',
+  finishing: 'Finishing',
+  restarting: 'Picking the recording up again',
+  silent: 'Checking on the recording',
+  lost: 'Recording stopped',
+  lostDetail: 'What was recorded is safe. Try again, or finish the recording here.',
+  goesOnFrom: 'This is added to a note that already runs to {time}.',
+  addMark: 'Add mark',
+  pause: 'Pause',
+  resume: 'Go on recording',
+  finish: 'Finish recording',
+  finishFailed: 'The recording could not be finished. Press again.',
+  commandFailed: 'That is not possible right now. Press again in a moment.',
+  wave: 'Loudness of the recording',
+  memos: 'Memos',
+  mark: 'Mark',
+  writeMemo: 'Write a memo',
+  memoHint: 'Write and press Enter: the memo gets the time of this moment',
+  memoFailed: 'The memo could not be kept. Press again.',
+  editMemo: 'Edit the memo at {time}',
+  removeMemo: 'Delete the memo at {time}',
+  stays:
+    'Recording goes on while you work in other tabs. Even if the app crashes, the sound up to then is kept.',
+  microphoneNow: 'The microphone changed. It is {name} now.',
+  writingHere: 'Saving to this computer',
+  notWriting: 'No sound is being saved',
+  freeSpace: '{size} free',
+
+  // two questions after a break
+  keepRecording: 'Keep recording',
+  discardSince: 'Discard what came after and finish',
+  finishHere: 'Finish here',
+  sinceLength: '{length} came after the break. Without an answer, recording goes on.',
+  discardSinceTitle: 'Discard the last {length}?',
+  discardSinceDetail:
+    'The sound, marks and memos after the break are deleted. This cannot be undone. What came before the break is kept.',
+  discardAndFinish: 'Discard and finish',
+  hoursMinutes: '{hours} h {minutes} min',
+  minutes: '{minutes} min',
+  seconds: '{seconds} s',
+
+  // what becomes of a recording
+  settleTitle: 'Save the recording?',
+  settleNew:
+    'With [Later] it stays on this computer, in the list of unsaved recordings. Either way it is written down.',
+  settleAdded: '[Save] adds it to the end of the note. With [Later] the recording is kept as well.',
+  later: 'Later',
+  discard: 'Discard',
+  discardTitle: 'Discard this recording?',
+  discardNew: 'The sound is deleted. This cannot be undone.',
+  discardAdded:
+    'Only the recording you just added is deleted. The note stays as it was. This cannot be undone.',
+  discardFailed: 'The recording could not be discarded. It is still there.',
+  back: 'Back',
+
+  // the speech models
+  modelsTitle: 'Download the speech models?',
+  modelsText:
+    'It is {size}, only this once. From then on this computer writes down speech without the internet. Your recordings are not sent anywhere.',
+  modelTranscribe: 'Transcription',
+  modelDiarize: 'Telling speakers apart',
+  modelsLater:
+    'With [Later] the recording is kept as well. Where the internet is blocked, you can pick files you already have.',
+  pickFile: 'Pick a file…',
+  get: 'Download',
+  getModels: 'Download models',
+  gettingModels: 'Downloading the speech models',
+  needsModels: 'Download the speech models to have this written down.',
+  modelConnection:
+    'The download broke off. What came so far is kept. Check the internet connection.',
+  modelWrongFile: 'That is not a speech model, or the file is damaged.',
+  modelNoSpace: 'There is not enough space on the disk.',
+  modelStorage: 'The models could not be written to the disk.',
+
+  // writing down
+  voicesNow: 'Telling speakers apart',
+  voicesDone: 'Speakers',
+  wordsNow: 'Writing down',
+  wordsAgain: 'Writing down again',
+  hearingProgress: 'How much is written down',
+  waitingTurn: 'Waiting behind {count} others',
+  stop: 'Stop',
+  goOn: 'Go on',
+  stopped: 'Writing down was stopped. What was done so far is kept.',
+  failedSound: 'The sound could not be read, so it was not written down.',
+  failedEngine: 'Writing down broke off. What was done so far is kept.',
+  noSpeech: 'No speech was found.',
+  hearingHere: 'Writing down on this computer',
+  moreComing: 'This goes on while you are in other tabs.',
+
+  // a note
+  text: 'Text',
+  speaker: 'Speaker {n}',
+  speakers: '{count} speakers',
+  readOnlyNote: 'This note was made by a newer version. It can only be read.',
+  damaged: 'Part of the note file is damaged. What could be read was opened.',
+  leftOut:
+    'One added recording could not be read and was left out. It is still among the unsaved recordings on the home screen.',
+  soundMissing:
+    'The original file was changed or removed, so part of the earlier sound could not be saved.',
+  emptyNote: 'Nothing is written down yet.',
+  openElsewhere: 'This note is open in another tab',
+  goToTab: 'Go to that tab',
+  cannotOpen: 'The note cannot be opened',
+}

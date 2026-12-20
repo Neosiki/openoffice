@@ -7,7 +7,7 @@
  * no path of a person's file is written to a log here or anywhere below.
  */
 import { basename, dirname, extname, join, resolve } from 'node:path'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, statfs } from 'node:fs/promises'
 import {
   app,
   BrowserWindow,
@@ -30,7 +30,13 @@ import {
 } from '@genoffice/electron-utils'
 import { rendererUrl } from '@genoffice/electron-utils/renderer-scheme'
 import { getUiLang } from '@genoffice/i18n'
-import { appSpeech, SPEECH_MODELS, SpeechError, type Speech } from '@genoffice/speech'
+import {
+  appSpeech,
+  SPEECH_LANGUAGES,
+  SPEECH_MODELS,
+  SpeechError,
+  type Speech,
+} from '@genoffice/speech'
 import { createNote, noteTextForAi, VoiceNoteError } from '@genoffice/voice-note'
 import {
   mayUseMicrophone,
@@ -54,11 +60,12 @@ import {
   type VoiceScreen,
 } from '../shared/ipc'
 import { noteLabels } from '../shared/labels'
+import type { Message } from '../shared/notices'
 import { draftOf } from './compose'
 import { tm, type MainText } from './i18n-main'
 import { DocError } from './doc-error'
 import { NoteDoc, samePath, type DocHost, type NoteKey } from './note-doc'
-import { diskFullMessage, lostMessage, messageOf, type Message } from './notices'
+import { diskFullMessage, lostMessage, messageOf } from './notices'
 import {
   askAboutChanges,
   askAboutHeldFile,
@@ -1327,6 +1334,12 @@ export function registerVoiceIpc(): void {
   )
   on(VOICE_CHANNELS.meterStop, stopMeter)
   on(VOICE_CHANNELS.microphoneSettings, openMicrophoneSettings)
+  handle(VOICE_CHANNELS.freeSpace, () =>
+    statfs(app.getPath('userData')).then(
+      ({ bavail, bsize }) => bavail * bsize,
+      () => null,
+    ),
+  )
 
   handle(VOICE_CHANNELS.record, record)
   handle(VOICE_CHANNELS.recordMore, recordMore)
@@ -1404,6 +1417,7 @@ export function registerVoiceIpc(): void {
     const missing = await speech.models.missing(SPEECH_MODELS)
     return {
       available: speech.available(),
+      languages: SPEECH_LANGUAGES,
       missing: missing.map(({ file, bytes }) => ({ file, bytes })),
     }
   })
