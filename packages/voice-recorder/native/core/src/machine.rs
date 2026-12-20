@@ -19,8 +19,12 @@ pub struct Limits {
     pub long_break_ms: i64,
     /// How long the recording goes on without the app.
     pub app_absent_ms: i64,
-    /// Nothing but zeros for longer than this is worth a notice.
+    /// Nothing but zeros for longer than this is worth a notice, as long as the
+    /// microphone has not given any real sound in this recording.
     pub zero_sound_ms: u64,
+    /// The same once it has. Many microphones give exact zeros while the room
+    /// is quiet.
+    pub zero_after_sound_ms: u64,
     /// No speech, or a pause, for this long is worth a notice.
     pub forgotten_ms: u64,
     /// How long the chosen microphone must be back before it is used again.
@@ -61,6 +65,7 @@ impl Default for Limits {
             long_break_ms: 10 * 60_000,
             app_absent_ms: 10 * 60_000,
             zero_sound_ms: 10_000,
+            zero_after_sound_ms: 60_000,
             forgotten_ms: 30 * 60_000,
             chosen_back_ms: 10_000,
             chosen_retry_ms: 60_000,
@@ -431,7 +436,12 @@ pub struct Machine {
 
     app_left: Option<i64>,
     paused_at: Option<i64>,
-    /// Samples since the last one that was not zero, and since the last speech.
+    /// The microphones that gave real sound, and whether the one in use has.
+    /// It may have no name yet.
+    gave_sound: Vec<String>,
+    proven: bool,
+    /// Samples of the one in use since its last one that was not zero, and
+    /// samples since the last speech.
     zeros: u64,
     speechless: u64,
     told_no_sound: bool,
@@ -527,6 +537,8 @@ impl Machine {
             pace: None,
             app_left: None,
             paused_at: None,
+            gave_sound: Vec::new(),
+            proven: false,
             zeros: 0,
             speechless: 0,
             told_no_sound: false,
@@ -833,13 +845,24 @@ impl Machine {
         self.samples = samples;
         if all_zero {
             self.zeros += more;
-            if self.zeros > self.limits.zero_sound_ms * PER_MS && !self.told_no_sound {
+            let patience_ms = if self.proven {
+                self.limits.zero_after_sound_ms
+            } else {
+                self.limits.zero_sound_ms
+            };
+            if self.zeros > patience_ms * PER_MS && !self.told_no_sound {
                 self.told_no_sound = true;
                 self.notify(Notice::NoSound);
             }
         } else {
             self.zeros = 0;
             self.told_no_sound = false;
+            self.proven = true;
+            if let Some(heard) = &self.heard_from
+                && !self.gave_sound.contains(&heard.id)
+            {
+                self.gave_sound.push(heard.id.clone());
+            }
         }
         if speech {
             self.speechless = 0;
@@ -913,6 +936,10 @@ impl Machine {
             self.notify(Notice::Switched {
                 device: device.clone(),
             });
+            // The silence of the one before says nothing about this one.
+            self.zeros = 0;
+            self.told_no_sound = false;
+            self.proven = self.gave_sound.contains(&device.id);
         }
         self.heard_from = Some(device);
     }

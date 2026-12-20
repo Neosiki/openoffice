@@ -1263,24 +1263,111 @@ fn a_loop_that_was_held_up_is_not_a_sleep() {
 
 // ---- notices ---------------------------------------------------------------
 
-#[test]
-fn only_zeros_for_more_than_ten_seconds_is_told_once() {
-    let mut s = Sim::computer();
+/// A computer whose microphone has given nothing yet.
+fn nothing_yet(chosen: Option<&str>) -> Sim {
+    let mut s = Sim::new(Platform::Computer, chosen);
+    s.event(devices(&["a", "b"]));
+    s.event(Event::Opened {
+        number: s.number,
+        device: device("a"),
+    });
+    s.clear();
     s.zero = true;
+    s
+}
+
+#[test]
+fn a_microphone_that_never_gave_sound_is_told_after_ten_seconds() {
+    let mut s = nothing_yet(None);
     s.record(10_000);
     assert!(s.notices.is_empty());
     s.record(100);
     assert_eq!(s.notices, [Notice::NoSound]);
     assert!(s.m.no_sound());
-    s.record(60_000);
+    s.record(120_000);
     assert_eq!(s.notices.len(), 1);
     assert_eq!(s.m.state(), State::Recording);
     s.zero = false;
     s.record(100);
     assert!(!s.m.no_sound());
+}
+
+#[test]
+fn one_that_gave_sound_may_be_silent_for_a_minute() {
+    // Some give nothing but zeros while the room is quiet.
+    let mut s = nothing_yet(None);
+    s.record(9_000);
+    s.zero = false;
+    s.record(100);
+    for _ in 0..3 {
+        s.clear();
+        s.zero = true;
+        s.record(60_000);
+        assert!(s.notices.is_empty() && !s.m.no_sound());
+        s.record(100);
+        assert_eq!(s.notices, [Notice::NoSound]);
+        s.record(120_000);
+        assert_eq!(s.notices.len(), 1);
+        s.zero = false;
+        s.record(100);
+        assert!(!s.m.no_sound());
+    }
+}
+
+#[test]
+fn another_microphone_is_counted_from_its_own_beginning() {
+    let mut s = nothing_yet(Some("a"));
+    s.zero = false;
+    s.record(1_000);
     s.zero = true;
+    s.record(55_000);
+    assert!(s.notices.is_empty());
+    // "a" is gone. What it did says nothing about "b", good or bad.
+    s.event(devices(&["b"]));
+    s.lost();
+    while s.opens.last() != Some(&Some("b".into())) {
+        s.event(Event::OpenFailed {
+            number: s.number,
+            why: OpenError::Failed,
+        });
+    }
+    let quiet = |s: &Sim| !s.notices.contains(&Notice::NoSound);
+    s.record(10_000);
+    assert!(quiet(&s));
+    s.record(100);
+    assert!(!quiet(&s) && s.m.no_sound());
+    // Back to "a", which did give sound in this recording.
+    s.clear();
+    s.event(devices(&["a", "b"]));
     s.record(10_100);
-    assert_eq!(s.notices.len(), 2);
+    assert_eq!(s.beside, [true]);
+    s.zero = false;
+    s.trial(300);
+    assert!(s.stream.is_none() && !s.m.no_sound());
+    s.clear();
+    s.zero = true;
+    s.record(60_000);
+    assert!(quiet(&s));
+    s.record(100);
+    assert!(!quiet(&s));
+}
+
+#[test]
+fn a_notice_about_one_microphone_is_not_held_against_the_next() {
+    let mut s = nothing_yet(None);
+    s.record(10_100);
+    assert!(s.m.no_sound());
+    // The system moves the stream to another one.
+    s.event(Event::Opened {
+        number: s.number,
+        device: device("b"),
+    });
+    assert!(!s.m.no_sound());
+    s.clear();
+    s.record(10_000);
+    assert!(s.notices.is_empty());
+    s.record(100);
+    assert_eq!(s.notices, [Notice::NoSound]);
 }
 
 #[test]
