@@ -3,6 +3,14 @@ import { describe, expect, it } from 'vitest'
 import { uniqueGeneratedPdfPath } from '../src/main/generated-output'
 
 describe('uniqueGeneratedPdfPath', () => {
+  it('keeps the extension of a result that is not a PDF, numbered copies included', () => {
+    const taken = new Set([join('out', 'a-가명.txt')])
+    const pick = (name: string, extension: string) =>
+      uniqueGeneratedPdfPath('out', name, (path) => taken.has(path), extension)
+    expect(pick('a-가명.txt', '.txt')).toBe(join('out', 'a-가명-2.txt'))
+    expect(pick('a-images.zip', '.zip')).toBe(join('out', 'a-images.zip'))
+  })
+
   it('keeps generated PDFs inside the configured directory', () => {
     expect(uniqueGeneratedPdfPath('/save', '../report-merged.pdf', () => false)).toBe(
       join('/save', 'report-merged.pdf'),

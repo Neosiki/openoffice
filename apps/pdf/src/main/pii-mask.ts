@@ -523,9 +523,11 @@ function planLeftovers(
   picked: readonly PiiCandidate[],
   kept: readonly PiiCandidate[],
 ): LeftoverPlan {
-  const givenNames = new Set(picked.filter((c) => c.givenName).map(identityOf))
+  // A wrapped name is checked as the page wrote it and as the roster has it.
+  const spellings = (c: PiiCandidate): string[] => [c.value, identityOf(c)]
+  const givenNames = new Set(picked.filter((c) => c.givenName).flatMap(spellings))
   const rosterNames = new Set(
-    picked.filter((c) => c.kind === 'custom' && !c.direct).map(identityOf),
+    picked.filter((c) => c.kind === 'custom' && !c.direct).flatMap(spellings),
   )
   const acrossWords = (text: string, place: { start: number; end: number }): boolean =>
     /\s/.test(text.slice(place.start, place.end)) && /[가-힣]/.test(text[place.start - 1] ?? '')

@@ -1952,8 +1952,8 @@ export async function applySaveRequest(
     protect(pdfDoc)
   }
   let saved = await pdfDoc.save({ useObjectStreams: false, updateFieldAppearances: false })
-  // Redaction is the final serializer. EmbedPDF's full SaveAsCopy writes only the
-  // reachable cleaned object graph; no subsequent pdf-lib pass can revive old streams.
+  // Redaction is the final serializer. `redactPdf` returns only the reachable
+  // cleaned object graph; no subsequent pdf-lib pass can revive old streams.
   if (request.redactions?.length) {
     saved = await redactPdf(saved, request.redactions)
     if (protection !== null) {

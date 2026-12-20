@@ -115,7 +115,9 @@ export function hasInkBoxes(chars: PageChars): boolean {
  * A new rectangle starts where the line changes (same line = the vertical centres of
  * two boxes sit within half the character height), same-line boxes join by union, and
  * every box is widened by 10% of its height (at least 0.5pt) so no glyph edge
- * survives. Boxless characters keep their index but add nothing. Rectangles that
+ * survives. That margin stops short of a neighbour outside the span on the same line: the
+ * redactor drops every character it touches, so `하늘` in `하늘이는` would take 이 along.
+ * Boxless characters keep their index but add nothing. Rectangles that
  * overlap or touch afterwards are merged. Out-of-range indices clamp; an empty span
  * yields no rectangles.
  */
@@ -123,12 +125,19 @@ export function rectsForSpan(chars: PageChars, start: number, end: number): Rect
   const total = chars.boxes.length
   const from = clamp(fromIndex(start, 0), total)
   const to = Math.max(from, clamp(toIndex(end, from), total))
+  const before = nearestBox(chars, from - 1, -1)
+  const after = nearestBox(chars, to, 1)
   const runs: Rect4[] = []
   let run: { rect: Rect4; last: Rect4 } | null = null
   for (let i = from; i < to; i++) {
     const box = chars.boxes[i]
     if (!box) continue
     const padded = widen(box)
+    for (const other of [before, after]) {
+      if (!other || !sameLine(other, box)) continue
+      if (other[0] >= box[2] - SLACK) padded[2] = Math.max(box[2], Math.min(padded[2], other[0]))
+      if (other[2] <= box[0] + SLACK) padded[0] = Math.min(box[0], Math.max(padded[0], other[2]))
+    }
     if (run && sameLine(run.last, box)) {
       run.rect = union(run.rect, padded)
     } else {
@@ -157,6 +166,18 @@ function sameLine(a: Rect4, b: Rect4): boolean {
   const shared = Math.min(height(a), height(b))
   if (!(shared > 0)) return false
   return Math.abs((a[1] + a[3]) / 2 - (b[1] + b[3]) / 2) <= shared / 2
+}
+
+/** Advance boxes of two neighbours meet, give or take rounding. */
+const SLACK = 0.05
+
+/** The closest inked character from `index` on, a few places away at most. */
+function nearestBox(chars: PageChars, index: number, step: 1 | -1): Rect4 | null {
+  for (let i = index, left = 4; left > 0 && i >= 0 && i < chars.boxes.length; i += step, left--) {
+    const box = chars.boxes[i]
+    if (box) return box
+  }
+  return null
 }
 
 /** Grow a box by 10% of its height, never less than half a point on each side */

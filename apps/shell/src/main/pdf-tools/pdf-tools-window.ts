@@ -18,7 +18,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, extname, join, resolve } from 'node:path'
 import { BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron'
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import { productName, type Lang } from '@genoffice/i18n'
@@ -1035,7 +1035,13 @@ async function pickOutputFolder(owner: BrowserWindow, defaultFrom: string): Prom
 }
 
 function uniqueOutputFile(dir: string, suggestedName: string, taken: Set<string>): string {
-  const target = uniqueGeneratedPdfPath(dir, suggestedName, (p) => existsSync(p) || taken.has(p))
+  const target = uniqueGeneratedPdfPath(
+    dir,
+    suggestedName,
+    (p) => existsSync(p) || taken.has(p),
+    // `…-가명.txt` and `…-images.zip` are not PDFs
+    extname(suggestedName) || '.pdf',
+  )
   taken.add(target)
   return target
 }

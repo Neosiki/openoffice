@@ -358,6 +358,8 @@ describe('roster names broken up or without the surname', () => {
     // Only the place the person left out still shows the syllables.
     const after = await pageText(result.pdf!)
     expect(after.match(/하늘/g)).toHaveLength(1)
+    // the particle next to an erased name is not the name's: it stays
+    expect(after).toContain('이는 성실하다')
     expect(after).toContain('맑다')
   })
 
@@ -371,9 +373,9 @@ describe('roster names broken up or without the surname', () => {
   })
 
   it('does not fail the file over two words that only read as the name without their space', async () => {
-    const bytes = await koreanPage(['이지원', '많이 지원하여 주었다'])
+    const bytes = await koreanPage(['이지원', '이지', '원 발표', '많이 지원하여 주었다'])
     const { candidates } = await find(bytes, { kinds: AMPLE_KINDS, customTerms: ['이지원'] })
-    expect(valuesOf(candidates)).toEqual(['이지원'])
+    expect(candidates.map((c) => c.term ?? c.value)).toEqual(['이지원', '이지원'])
     const result = await maskPii(bytes, 'file-a', candidates, {}, new PseudonymVault())
     if (!result.ok) throw new Error(result.reason)
     const after = await pageText(result.pdf!)

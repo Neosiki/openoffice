@@ -153,6 +153,12 @@ function matcherOf(value: string): ValueMatcher {
   return { value, needle, compact: compactOf(needle) }
 }
 
+/**
+ * Whether a value may be compared with its separators removed. Not for a few digits:
+ * `3-2-15` squashed is `3215`, which any file holds by chance in an offset or a length.
+ */
+const squashes = (compact: string): boolean => compact.length >= 3 && !/^\d{1,6}$/.test(compact)
+
 function matchersOf(values: readonly string[]): ValueMatcher[] {
   const seen = new Set<string>()
   const matchers: ValueMatcher[] = []
@@ -179,7 +185,7 @@ function scanText(text: string, matchers: readonly ValueMatcher[], found: Set<st
     // characters (a phone number, a resident number), or the caller may have
     // supplied those separators and the document may not have them. Compare
     // both sides with the separators removed.
-    if (matcher.compact.length < 3) continue
+    if (!squashes(matcher.compact)) continue
     squashed ??= compactOf(text)
     if (squashed.includes(matcher.compact)) found.add(matcher.value)
   }
@@ -187,14 +193,14 @@ function scanText(text: string, matchers: readonly ValueMatcher[], found: Set<st
 
 /**
  * Every place `value` stands in `text`, by the same rules `scanText` uses to say it is
- * there at all: the exact text, or (three characters and up) with whitespace and hyphens
+ * there at all: the exact text, or (see `squashes`) with whitespace and hyphens
  * ignored. Offsets are into `text`.
  */
 export function matchOffsets(text: string, value: string): { start: number; end: number }[] {
   const { needle, compact } = matcherOf(value)
   const places: { start: number; end: number }[] = []
   if (!needle) return places
-  if (compact.length < 3) {
+  if (!squashes(compact)) {
     for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length))
       places.push({ start: at, end: at + needle.length })
     return places

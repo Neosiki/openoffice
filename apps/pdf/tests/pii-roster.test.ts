@@ -104,6 +104,13 @@ describe('findRosterSpans — without the surname', () => {
     expect(ticked('지원하였다', '박지원')).toEqual([])
   })
 
+  it('reads a particle the line broke in two', () => {
+    expect(ticked('하늘이에\r\n게 모둠에서', '김하늘')).toEqual([['하늘', true]])
+    expect(ticked('하늘이\n는 모둠에서', '김하늘')).toEqual([['하늘', true]])
+    expect(ticked('도현에\n게서', '김도현')).toEqual([['도현', true]])
+    expect(ticked('하늘색\n종이', '김하늘')).toEqual([])
+  })
+
   it('prefers the whole name and never overlaps', () => {
     const spans = spansOf('김도현과 도현', '김도현')
     expect(spans.map((span) => [span.term, span.givenName])).toEqual([

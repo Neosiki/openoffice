@@ -77,16 +77,29 @@ const hasCoda = (word: string): boolean => {
 
 type Tail = 'person' | 'plain' | 'unknown'
 
-/** The Hangul run right after a name: does it read like a name, a noun, or another word? */
-function tailOf(text: string, end: number, name: string): Tail {
-  let stop = end
-  while (stop < text.length && HANGUL.test(text[stop]!)) stop++
-  const run = text.slice(end, stop)
-  if (run === '') return SPACED_HONORIFIC.test(text.slice(stop, stop + 12)) ? 'person' : 'plain'
+/** Does this Hangul run after a name read like a name's, a noun's, or another word? */
+function readTail(run: string, name: string): Tail {
+  if (run === '') return 'plain'
   if (PERSON_TAIL.test(run)) return 'person'
   if (hasCoda(name) && (run === '아' || PET_NAME_TAIL.test(run))) return 'person'
   if (!hasCoda(name) && run === '야') return 'plain'
   return NAME_TAIL.test(run) ? 'plain' : 'unknown'
+}
+
+/**
+ * What follows a name. Korean text wraps inside words, so a particle can be cut as well
+ * (`하늘이에⏎게`): the run is read as it stands and joined with the next line, and the
+ * reading that fits a name better wins.
+ */
+function tailOf(text: string, end: number, name: string): Tail {
+  const rest = /^([가-힣]*)(?:[^\S\r\n]*(?:\r\n|\r|\n)[^\S\r\n]*([가-힣]*))?/.exec(
+    text.slice(end, end + 40),
+  )!
+  const run = rest[1]!
+  if (run === '' && SPACED_HONORIFIC.test(text.slice(end, end + 12))) return 'person'
+  const readings = [readTail(run, name)]
+  if (rest[2]) readings.push(readTail(run + rest[2], name))
+  return readings.includes('person') ? 'person' : readings.includes('plain') ? 'plain' : 'unknown'
 }
 
 const followsHangul = (text: string, start: number): boolean =>

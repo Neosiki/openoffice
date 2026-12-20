@@ -547,6 +547,14 @@ describe('verifyNoResiduals', () => {
     expect(result.found).toEqual([PHONE])
   })
 
+  it('does not read a short number into the digits of the file itself', async () => {
+    const doc = await PDFDocument.create()
+    doc.addPage([3215, 321])
+    const bytes = await doc.save({ useObjectStreams: false })
+    expect(Buffer.from(bytes).toString('latin1')).toContain('3215')
+    expect(await verifyNoResiduals(bytes, ['3-2-15'])).toEqual({ clean: true, found: [] })
+  })
+
   it('returns each found value once, in the order asked', async () => {
     const doc = await PDFDocument.create()
     doc.addPage([200, 200])
