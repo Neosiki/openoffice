@@ -604,6 +604,27 @@ describe('closing the window or ending the app', () => {
   })
 })
 
+describe('a computer that does not agree to stay awake', () => {
+  it('is told about once, and only when it lasts during a recording', async () => {
+    const { recorder } = await recording()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(100_000)
+    const told = () => electron.notifications.filter(({ title }) => title.includes('잠들지'))
+    const asleep = { awake: false, battery: false, screenKeptOn: false }
+    recorder.at(6_000, { power: asleep })
+    clock.mockReturnValue(104_000)
+    recorder.at(10_000, { state: 'paused' })
+    recorder.at(10_000, { state: 'recording' })
+    clock.mockReturnValue(108_000)
+    recorder.at(14_000)
+    expect(told()).toHaveLength(0)
+    clock.mockReturnValue(109_000)
+    recorder.at(15_000)
+    recorder.at(16_000)
+    expect(told()).toHaveLength(1)
+    clock.mockRestore()
+  })
+})
+
 describe('the end of the computer', () => {
   it('that may still be called off lets the recorder bring the app back', async () => {
     const { recorder } = await recording()

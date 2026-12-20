@@ -22,6 +22,8 @@ export const notices = {
   noticeDiskLowBody: '빈 공간이 다 되면 거기까지 저장하고 녹음을 마칩니다.',
   noticeCannotWrite: '녹음을 디스크에 쓰지 못하고 있습니다',
   noticeCannotWriteBody: '소리를 메모리에 두고 다시 쓰는 중입니다.',
+  noticeMaySleep: 'PC가 잠들지 않게 하지 못했습니다',
+  noticeMaySleepBody: 'PC가 잠들면 녹음이 멈춥니다. 녹음하는 동안 가끔 PC를 만져 주세요.',
   noticeLost: '녹음이 멈췄고 다시 시작하지 못했습니다',
   noticeLostBody: '지금까지의 소리는 남아 있습니다. 녹음 화면을 여세요.',
   noticeEndedDisk: '디스크가 가득 차서 녹음을 마쳤습니다',

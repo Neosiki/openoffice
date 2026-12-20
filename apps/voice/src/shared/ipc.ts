@@ -101,6 +101,8 @@ export interface LiveRecording {
    * recorded until `retry`; `finish` keeps what there is.
    */
   trouble: 'restarting' | 'silent' | 'lost' | null
+  /** The system does not agree to stay awake, so the recording may stop. */
+  maySleep: boolean
   /** The length of the note this is added to. The times of `status` and `items` come after it. */
   appendFromMs: number
   items: readonly NoteItem[]

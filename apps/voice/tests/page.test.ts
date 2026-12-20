@@ -42,7 +42,9 @@ afterEach(async () => {
 async function show(screen: VoiceScreen): Promise<void> {
   page.screen = screen
   const app = createElement(App)
-  await act(async () => root.render(createElement(LocaleProvider, { initial: 'ko', children: app })))
+  await act(async () =>
+    root.render(createElement(LocaleProvider, { initial: 'ko', children: app })),
+  )
 }
 const say = (work: () => void): Promise<void> => act(async () => work())
 const buttons = () => [...host.querySelectorAll('button')]

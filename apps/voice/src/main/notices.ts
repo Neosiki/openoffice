@@ -7,6 +7,11 @@ export const messageOf = (notice: Notice): Message => noticeMessage(notice, tm)
 
 export const lostMessage = (): Message => ({ title: tm('noticeLost'), body: tm('noticeLostBody') })
 
+export const maySleepMessage = (): Message => ({
+  title: tm('noticeMaySleep'),
+  body: tm('noticeMaySleepBody'),
+})
+
 export const diskFullMessage = (): Message => ({
   title: tm('noticeEndedDisk'),
   body: tm('noticeEndedBody'),

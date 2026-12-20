@@ -105,7 +105,7 @@ export const statusOf = (change: Partial<RecordingStatus> = {}): RecordingStatus
   openGap: null,
   confirmFromMs: null,
   notices: [],
-  power: { battery: false, screenKeptOn: false },
+  power: { awake: true, battery: false, screenKeptOn: false },
   ...change,
 })
 
@@ -115,6 +115,7 @@ export const recordingOf = (change: Partial<RecordingScreen> = {}): RecordingScr
   createdAt: '2026-12-20T05:30:00.000Z',
   status: statusOf(),
   trouble: null,
+  maySleep: false,
   appendFromMs: 0,
   items: [],
   ...change,

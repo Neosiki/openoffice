@@ -21,6 +21,9 @@ export const notices = {
   noticeDiskLowBody: 'When the space runs out, the recording is saved and ends.',
   noticeCannotWrite: 'The recording cannot be written to the disk',
   noticeCannotWriteBody: 'It is kept in memory and tried again.',
+  noticeMaySleep: 'The computer could not be kept awake',
+  noticeMaySleepBody:
+    'If it goes to sleep, the recording stops. Touch the computer now and then while it records.',
   noticeLost: 'The recording stopped and could not be started again',
   noticeLostBody: 'What was recorded until now is kept. Open the recording.',
   noticeEndedDisk: 'The recording ended because the disk is full',

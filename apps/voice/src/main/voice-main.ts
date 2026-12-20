@@ -39,6 +39,7 @@ import {
 } from '@genoffice/speech'
 import { createNote, noteTextForAi, VoiceNoteError } from '@genoffice/voice-note'
 import {
+  findRecorderProgram,
   mayUseMicrophone,
   MicrophoneMeter,
   readyRecorderProgram,
@@ -49,6 +50,7 @@ import {
 import {
   VOICE_CHANNELS,
   type EditedNote,
+  type LiveRecording,
   type MeterEvent,
   type ModelsResult,
   type RecordingCommand,
@@ -65,7 +67,7 @@ import { draftOf } from './compose'
 import { tm, type MainText } from './i18n-main'
 import { DocError } from './doc-error'
 import { NoteDoc, samePath, type DocHost, type NoteKey } from './note-doc'
-import { diskFullMessage, lostMessage, messageOf } from './notices'
+import { diskFullMessage, lostMessage, maySleepMessage, messageOf } from './notices'
 import {
   askAboutChanges,
   askAboutHeldFile,
@@ -77,8 +79,7 @@ import {
   askToSettle,
   tell,
 } from './questions'
-import { recorderProgram, withProgram } from './recorder-program'
-import { RecordingDesk, type Ended } from './recording-desk'
+import { RecordingDesk, withProgram, type Ended } from './recording-desk'
 import { canHideWindow, RecordingTray, trayEntryOf, type TrayEntry } from './recording-tray'
 import { SoundServer } from './sound-server'
 import { UnsavedRecordings, type Deleted, type UnsavedRecording } from './unsaved'
@@ -147,11 +148,9 @@ let parts: Parts | null = null
 function voice(): Parts {
   if (parts) return parts
   const home = join(app.getPath('userData'), 'voice')
-  const program = recorderProgram({
-    packaged: app.isPackaged,
-    resourcesPath: process.resourcesPath,
-    env: process.env,
-  })
+  const program = findRecorderProgram(
+    app.isPackaged ? { resourcesPath: process.resourcesPath } : {},
+  )
   const recorder = async (): Promise<RecorderHost> => {
     await mkdir(home, { recursive: true })
     return {
@@ -390,14 +389,14 @@ async function load(view: View): Promise<VoiceScreen> {
     view.wanted = null
   }
   if (view.session && desk.live?.session === view.session) {
-    const { session, createdAt, status, trouble, appendFromMs, items } = desk.live
+    const { session, createdAt, items } = desk.live
     const base = (await folders.readNote(session).catch(() => null))?.base
     if (!view.doc?.path) {
       const name = base && 'path' in base ? nameOfFile(base.path) : recordingName(createdAt)
       shellSide.titleChanged(view.contents, name)
     }
     tellListeners()
-    return { screen: 'recording', session, createdAt, status, trouble, appendFromMs, items }
+    return { screen: 'recording', items, ...liveOf(desk) }
   }
   if (view.wanted) {
     try {
@@ -537,6 +536,7 @@ function listenToDesk({ desk, speech }: Parts): void {
   })
   desk.on('found', () => void recordingFound())
   desk.on('notice', (notice) => notify(messageOf(notice)))
+  desk.on('may-sleep', () => notify(maySleepMessage()))
   desk.on('ended', (ended) => void recordingEnded(ended))
 }
 
@@ -556,11 +556,13 @@ async function recordingFound(): Promise<void> {
   showRecording()
 }
 
-function sendStatus(view: View, desk: RecordingDesk): void {
-  const { items: _items, ...live } = desk.live!
-  const { session, createdAt, status, trouble, appendFromMs } = live
-  send(view, VOICE_CHANNELS.status, { session, createdAt, status, trouble, appendFromMs })
+function liveOf(desk: RecordingDesk): Omit<LiveRecording, 'items'> {
+  const { session, createdAt, status, trouble, maySleep, appendFromMs } = desk.live!
+  return { session, createdAt, status, trouble, maySleep, appendFromMs }
 }
+
+const sendStatus = (view: View, desk: RecordingDesk): void =>
+  send(view, VOICE_CHANNELS.status, liveOf(desk))
 
 function showRecording(): void {
   const session = voice().desk.live?.session

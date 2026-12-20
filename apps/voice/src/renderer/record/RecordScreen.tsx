@@ -61,7 +61,7 @@ function useNewMicrophone({ microphone }: LiveRecording['status']): string | nul
 export function RecordScreen({ screen }: { screen: RecordingScreen }): ReactElement {
   const { t } = useI18n()
   const live = useLive(screen)
-  const { status, trouble, appendFromMs, items } = live
+  const { status, trouble, maySleep, appendFromMs, items } = live
   const newMicrophone = useNewMicrophone(status)
   const typed = useRef('')
   const [failure, setFailure] = useState<StringKey | null>(null)
@@ -156,6 +156,11 @@ export function RecordScreen({ screen }: { screen: RecordingScreen }): ReactElem
         {newMicrophone && (
           <p className="vn-say" role="status">
             {t('microphoneNow', { name: newMicrophone })}
+          </p>
+        )}
+        {maySleep && (
+          <p className="vn-say" role="status">
+            <b>{t('noticeMaySleep')}</b> {t('noticeMaySleepBody')}
           </p>
         )}
         {notices.map((notice) => {
