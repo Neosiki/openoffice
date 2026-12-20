@@ -297,8 +297,11 @@ test.describe('html editor: slide editing', () => {
       const place = await fresh.evaluate((el) => {
         const r = el.getBoundingClientRect()
         const s = el.closest('.slide')!.getBoundingClientRect()
-        // the centre is clear of the resize handles, which sit on the corners and edges
-        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+        // the inspector's own chrome (handles, grip, label) may sit over the heading on a
+        // small stage, so look past it: no slide content may cover the centre
+        const hit = document
+          .elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+          .find((n) => !n.hasAttribute('data-gx-inspector'))
         return {
           left: r.left,
           top: r.top,
@@ -307,6 +310,7 @@ test.describe('html editor: slide editing', () => {
           slide: { left: s.left, top: s.top, right: s.right, bottom: s.bottom },
           innerHeight: window.innerHeight,
           hit: !!hit && hit.closest('h2') === el,
+          hitWhat: hit ? `${hit.tagName}.${hit.className}` : 'nothing',
         }
       })
       expect(place.left).toBeGreaterThanOrEqual(place.slide.left - 1)
@@ -315,7 +319,7 @@ test.describe('html editor: slide editing', () => {
       expect(place.bottom).toBeLessThanOrEqual(place.slide.bottom + 1)
       expect(place.top).toBeGreaterThanOrEqual(0)
       expect(place.bottom).toBeLessThanOrEqual(place.innerHeight + 1)
-      expect(place.hit).toBe(true)
+      expect(place.hit, `centre hits ${place.hitWhat}`).toBe(true)
 
       await frame.locator('body').press('Escape')
       await expect(fresh).not.toHaveAttribute('contenteditable', 'true')
