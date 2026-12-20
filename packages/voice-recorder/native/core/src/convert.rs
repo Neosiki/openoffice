@@ -104,7 +104,7 @@ pub struct Converted {
 /// that came before.
 pub fn convert(sound: &mut dyn Sound, mut sink: Sink<'_>) -> Result<Converted> {
     let mut x = Vec::new();
-    let mut damaged = sound.is_damaged();
+    let mut damaged = false;
     // A length that is known was looked at when the sound was opened.
     let most = sound.length().unwrap_or(0);
     let most = most.max(MAX_SECONDS * u64::from(sound.rate()));
@@ -121,6 +121,7 @@ pub fn convert(sound: &mut dyn Sound, mut sink: Sink<'_>) -> Result<Converted> {
             Err(e) => return Err(e),
         }
     }
+    damaged |= sound.is_damaged();
     let samples = sink.finish()?;
     if samples == 0 {
         return Err(Error::Damaged);

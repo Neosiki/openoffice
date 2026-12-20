@@ -10,6 +10,12 @@ use ieum_voice_core::opus_file::OpusFile;
 use ieum_voice_core::recorder::{Options, Pcm, Recorder};
 use ieum_voice_core::session::{FinishReason, Reason, Session};
 
+/// On a phone the tests run somewhere else, and are told where these are.
+pub fn fixtures() -> PathBuf {
+    let here = || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    std::env::var_os("IEUM_FIXTURES").map_or_else(here, PathBuf::from)
+}
+
 pub const WALL: i64 = 1_800_000_000_000;
 
 pub fn now(t: i64) -> Now {

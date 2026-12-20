@@ -9,7 +9,11 @@
 //! `stereo.ogg` `-ac 2 -c:a libvorbis -q:a 0`, `other.opus` `-c:a libopus -b:a
 //! 24k`, `stereo.webm` the same with `-ac 2`, `live.webm` the same with `-b:a
 //! 16k -live 1`, `lossless.m4a` `-ar 16000 -c:a alac`, `aac.m4a` `-ar 44100 -ac
-//! 2`, `bare.aac` `-ar 44100`, `amr.3gp` `-ar 8000 -c:a libopencore_amrnb`.
+//! 2`, `fragments.m4a` that with `-c copy -movflags +delay_moov -frag_duration 500000`,
+//! `bare.aac` `-ar 44100`, `amr.3gp` `-ar 8000 -c:a libopencore_amrnb`.
+//! `long.ogg` `-ar 8000 -c:a libvorbis -q:a 0` (from `lossless.m4a` seven times).
+//! `high.aac` and `high.m4a` are HE-AAC at 48 kHz from the encoder of an Android
+//! phone; only the second one says so.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -17,7 +21,6 @@ mod common;
 
 use std::fs;
 use std::io::Cursor;
-use std::path::PathBuf;
 
 use common::voice;
 use ieum_voice_core::Error;
@@ -41,9 +44,31 @@ const FILES: [(&str, Format, u32, u32, i32); 9] = [
     ("lossless.m4a", Format::Mp4Alac, 16_000, 1, 0),
 ];
 
+/// What phones decode as well: the rate that comes out, and what is late because
+/// the file does not say its delay.
+const AAC: [(&str, Format, u32, u32, i32); 5] = [
+    ("aac.m4a", Format::Mp4Aac, 44_100, 2, 0),
+    ("fragments.m4a", Format::Mp4Aac, 44_100, 2, 0),
+    ("bare.aac", Format::Aac, 44_100, 1, 371),
+    ("high.m4a", Format::Mp4Aac, 48_000, 2, HIGH_LATE),
+    ("high.aac", Format::Aac, 48_000, 1, HIGH_LATE),
+];
+/// What the decoders of computers give. A phone's may take off the 20 ms in which
+/// the upper half of this kind is found.
+const HIGH_LATE: i32 = 1_686;
+const HIGH_EARLY: i32 = 325;
+
+fn on_a_phone() -> bool {
+    !Format::Aac.needs_platform()
+}
+
+fn files() -> Vec<(&'static str, Format, u32, u32, i32)> {
+    let more = AAC.iter().filter(|_| on_a_phone());
+    FILES.iter().chain(more).copied().collect()
+}
+
 fn bytes(name: &str) -> Vec<u8> {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-    fs::read(dir.join(name)).unwrap()
+    fs::read(common::fixtures().join(name)).unwrap()
 }
 
 fn source(b: &[u8]) -> Box<dyn Source> {
@@ -65,24 +90,29 @@ fn speech(b: &[u8]) -> Result<(Vec<i16>, Converted), Error> {
 
 /// How many samples of 16 kHz `x` comes later than the input.
 fn lag(x: &[i16]) -> i32 {
-    let part = 16_000..32_000;
+    const FROM: i32 = -500;
+    const TO: i32 = 2_500;
+    let part = 16_000..32_000i32;
+    let input: Vec<f64> = (part.start - TO..part.end - FROM)
+        .map(|i| f64::from(voice(i as u64 * 3)))
+        .collect();
     let fit = |lag: i32| -> f64 {
         let (mut both, mut own) = (0f64, 1e-9f64);
         for i in part.clone() {
-            let y = f64::from(voice((i as i32 - lag) as u64 * 3));
-            both += f64::from(x[i]) * y;
+            let y = input[(i - lag - part.start + TO) as usize];
+            both += f64::from(x[i as usize]) * y;
             own += y * y;
         }
         both / own.sqrt()
     };
-    (-500..500)
+    (FROM..=TO)
         .max_by(|a, b| fit(*a).total_cmp(&fit(*b)))
         .unwrap()
 }
 
 #[test]
 fn every_format_comes_out_whole_and_on_time() {
-    for (name, format, rate, channels, late) in FILES {
+    for (name, format, rate, channels, late) in files() {
         let b = bytes(name);
         let info = probe(source(&b)).unwrap();
         assert_eq!(
@@ -93,17 +123,24 @@ fn every_format_comes_out_whole_and_on_time() {
         assert!(!info.needs_platform_decoder);
         let (x, done) = speech(&b).unwrap();
         assert!(!done.damaged, "{name}");
-        assert!((47_900..=49_300).contains(&x.len()), "{name}: {}", x.len());
+        assert!((47_900..=49_900).contains(&x.len()), "{name}: {}", x.len());
         if let Some(ms) = info.duration_ms {
             assert!(ms.abs_diff(x.len() as u64 / 16) <= 25, "{name}: {ms}");
         }
         let off = lag(&x) - late;
-        assert!(off.abs() <= 2, "{name}: {off}");
+        println!("{name}: {off}");
+        assert!(
+            off.abs() <= if late == HIGH_LATE { HIGH_EARLY } else { 2 },
+            "{name}: {off}"
+        );
     }
 }
 
 #[test]
 fn what_only_the_system_decodes_is_named() {
+    if on_a_phone() {
+        return;
+    }
     for (name, format, rate, channels) in [
         ("aac.m4a", Format::Mp4Aac, 44_100, 2),
         ("bare.aac", Format::Aac, 44_100, 1),
@@ -148,7 +185,8 @@ fn a_stretch_is_the_same_as_in_the_whole() {
         "stereo.webm",
         "lossless.m4a",
     ];
-    let mut sounds: Vec<Vec<u8>> = names.iter().map(|n| bytes(n)).collect();
+    let aac = AAC.iter().map(|f| f.0).filter(|_| on_a_phone());
+    let mut sounds: Vec<Vec<u8>> = names.into_iter().chain(aac).map(bytes).collect();
     sounds.push(wav(44_100, 2, 24, false));
     let lengths: Vec<(u64, u32)> = sounds
         .iter()
@@ -208,6 +246,36 @@ fn a_stretch_is_the_same_as_in_the_whole() {
         }
         assert!(take(99_000, 100_000, rate).0.is_empty());
         assert!(take(500, 500, rate).0.is_empty());
+    }
+}
+
+#[test]
+fn one_that_is_open_goes_to_any_place_again_and_again() {
+    let names = files().into_iter().map(|f| f.0).chain(["long.ogg"]);
+    for name in names {
+        let mut sound = open(source(&bytes(name)), 48_000).unwrap();
+        let mut whole = Vec::new();
+        while sound.read(&mut whole).unwrap() {}
+        let measured = sound.measure().unwrap();
+        assert!(measured.abs_diff(whole.len() as u64) <= 120, "{name}");
+        let loudest = whole.iter().fold(0f32, |m, v| m.max(v.abs()));
+        let parts = [0.9, 0.2, 0.55, 0.0, 0.999, 0.33, 0.31, 1.0, 0.72];
+        for part in parts {
+            let to = (whole.len() as f64 * part) as usize;
+            let at = sound.seek(to as u64).unwrap() as usize;
+            assert!(at <= to, "{name}");
+            if name == "long.ogg" && to > 40_000 {
+                assert!(to - at < 25_000, "it went from {at} to {to}");
+            }
+            let end = (to + sound.rate() as usize / 2).min(whole.len());
+            let mut x = Vec::new();
+            while at + x.len() < end && sound.read(&mut x).unwrap() {}
+            assert!(at + x.len() >= end, "{name}: {at} and {} for {to}", x.len());
+            for (i, (a, b)) in x[to - at..end - at].iter().zip(&whole[to..end]).enumerate() {
+                let far = (a - b).abs();
+                assert!(far <= loudest * 0.06, "{name}: {far} at {to} + {i}");
+            }
+        }
     }
 }
 
@@ -331,6 +399,10 @@ fn all() -> Vec<(String, Vec<u8>)> {
         "lossless.m4a",
         "aac.m4a",
         "bare.aac",
+        "fragments.m4a",
+        "high.m4a",
+        "high.aac",
+        "film.mp4",
         "amr.3gp",
     ];
     let mut list: Vec<_> = names.iter().map(|n| ((*n).to_owned(), bytes(n))).collect();
@@ -361,8 +433,16 @@ fn files_that_break_off_give_what_they_have() {
             let there = end as f64 / b.len() as f64;
             // Two have an index at the end that their readers insist on, one a
             // page of two seconds. The rest lose a second at most.
-            let coarse = ["lossless.m4a", "stereo.webm", "stereo.ogg"].contains(&name.as_str());
-            if there > 0.5 && FILES.iter().any(|f| f.0 == name) && !coarse {
+            let coarse = [
+                "lossless.m4a",
+                "stereo.webm",
+                "stereo.ogg",
+                "aac.m4a",
+                "fragments.m4a",
+                "high.m4a",
+            ]
+            .contains(&name.as_str());
+            if there > 0.5 && files().iter().any(|f| f.0 == name) && !coarse {
                 assert!(
                     n as f64 > there * 48_000.0 - 17_000.0,
                     "{name}: {n} at {there}"
@@ -383,8 +463,10 @@ fn damaged_bytes_never_stop_the_program() {
         seed ^= seed << 17;
         (seed % n as u64) as usize
     };
-    for (_, b) in all() {
-        for round in 0..250 {
+    for (name, b) in all() {
+        // A phone makes a decoder of the system for each of them, several times.
+        let slow = on_a_phone() && (AAC.iter().any(|f| f.0 == name) || name == "film.mp4");
+        for round in 0..if slow { 25 } else { 250 } {
             let mut b = b.clone();
             // Half of them in the first bytes, where the sizes are.
             for _ in 0..1 + round % 5 {

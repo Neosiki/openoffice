@@ -1,8 +1,9 @@
-//! Enough of MP4 to say what is inside and to read a lossless ALAC track.
+//! Enough of MP4 to say what is inside, to read a lossless ALAC track, and to
+//! find the frames of an AAC track.
 
 use std::io::{Read, Seek, SeekFrom};
 
-use super::{Format, Sound, Source, mix, read_up_to};
+use super::{Format, MAX_SECONDS, Sound, Source, aac, mix, read_up_to};
 use crate::{Error, Result};
 
 /// Tables of a day of sound take less.
@@ -66,42 +67,53 @@ fn inner<'a>(data: &'a [u8], path: &[&[u8; 4]]) -> Option<&'a [u8]> {
     Some(data)
 }
 
+struct Found {
+    name: [u8; 4],
+    /// Where its body begins, how long that is, and where the next box begins.
+    body: u64,
+    size: u64,
+    behind: u64,
+}
+
+/// The box at `at` in the file. It may say that it ends behind the file.
+fn box_at(from: &mut impl Source, at: u64, end: u64) -> Result<Option<Found>> {
+    let mut head = [0u8; 16];
+    if at >= end || read_up_to(from, at, &mut head)? < 8 {
+        return Ok(None);
+    }
+    let (skip, size) = match u32_at(&head, 0).unwrap_or(0) {
+        0 => (8, end - at),
+        1 => (16, u64_at(&head, 8).unwrap_or(0)),
+        n => (8, u64::from(n)),
+    };
+    let behind = at.checked_add(size).filter(|_| size >= skip);
+    Ok(behind.map(|behind| Found {
+        name: [head[4], head[5], head[6], head[7]],
+        body: at + skip,
+        size: size - skip,
+        behind,
+    }))
+}
+
 /// Reads the index of the file. A phone recording that was cut off has none.
 fn moov(from: &mut impl Source) -> Result<Vec<u8>> {
     let end = from.seek(SeekFrom::End(0)).map_err(Error::reading)?;
     let mut at = 0u64;
     for _ in 0..MAX_BOXES {
-        if at >= end {
+        let Some(found) = box_at(from, at, end)? else {
             break;
-        }
-        let mut head = [0u8; 16];
-        let n = read_up_to(from, at, &mut head)?;
-        if n < 8 {
-            break;
-        }
-        let (skip, size) = match u32_at(&head, 0).unwrap_or(0) {
-            0 => (8, end - at),
-            1 => (16, u64_at(&head, 8).unwrap_or(0)),
-            n => (8, u64::from(n)),
         };
-        if size < skip
-            || at
-                .checked_add(size)
-                .is_none_or(|e| e > end && &head[4..8] == b"moov")
-        {
-            break;
-        }
-        if &head[4..8] == b"moov" {
-            if size > MAX_MOOV {
-                return Err(Error::Damaged);
+        if &found.name == b"moov" {
+            if found.behind > end || found.size > MAX_MOOV {
+                break;
             }
-            let mut body = vec![0; (size - skip) as usize];
-            from.seek(SeekFrom::Start(at + skip))
+            let mut body = vec![0; found.size as usize];
+            from.seek(SeekFrom::Start(found.body))
                 .map_err(Error::reading)?;
             from.read_exact(&mut body).map_err(Error::reading)?;
             return Ok(body);
         }
-        at += size;
+        at = found.behind;
     }
     Err(Error::Damaged)
 }
@@ -224,6 +236,11 @@ pub(super) fn has_video(from: &mut impl Source) -> bool {
 
 pub(super) fn is_amr(from: &mut impl Source) -> bool {
     track(from).is_ok_and(|t| matches!(&t.codec, b"samr" | b"sawb" | b"sawp"))
+}
+
+/// Bought sound that only its shop's program plays.
+pub(super) fn is_locked(from: &mut impl Source) -> bool {
+    track(from).is_ok_and(|t| matches!(&t.codec, b"drms" | b"enca"))
 }
 
 pub(super) fn aac_info(from: &mut impl Source) -> Result<(u32, u32, Option<u64>)> {
@@ -360,4 +377,288 @@ impl Sound for Alac {
         mix(&self.values, self.channels as usize, out);
         Ok(true)
     }
+}
+
+/// What a player needs of an AAC track, with a file's index in one place or in
+/// fragments. What does not add up ends the sound there.
+pub(super) fn aac_track(from: &mut impl Source) -> Result<aac::Track> {
+    let moov = moov(from)?;
+    let end = from.seek(SeekFrom::End(0)).map_err(Error::reading)?;
+    let (trak, track) = boxes(&moov)
+        .filter(|(n, _)| n == b"trak")
+        .find_map(|(_, b)| Some((b, parse_track(b)?)))
+        .ok_or(Error::Unsupported)?;
+    if &track.codec != b"mp4a" {
+        return Err(Error::Unsupported);
+    }
+    let long = |b: &[u8]| b.first() == Some(&1);
+    let clock = |path: &[&[u8; 4]], data: &[u8]| {
+        let head = inner(data, path)?;
+        u32_at(head, if long(head) { 20 } else { 12 }).filter(|n| *n > 0)
+    };
+    let own = clock(&[b"mdia", b"mdhd"], trak).ok_or(Error::Damaged)?;
+    let whole = clock(&[b"mvhd"], &moov).unwrap_or(1);
+    let (skip, heard) = heard_part(trak, own, whole);
+    let channels = if track.channels == 0 {
+        2
+    } else {
+        track.channels
+    };
+    let settings = match decoder_config(&track) {
+        Some((_, config)) if !config.is_empty() => config.to_vec(),
+        _ => plain_settings(track.rate, channels).ok_or(Error::Damaged)?,
+    };
+    let mut list = Frames {
+        list: Vec::new(),
+        end,
+        latest: MAX_SECONDS * u64::from(own),
+        damaged: false,
+    };
+    indexed(&track.table, &mut list)?;
+    if let Some(more) = inner(&moov, &[b"mvex"]) {
+        let head = inner(trak, &[b"tkhd"]).ok_or(Error::Damaged)?;
+        let id = u32_at(head, if long(head) { 20 } else { 12 }).ok_or(Error::Damaged)?;
+        fragments(from, more, id, &mut list)?;
+    }
+    Ok(aac::Track {
+        config: aac::Config {
+            settings,
+            rate: track.rate,
+            channels,
+        },
+        clock: own,
+        skip,
+        heard,
+        frames: list.list,
+        damaged: list.damaged,
+    })
+}
+
+/// The settings of the plain kind of AAC, for a file that leaves them out.
+fn plain_settings(rate: u32, channels: u32) -> Option<Vec<u8>> {
+    let rate = AAC_RATES.iter().position(|r| *r == rate)? as u8;
+    let channels = u8::try_from(channels).ok().filter(|n| *n < 8)?;
+    Some(vec![2 << 3 | rate >> 1, rate << 7 | channels << 3])
+}
+
+/// What the edit list says is heard: the seconds before it, and how many.
+fn heard_part(trak: &[u8], own: u32, whole: u32) -> (f64, Option<f64>) {
+    let list = inner(trak, &[b"edts", b"elst"]).unwrap_or(&[]);
+    let long = list.first() == Some(&1);
+    let entries = list.get(8..).unwrap_or(&[]);
+    for entry in entries.chunks_exact(if long { 20 } else { 12 }) {
+        let (heard, from) = if long {
+            (u64_at(entry, 0), u64_at(entry, 8).map(|n| n as i64))
+        } else {
+            (
+                u32_at(entry, 0).map(u64::from),
+                u32_at(entry, 4).map(|n| i64::from(n as i32)),
+            )
+        };
+        let (Some(heard), Some(from)) = (heard, from) else {
+            break;
+        };
+        // An empty one only says that the track begins later.
+        if from >= 0 {
+            let heard = (heard > 0).then(|| heard as f64 / f64::from(whole));
+            return (from as f64 / f64::from(own), heard);
+        }
+    }
+    (0.0, None)
+}
+
+struct Frames {
+    list: Vec<aac::Frame>,
+    /// Where the file ends.
+    end: u64,
+    /// A frame that says it comes later is damage.
+    latest: u64,
+    damaged: bool,
+}
+
+impl Frames {
+    /// `false` when there is nothing more to take.
+    fn add(&mut self, at: u64, time: u64, size: u32) -> Result<bool> {
+        if at
+            .checked_add(u64::from(size))
+            .is_none_or(|behind| behind > self.end)
+        {
+            self.damaged = true;
+            return Ok(false);
+        }
+        if self.list.len() == aac::MAX_FRAMES || time > self.latest {
+            return Err(Error::TooLong);
+        }
+        self.list.push(aac::Frame { at, time, size });
+        Ok(true)
+    }
+}
+
+/// The frames of a file with its index in one place.
+fn indexed(table: &[u8], to: &mut Frames) -> Result<()> {
+    let need = |name| inner(table, &[name]).ok_or(Error::Damaged);
+    let (sizes, runs, times) = (need(b"stsz")?, need(b"stsc")?, need(b"stts")?);
+    let short = inner(table, &[b"stco"]);
+    let places = short.or_else(|| inner(table, &[b"co64"]));
+    let places = places.ok_or(Error::Damaged)?;
+    let (same, count) = (u32_at(sizes, 4), u32_at(sizes, 8));
+    let (Some(same), Some(count)) = (same, count) else {
+        return Err(Error::Damaged);
+    };
+    let (mut frame, mut run, mut time_run) = (0u32, 0usize, 0usize);
+    let mut left = u32_at(times, 8).unwrap_or(0);
+    let mut step = u32_at(times, 12).unwrap_or(1024);
+    let mut time = 0u64;
+    for chunk in 0..u32_at(places, 4).unwrap_or(0) {
+        let next_run = |run: usize| u32_at(runs, 8 + (run + 1) * 12);
+        while next_run(run).is_some_and(|first| first <= chunk + 1) {
+            run += 1;
+        }
+        let index = chunk as usize;
+        let at = match short {
+            Some(places) => u32_at(places, 8 + index * 4).map(u64::from),
+            None => u64_at(places, 8 + index * 8),
+        };
+        let (Some(mut at), Some(inside)) = (at, u32_at(runs, 12 + run * 12)) else {
+            break;
+        };
+        for _ in 0..inside {
+            if frame == count {
+                return Ok(());
+            }
+            while left == 0 {
+                let next = 8 + (time_run + 1) * 8;
+                let (Some(n), Some(d)) = (u32_at(times, next), u32_at(times, next + 4)) else {
+                    break;
+                };
+                time_run += 1;
+                (left, step) = (n, d);
+            }
+            left = left.saturating_sub(1);
+            let size = match same {
+                0 => u32_at(sizes, 12 + frame as usize * 4),
+                same => Some(same),
+            };
+            let Some(size) = size else {
+                return Ok(());
+            };
+            if !to.add(at, time, size)? {
+                return Ok(());
+            }
+            at += u64::from(size);
+            time += u64::from(step);
+            frame += 1;
+        }
+    }
+    Ok(())
+}
+
+/// The frames that lie in fragments, with an index in front of each.
+fn fragments(from: &mut impl Source, more: &[u8], id: u32, to: &mut Frames) -> Result<()> {
+    let usual = boxes(more)
+        .filter(|(n, _)| n == b"trex")
+        .find(|(_, b)| u32_at(b, 4) == Some(id))
+        .map(|(_, b)| (u32_at(b, 12), u32_at(b, 16)));
+    let usual = match usual {
+        Some((duration, size)) => (duration.unwrap_or(1024), size.unwrap_or(0)),
+        None => (1024, 0),
+    };
+    let (mut at, mut time, mut index) = (0, 0, 0);
+    for _ in 0..MAX_BOXES {
+        let Some(found) = box_at(from, at, to.end)? else {
+            break;
+        };
+        if &found.name == b"moof" {
+            index += found.size;
+            if found.behind > to.end || index > MAX_MOOV {
+                to.damaged = true;
+                break;
+            }
+            let mut body = vec![0; found.size as usize];
+            from.seek(SeekFrom::Start(found.body))
+                .map_err(Error::reading)?;
+            from.read_exact(&mut body).map_err(Error::reading)?;
+            for (name, part) in boxes(&body) {
+                let whole = name != b"traf" || fragment(part, at, id, usual, &mut time, to)?;
+                if !whole {
+                    return Ok(());
+                }
+            }
+        }
+        at = found.behind;
+    }
+    Ok(())
+}
+
+/// `time` is where the last one ended, and is moved on. `false` when there is nothing more to take.
+fn fragment(
+    traf: &[u8],
+    start: u64,
+    id: u32,
+    (mut duration, mut size): (u32, u32),
+    time: &mut u64,
+    to: &mut Frames,
+) -> Result<bool> {
+    let Some(head) = inner(traf, &[b"tfhd"]).filter(|h| u32_at(h, 4) == Some(id)) else {
+        return Ok(true);
+    };
+    let flags = u32_at(head, 0).unwrap_or(0);
+    let mut base = start;
+    let mut p = 8;
+    if flags & 0x1 != 0 {
+        base = u64_at(head, p).ok_or(Error::Damaged)?;
+        p += 8;
+    }
+    if flags & 0x2 != 0 {
+        p += 4;
+    }
+    if flags & 0x8 != 0 {
+        duration = u32_at(head, p).ok_or(Error::Damaged)?;
+        p += 4;
+    }
+    if flags & 0x10 != 0 {
+        size = u32_at(head, p).ok_or(Error::Damaged)?;
+    }
+    if let Some(begins) = inner(traf, &[b"tfdt"]) {
+        let begins = if begins.first() == Some(&1) {
+            u64_at(begins, 4)
+        } else {
+            u32_at(begins, 4).map(u64::from)
+        };
+        *time = begins.unwrap_or(*time);
+    }
+    let mut at = base;
+    for (_, run) in boxes(traf).filter(|(n, _)| n == b"trun") {
+        let flags = u32_at(run, 0).unwrap_or(0);
+        let mut q = 8;
+        if flags & 0x1 != 0 {
+            let offset = u32_at(run, q).ok_or(Error::Damaged)?;
+            at = base
+                .checked_add_signed(i64::from(offset as i32))
+                .ok_or(Error::Damaged)?;
+            q += 4;
+        }
+        if flags & 0x4 != 0 {
+            q += 4;
+        }
+        for _ in 0..u32_at(run, 4).unwrap_or(0) {
+            let mut own = |flag: u32, usual: u32| {
+                if flags & flag == 0 {
+                    return Some(usual);
+                }
+                q += 4;
+                u32_at(run, q - 4)
+            };
+            let (Some(d), Some(n)) = (own(0x100, duration), own(0x200, size)) else {
+                return Ok(true);
+            };
+            let _ = (own(0x400, 0), own(0x800, 0));
+            if !to.add(at, *time, n)? {
+                return Ok(false);
+            }
+            at += u64::from(n);
+            *time = time.saturating_add(u64::from(d));
+        }
+    }
+    Ok(true)
 }

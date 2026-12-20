@@ -28,6 +28,7 @@ pub mod resample;
 pub mod session;
 pub mod span;
 pub mod speech;
+pub mod system;
 
 pub use error::{Error, Result};
 
