@@ -613,6 +613,7 @@ export const hwpdocument_splitTableCellsInRange: (a: number, b: number, c: numbe
 export const hwpdocument_splitTableCellsInRangeByPath: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number, number];
 export const hwpdocument_splitTableCellsInRangeEx: (a: number, b: number, c: number) => [number, number, number, number];
 export const hwpdocument_stepDeferredPagination: (a: number, b: number) => [number, number, number, number];
+export const hwpdocument_supplyCanvasHangulAdvances: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
 export const hwpdocument_supportsPdfImport: () => number;
 export const hwpdocument_swapPictureTransform: (a: number, b: number) => [number, number];
 export const hwpdocument_tableEditAtCursor: (a: number, b: number, c: number, d: number) => [number, number, number, number];
