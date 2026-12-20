@@ -243,3 +243,5 @@
 | [0249](0249-image-editor-trial.md)                            | 이미지 편집기는 설치본에서 꺼 두고, 더 시험한 뒤에 배포한다                                                       | 2026-12-19 |
 | [0250](0250-captions-from-speech.md)                          | 영상의 말은 PC 안에서 받아 적고, 모델은 Cohere Transcribe 2 Nano를 쓴다                                           | 2026-12-19 |
 | [0251](0251-cover-faces.md)                                   | 사진의 얼굴은 PC 안에서 찾아 가리고, 모델은 YuNet을 쓴다                                                          | 2026-12-19 |
+| [0255](0255-recorder-of-its-own.md)                           | 녹음은 앱과 따로 도는 프로그램이 맡고, 앱이 꺼져도 이어진다                                                       | 2026-12-21 |
+| [0256](0256-voice-note-file-and-models.md)                    | 녹음 노트는 `.voicenote` 파일 하나이고, 글로 옮기기는 기기 안에서 한다                                            | 2026-12-21 |
