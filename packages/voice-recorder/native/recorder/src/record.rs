@@ -452,6 +452,10 @@ impl Loop<'_> {
                 self.watched.presence.leaves();
                 return Ok(());
             }
+            Ask::SystemIsEnding => {
+                self.watched.presence.system_is_ending(now.boot_ms);
+                return Ok(());
+            }
             _ if status.state == State::Finished => return Err(Why::Finished),
             // It has.
             Ask::Begin => return Err(Why::Unknown),

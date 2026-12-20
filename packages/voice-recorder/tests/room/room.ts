@@ -108,9 +108,10 @@ export class Room {
   /**
    * The app as a program of its own. Every one writes what it sees into `news`.
    * `leaves`: so long after the recorder died it ends itself, on purpose.
+   * `ending`: it says that the system is about to end.
    */
-  startApp(leaves?: number): ChildProcess {
-    const given = { ...this.host, session: this.session, log: this.log, leaves }
+  startApp(leaves?: number, ending = false): ChildProcess {
+    const given = { ...this.host, session: this.session, log: this.log, leaves, ending }
     return spawn(process.execPath, [this.bundle], {
       env: { ...this.env, ROOM: JSON.stringify(given) },
       stdio: ['ignore', 'inherit', 'inherit'],
