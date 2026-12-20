@@ -10,6 +10,7 @@ The PDF editor has five ribbon tabs: **Home / Annotate / Edit / Page / View**. I
 - Moving the view: turn on the **Hand tool** (Home and View tabs) and drag to move the page up, down and sideways. While it is on, dragging selects no text and a plain click still follows a link. Dragging with the middle button (wheel) held down moves the view without the tool. Esc or picking another tool turns it off. With no text selected, press H to turn it on or off. A single middle click starts autoscroll.
 - Rotation: per-page or all pages from the Page menu; rotations are written back on save.
 - Search: ctrl+F full-text with all hits highlighted.
+- Replace: click the arrow at the left of the search bar, or press ctrl+H, to open the replace row. **Replace** changes the current hit and **Replace All** the whole document; one undo takes it back. When the new text has another length, the rest of that line moves, but nothing wraps to the next line. The result names the pages where a line may run past the text area or over nearby text. Words inside scanned pictures are not replaced.
 - Encrypted PDFs: a password prompt (its own small window) opens them; the password is used for this session only. You can edit and save such a document; the save keeps its password. **Annotate → Protect** sets, changes or removes the password and what readers may do.
 - On the **View** tab, select **Present** or press F5 to start fullscreen from the first page. Ctrl+F5 starts from the current page. Use Page Up and Page Down to go to the previous or next page. Press Esc to exit.
 
@@ -66,7 +67,7 @@ Drawing tools include **ink, rectangle, ellipse, line, arrow, note**, plus the *
 - **Image signature**: place a picture as the signature.
 - Saved signatures can be reused.
 - **Certificate sign** (Annotate tab): sign with a certificate from the system store or a .p12/.pfx file; optionally show the signature on the page, and optionally certify the document against later changes.
-- Signing writes a **new file** (an incremental update — earlier signatures stay valid) and opens the signed copy in its place. Save first: a signature covers the file as saved on disk.
+- Signing writes a **new file** (an incremental update — earlier signatures stay valid) and opens the signed copy in its place. Save first: a signature covers the file as saved on disk. Changing a signed PDF and saving it makes its signature invalid. You are asked before that happens, and autosave leaves the file alone. Use **Save As** to keep the signed file.
 - A banner above the document lists existing signatures; **View signatures** shows each one's validity, coverage and certificate chain. Revocation (CRL/OCSP) is not checked.
 
 ## Page operations (Page)

@@ -5,6 +5,15 @@ import type {
   PdfBookmarksResult,
   PdfMixStatusEvent,
   PdfPickResult,
+  PdfPiiAddRegionReply,
+  PdfPiiAddRegionRequest,
+  PdfPiiFindReply,
+  PdfPiiFindRequest,
+  PdfPiiRevealReply,
+  PdfPiiRunReply,
+  PdfPiiRunRequest,
+  PdfPiiSaveMappingReply,
+  PdfPiiUnmaskReply,
   PdfProgressEvent,
   PdfRenderThumbsResult,
   PdfSpaceAudit,
@@ -104,12 +113,13 @@ const api: PdfToolsWindowApi = {
       { available: boolean; platform: string } | undefined
     return result ?? { available: false, platform: 'unknown' }
   },
-  async renderThumbs(inputId: string, startPage: number, endPage: number) {
+  async renderThumbs(inputId: string, startPage: number, endPage: number, large?: boolean) {
     const result = (await ipcRenderer.invoke(
       PDF_TOOLS_CHANNELS.renderThumbs,
       inputId,
       startPage,
       endPage,
+      large === true,
     )) as PdfRenderThumbsResult | undefined
     return result ?? { ok: false, error: 'failed' }
   },
@@ -165,6 +175,36 @@ const api: PdfToolsWindowApi = {
   async findBlankPages(inputId: string) {
     const result = (await ipcRenderer.invoke(PDF_TOOLS_CHANNELS.findBlankPages, inputId)) as
       PdfBlankPagesResult | undefined
+    return result ?? { ok: false, error: 'failed' }
+  },
+  async piiFind(request: PdfPiiFindRequest) {
+    const result = (await ipcRenderer.invoke(PDF_TOOLS_CHANNELS.piiFind, request)) as
+      PdfPiiFindReply | undefined
+    return result ?? { ok: false, error: 'failed' }
+  },
+  async piiReveal(ids: string[]) {
+    const result = (await ipcRenderer.invoke(PDF_TOOLS_CHANNELS.piiReveal, ids)) as
+      PdfPiiRevealReply | undefined
+    return result ?? { ok: false, error: 'not-found' }
+  },
+  async piiAddRegion(request: PdfPiiAddRegionRequest) {
+    const result = (await ipcRenderer.invoke(PDF_TOOLS_CHANNELS.piiAddRegion, request)) as
+      PdfPiiAddRegionReply | undefined
+    return result ?? { ok: false, error: 'not-found' }
+  },
+  async piiRun(request: PdfPiiRunRequest) {
+    const result = (await ipcRenderer.invoke(PDF_TOOLS_CHANNELS.piiRun, request)) as
+      PdfPiiRunReply | undefined
+    return result ?? { ok: false, error: 'failed' }
+  },
+  async piiUnmask(text: string) {
+    const result = (await ipcRenderer.invoke(PDF_TOOLS_CHANNELS.piiUnmask, text)) as
+      PdfPiiUnmaskReply | undefined
+    return result ?? { ok: false, error: 'no-session' }
+  },
+  async piiSaveMapping() {
+    const result = (await ipcRenderer.invoke(PDF_TOOLS_CHANNELS.piiSaveMapping)) as
+      PdfPiiSaveMappingReply | undefined
     return result ?? { ok: false, error: 'failed' }
   },
   async cancelRun() {

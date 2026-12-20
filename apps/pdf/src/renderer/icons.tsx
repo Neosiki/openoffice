@@ -344,6 +344,12 @@ export const IconRotateR = () => (
     <path d="M19.25 9.98 A 7.5 7.5 0 1 0 19.47 12.98" />
   </Icon>
 )
+export const IconRotate180 = () => (
+  <Icon>
+    <path d="M4.8 15.5 V12.2 A7.2 7.2 0 0 1 19.2 12.2 V17.5" />
+    <path d="M16.2 14.5 L19.2 17.5 L22.2 14.5" />
+  </Icon>
+)
 export const IconDeletePage = () => (
   <Icon>
     <path d="M7.7 4.5 H13.7 L17.2 8 V18.5 A1 1 0 0 1 16.2 19.5 H7.7 A1 1 0 0 1 6.7 18.5 V5.5 A1 1 0 0 1 7.7 4.5 Z" />
@@ -479,6 +485,15 @@ export const IconBlankPages = () => (
     <rect x="4.5" y="4.5" width="10" height="14" rx="1" strokeDasharray="2.2 1.8" />
     <circle cx="15.5" cy="14.5" r="3.2" />
     <path d="M17.8 16.8 L20.2 19.2" />
+  </Icon>
+)
+/** Redact personal information: a page whose lines are blacked out */
+export const IconPiiMask = () => (
+  <Icon>
+    <rect x="4.5" y="4.5" width="15" height="15" rx="1" />
+    <path d="M8.5 9.6 H15.5 M8.5 13.9 H15.5" />
+    <rect x="7.6" y="8.5" width="8.8" height="2.3" rx="0.5" fill="currentColor" stroke="none" />
+    <rect x="7.6" y="12.8" width="8.8" height="2.3" rx="0.5" fill="currentColor" stroke="none" />
   </Icon>
 )
 /** Make smaller: a page pressed in from both sides */

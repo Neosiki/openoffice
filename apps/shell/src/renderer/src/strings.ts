@@ -67,6 +67,7 @@ export const strings = {
     newWhiteboard: '白板',
     newHwp: 'HWP',
     pdfToolsCard: 'PDF 工具',
+    pasteImage: '粘贴截图',
     pdfToolsCardSub: '合并 · 拆分 · 整理',
     newPdf: 'PDF',
     openLocal: '打开文件',
@@ -94,6 +95,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: '图表',
     filterWhiteboard: '白板',
+    filterImage: '图片',
     filterAria: '按类型筛选',
     // List / bulk actions
     fileCount: '{n} 个文件',
@@ -309,7 +311,10 @@ export const strings = {
     setAiHeadlessConfirm: '仍然开启',
     setAiImageCodex: 'ChatGPT 套餐（Codex 程序）',
     setAiImageCodexHint:
-      '用登录了 Codex 程序的 ChatGPT 套餐（Plus 及以上）生成图片。OpenAI 不允许通过本应用直接连接的 ChatGPT 生成图片。Codex 无法使用时，改用已设置好的 key 方式服务商。',
+      '用登录了 Codex 程序的 ChatGPT 套餐（Plus 及以上）生成图片。OpenAI 不允许通过本应用直接连接的 ChatGPT 生成图片。Codex 无法使用时，改用已连接的 Antigravity 或已设置好的 key 方式服务商。',
+    setAiImageAntigravity: 'Google AI 套餐（Antigravity 程序）',
+    setAiImageAntigravityHint:
+      '用登录了 Antigravity 程序的 Google AI 套餐生成图片。Google 的工作人员可能会查看发送的内容，请勿发送机密图片。Antigravity 无法使用时，改用 Codex 或已设置好的 key 方式服务商。',
     setAiImageCodexConnect:
       '要用 ChatGPT 套餐生成图片，请用同一个 ChatGPT 账号连接 Codex 程序。OpenAI 不允许通过本应用直接连接的 ChatGPT 生成图片。',
     setAiImageCodexConnectAction: '连接 Codex',
@@ -673,6 +678,7 @@ export const strings = {
     newWhiteboard: 'Whiteboard',
     newHwp: 'HWP',
     pdfToolsCard: 'PDF tools',
+    pasteImage: 'Paste screenshot',
     pdfToolsCardSub: 'Merge · split · organize',
     newPdf: 'PDF',
     openLocal: 'Open file',
@@ -699,6 +705,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagram',
     filterWhiteboard: 'Whiteboard',
+    filterImage: 'Images',
     filterAria: 'Filter by type',
     fileCount: '{n} files',
     fileCountOne: '{n} file',
@@ -922,7 +929,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Turn on anyway',
     setAiImageCodex: 'ChatGPT plan (Codex program)',
     setAiImageCodexHint:
-      'Images are made on your ChatGPT plan (Plus or higher) signed in to the Codex program. OpenAI does not allow image generation through the app’s direct ChatGPT connection. When Codex cannot be used, a key provider that is set up is used instead.',
+      'Images are made on your ChatGPT plan (Plus or higher) signed in to the Codex program. OpenAI does not allow image generation through the app’s direct ChatGPT connection. When Codex cannot be used, a connected Antigravity or a key provider that is set up is used instead.',
+    setAiImageAntigravity: 'Google AI plan (Antigravity program)',
+    setAiImageAntigravityHint:
+      'Images are made on the Google AI plan signed in to the Antigravity program. People at Google may review what is sent, so do not send confidential pictures. When Antigravity cannot be used, Codex or a key provider that is set up is used instead.',
     setAiImageCodexConnect:
       'To make images with your ChatGPT plan, connect the Codex program with the same ChatGPT account. OpenAI does not allow image generation through the app’s direct ChatGPT connection.',
     setAiImageCodexConnectAction: 'Connect Codex',
@@ -1304,6 +1314,7 @@ export const strings = {
     newWhiteboard: 'Bảng trắng',
     newHwp: 'HWP',
     pdfToolsCard: 'Công cụ PDF',
+    pasteImage: 'Dán ảnh chụp màn hình',
     pdfToolsCardSub: 'Gộp · tách · sắp xếp',
     newPdf: 'PDF',
     openLocal: 'Mở tệp',
@@ -1330,6 +1341,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Sơ đồ',
     filterWhiteboard: 'Bảng trắng',
+    filterImage: 'Hình ảnh',
     filterAria: 'Lọc theo loại',
     fileCount: '{n} tệp',
     fileCountOne: '{n} tệp',
@@ -1552,7 +1564,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Vẫn bật',
     setAiImageCodex: 'Gói ChatGPT (chương trình Codex)',
     setAiImageCodexHint:
-      'Hình ảnh được tạo bằng gói ChatGPT (Plus trở lên) đã đăng nhập vào chương trình Codex. OpenAI không cho phép tạo hình ảnh qua kết nối ChatGPT trực tiếp của ứng dụng. Khi không dùng được Codex, nhà cung cấp theo khóa đã thiết lập sẽ được dùng thay thế.',
+      'Hình ảnh được tạo bằng gói ChatGPT (Plus trở lên) đã đăng nhập vào chương trình Codex. OpenAI không cho phép tạo hình ảnh qua kết nối ChatGPT trực tiếp của ứng dụng. Khi không dùng được Codex, Antigravity đã kết nối hoặc nhà cung cấp theo khóa đã thiết lập sẽ được dùng thay thế.',
+    setAiImageAntigravity: 'Gói Google AI (chương trình Antigravity)',
+    setAiImageAntigravityHint:
+      'Hình ảnh được tạo bằng gói Google AI đã đăng nhập vào chương trình Antigravity. Nhân viên Google có thể xem nội dung được gửi, vì vậy đừng gửi hình ảnh bảo mật. Khi không dùng được Antigravity, Codex hoặc nhà cung cấp theo khóa đã thiết lập sẽ được dùng thay thế.',
     setAiImageCodexConnect:
       'Để tạo hình ảnh bằng gói ChatGPT, hãy kết nối chương trình Codex bằng cùng tài khoản ChatGPT. OpenAI không cho phép tạo hình ảnh qua kết nối ChatGPT trực tiếp của ứng dụng.',
     setAiImageCodexConnectAction: 'Kết nối Codex',
@@ -1940,6 +1955,7 @@ export const strings = {
     newWhiteboard: 'Beyaz Tahta',
     newHwp: 'HWP',
     pdfToolsCard: 'PDF araçları',
+    pasteImage: 'Ekran görüntüsünü yapıştır',
     pdfToolsCardSub: 'Birleştir · ayır · düzenle',
     newPdf: 'PDF',
     openLocal: 'Dosya aç',
@@ -1966,6 +1982,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diyagram',
     filterWhiteboard: 'Beyaz Tahta',
+    filterImage: 'Görüntüler',
     filterAria: 'Türe göre filtrele',
     fileCount: '{n} dosya',
     fileCountOne: '{n} dosya',
@@ -2190,7 +2207,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Yine de aç',
     setAiImageCodex: 'ChatGPT planı (Codex programı)',
     setAiImageCodexHint:
-      'Görüntüler, Codex programında oturum açılmış ChatGPT planınızla (Plus veya üstü) oluşturulur. OpenAI, uygulamanın doğrudan ChatGPT bağlantısıyla görüntü oluşturmaya izin vermez. Codex kullanılamadığında ayarlanmış bir anahtar sağlayıcısı kullanılır.',
+      'Görüntüler, Codex programında oturum açılmış ChatGPT planınızla (Plus veya üstü) oluşturulur. OpenAI, uygulamanın doğrudan ChatGPT bağlantısıyla görüntü oluşturmaya izin vermez. Codex kullanılamadığında bağlı Antigravity veya ayarlanmış bir anahtar sağlayıcısı kullanılır.',
+    setAiImageAntigravity: 'Google AI planı (Antigravity programı)',
+    setAiImageAntigravityHint:
+      'Görüntüler, Antigravity programında oturum açılmış Google AI planıyla oluşturulur. Google çalışanları gönderilenleri inceleyebilir, bu yüzden gizli görüntüler göndermeyin. Antigravity kullanılamadığında Codex veya ayarlanmış bir anahtar sağlayıcısı kullanılır.',
     setAiImageCodexConnect:
       'ChatGPT planınızla görüntü oluşturmak için Codex programını aynı ChatGPT hesabıyla bağlayın. OpenAI, uygulamanın doğrudan ChatGPT bağlantısıyla görüntü oluşturmaya izin vermez.',
     setAiImageCodexConnectAction: 'Codex’i bağla',
@@ -2580,6 +2600,7 @@ export const strings = {
     newWhiteboard: 'ホワイトボード',
     newHwp: 'HWP',
     pdfToolsCard: 'PDF ツール',
+    pasteImage: 'スクリーンショットを貼り付け',
     pdfToolsCardSub: '結合・分割・整理',
     newPdf: 'PDF',
     openLocal: 'ファイルを開く',
@@ -2607,6 +2628,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'ダイアグラム',
     filterWhiteboard: 'ホワイトボード',
+    filterImage: '画像',
     filterAria: '種類で絞り込み',
     // List / bulk actions
     fileCount: '{n} 個のファイル',
@@ -2834,7 +2856,10 @@ export const strings = {
     setAiHeadlessConfirm: 'それでもオンにする',
     setAiImageCodex: 'ChatGPT のプラン（Codex プログラム）',
     setAiImageCodexHint:
-      'Codex プログラムにログインした ChatGPT のプラン（Plus 以上）で画像を生成します。アプリから直接接続した ChatGPT では、OpenAI が画像生成を許可していません。Codex を使えないときは、設定済みのキー方式のプロバイダーを代わりに使います。',
+      'Codex プログラムにログインした ChatGPT のプラン（Plus 以上）で画像を生成します。アプリから直接接続した ChatGPT では、OpenAI が画像生成を許可していません。Codex を使えないときは、接続済みの Antigravity か、設定済みのキー方式のプロバイダーを代わりに使います。',
+    setAiImageAntigravity: 'Google AI のプラン（Antigravity プログラム）',
+    setAiImageAntigravityHint:
+      'Antigravity プログラムにログインした Google AI のプランで画像を生成します。送った内容は Google の担当者が確認することがあるため、機密の画像は送らないでください。Antigravity を使えないときは、Codex か設定済みのキー方式のプロバイダーを代わりに使います。',
     setAiImageCodexConnect:
       'ChatGPT のプランで画像を生成するには、同じ ChatGPT アカウントで Codex プログラムを接続してください。アプリから直接接続した ChatGPT では、OpenAI が画像生成を許可していません。',
     setAiImageCodexConnectAction: 'Codex を接続',
@@ -3227,6 +3252,7 @@ export const strings = {
     newWhiteboard: '화이트보드',
     newHwp: '한글',
     pdfToolsCard: 'PDF 도구',
+    pasteImage: '캡처 붙여넣기',
     pdfToolsCardSub: '병합 · 분할 · 정리',
     newPdf: 'PDF',
     openLocal: '파일 열기',
@@ -3254,6 +3280,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: '다이어그램',
     filterWhiteboard: '화이트보드',
+    filterImage: '이미지',
     filterAria: '유형별 필터',
     // List / bulk actions
     fileCount: '파일 {n}개',
@@ -3475,7 +3502,10 @@ export const strings = {
     setAiHeadlessConfirm: '그래도 켜기',
     setAiImageCodex: 'ChatGPT 요금제(Codex 프로그램)',
     setAiImageCodexHint:
-      'Codex 프로그램에 로그인한 ChatGPT 요금제(Plus 이상)로 이미지를 만듭니다. 앱에서 바로 연결한 ChatGPT로는 OpenAI가 이미지 생성을 허용하지 않습니다. Codex를 쓸 수 없을 때는 설정해 둔 키 방식 제공업체를 대신 씁니다.',
+      'Codex 프로그램에 로그인한 ChatGPT 요금제(Plus 이상)로 이미지를 만듭니다. 앱에서 바로 연결한 ChatGPT로는 OpenAI가 이미지 생성을 허용하지 않습니다. Codex를 쓸 수 없을 때는 연결한 Antigravity나 설정해 둔 키 방식 제공업체를 대신 씁니다.',
+    setAiImageAntigravity: 'Google AI 요금제(Antigravity 프로그램)',
+    setAiImageAntigravityHint:
+      'Antigravity 프로그램에 로그인한 Google AI 요금제로 이미지를 만듭니다. 보낸 내용은 Google 직원이 볼 수 있으니 비밀 사진은 보내지 마세요. Antigravity를 쓸 수 없을 때는 Codex나 설정해 둔 키 방식 제공업체를 대신 씁니다.',
     setAiImageCodexConnect:
       'ChatGPT 요금제로 이미지를 만들려면 같은 ChatGPT 계정으로 Codex 프로그램을 연결하세요. 앱에서 바로 연결한 ChatGPT로는 OpenAI가 이미지 생성을 허용하지 않습니다.',
     setAiImageCodexConnectAction: 'Codex 연결하기',
@@ -3857,6 +3887,7 @@ export const strings = {
     newWhiteboard: 'Tableau blanc',
     newHwp: 'HWP',
     pdfToolsCard: 'Outils PDF',
+    pasteImage: 'Coller une capture',
     pdfToolsCardSub: 'Fusionner · diviser · organiser',
     newPdf: 'PDF',
     openLocal: 'Ouvrir un fichier',
@@ -3884,6 +3915,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagramme',
     filterWhiteboard: 'Tableau blanc',
+    filterImage: 'Images',
     filterAria: 'Filtrer par type',
     // List / bulk actions
     fileCount: '{n} fichiers',
@@ -4114,7 +4146,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Activer quand même',
     setAiImageCodex: 'Forfait ChatGPT (programme Codex)',
     setAiImageCodexHint:
-      'Les images sont générées avec votre forfait ChatGPT (Plus ou supérieur) connecté au programme Codex. OpenAI n’autorise pas la génération d’images via la connexion ChatGPT directe de l’application. Si Codex ne peut pas être utilisé, un fournisseur à clé déjà configuré prend le relais.',
+      'Les images sont générées avec votre forfait ChatGPT (Plus ou supérieur) connecté au programme Codex. OpenAI n’autorise pas la génération d’images via la connexion ChatGPT directe de l’application. Si Codex ne peut pas être utilisé, Antigravity, s’il est connecté, ou un fournisseur à clé déjà configuré prend le relais.',
+    setAiImageAntigravity: 'Forfait Google AI (programme Antigravity)',
+    setAiImageAntigravityHint:
+      'Les images sont générées avec le forfait Google AI connecté au programme Antigravity. Des personnes chez Google peuvent consulter ce qui est envoyé : n’envoyez pas d’images confidentielles. Si Antigravity ne peut pas être utilisé, Codex ou un fournisseur à clé déjà configuré prend le relais.',
     setAiImageCodexConnect:
       'Pour générer des images avec votre forfait ChatGPT, connectez le programme Codex avec le même compte ChatGPT. OpenAI n’autorise pas la génération d’images via la connexion ChatGPT directe de l’application.',
     setAiImageCodexConnectAction: 'Connecter Codex',
@@ -4515,6 +4550,7 @@ export const strings = {
     newWhiteboard: 'Whiteboard',
     newHwp: 'HWP',
     pdfToolsCard: 'PDF-Werkzeuge',
+    pasteImage: 'Screenshot einfügen',
     pdfToolsCardSub: 'Zusammenfügen · teilen · ordnen',
     newPdf: 'PDF',
     openLocal: 'Datei öffnen',
@@ -4542,6 +4578,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagramm',
     filterWhiteboard: 'Whiteboard',
+    filterImage: 'Bilder',
     filterAria: 'Nach Typ filtern',
     // List / bulk actions
     fileCount: '{n} Dateien',
@@ -4775,7 +4812,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Trotzdem einschalten',
     setAiImageCodex: 'ChatGPT-Tarif (Codex-Programm)',
     setAiImageCodexHint:
-      'Bilder werden mit Ihrem ChatGPT-Tarif (Plus oder höher) erzeugt, mit dem das Codex-Programm angemeldet ist. Über die direkte ChatGPT-Verbindung der App erlaubt OpenAI keine Bildgenerierung. Kann Codex nicht genutzt werden, wird stattdessen ein eingerichteter Anbieter mit Schlüssel verwendet.',
+      'Bilder werden mit Ihrem ChatGPT-Tarif (Plus oder höher) erzeugt, mit dem das Codex-Programm angemeldet ist. Über die direkte ChatGPT-Verbindung der App erlaubt OpenAI keine Bildgenerierung. Kann Codex nicht genutzt werden, wird stattdessen das verbundene Antigravity oder ein eingerichteter Anbieter mit Schlüssel verwendet.',
+    setAiImageAntigravity: 'Google-AI-Tarif (Antigravity-Programm)',
+    setAiImageAntigravityHint:
+      'Bilder werden mit dem Google-AI-Tarif erzeugt, mit dem das Antigravity-Programm angemeldet ist. Mitarbeitende von Google können das Gesendete einsehen, senden Sie daher keine vertraulichen Bilder. Kann Antigravity nicht genutzt werden, wird stattdessen Codex oder ein eingerichteter Anbieter mit Schlüssel verwendet.',
     setAiImageCodexConnect:
       'Um Bilder mit Ihrem ChatGPT-Tarif zu erzeugen, verbinden Sie das Codex-Programm mit demselben ChatGPT-Konto. Über die direkte ChatGPT-Verbindung der App erlaubt OpenAI keine Bildgenerierung.',
     setAiImageCodexConnectAction: 'Codex verbinden',
@@ -5179,6 +5219,7 @@ export const strings = {
     newWhiteboard: 'Pizarra',
     newHwp: 'HWP',
     pdfToolsCard: 'Herramientas PDF',
+    pasteImage: 'Pegar captura',
     pdfToolsCardSub: 'Combinar · dividir · organizar',
     newPdf: 'PDF',
     openLocal: 'Abrir archivo',
@@ -5206,6 +5247,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagrama',
     filterWhiteboard: 'Pizarra',
+    filterImage: 'Imágenes',
     filterAria: 'Filtrar por tipo',
     // List / bulk actions
     fileCount: '{n} archivos',
@@ -5438,7 +5480,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Activar de todos modos',
     setAiImageCodex: 'Plan de ChatGPT (programa Codex)',
     setAiImageCodexHint:
-      'Las imágenes se generan con tu plan de ChatGPT (Plus o superior) con el que iniciaste sesión en el programa Codex. OpenAI no permite generar imágenes a través de la conexión directa de ChatGPT de la aplicación. Si no se puede usar Codex, se utiliza en su lugar un proveedor con clave ya configurado.',
+      'Las imágenes se generan con tu plan de ChatGPT (Plus o superior) con el que iniciaste sesión en el programa Codex. OpenAI no permite generar imágenes a través de la conexión directa de ChatGPT de la aplicación. Si no se puede usar Codex, se utiliza en su lugar Antigravity, si está conectado, o un proveedor con clave ya configurado.',
+    setAiImageAntigravity: 'Plan de Google AI (programa Antigravity)',
+    setAiImageAntigravityHint:
+      'Las imágenes se generan con el plan de Google AI con el que se inició sesión en el programa Antigravity. Personas de Google pueden revisar lo que se envía, así que no envíes imágenes confidenciales. Si no se puede usar Antigravity, se utiliza en su lugar Codex o un proveedor con clave ya configurado.',
     setAiImageCodexConnect:
       'Para generar imágenes con tu plan de ChatGPT, conecta el programa Codex con la misma cuenta de ChatGPT. OpenAI no permite generar imágenes a través de la conexión directa de ChatGPT de la aplicación.',
     setAiImageCodexConnectAction: 'Conectar Codex',
@@ -5828,6 +5873,7 @@ export const strings = {
     newWhiteboard: 'ไวท์บอร์ด',
     newHwp: 'HWP',
     pdfToolsCard: 'เครื่องมือ PDF',
+    pasteImage: 'วางภาพหน้าจอ',
     pdfToolsCardSub: 'รวม · แยก · จัดระเบียบ',
     newPdf: 'PDF',
     openLocal: 'เปิดไฟล์',
@@ -5855,6 +5901,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'ไดอะแกรม',
     filterWhiteboard: 'ไวท์บอร์ด',
+    filterImage: 'รูปภาพ',
     filterAria: 'กรองตามชนิด',
     // List / bulk actions
     fileCount: '{n} ไฟล์',
@@ -6077,7 +6124,10 @@ export const strings = {
     setAiHeadlessConfirm: 'เปิดต่อไป',
     setAiImageCodex: 'แพ็กเกจ ChatGPT (โปรแกรม Codex)',
     setAiImageCodexHint:
-      'ระบบจะสร้างภาพด้วยแพ็กเกจ ChatGPT (Plus ขึ้นไป) ที่เข้าสู่ระบบไว้ในโปรแกรม Codex OpenAI ไม่อนุญาตให้สร้างภาพผ่านการเชื่อมต่อ ChatGPT โดยตรงของแอป หากใช้ Codex ไม่ได้ จะใช้ผู้ให้บริการแบบใช้คีย์ที่ตั้งค่าไว้แทน',
+      'ระบบจะสร้างภาพด้วยแพ็กเกจ ChatGPT (Plus ขึ้นไป) ที่เข้าสู่ระบบไว้ในโปรแกรม Codex OpenAI ไม่อนุญาตให้สร้างภาพผ่านการเชื่อมต่อ ChatGPT โดยตรงของแอป หากใช้ Codex ไม่ได้ จะใช้ Antigravity ที่เชื่อมต่อไว้หรือผู้ให้บริการแบบใช้คีย์ที่ตั้งค่าไว้แทน',
+    setAiImageAntigravity: 'แพ็กเกจ Google AI (โปรแกรม Antigravity)',
+    setAiImageAntigravityHint:
+      'ระบบจะสร้างภาพด้วยแพ็กเกจ Google AI ที่เข้าสู่ระบบไว้ในโปรแกรม Antigravity เจ้าหน้าที่ของ Google อาจดูสิ่งที่ส่งไปได้ จึงอย่าส่งภาพที่เป็นความลับ หากใช้ Antigravity ไม่ได้ จะใช้ Codex หรือผู้ให้บริการแบบใช้คีย์ที่ตั้งค่าไว้แทน',
     setAiImageCodexConnect:
       'หากต้องการสร้างภาพด้วยแพ็กเกจ ChatGPT ให้เชื่อมต่อโปรแกรม Codex ด้วยบัญชี ChatGPT เดียวกัน OpenAI ไม่อนุญาตให้สร้างภาพผ่านการเชื่อมต่อ ChatGPT โดยตรงของแอป',
     setAiImageCodexConnectAction: 'เชื่อมต่อ Codex',
@@ -6460,6 +6510,7 @@ export const strings = {
     newWhiteboard: 'Papan Tulis',
     newHwp: 'HWP',
     pdfToolsCard: 'Alat PDF',
+    pasteImage: 'Tempel tangkapan layar',
     pdfToolsCardSub: 'Gabung · pisah · atur',
     newPdf: 'PDF',
     openLocal: 'Buka file',
@@ -6487,6 +6538,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagram',
     filterWhiteboard: 'Papan Tulis',
+    filterImage: 'Gambar',
     filterAria: 'Filter menurut jenis',
     // List / bulk actions
     fileCount: '{n} file',
@@ -6716,7 +6768,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Tetap aktifkan',
     setAiImageCodex: 'Paket ChatGPT (program Codex)',
     setAiImageCodexHint:
-      'Gambar dibuat dengan paket ChatGPT Anda (Plus atau lebih tinggi) yang masuk di program Codex. OpenAI tidak mengizinkan pembuatan gambar melalui koneksi ChatGPT langsung di aplikasi. Jika Codex tidak bisa digunakan, penyedia berbasis kunci yang sudah disiapkan dipakai sebagai gantinya.',
+      'Gambar dibuat dengan paket ChatGPT Anda (Plus atau lebih tinggi) yang masuk di program Codex. OpenAI tidak mengizinkan pembuatan gambar melalui koneksi ChatGPT langsung di aplikasi. Jika Codex tidak bisa digunakan, Antigravity yang terhubung atau penyedia berbasis kunci yang sudah disiapkan dipakai sebagai gantinya.',
+    setAiImageAntigravity: 'Paket Google AI (program Antigravity)',
+    setAiImageAntigravityHint:
+      'Gambar dibuat dengan paket Google AI yang masuk di program Antigravity. Orang di Google dapat meninjau apa yang dikirim, jadi jangan kirim gambar rahasia. Jika Antigravity tidak bisa digunakan, Codex atau penyedia berbasis kunci yang sudah disiapkan dipakai sebagai gantinya.',
     setAiImageCodexConnect:
       'Untuk membuat gambar dengan paket ChatGPT, hubungkan program Codex dengan akun ChatGPT yang sama. OpenAI tidak mengizinkan pembuatan gambar melalui koneksi ChatGPT langsung di aplikasi.',
     setAiImageCodexConnectAction: 'Hubungkan Codex',
@@ -7108,6 +7163,7 @@ export const strings = {
     newWhiteboard: 'Доска',
     newHwp: 'HWP',
     pdfToolsCard: 'Инструменты PDF',
+    pasteImage: 'Вставить снимок экрана',
     pdfToolsCardSub: 'Объединить · разделить · упорядочить',
     newPdf: 'PDF',
     openLocal: 'Открыть файл',
@@ -7135,6 +7191,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Диаграмма',
     filterWhiteboard: 'Доска',
+    filterImage: 'Изображения',
     filterAria: 'Фильтр по типу',
     // List / bulk actions
     fileCount: 'Файлов: {n}',
@@ -7362,7 +7419,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Всё равно включить',
     setAiImageCodex: 'Тариф ChatGPT (программа Codex)',
     setAiImageCodexHint:
-      'Изображения создаются по вашему тарифу ChatGPT (Plus или выше), с которым выполнен вход в программу Codex. Через прямое подключение ChatGPT в приложении OpenAI не разрешает создавать изображения. Если Codex использовать нельзя, вместо него применяется настроенный провайдер с ключом.',
+      'Изображения создаются по вашему тарифу ChatGPT (Plus или выше), с которым выполнен вход в программу Codex. Через прямое подключение ChatGPT в приложении OpenAI не разрешает создавать изображения. Если Codex использовать нельзя, вместо него применяется подключённый Antigravity или настроенный провайдер с ключом.',
+    setAiImageAntigravity: 'Тариф Google AI (программа Antigravity)',
+    setAiImageAntigravityHint:
+      'Изображения создаются по тарифу Google AI, с которым выполнен вход в программу Antigravity. Сотрудники Google могут просматривать отправленное, поэтому не отправляйте конфиденциальные изображения. Если Antigravity использовать нельзя, вместо него применяется Codex или настроенный провайдер с ключом.',
     setAiImageCodexConnect:
       'Чтобы создавать изображения по тарифу ChatGPT, подключите программу Codex с тем же аккаунтом ChatGPT. Через прямое подключение ChatGPT в приложении OpenAI не разрешает создавать изображения.',
     setAiImageCodexConnectAction: 'Подключить Codex',
@@ -7756,6 +7816,7 @@ export const strings = {
     newWhiteboard: 'لوح أبيض',
     newHwp: 'HWP',
     pdfToolsCard: 'أدوات PDF',
+    pasteImage: 'لصق لقطة شاشة',
     pdfToolsCardSub: 'دمج · تقسيم · تنظيم',
     newPdf: 'PDF',
     openLocal: 'فتح ملف',
@@ -7783,6 +7844,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'مخطط',
     filterWhiteboard: 'لوح أبيض',
+    filterImage: 'الصور',
     filterAria: 'تصفية حسب النوع',
     // List / bulk actions
     fileCount: '{n} ملفات',
@@ -8005,7 +8067,10 @@ export const strings = {
     setAiHeadlessConfirm: 'تشغيل على أي حال',
     setAiImageCodex: 'خطة ChatGPT (برنامج Codex)',
     setAiImageCodexHint:
-      'تُولَّد الصور عبر خطتك في ChatGPT (Plus أو أعلى) التي سُجِّل بها الدخول إلى برنامج Codex. لا تسمح OpenAI بتوليد الصور عبر اتصال ChatGPT المباشر في التطبيق. وإذا تعذّر استخدام Codex يُستخدم بدلًا منه مزوّد يعمل بمفتاح تم إعداده.',
+      'تُولَّد الصور عبر خطتك في ChatGPT (Plus أو أعلى) التي سُجِّل بها الدخول إلى برنامج Codex. لا تسمح OpenAI بتوليد الصور عبر اتصال ChatGPT المباشر في التطبيق. وإذا تعذّر استخدام Codex يُستخدم بدلًا منه Antigravity المتصل أو مزوّد يعمل بمفتاح تم إعداده.',
+    setAiImageAntigravity: 'خطة Google AI (برنامج Antigravity)',
+    setAiImageAntigravityHint:
+      'تُولَّد الصور عبر خطة Google AI التي سُجِّل بها الدخول إلى برنامج Antigravity. قد يطّلع موظفو Google على ما يُرسَل، فلا ترسل صورًا سرية. وإذا تعذّر استخدام Antigravity يُستخدم بدلًا منه Codex أو مزوّد يعمل بمفتاح تم إعداده.',
     setAiImageCodexConnect:
       'لتوليد الصور بخطتك في ChatGPT، اربط برنامج Codex بحساب ChatGPT نفسه. لا تسمح OpenAI بتوليد الصور عبر اتصال ChatGPT المباشر في التطبيق.',
     setAiImageCodexConnectAction: 'ربط Codex',
@@ -8386,6 +8451,7 @@ export const strings = {
     newWhiteboard: 'Quadro branco',
     newHwp: 'HWP',
     pdfToolsCard: 'Ferramentas de PDF',
+    pasteImage: 'Colar captura de tela',
     pdfToolsCardSub: 'Combinar · dividir · organizar',
     newPdf: 'PDF',
     openLocal: 'Abrir arquivo',
@@ -8412,6 +8478,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagrama',
     filterWhiteboard: 'Quadro branco',
+    filterImage: 'Imagens',
     filterAria: 'Filtrar por tipo',
     fileCount: '{n} arquivos',
     fileCountOne: '{n} arquivo',
@@ -8639,7 +8706,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Ativar mesmo assim',
     setAiImageCodex: 'Plano do ChatGPT (programa Codex)',
     setAiImageCodexHint:
-      'As imagens são geradas com o seu plano do ChatGPT (Plus ou superior) conectado ao programa Codex. A OpenAI não permite gerar imagens pela conexão direta do ChatGPT no aplicativo. Quando o Codex não puder ser usado, um provedor com chave já configurado é usado no lugar.',
+      'As imagens são geradas com o seu plano do ChatGPT (Plus ou superior) conectado ao programa Codex. A OpenAI não permite gerar imagens pela conexão direta do ChatGPT no aplicativo. Quando o Codex não puder ser usado, o Antigravity conectado ou um provedor com chave já configurado é usado no lugar.',
+    setAiImageAntigravity: 'Plano do Google AI (programa Antigravity)',
+    setAiImageAntigravityHint:
+      'As imagens são geradas com o plano do Google AI conectado ao programa Antigravity. Pessoas do Google podem analisar o que é enviado, portanto não envie imagens confidenciais. Quando o Antigravity não puder ser usado, o Codex ou um provedor com chave já configurado é usado no lugar.',
     setAiImageCodexConnect:
       'Para gerar imagens com o seu plano do ChatGPT, conecte o programa Codex com a mesma conta do ChatGPT. A OpenAI não permite gerar imagens pela conexão direta do ChatGPT no aplicativo.',
     setAiImageCodexConnectAction: 'Conectar o Codex',
@@ -9029,6 +9099,7 @@ export const strings = {
     newWhiteboard: 'Lavagna',
     newHwp: 'HWP',
     pdfToolsCard: 'Strumenti PDF',
+    pasteImage: 'Incolla schermata',
     pdfToolsCardSub: 'Unisci · dividi · organizza',
     newPdf: 'PDF',
     openLocal: 'Apri file',
@@ -9055,6 +9126,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagramma',
     filterWhiteboard: 'Lavagna',
+    filterImage: 'Immagini',
     filterAria: 'Filtra per tipo',
     fileCount: '{n} file',
     fileCountOne: '{n} file',
@@ -9282,7 +9354,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Attiva comunque',
     setAiImageCodex: 'Piano ChatGPT (programma Codex)',
     setAiImageCodexHint:
-      'Le immagini vengono generate con il tuo piano ChatGPT (Plus o superiore) con cui hai effettuato l’accesso al programma Codex. OpenAI non consente di generare immagini tramite la connessione diretta a ChatGPT dell’app. Se Codex non può essere usato, viene utilizzato al suo posto un provider con chiave già configurato.',
+      'Le immagini vengono generate con il tuo piano ChatGPT (Plus o superiore) con cui hai effettuato l’accesso al programma Codex. OpenAI non consente di generare immagini tramite la connessione diretta a ChatGPT dell’app. Se Codex non può essere usato, viene utilizzato al suo posto Antigravity, se collegato, o un provider con chiave già configurato.',
+    setAiImageAntigravity: 'Piano Google AI (programma Antigravity)',
+    setAiImageAntigravityHint:
+      'Le immagini vengono generate con il piano Google AI con cui è stato effettuato l’accesso al programma Antigravity. Il personale di Google può esaminare ciò che viene inviato, quindi non inviare immagini riservate. Se Antigravity non può essere usato, viene utilizzato al suo posto Codex o un provider con chiave già configurato.',
     setAiImageCodexConnect:
       'Per generare immagini con il tuo piano ChatGPT, collega il programma Codex con lo stesso account ChatGPT. OpenAI non consente di generare immagini tramite la connessione diretta a ChatGPT dell’app.',
     setAiImageCodexConnectAction: 'Collega Codex',
@@ -9673,6 +9748,7 @@ export const strings = {
     newWhiteboard: 'Tablica',
     newHwp: 'HWP',
     pdfToolsCard: 'Narzędzia PDF',
+    pasteImage: 'Wklej zrzut ekranu',
     pdfToolsCardSub: 'Łącz · dziel · porządkuj',
     newPdf: 'PDF',
     openLocal: 'Otwórz plik',
@@ -9699,6 +9775,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagram',
     filterWhiteboard: 'Tablica',
+    filterImage: 'Obrazy',
     filterAria: 'Filtruj według typu',
     fileCount: 'Pliki: {n}',
     fileCountOne: '{n} plik',
@@ -9924,7 +10001,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Włącz mimo to',
     setAiImageCodex: 'Plan ChatGPT (program Codex)',
     setAiImageCodexHint:
-      'Obrazy są generowane w ramach twojego planu ChatGPT (Plus lub wyższego), na który zalogowano program Codex. OpenAI nie pozwala generować obrazów przez bezpośrednie połączenie aplikacji z ChatGPT. Gdy nie można użyć Codex, zamiast niego używany jest skonfigurowany dostawca z kluczem.',
+      'Obrazy są generowane w ramach twojego planu ChatGPT (Plus lub wyższego), na który zalogowano program Codex. OpenAI nie pozwala generować obrazów przez bezpośrednie połączenie aplikacji z ChatGPT. Gdy nie można użyć Codex, zamiast niego używany jest połączony Antigravity lub skonfigurowany dostawca z kluczem.',
+    setAiImageAntigravity: 'Plan Google AI (program Antigravity)',
+    setAiImageAntigravityHint:
+      'Obrazy są generowane w ramach planu Google AI, na który zalogowano program Antigravity. Pracownicy Google mogą przeglądać wysłane treści, więc nie wysyłaj poufnych obrazów. Gdy nie można użyć Antigravity, zamiast niego używany jest Codex lub skonfigurowany dostawca z kluczem.',
     setAiImageCodexConnect:
       'Aby generować obrazy w ramach planu ChatGPT, połącz program Codex z tym samym kontem ChatGPT. OpenAI nie pozwala generować obrazów przez bezpośrednie połączenie aplikacji z ChatGPT.',
     setAiImageCodexConnectAction: 'Połącz Codex',
@@ -10313,6 +10393,7 @@ export const strings = {
     newWhiteboard: 'Tabule',
     newHwp: 'HWP',
     pdfToolsCard: 'Nástroje PDF',
+    pasteImage: 'Vložit snímek obrazovky',
     pdfToolsCardSub: 'Spojit · rozdělit · uspořádat',
     newPdf: 'PDF',
     openLocal: 'Otevřít soubor',
@@ -10339,6 +10420,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagram',
     filterWhiteboard: 'Tabule',
+    filterImage: 'Obrázky',
     filterAria: 'Filtrovat podle typu',
     fileCount: '{n} souborů',
     fileCountOne: '{n} soubor',
@@ -10512,7 +10594,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Přesto zapnout',
     setAiImageCodex: 'Tarif ChatGPT (program Codex)',
     setAiImageCodexHint:
-      'Obrázky se generují přes váš tarif ChatGPT (Plus nebo vyšší), ke kterému je přihlášen program Codex. Přes přímé připojení aplikace k ChatGPT OpenAI generování obrázků nepovoluje. Když Codex nelze použít, použije se místo něj nastavený poskytovatel s klíčem.',
+      'Obrázky se generují přes váš tarif ChatGPT (Plus nebo vyšší), ke kterému je přihlášen program Codex. Přes přímé připojení aplikace k ChatGPT OpenAI generování obrázků nepovoluje. Když Codex nelze použít, použije se místo něj připojený Antigravity nebo nastavený poskytovatel s klíčem.',
+    setAiImageAntigravity: 'Tarif Google AI (program Antigravity)',
+    setAiImageAntigravityHint:
+      'Obrázky se generují přes tarif Google AI, ke kterému je přihlášen program Antigravity. Pracovníci Googlu mohou odeslaný obsah zkontrolovat, proto neposílejte důvěrné obrázky. Když Antigravity nelze použít, použije se místo něj Codex nebo nastavený poskytovatel s klíčem.',
     setAiImageCodexConnect:
       'Chcete-li generovat obrázky v rámci tarifu ChatGPT, připojte program Codex se stejným účtem ChatGPT. Přes přímé připojení aplikace k ChatGPT OpenAI generování obrázků nepovoluje.',
     setAiImageCodexConnectAction: 'Připojit Codex',
@@ -10948,6 +11033,7 @@ export const strings = {
     newWhiteboard: 'Whiteboard',
     newHwp: 'HWP',
     pdfToolsCard: 'PDF-hulpmiddelen',
+    pasteImage: 'Schermafbeelding plakken',
     pdfToolsCardSub: 'Samenvoegen · splitsen · ordenen',
     newPdf: 'PDF',
     openLocal: 'Bestand openen',
@@ -10974,6 +11060,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagram',
     filterWhiteboard: 'Whiteboard',
+    filterImage: 'Afbeeldingen',
     filterAria: 'Filteren op type',
     fileCount: '{n} bestanden',
     fileCountOne: '{n} bestand',
@@ -11199,7 +11286,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Toch inschakelen',
     setAiImageCodex: 'ChatGPT-abonnement (Codex-programma)',
     setAiImageCodexHint:
-      'Afbeeldingen worden gegenereerd met je ChatGPT-abonnement (Plus of hoger) waarmee het Codex-programma is aangemeld. Via de directe ChatGPT-verbinding van de app staat OpenAI het genereren van afbeeldingen niet toe. Als Codex niet kan worden gebruikt, wordt in plaats daarvan een ingestelde provider met een sleutel gebruikt.',
+      'Afbeeldingen worden gegenereerd met je ChatGPT-abonnement (Plus of hoger) waarmee het Codex-programma is aangemeld. Via de directe ChatGPT-verbinding van de app staat OpenAI het genereren van afbeeldingen niet toe. Als Codex niet kan worden gebruikt, wordt in plaats daarvan het verbonden Antigravity of een ingestelde provider met een sleutel gebruikt.',
+    setAiImageAntigravity: 'Google AI-abonnement (Antigravity-programma)',
+    setAiImageAntigravityHint:
+      'Afbeeldingen worden gegenereerd met het Google AI-abonnement waarmee het Antigravity-programma is aangemeld. Medewerkers van Google kunnen bekijken wat wordt verzonden, dus verstuur geen vertrouwelijke afbeeldingen. Als Antigravity niet kan worden gebruikt, wordt in plaats daarvan Codex of een ingestelde provider met een sleutel gebruikt.',
     setAiImageCodexConnect:
       'Om afbeeldingen te maken met je ChatGPT-abonnement, verbind je het Codex-programma met hetzelfde ChatGPT-account. Via de directe ChatGPT-verbinding van de app staat OpenAI het genereren van afbeeldingen niet toe.',
     setAiImageCodexConnectAction: 'Codex verbinden',
@@ -11587,6 +11677,7 @@ export const strings = {
     newWhiteboard: 'Papan Putih',
     newHwp: 'HWP',
     pdfToolsCard: 'Alat PDF',
+    pasteImage: 'Tampal tangkapan skrin',
     pdfToolsCardSub: 'Gabung · pisah · susun',
     newPdf: 'PDF',
     openLocal: 'Buka fail',
@@ -11613,6 +11704,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Rajah',
     filterWhiteboard: 'Papan Putih',
+    filterImage: 'Imej',
     filterAria: 'Tapis mengikut jenis',
     fileCount: '{n} fail',
     fileCountOne: '{n} fail',
@@ -11838,7 +11930,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Hidupkan juga',
     setAiImageCodex: 'Pelan ChatGPT (program Codex)',
     setAiImageCodexHint:
-      'Imej dijana dengan pelan ChatGPT anda (Plus atau lebih tinggi) yang dilog masuk dalam program Codex. OpenAI tidak membenarkan penjanaan imej melalui sambungan ChatGPT terus dalam aplikasi. Apabila Codex tidak dapat digunakan, penyedia berasaskan kunci yang telah disediakan digunakan sebagai ganti.',
+      'Imej dijana dengan pelan ChatGPT anda (Plus atau lebih tinggi) yang dilog masuk dalam program Codex. OpenAI tidak membenarkan penjanaan imej melalui sambungan ChatGPT terus dalam aplikasi. Apabila Codex tidak dapat digunakan, Antigravity yang disambungkan atau penyedia berasaskan kunci yang telah disediakan digunakan sebagai ganti.',
+    setAiImageAntigravity: 'Pelan Google AI (program Antigravity)',
+    setAiImageAntigravityHint:
+      'Imej dijana dengan pelan Google AI yang dilog masuk dalam program Antigravity. Kakitangan Google mungkin menyemak perkara yang dihantar, jadi jangan hantar imej sulit. Apabila Antigravity tidak dapat digunakan, Codex atau penyedia berasaskan kunci yang telah disediakan digunakan sebagai ganti.',
     setAiImageCodexConnect:
       'Untuk menjana imej dengan pelan ChatGPT anda, sambungkan program Codex dengan akaun ChatGPT yang sama. OpenAI tidak membenarkan penjanaan imej melalui sambungan ChatGPT terus dalam aplikasi.',
     setAiImageCodexConnectAction: 'Sambungkan Codex',
@@ -12226,6 +12321,7 @@ export const strings = {
     newWhiteboard: 'לוח לבן',
     newHwp: 'HWP',
     pdfToolsCard: 'כלי PDF',
+    pasteImage: 'הדבקת צילום מסך',
     pdfToolsCardSub: 'איחוד · פיצול · סידור',
     newPdf: 'PDF',
     openLocal: 'פתיחת קובץ',
@@ -12252,6 +12348,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'תרשים',
     filterWhiteboard: 'לוח לבן',
+    filterImage: 'תמונות',
     filterAria: 'סינון לפי סוג',
     fileCount: '{n} קבצים',
     fileCountOne: 'קובץ אחד',
@@ -12469,7 +12566,10 @@ export const strings = {
     setAiHeadlessConfirm: 'להפעיל בכל זאת',
     setAiImageCodex: 'תוכנית ChatGPT (תוכנת Codex)',
     setAiImageCodexHint:
-      'תמונות נוצרות דרך תוכנית ה-ChatGPT שלכם (Plus ומעלה) שאיתה מחוברת תוכנת Codex. OpenAI לא מאפשרת ליצור תמונות דרך החיבור הישיר של האפליקציה ל-ChatGPT. כשאי אפשר להשתמש ב-Codex, נעשה במקומה שימוש בספק עם מפתח שהוגדר.',
+      'תמונות נוצרות דרך תוכנית ה-ChatGPT שלכם (Plus ומעלה) שאיתה מחוברת תוכנת Codex. OpenAI לא מאפשרת ליצור תמונות דרך החיבור הישיר של האפליקציה ל-ChatGPT. כשאי אפשר להשתמש ב-Codex, נעשה במקומה שימוש ב-Antigravity המחוברת או בספק עם מפתח שהוגדר.',
+    setAiImageAntigravity: 'תוכנית Google AI (תוכנת Antigravity)',
+    setAiImageAntigravityHint:
+      'תמונות נוצרות דרך תוכנית Google AI שאיתה מחוברת תוכנת Antigravity. עובדי Google עשויים לעיין במה שנשלח, ולכן אין לשלוח תמונות סודיות. כשאי אפשר להשתמש ב-Antigravity, נעשה במקומה שימוש ב-Codex או בספק עם מפתח שהוגדר.',
     setAiImageCodexConnect:
       'כדי ליצור תמונות עם תוכנית ה-ChatGPT שלכם, חברו את תוכנת Codex עם אותו חשבון ChatGPT. OpenAI לא מאפשרת ליצור תמונות דרך החיבור הישיר של האפליקציה ל-ChatGPT.',
     setAiImageCodexConnectAction: 'חיבור Codex',
@@ -12839,6 +12939,7 @@ export const strings = {
     newWhiteboard: 'व्हाइटबोर्ड',
     newHwp: 'HWP',
     pdfToolsCard: 'PDF टूल',
+    pasteImage: 'स्क्रीनशॉट चिपकाएँ',
     pdfToolsCardSub: 'जोड़ें · बाँटें · व्यवस्थित करें',
     newPdf: 'PDF',
     openLocal: 'फ़ाइल खोलें',
@@ -12865,6 +12966,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'आरेख',
     filterWhiteboard: 'व्हाइटबोर्ड',
+    filterImage: 'चित्र',
     filterAria: 'प्रकार के अनुसार फ़िल्टर करें',
     fileCount: '{n} फ़ाइलें',
     fileCountOne: '{n} फ़ाइल',
@@ -13089,7 +13191,10 @@ export const strings = {
     setAiHeadlessConfirm: 'फिर भी चालू करें',
     setAiImageCodex: 'ChatGPT प्लान (Codex प्रोग्राम)',
     setAiImageCodexHint:
-      'इमेज उस ChatGPT प्लान (Plus या उससे ऊपर) से बनाई जाती हैं जिससे Codex प्रोग्राम में साइन इन किया गया है। ऐप के सीधे ChatGPT कनेक्शन से OpenAI इमेज बनाने की अनुमति नहीं देता। जब Codex का उपयोग नहीं हो सकता, तो उसकी जगह सेट किया गया कुंजी वाला प्रदाता उपयोग होता है।',
+      'इमेज उस ChatGPT प्लान (Plus या उससे ऊपर) से बनाई जाती हैं जिससे Codex प्रोग्राम में साइन इन किया गया है। ऐप के सीधे ChatGPT कनेक्शन से OpenAI इमेज बनाने की अनुमति नहीं देता। जब Codex का उपयोग नहीं हो सकता, तो उसकी जगह कनेक्ट किया गया Antigravity या सेट किया गया कुंजी वाला प्रदाता उपयोग होता है।',
+    setAiImageAntigravity: 'Google AI प्लान (Antigravity प्रोग्राम)',
+    setAiImageAntigravityHint:
+      'इमेज उस Google AI प्लान से बनाई जाती हैं जिससे Antigravity प्रोग्राम में साइन इन किया गया है। Google के कर्मचारी भेजी गई सामग्री देख सकते हैं, इसलिए गोपनीय इमेज न भेजें। जब Antigravity का उपयोग नहीं हो सकता, तो उसकी जगह Codex या सेट किया गया कुंजी वाला प्रदाता उपयोग होता है।',
     setAiImageCodexConnect:
       'अपने ChatGPT प्लान से इमेज बनाने के लिए, उसी ChatGPT खाते से Codex प्रोग्राम कनेक्ट करें। ऐप के सीधे ChatGPT कनेक्शन से OpenAI इमेज बनाने की अनुमति नहीं देता।',
     setAiImageCodexConnectAction: 'Codex कनेक्ट करें',
@@ -13466,6 +13571,7 @@ export const strings = {
     newWhiteboard: '白板',
     newHwp: 'HWP',
     pdfToolsCard: 'PDF 工具',
+    pasteImage: '貼上螢幕擷取畫面',
     pdfToolsCardSub: '合併 · 分割 · 整理',
     newPdf: 'PDF',
     openLocal: '開啟檔案',
@@ -13492,6 +13598,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: '圖表',
     filterWhiteboard: '白板',
+    filterImage: '圖片',
     filterAria: '依類型篩選',
     fileCount: '{n} 個檔案',
     fileCountOne: '{n} 個檔案',
@@ -13703,7 +13810,10 @@ export const strings = {
     setAiHeadlessConfirm: '仍要開啟',
     setAiImageCodex: 'ChatGPT 方案（Codex 程式）',
     setAiImageCodexHint:
-      '用登入了 Codex 程式的 ChatGPT 方案（Plus 以上）產生圖片。OpenAI 不允許透過本應用程式直接連線的 ChatGPT 產生圖片。Codex 無法使用時，改用已設定好的 key 方式服務商。',
+      '用登入了 Codex 程式的 ChatGPT 方案（Plus 以上）產生圖片。OpenAI 不允許透過本應用程式直接連線的 ChatGPT 產生圖片。Codex 無法使用時，改用已連線的 Antigravity 或已設定好的 key 方式服務商。',
+    setAiImageAntigravity: 'Google AI 方案（Antigravity 程式）',
+    setAiImageAntigravityHint:
+      '用登入了 Antigravity 程式的 Google AI 方案產生圖片。Google 的工作人員可能會檢視傳送的內容，請勿傳送機密圖片。Antigravity 無法使用時，改用 Codex 或已設定好的 key 方式服務商。',
     setAiImageCodexConnect:
       '要用 ChatGPT 方案產生圖片，請用同一個 ChatGPT 帳號連線 Codex 程式。OpenAI 不允許透過本應用程式直接連線的 ChatGPT 產生圖片。',
     setAiImageCodexConnectAction: '連線 Codex',

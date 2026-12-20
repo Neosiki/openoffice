@@ -25,12 +25,25 @@ const PDF_BYTES = Buffer.from('%PDF-1.7 the preview')
 
 /** The hidden windows printMarkdownPdf opens: what each loaded and how it was asked. */
 const pdfWindows = vi.hoisted(
-  () => [] as { options: unknown; html: string; pdfOptions: unknown; destroyed: boolean }[],
+  () =>
+    [] as {
+      options: unknown
+      html: string
+      pdfOptions: unknown
+      printOptions: unknown
+      destroyed: boolean
+    }[],
 )
 
 vi.mock('electron', () => {
   class BrowserWindow {
-    record = { options: null as unknown, html: '', pdfOptions: null as unknown, destroyed: false }
+    record = {
+      options: null as unknown,
+      html: '',
+      pdfOptions: null as unknown,
+      printOptions: null as unknown,
+      destroyed: false,
+    }
     constructor(options: unknown) {
       this.record.options = options
       pdfWindows.push(this.record)
@@ -50,7 +63,13 @@ vi.mock('electron', () => {
         this.record.pdfOptions = options
         return Buffer.from('%PDF-1.7 the preview')
       },
+      print: (options: unknown, done: (ok: boolean, reason: string) => void) => {
+        this.record.printOptions = options
+        done(true, '')
+      },
     }
+    show() {}
+    focus() {}
     destroy() {
       this.record.destroyed = true
     }
@@ -90,6 +109,7 @@ vi.mock('electron', () => {
 })
 
 import { createMarkdownView } from '../src/main/markdown-main'
+import { plainPrintWindow, printMarkdownDocument } from '../src/main/print-document'
 import { printMarkdownPdf } from '../src/main/print-pdf'
 import { markdownJobPdf, registerMarkdownPrintLayout } from '../src/main/print-layout'
 import { MARKDOWN_PRINT_OPTIONS, normalizeMarkdownPrintOptions } from '../src/shared/print-options'
@@ -101,7 +121,10 @@ const JOB: MarkdownPrintLayoutJob = { html: HTML, pages: null, options: LETTER, 
 
 class FacesWindow implements PrintLayoutWindow {
   printOptions: PrintLayoutPrintOptions | null = null
-  async loadFile() {}
+  html = ''
+  async loadFile(path: string) {
+    this.html = readFileSync(path, 'utf8')
+  }
   webContents = {
     executeJavaScript: async () => true,
     print: (options: PrintLayoutPrintOptions, done: (ok: boolean, reason: string) => void) => {
@@ -249,6 +272,7 @@ describe('the Markdown print layout channels', () => {
     registerMarkdownPrintLayout({
       ipcMain: ipc,
       createPrintWindow: () => facesWin,
+      createPlainWindow: () => new FacesWindow(),
       pickSavePath: async () => null,
       makePdf: make,
       runner,
@@ -265,6 +289,40 @@ describe('the Markdown print layout channels', () => {
     expect(facesWin.printOptions).toMatchObject({ silent: false, collate: true })
   })
 
+  it('print the note itself to an in-app printer when no option rearranges it', async () => {
+    const ipc = new FakeIpcMain()
+    const plain = new FacesWindow()
+    const runner = fakeRunner()
+    const make = vi.fn(async () => PDF_BYTES)
+    registerMarkdownPrintLayout({
+      ipcMain: ipc,
+      createPrintWindow: () => {
+        throw new Error('the note has its own window, without scripts')
+      },
+      createPlainWindow: () => plain,
+      pickSavePath: async () => null,
+      makePdf: make,
+      runner,
+      platform: 'win32',
+    })
+    const answer = await ipc.invoke('markdown:print-layout-print', event, {
+      options: createDefaultOptions(),
+      editor: { ...JOB, pages: { from: 2, to: 3 } },
+      job: { deviceName: '' },
+    })
+    expect(answer).toEqual({ ok: true })
+    expect(make).not.toHaveBeenCalled()
+    expect(runner.requests).toEqual([])
+    expect(plain.html).toBe(HTML)
+    expect(plain.printOptions).toMatchObject({
+      silent: true,
+      landscape: true,
+      // Letter, and pages 2-3 counted from 0
+      pageSize: { width: 215_900, height: 279_400 },
+      pageRanges: [{ from: 1, to: 2 }],
+    })
+  })
+
   it('save the arranged PDF where the PDF dialog points, and build nothing when it is canceled', async () => {
     const ipc = new FakeIpcMain()
     const target = join(dir, 'arranged.pdf')
@@ -274,6 +332,7 @@ describe('the Markdown print layout channels', () => {
     registerMarkdownPrintLayout({
       ipcMain: ipc,
       createPrintWindow: () => new FacesWindow(),
+      createPlainWindow: () => new FacesWindow(),
       pickSavePath: pick,
       makePdf: make,
       runner,
@@ -302,6 +361,7 @@ describe('the Markdown print layout channels', () => {
     registerMarkdownPrintLayout({
       ipcMain: ipc,
       createPrintWindow: () => new FacesWindow(),
+      createPlainWindow: () => new FacesWindow(),
       pickSavePath: async () => null,
       makePdf: make,
       runner,
@@ -313,6 +373,22 @@ describe('the Markdown print layout channels', () => {
     expect(answer).toMatchObject({ ok: false, error: expect.stringMatching(/markdown/) })
     expect(make).not.toHaveBeenCalled()
     expect(runner.requests).toEqual([])
+  })
+})
+
+describe('the printer windows', () => {
+  it('give the system dialog the chosen pages counted from 0, as Electron takes them', async () => {
+    expect(await printMarkdownDocument(HTML, { from: 2, to: 3 })).toEqual({ ok: true })
+    expect(pdfWindows[0]!.printOptions).toMatchObject({ pageRanges: [{ from: 1, to: 2 }] })
+  })
+
+  it('load an in-app printer job with scripts off and no probe', async () => {
+    const win = plainPrintWindow()
+    expect(pdfWindows[0]!.options).toEqual({
+      show: false,
+      webPreferences: { sandbox: true, javascript: false },
+    })
+    await expect(win.webContents.executeJavaScript('probe')).resolves.toBeUndefined()
   })
 })
 

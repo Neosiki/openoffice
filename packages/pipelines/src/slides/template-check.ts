@@ -9,11 +9,18 @@
  */
 import { HeuristicMetrics } from '@genoffice/pptx-render'
 import { auditDeck } from './audit-deck'
-import { buildPagePptx, parsePageSpec, SAMPLE_MAX_ELEMENTS, type PageSpec } from './page-spec'
+import {
+  buildPagePptx,
+  elementParagraphs,
+  parsePageSpec,
+  SAMPLE_MAX_ELEMENTS,
+  type PageSpec,
+} from './page-spec'
 import { pageColors, pageEffects, pageText } from './stage-check'
 import {
   SLIDE_TEMPLATE_EFFECTS,
   SLIDE_TEMPLATE_FONTS,
+  SLIDE_TEMPLATE_GUIDE_MAX_CHARS,
   type SlideTemplateEffect,
   SLIDE_TEMPLATE_ID_PATTERN,
   SLIDE_TEMPLATE_SCHEMES,
@@ -249,8 +256,8 @@ export async function validateSlideTemplate(
   const inPalette = (color: string): boolean => palette.has(color) || NEUTRAL.has(color)
 
   if (!isRecord(t.source)) {
-    add('field', 'source', 'source must be { repo, commit, path }')
-  } else {
+    add('field', 'source', 'source must be { repo, commit, path }, or { original: true }')
+  } else if (t.source.original !== true) {
     if (!isText(t.source.repo)) add('field', 'source.repo', 'source.repo must name the repository')
     if (typeof t.source.commit !== 'string' || !COMMIT.test(t.source.commit)) {
       add('field', 'source.commit', 'source.commit must be the full 40-character commit hash')
@@ -338,6 +345,25 @@ export async function validateSlideTemplate(
     }
   }
 
+  if (t.pageGuide !== undefined) {
+    if (!isText(t.pageGuide) || NON_LATIN_SCRIPT.test(t.pageGuide)) {
+      add('field', 'pageGuide', 'pageGuide must be English text')
+    } else {
+      if (t.pageGuide.length > SLIDE_TEMPLATE_GUIDE_MAX_CHARS) {
+        add(
+          'style_length',
+          'pageGuide',
+          `pageGuide is ${t.pageGuide.length} characters; the limit is ${SLIDE_TEMPLATE_GUIDE_MAX_CHARS}`,
+        )
+      }
+      // Colors are named by role there, so a color the user asked for instead still applies.
+      const color = /#[0-9a-f]{3,8}\b/i.exec(t.pageGuide)
+      if (color) {
+        add('style_color', 'pageGuide', `name colors by their role instead of "${color[0]}"`)
+      }
+    }
+  }
+
   const inline = t.sampleCover !== undefined
   // The same round-trip QA runs for all authored roles.
   const sampledEffects = new Set<SlideTemplateEffect>()
@@ -405,9 +431,8 @@ export async function validateSlideTemplate(
       // The builder writes a run color as six digits, so alpha on text is lost:
       // a numeral meant to be faint would land fully opaque. Fills and strokes keep alpha.
       for (const [i, el] of spec.elements.entries()) {
-        if (el.type === 'image') continue
         const translucent = new Set<string>()
-        for (const p of el.paragraphs ?? []) {
+        for (const p of elementParagraphs(el)) {
           for (const r of p.runs) if (r.color && !HEX6.test(r.color)) translucent.add(r.color)
         }
         for (const color of translucent) {
@@ -421,8 +446,7 @@ export async function validateSlideTemplate(
       if (fontsValid) {
         const used = new Set<string>()
         for (const el of spec.elements) {
-          if (el.type === 'image') continue
-          for (const p of el.paragraphs ?? []) {
+          for (const p of elementParagraphs(el)) {
             for (const r of p.runs) if (r.text.trim()) used.add(r.font ?? '')
           }
         }

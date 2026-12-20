@@ -2253,7 +2253,8 @@ export class HwpDocument {
     /**
      * 비밀번호로 보호된 HWP/HWPX 파일을 비밀번호와 함께 로드한다.
      *
-     * HWP5 EncryptVersion 4, 압축 HWP3와 ODF AES-256-CBC HWPX를 지원한다.
+     * HWP5 EncryptVersion 4·0(구형 DES, 읽기 전용), 압축 HWP3와 ODF AES-256-CBC HWPX를
+     * 지원한다.
      * 구버전/비압축 HWP3 암호화와 DRM은 지원하지 않는다.
      * 비밀번호가 틀린 경우 JS 측에서 잡을 수 있도록 에러 메시지에
      * "비밀번호가 일치하지 않"이 포함된 `JsValue` 를 반환한다.
@@ -3093,6 +3094,11 @@ export class HwpDocument {
      */
     stepDeferredPagination(fragment_budget: number): string;
     /**
+     * `collectCanvasMetricRequests`가 준 `hangulFaces`의 답. `registerCanvasMetricReplies`보다
+     * 먼저 부르며, 그 호출이 두 답을 함께 조판에 올린다.
+     */
+    supplyCanvasHangulAdvances(document: number, fonts: number, revision: number, json: string): void;
+    /**
      * 현재 WASM 빌드에서 PDF 입력을 사용할 수 있는지 문서 생성 전에 조회한다.
      */
     static supportsPdfImport(): boolean;
@@ -3919,6 +3925,7 @@ export interface InitOutput {
     readonly hwpdocument_splitTableCellsInRangeByPath: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number, number];
     readonly hwpdocument_splitTableCellsInRangeEx: (a: number, b: number, c: number) => [number, number, number, number];
     readonly hwpdocument_stepDeferredPagination: (a: number, b: number) => [number, number, number, number];
+    readonly hwpdocument_supplyCanvasHangulAdvances: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly hwpdocument_supportsPdfImport: () => number;
     readonly hwpdocument_swapPictureTransform: (a: number, b: number) => [number, number];
     readonly hwpdocument_tableEditAtCursor: (a: number, b: number, c: number, d: number) => [number, number, number, number];

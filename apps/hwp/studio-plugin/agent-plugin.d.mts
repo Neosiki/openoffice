@@ -293,6 +293,11 @@ export type AgentStyleParagraphsResult =
       rules: { style: string; paragraphs: number; skipped?: number }[]
       place?: AgentPlace
       keptOwnLook?: number
+      /**
+       * paragraphs given a style that numbers its paragraphs where lines start with a mark of
+       * their own: they took the look without the number, by style
+       */
+      numberOff?: { style: string; paragraphs: number }[]
       standIn?: AgentStandInFont[]
     }
   | { ok: false; reason: 'style_exists' }

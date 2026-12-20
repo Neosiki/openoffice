@@ -18,13 +18,13 @@ function withEllipsis(label: string): string {
  *  The .ai-typing-* style classes are provided by ai-panel.css / each app's styles.css. */
 export function AiTypingIndicator({
   label,
-  lang = 'en',
+  lang,
   slowHint,
   slowAfterSeconds = SLOW_RESPONSE_HINT_AFTER_S,
   paused = false,
 }: {
   readonly label: string
-  readonly lang?: Lang | undefined
+  readonly lang: Lang
   readonly slowHint?: string | undefined
   readonly slowAfterSeconds?: number | undefined
   readonly paused?: boolean | undefined
@@ -85,7 +85,7 @@ export function AiReplyProgress({
   }
   readonly thinking: string
   readonly working: string
-  readonly lang?: Lang | undefined
+  readonly lang: Lang
   /** Holds the elapsed count, e.g. while a question card waits for the person. */
   readonly paused?: boolean | undefined
 }): React.JSX.Element | null {

@@ -446,6 +446,7 @@ PDF tidak punya menu sendiri, jadi setiap pintasan di bawah ini mengikuti tab ak
 | Urungkan                 | ⌘Z    | Ctrl+Z          |
 | Ulangi                   | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Temukan (buka pencarian) | ⌘F    | Ctrl+F          |
+| Ganti                    | ⌃H    | Ctrl+H          |
 | Cetak                    | ⌘P    | Ctrl+P          |
 
 Urungkan dan Ulangi melangkah melalui riwayat dokumen; ketika kursor berada di kolom isian, keduanya meninggalkan `⌘Z` untuk kolom itu. `⌘P` membuka dialog cetak dalam aplikasi yang sama dengan tombol Cetak di toolbar.

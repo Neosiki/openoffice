@@ -353,6 +353,10 @@ class PackageEditor {
     if (!this.addedPaths.delete(path)) this.removed.add(path)
   }
 
+  removedPaths(): readonly string[] {
+    return [...this.removed]
+  }
+
   async canPatch(path: string): Promise<boolean> {
     if (this.overlay.has(path)) return true
     return this.source.canPatch?.(path) ?? true

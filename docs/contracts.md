@@ -306,7 +306,7 @@ draw.io 다이어그램(`.drawio`, `.dio`, `.drawio.svg`, `.drawio.png`)을 읽�
 - 환경변수 `GENOFFICE_MCP_COMPACT_SCHEMAS`는 예전 철자를 유지한다. `--http`의 토큰은 `--token`, 없으면 `GENOFFICE_MCP_TOKEN`에서 읽고, 둘 다 없으면 인증 없이 받는다. 인증 없이 받는 것은 이 PC 주소(`127.0.0.1`, `localhost`, `::1`)에서 열 때뿐이다. 그 밖의 `--host`에 토큰이 없으면 서버를 열지 않고 종료 코드 1, `error: "invalid_argument"`로 끝난다. 에이전트 설정 폴더를 찾을 때의 홈 폴더는 `GENOFFICE_HOME`으로 바꿀 수 있다.
 - 안내 자료는 리소스로도 내놓는다(`ieumoffice://guide/docs`, `…/sheets`, `…/hwp`, `…/diagram`, `…/map`, `…/slides`, `…/slides/design`, `…/slides/spec`, `…/slides/templates`, 내장 템플릿마다 `…/slides/templates/<id>`).
 - 내장 디자인 템플릿은 `ieumoffice guide slides templates [<id>]`로 고른다. 목록의 `--json`은 `detail.templates`(`[{ id, name, scheme, description, fonts }]`, 정해진 순서), 템플릿 하나는 `detail`(`{ id, name, scheme, description, fonts, styleSheet }`)이다. 모르는 id는 종료 코드 1, `error: "invalid_argument"`, `detail.templates`에 쓸 수 있는 id 목록이다. MCP `guide` 도구는 세 번째 위치 인자 `name`으로 id를 받는다.
-- 디자인 템플릿 목록에는 기존 12종과 Design Diversity 기반 60종이 이 순서로 나온다. `ieumoffice guide slides spec`에는 기존 색 문자열과 함께 배경·도형·글자 그라디언트, 투명도, 점선, 회전, 자유형 경로, 그림자·광택 및 패턴을 받을 수 있는 입력 형식이 있다.
+- 디자인 템플릿 목록에는 `research-talk`, 기존 12종, Design Diversity 기반 50종이 이 순서로 나온다. `ieumoffice guide slides spec`에는 파워포인트의 진짜 표가 되는 `table` 요소가 있고, 기존 색 문자열과 함께 배경·도형·글자 그라디언트, 투명도, 점선, 회전, 자유형 경로, 그림자·광택 및 패턴을 받을 수 있는 입력 형식이 있다.
 - 새 HTTP에서 `deck_start`의 `dir`에 작업 이름을 보내면 `detail.deck`으로 작업 번호가 돌아온다. 연결을 다시 열어도 `deck_page`, `deck_build`, `deck_replace`의 `dir`에 이 번호를 써서 같은 작업을 이어간다. 서버의 인증 조건을 충족한 클라이언트는 이 번호로 작업에 접근할 수 있으므로 번호를 공개하지 않는다. `deck_build` 결과의 `output_url`은 다운로드하거나 `slides_render`, `slides_audit`, `slides_read`에 파일 인수로 넘긴다. 표준 입출력과 이전 HTTP에서는 `dir`에 폴더 경로를 쓴다.
 - 앱의 설정 → 연동 화면이 지금 설치본에 맞는 등록 예시를 보여 준다.
 
@@ -364,7 +364,7 @@ metadata:
 
 - `ieum-title`: 사람이 붙인 제목. 어떤 언어든 된다(결정 0128). 기본 스킬이 아닌 스킬에 이 값이 있으면 화면과 `/` 목록이 이 제목을 보이고 `name`을 옆에 작게 붙인다. 없으면 `name`을 보인다. 편집 화면과 스킬 카드에서 적고, 비우고 저장하면 이 줄이 지워진다. 앱은 고칠 때 값이 바뀌지 않은 앞머리 줄을 적힌 글자 그대로 둔다.
 - `ieum-template`: 스킬 폴더 안 `assets/` 아래 양식 문서의 상대 경로.
-- `ieum-editors`: 이 스킬을 쓰는 편집기(결정 0122). 빈칸으로 나눈 편집기 이름이고 `docs`·`sheets`·`slides`·`hwp`·`pdf`·`markdown`·`html`·`mindmap`·`epub`·`diagram`·`whiteboard` 가운데에서 쓴다(`@genoffice/agent-core/skill-editors`의 `SKILL_EDITORS`). 없으면 모든 편집기다. 모르는 이름은 무시하고, 아는 이름이 하나도 없으면 모든 편집기로 읽는다. 새 판의 앱이 더한 편집기 이름 때문에 옛 판에서 스킬이 사라지지 않게 하려는 것이다. 앱은 고칠 때 선택이 바뀌지 않았으면 적힌 글자를 그대로 둔다. 이름은 저장되는 값이라 바꾸지 않는다.
+- `ieum-editors`: 이 스킬을 쓰는 편집기(결정 0122). 빈칸으로 나눈 편집기 이름이고 `docs`·`sheets`·`slides`·`hwp`·`pdf`·`markdown`·`html`·`mindmap`·`epub`·`diagram`·`whiteboard`·`image` 가운데에서 쓴다(`@genoffice/agent-core/skill-editors`의 `SKILL_EDITORS`). 없으면 모든 편집기다. 모르는 이름은 무시하고, 아는 이름이 하나도 없으면 모든 편집기로 읽는다. 새 판의 앱이 더한 편집기 이름 때문에 옛 판에서 스킬이 사라지지 않게 하려는 것이다. 앱은 고칠 때 선택이 바뀌지 않았으면 적힌 글자를 그대로 둔다. 이름은 저장되는 값이라 바꾸지 않는다.
 - 이음오피스가 새로 만드는 이름은 소문자·숫자·하이픈만 쓰고, 하이픈으로 시작하거나 끝나지 않으며 `--`가 없다.
 
 **내보내기 zip과 꾸러미(결정 0120).** 내보낸 zip은 맨 위에 스킬 이름의 폴더가 있고, 그 안이 스킬 폴더 그대로다(아래 출처 기록은 빠진다). 스킬 하나는 `<이름>.zip`이고, 여러 개(꾸러미)는 저장 창이 "〈첫 스킬〉 외 N개.zip"을 제안한다(화면 언어의 말, Windows 파일 이름에 쓸 수 없는 글자는 뺀다. 쓸 말이 없으면 `skills.zip`, 결정 0128). 파일 이름은 사람이 바꿀 수 있고 내용과 상관없다. 꾸러미는 맨 위 폴더마다 스킬 하나다. 이름이 같은 스킬 둘은 한 꾸러미에 넣지 않는다. 다른 프로그램에서는 맨 위 폴더를 하나씩 스킬 폴더에 풀어 넣으면 된다. 가져오기는 이 꼴 말고도 zip 안의 `SKILL.md` 폴더를 모두 찾지만, 창에 끌어 놓은 zip은 맨 위에 `SKILL.md`가 있거나 맨 위 폴더마다 `SKILL.md`가 있을 때만 스킬로 본다(`__MACOSX`와 `.`으로 시작하는 폴더, 맨 위의 낱 파일은 따지지 않는다).
@@ -498,7 +498,7 @@ metadata:
 - 키와 토큰(`providers.*.apiKey`, `customEndpoints[].apiKey`, `media.providers.*.apiKey`, `search.providers.*.apiKey`, `readUrl.githubToken`)은 Windows와 Linux(GNOME 키링·KWallet이 있을 때)에서 앱이 저장할 때 `sealed:v1:<base64>`로 봉인된다(결정 0063). 사람이 평문으로 적어 넣어도 읽히고, 앱이 다음에 저장하거나 시작할 때 봉인된다. 명령어와 MCP는 봉인된 값을 앱에게 풀어 받아 쓰고(처음 한 번 1~2초), 풀지 못한 값은 빈 키로 읽는다. 명령어는 봉인하지 않는다. macOS는 봉인하지 않는다.
 - `readUrl.githubToken`은 비공개 GitHub 파일을 읽는 읽기 토큰이다. 키와 같은 방식으로 저장되고, `api.github.com` 요청에만 실린다. 다른 사이트나 리다이렉트 홉에는 보내지 않는다.
 - `headlessSubscriptionEnabled`가 참이어도 `headlessSubscriptionConsentVersion`이 지금 경고의 판(2)보다 작거나 없으면 꺼진 것으로 읽는다. 판 1은 시간당 한도가 있던 예전 경고이고, 그때는 판을 저장하지 않았다.
-- 이미지 생성 제공자의 저장값 기본은 `codex`다. 화면 이름은 "ChatGPT 요금제(Codex 프로그램)"이다. 앱에서는 Codex 프로그램에 로그인한 ChatGPT 요금제로 만든다(결정 0145, 0076을 대체). 터미널 명령어와 MCP도 같은 길을 쓰되, `headlessSubscriptionEnabled`와 지금 판의 동의(`headlessSubscriptionConsentVersion` ≥ 2)가 있을 때만이다. 없으면 Codex는 쓸 수 없는 것으로 치고 키 방식 이미지 제공자를 본다. 동의 판은 그림 때문에 올리지 않았다.
+- 이미지 생성 제공자의 저장값 기본은 `codex`다. 화면 이름은 "ChatGPT 요금제(Codex 프로그램)"이다. 앱에서는 Codex 프로그램에 로그인한 ChatGPT 요금제로 만든다(결정 0145, 0076을 대체). 터미널 명령어와 MCP도 같은 길을 쓰되, `headlessSubscriptionEnabled`와 지금 판의 동의(`headlessSubscriptionConsentVersion` ≥ 2)가 있을 때만이다. 없으면 Codex는 쓸 수 없는 것으로 치고 키 방식 이미지 제공자를 본다. 동의 판은 그림 때문에 올리지 않았다. `antigravity`도 저장할 수 있다. 앱에서만 통하고, 명령어와 MCP는 그 값을 읽으면 Codex와 키 방식 제공자 가운데 쓸 수 있는 것을 쓴다(결정 0248).
 - 구독 제공자의 식별자는 `claude-code`, `chatgpt`, `codex`다. 인증 방식은 `claude-subscription`, `chatgpt-plan`, `codex-chatgpt`, `api-key` 넷이다. `provider`에 `chatgpt`를 저장할 수 있고, `providers.chatgpt.model`이 그 모델이다(빈 값은 요금제 목록의 첫 모델). `meteredAccepted`에는 `chatgpt` 항목이 없다(요금제 범위 연결이라 종량 로그인이 없다).
 - ChatGPT 직접 연결(결정 0081)의 토큰은 이 파일이 아니라 같은 폴더의 `chatgpt-connection.json`에 있다. 앱만 읽고 쓴다. 손으로 고치거나 옮기지 않는다(다른 PC·계정에서는 봉인이 풀리지 않아 연결이 없는 것으로 읽힌다). 터미널 명령어와 MCP는 이 파일을 읽지 않는다. 명령어에서 `chatgpt`는 늘 로그인되지 않은 상태이고, `auto`는 Claude, Codex 순으로 고른다.
 - 모르는 제공자 식별자나 없어진 선택값이 있어도 오류 없이 읽는다. 그 자리는 기본값이 되고, 모르는 식별자의 제공자 설정은 다음에 앱이 저장할 때 지워진다.

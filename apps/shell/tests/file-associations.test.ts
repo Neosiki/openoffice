@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs'
+import imageRelease from '../../image/release.json'
+import { isPlainPicture } from '../src/main/image-editor-on'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
@@ -45,6 +47,7 @@ describe('packaged file associations', () => {
       // tests/open-with-icons.test.ts): an association would make the app
       // their default opener on Windows
       if (INSTALLER_OPEN_WITH_EXTS.has(ext)) continue
+      if (!imageRelease.released && isPlainPicture(`x.${ext}`)) continue
       const association = fileAssociations.find((entry) => entry.ext === ext)
       expect(association, `no file association declared for .${ext}`).toBeTruthy()
     }
@@ -54,6 +57,28 @@ describe('packaged file associations', () => {
     }
     expect(config.mac.fileAssociations).toEqual(fileAssociations)
     expect(config.fileAssociations).toBeUndefined()
+  })
+
+  it('offers pictures in Open With only, and only once the image editor is released', () => {
+    const winExts = config.win.fileAssociations.map((entry: { ext: string }) => entry.ext)
+    for (const ext of ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp']) {
+      expect(winExts).not.toContain(ext)
+      const offered = fileAssociations.find((entry) => entry.ext === ext) as { rank?: string }
+      expect(offered?.rank, ext).toBe(imageRelease.released ? 'Alternate' : undefined)
+      const value = `"Software\\Classes\\.${ext}\\OpenWithProgids" "\${GENOFFICE_IMAGE_PROGID}"`
+      expect(installerScript).toContain(`WriteRegNone SHELL_CONTEXT ${value}`)
+      expect(installerScript).toContain(`DeleteRegValue SHELL_CONTEXT ${value}`)
+      expect(installerScript).not.toContain(`FileAssociations" ".${ext}"`)
+    }
+  })
+
+  it('keeps the installer script and the packed files in step with the image editor switch', () => {
+    expect(/^!define GENOFFICE_IMAGE_RELEASED$/m.test(installerScript)).toBe(imageRelease.released)
+    expect(installerScript).toMatch(
+      /!ifdef GENOFFICE_IMAGE_RELEASED\n\s+!insertmacro GenOfficeRegisterOpenWithImage\n\s+!endif/,
+    )
+    const packed = config.extraResources.map((entry: { to?: string }) => entry.to)
+    expect(packed.includes('modules/image')).toBe(imageRelease.released)
   })
 
   it('gives every association the mimeType the Linux desktop entry needs', () => {

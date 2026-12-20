@@ -200,6 +200,55 @@ fn hwp5_opens_what_the_engine_locked() {
 }
 
 #[test]
+fn hwp5_legacy_des_key_matches_external_vectors() {
+    assert_eq!(
+        *hwp5_legacy_des_key("12345"),
+        [0xc4, 0x34, 0xb2, 0x00, 0x06, 0x30, 0x00, 0xd0]
+    );
+    assert_eq!(
+        *hwp5_legacy_des_key("helloworld"),
+        [0xa6, 0xde, 0x7c, 0x7a, 0xda, 0x5c, 0xf6, 0x62]
+    );
+    assert_eq!(*hwp5_legacy_des_key(""), [0; 8]);
+}
+
+#[test]
+fn hwp5_opens_legacy_encrypt_version_0_des_as_read_only() {
+    let hwp = MobileDocFormat::Hwp;
+    let locked = original("password/synthetic-password-v0.hwp");
+    assert_eq!(hwp_password_kind(&locked, hwp), HwpPasswordKind::Protected);
+    assert_eq!(
+        unlock_hwp(&locked, hwp, &password("wrong")),
+        Err(HwpPasswordError::WrongPassword)
+    );
+    let unlocked = unlock_hwp(&locked, hwp, &password("12345")).unwrap();
+    assert_eq!(hwp_password_kind(&unlocked, hwp), HwpPasswordKind::Plain);
+    let info = hwp5_wasm::inspect_hwp5_inner(&unlocked);
+    assert!(info.valid && !info.encrypted && info.sections > 0);
+    let doc_info = hwp5_wasm::read_stream_inner(&unlocked, "/DocInfo", info.compressed).unwrap();
+    assert!(hwp5_wasm::parse_records_inner(&doc_info).is_some());
+
+    // Locking again writes the current AES envelope (EncryptVersion 4).
+    let relocked = lock_hwp(&unlocked, hwp, &password("12345")).unwrap();
+    assert_eq!(
+        hwp_password_kind(&relocked, hwp),
+        HwpPasswordKind::Protected
+    );
+    let mut comp = cfb::CompoundFile::open(Cursor::new(&relocked)).unwrap();
+    let mut header = Vec::new();
+    comp.open_stream(HEADER_PATH)
+        .unwrap()
+        .read_to_end(&mut header)
+        .unwrap();
+    assert_eq!(
+        u32_at(&header, HEADER_ENCRYPT_VERSION),
+        Some(ENCRYPT_VERSION)
+    );
+    let reopened = unlock_hwp(&relocked, hwp, &password("12345")).unwrap();
+    assert_eq!(hwp_password_kind(&reopened, hwp), HwpPasswordKind::Plain);
+}
+
+#[test]
 fn hwp5_lock_round_trip_keeps_every_stream() {
     let hwp = MobileDocFormat::Hwp;
     for name in [

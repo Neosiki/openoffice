@@ -1506,17 +1506,21 @@ function AiMediaPane({
   const specialLabel = (choice: MediaSpecialChoice) =>
     choice === 'codex'
       ? t('setAiImageCodex')
-      : choice === 'chat'
-        ? t('setAiAnalysisChat')
-        : t('setAiMediaNone')
+      : choice === 'antigravity'
+        ? t('setAiImageAntigravity')
+        : choice === 'chat'
+          ? t('setAiAnalysisChat')
+          : t('setAiMediaNone')
   const specialHint = (cap: Exclude<Capability, 'search'>, choice: MediaSpecialChoice) =>
     choice === 'codex'
       ? t('setAiImageCodexHint')
-      : choice === 'chat'
-        ? t('setAiAnalysisChatHint')
-        : cap === 'image'
-          ? t('setAiImageNoneHint')
-          : t('setAiVideoNoneHint')
+      : choice === 'antigravity'
+        ? t('setAiImageAntigravityHint')
+        : choice === 'chat'
+          ? t('setAiAnalysisChatHint')
+          : cap === 'image'
+            ? t('setAiImageNoneHint')
+            : t('setAiVideoNoneHint')
 
   /** one media block: provider → model → key → base URL (key/base URL shared per vendor) */
   const mediaBlock = (cap: Exclude<Capability, 'search'>) => {

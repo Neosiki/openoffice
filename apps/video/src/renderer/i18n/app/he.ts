@@ -1,0 +1,32 @@
+import type { zh } from './zh'
+
+export const he = {
+  appName: 'וידאו',
+  untitled: 'סרטון חדש',
+  loading: 'עורך הווידאו נפתח…',
+  failEditor: 'לא ניתן היה להפעיל את עורך הווידאו.',
+  btnRetry: 'ניסיון נוסף',
+  menuOpenProject: 'פתיחת פרויקט וידאו…',
+  menuExport: 'ייצוא ל-MP4…',
+  exportFailed: 'הייצוא נכשל: {error}',
+  exporting: 'מתבצע ייצוא… {percent}%',
+  exportDone: 'נשמר בשם {name}.',
+  exportShow: 'הצגה בתיקייה',
+  btnCancel: 'ביטול',
+  btnClose: 'סגירה',
+  speechAskTitle: 'ליצור כתוביות מהדיבור?',
+  speechAsk:
+    'צריך להוריד פעם אחת מודל דיבור ({size} מ״ב). הצליל מעובד רק במחשב הזה ולא נשלח לשום מקום.',
+  speechGet: 'הורדה',
+  speechGetting: 'מוריד את מודל הדיבור… {percent}%',
+  speechHearing: 'כותב את מה שנאמר… {percent}%',
+  speechNoModel: 'כדי ליצור כתוביות מהדיבור צריך להוריד את מודל הדיבור.',
+  speechGetFailed: 'לא ניתן להוריד את מודל הדיבור. יש לבדוק את החיבור לאינטרנט ולנסות שוב.',
+  speechFailed: 'לא ניתן לכתוב את הדיבור. יש לנסות שוב.',
+  speechStopped: 'כתיבת הדיבור הופסקה.',
+  speechRemove: 'מחיקת מודל הדיבור…',
+  speechRemoveAsk:
+    'למחוק את מודל הדיבור ({size} מ״ב)? כתוביות שכבר נוצרו יישארו. הוא יורד שוב בפעם הבאה שייווצרו כתוביות מהדיבור.',
+  speechRemoveYes: 'מחיקה',
+  speechNone: 'לא הורד מודל דיבור.',
+} satisfies Record<keyof typeof zh, string>

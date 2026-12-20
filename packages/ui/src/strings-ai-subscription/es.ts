@@ -207,7 +207,7 @@ export const es = {
   errChatOnly:
     'La conexión de {provider} solo funciona en el chat de IA. Para esta tarea, elige otra IA en Configuración → IA.',
   freeSolarDesc:
-    'Hasta 100 conversaciones gratis al día, sin iniciar sesión ni clave API. Solo se usa mientras está activado, y ninguna otra IA cambia a él por sí sola.',
+    'Hasta 100 conversaciones gratis al día, sin iniciar sesión ni clave API. Una tarea larga puede contar como varias conversaciones. Solo se usa mientras está activado, y ninguna otra IA cambia a él por sí sola.',
   freeSolarTurnOn: 'Activar',
   freeSolarTurnOff: 'Desactivar',
   freeSolarOn: 'Activado',
@@ -222,11 +222,11 @@ export const es = {
   errSolarDailyReset:
     'Se agotaron las conversaciones gratis de hoy. Podrá usarlo de nuevo a las {time}.',
   errSolarNetworkDaily:
-    'Se agotó el uso gratuito de esta red por hoy. Se restablece a medianoche, hora de Corea.',
+    'Se agotó el uso gratuito de esta red por hoy. Use otra red o inténtelo de nuevo después de medianoche, hora de Corea.',
   errSolarMonth:
     'Se agotó la cuota de Solar Free de este mes. Podrá usarlo de nuevo el mes que viene.',
   errSolarShared:
-    'Hoy el uso gratuito está limitado porque se usó desde varias redes. Podrá usarlo mañana.',
+    'El uso gratuito está limitado en esta red porque hoy se usó desde varias redes. Sigue funcionando en las redes que ya usó hoy.',
   errSolarTooNew: 'El uso gratuito está limitado por un tiempo. Inténtelo de nuevo en unas horas.',
   errSolarRevoked:
     'Se retiró el permiso de uso gratuito. Vuelva a activar Solar Free en Configuración → IA.',
@@ -244,7 +244,7 @@ export const es = {
   errSolarUnavailable: 'Se produjo un error temporal. Inténtelo de nuevo en un momento.',
   errSolarUnreachable: 'No se pudo conectar con Solar Free. Compruebe su conexión a Internet.',
   errSolarOffTopic:
-    'Solar Free solo sirve para trabajar con documentos en esta aplicación. Envíe una solicitud sobre su documento.',
+    'Solar Free solo sirve para trabajar con documentos en esta aplicación. Si su solicitud era sobre el documento, añada «en este documento» y envíela de nuevo.',
   connectFreeSolarTitle: 'Solar Free está desactivado',
   connectFreeSolarBody:
     'Active Solar Free en Configuración → IA para usarlo enseguida, sin iniciar sesión. También puede elegir otra IA.',
@@ -270,7 +270,7 @@ export const es = {
     'Se agotaron las {limit} conversaciones de Solar Free de hoy. Podrá usarlo gratis de nuevo a partir de las {time}.',
   freeSolarStartTitle: 'Empezar con Solar Free',
   freeSolarStartBody:
-    'Sin clave ni registro, hasta 100 conversaciones gratis al día. Lo que envía a la IA va a Upstage; sin el consentimiento opcional, sus conversaciones no se guardan.',
+    'Sin clave ni registro, hasta 100 conversaciones gratis al día. Una tarea larga puede contar como varias conversaciones. Lo que envía a la IA va a Upstage; sin el consentimiento opcional, sus conversaciones no se guardan.',
   guideOtherFreeTitle: 'Conectar otra IA gratuita',
   guideOtherFreeBody: 'Conectar OpenRouter o Google Gemini.',
   freeSolarSectionTitle: 'Usar gratis',
@@ -279,7 +279,7 @@ export const es = {
   freeSolarProvidedBy: 'IA gratuita ofrecida por Upstage',
   freeSolarOfferTitle: '¿Enviarlo ahora con Solar Free?',
   freeSolarOfferBody:
-    'Gratis hasta 100 conversaciones al día, sin iniciar sesión. Lo que envíe va a Upstage; sin el consentimiento opcional, sus conversaciones no se guardan.',
+    'Gratis hasta 100 conversaciones al día, sin iniciar sesión. Una tarea larga puede contar como varias conversaciones. Lo que envíe va a Upstage; sin el consentimiento opcional, sus conversaciones no se guardan.',
   freeSolarOfferSend: 'Enviar con Solar Free',
   freeSolarOfferOther: 'Conectar otra IA',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
@@ -308,6 +308,8 @@ export const es = {
   freeSolarDataAgreedOn: 'Aceptado el {date}',
   freeSolarDataWithdrawn:
     'A partir de ahora no se guarda nada. Los datos originales guardados se eliminarán en 5 días.',
+  freeSolarMinAge:
+    'Solar Free es solo para mayores de 14 años. Los menores de 14 años necesitan el consentimiento de su representante legal.',
   freeSolarTermsName: 'los términos de servicio de Upstage',
   freeSolarTermsPress: 'Al pulsar [{button}], acepta {terms}.',
   // every language but Korean carries the English text until then

@@ -127,6 +127,53 @@ describe('withholding an attribute value', () => {
   })
 })
 
+describe('a mark on a long page', () => {
+  const page = (rows: number, marked: readonly number[]): string => {
+    const parts = ['<!doctype html><html><head><title>t</title></head><body>']
+    for (let i = 0; i < rows; i++) {
+      const mark = marked.includes(i) ? ` ${MARK_ATTR}="row ${i}"` : ''
+      parts.push(`<section class="row"${mark}><p>Paragraph ${i}</p></section>\n`)
+    }
+    parts.push('</body></html>')
+    return parts.join('')
+  }
+  const labels = (html: string) =>
+    collectWithheld(html, buildParseMap(html, 1, null)).map((span) => span.label)
+
+  it('finds it on the first, a middle and the last element', () => {
+    expect(labels(page(300, [0]))).toEqual(['row 0'])
+    expect(labels(page(300, [150]))).toEqual(['row 150'])
+    expect(labels(page(300, [299]))).toEqual(['row 299'])
+    expect(labels(page(300, [0, 150, 299]))).toEqual(['row 0', 'row 150', 'row 299'])
+  })
+
+  it('does not hand the mark of a later element to the ones before it', () => {
+    const html = page(50, [40])
+    const spans = collectWithheld(html, buildParseMap(html, 1, null))
+    expect(spans).toHaveLength(1)
+    expect(html.slice(spans[0]!.rawFrom, spans[0]!.rawTo)).toBe('<p>Paragraph 40</p>')
+  })
+
+  it('does not take the attribute name written in body text for a mark', () => {
+    const html = `<p>Write ${MARK_ATTR}="x" on the element.</p><p ${MARK_ATTR}="note">secret</p>`
+    const spans = collectWithheld(html, buildParseMap(html, 1, null))
+    expect(spans.map((span) => span.label)).toEqual(['note'])
+    expect(html.slice(spans[0]!.rawFrom, spans[0]!.rawTo)).toBe('secret')
+  })
+
+  it('does not search the rest of the page again for every element', () => {
+    // One mark used to cost a scan from each start tag to the mark or, past it, to the end of
+    // the file: about 1.4 s for this page on a laptop, against a few milliseconds now.
+    const html = page(40_000, [39_999])
+    const map = buildParseMap(html, 1, null)
+    const started = performance.now()
+    const spans = collectWithheld(html, map)
+    const elapsed = performance.now() - started
+    expect(spans.map((span) => span.label)).toEqual(['row 39999'])
+    expect(elapsed).toBeLessThan(400)
+  })
+})
+
 describe('withholding a value inside a script', () => {
   const html = `<script>const KEY = /*gx:redact:${LABEL}*/ "${SECRET}"; render(KEY);</script>`
 

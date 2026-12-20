@@ -1224,6 +1224,7 @@ export function KbAskPanel({
               </div>
             )}
             <AiReplyProgress
+              lang={lang}
               reply={m}
               thinking={t('askHintBusy')}
               working={t('askHintBusy')}

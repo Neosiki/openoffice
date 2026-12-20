@@ -17,7 +17,7 @@ Günlük PDF işleri için görev odaklı ayrı bir pencere. Sonuç her zaman ye
 | Süsle              | Arka plan ekle                                                                                                                                  |
 | Temizle            | Açıklamaları kaldır                                                                                                                             |
 | Dönüştür           | Görselleri PDF’e dönüştür, Belgeleri PDF’ye dönüştür, Görselleri dışa aktar, PDF dönüştürücü, Metin olarak kaydet, Taranmış PDF OCR             |
-| Boyut ve güvenlik  | Boyutu küçült, Parola ekle, Parolayı kaldır, Dosyayı onar                                                                                       |
+| Boyut ve güvenlik  | Boyutu küçült, Parola ekle, Parolayı kaldır, Dosyayı onar, Kişisel bilgileri karart                                                             |
 | PDF düzenleyicide  | Filigran ve üst/alt bilgi, Sayfaları kırp, Düzenle, imzala, karart                                                                              |
 
 **PDF düzenleyicide** grubundaki kartlar seçilen PDF’i bir düzenleyici sekmesinde açar. Komutu oradaki şeritten seçin.
@@ -35,6 +35,18 @@ Günlük PDF işleri için görev odaklı ayrı bir pencere. Sonuç her zaman ye
 - **Boş sayfaları kaldır** yalnızca adayları gösterir. Yalnızca işaretlediğiniz sayfalar kaldırılır ve tek bir karakter içeren sayfa bile aday olmaz.
 - **Açıklamaları kaldır** form alanlarını korur, bağlantıları ise yalnızca işaretlerseniz kaldırır. Kaldırılan açıklamaların içeriği yeni dosyada kalmaz.
 - **PDF Böl** özel aralıklar (tek dosyada birleştirme dahil), sayfa sayısı, yer imleri veya en fazla dosya boyutuna göre böler; adlandırma ve alt klasör seçeneği sunar.
+
+## Kişisel bilgileri bulma ve karartma
+
+**Kişisel bilgileri karart** metin katmanı olan PDF içindeki kişisel bilgileri bulur, her bulguyu gözden geçirmenizi sağlar ve ardından kişisel bilgiler silinmiş bir PDF ile takma adlı bir metin dosyası yazar. Yalnızca bu bilgisayarda çalışır; yapay zekâ da ağ da kullanmaz.
+
+- Aranacak türleri ve eşleşme düzeyini seçin. Sayfa başlığı gibi etiketsiz görünen adları önce **Karartılacak adlar** listesine ekleyin.
+- Listedeki Korece adlar soyadı olmadan ve satır sonu ya da boşluklarla bölündüğünde de bulunur. 지원 veya 하늘 gibi aynı zamanda sıradan sözcük olan adlar, karar verebilmeniz için çevresindeki metinle birlikte işaretsiz gösterilir. Tek heceli bir ad tek başına aranmaz.
+- **Ara** her dosyanın her sayfasını gezer. Okunamayan bir dosya başarısız olarak kalır, diğerleri işlenmeye devam eder.
+- Denetim tablosu sayfayı, türü, değeri ve notu gösterir. Adlar ve adresler **Denetlenmeli** olarak işaretlenir. **Değeri göster** tek bir değeri açar, **Bu değerin tümü** ise o değerin geçtiği her yeri seçer veya seçimini kaldırır.
+- Hiçbir şey kendiliğinden karartılmaz: yalnızca seçili kalanlar silinir. **Daha fazla işaretle** ile aramanın kaçırdığı bir alanın çevresine dikdörtgen çizebilirsiniz.
+- Karartılmış PDF geri alınamaz ve metin dosyası her değeri `{{성명1}}` gibi bir işaretle değiştirir. Eşleme tablosu, **Tabloyu kaydet** düğmesine basmadıkça bellekte kalır ve sonuçların yanına hiçbir zaman yazılmaz.
+- Belge bilgileri, yer imleri ve ekler de temizlenir ve sonuç kaydedilmeden önce denetlenir. Yalnızca görsel olan bir sayfa bulunamaz ve araç, sonucu temiz ilan etmek yerine bunu söyler.
 
 ## Şu durumlarda deneyin
 

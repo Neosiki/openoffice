@@ -180,10 +180,16 @@ export function FreeSolarConsent({
   lang,
   bridge,
   disabled = false,
+  driveNote = true,
 }: {
   readonly lang: Lang
   readonly bridge: FreeSolarBridge
   readonly disabled?: boolean | undefined
+  /**
+   * the line on Google Drive files being held back while both are ticked; the
+   * phone app has no Drive connection of its own, so it leaves the line out
+   */
+  readonly driveNote?: boolean | undefined
 }): React.JSX.Element {
   const t = (k: AiSubscriptionStringKey) => aiSubscriptionText(lang, k)
   const { consent, agreedAt, withdrawn, saving, save } = useFreeSolarDataConsent(bridge)
@@ -199,6 +205,7 @@ export function FreeSolarConsent({
       <label className="ai-sub-check">
         <input
           type="checkbox"
+          aria-label={t(label)}
           checked={consent[which]}
           disabled={off}
           onChange={(e) => save({ ...consent, [which]: e.target.checked })}
@@ -221,6 +228,7 @@ export function FreeSolarConsent({
       <label className="ai-sub-check" data-consent="all">
         <input
           type="checkbox"
+          aria-label={t('freeSolarDataAll')}
           checked={both}
           disabled={off}
           onChange={(e) => save({ personal: e.target.checked, use: e.target.checked })}
@@ -256,10 +264,24 @@ export function FreeSolarConsent({
         </p>
       )}
       <p className="ai-sub-terms-text">{t('freeSolarDataWithdraw')}</p>
-      <p className="ai-sub-terms-text" data-consent-note="drive">
-        {t('freeSolarDataNoDrive')}
-      </p>
+      {driveNote && (
+        <p className="ai-sub-terms-text" data-consent-note="drive">
+          {t('freeSolarDataNoDrive')}
+        </p>
+      )}
     </div>
+  )
+}
+
+/**
+ * Who may use it: people aged 14 or over. The app's own line, beside the
+ * versioned notice and consents and not part of them; nobody is asked an age.
+ */
+export function FreeSolarAgeLine({ lang }: { readonly lang: Lang }): React.JSX.Element {
+  return (
+    <p className="ai-sub-terms-text" data-free-solar-age="">
+      {aiSubscriptionText(lang, 'freeSolarMinAge')}
+    </p>
   )
 }
 
@@ -291,7 +313,7 @@ export function FreeSolarTermsLine({
 
 /**
  * Everything a start screen shows above its start button: the notice, the
- * optional boxes and the terms line naming that button.
+ * optional boxes, who may use it and the terms line naming that button.
  */
 export function FreeSolarStartTerms({
   lang,
@@ -308,6 +330,7 @@ export function FreeSolarStartTerms({
     <div className="ai-sub-start-terms" data-free-solar-start="">
       <FreeSolarNotice lang={lang} bridge={bridge} />
       <FreeSolarConsent lang={lang} bridge={bridge} disabled={disabled} />
+      <FreeSolarAgeLine lang={lang} />
       <FreeSolarTermsLine lang={lang} bridge={bridge} button={button} />
     </div>
   )

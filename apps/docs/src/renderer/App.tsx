@@ -8686,6 +8686,7 @@ export function App() {
           comments={comments}
           anchorBlocks={doc.parsed.blocks}
           revisionView={revisionDisplay === 'all' && viewMode === 'print' ? editor?.view : null}
+          caretView={editor?.view ?? null}
           clearPageGaps={() => {
             // column-layout decorations stay: the preview measures with the block widths
             // (line boxes must keep column wrapping); transforms are neutralized by its
@@ -8712,7 +8713,6 @@ export function App() {
 
       {doc && showPrintDialog && (
         <PrintDialog
-          editor={editor}
           onClose={closePrintDialog}
           setStatus={setStatus}
           docName={doc.fileName}

@@ -23,7 +23,7 @@ export const FREE_SOLAR_NAME = 'Solar Free'
 export const FREE_PARTNER_ID = 'upstage-free' as const
 export type FreePartnerProviderId = typeof FREE_PARTNER_ID
 
-/** This app's partner id: the last path segment of the base URLs */
+/** The desktop app's partner id: the last path segment of the base URLs */
 export const FREE_PARTNER_PARTNER_ID = 'ieum-office'
 /** The production base URL */
 export const FREE_PARTNER_BASE_URL = `https://partner.api.upstage.ai/${FREE_PARTNER_PARTNER_ID}`
@@ -38,6 +38,12 @@ export const FREE_PARTNER_USE_BETA = false
 export const FREE_PARTNER_ACTIVE_BASE_URL = FREE_PARTNER_USE_BETA
   ? FREE_PARTNER_BETA_BASE_URL
   : FREE_PARTNER_BASE_URL
+/**
+ * The phone app has a partner id of its own, with its own limits: a phone moves
+ * between networks all day. A token of one address does not work on the other.
+ */
+export const FREE_PARTNER_MOBILE_PARTNER_ID = 'ieum-office-mobile'
+export const FREE_PARTNER_MOBILE_BASE_URL = `https://partner.api.upstage.ai/${FREE_PARTNER_MOBILE_PARTNER_ID}`
 /** The model name the app sends; the service maps it to its real model */
 export const FREE_PARTNER_MODEL_ID = 'solar-free'
 
@@ -297,9 +303,9 @@ export function freePartnerActionOf(status: number, code: string | undefined): F
 }
 
 /**
- * Codes after which the free AI is not called again today (or this month),
- * whatever the wait: `aiFetch` never resends them, even when Retry-After is
- * a few seconds before midnight.
+ * Codes `aiFetch` never resends on its own, even when Retry-After is a few
+ * seconds before midnight: the answer stays the same today (or this month), or
+ * on this network (`FREE_PARTNER_NETWORK_CODES`).
  */
 export const FREE_PARTNER_NO_RESEND_CODES: ReadonlySet<string> = new Set([
   'daily_limit',
@@ -311,6 +317,16 @@ export const FREE_PARTNER_NO_RESEND_CODES: ReadonlySet<string> = new Set([
   'partner_disabled',
   'installs_paused',
 ])
+
+/**
+ * Stops that are about the network the request came from, not about the day: the
+ * same token works at once on another network, or back on one it was used on
+ * today. They hold the free AI only for a short pause (`client.ts`).
+ */
+export const FREE_PARTNER_NETWORK_CODES: ReadonlySet<FreePartnerStopCode> = new Set([
+  'token_shared',
+  'address_daily_limit',
+] as const)
 
 /** `error.code` of a service error body (`{"error": {"code": …}}`), if it has one */
 export function freePartnerErrorCodeOf(body: string): string | undefined {

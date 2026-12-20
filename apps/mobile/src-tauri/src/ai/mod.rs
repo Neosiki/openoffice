@@ -1,5 +1,9 @@
 pub(crate) mod cancel;
+pub mod chats;
 pub mod chatgpt;
+pub mod free_partner;
+#[cfg(test)]
+mod free_partner_tests;
 pub mod http;
 pub mod relay;
 pub mod report;
@@ -22,6 +26,10 @@ pub use chatgpt::{
     MobileChatGptStatus, ResponsesInputMessage, compiled_chatgpt_client_id, generate_pkce_pair,
     is_chatgpt_visible, requires_reauthentication_on_refresh, verify_rs256_id_token,
 };
+pub use free_partner::{
+    FREE_PARTNER_MODEL, FREE_PARTNER_PLACEHOLDER, FREE_PARTNER_PROVIDER, FreePartnerTokenStore,
+    solve_pow, unix_now_secs, validate_pow_challenge,
+};
 pub use http::{build_safe_http_client, enforce_https_url, extract_safe_error_code};
 pub use relay::{
     MobileAiRelay, MobileAiRelayEvent, MobileAiRelayEventKind, MobileAiRelayRequest,
@@ -30,7 +38,7 @@ pub use relay::{
 pub use settings::{
     ConfiguredProviderSummary, MobileAiCustomEndpoint, MobileAiCustomEndpointPatch,
     MobileAiSettingsPatch, MobileAiSettingsSnapshot, MobileAiSettingsStore, ModelPatch,
-    ProviderKeyPatch, ValidateKeyResult, validate_custom_base_url,
+    ProviderKeyPatch, StoredFreePartnerConsent, ValidateKeyResult, validate_custom_base_url,
 };
 pub use results::{
     MobileAiResultImage, MobileAiResultPut, MobileAiResultStore, MobileAiResultsSize,
@@ -63,7 +71,7 @@ pub struct MobileAiService {
     pub tool_settings: Arc<MobileAiToolSettingsStore>,
     /// The `ai-results/` folder (T7).
     pub results: Arc<MobileAiResultStore>,
-    /// Sealed storage for API keys and the ChatGPT connection.
+    /// Sealed storage for API keys, the ChatGPT connection and the Solar Free token.
     pub vault: Arc<SealedVault>,
 }
 
@@ -97,6 +105,7 @@ impl MobileAiService {
         self.vault.check_slots(&[
             settings::VAULT_SLOT_API_KEYS,
             chatgpt::VAULT_SLOT_CHATGPT,
+            free_partner::VAULT_SLOT_FREE_PARTNER,
         ])
     }
 

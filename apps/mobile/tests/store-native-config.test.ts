@@ -63,7 +63,7 @@ const SAMPLE_PBXPROJ = `// !$*UTF8*$!
 
 describe('store readiness native config', () => {
   describe('iOS PrivacyInfo.xcprivacy', () => {
-    it('declares AI answer reports, no tracking, and FileTimestamp required reasons', () => {
+    it('declares AI answer reports, Solar Free, no tracking, and FileTimestamp required reasons', () => {
       const xml = readFileSync(join(NATIVE_CONFIG, 'ios', 'PrivacyInfo.xcprivacy'), 'utf8')
       expect(xml).toMatch(/<key>NSPrivacyTracking<\/key>\s*<false\/>/)
       expect(xml).toMatch(/<key>NSPrivacyTrackingDomains<\/key>\s*<array\/>/)
@@ -72,16 +72,30 @@ describe('store readiness native config', () => {
           /<key>NSPrivacyCollectedDataTypes<\/key>([\s\S]+?)<key>NSPrivacyAccessedAPITypes<\/key>/,
         )?.[1]
         .match(/<dict>[\s\S]*?<\/dict>/g)
-      expect(disclosures).toHaveLength(2)
-      for (const [index, category] of ['OtherDiagnosticData', 'OtherUserContent'].entries()) {
+      // Solar Free's records hang on its install token, so what it adds counts as linked
+      const declared = [
+        { category: 'OtherDiagnosticData', linked: false },
+        { category: 'OtherUserContent', linked: true },
+        { category: 'DeviceID', linked: true },
+        { category: 'OtherUsageData', linked: true },
+        { category: 'CoarseLocation', linked: true },
+      ]
+      expect(disclosures).toHaveLength(declared.length)
+      for (const [index, { category, linked }] of declared.entries()) {
         const disclosure = disclosures?.[index]
         expect(disclosure).toContain(`<string>NSPrivacyCollectedDataType${category}</string>`)
         expect(disclosure).toContain(
           '<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>',
         )
-        expect(disclosure).toMatch(/<key>NSPrivacyCollectedDataTypeLinked<\/key>\s*<false\/>/)
+        expect(disclosure).toMatch(
+          linked
+            ? /<key>NSPrivacyCollectedDataTypeLinked<\/key>\s*<true\/>/
+            : /<key>NSPrivacyCollectedDataTypeLinked<\/key>\s*<false\/>/,
+        )
         expect(disclosure).toMatch(/<key>NSPrivacyCollectedDataTypeTracking<\/key>\s*<false\/>/)
       }
+      // consented conversations also train the provider's models
+      expect(disclosures?.[1]).toContain('<string>NSPrivacyCollectedDataTypePurposeOther</string>')
       expect(xml).toContain('<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>')
       expect(xml).toContain('<string>C617.1</string>')
       expect(xml).toContain('<string>3B52.1</string>')

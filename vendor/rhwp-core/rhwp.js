@@ -10415,7 +10415,8 @@ export class HwpDocument {
     /**
      * 비밀번호로 보호된 HWP/HWPX 파일을 비밀번호와 함께 로드한다.
      *
-     * HWP5 EncryptVersion 4, 압축 HWP3와 ODF AES-256-CBC HWPX를 지원한다.
+     * HWP5 EncryptVersion 4·0(구형 DES, 읽기 전용), 압축 HWP3와 ODF AES-256-CBC HWPX를
+     * 지원한다.
      * 구버전/비압축 HWP3 암호화와 DRM은 지원하지 않는다.
      * 비밀번호가 틀린 경우 JS 측에서 잡을 수 있도록 에러 메시지에
      * "비밀번호가 일치하지 않"이 포함된 `JsValue` 를 반환한다.
@@ -14521,6 +14522,22 @@ export class HwpDocument {
             return getStringFromWasm0(ptr1, len1);
         } finally {
             wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
+     * `collectCanvasMetricRequests`가 준 `hangulFaces`의 답. `registerCanvasMetricReplies`보다
+     * 먼저 부르며, 그 호출이 두 답을 함께 조판에 올린다.
+     * @param {number} document
+     * @param {number} fonts
+     * @param {number} revision
+     * @param {string} json
+     */
+    supplyCanvasHangulAdvances(document, fonts, revision, json) {
+        const ptr0 = passStringToWasm0(json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.hwpdocument_supplyCanvasHangulAdvances(this.__wbg_ptr, document, fonts, revision, ptr0, len0);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
         }
     }
     /**

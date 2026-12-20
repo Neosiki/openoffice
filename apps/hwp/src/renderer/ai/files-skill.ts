@@ -51,7 +51,11 @@ function attachmentListLines(list: readonly AttachmentMeta[]): string[] {
 export function createFilesSkill(getAttachments: () => AttachmentMeta[]): AgentSkill {
   return {
     id: 'files',
-    systemPrompt: FILES_SYSTEM_PROMPT,
+    // only with files to read (decision 0237); a conversation's list only grows, so the
+    // section, once there, stays where the cache keeps it
+    get systemPrompt() {
+      return getAttachments().length > 0 ? FILES_SYSTEM_PROMPT : ''
+    },
     tools: [
       {
         name: 'read_attachment',

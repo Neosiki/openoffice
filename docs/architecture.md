@@ -31,7 +31,8 @@ apps/whiteboard 화이트보드(.whiteboard) 편집기. React/SVG 캔버스, Exc
                 문서 모델·ZIP 저장·편집 계획·선언형 템플릿·Excalidraw 변환은 packages/whiteboard-engine(Rust WASM)이 맡는다
 packages/ai-provider   제공자 목록, 제공자 선택 규칙, 구독 프로그램 실행부, 키 방식 제공자 연결
 packages/ai-search     검색·이미지 생성·미디어 분석 도구, 자동 호출 경로의 구독 요청 차례
-packages/agent-core    AI 실행 반복(모델 → 도구 → 모델), 화면↔뒷단 전송 통로, 가리기, 공용 앱 도구 `ask_questions`(입력은 A2UI v1.0 질문 카드, 결정 0164), 정적 품질 점검 코어
+packages/agent-core    AI 실행 반복(모델 → 도구 → 모델), 화면↔뒷단 전송 통로, 가리기, 공용 앱 도구 `ask_questions`(입력은 A2UI v1.0 질문 카드, 결정 0164), 정적 품질 점검 코어,
+                       AI가 아닌 도구도 나눠 쓰는 순수 규칙(한국어 개인정보 검출·가명 표식, 하위 경로 `pii-rules`·`pseudonym-vault`, 결정 0243)
 packages/ui            편집기들이 함께 쓰는 AI 화면 부품(A2UI 질문 카드 `AiQuestionCard`·`AiQuestionReceipt`, `AiNextSteps`, `ReviewMemoPicker`, `AiQualityBadge`, `VersionTimelineDrawer`, `Tweaks` 스타일)과 그 문구(22개 언어), 5단계 텍스트·알파 채움·그림자 토큰
 packages/i18n          화면 언어 목록, 제품 이름 한 곳 정의
 packages/cli           터미널 명령어 `ieumoffice`, MCP 도구, 에이전트 스킬 설치
@@ -108,6 +109,7 @@ EPUB 편집기 화면 ── epub:read-chapter·apply-edits·save 등 ──→ 
    - Codex 구독: Codex의 `app-server`를 띄워 두고 차례마다 임시 대화를 연다. 쓰지 않은 채 2분이 지나면 스스로 끝낸다. 이 앱에서 Codex를 끄면 바로 끝낸다(답하던 중이면 그 답 뒤에).
    - 키 방식 제공자: 그 회사의 주소로 직접 요청한다.
 6. 뒷단은 글 조각, 도구 호출 요청, 사용량, "입력을 줄였다"는 알림, 오류(종류·제공자·풀리는 시각)를 화면으로 흘려보낸다.
+   - 한글 편집기는 실행을 시작할 때(`prepareRun`) 그 실행이 보낼 지시문 구역과 도구를 정한다. 키·로컬 제공자에는 핵심 도구만 보내고 나머지는 서랍(`open_tools`)에 둔다. 더한 것은 지시문과 도구 목록의 끝에 붙는다(결정 0237).
 7. 모델이 도구 호출을 요청하면 **화면 쪽의 앱이** 그 도구를 실행한다(문서 읽기·고치기, 검색 등). 결과를 대화에 붙여 3으로 돌아간다. 도구 호출이 없으면 반복이 끝난다.
 8. 사용자가 중단하면 화면이 통로에 중단을 알리고, 뒷단이 띄워 둔 프로그램을 하위 프로세스까지 끝낸다.
 

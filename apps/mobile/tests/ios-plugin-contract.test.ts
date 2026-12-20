@@ -115,6 +115,14 @@ describe('iOS IeumFilePlugin contracts', () => {
     expect(source).toContain('UIResponder.keyboardWillChangeFrameNotification')
   })
 
+  it('turns off scroll view safe-area insets before the first layout, not on a later main-queue turn', () => {
+    // WebKit before iOS 26.4 (bug 302696) never sizes the page again when this changes later.
+    const load = source.slice(source.indexOf('public override func load(webview: WKWebView)'))
+    const setting = load.indexOf('webview.scrollView.contentInsetAdjustmentBehavior = .never')
+    expect(setting).toBeGreaterThan(-1)
+    expect(setting).toBeLessThan(load.indexOf('DispatchQueue.main.async'))
+  })
+
   it('presents UIActivityViewController as a native sheet on iPhone and centered popover on iPad', () => {
     const start = source.indexOf('private func presentShareSheet(')
     expect(start).toBeGreaterThan(-1)

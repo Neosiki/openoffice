@@ -17,6 +17,10 @@ export const hi = {
   pdfEditKeepAnnots: 'एनोटेशन रखें (दूसरे ऐप में संपादन योग्य)',
   pdfEditFlattenAnnots: 'पेजों में जोड़ें (हर ऐप में दिखे)',
   pdfEditStripAnnots: 'एनोटेशन छोड़ दें (लिंक और फ़ील्ड रहें)',
+  pdfEditSignedTitle: 'इस PDF में प्रमाणपत्र हस्ताक्षर है',
+  pdfEditSignedHint:
+    'सहेजने पर इस फ़ाइल का हस्ताक्षर अमान्य हो जाएगा। हस्ताक्षरित फ़ाइल बनाए रखने के लिए "इस रूप में सहेजें" से एक प्रति सहेजें।',
+  pdfEditSignedOverwrite: 'फिर भी सहेजें',
   pdfEditSaveVerifyFailed:
     'पृष्ठ {pages} के बदलाव पूरी तरह लिखे नहीं जा सके; सहेजना रद्द कर दिया गया और फ़ाइल अपरिवर्तित रही। प्रभावित संपादन को पूर्ववत करें और फिर से प्रयास करें',
 } as const satisfies Record<keyof typeof zh, string>

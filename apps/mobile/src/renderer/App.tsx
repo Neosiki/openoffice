@@ -40,12 +40,13 @@ import { findEditorKind, openableExtensions } from './editors/registry'
 import { homeActErrorKeyOf } from './home/actions'
 import { confirmEditorOn } from './home/editorGate'
 import { HomeAppLayer } from './home/HomeAppLayer'
-import type { HomeHost } from './home/homeHost'
+import type { HomeHost, UntitledCopy } from './home/homeHost'
 import { receiveIncomingDocument } from './home/incoming'
 import { ensureLoaded } from './home/prefsStore'
 import { MobileLocaleProvider, translateMobile, type MobileStringKey } from './i18n'
 import { DEFAULT_PREFS, detectSystemLang, resolveInitialLang } from './settings/defaultPrefs'
 import { SettingsContent, SettingsScreen } from './settings/SettingsScreen'
+import type { SettingsPageId } from './settings/settingsPages'
 import { documentClient, type DocumentLease } from './documentClient'
 import { orderRecovery } from './recoveryOrder'
 import { BackStackProvider } from './shell/backStack'
@@ -143,6 +144,12 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
   const [screen, setScreen] = useState<ScreenView>('home')
   // The home's [Settings] tab. 'settings' of ScreenView is the Back screen over an open document.
   const [settingsTabOpen, setSettingsTabOpen] = useState(false)
+  // the page the Back screen opens at: the AI panel and [Original backups] go straight to theirs
+  const [settingsPage, setSettingsPage] = useState<SettingsPageId>('root')
+  const openSettingsOver = useCallback((page: SettingsPageId) => {
+    setSettingsPage(page)
+    setScreen('settings')
+  }, [])
   // The open document was restored in the settings tab: closing it goes back there, once.
   const returnToSettingsTabRef = useRef(false)
   const [startupReady, setStartupReady] = useState(false)
@@ -226,10 +233,10 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
       modeRef.current = 'edit'
     },
     getLang: () => langRef.current,
-    openSettings: () => setScreen('settings'),
-    showNotice: (message) => showToast(message),
+    openSettings: () => openSettingsOver('ai'),
+    showNotice: (message, action) => showToast(action ? { message, action } : message),
   })
-  const { refreshAiState, resetForDocument: resetAiForDocument, cancel: cancelAiRun } = ai
+  const { refreshAiState, resetForDocument: resetAiForDocument } = ai
 
   const nativeSystemDark = useNativeSystemDark()
 
@@ -300,6 +307,8 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
   /** Of those, what was waited for in vain. */
   const gaveUpRef = useRef(new WeakSet<Promise<unknown>>())
   const writeRecoveryRef = useRef<() => Promise<void>>(async () => {})
+  /** The recovery copy the open document came from: it stays until that document is in a file. */
+  const restoredFromRef = useRef<{ seq: number; docKey: string } | null>(null)
   const saveDocumentInternal = useCallback(
     async (doc: ActiveDocState, forceSaveAs = false): Promise<boolean> => {
       // a kind without saving does not save
@@ -317,6 +326,11 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
       // a copy begun while the save was ending would stay behind a document that has it all
       if (saved && openSeqRef.current === opening && now && !now.dirty) {
         void client.recoveryDiscard(doc.session.docKey).catch(() => {})
+        const restored = restoredFromRef.current
+        if (restored?.seq === opening) {
+          restoredFromRef.current = null
+          await client.recoveryDiscard(restored.docKey).catch(() => {})
+        }
       }
       return saved
     },
@@ -460,7 +474,13 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
     (opening: number, client: MobileClient): EditorHost => ({
       client,
       markDirty: (dirty) => {
-        if (openSeqRef.current === opening) sessionControllerRef.current?.markDirty(dirty)
+        if (openSeqRef.current !== opening) return
+        const before = sessionControllerRef.current?.getActive()
+        sessionControllerRef.current?.markDirty(dirty)
+        // undone back to what the file holds: the copy of the undone changes is not an unsaved
+        // document any more. A document that was lost keeps its copy.
+        if (dirty || !before?.dirty || openedDocRef.current?.doc.lost?.()) return
+        void client.recoveryDiscard(before.session.docKey).catch(() => {})
       },
       updateSession: (meta) => {
         knowSession(meta.session)
@@ -604,6 +624,25 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
   )
   openLoadedSessionRef.current = openLoadedSession
 
+  /** Opens these bytes as a new document that is in no file yet. */
+  const openUntitledCopy = useCallback(
+    async ({ format, name, bytesBase64 }: UntitledCopy): Promise<boolean> => {
+      const kind = findEditorKind(format)
+      if (!kind) {
+        notifyNotOpenable()
+        return false
+      }
+      const session = await client.createUntitledSession(kind.recoveryFormat(format))
+      const switched = await openLoadedSession(
+        { ...session, name },
+        { isUntitled: true, recoveryBytesBase64: bytesBase64 },
+      )
+      if (switched) sessionControllerRef.current?.markDirty(true)
+      return switched
+    },
+    [client, notifyNotOpenable, openLoadedSession],
+  )
+
   // Initial load + external Share-In / Open-With intent check.
   useEffect(() => {
     let mounted = true
@@ -642,14 +681,16 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
         client,
         (session) => openLoadedSession(session, { isUntitled: false }),
         (key) => showToast({ message: translateMobile(langRef.current, key), tone: 'error' }),
+        (text) => openUntitledCopy({ format: 'md', ...text }),
       )
     })()
     return () => {
       mounted = false
     }
-  }, [client, openLoadedSession, refreshAiState, refreshHomeData, showToast])
+  }, [client, openLoadedSession, openUntitledCopy, refreshAiState, refreshHomeData, showToast])
 
-  // Write recovery copy on idle, periodic tick, and backgrounding; cancel active AI stream on hide.
+  // Write recovery copy on idle, periodic tick, and backgrounding. A running AI request goes on
+  // while another app is in front; a connection the system cuts shows the usual notice with [Retry].
   const writeRecoveryNow = useCallback(async () => {
     const doc = activeDocRef.current
     if (!doc || !doc.dirty || doc.encrypted || doc.distribution) return
@@ -682,14 +723,11 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
   useEffect(() => {
     if (typeof document === 'undefined') return
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        cancelAiRun()
-        void writeRecoveryNow()
-      }
+      if (document.visibilityState === 'hidden') void writeRecoveryNow()
     }
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
-  }, [cancelAiRun, writeRecoveryNow])
+  }, [writeRecoveryNow])
 
   const handleCreateNew = useCallback(
     async (format: MobileDocFormat) => {
@@ -702,8 +740,8 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
   const openSettingsFromHome = useCallback(() => {
     void refreshAiState()
     void refreshHomeData()
-    setScreen('settings')
-  }, [refreshAiState, refreshHomeData])
+    openSettingsOver('root')
+  }, [openSettingsOver, refreshAiState, refreshHomeData])
 
   const openSettingsTab = useCallback(() => {
     void refreshAiState()
@@ -722,27 +760,14 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
       showToast: (input) => showToast(input),
       refreshHome: refreshHomeData,
       openSettings: openSettingsFromHome,
-      openUntitledCopy: async ({ format, name, bytesBase64 }) => {
-        const kind = findEditorKind(format)
-        if (!kind) {
-          notifyNotOpenable()
-          return false
-        }
-        const session = await client.createUntitledSession(kind.recoveryFormat(format))
-        const switched = await openLoadedSession(
-          { ...session, name },
-          { isUntitled: true, recoveryBytesBase64: bytesBase64 },
-        )
-        if (switched) sessionControllerRef.current?.markDirty(true)
-        return switched
-      },
+      openUntitledCopy,
     }),
     [
       client,
       handleCreateNew,
-      notifyNotOpenable,
       openLoadedSession,
       openSettingsFromHome,
+      openUntitledCopy,
       refreshHomeData,
       showToast,
     ],
@@ -827,7 +852,10 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
           { ...session, name: entry.title },
           { isUntitled: true, recoveryBytesBase64: bytesBase64 },
         )
-        if (switched) sessionControllerRef.current?.markDirty(true)
+        if (switched) {
+          restoredFromRef.current = { seq: openSeqRef.current, docKey: entry.docKey }
+          sessionControllerRef.current?.markDirty(true)
+        }
       } catch (err) {
         if (documentOpenErrorKey(err)) {
           notifyNotOpenable(err)
@@ -1204,6 +1232,7 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
         {screen === 'settings' && (
           <SettingsScreen
             {...settingsProps}
+            initialPage={settingsPage}
             onBack={() => setScreen(activeDoc ? 'editor' : 'home')}
             onRestoreBackup={(backupId, target) => handleRestoreBackup(backupId, target, false)}
           />
@@ -1245,9 +1274,15 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
                   : {}),
                 onOpenBackups: () => {
                   void refreshHomeData()
-                  setScreen('settings')
+                  openSettingsOver('backups')
                 },
                 aiPanelContent: ai.panel,
+                aiPanelHeader: ai.panelHeader,
+                aiPanelOpen: ai.panelOpen,
+                onAiPanelOpenChange: ai.setPanelOpen,
+                aiPanelReturnsFocus: ai.panelReturnsFocus,
+                onAiPress: ai.takeSelection,
+                aiReview: ai.review,
               }}
               mode={mode}
               canEdit={canEditActive}

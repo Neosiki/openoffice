@@ -254,6 +254,8 @@ export const ar = {
   aiTplFontsTwo: 'الخطوط: العناوين {title}، النص {body}',
   aiTplFontsTemplate: 'الخطوط: خطوط القالب المختار',
   aiTplFontsChange: 'تغيير',
+  aiTplDesc_research_talk:
+    'خلفية بيضاء وخط كحلي تحت كل عنوان، والكلمات المهمة وحدها بالكحلي العريض. مناسب لعرض الأبحاث.',
   aiTplDesc_coral: 'كريمي ووردي مائل إلى البرتقالي على خلفية شبه سوداء، مع عناوين ضخمة وضيقة.',
   aiTplDesc_blue_professional:
     'خلفية كريمية مع لمسات من الأزرق الكوبالتي الزاهي. نظيف وعصري ورسمي.',

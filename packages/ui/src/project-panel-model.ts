@@ -259,6 +259,7 @@ const EDITOR_KEY: Record<ProjectEditor, ProjectPanelStringKey> = {
   html: 'editorHtml',
   mindmap: 'editorMindmap',
   whiteboard: 'editorWhiteboard',
+  image: 'editorImage',
   hwp: 'editorHwp',
   epub: 'editorEpub',
   home: 'editorHome',

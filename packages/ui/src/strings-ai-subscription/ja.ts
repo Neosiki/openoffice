@@ -205,7 +205,7 @@ export const ja = {
   errChatOnly:
     '{provider} の接続は AI チャットでのみ使えます。この作業には設定 → AI で別の AI を選んでください。',
   freeSolarDesc:
-    'ログインもAPIキーも不要で、1日100回まで無料で会話できます。オンにしたときだけ使われ、他のAIから自動で切り替わることはありません。',
+    'ログインもAPIキーも不要で、1日100回まで無料で会話できます。長い作業は複数回と数えられることがあります。オンにしたときだけ使われ、他のAIから自動で切り替わることはありません。',
   freeSolarTurnOn: 'オンにする',
   freeSolarTurnOff: 'オフにする',
   freeSolarOn: 'オン',
@@ -217,10 +217,10 @@ export const ja = {
   errSolarDaily: '今日の無料会話をすべて使いました。韓国時間の午前0時にリセットされます。',
   errSolarDailyReset: '今日の無料会話をすべて使いました。{time}から再び使えます。',
   errSolarNetworkDaily:
-    'このネットワークの今日の無料利用分を使い切りました。韓国時間の午前0時にリセットされます。',
+    'このネットワークの今日の無料利用分を使い切りました。別のネットワークで使うか、韓国時間の午前0時以降にもう一度お試しください。',
   errSolarMonth: '今月のSolar Free 提供分を使い切りました。来月また使えます。',
   errSolarShared:
-    '今日は複数のネットワークで使われたため、無料利用が制限されました。明日また使えます。',
+    '今日は複数のネットワークで使われたため、このネットワークでは無料利用が制限されました。今日すでに使ったネットワークでは引き続き使えます。',
   errSolarTooNew: '無料利用がしばらく制限されています。数時間後にもう一度お試しください。',
   errSolarRevoked:
     '無料利用の権限が取り消されました。設定 → AI でSolar Free をもう一度オンにしてください。',
@@ -240,7 +240,7 @@ export const ja = {
   errSolarUnreachable:
     'Solar Free サービスに接続できませんでした。インターネット接続を確認してください。',
   errSolarOffTopic:
-    'Solar Free はこのアプリの文書作業専用です。文書に関する依頼として送り直してください。',
+    'Solar Free はこのアプリの文書作業専用です。文書に関する依頼だった場合は、「この文書で」と書き添えてもう一度送ってください。',
   connectFreeSolarTitle: 'Solar Free はオフになっています',
   connectFreeSolarBody:
     '設定 → AI でSolar Free をオンにすると、ログインなしですぐに使えます。他のAIを選ぶこともできます。',
@@ -266,7 +266,7 @@ export const ja = {
     '今日使える Solar Free の会話 {limit}回を使い切りました。{time}から再び無料で使えます。',
   freeSolarStartTitle: 'Solar Free で始める',
   freeSolarStartBody:
-    'キーも登録も不要で、1日の会話100回まで無料です。AIに送った内容は Upstage に送信され、任意の同意をしない場合は会話の内容を保存しません。',
+    'キーも登録も不要で、1日の会話100回まで無料です。長い作業は複数回と数えられることがあります。AIに送った内容は Upstage に送信され、任意の同意をしない場合は会話の内容を保存しません。',
   guideOtherFreeTitle: '他の無料AIを接続',
   guideOtherFreeBody: 'OpenRouter または Google Gemini を接続します。',
   freeSolarSectionTitle: '無料で使う',
@@ -275,7 +275,7 @@ export const ja = {
   freeSolarProvidedBy: 'Upstage が提供する無料AI',
   freeSolarOfferTitle: 'Solar Free ですぐに送信しますか？',
   freeSolarOfferBody:
-    'ログインなしで1日の会話100回まで無料です。送信した内容は Upstage に送られ、任意の同意をしない場合は会話の内容を保存しません。',
+    'ログインなしで1日の会話100回まで無料です。長い作業は複数回と数えられることがあります。送信した内容は Upstage に送られ、任意の同意をしない場合は会話の内容を保存しません。',
   freeSolarOfferSend: 'Solar Free で送信',
   freeSolarOfferOther: '別の AI を接続',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
@@ -301,6 +301,8 @@ export const ja = {
   freeSolarDataNoDrive: '同意している間は、Google ドライブのファイルを Solar Free に送りません。',
   freeSolarDataAgreedOn: '{date}に同意済み',
   freeSolarDataWithdrawn: '今後は保存しません。保存された元のデータは5日後に削除します。',
+  freeSolarMinAge:
+    'Solar Free を使えるのは満 14 歳以上の方だけです。満 14 歳未満の利用には法定代理人の同意が必要です。',
   freeSolarTermsName: 'Upstage 利用規約',
   freeSolarTermsPress: '[{button}] を押すと、{terms}に同意したものとみなします。',
   // every language but Korean carries the English text until then

@@ -75,6 +75,7 @@ export const EDITOR_ITEM_NAME_KEYS: Readonly<Record<EditorItemId, EditorPickStri
   whiteboard: 'itemWhiteboard',
   hwp: 'itemHwp',
   epub: 'itemEpub',
+  image: 'itemImage',
 }
 
 /** an item's name as the picker and Settings show it */

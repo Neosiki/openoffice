@@ -24,6 +24,7 @@ import {
   type MobileMarkdownApi,
   type MobileMarkdownOpenedDocument,
   type MobileTextChunkSource,
+  scanHiddenSpans,
 } from '@genoffice/mobile-bridge/markdown'
 import { isMobileCommandError, type MobileDocSession } from '@genoffice/mobile-bridge/transport'
 import type { DocumentJumpTarget } from '@genoffice/mobile-bridge/search'
@@ -42,7 +43,13 @@ import {
   type EditorFormatGroup,
   type EditorQuickActionItem,
 } from '../shell/EditorShell'
-import type { EditorDocument, EditorHost, EditorKind, EditorWorkspaceProps } from './editorKind'
+import type {
+  EditorAiUndo,
+  EditorDocument,
+  EditorHost,
+  EditorKind,
+  EditorWorkspaceProps,
+} from './editorKind'
 import { ChunkedTextViewer } from './ChunkedTextViewer'
 import {
   MarkdownMobileEditor,
@@ -55,6 +62,8 @@ import { clearFindHighlights, findInRenderedText, paintFindHighlights } from './
 import { MarkdownHideSheet } from './markdownHideSheet'
 import { OdtConfirmSheet } from './markdownOdtConfirmSheet'
 import { IconWebFind, IconWebHide, IconWebUnhide } from '../components/icons/web'
+import { createAiTextEdits } from './shared/aiTextEdits'
+import { selectedTextIn } from './shared/selectedText'
 
 const DISPLAY_FONT_KEY = 'ieum.mobile.markdownTextDisplayFont'
 
@@ -932,9 +941,33 @@ function startMarkdownDocument(
       await markdownApi.writeRecovery(doc.session, text).catch(() => {})
     },
 
+    keepsAiChat: true,
+
+    readAiSelection() {
+      const editor = markdownEditorRef.current
+      const source = readMarkdown()
+      const { spans, unpairedAt } = scanHiddenSpans(source)
+      if (unpairedAt !== null) return null
+      const preview = editor?.getPreviewElement()
+      if (preview) {
+        // the preview shows hidden words as plain text, and a selection there cannot be told
+        // from them: such a document gives none
+        const text = spans.length === 0 ? selectedTextIn(preview) : ''
+        return text ? { text } : null
+      }
+      const range = editor?.getSelection()
+      if (!range || range.start === range.end) return null
+      if (spans.some((span) => span.start < range.end && span.end > range.start)) return null
+      const text = source.slice(range.start, range.end)
+      return text.trim() ? { text } : null
+    },
+
     async createAiRun(ctx) {
       // Throws before anything is sent when the hidden spans cannot be verified
       // (spec 4.4); the AI panel shows that, not this editor.
+      // one run is taken back as a whole, and what was typed after it stays
+      const edits = createAiTextEdits()
+      let places = 0
       const skill = createMobileMarkdownSkill(
         {
           getMarkdown: () => readMarkdown(),
@@ -947,17 +980,46 @@ function startMarkdownDocument(
         {
           getMode: () => ctx.getMode(),
           getCapabilities: () => ctx.getCapabilities(),
-          switchToEdit: () => ctx.switchToEdit(),
-          onDocumentMutated: (summary, prev) => {
-            ctx.setUndo({
-              summary,
+          switchToEdit: () => {
+            // the person may be typing the next message: the document must not take the focus
+            markdownEditorRef.current?.keepFocusOnEdit()
+            ctx.switchToEdit()
+          },
+          onDocumentMutated: (changed, prev, next) => {
+            edits.add(prev, next)
+            places += changed
+            const lines = edits.lines()
+            const entry: EditorAiUndo = {
+              // one replacement over several lines is told line by line: never fewer than shown
+              summary: translateMobile(ctx.getLang(), 'aiChangedPlaces', {
+                count: Math.max(places, lines.length),
+              }),
+              changes: {
+                lines,
+                show: (index) => {
+                  const place = edits.placeOf(index, readMarkdown())
+                  if (!place) return
+                  // without the focus: the keyboard would cover what is being looked at
+                  markdownEditorRef.current?.markRange(place.start, place.end)
+                },
+                clearMarks: () => markdownEditorRef.current?.clearMark(),
+              },
               undo: () => {
-                markdownEditorRef.current?.setMarkdown(prev)
-                setMarkdownText(prev)
+                const text = edits.without(readMarkdown())
+                if (text === null) {
+                  showToast({
+                    message: translateMobile(ctx.getLang(), 'aiUndoRefused'),
+                    tone: 'error',
+                  })
+                  return false
+                }
+                markdownEditorRef.current?.setMarkdown(text)
+                setMarkdownText(text)
                 textChanged()
                 ctx.setUndo(null)
               },
-            })
+            }
+            ctx.setUndo(entry)
           },
         },
       )

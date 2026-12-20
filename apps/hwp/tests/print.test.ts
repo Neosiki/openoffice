@@ -502,6 +502,28 @@ describe('the printable HTML', () => {
     expect(html).not.toContain('<script')
   })
 
+  it('puts every page on upright paper for a printer, a wide page turned clockwise', () => {
+    const html = printableHtml(
+      [
+        { svg: '<svg id="a"></svg>', width: 793.7, height: 1122.5 },
+        { svg: '<svg id="a"></svg>', width: 1122.5, height: 793.7 },
+      ],
+      () => '',
+      true,
+    )
+    expect(html).toContain('@page p0 { size: 210mm 297mm; margin: 0; }')
+    expect(html).toContain('@page p1 { size: 210mm 297mm; margin: 0; }')
+    // a hair short of the paper, so no page spills onto a blank sheet; drawn at full size
+    expect(html).toContain(
+      '.p0 { page: p0; position: relative; overflow: hidden; width: 210mm; height: 296.75mm; }',
+    )
+    expect(html).toContain('.page.p0 > svg { width: 210mm; height: 297mm; }')
+    expect(html).toMatch(
+      /\.page\.p1 > svg \{ width: 297mm; height: 210mm; position: absolute; top: 0; left: 210mm; .*rotate\(90deg\); \}/,
+    )
+    expect(html).toContain("default-src 'none'")
+  })
+
   it('writes the usual picture types out as files and keeps the rest in the page', () => {
     const png = imageFile('data:image/png;base64,iVBORw0KGgo=', 4)
     expect(png?.name).toBe('image-4.png')

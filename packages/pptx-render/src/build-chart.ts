@@ -4018,18 +4018,23 @@ function pointLabelOverride(model: ChartModel, si: number, idx: number) {
 function fmtDataLabel(v: number, code: string | undefined): string {
   // "General" prints no thousands separator (PowerPoint: 173021, not 173,021)
   if (!code) return String(round12(v))
-  const m = /^([#,0]*0)(?:\.(0+))?(%?)(?:;.*)?$/.exec(code.replace(/"[^"]*"/g, '').trim())
+  // Quoted text before or after the number is a literal and is printed as is
+  // ('0.0"%"' → 42.5%, with no ×100); quoted text anywhere else is still dropped.
+  const m =
+    /^((?:"[^"]*")*)([#,0]*0)(?:\.(0+))?(%?)((?:"[^"]*")*)(?:;.*)?$/.exec(code.trim()) ??
+    /^()([#,0]*0)(?:\.(0+))?(%?)()(?:;.*)?$/.exec(code.replace(/"[^"]*"/g, '').trim())
   if (!m) return fmtNum(round12(v))
-  const dec = m[2]?.length ?? 0
-  const pct = m[3] === '%'
+  const dec = m[3]?.length ?? 0
+  const pct = m[4] === '%'
   const scaled = pct ? v * 100 : v
-  const text = m[1]!.includes(',')
+  const text = m[2]!.includes(',')
     ? Number(scaled.toFixed(dec)).toLocaleString('en-US', {
         minimumFractionDigits: dec,
         maximumFractionDigits: dec,
       })
     : scaled.toFixed(dec)
-  return pct ? `${text}%` : text
+  const literal = (q: string | undefined) => (q ?? '').replace(/"([^"]*)"/g, '$1')
+  return `${literal(m[1])}${text}${pct ? '%' : ''}${literal(m[5])}`
 }
 
 function fmtNum(v: number): string {

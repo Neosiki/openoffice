@@ -946,11 +946,25 @@ describe('Claude Code bridge: the structured turn', () => {
     expect(() => parseClaudeCodeTurn('{"text":1,"toolCalls":[]}', tools)).toThrow(/text/)
     expect(() => parseClaudeCodeTurn('{"text":"x","toolCalls":{}}', tools)).toThrow(/toolCalls/)
     expect(() => parseClaudeCodeTurn('{"text":"x","toolCalls":[{}]}', tools)).toThrow(/tool call/)
-    const many = Array.from({ length: MAX_STREAM_TOOL_CALLS + 1 }, () => ({
+  })
+
+  it('runs the first calls of a long list and tells the model the rest were not run', () => {
+    const many = Array.from({ length: MAX_STREAM_TOOL_CALLS + 14 }, (_, i) => ({
       name: 'replace_text',
-      inputJson: '{}',
+      inputJson: JSON.stringify({ a: i }),
     }))
-    expect(() => parseClaudeCodeTurn(turnJson('', many), tools)).toThrow(/Too many/)
+    const { toolCalls } = parseClaudeCodeTurn(turnJson('', many), tools)
+    expect(toolCalls).toHaveLength(MAX_STREAM_TOOL_CALLS + 1)
+    expect(toolCalls[MAX_STREAM_TOOL_CALLS - 1]).toMatchObject({
+      name: 'replace_text',
+      input: { a: MAX_STREAM_TOOL_CALLS - 1 },
+    })
+    expect(toolCalls.slice(0, -1).some((call) => call.inputError)).toBe(false)
+    expect(toolCalls.at(-1)).toMatchObject({ name: 'replace_text', input: {} })
+    expect(toolCalls.at(-1)?.inputError).toContain('this one and the 13 after it were not')
+    expect(new Set(toolCalls.map((call) => call.id)).size).toBe(toolCalls.length)
+    const full = parseClaudeCodeTurn(turnJson('', many.slice(0, MAX_STREAM_TOOL_CALLS)), tools)
+    expect(full.toolCalls.some((call) => call.inputError)).toBe(false)
   })
 
   it('finds the structure inside surrounding prose', () => {

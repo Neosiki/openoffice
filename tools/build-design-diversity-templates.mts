@@ -125,7 +125,7 @@ function solidText(spec: Json): void {
 function fontsOf(spec: PageSpec): Map<string, number> {
   const out = new Map<string, number>()
   for (const el of spec.elements) {
-    if (el.type === 'image') continue
+    if (el.type === 'image' || el.type === 'table') continue
     for (const p of el.paragraphs ?? [])
       for (const r of p.runs)
         if (r.text.trim() && r.font)
@@ -170,7 +170,7 @@ async function prepare(checkout: string, work: string): Promise<void> {
       for (const e of pageEffects(spec)) effects.add(e)
       for (const [f, w] of fontsOf(spec)) weight.set(f, (weight.get(f) ?? 0) + w)
       for (const el of spec.elements) {
-        if (el.type === 'image') continue
+        if (el.type === 'image' || el.type === 'table') continue
         for (const p of el.paragraphs ?? [])
           for (const r of p.runs) {
             if (HANGUL.test(r.text)) strings.add(r.text)

@@ -10,6 +10,7 @@ Editor PDF má pět karet na pásku: **Domů / Anotace / Úpravy / Stránky / Zo
 - Posun zobrazení: zapněte **nástroj Ruka** (karty Domů a Zobrazení) a tažením posouvejte stránku všemi směry. Dokud je zapnutý, tažení nevybírá text a obyčejné kliknutí odkaz dál otevře. Tažení se stisknutým prostředním tlačítkem (kolečkem) posouvá zobrazení i bez nástroje. Vypne ho Esc nebo výběr jiného nástroje. Když není vybraný žádný text, klávesa H ho zapíná a vypíná. Jedno klepnutí prostředním tlačítkem spustí automatické posouvání.
 - Otáčení: jednotlivé stránky nebo všechny z nabídky Stránky; otočení se při uložení zapíší zpět do souboru.
 - Vyhledávání: ctrl+F v celém textu se zvýrazněním všech nálezů.
+- Nahrazení: kliknutím na šipku vlevo na panelu hledání nebo stisknutím ctrl+H otevřete řádek nahrazení. **Nahradit** změní aktuální výskyt, **Nahradit vše** celý dokument; vše vrátíte jediným krokem zpět. Má-li nový text jinou délku, zbytek řádku se posune, ale nic se nezalomí na další řádek. Výsledek uvádí stránky, kde může řádek přesáhnout oblast textu nebo překrýt sousední text. Slova v naskenovaných obrázcích se nenahrazují.
 - Šifrované soubory PDF: otevře je výzva k zadání hesla (v samostatném malém okně); heslo se použije pouze pro tuto relaci. Takový dokument lze upravovat a ukládat; uložení heslo zachová. **Anotace → Chránit** nastaví, změní nebo odebere heslo a to, co smějí čtenáři.
 - Na kartě **Zobrazení** zvolte **Prezentovat** nebo stiskněte F5 pro spuštění od první stránky na celé obrazovce. Ctrl+F5 spustí prezentaci od aktuální stránky. Klávesami Page Up a Page Down přejdete na předchozí či další stránku, klávesou Esc prezentaci ukončíte.
 
@@ -66,7 +67,7 @@ Nástroje: **tuš, obdélník, elipsa, čára, šipka, poznámka**, navíc **za�
 - **Podpis jako obrázek**: umístěte podpis jako obrázek.
 - Uložené podpisy lze opakovaně používat.
 - **Podpis certifikátem** (karta Anotovat): podepište certifikátem ze systémového úložiště nebo ze souboru .p12/.pfx; volitelně ukážete podpis na stránce a volitelně certifikujete dokument proti pozdějším změnám.
-- Podepsání vždy zapíše **nový soubor** (přírůstková aktualizace — dřívější podpisy zůstávají platné) a podepsaná kopie se otevře na místě. Nejdřív uložte: podpis kryje soubor takový, jaký leží na disku.
+- Podepsání vždy zapíše **nový soubor** (přírůstková aktualizace — dřívější podpisy zůstávají platné) a podepsaná kopie se otevře na místě. Nejdřív uložte: podpis kryje soubor takový, jaký leží na disku. Když podepsané PDF změníte a uložíte, podpis přestane platit. Předem se zobrazí dotaz a automatické ukládání soubor nechá být. Podepsaný soubor zachováte pomocí **Uložit jako**.
 - Banner nad dokumentem vypíše existující podpisy; **Zobrazit podpisy** ukáže platnost, pokrytí a řetěz certifikátů každého z nich. Odvolání (CRL/OCSP) se nekontroluje.
 
 ## Operace se stránkami (Stránky)

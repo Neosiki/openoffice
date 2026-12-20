@@ -31,7 +31,9 @@ import {
   AGENT_PLUGIN_MODULE,
   CLIPBOARD_HTML_MODULE,
   FORMAT_COPY_MODULE,
+  HANGUL_FACES_MODULE,
   HANCOM_KEYS_MODULE,
+  HEADER_FOOTER_CELLS_MODULE,
   IOS_INPUT_MODULE,
   NOTE_TEXT_MODULE,
   PC_FONTS_MODULE,
@@ -98,10 +100,12 @@ const OUT = join(APP, 'public', 'studio')
 const PLUGIN_DIR = join(APP, 'studio-plugin')
 const AGENT_PLUGIN = join(PLUGIN_DIR, 'agent-plugin.mjs')
 const HANCOM_KEYS = join(PLUGIN_DIR, 'hancom-keys.mjs')
+const HEADER_FOOTER_CELLS = join(PLUGIN_DIR, 'header-footer-cells.mjs')
 const IOS_INPUT = join(PLUGIN_DIR, 'ios-input.mjs')
 const FORMAT_COPY = join(PLUGIN_DIR, 'format-copy.mjs')
 const CLIPBOARD_HTML = join(PLUGIN_DIR, 'clipboard-html.mjs')
 const PC_FONTS = join(PLUGIN_DIR, 'pc-fonts.mjs')
+const HANGUL_FACES = join(PLUGIN_DIR, 'hangul-faces.mjs')
 const NOTE_TEXT = join(PLUGIN_DIR, 'note-text.mjs')
 const TEXTBOX_EDIT = join(PLUGIN_DIR, 'textbox-edit.mjs')
 const RULER_MARKS = join(PLUGIN_DIR, 'ruler-marks.mjs')
@@ -263,10 +267,12 @@ async function buildStudio() {
         ),
         [AGENT_PLUGIN_MODULE]: AGENT_PLUGIN,
         [HANCOM_KEYS_MODULE]: HANCOM_KEYS,
+        [HEADER_FOOTER_CELLS_MODULE]: HEADER_FOOTER_CELLS,
         [IOS_INPUT_MODULE]: IOS_INPUT,
         [FORMAT_COPY_MODULE]: FORMAT_COPY,
         [CLIPBOARD_HTML_MODULE]: CLIPBOARD_HTML,
         [PC_FONTS_MODULE]: PC_FONTS,
+        [HANGUL_FACES_MODULE]: HANGUL_FACES,
         [NOTE_TEXT_MODULE]: NOTE_TEXT,
         [TEXTBOX_EDIT_MODULE]: TEXTBOX_EDIT,
         [RULER_MARKS_MODULE]: RULER_MARKS,

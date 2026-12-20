@@ -17,6 +17,10 @@ export const th = {
   pdfEditKeepAnnots: 'เก็บคำอธิบายประกอบ (แก้ไขได้ในแอปอื่น)',
   pdfEditFlattenAnnots: 'ฝังลงในหน้า (มองเห็นได้ในทุกแอป)',
   pdfEditStripAnnots: 'ไม่รวมคำอธิบายประกอบ (เก็บลิงก์และช่องแบบฟอร์ม)',
+  pdfEditSignedTitle: 'PDF นี้มีลายเซ็นใบรับรอง',
+  pdfEditSignedHint:
+    'เมื่อบันทึก ลายเซ็นในไฟล์นี้จะใช้ไม่ได้ หากต้องการเก็บไฟล์ที่ลงนามไว้ ให้บันทึกสำเนาด้วย "บันทึกเป็น"',
+  pdfEditSignedOverwrite: 'บันทึกต่อไป',
   pdfEditSaveVerifyFailed:
     'ไม่สามารถเขียนการแก้ไขในหน้า {pages} กลับได้ครบถ้วน จึงยกเลิกการบันทึกและไฟล์ไม่ถูกแก้ไข โปรดเลิกทำการแก้ไขที่เกี่ยวข้องแล้วลองอีกครั้ง',
 } as const satisfies Record<keyof typeof zh, string>

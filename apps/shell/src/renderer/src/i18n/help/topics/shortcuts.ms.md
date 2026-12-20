@@ -446,6 +446,7 @@ PDF tiada menu sendiri, jadi setiap pintasan di bawah mengikut tab aktif dan han
 | Buat Asal          | ⌘Z    | Ctrl+Z          |
 | Buat Semula        | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Cari (buka carian) | ⌘F    | Ctrl+F          |
+| Ganti              | ⌃H    | Ctrl+H          |
 | Cetak              | ⌘P    | Ctrl+P          |
 
 Buat Asal dan Buat Semula melangkah melalui sejarah dokumen; apabila kursor berada dalam medan isian, kedua-duanya meninggalkan `⌘Z` kepada medan itu. `⌘P` membuka dialog cetak dalam aplikasi yang sama dengan butang Cetak pada bar alat.

@@ -197,7 +197,7 @@ export const ko = {
   errChatOnly:
     '{provider} 연결은 AI 대화에서만 쓸 수 있습니다. 이 작업에는 설정 → AI에서 다른 AI를 고르세요.',
   freeSolarDesc:
-    '로그인이나 API 키 없이 하루 대화 100회까지 무료로 씁니다. 켜야만 쓰이고, 다른 AI에서 저절로 넘어가지 않습니다.',
+    '로그인이나 API 키 없이 하루 대화 100회까지 무료로 씁니다. 긴 작업은 여러 번으로 셀 수 있습니다. 켜야만 쓰이고, 다른 AI에서 저절로 넘어가지 않습니다.',
   freeSolarTurnOn: '켜기',
   freeSolarTurnOff: '끄기',
   freeSolarOn: '켜짐',
@@ -209,10 +209,10 @@ export const ko = {
   errSolarDaily: '오늘의 무료 대화를 모두 썼습니다. 한국 시각 자정에 초기화됩니다.',
   errSolarDailyReset: '오늘의 무료 대화를 모두 썼습니다. {time}부터 다시 쓸 수 있습니다.',
   errSolarNetworkDaily:
-    '이 네트워크의 오늘 무료 사용량이 모두 소진되었습니다. 한국 시각 자정에 초기화됩니다.',
+    '이 네트워크의 오늘 무료 사용량이 모두 소진되었습니다. 다른 네트워크에서 쓰거나 한국 시각 자정 뒤에 다시 쓸 수 있습니다.',
   errSolarMonth: '이번 달 Solar Free 제공량이 모두 소진되었습니다. 다음 달에 다시 쓸 수 있습니다.',
   errSolarShared:
-    '오늘은 여러 네트워크에서 사용되어 무료 사용이 제한되었습니다. 내일 다시 쓸 수 있습니다.',
+    '오늘은 여러 네트워크에서 사용되어 이 네트워크에서는 무료 사용이 제한되었습니다. 오늘 쓰던 네트워크에서는 계속 쓸 수 있습니다.',
   errSolarTooNew: '무료 사용이 잠시 제한되었습니다. 몇 시간 뒤에 다시 시도하세요.',
   errSolarRevoked: '무료 사용 권한이 해제되었습니다. 설정 → AI에서 Solar Free를 다시 켜 보세요.',
   errSolarRegion: '지금은 해외에서 Solar Free를 새로 시작할 수 없습니다. 잠시 후 다시 시도하세요.',
@@ -227,7 +227,7 @@ export const ko = {
   errSolarUnavailable: '일시적인 오류가 발생했습니다. 잠시 후 다시 시도하세요.',
   errSolarUnreachable: 'Solar Free 서비스에 연결하지 못했습니다. 인터넷 연결을 확인하세요.',
   errSolarOffTopic:
-    'Solar Free는 이 앱의 문서 작업에만 쓸 수 있습니다. 문서와 관련된 요청으로 다시 보내 주세요.',
+    'Solar Free는 이 앱의 문서 작업에만 쓸 수 있습니다. 문서에 관한 요청이었다면 “이 문서에서”를 넣어 다시 보내 주세요.',
   connectFreeSolarTitle: 'Solar Free가 꺼져 있습니다',
   connectFreeSolarBody:
     '설정 → AI에서 Solar Free를 켜면 로그인 없이 바로 쓸 수 있습니다. 다른 AI를 골라도 됩니다.',
@@ -252,7 +252,7 @@ export const ko = {
     '오늘 쓸 수 있는 Solar Free 대화 {limit}회를 다 썼습니다. {time}부터 다시 무료로 쓸 수 있습니다.',
   freeSolarStartTitle: 'Solar Free로 시작',
   freeSolarStartBody:
-    '키도 가입도 필요 없고, 하루 대화 100회까지 무료입니다. AI에 보낸 내용은 Upstage로 전송되며, 선택 동의를 하지 않으면 대화 내용을 저장하지 않습니다.',
+    '키도 가입도 필요 없고, 하루 대화 100회까지 무료입니다. 긴 작업은 여러 번으로 셀 수 있습니다. AI에 보낸 내용은 Upstage로 전송되며, 선택 동의를 하지 않으면 대화 내용을 저장하지 않습니다.',
   guideOtherFreeTitle: '다른 무료 AI 연결',
   guideOtherFreeBody: 'OpenRouter나 Google Gemini를 연결합니다.',
   freeSolarSectionTitle: '무료로 쓰기',
@@ -261,7 +261,7 @@ export const ko = {
   freeSolarProvidedBy: 'Upstage가 제공하는 무료 AI',
   freeSolarOfferTitle: 'Solar Free로 바로 보낼까요?',
   freeSolarOfferBody:
-    '로그인 없이 하루 대화 100회까지 무료입니다. 보낸 내용은 Upstage로 전송되며, 선택 동의를 하지 않으면 대화 내용을 저장하지 않습니다.',
+    '로그인 없이 하루 대화 100회까지 무료입니다. 긴 작업은 여러 번으로 셀 수 있습니다. 보낸 내용은 Upstage로 전송되며, 선택 동의를 하지 않으면 대화 내용을 저장하지 않습니다.',
   freeSolarOfferSend: 'Solar Free로 보내기',
   freeSolarOfferOther: '다른 AI 연결',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
@@ -287,6 +287,8 @@ export const ko = {
   freeSolarDataNoDrive: '동의를 켠 동안에는 Google 드라이브 파일을 Solar Free로 보내지 않습니다.',
   freeSolarDataAgreedOn: '{date}에 동의함',
   freeSolarDataWithdrawn: '지금부터 저장하지 않습니다. 저장된 원본 데이터는 5일 뒤 지웁니다.',
+  freeSolarMinAge:
+    'Solar Free는 만 14세 이상만 쓸 수 있습니다. 만 14세 미만은 법정대리인의 동의가 필요합니다.',
   freeSolarTermsName: '업스테이지 이용약관',
   freeSolarTermsPress: '[{button}] 단추를 누르면 {terms}에 동의하는 것으로 봅니다.',
 } satisfies Record<keyof typeof zh, string>

@@ -207,7 +207,7 @@ export const nl = {
   errChatOnly:
     'De verbinding met {provider} werkt alleen in de AI-chat. Kies voor deze taak een andere AI in Instellingen → AI.',
   freeSolarDesc:
-    'Tot 100 gratis gesprekken per dag, zonder inloggen en zonder API-sleutel. Het wordt alleen gebruikt zolang het aanstaat, en geen andere AI schakelt er vanzelf naar over.',
+    'Tot 100 gratis gesprekken per dag, zonder inloggen en zonder API-sleutel. Een lange taak kan als meerdere gesprekken tellen. Het wordt alleen gebruikt zolang het aanstaat, en geen andere AI schakelt er vanzelf naar over.',
   freeSolarTurnOn: 'Aanzetten',
   freeSolarTurnOff: 'Uitzetten',
   freeSolarOn: 'Aan',
@@ -222,11 +222,11 @@ export const nl = {
   errSolarDailyReset:
     'De gratis gesprekken van vandaag zijn op. Vanaf {time} kun je het weer gebruiken.',
   errSolarNetworkDaily:
-    'Het gratis gebruik van dit netwerk voor vandaag is op. Het wordt om middernacht Koreaanse tijd gereset.',
+    'Het gratis gebruik van dit netwerk voor vandaag is op. Gebruik een ander netwerk of probeer het na middernacht Koreaanse tijd opnieuw.',
   errSolarMonth:
     'Het Solar Free-tegoed van deze maand is op. Volgende maand kun je het weer gebruiken.',
   errSolarShared:
-    'Het gratis gebruik is vandaag beperkt omdat het vanaf meerdere netwerken is gebruikt. Morgen kan het weer.',
+    'Het gratis gebruik is op dit netwerk beperkt omdat het vandaag vanaf meerdere netwerken is gebruikt. Op de netwerken die je vandaag al gebruikte, werkt het nog.',
   errSolarTooNew:
     'Het gratis gebruik is een tijdje beperkt. Probeer het over een paar uur opnieuw.',
   errSolarRevoked:
@@ -246,7 +246,7 @@ export const nl = {
   errSolarUnavailable: 'Er is een tijdelijke fout opgetreden. Probeer het zo opnieuw.',
   errSolarUnreachable: 'Solar Free was niet bereikbaar. Controleer je internetverbinding.',
   errSolarOffTopic:
-    'Solar Free is alleen voor documentwerk in deze app. Stuur in plaats daarvan een verzoek over je document.',
+    'Solar Free is alleen voor documentwerk in deze app. Ging je verzoek over het document, zet er dan “in dit document” bij en stuur het opnieuw.',
   connectFreeSolarTitle: 'Solar Free staat uit',
   connectFreeSolarBody:
     'Zet Solar Free aan via Instellingen → AI om het meteen te gebruiken, zonder inloggen. Je kunt ook een andere AI kiezen.',
@@ -273,7 +273,7 @@ export const nl = {
     'De {limit} Solar Free-gesprekken van vandaag zijn op. Vanaf {time} kun je het weer gratis gebruiken.',
   freeSolarStartTitle: 'Beginnen met Solar Free',
   freeSolarStartBody:
-    'Zonder sleutel en zonder aanmelden, tot 100 gratis gesprekken per dag. Wat je naar de AI stuurt, gaat naar Upstage; zonder de optionele toestemming worden je gesprekken niet opgeslagen.',
+    'Zonder sleutel en zonder aanmelden, tot 100 gratis gesprekken per dag. Een lange taak kan als meerdere gesprekken tellen. Wat je naar de AI stuurt, gaat naar Upstage; zonder de optionele toestemming worden je gesprekken niet opgeslagen.',
   guideOtherFreeTitle: 'Andere gratis AI verbinden',
   guideOtherFreeBody: 'OpenRouter of Google Gemini verbinden.',
   freeSolarSectionTitle: 'Gratis gebruiken',
@@ -282,7 +282,7 @@ export const nl = {
   freeSolarProvidedBy: 'Gratis AI aangeboden door Upstage',
   freeSolarOfferTitle: 'Nu met Solar Free versturen?',
   freeSolarOfferBody:
-    'Tot 100 gesprekken per dag gratis, zonder inloggen. Wat je verstuurt gaat naar Upstage; zonder de optionele toestemming worden je gesprekken niet opgeslagen.',
+    'Tot 100 gesprekken per dag gratis, zonder inloggen. Een lange taak kan als meerdere gesprekken tellen. Wat je verstuurt gaat naar Upstage; zonder de optionele toestemming worden je gesprekken niet opgeslagen.',
   freeSolarOfferSend: 'Versturen met Solar Free',
   freeSolarOfferOther: 'Andere AI koppelen',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
@@ -311,6 +311,8 @@ export const nl = {
   freeSolarDataAgreedOn: 'Ingestemd op {date}',
   freeSolarDataWithdrawn:
     'Vanaf nu wordt niets meer opgeslagen. De opgeslagen oorspronkelijke gegevens worden over 5 dagen verwijderd.',
+  freeSolarMinAge:
+    'Solar Free is alleen voor mensen van 14 jaar en ouder. Onder de 14 jaar is toestemming van een wettelijke vertegenwoordiger nodig.',
   freeSolarTermsName: 'de gebruiksvoorwaarden van Upstage',
   freeSolarTermsPress: 'Door op [{button}] te drukken, ga je akkoord met {terms}.',
   // every language but Korean carries the English text until then

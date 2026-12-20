@@ -4,6 +4,7 @@ import type {
   RenderNode,
   RenderSlide,
   ShapeRenderNode,
+  TableRenderNode,
 } from '@genoffice/pptx-render'
 
 /**
@@ -558,9 +559,18 @@ interface TypeRun {
 function collectTypeRuns(nodes: readonly RenderNode[], out: TypeRun[]): void {
   for (const n of nodes) {
     if (n.decoration) continue
-    if (n.type === 'group') collectTypeRuns((n as GroupRenderNode).children, out)
-    else if (n.type === 'shape' || n.type === 'text') {
-      for (const line of (n as ShapeRenderNode).text?.lines ?? [])
+    if (n.type === 'group') {
+      collectTypeRuns((n as GroupRenderNode).children, out)
+      continue
+    }
+    const texts =
+      n.type === 'table'
+        ? (n as TableRenderNode).cells.map((cell) => cell.text)
+        : n.type === 'shape' || n.type === 'text'
+          ? [(n as ShapeRenderNode).text]
+          : []
+    for (const text of texts) {
+      for (const line of text?.lines ?? [])
         for (const r of line.runs) {
           const chars = r.isBullet ? 0 : r.text.trim().length
           if (chars > 0 && r.fontSizePx > 0)

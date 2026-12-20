@@ -14,16 +14,25 @@
  */
 import { createI18n, type Lang } from '@genoffice/i18n'
 import type { AgentSkill } from '@genoffice/agent-core'
+import type { AiProviderId } from '@genoffice/ai-provider/browser'
+import type { AiChangeLine } from '@genoffice/ui'
 import type { AgentBridge } from '../../../../hwp/src/renderer/ai/agent-bridge'
 import {
   createHwpSkill,
   HWP_EDIT_TOOLS,
   type HwpChange,
+  type HwpSelection,
 } from '../../../../hwp/src/renderer/ai/hwp-skill'
-import { hwpChangeCount, undoOutcome } from '../../../../hwp/src/renderer/ai/run-changes'
+import {
+  hwpChangeCount,
+  hwpChangeLine,
+  undoOutcome,
+} from '../../../../hwp/src/renderer/ai/run-changes'
+import { toolDrawerMode, withToolDrawers } from '../../../../hwp/src/renderer/ai/tool-drawers'
 import { aiLangDirective } from '../../../../hwp/src/renderer/i18n/locale'
 import { strings } from '../../../../hwp/src/renderer/i18n/strings'
 import type { HwpApi } from '../../../../hwp/src/shared/ipc'
+import type { EditorAiRequest } from '../editors/editorKind'
 import {
   getMobileAiTools,
   isMobileAiToolError,
@@ -41,6 +50,9 @@ export type PluginCall = (method: string, ...args: unknown[]) => Promise<unknown
 export interface MobileHwpRunChanges {
   /** places changed (a replace-all or filled cells count each place) */
   readonly places: number
+  /** the changes one by one as lines of the change card, and where each one is */
+  readonly lines: readonly AiChangeLine[]
+  placeOf(index: number): HwpChange['place']
   /** takes the run back in the page editor: all of it, part of it, or none of it */
   readonly undo: () => Promise<'reverted' | 'partial' | 'refused'>
 }
@@ -52,6 +64,19 @@ export interface MobileHwpAgent {
   readonly editTools: ReadonlySet<string>
   /** Before a run: forgets the last run and reads the document state the message goes with. */
   begin(): Promise<void>
+  /** What the message is about: the selection tools act on it, and the model reads it. */
+  setSelection(selection: HwpSelection | null): void
+  /**
+   * After `begin` and `setSelection`: fixes the rules and tools this request needs (decision
+   * 0237). Without it every tool and the whole text go, as on the command line.
+   */
+  prepare(request: EditorAiRequest): void
+  /** Lays the prepared request out around the composed skill (EditorAiRun.layOut). */
+  readonly layOut: (composed: AgentSkill) => AgentSkill
+  /** The reply language of a prepared request, behind the rules `layOut` adds. */
+  readonly systemSuffix: () => string
+  /** Tells the loop when edits bring the document back to where it was. */
+  readonly documentState: () => string | undefined
   /** After a run: what it changed, or null when it changed nothing. */
   finish(): MobileHwpRunChanges | null
 }
@@ -269,13 +294,15 @@ export function createMobileHwpAgent(call: PluginCall, lang: () => Lang): Mobile
             .attachments()
             .map((photo) => photo.name)
         : [],
+    savesSkills: false,
   })
   const pc = hwp.skill
   const skill: AgentSkill = {
     id: pc.id,
-    // the PC adds the reply language in its panel; here the skill carries it
+    // the PC adds the reply language in its panel; here the skill carries it, and once a
+    // request is prepared `systemSuffix` puts it at the very end, behind the rules added there
     get systemPrompt() {
-      return pc.systemPrompt + aiLangDirective(lang())
+      return hwp.toolPlan() ? pc.systemPrompt : pc.systemPrompt + aiLangDirective(lang())
     },
     get tools() {
       return pc.tools
@@ -289,8 +316,20 @@ export function createMobileHwpAgent(call: PluginCall, lang: () => Lang): Mobile
   return {
     skill,
     editTools: HWP_EDIT_TOOLS,
+    setSelection: (selection) => hwp.setSelection(selection),
+    prepare: ({ text, attachments, provider }) =>
+      hwp.prepareRun({
+        request: text,
+        attachments,
+        toolDrawers: toolDrawerMode(provider ? { provider: provider as AiProviderId } : null),
+      }),
+    layOut: (composed) => withToolDrawers(composed, hwp),
+    systemSuffix: () => (hwp.toolPlan() ? aiLangDirective(lang()) : ''),
+    documentState: () => hwp.documentState(),
     async begin() {
       changes = []
+      // the marks show what the last run did; a new run starts without them, as on the PC
+      void (bridge.clearMarks() as Promise<unknown>).catch(() => {})
       hwp.beginRun()
       // the stand-in lives for the run; finish puts the original back (useMobileAi finishes
       // a run after a stop or an error too), and the next begin undoes one never finished
@@ -315,10 +354,13 @@ export function createMobileHwpAgent(call: PluginCall, lang: () => Lang): Mobile
       if (changes.length === 0) return null
       const steps = changes.length
       const places = hwpChangeCount(changes)
+      const items = changes
       const foreignAtStart = foreign
       changes = []
       return {
         places,
+        lines: items.map(hwpChangeLine),
+        placeOf: (index) => items[index]?.place,
         undo: () =>
           // without the count at the start the plugin cannot tell the run's steps from others
           foreignAtStart === null

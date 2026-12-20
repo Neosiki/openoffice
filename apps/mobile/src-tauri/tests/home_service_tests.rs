@@ -109,12 +109,6 @@ fn backdate(path: &Path) {
         .unwrap();
 }
 
-fn postdate(path: &Path) {
-    let file = fs::OpenOptions::new().write(true).open(path).unwrap();
-    file.set_modified(SystemTime::now() + Duration::from_secs(3600))
-        .unwrap();
-}
-
 fn assert_err(err: MobileError, code: MobileErrorCode, key: &str) {
     assert_eq!(err.code, code, "{err}");
     assert_eq!(err.message_key, key, "{err}");
@@ -923,6 +917,24 @@ fn a_single_received_document_stays_on_the_pending_open_path() {
 }
 
 #[test]
+fn shared_text_comes_back_as_a_batch_and_leaves_no_recent_row() {
+    let e = env();
+    e.bridge.enqueue_incoming_batch(vec![MockIncomingFile {
+        name: "Note.md".into(),
+        mime: "application/x-ieum-shared-text".into(),
+        bytes: b"hello".to_vec(),
+    }]);
+    let batch = e.home.take_incoming().unwrap().unwrap();
+    assert_eq!(batch.entries.len(), 1);
+    assert_eq!(batch.entries[0].mime, "application/x-ieum-shared-text");
+    let session = e.home.open_incoming_entry(&batch.id, &batch.entries[0].id).unwrap();
+    let bytes = e.files.read_file_bytes(&session.session_id).unwrap();
+    assert_eq!(B64.decode(bytes.bytes_base64).unwrap(), b"hello");
+    assert!(e.files.list_recent_docs().unwrap().is_empty());
+    assert!(e.files.consume_pending_open_intent().unwrap().is_none());
+}
+
+#[test]
 fn several_files_or_one_picture_come_back_as_a_batch() {
     let e = env();
     e.files.set_openable_formats(&["pdf".into(), "md".into()]);
@@ -992,11 +1004,17 @@ fn received_copies_from_earlier_runs_are_removed_at_start() {
     fs::create_dir_all(old.parent().unwrap()).unwrap();
     fs::create_dir_all(fresh.parent().unwrap()).unwrap();
     fs::write(&old, b"old").unwrap();
+    // shared by another app to start the app: copied just before the service is made
     fs::write(&fresh, b"new").unwrap();
     backdate(&old);
-    postdate(&fresh);
+    #[cfg(unix)]
+    fs::File::open(old.parent().unwrap())
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(3600))
+        .unwrap();
     let _again = e.restart();
     assert!(!old.exists());
+    #[cfg(unix)]
     assert!(
         !old.parent().unwrap().exists(),
         "empty batch folder removed"

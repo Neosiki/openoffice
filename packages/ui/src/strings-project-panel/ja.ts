@@ -46,6 +46,7 @@ export const ja = {
   editorHtml: 'HTML',
   editorMindmap: 'マインドマップ',
   editorWhiteboard: 'ホワイトボード',
+  editorImage: '画像',
   editorHwp: 'HWP',
   editorEpub: 'EPUB',
   editorHome: 'ホーム',

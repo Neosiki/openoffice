@@ -196,7 +196,7 @@ export const ar = {
   errChatOnly:
     'يعمل اتصال {provider} في محادثة الذكاء الاصطناعي فقط. لهذه المهمة اختر ذكاءً اصطناعيًا آخر من الإعدادات → الذكاء الاصطناعي.',
   freeSolarDesc:
-    'حتى 100 محادثة مجانية يوميًا، دون تسجيل دخول ودون مفتاح API. لا يُستخدم إلا وهو مُفعّل، ولا ينتقل إليه أي ذكاء اصطناعي آخر تلقائيًا.',
+    'حتى 100 محادثة مجانية يوميًا، دون تسجيل دخول ودون مفتاح API. قد تُحتسب المهمة الطويلة عدة محادثات. لا يُستخدم إلا وهو مُفعّل، ولا ينتقل إليه أي ذكاء اصطناعي آخر تلقائيًا.',
   freeSolarTurnOn: 'تشغيل',
   freeSolarTurnOff: 'إيقاف',
   freeSolarOn: 'مُفعّل',
@@ -209,9 +209,10 @@ export const ar = {
   errSolarDaily: 'انتهت المحادثات المجانية لهذا اليوم. تُعاد عند منتصف الليل بتوقيت كوريا.',
   errSolarDailyReset: 'انتهت المحادثات المجانية لهذا اليوم. يمكنك استخدامه مجددًا من {time}.',
   errSolarNetworkDaily:
-    'انتهى الاستخدام المجاني لهذه الشبكة اليوم. يُعاد عند منتصف الليل بتوقيت كوريا.',
+    'انتهى الاستخدام المجاني لهذه الشبكة اليوم. استخدم شبكة أخرى أو حاول مجددًا بعد منتصف الليل بتوقيت كوريا.',
   errSolarMonth: 'انتهت حصة Solar Free لهذا الشهر. يمكنك استخدامه مجددًا الشهر القادم.',
-  errSolarShared: 'الاستخدام المجاني محدود اليوم لأنه استُخدم من عدة شبكات. يمكنك استخدامه غدًا.',
+  errSolarShared:
+    'الاستخدام المجاني محدود على هذه الشبكة لأنه استُخدم اليوم من عدة شبكات. ما زال يعمل على الشبكات التي استخدمتها اليوم.',
   errSolarTooNew: 'الاستخدام المجاني محدود مؤقتًا. حاول مجددًا بعد بضع ساعات.',
   errSolarRevoked:
     'سُحب إذن الاستخدام المجاني. فعّل Solar Free مجددًا من الإعدادات ← الذكاء الاصطناعي.',
@@ -227,7 +228,7 @@ export const ar = {
   errSolarUnavailable: 'حدث خطأ مؤقت. حاول مجددًا بعد قليل.',
   errSolarUnreachable: 'تعذّر الوصول إلى Solar Free. تحقق من اتصالك بالإنترنت.',
   errSolarOffTopic:
-    'Solar Free مخصص لأعمال المستندات في هذا التطبيق فقط. أرسل طلبًا يتعلق بمستندك.',
+    'Solar Free مخصص لأعمال المستندات في هذا التطبيق فقط. إذا كان طلبك عن المستند، فأضف إليه «في هذا المستند» وأرسله مرة أخرى.',
   connectFreeSolarTitle: 'Solar Free متوقف',
   connectFreeSolarBody:
     'فعّل Solar Free من الإعدادات ← الذكاء الاصطناعي لاستخدامه فورًا دون تسجيل دخول. يمكنك أيضًا اختيار ذكاء اصطناعي آخر.',
@@ -252,7 +253,7 @@ export const ar = {
     'انتهت محادثات Solar Free لليوم وعددها {limit}. يمكنك استخدامه مجانًا مجددًا من {time}.',
   freeSolarStartTitle: 'ابدأ مع Solar Free',
   freeSolarStartBody:
-    'بلا مفتاح ولا تسجيل، حتى 100 محادثة مجانًا يوميًا. ما ترسله إلى الذكاء الاصطناعي يُرسل إلى Upstage، ومن دون الموافقة الاختيارية لا تُحفظ محادثاتك.',
+    'بلا مفتاح ولا تسجيل، حتى 100 محادثة مجانًا يوميًا. قد تُحتسب المهمة الطويلة عدة محادثات. ما ترسله إلى الذكاء الاصطناعي يُرسل إلى Upstage، ومن دون الموافقة الاختيارية لا تُحفظ محادثاتك.',
   guideOtherFreeTitle: 'اتصال ذكاء اصطناعي مجاني آخر',
   guideOtherFreeBody: 'اتصل بـ OpenRouter أو Google Gemini.',
   freeSolarSectionTitle: 'الاستخدام مجانًا',
@@ -261,7 +262,7 @@ export const ar = {
   freeSolarProvidedBy: 'ذكاء اصطناعي مجاني تقدّمه Upstage',
   freeSolarOfferTitle: 'هل تُرسله الآن عبر Solar Free؟',
   freeSolarOfferBody:
-    'مجاني حتى 100 محادثة يوميًا دون تسجيل دخول. ما ترسله يذهب إلى Upstage، ومن دون الموافقة الاختيارية لا تُحفظ محادثاتك.',
+    'مجاني حتى 100 محادثة يوميًا دون تسجيل دخول. قد تُحتسب المهمة الطويلة عدة محادثات. ما ترسله يذهب إلى Upstage، ومن دون الموافقة الاختيارية لا تُحفظ محادثاتك.',
   freeSolarOfferSend: 'إرسال عبر Solar Free',
   freeSolarOfferOther: 'ربط ذكاء اصطناعي آخر',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
@@ -287,6 +288,8 @@ export const ar = {
   freeSolarDataNoDrive: 'ما دامت موافقتك مفعّلة، لا تُرسل ملفات Google Drive إلى Solar Free.',
   freeSolarDataAgreedOn: 'تمت الموافقة في {date}',
   freeSolarDataWithdrawn: 'من الآن لا يُحفظ شيء. ستُحذف البيانات الأصلية المحفوظة خلال 5 أيام.',
+  freeSolarMinAge:
+    'Solar Free مخصّص فقط لمن أتمّوا 14 عامًا فأكثر. يحتاج من هم دون 14 عامًا إلى موافقة الوليّ القانوني.',
   freeSolarTermsName: 'شروط خدمة Upstage',
   freeSolarTermsPress: 'بالضغط على [{button}] تُعدّ موافقًا على {terms}.',
   // every language but Korean carries the English text until then

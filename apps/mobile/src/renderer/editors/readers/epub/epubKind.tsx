@@ -174,6 +174,7 @@ function startEpubDocument(
     Workspace: EpubDocumentWorkspace,
     editable: false,
     // hidden only for a book that cannot be read (refused, e.g. protected, or not loaded)
+    keepsAiChat: true,
     get aiAvailable() {
       if (unreadable) return false
       const status = reader?.getState().status

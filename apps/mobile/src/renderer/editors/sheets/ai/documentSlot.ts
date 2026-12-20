@@ -11,7 +11,7 @@
 import type { AgentSkill } from '@genoffice/agent-core'
 import { wrapSkillWithViewEditGate } from '@genoffice/mobile-bridge/view-edit-gate'
 import { translateMobile } from '../../../i18n'
-import type { EditorAiContext, EditorAiRun } from '../../editorKind'
+import type { EditorAiContext, EditorAiRun, EditorAiUndo } from '../../editorKind'
 import type { SheetsDocumentContext } from '../workspace/slots'
 
 export type SheetsAiRunFactory = (
@@ -48,7 +48,12 @@ export const createSheetsAiRun: SheetsAiRunFactory | undefined = async (context,
     isMutatingTool: (name) => agent.editTools.has(name),
     getMode: () => ai.getMode(),
     getCapabilities: () => ai.getCapabilities(),
-    switchToEdit: () => ai.switchToEdit(),
+    switchToEdit: () => {
+      ai.switchToEdit()
+      // The grid's own lock opens in an effect of the screen, after this returns: the first
+      // edit was cancelled by it while the AI was told that it landed.
+      live.setViewMode(false)
+    },
   })
   return {
     skill,
@@ -56,8 +61,16 @@ export const createSheetsAiRun: SheetsAiRunFactory | undefined = async (context,
       void agent.finish().then((changed) => {
         if (!changed) return
         const lang = ai.getLang()
-        ai.setUndo({
+        const entry: EditorAiUndo = {
           summary: translateMobile(lang, 'aiChangedPlaces', { count: changed.places }),
+          changes: {
+            lines: changed.lines,
+            show: (index) => {
+              const reference = changed.placeOf(index)
+              if (reference) grid.handle?.showReference(reference)
+            },
+            clearMarks: changed.clearMarks,
+          },
           undo: () => {
             ai.setUndo(null)
             void live.edits
@@ -65,6 +78,8 @@ export const createSheetsAiRun: SheetsAiRunFactory | undefined = async (context,
               .then(
                 (outcome) => {
                   if (outcome === 'reverted') return
+                  // nothing went back: the card must not say that it did
+                  if (outcome !== 'partial') ai.setUndo(entry)
                   host.showToast({
                     message: translateMobile(
                       lang,
@@ -84,7 +99,8 @@ export const createSheetsAiRun: SheetsAiRunFactory | undefined = async (context,
                   }),
               )
           },
-        })
+        }
+        ai.setUndo(entry)
       })
     },
   }

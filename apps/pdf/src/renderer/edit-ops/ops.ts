@@ -401,6 +401,7 @@ register({
       ...(op.baseFont ? { baseFont: op.baseFont as LocalTextEdit['baseFont'] } : {}),
       ...(op.paper ? { paper: op.paper as string } : {}),
       ...(op.scanLayer === true ? { scanLayer: true as const } : {}),
+      ...(op.replaced ? { replaced: op.replaced as LocalTextEdit['replaced'] } : {}),
     }
     const i = s.textEdits.findIndex((e) => e.id === edit.id)
     return {

@@ -1,4 +1,4 @@
-export { DocSearchScreen, IconDocSearch } from './DocSearchScreen'
+export { DocSearchScreen, IconDocSearch, useDocSearchOpen } from './DocSearchScreen'
 export {
   closeDocSearch,
   openDocSearch,

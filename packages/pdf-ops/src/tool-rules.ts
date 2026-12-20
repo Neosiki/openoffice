@@ -15,6 +15,7 @@ import {
   type PdfToolAnnotKind,
   PDF_TOOL_MARGINS,
   type PdfToolMargin,
+  PII_MASK_OUTPUTS,
   type PdfToolOptions,
   type PdfInputProblem,
   COMPRESS_LEVELS,
@@ -474,6 +475,40 @@ export function checkOptions(
       }
     case 'organize':
       return { ok: true, options: {} }
+    case 'piiMask': {
+      // The find step's session id: making a file reads what the session found,
+      // so there is nothing to write before a find.
+      const piiFindId = typeof o.piiFindId === 'string' ? o.piiFindId.trim() : ''
+      const piiOutputs = Array.isArray(o.piiOutputs)
+        ? PII_MASK_OUTPUTS.filter((kind) => (o.piiOutputs as unknown[]).includes(kind))
+        : [...PII_MASK_OUTPUTS]
+      // Both refusals say 'none-chosen': the shared error list is closed (the
+      // window and the phone switch on it), and that is how it says "there is
+      // nothing to work with yet".
+      if (!piiFindId || piiOutputs.length === 0) return { ok: false, error: 'none-chosen' }
+      // the roster, the chosen kinds and the kept candidates: trimmed, no blanks
+      const texts = (value: unknown): string[] => {
+        if (!Array.isArray(value)) return []
+        const list = value
+          .filter((item): item is string => typeof item === 'string')
+          .map((item) => item.trim())
+          .filter((item) => item !== '')
+        return [...new Set(list)]
+      }
+      const piiNames = texts(o.piiNames)
+      return {
+        ok: true,
+        options: {
+          piiFindId,
+          piiOutputs,
+          ...(Array.isArray(o.piiKinds) ? { piiKinds: texts(o.piiKinds) } : {}),
+          ...(piiNames.length > 0 ? { piiNames } : {}),
+          ...(Array.isArray(o.piiPicked) ? { piiPicked: texts(o.piiPicked) } : {}),
+          piiStrict: o.piiStrict === true,
+          piiClassNo: o.piiClassNo === true,
+        },
+      }
+    }
     default:
       return { ok: true, options: {} }
   }
@@ -561,10 +596,23 @@ export function outputNames(
     return [`${base}.${ext}`]
   }
   if (tool === 'toText') return [`${base}.txt`]
+  if (tool === 'piiMask') {
+    const kinds = options.piiOutputs ?? PII_MASK_OUTPUTS
+    return [
+      ...(kinds.includes('pdf') ? [`${base}-지움.pdf`] : []),
+      ...(kinds.includes('text') ? [`${base}-가명.txt`] : []),
+    ]
+  }
   const suffix: Record<
     Exclude<
       PdfToolId,
-      'split' | 'imagesToPdf' | 'docsToPdf' | 'pdfToImages' | 'convertFromPdf' | 'toText'
+      | 'split'
+      | 'imagesToPdf'
+      | 'docsToPdf'
+      | 'pdfToImages'
+      | 'convertFromPdf'
+      | 'toText'
+      | 'piiMask'
     >,
     string
   > = {

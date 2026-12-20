@@ -255,6 +255,7 @@ function startPptxDocument(
   return {
     editable: true,
     // hidden only for a deck that cannot be read
+    keepsAiChat: true,
     get aiAvailable() {
       return !unreadable && controller?.status() !== 'failed'
     },

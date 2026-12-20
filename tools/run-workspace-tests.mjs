@@ -14,6 +14,11 @@
  * (default 2). Each vitest starts a worker per core by default; unless
  * VITEST_MAX_WORKERS is set, each workspace gets its share of the cores
  * instead, so the concurrent suites do not oversubscribe the CPU.
+ *
+ * TEST_SHARD=<i>/<n> (1-based) runs only the i-th of n balanced slices, so CI
+ * can spread the suite over n runners and keep each one serial (TEST_JOBS=1).
+ * Every workspace lands in exactly one slice. TEST_SHARD_LIST=1 prints a
+ * slice's workspaces and exits.
  */
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -51,6 +56,53 @@ const FIRST = [
   '@genoffice/slides',
   '@genoffice/markdown',
 ]
+
+/**
+ * Rough seconds per workspace, measured on a CI runner in 2026-12. Only used to
+ * balance the shards: a stale number skews the balance, it never drops a
+ * workspace. Unlisted workspaces count as DEFAULT_SECONDS.
+ */
+const SECONDS = {
+  '@genoffice/docs': 470,
+  '@genoffice/sheets': 360,
+  '@genoffice/cli': 235,
+  '@genoffice/hwp': 220,
+  '@genoffice/markdown': 190,
+  '@genoffice/slides': 160,
+  '@genoffice/shell': 150,
+  '@genoffice/pdf': 130,
+  '@genoffice/docx-engine': 70,
+  '@genoffice/html': 60,
+  '@genoffice/mobile': 60,
+  '@genoffice/mindmap': 55,
+  '@genoffice/ui': 55,
+}
+const DEFAULT_SECONDS = 20
+
+/** The workspaces of slice `index` (1-based) out of `count`, longest-first onto the lightest slice */
+function shardOf(names, index, count) {
+  const slices = Array.from({ length: count }, () => ({ seconds: 0, names: [] }))
+  const byWeight = [...names].sort(
+    (a, b) => (SECONDS[b] ?? DEFAULT_SECONDS) - (SECONDS[a] ?? DEFAULT_SECONDS),
+  )
+  for (const name of byWeight) {
+    const lightest = slices.reduce((min, slice) => (slice.seconds < min.seconds ? slice : min))
+    lightest.names.push(name)
+    lightest.seconds += SECONDS[name] ?? DEFAULT_SECONDS
+  }
+  return names.filter((name) => slices[index - 1].names.includes(name))
+}
+
+function selectedWorkspaces() {
+  const spec = process.env.TEST_SHARD
+  if (!spec) return WORKSPACES
+  const match = /^(\d+)\/(\d+)$/.exec(spec)
+  const index = Number(match?.[1])
+  const count = Number(match?.[2])
+  if (!match || index < 1 || index > count)
+    throw new Error(`TEST_SHARD must look like 2/4 (slice/total), got "${spec}"`)
+  return shardOf(WORKSPACES, index, count)
+}
 
 function jobCount() {
   const fromEnv = Number.parseInt(process.env.TEST_JOBS ?? '', 10)
@@ -91,8 +143,13 @@ function runWorkspace(name, env) {
 async function main() {
   const jobs = jobCount()
   const env = workerEnv(jobs)
-  const first = FIRST.filter((name) => WORKSPACES.includes(name))
-  const queue = [...first, ...WORKSPACES.filter((name) => !first.includes(name))]
+  const selected = selectedWorkspaces()
+  if (process.env.TEST_SHARD_LIST) {
+    process.stdout.write(`${selected.join('\n')}\n`)
+    return
+  }
+  const first = FIRST.filter((name) => selected.includes(name))
+  const queue = [...first, ...selected.filter((name) => !first.includes(name))]
   const done = new Set()
   const results = []
   const started = Date.now()
@@ -105,7 +162,10 @@ async function main() {
         return
       }
       while (running < jobs) {
-        const index = queue.findIndex((name) => (AFTER[name] ?? []).every((dep) => done.has(dep)))
+        // a dependency that is in another slice is not waited for: CI builds the sidecars up front
+        const index = queue.findIndex((name) =>
+          (AFTER[name] ?? []).every((dep) => done.has(dep) || !selected.includes(dep)),
+        )
         if (index === -1) return
         const [name] = queue.splice(index, 1)
         running++

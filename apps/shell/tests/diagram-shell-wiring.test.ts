@@ -97,9 +97,8 @@ describe('opening a diagram', () => {
     for (const ext of ['drawio', 'dio', 'drawio.svg', 'drawio.png', 'vsdx']) {
       expect(extensions, ext).toContain(`'${ext}'`)
     }
-    // a plain picture stays out of the supported list
+    // a plain .svg has no editor
     expect(extensions).not.toContain("'svg'")
-    expect(extensions).not.toContain("'png'")
     expect(main).toContain("name: tm('filterDiagram'),")
     expect(main).toContain("extensions: ['drawio', 'dio', 'drawio.svg', 'drawio.png', 'vsdx'],")
   })

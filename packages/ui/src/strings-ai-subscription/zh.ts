@@ -178,7 +178,7 @@ export const zh = {
     '在 AI 面板和智能体模式中通过官方 Antigravity CLI ACP 协议运行。根据 Google 条款，Google 员工和承包商可能会查看往来内容，这些内容也可能用于改进 Google 产品，因此请勿发送机密资料。是否用于改进可在 Antigravity 设置中更改。仅限 18 岁及以上用户。从本应用运行时，即使超出套餐限额也不会消耗 AI 点数。',
   errChatOnly: '{provider} 连接只能在 AI 对话中使用。此任务请在“设置 → AI”中选择其他 AI。',
   freeSolarDesc:
-    '无需登录或 API 密钥，每天最多免费对话 100 次。仅在开启时使用，不会从其他 AI 自动切换过来。',
+    '无需登录或 API 密钥，每天最多免费对话 100 次。较长的任务可能会计为多次。仅在开启时使用，不会从其他 AI 自动切换过来。',
   freeSolarTurnOn: '开启',
   freeSolarTurnOff: '关闭',
   freeSolarOn: '已开启',
@@ -189,9 +189,10 @@ export const zh = {
     '开启后，对话内容和本次安装的免费使用令牌会发送到 Solar Free 服务。服务根据连接地址判断国家和网络。如不作可选同意，不会保存对话内容。',
   errSolarDaily: '今日免费对话已用完，将于韩国时间零点重置。',
   errSolarDailyReset: '今日免费对话已用完，{time} 起可再次使用。',
-  errSolarNetworkDaily: '此网络今日的免费用量已用完，将于韩国时间零点重置。',
+  errSolarNetworkDaily: '此网络今日的免费用量已用完。请换用其他网络，或在韩国时间零点后重试。',
   errSolarMonth: '本月Solar Free 额度已用完，下个月可再次使用。',
-  errSolarShared: '今天在多个网络中使用，免费使用受到限制。明天可再次使用。',
+  errSolarShared:
+    '今天在多个网络中使用，此网络的免费使用受到限制。在今天用过的网络中仍可继续使用。',
   errSolarTooNew: '免费使用暂时受限，请几小时后再试。',
   errSolarRevoked: '免费使用权限已被撤销。请在 设置 → AI 中重新开启Solar Free。',
   errSolarRegion: '目前无法在海外新开始使用Solar Free，请稍后再试。',
@@ -204,7 +205,8 @@ export const zh = {
   errSolarFailed: '无法处理该请求。',
   errSolarUnavailable: '发生临时错误，请稍后再试。',
   errSolarUnreachable: '无法连接到Solar Free 服务，请检查网络连接。',
-  errSolarOffTopic: 'Solar Free 仅用于本应用的文档工作。请改为发送与文档相关的请求。',
+  errSolarOffTopic:
+    'Solar Free 仅用于本应用的文档工作。如果您的请求与文档有关，请加上“在这个文档中”后重新发送。',
   connectFreeSolarTitle: 'Solar Free 已关闭',
   connectFreeSolarBody: '在 设置 → AI 中开启Solar Free，无需登录即可立即使用。也可以选择其他 AI。',
   freeSolarQuotaLine: '今日免费对话剩余 {remaining}/{limit} 次',
@@ -227,7 +229,7 @@ export const zh = {
   freeSolarExhausted: '今日可用的 Solar Free 对话 {limit} 次已用完。从 {time} 起可再次免费使用。',
   freeSolarStartTitle: '用 Solar Free 开始',
   freeSolarStartBody:
-    '无需密钥和注册，每天最多免费对话 100 次。发送给 AI 的内容会传送到 Upstage；如不作可选同意，不会保存对话内容。',
+    '无需密钥和注册，每天最多免费对话 100 次。较长的任务可能会计为多次。发送给 AI 的内容会传送到 Upstage；如不作可选同意，不会保存对话内容。',
   guideOtherFreeTitle: '连接其他免费 AI',
   guideOtherFreeBody: '连接 OpenRouter 或 Google Gemini。',
   freeSolarSectionTitle: '免费使用',
@@ -235,7 +237,7 @@ export const zh = {
   freeSolarProvidedBy: '由 Upstage 提供的免费 AI',
   freeSolarOfferTitle: '现在用 Solar Free 发送吗？',
   freeSolarOfferBody:
-    '无需登录，每天最多免费对话 100 次。发送的内容会传给 Upstage；如不作可选同意，不会保存对话内容。',
+    '无需登录，每天最多免费对话 100 次。较长的任务可能会计为多次。发送的内容会传给 Upstage；如不作可选同意，不会保存对话内容。',
   freeSolarOfferSend: '用 Solar Free 发送',
   freeSolarOfferOther: '连接其他 AI',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
@@ -259,6 +261,7 @@ export const zh = {
   freeSolarDataNoDrive: '同意开启期间，不会将 Google 云端硬盘文件发送给 Solar Free。',
   freeSolarDataAgreedOn: '已于{date}同意',
   freeSolarDataWithdrawn: '从现在起不再保存。已保存的原始数据将在5天后删除。',
+  freeSolarMinAge: 'Solar Free 仅限年满 14 周岁的用户使用。未满 14 周岁需要法定代理人同意。',
   freeSolarTermsName: 'Upstage 服务条款',
   freeSolarTermsPress: '按下 [{button}] 即视为同意{terms}。',
   // every language but Korean carries the English text until then

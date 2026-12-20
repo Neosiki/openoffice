@@ -124,7 +124,7 @@ ChatGPT 卡片不經過任何程式，所以永遠不會顯示**尚未安裝**�
 
 - **速度。** 透過 Claude Code 或 Codex 得到的回覆，會比透過 API 金鑰的晚幾秒才開始，因為得先等程式啟動。直接連線的 ChatGPT 不需要啟動任何程式。
 - **ChatGPT 免費方案。** 會顯示為「已連線」，但額度很小，所以要求會更早停止。它也不會顯示用量提示。
-- **產生圖片。** 不管你和哪個 AI 對話，圖片都透過 Codex 程式用 ChatGPT 方案（Plus 以上）產生，費用算在該方案裡。免費方案沒有生圖工具，所以無法產生。直接連線的 ChatGPT 因為 OpenAI 不允許而無法產生圖片；想用 ChatGPT 方案產生圖片，請用同一個 ChatGPT 帳號連接 Codex 程式。按用量計費的登入不會用來產生圖片，請見 [AI 模型與設定](help://ai-models)。
+- **產生圖片。** 不管你和哪個 AI 對話，圖片都透過 Codex 程式用 ChatGPT 方案（Plus 以上）產生，費用算在該方案裡。免費方案沒有生圖工具，所以無法產生。直接連線的 ChatGPT 因為 OpenAI 不允許而無法產生圖片；想用 ChatGPT 方案產生圖片，請用同一個 ChatGPT 帳號連接 Codex 程式。連線了 Google Antigravity 時，也可以用您的 Google AI 方案產生圖片。按用量計費的登入不會用來產生圖片，請見 [AI 模型與設定](help://ai-models)。
 - **代理伺服器。** Claude Code 和 Codex 不會從 GenOffice 取得代理伺服器設定。它們使用這台電腦上設定的代理伺服器，例如 `HTTPS_PROXY` 環境變數，就和你在終端機裡執行它們時一樣。如果在終端機裡連不上，在這裡也一樣連不上。
 - **命令與其他程式。** 從 `ieumoffice` 命令或已連接的程式開發代理送來的要求，除非你允許，否則不會使用你的訂閱。即使允許，用的也是 Claude Code 或 Codex，絕不會用直接連線的 ChatGPT。請見[連接程式設計助手](help://mcp)。
 - **代理程式模式。** [代理程式模式](help://agent-mode)執行的是這台電腦上的 Claude Code 或 Codex。直接連線的 ChatGPT 無法執行代理程式。

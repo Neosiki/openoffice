@@ -203,7 +203,7 @@ export const tr = {
   errChatOnly:
     '{provider} bağlantısı yalnızca AI sohbetinde çalışır. Bu iş için Ayarlar → AI bölümünden başka bir AI seçin.',
   freeSolarDesc:
-    'Oturum açmadan ve API anahtarı olmadan günde 100 ücretsiz sohbete kadar. Yalnızca açıkken kullanılır ve başka bir yapay zekâ kendiliğinden ona geçmez.',
+    'Oturum açmadan ve API anahtarı olmadan günde 100 ücretsiz sohbete kadar. Uzun bir görev birkaç sohbet sayılabilir. Yalnızca açıkken kullanılır ve başka bir yapay zekâ kendiliğinden ona geçmez.',
   freeSolarTurnOn: 'Aç',
   freeSolarTurnOff: 'Kapat',
   freeSolarOn: 'Açık',
@@ -217,10 +217,10 @@ export const tr = {
   errSolarDailyReset:
     'Bugünkü ücretsiz sohbetler bitti. {time} itibarıyla yeniden kullanabilirsiniz.',
   errSolarNetworkDaily:
-    'Bu ağın bugünkü ücretsiz kullanımı bitti. Kore saatiyle gece yarısı sıfırlanır.',
+    'Bu ağın bugünkü ücretsiz kullanımı bitti. Başka bir ağ kullanın veya Kore saatiyle gece yarısından sonra yeniden deneyin.',
   errSolarMonth: 'Bu ayın Solar Free kotası bitti. Gelecek ay yeniden kullanabilirsiniz.',
   errSolarShared:
-    'Birden fazla ağdan kullanıldığı için ücretsiz kullanım bugün sınırlandı. Yarın yeniden kullanabilirsiniz.',
+    'Bugün birden fazla ağdan kullanıldığı için ücretsiz kullanım bu ağda sınırlandı. Bugün daha önce kullandığınız ağlarda çalışmaya devam eder.',
   errSolarTooNew: 'Ücretsiz kullanım bir süre sınırlandı. Birkaç saat sonra yeniden deneyin.',
   errSolarRevoked:
     "Ücretsiz kullanım izni geri alındı. Ayarlar → Yapay Zekâ bölümünden Solar Free'yi yeniden açın.",
@@ -237,7 +237,7 @@ export const tr = {
   errSolarUnavailable: 'Geçici bir hata oluştu. Birazdan yeniden deneyin.',
   errSolarUnreachable: "Solar Free'ye ulaşılamadı. İnternet bağlantınızı denetleyin.",
   errSolarOffTopic:
-    'Solar Free yalnızca bu uygulamadaki belge işleri içindir. Bunun yerine belgenizle ilgili bir istek gönderin.',
+    'Solar Free yalnızca bu uygulamadaki belge işleri içindir. İsteğiniz belgeyle ilgiliyse “bu belgede” ifadesini ekleyip yeniden gönderin.',
   connectFreeSolarTitle: 'Solar Free kapalı',
   connectFreeSolarBody:
     "Oturum açmadan hemen kullanmak için Ayarlar → Yapay Zekâ bölümünden Solar Free'yi açın. Başka bir yapay zekâ da seçebilirsiniz.",
@@ -262,7 +262,7 @@ export const tr = {
     'Bugünkü {limit} Solar Free sohbeti bitti. {time} itibarıyla yeniden ücretsiz kullanabilirsiniz.',
   freeSolarStartTitle: 'Solar Free ile başlayın',
   freeSolarStartBody:
-    "Anahtar ve kayıt gerekmez, günde 100 sohbete kadar ücretsiz. Yapay zekâya gönderdikleriniz Upstage'e gider; isteğe bağlı onay vermezseniz sohbetleriniz saklanmaz.",
+    "Anahtar ve kayıt gerekmez, günde 100 sohbete kadar ücretsiz. Uzun bir görev birkaç sohbet sayılabilir. Yapay zekâya gönderdikleriniz Upstage'e gider; isteğe bağlı onay vermezseniz sohbetleriniz saklanmaz.",
   guideOtherFreeTitle: 'Başka bir ücretsiz yapay zekâ bağlayın',
   guideOtherFreeBody: 'OpenRouter veya Google Gemini bağlayın.',
   freeSolarSectionTitle: 'Ücretsiz kullan',
@@ -271,7 +271,7 @@ export const tr = {
   freeSolarProvidedBy: "Upstage'in sunduğu ücretsiz yapay zekâ",
   freeSolarOfferTitle: 'Şimdi Solar Free ile gönderilsin mi?',
   freeSolarOfferBody:
-    "Oturum açmadan günde 100 sohbete kadar ücretsiz. Gönderdikleriniz Upstage'e gider; isteğe bağlı onay vermezseniz sohbetleriniz saklanmaz.",
+    "Oturum açmadan günde 100 sohbete kadar ücretsiz. Uzun bir görev birkaç sohbet sayılabilir. Gönderdikleriniz Upstage'e gider; isteğe bağlı onay vermezseniz sohbetleriniz saklanmaz.",
   freeSolarOfferSend: 'Solar Free ile gönder',
   freeSolarOfferOther: 'Başka bir yapay zekâ bağla',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
@@ -298,6 +298,8 @@ export const tr = {
   freeSolarDataAgreedOn: '{date} tarihinde onaylandı',
   freeSolarDataWithdrawn:
     'Bundan sonra hiçbir şey saklanmaz. Saklanan özgün veriler 5 gün sonra silinir.',
+  freeSolarMinAge:
+    'Solar Free yalnızca 14 yaş ve üzeri içindir. 14 yaşından küçükler için yasal temsilcinin onayı gerekir.',
   freeSolarTermsName: 'Upstage Hizmet Koşulları',
   freeSolarTermsPress: '[{button}] düğmesine basarak {terms}nı kabul etmiş sayılırsınız.',
   // every language but Korean carries the English text until then

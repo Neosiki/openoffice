@@ -14,6 +14,7 @@
 }
 
 .mobile-md-viewport[data-mode='edit'] {
+  position: relative;
   overflow: hidden;
   overflow: clip;
 }
@@ -239,12 +240,27 @@
   border: 0;
   outline: none;
   padding: var(--m-space-5) var(--m-space-5) var(--m-space-10);
-  background: var(--surface);
+  /* over the marks; the viewport paints the page */
+  position: relative;
+  background: transparent;
   color: var(--text-primary);
   font-family: var(--gs-font-sans);
   font-size: var(--m-text-body);
   line-height: 1.7;
   resize: none;
+}
+
+/* a place of the source shown without the focus, behind the text */
+.mobile-md-marks {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.mobile-md-marks > span {
+  position: absolute;
+  background: var(--search-hit-bg);
 }
 
 .mobile-markdown-textarea:focus,

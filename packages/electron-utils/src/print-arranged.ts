@@ -292,7 +292,9 @@ export async function saveArrangedImages(
 export interface PrintLayoutPrintOptions {
   silent: boolean
   printBackground: boolean
-  margins: { marginType: 'none' }
+  margins:
+    | { marginType: 'none' }
+    | { marginType: 'custom'; top: number; bottom: number; left: number; right: number }
   /** copies are always whole sets: the arranged faces are one set */
   collate: boolean
   deviceName?: string
@@ -300,6 +302,10 @@ export interface PrintLayoutPrintOptions {
   duplexMode?: PrintDuplex
   /** microns; the printed faces' paper for an in-app printer job */
   pageSize?: { width: number; height: number }
+  /** pages laid out sideways by the editor itself (arranged faces are turned upright instead) */
+  landscape?: boolean
+  /** 0-based and inclusive, as Electron counts them */
+  pageRanges?: { from: number; to: number }[]
 }
 
 /** The hidden window the face images print from; the caller owns its webPreferences. */
@@ -333,6 +339,30 @@ export interface PrintArrangedRequest extends ArrangedJob {
   sendCups?: CupsSender | undefined
   /** temp folder prefix inside the OS temp folder */
   dirPrefix?: string | undefined
+}
+
+/** An unarranged job's own pages, ready to print: written by the editor into the job's folder. */
+export interface PlainPrintPages {
+  /** the whole print page; it may point at files the editor wrote next to it */
+  html: string
+  /** the first page's paper, as it is printed (upright) */
+  widthPt: number
+  heightPt: number
+  /** what pages the browser breaks itself need besides: orientation, margins, a page range */
+  options?: Pick<PrintLayoutPrintOptions, 'landscape' | 'pageRanges'> &
+    Partial<Pick<PrintLayoutPrintOptions, 'margins'>>
+}
+
+/** A job printed as the editor drew it: nothing arranges it and nothing renders it to pixels. */
+export interface PrintPlainRequest {
+  /** the pages; the editor wrote their own files into `dir` */
+  page: PlainPrintPages
+  /** the job's folder, made and removed by the caller */
+  dir: string
+  job?: unknown | undefined
+  createWindow: () => PrintLayoutWindow
+  platform?: NodeJS.Platform | undefined
+  signal?: AbortSignal | undefined
 }
 
 const PT_TO_MICRONS = 25_400 / 72
@@ -438,61 +468,127 @@ export async function printArranged(req: PrintArrangedRequest): Promise<PrintLay
     if (result.kind !== 'print-images') throw new Error('the print job answered the wrong request')
     if (result.faces.length === 0) throw new Error('the print job has no faces')
     signal?.throwIfAborted()
-    const htmlPath = join(tempDir, 'print.html')
-    await writeFile(htmlPath, printFacesHtml(result.faces), 'utf8')
-
-    const win = req.createWindow()
-    try {
-      await win.loadFile(htmlPath)
-      let timer: ReturnType<typeof setTimeout> | undefined
-      await Promise.race([
-        win.webContents.executeJavaScript(PRINT_READY_SCRIPT, true),
-        new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, PRINT_READY_TIMEOUT_MS)
-        }),
-      ]).catch((err: unknown) => {
-        console.error('[print-layout] readiness probe failed:', err)
-      })
-      clearTimeout(timer)
-      signal?.throwIfAborted()
-      // Windows attaches the native dialog to the printed window, which must be visible
-      if (platform === 'win32' && !jobOpts.silent) {
-        win.show()
-        win.focus()
-      }
-      const first = result.faces[0]!
-      const options: PrintLayoutPrintOptions = {
-        silent: jobOpts.silent,
-        printBackground: true,
-        margins: { marginType: 'none' },
-        collate,
-        ...(jobOpts.silent
-          ? {
-              ...(jobOpts.deviceName !== undefined ? { deviceName: jobOpts.deviceName } : {}),
-              ...(jobOpts.copies !== undefined ? { copies: jobOpts.copies } : {}),
-              ...(jobOpts.duplexMode !== undefined ? { duplexMode: jobOpts.duplexMode } : {}),
-              pageSize: {
-                width: Math.round(first.widthPt * PT_TO_MICRONS),
-                height: Math.round(first.heightPt * PT_TO_MICRONS),
-              },
-            }
-          : {}),
-      }
-      const printed = await new Promise<{ success: boolean; reason: string }>((resolve) => {
-        win.webContents.print(options, (success, reason) => resolve({ success, reason }))
-      })
-      const outcome = printOutcome(printed.success, printed.reason, options.silent)
-      if (outcome.ok) return { ok: true }
-      // printOutcome leaves out the error only for a cancel in the system dialog
-      if (!options.silent && printed.reason && !outcome.error) return { ok: true, canceled: true }
-      return { ok: false, error: outcome.error ?? 'the print job failed' }
-    } finally {
-      if (!win.isDestroyed()) win.destroy()
-    }
+    const first = result.faces[0]!
+    return await printPageFile(
+      tempDir,
+      { html: printFacesHtml(result.faces), widthPt: first.widthPt, heightPt: first.heightPt },
+      { createWindow: req.createWindow, jobOpts, collate, platform, signal },
+    )
   } catch (err) {
     return printLayoutFailure(err, signal)
   } finally {
     if (tempDir) await rm(tempDir, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
+/** Loads the written print page in the job's hidden window and sends it to the printer or dialog. */
+async function printPageFile(
+  dir: string,
+  page: PlainPrintPages,
+  how: {
+    createWindow: () => PrintLayoutWindow
+    jobOpts: ReturnType<typeof printJobOptions>
+    collate: boolean
+    platform: NodeJS.Platform
+    signal: AbortSignal | undefined
+  },
+): Promise<PrintLayoutPrintResult> {
+  const { jobOpts, signal } = how
+  const htmlPath = join(dir, 'print.html')
+  await writeFile(htmlPath, page.html, 'utf8')
+
+  const win = how.createWindow()
+  try {
+    await win.loadFile(htmlPath)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([
+      win.webContents.executeJavaScript(PRINT_READY_SCRIPT, true),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, PRINT_READY_TIMEOUT_MS)
+      }),
+    ]).catch((err: unknown) => {
+      console.error('[print-layout] readiness probe failed:', err)
+    })
+    clearTimeout(timer)
+    signal?.throwIfAborted()
+    // Windows attaches the native dialog to the printed window, which must be visible
+    if (how.platform === 'win32' && !jobOpts.silent) {
+      win.show()
+      win.focus()
+    }
+    const options: PrintLayoutPrintOptions = {
+      silent: jobOpts.silent,
+      printBackground: true,
+      margins: { marginType: 'none' },
+      collate: how.collate,
+      ...(jobOpts.silent
+        ? {
+            ...(jobOpts.deviceName !== undefined ? { deviceName: jobOpts.deviceName } : {}),
+            ...(jobOpts.copies !== undefined ? { copies: jobOpts.copies } : {}),
+            ...(jobOpts.duplexMode !== undefined ? { duplexMode: jobOpts.duplexMode } : {}),
+            pageSize: {
+              width: Math.round(page.widthPt * PT_TO_MICRONS),
+              height: Math.round(page.heightPt * PT_TO_MICRONS),
+            },
+          }
+        : {}),
+      ...page.options,
+    }
+    const printed = await new Promise<{ success: boolean; reason: string }>((resolve) => {
+      win.webContents.print(options, (success, reason) => resolve({ success, reason }))
+    })
+    const outcome = printOutcome(printed.success, printed.reason, options.silent)
+    if (outcome.ok) return { ok: true }
+    // printOutcome leaves out the error only for a cancel in the system dialog
+    if (!options.silent && printed.reason && !outcome.error) return { ok: true, canceled: true }
+    return { ok: false, error: outcome.error ?? 'the print job failed' }
+  } finally {
+    if (!win.isDestroyed()) win.destroy()
+  }
+}
+
+/**
+ * Whether a job can skip the arranging: every option at its default, no overlays. Its
+ * pages are then the editor's own, and rendering them to 200 dpi images would only blur
+ * their text. A macOS in-app printer job already goes to the queue as a PDF, text and all.
+ */
+export function printsPlainPages(
+  options: PrintLayoutOptions,
+  overlays: PdfOverlayBundle | undefined,
+  job: unknown,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (!isDefaultOptions(options) || overlays) return false
+  return !(platform === 'darwin' && printJobOptions(job).silent)
+}
+
+/**
+ * Prints an unarranged job from the editor's own pages, with the printer choice and the
+ * answers of printArranged.
+ */
+export async function printPlain(req: PrintPlainRequest): Promise<PrintLayoutPrintResult> {
+  const jobOpts = printJobOptions(req.job)
+  try {
+    req.signal?.throwIfAborted()
+    return await printPageFile(req.dir, req.page, {
+      createWindow: req.createWindow,
+      jobOpts,
+      collate: jobOpts.collate ?? true,
+      platform: req.platform ?? process.platform,
+      signal: req.signal,
+    })
+  } catch (err) {
+    return printLayoutFailure(err, req.signal)
+  }
+}
+
+/** Runs `use` with a temp folder of its own, removed whatever happens. */
+async function inJobFolder<T>(use: (dir: string) => Promise<T>): Promise<T> {
+  const dir = await mkdtemp(join(tmpdir(), 'genoffice-print-layout-'))
+  try {
+    return await use(dir)
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined)
   }
 }
 
@@ -521,6 +617,18 @@ export interface PrintLayoutIpcHandlers<E = unknown> {
   ipcMain: PrintLayoutIpcMain
   /** the editor's print job PDF for this request: its range, selection and own layout applied */
   buildJobPdf(event: PrintLayoutInvokeEvent, editor: E | undefined): Promise<Uint8Array>
+  /**
+   * The pages of a job no option rearranges, written into `dir` as the editor draws them.
+   * With it such a job prints its text as text; without it, or with null for a job it
+   * cannot print that way, the job prints as images.
+   */
+  writePlainPages?(
+    event: PrintLayoutInvokeEvent,
+    editor: E | undefined,
+    dir: string,
+  ): Promise<PlainPrintPages | null>
+  /** the window those pages need when it is not `createPrintWindow`'s (no scripts, a session) */
+  createPlainWindow?(event: PrintLayoutInvokeEvent): PrintLayoutWindow
   /** a hidden window with the editor's webPreferences (scripting on, for the readiness check) */
   createPrintWindow(event: PrintLayoutInvokeEvent): PrintLayoutWindow
   /** asks where to save the arranged PDF; null = the user canceled */
@@ -843,7 +951,28 @@ export function registerPrintLayoutIpc<E = unknown>(
     const options = checked(req.options)
     if (!options.ok) return { ok: false, error: options.error.message, code: options.error.code }
     const overlays = parseOverlays(req.overlays)
+    const writePlainPages = handlers.writePlainPages?.bind(handlers)
     return withJob(event, async (signal) => {
+      if (
+        writePlainPages &&
+        printsPlainPages(options.options, overlays, req.job, handlers.platform)
+      ) {
+        const printed = await inJobFolder(async (dir) => {
+          const page = await writePlainPages(event, req.editor as E | undefined, dir)
+          if (!page) return null
+          return printPlain({
+            page,
+            dir,
+            job: req.job,
+            createWindow: () =>
+              handlers.createPlainWindow?.(event) ?? handlers.createPrintWindow(event),
+            platform: handlers.platform,
+            signal,
+          })
+        })
+        if (printed) return printed
+        signal.throwIfAborted()
+      }
       const jobPdf = await handlers.buildJobPdf(event, req.editor as E | undefined)
       signal.throwIfAborted()
       return printArranged({

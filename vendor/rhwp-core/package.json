@@ -1,6 +1,6 @@
 {
   "name": "@rhwp/core",
-  "version": "0.9.1-ieum.53",
+  "version": "0.9.1-ieum.57",
   "description": "rhwp v0.9.1 HWP/HWPX engine (WebAssembly) rebuilt with the patches in ./patches",
   "private": true,
   "type": "module",
@@ -89,9 +89,15 @@
       "0087-merged-block-continuation.patch",
       "0088-hwpx-preserve-widow-line-prefix.patch",
       "0089-hwpx-single-line-continuation.patch",
-      "0090-find-cell-pages-and-stops.patch"
+      "0090-find-cell-pages-and-stops.patch",
+      "0091-insert-line-keeps-base-look.patch",
+      "0092-body-picture-z-order-paint.patch",
+      "0093-edited-ladder-keeps-omitted-gaps.patch",
+      "0094-legacy-hwp5-des-encrypt-version-0.patch",
+      "0095-hangul-width-of-the-drawn-face.patch",
+      "0096-cell-picture-and-its-pushed-line.patch"
     ],
     "wasmPack": "0.15.0",
-    "wasmSha256": "18dbeff2a9b18ca77f1801130844eef52cd6260163c210cc3a5678e8ca880586"
+    "wasmSha256": "7a870fd17fe44fd3ffc4bf65ed12dd602564c7d9037d6436680a63b1f60a8776"
   }
 }

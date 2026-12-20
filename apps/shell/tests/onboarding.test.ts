@@ -213,10 +213,11 @@ describe('Onboarding', () => {
       'whiteboard',
       'hwp',
       'epub',
+      'image',
       'ai',
     ])
     const switches = Array.from(step.querySelectorAll<HTMLButtonElement>('[role="switch"]'))
-    expect(switches).toHaveLength(13)
+    expect(switches).toHaveLength(14)
     expect(switches.every((el) => el.getAttribute('aria-checked') === 'true')).toBe(true)
     expect(switches.some((el) => el.disabled)).toBe(false)
     expect(step.querySelector('[data-item="docs"]')!.textContent).toContain(
@@ -326,6 +327,7 @@ describe('Onboarding', () => {
       'diagram',
       'whiteboard',
       'hwp',
+      'image',
     ]) {
       await click(pickSelector(item))
     }

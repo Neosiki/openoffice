@@ -270,7 +270,7 @@ describe('the Solar Free question card', () => {
       'Solar Free로 바로 보낼까요?',
     )
     expect(card.querySelector('.ai-sub-prompt-body')!.textContent).toBe(
-      '로그인 없이 하루 대화 100회까지 무료입니다. 보낸 내용은 Upstage로 전송되며, 선택 동의를 하지 않으면 대화 내용을 저장하지 않습니다.',
+      '로그인 없이 하루 대화 100회까지 무료입니다. 긴 작업은 여러 번으로 셀 수 있습니다. 보낸 내용은 Upstage로 전송되며, 선택 동의를 하지 않으면 대화 내용을 저장하지 않습니다.',
     )
     expect(card.querySelector('[data-note="provided-by"]')!.textContent).toBe(
       'Upstage가 제공하는 무료 AI',

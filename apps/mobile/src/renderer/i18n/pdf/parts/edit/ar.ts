@@ -17,6 +17,10 @@ export const ar = {
   pdfEditKeepAnnots: 'الاحتفاظ بالتعليقات (قابلة للتحرير في تطبيقات أخرى)',
   pdfEditFlattenAnnots: 'دمجها في الصفحات (تظهر في كل التطبيقات)',
   pdfEditStripAnnots: 'استبعاد التعليقات (تبقى الروابط وحقول النماذج)',
+  pdfEditSignedTitle: 'يحتوي ملف PDF هذا على توقيع بشهادة',
+  pdfEditSignedHint:
+    'سيصبح التوقيع في هذا الملف غير صالح بعد الحفظ. للاحتفاظ بالملف الموقّع، احفظ نسخة باستخدام "حفظ باسم".',
+  pdfEditSignedOverwrite: 'الحفظ على أي حال',
   pdfEditSaveVerifyFailed:
     'تعذّرت كتابة تعديلات الصفحة {pages} بالكامل؛ أُلغي الحفظ ولم يتغيّر الملف. تراجع عن التعديل المعني ثم حاول مجددًا',
 } as const satisfies Record<keyof typeof zh, string>

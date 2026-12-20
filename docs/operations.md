@@ -55,6 +55,7 @@ cd apps/shell && npx vitest run tests/<파일>.test.ts   # 파일 하나만
 
 - 실패가 나오면 그 파일만 따로 다시 돌려 본다. 여러 작업을 동시에 돌릴 때만 시간 초과로 떨어지는 테스트가 있다.
 - `npm run test:parallel`(`tools/run-workspace-tests.mjs`)은 같은 작업 공간들을 2개씩 동시에 돌린다. 출력은 작업 공간별로 모아 보여 주고, 끝에 작업 공간마다 걸린 시간과 성공 여부 표가 나온다. 동시 실행 수는 `TEST_JOBS=<n>`, 작업 공간마다의 vitest 워커 수는 `VITEST_MAX_WORKERS`로 바꾼다. 빠르지만 다른 일이 도는 PC에서는 시간 초과가 날 수 있으므로, 합치기 전 검사는 `npm test`로 한다.
+- CI는 같은 러너 안에서는 한 번에 하나씩 돌리되, `TEST_SHARD=<번호>/<전체>`(예: `2/4`)로 작업 공간을 4개 러너에 나눠 돌린다. 작업 공간이 새로 생기면 루트 `test` 스크립트에만 넣으면 어느 한 조각에 자동으로 들어간다. `TEST_SHARD_LIST=1`을 함께 주면 그 조각의 작업 공간 목록만 출력한다.
 - 원본 코드에서도 실패하던 테스트인지는 손대지 않은 원본 사본에서 같은 파일을 돌려 확인한다. 짐작으로 넘기지 않는다.
 
 ## 환경변수
@@ -319,6 +320,18 @@ npm run test -w @genoffice/whiteboard-engine        # freshness(소스·WASM SHA
 ```
 
 - `pkg/manifest.json`의 `sourceSha256`과 `wasmSha256`이 맞지 않으면 `packages/whiteboard-engine/tests/freshness.test.ts`가 실패한다. 소스를 고친 뒤 재빌드 없이 커밋하지 않는다.
+
+## 사진·그림 엔진 WASM(`image-engine`) 다시 빌드하기
+
+레이어, 편집 명령, 되돌리기, 필터, 그림 파일 읽기·쓰기를 맡는 `packages/image-engine/rust`는 미리 빌드해 `packages/image-engine/pkg/`에 커밋해 둔다. 일반 앱 빌드와 CI는 `wasm-pack`을 돌리지 않는다. `packages/image-engine/rust/src/**/*.rs`, `Cargo.toml`, `Cargo.lock`을 고쳤을 때만 다시 빌드한다.
+
+```bash
+cargo test --manifest-path packages/image-engine/rust/Cargo.toml   # CI가 돌리지 않는다. 먼저 돌린다
+node tools/build-image-engine.mjs                   # wasm-pack --target web --release(SIMD 켬) → 경로 치환·누출 검사 → pkg/manifest.json 갱신
+npm run test -w @genoffice/image-engine             # freshness(소스·WASM SHA-256), 경로 누출, 엔진 기능, 배경 제거 대조 시험
+```
+
+- `pkg/manifest.json`의 `sourceSha256`과 `wasmSha256`이 맞지 않으면 `packages/image-engine/tests/freshness.test.ts`가 실패한다. 소스를 고친 뒤 재빌드 없이 커밋하지 않는다.
 
 ## draw.io 판 올리기
 

@@ -46,6 +46,7 @@ export const ko = {
   editorHtml: 'HTML',
   editorMindmap: '마인드맵',
   editorWhiteboard: '화이트보드',
+  editorImage: '이미지',
   editorHwp: '한글',
   editorEpub: 'EPUB',
   editorHome: '홈',

@@ -1,15 +1,11 @@
 import type { zh } from './zh'
 
 export const hi = {
-  homeSetGeneralTitle: 'सामान्य',
-  homeSetEditorsTitle: 'एडिटर',
   homeSetEditorsHint:
     'बंद किए गए एडिटर नए दस्तावेज़ की सूची में नहीं दिखते। सभी बंद करने पर सभी चालू माने जाते हैं।',
   homeSetEditorHwp: 'HWP',
   homeSetEditorMarkdown: 'Markdown',
   homeSetEditorPdfTools: 'PDF टूल',
-  homeSetCardsTitle: 'होम स्क्रीन पर नए दस्तावेज़',
-  homeSetCardShow: 'होम स्क्रीन पर {name} दिखाएँ',
   homeSetCardUp: '{name} ऊपर ले जाएँ',
   homeSetCardDown: '{name} नीचे ले जाएँ',
   homeSetKeepScreenOn: 'पढ़ते समय स्क्रीन चालू रखें',
@@ -28,7 +24,6 @@ export const hi = {
   homeSetFolderRemoveBody:
     'इस फ़ोल्डर की फ़ाइलों की हाल की और पसंदीदा सूची की {count} प्रविष्टियाँ भी हट जाएँगी। फ़ाइलें खुद नहीं हटेंगी।',
   homeSetBackupsTotal: 'कुल {size}',
-  homeSetStorageTitle: 'स्टोरेज',
   homeSetStorageRecovery: 'रिकवरी कॉपी',
   homeSetStorageTemp: 'अस्थायी फ़ाइलें',
   homeSetStorageBackups: 'HWP मूल बैकअप',
@@ -58,4 +53,39 @@ export const hi = {
   homeSetStorageClearReceivedTitle: 'मिली फ़ाइलों की प्रतियाँ मिटाएँ?',
   homeSetStorageClearReceivedBody:
     'ये हाल की सूची से हट जाएँगी। भेजने वाले ऐप में मूल फ़ाइलें बनी रहेंगी। अभी खुला दस्तावेज़ बना रहेगा।',
+  homeSetAiGroup: 'AI',
+  homeSetAiNone: 'कोई AI इस्तेमाल में नहीं',
+  homeSetScreenGroup: 'स्क्रीन',
+  homeSetDocsGroup: 'दस्तावेज़',
+  homeSetHelpGroup: 'सहायता और जानकारी',
+  homeSetKindsTitle: 'दस्तावेज़ के प्रकार',
+  homeSetKindsAll: 'सभी चालू',
+  homeSetKindsSome: '{total} में से {count} चालू',
+  homeSetKindsCreate: 'जो प्रकार आप बना सकते हैं',
+  homeSetKindsRead: 'पढ़ना और टूल',
+  homeSetKindsReadNote:
+    'बंद किए गए प्रकार की फ़ाइल खोलने पर ऐप पहले पूछता है कि उसे चालू करना है या नहीं।',
+  homeSetKindsReorder: 'क्रम बदलें',
+  homeSetKindsUnlisted: 'नया बनाएँ की सूची में नहीं है',
+  homeSetFoldersNone: 'कोई फ़ोल्डर लिंक नहीं',
+  homeSetFoldersCount: 'लिंक किए गए फ़ोल्डर: {count}',
+  homeSetStoragePage: 'स्टोरेज और बैकअप',
+  homeSetStorageUsed: '{size} इस्तेमाल हुआ',
+  homeSetStorageLead: 'यहाँ कुछ साफ़ करने से आपकी दस्तावेज़ फ़ाइलें नहीं बदलतीं।',
+  homeSetStorageClearable: 'साफ़ किया जा सकता है',
+  homeSetStorageKeep: 'वापस लौटने के लिए प्रतियाँ',
+  homeSetStorageEmpty: 'खाली',
+  homeSetStorageReceivedNote: 'साफ़ करने पर हाल की सूची से हट जाती हैं',
+  homeSetStorageRecoveryNote: 'सहेजे न गए बदलाव',
+  homeSetBackupDeleteTitle: '{name} का बैकअप हटाएँ?',
+  homeSetBackupDeleteBody:
+    'हटाया गया बैकअप वापस नहीं लाया जा सकता। मौजूदा दस्तावेज़ वैसा ही रहेगा।',
+  homeSetKeyRemoveTitle: '{name} का कनेक्शन हटाएँ?',
+  homeSetKeyRemoveBody:
+    'इस डिवाइस पर रखी कुंजी हट जाएगी। दोबारा इस्तेमाल करने के लिए कुंजी फिर से डालनी होगी।',
+  homeSetServerRemoveBody:
+    'इस डिवाइस पर रखा सर्वर का पता और कुंजी हट जाएँगे। दोबारा इस्तेमाल करने के लिए इन्हें फिर से डालना होगा।',
+  homeSetGuideTitle: 'इस्तेमाल का तरीका',
+  homeSetGuideDesc: 'खोलना, संपादन, शेयर करना, अनुमतियाँ',
+  homeSetAboutTitle: 'ऐप की जानकारी',
 } as const satisfies Record<keyof typeof zh, string>
