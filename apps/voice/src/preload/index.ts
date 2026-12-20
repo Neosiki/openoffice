@@ -2,6 +2,8 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
 import { SPLIT_PANE_BRIDGE_KEY, splitPaneBridge } from '@genoffice/electron-utils/split-pane-bridge'
+import { aiBridge, exposeSharedAiBridges, subscription } from '../../../image/src/preload/ai'
+import { AI_CHANNELS } from '../shared/ai-api'
 import { APP_CHANNELS, VOICE_CHANNELS, type VoiceApi } from '../shared/ipc'
 import { listen } from './listen'
 
@@ -53,6 +55,9 @@ const api: VoiceApi = {
   cancelModels: () => ipcRenderer.send(VOICE_CHANNELS.modelsCancel),
   onModelsProgress: (handler) => listen(VOICE_CHANNELS.modelsProgress, handler),
 
+  ai: aiBridge(AI_CHANNELS),
+  subscription,
+
   getLanguage: () => ipcRenderer.invoke(APP_CHANNELS.getLanguage),
   onLanguageChanged: (handler) => listen(APP_CHANNELS.languageChanged, handler),
   getTheme: () => ipcRenderer.invoke(APP_CHANNELS.getTheme),
@@ -63,4 +68,5 @@ const api: VoiceApi = {
 
 contextBridge.exposeInMainWorld('voiceApi', api)
 contextBridge.exposeInMainWorld(SPLIT_PANE_BRIDGE_KEY, splitPaneBridge(ipcRenderer))
+exposeSharedAiBridges()
 installDropOpenBridge()

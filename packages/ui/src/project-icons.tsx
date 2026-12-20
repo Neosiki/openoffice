@@ -192,6 +192,12 @@ export function IconProjectEditor({
           <circle cx="10.5" cy="11.4" r=".6" />
         </Svg>
       )
+    case 'voice':
+      return (
+        <Svg size={size}>
+          <path d="M8 2.2a2 2 0 0 1 2 2v3.4a2 2 0 0 1-4 0V4.2a2 2 0 0 1 2-2zM3.8 7.6a4.2 4.2 0 0 0 8.4 0M8 11.8v2" />
+        </Svg>
+      )
     case 'epub':
       return (
         <Svg size={size}>

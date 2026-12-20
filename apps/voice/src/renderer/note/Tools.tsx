@@ -26,7 +26,7 @@ export function Tool({
   return (
     <button
       type="button"
-      className={`vn-tool${on ? ' on' : ''}`}
+      className={`vn-tool${on ? ' on' : ''}${icon === 'ai' ? ' ai' : ''}`}
       aria-pressed={on}
       disabled={disabled}
       data-tip={tip ?? (kbd ? children?.toString() : undefined)}

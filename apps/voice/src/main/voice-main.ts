@@ -74,6 +74,8 @@ import {
   type VoiceMenuCommand,
   type VoiceScreen,
 } from '../shared/ipc'
+import { registerAttachmentIpc } from '../../../image/src/main/ai-attachments'
+import { ATTACHMENT_CHANNELS } from '../shared/ai-api'
 import { noteLabels } from '../shared/labels'
 import type { Message } from '../shared/notices'
 import { makeDocument, pickDocumentPlace, type DocumentPlace, type HwpConverter } from './documents'
@@ -1395,6 +1397,8 @@ export function registerVoiceIpc(): void {
     if (!view.doc) throw new Error('no note is open here')
     return view.doc
   }
+
+  registerAttachmentIpc((id) => views.get(id)?.doc?.path ?? undefined, ATTACHMENT_CHANNELS)
 
   handle(VOICE_CHANNELS.load, load)
   on(VOICE_CHANNELS.goToOpenTab, (view) => {

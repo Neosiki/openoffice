@@ -94,6 +94,7 @@ export const PROJECT_EDITORS = [
   'mindmap',
   'whiteboard',
   'image',
+  'voice',
   'hwp',
   'epub',
   'home',

@@ -1,6 +1,12 @@
 /** The tab of a note: its text, its people and its sound, and what becomes of a new recording. */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { FindPanel, useAutoSavePref, type FindFocusRequest } from '@genoffice/ui'
+import {
+  aiVisible,
+  FindPanel,
+  useAppChoice,
+  useAutoSavePref,
+  type FindFocusRequest,
+} from '@genoffice/ui'
 import {
   addItem,
   noteToPlainText,
@@ -9,6 +15,9 @@ import {
   type VoiceNote,
 } from '@genoffice/voice-note'
 import { noteLabels } from '../../shared/labels'
+import { AiDock, useAiDock } from '../ai/AiDock'
+import { markChangedWords } from '../ai/changed-words'
+import type { AiRun } from '../ai/run'
 import { Button } from '../components/controls'
 import { Frame } from '../components/Frame'
 import type { MenuItem } from '../components/Menu'
@@ -41,7 +50,7 @@ const SKIP_KEY = 'voice.skipQuiet'
 
 /** Here the keys belong to what is typed: these fields are no part of the note. */
 const hasOwnKeys = (target: EventTarget | null): boolean =>
-  target instanceof Element && target.closest('.find-panel, .vn-dialog') !== null
+  target instanceof Element && target.closest('.find-panel, .vn-dialog, .ai-dock') !== null
 
 /** How long the recording is that just ended: all of the note, or what was added to it. */
 function newLength({ manifest, notes }: VoiceNote, added: boolean): number {
@@ -119,6 +128,17 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
     const element = scroller.current
     return element ? followPlayer(player, () => open.note.transcript.turns, element) : undefined
   }, [player, open])
+
+  // ---- AI -------------------------------------------------------------------------
+
+  const aiOn = aiVisible(useAppChoice(window.aiOfficeEditorChoice))
+  const aiDock = useAiDock()
+  const [marked, setMarked] = useState<AiRun | null>(null)
+  const changedByAi = aiOn ? marked : null
+  useEffect(() => {
+    markChangedWords(changedByAi?.before ?? null, transcript.turns)
+  }, [changedByAi, transcript.turns])
+  useEffect(() => () => markChangedWords(null, []), [])
 
   // ---- writing down -------------------------------------------------------------
 
@@ -360,6 +380,11 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
           setAsking('make')
         }}
       >
+        {aiOn && (
+          <Tool icon="ai" on={aiDock.open} onClick={aiDock.toggle}>
+            {t('ai')}
+          </Tool>
+        )}
         <Tool icon="people" on={side} onClick={() => showSide(!side)}>
           {t('showSpeakers')}
         </Tool>
@@ -391,6 +416,13 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
         onGetModels={() => void askForModels()}
       />
       <div className="vn-body">
+        {aiOn && (
+          <AiDock
+            dock={aiDock}
+            host={{ open, title: view.title, readOnly, marked, onMark: setMarked }}
+            filePath={filePath}
+          />
+        )}
         {side && (
           <aside className="vn-side" aria-label={t('side')}>
             {people.length > 0 && (
@@ -398,6 +430,7 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
                 open={open}
                 people={people}
                 times={times}
+                namesBefore={changedByAi?.names ?? null}
                 readOnly={readOnly}
                 onHear={
                   player.canPlay

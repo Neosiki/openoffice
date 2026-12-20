@@ -11,6 +11,7 @@ import type {
   SendChoice,
   VoiceNote,
 } from '@genoffice/voice-note'
+import type { VoiceAiApi, VoiceSubscriptionApi } from './ai-api'
 import type { Microphone, PowerStatus, RecordingStatus } from '@genoffice/voice-recorder'
 
 export const VOICE_CHANNELS = {
@@ -309,6 +310,9 @@ export interface VoiceApi {
   pickModel(): Promise<ModelsResult>
   cancelModels(): void
   onModelsProgress(handler: (done: number) => void): Stop
+
+  ai: VoiceAiApi
+  subscription: VoiceSubscriptionApi
 
   getLanguage(): Promise<Lang>
   onLanguageChanged(handler: (lang: Lang) => void): Stop

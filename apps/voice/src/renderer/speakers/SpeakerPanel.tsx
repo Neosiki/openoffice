@@ -44,6 +44,7 @@ export function SpeakerPanel({
   open,
   people,
   times,
+  namesBefore,
   readOnly,
   onHear,
   onMerged,
@@ -51,6 +52,8 @@ export function SpeakerPanel({
   open: OpenNote
   people: readonly Person[]
   times: ReadonlyMap<string, SpokenTime>
+  /** What those were called whom the AI just gave another name. */
+  namesBefore: ReadonlyMap<string, string | null> | null
   readOnly: boolean
   /** null: there is no sound to hear */
   onHear: ((speaker: string) => void) | null
@@ -97,9 +100,11 @@ export function SpeakerPanel({
       <ul className="vn-people">
         {people.map((person, i) => {
           const { id, name } = person
+          const given = speakers.find((one) => one.id === id)?.name ?? null
+          const byAi = namesBefore?.has(id) && namesBefore.get(id) !== given
           const spot = <span className="vn-spot" data-color={i} aria-hidden="true" />
           return (
-            <li key={id}>
+            <li key={id} data-changed={byAi || undefined}>
               <div className="vn-person">
                 {picked !== null ? (
                   <label className="vn-pick">
@@ -123,11 +128,7 @@ export function SpeakerPanel({
                     {readOnly ? (
                       <bdi className="vn-grow">{name}</bdi>
                     ) : (
-                      <NameField
-                        person={person}
-                        given={speakers.find((one) => one.id === id)?.name ?? null}
-                        open={open}
-                      />
+                      <NameField person={person} given={given} open={open} />
                     )}
                   </>
                 )}

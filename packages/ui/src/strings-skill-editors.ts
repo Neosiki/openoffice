@@ -28,6 +28,7 @@ const zh = {
   editor_diagram: '图表',
   editor_whiteboard: '白板',
   editor_image: '图片',
+  editor_voice: '录音笔记',
 }
 
 export const SKILL_EDITORS_STRINGS = defineStrings({
@@ -56,6 +57,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'Diagram',
     editor_whiteboard: 'Whiteboard',
     editor_image: 'Image',
+    editor_voice: 'Voice notes',
   },
   vi: {
     label: 'Nơi dùng',
@@ -81,6 +83,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'Sơ đồ',
     editor_whiteboard: 'Bảng trắng',
     editor_image: 'Hình ảnh',
+    editor_voice: 'Ghi chú giọng nói',
   },
   ja: {
     label: '使う場所',
@@ -105,6 +108,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'ダイアグラム',
     editor_whiteboard: 'ホワイトボード',
     editor_image: '画像',
+    editor_voice: '録音ノート',
   },
   ko: {
     label: '쓰는 곳',
@@ -129,6 +133,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: '다이어그램',
     editor_whiteboard: '화이트보드',
     editor_image: '이미지',
+    editor_voice: '녹음 노트',
   },
   fr: {
     label: 'Où l’utiliser',
@@ -155,6 +160,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'Diagramme',
     editor_whiteboard: 'Tableau blanc',
     editor_image: 'Image',
+    editor_voice: 'Notes vocales',
   },
   de: {
     label: 'Wo sie genutzt wird',
@@ -181,6 +187,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'Diagramm',
     editor_whiteboard: 'Whiteboard',
     editor_image: 'Bild',
+    editor_voice: 'Sprachnotizen',
   },
   es: {
     label: 'Dónde se usa',
@@ -207,6 +214,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'Diagrama',
     editor_whiteboard: 'Pizarra',
     editor_image: 'Imagen',
+    editor_voice: 'Notas de voz',
   },
   th: {
     label: 'ใช้ที่ใด',
@@ -231,6 +239,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'ไดอะแกรม',
     editor_whiteboard: 'ไวท์บอร์ด',
     editor_image: 'รูปภาพ',
+    editor_voice: 'บันทึกเสียง',
   },
   id: {
     label: 'Tempat dipakai',
@@ -255,6 +264,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'Diagram',
     editor_whiteboard: 'Papan tulis',
     editor_image: 'Gambar',
+    editor_voice: 'Catatan suara',
   },
   ru: {
     label: 'Где используется',
@@ -279,6 +289,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'Диаграмма',
     editor_whiteboard: 'Доска',
     editor_image: 'Изображение',
+    editor_voice: 'Голосовые заметки',
   },
   ar: {
     label: 'مكان الاستخدام',
@@ -304,6 +315,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'مخطط',
     editor_whiteboard: 'اللوح الأبيض',
     editor_image: 'صورة',
+    editor_voice: 'ملاحظات صوتية',
   },
   pt: {
     label: 'Onde é usada',
@@ -329,6 +341,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'Diagrama',
     editor_whiteboard: 'Quadro branco',
     editor_image: 'Imagem',
+    editor_voice: 'Notas de voz',
   },
   it: {
     label: 'Dove si usa',
@@ -353,6 +366,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'Diagramma',
     editor_whiteboard: 'Lavagna',
     editor_image: 'Immagine',
+    editor_voice: 'Note vocali',
   },
   pl: {
     label: 'Gdzie używać',
@@ -377,6 +391,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'Diagram',
     editor_whiteboard: 'Tablica',
     editor_image: 'Obraz',
+    editor_voice: 'Notatki głosowe',
   },
   cs: {
     label: 'Kde se používá',
@@ -401,6 +416,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'Diagram',
     editor_whiteboard: 'Tabule',
     editor_image: 'Obrázek',
+    editor_voice: 'Hlasové poznámky',
   },
   nl: {
     label: 'Waar gebruikt',
@@ -427,6 +443,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'Diagram',
     editor_whiteboard: 'Whiteboard',
     editor_image: 'Afbeelding',
+    editor_voice: 'Spraaknotities',
   },
   ms: {
     label: 'Tempat digunakan',
@@ -452,6 +469,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'Rajah',
     editor_whiteboard: 'Papan putih',
     editor_image: 'Imej',
+    editor_voice: 'Nota suara',
   },
   he: {
     label: 'איפה משתמשים',
@@ -476,6 +494,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'תרשים',
     editor_whiteboard: 'לוח לבן',
     editor_image: 'תמונה',
+    editor_voice: 'הערות קוליות',
   },
   hi: {
     label: 'कहाँ उपयोग हो',
@@ -500,6 +519,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'आरेख',
     editor_whiteboard: 'व्हाइटबोर्ड',
     editor_image: 'चित्र',
+    editor_voice: 'वॉइस नोट',
   },
   'zh-TW': {
     label: '使用位置',
@@ -524,6 +544,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: '圖表',
     editor_whiteboard: '白板',
     editor_image: '圖片',
+    editor_voice: '錄音筆記',
   },
   tr: {
     label: 'Kullanıldığı yer',
@@ -550,6 +571,7 @@ export const SKILL_EDITORS_STRINGS = defineStrings({
     editor_diagram: 'Diyagram',
     editor_whiteboard: 'Beyaz tahta',
     editor_image: 'Görüntü',
+    editor_voice: 'Sesli notlar',
   },
 })
 

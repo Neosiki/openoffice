@@ -77,30 +77,34 @@ export const subscription: ImageSubscriptionApi = {
   openConnectHelp: (path) => ipcRenderer.invoke(SUBSCRIPTION_CONNECT_HELP_CHANNEL, path),
 }
 
-export const ai: ImageAiApi = {
-  getSettings: () => ipcRenderer.invoke(AI_CHANNELS.getSettings),
-  setSettings: (settings) => ipcRenderer.invoke(AI_CHANNELS.setSettings, settings),
-  onSettingsChanged: (handler) => listen<[]>(AI_CHANNELS.settingsChanged, handler),
-  getPanelPrefs: () => ipcRenderer.invoke(AI_CHANNELS.getPanelPrefs),
-  setPanelPrefs: (patch) => ipcRenderer.invoke(AI_CHANNELS.setPanelPrefs, patch),
-  onPanelPrefsChanged: (handler) => listen<[AiPanelPrefs]>(AI_CHANNELS.panelPrefsChanged, handler),
-  aiStream: (request) => ipcRenderer.invoke(AI_CHANNELS.stream, request),
-  aiStreamCancel: (requestId) => ipcRenderer.invoke(AI_CHANNELS.streamCancel, requestId),
-  onAiStream: (handler) => listen<[AiStreamChunk]>(AI_CHANNELS.streamChunk, handler),
-  openModelSettings: () => ipcRenderer.invoke(AI_CHANNELS.openModelSettings),
-  addAttachments: () => ipcRenderer.invoke(AI_CHANNELS.addAttachments),
-  addAttachmentPaths: (paths) => ipcRenderer.invoke(AI_CHANNELS.addAttachmentPaths, paths),
+/** `channels`: the attachments may have channels of their own, as in voice notes. */
+export const aiBridge = (
+  channels: Readonly<Record<keyof typeof AI_CHANNELS, string>>,
+): ImageAiApi => ({
+  getSettings: () => ipcRenderer.invoke(channels.getSettings),
+  setSettings: (settings) => ipcRenderer.invoke(channels.setSettings, settings),
+  onSettingsChanged: (handler) => listen<[]>(channels.settingsChanged, handler),
+  getPanelPrefs: () => ipcRenderer.invoke(channels.getPanelPrefs),
+  setPanelPrefs: (patch) => ipcRenderer.invoke(channels.setPanelPrefs, patch),
+  onPanelPrefsChanged: (handler) => listen<[AiPanelPrefs]>(channels.panelPrefsChanged, handler),
+  aiStream: (request) => ipcRenderer.invoke(channels.stream, request),
+  aiStreamCancel: (requestId) => ipcRenderer.invoke(channels.streamCancel, requestId),
+  onAiStream: (handler) => listen<[AiStreamChunk]>(channels.streamChunk, handler),
+  openModelSettings: () => ipcRenderer.invoke(channels.openModelSettings),
+  addAttachments: () => ipcRenderer.invoke(channels.addAttachments),
+  addAttachmentPaths: (paths) => ipcRenderer.invoke(channels.addAttachmentPaths, paths),
   readAttachment: (path, offset, maxChars) =>
-    ipcRenderer.invoke(AI_CHANNELS.readAttachment, path, offset, maxChars),
-  readAttachmentImage: (path) => ipcRenderer.invoke(AI_CHANNELS.readAttachmentImage, path),
-  addPastedImage: (bytes, ext) => ipcRenderer.invoke(AI_CHANNELS.addPastedImage, bytes, ext),
+    ipcRenderer.invoke(channels.readAttachment, path, offset, maxChars),
+  readAttachmentImage: (path) => ipcRenderer.invoke(channels.readAttachmentImage, path),
+  addPastedImage: (bytes, ext) => ipcRenderer.invoke(channels.addPastedImage, bytes, ext),
   webSearch: (query, maxResults, callId) =>
-    ipcRenderer.invoke(AI_CHANNELS.webSearch, query, maxResults, callId),
-  readUrl: (url, offset, callId) => ipcRenderer.invoke(AI_CHANNELS.readUrl, url, offset, callId),
-  cancelToolCall: (callId) => ipcRenderer.invoke(AI_CHANNELS.toolCancel, callId),
-  generateImage: (request) => ipcRenderer.invoke(AI_CHANNELS.generateImage, request),
+    ipcRenderer.invoke(channels.webSearch, query, maxResults, callId),
+  readUrl: (url, offset, callId) => ipcRenderer.invoke(channels.readUrl, url, offset, callId),
+  cancelToolCall: (callId) => ipcRenderer.invoke(channels.toolCancel, callId),
+  generateImage: (request) => ipcRenderer.invoke(channels.generateImage, request),
   resolveFilePath: (file) => webUtils.getPathForFile(file),
-}
+})
+export const ai = aiBridge(AI_CHANNELS)
 
 /** The bridges the shared panel parts look up by name, the same in every editor. */
 export function exposeSharedAiBridges(): void {

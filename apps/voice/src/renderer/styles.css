@@ -703,6 +703,16 @@ button.vn-name:hover,
   color: var(--accent);
 }
 
+/* What the AI wrote, until the person takes the marks away. */
+::highlight(vn-ai) {
+  background-color: var(--color-ai-changed-bg);
+  text-decoration: underline var(--color-ai-changed-line);
+}
+
+.vn-people [data-changed] .vn-name-field {
+  background: var(--color-ai-changed-bg);
+}
+
 /* ---- tools ---- */
 
 .vn-tools {
@@ -738,6 +748,10 @@ button.vn-name:hover,
 
 .vn-tool.on {
   background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.vn-tool.ai svg {
   color: var(--accent);
 }
 
@@ -809,6 +823,10 @@ button.vn-name:hover,
   display: flex;
   flex: 1;
   min-height: 0;
+}
+
+html[data-ai-panel-side='right'] .vn-body > .ai-dock {
+  order: 1;
 }
 
 .vn-side {
@@ -1029,6 +1047,16 @@ button.vn-name:hover,
 
   .vn-text {
     padding: 16px;
+  }
+
+  /* Beside the AI panel there is no room for two columns. */
+  .vn-body:has(> .ai-dock:not(.collapsed)) .vn-turn {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .vn-body:has(> .ai-dock:not(.collapsed)) .vn-who {
+    flex-flow: row wrap;
   }
 
   .vn-player {
