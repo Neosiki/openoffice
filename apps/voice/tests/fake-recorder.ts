@@ -17,7 +17,7 @@ export class FakeRecording extends EventEmitter {
     openGap: null,
     confirmFromMs: null,
     notices: [],
-    power: { battery: false, screenKeptOn: false },
+    power: { awake: true, battery: false, screenKeptOn: false },
   }
 
   constructor(

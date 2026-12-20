@@ -5,19 +5,52 @@ use std::process::Command;
 
 const COMMANDS: &[&str] = &[];
 
-/// What Swift calls (`voice/src/c_api.rs`).
-const VOICE_FUNCTIONS: &[&str] = &[
-    "ieum_voice_start",
-    "ieum_voice_sound",
-    "ieum_voice_event",
-    "ieum_voice_next",
-    "ieum_voice_status",
-    "ieum_voice_forget",
-    "ieum_voice_recover",
-    "ieum_voice_low_at_start",
-    "ieum_voice_boot_ms",
-    "ieum_voice_free",
-];
+/// One of the two libraries of voice notes. Each is a crate of its own beside this
+/// one, built with its own profile.
+struct Library {
+    /// The crate's folder here.
+    folder: &'static str,
+    /// Without `lib` in front.
+    name: &'static str,
+    /// What Swift calls (`src/c_api.rs`).
+    functions: &'static [&'static str],
+}
+
+/// The recorder.
+const VOICE: Library = Library {
+    folder: "voice",
+    name: "ieum_voice_mobile",
+    functions: &[
+        "ieum_voice_start",
+        "ieum_voice_sound",
+        "ieum_voice_event",
+        "ieum_voice_next",
+        "ieum_voice_status",
+        "ieum_voice_forget",
+        "ieum_voice_recover",
+        "ieum_voice_low_at_start",
+        "ieum_voice_boot_ms",
+        "ieum_voice_free",
+    ],
+};
+
+/// Writes notes down; the speech engine is in it.
+const HEAR: Library = Library {
+    folder: "hear",
+    name: "ieum_voice_hear",
+    functions: &[
+        "ieum_hear_can",
+        "ieum_hear_open",
+        "ieum_hear_add",
+        "ieum_hear_stop",
+        "ieum_hear_rest",
+        "ieum_hear_next",
+        "ieum_hear_now",
+        "ieum_hear_accept",
+        "ieum_hear_remove_models",
+        "ieum_hear_free",
+    ],
+};
 
 fn main() {
     println!("cargo::rustc-check-cfg=cfg(ieum_voice)");
@@ -36,20 +69,25 @@ fn main() {
         .ios_path("ios")
         .build();
     match os.as_str() {
-        "android" => android_voice_library(voice),
+        "android" => {
+            android_library(&VOICE, voice);
+            // The engine is not for 32-bit phones; they cannot write notes down.
+            let wide = var("CARGO_CFG_TARGET_POINTER_WIDTH") == "64";
+            android_library(&HEAR, voice && wide);
+        }
         "ios" if voice => {
             println!("cargo::rustc-cfg=ieum_voice");
-            ios_voice_library();
+            ios_library(&VOICE);
+            ios_library(&HEAR);
         }
         _ => {}
     }
 }
 
-/// Builds `voice/`, the recorder's own small library, for the Android project to
-/// pack (`android/build.gradle.kts` reads `voice/jniLibs`). It is not part of the
-/// app's library, because the recorder's process must load nothing else of the
-/// app.
-fn android_voice_library(voice: bool) {
+/// Builds a library for the Android project to pack (`android/build.gradle.kts`
+/// reads the `jniLibs` folders). None is part of the app's own library, because the
+/// processes that record and write down must load nothing else of the app.
+fn android_library(library: &Library, wanted: bool) {
     let target = var("TARGET");
     let abi = match target.as_str() {
         "aarch64-linux-android" => "arm64-v8a",
@@ -58,28 +96,31 @@ fn android_voice_library(voice: bool) {
         "i686-linux-android" => "x86",
         other => panic!("no Android ABI for {other}"),
     };
+    let file = format!("lib{}.so", library.name);
     let packed = PathBuf::from(var("CARGO_MANIFEST_DIR"))
-        .join("voice/jniLibs")
+        .join(library.folder)
+        .join("jniLibs")
         .join(abi)
-        .join("libieum_voice_mobile.so");
-    if !voice {
+        .join(&file);
+    if !wanted {
         // One from an earlier debug build must not slip into this one.
         let _ = fs::remove_file(&packed);
         return;
     }
-    let built = voice_library("cdylib").join("libieum_voice_mobile.so");
+    let built = build_library(library, "cdylib").join(&file);
     fs::create_dir_all(packed.parent().expect("a folder")).expect("make the jniLibs folder");
-    fs::copy(built, packed).expect("copy the voice recorder library");
+    fs::copy(built, packed).expect("copy the library");
 }
 
-/// Links `voice/` into the iPhone app. Like the spreadsheet engine
+/// Links a library into the iPhone app. Like the spreadsheet engine
 /// (`src-tauri/src/sheets/engine_build.rs`, which explains it) it becomes one
 /// object that shows nothing but its own functions, so that it can bring its own
-/// copy of Rust's library: the app's aborts on a panic, this one must not.
-fn ios_voice_library() {
+/// copy of Rust's library: the app's aborts on a panic, these must not.
+fn ios_library(library: &Library) {
     let target = var("TARGET");
+    let name = library.name;
     let out = PathBuf::from(var("OUT_DIR"));
-    let built = voice_library("staticlib").join("libieum_voice_mobile.a");
+    let built = build_library(library, "staticlib").join(format!("lib{name}.a"));
     let (sdk, platform) = if target.ends_with("-ios-sim") || target.starts_with("x86_64") {
         ("iphonesimulator", "ios-simulator")
     } else {
@@ -100,10 +141,14 @@ fn ios_voice_library() {
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| least.clone());
 
-    let list = out.join("ieum_voice.exports");
-    let names: String = VOICE_FUNCTIONS.iter().map(|f| format!("_{f}\n")).collect();
+    let list = out.join(format!("{name}.exports"));
+    let names: String = library
+        .functions
+        .iter()
+        .map(|f| format!("_{f}\n"))
+        .collect();
     fs::write(&list, names).expect("write the list of functions");
-    let object = out.join("ieum_voice.o");
+    let object = out.join(format!("{name}.o"));
     let mut ld = Command::new("xcrun");
     ld.args(["-sdk", sdk, "ld", "-r", "-arch", arch])
         .args(["-platform_version", platform, &least, &newest])
@@ -111,22 +156,22 @@ fn ios_voice_library() {
         .arg(&list)
         .arg("-o")
         .arg(&object);
-    for function in VOICE_FUNCTIONS {
+    for function in library.functions {
         ld.arg("-u").arg(format!("_{function}"));
     }
-    run(ld.arg(&built), "xcrun ld -r (voice recorder)");
+    run(ld.arg(&built), &format!("xcrun ld -r ({name})"));
 
-    let archive = out.join("libieum_voice_mobile.a");
+    let archive = out.join(format!("lib{name}.a"));
     let _ = fs::remove_file(&archive);
     run(
         Command::new("xcrun")
             .args(["-sdk", sdk, "libtool", "-static", "-o"])
             .arg(&archive)
             .arg(&object),
-        "xcrun libtool (voice recorder)",
+        &format!("xcrun libtool ({name})"),
     );
     println!("cargo:rustc-link-search=native={}", out.display());
-    println!("cargo:rustc-link-lib=static=ieum_voice_mobile");
+    println!("cargo:rustc-link-lib=static={name}");
 }
 
 fn ios_version() -> String {
@@ -136,31 +181,36 @@ fn ios_version() -> String {
         .unwrap_or_else(|| "15.0".to_owned())
 }
 
-/// Builds the crate in `voice/` by itself, with its own profile, and returns the
-/// folder the result lies in.
-fn voice_library(kind: &str) -> PathBuf {
+/// Builds the crate by itself and returns the folder the result lies in.
+fn build_library(library: &Library, kind: &str) -> PathBuf {
     let here = PathBuf::from(var("CARGO_MANIFEST_DIR"));
-    let voice = here.join("voice");
+    let folder = here.join(library.folder);
     let core = here.join("../../../../../packages/voice-recorder/native/core");
     for watched in [
-        voice.join("src"),
-        voice.join("build.rs"),
-        voice.join("Cargo.toml"),
-        voice.join("Cargo.lock"),
+        folder.join("src"),
+        folder.join("build.rs"),
+        folder.join("Cargo.toml"),
+        folder.join("Cargo.lock"),
         core.join("src"),
         core.join("Cargo.toml"),
     ] {
         println!("cargo:rerun-if-changed={}", watched.display());
     }
     let target = var("TARGET");
-    let out = PathBuf::from(var("OUT_DIR")).join("voice");
+    let out = PathBuf::from(var("OUT_DIR")).join(library.folder);
     let mut cargo = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
     cargo
-        .current_dir(&voice)
+        .current_dir(&folder)
         .args(["rustc", "--lib", "--release", "--locked"])
         .args(["--crate-type", kind, "--target", &target])
         .arg("--target-dir")
-        .arg(&out);
+        .arg(&out)
+        // Nearly twice as fast as the instructions every ARM phone has. A processor without them
+        // is turned away before the engine is called (`can_hear`). Other processors ignore it.
+        .env(
+            "TRANSCRIBE_CMAKE_ARGS",
+            "-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16",
+        );
     // The nested build uses the library's own settings, not the app's.
     for (key, _) in env::vars_os() {
         let Some(key) = key.to_str() else { continue };
@@ -180,7 +230,7 @@ fn voice_library(kind: &str) -> PathBuf {
         }
     }
     if target.contains("-android") {
-        // CMake, which builds libopus, looks for the NDK under other names than the
+        // CMake, which builds libopus and the engine, looks for the NDK under other names than the
         // Tauri CLI gives it.
         println!("cargo:rerun-if-env-changed=NDK_HOME");
         if let Some(ndk) = env::var_os("NDK_HOME") {
@@ -194,7 +244,7 @@ fn voice_library(kind: &str) -> PathBuf {
     } else {
         cargo.env("IPHONEOS_DEPLOYMENT_TARGET", ios_version());
     }
-    run(&mut cargo, "the voice recorder library build");
+    run(&mut cargo, &format!("the {} library build", library.folder));
     out.join(&target).join("release")
 }
 

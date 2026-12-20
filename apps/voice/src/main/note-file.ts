@@ -1,19 +1,27 @@
 /** Reading and writing `.voicenote` files: whole files, never half of one. */
 import { createHash } from 'node:crypto'
 import { open, stat, type FileHandle } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import { crc32 } from 'node:zlib'
 import { atomicWriteVia } from '@genoffice/electron-utils/atomic-write'
 import {
   copySound,
+  DocError,
   openNote,
+  sameStamp,
   writeNote,
   type ByteSink,
-  type ByteSource,
+  type FileStamp,
+  type NoteOnDisk,
   type OpenedNote,
-  type VoiceNote,
+  type OutsideSound,
+  type WriteOrder,
 } from '@genoffice/voice-note'
-import { DocError } from './doc-error'
-import type { FileStamp } from './work-folders'
+
+export const samePath = (a: string, b: string): boolean => {
+  const [x, y] = [resolve(a), resolve(b)]
+  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y
+}
 
 /** `null` when there is no file. Not being able to look is an error. */
 export async function stampOf(path: string): Promise<FileStamp | null> {
@@ -26,14 +34,11 @@ export async function stampOf(path: string): Promise<FileStamp | null> {
   }
 }
 
-export const sameStamp = (a: FileStamp | null, b: FileStamp | null): boolean =>
-  a !== null && b !== null && a.size === b.size && a.mtimeMs === b.mtimeMs
-
 /**
  * The bytes of a file. Nothing holds the file open between two reads, so that it
  * can be replaced, moved or deleted meanwhile.
  */
-export class FileBytes implements ByteSource {
+export class FileBytes implements OutsideSound {
   private held: FileHandle | null = null
 
   constructor(
@@ -75,11 +80,6 @@ export class FileBytes implements ByteSource {
   }
 }
 
-export interface NoteOnDisk {
-  opened: OpenedNote
-  stamp: FileStamp
-}
-
 export async function readNoteFile(path: string): Promise<NoteOnDisk> {
   // Its size and its bytes come from one file, also when it is replaced right now.
   const file = await open(path, 'r')
@@ -92,42 +92,10 @@ export async function readNoteFile(path: string): Promise<NoteOnDisk> {
   return { opened, stamp: { size, mtimeMs } }
 }
 
-/** Whether two states of a note file have the same things at the same places. */
-export function sameParts(a: OpenedNote, b: OpenedNote): boolean {
-  const [x, y] = [a.archive.entries, b.archive.entries]
-  return (
-    x.length === y.length &&
-    x.every(({ name, header, dataStart }, i) => {
-      const other = y[i]!
-      return (
-        name === other.name &&
-        dataStart === other.dataStart &&
-        header.size === other.header.size &&
-        header.crc === other.header.crc
-      )
-    })
-  )
-}
-
 /** The same for two files with the same things in them, whatever their time. Tells nothing about them. */
 export function contentsOf({ archive }: OpenedNote): string {
   const parts = archive.entries.map(({ name, header }) => [name, header.size, header.crc])
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex')
-}
-
-export interface WriteOrder {
-  path: string
-  note: VoiceNote
-  base: OpenedNote | null
-  /** sound that is not in `base`, by its name in the note */
-  sounds: ReadonlyMap<string, FileBytes>
-  /** The file that is to be replaced, or null for none. Any other stays as it is. */
-  expected: FileStamp | null
-  /**
-   * A person wants it written also where a file cannot be replaced in one step.
-   * Never done to a file with sound: this may be the only place that holds it.
-   */
-  mayWriteInto?: boolean
 }
 
 async function writeAll(out: FileHandle, chunk: Uint8Array): Promise<void> {
@@ -138,7 +106,7 @@ async function writeAll(out: FileHandle, chunk: Uint8Array): Promise<void> {
 const HELD = ['EPERM', 'EACCES', 'EBUSY']
 
 /** Writes beside the file and puts the result in its place. */
-export async function writeNoteFile(order: WriteOrder): Promise<void> {
+export async function writeNoteFile(order: WriteOrder<FileBytes>): Promise<void> {
   const { path, note, base, sounds, expected, mayWriteInto = false } = order
   const requireRename = !mayWriteInto || note.manifest.audio.length > 0
   const writeBeside = async (temporary: string): Promise<void> => {

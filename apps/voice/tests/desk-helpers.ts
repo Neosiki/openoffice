@@ -3,12 +3,20 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HearNoteOptions, NoteToHear } from '@genoffice/speech'
-import { heardStart, newNoteId, type NoteItem } from '@genoffice/voice-note'
-import { NoteDoc, type DocHost, type NoteKey } from '../src/main/note-doc'
-import type { SpeechForNotes } from '../src/main/hearing'
+import {
+  heardStart,
+  newNoteId,
+  type NoteItem,
+  type NoteKey,
+  type FinishedSession,
+  type Base,
+  type FolderNote,
+} from '@genoffice/voice-note'
+import { NoteDoc, type DocHost } from '../src/main/note-doc'
+import type { SpeechForNotes } from '../src/main/on-disk'
 import { UnsavedRecordings } from '../src/main/unsaved'
-import { VoiceTool, type FinishedSession } from '../src/main/voice-tool'
-import { WorkFolders, type Base, type FolderNote } from '../src/main/work-folders'
+import { VoiceTool } from '../src/main/voice-tool'
+import { WorkFolders } from '../src/main/work-folders'
 
 export const MODELS = {
   transcribe: { file: 't.gguf', sha256: 'a' },

@@ -11,6 +11,7 @@ import { readersBuild } from './readers'
 import { scanBuild } from './scan'
 import { sheetsBuild } from './sheets'
 import type { TrackBuild } from './types'
+import { voiceBuild } from './voice'
 import { webBuild } from './web'
 
 const TRACKS: readonly TrackBuild[] = [
@@ -24,6 +25,7 @@ const TRACKS: readonly TrackBuild[] = [
   docxBuild,
   mindmapBuild,
   scanBuild,
+  voiceBuild,
 ]
 
 export const trackPlugins: Plugin[] = TRACKS.flatMap((track) => [...(track.plugins ?? [])])

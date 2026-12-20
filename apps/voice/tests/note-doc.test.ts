@@ -7,11 +7,9 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { copySound, withRedo, type VoiceNote } from '@genoffice/voice-note'
-import { draftOf } from '../src/main/compose'
+import { copySound, withRedo, type VoiceNote, draftOf, type Draft } from '@genoffice/voice-note'
 import type { NoteDoc } from '../src/main/note-doc'
 import { FileBytes, readNoteFile } from '../src/main/note-file'
-import type { Draft } from '../src/main/work-folders'
 import { Place, textOf, until } from './desk-helpers'
 
 let place: Place

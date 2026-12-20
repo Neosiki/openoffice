@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { setTimeout as pause } from 'node:timers/promises'
-import { newId, type NoteItem } from '@genoffice/voice-note'
+import { DocError, newId, type FolderNote, type NoteItem } from '@genoffice/voice-note'
 import {
   findRecording,
   RecorderError,
@@ -19,9 +19,8 @@ import {
   type Recording,
 } from '@genoffice/voice-recorder'
 import type { LiveRecording } from '../shared/ipc'
-import { withProgram } from './recorder-program'
 import type { VoiceTool } from './voice-tool'
-import type { FolderNote, WorkFolders } from './work-folders'
+import type { WorkFolders } from './work-folders'
 
 export interface DeskHost {
   folders: WorkFolders
@@ -32,6 +31,15 @@ export interface DeskHost {
    */
   recorder(): Promise<RecorderHost>
 }
+
+/** For what starts a recorder. One that is running already is found without its program. */
+export function withProgram(host: RecorderHost): RecorderHost {
+  if (!host.program) throw new DocError('not-possible')
+  return host
+}
+
+/** The system may take this long to agree that the computer stays awake. */
+const AWAKE_WITHIN_MS = 5_000
 
 export interface Ended extends Finished {
   session: string
@@ -44,6 +52,8 @@ interface DeskEvents {
   status: []
   items: []
   notice: [Notice]
+  /** Sound is recorded, and the system does not agree to stay awake for it. */
+  'may-sleep': []
   /** One that this app did not start, or lost sight of: it has to be shown. */
   found: []
   ended: [Ended]
@@ -120,12 +130,8 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
       await folders.create(note, session)
       this.take(await startRecording(recorder, { session, microphone }))
     } catch (error) {
-      if (error instanceof RecorderError && error.code === 'unreachable') {
-        // It may have begun all the same. Then it is found, and its folder is needed.
-        void this.find()
-      } else {
-        await folders.removeText(session).catch(() => {})
-      }
+      // Nothing is recorded then, and nothing will be.
+      await folders.removeText(session).catch(() => {})
       throw error
     } finally {
       this.beginning = null
@@ -165,6 +171,7 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
       createdAt: new Date().toISOString(),
       status: recording.status,
       trouble: null,
+      maySleep: false,
       appendFromMs: 0,
       items: [],
     }
@@ -173,8 +180,14 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
       live.trouble = what
       this.sayChanged()
     }
+    let refusedAt: number | null = null
     recording.on('status', (status) => {
       live.status = status
+      const refused = status.state === 'recording' && !status.power.awake
+      refusedAt = refused ? (refusedAt ?? Date.now()) : null
+      const maySleep = refusedAt !== null && Date.now() - refusedAt >= AWAKE_WITHIN_MS
+      if (maySleep && !live.maySleep) this.emit('may-sleep')
+      live.maySleep = maySleep
       this.emit('status')
       this.sayChanged()
     })

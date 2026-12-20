@@ -38,6 +38,7 @@ pub fn run() {
         .plugin(tauri_plugin_ieum_mobile::init_auth())
         .plugin(tauri_plugin_ieum_mobile::init_scan())
         .plugin(tauri_plugin_ieum_mobile::init_voice())
+        .plugin(tauri_plugin_ieum_mobile::init_hearing())
         .setup(|app| {
             let app_data_dir = app
                 .path()
@@ -135,6 +136,12 @@ pub fn run() {
             commands::voice::mobile_voice_recover,
             commands::voice::mobile_voice_meter,
             commands::voice::mobile_voice_open_settings,
+            commands::voice_hear::mobile_voice_hear_state,
+            commands::voice_hear::mobile_voice_hear,
+            commands::voice_hear::mobile_voice_hear_stop,
+            commands::voice_hear::mobile_voice_models_remove,
+            commands::voice_hear::mobile_voice_heard,
+            commands::voice_hear::mobile_voice_heard_drop,
             commands::ai::mobile_get_ai_settings,
             commands::ai::mobile_set_ai_settings,
             commands::ai::mobile_ai_validate_key,

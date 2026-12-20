@@ -4,7 +4,7 @@ plugins {
 }
 
 // Whether store builds have voice notes yet. Debug builds always do. The same file decides in
-// ../build.rs whether the recorder's library is built.
+// ../build.rs whether the two libraries are built.
 val voiceReleased = Regex("\"released\"\\s*:\\s*true")
     .containsMatchIn(file("../../../../voice-release.json").readText())
 
@@ -23,9 +23,10 @@ android {
     }
 
     sourceSets {
-        // The recorder's library, built by ../build.rs.
+        // The recorder's library and the one that writes down, built by ../build.rs.
         getByName("main").jniLibs.directories.add("../voice/jniLibs")
-        // The microphone permission and the recorder service exist only in builds with voice notes.
+        getByName("main").jniLibs.directories.add("../hear/jniLibs")
+        // The microphone permission and the two services exist only in builds with voice notes.
         getByName("debug").manifest.srcFile("src/voice/AndroidManifest.xml")
         if (voiceReleased) {
             getByName("release").manifest.srcFile("src/voice/AndroidManifest.xml")

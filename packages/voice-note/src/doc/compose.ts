@@ -7,16 +7,12 @@
  * was last saved, and what the engine has heard since. `edited` also has what a
  * person changed and did not save; it is null when there is nothing of the kind.
  */
-import {
-  appendSound,
-  withHeard,
-  type Gap,
-  type Heard,
-  type NewSegment,
-  type NoteItem,
-  type VoiceNote,
-} from '@genoffice/voice-note'
-import type { Draft, KeptDraft } from './work-folders'
+import { withHeard } from '../merge/absorb'
+import type { Heard } from '../merge/heard'
+import type { NewSegment } from '../model/create'
+import type { Gap, NoteItem, VoiceNote } from '../model/types'
+import { appendSound } from '../ops/sound'
+import type { Draft, KeptDraft } from './host'
 
 export interface Layer {
   /** Sound that comes after everything before this layer. Null: the layer adds none. */

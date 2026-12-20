@@ -1,0 +1,683 @@
+/*
+ * The screens of voice notes. Every colour is a token from @genoffice/ui; only
+ * the spots that tell speakers apart have colours of their own, for both themes.
+ */
+
+:root {
+  --accent: var(--brand-accent);
+  --accent-dark: var(--brand-accent-hover);
+  --accent-soft: var(--brand-accent-soft);
+  --vn-speaker-0: #3f6fb5;
+  --vn-speaker-1: #b8651b;
+  --vn-speaker-2: #2f7d5b;
+  --vn-speaker-3: #8a4f9e;
+  --vn-speaker-4: #6b7079;
+}
+
+[data-theme='dark'] {
+  --vn-speaker-0: #7fa8e0;
+  --vn-speaker-1: #e0995a;
+  --vn-speaker-2: #6cbf98;
+  --vn-speaker-3: #c08fd2;
+  --vn-speaker-4: #b4b4b8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --vn-speaker-0: #7fa8e0;
+    --vn-speaker-1: #e0995a;
+    --vn-speaker-2: #6cbf98;
+    --vn-speaker-3: #c08fd2;
+    --vn-speaker-4: #b4b4b8;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+body {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+*,
+*::before {
+  box-sizing: border-box;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+h1 {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+h2 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---- around every screen ---- */
+
+.vn-app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.vn-quick {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+}
+
+.vn-auto {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.vn-auto input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.vn-rule {
+  width: 1px;
+  height: 16px;
+  margin: 0 8px;
+  background: var(--border);
+}
+
+/* the tab one is in; there is only this one so far */
+.vn-tab {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px;
+  border-bottom: 2px solid var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.vn-status {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 28px;
+  padding: 0 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.vn-mid {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  min-height: 0;
+  padding: 32px;
+  overflow: auto;
+}
+
+.vn-quiet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.vn-quiet h1 {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* ---- parts ---- */
+
+.vn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.vn-icon:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.vn-icon:disabled,
+.vn-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.vn-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.vn-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.vn-btn.primary {
+  padding: 0 16px;
+  border-color: var(--color-btn-primary);
+  background: var(--color-btn-primary);
+  color: var(--color-btn-primary-text);
+  font-weight: 600;
+}
+
+.vn-btn.primary:hover:not(:disabled) {
+  background: var(--color-btn-primary-hover);
+}
+
+.vn-btn.danger {
+  border-color: var(--danger-border);
+  color: var(--danger);
+}
+
+.vn-btn.danger:hover:not(:disabled) {
+  background: var(--danger-bg);
+}
+
+.vn-btn.link {
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--accent);
+}
+
+.vn-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.vn-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.vn-dim {
+  color: var(--text-secondary);
+}
+
+.vn-num,
+.vn-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.vn-time,
+.vn-cap,
+.vn-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.vn-label {
+  font-weight: 500;
+}
+
+.vn-error {
+  color: var(--danger);
+}
+
+.vn-say {
+  display: block;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+
+.vn-say.danger,
+.vn-line.danger {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.vn-say .vn-btn {
+  display: flex;
+  margin-top: 8px;
+}
+
+.vn-field {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.vn-field::placeholder {
+  color: var(--text-tertiary);
+}
+
+/* ---- start ---- */
+
+.vn-start {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 480px;
+  max-width: 100%;
+  margin: auto;
+}
+
+.vn-lead {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.vn-start .gs-dd {
+  width: 100%;
+}
+
+.vn-start .gs-dd-btn {
+  height: 32px;
+  padding-inline-start: 8px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.vn-meter {
+  display: flex;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.vn-meter i {
+  flex: 1;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.vn-meter i.on {
+  background: var(--success);
+}
+
+/* ---- recording ---- */
+
+.vn-record {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 720px;
+  max-width: 100%;
+  height: max-content;
+}
+
+.vn-clock {
+  gap: 12px;
+}
+
+.vn-actions {
+  margin-inline-start: auto;
+}
+
+.vn-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--text-tertiary);
+}
+
+.vn-record[data-state='recording'] .vn-dot {
+  background: var(--danger);
+}
+
+.vn-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+}
+
+.vn-ask h2 {
+  font-size: 14px;
+}
+
+.vn-ask.danger {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+}
+
+.vn-wave {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 72px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+
+.vn-wave i {
+  flex: 1;
+  border-radius: 1px;
+  background: var(--text-tertiary);
+}
+
+.vn-memos {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vn-memos li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.vn-memos li .vn-time {
+  flex: none;
+  min-width: 48px;
+}
+
+.vn-memos li > svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.vn-memo {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  text-overflow: ellipsis;
+}
+
+.vn-memo:hover {
+  background: var(--hover);
+}
+
+.vn-memo::placeholder {
+  color: inherit;
+}
+
+/* ---- writing down ---- */
+
+.vn-line,
+.vn-hearing {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+
+.vn-hearing .vn-btn,
+.vn-line .vn-btn {
+  height: 28px;
+}
+
+.vn-hearing progress {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+.vn-done {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--success);
+  font-weight: 500;
+}
+
+/* ---- the text ---- */
+
+.vn-text {
+  flex: 1;
+  min-height: 0;
+  padding: 24px;
+  overflow: auto;
+}
+
+.vn-text > div {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.vn-text > div > .vn-cap {
+  padding: 16px 8px;
+}
+
+.vn-turn {
+  display: grid;
+  grid-template-columns: 104px 1fr;
+  gap: 16px;
+  padding: 8px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 64px;
+}
+
+.vn-who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.vn-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.vn-name bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vn-spot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+.vn-spot[data-color='0'] {
+  background: var(--vn-speaker-0);
+}
+
+.vn-spot[data-color='1'] {
+  background: var(--vn-speaker-1);
+}
+
+.vn-spot[data-color='2'] {
+  background: var(--vn-speaker-2);
+}
+
+.vn-spot[data-color='3'] {
+  background: var(--vn-speaker-3);
+}
+
+.vn-spot[data-color='4'] {
+  background: var(--vn-speaker-4);
+}
+
+.vn-turn p {
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.vn-bone {
+  height: 12px;
+  margin-top: 6px;
+  border-radius: 4px;
+  background: var(--border);
+}
+
+.vn-gap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* ---- dialogs ---- */
+
+.vn-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--color-bg-overlay);
+}
+
+.vn-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 440px;
+  max-width: 100%;
+  max-height: 100%;
+  padding: 24px;
+  overflow: auto;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.vn-dialog:focus {
+  outline: 0;
+}
+
+.vn-dialog h2 {
+  font-size: 17px;
+}
+
+.vn-dialog > p:not(.vn-cap) {
+  font-size: 14px;
+}
+
+.vn-dialog > p:not(.vn-cap, .vn-error) {
+  color: var(--text-secondary);
+}
+
+.vn-box {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.vn-box li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  padding: 0 12px;
+}
+
+.vn-box li + li {
+  border-top: 1px solid var(--border);
+}
+
+.vn-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

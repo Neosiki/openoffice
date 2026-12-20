@@ -1,6 +1,7 @@
 #!/bin/bash
-# Tests the iPhone recorder on a Mac with Xcode: on a simulator with a known sound in the
-# microphone's place, then measures what is missing from the notes, and builds it for a real iPhone.
+# Tests voice notes for the iPhone on a Mac with Xcode: records on a simulator with a known sound in
+# the microphone's place and measures what is missing from the notes, fetches the models and writes a
+# spoken sentence down, and builds it all for a real iPhone. Needs CMake.
 # usage: test.sh <folder for the results>
 set -euo pipefail
 out=$(mkdir -p "$1" && cd "$1" && pwd)
@@ -10,34 +11,57 @@ root=$(cd "$plugin/../../../../.." && pwd)
 export IPHONEOS_DEPLOYMENT_TARGET=15.0
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 
+# Each becomes one object that shows nothing but its own functions, as in the plugin's build.rs: both
+# bring a copy of Rust's library.
 library() {
-  local target=$1
-  (cd "$plugin/voice" && cargo rustc --lib --release --locked --crate-type staticlib --target "$target")
+  local target=$1 crate=$2 name=$3 prefix=$4 sdk=iphoneos platform=ios object list
+  [[ $target == *-sim ]] && sdk=iphonesimulator platform=ios-simulator
+  (cd "$plugin/$crate" && cargo rustc --lib --release --locked --crate-type staticlib --target "$target")
   mkdir -p "$here/lib"
-  cp "$plugin/voice/target/$target/release/libieum_voice_mobile.a" "$here/lib/"
+  object=$here/lib/$name.o list=$here/lib/$name.exports
+  grep -ohE "${prefix}_[a-z_]+\(" "$here/Sources/CIeumVoice/include/$prefix.h" | sort -u | sed 's/^/_/; s/($//' > "$list"
+  xcrun -sdk $sdk ld -r -arch arm64 -platform_version $platform 15.0 "$(xcrun --sdk $sdk --show-sdk-version)" \
+    -exported_symbols_list "$list" $(sed 's/^/-u /' "$list") -o "$object" \
+    "$plugin/$crate/target/$target/release/lib$name.a"
+  rm -f "$here/lib/lib$name.a"
+  xcrun -sdk $sdk libtool -static -o "$here/lib/lib$name.a" "$object"
+}
+libraries() {
+  library "$1" voice ieum_voice_mobile ieum_voice
+  library "$1" hear ieum_voice_hear ieum_hear
 }
 
 echo "== the loop in Rust on this Mac"
 (cd "$plugin/voice" && env -u IPHONEOS_DEPLOYMENT_TARGET cargo test --locked)
+# Nearly twice as fast as without; the plugin's build.rs sets the same for the app.
+export TRANSCRIBE_CMAKE_ARGS=-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16
+(cd "$plugin/hear" && env -u IPHONEOS_DEPLOYMENT_TARGET cargo test --locked)
+
+echo "== something to hear"
+say -v Samantha -o "$out/said.wav" --data-format=LEI16@22050 \
+  "The quick brown fox jumps over the lazy dog. This is the first note that I have ever dictated on a telephone."
+said_ms=$(afinfo "$out/said.wav" | awk '/estimated duration/ { printf "%d", $3 * 1000 }')
+echo "$said_ms ms"
 
 echo "== simulator"
-library aarch64-apple-ios-sim
+libraries aarch64-apple-ios-sim
 udid=${IEUM_SIMULATOR:-$(xcrun simctl list devices available -j |
   python3 -c 'import json,sys; print([d["udid"] for r,l in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in l if d["name"].startswith("iPhone")][-1])')}
 cd "$here"
 xcodebuild -list 2>&1 | tail -8
 notes=$out/notes
 rm -rf "$notes" && mkdir -p "$notes"
-TEST_RUNNER_IEUM_VOICE_OUT=$notes xcodebuild test -scheme IeumVoice \
+TEST_RUNNER_IEUM_HEAR_SOUND=$out/said.wav TEST_RUNNER_IEUM_HEAR_MS=$said_ms \
+  TEST_RUNNER_IEUM_VOICE_OUT=$notes xcodebuild test -scheme IeumVoice \
   -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$out/derived" \
-  2>&1 | tee "$out/xcodebuild-test.log" | grep -E "error:|warning: .*IeumVoice|Test Case|Executed|\*\* TEST|failed" || true
+  2>&1 | tee "$out/xcodebuild-test.log" | grep -E "error:|warning: .*IeumVoice|Test Case|Executed|^heard:|\*\* TEST|failed" || true
 grep -q "\*\* TEST SUCCEEDED \*\*" "$out/xcodebuild-test.log"
 
 echo "== what is missing from the notes"
 "$here/measure.sh" "$notes"
 
 echo "== a real iPhone, build only"
-library aarch64-apple-ios
+libraries aarch64-apple-ios
 for configuration in Debug Release; do
   xcodebuild build -scheme IeumVoice -configuration $configuration \
     -destination "generic/platform=iOS" -derivedDataPath "$out/derived" \

@@ -127,6 +127,13 @@ describe('the sign of a recording in the strip', () => {
     await strip([tab])
     expect(host.querySelector('.tab-recording-btn')).toBeNull()
   })
+
+  it('is not even asked about in an app that does not offer voice notes', async () => {
+    history.replaceState(null, '', '/?voice=off')
+    await strip([tab])
+    expect(api.recording).not.toHaveBeenCalled()
+    expect(api.onRecording).not.toHaveBeenCalled()
+  })
 })
 
 describe('the models in the settings', () => {

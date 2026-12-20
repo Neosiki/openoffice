@@ -4,11 +4,10 @@ import type { SpeechErrorCode } from '@genoffice/speech'
 import type {
   Heard,
   HeardRecord,
-  Manifest,
+  NoteHearing,
   NoteItem,
-  Notes,
+  NoteText,
   OpenedNote,
-  Transcript,
   VoiceNote,
 } from '@genoffice/voice-note'
 import type { Microphone, PowerStatus, RecordingStatus } from '@genoffice/voice-recorder'
@@ -23,6 +22,7 @@ export const VOICE_CHANNELS = {
   meterStop: 'voice:meter-stop',
   meter: 'voice:meter',
   microphoneSettings: 'voice:microphone-settings',
+  freeSpace: 'voice:free-space',
 
   record: 'voice:record',
   recordMore: 'voice:record-more',
@@ -64,9 +64,16 @@ export const APP_CHANNELS = {
   languageChanged: 'app:language-changed',
   getTheme: 'app:get-theme',
   themeChanged: 'app:theme-changed',
+  getAutoSaveDefault: 'app:get-auto-save-default',
+  autoSaveDefaultChanged: 'app:auto-save-default-changed',
 } as const
 
 export type UiTheme = 'light' | 'dark' | 'system'
+
+export interface AutoSaveDefault {
+  on: boolean
+  updatedAt: number
+}
 
 // ---- what a tab shows ---------------------------------------------------------
 
@@ -93,6 +100,8 @@ export interface LiveRecording {
    * recorded until `retry`; `finish` keeps what there is.
    */
   trouble: 'restarting' | 'silent' | 'lost' | null
+  /** The system does not agree to stay awake, so the recording may stop. */
+  maySleep: boolean
   /** The length of the note this is added to. The times of `status` and `items` come after it. */
   appendFromMs: number
   items: readonly NoteItem[]
@@ -111,19 +120,7 @@ export interface PlayableSound {
   url: string | null
 }
 
-export type HearingState =
-  /** nothing is left to write down, or it waits for what the person says */
-  | { kind: 'idle' }
-  /** this computer cannot write down speech */
-  | { kind: 'no-engine' }
-  /** the models have to be fetched first: ask the person */
-  | { kind: 'no-models' }
-  /** `ahead` others come first, notes and videos of the whole app */
-  | { kind: 'waiting'; ahead: number; again: boolean }
-  | { kind: 'hearing'; step: 'voices' | 'words'; atMs: number; again: boolean }
-  /** the person stopped it: offer to go on */
-  | { kind: 'stopped' }
-  | { kind: 'failed'; code: SpeechErrorCode }
+export type HearingState = NoteHearing<SpeechErrorCode>
 
 export interface NoteScreen {
   screen: 'note'
@@ -155,6 +152,8 @@ export interface NoteScreen {
   justRecorded: boolean
 }
 
+export type { NoteText }
+
 // ---- requests -------------------------------------------------------------------
 
 export type StartResult =
@@ -182,14 +181,6 @@ export type MeterEvent =
   | { type: 'computer'; power: PowerStatus; diskLow: boolean }
   | { type: 'ended' }
 
-/** Everything of a note a person can change. Its sound and its breaks are not among it. */
-export interface NoteText {
-  language: string
-  models: Manifest['models']
-  transcript: Transcript
-  notes: Notes
-}
-
 export interface EditedNote extends NoteText {
   /** It has the result of "transcribe again" in it. */
   tookRedo?: boolean
@@ -216,6 +207,8 @@ export type SaveResult =
 export interface ModelsState {
   /** There is an engine for this computer. */
   available: boolean
+  /** the languages the engine can write down, as ISO 639-1 codes */
+  languages: readonly string[]
   missing: { file: string; bytes: number }[]
 }
 
@@ -241,6 +234,8 @@ export interface VoiceApi {
   stopMeter(): void
   onMeter(handler: (event: MeterEvent) => void): Stop
   openMicrophoneSettings(): void
+  /** Bytes left where recordings lie, or null when the system does not say. */
+  freeSpace(): Promise<number | null>
 
   record(order: { microphone: string | null; language: string }): Promise<StartResult>
   /** [Continue recording]: changes that are not saved come along. */
@@ -291,4 +286,6 @@ export interface VoiceApi {
   onLanguageChanged(handler: (lang: Lang) => void): Stop
   getTheme(): Promise<UiTheme>
   onThemeChanged(handler: (theme: UiTheme) => void): Stop
+  getAutoSaveDefault(): Promise<AutoSaveDefault>
+  onAutoSaveDefaultChanged(handler: (value: AutoSaveDefault) => void): Stop
 }

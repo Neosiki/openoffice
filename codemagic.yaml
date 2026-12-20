@@ -251,6 +251,8 @@ workflows:
           rustup target add aarch64-apple-ios
           # swift-rs needs llvm-objcopy, or Xcode 27 hides the plugins' @_cdecl symbols at link time.
           rustup component add llvm-tools
+          # The speech engine and the Opus codec of the voice notes are built with it.
+          command -v cmake >/dev/null 2>&1 || brew install cmake
           echo "PATH=$HOME/.cargo/bin:$PATH" >> "$CM_ENV"
           rustc --version
 
