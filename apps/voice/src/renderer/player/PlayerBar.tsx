@@ -3,11 +3,14 @@ import { Dropdown } from '@genoffice/ui'
 import { formatNoteTime, type Lane } from '@genoffice/voice-note'
 import { IconButton } from '../components/controls'
 import { useI18n } from '../i18n/locale'
-import { SPEAKER_COLORS } from '../note/TextView'
 import { SPEEDS, type Player } from './player'
 
 export const STEP_MS = 5_000
 
+/**
+ * People stand in the order of their numbers, and their place is their colour.
+ * Colours only help to tell them apart: the name always stands beside.
+ */
 export interface Person {
   id: string
   name: string
@@ -42,7 +45,7 @@ const Lanes = memo(function Lanes({
         <svg
           key={id}
           className="vn-lane"
-          data-color={i % SPEAKER_COLORS}
+          data-color={i}
           viewBox={`0 0 ${Math.max(1, durationMs)} 1`}
           preserveAspectRatio="none"
           aria-hidden="true"

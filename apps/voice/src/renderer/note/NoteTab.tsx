@@ -1,7 +1,7 @@
 /** The tab of a note: its text, its people and its sound, and what becomes of a new recording. */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { FindPanel, useAutoSavePref, type FindFocusRequest } from '@genoffice/ui'
-import { addItem, speakerNames, type VoiceNote } from '@genoffice/voice-note'
+import { addItem, speakerNames, speakerNumbers, type VoiceNote } from '@genoffice/voice-note'
 import { noteLabels } from '../../shared/labels'
 import { Button } from '../components/controls'
 import { Frame } from '../components/Frame'
@@ -100,13 +100,10 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
     () => (writing ? comingText(note, view.heard) : transcript),
     [writing, note, view.heard, transcript],
   )
-  const people = useMemo(
-    (): Person[] =>
-      [...speakerNames(text, noteLabels(lang))]
-        .map(([id, name]) => ({ id, name }))
-        .filter(({ id }) => text.speakers.some((speaker) => speaker.id === id)),
-    [text, lang],
-  )
+  const people = useMemo((): Person[] => {
+    const names = speakerNames(text, noteLabels(lang))
+    return [...speakerNumbers(text).keys()].map((id) => ({ id, name: names.get(id)! }))
+  }, [text, lang])
   const times = useMemo(() => spokenTimes(transcript), [transcript])
 
   useEffect(() => {

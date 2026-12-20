@@ -15,9 +15,6 @@ import { useI18n } from '../i18n/locale'
 import type { Person } from '../player/PlayerBar'
 import type { NoteView, OpenNote } from './open-note'
 
-/** Colours only help to tell speakers apart: the name always stands beside them. */
-export const SPEAKER_COLORS = 5
-
 const BONES = [64, 48, 88, 72]
 
 const TurnRow = memo(function TurnRow({
@@ -140,7 +137,7 @@ export function TextView({
               turn={turn}
               open={open}
               name={order.get(turn.speaker)?.name ?? ''}
-              color={(order.get(turn.speaker)?.i ?? 0) % SPEAKER_COLORS}
+              color={order.get(turn.speaker)?.i ?? 0}
               coming={!written.has(turn.id)}
               readOnly={readOnly}
               onWho={askWho}
@@ -172,7 +169,7 @@ export function TextView({
                 checked: open.turn(asking.turn)?.speaker === id,
                 content: (
                   <>
-                    <span className="vn-spot" data-color={i % SPEAKER_COLORS} />
+                    <span className="vn-spot" data-color={i} />
                     <bdi>{name}</bdi>
                   </>
                 ),

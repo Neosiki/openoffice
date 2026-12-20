@@ -6,7 +6,6 @@ import { Menu } from '../components/Menu'
 import { lengthText } from '../format'
 import { useI18n } from '../i18n/locale'
 import type { OpenNote } from '../note/open-note'
-import { SPEAKER_COLORS } from '../note/TextView'
 import type { Person } from '../player/PlayerBar'
 import { whoStays, type SpokenTime } from './shares'
 
@@ -99,9 +98,7 @@ export function SpeakerPanel({
       <ul className="vn-people">
         {people.map((person, i) => {
           const { id, name } = person
-          const spot = (
-            <span className="vn-spot" data-color={i % SPEAKER_COLORS} aria-hidden="true" />
-          )
+          const spot = <span className="vn-spot" data-color={i} aria-hidden="true" />
           return (
             <li key={id}>
               <div className="vn-person">
@@ -179,10 +176,7 @@ export function SpeakerPanel({
               key: id,
               content: (
                 <>
-                  <span
-                    className="vn-spot"
-                    data-color={people.findIndex((one) => one.id === id) % SPEAKER_COLORS}
-                  />
+                  <span className="vn-spot" data-color={people.findIndex((one) => one.id === id)} />
                   <bdi>{name}</bdi>
                 </>
               ),

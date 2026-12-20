@@ -222,6 +222,21 @@ describe('the people', () => {
     expect(names()[0]).toBe('화자 1')
   })
 
+  it('stand in the order of their numbers, each with a colour of their own', async () => {
+    const speakers = ['h', 'c', 'b', 'g', 'a', 'f', 'e', 'd'].map((id) => ({ id, name: null }))
+    await show({ note: talk({ speakers }) })
+    const inOrder = speakers.map((_, i) => `화자 ${i + 1}`)
+    expect(panelNames()).toEqual(inOrder)
+    expect([...host.querySelectorAll('.vn-lane-names bdi')].map((one) => one.textContent)).toEqual(
+      inOrder,
+    )
+    const colours = (of: string) =>
+      [...host.querySelectorAll(of)].map((one) => one.getAttribute('data-color'))
+    expect(colours('.vn-side .vn-spot')).toEqual(['0', '1', '2', '3', '4', '5', '6', '7'])
+    expect(colours('.vn-lane')).toEqual(colours('.vn-side .vn-spot'))
+    expect(colours('.vn-turn .vn-spot')).toEqual(['0', '1', '0', '0', '2'])
+  })
+
   it('of one turn can be somebody else, or somebody new', async () => {
     await show()
     await click('화자 2, 이 문단의 화자 바꾸기')
