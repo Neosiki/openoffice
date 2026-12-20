@@ -3,6 +3,7 @@
  * does at all. The recorder goes on without it; this finds it again when the app
  * starts, passes on what it says, and keeps the marks and memos.
  */
+import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { setTimeout as pause } from 'node:timers/promises'
 import { newId, type NoteItem } from '@genoffice/voice-note'
@@ -53,6 +54,8 @@ const LOOK_AGAIN_MS = 5_000
 export class RecordingDesk extends EventEmitter<DeskEvents> {
   private current: Live | null = null
   private starting: Promise<string> | null = null
+  /** The folder a recorder is being started in. */
+  private beginning: string | null = null
   /** A recorder was left by the app before this one, and does not answer. */
   private searching = false
   /** [Discard what followed]: marks and memos after this time go as well. */
@@ -72,8 +75,9 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
     return this.current !== null || this.starting !== null || this.searching
   }
 
+  /** Nobody else may look into that folder: it would end the recording in it. */
   isLive(session: string): boolean {
-    return this.current?.session === session
+    return this.current?.session === session || this.beginning === session
   }
 
   /**
@@ -103,8 +107,10 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
   private async begin(note: FolderNote, microphone: string | null): Promise<string> {
     const { folders } = this.host
     const recorder = await this.host.recorder()
-    const session = await folders.create(note)
+    const session = randomUUID()
+    this.beginning = session
     try {
+      await folders.create(note, session)
       this.take(await startRecording(recorder, { session, microphone }))
     } catch (error) {
       if (error instanceof RecorderError && error.code === 'unreachable') {
@@ -114,6 +120,8 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
         await folders.removeText(session).catch(() => {})
       }
       throw error
+    } finally {
+      this.beginning = null
     }
     await this.readFolder()
     return session

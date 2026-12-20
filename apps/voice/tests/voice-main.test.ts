@@ -1,0 +1,553 @@
+/** What the tabs and the shell meet: one recording for the whole app, and what is asked when something closes. */
+import { EventEmitter } from 'node:events'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { VoiceNote } from '@genoffice/voice-note'
+import type { NoteScreen, SaveResult, StartResult, VoiceScreen } from '../src/shared/ipc'
+import { FakeSpeech, until } from './desk-helpers'
+import { FakeRecording } from './fake-recorder'
+
+type Handler = (event: { sender: { id: number } }, ...args: unknown[]) => unknown
+
+const electron = vi.hoisted(() => ({
+  userData: '',
+  nextId: 1,
+  handlers: new Map<string, unknown>(),
+  /** The answers to come, by the text of the button, and the questions that were asked. */
+  answers: [] as string[],
+  questions: [] as string[],
+  /** The places to come in the save dialog; null backs out. */
+  places: [] as (string | null)[],
+  notifications: [] as { title: string; click: () => void }[],
+  permission: null as null | ((permission: string) => boolean),
+  request: null as null | ((url: string) => boolean),
+}))
+
+class FakeContents extends EventEmitter {
+  readonly id = electron.nextId++
+  readonly sent: [string, ...unknown[]][] = []
+  gone = false
+  isDestroyed = () => this.gone
+  isFocused = () => false
+  setWindowOpenHandler = () => {}
+  loadURL = () => Promise.resolve()
+  send = (channel: string, ...args: unknown[]) => void this.sent.push([channel, ...args])
+  destroy() {
+    this.gone = true
+    this.emit('destroyed')
+  }
+}
+
+vi.mock('electron', () => {
+  const on = (channel: string, handler: unknown) => electron.handlers.set(channel, handler)
+  return {
+    app: {
+      isPackaged: false,
+      getAppPath: () => process.cwd(),
+      getPath: () => electron.userData,
+    },
+    BrowserWindow: { fromWebContents: () => null, getFocusedWindow: () => null },
+    WebContentsView: class {
+      webContents = new FakeContents()
+    },
+    Notification: class {
+      static isSupported = () => true
+      click = () => {}
+      constructor(readonly options: { title: string }) {}
+      on(_event: string, handler: () => void) {
+        this.click = handler
+      }
+      show() {
+        electron.notifications.push({ title: this.options.title, click: () => this.click() })
+      }
+    },
+    Tray: class {},
+    Menu: {},
+    ipcMain: { handle: on, on },
+    dialog: {
+      showMessageBox: (...args: unknown[]) => {
+        const options = args.at(-1) as { message: string; buttons: string[] }
+        electron.questions.push(options.message)
+        if (options.buttons.length === 1) return Promise.resolve({ response: 0 })
+        const answer = electron.answers.shift()
+        const response = options.buttons.indexOf(answer ?? '')
+        if (response < 0) throw new Error(`${options.message}: no button “${answer}”`)
+        return Promise.resolve({ response })
+      },
+      showSaveDialog: () => {
+        const filePath = electron.places.shift() ?? null
+        return Promise.resolve({ canceled: filePath === null, filePath: filePath ?? '' })
+      },
+    },
+    session: {
+      fromPartition: () => ({
+        protocol: { handle: () => {} },
+        webRequest: {
+          onBeforeRequest: (
+            ask: (d: { url: string }, answer: (a: { cancel: boolean }) => void) => void,
+          ) => {
+            electron.request = (url) => {
+              let allowed = false
+              ask({ url }, ({ cancel }) => (allowed = !cancel))
+              return allowed
+            }
+          },
+        },
+        setSpellCheckerEnabled: () => {},
+        setPermissionCheckHandler: () => {},
+        setPermissionRequestHandler: (
+          ask: (c: unknown, permission: string, answer: (yes: boolean) => void) => void,
+        ) => {
+          electron.permission = (permission) => {
+            let allowed = false
+            ask(null, permission, (yes) => (allowed = yes))
+            return allowed
+          }
+        },
+      }),
+    },
+    net: {},
+    shell: { openExternal: () => Promise.resolve() },
+    systemPreferences: {},
+    utilityProcess: {},
+  }
+})
+
+vi.mock('@genoffice/voice-recorder', async (original) => ({
+  ...(await original<object>()),
+  findRecorderProgram: () => join(electron.userData, 'ieum-voice-recorder'),
+  readyRecorderProgram: (program: string) => Promise.resolve(program),
+  startRecording: FakeRecording.start,
+  findRecording: FakeRecording.find,
+}))
+
+const speech = new FakeSpeech()
+vi.mock('@genoffice/speech', async (original) => ({
+  ...(await original<object>()),
+  appSpeech: () =>
+    Object.assign(speech, {
+      setRecording: (on: boolean) => void (recordingSaid = on),
+      stopAll: () => Promise.resolve(),
+    }),
+}))
+let recordingSaid = false
+
+vi.mock('../src/main/voice-tool', async (original) => {
+  const real = await original<typeof import('../src/main/voice-tool')>()
+  real.VoiceTool.prototype.recover = (dir) =>
+    Promise.resolve(JSON.parse(readFileSync(join(dir, 'session.json'), 'utf8')))
+  return real
+})
+
+let main: typeof import('../src/main/voice-main')
+const shell = {
+  showRecording: vi.fn(),
+  showTab: vi.fn(),
+  fileSaved: vi.fn(),
+  titleChanged: vi.fn(),
+  trayIcon: () => null,
+}
+
+beforeEach(async () => {
+  electron.userData = mkdtempSync(join(tmpdir(), '녹음 앱-'))
+  Object.assign(electron, { answers: [], questions: [], places: [], notifications: [] })
+  FakeRecording.running = null
+  recordingSaid = false
+  vi.clearAllMocks()
+  vi.resetModules()
+  const { setUiLang } = await import('@genoffice/i18n')
+  setUiLang('ko')
+  main = await import('../src/main/voice-main')
+  main.configureVoiceRuntime({ preloadPath: 'preload.js', rendererDir: 'renderer' })
+  main.setVoiceShell(shell)
+})
+afterEach(async () => {
+  for (const tab of tabs.splice(0)) if (!tab.contents.gone) tab.contents.destroy()
+  await main.leaveVoice()
+  rmSync(electron.userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+})
+
+const tabs: Tab[] = []
+class Tab {
+  readonly contents: FakeContents
+  constructor(open?: { path: string } | { session: string }) {
+    this.contents = main.createVoiceView(open).webContents as unknown as FakeContents
+    tabs.push(this)
+  }
+  ask<T>(channel: string, ...args: unknown[]): Promise<T> {
+    const handler = electron.handlers.get(`voice:${channel}`) as Handler
+    return Promise.resolve(handler({ sender: { id: this.contents.id } }, ...args)) as Promise<T>
+  }
+  load<S extends VoiceScreen['screen']>(screen: S): Promise<Extract<VoiceScreen, { screen: S }>> {
+    return this.ask<VoiceScreen>('load').then((shown) => {
+      expect(shown.screen).toBe(screen)
+      return shown as Extract<VoiceScreen, { screen: S }>
+    })
+  }
+  record(): Promise<StartResult> {
+    return this.ask('record', { microphone: null, language: 'ko' })
+  }
+  mayClose(): Promise<boolean> {
+    return main.requestVoiceClose(this.contents as never)
+  }
+  close(): void {
+    this.contents.destroy()
+  }
+}
+
+/** A tab that has been recording for five seconds. */
+async function recording(): Promise<{ tab: Tab; recorder: FakeRecording }> {
+  const tab = new Tab()
+  await tab.load('start')
+  expect(await tab.record()).toEqual({ ok: true, already: false })
+  const recorder = FakeRecording.running!
+  recorder.at(5_000)
+  await tab.load('recording')
+  return { tab, recorder }
+}
+
+const edited = ({ manifest, transcript, notes }: VoiceNote) => ({
+  language: manifest.language,
+  models: manifest.models,
+  transcript,
+  notes,
+})
+const soundOf = (session: string): string =>
+  join(electron.userData, 'voice', 'sessions', session, 'audio', '0001.opus')
+const place = (name: string): string => join(electron.userData, name)
+
+describe('a recording', () => {
+  it('is one for the whole app', async () => {
+    const { recorder } = await recording()
+    const other = new Tab()
+    expect(await other.record()).toEqual({ ok: true, already: true })
+    expect(shell.showRecording).toHaveBeenCalledWith(recorder.session)
+    expect(FakeRecording.running).toBe(recorder)
+    await other.load('start')
+  })
+
+  it('becomes a note in its tab, and the person is asked what becomes of it', async () => {
+    const { tab, recorder } = await recording()
+    const memo = await tab.ask<{ atMs: number }>('add-item', { kind: 'memo', text: 'ask again' })
+    expect(memo).toMatchObject({ atMs: 5_000 })
+    expect(await tab.ask('command', { type: 'finish' })).toBe(true)
+    await until('a reload', () => tab.contents.sent.at(-1)?.[0] === 'voice:reload')
+    const shown = await tab.load('note')
+    expect(shown).toMatchObject({
+      filePath: null,
+      justRecorded: true,
+      unsavedSound: 'recording',
+      hearing: { kind: 'idle' },
+    })
+    expect(shown.title).toMatch(/^녹음 \d{4}-\d\d-\d\d \d\d\.\d\d$/)
+    expect(shown.note.notes.items).toMatchObject([{ text: 'ask again', atMs: 5_000 }])
+    expect(speech.asked).toHaveLength(0)
+
+    electron.places = [null]
+    const request = { mode: 'save', note: edited(shown.note) }
+    expect(await tab.ask<SaveResult>('save', request)).toEqual({ ok: false, why: 'canceled' })
+    expect(existsSync(soundOf(recorder.session))).toBe(true)
+    await tab.ask('keep-for-later')
+    await until('the writing down', () => speech.asked.length === 1)
+    expect(await main.listUnsavedRecordings()).toMatchObject([{ session: recorder.session }])
+    expect((await tab.load('note')).justRecorded).toBe(false)
+  })
+
+  it('in which nothing came in leaves nothing behind', async () => {
+    const { tab, recorder } = await recording()
+    recorder.status = { ...recorder.status, durationMs: 0 }
+    await tab.ask('command', { type: 'finish' })
+    await until('a reload', () => tab.contents.sent.at(-1)?.[0] === 'voice:reload')
+    expect((await tab.load('start')).nothingRecorded).toBe(true)
+    expect(existsSync(join(electron.userData, 'voice', 'sessions', recorder.session))).toBe(false)
+  })
+
+  it('that is discarded after a question loses its late marks too', async () => {
+    const { tab, recorder } = await recording()
+    for (const atMs of [1_000, 4_000]) {
+      await tab.ask('add-item', { kind: 'mark', text: '', atMs })
+    }
+    await tab.ask('command', { type: 'discard-and-finish', confirmFromMs: 2_000 })
+    await until('a reload', () => tab.contents.sent.at(-1)?.[0] === 'voice:reload')
+    const { note } = await tab.load('note')
+    expect(note.manifest.durationMs).toBe(2_000)
+    expect(note.notes.items).toMatchObject([{ atMs: 1_000 }])
+    expect(recorder.left).toBe(false)
+  })
+
+  it('can only be thrown away by its page right after it ended', async () => {
+    const { tab, recorder } = await recording()
+    await tab.ask('command', { type: 'finish' })
+    await until('a reload', () => tab.contents.sent.at(-1)?.[0] === 'voice:reload')
+    await tab.load('note')
+    await tab.ask('keep-for-later')
+    await expect(tab.ask('discard-recording')).rejects.toThrow()
+    expect(existsSync(soundOf(recorder.session))).toBe(true)
+  })
+
+  it('that outlived the app is shown when the app starts again', async () => {
+    const { recorder } = await recording()
+    vi.resetModules()
+    const again = await import('../src/main/voice-main')
+    again.setVoiceShell(shell)
+    shell.showRecording.mockClear()
+    await again.startVoice()
+    expect(shell.showRecording).toHaveBeenCalledWith(recorder.session)
+    expect(again.voiceRecording()).toMatchObject({ session: recorder.session, hasTab: false })
+  })
+
+  it('tells the person what they have to know', async () => {
+    const { recorder } = await recording()
+    recorder.emit('notice', {
+      type: 'ask-after-break',
+      confirmFromMs: 1,
+      reason: 'call',
+      lengthMs: 780_000,
+    })
+    recorder.emit('lost', 'internal')
+    expect(electron.notifications.map(({ title }) => title)).toEqual([
+      '13분 끊겼다가 녹음을 이어 갑니다',
+      '녹음이 멈췄고 다시 시작하지 못했습니다',
+    ])
+    electron.notifications[0]!.click()
+    expect(shell.showRecording).toHaveBeenCalledWith(recorder.session)
+  })
+})
+
+describe('closing the tab of a recording', () => {
+  it('does nothing when the question is closed', async () => {
+    const { tab, recorder } = await recording()
+    electron.answers = ['취소']
+    expect(await tab.mayClose()).toBe(false)
+    expect(FakeRecording.running).toBe(recorder)
+  })
+
+  it('closes only the tab with [Keep recording], and it can be brought back', async () => {
+    const { tab, recorder } = await recording()
+    electron.answers = ['계속 녹음']
+    expect(await tab.mayClose()).toBe(true)
+    tab.close()
+    expect(FakeRecording.running).toBe(recorder)
+    expect(main.voiceRecording()).toEqual({
+      session: recorder.session,
+      paused: false,
+      hasTab: false,
+    })
+    const back = new Tab({ session: recorder.session })
+    expect(await back.load('recording')).toMatchObject({ status: { durationMs: 5_000 } })
+    expect(main.voiceRecording()!.hasTab).toBe(true)
+  })
+
+  it('keeps the sound with [Finish], also when the person backs out of the save dialog', async () => {
+    const { tab, recorder } = await recording()
+    electron.answers = ['녹음 마치고 닫기', '저장', '나중에']
+    electron.places = [null]
+    expect(await tab.mayClose()).toBe(true)
+    tab.close()
+    expect(FakeRecording.running).toBeNull()
+    expect(existsSync(soundOf(recorder.session))).toBe(true)
+    expect(await main.listUnsavedRecordings()).toMatchObject([
+      { session: recorder.session, durationMs: 5_000 },
+    ])
+  })
+
+  it('saves it with [Finish] and [Save]', async () => {
+    const { tab, recorder } = await recording()
+    electron.answers = ['녹음 마치고 닫기', '저장']
+    electron.places = [place('회의')]
+    expect(await tab.mayClose()).toBe(true)
+    tab.close()
+    expect(readFileSync(place('회의.voicenote')).includes(`sound of ${recorder.session}`)).toBe(
+      true,
+    )
+    expect(shell.fileSaved).toHaveBeenCalledWith(expect.anything(), place('회의.voicenote'))
+    expect(await main.listUnsavedRecordings()).toEqual([])
+  })
+
+  it('deletes it only after a second question', async () => {
+    const { tab, recorder } = await recording()
+    electron.answers = ['녹음 마치고 닫기', '버리기', '취소', '나중에']
+    expect(await tab.mayClose()).toBe(true)
+    expect(existsSync(soundOf(recorder.session))).toBe(true)
+
+    const second = await recordingAgain(tab)
+    electron.answers = ['녹음 마치고 닫기', '버리기', '버리기']
+    expect(await second.tab.mayClose()).toBe(true)
+    expect(existsSync(soundOf(second.recorder.session))).toBe(false)
+    expect(await main.listUnsavedRecordings()).toHaveLength(1)
+  })
+  const recordingAgain = async (before: Tab) => {
+    before.close()
+    return recording()
+  }
+})
+
+describe('closing the window or ending the app', () => {
+  const window = { isDestroyed: () => false } as never
+
+  it('asks nothing without a recording', async () => {
+    expect(await main.requestVoiceWindowClose(window)).toBe('close')
+    expect(electron.questions).toEqual([])
+  })
+
+  it('hides the window, stays, or finishes first', async () => {
+    const { tab, recorder } = await recording()
+    electron.answers = ['계속 녹음']
+    expect(await main.requestVoiceWindowClose(window)).toBe('hide')
+    electron.answers = ['취소']
+    expect(await main.requestVoiceWindowClose(window)).toBe('stay')
+    expect(FakeRecording.running).toBe(recorder)
+    expect(main.recordingTrayEntry()).toMatchObject({ tooltip: '녹음 중' })
+
+    // Also when its tab was closed before.
+    electron.answers = ['계속 녹음']
+    await tab.mayClose()
+    tab.close()
+    electron.answers = ['녹음 마치고 닫기', '나중에']
+    expect(await main.requestVoiceWindowClose(window)).toBe('close')
+    expect(FakeRecording.running).toBeNull()
+    expect(main.recordingTrayEntry()).toBeNull()
+    expect(await main.listUnsavedRecordings()).toHaveLength(1)
+  })
+
+  it('on purpose tells the recorder not to start the app again', async () => {
+    const { recorder } = await recording()
+    await main.leaveVoice()
+    expect(recorder.left).toBe(true)
+  })
+})
+
+describe('an update', () => {
+  it('waits for the end of the recording', async () => {
+    expect(await main.holdUpdateForRecording(undefined)).toBe(false)
+    const { tab } = await recording()
+    expect(main.voiceIsBusy()).toBe(true)
+    expect(recordingSaid).toBe(true)
+    expect(await main.holdUpdateForRecording(undefined)).toBe(true)
+    expect(electron.questions).toEqual(['녹음을 마치면 업데이트를 설치합니다.'])
+    const changed = vi.fn()
+    main.onVoiceRecordingChanged(changed)
+    await tab.ask('command', { type: 'pause' })
+    expect(main.voiceIsBusy()).toBe(true)
+    await tab.ask('command', { type: 'finish' })
+    expect(changed).toHaveBeenCalled()
+    expect(main.voiceIsBusy()).toBe(false)
+    expect(recordingSaid).toBe(false)
+    expect(await main.holdUpdateForRecording(undefined)).toBe(false)
+  })
+})
+
+describe('a note in a tab', () => {
+  async function savedNote(): Promise<{ tab: Tab; shown: NoteScreen }> {
+    const { tab } = await recording()
+    await tab.ask('command', { type: 'finish' })
+    await until('a reload', () => tab.contents.sent.at(-1)?.[0] === 'voice:reload')
+    const { note } = await tab.load('note')
+    electron.places = [place('회의.voicenote')]
+    expect(await tab.ask('save', { mode: 'save', note: edited(note) })).toMatchObject({ ok: true })
+    return { tab, shown: await tab.load('note') }
+  }
+  const renamed = (note: VoiceNote) => ({ ...edited(note), language: 'en' })
+  const languageIn = async (): Promise<string> =>
+    (await new Tab({ path: place('회의.voicenote') }).load('note')).note.manifest.language
+
+  it.each([
+    ['저장 안 함', 'ko'],
+    ['저장', 'en'],
+  ])('asks about changes when it is closed: %s', async (answer, language) => {
+    const { tab, shown } = await savedNote()
+    expect(shown).toMatchObject({ filePath: place('회의.voicenote'), justRecorded: false })
+    expect(await tab.mayClose()).toBe(true)
+    await tab.ask('draft', renamed(shown.note))
+    expect(main.voiceIsDirty(tab.contents.id)).toBe(true)
+    electron.answers = ['취소']
+    expect(await tab.mayClose()).toBe(false)
+
+    electron.answers = [answer]
+    const closes = tab.mayClose()
+    if (answer === '저장') {
+      await until('the request', () => tab.contents.sent.some(([c]) => c === 'voice:save-request'))
+      await tab.ask('save', { mode: 'save', note: renamed(shown.note) })
+      await tab.ask('save-request-ack', true)
+    }
+    expect(await closes).toBe(true)
+    tab.close()
+    expect(await languageIn()).toBe(language)
+  })
+
+  it('brings changes back after a crash when the person wants them', async () => {
+    const { tab, shown } = await savedNote()
+    await tab.ask('draft', renamed(shown.note))
+    // The page is gone without any question: a crash, or the end of the session.
+    tab.close()
+    electron.answers = ['되살리기']
+    const again = await new Tab({ path: place('회의.voicenote') }).load('note')
+    expect(again.restored).toBe(true)
+    expect(again.note.manifest.language).toBe('en')
+  })
+
+  it('is open in one tab only', async () => {
+    const { tab } = await savedNote()
+    const other = new Tab({ path: place('회의.voicenote') })
+    await other.load('open-elsewhere')
+    await other.ask('go-to-open-tab')
+    expect(shell.showTab).toHaveBeenCalledWith(tab.contents)
+  })
+
+  it('cannot be deleted from the list of unsaved recordings while it is open', async () => {
+    const { tab, recorder } = await recording()
+    expect(await main.deleteUnsavedRecording(recorder.session)).toBe(false)
+    await tab.ask('command', { type: 'finish' })
+    await until('a reload', () => tab.contents.sent.at(-1)?.[0] === 'voice:reload')
+    expect(await main.deleteUnsavedRecording(recorder.session)).toBe(false)
+    tab.close()
+    expect(await main.deleteUnsavedRecording(recorder.session)).toBe(true)
+    expect(await main.listUnsavedRecordings()).toEqual([])
+  })
+
+  it('is gone on with at its end, and goes back to what it was when that is discarded', async () => {
+    const { tab, shown } = await savedNote()
+    const more = { microphone: null, unsaved: null }
+    expect(await tab.ask('record-more', more)).toEqual({ ok: true, already: false })
+    FakeRecording.running!.at(3_000)
+    expect(await tab.load('recording')).toMatchObject({ appendFromMs: 5_000 })
+    await tab.ask('command', { type: 'finish' })
+    await until('a reload', () => tab.contents.sent.at(-1)?.[0] === 'voice:reload')
+    expect(await tab.load('note')).toMatchObject({
+      justRecorded: true,
+      unsavedSound: 'append',
+      note: { manifest: { durationMs: 8_000 } },
+    })
+    await tab.ask('discard-recording')
+    const after = await tab.load('note')
+    expect(after).toMatchObject({ justRecorded: false, unsavedSound: null })
+    expect(after.note.manifest.audio).toEqual(shown.note.manifest.audio)
+    expect(after.note.manifest.durationMs).toBe(5_000)
+  })
+
+  it('says why a file cannot be opened', async () => {
+    expect((await new Tab({ path: place('없음.voicenote') }).load('failed')).error).toBe(
+      '파일을 읽을 수 없습니다.',
+    )
+  })
+})
+
+describe('the page', () => {
+  it('gets neither microphone nor camera, and nothing from outside', async () => {
+    new Tab()
+    for (const permission of ['media', 'display-capture', 'geolocation', 'notifications']) {
+      expect(electron.permission!(permission), permission).toBe(false)
+    }
+    expect(electron.request!('genoffice-app://voice/index.html')).toBe(true)
+    for (const url of [
+      'https://example.com/x',
+      'http://127.0.0.1:80/',
+      'file:///C:/x',
+      'ws://a/',
+    ]) {
+      expect(electron.request!(url), url).toBe(false)
+    }
+  })
+})

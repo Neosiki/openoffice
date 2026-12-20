@@ -74,7 +74,8 @@ export type HeardFile = 'heard.json' | 'redo.json'
 
 const NAME = /^[A-Za-z0-9-]{1,64}$/
 const REMOVE = { force: true, recursive: true, maxRetries: 10, retryDelay: 100 }
-const SOUND_FOR_ENGINE = 'sound16k.tmp'
+/** An opened sound file, decoded for the engine. */
+export const SOUND_FOR_ENGINE = 'sound16k.tmp'
 const KINDS = ['recording', 'import', 'append', 'transcribe']
 
 const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === 'ENOENT'
@@ -117,8 +118,7 @@ export class WorkFolders {
     return join(this.dir(name), ...inside)
   }
 
-  async create(note: FolderNote): Promise<string> {
-    const name = randomUUID()
+  async create(note: FolderNote, name: string = randomUUID()): Promise<string> {
     await mkdir(this.dir(name), { recursive: true })
     this.writeNote(name, note)
     return name

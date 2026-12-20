@@ -43,10 +43,10 @@ export class FileBytes implements ByteSource {
     return new FileBytes(path, (await stat(path)).size)
   }
 
-  /** Keeps it open for as long as `work` takes. */
-  async during<T>(work: () => Promise<T>): Promise<T> {
+  /** Keeps it open for as long as `work` takes. `already`: it was opened to look at its size. */
+  async during<T>(work: () => Promise<T>, already?: FileHandle): Promise<T> {
     if (this.held) return work()
-    const held = await open(this.path, 'r')
+    const held = already ?? (await open(this.path, 'r'))
     this.held = held
     try {
       return await work()
@@ -79,10 +79,32 @@ export interface NoteOnDisk {
 }
 
 export async function readNoteFile(path: string): Promise<NoteOnDisk> {
-  const { size, mtimeMs } = await stat(path)
+  // Its size and its bytes come from one file, also when it is replaced right now.
+  const file = await open(path, 'r')
+  const { size, mtimeMs } = await file.stat().catch(async (error) => {
+    await file.close()
+    throw error
+  })
   const source = new FileBytes(path, size)
-  const opened = await source.during(() => openNote(source))
+  const opened = await source.during(() => openNote(source), file)
   return { opened, stamp: { size, mtimeMs } }
+}
+
+/** Whether two states of a note file have the same things at the same places. */
+export function sameParts(a: OpenedNote, b: OpenedNote): boolean {
+  const [x, y] = [a.archive.entries, b.archive.entries]
+  return (
+    x.length === y.length &&
+    x.every(({ name, header, dataStart }, i) => {
+      const other = y[i]!
+      return (
+        name === other.name &&
+        dataStart === other.dataStart &&
+        header.size === other.header.size &&
+        header.crc === other.header.crc
+      )
+    })
+  )
 }
 
 export interface WriteOrder {

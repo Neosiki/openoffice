@@ -12,9 +12,10 @@
 import { EventEmitter } from 'node:events'
 import { existsSync } from 'node:fs'
 import { extname, resolve } from 'node:path'
-import type { NoteToHear } from '@genoffice/speech'
+import type { NoteToHear, Sound } from '@genoffice/speech'
 import {
   addRecord,
+  bytesSource,
   createNote,
   nextSoundFile,
   removeSound,
@@ -36,12 +37,21 @@ import {
   findSounds,
   holdsSound,
   readNoteFile,
+  sameParts,
   sameStamp,
   stampOf,
   writeNoteFile,
 } from './note-file'
 import type { SoundPlace, VoiceTool } from './voice-tool'
-import type { Base, Draft, FileStamp, FolderNote, HeardFile, WorkFolders } from './work-folders'
+import {
+  SOUND_FOR_ENGINE,
+  type Base,
+  type Draft,
+  type FileStamp,
+  type FolderNote,
+  type HeardFile,
+  type WorkFolders,
+} from './work-folders'
 
 export type NoteKey = { path: string } | { session: string }
 
@@ -51,6 +61,14 @@ export interface DocHost {
   speech: SpeechForNotes
   /** A recording is being written there; the folder is not ours to read yet. */
   isLive(session: string): boolean
+  /**
+   * An opened sound file as the engine can read it. What was recorded needs no
+   * such step. `scratch` is where a decoded copy may lie; it goes with the folder.
+   */
+  soundForEngine(
+    sound: { segment: AudioSegment; place: Required<SoundPlace> },
+    scratch: string,
+  ): Promise<SoundPlace & Pick<Sound, 'raw'>>
 }
 
 export type DocErrorCode =
@@ -325,15 +343,23 @@ export class NoteDoc extends EventEmitter<DocEvents> {
     })
   }
 
-  /** What [Continue recording] adds to. Throws for a note that cannot be gone on with. */
-  baseForMore(): Pick<FolderNote, 'id' | 'language'> & { base: Base } {
-    const { id, language, soundRemoved, audio, durationMs } = this.saved.manifest
-    if (this.readOnly || soundRemoved || audio.length === 0) throw new DocError('not-possible')
-    const base: Base =
-      this.path && this.stamp
-        ? { path: this.path, fileStamp: this.stamp, appendFromMs: durationMs }
-        : { sessionId: this.root!.name, appendFromMs: durationMs }
-    return { id, language, base }
+  /**
+   * [Continue recording]: `begin` gets what the recording is added to. Rejects for
+   * a note that cannot be gone on with. The file is not written meanwhile: the
+   * recording knows it by its time, and has to have its folder before that changes.
+   */
+  recordMore<T>(
+    begin: (onto: Pick<FolderNote, 'id' | 'language'> & { base: Base }) => Promise<T>,
+  ): Promise<T> {
+    return this.turn(() => {
+      const { id, language, soundRemoved, audio, durationMs } = this.saved.manifest
+      if (this.readOnly || soundRemoved || audio.length === 0) throw new DocError('not-possible')
+      const base: Base =
+        this.path && this.stamp
+          ? { path: this.path, fileStamp: this.stamp, appendFromMs: durationMs }
+          : { sessionId: this.root!.name, appendFromMs: durationMs }
+      return begin({ id, language, base })
+    })
   }
 
   // ---- hearing ---------------------------------------------------------------
@@ -374,11 +400,19 @@ export class NoteDoc extends EventEmitter<DocEvents> {
     const work = await this.workFolder()
     // What lies there belongs to an older state of the note, or was torn at its first line.
     if (heard === null) await folders.removeHeard(work.name, file)
-    const sounds = this.sounds().map(({ segment, place }) => {
+    const sounds: Sound[] = []
+    for (const { segment, place } of this.sounds()) {
       if (!place) throw new DocError('not-possible')
-      const { startMs, durationMs } = segment
-      return { ...place, startMs, durationMs }
-    })
+      const { startMs, durationMs, source } = segment
+      const readable =
+        source === 'recorded'
+          ? place
+          : await this.host.soundForEngine(
+              { segment, place },
+              folders.file(work.name, SOUND_FOR_ENGINE),
+            )
+      sounds.push({ ...readable, startMs, durationMs })
+    }
     const { manifest, transcript, notes } = this.saved
     return {
       file,
@@ -498,8 +532,24 @@ export class NoteDoc extends EventEmitter<DocEvents> {
     if (!this.path) return null
     const now = await stampOf(this.path)
     if (now === null) return 'file-gone'
+    if (!sameStamp(this.stamp, now) && !(await this.isOnlyTouched(now))) return 'changed-elsewhere'
     const known = [this.stamp, ...this.added.map(({ note }) => stampIn(note.base))]
     return known.every((stamp) => sameStamp(stamp, now)) ? null : 'changed-elsewhere'
+  }
+
+  /** Network drives and sync programs may give a file another time without changing it. */
+  private async isOnlyTouched(now: FileStamp): Promise<boolean> {
+    const before = this.stamp
+    const there = await readNoteFile(this.path!).catch(() => null)
+    if (!there || !this.opened || !sameParts(there.opened, this.opened)) return false
+    for (const { name, note } of this.added) {
+      if (note.base && 'path' in note.base && sameStamp(note.base.fileStamp, before)) {
+        note.base.fileStamp = now
+        this.host.folders.writeNote(name, note)
+      }
+    }
+    this.stamp = now
+    return true
   }
 
   /**
@@ -510,9 +560,9 @@ export class NoteDoc extends EventEmitter<DocEvents> {
   save(draft: Draft, path: string, tookRedo = false): Promise<{ soundMissing: boolean }> {
     return this.turn(async () => {
       if (this.readOnly) throw new DocError('not-possible')
-      if (this.path && samePath(path, this.path)) {
-        const conflict = await this.conflict()
-        if (conflict) throw new DocError(conflict)
+      const own = this.path !== null && samePath(path, this.path)
+      if (own && (await this.conflict()) === 'changed-elsewhere') {
+        throw new DocError('changed-elsewhere')
       }
       const goOn = await this.hearing.pause()
       try {
@@ -673,14 +723,15 @@ export class NoteDoc extends EventEmitter<DocEvents> {
     const { opened, path } = this
     if (!opened || !path || sameStamp(await stampOf(path), this.stamp)) return opened
     const now = (await readNoteFile(path).catch(() => null))?.opened
+    if (!now) return { ...opened, archive: { source: bytesSource(new Uint8Array(0)), entries: [] } }
     const before = opened.archive.entries
-    const entries = (now?.archive.entries ?? []).filter(({ name, header }) =>
+    const entries = now.archive.entries.filter(({ name, header }) =>
       before.some(
         (old) =>
           old.name === name && old.header.crc === header.crc && old.header.size === header.size,
       ),
     )
-    return { ...opened, archive: { source: (now ?? opened).archive.source, entries } }
+    return { ...opened, archive: { source: now.archive.source, entries } }
   }
 
   /** Recordings that are being added to this note follow it to its new place. */

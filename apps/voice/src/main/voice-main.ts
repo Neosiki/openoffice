@@ -162,6 +162,9 @@ function voice(): Parts {
     speech,
     desk,
     isLive,
+    // The sound tool reads what it can by itself. AAC has to be decoded by
+    // Chromium first, into `scratch` (opening sound files).
+    soundForEngine: ({ place }) => Promise.resolve(place),
     recorder,
     sound: new SoundServer(tool, app.getPath('temp')),
     unsaved: new UnsavedRecordings(folders, tool, isLive),
@@ -263,6 +266,7 @@ function whyNotOpen(error: unknown): string {
 }
 
 async function load(view: View): Promise<VoiceScreen> {
+  await started
   const { desk, sound } = voice()
   const { wanted } = view
   if (wanted && 'session' in wanted && desk.isLive(wanted.session)) {
@@ -523,15 +527,15 @@ async function recordMore(
   const { doc } = view
   if (!doc) return { ok: false, why: 'not-possible' }
   if (order.unsaved) await keepDraft(doc, order.unsaved)
-  let more: ReturnType<NoteDoc['baseForMore']>
   try {
-    more = doc.baseForMore()
+    return await doc.recordMore((onto) => {
+      const { createdAt } = newFolder()
+      const note: FolderNote = { ...onto, kind: 'append', createdAt, savedPath: null }
+      return start(view, { microphone: order.microphone, note })
+    })
   } catch {
     return { ok: false, why: 'not-possible' }
   }
-  const { createdAt } = newFolder()
-  const note: FolderNote = { ...more, kind: 'append', createdAt, savedPath: null }
-  return start(view, { microphone: order.microphone, note })
 }
 
 async function command(order: RecordingCommand): Promise<boolean> {
@@ -603,7 +607,10 @@ function openMicrophoneSettings(): void {
 const keepDraft = (doc: NoteDoc, { tookRedo = false, ...draft }: EditedNote): Promise<void> =>
   doc.keepDraft(draft, tookRedo)
 
-/** Null: the person backed out. Never the file of a note in another tab. */
+/**
+ * Null: the person backed out. Never the file of a note in another tab, and with
+ * `other` not the note's own.
+ */
 async function pickPlace(
   window: BrowserWindow | undefined,
   doc: NoteDoc,
@@ -622,8 +629,9 @@ async function pickPlace(
       ? picked.filePath
       : `${picked.filePath}${VOICE_NOTE_EXT}`
     const open = viewOfFile(path)
-    if (!open || open.doc === doc) return path
-    await tell(window, tm('openElsewhere'))
+    if (open && open.doc !== doc) await tell(window, tm('openElsewhere'))
+    else if (other && doc.path && sameFile(path, doc.path)) await tell(window, tm('changedMsg'))
+    else return path
   }
 }
 
@@ -845,14 +853,20 @@ export function voiceIsDirty(webContentsId: number): boolean {
  * Call once the app is ready: finds a recording that outlived the last app, and
  * has its tab opened. Also tidies what the last run left half deleted.
  */
-export async function startVoice(): Promise<void> {
+export function startVoice(): Promise<void> {
   registerVoiceIpc()
-  const { desk, folders } = voice()
+  const { desk, folders, tool } = voice()
   // Without the recorder there can be no recording to find.
-  if (voice().tool.program === '') return
-  await folders.finishDeletions().catch(() => {})
-  await desk.find()
+  if (tool.program === '') return started
+  started = folders
+    .finishDeletions()
+    .catch(() => {})
+    .then(() => desk.find())
+  return started
 }
+
+/** Until then a folder may belong to a recorder nobody knows of yet. */
+let started: Promise<void> = Promise.resolve()
 
 /** The recording that runs, for the red button in the tab strip. */
 export function voiceRecording(): { session: string; paused: boolean; hasTab: boolean } | null {
@@ -922,7 +936,8 @@ export async function voiceWriteDraftsNow(withinMs = 5_000): Promise<void> {
 }
 
 /** Recordings that are in no file. They are listed until a person saves or deletes them. */
-export const listUnsavedRecordings = (): Promise<UnsavedRecording[]> => voice().unsaved.list()
+export const listUnsavedRecordings = (): Promise<UnsavedRecording[]> =>
+  started.then(() => voice().unsaved.list())
 
 /** After the person was asked. False: it is open in a tab, or being recorded onto. */
 export async function deleteUnsavedRecording(session: string): Promise<boolean> {
