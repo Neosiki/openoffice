@@ -33,7 +33,10 @@ const TurnRow = memo(function TurnRow({
         <span className="vn-time">{formatNoteTime(turn.startMs)}</span>
       </div>
       {coming ? (
-        <span className="vn-bone" style={{ width: `${BONES[turn.startMs % BONES.length]}%` }} />
+        <span
+          className="vn-bone"
+          style={{ width: `${BONES[Math.round(turn.startMs / 1_000) % BONES.length]}%` }}
+        />
       ) : (
         <p dir="auto">{turn.text}</p>
       )}

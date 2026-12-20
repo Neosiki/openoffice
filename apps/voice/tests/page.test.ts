@@ -241,7 +241,7 @@ describe('a recording that just ended', () => {
     expect(page.api.discardRecording).not.toHaveBeenCalled()
     expect(dialog()).toBeNull()
     await say(() => page.hearing({ kind: 'no-models' }))
-    expect(dialog()!.textContent).toContain('494MB')
+    expect(dialog()!.textContent).toContain('495MB')
     let arrived: (result: { ok: true }) => void = () => {}
     page.api.getModels.mockReturnValue(new Promise((done) => (arrived = done)))
     await click('받기')

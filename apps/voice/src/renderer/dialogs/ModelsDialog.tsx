@@ -1,7 +1,7 @@
 import { type ReactElement } from 'react'
 import type { SpeechErrorCode } from '@genoffice/speech'
 import { Button, Dialog } from '../components/controls'
-import { sizeText } from '../format'
+import { sizeOfAll, sizeText } from '../format'
 import { useI18n, type StringKey } from '../i18n/locale'
 import type { Models } from '../progress/use-models'
 
@@ -21,7 +21,6 @@ export function ModelsDialog({
 }): ReactElement {
   const { lang, t } = useI18n()
   const { missing, failure } = models
-  const bytes = missing.reduce((sum, model) => sum + model.bytes, 0)
   return (
     <Dialog
       title={t('modelsTitle')}
@@ -46,7 +45,7 @@ export function ModelsDialog({
         </>
       }
     >
-      <p>{t('modelsText', { size: sizeText(bytes, lang) })}</p>
+      <p>{t('modelsText', { size: sizeOfAll(missing, lang) })}</p>
       <ul className="vn-box">
         {missing.map((model) => (
           <li key={model.file}>

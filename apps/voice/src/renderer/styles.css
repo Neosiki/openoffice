@@ -388,6 +388,10 @@ h2 {
   gap: 12px;
 }
 
+.vn-actions {
+  margin-inline-start: auto;
+}
+
 .vn-dot {
   flex: none;
   width: 12px;
