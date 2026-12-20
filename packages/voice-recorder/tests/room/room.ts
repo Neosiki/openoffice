@@ -70,7 +70,7 @@ export class Room {
   readonly host: RecorderHost
 
   /** `relaunch`: how the recorder brings the app back; by default it can. */
-  constructor(options: { speed?: number; relaunch?: string[] } = {}) {
+  constructor(options: { speed?: number; relaunch?: string[]; slowStartMs?: number } = {}) {
     const sound = join(this.home, 'sound.raw')
     writeFileSync(sound, Buffer.from(playedSound(48_000).buffer))
     buildSync({
@@ -80,7 +80,12 @@ export class Room {
       format: 'esm',
       outfile: this.bundle,
     })
-    const input = { sound, origin: this.origin, speed: options.speed ?? 1 }
+    const input = {
+      sound,
+      origin: this.origin,
+      speed: options.speed ?? 1,
+      slowStartMs: options.slowStartMs ?? 0,
+    }
     this.host = {
       home: this.home,
       program: RECORDER,
@@ -94,10 +99,14 @@ export class Room {
     }
   }
 
-  /** The app as a program of its own. Every one writes what it sees into `news`. */
-  startApp(): ChildProcess {
+  /**
+   * The app as a program of its own. Every one writes what it sees into `news`.
+   * `leaves`: so long after the recorder died it ends itself, on purpose.
+   */
+  startApp(leaves?: number): ChildProcess {
+    const given = { ...this.host, session: this.session, log: this.log, leaves }
     return spawn(process.execPath, [this.bundle], {
-      env: this.env,
+      env: { ...this.env, ROOM: JSON.stringify(given) },
       stdio: ['ignore', 'inherit', 'inherit'],
       windowsHide: true,
       detached: process.platform !== 'win32',
@@ -112,8 +121,9 @@ export class Room {
       .map((line) => JSON.parse(line) as AppNews)
   }
 
-  heard(what: string, after = 0): Promise<AppNews> {
-    return until(what, () => this.news().find((n) => n.what === what && n.at > after))
+  /** The first time an app said this, or a later one. Clocks can jump, counts cannot. */
+  heard(what: string, time = 1): Promise<AppNews> {
+    return until(what, () => this.news().filter((n) => n.what === what)[time - 1])
   }
 
   async recorderPid(): Promise<number> {
@@ -176,7 +186,9 @@ export class RawLine {
   private constructor(private readonly socket: Socket) {
     socket.on('error', () => {})
     socket.on('close', () => (this.closed = true))
-    createInterface({ input: socket }).on('line', (line) => this.heard.push(JSON.parse(line)))
+    createInterface({ input: socket })
+      .on('error', () => {})
+      .on('line', (line) => this.heard.push(JSON.parse(line)))
   }
 
   static async to(home: string): Promise<RawLine> {

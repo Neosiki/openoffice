@@ -2,6 +2,7 @@ use std::io;
 use std::os::fd::RawFd;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
 use super::PowerStatus;
 
@@ -53,25 +54,40 @@ pub fn peer(fd: RawFd) -> (Option<libc::uid_t>, Option<u32>) {
 /// Keeps the computer awake through the login service, which every desktop asks
 /// before it sends the computer to sleep.
 pub struct Power {
+    program: &'static str,
     holder: Option<Child>,
-    tried: bool,
+    /// When to ask again after a refusal.
+    again: Option<Instant>,
 }
+
+const AGAIN: Duration = Duration::from_secs(60);
 
 impl Power {
     pub fn new() -> Self {
+        Self::through("systemd-inhibit")
+    }
+
+    fn through(program: &'static str) -> Self {
         Power {
+            program,
             holder: None,
-            tried: false,
+            again: None,
         }
     }
 
     pub fn keep(&mut self, awake: bool) -> PowerStatus {
+        // It ends at once where there is no such service, or where that says no.
+        if let Some(holder) = &mut self.holder
+            && !matches!(holder.try_wait(), Ok(None))
+        {
+            self.holder = None;
+        }
         if !awake {
             self.let_go();
-        } else if !self.tried {
-            self.tried = true;
+        } else if self.holder.is_none() && self.again.is_none_or(|t| Instant::now() >= t) {
+            self.again = Some(Instant::now() + AGAIN);
             // `cat` ends when its input does: with this process, however it ends.
-            self.holder = Command::new("systemd-inhibit")
+            self.holder = Command::new(self.program)
                 .args(["--what=sleep:idle", "--mode=block", "--who=IeumOffice"])
                 .args(["--why=Recording sound", "cat"])
                 .stdin(Stdio::piped())
@@ -81,13 +97,14 @@ impl Power {
                 .ok();
         }
         PowerStatus {
+            awake: self.holder.is_some(),
             battery: on_battery(Path::new("/sys/class/power_supply")).unwrap_or(false),
             screen_kept_on: false,
         }
     }
 
     fn let_go(&mut self) {
-        self.tried = false;
+        self.again = None;
         if let Some(mut holder) = self.holder.take() {
             drop(holder.stdin.take());
             std::thread::spawn(move || holder.wait());
@@ -120,6 +137,20 @@ fn on_battery(supplies: &Path) -> io::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn says_when_the_system_does_not_stay_awake() {
+        for program in ["false", "/no/such/program"] {
+            let mut power = Power::through(program);
+            power.keep(true);
+            std::thread::sleep(Duration::from_millis(300));
+            assert!(!power.keep(true).awake, "{program}");
+        }
+        // `yes` goes on, as the real one does.
+        let mut power = Power::through("yes");
+        assert!(power.keep(true).awake && power.keep(true).awake);
+        assert!(!power.keep(false).awake);
+    }
 
     #[test]
     fn knows_when_nothing_is_plugged_in() {

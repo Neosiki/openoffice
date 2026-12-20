@@ -18,7 +18,8 @@
 //! ```
 //!
 //! Another recording than the one this recorder writes, or a path in the place
-//! of a name, is refused and the line is closed. After that, in any order:
+//! of a name, is refused and the line is closed; so is one on which nobody has
+//! attached within five seconds. After that, in any order:
 //!
 //! | `type` | |
 //! |---|---|
@@ -45,13 +46,16 @@
 //!
 //! `status` comes ten times a second. It is the core's
 //! [`Status`](ieum_voice_core::recorder::Status) with
-//! `"power":{"battery":…,"screenKeptOn":…}` added. Its `notices` hold everything
+//! `"power":{"awake":…,"battery":…,"screenKeptOn":…}` added. Its `notices` hold everything
 //! the person was told that is still true, so an app that comes later knows as
 //! much as one that was there. A `notice` comes once, when it becomes true.
 //!
 //! `done` means that the command was taken; what came of it is in the next
 //! `status`. `why` is `wrong-session`, `unknown`, `finished` (the recording has
 //! ended) or `out-of-date` (the question was answered or is another one by now).
+//!
+//! A new recording begins when the first app attaches, and not at all when none
+//! does: see [`crate::record`].
 //!
 //! After `finished` the line is closed and the program ends. A line that closes
 //! without it means that the recorder died.
@@ -74,6 +78,8 @@ const LONGEST: u64 = 1 << 14;
 /// An app that has not read this many lines reads no more.
 const MOST_WAITING: usize = 512;
 const MOST_APPS: usize = 32;
+/// How long a line may be open without anybody attaching on it.
+const ATTACH_WITHIN: Duration = Duration::from_secs(5);
 /// How long the end waits for the apps to read the last words.
 const LAST_WORDS: Duration = Duration::from_secs(2);
 
@@ -136,6 +142,8 @@ struct Waiting {
     /// Only the newest one is worth sending.
     status: Option<Arc<str>>,
     attached: bool,
+    /// It said which recording it means.
+    known: bool,
     /// Nothing comes after what is there.
     closing: bool,
 }
@@ -327,6 +335,15 @@ impl Door {
             }
             all.insert(client, Arc::clone(&outbox));
         }
+        let (late, stranger) = (Arc::clone(&outbox), Arc::clone(&hang_up));
+        let patience = move || {
+            std::thread::sleep(ATTACH_WITHIN);
+            if !lock(&late.waiting).known {
+                late.close();
+                stranger();
+            }
+        };
+        let _ = std::thread::Builder::new().spawn(patience);
         let (out, written) = (Arc::clone(&outbox), self.writing.clone());
         let write = move || {
             let sent = std::iter::from_fn(|| out.next())
@@ -398,6 +415,7 @@ fn converse(
                 return false;
             }
             attached = true;
+            lock(&outbox.waiting).known = true;
             tell(News::Came { client, pid });
         } else if named.is_some_and(|s| s != session) {
             refuse(id, Why::WrongSession);

@@ -55,8 +55,7 @@ describe('a recording', () => {
     const pid = await place.recorderPid()
     await wait(2_500)
     killTree(app.pid!)
-    const killed = Date.now()
-    const back = await place.heard('attached-again', killed)
+    const back = await place.heard('attached-again')
     expect(back.pid).not.toBe(started.pid)
     // the same recorder, which has gone on meanwhile
     expect(await place.recorderPid()).toBe(pid)
@@ -64,7 +63,7 @@ describe('a recording', () => {
     // Again, and this time nobody but the recorder knows that app.
     await wait(1_500)
     process.kill(back.pid, 'SIGKILL')
-    const third = await place.heard('attached-again', Date.now())
+    const third = await place.heard('attached-again', 2)
     await wait(1_000)
     await finish(place, pid)
     const found = place.stretches()
@@ -85,7 +84,7 @@ describe('a recording', () => {
       const pid = await place.recorderPid()
       process.kill(pid, 'SIGKILL')
       killed.push(Date.now() - place.origin)
-      const back: AppNews = await place.heard('resumed', Date.now())
+      const back: AppNews = await place.heard('resumed', killed.length)
       expect(back.data.state).toBe('recording')
     }
     await wait(2_000)

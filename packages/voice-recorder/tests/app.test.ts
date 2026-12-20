@@ -133,8 +133,15 @@ describe('an app', () => {
     rig.change('disk-free', { bytes: 100 << 20 })
     expect(await finished).toEqual({ reason: 'disk', complete: true })
     await until('the end of the recorder', () => !isRunning(pid))
-    const reasons = place.sessionJson().gaps.map((g: { reason: string }) => g.reason)
-    expect(reasons).toEqual(['microphone', 'pause', 'sleep', 'sleep', 'microphone'])
+    const { gaps } = place.sessionJson()
+    const reasons = gaps.map((g: { reason: string }) => g.reason)
+    expect(reasons, JSON.stringify(gaps)).toEqual([
+      'microphone',
+      'pause',
+      'sleep',
+      'sleep',
+      'microphone',
+    ])
   }, 60_000)
 
   it('sees the microphones and how loud they are before it records', async () => {

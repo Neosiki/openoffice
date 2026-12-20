@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { createConnection, type Socket } from 'node:net'
 import { join } from 'node:path'
-import { createInterface } from 'node:readline'
 import { RecorderError } from './errors'
+import { readLines } from './lines'
 import type { Command, RecorderMessage, RefusedWhy } from './protocol'
 
 /** How to reach the recorder that is running: see `native/recorder/src/home.rs`. */
@@ -70,12 +70,11 @@ export class Line {
         reject(new RecorderError('unreachable', nobody))
         line.end()
       })
-      createInterface({ input: socket }).on('line', (text) => {
-        const message = parse(text)
-        if (message?.type === 'attached') {
+      readLines<RecorderMessage>(socket, (message) => {
+        if (message.type === 'attached') {
           clearTimeout(timer)
           resolve({ line, attached: message })
-        } else if (message) {
+        } else {
           line.take(message)
         }
       })
@@ -131,13 +130,5 @@ export class Line {
     for (const answer of this.answers.values()) answer('gone')
     this.answers.clear()
     this.listener?.closed()
-  }
-}
-
-function parse(text: string): RecorderMessage | null {
-  try {
-    return JSON.parse(text) as RecorderMessage
-  } catch {
-    return null
   }
 }

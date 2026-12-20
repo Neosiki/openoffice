@@ -30,10 +30,13 @@ pub struct Connection {
     pub pid: Option<u32>,
 }
 
-/// What the app may have to say about the power supply.
+/// What the app may have to say about the computer's sleep.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PowerStatus {
+    /// The system has agreed not to go to sleep by itself. `false` while nothing
+    /// is recorded, and where it does not let itself be asked.
+    pub awake: bool,
     /// Runs on the battery now.
     pub battery: bool,
     /// The screen is kept on, because this computer would sleep without it.

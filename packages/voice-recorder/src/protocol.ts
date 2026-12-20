@@ -52,6 +52,12 @@ export type Notice =
   | { type: 'cannot-write' }
 
 export interface PowerStatus {
+  /**
+   * The system has agreed not to go to sleep by itself. While sound is recorded,
+   * `false` is worth telling the person: the recording may stop. It is also
+   * `false` while nothing is recorded, as in a pause.
+   */
+  awake: boolean
   battery: boolean
   /** this computer would sleep on battery without its screen */
   screenKeptOn: boolean

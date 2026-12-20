@@ -132,6 +132,7 @@ impl Power {
             }
         }
         PowerStatus {
+            awake: self.held.is_some(),
             battery: on_battery(),
             screen_kept_on: false,
         }
