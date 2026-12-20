@@ -1,5 +1,4 @@
-import type { en } from './en'
-import { notices } from '../../shared/i18n/notices-ko'
+import type { zh } from './zh'
 
 export const ko = {
   recordingName: '녹음 {when}',
@@ -84,6 +83,4 @@ export const ko = {
   trayRecording: '녹음 중',
   trayPaused: '녹음 잠시 멈춤',
   trayOpen: '녹음 화면 열기',
-
-  ...notices,
-} satisfies Record<keyof typeof en, string>
+} satisfies Record<keyof typeof zh, string>

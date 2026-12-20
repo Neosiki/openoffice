@@ -1,6 +1,6 @@
-import type { notices as en } from './notices-en'
+import type { zh } from './zh'
 
-export const notices = {
+export const ko = {
   noticeAskBreak: '{minutes}분 끊겼다가 녹음을 이어 갑니다',
   noticeAskBreakBody: '이어진 부분을 남길까요, 버리고 마칠까요?',
   noticeAskSleep: 'PC가 잠든 동안 녹음이 멈췄습니다',
@@ -28,4 +28,4 @@ export const notices = {
   noticeLostBody: '지금까지의 소리는 남아 있습니다. 녹음 화면을 여세요.',
   noticeEndedDisk: '디스크가 가득 차서 녹음을 마쳤습니다',
   noticeEndedBody: '그때까지의 소리는 남아 있습니다.',
-} satisfies Record<keyof typeof en, string>
+} satisfies Record<keyof typeof zh, string>

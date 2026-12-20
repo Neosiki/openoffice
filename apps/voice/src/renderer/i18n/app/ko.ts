@@ -1,9 +1,6 @@
-import { notices } from '../../shared/i18n/notices-ko'
-import type { strings as en } from './strings-en'
+import type { zh } from './zh'
 
-export const strings = {
-  ...notices,
-
+export const ko = {
   // the first rows of the window
   save: '저장',
   undo: '되돌리기',
@@ -334,4 +331,4 @@ export const strings = {
   aiToolNotChanged: '노트를 고치지 않음',
   aiToolDocument: '문서 만들기',
   aiToolDocumentMade: '{name} 만듦',
-} satisfies Record<keyof typeof en, string>
+} satisfies Record<keyof typeof zh, string>
