@@ -248,10 +248,12 @@ export interface NoteHost<Code extends string = string> {
   isLive(folder: string): boolean
   /**
    * An opened sound file as the engine can read it. What was recorded needs no
-   * such step. A decoded copy lies in `folder` and goes with it.
+   * such step. A decoded copy lies in `folder` and goes with it. Whoever closes
+   * or saves the note waits for it, so it ends when `signal` says so.
    */
   soundForEngine(
     sound: { segment: AudioSegment; place: Required<SoundPlace> },
     folder: string,
+    signal: AbortSignal,
   ): Promise<SoundPlace & Pick<SoundToHear, 'raw'>>
 }

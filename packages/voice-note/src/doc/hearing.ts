@@ -7,7 +7,7 @@ import type { Hearer, HeardFile, HearingOrder, NoteHearing } from './host'
 
 export interface HearingHost<Code extends string> {
   /** What to hear next and where it is put, or null when nothing is left. */
-  next(): Promise<HearingOrder | null>
+  next(signal: AbortSignal): Promise<HearingOrder | null>
   take(file: HeardFile, record: HeardRecord): Promise<void>
   /** A run came to its end; not called for one that was paused or failed. */
   complete(file: HeardFile): void
@@ -61,7 +61,7 @@ export class Hearing<Code extends string = string> {
         return null
       }
       unlessPaused(signal)
-      const next = await this.host.next()
+      const next = await this.host.next(signal)
       unlessPaused(signal)
       if (next) {
         const { file } = next

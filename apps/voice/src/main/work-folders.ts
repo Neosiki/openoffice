@@ -10,7 +10,7 @@
  * redo.json        the same for "transcribe again", until it is complete
  * draft.json       what a person changed and has not saved
  * audio/NNNN.*     the sound
- * sound16k.tmp     an opened sound file, decoded for the engine
+ * sound16k*.tmp    an opened sound file, decoded for the engine
  * ```
  *
  * Every time in `notes.json` counts from the start of the folder's own sound, as
@@ -18,7 +18,7 @@
  *
  * **This is the only file of the app that deletes sound.** Each way to do it is
  * a function of its own (`discard`, `soundIsSaved`, `soundIsRemoved`), and there
- * are no others.
+ * are no others. `forgetDecoded` takes away copies that can be made again.
  */
 import { randomUUID } from 'node:crypto'
 import { appendFile, lstat, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
@@ -40,8 +40,8 @@ import {
 
 const NAME = /^[A-Za-z0-9-]{1,64}$/
 const REMOVE = { force: true, recursive: true, maxRetries: 10, retryDelay: 100 }
-/** An opened sound file, decoded for the engine. */
-export const SOUND_FOR_ENGINE = 'sound16k.tmp'
+/** Opened sound files, decoded for the engine. */
+const DECODED = /^sound16k[\w-]*\.tmp$/
 const KINDS = ['recording', 'import', 'append', 'transcribe']
 
 const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === 'ENOENT'
@@ -82,6 +82,11 @@ export class WorkFolders implements Folders {
 
   file(name: string, ...inside: string[]): string {
     return join(this.dir(name), ...inside)
+  }
+
+  /** Where an opened sound lies decoded for the engine. `which` is for any but the first of a note. */
+  decodedSound(name: string, which = ''): string {
+    return this.file(name, `sound16k${which && `-${which}`}.tmp`)
   }
 
   async create(note: FolderNote, name: string = randomUUID()): Promise<string> {
@@ -231,10 +236,23 @@ export class WorkFolders implements Folders {
     }
   }
 
+  /** Opened sounds as they were decoded for the engine: they can be made again. */
+  async forgetDecoded(name: string, only?: string): Promise<void> {
+    const files = await readdir(this.dir(name)).catch((error) => {
+      if (isMissing(error)) return []
+      throw error
+    })
+    for (const file of files) {
+      const path = this.file(name, file)
+      if (DECODED.test(file) && (only === undefined || path === only)) await rm(path, REMOVE)
+    }
+  }
+
   private async removeSound(name: string): Promise<void> {
-    for (const file of ['audio', SOUND_FOR_ENGINE, 'session.json', 'recorder.lock', 'notes.json']) {
+    for (const file of ['audio', 'session.json', 'recorder.lock', 'notes.json']) {
       await rm(this.file(name, file), REMOVE)
     }
+    await this.forgetDecoded(name)
   }
 
   /** `note.json` says what is happening and goes last, so half a folder never comes back as a recording. */

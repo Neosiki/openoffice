@@ -112,10 +112,11 @@ fn what_only_the_system_decodes_is_named() {
             sample_rate,
             channels: c,
             needs_platform_decoder,
+            video,
             duration_ms,
         } = probe(source(&bytes(name))).unwrap();
         assert_eq!((f, sample_rate, c), (format, rate, channels));
-        assert!(needs_platform_decoder);
+        assert!(needs_platform_decoder && !video);
         assert!(duration_ms.is_none_or(|ms| ms.abs_diff(3_000) < 50));
         assert!(matches!(
             open(source(&bytes(name)), 16_000),

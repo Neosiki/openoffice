@@ -7,6 +7,9 @@ export const ko = {
   dlgSaveTitle: '녹음 노트 저장',
   dlgPickModel: '받아쓰기 모델 파일 고르기',
   modelFiles: '받아쓰기 모델',
+  dlgOpenSound: '오디오 파일 열기',
+  soundFiles: '오디오 파일',
+  allFiles: '모든 파일',
 
   btnSave: '저장',
   btnDontSave: '저장 안 함',

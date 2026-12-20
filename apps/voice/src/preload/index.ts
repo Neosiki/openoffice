@@ -19,6 +19,9 @@ const api: VoiceApi = {
 
   record: (order) => ipcRenderer.invoke(VOICE_CHANNELS.record, order),
   recordMore: (order) => ipcRenderer.invoke(VOICE_CHANNELS.recordMore, order),
+  openSound: (order) => ipcRenderer.invoke(VOICE_CHANNELS.openSound, order),
+  cancelOpenSound: () => ipcRenderer.send(VOICE_CHANNELS.openSoundCancel),
+  onOpeningSound: (handler) => listen(VOICE_CHANNELS.openingSound, handler),
   command: (command) => ipcRenderer.invoke(VOICE_CHANNELS.command, command),
   onStatus: (handler) => listen(VOICE_CHANNELS.status, handler),
   addItem: (item) => ipcRenderer.invoke(VOICE_CHANNELS.addItem, item),

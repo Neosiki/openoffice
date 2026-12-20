@@ -143,7 +143,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   constructor(private readonly host: NoteHost<Code>) {
     super()
     this.hearing = new Hearing(host.hearer, {
-      next: () => this.nextToHear(),
+      next: (signal) => this.nextToHear(signal),
       take: (file, record) => this.take(file, record),
       complete: () => void this.turn(() => this.keepText()).catch(() => {}),
       show: (state) => this.emit('hearing', state),
@@ -483,7 +483,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     return manifest.audio.length > 0 && manifest.durationMs > 0
   }
 
-  private async nextToHear(): Promise<HearingOrder | null> {
+  private async nextToHear(signal: AbortSignal): Promise<HearingOrder | null> {
     const { again } = this
     if (again ? this.redoIsComplete : !this.needsText()) return null
     const { folders } = this.host
@@ -499,7 +499,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       const readable =
         source === 'recorded'
           ? place
-          : await this.host.soundForEngine({ segment, place }, work.name)
+          : await this.host.soundForEngine({ segment, place }, work.name, signal)
       sounds.push({ ...readable, startMs, durationMs })
     }
     const { manifest, transcript, notes } = this.saved

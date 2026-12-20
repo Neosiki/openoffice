@@ -4,7 +4,7 @@ use std::io::{self, BufReader, ErrorKind, Read, Seek, SeekFrom};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use matroska_demuxer::{DemuxError, Frame, MatroskaFile};
+use matroska_demuxer::{DemuxError, Frame, MatroskaFile, TrackType};
 
 use super::{MAX_SECONDS, Sound, Source};
 use crate::codec::{Decoder, packet_samples};
@@ -73,6 +73,11 @@ fn error(e: DemuxError) -> Error {
 }
 
 impl Webm {
+    pub fn has_video(&self) -> bool {
+        let tracks = self.file.tracks();
+        tracks.iter().any(|t| t.track_type() == TrackType::Video)
+    }
+
     pub fn open(from: Box<dyn Source>, rate: u32) -> Result<Self> {
         let steps = Arc::new(AtomicU32::new(0));
         let from = Counted {
