@@ -2,10 +2,12 @@ pub mod app_update;
 pub mod auth;
 pub mod fs;
 pub mod input_access;
+pub mod recorder;
 pub mod scan;
 
 use crate::auth::{HostAuthBridge, NativeAuthBridge};
 use crate::fs::{HostFileBridge, NativeFileBridge};
+use crate::recorder::{HostRecorderBridge, NativeRecorderBridge};
 use crate::scan::{HostScanBridge, NativeScanBridge};
 use std::sync::Arc;
 use tauri::{
@@ -29,6 +31,9 @@ mod mobile_bridge {
     #[cfg(target_os = "android")]
     use crate::app_update::PlayUpdateStatus;
     use crate::input_access::InputAccess;
+    use crate::recorder::{
+        BeginRecording, NativeRecorderBridge, RecorderRefusal, RecorderRequest, RecorderState,
+    };
     use crate::scan::{
         NativeOcrLine, NativeScanBridge, NativeScanError, NativeScanErrorKind, ScanCapability,
         ScannedPageFile,
@@ -867,6 +872,69 @@ mod mobile_bridge {
             Ok(resp.lines)
         }
     }
+
+    #[derive(Serialize)]
+    struct RecorderEventArgs {
+        event: String,
+    }
+
+    #[derive(Serialize)]
+    struct SessionArgs<'a> {
+        session: &'a str,
+    }
+
+    #[derive(Serialize)]
+    struct MeterArgs<'a> {
+        on: bool,
+        microphone: Option<&'a str>,
+    }
+
+    pub struct MobilePluginRecorderBridge<R: Runtime> {
+        handle: PluginHandle<R>,
+    }
+
+    impl<R: Runtime> MobilePluginRecorderBridge<R> {
+        pub fn new(handle: PluginHandle<R>) -> Self {
+            Self { handle }
+        }
+
+        fn call<T: serde::de::DeserializeOwned>(
+            &self,
+            command: &str,
+            args: impl Serialize,
+        ) -> Result<T, RecorderRefusal> {
+            self.handle
+                .run_mobile_plugin(command, args)
+                .map_err(|e| RecorderRefusal::from_message(&e.to_string()))
+        }
+    }
+
+    impl<R: Runtime> NativeRecorderBridge for MobilePluginRecorderBridge<R> {
+        fn state(&self) -> Result<RecorderState, RecorderRefusal> {
+            self.call("state", ())
+        }
+
+        fn begin(&self, what: &BeginRecording) -> Result<(), RecorderRefusal> {
+            self.call("begin", what)
+        }
+
+        fn send(&self, request: RecorderRequest) -> Result<(), RecorderRefusal> {
+            let event = request.event().to_string();
+            self.call("send", RecorderEventArgs { event })
+        }
+
+        fn recover(&self, session: &str) -> Result<serde_json::Value, RecorderRefusal> {
+            self.call("recover", SessionArgs { session })
+        }
+
+        fn meter(&self, on: bool, microphone: Option<&str>) -> Result<(), RecorderRefusal> {
+            self.call("meter", MeterArgs { on, microphone })
+        }
+
+        fn open_settings(&self) -> Result<(), RecorderRefusal> {
+            self.call("openSettings", ())
+        }
+    }
 }
 
 /// Managed wrapper holding the platform-selected native file bridge.
@@ -882,6 +950,11 @@ pub struct MobileAuthBridgeHandle {
 /// Managed wrapper holding the platform-selected native document scan and OCR bridge.
 pub struct MobileScanBridgeHandle {
     pub scan_bridge: Arc<dyn NativeScanBridge>,
+}
+
+/// Managed wrapper holding the platform-selected native voice recorder bridge.
+pub struct MobileRecorderBridgeHandle {
+    pub recorder_bridge: Arc<dyn NativeRecorderBridge>,
 }
 
 /// Returns the active file/share bridge registered by `init_file()`, or a host stub in tests.
@@ -903,6 +976,13 @@ pub fn resolve_scan_bridge<R: Runtime>(app: &AppHandle<R>) -> Arc<dyn NativeScan
     app.try_state::<MobileScanBridgeHandle>()
         .map(|s| s.scan_bridge.clone())
         .unwrap_or_else(|| Arc::new(HostScanBridge::new()))
+}
+
+/// Returns the active voice recorder bridge registered by `init_voice()`, or a host stub in tests.
+pub fn resolve_recorder_bridge<R: Runtime>(app: &AppHandle<R>) -> Arc<dyn NativeRecorderBridge> {
+    app.try_state::<MobileRecorderBridgeHandle>()
+        .map(|s| s.recorder_bridge.clone())
+        .unwrap_or_else(|| Arc::new(HostRecorderBridge::default()))
 }
 
 #[cfg(target_os = "ios")]
@@ -987,6 +1067,30 @@ pub fn init_scan<R: Runtime>() -> TauriPlugin<R> {
                 Arc::new(HostScanBridge::new())
             };
             app.manage(MobileScanBridgeHandle { scan_bridge });
+            Ok(())
+        })
+        .build()
+}
+
+/// Initializes the voice note recorder plugin (`ieum-voice`). A build without voice notes
+/// (`voice-release.json`) answers that it is not available.
+pub fn init_voice<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ieum-voice")
+        .setup(|app, api| {
+            #[cfg(target_os = "android")]
+            let recorder_bridge: Arc<dyn NativeRecorderBridge> = {
+                let handle = api.register_android_plugin(
+                    "com.ieumoffice.mobile.plugin.voice",
+                    "IeumVoicePlugin",
+                )?;
+                Arc::new(mobile_bridge::MobilePluginRecorderBridge::new(handle))
+            };
+            #[cfg(not(target_os = "android"))]
+            let recorder_bridge: Arc<dyn NativeRecorderBridge> = {
+                let _ = api;
+                Arc::new(HostRecorderBridge::default())
+            };
+            app.manage(MobileRecorderBridgeHandle { recorder_bridge });
             Ok(())
         })
         .build()

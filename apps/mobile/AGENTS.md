@@ -275,3 +275,17 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 - **가린 노트 고치기 막기**: 연 때 가리기 표시가 있던 슬라이드의 발표자 노트는 휴대폰에서 고치지 못한다(`deck.ts`·`pptxDocument.ts`의 `notesLocked`, 노트 칸에 `readersPptxNotesLocked` 한 줄). 엔진의 `setSlideNotes`가 노트 런을 서식 하나로 다시 써서 표시를 떨어뜨리기 때문이다. 엔진에서 표시를 지키는 수정이 들어가면 푼다(결정 0198, findings).
 - **받은 파일의 AI 편집**: `useMobileAi`의 `canMutate`는 `App.tsx`의 `canEditActive`다. [편집]으로 고칠 수 있는 문서는 AI도 고칠 수 있고, 다른 앱에서 받은 파일(쓰기 권한 없음)은 저장이 새 파일로 간다. "받은 파일이라 저장하면 새 파일로 저장해요" 알림은 [편집]과 AI 중 먼저 온 쪽에서 문서를 열 때마다 한 번 뜬다(`noticeSaveAsReceived`). 배포용 한글 문서와 암호를 풀지 않은 암호 문서는 `canEditActive`가 거짓이라 그대로 막힌다(암호를 넣어 연 문서는 고칠 수 있다).
 - **PDF 내보내기**: 편집기 [더보기]의 "PDF로 내보내기"(범위가 있으면 "현재 장 PDF로 내보내기", "현재 시트 PDF로 내보내기")는 끝날 때까지 진행 덮개를 띄운다(한글은 n/N쪽, 그만두기 없음, 뒤로 가기는 무시). 끝나면 결과 시트의 [공유]·[저장]을 보인다. PDF 바이트는 웹뷰 메모리에 두고 누를 때마다 다시 보낸다. 결과 시트를 닫을 때 묻지 않는다. [저장]은 다리 `savePdfBytes`(`@genoffice/mobile-bridge/print`, 3MiB 조각) → Rust `PdfStageTarget::Save`(`storage/print.rs`)가 시스템 파일 만들기 창으로 고른 새 파일에 쓴다. 열린 문서·최근 목록·복구 사본은 건드리지 않고, 열린 원본을 고르면 거절한다. 인쇄도 같은 진행 덮개를 쓴다. PDF 문서와 워드에는 이 줄이 없다.
+
+### 녹음 노트의 녹음기 (Android)
+
+배포 전이다. 공개 스위치는 `voice-release.json`이고, 꺼져 있으면 스토어용 빌드에 마이크 권한, 녹음 서비스, 녹음 라이브러리가 모두 들어가지 않는다(`android/build.gradle.kts`와 플러그인 `build.rs`가 함께 읽는다). 디버그 빌드에는 늘 들어간다.
+
+- **녹음의 규칙은 `packages/voice-recorder/native/core`에 있다.** 끊김, 묻기, 마이크 바꾸기, 디스크를 Kotlin에서 다시 판단하지 않는다. Kotlin(`android/…/plugin/voice/`)은 마이크를 열고 닫고, 알림을 띄우고, 전화와 장치를 core에 알리기만 한다.
+- **녹음은 `:recorder` 프로세스의 `VoiceRecorderService`가 한다.** 그 프로세스는 작은 라이브러리 하나(`libieum_voice_mobile.so`, 플러그인의 `voice/`)만 올린다. 앱 라이브러리, 웹뷰, 받아쓰기 엔진, 소리 파일 풀기를 거기 넣지 않는다.
+- `voice/src/driver.rs`가 core의 고리를 돈다. 마이크 스레드는 소리를 넘기기만 하고 디스크를 기다리지 않는다. core가 패닉하면 같은 폴더의 새 소리 파일로 이어 간다. 그래서 이 라이브러리만 `panic = "unwind"`다.
+- **Android 11부터 마이크 서비스는 앱이 앞에 있을 때만 시작된다.** 그래서 멈춤과 기다림 동안에도 서비스를 끝내지 않는다. 녹음 프로세스가 죽으면 앞에 있는 앱(`RecorderLink`)이 바로 다시 띄우고, 앱이 뒤에 있으면 알림을 눌러(`ResumeActivity`) 앱을 열 때 잇는다. 알림 없이 앱을 새로 열었으면 저절로 잇지 않고 `interrupted`로 알린다. 서비스를 끝낼 때는 꼭 시작 번호를 준다(`stopSelf(lastStart)`). 죽은 뒤 시스템이 옛 시작 요청을 다시 넘기는데, 번호 없이 끝내면 새로 이은 녹음까지 끝난다.
+- 마이크는 `setPrivacySensitive(true)`로 연다. 빼면 다른 앱이 마이크를 켜는 순간 녹음이 0으로 바뀐다(Android 10의 마이크 나누기 규칙).
+- 알림은 소리를 내지 않는다. 녹음에 들어가기 때문이다. 문구는 `res/values*/ieum_voice.xml`이고, 파일이 없는 언어는 영어로 보인다.
+- 화면은 명령 `mobile_voice_*`(`src-tauri/src/commands/voice.rs`)로 묻고, 바뀜은 창 이벤트 `ieum:voice-recorder`로 안다. 이벤트에는 내용이 없다. 세션은 id로만 말하고 경로를 주고받지 않는다.
+- **빠진 소리 재기**: 디버그 빌드는 앱 데이터에 `voice/test-sound` 파일이 있으면 마이크 소리 대신 시각을 알 수 있는 소리를 넣는다(`src/debug/…/TestSound.kt`). `scripts/voice-test-sound.mjs`가 녹음에서 빠진 길이를 ms로 찾아 `session.json`의 빈 자리와 맞댄다.
+- 시험: `cargo test`(플러그인의 `voice/`에서), `cargo test --test recorder`(플러그인에서), `tests/voice-recorder-native.test.ts`. libopus를 빌드하므로 CMake가 있어야 한다. Windows에서는 CMake와 Ninja를 PATH에 넣고 `CMAKE_GENERATOR=Ninja`를 준다.
