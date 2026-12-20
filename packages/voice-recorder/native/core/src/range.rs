@@ -39,6 +39,25 @@ pub fn range(
     Ok(())
 }
 
+/// [`range`] out of one sound that is open already, so that the next stretch
+/// does not have to find its way again.
+pub fn stretch(
+    sound: &mut dyn Sound,
+    (samples, own): (u64, u32),
+    rate: u32,
+    (from_ms, to_ms): (u64, u64),
+    give: &mut dyn FnMut(&[f32]) -> Result<()>,
+) -> Result<()> {
+    let place = |ms: u64| ms.saturating_mul(u64::from(rate)) / 1000;
+    let seconds = samples as f64 / f64::from(own.max(1));
+    let end = (seconds * f64::from(rate)).round() as u64;
+    let (from, to) = (place(from_ms), place(to_ms).min(end));
+    if from >= to {
+        return Ok(());
+    }
+    piece(sound, rate, from, to - from, give)
+}
+
 /// `count` samples at `rate` from the sample `from` on.
 fn piece(
     sound: &mut dyn Sound,

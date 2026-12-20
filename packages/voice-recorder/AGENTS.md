@@ -8,7 +8,8 @@
   - `recorder`: 소리 조각을 받아 작업 폴더에 쓴다. `machine`: 끊김·잠듦·답에 무엇을 할지 정하는 순수한 상태 기계.
   - `session`: `session.json`의 형식(파일 맨 위 설명이 기준)과 꺼진 뒤의 복구. `opus_file`, `ogg`: 쓰기, 재기, 찾아가기, 자르기.
   - `disk`: 녹음이 디스크에 바라는 것과 폴더 잠금. 시험은 여기에 나쁜 디스크를 끼워 넣는다.
-  - `formats`, `mp3`, `convert`, `range`: 연 소리 파일을 풀고, 16kHz와 Opus로 바꾸고, 시각 범위를 꺼낸다.
+  - `formats`, `mp3`, `convert`, `range`: 연 소리 파일을 풀고, 16kHz와 Opus로 바꾸고, 시각 범위를 꺼낸다. 열린 소리는 몇 번이고 다른 자리로 갈 수 있다(`Sound::seek`). webm은 처음 건너뛸 때 파일을 한 번 훑어 색인을 만든다.
+  - `system`: 시스템의 AAC 해독기. 휴대폰에서만 쓴다. 해독기가 프레임 하나를 못 풀면 그만큼 무음으로 두고 새 해독기로 잇는다. 5초 동안 답이 없으면 포기하고, 세 번이면 소리가 거기서 끝난다.
 - `native/tool`: 앱이 부르는 명령줄 프로그램 `ieum-voice-tool`. 명령과 끝 코드는 `native/tool/src/main.rs` 맨 위에 있다.
 - `native/recorder`: PC 녹음기 프로그램 `ieum-voice-recorder`. 명령과 끝 코드는 `src/main.rs`, 앱과 주고받는 말은 `src/channel.rs`, 폴더와 `recorder.json`은 `src/home.rs` 맨 위가 기준이다.
   - `record`: 마이크·core·디스크·앱을 잇는 반복문. `microphone`과 `ring`: 마이크 열기와 콜백. `presence`: 앱을 다시 띄울지 정하는 순수한 상태 기계. `os`: 운영체제마다 다른 것(시계, 통로, 전원, 종료 신호, 혼자 남는 프로세스).
@@ -17,7 +18,7 @@
 
 ## 맡지 않는 것 (경계)
 
-- AAC는 풀지 않는다. 허용 라이선스의 부품이 없다. 시스템(PC는 Chromium)이 풀어서 `convert --pcm`의 표준 입력으로 준다.
+- AAC를 푸는 부품은 넣지 않는다. 허용 라이선스의 것이 없다. PC에서는 Chromium이 풀어서 `convert --pcm`의 표준 입력으로 준다. 휴대폰에서는 `formats/aac`가 파일에서 프레임을 꺼내 시스템의 해독기를 부른다(`system/android.rs`는 `libmediandk`, `system/apple.rs`는 AudioToolbox). 어느 프레임이 어느 시각인지는 해독기에 묻지 않고 `formats/aac`가 정하고, 규칙은 PC의 `apps/voice/src/decoder`와 같다. 한쪽을 고치면 다른 쪽도 고친다.
 - core는 스레드를 만들지 않고 시계를 읽지 않는다. 시각은 부르는 쪽이 `Now`로 넣고, 디스크 확정(`SyncJob`)도 부르는 쪽이 돌린다.
 - 작업 폴더에서 쓰는 것은 `audio/NNNN.opus`와 `session.json`, 그리고 빈 파일 `recorder.lock`뿐이다. iPhone은 잠금 파일을 쓰지 않는다. 앱이 하나뿐이고, 파일을 잠근 채 잠든 앱은 시스템이 끝낼 수 있어서 프로세스 안에 적어 둔다(`core/src/disk.rs`). `note.json` 같은 나머지는 앱의 것이다.
 

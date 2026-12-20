@@ -1,10 +1,12 @@
-//! The sound files that can be opened here. AAC is the one that cannot: the
-//! system (or Chromium) decodes it and hands the samples over.
+//! The sound files that can be opened here. AAC needs the system's decoder
+//! ([`crate::system`]), which is called on phones. Elsewhere it is not opened:
+//! on a computer Chromium decodes it and hands the samples over.
 //!
 //! The files come from anywhere. Nothing is read whole into memory, sizes in a
 //! file are checked before they are believed, and a file that breaks off gives
 //! what it has.
 
+pub mod aac;
 mod flac;
 mod mp4;
 mod raw;
@@ -12,14 +14,15 @@ mod vorbis;
 mod wav;
 mod webm;
 
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{self, ErrorKind, Read, Seek, SeekFrom};
+use std::sync::{Arc, Mutex};
 
 pub use raw::Raw;
 use serde::Serialize;
 
 use crate::mp3::Mp3;
 use crate::opus_file::OpusFile;
-use crate::{Error, Result};
+use crate::{Error, Result, system};
 
 /// The longest file from elsewhere that is opened. A few damaged bytes can claim
 /// any length.
@@ -33,8 +36,35 @@ pub(crate) const RATES: std::ops::RangeInclusive<u32> = 4_000..=384_000;
 pub trait Source: Read + Seek + Send {}
 impl<T: Read + Seek + Send> Source for T {}
 
+/// A file that its reader does not give back: this keeps another end of it.
+#[derive(Clone)]
+pub(crate) struct Shared(Arc<Mutex<Box<dyn Source>>>);
+
+impl Shared {
+    pub fn new(from: Box<dyn Source>) -> Self {
+        Self(Arc::new(Mutex::new(from)))
+    }
+
+    fn with<T>(&self, work: impl FnOnce(&mut dyn Source) -> io::Result<T>) -> io::Result<T> {
+        let mut from = self.0.lock().map_err(|_| ErrorKind::Other)?;
+        work(&mut **from)
+    }
+}
+
+impl Read for Shared {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.with(|from| from.read(buf))
+    }
+}
+
+impl Seek for Shared {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.with(|from| from.seek(to))
+    }
+}
+
 /// A sound that is decoded piece by piece, its channels mixed to one.
-pub trait Sound {
+pub trait Sound: Send {
     /// Hz of the samples that come out.
     fn rate(&self) -> u32;
     /// Channels in the file.
@@ -45,12 +75,29 @@ pub trait Sound {
     fn has_holes(&self) -> bool {
         false
     }
-    /// As much is known before anything was decoded.
+    /// As much is known so far. Some damage shows only when it is decoded.
     fn is_damaged(&self) -> bool {
         self.has_holes()
     }
-    /// Goes to the closest place at or before `to` and returns it. A sound that
-    /// cannot jump stays at its start; only a fresh one may be asked.
+    /// The exact length, counted where the file does not say it. The sound is
+    /// somewhere else afterwards.
+    fn measure(&mut self) -> Result<u64> {
+        if let Some(length) = self.length() {
+            return Ok(length);
+        }
+        let mut samples = self.seek(0)?;
+        let mut x = Vec::new();
+        while match self.read(&mut x) {
+            Err(Error::Damaged) => false,
+            other => other?,
+        } {
+            samples += x.len() as u64;
+            x.clear();
+        }
+        Ok(samples + x.len() as u64)
+    }
+    /// Goes to a place at or before `to`, as close as it can, and returns it.
+    /// FLAC begins again from the start. Bare numbers from a pipe cannot go back.
     fn seek(&mut self, to: u64) -> Result<u64>;
     /// Adds the next piece, perhaps an empty one. `false` at the end.
     /// [`Error::Damaged`] means that nothing more can be read.
@@ -68,16 +115,17 @@ pub enum Format {
     WebmOpus,
     /// MP4 or M4A with a lossless ALAC track.
     Mp4Alac,
-    /// MP4, M4A or 3GP with an AAC track. Needs the system's decoder.
+    /// MP4, M4A or 3GP with an AAC track.
     Mp4Aac,
-    /// Bare AAC frames (ADTS). Needs the system's decoder.
+    /// Bare AAC frames (ADTS).
     Aac,
 }
 
 impl Format {
+    /// It is one that [`open`] refuses here.
     #[must_use]
     pub fn needs_platform(self) -> bool {
-        matches!(self, Format::Mp4Aac | Format::Aac)
+        matches!(self, Format::Mp4Aac | Format::Aac) && system::aac().is_none()
     }
 }
 
@@ -126,14 +174,7 @@ pub fn detect(from: &mut impl Source) -> Result<Format> {
     {
         return mp4::detect(from);
     }
-    // An ID3 tag can stand before MP3, AAC and even FLAC.
-    let mut after = 0;
-    if head.len() >= 10 && head.starts_with(b"ID3") {
-        let size = head[6..10]
-            .iter()
-            .fold(0u64, |n, b| n << 7 | u64::from(b & 127));
-        after = 10 + size + if head[5] & 0x10 != 0 { 10 } else { 0 };
-    }
+    let after = behind_tag(from)?;
     let mut sync = [0u8; 4];
     let n = read_up_to(from, after, &mut sync)?;
     if n == 4 && &sync == b"fLaC" {
@@ -167,7 +208,10 @@ pub fn open(mut from: Box<dyn Source>, rate: u32) -> Result<Box<dyn Sound>> {
         Format::OggOpus => Box::new(OpusFile::open(from, opus_rate)?),
         Format::WebmOpus => Box::new(webm::Webm::open(from, opus_rate)?),
         Format::Mp4Alac => Box::new(mp4::Alac::open(from)?),
-        Format::Mp4Aac | Format::Aac => return Err(Error::NeedsPlatform),
+        Format::Mp4Aac | Format::Aac => {
+            let make = system::aac().ok_or(Error::NeedsPlatform)?;
+            Box::new(aac::Aac::open(from, format == Format::Aac, make)?)
+        }
     };
     if !RATES.contains(&sound.rate()) || sound.channels() == 0 {
         return Err(Error::Damaged);
@@ -187,13 +231,13 @@ pub fn probe(mut from: Box<dyn Source>) -> Result<Info> {
     let mut video = matches!(format, Format::Mp4Aac | Format::Mp4Alac) && mp4::has_video(&mut from);
     let mut holes = false;
     let (rate, channels, length) = match format {
-        Format::Mp4Aac => mp4::aac_info(&mut from)?,
+        Format::Mp4Aac if format.needs_platform() => mp4::aac_info(&mut from)?,
         Format::WebmOpus => {
             let sound = webm::Webm::open(from, crate::RATE)?;
             video = sound.has_video();
             (sound.rate(), sound.channels(), sound.length())
         }
-        Format::Aac => adts_info(&mut from)?,
+        Format::Aac if format.needs_platform() => adts_info(&mut from)?,
         _ => {
             let sound = open(from, crate::RATE)?;
             holes = sound.has_holes();
@@ -218,18 +262,25 @@ pub fn is_amr(from: &mut impl Source) -> bool {
     bare || mp4::is_amr(from)
 }
 
+/// Sound that its seller has locked, which is not opened either.
+pub fn is_locked(from: &mut impl Source) -> bool {
+    mp4::is_locked(from)
+}
+
+/// Where the sound begins: an ID3 tag can stand before MP3, AAC and even FLAC.
+fn behind_tag(from: &mut impl Source) -> Result<u64> {
+    let mut b = [0u8; 10];
+    if read_up_to(from, 0, &mut b)? < 10 || !b.starts_with(b"ID3") {
+        return Ok(0);
+    }
+    let size = b[6..].iter().fold(0u64, |n, b| n << 7 | u64::from(b & 127));
+    Ok(10 + size + if b[5] & 0x10 != 0 { 10 } else { 0 })
+}
+
 /// Rate and channels of the first ADTS frame. Only decoding tells the length.
 fn adts_info(from: &mut impl Source) -> Result<(u32, u32, Option<u64>)> {
-    let mut buf = [0u8; 10];
-    let n = read_up_to(from, 0, &mut buf)?;
-    let after = if n == 10 && buf.starts_with(b"ID3") {
-        10 + buf[6..10]
-            .iter()
-            .fold(0u64, |n, b| n << 7 | u64::from(b & 127))
-            + if buf[5] & 0x10 != 0 { 10 } else { 0 }
-    } else {
-        0
-    };
+    let after = behind_tag(from)?;
+    let mut buf = [0u8; 4];
     let n = read_up_to(from, after, &mut buf)?;
     if n < 4 {
         return Err(Error::Damaged);

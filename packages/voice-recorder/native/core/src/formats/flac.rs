@@ -1,10 +1,14 @@
 use std::io::{Read, Seek, SeekFrom};
 
-use super::{Sound, Source};
+use super::{Shared, Sound, Source};
 use crate::{Error, Result};
 
 pub struct Flac {
-    reader: claxon::FlacReader<Box<dyn Source>>,
+    from: Shared,
+    start: u64,
+    reader: claxon::FlacReader<Shared>,
+    /// Nothing was read since it was opened.
+    fresh: bool,
     rate: u32,
     channels: u32,
     scale: f32,
@@ -19,8 +23,15 @@ fn error(e: claxon::Error) -> Error {
     }
 }
 
+fn reader(from: &Shared, start: u64) -> Result<claxon::FlacReader<Shared>> {
+    let mut from = from.clone();
+    from.seek(SeekFrom::Start(start)).map_err(Error::reading)?;
+    claxon::FlacReader::new(from).map_err(error)
+}
+
 impl Flac {
-    pub fn open(mut from: Box<dyn Source>) -> Result<Self> {
+    pub fn open(from: Box<dyn Source>) -> Result<Self> {
+        let mut from = Shared::new(from);
         // The sound begins after an ID3 tag, when someone put one there.
         let mut head = [0u8; 10];
         from.read_exact(&mut head).map_err(Error::reading)?;
@@ -31,8 +42,7 @@ impl Flac {
         } else {
             0
         };
-        from.seek(SeekFrom::Start(start)).map_err(Error::reading)?;
-        let reader = claxon::FlacReader::new(from).map_err(error)?;
+        let reader = reader(&from, start)?;
         let info = reader.streaminfo();
         if !(1..=32).contains(&info.bits_per_sample) || info.channels == 0 {
             return Err(Error::Damaged);
@@ -42,6 +52,9 @@ impl Flac {
             channels: info.channels,
             scale: 1.0 / (1u64 << (info.bits_per_sample - 1)) as f32 / info.channels as f32,
             length: info.samples,
+            from,
+            start,
+            fresh: true,
             reader,
             block: Vec::new(),
         })
@@ -62,10 +75,15 @@ impl Sound for Flac {
     }
 
     fn seek(&mut self, _: u64) -> Result<u64> {
+        if !self.fresh {
+            self.reader = reader(&self.from, self.start)?;
+        }
+        self.fresh = true;
         Ok(0)
     }
 
     fn read(&mut self, out: &mut Vec<f32>) -> Result<bool> {
+        self.fresh = false;
         let buf = std::mem::take(&mut self.block);
         let Some(block) = self.reader.blocks().read_next_or_eof(buf).map_err(error)? else {
             return Ok(false);

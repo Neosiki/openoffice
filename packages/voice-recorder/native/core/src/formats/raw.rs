@@ -8,7 +8,7 @@ use crate::{Error, Result};
 const PIECE: usize = 1 << 16;
 
 pub struct Raw {
-    from: Box<dyn Read>,
+    from: Box<dyn Read + Send>,
     float: bool,
     rate: u32,
     channels: u32,
@@ -19,7 +19,7 @@ pub struct Raw {
 impl Raw {
     /// Little-endian 16-bit numbers, or 32-bit floating point. Channels lie one
     /// after another.
-    pub fn new(from: Box<dyn Read>, float: bool, rate: u32, channels: u32) -> Result<Self> {
+    pub fn new(from: Box<dyn Read + Send>, float: bool, rate: u32, channels: u32) -> Result<Self> {
         if !super::RATES.contains(&rate) || !(1..=64).contains(&channels) {
             return Err(Error::Unsupported);
         }

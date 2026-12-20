@@ -389,7 +389,7 @@ fn convert_to(a: &Args) -> Answer {
             let (Some(rate), Some(channels)) = (a.rate, a.channels) else {
                 return Err(Stop::Usage("--pcm needs --rate and --channels"));
             };
-            let from: Box<dyn Read> = match a.inputs.as_slice() {
+            let from: Box<dyn Read + Send> = match a.inputs.as_slice() {
                 [] => Box::new(io::stdin()),
                 _ => Box::new(a.one()?.open()?),
             };

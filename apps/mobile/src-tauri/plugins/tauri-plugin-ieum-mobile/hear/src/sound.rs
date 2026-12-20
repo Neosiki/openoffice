@@ -10,8 +10,8 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 
 use ieum_voice_core::convert::{SPEECH_RATE, to_s16};
-use ieum_voice_core::formats::{self, Source};
-use ieum_voice_core::range::range;
+use ieum_voice_core::formats;
+use ieum_voice_core::range;
 use ieum_voice_core::span::Span;
 use ieum_voice_core::{Error, RATE as OPUS_RATE};
 use serde::Deserialize;
@@ -49,12 +49,12 @@ fn inside(data: &Path, file: &str) -> Option<PathBuf> {
     (plain && file.components().next().is_some()).then(|| data.join(file))
 }
 
-/// Samples in a file, and their rate.
-type Length = (u64, u32);
+/// A file that is open, with its length in samples. It stays open: in a long one
+/// finding the way in takes longer than reading a stretch.
+type Open = (Box<dyn formats::Sound>, u64);
 
 pub struct Sounds {
-    /// Each with its length once it has been opened.
-    sounds: Vec<(Sound, PathBuf, Option<Length>)>,
+    sounds: Vec<(Sound, PathBuf, Option<Open>)>,
 }
 
 impl Sounds {
@@ -72,7 +72,7 @@ impl Sounds {
     pub fn read(&mut self, from_ms: u64, to_ms: u64) -> Result<Vec<f32>, Trouble> {
         let samples = |ms: u64| ms as usize * PER_MS;
         let mut out = Vec::with_capacity(samples(to_ms.saturating_sub(from_ms)));
-        for (sound, path, length) in &mut self.sounds {
+        for (sound, path, open) in &mut self.sounds {
             let from = from_ms.max(sound.start_ms);
             let to = to_ms.min(sound.start_ms.saturating_add(sound.duration_ms));
             if from >= to {
@@ -83,7 +83,7 @@ impl Sounds {
             let read = if sound.raw {
                 numbers(sound, path, stretch, &mut out)
             } else {
-                packed(sound, path, length, stretch, &mut out)
+                packed(sound, path, open, stretch, &mut out)
             };
             read.map_err(|_| Trouble::Sound)?;
             // However many came, what follows stays where it is.
@@ -116,29 +116,21 @@ fn numbers(
 fn packed(
     sound: &Sound,
     path: &Path,
-    length: &mut Option<Length>,
+    open: &mut Option<Open>,
     stretch: (u64, u64),
     out: &mut Vec<f32>,
 ) -> Result<(), Error> {
-    let part = sound.at.zip(sound.length);
-    let source = || -> Result<Box<dyn Source>, Error> { Ok(Box::new(Span::open(path, part)?)) };
-    let length = match *length {
-        Some(known) => known,
+    let (opened, length) = match open {
+        Some(open) => open,
         None => {
-            let mut opened = formats::open(source()?, OPUS_RATE)?;
-            let mut samples = opened.length().unwrap_or(0);
-            if opened.length().is_none() {
-                let mut x = Vec::new();
-                while matches!(opened.read(&mut x), Ok(true)) {
-                    samples += x.len() as u64;
-                    x.clear();
-                }
-            }
-            *length.insert((samples, opened.rate()))
+            let from = Span::open(path, sound.at.zip(sound.length))?;
+            let mut opened = formats::open(Box::new(from), OPUS_RATE)?;
+            let length = opened.measure()?;
+            open.insert((opened, length))
         }
     };
-    let mut open = |_| formats::open(source()?, OPUS_RATE);
-    range(&[length], &mut open, SPEECH_RATE, stretch, &mut |x| {
+    let own = (*length, opened.rate());
+    range::stretch(opened.as_mut(), own, SPEECH_RATE, stretch, &mut |x| {
         // The steps a computer hears, which gets them as 16-bit numbers.
         out.extend(x.iter().map(|v| f32::from(to_s16(*v)) / 32_768.0));
         Ok(())

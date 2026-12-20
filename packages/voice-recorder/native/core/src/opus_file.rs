@@ -16,7 +16,7 @@ use crate::{Error, RATE, Result};
 /// program can cost.
 const PER_PAGE: usize = 25;
 /// Decoded before a place that is jumped to, so the decoder has settled.
-const SETTLE: u64 = RATE as u64 / 5;
+pub(crate) const SETTLE: u64 = RATE as u64 / 5;
 
 /// Turns sound into the bytes of an Ogg Opus file. It writes nothing itself:
 /// finished pages collect in `out` for the caller to take.
@@ -351,7 +351,7 @@ impl<R: Read + Seek> OpusFile<R> {
     }
 }
 
-impl<R: Read + Seek> Sound for OpusFile<R> {
+impl<R: Read + Seek + Send> Sound for OpusFile<R> {
     fn rate(&self) -> u32 {
         self.rate
     }
