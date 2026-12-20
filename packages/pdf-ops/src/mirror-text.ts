@@ -116,6 +116,15 @@ function metaText(m: PdfTextPdfium, doc: number, tag: string): string {
   }
 }
 
+/**
+ * The codepoints pdfium puts in place of a line-end hyphen it folded into the
+ * break: U+FFFE from the textpage read, U+0002 from the per-object read. Both
+ * become the hyphen and the break the page paints, as apps/pdf text-edit.ts
+ * `restoreLineHyphens` does for readPdfText.
+ */
+const restoreLineHyphens = (s: string): string =>
+  s.replaceAll('\u0002', '-\n').replaceAll('\uFFFE', '-\n')
+
 /** whole textpage text (UTF-16LE, pdfium uses \r\n line breaks) normalized to \n */
 function pageText(m: PdfTextPdfium, textPage: number, count: number): string {
   if (count <= 0) return ''
@@ -126,7 +135,7 @@ function pageText(m: PdfTextPdfium, textPage: number, count: number): string {
     const written = m._FPDFText_GetText(textPage, 0, count, buf)
     if (written <= 0) return ''
     const raw = utf16le(m.HEAPU8.subarray(buf, buf + written * 2))
-    return joinSameLineBreaks(m, textPage, count, raw)
+    return restoreLineHyphens(joinSameLineBreaks(m, textPage, count, raw))
       .replace(/\0+$/, '')
       .replace(/\r\n/g, '\n')
       .replace(/\r/g, '\n')

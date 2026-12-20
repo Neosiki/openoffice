@@ -303,6 +303,18 @@ describe('readPdfTextWith gives what readPdfText gives', () => {
     await expectSame(await doc.save({ useObjectStreams: false }))
   })
 
+  it('reads a line-end hyphen as the hyphen and break the page paints', async () => {
+    // pdfium folds a line-end hyphen and its break into one U+FFFE; the PC
+    // reader restores "-\n" (apps/pdf text-edit.ts restoreLineHyphens)
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([595, 842])
+    const font = await doc.embedFont(StandardFonts.Helvetica)
+    page.drawText('a hyphen-', { x: 72, y: 700, size: 14, font })
+    page.drawText('ated word', { x: 72, y: 680, size: 14, font })
+    const bytes = await doc.save({ useObjectStreams: false })
+    expect(textOf(await expectSame(bytes))).toBe('a hyphen-\nated word')
+  })
+
   it('agrees on every fixture PDF, with and without each password, wrong ones included', async () => {
     const files: [string, string][] = [
       ...[
