@@ -14,7 +14,8 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@genoffice/zip-gate": "*"
+    "@genoffice/zip-gate": "*",
+    "jszip": "^3.10.1"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",

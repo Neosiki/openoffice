@@ -1,0 +1,273 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  addItem,
+  addSpeaker,
+  appendSound,
+  cutAfter,
+  joinWithPrevious,
+  mergeSpeakers,
+  NoteHistory,
+  removeItem,
+  renameSpeaker,
+  replaceTurnText,
+  setTurnSpeaker,
+  splitTurn,
+  type VoiceNote,
+} from '../src/index'
+import { sampleNote, turn } from './helpers'
+
+const textOf = (history: NoteHistory, id: string) =>
+  history.note.transcript.turns.find((t) => t.id === id)?.text
+
+describe('the undo history', () => {
+  it('takes text, speakers, memos and sound back in the order they were made', () => {
+    const history = new NoteHistory(sampleNote())
+    const edits: ((note: VoiceNote) => VoiceNote)[] = [
+      (n) => replaceTurnText(n, 't1', '첫 문장'),
+      (n) => renameSpeaker(n, 'b', '이두리'),
+      (n) => addItem(n, { kind: 'mark', atMs: 100, text: '' }, 'm0'),
+      (n) => cutAfter(n, 5000),
+    ]
+    const seen = [history.note]
+    for (const edit of edits) {
+      history.edit(edit(history.note))
+      seen.push(history.note)
+    }
+    for (let i = edits.length - 1; i >= 0; i--) {
+      history.undo()
+      expect(history.note).toEqual(seen[i])
+    }
+    expect(history.undo()).toBe(false)
+    for (let i = 1; i <= edits.length; i++) {
+      history.redo()
+      expect(history.note).toEqual(seen[i])
+    }
+    expect(history.redo()).toBe(false)
+  })
+
+  it('makes one step of typing in one turn, and a new one for the next thing', () => {
+    const history = new NoteHistory(sampleNote())
+    for (const text of ['오', '오늘', '오늘은']) {
+      history.edit(replaceTurnText(history.note, 't1', text), 'text:t1')
+    }
+    history.edit(replaceTurnText(history.note, 't2', '아니요'), 'text:t2')
+    history.undo()
+    expect(textOf(history, 't1')).toBe('오늘은')
+    history.undo()
+    expect(history.note).toEqual(sampleNote())
+    expect(history.canUndo).toBe(false)
+    history.redo()
+    expect(textOf(history, 't1')).toBe('오늘은')
+    history.edit(replaceTurnText(history.note, 't1', '내일'), 'text:t1')
+    history.undo()
+    expect(textOf(history, 't1')).toBe('오늘은')
+  })
+
+  it('makes no step of typing that ends where it began', () => {
+    const history = new NoteHistory(sampleNote())
+    const first = renameSpeaker(history.note, 'a', 'x')
+    history.edit(first, 'name:a')
+    history.edit(renameSpeaker(first, 'a', '김하나'), 'name:a')
+    expect(history.canUndo).toBe(false)
+    expect(history.dirty).toBe(false)
+  })
+
+  it('knows whether the person has something to save', () => {
+    const history = new NoteHistory(sampleNote())
+    const rename = (name: string, group?: string) =>
+      history.edit(renameSpeaker(history.note, 'a', name), group)
+    expect(history.dirty).toBe(false)
+    rename('1', 'name')
+    expect(history.dirty).toBe(true)
+    history.markSaved()
+    expect(history.dirty).toBe(false)
+    rename('2', 'name')
+    expect(history.dirty).toBe(true)
+    history.undo()
+    expect(history.dirty).toBe(false)
+    expect(history.note.transcript.speakers[0]!.name).toBe('1')
+    history.undo()
+    expect(history.dirty).toBe(true)
+    history.redo()
+    expect(history.dirty).toBe(false)
+    history.undo()
+    rename('3')
+    expect(history.dirty).toBe(true)
+    history.undo()
+    expect(history.dirty).toBe(true)
+    expect(new NoteHistory(sampleNote(), false).dirty).toBe(true)
+  })
+
+  it('undoes an old edit without taking away what the engine added since', () => {
+    const history = new NoteHistory(sampleNote())
+    history.edit(splitTurn(history.note, 't1', 7, 'x'))
+    history.edit(setTurnSpeaker(history.note, 't3', 'b'))
+    history.markSaved()
+    const { note } = history
+    const turns = note.transcript.turns.map((t) =>
+      t.id === 't3' ? { ...t, text: `${t.text} 더`, endMs: 9999 } : t,
+    )
+    history.absorb({
+      ...note,
+      transcript: {
+        ...note.transcript,
+        nextMs: 20_000,
+        speakers: [...note.transcript.speakers, { id: 'c', name: null }],
+        turns: [...turns, turn('t4', 'c', 12_000, '새로 나온 글')],
+      },
+    })
+    expect(history.dirty).toBe(false)
+    history.undo()
+    history.undo()
+    const { transcript } = history.note
+    const start = sampleNote().transcript
+    expect(transcript.turns.map((t) => t.id)).toEqual(['t1', 't2', 't3', 't4'])
+    expect(transcript.turns[0]).toEqual(start.turns[0])
+    expect(transcript.turns[2]).toMatchObject({ speaker: 'a', text: '다음 안건입니다. 더' })
+    expect(transcript.speakers.map((s) => s.id)).toEqual(['a', 'b', 'c'])
+    expect(transcript.nextMs).toBe(20_000)
+    history.redo()
+    expect(history.note.transcript.turns.map((t) => t.id)).toEqual(['t1', 'x', 't2', 't3', 't4'])
+  })
+
+  it('undoes a change of speaker without taking away lanes the engine added since', () => {
+    const history = new NoteHistory(sampleNote())
+    history.edit(setTurnSpeaker(history.note, 't2', 'a'))
+    history.edit(splitTurn(history.note, 't3', 3, 'x'))
+    const { note } = history
+    const added = { speaker: 'b', startMs: 12_000, endMs: 13_000 }
+    const { turns, lanes } = note.transcript
+    history.absorb({
+      ...note,
+      transcript: { ...note.transcript, turns: turns.slice(1), lanes: [...lanes, added] },
+    })
+    history.undo()
+    history.undo()
+    expect(history.note.transcript.lanes).toEqual([...sampleNote().transcript.lanes, added])
+  })
+
+  it('puts an undone removal in its place by time when its neighbour is gone', () => {
+    const history = new NoteHistory(sampleNote())
+    history.edit(removeItem(history.note, 'm2'))
+    const late = { id: 'm5', kind: 'memo' as const, atMs: 9000, text: '' }
+    history.absorb({ ...history.note, notes: { ...history.note.notes, items: [late] } })
+    history.undo()
+    expect(history.note.notes.items.map((item) => item.id)).toEqual(['m2', 'm5'])
+  })
+
+  it('swaps in a whole new text as one step, even when ids move', () => {
+    const history = new NoteHistory(sampleNote())
+    const { transcript } = history.note
+    const next = { ...transcript, turns: [...transcript.turns].reverse(), lanes: [] }
+    history.edit({ ...history.note, transcript: next })
+    expect(history.note.transcript.turns.map((t) => t.id)).toEqual(['t3', 't2', 't1'])
+    for (let i = 0; i < 2; i++) {
+      history.undo()
+      expect(history.note).toEqual(sampleNote())
+      history.redo()
+      expect(history.note.transcript).toEqual(next)
+      history.absorb(structuredClone(history.note))
+    }
+  })
+
+  // Copies stand for a note the engine has touched: equal, but no longer the same objects.
+  it.each([false, true])('is exact after any mix of edits (on copies: %s)', (onCopies) => {
+    let x = 7
+    const pick = (n: number) => (x = (Math.imul(x, 48271) >>> 0) % 2147483647) % n
+    const any = (list: readonly { id: string }[]) => list[pick(list.length || 1)]?.id ?? ''
+    for (let run = 0; run < 40; run++) {
+      const history = new NoteHistory(sampleNote())
+      const seen = [history.note]
+      for (let i = 0; i < 40; i++) {
+        const { note } = history
+        const { turns, speakers } = note.transcript
+        const id = any(turns)
+        const segment = { file: `audio/${i}.opus`, durationMs: 900, source: 'recorded' as const }
+        const edits = [
+          () => splitTurn(note, id, 1 + pick(12)),
+          () => joinWithPrevious(note, id),
+          () => setTurnSpeaker(note, id, any(speakers)),
+          () => mergeSpeakers(note, any(speakers), any(speakers)),
+          () => addSpeaker(note),
+          () => renameSpeaker(note, any(speakers), `이름 ${pick(9)}`),
+          () => replaceTurnText(note, id, ['가 나 다', '네', '회의 끝'][pick(3)]!),
+          () => addItem(note, { kind: 'memo', atMs: pick(12_000), text: '메모' }),
+          () => removeItem(note, any(note.notes.items)),
+          () => (pick(4) ? note : cutAfter(note, 1000 + pick(note.manifest.durationMs))),
+          () => appendSound(note, { segments: [segment], gapMs: 5 }),
+        ]
+        if (history.edit(edits[pick(edits.length)]!())) seen.push(history.note)
+      }
+      const copies = structuredClone(seen)
+      const disturb = () => {
+        if (onCopies) history.absorb(structuredClone(history.note))
+      }
+      for (let i = seen.length - 2; i >= 0; i--) {
+        disturb()
+        history.undo()
+        expect(history.note).toEqual(copies[i])
+      }
+      expect(history.canUndo).toBe(false)
+      while (history.canRedo) {
+        disturb()
+        history.redo()
+      }
+      expect(history.note).toEqual(copies[copies.length - 1])
+    }
+  })
+})
+
+describe('a note of 5000 turns', () => {
+  const text = '오늘 회의에서 정한 내용을 다시 한 번 확인하고 다음 주까지 보내 주세요.'
+  const big = (): VoiceNote => {
+    const start = sampleNote()
+    const turns = Array.from({ length: 5000 }, (_, i) =>
+      turn(`t${i}`, 'ab'[i % 2]!, i * 13_000, text),
+    )
+    const lanes = turns.map(({ speaker, startMs, endMs }) => ({ speaker, startMs, endMs }))
+    return {
+      ...start,
+      manifest: { ...start.manifest, durationMs: 65_000_000 },
+      transcript: { ...start.transcript, turns, lanes },
+    }
+  }
+
+  const edits: [string, (note: VoiceNote, i: number) => VoiceNote][] = [
+    ['typing', (n, i) => replaceTurnText(n, `t${i * 40}`, `${text} ${i}`)],
+    ['splitting', (n, i) => splitTurn(n, `t${i * 40 + 1}`, 12)],
+    ['another speaker', (n, i) => setTurnSpeaker(n, `t${i * 40 + 2}`, i % 2 ? 'a' : 'b')],
+    ['a mark', (n, i) => addItem(n, { kind: 'mark', atMs: i, text: '' })],
+    ['a name', (n, i) => renameSpeaker(n, 'a', `이름 ${i}`)],
+    ['merging', (n) => mergeSpeakers(n, 'b', 'a')],
+  ]
+
+  it.each(edits)('%s takes a few milliseconds at most', (_, edit) => {
+    const history = new NoteHistory(big())
+    const times: number[] = []
+    for (let i = 0; i < 41; i++) {
+      const from = performance.now()
+      history.edit(edit(history.note, i))
+      times.push(performance.now() - from)
+      history.undo()
+      // Typing in a note that already has steps must cost the same.
+      if (i % 2) history.redo()
+    }
+    // The middle one, so that a busy machine does not decide.
+    times.sort((a, b) => a - b)
+    expect(times[20]).toBeLessThan(5)
+  })
+
+  it('keeps every other turn the same object, and a step holds only the change', () => {
+    const start = big()
+    const history = new NoteHistory(start)
+    history.edit(replaceTurnText(start, 't2500', '바뀐 글'))
+    const { turns } = history.note.transcript
+    expect(turns.filter((t, i) => t !== start.transcript.turns[i])).toHaveLength(1)
+    const held = JSON.stringify(history, (key, value: unknown) =>
+      key === 'current' ? undefined : value instanceof Map ? [...value] : value,
+    )
+    expect(held).toContain('바뀐 글')
+    expect(held.length).toBeLessThan(5000)
+  })
+})
