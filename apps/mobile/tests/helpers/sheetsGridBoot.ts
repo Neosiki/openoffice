@@ -101,6 +101,13 @@ export async function bootGrid(
   const runtime = await (kind === 'pc' ? pcUniver(container) : phoneUniver(container))
   runtime.univerAPI.createWorkbook({})
   const lazyWorkbookRef: { current: LazyWorkbookState | null } = { current: null }
+  // the phone's grid installs Univer's conditional formats itself (the mobile UI plugin does not)
+  const disposeCfPaint =
+    kind === 'phone'
+      ? (
+          await import('../../src/renderer/editors/sheets/grid/conditionalFormatPaint')
+        ).installConditionalFormatPaint(runtime)
+      : null
   const disposeCompat = installExcelCompat(runtime, lazyWorkbookRef)
   const messages: string[] = []
   const disposeJournal = installEditJournal(runtime, lazyWorkbookRef, {
@@ -182,6 +189,7 @@ export async function bootGrid(
     raw: (row: number, column: number) => sheet.getSheet().getCellRaw(row, column),
     dispose() {
       disposeJournal()
+      disposeCfPaint?.dispose()
       disposeCompat()
       // as mobileGrid's dispose: the hold's flush timer would outlive the grid
       disposeFormulaStreamHold(runtime)
