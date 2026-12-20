@@ -862,7 +862,8 @@ export async function extractQuickLook(
     family === 'hwp' ||
     family === 'md' ||
     family === 'pdf' ||
-    family === 'whiteboard'
+    family === 'whiteboard' ||
+    family === 'voice'
   ) {
     const { docBlocks, truncated } = parseDocBlocksFromText(plainText)
     result = {

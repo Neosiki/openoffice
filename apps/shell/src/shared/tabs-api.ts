@@ -14,6 +14,7 @@ export type TabKind =
   | 'diagram'
   | 'whiteboard'
   | 'image'
+  | 'voice'
   | 'video'
   | 'help'
 

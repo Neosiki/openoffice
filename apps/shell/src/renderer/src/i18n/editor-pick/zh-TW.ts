@@ -29,4 +29,5 @@ export const zhTW = {
   itemHwp: 'HWP',
   itemEpub: '電子書（EPUB）',
   itemImage: '圖片',
+  itemVoice: '錄音筆記',
 } satisfies Record<keyof typeof zh, string>
