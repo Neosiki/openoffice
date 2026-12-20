@@ -47,6 +47,7 @@ export const vi = {
   editorMindmap: 'Sơ đồ tư duy',
   editorWhiteboard: 'Bảng trắng',
   editorImage: 'Hình ảnh',
+  editorVoice: 'Ghi chú giọng nói',
   editorHwp: 'HWP',
   editorEpub: 'EPUB',
   editorHome: 'Trang chủ',

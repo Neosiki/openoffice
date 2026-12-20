@@ -26,8 +26,8 @@
 //!
 //! A live recorder holds the folder: a second one, and a recovery, fail with
 //! [`Error::InUse`] until it has finished, is dropped, or its process is gone.
-//! On an iPhone the folder must lie in the app's own container, because the
-//! system ends apps that are suspended with a lock in a shared one.
+//! Elsewhere than on an iPhone that is a lock on a file, so it also keeps other
+//! programs out.
 //!
 //! What a sudden end costs: the program alone, half a second (one page); the
 //! power, what came after the last sync, four to five seconds.

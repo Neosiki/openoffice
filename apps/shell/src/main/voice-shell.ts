@@ -23,6 +23,7 @@ import {
   voiceIsBusy,
   voiceIsSettled,
   voiceRecording,
+  type VoiceShell,
 } from '../../../voice/src/main/voice-main'
 import { resetSheetsShuttingDown } from '../../../sheets/src/main/sheets-main'
 import { VOICE_SHELL_CHANNELS, type RecordingNow } from '../shared/voice-api'
@@ -41,6 +42,10 @@ export interface VoiceShellDeps {
   titleChanged(contents: WebContents, title: string): void
   folderFor(contents: WebContents): string | null
   trayIcon(): NativeImage | null
+  hwp: VoiceShell['hwp']
+  isOpen(path: string): boolean
+  openDocument(path: string): void
+  writeNewDocument: VoiceShell['writeNewDocument']
 }
 
 let deps: VoiceShellDeps | null = null
@@ -117,6 +122,10 @@ export function installVoiceShell(given: VoiceShellDeps): void {
     titleChanged: given.titleChanged,
     folderFor: given.folderFor,
     trayIcon: given.trayIcon,
+    hwp: given.hwp,
+    isOpen: given.isOpen,
+    openDocument: given.openDocument,
+    writeNewDocument: given.writeNewDocument,
   })
   setUpdateRestartGate((goOn) => {
     if (!voiceIsBusy()) return false

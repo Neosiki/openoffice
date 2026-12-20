@@ -29,7 +29,8 @@
 //! discarded part is being cut off.
 //!
 //! Beside it lies `recorder.lock`, an empty file that a live recorder keeps
-//! locked through the system. It may stay, and goes with the folder.
+//! locked through the system. It may stay, and goes with the folder. An iPhone
+//! has none (`disk.rs`).
 //!
 //! While a recording runs, `durationMs`, `soundUntil` and `audio` are a few
 //! seconds old; everything else is written as soon as it changes.
@@ -429,6 +430,11 @@ pub(crate) fn cut(disk: &dyn Disk, dir: &Path, sounds: &[Sound], keep: u64) -> R
     }
     sync_dir(Some(&dir.join(AUDIO)));
     Ok(kept)
+}
+
+/// A recorder is alive in the folder, or a recovery runs there.
+pub fn in_use(dir: &Path) -> bool {
+    matches!(Lock::take(dir), Err(Error::InUse))
 }
 
 /// Opens a session folder that no recorder is writing any more, in whatever

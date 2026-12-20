@@ -780,6 +780,31 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   }
 
   /**
+   * For a copy that goes to somebody else (`writeNoteToSend`): what the person sees,
+   * and where its sound lies. Nothing is written to the note while `write` runs, and
+   * the note stays as it is. `soundMissing`: some of its sound cannot be read.
+   */
+  copyToSend<T>(
+    draft: Draft,
+    write: (from: {
+      note: VoiceNote
+      base: OpenedNote | null
+      sounds: ReadonlyMap<string, OutsideSound>
+      soundMissing: boolean
+    }) => Promise<T>,
+  ): Promise<T> {
+    return this.turn(async () => {
+      if (this.readOnly) throw new DocError('not-possible')
+      return write({
+        note: this.withNews(withDraft(this.saved, draft)),
+        base: await this.baseNow(),
+        sounds: this.outside,
+        soundMissing: this.sounds().some(({ place }) => place === null),
+      })
+    })
+  }
+
+  /**
    * "Delete the sound and keep the text". Cannot be undone. Not while there is a
    * recording that is added to this note: it would have nothing to be added to.
    */

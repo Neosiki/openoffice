@@ -17,9 +17,14 @@ export type StringKey = keyof typeof en
 export type TFunc = (key: StringKey, params?: Params) => string
 
 const LocaleContext = createContext<Lang>('en')
+let current: Lang = 'en'
+
+/** For code outside of components, in the language shown now. */
+export const t: TFunc = (key, params) => translate(current, key, params)
 
 export function LocaleProvider({ initial, children }: { initial: Lang; children: ReactNode }) {
   const [lang, setLang] = useState<Lang>(initial)
+  current = lang
   useEffect(
     () =>
       window.voiceApi.onLanguageChanged((next) => {

@@ -11,6 +11,14 @@ export const ko = {
   soundFiles: '오디오 파일',
   allFiles: '모든 파일',
 
+  dlgMakeTitle: '문서로 만들기',
+  filesHwp: '한글 문서',
+  filesWord: '워드 문서',
+  filesMarkdown: '마크다운',
+  filesSubtitles: '자막',
+  openNow: '그 파일은 지금 열려 있습니다. 다른 이름을 고르세요.',
+  failMake: '만들지 못했습니다. 노트는 그대로 있습니다. 다른 이름이나 다른 자리로 다시 해 보세요.',
+
   btnSave: '저장',
   btnDontSave: '저장 안 함',
   btnCancel: '취소',

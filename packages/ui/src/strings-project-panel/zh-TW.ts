@@ -47,6 +47,7 @@ export const zhTW = {
   editorMindmap: '心智圖',
   editorWhiteboard: '白板',
   editorImage: '圖片',
+  editorVoice: '錄音筆記',
   editorHwp: 'HWP',
   editorEpub: 'EPUB',
   editorHome: '首頁',

@@ -47,6 +47,7 @@ export const th = {
   editorMindmap: 'แผนผังความคิด',
   editorWhiteboard: 'ไวท์บอร์ด',
   editorImage: 'รูปภาพ',
+  editorVoice: 'บันทึกเสียง',
   editorHwp: 'HWP',
   editorEpub: 'EPUB',
   editorHome: 'หน้าแรก',

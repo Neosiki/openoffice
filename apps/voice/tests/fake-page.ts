@@ -1,5 +1,6 @@
 /** The bridge of a page, with what each call gets and what the app would say. No recorder is behind it. */
 import { vi } from 'vitest'
+import { defaultAiSettings, type AiStreamChunk, type AiStreamRequest } from '@genoffice/ai-provider'
 import { createNote, heardStart, type HeardRecord, type VoiceNote } from '@genoffice/voice-note'
 import type { RecordingStatus } from '@genoffice/voice-recorder'
 import type {
@@ -63,11 +64,21 @@ export function fakeBrowser(): void {
   })
   window.matchMedia = (() => ({ matches: false })) as never
   Element.prototype.scrollIntoView = () => {}
+  Element.prototype.scrollTo = () => {}
+}
+
+/** No program and no provider is behind it. */
+const SIGNED_IN = {
+  'claude-code': { provider: 'claude-code', state: 'ready', meteredAccepted: false },
+  codex: { provider: 'codex', state: 'ready', meteredAccepted: false },
 }
 
 export class FakePage {
   screen: VoiceScreen = { screen: 'start', nothingRecorded: false }
   private readonly handlers = new Map<string, Set<Say>>()
+  /** What the stand-in for an AI says, one answer for each request, and what it was sent. */
+  answers: Partial<AiStreamChunk>[][] = []
+  readonly asked: AiStreamRequest[] = []
 
   private readonly on = (name: string) => (handler: Say) => {
     const set = this.handlers.get(name) ?? new Set()
@@ -117,11 +128,42 @@ export class FakePage {
     onFileRenamed: this.on('renamed'),
     onMenuCommand: this.on('menu'),
     deleteSound: vi.fn<VoiceApi['deleteSound']>(() => Promise.resolve({ ok: true })),
+    makeDocument: vi.fn<VoiceApi['makeDocument']>(() =>
+      Promise.resolve({ ok: true, fileName: '회의.hwp', soundMissing: false }),
+    ),
+    makeCopy: vi.fn<VoiceApi['makeCopy']>(() =>
+      Promise.resolve({ ok: true, fileName: '회의 2.voicenote', soundMissing: false }),
+    ),
     goOnHearing: vi.fn(() => Promise.resolve()),
     stopHearing: vi.fn(() => Promise.resolve()),
     hearAgain: vi.fn(() => Promise.resolve()),
     onHearing: this.on('hearing'),
     onHeard: this.on('heard'),
+    ai: {
+      getSettings: () => Promise.resolve({ ...defaultAiSettings(), subscriptionNoticeSeen: true }),
+      setSettings: () => Promise.resolve(),
+      onSettingsChanged: this.on('ai-settings'),
+      getPanelPrefs: () => Promise.resolve({}),
+      setPanelPrefs: () => Promise.resolve(),
+      onPanelPrefsChanged: this.on('ai-prefs'),
+      onAiStream: this.on('ai-stream'),
+      aiStream: (request: AiStreamRequest) => {
+        // As it goes over the bridge: nothing in it may change afterwards.
+        this.asked.push(JSON.parse(JSON.stringify(request)) as AiStreamRequest)
+        const answer = this.answers.shift() ?? [{ type: 'delta', text: 'ok' }]
+        for (const chunk of [...answer, { type: 'done' }]) {
+          this.say('ai-stream', { requestId: request.requestId, ...chunk })
+        }
+        return Promise.resolve()
+      },
+      aiStreamCancel: () => Promise.resolve(),
+    },
+    subscription: {
+      statuses: () => Promise.resolve(SIGNED_IN),
+      recheck: () => Promise.resolve(SIGNED_IN),
+      onChanged: this.on('subscription'),
+      onUsage: this.on('usage'),
+    },
     models: vi.fn<VoiceApi['models']>(() =>
       Promise.resolve({ available: true, languages: ['en', 'ko', 'ja'], missing: [] }),
     ),
