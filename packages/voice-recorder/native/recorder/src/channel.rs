@@ -28,6 +28,7 @@
 //! | `finish` | ends the recording and keeps all of it |
 //! | `keep-recording`, `discard-and-finish` | the answers to `ask-after-break`, with its `confirmFromMs` |
 //! | `leave` | the app is about to end on purpose, and is not to be started again |
+//! | `system-is-ending` | the computer is said to shut down, or the person to log out: an app that is gone soon after is started again only after a minute |
 //!
 //! Each may carry an `id`, a number of the app's choice, and a `session`, which
 //! then has to be the right one.
@@ -117,6 +118,7 @@ pub enum Ask {
         confirm_from_ms: u64,
     },
     Leave,
+    SystemIsEnding,
     #[cfg(feature = "test-input")]
     Test(crate::test_input::Change),
 }

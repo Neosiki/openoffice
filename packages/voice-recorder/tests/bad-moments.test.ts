@@ -401,6 +401,18 @@ describe('an app that leaves', () => {
     await finish(place, pid)
   }, 60_000)
 
+  it('with the system that then does not end is back after a minute', async () => {
+    // ten minutes in one
+    const place = enter({ speed: 10 })
+    const app = place.startApp(undefined, true)
+    await place.heard('said')
+    killTree(app.pid!)
+    const gone = Date.now()
+    const back = await until('the app', () => place.news().find((n) => n.what === 'attached-again'))
+    expect(back.at - gone).toBeGreaterThan(5_900)
+    await finish(place, await place.recorderPid())
+  }, 60_000)
+
   it('is not held up by a recorder that does not answer', async () => {
     const place = enter()
     const silent = await silentRecorder(place)

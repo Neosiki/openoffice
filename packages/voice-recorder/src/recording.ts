@@ -361,6 +361,17 @@ export class Recording extends EventEmitter<RecordingEvents> {
     this.detach()
   }
 
+  /**
+   * The computer is about to shut down, or the person to log out. Should this app
+   * be gone then, and the recorder still be there after a minute, somebody has
+   * called it off, and the recorder starts the app again. When the app stays,
+   * nothing has to be taken back. Never rejects, and need not be waited for.
+   */
+  async systemIsEnding(): Promise<void> {
+    const said = this.line.ask({ type: 'system-is-ending' }).catch(() => {})
+    await Promise.race([said, pause(LEAVE_WITHIN_MS, null, { ref: false })])
+  }
+
   private async sayGoodbye(): Promise<void> {
     await sayLeft(this.host)
     // One that is being started would bring the app back.
