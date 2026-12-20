@@ -12,7 +12,7 @@ import {
   type HeardRecord,
 } from '@genoffice/voice-note'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { makeKit, seconds } from './fake-kit'
+import { makeKit, pitchOf, seconds, tones } from './fake-kit'
 import { nodeHost } from './node-host'
 
 // The fakes are found by size, so they get names and sizes of their own.
@@ -28,6 +28,13 @@ vi.mock('../src/models', async (original) => {
     SPEECH_MODELS: [TRANSCRIBE_MODEL, DIARIZE_MODEL],
   }
 })
+const limit = vi.hoisted(() => ({ ms: 120_000 }))
+vi.mock('../src/alike', async (original) => ({
+  ...(await original<typeof import('../src/alike')>()),
+  get ALIKE_LIMIT_MS() {
+    return limit.ms
+  },
+}))
 const { Speech } = await import('../src/speech')
 import type { HearNoteOptions, NoteToHear, SpeechSetup } from '../src/speech'
 
@@ -315,5 +322,94 @@ describe('the words of a sound alone', () => {
     expect(texts).toEqual(['310 320'])
     expect(places).toEqual([1, 0])
     expect(pids).toHaveLength(3)
+  })
+})
+
+describe('voices that may be one person', () => {
+  /** 1 talks with 2 for eleven half minutes, and then 3 does. */
+  const DURATION = 22 * 30_000
+  const stretches = Array.from({ length: 22 }, (_, i) => i * 30_000).flatMap((at, i) => [
+    { voice: i < 11 ? 1 : 3, startMs: at, endMs: at + 5000 },
+    { voice: 2, startMs: at + 6000, endMs: at + 9000 },
+  ])
+  /** The diarizer hears 1 and 3 as `one` and `three` when they are played by turns. */
+  const hears = (one: number, three: number, how: object = {}) =>
+    models({ voices: { tones: { [pitchOf(1)]: one, [pitchOf(3)]: three }, ...how } })
+
+  let job: NoteToHear
+  beforeAll(async () => {
+    const path = join(dir, 'alike.tmp')
+    const sound = tones(stretches, DURATION)
+    await writeFile(path, Buffer.concat([Buffer.alloc(7), sound]))
+    const [half, length] = [DURATION / 2, sound.length / 2]
+    // two sounds inside another file, as in a note that was recorded on
+    const part = { path, durationMs: half, length, raw: 's16' as const }
+    const sounds = [
+      { ...part, startMs: 0, at: 7 },
+      { ...part, startMs: half, at: 7 + length },
+    ]
+    const rest = { gaps: [], language: 'auto', fromMs: DURATION, known: 'voices' as const }
+    job = { sounds, durationMs: DURATION, ...rest, stretches }
+  })
+  const withWords = () => ({ ...job, fromMs: DURATION - 60_000 })
+  const kinds = (records: readonly HeardRecord[]) => records.map(({ kind }) => kind)
+
+  it('are played to it by turns once the words are there', async () => {
+    await hears(5, 5)
+    const records = await hear(new Speech(setup), withWords())
+    expect(kinds(records)).toEqual(['piece', 'alike'])
+    expect(records.at(-1)).toEqual({ kind: 'alike', groups: [[1, 3]] })
+    expect(pids).toHaveLength(2)
+    expect(pids.some(alive)).toBe(false)
+  })
+
+  it('are two people when it still tells them apart, which is an answer too', async () => {
+    await hears(5, 6)
+    const records = await hear(new Speech(setup), job)
+    expect(records).toEqual([{ kind: 'alike', groups: [] }])
+  })
+
+  it('are looked for first when nobody sees the words before they are complete', async () => {
+    await hears(5, 5)
+    const records = await hear(new Speech(setup), { ...withWords(), alikeFirst: true })
+    expect(kinds(records)).toEqual(['alike', 'piece'])
+  })
+
+  it('are not looked for when they talk with each other, or when that was done before', async () => {
+    await hears(5, 5)
+    const talking = stretches.map((one) => ({ ...one, voice: one.voice === 3 ? 1 : one.voice }))
+    expect(await hear(new Speech(setup), { ...job, stretches: talking })).toEqual([])
+    const { stretches: _known, ...done } = job
+    expect(await hear(new Speech(setup), done)).toEqual([])
+    expect(pids).toEqual([])
+  })
+
+  it('never make a finished note fail', async () => {
+    const speech = new Speech(setup)
+    for (const how of [{ broken: true }, { dieInVoices: true }]) {
+      await hears(5, 5, how)
+      expect(kinds(await hear(speech, withWords()))).toEqual(['piece'])
+    }
+    await hears(5, 5)
+    const full = hear(speech, job, { onRecord: () => Promise.reject(new Error('no room')) })
+    await expect(full).resolves.toEqual([])
+    expect(pids.some(alive)).toBe(false)
+  })
+
+  it('are given up when it takes too long or the person stops it', async () => {
+    await hears(5, 5, { slow: 60_000 })
+    const speech = new Speech(setup)
+    limit.ms = 1000
+    expect(await hear(speech, job).finally(() => (limit.ms = 120_000))).toEqual([])
+    const stop = new AbortController()
+    const stopped = hear(speech, job, { signal: stop.signal })
+    await vi.waitFor(() => expect(pids).toHaveLength(2), PATIENT)
+    stop.abort()
+    expect(await stopped).toEqual([])
+    const all = hear(speech, job)
+    await vi.waitFor(() => expect(pids).toHaveLength(3), PATIENT)
+    await speech.stopAll()
+    expect(await all).toEqual([])
+    expect(pids.some(alive)).toBe(false)
   })
 })

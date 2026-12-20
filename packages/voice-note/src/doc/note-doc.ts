@@ -512,6 +512,8 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       language: again ? work.note.language : manifest.language,
       fromMs: heard?.nextMs ?? (again ? 0 : transcript.nextMs),
       known: heard === null ? 'nothing' : heard.stretches === null ? 'start' : 'voices',
+      ...(heard?.stretches && !heard.alike && { stretches: heard.stretches }),
+      ...(again && { alikeFirst: true }),
     }
   }
 
@@ -542,6 +544,11 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
         // The old text is whole; half of a new one is nothing to go on with.
         await this.forgetRedo()
         if (!this.needsText()) return this.hearing.show({ kind: 'idle' })
+      }
+      if (this.now.transcript.state === 'done') {
+        // All of the text was there, and only the question who is the same person was left.
+        this.hearing.show({ kind: 'idle' })
+        return this.keepText()
       }
       await this.setStopped(true)
       this.hearing.show({ kind: 'stopped' })

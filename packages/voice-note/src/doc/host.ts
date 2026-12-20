@@ -4,7 +4,7 @@
  */
 import type { ByteSource } from '../file/bytes'
 import type { OpenedNote } from '../file/read-note'
-import type { Heard, HeardRecord } from '../merge/heard'
+import type { Heard, HeardRecord, Stretch } from '../merge/heard'
 import type { AudioSegment, Manifest, NoteItem, Notes, Transcript, VoiceNote } from '../model/types'
 
 // ---- work folders ---------------------------------------------------------------
@@ -203,6 +203,13 @@ export interface HearingOrder {
   fromMs: number
   /** What an earlier run already gave: nothing, the `start` record, or the voices as well. */
   known: 'nothing' | 'start' | 'voices'
+  /** The voices an earlier run found, when it did not get to say which of them are one person. */
+  stretches?: readonly Stretch[]
+  /**
+   * That is found out before the words and not after them: nothing of this text
+   * is shown before all of it is there, and then it is taken over in one step.
+   */
+  alikeFirst?: boolean
 }
 
 /** `Code`: the names the app's engine gives its failures. */

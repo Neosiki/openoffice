@@ -12,9 +12,10 @@
  *       [--language ko]
  *       [--kill n]          ends the process in the middle of a piece, every n pieces, and goes on
  *       [--out file]        the records, as in heard.json
- *       Says how fast it was and the most memory each process took. The sound is
- *       anything `ieum-voice-tool` reads, or bare 16 kHz numbers (.s16, .f32).
- *       Run one at a time, on a quiet computer.
+ *       Says how fast it was, how many voices turned out to be one person
+ *       (`one person: 3` is one group of three voices), and the most memory each
+ *       process took. The sound is anything `ieum-voice-tool` reads, or bare
+ *       16 kHz numbers (.s16, .f32). Run one at a time, on a quiet computer.
  *
  * It prints counts and times, never what was said.
  */
@@ -81,10 +82,11 @@ async function hear(note: Omit<NoteToHear, 'known' | 'fromMs' | 'gaps'>, every =
     let pieces = 0
     const { heard } = got
     const known = !heard ? 'nothing' : heard.stretches === null ? 'start' : 'voices'
+    const stretches = heard?.alike ? null : heard?.stretches
     const fromMs = heard?.nextMs ?? 0
     try {
       await speech.hearNote(
-        { ...note, gaps: [], known, fromMs },
+        { ...note, gaps: [], known, fromMs, ...(stretches && { stretches }) },
         {
           signal: new AbortController().signal,
           onRecord: (record) => {
@@ -145,6 +147,8 @@ if (command === 'silence') {
     `${heard.pieces.length} pieces, ${heard.pieces.flatMap(({ words }) => words).length} words,`,
     `${new Set(heard.stretches?.map(({ voice }) => voice)).size} voices, to the end: ${heard.nextMs === durationMs}`,
   )
+  const groups = heard.alike?.map((group) => group.length)
+  console.log(`  one person: ${groups ? groups.join(', ') || 'none' : 'not asked'}`)
   for (const [name, [all, own]] of peaks) console.log(`  ${name}: ${all} MB, ${own} of its own`)
 } else {
   console.log(readFileSync(import.meta.filename, 'utf8').split('*/')[0])
