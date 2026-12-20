@@ -8,6 +8,7 @@ import { findRecording, resumeRecording, startRecording, type Recording } from '
 import { readReach } from '../src/line'
 import {
   clearRooms,
+  kill,
   finish,
   isRunning,
   killTree,
@@ -159,7 +160,7 @@ describe('a recorder that cannot be started again', () => {
     for (const place of [ending, late]) pretend(place, 'process.exit(3)')
     const end = first.recording.finish()
     const failed = expect(end).rejects.toMatchObject({ code: 'io' })
-    for (const place of [ending, late]) process.kill(await place.recorderPid(), 'SIGKILL')
+    for (const place of [ending, late]) kill(await place.recorderPid())
     await until('the bad news', () => second.events.at(-1) === 'lost', 50_000)
     await failed
     expect(first.events).toEqual(['lost'])
@@ -181,7 +182,7 @@ describe('a recorder that cannot be started again', () => {
     const { recording, events } = await start(place)
     await wait(600)
     pretend(place, 'process.exit(3)')
-    process.kill(await place.recorderPid(), 'SIGKILL')
+    kill(await place.recorderPid())
     await until('the bad news', () => events.at(-1) === 'lost', 50_000)
     place.host.program = place.recorder
     const order = { session: place.session, microphone: 'test-1' }
@@ -200,7 +201,7 @@ describe('a recorder that cannot be started again', () => {
     await wait(2_500)
     pretend(place, `require('fs').writeFileSync('asked', argv.join('\\n')); process.exit(3)`)
     const then = place.origin + (Date.now() - place.origin) * 10
-    process.kill(await place.recorderPid(), 'SIGKILL')
+    kill(await place.recorderPid())
     const asked = await until('the next one', () =>
       existsSync(join(place.home, 'asked')) ? readFileSync(join(place.home, 'asked'), 'utf8') : '',
     )
@@ -215,7 +216,7 @@ describe('what a dead recorder leaves behind', () => {
     const { recording } = await start(place)
     recording.detach()
     const pid = await place.recorderPid()
-    process.kill(pid, 'SIGKILL')
+    kill(pid)
     await until('its end', () => !isRunning(pid))
     expect(await readReach(place.home)).not.toBeNull()
     // An error nobody listens to fails this run, as it ended the app.
@@ -233,7 +234,7 @@ describe('what the person asked for last', () => {
   const cutShort = async (place: Room, ask: () => Promise<void>): Promise<void> => {
     const pid = await place.recorderPid()
     const asked = ask()
-    process.kill(pid, 'SIGKILL')
+    kill(pid)
     await asked
   }
 
@@ -345,7 +346,7 @@ describe('two who follow the same recording', () => {
       await first.recording.pause()
       await second.recording.resume()
       await wait(400)
-      process.kill(await place.recorderPid(), 'SIGKILL')
+      kill(await place.recorderPid())
       await until('both', () => [first, second].every(({ events }) => events.at(-1) === 'resumed'))
       const { durationMs } = first.recording.status
       await until('sound', () => first.recording.status.durationMs > durationMs + 200)
@@ -360,7 +361,7 @@ describe('two who follow the same recording', () => {
     const second = follow((await findRecording(place.host))!)
     for (let i = 0; i < 2; i++) {
       await wait(800)
-      process.kill(await place.recorderPid(), 'SIGKILL')
+      kill(await place.recorderPid())
       for (const { events } of [first, second]) {
         await until('both', () => events.at(-1) === 'resumed')
         expect(events.splice(0)).toEqual(['interrupted', 'resumed'])
@@ -389,7 +390,7 @@ describe('an app that leaves', () => {
     const app = place.startApp(0)
     await place.heard('started')
     const dead = await place.recorderPid()
-    process.kill(dead, 'SIGKILL')
+    kill(dead)
     await until('the end of the app', () => app.exitCode !== null, 9_000)
     const pid = await until('the late recorder', async () => {
       const reach = await readReach(place.home)
@@ -406,7 +407,7 @@ describe('an app that leaves', () => {
     const place = enter({ speed: 10 })
     const app = place.startApp(undefined, true)
     await place.heard('said')
-    killTree(app.pid!)
+    killTree(app.pid)
     const gone = Date.now()
     const back = await until('the app', () => place.news().find((n) => n.what === 'attached-again'))
     expect(back.at - gone).toBeGreaterThan(5_900)
@@ -431,7 +432,7 @@ describe('an app that leaves', () => {
       place.host.relaunch = [process.execPath, '-e', note]
       const app = place.startApp(after)
       await place.heard('started')
-      process.kill(await place.recorderPid(), 'SIGKILL')
+      kill(await place.recorderPid())
       await until('the end of the app', () => app.exitCode !== null)
       await wait(3_000)
       expect(existsSync(join(place.home, mark))).toBe(false)
@@ -452,7 +453,7 @@ describe('a recorder', () => {
     await place.heard('started')
     const pid = await place.recorderPid()
     await wait(300)
-    killTree(app.pid!)
+    killTree(app.pid)
     const killed = performance.now()
     // Nobody looks in meanwhile: whoever attaches is an app, and then it is there.
     await until('the app', () => place.news().find((n) => n.what === 'attached-again'), 25_000)

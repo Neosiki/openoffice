@@ -79,6 +79,7 @@ jobs:
           workspaces: |
             apps/sheets/native/xlsx-engine
             packages/file-parse/native/parse-sidecar
+            packages/voice-recorder/native
 
       - name: Cache electron binaries
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -113,6 +114,10 @@ jobs:
           engine=apps/sheets/native/xlsx-engine/target
           mkdir -p "$engine/x86_64-pc-windows-gnu/release"
           cp "$engine/release/xlsx-sidecar.exe" "$engine/x86_64-pc-windows-gnu/release/"
+
+      # nothing until apps/voice/release.json says that voice notes are released
+      - name: Prepare voice notes
+        run: node tools/prepare-voice.mjs
 
       - name: Package
         run: npm run dist:win -w @genoffice/shell -- --publish never
@@ -166,6 +171,9 @@ jobs:
           status=$(powershell -NoProfile -Command "(Get-AuthenticodeSignature '$installer').Status")
           [ "$(echo "$status" | tr -d '\r')" = "NotSigned" ] || { echo "the installer is signed ($status)"; exit 1; }
 
+      - name: Voice notes are in the package if and only if they are released
+        run: node tools/check-voice-packaged.mjs apps/shell/release/win-unpacked/resources
+
       # The packaged app itself, run without a window: a Markdown, a CSV (through
       # the xlsx sidecar) and a draw.io file (draw.io read from drawio.asar,
       # decision 0166) are exported to PDF
@@ -199,6 +207,8 @@ jobs:
           $setup = Get-Item apps/shell/release/IeumOffice-Setup-*.exe | Select-Object -First 1
           $done = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
           if ($done.ExitCode -ne 0) { throw "the installer ended with $($done.ExitCode)" }
+          $voice = (Get-Content apps/voice/release.json -Raw | ConvertFrom-Json).released
+          if ((Test-Path "$classes\.voicenote") -ne $voice) { throw "voice notes are released: $voice, but .voicenote is not registered accordingly" }
 
           if (-not (Get-Content apps/image/release.json -Raw | ConvertFrom-Json).released) {
             if (Test-Path "$classes\IeumOffice.Image") { throw 'the image editor is registered before its release' }
@@ -244,6 +254,26 @@ jobs:
           # _?= keeps the uninstaller in place, so that waiting for it means it is done
           Start-Process $uninstaller.FullName -ArgumentList '/S', "_?=$(Split-Path $exe)" -Wait
           if (Test-Path "$classes\IeumOffice.Image") { throw 'the entry stayed after uninstalling' }
+
+      # A recording goes on while the app is closed, and the installer ends every
+      # program of its folder. Here only: it must never be tried on a person's computer
+      - name: A recording is finished before it is installed over or uninstalled
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Content apps/voice/release.json -Raw | ConvertFrom-Json).released) { Write-Output 'voice notes are not released'; exit 0 }
+          # the recorder that plays a sound file instead of opening a microphone
+          cargo build --locked --workspace --features ieum-voice-recorder/test-input --manifest-path packages/voice-recorder/native/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'the recorder for tests was not built' }
+          $setup = (Get-Item apps/shell/release/IeumOffice-Setup-*.exe | Select-Object -First 1).FullName
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $command = (Get-ItemProperty 'Registry::HKEY_CLASSES_ROOT\IeumOffice.VoiceNote\shell\open\command').'(default)'
+          if ($command -notmatch '^"([^"]+)" "%1"$') { throw "unexpected command: $command" }
+          $env:IEUM_INSTALLER = $setup
+          $env:IEUM_INSTALLED = Split-Path $Matches[1]
+          npm exec -w @genoffice/voice-recorder -- vitest run tests/installer.ci.test.ts
+          if ($LASTEXITCODE -ne 0) { throw 'a recording was not finished' }
 
       - name: List the release files
         run: ls -la apps/shell/release

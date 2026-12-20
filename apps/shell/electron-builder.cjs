@@ -10,6 +10,9 @@
 const { execFileSync } = require('node:child_process')
 const { existsSync, readFileSync, readdirSync, rmSync } = require('node:fs')
 const { dirname, join } = require('node:path')
+const { voiceParts, voiceReleased, assertVoicePartsPresent, addVcRuntime } = require(
+  join(__dirname, 'voice-packaging.cjs'),
+)
 
 // Product identity of the installed app. PRODUCT_NAME must equal PRODUCT_NAME
 // in packages/i18n/src/product.ts and "productName" in ./package.json, and the
@@ -51,6 +54,8 @@ if (winArm64 && !process.env.ELECTRON_BUILDER_7Z_FILTER) {
   process.env.ELECTRON_BUILDER_7Z_FILTER = 'BCJ'
 }
 const winArch = winArm64 ? 'arm64' : 'x64'
+const VOICE_RELEASED = voiceReleased()
+const voice = voiceParts({ released: VOICE_RELEASED, winArm64 })
 const winSidecarTarget = winArm64 ? 'aarch64-pc-windows-msvc' : 'x86_64-pc-windows-gnu'
 const WIN_SIDECAR = `../sheets/native/xlsx-engine/target/${winSidecarTarget}/release/xlsx-sidecar.exe`
 const WIN_PARSE_SIDECAR = winArm64
@@ -239,6 +244,11 @@ function packagedResourcesDir(context) {
   }
   return join(context.appOutDir, 'resources')
 }
+
+const packOf = (context) => ({
+  platform: context.electronPlatformName,
+  arch: ARCH_NAMES[context.arch],
+})
 
 async function packDrawioArchive(context) {
   // the asar tool electron-builder itself packs app.asar with
@@ -484,9 +494,9 @@ const PDFIUM_NOTICE_TERMS = ['@embedpdf/pdfium', 'Copyright 2014 PDFium Authors'
 // tools/gen-third-party-notices.mjs writes this header after the repo NOTICE,
 // and one crate-count line per Rust component (xlsx-sidecar, rhwp_bg.wasm,
 // ieum-parse-sidecar, hwp5_bg.wasm, print_layout_bg.wasm, whiteboard_engine_bg.wasm,
-// image_engine_bg.wasm)
+// image_engine_bg.wasm, and the voice programs once they are released)
 const NOTICE_HEADER = `${PRODUCT_NAME} — Third-Party Software Notices`
-const RUST_COMPONENTS = 7
+const RUST_COMPONENTS = VOICE_RELEASED ? 8 : 7
 const CRATE_COUNT_LINE = /^[1-9]\d* crates, all under permissive terms:$/gm
 
 /**
@@ -803,6 +813,7 @@ const FILE_ASSOCIATIONS = [
   },
   // Open With only: a picture already has the viewer the person is used to
   ...(IMAGE_EDITOR_RELEASED ? PICTURE_ASSOCIATIONS : []),
+  ...voice.associations,
 ]
 
 const config = {
@@ -890,6 +901,7 @@ const config = {
       to: 'modules/whiteboard',
     },
     ...(IMAGE_EDITOR_RELEASED ? [{ from: '../image/out', to: 'modules/image' }] : []),
+    ...voice.resources,
     // PDF text editing engines: the bundled main resolves these under
     // Resources/wasm when node_modules is absent (apps/pdf/src/main/wasm-path.ts)
     {
@@ -1040,6 +1052,7 @@ const config = {
     // .drawio / .dio resolve to the type identifier draw.io exports, also on a
     // Mac without draw.io: "set as default" (src/main/default-app.ts) names it
     extendInfo: {
+      ...voice.macInfo,
       UTExportedTypeDeclarations: [
         {
           UTTypeIdentifier: 'io.github.pblsketch.ieumoffice.whiteboard',
@@ -1050,6 +1063,7 @@ const config = {
             'public.mime-type': ['application/vnd.ieumoffice.whiteboard+zip'],
           },
         },
+        ...voice.typeDeclarations,
       ],
       UTImportedTypeDeclarations: [
         {
@@ -1065,8 +1079,8 @@ const config = {
     },
     hardenedRuntime: true,
     gatekeeperAssess: false,
-    entitlements: 'build/entitlements.mac.plist',
-    entitlementsInherit: 'build/entitlements.mac.plist',
+    entitlements: voice.macEntitlements ?? 'build/entitlements.mac.plist',
+    entitlementsInherit: voice.macEntitlements ?? 'build/entitlements.mac.plist',
     notarize: true,
     extraResources: [
       {
@@ -1082,6 +1096,7 @@ const config = {
         from: 'python-runtime/darwin-${arch}',
         to: 'python',
       },
+      ...voice.mac,
     ],
   },
   win: {
@@ -1137,6 +1152,7 @@ const config = {
         from: 'python-runtime/win32-${arch}',
         to: 'python',
       },
+      ...voice.win,
     ],
   },
   // Unlike win (which cross-compiles the sidecar to an explicit target
@@ -1217,6 +1233,7 @@ const config = {
         from: 'python-runtime/linux-${arch}',
         to: 'python',
       },
+      ...voice.linux,
     ],
   },
   // Same "@genoffice/shell" problem as executableName above: the default deb
@@ -1249,6 +1266,7 @@ const config = {
       'libatspi2.0-0 | libatspi2.0-0t64',
       'libuuid1',
       'libsecret-1-0 | libsecret-1-0t64',
+      ...voice.debDepends,
     ],
     // expose the ieumoffice command line shipped inside the app
     afterInstall: 'build/linux-after-install.sh',
@@ -1289,6 +1307,7 @@ const config = {
   },
   afterPack: async (context) => {
     await packDrawioArchive(context)
+    addVcRuntime({ ...packOf(context), resourcesDir: packagedResourcesDir(context) })
   },
   afterSign: async (context) => {
     verifyBundledPythonSignatures(context)
@@ -1299,6 +1318,7 @@ const config = {
     assertExtraResourceSources()
     ensureThirdPartyNotices()
     assertModuleTreesPresent()
+    assertVoicePartsPresent({ ...packOf(context), bothMacCpus: includeMacX64, winArm64 })
     assertPdfStructureProcessBuilt()
     assertRenderPagesScriptBuilt()
     ensureCliBundleCarriesAppVersion()
