@@ -3,26 +3,29 @@
  * voices in a long recording; the app then asks, and only the person merges.
  */
 
-import { namedApart, readGroups, withGroups } from '../model/alike'
+import { readGroups, readPairs, stillOpen, withGroups, withPairs } from '../model/alike'
 import type { VoiceNote } from '../model/types'
 import { firstFrom } from '../merge/voices'
 import { mergeAll } from './speakers'
 
 /**
  * The groups to ask about, whoever spoke most first. Not among them: speakers
- * who are gone, and groups in which a person has given two different names.
+ * who are gone, and whom a person told apart with an answer or with two names.
  */
 export function alikeGroups({ transcript }: VoiceNote): string[][] {
   const listed = new Set<unknown>(transcript.speakers.map(({ id }) => id))
   const groups = readGroups(transcript.alike, (id) => (listed.has(id) ? (id as string) : null))
-  return groups.filter((group) => !namedApart(transcript, group))
+  return stillOpen(transcript, groups)
 }
 
 /** "The same person": makes one speaker of the group. For `keep` see `mergeAll`. */
 export const joinAlike = (note: VoiceNote, group: readonly string[], keep?: string): VoiceNote =>
   mergeAll(note, group, keep)
 
-/** "Not the same person": the question does not come back. The speakers stay as they are. */
+/**
+ * "Not the same person", of every two in the group. They are never asked about
+ * again, whatever is recorded onto the note. The speakers stay as they are.
+ */
 export function dismissAlike(note: VoiceNote, group: readonly string[]): VoiceNote {
   const { transcript } = note
   const asked = new Set(group)
@@ -30,7 +33,11 @@ export function dismissAlike(note: VoiceNote, group: readonly string[]): VoiceNo
     (one) => one.filter((id) => asked.has(id)).length < 2,
   )
   const next = withGroups(transcript, left)
-  return next === transcript ? note : { ...note, transcript: next }
+  if (next === transcript) return note
+  const listed = transcript.speakers.map(({ id }) => id).filter((id) => asked.has(id))
+  const pairs = listed.flatMap((a, i) => listed.slice(i + 1).map((b) => [a, b]))
+  const apart = readPairs([...(transcript.notAlike ?? []), ...pairs], (id) => id as string)
+  return { ...note, transcript: withPairs(next, apart) }
 }
 
 /** Long enough to know a voice by, and no longer than somebody waits. */

@@ -81,6 +81,8 @@ export interface Transcript {
    * there is none. Read it through `alikeGroups`.
    */
   alike?: readonly (readonly string[])[]
+  /** Pairs of speakers a person said are two people. They are not asked about again. */
+  notAlike?: readonly (readonly [string, string])[]
   /** The results (`run`) whose suggestion was taken in, so that none is made twice. */
   alikeRuns?: readonly string[]
 }

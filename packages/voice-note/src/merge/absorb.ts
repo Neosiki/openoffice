@@ -8,7 +8,7 @@
  * open note, the last saved one ("do not save") and a recovered draft.
  */
 
-import { namedApart, readGroups, withGroups } from '../model/alike'
+import { readGroups, regroup, stillOpen, withGroups } from '../model/alike'
 import { newId } from '../model/ids'
 import type { Lane, Speaker, Transcript, Turn, VoiceNote } from '../model/types'
 import { NoteHistory } from '../ops/history'
@@ -54,7 +54,9 @@ export function withRedo(note: VoiceNote, redo: Heard): VoiceNote {
   const speakers = next.transcript.speakers.filter(
     ({ id, name }) => name !== null || speaking.has(id),
   )
-  const written = { ...next, transcript: { ...next.transcript, speakers } }
+  const listed = new Set(speakers.map(({ id }) => id))
+  const told = { ...next.transcript, speakers }
+  const written = { ...next, transcript: regroup(told, (id) => (listed.has(id) ? id : null)) }
   return withSuggestion(written, redo, transcript.turns)
 }
 
@@ -74,12 +76,13 @@ function withSuggestion(note: VoiceNote, heard: Heard, old: readonly Turn[]): Vo
   const found = readGroups(heard.alike, (voice) => {
     const speaker = people.find(voice as number)
     return speaker !== null && listed.has(speaker) ? speaker : null
-  }).filter((group) => !namedApart(transcript, group))
+  })
+  const open = stillOpen(transcript, found)
   // What an earlier result said and nobody answered stands, unless this one speaks of the same people.
-  const now = new Set(found.flat())
+  const now = new Set(open.flat())
   const waiting = alike.filter((group) => !group.some((id) => now.has(id)))
   const told = { ...transcript, alikeRuns: [...alikeRuns, heard.run] }
-  return { ...note, transcript: withGroups(told, [...found, ...waiting]) }
+  return { ...note, transcript: withGroups(told, [...open, ...waiting]) }
 }
 
 /** `old` is the text in which the people are already known, from another result than `heard`. */

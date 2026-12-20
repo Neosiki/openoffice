@@ -21,6 +21,7 @@ import {
   type NoteHost,
   type VoiceNote,
   type WriteOrder,
+  UnsavedRecordings,
 } from '../src/index'
 import { piece, start, voices } from './heard-helpers'
 import { sink, soundBytes, source } from './helpers'
@@ -43,6 +44,13 @@ class Computer {
   compare: (told: HearingTold) => Promise<void> = (told) =>
     tell(told, [{ kind: 'alike', groups: [[1, 2]] }])
   cannotCompare?: true
+  /** How many comparisons are going on. */
+  comparing = 0
+  write = async ({ path, note, base, sounds }: WriteOrder): Promise<void> => {
+    const out = sink()
+    await writeNote({ note, base, sounds, sink: out })
+    this.files.set(path, { bytes: out.bytes(), mtimeMs: ++this.writes })
+  }
 
   constructor() {
     const createdAt = '2026-12-21T05:00:00.000Z'
@@ -60,7 +68,7 @@ class Computer {
     return this.orders.filter(({ alike }) => alike === 'only').length
   }
 
-  private host(): NoteHost {
+  host(): NoteHost {
     const { folders, files } = this
     const of = (name: string) => folders.get(name)!
     const audio = [{ file: 'audio/0001.opus', startMs: 0, durationMs: 10_000 }]
@@ -103,11 +111,7 @@ class Computer {
           opened: await openNote(source(files.get(path)!.bytes)),
           stamp: (await stampOf(path))!,
         }),
-        write: async ({ path, note, base, sounds }: WriteOrder) => {
-          const out = sink()
-          await writeNote({ note, base, sounds, sink: out })
-          files.set(path, { bytes: out.bytes(), mtimeMs: ++this.writes })
-        },
+        write: (order: WriteOrder) => this.write(order),
         contentsOf: ({ archive }: { archive: { entries: readonly { header: object }[] } }) =>
           JSON.stringify(archive.entries.map(({ header }) => header)),
         sound: (_folder: string, path: string) => later({ ...source(soundBytes(900)), path }),
@@ -123,7 +127,8 @@ class Computer {
           if (order.alike !== 'only') return this.words(order, told)
           told.onPlace(0)
           told.onProgress({ step: 'alike', atMs: 0 })
-          return this.compare(told)
+          this.comparing++
+          return this.compare(told).finally(() => this.comparing--)
         },
         whatFailed: () => ({ kind: 'failed', code: 'x' }),
         ...(this.cannotCompare && { cannotCompare: true }),
@@ -212,7 +217,78 @@ describe('the question which voices are one person', () => {
       await vi.waitFor(() => expect(computer.compared).toBe(i))
     }
     await doc.close()
-    expect(computer.heard()).toHaveLength(1)
+    expect(computer.folders.size).toBe(1)
+  })
+
+  it('leaves no text beside the note, only the voices, from the moment the file has it', async () => {
+    const { computer, doc } = await comparing()
+    const kept = () => JSON.stringify([...computer.folders.values()])
+    expect(computer.heard()).toEqual([])
+    expect(kept()).not.toContain('하나')
+    expect(kept()).toContain('"stretches"')
+    await doc.close()
+    expect(kept()).not.toContain('하나')
+    // Also what the second opening hears is the question alone.
+    const again = await computer.open()
+    expect(again.saved).toEqual(doc.saved)
+    again.goOn()
+    await vi.waitFor(() => expect(computer.folders.size).toBe(0))
+    expect(computer.orders.at(-1)).toMatchObject({ alike: 'only', fromMs: 10_000 })
+    expect(alikeGroups(await computer.inFile())).toEqual(SUGGESTED)
+  })
+
+  it('goes with the note when its file is gone, but not changes that were kept', async () => {
+    const { computer, doc } = await comparing()
+    await doc.close()
+    const unsaved = new UnsavedRecordings({ ...computer.host(), isSearching: () => false })
+    expect(await unsaved.list()).toEqual([])
+    expect(computer.folders.size).toBe(1)
+    computer.files.delete(PATH)
+    const [folder] = computer.folders.values()
+    folder!.draft = { ...draftOf(doc.saved), madeOn: null }
+    await unsaved.list()
+    expect(computer.folders.size).toBe(1)
+    delete folder!.draft
+    expect(await unsaved.list()).toEqual([])
+    expect(computer.folders.size).toBe(0)
+  })
+
+  it('is given up for good after three openings', async () => {
+    const { computer, doc } = await comparing()
+    await doc.close()
+    for (const count of [2, 3]) {
+      computer.compare = count === 2 ? forever : nothing
+      const again = await computer.open()
+      again.goOn()
+      await vi.waitFor(() => expect(computer.compared).toBe(count))
+      await rest()
+      // The third time it ended without an answer, and everything goes at once.
+      expect(computer.folders.size).toBe(count === 2 ? 1 : 0)
+      await again.close()
+    }
+    const last = await computer.open()
+    last.goOn()
+    await rest()
+    expect(computer.compared).toBe(3)
+  })
+
+  it('is given up as well when the third opening is cut short, by closing or by a crash', async () => {
+    for (const crash of [false, true]) {
+      const { computer, doc } = await comparing()
+      computer.compare = forever
+      await doc.close()
+      for (const count of [2, 3]) {
+        const again = await computer.open()
+        again.goOn()
+        await vi.waitFor(() => expect(computer.compared).toBe(count))
+        await again.close({ keepDrafts: crash })
+      }
+      const last = await computer.open()
+      last.goOn()
+      await rest()
+      await last.close()
+      expect([computer.compared, computer.folders.size]).toEqual([3, 0])
+    }
   })
 
   it('is asked when the note is opened again, and then what it needed is gone', async () => {
@@ -322,10 +398,16 @@ describe('it is never asked', () => {
     await after(computer)
   })
 
-  it('once the sound was erased', async () => {
+  it('once the sound was erased, for which it is stopped first', async () => {
     const { computer, doc } = await comparing()
     computer.compare = forever
+    const { write } = computer
+    computer.write = (order) => {
+      expect(computer.comparing).toBe(0)
+      return write(order)
+    }
     await doc.deleteSound()
+    expect((await computer.inFile()).manifest.soundRemoved).toBe(true)
     doc.goOn()
     await rest()
     expect([computer.compared, computer.folders.size]).toEqual([1, 0])
