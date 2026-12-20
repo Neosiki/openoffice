@@ -15,7 +15,7 @@ import JSZip from 'jszip'
 import type { SkillProposal } from '@genoffice/agent-core'
 import { REDACT_NS } from '@genoffice/agent-core/redact-range'
 import { skillEditorsOf } from '@genoffice/agent-core/skill-editors'
-import { hidingMarksOf } from '@genoffice/file-parse'
+import { decodeTextBytes, hidingMarksOf } from '@genoffice/file-parse'
 import {
   IEUM_TEMPLATE_KEY,
   MAX_USER_SKILL_BYTES,
@@ -386,16 +386,22 @@ export async function templateRedactionOf(
   openInTab: boolean,
 ): Promise<AgentTemplateRedaction> {
   const extension = extname(fileName).slice(1).toLowerCase()
-  const asText = () => new TextDecoder('utf-8').decode(bytes)
+  // decoded as a read of the file as material decodes it (a UTF-16 file
+  // included); a text file that read refuses (UTF-32) is not known
+  const markedText = (mark: RegExp): AgentTemplateRedaction => {
+    const text = decodeTextBytes(bytes)
+    if (text === null) return 'unknown'
+    return mark.test(text) ? 'redacted' : 'none'
+  }
   switch (extension) {
     case 'md':
     case 'markdown':
     case 'txt':
     case 'json':
-      return /data-redaction/i.test(asText()) ? 'redacted' : 'none'
+      return markedText(/data-redaction/i)
     case 'html':
     case 'htm':
-      return /data-gx-redact|gx:redact:/i.test(asText()) ? 'redacted' : 'none'
+      return markedText(/data-gx-redact|gx:redact:/i)
     case 'pptx':
       try {
         const zip = await JSZip.loadAsync(bytes)

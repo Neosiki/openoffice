@@ -4,7 +4,8 @@ import JSZip from 'jszip'
 import { beforeAll, describe, expect, it } from 'vitest'
 import init, { HwpDocument } from '@rhwp/core'
 import { REDACT_EL, REDACT_NS } from '@genoffice/agent-core/redact-range'
-import { hidingMarksOf } from '../src/index'
+import { hidingMarksOf, parseFileToText } from '../src/index'
+import { writeFixture } from './helpers/fixtures'
 
 /** Whether a file holds hiding marks, per format, without reading its text. */
 
@@ -15,6 +16,18 @@ beforeAll(async () => {
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 const bytes = (text: string) => new TextEncoder().encode(text)
+
+/** `text` with a UTF-16 byte order mark, as Notepad's "Unicode" saves it */
+function utf16(text: string, littleEndian: boolean): Uint8Array {
+  const out = new Uint8Array(2 + text.length * 2)
+  out.set(littleEndian ? [0xff, 0xfe] : [0xfe, 0xff])
+  for (let i = 0; i < text.length; i++) {
+    const unit = text.charCodeAt(i)
+    out[2 + 2 * i + (littleEndian ? 0 : 1)] = unit & 0xff
+    out[2 + 2 * i + (littleEndian ? 1 : 0)] = unit >> 8
+  }
+  return out
+}
 
 async function zipOf(parts: Record<string, string>): Promise<Uint8Array> {
   const zip = new JSZip()
@@ -89,5 +102,29 @@ describe('hidingMarksOf', () => {
     })
     expect(await hidingMarksOf('a.pptx', deck)).toBe('marked')
     expect(await hidingMarksOf('a.pdf', bytes('%PDF'))).toBe('none')
+  })
+
+  it('decodes a text file the way the reader does, a UTF-16 one included', async () => {
+    const span = '<span class="redact-span" data-redaction="" data-label="x">secret</span>'
+    const page = '<p data-gx-redact="x">secret</p>'
+    for (const littleEndian of [true, false]) {
+      const md = utf16(span, littleEndian)
+      const html = utf16(page, littleEndian)
+      // the reader honours these marks: what it hands over has no secret in it
+      for (const [name, file] of [
+        ['a.md', md],
+        ['a.html', html],
+      ] as const) {
+        const read = await parseFileToText(writeFixture(`${littleEndian}-${name}`, file))
+        expect(read.ok).toBe(true)
+        expect(read.text).not.toContain('secret')
+      }
+      expect(await hidingMarksOf('a.md', md)).toBe('marked')
+      expect(await hidingMarksOf('a.html', html)).toBe('marked')
+    }
+    // a UTF-32 file the reader refuses cannot be looked into
+    expect(await hidingMarksOf('a.md', new Uint8Array([0xff, 0xfe, 0, 0, 0x41, 0, 0, 0]))).toBe(
+      'unknown',
+    )
   })
 })

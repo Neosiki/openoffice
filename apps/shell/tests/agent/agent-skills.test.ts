@@ -617,6 +617,33 @@ describe('saving a candidate as it is', () => {
     expect(await templateRedactionOf('a.html', bytes('<p>y</p>'), false)).toBe('none')
   })
 
+  it('reads a text file the way a read of it as material does, a UTF-16 one included', async () => {
+    // Notepad's "Unicode": the reader decodes it and honours the marks in it
+    const utf16le = (text: string) => {
+      const out = new Uint8Array(2 + text.length * 2)
+      out.set([0xff, 0xfe])
+      for (let i = 0; i < text.length; i++) {
+        out[2 + 2 * i] = text.charCodeAt(i) & 0xff
+        out[3 + 2 * i] = text.charCodeAt(i) >> 8
+      }
+      return out
+    }
+    expect(
+      await templateRedactionOf(
+        'a.md',
+        utf16le('<span class="redact-span" data-redaction="" data-label="x">y</span>'),
+        false,
+      ),
+    ).toBe('redacted')
+    expect(await templateRedactionOf('a.html', utf16le('<p data-gx-redact="x">y</p>'), false)).toBe(
+      'redacted',
+    )
+    expect(await templateRedactionOf('a.md', utf16le('plain'), false)).toBe('none')
+    // a UTF-32 file the reader refuses is not known
+    const utf32 = new Uint8Array([0xff, 0xfe, 0, 0, 0x41, 0, 0, 0])
+    expect(await templateRedactionOf('a.md', utf32, false)).toBe('unknown')
+  })
+
   it('is blocked by the deck engine’s mark, and for a deck that cannot be read', async () => {
     const zip = new JSZip()
     zip.file(

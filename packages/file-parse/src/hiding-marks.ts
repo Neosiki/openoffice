@@ -9,6 +9,7 @@ import { redactHtmlSource } from './html-redaction'
 import { hwpMemosOf } from './hwp'
 import { redactMarkdownSource } from './markdown-redaction'
 import { PPTX_REDACT_EXT_URI } from './pptx-redaction'
+import { decodeTextBytes } from './text-decode'
 import { decodeEntities } from './xml-elements'
 
 /**
@@ -38,7 +39,9 @@ async function zipParts(bytes: Uint8Array, wanted: RegExp): Promise<string[]> {
   return out
 }
 
-function changedBy(redact: (text: string) => string, text: string): HidingMarks {
+function changedBy(redact: (text: string) => string, text: string | null): HidingMarks {
+  // a text file the reader refuses (UTF-32) cannot be looked into
+  if (text === null) return 'unknown'
   try {
     return redact(text) === text ? 'none' : 'marked'
   } catch {
@@ -84,7 +87,8 @@ async function hangulMarks(bytes: Uint8Array): Promise<HidingMarks> {
 /** Whether the file named `fileName`, with these bytes, holds hiding marks. */
 export async function hidingMarksOf(fileName: string, bytes: Uint8Array): Promise<HidingMarks> {
   const ext = extname(fileName).slice(1).toLowerCase()
-  const text = () => new TextDecoder('utf-8').decode(bytes)
+  // decoded as the reader decodes it: a UTF-16 file's marks are honoured when it is read
+  const text = () => decodeTextBytes(bytes)
   try {
     switch (ext) {
       case 'md':

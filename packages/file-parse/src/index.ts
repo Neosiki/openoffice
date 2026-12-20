@@ -59,6 +59,7 @@ export { redactHtmlSource } from './html-redaction'
 export { redactMarkdownSource } from './markdown-redaction'
 export { RedactionMarkError } from './redaction-error'
 export { hidingMarksOf, type HidingMarks } from './hiding-marks'
+export { decodeTextBytes } from './text-decode'
 export { docxPartHasMarks, redactDocxPartXml } from './docx-redaction'
 export {
   hwpHiddenRangesOf,
