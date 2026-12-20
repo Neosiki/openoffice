@@ -1,6 +1,6 @@
 /** The people of a note: their names, their voices, and making several of them one. */
-import { useState, type ReactElement } from 'react'
-import { mergeSpeakers, renameSpeaker, type VoiceNote } from '@genoffice/voice-note'
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import { alikeGroups, mergeAll, mergeSpeakers, renameSpeaker } from '@genoffice/voice-note'
 import { Button, IconButton } from '../components/controls'
 import { Menu } from '../components/Menu'
 import { useTyped } from '../components/use-typed'
@@ -8,11 +8,9 @@ import { lengthText } from '../format'
 import { useI18n } from '../i18n/locale'
 import type { OpenNote } from '../note/open-note'
 import type { Person } from '../player/PlayerBar'
-import { whoStays, type SpokenTime } from './shares'
-
-/** Everybody in `ids` becomes `into`, as one step. */
-export const mergeAll = (note: VoiceNote, ids: readonly string[], into: string): VoiceNote =>
-  ids.reduce((next, id) => mergeSpeakers(next, id, into), note)
+import type { Player } from '../player/player'
+import { AlikeLine } from './AlikeLine'
+import type { SpokenTime } from './shares'
 
 function NameField({
   person,
@@ -40,12 +38,38 @@ function NameField({
   )
 }
 
+/**
+ * The people to ask about, or null. A question that comes while somebody types in
+ * the panel waits until they are done: it would move the field they are in.
+ */
+function useQuestion(open: OpenNote, panel: HTMLElement | null): readonly string[] | null {
+  const { transcript } = open.note
+  const group = useMemo(
+    () => alikeGroups(open.note)[0] ?? null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the rest of the note does not matter
+    [transcript.alike, transcript.speakers, transcript.lanes],
+  )
+  const key = group?.join(' ') ?? null
+  const [shown, setShown] = useState(key)
+  useEffect(() => {
+    const isTyping = () => document.activeElement?.matches('input:not([type="checkbox"])') ?? false
+    if (key === null || !panel?.contains(document.activeElement) || !isTyping()) {
+      return setShown(key)
+    }
+    const look = () => setTimeout(() => !isTyping() && setShown(key), 0)
+    panel.addEventListener('focusout', look)
+    return () => panel.removeEventListener('focusout', look)
+  }, [key, panel])
+  return shown === key ? group : null
+}
+
 export function SpeakerPanel({
   open,
   people,
   times,
   namesBefore,
   readOnly,
+  player,
   onHear,
   onMerged,
 }: {
@@ -55,6 +79,7 @@ export function SpeakerPanel({
   /** What those were called whom the AI just gave another name. */
   namesBefore: ReadonlyMap<string, string | null> | null
   readOnly: boolean
+  player: Player
   /** null: there is no sound to hear */
   onHear: ((speaker: string) => void) | null
   /** who all of them are now */
@@ -63,6 +88,9 @@ export function SpeakerPanel({
   const { lang, t } = useI18n()
   const [picked, setPicked] = useState<readonly string[] | null>(null)
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null)
+  const [panel, setPanel] = useState<HTMLElement | null>(null)
+  const question = useQuestion(open, panel)
+  const title = useRef<HTMLHeadingElement>(null)
   const { speakers } = open.note.transcript
   const percent = new Intl.NumberFormat(lang, { style: 'percent' })
   // The engine may have added people, and an undo may have taken some away.
@@ -70,11 +98,10 @@ export function SpeakerPanel({
   const canMerge = !readOnly && people.length > 1
 
   const mergePicked = () => {
-    const into = whoStays(chosen, speakers, times)
-    if (into === undefined) return
-    open.edit(mergeAll(open.note, chosen, into))
+    open.edit(mergeAll(open.note, chosen))
+    const into = open.note.transcript.speakers.find(({ id }) => chosen.includes(id))
     setPicked(null)
-    onMerged(into)
+    if (into) onMerged(into.id)
   }
   const mergeOne = (from: string, into: string) => {
     open.edit(mergeSpeakers(open.note, from, into))
@@ -86,9 +113,11 @@ export function SpeakerPanel({
   }
 
   return (
-    <section>
+    <section ref={setPanel}>
       <div className="vn-row vn-head">
-        <h2>{t('speakers', { count: people.length })}</h2>
+        <h2 ref={title} tabIndex={-1}>
+          {t('speakers', { count: people.length })}
+        </h2>
         <span className="vn-grow" />
         {canMerge && picked === null && (
           <Button small onClick={() => setPicked([])}>
@@ -96,6 +125,20 @@ export function SpeakerPanel({
           </Button>
         )}
       </div>
+      {question && canMerge && picked === null && (
+        <AlikeLine
+          key={question.join(' ')}
+          open={open}
+          group={question}
+          people={people}
+          player={player}
+          onAnswered={(merged) => {
+            // The button that was pressed is gone.
+            title.current?.focus()
+            if (merged !== null) onMerged(merged)
+          }}
+        />
+      )}
       {picked !== null && <p className="vn-cap">{t('mergePick')}</p>}
       <ul className="vn-people">
         {people.map((person, i) => {

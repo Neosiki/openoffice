@@ -49,6 +49,8 @@ export class Player {
   /** A time to go to as soon as the sound that was just chosen is known. */
   private waitingMs: number | null = null
   private stopAtMs: number | null = null
+  /** Told when the stretch that is played is over, or left before that. */
+  private ended: ((whole: boolean) => void) | null = null
   private frame = 0
   private readonly changed = new Set<() => void>()
   private readonly moved = new Set<(atMs: number) => void>()
@@ -93,9 +95,18 @@ export class Player {
     else this.play(this.nowMs >= this.durationMs ? 0 : this.nowMs)
   }
 
-  /** `untilMs`: only so far, to hear a voice. */
-  play(fromMs = this.nowMs, untilMs: number | null = null): void {
+  /**
+   * `untilMs`: only so far, to hear a voice. `ended` then says whether all of it
+   * was heard.
+   */
+  play(
+    fromMs = this.nowMs,
+    untilMs: number | null = null,
+    ended: ((whole: boolean) => void) | null = null,
+  ): void {
+    this.leave(false)
     this.stopAtMs = untilMs
+    this.ended = ended
     this.set({ playing: true, failed: false })
     this.seek(fromMs)
     this.start()
@@ -103,15 +114,25 @@ export class Player {
   }
 
   pause(): void {
-    this.stopAtMs = null
+    this.stop(false)
+  }
+
+  private stop(whole: boolean): void {
     this.audio.pause()
     cancelAnimationFrame(this.frame)
     this.set({ playing: false, failed: false })
+    this.leave(whole)
+  }
+
+  private leave(whole: boolean): void {
+    const { ended } = this
+    this.stopAtMs = this.ended = null
+    ended?.(whole)
   }
 
   seek(atMs: number): void {
     const to = Math.max(0, Math.min(this.durationMs, atMs))
-    if (this.stopAtMs !== null && to >= this.stopAtMs) this.stopAtMs = null
+    if (this.stopAtMs !== null && to >= this.stopAtMs) this.leave(false)
     this.tell(to)
     const sound =
       this.sounds.find((one) => to < one.startMs + one.durationMs) ?? this.sounds.at(-1) ?? null
@@ -130,7 +151,7 @@ export class Player {
 
   /** Back or forward, as a person asks for it. */
   jump(byMs: number): void {
-    this.stopAtMs = null
+    this.leave(false)
     this.seek(this.nowMs + byMs)
   }
 
@@ -178,7 +199,7 @@ export class Player {
       this.frame = requestAnimationFrame(look)
       if (!this.current || this.waitingMs !== null) return
       const atMs = this.current.startMs + this.audio.currentTime * 1_000
-      if (this.stopAtMs !== null && atMs >= this.stopAtMs) return this.pause()
+      if (this.stopAtMs !== null && atMs >= this.stopAtMs) return this.stop(true)
       const quiet = this.skipQuiet && this.stopAtMs === null ? afterQuiet(this.spoken, atMs) : null
       if (quiet !== null) return this.seek(quiet)
       this.tell(atMs)
@@ -194,6 +215,7 @@ export class Player {
   private set(next: PlayerState): void {
     if (next.playing === this.state.playing && next.failed === this.state.failed) return
     this.state = next
+    if (next.failed) this.leave(false)
     for (const listener of this.changed) listener()
   }
 }

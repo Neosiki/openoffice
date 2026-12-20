@@ -252,7 +252,9 @@ export class OpenNote {
 
   heardRecord(record: HeardRecord, again: boolean): void {
     if (again) {
-      this.redo = addRecord(this.redo, record)
+      // It was begun anew, perhaps after it had failed: nothing of the old one counts.
+      const before = record.kind === 'start' ? null : this.redo
+      this.redo = addRecord(before, record)
       return this.takeRedo()
     }
     const heard = addRecord(this.view.heard, record)

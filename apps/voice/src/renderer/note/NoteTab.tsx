@@ -9,6 +9,7 @@ import {
 } from '@genoffice/ui'
 import {
   addItem,
+  clearestMoment,
   noteToPlainText,
   speakerNames,
   speakerNumbers,
@@ -34,7 +35,7 @@ import { Player } from '../player/player'
 import { comingText } from '../progress/coming'
 import { HearingBar } from '../progress/HearingBar'
 import { useModels } from '../progress/use-models'
-import { spokenTimes, voiceSample } from '../speakers/shares'
+import { spokenTimes } from '../speakers/shares'
 import { SpeakerPanel } from '../speakers/SpeakerPanel'
 import { chosenMicrophone, WHY_NOT } from '../start/why-not'
 import { ItemsPanel } from './ItemsPanel'
@@ -432,11 +433,13 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
                 times={times}
                 namesBefore={changedByAi?.names ?? null}
                 readOnly={readOnly}
+                player={player}
                 onHear={
                   player.canPlay
                     ? (id) => {
-                        const sample = voiceSample(open.note.transcript, id)
-                        if (sample) player.play(sample.startMs, sample.endMs)
+                        const moment = clearestMoment(open.note, id)
+                        if (moment) player.play(moment.startMs, moment.endMs)
+                        else say(t('neverAlone'))
                       }
                     : null
                 }

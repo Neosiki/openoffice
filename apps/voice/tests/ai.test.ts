@@ -231,7 +231,10 @@ describe('what it changes', () => {
 
 it('is nowhere to be seen when AI is off, and all else works', async () => {
   const off = { ai: false, off: [] }
-  window.aiOfficeEditorChoice = { get: () => Promise.resolve(off), onChange: () => () => {} } as never
+  window.aiOfficeEditorChoice = {
+    get: () => Promise.resolve(off),
+    onChange: () => () => {},
+  } as never
   await show()
   expect(host.querySelector('.ai-dock, .ai-rail, .copilot, [class*="ai-"]')).toBeNull()
   const buttons = [...host.querySelectorAll('button')]
