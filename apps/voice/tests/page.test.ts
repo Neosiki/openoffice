@@ -8,6 +8,7 @@ import App from '../src/renderer/App'
 import { barsOf } from '../src/renderer/start/StartScreen'
 import type { SaveResult, VoiceApi, VoiceScreen } from '../src/shared/ipc'
 import {
+  fakeBrowser,
   FakePage,
   heardBegins,
   noteOf,
@@ -26,7 +27,7 @@ let root: Root
 
 beforeEach(() => {
   localStorage.clear()
-  window.matchMedia = vi.fn(() => ({ matches: false })) as never
+  fakeBrowser()
   page = new FakePage()
   window.voiceApi = page.api as unknown as VoiceApi
   host = document.createElement('div')
@@ -230,6 +231,7 @@ describe('the recording', () => {
 describe('a recording that just ended', () => {
   it('is kept when the question is closed, and the models are asked for after that', async () => {
     await show(noteScreenOf())
+    expect(dialog()!.textContent).toContain('10초 녹음했습니다')
     expect(document.activeElement).toBe(dialog()!.querySelector('.primary'))
     const missing = [
       { file: 'cohere-transcribe.gguf', bytes: 385_788_960 },

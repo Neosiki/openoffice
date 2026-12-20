@@ -79,7 +79,8 @@ export function TurnText({
         const caret = document.activeElement === element ? caretIn(element) : null
         element.textContent = text
         // Words the engine adds at the end leave the caret where it is.
-        if (caret) placeCaret(element, text.startsWith(before) ? caret.start : caretAfter(before, text))
+        if (caret)
+          placeCaret(element, text.startsWith(before) ? caret.start : caretAfter(before, text))
       }
       drawn.current = text
     }

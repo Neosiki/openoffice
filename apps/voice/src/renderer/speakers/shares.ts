@@ -33,9 +33,7 @@ export function voiceSample(
 ): { startMs: number; endMs: number } | null {
   const said: readonly Pick<Lane, 'speaker' | 'startMs' | 'endMs'>[] =
     lanes.length > 0 ? lanes : turns
-  const others = said
-    .filter((one) => one.speaker !== speaker)
-    .sort((a, b) => a.startMs - b.startMs)
+  const others = said.filter((one) => one.speaker !== speaker).sort((a, b) => a.startMs - b.startMs)
   let best: { startMs: number; endMs: number } | null = null
   const consider = (startMs: number, endMs: number) => {
     if (endMs > startMs && (!best || endMs - startMs > best.endMs - best.startMs)) {

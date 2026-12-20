@@ -99,7 +99,9 @@ export function SpeakerPanel({
       <ul className="vn-people">
         {people.map((person, i) => {
           const { id, name } = person
-          const spot = <span className="vn-spot" data-color={i % SPEAKER_COLORS} aria-hidden="true" />
+          const spot = (
+            <span className="vn-spot" data-color={i % SPEAKER_COLORS} aria-hidden="true" />
+          )
           return (
             <li key={id}>
               <div className="vn-person">
@@ -110,7 +112,9 @@ export function SpeakerPanel({
                       checked={chosen.includes(id)}
                       onChange={(event) =>
                         setPicked(
-                          event.target.checked ? [...chosen, id] : chosen.filter((one) => one !== id),
+                          event.target.checked
+                            ? [...chosen, id]
+                            : chosen.filter((one) => one !== id),
                         )
                       }
                     />

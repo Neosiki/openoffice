@@ -59,12 +59,7 @@ export function Tools({
         onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
       />
       {anchor && (
-        <Menu
-          anchor={anchor}
-          title={t('noteMenu')}
-          items={menu}
-          onClose={() => setAnchor(null)}
-        />
+        <Menu anchor={anchor} title={t('noteMenu')} items={menu} onClose={() => setAnchor(null)} />
       )}
     </div>
   )

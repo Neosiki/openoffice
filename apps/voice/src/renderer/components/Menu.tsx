@@ -1,5 +1,12 @@
 /** A menu at the place it was asked from. It lies over the page, so nothing around it cuts it off. */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
 import { useDismissablePopover } from '@genoffice/ui'
 
 export interface MenuItem {
@@ -40,7 +47,8 @@ export function Menu({
     })
   }, [anchor, items.length])
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('[aria-checked="true"], [role^="menuitem"]')?.focus()
+    const first = (which: string) => ref.current?.querySelector<HTMLElement>(which)
+    ;(first('[aria-checked="true"]') ?? first('[role^="menuitem"]'))?.focus()
     return () => {
       // Back to where it came from, unless the choice took the caret somewhere else.
       if (document.activeElement === document.body && anchor.isConnected) anchor.focus()

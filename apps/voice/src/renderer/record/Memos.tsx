@@ -127,9 +127,7 @@ export function ItemRow({
           if (event.key === 'Escape') setDraft(null)
         }}
       />
-      {onEdit && (
-        <IconButton icon="trash" label={t('removeMemo', { time })} onClick={onRemove} />
-      )}
+      {onEdit && <IconButton icon="trash" label={t('removeMemo', { time })} onClick={onRemove} />}
     </li>
   )
 }

@@ -29,7 +29,10 @@ const Lanes = memo(function Lanes({
     const least = durationMs / 1_500
     for (const { speaker, startMs, endMs } of lanes) {
       const width = Math.max(least, endMs - startMs)
-      out.set(speaker, `${out.get(speaker) ?? ''}M${startMs} 0h${Math.round(width)}v1h${-Math.round(width)}z`)
+      out.set(
+        speaker,
+        `${out.get(speaker) ?? ''}M${startMs} 0h${Math.round(width)}v1h${-Math.round(width)}z`,
+      )
     }
     return out
   }, [lanes, durationMs])
@@ -94,7 +97,9 @@ export function PlayerBar({
   }
   const speeds = SPEEDS.map((value) => ({
     value: String(value),
-    label: t('times', { times: new Intl.NumberFormat(lang, { minimumFractionDigits: 1 }).format(value) }),
+    label: t('times', {
+      times: new Intl.NumberFormat(lang, { minimumFractionDigits: 1 }).format(value),
+    }),
   }))
 
   return (
@@ -109,7 +114,12 @@ export function PlayerBar({
           round
           onClick={() => player.toggle()}
         />
-        <IconButton icon="forward" label={t('forward5')} kbd="F9" onClick={() => player.jump(STEP_MS)} />
+        <IconButton
+          icon="forward"
+          label={t('forward5')}
+          kbd="F9"
+          onClick={() => player.jump(STEP_MS)}
+        />
       </div>
       <span className="vn-cap vn-num vn-times">
         <span ref={now} /> / {formatNoteTime(durationMs)}

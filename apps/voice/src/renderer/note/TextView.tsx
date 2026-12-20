@@ -111,7 +111,10 @@ export function TextView({
     () => new Set(note.transcript.turns.map(({ id }) => id)),
     [note.transcript.turns],
   )
-  const order = useMemo(() => new Map(people.map((person, i) => [person.id, { ...person, i }])), [people])
+  const order = useMemo(
+    () => new Map(people.map((person, i) => [person.id, { ...person, i }])),
+    [people],
+  )
   const { gaps } = note.notes
   const rows = useMemo(
     () =>
