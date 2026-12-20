@@ -1,4 +1,4 @@
-import { ancestorsOf, elementCovering, type ParseMap } from '../document/parse-map'
+import { ancestorsOf, elementCovering, isSortedByStart, type ParseMap } from '../document/parse-map'
 
 /**
  * Where the preview marks what the AI changed. The source pane marks source
@@ -49,6 +49,7 @@ export function changedElements(
   const picked = new Set<number>()
   let complete = true
   const els = map.elements
+  const sorted = isSortedByStart(map)
   for (const range of ranges) {
     let [from, to] = range
     // a range's edge whitespace belongs to no element
@@ -60,19 +61,26 @@ export function changedElements(
       complete = false
       continue
     }
-    // Elements are sorted by range[0]: binary search first element with range[0] >= from
+    // In a start-ordered map the elements that begin inside the range are one run, found by
+    // binary search. Markup the parser has to move (a `<p>` straight inside a `<table>`) leaves
+    // the map out of order, and then every element is looked at, as before.
     let lo = 0
-    let hi = els.length
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1
-      if (els[mid]!.range[0] < from) lo = mid + 1
-      else hi = mid
+    if (sorted) {
+      let hi = els.length
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1
+        if (els[mid]!.range[0] < from) lo = mid + 1
+        else hi = mid
+      }
     }
     let foundInside = false
     for (let i = lo; i < els.length; i++) {
       const e = els[i]!
-      if (e.range[0] > to) break
-      if (e.range[1] <= to && drawn(e.sid)) {
+      if (e.range[0] > to) {
+        if (sorted) break
+        continue
+      }
+      if (e.range[0] >= from && e.range[1] <= to && drawn(e.sid)) {
         picked.add(e.sid)
         foundInside = true
       }

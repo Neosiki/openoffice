@@ -326,6 +326,14 @@ function getMapIndex(map: ParseMap): MapIndexCache {
   return cached
 }
 
+/**
+ * Whether `map.elements` is in ascending order of start offset, which a binary search over it
+ * needs. It usually is; content the parser relocates (foster parenting out of a table) is not.
+ */
+export function isSortedByStart(map: ParseMap): boolean {
+  return getMapIndex(map).sortedByStart
+}
+
 /** Smallest element whose range covers [from, to]; null when nothing does. */
 export function elementCovering(map: ParseMap, from: number, to: number): ElementEntry | null {
   const els = map.elements
