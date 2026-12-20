@@ -86,8 +86,10 @@ class VoiceRecorderService : Service() {
         }
         if (refusal != null || session == null) {
             answer(intent, refusal)
-            if (again && session != null) notices.stopped(session)
-            if (running == null) stopSelf(lastStart)
+            if (running == null) {
+                if (again && session != null) notices.stopped(session)
+                stopSelf(lastStart)
+            }
             return START_NOT_STICKY
         }
         if (running != null) {
@@ -251,6 +253,8 @@ class VoiceRecorderService : Service() {
             @Suppress("WakelockTimeout")
             wakeLock.acquire()
             hands.post {
+                // Also the one that said the recording had stopped.
+                notices.clearAlerts()
                 tellDevices()
                 audio.registerAudioDeviceCallback(devices, hands)
                 look.run()
