@@ -2267,7 +2267,7 @@ async function piiRun(raw: unknown): Promise<PdfPiiRunReply> {
         bytes,
         fileId,
         candidates,
-        { outputs, markers: session.markers },
+        { outputs, markers: session.markers, kept: session.candidatesLeftOut([input.id]) },
         session.vault,
         (event) => {
           sendProgress(contents, {

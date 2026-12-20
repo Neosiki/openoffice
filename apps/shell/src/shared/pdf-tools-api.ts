@@ -254,7 +254,7 @@ export interface PdfPiiCandidateRow {
   page: number
   /** partially masked value for the table */
   shown: string
-  /** up to 12 characters before and after the value */
+  /** up to 12 characters before and after the value, which itself reads `○○` */
   context: string
   /** needs a human look ("확인 필요") */
   weak: boolean
@@ -267,6 +267,10 @@ export interface PdfPiiCandidateRow {
   direct?: boolean
   /** the rectangle covers no text (a picture): it is erased from the PDF only */
   rectOnly?: boolean
+  /** a roster name without its surname; shown after the other rows, with its context */
+  givenName?: boolean
+  /** may be an ordinary word: it arrives unticked */
+  doubtful?: boolean
 }
 
 export interface PdfPiiFileRow {

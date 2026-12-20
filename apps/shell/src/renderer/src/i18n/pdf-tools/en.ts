@@ -373,7 +373,10 @@ export const en = {
   piiRosterHint: 'One name per line. A name that is not on this list is not found.',
   piiRosterImport: 'Load from file',
   piiLimitNote:
-    'Only text that matches exactly is found. Look through every hit before creating the files.',
+    'Names are also found without the surname and when a line break splits them. Some places can still be missed, so look through every hit before creating the files.',
+  piiGivenName: 'No surname',
+  piiDoubtfulNote:
+    '{n} names were left unticked because they may be ordinary words. Read the text around them and choose.',
   piiFind: 'Find',
   piiFinding: 'Finding personal information… file {fileDone}/{fileTotal} · page {done}/{total}',
   piiCancelFind: 'Stop finding',

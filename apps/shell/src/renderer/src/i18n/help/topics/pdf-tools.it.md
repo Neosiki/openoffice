@@ -40,7 +40,8 @@ Le schede in **Nell’editor PDF** aprono il PDF scelto in una scheda dell’edi
 
 **Oscurare i dati personali** trova i dati personali nei PDF con livello di testo, ti lascia controllare ogni risultato e poi scrive un PDF oscurato e un file di testo con pseudonimi. Lavora solo su questo PC e non usa IA né rete.
 
-- Scegli i tipi da cercare e il livello di corrispondenza. Viene trovato solo il testo scritto esattamente allo stesso modo: metti quindi prima in **Nomi da oscurare** i nomi che compaiono senza etichetta, come nell’intestazione di una pagina.
+- Scegli i tipi da cercare e il livello di corrispondenza. Metti prima in **Nomi da oscurare** i nomi che compaiono senza etichetta, come nell’intestazione di una pagina.
+- I nomi coreani dell’elenco vengono trovati anche senza il cognome e quando un a capo o degli spazi li dividono. I nomi che sono anche parole comuni, come 지원 o 하늘, compaiono senza spunta con il testo intorno, così puoi decidere. Un nome di una sola sillaba non viene cercato da solo.
 - **Cerca** passa per ogni pagina di ogni file. Un file che non si può leggere resta come non riuscito e gli altri proseguono.
 - La tabella di controllo mostra pagina, tipo, valore e una nota. Nomi e indirizzi sono segnati come **Da controllare**. **Mostra valore** mostra un valore e **Tutto questo valore** seleziona o deseleziona ogni punto in cui compare.
 - Niente viene oscurato da solo: si rimuove solo ciò che resta selezionato. **Segna altro** permette di tracciare un rettangolo su ciò che la ricerca ha mancato.

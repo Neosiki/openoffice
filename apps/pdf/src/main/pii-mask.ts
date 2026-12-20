@@ -5,7 +5,8 @@
  * `findPii` reads each page through `pii-boxes.ts` (one JS char per PDFium index,
  * plus the matching ink box), hands the page text to `detectKoreanPii` unchanged and
  * then adds what the detector cannot see: label-adjacent values whose label and value
- * are separated by spaces only (`성 명 : 홍 길 동`) and grade/class/number phrases.
+ * are separated by spaces only (`성 명 : 홍 길 동`), grade/class/number phrases, and the
+ * roster names `pii-roster.ts` reads (broken across lines, or without the surname).
  * The answer never carries the page text: only values, character offsets, rectangles
  * and 12 characters of context around each value (spec C7).
  *
@@ -30,7 +31,9 @@ import {
   type PageChars,
   type Rect4,
 } from './pii-boxes'
+import { compileRoster, findRosterSpans, type Roster } from './pii-roster'
 import {
+  matchOffsets,
   scrubAnnotations,
   scrubPdfResiduals,
   verifyNoResiduals,
@@ -68,12 +71,21 @@ export interface PiiCandidate {
   rect?: Rect4
   /** The person drew this one; it is not a detector hit. */
   direct?: boolean
-  /** Up to 12 characters on each side of the value. */
+  /** Up to 12 characters on each side of the value, which itself reads `○○`. */
   context: string
   /** `true` for a label-adjacent value the operator must confirm. */
   weak: boolean
   /** How many places in this file hold the same (canonical) value. */
   occurrences: number
+  /**
+   * The roster name this place stands for, when the page writes it differently
+   * (`김하⏎늘` → `김하늘`). Markers and groups follow the term, so one person keeps one.
+   */
+  term?: string
+  /** A roster name without its surname (`하늘이는`). */
+  givenName?: boolean
+  /** Reads as an ordinary word as well: the review table lists it unticked. */
+  doubtful?: boolean
 }
 
 /** A page that holds no text layer, so nothing could be found there. */
@@ -87,7 +99,7 @@ export interface PiiFindOptions {
   kinds?: readonly PiiCandidateKind[]
   /** Detector level, `standard` when omitted. */
   level?: PrivacyLevel
-  /** Roster names to look for: the detector reports them as `custom`. */
+  /** Roster names to look for (`pii-roster.ts`); reported as `custom`. */
   customTerms?: readonly string[]
   /** Also report `3학년 2반 15번` / `3-2-15` as `classNo`. Off by default. */
   classNo?: boolean
@@ -128,6 +140,12 @@ export interface PiiMaskOptions {
   outputs?: readonly PiiOutput[]
   /** Session-wide marker tables; fresh per call when omitted. */
   markers?: PiiMarkerTables
+  /**
+   * Places of this file the person left unticked. A picked value may still stand there,
+   * and only there: without this list the leftover check would fail the file for a
+   * choice the person made.
+   */
+  kept?: readonly PiiCandidate[]
 }
 
 export type PiiMaskResult =
@@ -189,8 +207,12 @@ function canonicalKey(kind: PiiCandidateKind, value: string): string {
   return `${kind}:${DIGIT_KINDS.has(kind) ? value.replace(/[^0-9]/g, '') : value.trim()}`
 }
 
+/** What a value is the same as: the roster's spelling when the page broke it up. */
+const identityOf = (candidate: { value: string; term?: string }): string =>
+  candidate.term ?? candidate.value
+
 function contextOf(text: string, start: number, end: number): string {
-  return text.slice(Math.max(0, start - 12), start) + text.slice(end, end + 12)
+  return `${text.slice(Math.max(0, start - 12), start)}○○${text.slice(end, end + 12)}`
 }
 
 function isForm(pdf: PDFDocument): boolean {
@@ -215,7 +237,7 @@ async function refusalOf(bytes: Uint8Array): Promise<'form' | 'encrypted' | 'unr
 interface PageOptions {
   kinds: ReadonlySet<PiiCandidateKind>
   level: PrivacyLevel
-  customTerms: readonly string[]
+  roster: Roster
   classNo: boolean
 }
 
@@ -224,6 +246,9 @@ interface RawSpan {
   start: number
   end: number
   weak: boolean
+  term?: string
+  givenName?: boolean
+  doubtful?: boolean
 }
 
 const overlaps = (a: { start: number; end: number }, b: { start: number; end: number }): boolean =>
@@ -336,16 +361,30 @@ function pageCandidates(
   options: PageOptions,
 ): RawSpan[] {
   const text = chars.text
-  const detected = detectKoreanPii(text, { level: options.level, customTerms: options.customTerms })
+  const detected = detectKoreanPii(text, { level: options.level })
+  const roster = findRosterSpans(text, options.roster)
+  const rosterNames = roster.filter((span) => !span.givenName)
   const spans: RawSpan[] = []
 
   for (const span of detected) {
-    if (
-      !options.kinds.has(span.kind) &&
-      !(span.kind === 'custom' && options.customTerms.length > 0)
-    )
-      continue
+    if (!options.kinds.has(span.kind)) continue
+    // A label next to a roster name (`성명: 김하늘`) is the same person: the roster's
+    // span wins, or that person would get one marker here and another everywhere else.
+    if (span.kind === 'name' && overlapsAny(span, rosterNames)) continue
     spans.push({ kind: span.kind, start: span.start, end: span.end, weak: false })
+  }
+
+  for (const span of roster) {
+    if (overlapsAny(span, spans)) continue
+    spans.push({
+      kind: 'custom',
+      start: span.start,
+      end: span.end,
+      weak: span.weak,
+      ...(text.slice(span.start, span.end) === span.term ? {} : { term: span.term }),
+      ...(span.givenName ? { givenName: true } : {}),
+      ...(span.doubtful ? { doubtful: true } : {}),
+    })
   }
 
   if (options.kinds.has('name') || options.kinds.has('address')) {
@@ -382,7 +421,7 @@ export async function findPii(
   const pageOptions: PageOptions = {
     kinds: new Set(options.kinds ?? ALL_PII_KINDS),
     level: options.level ?? 'standard',
-    customTerms: [...(options.customTerms ?? [])],
+    roster: compileRoster(options.customTerms ?? []),
     classNo: options.classNo === true,
   }
 
@@ -399,7 +438,7 @@ export async function findPii(
         if (hasInkBoxes(chars)) {
           for (const span of pageCandidates(chars, fileId, pageIndex, pageOptions)) {
             const value = chars.text.slice(span.start, span.end)
-            const key = canonicalKey(span.kind, value)
+            const key = canonicalKey(span.kind, span.term ?? value)
             totals.set(key, (totals.get(key) ?? 0) + 1)
             candidates.push({
               id: `${fileId}:p${pageIndex}:${span.start}-${span.end}:${span.kind}`,
@@ -413,6 +452,9 @@ export async function findPii(
               context: contextOf(chars.text, span.start, span.end),
               weak: span.weak,
               occurrences: 1,
+              ...(span.term !== undefined ? { term: span.term } : {}),
+              ...(span.givenName ? { givenName: true } : {}),
+              ...(span.doubtful ? { doubtful: true } : {}),
             })
           }
         } else {
@@ -422,7 +464,7 @@ export async function findPii(
       }
 
       for (const candidate of candidates) {
-        candidate.occurrences = totals.get(canonicalKey(candidate.kind, candidate.value)) ?? 1
+        candidate.occurrences = totals.get(canonicalKey(candidate.kind, identityOf(candidate))) ?? 1
       }
       return { ok: true as const, candidates, pageNotes }
     })
@@ -452,11 +494,93 @@ function distinctValues(picked: readonly PiiCandidate[]): string[] {
   for (const candidate of picked) {
     // A rectangle drawn over a picture has no text: nothing can remain from it.
     if (candidate.value === '') continue
-    if (seen.has(candidate.value)) continue
-    seen.add(candidate.value)
-    values.push(candidate.value)
+    for (const value of [candidate.value, identityOf(candidate)]) {
+      if (seen.has(value)) continue
+      seen.add(value)
+      values.push(value)
+    }
   }
   return values
+}
+
+/** What the finished PDF has to prove about the picked values. */
+interface LeftoverPlan {
+  /** must not be anywhere in the file */
+  gone: string[]
+  /** may stay, but only as often per page as it stood outside the picked places */
+  partial: { value: string; perPage: number[] }[]
+}
+
+/**
+ * Split the picked values by what may honestly remain. A value stays only where the
+ * person unticked it, or where the roster search saw it and knows it is no name: a
+ * given name inside an ordinary word (`하늘색`), or a full name that only appears once
+ * the space between two words is ignored (`많이 지원` for `이지원`). Any other place left over is one the search missed, so the value goes to
+ * `gone` and the file fails as before.
+ */
+function planLeftovers(
+  texts: readonly string[],
+  picked: readonly PiiCandidate[],
+  kept: readonly PiiCandidate[],
+): LeftoverPlan {
+  const givenNames = new Set(picked.filter((c) => c.givenName).map(identityOf))
+  const rosterNames = new Set(
+    picked.filter((c) => c.kind === 'custom' && !c.direct).map(identityOf),
+  )
+  const acrossWords = (text: string, place: { start: number; end: number }): boolean =>
+    /\s/.test(text.slice(place.start, place.end)) && /[가-힣]/.test(text[place.start - 1] ?? '')
+  // Same length on purpose: offsets keep pointing at the page text.
+  const rest = texts.map((text, pageIndex) => {
+    let out = text
+    for (const c of picked) {
+      if (c.pageIndex !== pageIndex || c.start < 0) continue
+      out = out.slice(0, c.start) + '\ufffc'.repeat(c.end - c.start) + out.slice(c.end)
+    }
+    return out
+  })
+  const plan: LeftoverPlan = { gone: [], partial: [] }
+  for (const value of distinctValues(picked)) {
+    const places = rest.map((text) => matchOffsets(text, value))
+    const allowed =
+      givenNames.has(value) ||
+      places.every((found, pageIndex) =>
+        found.every(
+          (place) =>
+            (rosterNames.has(value) && acrossWords(texts[pageIndex]!, place)) ||
+            kept.some(
+              (c) =>
+                c.pageIndex === pageIndex &&
+                c.start >= 0 &&
+                c.start <= place.start &&
+                place.end <= c.end,
+            ),
+        ),
+      )
+    if (!allowed || places.every((found) => found.length === 0)) plan.gone.push(value)
+    else plan.partial.push({ value, perPage: places.map((found) => found.length) })
+  }
+  return plan
+}
+
+/** Values that stand in the finished PDF more often than the plan allows on a page. */
+async function overstayed(pdf: Uint8Array, partial: LeftoverPlan['partial']): Promise<string[]> {
+  if (partial.length === 0) return []
+  const texts = await chainPdfium(async () => {
+    const m = await loadPdfium()
+    return withDocument(m, pdf, async (doc) =>
+      Array.from(
+        { length: m._FPDF_GetPageCount(doc) },
+        (_, pageIndex) => readPageChars(m, doc, pageIndex).text,
+      ),
+    )
+  })
+  return partial
+    .filter(
+      ({ value, perPage }) =>
+        texts.length !== perPage.length ||
+        texts.some((text, index) => matchOffsets(text, value).length > perPage[index]!),
+    )
+    .map(({ value }) => value)
 }
 
 interface PageGeometry {
@@ -581,8 +705,9 @@ function markerFor(
   if (candidate.direct === true)
     return tableMarker('직접지정', candidate.value, markers.direct, mapping)
   const before = vault.size()
-  const entry = vault.register(candidate.kind, candidate.value)
-  if (vault.size() > before) mapping.push({ marker: entry.marker, value: candidate.value })
+  const value = identityOf(candidate)
+  const entry = vault.register(candidate.kind, value)
+  if (vault.size() > before) mapping.push({ marker: entry.marker, value })
   return entry.marker
 }
 
@@ -734,14 +859,14 @@ export async function maskPii(
       }
     }
 
-    const check = await verifyNoResiduals(pdf, values)
+    const plan = planLeftovers(read.texts, ordered, options.kept ?? [])
+    const check = await verifyNoResiduals(pdf, plan.gone)
+    const over = await overstayed(pdf, plan.partial)
     onProgress?.({ stage: 'verify', done: 1, total: 1 })
-    if (!check.clean)
-      return {
-        ok: false,
-        reason: 'residual',
-        values: check.found.length > 0 ? check.found : values,
-      }
+    if (!check.clean || over.length > 0) {
+      const found = [...check.found, ...over]
+      return { ok: false, reason: 'residual', values: found.length > 0 ? found : values }
+    }
   }
 
   const mapping: PiiMappingEntry[] = []

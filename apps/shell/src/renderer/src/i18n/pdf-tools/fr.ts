@@ -386,7 +386,10 @@ export const fr = {
   piiRosterHint: 'Un nom par ligne. Un nom absent de cette liste n’est pas trouvé.',
   piiRosterImport: 'Importer depuis un fichier',
   piiLimitNote:
-    'Seul le texte écrit exactement de la même façon est trouvé. Vérifiez chaque résultat avant de créer les fichiers.',
+    'Les noms sont aussi trouvés sans le nom de famille et lorsqu’un retour à la ligne les coupe. Certains endroits peuvent échapper à la recherche : vérifiez chaque résultat avant de créer les fichiers.',
+  piiGivenName: 'Sans nom de famille',
+  piiDoubtfulNote:
+    'Noms laissés décochés, car ils peuvent être des mots courants : {n}. Lisez le texte autour et choisissez.',
   piiFind: 'Rechercher',
   piiFinding:
     'Recherche des données personnelles… fichier {fileDone}/{fileTotal} · page {done}/{total}',

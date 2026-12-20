@@ -377,7 +377,10 @@ export const pl = {
     'Jedno nazwisko w wierszu. Nazwisko, którego nie ma na tej liście, nie zostanie znalezione.',
   piiRosterImport: 'Wczytaj z pliku',
   piiLimitNote:
-    'Znajdowany jest tylko tekst zapisany dokładnie tak samo. Przejrzyj każde znalezisko przed utworzeniem plików.',
+    'Imiona są znajdowane także bez nazwiska oraz gdy rozdziela je koniec wiersza. Coś może zostać pominięte, więc przejrzyj każde znalezisko przed utworzeniem plików.',
+  piiGivenName: 'Bez nazwiska',
+  piiDoubtfulNote:
+    'Imiona pozostawione bez zaznaczenia, bo mogą być zwykłymi słowami: {n}. Przeczytaj tekst wokół nich i wybierz.',
   piiFind: 'Szukaj',
   piiFinding: 'Szukanie danych osobowych… plik {fileDone}/{fileTotal} · strona {done}/{total}',
   piiCancelFind: 'Zatrzymaj szukanie',

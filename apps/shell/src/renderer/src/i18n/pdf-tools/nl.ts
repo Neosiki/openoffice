@@ -383,7 +383,10 @@ export const nl = {
   piiRosterHint: 'Eén naam per regel. Een naam die niet in deze lijst staat, wordt niet gevonden.',
   piiRosterImport: 'Uit bestand laden',
   piiLimitNote:
-    'Alleen tekst die precies hetzelfde is geschreven, wordt gevonden. Loop elke vondst na voordat u de bestanden maakt.',
+    'Namen worden ook zonder achternaam gevonden en wanneer een regeleinde ze splitst. Er kan iets gemist worden, dus loop elke vondst na voordat u de bestanden maakt.',
+  piiGivenName: 'Zonder achternaam',
+  piiDoubtfulNote:
+    'Namen die niet zijn aangevinkt omdat het gewone woorden kunnen zijn: {n}. Lees de tekst eromheen en kies.',
   piiFind: 'Zoeken',
   piiFinding: 'Persoonsgegevens zoeken… bestand {fileDone}/{fileTotal} · pagina {done}/{total}',
   piiCancelFind: 'Zoeken stoppen',

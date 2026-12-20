@@ -378,7 +378,10 @@ export const ms = {
   piiRosterHint: 'Satu nama setiap baris. Nama yang tiada dalam senarai ini tidak akan ditemui.',
   piiRosterImport: 'Muat daripada fail',
   piiLimitNote:
-    'Hanya teks yang ditulis betul-betul sama akan ditemui. Semak setiap penemuan sebelum mencipta fail.',
+    'Nama juga ditemui tanpa nama keluarga dan apabila dipisahkan oleh baris baharu. Sesetengah tempat mungkin terlepas, jadi semak setiap penemuan sebelum mencipta fail.',
+  piiGivenName: 'Tanpa nama keluarga',
+  piiDoubtfulNote:
+    '{n} nama dibiarkan tidak bertanda kerana mungkin perkataan biasa. Baca teks di sekelilingnya dan pilih.',
   piiFind: 'Cari',
   piiFinding: 'Mencari data peribadi… fail {fileDone}/{fileTotal} · halaman {done}/{total}',
   piiCancelFind: 'Hentikan carian',

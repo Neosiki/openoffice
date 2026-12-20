@@ -40,7 +40,8 @@ Les cartes du groupe **Dans l’éditeur PDF** ouvrent le PDF choisi dans un ong
 
 **Caviarder les données personnelles** trouve les données personnelles dans les PDF qui ont une couche de texte, vous laisse vérifier chaque résultat, puis écrit un PDF caviardé et un fichier texte avec des pseudonymes. Il travaille uniquement sur ce PC et n’utilise ni IA ni réseau.
 
-- Choisissez les types à rechercher et le niveau de correspondance. Seul le texte écrit exactement de la même façon est trouvé : mettez donc d’abord les noms sans étiquette, comme dans un en-tête de page, dans **Noms à caviarder**.
+- Choisissez les types à rechercher et le niveau de correspondance. Mettez d’abord les noms sans étiquette, comme dans un en-tête de page, dans **Noms à caviarder**.
+- Les noms coréens de la liste sont aussi trouvés sans le nom de famille et lorsqu’un retour à la ligne ou des espaces les coupent. Les noms qui sont aussi des mots courants, comme 지원 ou 하늘, apparaissent décochés avec le texte qui les entoure, pour que vous puissiez décider. Un prénom d’une seule syllabe n’est pas recherché seul.
 - **Rechercher** parcourt chaque page de chaque fichier. Un fichier illisible reste en échec et les autres continuent.
 - Le tableau de vérification donne la page, le type, la valeur et une remarque. Les noms et les adresses sont marqués **À vérifier**. **Afficher la valeur** montre une valeur, et **Tout pour cette valeur** coche ou décoche tous les endroits où elle apparaît.
 - Rien n’est caviardé tout seul : seul ce qui reste coché est supprimé. **Marquer davantage** permet de tracer un rectangle sur ce que la recherche a manqué.

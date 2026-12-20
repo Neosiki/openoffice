@@ -40,7 +40,8 @@ Kartu di kelompok **Di editor PDF** membuka PDF yang dipilih di tab editor. Pili
 
 **Redaksi data pribadi** menemukan data pribadi di PDF yang punya lapisan teks, meminta Anda memeriksa setiap temuan, lalu menulis PDF tanpa data pribadi dan berkas teks dengan nama samaran. Alat ini bekerja hanya di komputer ini dan tidak memakai AI maupun jaringan.
 
-- Pilih jenis yang dicari dan tingkat kecocokan. Hanya teks yang ditulis persis sama yang ditemukan, jadi masukkan dulu nama yang muncul tanpa label, misalnya di kepala halaman, ke **Nama yang diredaksi**.
+- Pilih jenis yang dicari dan tingkat kecocokan. Masukkan dulu nama yang muncul tanpa label, misalnya di kepala halaman, ke **Nama yang diredaksi**.
+- Nama Korea dalam daftar juga ditemukan tanpa nama keluarga dan saat terpotong pergantian baris atau spasi. Nama yang juga kata biasa, seperti 지원 atau 하늘, ditampilkan tanpa centang beserta teks di sekitarnya agar Anda bisa memutuskan. Nama depan satu suku kata tidak dicari sendiri.
 - **Cari** menelusuri setiap halaman setiap berkas. Berkas yang tidak bisa dibaca tetap tercatat gagal dan berkas lain diteruskan.
 - Tabel pemeriksaan menampilkan halaman, jenis, nilai, dan catatan. Nama dan alamat ditandai **Perlu diperiksa**. **Lihat nilai** menampilkan satu nilai, dan **Seluruh nilai ini** memilih atau membatalkan semua tempat nilai itu muncul.
 - Tidak ada yang diredaksi sendiri: hanya yang tetap terpilih yang dihapus. **Tandai lagi** memungkinkan Anda menyeret persegi di sekitar apa yang terlewat oleh pencarian.

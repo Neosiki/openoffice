@@ -346,7 +346,7 @@ describe('the personal information card', () => {
     expect(el.textContent).toContain('What to find')
     expect(el.textContent).toContain('Resident registration number (RRN)')
     expect(el.textContent).toContain('Names to redact')
-    expect(el.textContent).toContain('Only text that matches exactly is found')
+    expect(el.textContent).toContain('Names are also found without the surname')
     // the shared pick zone and the shared run button are not this screen's
     expect(el.querySelector('.pt-dropzone')).toBeNull()
     expect(buttonWith(el, 'Add more PDFs')).toBeNull()
@@ -543,6 +543,36 @@ describe('the personal information card', () => {
     })
     expect(el.textContent).toContain('Class.pdf: 4 places removed in the PDF')
     expect(el.textContent).toContain('Class2.pdf: 1 places in the text')
+  })
+
+  it('lists a surname-less name last with its context, unticked when it may be a word', async () => {
+    const state = sampleState()
+    state.files[0]!.candidates.unshift({
+      id: 'c0',
+      fileId: 'f1',
+      kind: 'custom',
+      page: 1,
+      shown: '하○○',
+      context: '가을 ○○이 맑다',
+      weak: true,
+      occurrences: 1,
+      group: 'g0',
+      picked: false,
+      givenName: true,
+      doubtful: true,
+    })
+    const el = await openPii(
+      await mountTools(makeMockApi({ piiFind: vi.fn().mockResolvedValue({ ok: true, state }) })),
+    )
+    await find(el)
+    const rows = [...el.querySelectorAll('.pt-pii-table tbody tr')]
+    expect(rows.at(-1)?.textContent).toContain('가을 ○○이 맑다')
+    expect(rows.at(-1)?.textContent).toContain(t('piiGivenName'))
+    expect(rowChecked(el, '하○○')).toBe(false)
+    const note = t('piiDoubtfulNote', { n: 1 })
+    expect(el.textContent).toContain(note)
+    await click(rowBox(rowWith(el, '하○○')) ?? null)
+    expect(el.textContent).not.toContain(note)
   })
 
   it('keeps the person’s own ticks when another file joins the job', async () => {

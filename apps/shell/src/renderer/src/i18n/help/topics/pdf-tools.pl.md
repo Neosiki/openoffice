@@ -40,7 +40,8 @@ Karty w grupie **W edytorze PDF** otwierają wybrany plik PDF w karcie edytora. 
 
 **Zaczernij dane osobowe** znajduje dane osobowe w plikach PDF z warstwą tekstową, pozwala przejrzeć każde znalezisko, a potem zapisuje zaczerniony PDF i plik tekstowy z pseudonimami. Pracuje tylko na tym komputerze i nie używa AI ani sieci.
 
-- Wybierz rodzaje do wyszukania i poziom zgodności. Znajdowany jest tylko tekst zapisany dokładnie tak samo, więc nazwiska występujące bez etykiety, np. w nagłówku strony, wpisz najpierw w **Nazwiska do zaczernienia**.
+- Wybierz rodzaje do wyszukania i poziom zgodności. Nazwiska występujące bez etykiety, np. w nagłówku strony, wpisz najpierw w **Nazwiska do zaczernienia**.
+- Koreańskie imiona i nazwiska z listy są znajdowane także bez nazwiska oraz gdy rozdziela je koniec wiersza lub spacje. Imiona, które są też zwykłymi słowami, np. 지원 lub 하늘, są pokazywane bez zaznaczenia wraz z otaczającym tekstem, aby można było zdecydować. Jednosylabowe imię nie jest szukane osobno.
 - **Szukaj** przechodzi każdą stronę każdego pliku. Plik, którego nie da się odczytać, zostaje jako nieudany, a pozostałe są dalej przetwarzane.
 - Tabela przeglądu pokazuje stronę, rodzaj, wartość i uwagę. Imiona, nazwiska i adresy są oznaczone jako **Do sprawdzenia**. **Pokaż wartość** pokazuje jedną wartość, a **Cała ta wartość** zaznacza lub odznacza każde miejsce jej wystąpienia.
 - Nic nie jest zaczerniane samo: usuwane jest tylko to, co zostanie zaznaczone. **Zaznacz więcej** pozwala przeciągnąć prostokąt na tym, co pominęło wyszukiwanie.

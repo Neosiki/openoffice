@@ -40,7 +40,8 @@ Các thẻ trong nhóm **Trong trình chỉnh sửa PDF** mở tệp PDF đã ch
 
 **Che thông tin cá nhân** tìm thông tin cá nhân trong PDF có lớp văn bản, cho bạn xem từng chỗ rồi ghi ra PDF đã bỏ thông tin cá nhân và tệp văn bản dùng tên thay thế. Công cụ chỉ chạy trên máy này, không dùng AI và không dùng mạng.
 
-- Chọn loại cần tìm và mức khớp. Chỉ tìm thấy văn bản viết giống hệt, nên những tên xuất hiện không kèm nhãn, chẳng hạn ở đầu trang, hãy đưa vào **Tên cần che** trước.
+- Chọn loại cần tìm và mức khớp. Những tên xuất hiện không kèm nhãn, chẳng hạn ở đầu trang, hãy đưa vào **Tên cần che** trước.
+- Tên tiếng Hàn trong danh sách cũng được tìm thấy khi không có họ và khi bị ngắt dòng hoặc khoảng trắng chia tách. Những tên cũng là từ thông thường, như 지원 hay 하늘, được hiện mà không đánh dấu, kèm phần chữ xung quanh để bạn quyết định. Tên chỉ có một âm tiết không được tìm riêng.
 - **Tìm** đi qua từng trang của từng tệp. Tệp không đọc được sẽ ở lại trạng thái lỗi và các tệp khác tiếp tục.
 - Bảng kiểm tra hiện trang, loại, giá trị và ghi chú. Tên và địa chỉ được đánh dấu **Cần kiểm tra**. **Xem giá trị** mở từng giá trị, còn **Toàn bộ giá trị này** chọn hoặc bỏ chọn mọi chỗ có giá trị đó.
 - Không có gì bị che tự động: chỉ những gì còn được chọn mới bị xóa. **Đánh dấu thêm** cho phép kéo một hình chữ nhật quanh chỗ mà tìm kiếm bỏ sót.

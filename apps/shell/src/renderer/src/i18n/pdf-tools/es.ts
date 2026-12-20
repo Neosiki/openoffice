@@ -378,7 +378,10 @@ export const es = {
   piiRosterHint: 'Un nombre por línea. Un nombre que no esté en esta lista no se encuentra.',
   piiRosterImport: 'Cargar desde un archivo',
   piiLimitNote:
-    'Solo se encuentra el texto escrito exactamente igual. Revise cada hallazgo antes de crear los archivos.',
+    'Los nombres también se encuentran sin el apellido y cuando un salto de línea los parte. Puede quedar alguno sin encontrar, así que revise cada hallazgo antes de crear los archivos.',
+  piiGivenName: 'Sin apellido',
+  piiDoubtfulNote:
+    'Nombres sin marcar porque pueden ser palabras comunes: {n}. Lea el texto de alrededor y elija.',
   piiFind: 'Buscar',
   piiFinding: 'Buscando datos personales… archivo {fileDone}/{fileTotal} · página {done}/{total}',
   piiCancelFind: 'Dejar de buscar',

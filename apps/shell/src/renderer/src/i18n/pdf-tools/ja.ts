@@ -374,7 +374,10 @@ export const ja = {
   piiRosterHint: '1 行に 1 つずつ書きます。ここにない氏名は見つかりません。',
   piiRosterImport: 'ファイルから読み込む',
   piiLimitNote:
-    '文字がまったく同じものだけを探します。作成する前に、見つかった箇所をすべて確認してください。',
+    '氏名は、姓のない形や改行で分かれた形も探します。見落としがあり得るので、作成する前に見つかった箇所をすべて確認してください。',
+  piiGivenName: '姓なし',
+  piiDoubtfulNote:
+    '普通の単語かもしれないためチェックを外してある名前が {n} か所あります。前後の文字を見て選んでください。',
   piiFind: '探す',
   piiFinding: '個人情報を探しています… ファイル {fileDone}/{fileTotal} · {done}/{total} ページ',
   piiCancelFind: '探すのをやめる',

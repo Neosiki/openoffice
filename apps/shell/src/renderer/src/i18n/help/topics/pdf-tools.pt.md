@@ -40,7 +40,8 @@ Os cartões de **No editor de PDF** abrem o PDF escolhido em uma guia do editor.
 
 **Ocultar dados pessoais** encontra dados pessoais em PDF com camada de texto, deixa você revisar cada achado e depois grava um PDF ocultado e um arquivo de texto com pseudônimos. Trabalha só neste PC e não usa IA nem rede.
 
-- Escolha os tipos a procurar e o nível de correspondência. Só é encontrado o texto escrito exatamente igual, então ponha primeiro em **Nomes a ocultar** os nomes que aparecem sem rótulo, como no cabeçalho de uma página.
+- Escolha os tipos a procurar e o nível de correspondência. Ponha primeiro em **Nomes a ocultar** os nomes que aparecem sem rótulo, como no cabeçalho de uma página.
+- Os nomes coreanos da lista também são encontrados sem o sobrenome e quando uma quebra de linha ou espaços os dividem. Os nomes que também são palavras comuns, como 지원 ou 하늘, aparecem desmarcados com o texto ao redor para que você decida. Um nome de uma só sílaba não é procurado sozinho.
 - **Procurar** passa por cada página de cada arquivo. Um arquivo que não pode ser lido fica como falha e os outros continuam.
 - A tabela de revisão mostra a página, o tipo, o valor e uma observação. Nomes e endereços aparecem como **Precisa de revisão**. **Ver valor** mostra um valor e **Todo este valor** marca ou desmarca todos os locais em que ele aparece.
 - Nada é ocultado sozinho: só o que ficar marcado é removido. **Marcar mais** permite arrastar um retângulo sobre o que a procura não viu.

@@ -367,7 +367,11 @@ export const ko = {
   piiRosterLabel: '가릴 이름 목록',
   piiRosterHint: '한 줄에 하나씩 적으세요. 여기 없는 이름은 찾지 못합니다.',
   piiRosterImport: '파일에서 가져오기',
-  piiLimitNote: '글자가 정확히 같은 것만 찾습니다. 만들기 전에 찾은 곳을 모두 살펴보세요.',
+  piiLimitNote:
+    '이름은 성을 뺀 꼴과 줄바꿈으로 나뉜 꼴까지 찾습니다. 놓치는 곳이 있을 수 있으니 만들기 전에 모두 살펴보세요.',
+  piiGivenName: '성 없는 이름',
+  piiDoubtfulNote:
+    '일반 낱말일 수도 있어 체크하지 않은 이름이 {n}곳 있습니다. 앞뒤 글자를 보고 고르세요.',
   piiFind: '찾기',
   piiFinding: '개인정보를 찾는 중… 파일 {fileDone}/{fileTotal} · 쪽 {done}/{total}',
   piiCancelFind: '그만 찾기',

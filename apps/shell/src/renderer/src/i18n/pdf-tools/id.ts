@@ -378,7 +378,10 @@ export const id = {
   piiRosterHint: 'Satu nama per baris. Nama yang tidak ada di daftar ini tidak akan ditemukan.',
   piiRosterImport: 'Muat dari berkas',
   piiLimitNote:
-    'Hanya teks yang ditulis persis sama yang ditemukan. Periksa setiap temuan sebelum membuat berkas.',
+    'Nama juga ditemukan tanpa nama keluarga dan saat terpotong pergantian baris. Beberapa tempat masih bisa terlewat, jadi periksa setiap temuan sebelum membuat berkas.',
+  piiGivenName: 'Tanpa nama keluarga',
+  piiDoubtfulNote:
+    '{n} nama dibiarkan tidak dicentang karena mungkin kata biasa. Baca teks di sekitarnya lalu pilih.',
   piiFind: 'Cari',
   piiFinding: 'Mencari data pribadi… berkas {fileDone}/{fileTotal} · halaman {done}/{total}',
   piiCancelFind: 'Hentikan pencarian',

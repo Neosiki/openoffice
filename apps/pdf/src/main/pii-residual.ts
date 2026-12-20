@@ -185,6 +185,37 @@ function scanText(text: string, matchers: readonly ValueMatcher[], found: Set<st
   }
 }
 
+/**
+ * Every place `value` stands in `text`, by the same rules `scanText` uses to say it is
+ * there at all: the exact text, or (three characters and up) with whitespace and hyphens
+ * ignored. Offsets are into `text`.
+ */
+export function matchOffsets(text: string, value: string): { start: number; end: number }[] {
+  const { needle, compact } = matcherOf(value)
+  const places: { start: number; end: number }[] = []
+  if (!needle) return places
+  if (compact.length < 3) {
+    for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length))
+      places.push({ start: at, end: at + needle.length })
+    return places
+  }
+  let squashed = ''
+  const origin: number[] = []
+  for (let index = 0; index < text.length; index++) {
+    const character = text[index]!
+    if (isSeparator(character)) continue
+    squashed += character
+    origin.push(index)
+  }
+  for (
+    let at = squashed.indexOf(compact);
+    at !== -1;
+    at = squashed.indexOf(compact, at + compact.length)
+  )
+    places.push({ start: origin[at]!, end: origin[at + compact.length - 1]! + 1 })
+  return places
+}
+
 /** `<0042...>` decode: UTF-16BE is the shape that defeats an ASCII-only scan. */
 function decodeHexToken(token: string): Buffer | null {
   const digits = token.replace(/[^0-9A-Fa-f]/g, '')

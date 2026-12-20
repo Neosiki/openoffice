@@ -40,7 +40,8 @@ The cards in **In the PDF editor** open the chosen PDF in an editor tab. Pick th
 
 **Redact personal information** finds personal data in PDFs that have a text layer, lets you review every hit, and then writes a redacted PDF and a text file with pseudonyms. It works on this PC only and uses neither AI nor the network.
 
-- Pick the kinds to find and the match level. Only text that is spelled exactly the same is found, so put names that appear without a label, such as a page header, in **Names to redact** first.
+- Pick the kinds to find and the match level. Put names that appear without a label, such as a page header, in **Names to redact** first.
+- Korean names on the list are also found without the surname and when a line break or spaces split them. Names that are ordinary words too, such as 지원 or 하늘, are listed unticked with the text around them, so you can decide. A one-syllable given name is not searched for on its own.
 - **Find** goes through every page of every file. A file that cannot be read is left as failed and the other files carry on.
 - The review table lists the page, kind, value and a note. Names and addresses are marked **Needs a check**. **Show value** shows one value, and **All of this value** ticks or unticks every place that value appears.
 - Nothing is redacted on its own: only what you leave ticked is removed. **Mark more** lets you drag a rectangle over anything the search missed.

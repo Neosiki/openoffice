@@ -40,7 +40,8 @@ Die Karten unter **Im PDF-Editor** öffnen das gewählte PDF in einem Editor-Tab
 
 **Personenbezogene Daten schwärzen** findet persönliche Daten in PDFs mit Textebene, lässt Sie jede Fundstelle prüfen und erstellt dann ein geschwärztes PDF und eine Textdatei mit Pseudonymen. Es arbeitet nur auf diesem PC und nutzt weder KI noch Netzwerk.
 
-- Wählen Sie die gesuchten Arten und die Übereinstimmung. Nur Text mit genau derselben Schreibweise wird gefunden; Namen ohne Beschriftung, etwa in einer Kopfzeile, gehören deshalb zuerst in **Zu schwärzende Namen**.
+- Wählen Sie die gesuchten Arten und die Übereinstimmung. Namen ohne Beschriftung, etwa in einer Kopfzeile, gehören zuerst in **Zu schwärzende Namen**.
+- Koreanische Namen aus der Liste werden auch ohne Familiennamen gefunden und wenn ein Zeilenumbruch oder Leerzeichen sie trennen. Namen, die zugleich gewöhnliche Wörter sind, etwa 지원 oder 하늘, erscheinen nicht angekreuzt mit dem umgebenden Text, damit Sie entscheiden können. Ein einsilbiger Vorname wird nicht allein gesucht.
 - **Suchen** geht jede Seite jeder Datei durch. Eine Datei, die nicht gelesen werden kann, bleibt als fehlgeschlagen stehen, die anderen laufen weiter.
 - Die Prüftabelle zeigt Seite, Art, Wert und Hinweis. Namen und Adressen sind als **Zu prüfen** gekennzeichnet. **Wert zeigen** zeigt einen Wert, **Dieser Wert komplett** markiert oder entfernt jede Stelle mit diesem Wert.
 - Nichts wird von selbst geschwärzt: nur was markiert bleibt, wird entfernt. Mit **Mehr markieren** ziehen Sie ein Rechteck über alles, was die Suche übersehen hat.

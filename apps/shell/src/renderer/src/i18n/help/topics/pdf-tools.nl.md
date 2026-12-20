@@ -40,7 +40,8 @@ De kaarten onder **In de PDF-editor** openen de gekozen PDF in een editortabblad
 
 **Persoonsgegevens zwart maken** zoekt persoonsgegevens in PDF’s met een tekstlaag, laat u elke vondst nakijken en schrijft daarna een zwartgemaakt PDF en een tekstbestand met pseudoniemen. Het werkt alleen op deze pc en gebruikt geen AI of netwerk.
 
-- Kies de soorten en de mate van overeenkomst. Alleen tekst die precies hetzelfde is geschreven, wordt gevonden; zet namen die zonder label voorkomen, zoals in een paginakop, daarom eerst in **Namen om zwart te maken**.
+- Kies de soorten en de mate van overeenkomst. Zet namen die zonder label voorkomen, zoals in een paginakop, eerst in **Namen om zwart te maken**.
+- Koreaanse namen uit de lijst worden ook zonder achternaam gevonden en wanneer een regeleinde of spaties ze splitsen. Namen die ook gewone woorden zijn, zoals 지원 of 하늘, staan niet aangevinkt in de lijst met de tekst eromheen, zodat u kunt beslissen. Een voornaam van één lettergreep wordt niet apart gezocht.
 - **Zoeken** gaat elke pagina van elk bestand langs. Een bestand dat niet gelezen kan worden blijft als mislukt staan en de andere gaan door.
 - De controletabel toont pagina, soort, waarde en een opmerking. Namen en adressen zijn gemarkeerd als **Na te kijken**. **Waarde tonen** toont één waarde en **Deze waarde helemaal** vinkt elke plek met die waarde aan of uit.
 - Niets wordt vanzelf zwart gemaakt: alleen wat aangevinkt blijft, wordt verwijderd. Met **Meer markeren** sleept u een rechthoek over wat het zoeken heeft gemist.

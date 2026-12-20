@@ -380,7 +380,10 @@ export const it = {
   piiRosterHint: 'Un nome per riga. Un nome che non è in questo elenco non viene trovato.',
   piiRosterImport: 'Carica da file',
   piiLimitNote:
-    'Viene trovato solo il testo scritto esattamente allo stesso modo. Controlla ogni risultato prima di creare i file.',
+    'I nomi vengono trovati anche senza il cognome e quando un a capo li divide. Qualche punto può sfuggire, quindi controlla ogni risultato prima di creare i file.',
+  piiGivenName: 'Senza cognome',
+  piiDoubtfulNote:
+    'Nomi lasciati senza spunta perché potrebbero essere parole comuni: {n}. Leggi il testo intorno e scegli.',
   piiFind: 'Cerca',
   piiFinding: 'Ricerca dei dati personali… file {fileDone}/{fileTotal} · pagina {done}/{total}',
   piiCancelFind: 'Interrompi la ricerca',

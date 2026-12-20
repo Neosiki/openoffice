@@ -40,7 +40,8 @@ Las tarjetas de **En el editor de PDF** abren el PDF elegido en una pestaña del
 
 **Censurar datos personales** busca datos personales en los PDF que tienen capa de texto, le deja revisar cada hallazgo y después escribe un PDF censurado y un archivo de texto con seudónimos. Trabaja solo en este PC y no usa IA ni red.
 
-- Elija los tipos que buscar y el nivel de coincidencia. Solo se encuentra el texto escrito exactamente igual, así que ponga primero en **Nombres que censurar** los nombres que salen sin etiqueta, como en el encabezado de una página.
+- Elija los tipos que buscar y el nivel de coincidencia. Ponga primero en **Nombres que censurar** los nombres que salen sin etiqueta, como en el encabezado de una página.
+- Los nombres coreanos de la lista también se encuentran sin el apellido y cuando un salto de línea o espacios los parten. Los nombres que además son palabras comunes, como 지원 o 하늘, aparecen sin marcar junto con el texto de alrededor para que usted decida. Un nombre de una sola sílaba no se busca por separado.
 - **Buscar** recorre cada página de cada archivo. Un archivo que no se puede leer queda como fallido y los demás siguen.
 - La tabla de revisión muestra la página, el tipo, el valor y una nota. Los nombres y las direcciones aparecen como **Requiere revisión**. **Ver valor** enseña un valor y **Todo este valor** marca o desmarca todos los lugares donde aparece.
 - Nada se censura solo: únicamente se quita lo que quede marcado. **Marcar más** permite arrastrar un rectángulo sobre lo que la búsqueda no vio.

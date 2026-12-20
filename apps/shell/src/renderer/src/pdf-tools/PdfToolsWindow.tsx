@@ -3096,7 +3096,14 @@ function PiiPanel({
   const openPageCount = openFileRow?.pageCount ?? 0
   const openIsFound = openFileRow?.status === 'found'
   const allRows = state ? piiAllRows(state) : []
-  const openRows = openFileRow?.candidates ?? []
+  // Names without a surname come last, so the sure hits are not scattered among them.
+  const openRows = [...(openFileRow?.candidates ?? [])].sort(
+    (a, b) => Number(a.givenName === true) - Number(b.givenName === true),
+  )
+  const unpickedDoubts = (rows: PdfPiiCandidateRow[]) =>
+    rows.filter((row) => row.doubtful === true && !picked.has(row.id)).length
+  const openDoubts = unpickedDoubts(openRows)
+  const allDoubts = unpickedDoubts(allRows)
   const pickedCount = allRows.filter((row) => picked.has(row.id)).length
   const openAllPicked = openRows.length > 0 && openRows.every((row) => picked.has(row.id))
   const findingInputId =
@@ -3703,6 +3710,11 @@ function PiiPanel({
                 </button>
               </div>
               <p className="pt-hint">{t('piiReviewHint')}</p>
+              {openDoubts > 0 && (
+                <p className="pt-note" role="status">
+                  {t('piiDoubtfulNote', { n: openDoubts })}
+                </p>
+              )}
               <table className="pt-pii-table">
                 <thead>
                   <tr>
@@ -3743,11 +3755,17 @@ function PiiPanel({
                         {row.rectOnly === true
                           ? t('piiShownRectOnly')
                           : (revealed[row.id] ?? row.shown)}
+                        {(row.givenName === true || row.doubtful === true) && (
+                          <span className="pt-pii-context">{row.context.trim()}</span>
+                        )}
                       </td>
                       <td>
                         <span className="pt-pii-note">
                           {row.weak && (
                             <span className="pt-badge pt-badge-warn">{t('piiNeedCheck')}</span>
+                          )}
+                          {row.givenName === true && (
+                            <span className="pt-badge">{t('piiGivenName')}</span>
                           )}
                           {row.occurrences > 1 && (
                             <span className="pt-badge">
@@ -3870,6 +3888,11 @@ function PiiPanel({
             {t('piiOutPseudonym')}
           </label>
           <p className="pt-hint">{t('piiOutPseudonymDesc')}</p>
+          {allDoubts > 0 && (
+            <p className="pt-note" role="status">
+              {t('piiDoubtfulNote', { n: allDoubts })}
+            </p>
+          )}
           <div className="pt-actions pt-actions-start">
             <button
               type="button"

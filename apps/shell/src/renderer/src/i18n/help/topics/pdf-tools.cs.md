@@ -40,7 +40,8 @@ Karty ve skupině **V editoru PDF** otevřou vybrané PDF na kartě editoru. Př
 
 **Začernit osobní údaje** najde osobní údaje v PDF s textovou vrstvou, nechá vás projít každý nález a potom zapíše začerněné PDF a textový soubor s pseudonymy. Pracuje jen na tomto počítači a nepoužívá AI ani síť.
 
-- Vyberte druhy, které chcete hledat, a úroveň shody. Najde se jen text napsaný přesně stejně, proto jména, která se objevují bez popisku, třeba v záhlaví stránky, nejprve vložte do **Jména k začernění**.
+- Vyberte druhy, které chcete hledat, a úroveň shody. Jména, která se objevují bez popisku, třeba v záhlaví stránky, nejprve vložte do **Jména k začernění**.
+- Korejská jména ze seznamu se najdou i bez příjmení a také když je rozdělí konec řádku nebo mezery. Jména, která jsou zároveň běžnými slovy, například 지원 nebo 하늘, se zobrazí nezaškrtnutá s okolním textem, abyste mohli rozhodnout. Jednoslabičné křestní jméno se samostatně nehledá.
 - **Hledat** projde každou stránku každého souboru. Soubor, který nelze přečíst, zůstane jako neúspěšný a ostatní pokračují.
 - Kontrolní tabulka ukazuje stranu, druh, hodnotu a poznámku. Jména a adresy jsou označeny jako **Ke kontrole**. **Zobrazit hodnotu** ukáže jednu hodnotu a **Celá tato hodnota** označí nebo odznačí každé místo, kde se vyskytuje.
 - Nic se nezačerní samo: odstraní se jen to, co zůstane označené. **Označit další** vám umožní přetáhnout obdélník přes to, co hledání minulo.

@@ -312,6 +312,102 @@ describe('findPii — custom terms', () => {
   })
 })
 
+// ── 3b. a roster name the page writes differently ──
+
+const ROSTER = { kinds: AMPLE_KINDS, customTerms: ['김하늘'] }
+
+describe('roster names broken up or without the surname', () => {
+  it('finds both shapes, and the wrapped one shares the whole name’s marker', async () => {
+    const bytes = await koreanPage([
+      '김하늘',
+      '김하',
+      '늘 학생',
+      '하늘이는 성실하다',
+      '하늘이 맑다',
+    ])
+    const { candidates } = await find(bytes, ROSTER)
+    expect(
+      candidates.map((c) => [c.term ?? c.value, c.weak, c.givenName ?? false, c.doubtful ?? false]),
+    ).toEqual([
+      ['김하늘', false, false, false],
+      ['김하늘', true, false, false],
+      ['하늘', true, true, false],
+      ['하늘', true, true, true],
+    ])
+    expect(candidates[1]!.value).toMatch(/^김하\s+늘$/)
+    expect(candidates[1]!.rects).toHaveLength(2)
+    expect(candidates[1]!.occurrences).toBe(2)
+
+    const picked = candidates.filter((c) => !c.doubtful)
+    const result = await maskPii(
+      bytes,
+      'file-a',
+      picked,
+      { kept: candidates.filter((c) => c.doubtful) },
+      new PseudonymVault(),
+    )
+    if (!result.ok) throw new Error(result.reason)
+    expect(result.mapping).toEqual([
+      { marker: '{{보호항목1}}', value: '김하늘' },
+      { marker: '{{보호항목2}}', value: '하늘' },
+    ])
+    const text = decode(result.text!)
+    expect(text.split('{{보호항목1}}')).toHaveLength(3)
+    expect(text).toContain('{{보호항목2}}이는')
+    expect(text).toContain('하늘이 맑다')
+    // Only the place the person left out still shows the syllables.
+    const after = await pageText(result.pdf!)
+    expect(after.match(/하늘/g)).toHaveLength(1)
+    expect(after).toContain('맑다')
+  })
+
+  it('does not fail the file over an everyday word that only contains the name', async () => {
+    const bytes = await koreanPage(['하늘이는 성실하다', '하늘색 종이'])
+    const { candidates } = await find(bytes, ROSTER)
+    expect(candidates).toHaveLength(1)
+    const result = await maskPii(bytes, 'file-a', candidates, {}, new PseudonymVault())
+    if (!result.ok) throw new Error(result.reason)
+    expect(await pageText(result.pdf!)).toContain('하늘색')
+  })
+
+  it('does not fail the file over two words that only read as the name without their space', async () => {
+    const bytes = await koreanPage(['이지원', '많이 지원하여 주었다'])
+    const { candidates } = await find(bytes, { kinds: AMPLE_KINDS, customTerms: ['이지원'] })
+    expect(valuesOf(candidates)).toEqual(['이지원'])
+    const result = await maskPii(bytes, 'file-a', candidates, {}, new PseudonymVault())
+    if (!result.ok) throw new Error(result.reason)
+    const after = await pageText(result.pdf!)
+    expect(after).not.toContain('이지원')
+    expect(after).toContain('많이 지원하여')
+  })
+
+  it('gives a labelled roster name the roster marker, and finds it with names turned off', async () => {
+    const bytes = await koreanPage(['성명: 김하늘', '담임 김하늘'])
+    for (const kinds of [AMPLE_KINDS, ['phone'] as const]) {
+      const { candidates } = await find(bytes, { kinds, customTerms: ['김하늘'] })
+      expect(candidates.map((c) => [c.kind, c.value])).toEqual([
+        ['custom', '김하늘'],
+        ['custom', '김하늘'],
+      ])
+    }
+  })
+})
+
+describe('maskPii — one place unticked', () => {
+  it('lets a value stay where the person left it, and only there', async () => {
+    const bytes = await koreanPage([`A ${PHONE}`, `B ${PHONE}`])
+    const { candidates } = await find(bytes)
+    expect(candidates).toHaveLength(2)
+    const [first, second] = candidates as [PiiCandidate, PiiCandidate]
+    const told = await maskPii(bytes, 'file-a', [first], { kept: [second] }, new PseudonymVault())
+    if (!told.ok) throw new Error(told.reason)
+    expect((await pageText(told.pdf!)).split(PHONE)).toHaveLength(2)
+    // Nobody said the second place may stay: that is a missed value, not a choice.
+    const untold = await maskPii(bytes, 'file-a', [first], {}, new PseudonymVault())
+    expect(untold).toMatchObject({ ok: false, reason: 'residual', values: [PHONE] })
+  })
+})
+
 // ── 4. the 500-region cap ──
 
 describe('maskPii — region cap', () => {
@@ -736,7 +832,8 @@ describe('findPii — response shape', () => {
         'value',
         'weak',
       ])
-      expect(candidate.context.length).toBeLessThanOrEqual(24)
+      expect(candidate.context.length).toBeLessThanOrEqual(26)
+      expect(candidate.context).toContain('○○')
       expect(candidate.context).not.toContain(line)
     }
   })

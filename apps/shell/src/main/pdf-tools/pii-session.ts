@@ -119,6 +119,9 @@ function toCandidate(row: Row): PiiCandidate {
     context: row.context,
     weak: row.weak,
     occurrences: row.occurrences,
+    ...(row.term !== undefined ? { term: row.term } : {}),
+    ...(row.givenName ? { givenName: true } : {}),
+    ...(row.doubtful ? { doubtful: true } : {}),
   }
 }
 
@@ -230,7 +233,11 @@ export class PiiSession {
         context: candidate.context,
         weak: candidate.weak,
         occurrences: candidate.occurrences,
-        picked: true,
+        ...(candidate.term !== undefined ? { term: candidate.term } : {}),
+        ...(candidate.givenName ? { givenName: true } : {}),
+        ...(candidate.doubtful ? { doubtful: true } : {}),
+        // A given name that is an everyday word too waits for the person's own tick.
+        picked: candidate.doubtful !== true,
       }
       this.ids.set(row.id, { row, file })
       return row
@@ -322,6 +329,13 @@ export class PiiSession {
     )
   }
 
+  /** The rows the person left out: `maskPii` lets a picked value remain only there. */
+  candidatesLeftOut(inputIds: readonly string[]): PiiCandidate[] {
+    return this.filesFor(inputIds).flatMap((file) =>
+      file.candidates.filter((row) => !row.picked).map(toCandidate),
+    )
+  }
+
   /** Kept rows with their review state; the window uses this to count a file. */
   pickedFor(inputIds: readonly string[]): PiiCandidate[] {
     return this.candidatesForPicked(inputIds)
@@ -349,7 +363,11 @@ export class PiiSession {
     if (!file || values.length === 0) return []
     const wanted = new Set(values)
     return file.candidates
-      .filter((row) => wanted.has(row.value) && (page === undefined || row.pageIndex + 1 === page))
+      .filter(
+        (row) =>
+          (wanted.has(row.value) || (row.term !== undefined && wanted.has(row.term))) &&
+          (page === undefined || row.pageIndex + 1 === page),
+      )
       .map((row) => row.id)
   }
 
@@ -493,13 +511,15 @@ export class PiiSession {
       fileId: row.fileId,
       kind: row.kind,
       page: row.pageIndex + 1,
-      shown: rectOnly ? '' : shownValue(row.kind, row.value),
+      shown: rectOnly ? '' : shownValue(row.kind, row.term ?? row.value),
       context: row.context,
       weak: row.weak,
       occurrences: row.occurrences,
       // A picture-only rectangle has no value to group by; its own id keeps it apart.
-      group: rectOnly ? row.id : this.groupFor(row.kind, row.value),
+      group: rectOnly ? row.id : this.groupFor(row.kind, row.term ?? row.value),
       picked: row.picked,
+      ...(row.givenName ? { givenName: true } : {}),
+      ...(row.doubtful ? { doubtful: true } : {}),
       ...(rectOnly ? { rectOnly: true } : {}),
       ...(row.direct ? { direct: true } : {}),
     }

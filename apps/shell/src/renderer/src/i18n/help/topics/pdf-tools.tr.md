@@ -40,7 +40,8 @@ Günlük PDF işleri için görev odaklı ayrı bir pencere. Sonuç her zaman ye
 
 **Kişisel bilgileri karart** metin katmanı olan PDF içindeki kişisel bilgileri bulur, her bulguyu gözden geçirmenizi sağlar ve ardından kişisel bilgiler silinmiş bir PDF ile takma adlı bir metin dosyası yazar. Yalnızca bu bilgisayarda çalışır; yapay zekâ da ağ da kullanmaz.
 
-- Aranacak türleri ve eşleşme düzeyini seçin. Yalnızca birebir aynı yazılan metin bulunur; bu yüzden sayfa başlığı gibi etiketsiz görünen adları önce **Karartılacak adlar** listesine ekleyin.
+- Aranacak türleri ve eşleşme düzeyini seçin. Sayfa başlığı gibi etiketsiz görünen adları önce **Karartılacak adlar** listesine ekleyin.
+- Listedeki Korece adlar soyadı olmadan ve satır sonu ya da boşluklarla bölündüğünde de bulunur. 지원 veya 하늘 gibi aynı zamanda sıradan sözcük olan adlar, karar verebilmeniz için çevresindeki metinle birlikte işaretsiz gösterilir. Tek heceli bir ad tek başına aranmaz.
 - **Ara** her dosyanın her sayfasını gezer. Okunamayan bir dosya başarısız olarak kalır, diğerleri işlenmeye devam eder.
 - Denetim tablosu sayfayı, türü, değeri ve notu gösterir. Adlar ve adresler **Denetlenmeli** olarak işaretlenir. **Değeri göster** tek bir değeri açar, **Bu değerin tümü** ise o değerin geçtiği her yeri seçer veya seçimini kaldırır.
 - Hiçbir şey kendiliğinden karartılmaz: yalnızca seçili kalanlar silinir. **Daha fazla işaretle** ile aramanın kaçırdığı bir alanın çevresine dikdörtgen çizebilirsiniz.

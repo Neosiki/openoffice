@@ -372,7 +372,11 @@ export const vi = {
   piiRosterLabel: 'Tên cần che',
   piiRosterHint: 'Mỗi dòng một tên. Tên không có trong danh sách này sẽ không được tìm thấy.',
   piiRosterImport: 'Nạp từ tệp',
-  piiLimitNote: 'Chỉ tìm thấy văn bản viết giống hệt. Hãy xem từng chỗ trước khi tạo tệp.',
+  piiLimitNote:
+    'Tên cũng được tìm thấy khi không có họ và khi bị ngắt dòng chia đôi. Vẫn có thể bỏ sót, nên hãy xem từng chỗ trước khi tạo tệp.',
+  piiGivenName: 'Không có họ',
+  piiDoubtfulNote:
+    'Có {n} tên chưa được đánh dấu vì có thể là từ thông thường. Hãy đọc phần chữ xung quanh rồi chọn.',
   piiFind: 'Tìm',
   piiFinding: 'Đang tìm thông tin cá nhân… tệp {fileDone}/{fileTotal} · trang {done}/{total}',
   piiCancelFind: 'Dừng tìm',

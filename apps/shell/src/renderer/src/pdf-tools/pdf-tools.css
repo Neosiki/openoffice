@@ -1191,6 +1191,15 @@ body {
   word-break: break-all;
 }
 
+.pt-pii-context {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-family: var(--ui-cjk), sans-serif;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
 .pt-pii-note {
   display: inline-flex;
   flex-wrap: wrap;

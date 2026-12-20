@@ -386,7 +386,10 @@ export const de = {
     'Ein Name pro Zeile. Ein Name, der nicht in dieser Liste steht, wird nicht gefunden.',
   piiRosterImport: 'Aus Datei laden',
   piiLimitNote:
-    'Nur Text, der genau gleich geschrieben ist, wird gefunden. Sehen Sie sich jede Fundstelle an, bevor Sie die Dateien erstellen.',
+    'Namen werden auch ohne Familiennamen gefunden und wenn ein Zeilenumbruch sie trennt. Einzelne Stellen können trotzdem fehlen; sehen Sie sich jede Fundstelle an, bevor Sie die Dateien erstellen.',
+  piiGivenName: 'Ohne Familiennamen',
+  piiDoubtfulNote:
+    'Nicht angekreuzte Namen, die auch gewöhnliche Wörter sein können: {n}. Lesen Sie den Text davor und danach und wählen Sie aus.',
   piiFind: 'Suchen',
   piiFinding:
     'Personenbezogene Daten werden gesucht… Datei {fileDone}/{fileTotal} · Seite {done}/{total}',

@@ -376,7 +376,10 @@ export const pt = {
   piiRosterHint: 'Um nome por linha. Um nome que não esteja nesta lista não é encontrado.',
   piiRosterImport: 'Carregar de um arquivo',
   piiLimitNote:
-    'Só é encontrado o texto escrito exatamente igual. Reveja cada achado antes de criar os arquivos.',
+    'Os nomes também são encontrados sem o sobrenome e quando uma quebra de linha os divide. Algum ponto pode escapar, então reveja cada achado antes de criar os arquivos.',
+  piiGivenName: 'Sem sobrenome',
+  piiDoubtfulNote:
+    'Nomes deixados desmarcados porque podem ser palavras comuns: {n}. Leia o texto ao redor e escolha.',
   piiFind: 'Procurar',
   piiFinding: 'Procurando dados pessoais… arquivo {fileDone}/{fileTotal} · página {done}/{total}',
   piiCancelFind: 'Parar de procurar',

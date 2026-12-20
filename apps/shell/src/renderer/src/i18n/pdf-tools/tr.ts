@@ -374,7 +374,10 @@ export const tr = {
   piiRosterHint: 'Satır başına bir ad. Bu listede olmayan bir ad bulunmaz.',
   piiRosterImport: 'Dosyadan yükle',
   piiLimitNote:
-    'Yalnızca birebir aynı yazılan metin bulunur. Dosyaları oluşturmadan önce her bulguyu gözden geçirin.',
+    'Adlar soyadı olmadan ve satır sonuyla bölündüğünde de bulunur. Bazı yerler gözden kaçabilir; dosyaları oluşturmadan önce her bulguyu gözden geçirin.',
+  piiGivenName: 'Soyadı yok',
+  piiDoubtfulNote:
+    '{n} ad, sıradan bir sözcük olabileceği için işaretlenmedi. Çevresindeki metni okuyup seçin.',
   piiFind: 'Ara',
   piiFinding: 'Kişisel bilgiler aranıyor… dosya {fileDone}/{fileTotal} · sayfa {done}/{total}',
   piiCancelFind: 'Aramayı durdur',

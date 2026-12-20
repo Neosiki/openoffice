@@ -40,7 +40,8 @@ Kad dalam **Dalam editor PDF** membuka PDF yang dipilih dalam tab editor. Pilih 
 
 **Redaksi data peribadi** mencari data peribadi dalam PDF yang ada lapisan teks, membenarkan anda menyemak setiap penemuan, kemudian menulis PDF tanpa data peribadi dan fail teks dengan nama samaran. Ia berjalan pada komputer ini sahaja dan tidak menggunakan AI mahupun rangkaian.
 
-- Pilih jenis yang dicari dan tahap padanan. Hanya teks yang ditulis betul-betul sama akan ditemui, jadi masukkan dahulu nama yang muncul tanpa label, contohnya pada kepala halaman, ke **Nama untuk diredaksi**.
+- Pilih jenis yang dicari dan tahap padanan. Masukkan dahulu nama yang muncul tanpa label, contohnya pada kepala halaman, ke **Nama untuk diredaksi**.
+- Nama Korea dalam senarai juga ditemui tanpa nama keluarga dan apabila dipisahkan oleh baris baharu atau ruang. Nama yang juga perkataan biasa, seperti 지원 atau 하늘, dipaparkan tanpa tanda bersama teks di sekelilingnya supaya anda boleh membuat keputusan. Nama satu suku kata tidak dicari secara bersendirian.
 - **Cari** menelusuri setiap halaman dalam setiap fail. Fail yang tidak dapat dibaca kekal sebagai gagal dan fail lain diteruskan.
 - Jadual semakan memaparkan halaman, jenis, nilai dan catatan. Nama dan alamat ditanda **Perlu disemak**. **Lihat nilai** menunjukkan satu nilai, dan **Seluruh nilai ini** memilih atau membatalkan semua tempat nilai itu muncul.
 - Tiada apa diredaksi dengan sendirinya: hanya yang kekal dipilih akan dibuang. **Tanda lagi** membolehkan anda menyeret segi empat di sekeliling apa yang terlepas daripada carian.

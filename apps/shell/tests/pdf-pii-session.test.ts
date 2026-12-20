@@ -459,6 +459,38 @@ describe('PiiSession groups', () => {
   })
 })
 
+describe('PiiSession roster names', () => {
+  it('waits for a tick on a doubtful name, and groups a broken name with the whole one', () => {
+    const session = new PiiSession({ id: 'session-fixed' })
+    const fileId = session.addFile({ inputId: 'input-1', name: 'fixture-a.pdf' })
+    const base = found([
+      { kind: 'custom', value: '김가짜', start: 0, end: 3 },
+      { kind: 'custom', value: '김가\r\n짜', start: 10, end: 15, weak: true },
+      { kind: 'custom', value: '가짜', start: 20, end: 22, weak: true },
+    ])
+    session.setFound(fileId, {
+      ...base,
+      candidates: base.candidates.map((candidate, index) => ({
+        ...candidate,
+        ...(index === 1 ? { term: '김가짜' } : {}),
+        ...(index === 2 ? { givenName: true, doubtful: true } : {}),
+      })),
+    })
+    const rows = session.state().files[0]!.candidates
+    expect(rows.map((row) => row.picked)).toEqual([true, true, false])
+    expect(rows[1]!.group).toBe(rows[0]!.group)
+    expect(rows[2]!.group).not.toBe(rows[0]!.group)
+    expect(rows[2]).toMatchObject({ givenName: true, doubtful: true })
+    expect(JSON.stringify(rows)).not.toContain('가짜')
+    expect(session.candidatesForPicked(['input-1']).map((c) => c.term ?? c.value)).toEqual([
+      '김가짜',
+      '김가짜',
+    ])
+    expect(session.candidatesLeftOut(['input-1']).map((c) => c.value)).toEqual(['가짜'])
+    expect(session.idsForValues('input-1', ['김가짜'])).toEqual([rows[0]!.id, rows[1]!.id])
+  })
+})
+
 describe('PII wiring source', () => {
   it('preload calls all six channels and carries no rectangle or value type', () => {
     const preload = source('../src/preload/pdf-tools.ts')
