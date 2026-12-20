@@ -41,6 +41,14 @@ pub trait Sound {
     fn channels(&self) -> u32;
     /// Samples in all, when the file says so or they were counted.
     fn length(&self) -> Option<u64>;
+    /// Parts in the middle are lost, and silent in what comes out.
+    fn has_holes(&self) -> bool {
+        false
+    }
+    /// As much is known before anything was decoded.
+    fn is_damaged(&self) -> bool {
+        self.has_holes()
+    }
     /// Goes to the closest place at or before `to` and returns it. A sound that
     /// cannot jump stays at its start; only a fresh one may be asked.
     fn seek(&mut self, to: u64) -> Result<u64>;
@@ -84,6 +92,9 @@ pub struct Info {
     pub needs_platform_decoder: bool,
     /// There are moving pictures beside the sound.
     pub video: bool,
+    /// Parts in the middle are lost. A player passes over them, and is ahead of the time from there
+    /// on: such a sound has to be converted.
+    pub holes: bool,
 }
 
 /// Looks at the first bytes. The name of the file does not matter.
@@ -174,6 +185,7 @@ pub fn probe(mut from: Box<dyn Source>) -> Result<Info> {
     let format = detect(&mut from)?;
     from.seek(SeekFrom::Start(0)).map_err(Error::reading)?;
     let mut video = matches!(format, Format::Mp4Aac | Format::Mp4Alac) && mp4::has_video(&mut from);
+    let mut holes = false;
     let (rate, channels, length) = match format {
         Format::Mp4Aac => mp4::aac_info(&mut from)?,
         Format::WebmOpus => {
@@ -184,6 +196,7 @@ pub fn probe(mut from: Box<dyn Source>) -> Result<Info> {
         Format::Aac => adts_info(&mut from)?,
         _ => {
             let sound = open(from, crate::RATE)?;
+            holes = sound.has_holes();
             (sound.rate(), sound.channels(), sound.length())
         }
     };
@@ -194,6 +207,7 @@ pub fn probe(mut from: Box<dyn Source>) -> Result<Info> {
         channels,
         needs_platform_decoder: format.needs_platform(),
         video,
+        holes,
     })
 }
 

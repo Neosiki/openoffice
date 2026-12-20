@@ -9,7 +9,7 @@
 - 열린 노트 하나를 맡는 규칙(`NoteDoc`, 맞추기, 옮기기의 쉼과 이어 하기, 저장하지 않은 녹음)은 휴대폰과 함께 쓰는 `packages/voice-note/src/doc`에 있다. `src/main/on-disk.ts`가 이 PC의 작업 폴더·노트 파일·소리 도구·엔진을 그 인터페이스에 맞추고, `note-doc.ts`와 `unsaved.ts`는 그것을 끼운 얇은 층이다. 규칙을 보는 시험은 이 모듈에 있다.
 - `src/main/work-folders.ts`: 작업 폴더의 앱 쪽 파일. 파일 이름과 `note.json`의 꼴은 맨 위 설명이 기준이다.
 - `src/main/note-file.ts`(읽기, 바꿔치기, 되읽어 맞대기), `sound-server.ts`(화면에 소리를 범위로), `questions.ts`, `notices.ts`, `recording-tray.ts`, `voice-session.ts`.
-- `src/main/sound-files.ts`: 오디오 파일 열기. 압축된 소리는 바이트 그대로, 나머지(wav, flac, ALAC, 영상이 든 파일, 400MB가 넘는 것)는 Opus로 압축해 작업 폴더에 넣고, 엔진이 읽을 16kHz 소리(`sound16k.tmp`)를 함께 만든다. AAC만 `aac-decoder.ts`가 보이지 않는 창의 Chromium으로 풀고(`src/decoder/`), 나머지는 `ieum-voice-tool`이 푼다.
+- `src/main/sound-files.ts`: 오디오 파일 열기. 압축된 소리는 바이트 그대로, 나머지(wav, flac, ALAC, 영상이 든 파일, 400MB가 넘는 것, 가운데가 망가진 mp3)는 Opus로 압축해 작업 폴더에 넣고, 엔진이 읽을 16kHz 소리(`sound16k.tmp`)를 함께 만든다. AAC만 `aac-decoder.ts`가 보이지 않는 창의 Chromium으로 풀고(`src/decoder/`), 나머지는 `ieum-voice-tool`이 푼다.
 - `src/renderer/App.tsx`: 뒷단이 말한 화면 하나를 그린다. `start/`(마이크와 소리 세기), `record/`(녹음, 끊긴 뒤의 두 질문, 메모), `progress/`(글로 옮기는 줄, 모델 받기), `dialogs/`, `note/`(`open-note.ts`가 열린 노트 하나의 되돌리기, 저장, 고치던 글의 사본을 맡는다), `editor/`(문단 하나의 글 치기), `player/`(여러 소리 조각을 하나로 재생, 듣는 낱말 표시), `speakers/`(이름, 합치기, 목소리 듣기, "같은 사람으로 보입니다" 한 줄), `find/`(공용 찾기 창에 잇기).
 - `src/renderer/export/`(문서로 만들기 창과 미리보기, 워드 바이트)와 `src/main/documents.ts`(자리 묻기, 한글로 바꾸기, 쓰고 열기). 마크다운 → 워드는 마크다운 편집기의 파서와 내보내기를, 워드 → 한글은 껍데기 앱이 빌려주는 워드 편집기의 변환을 쓴다(`VoiceShell.hwp`). 남에게 줄 사본은 `NoteDoc.copyToSend`와 `writeCopyFile`이 쓴다.
 - `src/renderer/ai/`: 공용 AI 창. `note-skill.ts`(지시문과 도구 넷), `run.ts`(답 하나가 노트에 한 일), `changed-words.ts`(바뀐 낱말 표시). 첨부 읽기와 다리(`preload`)는 이미지 편집기의 것을 통로 이름만 바꿔 쓴다.
