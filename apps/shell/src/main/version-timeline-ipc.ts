@@ -21,12 +21,12 @@ export function registerVersionTimelineIpc(ipcMain: IpcMain, store: VersionTimel
   ipcMain.handle(VERSION_TIMELINE_CHANNELS.list, (_event, docKey: unknown) => {
     if (typeof docKey !== 'string') return []
     const key = normalizeDocKey(docKey)
-    return key ? store.list(key) : []
+    return key ? store.listAsync(key) : []
   })
 
   ipcMain.handle(
     VERSION_TIMELINE_CHANNELS.record,
-    (_event, input: unknown): RecordVersionResult => {
+    async (_event, input: unknown): Promise<RecordVersionResult> => {
       if (!input || typeof input !== 'object') {
         return { ok: false, skipped: true, reason: 'invalid' }
       }
@@ -39,23 +39,23 @@ export function registerVersionTimelineIpc(ipcMain: IpcMain, store: VersionTimel
       if (!key) {
         return { ok: false, skipped: true, reason: 'invalid' }
       }
-      return store.record({ ...typed, docKey: key })
+      return store.recordAsync({ ...typed, docKey: key })
     },
   )
 
   ipcMain.handle(VERSION_TIMELINE_CHANNELS.readSnapshot, (_event, docKey: unknown, id: unknown) => {
     if (typeof docKey !== 'string' || typeof id !== 'string') return null
     const key = normalizeDocKey(docKey)
-    return key ? store.readSnapshot(key, id) : null
+    return key ? store.readSnapshotAsync(key, id) : null
   })
 
   ipcMain.handle(VERSION_TIMELINE_CHANNELS.deleteEntry, (_event, docKey: unknown, id: unknown) => {
     if (typeof docKey !== 'string' || typeof id !== 'string') return false
     const key = normalizeDocKey(docKey)
-    return key ? store.deleteEntry(key, id) : false
+    return key ? store.deleteEntryAsync(key, id) : false
   })
 
-  ipcMain.handle(VERSION_TIMELINE_CHANNELS.clearAll, () => store.clearAll())
+  ipcMain.handle(VERSION_TIMELINE_CHANNELS.clearAll, () => store.clearAllAsync())
 
-  ipcMain.handle(VERSION_TIMELINE_CHANNELS.getStats, () => store.getStats())
+  ipcMain.handle(VERSION_TIMELINE_CHANNELS.getStats, () => store.getStatsAsync())
 }
