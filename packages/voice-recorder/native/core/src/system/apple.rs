@@ -150,6 +150,9 @@ struct Decoder {
     /// Samples that a frame has to give, where that is known.
     per_frame: Option<usize>,
     room: Vec<f32>,
+    /// No frame has come out yet. With the upper half told in the settings, the
+    /// system gives less for the first one (seen on a Mac).
+    fresh: bool,
 }
 
 // SAFETY: a converter may be used from any thread, by one at a time.
@@ -217,6 +220,10 @@ fn form_of(config: &Config, cookie: &[u8]) -> Form {
 }
 
 pub fn decoder(config: &Config) -> Option<Box<dyn FrameDecoder>> {
+    open(config).map(|d| Box::new(d) as Box<dyn FrameDecoder>)
+}
+
+fn open(config: &Config) -> Option<Decoder> {
     let cookie = cookie(&config.settings)?;
     let from = form_of(config, &cookie);
     let size = 4 * from.channels;
@@ -242,12 +249,13 @@ pub fn decoder(config: &Config) -> Option<Box<dyn FrameDecoder>> {
             .bare_form()
             .map(|(rate, _)| 1024 * from.rate as usize / rate as usize),
         room: vec![0.0; ROOM * from.channels as usize],
+        fresh: true,
     };
     // SAFETY: the converter copies the settings.
     let status = unsafe {
         AudioConverterSetProperty(made, COOKIE, cookie.len() as u32, cookie.as_ptr().cast())
     };
-    (status == 0).then(|| Box::new(decoder) as Box<dyn FrameDecoder>)
+    (status == 0).then_some(decoder)
 }
 
 /// # Safety
@@ -348,6 +356,18 @@ impl FrameDecoder for Decoder {
         let before = out.len();
         self.turn(Some(frame), out)?;
         let given: usize = out[before..].iter().map(|p| p.samples.len()).sum();
+        let fresh = std::mem::take(&mut self.fresh);
+        if let Some(whole) = self.per_frame.filter(|whole| fresh && given < *whole) {
+            // Silence in front of the first frame keeps every frame at its time.
+            out.insert(
+                before,
+                Piece {
+                    rate: self.rate,
+                    samples: vec![0.0; whole - given],
+                },
+            );
+            return Ok(());
+        }
         if self.per_frame.is_some_and(|whole| given != whole) {
             // What there is of it is of no use: the frame is silent, and the next
             // decoder begins behind it.
@@ -419,6 +439,20 @@ mod tests {
             }
             let first = given.iter().take(6);
             println!("{settings:x?}: {:?}", first.collect::<Vec<_>>());
+            // What the system itself gives, before the first frame is filled up.
+            use crate::formats::aac::FrameDecoder as _;
+            if let Some(mut bare) = open(&config) {
+                let mut raw = Vec::new();
+                for frame in frames(file).into_iter().take(4) {
+                    let mut out = Vec::new();
+                    let went = bare.turn(Some(frame), &mut out);
+                    raw.push((went, out.iter().map(|p| p.samples.len()).sum::<usize>()));
+                }
+                let mut out = Vec::new();
+                let went = bare.end(&mut out);
+                let left: usize = out.iter().map(|p| p.samples.len()).sum();
+                println!("{settings:x?} from the system: {raw:?}, at the end {went:?} {left}");
+            }
             let whole = if rate == 48_000 { 2_048 } else { 1_024 };
             let want = (Ok(()), whole, Some(rate));
             assert!(given.len() > 70 && given.iter().all(|g| *g == want));

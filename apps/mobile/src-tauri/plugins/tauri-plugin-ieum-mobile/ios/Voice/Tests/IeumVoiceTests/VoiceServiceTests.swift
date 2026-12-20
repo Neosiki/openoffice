@@ -684,6 +684,7 @@ final class VoiceServiceTests: XCTestCase {
         let texts = VoiceTexts(language: "ko-KR", device: "iPad")
         XCTAssertEqual(texts("mic-phone", texts.device), "iPad 마이크")
         XCTAssertTrue(texts.length(631_000).contains("10"))
-        XCTAssertEqual(VoiceTexts(language: "fr", device: "iPhone")("ended"), "Recording finished")
+        XCTAssertEqual(VoiceTexts(language: "fr", device: "iPhone")("ended"), "Enregistrement terminé")
+        XCTAssertEqual(VoiceTexts(language: "tlh", device: "iPhone")("ended"), "Recording finished")
     }
 }
