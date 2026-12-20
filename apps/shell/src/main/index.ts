@@ -626,7 +626,7 @@ import {
 import imageRelease from '../../../image/release.json'
 import voiceRelease from '../../../voice/release.json'
 import { VOICE_NOTES_OFF_QUERY } from '../shared/voice-notes-query'
-import { setVoiceNotesOn, voiceNotesOn } from './voice-notes-on'
+import { offeredHomeKinds, setVoiceNotesOn, voiceNotesOn } from './voice-notes-on'
 import { IMAGE_EDITOR_OFF_QUERY } from '../shared/image-editor-query'
 import { PICTURE_EXTENSIONS, imageEditorOn, setImageEditorOn } from './image-editor-on'
 import { isSameFile, pdfSaveAsTarget, isValidRawRenameName } from './rename-validation'
@@ -8929,9 +8929,9 @@ const TAB_MENU_ICON: Record<TabKind, keyof MenuIconSet> = {
 }
 
 function readHomeKinds(): HomeKindsSettings {
-  const kinds = normalizeHomeKinds(readAppSettings(APP_SETTINGS_PATH())[HOME_KINDS_SETTING_KEY])
-  if (voiceNotesOn()) return kinds
-  return { ...kinds, order: kinds.order.filter((kind) => kind !== 'voice') }
+  return offeredHomeKinds(
+    normalizeHomeKinds(readAppSettings(APP_SETTINGS_PATH())[HOME_KINDS_SETTING_KEY]),
+  )
 }
 
 /** what each new-document entry is called and opens in the shell's menus */
