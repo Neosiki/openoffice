@@ -1,11 +1,12 @@
 use super::folders::{Folders, Remove};
-use super::notes::{Compared, Notes};
+use super::notes::{Compared, NoteCopy, Notes};
 use crate::storage::{MobileDocFormat, MobileFileService};
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use std::fs;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::Arc;
-use tauri_plugin_ieum_mobile::fs::{HostFileBridge, MockPickedDoc};
+use tauri_plugin_ieum_mobile::fs::{HostFileBridge, MockPickedDoc, NativeFileBridge};
 
 struct Phone {
     dir: tempfile::TempDir,
@@ -20,6 +21,7 @@ impl Phone {
         let dir = tempfile::tempdir().unwrap();
         let bridge = Arc::new(HostFileBridge::new());
         bridge.set_cache_dir(dir.path().join("cache"));
+        bridge.set_data_dir(dir.path().join("data"));
         let service =
             Arc::new(MobileFileService::new(dir.path().join("data"), bridge.clone()).unwrap());
         let data = dir.path().join("data");
@@ -30,6 +32,23 @@ impl Phone {
             bridge,
             service,
         }
+    }
+
+    /// The app begins anew on the same phone.
+    fn start_again(&mut self) {
+        self.notes = Notes::new(&self.path(""), self.service.clone());
+        self.notes.forget(&[]);
+    }
+
+    /// A note file that is ready to be written.
+    fn built(&self, bytes: &[u8]) -> String {
+        let build = self.notes.build().unwrap();
+        self.notes.add(&build, &B64.encode(bytes)).unwrap();
+        build
+    }
+
+    fn all_of(&self, copy: &NoteCopy) -> Vec<u8> {
+        fs::read(self.path(&copy.file)).unwrap()
     }
 
     fn path(&self, file: &str) -> std::path::PathBuf {
@@ -176,6 +195,191 @@ fn a_note_is_read_from_a_copy_and_written_back_whole() {
     phone.bridge.revoke_uri(uri);
     assert!(!phone.notes.exists(&copy.key));
     assert_eq!(same(&written.file), Compared::Gone);
+}
+
+const URI: &str = "content://docs/회의.voicenote";
+const OLD: &[u8] = b"old text and the only sound";
+const NEW: &[u8] = b"new text, longer than before, and the only sound";
+
+/// Whether the app got to the end of it.
+fn lives(work: impl FnOnce()) -> bool {
+    catch_unwind(AssertUnwindSafe(work)).is_ok()
+}
+
+#[test]
+fn a_write_is_finished_wherever_the_app_dies() {
+    // Every call to the phone in turn, and then every call while that is being finished.
+    for first in 0.. {
+        let mut is_over = false;
+        for second in 0.. {
+            let mut phone = Phone::new();
+            let session = phone.opened(OLD);
+            let key = phone.notes.open(&session.session_id).unwrap().key;
+            let build = phone.built(NEW);
+            phone.bridge.die_after(first, 7);
+            is_over = lives(|| drop(phone.notes.write(&key, &build)));
+            phone.bridge.live_on();
+            // The copies of the old one and the new one are in the app before anything is written.
+            let begun = phone.bridge.stream_count() > 0;
+
+            phone.start_again();
+            phone.bridge.die_after(second, 3);
+            let finished = lives(|| assert!(phone.notes.finish_all().is_empty()));
+            phone.bridge.live_on();
+            phone.start_again();
+            assert!(phone.notes.finish_all().is_empty());
+
+            let there = phone.bridge.read_stored_uri(URI).unwrap();
+            let expected = if begun { NEW } else { OLD };
+            assert_eq!(there, expected, "died at {first}, then at {second}");
+            let copy = phone.notes.copy(&key).unwrap();
+            assert!(!copy.behind && phone.all_of(&copy) == expected);
+            phone.notes.forget(&[]);
+            assert_eq!(fs::read_dir(phone.path("voice/open")).unwrap().count(), 0);
+            if finished {
+                break;
+            }
+        }
+        if is_over {
+            assert!(first >= 3, "copied, written and read back");
+            break;
+        }
+    }
+}
+
+#[test]
+fn a_note_that_cannot_be_written_to_its_end_is_read_from_the_app() {
+    let mut phone = Phone::new();
+    let session = phone.opened(OLD);
+    let copy = phone.notes.open(&session.session_id).unwrap();
+    let build = phone.built(NEW);
+    phone.bridge.die_after(1, 7);
+    assert!(!lives(|| drop(phone.notes.write(&copy.key, &build))));
+    phone.start_again();
+
+    // Not while the place takes nothing, and not when it cannot even be read.
+    phone.bridge.set_writable(URI, false);
+    let behind = phone.notes.finish_all();
+    assert_eq!((behind.len(), behind[0].name.as_str()), (1, "회의.voicenote"));
+    phone.bridge.revoke_uri(URI);
+    phone.start_again();
+    assert_eq!(phone.notes.finish_all(), behind);
+    assert!(phone.notes.exists(&copy.key));
+    let copy = phone.notes.copy(&copy.key).unwrap();
+    assert!(copy.behind && phone.all_of(&copy) == NEW);
+    assert_eq!(phone.notes.compare(&copy.key, &copy.file).unwrap(), Compared::Same);
+
+    // The person saves it somewhere else.
+    phone.bridge.set_next_save_as_uri("content://docs/other.voicenote");
+    let picked = phone.notes.pick("other.voicenote").unwrap().unwrap();
+    let build = phone.notes.build().unwrap();
+    phone.notes.add_part(&build, &copy.file, 0, copy.size).unwrap();
+    phone.notes.write(&picked.key, &build).unwrap();
+    phone.notes.let_go(&copy.key).unwrap();
+    let there = phone.bridge.read_stored_uri("content://docs/other.voicenote");
+    assert_eq!(there.unwrap(), NEW);
+    phone.start_again();
+    assert_eq!(phone.notes.finish_all(), []);
+    assert!(phone.notes.copy(&copy.key).is_err());
+}
+
+#[test]
+fn what_another_app_wrote_meanwhile_is_not_written_over() {
+    let mut phone = Phone::new();
+    let session = phone.opened(OLD);
+    let copy = phone.notes.open(&session.session_id).unwrap();
+    let build = phone.built(NEW);
+    phone.bridge.die_after(1, 7);
+    assert!(!lives(|| drop(phone.notes.write(&copy.key, &build))));
+    phone.start_again();
+    phone.bridge.change_document(URI, b"theirs");
+    assert_eq!(phone.notes.finish_all().len(), 1);
+    let behind = phone.notes.open(&session.session_id).unwrap();
+    assert!(behind.behind && phone.all_of(&behind) == NEW);
+    let refused = phone.notes.write(&copy.key, &phone.built(b"newer")).unwrap_err();
+    assert_eq!(refused.message_key, "mobile.voice.cutShort");
+    assert_eq!(phone.bridge.read_stored_uri(URI).unwrap(), b"theirs");
+    phone.notes.let_go(&copy.key).unwrap();
+    let theirs = phone.notes.open(&session.session_id).unwrap();
+    assert!(!theirs.behind && phone.all_of(&theirs) == b"theirs");
+}
+
+#[test]
+fn a_write_that_fails_leaves_the_old_note_or_a_way_to_go_on() {
+    let phone = Phone::new();
+    let session = phone.opened(OLD);
+    let copy = phone.notes.open(&session.session_id).unwrap();
+    let build = phone.built(NEW);
+
+    // The old one is put back, and nothing is left to finish.
+    phone.bridge.fail_next_stream_after(7);
+    assert!(phone.notes.write(&copy.key, &build).is_err());
+    assert_eq!(phone.bridge.read_stored_uri(URI).unwrap(), OLD);
+    assert_eq!(phone.notes.finish_all(), []);
+
+    // A document that takes nothing is not touched, and nothing is left either.
+    phone.bridge.set_writable(URI, false);
+    let refused = phone.notes.write(&copy.key, &build).unwrap_err();
+    assert_eq!(refused.message_key, "mobile.voice.readOnly");
+    assert_eq!(phone.bridge.read_stored_uri(URI).unwrap(), OLD);
+    assert_eq!(phone.notes.finish_all(), []);
+    phone.bridge.set_writable(URI, true);
+
+    // Not even the old one can be put back: the note goes on, and the next write has another try.
+    phone.bridge.fail_next_stream_after(7);
+    phone.bridge.fail_stream_after_next(2);
+    let refused = phone.notes.write(&copy.key, &build).unwrap_err();
+    assert_eq!(refused.message_key, "mobile.voice.cutShort");
+    assert_eq!(phone.bridge.read_stored_uri(URI).unwrap(), &OLD[..2]);
+    assert_eq!(phone.notes.compare(&copy.key, &copy.file).unwrap(), Compared::Same);
+    phone.notes.write(&copy.key, &phone.built(b"newest")).unwrap();
+    assert_eq!(phone.bridge.read_stored_uri(URI).unwrap(), b"newest");
+    assert_eq!(phone.notes.finish_all(), []);
+}
+
+#[test]
+fn a_place_that_was_picked_is_written_the_same_way() {
+    for old in [b"".as_slice(), OLD] {
+        for dies_at in 0..4 {
+            let mut phone = Phone::new();
+            phone.opened(old);
+            phone.bridge.set_next_save_as_uri(URI);
+            let picked = phone.notes.pick("회의.voicenote").unwrap().unwrap();
+            let build = phone.built(NEW);
+            phone.bridge.die_after(dies_at, 7);
+            lives(|| drop(phone.notes.write(&picked.key, &build)));
+            phone.bridge.live_on();
+            let begun = phone.bridge.stream_count() > 0;
+            phone.start_again();
+            assert_eq!(phone.notes.finish_all(), []);
+            let there = phone.bridge.read_stored_uri(URI).unwrap();
+            assert_eq!(there, if begun { NEW } else { old }, "{dies_at}");
+            assert_eq!(phone.notes.names().contains_key(&picked.key), begun);
+        }
+    }
+}
+
+#[test]
+fn documents_are_copied_to_and_from_the_places_that_phones_allow() {
+    let phone = Phone::new();
+    phone.opened(OLD);
+    let bridge: &dyn NativeFileBridge = phone.bridge.as_ref();
+    fs::create_dir_all(phone.path("voice/open")).unwrap();
+    fs::create_dir_all(phone.dir.path().join("cache")).unwrap();
+    assert!(bridge.copy_uri_to_file(URI, &phone.path("voice/open/a.voicenote")).is_ok());
+    assert!(bridge.stream_file_to_uri(URI, &phone.path("voice/open/a.voicenote")).is_ok());
+    let cache = phone.dir.path().join("cache/a");
+    assert!(bridge.copy_uri_to_file(URI, &cache).is_ok());
+    for file in [
+        "voice/open/a.json",
+        "voice/build/a.voicenote",
+        "voice/places.json",
+        "voice/open/../a.voicenote",
+        "a.voicenote",
+    ] {
+        assert!(bridge.copy_uri_to_file(URI, &phone.path(file)).is_err(), "{file}");
+        assert!(bridge.stream_file_to_uri(URI, &phone.path(file)).is_err(), "{file}");
+    }
 }
 
 #[test]

@@ -43,6 +43,10 @@ function Line({ text, action }: { readonly text: string; readonly action?: React
   )
 }
 
+/** Whether the band has anything to say. */
+export const saysOfHearing = ({ hearing, note: { transcript } }: NoteView): boolean =>
+  hearing.kind !== 'idle' || (transcript.state === 'done' && transcript.turns.length === 0)
+
 export function HearingBand({
   view,
   engine,

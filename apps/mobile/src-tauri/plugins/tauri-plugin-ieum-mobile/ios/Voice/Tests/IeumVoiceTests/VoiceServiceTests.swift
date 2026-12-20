@@ -678,12 +678,17 @@ final class VoiceServiceTests: XCTestCase {
     }
 
     func testEveryLanguageHasEveryText() {
+        XCTAssertEqual(VoiceTexts.tables.count, 22)
         for (language, table) in VoiceTexts.tables {
             XCTAssertEqual(Set(table.keys), Set(VoiceTexts.english.keys), language)
         }
         let texts = VoiceTexts(language: "ko-KR", device: "iPad")
         XCTAssertEqual(texts("mic-phone", texts.device), "iPad 마이크")
         XCTAssertTrue(texts.length(631_000).contains("10"))
-        XCTAssertEqual(VoiceTexts(language: "fr", device: "iPhone")("ended"), "Recording finished")
+        func ended(_ language: String) -> String { VoiceTexts(language: language, device: "iPhone")("ended") }
+        XCTAssertEqual(ended("fr"), "Enregistrement terminé")
+        XCTAssertEqual(ended("zh-Hant-TW"), "錄音已結束")
+        // One the app does not have gets English.
+        XCTAssertEqual(ended("fi"), "Recording finished")
     }
 }

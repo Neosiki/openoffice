@@ -151,6 +151,8 @@ export interface NoteCopy {
   readonly name: string
   readonly file: string
   readonly size: number
+  /** The document could not be written to its end: all of the note is only in this copy. */
+  readonly behind: boolean
 }
 
 /** Opening an audio file: `copying` counts bytes, `reading` what was decoded. `whole` 0: unknown. */
@@ -307,6 +309,10 @@ export function voiceBridge(transport: MobileTransport) {
     pickPlace: (name: string) => file<NoteCopy | null>('mobile_voice_note_pick', { name }),
     writeNote: (key: string, build: string) =>
       file<NoteCopy>('mobile_voice_note_write', { key, build }),
+    /** Goes on with what was being written when the app died. Gives those it cannot finish. */
+    finishNotes: () => file<{ key: string; name: string }[]>('mobile_voice_note_finish'),
+    /** The person has saved such a note somewhere else. */
+    letGoNote: (key: string) => file<null>('mobile_voice_note_let_go', { key }),
     savedAs: (sessionId: string, key: string) =>
       file<MobileDocSession>('mobile_voice_note_saved_as', { sessionId, key }),
   }

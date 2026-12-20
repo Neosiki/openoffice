@@ -42,7 +42,7 @@ export interface FolderNote {
   base?: Base
   /** The sound of an opened file. What was recorded is listed in `session.json`. */
   audio?: readonly { file: string; durationMs: number; originalName?: string }[]
-  /** The person stopped the writing down; it does not go on by itself. */
+  /** The writing down does not go on by itself: the person stopped it, or it ended the app. */
   stopped?: boolean
   /**
    * What is needed to find out which voices are one person, once the note file
@@ -256,6 +256,11 @@ export interface Hearer<Code extends string = string> {
   cannotCompare?: true
   hear(order: HearingOrder, told: HearingTold): Promise<void>
   whatFailed(error: unknown): NoteHearing<Code>
+  /**
+   * After this end it does not go on by itself when the note is opened again, as after [Stop]: sound
+   * that ends the whole app would do so at every opening, and the note could never be read.
+   */
+  isFinal?(state: NoteHearing<Code>): boolean
 }
 
 // ---- all of it ------------------------------------------------------------------

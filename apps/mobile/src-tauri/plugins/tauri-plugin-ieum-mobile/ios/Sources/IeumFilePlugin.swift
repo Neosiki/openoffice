@@ -566,12 +566,22 @@ public final class IeumFilePlugin: Plugin {
         ].compactMap { $0 })
     }
 
+    /// A file that a document may be copied into or written from: in Caches or tmp, or a voice note's.
+    private func documentFile(_ path: String) -> URL? {
+        if let file = appLocalFile(path) { return file }
+        guard let support = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask
+        ).first, let bundle = Bundle.main.bundleIdentifier else { return nil }
+        // The place `app_data_dir()` names in Rust.
+        return AppLocalPath.noteCopy(path, data: support.appendingPathComponent(bundle, isDirectory: true))
+    }
+
     /// Copies a document or its bounded prefix into a local file (replaced if it exists).
     /// Runs on a background queue so `NSFileCoordinator` can materialize iCloud Drive /
     /// FileProvider items without blocking the plugin dispatch thread.
     @objc public func copyUriToFile(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(UriPathArgs.self)
-        guard let dest = appLocalFile(args.path) else {
+        guard let dest = documentFile(args.path) else {
             invoke.reject("INVALID_ARGUMENT: the copy must go into the app's own directories")
             return
         }
@@ -612,7 +622,7 @@ public final class IeumFilePlugin: Plugin {
     /// single-file security-scoped URLs where iOS denies creating temp files in the parent folder.
     @objc public func writeUriFromFile(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(UriPathArgs.self)
-        guard let src = appLocalFile(args.path) else {
+        guard let src = documentFile(args.path) else {
             invoke.reject("INVALID_ARGUMENT: the source must be in the app's own directories")
             return
         }

@@ -28,7 +28,7 @@ import { ListenSheet } from '../player/ListenSheet'
 import { PlayTime } from '../player/PlayTime'
 import { SeekStrip } from '../player/SeekStrip'
 import { usePlayer } from '../player/usePlayer'
-import { HearingBand } from '../progress/HearingBand'
+import { HearingBand, saysOfHearing } from '../progress/HearingBand'
 import { ModelsSheet } from '../progress/ModelsSheet'
 import { SettleSheet } from '../record/SettleSheet'
 import { remembered } from '../remembered'
@@ -193,7 +193,7 @@ export function NoteScreen({
         : null
   const notAgain =
     noNote ?? (isHearing ? 'voiceWhyBusy' : !engine.available ? 'voiceWhyNoEngine' : null)
-  const isSaved = view.saved && !view.dirty && view.unsavedSound === null
+  const isSaved = view.saved && !view.dirty && !view.behind && view.unsavedSound === null
   const notDeleted =
     noNote ??
     (isHearing
@@ -224,6 +224,16 @@ export function NoteScreen({
       : view.leftOut
         ? 'voiceLeftOut'
         : null
+  // One band at a time, the one that matters most. What is asked about voices is also in [Speakers].
+  const band = view.behind
+    ? 'behind'
+    : saysOfHearing(view)
+      ? 'hearing'
+      : notice
+        ? 'notice'
+        : question && mayEdit
+          ? 'alike'
+          : null
   const { models } = engine
   return (
     <EditorShell
@@ -232,7 +242,7 @@ export function NoteScreen({
       mode={mode}
       canEdit={mayEdit}
       // One that has no file yet offers to be saved, and is never asked about: nothing is lost.
-      saveState={saving ? 'saving' : view.saved && !view.dirty ? 'saved' : 'dirty'}
+      saveState={saving ? 'saving' : view.saved && !view.dirty && !view.behind ? 'saved' : 'dirty'}
       onSave={() => finishLetters(frame.onSave)}
       onDone={() => finishLetters(frame.onDone)}
       onShare={() => setOpen({ sheet: 'export', whole: false })}
@@ -315,17 +325,36 @@ export function NoteScreen({
       onFitToWidth={() => {}}
     >
       <div className="voice-note">
-        {notice && <InlineNotice message={t(notice)} />}
-        <HearingBand
-          view={view}
-          engine={engine}
-          platform={platform}
-          onStop={() => void doc.stopHearing()}
-          onGoOn={() => void doc.goOnHearing()}
-          onGetModels={() => setAsksForModels(true)}
-          onSendToPc={() => setOpen({ sheet: 'export', whole: true })}
-        />
-        {question && mayEdit && !isHearing && (
+        {band === 'behind' && (
+          <div className="voice-band" data-testid="voice-behind">
+            <div className="voice-band-row">
+              <span className="voice-grow" role="status">
+                {t('voiceBehind')}
+              </span>
+              <Button
+                variant="primary"
+                disabled={saving}
+                onClick={() => finishLetters(frame.onSave)}
+                data-testid="voice-behind-save"
+              >
+                {t('saveAs')}
+              </Button>
+            </div>
+          </div>
+        )}
+        {band === 'notice' && notice && <InlineNotice message={t(notice)} />}
+        {band === 'hearing' && (
+          <HearingBand
+            view={view}
+            engine={engine}
+            platform={platform}
+            onStop={() => void doc.stopHearing()}
+            onGoOn={() => void doc.goOnHearing()}
+            onGetModels={() => setAsksForModels(true)}
+            onSendToPc={() => setOpen({ sheet: 'export', whole: true })}
+          />
+        )}
+        {band === 'alike' && (
           <div className="voice-band" data-testid="voice-alike-hint">
             <div className="voice-band-row">
               <span className="voice-grow" role="status">

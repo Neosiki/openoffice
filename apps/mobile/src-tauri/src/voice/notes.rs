@@ -1,19 +1,24 @@
 //! Note files: the person's documents, the copies that are read, and how a new one is put together.
+//!
+//! A document of another app cannot be exchanged for a new one: it is emptied and written anew, and an
+//! app that dies meanwhile leaves half of it, with the only sound there was. So the new note lies whole
+//! in `voice/open`, and `voice/unwritten.json` says where it goes, before the document is touched, and
+//! both stay until the document was read back and is the same. What was cut short is finished when the
+//! app starts or the note is opened ([`Notes::finish`]). When that cannot be, the note is read from
+//! what lies here (`behind`) until the person has put it somewhere else.
 
-use super::{failed, refused, write_whole};
+use super::{failed, refused, sync_folder_of, write_whole};
 use crate::error::{MobileErrorCode, MobileResult};
 use crate::storage::{MobileDocFormat, MobileDocSession, MobileFileService, map_fs_error};
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use flate2::Crc;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use tauri_plugin_ieum_mobile::fs::{
-    PickedFile, write_new_uri_from_file, write_uri_from_file,
-};
+use tauri_plugin_ieum_mobile::fs::{PickedFile, write_new_uri_from_file};
 use tauri_plugin_ieum_mobile::recorder::is_session_id;
 
 /// At most this much goes to the web view at once.
@@ -28,6 +33,25 @@ pub struct NoteCopy {
     pub name: String,
     pub file: String,
     pub size: u64,
+    /// The document could not be written to its end: all of the note is only here.
+    pub behind: bool,
+}
+
+/// A document that is being written. `file` is all that it will be, `old` all that it was.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Unwritten {
+    uri: String,
+    name: String,
+    file: String,
+    /// Null for a new document.
+    old: Option<String>,
+}
+
+/// A note whose document could not be written to its end.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Behind {
+    pub key: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +75,11 @@ pub struct Notes {
     /// Where the person wants a new note, until it is written there.
     picked: Mutex<HashMap<String, PickedFile>>,
     places: Mutex<()>,
+    unwritten: Mutex<()>,
+    /// One writer at a time for each document; others do not wait for a cloud that does not answer.
+    writers: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    /// Files of a write that is not in `unwritten.json` yet.
+    held: Mutex<HashSet<String>>,
 }
 
 impl Notes {
@@ -60,6 +89,9 @@ impl Notes {
             service,
             picked: Mutex::default(),
             places: Mutex::default(),
+            unwritten: Mutex::default(),
+            writers: Mutex::default(),
+            held: Mutex::default(),
         }
     }
 
@@ -132,6 +164,9 @@ impl Notes {
 
     /// Whether the document is still there, as far as the app may know.
     pub fn exists(&self, key: &str) -> bool {
+        if self.read_unwritten().contains_key(key) {
+            return true;
+        }
         self.place(key)
             .is_ok_and(|place| self.service.bridge().open_persistent_uri(&place.uri).is_ok())
     }
@@ -144,6 +179,9 @@ impl Notes {
         if let (Some(uri), false) = (&uri, session.ephemeral) {
             self.remember(&session.doc_key, uri, &session.name)?;
         }
+        if let Some(behind) = self.finish(&session.doc_key)? {
+            return Ok(behind);
+        }
         let (file, path) = self.fresh("open")?;
         let size = self.service.copy_session_to_file(session_id, &path)?;
         Ok(NoteCopy {
@@ -151,11 +189,15 @@ impl Notes {
             name: session.name,
             file,
             size,
+            behind: false,
         })
     }
 
     /// Copies a document that is known, open or not.
     pub fn copy(&self, key: &str) -> MobileResult<NoteCopy> {
+        if let Some(behind) = self.finish(key)? {
+            return Ok(behind);
+        }
         let place = self.place(key)?;
         let (file, path) = self.fresh("open")?;
         let bridge = self.service.bridge();
@@ -167,12 +209,22 @@ impl Notes {
             name: place.name,
             file,
             size,
+            behind: false,
         })
     }
 
-    /// Whether the document is still what the copy is.
+    /// Whether the document is still what the copy is. One that was cut short is what it was before, or
+    /// would be: it was this app that cut it.
     pub fn compare(&self, key: &str, file: &str) -> MobileResult<Compared> {
         let ours = self.inside(file)?;
+        if let Some(cut) = self.read_unwritten().remove(key) {
+            for known in [Some(cut.file), cut.old].into_iter().flatten() {
+                if same_bytes(&ours, &self.data.join(known)).unwrap_or(false) {
+                    return Ok(Compared::Same);
+                }
+            }
+            return Ok(Compared::Changed);
+        }
         let place = self.place(key)?;
         let bridge = self.service.bridge();
         let (_, path) = self.fresh("open")?;
@@ -211,13 +263,21 @@ impl Notes {
         Ok(meta.len())
     }
 
-    /// Copies nobody reads any more. What is named stays.
+    /// Copies nobody reads any more. What is named stays, and what a document is still written from.
     pub fn forget(&self, keep: &[String]) {
+        let held = self.held.lock().unwrap();
+        let unwritten = self.read_unwritten();
+        let mut keep: HashSet<&str> = keep.iter().map(String::as_str).collect();
+        keep.extend(held.iter().map(String::as_str));
+        for cut in unwritten.values() {
+            keep.insert(&cut.file);
+            keep.extend(cut.old.as_deref());
+        }
         for folder in ["open", "build"] {
             let dir = self.data.join("voice").join(folder);
             for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
                 let name = format!("voice/{folder}/{}", entry.file_name().to_string_lossy());
-                if !keep.contains(&name) {
+                if !keep.contains(name.as_str()) {
                     let _ = fs::remove_file(entry.path());
                 }
             }
@@ -276,37 +336,220 @@ impl Notes {
             name,
             file,
             size,
+            behind: false,
         }))
     }
 
+    fn unwritten_file(&self) -> PathBuf {
+        self.data.join("voice/unwritten.json")
+    }
+
+    fn read_unwritten(&self) -> HashMap<String, Unwritten> {
+        fs::read(self.unwritten_file())
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    /// On the disk when this returns. Null: the document is as it should be, or nothing to wait for.
+    fn note_down(&self, key: &str, cut: Option<&Unwritten>) -> MobileResult<()> {
+        let _one = self.unwritten.lock().unwrap();
+        let mut all = self.read_unwritten();
+        let known = match cut {
+            Some(cut) => all.insert(key.to_owned(), cut.clone()),
+            None => all.remove(key),
+        };
+        if known.as_ref() == cut {
+            return Ok(());
+        }
+        let json = serde_json::to_vec(&all).map_err(|e| failed(e.into()))?;
+        write_whole(&self.unwritten_file(), &json)
+    }
+
+    fn writer(&self, key: &str) -> Arc<Mutex<()>> {
+        let mut writers = self.writers.lock().unwrap();
+        writers.entry(key.to_owned()).or_default().clone()
+    }
+
     /// Puts a finished note file in the place of the document, which is read back and compared before
-    /// this returns. Otherwise the old one is put back. The build then is the copy to read from.
+    /// this returns. Otherwise the old one is put back; when even that is not possible, the refusal is
+    /// `cutShort`. The build then is the copy to read from.
     pub fn write(&self, key: &str, build: &str) -> MobileResult<NoteCopy> {
         let end = self.end_of(build)?;
         end.sync_all().map_err(failed)?;
         let size = end.metadata().map_err(failed)?.len();
-        let path = self.inside(build)?;
-        let work = self.service.write_work_dir()?;
-        let bridge = self.service.bridge().as_ref();
+        drop(end);
+        let writer = self.writer(key);
+        let _one = writer.lock().unwrap();
         // It stays picked until it is written, so that the person is not asked again.
         let picked = self.picked.lock().unwrap().get(key).cloned();
-        let name = if let Some(picked) = picked {
-            write_new_uri_from_file(bridge, &picked.uri, &path, &work).map_err(map_fs_error)?;
-            self.remember(key, &picked.uri, &picked.name)?;
-            picked.name
-        } else {
-            let place = self.place(key)?;
-            write_uri_from_file(bridge, &place.uri, &path, &work).map_err(map_fs_error)?;
-            place.name
+        let (uri, name) = match &picked {
+            Some(picked) => (picked.uri.clone(), picked.name.clone()),
+            None => {
+                let place = self.place(key)?;
+                (place.uri, place.name)
+            }
         };
-        let (file, copy) = self.fresh("open")?;
-        fs::rename(&path, copy).map_err(failed)?;
-        Ok(NoteCopy {
+        let (file, path) = self.fresh("open")?;
+        let (old, old_path) = self.fresh("open")?;
+        let held = Held::new(&self.held, [&file, &old]);
+        fs::rename(self.inside(build)?, &path).map_err(failed)?;
+        let written = (|| {
+            let old = match self.read_unwritten().remove(key) {
+                // What lies there now is half of something, and this is what it was before that.
+                Some(cut) => {
+                    let ours: Vec<&String> = [&cut.file].into_iter().chain(&cut.old).collect();
+                    if self.is_there(&uri, &ours) == There::Other {
+                        return Err(refused("mobile.voice.cutShort"));
+                    }
+                    cut.old
+                }
+                None => self.take_old(&uri, picked.is_some(), &old_path)?.then_some(old),
+            };
+            sync_folder_of(&path).map_err(failed)?;
+            let cut = Unwritten { uri, name, file, old };
+            self.note_down(key, Some(&cut))?;
+            self.put(key, &cut)?;
+            Ok(cut)
+        })();
+        drop(held);
+        match written {
+            Ok(Unwritten { name, file, .. }) => Ok(NoteCopy {
+                key: key.to_owned(),
+                name,
+                file,
+                size,
+                behind: false,
+            }),
+            Err(e) => {
+                if self.read_unwritten().contains_key(key) {
+                    return Err(refused("mobile.voice.cutShort"));
+                }
+                let _ = fs::remove_file(&old_path);
+                let _ = fs::rename(&path, self.inside(build)?);
+                Err(e)
+            }
+        }
+    }
+
+    /// Copies what the document is before it is written. False: it is a new one, with nothing in it. One
+    /// that was picked may be an old one all the same, but a new one can refuse to be read.
+    fn take_old(&self, uri: &str, is_picked: bool, path: &Path) -> MobileResult<bool> {
+        let bridge = self.service.bridge();
+        if !is_picked && !bridge.open_persistent_uri(uri).map_err(map_fs_error)?.writable {
+            return Err(refused("mobile.voice.readOnly"));
+        }
+        match bridge.copy_uri_to_file(uri, path) {
+            Err(e) if !is_picked => return Err(map_fs_error(e)),
+            Err(_) | Ok(0) if is_picked => {
+                let _ = fs::remove_file(path);
+                return Ok(false);
+            }
+            _ => {}
+        }
+        let file = OpenOptions::new().write(true).open(path);
+        file.and_then(|file| file.sync_all()).map_err(failed)?;
+        Ok(true)
+    }
+
+    /// Writes the document that `unwritten.json` tells of, and crosses it out when the document is whole,
+    /// be it the new one or, with an error, the old one.
+    fn put(&self, key: &str, cut: &Unwritten) -> MobileResult<()> {
+        let bridge = self.service.bridge().as_ref();
+        let work = self.service.write_work_dir()?;
+        let write = |file: &str| write_new_uri_from_file(bridge, &cut.uri, &self.data.join(file), &work);
+        let written = write(&cut.file);
+        let whole = match (&written, &cut.old) {
+            (Ok(()), _) => {
+                self.remember(key, &cut.uri, &cut.name)?;
+                true
+            }
+            // Its sound still lies where it was: it goes into a file for the first time.
+            (Err(_), None) => true,
+            (Err(_), Some(old)) => {
+                self.is_there(&cut.uri, &[old]) == There::Same || write(old).is_ok()
+            }
+        };
+        if whole {
+            self.note_down(key, None)?;
+            if let Some(old) = &cut.old {
+                let _ = fs::remove_file(self.data.join(old));
+            }
+        }
+        written.map_err(map_fs_error)
+    }
+
+    /// What is in a document, next to files of ours.
+    fn is_there(&self, uri: &str, ours: &[&String]) -> There {
+        let Ok((_, path)) = self.fresh("open") else {
+            return There::Unknown;
+        };
+        let copied = self.service.bridge().copy_uri_to_file(uri, &path);
+        let there = if copied.is_err() {
+            There::Unknown
+        } else {
+            let mut there = There::Other;
+            for file in ours {
+                match begins_with(&self.data.join(file), &path) {
+                    Ok(Some(true)) => {
+                        there = There::Same;
+                        break;
+                    }
+                    Ok(Some(false)) => there = There::Part,
+                    _ => {}
+                }
+            }
+            there
+        };
+        let _ = fs::remove_file(&path);
+        there
+    }
+
+    /// Goes on with a write that was cut short. Gives the copy to read from when that is not possible,
+    /// or somebody else has changed the document since, whose version is not written over.
+    fn finish(&self, key: &str) -> MobileResult<Option<NoteCopy>> {
+        if !self.read_unwritten().contains_key(key) {
+            return Ok(None);
+        }
+        let writer = self.writer(key);
+        let _one = writer.lock().unwrap();
+        let Some(cut) = self.read_unwritten().remove(key) else {
+            return Ok(None);
+        };
+        let Ok(meta) = fs::metadata(self.data.join(&cut.file)) else {
+            self.note_down(key, None)?;
+            return Ok(None);
+        };
+        let ours: Vec<&String> = [&cut.file].into_iter().chain(&cut.old).collect();
+        if matches!(self.is_there(&cut.uri, &ours), There::Same | There::Part) {
+            let _ = self.put(key, &cut);
+        } else if cut.old.is_none() {
+            self.note_down(key, None)?;
+        }
+        if !self.read_unwritten().contains_key(key) {
+            return Ok(None);
+        }
+        Ok(Some(NoteCopy {
             key: key.to_owned(),
-            name,
-            file,
-            size,
-        })
+            name: cut.name,
+            file: cut.file,
+            size: meta.len(),
+            behind: true,
+        }))
+    }
+
+    /// Once, when the app starts. Gives the notes that still could not be written.
+    pub fn finish_all(&self) -> Vec<Behind> {
+        let keys: Vec<String> = self.read_unwritten().into_keys().collect();
+        let left = keys.into_iter().filter_map(|key| self.finish(&key).ok()?);
+        left.map(|NoteCopy { key, name, .. }| Behind { key, name }).collect()
+    }
+
+    /// The person has put all of the note somewhere else, so the document stays as it is.
+    pub fn let_go(&self, key: &str) -> MobileResult<()> {
+        let writer = self.writer(key);
+        let _one = writer.lock().unwrap();
+        self.note_down(key, None)
     }
 
     /// Hands a finished note file to another app under `name`. The document stays as it is.
@@ -340,6 +583,38 @@ impl Notes {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum There {
+    Same,
+    /// The beginning of it, or nothing at all.
+    Part,
+    Other,
+    /// It cannot be read.
+    Unknown,
+}
+
+/// Files that `forget` leaves alone as long as this lives.
+struct Held<'a> {
+    all: &'a Mutex<HashSet<String>>,
+    files: Vec<String>,
+}
+
+impl<'a> Held<'a> {
+    fn new(all: &'a Mutex<HashSet<String>>, files: [&String; 2]) -> Self {
+        let files: Vec<String> = files.into_iter().cloned().collect();
+        all.lock().unwrap().extend(files.iter().cloned());
+        Self { all, files }
+    }
+}
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut all) = self.all.lock() {
+            all.retain(|file| !self.files.contains(file));
+        }
+    }
+}
+
 fn part(path: &Path, at: u64, length: u64) -> io::Result<io::Take<File>> {
     let mut file = File::open(path)?;
     let size = file.metadata()?.len();
@@ -365,19 +640,25 @@ fn through(mut from: impl Read, mut to: impl Write) -> MobileResult<u32> {
 }
 
 fn same_bytes(a: &Path, b: &Path) -> io::Result<bool> {
-    if fs::metadata(a)?.len() != fs::metadata(b)?.len() {
-        return Ok(false);
+    Ok(begins_with(a, b)? == Some(true))
+}
+
+/// Whether `whole` begins with everything that is in `part`, and then whether that is all of it.
+fn begins_with(whole: &Path, part: &Path) -> io::Result<Option<bool>> {
+    let (there, all) = (fs::metadata(part)?.len(), fs::metadata(whole)?.len());
+    if there > all {
+        return Ok(None);
     }
-    let (mut a, mut b) = (File::open(a)?, File::open(b)?);
+    let (mut whole, mut part) = (File::open(whole)?, File::open(part)?);
     let (mut x, mut y) = (vec![0; 1 << 16], vec![0; 1 << 16]);
     loop {
-        let n = a.read(&mut x)?;
+        let n = part.read(&mut x)?;
         if n == 0 {
-            return Ok(true);
+            return Ok(Some(there == all));
         }
-        b.read_exact(&mut y[..n])?;
+        whole.read_exact(&mut y[..n])?;
         if x[..n] != y[..n] {
-            return Ok(false);
+            return Ok(None);
         }
     }
 }

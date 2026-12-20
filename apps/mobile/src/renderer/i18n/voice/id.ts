@@ -152,6 +152,8 @@ export const id = {
   voiceSoundMissing:
     'File asli diubah atau dihapus, jadi sebagian suara sebelumnya tidak dapat disimpan.',
   voiceChangedElsewhere: 'File ini diubah di tempat lain. Catatan Anda disimpan sebagai file baru.',
+  voiceBehind:
+    'File asli tidak dapat ditulis sampai selesai. Seluruh catatan ada di dalam aplikasi. Simpan di tempat lain.',
   voiceSaveNoSpace: 'Ruang tidak cukup untuk menyimpan catatan. Rekamannya masih ada.',
   voiceSaveFailed: 'Catatan tidak dapat disimpan. Rekamannya masih ada.',
   voiceShareFailed: 'Catatan tidak dapat dikirim.',

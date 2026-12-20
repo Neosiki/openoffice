@@ -142,6 +142,8 @@ export const ko = {
     '이어서 녹음한 소리 하나를 읽지 못해 빼고 열었습니다. 홈의 저장하지 않은 녹음에 남아 있습니다.',
   voiceSoundMissing: '원래 파일이 바뀌거나 없어져 앞서 녹음한 소리 일부는 저장하지 못했습니다.',
   voiceChangedElsewhere: '이 파일은 다른 곳에서 바뀌었습니다. 새 파일로 저장합니다.',
+  voiceBehind:
+    '원래 파일에 끝까지 쓰지 못했습니다. 노트는 앱 안에 모두 있습니다. 다른 곳에 저장해 주세요.',
   voiceSaveNoSpace: '자리가 모자라 노트를 저장하지 못했습니다. 녹음은 그대로 있습니다.',
   voiceSaveFailed: '노트를 저장하지 못했습니다. 녹음은 그대로 있습니다.',
   voiceShareFailed: '노트를 보내지 못했습니다.',

@@ -31,8 +31,12 @@ import { pdfToolsStrings } from './pdfTools'
 import { readersStrings } from './readers'
 import { scanStrings } from './scan'
 import { sheetsStrings } from './sheets'
-import { voiceStrings } from './voice'
+import { voiceStrings as wordsOfVoiceNotes } from './voice'
 import { webStrings } from './web'
+import { hasVoiceNotes } from '../editors/voice/released'
+
+/** Nothing in a build without voice notes, which then leaves all their words out of the app. */
+const voiceStrings = hasVoiceNotes ? wordsOfVoiceNotes : ({} as typeof wordsOfVoiceNotes)
 
 // Each language is the base dictionary followed by the per-track bundles
 // (see the index.ts of each bundle folder for its owner and key prefix).

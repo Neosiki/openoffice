@@ -31,6 +31,7 @@ import type { HearingFailure } from './host/hearer'
 import { SoundOpening } from './host/opening'
 import type { OpenDoc, VoiceService } from './host/service'
 import type { NoteHearing } from '@genoffice/voice-note'
+import { finishLetters } from './note/letters'
 import type { MobileStringKey } from '../../i18n/strings'
 
 export interface NoteView {
@@ -50,6 +51,8 @@ export interface NoteView {
   readonly readOnly: boolean
   readonly damaged: boolean
   readonly leftOut: boolean
+  /** Its file could not be written to its end. All of it is in the app, and needs another place. */
+  readonly behind: boolean
   /** the answer of the AI whose changes are marked */
   readonly marked: AiRun | null
 }
@@ -115,8 +118,22 @@ export class VoiceDocument implements NoteBookForAi {
     readonly service: VoiceService,
     readonly host: EditorHost,
     private docSession: MobileDocSession,
+    /** It was not opened as a document of the app: a new one, or one from the list on the home. */
+    private readonly isUntitled = false,
   ) {
+    const onHide = (): void => {
+      // The phone may end the app at any time from here on.
+      if (document.visibilityState !== 'hidden') return
+      void this.writeDraft()
+      // A word the keyboard still holds open comes right after it.
+      finishLetters(() => void this.writeDraft())
+    }
+    document.addEventListener('visibilitychange', onHide)
     this.stops.push(
+      () => document.removeEventListener('visibilitychange', onHide),
+      service.subscribe(() => {
+        if (this.view && this.view.behind !== this.isBehind) this.showNote()
+      }),
       service.desk.onEnded((session) => {
         if (session === this.session) void this.recordingEnded(session)
       }),
@@ -175,7 +192,7 @@ export class VoiceDocument implements NoteBookForAi {
     if (this.gone) return this.service.leave(open, true)
     this.open = open
     const { doc } = open
-    this.ownFile = 'session' in key
+    this.ownFile = 'session' in key || this.isUntitled
     this.read()
     doc.on('hearing', (hearing) => {
       // A person stopped "transcribe again": what it had is thrown away.
@@ -214,6 +231,11 @@ export class VoiceDocument implements NoteBookForAi {
     return this.screen.screen === 'note' ? this.screen.view : null
   }
 
+  private get isBehind(): boolean {
+    const path = this.open?.doc.path
+    return path != null && this.service.files.behind.has(path)
+  }
+
   private get dirty(): boolean {
     return this.apart || (this.history?.dirty ?? false)
   }
@@ -250,6 +272,7 @@ export class VoiceDocument implements NoteBookForAi {
         readOnly: doc.readOnly,
         damaged: Object.values(doc.issues ?? {}).some((issue) => issue !== null),
         leftOut: doc.leftOut,
+        behind: this.isBehind,
         marked: this.marked,
       },
     })
@@ -405,8 +428,10 @@ export class VoiceDocument implements NoteBookForAi {
   private stepped(): void {
     this.steps++
     this.tellDirty()
-    if (this.dirty) this.draftTimer ??= setTimeout(() => void this.writeDraft(), DRAFT_EVERY_MS)
-    else {
+    if (this.dirty) {
+      this.draftTimer ??= setTimeout(() => void this.writeDraft(), DRAFT_EVERY_MS)
+      if (document.visibilityState === 'hidden') void this.writeDraft()
+    } else {
       this.dropTimer()
       void this.open?.doc.dropDraft().catch(() => {})
     }
@@ -509,8 +534,10 @@ export class VoiceDocument implements NoteBookForAi {
     try {
       const conflict = await doc.conflict()
       const mayWrite = this.ownFile || this.docSession.writable
-      const own = !asNew && !conflict && mayWrite ? doc.path : null
-      if (conflict === 'changed-elsewhere') host.showToast(host.translate('voiceChangedElsewhere'))
+      const before = doc.path
+      const own = !asNew && !conflict && mayWrite && !this.isBehind ? before : null
+      if (conflict === 'changed-elsewhere' && !this.isBehind)
+        host.showToast(host.translate('voiceChangedElsewhere'))
       const name = this.view?.title ?? ''
       const picked = own === null ? await bridge.pickPlace(`${name}${VOICE_NOTE_EXT}`) : null
       const path = own ?? picked?.key
@@ -522,16 +549,20 @@ export class VoiceDocument implements NoteBookForAi {
       if (picked) {
         this.docSession = await bridge.savedAs(this.docSession.sessionId, path)
         this.ownFile = false
+        if (before !== null && before !== path) await files.letGo(before).catch(() => {})
         host.updateSession({ session: this.docSession, dirty: false, isUntitled: false })
         await files.refreshNames().catch(() => {})
       }
       if (soundMissing) host.showToast(host.translate('voiceSoundMissing'))
     } catch (error) {
-      const full = isFull(error)
-      host.showToast({
-        message: host.translate(full ? 'voiceSaveNoSpace' : 'voiceSaveFailed'),
-        tone: 'error',
-      })
+      // Otherwise the band says what to do.
+      if (!this.isBehind) {
+        const full = isFull(error)
+        host.showToast({
+          message: host.translate(full ? 'voiceSaveNoSpace' : 'voiceSaveFailed'),
+          tone: 'error',
+        })
+      }
       if (this.dirty) this.draftTimer ??= setTimeout(() => void this.writeDraft(), DRAFT_EVERY_MS)
       return false
     }

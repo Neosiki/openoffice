@@ -132,7 +132,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   private madeOn: string | null = null
   /** The app is writing the file. */
   private writing = false
-  /** The person stopped the writing down. */
+  /** The writing down waits for the person, who stopped it, or for whom it ended the app. */
   private stopped = false
   /** It is being written down again, from the beginning. */
   private again = false
@@ -156,6 +156,11 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       compared: () => {
         this.comparedInVain = this.heard?.run ?? null
         void this.turn(() => this.letSoundGo()).catch(() => {})
+      },
+      failed: (state) => {
+        if (host.hearer.isFinal?.(state)) {
+          void this.turn(() => this.setStopped(true)).catch(() => {})
+        }
       },
       show: (state) => this.emit('hearing', state),
     })
@@ -267,7 +272,10 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       const found = await those(await folders.list(), mine)
       texts.push(...found.filter(({ note }) => note.kind === 'transcribe').sort(byAge))
     }
-    for (const text of texts) layers.push({ added: null, ...(await this.textOf(text)) })
+    for (const text of texts) {
+      if (opened) await this.forgetWritten(text, opened)
+      layers.push({ added: null, ...(await this.textOf(text)) })
+    }
     layers.push(...sounds)
 
     const work = last(added) ?? last(texts) ?? null
@@ -301,6 +309,14 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       heard: await folders.readHeard(name, 'heard.json'),
       draft: await folders.readDraft(name),
     }
+  }
+
+  /** The app may die after the changes of a person are in the file and before they are forgotten here. */
+  private async forgetWritten({ name }: WorkFolder, opened: OpenedNote): Promise<void> {
+    const draft = await this.host.folders.readDraft(name)
+    if (!draft || draft.own || draft.madeOn === null) return
+    if (draft.madeOn === this.files.contentsOf(opened) || !saysTheSame(draft, opened.note)) return
+    await this.host.folders.removeDraft(name)
   }
 
   /**
@@ -467,12 +483,13 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
 
   // ---- hearing ---------------------------------------------------------------
 
-  /** Goes on with writing down whatever is left, unless a person stopped it. */
+  /** Goes on with writing down whatever is left, unless it was stopped. */
   goOn(): void {
     this.shown = true
     if (this.undecided || this.readOnly) return
-    if (this.again ? !this.redoIsComplete : this.needsText()) this.hearing.start()
-    else if (this.stopped) this.hearing.show({ kind: 'stopped' })
+    const isLeft = this.again ? !this.redoIsComplete : this.now.transcript.state !== 'done'
+    if (this.stopped && isLeft) this.hearing.show({ kind: 'stopped' })
+    else if (this.again ? isLeft : this.needsText()) this.hearing.start()
     else this.compare()
   }
 
@@ -645,6 +662,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       await this.hearing.pause()
       await this.forgetRedo()
       const work = await this.workFolder()
+      if (this.stopped) await this.setStopped(false)
       work.note = { ...work.note, language }
       await this.host.folders.writeNote(work.name, work.note)
       this.again = true

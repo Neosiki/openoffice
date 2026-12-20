@@ -633,6 +633,9 @@ struct HostFsState {
     opened_urls: Vec<String>,
     last_shared_files: Vec<SharedFile>,
     cache_dir: Option<PathBuf>,
+    data_dir: Option<PathBuf>,
+    /// After so many more calls that copy or write a document, and so many bytes into that one.
+    dies: Option<(usize, usize)>,
     stream_plans: VecDeque<StreamPlan>,
     stream_count: usize,
     printed_pdfs: Vec<(String, Vec<u8>)>,
@@ -659,7 +662,35 @@ enum StreamPlan {
     Corrupt,
 }
 
+/// Where the copies of voice notes lie in the app's data, and what they are called. Besides the app's
+/// cache the plugins of both phones copy documents to and from here only (`NoteCopies.kt`,
+/// `AppLocalPath.swift`).
+pub const NOTE_COPIES: (&str, &str) = ("voice/open", "voicenote");
+
 impl HostFsState {
+    /// What a phone refuses has to be refused here as well, or no test would show it.
+    fn own_file(&self, path: &Path) -> Result<(), NativeFsError> {
+        let Some(data) = &self.data_dir else {
+            return Ok(());
+        };
+        let (folder, extension) = NOTE_COPIES;
+        let plain = !path.components().any(|c| matches!(c, std::path::Component::ParentDir));
+        let is_copy = path.parent() == Some(data.join(folder).as_path())
+            && path.extension().is_some_and(|e| e == extension);
+        if plain && (is_copy || path.starts_with(self.cache_dir())) {
+            return Ok(());
+        }
+        let why = "INVALID_ARGUMENT: the file must be in the app's own directories";
+        Err(NativeFsError::new(NativeFsErrorKind::IoError, why))
+    }
+
+    /// Whether the app dies in this call.
+    fn dies_now(&mut self) -> Option<usize> {
+        let (calls, bytes) = self.dies?;
+        self.dies = calls.checked_sub(1).map(|calls| (calls, bytes));
+        (calls == 0).then_some(bytes)
+    }
+
     /// The linked-folder tree a document location lives under, if any.
     fn tree_of(&self, uri: &str) -> Option<String> {
         self.trees
@@ -1027,6 +1058,32 @@ impl HostFileBridge {
         guard.trees.get(tree_uri).is_some_and(|t| t.granted)
     }
 
+    /// The app's data. Once it is known, documents are copied only to and from where phones allow it.
+    pub fn set_data_dir(&self, dir: impl AsRef<Path>) {
+        self.state.lock().unwrap().data_dir = Some(dir.as_ref().to_path_buf());
+    }
+
+    /// The app dies (a panic) after `calls` more calls that copy or write a document. If that call is a
+    /// write, `bytes` bytes of the new content are in the document, and nothing of the old one.
+    pub fn die_after(&self, calls: usize, bytes: usize) {
+        self.state.lock().unwrap().dies = Some((calls, bytes));
+    }
+
+    /// False: the app died, or was not told to.
+    pub fn live_on(&self) -> bool {
+        self.state.lock().unwrap().dies.take().is_some()
+    }
+
+    /// Another app has written the document.
+    pub fn change_document(&self, uri: &str, bytes: &[u8]) {
+        self.state.lock().unwrap().files.get_mut(uri).unwrap().bytes = bytes.to_vec();
+    }
+
+    /// The document is there but takes nothing, as of a cloud that is full.
+    pub fn set_writable(&self, uri: &str, writable: bool) {
+        self.state.lock().unwrap().files.get_mut(uri).unwrap().writable = writable;
+    }
+
     /// Sets the app cache directory used for received files and `native_dirs`.
     /// Default: `<system temp>/ieum-host-file-bridge`.
     pub fn set_cache_dir(&self, dir: impl AsRef<Path>) {
@@ -1291,6 +1348,14 @@ impl NativeFileBridge for HostFileBridge {
     }
 
     fn copy_uri_to_file(&self, uri: &str, dest: &Path) -> Result<u64, NativeFsError> {
+        let dies = {
+            let mut guard = self.state.lock().unwrap();
+            guard.own_file(dest)?;
+            guard.dies_now().is_some()
+        };
+        if dies {
+            panic!("the app died");
+        }
         let bytes = self.read_uri_bytes(uri)?;
         std::fs::write(dest, &bytes)
             .map_err(|e| NativeFsError::new(NativeFsErrorKind::IoError, e.to_string()))?;
@@ -1301,8 +1366,10 @@ impl NativeFileBridge for HostFileBridge {
         let data = std::fs::read(src)
             .map_err(|e| NativeFsError::new(NativeFsErrorKind::IoError, e.to_string()))?;
         let mut guard = self.state.lock().unwrap();
+        guard.own_file(src)?;
         guard.stream_count += 1;
         let plan = guard.stream_plans.pop_front().unwrap_or_default();
+        let dies = guard.dies_now();
         guard.check_tree_for_fs(uri)?;
         if guard.revoked_uris.get(uri).copied().unwrap_or(false) {
             return Err(NativeFsError::new(
@@ -1318,6 +1385,11 @@ impl NativeFileBridge for HostFileBridge {
                 NativeFsErrorKind::ReadOnlyUri,
                 "URI is not writable",
             ));
+        }
+        if let Some(bytes) = dies {
+            entry.bytes = data[..bytes.min(data.len())].to_vec();
+            drop(guard);
+            panic!("the app died");
         }
         match plan {
             StreamPlan::Normal => {

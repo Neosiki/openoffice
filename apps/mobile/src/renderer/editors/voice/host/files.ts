@@ -63,12 +63,40 @@ export class PhoneFiles implements NoteFiles {
   /** What was read last of each document. */
   private readonly copies = new Map<string, Copy>()
   private names: Record<string, string> = {}
+  /** Notes whose document could not be written to its end, with their names. They are whole here. */
+  readonly behind = new Map<string, string>()
 
-  constructor(private readonly bridge: VoiceBridge) {}
+  constructor(
+    private readonly bridge: VoiceBridge,
+    /** `behind` is another. */
+    private readonly changed: () => void,
+  ) {}
 
   /** Reads the names of the known documents, which are asked for without waiting. */
   async refreshNames(): Promise<void> {
     this.names = await this.bridge.noteNames()
+  }
+
+  /** Goes on with the documents that were being written when the app died. */
+  async finish(): Promise<void> {
+    for (const { key, name } of await this.bridge.finishNotes()) this.behind.set(key, name)
+    // A new one has its name only now.
+    await this.refreshNames()
+    this.changed()
+  }
+
+  private setBehind(key: string, isBehind: boolean): void {
+    if (this.behind.has(key) === isBehind) return
+    if (isBehind) this.behind.set(key, this.nameOf(key))
+    else this.behind.delete(key)
+    this.changed()
+  }
+
+  /** All of it is in another document now. */
+  async letGo(path: string): Promise<void> {
+    if (!this.behind.has(path)) return
+    await this.bridge.letGoNote(path)
+    this.setBehind(path, false)
   }
 
   /** Takes the document of a session that is being opened. */
@@ -78,7 +106,7 @@ export class PhoneFiles implements NoteFiles {
     return copy.key
   }
 
-  private async take({ key, name, file, size }: NoteCopy): Promise<Copy> {
+  private async take({ key, name, file, size, behind }: NoteCopy): Promise<Copy> {
     const opened = await openNote(new AppFile(this.bridge, file, size))
     const before = this.copies.get(key)?.stamp.mtimeMs ?? 0
     // There is no time to go by on a phone. Another one only says that it is another state.
@@ -86,6 +114,7 @@ export class PhoneFiles implements NoteFiles {
     const copy = { opened, stamp, file }
     this.copies.set(key, copy)
     this.names[key] = name
+    this.setBehind(key, behind)
     return copy
   }
 
@@ -168,7 +197,11 @@ export class PhoneFiles implements NoteFiles {
       throw new DocError('changed-elsewhere')
     }
     // Read back there and compared byte for byte; on a failure the old file is put back.
-    await this.take(await bridge.writeNote(path, build))
+    const written = await bridge.writeNote(path, build).catch((error: unknown) => {
+      if (voiceFileTrouble(error) === 'cutShort') this.setBehind(path, true)
+      throw error
+    })
+    await this.take(written)
   }
 
   async holdsSound(

@@ -23,7 +23,7 @@ import { vi } from './vi'
 import { tr } from './tr'
 
 /** Every key starts with `voice`. What computers say as well is said in the same words there. */
-export const voiceStrings = defineStrings({
+export const voiceStrings = /* @__PURE__ */ defineStrings({
   zh,
   en,
   ja,

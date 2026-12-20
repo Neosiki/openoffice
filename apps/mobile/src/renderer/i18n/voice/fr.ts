@@ -162,6 +162,8 @@ export const fr = {
     'Le fichier d’origine a été modifié ou supprimé, une partie du son précédent n’a donc pas pu être enregistrée.',
   voiceChangedElsewhere:
     'Ce fichier a été modifié ailleurs. Votre note est enregistrée dans un nouveau fichier.',
+  voiceBehind:
+    'Le fichier d’origine n’a pas pu être écrit en entier. La note est complète dans l’application. Enregistrez-la ailleurs.',
   voiceSaveNoSpace:
     'Espace insuffisant pour sauvegarder la note. L’enregistrement est toujours là.',
   voiceSaveFailed: 'Impossible de sauvegarder la note. L’enregistrement est toujours là.',
