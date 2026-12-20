@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Notifications of the voice note recorder. A language without a file of its own
+<!-- Notifications of voice notes. A language without a file of its own
      (values-<qualifier>/ieum_voice.xml, with every name below) shows these. Hebrew and
      Indonesian have the old qualifiers iw and in, Traditional Chinese has zh-rTW. -->
 <resources>
@@ -8,7 +8,7 @@
     <string name="ieum_voice_recording">Recording</string>
     <string name="ieum_voice_paused">Paused</string>
     <string name="ieum_voice_waiting">Waiting for the microphone</string>
-    <string name="ieum_voice_waiting_call">Goes on after the call</string>
+    <string name="ieum_voice_waiting_call">Goes on after the call or other sound</string>
     <string name="ieum_voice_saving">Saving the recording</string>
     <string name="ieum_voice_so_far">Recorded so far: %1$s</string>
     <string name="ieum_voice_finish">Finish</string>
@@ -42,4 +42,21 @@
     <string name="ieum_voice_ended_text">Tap to save it.</string>
     <string name="ieum_voice_ended_disk">Recording ended: no space left</string>
     <string name="ieum_voice_ended_disk_text">Everything up to here is safe. Tap to save it.</string>
+
+    <string name="ieum_voice_channel_hearing">Transcribing</string>
+    <string name="ieum_voice_hearing">Transcribing</string>
+    <string name="ieum_voice_hearing_voices">Telling the speakers apart</string>
+    <string name="ieum_voice_hearing_resting">Goes on after the recording</string>
+    <string name="ieum_voice_hearing_stop">Stop</string>
+    <string name="ieum_voice_fetching">Downloading what transcribing needs</string>
+    <string name="ieum_voice_fetching_wifi">Goes on when there is Wi‑Fi</string>
+    <string name="ieum_voice_fetching_network">Goes on when you are online</string>
+    <string name="ieum_voice_fetching_ended">The download is not finished. You can go on with it in the app.</string>
+    <string name="ieum_voice_heard">Transcript ready</string>
+    <string name="ieum_voice_heard_text">Tap to see it.</string>
+    <string name="ieum_voice_hearing_ended">Transcribing stopped</string>
+    <string name="ieum_voice_hearing_ended_text">What was done is kept. You can go on in the app.</string>
+    <string name="ieum_voice_hearing_hot">The phone is too hot. You can go on in the app when it has cooled down.</string>
+    <string name="ieum_voice_hearing_memory">There is too little memory. Close other apps, then go on.</string>
+    <string name="ieum_voice_hearing_disk">There is too little space. Free some, then go on.</string>
 </resources>
