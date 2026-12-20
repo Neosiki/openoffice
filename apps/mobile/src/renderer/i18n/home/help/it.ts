@@ -83,6 +83,9 @@ export const it = {
     'Un assistente IA, disattivato all’inizio, che funziona con una chiave API o una connessione gratuita.',
   homeHelpNew010Mobile:
     'Condivisione e ricezione di file, vista lettura per HWP, guida di benvenuto, gestione dell’archiviazione e schermo sempre acceso durante la lettura.',
+  homeHelpNew107IosExcel: 'iPhone e iPad: i file Excel non si aprivano. Il problema è risolto.',
+  homeHelpNew107Redact:
+    'PDF: oscurando più punti di una pagina in una volta, il testo cancellato poteva restare nel file. Il problema è risolto. Oscura di nuovo quei file partendo dall’originale.',
   homeHelpNew106Ai:
     'Il pannello IA mostra subito i passaggi e la risposta, e puoi scorrere ogni punto modificato. Le conversazioni restano su questo dispositivo, documento per documento.',
   homeHelpNew106Settings:

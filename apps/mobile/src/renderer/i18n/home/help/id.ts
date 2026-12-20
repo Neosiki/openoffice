@@ -81,6 +81,9 @@ export const id = {
     'Asisten AI, mati pada awalnya, yang bekerja dengan kunci API atau koneksi gratis.',
   homeHelpNew010Mobile:
     'Berbagi dan menerima file, tampilan baca untuk HWP, panduan awal, pengelolaan penyimpanan, dan layar tetap menyala saat membaca.',
+  homeHelpNew107IosExcel: 'iPhone dan iPad: file Excel tidak bisa dibuka. Ini sudah diperbaiki.',
+  homeHelpNew107Redact:
+    'PDF: meredaksi beberapa tempat di satu halaman sekaligus dapat menyisakan teks yang dihapus di dalam file. Ini sudah diperbaiki. Redaksi ulang file seperti itu dari file aslinya.',
   homeHelpNew106Ai:
     'Panel AI langsung menampilkan langkah dan jawabannya, dan Anda dapat melihat setiap bagian yang diubah. Percakapan tetap di perangkat ini untuk tiap dokumen.',
   homeHelpNew106Settings:

@@ -77,6 +77,9 @@ export const en = {
   homeHelpNew010Ai: 'An AI helper, off at first, that works with an API key or a free connection.',
   homeHelpNew010Mobile:
     'Sharing and receiving files, reading view for HWP, a welcome guide, storage management, and keeping the screen on while you read.',
+  homeHelpNew107IosExcel: 'iPhone and iPad: Excel files did not open. This is fixed.',
+  homeHelpNew107Redact:
+    'PDF: redacting several places on one page at once could leave the erased text inside the file. This is fixed. Please redact such files again from the original.',
   homeHelpNew106Ai:
     'The AI panel shows its steps and reply right away, and you can go through each changed place. Chats stay on this device with each document.',
   homeHelpNew106Settings: 'Settings now has a short first screen with the rest grouped behind it.',

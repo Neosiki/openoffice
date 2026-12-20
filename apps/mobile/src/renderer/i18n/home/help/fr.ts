@@ -83,6 +83,9 @@ export const fr = {
     'Un assistant IA, désactivé au départ, qui fonctionne avec une clé API ou une connexion gratuite.',
   homeHelpNew010Mobile:
     'Partage et réception de fichiers, mode lecture pour les HWP, guide de bienvenue, gestion du stockage et écran maintenu allumé pendant la lecture.',
+  homeHelpNew107IosExcel: 'iPhone et iPad : les fichiers Excel ne s’ouvraient pas. C’est corrigé.',
+  homeHelpNew107Redact:
+    'PDF : biffer plusieurs endroits d’une même page en une fois pouvait laisser le texte effacé dans le fichier. C’est corrigé. Biffez à nouveau ces fichiers à partir de l’original.',
   homeHelpNew106Ai:
     'Le panneau IA affiche aussitôt ses étapes et sa réponse, et vous pouvez parcourir chaque endroit modifié. Les conversations restent sur cet appareil, document par document.',
   homeHelpNew106Settings:

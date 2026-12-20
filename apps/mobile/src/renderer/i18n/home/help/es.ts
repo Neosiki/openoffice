@@ -83,6 +83,9 @@ export const es = {
     'Un asistente de IA, desactivado al principio, que funciona con una clave API o una conexión gratuita.',
   homeHelpNew010Mobile:
     'Compartir y recibir archivos, vista de lectura para HWP, guía de bienvenida, gestión del almacenamiento y pantalla encendida mientras lees.',
+  homeHelpNew107IosExcel: 'iPhone y iPad: los archivos de Excel no se abrían. Ya está corregido.',
+  homeHelpNew107Redact:
+    'PDF: al censurar varias zonas de una página a la vez, el texto borrado podía quedar dentro del archivo. Ya está corregido. Vuelve a censurar esos archivos a partir del original.',
   homeHelpNew106Ai:
     'El panel de IA muestra al momento sus pasos y la respuesta, y puedes revisar cada lugar modificado. Las conversaciones se quedan en este dispositivo, por documento.',
   homeHelpNew106Settings:

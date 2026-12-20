@@ -82,6 +82,9 @@ export const nl = {
     'Een AI-assistent, eerst uitgeschakeld, die werkt met een API-sleutel of een gratis verbinding.',
   homeHelpNew010Mobile:
     'Bestanden delen en ontvangen, leesweergave voor HWP, een welkomstrondleiding, opslagbeheer en het scherm aan laten tijdens het lezen.',
+  homeHelpNew107IosExcel: 'iPhone en iPad: Excel-bestanden gingen niet open. Dat is opgelost.',
+  homeHelpNew107Redact:
+    'PDF: als meerdere plekken op één pagina tegelijk werden weggelakt, kon de gewiste tekst in het bestand achterblijven. Dat is opgelost. Lak zulke bestanden opnieuw weg vanuit het origineel.',
   homeHelpNew106Ai:
     'Het AI-paneel toont stappen en antwoord meteen, en je kunt elke gewijzigde plek bekijken. Gesprekken blijven per document op dit apparaat.',
   homeHelpNew106Settings:
