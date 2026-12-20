@@ -7,6 +7,7 @@ export const id = {
   failEditor: 'Editor video tidak dapat dimulai.',
   btnRetry: 'Coba lagi',
   menuOpenProject: 'Buka Proyek Video…',
+  menuUpdate: 'Perbarui Editor Video…',
   menuExport: 'Ekspor ke MP4…',
   exportFailed: 'Ekspor gagal: {error}',
   exporting: 'Mengekspor… {percent}%',

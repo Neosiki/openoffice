@@ -7,6 +7,7 @@ export const th = {
   failEditor: 'ไม่สามารถเริ่มตัวแก้ไขวิดีโอได้',
   btnRetry: 'ลองอีกครั้ง',
   menuOpenProject: 'เปิดโปรเจกต์วิดีโอ…',
+  menuUpdate: 'อัปเดตโปรแกรมตัดต่อวิดีโอ…',
   menuExport: 'ส่งออกเป็น MP4…',
   exportFailed: 'ส่งออกไม่สำเร็จ: {error}',
   exporting: 'กำลังส่งออก… {percent}%',

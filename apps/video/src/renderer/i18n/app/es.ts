@@ -7,6 +7,7 @@ export const es = {
   failEditor: 'No se pudo iniciar el editor de vídeo.',
   btnRetry: 'Reintentar',
   menuOpenProject: 'Abrir proyecto de vídeo…',
+  menuUpdate: 'Actualizar el editor de vídeo…',
   menuExport: 'Exportar a MP4…',
   exportFailed: 'Error al exportar: {error}',
   exporting: 'Exportando… {percent} %',
