@@ -18,6 +18,7 @@ const TOO_NEW: [string, RegExp][] = [
   ['lookbehind', /\(\?<[=!]/],
   ['static blocks', /\bstatic\s*\{/],
   ['for await', /\bfor await\b/],
+  ['throwIfAborted()', /\bthrowIfAborted\b/],
 ]
 
 describe('code the phone can run', () => {

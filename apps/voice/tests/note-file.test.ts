@@ -1,7 +1,7 @@
 /** Places that refuse to replace a file in one step, as some network drives do. */
+import { draftOf } from '@genoffice/voice-note'
 import { readdirSync, readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { draftOf } from '../src/main/compose'
 import { readNoteFile } from '../src/main/note-file'
 import { Place, until } from './desk-helpers'
 

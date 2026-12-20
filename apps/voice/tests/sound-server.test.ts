@@ -1,6 +1,6 @@
+import { draftOf } from '@genoffice/voice-note'
 import { writeFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { draftOf } from '../src/main/compose'
 import type { NoteDoc } from '../src/main/note-doc'
 import { SoundServer } from '../src/main/sound-server'
 import { Place } from './desk-helpers'

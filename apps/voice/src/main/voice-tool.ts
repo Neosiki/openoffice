@@ -4,13 +4,7 @@ import { readFile, rm } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
-
-/** A sound in a file, or in a part of one. */
-export interface SoundPlace {
-  path: string
-  at?: number
-  length?: number
-}
+import type { FinishedSession, SoundPlace } from '@genoffice/voice-note'
 
 /** `code` is the name the tool gives its failure (see native/tool/src/main.rs). Names no file. */
 export class VoiceToolError extends Error {
@@ -18,15 +12,6 @@ export class VoiceToolError extends Error {
     super(`voice tool: ${code}`)
     this.name = 'VoiceToolError'
   }
-}
-
-/** What `session.json` says once nobody records in the folder any more. */
-export interface FinishedSession {
-  startedAt: string
-  durationMs: number
-  audio: { file: string; startMs: number; durationMs: number }[]
-  gaps: { atMs: number; lengthMs: number; reason: string }[]
-  finishReason?: string
 }
 
 /** The tool lies beside the recorder, in an installed app and in a build of this repository. */

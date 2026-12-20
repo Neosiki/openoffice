@@ -1,8 +1,9 @@
 /** An app that records, for real-recorder.test.ts: it is ended the hard way. */
+import type { FolderNote } from '@genoffice/voice-note'
 import { writeFileSync } from 'node:fs'
 import { RecordingDesk } from '../src/main/recording-desk'
 import { VoiceTool } from '../src/main/voice-tool'
-import { WorkFolders, type FolderNote } from '../src/main/work-folders'
+import { WorkFolders } from '../src/main/work-folders'
 
 const { home, program, tool, said, note } = JSON.parse(process.env.ROOM ?? '{}') as {
   home: string

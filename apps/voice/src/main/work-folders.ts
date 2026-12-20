@@ -28,65 +28,15 @@ import {
   heardLine,
   newNoteId,
   parseHeard,
+  type FolderNote,
+  type Folders,
   type Heard,
+  type HeardFile,
   type HeardRecord,
+  type KeptDraft,
   type NoteItem,
   type Notes,
 } from '@genoffice/voice-note'
-import type { NoteText } from '../shared/ipc'
-
-/** The size and time of a note file, to tell that somebody else changed it. */
-export interface FileStamp {
-  size: number
-  mtimeMs: number
-}
-
-/** The note a recording was added to: a file, or the folder of one that has no file yet. */
-export type Base =
-  | {
-      path: string
-      fileStamp: FileStamp
-      /** What was in the file (`contentsOf`): a file that only got another time is the same one. */
-      contents?: string
-      appendFromMs: number
-    }
-  | { sessionId: string; appendFromMs: number }
-
-export interface FolderNote {
-  /** of the note, not of the folder */
-  id: string
-  /**
-   * `append` is sound recorded onto the end of another note. `transcribe` holds
-   * text of a note that is saved; its sound is in the note file.
-   */
-  kind: 'recording' | 'import' | 'append' | 'transcribe'
-  language: string
-  createdAt: string
-  savedPath: string | null
-  /** only for `append` */
-  base?: Base
-  /** The sound of an opened file. What was recorded is listed in `session.json`. */
-  audio?: readonly { file: string; durationMs: number; originalName?: string }[]
-  /** The person stopped the writing down; it does not go on by itself. */
-  stopped?: boolean
-  /** The folder is being deleted. What a crash left of it is deleted at the next start. */
-  gone?: boolean
-}
-
-/** What a person changed and has not saved. */
-export type Draft = NoteText
-
-export interface KeptDraft extends Draft {
-  /** What was in the note file when the changes began (`contentsOf`). Null: there was no file. */
-  madeOn: string | null
-  /**
-   * Only what was changed in the recording of this folder, with times that count
-   * from its beginning. Otherwise it is the whole note up to this recording.
-   */
-  own?: boolean
-}
-
-export type HeardFile = 'heard.json' | 'redo.json'
 
 const NAME = /^[A-Za-z0-9-]{1,64}$/
 const REMOVE = { force: true, recursive: true, maxRetries: 10, retryDelay: 100 }
@@ -116,7 +66,7 @@ function parse<T>(text: string | null): T | null {
   }
 }
 
-export class WorkFolders {
+export class WorkFolders implements Folders {
   private readonly sessions: string
 
   /** @param home the app's folder for voice notes; the recorder's `--home` */
