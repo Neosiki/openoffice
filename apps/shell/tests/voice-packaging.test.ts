@@ -142,7 +142,7 @@ describe('the Windows installer', () => {
       new RegExp(`^!macro ${name}\\b.*$([\\s\\S]*?)^!macroend$`, 'm').exec(script)![1]!
     const check = macro('customCheckAppRunning')
     expect(check.trim()).toMatch(
-      /^!insertmacro GenOfficeMayEndPrograms\s+\$\{If\} \$R5 == 1\n[\s\S]*\$\{EndIf\}$/,
+      /^!include "installer-processes\.nsh"\s+!insertmacro GenOfficeMayEndPrograms\s+\$\{If\} \$R5 == 1\n[\s\S]*\$\{EndIf\}$/,
     )
     expect(check.indexOf('_CHECK_APP_RUNNING')).toBeGreaterThan(check.indexOf('== 1'))
     const guard = macro('GenOfficeMayEndPrograms')
@@ -153,6 +153,10 @@ describe('the Windows installer', () => {
     expect(guard).toContain('${IfNot} ${FileExists} "$R2\\${APP_EXECUTABLE_FILENAME}"')
     // nothing else in here ends a program, and the one that does has compared the folder
     expect(script.match(/KILL_PROCESS|taskkill|Stop-Process/g)).toHaveLength(1)
+    // What it calls looks for the folder and not for a name that begins like it.
+    const processes = read('build/installer-processes.nsh').replace(/^;.*$/gm, '')
+    expect(processes.match(/StartsWith\('\$INSTDIR\\'/g)).toHaveLength(2)
+    expect(processes.match(/\$INSTDIR/g)).toHaveLength(2)
     expect(macro('GenOfficeFinishRecording')).toMatch(/\$R4 == "\$INSTDIR\\"[\s\S]*KILL_PROCESS/)
   })
 })

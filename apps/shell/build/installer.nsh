@@ -274,6 +274,7 @@ Var pid
 !macroend
 
 !macro customCheckAppRunning
+  !include "installer-processes.nsh"
   !insertmacro GenOfficeMayEndPrograms
   ${If} $R5 == 1
     !insertmacro IS_POWERSHELL_AVAILABLE
