@@ -38,7 +38,7 @@ public final class IeumHearingPlugin: Plugin {
                 "window.dispatchEvent(new CustomEvent('ieum:voice-hearing'));",
                 completionHandler: nil)
         }
-        service.awake = { UIApplication.shared.isIdleTimerDisabled = $0 }
+        service.awake = { ScreenOn.set($0, for: "hearing") }
         self.service = service
         watch(service)
     }

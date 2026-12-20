@@ -208,7 +208,7 @@ fn notes_are_written_down_one_after_another() {
     assert_eq!(pieces(&heard), WHOLE);
     assert_eq!(
         b.worker.now(),
-        json!({ "current": null, "waiting": [], "resting": false })
+        json!({ "current": null, "waiting": [], "resting": false, "working": false })
     );
 
     // Asking again for a note that is done does nothing more.
@@ -281,6 +281,58 @@ fn it_rests_and_goes_on_with_nothing_lost_or_heard_twice() {
     assert_eq!(pieces(&b.file("a")), WHOLE);
     // Voices twice, words twice.
     assert_eq!(b.loads.load(Ordering::SeqCst), 4);
+}
+
+/// Both look from outside: the recorder before it opens the microphone, and whoever wants to throw
+/// away what was heard.
+#[test]
+fn it_says_whether_the_engine_has_let_go() {
+    let b = Bench::new(true);
+    let lock = b
+        .dir
+        .path()
+        .join("voice/sessions/a")
+        .join(crate::heard::HOLD);
+    let is_held = || fs::File::open(&lock).unwrap().try_lock().is_err();
+    let works = |yes: bool| {
+        let begun = Instant::now();
+        while b.worker.now()["working"] != yes {
+            assert!(
+                begun.elapsed() < Duration::from_secs(5),
+                "working is not {yes}"
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+    };
+    b.add("a", "auto");
+    b.in_words();
+    works(true);
+    b.worker.rest(Rest::LetGo);
+    works(false);
+    // It goes on later, into the same file.
+    assert!(is_held());
+    b.worker.rest(Rest::No);
+    works(true);
+    b.worker.stop(Some("a"), "stopped");
+    assert_eq!(b.ended(), yes("a stopped"));
+    assert_eq!(b.worker.now()["working"], false);
+    let begun = Instant::now();
+    while is_held() {
+        assert!(begun.elapsed() < Duration::from_secs(5));
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_note_that_waits_is_written_down_as_it_was_asked_for_last() {
+    let b = Bench::new(true);
+    b.add("a", "auto");
+    b.until(|l| l["current"]["session"] == "a");
+    b.add("b", "auto");
+    b.add("b", "el");
+    b.worker.stop(Some("a"), "stopped");
+    assert_eq!(b.ended(), yes("a stopped"));
+    assert_eq!(b.ended(), yes("b no-model"));
 }
 
 #[test]

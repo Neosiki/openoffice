@@ -31,6 +31,27 @@ final class HearServiceTests: XCTestCase {
         (state["current"] as? [String: Any])?["step"] as? String
     }
 
+    /// The app died while the engine was at work on a note: nobody told it, but there is the mark.
+    /// Runs after the other test, by its name: the core keeps the folder it was opened with first.
+    func testTellsOfTheNoteTheAppDiedOf() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try files.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: root) }
+        let mark = root.appendingPathComponent("hearing-now.json")
+        try #"{"session":"a","redo":true}"#.write(to: mark, atomically: true, encoding: .utf8)
+        func told(_ service: HearService) -> [[String: Any]]? {
+            service.state()["ended"] as? [[String: Any]]
+        }
+        let service = HearService(root: root)
+        guard let first = told(service) else { throw XCTSkip("this phone cannot write notes down") }
+        XCTAssertEqual(first.map { $0["session"] as? String }, ["a"])
+        XCTAssertEqual(first.map { $0["why"] as? String }, ["died"])
+        XCTAssertEqual(told(service)?.count, 0)
+        XCTAssertFalse(files.fileExists(atPath: mark.path))
+        XCTAssertEqual(told(HearService(root: root))?.count, 0)
+    }
+
     func testFetchesTheModelsAndWritesANoteDown() throws {
         let environment = ProcessInfo.processInfo.environment
         guard let sound = environment["IEUM_HEAR_SOUND"],
