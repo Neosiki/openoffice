@@ -9,8 +9,10 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "native:build": "node scripts/build-native.mjs",
+    "native:test": "node scripts/build-native.mjs --test",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "npm run native:test && npm run native:build && vitest run",
     "test:watch": "vitest"
   },
   "dependencies": {},
