@@ -44,6 +44,13 @@ export interface FolderNote {
   audio?: readonly { file: string; durationMs: number; originalName?: string }[]
   /** The person stopped the writing down; it does not go on by itself. */
   stopped?: boolean
+  /**
+   * What is needed to find out which voices are one person, once the note file
+   * has the text. `heard.json` is gone then: no text lies beside a saved note.
+   */
+  voices?: { run: string; fromMs: number; stretches: readonly Stretch[] }
+  /** In how many openings of the note that was begun. */
+  comparedIn?: number
   /** The folder is being deleted. What a crash left of it is deleted at the next start. */
   gone?: boolean
 }

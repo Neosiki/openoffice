@@ -148,6 +148,10 @@ describe('the suggestion in a note', () => {
     expect(withHeard(history.note, heardFrom([...SPOKEN, alike([1, 3])]))).toBe(history.note)
     history.undo()
     expect(history.note).toEqual(suggested([1, 3]))
+    // Who is still the same speaker was told apart for good.
+    const told = withRedo(dismissAlike(suggested([1, 4]), [A, D]), redo).transcript
+    expect(told.notAlike).toEqual([[A, D]])
+    expect(told).not.toHaveProperty('alike')
   })
 })
 
@@ -195,9 +199,42 @@ describe('the answer', () => {
   it('"not the same" only takes the question away', () => {
     const note = once(suggested([1, 3], [2, 4]), (n) => dismissAlike(n, [C, A]))
     expect(alikeGroups(note)).toEqual([[B, D]])
+    expect(note.transcript.notAlike).toEqual([[A, C]])
     expect(speakers(note)).toEqual(speakers(plain))
     expect(dismissAlike(note, [A, C])).toBe(note)
     expect(dismissAlike(plain, [A, C])).toBe(plain)
+  })
+
+  it('"not the same" is final for every two of them, also when more is recorded', () => {
+    const no = dismissAlike(suggested([1, 3, 4]), [A, C, D])
+    expect(no.transcript.notAlike).toHaveLength(3)
+    const longer = appendSound(no, {
+      segments: [{ file: 'audio/0002.opus', durationMs: 10_000, source: 'recorded' }],
+      gapMs: 1000,
+    })
+    const recordedOn = (...groups: number[][]) =>
+      withHeard(
+        longer,
+        heardFrom([
+          start('new', 10_000),
+          voices('1@0-4000 2@4000-7000 3@7000-9000 4@9000-10000 8@10000-20000'),
+          piece(10_000, 20_000, '다섯.@10000-19900'),
+          alike(...groups),
+        ]),
+      )
+    expect(recordedOn([1, 3, 4]).transcript).not.toHaveProperty('alike')
+    expect(alikeGroups(recordedOn([4, 2]))).toEqual([[D, B]])
+    // About somebody new it may be asked, with the one of them who spoke most.
+    expect(alikeGroups(recordedOn([8, 1, 3]))).toEqual([['new-s8', A]])
+  })
+
+  it('"not the same" holds for whom the two have become, and ends when they are merged', () => {
+    const no = dismissAlike(suggested([1, 3], [2, 4]), [A, C])
+    const merged = mergeSpeakers(no, C, B)
+    expect(merged.transcript.notAlike).toEqual([[A, B]])
+    expect(alikeGroups(merged)).toEqual([[B, D]])
+    expect(mergeSpeakers(no, C, A).transcript).not.toHaveProperty('notAlike')
+    expect(cutAfter(no, 6000).transcript).not.toHaveProperty('notAlike')
   })
 
   it('is also given by merging by hand, and by cutting a speaker away', () => {
@@ -227,13 +264,17 @@ describe('the file', () => {
   })
 
   it('may say anything there: the text is not damaged by it', async () => {
+    const pairs = [['a', 'b'], ['b', 'a'], ['a', 'gone'], ['a'], 'ab', null]
+    const told = (await opened({ notAlike: pairs })).note.transcript
+    expect(told.notAlike).toEqual([['a', 'b']])
     const odd = [['a', 'b', 'b'], ['a', 'gone'], ['b'], 'ab', null, [{}, 'a'], 7]
     const { note, issues } = await opened({ alike: odd, alikeRuns: ['run', 3] })
     expect(issues.transcript).toBeNull()
     expect(note.transcript.alike).toEqual([['a', 'b']])
     expect(note.transcript.alikeRuns).toEqual(['run'])
     for (const nothing of [[], 'x', null, [['a']], { a: 1 }]) {
-      const without = (await opened({ alike: nothing, alikeRuns: nothing })).note.transcript
+      const without = (await opened({ alike: nothing, alikeRuns: nothing, notAlike: nothing })).note
+        .transcript
       expect(without).toEqual((await opened({})).note.transcript)
     }
   })

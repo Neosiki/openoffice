@@ -61,6 +61,7 @@ export class UnsavedRecordings {
   constructor(private readonly host: UnsavedHost) {}
 
   async list(): Promise<UnsavedRecording[]> {
+    await this.forgetLostVoices().catch(() => {})
     const found: UnsavedRecording[] = []
     for (const group of await this.groups()) {
       const durationMs = await this.lengthOfAll(group)
@@ -93,6 +94,21 @@ export class UnsavedRecordings {
     // The newest first: what is left after a crash is still a whole note.
     for (const { name } of group.reverse()) await this.host.folders.discard(name)
     return 'deleted'
+  }
+
+  /**
+   * Voices that were to be compared stay beside a saved note (`FolderNote.voices`).
+   * When its file is gone nobody opens it any more, and they go as well.
+   */
+  private async forgetLostVoices(): Promise<void> {
+    const { folders, files } = this.host
+    for (const { name, note } of await folders.list()) {
+      if (note.kind !== 'transcribe' || !note.voices || note.savedPath === null) continue
+      if (this.host.isLive(name) || (await files.exists(note.savedPath))) continue
+      // Changes a person made, or a text that is being made, are something else.
+      if ((await folders.readDraft(name)) || (await folders.readHeard(name, 'redo.json'))) continue
+      await folders.removeText(name)
+    }
   }
 
   /** Without the note that is being recorded onto right now. */
