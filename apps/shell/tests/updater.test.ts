@@ -26,7 +26,7 @@ import type { UpdateUiState } from '../src/shared/update-api'
  */
 
 const appState = { isPackaged: true, dataDir: '', version: '0.1.0' }
-const appListeners = new Map<string, () => void>()
+const appListeners = new Map<string, (event?: unknown) => void>()
 const appQuit = vi.hoisted(() => vi.fn())
 // whether this user may write into the install folder (an "all users" install
 // under Program Files may not)
@@ -426,7 +426,7 @@ afterEach(() => {
 
 /** the app reaches will-quit: every window closed, no prompt cancelled */
 function quitCompletes(): void {
-  appListeners.get('will-quit')?.()
+  appListeners.get('will-quit')?.({ defaultPrevented: false })
 }
 
 describe('initAutoUpdater', () => {

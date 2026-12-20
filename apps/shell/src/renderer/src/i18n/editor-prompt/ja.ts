@@ -14,6 +14,7 @@ export const ja = {
   item_hwp: 'ハングル(HWP)エディター',
   item_epub: 'EPUB エディター',
   item_image: '画像エディター',
+  item_voice: '録音ノート',
   offMessage: '{item}はオフになっています。オンにして開きますか？',
   offDetailFiles: 'これで開くファイルが {count} 件あります。',
   turnOnAndOpen: 'オンにして開く',

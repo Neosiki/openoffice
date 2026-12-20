@@ -32,6 +32,11 @@ import {
   whiteboardIsDirty,
 } from '../../../whiteboard/src/main/whiteboard-main'
 import { imageIsDirty, requestImageClose } from '../../../image/src/main/image-main'
+import {
+  requestVoiceClose,
+  voiceIsDirty,
+  voiceIsRecordingIn,
+} from '../../../voice/src/main/voice-main'
 import { canonicalPath } from './tab-manager'
 import { releaseClosedRenderer } from './renderer-disposal'
 import { cancelUpdateRestart } from './update-restart'
@@ -137,6 +142,7 @@ const DEFAULT_SIZE: Record<string, { width: number; height: number }> = {
   diagram: { width: 1280, height: 880 },
   whiteboard: { width: 1280, height: 880 },
   image: { width: 1200, height: 850 },
+  voice: { width: 1200, height: 850 },
 }
 
 /** where the pointer sits inside a freshly torn-off window's title bar */
@@ -246,6 +252,8 @@ export function closeDetachedWithoutPrompt(id: string): boolean {
   // (an agent's close) must not drop it
   const wc = rec.view.webContents
   if (rec.kind === 'hwp' && !wc.isDestroyed() && hwpMemoModalOpen(wc.id)) return false
+  // only a person ends a recording, or leaves it alone
+  if (rec.kind === 'voice' && voiceIsRecordingIn(wc.id)) return false
   rec.closeWithoutPrompt()
   return true
 }
@@ -279,6 +287,8 @@ async function detachedIsDirty(rec: DetachedRecord): Promise<boolean> {
       return whiteboardIsDirty(wc.id)
     case 'image':
       return imageIsDirty(wc.id)
+    case 'voice':
+      return voiceIsDirty(wc.id)
     default:
       return false
   }
@@ -317,6 +327,8 @@ async function confirmDetachedClose(rec: DetachedRecord): Promise<boolean> {
       return requestWhiteboardClose(wc, win)
     case 'image':
       return requestImageClose(wc)
+    case 'voice':
+      return requestVoiceClose(wc)
     default:
       return true
   }

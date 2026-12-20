@@ -10,6 +10,7 @@ export const en = {
   btnCancel: 'Cancel',
   btnLater: 'Later',
   btnDiscard: 'Discard',
+  btnDelete: 'Delete',
   btnKeepRecording: 'Keep recording',
   btnFinishAndClose: 'Finish recording and close',
   btnSaveAs: 'Save under another name',
@@ -31,6 +32,11 @@ export const en = {
   discardDetail: 'The sound is deleted. This cannot be undone.',
   discardAddedDetail:
     'Only what you just recorded is deleted. The note you added it to stays. This cannot be undone.',
+
+  deleteMsg: 'Delete this recording?',
+  deleteWithAddedDetail:
+    'Everything that was recorded onto it goes as well. This cannot be undone.',
+  deleteRefusedMsg: 'It is open in a tab or still being looked into, so it was not deleted.',
 
   changedMsg: 'This note was changed somewhere else.',
   changedDetail:

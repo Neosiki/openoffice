@@ -89,6 +89,23 @@ export async function askToDiscard(
   return answer === 'discard'
 }
 
+export async function askToDeleteUnsaved(
+  window: BrowserWindow | undefined,
+  withAdded: boolean,
+): Promise<boolean> {
+  const answer = await ask(window, {
+    type: 'warning',
+    message: tm('deleteMsg'),
+    detail: tm(withAdded ? 'deleteWithAddedDetail' : 'discardDetail'),
+    answers: [
+      ['cancel', 'btnCancel'],
+      ['delete', 'btnDelete'],
+    ],
+    otherwise: 'cancel',
+  })
+  return answer === 'delete'
+}
+
 export function askAboutChanges(
   window: BrowserWindow | undefined,
   name: string,

@@ -12,6 +12,7 @@ export const ko = {
   btnCancel: '취소',
   btnLater: '나중에',
   btnDiscard: '버리기',
+  btnDelete: '지우기',
   btnKeepRecording: '계속 녹음',
   btnFinishAndClose: '녹음 마치고 닫기',
   btnSaveAs: '다른 이름으로 저장',
@@ -30,6 +31,10 @@ export const ko = {
   discardMsg: '이 녹음을 버릴까요?',
   discardDetail: '소리를 지웁니다. 되돌릴 수 없습니다.',
   discardAddedDetail: '방금 더한 녹음만 지웁니다. 원래 노트는 그대로 둡니다. 되돌릴 수 없습니다.',
+
+  deleteMsg: '이 녹음을 지울까요?',
+  deleteWithAddedDetail: '이어서 녹음한 것까지 모두 지웁니다. 되돌릴 수 없습니다.',
+  deleteRefusedMsg: '탭에 열려 있거나 아직 확인하는 중이라 지우지 않았습니다.',
 
   changedMsg: '이 노트가 다른 곳에서 바뀌었습니다.',
   changedDetail:

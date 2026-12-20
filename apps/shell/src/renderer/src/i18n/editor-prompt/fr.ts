@@ -14,6 +14,7 @@ export const fr = {
   item_hwp: 'Éditeur Hangul (HWP)',
   item_epub: 'Éditeur EPUB',
   item_image: 'Éditeur d’images',
+  item_voice: 'Note vocale',
   offMessage: '{item} est désactivé. L’activer et ouvrir ?',
   offDetailFiles: '{count} fichiers s’ouvriront avec lui.',
   turnOnAndOpen: 'Activer et ouvrir',

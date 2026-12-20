@@ -64,6 +64,7 @@ import {
   askAboutChanges,
   askAboutRecording,
   askForAnotherName,
+  askToDeleteUnsaved,
   askToDiscard,
   askToSettle,
   tell,
@@ -77,7 +78,7 @@ import { toolBeside, VoiceTool } from './voice-tool'
 import { WorkFolders, type FolderNote } from './work-folders'
 
 export type { UnsavedRecording } from './unsaved'
-export type { TrayEntry } from './recording-tray'
+export { canHideWindow, type TrayEntry } from './recording-tray'
 
 export const VOICE_NOTE_EXT = '.voicenote'
 /** The application id in the package of the Microsoft Store. */
@@ -1172,6 +1173,25 @@ export async function deleteUnsavedRecording(session: string): Promise<boolean> 
   if (deleted) tellListeners()
   return deleted
 }
+
+/** [Delete] in the list of unsaved recordings: says what goes, and asks. */
+export async function deleteUnsavedAfterAsking(
+  window: BrowserWindow | undefined,
+  session: string,
+): Promise<void> {
+  const entry = (await listUnsavedRecordings()).find((one) => one.session === session)
+  if (!entry || !(await askToDeleteUnsaved(window, entry.parts > 1))) return
+  if (!(await deleteUnsavedRecording(session))) await tell(window, tm('deleteRefusedMsg'))
+}
+
+/** The bytes both models take, for the settings. */
+export async function speechModelsSize(): Promise<number> {
+  const { models } = voice().speech
+  const sizes = await Promise.all(SPEECH_MODELS.map((model) => models.sizeOnDisk(model)))
+  return sizes.reduce((sum, size) => sum + size, 0)
+}
+
+export const removeSpeechModels = (): Promise<void> => voice().speech.removeModels(SPEECH_MODELS)
 
 export function voiceNotifyFileRenamed(contents: WebContents, filePath: string): void {
   const view = views.get(contents.id)

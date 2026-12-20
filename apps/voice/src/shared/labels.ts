@@ -1,6 +1,6 @@
 /** The words a note does not hold itself, for a preview, for documents and for an AI. */
 import type { Lang } from '@genoffice/i18n'
-import type { ExportLabels } from '@genoffice/voice-note'
+import { noteToPlainText, type ExportLabels, type VoiceNote } from '@genoffice/voice-note'
 
 const REASONS = {
   ko: {
@@ -45,3 +45,7 @@ export function noteLabels(lang: Lang): Omit<ExportLabels, 'title'> {
     memo: ko ? '메모' : 'Memo',
   }
 }
+
+/** Everything that was written down, for somebody who looks at the file without opening it. */
+export const noteAsText = (note: VoiceNote, lang: Lang): string =>
+  noteToPlainText(note, noteLabels(lang), { speakers: true, times: true, items: true })

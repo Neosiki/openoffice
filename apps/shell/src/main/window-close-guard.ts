@@ -12,7 +12,9 @@ import { requestEpubClose } from '../../../epub/src/main/epub-main'
 import { requestDiagramClose } from '../../../diagram/src/main/diagram-main'
 import { requestWhiteboardClose } from '../../../whiteboard/src/main/whiteboard-main'
 import { requestImageClose } from '../../../image/src/main/image-main'
+import { requestVoiceClose, voiceCloseCancelled } from '../../../voice/src/main/voice-main'
 import type { TabManager } from './tab-manager'
+import { mayCloseDespiteRecording, recordingHoldsWindow } from './voice-shell'
 
 /** what the shell window's close guard reports back */
 export interface ShellCloseGuardOptions {
@@ -52,6 +54,7 @@ export function installShellCloseGuard(
 
   const vetoQuit = (): void => {
     resetSheetsShuttingDown()
+    voiceCloseCancelled()
     try {
       options.onVetoed?.()
     } catch (err) {
@@ -90,6 +93,8 @@ export function installShellCloseGuard(
       dirtyDiagram.length === 0 &&
       dirtyWhiteboard.length === 0 &&
       dirtyImages.length === 0 &&
+      manager.dirtyVoiceTabs().length === 0 &&
+      !recordingHoldsWindow() &&
       dirtySlides.length === 0 &&
       docsTabs.length === 0
     ) {
@@ -107,6 +112,12 @@ export function installShellCloseGuard(
       manager.beginExclusivePrompt()
       try {
         const denied = await (async () => {
+          // first: with "keep recording" the window is only hidden, and nothing is closed
+          if (recordingHoldsWindow() && !(await mayCloseDespiteRecording(win))) return true
+          for (const tab of manager.dirtyVoiceTabs()) {
+            manager.activateTab(tab.id)
+            if (!(await requestVoiceClose(tab.webContents))) return true
+          }
           for (const tab of dirtySheets) {
             manager.activateTab(tab.id)
             if (!(await requestSheetsClose(tab.webContents, win))) return true
