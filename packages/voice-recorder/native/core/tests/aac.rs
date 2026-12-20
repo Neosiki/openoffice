@@ -260,11 +260,9 @@ fn the_rate_is_the_one_that_comes_out() {
 }
 
 /// Gives the lower half of a sound, and with the settings of the other kind the
-/// upper half as well, when there is one.
+/// upper half as well. Whether there is one, it cannot tell.
 struct Halves {
     announced: bool,
-    upper: bool,
-    at: usize,
 }
 
 impl FrameDecoder for Halves {
@@ -274,20 +272,10 @@ impl FrameDecoder for Halves {
         } else {
             (24_000, 1_024)
         };
-        let tone = |hz: f32, i: usize| (std::f32::consts::TAU * hz * i as f32 / rate as f32).sin();
-        let samples = (self.at..self.at + per).map(|i| {
-            let upper = if self.announced && self.upper {
-                0.002
-            } else {
-                0.0
-            };
-            0.3 * tone(1_000.0, i) + upper * tone(17_000.0, i)
-        });
         out.push(Piece {
             rate,
-            samples: samples.collect(),
+            samples: vec![0.1; per],
         });
-        self.at += per;
         Ok(())
     }
 
@@ -298,32 +286,27 @@ impl FrameDecoder for Halves {
 
 #[test]
 fn an_upper_half_that_nobody_announced_is_found() {
-    // Bare frames at 24 kHz, which cannot say that there is more.
-    let b = bytes("high.aac");
-    for upper in [true, false] {
+    // Bare frames at 24 kHz, which cannot say that there is more. The first
+    // file has more; the frames say so.
+    for (name, upper) in [("high.aac", true), ("low.aac", false)] {
+        let b = bytes(name);
         let seen = Arc::new(Mutex::new(Vec::new()));
         let settings = Arc::clone(&seen);
         let make: Make = Arc::new(move |config: &Config| {
             settings.lock().unwrap().push(config.settings.clone());
             let announced = config.settings[0] >> 3 == 5;
-            Some(Box::new(Halves {
-                announced,
-                upper,
-                at: 0,
-            }) as Box<dyn FrameDecoder>)
+            Some(Box::new(Halves { announced }) as Box<dyn FrameDecoder>)
         });
         let sound = Aac::open(source(&b), true, make).unwrap();
+        let frames = sound.length().unwrap() / if sound.rate() == 48_000 { 2_048 } else { 1_024 };
         // Android's own decoder finds it, so nothing is asked for there.
-        let looks = !cfg!(target_os = "android");
-        let (rate, samples) = if upper && looks {
-            (48_000, 73 * 2_048)
-        } else {
-            (24_000, 73 * 1_024)
-        };
-        assert_eq!((sound.rate(), sound.length()), (rate, Some(samples)));
+        let looks = upper && !cfg!(target_os = "android");
+        let rate = if looks { 48_000 } else { 24_000 };
+        assert_eq!(sound.rate(), rate, "{name}");
+        assert!(frames > 70, "{name}");
         // As the encoder wrote them into the file that says so.
-        let told = seen.lock().unwrap().contains(&vec![0x2b, 0x09, 0x88, 0x00]);
-        assert_eq!(told, looks);
+        let told = seen.lock().unwrap().iter().any(|s| s[0] >> 3 == 5);
+        assert_eq!(told, looks, "{name}");
     }
 }
 

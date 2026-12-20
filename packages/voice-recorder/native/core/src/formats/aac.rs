@@ -27,8 +27,6 @@ const FIRST: usize = 24;
 /// Decoded before a place that is jumped to: half a second, in which the decoder
 /// finds what it needs for the upper half of the sound.
 const WARM: usize = 12;
-/// A decoder that is told of an upper half that is not there leaves it empty.
-const UPPER_SHARE: f64 = 1e-7;
 const HIDDEN_HALF: bool = !cfg!(target_os = "android");
 /// So many frames without an answer, and the decoder is taken for a stuck one.
 const MOST_INSIDE: u64 = 2_000;
@@ -289,8 +287,8 @@ impl Aac {
         Ok(())
     }
 
-    /// Looks whether there is an upper half that nobody announced: with one, a
-    /// decoder that is told of it gives something above the lower half.
+    /// Looks whether there is an upper half that nobody announced, in the frames
+    /// themselves: what comes out above the lower half can be next to nothing.
     fn find_upper_half(&mut self) -> Result<()> {
         let Some(config) = self.config.with_upper_half() else {
             return Ok(());
@@ -298,35 +296,28 @@ impl Aac {
         if self.rate >= config.rate {
             return Ok(());
         }
-        // The start may be silent.
-        let parts = self.frames.len() / FIRST;
-        for part in [0, parts / 3, parts * 2 / 3] {
-            let frames: Vec<Frame> = self
-                .frames
-                .iter()
-                .skip(part * FIRST)
-                .take(FIRST)
-                .filter(|f| (1..=MAX_FRAME).contains(&f.size))
-                .copied()
-                .collect();
-            let mut decoder = (self.make)(&config).ok_or(Error::NeedsPlatform)?;
-            let mut x = Vec::new();
-            for frame in frames {
-                let mut pieces = Vec::new();
-                if !self.load(frame)? || decoder.put(&self.bytes, &mut pieces).is_err() {
-                    break;
-                }
-                let upper = pieces.into_iter().filter(|p| p.rate == config.rate);
-                x.extend(upper.flat_map(|p| p.samples));
+        let frames: Vec<Frame> = self
+            .frames
+            .iter()
+            .filter(|f| (1..=MAX_FRAME).contains(&f.size))
+            .take(FIRST)
+            .copied()
+            .collect();
+        let mut carry = 0;
+        for frame in &frames {
+            if self.load(*frame)? && carries_upper_half(&self.bytes) {
+                carry += 1;
             }
-            if upper_share(&x) > UPPER_SHARE {
-                let plain = (self.rate, self.per_frame, self.config.clone());
-                self.config = config;
-                if self.try_form().is_err() {
-                    (self.rate, self.per_frame, self.config) = plain;
-                }
-                return Ok(());
-            }
+        }
+        // One frame in a hundred may look so by chance; a sound that has an
+        // upper half has it in every frame.
+        if frames.is_empty() || carry * 4 < frames.len() * 3 {
+            return Ok(());
+        }
+        let plain = (self.rate, self.per_frame, self.config.clone());
+        self.config = config;
+        if self.try_form().is_err() {
+            (self.rate, self.per_frame, self.config) = plain;
         }
         Ok(())
     }
@@ -532,31 +523,42 @@ impl Aac {
     }
 }
 
-/// How much of the loudness lies above the lower half of the rates, with some
-/// distance to it.
-fn upper_share(x: &[f32]) -> f64 {
-    const TAPS: usize = 63;
-    // A high pass at three tenths of the rate (Blackman).
-    let taps: Vec<f64> = (0..TAPS)
-        .map(|i| {
-            let k = i as f64 - (TAPS / 2) as f64;
-            let turn = std::f64::consts::TAU * i as f64 / (TAPS - 1) as f64;
-            let window = 0.42 - 0.5 * turn.cos() + 0.08 * (2.0 * turn).cos();
-            let low = if k == 0.0 {
-                0.6
-            } else {
-                (0.6 * std::f64::consts::PI * k).sin() / (std::f64::consts::PI * k)
+/// Whether a frame ends with the data of an upper half: an encoder that does not
+/// say so in the settings puts it into a fill element right before the end of
+/// the frame (ISO 14496-3, `EXT_SBR_DATA` with or without CRC).
+fn carries_upper_half(block: &[u8]) -> bool {
+    let all = block.len() * 8;
+    let bits = |at: usize, n: usize| -> Option<u32> {
+        let bit = |i: usize| u32::from(block[i / 8] >> (7 - i % 8) & 1);
+        (at + n <= all).then(|| (at..at + n).fold(0, |v, i| v << 1 | bit(i)))
+    };
+    // The end element (seven) and then up to seven bits to the end of the byte.
+    // Empty fill elements may come between.
+    let ends = (0..8).filter_map(|pad| all.checked_sub(pad + 3));
+    let ends = ends.filter(|end| bits(*end, 3) == Some(7)).flat_map(|end| {
+        let empty = |at: &usize| {
+            at.checked_sub(7)
+                .filter(|at| bits(*at, 7) == Some(0b110_0000))
+        };
+        std::iter::successors(Some(end), empty).take(4)
+    });
+    ends.into_iter().any(|end| {
+        // A fill element (six) of `count` bytes: four bits for the count, and
+        // eight more when that is fifteen or more.
+        (1..270usize).any(|count| {
+            let long = count >= 15;
+            let head = if long { 15 } else { 7 };
+            let Some(at) = end.checked_sub(count * 8 + head) else {
+                return false;
             };
-            (if k == 0.0 { 1.0 } else { 0.0 } - low) * window
+            let counted = if long {
+                bits(at + 3, 4) == Some(15) && bits(at + 7, 8) == Some(count as u32 - 14)
+            } else {
+                bits(at + 3, 4) == Some(count as u32)
+            };
+            bits(at, 3) == Some(6) && counted && matches!(bits(at + head, 4), Some(13 | 14))
         })
-        .collect();
-    let (mut upper, mut all) = (0f64, 0f64);
-    for part in x.windows(TAPS) {
-        let y: f64 = part.iter().zip(&taps).map(|(v, t)| f64::from(*v) * t).sum();
-        upper += y * y;
-        all += f64::from(part[TAPS / 2]).powi(2);
-    }
-    if all > 0.0 { upper / all } else { 0.0 }
+    })
 }
 
 /// `None`: the sound goes on at a rate that has nothing to do with the first one.
@@ -784,4 +786,48 @@ fn next_frame<S: Source>(
         }
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frames(file: &[u8]) -> Vec<&[u8]> {
+        let mut at = 0;
+        let mut frames = Vec::new();
+        while let Some(head) = file.get(at..at + 7) {
+            let size = usize::from(head[3] & 3) << 11
+                | usize::from(head[4]) << 3
+                | usize::from(head[5] >> 5);
+            let skip = if head[1] & 1 == 0 { 9 } else { 7 };
+            frames.extend(file.get(at + skip..at + size));
+            at += size.max(7);
+        }
+        frames
+    }
+
+    #[test]
+    fn an_upper_half_is_seen_in_the_frames() {
+        let share = |file: &[u8]| {
+            let all = frames(file);
+            let carry = all.iter().filter(|f| carries_upper_half(f)).count();
+            (carry, all.len())
+        };
+        let (carry, all) = share(include_bytes!("../../tests/fixtures/high.aac"));
+        assert!(all > 70 && carry * 20 >= all * 19, "{carry} of {all}");
+        for file in [
+            &include_bytes!("../../tests/fixtures/low.aac")[..],
+            include_bytes!("../../tests/fixtures/bare.aac"),
+        ] {
+            let (carry, all) = share(file);
+            assert!(all > 70 && carry * 20 < all, "{carry} of {all}");
+        }
+        // Frames that are no frames.
+        for n in 0..300u32 {
+            let noise: Vec<u8> = (0..n)
+                .map(|i| (i.wrapping_mul(2_654_435_761) >> 11) as u8)
+                .collect();
+            let _ = carries_upper_half(&noise);
+        }
+    }
 }

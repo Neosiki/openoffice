@@ -12,6 +12,7 @@
 //! 2`, `fragments.m4a` that with `-c copy -movflags +delay_moov -frag_duration 500000`,
 //! `bare.aac` `-ar 44100`, `amr.3gp` `-ar 8000 -c:a libopencore_amrnb`.
 //! `long.ogg` `-ar 8000 -c:a libvorbis -q:a 0` (from `lossless.m4a` seven times).
+//! `low.aac` `-ar 24000 -c:a aac -b:a 32k` (from `lossless.m4a`).
 //! `high.aac` and `high.m4a` are HE-AAC at 48 kHz from the encoder of an Android
 //! phone; only the second one says so.
 
@@ -110,6 +111,16 @@ fn lag(x: &[i16]) -> i32 {
     (FROM..=TO)
         .max_by(|a, b| fit(*a).total_cmp(&fit(*b)))
         .unwrap()
+}
+
+#[test]
+fn aac_without_an_upper_half_keeps_its_rate() {
+    on_a_phone();
+    let info = probe(source(&bytes("low.aac"))).unwrap();
+    assert_eq!(
+        (info.format, info.sample_rate, info.channels),
+        (Format::Aac, 24_000, 1)
+    );
 }
 
 #[test]

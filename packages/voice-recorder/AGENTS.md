@@ -18,7 +18,7 @@
 
 ## 맡지 않는 것 (경계)
 
-- AAC를 푸는 부품은 넣지 않는다. 허용 라이선스의 것이 없다. PC에서는 Chromium이 풀어서 `convert --pcm`의 표준 입력으로 준다. 휴대폰에서는 `formats/aac`가 파일에서 프레임을 꺼내 시스템의 해독기를 부른다(`system/android.rs`는 `libmediandk`, `system/apple.rs`는 AudioToolbox). 어느 프레임이 어느 시각인지는 해독기에 묻지 않고 `formats/aac`가 정하고, 규칙은 PC의 `apps/voice/src/decoder`와 같다. 한쪽을 고치면 다른 쪽도 고친다.
+- AAC를 푸는 부품은 넣지 않는다. 허용 라이선스의 것이 없다. PC에서는 Chromium이 풀어서 `convert --pcm`의 표준 입력으로 준다. 휴대폰에서는 `formats/aac`가 파일에서 프레임을 꺼내 시스템의 해독기를 부른다(`system/android.rs`는 `libmediandk`, `system/apple.rs`는 AudioToolbox). 어느 프레임이 어느 시각인지는 해독기에 묻지 않고 `formats/aac`가 정하고, 규칙은 PC의 `apps/voice/src/decoder`와 같다. 한쪽을 고치면 다른 쪽도 고친다. 설정에 적히지 않은 HE-AAC(낮은 반의 빠르기만 적힌 것)는 iPhone 해독기가 스스로 알아보지 못한다. 그래서 `formats/aac`가 프레임 끝의 채움 요소에 실린 SBR 자료(`EXT_SBR_DATA`)를 보고, 처음 24프레임 가운데 3/4 이상에 있으면 설정을 다시 써서 연다(`carries_upper_half`). 나오는 소리로는 가리지 못한다. 녹음에 높은 음이 없으면 있는 파일과 없는 파일이 똑같이 들린다. Android 해독기는 스스로 알아본다. iPhone 해독기는 HE-AAC의 첫 프레임에서 962개(20ms)를 덜 내고 끝에서 그만큼 더 낸다. 그 몫은 앞에 무음으로 채워 프레임마다 제 시각을 지킨다(`system/apple.rs`).
 - core는 스레드를 만들지 않고 시계를 읽지 않는다. 시각은 부르는 쪽이 `Now`로 넣고, 디스크 확정(`SyncJob`)도 부르는 쪽이 돌린다.
 - 작업 폴더에서 쓰는 것은 `audio/NNNN.opus`와 `session.json`, 그리고 빈 파일 `recorder.lock`뿐이다. 머리(`OpusHead`·`OpusTags`)가 깨진 소리 파일은 폴더를 열 때 머리를 녹음기가 쓰는 그대로 다시 써서 고친다. 망가진 쪽(0.5초씩)만 무음이 되고 뒤의 소리는 밀리지 않는다. 고치기 전의 바이트는 옆에 `audio/NNNN.damaged`로 남기고 폴더와 함께 지운다(`session.rs` `mend`, `opus_file.rs` `mend`). iPhone은 잠금 파일을 쓰지 않는다. 앱이 하나뿐이고, 파일을 잠근 채 잠든 앱은 시스템이 끝낼 수 있어서 프로세스 안에 적어 둔다(`core/src/disk.rs`). `note.json` 같은 나머지는 앱의 것이다.
 
