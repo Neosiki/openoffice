@@ -10,9 +10,9 @@
 //! * others watch the microphones, the free space, the apps and the system, keep
 //!   the computer awake, and start the app.
 //!
-//! A new recording waits for its app before it opens the microphone, and goes
-//! away when that does not come: by then the person may have been told that it
-//! did not start. One that goes on after a recorder died does not wait, because
+//! A new recording waits for its app to say `begin` before it opens the
+//! microphone, and goes away when that does not come: by then the person may have
+//! been told that it did not start (see [`crate::channel`]). One that goes on after a recorder died does not wait, because
 //! the app may be gone as well.
 
 use std::path::{Path, PathBuf};
@@ -115,11 +115,20 @@ pub fn run(order: &Order) -> Result<(), Failure> {
         tell: tell.clone(),
     };
     watched.is_app(order.app);
-    let mut heard = Vec::new();
+    let chosen = order.microphone.as_deref();
+    let mut begins = None;
     if recorder.is_none() {
-        heard = wait_for_the_app(&news, order.app);
-        if !heard.is_empty() {
-            recorder = begin(order, &dir).inspect_err(|_| order.home.cannot_be_reached())?;
+        begins = wait_for_the_word(&news, order, &server, &mut watched);
+        if let Some((client, id)) = begins {
+            recorder = begin(order, &dir).unwrap_or_else(|e| {
+                let why = match e {
+                    Failure::Closed => Why::Closed,
+                    Failure::InUse | Failure::Locked => Why::InUse,
+                    _ => Why::Io,
+                };
+                server.answer(client, id, Some(why));
+                None
+            });
         }
     }
     let Some(recorder) = recorder else {
@@ -143,13 +152,18 @@ pub fn run(order: &Order) -> Result<(), Failure> {
         needed: None,
         stay_awake: keep_awake(tell),
         disk: Disk::default(),
-        chosen: order.microphone.as_deref(),
-        relaunch: &order.relaunch,
+        chosen,
+        order,
         show_at: i64::MIN,
         ending: Vec::new(),
         done: false,
     };
-    work.run(heard, &news, order.then.clone());
+    if let Some((client, id)) = begins {
+        let status = work.recorder.status();
+        let status = work.with_power(&status);
+        work.server.begun(client, id, &status);
+    }
+    work.run(&news, order.then.clone());
     order.home.cannot_be_reached();
     work.server.close();
     Ok(())
@@ -159,20 +173,46 @@ fn holds_a_recording(dir: &Path) -> bool {
     !matches!(session::read(dir), Ok(None)) || dir.join("audio").exists()
 }
 
-/// Everything up to the first attach, or nothing when nobody came.
-fn wait_for_the_app(news: &Receiver<News>, app: u32) -> Vec<News> {
+/// Waits until an app says `begin`, and gives where to answer. `None` when the
+/// one who started this has given up, or is gone.
+fn wait_for_the_word(
+    news: &Receiver<News>,
+    order: &Order,
+    server: &Server,
+    watched: &mut Watched,
+) -> Option<(u64, Option<u64>)> {
     let until = Instant::now() + PATIENCE;
-    let mut heard = Vec::new();
     loop {
         let left = until.saturating_duration_since(Instant::now());
-        match news.recv_timeout(left) {
-            Ok(n @ News::App(channel::News::Came { .. })) => {
-                heard.push(n);
-                return heard;
+        match news.recv_timeout(left).ok()? {
+            News::App(channel::News::Came { client, pid }) => {
+                if let Some(pid) = pid {
+                    watched.is_app(pid);
+                }
+                watched.presence.attached(now().boot_ms);
+                server.welcome(client, order.microphone.as_deref(), None);
             }
-            Ok(News::AppGone(pid)) if pid == app => return Vec::new(),
-            Ok(News::SystemEnding(_)) | Err(_) => return Vec::new(),
-            Ok(n) => heard.push(n),
+            News::App(channel::News::Left) => {
+                if watched.presence.detached(now().boot_ms) {
+                    return None;
+                }
+            }
+            News::App(channel::News::Asked {
+                client,
+                id,
+                ask: Ask::Begin,
+            }) => return Some((client, id)),
+            News::App(channel::News::Asked { client, id, .. }) => {
+                server.answer(client, id, Some(Why::Unknown));
+            }
+            News::AppGone(pid) => {
+                watched.presence.process_gone(pid, now().boot_ms);
+                if pid == order.app {
+                    return None;
+                }
+            }
+            News::SystemEnding(_) => return None,
+            News::Microphone(_) | News::DiskFree(_) | News::Power(_) => {}
         }
     }
 }
@@ -319,7 +359,7 @@ struct Loop<'a> {
     stay_awake: Sender<bool>,
     disk: Disk,
     chosen: Option<&'a str>,
-    relaunch: &'a [String],
+    order: &'a Order,
     show_at: i64,
     /// Let go once everything is on disk.
     ending: Vec<Sender<()>>,
@@ -327,11 +367,13 @@ struct Loop<'a> {
 }
 
 impl Loop<'_> {
-    /// `heard` came before it began, and `then` was asked of the recorder that
-    /// died: it comes before the microphone is opened.
-    fn run(&mut self, mut heard: Vec<News>, news: &Receiver<News>, then: Option<Ask>) {
-        // Until it attaches.
-        self.recorder.event(Event::AppLeft, now());
+    /// `then` was asked of the recorder that died: it comes before the microphone
+    /// is opened.
+    fn run(&mut self, news: &Receiver<News>, then: Option<Ask>) {
+        let mut heard = Vec::new();
+        if !self.watched.presence.is_attached() {
+            self.recorder.event(Event::AppLeft, now());
+        }
         if let Some(ask) = then {
             let ends = matches!(ask, Ask::Finish | Ask::DiscardAndFinish { .. });
             if self.ask(ask, now()).is_err() && ends {
@@ -385,7 +427,7 @@ impl Loop<'_> {
                 self.recorder.event(Event::AppCame, now);
                 let status = self.recorder.status();
                 let status = self.with_power(&status);
-                self.server.welcome(client, self.chosen, &status);
+                self.server.welcome(client, self.chosen, Some(&status));
             }
             News::App(channel::News::Left) => {
                 if self.watched.presence.detached(now.boot_ms) {
@@ -408,6 +450,8 @@ impl Loop<'_> {
                 return Ok(());
             }
             _ if status.state == State::Finished => return Err(Why::Finished),
+            // It has.
+            Ask::Begin => return Err(Why::Unknown),
             Ask::Pause => Event::Pause,
             Ask::Resume => Event::Resume,
             Ask::Finish => Event::Finish {
@@ -477,7 +521,11 @@ impl Loop<'_> {
         if os::going_down() || !self.watched.presence.poll(now().boot_ms) {
             return;
         }
-        let command = self.relaunch.to_vec();
+        let last = self.watched.presence.last_gone();
+        if last.is_some_and(|pid| self.order.home.has_left(pid)) {
+            return self.watched.presence.leaves();
+        }
+        let command = self.order.relaunch.clone();
         // The system takes its time, half a minute behind some virus scanners.
         std::thread::spawn(move || {
             #[cfg(feature = "test-input")]

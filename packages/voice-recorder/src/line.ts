@@ -3,7 +3,7 @@ import { createConnection, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { RecorderError } from './errors'
 import { readLines } from './lines'
-import type { Command, RecorderMessage, RefusedWhy } from './protocol'
+import type { Command, NotBegunWhy, RecorderMessage, RecordingStatus, RefusedWhy } from './protocol'
 
 /** How to reach the recorder that is running: see `native/recorder/src/home.rs`. */
 export interface Reach {
@@ -34,7 +34,15 @@ export class RefusedError extends Error {
   }
 }
 
-export type Attached = Extract<RecorderMessage, { type: 'attached' }>
+type Said<T extends RecorderMessage['type']> = Extract<RecorderMessage, { type: T }>
+
+export type Attached = Said<'attached'>
+/** One whose recording has begun. */
+export type Running = Extract<Attached, { begun: true }>
+
+type Answer = Said<'done'> | Said<'begun'> | Said<'refused'>
+
+const NOT_BEGUN: readonly string[] = ['io', 'in-use', 'closed'] satisfies NotBegunWhy[]
 
 export interface LineListener {
   message(message: RecorderMessage): void
@@ -49,7 +57,7 @@ export class Line {
   private early: RecorderMessage[] = []
   private closed = false
   private next = 1
-  private readonly answers = new Map<number, (refused: RefusedWhy | 'gone' | null) => void>()
+  private readonly answers = new Map<number, (answer: Answer | null) => void>()
 
   private constructor(private readonly socket: Socket) {}
 
@@ -89,15 +97,35 @@ export class Line {
     if (this.closed) listener.closed()
   }
 
-  /** Resolves when the recorder took it. What came of it is in the next status. */
-  ask(command: Command): Promise<void> {
+  /**
+   * Resolves when the recorder took it, with its clock at that moment. What came
+   * of it is in a later status.
+   */
+  async ask(command: Command): Promise<number> {
+    const answer = await this.say(command)
+    return answer.at
+  }
+
+  /**
+   * Has a new recording open its microphone. From this call on it may be
+   * recording, whatever becomes of the answer. Rejects when it is not.
+   */
+  async begin(): Promise<{ at: number; status: RecordingStatus }> {
+    const answer = await this.say({ type: 'begin' })
+    if (answer.type !== 'begun') throw new RecorderError('internal')
+    return answer
+  }
+
+  private say(command: Command): Promise<Said<'done'> | Said<'begun'>> {
     return new Promise((resolve, reject) => {
       if (this.closed) return reject(new RecorderError('unreachable'))
       const id = this.next++
-      this.answers.set(id, (refused) => {
-        if (refused === null) resolve()
-        else if (refused === 'gone') reject(new RecorderError('unreachable'))
-        else reject(new RefusedError(refused))
+      this.answers.set(id, (answer) => {
+        if (!answer) return reject(new RecorderError('unreachable'))
+        if (answer.type !== 'refused') return resolve(answer)
+        const { why } = answer
+        if (NOT_BEGUN.includes(why)) reject(new RecorderError(why as NotBegunWhy))
+        else reject(new RefusedError(why as RefusedWhy))
       })
       this.write({ ...command, id })
     })
@@ -114,9 +142,9 @@ export class Line {
   }
 
   private take(message: RecorderMessage): void {
-    if (message.type === 'done' || message.type === 'refused') {
+    if (message.type === 'done' || message.type === 'begun' || message.type === 'refused') {
       const id = message.id ?? 0
-      this.answers.get(id)?.(message.type === 'done' ? null : message.why)
+      this.answers.get(id)?.(message)
       this.answers.delete(id)
     } else if (this.listener) {
       this.listener.message(message)
@@ -127,7 +155,7 @@ export class Line {
 
   private end(): void {
     this.closed = true
-    for (const answer of this.answers.values()) answer('gone')
+    for (const answer of this.answers.values()) answer(null)
     this.answers.clear()
     this.listener?.closed()
   }

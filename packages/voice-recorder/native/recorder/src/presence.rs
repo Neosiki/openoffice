@@ -19,6 +19,7 @@ pub struct Presence {
     attached_at: i64,
     /// It said that it goes on purpose.
     left: bool,
+    last_gone: Option<u32>,
     gone_at: Option<i64>,
     tries: u32,
     tried_at: Option<i64>,
@@ -36,6 +37,7 @@ impl Presence {
 
     pub fn process_gone(&mut self, pid: u32, now: i64) {
         self.running.retain(|p| *p != pid);
+        self.last_gone = Some(pid);
         self.look(now);
     }
 
@@ -57,6 +59,15 @@ impl Presence {
         }
         self.look(now);
         self.attached == 0
+    }
+
+    pub fn is_attached(&self) -> bool {
+        self.attached > 0
+    }
+
+    /// The process that ended last.
+    pub fn last_gone(&self) -> Option<u32> {
+        self.last_gone
     }
 
     pub fn leaves(&mut self) {

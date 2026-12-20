@@ -24,6 +24,7 @@
 //! | `type` | |
 //! |---|---|
 //! | `pause`, `resume` | `resume` also answers the question after a long sleep, and asks for the microphone again at once |
+//! | `begin` | opens the microphone of a new recording, once: see below |
 //! | `finish` | ends the recording and keeps all of it |
 //! | `keep-recording`, `discard-and-finish` | the answers to `ask-after-break`, with its `confirmFromMs` |
 //! | `leave` | the app is about to end on purpose, and is not to be started again |
@@ -34,10 +35,10 @@
 //! # What the recorder says
 //!
 //! ```json
-//! {"type":"attached","protocol":1,"session":"0f4c…","pid":4711,"microphone":null,"status":{…}}
-//! {"type":"status","status":{…}}
+//! {"type":"attached","protocol":1,"session":"0f4c…","pid":4711,"microphone":null,"begun":true,"at":1797744600123,"status":{…}}
+//! {"type":"status","at":1797744600223,"status":{…}}
 //! {"type":"notice","notice":{"type":"switched","device":{"id":"…","name":"…"}}}
-//! {"type":"done","id":7}
+//! {"type":"done","id":7,"at":1797744600301}
 //! {"type":"refused","id":8,"why":"out-of-date"}
 //! {"type":"finished","reason":"person","complete":true}
 //! ```
@@ -51,11 +52,25 @@
 //! much as one that was there. A `notice` comes once, when it becomes true.
 //!
 //! `done` means that the command was taken; what came of it is in the next
-//! `status`. `why` is `wrong-session`, `unknown`, `finished` (the recording has
+//! `status`. `at` is the wall clock when it was said, and may be much earlier than
+//! when it is read: an app can stand still for a night. `why` is `wrong-session`, `unknown`, `finished` (the recording has
 //! ended) or `out-of-date` (the question was answered or is another one by now).
 //!
-//! A new recording begins when the first app attaches, and not at all when none
-//! does: see [`crate::record`].
+//! # How a new recording begins
+//!
+//! Its recorder does not open the microphone by itself. `attached` says
+//! `"begun":false` and has no `status`. The app that started it answers with
+//! `begin`, and then comes
+//!
+//! ```json
+//! {"type":"begun","id":1,"at":1797744600123,"status":{…}}
+//! ```
+//!
+//! or a refusal whose `why` is `io`, `in-use` or `closed`, and the program ends.
+//! So an app that gives up before it has said `begin` can say that nothing is
+//! recorded, and one that has said it must not say so. Any other command is
+//! refused. The recorder goes away without a trace when nobody is attached any
+//! more, when the app's process ends, or after thirty seconds.
 //!
 //! After `finished` the line is closed and the program ends. A line that closes
 //! without it means that the recorder died.
@@ -70,6 +85,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::clock::now;
 use crate::os::{Connection, Listener};
 
 pub const PROTOCOL: u32 = 1;
@@ -90,6 +106,7 @@ const LAST_WORDS: Duration = Duration::from_secs(2);
     tag = "type"
 )]
 pub enum Ask {
+    Begin,
     Pause,
     Resume,
     Finish,
@@ -111,6 +128,10 @@ pub enum Why {
     Unknown,
     Finished,
     OutOfDate,
+    /// Why a recording could not begin.
+    Io,
+    InUse,
+    Closed,
 }
 
 pub enum News {
@@ -239,7 +260,9 @@ impl Server {
     }
 
     /// From here on the app hears everything.
-    pub fn welcome(&self, client: u64, microphone: Option<&str>, status: &Value) {
+    ///
+    /// `status`: `None` while the recording waits for its beginning.
+    pub fn welcome(&self, client: u64, microphone: Option<&str>, status: Option<&Value>) {
         self.to(
             client,
             &json!({
@@ -248,6 +271,8 @@ impl Server {
                 "session": self.session,
                 "pid": std::process::id(),
                 "microphone": microphone,
+                "begun": status.is_some(),
+                "at": now().wall_ms,
                 "status": status,
             }),
         );
@@ -260,9 +285,16 @@ impl Server {
         self.to(
             client,
             &match refused {
-                None => json!({ "type": "done", "id": id }),
+                None => json!({ "type": "done", "id": id, "at": now().wall_ms }),
                 Some(why) => json!({ "type": "refused", "id": id, "why": why }),
             },
+        );
+    }
+
+    pub fn begun(&self, client: u64, id: Option<u64>, status: &Value) {
+        self.to(
+            client,
+            &json!({ "type": "begun", "id": id, "at": now().wall_ms, "status": status }),
         );
     }
 
@@ -282,7 +314,7 @@ impl Server {
     }
 
     pub fn show_all(&self, status: &Value) {
-        let line = line(&json!({ "type": "status", "status": status }));
+        let line = line(&json!({ "type": "status", "at": now().wall_ms, "status": status }));
         for outbox in self.attached() {
             lock(&outbox.waiting).status = Some(Arc::clone(&line));
             outbox.more.notify_all();

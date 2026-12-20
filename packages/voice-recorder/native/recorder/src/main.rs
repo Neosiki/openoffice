@@ -9,8 +9,8 @@
 //!
 //! `record` writes `H/sessions/NAME` (see [`home`]) and talks to the app through
 //! a channel of its own (see [`channel`]). `--resume` goes on in a folder whose
-//! recorder died. `--seen` is then when the app last saw that one alive, in
-//! milliseconds since 1970, and `--then` what the person last asked of it, as on
+//! recorder died. `--seen` is then the `at` of the last word the app has of that
+//! one, and `--then` what the person last asked of it, as on
 //! the channel: `{"type":"finish"}` ends the recording without opening the
 //! microphone. `--relaunch` is how to bring the app back after a crash: a
 //! list of texts, first the program, then what it is given.

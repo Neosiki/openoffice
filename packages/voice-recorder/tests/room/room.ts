@@ -63,6 +63,8 @@ export interface AppNews {
 export class Room {
   readonly home = mkdtempSync(join(tmpdir(), '녹음 방-'))
   readonly session = randomUUID()
+  /** the program itself, whatever `host` says */
+  readonly recorder = RECORDER
   readonly origin = Date.now()
   private readonly log = join(this.home, 'app.log')
   private readonly bundle = join(this.home, 'app.mjs')

@@ -1,9 +1,10 @@
+import { randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { createConnection } from 'node:net'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createConnection, createServer, Socket } from 'node:net'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { findRecording, startRecording, type Recording } from '../src'
+import { findRecording, resumeRecording, startRecording, type Recording } from '../src'
 import { readReach } from '../src/line'
 import {
   clearRooms,
@@ -42,6 +43,170 @@ afterEach(async () => {
   for (const recording of recordings.splice(0)) recording.detach()
   delete process.env.IEUM_VOICE_TEST_INPUT
   await clearRooms()
+})
+
+/** Puts a script in the place of the recorder. `argv` holds what it is asked. */
+const pretend = (place: Room, script: string): void => {
+  // `node record …`, with the room for its working folder
+  writeFileSync(join(place.home, 'record.js'), `const argv = process.argv.slice(2); ${script}`)
+  place.host.program = process.execPath
+}
+const theRealOne = (place: Room): string =>
+  `const { status } = require('child_process').spawnSync(
+     ${JSON.stringify(place.recorder)}, ['record', ...argv], { windowsHide: true });
+   process.exit(status ?? 1)`
+
+/** Something that says it is a recorder, and then nothing more. */
+async function silentRecorder(place: Room): Promise<{ heard: string[]; close: () => void }> {
+  const channel =
+    process.platform === 'win32' ? `\\\\.\\pipe\\test-${randomUUID()}` : join(place.home, 'sock')
+  const heard: string[] = []
+  const sockets: Socket[] = []
+  const server = createServer((socket) => {
+    sockets.push(socket)
+    socket.on('error', () => {})
+    socket.on('data', (data) => {
+      if (heard.push(...String(data).trim().split('\n')) > 1) return
+      const status = { state: 'recording', durationMs: 0, notices: [] }
+      const attached = { type: 'attached', session: place.session, pid: process.pid, begun: false }
+      socket.write(`${JSON.stringify({ ...attached, microphone: null, at: 0, status })}\n`)
+    })
+  })
+  await new Promise<void>((r) => server.listen(channel, r))
+  const reach = { version: 1, session: place.session, pid: process.pid, channel }
+  pretend(
+    place,
+    `require('fs').writeFileSync('recorder.json', ${JSON.stringify(JSON.stringify(reach))})`,
+  )
+  const close = (): void => {
+    server.close()
+    sockets.forEach((s) => s.destroy())
+  }
+  return { heard, close }
+}
+
+describe('a start that is said to have failed', () => {
+  it('records nothing, though the recorder had answered', async () => {
+    const place = enter()
+    // The app stands still from the moment it is connected, for longer than it waits.
+    const connect = Socket.prototype.connect
+    Socket.prototype.connect = function (this: Socket, ...args: unknown[]) {
+      Socket.prototype.connect = connect
+      const stand = (): void => {
+        for (const end = Date.now() + 5_600; Date.now() < end;);
+      }
+      this.once('connect', () => setImmediate(stand))
+      return (connect as (...args: unknown[]) => Socket).apply(this, args)
+    } as typeof connect
+    await expect(start(place)).rejects.toMatchObject({ code: 'unreachable' })
+    expect(await findRecording(place.host)).toBeNull()
+    await until('the end of the recorder', () => place.processes().length === 0)
+    expect(existsSync(join(place.home, 'sessions', place.session))).toBe(false)
+  }, 40_000)
+
+  it('is never one that was told to begin', async () => {
+    const place = enter()
+    const silent = await silentRecorder(place)
+    const { recording } = await start(place)
+    expect(silent.heard.map((line) => JSON.parse(line).type)).toEqual(['attach', 'begin'])
+    recording.detach()
+    silent.close()
+  }, 30_000)
+
+  it('says why', async () => {
+    const place = enter()
+    // where the recorder wants to put a file
+    mkdirSync(join(place.home, 'sessions', place.session, 'recorder.lock'), { recursive: true })
+    // Windows says of a folder in the way what it says of a file that is in use.
+    const code = process.platform === 'win32' ? 'in-use' : 'io'
+    await expect(start(place)).rejects.toMatchObject({ code })
+    await until('the end of the recorder', () => place.processes().length === 0)
+    expect(await findRecording(place.host)).toBeNull()
+  }, 30_000)
+
+  it('waits for the word of the one who starts it', async () => {
+    const place = enter()
+    expect(launch(place, process.pid)).toBe(0)
+    const line = await RawLine.to(place.home)
+    line.say({ type: 'attach', session: place.session })
+    expect(await line.next('attached')).toMatchObject({ begun: false })
+    line.say({ type: 'resume', id: 1 })
+    expect(await line.next('refused')).toMatchObject({ id: 1 })
+    // Somebody who only looks does not start it, and does not end it.
+    expect(await findRecording(place.host)).toBeNull()
+    await wait(800)
+    expect(existsSync(join(place.home, 'sessions', place.session, 'audio'))).toBe(false)
+    line.say({ type: 'begin', id: 2 })
+    expect(await line.next('begun')).toMatchObject({ id: 2, status: { state: 'recording' } })
+    await line.status((s) => s.durationMs > 300)
+    await finish(place, await place.recorderPid())
+  }, 30_000)
+})
+
+const launch = (place: Room, app: number, resume = false): number | null => {
+  const args = ['record', '--home', place.home, '--session', place.session, '--app', String(app)]
+  if (resume) args.push('--resume')
+  return spawnSync(place.recorder, args, { env: place.env }).status
+}
+
+describe('a recorder that cannot be started again', () => {
+  it('ends what was asked to end, and is found when it comes after all', async () => {
+    const [ending, late] = [enter(), room()]
+    const first = await start(ending)
+    process.env.IEUM_VOICE_TEST_INPUT = late.env.IEUM_VOICE_TEST_INPUT
+    const second = await start(late)
+    await wait(1_000)
+    for (const place of [ending, late]) pretend(place, 'process.exit(3)')
+    const end = first.recording.finish()
+    const failed = expect(end).rejects.toMatchObject({ code: 'io' })
+    for (const place of [ending, late]) process.kill(await place.recorderPid(), 'SIGKILL')
+    await until('the bad news', () => second.events.at(-1) === 'lost', 50_000)
+    await failed
+    expect(first.events).toEqual(['lost'])
+    expect(second.events).toEqual(['interrupted', 'lost'])
+    expect(await findRecording(late.host)).toBeNull()
+
+    // One of those that were given up appears now.
+    expect(launch(late, process.pid, true)).toBe(0)
+    await until('it', () => second.events.at(-1) === 'resumed')
+    await until('sound', () => second.recording.status.state === 'recording')
+    const pid = await late.recorderPid()
+    await second.recording.finish()
+    expect(second.recording.ended).toEqual({ reason: 'person', complete: true })
+    await until('its end', () => !isRunning(pid))
+  }, 90_000)
+
+  it('is followed by one only after the person has it started again', async () => {
+    const place = enter()
+    const { recording, events } = await start(place)
+    await wait(600)
+    pretend(place, 'process.exit(3)')
+    process.kill(await place.recorderPid(), 'SIGKILL')
+    await until('the bad news', () => events.at(-1) === 'lost', 50_000)
+    place.host.program = place.recorder
+    const order = { session: place.session, microphone: 'test-1' }
+    const again = follow(await resumeRecording(place.host, order))
+    await wait(4_000)
+    expect(events).toEqual(['interrupted', 'lost'])
+    expect(recording.ended).toBeNull()
+    await again.recording.finish()
+    expect(again.events).toEqual(['finished'])
+  }, 90_000)
+
+  it('is told when the last one was heard, not when that was read', async () => {
+    // Ten seconds pass in one, so the recorder's clock is far ahead.
+    const place = enter({ speed: 10 })
+    await start(place)
+    await wait(2_500)
+    pretend(place, `require('fs').writeFileSync('asked', argv.join('\\n')); process.exit(3)`)
+    const then = place.origin + (Date.now() - place.origin) * 10
+    process.kill(await place.recorderPid(), 'SIGKILL')
+    const asked = await until('the next one', () =>
+      existsSync(join(place.home, 'asked')) ? readFileSync(join(place.home, 'asked'), 'utf8') : '',
+    )
+    const args = asked.split('\n')
+    expect(Math.abs(Number(args[args.indexOf('--seen') + 1]) - then)).toBeLessThan(6_000)
+  }, 30_000)
 })
 
 describe('what a dead recorder leaves behind', () => {
@@ -132,13 +297,6 @@ describe('what the person asked for last', () => {
 })
 
 describe('a recorder nobody is waiting for', () => {
-  const launch = (place: Room, app: number): number | null =>
-    spawnSync(
-      place.host.program,
-      ['record', '--home', place.home, '--session', place.session, '--app', String(app)],
-      { env: place.env },
-    ).status
-
   it('does not open the microphone, and goes', async () => {
     const place = enter()
     expect(launch(place, process.pid)).toBe(0)
@@ -163,6 +321,24 @@ describe('a recorder nobody is waiting for', () => {
 })
 
 describe('two who follow the same recording', () => {
+  it('do not remember a pause that the other one has ended', async () => {
+    const place = enter()
+    const first = await start(place)
+    const second = follow((await findRecording(place.host))!)
+    for (let i = 0; i < 4; i++) {
+      await wait(500)
+      await first.recording.pause()
+      await second.recording.resume()
+      await wait(400)
+      process.kill(await place.recorderPid(), 'SIGKILL')
+      await until('both', () => [first, second].every(({ events }) => events.at(-1) === 'resumed'))
+      const { durationMs } = first.recording.status
+      await until('sound', () => first.recording.status.durationMs > durationMs + 200)
+      for (const { events } of [first, second]) events.length = 0
+    }
+    await finish(place, await place.recorderPid())
+  }, 60_000)
+
   it('both come back when the recorder dies', async () => {
     const place = enter()
     const first = await start(place)
@@ -185,6 +361,41 @@ describe('two who follow the same recording', () => {
 })
 
 describe('an app that leaves', () => {
+  it('does not come back when a recorder takes long to start', async () => {
+    const place = enter()
+    const slow = `setTimeout(() => { ${theRealOne(place)} }, argv.includes('--resume') ? 8000 : 0)`
+    pretend(place, slow)
+    const back = join(place.home, 'back.txt')
+    place.host.relaunch = [
+      process.execPath,
+      '-e',
+      `require('fs').writeFileSync(${JSON.stringify(back)}, '')`,
+    ]
+    const app = place.startApp(0)
+    await place.heard('started')
+    const dead = await place.recorderPid()
+    process.kill(dead, 'SIGKILL')
+    await until('the end of the app', () => app.exitCode !== null, 9_000)
+    const pid = await until('the late recorder', async () => {
+      const reach = await readReach(place.home)
+      return reach && reach.pid !== dead ? reach.pid : null
+    })
+    await wait(4_000)
+    expect(isRunning(pid)).toBe(true)
+    expect(existsSync(back)).toBe(false)
+    await finish(place, pid)
+  }, 60_000)
+
+  it('is not held up by a recorder that does not answer', async () => {
+    const place = enter()
+    const silent = await silentRecorder(place)
+    const { recording } = await start(place)
+    const t = performance.now()
+    await recording.leave()
+    expect(performance.now() - t).toBeLessThan(6_500)
+    silent.close()
+  }, 30_000)
+
   it('while a recorder is being started again does not come back', async () => {
     for (const after of [0, 120]) {
       const mark = `back-${after}.txt`
