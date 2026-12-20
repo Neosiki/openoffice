@@ -87,9 +87,8 @@ mod tests {
         let bridge = Arc::new(HostRecorderBridge::default());
         let state = tauri::async_runtime::block_on(with(bridge.clone(), |b| b.state())).unwrap();
         assert!(!state.available);
-        let refused = tauri::async_runtime::block_on(with(bridge, |b| {
-            b.begin(&BeginRecording::default())
-        }));
+        let refused =
+            tauri::async_runtime::block_on(with(bridge, |b| b.begin(&BeginRecording::default())));
         assert_eq!(refused, Err(RecorderRefusal::NotAvailable));
     }
 

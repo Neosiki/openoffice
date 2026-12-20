@@ -156,7 +156,7 @@ internal class Microphone(
             val follows = stamp + count * 1000.0 / rate
             val waited = now - asked >= WAITED_MS
             stamp = if (waited || stamp == 0.0) now.toDouble() else minOf(now.toDouble(), follows)
-            test?.replace(piece, count, silenced() == true)
+            test?.replace(piece, count, stamp.toLong(), silenced() == true)
             sound(this, piece, count, rate, stamp.toLong())
         }
     }

@@ -12,6 +12,12 @@
         android:name="android.hardware.microphone"
         android:required="false" />
     <application>
+        <activity
+            android:name="com.ieumoffice.mobile.plugin.voice.ResumeActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
         <!-- A process of its own: recording goes on when the app's process ends, and nothing of
              the app (web view, transcription) is loaded beside it. -->
         <service

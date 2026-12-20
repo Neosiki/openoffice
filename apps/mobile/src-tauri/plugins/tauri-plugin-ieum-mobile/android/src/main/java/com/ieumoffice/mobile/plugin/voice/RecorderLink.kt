@@ -22,7 +22,7 @@ import org.json.JSONObject
  */
 internal class RecorderLink(private val context: Context, private val changed: () -> Unit) {
     private val main = Handler(Looper.getMainLooper())
-    private val memory = context.getSharedPreferences("ieum_voice", Context.MODE_PRIVATE)
+    private val memory = context.getSharedPreferences(MEMORY, Context.MODE_PRIVATE)
     private var recorder: IVoiceRecorder? = null
     private var inFront = false
 
@@ -133,17 +133,21 @@ internal class RecorderLink(private val context: Context, private val changed: (
     fun settled(session: String) {
         if (begun == session) begun = null
         if (bringBack == session) bringBack = null
+        RecorderNotices(context, language).clearAlerts()
     }
 
     /** What was told since the last question, oldest first. */
     fun takeNews(): List<JSONObject> = news.toList().also { news.clear() }
 
-    /** [resume]: the app was opened by the notification that says the recording has stopped. */
-    fun front(inFront: Boolean, resume: String? = null) {
+    fun front(inFront: Boolean) {
         this.inFront = inFront
         ask { it.front(inFront) }
         if (!inFront) return
-        if (resume != null && resume == interrupted()) bringBack = resume
+        val wanted = memory.getString(WANTED, null)
+        if (wanted != null) {
+            memory.edit().remove(WANTED).apply()
+            if (wanted == interrupted()) bringBack = wanted
+        }
         bringBack?.let(::goOn)
     }
 
@@ -193,13 +197,21 @@ internal class RecorderLink(private val context: Context, private val changed: (
         null
     }
 
-    private companion object {
-        const val LOG_TAG = "IeumVoice"
-        const val BEGUN = "begun"
-        const val LANGUAGE = "language"
-        const val MICROPHONE = "microphone"
-        const val MOST_NEWS = 50
-        const val MOST_DEATHS = 3
-        const val DEATHS_WITHIN_MS = 60_000L
+    companion object {
+        private const val LOG_TAG = "IeumVoice"
+        private const val MEMORY = "ieum_voice"
+        private const val BEGUN = "begun"
+        private const val WANTED = "wanted"
+        private const val LANGUAGE = "language"
+        private const val MICROPHONE = "microphone"
+        private const val MOST_NEWS = 50
+        private const val MOST_DEATHS = 3
+        private const val DEATHS_WITHIN_MS = 60_000L
+
+        /** The person asked for this recording to go on; it does when the app is in front. */
+        fun wantResume(context: Context, session: String) {
+            context.getSharedPreferences(MEMORY, Context.MODE_PRIVATE)
+                .edit().putString(WANTED, session).apply()
+        }
     }
 }

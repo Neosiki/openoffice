@@ -118,7 +118,7 @@ class VoiceRecorderService : Service() {
 
     /** `false` when the system does not allow it, because the app is not in front. */
     private fun goForeground(running: Recording?, notices: RecorderNotices): Boolean {
-        val notification = running?.notification() ?: notices.ongoing(null)
+        val notification = running?.notification() ?: notices.ongoing(null, System.currentTimeMillis())
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
@@ -214,6 +214,7 @@ class VoiceRecorderService : Service() {
     ) {
         @Volatile var endedByScreen = false
         @Volatile private var status: JSONObject? = null
+        @Volatile private var statusAt = System.currentTimeMillis()
         private val microphones = LinkedHashMap<Long, Microphone>()
 
         /** Why the system has the microphone, as it was last told to the core. */
@@ -261,10 +262,10 @@ class VoiceRecorderService : Service() {
             RecorderCore.event(core, event)
         }
 
-        fun notification() = notices.ongoing(status)
+        fun notification() = notices.ongoing(status, statusAt)
 
         fun show() {
-            if (recording === this) notices.show(status)
+            if (recording === this) notices.show(notification())
         }
 
         private fun obey(line: String) {
@@ -275,6 +276,7 @@ class VoiceRecorderService : Service() {
                 "status" -> {
                     val now = told.getJSONObject("status")
                     status = now
+                    statusAt = System.currentTimeMillis()
                     show()
                     val notes = now.getJSONArray("notices")
                     val types = (0 until notes.length()).map { notes.getJSONObject(it).getString("type") }

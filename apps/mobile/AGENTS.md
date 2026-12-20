@@ -283,7 +283,7 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 - **녹음의 규칙은 `packages/voice-recorder/native/core`에 있다.** 끊김, 묻기, 마이크 바꾸기, 디스크를 Kotlin에서 다시 판단하지 않는다. Kotlin(`android/…/plugin/voice/`)은 마이크를 열고 닫고, 알림을 띄우고, 전화와 장치를 core에 알리기만 한다.
 - **녹음은 `:recorder` 프로세스의 `VoiceRecorderService`가 한다.** 그 프로세스는 작은 라이브러리 하나(`libieum_voice_mobile.so`, 플러그인의 `voice/`)만 올린다. 앱 라이브러리, 웹뷰, 받아쓰기 엔진, 소리 파일 풀기를 거기 넣지 않는다.
 - `voice/src/driver.rs`가 core의 고리를 돈다. 마이크 스레드는 소리를 넘기기만 하고 디스크를 기다리지 않는다. core가 패닉하면 같은 폴더의 새 소리 파일로 이어 간다. 그래서 이 라이브러리만 `panic = "unwind"`다.
-- **Android 11부터 마이크 서비스는 앱이 앞에 있을 때만 시작된다.** 그래서 멈춤과 기다림 동안에도 서비스를 끝내지 않는다. 녹음 프로세스가 죽으면 앞에 있는 앱(`RecorderLink`)이 바로 다시 띄우고, 앱이 뒤에 있으면 알림을 눌러 앱을 열 때 잇는다. 앱까지 새로 떴으면 저절로 잇지 않고 `interrupted`로 알린다.
+- **Android 11부터 마이크 서비스는 앱이 앞에 있을 때만 시작된다.** 그래서 멈춤과 기다림 동안에도 서비스를 끝내지 않는다. 녹음 프로세스가 죽으면 앞에 있는 앱(`RecorderLink`)이 바로 다시 띄우고, 앱이 뒤에 있으면 알림을 눌러(`ResumeActivity`) 앱을 열 때 잇는다. 알림 없이 앱을 새로 열었으면 저절로 잇지 않고 `interrupted`로 알린다. 서비스를 끝낼 때는 꼭 시작 번호를 준다(`stopSelf(lastStart)`). 죽은 뒤 시스템이 옛 시작 요청을 다시 넘기는데, 번호 없이 끝내면 새로 이은 녹음까지 끝난다.
 - 마이크는 `setPrivacySensitive(true)`로 연다. 빼면 다른 앱이 마이크를 켜는 순간 녹음이 0으로 바뀐다(Android 10의 마이크 나누기 규칙).
 - 알림은 소리를 내지 않는다. 녹음에 들어가기 때문이다. 문구는 `res/values*/ieum_voice.xml`이고, 파일이 없는 언어는 영어로 보인다.
 - 화면은 명령 `mobile_voice_*`(`src-tauri/src/commands/voice.rs`)로 묻고, 바뀜은 창 이벤트 `ieum:voice-recorder`로 안다. 이벤트에는 내용이 없다. 세션은 id로만 말하고 경로를 주고받지 않는다.

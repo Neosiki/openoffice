@@ -1,7 +1,6 @@
 package com.ieumoffice.mobile.plugin.voice
 
 import android.content.Context
-import android.os.SystemClock
 import java.io.File
 import kotlin.math.PI
 import kotlin.math.sin
@@ -15,9 +14,11 @@ import kotlin.math.sin
  * every ten seconds. `scripts/voice-test-sound.mjs` reads the times back from a note.
  */
 internal class TestSound private constructor(private val rate: Int) {
-    private var next = SystemClock.elapsedRealtime() * rate / 1000
+    private var next = -1L
 
-    fun replace(piece: ShortArray, count: Int, silenced: Boolean) {
+    /** [endMs]: when the last sample was captured. Counts by itself after the first piece. */
+    fun replace(piece: ShortArray, count: Int, endMs: Long, silenced: Boolean) {
+        if (next < 0) next = endMs * rate / 1000 - count
         for (i in 0 until count) piece[i] = if (silenced) 0 else value(next + i)
         next += count
     }

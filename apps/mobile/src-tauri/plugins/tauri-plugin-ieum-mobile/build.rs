@@ -95,7 +95,10 @@ fn voice_recorder_library() {
     }
     cargo.env("ANDROID_PLATFORM", "android-26");
     let status = cargo.status().expect("start cargo for the voice recorder");
-    assert!(status.success(), "the voice recorder library failed to build");
+    assert!(
+        status.success(),
+        "the voice recorder library failed to build"
+    );
 
     let built = out
         .join(&target)

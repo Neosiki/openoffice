@@ -7,6 +7,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.icu.text.MeasureFormat
+import android.icu.util.Measure
+import android.icu.util.MeasureUnit
 import android.os.Build
 import com.ieumoffice.mobile.plugin.R
 import org.json.JSONObject
@@ -38,8 +41,11 @@ internal class RecorderNotices(private val context: Context, language: String?) 
         manager?.createNotificationChannels(listOf(recording, alerts))
     }
 
-    /** The notification of the running service. [status] is the core's, null before the first one. */
-    fun ongoing(status: JSONObject?): Notification {
+    /**
+     * The notification of the running service. [status] is the core's, null before the first one, and
+     * [toldAt] the wall clock when it came.
+     */
+    fun ongoing(status: JSONObject?, toldAt: Long): Notification {
         val state = status?.optString("state") ?: "recording"
         val recorded = status?.optLong("durationMs") ?: 0
         val call = status?.optJSONObject("openGap")?.optString("reason") == "call"
@@ -65,10 +71,10 @@ internal class RecorderNotices(private val context: Context, language: String?) 
         }
         if (state == "recording") {
             // The system counts on by itself; breaks are told anew with the next status.
-            builder.setUsesChronometer(true).setWhen(System.currentTimeMillis() - recorded)
+            builder.setUsesChronometer(true).setWhen(toldAt - recorded)
         } else {
             builder.setShowWhen(false)
-                .setContentText(texts.getString(R.string.ieum_voice_so_far, length(recorded)))
+                .setContentText(texts.getString(R.string.ieum_voice_so_far, clock(recorded)))
         }
         if (state != "finished") {
             val finish = Notification.Action.Builder(
@@ -81,12 +87,12 @@ internal class RecorderNotices(private val context: Context, language: String?) 
         return builder.build()
     }
 
-    fun show(status: JSONObject?) = post(null, ongoing(status))
+    fun show(notification: Notification) = post(null, notification)
 
     /** A notice of the core, for someone who does not see the app. */
     fun alert(notice: JSONObject) {
         val type = notice.optString("type")
-        val long = length(notice.optLong("lengthMs"))
+        val long = inWords(notice.optLong("lengthMs"))
         val (title, text) = when (type) {
             "ask-after-break" ->
                 R.string.ieum_voice_ask_break to
@@ -161,10 +167,15 @@ internal class RecorderNotices(private val context: Context, language: String?) 
     }
 
     private fun openApp(resume: String?): PendingIntent? {
-        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
-        resume?.let { intent.putExtra(RESUME_EXTRA, it) }
+        val intent = if (resume != null) {
+            Intent(context, ResumeActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(ResumeActivity.SESSION, resume)
+        } else {
+            context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
+        }
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        return PendingIntent.getActivity(context, if (resume == null) 0 else 1, intent, flags)
+        return PendingIntent.getActivity(context, 0, intent, flags)
     }
 
     private fun service(action: String): PendingIntent = PendingIntent.getService(
@@ -174,10 +185,22 @@ internal class RecorderNotices(private val context: Context, language: String?) 
         PendingIntent.FLAG_IMMUTABLE,
     )
 
-    private fun length(ms: Long): String {
+    /** `1:02:03`, as the screen counts. */
+    private fun clock(ms: Long): String {
         val s = ms / 1000
         return if (s >= 3600) String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
         else String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)
+    }
+
+    /** "1 hour, 2 minutes" in the language of [texts]. */
+    private fun inWords(ms: Long): String {
+        val minutes = maxOf(1, ms / 60_000)
+        val parts = listOf(minutes / 60 to MeasureUnit.HOUR, minutes % 60 to MeasureUnit.MINUTE)
+            .filter { it.first > 0 }
+            .map { Measure(it.first, it.second) }
+        val locale = texts.resources.configuration.locales[0]
+        return MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.WIDE)
+            .formatMeasures(*parts.toTypedArray())
     }
 
     companion object {
@@ -190,7 +213,6 @@ internal class RecorderNotices(private val context: Context, language: String?) 
         }
 
         const val ID = 0x7601
-        const val RESUME_EXTRA = "com.ieumoffice.mobile.voice.RESUME"
         private const val RECORDING = "voice-recording"
         private const val ALERTS = "voice-alerts"
         private const val STOPPED = "stopped"

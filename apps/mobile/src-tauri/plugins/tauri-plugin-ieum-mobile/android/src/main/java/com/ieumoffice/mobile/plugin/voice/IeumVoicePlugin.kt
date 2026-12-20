@@ -92,18 +92,12 @@ class IeumVoicePlugin(private val activity: Activity) : Plugin(activity) {
         // A cold start brings the activity to the front before the plugins are there to hear it.
         val visible = (activity as? LifecycleOwner)?.lifecycle?.currentState
             ?.isAtLeast(Lifecycle.State.STARTED) == true
-        if (visible) link.front(true, takeResume(activity.intent))
+        if (visible) link.front(true)
     }
 
     override fun onResume(activity: AppCompatActivity) {
         super.onResume(activity)
-        if (available) link.front(true, takeResume(activity.intent))
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        // Comes before onResume, but the activity still has its old intent.
-        if (available) takeResume(intent)?.let { link.front(true, it) }
+        if (available) link.front(true)
     }
 
     override fun onStop(activity: AppCompatActivity) {
@@ -116,10 +110,6 @@ class IeumVoicePlugin(private val activity: Activity) : Plugin(activity) {
         super.onDestroy(activity)
         webView = null
     }
-
-    private fun takeResume(intent: Intent?): String? =
-        intent?.getStringExtra(RecorderNotices.RESUME_EXTRA)
-            ?.also { intent.removeExtra(RecorderNotices.RESUME_EXTRA) }
 
     /** Says only that there is something new; the web side asks for it. */
     private fun announce() {
