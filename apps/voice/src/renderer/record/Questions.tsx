@@ -12,9 +12,13 @@ import { useI18n } from '../i18n/locale'
 
 export function Questions({
   status,
+  finishing,
+  onFinish,
   order,
 }: {
   status: RecordingStatus
+  finishing: boolean
+  onFinish(): void
   order(command: RecordingCommand): void
 }): ReactElement | null {
   const { t } = useI18n()
@@ -27,10 +31,12 @@ export function Questions({
         <h2>{t('noticeAskSleep')}</h2>
         <p>{t('noticeAskSleepBody')}</p>
         <div className="vn-row">
-          <Button icon="mic" onClick={() => order({ type: 'resume' })}>
+          <Button icon="mic" disabled={finishing} onClick={() => order({ type: 'resume' })}>
             {t('resume')}
           </Button>
-          <Button onClick={() => order({ type: 'finish' })}>{t('finishHere')}</Button>
+          <Button disabled={finishing} onClick={onFinish}>
+            {t('finishHere')}
+          </Button>
         </div>
       </section>
     )

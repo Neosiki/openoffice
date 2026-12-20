@@ -1,34 +1,47 @@
 /*
  * The screens of voice notes. Every colour is a token from @genoffice/ui; only
  * the spots that tell speakers apart have colours of their own, for both themes.
+ * Any two of those eight stay apart for colour-blind eyes too (OKLab distance of
+ * 9 or more), so measure before changing one.
  */
 
 :root {
   --accent: var(--brand-accent);
   --accent-dark: var(--brand-accent-hover);
   --accent-soft: var(--brand-accent-soft);
-  --vn-speaker-0: #3f6fb5;
-  --vn-speaker-1: #b8651b;
-  --vn-speaker-2: #2f7d5b;
-  --vn-speaker-3: #8a4f9e;
-  --vn-speaker-4: #6b7079;
+  /* on the yellow of a found word, in both themes */
+  --vn-hit-ink: #232425;
+  --vn-speaker-0: #236dc4;
+  --vn-speaker-1: #992f01;
+  --vn-speaker-2: #036148;
+  --vn-speaker-3: #522f8c;
+  --vn-speaker-4: #e0666b;
+  --vn-speaker-5: #2b9e9e;
+  --vn-speaker-6: #91781c;
+  --vn-speaker-7: #a2428b;
 }
 
 [data-theme='dark'] {
-  --vn-speaker-0: #7fa8e0;
-  --vn-speaker-1: #e0995a;
-  --vn-speaker-2: #6cbf98;
-  --vn-speaker-3: #c08fd2;
-  --vn-speaker-4: #b4b4b8;
+  --vn-speaker-0: #53a2fd;
+  --vn-speaker-1: #fcb75a;
+  --vn-speaker-2: #6fedb5;
+  --vn-speaker-3: #d8c0fe;
+  --vn-speaker-4: #b8573e;
+  --vn-speaker-5: #23857e;
+  --vn-speaker-6: #999b0c;
+  --vn-speaker-7: #d072c0;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --vn-speaker-0: #7fa8e0;
-    --vn-speaker-1: #e0995a;
-    --vn-speaker-2: #6cbf98;
-    --vn-speaker-3: #c08fd2;
-    --vn-speaker-4: #b4b4b8;
+    --vn-speaker-0: #53a2fd;
+    --vn-speaker-1: #fcb75a;
+    --vn-speaker-2: #6fedb5;
+    --vn-speaker-3: #d8c0fe;
+    --vn-speaker-4: #b8573e;
+    --vn-speaker-5: #23857e;
+    --vn-speaker-6: #999b0c;
+    --vn-speaker-7: #d072c0;
   }
 }
 
@@ -311,6 +324,10 @@ h2 {
   color: var(--danger);
 }
 
+.vn-say > span {
+  display: block;
+}
+
 .vn-say .vn-btn {
   display: flex;
   margin-top: 8px;
@@ -345,11 +362,13 @@ h2 {
   color: var(--text-secondary);
 }
 
-.vn-start .gs-dd {
+.vn-start .gs-dd,
+.vn-choice {
   width: 100%;
 }
 
-.vn-start .gs-dd-btn {
+.vn-start .gs-dd-btn,
+.vn-choice .gs-dd-btn {
   height: 32px;
   padding-inline-start: 8px;
   border-radius: 6px;
@@ -560,30 +579,44 @@ h2 {
 }
 
 .vn-spot {
+  background: var(--vn-who, var(--text-tertiary));
   flex: none;
   width: 8px;
   height: 8px;
   border-radius: 999px;
 }
 
-.vn-spot[data-color='0'] {
-  background: var(--vn-speaker-0);
+/* The model tells eight people apart. Whoever a person adds after that is grey. */
+[data-color='0'] {
+  --vn-who: var(--vn-speaker-0);
 }
 
-.vn-spot[data-color='1'] {
-  background: var(--vn-speaker-1);
+[data-color='1'] {
+  --vn-who: var(--vn-speaker-1);
 }
 
-.vn-spot[data-color='2'] {
-  background: var(--vn-speaker-2);
+[data-color='2'] {
+  --vn-who: var(--vn-speaker-2);
 }
 
-.vn-spot[data-color='3'] {
-  background: var(--vn-speaker-3);
+[data-color='3'] {
+  --vn-who: var(--vn-speaker-3);
 }
 
-.vn-spot[data-color='4'] {
-  background: var(--vn-speaker-4);
+[data-color='4'] {
+  --vn-who: var(--vn-speaker-4);
+}
+
+[data-color='5'] {
+  --vn-who: var(--vn-speaker-5);
+}
+
+[data-color='6'] {
+  --vn-who: var(--vn-speaker-6);
+}
+
+[data-color='7'] {
+  --vn-who: var(--vn-speaker-7);
 }
 
 .vn-turn p {
@@ -605,6 +638,409 @@ h2 {
   padding: 8px;
   color: var(--text-secondary);
   font-size: 12px;
+}
+
+button.vn-name,
+.vn-seek {
+  align-self: flex-start;
+  max-width: 100%;
+  min-height: 24px;
+  margin-inline-start: -4px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+
+.vn-seek {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+button.vn-name:hover,
+.vn-seek:hover {
+  background: var(--hover);
+}
+
+.vn-who > .vn-cap {
+  font-size: 11px;
+}
+
+.vn-turn {
+  border-radius: 8px;
+}
+
+.vn-turn[data-now] {
+  background: var(--surface-subtle);
+}
+
+/* it may be empty, and has to be found by a click all the same */
+.vn-turn p[contenteditable] {
+  align-self: start;
+  min-height: 24px;
+  border-radius: 4px;
+}
+
+.vn-turn p[contenteditable]:focus {
+  outline: 0;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+::highlight(vn-found) {
+  background-color: var(--search-hit-bg);
+  color: var(--vn-hit-ink);
+}
+
+::highlight(vn-found-now) {
+  background-color: var(--search-hit-active-bg);
+  color: var(--search-hit-active-ink);
+}
+
+::highlight(vn-heard) {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* ---- tools ---- */
+
+.vn-tools {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-height: 40px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+}
+
+.vn-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.vn-tool:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.vn-tool.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.vn-tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.vn-menu {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 200px;
+  max-width: 320px;
+  max-height: 60vh;
+  padding: 8px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.vn-menu > .vn-cap {
+  padding: 4px 8px;
+  font-weight: 500;
+}
+
+.vn-menu button {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+
+.vn-menu button:hover:not([aria-disabled='true']),
+.vn-menu button:focus-visible {
+  background: var(--hover);
+}
+
+.vn-menu button[aria-checked='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.vn-menu button[aria-disabled='true'] {
+  color: var(--text-tertiary);
+  cursor: default;
+}
+
+.vn-menu button .vn-cap {
+  flex-basis: 100%;
+}
+
+/* ---- people and memos ---- */
+
+.vn-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.vn-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 24px;
+  width: 248px;
+  padding: 16px 12px;
+  overflow: auto;
+  border-inline-end: 1px solid var(--border);
+}
+
+.vn-side section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vn-head {
+  min-height: 24px;
+}
+
+.vn-btn.small {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.vn-people {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vn-person {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.vn-people li > .vn-cap {
+  display: block;
+  padding-inline-start: 12px;
+}
+
+.vn-name-field {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  font-weight: 500;
+}
+
+/* "Speaker 1" is a name like any other, only nobody typed it */
+.vn-name-field::placeholder {
+  color: var(--text-primary);
+}
+
+.vn-name-field:focus::placeholder {
+  color: var(--text-tertiary);
+}
+
+.vn-pick {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 28px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.vn-pick input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.vn-pick bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vn-items li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+}
+
+.vn-items li .vn-time {
+  flex: none;
+  align-self: center;
+}
+
+.vn-items li > svg {
+  flex: none;
+  color: var(--accent);
+}
+
+/* ---- listening ---- */
+
+.vn-player {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  max-height: 160px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.vn-tight {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.vn-icon.round {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+}
+
+.vn-times {
+  min-width: 80px;
+  white-space: nowrap;
+}
+
+.vn-lanes {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(48px, max-content) 1fr;
+  gap: 8px;
+  min-width: 0;
+  max-height: 144px;
+  overflow: auto;
+}
+
+.vn-lane-names {
+  max-width: 96px;
+}
+
+.vn-lane-names bdi {
+  display: block;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vn-track {
+  position: relative;
+  min-height: 16px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.vn-lane {
+  fill: var(--vn-who, var(--text-tertiary));
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin: 4px 0;
+  border-radius: 2px;
+  background: var(--fill-subtle);
+}
+
+[dir='rtl'] .vn-lane {
+  transform: scaleX(-1);
+}
+
+.vn-lane + .vn-lane {
+  margin-top: 8px;
+}
+
+.vn-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.vn-speed {
+  flex: none;
+  width: 72px;
+}
+
+.vn-player .vn-auto {
+  flex: none;
+  padding: 0;
+  white-space: nowrap;
+}
+
+.vn-toast {
+  position: absolute;
+  bottom: 104px;
+  left: 50%;
+  z-index: 15;
+  max-width: 80%;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: var(--color-btn-primary);
+  color: var(--color-btn-primary-text);
+  box-shadow: var(--shadow-md);
+  transform: translateX(-50%);
+}
+
+@media (width <= 900px) {
+  .vn-side {
+    width: 208px;
+  }
+
+  .vn-text {
+    padding: 16px;
+  }
+
+  .vn-player {
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    max-height: none;
+  }
+
+  .vn-lanes {
+    order: 1;
+    flex-basis: 100%;
+  }
 }
 
 /* ---- dialogs ---- */

@@ -45,15 +45,16 @@ const FAILED: Partial<Record<string, StringKey>> = { sound: 'failedSound' }
 export function HearingBar({
   view,
   models,
+  onStop,
   onGetModels,
 }: {
   view: NoteView
   models: Models
+  onStop(): void
   onGetModels(): void
 }): ReactElement | null {
   const { lang, t } = useI18n()
   const { hearing, note } = view
-  const stop = () => void window.voiceApi.stopHearing()
   const goOn = () => void window.voiceApi.goOnHearing()
 
   if (models.done !== null) {
@@ -87,7 +88,7 @@ export function HearingBar({
         <Line>
           <span role="status">{t('waitingTurn', { count: hearing.ahead })}</span>
           <span className="vn-grow" />
-          <Button onClick={stop}>{t('stop')}</Button>
+          <Button onClick={onStop}>{t('stop')}</Button>
         </Line>
       )
     case 'hearing': {
@@ -105,7 +106,7 @@ export function HearingBar({
           }
           text={t(hearing.again ? 'wordsAgain' : words ? 'wordsNow' : 'voicesNow')}
           done={hearing.atMs / Math.max(1, note.manifest.durationMs)}
-          onStop={stop}
+          onStop={onStop}
         />
       )
     }

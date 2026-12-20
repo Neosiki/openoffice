@@ -29,6 +29,9 @@ export const en = {
     'If you keep recording, only the window is hidden. The icon beside the clock brings it back.',
   recordingMinimizeDetail: 'If you keep recording, the window is minimized.',
 
+  noAnswerMsg:
+    'The recorder does not answer, so the recording is not finished yet. The sound so far is on this computer. Try again in a moment.',
+
   settleMsg: 'Save the recording?',
   settleDetail: 'If you choose Later, it stays in the list of unsaved recordings on this computer.',
   discardMsg: 'Discard this recording?',
