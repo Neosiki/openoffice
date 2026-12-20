@@ -16,6 +16,10 @@ const exe = process.platform === 'win32' ? '.exe' : ''
 // the build with the sound file for a microphone; the one that ships is in release
 const native = process.env.CARGO_TARGET_DIR ?? join(here, '../../native/target')
 const RECORDER = join(native, 'debug', `ieum-voice-recorder${exe}`)
+// `cargo build` without the feature puts the real one there, with the real microphone.
+if (!readFileSync(RECORDER).includes('IEUM_VOICE_TEST_INPUT')) {
+  throw new Error('this recorder is not built for tests: npm run native:test')
+}
 const TOOL = join(native, 'debug', `ieum-voice-tool${exe}`)
 
 export const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))

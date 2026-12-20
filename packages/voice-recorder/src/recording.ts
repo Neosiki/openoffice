@@ -335,11 +335,11 @@ export class Recording extends EventEmitter<RecordingEvents> {
 
   /**
    * Ends it and keeps everything. Resolves when the last of it is on the disk,
-   * also when the recorder dies over it. Rejects when it is `lost` before that,
-   * and when somebody stops listening.
+   * also when the recorder dies over it, and when it had ended already. Rejects
+   * when it is `lost` before that, and when somebody stops listening.
    */
-  finish(): Promise<void> {
-    return this.askToEnd({ type: 'finish' })
+  async finish(): Promise<void> {
+    if (!this.ended) await this.askToEnd({ type: 'finish' })
   }
 
   /** The answers to `ask-after-break`, with the `confirmFromMs` that was shown. */
@@ -406,7 +406,13 @@ export class Recording extends EventEmitter<RecordingEvents> {
   }
 
   private async askToEnd(command: Command): Promise<void> {
-    await this.ask(command)
+    try {
+      await this.ask(command)
+    } catch (e) {
+      // It is ending already, and then only the last of it has to be waited for.
+      const ending = e instanceof RefusedError && e.why === 'finished'
+      if (!ending || command.type !== 'finish') throw e
+    }
     if (this.ended) return
     if (this.over || lost.has(this)) throw new RecorderError('unreachable')
     await new Promise<void>((resolve, reject) => {

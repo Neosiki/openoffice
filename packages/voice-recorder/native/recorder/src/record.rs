@@ -376,6 +376,9 @@ impl Loop<'_> {
         }
         if let Some(ask) = then {
             let ends = matches!(ask, Ask::Finish | Ask::DiscardAndFinish { .. });
+            if ends {
+                self.recorder.was_to_end();
+            }
             if self.ask(ask, now()).is_err() && ends {
                 // The question it answered did not live to be answered.
                 let _ = self.ask(Ask::Finish, now());
