@@ -228,7 +228,9 @@ vi.mock('../src/main/sound-files', async (original) => {
   return real
 })
 
-let main: typeof import('../src/main/voice-main')
+// Reading all of it the first time takes as long as the computer is busy. That is
+// done here, where no time is set for it; each test then gets its own copy soon.
+let main = await import('../src/main/voice-main')
 const shell = {
   showRecording: vi.fn(),
   showTab: vi.fn(),
