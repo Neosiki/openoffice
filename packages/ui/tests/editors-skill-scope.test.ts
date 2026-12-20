@@ -62,6 +62,10 @@ const PANELS: Record<SkillEditorId, { list: string; tools: string }> = {
     list: 'apps/image/src/renderer/ai/AiPanel.tsx',
     tools: 'apps/image/src/renderer/ai/AiPanel.tsx',
   },
+  voice: {
+    list: 'apps/voice/src/renderer/ai/AiPanel.tsx',
+    tools: 'apps/voice/src/renderer/ai/AiPanel.tsx',
+  },
 }
 
 const callOptions = (text: string, call: string): string => {
