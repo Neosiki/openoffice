@@ -8,6 +8,7 @@ import { mindmapEditorKinds } from './mindmap'
 import { pdfEditorKinds } from './pdf'
 import { readersEditorKinds } from './readers'
 import { sheetsEditorKinds } from './sheets'
+import { voiceEditorKinds } from './voice'
 
 /**
  * Every editor kind the app can open. Tracks fill the list in their own
@@ -34,6 +35,9 @@ export const EDITOR_KINDS: readonly EditorKind[] = [
 
   // V1 mindmap
   ...mindmapEditorKinds,
+
+  // Voice notes
+  ...voiceEditorKinds,
 ]
 
 /** The first kind that opens `format`, or null when no kind does. */

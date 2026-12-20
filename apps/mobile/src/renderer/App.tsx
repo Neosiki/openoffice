@@ -603,7 +603,9 @@ export function MobileApp({ client: injectedClient }: MobileAppProps) {
       setOpenedDoc(next)
       // a read-only kind or document opens in view mode, even when untitled
       setMode(
-        kind.editable && next.doc.editable !== false ? initialDocumentMode({ isUntitled }) : 'view',
+        kind.editable && next.doc.editable !== false && !next.doc.opensInView
+          ? initialDocumentMode({ isUntitled })
+          : 'view',
       )
       setNoticeBanner(opened.noticeKey ? translateMobile(langRef.current, opened.noticeKey) : null)
       setScreen('editor')

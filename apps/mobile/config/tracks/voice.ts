@@ -45,4 +45,10 @@ function voiceNoticesPlugin(): Plugin {
   }
 }
 
-export const voiceBuild: TrackBuild = { plugins: hasVoiceNotes() ? [voiceNoticesPlugin()] : [] }
+const isWanted = hasVoiceNotes()
+
+/** The page has no voice notes in a build whose native side has none (`released.ts`). */
+export const voiceBuild: TrackBuild = {
+  plugins: isWanted ? [voiceNoticesPlugin()] : [],
+  define: { __IEUM_VOICE_NOTES__: JSON.stringify(isWanted) },
+}

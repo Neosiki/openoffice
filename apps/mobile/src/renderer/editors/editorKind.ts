@@ -137,6 +137,8 @@ export interface EditorDocument {
   readonly aiLinks?: EditorAiLinks
   /** Created once per document; renders EditorShell with `frame` plus its own bars and sheets. */
   readonly Workspace: ComponentType<EditorWorkspaceProps>
+  /** true: opens to be looked at also when it is new, as a recording is made before it is edited. */
+  readonly opensInView?: boolean
   /** false: this document is read-only even though its kind can edit. */
   readonly editable?: boolean
   /** false: the AI entry points stay hidden for this document (e.g. a file opened with a password). */
