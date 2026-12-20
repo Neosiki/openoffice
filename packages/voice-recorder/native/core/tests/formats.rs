@@ -249,6 +249,39 @@ fn a_stretch_is_the_same_as_in_the_whole() {
     }
 }
 
+/// The decoder of the system does not always say that a frame was damaged.
+#[test]
+fn damaged_aac_is_silent_and_moves_nothing() {
+    if !on_a_phone() {
+        return;
+    }
+    for (name, from) in [("aac.m4a", 0.45), ("bare.aac", 0.45), ("high.aac", 0.4)] {
+        let whole = bytes(name);
+        let (x, _) = speech(&whole).unwrap();
+        for what in [0u8, 0xa5, 0xff] {
+            let mut b = whole.clone();
+            let at = (b.len() as f64 * from) as usize;
+            b[at..at + 700].fill(what);
+            let (y, done) = speech(&b).unwrap();
+            assert!(done.damaged, "{name} with {what}");
+            let same = y.len().abs_diff(x.len()) <= 3_000;
+            assert!(same, "{name} with {what}: {} of {}", y.len(), x.len());
+            if name != "aac.m4a" {
+                // Bare frames that are gone leave no trace of how many there were.
+                continue;
+            }
+            assert_eq!(y.len(), x.len());
+            for (i, (a, b)) in x.iter().zip(&y).enumerate() {
+                let near = (17_000..30_000).contains(&i);
+                assert!(
+                    near || a.abs_diff(*b) < 600,
+                    "{name} with {what}: {a} {b} at {i}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn one_that_is_open_goes_to_any_place_again_and_again() {
     let names = files().into_iter().map(|f| f.0).chain(["long.ogg"]);

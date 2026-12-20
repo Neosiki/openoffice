@@ -1,6 +1,13 @@
 //! AAC through `AMediaCodec`. The codec runs in a process of the system; this
 //! side only passes buffers, and never waits for it without an end.
+//!
+//! Every buffer makes its way there and back, which takes far longer than decoding
+//! the frame in it. Android's own decoder takes many frames at once when each has
+//! the head it has in a bare file, and is about twenty times as fast then. At a
+//! damaged frame it gives silence and drops the rest of the buffer, so what comes
+//! out is counted for each one. Another decoder gets one frame at a time.
 
+use std::collections::VecDeque;
 use std::ffi::{CStr, c_char, c_int, c_long, c_void};
 use std::ptr::{self, NonNull};
 use std::time::{Duration, Instant};
@@ -11,6 +18,16 @@ use crate::formats::mix;
 /// How long a codec may take for one frame. One that works needs a thousandth.
 const PATIENCE: Duration = Duration::from_secs(5);
 const WAIT_US: i64 = 10_000;
+
+/// Android's own, since version 10.
+const OWN: &CStr = c"c2.android.aac.decoder";
+/// Samples of all channels that may come out of one buffer. The decoder has room
+/// for 65,536, and drops without a word what is more.
+const MOST_OUT: u32 = 60_000;
+/// The size of a buffer, which is the usual one and holds any frame.
+const ROOM: usize = 1 << 13;
+/// Any time will do that grows: places are counted, not read from it.
+const STEP_US: u64 = 20_000;
 
 const MIME: &CStr = c"audio/mp4a-latm";
 const RATE: &CStr = c"sample-rate";
@@ -41,6 +58,7 @@ struct Info {
 #[link(name = "mediandk")]
 unsafe extern "C" {
     fn AMediaCodec_createDecoderByType(mime: *const c_char) -> *mut Codec;
+    fn AMediaCodec_createCodecByName(name: *const c_char) -> *mut Codec;
     fn AMediaCodec_configure(
         codec: *mut Codec,
         format: *const Format,
@@ -86,11 +104,26 @@ struct Form {
     float: bool,
 }
 
+/// Frames that go in together.
+struct Batches {
+    config: Config,
+    /// Hz of the lower half, of which a frame holds 1024 samples.
+    rate: u32,
+    next: Vec<u8>,
+    frames: u32,
+    /// How many go together.
+    most: u32,
+    /// The time of each one that is inside, and its frames.
+    inside: VecDeque<(i64, u32)>,
+}
+
 struct Decoder {
     codec: NonNull<Codec>,
     form: Form,
     fed: u64,
     values: Vec<f32>,
+    /// `None`: one frame at a time.
+    batches: Option<Batches>,
 }
 
 // SAFETY: a codec may be used from any thread, by one at a time.
@@ -107,44 +140,103 @@ impl Drop for Decoder {
 }
 
 pub fn decoder(config: &Config) -> Option<Box<dyn FrameDecoder>> {
-    let number = |n: u32| i32::try_from(n).ok();
-    let (rate, channels) = (number(config.rate)?, number(config.channels)?);
-    // SAFETY: the strings end in 0, the buffer is copied by the call it is given
-    // to, and both objects are freed on every way out (`Decoder` frees the codec).
-    unsafe {
-        let mut made = Decoder {
-            codec: NonNull::new(AMediaCodec_createDecoderByType(MIME.as_ptr()))?,
-            form: Form {
-                rate: config.rate,
-                channels: config.channels.max(1) as usize,
-                float: false,
-            },
-            fed: 0,
-            values: Vec::new(),
-        };
-        let codec = made.codec.as_ptr();
-        let format = NonNull::new(AMediaFormat_new())?.as_ptr();
-        AMediaFormat_setString(format, c"mime".as_ptr(), MIME.as_ptr());
-        AMediaFormat_setInt32(format, RATE.as_ptr(), rate);
-        AMediaFormat_setInt32(format, CHANNELS.as_ptr(), channels);
-        let settings = &config.settings;
-        AMediaFormat_setBuffer(
-            format,
-            c"csd-0".as_ptr(),
-            settings.as_ptr().cast(),
-            settings.len(),
-        );
-        let configured = AMediaCodec_configure(codec, format, ptr::null_mut(), ptr::null_mut(), 0);
-        AMediaFormat_delete(format);
-        if configured != 0 || AMediaCodec_start(codec) != 0 {
-            return None;
+    let together = config.bare_form().and_then(|(rate, channels)| {
+        Decoder::start(
+            config,
+            Some(Batches {
+                config: config.clone(),
+                rate,
+                next: Vec::new(),
+                frames: 0,
+                // The upper half doubles what comes out, and one channel can become two.
+                most: (MOST_OUT / (2048 * channels.max(2))).max(1),
+                inside: VecDeque::new(),
+            }),
+        )
+    });
+    let made = together.or_else(|| Decoder::start(config, None))?;
+    Some(Box::new(made))
+}
+
+impl Batches {
+    /// Whether all frames of a batch came out. Otherwise the last one in `samples`
+    /// is the silence that stands for the damaged one, and is taken away: whoever
+    /// counts what came out finds that frame by it.
+    fn count(&mut self, info: &Info, rate: u32, samples: &mut Vec<f32>) -> bool {
+        // The end of the stream comes by itself.
+        if samples.is_empty() && info.flags & END_OF_STREAM != 0 {
+            return self.inside.is_empty();
         }
-        made.read_form();
-        Some(Box::new(made))
+        let per_frame = 1024 * rate as usize / self.rate.max(1) as usize;
+        let Some((time, frames)) = self.inside.pop_front() else {
+            samples.clear();
+            return false;
+        };
+        if time != info.time_us {
+            // Nothing came out of the one before.
+            samples.clear();
+            return false;
+        }
+        if samples.len() == frames as usize * per_frame {
+            return true;
+        }
+        let good = (samples.len() / per_frame.max(1)).saturating_sub(1);
+        samples.truncate(good * per_frame);
+        false
     }
 }
 
 impl Decoder {
+    fn start(config: &Config, batches: Option<Batches>) -> Option<Self> {
+        let number = |n: u32| i32::try_from(n).ok();
+        let (rate, channels) = (number(config.rate)?, number(config.channels)?);
+        let together = batches.is_some();
+        // SAFETY: the strings end in 0, the buffer is copied by the call it is given
+        // to, and both objects are freed on every way out (`Decoder` frees the codec).
+        unsafe {
+            let codec = if together {
+                AMediaCodec_createCodecByName(OWN.as_ptr())
+            } else {
+                AMediaCodec_createDecoderByType(MIME.as_ptr())
+            };
+            let mut made = Decoder {
+                codec: NonNull::new(codec)?,
+                form: Form {
+                    rate: config.rate,
+                    channels: config.channels.max(1) as usize,
+                    float: false,
+                },
+                fed: 0,
+                values: Vec::new(),
+                batches,
+            };
+            let codec = made.codec.as_ptr();
+            let format = NonNull::new(AMediaFormat_new())?.as_ptr();
+            AMediaFormat_setString(format, c"mime".as_ptr(), MIME.as_ptr());
+            AMediaFormat_setInt32(format, RATE.as_ptr(), rate);
+            AMediaFormat_setInt32(format, CHANNELS.as_ptr(), channels);
+            if together {
+                AMediaFormat_setInt32(format, c"is-adts".as_ptr(), 1);
+                AMediaFormat_setInt32(format, c"max-input-size".as_ptr(), ROOM as i32);
+            }
+            let settings = &config.settings;
+            AMediaFormat_setBuffer(
+                format,
+                c"csd-0".as_ptr(),
+                settings.as_ptr().cast(),
+                settings.len(),
+            );
+            let none = ptr::null_mut();
+            let configured = AMediaCodec_configure(codec, format, none, none, 0);
+            AMediaFormat_delete(format);
+            if configured != 0 || AMediaCodec_start(codec) != 0 {
+                return None;
+            }
+            made.read_form();
+            Some(made)
+        }
+    }
+
     fn read_form(&mut self) {
         // SAFETY: the codec lives; the format is freed here and the numbers are
         // only written when they are there.
@@ -203,6 +295,7 @@ impl Decoder {
             .zip(usize::try_from(info.size).ok())
             .filter(|(at, n)| at.checked_add(*n).is_some_and(|end| end <= room));
         let there = !data.is_null() && range.is_some();
+        let mut whole = true;
         if let (true, Some((at, size))) = (there, range) {
             // SAFETY: the range lies inside the buffer, which stays until it is released below.
             let bytes = unsafe { std::slice::from_raw_parts(data.add(at), size) };
@@ -219,21 +312,42 @@ impl Decoder {
             }
             let mut samples = Vec::new();
             mix(&self.values, self.form.channels, &mut samples);
+            let rate = self.form.rate;
+            if let Some(batches) = &mut self.batches {
+                whole = batches.count(info, rate, &mut samples);
+            }
             if !samples.is_empty() {
-                let rate = self.form.rate;
                 out.push(Piece { rate, samples });
             }
         }
         // SAFETY: as above; nothing looks at the buffer any more.
         let released = unsafe { AMediaCodec_releaseOutputBuffer(codec, index, false) };
-        if there && released == 0 {
+        if there && whole && released == 0 {
             Ok(())
         } else {
             Err(Failed::Frame)
         }
     }
 
-    /// Passes a frame, or the end.
+    /// Passes the frames that were gathered.
+    fn pass_batch(&mut self, out: &mut Vec<Piece>) -> Result<(), Failed> {
+        let Some(batches) = self.batches.as_mut().filter(|b| b.frames > 0) else {
+            return Ok(());
+        };
+        let time = i64::try_from(self.fed * STEP_US).map_err(|_| Failed::Frame)?;
+        batches.inside.push_back((time, batches.frames));
+        let frames = std::mem::take(&mut batches.frames);
+        let bytes = std::mem::take(&mut batches.next);
+        let passed = self.pass(&bytes, 0, out);
+        self.fed += u64::from(frames.saturating_sub(1));
+        if let Some(batches) = &mut self.batches {
+            batches.next = bytes;
+            batches.next.clear();
+        }
+        passed
+    }
+
+    /// Passes a buffer, or the end.
     fn pass(&mut self, frame: &[u8], flags: u32, out: &mut Vec<Piece>) -> Result<(), Failed> {
         let codec = self.codec.as_ptr();
         let until = Instant::now() + PATIENCE;
@@ -259,8 +373,7 @@ impl Decoder {
                 ptr::copy_nonoverlapping(frame.as_ptr(), buffer, frame.len());
             }
             let size = if fits { frame.len() } else { 0 };
-            // Any time will do that grows: places are counted, not read from here.
-            let time = self.fed * 20_000;
+            let time = self.fed * STEP_US;
             let queued = AMediaCodec_queueInputBuffer(codec, index, 0, size, time, flags);
             fits && queued == 0
         };
@@ -271,11 +384,26 @@ impl Decoder {
 
 impl FrameDecoder for Decoder {
     fn put(&mut self, frame: &[u8], out: &mut Vec<Piece>) -> Result<(), Failed> {
-        self.pass(frame, 0, out)?;
-        self.take(0, out).map(drop)
+        let Some(batches) = &mut self.batches else {
+            self.pass(frame, 0, out)?;
+            return self.take(0, out).map(drop);
+        };
+        let head = batches.config.bare_head(frame.len()).ok_or(Failed::Frame)?;
+        let room = ROOM - batches.next.len();
+        if batches.frames == batches.most || head.len() + frame.len() > room {
+            self.pass_batch(out)?;
+            self.take(0, out)?;
+        }
+        if let Some(batches) = &mut self.batches {
+            batches.next.extend(head);
+            batches.next.extend(frame);
+            batches.frames += 1;
+        }
+        Ok(())
     }
 
     fn end(&mut self, out: &mut Vec<Piece>) -> Result<(), Failed> {
+        self.pass_batch(out)?;
         self.pass(&[], END_OF_STREAM, out)?;
         let mut until = Instant::now() + PATIENCE;
         loop {

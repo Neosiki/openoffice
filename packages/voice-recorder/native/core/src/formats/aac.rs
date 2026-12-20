@@ -28,9 +28,12 @@ const FIRST: usize = 24;
 /// finds what it needs for the upper half of the sound.
 const WARM: usize = 12;
 /// So many frames without an answer, and the decoder is taken for a stuck one.
-const MOST_INSIDE: u64 = 200;
+const MOST_INSIDE: u64 = 2_000;
 /// Silence handed over at once: a damaged clock can ask for any amount.
 const MOST_QUIET: u64 = 1 << 16;
+
+/// Bytes in front of every frame of a bare file.
+pub const BARE_HEAD: usize = 7;
 
 /// What a decoder has to know before the first frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +43,64 @@ pub struct Config {
     /// What the file says, which is half of the real rate for one kind of AAC.
     pub rate: u32,
     pub channels: u32,
+}
+
+impl Config {
+    /// What stands in front of a frame of `size` bytes in a bare file, for a
+    /// decoder that takes several frames at once. `None`: such a file cannot hold
+    /// this kind.
+    #[must_use]
+    pub fn bare_head(&self, size: usize) -> Option<[u8; BARE_HEAD]> {
+        let (kind, rate, channels) = self.plain_kind()?;
+        let size = u32::try_from(size + BARE_HEAD).ok()?;
+        if size >= 1 << 13 {
+            return None;
+        }
+        Some([
+            0xff,
+            0xf1,
+            (kind - 1) << 6 | rate << 2 | channels >> 2,
+            channels << 6 | (size >> 11) as u8,
+            (size >> 3) as u8,
+            (size << 5) as u8 | 0x1f,
+            0xfc,
+        ])
+    }
+
+    /// The rate of the lower half and the channels, as a bare file would name them.
+    #[must_use]
+    pub fn bare_form(&self) -> Option<(u32, u32)> {
+        let (_, rate, channels) = self.plain_kind()?;
+        let rate = mp4::AAC_RATES.get(usize::from(rate)).copied()?;
+        // The last number stands for eight.
+        Some((rate, if channels == 7 { 8 } else { channels.into() }))
+    }
+
+    /// The kind, the number of the rate, and the channels, as long as each is one
+    /// that a bare file has a word for.
+    fn plain_kind(&self) -> Option<(u8, u8, u8)> {
+        let mut at = 0;
+        let mut bits = |n: usize| {
+            let value = (at..at + n).try_fold(0u8, |value, i| {
+                let byte = self.settings.get(i / 8)?;
+                Some(value << 1 | byte >> (7 - i % 8) & 1)
+            });
+            at += n;
+            value
+        };
+        let (mut kind, rate, channels) = (bits(5)?, bits(4)?, bits(4)?);
+        // The upper half is announced in front of the plain kind; a decoder finds it by itself.
+        if matches!(kind, 5 | 29) {
+            let upper = bits(4)?;
+            kind = bits(5)?;
+            if upper == 15 || kind != 2 {
+                return None;
+            }
+        }
+        let long = bits(1)? == 0;
+        let fine = (1..=4).contains(&kind) && usize::from(rate) < mp4::AAC_RATES.len();
+        (fine && (1..=7).contains(&channels) && long).then_some((kind, rate, channels))
+    }
 }
 
 /// Samples that came out, mixed to one channel.

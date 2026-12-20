@@ -463,6 +463,42 @@ fn a_fragment_that_lies_about_its_time_is_not_believed() {
 }
 
 #[test]
+fn the_head_of_a_bare_frame_comes_from_the_settings() {
+    let config = |settings: &[u8]| Config {
+        settings: settings.to_vec(),
+        rate: 44_100,
+        channels: 2,
+    };
+    // The files say the same in both ways.
+    let bare = bytes("bare.aac");
+    let size =
+        usize::from(bare[3] & 3) << 11 | usize::from(bare[4]) << 3 | usize::from(bare[5] >> 5);
+    let mono = config(&[0x12, 0x08]);
+    let head = mono.bare_head(size - 7).unwrap();
+    assert_eq!(head[..5], bare[..5]);
+    assert_eq!(
+        (head[5] >> 5, mono.bare_form()),
+        (bare[5] >> 5, Some((44_100, 1)))
+    );
+    // The kind with an upper half says the rate of the lower one.
+    let high = config(&[0x2b, 0x09, 0x88, 0x00]);
+    assert_eq!(high.bare_form(), Some((24_000, 1)));
+    assert_eq!(high.bare_head(100).unwrap()[..4], bytes("high.aac")[..4]);
+    assert!(high.bare_head(8_184).is_some() && high.bare_head(8_185).is_none());
+    // Settings that end early, a rate in full, short frames, no channels, a kind of its own.
+    for other in [
+        &[][..],
+        &[0x12],
+        &[0x17, 0x80, 0x56, 0x22, 0x08],
+        &[0x12, 0x14],
+        &[0x12, 0x00],
+        &[0xf9, 0x46, 0x40],
+    ] {
+        assert_eq!(config(other).bare_head(100), None, "{other:x?}");
+    }
+}
+
+#[test]
 fn locked_sound_is_told_from_any_other() {
     let mut b = bytes("aac.m4a");
     assert!(!is_locked(&mut Cursor::new(&b)));
