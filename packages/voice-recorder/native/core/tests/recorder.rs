@@ -8,9 +8,9 @@ use std::fs;
 use std::io::Write;
 
 use common::*;
-use ieum_voice_core::machine::{Command, Event, Notice};
-use ieum_voice_core::recorder::{Pcm, Recorder};
-use ieum_voice_core::session::{FinishReason, Gap, Reason, State, recover};
+use ieum_voice_core::machine::{Command, Event, Notice, OpenError};
+use ieum_voice_core::recorder::{Options, Pcm, Recorder, SyncJob};
+use ieum_voice_core::session::{Device, FinishReason, Gap, Reason, State, recover};
 use ieum_voice_core::{Error, PER_MS};
 use tempfile::tempdir;
 
@@ -61,7 +61,7 @@ fn rate_and_channels_may_change_at_any_time() {
                 })
                 .collect();
             exact += frames as f64 * 48_000.0 / f64::from(rate);
-            r.rec.push(Pcm::I16(&x), rate, channels, now(r.t));
+            r.rec.push(r.number, Pcm::I16(&x), rate, channels, now(r.t));
             r.poll();
         }
     }
@@ -373,7 +373,8 @@ fn a_silent_microphone_is_told_and_recorded() {
     let mut r = Rig::start(dir.path());
     for _ in 0..1_200 {
         r.t += 10;
-        r.rec.push(Pcm::I16(&[0; 441]), 44_100, 1, now(r.t));
+        r.rec
+            .push(r.number, Pcm::I16(&[0; 441]), 44_100, 1, now(r.t));
         r.poll();
     }
     assert_eq!(r.notices(), [Notice::NoSound]);
@@ -399,8 +400,9 @@ fn a_job_that_was_never_run_is_handed_out_again() {
 fn a_rate_that_makes_no_sense_is_not_recorded() {
     let dir = tempdir().unwrap();
     let mut r = Rig::start(dir.path());
-    r.rec.push(Pcm::F32(&[0.5; 480]), 4_000_000_000, 1, now(10));
-    r.rec.push(Pcm::F32(&[0.5; 480]), 0, 0, now(10));
+    r.rec
+        .push(r.number, Pcm::F32(&[0.5; 480]), 4_000_000_000, 1, now(10));
+    r.rec.push(r.number, Pcm::F32(&[0.5; 480]), 0, 0, now(10));
     assert_eq!(r.finish().duration_ms, 0);
 }
 
@@ -610,7 +612,7 @@ fn a_loop_that_stood_still_loses_nothing() {
     let x = [0.1f32; 4_800];
     for _ in 0..200 {
         r.t += 100;
-        r.rec.push(Pcm::F32(&x), 48_000, 1, now(r.t));
+        r.rec.push(r.number, Pcm::F32(&x), 48_000, 1, now(r.t));
     }
     r.poll();
     assert!(r.commands.is_empty());
@@ -632,11 +634,21 @@ fn whatever_happens_the_files_and_the_account_agree() {
     let rates = [
         8_000u32, 11_025, 16_000, 22_050, 44_100, 48_000, 96_000, 7_999,
     ];
-    for round in 0..60 {
+    let device = |id: &str| Device {
+        id: id.into(),
+        name: id.into(),
+    };
+    let options = Options {
+        microphone: Some("b".into()),
+        ..options()
+    };
+    for round in 0..80 {
         let dir = tempdir().unwrap();
-        let mut rec = Recorder::start(dir.path(), &options(), now(0)).unwrap();
-        let (mut t, mut rate, mut number) = (0i64, 48_000, 0);
-        let mut job = None;
+        let mut rec = Recorder::start(dir.path(), &options, now(0)).unwrap();
+        let (mut t, mut rate) = (0i64, 48_000);
+        // The streams that are open, the older one first.
+        let mut open: Vec<u64> = vec![];
+        let mut job: Option<SyncJob> = None;
         let mut done = None;
         for step in 0..900 {
             t += 20;
@@ -644,24 +656,59 @@ fn whatever_happens_the_files_and_the_account_agree() {
                 if random(40) == 0 {
                     rate = rates[random(8) as usize];
                 }
-                let x = vec![0.1; rate as usize / 50];
-                rec.push(Pcm::F32(&x), rate, 1, now(t));
-                match random(60) {
-                    0 => rec.event(Event::Pause, now(t)),
-                    1 => rec.event(Event::Resume, now(t)),
-                    2 => rec.event(Event::Lost { number }, now(t)),
-                    3 => t += random(3_000) as i64,
-                    _ => {}
+                for number in open.clone() {
+                    let v = if random(5) == 0 { 0.0 } else { 0.1 };
+                    let x = vec![v; rate as usize / 50];
+                    rec.push(number, Pcm::F32(&x), rate, 1, now(t));
                 }
-                if step > 20 && random(150) == 0 {
+                let number = open.get(random(2) as usize).copied().unwrap_or(1);
+                let event = match random(80) {
+                    0 => Some(Event::Pause),
+                    1 => Some(Event::Resume),
+                    2 => Some(Event::Lost { number }),
+                    3 => {
+                        t += random(3_000) as i64;
+                        None
+                    }
+                    4 => Some(Event::Interrupted {
+                        reason: Reason::Call,
+                    }),
+                    5 | 6 => Some(Event::InterruptionEnded),
+                    7 => Some(Event::AppCame),
+                    8 => Some(Event::OpenFailed {
+                        number,
+                        why: OpenError::Failed,
+                    }),
+                    9 => Some(Event::Devices {
+                        devices: vec![device("a")],
+                    }),
+                    10 => Some(Event::Devices {
+                        devices: vec![device("a"), device("b")],
+                    }),
+                    11 => Some(Event::Opened {
+                        number,
+                        device: device("b"),
+                    }),
+                    _ => None,
+                };
+                if let Some(Event::Lost { number } | Event::OpenFailed { number, .. }) = &event {
+                    open.retain(|n| n != number);
+                }
+                if let Some(event) = event {
+                    rec.event(event, now(t));
+                }
+                // Without an account the age of the files counts, and this clock is
+                // not theirs.
+                let account = dir.path().join("session.json").exists();
+                if step > 20 && random(150) == 0 && account {
                     drop(job.take());
                     drop(rec);
                     let copy = tempdir().unwrap();
                     copy_dir(dir.path(), copy.path());
                     let there = recover(copy.path()).unwrap().duration_ms;
-                    rec =
-                        Recorder::resume(dir.path(), &options(), Reason::Recorder, now(t)).unwrap();
+                    rec = Recorder::resume(dir.path(), &options, Reason::Recorder, now(t)).unwrap();
                     assert_eq!(rec.status().duration_ms, there);
+                    open.clear();
                 }
             } else if step == 500 {
                 rec.event(
@@ -674,9 +721,19 @@ fn whatever_happens_the_files_and_the_account_agree() {
             let s = rec.poll(now(t));
             for c in s.commands {
                 match c {
-                    Command::Open { number: n, .. } => number = n,
+                    Command::Open {
+                        number,
+                        keep_current,
+                        ..
+                    } => {
+                        if !keep_current {
+                            open.clear();
+                        }
+                        open.push(number);
+                    }
+                    Command::Close { number } => open.retain(|n| number.is_some_and(|c| c != *n)),
                     Command::Finished { complete, .. } => done = Some(complete),
-                    _ => {}
+                    Command::Notify { .. } => {}
                 }
             }
             if let Some(j) = s.sync {
@@ -685,15 +742,45 @@ fn whatever_happens_the_files_and_the_account_agree() {
             if random(10) == 0
                 && let Some(j) = job.take()
             {
-                ieum_voice_core::recorder::SyncJob::run(j).unwrap();
+                j.run().unwrap();
             }
         }
         assert_eq!(done, Some(true), "round {round}");
+        assert!(open.is_empty());
         let s = session(dir.path());
         let x = sound(dir.path(), &s);
         assert_eq!(x.len() as u64 / PER_MS, s.duration_ms, "round {round}");
         assert!(s.gaps.is_sorted_by_key(|g| g.at_ms));
         assert!(s.gaps.iter().all(|g| g.at_ms < s.duration_ms));
+        // Nothing is counted twice: sound and breaks fit into the time there was.
+        let away: u64 = s.gaps.iter().map(|g| g.length_ms).sum();
+        assert!(
+            s.duration_ms + away <= t as u64 - 400 * 20 + 400,
+            "round {round}: {} and {away} in {t}",
+            s.duration_ms
+        );
         assert_eq!(recover(dir.path()).unwrap(), s, "round {round}");
     }
+}
+
+#[test]
+fn a_pause_that_was_over_does_not_come_back_with_a_crash() {
+    let dir = tempdir().unwrap();
+    let mut r = Rig::start(dir.path());
+    r.record(5_000);
+    r.event(Event::Pause);
+    let paused = fs::read(dir.path().join("session.json")).unwrap();
+    r.silent(3_000);
+    r.event(Event::Resume);
+    r.record(4_000);
+    let t = r.t;
+    drop(r);
+    // The disk was too slow for the account, not for the sound.
+    fs::write(dir.path().join("session.json"), paused).unwrap();
+    let rec = Recorder::resume(dir.path(), &options(), Reason::Recorder, now(t + 500)).unwrap();
+    let mut r = Rig::with(rec, dir.path(), t + 500);
+    r.record(1_000);
+    let s = r.finish();
+    assert_eq!(s.gaps.len(), 1);
+    assert_eq!(s.duration_ms + s.gaps[0].length_ms, 13_500);
 }

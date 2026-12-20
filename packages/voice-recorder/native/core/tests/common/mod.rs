@@ -52,6 +52,8 @@ pub struct Rig {
     pub done: Option<FinishReason>,
     /// Jobs may fail.
     pub tolerant: bool,
+    /// The last `Open`.
+    pub number: u64,
 }
 
 impl Rig {
@@ -70,6 +72,7 @@ impl Rig {
             jobs: 0,
             done: None,
             tolerant: false,
+            number: 0,
         };
         r.poll();
         r
@@ -78,6 +81,9 @@ impl Rig {
     pub fn poll(&mut self) {
         let step = self.rec.poll(now(self.t));
         for c in &step.commands {
+            if let Command::Open { number, .. } = c {
+                self.number = *number;
+            }
             if let Command::Finished { reason, complete } = c {
                 assert!(complete);
                 assert_eq!(self.done.replace(*reason), None);
@@ -101,7 +107,8 @@ impl Rig {
             self.t += 10;
             let x: Vec<f32> = (self.given..self.given + 480).map(voice).collect();
             self.given += 480;
-            self.rec.push(Pcm::F32(&x), 48_000, 1, now(self.t));
+            self.rec
+                .push(self.number, Pcm::F32(&x), 48_000, 1, now(self.t));
             if i % 10 == 0 {
                 self.poll();
             }

@@ -13,7 +13,15 @@ pub enum Pcm<'a> {
     I16(&'a [i16]),
 }
 
-impl Pcm<'_> {
+impl<'a> Pcm<'a> {
+    /// Without its first `n` values.
+    pub(crate) fn after(self, n: usize) -> Pcm<'a> {
+        match self {
+            Pcm::F32(x) => Pcm::F32(x.get(n..).unwrap_or(&[])),
+            Pcm::I16(x) => Pcm::I16(x.get(n..).unwrap_or(&[])),
+        }
+    }
+
     #[must_use]
     pub fn len(&self) -> usize {
         match self {

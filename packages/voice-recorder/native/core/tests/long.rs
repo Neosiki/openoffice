@@ -45,8 +45,13 @@ fn three_hours_take_no_more_memory_than_ten_minutes() {
     for tenth in 1..=HOURS * 36_000 {
         r.t += 100;
         let from = (tenth as usize - 1) % 10 * 8_820;
-        r.rec
-            .push(Pcm::F32(&x[from..from + 8_820]), 44_100, 2, now(r.t));
+        r.rec.push(
+            r.number,
+            Pcm::F32(&x[from..from + 8_820]),
+            44_100,
+            2,
+            now(r.t),
+        );
         r.poll();
         r.commands.clear();
         if tenth == 6_000 {

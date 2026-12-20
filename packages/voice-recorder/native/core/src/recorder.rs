@@ -6,8 +6,11 @@
 //! only stamps the sound and puts it into a buffer of ten seconds or more, which
 //! the loop empties:
 //!
-//! 1. [`Recorder::push`] every piece of sound that is ready, stamped with the
-//!    time **its last sample was captured**.
+//! 1. [`Recorder::push`] every piece of sound that is ready, with the number of
+//!    the [`Command::Open`] its stream came from, stamped with the time **its
+//!    last sample was captured**. Each stream's pieces come in the order they
+//!    were captured. While two streams are open, push what is ready of the older
+//!    one first, then of the newer one; what both heard is recorded once.
 //! 2. [`Recorder::event`] whatever happened meanwhile.
 //! 3. [`Recorder::poll`], then do the commands, and run the [`SyncJob`] on this
 //!    thread or, better, on another one: a slow disk must not hold up the sound.
@@ -38,7 +41,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use crate::clock::{Now, from_iso, to_iso};
 use crate::disk::{Disk, Handle, Lock, Real};
 use crate::formats::RATES;
-use crate::machine::{ClosedBreak, Command, Event, Limits, Machine, Notice, Platform, Saved};
+use crate::machine::{ClosedBreak, Command, Event, Limits, Machine, Notice, Platform, Saved, Take};
 use crate::mixer::Mixer;
 pub use crate::mixer::Pcm;
 use crate::opus_file::OpusWriter;
@@ -58,6 +61,8 @@ const MAX_HELD: usize = 4 << 20;
 /// hear it again.
 const WARN_AFTER_MS: i64 = 3_000;
 const WARN_AGAIN_MS: i64 = 60_000;
+/// A job that has not come back for this long counts as failing.
+const HUNG_AFTER_MS: i64 = 10_000;
 /// This much waiting sound is worth a word at once: some fifteen seconds.
 const MUCH_HELD: usize = 1 << 16;
 /// How long the end waits for a bad disk once the system is ending the program.
@@ -220,6 +225,8 @@ struct Stream {
     /// The note position it began at, and the break count then.
     from: u64,
     breaks: u64,
+    /// Frames of zeros that are sound only if more sound follows.
+    waiting: usize,
 }
 
 pub struct Recorder {
@@ -255,6 +262,8 @@ pub struct Recorder {
     synced: u64,
     sync_at: i64,
     retry_at: i64,
+    /// When the job that is out was handed over.
+    out_since: i64,
     /// Since when jobs have failed, and whether the encoder refuses.
     failing_since: Option<i64>,
     encoder_fails: bool,
@@ -311,12 +320,19 @@ impl Recorder {
             .collect();
         let samples: u64 = sounds.iter().map(|s| s.samples).sum();
         let duration_ms = samples / PER_MS;
-        let session = match opened.session {
+        let mut session = match opened.session {
             Some(s) if s.state == State::Finished || s.version > session::VERSION => {
                 return Err(Error::Closed);
             }
             s => s.unwrap_or_default(),
         };
+        // Sound behind a break that is called open: it went on, and died before
+        // it could say so.
+        let went_on = (session.open_gap.as_ref()).is_some_and(|g| duration_ms > g.at_ms);
+        if went_on {
+            session.open_gap = None;
+            session.state = State::Recording;
+        }
         // The file says which time belonged to which place; what was recorded
         // since then, or lost since then, moves it.
         let last_wall = session
@@ -419,6 +435,7 @@ impl Recorder {
             synced: 0,
             sync_at: now.boot_ms,
             retry_at: now.boot_ms,
+            out_since: now.boot_ms,
             failing_since: None,
             encoder_fails: false,
             warned_at: None,
@@ -427,23 +444,34 @@ impl Recorder {
         })
     }
 
-    /// Takes a piece of sound whose last sample was captured at `at`. Any rate,
-    /// any number of channels, and both may change from piece to piece.
+    /// Takes a piece of sound of the stream `number`, whose last sample was
+    /// captured at `at`. Any rate, any number of channels, and both may change
+    /// from piece to piece. Push every stream that is open: what is not to be
+    /// recorded is left out here.
     ///
     /// May write to the disk: not for the microphone's callback.
-    pub fn push(&mut self, pcm: Pcm<'_>, rate: u32, channels: u16, at: Now) {
+    pub fn push(&mut self, number: u64, pcm: Pcm<'_>, rate: u32, channels: u16, at: Now) {
         let frames = pcm.len() / usize::from(channels.max(1));
         if frames == 0 || !RATES.contains(&rate) || self.ending.is_some() {
             return;
         }
         let length_ms = (frames as u64 * 1000).div_ceil(u64::from(rate)) as i64;
-        let taken = self.machine.sound(at, length_ms, pcm.is_silent());
+        let take = self.machine.sound(number, at, length_ms, pcm.is_silent());
         self.end_stream_if(|s, breaks| {
             s.breaks != breaks || s.rate != rate || s.channels != channels
         });
-        if !taken {
-            return;
-        }
+        let skip_ms = match take {
+            Take::Yes { skip_ms } => skip_ms,
+            Take::Wait => {
+                if let Some(stream) = &mut self.stream {
+                    stream.waiting += frames;
+                }
+                return;
+            }
+            Take::No => return,
+        };
+        let skip = (skip_ms as u64 * u64::from(rate) / 1000) as usize;
+        let pcm = pcm.after(skip.min(frames) * usize::from(channels.max(1)));
         if !self.started {
             self.started = true;
             self.started_ms = at.earlier(length_ms).wall_ms;
@@ -457,8 +485,11 @@ impl Recorder {
             resampler: Resampler::new(rate, RATE),
             from,
             breaks,
+            waiting: 0,
         });
         self.mono.clear();
+        // Zeros that turned out to be silence and not a microphone taken away.
+        self.mono.resize(std::mem::take(&mut stream.waiting), 0.0);
         stream.mixer.push(pcm, &mut self.mono);
         let peak = self.mono.iter().fold(0f32, |m, v| m.max(v.abs()));
         self.peak = self.peak.max(peak);
@@ -503,6 +534,7 @@ impl Recorder {
             self.next_job(now)
         };
         if sync.is_some() {
+            self.out_since = now.boot_ms;
             self.shared.busy.store(true, Ordering::Release);
         }
         let done = self.shared.done.load(Ordering::Acquire);
@@ -597,8 +629,12 @@ impl Recorder {
     fn warn(&mut self, now: Now) {
         let over = |since: Option<i64>| since.is_some_and(|t| now.boot_ms - t >= WARN_AFTER_MS);
         let urgent = self.file.failing_since.is_some() && self.file.held.len() > MUCH_HELD;
+        // A disk that neither works nor fails: the job is out and stays out.
+        let hung = self.shared.busy.load(Ordering::Acquire)
+            && now.boot_ms - self.out_since >= HUNG_AFTER_MS;
         let bad = self.encoder_fails
             || urgent
+            || hung
             || over(self.file.failing_since)
             || over(self.failing_since);
         if !bad {
@@ -866,6 +902,7 @@ mod tests {
         disk: Arc<Worse>,
         dir: tempfile::TempDir,
         t: i64,
+        number: u64,
         warned: Vec<i64>,
         done: Option<(FinishReason, bool)>,
     }
@@ -886,6 +923,7 @@ mod tests {
                 disk,
                 dir,
                 t: 0,
+                number: 1,
                 warned: vec![],
                 done: None,
             }
@@ -897,7 +935,8 @@ mod tests {
                     .map(|i| (((self.t * 48 + i) as f32) * 0.05).sin() * 0.3)
                     .collect();
                 self.t += 100;
-                self.rec.push(Pcm::F32(&x), RATE, 1, at(self.t));
+                self.rec
+                    .push(self.number, Pcm::F32(&x), RATE, 1, at(self.t));
                 self.poll();
             }
         }
@@ -927,6 +966,7 @@ mod tests {
                     Command::Notify {
                         notice: Notice::CannotWrite,
                     } => self.warned.push(self.t),
+                    Command::Open { number, .. } => self.number = number,
                     Command::Finished { reason, complete } => {
                         assert_eq!(self.done.replace((reason, complete)), None);
                     }
@@ -1071,6 +1111,91 @@ mod tests {
         assert!(!status.saving && status.notices.is_empty());
         let s = session::recover(run.dir.path()).unwrap();
         assert_eq!((s.state, s.duration_ms), (State::Finished, 305_000));
+    }
+
+    #[test]
+    fn it_is_not_complete_while_the_last_job_is_still_out() {
+        let mut run = Run::new();
+        run.record(100);
+        run.wait(1);
+        run.rec.event(
+            Event::Finish {
+                reason: FinishReason::Person,
+            },
+            at(run.t),
+        );
+        let mut out = None;
+        let mut look = |run: &mut Run, times: i64| {
+            let mut done = vec![];
+            for _ in 0..times {
+                run.t += 100;
+                let step = run.rec.poll(at(run.t));
+                if let Some(job) = step.sync {
+                    assert!(out.replace(job).is_none(), "one at a time");
+                }
+                let end = |c: &Command| matches!(c, Command::Finished { .. });
+                done.extend(step.commands.into_iter().filter(end));
+            }
+            (done, out.take())
+        };
+        // All the sound is written, but the last job has not run for minutes.
+        let (done, job) = look(&mut run, 3_000);
+        assert!(done.is_empty());
+        assert!(run.rec.status().saving);
+        assert!(matches!(
+            session::recover(run.dir.path()),
+            Err(Error::InUse)
+        ));
+        // Lost on the way: there is another one, and still nothing is finished.
+        drop(job.unwrap());
+        let (done, job) = look(&mut run, 100);
+        assert!(done.is_empty());
+        job.unwrap().run().unwrap();
+        let (done, job) = look(&mut run, 1);
+        assert!(job.is_none());
+        let end = Command::Finished {
+            reason: FinishReason::Person,
+            complete: true,
+        };
+        assert_eq!(done, [end]);
+        let s = session::recover(run.dir.path()).unwrap();
+        assert_eq!((s.state, s.duration_ms), (State::Finished, 10_000));
+    }
+
+    #[test]
+    fn a_job_that_never_comes_back_is_told() {
+        let mut run = Run::new();
+        run.record(50);
+        let mut out = None;
+        let mut told = vec![];
+        for tenth in 1..=1_000 {
+            if tenth == 400 {
+                run.rec.event(
+                    Event::Finish {
+                        reason: FinishReason::Person,
+                    },
+                    at(run.t),
+                );
+            }
+            run.t += 100;
+            run.rec.push(1, Pcm::F32(&[0.1; 4_800]), RATE, 1, at(run.t));
+            let step = run.rec.poll(at(run.t));
+            if let Some(job) = step.sync {
+                assert!(out.replace((job, run.t)).is_none());
+            }
+            let warning = Command::Notify {
+                notice: Notice::CannotWrite,
+            };
+            told.extend(step.commands.contains(&warning).then_some(run.t));
+        }
+        let (job, since) = out.unwrap();
+        // While it records and again while it saves.
+        assert_eq!(told, [since + 10_000, since + 70_000]);
+        assert_eq!(run.rec.status().notices, [Notice::CannotWrite]);
+        job.run().unwrap();
+        run.wait(3);
+        assert!(run.rec.status().notices.is_empty());
+        assert_eq!(run.done, Some(PERSON));
     }
 
     #[test]

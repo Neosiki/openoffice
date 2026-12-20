@@ -31,6 +31,13 @@ pub struct Limits {
     /// Time between tries while the system holds the microphone and has not
     /// said that it gives it back.
     pub held_retry_ms: i64,
+    /// The chosen microphone takes over only after this much real sound, and is
+    /// given up after this much of nothing but zeros.
+    pub trial_sound_ms: i64,
+    pub trial_zero_ms: i64,
+    /// While the end of an interruption has not been told, zeros for this long
+    /// mean that the system still has the microphone.
+    pub hold_zero_ms: i64,
     /// Sound missing inside a running stream for longer than this is a break.
     pub skip_ms: i64,
     /// A microphone that gives nothing for this long is opened anew.
@@ -58,6 +65,9 @@ impl Default for Limits {
             chosen_back_ms: 10_000,
             chosen_retry_ms: 60_000,
             held_retry_ms: 30_000,
+            trial_sound_ms: 200,
+            trial_zero_ms: 3_000,
+            hold_zero_ms: 1_000,
             skip_ms: 250,
             stall_ms: 2_000,
             open_ms: 8_000,
@@ -111,10 +121,11 @@ pub enum Event {
     Lost {
         number: u64,
     },
-    /// The system took the microphone away (a call, another app). Until
-    /// [`Event::InterruptionEnded`] only sound that is not all zeros counts,
-    /// because some systems go on with zeros meanwhile. The end is not always
-    /// told, so now and then the microphone is asked for all the same.
+    /// The system took the microphone away (a call, another app). Some systems
+    /// go on with zeros meanwhile, so until [`Event::InterruptionEnded`] only
+    /// real sound counts as the microphone being back, and zeros as it being
+    /// gone again. The end is not always told, so now and then the microphone is
+    /// asked for all the same.
     Interrupted {
         reason: Reason,
     },
@@ -169,16 +180,18 @@ pub enum Command {
     /// has not given sound yet.
     ///
     /// Without `keep_current` any running stream is closed first. With it the
-    /// running one goes on being pushed until the new one gives its first
-    /// sound; then push that, close the old one and say [`Event::Opened`]. If
-    /// the new one fails, the old one simply goes on.
+    /// running one stays open, and **both are pushed**, each under its own
+    /// number. The recorder decides which one it uses and closes the other with
+    /// [`Command::Close`]. If the new one fails, the old one simply goes on.
     Open {
         number: u64,
         device: Option<String>,
         keep_current: bool,
     },
-    /// Close every stream.
-    Close,
+    /// Close the stream of this number, or every stream (`null`).
+    Close {
+        number: Option<u64>,
+    },
     Notify {
         notice: Notice,
     },
@@ -231,8 +244,9 @@ pub enum Notice {
     NoSpeech,
     PausedLong,
     DiskLow,
-    /// The disk has not taken the sound for seconds. It is kept in memory and
-    /// tried again. Said again every minute while it lasts.
+    /// The disk has not taken the sound for seconds, or has not answered at all
+    /// for ten. The sound is kept in memory and tried again. Said again every
+    /// minute while it lasts.
     CannotWrite,
 }
 
@@ -267,16 +281,16 @@ pub struct Break {
     /// When a person last said to go on. Only what comes after that is worth a
     /// question.
     person_at: Option<i64>,
+    /// When it really began, if a moment of sound lay in between.
+    counts_from: Option<i64>,
     told_long: bool,
 }
 
 impl Break {
     /// How long nobody who was there has heard of it.
     fn unattended(&self, now: Now) -> i64 {
-        now.boot_ms
-            - self
-                .person_at
-                .map_or(self.since.boot_ms, |p| p.max(self.since.boot_ms))
+        let began = self.counts_from.unwrap_or(self.since.boot_ms);
+        now.boot_ms - self.person_at.map_or(began, |p| p.max(began))
     }
 }
 
@@ -300,6 +314,46 @@ pub struct Saved {
     pub why: Reason,
     pub confirm_from: Option<u64>,
 }
+
+/// What to do with a piece of sound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Take {
+    No,
+    /// All zeros, and not yet clear whether they are sound. The next `Yes` says
+    /// that they were.
+    Wait,
+    /// Record it without its first `skip_ms`, which another stream has brought.
+    Yes {
+        skip_ms: i64,
+    },
+}
+
+/// The chosen microphone being tried beside a running one.
+struct Trial {
+    number: u64,
+    since: i64,
+    device: Option<Device>,
+    /// Milliseconds of each that it gave.
+    sound: i64,
+    zeros: i64,
+}
+
+/// An interruption whose end has not been told.
+struct Hold {
+    reason: Reason,
+    since: i64,
+    /// Real sound in milliseconds since it last seemed to be over, and since
+    /// when there have been zeros again.
+    sound: i64,
+    zeros_since: Option<i64>,
+    /// What the break before that sound knew.
+    person_at: Option<i64>,
+    told_long: bool,
+}
+
+/// Less sound than this in an interruption does not make two breaks of one, when
+/// it comes to asking about a long one.
+const BLIP_MS: i64 = 10_000;
 
 /// Compares the stamps of a running stream with the sound it brought, to find
 /// sound that was lost on the way. A late stamp is made up for by the next ones,
@@ -354,8 +408,16 @@ pub struct Machine {
     /// The number of the last `Open`, and of the stream in use or on its way.
     number: u64,
     current: u64,
-    /// The last `Open` is for the chosen microphone beside a running one.
-    trial: bool,
+    /// The stream before that one. Its last pieces may come late.
+    previous: u64,
+    /// No sound of the stream in use has been taken yet.
+    fresh: bool,
+    trial: Option<Trial>,
+    hold: Option<Hold>,
+    /// What the stream in use was asked for, and the microphone other than the
+    /// chosen one that worked last: it comes first when it has to be reopened.
+    asked: Option<String>,
+    worked: Option<String>,
     /// The stream in use is the chosen microphone's.
     on_chosen: bool,
     /// The stream in use has said which microphone it is.
@@ -450,7 +512,12 @@ impl Machine {
             told_open_app: false,
             number: 0,
             current: 0,
-            trial: false,
+            previous: 0,
+            fresh: true,
+            trial: None,
+            hold: None,
+            asked: None,
+            worked: None,
             on_chosen: false,
             named: false,
             chosen_at: None,
@@ -597,27 +664,63 @@ impl Machine {
 
     // ---- sound ----------------------------------------------------------
 
-    /// A piece of sound is there, `length_ms` long and ending at `at`. `false`
-    /// when it must not be recorded.
-    pub fn sound(&mut self, at: Now, length_ms: i64, all_zero: bool) -> bool {
+    /// A piece of sound of the stream `number` is there, `length_ms` long and
+    /// ending at `at`.
+    pub fn sound(&mut self, number: u64, at: Now, length_ms: i64, all_zero: bool) -> Take {
         let start = at.earlier(length_ms);
         self.wake(start, true);
         if at.boot_ms > self.seen.boot_ms {
             self.seen = at;
         }
-        let comes_in = match self.mic {
-            Mic::Live | Mic::Opening(_) => true,
-            // Real sound ends a hold whose end nobody told.
-            Mic::Held(_) => !all_zero && start.boot_ms >= self.held_since,
-            _ => false,
-        };
-        if self.mode != Mode::Running || !comes_in {
-            return false;
+        if self.mode != Mode::Running {
+            return Take::No;
         }
+        if self.trial.as_ref().is_some_and(|t| t.number == number) {
+            if !self.trial_won(length_ms, all_zero) {
+                return Take::No;
+            }
+        } else if number != self.current {
+            return self.late_sound(number, at, start, all_zero);
+        }
+        match self.mic {
+            Mic::Live | Mic::Opening(_) => {}
+            // Real sound ends a hold whose end nobody told.
+            Mic::Held(_) if !all_zero && start.boot_ms >= self.held_since => self.let_go(),
+            _ => return Take::No,
+        }
+        if let Some(hold) = &mut self.hold {
+            if all_zero {
+                let since = *hold.zeros_since.get_or_insert(start.boot_ms);
+                if at.boot_ms - since < self.limits.hold_zero_ms {
+                    return Take::Wait;
+                }
+                self.hold_again(at, since);
+                return Take::No;
+            }
+            hold.zeros_since = None;
+            hold.sound += length_ms;
+        }
+        // What two streams both heard is recorded once. Within one stream stamps
+        // may overlap: they are late, and the sound is not.
+        let mut skip_ms = 0;
+        if let Some(last) = self.last_sound.filter(|_| self.fresh) {
+            if at.boot_ms <= last.boot_ms {
+                return Take::No;
+            }
+            skip_ms = (last.boot_ms - start.boot_ms).max(0);
+        }
+        let most = if self.fresh {
+            self.end_pace();
+            self.limits.skip_ms
+        } else {
+            self.limits.stall_ms
+        };
+        self.fresh = false;
         if let Some(last) = self.last_sound.filter(|_| self.open.is_none())
-            && start.boot_ms - last.boot_ms > self.limits.stall_ms
+            && start.boot_ms - last.boot_ms > most
         {
-            // The loop was too busy to see that the microphone stood still.
+            // The loop was too busy to see that the microphone stood still, or
+            // the new stream began later than the old one ended.
             self.begin_break(Reason::Microphone, at);
         }
         self.end_break(start);
@@ -629,7 +732,97 @@ impl Machine {
         self.last_sound = Some(at);
         self.hear_device();
         self.plan_chosen(at.boot_ms);
+        Take::Yes { skip_ms }
+    }
+
+    /// The last pieces of a stream that was given up while they were under way.
+    /// They are sound like any other, but the new stream has yet to prove itself.
+    fn late_sound(&mut self, number: u64, at: Now, start: Now, all_zero: bool) -> Take {
+        let waiting = matches!(self.mic, Mic::Opening(_)) && self.hold.is_none();
+        let newer = (self.last_sound).is_none_or(|last| at.boot_ms >= last.boot_ms);
+        if number != self.previous || !waiting || !newer || all_zero {
+            return Take::No;
+        }
+        self.end_break(start);
+        self.last_sound = Some(at);
+        Take::Yes { skip_ms: 0 }
+    }
+
+    /// Sound of the chosen microphone beside the running one. `true` when it has
+    /// proved itself and is the stream in use from this piece on.
+    fn trial_won(&mut self, length_ms: i64, all_zero: bool) -> bool {
+        let Some(trial) = &mut self.trial else {
+            return false;
+        };
+        if all_zero {
+            trial.zeros += length_ms;
+            if trial.zeros >= self.limits.trial_zero_ms {
+                self.give_up_trial();
+            }
+            return false;
+        }
+        trial.sound += length_ms;
+        if trial.sound < self.limits.trial_sound_ms || self.mic != Mic::Live {
+            return false;
+        }
+        let Some(trial) = self.trial.take() else {
+            return false;
+        };
+        self.commands.push(Command::Close {
+            number: Some(self.current),
+        });
+        self.previous = 0;
+        self.current = trial.number;
+        self.asked.clone_from(&self.chosen);
+        self.fresh = true;
+        self.on_chosen = true;
+        self.worked = None;
+        self.named = trial.device.is_some();
+        let chosen = self.chosen.as_ref().map(|id| self.describe(id));
+        self.device = trial.device.or(chosen);
         true
+    }
+
+    /// The running stream goes on, and the next try is already planned.
+    fn give_up_trial(&mut self) {
+        if let Some(trial) = self.trial.take() {
+            self.commands.push(Command::Close {
+                number: Some(trial.number),
+            });
+        }
+    }
+
+    /// The system seems to have given the microphone back.
+    fn let_go(&mut self) {
+        if let Some(hold) = &mut self.hold {
+            hold.sound = 0;
+            hold.zeros_since = None;
+            if let Some(open) = &self.open {
+                hold.person_at = open.person_at;
+                hold.told_long = open.told_long;
+            }
+        }
+    }
+
+    /// It has not: since `zeros_since` there is nothing again.
+    fn hold_again(&mut self, now: Now, zeros_since: i64) {
+        let Some(mut hold) = self.hold.take() else {
+            return;
+        };
+        self.begin_break(hold.reason.clone(), now);
+        if let Some(open) = &mut self.open {
+            if hold.sound < BLIP_MS {
+                open.counts_from = Some(hold.since);
+                open.person_at = hold.person_at;
+                open.told_long = hold.told_long;
+            } else {
+                hold.since = open.since.boot_ms;
+            }
+        }
+        hold.zeros_since = None;
+        self.hold = Some(hold);
+        self.held_since = zeros_since;
+        self.mic = Mic::Held(now.boot_ms + self.limits.held_retry_ms);
     }
 
     /// The piece [`Machine::sound`] let through is written: the note is this
@@ -732,11 +925,15 @@ impl Machine {
         }
         self.end_pace();
         self.breaks += 1;
+        if self.mic == Mic::Live && !self.on_chosen {
+            self.worked.clone_from(&self.asked);
+        }
         let mut open = Break {
             reason,
             at: self.samples,
             since: self.last_sound.unwrap_or(now),
             person_at: None,
+            counts_from: None,
             told_long: false,
         };
         // No sound since the last break: it is the same one.
@@ -788,7 +985,7 @@ impl Machine {
             if was_live {
                 self.begin_break(Reason::System, now);
                 if !sound {
-                    self.open_microphone(now);
+                    self.reopen(now);
                 }
             }
             return;
@@ -798,8 +995,7 @@ impl Machine {
             self.ask_after_sleep(now);
         } else if !sound && !matches!(self.mic, Mic::Held(_)) {
             // A stream rarely survives a sleep, and does not always say so.
-            self.attempt = 0;
-            self.open_microphone(now);
+            self.reopen(now);
         }
     }
 
@@ -845,6 +1041,11 @@ impl Machine {
         if !there {
             list.push(self.chosen.clone());
         }
+        // One that worked is not left for the chosen one unseen. That is tried
+        // beside it.
+        if let Some(at) = list.iter().position(|d| d.is_some() && *d == self.worked) {
+            list[..=at].rotate_right(1);
+        }
         list
     }
 
@@ -856,6 +1057,7 @@ impl Machine {
             .flatten();
         self.device = device.as_ref().map(|id| self.describe(id));
         self.on_chosen = device == self.chosen;
+        self.asked.clone_from(&device);
         self.named = false;
         self.mic = Mic::Opening(now.boot_ms);
         self.ask_for(device, false);
@@ -863,9 +1065,17 @@ impl Machine {
 
     fn ask_for(&mut self, device: Option<String>, keep_current: bool) {
         self.number += 1;
-        self.trial = keep_current;
+        self.trial = keep_current.then_some(Trial {
+            number: self.number,
+            since: self.seen.boot_ms,
+            device: None,
+            sound: 0,
+            zeros: 0,
+        });
         if !keep_current {
+            self.previous = self.current;
             self.current = self.number;
+            self.fresh = true;
         }
         self.commands.push(Command::Open {
             number: self.number,
@@ -882,6 +1092,17 @@ impl Machine {
         self.mic = Mic::Held(now.boot_ms + self.limits.held_retry_ms);
     }
 
+    /// Opens a microphone from the start of the list, or goes on asking the
+    /// system for the one it holds.
+    fn reopen(&mut self, now: Now) {
+        if self.hold.is_some() {
+            self.try_held(now);
+        } else {
+            self.attempt = 0;
+            self.open_microphone(now);
+        }
+    }
+
     /// Another microphone records: when to try the chosen one again.
     fn plan_chosen(&mut self, now_ms: i64) {
         if self.chosen.is_none() {
@@ -889,6 +1110,7 @@ impl Machine {
         }
         if self.on_chosen {
             self.chosen_at = None;
+            self.worked = None;
             // One that works for a moment and dies is not tried ever faster.
             let since = *self.chosen_since.get_or_insert(now_ms);
             if now_ms - since >= self.limits.chosen_retry_ms {
@@ -914,7 +1136,8 @@ impl Machine {
     fn close(&mut self) {
         if self.mic != Mic::Closed {
             self.mic = Mic::Closed;
-            self.commands.push(Command::Close);
+            self.trial = None;
+            self.commands.push(Command::Close { number: None });
         }
     }
 
@@ -923,7 +1146,7 @@ impl Machine {
         self.attempt += 1;
         if self.attempt.is_multiple_of(self.candidates().len()) {
             if self.mic != Mic::Closed {
-                self.commands.push(Command::Close);
+                self.commands.push(Command::Close { number: None });
             }
             self.mic = Mic::Waiting(now.boot_ms + self.limits.retry_ms);
             if !self.told_no_microphone {
@@ -973,14 +1196,11 @@ impl Machine {
             Event::Opened { number, device } if running => self.opened(number, device),
             Event::OpenFailed { number, why } if running => self.open_failed(number, why, now),
             Event::Lost { number } if running => {
-                if self.trial && number == self.number {
-                    self.trial = false;
+                if self.trial.as_ref().is_some_and(|t| t.number == number) {
+                    self.trial = None;
                 } else if number == self.current {
                     match self.mic {
-                        Mic::Live => {
-                            self.begin_break(Reason::Microphone, now);
-                            self.open_microphone(now);
-                        }
+                        Mic::Live => self.stopped(now),
                         Mic::Opening(_) => {
                             self.begin_break(Reason::Microphone, now);
                             self.try_next(now);
@@ -989,28 +1209,37 @@ impl Machine {
                     }
                 }
             }
-            Event::Interrupted { reason } if running => {
-                self.begin_break(reason.clone(), now);
-                // The sound may have stopped before the system said why.
-                if let Some(open) = &mut self.open
-                    && matches!(open.reason, Reason::Microphone | Reason::System)
-                {
-                    open.reason = reason;
+            Event::Interrupted { reason } => {
+                let held = matches!(self.mic, Mic::Held(_));
+                if !(running && held && self.hold.is_some()) {
+                    self.hold = Some(Hold {
+                        reason: reason.clone(),
+                        since: now.boot_ms,
+                        sound: 0,
+                        zeros_since: None,
+                        person_at: None,
+                        told_long: false,
+                    });
                 }
-                self.held_since = now.boot_ms;
-                self.mic = Mic::Held(now.boot_ms + self.limits.held_retry_ms);
-            }
-            Event::InterruptionEnded if running => {
-                if matches!(self.mic, Mic::Held(_) | Mic::NeedsPerson) {
-                    self.attempt = 0;
-                    self.open_microphone(now);
+                if running {
+                    self.begin_break(reason.clone(), now);
+                    // The sound may have stopped before the system said why.
+                    if let Some(open) = &mut self.open
+                        && matches!(open.reason, Reason::Microphone | Reason::System)
+                    {
+                        open.reason = reason;
+                    }
+                    self.held_since = now.boot_ms;
+                    self.mic = Mic::Held(now.boot_ms + self.limits.held_retry_ms);
                 }
             }
-            Event::Opened { .. }
-            | Event::OpenFailed { .. }
-            | Event::Lost { .. }
-            | Event::Interrupted { .. }
-            | Event::InterruptionEnded => {}
+            Event::InterruptionEnded => {
+                self.hold = None;
+                if running && matches!(self.mic, Mic::Held(_) | Mic::NeedsPerson) {
+                    self.reopen(now);
+                }
+            }
+            Event::Opened { .. } | Event::OpenFailed { .. } | Event::Lost { .. } => {}
             Event::Resume => self.resumed(now),
             Event::Pause => {
                 if running {
@@ -1055,13 +1284,15 @@ impl Machine {
     }
 
     fn opened(&mut self, number: u64, device: Device) {
-        if self.trial && number == self.number {
-            self.trial = false;
-            self.current = number;
-            self.on_chosen = true;
-        } else if number != self.current {
+        if let Some(trial) = self.trial.as_mut().filter(|t| t.number == number) {
+            // Its name only: whether it works, its sound will tell.
+            trial.device = Some(device);
             return;
-        } else if self.named {
+        }
+        if number != self.current {
+            return;
+        }
+        if self.named {
             // The system moved the stream to another microphone.
             self.on_chosen = Some(&device.id) == self.chosen.as_ref();
         }
@@ -1073,12 +1304,16 @@ impl Machine {
     }
 
     fn open_failed(&mut self, number: u64, why: OpenError, now: Now) {
-        if self.trial && number == self.number {
+        if self.trial.as_ref().is_some_and(|t| t.number == number) {
             // The running one goes on, and the next try is already planned.
-            self.trial = false;
+            self.trial = None;
             return;
         }
         if number != self.current {
+            return;
+        }
+        if self.mic == Mic::Live && self.hold.is_some() {
+            self.hold_again(now, now.boot_ms);
             return;
         }
         if let Mic::Held(_) = self.mic {
@@ -1109,6 +1344,13 @@ impl Machine {
         }
     }
 
+    /// The running stream gives nothing any more.
+    fn stopped(&mut self, now: Now) {
+        self.hold_again(now, now.boot_ms);
+        self.begin_break(Reason::Microphone, now);
+        self.reopen(now);
+    }
+
     fn resumed(&mut self, now: Now) {
         let waits = matches!(self.mic, Mic::NeedsPerson | Mic::Waiting(_) | Mic::Held(_));
         if !matches!(self.mode, Mode::Paused | Mode::Asking)
@@ -1122,12 +1364,7 @@ impl Machine {
         }
         self.mode = Mode::Running;
         self.paused_at = None;
-        if let Mic::Held(_) = self.mic {
-            self.try_held(now);
-        } else {
-            self.attempt = 0;
-            self.open_microphone(now);
-        }
+        self.reopen(now);
     }
 
     fn disk(&mut self, bytes: u64) {
@@ -1189,9 +1426,12 @@ impl Machine {
         match self.mic {
             Mic::Live => {
                 let silent = self.last_sound.map_or(0, |t| now_ms - t.boot_ms);
+                let trial_ms = self.limits.open_ms + self.limits.trial_zero_ms;
+                if (self.trial.as_ref()).is_some_and(|t| now_ms - t.since > trial_ms) {
+                    self.give_up_trial();
+                }
                 if silent > self.limits.stall_ms {
-                    self.begin_break(Reason::Microphone, now);
-                    self.open_microphone(now);
+                    self.stopped(now);
                 } else if self.chosen_at.is_some_and(|t| now_ms >= t) {
                     self.chosen_at = None;
                     if !self.on_chosen {
