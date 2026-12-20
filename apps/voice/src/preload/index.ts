@@ -15,6 +15,7 @@ const api: VoiceApi = {
   stopMeter: () => ipcRenderer.send(VOICE_CHANNELS.meterStop),
   onMeter: (handler) => listen(VOICE_CHANNELS.meter, handler),
   openMicrophoneSettings: () => ipcRenderer.send(VOICE_CHANNELS.microphoneSettings),
+  freeSpace: () => ipcRenderer.invoke(VOICE_CHANNELS.freeSpace),
 
   record: (order) => ipcRenderer.invoke(VOICE_CHANNELS.record, order),
   recordMore: (order) => ipcRenderer.invoke(VOICE_CHANNELS.recordMore, order),
@@ -54,6 +55,8 @@ const api: VoiceApi = {
   onLanguageChanged: (handler) => listen(APP_CHANNELS.languageChanged, handler),
   getTheme: () => ipcRenderer.invoke(APP_CHANNELS.getTheme),
   onThemeChanged: (handler) => listen(APP_CHANNELS.themeChanged, handler),
+  getAutoSaveDefault: () => ipcRenderer.invoke(APP_CHANNELS.getAutoSaveDefault),
+  onAutoSaveDefaultChanged: (handler) => listen(APP_CHANNELS.autoSaveDefaultChanged, handler),
 }
 
 contextBridge.exposeInMainWorld('voiceApi', api)

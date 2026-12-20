@@ -24,6 +24,7 @@ import {
   voiceIsSettled,
   voiceRecording,
 } from '../../../voice/src/main/voice-main'
+import { resetSheetsShuttingDown } from '../../../sheets/src/main/sheets-main'
 import { VOICE_SHELL_CHANNELS, type RecordingNow } from '../shared/voice-api'
 import { activateDetached, detachedWindowForWebContents } from './detached-windows'
 import { syncQuickLookTray } from './quick-look/quick-look-window'
@@ -48,6 +49,7 @@ let away: BrowserWindow[] = []
 /** An update the person asked for during a recording. */
 let heldInstall: (() => void) | null = null
 let askingToQuit = false
+let systemEnding = false
 
 function comeBack(): void {
   const windows = away
@@ -150,8 +152,17 @@ function registerIpc(): void {
   handle(VOICE_SHELL_CHANNELS.removeModels, undefined, removeSpeechModels)
 }
 
+/**
+ * The computer shuts down, or the person signs out. Nothing is asked and nothing
+ * waits from here on: the recorder ends its recording by itself.
+ */
+export function systemIsEnding(): void {
+  systemEnding = true
+}
+
 /** A recording would lose its window. One in a window of its own keeps that one. */
 export function recordingHoldsWindow(): boolean {
+  if (systemEnding) return false
   const contents = voiceRecording()?.contents
   return voiceRecording() !== null && !(contents && detachedWindowForWebContents(contents.id))
 }
@@ -168,7 +179,7 @@ export async function mayCloseDespiteRecording(window: BrowserWindow): Promise<b
  * icon can bring a window back, one is left in the taskbar.
  */
 export function recordingHoldsApp(): boolean {
-  if (!voiceRecording()) return false
+  if (systemEnding || !voiceRecording()) return false
   void canHideWindow().then((can) => {
     if (can) return
     deps?.reveal()
@@ -181,8 +192,18 @@ export function recordingHoldsApp(): boolean {
  * The app is asked to end. True: not yet. The shell window asks about a recording
  * when it closes; here it is asked when there is none, or when the recording has a
  * window of its own, whose end would be taken for the end of a tab.
+ *
+ * The spreadsheets were told of the quit before the shell was, and would go on
+ * closing without a question; so they are told at once that it is held.
  */
 export function recordingHoldsQuit(): boolean {
+  const held = asksBeforeQuit()
+  if (held) resetSheetsShuttingDown()
+  return held
+}
+
+function asksBeforeQuit(): boolean {
+  if (systemEnding) return false
   if (askingToQuit) return true
   const recording = voiceRecording()
   if (!recording) return false
@@ -219,7 +240,7 @@ let left = false
  * to be on the disk first, and then the app is ended again.
  */
 export function voiceHoldsEnd(): boolean {
-  if (!deps || left) return false
+  if (!deps || left || systemEnding) return false
   const late = new Promise((resolve) => setTimeout(resolve, LEAVE_WITHIN_MS))
   void Promise.race([leaveVoice().catch(() => {}), late]).then(() => {
     left = true

@@ -1,0 +1,417 @@
+// @vitest-environment jsdom
+/** The screens before, during and right after a recording, as a person meets them. */
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LocaleProvider } from '../src/renderer/i18n/locale'
+import App from '../src/renderer/App'
+import { barsOf } from '../src/renderer/start/StartScreen'
+import type { SaveResult, VoiceApi, VoiceScreen } from '../src/shared/ipc'
+import {
+  FakePage,
+  heardBegins,
+  noteOf,
+  noteScreenOf,
+  pieceOf,
+  recordingOf,
+  statusOf,
+  voicesOf,
+} from './fake-page'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let page: FakePage
+let host: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+  localStorage.clear()
+  window.matchMedia = vi.fn(() => ({ matches: false })) as never
+  page = new FakePage()
+  window.voiceApi = page.api as unknown as VoiceApi
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+})
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+  vi.useRealTimers()
+})
+
+async function show(screen: VoiceScreen): Promise<void> {
+  page.screen = screen
+  const app = createElement(App)
+  await act(async () =>
+    root.render(createElement(LocaleProvider, { initial: 'ko', children: app })),
+  )
+}
+const say = (work: () => void): Promise<void> => act(async () => work())
+const buttons = () => [...host.querySelectorAll('button')]
+const button = (name: string): HTMLButtonElement => {
+  const found = buttons().find((one) => (one.ariaLabel ?? one.textContent) === name)
+  if (!found) throw new Error(`no button ${name}: ${buttons().map((one) => one.textContent)}`)
+  return found
+}
+const has = (name: string) => buttons().some((one) => one.textContent === name)
+const click = (name: string) => act(async () => button(name).click())
+const dialog = () => host.querySelector('[role="dialog"]')
+const key = (target: EventTarget, init: KeyboardEventInit) =>
+  act(async () => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }))
+  })
+async function type(input: HTMLInputElement, text: string): Promise<void> {
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  await act(async () => {
+    set.call(input, text)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+describe('the start screen', () => {
+  it('opens the microphone only while it is looked at', async () => {
+    await show({ screen: 'start', nothingRecorded: false })
+    expect(page.api.startMeter).toHaveBeenCalledWith(null)
+    const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    await say(() => document.dispatchEvent(new Event('visibilitychange')))
+    expect(page.api.stopMeter).toHaveBeenCalledTimes(1)
+    visible.mockRestore()
+    await say(() => document.dispatchEvent(new Event('visibilitychange')))
+    expect(page.api.startMeter).toHaveBeenCalledTimes(2)
+    await show({ screen: 'start', nothingRecorded: false })
+    await act(async () => root.render(null))
+    expect(page.api.stopMeter).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows whether sound comes in, and records with what was chosen', async () => {
+    await show({ screen: 'start', nothingRecorded: false })
+    const usb = { id: 'b', name: 'USB 회의용 마이크' }
+    await say(() => {
+      page.meter({ type: 'microphones', microphones: [{ id: 'a', name: '내장' }, usb] })
+      page.meter({ type: 'opened', microphone: { id: 'a', name: '내장' } })
+      page.meter({ type: 'level', level: 0 })
+    })
+    expect(host.textContent).toContain('시스템 기본 마이크(내장)')
+    expect(host.textContent).toContain('조용합니다')
+    await say(() => page.meter({ type: 'level', level: 0.5 }))
+    expect(host.textContent).toContain('소리가 들어오고 있습니다')
+    expect(host.querySelectorAll('.vn-meter .on')).toHaveLength(barsOf(0.5))
+
+    await act(async () => host.querySelector<HTMLButtonElement>('.gs-dd-btn')!.click())
+    const option = [...host.querySelectorAll('[role="option"]')].find(
+      (one) => one.textContent === usb.name,
+    ) as HTMLElement
+    await act(async () => option.click())
+    expect(page.api.chooseMicrophone).toHaveBeenCalledWith('b')
+    await click('녹음 시작')
+    expect(page.api.record).toHaveBeenCalledWith({ microphone: 'b', language: 'auto' })
+  })
+
+  it('says why a recording did not start, and listens again', async () => {
+    await show({ screen: 'start', nothingRecorded: false })
+    page.api.record.mockResolvedValue({ ok: false, why: 'no-recorder' })
+    await click('녹음 시작')
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain('이음오피스를 다시 설치')
+    expect(page.api.startMeter).toHaveBeenCalledTimes(2)
+    expect(button('녹음 시작').disabled).toBe(false)
+  })
+
+  it('leads to the settings when the microphone may not be used', async () => {
+    await show({ screen: 'start', nothingRecorded: false })
+    await say(() => page.meter({ type: 'failed', why: 'not-allowed' }))
+    await click('설정 열기')
+    expect(page.api.openMicrophoneSettings).toHaveBeenCalled()
+  })
+
+  it('counts loudness in steps of two decibels', () => {
+    expect([0, 0.001, 0.01, 0.1, 1].map(barsOf)).toEqual([0, 0, 4, 14, 24])
+  })
+})
+
+describe('the recording', () => {
+  const clock = () => host.querySelector('[role="timer"]')!.textContent
+
+  it('goes on at the same time when its page is drawn anew', async () => {
+    await show(recordingOf({ appendFromMs: 60_000 }))
+    expect(clock()).toBe('02:05')
+    const { screen: _screen, items: _items, ...live } = recordingOf({ appendFromMs: 60_000 })
+    await say(() => page.status({ ...live, status: statusOf({ durationMs: 125_000 }) }))
+    expect(clock()).toBe('03:05')
+  })
+
+  it('takes marks and memos, and one that was being written when it ends', async () => {
+    await show(recordingOf())
+    await key(window, { code: 'KeyM', key: 'm', ctrlKey: true })
+    expect(page.api.addItem).toHaveBeenLastCalledWith({ kind: 'mark', text: '' })
+    const input = host.querySelector<HTMLInputElement>('.vn-field')!
+    await type(input, ' 사진은 새로 ')
+    await key(input, { key: 'Enter', isComposing: true })
+    expect(page.api.addItem).toHaveBeenCalledTimes(1)
+    await key(input, { key: 'Enter' })
+    expect(page.api.addItem).toHaveBeenLastCalledWith({ kind: 'memo', text: '사진은 새로' })
+    expect(input.value).toBe('')
+
+    await type(input, '인쇄 부수')
+    await click('녹음 마치기')
+    expect(page.api.addItem).toHaveBeenLastCalledWith({ kind: 'memo', text: '인쇄 부수' })
+    expect(page.api.command).toHaveBeenCalledWith({ type: 'finish' })
+  })
+
+  it('keeps the words of a memo that could not be kept', async () => {
+    await show(recordingOf())
+    page.api.addItem.mockRejectedValue(new Error('disk'))
+    const input = host.querySelector<HTMLInputElement>('.vn-field')!
+    await type(input, '메모')
+    await key(input, { key: 'Enter' })
+    expect(input.value).toBe('메모')
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain('메모를 남기지 못했습니다')
+  })
+
+  it('lets a person try again when it was not finished', async () => {
+    await show(recordingOf())
+    page.api.command.mockResolvedValue(false)
+    await click('녹음 마치기')
+    expect(host.textContent).toContain('녹음을 마치지 못했습니다')
+    expect(button('녹음 마치기').disabled).toBe(false)
+  })
+
+  it('asks after a long break, and asks again before anything is thrown away', async () => {
+    const lengthMs = 12 * 60_000
+    const notice = {
+      type: 'ask-after-break',
+      confirmFromMs: 5_000,
+      reason: 'call',
+      lengthMs,
+    } as const
+    const status = statusOf({ confirmFromMs: 5_000, notices: [notice], durationMs: 4_325_000 })
+    await show(recordingOf({ status }))
+    expect(host.textContent).toContain('12분 끊겼다가')
+    expect(host.textContent).toContain('1시간 12분')
+    await click('이어진 부분 버리고 마치기')
+    expect(page.api.command).not.toHaveBeenCalled()
+    expect(dialog()!.textContent).toContain('되돌릴 수 없습니다')
+    expect(document.activeElement).toBe(button('돌아가기'))
+    await key(document.activeElement!, { key: 'Escape' })
+    expect([dialog(), page.api.command.mock.calls.length]).toEqual([null, 0])
+    await click('이어진 부분 버리고 마치기')
+    await click('버리고 마치기')
+    const order = { type: 'discard-and-finish', confirmFromMs: 5_000 }
+    expect(page.api.command).toHaveBeenCalledWith(order)
+  })
+
+  it('does not go on by itself after a long sleep', async () => {
+    const notices = [{ type: 'ask-after-sleep', lengthMs: 3_600_000 } as const]
+    await show(recordingOf({ status: statusOf({ state: 'asking', notices }) }))
+    expect(host.textContent).toContain('PC가 잠든 동안')
+    expect(host.querySelector('.vn-record')!.getAttribute('data-state')).not.toBe('recording')
+    await click('이어서 녹음')
+    expect(page.api.command).toHaveBeenCalledWith({ type: 'resume' })
+  })
+
+  it('never looks as if it recorded when it does not', async () => {
+    await show(recordingOf({ trouble: 'lost' }))
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain('다시 시작하지 못했습니다')
+    expect(host.querySelector('.vn-record')!.getAttribute('data-state')).toBe('lost')
+    expect(has('잠시 멈춤')).toBe(false)
+    expect(host.querySelector('.vn-status')!.textContent).toContain('소리를 저장하지 않는 중')
+    await click('다시 시도')
+    expect(page.api.command).toHaveBeenCalledWith({ type: 'retry' })
+  })
+
+  it('says which microphone it took instead of the one that went', async () => {
+    const { screen: _screen, items: _items, ...live } = recordingOf()
+    await show(recordingOf())
+    const usb = { id: 'b', name: 'USB 마이크' }
+    await say(() => page.status({ ...live, status: statusOf({ microphone: usb }) }))
+    expect(host.textContent).toContain('지금은 USB 마이크입니다')
+  })
+})
+
+describe('a recording that just ended', () => {
+  it('is kept when the question is closed, and the models are asked for after that', async () => {
+    await show(noteScreenOf())
+    expect(document.activeElement).toBe(dialog()!.querySelector('.primary'))
+    const missing = [
+      { file: 'cohere-transcribe.gguf', bytes: 385_788_960 },
+      { file: 'Nemotron-3-Diarization-Q8_0.gguf', bytes: 108_664_384 },
+    ]
+    page.api.models.mockResolvedValue({ available: true, languages: [], missing })
+    await key(document.activeElement!, { key: 'Escape' })
+    expect(page.api.keepForLater).toHaveBeenCalledTimes(1)
+    expect(page.api.discardRecording).not.toHaveBeenCalled()
+    expect(dialog()).toBeNull()
+    await say(() => page.hearing({ kind: 'no-models' }))
+    expect(dialog()!.textContent).toContain('494MB')
+    let arrived: (result: { ok: true }) => void = () => {}
+    page.api.getModels.mockReturnValue(new Promise((done) => (arrived = done)))
+    await click('받기')
+    expect(dialog()).toBeNull()
+    await say(() => page.models(0.4))
+    expect(host.querySelector('progress')!.value).toBeCloseTo(0.4)
+    page.api.models.mockResolvedValue({ available: true, languages: [], missing: [] })
+    await say(() => arrived({ ok: true }))
+    expect(host.querySelector('progress')).toBeNull()
+  })
+
+  it('is asked about until it is saved, also after a person backs out of the place', async () => {
+    await show(noteScreenOf())
+    page.api.save.mockResolvedValueOnce({ ok: false, why: 'canceled' })
+    const save = () =>
+      act(async () => dialog()!.querySelector<HTMLButtonElement>('.primary')!.click())
+    await save()
+    expect(dialog()).not.toBeNull()
+    page.api.save.mockResolvedValueOnce({
+      ok: false,
+      why: 'failed',
+      error: '디스크가 가득 찼습니다.',
+    })
+    await save()
+    expect(dialog()!.textContent).toContain('디스크가 가득 찼습니다.')
+    await save()
+    expect(dialog()).toBeNull()
+    expect(host.querySelector('.vn-status')!.textContent).toContain('저장됨')
+  })
+
+  it('is thrown away only after a second question', async () => {
+    await show(noteScreenOf({ unsavedSound: 'append', filePath: 'C:\\회의.voicenote' }))
+    await click('버리기')
+    expect(page.api.discardRecording).not.toHaveBeenCalled()
+    expect(dialog()!.textContent).toContain('원래 노트는 그대로 둡니다')
+    await key(document.activeElement!, { key: 'Escape' })
+    expect(dialog()!.textContent).toContain('녹음을 저장할까요?')
+    await click('버리기')
+    await click('버리기')
+    expect(page.api.discardRecording).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the writing down', () => {
+  const texts = () =>
+    [...host.querySelectorAll('.vn-turn')].map((turn) => [
+      turn.querySelector('bdi')!.textContent,
+      turn.querySelector('p')?.textContent ?? null,
+    ])
+
+  it('shows who speaks first, then the text, under the same names', async () => {
+    const hearing = { kind: 'hearing', step: 'words', atMs: 0, again: false } as const
+    await show(noteScreenOf({ justRecorded: false, hearing }))
+    await say(() => {
+      page.heard(heardBegins())
+      page.heard(voicesOf([1, 0, 4], [0, 4, 10]))
+    })
+    expect(texts()).toEqual([
+      ['화자 1', null],
+      ['화자 2', null],
+    ])
+    await say(() => page.heard(pieceOf(0, 4, '안녕하세요.')))
+    expect(texts()).toEqual([
+      ['화자 1', '안녕하세요.'],
+      ['화자 2', null],
+    ])
+    await say(() => {
+      page.heard(pieceOf(4, 10, '반갑습니다.'))
+      page.hearing({ kind: 'idle' })
+    })
+    expect(texts()).toEqual([
+      ['화자 1', '안녕하세요.'],
+      ['화자 2', '반갑습니다.'],
+    ])
+    // The engine's text is nothing the person has to save.
+    expect(page.api.setDirty).not.toHaveBeenCalled()
+  })
+
+  it('can be stopped and gone on with', async () => {
+    const hearing = { kind: 'hearing', step: 'words', atMs: 5_000, again: false } as const
+    await show(noteScreenOf({ justRecorded: false, hearing }))
+    expect(host.textContent).toContain('글로 옮기는 중 50%')
+    await click('멈추기')
+    expect(page.api.stopHearing).toHaveBeenCalled()
+    await say(() => page.hearing({ kind: 'stopped' }))
+    await click('이어서 옮기기')
+    expect(page.api.goOnHearing).toHaveBeenCalled()
+  })
+
+  it('says so when nobody spoke, and when this computer cannot do it', async () => {
+    const note = noteOf()
+    const done = { ...note.transcript, state: 'done' as const, nextMs: 10_000 }
+    await show(noteScreenOf({ justRecorded: false, note: { ...note, transcript: done } }))
+    expect(host.textContent).toContain('말소리를 찾지 못했습니다')
+    await say(() => page.hearing({ kind: 'no-engine' }))
+    expect(host.textContent).toContain('이 PC에서는 글로 옮길 수 없습니다')
+  })
+
+  it('done once more replaces the text as one step, which can be taken back', async () => {
+    vi.useFakeTimers()
+    await show(
+      noteScreenOf({ justRecorded: false, filePath: 'C:\\a.voicenote', unsavedSound: null }),
+    )
+    await say(() => {
+      page.heard(heardBegins())
+      page.heard(voicesOf([0, 0, 10]))
+      page.heard(pieceOf(0, 10, 'old words'))
+    })
+    await say(() => {
+      page.heard(heardBegins(), true)
+      page.heard(voicesOf([0, 0, 10]), true)
+    })
+    expect(texts()).toEqual([['화자 1', 'old words']])
+    await say(() => page.heard(pieceOf(0, 10, 'new words'), true))
+    expect(texts()).toEqual([['화자 1', 'new words']])
+    expect(page.api.setDirty).toHaveBeenLastCalledWith(true)
+    await act(async () => vi.advanceTimersByTime(2_000))
+    expect(page.api.writeDraft.mock.lastCall![0]).toMatchObject({ tookRedo: true })
+    await key(window, { code: 'KeyZ', key: 'z', ctrlKey: true })
+    expect(texts()).toEqual([['화자 1', 'old words']])
+    expect(page.api.setDirty).toHaveBeenLastCalledWith(false)
+  })
+})
+
+describe('saving', () => {
+  const changed = async () => {
+    await show(
+      noteScreenOf({ justRecorded: false, filePath: 'C:\\a.voicenote', unsavedSound: null }),
+    )
+    await say(() => {
+      page.heard(heardBegins(), true)
+      page.heard(voicesOf([0, 0, 10]), true)
+      page.heard(pieceOf(0, 10, 'words'), true)
+    })
+  }
+
+  it('tells the app when it was asked to save, and writes no copy after that', async () => {
+    vi.useFakeTimers()
+    await changed()
+    await say(() => page.askToSave())
+    expect(page.api.sendSaveRequestAck).toHaveBeenCalledWith(true)
+    await act(async () => vi.advanceTimersByTime(10_000))
+    expect(page.api.writeDraft).not.toHaveBeenCalled()
+  })
+
+  it('does not call saved what was changed while it was being saved', async () => {
+    await changed()
+    let saved: (result: SaveResult) => void = () => {}
+    page.api.save.mockReturnValue(new Promise((done) => (saved = done)))
+    await say(() => page.askToSave())
+    await key(window, { code: 'KeyZ', key: 'z', ctrlKey: true })
+    await say(() => saved({ ok: true, filePath: 'C:\\a.voicenote', soundMissing: false }))
+    expect(page.api.setDirty).toHaveBeenLastCalledWith(true)
+    expect(host.querySelector('.vn-status')!.textContent).toContain('바뀐 내용 있음')
+  })
+
+  it('brings what was just typed along when the app has news about the note', async () => {
+    await changed()
+    await say(() => page.reload())
+    expect(page.api.writeDraft).toHaveBeenCalledTimes(1)
+    const [draft, load] = [page.api.writeDraft, page.api.load].map(({ mock }) =>
+      mock.invocationCallOrder.at(-1)!,
+    )
+    expect(draft).toBeLessThan(load!)
+  })
+
+  it('answers when the computer shuts down', async () => {
+    await changed()
+    await say(() => page.draftNow())
+    expect(page.api.writeDraft).toHaveBeenCalledTimes(1)
+    expect(page.api.sendDraftNowDone).toHaveBeenCalled()
+  })
+})

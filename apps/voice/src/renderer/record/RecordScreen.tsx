@@ -1,0 +1,190 @@
+import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { formatNoteTime } from '@genoffice/voice-note'
+import type { LiveRecording, RecordingCommand, RecordingScreen } from '../../shared/ipc'
+import { noticeMessage } from '../../shared/notices'
+import { Button } from '../components/controls'
+import { useI18n, type StringKey } from '../i18n/locale'
+import { Memos } from './Memos'
+import { Questions } from './Questions'
+import { Wave } from './Wave'
+
+const MICROPHONE_SHOWN_MS = 8_000
+
+/** What the recording is doing, for the line beside its time. */
+export function stateText({ status, trouble }: Omit<LiveRecording, 'items'>): StringKey {
+  if (trouble === 'lost') return 'lost'
+  if (trouble) return trouble
+  if (status.saving || status.state === 'finished') return 'finishing'
+  switch (status.state) {
+    case 'recording':
+      return 'recording'
+    case 'paused':
+      return 'paused'
+    case 'asking':
+      return 'waitingAnswer'
+    default:
+      return 'waitingMicrophone'
+  }
+}
+
+/** The recording as the app knows it. A page that was drawn anew is told right away. */
+function useLive(screen: RecordingScreen): LiveRecording {
+  const [live, setLive] = useState<LiveRecording>(screen)
+  useEffect(() => {
+    const stops = [
+      window.voiceApi.onStatus((next) => setLive((now) => ({ ...now, ...next }))),
+      window.voiceApi.onItems((items) => setLive((now) => ({ ...now, items }))),
+    ]
+    return () => stops.forEach((stop) => stop())
+  }, [])
+  return live
+}
+
+/** The name of the microphone for a while after the recorder took another one. */
+function useNewMicrophone({ microphone }: LiveRecording['status']): string | null {
+  const last = useRef(microphone)
+  const [shown, setShown] = useState<string | null>(null)
+  const id = microphone?.id
+  useEffect(() => {
+    const before = last.current
+    if (!microphone || microphone.id === before?.id) return
+    last.current = microphone
+    if (!before) return
+    setShown(microphone.name)
+    const timer = setTimeout(() => setShown(null), MICROPHONE_SHOWN_MS)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the id tells one from the other
+  }, [id])
+  return shown
+}
+
+export function RecordScreen({ screen }: { screen: RecordingScreen }): ReactElement {
+  const { t } = useI18n()
+  const live = useLive(screen)
+  const { status, trouble, maySleep, appendFromMs, items } = live
+  const newMicrophone = useNewMicrophone(status)
+  const typed = useRef('')
+  const [failure, setFailure] = useState<StringKey | null>(null)
+  const [finishing, setFinishing] = useState(false)
+  const state = stateText(live)
+  const recording = state === 'recording'
+  const paused = status.state === 'paused'
+
+  const order = async (command: RecordingCommand, said: StringKey = 'commandFailed') => {
+    setFailure(null)
+    const taken = await window.voiceApi.command(command).catch(() => false)
+    if (!taken) setFailure(said)
+    return taken
+  }
+  const memoFailed = () => setFailure('memoFailed')
+  const mark = () => void window.voiceApi.addItem({ kind: 'mark', text: '' }).catch(memoFailed)
+  const finish = async () => {
+    setFinishing(true)
+    const memo = typed.current.trim()
+    // A memo that could not be kept is no reason to go on recording.
+    if (memo) await window.voiceApi.addItem({ kind: 'memo', text: memo }).catch(() => {})
+    // When it worked, the note takes the place of this screen.
+    if (!(await order({ type: 'finish' }, 'finishFailed'))) setFinishing(false)
+  }
+
+  const markNow = useRef(mark)
+  markNow.current = mark
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const plain = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey
+      if (!plain || event.code !== 'KeyM' || event.repeat) return
+      event.preventDefault()
+      markNow.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const notices = status.notices.filter(
+    ({ type }) => type !== 'ask-after-break' && type !== 'ask-after-sleep',
+  )
+  const busy = finishing || state === 'finishing' || trouble === 'restarting'
+  return (
+    <main className="vn-mid">
+      <div className="vn-record" data-state={state}>
+        <div className="vn-group">
+          <div className="vn-row vn-clock">
+            <span className="vn-dot" aria-hidden="true" />
+            <h1 className="vn-num" role="timer">
+              {formatNoteTime(appendFromMs + status.durationMs)}
+            </h1>
+            <span className="vn-dim" role="status">
+              {recording && status.microphone ? status.microphone.name : t(state)}
+            </span>
+            <span className="vn-grow" />
+            <Button icon="flag" onClick={mark}>
+              {t('addMark')}
+            </Button>
+            {status.state !== 'asking' && trouble !== 'lost' && (
+              <Button
+                icon={paused ? 'mic' : 'pause'}
+                disabled={busy}
+                onClick={() => void order({ type: paused ? 'resume' : 'pause' })}
+              >
+                {t(paused ? 'resume' : 'pause')}
+              </Button>
+            )}
+            <Button kind="primary" icon="stop" disabled={busy} onClick={() => void finish()}>
+              {t('finish')}
+            </Button>
+          </div>
+          {appendFromMs > 0 && (
+            <p className="vn-cap">{t('goesOnFrom', { time: formatNoteTime(appendFromMs) })}</p>
+          )}
+        </div>
+
+        {failure && (
+          <p className="vn-say danger" role="alert">
+            {t(failure)}
+          </p>
+        )}
+        {trouble === 'lost' && (
+          <section className="vn-ask danger" role="alert">
+            <h2>{t('noticeLost')}</h2>
+            <p>{t('lostDetail')}</p>
+            <div className="vn-row">
+              <Button onClick={() => void order({ type: 'retry' })}>{t('tryAgain')}</Button>
+            </div>
+          </section>
+        )}
+        {!trouble && <Questions status={status} order={(command) => void order(command)} />}
+        {newMicrophone && (
+          <p className="vn-say" role="status">
+            {t('microphoneNow', { name: newMicrophone })}
+          </p>
+        )}
+        {maySleep && (
+          <p className="vn-say" role="status">
+            <b>{t('noticeMaySleep')}</b> {t('noticeMaySleepBody')}
+          </p>
+        )}
+        {notices.map((notice) => {
+          const { title, body } = noticeMessage(notice, t)
+          return (
+            <section key={notice.type} className="vn-say" role="status">
+              <b>{title}</b> {body}
+              {notice.type === 'microphone-not-allowed' && (
+                <Button onClick={() => window.voiceApi.openMicrophoneSettings()}>
+                  {t('openSettings')}
+                </Button>
+              )}
+            </section>
+          )
+        })}
+
+        <Wave at={status.durationMs} level={status.level} />
+        {status.power.battery && (
+          <p className="vn-cap">
+            {t('lidStops')} {status.power.screenKeptOn && t('screenStaysOn')}
+          </p>
+        )}
+        <Memos items={items} fromMs={appendFromMs} typed={typed} onFailed={memoFailed} />
+      </div>
+    </main>
+  )
+}

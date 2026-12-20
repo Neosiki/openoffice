@@ -1,0 +1,251 @@
+/**
+ * The note of this tab as the person works on it: one history, what the engine
+ * adds, and the two ways changes are kept, the file and the copy for after a crash.
+ */
+import {
+  absorbHeard,
+  addRecord,
+  NoteHistory,
+  withRedo,
+  type Heard,
+  type HeardRecord,
+  type VoiceNote,
+} from '@genoffice/voice-note'
+import type {
+  EditedNote,
+  HearingState,
+  NoteScreen,
+  PlayableSound,
+  SaveMode,
+  SaveResult,
+  VoiceApi,
+} from '../../shared/ipc'
+
+const DRAFT_EVERY_MS = 2_000
+
+export interface NoteView {
+  note: VoiceNote
+  title: string
+  filePath: string | null
+  dirty: boolean
+  canUndo: boolean
+  canRedo: boolean
+  saving: boolean
+  hearing: HearingState
+  heard: Heard | null
+  sounds: readonly PlayableSound[]
+  readOnly: boolean
+  damaged: boolean
+  leftOut: boolean
+  soundMissing: boolean
+  unsavedSound: NoteScreen['unsavedSound']
+  justRecorded: boolean
+  /** why the last save did not work, as a sentence */
+  saveError: string | null
+}
+
+const nameOf = (path: string): string =>
+  path
+    .split(/[\\/]/)
+    .at(-1)!
+    .replace(/\.voicenote$/i, '')
+
+export class OpenNote {
+  private readonly history: NoteHistory
+  private redo: Heard | null
+  private tookRedo = false
+  /** Counts what the person did, to know whether more came while it was being saved. */
+  private steps = 0
+  /**
+   * The file holds another state than the history was told, because the person went
+   * on during a save. Everything counts as changed until the next one.
+   */
+  private apart = false
+  private view: NoteView
+  private readonly listeners = new Set<() => void>()
+  private draftTimer: ReturnType<typeof setTimeout> | null = null
+  private saveRuns: Promise<SaveResult> | null = null
+
+  constructor(
+    private readonly api: VoiceApi,
+    screen: NoteScreen,
+  ) {
+    this.history = new NoteHistory(screen.note, !screen.restored)
+    this.redo = screen.redo
+    this.view = {
+      note: screen.note,
+      title: screen.title,
+      filePath: screen.filePath,
+      dirty: screen.restored,
+      canUndo: false,
+      canRedo: false,
+      saving: false,
+      hearing: screen.hearing,
+      heard: screen.heard,
+      sounds: screen.sounds,
+      readOnly: screen.readOnly,
+      damaged: Object.values(screen.issues ?? {}).some((issue) => issue !== null),
+      leftOut: screen.leftOut,
+      soundMissing: false,
+      unsavedSound: screen.unsavedSound,
+      justRecorded: screen.justRecorded,
+      saveError: null,
+    }
+    this.takeRedo()
+  }
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+  readonly getView = (): NoteView => this.view
+
+  private get dirty(): boolean {
+    return this.apart || this.history.dirty
+  }
+
+  private show(change: Partial<NoteView> = {}): void {
+    const { note, canUndo, canRedo } = this.history
+    this.view = { ...this.view, ...change, note, dirty: this.dirty, canUndo, canRedo }
+    for (const listener of this.listeners) listener()
+  }
+
+  // ---- what the person does ------------------------------------------------------
+
+  /** Edits that follow one another with the same `group` are undone together. */
+  edit(next: VoiceNote, group?: string): void {
+    if (!this.view.readOnly && this.history.edit(next, group)) this.stepped()
+  }
+  undoStep(): void {
+    if (this.history.undo()) this.stepped()
+  }
+  redoStep(): void {
+    if (this.history.redo()) this.stepped()
+  }
+
+  private stepped(): void {
+    this.steps++
+    const { dirty } = this
+    if (dirty !== this.view.dirty) this.api.setDirty(dirty)
+    if (dirty) this.draftLater()
+    else this.dropTimer()
+    this.show()
+  }
+
+  private edited(): EditedNote {
+    const { manifest, transcript, notes } = this.history.note
+    const { language, models } = manifest
+    return { language, models, transcript, notes, tookRedo: this.tookRedo }
+  }
+
+  // ---- kept for after a crash ----------------------------------------------------
+
+  private draftLater(): void {
+    this.draftTimer ??= setTimeout(() => void this.writeDraft(), DRAFT_EVERY_MS)
+  }
+  private dropTimer(): void {
+    if (this.draftTimer) clearTimeout(this.draftTimer)
+    this.draftTimer = null
+  }
+
+  /** Sends what has not been sent yet. */
+  async writeDraft(): Promise<void> {
+    if (!this.draftTimer) return
+    this.dropTimer()
+    try {
+      await this.api.writeDraft(this.edited())
+    } catch {
+      // The disk does not take it now; it is tried again as long as it is needed.
+      if (this.dirty) this.draftLater()
+    }
+  }
+
+  // ---- the file --------------------------------------------------------------------
+
+  /** One save after the other. `auto`: nothing is asked, and it may come to nothing. */
+  async save(mode: SaveMode, auto = false): Promise<SaveResult> {
+    while (this.saveRuns) await this.saveRuns.catch(() => {})
+    const run = this.saveNow(mode, auto)
+    this.saveRuns = run
+    try {
+      return await run
+    } finally {
+      this.saveRuns = null
+    }
+  }
+
+  private async saveNow(mode: SaveMode, auto: boolean): Promise<SaveResult> {
+    const { steps, tookRedo } = this
+    // A copy written after the save would come back as changes that are not saved.
+    this.dropTimer()
+    this.show({ saving: true, saveError: null })
+    const result = await this.api
+      .save({ mode, ...(auto && { auto }), note: this.edited() })
+      .catch((): SaveResult => ({ ok: false, why: 'failed', error: '' }))
+    if (!result.ok) {
+      if (this.dirty) this.draftLater()
+      this.show({ saving: false, saveError: result.why === 'failed' ? result.error : null })
+      return result
+    }
+    this.apart = this.steps !== steps
+    if (this.apart) {
+      this.api.setDirty(true)
+      this.draftLater()
+    } else this.history.markSaved()
+    if (tookRedo) this.tookRedo = false
+    this.show({
+      saving: false,
+      filePath: result.filePath,
+      title: nameOf(result.filePath),
+      soundMissing: result.soundMissing,
+      unsavedSound: null,
+      justRecorded: false,
+    })
+    return result
+  }
+
+  /** [Later], or the question was closed. */
+  async keepForLater(): Promise<void> {
+    this.show({ justRecorded: false })
+    await this.api.keepForLater()
+  }
+
+  renamed(filePath: string): void {
+    this.show({ filePath, title: nameOf(filePath) })
+  }
+
+  // ---- the engine --------------------------------------------------------------------
+
+  hears(hearing: HearingState): void {
+    // A person stopped "transcribe again": what it had is thrown away.
+    if (
+      hearing.kind === 'idle' &&
+      this.view.hearing.kind === 'hearing' &&
+      this.view.hearing.again
+    ) {
+      this.redo = null
+    }
+    this.show({ hearing })
+  }
+
+  heardRecord(record: HeardRecord, again: boolean): void {
+    if (again) {
+      this.redo = addRecord(this.redo, record)
+      return this.takeRedo()
+    }
+    const heard = addRecord(this.view.heard, record)
+    if (heard) absorbHeard(this.history, heard)
+    this.show({ heard })
+  }
+
+  /** The whole sound was heard again: that replaces the text, as one edit. */
+  private takeRedo(): void {
+    if (!this.redo || this.view.readOnly) return
+    const next = withRedo(this.history.note, this.redo)
+    if (next === this.history.note) return
+    this.redo = null
+    this.tookRedo = true
+    this.history.edit(next)
+    this.stepped()
+  }
+}
