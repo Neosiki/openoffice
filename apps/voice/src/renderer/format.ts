@@ -27,7 +27,7 @@ export function lengthText(ms: number, t: TFunc): string {
 
 /** `22분 47초`: to the second, for somebody who wants to know that all of it is there. */
 export function exactLength(ms: number, t: TFunc): string {
-  const all = Math.round(ms / 1_000)
+  const all = Math.floor(ms / 1_000)
   const [hours, minutes, seconds] = [Math.floor(all / 3_600), Math.floor(all / 60) % 60, all % 60]
   if (hours > 0) return t('allUnits', { hours, minutes, seconds })
   return minutes > 0 ? t('minutesSeconds', { minutes, seconds }) : t('seconds', { seconds })

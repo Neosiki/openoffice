@@ -4,6 +4,7 @@
  * something else, as after an undo or a replacement.
  */
 import { useEffect, useLayoutEffect, useRef, type ReactElement } from 'react'
+import { flushSync } from 'react-dom'
 import { joinWithPrevious, replaceTurnText, splitTurn, type Turn } from '@genoffice/voice-note'
 import { useI18n } from '../i18n/locale'
 import type { OpenNote } from '../note/open-note'
@@ -21,14 +22,16 @@ export const typedWithin = (ms: number): boolean => performance.now() - lastType
 export const textOfTurn = (id: string): HTMLElement | null =>
   document.querySelector(`[data-text="${CSS.escape(id)}"]`)
 
-/** Puts the caret into a turn once it is on the page. */
+/**
+ * Puts the caret into a turn that the edit just now has made. Not with the next
+ * picture, which may be late: what is typed until then would go to the old place.
+ */
 export function focusTurn(id: string, offset: number): void {
-  requestAnimationFrame(() => {
-    const element = textOfTurn(id)
-    if (!element) return
-    element.focus()
-    placeCaret(element, offset)
-  })
+  flushSync(() => {})
+  const element = textOfTurn(id)
+  if (!element) return
+  element.focus()
+  placeCaret(element, offset)
 }
 
 function placeCaret(element: HTMLElement, offset: number): void {
