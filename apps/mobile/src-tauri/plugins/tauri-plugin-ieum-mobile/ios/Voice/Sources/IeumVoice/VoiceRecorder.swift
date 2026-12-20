@@ -10,8 +10,10 @@ import os
 /// are put up ahead of time: while recording, one that says it has stopped is always due in less than
 /// a minute and is pushed ahead again and again. Once nobody pushes, it shows.
 ///
-/// When the sound breaks off in the background, the app has about half a minute. It tries to go on,
-/// tries once more before the time is over, and then calls the person: afterwards it could not.
+/// The same holds for a break. In the background the app has about half a minute then. It tries to go
+/// on, tries once more before the time is over, and the notification that calls the person is due right
+/// after. It is shown at once when iOS refuses, and taken back only when sound has really come: from
+/// the moment the sound breaks off until then, it is on the screen or due (`seek`, `found`).
 final class VoiceRecorder {
     let session: String
     private let hands: DispatchQueue
@@ -36,10 +38,17 @@ final class VoiceRecorder {
     private var timer: DispatchSourceTimer?
     private var observers: [NSObjectProtocol] = []
 
-    /// Nothing is heard although it should be. Read by the microphone's thread and the system's.
+    /// Nothing is heard although it should be. Read by the system's thread too.
     private let seeking = Locked(false)
-    /// The person has been told to open the app, since sound was last heard.
+    /// The notification that calls the person is on the screen.
     private let called = Locked(false)
+    /// What the microphone has given since it was opened, if nobody has acted on it yet.
+    private let fresh = Locked(Fresh.known)
+    private enum Fresh { case nothing, zeros, known }
+    /// The microphones that have given real sound in this recording.
+    private var sounded: Set<String?> = []
+    /// The system took the microphone away, and nothing has been heard since.
+    private var taken = false
     private var letSleep: (() -> Void)?
     private var chances: [DispatchWorkItem] = []
     /// Other apps' sound was stopped for the microphone, to get it back in the background.
@@ -52,12 +61,15 @@ final class VoiceRecorder {
 
     static let pushEvery: TimeInterval = 20
     static let stoppedAfter: TimeInterval = 50
-    static let longBreak: TimeInterval = 10 * 60
     static let longPause: TimeInterval = 30 * 60
     /// After so long without sound in the background it tries once more, and after so long it calls
     /// the person. iOS gives about 30 seconds. Tests do not wait that long.
     static var lastChance: TimeInterval = 18
     static var callAfter: TimeInterval = 22
+    /// A microphone may give nothing but zeros for so long, as in the core: one that has given sound
+    /// before may just be in a quiet room.
+    static let zerosAtFirst: TimeInterval = 10
+    static let zerosLater: TimeInterval = 60
 
     /// `told` hears the core's lines, and `finished` as the last one.
     init(
@@ -80,13 +92,18 @@ final class VoiceRecorder {
 
         let core = self.core
         let numbers = self.numbers
-        let seeking = self.seeking
+        let fresh = self.fresh
         input.heard = { [weak self] sound in
             let all = numbers.value
             // Zeros of a new microphone are no sound of the old one, but a break.
             let heard = all.count > 1 && sound.isSilent ? all.suffix(1) : all[...]
             for number in heard { core.sound(sound, number: number) }
-            if !all.isEmpty, seeking.value { hands.async { [weak self] in self?.found() } }
+            let before = fresh.value
+            if before == .known || all.isEmpty { return }
+            let now = sound.isSilent ? Fresh.zeros : .known
+            if now == before { return }
+            fresh.value = now
+            hands.async { [weak self] in now == .known ? self?.found() : self?.foundZeros() }
         }
         input.stopped = { [weak self] in
             hands.async { [weak self] in
@@ -95,7 +112,7 @@ final class VoiceRecorder {
             }
         }
         listen()
-        push()
+        seek()
         let timer = DispatchSource.makeTimerSource(queue: hands)
         timer.schedule(deadline: .now() + Self.pushEvery, repeating: Self.pushEvery)
         timer.setEventHandler { [weak self] in self?.push() }
@@ -132,11 +149,16 @@ final class VoiceRecorder {
             return notices.forEach(alert)
         }
         if alone {
+            // Not while the app is in the background: if the sound broke off over it, it could not be
+            // got back there.
             alone = false
             input.share()
         }
         board.take(Self.alerts)
-        called.value = false
+        if called.value {
+            called.value = false
+            callLater(Self.callAfter)
+        }
         core.tell("app-came")
     }
 
@@ -160,9 +182,9 @@ final class VoiceRecorder {
             let now = status["state"] as? String ?? state
             let changed = now != state
             state = now
-            if changed { push() }
             // Nobody waits for sound then.
-            if now == "paused" || now == "finished" { found() }
+            if rests, seeking.value { settle() }
+            if changed { push() }
             notices = status["notices"] as? [Json] ?? []
             let standing = Set(notices.compactMap { $0["type"] as? String })
             board.take(Self.standing.filter { !standing.contains($0) })
@@ -185,17 +207,37 @@ final class VoiceRecorder {
             numbers.value = []
             input.close()
         }
-        if !trying { alone = !inFront }
         do {
-            let microphone = try input.open(id, texts, alone: alone)
+            let microphone = try trying ? input.open(id, texts, alone: alone) : open(id)
             device = id
+            fresh.value = .nothing
             numbers.value.append(wanted)
             interrupted = false
             core.tell("opened", ["number": wanted, "device": microphone.json])
         } catch {
             if !trying { seek() }
-            core.tell("open-failed", ["number": wanted, "why": refusal(error, of: id)])
+            let why = refusal(error, of: id)
+            core.tell("open-failed", ["number": wanted, "why": why])
             if trying { back() }
+            // The core tells it only the first time.
+            if !trying, why == "needs-person" { call() }
+        }
+    }
+
+    /// Other apps go on sounding beside it. Only after the system had taken the microphone, only when
+    /// iOS refuses that, and only when nobody's sound would stop, it is opened without.
+    private func open(_ id: String?) throws -> VoiceMicrophone {
+        do {
+            let microphone = try input.open(id, texts, alone: false)
+            alone = false
+            return microphone
+        } catch VoiceInputError.system(let number)
+            where !inFront && (taken || alone) && !input.othersPlay
+        {
+            log(number)
+            let microphone = try input.open(id, texts, alone: true)
+            alone = true
+            return microphone
         }
     }
 
@@ -209,12 +251,14 @@ final class VoiceRecorder {
             // The core goes on to another one at once.
             return "failed"
         case let why:
-            // Only the number: it says nothing about the person.
-            if case .system(let number) = why {
-                os_log("the microphone did not open: %d", log: Self.log, type: .error, number)
-            }
+            if case .system(let number) = why { log(number) }
             return inFront ? "failed" : "needs-person"
         }
+    }
+
+    /// Only the number: it says nothing about the person.
+    private func log(_ number: Int) {
+        os_log("the microphone did not open: %d", log: Self.log, type: .error, number)
     }
 
     private static let log = OSLog(subsystem: "com.ieumoffice.mobile", category: "voice")
@@ -223,7 +267,9 @@ final class VoiceRecorder {
         guard let which else {
             before = nil
             numbers.value = []
-            return input.close()
+            input.close()
+            // For a pause the core says so next.
+            return seek()
         }
         let tried = numbers.value.count > 1 && which == numbers.value.last
         numbers.value.removeAll { $0 == which }
@@ -252,6 +298,7 @@ final class VoiceRecorder {
         seek()
         do {
             let microphone = try input.open(device, texts, alone: alone)
+            fresh.value = .nothing
             core.tell("opened", ["number": current, "device": microphone.json])
         } catch {
             lost()
@@ -276,11 +323,12 @@ final class VoiceRecorder {
         input.release()
         input.heard = nil
         input.stopped = nil
+        state = "finished"
+        settle()
         board.take(Self.alerts + ["stopped"])
         if !endedByScreen {
             put("ended", line["reason"] as? String == "disk" ? "ended-disk" : "ended")
         }
-        found()
         told(line)
     }
 
@@ -307,7 +355,7 @@ final class VoiceRecorder {
         // From iOS 27 on, also when no end of an interruption was told. By its name, because the
         // system this is built for does not know it yet.
         on(.init("AVAudioSessionResumptionRecommendationNotification")) { recorder, _ in
-            if recorder.interrupted { recorder.goOn() }
+            if recorder.interrupted || recorder.seeking.value { recorder.goOn() }
         }
     }
 
@@ -327,6 +375,7 @@ final class VoiceRecorder {
             lost()
         case let reason:
             interrupted = true
+            taken = true
             input.close()
             seek(anew: true)
             // 2: an iPad's cover has switched its microphone off. Otherwise it is a call, or one of
@@ -342,29 +391,45 @@ final class VoiceRecorder {
         core.tell("interruption-ended")
     }
 
-    /// Nothing is heard from here on. Asks iOS not to stop the app meanwhile, and sees to it that the
-    /// person is called before it does. `anew`: something has changed, and the time begins again.
+    /// The person has paused the recording, or it is over: silence is as it should be.
+    private var rests: Bool { state == "paused" || state == "finished" }
+
+    /// Nothing is heard from here on. Asks iOS not to stop the app meanwhile, and has the person called
+    /// when the time is over. `anew`: something has changed, and the time begins again.
     private func seek(anew: Bool = false) {
-        guard anew || !seeking.value else { return }
+        guard !rests, anew || !seeking.value else { return }
         seeking.value = true
-        let call = { [board, texts, session, seeking, called] in
-            guard seeking.value, !called.value else { return }
-            called.value = true
-            board.put("stopped", Self.note(texts, "open-app"), after: 0, session: session)
-        }
         // The new time first, so that there is no moment without any.
         let before = letSleep
-        letSleep = surroundings.stayAwake(call)
+        letSleep = surroundings.stayAwake(Self.caller(board, texts, session, seeking, called))
         before?()
         forget()
+        callLater(Self.callAfter)
         after(Self.lastChance) { recorder in
             // Not every interruption is told to have ended.
             recorder.interrupted = false
             recorder.core.tell("interruption-ended")
         }
-        after(Self.callAfter) { recorder in
-            call()
-            recorder.rest()
+        after(Self.callAfter) { $0.rest() }
+    }
+
+    /// Has the system show the call then, whether the app still runs or not.
+    private func callLater(_ time: TimeInterval) {
+        if !called.value { put("stopped", "open-app", after: time) }
+        after(time) { $0.called.value = true }
+    }
+
+    private func call() { Self.caller(board, texts, session, seeking, called)() }
+
+    /// Calls the person now. Needs nothing of the recorder: the system's thread may not wait for it.
+    private static func caller(
+        _ board: VoiceBoard, _ texts: VoiceTexts, _ session: String, _ seeking: Locked<Bool>,
+        _ called: Locked<Bool>
+    ) -> () -> Void {
+        {
+            guard seeking.value, !called.value else { return }
+            called.value = true
+            board.put("stopped", note(texts, "open-app"), after: 0, session: session)
         }
     }
 
@@ -378,10 +443,27 @@ final class VoiceRecorder {
         hands.asyncAfter(deadline: .now() + time, execute: chance)
     }
 
-    /// Sound has come, or nobody waits for it any more.
+    /// Real sound has come from the microphone that was opened last.
     private func found() {
+        guard !interrupted, input.isRunning else { return }
+        sounded.insert(device)
+        settle()
+        push()
+    }
+
+    /// It gives zeros: a call may still have it, or the room is quiet. The app runs on meanwhile.
+    private func foundZeros() {
+        guard seeking.value, !interrupted, input.isRunning else { return }
+        rest()
+        forget()
+        callLater(sounded.contains(device) ? Self.zerosLater : Self.zerosAtFirst)
+    }
+
+    /// Nobody waits for sound any more.
+    private func settle() {
         seeking.value = false
         called.value = false
+        taken = false
         forget()
         rest()
     }
@@ -408,11 +490,9 @@ final class VoiceRecorder {
         guard let type = notice["type"] as? String, Self.alerts.contains(type) else { return }
         let length = (notice["lengthMs"] as? NSNumber)?.int64Value ?? 0
         let name = (notice["device"] as? Json)?["name"] as? String
+        // There is one notification for this, whoever finds out.
+        if type == "open-app" { return call() }
         put(type, type, name ?? texts.length(length))
-        if type == "open-app" {
-            called.value = true
-            board.take(["stopped"])
-        }
     }
 
     private func put(
@@ -429,30 +509,20 @@ final class VoiceRecorder {
             loud: text == "open-app" || text == "not-recording")
     }
 
-    /// Puts off the notification that shows when this stops running.
+    /// Puts off the notification that shows when this stops running. While sound is sought, it calls the
+    /// person and stays.
     private func push() {
-        switch state {
-        case "recording":
+        guard !seeking.value, state != "finished" else { return }
+        if state != "paused" {
             put("stopped", "open-app", after: Self.stoppedAfter)
-        case "paused":
-            if timerStarted("paused") { put("stopped", "paused-long", after: Self.longPause) }
-        case "waiting-microphone":
-            if timerStarted("waiting-microphone") {
-                let length = texts.length(Int64(Self.longBreak * 1000))
-                put("stopped", "not-recording", length, after: Self.longBreak)
-            }
-        case "waiting-user":
-            board.take(["stopped"])
-        default:
-            break
+        } else if pushedFor != "paused" {
+            // Counts from when the pause began.
+            put("stopped", "paused-long", after: Self.longPause)
         }
         pushedFor = state
     }
 
     private var pushedFor = ""
-
-    /// Only the first time in a state: these count from when it began.
-    private func timerStarted(_ state: String) -> Bool { pushedFor != state }
 }
 
 /// A value two threads use.

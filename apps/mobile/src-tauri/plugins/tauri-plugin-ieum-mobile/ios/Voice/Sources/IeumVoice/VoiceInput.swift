@@ -50,6 +50,8 @@ public protocol VoiceInput: AnyObject {
     /// from a thread of the system's.
     var stopped: (() -> Void)? { get set }
     var isRunning: Bool { get }
+    /// Another app is playing something now.
+    var othersPlay: Bool { get }
 
     /// Best first.
     func microphones(_ texts: VoiceTexts) -> [VoiceMicrophone]

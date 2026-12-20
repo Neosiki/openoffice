@@ -13,6 +13,7 @@ public final class EngineInput: VoiceInput {
         set { breaks.value = newValue }
     }
     public var isRunning: Bool { engine?.isRunning == true }
+    public var othersPlay: Bool { session.isOtherAudioPlaying }
 
     /// Other threads read these.
     private let listener = Locked<((VoiceSound) -> Void)?>(nil)
@@ -33,8 +34,7 @@ public final class EngineInput: VoiceInput {
     /// is what mixing does. Without the speaker option other apps' sound would move to the earpiece.
     /// Bluetooth microphones are left out, they give telephone quality; listening goes on there.
     ///
-    /// But iOS seldom lets an app that mixes begin to record in the background, which is where one is
-    /// after a call. There it has to be `alone`.
+    /// But after a call iOS may refuse that in the background. `alone` is the way out there.
     private func configure(alone: Bool) throws {
         var options: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP]
         if !alone { options.insert(.mixWithOthers) }

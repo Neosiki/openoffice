@@ -17,13 +17,17 @@ public final class TestInput: VoiceInput {
     public var present = [VoiceMicrophone(id: "phone", name: "Test")]
     public var refusal: VoiceInputError?
     /// The id of a microphone that opens and gives nothing but zeros.
-    public var dead: String?
+    public var dead: String? {
+        get { deaf.value }
+        set { deaf.value = newValue }
+    }
     public private(set) var opened: [String?] = []
     public private(set) var isOpen = false
     /// Whether other apps' sound was stopped for it, at each opening and after `share`.
     public private(set) var alone: [Bool] = []
     /// iOS gives the microphone to nobody who shares it.
     public var refusesSharing = false
+    public var othersPlay = false
     private var broken = false
     private let listener = Locked<((VoiceSound) -> Void)?>(nil)
 
@@ -32,7 +36,8 @@ public final class TestInput: VoiceInput {
     private let queue = DispatchQueue(label: "test-input", qos: .userInteractive)
     private var timer: DispatchSourceTimer?
     private var next: Int64 = 0
-    private var silent = false
+    private let deaf = Locked<String?>(nil)
+    private var current = ""
 
     public init() {}
 
@@ -62,7 +67,7 @@ public final class TestInput: VoiceInput {
         }
         isOpen = true
         broken = false
-        silent = microphone.id == dead
+        current = microphone.id
         next = VoiceCore.bootMs * 48
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 0.04, repeating: 0.04)
@@ -77,6 +82,7 @@ public final class TestInput: VoiceInput {
         let now = VoiceCore.bootMs
         let count = Int(now * 48 - next)
         guard count > 0 else { return }
+        let silent = current == dead
         let samples = (0..<count).map { silent ? 0 : Self.value(next + Int64($0)) }
         next += Int64(count)
         heard?(VoiceSound(samples: samples, rate: UInt32(Self.rate), channels: 1, bootMs: now))
