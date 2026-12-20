@@ -53,7 +53,7 @@ interface Laid {
   type: string
   y: number
   h: number
-  paraIdx: number
+  cells?: { y: number; h: number }[]
 }
 
 const open = (file: string) =>
@@ -62,10 +62,10 @@ const open = (file: string) =>
 function gaps(doc: HwpDocument, page: number) {
   const { controls } = JSON.parse(doc.getPageControlLayout(page)) as { controls: Laid[] }
   const picture = controls.find((control) => control.type === 'image')!
-  const [cell] = JSON.parse(doc.getTableCellBboxes(0, picture.paraIdx, 0)) as Laid[]
+  const cell = controls.find((control) => control.type === 'table')!.cells![0]!
   return {
-    above: picture.y - cell!.y,
-    below: cell!.y + cell!.h - (picture.y + picture.h),
+    above: picture.y - cell.y,
+    below: cell.y + cell.h - (picture.y + picture.h),
   }
 }
 
