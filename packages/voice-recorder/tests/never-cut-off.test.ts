@@ -55,8 +55,7 @@ describe('a recording', () => {
     const pid = await place.recorderPid()
     await wait(2_500)
     killTree(app.pid!)
-    const killed = Date.now()
-    const back = await place.heard('attached-again', killed)
+    const back = await place.heard('attached-again')
     expect(back.pid).not.toBe(started.pid)
     // the same recorder, which has gone on meanwhile
     expect(await place.recorderPid()).toBe(pid)
@@ -64,7 +63,7 @@ describe('a recording', () => {
     // Again, and this time nobody but the recorder knows that app.
     await wait(1_500)
     process.kill(back.pid, 'SIGKILL')
-    const third = await place.heard('attached-again', Date.now())
+    const third = await place.heard('attached-again', 2)
     await wait(1_000)
     await finish(place, pid)
     const found = place.stretches()
@@ -85,7 +84,7 @@ describe('a recording', () => {
       const pid = await place.recorderPid()
       process.kill(pid, 'SIGKILL')
       killed.push(Date.now() - place.origin)
-      const back: AppNews = await place.heard('resumed', Date.now())
+      const back: AppNews = await place.heard('resumed', killed.length)
       expect(back.data.state).toBe('recording')
     }
     await wait(2_000)
@@ -116,16 +115,19 @@ describe('a recording', () => {
     await place.heard('started')
     const pid = await place.recorderPid()
     await wait(1_000)
-    const left = place.origin + (Date.now() - place.origin) * 60
+    // On a busy computer the killing itself takes seconds: minutes in here.
+    const inside = (): number => place.origin + (Date.now() - place.origin) * 60
+    const before = inside()
     killTree(app.pid!)
+    const after = inside()
     await wait(7_000)
     expect(isRunning(pid)).toBe(true)
     await until('the end of the recorder', () => !isRunning(pid), 8_000)
     const session = place.sessionJson()
     expect(session).toMatchObject({ state: 'finished', finishReason: 'app-absent' })
-    const alone = Date.parse(session.soundUntil) - left
-    expect(alone).toBeGreaterThan(9 * 60_000)
-    expect(alone).toBeLessThan(13 * 60_000)
+    const end = Date.parse(session.soundUntil)
+    expect(end - before).toBeGreaterThan(9 * 60_000)
+    expect(end - after).toBeLessThan(13 * 60_000)
     expect(place.processes()).toEqual([])
   }, 60_000)
 })

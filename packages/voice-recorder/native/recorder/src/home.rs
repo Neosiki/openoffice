@@ -4,7 +4,11 @@
 //! <home>/sessions/<name>/   one recording; its inside belongs to the core
 //! <home>/recorder.json      how to reach the recorder that is running
 //! <home>/recorder.lock      held while one is running: there is only one
+//! <home>/app-left.json      the process of an app that ended on purpose
 //! ```
+//!
+//! `app-left.json`, `{"pid":4711}`, is the app's. It says the same as `leave` on
+//! the channel to a recorder that was not there yet, or did not listen.
 //!
 //! `recorder.json` is written once the recorder can be reached, and removed when
 //! it ends. After a crash it stays, and what it says leads nowhere.
@@ -117,6 +121,18 @@ impl Home {
             std::thread::sleep(Duration::from_millis(50));
         }
         Ok(())
+    }
+
+    /// This app said, not on the channel, that it ended on purpose.
+    pub fn has_left(&self, pid: u32) -> bool {
+        #[derive(Deserialize)]
+        struct Left {
+            pid: u32,
+        }
+        fs::read(self.0.join("app-left.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Left>(&b).ok())
+            .is_some_and(|l| l.pid == pid)
     }
 
     pub fn cannot_be_reached(&self) {

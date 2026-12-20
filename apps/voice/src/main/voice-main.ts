@@ -7,7 +7,7 @@
  * no path of a person's file is written to a log here or anywhere below.
  */
 import { basename, dirname, extname, join, resolve } from 'node:path'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, statfs } from 'node:fs/promises'
 import {
   app,
   BrowserWindow,
@@ -30,19 +30,26 @@ import {
 } from '@genoffice/electron-utils'
 import { rendererUrl } from '@genoffice/electron-utils/renderer-scheme'
 import { getUiLang } from '@genoffice/i18n'
-import { appSpeech, SPEECH_MODELS, SpeechError, type Speech } from '@genoffice/speech'
+import {
+  appSpeech,
+  SPEECH_LANGUAGES,
+  SPEECH_MODELS,
+  SpeechError,
+  type Speech,
+} from '@genoffice/speech'
 import {
   createNote,
+  DocError,
+  draftOf,
   noteTextForAi,
   VoiceNoteError,
-  draftOf,
-  DocError,
-  type NoteKey,
   type Deleted,
-  type UnsavedRecording,
   type FolderNote,
+  type NoteKey,
+  type UnsavedRecording,
 } from '@genoffice/voice-note'
 import {
+  findRecorderProgram,
   mayUseMicrophone,
   MicrophoneMeter,
   readyRecorderProgram,
@@ -53,6 +60,7 @@ import {
 import {
   VOICE_CHANNELS,
   type EditedNote,
+  type LiveRecording,
   type MeterEvent,
   type ModelsResult,
   type RecordingCommand,
@@ -64,10 +72,11 @@ import {
   type VoiceScreen,
 } from '../shared/ipc'
 import { noteLabels } from '../shared/labels'
+import type { Message } from '../shared/notices'
 import { tm, type MainText } from './i18n-main'
 import { NoteDoc, type DocHost } from './note-doc'
 import { samePath } from './note-file'
-import { diskFullMessage, lostMessage, messageOf, type Message } from './notices'
+import { diskFullMessage, lostMessage, maySleepMessage, messageOf } from './notices'
 import {
   askAboutChanges,
   askAboutHeldFile,
@@ -79,8 +88,7 @@ import {
   askToSettle,
   tell,
 } from './questions'
-import { recorderProgram, withProgram } from './recorder-program'
-import { RecordingDesk, type Ended } from './recording-desk'
+import { RecordingDesk, withProgram, type Ended } from './recording-desk'
 import { canHideWindow, RecordingTray, trayEntryOf, type TrayEntry } from './recording-tray'
 import { SoundServer } from './sound-server'
 import { UnsavedRecordings } from './unsaved'
@@ -149,11 +157,9 @@ let parts: Parts | null = null
 function voice(): Parts {
   if (parts) return parts
   const home = join(app.getPath('userData'), 'voice')
-  const program = recorderProgram({
-    packaged: app.isPackaged,
-    resourcesPath: process.resourcesPath,
-    env: process.env,
-  })
+  const program = findRecorderProgram(
+    app.isPackaged ? { resourcesPath: process.resourcesPath } : {},
+  )
   const recorder = async (): Promise<RecorderHost> => {
     await mkdir(home, { recursive: true })
     return {
@@ -392,14 +398,14 @@ async function load(view: View): Promise<VoiceScreen> {
     view.wanted = null
   }
   if (view.session && desk.live?.session === view.session) {
-    const { session, createdAt, status, trouble, appendFromMs, items } = desk.live
+    const { session, createdAt, items } = desk.live
     const base = (await folders.readNote(session).catch(() => null))?.base
     if (!view.doc?.path) {
       const name = base && 'path' in base ? nameOfFile(base.path) : recordingName(createdAt)
       shellSide.titleChanged(view.contents, name)
     }
     tellListeners()
-    return { screen: 'recording', session, createdAt, status, trouble, appendFromMs, items }
+    return { screen: 'recording', items, ...liveOf(desk) }
   }
   if (view.wanted) {
     try {
@@ -539,6 +545,7 @@ function listenToDesk({ desk, speech }: Parts): void {
   })
   desk.on('found', () => void recordingFound())
   desk.on('notice', (notice) => notify(messageOf(notice)))
+  desk.on('may-sleep', () => notify(maySleepMessage()))
   desk.on('ended', (ended) => void recordingEnded(ended))
 }
 
@@ -558,11 +565,13 @@ async function recordingFound(): Promise<void> {
   showRecording()
 }
 
-function sendStatus(view: View, desk: RecordingDesk): void {
-  const { items: _items, ...live } = desk.live!
-  const { session, createdAt, status, trouble, appendFromMs } = live
-  send(view, VOICE_CHANNELS.status, { session, createdAt, status, trouble, appendFromMs })
+function liveOf(desk: RecordingDesk): Omit<LiveRecording, 'items'> {
+  const { session, createdAt, status, trouble, maySleep, appendFromMs } = desk.live!
+  return { session, createdAt, status, trouble, maySleep, appendFromMs }
 }
+
+const sendStatus = (view: View, desk: RecordingDesk): void =>
+  send(view, VOICE_CHANNELS.status, liveOf(desk))
 
 function showRecording(): void {
   const session = voice().desk.live?.session
@@ -1199,9 +1208,12 @@ export async function leaveVoice(): Promise<void> {
 /**
  * The computer is shutting down or the person is signing out. The recorder hears
  * of it by itself and saves; here only what the pages have not sent is fetched.
+ *
+ * It is not told that the app leaves on purpose. Another program may call the
+ * shutdown off when this app is gone already, and then the recording, which goes
+ * on, needs the app back: without one it would end after ten minutes.
  */
 export async function voiceWriteDraftsNow(withinMs = 5_000): Promise<void> {
-  void parts?.desk.leave()
   await Promise.all([...views.values()].map((view) => fetchDraft(view, withinMs)))
 }
 
@@ -1336,6 +1348,12 @@ export function registerVoiceIpc(): void {
   )
   on(VOICE_CHANNELS.meterStop, stopMeter)
   on(VOICE_CHANNELS.microphoneSettings, openMicrophoneSettings)
+  handle(VOICE_CHANNELS.freeSpace, () =>
+    statfs(app.getPath('userData')).then(
+      ({ bavail, bsize }) => bavail * bsize,
+      () => null,
+    ),
+  )
 
   handle(VOICE_CHANNELS.record, record)
   handle(VOICE_CHANNELS.recordMore, recordMore)
@@ -1413,6 +1431,7 @@ export function registerVoiceIpc(): void {
     const missing = await speech.models.missing(SPEECH_MODELS)
     return {
       available: speech.available(),
+      languages: SPEECH_LANGUAGES,
       missing: missing.map(({ file, bytes }) => ({ file, bytes })),
     }
   })

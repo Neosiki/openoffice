@@ -253,6 +253,8 @@ pub struct Power {
     request: Option<Owned>,
     /// Without its screen such a computer sleeps on battery whatever is asked.
     modern_standby: bool,
+    /// What was asked for, and what the system agreed to.
+    wanted: bool,
     awake: bool,
     screen: bool,
 }
@@ -285,21 +287,24 @@ impl Power {
         Power {
             request,
             modern_standby,
+            wanted: false,
             awake: false,
             screen: false,
         }
     }
 
-    fn ask(&self, what: POWER_REQUEST_TYPE, on: bool) {
+    /// `true` when the system agreed to it.
+    fn ask(&self, what: POWER_REQUEST_TYPE) -> bool {
+        self.request.as_ref().is_some_and(|request| {
+            // SAFETY: the request is open.
+            unsafe { PowerSetRequest(request.0, what) != 0 }
+        })
+    }
+
+    fn let_go(&self, what: POWER_REQUEST_TYPE) {
         if let Some(request) = &self.request {
             // SAFETY: the request is open.
-            unsafe {
-                if on {
-                    PowerSetRequest(request.0, what);
-                } else {
-                    PowerClearRequest(request.0, what);
-                }
-            }
+            unsafe { PowerClearRequest(request.0, what) };
         }
     }
 
@@ -309,19 +314,28 @@ impl Power {
             let mut now: SYSTEM_POWER_STATUS = std::mem::zeroed();
             GetSystemPowerStatus(&mut now) != 0 && now.ACLineStatus == 0
         };
-        if awake != self.awake {
-            self.awake = awake;
-            self.ask(PowerRequestSystemRequired, awake);
-            self.ask(PowerRequestExecutionRequired, awake);
+        if awake && !self.awake {
+            self.awake = self.ask(PowerRequestSystemRequired);
+            // Only modern standby knows this one.
+            self.ask(PowerRequestExecutionRequired);
+        } else if !awake && self.wanted {
+            self.awake = false;
+            self.let_go(PowerRequestSystemRequired);
+            self.let_go(PowerRequestExecutionRequired);
         }
+        self.wanted = awake;
         let screen = awake && battery && self.modern_standby;
-        if screen != self.screen {
-            self.screen = screen;
-            self.ask(PowerRequestDisplayRequired, screen);
+        if screen && !self.screen {
+            self.screen = self.ask(PowerRequestDisplayRequired);
+        } else if !screen && self.screen {
+            self.screen = false;
+            self.let_go(PowerRequestDisplayRequired);
         }
         PowerStatus {
+            // Such a computer sleeps on battery once its screen is dark.
+            awake: self.awake && (self.screen || !screen),
             battery,
-            screen_kept_on: screen,
+            screen_kept_on: self.screen,
         }
     }
 }
@@ -469,7 +483,10 @@ impl Drop for OnlyMe {
 }
 
 /// Both directions wait at the same time, which a plain handle does not allow.
-struct Pipe(Owned);
+struct Pipe {
+    handle: Owned,
+    hung_up: AtomicBool,
+}
 
 impl Pipe {
     /// Starts an operation and waits for it. `None`: the other end is gone.
@@ -485,11 +502,15 @@ impl Pipe {
             if start(self, &mut o) == 0 {
                 error = GetLastError();
             }
+            // One that began as the line was cut would wait for ever.
+            if self.hung_up.load(Ordering::SeqCst) {
+                CancelIoEx(self.handle.0, &o);
+            }
             if error == ERROR_PIPE_CONNECTED {
                 return Ok(Some(0));
             }
             if (error == 0 || error == ERROR_IO_PENDING)
-                && GetOverlappedResult(self.0.0, &o, &mut n, 1) != 0
+                && GetOverlappedResult(self.handle.0, &o, &mut n, 1) != 0
             {
                 return Ok(Some(n as usize));
             }
@@ -513,7 +534,7 @@ impl Read for PipeReader {
         // SAFETY: `run` does not return before the read is over.
         let n = self
             .0
-            .run(|p, o| unsafe { ReadFile(p.0.0, at, len, null_mut(), o) })?;
+            .run(|p, o| unsafe { ReadFile(p.handle.0, at, len, null_mut(), o) })?;
         Ok(n.unwrap_or(0))
     }
 }
@@ -524,7 +545,7 @@ impl Write for PipeWriter {
         // SAFETY: `run` does not return before the write is over.
         let n = self
             .0
-            .run(|p, o| unsafe { WriteFile(p.0.0, at, len, null_mut(), o) })?;
+            .run(|p, o| unsafe { WriteFile(p.handle.0, at, len, null_mut(), o) })?;
         n.ok_or_else(|| io::ErrorKind::BrokenPipe.into())
     }
 
@@ -532,7 +553,7 @@ impl Write for PipeWriter {
     /// away what is still in it.
     fn flush(&mut self) -> io::Result<()> {
         // SAFETY: the handle is open.
-        unsafe { FlushFileBuffers(self.0.0.0) };
+        unsafe { FlushFileBuffers(self.0.handle.0) };
         Ok(())
     }
 }
@@ -587,25 +608,31 @@ impl Listener {
                 &security,
             )
         };
-        Owned::new(h).map(Pipe)
+        Ok(Pipe {
+            handle: Owned::new(h)?,
+            hung_up: AtomicBool::new(false),
+        })
     }
 
     pub fn accept(&mut self) -> io::Result<Connection> {
         // SAFETY: `run` waits until somebody is there.
-        let there = self.next.run(|p, o| unsafe { ConnectNamedPipe(p.0.0, o) });
+        let there = self
+            .next
+            .run(|p, o| unsafe { ConnectNamedPipe(p.handle.0, o) });
         let next = Self::instance(&self.wide, &self.only_me, 0)?;
         let pipe = Arc::new(std::mem::replace(&mut self.next, next));
         there?;
         let mut pid = 0;
         // SAFETY: the handle is open.
-        let known = unsafe { GetNamedPipeClientProcessId(pipe.0.0, &mut pid) } != 0;
+        let known = unsafe { GetNamedPipeClientProcessId(pipe.handle.0, &mut pid) } != 0;
         let end = Arc::clone(&pipe);
         Ok(Connection {
             reader: Box::new(PipeReader(Arc::clone(&pipe))),
             writer: Box::new(PipeWriter(pipe)),
-            // SAFETY: the handle lives as long as the closure.
-            hang_up: Arc::new(move || unsafe {
-                CancelIoEx(end.0.0, null());
+            hang_up: Arc::new(move || {
+                end.hung_up.store(true, Ordering::SeqCst);
+                // SAFETY: the handle lives as long as the closure.
+                unsafe { CancelIoEx(end.handle.0, null()) };
             }),
             pid: known.then_some(pid),
         })
@@ -649,7 +676,7 @@ mod tests {
         let text = unsafe {
             let mut d = null_mut();
             let what = DACL_SECURITY_INFORMATION;
-            let h = listener.next.0.0;
+            let h = listener.next.handle.0;
             GetSecurityInfo(
                 h,
                 SE_KERNEL_OBJECT,

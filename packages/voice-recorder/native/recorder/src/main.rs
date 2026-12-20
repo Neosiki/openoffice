@@ -3,13 +3,16 @@
 //!
 //! ```text
 //! record --home H --session NAME --app PID [--microphone ID] [--resume]
-//!        [--relaunch JSON]
+//!        [--relaunch JSON] [--seen MS] [--then JSON]
 //! listen --home H [--microphone ID]
 //! ```
 //!
 //! `record` writes `H/sessions/NAME` (see [`home`]) and talks to the app through
 //! a channel of its own (see [`channel`]). `--resume` goes on in a folder whose
-//! recorder died. `--relaunch` is how to bring the app back after a crash: a
+//! recorder died. `--seen` is then the `at` of the last word the app has of that
+//! one, and `--then` what the person last asked of it, as on
+//! the channel: `{"type":"finish"}` ends the recording without opening the
+//! microphone. `--relaunch` is how to bring the app back after a crash: a
 //! list of texts, first the program, then what it is given.
 //!
 //! It starts itself a second time, out of reach of whatever ends the app and
@@ -41,6 +44,7 @@ use std::ffi::OsString;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use channel::Ask;
 use home::Home;
 use record::Order;
 
@@ -120,6 +124,8 @@ struct Given {
     app: Option<u32>,
     relaunch: Vec<String>,
     resume: bool,
+    seen: Option<i64>,
+    then: Option<Ask>,
     alone: bool,
 }
 
@@ -142,6 +148,10 @@ fn parse(args: &[OsString]) -> Result<(String, Given), Failure> {
                 given.relaunch = serde_json::from_str(value()?).map_err(|_| Failure::Usage)?;
             }
             "--resume" => given.resume = true,
+            "--seen" => given.seen = Some(value()?.parse().map_err(|_| Failure::Usage)?),
+            "--then" => {
+                given.then = Some(serde_json::from_str(value()?).map_err(|_| Failure::Usage)?);
+            }
             ALONE => given.alone = true,
             _ => return Err(Failure::Usage),
         }
@@ -159,6 +169,8 @@ fn order(given: Given) -> Result<Order, Failure> {
         session: given.session.ok_or(Failure::Usage)?,
         microphone: given.microphone,
         resume: given.resume,
+        seen: given.seen,
+        then: given.then,
         app: given.app.ok_or(Failure::Usage)?,
         relaunch: given.relaunch,
     })

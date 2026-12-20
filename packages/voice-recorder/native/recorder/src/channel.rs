@@ -18,14 +18,17 @@
 //! ```
 //!
 //! Another recording than the one this recorder writes, or a path in the place
-//! of a name, is refused and the line is closed. After that, in any order:
+//! of a name, is refused and the line is closed; so is one on which nobody has
+//! attached within five seconds. After that, in any order:
 //!
 //! | `type` | |
 //! |---|---|
 //! | `pause`, `resume` | `resume` also answers the question after a long sleep, and asks for the microphone again at once |
+//! | `begin` | opens the microphone of a new recording, once: see below |
 //! | `finish` | ends the recording and keeps all of it |
 //! | `keep-recording`, `discard-and-finish` | the answers to `ask-after-break`, with its `confirmFromMs` |
 //! | `leave` | the app is about to end on purpose, and is not to be started again |
+//! | `system-is-ending` | the computer is said to shut down, or the person to log out: an app that is gone soon after is started again only after a minute |
 //!
 //! Each may carry an `id`, a number of the app's choice, and a `session`, which
 //! then has to be the right one.
@@ -33,10 +36,10 @@
 //! # What the recorder says
 //!
 //! ```json
-//! {"type":"attached","protocol":1,"session":"0f4c…","pid":4711,"microphone":null,"status":{…}}
-//! {"type":"status","status":{…}}
+//! {"type":"attached","protocol":1,"session":"0f4c…","pid":4711,"microphone":null,"begun":true,"at":1797744600123,"status":{…}}
+//! {"type":"status","at":1797744600223,"status":{…}}
 //! {"type":"notice","notice":{"type":"switched","device":{"id":"…","name":"…"}}}
-//! {"type":"done","id":7}
+//! {"type":"done","id":7,"at":1797744600301}
 //! {"type":"refused","id":8,"why":"out-of-date"}
 //! {"type":"finished","reason":"person","complete":true}
 //! ```
@@ -45,13 +48,30 @@
 //!
 //! `status` comes ten times a second. It is the core's
 //! [`Status`](ieum_voice_core::recorder::Status) with
-//! `"power":{"battery":…,"screenKeptOn":…}` added. Its `notices` hold everything
+//! `"power":{"awake":…,"battery":…,"screenKeptOn":…}` added. Its `notices` hold everything
 //! the person was told that is still true, so an app that comes later knows as
 //! much as one that was there. A `notice` comes once, when it becomes true.
 //!
 //! `done` means that the command was taken; what came of it is in the next
-//! `status`. `why` is `wrong-session`, `unknown`, `finished` (the recording has
+//! `status`. `at` is the wall clock when it was said, and may be much earlier than
+//! when it is read: an app can stand still for a night. `why` is `wrong-session`, `unknown`, `finished` (the recording has
 //! ended) or `out-of-date` (the question was answered or is another one by now).
+//!
+//! # How a new recording begins
+//!
+//! Its recorder does not open the microphone by itself. `attached` says
+//! `"begun":false` and has no `status`. The app that started it answers with
+//! `begin`, and then comes
+//!
+//! ```json
+//! {"type":"begun","id":1,"at":1797744600123,"status":{…}}
+//! ```
+//!
+//! or a refusal whose `why` is `io`, `in-use` or `closed`, and the program ends.
+//! So an app that gives up before it has said `begin` can say that nothing is
+//! recorded, and one that has said it must not say so. Any other command is
+//! refused. The recorder goes away without a trace when nobody is attached any
+//! more, when the app's process ends, or after thirty seconds.
 //!
 //! After `finished` the line is closed and the program ends. A line that closes
 //! without it means that the recorder died.
@@ -66,6 +86,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::clock::now;
 use crate::os::{Connection, Listener};
 
 pub const PROTOCOL: u32 = 1;
@@ -74,6 +95,8 @@ const LONGEST: u64 = 1 << 14;
 /// An app that has not read this many lines reads no more.
 const MOST_WAITING: usize = 512;
 const MOST_APPS: usize = 32;
+/// How long a line may be open without anybody attaching on it.
+const ATTACH_WITHIN: Duration = Duration::from_secs(5);
 /// How long the end waits for the apps to read the last words.
 const LAST_WORDS: Duration = Duration::from_secs(2);
 
@@ -84,6 +107,7 @@ const LAST_WORDS: Duration = Duration::from_secs(2);
     tag = "type"
 )]
 pub enum Ask {
+    Begin,
     Pause,
     Resume,
     Finish,
@@ -94,6 +118,7 @@ pub enum Ask {
         confirm_from_ms: u64,
     },
     Leave,
+    SystemIsEnding,
     #[cfg(feature = "test-input")]
     Test(crate::test_input::Change),
 }
@@ -105,6 +130,10 @@ pub enum Why {
     Unknown,
     Finished,
     OutOfDate,
+    /// Why a recording could not begin.
+    Io,
+    InUse,
+    Closed,
 }
 
 pub enum News {
@@ -136,6 +165,8 @@ struct Waiting {
     /// Only the newest one is worth sending.
     status: Option<Arc<str>>,
     attached: bool,
+    /// It said which recording it means.
+    known: bool,
     /// Nothing comes after what is there.
     closing: bool,
 }
@@ -231,7 +262,9 @@ impl Server {
     }
 
     /// From here on the app hears everything.
-    pub fn welcome(&self, client: u64, microphone: Option<&str>, status: &Value) {
+    ///
+    /// `status`: `None` while the recording waits for its beginning.
+    pub fn welcome(&self, client: u64, microphone: Option<&str>, status: Option<&Value>) {
         self.to(
             client,
             &json!({
@@ -240,6 +273,8 @@ impl Server {
                 "session": self.session,
                 "pid": std::process::id(),
                 "microphone": microphone,
+                "begun": status.is_some(),
+                "at": now().wall_ms,
                 "status": status,
             }),
         );
@@ -252,9 +287,16 @@ impl Server {
         self.to(
             client,
             &match refused {
-                None => json!({ "type": "done", "id": id }),
+                None => json!({ "type": "done", "id": id, "at": now().wall_ms }),
                 Some(why) => json!({ "type": "refused", "id": id, "why": why }),
             },
+        );
+    }
+
+    pub fn begun(&self, client: u64, id: Option<u64>, status: &Value) {
+        self.to(
+            client,
+            &json!({ "type": "begun", "id": id, "at": now().wall_ms, "status": status }),
         );
     }
 
@@ -274,7 +316,7 @@ impl Server {
     }
 
     pub fn show_all(&self, status: &Value) {
-        let line = line(&json!({ "type": "status", "status": status }));
+        let line = line(&json!({ "type": "status", "at": now().wall_ms, "status": status }));
         for outbox in self.attached() {
             lock(&outbox.waiting).status = Some(Arc::clone(&line));
             outbox.more.notify_all();
@@ -327,6 +369,15 @@ impl Door {
             }
             all.insert(client, Arc::clone(&outbox));
         }
+        let (late, stranger) = (Arc::clone(&outbox), Arc::clone(&hang_up));
+        let patience = move || {
+            std::thread::sleep(ATTACH_WITHIN);
+            if !lock(&late.waiting).known {
+                late.close();
+                stranger();
+            }
+        };
+        let _ = std::thread::Builder::new().spawn(patience);
         let (out, written) = (Arc::clone(&outbox), self.writing.clone());
         let write = move || {
             let sent = std::iter::from_fn(|| out.next())
@@ -398,6 +449,7 @@ fn converse(
                 return false;
             }
             attached = true;
+            lock(&outbox.waiting).known = true;
             tell(News::Came { client, pid });
         } else if named.is_some_and(|s| s != session) {
             refuse(id, Why::WrongSession);

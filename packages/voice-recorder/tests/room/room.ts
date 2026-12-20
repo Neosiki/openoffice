@@ -16,6 +16,10 @@ const exe = process.platform === 'win32' ? '.exe' : ''
 // the build with the sound file for a microphone; the one that ships is in release
 const native = process.env.CARGO_TARGET_DIR ?? join(here, '../../native/target')
 const RECORDER = join(native, 'debug', `ieum-voice-recorder${exe}`)
+// `cargo build` without the feature puts the real one there, with the real microphone.
+if (!readFileSync(RECORDER).includes('IEUM_VOICE_TEST_INPUT')) {
+  throw new Error('this recorder is not built for tests: npm run native:test')
+}
 const TOOL = join(native, 'debug', `ieum-voice-tool${exe}`)
 
 export const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
@@ -63,6 +67,8 @@ export interface AppNews {
 export class Room {
   readonly home = mkdtempSync(join(tmpdir(), '녹음 방-'))
   readonly session = randomUUID()
+  /** the program itself, whatever `host` says */
+  readonly recorder = RECORDER
   readonly origin = Date.now()
   private readonly log = join(this.home, 'app.log')
   private readonly bundle = join(this.home, 'app.mjs')
@@ -70,7 +76,7 @@ export class Room {
   readonly host: RecorderHost
 
   /** `relaunch`: how the recorder brings the app back; by default it can. */
-  constructor(options: { speed?: number; relaunch?: string[] } = {}) {
+  constructor(options: { speed?: number; relaunch?: string[]; slowStartMs?: number } = {}) {
     const sound = join(this.home, 'sound.raw')
     writeFileSync(sound, Buffer.from(playedSound(48_000).buffer))
     buildSync({
@@ -80,7 +86,12 @@ export class Room {
       format: 'esm',
       outfile: this.bundle,
     })
-    const input = { sound, origin: this.origin, speed: options.speed ?? 1 }
+    const input = {
+      sound,
+      origin: this.origin,
+      speed: options.speed ?? 1,
+      slowStartMs: options.slowStartMs ?? 0,
+    }
     this.host = {
       home: this.home,
       program: RECORDER,
@@ -94,10 +105,15 @@ export class Room {
     }
   }
 
-  /** The app as a program of its own. Every one writes what it sees into `news`. */
-  startApp(): ChildProcess {
+  /**
+   * The app as a program of its own. Every one writes what it sees into `news`.
+   * `leaves`: so long after the recorder died it ends itself, on purpose.
+   * `ending`: it says that the system is about to end.
+   */
+  startApp(leaves?: number, ending = false): ChildProcess {
+    const given = { ...this.host, session: this.session, log: this.log, leaves, ending }
     return spawn(process.execPath, [this.bundle], {
-      env: this.env,
+      env: { ...this.env, ROOM: JSON.stringify(given) },
       stdio: ['ignore', 'inherit', 'inherit'],
       windowsHide: true,
       detached: process.platform !== 'win32',
@@ -112,8 +128,9 @@ export class Room {
       .map((line) => JSON.parse(line) as AppNews)
   }
 
-  heard(what: string, after = 0): Promise<AppNews> {
-    return until(what, () => this.news().find((n) => n.what === what && n.at > after))
+  /** The first time an app said this, or a later one. Clocks can jump, counts cannot. */
+  heard(what: string, time = 1): Promise<AppNews> {
+    return until(what, () => this.news().filter((n) => n.what === what)[time - 1])
   }
 
   async recorderPid(): Promise<number> {
@@ -176,7 +193,9 @@ export class RawLine {
   private constructor(private readonly socket: Socket) {
     socket.on('error', () => {})
     socket.on('close', () => (this.closed = true))
-    createInterface({ input: socket }).on('line', (line) => this.heard.push(JSON.parse(line)))
+    createInterface({ input: socket })
+      .on('error', () => {})
+      .on('line', (line) => this.heard.push(JSON.parse(line)))
   }
 
   static async to(home: string): Promise<RawLine> {

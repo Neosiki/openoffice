@@ -19,8 +19,12 @@ pub struct Limits {
     pub long_break_ms: i64,
     /// How long the recording goes on without the app.
     pub app_absent_ms: i64,
-    /// Nothing but zeros for longer than this is worth a notice.
+    /// Nothing but zeros for longer than this is worth a notice, as long as the
+    /// microphone has not given any real sound in this recording.
     pub zero_sound_ms: u64,
+    /// The same once it has. Many microphones give exact zeros while the room
+    /// is quiet.
+    pub zero_after_sound_ms: u64,
     /// No speech, or a pause, for this long is worth a notice.
     pub forgotten_ms: u64,
     /// How long the chosen microphone must be back before it is used again.
@@ -61,6 +65,7 @@ impl Default for Limits {
             long_break_ms: 10 * 60_000,
             app_absent_ms: 10 * 60_000,
             zero_sound_ms: 10_000,
+            zero_after_sound_ms: 60_000,
             forgotten_ms: 30 * 60_000,
             chosen_back_ms: 10_000,
             chosen_retry_ms: 60_000,
@@ -431,7 +436,12 @@ pub struct Machine {
 
     app_left: Option<i64>,
     paused_at: Option<i64>,
-    /// Samples since the last one that was not zero, and since the last speech.
+    /// The microphones that gave real sound, and whether the one in use has.
+    /// It may have no name yet.
+    gave_sound: Vec<String>,
+    proven: bool,
+    /// Samples of the one in use since its last one that was not zero, and
+    /// samples since the last speech.
     zeros: u64,
     speechless: u64,
     told_no_sound: bool,
@@ -527,6 +537,8 @@ impl Machine {
             pace: None,
             app_left: None,
             paused_at: None,
+            gave_sound: Vec::new(),
+            proven: false,
             zeros: 0,
             speechless: 0,
             told_no_sound: false,
@@ -743,7 +755,13 @@ impl Machine {
         if number != self.previous || !waiting || !newer || all_zero {
             return Take::No;
         }
-        self.end_break(start);
+        // What came right before the break belongs before it: the break goes on,
+        // and only begins that much later (see `recorded`).
+        let ends_it = (self.open.as_ref())
+            .is_none_or(|b| start.boot_ms - b.since.boot_ms > self.limits.skip_ms);
+        if ends_it {
+            self.end_break(start);
+        }
         self.last_sound = Some(at);
         Take::Yes { skip_ms: 0 }
     }
@@ -831,15 +849,30 @@ impl Machine {
         let more = samples.saturating_sub(self.samples);
         self.keep_pace(at, samples);
         self.samples = samples;
+        if let Some(open) = &mut self.open {
+            open.at = samples;
+            open.since = at;
+        }
         if all_zero {
             self.zeros += more;
-            if self.zeros > self.limits.zero_sound_ms * PER_MS && !self.told_no_sound {
+            let patience_ms = if self.proven {
+                self.limits.zero_after_sound_ms
+            } else {
+                self.limits.zero_sound_ms
+            };
+            if self.zeros > patience_ms * PER_MS && !self.told_no_sound {
                 self.told_no_sound = true;
                 self.notify(Notice::NoSound);
             }
         } else {
             self.zeros = 0;
             self.told_no_sound = false;
+            self.proven = true;
+            if let Some(heard) = &self.heard_from
+                && !self.gave_sound.contains(&heard.id)
+            {
+                self.gave_sound.push(heard.id.clone());
+            }
         }
         if speech {
             self.speechless = 0;
@@ -913,6 +946,10 @@ impl Machine {
             self.notify(Notice::Switched {
                 device: device.clone(),
             });
+            // The silence of the one before says nothing about this one.
+            self.zeros = 0;
+            self.told_no_sound = false;
+            self.proven = self.gave_sound.contains(&device.id);
         }
         self.heard_from = Some(device);
     }
@@ -1265,6 +1302,7 @@ impl Machine {
                     && at / PER_MS == confirm_from_ms
                 {
                     self.gaps.retain(|g| g.at < at);
+                    self.open = None;
                     self.samples = at;
                     self.cut = Some(at);
                     self.finish(FinishReason::Person);
@@ -1383,13 +1421,32 @@ impl Machine {
         }
     }
 
+    /// For a recorder that goes on after one that died: the person had asked that
+    /// one to end. Nothing was missed since then.
+    pub fn was_to_end(&mut self) {
+        self.open.take_if(|b| b.reason == Reason::Recorder);
+    }
+
     pub(crate) fn finish(&mut self, reason: FinishReason) {
         if self.finished().is_none() {
             self.end_pace();
             self.close();
-            // Whatever is unanswered is kept, and a break with nothing behind
-            // it is none.
-            self.open = None;
+            // What was missed at the end is written down too. Not after a pause
+            // or a sleep: then the person ends it where they had left it, also
+            // when they had just gone on and there was no sound yet.
+            let left = |b: &Break| matches!(b.reason, Reason::Pause | Reason::Sleep);
+            let open = self.open.take().filter(|b| b.at > 0 && !left(b));
+            if let Some(open) = open.filter(|_| self.mode == Mode::Running) {
+                let length_ms = (self.seen.boot_ms - open.since.boot_ms).max(0) as u64;
+                if length_ms > 0 {
+                    self.gaps.push(ClosedBreak {
+                        at: open.at,
+                        length_ms,
+                        reason: open.reason,
+                    });
+                }
+            }
+            // Whatever is unanswered is kept.
             self.confirm_from = None;
             self.breaks += 1;
             self.mode = Mode::Finished(reason);

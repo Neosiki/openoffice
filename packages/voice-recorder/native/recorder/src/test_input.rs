@@ -8,8 +8,9 @@
 //!
 //! `IEUM_VOICE_TEST_INPUT` holds `{"sound":"…","origin":…,"speed":…}`: a file of
 //! bare 48 kHz s16 in one channel, which starts over at its end, the wall clock
-//! when it began to play, and how fast time passes. Without it, this is a
-//! recorder like any other.
+//! when it began to play, and how fast time passes. With `slowStartMs` the app
+//! takes that long to start, as behind a virus scanner. Without the variable this
+//! program does nothing at all: a test must never open a real microphone.
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
@@ -22,6 +23,7 @@ use serde::Deserialize;
 
 use crate::clock::wall_ms;
 use crate::microphone::{News, Tell};
+use crate::os::boot_ms;
 use crate::ring::ring;
 
 const RATE: u32 = 48_000;
@@ -54,11 +56,18 @@ pub enum Change {
     },
 }
 
+/// How long a new recorder waits for its app here.
+pub const PATIENCE: Duration = Duration::from_secs(5);
+
 pub struct Rig {
     sound: Vec<i16>,
     /// The wall clock when the sound began to play.
     origin: i64,
+    /// The wall clock less the one that nobody sets. The wall clock of a virtual
+    /// computer jumps by seconds now and then.
+    wall_ahead: i64,
     speed: f64,
+    slow_start: Duration,
     room: Mutex<Room>,
 }
 
@@ -88,17 +97,18 @@ struct Input {
     sound: String,
     origin: i64,
     speed: f64,
+    #[serde(default, rename = "slowStartMs")]
+    slow_start_ms: u64,
 }
 
-/// `None` when it is asked for and cannot be had.
+/// `None` when there is none.
 pub fn set_up() -> Option<()> {
-    let Ok(input) = std::env::var("IEUM_VOICE_TEST_INPUT") else {
-        return Some(());
-    };
+    let input = std::env::var("IEUM_VOICE_TEST_INPUT").ok()?;
     let Input {
         sound,
         origin,
         speed,
+        slow_start_ms,
     } = serde_json::from_str(&input).ok()?;
     let bytes = std::fs::read(sound).ok()?;
     let (pairs, _) = bytes.as_chunks();
@@ -106,7 +116,9 @@ pub fn set_up() -> Option<()> {
     let rig = Rig {
         sound,
         origin,
+        wall_ahead: wall_ms() - boot_ms(),
         speed,
+        slow_start: Duration::from_millis(slow_start_ms),
         room: Mutex::new(Room {
             microphones: ["test-1", "test-2"].map(|id| (device(id), false)).into(),
             slept_ms: 0,
@@ -123,8 +135,12 @@ impl Rig {
     }
 
     pub fn now(&self) -> Now {
-        let passed = (wall_ms() - self.origin) as f64 * self.speed;
-        let t = self.origin + passed as i64 + self.room().slept_ms;
+        self.now_in(&self.room())
+    }
+
+    fn now_in(&self, room: &Room) -> Now {
+        let real = boot_ms() + self.wall_ahead - self.origin;
+        let t = self.origin + (real as f64 * self.speed) as i64 + room.slept_ms;
         Now {
             boot_ms: t,
             wall_ms: t,
@@ -150,6 +166,10 @@ impl Rig {
             }
             Change::DiskFree { bytes } => room.free = Some(bytes),
         }
+    }
+
+    pub fn slow_start(&self) {
+        std::thread::sleep(self.slow_start);
     }
 
     pub fn free_bytes(&self) -> Option<u64> {
@@ -189,13 +209,13 @@ impl Rig {
         });
         let mut at = self.now();
         while closed.recv_timeout(TICK) == Err(RecvTimeoutError::Timeout) {
-            let now = self.now();
-            let (mute, slept) = {
+            // All at once: a sleep must not come in between.
+            let (now, mute, slept) = {
                 let room = self.room();
                 let there = room.microphones.iter().find(|m| m.0.id == device.id);
                 let slept = room.sleeps != sleeps;
                 sleeps = room.sleeps;
-                (there.map(|m| m.1), slept)
+                (self.now_in(&room), there.map(|m| m.1), slept)
             };
             let Some(mute) = mute else {
                 tell(News::Lost { number });
@@ -218,5 +238,15 @@ impl Rig {
                 intake.put(frames.map(|i| if mute { 0.0 } else { value(i) }), at);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// `main` goes no further than this, so no test opens a real microphone.
+    #[test]
+    fn without_a_sound_there_is_no_recorder() {
+        assert!(std::env::var_os("IEUM_VOICE_TEST_INPUT").is_none());
+        assert!(super::set_up().is_none());
     }
 }

@@ -2,13 +2,14 @@
 
 ## 맡은 범위
 
-녹음 노트(`.voicenote`)의 PC 편집기다. 지금은 뒷단이 있고 화면은 비어 있다.
+녹음 노트(`.voicenote`)의 PC 편집기다. 시작, 녹음, 글로 옮기는 화면이 있고, 글 고치기와 듣기는 아직 없다.
 
 - `src/main/voice-main.ts`: 탭, IPC, 껍데기 앱이 부르는 함수. Electron을 아는 얇은 층이다.
 - `src/main/recording-desk.ts`: 앱 전체에 하나인 녹음. 시작, 앱이 새로 떴을 때 다시 붙기, 마치기, 표시와 메모.
 - 열린 노트 하나를 맡는 규칙(`NoteDoc`, 맞추기, 옮기기의 쉼과 이어 하기, 저장하지 않은 녹음)은 휴대폰과 함께 쓰는 `packages/voice-note/src/doc`에 있다. `src/main/on-disk.ts`가 이 PC의 작업 폴더·노트 파일·소리 도구·엔진을 그 인터페이스에 맞추고, `note-doc.ts`와 `unsaved.ts`는 그것을 끼운 얇은 층이다. 규칙을 보는 시험은 이 모듈에 있다.
 - `src/main/work-folders.ts`: 작업 폴더의 앱 쪽 파일. 파일 이름과 `note.json`의 꼴은 맨 위 설명이 기준이다.
 - `src/main/note-file.ts`(읽기, 바꿔치기, 되읽어 맞대기), `sound-server.ts`(화면에 소리를 범위로), `questions.ts`, `notices.ts`, `recording-tray.ts`, `voice-session.ts`.
+- `src/renderer/App.tsx`: 뒷단이 말한 화면 하나를 그린다. `start/`(마이크와 소리 세기), `record/`(녹음, 끊긴 뒤의 두 질문, 메모), `progress/`(글로 옮기는 줄, 모델 받기), `dialogs/`, `note/`(`open-note.ts`가 열린 노트 하나의 되돌리기, 저장, 고치던 글의 사본을 맡는다).
 - `src/shared/ipc.ts`: 화면과의 약속. 화면이 무엇을 언제 불러야 하는지 여기 적혀 있다.
 
 ## 맡지 않는 것 (경계)
@@ -20,7 +21,7 @@
 ## 항상 지켜야 하는 것
 
 - **소리를 지우는 코드는 `work-folders.ts`에만 있다.** 길은 정해진 것뿐이다: 사람이 고른 버리기와 지우기(`discard`), 저장이 확인된 뒤(`soundIsSaved`), [소리 지우고 글만 남기기](`soundIsRemoved`). 시험이 다른 파일의 지우기를 막는다.
-- **설치본이 아니면 앱은 녹음기를 스스로 찾지 않는다**(`recorder-program.ts`). 저장소의 `target/release`에 있는 것은 실제 마이크를 연다. 개발 실행과 시험은 환경변수 `IEUM_VOICE_RECORDER`에 녹음기의 전체 경로를 적고, 적지 않으면 녹음은 'no-recorder'로 실패한다. 설치본은 이 변수를 보지 않고 `resources/native`의 것만 쓴다. 시험에서는 소리 파일만 듣는 시험용 녹음기(`target/debug`)만 적고 `IEUM_VOICE_TEST_INPUT`을 함께 준다.
+- **설치본이 아니면 앱은 녹음기를 스스로 찾지 않는다**(`packages/voice-recorder`의 `findRecorderProgram`). 저장소의 `target/release`에 있는 것은 실제 마이크를 연다. 개발 실행과 시험은 환경변수 `IEUM_VOICE_RECORDER`에 녹음기의 전체 경로를 적고, 적지 않으면 녹음은 'no-recorder'로 실패한다. 설치본은 이 변수를 보지 않고 `resources/native`의 것만 쓴다. 시험에서는 소리 파일만 듣는 시험용 녹음기(`target/debug`)만 적고 `IEUM_VOICE_TEST_INPUT`을 함께 준다.
 - 저장이 확인됐다는 것은 새 파일을 다시 열어 소리를 바이트로 맞대어 본 것이다(`holdsSound`). 그 전에는 작업 폴더를 건드리지 않는다.
 - 저장하지 않은 녹음을 나이로 지우지 않는다. 다른 편집기의 복구본 저장소(30일)에 넣지 않는다.
 - 엔진이 들은 글은 묻지 않고 남기고, 사람이 고친 것은 사람이 저장할 때만 파일에 간다. 고친 것이 있는 동안, 그리고 더한 녹음이 저장되기 전에는 앱이 스스로 노트 파일에 쓰지 않는다.
@@ -35,6 +36,10 @@
 - 답하지 않는 녹음기를 찾는 동안(`searching`)에는 어느 폴더가 녹음 중인지 모른다. 그동안 끝나지 않은 폴더는 길이가 `null`이고 지울 수 없다.
 - 녹음이 시작되는 폴더와 녹음 중인 폴더는 `isLive`다. `recover`를 부르면 녹음이 끝난 것으로 적히므로 먼저 본다.
 - `NoteDoc`의 일은 `turn` 안에서 하나씩 한다. 엔진의 조각을 받는 `take`만 예외다. 저장이 엔진을 기다리기 때문에 `take`가 차례를 기다리면 서로 멈춘다.
+- 시작 화면의 마이크는 그 화면이 보일 때만 연다(`use-meter.ts`). 숨은 탭에서는 닫는다.
+- 녹음하지 않을 때 녹음하는 것처럼 보이면 안 된다. 화면의 상태는 `stateText` 하나로 정하고, 끊김과 멈춤을 모두 나눠 적는다.
+- 되돌릴 수 없는 일(버리기, 이어진 부분 버리기)은 두 번 묻고, 창을 닫거나 Esc를 누르면 늘 남기는 쪽이다. 창이 열릴 때 글자판은 안전한 단추에 있다(`first`).
+- 저장하는 동안 사람이 더 고쳤거나 되돌렸으면 저장된 것으로 보지 않는다(`OpenNote.apart`).
 - 탭의 세션은 마이크·카메라와 바깥 주소를 모두 거절한다.
 - 소리, 글, 사람의 파일 경로를 로그와 오류에 넣지 않는다. 화면에 가는 오류는 `namingNoFile`을 거친다.
 

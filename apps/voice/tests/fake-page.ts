@@ -1,0 +1,162 @@
+/** The bridge of a page, with what each call gets and what the app would say. No recorder is behind it. */
+import { vi } from 'vitest'
+import { createNote, heardStart, type HeardRecord, type VoiceNote } from '@genoffice/voice-note'
+import type { RecordingStatus } from '@genoffice/voice-recorder'
+import type {
+  HearingState,
+  LiveRecording,
+  MeterEvent,
+  NoteScreen,
+  RecordingScreen,
+  SaveResult,
+  VoiceApi,
+  VoiceScreen,
+} from '../src/shared/ipc'
+
+type Say = (...args: never[]) => void
+
+export class FakePage {
+  screen: VoiceScreen = { screen: 'start', nothingRecorded: false }
+  private readonly handlers = new Map<string, Set<Say>>()
+
+  private readonly on = (name: string) => (handler: Say) => {
+    const set = this.handlers.get(name) ?? new Set()
+    this.handlers.set(name, set.add(handler))
+    return () => void set.delete(handler)
+  }
+  private say(name: string, ...args: unknown[]): void {
+    for (const handler of this.handlers.get(name) ?? []) handler(...(args as never[]))
+  }
+
+  readonly api = {
+    load: vi.fn(() => Promise.resolve(this.screen)),
+    onReload: this.on('reload'),
+    goToOpenTab: vi.fn(),
+    startMeter: vi.fn(() => Promise.resolve()),
+    chooseMicrophone: vi.fn(),
+    stopMeter: vi.fn(),
+    onMeter: this.on('meter'),
+    openMicrophoneSettings: vi.fn(),
+    freeSpace: vi.fn(() => Promise.resolve(182e9)),
+    record: vi.fn<VoiceApi['record']>(() => Promise.resolve({ ok: true, already: false })),
+    recordMore: vi.fn(),
+    command: vi.fn<VoiceApi['command']>(() => Promise.resolve(true)),
+    onStatus: this.on('status'),
+    addItem: vi.fn<VoiceApi['addItem']>((item) => Promise.resolve({ id: 'new', atMs: 0, ...item })),
+    editItem: vi.fn(() => Promise.resolve()),
+    removeItem: vi.fn(() => Promise.resolve()),
+    onItems: this.on('items'),
+    keepForLater: vi.fn(() => Promise.resolve()),
+    discardRecording: vi.fn(() => Promise.resolve()),
+    save: vi.fn<VoiceApi['save']>(() =>
+      Promise.resolve<SaveResult>({
+        ok: true,
+        filePath: 'C:\\회의.voicenote',
+        soundMissing: false,
+      }),
+    ),
+    onSaveRequest: this.on('save-request'),
+    sendSaveRequestAck: vi.fn(),
+    writeDraft: vi.fn<VoiceApi['writeDraft']>(() => Promise.resolve()),
+    onDraftNow: this.on('draft-now'),
+    sendDraftNowDone: vi.fn(),
+    setDirty: vi.fn(),
+    onFileRenamed: this.on('renamed'),
+    onMenuCommand: this.on('menu'),
+    deleteSound: vi.fn(),
+    goOnHearing: vi.fn(() => Promise.resolve()),
+    stopHearing: vi.fn(() => Promise.resolve()),
+    hearAgain: vi.fn(() => Promise.resolve()),
+    onHearing: this.on('hearing'),
+    onHeard: this.on('heard'),
+    models: vi.fn<VoiceApi['models']>(() =>
+      Promise.resolve({ available: true, languages: ['en', 'ko', 'ja'], missing: [] }),
+    ),
+    getModels: vi.fn<VoiceApi['getModels']>(() => Promise.resolve({ ok: true })),
+    pickModel: vi.fn<VoiceApi['pickModel']>(() => Promise.resolve({ ok: true })),
+    cancelModels: vi.fn(),
+    onModelsProgress: this.on('models'),
+    getLanguage: vi.fn(() => Promise.resolve('ko' as const)),
+    onLanguageChanged: this.on('language'),
+    getTheme: vi.fn(() => Promise.resolve('light' as const)),
+    onThemeChanged: this.on('theme'),
+    getAutoSaveDefault: vi.fn(() => Promise.resolve({ on: false, updatedAt: 1 })),
+    onAutoSaveDefaultChanged: this.on('auto-save'),
+  }
+
+  reload = () => this.say('reload')
+  meter = (event: MeterEvent) => this.say('meter', event)
+  status = (next: Omit<LiveRecording, 'items'>) => this.say('status', next)
+  items = (items: LiveRecording['items']) => this.say('items', items)
+  hearing = (state: HearingState) => this.say('hearing', state)
+  heard = (record: HeardRecord, again = false) => this.say('heard', { again, record })
+  models = (done: number) => this.say('models', done)
+  askToSave = () => this.say('save-request', 'save')
+  draftNow = () => this.say('draft-now')
+}
+
+export const statusOf = (change: Partial<RecordingStatus> = {}): RecordingStatus => ({
+  state: 'recording',
+  saving: false,
+  durationMs: 65_000,
+  level: 0.2,
+  noSound: false,
+  microphone: { id: 'a', name: '노트북 내장 마이크' },
+  openGap: null,
+  confirmFromMs: null,
+  notices: [],
+  power: { awake: true, battery: false, screenKeptOn: false },
+  ...change,
+})
+
+export const recordingOf = (change: Partial<RecordingScreen> = {}): RecordingScreen => ({
+  screen: 'recording',
+  session: 's',
+  createdAt: '2026-12-20T05:30:00.000Z',
+  status: statusOf(),
+  trouble: null,
+  maySleep: false,
+  appendFromMs: 0,
+  items: [],
+  ...change,
+})
+
+export const noteOf = (seconds = 10): VoiceNote =>
+  createNote({
+    segments: [{ file: 'audio/0001.opus', durationMs: seconds * 1_000, source: 'recorded' }],
+    createdAt: '2026-12-20T05:30:00.000Z',
+    language: 'ko',
+  })
+
+export const noteScreenOf = (change: Partial<NoteScreen> = {}): NoteScreen => ({
+  screen: 'note',
+  filePath: null,
+  title: '녹음 2026-12-20 14.30',
+  note: noteOf(),
+  restored: false,
+  heard: null,
+  redo: null,
+  hearing: { kind: 'idle' },
+  sounds: [],
+  readOnly: false,
+  issues: null,
+  leftOut: false,
+  unsavedSound: 'recording',
+  justRecorded: true,
+  ...change,
+})
+
+const MODELS = {
+  transcribe: { file: 't.gguf', sha256: 'a' },
+  diarize: { file: 'd.gguf', sha256: 'b' },
+}
+export const heardBegins = (): HeardRecord => heardStart(0, MODELS)
+/** One voice after the other, each for so many seconds. */
+export const voicesOf = (...turns: [voice: number, from: number, to: number][]): HeardRecord => ({
+  kind: 'voices',
+  stretches: turns.map(([voice, from, to]) => ({ voice, startMs: from * 1e3, endMs: to * 1e3 })),
+})
+export const pieceOf = (from: number, to: number, text: string): HeardRecord => {
+  const times = { startMs: from * 1e3, endMs: to * 1e3 }
+  return { kind: 'piece', ...times, text, words: [{ text, ...times }] }
+}

@@ -2,7 +2,12 @@ export { mayUseMicrophone, relaunchCommand, type AppFacts, type MicrophonePrefer
 export { RecorderError, type RecorderErrorCode } from './errors'
 export { RefusedError } from './line'
 export { MicrophoneMeter } from './microphones'
-export { findRecorderProgram, readyRecorderProgram, type ProgramPlaces } from './program'
+export {
+  findRecorderProgram,
+  findVoiceTool,
+  readyRecorderProgram,
+  type ProgramPlaces,
+} from './program'
 export type {
   Finished,
   FinishReason,

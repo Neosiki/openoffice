@@ -81,6 +81,12 @@ jobs:
           command: check licenses
           manifest-path: packages/print-layout/wasm/Cargo.toml
 
+      - name: Check Rust dependency licenses (voice recorder)
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          command: check licenses
+          manifest-path: packages/voice-recorder/native/Cargo.toml
+
       - name: Check formatting
         env:
           FORMAT_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -196,6 +202,7 @@ jobs:
             packages/file-parse/native/parse-sidecar
             packages/hwp5-wasm
             packages/print-layout/wasm
+            packages/voice-recorder/native
 
       # electron's postinstall downloads its binary from GitHub Releases on every
       # fresh install; a cache hit skips the download (and its 5xx flakes)
@@ -216,8 +223,11 @@ jobs:
 
       # pptx-engine's OOXML schema gate validates saved decks with xmllint
       # (tools/ooxml-validate); the runner image is not guaranteed to have it.
-      - name: Install xmllint
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils
+      # The voice recorder links ALSA, which it finds with pkg-config.
+      - name: Install xmllint and the ALSA headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxml2-utils libasound2-dev pkg-config
 
       # `sheet apply`'s dependent-cache audit lives in the Rust xlsx-sidecar, and
       # the CLI suite skips its sidecar-backed tests (`it.skipIf(!sidecar)`) when

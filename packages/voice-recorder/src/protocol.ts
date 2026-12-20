@@ -52,6 +52,12 @@ export type Notice =
   | { type: 'cannot-write' }
 
 export interface PowerStatus {
+  /**
+   * The system has agreed not to go to sleep by itself. While sound is recorded,
+   * `false` is worth telling the person: the recording may stop. It is also
+   * `false` while nothing is recorded, as in a pause.
+   */
+  awake: boolean
   battery: boolean
   /** this computer would sleep on battery without its screen */
   screenKeptOn: boolean
@@ -80,14 +86,21 @@ export interface Finished {
 }
 
 export type Command =
+  | { type: 'begin' }
   | { type: 'pause' }
   | { type: 'resume' }
   | { type: 'finish' }
   | { type: 'keep-recording'; confirmFromMs: number }
   | { type: 'discard-and-finish'; confirmFromMs: number }
   | { type: 'leave' }
+  | { type: 'system-is-ending' }
 
 export type RefusedWhy = 'wrong-session' | 'unknown' | 'finished' | 'out-of-date'
+
+/** Why a recording could not begin. */
+export type NotBegunWhy = 'io' | 'in-use' | 'closed'
+
+/** `at` is the recorder's wall clock when it said it, however late it is read. */
 
 export type RecorderMessage =
   | {
@@ -97,10 +110,23 @@ export type RecorderMessage =
       pid: number
       /** what the person chose; null is the system's own choice */
       microphone: string | null
+      at: number
+      begun: true
       status: RecordingStatus
     }
-  | { type: 'status'; status: RecordingStatus }
+  /** a new recording that waits for `begin` */
+  | {
+      type: 'attached'
+      protocol: number
+      session: string
+      pid: number
+      microphone: string | null
+      at: number
+      begun: false
+    }
+  | { type: 'begun'; id: number | null; at: number; status: RecordingStatus }
+  | { type: 'status'; at: number; status: RecordingStatus }
   | { type: 'notice'; notice: Notice }
-  | { type: 'done'; id: number | null }
-  | { type: 'refused'; id: number | null; why: RefusedWhy }
+  | { type: 'done'; id: number | null; at: number }
+  | { type: 'refused'; id: number | null; why: RefusedWhy | NotBegunWhy }
   | ({ type: 'finished' } & Finished)
