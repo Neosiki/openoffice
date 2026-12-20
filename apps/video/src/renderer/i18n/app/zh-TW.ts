@@ -1,0 +1,31 @@
+import type { zh } from './zh'
+
+export const zhTW = {
+  appName: '影片',
+  untitled: '新增影片',
+  loading: '正在開啟影片編輯器…',
+  failEditor: '無法啟動影片編輯器。',
+  btnRetry: '重試',
+  menuOpenProject: '開啟影片專案…',
+  menuExport: '匯出為 MP4…',
+  exportFailed: '匯出失敗：{error}',
+  exporting: '正在匯出… {percent}%',
+  exportDone: '已儲存為 {name}。',
+  exportShow: '在資料夾中顯示',
+  btnCancel: '取消',
+  btnClose: '關閉',
+  speechAskTitle: '要依語音產生字幕嗎？',
+  speechAsk: '只需下載一次語音模型（{size} MB）。聲音只在這台電腦上處理，不會傳送到外部。',
+  speechGet: '下載',
+  speechGetting: '正在下載語音模型… {percent}%',
+  speechHearing: '正在聽寫語音… {percent}%',
+  speechNoModel: '需要先下載語音模型，才能依語音產生字幕。',
+  speechGetFailed: '無法下載語音模型。請檢查網路連線後再試一次。',
+  speechFailed: '無法聽寫語音。請再試一次。',
+  speechStopped: '已停止聽寫。',
+  speechRemove: '刪除語音模型…',
+  speechRemoveAsk:
+    '要刪除語音模型（{size} MB）嗎？已產生的字幕會保留。下次依語音產生字幕時會重新下載。',
+  speechRemoveYes: '刪除',
+  speechNone: '尚未下載語音模型。',
+} satisfies Record<keyof typeof zh, string>

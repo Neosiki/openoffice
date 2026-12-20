@@ -6,7 +6,13 @@
  * and never collide with a running install's single-instance lock.
  * Build first: `npm run build:all`.
  */
-import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import {
+  _electron as electron,
+  expect,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -301,4 +307,33 @@ export async function freeMcpPort(): Promise<number> {
     if (free) return port
   }
   throw new Error('no free port found below the ephemeral range')
+}
+
+/**
+ * End the app the way a power cut or Task Manager would: the main process,
+ * by the PID this test started, with its child processes. No quit path runs.
+ */
+export async function hardKill(launched: LaunchedApp): Promise<void> {
+  const child = launched.app.process()
+  const pid = child.pid
+  if (pid === undefined) throw new Error('the app has no process id')
+  if (child.exitCode !== null || child.signalCode !== null) {
+    throw new Error(`the app had already ended (exit ${child.exitCode}, ${child.signalCode})`)
+  }
+  const closed = launched.app.waitForEvent('close', { timeout: 30_000 }).catch(() => undefined)
+  if (process.platform === 'win32') {
+    try {
+      execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'pipe' })
+    } catch (error) {
+      // a child that ended on its own makes /T report a failure; the main process must be gone
+      if (child.exitCode === null && child.signalCode === null) {
+        await new Promise((r) => setTimeout(r, 2_000))
+        if (child.exitCode === null && child.signalCode === null) throw error
+      }
+    }
+  } else {
+    process.kill(pid, 'SIGKILL')
+  }
+  await closed
+  await expect.poll(() => child.exitCode !== null || child.signalCode !== null).toBe(true)
 }

@@ -461,6 +461,8 @@ export function AiPanel({
   langRef.current = lang
   const settingsRef = useRef<AiSettings | null>(null)
   settingsRef.current = aiSettings
+  const statusesRef = useRef(sub.statuses)
+  statusesRef.current = sub.statuses
   const attachmentsRef = useRef<AttachmentMeta[]>([])
   attachmentsRef.current = attachments
   const sentAttachmentsRef = useRef<AttachmentMeta[]>([])
@@ -1107,7 +1109,7 @@ export function AiPanel({
         contextRef.current = whiteboardContext(pageTable)
 
         const images: AgentImage[] = []
-        if (modelSupportsVision(currentSettings)) {
+        if (modelSupportsVision(currentSettings, statusesRef.current)) {
           const png = await hostRef.current.captureCurrentPagePng(1600)
           if (png) images.push({ base64: png.base64, mime: png.mime })
         }
@@ -1486,6 +1488,7 @@ export function AiPanel({
                 />
               )}
               <AiReplyProgress
+                lang={lang}
                 reply={entry}
                 thinking={t('aiThinking')}
                 working={t('aiWorking')}

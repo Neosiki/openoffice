@@ -34,6 +34,7 @@ import { HwpEngine, docxToHwp } from '@genoffice/docx2hwp'
 import { findBlankPages, type BlankPagesPdfium } from '../../../../pdf/src/main/blank-pages'
 import { stripDocumentMetadata } from '../../../../pdf/src/main/compress'
 import { ocrPdfBytes } from '../../../../pdf/src/main/ocr-pdf'
+import { pacePdfLib } from '../../../../pdf/src/main/pdf-lib-pace'
 import { renderPageThumbs, renderPdfPagesAtDpi } from '../../../../pdf/src/main/page-thumbs'
 import { findPii } from '../../../../pdf/src/main/pii-mask'
 import { decryptPdfBytes, encryptPdfBytes, optimizePdfBytes } from '../../../../pdf/src/main/qpdf'
@@ -95,6 +96,9 @@ import type {
   TreeJobValue,
   WriteBackJobValue,
 } from './protocol'
+
+// its own process: the PDF editor's main-process call does not reach here
+pacePdfLib()
 
 export interface JobDeps {
   pdfium: () => Promise<PdfiumModule>

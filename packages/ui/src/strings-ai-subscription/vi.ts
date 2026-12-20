@@ -201,7 +201,7 @@ export const vi = {
   errChatOnly:
     'Kết nối {provider} chỉ dùng được trong trò chuyện AI. Với việc này, hãy chọn AI khác trong Cài đặt → AI.',
   freeSolarDesc:
-    'Tối đa 100 cuộc trò chuyện miễn phí mỗi ngày, không cần đăng nhập hay khóa API. Chỉ được dùng khi đang bật, và không AI nào khác tự chuyển sang nó.',
+    'Tối đa 100 cuộc trò chuyện miễn phí mỗi ngày, không cần đăng nhập hay khóa API. Một tác vụ dài có thể được tính là nhiều cuộc trò chuyện. Chỉ được dùng khi đang bật, và không AI nào khác tự chuyển sang nó.',
   freeSolarTurnOn: 'Bật',
   freeSolarTurnOff: 'Tắt',
   freeSolarOn: 'Đang bật',
@@ -216,10 +216,10 @@ export const vi = {
   errSolarDailyReset:
     'Đã dùng hết lượt trò chuyện miễn phí hôm nay. Bạn có thể dùng lại từ {time}.',
   errSolarNetworkDaily:
-    'Mức dùng miễn phí hôm nay của mạng này đã hết. Sẽ đặt lại lúc nửa đêm giờ Hàn Quốc.',
+    'Mức dùng miễn phí hôm nay của mạng này đã hết. Hãy dùng mạng khác hoặc thử lại sau nửa đêm giờ Hàn Quốc.',
   errSolarMonth: 'Hạn mức Solar Free của tháng này đã hết. Bạn có thể dùng lại vào tháng sau.',
   errSolarShared:
-    'Hôm nay việc dùng miễn phí bị giới hạn vì đã dùng từ nhiều mạng. Ngày mai có thể dùng lại.',
+    'Việc dùng miễn phí bị giới hạn trên mạng này vì hôm nay đã dùng từ nhiều mạng. Bạn vẫn dùng được trên các mạng đã dùng hôm nay.',
   errSolarTooNew: 'Việc dùng miễn phí tạm thời bị giới hạn. Hãy thử lại sau vài giờ.',
   errSolarRevoked: 'Quyền dùng miễn phí đã bị thu hồi. Hãy bật lại Solar Free trong Cài đặt → AI.',
   errSolarRegion: 'Hiện không thể bắt đầu dùng Solar Free từ nước ngoài. Hãy thử lại sau.',
@@ -234,7 +234,7 @@ export const vi = {
   errSolarUnavailable: 'Đã xảy ra lỗi tạm thời. Hãy thử lại sau giây lát.',
   errSolarUnreachable: 'Không kết nối được tới Solar Free. Hãy kiểm tra kết nối Internet.',
   errSolarOffTopic:
-    'Solar Free chỉ dùng cho công việc tài liệu trong ứng dụng này. Hãy gửi yêu cầu liên quan đến tài liệu của bạn.',
+    'Solar Free chỉ dùng cho công việc tài liệu trong ứng dụng này. Nếu yêu cầu của bạn là về tài liệu, hãy thêm “trong tài liệu này” rồi gửi lại.',
   connectFreeSolarTitle: 'Solar Free đang tắt',
   connectFreeSolarBody:
     'Bật Solar Free trong Cài đặt → AI để dùng ngay mà không cần đăng nhập. Bạn cũng có thể chọn AI khác.',
@@ -260,7 +260,7 @@ export const vi = {
     'Đã dùng hết {limit} cuộc trò chuyện Solar Free hôm nay. Bạn có thể dùng miễn phí lại từ {time}.',
   freeSolarStartTitle: 'Bắt đầu với Solar Free',
   freeSolarStartBody:
-    'Không cần khóa, không cần đăng ký, miễn phí tới 100 cuộc trò chuyện mỗi ngày. Nội dung gửi cho AI được chuyển tới Upstage; nếu không đồng ý tùy chọn, nội dung trò chuyện sẽ không được lưu.',
+    'Không cần khóa, không cần đăng ký, miễn phí tới 100 cuộc trò chuyện mỗi ngày. Một tác vụ dài có thể được tính là nhiều cuộc trò chuyện. Nội dung gửi cho AI được chuyển tới Upstage; nếu không đồng ý tùy chọn, nội dung trò chuyện sẽ không được lưu.',
   guideOtherFreeTitle: 'Kết nối AI miễn phí khác',
   guideOtherFreeBody: 'Kết nối OpenRouter hoặc Google Gemini.',
   freeSolarSectionTitle: 'Dùng miễn phí',
@@ -269,7 +269,7 @@ export const vi = {
   freeSolarProvidedBy: 'AI miễn phí do Upstage cung cấp',
   freeSolarOfferTitle: 'Gửi ngay bằng Solar Free?',
   freeSolarOfferBody:
-    'Miễn phí tối đa 100 cuộc trò chuyện mỗi ngày, không cần đăng nhập. Nội dung bạn gửi được chuyển đến Upstage; nếu không đồng ý tùy chọn, nội dung trò chuyện sẽ không được lưu.',
+    'Miễn phí tối đa 100 cuộc trò chuyện mỗi ngày, không cần đăng nhập. Một tác vụ dài có thể được tính là nhiều cuộc trò chuyện. Nội dung bạn gửi được chuyển đến Upstage; nếu không đồng ý tùy chọn, nội dung trò chuyện sẽ không được lưu.',
   freeSolarOfferSend: 'Gửi bằng Solar Free',
   freeSolarOfferOther: 'Kết nối AI khác',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
@@ -295,6 +295,8 @@ export const vi = {
   freeSolarDataNoDrive: 'Trong khi bạn đồng ý, tệp Google Drive sẽ không được gửi tới Solar Free.',
   freeSolarDataAgreedOn: 'Đã đồng ý ngày {date}',
   freeSolarDataWithdrawn: 'Từ giờ sẽ không lưu nữa. Dữ liệu gốc đã lưu sẽ bị xóa sau 5 ngày.',
+  freeSolarMinAge:
+    'Solar Free chỉ dành cho người từ đủ 14 tuổi trở lên. Người dưới 14 tuổi cần có sự đồng ý của người đại diện theo pháp luật.',
   freeSolarTermsName: 'Điều khoản dịch vụ của Upstage',
   freeSolarTermsPress: 'Khi nhấn [{button}], bạn được xem là đã đồng ý với {terms}.',
   // every language but Korean carries the English text until then

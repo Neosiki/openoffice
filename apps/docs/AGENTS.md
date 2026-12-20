@@ -76,7 +76,7 @@ Word 문서(.docx)와 ODT(.odt) 에디터다. 그리고 배포되는 앱 전체�
 - 문서 바이트는 IPC 응답이 아니라 미디어 프로토콜의 일회용 주소로 렌더러에 건넨다(`byte-handoff.ts`). IPC 직렬화가 버퍼를 통째로 복사해 1GB 파일에서 메인 프로세스가 죽었기 때문이다.
 - 디자인 템플릿 글꼴은 설치 파일에 한 번만 들어 있고(`resources/template-fonts`) 렌더러 빌드 자산으로 import하지 않는다. 같은 미디어 프로토콜의 `template-fonts` 호스트가 목록에 있는 파일만 내주고(`main/lazy-media.ts`가 `@genoffice/electron-utils/template-font-response`로 답한다. 면 목록과 주소는 `@genoffice/ui/template-fonts`에 있다), 렌더러가 시작할 때 실제 패밀리 이름으로 등록한다(`renderer/template-fonts.ts`). 인쇄와 PDF 내보내기(창 없는 내보내기 포함)는 같은 렌더러에서 돌므로 따로 등록하지 않는다.
 - **쪽 복제본의 비용은 쪽수에 비례해야 한다.** PDF 내보내기와 인쇄는 쪽 나눔 미리 보기의 쪽마다 문서 복제본을 두고 찍는다. "쪽 × 요소"가 10만을 넘으면(`shouldPruneClones`) 쪽 근처의 블록만 남기고, 긴 표는 행 단위로 남긴다(`cloneRowsOf`). 원본(200만)보다 훨씬 일찍 자른다. 원본을 받아올 때 이 값과 `cloneMarkup`(복제본 객체를 간직함), `table-style-use.ts`(그려진 표 스타일의 규칙만 넣음)를 되돌리지 않는다. 시험은 `tests/pagination-preview-prune.test.ts`, `tests/table-style-use.test.ts`.
-- **고급 인쇄(결정 0141).** 인쇄 창(`PrintDialog.tsx`)에 공용 쪽 배치 칸을 붙였다. 쪽 배치에서 아무것도 고르지 않으면 `docs:print`가 전과 같다. 고르면 PDF 내보내기와 같은 방법으로 범위 안의 쪽만 PDF로 만들어 `docs:print-layout-*`로 보낸다. "선택 영역"은 고른 내용만 담은 docx를 임시 폴더에 쓴 뒤 숨은 워드 창에서 첫 쪽부터 쪽을 나눈 PDF로 만든다(`docs:print-selection-pdf`, 문서 엔진은 그대로). 홀짝을 고르면 앱 안 양면이 꺼지고 소책자면 짧은 쪽 넘김이 된다. 쪽 배치를 쓰는 동안 한 벌씩은 켜진 채다.
+- **고급 인쇄(결정 0141).** 인쇄 창(`PrintDialog.tsx`)에 공용 쪽 배치 칸을 붙였다. 쪽 배치에서 아무것도 고르지 않으면 `docs:print`가 전과 같다. 고르면 PDF 내보내기와 같은 방법으로 범위 안의 쪽만 PDF로 만들어 `docs:print-layout-*`로 보낸다. "선택 영역"은 고른 내용만 담은 docx를 임시 폴더에 쓴 뒤 숨은 워드 창에서 첫 쪽부터 쪽을 나눈 PDF로 만든다(`docs:print-selection-pdf`, 문서 엔진은 그대로). 홀짝을 고르면 앱 안 양면이 꺼지고 소책자면 짧은 쪽 넘김이 된다. 쪽 배치를 쓰는 동안 한 벌씩은 켜진 채다. "현재 쪽"은 커서가 있는 쪽에서 시작한다. 미리 보기의 종이마다 문서 전체의 복제본이 들어 있어 종이에서 블록을 찾으면 늘 1쪽이 나오므로, 쪽을 나누는 그 계산에서 커서 줄의 높이를 함께 잰다(`print-page-of-selection.ts`).
 
 ## 로컬 AI (결정 0067)
 

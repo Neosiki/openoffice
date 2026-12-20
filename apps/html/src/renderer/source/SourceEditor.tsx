@@ -7,11 +7,11 @@ import {
   useRef,
   useState,
 } from 'react'
-import { EditorState } from '@codemirror/state'
+import { EditorState, type Text } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import { External, buildExtensions, setSourceVisible } from './cm-setup'
-import { base64Decorations, refreshBase64Decorations } from './cm-perf'
+import { base64Decorations, refreshBase64Decorations, startTagEnd } from './cm-perf'
 import { addAiRanges, aiHighlightField, clearAiRanges } from './cm-highlight'
 import { cmFindTarget } from './find-target'
 import { useI18n } from '../i18n/locale'
@@ -79,6 +79,13 @@ interface Props {
 interface MenuState {
   from: number
   to: number
+  /**
+   * The document the selection was made in, kept by reference: a selection can be megabytes,
+   * and its text is only wanted if the command is chosen. It is read from this document and
+   * not from the one on screen at the click, because the page can change while the menu is
+   * open and the caller writes the mark only where the page still reads what was selected.
+   */
+  doc: Text
   x: number
   y: number
 }
@@ -197,6 +204,7 @@ export const SourceEditor = memo(
         y: event.clientY,
         from: sel.from,
         to: sel.to,
+        doc: view.state.doc,
       })
     }
 
@@ -295,8 +303,12 @@ export const SourceEditor = memo(
           let b = Math.max(a, Math.min(to, len))
           if (!focus && b - a > 8192) {
             const head = view.state.sliceDoc(a, Math.min(len, a + 512))
-            const gt = head.indexOf('>')
+            const gt = startTagEnd(head)
             b = gt >= 0 ? a + gt + 1 : a + Math.min(512, b - a)
+            // a selection that ends inside a folded payload would open it
+            view.state.field(base64Decorations, false)?.between(b, b, (from, to) => {
+              if (from < b && b < to) b = from
+            })
           }
           view.dispatch({
             selection: { anchor: a, head: b },
@@ -341,11 +353,10 @@ export const SourceEditor = memo(
               className="source-ctx-item"
               role="menuitem"
               onClick={() => {
-                const view = viewRef.current
                 const range: SourceRange = {
                   from: menu.from,
                   to: menu.to,
-                  text: view ? view.state.sliceDoc(menu.from, menu.to) : '',
+                  text: menu.doc.sliceString(menu.from, menu.to),
                 }
                 setMenu(null)
                 onRedactRef.current?.(range)

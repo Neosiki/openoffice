@@ -273,7 +273,7 @@ export const AI_MEDIA_PROVIDERS: AiMediaProviderMeta[] = [
 
 export type MediaCapability = 'image' | 'analysis' | 'video'
 
-/** undefined for the selection values that name no catalog entry (`codex`, `chat`, `none`) */
+/** undefined for the selection values that name no catalog entry (`codex`, `antigravity`, `chat`, `none`) */
 export function getMediaProviderMeta(
   id: AiMediaProviderId | AiImageProviderSelection | AiAnalysisProviderSelection,
 ): AiMediaProviderMeta | undefined {
@@ -363,7 +363,7 @@ export function mediaConfigUsable(
 /**
  * The stored key provider for one capability, honored only when it exists, has
  * that capability and is usable; null otherwise, which includes the selections
- * that name no key provider (`codex`, `chat`, `none`). Image requests choose
+ * that name no key provider (`codex`, `antigravity`, `chat`, `none`). Image requests choose
  * their backend with resolveImageBackend.
  */
 export function activeMediaProvider(

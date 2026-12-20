@@ -9,6 +9,8 @@
  *   the conversation is reported (`onInputTruncated`), never dropped silently.
  * - The service's fixed "documents only" sentence is not shown as an answer:
  *   the turn fails with `off_topic` and the screens word it in their language.
+ * - A long run is fitted inside the service's limits before it is sent
+ *   (`fitFreePartnerRequest`): the oldest tool steps are left out.
  */
 import type { AgentMessage, AgentToolDef } from '@genoffice/agent-core'
 import {
@@ -22,6 +24,7 @@ import { AiRunError } from '../run-error'
 import type { AiChatResponse, AiProviderConfig } from '../types'
 import type { StreamWatchdog } from '../watchdog'
 import { freePartnerClient, freePartnerStop, type FreePartnerClient } from './client'
+import { fitFreePartnerRequest } from './fit'
 
 /** the service caps every answer at this many tokens */
 export const FREE_PARTNER_MAX_OUTPUT_TOKENS = 4096
@@ -70,6 +73,10 @@ export async function streamFreePartner(
   const client = enabledClient()
   const stripped = withoutImages(messages)
   if (stripped.dropped) cb.onInputTruncated?.()
+  const fitted = fitFreePartnerRequest(system, stripped.messages, tools)
+  if (fitted.foldedSteps > 0) {
+    console.info(`[free-ai] left out ${fitted.foldedSteps} earlier tool steps to fit the request`)
+  }
   const request = requestOf(client, config)
   // the service's fixed "documents only" sentence never reaches the screen, even for a moment
   const filter = createFreePartnerOffTopicFilter((text) => cb.onDelta(text))
@@ -77,7 +84,7 @@ export async function streamFreePartner(
     request.baseUrl,
     request.config,
     system,
-    stripped.messages,
+    fitted.messages,
     tools,
     Math.min(maxTokens, FREE_PARTNER_MAX_OUTPUT_TOKENS),
     { ...cb, onDelta: (text) => filter.push(text) },

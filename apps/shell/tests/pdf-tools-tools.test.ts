@@ -1,6 +1,6 @@
 import { crc32, deflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { PDFDict, PDFDocument, PDFName, StandardFonts } from 'pdf-lib'
+import { PDFBool, PDFDict, PDFDocument, PDFName, StandardFonts } from 'pdf-lib'
 import {
   PdfToolRefusal,
   MAX_PASSWORD_BYTES,
@@ -33,7 +33,9 @@ import {
   PDF_TOOL_IDS,
 } from '../src/shared/pdf-tools-api'
 import { ANNOT_KINDS } from '../../pdf/src/main/annot-strip'
+import { readPdfText } from '../../pdf/src/main/read-text'
 import { applySaveRequest } from '../../pdf/src/main/save-pdf'
+import { fallbackFontFor } from '../../pdf/src/main/text-edit'
 
 /**
  * The PDF tools window's work: each tool's file is read back (page count,
@@ -285,6 +287,24 @@ describe('checking options', () => {
 })
 
 describe('running each tool', () => {
+  // a Linux runner may have no face with Hangul
+  it.skipIf(!fallbackFontFor('홍길동'))(
+    'keeps a Korean field value on an N-up sheet, though the file leaves it to its reader',
+    async () => {
+      const doc = await PDFDocument.create()
+      const form = doc.getForm()
+      const field = form.createTextField('name')
+      field.addToPage(doc.addPage([400, 300]), { x: 20, y: 200, width: 200, height: 24 })
+      form.updateFieldAppearances()
+      field.setText('홍길동')
+      form.acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True)
+      const bytes = await doc.save({ updateFieldAppearances: false })
+      const [sheet] = await runPdfTool('nup', [bytes], { perSheet: 2 })
+      const read = await readPdfText(sheet!)
+      expect(read.pages.map((page) => page.text).join('')).toContain('홍길동')
+    },
+  )
+
   it('merges the inputs in the given order', async () => {
     const [out] = await runUntouched('merge', [await pdf(2, 100), await pdf(1, 200)], {})
     expect(await widths(out!)).toEqual([100, 101, 200])

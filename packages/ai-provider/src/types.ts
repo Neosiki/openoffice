@@ -337,8 +337,8 @@ export type AiMediaProviderId =
 /** Media backends configured with a key (or a base URL): every entry of the AI_MEDIA_PROVIDERS catalog */
 export type AiMediaKeyProviderId = AiMediaProviderId
 
-/** generate_image choice: the Codex subscription, a key provider, or `none` (first configured key provider) */
-export type AiImageProviderSelection = 'codex' | 'none' | AiMediaProviderId
+/** generate_image choice: the Codex or Antigravity subscription, a key provider, or `none` (no preference) */
+export type AiImageProviderSelection = 'codex' | 'antigravity' | 'none' | AiMediaProviderId
 /** analyze_media choice for images: `chat` shows the image to the current AI provider */
 export type AiAnalysisProviderSelection = 'chat' | AiMediaProviderId
 /** analyze_media choice for video/audio: `none` or a video-capable key provider */

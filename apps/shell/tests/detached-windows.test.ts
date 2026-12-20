@@ -137,6 +137,11 @@ vi.mock('../../diagram/src/main/diagram-main', () => ({
   requestDiagramClose: vi.fn(() => Promise.resolve(true)),
 }))
 
+vi.mock('../../image/src/main/image-main', () => ({
+  imageIsDirty: vi.fn(() => false),
+  requestImageClose: vi.fn(() => Promise.resolve(true)),
+}))
+
 vi.mock('../src/main/tab-manager', () => ({
   canonicalPath: (p: string) => p.toLowerCase(),
 }))

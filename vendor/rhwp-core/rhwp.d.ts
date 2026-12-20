@@ -2253,7 +2253,8 @@ export class HwpDocument {
     /**
      * 비밀번호로 보호된 HWP/HWPX 파일을 비밀번호와 함께 로드한다.
      *
-     * HWP5 EncryptVersion 4, 압축 HWP3와 ODF AES-256-CBC HWPX를 지원한다.
+     * HWP5 EncryptVersion 4·0(구형 DES, 읽기 전용), 압축 HWP3와 ODF AES-256-CBC HWPX를
+     * 지원한다.
      * 구버전/비압축 HWP3 암호화와 DRM은 지원하지 않는다.
      * 비밀번호가 틀린 경우 JS 측에서 잡을 수 있도록 에러 메시지에
      * "비밀번호가 일치하지 않"이 포함된 `JsValue` 를 반환한다.

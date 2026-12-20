@@ -26,7 +26,7 @@ export const zhTW = {
   homeHelpRecoveryBody2: '點 [完成] 時，才會寫入原始檔案。',
   homeHelpRecoveryBody3:
     '如果還沒儲存應用程式就關閉了，下次開啟時「最近」分頁上方會出現復原副本的提示，在那裡還原即可。',
-  homeHelpRecoveryBody4: '復原副本佔用多少空間，可以在「設定 > 儲存空間」中查看並清除。',
+  homeHelpRecoveryBody4: '復原副本佔用多少空間，可以在「設定 > 儲存空間與備份」中查看並清除。',
 
   homeHelpShareTitle: '分享與接收',
   homeHelpShareBody1:
@@ -67,4 +67,19 @@ export const zhTW = {
   homeHelpNew010Ai: 'AI 助理（預設關閉）：使用 API 金鑰或免費連線。',
   homeHelpNew010Mobile:
     '分享與接收檔案、HWP 閱讀檢視、入門導覽、儲存空間管理、閱讀時保持螢幕常亮。',
+  homeHelpNew106Ai:
+    'AI 面板會立即顯示處理步驟和回答，並可逐處檢視修改。對話會依文件保存在這部裝置上。',
+  homeHelpNew106Settings: '設定分為簡短的首頁和分組的子頁面，更容易尋找。',
+  homeHelpNew106Hwp: 'HWP 文件：連續輸入的文字可一次復原，輸入時也不再遺失段落下方的間距。',
+  homeHelpNew106PdfSigned: 'PDF：覆寫已簽署的 PDF 之前會先詢問。',
+  homeHelpNew105SolarFree:
+    'Solar Free：無需登入或 API 金鑰、每天最多 100 次對話的免費 AI。開啟 AI 後，在設定的 AI 區段或文件的 AI 面板中開始使用。',
+  homeHelpNew105Word: 'Word：尚未儲存就返回檢視模式時，頁面上也會顯示修改後的內容。',
+  homeHelpNew105Epub: 'EPUB：深色背景下頁碼和箭頭清晰可見，找到的字詞會醒目顯示。',
+  homeHelpNew105Landscape: '手機橫向輸入時，正在輸入的那一行會顯示在鍵盤上方。',
+  homeHelpNew105Recovery: '已儲存或已復原所有修改的文件，不會再留下復原副本通知。',
+  homeHelpNew105ScreenReader: '螢幕閱讀器會讀出設定中開關的名稱和入門導覽的文字。',
+  homeHelpNew105SharedText: '從其他應用程式分享的文字會以新的 Markdown 文件開啟。',
+  homeHelpNew105FontSize:
+    '放大系統字型後，Word 文件的分頁和換行不再改變。應用程式介面的文字仍會變大。',
 } as const satisfies Record<keyof typeof zh, string>

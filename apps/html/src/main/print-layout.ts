@@ -5,6 +5,7 @@ import { readJobPageSizes } from '@genoffice/print-layout'
 import type { ImageExportOptions, PageSize } from '@genoffice/print-layout/plan'
 import {
   registerPrintLayoutIpc,
+  type PlainPrintPages,
   type PrintLayoutInvokeEvent,
   type PrintLayoutIpcMain,
   type PrintLayoutRunner,
@@ -134,6 +135,60 @@ export async function renderHtmlJobPdf(req: HtmlJobPdfRequest): Promise<HtmlJobP
   }
 }
 
+/** `HTML_JOB_PDF_OPTIONS`' margin as `webContents.print` takes it: whole points. */
+const PRINT_MARGIN_PT = Math.round(HTML_JOB_PDF_OPTIONS.margins.top * 72)
+/** Two pages this close in points are on the same paper. */
+const SAME_PAPER_PT = 1
+
+/** Ascending 1-based pages as the 0-based ranges Electron prints. */
+export function printerPageRanges(pages: readonly number[]): { from: number; to: number }[] {
+  const ranges: { from: number; to: number }[] = []
+  for (const page of pages) {
+    const last = ranges[ranges.length - 1]
+    if (last && last.to === page - 2) last.to = page - 1
+    else ranges.push({ from: page - 1, to: page - 1 })
+  }
+  return ranges
+}
+
+/**
+ * The page itself for a printer, or null when its pages are not all on one paper (a
+ * printer job has one; such a page goes as images, each turned and fitted). `pages` are
+ * the sizes the job PDF came out with, so the page's own `@page` rule is followed.
+ */
+export function htmlPlainPages(
+  document: string,
+  pages: readonly PageSize[],
+  ranges: readonly HtmlPrintPageRange[] | undefined,
+): PlainPrintPages | null {
+  const first = pages[0]
+  if (
+    !first ||
+    pages.some(
+      (page) =>
+        Math.abs(page.widthPt - first.widthPt) > SAME_PAPER_PT ||
+        Math.abs(page.heightPt - first.heightPt) > SAME_PAPER_PT,
+    )
+  ) {
+    return null
+  }
+  const picked = ranges ? pickPrintPages(ranges, pages.length) : null
+  if (picked?.length === 0) {
+    throw new Error(`the page range has none of the document's ${pages.length} pages`)
+  }
+  const margin = PRINT_MARGIN_PT
+  return {
+    html: document,
+    widthPt: Math.min(first.widthPt, first.heightPt),
+    heightPt: Math.max(first.widthPt, first.heightPt),
+    options: {
+      landscape: first.widthPt > first.heightPt,
+      margins: { marginType: 'custom', top: margin, bottom: margin, left: margin, right: margin },
+      ...(picked && picked.length < pages.length ? { pageRanges: printerPageRanges(picked) } : {}),
+    },
+  }
+}
+
 /** A request's print job, checked; throws for anything else. */
 export function readHtmlPrintJob(editor: unknown): HtmlPrintJob {
   if (typeof editor !== 'object' || editor === null) throw new Error('html: bad print job')
@@ -191,6 +246,13 @@ export function registerHtmlPrintLayout(setup: HtmlPrintLayoutSetup): () => void
         createWindow: setup.createJobWindow,
       })
       return pdf
+    },
+    writePlainPages: async (event, editor) => {
+      const job = readHtmlPrintJob(editor)
+      const document = setup.documentOf(event, job.html)
+      // made once for the sizes and the page count only; nothing is drawn to pixels
+      const { pages } = await renderHtmlJobPdf({ document, createWindow: setup.createJobWindow })
+      return htmlPlainPages(document, pages, job.ranges)
     },
     createPrintWindow: setup.createPrintWindow,
     pickSavePath: (event, editor) => setup.pickSavePath(event, nameOf(editor)),

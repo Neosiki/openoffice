@@ -55,6 +55,11 @@ import {
   whiteboardTabIdentity,
 } from '../../../whiteboard/src/main/whiteboard-main'
 import {
+  createImageView,
+  imageIsDirty,
+  requestImageClose,
+} from '../../../image/src/main/image-main'
+import {
   createPdfView,
   clearPdfDirty,
   markPdfUntitledCopy,
@@ -78,6 +83,9 @@ import {
   slidesIsDirty,
 } from '../../../slides/src/main/slides-main'
 import { rendererUrl, safeExternalUrl } from '@genoffice/electron-utils'
+import { IMAGE_EDITOR_OFF_QUERY } from '../shared/image-editor-query'
+import { imageEditorOn } from './image-editor-on'
+import { createVideoView } from '../../../video/src/main/video-main'
 import type { DocumentTabKind, OpenDocumentTab, TabKind, TabSummary } from '../shared/tabs-api'
 import { isSettledRect, tabStripHeight } from '../shared/tab-drag-geometry'
 import {
@@ -669,6 +677,8 @@ export class TabManager {
         return diagramIsDirty(wc.id)
       case 'whiteboard':
         return whiteboardIsDirty(wc.id)
+      case 'image':
+        return imageIsDirty(wc.id)
       default:
         return false
     }
@@ -702,6 +712,27 @@ export class TabManager {
     this.tabs.push({ id, kind: 'help', view, title: this.untitled('help', `${PRODUCT_NAME} Help`) })
     this.activateTab(id)
     return id
+  }
+
+  /** Video prototype (video/video-main.ts): the project folder at `path`, or a new project. */
+  openVideoTab(path?: string): string {
+    const title = path ? basename(path) : this.untitled('video', 'Video')
+    const view = createVideoView(title, path)
+    const id = `t${this.nextId++}`
+    this.shellWindow.contentView.addChildView(view)
+    view.setVisible(false)
+    this.trackHtmlFullScreen(view)
+    this.tabs.push({ id, kind: 'video', view, title })
+    this.activateTab(id)
+    return id
+  }
+
+  /** the active tab's video view, if the active tab is one (video menu target) */
+  activeVideoTab(): { id: string; webContents: WebContents } | undefined {
+    const tab = this.tabs.find((t) => t.id === this.activeId)
+    return tab?.kind === 'video' && tab.view
+      ? { id: tab.id, webContents: tab.view.webContents }
+      : undefined
   }
 
   openDocsTab(
@@ -868,6 +899,25 @@ export class TabManager {
       view,
       title: basename(openPath),
       filePath: openPath,
+    })
+    this.activateTab(id)
+    return id
+  }
+
+  /** Opens a picture: a file, or `pasted` from the clipboard, which has no file until it is saved */
+  openImageTab(openPath: string | null, pasted?: Uint8Array): string {
+    const view = openPath ? createImageView(openPath) : createImageView(undefined, pasted)
+    const id = `t${this.nextId++}`
+    this.shellWindow.contentView.addChildView(view)
+    view.setVisible(false)
+    this.trackHtmlFullScreen(view)
+    this.trackPaneFocus(view)
+    this.tabs.push({
+      id,
+      kind: 'image',
+      view,
+      title: openPath ? basename(openPath) : this.untitled('image', 'Image'),
+      filePath: openPath ?? undefined,
     })
     this.activateTab(id)
     return id
@@ -1348,7 +1398,7 @@ export class TabManager {
 
     // Dead, crashed, or viewless document tab: detach the dead view first.
     this.disposeDeadView(target)
-    if (target.present || target.kind === 'help') {
+    if (target.present || target.kind === 'help' || target.kind === 'video') {
       this.removeTab(target.id)
       return false
     }
@@ -1693,6 +1743,7 @@ export class TabManager {
     if (!a || !b || (!a.view && !a.opener) || (!b.view && !b.opener)) return
     if (a.present || b.present) return
     if (a.kind === 'home' || a.kind === 'help' || b.kind === 'home' || b.kind === 'help') return
+    if (a.kind === 'video' || b.kind === 'video') return
     const safeRatio = Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : SPLIT_EVEN_RATIO
     this.setSplit(
       { aTabId, bTabId, orientation, ratio: safeRatio, focus },
@@ -1793,6 +1844,8 @@ export class TabManager {
         return this.openDiagramTab(path)
       case 'whiteboard':
         return this.openWhiteboardTab(path)
+      case 'image':
+        return path ? this.openImageTab(path) : null
       default:
         return null
     }
@@ -1986,6 +2039,13 @@ export class TabManager {
       .map((t) => ({ id: t.id, webContents: t.view!.webContents }))
   }
 
+  /** image tabs with unsaved edits (shell-close guard) */
+  dirtyImageTabs(): Array<{ id: string; webContents: WebContents }> {
+    return this.tabs
+      .filter((t) => t.kind === 'image' && t.view && imageIsDirty(t.view.webContents.id))
+      .map((t) => ({ id: t.id, webContents: t.view!.webContents }))
+  }
+
   /** slides tabs whose main-process session has unsaved edits (shell-close guard) */
   dirtySlidesTabs(): Array<{ id: string; webContents: WebContents }> {
     return this.tabs
@@ -2050,6 +2110,9 @@ export class TabManager {
     }
     if (!closeGuard && tab.kind === 'whiteboard' && tab.view) {
       if (whiteboardIsDirty(tab.view.webContents.id)) closeGuard = requestWhiteboardClose
+    }
+    if (!closeGuard && tab.kind === 'image' && tab.view) {
+      if (imageIsDirty(tab.view.webContents.id)) closeGuard = requestImageClose
     }
     // docs dirty state lives in the renderer and needs an async query; skip the guard when clean (avoids a flash activation)
     if (!closeGuard && tab.kind === 'docs' && tab.view) {
@@ -2206,6 +2269,7 @@ export class TabManager {
    *  New Window): every document tab except a chrome-free Present tab. */
   canDetachTab(id: string): boolean {
     const tab = this.tabs.find((t) => t.id === id)
+    if (tab?.kind === 'video') return false
     return !!tab && (!!tab.view || !!tab.opener) && !tab.present && !this.closingIds.has(id)
   }
 
@@ -2374,6 +2438,17 @@ export class TabManager {
       : undefined
   }
 
+  findImageTabByPath(path?: string): string | undefined {
+    return this.findTabOfKindByPath('image', path)
+  }
+
+  activeImageTab(): { id: string; webContents: WebContents } | undefined {
+    const tab = this.tabs.find((t) => t.id === this.activeId)
+    return tab?.kind === 'image' && tab.view
+      ? { id: tab.id, webContents: tab.view.webContents }
+      : undefined
+  }
+
   findHwpTabByPath(path?: string): string | undefined {
     return this.findTabOfKindByPath('hwp', path)
   }
@@ -2458,6 +2533,8 @@ export function createPlainEditorView(kind: DocumentTabKind, filePath?: string):
       return createDiagramView(filePath)
     case 'whiteboard':
       return createWhiteboardView({ filePath })
+    case 'image':
+      return createImageView(filePath)
   }
 }
 
@@ -2504,7 +2581,10 @@ export function helpTopicParam(topic: unknown): string | undefined {
 
 /** The manual's URL, at one topic when given (the help screen reads `topic`) */
 export function helpViewUrl(topic?: string): string {
-  const query: Record<string, string> = { mode: 'help' }
+  const query: Record<string, string> = {
+    mode: 'help',
+    ...(imageEditorOn() ? {} : IMAGE_EDITOR_OFF_QUERY),
+  }
   const wanted = helpTopicParam(topic)
   if (wanted) query.topic = wanted
   return rendererUrl(process.env.ELECTRON_RENDERER_URL, 'help', query)

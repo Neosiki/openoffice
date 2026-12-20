@@ -114,18 +114,18 @@ function accordionTrigger(el: HTMLElement, label: string): HTMLButtonElement | n
   return Array.from(triggers).find((b) => b.textContent?.includes(label)) ?? null
 }
 
+/** The AI connections page's group of key providers, drawn only while AI is on. */
 function aiSectionHeading(el: HTMLElement): Element | null {
   const headings = el.querySelectorAll('h2.mobile-section-heading')
-  return Array.from(headings).find((h) => h.textContent === ko.settingsAiSection) ?? null
+  return Array.from(headings).find((h) => h.textContent === ko.settingsByokSection) ?? null
 }
 
 describe('SettingsScreen split into per-track sections', () => {
-  it('keeps the AI switch as the last row of the general card', () => {
+  it('keeps the AI switch as the first row of the settings', () => {
     const el = renderInDom(<SettingsScreen {...fixedProps()} />)
     const card = el.querySelector('.mobile-set-card')
     const rows = card?.querySelectorAll(':scope > .mobile-set-row')
-    const last = rows?.[rows.length - 1]
-    expect(last?.querySelector('[data-testid="settings-ai-enabled-toggle"]')).not.toBeNull()
+    expect(rows?.[0]?.querySelector('[data-testid="settings-ai-enabled-toggle"]')).not.toBeNull()
   })
 
   it('keeps typed key drafts and the open provider when AI is switched off and on', () => {
@@ -137,7 +137,7 @@ describe('SettingsScreen split into per-track sections', () => {
 
     const toggle = el.querySelector('[data-testid="settings-ai-enabled-toggle"]')
     click(toggle)
-    expect(el.querySelector('[data-testid="settings-free-ai-section"]')).toBeNull()
+    expect(el.querySelector('[data-testid="settings-free-solar"]')).toBeNull()
     expect(aiSectionHeading(el)).toBeNull()
 
     click(toggle)

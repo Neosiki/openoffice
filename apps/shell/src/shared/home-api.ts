@@ -287,6 +287,8 @@ export interface HomeApi {
   /** open a new, untitled one-page diagram tab; its first save proposes .drawio */
   newDiagram(opts?: NewFileOpts): Promise<void>
   newWhiteboard(opts?: NewFileOpts): Promise<void>
+  /** opens the picture on the clipboard as a new one, or says that there is none */
+  pasteImage(): Promise<void>
   /** open a blank HWP editor tab; the file is named at its first save */
   newHwp(opts?: NewFileOpts): Promise<void>
   /** create a blank single-page PDF in the default save folder and open it */
@@ -619,6 +621,7 @@ export const HOME_CHANNELS = {
   newMarkdown: 'home:new-markdown',
   newHtml: 'home:new-html',
   newMindmap: 'home:new-mindmap',
+  pasteImage: 'home:paste-image',
   newDiagram: 'home:new-diagram',
   newWhiteboard: 'home:new-whiteboard',
   newHwp: 'home:new-hwp',

@@ -37,6 +37,7 @@ const HEADLESS_WARNING =
 
 /** the image generation choice that runs on the ChatGPT plan through the Codex program */
 const CODEX_IMAGE_CHOICE = 'ChatGPT plan (Codex program)'
+const ANTIGRAVITY_IMAGE_CHOICE = 'Google AI plan (Antigravity program)'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -1090,7 +1091,7 @@ describe('media providers', () => {
     await openMedia()
     const without = (await optionsOf('Image generation')).map((option) => option.label)
     expect(without).not.toContain(CODEX_IMAGE_CHOICE)
-    expect(without[0]).toBe('None selected')
+    expect(without.slice(0, 2)).toEqual([ANTIGRAVITY_IMAGE_CHOICE, 'None selected'])
     // the stored default (the Codex subscription) reads as "none" in such a build
     expect(dropdown('Image generation')?.textContent).toBe('None selected')
     expect(host.querySelector('section .ai-sub-codex')).toBeNull()
@@ -1101,11 +1102,26 @@ describe('media providers', () => {
     installSubscription(statusMap('ready', 'ready'), { codexImage: true })
     await openMedia()
     const labels = (await optionsOf('Image generation')).map((option) => option.label)
-    expect(labels.slice(0, 2)).toEqual([CODEX_IMAGE_CHOICE, 'None selected'])
+    expect(labels.slice(0, 3)).toEqual([
+      CODEX_IMAGE_CHOICE,
+      ANTIGRAVITY_IMAGE_CHOICE,
+      'None selected',
+    ])
     expect(dropdown('Image generation')?.textContent).toBe(CODEX_IMAGE_CHOICE)
     // no key rows for a selection that needs none, and the Codex line is shown
     expect(host.querySelector('#set-ai-image-key')).toBeNull()
     expect(host.querySelector('section .ai-sub-codex')).not.toBeNull()
+  })
+
+  it('shows a chosen Antigravity with what Google may do with the pictures, and asks for no key', async () => {
+    const settings = defaultAiSettings()
+    settings.media = { ...settings.media!, imageProvider: 'antigravity' }
+    installHome(settings)
+    installSubscription(statusMap('ready', 'ready'), { codexImage: true })
+    await openMedia()
+    expect(dropdown('Image generation')?.textContent).toBe(ANTIGRAVITY_IMAGE_CHOICE)
+    expect(host.textContent).toContain('People at Google may review what is sent')
+    expect(host.querySelector('#set-ai-image-key')).toBeNull()
   })
 
   describe('the ChatGPT plan line under image generation', () => {

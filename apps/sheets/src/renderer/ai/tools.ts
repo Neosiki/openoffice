@@ -1020,6 +1020,54 @@ function formatPlanSummary(plan: ChangePlan): string {
   return parts.join(' | ') || '(no changes)'
 }
 
+/** More rows than this are a bulk change, where the model did not pick each row itself. */
+const MAX_ECHOED_ROWS = 12
+const MAX_ECHOED_COLUMNS = 12
+
+/**
+ * The rows a small batch of cell writes landed in, with what else stands in them. A model
+ * asked to change one person's cell can take the number in a numbering column for the sheet
+ * row and write one row off; the other cells of the row show whose row it was.
+ */
+function changedRowsNote(
+  deps: SheetsSkillDeps,
+  plan: ChangePlan,
+  operations: readonly WorkbookOperation[],
+): string {
+  // the app found these rows or moved them: there is no pick of the model's to check
+  if (operations.some((op) => op.op === 'sort_range' || op.op === 'find_replace')) return ''
+  const rows = new Map<string, { sheetId: string; row: number; changed: Set<string> }>()
+  for (const change of plan.cellChanges) {
+    const row = parseRange(change.address).startRow
+    const key = `${change.sheetId}\n${row}`
+    const entry = rows.get(key) ?? { sheetId: change.sheetId, row, changed: new Set<string>() }
+    entry.changed.add(change.address)
+    rows.set(key, entry)
+    if (rows.size > MAX_ECHOED_ROWS) return ''
+  }
+  const sheets = deps.getActiveSheetInfo().sheets
+  const severalSheets = new Set([...rows.values()].map((entry) => entry.sheetId)).size > 1
+  const lines: string[] = []
+  for (const { sheetId, row, changed } of rows.values()) {
+    const sheet = sheets.find((candidate) => candidate.id === sheetId)
+    const columns = Math.min(sheet?.columns ?? MAX_ECHOED_COLUMNS, MAX_ECHOED_COLUMNS)
+    const addresses = Array.from({ length: columns }, (_, column) => formatAddress(row, column))
+    const cells = deps.readCells(addresses, sheetId)
+    const filled = addresses.filter((address) => {
+      const cell = cells[address]
+      return cell !== undefined && cell.value !== null && cell.value !== ''
+    })
+    // nothing beside the written cells: the row says no more than the plan did
+    if (!filled.some((address) => !changed.has(address))) continue
+    const text = filled.map((address) => `${address}=${formatCellScalar(cells[address]!)}`)
+    lines.push(
+      `${severalSheets ? `${sheet?.name ?? sheetId}!` : ''}row ${row + 1}: ${text.join(', ')}`,
+    )
+  }
+  if (lines.length === 0) return ''
+  return `\nChanged rows now read: ${lines.join(' | ')}. Check that each is a row the user meant; if one is not, put its old value back and change the right row before replying.`
+}
+
 /**
  * Fill `path` on an `add_image` op that names a chat attachment. The model gives the exact
  * attachment name; the panel's list is the only place a name becomes a path. Runs before
@@ -1077,12 +1125,7 @@ export function executeWorkbookTool(
       } catch {
         return fail(t('aiToolReadRange'), `Cannot parse range: ${raw}`)
       }
-      if (rangeCellCount(bounds) > MAX_READ_RANGE_CELLS) {
-        return fail(
-          t('aiToolReadRange'),
-          `The range contains more than ${MAX_READ_RANGE_CELLS} cells; read it in multiple calls`,
-        )
-      }
+      const requested = bounds
       const info = deps.getActiveSheetInfo()
       const parsedSheet = parseReadSheetId(call.input, info, t('aiToolReadRange'))
       if ('fail' in parsedSheet) return parsedSheet.fail
@@ -1092,19 +1135,34 @@ export function executeWorkbookTool(
         if (target.rows === 0 || target.columns === 0) {
           return fail(t('aiToolReadRange'), 'The worksheet has no data (empty extent).')
         }
-        if (bounds.endRow >= target.rows || bounds.endColumn >= target.columns) {
+        if (bounds.startRow >= target.rows || bounds.startColumn >= target.columns) {
           return fail(
             t('aiToolReadRange'),
             `The requested range is outside the worksheet data extent A1:${columnLabel(target.columns - 1)}${target.rows}.`,
           )
         }
+        // A range that starts in the data and runs past it is read up to where the
+        // data ends: refusing it only cost another call for the same cells.
+        bounds = {
+          ...bounds,
+          endRow: Math.min(bounds.endRow, target.rows - 1),
+          endColumn: Math.min(bounds.endColumn, target.columns - 1),
+        }
       }
+      if (rangeCellCount(bounds) > MAX_READ_RANGE_CELLS) {
+        return fail(
+          t('aiToolReadRange'),
+          `The range contains more than ${MAX_READ_RANGE_CELLS} cells; read it in multiple calls`,
+        )
+      }
+      const requestedRange = raw.trim().toUpperCase()
+      const readRange = `${formatAddress(bounds.startRow, bounds.startColumn)}:${formatAddress(bounds.endRow, bounds.endColumn)}`
+      const cut = bounds.endRow < requested.endRow || bounds.endColumn < requested.endColumn
       const executeRead = (): ToolExecution => {
-        const normalizedRange = `${formatAddress(bounds.startRow, bounds.startColumn)}:${formatAddress(bounds.endRow, bounds.endColumn)}`
         const metadata =
           target?.rows && target.columns
-            ? `Read metadata: requested range ${normalizedRange}; authoritative worksheet data extent A1:${columnLabel(target.columns - 1)}${target.rows} (${target.rows} worksheet rows including any header). Do not infer total rows or records from the requested range.`
-            : `Read metadata: requested range ${normalizedRange}; worksheet data extent is unknown. Do not infer total rows or records from the requested range.`
+            ? `Read metadata: requested range ${cut ? `${requestedRange}, read up to the end of the data as ${readRange}` : readRange}; authoritative worksheet data extent A1:${columnLabel(target.columns - 1)}${target.rows} (${target.rows} worksheet rows including any header). Do not infer total rows or records from the requested range.`
+            : `Read metadata: requested range ${readRange}; worksheet data extent is unknown. Do not infer total rows or records from the requested range.`
         const addresses: string[] = []
         for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
           for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
@@ -1136,7 +1194,7 @@ export function executeWorkbookTool(
         return {
           output: rows.join('\n'),
           mutated: false,
-          summary: t('aiToolReadRangeOf', { range: raw.trim().toUpperCase() }),
+          summary: t('aiToolReadRangeOf', { range: cut ? readRange : requestedRange }),
         }
       }
       const loading = deps.ensureRangeLoaded?.(bounds, sheetId)
@@ -1211,7 +1269,8 @@ export function executeWorkbookTool(
       return {
         output: outcome.content,
         mutated: false,
-        summary: t('aiToolLoadGuideOf', { names: raw.join(', ') }),
+        // the guides' names are the model's own words, not the person's
+        summary: t('aiToolLoadGuide'),
       }
     }
 
@@ -1558,7 +1617,7 @@ export function executeWorkbookTool(
             outcome.plan.formatChanges.length +
             outcome.plan.sheetRenames.length +
             outcome.plan.structuralChanges.length
-          const base = `Auto-applied ${opCount} change(s) (undo via the side panel [Undo] button or ⌘Z): ${formatPlanSummary(outcome.plan)}${warnings}`
+          const base = `Auto-applied ${opCount} change(s) (undo via the side panel [Undo] button or ⌘Z): ${formatPlanSummary(outcome.plan)}${warnings}${changedRowsNote(deps, outcome.plan, operations)}`
           // Read-back after write (write → verify): formula cells fetch their
           // computed values after the async recalc, so the AI sees real results and
           // errors like #REF!/#DIV/0! instead of just what it wrote.

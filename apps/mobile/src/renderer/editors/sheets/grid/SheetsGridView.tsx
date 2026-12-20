@@ -19,7 +19,7 @@ import type { EditorHost } from '../../editorKind'
 import type { OpenedSheetsWorkbook } from '../session'
 import type { SheetsGridAccess } from '../workspace/slots'
 import type { FullLoadPrompt } from '../toolbar/runRibbon'
-import { revealHit } from '../toolbar/find'
+import { revealHit, revealReference } from '../toolbar/find'
 import { CellMenuSheet } from './CellMenuSheet'
 import { FormulaKeyboardBar } from './FormulaKeyboardBar'
 import { HeaderMenuSheet } from './HeaderMenuSheet'
@@ -41,6 +41,8 @@ export interface SheetsGridHandle {
   undo(): void
   redo(): void
   resetZoom(): void
+  /** Goes to a reference (`B12`, `Sheet!B2:D9`); false when there is no such place. */
+  showReference(reference: string): boolean
 }
 
 export interface SheetsGridViewProps {
@@ -160,6 +162,7 @@ export default function SheetsGridView({
       freeze: (kind) => applyFreeze(live.runtime, kind),
       undo: () => void live.runtime.univerAPI.undo(),
       redo: () => void live.runtime.univerAPI.redo(),
+      showReference: (reference) => revealReference(live.runtime, live.lazyWorkbookRef, reference),
       resetZoom: () => live.runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()?.zoom(1),
     }
     return () => {

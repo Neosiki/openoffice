@@ -19,6 +19,10 @@ import {
   isFreeTierModelRefusal,
 } from '../../../../../../packages/ai-provider/src/free-ai'
 import {
+  FREE_PARTNER_NO_RESEND_CODES,
+  freePartnerErrorCodeOf,
+} from '../../../../../../packages/ai-provider/src/free-partner'
+import {
   setAiChatBusyRetryDelays as setPcChatBusyRetryDelays,
   setAiTransientRetryDelays as setPcTransientRetryDelays,
   withUserAgent,
@@ -80,14 +84,19 @@ function wait(ms: number, signal: AbortSignal | null | undefined): Promise<boole
 }
 
 /**
- * Whether a refusal is worth one more try: a busy answer, or a 429 that is not
- * today's free allowance being used up (that one lasts until the reset).
+ * Whether a refusal is worth one more try, as on PC: a busy answer, or a 429
+ * that is not today's free allowance being used up (that one lasts until the
+ * reset), and not one of Solar Free's answers that stay the same today or on
+ * this network.
  */
 async function isTransientRefusal(response: Response): Promise<boolean> {
-  if (response.status === 503 || response.status === 529) return true
-  if (response.status !== 429) return false
+  if (response.status !== 429 && response.status !== 503 && response.status !== 529) return false
   try {
-    const text = `HTTP 429: ${await response.clone().text()}`
+    const body = await response.clone().text()
+    const code = freePartnerErrorCodeOf(body)
+    if (code && FREE_PARTNER_NO_RESEND_CODES.has(code)) return false
+    if (response.status !== 429) return true
+    const text = `HTTP 429: ${body}`
     return !freeLimitOf(text) && !isFreeTierModelRefusal(text)
   } catch {
     return true

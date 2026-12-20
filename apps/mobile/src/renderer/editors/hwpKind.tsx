@@ -37,14 +37,25 @@ import { translateHwpTable } from '../i18n/hwpTable'
 import type { MobileStringKey } from '../i18n/strings'
 import { useEditorCovered } from '../shell/EditorLayer'
 import { rememberedLayout, rememberLayout } from '../shell/layoutMemory'
-import { useViewportLayout } from '../shell/useViewportLayout'
+import { systemFontScale, useViewportLayout } from '../shell/useViewportLayout'
 import { pickHwpStudioMatch } from './hwpSearchJump'
 import {
   EditorShell,
   type EditorFormatGroup,
   type EditorQuickActionItem,
 } from '../shell/EditorShell'
-import type { EditorDocument, EditorHost, EditorKind, EditorWorkspaceProps } from './editorKind'
+import type { HwpSelection } from '../../../../hwp/src/renderer/ai/hwp-skill'
+import type {
+  AgentPlace,
+  AgentSelectionResult,
+} from '../../../../hwp/studio-plugin/agent-plugin.mjs'
+import type {
+  EditorAiUndo,
+  EditorDocument,
+  EditorHost,
+  EditorKind,
+  EditorWorkspaceProps,
+} from './editorKind'
 import type { FlowFormatAction, FlowMemo, HwpFontSelection } from './flowEditing'
 import { createFlowSyncedPort } from './flowSyncedPort'
 import { HwpCellSplitSheet } from './HwpCellSplitSheet'
@@ -84,7 +95,13 @@ const FLOW_ZOOM_MAX = 2.4
 const FLOW_ZOOM_STEP = 0.15
 
 /** The flow view's text scale, as before one value for the whole app: the next document keeps it. */
-let lastFlowZoom = FLOW_ZOOM_DEFAULT
+let lastFlowZoom: number | null = null
+
+/** Until the user picks a size, the text is as large as the system's font size asks for. */
+function firstFlowZoom(): number {
+  const zoom = FLOW_ZOOM_DEFAULT * systemFontScale()
+  return +Math.min(FLOW_ZOOM_MAX, Math.max(FLOW_ZOOM_MIN, zoom)).toFixed(2)
+}
 
 /**
  * A failed save check, as before one flag for the whole app: it stays set until a
@@ -180,6 +197,8 @@ function startHwpDocument(
   protection: { readonly encrypted: boolean; readonly distribution: boolean },
   initialLocation?: DocumentJumpTarget,
 ): EditorDocument {
+  // asked now: a save gives the document another session
+  const passwordOpened = openedWithPassword(openedSession.sessionId)
   let pendingSearchJump = initialLocation?.kind === 'hwp' ? initialLocation : null
   const tNow = host.translate
   let tableDeleteUndoToken = 0
@@ -274,11 +293,12 @@ function startHwpDocument(
     lost: false,
     flowAiBusy: false,
     lostRecovery: null,
-    flowZoom: lastFlowZoom,
+    flowZoom: lastFlowZoom ?? firstFlowZoom(),
   })
   const setFlowZoom = (next: (zoom: number) => number) => {
-    lastFlowZoom = next(kept.get().flowZoom)
-    kept.set({ flowZoom: lastFlowZoom })
+    const flowZoom = next(kept.get().flowZoom)
+    lastFlowZoom = flowZoom
+    kept.set({ flowZoom })
   }
 
   const hwpEditorRef: { current: HwpMobileEditorHandle | null } = { current: null }
@@ -1007,17 +1027,24 @@ function startHwpDocument(
   }
 
   /** Shows a checked place: in the flow view by its block, on the page through the plugin. */
-  const revealCheckedPlace = (place: Place) => {
-    const path = place.anchor.path?.map((step) => ({
-      controlIndex: step.controlIndex,
-      cellIndex: step.cellIndex,
-      cellParaIndex: step.cellParaIndex ?? 0,
-    }))
-    const sec = place.anchor.section ?? 0
+  const revealCheckedPlace = (place: Place) =>
+    revealAgentPlace({
+      sec: place.anchor.section ?? 0,
+      para: place.anchor.para,
+      path: place.anchor.path?.map((step) => ({
+        controlIndex: step.controlIndex,
+        cellIndex: step.cellIndex,
+        cellParaIndex: step.cellParaIndex ?? 0,
+      })),
+      offset: 0,
+      length: 0,
+    })
+
+  const revealAgentPlace = ({ sec, para, path, offset }: AgentPlace) => {
     if (hwpLayoutRef.current === 'flow') {
       flowRef.current?.reveal({
         sec,
-        para: place.anchor.para,
+        para,
         path: path && path.length > 0 ? path : null,
       })
       return
@@ -1025,9 +1052,10 @@ function startHwpDocument(
     void hwpEditorRef.current
       ?.callPlugin('reveal', {
         sec,
-        para: place.anchor.para,
+        para,
         ...(path && path.length > 0 ? { path } : {}),
-        offset: 0,
+        offset,
+        // a place, not a selection: the marks already show the changed text
         length: 0,
       })
       .catch(() => {})
@@ -1274,6 +1302,13 @@ function startHwpDocument(
         setTableSheetOpen(false)
       }
     }, [tableState])
+
+    // The sheet lies over the lower half, where the keyboard would come up again over its
+    // buttons; the docked panel stands beside the page and leaves the typing alone.
+    const tableSheetCovers = tableSheetOpen && !isWideTableDock
+    useEffect(() => {
+      if (tableSheetCovers) hwpEditorRef.current?.hideKeyboard()
+    }, [tableSheetCovers])
 
     const handleTableAction = useCallback(
       (request: MobileTableActionRequest) => {
@@ -2092,6 +2127,21 @@ function startHwpDocument(
       await tracked(api.writeRecovery(doc.session, port, flags)).catch(() => {})
     },
 
+    keepsAiChat: !passwordOpened,
+
+    async readAiSelection() {
+      const studio = hwpEditorRef.current
+      if (hwpLayoutRef.current !== 'page' || !studioReady || !studio) return null
+      const picked = (await studio.callPlugin('selection')) as AgentSelectionResult | null
+      // a selection the editor made itself to show a change is not the person's
+      if (!picked?.ok || picked.own) return null
+      const { inTable, contiguous } = picked
+      const segments = picked.segments.filter((segment) => segment.length > 0)
+      if (segments.length === 0) return null
+      const token: HwpSelection = { segments, inTable, contiguous }
+      return { text: segments.map((segment) => segment.text).join('\n'), token }
+    },
+
     async createAiRun(ctx) {
       const operation = await startAiOperation()
       let accepting = true
@@ -2126,6 +2176,8 @@ function startHwpDocument(
           () => ctx.getLang(),
         )
         await agent.begin()
+        agent.setSelection((ctx.getSelection?.()?.token as HwpSelection | undefined) ?? null)
+        if (ctx.request) agent.prepare(ctx.request)
         aiTouched = false
         const skill = wrapSkillWithViewEditGate(agent.skill, {
           isMutatingTool: (name) => agent.editTools.has(name),
@@ -2135,6 +2187,9 @@ function startHwpDocument(
         })
         return {
           skill,
+          layOut: agent.layOut,
+          systemSuffix: agent.systemSuffix,
+          documentState: agent.documentState,
           async finish() {
             if (!accepting) return
             accepting = false
@@ -2149,10 +2204,19 @@ function startHwpDocument(
               }
               if (studioEditedRef.current) reloading = await operation.publish()
               if (!changed || disposed || lost) return
-              ctx.setUndo({
+              const entry: EditorAiUndo = {
                 summary: translateMobile(ctx.getLang(), 'aiChangedPlaces', {
                   count: changed.places,
                 }),
+                changes: {
+                  lines: changed.lines,
+                  show: (index) => {
+                    const place = changed.placeOf(index)
+                    if (place) revealAgentPlace(place)
+                  },
+                  clearMarks: () =>
+                    void hwpEditorRef.current?.callPlugin('clearMarks').catch(() => {}),
+                },
                 undo: () => {
                   void (async () => {
                     const undo = await startAiOperation()
@@ -2167,7 +2231,11 @@ function startHwpDocument(
                         studioEditedRef.current = true
                         rebuilt = await undo.publish()
                       }
-                      if (outcome !== 'reverted') undoRefused()
+                      // what went back is marked as changed too: there is nothing to look at any more
+                      if (outcome === 'reverted') entry.changes?.clearMarks?.()
+                      else undoRefused()
+                      // nothing went back: the card must not say that it did
+                      if (outcome === 'refused') ctx.setUndo(entry)
                     } finally {
                       accepting = false
                       aiTouched = false
@@ -2175,7 +2243,8 @@ function startHwpDocument(
                     }
                   })().catch(undoRefused)
                 },
-              })
+              }
+              ctx.setUndo(entry)
             } finally {
               aiTouched = false
               operation.finish(reloading)

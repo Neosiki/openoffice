@@ -41,6 +41,9 @@ export const SLIDE_TEMPLATE_ID_PATTERN = /^[a-z0-9-]+$/
 /** The style sheet rides along with every page request, so its length is capped. */
 export const SLIDE_TEMPLATE_STYLE_MAX_CHARS = 2400
 
+/** The page guide goes only to the calls that draw a page, so it may be longer than the style sheet. */
+export const SLIDE_TEMPLATE_GUIDE_MAX_CHARS = 4800
+
 /** Fonts bundled with the app for templates; a template may name no other font. */
 export const SLIDE_TEMPLATE_FONTS = [
   'Pretendard',
@@ -77,6 +80,24 @@ export interface SlideTemplateFonts {
   extra?: readonly string[]
 }
 
+/** Where a design re-authored from another project comes from */
+export interface SlideTemplateUpstream {
+  original?: undefined
+  repo: string
+  /** Full commit hash the upstream files were read at */
+  commit: string
+  /** Folder of the template inside the upstream repository */
+  path: string
+}
+
+/** A design made for this app: there is no upstream to credit */
+export interface SlideTemplateOriginal {
+  original: true
+  repo?: undefined
+  commit?: undefined
+  path?: undefined
+}
+
 export interface SlideTemplate {
   /** Stable identifier, unique in the list */
   id: string
@@ -90,6 +111,11 @@ export interface SlideTemplate {
   palette: readonly string[]
   /** The style sheet the page generator reads (shape: guides/design.md, "Style sheet first") */
   styleSheet: string
+  /**
+   * The exact boxes of each page type, for a design whose pages must line up to the
+   * pixel. The app adds it to every page request; planning and the CLI read the sheet only.
+   */
+  pageGuide?: string
   /**
    * The same first slide in Korean and in English, on the 1280x720 canvas. Absent on a
    * style whose samples are its pack's own slides: those are large and load in the main
@@ -106,11 +132,5 @@ export interface SlideTemplate {
   analysisKind?: SlideTemplateAnalysisKind
   /** Effects available to the generator for this template only. */
   effects?: readonly SlideTemplateEffect[]
-  source: {
-    repo: string
-    /** Full commit hash the upstream files were read at */
-    commit: string
-    /** Folder of the template inside the upstream repository */
-    path: string
-  }
+  source: SlideTemplateUpstream | SlideTemplateOriginal
 }

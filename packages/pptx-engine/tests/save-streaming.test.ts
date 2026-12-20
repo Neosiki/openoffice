@@ -65,6 +65,84 @@ describe('savePptxToFile', () => {
     expect(xml.compressedSize).toBeLessThan(xml.uncompressedSize)
   })
 
+  it('writes standard local file headers with no bit 3 data descriptors for PowerPoint 2007/2010 compatibility', async () => {
+    const opened = await openPptx(fx('01_standard_business.pptx'))
+    const before = new Map(opened.archive.entries)
+    const target = out()
+    await savePptxToFile(opened, target)
+
+    const file = readFileSync(target)
+    const end = file.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'))
+    expect(end).toBeGreaterThanOrEqual(0)
+    const entryCount = file.readUInt16LE(end + 10)
+    let at = file.readUInt32LE(end + 16)
+
+    const entries = new Map<
+      string,
+      { flags: number; method: number; crc32: number; packed: number; unpacked: number }
+    >()
+    for (let i = 0; i < entryCount; i++) {
+      expect(file.readUInt32LE(at)).toBe(0x02014b50)
+      const cdFlags = file.readUInt16LE(at + 8)
+      const cdMethod = file.readUInt16LE(at + 10)
+      const cdCrc = file.readUInt32LE(at + 16)
+      const cdPacked = file.readUInt32LE(at + 20)
+      const cdUnpacked = file.readUInt32LE(at + 24)
+      const nameLen = file.readUInt16LE(at + 28)
+      const name = file.toString('utf8', at + 46, at + 46 + nameLen)
+      const local = file.readUInt32LE(at + 42)
+
+      expect(file.readUInt32LE(local)).toBe(0x04034b50)
+      const lfFlags = file.readUInt16LE(local + 6)
+      const lfMethod = file.readUInt16LE(local + 8)
+      const lfCrc = file.readUInt32LE(local + 14)
+      const lfPacked = file.readUInt32LE(local + 18)
+      const lfUnpacked = file.readUInt32LE(local + 22)
+
+      // No bit 3 data descriptor in either header, and LFH matches CDH
+      expect(cdFlags & 0x8, name).toBe(0)
+      expect(lfFlags & 0x8, name).toBe(0)
+      expect(lfFlags, name).toBe(cdFlags)
+      expect(lfMethod, name).toBe(cdMethod)
+      expect(lfCrc, name).toBe(cdCrc)
+      expect(lfPacked, name).toBe(cdPacked)
+      expect(lfUnpacked, name).toBe(cdUnpacked)
+
+      if (!name.endsWith('/') && before.get(name)!.length > 0) {
+        expect(lfUnpacked, name).toBeGreaterThan(0)
+        expect(lfPacked, name).toBeGreaterThan(0)
+      }
+
+      entries.set(name, {
+        flags: cdFlags,
+        method: cdMethod,
+        crc32: cdCrc,
+        packed: cdPacked,
+        unpacked: cdUnpacked,
+      })
+      at += 46 + nameLen + file.readUInt16LE(at + 30) + file.readUInt16LE(at + 32)
+    }
+
+    const media = [...entries.entries()].filter(([name]) => /\.(png|jpe?g|gif)$/i.test(name))
+    expect(media.length).toBeGreaterThan(0)
+    for (const [name, info] of media) {
+      expect(info.method, name).toBe(0)
+      expect(info.packed, name).toBe(info.unpacked)
+    }
+
+    const pres = entries.get('ppt/presentation.xml')!
+    expect(pres.method).toBe(8)
+    expect(pres.packed).toBeLessThan(pres.unpacked)
+
+    const reopened = await openPptx(file)
+    expect([...reopened.archive.entries.keys()].sort()).toEqual([...before.keys()].sort())
+    for (const [path, bytes] of before) {
+      expect(Buffer.from(reopened.archive.readBytes(path)!).equals(Buffer.from(bytes)), path).toBe(
+        true,
+      )
+    }
+  })
+
   // commitSaved replaced the post-save reopen; a save snapshots the dirty slides
   // before it streams, so an edit committed after that snapshot is not in the
   // file. Clearing it anyway reported the deck clean and dropped the edit.

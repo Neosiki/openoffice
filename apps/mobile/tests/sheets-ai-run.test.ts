@@ -124,6 +124,7 @@ function boot() {
     lazyWorkbookRef,
     edits: createEditHold(async () => true),
     takeNotice: () => null,
+    setViewMode: () => undefined,
   } as unknown as MobileGrid
   return { univer, runtime, state, lazyWorkbookRef, recorded, sheet, grid }
 }
@@ -277,6 +278,34 @@ describe('the phone spreadsheet AI run', () => {
     expect(toolNames).not.toContain('create_document')
   }, 180_000)
 
+  it('tells the model whose rows its cells landed in, as the grid holds them', async () => {
+    const { sheet, grid } = boot()
+    const { host } = fakeHost()
+    // the number column is one off from the sheet row, as under any header
+    sheet.getRange('A1:C4').setValues([
+      ['No.', 'Name', 'Team'],
+      [1, 'Kim', 'Sales'],
+      [2, 'Lee', 'Sales'],
+      [3, 'Park', 'Sales'],
+    ])
+    const model = await runScript(documentContext(grid, host), aiContext().ctx, [
+      [
+        {
+          id: 'call-3',
+          name: 'propose_operations',
+          input: {
+            summary: 'Move Park to Research',
+            operations: [{ op: 'set_cell', sheetId: 'sheet-1', address: 'C3', value: 'Research' }],
+          },
+        },
+      ],
+      'Done.',
+    ])
+    expect(JSON.stringify(model.requests.at(-1)!.messages)).toContain(
+      'Changed rows now read: row 3: A3=2, B3=Lee, C3=Research.',
+    )
+  }, 180_000)
+
   it('marks the changed cells on screen only, never in the save request', async () => {
     const { runtime, lazyWorkbookRef, grid } = boot()
     const { host } = fakeHost()
@@ -307,6 +336,173 @@ describe('the phone spreadsheet AI run', () => {
     expect(ai.undo()).toBeNull()
     expect(toasts).toEqual([])
     expect(currentMarkRanges().size).toBe(0)
+  }, 180_000)
+
+  it('one undo gives back values and formats changed in the same step, also after a redo', async () => {
+    const { runtime, sheet, grid, lazyWorkbookRef } = boot()
+    const { host } = fakeHost()
+    const ai = aiContext()
+    const people: [string, number][] = [
+      ['Kim', 82],
+      ['Choi', 97],
+      ['Lee', 75],
+      ['Park', 91],
+    ]
+    sheet.getRange('A2:B5').setValues(people)
+    sheet.getRange('A2').setBackground('#FFEEAA')
+    const look = () => ({
+      values: sheet.getRange('A1:B7').getValues(),
+      fills: ['A2', 'B2', 'A3', 'A4', 'A5'].map((at) => sheet.getRange(at).getBackground()),
+    })
+    const before = look()
+    const requestBefore = await saveRequest(runtime, lazyWorkbookRef)
+
+    await runScript(documentContext(grid, host), ai.ctx, [
+      [
+        {
+          id: 'call-5',
+          name: 'propose_operations',
+          input: {
+            summary: 'Sort by score and fill the top row',
+            operations: [
+              ...[...people]
+                .sort((a, b) => b[1] - a[1])
+                .flatMap(([name, score], i) => [
+                  { op: 'set_cell', sheetId: 'sheet-1', address: `A${i + 2}`, value: name },
+                  { op: 'set_cell', sheetId: 'sheet-1', address: `B${i + 2}`, value: score },
+                ]),
+              {
+                op: 'format_range',
+                sheetId: 'sheet-1',
+                range: 'A2:B2',
+                format: { fillColor: '#CCFFCC', bold: true },
+              },
+            ],
+          },
+        },
+      ],
+      'Done.',
+    ])
+    const after = look()
+    expect(after.values[1]).toEqual(['Choi', 97])
+    expect(after.fills[0]?.toLowerCase()).toBe('#ccffcc')
+
+    ai.undo()!.undo()
+    for (let i = 0; i < 20; i += 1) await flush()
+    expect(look()).toEqual(before)
+    expect(await saveRequest(runtime, lazyWorkbookRef)).toEqual(requestBefore)
+
+    await runtime.univerAPI.redo()
+    expect(look()).toEqual(after)
+    await runtime.univerAPI.undo()
+    expect(look()).toEqual(before)
+  }, 180_000)
+
+  it('sorts with what the same step wrote first, and one undo gives all of it back', async () => {
+    const { runtime, sheet, grid } = boot()
+    const { host } = fakeHost()
+    const ai = aiContext()
+    sheet.getRange('A2:B5').setValues([
+      ['Kim', 82],
+      ['Choi', 97],
+      ['Lee', 75],
+      ['Park', 91],
+    ])
+    const values = () => sheet.getRange('A2:B5').getValues()
+    const before = values()
+    await runScript(documentContext(grid, host), ai.ctx, [
+      [
+        {
+          id: 'call-7',
+          name: 'propose_operations',
+          input: {
+            summary: 'Fix the score of Lee and sort',
+            operations: [
+              { op: 'set_cell', sheetId: 'sheet-1', address: 'B4', value: 99 },
+              {
+                op: 'sort_range',
+                sheetId: 'sheet-1',
+                range: 'A2:B5',
+                byColumn: 'B',
+                order: 'desc',
+                hasHeader: false,
+              },
+            ],
+          },
+        },
+      ],
+      'Done.',
+    ])
+    const sorted = [
+      ['Lee', 99],
+      ['Choi', 97],
+      ['Park', 91],
+      ['Kim', 82],
+    ]
+    expect(values()).toEqual(sorted)
+    ai.undo()!.undo()
+    for (let i = 0; i < 20; i += 1) await flush()
+    expect(values()).toEqual(before)
+    await runtime.univerAPI.redo()
+    expect(values()).toEqual(sorted)
+  }, 180_000)
+
+  it('one undo gives back a sort, a value and a format changed in the same step', async () => {
+    const { runtime, sheet, grid } = boot()
+    const { host } = fakeHost()
+    const ai = aiContext()
+    sheet.getRange('A2:B5').setValues([
+      ['Kim', 82],
+      ['Choi', 97],
+      ['Lee', 75],
+      ['Park', 91],
+    ])
+    const look = () => ({
+      values: sheet.getRange('A1:B6').getValues(),
+      fill: sheet.getRange('A2').getBackground(),
+    })
+    const before = look()
+    await runScript(documentContext(grid, host), ai.ctx, [
+      [
+        {
+          id: 'call-6',
+          name: 'propose_operations',
+          input: {
+            summary: 'Sort, mark the first and fix its score',
+            operations: [
+              {
+                op: 'sort_range',
+                sheetId: 'sheet-1',
+                range: 'A2:B5',
+                byColumn: 'B',
+                order: 'desc',
+                hasHeader: false,
+              },
+              { op: 'set_cell', sheetId: 'sheet-1', address: 'B2', value: 98 },
+              {
+                op: 'format_range',
+                sheetId: 'sheet-1',
+                range: 'A2:B2',
+                format: { fillColor: '#CCFFCC' },
+              },
+            ],
+          },
+        },
+      ],
+      'Done.',
+    ])
+    const after = look()
+    expect(after.values.slice(1, 5)).toEqual([
+      ['Choi', 98],
+      ['Park', 91],
+      ['Kim', 82],
+      ['Lee', 75],
+    ])
+    ai.undo()!.undo()
+    for (let i = 0; i < 20; i += 1) await flush()
+    expect(look()).toEqual(before)
+    await runtime.univerAPI.redo()
+    expect(look()).toEqual(after)
   }, 180_000)
 
   it('its one undo still runs after the document went back to view mode', async () => {
@@ -345,6 +541,31 @@ describe('the phone spreadsheet AI run', () => {
         tone: 'error',
       },
     ])
+  }, 180_000)
+
+  it('lands the first edit of a viewed workbook, before the screen follows the mode', async () => {
+    const { runtime, sheet, grid } = boot()
+    const guard = installViewModeGuard(runtime, { initialView: true, contextMenu: null })
+    // the screen unlocks the grid in an effect, after the switch: here it never gets to it
+    grid.setViewMode = (view) => guard.setViewMode(view)
+    const { host } = fakeHost()
+    const ai = aiContext({ mode: 'view' })
+    await runScript(documentContext(grid, host), ai.ctx, [WRITE, 'Done.'])
+    expect(ai.mode()).toBe('edit')
+    expect(sheet.getRange('A1').getValue()).toBe(42)
+    expect(sheet.getRange('B1').getFormula()).toBe('=A1*2')
+    guard.dispose()
+  }, 180_000)
+
+  it('leaves a workbook the AI only reads locked in view mode', async () => {
+    const { grid } = boot()
+    const setViewMode = vi.fn()
+    grid.setViewMode = setViewMode
+    const { host } = fakeHost()
+    const ai = aiContext({ mode: 'view' })
+    await runScript(documentContext(grid, host), ai.ctx, [READ, 'Done.'])
+    expect(ai.mode()).toBe('view')
+    expect(setViewMode).not.toHaveBeenCalled()
   }, 180_000)
 
   it('switches a viewed workbook to edit through the gate before the AI writes', async () => {

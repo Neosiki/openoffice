@@ -36,7 +36,7 @@ export const it = {
   homeHelpRecoveryBody3:
     'Se l’app si chiude prima del salvataggio, alla successiva apertura in cima alla scheda «Recenti» compare un avviso sulla copia di ripristino. Ripristinala da lì.',
   homeHelpRecoveryBody4:
-    'In Impostazioni > Archiviazione puoi vedere quanto spazio occupano le copie di ripristino ed eliminarle.',
+    'In Impostazioni > Archiviazione e backup puoi vedere quanto spazio occupano le copie di ripristino ed eliminarle.',
 
   homeHelpShareTitle: 'Condividere e ricevere',
   homeHelpShareBody1:
@@ -83,4 +83,27 @@ export const it = {
     'Un assistente IA, disattivato all’inizio, che funziona con una chiave API o una connessione gratuita.',
   homeHelpNew010Mobile:
     'Condivisione e ricezione di file, vista lettura per HWP, guida di benvenuto, gestione dell’archiviazione e schermo sempre acceso durante la lettura.',
+  homeHelpNew106Ai:
+    'Il pannello IA mostra subito i passaggi e la risposta, e puoi scorrere ogni punto modificato. Le conversazioni restano su questo dispositivo, documento per documento.',
+  homeHelpNew106Settings:
+    'Le impostazioni hanno ora una prima schermata breve e il resto raggruppato al suo interno.',
+  homeHelpNew106Hwp:
+    'Hangul: un solo annullamento toglie il testo digitato di seguito, e scrivendo non si perde più lo spazio sotto il paragrafo.',
+  homeHelpNew106PdfSigned: 'PDF: viene chiesta conferma prima di sovrascrivere un PDF firmato.',
+  homeHelpNew105SolarFree:
+    'Solar Free: un’IA gratuita con un massimo di 100 conversazioni al giorno, senza accesso né chiave API. Attiva l’IA e avviala nella sezione IA delle impostazioni o nel pannello IA di un documento.',
+  homeHelpNew105Word:
+    'Word: le modifiche non ancora salvate ora si vedono nelle pagine anche dopo aver lasciato la modifica.',
+  homeHelpNew105Epub:
+    'EPUB: numeri di pagina e frecce sono ben visibili su sfondo scuro e la parola cercata viene evidenziata.',
+  homeHelpNew105Landscape:
+    'Con il telefono in orizzontale, la riga che stai scrivendo resta visibile sopra la tastiera.',
+  homeHelpNew105Recovery:
+    'Non resta più l’avviso della copia di ripristino per un documento salvato o di cui hai annullato le modifiche.',
+  homeHelpNew105ScreenReader:
+    'I lettori di schermo leggono i nomi degli interruttori nelle impostazioni e il testo della guida di benvenuto.',
+  homeHelpNew105SharedText:
+    'Il testo condiviso da un’altra app si apre come nuovo documento Markdown.',
+  homeHelpNew105FontSize:
+    'Un carattere di sistema più grande non cambia più le pagine e le righe di un documento Word. Il testo dell’app continua a ingrandirsi.',
 } as const satisfies Record<keyof typeof zh, string>

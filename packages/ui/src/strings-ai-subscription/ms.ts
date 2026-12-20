@@ -203,7 +203,7 @@ export const ms = {
   errChatOnly:
     'Sambungan {provider} hanya berfungsi dalam sembang AI. Untuk tugas ini, pilih AI lain di Tetapan → AI.',
   freeSolarDesc:
-    'Sehingga 100 perbualan percuma sehari, tanpa log masuk dan tanpa kunci API. Ia hanya digunakan semasa dihidupkan, dan tiada AI lain bertukar kepadanya dengan sendiri.',
+    'Sehingga 100 perbualan percuma sehari, tanpa log masuk dan tanpa kunci API. Tugasan panjang boleh dikira sebagai beberapa perbualan. Ia hanya digunakan semasa dihidupkan, dan tiada AI lain bertukar kepadanya dengan sendiri.',
   freeSolarTurnOn: 'Hidupkan',
   freeSolarTurnOff: 'Matikan',
   freeSolarOn: 'Hidup',
@@ -218,11 +218,11 @@ export const ms = {
   errSolarDailyReset:
     'Perbualan percuma hari ini sudah habis. Anda boleh menggunakannya semula mulai {time}.',
   errSolarNetworkDaily:
-    'Penggunaan percuma rangkaian ini untuk hari ini sudah habis. Ditetapkan semula tengah malam waktu Korea.',
+    'Penggunaan percuma rangkaian ini untuk hari ini sudah habis. Gunakan rangkaian lain atau cuba lagi selepas tengah malam waktu Korea.',
   errSolarMonth:
     'Kuota Solar Free bulan ini sudah habis. Anda boleh menggunakannya semula bulan depan.',
   errSolarShared:
-    'Penggunaan percuma dihadkan hari ini kerana digunakan dari beberapa rangkaian. Esok boleh digunakan semula.',
+    'Penggunaan percuma dihadkan pada rangkaian ini kerana hari ini ia digunakan dari beberapa rangkaian. Ia masih boleh digunakan pada rangkaian yang telah anda gunakan hari ini.',
   errSolarTooNew: 'Penggunaan percuma dihadkan buat seketika. Cuba lagi dalam beberapa jam.',
   errSolarRevoked:
     'Kebenaran penggunaan percuma telah ditarik balik. Hidupkan semula Solar Free di Tetapan → AI.',
@@ -240,7 +240,7 @@ export const ms = {
   errSolarUnavailable: 'Ralat sementara berlaku. Cuba lagi sebentar lagi.',
   errSolarUnreachable: 'Solar Free tidak dapat dihubungi. Semak sambungan internet anda.',
   errSolarOffTopic:
-    'Solar Free hanya untuk kerja dokumen dalam aplikasi ini. Hantar permintaan tentang dokumen anda.',
+    'Solar Free hanya untuk kerja dokumen dalam aplikasi ini. Jika permintaan anda tentang dokumen, tambah “dalam dokumen ini” dan hantar semula.',
   connectFreeSolarTitle: 'Solar Free dimatikan',
   connectFreeSolarBody:
     'Hidupkan Solar Free di Tetapan → AI untuk terus menggunakannya tanpa log masuk. Anda juga boleh memilih AI lain.',
@@ -266,7 +266,7 @@ export const ms = {
     '{limit} perbualan Solar Free hari ini sudah habis. Anda boleh menggunakannya secara percuma semula mulai {time}.',
   freeSolarStartTitle: 'Mula dengan Solar Free',
   freeSolarStartBody:
-    'Tanpa kunci dan tanpa daftar, percuma sehingga 100 perbualan sehari. Apa yang anda hantar kepada AI dihantar ke Upstage; tanpa persetujuan pilihan, perbualan anda tidak disimpan.',
+    'Tanpa kunci dan tanpa daftar, percuma sehingga 100 perbualan sehari. Tugasan panjang boleh dikira sebagai beberapa perbualan. Apa yang anda hantar kepada AI dihantar ke Upstage; tanpa persetujuan pilihan, perbualan anda tidak disimpan.',
   guideOtherFreeTitle: 'Sambung AI percuma lain',
   guideOtherFreeBody: 'Sambung OpenRouter atau Google Gemini.',
   freeSolarSectionTitle: 'Guna secara percuma',
@@ -275,7 +275,7 @@ export const ms = {
   freeSolarProvidedBy: 'AI percuma yang disediakan oleh Upstage',
   freeSolarOfferTitle: 'Hantar sekarang dengan Solar Free?',
   freeSolarOfferBody:
-    'Percuma sehingga 100 perbualan sehari tanpa log masuk. Apa yang anda hantar pergi ke Upstage; tanpa persetujuan pilihan, perbualan anda tidak disimpan.',
+    'Percuma sehingga 100 perbualan sehari tanpa log masuk. Tugasan panjang boleh dikira sebagai beberapa perbualan. Apa yang anda hantar pergi ke Upstage; tanpa persetujuan pilihan, perbualan anda tidak disimpan.',
   freeSolarOfferSend: 'Hantar dengan Solar Free',
   freeSolarOfferOther: 'Sambungkan AI lain',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
@@ -303,6 +303,8 @@ export const ms = {
   freeSolarDataAgreedOn: 'Dipersetujui pada {date}',
   freeSolarDataWithdrawn:
     'Mulai sekarang tiada apa-apa disimpan. Data asal yang tersimpan akan dipadam dalam 5 hari.',
+  freeSolarMinAge:
+    'Solar Free hanya untuk mereka yang berumur 14 tahun ke atas. Di bawah 14 tahun memerlukan persetujuan penjaga yang sah.',
   freeSolarTermsName: 'Terma Perkhidmatan Upstage',
   freeSolarTermsPress: 'Dengan menekan [{button}], anda bersetuju dengan {terms}.',
   // every language but Korean carries the English text until then

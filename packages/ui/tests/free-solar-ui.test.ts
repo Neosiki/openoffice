@@ -52,5 +52,8 @@ describe('the stop notices', () => {
     expect(aiRunErrorText('ko', { kind: 'free-ai', freeCode: 'off_topic' })).toContain(
       '문서 작업에만',
     )
+    // a request about the document is refused now and then: the notice says how to ask again
+    expect(freeSolarStopText('ko', 'off_topic')).toContain('“이 문서에서”')
+    expect(freeSolarStopText('en', 'off_topic')).toContain('“in this document”')
   })
 })

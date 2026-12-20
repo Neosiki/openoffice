@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { RENDERER_SCHEME } from '../../../packages/electron-utils/src/renderer-scheme'
 import {
   AGENT_PLUGIN_MODULE,
@@ -332,6 +332,7 @@ describe('rhwp nested-table patches', () => {
 
   it('make Delete Table take the table the caret is in, not the outer one', () => {
     const source = [
+      "import { clampedCellAfterDelete } from '@/engine/table-cell-clamp';",
       '    execute(services) {',
       '      const ih = services.getInputHandler();',
       '      if (!ih) return;',
@@ -353,6 +354,10 @@ describe('rhwp nested-table patches', () => {
     expect(patched).toContain('(at.cellPath?.length ?? 0) > 1')
     expect(patched).toContain('cellPath: at.cellPath')
     expect(patched).toContain('cellPath: outer,')
+    // the step outside a header's table is no cell: the caret goes to the body paragraph
+    expect(patched).toContain(
+      'if (inHeaderFooter) return { sectionIndex: table.sec, paragraphIndex: table.ppi, charOffset: 0 };',
+    )
     // a table in the body is still deleted as before
     expect(patched).toContain('      if (ref) {\n        safeTableOp(() => ih.executeOperation({')
     expect(patched).toContain('wasm.deleteTableControl(ref.sec, ref.ppi, ref.ci);')
@@ -957,6 +962,8 @@ describe('the studio source the build fetched', () => {
     'src/core/font-substitution.ts',
     'src/core/wasm-bridge.ts',
     'src/core/local-fonts.ts',
+    'src/engine/caret-renderer.ts',
+    'src/engine/command.ts',
     'src/engine/cursor.ts',
     'src/engine/input-handler.ts',
     'src/engine/input-handler-hyperlink.ts',
@@ -1323,6 +1330,31 @@ describe('rhwp Hangul-key patches', () => {
   })
 })
 
+describe('a format given to a cell block', () => {
+  it('carries the block, so undo brings it back', () => {
+    const source = [
+      '  private applyCharFormatToCellBlock(block: SelectedCellBlock, props: Partial<CharProperties>): void {',
+      '    const propsJson = JSON.stringify(props);',
+      '        return { ...cursorBefore };',
+      '      },',
+      '    });',
+      '    // [#4151] 블록 적용 경로는 텍스트 선택 경로의',
+      '    const cmd = new ApplyParaFormatCommand(targets, props as Partial<ParaProperties>, this.cursor.getPosition());',
+      "    this.executeOperation({ kind: 'command', command: cmd });",
+    ].join('\n')
+    const patched = applyPatch('studio-cell-block-format-undo', source)
+    expect(patched.match(/this\.cursor\.captureCellSelection\(\)/g)).toHaveLength(2)
+    expect(patched).toContain(
+      "      selectionBefore: ieumBlock ? { mode: 'cellBlock', state: ieumBlock } : null,\n    });",
+    )
+    expect(patched).toContain(
+      "cmd.selectionBefore = () => ({ mode: 'cellBlock', state: ieumBlock });\n" +
+        "    this.executeOperation({ kind: 'command', command: cmd });",
+    )
+    expect(STUDIO_PATCHES).toContain('studio-cell-block-format-undo')
+  })
+})
+
 describe('the table/cell properties dialog on a cell block', () => {
   it('hands what its cell tab wrote to the module, in the same apply', () => {
     const source = [
@@ -1485,6 +1517,55 @@ describe("Hangul's plain drag of a horizontal table border", () => {
     )
     expect(patched).toContain("  } else if (state.edge.type === 'col' && inCellSel && range) {")
     expect(STUDIO_PATCHES).toContain('studio-hancom-row-drag')
+  })
+})
+
+describe('typing undone in one step (studio-typing-undo-step)', () => {
+  const source = [
+    '    // 300ms 이내',
+    '    if (other.timestamp - this.timestamp > 300) return null;',
+    '      this.position, this.text + other.text, this.timestamp, this.charFormat,',
+    '',
+  ].join('\n')
+
+  it('measures from the last letter, not the first', () => {
+    const patched = applyPatch('studio-typing-undo-step', source)
+    expect(patched).toContain('if (other.timestamp - this.timestamp > 600) return null;')
+    expect(patched).toContain('this.text + other.text, other.timestamp, this.charFormat,')
+    expect(STUDIO_PATCHES).toContain('studio-typing-undo-step')
+  })
+})
+
+describe('the box over a syllable being composed (studio-steady-composition)', () => {
+  it('inverts the letter on the page instead of writing its own, and does not blink', () => {
+    const source = [
+      "      'position:absolute;background:#000;color:#fff;pointer-events:none;z-index:10;display:none;' +",
+      '    this.compEl.textContent = text;',
+      '    this.visible = true;',
+      '    const target = this.isCompMode ? this.compEl : this.caretEl;',
+      "    target.style.opacity = '1';",
+      '    this.blinkTimer = 1;',
+      '',
+    ].join('\n')
+    const patched = applyPatch('studio-steady-composition', source)
+    expect(patched).toContain('background:#fff;mix-blend-mode:difference;')
+    expect(patched).not.toContain('textContent = text')
+    expect(patched.indexOf('if (this.isCompMode)')).toBeLessThan(patched.indexOf('blinkTimer = 1'))
+    expect(STUDIO_PATCHES).toContain('studio-steady-composition')
+  })
+})
+
+describe('a dragged vertical table border (studio-hancom-column-drag)', () => {
+  it('asks the module how far it may go', () => {
+    const source = [
+      "import { showToast } from '@/ui/toast';",
+      '  const resizeBounds = computeResizePositionBounds(this, edge, pageBboxes);',
+      '',
+    ].join('\n')
+    const patched = applyPatch('studio-hancom-column-drag', source)
+    expect(patched).toContain(`import { hancomColumnDragBounds } from '${HANCOM_KEYS_MODULE}';`)
+    expect(patched).toContain('  const resizeBounds = hancomColumnDragBounds(')
+    expect(STUDIO_PATCHES).toContain('studio-hancom-column-drag')
   })
 })
 
@@ -2024,6 +2105,85 @@ describe('rhwp mobile typing perf patches', () => {
     expect(runCase('?chrome=embed&host=ieum-mobile')).toBe(1)
     expect(runCase('?chrome=embed')).toBe(3)
     expect(runCase('')).toBe(3)
+  })
+
+  it('keeps the top of the page when the phone keyboard changes only the height', () => {
+    expect(STUDIO_PATCHES).toContain('studio-mobile-keyboard-keeps-top')
+    const source = [
+      '      const nextScroll = keep(',
+      '        {',
+      '          scrollTop,',
+      '        },',
+      '        CENTER_ZOOM_ANCHOR,',
+      '        nextViewport,',
+      '      );',
+      '      this.viewportManager.setScrollLeft(this.clampScrollLeft(nextScroll.scrollLeft));',
+    ].join('\n')
+    const patched = applyPatch('studio-mobile-keyboard-keeps-top', source)
+    const anchorFor = (search: string, nextWidth: number) => {
+      let anchor: unknown
+      runInNewContext(`(function () { ${patched} }).call(self)`, {
+        self: {
+          viewportManager: { setScrollLeft: () => {} },
+          clampScrollLeft: (left: number) => left,
+        },
+        window: { location: { search } },
+        URLSearchParams,
+        CENTER_ZOOM_ANCHOR: 'center',
+        scrollTop: 100,
+        previousViewport: { width: 390, height: 800 },
+        nextViewport: { width: nextWidth, height: 420 },
+        keep: (_from: unknown, at: unknown) => {
+          anchor = at
+          return { scrollLeft: 0 }
+        },
+      })
+      return anchor
+    }
+    expect(anchorFor('?host=ieum-mobile', 390)).toEqual({ x: 0.5, y: 0 })
+    expect(anchorFor('?host=ieum-mobile', 800)).toBe('center')
+    expect(anchorFor('?chrome=embed', 390)).toBe('center')
+  })
+
+  it('scrolls to the caret the phone keyboard came up over, and only then', () => {
+    expect(STUDIO_PATCHES).toContain('studio-mobile-keyboard-shows-caret')
+    const source = [
+      "    eventBus.on('viewport-resize', () => {",
+      '      window.setTimeout(() => this.updateViewportOverlayPositions(), 0);',
+      '    });',
+    ].join('\n')
+    const patched = applyPatch('studio-mobile-keyboard-shows-caret', source)
+    const scrollsFor = (search: string, focused = true) => {
+      const textarea = {}
+      const scrolled: unknown[] = []
+      const container = { clientHeight: 800 }
+      let resized = () => {}
+      const overlays = vi.fn()
+      runInNewContext(`(function () { ${patched} }).call(self)`, {
+        self: {
+          active: true,
+          container,
+          textarea,
+          cursor: { getRect: () => 'caret' },
+          updateViewportOverlayPositions: overlays,
+          scrollCaretIntoView: (rect: unknown) => scrolled.push(rect),
+        },
+        eventBus: { on: (_name: string, run: () => void) => (resized = run) },
+        window: { location: { search }, setTimeout: (run: () => void) => run() },
+        document: { activeElement: focused ? textarea : null },
+        URLSearchParams,
+      })
+      const counts = [420, 420, 800, 420].map((height) => {
+        container.clientHeight = height
+        resized()
+        return scrolled.length
+      })
+      expect(overlays).toHaveBeenCalledTimes(4)
+      return counts
+    }
+    expect(scrollsFor('?host=ieum-mobile')).toEqual([1, 1, 1, 2])
+    expect(scrollsFor('?host=ieum-mobile', false)).toEqual([0, 0, 0, 0])
+    expect(scrollsFor('?chrome=embed')).toEqual([0, 0, 0, 0])
   })
 
   it('extends deferred pagination idle flush delay only on host=ieum-mobile', () => {

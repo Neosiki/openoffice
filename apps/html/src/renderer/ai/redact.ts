@@ -131,13 +131,16 @@ export function collectWithheld(source: string, map: ParseMap): WithheldSpan[] {
   if (!source.includes('data-gx-redact') && !source.includes('gx:redact:')) return []
   const out: WithheldSpan[] = []
   const scriptInner: Array<[number, number]> = []
+  // Looked up once. Searching from each start tag for the next mark is a scan to that mark,
+  // and for every tag past the last one a scan to the end of the file: O(elements x length)
+  // as soon as the page carries a single mark.
+  const markOffsets = offsetsOf(source, MARK_ATTR)
 
   for (const e of map.elements) {
     if (e.tag === 'script') scriptInner.push([e.inner[0], e.inner[1]])
     const start = e.startTag[0]
     const end = e.startTag[1]
-    const firstRed = source.indexOf(MARK_ATTR, start)
-    if (firstRed < 0 || firstRed >= end) continue
+    if (!hasOffsetIn(markOffsets, start, end)) continue
     const startTag = source.slice(start, end)
 
     // data-gx-redact="label" → this element's content
@@ -190,6 +193,27 @@ export function collectWithheld(source: string, map: ParseMap): WithheldSpan[] {
   }
 
   return dedupeSpans(out)
+}
+
+/** every offset `needle` occurs at, ascending */
+function offsetsOf(source: string, needle: string): number[] {
+  const offsets: number[] = []
+  for (let at = source.indexOf(needle); at >= 0; at = source.indexOf(needle, at + needle.length)) {
+    offsets.push(at)
+  }
+  return offsets
+}
+
+/** whether an ascending offset list has an entry in [from, to) */
+function hasOffsetIn(offsets: readonly number[], from: number, to: number): boolean {
+  let lo = 0
+  let hi = offsets.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (offsets[mid]! < from) lo = mid + 1
+    else hi = mid
+  }
+  return lo < offsets.length && offsets[lo]! < to
 }
 
 /** every attribute name in a start tag, in order */

@@ -67,6 +67,9 @@ pub fn run() {
             // T4 html state
             app.manage(Arc::new(commands::html::MobileWebState::new(resolve_file_bridge(app.handle()))));
 
+            // T7 AI conversations (shared with MobileFileService: they follow a rename and a delete)
+            app.manage(app.state::<Arc<MobileFileService>>().chat_store());
+
             // T5 readers state (shared with MobileFileService so renames rekey reading positions)
             app.manage(app.state::<Arc<MobileFileService>>().reader_store());
 
@@ -219,6 +222,9 @@ pub fn run() {
             commands::ai::relay::mobile_ai_get_custom_endpoint,
             commands::ai::relay::mobile_ai_set_custom_endpoint,
             commands::ai::relay::mobile_ai_clear_custom_endpoint,
+            commands::ai::free_partner::mobile_free_solar_token_present,
+            commands::ai::free_partner::mobile_free_solar_token_clear,
+            commands::ai::free_partner::mobile_free_solar_pow,
             commands::ai::web::mobile_ai_search_start,
             commands::ai::web::mobile_ai_web_fetch_start,
             commands::ai::web::mobile_ai_web_cancel,
@@ -229,6 +235,10 @@ pub fn run() {
             commands::ai::tools::mobile_ai_results_put_image,
             commands::ai::tools::mobile_ai_results_read_image,
             commands::ai::report::mobile_ai_report_send,
+            commands::ai::chats::mobile_ai_chat_read,
+            commands::ai::chats::mobile_ai_chat_write,
+            commands::ai::chats::mobile_ai_chats_count,
+            commands::ai::chats::mobile_ai_chats_clear,
 
             // V1 mindmap
             commands::mindmap::mobile_mindmap_save_export,

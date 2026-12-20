@@ -71,7 +71,8 @@ export function AiBlockedNotice({
   // only Claude can start with tools of its own, and that error names no provider
   const blocked = provider ?? (kind === 'unsafe-tools' ? 'claude-code' : undefined)
   // free Solar's "documents only" answer is no failure of the connection: another AI is
-  // not the way out, and sending again brings the same answer
+  // not the way out. A request about the document is refused now and then too, so the
+  // notice says how to word it
   const offTopic = kind === 'free-ai' && freeCode === 'off_topic'
   const option =
     isAiBlockedRunKind(kind) && !offTopic ? aiContinueOption(settings, statuses, blocked) : null

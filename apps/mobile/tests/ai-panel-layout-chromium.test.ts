@@ -32,6 +32,23 @@ describe.skipIf(!existsSync(chromium.executablePath()))(
         jsx: 'automatic',
         define: { 'process.env.NODE_ENV': '"production"' },
         logLevel: 'silent',
+        plugins: [
+          {
+            // as the app's own build does (config/tracks/ai.ts): Solar Free's proof of
+            // work runs in Rust, not in PC's Node worker
+            name: 'mobile-free-partner-pow',
+            setup: (b) =>
+              b.onResolve({ filter: /^\.\/pow$/ }, (args) =>
+                /[\\/]free-partner[\\/]/.test(args.importer)
+                  ? {
+                      path: fileURLToPath(
+                        new URL('../src/renderer/ai/net/freePartnerPow.ts', import.meta.url),
+                      ),
+                    }
+                  : undefined,
+              ),
+          },
+        ],
       })
       css = bundle.outputFiles.find((f) => f.path.endsWith('.css'))!.text
       js = bundle.outputFiles.find((f) => f.path.endsWith('.js'))!.text
@@ -123,6 +140,71 @@ describe.skipIf(!existsSync(chromium.executablePath()))(
       expect(await p.evaluate(() => (window as any).gateKind())).toBe('run')
       expect(await p.locator('.mobile-ai-composer-input').isEnabled()).toBe(true)
     })
+
+    it('opens the connect prompt at its top when nothing is connected', async () => {
+      const p = await open(412, 600, 'sheet', false)
+      await p.evaluate(() =>
+        (window as any).draw({ mode: 'sheet', crowded: false, unconnected: true }),
+      )
+      // closed and opened again, as the panel is each time
+      await p.evaluate(() => (window as any).draw({ mode: 'dock', crowded: false }))
+      await p.evaluate(() =>
+        (window as any).draw({ mode: 'sheet', crowded: false, unconnected: true }),
+      )
+      const title = p.locator('[data-testid="ai-connect-prompt"] .ds-empty-title')
+      await title.waitFor()
+      const at = await p.evaluate(() => {
+        const list = document.querySelector('.mobile-ai-messages') as HTMLElement
+        const heading = list.querySelector('.ds-empty-title') as HTMLElement
+        return {
+          scrolls: list.scrollHeight > list.clientHeight,
+          scrollTop: list.scrollTop,
+          above: list.getBoundingClientRect().top - heading.getBoundingClientRect().top,
+        }
+      })
+      expect(at.scrolls, 'a list shorter than the prompt').toBe(true)
+      expect(at.scrollTop).toBe(0)
+      expect(at.above).toBeLessThanOrEqual(0)
+    })
+
+    for (const { talk, keyboard } of [
+      { talk: 'working', keyboard: 0 },
+      { talk: 'done', keyboard: 0 },
+      { talk: 'done', keyboard: 300 },
+    ] as const) {
+      it(`an answer (${talk}, keyboard ${keyboard}px) gets the panel's whole width and reads from its start`, async () => {
+        const p = await open(360, 780, 'sheet', false, keyboard)
+        await p.evaluate((o) => (window as any).draw({ mode: 'sheet', crowded: false, ...o }), {
+          talk,
+          folded: keyboard > 0,
+        })
+        await p.locator('.mobile-ai-assistant').first().waitFor()
+        const at = await p.evaluate(() => {
+          const box = (selector: string) =>
+            (document.querySelector(selector) as HTMLElement).getBoundingClientRect()
+          const list = document.querySelector('.mobile-ai-messages') as HTMLElement
+          return {
+            list: list.clientHeight,
+            width: list.clientWidth,
+            answer: box('.mobile-ai-assistant').width,
+            question: box('.mobile-ai-user').top - list.getBoundingClientRect().top,
+            overflow: list.scrollWidth - list.clientWidth,
+          }
+        })
+        const shots = process.env.SHOTS_DIR
+        if (shots) {
+          mkdirSync(shots, { recursive: true })
+          await p.screenshot({ path: join(shots, `ai-talk-${talk}-${keyboard}.png`) })
+        }
+        const info = JSON.stringify(at)
+        expect(at.answer, info).toBeGreaterThan(at.width - 1)
+        expect(at.overflow, info).toBeLessThanOrEqual(0)
+        expect(at.question, info).toBeGreaterThanOrEqual(-1)
+        // on a phone's medium sheet the answer had three lines; with the keyboard up, one
+        expect(at.list, info).toBeGreaterThanOrEqual(keyboard === 0 ? 300 : 200)
+        expectVisible(await measure(p, 'sheet'))
+      })
+    }
 
     const cases = [
       { mode: 'dock', width: 900, height: 700 },

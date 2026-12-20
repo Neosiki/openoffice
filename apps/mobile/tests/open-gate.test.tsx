@@ -230,7 +230,7 @@ describe('the Markdown document outside its editor', () => {
 
     // AI panel -> "open settings": the editor stays under them, out of reach
     await click(div.querySelector('[data-testid="tablet-ai-toggle"]'))
-    await click(div.querySelector('[data-testid="ai-connect-prompt"] button'))
+    await click(div.querySelector('[data-testid="ai-connect-settings"]'))
     expect(div.querySelector('[data-testid="mobile-settings-screen"]')).not.toBeNull()
     expect(textarea!.isConnected).toBe(true)
     expect(textarea!.closest('[inert]')).not.toBeNull()

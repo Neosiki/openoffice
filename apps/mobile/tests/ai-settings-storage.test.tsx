@@ -1,4 +1,4 @@
-// The AI result store card the storage section draws (track T7 AI-T6, spec
+// The AI result store row the storage page draws (track T7 AI-T6, spec
 // 3.5): size and file count even while AI is off, [clear] behind a confirm
 // sheet, no clearing while an AI run is going, the size read again after.
 import { act } from 'react'
@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { publishMobileAiRunState } from '../src/renderer/ai/runState'
 import { formatAiBytes } from '../src/renderer/ai/settingsText'
 import { ko as aiKo } from '../src/renderer/i18n/ai/ko'
+import { ko } from '../src/renderer/i18n/home/settings/ko'
 import {
   byTestId,
   click,
@@ -30,10 +31,11 @@ describe('the AI result store rows', () => {
     expect(size?.textContent).toContain(formatAiBytes(MB3, 'ko'))
     expect(size?.textContent).toContain('4')
     expect(formatAiBytes(MB3, 'ko')).toBe('3.3 MB')
-    // its own card with a heading: the storage section draws it after its own card
-    const card = byTestId('ai-results-row')?.closest('.mobile-card')
-    expect(card?.getAttribute('data-testid')).toBe('ai-results-card')
-    expect(card?.querySelector('.mobile-card-subtitle')?.textContent).toBe(aiKo.aiResultsTitle)
+    // one of the storage rows: its name over its size, its button beside them
+    const row = byTestId('ai-results-row')
+    expect(row?.parentElement?.getAttribute('data-testid')).toBe('ai-results-card')
+    expect(row?.querySelector('.mobile-set-label')?.textContent).toBe(aiKo.aiResultsTitle)
+    expect(row?.querySelector('button')?.getAttribute('aria-label')).toContain(aiKo.aiResultsTitle)
   })
 
   it('clears behind a confirm sheet and reads the size again', async () => {
@@ -48,7 +50,8 @@ describe('the AI result store rows', () => {
     expect(commandsNamed(fake, 'mobile_ai_results_clear')).toHaveLength(1)
     expect(commandsNamed(fake, 'mobile_ai_results_size').length).toBeGreaterThan(sizeReads)
     expect(byTestId('ai-results-clear-sheet')).toBeNull()
-    expect(byTestId('ai-results-size')?.textContent).toContain(formatAiBytes(0, 'ko'))
+    expect(byTestId('ai-results-size')?.textContent).toBe(ko.homeSetStorageEmpty)
+    expect(byTestId('ai-results-clear')).toBeNull()
   })
 
   it('cancel keeps everything', async () => {

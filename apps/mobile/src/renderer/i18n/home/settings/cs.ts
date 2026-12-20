@@ -1,15 +1,11 @@
 import type { zh } from './zh'
 
 export const cs = {
-  homeSetGeneralTitle: 'Obecné',
-  homeSetEditorsTitle: 'Editory',
   homeSetEditorsHint:
     'Vypnuté editory zmizí ze seznamu nových dokumentů. Když vypnete všechny, berou se všechny jako zapnuté.',
   homeSetEditorHwp: 'HWP',
   homeSetEditorMarkdown: 'Markdown',
   homeSetEditorPdfTools: 'Nástroje PDF',
-  homeSetCardsTitle: 'Nové dokumenty na domovské obrazovce',
-  homeSetCardShow: 'Zobrazit {name} na domovské obrazovce',
   homeSetCardUp: 'Posunout {name} nahoru',
   homeSetCardDown: 'Posunout {name} dolů',
   homeSetKeepScreenOn: 'Nezhasínat obrazovku při čtení',
@@ -28,7 +24,6 @@ export const cs = {
   homeSetFolderRemoveBody:
     'Odeberou se i záznamy v nedávných a oblíbených pro soubory z této složky (počet: {count}). Samotné soubory zůstanou.',
   homeSetBackupsTotal: 'Celkem {size}',
-  homeSetStorageTitle: 'Úložiště',
   homeSetStorageRecovery: 'Kopie pro obnovení',
   homeSetStorageTemp: 'Dočasné soubory',
   homeSetStorageBackups: 'Zálohy originálních HWP',
@@ -58,4 +53,38 @@ export const cs = {
   homeSetStorageClearReceivedTitle: 'Vymazat kopie přijatých souborů?',
   homeSetStorageClearReceivedBody:
     'Zmizí ze seznamu nedávných. Originály zůstanou v aplikaci, která je poslala. Právě otevřený dokument zůstane.',
+  homeSetAiGroup: 'AI',
+  homeSetAiNone: 'Nepoužívá se žádná AI',
+  homeSetScreenGroup: 'Obrazovka',
+  homeSetDocsGroup: 'Dokumenty',
+  homeSetHelpGroup: 'Nápověda a informace',
+  homeSetKindsTitle: 'Typy dokumentů',
+  homeSetKindsAll: 'Vše zapnuto',
+  homeSetKindsSome: 'Zapnuto {count} z {total}',
+  homeSetKindsCreate: 'Typy, které lze vytvořit',
+  homeSetKindsRead: 'Čtení a nástroje',
+  homeSetKindsReadNote:
+    'Při otevření souboru vypnutého typu se aplikace nejdřív zeptá, zda jej zapnout.',
+  homeSetKindsReorder: 'Změnit pořadí',
+  homeSetKindsUnlisted: 'Není v seznamu Vytvořit nový',
+  homeSetFoldersNone: 'Žádné propojené složky',
+  homeSetFoldersCount: 'Propojené složky: {count}',
+  homeSetStoragePage: 'Úložiště a zálohy',
+  homeSetStorageUsed: 'Využito {size}',
+  homeSetStorageLead: 'Vymazání těchto položek nezmění soubory vašich dokumentů.',
+  homeSetStorageClearable: 'Lze vymazat',
+  homeSetStorageKeep: 'Kopie pro návrat zpět',
+  homeSetStorageEmpty: 'Prázdné',
+  homeSetStorageReceivedNote: 'Po vymazání zmizí z posledních',
+  homeSetStorageRecoveryNote: 'Neuložené změny',
+  homeSetBackupDeleteTitle: 'Smazat zálohu souboru {name}?',
+  homeSetBackupDeleteBody: 'Smazanou zálohu nelze obnovit. Současný dokument zůstane beze změny.',
+  homeSetKeyRemoveTitle: 'Odebrat připojení {name}?',
+  homeSetKeyRemoveBody:
+    'Klíč uložený v tomto zařízení se smaže. Chcete-li ho znovu použít, musíte ho zadat znovu.',
+  homeSetServerRemoveBody:
+    'Adresa serveru a klíč uložené v tomto zařízení se smažou. Chcete-li server znovu použít, musíte je zadat znovu.',
+  homeSetGuideTitle: 'Jak aplikaci používat',
+  homeSetGuideDesc: 'Otevírání, úpravy, sdílení, oprávnění',
+  homeSetAboutTitle: 'O aplikaci',
 } as const satisfies Record<keyof typeof zh, string>

@@ -26,6 +26,7 @@ import iconHwp from './assets/file-hwp.svg'
 import iconEpub from './assets/file-epub.svg'
 import iconDiagram from './assets/file-diagram.svg'
 import iconWhiteboard from './assets/file-whiteboard.svg'
+import iconImage from './assets/file-image.svg'
 import { placeFolderMenu } from './folder-menu-position'
 import {
   canQuickRemoveRecentRow,
@@ -89,6 +90,8 @@ import { DriveNavIcon, useDriveState } from './drive-state'
 import { driveUiText } from './i18n/strings-drive'
 import { subscribeProjectScreen, type ProjectScreenRequest } from './project-screen-events'
 import { projectsText } from './i18n/strings-projects'
+import { isPastedPicture } from '@genoffice/electron-utils/pasted-picture'
+import { imageEditorOffered } from '../../shared/image-editor-query'
 import { skillsText } from './i18n/strings-skills'
 
 const SettingsModal = lazy(() =>
@@ -154,13 +157,21 @@ const FILE_ICONS: Record<string, string> = {
   excalidraw: iconWhiteboard,
   'excalidraw.png': iconWhiteboard,
   'excalidraw.svg': iconWhiteboard,
+  png: iconImage,
+  jpg: iconImage,
+  jpeg: iconImage,
+  jfif: iconImage,
+  webp: iconImage,
+  gif: iconImage,
+  bmp: iconImage,
 }
 
 /* Formats the open-local card advertises. Too long for the card at any window
    width, so it ellipsizes and a hover ScreenTip carries the full list. Keep in
    sync with the main-process open-dialog filter (OPEN_DIALOG_EXTENSIONS). */
 const OPEN_LOCAL_EXTENSIONS =
-  '.docx / .doc / .odt / .xlsx / .xlsm / .xls / .csv / .tsv / .ods / .pptx / .ppt / .pdf / .md / .html / .xmind / .mm / .hwp / .hwpx / .epub / .drawio / .dio / .drawio.svg / .drawio.png / .vsdx / .whiteboard / .excalidraw'
+  '.docx / .doc / .odt / .xlsx / .xlsm / .xls / .csv / .tsv / .ods / .pptx / .ppt / .pdf / .md / .html / .xmind / .mm / .hwp / .hwpx / .epub / .drawio / .dio / .drawio.svg / .drawio.png / .vsdx / .whiteboard / .excalidraw' +
+  (imageEditorOffered() ? ' / .png / .jpg / .webp / .gif / .bmp' : '')
 
 /** drag payload of home file/folder rows (JSON array of absolute paths) */
 const DRAG_PATHS_MIME = 'application/x-genoffice-paths'
@@ -378,7 +389,9 @@ const FILTERS: { key: string; label: StringKey }[] = [
   { key: 'epub', label: 'filterEpub' },
   { key: 'drawio', label: 'filterDiagram' },
   { key: 'whiteboard', label: 'filterWhiteboard' },
+  { key: 'image', label: 'filterImage' },
 ]
+const OFFERED_FILTERS = FILTERS.filter(({ key }) => key !== 'image' || imageEditorOffered())
 
 /** sidebar filter keys that stand for a family of extensions (mirrors recent-files.ts) */
 const FILTER_FAMILY: Record<string, readonly string[]> = {
@@ -391,6 +404,7 @@ const FILTER_FAMILY: Record<string, readonly string[]> = {
   xmind: ['xmind', 'mm'],
   drawio: ['drawio', 'dio', 'drawio.svg', 'drawio.png', 'vsdx'],
   whiteboard: ['whiteboard', 'excalidraw', 'excalidraw.png', 'excalidraw.svg'],
+  image: ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp'],
 }
 
 function matchesFilter(entry: RecentEntry, filter: string): boolean {
@@ -2148,10 +2162,33 @@ export function Home({
               </span>
             </button>
           )}
+          {imageEditorOffered() && (
+            <button
+              className="quick-pdf-tools"
+              data-kind="pasteImage"
+              data-tip="Ctrl+V"
+              onClick={() => void window.aiOffice.pasteImage()}
+            >
+              {t('pasteImage')}
+            </button>
+          )}
         </div>
       </>
     )
   }
+
+  useEffect(() => {
+    if (!imageEditorOffered()) return
+    const onPaste = (event: ClipboardEvent) => {
+      const typing =
+        event.target instanceof Element &&
+        event.target.closest('input, textarea, [contenteditable="true"], [role="dialog"]')
+      if (typing || event.defaultPrevented || !isPastedPicture(event.clipboardData)) return
+      void window.aiOffice.pasteImage()
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [])
 
   // ── Sidebar folder tree ──
 
@@ -3266,7 +3303,7 @@ export function Home({
               </div>
             ) : (
               <div className="filter-pills" role="tablist" aria-label={t('filterAria')}>
-                {FILTERS.map((f) => (
+                {OFFERED_FILTERS.map((f) => (
                   <button
                     key={f.key}
                     className={`filter-pill${filter === f.key ? ' active' : ''}`}
@@ -3392,7 +3429,7 @@ export function Home({
             ) : (
               <div className="toolbar-filters">
                 <div className="filter-pills" role="tablist" aria-label={t('filterAria')}>
-                  {FILTERS.map((f) => (
+                  {OFFERED_FILTERS.map((f) => (
                     <button
                       key={f.key}
                       className={`filter-pill${filter === f.key ? ' active' : ''}`}

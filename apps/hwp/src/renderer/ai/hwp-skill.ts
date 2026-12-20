@@ -235,6 +235,11 @@ export interface HwpSkillDeps {
     { ok: true; mode: 'current' | 'new-tab'; title: string } | { ok: false; error: string }
   >
   /**
+   * false: the host has no propose_skill tool (the phone), so the drawer list does not
+   * name it. Absent: it has.
+   */
+  savesSkills?: boolean
+  /**
    * App-wide outline style-to-level mapping from app-settings.json (used by outline tools;
    * document-level `설정:개요수준` still takes precedence over this map).
    */
@@ -831,7 +836,7 @@ const TOOLS: HwpToolDef[] = [
     name: 'replace_text',
     edits: true,
     description:
-      'Replace one occurrence of a piece of text. Without occurrence the text must occur exactly once; with it, that occurrence (1-based, as listed by find_text) is replaced. An empty replacement deletes the text.',
+      'Replace one occurrence of a piece of text. Without occurrence the text must occur exactly once; with it, that occurrence (1-based, as listed by find_text) is replaced. An empty replacement deletes the text. To change several places, put them all in one call (more_edits), not one call each.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -841,6 +846,20 @@ const TOOLS: HwpToolDef[] = [
           description: 'the new text, one line (a tab in it stays a tab)',
         },
         occurrence: { type: 'integer' },
+        more_edits: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              find: { type: 'string' },
+              replace: { type: 'string' },
+              occurrence: { type: 'integer' },
+            },
+            required: ['find', 'replace'],
+          },
+          description:
+            'more replacements to make in this call, in order, each like find, replace and occurrence above',
+        },
       },
       required: ['find', 'replace'],
     },
@@ -3419,6 +3438,34 @@ const isWhere = (value: unknown): value is AgentWhere =>
 /** Paragraphs given the same formatting one call each before the model is told to batch them. */
 export const ONE_BY_ONE_AFTER = 3
 
+/** One replacement of a replace_text call. */
+interface TextEdit {
+  find: string
+  replace: string
+  occurrence: number | null
+}
+
+/** The replacements of a replace_text call, its own first; a string says why it cannot be read. */
+function textEdits(call: AgentToolCall): TextEdit[] | string {
+  const more = call.input.more_edits
+  if (more !== undefined && more !== null && !Array.isArray(more)) {
+    return 'more_edits must be a list of { find, replace }'
+  }
+  const edits: TextEdit[] = []
+  for (const [index, entry] of [call.input, ...((more ?? []) as unknown[])].entries()) {
+    const where = index === 0 ? '' : `more_edits ${index}: `
+    const { find, replace, occurrence } = (isRecord(entry) ? entry : {}) as Record<string, unknown>
+    if (typeof find !== 'string' || !find || typeof replace !== 'string') {
+      return `${where}find and replace must be strings`
+    }
+    if (hasLineBreak(find)) return where + ONE_LINE_FIND_HELP('find')
+    if (hasLineBreak(replace)) return where + ONE_LINE_REPLACE_HELP
+    if (find === replace) return where + SAME_TEXT_HELP
+    edits.push({ find, replace, occurrence: typeof occurrence === 'number' ? occurrence : null })
+  }
+  return edits
+}
+
 const isTextList = (value: unknown): value is string[] =>
   Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === 'string')
 
@@ -3515,6 +3562,15 @@ function withDoubledEscapesUndone(call: AgentToolCall): AgentToolCall {
       fix('text')
       break
     case 'replace_text':
+      fix('replace')
+      if (Array.isArray(input.more_edits)) {
+        input.more_edits = input.more_edits.map((edit: unknown) =>
+          isRecord(edit) && typeof edit.replace === 'string'
+            ? { ...edit, replace: undoDoubledEscapes(edit.replace) }
+            : edit,
+        )
+      }
+      break
     case 'replace_all':
       fix('replace')
       break
@@ -3987,7 +4043,7 @@ function numberOffNote(off: { style: string; paragraphs: number }[] | undefined)
   if (!off || off.length === 0) return ''
   const styles = off.map((item) => `"${item.style}"`).join(', ')
   const count = off.reduce((sum, item) => sum + item.paragraphs, 0)
-  return ` ${styles} number${off.length === 1 ? 's' : ''} ${off.length === 1 ? 'its' : 'their'} paragraphs (Hangul's numbering), and these lines start with a mark of their own, so ${count} paragraph(s) took the look without the number. For lines with a typed mark, a style of your own (a new name in styles) is the better fit.`
+  return ` ${styles} number${off.length === 1 ? 's' : ''} ${off.length === 1 ? 'its' : 'their'} paragraphs (Hangul's numbering), and lines given ${off.length === 1 ? 'it' : 'them'} start with a mark of their own, so ${count} paragraph(s) took the look without the number. For lines with a typed mark, a style of your own (a new name in styles) is the better fit.`
 }
 
 /** Why a call found no style by the name it was given, with the styles of that kind there are. */
@@ -4096,6 +4152,28 @@ const keptOwnLookNote = (count: number | undefined): string =>
   count
     ? ` ${count === 1 ? 'The paragraph' : `${count} paragraphs`} took the style but kept the paragraph formatting ${count === 1 ? 'it' : 'they'} had set differently from ${count === 1 ? 'its' : 'their'} former style; the rest follows the style. Read the style with read_style and pass its properties if the user wants its plain look.`
     : ''
+type ReplaceRefusal = Exclude<
+  Extract<Awaited<ReturnType<AgentBridge['replaceText']>>, { ok: false }>,
+  AgentMemoRemovalRefusal
+>
+
+/** Why one replacement of replace_text was not made. */
+function replaceRefusal(result: ReplaceRefusal): string {
+  if (result.reason === 'ambiguous') {
+    return (
+      `The text occurs ${result.count} times; nothing was changed. Pass occurrence to pick one, use replace_all, or use a longer piece that occurs once.\n` +
+      matchLines(result.matches ?? [], result.count)
+    )
+  }
+  if (result.reason === 'no_such_occurrence') {
+    return `occurrence must be between 1 and ${result.count}; nothing was changed.`
+  }
+  if (result.reason === 'unsupported_place') {
+    return 'That occurrence is inside an equation, which cannot be edited here.'
+  }
+  return result.reason === 'spans_object' ? SPANS_OBJECT_HELP : NOT_FOUND_HELP
+}
+
 const WHERE_HELP =
   'where must be "after", "before" or "end"; with "after" and "before" an anchor text is needed.'
 
@@ -4382,6 +4460,8 @@ export function createHwpSkill(deps: HwpSkillDeps): HwpSkill {
   let refusedDeletes = new Set<string>()
   /** paragraphs given each formatting one call at a time in this run, by the formatting */
   let formattedOneByOne = new Map<string, number>()
+  /** replace_text calls of this run that changed one place each */
+  let replacedOneByOne = 0
   /**
    * Said once a run has given the same formatting to ONE_BY_ONE_AFTER paragraphs one call
    * each: a light model wrote a notice and then hung its twenty lines by their marks one
@@ -5200,50 +5280,59 @@ export function createHwpSkill(deps: HwpSkillDeps): HwpSkill {
         return { output: text, summary: label('aiToolAnalyzePicture', { picture }) }
       }
       case 'replace_text': {
-        const find = textArg(call, 'find')
-        const replace = textArg(call, 'replace')
-        if (!find || replace === null) return bad(call, 'find and replace must be strings')
-        if (hasLineBreak(find)) return bad(call, ONE_LINE_FIND_HELP('find'))
-        if (hasLineBreak(replace)) return bad(call, ONE_LINE_REPLACE_HELP)
-        if (find === replace) return bad(call, SAME_TEXT_HELP)
-        const occurrence = call.input.occurrence
-        const target = typeof occurrence === 'number' ? occurrence : null
-        const outcome = await changeWithMemoApproval(
-          () => bridge.replaceText(find, replace, target),
-          (options) => bridge.replaceText(find, replace, target, options),
-        )
-        if (outcome.kind !== 'done')
-          return bad(call, memoRemovalDeclined(outcome.refusal, outcome.kind))
-        const result = outcome.result
-        if (result.ok) {
-          deps.onChange({
-            kind: 'replace',
-            from: find,
-            to: replace,
-            count: 1,
-            place: result.place,
-          })
+        const edits = textEdits(call)
+        if (typeof edits === 'string') return bad(call, edits)
+        // one place at a time, each its own undo step and its own change
+        const missed: string[] = []
+        const done: { edit: TextEdit; inTable: boolean }[] = []
+        // what each change said of the rows and marks around it, told together at the end
+        const rows: AgentTallerRow[] = []
+        const marks: string[] = []
+        for (const edit of edits) {
+          const { find, replace, occurrence } = edit
+          const outcome = await changeWithMemoApproval(
+            () => bridge.replaceText(find, replace, occurrence),
+            (options) => bridge.replaceText(find, replace, occurrence, options),
+          )
+          rows.push(...tallerRows)
+          marks.push(...removedAppMarks)
+          let why: string
+          if (outcome.kind !== 'done') {
+            why = memoRemovalDeclined(outcome.refusal, outcome.kind)
+          } else if (outcome.result.ok) {
+            const { place, inTable } = outcome.result
+            deps.onChange({ kind: 'replace', from: find, to: replace, count: 1, place })
+            done.push({ edit, inTable: inTable === true })
+            continue
+          } else {
+            why = replaceRefusal(outcome.result)
+          }
+          if (edits.length === 1) return bad(call, why)
+          missed.push(`${quote(find)}: ${why}`)
+        }
+        tallerRows = rows
+        removedAppMarks = marks
+        const first = done[0]
+        if (!first) return bad(call, missed.join('\n'))
+        const summary = arrow(first.edit.find, first.edit.replace)
+        if (edits.length === 1) {
+          replacedOneByOne += 1
+          const note =
+            replacedOneByOne === ONE_BY_ONE_AFTER
+              ? `\n${replacedOneByOne} places have now been changed one call each in this request. Put every other replacement you still have to make into ONE replace_text call: find and replace for the first, more_edits for the rest.`
+              : ''
           return {
-            output: result.inTable ? 'Replaced (in a table cell).' : 'Replaced.',
+            output: `${first.inTable ? 'Replaced (in a table cell).' : 'Replaced.'}${note}`,
             mutated: true,
-            summary: arrow(find, replace),
+            summary,
           }
         }
-        if (result.reason === 'ambiguous') {
-          return bad(
-            call,
-            `The text occurs ${result.count} times; nothing was changed. Pass occurrence to pick one, use replace_all, or use a longer piece that occurs once.\n` +
-              matchLines(result.matches ?? [], result.count),
-          )
+        const left = missed.length > 0 ? `\nNot replaced:\n${missed.join('\n')}` : ''
+        return {
+          output: `Replaced ${done.length} of the ${edits.length} places.${left}`,
+          mutated: true,
+          summary: done.length > 1 ? `${summary} +${done.length - 1}` : summary,
         }
-        if (result.reason === 'no_such_occurrence') {
-          return bad(call, `occurrence must be between 1 and ${result.count}; nothing was changed.`)
-        }
-        if (result.reason === 'unsupported_place') {
-          return bad(call, 'That occurrence is inside an equation, which cannot be edited here.')
-        }
-        if (result.reason === 'spans_object') return bad(call, SPANS_OBJECT_HELP)
-        return bad(call, NOT_FOUND_HELP)
       }
       case 'replace_all': {
         const find = textArg(call, 'find')
@@ -7386,17 +7475,19 @@ export function createHwpSkill(deps: HwpSkillDeps): HwpSkill {
         }
         const applied = result.rules.filter((rule) => rule.paragraphs > 0)
         const unmatched = result.rules.filter((rule) => rule.paragraphs === 0 && !rule.skipped)
+        // several rules may give the same style: each is named once, with its places added up
+        const places = new Map<string, number>()
+        for (const rule of applied) {
+          places.set(rule.style, (places.get(rule.style) ?? 0) + rule.paragraphs)
+        }
+        if (applied.length === 0) for (const style of styles) places.set(style.name, 0)
         deps.onChange({
           kind: 'format',
           from: label('aiFmtStyle'),
           to: changeText(
-            (applied.length > 0
-              ? applied
-              : styles.map((style) => ({ style: style.name, paragraphs: 0 }))
-            )
-              .map((rule) =>
-                rule.paragraphs > 0 ? `${rule.style} ×${rule.paragraphs}` : rule.style,
-              )
+            [...places]
+              // one style's places are the count behind the line
+              .map(([name, n]) => (n > 0 && places.size > 1 ? `${name} ×${n}` : name))
               .join(' · '),
           ),
           count: Math.max(1, result.paragraphs),
@@ -9701,7 +9792,7 @@ export function createHwpSkill(deps: HwpSkillDeps): HwpSkill {
           // end of the whole text (`tailPrompt`), behind the other abilities' sections
           const offered = new Set(offeredNow().map((tool) => tool.name))
           // the skills' own tool, kept in its drawer by the panel
-          if (prepared.light) offered.add('propose_skill')
+          if (prepared.light && deps.savesSkills !== false) offered.add('propose_skill')
           base =
             preparedSystem({
               light: prepared.light,
@@ -9847,6 +9938,7 @@ What the edit reported: ${done.output}`,
       addedThisRun = []
       refusedDeletes = new Set()
       formattedOneByOne = new Map()
+      replacedOneByOne = 0
       cutAtStart = 'unmeasured'
       reviewRun = deps.formReview?.beginRun() ?? null
       return reviewRun

@@ -320,9 +320,10 @@ export function FirstRunOverlay({ host, onFinish }: FirstRunOverlayProps) {
     )
   }
 
-  const sign = rtl ? 1 : -1
+  // Moved by its place, not by a transform: Android's screen reader keeps the old places of text
+  // that an animated transform moved, and found the pages after the first with no size at all.
   const trackStyle = {
-    transform: `translateX(calc(${sign * index * 100}% + ${dragDx}px))`,
+    insetInlineStart: `calc(${-index * 100}% + ${rtl ? -dragDx : dragDx}px)`,
   } as CSSProperties
 
   return (

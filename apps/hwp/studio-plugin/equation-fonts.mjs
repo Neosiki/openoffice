@@ -149,6 +149,22 @@ const answers = new Map()
 /** The canvas `font` property as the page had it before this module wrapped it. */
 let nativeFont = null
 
+/** Whether the page's own canvas `font` setter was kept (installEquationFonts ran). */
+export function hasNativeCanvasFont() {
+  return Boolean(nativeFont?.set)
+}
+
+/**
+ * Sets a canvas font through the page's own setter, past the studio's font substitution
+ * (which would swap a missing font for another and make every font look installed).
+ * Returns false, and sets nothing, when that setter was not kept.
+ */
+export function setNativeCanvasFont(context, value) {
+  if (!nativeFont?.set) return false
+  nativeFont.set.call(context, value)
+  return true
+}
+
 /** Replaces the way the PC is asked (tests), and forgets what it answered. */
 export function setEquationFontProbe(given) {
   probe = given

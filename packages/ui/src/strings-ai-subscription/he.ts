@@ -191,7 +191,7 @@ export const he = {
     'פועל בחלונית ה-AI ובמצב הסוכן באמצעות פרוטוקול ACP הרשמי של Antigravity CLI. לפי תנאי Google, עובדים וקבלנים של Google עשויים לצפות בתוכן שמועבר, והוא עשוי לשמש לשיפור מוצרי Google, לכן אין לשלוח חומר חסוי. השימוש לצורכי שיפור נקבע בהגדרות Antigravity. לבני 18 ומעלה בלבד. בהפעלה מהאפליקציה הזו לא מנוצלים קרדיטים של AI לאחר הגעה למגבלת התוכנית.',
   errChatOnly: 'החיבור של {provider} פועל רק בצ׳אט ה-AI. למשימה הזו יש לבחור AI אחר בהגדרות → AI.',
   freeSolarDesc:
-    'עד 100 שיחות בחינם ביום, בלי התחברות ובלי מפתח API. משמש רק כשהוא מופעל, ואף AI אחר לא עובר אליו מעצמו.',
+    'עד 100 שיחות בחינם ביום, בלי התחברות ובלי מפתח API. משימה ארוכה עשויה להיחשב כמה שיחות. משמש רק כשהוא מופעל, ואף AI אחר לא עובר אליו מעצמו.',
   freeSolarTurnOn: 'הפעלה',
   freeSolarTurnOff: 'כיבוי',
   freeSolarOn: 'מופעל',
@@ -202,9 +202,11 @@ export const he = {
     'כשהוא מופעל, השיחה ואסימון השימוש החינמי של התקנה זו נשלחים לשירות Solar Free. השירות קובע מדינה ורשת לפי כתובת החיבור. בלי ההסכמה האופציונלית, השיחות אינן נשמרות.',
   errSolarDaily: 'השיחות בחינם להיום נגמרו. הן מתאפסות בחצות לפי שעון קוריאה.',
   errSolarDailyReset: 'השיחות בחינם להיום נגמרו. אפשר להשתמש שוב החל מ-{time}.',
-  errSolarNetworkDaily: 'השימוש החינמי של הרשת הזו להיום נגמר. מתאפס בחצות לפי שעון קוריאה.',
+  errSolarNetworkDaily:
+    'השימוש החינמי של הרשת הזו להיום נגמר. השתמשו ברשת אחרת או נסו שוב אחרי חצות לפי שעון קוריאה.',
   errSolarMonth: 'מכסת Solar Free לחודש זה נגמרה. אפשר להשתמש שוב בחודש הבא.',
-  errSolarShared: 'השימוש החינמי מוגבל היום כי נעשה שימוש מכמה רשתות. מחר אפשר שוב.',
+  errSolarShared:
+    'השימוש החינמי מוגבל ברשת הזו כי היום נעשה שימוש מכמה רשתות. ברשתות שכבר השתמשתם בהן היום הוא ממשיך לעבוד.',
   errSolarTooNew: 'השימוש החינמי מוגבל לזמן מה. נסו שוב בעוד כמה שעות.',
   errSolarRevoked: 'הרשאת השימוש החינמי בוטלה. הפעילו שוב את Solar Free בהגדרות ← AI.',
   errSolarRegion: 'כרגע אי אפשר להתחיל להשתמש ב-Solar Free מחוץ לקוריאה. נסו שוב מאוחר יותר.',
@@ -218,7 +220,7 @@ export const he = {
   errSolarUnavailable: 'אירעה שגיאה זמנית. נסו שוב בעוד רגע.',
   errSolarUnreachable: 'לא ניתן היה להתחבר ל-Solar Free. בדקו את החיבור לאינטרנט.',
   errSolarOffTopic:
-    'Solar Free מיועד רק לעבודה על מסמכים באפליקציה הזו. שלחו בקשה שקשורה למסמך שלכם.',
+    'Solar Free מיועד רק לעבודה על מסמכים באפליקציה הזו. אם הבקשה הייתה על המסמך, הוסיפו לה ״במסמך הזה״ ושלחו שוב.',
   connectFreeSolarTitle: 'Solar Free כבוי',
   connectFreeSolarBody:
     'הפעילו את Solar Free בהגדרות ← AI כדי להשתמש בו מיד, בלי התחברות. אפשר גם לבחור AI אחר.',
@@ -242,7 +244,7 @@ export const he = {
   freeSolarExhausted: '{limit} שיחות Solar Free של היום נוצלו. אפשר להשתמש בחינם שוב החל מ-{time}.',
   freeSolarStartTitle: 'להתחיל עם Solar Free',
   freeSolarStartBody:
-    'בלי מפתח ובלי הרשמה, עד 100 שיחות בחינם ביום. מה ששולחים ל-AI עובר ל-Upstage; בלי ההסכמה האופציונלית, השיחות אינן נשמרות.',
+    'בלי מפתח ובלי הרשמה, עד 100 שיחות בחינם ביום. משימה ארוכה עשויה להיחשב כמה שיחות. מה ששולחים ל-AI עובר ל-Upstage; בלי ההסכמה האופציונלית, השיחות אינן נשמרות.',
   guideOtherFreeTitle: 'חיבור AI חינמי אחר',
   guideOtherFreeBody: 'חיבור OpenRouter או Google Gemini.',
   freeSolarSectionTitle: 'שימוש בחינם',
@@ -250,7 +252,7 @@ export const he = {
   freeSolarProvidedBy: 'AI בחינם שמספקת Upstage',
   freeSolarOfferTitle: 'לשלוח עכשיו עם Solar Free?',
   freeSolarOfferBody:
-    'בחינם עד 100 שיחות ביום, בלי התחברות. מה ששולחים עובר אל Upstage; בלי ההסכמה האופציונלית, השיחות אינן נשמרות.',
+    'בחינם עד 100 שיחות ביום, בלי התחברות. משימה ארוכה עשויה להיחשב כמה שיחות. מה ששולחים עובר אל Upstage; בלי ההסכמה האופציונלית, השיחות אינן נשמרות.',
   freeSolarOfferSend: 'לשלוח עם Solar Free',
   freeSolarOfferOther: 'לחבר AI אחר',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
@@ -276,6 +278,8 @@ export const he = {
   freeSolarDataNoDrive: 'כל עוד ההסכמה מופעלת, קבצי Google Drive לא נשלחים ל-Solar Free.',
   freeSolarDataAgreedOn: 'ההסכמה ניתנה ב-{date}',
   freeSolarDataWithdrawn: 'מעכשיו לא נשמר דבר. הנתונים המקוריים שנשמרו יימחקו בעוד 5 ימים.',
+  freeSolarMinAge:
+    'Solar Free מיועד לבני 14 ומעלה בלבד. מתחת לגיל 14 נדרשת הסכמה של אפוטרופוס חוקי.',
   freeSolarTermsName: 'תנאי השירות של Upstage',
   freeSolarTermsPress: 'לחיצה על [{button}] נחשבת להסכמה ל{terms}.',
   // every language but Korean carries the English text until then

@@ -60,7 +60,11 @@ vi.mock('../src/renderer/ai/hwpAgent', () => ({
       skill: { id: 'hwp', systemPrompt: '', tools: [], executeTool: async () => ({ output: '' }) },
       editTools: new Set<string>(),
       begin: async () => {},
-      finish: () => (ai.changed ? { places: 1, undo: async () => 'reverted' } : null),
+      setSelection: () => {},
+      finish: () =>
+        ai.changed
+          ? { places: 1, lines: [], placeOf: () => undefined, undo: async () => 'reverted' }
+          : null,
     }
   },
 }))

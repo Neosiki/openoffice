@@ -1,4 +1,5 @@
 import { Markdown } from '@tiptap/markdown'
+import { keepKoreanDatesAndRanges, type MarkedLike } from '@genoffice/ui/korean-markdown'
 import { ImageParagraph } from './localImage'
 import { Paragraph } from '@tiptap/extension-paragraph'
 import { patchInlineParsing } from './inlineTokens'
@@ -91,7 +92,11 @@ export function fenceCodeSpan(text: string): string {
 }
 
 type JsonNode = { type?: string; marks?: Array<string | { type: string }> }
+type Parser = MarkedLike & {
+  Tokenizer: Parameters<typeof keepKoreanDatesAndRanges>[1]
+}
 type Serializer = {
+  instance: Parser
   escapeMarkdownSyntax: (text: string) => string
   encodeTextForMarkdown: (text: string, node: JsonNode, parent?: JsonNode) => string
 }
@@ -113,5 +118,7 @@ export const SelectiveEscapeMarkdown = Markdown.extend({
       return encode(text, node, parent)
     }
     patchInlineParsing(manager)
+    // `2026. 3. 2.` is a date and `14:00~16:00` a range, not a list and a strikethrough
+    keepKoreanDatesAndRanges(manager.instance, manager.instance.Tokenizer)
   },
 })

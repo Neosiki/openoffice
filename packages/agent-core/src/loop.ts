@@ -1,4 +1,5 @@
 import type { AgentSkill, ExecutedToolCall } from './skill'
+import { isReadingTool } from './reading-tools'
 import type {
   AgentImage,
   AgentMessage,
@@ -112,6 +113,13 @@ export interface AgentLoopOptions<TSnapshot = unknown> {
    * change between turns of one run.
    */
   toolsAllowed?(): boolean
+  /**
+   * A run that used tools and ends without a word gets one more turn, without
+   * tools, to answer the person: the model said nothing after its last tool, or
+   * the loop ended a run that only kept reading. One request at most per run.
+   * Absent: such a run ends with empty text, as before.
+   */
+  askForReply?: boolean
 }
 
 const COMPACT_MAX_BYTES = 256 * 1024
@@ -469,6 +477,25 @@ function stateHash(text: string): string {
 export const REVISITED_STATE_NOTE =
   '\n\nNote: after this edit the document is exactly as it was earlier in this request, so the recent edits undid each other and made no progress. Do not repeat them. If the request is done, reply with a short summary instead of calling more tools.'
 
+/**
+ * told to the model on a turn that repeats the one before it (same words, calls and answers,
+ * a failure too), while it can still move on: a weaker model re-reads the same thing, or sends
+ * the same failing call again, until the guard ends the run
+ */
+export const REPEATED_TURN_NOTE =
+  '\n\nNote: you made this same call in the step before and got this same answer; calling it again will not change it. Go on with the next step of the request (an edit, if one is still needed), or answer if the request is done.'
+
+/**
+ * told to the model when a call that changed nothing repeats one made earlier in the run with
+ * nothing changed by the run since: a weaker model walks a list of reads again and again
+ * (every style of the document, every line), which the identical-turn guard does not see
+ */
+export const REPEATED_READ_NOTE =
+  '\n\nNote: you already made this same call earlier in this request, and nothing has been changed since, so this is the answer you had then. Do not read it again: use what you have read to make the change the request asks for, or answer.'
+
+/** repeated reads (see REPEATED_READ_NOTE) since the run last changed something, before it stops */
+const MAX_REPEATED_READS = 10
+
 const MAX_ALL_ERROR_TURNS = 8
 
 /**
@@ -491,6 +518,15 @@ const TOOL_ARGS_DROP_RETRIES = 1
 const TURN_LIMIT_NOTE =
   '[System] The tool-call turn limit for this request has been reached; no more tools may be called this turn. ' +
   'Answer directly from the information already gathered; if the task is unfinished, briefly state what is done and what remains.'
+
+const MISSING_REPLY_NOTE =
+  'Note: no more tools may be called for this request, and the person has not been answered yet. ' +
+  'Answer the request now from what was already read and done: give what was asked for, then say in a sentence what was changed and what remains, if anything. ' +
+  'Do not announce further steps.'
+
+/** Directives of the loop itself: never part of a kept conversation. */
+const isLoopNote = (text: string): boolean =>
+  text === TURN_LIMIT_NOTE || text === MISSING_REPLY_NOTE
 
 /**
  * Appended to the system prompt when the selected model reported that it cannot
@@ -756,6 +792,12 @@ export class AgentLoop<TSnapshot = unknown> {
   private turns = 0
   /** Finalizing turn after hitting the turn limit: no tools, let the model answer from what it has read */
   private finalizing = false
+  /** the no-tools turn was asked for because the run had no reply (askForReply) */
+  private replyAsked = false
+  /** that run had been ended by the loop for making no progress */
+  private replyAfterStall = false
+  /** the tool results as they were before the missing-reply note was put behind them */
+  private resultsBeforeReplyNote: { noted: AgentMessage; original: AgentMessage } | null = null
   private mutationSeen = false
   /** documentState keys seen in this run */
   private seenStates = new Set<string>()
@@ -766,6 +808,11 @@ export class AgentLoop<TSnapshot = unknown> {
   /** signature (text + tool calls) of the previous turn, for the identical-turn guard */
   private lastTurnSig = ''
   private identicalTurns = 0
+  /** per call (name and input) of this run that changed nothing: the edits the run had made then, and its answer */
+  private readsAt = new Map<string, string>()
+  /** edits this run made, and reads that repeated one since the last of them */
+  private runEdits = 0
+  private repeatedReads = 0
   private allErrorTurns = 0
   private turnStopReason: string | null = null
   private turnText = ''
@@ -815,7 +862,7 @@ export class AgentLoop<TSnapshot = unknown> {
     // Turn-limit notes persisted by older builds are stripped: they are stale
     // directives ("no more tools may be called") that poison every later run.
     const normalized = messages
-      .filter((m) => !(m.role === 'user' && m.text === TURN_LIMIT_NOTE))
+      .filter((m) => !(m.role === 'user' && isLoopNote(m.text)))
       .map((m) =>
         m.role === 'assistant' && !m.text ? { ...m, text: COMPLETED_VIA_TOOLS_TEXT } : m,
       )
@@ -882,7 +929,7 @@ export class AgentLoop<TSnapshot = unknown> {
       const m = messages[i]!
       const next = messages[i + 1]
       if (m.role !== 'user' || next?.role !== 'assistant') continue
-      if (m.text === TURN_LIMIT_NOTE) continue
+      if (isLoopNote(m.text)) continue
       added.push({ role: 'user', text: m.text })
       added.push({ role: 'assistant', text: next.text || COMPLETED_VIA_TOOLS_TEXT })
       i++
@@ -902,6 +949,9 @@ export class AgentLoop<TSnapshot = unknown> {
     this.cancelled = false
     this.turns = 0
     this.finalizing = false
+    this.replyAsked = false
+    this.replyAfterStall = false
+    this.resultsBeforeReplyNote = null
     this.mutationSeen = false
     this.seenStates = new Set()
     this.recordDocumentState()
@@ -910,6 +960,9 @@ export class AgentLoop<TSnapshot = unknown> {
     this.inputFaults = []
     this.lastTurnSig = ''
     this.identicalTurns = 0
+    this.readsAt = new Map()
+    this.runEdits = 0
+    this.repeatedReads = 0
     this.allErrorTurns = 0
     this.executedCalls = []
     this.verifyRetryUsed = false
@@ -1200,13 +1253,61 @@ export class AgentLoop<TSnapshot = unknown> {
 
   private dropTurnLimitNote(): void {
     if (!this.finalizing) return
+    const noted = this.resultsBeforeReplyNote
+    if (noted) {
+      const at = this.history.lastIndexOf(noted.noted)
+      if (at >= 0) this.history[at] = noted.original
+      this.resultsBeforeReplyNote = null
+      return
+    }
     for (let i = this.history.length - 1; i >= 0; i--) {
       const m = this.history[i]!
-      if (m.role === 'user' && m.text === TURN_LIMIT_NOTE) {
+      if (m.role === 'user' && isLoopNote(m.text)) {
         this.history.splice(i, 1)
         break
       }
     }
+  }
+
+  /** One more turn, without tools, for a run that ends without a reply; false: let it end. */
+  private askForReply(stalled = false): boolean {
+    if (!this.options.askForReply || this.replyAsked || this.finalizing || this.cancelled) {
+      return false
+    }
+    if (this.executedCalls.length === 0) return false
+    // the text of a run the loop ends came before one more tool: no answer either
+    if (!stalled && this.turnText.trim() !== '') return false
+    this.replyAsked = true
+    this.replyAfterStall = stalled
+    this.finalizing = true
+    this.squashStaleToolOutputs()
+    this.addMissingReplyNote()
+    this.options.events?.onTurnEnd?.()
+    this.startTurn()
+    return true
+  }
+
+  /**
+   * Behind the last tool results, not as a message of its own: the turn still answers the
+   * person's one request, and a free service counts a call that ends with a user message as
+   * one more conversation (decision 0239).
+   */
+  private addMissingReplyNote(): void {
+    const original = this.history.at(-1)
+    const last = original?.role === 'tool' ? original.results.at(-1) : undefined
+    if (original?.role !== 'tool' || !last) {
+      this.history.push({ role: 'user', text: MISSING_REPLY_NOTE })
+      return
+    }
+    const noted: AgentMessage = {
+      ...original,
+      results: [
+        ...original.results.slice(0, -1),
+        { ...last, output: `${last.output}\n\n${MISSING_REPLY_NOTE}` },
+      ],
+    }
+    this.history[this.history.length - 1] = noted
+    this.resultsBeforeReplyNote = { noted, original }
   }
 
   private clearRetryTimer(): void {
@@ -1619,6 +1720,8 @@ export class AgentLoop<TSnapshot = unknown> {
       }
     }
 
+    if (toolCalls.length === 0 && this.askForReply()) return
+
     // final turn: no tools requested, the user stopped the run, or the
     // no-tools finalizing turn after hitting the limit
     // (a cancelled turn drops its tool calls — no results would follow)
@@ -1645,7 +1748,8 @@ export class AgentLoop<TSnapshot = unknown> {
       events?.onDone?.({
         text: this.turnText,
         cancelled: this.cancelled,
-        turnLimit: this.finalizing,
+        turnLimit: this.finalizing && (!this.replyAsked || this.replyAfterStall),
+        ...(this.replyAfterStall ? { stalled: true } : {}),
         // set only when true so exact-shape consumers/tests stay unaffected
         ...(this.turnStopReason === 'max_tokens' && !this.cancelled ? { truncated: true } : {}),
         ...(this.runUsage ? { usage: this.runUsage } : {}),
@@ -1673,6 +1777,8 @@ export class AgentLoop<TSnapshot = unknown> {
     })
     const generation = this.generation
     const results: AgentToolResult[] = []
+    // the results of this turn that repeat a read of this run (see REPEATED_READ_NOTE)
+    const repeatedReads: AgentToolResult[] = []
     let turnMutated = false
     let turnSubstantive = false
     // unusable-input streak is counted per turn: a batch of empty calls in one
@@ -1762,16 +1868,28 @@ export class AgentLoop<TSnapshot = unknown> {
       if (execution.mutated) {
         this.mutationSeen = true
         turnMutated = true
+        this.runEdits++
+        this.repeatedReads = 0
+      }
+      let repeatsRead = false
+      if (!execution.mutated && !execution.isError && isReadingTool(call.name)) {
+        // the answer counts too: what was read may have moved on by itself
+        const key = `${call.name}\u0000${JSON.stringify(call.input)}`
+        const seen = `${this.runEdits}:${stateHash(execution.output)}`
+        repeatsRead = this.readsAt.get(key) === seen
+        this.readsAt.set(key, seen)
       }
       if (!execution.isError && (execution.substantive ?? Boolean(execution.mutated))) {
         turnSubstantive = true
       }
-      results.push({
+      const result: AgentToolResult = {
         id: call.id,
         name: call.name,
         output: execution.output,
         isError: execution.isError,
-      })
+      }
+      results.push(result)
+      if (repeatsRead) repeatedReads.push(result)
       events?.onToolExecuted?.({
         call,
         execution,
@@ -1841,12 +1959,20 @@ export class AgentLoop<TSnapshot = unknown> {
       results.map((r) => r.output),
     ])
     if (turnSig === this.lastTurnSig && !turnMutated) {
+      // the signature above is of the answers as the tools gave them, so the note does not
+      // break the streak; the results are the ones history holds
+      const last = results.at(-1)
+      // said of reads and failures only: pressing the same button of a connected server again,
+      // or asking for a status, may well be the next step
+      if (last && results.every((r) => r.isError || isReadingTool(r.name)))
+        last.output += REPEATED_TURN_NOTE
       if (++this.identicalTurns >= MAX_IDENTICAL_TURNS) {
         // Once the run has changed the artifact, a model stuck re-reading it
         // has usually finished and fails to say so: keep the work and the
         // conversation and end like a stall, instead of reporting an error
         // and dropping the run from history.
         if (this.mutationSeen) {
+          if (this.askForReply(true)) return
           this.history.push({ role: 'assistant', text: this.turnText || COMPLETED_VIA_TOOLS_TEXT })
           this.running = false
           this.runUserMsg = null
@@ -1871,6 +1997,35 @@ export class AgentLoop<TSnapshot = unknown> {
     } else {
       this.lastTurnSig = turnSig
       this.identicalTurns = 0
+      // reads that repeat an earlier one of this run, though not the turn just before
+      for (const result of repeatedReads) result.output += REPEATED_READ_NOTE
+    }
+    this.repeatedReads += repeatedReads.length
+    if (this.repeatedReads >= MAX_REPEATED_READS) {
+      // the same reads over and over with nothing changed in between: stop as the
+      // identical-turn guard does, keeping the work of a run that changed something
+      if (this.mutationSeen) {
+        if (this.askForReply(true)) return
+        this.history.push({ role: 'assistant', text: this.turnText || COMPLETED_VIA_TOOLS_TEXT })
+        this.running = false
+        this.runUserMsg = null
+        this.mergeRunUsage()
+        events?.onDone?.({
+          text: this.turnText,
+          cancelled: false,
+          turnLimit: true,
+          stalled: true,
+          ...(this.runUsage ? { usage: this.runUsage } : {}),
+        })
+        return
+      }
+      this.running = false
+      this.rollbackFailedRun()
+      events?.onError?.(
+        'The model kept reading the same things again without making progress; the run was stopped. Please send the request again',
+        this.runStop('repeating'),
+      )
+      return
     }
 
     // Stall auto-finish: once the run has mutated the artifact, stop immediately
@@ -1883,6 +2038,7 @@ export class AgentLoop<TSnapshot = unknown> {
     } else if (this.mutationSeen && maxStall > 0 && Number.isFinite(maxStall)) {
       this.stallTurns++
       if (this.stallTurns >= maxStall) {
+        if (this.askForReply(true)) return
         this.history.push({ role: 'assistant', text: this.turnText || COMPLETED_VIA_TOOLS_TEXT })
         this.running = false
         this.runUserMsg = null

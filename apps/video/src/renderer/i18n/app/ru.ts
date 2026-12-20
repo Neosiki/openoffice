@@ -1,0 +1,33 @@
+import type { zh } from './zh'
+
+export const ru = {
+  appName: 'Видео',
+  untitled: 'Новое видео',
+  loading: 'Открывается видеоредактор…',
+  failEditor: 'Не удалось запустить видеоредактор.',
+  btnRetry: 'Повторить',
+  menuOpenProject: 'Открыть видеопроект…',
+  menuExport: 'Экспорт в MP4…',
+  exportFailed: 'Не удалось экспортировать: {error}',
+  exporting: 'Экспорт… {percent} %',
+  exportDone: 'Сохранено как {name}.',
+  exportShow: 'Показать в папке',
+  btnCancel: 'Отмена',
+  btnClose: 'Закрыть',
+  speechAskTitle: 'Создать субтитры по речи?',
+  speechAsk:
+    'Нужно один раз скачать модель распознавания речи ({size} МБ). Звук обрабатывается только на этом компьютере и никуда не отправляется.',
+  speechGet: 'Скачать',
+  speechGetting: 'Скачивание модели речи… {percent}%',
+  speechHearing: 'Запись речи в текст… {percent}%',
+  speechNoModel: 'Чтобы создать субтитры по речи, нужно скачать модель речи.',
+  speechGetFailed:
+    'Не удалось скачать модель речи. Проверьте подключение к интернету и попробуйте снова.',
+  speechFailed: 'Не удалось записать речь в текст. Попробуйте снова.',
+  speechStopped: 'Запись речи остановлена.',
+  speechRemove: 'Удалить модель речи…',
+  speechRemoveAsk:
+    'Удалить модель речи ({size} МБ)? Уже созданные субтитры останутся. При следующем создании субтитров по речи она будет скачана снова.',
+  speechRemoveYes: 'Удалить',
+  speechNone: 'Модель речи не скачана.',
+} satisfies Record<keyof typeof zh, string>

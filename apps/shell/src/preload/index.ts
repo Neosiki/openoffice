@@ -319,6 +319,9 @@ const homeApi: HomeApi = {
   async newDiagram(opts) {
     await ipcRenderer.invoke(HOME_CHANNELS.newDiagram, opts)
   },
+  async pasteImage() {
+    await ipcRenderer.invoke(HOME_CHANNELS.pasteImage)
+  },
   async newWhiteboard(opts) {
     await ipcRenderer.invoke(HOME_CHANNELS.newWhiteboard, opts)
   },
@@ -1307,4 +1310,4 @@ contextBridge.exposeInMainWorld('aiOfficeDiagnostics', {
 })
 
 // open documents dragged from the OS anywhere over Home or the tab strip
-installDropOpenBridge()
+installDropOpenBridge({ pictures: true })

@@ -50,6 +50,8 @@ vi.mock('@genoffice/ai-search', async () => ({
   // about cancellation, so a stub generator and a no-op registration are enough
   createCodexImageGenerator: () => ({ generate: async () => null, models: async () => null }),
   registerCodexImageGenerator: () => {},
+  createAntigravityImageGenerator: () => async () => null,
+  registerAntigravityImageGenerator: () => {},
 }))
 
 // no status check either: registering the subscription channels would look for the CLIs

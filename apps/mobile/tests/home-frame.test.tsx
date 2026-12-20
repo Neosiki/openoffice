@@ -26,6 +26,7 @@ import {
 } from '../src/renderer/home/pdfToolsLink'
 import { resetHomePrefsForTest } from '../src/renderer/home/prefsStore'
 import { MobileLocaleProvider } from '../src/renderer/i18n'
+import { closeDocSearch, openDocSearch } from '../src/renderer/search'
 import { BackStackProvider } from '../src/renderer/shell/backStack'
 import { createEntry } from './helpers/homeEntry'
 
@@ -303,6 +304,23 @@ describe('new documents behind [+]', () => {
       (id) => id !== 'home-create-sheet' && !id.startsWith('home-create-open'),
     )
 
+  it('takes the home out of reach while the search screen is over it', async () => {
+    for (const width of [390, 900]) {
+      setWidth(width)
+      const fake = fakeHost()
+      await renderHome({ host: fake.host })
+      const opener = byTestId('home-search-btn')!
+      expect(opener.closest('[inert]')).toBeNull()
+      act(() => openDocSearch({ kind: 'allFolders' }))
+      expect(byTestId('doc-search-screen')!.closest('[inert]')).toBeNull()
+      expect(opener.closest('[inert]')).not.toBeNull()
+      expect(byTestId('home-tab-recent')!.closest('[inert]')).not.toBeNull()
+      act(() => closeDocSearch())
+      expect(document.body.querySelector('[inert]')).toBeNull()
+      unmountAll()
+    }
+  })
+
   it('keeps one way in: no card row on the home, new documents and Open file in the create sheet', async () => {
     const fake = fakeHost()
     const props = await renderHome({ host: fake.host })
@@ -491,6 +509,41 @@ describe('filter chips and lists', () => {
     await flush()
     expect(fake.calls('mobile_home_open_favorite')).toEqual([{ docKey: 'far' }])
     expect(fake.openSession).toHaveBeenCalledWith(session)
+  })
+})
+
+describe('recovery copies', () => {
+  it('asks before a copy is discarded, and only [Discard] there deletes it', async () => {
+    const props = await renderHome({
+      recoveryEntries: [
+        {
+          docKey: 'doc-1',
+          title: 'Minutes.hwp',
+          format: 'hwp',
+          updatedAt: 1700000000000,
+          sizeBytes: 1,
+        },
+      ],
+    })
+    const card = document.querySelector('[data-testid="home-recovery-banner"]')!
+    const discard = [...card.querySelectorAll('button')].at(-1)!
+    const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`)
+
+    click(discard)
+    await flush()
+    expect(byId('home-recovery-discard')?.textContent).toContain('Minutes.hwp')
+    expect(props.onDiscardRecovery).not.toHaveBeenCalled()
+    click(byId('home-recovery-discard-cancel'))
+    await flush()
+    expect(byId('home-recovery-discard')).toBeNull()
+    expect(props.onDiscardRecovery).not.toHaveBeenCalled()
+
+    click(discard)
+    await flush()
+    click(byId('home-recovery-discard-ok'))
+    await flush()
+    expect(props.onDiscardRecovery).toHaveBeenCalledExactlyOnceWith('doc-1')
+    expect(byId('home-recovery-discard')).toBeNull()
   })
 })
 

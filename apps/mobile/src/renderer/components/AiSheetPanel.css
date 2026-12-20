@@ -1,33 +1,5 @@
-/* The AI sheet's own parts (track T7): model chip, change cards, photos, quick requests.
+/* The AI sheet's own parts (track T7): change cards, photos, quick requests.
  * Tokens only, no accent stripes; every press target is at least --m-hit. */
-
-.mobile-ai-model-row {
-  display: flex;
-  justify-content: flex-start;
-}
-
-.mobile-ai-model-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--m-space-1);
-  max-width: 100%;
-  min-height: var(--m-hit);
-  padding: 0 var(--m-space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--m-radius-full);
-  background: var(--surface);
-  color: var(--text-primary);
-  font-size: var(--m-text-caption);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.mobile-ai-model-chip-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 /* The change card of a run (packages/ui AiChangesCard) and the editor's summary line. */
 .mobile-ai-change {
@@ -38,6 +10,22 @@
 }
 
 .mobile-ai-change .ai-run-changes-revert {
+  min-height: var(--m-hit);
+}
+
+.mobile-ai-change .ai-run-changes {
+  margin-top: 0;
+  border-radius: var(--m-radius-card);
+  font-size: var(--m-text-body-s);
+}
+
+/* the message list scrolls; a second scroller inside it would catch the finger */
+.mobile-ai-change .ai-run-changes .ai-run-changes-list {
+  max-height: none;
+  overflow: visible;
+}
+
+.mobile-ai-change .ai-run-changes .ai-run-change-go {
   min-height: var(--m-hit);
 }
 
@@ -107,7 +95,6 @@
   flex-shrink: 0;
   width: var(--m-hit);
   height: var(--m-hit);
-  margin-inline-start: calc(-1 * var(--m-space-3));
   padding: 0;
   border: 0;
   border-radius: var(--m-radius-full);
@@ -117,17 +104,26 @@
 }
 
 .mobile-ai-photo-reason {
-  margin: calc(-1 * var(--m-space-2)) 0 0;
-  padding: 0 var(--m-space-4);
+  margin: 0;
+  padding: 0 var(--m-space-1);
   color: var(--text-secondary);
   font-size: var(--m-text-caption);
 }
 
-/* Quick requests above the composer. */
+/* Quick requests above the composer: one row that scrolls, the answer keeps the height. */
 .mobile-ai-quick {
   display: flex;
-  flex-wrap: wrap;
   gap: var(--m-space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mobile-ai-quick::-webkit-scrollbar {
+  display: none;
+}
+
+.mobile-ai-quick > * {
+  flex-shrink: 0;
 }
 
 .mobile-ai-panel .ai-qcard-actions button {
@@ -151,4 +147,38 @@
   background: var(--m-selected-bg);
   color: var(--m-selected-fg);
   border-color: var(--m-selected-border);
+}
+
+/* The part of the document the next message is about. */
+.mobile-ai-scope {
+  display: flex;
+  align-items: center;
+  gap: var(--m-space-2);
+  padding-inline-start: var(--m-space-3);
+  border-radius: var(--m-radius-control);
+  background: var(--surface-subtle);
+  font-size: var(--m-text-body-s);
+  line-height: var(--m-line-body);
+}
+
+.mobile-ai-scope-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--m-space-2) 0;
+}
+
+.mobile-ai-scope-text > span,
+.mobile-ai-scope-sent {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-secondary);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.mobile-ai-scope-sent {
+  margin-bottom: var(--m-space-1);
+  font-size: var(--m-text-caption);
 }

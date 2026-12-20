@@ -200,7 +200,7 @@ export const cs = {
   errChatOnly:
     'Připojení {provider} funguje jen v chatu s AI. Pro tento úkol zvolte jinou AI v Nastavení → AI.',
   freeSolarDesc:
-    'Až 100 konverzací zdarma denně, bez přihlášení a bez klíče API. Používá se jen, když je zapnutý, a žádná jiná AI na něj sama nepřepne.',
+    'Až 100 konverzací zdarma denně, bez přihlášení a bez klíče API. Dlouhý úkol se může počítat jako několik konverzací. Používá se jen, když je zapnutý, a žádná jiná AI na něj sama nepřepne.',
   freeSolarTurnOn: 'Zapnout',
   freeSolarTurnOff: 'Vypnout',
   freeSolarOn: 'Zapnuto',
@@ -213,10 +213,10 @@ export const cs = {
   errSolarDaily: 'Dnešní konverzace zdarma jsou vyčerpány. Obnoví se o půlnoci korejského času.',
   errSolarDailyReset: 'Dnešní konverzace zdarma jsou vyčerpány. Znovu je můžete použít od {time}.',
   errSolarNetworkDaily:
-    'Bezplatné použití této sítě je pro dnešek vyčerpáno. Obnoví se o půlnoci korejského času.',
+    'Bezplatné použití této sítě je pro dnešek vyčerpáno. Použijte jinou síť, nebo to zkuste znovu po půlnoci korejského času.',
   errSolarMonth: 'Měsíční limit Solar Free je vyčerpán. Znovu ho můžete použít příští měsíc.',
   errSolarShared:
-    'Dnes je bezplatné použití omezeno, protože probíhalo z více sítí. Zítra bude opět dostupné.',
+    'Bezplatné použití je v této síti omezeno, protože dnes probíhalo z více sítí. V sítích, které jste dnes už použili, funguje dál.',
   errSolarTooNew: 'Bezplatné použití je na chvíli omezeno. Zkuste to znovu za několik hodin.',
   errSolarRevoked:
     'Oprávnění k bezplatnému použití bylo odebráno. Znovu zapněte Solar Free v Nastavení → AI.',
@@ -234,7 +234,7 @@ export const cs = {
   errSolarUnreachable:
     'Službu Solar Free se nepodařilo zastihnout. Zkontrolujte připojení k internetu.',
   errSolarOffTopic:
-    'Solar Free slouží jen k práci s dokumenty v této aplikaci. Pošlete požadavek týkající se dokumentu.',
+    'Solar Free slouží jen k práci s dokumenty v této aplikaci. Pokud se váš požadavek týkal dokumentu, doplňte do něj „v tomto dokumentu“ a pošlete ho znovu.',
   connectFreeSolarTitle: 'Solar Free je vypnutý',
   connectFreeSolarBody:
     'Zapněte Solar Free v Nastavení → AI a hned ho používejte bez přihlášení. Můžete také zvolit jinou AI.',
@@ -260,7 +260,7 @@ export const cs = {
     'Dnešních {limit} konverzací Solar Free je vyčerpáno. Zdarma znovu od {time}.',
   freeSolarStartTitle: 'Začít se Solar Free',
   freeSolarStartBody:
-    'Bez klíče a registrace, až 100 konverzací zdarma denně. Co pošlete AI, jde do Upstage; bez volitelného souhlasu se konverzace neukládají.',
+    'Bez klíče a registrace, až 100 konverzací zdarma denně. Dlouhý úkol se může počítat jako několik konverzací. Co pošlete AI, jde do Upstage; bez volitelného souhlasu se konverzace neukládají.',
   guideOtherFreeTitle: 'Připojit jinou AI zdarma',
   guideOtherFreeBody: 'Připojit OpenRouter nebo Google Gemini.',
   freeSolarSectionTitle: 'Používat zdarma',
@@ -269,7 +269,7 @@ export const cs = {
   freeSolarProvidedBy: 'AI zdarma od společnosti Upstage',
   freeSolarOfferTitle: 'Odeslat hned přes Solar Free?',
   freeSolarOfferBody:
-    'Zdarma až 100 konverzací denně, bez přihlášení. Co odešlete, jde do Upstage; bez volitelného souhlasu se konverzace neukládají.',
+    'Zdarma až 100 konverzací denně, bez přihlášení. Dlouhý úkol se může počítat jako několik konverzací. Co odešlete, jde do Upstage; bez volitelného souhlasu se konverzace neukládají.',
   freeSolarOfferSend: 'Odeslat přes Solar Free',
   freeSolarOfferOther: 'Připojit jinou AI',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
@@ -296,6 +296,8 @@ export const cs = {
     'Dokud je souhlas zapnutý, soubory z Disku Google se do Solar Free neposílají.',
   freeSolarDataAgreedOn: 'Souhlas udělen {date}',
   freeSolarDataWithdrawn: 'Od teď se nic neukládá. Uložená původní data se smažou za 5 dní.',
+  freeSolarMinAge:
+    'Solar Free je jen pro osoby od 14 let. Osoby mladší 14 let potřebují souhlas zákonného zástupce.',
   freeSolarTermsName: 'podmínkami služby Upstage',
   freeSolarTermsPress: 'Stisknutím [{button}] souhlasíte s {terms}.',
   // every language but Korean carries the English text until then

@@ -36,7 +36,7 @@ export const es = {
   homeHelpRecoveryBody3:
     'Si la app se cierra antes de guardar, la próxima vez aparecerá un aviso de la copia de recuperación arriba en la pestaña «Recientes». Restáurala desde ahí.',
   homeHelpRecoveryBody4:
-    'En Ajustes > Almacenamiento puedes ver cuánto espacio ocupan las copias de recuperación y borrarlas.',
+    'En Ajustes > Almacenamiento y copias de seguridad puedes ver cuánto espacio ocupan las copias de recuperación y borrarlas.',
 
   homeHelpShareTitle: 'Compartir y recibir',
   homeHelpShareBody1:
@@ -83,4 +83,27 @@ export const es = {
     'Un asistente de IA, desactivado al principio, que funciona con una clave API o una conexión gratuita.',
   homeHelpNew010Mobile:
     'Compartir y recibir archivos, vista de lectura para HWP, guía de bienvenida, gestión del almacenamiento y pantalla encendida mientras lees.',
+  homeHelpNew106Ai:
+    'El panel de IA muestra al momento sus pasos y la respuesta, y puedes revisar cada lugar modificado. Las conversaciones se quedan en este dispositivo, por documento.',
+  homeHelpNew106Settings:
+    'Los ajustes tienen ahora una primera pantalla corta y el resto agrupado detrás.',
+  homeHelpNew106Hwp:
+    'Hangul: un solo deshacer quita el texto escrito seguido, y al escribir ya no se pierde el espacio bajo el párrafo.',
+  homeHelpNew106PdfSigned: 'PDF: se pregunta antes de sobrescribir un PDF firmado.',
+  homeHelpNew105SolarFree:
+    'Solar Free: una IA gratuita con hasta 100 conversaciones al día, sin iniciar sesión ni clave API. Active la IA e iníciela en la sección de IA de Ajustes o en el panel de IA de un documento.',
+  homeHelpNew105Word:
+    'Word: los cambios que aún no has guardado ahora se ven en las páginas al salir de la edición.',
+  homeHelpNew105Epub:
+    'EPUB: los números de página y las flechas se ven bien sobre fondo oscuro, y la palabra buscada aparece resaltada.',
+  homeHelpNew105Landscape:
+    'Con el teléfono en horizontal, la línea que escribes sigue visible encima del teclado.',
+  homeHelpNew105Recovery:
+    'Ya no queda el aviso de copia de recuperación de un documento guardado o cuyos cambios se deshicieron.',
+  homeHelpNew105ScreenReader:
+    'Los lectores de pantalla leen el nombre de los interruptores de los ajustes y el texto de la guía de bienvenida.',
+  homeHelpNew105SharedText:
+    'El texto compartido desde otra aplicación se abre como un nuevo documento Markdown.',
+  homeHelpNew105FontSize:
+    'Aumentar el tamaño de letra del sistema ya no cambia las páginas ni las líneas de un documento de Word. El texto de la aplicación sigue creciendo.',
 } as const satisfies Record<keyof typeof zh, string>

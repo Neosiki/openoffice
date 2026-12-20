@@ -1461,6 +1461,68 @@ describe('format_text', () => {
   })
 })
 
+describe('replace_text with more_edits', () => {
+  it('changes every place of one call, each a change of its own', async () => {
+    const { call, changes, bridge } = setup()
+    const result = await call('replace_text', {
+      find: '  가. 일시',
+      replace: '가. 일시',
+      more_edits: [
+        { find: '  나. 장소', replace: '나. 장소' },
+        { find: '됬다', replace: '됐다', occurrence: 2 },
+      ],
+    })
+    expect(vi.mocked(bridge.replaceText).mock.calls.map((args) => args.slice(0, 3))).toEqual([
+      ['  가. 일시', '가. 일시', null],
+      ['  나. 장소', '나. 장소', null],
+      ['됬다', '됐다', 2],
+    ])
+    expect(changes).toHaveLength(3)
+    expect(result).toMatchObject({ mutated: true, output: 'Replaced 3 of the 3 places.' })
+  })
+
+  it('makes the replacements it can and names the ones it could not', async () => {
+    const { call, changes } = setup({
+      replaceText: vi.fn(async (find: string) =>
+        find === '없는 말'
+          ? { ok: false as const, reason: 'not_found' as const }
+          : { ok: true as const, count: 1, inTable: false },
+      ) as never,
+    })
+    const result = await call('replace_text', {
+      find: '없는 말',
+      replace: '있는 말',
+      more_edits: [{ find: '됬다', replace: '됐다' }],
+    })
+    expect(result.isError).toBeFalsy()
+    expect(changes).toHaveLength(1)
+    expect(result.output).toContain('Replaced 1 of the 2 places.')
+    expect(result.output).toContain('Not replaced:\n')
+    expect(result.output).toContain('없는 말')
+  })
+
+  it('changes nothing when one of them cannot be read', async () => {
+    const { call, bridge } = setup()
+    for (const more_edits of ['나', [{ find: '나' }], [{ find: '나', replace: '나' }], ['나']]) {
+      const result = await call('replace_text', { find: '가', replace: '다', more_edits })
+      expect(result.isError, JSON.stringify(more_edits)).toBe(true)
+    }
+    expect(bridge.replaceText).not.toHaveBeenCalled()
+  })
+
+  it('says once that the rest go in one call when places are changed one by one', async () => {
+    const { call, beginRun } = setup()
+    beginRun()
+    const one = (n: number) => call('replace_text', { find: `틀린 말 ${n}`, replace: `말 ${n}` })
+    expect((await one(1)).output).not.toContain('more_edits')
+    expect((await one(2)).output).not.toContain('more_edits')
+    expect((await one(3)).output).toContain('more_edits')
+    expect((await one(4)).output).not.toContain('more_edits')
+    beginRun()
+    expect((await one(5)).output).not.toContain('more_edits')
+  })
+})
+
 describe('format_paragraph', () => {
   it('gives the paragraphs of more_finds the same formatting, one change each', async () => {
     const { call, changes, bridge } = setup()
@@ -3500,6 +3562,31 @@ describe('the look of a document', () => {
     expect(changes[0]).toMatchObject({ kind: 'format', to: '중제목 ×2 · 본문항목 ×3', count: 5 })
   })
 
+  it('names a style once on the card however many rules gave it', async () => {
+    const said = async (rules: Array<{ style: string; paragraphs: number }>) => {
+      const { call, changes } = setup({
+        styleParagraphs: vi.fn(async () => ({
+          ok: true as const,
+          made: 0,
+          changed: 0,
+          madeStyles: [],
+          changedStyles: [],
+          paragraphs: rules.length,
+          rules,
+        })),
+      })
+      await call('style_paragraphs', { apply: [{ style: '개요 1', starts_with: '1.' }] })
+      return changes[0]
+    }
+    const one = { style: '개요 1', paragraphs: 1 }
+    const two = { style: '개요 2', paragraphs: 1 }
+    expect(await said([one, one, two, two, two])).toMatchObject({
+      to: '개요 1 ×2 · 개요 2 ×3',
+      count: 5,
+    })
+    expect(await said([one, one])).toMatchObject({ to: '개요 1', count: 2 })
+  })
+
   it('tells the model which rule matched nothing and which font stood in', async () => {
     const { call } = setup({
       styleParagraphs: vi.fn(async () => ({
@@ -3539,7 +3626,7 @@ describe('the look of a document', () => {
       apply: [{ style: '개요 1', starts_with: '□' }],
     })
     expect(result.output).toContain(
-      '"개요 1" numbers its paragraphs (Hangul\'s numbering), and these lines start with a mark of their own, so 5 paragraph(s) took the look without the number.',
+      '"개요 1" numbers its paragraphs (Hangul\'s numbering), and lines given it start with a mark of their own, so 5 paragraph(s) took the look without the number.',
     )
   })
 

@@ -141,3 +141,26 @@ it('distinguishes a partial failure from a failed request', () => {
   act(() => root.render(<AiWorkSteps lang="ko" steps={steps} isError />))
   expect(container.querySelector('button')?.textContent).toContain(aiPanelText('ko', 'workFailed'))
 })
+
+it('does not call a run partly failed when a refused batch was sent again and went through', () => {
+  const refused = { name: 'propose_operations', summary: 'refused', isError: true }
+  const applied = { name: 'propose_operations', summary: 'applied' }
+  const headline = (steps: AiWorkStep[]) => {
+    act(() => root.render(<AiWorkSteps lang="ko" steps={steps} />))
+    return container.querySelector('button')?.textContent
+  }
+  expect(headline([refused, applied])).toContain(aiPanelText('ko', 'workedSteps', { n: 2 }))
+  // the refusal still stands in the list
+  expect(container.querySelectorAll('.ai-step-icon.error')).toHaveLength(1)
+  // nothing made these good
+  expect(headline([applied, refused])).toContain(aiPanelText('ko', 'workPartial'))
+  expect(headline([refused, { name: 'read_range', summary: 'read' }])).toContain(
+    aiPanelText('ko', 'workPartial'),
+  )
+  expect(
+    headline([
+      { name: 'edit_doc', summary: 'a', isError: true },
+      { name: 'edit_doc', summary: 'b' },
+    ]),
+  ).toContain(aiPanelText('ko', 'workPartial'))
+})

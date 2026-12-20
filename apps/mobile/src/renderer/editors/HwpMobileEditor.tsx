@@ -93,6 +93,8 @@ export interface HwpMobileEditorHandle {
   readonly getSavePort: () => MobileHwpEditorPort
   readonly runAction: (action: HwpQuickAction) => void
   readonly fitToWidth: () => void
+  /** Takes the focus out of the document, so the on-screen keyboard goes down and stays down. */
+  readonly hideKeyboard: () => void
   /** The edit button was pressed: editing starts where the page was tapped last. */
   readonly startEditAtTap: () => void
   /** Cancels what the page editor has open over the document (dialogs, menus). */
@@ -825,6 +827,9 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
       fitRef.current =
         doc && surface ? { zoom: readStudioZoom(doc), width: surface.clientWidth } : null
       publishFitRef.current()
+    }, [])
+    const hideKeyboard = useCallback(() => {
+      blurElement(editorRef.current?.element?.contentDocument?.activeElement)
     }, [])
     const fitToWidth = useCallback(() => {
       floating.programScroll()
@@ -1574,6 +1579,7 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
           void runQuickAction(action)
         },
         fitToWidth,
+        hideKeyboard,
         startEditAtTap: () => {
           startAtTapRef.current = true
         },
@@ -1615,6 +1621,7 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
         askEditor,
         callPlugin,
         fitToWidth,
+        hideKeyboard,
         floating,
         inputGate,
         measurePages,

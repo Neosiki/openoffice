@@ -1,49 +1,40 @@
 /**
- * Where the print dialog's preview should start.
+ * Where the print dialog's preview should start: the page the caret is on.
  *
- * The editor stamps each top-level block with data-idx (its docxIndex), and the
- * pagination preview clones those blocks into .pv-page sheets. Matching the two
- * gives the page the caret is on, so opening the print sheet shows the page the
- * reader was looking at instead of always opening on page 1.
+ * The preview's sheets cannot say it. Outside very large documents every sheet holds a
+ * clone of the whole document and shows one window of it, so looking a block up in the
+ * sheets finds it on the first one, whatever page it is on. The preview therefore measures
+ * the caret itself, in the same pass that cuts the document into pages and in the same
+ * coordinates: a long paragraph or a table running over several pages resolves to the page
+ * the caret is on, not to the one the block starts on.
  */
-import type { Editor } from '@tiptap/core'
+import type { EditorView } from '@tiptap/pm/view'
+import { pageAt } from './pagination-slices'
+import type { PageSlice } from './pagination-types'
 
-/** data-idx of the block holding the selection, or null when it cannot be read. */
-export function blockIdAtSelection(editor: Editor | null): string | null {
-  if (!editor) return null
+/** The caret's line in flow coordinates (its middle), or null when it has no place on screen. */
+export function caretFlowY(
+  view: Pick<EditorView, 'state' | 'coordsAtPos'>,
+  origin: number,
+  factor: number,
+): number | null {
   try {
-    const { node } = editor.view.domAtPos(editor.state.selection.from)
-    const el = node.nodeType === 1 ? (node as HTMLElement) : node.parentElement
-    return el?.closest('[data-idx]')?.getAttribute('data-idx') ?? null
+    const { top, bottom } = view.coordsAtPos(view.state.selection.from)
+    const y = ((top + bottom) / 2 - origin) / factor
+    return Number.isFinite(y) ? y : null
   } catch {
     // A selection at a boundary can have no DOM range yet.
     return null
   }
 }
 
-/** data-idx values present in each preview sheet, in sheet order. */
-export function pageBlockIds(pages: readonly HTMLElement[]): string[][] {
-  return pages.map((page) =>
-    Array.from(page.querySelectorAll<HTMLElement>('[data-idx]'))
-      .map((el) => el.dataset.idx)
-      .filter((id): id is string => Boolean(id)),
-  )
+/** 0-based page holding the caret; the first page when it cannot be told. */
+export function caretPageIndex(slices: PageSlice[], y: number | null): number {
+  return y === null || slices.length === 0 ? 0 : pageAt(slices, y) - 1
 }
 
-/** First sheet holding the block. A block split across sheets maps to its first. */
-export function pageOfBlockId(
-  ids: readonly (readonly string[])[],
-  blockId: string | null,
-): number | null {
-  if (!blockId) return null
-  const i = ids.findIndex((list) => list.includes(blockId))
-  return i >= 0 ? i : null
-}
-
-/** 0-based preview page for the caret; falls back to the first page. */
-export function initialPrintPageIndex(
-  ids: readonly (readonly string[])[],
-  blockId: string | null,
-): number {
-  return pageOfBlockId(ids, blockId) ?? 0
+/** What the open pagination preview says the caret's page is (0-based). */
+export function previewCaretPage(root: ParentNode = document): number {
+  const page = Number(root.querySelector<HTMLElement>('.pagination-preview')?.dataset.caretPage)
+  return Number.isInteger(page) && page > 0 ? page : 0
 }

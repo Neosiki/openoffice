@@ -69,6 +69,8 @@ import menuHwpIcon1x from './assets/menu-hwp.png?asset'
 import menuHwpIcon2x from './assets/menu-hwp@2x.png?asset'
 import menuEpubIcon1x from './assets/menu-epub.png?asset'
 import menuEpubIcon2x from './assets/menu-epub@2x.png?asset'
+import menuImageIcon1x from './assets/menu-image.png?asset'
+import menuImageIcon2x from './assets/menu-image@2x.png?asset'
 import menuDiagramIcon1x from './assets/menu-diagram.png?asset'
 import menuDiagramIcon2x from './assets/menu-diagram@2x.png?asset'
 import menuWhiteboardIcon1x from './assets/menu-whiteboard.png?asset'
@@ -458,6 +460,20 @@ import {
 } from '../../../diagram/src/main/diagram-main'
 import { openDiagramChecked } from './diagram-open-gate'
 import {
+  cancelVideoExport,
+  configureVideoRuntime,
+  exportVideo,
+  requestVideoExport,
+  setVideoProjectHook,
+  stopVideoEditor,
+  videoKitDir,
+  videoLibraryDir,
+  videoProjectOf,
+  videoRefusedRequests,
+} from '../../../video/src/main/video-main'
+import { tv } from '../../../video/src/main/i18n-main'
+import { askToRemoveModel, canHearSpeech } from '../../../video/src/main/speech'
+import {
   diagramApplyOps,
   diagramReadPage,
   diagramReadText,
@@ -483,6 +499,18 @@ import {
 } from '../../../whiteboard/src/main/whiteboard-main'
 import { openWhiteboardChecked } from './whiteboard-open-gate'
 import type { WhiteboardMenuCommand } from '../../../whiteboard/src/shared/ipc'
+import {
+  configureImageRuntime,
+  imageNotifyFileRenamed,
+  imageOpenRefusal,
+  imageSendMenuCommand,
+  imageTriggerSave,
+  setImageFileSavedHook,
+  setImageFileShownHook,
+  setImageOpenClipboardHook,
+  setImageOpenNewHook,
+} from '../../../image/src/main/image-main'
+import type { ImageMenuCommand } from '../../../image/src/shared/ipc'
 import type {
   AutoSaveDefault,
   AuthorNameSetting,
@@ -563,6 +591,7 @@ import {
   EPUB_RE,
   DIAGRAM_RE,
   WHITEBOARD_RE,
+  IMAGE_RE,
   PDF_RE,
   PPTX_RE,
   TEXT_RE,
@@ -570,6 +599,9 @@ import {
   appForPath,
   renameStaysInApp,
 } from './app-routing'
+import imageRelease from '../../../image/release.json'
+import { IMAGE_EDITOR_OFF_QUERY } from '../shared/image-editor-query'
+import { PICTURE_EXTENSIONS, imageEditorOn, setImageEditorOn } from './image-editor-on'
 import { isSameFile, pdfSaveAsTarget, isValidRawRenameName } from './rename-validation'
 import { convertLegacyFile, legacyEditorFor } from './legacy-open'
 import {
@@ -971,9 +1003,16 @@ const EPUB_OUT = app.isPackaged
 const DIAGRAM_OUT = app.isPackaged
   ? join(process.resourcesPath, 'modules', 'diagram')
   : join(APPS_ROOT, 'diagram', 'out')
+// the video prototype runs from the repository only (video-main.ts videoKitDir)
+const VIDEO_OUT = join(APPS_ROOT, 'video', 'out')
 const WHITEBOARD_OUT = app.isPackaged
   ? join(process.resourcesPath, 'modules', 'whiteboard')
   : join(APPS_ROOT, 'whiteboard', 'out')
+// before anything below lists the formats or the editors
+setImageEditorOn(imageRelease.released || !app.isPackaged)
+const IMAGE_OUT = app.isPackaged
+  ? join(process.resourcesPath, 'modules', 'image')
+  : join(APPS_ROOT, 'image', 'out')
 const SIDECAR_BIN = app.isPackaged
   ? join(process.resourcesPath, 'native', SIDECAR_EXE)
   : join(APPS_ROOT, 'sheets', 'native', 'xlsx-engine', 'target', 'release', SIDECAR_EXE)
@@ -1145,6 +1184,12 @@ configureDiagramRuntime({
   packaged: app.isPackaged,
   newDocumentDir: (id) => newDocumentFolderFor(id),
   writeNewDocument: (id, fileName, bytes) => writeProjectNewDocument(id, fileName, bytes),
+})
+configureImageRuntime({ preloadPath: join(IMAGE_OUT, 'preload', 'index.js') })
+configureVideoRuntime({
+  preloadPath: join(VIDEO_OUT, 'preload', 'index.js'),
+  rendererDir: join(VIDEO_OUT, 'renderer'),
+  theme: () => currentTheme(),
 })
 configureWhiteboardRuntime({
   preloadPath: join(WHITEBOARD_OUT, 'preload', 'index.js'),
@@ -1453,6 +1498,8 @@ const tMain = createI18n({
     untitledMindmap: '未命名思维导图',
     untitledDiagram: '未命名图表',
     untitledWhiteboard: '未命名白板',
+    untitledImage: '无标题图片',
+    clipboardNoImage: '剪贴板中没有图片。请先截屏或复制图片。',
     untitledHwp: '未命名 HWP',
     untitledPdf: '未命名 PDF',
     menuNewSlide: 'Slides',
@@ -1504,6 +1551,7 @@ const tMain = createI18n({
     filterEpub: '电子书 (EPUB)',
     filterDiagram: '图表 (draw.io, VSDX)',
     filterWhiteboard: '白板 (.whiteboard, Excalidraw)',
+    filterImage: '图片 (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: '查找…',
     menuReplace: '替换…',
     menuTranslateBook: '翻译图书…',
@@ -1626,6 +1674,9 @@ const tMain = createI18n({
     untitledMindmap: 'Untitled Mind Map',
     untitledDiagram: 'Untitled Diagram',
     untitledWhiteboard: 'Untitled Whiteboard',
+    untitledImage: 'Untitled Image',
+    clipboardNoImage:
+      'There is no image on the clipboard. Take a screenshot or copy an image first.',
     untitledHwp: 'Untitled HWP',
     untitledPdf: 'Untitled PDF',
     menuNewSlide: 'Slides',
@@ -1673,6 +1724,7 @@ const tMain = createI18n({
     filterEpub: 'E-books (EPUB)',
     filterDiagram: 'Diagrams (draw.io, VSDX)',
     filterWhiteboard: 'Whiteboards (.whiteboard, Excalidraw)',
+    filterImage: 'Images (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Find…',
     menuReplace: 'Replace…',
     menuTranslateBook: 'Translate Book…',
@@ -1800,6 +1852,9 @@ const tMain = createI18n({
     untitledMindmap: 'Sơ đồ tư duy chưa có tiêu đề',
     untitledDiagram: 'Sơ đồ chưa có tiêu đề',
     untitledWhiteboard: 'Bảng trắng chưa đặt tên',
+    untitledImage: 'Hình ảnh chưa đặt tên',
+    clipboardNoImage:
+      'Không có ảnh trong bộ nhớ tạm. Hãy chụp màn hình hoặc sao chép một ảnh trước.',
     untitledHwp: 'HWP chưa có tiêu đề',
     untitledPdf: 'PDF chưa có tiêu đề',
     menuNewSlide: 'Slides',
@@ -1851,6 +1906,7 @@ const tMain = createI18n({
     filterEpub: 'Sách điện tử (EPUB)',
     filterDiagram: 'Sơ đồ (draw.io, VSDX)',
     filterWhiteboard: 'Bảng trắng (.whiteboard, Excalidraw)',
+    filterImage: 'Hình ảnh (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Tìm…',
     menuReplace: 'Thay thế…',
     menuTranslateBook: 'Dịch sách…',
@@ -1983,6 +2039,8 @@ const tMain = createI18n({
     untitledMindmap: 'Başlıksız Zihin Haritası',
     untitledDiagram: 'Başlıksız Diyagram',
     untitledWhiteboard: 'Adsız Beyaz Tahta',
+    untitledImage: 'Adsız Görüntü',
+    clipboardNoImage: 'Panoda görüntü yok. Önce ekran görüntüsü alın veya bir görüntü kopyalayın.',
     untitledHwp: 'Başlıksız HWP',
     untitledPdf: 'Başlıksız PDF',
     menuNewSlide: 'Sunumlar',
@@ -2030,6 +2088,7 @@ const tMain = createI18n({
     filterEpub: 'E-kitaplar (EPUB)',
     filterDiagram: 'Diyagramlar (draw.io, VSDX)',
     filterWhiteboard: 'Beyaz Tahtalar (.whiteboard, Excalidraw)',
+    filterImage: 'Görüntüler (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Bul…',
     menuReplace: 'Değiştir…',
     menuTranslateBook: 'Kitabı çevir…',
@@ -2157,6 +2216,9 @@ const tMain = createI18n({
     untitledMindmap: '無題のマインドマップ',
     untitledDiagram: '無題のダイアグラム',
     untitledWhiteboard: '無題のホワイトボード',
+    untitledImage: '無題の画像',
+    clipboardNoImage:
+      'クリップボードに画像がありません。先に画面をキャプチャするか、画像をコピーしてください。',
     untitledHwp: '無題の HWP',
     untitledPdf: '無題の PDF',
     menuNewSlide: 'Slides',
@@ -2208,6 +2270,7 @@ const tMain = createI18n({
     filterEpub: '電子書籍 (EPUB)',
     filterDiagram: 'ダイアグラム (draw.io, VSDX)',
     filterWhiteboard: 'ホワイトボード (.whiteboard, Excalidraw)',
+    filterImage: '画像 (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: '検索…',
     menuReplace: '置換…',
     menuTranslateBook: '本を翻訳…',
@@ -2337,6 +2400,8 @@ const tMain = createI18n({
     untitledMindmap: '제목 없는 마인드맵',
     untitledDiagram: '제목 없는 다이어그램',
     untitledWhiteboard: '제목 없는 화이트보드',
+    untitledImage: '제목 없는 이미지',
+    clipboardNoImage: '클립보드에 이미지가 없습니다. 먼저 화면을 캡처하거나 이미지를 복사하세요.',
     untitledHwp: '제목 없는 한글 문서',
     untitledPdf: '제목 없는 PDF',
     menuNewSlide: 'Slides',
@@ -2388,6 +2453,7 @@ const tMain = createI18n({
     filterEpub: '전자책 (EPUB)',
     filterDiagram: '다이어그램 (draw.io, VSDX)',
     filterWhiteboard: '화이트보드 (.whiteboard, Excalidraw)',
+    filterImage: '이미지 (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: '찾기…',
     menuReplace: '바꾸기…',
     menuTranslateBook: '책 번역…',
@@ -2514,6 +2580,9 @@ const tMain = createI18n({
     untitledMindmap: 'Carte mentale sans titre',
     untitledDiagram: 'Diagramme sans titre',
     untitledWhiteboard: 'Tableau blanc sans titre',
+    untitledImage: 'Image sans titre',
+    clipboardNoImage:
+      'Le presse-papiers ne contient pas d’image. Faites d’abord une capture d’écran ou copiez une image.',
     untitledHwp: 'HWP sans titre',
     untitledPdf: 'PDF sans titre',
     menuNewSlide: 'Slides',
@@ -2565,6 +2634,7 @@ const tMain = createI18n({
     filterEpub: 'Livres numériques (EPUB)',
     filterDiagram: 'Diagrammes (draw.io, VSDX)',
     filterWhiteboard: 'Tableaux blancs (.whiteboard, Excalidraw)',
+    filterImage: 'Images (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Rechercher…',
     menuReplace: 'Remplacer…',
     menuTranslateBook: 'Traduire le livre…',
@@ -2695,6 +2765,9 @@ const tMain = createI18n({
     untitledMindmap: 'Unbenannte Mindmap',
     untitledDiagram: 'Unbenanntes Diagramm',
     untitledWhiteboard: 'Unbenanntes Whiteboard',
+    untitledImage: 'Unbenanntes Bild',
+    clipboardNoImage:
+      'In der Zwischenablage ist kein Bild. Machen Sie zuerst einen Screenshot oder kopieren Sie ein Bild.',
     untitledHwp: 'Unbenanntes HWP',
     untitledPdf: 'Unbenanntes PDF',
     menuNewSlide: 'Slides',
@@ -2746,6 +2819,7 @@ const tMain = createI18n({
     filterEpub: 'E-Books (EPUB)',
     filterDiagram: 'Diagramme (draw.io, VSDX)',
     filterWhiteboard: 'Whiteboards (.whiteboard, Excalidraw)',
+    filterImage: 'Bilder (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Suchen…',
     menuReplace: 'Ersetzen…',
     menuTranslateBook: 'Buch übersetzen…',
@@ -2876,6 +2950,9 @@ const tMain = createI18n({
     untitledMindmap: 'Mapa mental sin título',
     untitledDiagram: 'Diagrama sin título',
     untitledWhiteboard: 'Pizarra sin título',
+    untitledImage: 'Imagen sin título',
+    clipboardNoImage:
+      'No hay ninguna imagen en el portapapeles. Haga antes una captura de pantalla o copie una imagen.',
     untitledHwp: 'HWP sin título',
     untitledPdf: 'PDF sin título',
     menuNewSlide: 'Slides',
@@ -2927,6 +3004,7 @@ const tMain = createI18n({
     filterEpub: 'Libros electrónicos (EPUB)',
     filterDiagram: 'Diagramas (draw.io, VSDX)',
     filterWhiteboard: 'Pizarras (.whiteboard, Excalidraw)',
+    filterImage: 'Imágenes (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Buscar…',
     menuReplace: 'Reemplazar…',
     menuTranslateBook: 'Traducir libro…',
@@ -3056,6 +3134,8 @@ const tMain = createI18n({
     untitledMindmap: 'แผนที่ความคิดไม่มีชื่อ',
     untitledDiagram: 'ไดอะแกรมไม่มีชื่อ',
     untitledWhiteboard: 'ไวท์บอร์ดไม่มีชื่อ',
+    untitledImage: 'รูปภาพไม่มีชื่อ',
+    clipboardNoImage: 'ไม่มีรูปในคลิปบอร์ด โปรดจับภาพหน้าจอหรือคัดลอกรูปก่อน',
     untitledHwp: 'HWP ไม่มีชื่อ',
     untitledPdf: 'PDF ไม่มีชื่อ',
     menuNewSlide: 'Slides',
@@ -3107,6 +3187,7 @@ const tMain = createI18n({
     filterEpub: 'หนังสืออิเล็กทรอนิกส์ (EPUB)',
     filterDiagram: 'ไดอะแกรม (draw.io, VSDX)',
     filterWhiteboard: 'ไวท์บอร์ด (.whiteboard, Excalidraw)',
+    filterImage: 'รูปภาพ (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'ค้นหา…',
     menuReplace: 'แทนที่…',
     menuTranslateBook: 'แปลหนังสือ…',
@@ -3232,6 +3313,9 @@ const tMain = createI18n({
     untitledMindmap: 'Peta pikiran tanpa judul',
     untitledDiagram: 'Diagram tanpa judul',
     untitledWhiteboard: 'Papan Tulis Tanpa Judul',
+    untitledImage: 'Gambar Tanpa Judul',
+    clipboardNoImage:
+      'Tidak ada gambar di papan klip. Ambil tangkapan layar atau salin gambar terlebih dahulu.',
     untitledHwp: 'HWP tanpa judul',
     untitledPdf: 'PDF tanpa judul',
     menuNewSlide: 'Slides',
@@ -3283,6 +3367,7 @@ const tMain = createI18n({
     filterEpub: 'Buku elektronik (EPUB)',
     filterDiagram: 'Diagram (draw.io, VSDX)',
     filterWhiteboard: 'Papan Tulis (.whiteboard, Excalidraw)',
+    filterImage: 'Gambar (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Cari…',
     menuReplace: 'Ganti…',
     menuTranslateBook: 'Terjemahkan buku…',
@@ -3412,6 +3497,9 @@ const tMain = createI18n({
     untitledMindmap: 'Интеллект-карта без названия',
     untitledDiagram: 'Диаграмма без названия',
     untitledWhiteboard: 'Доска без названия',
+    untitledImage: 'Изображение без названия',
+    clipboardNoImage:
+      'В буфере обмена нет изображения. Сначала сделайте снимок экрана или скопируйте изображение.',
     untitledHwp: 'HWP без названия',
     untitledPdf: 'PDF без названия',
     menuNewSlide: 'Slides',
@@ -3463,6 +3551,7 @@ const tMain = createI18n({
     filterEpub: 'Электронные книги (EPUB)',
     filterDiagram: 'Диаграммы (draw.io, VSDX)',
     filterWhiteboard: 'Доски (.whiteboard, Excalidraw)',
+    filterImage: 'Изображения (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Найти…',
     menuReplace: 'Заменить…',
     menuTranslateBook: 'Перевести книгу…',
@@ -3591,6 +3680,8 @@ const tMain = createI18n({
     untitledMindmap: 'خريطة ذهنية بدون عنوان',
     untitledDiagram: 'مخطط بدون عنوان',
     untitledWhiteboard: 'لوح أبيض بدون عنوان',
+    untitledImage: 'صورة بلا عنوان',
+    clipboardNoImage: 'لا توجد صورة في الحافظة. التقط لقطة شاشة أو انسخ صورة أولاً.',
     untitledHwp: 'HWP بدون عنوان',
     untitledPdf: 'PDF بدون عنوان',
     menuNewSlide: 'Slides',
@@ -3642,6 +3733,7 @@ const tMain = createI18n({
     filterEpub: 'كتب إلكترونية (EPUB)',
     filterDiagram: 'مخططات (draw.io, VSDX)',
     filterWhiteboard: 'ألواح بيضاء (.whiteboard, Excalidraw)',
+    filterImage: 'الصور (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'بحث…',
     menuReplace: 'استبدال…',
     menuTranslateBook: 'ترجمة الكتاب…',
@@ -3767,6 +3859,9 @@ const tMain = createI18n({
     untitledMindmap: 'Mapa mental sem título',
     untitledDiagram: 'Diagrama sem título',
     untitledWhiteboard: 'Quadro branco sem título',
+    untitledImage: 'Imagem sem título',
+    clipboardNoImage:
+      'Não há imagem na área de transferência. Primeiro faça uma captura de tela ou copie uma imagem.',
     untitledHwp: 'HWP sem título',
     untitledPdf: 'PDF sem título',
     menuNewSlide: 'Slides',
@@ -3818,6 +3913,7 @@ const tMain = createI18n({
     filterEpub: 'Livros digitais (EPUB)',
     filterDiagram: 'Diagramas (draw.io, VSDX)',
     filterWhiteboard: 'Quadros brancos (.whiteboard, Excalidraw)',
+    filterImage: 'Imagens (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Localizar…',
     menuReplace: 'Substituir…',
     menuTranslateBook: 'Traduzir livro…',
@@ -3947,6 +4043,9 @@ const tMain = createI18n({
     untitledMindmap: 'Mappa mentale senza titolo',
     untitledDiagram: 'Diagramma senza titolo',
     untitledWhiteboard: 'Lavagna senza titolo',
+    untitledImage: 'Immagine senza titolo',
+    clipboardNoImage:
+      'Negli appunti non c’è un’immagine. Prima cattura una schermata o copia un’immagine.',
     untitledHwp: 'HWP senza titolo',
     untitledPdf: 'PDF senza titolo',
     menuNewSlide: 'Slides',
@@ -3998,6 +4097,7 @@ const tMain = createI18n({
     filterEpub: 'Libri digitali (EPUB)',
     filterDiagram: 'Diagrammi (draw.io, VSDX)',
     filterWhiteboard: 'Lavagne (.whiteboard, Excalidraw)',
+    filterImage: 'Immagini (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Trova…',
     menuReplace: 'Sostituisci…',
     menuTranslateBook: 'Traduci libro…',
@@ -4127,6 +4227,8 @@ const tMain = createI18n({
     untitledMindmap: 'Mapa myśli bez tytułu',
     untitledDiagram: 'Diagram bez tytułu',
     untitledWhiteboard: 'Tablica bez tytułu',
+    untitledImage: 'Obraz bez tytułu',
+    clipboardNoImage: 'W schowku nie ma obrazu. Najpierw zrób zrzut ekranu lub skopiuj obraz.',
     untitledHwp: 'HWP bez tytułu',
     untitledPdf: 'PDF bez tytułu',
     menuNewSlide: 'Slides',
@@ -4178,6 +4280,7 @@ const tMain = createI18n({
     filterEpub: 'E-booki (EPUB)',
     filterDiagram: 'Diagramy (draw.io, VSDX)',
     filterWhiteboard: 'Tablice (.whiteboard, Excalidraw)',
+    filterImage: 'Obrazy (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Znajdź…',
     menuReplace: 'Zamień…',
     menuTranslateBook: 'Przetłumacz książkę…',
@@ -4306,6 +4409,9 @@ const tMain = createI18n({
     untitledMindmap: 'Myšlenková mapa bez názvu',
     untitledDiagram: 'Diagram bez názvu',
     untitledWhiteboard: 'Tabule bez názvu',
+    untitledImage: 'Obrázek bez názvu',
+    clipboardNoImage:
+      'Ve schránce není obrázek. Nejprve pořiďte snímek obrazovky nebo zkopírujte obrázek.',
     untitledHwp: 'HWP bez názvu',
     untitledPdf: 'PDF bez názvu',
     menuNewSlide: 'Slides',
@@ -4357,6 +4463,7 @@ const tMain = createI18n({
     filterEpub: 'E-knihy (EPUB)',
     filterDiagram: 'Diagramy (draw.io, VSDX)',
     filterWhiteboard: 'Tabule (.whiteboard, Excalidraw)',
+    filterImage: 'Obrázky (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Najít…',
     menuReplace: 'Nahradit…',
     menuTranslateBook: 'Přeložit knihu…',
@@ -4484,6 +4591,9 @@ const tMain = createI18n({
     untitledMindmap: 'Naamloze mindmap',
     untitledDiagram: 'Naamloos diagram',
     untitledWhiteboard: 'Naamloos whiteboard',
+    untitledImage: 'Naamloze afbeelding',
+    clipboardNoImage:
+      'Er staat geen afbeelding op het klembord. Maak eerst een schermafbeelding of kopieer een afbeelding.',
     untitledHwp: 'Naamloos HWP',
     untitledPdf: 'Naamloze PDF',
     menuNewSlide: 'Slides',
@@ -4535,6 +4645,7 @@ const tMain = createI18n({
     filterEpub: 'E-boeken (EPUB)',
     filterDiagram: 'Diagrammen (draw.io, VSDX)',
     filterWhiteboard: 'Whiteboards (.whiteboard, Excalidraw)',
+    filterImage: 'Afbeeldingen (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Zoeken…',
     menuReplace: 'Vervangen…',
     menuTranslateBook: 'Boek vertalen…',
@@ -4665,6 +4776,8 @@ const tMain = createI18n({
     untitledMindmap: 'Peta minda tanpa tajuk',
     untitledDiagram: 'Rajah tanpa tajuk',
     untitledWhiteboard: 'Papan Putih Tanpa Tajuk',
+    untitledImage: 'Imej Tanpa Tajuk',
+    clipboardNoImage: 'Tiada imej pada papan klip. Ambil tangkapan skrin atau salin imej dahulu.',
     untitledHwp: 'HWP tanpa tajuk',
     untitledPdf: 'PDF tanpa tajuk',
     menuNewSlide: 'Slides',
@@ -4716,6 +4829,7 @@ const tMain = createI18n({
     filterEpub: 'Buku elektronik (EPUB)',
     filterDiagram: 'Rajah (draw.io, VSDX)',
     filterWhiteboard: 'Papan Putih (.whiteboard, Excalidraw)',
+    filterImage: 'Imej (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Cari…',
     menuReplace: 'Ganti…',
     menuTranslateBook: 'Terjemah buku…',
@@ -4843,6 +4957,8 @@ const tMain = createI18n({
     untitledMindmap: 'מפת חשיבה ללא שם',
     untitledDiagram: 'תרשים ללא שם',
     untitledWhiteboard: 'לוח לבן ללא כותרת',
+    untitledImage: 'תמונה ללא שם',
+    clipboardNoImage: 'אין תמונה בלוח. צלמו קודם את המסך או העתיקו תמונה.',
     untitledHwp: 'HWP ללא שם',
     untitledPdf: 'PDF ללא שם',
     menuNewSlide: 'Slides',
@@ -4894,6 +5010,7 @@ const tMain = createI18n({
     filterEpub: 'ספרים אלקטרוניים (EPUB)',
     filterDiagram: 'תרשימים (draw.io, VSDX)',
     filterWhiteboard: 'לוחות לבנים (.whiteboard, Excalidraw)',
+    filterImage: 'תמונות (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'חיפוש…',
     menuReplace: 'החלפה…',
     menuTranslateBook: 'תרגום הספר…',
@@ -5020,6 +5137,8 @@ const tMain = createI18n({
     untitledMindmap: 'अनाम माइंड मैप',
     untitledDiagram: 'अनाम आरेख',
     untitledWhiteboard: 'शीर्षकहीन व्हाइटबोर्ड',
+    untitledImage: 'शीर्षकहीन चित्र',
+    clipboardNoImage: 'क्लिपबोर्ड पर कोई छवि नहीं है। पहले स्क्रीनशॉट लें या कोई छवि कॉपी करें।',
     untitledHwp: 'अनाम HWP',
     untitledPdf: 'अनाम PDF',
     menuNewSlide: 'Slides',
@@ -5071,6 +5190,7 @@ const tMain = createI18n({
     filterEpub: 'ई-बुक (EPUB)',
     filterDiagram: 'आरेख (draw.io, VSDX)',
     filterWhiteboard: 'व्हाइटबोर्ड (.whiteboard, Excalidraw)',
+    filterImage: 'चित्र (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'खोजें…',
     menuReplace: 'बदलें…',
     menuTranslateBook: 'पुस्तक का अनुवाद करें…',
@@ -5199,6 +5319,8 @@ const tMain = createI18n({
     untitledMindmap: '未命名心智圖',
     untitledDiagram: '未命名圖表',
     untitledWhiteboard: '未命名白板',
+    untitledImage: '未命名圖片',
+    clipboardNoImage: '剪貼簿中沒有圖片。請先擷取螢幕畫面或複製圖片。',
     untitledHwp: '未命名 HWP',
     untitledPdf: '未命名 PDF',
     menuNewSlide: 'Slides',
@@ -5250,6 +5372,7 @@ const tMain = createI18n({
     filterEpub: '電子書 (EPUB)',
     filterDiagram: '圖表 (draw.io, VSDX)',
     filterWhiteboard: '白板 (.whiteboard, Excalidraw)',
+    filterImage: '圖片 (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: '尋找…',
     menuReplace: '取代…',
     menuTranslateBook: '翻譯書籍…',
@@ -5490,6 +5613,7 @@ function afterFileMoved(oldPath: string, newPath: string): void {
     else if (t.kind === 'epub') epubFileRenamed(t.webContents, oldPath, newPath)
     else if (t.kind === 'diagram') diagramFileRenamed(t.webContents, oldPath, newPath)
     else if (t.kind === 'whiteboard') whiteboardNotifyFileRenamed(t.webContents, newPath)
+    else if (t.kind === 'image') imageNotifyFileRenamed(t.webContents, newPath)
     else if (t.kind === 'pdf') pdfFileRenamed(t.webContents, oldPath, newPath)
   }
 }
@@ -5590,6 +5714,7 @@ const SEARCH_EXT_FAMILY: Record<string, readonly string[]> = {
   xmind: ['xmind', 'mm', 'twd'],
   drawio: ['drawio', 'dio', 'drawio.svg', 'drawio.png', 'vsdx'],
   whiteboard: ['whiteboard', 'excalidraw', 'excalidraw.png', 'excalidraw.svg'],
+  image: ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp'],
 }
 
 /** one recursive watcher per tree root; follows the save-folder setting and the added folders */
@@ -5739,6 +5864,12 @@ function applyMenuFor(kind: TabKind): void {
       break
     case 'whiteboard':
       buildWhiteboardMenu()
+      break
+    case 'image':
+      buildImageMenu()
+      break
+    case 'video':
+      buildVideoMenu()
       break
     default:
       buildHomeMenu()
@@ -6147,23 +6278,27 @@ function createShellWindow(): void {
     (kind) =>
       kind === 'help'
         ? tm('menuUserGuide')
-        : kind === 'docs'
-          ? tm('untitledDoc')
-          : kind === 'slides'
-            ? tm('untitledDeck')
-            : kind === 'markdown'
-              ? tm('untitledMarkdown')
-              : kind === 'html'
-                ? tm('untitledHtml')
-                : kind === 'mindmap'
-                  ? tm('untitledMindmap')
-                  : kind === 'hwp'
-                    ? tm('untitledHwp')
-                    : kind === 'diagram'
-                      ? tm('untitledDiagram')
-                      : kind === 'whiteboard'
-                        ? tm('untitledWhiteboard')
-                        : tm('untitledSheet'),
+        : kind === 'video'
+          ? tv('untitled')
+          : kind === 'docs'
+            ? tm('untitledDoc')
+            : kind === 'slides'
+              ? tm('untitledDeck')
+              : kind === 'markdown'
+                ? tm('untitledMarkdown')
+                : kind === 'html'
+                  ? tm('untitledHtml')
+                  : kind === 'mindmap'
+                    ? tm('untitledMindmap')
+                    : kind === 'hwp'
+                      ? tm('untitledHwp')
+                      : kind === 'diagram'
+                        ? tm('untitledDiagram')
+                        : kind === 'whiteboard'
+                          ? tm('untitledWhiteboard')
+                          : kind === 'image'
+                            ? tm('untitledImage')
+                            : tm('untitledSheet'),
     // the tab strip is interface chrome, so its height follows the scale
     () => currentUiScale,
     // every split change: remember it, re-role the pane views, tell the strip
@@ -6444,11 +6579,19 @@ function createShellWindow(): void {
     manager.setTabTitleFor(wc.id, title)
     detachedSetTitleFor(wc.id, title)
   })
+  setVideoProjectHook((wc, project) => manager.setTabTitleFor(wc.id, project.name))
   setWhiteboardFileSavedHook((wc, path) => {
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
     applyPendingDir(wc.id, path)
+  })
+  setImageFileSavedHook((_wc, path) => recordRecentFile(path))
+  setImageOpenClipboardHook(openClipboardPicture)
+  setImageOpenNewHook((png) => void manager.openImageTab(null, png))
+  setImageFileShownHook((wc, path) => {
+    manager.setTabFileFor(wc.id, path)
+    detachedSetFileFor(wc.id, path)
   })
   setWhiteboardProvisionalTitleHook((wcId, title) => {
     manager.setTabTitleFor(wcId, title)
@@ -6541,7 +6684,10 @@ function createShellWindow(): void {
   if (process.env.ELECTRON_RENDERER_URL) {
     void win.loadURL(process.env.ELECTRON_RENDERER_URL)
   } else {
-    void win.loadFile(join(__dirname, '../renderer/index.html'))
+    void win.loadFile(
+      join(__dirname, '../renderer/index.html'),
+      imageEditorOn() ? {} : { query: IMAGE_EDITOR_OFF_QUERY },
+    )
   }
 }
 
@@ -6579,7 +6725,7 @@ const OPEN_DIALOG_EXTENSIONS = [
   'epub',
   'drawio',
   'dio',
-  // a draw.io picture by its double extension (a plain picture is no document)
+  // a draw.io picture by its double extension
   'drawio.svg',
   'drawio.png',
   'vsdx',
@@ -6587,6 +6733,7 @@ const OPEN_DIALOG_EXTENSIONS = [
   'excalidraw',
   'excalidraw.png',
   'excalidraw.svg',
+  ...(imageEditorOn() ? PICTURE_EXTENSIONS : []),
 ]
 
 function notifyUnsupportedFile(filePath: string): void {
@@ -6899,6 +7046,18 @@ function routeDocumentPath(filePath: string): boolean {
       },
       warn: (message, path) => showAppWarning(message, basename(path)),
     })
+  }
+  if (IMAGE_RE.test(filePath) && imageEditorOn()) {
+    const existing = tabManager.findImageTabByPath(filePath)
+    const refusal = existing ? null : imageOpenRefusal(filePath)
+    if (refusal) {
+      showAppWarning(refusal, basename(filePath))
+      return false
+    }
+    recordRecentFile(filePath)
+    if (existing) tabManager.activateTab(existing)
+    else tabManager.openImageTab(filePath)
+    return true
   }
   notifyUnsupportedFile(filePath)
   return false
@@ -7224,6 +7383,16 @@ function newDiagramTab(): void {
   } catch (err) {
     surfaceNewTabError(err)
   }
+}
+
+/** The picture on the clipboard, such as a screenshot, as a new untitled one. False: there is none. */
+function openClipboardPicture(): boolean {
+  if (!imageEditorOn()) return false
+  const picture = clipboard.readImage()
+  if (picture.isEmpty()) return false
+  revealShellWindow()
+  ensureTabManager().openImageTab(null, new Uint8Array(picture.toPNG()))
+  return true
 }
 
 function newWhiteboardTab(): void {
@@ -7856,6 +8025,9 @@ function registerHomeIpc(): void {
           name: tm('filterWhiteboard'),
           extensions: ['whiteboard', 'excalidraw', 'excalidraw.png', 'excalidraw.svg'],
         },
+        ...(imageEditorOn()
+          ? [{ name: tm('filterImage'), extensions: [...PICTURE_EXTENSIONS] }]
+          : []),
       ],
       properties: ['openFile', 'multiSelections'],
     })
@@ -7904,6 +8076,10 @@ function registerHomeIpc(): void {
   ipcMain.handle(HOME_CHANNELS.newWhiteboard, (_event, opts?: NewFileOpts) => {
     rememberPendingDir('whiteboard', opts)
     newWhiteboardTab()
+  })
+
+  ipcMain.handle(HOME_CHANNELS.pasteImage, () => {
+    if (!openClipboardPicture()) showAppWarning(tm('clipboardNoImage'))
   })
 
   ipcMain.handle(HOME_CHANNELS.newHwp, (_event, opts?: NewFileOpts) => {
@@ -8544,6 +8720,7 @@ interface MenuIconSet {
   epub: NativeImage
   diagram: NativeImage
   whiteboard: NativeImage
+  image: NativeImage
   home: NativeImage
 }
 const MENU_ICON_PATHS: Record<keyof MenuIconSet, readonly [string, string]> = {
@@ -8558,6 +8735,7 @@ const MENU_ICON_PATHS: Record<keyof MenuIconSet, readonly [string, string]> = {
   epub: [menuEpubIcon1x, menuEpubIcon2x],
   diagram: [menuDiagramIcon1x, menuDiagramIcon2x],
   whiteboard: [menuWhiteboardIcon1x, menuWhiteboardIcon2x],
+  image: [menuImageIcon1x, menuImageIcon2x],
   home: [menuHomeIcon1x, menuHomeIcon2x],
 }
 // Decode each icon on first demand rather than all 24 PNGs when e.g. only the tray icon is read.
@@ -8598,6 +8776,8 @@ const TAB_MENU_ICON: Record<TabKind, keyof MenuIconSet> = {
   epub: 'epub',
   diagram: 'diagram',
   whiteboard: 'whiteboard',
+  image: 'image',
+  video: 'home',
   help: 'home',
 }
 
@@ -9118,6 +9298,10 @@ function activeWhiteboardTarget() {
   return activeEditorTarget('whiteboard', () => tabManager?.activeWhiteboardTab())
 }
 
+function activeImageTarget() {
+  return activeEditorTarget('image', () => tabManager?.activeImageTab())
+}
+
 /** the document a kind's File menu acts on, for the provenance entries (spec 8.2, 9) */
 function linkedDocumentFor(kind: TabKind): LinkedDocument | undefined {
   const target =
@@ -9459,6 +9643,7 @@ function registerTabsIpc(): void {
     if (!tabManager || !shellWindow) return
     const menu = Menu.buildFromTemplate([
       ...newDocumentMenuItems({ icons: true, section: true }),
+      ...videoPreviewMenuItems(),
       { label: tm('menuOpen'), click: () => void openFileViaDialog() },
     ])
     menu.popup({
@@ -10169,6 +10354,86 @@ function buildDiagramMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
+// ---- video editor on trial (off unless videoKitDir says so) ----
+
+/** the "+" menu's entries for the prototype, or none when it is off */
+function videoPreviewMenuItems(): MenuItemConstructorOptions[] {
+  if (!videoKitDir()) return []
+  return [
+    { label: tv('untitled'), click: () => void tabManager?.openVideoTab() },
+    { label: tv('menuOpenProject'), click: () => void openVideoProject() },
+    { type: 'separator' },
+  ]
+}
+
+async function openVideoProject(): Promise<void> {
+  if (!shellWindow) return
+  const picked = await dialog.showOpenDialog(shellWindow, {
+    defaultPath: videoLibraryDir(),
+    properties: ['openDirectory'],
+  })
+  if (!picked.canceled && picked.filePaths[0]) tabManager?.openVideoTab(picked.filePaths[0])
+}
+
+async function removeSpeechModel(): Promise<void> {
+  if (shellWindow) await askToRemoveModel(shellWindow)
+}
+
+function exportActiveVideo(): void {
+  const tab = tabManager?.activeVideoTab()
+  if (tab) requestVideoExport(tab.webContents)
+}
+
+function buildVideoMenu(): void {
+  const labels = appMenuLabels(currentLang())
+  // undo, redo and the editing keys are the page's own; registering them here would run them twice
+  const template: MenuItemConstructorOptions[] = [
+    ...(process.platform === 'darwin' ? [macAppMenuTemplate(labels)] : []),
+    {
+      label: tm('menuFile'),
+      submenu: [
+        ...videoPreviewMenuItems(),
+        { label: tv('menuExport'), click: () => exportActiveVideo() },
+        ...(canHearSpeech()
+          ? [{ label: tv('speechRemove'), click: () => void removeSpeechModel() }]
+          : []),
+        { type: 'separator' },
+        {
+          label: tm('backToHome'),
+          accelerator: 'Shift+CmdOrCtrl+H',
+          click: () => tabManager?.openHomeTab(),
+        },
+        {
+          label: tm('menuClose'),
+          accelerator: 'CmdOrCtrl+W',
+          click: () => closeFocusedEditor(),
+        },
+      ],
+    },
+    {
+      label: labels.view,
+      submenu: [{ role: 'togglefullscreen', label: labels.fullscreen }],
+    },
+    windowMenuTemplate(process.platform, labels),
+    { role: 'help', label: tm('menuHelp'), submenu: [aboutMenuItem(labels)] },
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
+// a scripted run opens, exports and checks without the native dialogs
+if (videoKitDir()) {
+  ;(globalThis as Record<string, unknown>).__ieumVideoPreview = {
+    open: (path?: string) => tabManager?.openVideoTab(path),
+    project: () => {
+      const tab = tabManager?.activeVideoTab()
+      return tab ? videoProjectOf(tab.webContents) : null
+    },
+    export: exportVideo,
+    cancel: cancelVideoExport,
+    refused: videoRefusedRequests,
+  }
+}
+
 function buildWhiteboardMenu(): void {
   const isMac = process.platform === 'darwin'
   const labels = appMenuLabels(currentLang())
@@ -10294,6 +10559,103 @@ function buildWhiteboardMenu(): void {
         { type: 'separator' },
         ...helpCheckUpdatesItems(appMenuLabels(currentLang())),
         aboutMenuItem(appMenuLabels(currentLang())),
+      ],
+    },
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
+// ---- image menu (image-main has no menu of its own; the shell owns image tabs) ----
+
+function buildImageMenu(): void {
+  const isMac = process.platform === 'darwin'
+  const labels = appMenuLabels(currentLang())
+  const toImage = (command: ImageMenuCommand) => () => {
+    const tab = activeImageTarget()
+    if (tab) imageSendMenuCommand(tab.webContents, command)
+  }
+  const save = (mode: 'save' | 'save-as') => () => {
+    const tab = activeImageTarget()
+    if (tab) void imageTriggerSave(tab.webContents, mode)
+  }
+  const template: MenuItemConstructorOptions[] = [
+    ...(isMac ? [macAppMenuTemplate(labels)] : []),
+    {
+      label: tm('menuFile'),
+      submenu: [
+        {
+          label: tm('menuOpen'),
+          accelerator: 'CmdOrCtrl+O',
+          click: () => void openFileViaDialog(),
+        },
+        { type: 'separator' },
+        {
+          label: tm('backToHome'),
+          accelerator: 'Shift+CmdOrCtrl+H',
+          click: () => tabManager?.openHomeTab(),
+        },
+        { type: 'separator' },
+        { label: tm('menuSave'), accelerator: 'CmdOrCtrl+S', click: save('save') },
+        { label: tm('menuSaveAs'), accelerator: 'CmdOrCtrl+Shift+S', click: save('save-as') },
+        { type: 'separator' },
+        { label: tm('menuPrint'), accelerator: 'CmdOrCtrl+P', click: toImage('print') },
+        { type: 'separator' },
+        { label: tm('menuClose'), accelerator: 'CmdOrCtrl+W', click: () => closeFocusedEditor() },
+      ],
+    },
+    {
+      label: labels.edit,
+      submenu: [
+        {
+          label: labels.undo,
+          accelerator: 'CmdOrCtrl+Z',
+          registerAccelerator: false,
+          click: toImage('undo'),
+        },
+        {
+          label: labels.redo,
+          accelerator: isMac ? 'Shift+Cmd+Z' : 'Ctrl+Y',
+          registerAccelerator: false,
+          click: toImage('redo'),
+        },
+        { type: 'separator' },
+        {
+          label: labels.copy,
+          accelerator: 'CmdOrCtrl+C',
+          registerAccelerator: false,
+          click: toImage('copy'),
+        },
+      ],
+    },
+    {
+      label: labels.view,
+      submenu: [
+        {
+          label: labels.zoomIn,
+          accelerator: 'CmdOrCtrl+=',
+          registerAccelerator: false,
+          click: toImage('zoom-in'),
+        },
+        {
+          label: labels.zoomOut,
+          accelerator: 'CmdOrCtrl+-',
+          registerAccelerator: false,
+          click: toImage('zoom-out'),
+        },
+        { label: tm('menuZoomFit'), click: toImage('zoom-fit') },
+        { type: 'separator' },
+        { role: 'togglefullscreen', label: labels.fullscreen },
+      ],
+    },
+    windowMenuTemplate(process.platform, labels),
+    {
+      role: 'help',
+      label: tm('menuHelp'),
+      submenu: [
+        { label: tm('thirdPartyNotices'), click: () => void openThirdPartyNotices() },
+        { type: 'separator' },
+        ...helpCheckUpdatesItems(labels),
+        aboutMenuItem(labels),
       ],
     },
   ]
@@ -11509,6 +11871,7 @@ app.whenReady().then(async () => {
     // the diagram tab's own partition gets the same root from the editor (diagram-session.ts)
     diagram: join(DIAGRAM_OUT, 'renderer'),
     whiteboard: join(WHITEBOARD_OUT, 'renderer'),
+    image: join(IMAGE_OUT, 'renderer'),
     // the manual shares the shell's own renderer bundle (help mode)
     help: join(__dirname, '../renderer'),
   })
@@ -12171,7 +12534,7 @@ app.whenReady().then(async () => {
       return crashedUntitledCopy({ ...doc, ...(id ? { id } : {}) }, wc)
     },
     reopenUntitled: (doc, copy) => {
-      if (doc.kind === 'home' || doc.kind === 'help') return
+      if (doc.kind === 'home' || doc.kind === 'help' || doc.kind === 'video') return
       revealShellWindow()
       reopenUntitledCopy(
         ensureTabManager(),
@@ -12328,6 +12691,7 @@ function releaseAppResources(): void {
   driveService?.stop()
   void mcpHub?.stopAll()
   stopQuickLookRuntime()
+  stopVideoEditor()
   cleanupPdfToolsOnQuit()
   stopGosuBuilds()
   stopBundledPythonCheck()

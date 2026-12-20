@@ -47,6 +47,7 @@ export const nl = {
   editorHtml: 'HTML',
   editorMindmap: 'Mindmap',
   editorWhiteboard: 'Whiteboard',
+  editorImage: 'Afbeelding',
   editorHwp: 'HWP',
   editorEpub: 'EPUB',
   editorHome: 'Start',

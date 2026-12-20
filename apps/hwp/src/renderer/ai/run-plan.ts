@@ -345,7 +345,7 @@ export interface RunWants {
 /** Words of a request (Korean and English) that call for a part of the text. */
 const WORDS = {
   write:
-    /작성|써\s*줘|써줘|써\s*주|만들어|만들기|새\s*문서|초안|꾸며|꾸미|모양|디자인|보기\s*좋|레이아웃|보고서|계획서|안내문|통신문|기안|공문|(양식|형식|꼴)으로|write|draft|compose|design|layout|new document/i,
+    /작성|써\s*줘|써줘|써\s*주|만들어|만들기|새\s*문서|초안|꾸며|꾸미|모양|디자인|보기\s*좋|예쁘|이쁘|깔끔|멋지|멋있|세련|표지|레이아웃|보고서|계획서|안내문|통신문|기안|공문|양식(으로|에\s*맞)|write|draft|compose|design|layout|new document|look (nice|better|good|professional|formal|polished)|pretty|beautiful|professional|polished/i,
   form: /양식|서식|채워|채우|기입|작성란|신청서|체크|☑|form|fill/i,
   table: /표|칸|셀|행을|열을|줄을|합치|나누|table|cell|row|column/i,
   toc: /차례|목차|색인|찾아보기|table of contents|\btoc\b|\bindex/i,

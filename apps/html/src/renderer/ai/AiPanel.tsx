@@ -2721,6 +2721,7 @@ export const AiPanel = memo(function AiPanel({
                 </span>
               ) : (
                 <AiReplyProgress
+                  lang={lang}
                   reply={entry}
                   thinking={t('aiThinking')}
                   working={t('aiWorking')}

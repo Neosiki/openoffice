@@ -350,6 +350,12 @@ function printPageOf(doc, page, screen) {
  */
 const MARK_FILL = 'rgba(255, 193, 7, 0.24)'
 const MARK_LINE = 'rgba(214, 140, 0, 0.85)'
+/**
+ * The line's share of a mark's height: 2 px under 10 pt text at 100%. On a page drawn small (a
+ * phone fits the page to its width) a line that stays 2 px covers the lower half of the text.
+ */
+const MARK_LINE_SHARE = 0.15
+const MARK_LINE_MAX_PX = 2
 /** Under the editor's selection (5) and caret. */
 const MARK_LAYER_Z = 4
 /** The editor lays pages out again after a change, in its own time: the marks follow then. */
@@ -4262,6 +4268,23 @@ function tableNumberOf(doc, sec, para, control = null) {
 
 /** The heads Hangul numbers or marks a paragraph with in front of its text. */
 const NUMBERED_HEADS = new Set(['Number', 'Bullet', 'Outline'])
+const NO_HEAD = JSON.stringify({ headType: 'None' })
+
+/** Whether paragraph `k` of `box` starts with a typed mark or number (□, -, ※, 1., (3)). */
+const startsWithOwnMark = (box, k) =>
+  markLengthOf(box.text(k, box.length(k)).replace(CONTROL_HEAD, '')) > 0
+
+/**
+ * Give paragraph `k` of `box` the style `id`. A style that numbers its paragraphs (개요 1, a
+ * numbered list) would put its number in front of a mark the line already has (1. □ …), so
+ * such a line takes the look without the number.
+ */
+function applyStyleOnce(box, k, id) {
+  box.applyStyle(k, id)
+  if (NUMBERED_HEADS.has(box.props(k).headType) && startsWithOwnMark(box, k)) {
+    box.formatParagraph(k, NO_HEAD)
+  }
+}
 
 /** Where an object can be anchored so that it stands on the page, not in the text. */
 const PAGE_ANCHORS = new Set(['Page', 'Paper'])
@@ -8104,6 +8127,32 @@ function markRects(doc, mark) {
 }
 
 /**
+ * The rectangles with those that overlap on a line made one: a place changed more than once
+ * has a mark for each change, and fills drawn over each other would hide the text.
+ */
+function withoutOverlaps(rects) {
+  const lines = new Map()
+  for (const rect of rects) {
+    const key = `${rect.pageIndex}:${Math.round(rect.y)}:${Math.round(rect.height)}`
+    const line = lines.get(key) ?? []
+    let { x, width } = rect
+    let at = -1
+    for (let k = line.length - 1; k >= 0; k--) {
+      const other = line[k]
+      if (other.x >= x + width || x >= other.x + other.width) continue
+      const end = Math.max(x + width, other.x + other.width)
+      x = Math.min(x, other.x)
+      width = end - x
+      line.splice(k, 1)
+      at = k
+    }
+    line.splice(at < 0 ? line.length : at, 0, { ...rect, x, width })
+    lines.set(key, line)
+  }
+  return [...lines.values()].flat()
+}
+
+/**
  * The table cell the `depth`-th step of a path is in, as a key: the body paragraph, the
  * steps above it with their cell paragraphs, and its own table and cell.
  */
@@ -9107,19 +9156,21 @@ export const agentPlugin = {
           }
         }),
       )
-      for (const rect of rects) {
+      for (const rect of withoutOverlaps(rects)) {
         const box = page.createElement('div')
         const left = scroll.getPageLeftResolved(rect.pageIndex, width) + rect.x * zoom
         const top = scroll.getPageOffset(rect.pageIndex) + rect.y * zoom
+        const height = rect.height * zoom
+        const line = Math.min(MARK_LINE_MAX_PX, Number((height * MARK_LINE_SHARE).toFixed(2)))
         // one property at a time: a style string is dropped whole where one part is not understood
         Object.assign(box.style, {
           position: 'absolute',
           left: `${left.toFixed(2)}px`,
           top: `${top.toFixed(2)}px`,
           width: `${(rect.width * zoom).toFixed(2)}px`,
-          height: `${(rect.height * zoom).toFixed(2)}px`,
+          height: `${height.toFixed(2)}px`,
           background: MARK_FILL,
-          boxShadow: `inset 0 -2px 0 ${MARK_LINE}`,
+          boxShadow: `inset 0 -${line}px 0 ${MARK_LINE}`,
           borderRadius: '2px',
         })
         layer.appendChild(box)
@@ -11060,7 +11111,7 @@ export const agentPlugin = {
               const { chars, paragraph, style, charShape } = resolveFormat(doc, spec, at)
               // the styles first: what was asked for besides goes over them
               const keptOwnLook = style !== null && keepsOwnLook(doc, box, box.index) === true
-              if (style !== null) box.applyStyle(box.index, style)
+              if (style !== null) applyStyleOnce(box, box.index, style)
               if (charShape !== null && length > 0)
                 box.setCharShape(box.index, 0, length, charShape)
               if (paragraph) box.formatParagraph(box.index, paragraph)
@@ -12002,7 +12053,7 @@ export const agentPlugin = {
               let keptOwnLook = 0
               const marks = []
               const hung = new Map()
-              const numberOff = new Map()
+              const heads = new Map()
               for (const target of targets) {
                 const rule = wanted.rules[target.rule]
                 const own = looks.get(rule.style.toLowerCase())
@@ -12012,6 +12063,7 @@ export const agentPlugin = {
                 const k = box.index
                 const length = box.length(k)
                 if (!own && keepsOwnLook(doc, box, k) === true) keptOwnLook += 1
+                const hadHead = NUMBERED_HEADS.has(box.props(k).headType)
                 box.applyStyle(k, id)
                 // a style of this call is its look: what the paragraph had of its own goes
                 if (own?.format) {
@@ -12020,15 +12072,11 @@ export const agentPlugin = {
                     box.formatChars(k, 0, length, own.format.chars)
                   }
                 }
-                // a line told by the mark or the number it starts with has its own; a style
-                // that numbers its paragraphs (개요 1, a numbered list) would put a second one
-                // in front, so such a line keeps the look of the style without its number
-                if (rule.find === null) {
-                  const { sec, para } = box.place(k, 0)
-                  if (NUMBERED_HEADS.has(parse(doc.getParaPropertiesAt(sec, para)).headType)) {
-                    box.formatParagraph(k, JSON.stringify({ headType: 'None' }))
-                    numberOff.set(rule.style, (numberOff.get(rule.style) ?? 0) + 1)
-                  }
+                if (NUMBERED_HEADS.has(box.props(k).headType)) {
+                  const lines = heads.get(id) ?? { style: rule.style, lines: [] }
+                  const marked = rule.find === null || startsWithOwnMark(box, k)
+                  lines.lines.push({ box, k, marked, hadHead })
+                  heads.set(id, lines)
                 }
                 if (own?.hangByMark) {
                   const items = hung.get(own.id) ?? []
@@ -12036,6 +12084,19 @@ export const agentPlugin = {
                   hung.set(own.id, items)
                 }
                 marks.push(box.place(k, length))
+              }
+              // a line told by the mark or the number it starts with has its own; a style
+              // that numbers its paragraphs (개요 1, a numbered list) would put a second one
+              // in front, so such a line takes the look of the style without its number. The
+              // other lines given that style go without it too (1. 2. on some headings and □
+              // on the rest reads as a mistake), but for one that had a number or a bullet
+              // before this call
+              const numberOff = []
+              for (const { style, lines } of heads.values()) {
+                if (!lines.some((line) => line.marked)) continue
+                const off = lines.filter((line) => line.marked || !line.hadHead)
+                for (const { box, k } of off) box.formatParagraph(k, NO_HEAD)
+                numberOff.push({ style, paragraphs: off.length })
               }
               let hang = null
               for (const { id, hangByMark, existed } of looks.values()) {
@@ -12072,14 +12133,7 @@ export const agentPlugin = {
                 })),
                 ...(marks.length > 0 ? { place: marks[0], marks } : {}),
                 ...(keptOwnLook > 0 ? { keptOwnLook } : {}),
-                ...(numberOff.size > 0
-                  ? {
-                      numberOff: [...numberOff].map(([style, paragraphs]) => ({
-                        style,
-                        paragraphs,
-                      })),
-                    }
-                  : {}),
+                ...(numberOff.length > 0 ? { numberOff } : {}),
                 ...(wanted.standIns.length > 0 ? { standIn: wanted.standIns } : {}),
               }
             },
@@ -14356,7 +14410,7 @@ export const agentPlugin = {
                 const end = segment.offset + segment.length
                 if (style !== null) {
                   if (keepsOwnLook(doc, box, k) === true) keptOwnLook += 1
-                  box.applyStyle(k, style)
+                  applyStyleOnce(box, k, style)
                 }
                 if (charShape !== null && segment.length > 0) {
                   box.setCharShape(k, segment.offset, end, charShape)
@@ -15525,7 +15579,7 @@ export const agentPlugin = {
                 const box = containerOf(doc, { sec, para, charOffset: 0 })
                 const length = box.length(para)
                 if (style !== null && keepsOwnLook(doc, box, para) === true) keptOwnLook += 1
-                if (style !== null) box.applyStyle(para, style)
+                if (style !== null) applyStyleOnce(box, para, style)
                 if (charShape !== null && length > 0) box.setCharShape(para, 0, length, charShape)
                 if (paragraph) box.formatParagraph(para, paragraph)
                 if (chars && length > 0) box.formatChars(para, 0, length, chars)

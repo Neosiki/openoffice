@@ -21,7 +21,37 @@
  * from the PC's own list, whether a font is there is not known and nothing is marked.
  */
 
-import { forgetEquationFonts } from './equation-fonts.mjs'
+import { forgetEquationFonts, hasNativeCanvasFont, setNativeCanvasFont } from './equation-fonts.mjs'
+
+/**
+ * Version of what the kept font records hold. The records the studio keeps in the page's
+ * storage were read by older code (fewer names per font, Korean legacy names unread); the
+ * PC's font list looks the same to sameFaces, so without this mark they would be trusted
+ * forever. A kept list without the current mark is detected anew once.
+ */
+export const PC_FONTS_META_VERSION = '2'
+const META_VERSION_KEY = 'ieum:pc-fonts-meta-version'
+const STUDIO_STORAGE_KEY = 'rhwp-local-fonts'
+
+function pageStorage() {
+  try {
+    return globalThis.localStorage ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Whether the studio kept a font list that the current code did not read. */
+function keptListIsStale(storage) {
+  try {
+    return (
+      storage?.getItem(STUDIO_STORAGE_KEY) != null &&
+      storage.getItem(META_VERSION_KEY) !== PC_FONTS_META_VERSION
+    )
+  } catch {
+    return false
+  }
+}
 
 /** Module specifier the studio-pc-fonts patches import; build-studio.mjs aliases it. */
 export const PC_FONTS_MODULE = '@ieum/pc-fonts'
@@ -45,7 +75,7 @@ const FONT_SET_PREFIX = '__fontset__'
  */
 let presence = null
 /** Every name of the studio's records, compared as the studio does, for the records it had then. */
-let recordNames = { key: '', names: new Set() }
+let recordNames = { key: '', names: new Set(), compact: new Set() }
 /** Settles when the start-up look at the PC's fonts is over, however it ended. */
 let settled = Promise.resolve()
 /**
@@ -75,6 +105,61 @@ const alias = (value) =>
         .trim()
         .toLocaleLowerCase('en-US')
     : ''
+
+/** A font name with spaces, hyphens and underscores dropped: `Haansoft Batang` = `HaansoftBatang`. */
+const compactAlias = (value) => alias(value).replace(/[\s\-_]+/g, '')
+
+/**
+ * Names of one font file: the several ways a font is written (Korean and English family,
+ * PostScript name, name with a weight letter). A document may use any of them while the PC's
+ * list holds another. Only names of the same font program go together: a font that merely
+ * stands in for another (바탕 for 함초롬바탕) is a different font and is not listed.
+ */
+const EQUIVALENT_FONT_GROUPS = [
+  ['HY그래픽', 'HY그래픽M', 'HYGraphic-Medium', 'HYGraphic'],
+  ['HY헤드라인', 'HY헤드라인M', 'HYHeadLine-Medium', 'HYHeadLine'],
+  ['HY신명조', 'HY신명조M', 'HYSinMyeongJo-Medium', 'HYSinMyeongJo'],
+  ['HY중고딕', 'HY중고딕M', 'HYGothic-Medium', 'HYGothic'],
+  ['HY견고딕', 'HYGothic-Extra'],
+  ['HY견명조', 'HYMyeongJo-Extra'],
+  ['HY궁서', 'HY궁서B', 'HYGungSo-Bold'],
+  ['HY목각파임', 'HY목각파임B', 'HYMokGak-Bold'],
+  ['HY엽서', 'HY엽서M', 'HY엽서L', 'HY엽서B', 'HYPost-Medium', 'HYPost-Light'],
+  ['HY울릉도', 'HY울릉도M', 'HY울릉도B'],
+  ['HY나무', 'HY나무M', 'HY나무B', 'HY나무L'],
+  ['HY바다', 'HY바다M', 'HY바다L', 'HY바다B'],
+  ['HY얕은샘물', 'HY얕은샘물M'],
+  ['HY백송', 'HY백송B'],
+  ['HY산', 'HY산B'],
+  ['HY강', 'HY강M', 'HY강B'],
+  ['Haansoft Batang', '한컴바탕', 'HaansoftBatang'],
+  ['Haansoft Dotum', '한컴돋움', 'HaansoftDotum'],
+  ['HCR Batang', '함초롬바탕', 'HCRBatang'],
+  ['HCR Dotum', '함초롬돋움', 'HCRDotum'],
+  ['휴먼명조', 'HumanMyeongJo'],
+  ['휴먼고딕', 'HumanGothic'],
+  ['맑은 고딕', 'Malgun Gothic'],
+  ['바탕', 'Batang'],
+  ['바탕체', 'BatangChe'],
+  ['돋움', 'Dotum'],
+  ['돋움체', 'DotumChe'],
+  ['굴림', 'Gulim'],
+  ['굴림체', 'GulimChe'],
+  ['궁서', 'Gungsuh'],
+  ['궁서체', 'GungsuhChe'],
+  ['나눔고딕', 'NanumGothic'],
+  ['나눔명조', 'NanumMyeongjo'],
+]
+
+/** Compact name of a font → the compact names of every way that font is written. */
+const EQUIVALENT_COMPACT = (() => {
+  const map = new Map()
+  for (const group of EQUIVALENT_FONT_GROUPS) {
+    const names = group.map(compactAlias)
+    for (const name of names) map.set(name, names)
+  }
+  return map
+})()
 
 /** The name the studio keys one listed face by: PostScript name, else full name, else family. */
 const faceKey = (face) => alias(face.postscriptName) || alias(face.fullName) || alias(face.family)
@@ -241,10 +326,19 @@ async function refresh(studio) {
     await whenVisible(studio.document)
     await studio.loadStored()
     const listed = await studio.queryLocalFonts()
-    if (listed.length === 0 || sameFaces(listed, studio.records())) return false
+    if (listed.length === 0) return false
+    const storage = studio.storage ?? pageStorage()
+    const stale = keptListIsStale(storage)
+    if (!stale && sameFaces(listed, studio.records())) return false
     await studio.detect()
+    try {
+      storage?.setItem(META_VERSION_KEY, PC_FONTS_META_VERSION)
+    } catch {
+      // a page that refuses storage looks again next time
+    }
     // the PC's fonts changed: an equation font may have come or gone
     forgetEquationFonts()
+    forgetPcFontProbe()
     // The studio hears of the change at once and works the document's fonts out again on
     // its own time: until then its substitution and its lookup of a document's font name
     // answer as before the look, so the look is over only once that work is.
@@ -272,6 +366,8 @@ export function noteFontsApplying(work) {
 /** Hands over what the studio knows of the PC's fonts; the studio-pc-fonts patch calls it at start-up. */
 export function installFontPresence(probe) {
   presence = probe
+  recordNames = { key: '', names: new Set(), compact: new Set() }
+  forgetPcFontProbe()
 }
 
 /** How long a print waits for the start-up look at the PC's fonts before it goes on. */
@@ -324,10 +420,23 @@ export function fontOnPc(name) {
   }
   const state = presence.state()
   if (state.source !== 'local-font-access') return undefined
-  if (presence.resolveLocalFont(name.trim())) return true
-  if (namesOfRecords(state).has(key)) return true
-  for (const found of presence.detected()) if (alias(found) === key) return true
-  return false
+  const trimmed = name.trim()
+  if (presence.resolveLocalFont(trimmed)) return true
+  const records = namesOfRecords(state)
+  if (records.names.has(key)) return true
+  const compact = compactAlias(name)
+  if (records.compact.has(compact)) return true
+  const detected = new Set()
+  for (const found of presence.detected()) {
+    if (alias(found) === key) return true
+    detected.add(compactAlias(found))
+  }
+  if (detected.has(compact)) return true
+  // the same font program written another way (HY그래픽 and HY그래픽M, 한컴바탕 and Haansoft Batang)
+  for (const other of EQUIVALENT_COMPACT.get(compact) ?? []) {
+    if (records.compact.has(other) || detected.has(other)) return true
+  }
+  return pcResolvesFont(trimmed, key) === true
 }
 
 /**
@@ -362,17 +471,107 @@ export function localFontFace(name) {
 /** The names of the studio's records, gathered again only when it detected anew. */
 function namesOfRecords(state) {
   const key = `${state.count ?? ''}|${String(state.detectedAt ?? '')}`
-  if (recordNames.key === key && recordNames.names.size > 0) return recordNames.names
+  if (recordNames.key === key && recordNames.names.size > 0) return recordNames
   const names = new Set()
+  const compact = new Set()
   for (const record of presence.records()) {
     const all = [record.family, record.fullName, record.postscriptName, record.displayName]
     for (const value of [...all, ...(record.aliases ?? [])]) {
       const name = alias(value)
-      if (name) names.add(name)
+      if (name) {
+        names.add(name)
+        compact.add(compactAlias(value))
+      }
     }
   }
-  recordNames = { key, names }
-  return names
+  recordNames = { key, names, compact }
+  return recordNames
+}
+
+/**
+ * How the PC is asked whether a font is there, past the lists: a test hands its own, else
+ * the page's canvas (when the studio's font substitution was set aside, see
+ * equation-fonts.mjs). Returns true, false, or null when it cannot be asked.
+ * @type {null | ((name: string) => boolean | null)}
+ */
+let systemFontProbe = null
+/** What the probe answered, by font. */
+const probeAnswers = new Map()
+
+/** Replaces the way the PC is asked (tests), and forgets what it answered. */
+export function setSystemFontProbe(given) {
+  systemFontProbe = given
+  probeAnswers.clear()
+}
+
+/** Forgets what the PC answered: its fonts may have changed. */
+export function forgetPcFontProbe() {
+  probeAnswers.clear()
+}
+
+const PROBE_SAMPLES = ['mmmmmmmmmwwwwwwwWMWMWM0123456789', '한글가나다라마바사아자차카타파하']
+const PROBE_FALLBACKS = ['monospace', 'serif', 'sans-serif']
+const PROBE_BOXES = [
+  'actualBoundingBoxAscent',
+  'actualBoundingBoxDescent',
+  'actualBoundingBoxLeft',
+  'actualBoundingBoxRight',
+]
+
+/** Whether a font the page loaded itself (a web font) carries this name. */
+function pageLoadedFont(key) {
+  try {
+    for (const face of globalThis.document?.fonts ?? []) {
+      if (face.status === 'unloaded' || face.status === 'error') continue
+      if (alias(String(face.family).replace(/^['"]|['"]$/g, '')) === key) return true
+    }
+  } catch {
+    // a page without a font set
+  }
+  return false
+}
+
+/**
+ * Asks the canvas, through the page's own font setter, whether the PC resolves this family:
+ * a family it lacks is drawn as the fallback, with the fallback's width and ink box. The
+ * ink box is read too because a font whose Hangul is one em wide has the width of the
+ * fallback's.
+ */
+function canvasHasFont(name, key) {
+  if (!hasNativeCanvasFont() || pageLoadedFont(key)) return null
+  try {
+    const context = globalThis.document?.createElement?.('canvas')?.getContext?.('2d')
+    if (!context) return null
+    const quoted = `"${name.replace(/["\\]/g, '')}"`
+    const measure = (stack, sample) => {
+      if (!setNativeCanvasFont(context, `72px ${stack}`)) return null
+      return context.measureText(sample)
+    }
+    for (const fallback of PROBE_FALLBACKS) {
+      for (const sample of PROBE_SAMPLES) {
+        const own = measure(`${quoted}, ${fallback}`, sample)
+        const other = measure(fallback, sample)
+        if (!own || !other) return null
+        if (Math.abs(own.width - other.width) > 0.1) return true
+        for (const box of PROBE_BOXES) {
+          const a = own[box]
+          const b = other[box]
+          if (Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) > 0.5) return true
+        }
+      }
+    }
+    return false
+  } catch {
+    return null
+  }
+}
+
+function pcResolvesFont(name, key) {
+  if (probeAnswers.has(key)) return probeAnswers.get(key)
+  const answer = systemFontProbe ? systemFontProbe(name) : canvasHasFont(name, key)
+  // an answer is kept; "cannot be asked" is asked again
+  if (answer !== null && answer !== undefined) probeAnswers.set(key, answer)
+  return answer ?? null
 }
 
 /** The names, once each and in their order, of the fonts known not to be on this PC. */

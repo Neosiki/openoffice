@@ -19,6 +19,10 @@ export const de = {
   pdfEditKeepAnnots: 'Anmerkungen behalten (in anderen Apps bearbeitbar)',
   pdfEditFlattenAnnots: 'In Seiten einbrennen (in jeder App sichtbar)',
   pdfEditStripAnnots: 'Anmerkungen weglassen (Links und Formularfelder bleiben)',
+  pdfEditSignedTitle: 'Diese PDF enthält eine Zertifikatssignatur',
+  pdfEditSignedHint:
+    'Beim Speichern wird die Signatur in dieser Datei ungültig. Um die signierte Datei zu behalten, speichern Sie eine Kopie mit „Speichern unter“.',
+  pdfEditSignedOverwrite: 'Trotzdem speichern',
   pdfEditSaveVerifyFailed:
     'Die Änderungen auf Seite {pages} konnten nicht vollständig zurückgeschrieben werden; das Speichern wurde abgebrochen und die Datei blieb unverändert. Machen Sie die betroffene Bearbeitung rückgängig und versuchen Sie es erneut',
 } as const satisfies Record<keyof typeof zh, string>
