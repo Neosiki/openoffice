@@ -1,7 +1,7 @@
 /** A tab of voice notes shows one of these screens, whichever the main process says. */
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { useSplitPaneFocusPing } from '@genoffice/ui'
-import type { VoiceScreen } from '../shared/ipc'
+import type { LiveRecording, VoiceScreen } from '../shared/ipc'
 import { Button } from './components/controls'
 import { Frame } from './components/Frame'
 import { sizeText } from './format'
@@ -74,6 +74,9 @@ function useFreeSpace(): string {
   return bytes === null ? '' : t('freeSpace', { size: sizeText(bytes, lang) })
 }
 
+const isWriting = ({ status, trouble }: Pick<LiveRecording, 'status' | 'trouble'>): boolean =>
+  status.state === 'recording' && trouble !== 'lost' && trouble !== 'restarting'
+
 function Recording({
   screen,
 }: {
@@ -81,14 +84,8 @@ function Recording({
 }): ReactElement {
   const { t } = useI18n()
   const space = useFreeSpace()
-  const [writes, setWrites] = useState(screen.status.state === 'recording')
-  useEffect(
-    () =>
-      window.voiceApi.onStatus(({ status, trouble }) =>
-        setWrites(status.state === 'recording' && trouble !== 'lost'),
-      ),
-    [],
-  )
+  const [writes, setWrites] = useState(isWriting(screen))
+  useEffect(() => window.voiceApi.onStatus((live) => setWrites(isWriting(live))), [])
   return (
     <Frame status={[t(writes ? 'writingHere' : 'notWriting'), space]}>
       <RecordScreen screen={screen} />

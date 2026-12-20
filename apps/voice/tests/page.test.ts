@@ -211,6 +211,7 @@ describe('the recording', () => {
     expect(host.querySelector('[role="alert"]')!.textContent).toContain('다시 시작하지 못했습니다')
     expect(host.querySelector('.vn-record')!.getAttribute('data-state')).toBe('lost')
     expect(has('잠시 멈춤')).toBe(false)
+    expect(host.querySelector('.vn-status')!.textContent).toContain('소리를 저장하지 않는 중')
     await click('다시 시도')
     expect(page.api.command).toHaveBeenCalledWith({ type: 'retry' })
   })
