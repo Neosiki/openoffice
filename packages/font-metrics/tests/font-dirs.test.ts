@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -9,6 +9,7 @@ import {
   parseWindowsRegistryFonts,
   systemFontFiles,
   xdgUserFontDir,
+  type WindowsRegistry,
 } from '../src/sfnt'
 
 const linux = process.platform === 'linux'
@@ -139,6 +140,161 @@ describe('parseWindowsRegistryFonts', () => {
         'C:\\Windows\\Fonts',
       ),
     ).toEqual([])
+  })
+})
+
+describe('windowsRegistryFontFiles', () => {
+  const MACHINE = 'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts'
+  const USER = 'HKCU\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts'
+  const exported = (root: string, name: string, file: string) =>
+    [
+      'Windows Registry Editor Version 5.00',
+      '',
+      `[${root}\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts]`,
+      `"${name} (TrueType)"="${file.replaceAll('\\', '\\\\')}"`,
+      '',
+    ].join('\r\n')
+  const machineFonts = exported('HKEY_LOCAL_MACHINE', 'Arial', 'arial.ttf')
+  const userFonts = exported('HKEY_CURRENT_USER', 'Mine', 'D:\\Fonts\\mine.ttf')
+  /** what `reg query` prints for the parent of the user's Fonts key */
+  const userParent = (...subkeys: string[]) =>
+    [
+      '',
+      'HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion',
+      '    CurrentBuild    REG_SZ    26100',
+      '',
+      ...subkeys.map(
+        (k) => `HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\${k}`,
+      ),
+      '',
+    ].join('\r\n')
+  const failed = () => Object.assign(new Error('Command failed: reg export'), { status: 1 })
+
+  /** A registry whose exports follow a script per key: text to return, or null to fail. */
+  function registry(
+    script: Record<string, Array<string | null>>,
+    listing: string | null = userParent('Fonts', 'Winlogon'),
+  ) {
+    const calls: string[] = []
+    const reg: WindowsRegistry = {
+      exportKey(key) {
+        calls.push(`export ${key}`)
+        const next = script[key]?.shift()
+        if (next == null) throw failed()
+        return next
+      },
+      queryKey(key) {
+        calls.push(`query ${key}`)
+        if (listing === null) throw failed()
+        return listing
+      },
+    }
+    return { reg, calls }
+  }
+
+  /** the reader with nothing reported yet: it reports a key once per process */
+  async function reader() {
+    vi.resetModules()
+    return (await import('../src/sfnt')).windowsRegistryFontFiles
+  }
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it("reads the machine's fonts and the user's", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { reg, calls } = registry({ [MACHINE]: [machineFonts], [USER]: [userFonts] })
+    expect((await reader())('C:\\Windows\\Fonts', reg)).toEqual([
+      'C:\\Windows\\Fonts\\arial.ttf',
+      'D:\\Fonts\\mine.ttf',
+    ])
+    expect(calls).toEqual([`export ${MACHINE}`, `export ${USER}`])
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('takes a user without a Fonts key as a user without fonts, and says nothing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { reg, calls } = registry(
+      { [MACHINE]: [machineFonts], [USER]: [] },
+      userParent('Winlogon'),
+    )
+    expect((await reader())('C:\\Windows\\Fonts', reg)).toEqual(['C:\\Windows\\Fonts\\arial.ttf'])
+    // asked whether the key is there, and not exported again once it is known not to be
+    expect(calls).toEqual([
+      `export ${MACHINE}`,
+      `export ${USER}`,
+      'query HKCU\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion',
+    ])
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it("reads the user's key on a second try when the first export failed", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // seen on a real Windows: `reg export` ends with 1 for a key it exports the next moment
+    const { reg } = registry({ [MACHINE]: [machineFonts], [USER]: [null, userFonts] })
+    expect((await reader())('C:\\Windows\\Fonts', reg)).toEqual([
+      'C:\\Windows\\Fonts\\arial.ttf',
+      'D:\\Fonts\\mine.ttf',
+    ])
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it("reads the machine's key on a second try without asking whether it is there", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { reg, calls } = registry({ [MACHINE]: [null, machineFonts], [USER]: [userFonts] })
+    expect((await reader())('C:\\Windows\\Fonts', reg)).toEqual([
+      'C:\\Windows\\Fonts\\arial.ttf',
+      'D:\\Fonts\\mine.ttf',
+    ])
+    expect(calls).toEqual([`export ${MACHINE}`, `export ${MACHINE}`, `export ${USER}`])
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('reports a key that stays unreadable once, and still reads the other', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const read = await reader()
+    for (let scan = 0; scan < 3; scan++) {
+      const { reg } = registry({ [MACHINE]: [machineFonts], [USER]: [] })
+      expect(read('C:\\Windows\\Fonts', reg)).toEqual(['C:\\Windows\\Fonts\\arial.ttf'])
+    }
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0]![0])).toContain('HKCU')
+
+    for (let scan = 0; scan < 2; scan++) {
+      const { reg } = registry({ [MACHINE]: [], [USER]: [userFonts] })
+      expect(read('C:\\Windows\\Fonts', reg)).toEqual(['D:\\Fonts\\mine.ttf'])
+    }
+    expect(warn).toHaveBeenCalledTimes(2)
+    expect(String(warn.mock.calls[1]![0])).toContain('HKLM')
+  })
+
+  it("reports the user's key when it cannot tell whether the key is there", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // `reg` itself does not run (registry tools turned off by policy): not a missing key
+    const { reg } = registry({ [MACHINE]: [], [USER]: [] }, null)
+    expect((await reader())('C:\\Windows\\Fonts', reg)).toEqual([])
+    expect(warn.mock.calls.map((call) => String(call[0]).match(/HK(?:LM|CU)/)?.[0])).toEqual([
+      'HKLM',
+      'HKCU',
+    ])
+  })
+
+  it('does not mistake a value or a longer key name for the Fonts key', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const listing = [
+      'HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion',
+      '    Fonts    REG_SZ    HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts',
+      '',
+      'HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\FontSubstitutes',
+      'HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts\\Nested',
+    ].join('\r\n')
+    const { reg, calls } = registry({ [MACHINE]: [machineFonts], [USER]: [] }, listing)
+    expect((await reader())('C:\\Windows\\Fonts', reg)).toEqual(['C:\\Windows\\Fonts\\arial.ttf'])
+    expect(calls.filter((call) => call === `export ${USER}`)).toHaveLength(1)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('reads nothing where no program can be run', async () => {
+    expect((await reader())('C:\\Windows\\Fonts', null)).toEqual([])
   })
 })
 

@@ -139,53 +139,101 @@ export function parseWindowsRegistryFonts(
   return files
 }
 
-const WINDOWS_FONTS_KEY = 'SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts'
+const WINDOWS_NT_KEY = 'SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion'
+const REGISTRY_ROOTS = { HKLM: 'HKEY_LOCAL_MACHINE', HKCU: 'HKEY_CURRENT_USER' } as const
 const warnedRegistryRoots = new Set<string>()
 
-/**
- * Font files the Windows registry lists for this machine and this user; [] when it cannot
- * be read. The key is exported to a file, which `reg` writes in UTF-16: `reg query` prints in
- * the OEM code page, where a path in a script that page lacks (a Hangul folder on an English
- * Windows) comes out as question marks.
- */
-export function windowsRegistryFontFiles(systemFontsDir: string): string[] {
-  const files: string[] = []
+/** What is asked of `reg`. Each call throws when `reg` ends with an error. */
+export interface WindowsRegistry {
+  /** The key and its values as the text of a `.reg` file. */
+  exportKey(key: string): string
+  /** What `reg query` prints for the key: its values, then the keys directly under it. */
+  queryKey(key: string): string
+}
+
+/** `reg` on this machine; null where no program can be run. */
+function windowsRegistry(): WindowsRegistry | null {
   let execFileSync: typeof import('node:child_process').execFileSync
   try {
     ;({ execFileSync } = createRequire(import.meta.url)(
       'node:child_process',
     ) as typeof import('node:child_process'))
   } catch {
-    return files
+    return null
   }
-  const tempDir = process.env.TEMP || process.env.TMP
-  for (const root of ['HKLM', 'HKCU']) {
-    const file = join(tempDir ?? '', `ieum-fonts-${process.pid}-${root}.reg`)
-    try {
+  return {
+    // To a file, which `reg` writes in UTF-16: `reg query` prints in the OEM code page, where
+    // a path in a script that page lacks (a Hangul folder on an English Windows) comes out
+    // as question marks.
+    exportKey(key) {
+      const tempDir = process.env.TEMP || process.env.TMP
       if (!tempDir) throw new Error('no TEMP folder to export the key to')
-      execFileSync('reg', ['export', `${root}\\${WINDOWS_FONTS_KEY}`, file, '/y'], {
-        stdio: 'ignore',
+      const file = join(tempDir, `ieum-fonts-${process.pid}-${key.slice(0, key.indexOf('\\'))}.reg`)
+      try {
+        execFileSync('reg', ['export', key, file, '/y'], {
+          stdio: 'ignore',
+          windowsHide: true,
+          timeout: 5000,
+        })
+        return readFileSync(file, 'utf16le')
+      } finally {
+        try {
+          fs.unlinkSync(file)
+        } catch {
+          /* never written */
+        }
+      }
+    },
+    // key names are plain ASCII in every code page
+    queryKey(key) {
+      return execFileSync('reg', ['query', key], {
+        encoding: 'latin1',
+        stdio: ['ignore', 'pipe', 'ignore'],
         windowsHide: true,
         timeout: 5000,
       })
-      files.push(...parseWindowsRegistryFonts(readFileSync(file, 'utf16le'), systemFontsDir))
-    } catch (error) {
-      // `reg` ends with 1 for a key that is not there, as the user's is until a font is
-      // installed for that user alone. Anything else leaves fonts out without a trace.
-      const expected = root === 'HKCU' && (error as { status?: unknown }).status === 1
-      if (!expected && !warnedRegistryRoots.has(root)) {
-        warnedRegistryRoots.add(root)
-        console.warn(
-          `[font-metrics] Fonts registered under ${root} were not read; only the font folders are scanned:`,
-          error,
-        )
-      }
-    } finally {
+    },
+  }
+}
+
+/**
+ * Font files the Windows registry lists for this machine and this user. A key that could
+ * not be read is reported once and leaves its fonts out; the other key is still read.
+ *
+ * `reg` ends with 1 both for a key that is not there (the user's, until a font is installed
+ * for that user alone) and for one it failed to export, which it does now and then for a key
+ * it exports the next moment. So a failed export is not taken for a missing key: the user's
+ * key counts as missing only when its parent's listing does not name it, and a key that is
+ * there is exported a second time.
+ */
+export function windowsRegistryFontFiles(
+  systemFontsDir: string,
+  registry: WindowsRegistry | null = windowsRegistry(),
+): string[] {
+  const files: string[] = []
+  if (!registry) return files
+  for (const root of ['HKLM', 'HKCU'] as const) {
+    const key = `${root}\\${WINDOWS_NT_KEY}\\Fonts`
+    try {
+      let exported: string
       try {
-        fs.unlinkSync(file)
+        exported = registry.exportKey(key)
       } catch {
-        /* never written */
+        if (root === 'HKCU') {
+          const named = `${REGISTRY_ROOTS[root]}\\${WINDOWS_NT_KEY}\\Fonts`.toLowerCase()
+          const listing = registry.queryKey(`${root}\\${WINDOWS_NT_KEY}`)
+          if (!listing.split(/\r?\n/).some((line) => line.trim().toLowerCase() === named)) continue
+        }
+        exported = registry.exportKey(key)
       }
+      files.push(...parseWindowsRegistryFonts(exported, systemFontsDir))
+    } catch (error) {
+      if (warnedRegistryRoots.has(root)) continue
+      warnedRegistryRoots.add(root)
+      console.warn(
+        `[font-metrics] Fonts registered under ${root} were not read; only the font folders are scanned:`,
+        error,
+      )
     }
   }
   return files
