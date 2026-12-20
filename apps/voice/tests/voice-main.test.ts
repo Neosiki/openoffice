@@ -265,7 +265,7 @@ beforeEach(async () => {
     notifications: [],
   })
   Object.assign(opening, { paths: [], fails: null, goOn: null, holds: false, aborted: false })
-  speech.asked.length = 0
+  speech.begin()
   FakeRecording.running = null
   silent.recorder = false
   letGo()
