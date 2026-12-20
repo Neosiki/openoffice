@@ -17,6 +17,11 @@ pub enum Error {
     TooLong,
     /// The session was finished, or written by a newer version.
     Closed,
+    /// A recorder or a recovery is at work in this folder.
+    InUse,
+    /// Another program, such as a virus scanner, keeps a file of the folder to
+    /// itself. Trying again later helps.
+    Locked,
 }
 
 impl Error {
@@ -42,6 +47,8 @@ impl fmt::Display for Error {
             Error::Damaged => f.write_str("the sound is damaged"),
             Error::TooLong => f.write_str("the sound is too long"),
             Error::Closed => f.write_str("the recording cannot be continued"),
+            Error::InUse => f.write_str("the recording is being written"),
+            Error::Locked => f.write_str("another program holds a file of the recording"),
         }
     }
 }

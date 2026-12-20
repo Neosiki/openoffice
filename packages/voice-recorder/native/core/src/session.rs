@@ -28,6 +28,9 @@
 //! file that [`recover`] had to make up. `cutAtSample` appears only while a
 //! discarded part is being cut off.
 //!
+//! Beside it lies `recorder.lock`, an empty file that a live recorder keeps
+//! locked through the system. It may stay, and goes with the folder.
+//!
 //! While a recording runs, `durationMs`, `soundUntil` and `audio` are a few
 //! seconds old; everything else is written as soon as it changes.
 
@@ -40,6 +43,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::clock::to_iso;
+use crate::disk::{Disk, Handle, Lock, Real, patiently};
 use crate::opus_file::{self, Measured};
 use crate::{Error, PER_MS, Result};
 
@@ -244,31 +248,61 @@ pub fn pieces(sounds: &[Sound]) -> Vec<Piece> {
         .collect()
 }
 
-/// Reads `session.json`. `None` when it is missing or cannot be understood.
-#[must_use]
-pub fn read(dir: &Path) -> Option<Session> {
-    serde_json::from_slice(&fs::read(dir.join(FILE)).ok()?).ok()
+/// Reads `session.json`. `None` when there is none or it cannot be understood.
+/// Not being able to read it is an error: taking that for a missing file would
+/// let the next write destroy what it says.
+///
+/// Of a file from a newer version only what still fits is there, but its
+/// `version` always is.
+pub fn read(dir: &Path) -> Result<Option<Session>> {
+    patiently(|| match fs::read(dir.join(FILE)) {
+        Ok(bytes) => Ok(parse(&bytes)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    })
+}
+
+fn parse(bytes: &[u8]) -> Option<Session> {
+    let mut value: Value = serde_json::from_slice(bytes).ok()?;
+    // On its own and first: the rest may look different in a newer version.
+    let version = match value.as_object()?.get("version") {
+        None => VERSION,
+        Some(v) => v
+            .as_u64()
+            .map_or(u32::MAX, |v| u32::try_from(v).unwrap_or(u32::MAX)),
+    };
+    value["version"] = version.into();
+    match serde_json::from_value(value) {
+        Ok(session) => Some(session),
+        Err(_) if version > VERSION => Some(Session {
+            version,
+            ..Session::default()
+        }),
+        Err(_) => None,
+    }
 }
 
 /// Replaces `session.json` in one step: whoever reads it sees the old one or
 /// the new one. On Windows this fails while another program keeps the file open
 /// without sharing it; the caller tries again later.
-pub fn write(dir: &Path, json: &[u8]) -> Result<()> {
-    replace(&dir.join(FILE), &dir.join(TEMPORARY), |f| {
+pub(crate) fn write(disk: &dyn Disk, dir: &Path, json: &[u8]) -> Result<()> {
+    replace(disk, &dir.join(FILE), &dir.join(TEMPORARY), |f| {
         Ok(f.write_all(json)?)
     })
 }
 
 fn replace(
+    disk: &dyn Disk,
     path: &Path,
     temporary: &Path,
-    fill: impl FnOnce(&mut File) -> Result<()>,
+    fill: impl FnOnce(&mut dyn Handle) -> Result<()>,
 ) -> Result<()> {
-    let mut file = File::create(temporary)?;
-    fill(&mut file)?;
-    file.sync_all()?;
+    let mut file = disk.create(temporary, false)?;
+    fill(file.as_mut())?;
+    // Before the rename: a power cut must not leave the new name on nothing.
+    file.sync()?;
     drop(file);
-    fs::rename(temporary, path)?;
+    disk.rename(temporary, path)?;
     sync_dir(path.parent());
     Ok(())
 }
@@ -304,7 +338,7 @@ fn numbers(dir: &Path) -> io::Result<Vec<u32>> {
 }
 
 pub(crate) struct Opened {
-    /// `None` when the file is missing or unreadable.
+    /// As it is in the file. `None` when that is missing or makes no sense.
     pub session: Option<Session>,
     pub sounds: Vec<Sound>,
     /// The first number no file has.
@@ -314,13 +348,14 @@ pub(crate) struct Opened {
 /// Measures every sound file, drops the half page a crash left at its end, and
 /// carries out a cut that was begun.
 pub(crate) fn open(dir: &Path) -> Result<Opened> {
-    let mut session = read(dir);
+    let session = read(dir)?;
     let newer = session.as_ref().is_some_and(|s| s.version > VERSION);
-    let numbers = numbers(dir)?;
+    let numbers = patiently(|| Ok(numbers(dir)?))?;
     let mut sounds = Vec::new();
     for number in &numbers {
         let path = dir.join(file_name(*number));
-        let Measured { samples, bytes } = match opus_file::measure(File::open(&path)?) {
+        let measured = patiently(|| opus_file::measure(File::open(&path)?));
+        let Measured { samples, bytes } = match measured {
             Ok(m) => m,
             // No page of it is whole. It stays where it is, but holds no sound.
             Err(Error::Damaged | Error::Unsupported) => continue,
@@ -345,10 +380,7 @@ pub(crate) fn open(dir: &Path) -> Result<Opened> {
         .and_then(|s| s.cut_at_sample)
         .filter(|_| !newer)
     {
-        sounds = cut(dir, &sounds, keep)?;
-        if let Some(s) = &mut session {
-            s.cut_at_sample = None;
-        }
+        sounds = patiently(|| cut(&Real, dir, &sounds, keep))?;
     }
     Ok(Opened {
         session,
@@ -376,7 +408,7 @@ pub(crate) fn shortened(sounds: &[Sound], keep: u64) -> Vec<Sound> {
 
 /// Shortens the sound to `keep` samples: files behind it go, the one it falls
 /// in is replaced by its beginning. Doing it twice does no harm.
-pub(crate) fn cut(dir: &Path, sounds: &[Sound], keep: u64) -> Result<Vec<Sound>> {
+pub(crate) fn cut(disk: &dyn Disk, dir: &Path, sounds: &[Sound], keep: u64) -> Result<Vec<Sound>> {
     let kept = shortened(sounds, keep);
     for sound in sounds {
         let path = dir.join(sound.name());
@@ -388,7 +420,7 @@ pub(crate) fn cut(dir: &Path, sounds: &[Sound], keep: u64) -> Result<Vec<Sound>>
         };
         if left.samples < sound.samples {
             let from = BufReader::new(File::open(&path)?);
-            replace(&path, &path.with_extension("tmp"), |to| {
+            replace(disk, &path, &path.with_extension("tmp"), |to| {
                 let mut to = io::BufWriter::new(to);
                 opus_file::cut(from, left.samples, &mut to)?;
                 Ok(to.flush()?)
@@ -402,16 +434,21 @@ pub(crate) fn cut(dir: &Path, sounds: &[Sound], keep: u64) -> Result<Vec<Sound>>
 /// Opens a session folder that no recorder is writing any more, in whatever
 /// state it was left, and ends it there. All the sound is kept, also the part a
 /// question was still open about. A finished session comes back as it is.
+///
+/// Fails with [`Error::InUse`] while a recorder is alive in the folder, and with
+/// [`Error::Locked`] while another program holds a file of it.
 pub fn recover(dir: &Path) -> Result<Session> {
+    let _lock = Lock::take(dir)?;
     let Opened {
-        session, sounds, ..
+        session: before,
+        sounds,
+        ..
     } = open(dir)?;
     let audio = pieces(&sounds);
     let duration_ms = audio.last().map_or(0, |p| p.start_ms + p.duration_ms);
-    let lost = session.is_none();
-    let mut s = session.unwrap_or_default();
-    let before = read(dir);
-    if lost {
+    let mut s = before.clone().unwrap_or_default();
+    s.cut_at_sample = None;
+    if before.is_none() {
         s.started_at = to_iso(first_written(dir, &sounds).unwrap_or(0));
     }
     s.duration_ms = duration_ms;
@@ -429,7 +466,7 @@ pub fn recover(dir: &Path) -> Result<Session> {
     }
     if s.version <= VERSION && before.as_ref() != Some(&s) {
         let json = serde_json::to_vec_pretty(&s).map_err(|e| Error::Io(e.into()))?;
-        write(dir, &json)?;
+        patiently(|| write(&Real, dir, &json))?;
     }
     Ok(s)
 }
@@ -488,15 +525,15 @@ mod tests {
     #[test]
     fn a_reader_holding_the_file_never_costs_the_old_one() {
         let dir = tempfile::tempdir().unwrap();
-        write(dir.path(), b"one").unwrap();
+        write(&Real, dir.path(), b"one").unwrap();
         let held = File::open(dir.path().join(FILE)).unwrap();
         // Rust shares deletion as Node does, so this works; a stricter program
         // makes it fail, and then the old file is still whole.
-        let wrote = write(dir.path(), b"two");
+        let wrote = write(&Real, dir.path(), b"two");
         let now = fs::read(dir.path().join(FILE)).unwrap();
         assert_eq!(now, if wrote.is_ok() { b"two" } else { b"one" });
         drop(held);
-        write(dir.path(), b"three").unwrap();
+        write(&Real, dir.path(), b"three").unwrap();
         assert_eq!(fs::read(dir.path().join(FILE)).unwrap(), b"three");
     }
 }

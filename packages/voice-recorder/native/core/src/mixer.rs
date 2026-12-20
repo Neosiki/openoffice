@@ -26,6 +26,15 @@ impl Pcm<'_> {
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
+
+    /// Nothing but zeros, as a microphone that is cut off gives.
+    #[must_use]
+    pub fn is_silent(&self) -> bool {
+        match self {
+            Pcm::F32(x) => x.iter().all(|v| *v == 0.0 || !v.is_finite()),
+            Pcm::I16(x) => x.iter().all(|v| *v == 0),
+        }
+    }
 }
 
 impl Mixer {

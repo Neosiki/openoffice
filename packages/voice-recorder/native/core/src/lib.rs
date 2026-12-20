@@ -14,6 +14,7 @@
 pub mod clock;
 pub mod codec;
 pub mod convert;
+mod disk;
 mod error;
 pub mod formats;
 pub mod machine;

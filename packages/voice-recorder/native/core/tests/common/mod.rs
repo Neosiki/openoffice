@@ -50,6 +50,8 @@ pub struct Rig {
     pub synced: Vec<(PathBuf, u64)>,
     pub jobs: usize,
     pub done: Option<FinishReason>,
+    /// Jobs may fail.
+    pub tolerant: bool,
 }
 
 impl Rig {
@@ -67,6 +69,7 @@ impl Rig {
             synced: vec![],
             jobs: 0,
             done: None,
+            tolerant: false,
         };
         r.poll();
         r
@@ -75,13 +78,15 @@ impl Rig {
     pub fn poll(&mut self) {
         let step = self.rec.poll(now(self.t));
         for c in &step.commands {
-            if let Command::Finished { reason } = c {
+            if let Command::Finished { reason, complete } = c {
+                assert!(complete);
                 assert_eq!(self.done.replace(*reason), None);
             }
         }
         self.commands.extend(step.commands);
         if let Some(job) = step.sync {
-            job.run().unwrap();
+            let done = job.run();
+            assert!(done.is_ok() || self.tolerant, "{done:?}");
             self.jobs += 1;
             self.synced = sound_files(&self.dir)
                 .into_iter()

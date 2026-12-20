@@ -2,25 +2,22 @@
 //! day of any format stays far below it.
 
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::io::Write;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 const MOST: usize = 256 << 20;
 
 static HELD: AtomicUsize = AtomicUsize::new(0);
+static LEAVING: AtomicBool = AtomicBool::new(false);
 
 pub struct Limited;
 
 fn take(bytes: usize) {
-    if HELD
+    let held = HELD
         .fetch_add(bytes, Ordering::Relaxed)
-        .saturating_add(bytes)
-        > MOST
-    {
-        // Nothing here may allocate, so the line is ready made.
-        let line = b"{\"error\":\"memory\",\"message\":\"the sound asks for too much memory\"}\n";
-        let _ = std::io::stderr().write_all(line);
-        std::process::exit(super::Failure::Memory as i32);
+        .saturating_add(bytes);
+    // Only once: leaving needs a little memory itself.
+    if held > MOST && !LEAVING.swap(true, Ordering::Relaxed) {
+        super::leave(super::Failure::Memory, "the sound asks for too much memory");
     }
 }
 

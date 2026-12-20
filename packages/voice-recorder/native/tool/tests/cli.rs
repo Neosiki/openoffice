@@ -298,14 +298,29 @@ fn a_file_that_asks_for_too_much_memory_stops_only_this_program() {
     // is refused by its reader; a Vorbis packet that never ends is not.
     let bad = p.at("endless.ogg");
     let head = fs::read(fixture("stereo.ogg")).unwrap();
-    let mut pages = head[..58].to_vec();
-    let mut template = head[58..].to_vec();
-    template.truncate(27);
-    for sequence in 1..5_000u32 {
-        let mut page = template.clone();
-        page[5] = u8::from(sequence > 1);
+    let pages = endless(&head[..58], &head[58..85], 1);
+    fs::write(&bad, pages).unwrap();
+    fails(&["probe", "--in", &bad], 10, "memory");
+    // The same after some sound has been written: nothing half made stays.
+    let late = p.at("late.ogg");
+    let start = head.windows(4).rposition(|w| w == b"OggS").unwrap();
+    fs::write(&late, endless(&head[..start], &head[start..start + 27], 5)).unwrap();
+    let (speech, opus) = (p.at("half.s16"), p.at("half.opus"));
+    let args = [
+        "convert", "--in", &late, "--speech", &speech, "--opus", &opus,
+    ];
+    fails(&args, 10, "memory");
+    assert!(!Path::new(&speech).exists() && !Path::new(&opus).exists());
+}
+
+/// `before`, and then a packet that goes on for 5000 pages.
+fn endless(before: &[u8], page: &[u8], first: u32) -> Vec<u8> {
+    let mut pages = before.to_vec();
+    for n in 0..5_000u32 {
+        let mut page = page.to_vec();
+        page[5] = u8::from(n > 0);
         page[6..14].copy_from_slice(&u64::MAX.to_le_bytes());
-        page[18..22].copy_from_slice(&sequence.to_le_bytes());
+        page[18..22].copy_from_slice(&(first + n).to_le_bytes());
         page[22..26].fill(0);
         page[26] = 255;
         page.resize(27 + 255 * 256, 255);
@@ -313,8 +328,7 @@ fn a_file_that_asks_for_too_much_memory_stops_only_this_program() {
         page[22..26].copy_from_slice(&sum.to_le_bytes());
         pages.extend(page);
     }
-    fs::write(&bad, pages).unwrap();
-    fails(&["probe", "--in", &bad], 10, "memory");
+    pages
 }
 
 fn crc(bytes: &[u8]) -> u32 {
@@ -368,4 +382,35 @@ fn cuts_recovers_and_makes_the_mp3_head() {
         4,
         "unsupported",
     );
+}
+
+#[test]
+fn leaves_a_folder_alone_that_a_recorder_writes() {
+    use ieum_voice_core::clock::Now;
+    use ieum_voice_core::machine::{Limits, Platform};
+    use ieum_voice_core::recorder::{Options, Recorder};
+    let p = Place::new();
+    let dir = p.at("live");
+    let options = Options {
+        platform: Platform::Computer,
+        microphone: None,
+        complexity: 0,
+        limits: Limits::default(),
+    };
+    let now = Now {
+        boot_ms: 0,
+        wall_ms: 0,
+    };
+    let live = Recorder::start(Path::new(&dir), &options, now).unwrap();
+    fails(&["recover", "--dir", &dir], 12, "in-use");
+    drop(live);
+    assert_eq!(ok(&["recover", "--dir", &dir])["state"], "finished");
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        let file = Path::new(&dir).join("session.json");
+        let mut hold = fs::OpenOptions::new();
+        let _held = hold.read(true).share_mode(0).open(file).unwrap();
+        fails(&["recover", "--dir", &dir], 13, "locked");
+    }
 }

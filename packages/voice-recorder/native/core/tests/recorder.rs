@@ -20,7 +20,7 @@ const LONG: i64 = 10 * 60_000;
 fn what_goes_in_is_what_comes_out() {
     let dir = tempdir().unwrap();
     let mut r = Rig::start(dir.path());
-    assert!(r.commands.contains(&Command::Open { device: None }));
+    assert!(matches!(r.commands[0], Command::Open { device: None, .. }));
     r.record(12_340);
     let s = r.finish();
     assert_eq!(s.state, State::Finished);
@@ -431,16 +431,269 @@ fn a_locked_session_file_is_written_later() {
         .unwrap();
     r.rec.event(Event::Pause, now(r.t));
     let mut failed = 0;
-    for _ in 0..30 {
+    for _ in 0..40 {
         r.t += 100;
         let step = r.rec.poll(now(r.t));
         r.commands.extend(step.commands);
         failed += usize::from(step.sync.is_some_and(|j| j.run().is_err()));
     }
-    assert!((4..=8).contains(&failed), "{failed}");
+    assert!((5..=9).contains(&failed), "{failed}");
     assert_eq!(r.notices(), [Notice::CannotWrite]);
+    assert_eq!(r.rec.status().notices, [Notice::CannotWrite]);
     drop(lock);
     r.silent(1_000);
+    assert!(r.rec.status().notices.is_empty());
     assert_eq!(session(dir.path()).state, State::Paused);
     assert_eq!(r.finish().duration_ms, 1_000);
+}
+
+/// A scanner that holds the file for a moment, again and again.
+#[cfg(windows)]
+#[test]
+fn a_short_hold_of_the_session_file_is_nobodys_business() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let dir = tempdir().unwrap();
+    let mut r = Rig::start(dir.path());
+    r.tolerant = true;
+    for _ in 0..5 {
+        r.record(3_900);
+        let hold = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(dir.path().join("session.json"))
+            .unwrap();
+        r.record(300);
+        drop(hold);
+        r.record(600);
+    }
+    assert!(r.notices().is_empty(), "{:?}", r.notices());
+    assert_eq!(r.finish().duration_ms, 24_000);
+}
+
+/// Being unable to read what is there must never end in writing over it.
+#[cfg(windows)]
+#[test]
+fn held_files_are_waited_for_and_never_taken_for_missing() {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::time::Duration;
+    let hold = |path: &std::path::Path, share: u32| {
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(share)
+            .open(path)
+            .unwrap()
+    };
+    for (file, share) in [
+        ("session.json", 4),
+        ("session.json", 0),
+        ("audio/0001.opus", 0),
+    ] {
+        let dir = tempdir().unwrap();
+        let mut r = Rig::start(dir.path());
+        r.record(5_000);
+        r.call(60_000);
+        r.record(5_000);
+        r.event(Event::Pause);
+        let t = r.t;
+        drop(r);
+        let path = dir.path().join(file);
+        let before = session(dir.path());
+        let held = hold(&path, share);
+        assert!(matches!(recover(dir.path()), Err(Error::Locked)), "{file}");
+        let again = Recorder::resume(dir.path(), &options(), Reason::Recorder, now(t));
+        assert!(matches!(again, Err(Error::Locked)), "{file}");
+        assert!(Recorder::start(dir.path(), &options(), now(t)).is_err());
+        drop(held);
+        assert_eq!(session(dir.path()), before);
+        // A short hold only makes it take a little longer.
+        let held = hold(&path, share);
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            drop(held);
+        });
+        let rec = Recorder::resume(dir.path(), &options(), Reason::Recorder, now(t)).unwrap();
+        release.join().unwrap();
+        let r = Rig::with(rec, dir.path(), t);
+        assert_eq!(session(dir.path()).gaps.len(), 1);
+        assert_eq!(session(dir.path()).state, State::Paused);
+        drop(r);
+    }
+}
+
+#[test]
+fn one_recorder_holds_the_folder_until_it_is_done() {
+    let dir = tempdir().unwrap();
+    let mut r = Rig::start(dir.path());
+    r.record(5_000);
+    let closed_out = |dir: &std::path::Path| {
+        matches!(recover(dir), Err(Error::InUse))
+            && matches!(
+                Recorder::resume(dir, &options(), Reason::Recorder, now(0)),
+                Err(Error::InUse)
+            )
+            && matches!(Recorder::start(dir, &options(), now(0)), Err(Error::InUse))
+    };
+    assert!(closed_out(dir.path()));
+    r.record(5_000);
+    // Reading along is fine.
+    assert_eq!(session(dir.path()).state, State::Recording);
+    assert!(sound(dir.path(), &session(dir.path())).len() > 48_000);
+    let s = r.finish();
+    assert_eq!(s.duration_ms, 10_000);
+    // Finished was said: the folder is free although the recorder still exists.
+    assert_eq!(recover(dir.path()).unwrap(), s);
+    fs::remove_dir_all(dir.path()).unwrap();
+    assert!(!dir.path().exists());
+    drop(r);
+
+    // A recorder that dies lets go as well, also with a job still out.
+    let dir = tempdir().unwrap();
+    let mut rec = Recorder::start(dir.path(), &options(), now(0)).unwrap();
+    let job = rec.poll(now(0)).sync.unwrap();
+    drop(rec);
+    assert!(closed_out(dir.path()), "the job still writes");
+    drop(job);
+    assert!(Recorder::resume(dir.path(), &options(), Reason::Recorder, now(0)).is_ok());
+}
+
+#[test]
+fn a_newer_file_of_any_shape_is_left_alone() {
+    let dir = tempdir().unwrap();
+    let mut r = Rig::start(dir.path());
+    r.record(3_000);
+    drop(r);
+    for text in [
+        r#"{"version":2,"state":{"k":"recording"},"gaps":{"a":1}}"#,
+        r#"{"version":"2b","gaps":[]}"#,
+        r#"{"version":99999999999,"startedAt":7}"#,
+    ] {
+        fs::write(dir.path().join("session.json"), text).unwrap();
+        assert!(recover(dir.path()).unwrap().duration_ms > 2_400);
+        assert!(Recorder::resume(dir.path(), &options(), Reason::Recorder, now(0)).is_err());
+        assert_eq!(
+            fs::read_to_string(dir.path().join("session.json")).unwrap(),
+            text
+        );
+    }
+}
+
+#[test]
+fn a_night_is_asked_about_also_when_the_recorder_died_in_it() {
+    let dir = tempdir().unwrap();
+    let mut r = Rig::start(dir.path());
+    r.record(5_000);
+    let t = r.t + 12 * 3_600_000;
+    drop(r);
+    let rec = Recorder::resume(dir.path(), &options(), Reason::Sleep, now(t)).unwrap();
+    let mut r = Rig::with(rec, dir.path(), t);
+    assert!(matches!(
+        r.commands[..],
+        [Command::Notify {
+            notice: Notice::AskAfterSleep { .. }
+        }]
+    ));
+    assert_eq!(session(dir.path()).state, State::Asking);
+    r.event(Event::Resume);
+    r.record(1_000);
+    let s = r.finish();
+    assert_eq!(s.gaps.len(), 1);
+    assert_eq!(s.gaps[0].reason, Reason::Sleep);
+}
+
+#[test]
+fn a_loop_that_stood_still_loses_nothing() {
+    let dir = tempdir().unwrap();
+    let mut r = Rig::start(dir.path());
+    r.record(5_000);
+    r.commands.clear();
+    // Twenty seconds without a poll; the sound waited and comes first.
+    let x = [0.1f32; 4_800];
+    for _ in 0..200 {
+        r.t += 100;
+        r.rec.push(Pcm::F32(&x), 48_000, 1, now(r.t));
+    }
+    r.poll();
+    assert!(r.commands.is_empty());
+    let s = r.finish();
+    assert_eq!((s.duration_ms, s.gaps.len()), (25_000, 0));
+}
+
+/// Jobs that run late on another thread, rates that change, pauses, lost
+/// microphones, stalls and crashes, in any order: sound, time and breaks agree.
+#[test]
+fn whatever_happens_the_files_and_the_account_agree() {
+    let mut seed = 7u64;
+    let mut random = move |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % n
+    };
+    let rates = [
+        8_000u32, 11_025, 16_000, 22_050, 44_100, 48_000, 96_000, 7_999,
+    ];
+    for round in 0..60 {
+        let dir = tempdir().unwrap();
+        let mut rec = Recorder::start(dir.path(), &options(), now(0)).unwrap();
+        let (mut t, mut rate, mut number) = (0i64, 48_000, 0);
+        let mut job = None;
+        let mut done = None;
+        for step in 0..900 {
+            t += 20;
+            if step < 500 {
+                if random(40) == 0 {
+                    rate = rates[random(8) as usize];
+                }
+                let x = vec![0.1; rate as usize / 50];
+                rec.push(Pcm::F32(&x), rate, 1, now(t));
+                match random(60) {
+                    0 => rec.event(Event::Pause, now(t)),
+                    1 => rec.event(Event::Resume, now(t)),
+                    2 => rec.event(Event::Lost { number }, now(t)),
+                    3 => t += random(3_000) as i64,
+                    _ => {}
+                }
+                if step > 20 && random(150) == 0 {
+                    drop(job.take());
+                    drop(rec);
+                    let copy = tempdir().unwrap();
+                    copy_dir(dir.path(), copy.path());
+                    let there = recover(copy.path()).unwrap().duration_ms;
+                    rec =
+                        Recorder::resume(dir.path(), &options(), Reason::Recorder, now(t)).unwrap();
+                    assert_eq!(rec.status().duration_ms, there);
+                }
+            } else if step == 500 {
+                rec.event(
+                    Event::Finish {
+                        reason: FinishReason::Person,
+                    },
+                    now(t),
+                );
+            }
+            let s = rec.poll(now(t));
+            for c in s.commands {
+                match c {
+                    Command::Open { number: n, .. } => number = n,
+                    Command::Finished { complete, .. } => done = Some(complete),
+                    _ => {}
+                }
+            }
+            if let Some(j) = s.sync {
+                assert!(job.replace(j).is_none());
+            }
+            if random(10) == 0
+                && let Some(j) = job.take()
+            {
+                ieum_voice_core::recorder::SyncJob::run(j).unwrap();
+            }
+        }
+        assert_eq!(done, Some(true), "round {round}");
+        let s = session(dir.path());
+        let x = sound(dir.path(), &s);
+        assert_eq!(x.len() as u64 / PER_MS, s.duration_ms, "round {round}");
+        assert!(s.gaps.is_sorted_by_key(|g| g.at_ms));
+        assert!(s.gaps.iter().all(|g| g.at_ms < s.duration_ms));
+        assert_eq!(recover(dir.path()).unwrap(), s, "round {round}");
+    }
 }

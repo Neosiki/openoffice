@@ -28,6 +28,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Mutex;
 
 use ieum_voice_core::convert::{SPEECH_RATE, Sink, convert, to_s16};
 use ieum_voice_core::formats::{self, Raw, Sound, Source};
@@ -55,6 +56,10 @@ enum Failure {
     OutputClosed = 9,
     Memory = 10,
     Internal = 11,
+    /// A recorder is alive in the folder.
+    InUse = 12,
+    /// Another program holds a file of the folder. Trying again later helps.
+    Locked = 13,
 }
 
 impl Failure {
@@ -70,6 +75,8 @@ impl Failure {
             Failure::OutputClosed => "output-closed",
             Failure::Memory => "memory",
             Failure::Internal => "internal",
+            Failure::InUse => "in-use",
+            Failure::Locked => "locked",
         }
     }
 
@@ -82,6 +89,8 @@ impl Failure {
             Error::Damaged => Failure::Damaged,
             Error::TooLong => Failure::TooLong,
             Error::Closed => Failure::Closed,
+            Error::InUse => Failure::InUse,
+            Error::Locked => Failure::Locked,
         }
     }
 
@@ -116,8 +125,7 @@ type Answer = Result<Option<Value>, Stop>;
 
 fn main() -> ExitCode {
     std::panic::set_hook(Box::new(|_| {
-        Failure::Internal.tell("the sound could not be read");
-        std::process::exit(Failure::Internal as i32);
+        leave(Failure::Internal, "the sound could not be read");
     }));
     let mut args = std::env::args_os().skip(1);
     let command = args.next().unwrap_or_default();
@@ -237,27 +245,48 @@ impl Input {
     }
 }
 
-/// Files this run makes. They are taken away again when it fails.
+/// Files this run makes. They are taken away again when it fails, also when it
+/// ends in the middle of something: see [`leave`].
 #[derive(Default)]
-struct Made(Vec<PathBuf>);
+struct Made;
+
+static MADE: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+fn take_away() {
+    // Not `lock`: the one who holds it may be the one who is leaving.
+    if let Ok(mut made) = MADE.try_lock() {
+        for path in made.drain(..) {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
+/// Ends the program from wherever it is.
+fn leave(failure: Failure, message: &str) -> ! {
+    failure.tell(message);
+    take_away();
+    std::process::exit(failure as i32)
+}
 
 impl Made {
     fn create(&mut self, path: &Path) -> io::Result<File> {
         let file = OpenOptions::new().write(true).create_new(true).open(path)?;
-        self.0.push(path.to_owned());
+        if let Ok(mut made) = MADE.lock() {
+            made.push(path.to_owned());
+        }
         Ok(file)
     }
 
-    fn keep(mut self) {
-        self.0.clear();
+    fn keep(self) {
+        if let Ok(mut made) = MADE.lock() {
+            made.clear();
+        }
     }
 }
 
 impl Drop for Made {
     fn drop(&mut self) {
-        for path in &self.0 {
-            let _ = fs::remove_file(path);
-        }
+        take_away();
     }
 }
 
@@ -361,7 +390,7 @@ fn convert_to(a: &Args) -> Answer {
             if a.opus.is_none() { SPEECH_RATE } else { RATE },
         )?,
     };
-    let mut made = Made::default();
+    let mut made = Made;
     let mut create = |path: &Option<PathBuf>| -> io::Result<Option<BufWriter<File>>> {
         let file = path.as_ref().map(|p| made.create(p)).transpose()?;
         Ok(file.map(|f| BufWriter::with_capacity(1 << 16, f)))
@@ -392,7 +421,7 @@ fn cut(a: &Args) -> Answer {
         return Err(Stop::Usage("--to-ms and --out are needed"));
     };
     let from = a.one()?.open()?;
-    let mut made = Made::default();
+    let mut made = Made;
     let mut out = BufWriter::new(made.create(path)?);
     opus_file::cut(from, to_ms.saturating_mul(PER_MS), &mut out)?;
     out.flush()?;
@@ -419,7 +448,7 @@ fn mp3_head(a: &Args) -> Answer {
     }
     let sound = Mp3::open(from)?;
     let head = sound.mp4_head()?;
-    let mut made = Made::default();
+    let mut made = Made;
     let mut out = made.create(path)?;
     out.write_all(&head)?;
     out.flush()?;

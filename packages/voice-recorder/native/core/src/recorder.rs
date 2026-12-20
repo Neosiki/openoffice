@@ -1,7 +1,10 @@
 //! A recording: the microphone's samples in, a session folder out.
 //!
-//! The platform runs one loop, several times a second, on a thread of its own
-//! that the microphone's callback only fills a buffer for:
+//! The platform runs one loop, several times a second, on a thread of its own.
+//! **None of this may be called from the microphone's callback:** every call,
+//! [`Recorder::push`] too, may write to the disk and wait for it. The callback
+//! only stamps the sound and puts it into a buffer of ten seconds or more, which
+//! the loop empties:
 //!
 //! 1. [`Recorder::push`] every piece of sound that is ready, stamped with the
 //!    time **its last sample was captured**.
@@ -9,19 +12,31 @@
 //! 3. [`Recorder::poll`], then do the commands, and run the [`SyncJob`] on this
 //!    thread or, better, on another one: a slow disk must not hold up the sound.
 //!
-//! The loop ends at [`Command::Finished`]. A program that is being shut down
-//! sends [`Event::Finish`], polls, runs the job and may go.
+//! When the loop was held up, the sound that waited comes first, or the time
+//! without a call is taken for sleep.
+//!
+//! The loop ends at [`Command::Finished`], which comes only when everything is on
+//! disk, however long a full or missing disk makes that take. A program that the
+//! system is ending sends [`Event::SystemEnding`] and goes on with the loop for as
+//! long as it is let: `Finished` then comes after three seconds at the latest,
+//! and says whether it is `complete`.
+//!
+//! A live recorder holds the folder: a second one, and a recovery, fail with
+//! [`Error::InUse`] until it has finished, is dropped, or its process is gone.
+//! On an iPhone the folder must lie in the app's own container, because the
+//! system ends apps that are suspended with a lock in a shared one.
 //!
 //! What a sudden end costs: the program alone, half a second (one page); the
 //! power, what came after the last sync, four to five seconds.
 
-use std::fs::{self, File, OpenOptions};
-use std::io::{Seek, SeekFrom, Write};
+use std::fs;
+use std::io::SeekFrom;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::clock::{Now, from_iso, to_iso};
+use crate::disk::{Disk, Handle, Lock, Real};
 use crate::formats::RATES;
 use crate::machine::{ClosedBreak, Command, Event, Limits, Machine, Notice, Platform, Saved};
 use crate::mixer::Mixer;
@@ -39,9 +54,14 @@ const SYNC_EVERY_MS: i64 = 4_000;
 const RETRY_MS: i64 = 500;
 /// Encoded sound kept while the disk does not take it: about a quarter hour.
 const MAX_HELD: usize = 4 << 20;
-/// How long the end waits for a disk that does not answer. The sound that did
-/// get there is whole, and opening the folder again repairs the rest.
-const GIVE_UP_MS: i64 = 30_000;
+/// How long writing may fail before the person hears of it, and how often they
+/// hear it again.
+const WARN_AFTER_MS: i64 = 3_000;
+const WARN_AGAIN_MS: i64 = 60_000;
+/// This much waiting sound is worth a word at once: some fifteen seconds.
+const MUCH_HELD: usize = 1 << 16;
+/// How long the end waits for a bad disk once the system is ending the program.
+const ENDING_MS: i64 = 3_000;
 
 #[derive(Debug, Clone)]
 pub struct Options {
@@ -65,7 +85,11 @@ pub struct Step {
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
+    /// `finished` while the last of it is still being saved: see `saving`.
     pub state: State,
+    /// The recording has ended, but not all of it is on disk yet. The program
+    /// must not go before [`Command::Finished`].
+    pub saving: bool,
     pub duration_ms: u64,
     /// The loudest sample since the last question, 0 to 1.
     pub level: f32,
@@ -74,6 +98,8 @@ pub struct Status {
     pub microphone: Option<Device>,
     pub open_gap: Option<OpenGap>,
     pub confirm_from_ms: Option<u64>,
+    /// Everything the person was told that is still true.
+    pub notices: Vec<Notice>,
 }
 
 #[derive(Default)]
@@ -91,12 +117,14 @@ pub struct SyncJob {
     json: Vec<u8>,
     number: u64,
     dir: PathBuf,
+    disk: Arc<dyn Disk>,
+    lock: Option<Arc<Lock>>,
     shared: Arc<Shared>,
 }
 
 enum Sync {
     /// The file still being written.
-    Running(File),
+    Running(Box<dyn Handle>),
     /// The file that is complete, and the cut a person asked for, with the
     /// `session.json` that lets a recovery finish it.
     Last(PathBuf, Option<Cut>),
@@ -113,16 +141,16 @@ impl SyncJob {
     /// the person and tries again.
     pub fn run(self) -> Result<()> {
         match &self.sound {
-            Sync::Running(sound) => sound.sync_all()?,
+            Sync::Running(sound) => sound.sync()?,
             Sync::Last(path, cut) => {
-                OpenOptions::new().write(true).open(path)?.sync_all()?;
+                self.disk.open(path)?.sync()?;
                 if let Some(cut) = cut {
-                    session::write(&self.dir, &cut.json)?;
-                    session::cut(&self.dir, &cut.sounds, cut.keep)?;
+                    session::write(&*self.disk, &self.dir, &cut.json)?;
+                    session::cut(&*self.disk, &self.dir, &cut.sounds, cut.keep)?;
                 }
             }
         }
-        session::write(&self.dir, &self.json)?;
+        session::write(&*self.disk, &self.dir, &self.json)?;
         self.shared.done.store(self.number, Ordering::Release);
         Ok(())
     }
@@ -133,6 +161,8 @@ impl Drop for SyncJob {
         if self.shared.done.load(Ordering::Acquire) != self.number {
             self.shared.failed.store(true, Ordering::Release);
         }
+        // First the folder, so that it is free when `Finished` says so.
+        self.lock = None;
         self.shared.busy.store(false, Ordering::Release);
     }
 }
@@ -140,10 +170,11 @@ impl Drop for SyncJob {
 /// The sound file being written. Bytes the disk refuses wait here.
 struct SoundFile {
     /// `None` once the recording has ended and everything is written.
-    file: Option<File>,
+    file: Option<Box<dyn Handle>>,
     len: u64,
     held: Vec<u8>,
     retry_at: Option<i64>,
+    failing_since: Option<i64>,
 }
 
 impl SoundFile {
@@ -168,10 +199,12 @@ impl SoundFile {
                 self.held.clear();
                 self.held.shrink_to(1 << 16);
                 self.retry_at = None;
+                self.failing_since = None;
                 true
             }
             Err(_) => {
                 self.retry_at = Some(now.boot_ms + RETRY_MS);
+                self.failing_since.get_or_insert(now.boot_ms);
                 false
             }
         }
@@ -191,6 +224,9 @@ struct Stream {
 
 pub struct Recorder {
     dir: PathBuf,
+    disk: Arc<dyn Disk>,
+    /// `None` once the recording is done.
+    lock: Option<Arc<Lock>>,
     machine: Machine,
     writer: OpusWriter,
     file: SoundFile,
@@ -219,14 +255,18 @@ pub struct Recorder {
     synced: u64,
     sync_at: i64,
     retry_at: i64,
-    told_cannot_write: bool,
+    /// Since when jobs have failed, and whether the encoder refuses.
+    failing_since: Option<i64>,
+    encoder_fails: bool,
+    warned_at: Option<i64>,
     ending: Option<Ending>,
     pending: Vec<Command>,
 }
 
 struct Ending {
     reason: FinishReason,
-    give_up_at: i64,
+    /// Only when the system is ending the program.
+    give_up_at: Option<i64>,
     /// The version of `session.json` that ends it.
     version: Option<u64>,
     told: bool,
@@ -236,6 +276,12 @@ impl Recorder {
     /// Begins a recording in a folder that holds none yet. The microphone is
     /// asked for by the first [`Recorder::poll`].
     pub fn start(dir: &Path, options: &Options, now: Now) -> Result<Self> {
+        Self::start_on(Arc::new(Real), dir, options, now)
+    }
+
+    fn start_on(disk: Arc<dyn Disk>, dir: &Path, options: &Options, now: Now) -> Result<Self> {
+        fs::create_dir_all(dir)?;
+        let lock = Lock::take(dir)?;
         let opened = session::open(dir)?;
         if opened.session.is_some() || opened.next != 1 {
             return Err(Error::Closed);
@@ -246,13 +292,17 @@ impl Recorder {
             options.microphone.clone(),
             now,
         );
-        Self::begin(dir, options, machine, Vec::new(), 1, now)
+        Self::begin((disk, lock), dir, options, machine, (Vec::new(), 1), now)
     }
 
     /// Goes on in a folder whose recorder died, in a new sound file. The time
-    /// since its last sound becomes a break with the reason `why`. Not for a
-    /// folder that is finished, and not while another recorder writes it.
+    /// since its last sound becomes a break with the reason `why`. After a long
+    /// sleep of a computer it asks first, as a recorder that lived through it
+    /// would. [`Error::Closed`] for a folder that is finished, [`Error::InUse`]
+    /// while another recorder is alive in it, [`Error::Locked`] while another
+    /// program holds one of its files: then try again.
     pub fn resume(dir: &Path, options: &Options, why: Reason, now: Now) -> Result<Self> {
+        let lock = Lock::take(dir)?;
         let opened = session::open(dir)?;
         let sounds: Vec<Sound> = opened
             .sounds
@@ -304,7 +354,14 @@ impl Recorder {
             saved,
             now,
         );
-        let mut recorder = Self::begin(dir, options, machine, sounds, opened.next, now)?;
+        let mut recorder = Self::begin(
+            (Arc::new(Real), lock),
+            dir,
+            options,
+            machine,
+            (sounds, opened.next),
+            now,
+        )?;
         recorder.started_ms = from_iso(&session.started_at)
             .filter(|t| *t > 0)
             .unwrap_or(last_wall - duration_ms as i64);
@@ -314,11 +371,11 @@ impl Recorder {
     }
 
     fn begin(
+        (disk, lock): (Arc<dyn Disk>, Lock),
         dir: &Path,
         options: &Options,
         machine: Machine,
-        sounds: Vec<Sound>,
-        number: u32,
+        (sounds, number): (Vec<Sound>, u32),
         now: Now,
     ) -> Result<Self> {
         let path = dir.join(session::file_name(number));
@@ -326,10 +383,7 @@ impl Recorder {
             fs::create_dir_all(audio)?;
         }
         // Never over a file that is there.
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)?;
+        let mut file = disk.create(&path, true)?;
         let mut writer = OpusWriter::new(number, options.complexity)?;
         file.write_all(&writer.out)?;
         let file = SoundFile {
@@ -337,11 +391,14 @@ impl Recorder {
             len: writer.out.len() as u64,
             held: Vec::new(),
             retry_at: None,
+            failing_since: None,
         };
         writer.out.clear();
         session::sync_dir(path.parent());
         Ok(Self {
             dir: dir.to_owned(),
+            disk,
+            lock: Some(Arc::new(lock)),
             machine,
             writer,
             file,
@@ -362,7 +419,9 @@ impl Recorder {
             synced: 0,
             sync_at: now.boot_ms,
             retry_at: now.boot_ms,
-            told_cannot_write: false,
+            failing_since: None,
+            encoder_fails: false,
+            warned_at: None,
             ending: None,
             pending: Vec::new(),
         })
@@ -370,13 +429,15 @@ impl Recorder {
 
     /// Takes a piece of sound whose last sample was captured at `at`. Any rate,
     /// any number of channels, and both may change from piece to piece.
+    ///
+    /// May write to the disk: not for the microphone's callback.
     pub fn push(&mut self, pcm: Pcm<'_>, rate: u32, channels: u16, at: Now) {
         let frames = pcm.len() / usize::from(channels.max(1));
         if frames == 0 || !RATES.contains(&rate) || self.ending.is_some() {
             return;
         }
         let length_ms = (frames as u64 * 1000).div_ceil(u64::from(rate)) as i64;
-        let taken = self.machine.sound(at, length_ms);
+        let taken = self.machine.sound(at, length_ms, pcm.is_silent());
         self.end_stream_if(|s, breaks| {
             s.breaks != breaks || s.rate != rate || s.channels != channels
         });
@@ -405,15 +466,19 @@ impl Recorder {
         let samples = stream.from + stream.resampler.total();
         let speech = self.speech.push(&self.out);
         self.encode();
-        self.machine.recorded(samples, peak == 0.0, speech);
+        self.machine.recorded(at, samples, peak == 0.0, speech);
         self.write(at);
     }
 
     /// Tells what happened. Hand over the sound that came before it first.
     pub fn event(&mut self, event: Event, now: Now) {
+        let system = event == Event::SystemEnding;
         if self.ending.is_none() {
             self.machine.event(event, now);
-            self.after(now);
+            self.after();
+        }
+        if let Some(e) = self.ending.as_mut().filter(|_| system) {
+            e.give_up_at.get_or_insert(now.boot_ms + ENDING_MS);
         }
     }
 
@@ -422,10 +487,10 @@ impl Recorder {
         if self.ending.is_none() {
             self.machine.poll(now);
         }
-        self.after(now);
+        self.after();
         self.write(now);
         if self.shared.failed.swap(false, Ordering::AcqRel) {
-            self.cannot_write();
+            self.failing_since.get_or_insert(now.boot_ms);
             self.said = None;
             self.retry_at = now.boot_ms + RETRY_MS;
         }
@@ -441,14 +506,22 @@ impl Recorder {
             self.shared.busy.store(true, Ordering::Release);
         }
         let done = self.shared.done.load(Ordering::Acquire);
-        if done == self.made && self.file.held.is_empty() {
-            self.told_cannot_write = false;
+        if done == self.made {
+            self.failing_since = None;
         }
-        if let Some(e) = self.ending.as_mut().filter(|e| !e.told)
-            && (e.version == Some(done) || now.boot_ms >= e.give_up_at)
-        {
-            e.told = true;
-            self.pending.push(Command::Finished { reason: e.reason });
+        self.warn(now);
+        if let Some(e) = self.ending.as_mut().filter(|e| !e.told) {
+            let idle = !self.shared.busy.load(Ordering::Acquire);
+            let complete = idle && e.version == Some(done);
+            if complete || e.give_up_at.is_some_and(|t| now.boot_ms >= t) {
+                e.told = true;
+                // Now the folder may be moved, deleted or recovered.
+                self.lock = None;
+                self.pending.push(Command::Finished {
+                    reason: e.reason,
+                    complete,
+                });
+            }
         }
         Step {
             commands: std::mem::take(&mut self.pending),
@@ -457,8 +530,14 @@ impl Recorder {
     }
 
     pub fn status(&mut self) -> Status {
+        let mut notices = self.machine.standing();
+        if self.warned_at.is_some() {
+            notices.push(Notice::CannotWrite);
+        }
         Status {
             state: self.machine.state(),
+            saving: self.ending.as_ref().is_some_and(|e| !e.told),
+            notices,
             duration_ms: self.machine.samples() / PER_MS,
             level: std::mem::take(&mut self.peak).min(1.0),
             no_sound: self.machine.no_sound(),
@@ -471,10 +550,9 @@ impl Recorder {
     // ---- inside -----------------------------------------------------------
 
     fn encode(&mut self) {
-        if self.writer.push(&self.out).is_err() {
-            // libopus refuses only wrong arguments, and these never change.
-            self.cannot_write();
-        }
+        // libopus refuses only wrong arguments, and these never change. Should it
+        // happen all the same, the person has to know.
+        self.encoder_fails = self.writer.push(&self.out).is_err();
         self.out.clear();
         self.file.held.append(&mut self.writer.out);
     }
@@ -492,17 +570,15 @@ impl Recorder {
     }
 
     /// What follows from a change of the machine.
-    fn after(&mut self, now: Now) {
+    fn after(&mut self) {
         self.end_stream_if(|s, breaks| s.breaks != breaks);
         self.pending.extend(self.machine.take_commands());
         if let (Some(reason), None) = (self.machine.finished(), &self.ending) {
-            if self.writer.finish().is_err() {
-                self.cannot_write();
-            }
+            self.encoder_fails |= self.writer.finish().is_err();
             self.file.held.append(&mut self.writer.out);
             self.ending = Some(Ending {
                 reason,
-                give_up_at: now.boot_ms + GIVE_UP_MS,
+                give_up_at: None,
                 version: None,
                 told: false,
             });
@@ -510,18 +586,28 @@ impl Recorder {
     }
 
     fn write(&mut self, now: Now) {
-        if !self.file.write(now) {
-            self.cannot_write();
-            if self.file.held.len() > MAX_HELD && self.ending.is_none() {
-                self.machine.finish(FinishReason::Disk);
-                self.after(now);
-            }
+        if !self.file.write(now) && self.file.held.len() > MAX_HELD && self.ending.is_none() {
+            self.machine.finish(FinishReason::Disk);
+            self.after();
         }
     }
 
-    fn cannot_write(&mut self) {
-        if !self.told_cannot_write {
-            self.told_cannot_write = true;
+    /// Tells that the disk does not take the sound, once that is more than a
+    /// scanner holding a file for a moment, and again while it lasts.
+    fn warn(&mut self, now: Now) {
+        let over = |since: Option<i64>| since.is_some_and(|t| now.boot_ms - t >= WARN_AFTER_MS);
+        let urgent = self.file.failing_since.is_some() && self.file.held.len() > MUCH_HELD;
+        let bad = self.encoder_fails
+            || urgent
+            || over(self.file.failing_since)
+            || over(self.failing_since);
+        if !bad {
+            self.warned_at = None;
+        } else if self
+            .warned_at
+            .is_none_or(|t| now.boot_ms - t >= WARN_AGAIN_MS)
+        {
+            self.warned_at = Some(now.boot_ms);
             self.pending.push(Command::Notify {
                 notice: Notice::CannotWrite,
             });
@@ -543,7 +629,7 @@ impl Recorder {
         if !changed && !due {
             return None;
         }
-        let Some(sound) = self.file.file.as_ref().and_then(|f| f.try_clone().ok()) else {
+        let Some(sound) = self.file.file.as_ref().and_then(|f| f.twin().ok()) else {
             self.shared.failed.store(true, Ordering::Release);
             return None;
         };
@@ -598,6 +684,8 @@ impl Recorder {
             json: to_json(session),
             number: self.made,
             dir: self.dir.clone(),
+            disk: Arc::clone(&self.disk),
+            lock: self.lock.clone(),
             shared: Arc::clone(&self.shared),
         }
     }
@@ -654,6 +742,10 @@ fn to_json(session: &Session) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
+    use std::fs::File;
+    use std::io::{self, Seek, Write};
+    use std::sync::{Mutex, MutexGuard};
 
     fn at(t: i64) -> Now {
         Now {
@@ -662,35 +754,170 @@ mod tests {
         }
     }
 
+    /// Real files on a disk that can be full, and that remembers what would be
+    /// left of them after a power cut: only what was synced.
+    #[derive(Default)]
+    struct Worse(Mutex<Left>);
+
+    #[derive(Default)]
+    struct Left {
+        safe: HashMap<PathBuf, Vec<u8>>,
+        /// Bytes it still takes before it refuses.
+        room: Option<usize>,
+    }
+
+    struct WorseFile {
+        file: File,
+        path: PathBuf,
+        disk: Arc<Worse>,
+    }
+
+    struct OnWorse(Arc<Worse>);
+
+    impl Worse {
+        fn left(&self) -> MutexGuard<'_, Left> {
+            self.0.lock().unwrap()
+        }
+
+        fn power_cut(&self, from: &Path) -> tempfile::TempDir {
+            let dir = tempfile::tempdir().unwrap();
+            fs::create_dir(dir.path().join("audio")).unwrap();
+            for (path, bytes) in &self.left().safe {
+                let name = path.strip_prefix(from).unwrap();
+                fs::write(dir.path().join(name), bytes).unwrap();
+            }
+            dir
+        }
+    }
+
+    impl Write for WorseFile {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            let mut left = self.disk.left();
+            let n = left.room.map_or(buf.len(), |r| r.min(buf.len()));
+            if n == 0 && !buf.is_empty() {
+                return Err(io::ErrorKind::StorageFull.into());
+            }
+            if let Some(room) = &mut left.room {
+                *room -= n;
+            }
+            self.file.write(&buf[..n])
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.file.flush()
+        }
+    }
+
+    impl Seek for WorseFile {
+        fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+            self.file.seek(to)
+        }
+    }
+
+    impl Handle for WorseFile {
+        fn sync(&self) -> io::Result<()> {
+            let bytes = fs::read(&self.path)?;
+            self.disk.left().safe.insert(self.path.clone(), bytes);
+            Ok(())
+        }
+
+        fn twin(&self) -> io::Result<Box<dyn Handle>> {
+            Ok(Box::new(WorseFile {
+                file: self.file.try_clone()?,
+                path: self.path.clone(),
+                disk: Arc::clone(&self.disk),
+            }))
+        }
+    }
+
+    impl OnWorse {
+        fn file(&self, path: &Path, options: &mut fs::OpenOptions) -> io::Result<Box<dyn Handle>> {
+            Ok(Box::new(WorseFile {
+                file: options.write(true).open(path)?,
+                path: path.to_owned(),
+                disk: Arc::clone(&self.0),
+            }))
+        }
+    }
+
+    impl Disk for OnWorse {
+        fn create(&self, path: &Path, new: bool) -> io::Result<Box<dyn Handle>> {
+            let mut options = fs::OpenOptions::new();
+            options.create(true).create_new(new).truncate(!new);
+            self.file(path, &mut options)
+        }
+
+        fn open(&self, path: &Path) -> io::Result<Box<dyn Handle>> {
+            self.file(path, &mut fs::OpenOptions::new())
+        }
+
+        fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+            fs::rename(from, to)?;
+            let mut left = self.0.left();
+            // The new name on whatever of the old file is safe, perhaps nothing.
+            let bytes = left.safe.remove(from).unwrap_or_default();
+            left.safe.insert(to.to_owned(), bytes);
+            Ok(())
+        }
+    }
+
     struct Run {
         rec: Recorder,
+        disk: Arc<Worse>,
+        dir: tempfile::TempDir,
         t: i64,
-        notices: usize,
-        done: Option<FinishReason>,
+        warned: Vec<i64>,
+        done: Option<(FinishReason, bool)>,
     }
 
     impl Run {
-        fn new(dir: &Path) -> Self {
+        fn new() -> Self {
             let options = Options {
                 platform: Platform::Computer,
                 microphone: None,
                 complexity: 0,
                 limits: Limits::default(),
             };
+            let dir = tempfile::tempdir().unwrap();
+            let disk = Arc::new(Worse::default());
+            let on = Arc::new(OnWorse(Arc::clone(&disk)));
             Run {
-                rec: Recorder::start(dir, &options, at(0)).unwrap(),
+                rec: Recorder::start_on(on, dir.path(), &options, at(0)).unwrap(),
+                disk,
+                dir,
                 t: 0,
-                notices: 0,
+                warned: vec![],
                 done: None,
             }
         }
 
         fn record(&mut self, tenths: usize) {
             for _ in 0..tenths {
+                let x: Vec<f32> = (0..4_800)
+                    .map(|i| (((self.t * 48 + i) as f32) * 0.05).sin() * 0.3)
+                    .collect();
                 self.t += 100;
-                self.rec.push(Pcm::F32(&[0.1; 4800]), RATE, 1, at(self.t));
+                self.rec.push(Pcm::F32(&x), RATE, 1, at(self.t));
                 self.poll();
             }
+        }
+
+        fn wait(&mut self, tenths: usize) {
+            for _ in 0..tenths {
+                self.t += 100;
+                self.poll();
+            }
+        }
+
+        fn event(&mut self, event: Event) {
+            self.rec.event(event, at(self.t));
+            self.poll();
+        }
+
+        fn finish(&mut self) {
+            self.event(Event::Finish {
+                reason: FinishReason::Person,
+            });
         }
 
         fn poll(&mut self) {
@@ -699,8 +926,10 @@ mod tests {
                 match c {
                     Command::Notify {
                         notice: Notice::CannotWrite,
-                    } => self.notices += 1,
-                    Command::Finished { reason } => self.done = Some(reason),
+                    } => self.warned.push(self.t),
+                    Command::Finished { reason, complete } => {
+                        assert_eq!(self.done.replace((reason, complete)), None);
+                    }
                     _ => {}
                 }
             }
@@ -708,60 +937,181 @@ mod tests {
                 let _ = job.run();
             }
         }
-    }
 
-    /// A handle that refuses to write, as a full or vanished disk does.
-    fn refuse(run: &mut Run, dir: &Path) -> Option<File> {
-        let refusing = File::open(dir.join("audio/0001.opus")).unwrap();
-        run.rec.file.file.replace(refusing)
-    }
-
-    #[test]
-    fn a_disk_that_refuses_for_a_while_costs_nothing() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut run = Run::new(dir.path());
-        run.record(50);
-        let good = refuse(&mut run, dir.path());
-        run.record(600);
-        assert_eq!(run.notices, 1);
-        assert!(run.rec.file.held.len() > 10_000);
-        run.rec.file.file = good;
-        run.record(50);
-        assert!(run.rec.file.held.is_empty());
-        run.rec.event(
-            Event::Finish {
-                reason: FinishReason::Person,
-            },
-            at(run.t),
-        );
-        run.poll();
-        run.poll();
-        assert_eq!(run.done, Some(FinishReason::Person));
-        let length = session::read(dir.path()).unwrap().duration_ms;
-        assert_eq!(length, 70_000);
-        let path = dir.path().join("audio/0001.opus");
-        let measured = crate::opus_file::measure(File::open(path).unwrap()).unwrap();
-        assert_eq!(measured.samples, 70 * u64::from(RATE));
-    }
-
-    #[test]
-    fn a_disk_that_keeps_refusing_ends_it_with_what_it_has() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut run = Run::new(dir.path());
-        run.record(50);
-        refuse(&mut run, dir.path());
-        run.record(1);
-        run.rec.file.held.resize(MAX_HELD, 0);
-        run.record(10);
-        assert_eq!(run.rec.status().state, State::Finished);
-        assert_eq!(run.done, None, "it still tries");
-        for _ in 0..350 {
-            run.t += 100;
-            run.poll();
+        fn room(&self, bytes: Option<usize>) {
+            self.disk.left().room = bytes;
         }
-        assert_eq!(run.done, Some(FinishReason::Disk));
-        drop(run);
-        let s = session::recover(dir.path()).unwrap();
-        assert!((4_000..5_000).contains(&s.duration_ms), "{}", s.duration_ms);
+
+        fn sound(&self) -> Vec<u8> {
+            fs::read(self.dir.path().join("audio/0001.opus")).unwrap()
+        }
+    }
+
+    const PERSON: (FinishReason, bool) = (FinishReason::Person, true);
+
+    #[test]
+    fn a_power_cut_leaves_all_but_the_last_seconds() {
+        let mut run = Run::new();
+        for _ in 0..30 {
+            run.record(9);
+            let left = run.disk.power_cut(run.dir.path());
+            let s = session::recover(left.path()).unwrap();
+            assert!(run.t - (s.duration_ms as i64) < 5_000, "{}", run.t);
+            assert!(s.started_at.starts_with("1970-01-01T00:00:00"));
+        }
+    }
+
+    #[test]
+    fn a_power_cut_right_after_a_pause_finds_the_pause() {
+        let mut run = Run::new();
+        run.record(13);
+        run.event(Event::Pause);
+        let left = run.disk.power_cut(run.dir.path());
+        let s = session::read(left.path()).unwrap().unwrap();
+        assert_eq!(s.state, State::Paused);
+        assert_eq!(s.open_gap.unwrap().at_ms, 1_300);
+        assert!(session::recover(left.path()).unwrap().duration_ms > 1_270);
+    }
+
+    #[test]
+    fn a_crash_during_a_pause_costs_next_to_nothing() {
+        // Also when the pause came in the middle of a page.
+        let mut run = Run::new();
+        run.record(13);
+        run.rec.event(Event::Pause, at(run.t));
+        let step = run.rec.poll(at(run.t));
+        drop(step);
+        drop(run.rec);
+        let s = session::recover(run.dir.path()).unwrap();
+        assert!(s.duration_ms > 1_270, "{}", s.duration_ms);
+    }
+
+    #[test]
+    fn what_is_called_finished_survives_a_power_cut() {
+        let mut run = Run::new();
+        run.record(83);
+        run.event(Event::Interrupted {
+            reason: Reason::Call,
+        });
+        run.wait(6_001);
+        run.event(Event::InterruptionEnded);
+        run.record(37);
+        run.finish();
+        run.wait(1);
+        assert_eq!(run.done, Some(PERSON));
+        let left = run.disk.power_cut(run.dir.path());
+        let s = session::read(left.path()).unwrap().unwrap();
+        assert_eq!((s.state, s.duration_ms), (State::Finished, 12_000));
+        assert_eq!(session::recover(left.path()).unwrap(), s);
+    }
+
+    #[test]
+    fn a_discarded_part_stays_discarded_after_a_power_cut() {
+        let mut run = Run::new();
+        run.record(83);
+        run.event(Event::Interrupted {
+            reason: Reason::Call,
+        });
+        run.wait(6_001);
+        run.event(Event::InterruptionEnded);
+        run.record(370);
+        run.event(Event::DiscardAndFinish {
+            confirm_from_ms: 8_300,
+        });
+        run.wait(1);
+        assert_eq!(run.done, Some(PERSON));
+        let left = run.disk.power_cut(run.dir.path());
+        assert_eq!(session::recover(left.path()).unwrap().duration_ms, 8_300);
+    }
+
+    #[test]
+    fn writes_that_fail_half_way_leave_no_trace() {
+        let mut good = Run::new();
+        good.record(200);
+        good.finish();
+        good.wait(1);
+        for half in [1, 700, 1_500, 2_047] {
+            let mut run = Run::new();
+            run.record(50);
+            run.room(Some(half));
+            run.record(70);
+            run.room(None);
+            run.record(80);
+            run.finish();
+            run.wait(1);
+            assert_eq!(run.done, Some(PERSON));
+            assert!(run.sound() == good.sound(), "after {half} bytes");
+        }
+    }
+
+    #[test]
+    fn it_is_not_finished_before_it_is_on_disk_however_long_that_takes() {
+        let mut run = Run::new();
+        run.record(50);
+        run.room(Some(0));
+        run.record(3_000);
+        run.finish();
+        run.wait(20 * 600);
+        assert_eq!(run.done, None);
+        let status = run.rec.status();
+        assert!(status.saving && status.state == State::Finished);
+        assert_eq!(status.notices, [Notice::CannotWrite]);
+        // First after some seconds, then every minute, 25 minutes long.
+        assert!((7_000..=9_000).contains(&run.warned[0]), "{:?}", run.warned);
+        assert!((24..=26).contains(&run.warned.len()));
+        assert!(run.warned.windows(2).all(|w| w[1] - w[0] == WARN_AGAIN_MS));
+        assert!(matches!(
+            session::recover(run.dir.path()),
+            Err(Error::InUse)
+        ));
+        run.room(None);
+        run.wait(20);
+        assert_eq!(run.done, Some(PERSON));
+        let status = run.rec.status();
+        assert!(!status.saving && status.notices.is_empty());
+        let s = session::recover(run.dir.path()).unwrap();
+        assert_eq!((s.state, s.duration_ms), (State::Finished, 305_000));
+    }
+
+    #[test]
+    fn only_the_end_of_the_system_makes_it_give_up() {
+        let mut run = Run::new();
+        run.record(50);
+        run.room(Some(0));
+        run.record(100);
+        run.finish();
+        run.wait(100);
+        run.event(Event::SystemEnding);
+        run.wait(29);
+        assert_eq!(run.done, None);
+        run.wait(1);
+        assert_eq!(run.done, Some((FinishReason::Person, false)));
+        // With a disk that works it is complete, and at once.
+        let mut run = Run::new();
+        run.record(50);
+        run.event(Event::SystemEnding);
+        run.poll();
+        assert_eq!(run.done, Some((FinishReason::System, true)));
+    }
+
+    #[test]
+    fn a_disk_that_refuses_for_long_ends_the_recording_but_keeps_the_sound() {
+        let mut run = Run::new();
+        run.record(50);
+        run.room(Some(0));
+        let mut minutes = 5;
+        while run.rec.status().state != State::Finished {
+            run.record(600);
+            minutes += 1;
+            assert!(minutes < 60);
+        }
+        assert!(minutes > 14, "{minutes}");
+        assert_eq!(run.done, None);
+        let heard = run.rec.status().duration_ms;
+        run.room(None);
+        run.wait(20);
+        assert_eq!(run.done, Some((FinishReason::Disk, true)));
+        let s = session::recover(run.dir.path()).unwrap();
+        assert_eq!(s.duration_ms, heard);
     }
 }
