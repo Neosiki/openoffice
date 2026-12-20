@@ -14,6 +14,20 @@ export { appendSound, cutAfter, nextSoundFile, removeSound } from './ops/sound'
 export { carryWords, isUnspaced, wordPlaces } from './ops/words'
 export { NoteHistory } from './ops/history'
 
+export {
+  addRecord,
+  heardLine,
+  heardStart,
+  parseHeard,
+  type Heard,
+  type HeardRecord,
+  type HeardStart,
+  type HeardText,
+  type HeardVoices,
+  type Stretch,
+} from './merge/heard'
+export { absorbHeard, withHeard, withRedo } from './merge/absorb'
+
 export { writeNoteToSend, type SendChoice } from './send/copy'
 
 export {

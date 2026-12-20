@@ -94,9 +94,27 @@ export class NoteHistory {
     if (change === undefined) return false
     this.open = null
     to.push(change)
-    this.current = apply(this.current, way === 'undo' ? reverse(change) : change) as VoiceNote
+    const before = this.current
+    const after = apply(before, way === 'undo' ? reverse(change) : change) as VoiceNote
+    this.current = keepWhoSpeaks(before, after)
     return true
   }
+}
+
+/**
+ * A step may take a speaker off the list, as redoing a merge does. When the
+ * engine has written down more of what that speaker says since the step was
+ * made, the speaker has to stay.
+ */
+function keepWhoSpeaks(before: VoiceNote, after: VoiceNote): VoiceNote {
+  const { speakers, turns, lanes } = after.transcript
+  const listed = new Set(speakers.map((speaker) => speaker.id))
+  const gone = before.transcript.speakers.filter((speaker) => !listed.has(speaker.id))
+  if (gone.length === 0) return after
+  const speaking = new Set([...turns, ...lanes].map((item) => item.speaker))
+  const kept = gone.filter((speaker) => speaking.has(speaker.id))
+  if (kept.length === 0) return after
+  return { ...after, transcript: { ...after.transcript, speakers: [...speakers, ...kept] } }
 }
 
 const isFields = (value: unknown): value is Fields =>
@@ -169,8 +187,13 @@ function apply(value: unknown, change: Change): unknown {
 
 function applyToList(list: readonly Keyed[], change: ListChange): readonly Keyed[] {
   const { at, after, from, to } = change
+  const before = new Set(from.map(keyOf))
+  const added = new Set(to.map(keyOf).filter((key) => !before.has(key)))
   const untouched =
-    (list[at - 1] ?? null) === after && from.every((item, i) => list[at + i] === item)
+    (list[at - 1] ?? null) === after &&
+    from.every((item, i) => list[at + i] === item) &&
+    // Something that was kept although a step took it away must not come back twice.
+    (added.size === 0 || !list.some((item) => added.has(keyOf(item))))
   if (untouched) return [...list.slice(0, at), ...to, ...list.slice(at + from.length)]
   return applyByKey(list, change)
 }

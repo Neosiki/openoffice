@@ -216,6 +216,22 @@ describe('the undo history', () => {
       expect(history.note).toEqual(copies[copies.length - 1])
     }
   })
+
+  it('keeps a speaker who said more after a merge was undone, when it is redone', () => {
+    const history = new NoteHistory(sampleNote())
+    history.edit(mergeSpeakers(history.note, 'b', 'a'))
+    history.undo()
+    const { transcript } = history.note
+    const more = [...transcript.turns, turn('t4', 'b', 9000, '마치겠습니다.')]
+    history.absorb({ ...history.note, transcript: { ...transcript, turns: more } })
+    history.redo()
+    const ids = history.note.transcript.speakers.map((speaker) => speaker.id)
+    expect(ids).toEqual(['a', 'b'])
+    expect(history.note.transcript.turns.map((t) => t.speaker)).toEqual(['a', 'a', 'a', 'b'])
+    history.undo()
+    expect(history.note.transcript.speakers.map((speaker) => speaker.id)).toEqual(['a', 'b'])
+    expect(history.note.transcript.turns.map((t) => t.speaker)).toEqual(['a', 'b', 'a', 'b'])
+  })
 })
 
 describe('a note of 5000 turns', () => {
