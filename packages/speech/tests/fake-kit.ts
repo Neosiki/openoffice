@@ -3,6 +3,10 @@
  * second that is not silent, the word being the loudness of that second, so the
  * text of a sound tells which seconds were heard, and how often. The content
  * of the model's file says how it misbehaves.
+ *
+ * With `tones` it tells voices apart by their pitch (`tones` below): the number
+ * of a voice is what the model's file says for that many turns of the wave in
+ * a tenth of a second.
  */
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -39,12 +43,24 @@ export class TranscribeModel {
     return {
       async stream() {
         let samples = 0
-        const segments = () => [
+        const heard = []
+        const listen = (pcm) => {
+          for (let at = 0; at < pcm.length; at += 1600) {
+            let turns = 0
+            const until = Math.min(pcm.length, at + 1600)
+            for (let i = at + 1; i < until; i++) if (pcm[i] * pcm[i - 1] < 0) turns++
+            const speakerId = how.tones[turns]
+            const t0Ms = (samples + at) / 16
+            if (speakerId !== undefined) heard.push({ speakerId, t0Ms, t1Ms: t0Ms + 100 })
+          }
+        }
+        const segments = () => how.tones ? heard : [
           { speakerId: 2, t0Ms: 1000.4, t1Ms: samples / 16 + 900 },
           { speakerId: 1, t0Ms: 0, t1Ms: 1000.4 },
         ]
         return {
           async feed(pcm) {
+            if (how.tones) listen(pcm)
             samples += pcm.length
             if (how.slow) await wait(how.slow)
             if (how.dieInVoices) process.exit(7)
@@ -100,4 +116,23 @@ export function seconds(loudness: readonly number[]): Buffer {
     }
   })
   return out
+}
+
+/** How many turns the wave of a voice has in a tenth of a second. */
+export const pitchOf = (voice: number): number => 1600 / HALF_WAVE[voice]! - 1
+const HALF_WAVE: Record<number, number> = { 1: 8, 2: 10, 3: 16 }
+
+/** Bare s16 numbers in which every voice has a pitch of its own. Times are whole tenths of a second. */
+export function tones(
+  stretches: readonly { voice: number; startMs: number; endMs: number }[],
+  durationMs: number,
+): Buffer {
+  const out = new Int16Array(durationMs * 16)
+  for (const { voice, startMs, endMs } of stretches) {
+    const half = HALF_WAVE[voice]!
+    for (let i = startMs * 16; i < endMs * 16; i++) {
+      out[i] = Math.floor(i / half) % 2 ? -9000 : 9000
+    }
+  }
+  return Buffer.from(out.buffer)
 }

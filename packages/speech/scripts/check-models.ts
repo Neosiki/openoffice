@@ -12,9 +12,10 @@
  *       [--language ko]
  *       [--kill n]          ends the process in the middle of a piece, every n pieces, and goes on
  *       [--out file]        the records, as in heard.json
- *       Says how fast it was and the most memory each process took. The sound is
- *       anything `ieum-voice-tool` reads, or bare 16 kHz numbers (.s16, .f32).
- *       Run one at a time, on a quiet computer.
+ *       Says how fast it was, how many voices turned out to be one person
+ *       (`one person: 3` is one group of three voices), and the most memory each
+ *       process took. The sound is anything `ieum-voice-tool` reads, or bare
+ *       16 kHz numbers (.s16, .f32). Run one at a time, on a quiet computer.
  *
  * It prints counts and times, never what was said.
  */
@@ -139,11 +140,30 @@ if (command === 'silence') {
   const note = { sounds, durationMs, language: values.language, tool: TOOL }
   const { heard, records } = await hear(note, Number(values.kill ?? Infinity))
   const seconds = (performance.now() - began) / 1000
+  const stretches = heard.stretches ?? []
+  const known = { known: 'voices', fromMs: durationMs, gaps: [] } as const
+  let alike = heard.alike
+  await speech.hearNote(
+    { ...note, ...known, alike: 'only', stretches },
+    {
+      signal: new AbortController().signal,
+      onRecord: (record) => {
+        records.push(record)
+        if (record.kind === 'alike') alike = record.groups
+      },
+      onProgress: (progress) => (step = progress.step),
+    },
+  )
+  const toCompare = (performance.now() - began) / 1000 - seconds
   if (values.out) writeFileSync(values.out, records.map(heardLine).join(''))
   console.log(
     `${(durationMs / 60_000).toFixed(1)} minutes in ${seconds.toFixed(0)} s (${(durationMs / 1000 / seconds).toFixed(1)}x),`,
     `${heard.pieces.length} pieces, ${heard.pieces.flatMap(({ words }) => words).length} words,`,
     `${new Set(heard.stretches?.map(({ voice }) => voice)).size} voices, to the end: ${heard.nextMs === durationMs}`,
+  )
+  const sizes = alike?.map((group) => group.length)
+  console.log(
+    `  one person: ${sizes ? sizes.join(', ') || 'none' : 'no answer'}, in ${toCompare.toFixed(0)} s`,
   )
   for (const [name, [all, own]] of peaks) console.log(`  ${name}: ${all} MB, ${own} of its own`)
 } else {

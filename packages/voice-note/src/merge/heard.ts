@@ -3,14 +3,16 @@
  *
  * The desktop and the phone hand it over as records: one `start`, one `voices`
  * for the whole sound, then a `piece` for every stretch of sound that has been
- * written down. The app appends `heardLine(record)` to `heard.json` (or
- * `redo.json`) and passes the same record to `addRecord`, so what is on the
- * screen is what a later `parseHeard` of the file gives.
+ * written down. Anywhere after the voices there may be one `alike`. The app
+ * appends `heardLine(record)` to `heard.json` (or `redo.json`) and passes the
+ * same record to `addRecord`, so what is on the screen is what a later
+ * `parseHeard` of the file gives.
  *
  * The file is one JSON value per line and only ever grows. A line that was cut
  * off when the app died is left out, and the sound it stood for is heard again.
  */
 
+import { readGroups } from '../model/alike'
 import { newId } from '../model/ids'
 import { isRecord } from '../model/parse'
 import type { Manifest, Word } from '../model/types'
@@ -56,7 +58,17 @@ export interface HeardText {
   words: readonly Word[]
 }
 
-export type HeardRecord = HeardStart | HeardVoices | HeardText
+/**
+ * Voices that turned out to be one person when they were heard side by side. A
+ * result without it was not looked at, or not to the end.
+ */
+export interface HeardAlike {
+  kind: 'alike'
+  /** Numbers of voices, whoever spoke most first. Empty: no two are the same person. */
+  groups: readonly (readonly number[])[]
+}
+
+export type HeardRecord = HeardStart | HeardVoices | HeardText | HeardAlike
 
 export interface HeardWord extends Word {
   /** Written without a space after the word before it. */
@@ -75,6 +87,8 @@ export interface Heard {
   models: Manifest['models']
   /** Null until the voices are known; no text goes into a note before that. */
   stretches: readonly Stretch[] | null
+  /** Voices that are one person. Null: not known. */
+  alike: readonly (readonly number[])[] | null
   pieces: readonly HeardPiece[]
   /** Everything before this has been heard. The engine goes on here. */
   nextMs: number
@@ -114,8 +128,8 @@ const ROUNDING_MS = 50
 
 /**
  * Adds one record. One that does not fit changes nothing and the same object
- * comes back: a second `start` or `voices`, a piece that was already there, or
- * one that would leave a hole before it.
+ * comes back: a second `start`, `voices` or `alike`, a piece that was already
+ * there, or one that would leave a hole before it.
  */
 export function addRecord(heard: Heard | null, record: unknown): Heard | null {
   if (!isRecord(record)) return heard
@@ -125,10 +139,17 @@ export function addRecord(heard: Heard | null, record: unknown): Heard | null {
     if (!isTime(fromMs) || !isRecord(models)) return null
     const known = { transcribe: null, diarize: null, ...models } as Manifest['models']
     const at = Math.round(fromMs)
-    return { run, fromMs: at, models: known, stretches: null, pieces: [], nextMs: at }
+    const nothing = { stretches: null, alike: null, pieces: [] }
+    return { run, fromMs: at, models: known, ...nothing, nextMs: at }
   }
   if (record.kind === 'voices' && heard.stretches === null && Array.isArray(record.stretches)) {
     return { ...heard, stretches: readStretches(record.stretches) }
+  }
+  if (record.kind === 'alike' && heard.alike === null && Array.isArray(record.groups)) {
+    if (heard.stretches === null) return heard
+    const voices = new Set<unknown>(heard.stretches.map(({ voice }) => voice))
+    const known = (voice: unknown) => (voices.has(voice) ? (voice as number) : null)
+    return { ...heard, alike: readGroups(record.groups, known) }
   }
   const { kind, startMs, endMs, text, words } = record
   if (kind !== 'piece' || !isTime(startMs) || !isTime(endMs) || !Array.isArray(words)) return heard
