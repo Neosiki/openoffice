@@ -1,21 +1,33 @@
-// Where to get the phone and tablet app (decision 0231). The iOS app is on the
-// Korean App Store only, so the home card and the Settings → About row appear
-// only where that store can install it. The card is shown until it is closed
-// or its store button is used; the About row stays. Nothing is fetched: the
-// address and the QR picture ship with the app, and the store opens in the
-// browser only when the person presses the button.
+// Where to get the phone and tablet app (decisions 0231, 0252). Two stores carry
+// it: the App Store and Google Play. Each store's picture and button appear only
+// where that store offers the app. The home card is shown until it is closed or
+// a store button is used; the Settings → About row stays. Nothing is fetched:
+// the addresses and the QR pictures ship with the app, and a store opens in the
+// browser only when the person presses its button.
 
-/** the iOS app on the Korean App Store */
-export const MOBILE_APP_STORE_URL = 'https://apps.apple.com/kr/app/id6840882729'
+export type MobileStoreId = 'appStore' | 'play'
 
-/** `mobileStoreNoticeSeen` in userData/app-settings.json: true once the home card is done with */
-export const MOBILE_STORE_NOTICE_KEY = 'mobileStoreNoticeSeen'
+/** no country in the App Store address: Apple sends each person to their own store */
+export const MOBILE_STORE_URLS: Readonly<Record<MobileStoreId, string>> = {
+  appStore: 'https://apps.apple.com/app/id6840882729',
+  play: 'https://play.google.com/store/apps/details?id=com.ieumoffice.mobile',
+}
 
-/** the storefronts the app is sold in (ISO 3166-1 alpha-2) */
-export const MOBILE_STORE_COUNTRIES: readonly string[] = ['KR']
+/**
+ * `mobileStoreNoticeSeenV2` in userData/app-settings.json: true once the home
+ * card is done with. A new key when Android joined: the first card
+ * (`mobileStoreNoticeSeen`) only told of iPhone and iPad.
+ */
+export const MOBILE_STORE_NOTICE_KEY = 'mobileStoreNoticeSeenV2'
 
-/** UI languages that stand in for the country when the OS reports none */
-const FALLBACK_LANGS: readonly string[] = ['ko']
+/** regions (ISO 3166-1 alpha-2) where the store does not offer the app */
+const NOT_OFFERED: Readonly<Record<MobileStoreId, readonly string[]>> = {
+  appStore: ['CN', 'FR'],
+  play: ['CN'],
+}
+
+/** UI languages that stand in for the region when the OS reports none */
+const FALLBACK_REGIONS: Readonly<Record<string, string>> = { zh: 'CN', fr: 'FR' }
 
 export const MOBILE_STORE_CHANNELS = {
   get: 'mobile-store:get',
@@ -24,8 +36,8 @@ export const MOBILE_STORE_CHANNELS = {
 } as const
 
 export interface MobileStoreState {
-  /** the store can install the app here: show the About row */
-  offered: boolean
+  /** the stores that can install the app here; the About row shows when there is one */
+  stores: readonly MobileStoreId[]
   /** show the home card */
   noticeDue: boolean
 }
@@ -33,31 +45,36 @@ export interface MobileStoreState {
 /** home's bridge (`window.aiOfficeMobileStore`) */
 export interface MobileStoreApi {
   get(): Promise<MobileStoreState>
-  /** open the store page in the browser; the home card is done with */
-  open(): Promise<void>
+  /** open that store's page in the browser; the home card is done with */
+  open(store: MobileStoreId): Promise<void>
   /** close the home card for good */
   dismiss(): Promise<void>
 }
 
+const STORE_IDS: readonly MobileStoreId[] = ['appStore', 'play']
+
+export function isMobileStoreId(value: unknown): value is MobileStoreId {
+  return STORE_IDS.includes(value as MobileStoreId)
+}
+
 /**
- * Whether the store sells the app to this person. The OS region decides
- * (`app.getLocaleCountryCode()`); when the OS reports none, a Korean UI
- * stands in for it.
+ * The stores that offer the app to this person. The OS region decides
+ * (`app.getLocaleCountryCode()`); when the OS reports none, the UI language
+ * stands in for the regions that are left out.
  */
-export function mobileStoreOffered(country: string, lang: string): boolean {
-  const code = country.trim().toUpperCase()
-  if (code) return MOBILE_STORE_COUNTRIES.includes(code)
-  return FALLBACK_LANGS.includes(lang)
+export function mobileStoresOffered(country: string, lang: string): readonly MobileStoreId[] {
+  const region = country.trim().toUpperCase() || (FALLBACK_REGIONS[lang] ?? '')
+  return STORE_IDS.filter((store) => !NOT_OFFERED[store].includes(region))
 }
 
 export function mobileStoreState(country: string, lang: string, seen: unknown): MobileStoreState {
-  const offered = mobileStoreOffered(country, lang)
-  return { offered, noticeDue: offered && seen !== true }
+  const stores = mobileStoresOffered(country, lang)
+  return { stores, noticeDue: stores.length > 0 && seen !== true }
 }
 
 /** Read whatever the bridge answered; anything unexpected shows nothing */
 export function normalizeMobileStoreState(raw: unknown): MobileStoreState {
   const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
-  const offered = obj.offered === true
-  return { offered, noticeDue: offered && obj.noticeDue === true }
+  const stores = Array.isArray(obj.stores) ? obj.stores.filter(isMobileStoreId) : []
+  return { stores, noticeDue: stores.length > 0 && obj.noticeDue === true }
 }

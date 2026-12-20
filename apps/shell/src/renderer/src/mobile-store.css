@@ -1,4 +1,4 @@
-/* Where to get the phone app (decision 0231): home card and Settings → About row */
+/* Where to get the phone app (decisions 0231, 0252): home card and Settings → About row */
 
 .mobile-store-card {
   display: flex;
@@ -9,6 +9,20 @@
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface-subtle);
+}
+
+/* the stores stand side by side, each QR picture over its own button */
+.mobile-store-links {
+  flex-shrink: 0;
+  display: flex;
+  gap: 16px;
+}
+
+.mobile-store-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
 }
 
 /* the QR picture carries its own white ground so phones read it in either theme */

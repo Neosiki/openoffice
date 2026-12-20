@@ -1279,8 +1279,8 @@ const mobileStoreApi: MobileStoreApi = {
   async get() {
     return normalizeMobileStoreState(await ipcRenderer.invoke(MOBILE_STORE_CHANNELS.get))
   },
-  async open() {
-    await ipcRenderer.invoke(MOBILE_STORE_CHANNELS.open)
+  async open(store) {
+    await ipcRenderer.invoke(MOBILE_STORE_CHANNELS.open, store)
   },
   async dismiss() {
     await ipcRenderer.invoke(MOBILE_STORE_CHANNELS.dismiss)

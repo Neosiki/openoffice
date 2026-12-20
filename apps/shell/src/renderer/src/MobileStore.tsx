@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
-import qrUrl from './assets/mobile-app-store-qr.svg'
+import appStoreQrUrl from './assets/mobile-app-store-qr.svg'
+import playQrUrl from './assets/mobile-google-play-qr.svg'
 import { useI18n } from './locale'
 import { mobileStoreText } from './i18n/strings-mobile-store'
-import type { MobileStoreApi, MobileStoreState } from '../../shared/mobile-store'
+import type { MobileStoreApi, MobileStoreId, MobileStoreState } from '../../shared/mobile-store'
 import './mobile-store.css'
 
-// Where to get the phone app (decision 0231). The home card shows until it is
-// closed or its store button is used; the Settings → About row stays. Both
-// appear only where the store sells the app. The QR picture encodes the store
-// address and ships with the app.
+// Where to get the phone app (decisions 0231, 0252). The home card shows until it
+// is closed or a store button is used; the Settings → About row stays. Each store
+// appears only where it offers the app. A QR picture encodes its store's address
+// and ships with the app.
 
 declare global {
   interface Window {
@@ -16,7 +17,12 @@ declare global {
   }
 }
 
-const HIDDEN: MobileStoreState = { offered: false, noticeDue: false }
+const HIDDEN: MobileStoreState = { stores: [], noticeDue: false }
+
+const STORES = {
+  appStore: { qr: appStoreQrUrl, alt: 'mobileStoreQrAlt', open: 'mobileStoreOpen' },
+  play: { qr: playQrUrl, alt: 'mobileStoreQrAltPlay', open: 'mobileStoreOpenPlay' },
+} as const
 
 function useMobileStore() {
   const { lang } = useI18n()
@@ -36,9 +42,9 @@ function useMobileStore() {
     }
   }, [lang])
 
-  const open = useCallback(() => {
+  const open = useCallback((store: MobileStoreId) => {
     setState((s) => ({ ...s, noticeDue: false }))
-    void window.aiOfficeMobileStore?.open().catch(() => {})
+    void window.aiOfficeMobileStore?.open(store).catch(() => {})
   }, [])
 
   const dismiss = useCallback(() => {
@@ -49,8 +55,33 @@ function useMobileStore() {
   return { lang, state, open, dismiss }
 }
 
-function StoreQr({ alt }: { alt: string }) {
-  return <img className="mobile-store-qr" src={qrUrl} alt={alt} width={72} height={72} />
+interface StoreLinksProps {
+  stores: readonly MobileStoreId[]
+  buttonClass: string
+  onOpen: (store: MobileStoreId) => void
+}
+
+/** One QR picture with its button under it for each store */
+function StoreLinks({ stores, buttonClass, onOpen }: StoreLinksProps) {
+  const { lang } = useI18n()
+  return (
+    <div className="mobile-store-links">
+      {stores.map((store) => (
+        <div key={store} className="mobile-store-link">
+          <img
+            className="mobile-store-qr"
+            src={STORES[store].qr}
+            alt={mobileStoreText(lang, STORES[store].alt)}
+            width={72}
+            height={72}
+          />
+          <button type="button" className={buttonClass} onClick={() => onOpen(store)}>
+            {mobileStoreText(lang, STORES[store].open)}
+          </button>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 /** Home: one row under the new-document tiles */
@@ -60,14 +91,15 @@ export function MobileStoreHomeCard() {
   const title = mobileStoreText(lang, 'mobileStoreCardTitle')
   return (
     <section className="mobile-store-card" aria-label={title} data-testid="home-mobile-store">
-      <StoreQr alt={mobileStoreText(lang, 'mobileStoreQrAlt')} />
       <div className="mobile-store-text">
         <div className="mobile-store-title">{title}</div>
         <div className="mobile-store-body">{mobileStoreText(lang, 'mobileStoreCardBody')}</div>
       </div>
-      <button type="button" className="btn btn-secondary mobile-store-open" onClick={open}>
-        {mobileStoreText(lang, 'mobileStoreOpen')}
-      </button>
+      <StoreLinks
+        stores={state.stores}
+        buttonClass="btn btn-secondary mobile-store-open"
+        onOpen={open}
+      />
       <button
         type="button"
         className="mobile-store-close"
@@ -91,7 +123,7 @@ export function MobileStoreHomeCard() {
 /** Settings → About: stays after the home card is closed */
 export function MobileStoreAboutRow() {
   const { lang, state, open } = useMobileStore()
-  if (!state.offered) return null
+  if (state.stores.length === 0) return null
   return (
     <div className="set-field mobile-store-about">
       <div className="set-field-text">
@@ -100,10 +132,7 @@ export function MobileStoreAboutRow() {
           <div className="set-field-desc">{mobileStoreText(lang, 'mobileStoreAboutDesc')}</div>
         </div>
       </div>
-      <StoreQr alt={mobileStoreText(lang, 'mobileStoreQrAlt')} />
-      <button type="button" className="set-btn" onClick={open}>
-        {mobileStoreText(lang, 'mobileStoreOpen')}
-      </button>
+      <StoreLinks stores={state.stores} buttonClass="set-btn" onOpen={open} />
     </div>
   )
 }
