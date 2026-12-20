@@ -65,6 +65,8 @@ pub fn run() {
             // T1 sheets state
             app.manage(crate::sheets::SheetsState::for_app(app.handle())?);
 
+            commands::voice_sounds::tidy(app.handle());
+
             // Voice notes state
             app.manage(Arc::new(commands::voice_notes::VoiceFiles {
                 folders: crate::voice::folders::Folders::new(&voice_data.join("voice")),

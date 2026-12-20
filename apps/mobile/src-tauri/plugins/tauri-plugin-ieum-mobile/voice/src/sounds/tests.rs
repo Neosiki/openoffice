@@ -1,18 +1,16 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use std::sync::MutexGuard;
-use std::thread;
-use std::time::Duration;
-
+use ieum_voice_core::machine::LOW_AT_START;
 use tempfile::TempDir;
 
 use super::*;
 
-/// There is one [`prepare`] at a time, and one way to stop it.
 static ONE: Mutex<()> = Mutex::new(());
 
-fn one() -> MutexGuard<'static, ()> {
-    ONE.lock().unwrap_or_else(PoisonError::into_inner)
+/// For every test that opens a sound, and for every one that records: the two
+/// exclude each other.
+pub fn one() -> MutexGuard<'static, ()> {
+    lock(&ONE)
 }
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -108,8 +106,8 @@ fn what_nothing_plays_in_time_is_compressed() {
         );
         assert!(done.duration_ms.abs_diff(ms) <= 5, "{done:?}");
         assert_eq!(names(&dir), ["0001.opus"]);
-        let (seen, whole) = progress();
-        assert_eq!(seen, whole);
+        // The next one does not begin at the end of this one.
+        assert_eq!(progress(), (0, 0));
         let x = ask(&dir, &done.file, 0, 99_999).unwrap();
         assert!((x.len() as u64 / 24).abs_diff(done.duration_ms) <= 1);
     }
@@ -130,6 +128,8 @@ fn what_is_not_opened_says_why_and_leaves_nothing() {
         (fixture("amr.3gp"), "amr"),
         (locked, "drm"),
         (broken, "damaged"),
+        // Phones have a decoder for it; this computer has none.
+        (fixture("aac.m4a"), "no-decoder"),
     ] {
         let dir = picked(&bytes);
         assert_eq!(prepare(dir.path()).unwrap_err(), why);
@@ -148,7 +148,8 @@ fn one_that_is_stopped_leaves_nothing() {
         while progress().0 == 0 && !work.is_finished() {
             thread::sleep(Duration::from_millis(1));
         }
-        stop();
+        stop(Path::new("another"));
+        stop(dir.path());
         work.join().unwrap()
     });
     assert_eq!(done.unwrap_err(), "stopped");
@@ -156,6 +157,78 @@ fn one_that_is_stopped_leaves_nothing() {
     // The next one does not stop for that.
     let dir = picked(&wav(1));
     assert!(prepare(dir.path()).is_ok());
+}
+
+#[test]
+fn a_wish_to_stop_that_comes_before_the_work_is_kept() {
+    let _one = one();
+    let dir = picked(&wav(1));
+    let next = picked(&wav(1));
+    stop(dir.path());
+    assert!(prepare(next.path()).is_ok());
+    assert_eq!(prepare(dir.path()).unwrap_err(), "stopped");
+    assert!(names(&dir).is_empty());
+    // It was for that one time, and wishes for nobody do not pile up.
+    fs::write(dir.path().join("audio").join(PICKED), wav(1)).unwrap();
+    assert!(prepare(dir.path()).is_ok());
+    for n in 0..200 {
+        stop(Path::new(&format!("nobody {n}")));
+    }
+    assert!(lock(&STOPS).len() <= MOST_STOPS);
+}
+
+#[test]
+fn nothing_is_decoded_while_a_recording_runs() {
+    let _one = one();
+    let record = || {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = r#"{"microphone":"phone"}"#;
+        let id = registry::start(dir.path().to_str().unwrap(), settings).unwrap();
+        (dir, id)
+    };
+    // One that begins ends what is being read, and does not wait long for it.
+    let long = picked(&wav(1_200));
+    let (session, id, waited) = thread::scope(|scope| {
+        let work = scope.spawn(|| prepare(long.path()));
+        while progress().0 == 0 && !work.is_finished() {
+            thread::sleep(Duration::from_millis(1));
+        }
+        let begun = Instant::now();
+        let (session, id) = record();
+        let waited = begun.elapsed();
+        assert_eq!(work.join().unwrap().unwrap_err(), "recording");
+        (session, id, waited)
+    });
+    assert!(waited < PATIENCE, "{waited:?}");
+    assert!(names(&long).is_empty());
+    // As long as it is there, nothing begins.
+    let dir = picked(&fixture("vbr.mp3"));
+    assert_eq!(prepare(dir.path()).unwrap_err(), "recording");
+    fs::write(dir.path().join("a.mp3"), fixture("vbr.mp3")).unwrap();
+    assert_eq!(ask(&dir, "a.mp3", 0, 100).unwrap_err(), "recording");
+    registry::forget(id);
+    assert_eq!(ask(&dir, "a.mp3", 0, 100).unwrap().len(), 2_400);
+    drop(session);
+}
+
+#[test]
+fn the_file_of_a_silent_player_is_let_go() {
+    let _one = one();
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("a.mp3"), fixture("vbr.mp3")).unwrap();
+    for _ in 0..4 {
+        ask(&dir, "a.mp3", 0, 100).unwrap();
+        thread::sleep(IDLE / 3);
+        assert!(lock(&OPEN).is_some());
+    }
+    thread::sleep(IDLE * 2);
+    assert!(lock(&OPEN).is_none());
+}
+
+#[test]
+fn what_a_recording_needs_is_left_over() {
+    // It ends by itself a little below what the start screen warns of.
+    const { assert!(ROOM_TO_SPARE >= 2 * LOW_AT_START) };
 }
 
 #[test]

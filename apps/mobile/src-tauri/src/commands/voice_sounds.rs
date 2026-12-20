@@ -6,21 +6,19 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
 use serde::Serialize;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Manager, Runtime};
-use tauri_plugin_ieum_mobile::fs::{NativeFileBridge, NativeFsErrorKind, PickedFile};
+use tauri_plugin_ieum_mobile::fs::{NativeFileBridge, NativeFsErrorKind};
 use tauri_plugin_ieum_mobile::recorder::is_session_id;
 use tauri_plugin_ieum_mobile::sounds::{
-    Answer, NativeSoundsBridge, PICKED, Prepared, SoundRefusal, SoundStretch,
+    Answer, NativeSoundsBridge, PICKED, Prepared, SoundRefusal, SoundStretch, free_space,
 };
-use tauri_plugin_ieum_mobile::{
-    resolve_file_bridge, resolve_recorder_bridge, resolve_sounds_bridge,
-};
+use tauri_plugin_ieum_mobile::{resolve_file_bridge, resolve_sounds_bridge};
 
 /// What may hold a sound. Videos are here for the sound in them.
 const KINDS: [&str; 16] = [
@@ -31,24 +29,87 @@ const WORK_DIR: &str = "ieum-tmp/voice";
 const LOOK: Duration = Duration::from_millis(100);
 /// A player asks for minutes, not for hours.
 const LONGEST_MS: u64 = 10 * 60 * 1000;
+/// What a copy leaves free. A recording ends by itself below 200 MB, and one may begin while a copy
+/// that nobody wants any more goes on.
+const SPARE: u64 = 500 << 20;
 
-/// The file that is being copied. There is one at a time.
-static COPYING: Mutex<Option<Copying>> = Mutex::new(None);
+/// What somebody waits for.
+static IMPORTS: Mutex<Vec<Import>> = Mutex::new(Vec::new());
+/// Every copy that is still written, wanted or not.
+static WRITTEN: Mutex<Vec<Written>> = Mutex::new(Vec::new());
 
 #[derive(Clone)]
-struct Copying {
+struct Import {
     session: String,
     to: PathBuf,
     stop: Arc<AtomicBool>,
 }
 
-fn copying() -> Option<Copying> {
-    let copying = COPYING.lock().unwrap_or_else(PoisonError::into_inner);
-    copying.clone()
+/// It may still grow to `most` bytes.
+struct Written {
+    to: PathBuf,
+    most: u64,
 }
 
-fn set_copying(now: Option<Copying>) {
-    *COPYING.lock().unwrap_or_else(PoisonError::into_inner) = now;
+fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
+    what.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn size(file: &Path) -> u64 {
+    fs::metadata(file).map_or(0, |m| m.len())
+}
+
+/// In [`IMPORTS`] as long as it lives.
+struct Waiting(Import);
+
+impl Waiting {
+    fn new(session: String, to: PathBuf) -> Self {
+        let import = Import {
+            session,
+            to,
+            stop: Arc::default(),
+        };
+        lock(&IMPORTS).push(import.clone());
+        Self(import)
+    }
+
+    fn is_stopped(&self) -> bool {
+        self.0.stop.load(Ordering::SeqCst)
+    }
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        lock(&IMPORTS).retain(|i| i.to != self.0.to);
+    }
+}
+
+/// In [`WRITTEN`] as long as it lives, which is until nobody writes the file any more.
+struct Writing(PathBuf);
+
+impl Writing {
+    /// Takes as much room as the others, the recorder among them, leave over.
+    fn new(to: &Path, free: Option<u64>) -> Answer<(Self, u64)> {
+        let mut written = lock(&WRITTEN);
+        let taken = written.iter().map(|w| w.most.saturating_sub(size(&w.to)));
+        let kept = taken.fold(SPARE, u64::saturating_add);
+        let most = free.unwrap_or(0).saturating_sub(kept);
+        if most == 0 {
+            return Err(SoundRefusal::Disk);
+        }
+        let to = to.to_path_buf();
+        written.push(Written {
+            to: to.clone(),
+            most,
+        });
+        Ok((Self(to), most))
+    }
+}
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        lock(&WRITTEN).retain(|w| w.to != self.0);
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -74,12 +135,17 @@ async fn blocking<T: Send + 'static>(
         .unwrap_or(Err(SoundRefusal::Failed))
 }
 
-fn folder(data: &Path, session: &str) -> Answer<PathBuf> {
-    if !is_session_id(session) {
-        return Err(SoundRefusal::Failed);
+fn folder_of(data: &Path, session: &str) -> Answer<PathBuf> {
+    if is_session_id(session) {
+        Ok(data.join("voice/sessions").join(session))
+    } else {
+        Err(SoundRefusal::Failed)
     }
-    let folder = data.join("voice/sessions").join(session);
-    // The web side makes it first, with a note that says it is not whole yet.
+}
+
+/// The web side makes it first, with a note that says it is not whole yet.
+fn folder(data: &Path, session: &str) -> Answer<PathBuf> {
+    let folder = folder_of(data, session)?;
     if folder.is_dir() {
         Ok(folder)
     } else {
@@ -91,49 +157,66 @@ fn data<R: Runtime>(app: &AppHandle<R>) -> Answer<PathBuf> {
     app.path().app_data_dir().map_err(|_| SoundRefusal::Failed)
 }
 
-/// A new name in the app's cache, where the file bridge may write.
-fn work_file<R: Runtime>(app: &AppHandle<R>, ending: &str) -> Answer<PathBuf> {
+fn work_dir<R: Runtime>(app: &AppHandle<R>) -> Answer<PathBuf> {
     let cache = app.path().app_cache_dir();
-    let dir = cache.map_err(|_| SoundRefusal::Failed)?.join(WORK_DIR);
-    fs::create_dir_all(&dir).map_err(|_| SoundRefusal::Disk)?;
+    Ok(cache.map_err(|_| SoundRefusal::Failed)?.join(WORK_DIR))
+}
+
+/// A new name in the app's cache, where the file bridge may write.
+fn work_file(dir: &Path, ending: &str) -> Answer<PathBuf> {
+    fs::create_dir_all(dir).map_err(|_| SoundRefusal::Disk)?;
     Ok(dir.join(format!("{}.{ending}", uuid::Uuid::new_v4())))
 }
 
-/// On an iPhone a file is decoded in the app, which must not be put at risk while it records.
-fn is_free<R: Runtime>(app: &AppHandle<R>) -> Answer<()> {
-    if cfg!(target_os = "ios") {
-        let state = resolve_recorder_bridge(app).state();
-        if state.is_ok_and(|s| s.session.is_some()) {
-            return Err(SoundRefusal::Recording);
-        }
+/// Once, when the app starts: what it was copying when it ended the last time is of no use, and can be
+/// as large as a film.
+pub fn tidy<R: Runtime>(app: &AppHandle<R>) {
+    if let Ok(dir) = work_dir(app) {
+        let _ = fs::remove_dir_all(dir);
     }
-    Ok(())
 }
 
-/// Copies the picked file to `to`. The bridge cannot be interrupted: when somebody stops this, the
-/// copy goes on alone for a while, and then takes itself away.
-fn copy(bridge: &Arc<dyn NativeFileBridge>, file: &PickedFile, mine: &Copying) -> Answer<u64> {
+/// Copies the picked file. When somebody stops this it is over at once for whoever waits; where the
+/// system cannot be interrupted the copy goes on alone, within the room it was given, and then takes
+/// itself away.
+fn copy(
+    bridge: &Arc<dyn NativeSoundsBridge>,
+    uri: &str,
+    mine: &Waiting,
+    free: impl Fn() -> Option<u64>,
+) -> Answer<u64> {
+    let to = &mine.0.to;
+    let (writing, most) = Writing::new(to, free())?;
     let (done, ended) = channel();
-    let (bridge, uri, copying) = (Arc::clone(bridge), file.uri.clone(), mine.clone());
+    let (system, uri, stop) = (Arc::clone(bridge), uri.to_owned(), mine.0.stop.clone());
     thread::spawn(move || {
-        let copied = bridge.copy_uri_to_file(&uri, &copying.to);
-        let stopped = copying.stop.load(Ordering::SeqCst);
-        if done.send(copied).is_err() || stopped {
-            let _ = fs::remove_file(&copying.to);
+        let copied = system.copy(&uri, &writing.0, most);
+        if copied.is_err() || stop.load(Ordering::SeqCst) {
+            let _ = fs::remove_file(&writing.0);
         }
+        // Whoever waits finds that nobody writes any more.
+        drop(writing);
+        let _ = done.send(copied);
     });
     let copied = loop {
-        match ended.recv_timeout(LOOK) {
-            _ if mine.stop.load(Ordering::SeqCst) => return Err(SoundRefusal::Stopped),
+        let heard = ended.recv_timeout(LOOK);
+        if mine.is_stopped() {
+            bridge.stop_copy(to);
+            // Both do this: it may have come to its end in this moment.
+            let _ = fs::remove_file(to);
+            return Err(SoundRefusal::Stopped);
+        }
+        match heard {
             Ok(copied) => break copied,
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return Err(SoundRefusal::Failed),
         }
     };
-    copied.map_err(|e| match e.kind {
-        NativeFsErrorKind::IoError => SoundRefusal::Disk,
-        _ => SoundRefusal::Gone,
-    })
+    match copied {
+        // Not every system says which of the two it was.
+        Err(SoundRefusal::Gone) if free().is_some_and(|n| n < SPARE) => Err(SoundRefusal::Disk),
+        copied => copied,
+    }
 }
 
 /// Puts the copy where the library looks for it.
@@ -151,6 +234,35 @@ fn take_in(copy: &Path, folder: &Path) -> Answer<()> {
     })
 }
 
+fn import(
+    files: &dyn NativeFileBridge,
+    sounds: &Arc<dyn NativeSoundsBridge>,
+    folder: &Path,
+    mine: &Waiting,
+    free: impl Fn() -> Option<u64>,
+) -> Answer<Option<Picked>> {
+    let file = match files.pick_open_file(&KINDS.map(String::from)) {
+        Ok(file) => file,
+        Err(e) if e.kind == NativeFsErrorKind::UserCancelled => return Ok(None),
+        Err(_) => return Err(SoundRefusal::Gone),
+    };
+    // A person may take long to pick one.
+    sounds.ready()?;
+    if mine.is_stopped() {
+        return Err(SoundRefusal::Stopped);
+    }
+    let bytes = copy(sounds, &file.uri, mine, free)?;
+    let taken = take_in(&mine.0.to, folder);
+    let _ = fs::remove_file(&mine.0.to);
+    taken?;
+    if mine.is_stopped() {
+        let _ = fs::remove_file(folder.join(PICKED));
+        return Err(SoundRefusal::Stopped);
+    }
+    let name = file.name;
+    Ok(Some(Picked { name, bytes }))
+}
+
 /// Asks the person for a sound file and copies it into the folder of the note, which has to be there.
 /// `null`: they picked none.
 #[tauri::command]
@@ -159,30 +271,12 @@ pub async fn mobile_voice_import<R: Runtime>(
     session: String,
 ) -> Answer<Option<Picked>> {
     let folder = folder(&data(&app)?, &session)?;
-    is_free(&app)?;
-    let bridge = resolve_file_bridge(&app);
-    let mine = Copying {
-        session,
-        to: work_file(&app, "sound")?,
-        stop: Arc::default(),
-    };
+    let dir = work_dir(&app)?;
+    let (files, sounds) = (resolve_file_bridge(&app), resolve_sounds_bridge(&app));
     blocking(move || {
-        let file = match bridge.pick_open_file(&KINDS.map(String::from)) {
-            Ok(file) => file,
-            Err(e) if e.kind == NativeFsErrorKind::UserCancelled => return Ok(None),
-            Err(_) => return Err(SoundRefusal::Gone),
-        };
-        set_copying(Some(mine.clone()));
-        let copied = copy(&bridge, &file, &mine);
-        set_copying(None);
-        let taken = copied.and_then(|bytes| take_in(&mine.to, &folder).map(|()| bytes));
-        if taken.is_err() && !mine.stop.load(Ordering::SeqCst) {
-            let _ = fs::remove_file(&mine.to);
-        }
-        Ok(Some(Picked {
-            name: file.name,
-            bytes: taken?,
-        }))
+        sounds.ready()?;
+        let mine = Waiting::new(session, work_file(&dir, "sound")?);
+        import(files.as_ref(), &sounds, &folder, &mine, || free_space(&dir))
     })
     .await
 }
@@ -195,9 +289,12 @@ pub async fn mobile_voice_import_prepare<R: Runtime>(
     session: String,
 ) -> Answer<Prepared> {
     let folder = folder(&data(&app)?, &session)?;
-    is_free(&app)?;
     let bridge = resolve_sounds_bridge(&app);
-    blocking(move || bridge.prepare(&folder)).await
+    blocking(move || {
+        bridge.ready()?;
+        bridge.prepare(&folder)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -207,10 +304,11 @@ pub async fn mobile_voice_import_state<R: Runtime>(app: AppHandle<R>) -> Answer<
 }
 
 fn state(bridge: &dyn NativeSoundsBridge) -> ImportState {
-    if let Some(copying) = copying() {
+    let copying = lock(&IMPORTS).last().map(|i| size(&i.to));
+    if let Some(done) = copying.filter(|n| *n > 0) {
         return ImportState {
             step: "copying",
-            done: fs::metadata(copying.to).map_or(0, |m| m.len()),
+            done,
             whole: 0,
         };
     }
@@ -222,26 +320,31 @@ fn state(bridge: &dyn NativeSoundsBridge) -> ImportState {
     }
 }
 
-/// Ends either step. The command that waits is rejected with `stopped`, and the folder is the web
-/// side's to delete.
+/// Ends either step, also one that is only about to begin. The command that waits is rejected with
+/// `stopped`, and the folder is the web side's to delete.
 #[tauri::command]
 pub async fn mobile_voice_import_stop<R: Runtime>(
     app: AppHandle<R>,
     session: String,
 ) -> Answer<()> {
-    match copying() {
-        Some(copying) if copying.session == session => copying.stop.store(true, Ordering::SeqCst),
-        Some(_) => {}
-        None => {
-            let bridge = resolve_sounds_bridge(&app);
-            blocking(move || {
-                bridge.stop();
-                Ok(())
-            })
-            .await?;
-        }
+    let folder = folder_of(&data(&app)?, &session)?;
+    let bridge = resolve_sounds_bridge(&app);
+    blocking(move || {
+        stop(bridge.as_ref(), &session, &folder);
+        Ok(())
+    })
+    .await
+}
+
+fn stop(bridge: &dyn NativeSoundsBridge, session: &str, folder: &Path) {
+    let mut copying = false;
+    for import in lock(&IMPORTS).iter().filter(|i| i.session == session) {
+        import.stop.store(true, Ordering::SeqCst);
+        copying = true;
     }
-    Ok(())
+    if !copying {
+        bridge.stop(folder);
+    }
 }
 
 /// A sound of ours: in a session folder, or a copy of a note.
@@ -283,7 +386,7 @@ pub async fn mobile_voice_sound<R: Runtime>(
     from_ms: u64,
     to_ms: u64,
 ) -> Answer<Response> {
-    let (data, to) = (data(&app)?, work_file(&app, "wav")?);
+    let (data, to) = (data(&app)?, work_file(&work_dir(&app)?, "wav")?);
     let bridge = resolve_sounds_bridge(&app);
     let what = SoundStretch {
         file,
@@ -299,8 +402,63 @@ pub async fn mobile_voice_sound<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tauri_plugin_ieum_mobile::fs::HostFileBridge;
-    use tauri_plugin_ieum_mobile::sounds::HostSoundsBridge;
+    use std::io::Write;
+    use std::sync::mpsc::{Receiver, Sender};
+    use tauri_plugin_ieum_mobile::fs::{HostFileBridge, MockPickedDoc};
+    use tauri_plugin_ieum_mobile::sounds::{Copies, HostSoundsBridge};
+
+    /// The lists of what is going on are one for the whole program.
+    static ONE: Mutex<()> = Mutex::new(());
+
+    const MB: u64 = 1 << 20;
+
+    fn phone(copies: Copies) -> Arc<HostSoundsBridge> {
+        Arc::new(HostSoundsBridge {
+            copies: Some(copies),
+            ..HostSoundsBridge::default()
+        })
+    }
+
+    /// Writes a file that never ends, as far as it may, and hears of nothing else. It begins when it is
+    /// told to, which may be long after nobody waits any more.
+    fn endless(asked: Sender<u64>, go: Receiver<()>) -> Copies {
+        let go = Mutex::new(go);
+        Arc::new(move |_, to, most| {
+            asked.send(most).unwrap();
+            go.lock().unwrap().recv().unwrap();
+            let mut file = fs::File::create(to).unwrap();
+            file.write_all(&vec![1; most as usize]).unwrap();
+            Ok(most)
+        })
+    }
+
+    fn picked_one() -> HostFileBridge {
+        let files = HostFileBridge::new();
+        files.set_next_pick_open(MockPickedDoc {
+            uri: "content://a".into(),
+            name: "회의.m4a".into(),
+            bytes: Vec::new(),
+            writable: false,
+            ephemeral: true,
+        });
+        files
+    }
+
+    fn note(dir: &Path) -> PathBuf {
+        let folder = dir.join("voice/sessions/a");
+        fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    fn waits_until(what: impl Fn() -> bool) {
+        for _ in 0..500 {
+            if what() {
+                return;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        panic!("it never came");
+    }
 
     fn stretch(file: &str) -> SoundStretch {
         SoundStretch {
@@ -347,56 +505,152 @@ mod tests {
     }
 
     #[test]
-    fn a_copy_goes_into_a_folder_that_is_there() {
+    fn a_picked_file_goes_into_the_folder_of_its_note() {
+        let _one = lock(&ONE);
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(folder(dir.path(), "a"), Err(SoundRefusal::Gone));
         assert_eq!(folder(dir.path(), "../a"), Err(SoundRefusal::Failed));
-        fs::create_dir_all(dir.path().join("voice/sessions/a")).unwrap();
-        let folder = folder(dir.path(), "a").unwrap();
-        let copy = dir.path().join("copy");
-        fs::write(&copy, "sound").unwrap();
-        take_in(&copy, &folder).unwrap();
-        assert_eq!(fs::read(folder.join(PICKED)).unwrap(), b"sound");
-        assert_eq!(take_in(&copy, &folder), Err(SoundRefusal::Gone));
+        let note = note(dir.path());
+        assert_eq!(folder(dir.path(), "a").unwrap(), note);
+        let sounds: Arc<dyn NativeSoundsBridge> = phone(Arc::new(|uri, to, most| {
+            assert_eq!((uri, most), ("content://a", 100 * MB));
+            fs::write(to, "sound").unwrap();
+            Ok(5)
+        }));
+        let mine = Waiting::new(
+            "a".into(),
+            work_file(&dir.path().join("work"), "sound").unwrap(),
+        );
+        let free = || Some(SPARE + 100 * MB);
+        let got = import(&picked_one(), &sounds, &note, &mine, free).unwrap();
+        let name = "회의.m4a".to_owned();
+        assert_eq!(got, Some(Picked { name, bytes: 5 }));
+        assert_eq!(fs::read(note.join(PICKED)).unwrap(), b"sound");
+        assert!(!mine.0.to.exists() && lock(&WRITTEN).is_empty());
+        drop(mine);
+        assert!(lock(&IMPORTS).is_empty());
+    }
+
+    /// The recorder ends by itself when less than 200 MB are free.
+    #[test]
+    fn a_copy_that_nobody_wants_leaves_a_recording_its_room() {
+        let _one = lock(&ONE);
+        let dir = tempfile::tempdir().unwrap();
+        let note = note(dir.path());
+        let (asked, asks) = channel();
+        let (go, goes) = channel();
+        let host = phone(endless(asked, goes));
+        let sounds: Arc<dyn NativeSoundsBridge> = host.clone();
+        let room = SPARE + 3 * MB;
+        let disk = || Some(room - size_of_all(&dir.path().join("work")));
+        let mine = Waiting::new(
+            "a".into(),
+            work_file(&dir.path().join("work"), "sound").unwrap(),
+        );
+        let to = mine.0.to.clone();
+        thread::scope(|scope| {
+            let work = scope.spawn(|| import(&picked_one(), &sounds, &note, &mine, disk));
+            assert_eq!(asks.recv().unwrap(), 3 * MB);
+            stop(sounds.as_ref(), "a", &note);
+            assert_eq!(work.join().unwrap(), Err(SoundRefusal::Stopped));
+        });
+        // Whoever can be interrupted was told, and what is being read was left alone.
+        assert_eq!(*host.stopped.lock().unwrap(), [to.clone()]);
+        drop(mine);
+        // It still writes, so the next one gets nothing of the room that one may take.
+        assert_eq!(lock(&WRITTEN).len(), 1);
+        let refused = Writing::new(&dir.path().join("other"), disk()).map(|w| w.1);
+        assert_eq!(refused, Err(SoundRefusal::Disk));
+        go.send(()).unwrap();
+        waits_until(|| lock(&WRITTEN).is_empty());
+        assert!(!to.exists(), "it took itself away");
+        assert!(!note.join(PICKED).exists());
+        assert!(Writing::new(&dir.path().join("other"), disk()).is_ok());
+    }
+
+    fn size_of_all(dir: &Path) -> u64 {
+        let files = fs::read_dir(dir).into_iter().flatten().flatten();
+        files.map(|f| size(&f.path())).sum()
     }
 
     #[test]
-    fn a_copy_that_is_stopped_is_taken_away() {
+    fn a_wish_to_stop_is_never_too_early_or_too_late() {
+        let _one = lock(&ONE);
         let dir = tempfile::tempdir().unwrap();
-        let mine = Copying {
-            session: "a".into(),
-            to: dir.path().join("copy"),
-            stop: Arc::default(),
+        let note = note(dir.path());
+        let work = dir.path().join("work");
+        let host = phone(Arc::new(|_, to, _| {
+            fs::write(to, "sound").unwrap();
+            // It comes while the last byte is written.
+            stop(&HostSoundsBridge::default(), "a", Path::new(""));
+            Ok(5)
+        }));
+        let sounds: Arc<dyn NativeSoundsBridge> = host.clone();
+        let free = || Some(u64::MAX);
+        let mine = Waiting::new("a".into(), work_file(&work, "sound").unwrap());
+        let got = import(&picked_one(), &sounds, &note, &mine, free);
+        assert_eq!(got, Err(SoundRefusal::Stopped));
+        waits_until(|| size_of_all(&work) == 0);
+        drop(mine);
+        // While the person picks.
+        let mine = Waiting::new("a".into(), work_file(&work, "sound").unwrap());
+        stop(sounds.as_ref(), "a", &note);
+        let got = import(&picked_one(), &sounds, &note, &mine, free);
+        assert_eq!(got, Err(SoundRefusal::Stopped));
+        assert!(!note.join(PICKED).exists());
+        drop(mine);
+        // Between the two steps and later it is for the library, which keeps it for that folder.
+        host.stopped.lock().unwrap().clear();
+        stop(sounds.as_ref(), "a", &note);
+        assert_eq!(*host.stopped.lock().unwrap(), [note]);
+    }
+
+    #[test]
+    fn a_copy_says_what_was_wrong() {
+        let _one = lock(&ONE);
+        let dir = tempfile::tempdir().unwrap();
+        let note = note(dir.path());
+        let try_one = |answer: SoundRefusal, free: u64| {
+            let sounds: Arc<dyn NativeSoundsBridge> = phone(Arc::new(move |_, to, _| {
+                fs::write(to, "a part").unwrap();
+                Err(answer)
+            }));
+            let to = work_file(&dir.path().join("work"), "sound").unwrap();
+            let mine = Waiting::new("a".into(), to);
+            // Full only once the copy has begun.
+            let looks = AtomicBool::new(false);
+            let free = || match looks.swap(true, Ordering::SeqCst) {
+                false => Some(SPARE + MB),
+                true => Some(free),
+            };
+            let got = import(&picked_one(), &sounds, &note, &mine, free).unwrap_err();
+            assert!(!mine.0.to.exists());
+            got
         };
-        mine.stop.store(true, Ordering::SeqCst);
-        let bridge: Arc<dyn NativeFileBridge> = Arc::new(HostFileBridge::new());
-        let file = PickedFile {
-            uri: "content://none".into(),
-            name: "a.m4a".into(),
-            writable: false,
-            ephemeral: true,
-        };
-        assert_eq!(copy(&bridge, &file, &mine), Err(SoundRefusal::Stopped));
-        thread::sleep(LOOK);
-        assert!(!mine.to.exists());
-        mine.stop.store(false, Ordering::SeqCst);
-        assert!(copy(&bridge, &file, &mine).is_err());
+        assert_eq!(try_one(SoundRefusal::Disk, MB), SoundRefusal::Disk);
+        assert_eq!(try_one(SoundRefusal::Gone, SPARE + MB), SoundRefusal::Gone);
+        assert_eq!(try_one(SoundRefusal::Gone, SPARE - 1), SoundRefusal::Disk);
+        // Nothing is opened in a build without voice notes, and nothing is asked.
+        let without: Arc<dyn NativeSoundsBridge> = Arc::new(HostSoundsBridge::default());
+        let mine = Waiting::new("a".into(), dir.path().join("x"));
+        let got = import(&picked_one(), &without, &note, &mine, || Some(u64::MAX));
+        assert_eq!(got, Err(SoundRefusal::NotAvailable));
+        // Nobody can say how much is free.
+        assert!(Writing::new(&dir.path().join("y"), None).is_err());
     }
 
     #[test]
     fn the_state_says_which_step_it_is() {
+        let _one = lock(&ONE);
         let dir = tempfile::tempdir().unwrap();
         let to = dir.path().join("copy");
-        fs::write(&to, "1234567").unwrap();
         let bridge = HostSoundsBridge::default();
-        set_copying(Some(Copying {
-            session: "a".into(),
-            to,
-            stop: Arc::default(),
-        }));
+        let mine = Waiting::new("a".into(), to.clone());
+        assert_eq!(state(&bridge).done, 0);
+        fs::write(&to, "1234567").unwrap();
         let now = state(&bridge);
-        set_copying(None);
         assert_eq!((now.step, now.done, now.whole), ("copying", 7, 0));
+        drop(mine);
         assert_eq!(state(&bridge).step, "reading");
     }
 }

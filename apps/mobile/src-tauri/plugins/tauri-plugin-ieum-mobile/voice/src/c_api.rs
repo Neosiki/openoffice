@@ -11,7 +11,7 @@ use ieum_voice_core::machine::LOW_AT_START;
 use crate::clock;
 use crate::driver::Next;
 use crate::registry::{self, DAMAGED, Why, safely};
-use crate::sounds::{self, door};
+use crate::sounds::door;
 
 /// # Safety
 /// `s` is null or a C string that lives as long as the caller's call.
@@ -170,9 +170,20 @@ pub extern "C" fn ieum_sounds_progress() -> *mut c_char {
     give(&door::progress())
 }
 
+/// [`door::stop`]
+///
+/// # Safety
+/// `folder` is a C string.
 #[unsafe(no_mangle)]
-pub extern "C" fn ieum_sounds_stop() {
-    sounds::stop();
+pub unsafe extern "C" fn ieum_sounds_stop(folder: *const c_char) {
+    // SAFETY: the caller's promise.
+    door::stop(unsafe { text(folder) }.unwrap_or(""));
+}
+
+/// Whether a recording runs, beside which no sound is opened.
+#[unsafe(no_mangle)]
+pub extern "C" fn ieum_sounds_recording() -> bool {
+    safely(true, registry::recording)
 }
 
 /// [`door::play`]
@@ -219,6 +230,7 @@ mod tests {
 
     #[test]
     fn a_recording_through_the_c_door() {
+        let _one = crate::sounds::tests::one();
         let dir = tempfile::tempdir().unwrap();
         let path = c(dir.path().to_str().unwrap());
         let mut why = ptr::null_mut();

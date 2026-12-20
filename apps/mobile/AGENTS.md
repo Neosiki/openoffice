@@ -314,10 +314,13 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 
 - **규칙은 PC와 같아야 한다.** `voice/src/sounds.rs`가 `apps/voice/src/main/sound-files.ts`의 일을 한다: 압축된 소리는 바이트 그대로, 나머지(wav, flac, ALAC, 영상이 든 파일, 400MB가 넘는 것, 가운데가 망가진 mp3)는 Opus로 압축한다. 파일은 끝까지 한 번 읽는다. 그래야 길이가 정확하고, 읽지 못한 부분이 있는지 안다.
 - **PC와 달리 `sound16k.tmp`가 없다.** 엔진(`hear/`)이 노트의 소리를 바로 읽는다. AAC도 core가 시스템 해독기를 불러 푼다.
-- **Android에서는 `:hearing`의 `VoiceSoundsService`에서만 푼다.** 망가뜨린 파일이 프로세스를 끝내도 앱과 녹음기는 그대로다. 그때 답은 `damaged`다. 서비스는 앱이 붙어 있는 동안만 있다. iPhone은 앱 안에서 풀고(`src/sounds.rs`가 C 함수를 바로 부른다), 녹음 중에는 열지 않는다(`recording`).
-- **Android의 AAC는 여러 프레임을 묶어 넣는다**(core의 `system/android.rs`). 하나씩 넣으면 오가는 시간 때문에 스무 배쯤 느리다. 해독기는 망가진 프레임을 만나면 그 묶음의 나머지를, 나온 소리가 65,536표본을 넘으면 넘친 것을 말없이 버린다. 그래서 묶음마다 나온 양을 센다.
+- **Android에서는 `:hearing`의 `VoiceSoundsService`에서만 푼다.** 망가뜨린 파일이 프로세스를 끝내도 앱과 녹음기는 그대로다. 그때 답은 `damaged`다. 다만 같은 프로세스에서 글로 옮기던 다른 노트는 함께 끊긴다(`died`). 그때까지 들은 것은 남는다. 프로세스를 하나 더 두지 않은 것은 휴대폰의 메모리가 빠듯하기 때문이다. 서비스는 앱이 붙어 있는 동안만 있다.
+- **iPhone은 앱 안에서 푼다**(`src/sounds.rs`가 C 함수를 바로 부른다). 시스템 해독기가 오류로 답하면 그 소리만 끝나지만, 해독기가 죽으면 앱이 끝난다. 그래서 녹음하는 동안에는 들이기도 재생도 하지 않는다(`recording`). 앱에 묻지 않고 라이브러리가 스스로 안다: 녹음이 시작되면(`registry::start`) 읽던 것을 끝내고 파일을 놓은 뒤에 마이크를 연다. 녹음기의 `state()`로 확인하지 않는다. 물으면 화면이 받을 소식을 꺼내 간다.
+- **복사는 500MB를 남긴다.** 녹음은 남은 공간이 200MB 아래로 내려가면 스스로 끝난다. Android의 복사는 멈추면 바로 끝나지만(`SoundCopy.kt`), iPhone의 것은 멈출 수 없어서 아무도 기다리지 않아도 한도까지 쓰고 스스로 지운다. 그동안 다른 복사는 그 몫을 뺀 만큼만 쓴다. 앱이 켜질 때 남은 복사본을 지운다(`tidy`).
+- **멈춤은 노트마다 기억한다.** 읽기가 시작되기 전에 온 멈춤도 듣는다.
+- **Android의 AAC는 여러 프레임을 묶어 넣는다**(core의 `system/android.rs`). 하나씩 넣으면 오가는 시간 때문에 스무 배쯤 느리다. 해독기는 망가진 프레임을 만나면 그 묶음의 나머지를, 나온 소리가 65,536표본을 넘으면 넘친 것을 말없이 버린다. 그래서 묶음마다 나온 양을 센다(`system/batch.rs`). 첫 묶음부터 맞지 않는 해독기에는 하나씩 넣는다.
 - 명령은 `src-tauri/src/commands/voice_sounds.rs`에 있다. 차례는 폴더 만들기(`gone: true`가 든 `note.json`) → `mobile_voice_import`(고르기와 복사) → `mobile_voice_import_prepare` → 답으로 `note.json`의 `audio` 쓰기다. 거절되면 폴더를 지우는 것은 화면 쪽이다. 진행은 `mobile_voice_import_state`를 물어서 안다.
-- 재생은 어떤 형식이든 `mobile_voice_sound`가 준 WAV 조각으로 한다. iOS 15의 웹뷰는 Ogg Opus를 틀지 못한다. 마지막에 튼 파일은 열어 둔 채라 첫 조각만 느리다.
+- 재생은 어떤 형식이든 `mobile_voice_sound`가 준 WAV 조각으로 한다. iOS 15의 웹뷰는 Ogg Opus를 틀지 못한다. 마지막에 튼 파일은 열어 둔 채라 첫 조각만 느리다. 1분 동안 아무도 묻지 않으면 놓는다. 열려 있는 동안에는 지워도 공간이 돌아오지 않는다.
 - 시험: `cargo test`(플러그인의 `voice/`에서), `cargo test --test sounds`(플러그인에서). AAC는 이 PC에서 풀 수 없어서, 시각 계산은 가짜 해독기로 시험하고(`packages/voice-recorder/native/core/tests/aac.rs`) 진짜 해독기는 core의 `formats` 시험을 기기에서 돌려 본다: `cargo test --target x86_64-linux-android --no-run`으로 만들어 `adb push`하고, 시험 파일의 자리를 `IEUM_FIXTURES`로 준다.
 
 ### 녹음 노트의 화면

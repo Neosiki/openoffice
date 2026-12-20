@@ -36,6 +36,7 @@ const VOICE: Library = Library {
         "ieum_sounds_prepare",
         "ieum_sounds_progress",
         "ieum_sounds_stop",
+        "ieum_sounds_recording",
         "ieum_sounds_play",
     ],
 };

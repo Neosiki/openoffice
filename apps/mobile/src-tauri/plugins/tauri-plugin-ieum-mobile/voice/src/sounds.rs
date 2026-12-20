@@ -5,13 +5,19 @@
 //! What is compressed goes into the note byte for byte. What is not, what has
 //! pictures beside it, what is very large and an MP3 with a hole in the middle
 //! are compressed to be heard. A sound is never held in memory as a whole.
+//!
+//! On an iPhone this shares the process with the recorder, and a decoder of the
+//! system that falls takes both with it. So nothing is decoded while a recording
+//! runs: it is refused, and what is being read makes way when one begins
+//! ([`make_way`]). On Android the recorder is another process.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter, ErrorKind, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Mutex, PoisonError};
-use std::time::SystemTime;
+use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
 
 use ieum_voice_core::convert::{Converted, Sink, convert, to_s16};
 use ieum_voice_core::formats::{self, Format, Info, Sound};
@@ -22,12 +28,12 @@ use ieum_voice_core::{Error, RATE};
 use serde::{Deserialize, Serialize};
 
 use crate::disk;
-use crate::registry::{Why, safely};
+use crate::registry::{self, Why, safely};
 
 /// A larger one is compressed, so that the note stays one that can be opened.
 const LARGEST_AS_IT_IS: u64 = 400 << 20;
 /// Of the phone's storage, beyond what the sound takes.
-const ROOM_TO_SPARE: u64 = 200 << 20;
+const ROOM_TO_SPARE: u64 = 500 << 20;
 /// What an hour of compressed sound takes at most.
 const OPUS_BYTES_PER_HOUR: u64 = 20 << 20;
 const MAX_MS: u64 = 24 * 3600 * 1000;
@@ -43,14 +49,32 @@ const DAMAGED: Why = "damaged";
 const GONE: Why = "gone";
 const DISK: Why = "disk";
 const STOPPED: Why = "stopped";
+const RECORDING: Why = "recording";
 const FAILED: Why = "failed";
 
 /// How far [`prepare`] is. There is one at a time.
 static DONE: AtomicU64 = AtomicU64::new(0);
 static WHOLE: AtomicU64 = AtomicU64::new(0);
-static STOP: AtomicBool = AtomicBool::new(false);
 static AT_WORK: Mutex<()> = Mutex::new(());
+/// The folders whose [`prepare`] is to end, or not to begin: the wish may come
+/// before the work.
+static STOPS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+/// Wishes for folders that never came.
+const MOST_STOPS: usize = 50;
+
 static OPEN: Mutex<Option<Open>> = Mutex::new(None);
+/// When a player asked last.
+static USED: Mutex<Option<Instant>> = Mutex::new(None);
+static CLOSING: AtomicBool = AtomicBool::new(false);
+/// So long a player may be silent before its file is let go of: a sound that was
+/// deleted takes up room as long as it is open.
+const IDLE: Duration = Duration::from_millis(if cfg!(test) { 200 } else { 60_000 });
+/// A recording does not wait longer than this for a decoder to let go.
+const PATIENCE: Duration = Duration::from_secs(2);
+
+fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
+    what.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// What a note says about the sound.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,9 +134,9 @@ fn disk(e: io::Error) -> Why {
 }
 
 /// Passes a sound on, counts what went by, and ends when somebody asks for it.
-struct Counted(Box<dyn Sound>);
+struct Counted<'a>(Box<dyn Sound>, &'a Path);
 
-impl Sound for Counted {
+impl Sound for Counted<'_> {
     fn rate(&self) -> u32 {
         self.0.rate()
     }
@@ -138,7 +162,7 @@ impl Sound for Counted {
     }
 
     fn read(&mut self, out: &mut Vec<f32>) -> Result<bool, Error> {
-        if STOP.load(Ordering::Relaxed) {
+        if registry::recording() || is_stopped(self.1) {
             return Err(Error::Closed);
         }
         let before = out.len();
@@ -156,14 +180,15 @@ fn opened(path: &Path, part: Option<(u64, u64)>, rate: u32) -> Result<Box<dyn So
 /// is, reads it once from end to end, and gives it the name it keeps. On any
 /// failure nothing of it is left.
 pub fn prepare(folder: &Path) -> Result<Prepared, Why> {
-    let _one = AT_WORK.lock().unwrap_or_else(PoisonError::into_inner);
-    STOP.store(false, Ordering::Relaxed);
-    DONE.store(0, Ordering::Relaxed);
-    WHOLE.store(0, Ordering::Relaxed);
+    let _one = lock(&AT_WORK);
     let audio = folder.join("audio");
     let picked = audio.join(PICKED);
     let made = audio.join("0001.opus");
-    let done = safely(Err(DAMAGED), || take(&audio, &picked, &made));
+    let done = safely(Err(DAMAGED), || take(folder, &audio, &picked, &made));
+    // What is said of the next one begins at nothing.
+    DONE.store(0, Ordering::Relaxed);
+    WHOLE.store(0, Ordering::Relaxed);
+    lock(&STOPS).retain(|f| f != folder);
     if done.is_err() {
         let _ = fs::remove_file(&made);
         let _ = fs::remove_file(&picked);
@@ -171,7 +196,19 @@ pub fn prepare(folder: &Path) -> Result<Prepared, Why> {
     done
 }
 
-fn take(audio: &Path, picked: &Path, made: &Path) -> Result<Prepared, Why> {
+/// Why [`Counted`] gave up.
+fn ended() -> Why {
+    if registry::recording() {
+        RECORDING
+    } else {
+        STOPPED
+    }
+}
+
+fn take(folder: &Path, audio: &Path, picked: &Path, made: &Path) -> Result<Prepared, Why> {
+    if registry::recording() || is_stopped(folder) {
+        return Err(ended());
+    }
     let bytes = fs::metadata(picked).map_err(disk)?.len();
     if bytes == 0 {
         return Err("empty");
@@ -207,14 +244,14 @@ fn take(audio: &Path, picked: &Path, made: &Path) -> Result<Prepared, Why> {
     let sound = opened(picked, None, RATE).map_err(|e| word(&e))?;
     let rate = sound.rate();
     WHOLE.store(sound.length().unwrap_or(0), Ordering::Relaxed);
-    let mut sound = Counted(sound);
+    let mut sound = Counted(sound, folder);
     let read = if ending.is_some() {
         Sink::new(rate, None, None, 0).and_then(|sink| convert(&mut sound, sink))
     } else {
         compress(&mut sound, made)
     };
     let Converted { samples, damaged } = read.map_err(|e| match e {
-        Error::Closed => STOPPED,
+        Error::Closed => ended(),
         e => word(&e),
     })?;
     let file = match ending {
@@ -253,9 +290,41 @@ pub fn progress() -> (u64, u64) {
     (if whole > 0 { done.min(whole) } else { done }, whole)
 }
 
-/// Ends the [`prepare`] that runs now.
-pub fn stop() {
-    STOP.store(true, Ordering::Relaxed);
+/// Ends the [`prepare`] of a folder, or lets it not begin.
+pub fn stop(folder: &Path) {
+    let mut stops = lock(&STOPS);
+    if stops.len() == MOST_STOPS {
+        stops.remove(0);
+    }
+    stops.push(folder.to_path_buf());
+}
+
+fn is_stopped(folder: &Path) -> bool {
+    lock(&STOPS).iter().any(|f| f == folder)
+}
+
+/// Waits until no decoder runs here any more. Whoever calls has made sure that
+/// [`registry::recording`] says so, and nothing new begins.
+pub fn make_way() {
+    let until = Instant::now() + PATIENCE;
+    while Instant::now() < until {
+        let quiet = !matches!(AT_WORK.try_lock(), Err(TryLockError::WouldBlock));
+        let closed = match OPEN.try_lock() {
+            Ok(mut open) => {
+                *open = None;
+                true
+            }
+            Err(TryLockError::Poisoned(open)) => {
+                *open.into_inner() = None;
+                true
+            }
+            Err(TryLockError::WouldBlock) => false,
+        };
+        if quiet && closed {
+            return;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
 }
 
 /// The sound a player asked for last. It asks for one stretch after the other,
@@ -272,7 +341,29 @@ struct Key(PathBuf, Option<(u64, u64)>, u64, Option<SystemTime>);
 
 /// Lets go of the file, which somebody may want to delete.
 pub fn close() {
-    *OPEN.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    *lock(&OPEN) = None;
+}
+
+/// Does that when no player has asked for a while.
+fn close_later() {
+    *lock(&USED) = Some(Instant::now());
+    if CLOSING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let wait = || {
+        loop {
+            let quiet = lock(&USED).map_or(IDLE, |t| t.elapsed());
+            let Some(left) = IDLE.checked_sub(quiet).filter(|d| !d.is_zero()) else {
+                break;
+            };
+            thread::sleep(left);
+        }
+        CLOSING.store(false, Ordering::SeqCst);
+        safely((), close);
+    };
+    if thread::Builder::new().spawn(wait).is_err() {
+        CLOSING.store(false, Ordering::SeqCst);
+    }
 }
 
 /// A file inside `data`, or `None` for a name that leads out of it.
@@ -286,7 +377,7 @@ fn inside(data: &Path, file: &str) -> Option<PathBuf> {
 /// Writes a stretch as a whole WAV file: one channel of 16 bits at
 /// [`PLAY_RATE`]. What lies behind the end of the sound is left out.
 pub fn play(data: &Path, what: &Stretch, to: &Path) -> Result<(), Why> {
-    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut open = lock(&OPEN);
     let done = safely(Err(DAMAGED), || {
         let samples = read(data, what, &mut open)?;
         let mut file = File::create(to).map_err(disk)?;
@@ -297,11 +388,16 @@ pub fn play(data: &Path, what: &Stretch, to: &Path) -> Result<(), Why> {
     if done.is_err() {
         *open = None;
         let _ = fs::remove_file(to);
+    } else {
+        close_later();
     }
     done
 }
 
 fn read(data: &Path, what: &Stretch, open: &mut Option<Open>) -> Result<Vec<u8>, Why> {
+    if registry::recording() {
+        return Err(RECORDING);
+    }
     let path = inside(data, &what.file).ok_or(GONE)?;
     let about = fs::metadata(&path).map_err(disk)?;
     let part = what.at.zip(what.length);
@@ -321,11 +417,17 @@ fn read(data: &Path, what: &Stretch, open: &mut Option<Open>) -> Result<Vec<u8>,
         PLAY_RATE,
         (what.from_ms, what.to_ms),
         &mut |x| {
+            if registry::recording() {
+                return Err(Error::Closed);
+            }
             bytes.extend(x.iter().flat_map(|v| to_s16(*v).to_le_bytes()));
             Ok(())
         },
     )
-    .map_err(|e| word(&e))?;
+    .map_err(|e| match e {
+        Error::Closed => RECORDING,
+        e => word(&e),
+    })?;
     Ok(bytes)
 }
 
@@ -368,6 +470,10 @@ pub mod door {
         )
     }
 
+    pub fn stop(folder: &str) {
+        safely((), || super::stop(Path::new(folder)));
+    }
+
     pub fn progress() -> String {
         let (done, whole) = super::progress();
         let state: Value = json!({ "done": done, "whole": whole });
@@ -376,4 +482,4 @@ pub mod door {
 }
 
 #[cfg(test)]
-mod tests;
+pub mod tests;

@@ -6,8 +6,8 @@
 //! an iPhone in the app.
 
 use std::fmt;
-use std::path::Path;
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -88,11 +88,19 @@ pub type Answer<T> = Result<T, SoundRefusal>;
 
 /// Every call waits until it is done.
 pub trait NativeSoundsBridge: Send + Sync {
+    /// Whether sound files can be opened now.
+    fn ready(&self) -> Answer<()>;
+    /// Copies a file that the person picked to a place in the app's cache. It writes `most` bytes at
+    /// most, and refuses a longer file with [`SoundRefusal::Disk`]. Then there may be something left.
+    fn copy(&self, uri: &str, to: &Path, most: u64) -> Answer<u64>;
+    /// Ends a copy, where the system lets it. Elsewhere that goes on until it is done.
+    fn stop_copy(&self, to: &Path);
     /// Takes the file [`PICKED`] of a note's folder into the note. On any refusal nothing of it is left.
     fn prepare(&self, folder: &Path) -> Answer<Prepared>;
     /// How far [`Self::prepare`] is.
     fn progress(&self) -> Progress;
-    fn stop(&self);
+    /// Ends [`Self::prepare`] for a folder, also when it has not begun yet.
+    fn stop(&self, folder: &Path);
     /// Writes a stretch as a WAV file. `data` is the app's data folder.
     fn play(&self, data: &Path, what: &SoundStretch, to: &Path) -> Answer<()>;
 }
@@ -121,10 +129,32 @@ pub struct HostSoundsBridge {
     pub prepared: Mutex<Option<Prepared>>,
     /// The bytes a player gets.
     pub wav: Mutex<Option<Vec<u8>>>,
-    pub stopped: Mutex<u32>,
+    /// Copies in its way; without one it refuses.
+    pub copies: Option<Copies>,
+    /// The folders and the copies that were stopped.
+    pub stopped: Mutex<Vec<PathBuf>>,
 }
 
+/// Copies a file: where from, where to, and how many bytes at most.
+pub type Copies = Arc<dyn Fn(&str, &Path, u64) -> Answer<u64> + Send + Sync>;
+
 impl NativeSoundsBridge for HostSoundsBridge {
+    fn ready(&self) -> Answer<()> {
+        self.copies
+            .as_ref()
+            .map(drop)
+            .ok_or(SoundRefusal::NotAvailable)
+    }
+
+    fn copy(&self, uri: &str, to: &Path, most: u64) -> Answer<u64> {
+        let copies = self.copies.as_ref().ok_or(SoundRefusal::NotAvailable)?;
+        copies(uri, to, most)
+    }
+
+    fn stop_copy(&self, to: &Path) {
+        self.stopped.lock().unwrap().push(to.to_path_buf());
+    }
+
     fn prepare(&self, _: &Path) -> Answer<Prepared> {
         let prepared = self.prepared.lock().unwrap().clone();
         prepared.ok_or(SoundRefusal::NotAvailable)
@@ -134,8 +164,8 @@ impl NativeSoundsBridge for HostSoundsBridge {
         Progress::default()
     }
 
-    fn stop(&self) {
-        *self.stopped.lock().unwrap() += 1;
+    fn stop(&self, folder: &Path) {
+        self.stopped.lock().unwrap().push(folder.to_path_buf());
     }
 
     fn play(&self, _: &Path, _: &SoundStretch, to: &Path) -> Answer<()> {
@@ -145,9 +175,37 @@ impl NativeSoundsBridge for HostSoundsBridge {
     }
 }
 
-/// The library is part of the iPhone app and is called at once.
+/// Bytes the app may still write where `dir` lies, or `None` when the system does not say.
+#[cfg(unix)]
+pub fn free_space(dir: &Path) -> Option<u64> {
+    use std::ffi::CString;
+    use std::mem::MaybeUninit;
+    use std::os::unix::ffi::OsStrExt;
+
+    let path = CString::new(dir.as_os_str().as_bytes()).ok()?;
+    let mut stat = MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: `path` is a C string, and `stat` is read only after success.
+    let stat = unsafe {
+        if libc::statvfs(path.as_ptr(), stat.as_mut_ptr()) != 0 {
+            return None;
+        }
+        stat.assume_init()
+    };
+    #[allow(clippy::useless_conversion, clippy::unnecessary_cast)] // Phones of 32 bits.
+    Some((stat.f_bavail as u64).saturating_mul(stat.f_frsize as u64))
+}
+
+/// No phone: only tests come here.
+#[cfg(not(unix))]
+pub fn free_space(_: &Path) -> Option<u64> {
+    Some(u64::MAX / 2)
+}
+
+/// Copies with the file plugin. The library for sounds is part of the iPhone app and is called at once.
 #[cfg(all(target_os = "ios", ieum_voice))]
-pub struct LinkedSoundsBridge;
+pub struct LinkedSoundsBridge {
+    pub copies: Copies,
+}
 
 #[cfg(all(target_os = "ios", ieum_voice))]
 mod linked {
@@ -161,7 +219,8 @@ mod linked {
     unsafe extern "C" {
         fn ieum_sounds_prepare(folder: *const c_char) -> *mut c_char;
         fn ieum_sounds_progress() -> *mut c_char;
-        fn ieum_sounds_stop();
+        fn ieum_sounds_stop(folder: *const c_char);
+        fn ieum_sounds_recording() -> bool;
         fn ieum_sounds_play(
             data: *const c_char,
             what: *const c_char,
@@ -191,6 +250,22 @@ mod linked {
     }
 
     impl NativeSoundsBridge for LinkedSoundsBridge {
+        fn ready(&self) -> Answer<()> {
+            // SAFETY: it takes nothing.
+            if unsafe { ieum_sounds_recording() } {
+                Err(SoundRefusal::Recording)
+            } else {
+                Ok(())
+            }
+        }
+
+        fn copy(&self, uri: &str, to: &Path, most: u64) -> Answer<u64> {
+            (self.copies)(uri, to, most)
+        }
+
+        /// The file plugin cannot be interrupted. It ends at the most it may write.
+        fn stop_copy(&self, _: &Path) {}
+
         fn prepare(&self, folder: &Path) -> Answer<Prepared> {
             let folder = path(folder)?;
             // SAFETY: a C string that outlives the call.
@@ -203,9 +278,11 @@ mod linked {
             serde_json::from_str(&said).unwrap_or_default()
         }
 
-        fn stop(&self) {
-            // SAFETY: it takes nothing.
-            unsafe { ieum_sounds_stop() };
+        fn stop(&self, folder: &Path) {
+            if let Ok(folder) = path(folder) {
+                // SAFETY: a C string that outlives the call.
+                unsafe { ieum_sounds_stop(folder.as_ptr()) };
+            }
         }
 
         fn play(&self, data: &Path, what: &SoundStretch, to: &Path) -> Answer<()> {

@@ -226,7 +226,7 @@ describe('voice notes in the iPhone project', () => {
   it('names the functions that open sound files where they are called, in the app’s Rust', () => {
     const own = (list: string[]) => list.filter((n) => n.startsWith('ieum_sounds'))
     const rust = own(names(read(PLUGIN, 'voice/src/c_api.rs'), /extern "C" fn (\w+)/g))
-    expect(rust).toHaveLength(4)
+    expect(rust).toHaveLength(5)
     expect(own(names(read(PLUGIN, 'src/sounds.rs'), /^ {8}fn (\w+)\(/gm))).toEqual(rust)
     expect(own(linked)).toEqual(rust)
   })

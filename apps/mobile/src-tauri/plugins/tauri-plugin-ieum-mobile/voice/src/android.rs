@@ -176,8 +176,12 @@ extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_SoundsCore_progress(
 }
 
 #[unsafe(no_mangle)]
-extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_SoundsCore_stop(_: JNIEnv, _: JClass) {
-    sounds::stop();
+extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_SoundsCore_stop(
+    mut env: JNIEnv,
+    _: JClass,
+    folder: JString,
+) {
+    door::stop(&text(&mut env, &folder).unwrap_or_default());
 }
 
 #[unsafe(no_mangle)]

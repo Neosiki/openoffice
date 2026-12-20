@@ -16,7 +16,7 @@ internal object SoundsCore {
     external fun progress(): String
 
     @JvmStatic
-    external fun stop()
+    external fun stop(folder: String)
 
     @JvmStatic
     external fun play(data: String, what: String, to: String): String

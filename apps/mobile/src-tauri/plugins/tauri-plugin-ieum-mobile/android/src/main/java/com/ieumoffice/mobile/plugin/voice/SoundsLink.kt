@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.os.DeadObjectException
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -12,6 +13,9 @@ import android.util.Log
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+
+/** No answer came. [ended]: the process ended over the question; otherwise it never came. */
+internal class NoAnswer(val ended: Boolean) : Exception()
 
 /**
  * The app's end of [VoiceSoundsService]. The service is there while it is used, and a little longer
@@ -43,10 +47,11 @@ internal class SoundsLink(private val context: Context) {
     }
 
     /**
-     * Asks and waits for the answer. Null: the process ended over it, or never came. Not for the main
-     * thread, which brings the connection.
+     * Asks and waits for the answer. Not for the main thread, which brings the connection.
+     *
+     * @throws NoAnswer
      */
-    fun <T> ask(question: (IVoiceSounds) -> T): T? {
+    fun <T> ask(question: (IVoiceSounds) -> T): T {
         val mine = synchronized(lock) {
             users++
             main.removeCallbacks(leave)
@@ -62,10 +67,15 @@ internal class SoundsLink(private val context: Context) {
             val answer = question(mine.service.get(COMING_MS, TimeUnit.MILLISECONDS))
             lost = false
             return answer
-        } catch (e: RemoteException) {
+        } catch (_: DeadObjectException) {
             Log.w(LOG_TAG, "the process that opens sound files ended")
-        } catch (e: TimeoutException) {
+            throw NoAnswer(ended = true)
+        } catch (e: RemoteException) {
+            Log.w(LOG_TAG, "the process that opens sound files cannot be asked: ${e.javaClass.simpleName}")
+            throw NoAnswer(ended = false)
+        } catch (_: TimeoutException) {
             Log.w(LOG_TAG, "the process that opens sound files did not come")
+            throw NoAnswer(ended = false)
         } finally {
             synchronized(lock) {
                 // The next one gets a new process.
@@ -73,7 +83,6 @@ internal class SoundsLink(private val context: Context) {
                 if (--users == 0) main.postDelayed(leave, IDLE_MS)
             }
         }
-        return null
     }
 
     /** Asks only when somebody else is asking already. */

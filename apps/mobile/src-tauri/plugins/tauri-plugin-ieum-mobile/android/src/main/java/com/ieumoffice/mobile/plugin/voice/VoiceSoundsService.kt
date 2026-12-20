@@ -12,14 +12,13 @@ class VoiceSoundsService : Service() {
     override fun onBind(intent: Intent?): IBinder = object : IVoiceSounds.Stub() {
         override fun prepare(folder: String): String = SoundsCore.prepare(folder)
         override fun progress(): String = SoundsCore.progress()
-        override fun stop() = SoundsCore.stop()
+        override fun stop(folder: String) = SoundsCore.stop(folder)
         override fun play(data: String, what: String, to: String): String =
             SoundsCore.play(data, what, to)
     }
 
     override fun onDestroy() {
-        // Nobody waits for it any more, and the process may live on for a note that is written down.
-        SoundsCore.stop()
+        // The process may live on for a note that is written down.
         SoundsCore.close()
         super.onDestroy()
     }

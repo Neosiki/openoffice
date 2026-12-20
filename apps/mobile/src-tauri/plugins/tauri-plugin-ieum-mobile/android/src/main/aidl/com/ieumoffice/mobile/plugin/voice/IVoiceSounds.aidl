@@ -9,7 +9,8 @@ interface IVoiceSounds {
     String prepare(String folder);
     /** How far that is. */
     String progress();
-    void stop();
+    /** Ends that for one folder, also when it has not begun yet. */
+    void stop(String folder);
     /** Writes a stretch of a sound as a WAV file. */
     String play(String data, String what, String to);
 }
