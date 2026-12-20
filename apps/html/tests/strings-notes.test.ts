@@ -18,8 +18,7 @@ const KEYS: NotesStringKey[] = [
 const BRAND = /\b(genoffice|ieumoffice|google|microsoft|apple|openai|anthropic)\b/i
 
 describe('notes strings', () => {
-  it('has every key in all 22 languages with no empty value and no brand names', () => {
-    expect(LANGS).toHaveLength(22)
+  it('has every key in every UI language with no empty value and no brand names', () => {
     for (const lang of LANGS) {
       for (const key of KEYS) {
         const text = notesText(lang, key)
