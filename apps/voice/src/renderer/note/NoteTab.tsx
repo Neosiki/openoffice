@@ -12,7 +12,6 @@ import {
   clearestMoment,
   noteToPlainText,
   speakerNames,
-  speakerNumbers,
   type VoiceNote,
 } from '@genoffice/voice-note'
 import { noteLabels } from '../../shared/labels'
@@ -119,10 +118,10 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
     () => (writing ? comingText(note, view.heard) : transcript),
     [writing, note, view.heard, transcript],
   )
-  const people = useMemo((): Person[] => {
-    const names = speakerNames(text, noteLabels(lang))
-    return [...speakerNumbers(text).keys()].map((id) => ({ id, name: names.get(id)! }))
-  }, [text, lang])
+  const people = useMemo(
+    (): Person[] => [...speakerNames(text, noteLabels(lang))].map(([id, name]) => ({ id, name })),
+    [text, lang],
+  )
   const times = useMemo(() => spokenTimes(transcript), [transcript])
 
   useEffect(() => {

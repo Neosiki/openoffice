@@ -10,15 +10,15 @@ export const withTranscript = (note: VoiceNote, change: Partial<Transcript>): Vo
 /**
  * The number to show for a speaker without a name: the order in which people
  * first speak. Named speakers are counted too, so naming one does not renumber
- * the others.
+ * the others. So is somebody who speaks and is not on the list: whoever says
+ * something is shown and sent as somebody.
  */
 export function speakerNumbers({ speakers, turns, lanes }: Transcript): Map<string, number> {
-  const known = new Set(speakers.map((speaker) => speaker.id))
   const numbers = new Map<string, number>()
   const heard = [...lanes].sort((a, b) => a.startMs - b.startMs)
   const inOrder = [turns, heard].flatMap((list) => list.map((item) => item.speaker))
-  for (const id of [...inOrder, ...known]) {
-    if (known.has(id) && !numbers.has(id)) numbers.set(id, numbers.size + 1)
+  for (const id of [...inOrder, ...speakers.map((speaker) => speaker.id)]) {
+    if (!numbers.has(id)) numbers.set(id, numbers.size + 1)
   }
   return numbers
 }
