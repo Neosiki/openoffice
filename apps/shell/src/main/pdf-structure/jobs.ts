@@ -36,7 +36,7 @@ import { stripDocumentMetadata } from '../../../../pdf/src/main/compress'
 import { ocrPdfBytes } from '../../../../pdf/src/main/ocr-pdf'
 import { pacePdfLib } from '../../../../pdf/src/main/pdf-lib-pace'
 import { renderPageThumbs, renderPdfPagesAtDpi } from '../../../../pdf/src/main/page-thumbs'
-import { findPii } from '../../../../pdf/src/main/pii-mask'
+import { erasePii, findPii } from '../../../../pdf/src/main/pii-mask'
 import { decryptPdfBytes, encryptPdfBytes, optimizePdfBytes } from '../../../../pdf/src/main/qpdf'
 import { extractPagesBytes } from '../../../../pdf/src/main/save-pdf'
 import {
@@ -681,6 +681,13 @@ export async function runStructureJob(
       // `findPii` opens PDFium itself, so no `withPdfDocument` here; a refusal
       // (form, encrypted, unreadable) is the value's answer, not a job error.
       return findPii(bytes, '', job.options, (event) => onProgress(event.done, event.total))
+    }
+    case 'piiErase': {
+      // Same as above: a refusal (moved, blocked, residual, region-cap) is the answer.
+      // Only the first pass counts pages; the later ones would restart the count.
+      return erasePii(bytes, job.picked, job.options, (event) => {
+        if (event.stage === 'check') onProgress(event.done, event.total)
+      })
     }
     case 'fingerprints': {
       const m = await deps.pdfium()

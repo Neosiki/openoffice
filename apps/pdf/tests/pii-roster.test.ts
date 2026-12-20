@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { compileRoster, findRosterSpans, givenNameOf } from '../src/main/pii-roster'
+import {
+  compileRoster,
+  findRosterSpans,
+  givenNameOf,
+  readLabelledValue,
+} from '../src/main/pii-roster'
 
 // Invented names only. `도현` is not an everyday word; `하늘`, `지원`, `하나` are.
 const spansOf = (text: string, ...names: string[]) => {
@@ -117,5 +122,25 @@ describe('findRosterSpans — without the surname', () => {
       ['김도현', false],
       ['도현', true],
     ])
+  })
+})
+
+describe('readLabelledValue', () => {
+  const all = (reading: string, values: string[]) =>
+    expect(values.map((value) => [value, readLabelledValue(value)])).toEqual(
+      values.map((value) => [value, reading]),
+    )
+
+  it('never takes another form label for a name', () => {
+    all('word', ['연락처', '서명', '성명', '확인란', '동의서', '상담', '전화번호', '이름', '의견'])
+  })
+
+  it('leaves a word with its particle for the person to decide', () => {
+    all('doubtful', ['연락은', '상담을', '동의가', '전화로', '의견을', '동의서를', '서명은'])
+  })
+
+  it('keeps names, the ones that only look inflected included', () => {
+    // 정보 takes 는, so `정보은` is a person; `이가은` and `김다은` end like a particle
+    all('name', ['김도현', '정보은', '이가은', '김다은', '연수아', '전지현', '마리아', '응우옌'])
   })
 })

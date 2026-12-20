@@ -263,6 +263,21 @@ describe('findPii — detection kinds', () => {
 // ── 2. weak label-adjacent candidates the detector cannot see ──
 
 describe('findPii — weak label reading', () => {
+  it('does not take the word after a label in a sentence for a name', async () => {
+    const bytes = await koreanPage([
+      '보호자 김도현 연락처 있음',
+      '보호자 연락처 없음',
+      '보호자 연락은 문자로 한다',
+      '보호자: 전화는',
+    ])
+    const names = (await find(bytes)).candidates.filter((c) => c.kind === 'name')
+    expect(names.map((c) => [c.value, c.doubtful ?? false])).toEqual([
+      ['김도현', false],
+      ['연락은', true],
+      ['전화는', false],
+    ])
+  })
+
   it('adds confirm-needed candidates for spaced labels and values', async () => {
     const bytes = await koreanPage(
       ['성 명 : 홍 길 동', '성명 김민수', '주 소 : 서울 …', '성명: 박영수'],

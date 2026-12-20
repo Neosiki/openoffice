@@ -113,12 +113,13 @@ const api: PdfToolsWindowApi = {
       { available: boolean; platform: string } | undefined
     return result ?? { available: false, platform: 'unknown' }
   },
-  async renderThumbs(inputId: string, startPage: number, endPage: number) {
+  async renderThumbs(inputId: string, startPage: number, endPage: number, large?: boolean) {
     const result = (await ipcRenderer.invoke(
       PDF_TOOLS_CHANNELS.renderThumbs,
       inputId,
       startPage,
       endPage,
+      large === true,
     )) as PdfRenderThumbsResult | undefined
     return result ?? { ok: false, error: 'failed' }
   },

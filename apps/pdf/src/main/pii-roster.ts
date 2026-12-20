@@ -105,6 +105,37 @@ function tailOf(text: string, end: number, name: string): Tail {
 const followsHangul = (text: string, start: number): boolean =>
   start > 0 && HANGUL.test(text[start - 1]!)
 
+/**
+ * Words a form or a sentence puts right after 보호자, 성명 or 이름 (`보호자 연락처`,
+ * `보호자 상담을 …`). On its own, or as a longer form label, such a word is no name.
+ */
+const LABEL_FOLLOWERS =
+  '가정|가족|거주|공개|공지|관계|관심|교육|권한|귀하|기록|기재|날인|내용|대상|대리|도움|도장|동반|동의|면담|명단|모두|모름|모임|목록|문의|미상|민원|방문|배부|변경|보관|본인|부담|부재|비공개|사인|사항|상담|생략|서류|서면|서명|설명|성명|성함|승낙|신고|신분|신청|안내|없이|여부|역할|연락|열람|외출|요구|요청|유무|의견|의뢰|이름|이메일|이해|인적|입력|작성|전달|전송|전화|정보|제공|제출|조사|주소|주민|지도|지원|직업|직장|진술|질문|참관|참석|참여|총회|출석|칸에|통보|통지|통화|협력|협의|협조|확인|회신|회의|휴대|희망'
+const LABEL_WORD = new RegExp(
+  `^(?:${LABEL_FOLLOWERS})(?:란|서|처|번호|여부|사항|내용|동의|전화|폰)?$`,
+)
+const LABEL_WORD_WITH_PARTICLE = new RegExp(
+  `^((?:${LABEL_FOLLOWERS})(?:란|서|처|번호)?)(${PARTICLE}{1,2})$`,
+)
+
+/** Whether `은`/`는` and the like take the form this noun needs. */
+function particleFits(noun: string, particle: string): boolean {
+  if (/^(?:은|이|을|과)/.test(particle)) return hasCoda(noun)
+  if (/^(?:는|가|를|와)/.test(particle)) return !hasCoda(noun)
+  return true
+}
+
+/**
+ * What stands after a label with nothing but a space between (`보호자 김도현`, but also
+ * `보호자 연락은 …`). `word` is never a name; `doubtful` reads as a word but could be a
+ * rare name (`서명은`), so it is listed unticked; everything else stays a name.
+ */
+export function readLabelledValue(value: string): 'name' | 'doubtful' | 'word' {
+  if (LABEL_WORD.test(value)) return 'word'
+  const inflected = LABEL_WORD_WITH_PARTICLE.exec(value)
+  return inflected && particleFits(inflected[1]!, inflected[2]!) ? 'doubtful' : 'name'
+}
+
 /** Spaces and at most one line break: a blank line always ends a name. */
 const LAYOUT_GAP = '[^\\S\\r\\n]*(?:\\r\\n|\\r|\\n)?[^\\S\\r\\n]*'
 /** Only a line break (with the spaces around it): what wrapping puts inside a word. */

@@ -38,11 +38,12 @@ import { imagesToPdfBytes } from '../../../../pdf/src/main/images-to-pdf'
 import { mergePdfV2Bytes } from '../../../../pdf/src/main/merge-v2'
 import { hasOcrEngineHelper } from '../../../../pdf/src/main/ocr-pdf'
 import {
-  maskPii,
+  finishPiiMask,
   type PiiCandidateKind,
+  type PiiEraseResult,
   type PiiFindOptions,
   type PiiFindResult,
-  type PiiMaskResult,
+  type PiiMaskFailure,
 } from '../../../../pdf/src/main/pii-mask'
 import { readPageChars, type Rect4 } from '../../../../pdf/src/main/pii-boxes'
 import { readPdfText } from '../../../../pdf/src/main/read-text'
@@ -658,6 +659,7 @@ async function renderThumbsHandler(
   inputId: unknown,
   startPage: unknown,
   endPage: unknown,
+  large: unknown,
 ): Promise<PdfRenderThumbsResult> {
   const owner = win
   if (!owner || !deps) return { ok: false, error: 'failed' }
@@ -680,7 +682,8 @@ async function renderThumbsHandler(
         source: { pdfPath: input.path, ...(password !== undefined ? { password } : {}) },
         startPage: start,
         endPage: end,
-        longSide: 200,
+        // one page to point at needs legible text; a strip of pages does not
+        longSide: large === true && start === end ? 1600 : 200,
       },
       () => {},
     )
@@ -2151,10 +2154,21 @@ async function piiAddRegion(raw: unknown): Promise<PdfPiiAddRegionReply> {
   }
 }
 
-/** A `maskPii` refusal, told honestly and with nothing written for that file. */
+/** The erase job's answer, narrowed like `piiFindResultOf`. */
+function piiEraseResultOf(value: unknown): PiiEraseResult | null {
+  if (!value || typeof value !== 'object') return null
+  const result = value as { ok?: unknown; counts?: unknown; reason?: unknown }
+  if (result.ok === true && result.counts && typeof result.counts === 'object') {
+    return value as PiiEraseResult
+  }
+  if (result.ok === false && typeof result.reason === 'string') return value as PiiEraseResult
+  return null
+}
+
+/** A mask refusal, told honestly and with nothing written for that file. */
 function piiFailureOf(
   outcome: PdfPiiRunFileOutcome,
-  failure: Extract<PiiMaskResult, { ok: false }>,
+  failure: PiiMaskFailure,
 ): PdfPiiRunFileOutcome {
   switch (failure.reason) {
     case 'region-cap':
@@ -2181,7 +2195,8 @@ function csvCell(value: string): string {
 /**
  * Build the masked PDF and the pseudonym text for the rows the person kept. One
  * destination choice for the whole run; each file is masked and written in turn,
- * and a failed file writes nothing while the rest go on.
+ * and a failed file writes nothing while the rest go on. The erasing runs in a structure
+ * job, so the app stays responsive; the markers are put in here, from the session.
  */
 async function piiRun(raw: unknown): Promise<PdfPiiRunReply> {
   const owner = win
@@ -2258,33 +2273,46 @@ async function piiRun(raw: unknown): Promise<PdfPiiRunReply> {
         files.push({ ...base, reason: 'missing' })
         continue
       }
-      if (input.encrypted && !input.unlocked) {
+      // Finding refuses a locked file even when its password is known, so none has rows.
+      if (input.encrypted) {
         files.push({ ...base, reason: 'encrypted' })
         continue
       }
       const candidates = session.candidatesForPicked([input.id])
-      const bytes = await readPdfInputBytes(input)
       const outputs: ('pdf' | 'text')[] = wantPdf
         ? wantText
           ? ['pdf', 'text']
           : ['pdf']
         : ['text']
-      const result = await maskPii(
-        bytes,
-        fileId,
-        candidates,
-        { outputs, markers: session.markers, kept: session.candidatesLeftOut([input.id]) },
-        session.vault,
-        (event) => {
+      const jobId = randomUUID()
+      runningJob = jobId
+      const outcome = await d.runJob(
+        contents,
+        jobId,
+        {
+          op: 'piiErase',
+          source: { pdfPath: input.path },
+          picked: candidates,
+          options: { outputs, kept: session.candidatesLeftOut([input.id]) },
+        },
+        (done, total) => {
           sendProgress(contents, {
-            done: event.done,
-            total: event.total,
+            done,
+            total,
             fileDone: index,
             fileTotal: chosen.length,
             currentName: input.name,
           })
         },
       )
+      runningJob = null
+      if (!outcome.ok && outcome.error === 'cancelled') return { ok: false, canceled: true }
+      const erased = outcome.ok ? piiEraseResultOf(outcome.value) : null
+      if (!erased) {
+        files.push({ ...base, reason: 'failed' })
+        continue
+      }
+      const result = finishPiiMask(erased, candidates, session.vault, session.markers)
       if (!result.ok) {
         const failed = piiFailureOf(base, result)
         // point the table at the rows that could not be removed, without naming them
@@ -2506,9 +2534,9 @@ function registerIpc(): void {
   })
   ipcMain.handle(
     PDF_TOOLS_CHANNELS.renderThumbs,
-    (event, inputId: unknown, startPage: unknown, endPage: unknown) => {
+    (event, inputId: unknown, startPage: unknown, endPage: unknown, large: unknown) => {
       if (!fromWindow(event)) return { ok: false, error: 'failed' }
-      return renderThumbsHandler(inputId, startPage, endPage)
+      return renderThumbsHandler(inputId, startPage, endPage, large)
     },
   )
   ipcMain.handle(PDF_TOOLS_CHANNELS.cancelThumbs, (event) => {

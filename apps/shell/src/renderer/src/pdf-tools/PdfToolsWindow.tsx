@@ -3044,6 +3044,17 @@ const piiNames = (text: string) => [
 const piiAllRows = (state: PdfPiiState): PdfPiiCandidateRow[] =>
   state.files.flatMap((file) => file.candidates)
 
+/** A rectangle the person drew, in fractions of the page as shown, with the row it made. */
+interface DrawnRegion {
+  rowId: string
+  fileId: string
+  page: number
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
 interface PiiProgress {
   fileDone: number
   fileTotal: number
@@ -3085,6 +3096,7 @@ function PiiPanel({
   const [regionPage, setRegionPage] = useState(1)
   const [pageThumb, setPageThumb] = useState<PdfRenderThumbsResultOk['thumbs'][number] | null>(null)
   const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
+  const [drawn, setDrawn] = useState<DrawnRegion[]>([])
   const [dragOver, setDragOver] = useState(false)
   const fileInput = useRef<HTMLInputElement | null>(null)
   const canvas = useRef<HTMLDivElement | null>(null)
@@ -3115,6 +3127,8 @@ function PiiPanel({
     // file or drawing a region would re-tick everything they had turned off.
     const before = new Set(state ? piiAllRows(state).map((row) => row.id) : [])
     setState(next)
+    const rows = new Set(piiAllRows(next).map((row) => row.id))
+    setDrawn((prev) => prev.filter((region) => rows.has(region.rowId)))
     setPicked(
       new Set(
         piiAllRows(next)
@@ -3216,6 +3230,7 @@ function PiiPanel({
     setRejected([])
     setRegionMode(false)
     setPageThumb(null)
+    setDrawn([])
     setUnmaskOut(null)
     setUnmaskText('')
     setStartOver(true)
@@ -3302,7 +3317,7 @@ function PiiPanel({
     let live = true
     const page = Math.min(Math.max(regionPage, 1), Math.max(openPageCount, 1))
     setPageThumb(null)
-    void api.renderThumbs(openInputId, page, page).then((res) => {
+    void api.renderThumbs(openInputId, page, page, true).then((res) => {
       if (live && res.ok && res.thumbs[0]) setPageThumb(res.thumbs[0])
     })
     return () => {
@@ -3329,9 +3344,11 @@ function PiiPanel({
     const bottom = Math.max(start.y, end.y) / box.height
     if (right - left < 0.01 || bottom - top < 0.01) return
     const known = new Set(allRows.map((row) => row.id))
+    const fileId = openFileRow.fileId
+    const page = regionPage
     const res = await api.piiAddRegion({
-      fileId: openFileRow.fileId,
-      page: regionPage,
+      fileId,
+      page,
       rect: piiRectToPage(pageThumb, { left, top, right, bottom }),
     })
     if (res.ok) {
@@ -3340,6 +3357,10 @@ function PiiPanel({
         .map((row) => row.id)
       setState(res.state)
       setPicked((prev) => new Set([...prev, ...added]))
+      setDrawn((prev) => [
+        ...prev,
+        ...added.slice(0, 1).map((rowId) => ({ rowId, fileId, page, left, top, right, bottom })),
+      ])
       setRevealed({})
     } else {
       setNotice(res.error === 'overlap' ? t('piiErrOverlap') : t(ERROR_TEXT[res.error]))
@@ -3439,6 +3460,89 @@ function PiiPanel({
         : file.reason === 'unreadable'
           ? t('rejectUnreadable', { name: file.name })
           : t('piiFileFailed', { name: file.name, reason: t('errFailed') })
+
+  // What was drawn stays visible on the page for as long as its row is picked.
+  const shownRegions = drawn.filter(
+    (region) =>
+      region.fileId === openFile && region.page === regionPage && picked.has(region.rowId),
+  )
+  // Right under its button: below the table it would sit after hundreds of rows.
+  const regionPicker = regionMode ? (
+    <div className="pt-pii-region">
+      <label className="pt-fields">
+        <span className="pt-field-label">{t('piiColumnPage')}</span>
+        <select
+          className="pt-input"
+          value={regionPage}
+          onChange={(e) => setRegionPage(Number(e.target.value))}
+        >
+          {Array.from({ length: Math.max(openPageCount, 1) }, (_, i) => i + 1).map((page) => (
+            <option key={page} value={page}>
+              {page}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div
+        ref={canvas}
+        className="pt-pii-canvas"
+        onPointerDown={(e) => {
+          if (!pageThumb) return
+          const point = pointIn(e)
+          if (!point) return
+          dragStart.current = point
+          setDrag({ x0: point.x, y0: point.y, x1: point.x, y1: point.y })
+        }}
+        onPointerMove={(e) => {
+          if (!dragStart.current) return
+          const point = pointIn(e)
+          if (!point) return
+          setDrag((prev) => (prev ? { ...prev, x1: point.x, y1: point.y } : prev))
+        }}
+        onPointerUp={(e) => {
+          const start = dragStart.current
+          dragStart.current = null
+          setDrag(null)
+          if (!start) return
+          const point = pointIn(e)
+          if (point) void addRegion(start, point)
+        }}
+        onPointerLeave={() => {
+          dragStart.current = null
+          setDrag(null)
+        }}
+      >
+        {pageThumb ? (
+          <img src={pageThumb.thumb} alt="" draggable={false} />
+        ) : (
+          <span className="pt-org-placeholder">{regionPage}</span>
+        )}
+        {shownRegions.map((region) => (
+          <span
+            key={region.rowId}
+            className="pt-pii-drag pt-pii-drawn"
+            style={{
+              left: `${region.left * 100}%`,
+              top: `${region.top * 100}%`,
+              width: `${(region.right - region.left) * 100}%`,
+              height: `${(region.bottom - region.top) * 100}%`,
+            }}
+          />
+        ))}
+        {drag && (
+          <span
+            className="pt-pii-drag"
+            style={{
+              left: Math.min(drag.x0, drag.x1),
+              top: Math.min(drag.y0, drag.y1),
+              width: Math.abs(drag.x1 - drag.x0),
+              height: Math.abs(drag.y1 - drag.y0),
+            }}
+          />
+        )}
+      </div>
+    </div>
+  ) : null
 
   return (
     <div
@@ -3657,9 +3761,22 @@ function PiiPanel({
             </p>
           ))}
           {openRows.length === 0 ? (
-            <p className="pt-note" role="status">
-              {t('piiNoCandidates')}
-            </p>
+            <>
+              <p className="pt-note" role="status">
+                {t('piiNoCandidates')}
+              </p>
+              <div className="pt-actions pt-actions-start">
+                <button
+                  type="button"
+                  className="pt-btn pt-btn-sm"
+                  aria-expanded={regionMode}
+                  onClick={() => setRegionMode((prev) => !prev)}
+                >
+                  {t('piiAddRegion')}
+                </button>
+              </div>
+              {regionPicker}
+            </>
           ) : (
             <>
               <div className="pt-actions pt-actions-start">
@@ -3704,12 +3821,14 @@ function PiiPanel({
                 <button
                   type="button"
                   className="pt-btn pt-btn-sm"
+                  aria-expanded={regionMode}
                   onClick={() => setRegionMode((prev) => !prev)}
                 >
                   {t('piiAddRegion')}
                 </button>
               </div>
               <p className="pt-hint">{t('piiReviewHint')}</p>
+              {regionPicker}
               {openDoubts > 0 && (
                 <p className="pt-note" role="status">
                   {t('piiDoubtfulNote', { n: openDoubts })}
@@ -3801,73 +3920,6 @@ function PiiPanel({
                 </tbody>
               </table>
             </>
-          )}
-
-          {regionMode && (
-            <div className="pt-pii-region">
-              <label className="pt-fields">
-                <span className="pt-field-label">{t('piiColumnPage')}</span>
-                <select
-                  className="pt-input"
-                  value={regionPage}
-                  onChange={(e) => setRegionPage(Number(e.target.value))}
-                >
-                  {Array.from({ length: Math.max(openPageCount, 1) }, (_, i) => i + 1).map(
-                    (page) => (
-                      <option key={page} value={page}>
-                        {page}
-                      </option>
-                    ),
-                  )}
-                </select>
-              </label>
-              <div
-                ref={canvas}
-                className="pt-pii-canvas"
-                onPointerDown={(e) => {
-                  if (!pageThumb) return
-                  const point = pointIn(e)
-                  if (!point) return
-                  dragStart.current = point
-                  setDrag({ x0: point.x, y0: point.y, x1: point.x, y1: point.y })
-                }}
-                onPointerMove={(e) => {
-                  if (!dragStart.current) return
-                  const point = pointIn(e)
-                  if (!point) return
-                  setDrag((prev) => (prev ? { ...prev, x1: point.x, y1: point.y } : prev))
-                }}
-                onPointerUp={(e) => {
-                  const start = dragStart.current
-                  dragStart.current = null
-                  setDrag(null)
-                  if (!start) return
-                  const point = pointIn(e)
-                  if (point) void addRegion(start, point)
-                }}
-                onPointerLeave={() => {
-                  dragStart.current = null
-                  setDrag(null)
-                }}
-              >
-                {pageThumb ? (
-                  <img src={pageThumb.thumb} alt="" draggable={false} />
-                ) : (
-                  <span className="pt-org-placeholder">{regionPage}</span>
-                )}
-                {drag && (
-                  <span
-                    className="pt-pii-drag"
-                    style={{
-                      left: Math.min(drag.x0, drag.x1),
-                      top: Math.min(drag.y0, drag.y1),
-                      width: Math.abs(drag.x1 - drag.x0),
-                      height: Math.abs(drag.y1 - drag.y0),
-                    }}
-                  />
-                )}
-              </div>
-            </div>
           )}
         </>
       )}
