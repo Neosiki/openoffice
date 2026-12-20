@@ -191,6 +191,60 @@
   DeleteRegKey SHELL_CONTEXT "Software\Classes\${GENOFFICE_IMAGE_PROGID}"
 !macroend
 
+; Uncomment with the release of voice notes (apps/voice/release.json).
+; !define GENOFFICE_VOICE_RELEASED
+
+; A recording goes on while the app is closed. The stock check below ends every
+; program of the install folder at once, the recorder among them, with the last
+; seconds not yet on the disk; and a recorder that outlives the app brings it
+; back. So the recorder is asked first: closing its hidden window makes it finish
+; the recording. A recorder of another install (the Store's) is left alone.
+!ifdef GENOFFICE_VOICE_RELEASED
+  ; what the stock check leaves out when there is a customCheckAppRunning
+  !include "getProcessInfo.nsh"
+  Var pid
+
+  !macro GenOfficeFinishRecording
+    StrCpy $R0 0
+    ${Do}
+      FindWindow $R0 "IeumVoiceRecorder" "" 0 $R0
+      ${If} $R0 == 0
+        ${ExitDo}
+      ${EndIf}
+      System::Call 'user32::GetWindowThreadProcessId(p R0, *i .R2)'
+      ; SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
+      System::Call 'kernel32::OpenProcess(i 0x101000, i 0, i R2) p .R3'
+      StrCpy $R4 ""
+      System::Call 'kernel32::QueryFullProcessImageNameW(p R3, i 0, w .R4, *i ${NSIS_MAX_STRLEN})'
+      StrLen $R5 "$INSTDIR\"
+      StrCpy $R4 $R4 $R5
+      ${If} $R4 == "$INSTDIR\"
+        ${IfNot} ${isUpdated}
+          ; the stock question, before anything is ended
+          MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(appRunning)" /SD IDOK IDOK +2
+          Quit
+        ${EndIf}
+        DetailPrint "$(appClosing)"
+        ; WM_CLOSE
+        System::Call 'user32::PostMessageW(p R0, i 0x10, p 0, p 0)'
+        System::Call 'kernel32::WaitForSingleObject(p R3, i 10000)'
+        System::Call 'kernel32::CloseHandle(p R3)'
+        ; the app was agreed to as well; it has a moment to hear of the end
+        Sleep 1000
+        !insertmacro KILL_PROCESS "${APP_EXECUTABLE_FILENAME}" 1
+        ${ExitDo}
+      ${EndIf}
+      System::Call 'kernel32::CloseHandle(p R3)'
+    ${Loop}
+  !macroend
+
+  !macro customCheckAppRunning
+    !insertmacro IS_POWERSHELL_AVAILABLE
+    !insertmacro GenOfficeFinishRecording
+    !insertmacro _CHECK_APP_RUNNING
+  !macroend
+!endif
+
 ; Windows' "Default apps" page picks an app by its registered capabilities and
 ; records the ProgId the app declared for the type. Without this entry Windows
 ; only knows the bare IeumOffice.exe application and records
@@ -229,6 +283,9 @@
   WriteRegStr SHELL_CONTEXT "${GENOFFICE_CAPABILITIES_KEY}\FileAssociations" ".whiteboard" "IeumOffice.Whiteboard"
   WriteRegStr SHELL_CONTEXT "${GENOFFICE_CAPABILITIES_KEY}\FileAssociations" ".excalidraw" "${GENOFFICE_EXCALIDRAW_PROGID}"
   WriteRegStr SHELL_CONTEXT "${GENOFFICE_CAPABILITIES_KEY}\FileAssociations" ".odt" "${GENOFFICE_ODT_PROGID}"
+  !ifdef GENOFFICE_VOICE_RELEASED
+    WriteRegStr SHELL_CONTEXT "${GENOFFICE_CAPABILITIES_KEY}\FileAssociations" ".voicenote" "IeumOffice.VoiceNote"
+  !endif
 !macroend
 
 !macro GenOfficeUnregisterApplicationCapabilities
