@@ -1,8 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { createInterface } from 'node:readline'
 import { recorderEnv } from './app'
 import { RecorderError } from './errors'
+import { readLines } from './lines'
 import type { Microphone, PowerStatus } from './protocol'
 import type { RecorderHost } from './recording'
 
@@ -44,9 +44,7 @@ export class MicrophoneMeter extends EventEmitter<MeterEvents> {
       if (this.open) this.emit('ended')
       this.open = false
     })
-    if (child.stdout) {
-      createInterface({ input: child.stdout }).on('line', (line) => this.take(line))
-    }
+    if (child.stdout) readLines<Message>(child.stdout, (message) => this.take(message))
   }
 
   /** Rejects with `not-allowed` when the app may not use the microphone. */
@@ -82,14 +80,8 @@ export class MicrophoneMeter extends EventEmitter<MeterEvents> {
     return ended
   }
 
-  private take(line: string): void {
+  private take(message: Message): void {
     if (!this.open) return
-    let message: Message
-    try {
-      message = JSON.parse(line) as Message
-    } catch {
-      return
-    }
     switch (message.type) {
       case 'microphones':
         return void this.emit('microphones', message.microphones)

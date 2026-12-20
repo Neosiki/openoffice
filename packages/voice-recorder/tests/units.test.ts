@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   findRecorderProgram,
+  findVoiceTool,
   mayUseMicrophone,
   readyRecorderProgram,
   relaunchCommand,
@@ -78,22 +79,33 @@ describe('the permission for the microphone', () => {
 })
 
 describe('the program', () => {
-  it('is the installed one, or the one built here', () => {
+  const has = (...paths: string[]) => ({
+    exists: (p: string) => paths.includes(p),
+    platform: 'win32' as const,
+    from: [join('repo', 'apps', 'shell')],
+    env: {},
+  })
+  const release = ['packages', 'voice-recorder', 'native', 'target', 'release']
+
+  it('is the installed one, or one that was named, and never one that is found', () => {
     const installed = join('res', 'native', 'ieum-voice-recorder.exe')
-    const has = (...paths: string[]) => ({
-      exists: (p: string) => paths.includes(p),
-      platform: 'win32' as const,
-      from: [join('repo', 'apps', 'shell')],
-    })
+    const built = join('repo', ...release, 'ieum-voice-recorder.exe')
+    const mine = join('elsewhere', 'mine.exe')
+    const env = { IEUM_VOICE_RECORDER: mine }
     expect(findRecorderProgram({ ...has(installed), resourcesPath: 'res' })).toBe(installed)
-    const built = join(
-      ...['repo', 'packages', 'voice-recorder', 'native', 'target', 'release'],
-      'ieum-voice-recorder.exe',
-    )
-    expect(findRecorderProgram({ ...has(built), resourcesPath: 'res' })).toBe(built)
-    expect(findRecorderProgram(has())).toBeNull()
-    // in this checkout, from where the tests run
-    expect(findRecorderProgram()).toContain('release')
+    expect(findRecorderProgram({ ...has(mine), env, resourcesPath: 'res' })).toBeNull()
+    expect(findRecorderProgram(has(built))).toBeNull()
+    expect(findRecorderProgram({ ...has(mine), env })).toBe(mine)
+    expect(findRecorderProgram({ ...has(built), env })).toBeNull()
+  })
+
+  it('that only reads sounds is found in this repository as well', () => {
+    const installed = join('res', 'native', 'ieum-voice-tool.exe')
+    const built = join('repo', ...release, 'ieum-voice-tool.exe')
+    expect(findVoiceTool({ ...has(installed), resourcesPath: 'res' })).toBe(installed)
+    expect(findVoiceTool({ ...has(built), resourcesPath: 'res' })).toBeNull()
+    expect(findVoiceTool(has(built))).toBe(built)
+    expect(findVoiceTool(has())).toBeNull()
   })
 
   it('is copied beside the recordings on Linux, once for each version', async () => {
@@ -114,8 +126,10 @@ describe('the program', () => {
   })
 
   it('that ships knows nothing of the sound file the tests play', () => {
-    const release = readFileSync(findRecorderProgram()!)
-    const debug = readFileSync(findRecorderProgram()!.replace('release', 'debug'))
+    const target = join(__dirname, '../native/target')
+    const exe = `ieum-voice-recorder${process.platform === 'win32' ? '.exe' : ''}`
+    const release = readFileSync(join(target, 'release', exe))
+    const debug = readFileSync(join(target, 'debug', exe))
     for (const word of ['IEUM_VOICE_TEST_INPUT', 'test-1', 'unplug', 'disk-free']) {
       expect(debug.includes(word), word).toBe(true)
       expect(release.includes(word), word).toBe(false)

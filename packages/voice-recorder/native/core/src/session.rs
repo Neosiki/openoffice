@@ -458,8 +458,8 @@ pub fn recover(dir: &Path) -> Result<Session> {
     s.gaps
         .iter_mut()
         .for_each(|g| g.at_ms = g.at_ms.min(duration_ms));
-    // Nothing follows a break at the very end, so it is none.
-    s.gaps.retain(|g| g.at_ms < duration_ms);
+    // One at the very end stays: something was missed there as well.
+    s.gaps.retain(|g| g.at_ms > 0);
     if s.state != State::Finished {
         s.state = State::Finished;
         s.finish_reason = Some(FinishReason::Recovered);
