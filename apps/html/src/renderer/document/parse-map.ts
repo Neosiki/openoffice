@@ -391,7 +391,8 @@ export function ancestorsOf(map: ParseMap, sid: number): ElementEntry[] {
   return out
 }
 
-export function childrenOf(map: ParseMap, sid: number): ElementEntry[] {
+/** the element's children, in document order; the list is the map's own cached one, not a copy */
+export function childrenOf(map: ParseMap, sid: number): readonly ElementEntry[] {
   const idx = getMapIndex(map)
   if (!idx.childrenBySid) {
     const byParent = new Map<number, ElementEntry[]>()
