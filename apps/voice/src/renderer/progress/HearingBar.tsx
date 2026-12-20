@@ -3,7 +3,7 @@ import type { ReactElement, ReactNode } from 'react'
 import { Button } from '../components/controls'
 import { Icon } from '../components/icons'
 import { modelFailure } from '../dialogs/ModelsDialog'
-import { sizeText } from '../format'
+import { sizeOfAll } from '../format'
 import { useI18n, type StringKey } from '../i18n/locale'
 import type { NoteView } from '../note/open-note'
 import type { Models } from './use-models'
@@ -57,8 +57,7 @@ export function HearingBar({
   const goOn = () => void window.voiceApi.goOnHearing()
 
   if (models.done !== null) {
-    const bytes = models.missing.reduce((sum, model) => sum + model.bytes, 0)
-    const text = `${t('gettingModels')}${bytes > 0 ? ` (${sizeText(bytes, lang)})` : ''}`
+    const text = `${t('gettingModels')}${models.missing.length > 0 ? ` (${sizeOfAll(models.missing, lang)})` : ''}`
     return (
       <Progress label={t('gettingModels')} text={text} done={models.done} onStop={models.cancel} />
     )

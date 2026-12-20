@@ -9,6 +9,13 @@ export function sizeText(bytes: number, lang: Lang): string {
   return `${shown.format(amount)}${unit}`
 }
 
+/** The sum as a person adds up the sizes that are shown beside it. */
+export const sizeOfAll = (files: readonly { bytes: number }[], lang: Lang): string =>
+  sizeText(
+    files.reduce((sum, { bytes }) => sum + Math.round(bytes / 1e6) * 1e6, 0),
+    lang,
+  )
+
 /** `1시간 12분`, `4분`, `35초` */
 export function lengthText(ms: number, t: TFunc): string {
   const seconds = Math.round(ms / 1_000)

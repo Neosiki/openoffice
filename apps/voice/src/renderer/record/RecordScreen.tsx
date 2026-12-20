@@ -116,22 +116,23 @@ export function RecordScreen({ screen }: { screen: RecordingScreen }): ReactElem
             <span className="vn-dim" role="status">
               {recording && status.microphone ? status.microphone.name : t(state)}
             </span>
-            <span className="vn-grow" />
-            <Button icon="flag" onClick={mark}>
-              {t('addMark')}
-            </Button>
-            {status.state !== 'asking' && trouble !== 'lost' && (
-              <Button
-                icon={paused ? 'mic' : 'pause'}
-                disabled={busy}
-                onClick={() => void order({ type: paused ? 'resume' : 'pause' })}
-              >
-                {t(paused ? 'resume' : 'pause')}
+            <div className="vn-row vn-actions">
+              <Button icon="flag" onClick={mark}>
+                {t('addMark')}
               </Button>
-            )}
-            <Button kind="primary" icon="stop" disabled={busy} onClick={() => void finish()}>
-              {t('finish')}
-            </Button>
+              {status.state !== 'asking' && trouble !== 'lost' && (
+                <Button
+                  icon={paused ? 'mic' : 'pause'}
+                  disabled={busy}
+                  onClick={() => void order({ type: paused ? 'resume' : 'pause' })}
+                >
+                  {t(paused ? 'resume' : 'pause')}
+                </Button>
+              )}
+              <Button kind="primary" icon="stop" disabled={busy} onClick={() => void finish()}>
+                {t('finish')}
+              </Button>
+            </div>
           </div>
           {appendFromMs > 0 && (
             <p className="vn-cap">{t('goesOnFrom', { time: formatNoteTime(appendFromMs) })}</p>
