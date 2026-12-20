@@ -4,6 +4,8 @@ import {
   checkTurnEdits,
   joinWithPrevious,
   noteTextForAi,
+  noteToPlainText,
+  noteToSrt,
   replaceTurnTexts,
   splitTurn,
   type VoiceNote,
@@ -104,9 +106,17 @@ describe('noteTextForAi', () => {
     expect(withoutRefs(text)).toBe(withoutRefs(clean))
   })
 
-  it('does not print the id of a speaker the note does not list', () => {
-    const note = noteOf({ turns: [spoken('a', 'secret', 0, 1000, '네.')], speakers: [] })
-    expect(withoutRefs(noteTextForAi(note, LABELS).text)).toBe('[] 00:00 네.')
+  it('gives a number to somebody the note does not list, here and in every document', () => {
+    const turns = [
+      spoken('a', 'secret', 0, 1000, '네.'),
+      spoken('b', 'listed', 1000, 2000, '그래요.'),
+    ]
+    const note = noteOf({ turns, speakers: [{ id: 'listed', name: null }] })
+    const sent = withoutRefs(noteTextForAi(note, LABELS).text)
+    expect(sent).toBe('[] 00:00 화자 1: 네.\n[] 00:01 화자 2: 그래요.')
+    const choice = { speakers: true, times: false, items: false }
+    expect(noteToPlainText(note, LABELS, choice)).toBe('화자 1\n네.\n\n화자 2\n그래요.')
+    expect(noteToSrt(note, LABELS, choice)).toContain('화자 1: 네.')
   })
 
   it('points at a turn the same way after other turns changed', () => {

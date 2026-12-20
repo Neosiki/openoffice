@@ -51,6 +51,24 @@ export const strings = {
   failDisk: 'Recording did not start, because the disk cannot be written to. Check the free space.',
   failNotPossible: 'A recording cannot be started right now.',
   failStart: 'Recording could not be started. Try again.',
+  openSound: 'Open audio file',
+  openingSound: 'Opening the audio file',
+  openingLong: 'A long file takes a minute or two. You can work in other tabs meanwhile.',
+  openAmr: 'AMR files cannot be opened. Convert it to m4a or mp3 first.',
+  openUnsupported:
+    'This kind of file cannot be opened, or it has no sound. You can open m4a, mp3, wav, aac, flac, ogg, opus, webm and mp4 files.',
+  openDamaged:
+    'The file is damaged and its sound cannot be read. Copy it again from the device that recorded it.',
+  openEmpty: 'There is no sound in this file.',
+  openTooLong: 'Files longer than 24 hours cannot be opened. Split it first.',
+  openDisk: 'The file was not opened, because the disk cannot be written to. Check the free space.',
+  openGone: 'The file was not found. Check that its drive is connected.',
+  openNoDecoder:
+    'This computer cannot decode AAC sound, as in m4a and mp4 files. Convert it to mp3 or wav first.',
+  openNoTool:
+    'A part of GenOffice needed for opening audio files is missing. Install GenOffice again.',
+  openNotPossible: 'A file cannot be opened in this tab right now. Open it in a new voice note.',
+  openFailed: 'The file could not be opened. Try again.',
 
   // recording
   recording: 'Recording',
@@ -261,6 +279,7 @@ export const strings = {
   speakers: '{count} speakers',
   readOnlyNote: 'This note was made by a newer version. It can only be read.',
   damaged: 'Part of the note file is damaged. What could be read was opened.',
+  soundDamaged: 'Part of the audio file could not be read. It is silent or missing in this note.',
   leftOut:
     'One added recording could not be read and was left out. It is still among the unsaved recordings on the home screen.',
   soundMissing:

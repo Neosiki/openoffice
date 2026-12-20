@@ -1,4 +1,6 @@
 /** The questions the main process asks with the system's own dialogs. Closing one changes nothing. */
+import { existsSync } from 'node:fs'
+import { basename } from 'node:path'
 import { dialog, type BrowserWindow, type MessageBoxOptions } from 'electron'
 import { tm, type MainText } from './i18n-main'
 
@@ -135,6 +137,29 @@ export async function askToDeleteUnsaved(
     otherwise: 'cancel',
   })
   return answer === 'delete'
+}
+
+/**
+ * The dialog gave a name without the extension, as some on Linux do, so it has not
+ * asked about the file that is there under the whole name. True: write to `path`.
+ */
+export async function mayTakeName(
+  window: BrowserWindow | undefined,
+  picked: string,
+  path: string,
+): Promise<boolean> {
+  if (path === picked || !existsSync(path)) return true
+  const answer = await ask(window, {
+    type: 'warning',
+    message: tm('replaceMsg', { name: basename(path) }),
+    detail: tm('replaceDetail'),
+    answers: [
+      ['cancel', 'btnCancel'],
+      ['replace', 'btnReplace'],
+    ],
+    otherwise: 'cancel',
+  })
+  return answer === 'replace'
 }
 
 export function askAboutChanges(

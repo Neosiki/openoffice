@@ -4,7 +4,7 @@ import { alikeGroups, mergeAll, mergeSpeakers, renameSpeaker } from '@genoffice/
 import { Button, IconButton } from '../components/controls'
 import { Menu } from '../components/Menu'
 import { useTyped } from '../components/use-typed'
-import { lengthText } from '../format'
+import { lengthText, percentText } from '../format'
 import { useI18n } from '../i18n/locale'
 import type { OpenNote } from '../note/open-note'
 import type { Person } from '../player/PlayerBar'
@@ -92,7 +92,6 @@ export function SpeakerPanel({
   const question = useQuestion(open, panel)
   const title = useRef<HTMLHeadingElement>(null)
   const { speakers } = open.note.transcript
-  const percent = new Intl.NumberFormat(lang, { style: 'percent' })
   // The engine may have added people, and an undo may have taken some away.
   const chosen = picked?.filter((id) => people.some((person) => person.id === id)) ?? []
   const canMerge = !readOnly && people.length > 1
@@ -109,7 +108,7 @@ export function SpeakerPanel({
   }
   const spokenText = (id: string): string => {
     const { ms, share } = times.get(id) ?? { ms: 0, share: 0 }
-    return t('spoke', { length: lengthText(ms, t), share: percent.format(share) })
+    return t('spoke', { length: lengthText(ms, t), share: percentText(share, lang) })
   }
 
   return (

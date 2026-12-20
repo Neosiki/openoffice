@@ -99,6 +99,34 @@ describe('the undo history', () => {
     expect(new NoteHistory(sampleNote(), false).dirty).toBe(true)
   })
 
+  it('keeps a lasting group one step across a save and text of the engine', () => {
+    const history = new NoteHistory(sampleNote())
+    const before = history.note
+    const name = (id: string, to: string) =>
+      history.edit(renameSpeaker(history.note, id, to), 'answer', true)
+    name('a', '1')
+    history.markSaved()
+    name('b', '2')
+    // The file holds half of the step, and no undo leads there.
+    expect(history.dirty).toBe(true)
+    history.absorb(addItem(history.note, { kind: 'mark', atMs: 100, text: '' }, 'late'))
+    name('b', '3')
+    expect(history.undoesAllOf('answer')).toBe(true)
+    history.undo()
+    expect([history.canUndo, history.dirty]).toEqual([false, true])
+    expect(history.note.transcript).toEqual(before.transcript)
+    expect(history.note.notes.items.map(({ id }) => id)).toContain('late')
+    history.redo()
+    expect(history.note.transcript.speakers.map((one) => one.name).slice(0, 2)).toEqual(['1', '3'])
+
+    history.edit(renameSpeaker(history.note, 'a', 'person'))
+    expect(history.undoesAllOf('answer')).toBe(false)
+    name('b', '4')
+    expect(history.undoesAllOf('answer')).toBe(false)
+    history.undo()
+    expect(history.note.transcript.speakers[0]!.name).toBe('person')
+  })
+
   it('undoes an old edit without taking away what the engine added since', () => {
     const history = new NoteHistory(sampleNote())
     history.edit(splitTurn(history.note, 't1', 7, 'x'))

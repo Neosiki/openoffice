@@ -131,6 +131,16 @@ export class OpenNote {
   edit(next: VoiceNote, group?: string): void {
     if (!this.view.readOnly && this.history.edit(next, group)) this.stepped()
   }
+  /** One of the changes of an AI's answer, which are one step whatever comes between them. */
+  editForAi(next: VoiceNote, answer: string): void {
+    if (!this.view.readOnly && this.history.edit(next, answer, true)) this.stepped()
+  }
+  /** False, with nothing changed, when somebody edited the note since. */
+  undoAi(answer: string): boolean {
+    if (!this.history.undoesAllOf(answer)) return false
+    this.undoStep()
+    return true
+  }
   undoStep(): void {
     if (this.history.undo()) this.stepped()
   }

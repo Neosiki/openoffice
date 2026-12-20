@@ -19,10 +19,18 @@ type Change =
 
 type ListChange = Extract<Change, { kind: 'list' }>
 
+/** What one undo takes back. */
+interface Step {
+  /** One after the other: what the engine added in between is in none of them. */
+  changes: Change[]
+  /** The group that may still add to it, although the note was saved or the engine wrote since. */
+  lasting: string | null
+}
+
 export class NoteHistory {
   private current: VoiceNote
-  private past: Change[] = []
-  private future: Change[] = []
+  private past: Step[] = []
+  private future: Step[] = []
   /** How many steps deep the saved note lies, or null when undo can no longer reach it. */
   private savedDepth: number | null = 0
   /** Lets edits with the same group become one step. */
@@ -53,21 +61,40 @@ export class NoteHistory {
 
   /**
    * Takes the result of an edit as one step. Edits that follow one another with
-   * the same `group`, such as the letters typed into one turn, stay one step.
+   * the same `group`, such as the letters typed into one turn, stay one step
+   * until the note is saved or the engine writes. A `lasting` group, such as one
+   * answer of an AI, goes on after that too, and only ends with another edit.
    * Returns false when the edit changed nothing.
    */
-  edit(next: VoiceNote, group?: string): boolean {
+  edit(next: VoiceNote, group?: string, lasting = false): boolean {
     if (next === this.current) return false
     const before = group !== undefined && this.open?.group === group ? this.open.before : null
     const change = compare(before ?? this.current, next)
-    if (before !== null) this.past.pop()
+    if (before !== null) {
+      const { changes } = this.past[this.past.length - 1]!
+      changes.pop()
+      if (changes.length === 0) this.past.pop()
+    }
+    const name = (lasting && group) || null
+    const last = this.past[this.past.length - 1]
+    const goesOn = name !== null && last?.lasting === name
     if (this.savedDepth !== null && this.savedDepth > this.past.length) this.savedDepth = null
-    if (change !== null) this.past.push(change)
+    if (change !== null && goesOn) {
+      // What was saved is now in the middle of a step, where no undo stops.
+      if (this.savedDepth === this.past.length) this.savedDepth = null
+      last!.changes.push(change)
+    } else if (change !== null) this.past.push({ changes: [change], lasting: name })
     this.future = []
     this.open =
       group !== undefined && change !== null ? { group, before: before ?? this.current } : null
     this.current = next
     return true
+  }
+
+  /** One undo takes back all that this `lasting` group did, and nothing else. */
+  undoesAllOf(group: string): boolean {
+    const own = this.past.filter(({ lasting }) => lasting === group)
+    return own.length === 1 && own[0] === this.past[this.past.length - 1]
   }
 
   /** Takes a change the person did not make, such as new text from the engine. It is no step. */
@@ -89,14 +116,14 @@ export class NoteHistory {
     this.savedDepth = this.past.length
   }
 
-  private step(from: Change[], to: Change[], way: 'undo' | 'redo'): boolean {
-    const change = from.pop()
-    if (change === undefined) return false
+  private step(from: Step[], to: Step[], way: 'undo' | 'redo'): boolean {
+    const step = from.pop()
+    if (step === undefined) return false
     this.open = null
-    to.push(change)
-    const before = this.current
-    const after = apply(before, way === 'undo' ? reverse(change) : change) as VoiceNote
-    this.current = keepWhoSpeaks(before, after)
+    to.push(step)
+    const changes = way === 'undo' ? step.changes.map(reverse).reverse() : step.changes
+    const after = changes.reduce<unknown>(apply, this.current) as VoiceNote
+    this.current = keepWhoSpeaks(this.current, after)
     return true
   }
 }

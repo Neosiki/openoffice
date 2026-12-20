@@ -37,3 +37,6 @@ export function languageName(code: string, lang: Lang): string {
   const locale = htmlLang(lang)
   return new Intl.DisplayNames([locale], { type: 'language' }).of(code) ?? code
 }
+
+export const percentText = (part: number, lang: Lang): string =>
+  new Intl.NumberFormat(htmlLang(lang), { style: 'percent' }).format(part)

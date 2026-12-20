@@ -5,13 +5,24 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AiStreamChunk } from '@genoffice/ai-provider'
 import { turnRefsOf } from './turn-refs-of'
-import type { VoiceNote } from '@genoffice/voice-note'
+import { renameSpeaker, replaceTurnText, type VoiceNote } from '@genoffice/voice-note'
 import { changedWords } from '../src/renderer/ai/changed-words'
 import { timeOf } from '../src/renderer/ai/note-skill'
+import { AiRun } from '../src/renderer/ai/run'
 import App from '../src/renderer/App'
+import { OpenNote } from '../src/renderer/note/open-note'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 import type { VoiceApi } from '../src/shared/ipc'
-import { fakeBrowser, FakePage, markedText, noteOf, noteScreenOf } from './fake-page'
+import {
+  fakeBrowser,
+  FakePage,
+  heardBegins,
+  markedText,
+  noteOf,
+  noteScreenOf,
+  pieceOf,
+  voicesOf,
+} from './fake-page'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -187,11 +198,80 @@ describe('what it changes', () => {
     expect(page.api.setDirty).toHaveBeenLastCalledWith(false)
   })
 
+  const undo = () => {
+    const keys = { code: 'KeyZ', key: 'z', ctrlKey: true, bubbles: true, cancelable: true }
+    return act(async () => void window.dispatchEvent(new KeyboardEvent('keydown', keys)))
+  }
+  /** Something happens after the first change of the answer, before the next. */
+  const between = (happens: () => Promise<void>) => {
+    const { aiStream } = page.api.ai
+    let asked = 0
+    page.api.ai.aiStream = async (request) => {
+      if (++asked === 2) await happens()
+      return aiStream(request)
+    }
+  }
+  const saved = async () => {
+    await act(async () => page.askToSave())
+    expect(page.api.save).toHaveBeenCalledTimes(1)
+  }
+
+  it.each([
+    ['the card', revert],
+    ['undo', undo],
+  ])('goes back whole with %s although the note was saved in the middle', async (_, back) => {
+    await show()
+    between(saved)
+    await ask('고쳐 줘', ...work)
+    expect([texts()[1], names()[1]]).toEqual(['인쇄는 삼백 부로 하죠', '박'])
+    await back()
+    expect([texts(), names()]).toEqual([SAID, ['김하나', '화자 2']])
+    expect(markedText('vn-ai')).toEqual([])
+    // The file has the first half of the answer.
+    expect(page.api.setDirty).toHaveBeenLastCalledWith(true)
+  })
+
+  it('goes back after a save, and what the person took back meanwhile stays so', async () => {
+    await show()
+    between(undo)
+    await ask('고쳐 줘', ...work)
+    expect([texts(), names()]).toEqual([SAID, ['김하나', '박']])
+    await saved()
+    await revert()
+    expect(card().dataset.state).toBe('reverted')
+    expect([texts(), names()]).toEqual([SAID, ['김하나', '화자 2']])
+  })
+
+  it('goes back without the text that was written down meanwhile', () => {
+    const screen = noteScreenOf({ note: noteOf(60), justRecorded: false })
+    const open = new OpenNote(page.api as unknown as VoiceApi, screen)
+    const host = { open, title: '', readOnly: false, marked: null, onMark: () => {} }
+    const said = () => open.note.transcript.turns.map(({ text }) => text)
+    const called = () => open.note.transcript.speakers.map(({ name }) => name)
+    open.heardRecord(heardBegins(), false)
+    open.heardRecord(voicesOf([0, 0, 10], [1, 10, 20], [0, 20, 60]), false)
+    open.heardRecord(pieceOf(0, 10, '사백 부로'), false)
+    const run = new AiRun()
+    const { id } = open.note.transcript.turns[0]!
+    run.edit(host, replaceTurnText(open.note, id, '삼백 부로'), 1)
+    open.heardRecord(pieceOf(10, 20, '네 좋아요'), false)
+    run.edit(host, renameSpeaker(open.note, open.note.transcript.speakers[0]!.id, '김'), 1)
+    open.heardRecord(pieceOf(20, 30, '그럼'), false)
+    expect([said(), called()[0]]).toEqual([['삼백 부로', '네 좋아요', '그럼'], '김'])
+    expect(run.takeBack(host)).toBe(true)
+    expect([said(), called()[0]]).toEqual([['사백 부로', '네 좋아요', '그럼'], null])
+    open.redoStep()
+    expect([said(), called()[0]]).toEqual([['삼백 부로', '네 좋아요', '그럼'], '김'])
+    // What the person did since is never taken along.
+    open.edit(renameSpeaker(open.note, open.note.transcript.speakers[1]!.id, '이'))
+    expect(run.takeBack(host)).toBe(false)
+    expect(called()).toEqual(['김', '이'])
+  })
+
   it('also goes back with one press of undo', async () => {
     await show()
     await ask('고쳐 줘', ...work)
-    const undo = { code: 'KeyZ', key: 'z', ctrlKey: true, bubbles: true, cancelable: true }
-    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', undo)))
+    await undo()
     expect([texts(), names()]).toEqual([SAID, ['김하나', '화자 2']])
     expect(host.querySelectorAll('[data-changed]')).toHaveLength(0)
   })

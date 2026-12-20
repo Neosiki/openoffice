@@ -180,6 +180,7 @@ export class FakePage {
   }
 
   reload = () => this.say('reload')
+  opening = (part: number | null) => this.say('opening-sound', part)
   meter = (event: MeterEvent) => this.say('meter', event)
   status = (next: Omit<LiveRecording, 'items'>) => this.say('status', next)
   items = (items: LiveRecording['items']) => this.say('items', items)

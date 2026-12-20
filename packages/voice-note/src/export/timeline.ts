@@ -52,16 +52,16 @@ export const oneLine = (text: string): string =>
     .replace(/[\p{Cc}\p{Cs}\ufffe\uffff]/gu, '')
     .trim()
 
-/** The name shown for each speaker, by speaker id. */
+/** The name shown for everybody who speaks or is listed, by speaker id, in the order of their numbers. */
 export function speakerNames(
   transcript: Transcript,
   labels: Pick<ExportLabels, 'speaker'>,
 ): Map<string, string> {
-  const numbers = speakerNumbers(transcript)
+  const given = new Map(transcript.speakers.map(({ id, name }) => [id, oneLine(name ?? '')]))
   return new Map(
-    transcript.speakers.map(({ id, name }) => [
+    [...speakerNumbers(transcript)].map(([id, number]) => [
       id,
-      oneLine(name ?? '') || oneLine(labels.speaker(numbers.get(id)!)),
+      given.get(id) || oneLine(labels.speaker(number)),
     ]),
   )
 }
@@ -78,7 +78,7 @@ export function timelineOf(
     entries.push({ kind: 'gap', atMs, text: oneLine(labels.gap(lengthMs, knownReason(reason))) })
   }
   for (const { id, startMs, endMs, speaker, text } of transcript.turns) {
-    const name = names.get(speaker) ?? ''
+    const name = names.get(speaker)!
     entries.push({ kind: 'turn', id, atMs: startMs, endMs, speaker: name, text: oneLine(text) })
   }
   return entries
