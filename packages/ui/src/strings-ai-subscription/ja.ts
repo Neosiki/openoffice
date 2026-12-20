@@ -203,7 +203,7 @@ export const ja = {
   errChatOnly:
     '{provider} の接続は AI チャットでのみ使えます。この作業には設定 → AI で別の AI を選んでください。',
   freeSolarDesc:
-    'ログインもAPIキーも不要で、1日100回まで無料で会話できます。オンにしたときだけ使われ、他のAIから自動で切り替わることはありません。',
+    'ログインもAPIキーも不要で、1日100回まで無料で会話できます。長い作業は複数回と数えられることがあります。オンにしたときだけ使われ、他のAIから自動で切り替わることはありません。',
   freeSolarTurnOn: 'オンにする',
   freeSolarTurnOff: 'オフにする',
   freeSolarOn: 'オン',
@@ -264,7 +264,7 @@ export const ja = {
     '今日使える Solar Free の会話 {limit}回を使い切りました。{time}から再び無料で使えます。',
   freeSolarStartTitle: 'Solar Free で始める',
   freeSolarStartBody:
-    'キーも登録も不要で、1日の会話100回まで無料です。AIに送った内容は Upstage に送信され、任意の同意をしない場合は会話の内容を保存しません。',
+    'キーも登録も不要で、1日の会話100回まで無料です。長い作業は複数回と数えられることがあります。AIに送った内容は Upstage に送信され、任意の同意をしない場合は会話の内容を保存しません。',
   guideOtherFreeTitle: '他の無料AIを接続',
   guideOtherFreeBody: 'OpenRouter または Google Gemini を接続します。',
   freeSolarSectionTitle: '無料で使う',
@@ -273,7 +273,7 @@ export const ja = {
   freeSolarProvidedBy: 'Upstage が提供する無料AI',
   freeSolarOfferTitle: 'Solar Free ですぐに送信しますか？',
   freeSolarOfferBody:
-    'ログインなしで1日の会話100回まで無料です。送信した内容は Upstage に送られ、任意の同意をしない場合は会話の内容を保存しません。',
+    'ログインなしで1日の会話100回まで無料です。長い作業は複数回と数えられることがあります。送信した内容は Upstage に送られ、任意の同意をしない場合は会話の内容を保存しません。',
   freeSolarOfferSend: 'Solar Free で送信',
   freeSolarOfferOther: '別の AI を接続',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

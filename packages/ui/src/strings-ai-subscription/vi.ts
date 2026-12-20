@@ -201,7 +201,7 @@ export const vi = {
   errChatOnly:
     'Kết nối {provider} chỉ dùng được trong trò chuyện AI. Với việc này, hãy chọn AI khác trong Cài đặt → AI.',
   freeSolarDesc:
-    'Tối đa 100 cuộc trò chuyện miễn phí mỗi ngày, không cần đăng nhập hay khóa API. Chỉ được dùng khi đang bật, và không AI nào khác tự chuyển sang nó.',
+    'Tối đa 100 cuộc trò chuyện miễn phí mỗi ngày, không cần đăng nhập hay khóa API. Một tác vụ dài có thể được tính là nhiều cuộc trò chuyện. Chỉ được dùng khi đang bật, và không AI nào khác tự chuyển sang nó.',
   freeSolarTurnOn: 'Bật',
   freeSolarTurnOff: 'Tắt',
   freeSolarOn: 'Đang bật',
@@ -260,7 +260,7 @@ export const vi = {
     'Đã dùng hết {limit} cuộc trò chuyện Solar Free hôm nay. Bạn có thể dùng miễn phí lại từ {time}.',
   freeSolarStartTitle: 'Bắt đầu với Solar Free',
   freeSolarStartBody:
-    'Không cần khóa, không cần đăng ký, miễn phí tới 100 cuộc trò chuyện mỗi ngày. Nội dung gửi cho AI được chuyển tới Upstage; nếu không đồng ý tùy chọn, nội dung trò chuyện sẽ không được lưu.',
+    'Không cần khóa, không cần đăng ký, miễn phí tới 100 cuộc trò chuyện mỗi ngày. Một tác vụ dài có thể được tính là nhiều cuộc trò chuyện. Nội dung gửi cho AI được chuyển tới Upstage; nếu không đồng ý tùy chọn, nội dung trò chuyện sẽ không được lưu.',
   guideOtherFreeTitle: 'Kết nối AI miễn phí khác',
   guideOtherFreeBody: 'Kết nối OpenRouter hoặc Google Gemini.',
   freeSolarSectionTitle: 'Dùng miễn phí',
@@ -269,7 +269,7 @@ export const vi = {
   freeSolarProvidedBy: 'AI miễn phí do Upstage cung cấp',
   freeSolarOfferTitle: 'Gửi ngay bằng Solar Free?',
   freeSolarOfferBody:
-    'Miễn phí tối đa 100 cuộc trò chuyện mỗi ngày, không cần đăng nhập. Nội dung bạn gửi được chuyển đến Upstage; nếu không đồng ý tùy chọn, nội dung trò chuyện sẽ không được lưu.',
+    'Miễn phí tối đa 100 cuộc trò chuyện mỗi ngày, không cần đăng nhập. Một tác vụ dài có thể được tính là nhiều cuộc trò chuyện. Nội dung bạn gửi được chuyển đến Upstage; nếu không đồng ý tùy chọn, nội dung trò chuyện sẽ không được lưu.',
   freeSolarOfferSend: 'Gửi bằng Solar Free',
   freeSolarOfferOther: 'Kết nối AI khác',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

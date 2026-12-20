@@ -40,7 +40,7 @@ In **Avanzate ▸ Media e ricerca IA**, la chiave e l'URL di base di un provider
 
 ## Solar Free (IA gratuita)
 
-- Premi **Attiva** sulla scheda Solar Free in cima a **Impostazioni** ▸ **IA** per usarla senza accesso né chiave API. È offerta da Upstage, gratuita fino a 100 conversazioni al giorno, e si azzera a mezzanotte, ora coreana.
+- Premi **Attiva** sulla scheda Solar Free in cima a **Impostazioni** ▸ **IA** per usarla senza accesso né chiave API. È offerta da Upstage, gratuita fino a 100 conversazioni al giorno, e si azzera a mezzanotte, ora coreana. Un’attività lunga può contare come più conversazioni.
 - La schermata in cui lo attivi elenca ciò che Upstage raccoglie automaticamente (informazioni di connessione (IP), token di installazione dell'app e registri di utilizzo del servizio, conservati 1 anno). Le tue conversazioni vengono salvate solo se spunti entrambi i consensi facoltativi; altrimenti vengono usate solo per generare le risposte e non vengono salvate. Puoi togliere la spunta nella scheda in qualsiasi momento: da allora non viene salvato più nulla e i dati originali salvati vengono eliminati dopo 5 giorni. Premere il pulsante di avvio significa accettare i termini di servizio di Upstage.
 - Una richiesta di solito è una conversazione. Però riassumere una conversazione lunga, ricontrollare dopo una correzione e creare diapositive (ogni diapositiva) usano ciascuno una conversazione in più. Una richiesta che usa molti strumenti può ridurre il conteggio di 2 o più in una volta.
 - Per continuare dopo aver esaurito le conversazioni di oggi, premi **Usa la mia chiave Upstage** sulla scheda e inserisci una chiave API Upstage. Le richieste con quella chiave sono addebitate al tuo account Upstage.

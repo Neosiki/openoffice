@@ -194,7 +194,7 @@ export const ar = {
   errChatOnly:
     'يعمل اتصال {provider} في محادثة الذكاء الاصطناعي فقط. لهذه المهمة اختر ذكاءً اصطناعيًا آخر من الإعدادات → الذكاء الاصطناعي.',
   freeSolarDesc:
-    'حتى 100 محادثة مجانية يوميًا، دون تسجيل دخول ودون مفتاح API. لا يُستخدم إلا وهو مُفعّل، ولا ينتقل إليه أي ذكاء اصطناعي آخر تلقائيًا.',
+    'حتى 100 محادثة مجانية يوميًا، دون تسجيل دخول ودون مفتاح API. قد تُحتسب المهمة الطويلة عدة محادثات. لا يُستخدم إلا وهو مُفعّل، ولا ينتقل إليه أي ذكاء اصطناعي آخر تلقائيًا.',
   freeSolarTurnOn: 'تشغيل',
   freeSolarTurnOff: 'إيقاف',
   freeSolarOn: 'مُفعّل',
@@ -251,7 +251,7 @@ export const ar = {
     'انتهت محادثات Solar Free لليوم وعددها {limit}. يمكنك استخدامه مجانًا مجددًا من {time}.',
   freeSolarStartTitle: 'ابدأ مع Solar Free',
   freeSolarStartBody:
-    'بلا مفتاح ولا تسجيل، حتى 100 محادثة مجانًا يوميًا. ما ترسله إلى الذكاء الاصطناعي يُرسل إلى Upstage، ومن دون الموافقة الاختيارية لا تُحفظ محادثاتك.',
+    'بلا مفتاح ولا تسجيل، حتى 100 محادثة مجانًا يوميًا. قد تُحتسب المهمة الطويلة عدة محادثات. ما ترسله إلى الذكاء الاصطناعي يُرسل إلى Upstage، ومن دون الموافقة الاختيارية لا تُحفظ محادثاتك.',
   guideOtherFreeTitle: 'اتصال ذكاء اصطناعي مجاني آخر',
   guideOtherFreeBody: 'اتصل بـ OpenRouter أو Google Gemini.',
   freeSolarSectionTitle: 'الاستخدام مجانًا',
@@ -260,7 +260,7 @@ export const ar = {
   freeSolarProvidedBy: 'ذكاء اصطناعي مجاني تقدّمه Upstage',
   freeSolarOfferTitle: 'هل تُرسله الآن عبر Solar Free؟',
   freeSolarOfferBody:
-    'مجاني حتى 100 محادثة يوميًا دون تسجيل دخول. ما ترسله يذهب إلى Upstage، ومن دون الموافقة الاختيارية لا تُحفظ محادثاتك.',
+    'مجاني حتى 100 محادثة يوميًا دون تسجيل دخول. قد تُحتسب المهمة الطويلة عدة محادثات. ما ترسله يذهب إلى Upstage، ومن دون الموافقة الاختيارية لا تُحفظ محادثاتك.',
   freeSolarOfferSend: 'إرسال عبر Solar Free',
   freeSolarOfferOther: 'ربط ذكاء اصطناعي آخر',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

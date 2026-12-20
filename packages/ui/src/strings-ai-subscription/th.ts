@@ -197,7 +197,7 @@ export const th = {
   errChatOnly:
     'การเชื่อมต่อ {provider} ใช้ได้เฉพาะในแชต AI สำหรับงานนี้ให้เลือก AI อื่นที่ การตั้งค่า → AI',
   freeSolarDesc:
-    'สนทนาฟรีได้สูงสุดวันละ 100 ครั้ง โดยไม่ต้องลงชื่อเข้าใช้และไม่ต้องใช้คีย์ API ใช้เฉพาะเมื่อเปิดไว้ และไม่มี AI อื่นสลับมาใช้เองโดยอัตโนมัติ',
+    'สนทนาฟรีได้สูงสุดวันละ 100 ครั้ง โดยไม่ต้องลงชื่อเข้าใช้และไม่ต้องใช้คีย์ API งานที่ยาวอาจนับเป็นหลายครั้ง ใช้เฉพาะเมื่อเปิดไว้ และไม่มี AI อื่นสลับมาใช้เองโดยอัตโนมัติ',
   freeSolarTurnOn: 'เปิด',
   freeSolarTurnOff: 'ปิด',
   freeSolarOn: 'เปิดอยู่',
@@ -251,7 +251,7 @@ export const th = {
     'ใช้บทสนทนา Solar Free {limit} ครั้งของวันนี้หมดแล้ว ใช้ฟรีได้อีกครั้งตั้งแต่ {time}',
   freeSolarStartTitle: 'เริ่มใช้ด้วย Solar Free',
   freeSolarStartBody:
-    'ไม่ต้องใช้คีย์และไม่ต้องสมัคร สนทนาฟรีได้สูงสุดวันละ 100 ครั้ง เนื้อหาที่ส่งให้ AI จะถูกส่งไปยัง Upstage และหากไม่ให้ความยินยอมที่เป็นทางเลือก จะไม่เก็บบทสนทนา',
+    'ไม่ต้องใช้คีย์และไม่ต้องสมัคร สนทนาฟรีได้สูงสุดวันละ 100 ครั้ง งานที่ยาวอาจนับเป็นหลายครั้ง เนื้อหาที่ส่งให้ AI จะถูกส่งไปยัง Upstage และหากไม่ให้ความยินยอมที่เป็นทางเลือก จะไม่เก็บบทสนทนา',
   guideOtherFreeTitle: 'เชื่อมต่อ AI ฟรีอื่น',
   guideOtherFreeBody: 'เชื่อมต่อ OpenRouter หรือ Google Gemini',
   freeSolarSectionTitle: 'ใช้ฟรี',
@@ -259,7 +259,7 @@ export const th = {
   freeSolarProvidedBy: 'AI ฟรีที่ให้บริการโดย Upstage',
   freeSolarOfferTitle: 'ส่งด้วย Solar Free เลยไหม',
   freeSolarOfferBody:
-    'สนทนาฟรีได้วันละสูงสุด 100 ครั้งโดยไม่ต้องลงชื่อเข้าใช้ เนื้อหาที่ส่งจะไปที่ Upstage และหากไม่ให้ความยินยอมที่เป็นทางเลือก จะไม่เก็บบทสนทนา',
+    'สนทนาฟรีได้วันละสูงสุด 100 ครั้งโดยไม่ต้องลงชื่อเข้าใช้ งานที่ยาวอาจนับเป็นหลายครั้ง เนื้อหาที่ส่งจะไปที่ Upstage และหากไม่ให้ความยินยอมที่เป็นทางเลือก จะไม่เก็บบทสนทนา',
   freeSolarOfferSend: 'ส่งด้วย Solar Free',
   freeSolarOfferOther: 'เชื่อมต่อ AI อื่น',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

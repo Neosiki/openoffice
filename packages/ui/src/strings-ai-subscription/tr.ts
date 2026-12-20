@@ -201,7 +201,7 @@ export const tr = {
   errChatOnly:
     '{provider} bağlantısı yalnızca AI sohbetinde çalışır. Bu iş için Ayarlar → AI bölümünden başka bir AI seçin.',
   freeSolarDesc:
-    'Oturum açmadan ve API anahtarı olmadan günde 100 ücretsiz sohbete kadar. Yalnızca açıkken kullanılır ve başka bir yapay zekâ kendiliğinden ona geçmez.',
+    'Oturum açmadan ve API anahtarı olmadan günde 100 ücretsiz sohbete kadar. Uzun bir görev birkaç sohbet sayılabilir. Yalnızca açıkken kullanılır ve başka bir yapay zekâ kendiliğinden ona geçmez.',
   freeSolarTurnOn: 'Aç',
   freeSolarTurnOff: 'Kapat',
   freeSolarOn: 'Açık',
@@ -260,7 +260,7 @@ export const tr = {
     'Bugünkü {limit} Solar Free sohbeti bitti. {time} itibarıyla yeniden ücretsiz kullanabilirsiniz.',
   freeSolarStartTitle: 'Solar Free ile başlayın',
   freeSolarStartBody:
-    "Anahtar ve kayıt gerekmez, günde 100 sohbete kadar ücretsiz. Yapay zekâya gönderdikleriniz Upstage'e gider; isteğe bağlı onay vermezseniz sohbetleriniz saklanmaz.",
+    "Anahtar ve kayıt gerekmez, günde 100 sohbete kadar ücretsiz. Uzun bir görev birkaç sohbet sayılabilir. Yapay zekâya gönderdikleriniz Upstage'e gider; isteğe bağlı onay vermezseniz sohbetleriniz saklanmaz.",
   guideOtherFreeTitle: 'Başka bir ücretsiz yapay zekâ bağlayın',
   guideOtherFreeBody: 'OpenRouter veya Google Gemini bağlayın.',
   freeSolarSectionTitle: 'Ücretsiz kullan',
@@ -269,7 +269,7 @@ export const tr = {
   freeSolarProvidedBy: "Upstage'in sunduğu ücretsiz yapay zekâ",
   freeSolarOfferTitle: 'Şimdi Solar Free ile gönderilsin mi?',
   freeSolarOfferBody:
-    "Oturum açmadan günde 100 sohbete kadar ücretsiz. Gönderdikleriniz Upstage'e gider; isteğe bağlı onay vermezseniz sohbetleriniz saklanmaz.",
+    "Oturum açmadan günde 100 sohbete kadar ücretsiz. Uzun bir görev birkaç sohbet sayılabilir. Gönderdikleriniz Upstage'e gider; isteğe bağlı onay vermezseniz sohbetleriniz saklanmaz.",
   freeSolarOfferSend: 'Solar Free ile gönder',
   freeSolarOfferOther: 'Başka bir yapay zekâ bağla',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

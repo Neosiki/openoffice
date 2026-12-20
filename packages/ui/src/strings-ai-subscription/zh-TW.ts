@@ -180,7 +180,7 @@ export const zhTW = {
     '在 AI 面板與代理模式中透過官方 Antigravity CLI ACP 協定運作。依 Google 條款，Google 員工與承包商可能會檢視往來內容，這些內容也可能用於改善 Google 產品，因此請勿傳送機密資料。是否用於改善可在 Antigravity 設定中變更。僅限 18 歲以上使用者。從本應用程式執行時，即使超過方案上限也不會使用 AI 點數。',
   errChatOnly: '{provider} 連線只能在 AI 對話中使用。此工作請在「設定 → AI」中選擇其他 AI。',
   freeSolarDesc:
-    '無需登入或 API 金鑰，每天最多免費對話 100 次。僅在開啟時使用，不會從其他 AI 自動切換過來。',
+    '無需登入或 API 金鑰，每天最多免費對話 100 次。較長的工作可能會計為多次。僅在開啟時使用，不會從其他 AI 自動切換過來。',
   freeSolarTurnOn: '開啟',
   freeSolarTurnOff: '關閉',
   freeSolarOn: '已開啟',
@@ -230,7 +230,7 @@ export const zhTW = {
   freeSolarExhausted: '今日可用的 Solar Free 對話 {limit} 次已用完。從 {time} 起可再次免費使用。',
   freeSolarStartTitle: '用 Solar Free 開始',
   freeSolarStartBody:
-    '無需金鑰和註冊，每天最多免費對話 100 次。傳給 AI 的內容會傳送到 Upstage；若未做選擇性同意，不會儲存對話內容。',
+    '無需金鑰和註冊，每天最多免費對話 100 次。較長的工作可能會計為多次。傳給 AI 的內容會傳送到 Upstage；若未做選擇性同意，不會儲存對話內容。',
   guideOtherFreeTitle: '連線其他免費 AI',
   guideOtherFreeBody: '連線 OpenRouter 或 Google Gemini。',
   freeSolarSectionTitle: '免費使用',
@@ -238,7 +238,7 @@ export const zhTW = {
   freeSolarProvidedBy: '由 Upstage 提供的免費 AI',
   freeSolarOfferTitle: '現在用 Solar Free 傳送嗎？',
   freeSolarOfferBody:
-    '不需登入，每天最多免費對話 100 次。傳送的內容會傳給 Upstage；若未做選擇性同意，不會儲存對話內容。',
+    '不需登入，每天最多免費對話 100 次。較長的工作可能會計為多次。傳送的內容會傳給 Upstage；若未做選擇性同意，不會儲存對話內容。',
   freeSolarOfferSend: '用 Solar Free 傳送',
   freeSolarOfferOther: '連接其他 AI',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

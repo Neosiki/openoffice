@@ -208,7 +208,7 @@ export const de = {
   errChatOnly:
     'Die Verbindung zu {provider} funktioniert nur im KI-Chat. Wählen Sie für diese Aufgabe unter Einstellungen → KI eine andere KI.',
   freeSolarDesc:
-    'Bis zu 100 kostenlose Unterhaltungen pro Tag, ohne Anmeldung und ohne API-Schlüssel. Es wird nur genutzt, solange es eingeschaltet ist, und keine andere KI wechselt von selbst dorthin.',
+    'Bis zu 100 kostenlose Unterhaltungen pro Tag, ohne Anmeldung und ohne API-Schlüssel. Eine lange Aufgabe kann als mehrere Unterhaltungen zählen. Es wird nur genutzt, solange es eingeschaltet ist, und keine andere KI wechselt von selbst dorthin.',
   freeSolarTurnOn: 'Einschalten',
   freeSolarTurnOff: 'Ausschalten',
   freeSolarOn: 'Ein',
@@ -276,7 +276,7 @@ export const de = {
     'Die {limit} Solar-Free-Unterhaltungen für heute sind aufgebraucht. Ab {time} können Sie es wieder kostenlos nutzen.',
   freeSolarStartTitle: 'Mit Solar Free starten',
   freeSolarStartBody:
-    'Ohne Schlüssel und ohne Anmeldung, bis zu 100 Unterhaltungen pro Tag kostenlos. Was Sie an die KI senden, geht an Upstage; ohne die optionale Einwilligung werden Ihre Unterhaltungen nicht gespeichert.',
+    'Ohne Schlüssel und ohne Anmeldung, bis zu 100 Unterhaltungen pro Tag kostenlos. Eine lange Aufgabe kann als mehrere Unterhaltungen zählen. Was Sie an die KI senden, geht an Upstage; ohne die optionale Einwilligung werden Ihre Unterhaltungen nicht gespeichert.',
   guideOtherFreeTitle: 'Andere kostenlose KI verbinden',
   guideOtherFreeBody: 'OpenRouter oder Google Gemini verbinden.',
   freeSolarSectionTitle: 'Kostenlos nutzen',
@@ -285,7 +285,7 @@ export const de = {
   freeSolarProvidedBy: 'Kostenlose KI, bereitgestellt von Upstage',
   freeSolarOfferTitle: 'Jetzt mit Solar Free senden?',
   freeSolarOfferBody:
-    'Ohne Anmeldung bis zu 100 Unterhaltungen am Tag kostenlos. Was Sie senden, geht an Upstage; ohne die optionale Einwilligung werden Ihre Unterhaltungen nicht gespeichert.',
+    'Ohne Anmeldung bis zu 100 Unterhaltungen am Tag kostenlos. Eine lange Aufgabe kann als mehrere Unterhaltungen zählen. Was Sie senden, geht an Upstage; ohne die optionale Einwilligung werden Ihre Unterhaltungen nicht gespeichert.',
   freeSolarOfferSend: 'Mit Solar Free senden',
   freeSolarOfferOther: 'Andere KI verbinden',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
