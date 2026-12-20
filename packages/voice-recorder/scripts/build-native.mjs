@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url'
 const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const REPO_ROOT = resolve(PACKAGE_DIR, '..', '..')
 const NATIVE_DIR = join(PACKAGE_DIR, 'native')
-const PROGRAMS = ['ieum-voice-tool']
+const PROGRAMS = ['ieum-voice-tool', 'ieum-voice-recorder']
 
 const args = process.argv.slice(2)
 const testing = args[0] === '--test'
@@ -154,7 +154,11 @@ const run = (cargoArgs) => {
 }
 
 if (testing) {
-  run(['test', '--workspace', ...common, ...extraArgs])
+  // The recorder that the tests in TypeScript run, with a sound file for a
+  // microphone. It lies in target/debug; what ships comes from target/release.
+  const rehearsal = ['--features', 'ieum-voice-recorder/test-input']
+  run(['build', '--workspace', ...rehearsal, ...common])
+  run(['test', '--workspace', ...rehearsal, ...common, ...extraArgs])
 } else {
   const requested = parseTargetTriple(extraArgs)
   const target = requested ?? detectHostTriple(env)
