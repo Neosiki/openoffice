@@ -213,6 +213,19 @@ pub(super) fn detect(from: &mut impl Source) -> Result<Format> {
     }
 }
 
+pub(super) fn has_video(from: &mut impl Source) -> bool {
+    moov(from).is_ok_and(|moov| {
+        boxes(&moov)
+            .filter(|(n, _)| n == b"trak")
+            .filter_map(|(_, b)| inner(b, &[b"mdia", b"hdlr"])?.get(8..12))
+            .any(|kind| kind == b"vide")
+    })
+}
+
+pub(super) fn is_amr(from: &mut impl Source) -> bool {
+    track(from).is_ok_and(|t| matches!(&t.codec, b"samr" | b"sawb" | b"sawp"))
+}
+
 pub(super) fn aac_info(from: &mut impl Source) -> Result<(u32, u32, Option<u64>)> {
     let track = track(from)?;
     Ok((track.rate, track.channels.max(1), track.length))

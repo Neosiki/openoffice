@@ -88,6 +88,19 @@ describe('work folders', () => {
     expect(await place.unsaved.delete(session)).toBe('deleted')
   })
 
+  it('keep what was decoded while something is left to hear, until the next start', async () => {
+    const { folders } = place
+    const name = await place.recorded()
+    const decoded = folders.decodedSound(name)
+    writeFileSync(decoded, 'numbers')
+    await folders.soundIsSaved(name, 'a.voicenote', true)
+    expect(existsSync(folders.file(name, 'audio'))).toBe(false)
+    expect(existsSync(decoded)).toBe(true)
+    await folders.finishDeletions()
+    expect(existsSync(decoded)).toBe(false)
+    expect(await folders.readNote(name)).toMatchObject({ kind: 'transcribe' })
+  })
+
   it('are the only place from which the app deletes sound', () => {
     const main = join(__dirname, '../src/main')
     const deleting = readdirSync(main)

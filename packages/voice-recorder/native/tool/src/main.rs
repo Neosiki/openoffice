@@ -60,6 +60,9 @@ enum Failure {
     InUse = 12,
     /// Another program holds a file of the folder. Trying again later helps.
     Locked = 13,
+    /// The kind of sound old phones recorded: `unsupported`, by its name.
+    /// 14 is taken by the recorder.
+    Amr = 15,
 }
 
 impl Failure {
@@ -77,6 +80,7 @@ impl Failure {
             Failure::Internal => "internal",
             Failure::InUse => "in-use",
             Failure::Locked => "locked",
+            Failure::Amr => "amr",
         }
     }
 
@@ -106,6 +110,7 @@ impl Failure {
 
 enum Stop {
     Usage(&'static str),
+    Amr,
     Failed(Error),
 }
 
@@ -151,6 +156,10 @@ fn main() -> ExitCode {
         Stop::Usage(message) => {
             Failure::Usage.tell(message);
             Failure::Usage
+        }
+        Stop::Amr => {
+            Failure::Amr.tell("AMR sound is not opened");
+            Failure::Amr
         }
         Stop::Failed(e) => {
             let failure = Failure::of(&e);
@@ -293,8 +302,11 @@ impl Drop for Made {
 // ---- commands --------------------------------------------------------------
 
 fn probe(a: &Args) -> Answer {
-    let info = formats::probe(a.one()?.boxed()?)?;
-    Ok(Some(serde_json::to_value(info).unwrap_or_default()))
+    match formats::probe(a.one()?.boxed()?) {
+        Ok(info) => Ok(Some(serde_json::to_value(info).unwrap_or_default())),
+        Err(Error::Unsupported) if formats::is_amr(&mut a.one()?.boxed()?) => Err(Stop::Amr),
+        Err(e) => Err(e.into()),
+    }
 }
 
 /// The exact length of every input in samples, and their rate.
@@ -351,7 +363,7 @@ fn samples(a: &Args) -> Answer {
         match input.boxed() {
             Ok(from) => formats::open(from, RATE),
             Err(Stop::Failed(e)) => Err(e),
-            Err(Stop::Usage(_)) => Err(Error::Damaged),
+            Err(_) => Err(Error::Damaged),
         }
     };
     range(&lengths, &mut open, rate, (from, to), &mut |x| {

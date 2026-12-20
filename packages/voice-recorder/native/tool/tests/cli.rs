@@ -120,7 +120,7 @@ fn encodes_measures_and_reads_a_stretch() {
     let (a, b) = (p.opus("a.opus", 4_000), p.opus("b.opus", 2_500));
     assert_eq!(
         ok(&["probe", "--in", &a]),
-        json!({"format": "ogg-opus", "durationMs": 4_000, "sampleRate": 48_000, "channels": 1, "needsPlatformDecoder": false})
+        json!({"format": "ogg-opus", "durationMs": 4_000, "sampleRate": 48_000, "channels": 1, "needsPlatformDecoder": false, "video": false})
     );
     assert_eq!(
         ok(&["measure", "--in", &a, "--in", &b]),
@@ -277,6 +277,19 @@ fn says_what_is_wrong_without_naming_the_file() {
         5,
         "needs-platform",
     );
+    // What old phones recorded is told by its own name, bare as well.
+    fails(&["probe", "--in", &fixture("amr.3gp")], 15, "amr");
+    let bare = p.at("bare.amr");
+    fs::write(&bare, b"#!AMR\n\x3c").unwrap();
+    fails(&["probe", "--in", &bare], 15, "amr");
+    for (name, video) in [
+        ("aac.m4a", false),
+        ("stereo.webm", false),
+        ("film.mp4", true),
+    ] {
+        let info = ok(&["probe", "--in", &fixture(name)]);
+        assert_eq!(info["video"], video, "{name}");
+    }
     let broken = p.at("broken.m4a");
     let m4a = fs::read(fixture("lossless.m4a")).unwrap();
     fs::write(&broken, &m4a[..20_000]).unwrap();

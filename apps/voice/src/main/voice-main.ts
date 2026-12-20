@@ -50,6 +50,7 @@ import {
 } from '@genoffice/voice-note'
 import {
   findRecorderProgram,
+  findVoiceTool,
   mayUseMicrophone,
   MicrophoneMeter,
   readyRecorderProgram,
@@ -63,6 +64,7 @@ import {
   type LiveRecording,
   type MeterEvent,
   type ModelsResult,
+  type OpenSoundResult,
   type RecordingCommand,
   type SaveMode,
   type SaveRequest,
@@ -73,6 +75,7 @@ import {
 } from '../shared/ipc'
 import { noteLabels } from '../shared/labels'
 import type { Message } from '../shared/notices'
+import { decodeAac } from './aac-decoder'
 import { tm, type MainText } from './i18n-main'
 import { NoteDoc, type DocHost } from './note-doc'
 import { samePath } from './note-file'
@@ -90,6 +93,7 @@ import {
 } from './questions'
 import { NoAnswer, RecordingDesk, withProgram, type Ended } from './recording-desk'
 import { canHideWindow, RecordingTray, trayEntryOf, type TrayEntry } from './recording-tray'
+import { OpenSoundError, SoundFiles } from './sound-files'
 import { SoundServer } from './sound-server'
 import { UnsavedRecordings } from './unsaved'
 import { voiceSession } from './voice-session'
@@ -102,6 +106,9 @@ export { canHideWindow, type TrayEntry } from './recording-tray'
 export const VOICE_NOTE_EXT = '.voicenote'
 /** The application id in the package of the Microsoft Store. */
 const STORE_APPLICATION = 'IeumOffice'
+/** AMR is among them to be told why it is not opened. */
+const SOUND_EXTS = ['m4a', 'mp3', 'wav', 'aac', 'flac', 'ogg', 'oga', 'opus', 'webm', 'mp4']
+const REFUSED_EXTS = ['3gp', 'amr']
 
 // ---- what the shell gives ------------------------------------------------------
 
@@ -146,6 +153,7 @@ export function setVoiceShell(hooks: VoiceShell): void {
 interface Parts extends DocHost {
   desk: RecordingDesk
   sound: SoundServer
+  files: SoundFiles
   unsaved: UnsavedRecordings
   speech: Speech
   recorder(): Promise<RecorderHost>
@@ -157,9 +165,8 @@ let parts: Parts | null = null
 function voice(): Parts {
   if (parts) return parts
   const home = join(app.getPath('userData'), 'voice')
-  const program = findRecorderProgram(
-    app.isPackaged ? { resourcesPath: process.resourcesPath } : {},
-  )
+  const places = app.isPackaged ? { resourcesPath: process.resourcesPath } : {}
+  const program = findRecorderProgram(places)
   const recorder = async (): Promise<RecorderHost> => {
     await mkdir(home, { recursive: true })
     return {
@@ -180,6 +187,8 @@ function voice(): Parts {
   const tool = new VoiceTool(program ? toolBeside(program) : '')
   const speech = appSpeech({ app, net, utilityProcess })
   const desk = new RecordingDesk({ folders, tool, recorder })
+  // It opens no microphone, so a development run may find it by itself.
+  const files = new SoundFiles(folders, findVoiceTool(places) ?? '', decodeAac)
   const isLive = (session: string): boolean => desk.isLive(session)
   parts = {
     folders,
@@ -187,9 +196,8 @@ function voice(): Parts {
     speech,
     desk,
     isLive,
-    // The sound tool reads what it can by itself. AAC has to be decoded by
-    // Chromium first, into `scratch` (opening sound files).
-    soundForEngine: ({ place }) => Promise.resolve(place),
+    files,
+    soundForEngine: (one, folder, signal) => files.forEngine(one, folder, signal),
     recorder,
     sound: new SoundServer(tool, app.getPath('temp')),
     unsaved: new UnsavedRecordings(folders, tool, isLive, () => desk.searching),
@@ -217,6 +225,8 @@ interface View {
   mayDrop: boolean
   meter: MicrophoneMeter | null
   models: AbortController | null
+  /** A sound file is being opened here. */
+  openingSound: AbortController | null
   saveWaiter: ((ok: boolean) => void) | null
   draftWaiter: (() => void) | null
 }
@@ -253,8 +263,12 @@ export function recordingName(createdAt: string): string {
 }
 
 const nameOfFile = (path: string): string => basename(path, extname(path))
-const nameOf = (doc: NoteDoc): string =>
-  doc.path ? nameOfFile(doc.path) : recordingName(doc.saved.manifest.createdAt)
+function nameOf(doc: NoteDoc): string {
+  if (doc.path) return nameOfFile(doc.path)
+  const { audio, createdAt } = doc.saved.manifest
+  const name = audio[0]?.originalName
+  return name === undefined ? recordingName(createdAt) : nameOfFile(name)
+}
 
 /**
  * What is done to one note is done one after the other: it may never be open
@@ -474,6 +488,7 @@ export function createVoiceView(open?: NoteKey): WebContentsView {
     mayDrop: false,
     meter: null,
     models: null,
+    openingSound: null,
     saveWaiter: null,
     draftWaiter: null,
   }
@@ -484,6 +499,7 @@ export function createVoiceView(open?: NoteKey): WebContentsView {
     state.saveWaiter = state.draftWaiter = null
     stopMeter(state)
     state.models?.abort()
+    state.openingSound?.abort()
   }
   contents.on('render-process-gone', () => {
     pageGone()
@@ -702,6 +718,42 @@ async function record(
     savedPath: null,
   }
   return start(view, { microphone: order.microphone, note })
+}
+
+/** [Open an audio file]: a new note of it, in this tab. */
+async function openSound(view: View, { language }: { language: string }): Promise<OpenSoundResult> {
+  if (view.doc || view.session || view.wanted || view.openingSound) {
+    return { ok: false, why: 'not-possible' }
+  }
+  const opening = new AbortController()
+  view.openingSound = opening
+  try {
+    const picked = await showOpenDialogWithMemory(dialog, windowOf(view), {
+      title: tm('dlgOpenSound'),
+      filters: [
+        { name: tm('soundFiles'), extensions: [...SOUND_EXTS, ...REFUSED_EXTS] },
+        { name: tm('allFiles'), extensions: ['*'] },
+      ],
+      properties: ['openFile'],
+    })
+    const [path] = picked.filePaths
+    if (picked.canceled || path === undefined) return { ok: false, why: 'canceled' }
+    const { session, damaged } = await voice().files.open(path, {
+      language,
+      signal: opening.signal,
+      onProgress: (part) => send(view, VOICE_CHANNELS.openingSound, part),
+    })
+    view.wanted = { session }
+    view.nothingRecorded = false
+    tellListeners()
+    send(view, VOICE_CHANNELS.reload)
+    return { ok: true, damaged }
+  } catch (error) {
+    if (opening.signal.aborted) return { ok: false, why: 'canceled' }
+    return { ok: false, why: error instanceof OpenSoundError ? error.why : 'failed' }
+  } finally {
+    view.openingSound = null
+  }
 }
 
 async function recordMore(
@@ -1203,6 +1255,7 @@ export async function holdUpdateForRecording(window: BrowserWindow | undefined):
 export async function leaveVoice(): Promise<void> {
   if (!parts) return
   const { desk, speech } = parts
+  for (const { openingSound } of views.values()) openingSound?.abort()
   await desk.leave()
   await speech.stopAll()
   await Promise.all(closing)
@@ -1360,6 +1413,8 @@ export function registerVoiceIpc(): void {
 
   handle(VOICE_CHANNELS.record, record)
   handle(VOICE_CHANNELS.recordMore, recordMore)
+  handle(VOICE_CHANNELS.openSound, openSound)
+  on(VOICE_CHANNELS.openSoundCancel, ({ openingSound }) => openingSound?.abort())
   handle(VOICE_CHANNELS.command, (view, order: RecordingCommand) =>
     isRecording(view) ? command(order) : false,
   )

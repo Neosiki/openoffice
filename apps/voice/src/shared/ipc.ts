@@ -26,6 +26,9 @@ export const VOICE_CHANNELS = {
 
   record: 'voice:record',
   recordMore: 'voice:record-more',
+  openSound: 'voice:open-sound',
+  openSoundCancel: 'voice:open-sound-cancel',
+  openingSound: 'voice:opening-sound',
   command: 'voice:command',
   status: 'voice:status',
   addItem: 'voice:add-item',
@@ -164,6 +167,37 @@ export type StartResult =
       why: 'not-allowed' | 'no-recorder' | 'disk' | 'not-possible' | 'failed'
     }
 
+/** Each is a sentence of its own for the person. */
+export type OpenSoundFailure =
+  /** the sound of old phones and of calls, which is not opened */
+  | 'amr'
+  /** no sound, or a kind that is not opened */
+  | 'unsupported'
+  /** nothing can be read from it: as a phone leaves a file whose recording was cut off */
+  | 'damaged'
+  /** it is a sound file without any sound in it */
+  | 'empty'
+  /** more than a day */
+  | 'too-long'
+  /** the disk has no room for it */
+  | 'disk'
+  /** the file is not there, or its drive does not answer */
+  | 'gone'
+  /** this computer cannot decode AAC */
+  | 'no-decoder'
+  /** a part of the app is missing: it has to be installed again */
+  | 'no-tool'
+  /** this tab shows a note already, or is opening a file */
+  | 'not-possible'
+  | 'failed'
+
+export type OpenSoundResult =
+  /**
+   * The note is there, and the tab loads it (`onReload`). `damaged`: a part of the
+   * file could not be read, and is silence or missing in the note.
+   */
+  { ok: true; damaged: boolean } | { ok: false; why: 'canceled' | OpenSoundFailure }
+
 export type RecordingCommand =
   | { type: 'pause' }
   | { type: 'resume' }
@@ -240,6 +274,18 @@ export interface VoiceApi {
   record(order: { microphone: string | null; language: string }): Promise<StartResult>
   /** [Continue recording]: changes that are not saved come along. */
   recordMore(order: { microphone: string | null; unsaved: EditedNote | null }): Promise<StartResult>
+  /**
+   * [Open an audio file]: asks for the file, and makes a new note of it. Only in a
+   * tab that shows the start. An hour takes from five seconds to a minute.
+   */
+  openSound(order: { language: string }): Promise<OpenSoundResult>
+  /** Ends it as 'canceled'; nothing is left of it. */
+  cancelOpenSound(): void
+  /**
+   * The file was picked and is being read: from 0 to 1, or null when nobody can say
+   * how much is left.
+   */
+  onOpeningSound(handler: (part: number | null) => void): Stop
   /** False: it was not taken, because the question is out of date or the recorder is gone. */
   command(command: RecordingCommand): Promise<boolean>
   onStatus(handler: (recording: Omit<LiveRecording, 'items'>) => void): Stop
