@@ -10,6 +10,7 @@ import {
   relaunchCommand,
   type AppFacts,
 } from '../src'
+import { kill, killTree } from './room/room'
 import { recorderEnv } from '../src/app'
 
 const app = (facts: Partial<AppFacts>): AppFacts => ({
@@ -133,6 +134,16 @@ describe('the program', () => {
     for (const word of ['IEUM_VOICE_TEST_INPUT', 'test-1', 'unplug', 'disk-free']) {
       expect(debug.includes(word), word).toBe(true)
       expect(release.includes(word), word).toBe(false)
+    }
+  })
+})
+
+describe('the tests', () => {
+  it('end nothing but a process they have', () => {
+    const none = [undefined, null, '', 0, -1, 1, 4, Number.NaN, 1.5, process.pid]
+    for (const pid of none) {
+      expect(() => kill(pid), String(pid)).toThrow('not a process to end')
+      expect(() => killTree(pid), String(pid)).toThrow('not a process to end')
     }
   })
 })

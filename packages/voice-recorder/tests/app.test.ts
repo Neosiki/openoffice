@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { findRecording, MicrophoneMeter, startRecording, type Recording } from '../src'
-import { clearRooms, finish, isRunning, RawLine, Room, room, until, wait } from './room/room'
+import { clearRooms, finish, isRunning, kill, RawLine, Room, room, until, wait } from './room/room'
 
 const recordings: Recording[] = []
 
@@ -171,7 +171,7 @@ describe('an app', () => {
     await wait(1_500)
     const finished = new Promise((r) => recording.on('finished', r))
     if (process.platform === 'win32') sayGoodbye(pid)
-    else process.kill(pid, 'SIGTERM')
+    else kill(pid, 'SIGTERM')
     expect(await finished).toEqual({ reason: 'system', complete: true })
     await until('the end of the recorder', () => !isRunning(pid))
     expect(place.sessionJson()).toMatchObject({ state: 'finished', finishReason: 'system' })

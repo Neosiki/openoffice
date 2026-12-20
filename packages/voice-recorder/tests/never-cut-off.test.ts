@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   clearRooms,
+  kill,
   finish,
   isRunning,
   killTree,
@@ -54,7 +55,7 @@ describe('a recording', () => {
     const started = await place.heard('started')
     const pid = await place.recorderPid()
     await wait(2_500)
-    killTree(app.pid!)
+    killTree(app.pid)
     const back = await place.heard('attached-again')
     expect(back.pid).not.toBe(started.pid)
     // the same recorder, which has gone on meanwhile
@@ -62,7 +63,7 @@ describe('a recording', () => {
     expect(back.data.durationMs).toBeGreaterThan(2_400)
     // Again, and this time nobody but the recorder knows that app.
     await wait(1_500)
-    process.kill(back.pid, 'SIGKILL')
+    kill(back.pid)
     const third = await place.heard('attached-again', 2)
     await wait(1_000)
     await finish(place, pid)
@@ -82,7 +83,7 @@ describe('a recording', () => {
     for (const after of [2_300, 2_000]) {
       await wait(after)
       const pid = await place.recorderPid()
-      process.kill(pid, 'SIGKILL')
+      kill(pid)
       killed.push(Date.now() - place.origin)
       const back: AppNews = await place.heard('resumed', killed.length)
       expect(back.data.state).toBe('recording')
@@ -118,7 +119,7 @@ describe('a recording', () => {
     // On a busy computer the killing itself takes seconds: minutes in here.
     const inside = (): number => place.origin + (Date.now() - place.origin) * 60
     const before = inside()
-    killTree(app.pid!)
+    killTree(app.pid)
     const after = inside()
     await wait(7_000)
     expect(isRunning(pid)).toBe(true)
