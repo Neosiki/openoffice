@@ -17,8 +17,10 @@ use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use tauri_plugin_ieum_mobile::fs::{PickedFile, write_new_uri_from_file};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, TryLockError, mpsc};
+use std::time::{Duration, Instant};
+use tauri_plugin_ieum_mobile::fs::{NativeFileBridge, PickedFile, write_new_uri_from_file};
 use tauri_plugin_ieum_mobile::recorder::is_session_id;
 
 /// At most this much goes to the web view at once.
@@ -79,7 +81,9 @@ pub struct Notes {
     /// One writer at a time for each document; others do not wait for a cloud that does not answer.
     writers: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     /// Files of a write that is not in `unwritten.json` yet.
-    held: Mutex<HashSet<String>>,
+    held: Arc<Mutex<HashSet<String>>>,
+    /// How long opening a note waits for its document, in milliseconds. A cloud may not answer.
+    patience_ms: AtomicU64,
 }
 
 impl Notes {
@@ -91,7 +95,8 @@ impl Notes {
             places: Mutex::default(),
             unwritten: Mutex::default(),
             writers: Mutex::default(),
-            held: Mutex::default(),
+            held: Arc::default(),
+            patience_ms: AtomicU64::new(PATIENCE.as_millis() as u64),
         }
     }
 
@@ -179,7 +184,7 @@ impl Notes {
         if let (Some(uri), false) = (&uri, session.ephemeral) {
             self.remember(&session.doc_key, uri, &session.name)?;
         }
-        if let Some(behind) = self.finish(&session.doc_key)? {
+        if let Some(behind) = self.finish(&session.doc_key, self.patience())? {
             return Ok(behind);
         }
         let (file, path) = self.fresh("open")?;
@@ -195,7 +200,7 @@ impl Notes {
 
     /// Copies a document that is known, open or not.
     pub fn copy(&self, key: &str) -> MobileResult<NoteCopy> {
-        if let Some(behind) = self.finish(key)? {
+        if let Some(behind) = self.finish(key, self.patience())? {
             return Ok(behind);
         }
         let place = self.place(key)?;
@@ -481,50 +486,66 @@ impl Notes {
 
     /// What is in a document, next to files of ours.
     fn is_there(&self, uri: &str, ours: &[&String]) -> There {
-        let Ok((_, path)) = self.fresh("open") else {
+        let Ok((name, path)) = self.fresh("open") else {
             return There::Unknown;
         };
-        let copied = self.service.bridge().copy_uri_to_file(uri, &path);
-        let there = if copied.is_err() {
-            There::Unknown
-        } else {
-            let mut there = There::Other;
-            for file in ours {
-                match begins_with(&self.data.join(file), &path) {
-                    Ok(Some(true)) => {
-                        there = There::Same;
-                        break;
-                    }
-                    Ok(Some(false)) => there = There::Part,
-                    _ => {}
-                }
-            }
-            there
+        let _held = Held::new(&self.held, [&name]);
+        let ours: Vec<PathBuf> = ours.iter().map(|file| self.data.join(file)).collect();
+        compare_with(self.service.bridge().as_ref(), uri, &ours, &path)
+    }
+
+    /// The same, as long as there is time: `None` when the document did not come by then.
+    fn is_there_before(&self, until: Instant, uri: &str, ours: &[&String]) -> Option<There> {
+        let Ok((name, path)) = self.fresh("open") else {
+            return Some(There::Unknown);
         };
-        let _ = fs::remove_file(&path);
-        there
+        let (bridge, held, uri) = (self.service.bridge().clone(), self.held.clone(), uri.to_owned());
+        let ours: Vec<PathBuf> = ours.iter().map(|file| self.data.join(file)).collect();
+        let (told, answer) = mpsc::channel();
+        // It is left to itself when it takes too long: a copy cannot be called off.
+        std::thread::spawn(move || {
+            let _held = Held::new(&held, [&name]);
+            let _ = told.send(compare_with(bridge.as_ref(), &uri, &ours, &path));
+        });
+        answer.recv_timeout(until.saturating_duration_since(Instant::now())).ok()
+    }
+
+    #[cfg(test)]
+    pub fn set_patience(&self, patience: Duration) {
+        self.patience_ms.store(patience.as_millis() as u64, Ordering::Relaxed);
+    }
+
+    fn patience(&self) -> Duration {
+        Duration::from_millis(self.patience_ms.load(Ordering::Relaxed))
     }
 
     /// Goes on with a write that was cut short. Gives the copy to read from when that is not possible,
     /// or somebody else has changed the document since, whose version is not written over.
-    fn finish(&self, key: &str) -> MobileResult<Option<NoteCopy>> {
-        if !self.read_unwritten().contains_key(key) {
-            return Ok(None);
-        }
-        let writer = self.writer(key);
-        let _one = writer.lock().unwrap();
+    /// A document that does not come in `patience`, like one in a cloud without a network, is not waited
+    /// for; neither is another opening that is still waiting for it.
+    fn finish(&self, key: &str, patience: Duration) -> MobileResult<Option<NoteCopy>> {
+        let until = Instant::now() + patience;
         let Some(cut) = self.read_unwritten().remove(key) else {
             return Ok(None);
         };
         let Ok(meta) = fs::metadata(self.data.join(&cut.file)) else {
-            self.note_down(key, None)?;
+            if let Some(_one) = lock_before(until, &self.writer(key)) {
+                self.note_down(key, None)?;
+            }
             return Ok(None);
         };
         let ours: Vec<&String> = [&cut.file].into_iter().chain(&cut.old).collect();
-        if matches!(self.is_there(&cut.uri, &ours), There::Same | There::Part) {
-            let _ = self.put(key, &cut);
-        } else if cut.old.is_none() {
-            self.note_down(key, None)?;
+        let there = self.is_there_before(until, &cut.uri, &ours);
+        let writer = self.writer(key);
+        if let Some(_one) = there.and_then(|_| lock_before(until, &writer)) {
+            // Somebody else may have finished it meanwhile, or written it anew.
+            if self.read_unwritten().get(key) == Some(&cut) {
+                if matches!(there, Some(There::Same | There::Part)) {
+                    let _ = self.put(key, &cut);
+                } else if cut.old.is_none() {
+                    self.note_down(key, None)?;
+                }
+            }
         }
         if !self.read_unwritten().contains_key(key) {
             return Ok(None);
@@ -541,7 +562,9 @@ impl Notes {
     /// Once, when the app starts. Gives the notes that still could not be written.
     pub fn finish_all(&self) -> Vec<Behind> {
         let keys: Vec<String> = self.read_unwritten().into_keys().collect();
-        let left = keys.into_iter().filter_map(|key| self.finish(&key).ok()?);
+        // Nobody waits for this, yet it holds those who open such a note.
+        let patience = self.patience() * 4;
+        let left = keys.into_iter().filter_map(|key| self.finish(&key, patience).ok()?);
         left.map(|NoteCopy { key, name, .. }| Behind { key, name }).collect()
     }
 
@@ -593,21 +616,57 @@ enum There {
     Unknown,
 }
 
-/// Files that `forget` leaves alone as long as this lives.
-struct Held<'a> {
-    all: &'a Mutex<HashSet<String>>,
-    files: Vec<String>,
-}
+/// How long opening a note waits for its document.
+const PATIENCE: Duration = Duration::from_secs(15);
 
-impl<'a> Held<'a> {
-    fn new(all: &'a Mutex<HashSet<String>>, files: [&String; 2]) -> Self {
-        let files: Vec<String> = files.into_iter().cloned().collect();
-        all.lock().unwrap().extend(files.iter().cloned());
-        Self { all, files }
+fn lock_before(until: Instant, lock: &Mutex<()>) -> Option<MutexGuard<'_, ()>> {
+    loop {
+        match lock.try_lock() {
+            Ok(one) => return Some(one),
+            Err(TryLockError::Poisoned(e)) => return Some(e.into_inner()),
+            Err(TryLockError::WouldBlock) if Instant::now() >= until => return None,
+            Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(20)),
+        }
     }
 }
 
-impl Drop for Held<'_> {
+/// Copies the document to `path` and compares it with our files. The copy goes again.
+fn compare_with(bridge: &dyn NativeFileBridge, uri: &str, ours: &[PathBuf], path: &Path) -> There {
+    let there = if bridge.copy_uri_to_file(uri, path).is_err() {
+        There::Unknown
+    } else {
+        let mut there = There::Other;
+        for file in ours {
+            match begins_with(file, path) {
+                Ok(Some(true)) => {
+                    there = There::Same;
+                    break;
+                }
+                Ok(Some(false)) => there = There::Part,
+                _ => {}
+            }
+        }
+        there
+    };
+    let _ = fs::remove_file(path);
+    there
+}
+
+/// Files that `forget` leaves alone as long as this lives.
+struct Held {
+    all: Arc<Mutex<HashSet<String>>>,
+    files: Vec<String>,
+}
+
+impl Held {
+    fn new<const N: usize>(all: &Arc<Mutex<HashSet<String>>>, files: [&String; N]) -> Self {
+        let files: Vec<String> = files.into_iter().cloned().collect();
+        all.lock().unwrap().extend(files.iter().cloned());
+        Self { all: all.clone(), files }
+    }
+}
+
+impl Drop for Held {
     fn drop(&mut self) {
         if let Ok(mut all) = self.all.lock() {
             all.retain(|file| !self.files.contains(file));

@@ -634,7 +634,8 @@ public final class IeumFilePlugin: Plugin {
     }
 
     /// Ends a `copyUriToFile` into this path at its next chunk; nothing of it is left then. A copy that
-    /// waits for a cloud ends when the first of the file comes. No such copy is no error.
+    /// waits for a cloud ends when the first of the file comes. One that is still to begin there ends when
+    /// it begins, if that is soon (`RunningCopies.waitsFor`). No copy there is no error.
     @objc public func stopCopy(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(StopCopyArgs.self)
         copies.stop(args.path)
@@ -1826,6 +1827,8 @@ public final class IeumFilePlugin: Plugin {
         let output = try FileHandle(forWritingTo: dest)
         defer { try? output.close() }
         var written: Int64 = 0
+        /// Where the space that is left was looked at last; a read may give less than was asked for.
+        var looked: Int64?
         var remaining = maxBytes
         // The chunks of a large file would otherwise all stay in memory until the copy is over.
         let copyChunk = { () throws -> Bool in
@@ -1837,8 +1840,9 @@ public final class IeumFilePlugin: Plugin {
                 chunkSize = 64 * 1024
             }
             if self.copies.isStopped(copy) { throw CopyEnd.stopped }
-            if let keepFree, written % (1024 * 1024) == 0, Self.freeSpace(at: dest) < keepFree {
-                throw CopyEnd.noRoom
+            if let keepFree, looked.map({ written - $0 >= 1024 * 1024 }) ?? true {
+                looked = written
+                if Self.freeSpace(at: dest) < keepFree { throw CopyEnd.noRoom }
             }
             guard let bytes = try input.read(upToCount: chunkSize), !bytes.isEmpty else {
                 return false

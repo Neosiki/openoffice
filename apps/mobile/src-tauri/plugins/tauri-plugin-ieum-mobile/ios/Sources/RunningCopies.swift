@@ -10,12 +10,16 @@ enum CopyEnd: String, Error {
 final class RunningCopies {
     private let lock = NSLock()
     private var running: [String: Int] = [:]
-    private var stopped: Set<String> = []
+    /// With when it was asked for: one that comes before its copy has begun ends that copy.
+    private var stopped: [String: Date] = [:]
+    /// A stop for a path where nothing comes for this long is forgotten.
+    static let waitsFor: TimeInterval = 30
 
     func begin(_ path: String) {
         lock.lock()
         defer { lock.unlock() }
         running[path, default: 0] += 1
+        stopped = stopped.filter { Date().timeIntervalSince($0.value) < Self.waitsFor }
     }
 
     func end(_ path: String) {
@@ -23,20 +27,20 @@ final class RunningCopies {
         defer { lock.unlock() }
         let left = (running[path] ?? 1) - 1
         running[path] = left > 0 ? left : nil
-        if left <= 0 { stopped.remove(path) }
+        if left <= 0 { stopped[path] = nil }
     }
 
-    /// Nothing is remembered for a path no copy goes to: the next one there is another.
-    func stop(_ path: String) {
+    /// Also for a copy that is still to begin there, as long as it comes soon.
+    func stop(_ path: String, at now: Date = Date()) {
         lock.lock()
         defer { lock.unlock() }
-        if running[path] != nil { stopped.insert(path) }
+        stopped[path] = now
     }
 
     func isStopped(_ path: String?) -> Bool {
         guard let path else { return false }
         lock.lock()
         defer { lock.unlock() }
-        return stopped.contains(path)
+        return stopped[path] != nil
     }
 }

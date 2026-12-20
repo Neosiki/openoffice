@@ -636,6 +636,7 @@ struct HostFsState {
     data_dir: Option<PathBuf>,
     /// After so many more calls that copy or write a document, and so many bytes into that one.
     dies: Option<(usize, usize)>,
+    stalled: BTreeSet<String>,
     stream_plans: VecDeque<StreamPlan>,
     stream_count: usize,
     printed_pdfs: Vec<(String, Vec<u8>)>,
@@ -1074,6 +1075,16 @@ impl HostFileBridge {
         self.state.lock().unwrap().dies.take().is_some()
     }
 
+    /// Copies of the document wait until it is let go, as of a cloud without a network.
+    pub fn stall(&self, uri: &str, stalled: bool) {
+        let mut guard = self.state.lock().unwrap();
+        if stalled {
+            guard.stalled.insert(uri.to_owned());
+        } else {
+            guard.stalled.remove(uri);
+        }
+    }
+
     /// Another app has written the document.
     pub fn change_document(&self, uri: &str, bytes: &[u8]) {
         self.state.lock().unwrap().files.get_mut(uri).unwrap().bytes = bytes.to_vec();
@@ -1355,6 +1366,9 @@ impl NativeFileBridge for HostFileBridge {
         };
         if dies {
             panic!("the app died");
+        }
+        while self.state.lock().unwrap().stalled.contains(uri) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
         }
         let bytes = self.read_uri_bytes(uri)?;
         std::fs::write(dest, &bytes)

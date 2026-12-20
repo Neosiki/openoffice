@@ -284,6 +284,32 @@ fn a_note_that_cannot_be_written_to_its_end_is_read_from_the_app() {
 }
 
 #[test]
+fn a_document_that_does_not_come_keeps_nobody_waiting() {
+    let mut phone = Phone::new();
+    let session = phone.opened(OLD);
+    let key = phone.notes.open(&session.session_id).unwrap().key;
+    let build = phone.built(NEW);
+    phone.bridge.die_after(1, 7);
+    assert!(!lives(|| drop(phone.notes.write(&key, &build))));
+    phone.start_again();
+    phone.notes.set_patience(std::time::Duration::from_millis(300));
+    phone.bridge.stall(URI, true);
+
+    let began = std::time::Instant::now();
+    let copy = phone.notes.open(&session.session_id).unwrap();
+    assert!(copy.behind && phone.all_of(&copy) == NEW);
+    assert_eq!(phone.notes.copy(&key).unwrap().behind, true);
+    assert_eq!(phone.notes.finish_all().len(), 1);
+    assert!(began.elapsed() < std::time::Duration::from_secs(5));
+    // Copies that are left waiting keep what they copy into.
+    phone.notes.forget(&[]);
+
+    phone.bridge.stall(URI, false);
+    assert_eq!(phone.notes.finish_all(), []);
+    assert_eq!(phone.bridge.read_stored_uri(URI).unwrap(), NEW);
+}
+
+#[test]
 fn what_another_app_wrote_meanwhile_is_not_written_over() {
     let mut phone = Phone::new();
     let session = phone.opened(OLD);
