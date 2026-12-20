@@ -11,7 +11,7 @@ import {
   type MobileAppPrefs,
   type MobileTransport,
 } from '@genoffice/mobile-bridge/transport'
-import type { EditorKind } from '../src/renderer/editors/editorKind'
+import type { EditorAiRequest, EditorKind } from '../src/renderer/editors/editorKind'
 import { MobileApp } from '../src/renderer/App'
 import { pressNewDocument } from './helpers/homeEntry'
 
@@ -22,9 +22,12 @@ import { pressNewDocument } from './helpers/homeEntry'
 // The free OpenRouter key runs on PC's protocol code over the sealed relay (track T7
 // AI-T3), so the mock answers the relay commands with an OpenAI-style SSE body.
 
-type AiRunMode = 'normal' | 'absent' | 'throw'
+type AiRunMode = 'normal' | 'absent' | 'throw' | 'laid-out'
 
-const aiRun = vi.hoisted(() => ({ mode: 'normal' as AiRunMode }))
+const aiRun = vi.hoisted(() => ({
+  mode: 'normal' as AiRunMode,
+  requests: [] as (EditorAiRequest | undefined)[],
+}))
 
 vi.mock('../src/renderer/editors/registry', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/renderer/editors/registry')>()
@@ -42,6 +45,24 @@ vi.mock('../src/renderer/editors/registry', async (importOriginal) => {
               ...doc,
               createAiRun: async () => {
                 throw new Error('tools not ready')
+              },
+            }
+          }
+          if (aiRun.mode === 'laid-out') {
+            return {
+              ...doc,
+              createAiRun: async (ctx) => {
+                aiRun.requests.push(ctx.request)
+                const run = await doc.createAiRun!(ctx)
+                return {
+                  ...run,
+                  layOut: (composed) => ({
+                    ...composed,
+                    tools: composed.tools.filter((tool) => tool.name === 'ask_questions'),
+                    systemPrompt: 'the rules of this request',
+                  }),
+                  systemSuffix: () => ' and the reply language',
+                }
               },
             }
           }
@@ -169,6 +190,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   aiRun.mode = 'normal'
+  aiRun.requests = []
   // phone layout: the AI opens in a sheet from the quick toolbar
   Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
 })
@@ -334,6 +356,28 @@ describe('the mobile AI run', () => {
     expect(streamStarts(calls)).toBe(1)
     await leaveApp(false)
     expect(streamStarts(calls)).toBe(2)
+  })
+
+  it('lets the editor lay the request out, from the words of the whole conversation', async () => {
+    aiRun.mode = 'laid-out'
+    const { client, calls } = makeTransport({ aiEnabled: true, stream: 'reply' })
+    const div = await renderApp(client)
+    await newMarkdown(div)
+    await sendPrompt(div, 'Add a table')
+    await typeAndSubmit(div, 'Do the same below')
+    expect(aiRun.requests).toEqual([
+      { text: 'Add a table', attachments: [], provider: 'openrouter' },
+      { text: 'Add a table\nDo the same below', attachments: [], provider: 'openrouter' },
+    ])
+    const args = calls.filter((c) => c.command === 'mobile_ai_relay_start')[1]!.args as {
+      body?: string
+      bodyBase64?: string
+    }
+    const body = JSON.parse(
+      args.body ?? Buffer.from(args.bodyBase64 ?? '', 'base64').toString('utf8'),
+    ) as { messages: Array<{ role: string; content: string }>; tools: unknown[] }
+    expect(body.messages[0]!.content).toMatch(/the rules of this request and the reply language$/)
+    expect(body.tools).toHaveLength(1)
   })
 
   it('says with every message, earlier ones too, that it came from the open document', async () => {

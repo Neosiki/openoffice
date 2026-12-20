@@ -2177,6 +2177,7 @@ function startHwpDocument(
         )
         await agent.begin()
         agent.setSelection((ctx.getSelection?.()?.token as HwpSelection | undefined) ?? null)
+        if (ctx.request) agent.prepare(ctx.request)
         aiTouched = false
         const skill = wrapSkillWithViewEditGate(agent.skill, {
           isMutatingTool: (name) => agent.editTools.has(name),
@@ -2186,6 +2187,9 @@ function startHwpDocument(
         })
         return {
           skill,
+          layOut: agent.layOut,
+          systemSuffix: agent.systemSuffix,
+          documentState: agent.documentState,
           async finish() {
             if (!accepting) return
             accepting = false
