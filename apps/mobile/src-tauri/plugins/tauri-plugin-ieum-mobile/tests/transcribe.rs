@@ -1,5 +1,5 @@
 use serde_json::json;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use tauri_plugin_ieum_mobile::transcribe::{
     HearNote, HearRefusal, HearStep, HearingState, drop_heard, read_heard,
@@ -62,6 +62,12 @@ fn what_was_heard_is_read_as_it_comes() {
     let second = read(first.next);
     assert_eq!((second.text.as_str(), second.anew), ("{\"말\":2}\n", false));
 
+    // The engine holds it as long as it writes the note down.
+    let held = File::create(folder.join("hearing.lock")).unwrap();
+    held.lock().unwrap();
+    assert_eq!(drop_heard(&data, "a", false), Err(HearRefusal::InUse));
+    assert_eq!(read(second.next).text, "");
+    drop(held);
     drop_heard(&data, "a", false).unwrap();
     drop_heard(&data, "a", false).unwrap();
     assert!(read(second.next).anew);

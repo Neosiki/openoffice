@@ -52,6 +52,9 @@
     <string name="ieum_voice_fetching_wifi">Goes on when there is Wi‑Fi</string>
     <string name="ieum_voice_fetching_network">Goes on when you are online</string>
     <string name="ieum_voice_fetching_ended">The download is not finished. You can go on with it in the app.</string>
+    <string name="ieum_voice_fetching_stopped">Download stopped</string>
+    <string name="ieum_voice_fetched">Ready to transcribe</string>
+    <string name="ieum_voice_fetched_text">Voice notes can now be transcribed on this phone.</string>
     <string name="ieum_voice_heard">Transcript ready</string>
     <string name="ieum_voice_heard_text">Tap to see it.</string>
     <string name="ieum_voice_hearing_ended">Transcribing stopped</string>

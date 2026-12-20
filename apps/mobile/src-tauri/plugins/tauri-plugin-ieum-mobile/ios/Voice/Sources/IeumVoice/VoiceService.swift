@@ -15,7 +15,8 @@ public struct VoiceSurroundings {
 /// The app's one recorder: begins recordings, remembers one that stopped without an end, and answers
 /// the screens. May be called from any thread, but not from `changed`.
 public final class VoiceService {
-    /// Posted when a recording begins or ends, with whether one runs: `HearService` makes way for it.
+    /// Posted before a recording begins and when it has ended, with whether one runs. `HearService`
+    /// makes way for it before its observer returns.
     static let recording = Notification.Name("ieum-voice-recording")
 
     /// There is something new to ask for. Called on the main thread.
@@ -31,8 +32,8 @@ public final class VoiceService {
 
     private var recorder: VoiceRecorder? {
         didSet {
-            guard (recorder == nil) != (oldValue == nil) else { return }
-            NotificationCenter.default.post(name: Self.recording, object: recorder != nil)
+            guard recorder == nil, oldValue != nil else { return }
+            NotificationCenter.default.post(name: Self.recording, object: false)
         }
     }
     private var news: [Json] = []
@@ -123,11 +124,17 @@ public final class VoiceService {
         stopMeter()
         try Self.prepare(root)
         board.take(["stopped", "ended"])
-        recorder = try VoiceRecorder(
-            session: session, folder: folder, microphone: memory.string(forKey: Self.microphone),
-            resume: resume ? "system" : nil, inFront: inFront, input: makeInput(), board: board,
-            texts: texts, surroundings: surroundings, hands: hands
-        ) { [weak self] in self?.hear($0) }
+        NotificationCenter.default.post(name: Self.recording, object: true)
+        do {
+            recorder = try VoiceRecorder(
+                session: session, folder: folder, microphone: memory.string(forKey: Self.microphone),
+                resume: resume ? "system" : nil, inFront: inFront, input: makeInput(), board: board,
+                texts: texts, surroundings: surroundings, hands: hands
+            ) { [weak self] in self?.hear($0) }
+        } catch {
+            NotificationCenter.default.post(name: Self.recording, object: false)
+            throw error
+        }
         memory.set(session, forKey: Self.begun)
         tellChanged()
     }

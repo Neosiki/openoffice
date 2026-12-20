@@ -228,7 +228,7 @@ jobs:
             "$tools/llvm-readelf" -lW "$library" | awk '$1 == "LOAD" && $NF != "0x4000" { exit 1 }'
           done
           # Without these the engine is half as fast, and nothing says so.
-          grep -rqF -- "-march=armv8.2-a+dotprod+fp16" target/aarch64-linux-android/debug/build --include=build.make --include=flags.make --include=build.ninja
+          grep -rqF --include=build.make --include=flags.make --include=build.ninja -- "-march=armv8.2-a+dotprod+fp16" target/aarch64-linux-android/debug/build
           rm -rf "$plugin"/{voice,hear}/jniLibs
 
       - name: Build and sign Android APK and AAB (release features, no dev loopback)

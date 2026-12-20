@@ -1395,7 +1395,7 @@ public final class IeumFilePlugin: Plugin {
     @objc public func setKeepScreenOn(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(KeepScreenOnArgs.self)
         DispatchQueue.main.async {
-            UIApplication.shared.isIdleTimerDisabled = args.on
+            ScreenOn.set(args.on, for: "reading")
             invoke.resolve(["ok": true])
         }
     }

@@ -16,14 +16,19 @@ public final class HearService {
     private var recording: NSObjectProtocol?
 
     private var inFront = true
-    private var records = false
+    private let records = Locked(false)
     private var fetch: ModelFetch?
     /// The models were asked for by themselves, not for a note.
     private var fetchAlone = false
     /// Notes that wait for the models, as they came.
     private var pending: [(job: String, note: Json)] = []
     private var ended: [Json] = []
-    private var busy = false
+    private var isAwake = false
+    /// Names the note that is being written down while the engine is at work on it. It is there at
+    /// the start only when the app died of that: iOS does not say so, and `died` tells the screens
+    /// not to go on by themselves, which could go on for ever.
+    private let mark: URL
+    private var marked: Json?
 
     /// An iPhone with 4 GB shows a little less. Those before iOS 16 are left out on purpose.
     private static let leastMemory: UInt64 = 3_500_000_000
@@ -31,6 +36,7 @@ public final class HearService {
     /// `root` is `voice` in the app's data.
     public init(root: URL) {
         self.root = root
+        mark = root.appendingPathComponent("hearing-now.json")
         if #available(iOS 16, *) {
             available = ProcessInfo.processInfo.physicalMemory >= Self.leastMemory && HearCore.can
         } else {
@@ -38,14 +44,17 @@ public final class HearService {
         }
         guard available else { return }
         HearCore.open(root)
+        if let text = try? String(contentsOf: mark, encoding: .utf8) {
+            if let note = VoiceJson.read(text) { end(note, "died") }
+            try? FileManager.default.removeItem(at: mark)
+        }
         recording = NotificationCenter.default.addObserver(
             forName: VoiceService.recording, object: nil, queue: nil
         ) { [weak self] told in
             let records = told.object as? Bool ?? false
-            self?.hands.async { [weak self] in
-                self?.records = records
-                self?.rest()
-            }
+            self?.records.value = records
+            if records { Self.makeWay() }
+            self?.hands.async { [weak self] in self?.rest() }
         }
         let thread = Thread { [weak self] in
             while self != nil {
@@ -61,28 +70,58 @@ public final class HearService {
         if let recording { NotificationCenter.default.removeObserver(recording) }
     }
 
+    /// Waits until the engine has let go, so that nothing it does can end a recording that begins. The
+    /// recording is worth more than certainty, so not for long.
+    private static func makeWay() {
+        HearCore.rest("let-go")
+        let end = Date() + 1
+        while HearCore.now()["working"] as? Bool == true, Date() < end {
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+    }
+
     private func obey(_ line: Json) {
         if line["type"] as? String == "ended" { ended.append(line) }
         tellChanged()
     }
 
     private func tellChanged() {
-        let busy = fetch != nil || !pending.isEmpty || HearCore.now()["current"] is Json
-        let awake = busy != self.busy
-        self.busy = busy
+        let now = HearCore.now()
+        let writes = now["resting"] as? Bool == false ? now["current"] as? Json : nil
+        remember(writes)
+        // Not while it stands still for a recording, or for want of a network: that can take hours.
+        let comes = fetch.map { $0.waiting == nil && !records.value } ?? false
+        let awake = writes != nil || comes
+        let turns = awake != isAwake
+        isAwake = awake
         DispatchQueue.main.async { [weak self] in
-            if awake { self?.awake?(busy) }
+            if turns { self?.awake?(awake) }
             self?.changed?()
         }
     }
 
+    private func remember(_ writes: Json?) {
+        let note = writes.map { ["session": $0["session"]!, "redo": $0["redo"]!] }
+        guard (note == nil) != (marked == nil) || note?["session"] as? String != marked?["session"] as? String
+            || note?["redo"] as? Bool != marked?["redo"] as? Bool
+        else { return }
+        marked = note
+        if let note {
+            try? VoiceJson.text(note).write(to: mark, atomically: true, encoding: .utf8)
+        } else {
+            try? FileManager.default.removeItem(at: mark)
+        }
+    }
+
     private func rest() {
-        HearCore.rest(records ? "let-go" : inFront ? "" : "pause")
+        HearCore.rest(records.value ? "let-go" : inFront ? "" : "pause")
+        tellChanged()
     }
 
     public func front(_ inFront: Bool) {
         hands.async { [self] in
             self.inFront = inFront
+            fetch?.front(inFront)
             if available { rest() }
         }
     }
@@ -130,9 +169,9 @@ public final class HearService {
             } else {
                 fetchAlone = true
             }
-            guard fetch == nil else { return }
+            if let fetch { return fetch.use(wifiOnly: wifiOnly) }
             let fetch = ModelFetch(
-                wifiOnly: wifiOnly, hands: hands,
+                wifiOnly: wifiOnly, inFront: inFront, hands: hands,
                 changed: { [weak self] in self?.tellChanged() },
                 ended: { [weak self] in self?.fetched($0) })
             self.fetch = fetch
