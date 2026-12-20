@@ -316,6 +316,27 @@ fn a_break_that_the_end_comes_into_is_written_down() {
     assert_eq!(s.gaps(), [(5_000, (LONG * 2) as u64, Reason::Call)]);
     assert!(s.notices.is_empty() && s.m.confirm_from_ms().is_none());
 
+    // It did not come back after a crash either.
+    let mut s = resumed(saved(State::Recording, 3_000));
+    s.silent(4_000);
+    s.event(finish());
+    assert_eq!(s.gaps(), [(5_000, 7_000, Reason::Recorder)]);
+
+    // Whoever goes on and ends it before there is sound had paused, no more.
+    let mut s = Sim::computer();
+    s.event(Event::Pause);
+    s.silent(20_000);
+    s.event(Event::Resume);
+    s.silent(300);
+    s.event(finish());
+    assert!(s.gaps().is_empty(), "{:?}", s.gaps());
+    let mut s = Sim::computer();
+    s.sleep(LONG + 1_000);
+    s.event(Event::Resume);
+    s.silent(300);
+    s.event(finish());
+    assert!(s.gaps().is_empty(), "{:?}", s.gaps());
+
     // Whoever pauses and then ends it has missed nothing, and before the first sound there is no note.
     let mut s = Sim::computer();
     s.event(Event::Pause);
@@ -1606,6 +1627,25 @@ fn goes_on_after_a_crash_with_a_break() {
         assert_eq!(s.gaps(), [(5_000, gone as u64, Reason::Recorder)]);
         assert_eq!(s.m.confirm_from_ms().is_some(), asks);
     }
+}
+
+/// The recorder died over the wish to end. What was missed before counts.
+#[test]
+fn a_crash_after_the_person_ended_it_misses_nothing() {
+    let end = |saved| {
+        let mut s = resumed(saved);
+        s.m.was_to_end();
+        s.event(Event::Finish {
+            reason: FinishReason::Person,
+        });
+        s.gaps()
+    };
+    assert!(end(saved(State::Recording, 3_000)).is_empty());
+    let lost = end(Saved {
+        open: Some((Reason::Microphone, at(0).earlier(60_000))),
+        ..saved(State::WaitingMicrophone, 60_000)
+    });
+    assert_eq!(lost, [(5_000, 60_000, Reason::Microphone)]);
 }
 
 #[test]

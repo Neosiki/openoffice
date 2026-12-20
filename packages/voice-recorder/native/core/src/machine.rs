@@ -1421,13 +1421,21 @@ impl Machine {
         }
     }
 
+    /// For a recorder that goes on after one that died: the person had asked that
+    /// one to end. Nothing was missed since then.
+    pub fn was_to_end(&mut self) {
+        self.open.take_if(|b| b.reason == Reason::Recorder);
+    }
+
     pub(crate) fn finish(&mut self, reason: FinishReason) {
         if self.finished().is_none() {
             self.end_pace();
             self.close();
             // What was missed at the end is written down too. Not after a pause
-            // or a sleep: then the person ends it where they had left it.
-            let open = self.open.take().filter(|b| b.at > 0);
+            // or a sleep: then the person ends it where they had left it, also
+            // when they had just gone on and there was no sound yet.
+            let left = |b: &Break| matches!(b.reason, Reason::Pause | Reason::Sleep);
+            let open = self.open.take().filter(|b| b.at > 0 && !left(b));
             if let Some(open) = open.filter(|_| self.mode == Mode::Running) {
                 let length_ms = (self.seen.boot_ms - open.since.boot_ms).max(0) as u64;
                 if length_ms > 0 {
