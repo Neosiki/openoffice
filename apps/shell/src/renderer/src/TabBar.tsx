@@ -20,6 +20,7 @@ import iconEpub from './assets/file-epub.svg'
 import iconDiagram from './assets/file-diagram.svg'
 import iconWhiteboard from './assets/file-whiteboard.svg'
 import iconImage from './assets/file-image.svg'
+import iconVideo from './assets/file-video.svg'
 
 declare global {
   interface Window {
@@ -94,8 +95,7 @@ const KIND_ICON: Record<TabSummary['kind'], ReactElement> = {
   diagram: <FileKindIcon src={iconDiagram} />,
   whiteboard: <FileKindIcon src={iconWhiteboard} />,
   image: <FileKindIcon src={iconImage} />,
-  // the prototype has no icon of its own yet
-  video: <HomeIcon />,
+  video: <FileKindIcon src={iconVideo} />,
   help: <HelpIcon />,
 }
 

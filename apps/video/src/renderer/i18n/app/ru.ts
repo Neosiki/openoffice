@@ -7,6 +7,7 @@ export const ru = {
   failEditor: 'Не удалось запустить видеоредактор.',
   btnRetry: 'Повторить',
   menuOpenProject: 'Открыть видеопроект…',
+  menuUpdate: 'Обновить видеоредактор…',
   menuExport: 'Экспорт в MP4…',
   exportFailed: 'Не удалось экспортировать: {error}',
   exporting: 'Экспорт… {percent} %',

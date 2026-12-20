@@ -7,6 +7,7 @@ export const ms = {
   failEditor: 'Editor video tidak dapat dimulakan.',
   btnRetry: 'Cuba lagi',
   menuOpenProject: 'Buka Projek Video…',
+  menuUpdate: 'Kemas Kini Editor Video…',
   menuExport: 'Eksport ke MP4…',
   exportFailed: 'Eksport gagal: {error}',
   exporting: 'Mengeksport… {percent}%',

@@ -4,10 +4,11 @@
   "version": "0.1.0",
   "license": "Apache-2.0",
   "private": true,
-  "description": "Video editor module (on trial, not shipped yet): hosts a local video editing kit in a shell tab, with the shared AI panel and a direct FFmpeg export",
+  "description": "Video editor module (on trial, not shipped yet; its editing kit is added by the person): hosts a local video editing kit in a shell tab, with the shared AI panel and a direct FFmpeg export",
   "main": "src/main/video-main.ts",
   "scripts": {
-    "build": "electron-vite build && node ../../vendor/video-kit/prepare.mjs && node ../../vendor/speech-kit/prepare.mjs",
+    "build": "npm run build:app && node ../../vendor/video-kit/prepare.mjs && node ../../vendor/speech-kit/prepare.mjs",
+    "build:app": "electron-vite build",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc --noEmit"
   },

@@ -7,6 +7,7 @@ export const ko = {
   failEditor: '영상 편집기를 시작하지 못했습니다.',
   btnRetry: '다시 시도',
   menuOpenProject: '영상 프로젝트 열기…',
+  menuUpdate: '영상 편집기 업데이트…',
   menuExport: 'MP4로 내보내기…',
   exportFailed: '내보내지 못했습니다: {error}',
   exporting: '내보내는 중… {percent}%',
