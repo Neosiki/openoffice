@@ -4,14 +4,7 @@
  * tables it needs — CJK collections run 100MB+ (PingFang.ttc ~180MB), so
  * whole-file reads at scan time are not an option.
  */
-import fs, {
-  closeSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  readSync,
-  statSync,
-} from 'node:fs'
+import fs, { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import type { Dirent } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
