@@ -262,13 +262,21 @@ fn a_stretch_is_the_same_as_in_the_whole() {
     }
 }
 
-/// The decoder of the system does not always say that a frame was damaged.
+/// The decoder of the system does not always say that a frame was damaged. After
+/// one, a new decoder goes on; on an iPhone its first frame of the kind with an
+/// upper half is filled up in front (`system/apple.rs`), and nothing moves.
 #[test]
 fn damaged_aac_is_silent_and_moves_nothing() {
     if !on_a_phone() {
         return;
     }
-    for (name, from) in [("aac.m4a", 0.45), ("bare.aac", 0.45), ("high.aac", 0.4)] {
+    let files = [
+        ("aac.m4a", 0.45),
+        ("bare.aac", 0.45),
+        ("high.aac", 0.4),
+        ("high.m4a", 0.4),
+    ];
+    for (name, from) in files {
         let whole = bytes(name);
         let (x, _) = speech(&whole).unwrap();
         for what in [0u8, 0xa5, 0xff] {
@@ -279,7 +287,7 @@ fn damaged_aac_is_silent_and_moves_nothing() {
             assert!(done.damaged, "{name} with {what}");
             let same = y.len().abs_diff(x.len()) <= 3_000;
             assert!(same, "{name} with {what}: {} of {}", y.len(), x.len());
-            if name != "aac.m4a" {
+            if !name.ends_with(".m4a") {
                 // Bare frames that are gone leave no trace of how many there were.
                 continue;
             }

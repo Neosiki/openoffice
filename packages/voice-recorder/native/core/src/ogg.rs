@@ -59,7 +59,7 @@ pub struct Place {
 
 /// Appends one page holding `packets` whole. Their [`lacing`] together must not
 /// pass 255.
-pub fn write_page(place: Place, packets: &[Vec<u8>], out: &mut Vec<u8>) {
+pub fn write_page<P: AsRef<[u8]>>(place: Place, packets: &[P], out: &mut Vec<u8>) {
     let start = out.len();
     out.extend_from_slice(b"OggS\0");
     out.push(if place.first { FIRST } else { 0 } | if place.last { LAST } else { 0 });
@@ -70,12 +70,13 @@ pub fn write_page(place: Place, packets: &[Vec<u8>], out: &mut Vec<u8>) {
     let table = out.len();
     out.push(0);
     for p in packets {
+        let p = p.as_ref();
         out.resize(out.len() + p.len() / 255, 255);
         out.push((p.len() % 255) as u8);
     }
     out[table] = (out.len() - table - 1) as u8;
     for p in packets {
-        out.extend_from_slice(p);
+        out.extend_from_slice(p.as_ref());
     }
     let sum = crc(0, &out[start..]);
     out[start + 22..start + 26].copy_from_slice(&sum.to_le_bytes());
