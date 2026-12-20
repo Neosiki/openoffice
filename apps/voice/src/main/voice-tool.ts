@@ -41,6 +41,10 @@ export function toolBeside(recorder: string): string {
 const HELD_FOR_MS = 10_000
 const LOOK_AGAIN_MS = 200
 
+/** The folder is being recorded in, or somebody looks at it. */
+export const isHeld = (error: unknown): boolean =>
+  error instanceof VoiceToolError && ['in-use', 'locked'].includes(error.code)
+
 const inputs = (sounds: readonly SoundPlace[]): string[] =>
   sounds.flatMap(({ path, at, length }) => [
     '--in',
@@ -54,13 +58,12 @@ export class VoiceTool {
   constructor(readonly program: string) {}
 
   /** Ends whatever state a folder was left in, with lengths measured from its sound. */
-  async recover(dir: string): Promise<FinishedSession> {
-    for (const end = Date.now() + HELD_FOR_MS; ;) {
+  async recover(dir: string, heldForMs = HELD_FOR_MS): Promise<FinishedSession> {
+    for (const end = Date.now() + heldForMs; ;) {
       try {
         return (await this.run(['recover', '--dir', dir])) as FinishedSession
       } catch (error) {
-        const held = error instanceof VoiceToolError && ['in-use', 'locked'].includes(error.code)
-        if (!held || Date.now() > end) throw error
+        if (!isHeld(error) || Date.now() > end) throw error
         await pause(LOOK_AGAIN_MS)
       }
     }

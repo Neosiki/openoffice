@@ -50,6 +50,7 @@ interface Live extends LiveRecording {
 }
 
 const LOOK_AGAIN_MS = 5_000
+const WRITE_AGAIN_MS = 2_000
 
 export class RecordingDesk extends EventEmitter<DeskEvents> {
   private current: Live | null = null
@@ -57,10 +58,12 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
   /** The folder a recorder is being started in. */
   private beginning: string | null = null
   /** A recorder was left by the app before this one, and does not answer. */
-  private searching = false
+  searching = false
+  /** The marks and memos that are shown are not all on the disk. */
+  private unwritten = false
   /** [Discard what followed]: marks and memos after this time go as well. */
   private cutAtMs: number | null = null
-  private stateSaid = ''
+  private stateSaid = 'false'
 
   constructor(private readonly host: DeskHost) {
     super()
@@ -135,11 +138,13 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
       const found = await findRecording(await this.host.recorder())
       if (found) this.take(found)
       this.searching = false
+      this.sayChanged()
       if (!found) return
       await this.readFolder()
       this.emit('found')
     } catch {
       // There is one, and it does not answer. It is recording, so it is not given up.
+      this.sayChanged()
       setTimeout(() => void this.find(), LOOK_AGAIN_MS).unref()
     }
   }
@@ -189,7 +194,9 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
 
   private sayChanged(): void {
     const live = this.current
-    const now = live ? `${live.session} ${live.status.state} ${live.trouble}` : ''
+    const now = live
+      ? `${live.session} ${live.status.state} ${live.trouble}`
+      : String(this.searching)
     if (now === this.stateSaid) return
     this.stateSaid = now
     this.emit('changed')
@@ -199,13 +206,9 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
     if (this.current !== live) return
     const { cutAtMs } = this
     this.cutAtMs = null
-    if (cutAtMs !== null) {
-      try {
-        this.keepItems(live.items.filter(({ atMs }) => atMs <= cutAtMs))
-      } catch {
-        // On a full disk they stay, and stand at the end of the note.
-      }
-    }
+    if (cutAtMs !== null) this.keepItems(live.items.filter(({ atMs }) => atMs <= cutAtMs))
+    else if (this.unwritten) this.writeItems()
+    this.unwritten = false
     this.current = null
     this.emit('ended', { session: live.session, ...finished })
     this.sayChanged()
@@ -302,11 +305,32 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
     this.keepItems(this.mine().items.filter((item) => item.id !== id))
   }
 
-  /** On the disk at once: they are few and small, and must outlive a crash. */
   private keepItems(items: readonly NoteItem[]): void {
-    const live = this.mine()
-    live.items = items
+    this.mine().items = items
     this.emit('items')
-    this.host.folders.writeItems(live.session, items)
+    this.writeItems()
+  }
+
+  /**
+   * At once: they are few and small, and must outlive a crash. When the disk does
+   * not take them they are shown all the same, and written as soon as it does.
+   */
+  private writeItems(): void {
+    const { session, items } = this.mine()
+    try {
+      this.host.folders.writeItems(session, items)
+      this.unwritten = false
+    } catch {
+      if (!this.unwritten) this.writeItemsAgain()
+      this.unwritten = true
+    }
+  }
+
+  private writeItemsAgain(): void {
+    setTimeout(() => {
+      if (!this.unwritten || !this.current) return
+      this.unwritten = false
+      this.writeItems()
+    }, WRITE_AGAIN_MS).unref()
   }
 }

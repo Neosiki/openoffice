@@ -3,15 +3,19 @@
  * deletes them, however long that takes; nothing here looks at their age.
  */
 import { basename } from 'node:path'
-import type { VoiceTool } from './voice-tool'
+import { isHeld, type VoiceTool } from './voice-tool'
 import type { FolderNote, WorkFolders } from './work-folders'
 
 export interface UnsavedRecording {
   /** what to open: `createVoiceView({ session })` */
   session: string
   createdAt: string
-  /** of everything that is not saved, with what was recorded onto it since */
-  durationMs: number
+  /**
+   * Of everything that is not saved, with what was recorded onto it since. Null:
+   * a recorder may still be at work in it. It is being looked into and cannot be
+   * deleted yet.
+   */
+  durationMs: number | null
   bytes: number
   /** The recordings in it. More than one: deleting deletes them all, so say so. */
   parts: number
@@ -44,20 +48,27 @@ function groups(folders: readonly Folder[]): Folder[][] {
   return [...byNote.values()].map((group) => group.sort((a, b) => from(a) - from(b)))
 }
 
+/** A recorder that just ended leaves its folder in a moment. */
+const LEAVES_WITHIN_MS = 2_000
+
 export class UnsavedRecordings {
+  /**
+   * @param isLive that recording runs, and is none of these
+   * @param isSearching one may run in a folder nobody knows
+   */
   constructor(
     private readonly folders: WorkFolders,
     private readonly tool: VoiceTool,
     private readonly isLive: (session: string) => boolean,
+    private readonly isSearching: () => boolean,
   ) {}
 
   async list(): Promise<UnsavedRecording[]> {
     const found: UnsavedRecording[] = []
     for (const group of await this.groups()) {
-      const parts = await Promise.all(group.map((folder) => this.lengthOf(folder)))
+      const durationMs = await this.lengthOfAll(group)
       const bytes = await Promise.all(group.map(({ name }) => this.folders.soundBytes(name)))
       const { name, note } = group[0]!
-      const durationMs = parts.reduce((sum, length) => sum + length, 0)
       // One that cannot be measured is listed for its bytes.
       if (durationMs === 0 && bytes.every((size) => size === 0)) continue
       found.push({
@@ -72,11 +83,16 @@ export class UnsavedRecordings {
     return found.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   }
 
-  /** [Delete] in the list, after the person was asked. The note it was added to stays. */
-  async delete(session: string): Promise<void> {
-    const group = (await this.groups()).find(([first]) => first!.name === session)
+  /**
+   * [Delete] in the list, after the person was asked. The note it was added to
+   * stays. False: a recorder may still be at work in it, and nothing was deleted.
+   */
+  async delete(session: string): Promise<boolean> {
+    const group = (await this.groups()).find(([first]) => first!.name === session) ?? []
+    if ((await this.lengthOfAll(group)) === null) return false
     // The newest first: what is left after a crash is still a whole note.
-    for (const { name } of group?.reverse() ?? []) await this.folders.discard(name)
+    for (const { name } of group.reverse()) await this.folders.discard(name)
+    return true
   }
 
   /** Without the note that is being recorded onto right now. */
@@ -86,15 +102,24 @@ export class UnsavedRecordings {
     )
   }
 
-  private async lengthOf({ name, note }: Folder): Promise<number> {
+  private async lengthOfAll(group: readonly Folder[]): Promise<number | null> {
+    const lengths = await Promise.all(group.map((folder) => this.lengthOf(folder)))
+    return lengths.reduce<number | null>(
+      (sum, length) => (sum === null || length === null ? null : sum + length),
+      0,
+    )
+  }
+
+  private async lengthOf({ name, note }: Folder): Promise<number | null> {
     if (note.kind === 'import') {
       return (note.audio ?? []).reduce((sum, { durationMs }) => sum + durationMs, 0)
     }
     const finished = await this.folders.finishedLength(name)
     if (finished !== null) return finished
-    return this.tool.recover(this.folders.dir(name)).then(
+    if (this.isSearching()) return null
+    return this.tool.recover(this.folders.dir(name), LEAVES_WITHIN_MS).then(
       ({ durationMs }) => durationMs,
-      () => 0,
+      (error) => (isHeld(error) ? null : 0),
     )
   }
 }

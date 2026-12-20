@@ -6,7 +6,7 @@
  * that is open belongs to its tab (`NoteDoc`). No sound, no text of a note and
  * no path of a person's file is written to a log here or anywhere below.
  */
-import { basename, dirname, extname, join, resolve } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import {
   app,
@@ -56,8 +56,9 @@ import {
 } from '../shared/ipc'
 import { noteLabels } from '../shared/labels'
 import { draftOf } from './compose'
-import { tm } from './i18n-main'
-import { DocError, NoteDoc, type DocHost, type NoteKey } from './note-doc'
+import { tm, type MainText } from './i18n-main'
+import { DocError } from './doc-error'
+import { NoteDoc, samePath, type DocHost, type NoteKey } from './note-doc'
 import { diskFullMessage, lostMessage, messageOf, type Message } from './notices'
 import {
   askAboutChanges,
@@ -173,7 +174,7 @@ function voice(): Parts {
     soundForEngine: ({ place }) => Promise.resolve(place),
     recorder,
     sound: new SoundServer(tool, app.getPath('temp')),
-    unsaved: new UnsavedRecordings(folders, tool, isLive),
+    unsaved: new UnsavedRecordings(folders, tool, isLive, () => desk.searching),
   }
   listenToDesk(parts)
   return parts
@@ -185,13 +186,16 @@ interface View {
   contents: WebContents
   /** what to open at the first load */
   wanted: NoteKey | null
-  opening: Promise<NoteDoc | null> | null
+  opening: Promise<View | null> | null
   doc: NoteDoc | null
+  /** The tab that has the note this one was made for. */
+  elsewhere: View | null
   /** it shows this recording while it runs */
   session: string | null
-  justRecorded: boolean
+  /** The recording that just ended here, until the person said what becomes of it. */
+  justRecorded: string | null
   nothingRecorded: boolean
-  /** The person said that the changes may go. */
+  /** The person said that the changes may go, and the tab is about to close. */
   mayDrop: boolean
   meter: MicrophoneMeter | null
   models: AbortController | null
@@ -202,8 +206,8 @@ interface View {
 const views = new Map<number, View>()
 /** Notes whose tab is gone and that are still being written. */
 const closing = new Set<Promise<void>>()
-/** The end of the recording is being asked about by the main process, not by a page. */
-let settling = false
+/** Recordings whose end is being asked about by the main process, not by a page. */
+const settling = new Set<string>()
 
 /** The window a question belongs to. None for a hidden one: its question would be hidden too. */
 function windowOf(view: View | undefined): BrowserWindow | undefined {
@@ -219,13 +223,8 @@ function send(view: View, channel: string, ...args: unknown[]): void {
 const recordingView = (session: string): View | undefined =>
   [...views.values()].find((view) => view.session === session)
 
-const sameFile = (a: string, b: string): boolean =>
-  process.platform === 'win32'
-    ? resolve(a).toLowerCase() === resolve(b).toLowerCase()
-    : resolve(a) === resolve(b)
-
 const viewOfFile = (path: string): View | undefined =>
-  [...views.values()].find(({ doc }) => doc?.path && sameFile(doc.path, path))
+  [...views.values()].find(({ doc }) => doc?.path && samePath(doc.path, path))
 
 /** `Recording 2026-12-20 14.30`, in the time of this computer. */
 export function recordingName(createdAt: string): string {
@@ -235,33 +234,87 @@ export function recordingName(createdAt: string): string {
   return tm('recordingName', { when: `${day} ${two(at.getHours())}.${two(at.getMinutes())}` })
 }
 
+const nameOfFile = (path: string): string => basename(path, extname(path))
 const nameOf = (doc: NoteDoc): string =>
-  doc.path ? basename(doc.path, extname(doc.path)) : recordingName(doc.saved.manifest.createdAt)
+  doc.path ? nameOfFile(doc.path) : recordingName(doc.saved.manifest.createdAt)
 
-async function openDoc(view: View, key: NoteKey, askFirst = true): Promise<NoteDoc> {
-  // The same note may just be leaving another tab.
+/** Notes are opened one after the other: none may be open twice, or it is written by two. */
+let lastOpening: Promise<unknown> = Promise.resolve()
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const done = lastOpening.then(work)
+  lastOpening = done.catch(() => {})
+  return done
+}
+
+const isGone = (view: View): boolean => !views.has(view.contents.id)
+
+const viewOf = (key: NoteKey): View | undefined =>
+  'path' in key
+    ? viewOfFile(key.path)
+    : [...views.values()].find(({ doc }) => doc?.sessions.includes(key.session))
+
+/** Another tab with the same file, or with sound from the same folder. */
+const viewSharing = (note: NoteDoc): View | undefined =>
+  (note.path === null ? undefined : viewOfFile(note.path)) ??
+  [...views.values()].find(({ doc }) =>
+    doc?.sessions.some((session) => note.sessions.includes(session)),
+  )
+
+/** Only `inTurn`. A note that another tab has is not opened again: that tab comes back. */
+async function openNow(key: NoteKey): Promise<{ doc: NoteDoc } | { elsewhere: View }> {
+  // The same note may just be leaving a tab.
   await Promise.all(closing)
+  const there = viewOf(key)
+  if (there) return { elsewhere: there }
   const doc = await NoteDoc.open(voice(), key)
-  if (doc.edited) {
+  const other = viewSharing(doc)
+  if (!other) return { doc }
+  await doc.close({ keepDrafts: true })
+  if ('session' in key && !other.doc!.sessions.includes(key.session)) {
+    // It was recorded onto that note, and the tab does not know yet.
+    await fetchDraft(other)
+    await other.doc!.reload()
+  }
+  return { elsewhere: other }
+}
+
+/** The tab that has the note now: this one, or another that had it before. Null: this one is gone. */
+async function openDoc(view: View, key: NoteKey, askFirst = true): Promise<View | null> {
+  const opened = await inTurn(async () => {
+    const now = await openNow(key)
+    if ('elsewhere' in now) return now
+    if (isGone(view)) {
+      await now.doc.close({ keepDrafts: true })
+      return null
+    }
+    view.doc = now.doc
+    return now
+  })
+  if (!opened) return null
+  if ('elsewhere' in opened) {
+    view.elsewhere = opened.elsewhere
+    return opened.elsewhere
+  }
+  const { doc } = opened
+  if (doc.edited && askFirst) {
     const parent = windowOf(view)
-    const answer = askFirst
-      ? await promptRecoveryForFile({
-          dialog,
-          ...(parent && { parent }),
-          documentName: nameOf(doc),
-          fileChangedAfterCopy: false,
-          lang: getUiLang(),
-        })
-      : 'restore'
-    if (answer === 'restore') doc.dirty = true
-    else await doc.dropDraft()
+    const answer = await promptRecoveryForFile({
+      dialog,
+      ...(parent && { parent }),
+      documentName: nameOf(doc),
+      fileChangedAfterCopy: doc.draftIsOlder,
+      lang: getUiLang(),
+    })
+    // One that cannot be removed now is asked about the next time.
+    if (answer !== 'restore') await doc.dropDraft().catch(() => {})
+    if (isGone(view)) return null
   }
   doc.on('hearing', (state) => send(view, VOICE_CHANNELS.hearing, state))
   doc.on('record', (file, record) =>
     send(view, VOICE_CHANNELS.heard, { again: file === 'redo.json', record }),
   )
   doc.on('reloaded', () => send(view, VOICE_CHANNELS.reload))
-  return doc
+  return view
 }
 
 function whyNotOpen(error: unknown): string {
@@ -273,29 +326,47 @@ function whyNotOpen(error: unknown): string {
   return voice().tool.program === '' ? tm('failNoRecorder') : tm('failUnreadable')
 }
 
+/** It is the recording that runs, or the note that one is added to. */
+async function isRecorded(key: NoteKey): Promise<boolean> {
+  const { desk, folders } = voice()
+  const session = desk.live?.session
+  if (session === undefined) return false
+  if ('session' in key && key.session === session) return true
+  const base = (await folders.readNote(session))?.base
+  if (!base || desk.live?.session !== session) return false
+  if ('path' in key) return 'path' in base && samePath(base.path, key.path)
+  return 'sessionId' in base && base.sessionId === key.session
+}
+
 async function load(view: View): Promise<VoiceScreen> {
   await started
-  const { desk, sound } = voice()
+  const { desk, folders, sound } = voice()
   const { wanted } = view
-  if (wanted && 'session' in wanted && desk.isLive(wanted.session)) {
-    view.session = wanted.session
+  if (wanted && !view.opening && (await isRecorded(wanted))) {
+    const { session } = desk.live!
+    const there = recordingView(session)
+    if (there && there !== view) {
+      view.elsewhere = there
+      return { screen: 'open-elsewhere' }
+    }
+    view.session = session
     view.wanted = null
   }
   if (view.session && desk.live?.session === view.session) {
     const { session, createdAt, status, trouble, appendFromMs, items } = desk.live
-    if (!view.doc?.path) shellSide.titleChanged(view.contents, recordingName(createdAt))
+    const base = (await folders.readNote(session).catch(() => null))?.base
+    if (!view.doc?.path) {
+      const name = base && 'path' in base ? nameOfFile(base.path) : recordingName(createdAt)
+      shellSide.titleChanged(view.contents, name)
+    }
     tellListeners()
     return { screen: 'recording', session, createdAt, status, trouble, appendFromMs, items }
   }
-  if (wanted) {
-    const open =
-      'path' in wanted
-        ? viewOfFile(wanted.path)
-        : [...views.values()].find(({ doc }) => doc?.sessions.includes(wanted.session))
-    if (open && open !== view) return { screen: 'open-elsewhere' }
+  if (view.wanted) {
     try {
-      view.opening ??= openDoc(view, wanted)
-      view.doc = await view.opening
+      view.opening ??= openDoc(view, view.wanted)
+      const there = await view.opening
+      if (there && there !== view) return { screen: 'open-elsewhere' }
       view.wanted = null
     } catch (error) {
       return { screen: 'failed', error: whyNotOpen(error) }
@@ -304,7 +375,7 @@ async function load(view: View): Promise<VoiceScreen> {
     }
   }
   const { doc } = view
-  if (!doc) return { screen: 'start', nothingRecorded: view.nothingRecorded }
+  if (!doc || isGone(view)) return { screen: 'start', nothingRecorded: view.nothingRecorded }
 
   const title = nameOf(doc)
   if (!doc.path) shellSide.titleChanged(view.contents, title)
@@ -322,7 +393,7 @@ async function load(view: View): Promise<VoiceScreen> {
     readOnly: doc.readOnly,
     issues: doc.issues,
     unsavedSound: doc.unsavedSound,
-    justRecorded: view.justRecorded,
+    justRecorded: view.justRecorded !== null,
   }
 }
 
@@ -350,8 +421,9 @@ export function createVoiceView(open?: NoteKey): WebContentsView {
     wanted: open ?? null,
     opening: null,
     doc: null,
+    elsewhere: null,
     session: null,
-    justRecorded: false,
+    justRecorded: null,
     nothingRecorded: false,
     mayDrop: false,
     meter: null,
@@ -367,7 +439,10 @@ export function createVoiceView(open?: NoteKey): WebContentsView {
     stopMeter(state)
     state.models?.abort()
   }
-  contents.on('render-process-gone', pageGone)
+  contents.on('render-process-gone', () => {
+    pageGone()
+    state.mayDrop = false
+  })
   contents.once('destroyed', () => {
     pageGone()
     views.delete(id)
@@ -420,9 +495,25 @@ function listenToDesk({ desk, speech }: Parts): void {
     const view = shown()
     if (view) send(view, VOICE_CHANNELS.items, desk.live!.items)
   })
-  desk.on('found', showRecording)
+  desk.on('found', () => void recordingFound())
   desk.on('notice', (notice) => notify(messageOf(notice)))
   desk.on('ended', (ended) => void recordingEnded(ended))
+}
+
+/** It answers only now. The note it is added to may have been opened meanwhile. */
+async function recordingFound(): Promise<void> {
+  const open = [...views.values()].filter(({ doc }) => doc !== null)
+  for (const view of open) {
+    const { path, sessions } = view.doc!
+    const key = path === null ? { session: sessions[0]! } : { path }
+    if (!(await isRecorded(key).catch(() => false))) continue
+    await fetchDraft(view)
+    const session = voice().desk.live?.session
+    if (session === undefined || isGone(view) || recordingView(session)) break
+    view.session = session
+    send(view, VOICE_CHANNELS.reload)
+  }
+  showRecording()
 }
 
 function sendStatus(view: View, desk: RecordingDesk): void {
@@ -451,29 +542,42 @@ function notify({ title, body }: Message): void {
 async function recordingEnded({ session, reason }: Ended): Promise<void> {
   if (reason === 'disk') notify(diskFullMessage())
   const view = recordingView(session)
-  if (!view || settling) return
-  await takeRecording(view, session).catch(() => {
-    // It stays in its folder, and the tab says that it cannot be read.
-    view.doc = null
-    view.wanted = { session }
-  })
-  send(view, VOICE_CHANNELS.reload)
+  if (!view || settling.has(session)) return
+  await takeRecording(view, session)
+    .catch(() => {
+      // It stays in its folder, and the tab says that it cannot be read.
+      if (view.doc) leaveDoc(view.doc, true)
+      view.doc = null
+      view.wanted = { session }
+      return view
+    })
+    .then((there) => {
+      send(view, VOICE_CHANNELS.reload)
+      if (there && there !== view) shellSide.showTab(there.contents)
+    })
 }
 
-/** The tab shows the note now, with the recording at its end. */
-async function takeRecording(view: View, session: string): Promise<void> {
+/**
+ * The tab shows the note now, with the recording at its end. The tab that does is
+ * the answer: another one, if that had the note open all the time.
+ */
+async function takeRecording(view: View, session: string): Promise<View | null> {
   view.session = null
   if (view.doc) await view.doc.reload()
-  else view.doc = await openDoc(view, { session }, false)
-  view.justRecorded = true
-  view.doc.waitForDecision(true)
-  if (await dropEmpty(view.doc, session)) {
-    view.justRecorded = false
-    view.doc.waitForDecision(false)
-    if (view.doc.unsavedSound !== null || view.doc.path) return
-    view.doc = null
-    view.nothingRecorded = true
+  const there = view.doc ? view : await openDoc(view, { session }, false)
+  if (there !== view) view.wanted = { session }
+  const doc = there?.doc
+  if (!doc) return null
+  there.justRecorded = session
+  doc.waitForDecision(true)
+  if (await dropEmpty(doc, session)) {
+    there.justRecorded = null
+    doc.waitForDecision(false)
+    if (doc.unsavedSound !== null || doc.path) return there
+    there.doc = null
+    there.nothingRecorded = true
   }
+  return there
 }
 
 /** An Opus file that was begun and got no sound. */
@@ -485,7 +589,7 @@ async function dropEmpty(doc: NoteDoc, session: string): Promise<boolean> {
   const { durationMs } = await tool.recover(folders.dir(session))
   // Sound that cannot be measured is kept all the same.
   if (durationMs > 0 || (await folders.soundBytes(session)) > EMPTY_SOUND_BYTES) return false
-  await doc.discardRecording()
+  await doc.discardRecording(session)
   return true
 }
 
@@ -627,14 +731,14 @@ const keepDraft = (doc: NoteDoc, { tookRedo = false, ...draft }: EditedNote): Pr
 
 /**
  * Null: the person backed out. Never the file of a note in another tab, and with
- * `other` not the note's own.
+ * `notOwn`, which says why, not the note's own.
  */
 async function pickPlace(
   window: BrowserWindow | undefined,
   doc: NoteDoc,
-  other: boolean,
+  notOwn: MainText | null,
 ): Promise<string | null> {
-  const name = other ? `${nameOf(doc)} 2` : nameOf(doc)
+  const name = notOwn ? `${nameOf(doc)} 2` : nameOf(doc)
   const contents = [...views.values()].find((view) => view.doc === doc)?.contents
   const wished = contents ? shellSide.folderFor(contents) : null
   const folder = doc.path ? dirname(doc.path) : (wished ?? configuredDefaultSaveDir(app))
@@ -650,7 +754,7 @@ async function pickPlace(
       : `${picked.filePath}${VOICE_NOTE_EXT}`
     const open = viewOfFile(path)
     if (open && open.doc !== doc) await tell(window, tm('openElsewhere'))
-    else if (other && doc.path && sameFile(path, doc.path)) await tell(window, tm('changedMsg'))
+    else if (notOwn && doc.path && samePath(path, doc.path)) await tell(window, tm(notOwn))
     else return path
   }
 }
@@ -662,9 +766,32 @@ async function placeToSave(
   mode: SaveRequest['mode'],
 ): Promise<string | null> {
   const conflict = await doc.conflict()
-  if (!conflict) return mode === 'save' && doc.path ? doc.path : pickPlace(window, doc, false)
+  if (!conflict) return mode === 'save' && doc.path ? doc.path : pickPlace(window, doc, null)
   if (!(await askForAnotherName(window, conflict))) return null
-  return pickPlace(window, doc, conflict === 'changed-elsewhere')
+  return pickPlace(window, doc, conflict === 'changed-elsewhere' ? 'changedMsg' : null)
+}
+
+/** Asks for a place as often as it takes. Null: the person backed out. */
+async function saveAsked(
+  window: BrowserWindow | undefined,
+  doc: NoteDoc,
+  { mode, note: { tookRedo = false, ...draft } }: Pick<SaveRequest, 'mode' | 'note'>,
+): Promise<{ path: string; soundMissing: boolean } | null> {
+  let notOwn: MainText | null = null
+  for (;;) {
+    const path: string | null = notOwn
+      ? await pickPlace(window, doc, notOwn)
+      : await placeToSave(window, doc, mode)
+    if (path === null) return null
+    try {
+      return { path, ...(await doc.save(draft, path, tookRedo)) }
+    } catch (error) {
+      const code = error instanceof DocError ? error.code : null
+      if (code === 'not-replaced') await tell(window, tm((notOwn = 'notReplacedMsg')))
+      // Changed while it was being written: it is looked at anew, and asked about.
+      else if (code !== 'changed-elsewhere') throw error
+    }
+  }
 }
 
 function whyNotSaved(error: unknown): string {
@@ -674,31 +801,39 @@ function whyNotSaved(error: unknown): string {
 async function save(view: View, request: SaveRequest): Promise<SaveResult> {
   const { doc } = view
   if (!doc || doc.readOnly) return { ok: false, why: 'failed', error: tm('failSave') }
-  const { mode, auto = false, note } = request
   try {
-    let path: string | null
-    if (auto) {
-      if (!doc.path || doc.unsavedSound || (await doc.conflict())) {
-        return { ok: false, why: 'ask-person' }
-      }
-      path = doc.path
-    } else {
-      path = await placeToSave(windowOf(view), doc, mode)
-      if (path === null) return { ok: false, why: 'canceled' }
-    }
-    const { tookRedo = false, ...draft } = note
-    const { soundMissing } = await doc.save(draft, path, tookRedo)
+    const done = request.auto
+      ? await saveByItself(doc, request.note)
+      : await saveAsked(windowOf(view), doc, request)
+    if (!done) return { ok: false, why: request.auto ? 'ask-person' : 'canceled' }
     saved(view, doc)
-    return { ok: true, filePath: path, soundMissing }
+    return { ok: true, filePath: done.path, soundMissing: done.soundMissing }
   } catch (error) {
     return { ok: false, why: 'failed', error: whyNotSaved(error) }
   }
 }
 
+/** Null: a person has to be asked. */
+async function saveByItself(
+  doc: NoteDoc,
+  { tookRedo = false, ...draft }: EditedNote,
+): Promise<{ path: string; soundMissing: boolean } | null> {
+  const { path } = doc
+  if (!path || doc.unsavedSound || (await doc.conflict())) return null
+  try {
+    return { path, ...(await doc.save(draft, path, tookRedo)) }
+  } catch (error) {
+    if (error instanceof DocError && ['changed-elsewhere', 'not-replaced'].includes(error.code)) {
+      return null
+    }
+    throw error
+  }
+}
+
 function saved(view: View, doc: NoteDoc): void {
   doc.dirty = false
-  if (view.justRecorded) {
-    view.justRecorded = false
+  if (view.justRecorded !== null) {
+    view.justRecorded = null
     void doc.decided()
   }
   shellSide.fileSaved(view.contents, doc.path!)
@@ -775,30 +910,46 @@ async function finishAndSettle(
   const { desk } = voice()
   const session = desk.live?.session
   if (session === undefined) return true
-  settling = true
-  let doc: NoteDoc | null = null
+  settling.add(session)
   try {
     await desk.finish()
-    if (view) {
-      await takeRecording(view, session)
-      doc = view.doc
-    } else {
-      doc = await NoteDoc.open(voice(), { session })
-      if (await dropEmpty(doc, session)) return true
-    }
-    // Nothing was recorded, and the tab shows that.
-    if (!doc || (view && !view.justRecorded)) return true
-    await settle(window, view, doc)
-    if (view) view.justRecorded = false
-    return true
+    if (view) await settleInTab(window, view, session)
+    // Nobody else opens a note meanwhile: it may be this one.
+    else await inTurn(() => settleWithoutTab(window, session))
   } catch {
     // The sound is in its folder and in the list of unsaved recordings.
-    return true
   } finally {
-    settling = false
-    doc?.waitForDecision(false)
+    settling.delete(session)
     if (view) send(view, VOICE_CHANNELS.reload)
-    else await doc?.close({ keepDrafts: true }).catch(() => {})
+    tellListeners()
+  }
+  return true
+}
+
+async function settleInTab(
+  window: BrowserWindow | undefined,
+  view: View,
+  session: string,
+): Promise<void> {
+  const there = await takeRecording(view, session)
+  const doc = there?.doc
+  try {
+    // Nothing was recorded, and the tab shows that.
+    if (doc && there.justRecorded === session) await settle(window, there, doc, session)
+  } finally {
+    if (there) there.justRecorded = null
+    doc?.waitForDecision(false)
+    if (there && there !== view) send(there, VOICE_CHANNELS.reload)
+  }
+}
+
+async function settleWithoutTab(window: BrowserWindow | undefined, session: string): Promise<void> {
+  const now = await openNow({ session })
+  if ('elsewhere' in now) return settle(window, now.elsewhere, now.elsewhere.doc!, session)
+  try {
+    if (!(await dropEmpty(now.doc, session))) await settle(window, undefined, now.doc, session)
+  } finally {
+    await now.doc.close({ keepDrafts: true }).catch(() => {})
   }
 }
 
@@ -806,20 +957,19 @@ async function settle(
   window: BrowserWindow | undefined,
   view: View | undefined,
   doc: NoteDoc,
+  session: string,
 ): Promise<void> {
   for (;;) {
     const answer = await askToSettle(window)
     if (answer === 'later') return
     if (answer === 'discard') {
       if (!(await askToDiscard(window, doc.unsavedSound === 'append'))) continue
-      const left = await doc.discardRecording()
+      const left = await doc.discardRecording(session)
       if (view && !left) view.doc = null
       return
     }
-    const path = await placeToSave(window, doc, 'save')
-    if (path === null) continue
     try {
-      await doc.save(draftOf(doc.now), path)
+      if (!(await saveAsked(window, doc, { mode: 'save', note: draftOf(doc.now) }))) continue
       if (view) saved(view, doc)
       return
     } catch (error) {
@@ -845,6 +995,14 @@ export async function requestVoiceClose(contents: WebContents): Promise<boolean>
   if (answer === 'save') return voiceTriggerSave(contents)
   view.mayDrop = true
   return true
+}
+
+/**
+ * Nothing is closed after all, because another tab was asked and the person backed
+ * out. What they did not want to save is still there, and kept again.
+ */
+export function voiceCloseCancelled(): void {
+  for (const view of views.values()) view.mayDrop = false
 }
 
 /**
@@ -938,7 +1096,9 @@ export const voiceIsBusy = (): boolean => parts?.desk.busy ?? false
 
 /** Nothing is recorded, and no page asks what becomes of a recording that just ended. */
 export const voiceIsSettled = (): boolean =>
-  !voiceIsBusy() && !settling && ![...views.values()].some(({ justRecorded }) => justRecorded)
+  !voiceIsBusy() &&
+  settling.size === 0 &&
+  [...views.values()].every(({ justRecorded }) => justRecorded === null)
 
 /**
  * Told when a recording begins, ends, pauses, or gets into trouble, when its tab
@@ -980,33 +1140,37 @@ export async function leaveVoice(): Promise<void> {
  */
 export async function voiceWriteDraftsNow(withinMs = 5_000): Promise<void> {
   void parts?.desk.leave()
-  const unsaved = [...views.values()].filter(({ doc }) => doc?.dirty)
-  await Promise.all(
-    unsaved.map(
-      (view) =>
-        new Promise<void>((done) => {
-          const timer = setTimeout(done, withinMs)
-          view.draftWaiter = () => {
-            clearTimeout(timer)
-            done()
-          }
-          send(view, VOICE_CHANNELS.draftNow)
-        }),
-    ),
-  )
+  await Promise.all([...views.values()].map((view) => fetchDraft(view, withinMs)))
+}
+
+/** Has the page send what it has not sent yet. Not longer than that: it may be stuck. */
+function fetchDraft(view: View, withinMs = 5_000): Promise<void> {
+  if (!view.doc?.dirty) return Promise.resolve()
+  return new Promise((done) => {
+    const before = view.draftWaiter
+    const timer = setTimeout(done, withinMs)
+    view.draftWaiter = () => {
+      clearTimeout(timer)
+      before?.()
+      done()
+    }
+    send(view, VOICE_CHANNELS.draftNow)
+  })
 }
 
 /** Recordings that are in no file. They are listed until a person saves or deletes them. */
 export const listUnsavedRecordings = (): Promise<UnsavedRecording[]> =>
   started.then(() => voice().unsaved.list())
 
-/** After the person was asked. False: it is open in a tab, or being recorded onto. */
+/** After the person was asked. False: it is open in a tab, or it is or may be recorded onto. */
 export async function deleteUnsavedRecording(session: string): Promise<boolean> {
-  const open = [...views.values()].some(({ doc }) => doc?.sessions.includes(session))
-  if (open || voice().desk.isLive(session)) return false
-  await voice().unsaved.delete(session)
-  tellListeners()
-  return true
+  const deleted = await inTurn(async () => {
+    await Promise.all(closing)
+    if (viewOf({ session }) || voice().desk.isLive(session)) return false
+    return voice().unsaved.delete(session)
+  })
+  if (deleted) tellListeners()
+  return deleted
 }
 
 export function voiceNotifyFileRenamed(contents: WebContents, filePath: string): void {
@@ -1022,6 +1186,10 @@ function newFolder(): { id: string; createdAt: string } {
   return { id: crypto.randomUUID(), createdAt: new Date().toISOString() }
 }
 
+/** What goes to a page and into the log of the app: an error of the disk has the path in its text. */
+const namingNoFile = (error: unknown): Error =>
+  new Error(`voice note: ${(error as NodeJS.ErrnoException)?.code ?? 'failed'}`)
+
 let registered = false
 
 export function registerVoiceIpc(): void {
@@ -1032,10 +1200,14 @@ export function registerVoiceIpc(): void {
     channel: string,
     run: (view: View, ...args: Args) => unknown,
   ): void => {
-    ipcMain.handle(channel, (event, ...args) => {
+    ipcMain.handle(channel, async (event, ...args) => {
       const view = views.get(event.sender.id)
       if (!view) throw new Error('not a voice note tab')
-      return run(view, ...(args as Args))
+      try {
+        return await run(view, ...(args as Args))
+      } catch (error) {
+        throw namingNoFile(error)
+      }
     })
   }
   const on = <Args extends unknown[]>(
@@ -1047,18 +1219,23 @@ export function registerVoiceIpc(): void {
       if (view) run(view, ...(args as Args))
     })
   }
+  // Any other tab of a voice note has nothing to say about it.
+  const isRecording = ({ contents }: View): boolean => voiceIsRecordingIn(contents.id)
+  const deskOf = (view: View): RecordingDesk => {
+    if (!isRecording(view)) throw new DocError('not-possible')
+    return voice().desk
+  }
   const docOf = (view: View): NoteDoc => {
     if (!view.doc) throw new Error('no note is open here')
     return view.doc
   }
 
   handle(VOICE_CHANNELS.load, load)
-  on(VOICE_CHANNELS.goToOpenTab, ({ wanted }) => {
-    const open =
-      wanted && 'path' in wanted
-        ? viewOfFile(wanted.path)
-        : [...views.values()].find(({ doc }) => wanted && doc?.sessions.includes(wanted.session))
-    if (open) shellSide.showTab(open.contents)
+  on(VOICE_CHANNELS.goToOpenTab, (view) => {
+    const { elsewhere } = view
+    if (elsewhere && !isGone(elsewhere)) shellSide.showTab(elsewhere.contents)
+    // That tab was closed meanwhile: the note can be opened here.
+    else send(view, VOICE_CHANNELS.reload)
   })
 
   handle(VOICE_CHANNELS.meterStart, startMeter)
@@ -1070,23 +1247,33 @@ export function registerVoiceIpc(): void {
 
   handle(VOICE_CHANNELS.record, record)
   handle(VOICE_CHANNELS.recordMore, recordMore)
-  handle(VOICE_CHANNELS.command, (_view, order: RecordingCommand) => command(order))
-  const { desk } = voice()
-  handle(VOICE_CHANNELS.addItem, (_view, item: Parameters<RecordingDesk['addItem']>[0]) =>
-    desk.addItem(item),
+  handle(VOICE_CHANNELS.command, (view, order: RecordingCommand) =>
+    isRecording(view) ? command(order) : false,
   )
-  handle(VOICE_CHANNELS.editItem, (_view, id: string, text: string) => desk.editItem(id, text))
-  handle(VOICE_CHANNELS.removeItem, (_view, id: string) => desk.removeItem(id))
+  handle(VOICE_CHANNELS.addItem, (view, item: Parameters<RecordingDesk['addItem']>[0]) =>
+    deskOf(view).addItem(item),
+  )
+  handle(VOICE_CHANNELS.editItem, (view, id: string, text: string) =>
+    deskOf(view).editItem(id, text),
+  )
+  handle(VOICE_CHANNELS.removeItem, (view, id: string) => deskOf(view).removeItem(id))
 
   handle(VOICE_CHANNELS.keepForLater, async (view) => {
-    view.justRecorded = false
+    view.justRecorded = null
     tellListeners()
     await docOf(view).decided()
   })
   handle(VOICE_CHANNELS.discardRecording, async (view) => {
-    if (!view.justRecorded) throw new Error('nothing was just recorded here')
-    const left = await docOf(view).discardRecording()
-    view.justRecorded = false
+    const session = view.justRecorded
+    if (session === null) throw new DocError('not-possible')
+    // First: asked for twice, it must not take an older recording.
+    view.justRecorded = null
+    const left = await docOf(view)
+      .discardRecording(session)
+      .catch((error) => {
+        view.justRecorded = session
+        throw error
+      })
     tellListeners()
     if (left) return
     leaveDoc(docOf(view), false)
@@ -1106,9 +1293,13 @@ export function registerVoiceIpc(): void {
     view.draftWaiter?.()
     view.draftWaiter = null
   })
-  on(VOICE_CHANNELS.dirtyChanged, ({ doc }, dirty: boolean) => {
+  on(VOICE_CHANNELS.dirtyChanged, (view, dirty: boolean) => {
+    const { doc } = view
     if (!doc) return
-    if (dirty) doc.dirty = true
+    if (dirty) {
+      view.mayDrop = false
+      doc.dirty = true
+    }
     // Undone back to what is in the file: nothing is left to bring back.
     else if (doc.dirty) void doc.dropDraft().catch(() => {})
   })

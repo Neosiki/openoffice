@@ -16,13 +16,13 @@ import {
   type NoteItem,
   type VoiceNote,
 } from '@genoffice/voice-note'
-import type { Draft } from './work-folders'
+import type { Draft, KeptDraft } from './work-folders'
 
 export interface Layer {
   /** Sound that comes after everything before this layer. Null: the layer adds none. */
   added: AddedSound | null
   heard: Heard | null
-  draft: Draft | null
+  draft: KeptDraft | null
 }
 
 /** Its times count from the beginning of this sound. */

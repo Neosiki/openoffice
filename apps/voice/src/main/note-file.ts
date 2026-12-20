@@ -1,4 +1,5 @@
 /** Reading and writing `.voicenote` files: whole files, never half of one. */
+import { createHash } from 'node:crypto'
 import { open, stat, type FileHandle } from 'node:fs/promises'
 import { crc32 } from 'node:zlib'
 import { atomicWriteVia } from '@genoffice/electron-utils/atomic-write'
@@ -11,6 +12,7 @@ import {
   type OpenedNote,
   type VoiceNote,
 } from '@genoffice/voice-note'
+import { DocError } from './doc-error'
 import type { FileStamp } from './work-folders'
 
 /** `null` when there is no file. Not being able to look is an error. */
@@ -107,17 +109,25 @@ export function sameParts(a: OpenedNote, b: OpenedNote): boolean {
   )
 }
 
+/** The same for two files with the same things in them, whatever their time. Tells nothing about them. */
+export function contentsOf({ archive }: OpenedNote): string {
+  const parts = archive.entries.map(({ name, header }) => [name, header.size, header.crc])
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex')
+}
+
 export interface WriteOrder {
   path: string
   note: VoiceNote
   base: OpenedNote | null
   /** sound that is not in `base`, by its name in the note */
   sounds: ReadonlyMap<string, FileBytes>
+  /** The file that is to be replaced, or null for none. Any other stays as it is. */
+  expected: FileStamp | null
   /**
-   * Where a file cannot be replaced in one step, a person's save writes into it;
-   * the app's own writes leave it as it is.
+   * A person wants it written also where a file cannot be replaced in one step.
+   * Never done to a file with sound: this may be the only place that holds it.
    */
-  inOneStep?: boolean
+  mayWriteInto?: boolean
 }
 
 async function writeAll(out: FileHandle, chunk: Uint8Array): Promise<void> {
@@ -126,25 +136,34 @@ async function writeAll(out: FileHandle, chunk: Uint8Array): Promise<void> {
 
 /** Writes beside the file and puts the result in its place. */
 export async function writeNoteFile(order: WriteOrder): Promise<void> {
-  const { path, note, base, sounds, inOneStep = false } = order
-  await atomicWriteVia(
-    path,
-    async (temporary) => {
-      const out = await open(temporary, 'wx')
-      const sink: ByteSink = { write: (chunk) => writeAll(out, chunk) }
-      const sources = [base?.archive.source, ...sounds.values()]
-      const write = sources.reduce<() => Promise<void>>(
-        (inner, source) => (source instanceof FileBytes ? () => source.during(inner) : inner),
-        () => writeNote({ note, base, sounds, sink }),
-      )
-      try {
-        await write()
-      } finally {
-        await out.close()
-      }
-    },
-    { requireRename: inOneStep },
-  )
+  const { path, note, base, sounds, expected, mayWriteInto = false } = order
+  const requireRename = !mayWriteInto || note.manifest.audio.length > 0
+  const writeBeside = async (temporary: string): Promise<void> => {
+    const out = await open(temporary, 'wx')
+    const sink: ByteSink = { write: (chunk) => writeAll(out, chunk) }
+    const sources = [base?.archive.source, ...sounds.values()]
+    const write = sources.reduce<() => Promise<void>>(
+      (inner, source) => (source instanceof FileBytes ? () => source.during(inner) : inner),
+      () => writeNote({ note, base, sounds, sink }),
+    )
+    try {
+      await write()
+    } finally {
+      await out.close()
+    }
+  }
+  let replacing = false
+  const beforeReplace = async (): Promise<void> => {
+    const there = await stampOf(path)
+    const same = expected === null ? there === null : sameStamp(there, expected)
+    if (!same) throw new DocError('changed-elsewhere')
+    replacing = true
+  }
+  try {
+    await atomicWriteVia(path, writeBeside, { requireRename, beforeReplace })
+  } catch (error) {
+    throw replacing && requireRename ? new DocError('not-replaced') : error
+  }
   // The way around a refused replacement does not flush, and the sound outside goes next.
   const written = await open(path, 'r+').catch(() => null)
   await written?.sync().catch(() => {})

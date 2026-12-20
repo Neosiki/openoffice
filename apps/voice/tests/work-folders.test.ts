@@ -7,7 +7,8 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { VoiceToolError } from '../src/main/voice-tool'
 import { Place } from './desk-helpers'
 
 let place: Place
@@ -65,6 +66,26 @@ describe('work folders', () => {
     const session = await place.recorded()
     await place.folders.removeText(session)
     expect(existsSync(place.folders.file(session, 'audio', '0001.opus'))).toBe(true)
+  })
+
+  it('that a recorder still holds cannot be deleted from the list', async () => {
+    const session = await place.recorded()
+    const file = place.folders.file(session, 'session.json')
+    const ended = JSON.parse(readFileSync(file, 'utf8'))
+    writeFileSync(file, JSON.stringify({ ...ended, state: 'recording' }))
+    const held = vi.spyOn(place.tool, 'recover').mockRejectedValue(new VoiceToolError('in-use'))
+    expect(await place.unsaved.list()).toMatchObject([{ session, durationMs: null }])
+    expect(await place.unsaved.delete(session)).toBe(false)
+
+    held.mockRestore()
+    place.searching = true
+    expect(await place.unsaved.list()).toMatchObject([{ session, durationMs: null }])
+    expect(await place.unsaved.delete(session)).toBe(false)
+    expect(existsSync(place.folders.file(session, 'audio', '0001.opus'))).toBe(true)
+
+    place.searching = false
+    expect(await place.unsaved.list()).toMatchObject([{ session, durationMs: 3_000 }])
+    expect(await place.unsaved.delete(session)).toBe(true)
   })
 
   it('are the only place from which the app deletes sound', () => {

@@ -1,9 +1,16 @@
-import { existsSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { copySound, withRedo, type VoiceNote } from '@genoffice/voice-note'
 import { draftOf } from '../src/main/compose'
 import type { NoteDoc } from '../src/main/note-doc'
-import { readNoteFile } from '../src/main/note-file'
+import { FileBytes, readNoteFile } from '../src/main/note-file'
 import type { Draft } from '../src/main/work-folders'
 import { Place, textOf, until } from './desk-helpers'
 
@@ -11,7 +18,10 @@ let place: Place
 beforeEach(() => {
   place = new Place()
 })
-afterEach(() => place.remove())
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await place.remove()
+})
 
 /** The sounds of a note file, as text. */
 async function soundsIn(path: string): Promise<string[]> {
@@ -34,6 +44,21 @@ const corrected = (note: VoiceNote, text: string): Draft => {
     transcript: { ...note.transcript, turns: [{ ...first!, text, edited: true }, ...rest] },
   })
 }
+
+/** Another computer has the same file open. */
+async function elsewhere<T>(work: (other: Place) => Promise<T>): Promise<T> {
+  const other = new Place()
+  try {
+    return await work(other)
+  } finally {
+    await other.remove()
+  }
+}
+const changeElsewhere = (path: string, text: string): Promise<unknown> =>
+  elsewhere(async (other) => {
+    const doc = await other.open({ path })
+    await doc.save(corrected(doc.saved, text), path)
+  })
 
 const ontoOf = (doc: NoteDoc) => doc.recordMore((onto) => Promise.resolve(onto))
 
@@ -145,9 +170,9 @@ describe('a new recording', () => {
   it('goes when it is discarded', async () => {
     const session = await place.recorded()
     const doc = await place.open({ session })
-    expect(await doc.discardRecording()).toBe(false)
+    expect(await doc.discardRecording(session)).toBe(false)
     expect(existsSync(place.folders.dir(session))).toBe(false)
-    await expect(doc.discardRecording()).rejects.toThrow()
+    await expect(doc.discardRecording(session)).rejects.toThrow()
   })
 })
 
@@ -345,6 +370,21 @@ describe('"transcribe again"', () => {
   })
 })
 
+describe('"transcribe again" that a person took in', () => {
+  it('is still there when the file cannot be written', async () => {
+    const doc = await savedNote()
+    await doc.hearAgain('en')
+    await until('all of it', () => doc.redo?.nextMs === 3_000)
+    await until('the end', isIdle(doc))
+    const draft = draftOf(withRedo(doc.saved, doc.redo!))
+    await expect(doc.save(draft, place.file('no/such/x.voicenote'), true)).rejects.toThrow()
+    expect(doc.redo).not.toBeNull()
+    await doc.save(draft, doc.path!, true)
+    expect(doc.redo).toBeNull()
+    expect(await place.folders.list()).toEqual([])
+  })
+})
+
 describe('a recording that is added to a note', () => {
   const add = async (doc: NoteDoc, seconds = 2, sound = 'second sound'): Promise<string> =>
     place.recorded({
@@ -386,7 +426,7 @@ describe('a recording that is added to a note', () => {
     const before = readFileSync(doc.path!)
     const session = await add(doc)
     await doc.reload()
-    expect(await doc.discardRecording()).toBe(true)
+    expect(await doc.discardRecording(session)).toBe(true)
     expect(existsSync(place.folders.dir(session))).toBe(false)
     expect(readFileSync(doc.path!).equals(before)).toBe(true)
     expect(doc.saved.manifest.durationMs).toBe(3_000)
@@ -407,16 +447,11 @@ describe('a recording that is added to a note', () => {
 
   it('never goes over a file that was changed meanwhile', async () => {
     const doc = await savedNote()
-    await add(doc)
+    const session = await add(doc)
     await place.crash(doc)
-    // Somebody else saved it: another computer, through a shared folder.
-    const other = await place.open({ path: doc.path! })
-    await other.discardRecording()
-    await other.save(corrected(other.saved, 'theirs'), doc.path!)
-    await other.close()
+    await changeElsewhere(doc.path!, 'theirs')
     const theirs = readFileSync(doc.path!)
 
-    const session = await place.recorded({ sound: 'second sound', onto: await ontoOf(doc) })
     const again = await place.open({ session })
     expect(again.path).toBe(doc.path)
     expect(await again.conflict()).toBe('changed-elsewhere')
@@ -509,6 +544,82 @@ describe('a recording that is added to a note', () => {
     expect(existsSync(place.folders.dir(copy))).toBe(false)
   })
 
+  it('belongs to the file when the app dies while the note is being saved', async () => {
+    const doc = await place.open({ session: await place.recorded() })
+    await add(doc)
+    await doc.reload()
+    const path = place.file('회의.voicenote')
+    const real = place.folders.soundIsSaved.bind(place.folders)
+    vi.spyOn(place.folders, 'soundIsSaved')
+      .mockImplementationOnce(real)
+      .mockRejectedValue(new Error('the app is gone'))
+    await doc.save(draftOf(doc.saved), path).catch(() => {})
+    await place.crash(doc)
+    vi.restoreAllMocks()
+    expect(await place.unsaved.list()).toMatchObject([{ addedTo: '회의.voicenote' }])
+    const again = await place.open({ path })
+    expect(again.unsavedSound).toBeNull()
+    expect(again.saved.manifest.durationMs).toBe(5_000)
+    expect(await place.unsaved.list()).toEqual([])
+  })
+
+  it('goes alone also when it is discarded twice', async () => {
+    const first = await place.recorded()
+    const doc = await place.open({ session: first })
+    const second = await add(doc)
+    await doc.reload()
+    const twice = [doc.discardRecording(second), doc.discardRecording(second)]
+    expect((await Promise.allSettled(twice)).map(({ status }) => status)).toEqual([
+      'fulfilled',
+      'rejected',
+    ])
+    expect(existsSync(place.folders.dir(first))).toBe(true)
+    expect(doc.unsavedSound).toBe('recording')
+  })
+
+  it('can be discarded while the file is away, and the note stays whole', async () => {
+    const doc = await savedNote()
+    const session = await add(doc)
+    await doc.reload()
+    const path = doc.path!
+    renameSync(path, place.file('away.bin'))
+    expect(await doc.discardRecording(session)).toBe(true)
+    expect(doc.saved.manifest.durationMs).toBe(3_000)
+    expect(await doc.conflict()).toBe('file-gone')
+    renameSync(place.file('away.bin'), path)
+    await doc.save(corrected(doc.saved, 'typed'), place.file('새.voicenote'))
+    expect(await soundsIn(place.file('새.voicenote'))).toEqual(['first sound'])
+  })
+
+  it('leaves the note as it was when it cannot be taken in', async () => {
+    const doc = await savedNote()
+    await add(doc)
+    const path = doc.path!
+    renameSync(path, place.file('away.bin'))
+    await expect(doc.reload()).rejects.toThrow()
+    expect(doc.path).toBe(path)
+    const beside = place.file('새.voicenote')
+    renameSync(place.file('away.bin'), path)
+    await doc.save(corrected(doc.saved, 'typed'), beside)
+    expect(await soundsIn(beside)).toEqual(['first sound'])
+  })
+
+  it('stands alone when the sound of the note was deleted on another computer', async () => {
+    const doc = await savedNote()
+    const session = await add(doc)
+    await doc.close()
+    await elsewhere(async (other) => (await other.open({ path: doc.path! })).deleteSound())
+    const note = await place.open({ path: doc.path! })
+    expect(note.unsavedSound).toBeNull()
+    expect(textOf(note.saved)).toBe('w0 w1 w2')
+    const alone = await place.open({ session })
+    expect(alone.path).toBeNull()
+    expect(alone.saved.manifest.durationMs).toBe(2_000)
+    await alone.save(draftOf(alone.saved), place.file('새.voicenote'))
+    expect(await soundsIn(place.file('새.voicenote'))).toEqual(['second sound'])
+    expect(await place.unsaved.list()).toEqual([])
+  })
+
   it('cannot be added to a note without sound', async () => {
     const doc = await savedNote()
     await doc.deleteSound()
@@ -529,6 +640,18 @@ describe('"delete the sound and keep the text"', () => {
     await expect(doc.hearAgain('ko')).rejects.toThrow()
   })
 
+  it('is refused while a recording is being added, or waits to be', async () => {
+    const doc = await savedNote()
+    const session = await place.recorded({ sound: 'second sound', onto: await ontoOf(doc) })
+    place.live.add(session)
+    const other = await place.open({ path: doc.path! })
+    await expect(other.deleteSound()).rejects.toMatchObject({ code: 'not-possible' })
+    place.live.clear()
+    await expect(other.deleteSound()).rejects.toMatchObject({ code: 'not-possible' })
+    expect(await soundsIn(doc.path!)).toEqual(['first sound'])
+    expect((await place.open({ session })).unsavedSound).toBe('append')
+  })
+
   it('is refused while the text is not complete, or not saved', async () => {
     const doc = await place.open({ session: await place.recorded() })
     await expect(doc.deleteSound()).rejects.toThrow()
@@ -541,7 +664,152 @@ describe('"delete the sound and keep the text"', () => {
   })
 })
 
+describe('changes of a person that are not saved', () => {
+  const add = async (doc: NoteDoc) =>
+    place.recorded({ seconds: 2, sound: 'second sound', onto: await ontoOf(doc) })
+  const path = () => place.file('회의.voicenote')
+
+  it.each(['save', 'do not save'])(
+    'do not come back after [%s] with an added recording',
+    async (how) => {
+      const doc = await savedNote()
+      await doc.keepDraft(corrected(doc.saved, 'old'), false)
+      await add(doc)
+      await doc.reload()
+      if (how === 'save') await doc.save(corrected(doc.saved, 'newer'), path())
+      await doc.close()
+      const again = await place.open({ path: path() })
+      expect(again.edited).toBeNull()
+      if (how === 'save') expect(textOf(again.saved)).toContain('newer')
+    },
+  )
+
+  it('are a conflict when the file was changed on another computer since', async () => {
+    const doc = await savedNote()
+    await doc.keepDraft(corrected(doc.saved, 'mine'), false)
+    await place.crash(doc)
+    await changeElsewhere(path(), 'theirs')
+    const again = await place.open({ path: path() })
+    expect(again.draftIsOlder).toBe(true)
+    expect(await again.conflict()).toBe('changed-elsewhere')
+    const draft = draftOf(again.edited!)
+    await again.keepDraft(draft, false)
+    await expect(again.save(draft, path())).rejects.toMatchObject({ code: 'changed-elsewhere' })
+    await again.save(draft, place.file('회의 2.voicenote'))
+    expect(textOf(await noteIn(path()))).toBe('theirs')
+    expect(textOf(await noteIn(place.file('회의 2.voicenote')))).toBe('mine')
+    expect(await again.conflict()).toBeNull()
+  })
+
+  it('are no conflict any more when they are dropped', async () => {
+    const doc = await savedNote()
+    await doc.keepDraft(corrected(doc.saved, 'mine'), false)
+    await place.crash(doc)
+    await changeElsewhere(path(), 'theirs')
+    const again = await place.open({ path: path() })
+    await again.dropDraft()
+    expect(await again.conflict()).toBeNull()
+    expect(textOf(again.now)).toBe('theirs')
+  })
+
+  it('are no conflict when the file only got another time', async () => {
+    const doc = await savedNote()
+    await doc.keepDraft(corrected(doc.saved, 'mine'), false)
+    await place.crash(doc)
+    const later = new Date(Date.now() + 60_000)
+    utimesSync(path(), later, later)
+    const again = await place.open({ path: path() })
+    expect(again.draftIsOlder).toBe(false)
+    expect(await again.conflict()).toBeNull()
+  })
+
+  it('are still asked about when a person undoes them and types on', async () => {
+    const doc = await savedNote()
+    doc.dirty = true
+    const dropped = doc.dropDraft()
+    doc.dirty = true
+    await dropped
+    expect(doc.dirty).toBe(true)
+  })
+})
+
 describe('a note file', () => {
+  it('that was changed elsewhere is not taken for ours when it is renamed', async () => {
+    const doc = await savedNote()
+    await changeElsewhere(doc.path!, 'theirs')
+    const to = place.file('새 이름.voicenote')
+    renameSync(doc.path!, to)
+    await doc.renamed(to)
+    expect(await doc.conflict()).toBe('changed-elsewhere')
+    await doc.close()
+    expect(textOf(await noteIn(to))).toBe('theirs')
+  })
+
+  it('that is replaced while ours is being written stays', async () => {
+    const doc = await savedNote()
+    const theirs = await elsewhere(async (other) => {
+      const copy = other.file('copy.voicenote')
+      writeFileSync(copy, readFileSync(doc.path!))
+      const there = await other.open({ path: copy })
+      await there.save(corrected(there.saved, 'theirs'), copy)
+      return readFileSync(copy)
+    })
+    const real = FileBytes.prototype.during
+    const during: typeof real = async function (this: FileBytes, work, already) {
+      const done = await real.call(this, work, already)
+      // Ours is complete beside it, and has to be put in its place.
+      if (readdirSync(place.dir).some((name) => name.endsWith('.tmp'))) {
+        writeFileSync(doc.path!, theirs)
+      }
+      return done as never
+    }
+    vi.spyOn(FileBytes.prototype, 'during').mockImplementation(during)
+    await expect(doc.save(corrected(doc.saved, 'mine'), doc.path!)).rejects.toMatchObject({
+      code: 'changed-elsewhere',
+    })
+    expect(textOf(await noteIn(doc.path!))).toBe('theirs')
+    expect(readdirSync(place.dir).filter((name) => name.endsWith('.tmp'))).toEqual([])
+  })
+
+  it('whose sound cannot be measured is not written by itself', async () => {
+    const doc = await savedNote()
+    await doc.close()
+    const path = doc.path!
+    const bytes = readFileSync(path)
+    const at = bytes.indexOf('manifest.json') + 'manifest.json'.length
+    bytes.fill(0xff, at, at + 20)
+    writeFileSync(path, bytes)
+    const measure = vi.spyOn(place.tool, 'measure').mockRejectedValue(new Error('missing'))
+    const broken = await place.open({ path })
+    expect(broken.issues?.manifest).toBe('damaged')
+    await broken.close()
+    expect(readFileSync(path).equals(bytes)).toBe(true)
+
+    measure.mockResolvedValue([3_000])
+    const again = await place.open({ path })
+    expect(again.saved.manifest.durationMs).toBe(3_000)
+    await again.close()
+    expect((await noteIn(path)).manifest.durationMs).toBe(3_000)
+  })
+
+  it('is not called changed while the app itself is writing it', async () => {
+    const doc = await savedNote()
+    const list = place.folders.list.bind(place.folders)
+    let goOn!: () => void
+    const held = new Promise<void>((resolve) => (goOn = resolve))
+    const written = vi.spyOn(place.folders, 'list').mockImplementation(async () => {
+      await held
+      return list()
+    })
+    const saving = doc.save({ ...draftOf(doc.saved), language: 'en' }, doc.path!)
+    const beforehand = doc.conflict()
+    await until('the new file', () => written.mock.calls.length > 0)
+    expect(await doc.conflict()).toBeNull()
+    goOn()
+    await saving
+    expect(await beforehand).toBeNull()
+  })
+
   it('that was moved takes the text along that is not in it yet', async () => {
     const doc = await place.open({ session: await place.recorded() })
     await doc.save(draftOf(doc.saved), place.file('회의.voicenote'))

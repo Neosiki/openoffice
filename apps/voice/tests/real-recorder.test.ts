@@ -133,7 +133,7 @@ describe.skipIf(!existsSync(program))('with the real recorder', () => {
     const ended = await desk.finish()
     expect(ended).toEqual({ session, reason: 'person', complete: true })
 
-    const unsaved = new UnsavedRecordings(folders(), host.tool, host.isLive)
+    const unsaved = new UnsavedRecordings(folders(), host.tool, host.isLive, () => desk.searching)
     expect(await unsaved.list()).toMatchObject([{ session, parts: 1 }])
     const doc = await NoteDoc.open(host, { session })
     const { durationMs, audio } = doc.saved.manifest

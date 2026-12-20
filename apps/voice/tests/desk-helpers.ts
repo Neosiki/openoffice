@@ -101,7 +101,14 @@ export class Place {
     soundForEngine: ({ place }) => Promise.resolve(place),
     isLive: (session) => this.live.has(session),
   }
-  readonly unsaved = new UnsavedRecordings(this.folders, this.tool, this.host.isLive)
+  /** A recorder was left by the app before, and does not answer. */
+  searching = false
+  readonly unsaved = new UnsavedRecordings(
+    this.folders,
+    this.tool,
+    this.host.isLive,
+    () => this.searching,
+  )
   readonly docs: NoteDoc[] = []
 
   file(name: string): string {

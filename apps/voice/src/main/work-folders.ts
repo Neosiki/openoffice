@@ -70,6 +70,11 @@ export interface FolderNote {
 /** What a person changed and has not saved. */
 export type Draft = NoteText
 
+export interface KeptDraft extends Draft {
+  /** What was in the note file when the changes began (`contentsOf`). Null: there was no file. */
+  madeOn: string | null
+}
+
 export type HeardFile = 'heard.json' | 'redo.json'
 
 const NAME = /^[A-Za-z0-9-]{1,64}$/
@@ -188,12 +193,12 @@ export class WorkFolders {
     return rm(this.file(name, file), REMOVE)
   }
 
-  async readDraft(name: string): Promise<Draft | null> {
-    const draft = parse<Draft>(await readText(this.file(name, 'draft.json')))
+  async readDraft(name: string): Promise<KeptDraft | null> {
+    const draft = parse<KeptDraft>(await readText(this.file(name, 'draft.json')))
     return draft?.transcript && draft.notes ? draft : null
   }
 
-  writeDraft(name: string, draft: Draft): Promise<void> {
+  writeDraft(name: string, draft: KeptDraft): Promise<void> {
     return atomicWriteFile(this.file(name, 'draft.json'), Buffer.from(JSON.stringify(draft)))
   }
 
@@ -277,9 +282,14 @@ export class WorkFolders {
     if (!what?.isDirectory()) return
     const note = parse<FolderNote>(await readText(join(dir, 'note.json')))
     this.writeNote(name, { ...(note as FolderNote), gone: true })
-    for (const file of await readdir(dir)) {
-      if (file !== 'note.json') await rm(join(dir, file), REMOVE)
+    try {
+      for (const file of await readdir(dir)) {
+        if (file !== 'note.json') await rm(join(dir, file), REMOVE)
+      }
+      await rm(dir, REMOVE)
+    } catch {
+      // Another program holds a file. The folder is gone for the app, and
+      // `finishDeletions` goes on at the next start.
     }
-    await rm(dir, REMOVE)
   }
 }

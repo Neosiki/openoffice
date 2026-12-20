@@ -37,6 +37,8 @@ export const en = {
     'To keep both versions, what you see here is saved under another name. The file stays as it is.',
   goneMsg: 'The file of this note is gone.',
   goneDetail: 'It may have been moved or deleted. Save what you see here under another name.',
+  notReplacedMsg:
+    'A file cannot be replaced safely here. The original file was left as it is. Save under another name or in another place.',
   openElsewhere: 'That file is open in another tab. Choose another name.',
 
   updateHeldMsg: 'GenOffice installs the update when you finish recording.',
