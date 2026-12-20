@@ -4,7 +4,8 @@
 //! The files in `fixtures/` were made by ffmpeg from a 48 kHz WAV of that sound
 //! with `-map_metadata -1 -fflags +bitexact -flags:a +bitexact` and:
 //! `vbr.mp3` `-ar 44100 -ac 2 -q:a 6`, `untagged.mp3` `-ar 44100 -q:a 7
-//! -write_xing 0`, `low.mp3` `-ar 16000 -b:a 24k`, `mono.flac` `-ar 16000`,
+//! -write_xing 0`, `low.mp3` `-ar 16000 -b:a 24k`, `steady.mp3` `-ar 44100 -b:a 64k
+//! -write_xing 0` (from `lossless.m4a`), `mono.flac` `-ar 16000`,
 //! `stereo.ogg` `-ac 2 -c:a libvorbis -q:a 0`, `other.opus` `-c:a libopus -b:a
 //! 24k`, `stereo.webm` the same with `-ac 2`, `live.webm` the same with `-b:a
 //! 16k -live 1`, `lossless.m4a` `-ar 16000 -c:a alac`, `aac.m4a` `-ar 44100 -ac
@@ -113,6 +114,7 @@ fn what_only_the_system_decodes_is_named() {
             channels: c,
             needs_platform_decoder,
             video,
+            holes: _,
             duration_ms,
         } = probe(source(&bytes(name))).unwrap();
         assert_eq!((f, sample_rate, c), (format, rate, channels));
@@ -443,6 +445,92 @@ fn the_mp4_head_describes_the_untouched_mp3() {
 
 fn ieum_rate(sound: &Mp3) -> u32 {
     ieum_voice_core::formats::Sound::rate(sound)
+}
+
+/// 64 kbit/s: 8 bytes a millisecond.
+fn with_a_hole(fill: &dyn Fn(usize) -> u8, from: usize, to: usize) -> Vec<u8> {
+    let mut mp3 = bytes("steady.mp3");
+    for (i, b) in mp3[from..to].iter_mut().enumerate() {
+        *b = fill(i);
+    }
+    mp3
+}
+
+fn samples_of(mp3: &[u8]) -> (Vec<f32>, bool) {
+    let mut sound = open(Box::new(Cursor::new(mp3.to_vec())), 16_000).unwrap();
+    let mut x = Vec::new();
+    while sound.read(&mut x).unwrap() {}
+    assert_eq!(sound.length(), Some(x.len() as u64));
+    (x, sound.is_damaged())
+}
+
+#[test]
+fn damaged_bytes_in_the_middle_of_an_mp3_are_silent_and_move_nothing() {
+    let (whole, damaged) = samples_of(&bytes("steady.mp3"));
+    assert!(!damaged);
+    let noise = |i: usize| (i as u32).wrapping_mul(2_654_435_761).to_le_bytes()[3];
+    let fills: [&dyn Fn(usize) -> u8; 3] =
+        [&|_| 0, &noise, &|i| if i % 9 == 0 { 0xff } else { 0xfb }];
+    for (which, fill) in fills.iter().enumerate() {
+        for (from, to) in [(4_000, 10_000), (4_555, 4_850), (2_500, 20_000)] {
+            let mp3 = with_a_hole(fill, from, to);
+            let (x, damaged) = samples_of(&mp3);
+            assert!(damaged, "{which} {from}");
+            assert_eq!(x.len(), whole.len(), "{which} {from}");
+            // A few frames on both sides may miss something.
+            let at = |byte: usize, ms: i64| ((byte as i64 / 8 + ms) * 441 / 10) as usize;
+            assert_eq!(x[..at(from, -80)], whole[..at(from, -80)], "{which} {from}");
+            let after = at(to, 160);
+            let off = x[after..].iter().zip(&whole[after..]);
+            assert!(
+                off.map(|(a, b)| (a - b).abs()).fold(0.0, f32::max) < 0.01,
+                "{which} {from}"
+            );
+            if to - from > 2_500 {
+                let hole = &x[at(from, 80)..at(to, -80)];
+                assert!(hole.iter().all(|v| *v == 0.0), "{which} {from}");
+            }
+        }
+    }
+}
+
+#[test]
+fn joined_mp3s_and_their_tags_are_not_damaged() {
+    let one = bytes("steady.mp3");
+    let picture = [
+        &b"ID3\x03\0\0\0\x03\x10\x10"[..],
+        &[7; 3 * 16_384 + 0x10 * 128 + 0x10],
+    ]
+    .concat();
+    let old = [&b"TAG"[..], &[b' '; 125]].concat();
+    let length = samples_of(&one).0.len();
+    let (x, damaged) = samples_of(&[&one[..], &old, &picture, &one].concat());
+    assert!(!damaged);
+    assert_eq!(x.len(), 2 * length);
+}
+
+#[test]
+fn an_mp3_that_broke_off_is_damaged() {
+    let whole = bytes("vbr.mp3");
+    assert!(!samples_of(&whole).1);
+    assert!(samples_of(&whole[..whole.len() / 2]).1);
+    // Frames of all sizes: how many are lost is known from the tag.
+    let mut holed = whole.clone();
+    let middle = whole.len() / 3..whole.len() / 2;
+    holed[middle].fill(0);
+    let (x, damaged) = samples_of(&holed);
+    assert!(damaged && x.len() == samples_of(&whole).0.len());
+}
+
+#[test]
+fn an_mp3_with_a_hole_is_told_from_one_that_broke_off() {
+    let holes = |mp3: &[u8]| probe(source(mp3)).unwrap().holes;
+    let whole = bytes("steady.mp3");
+    let holed = with_a_hole(&|_| 0, 4_000, 10_000);
+    assert!(!holes(&whole) && !holes(&whole[..9_000]) && holes(&holed));
+    // Nothing would play it in time.
+    let sound = Mp3::open(source(&holed)).unwrap();
+    assert!(matches!(sound.mp4_head(), Err(Error::Unsupported)));
 }
 
 // ---- files made to waste time ------------------------------------------------
