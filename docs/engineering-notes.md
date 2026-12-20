@@ -334,6 +334,10 @@
 
 - **iPadOS 26.2에서 화면 맨 아래에 빈 띠가 남는다(밝으면 흰색, 어두우면 검은색).** 띠의 높이는 위아래 안전 영역의 합이고, `window.innerHeight`도 그만큼 작다. 웹뷰는 창을 다 채우는데 페이지만 짧다. iOS 26.4보다 앞선 WebKit은 스크롤 뷰의 `contentInsetAdjustmentBehavior`가 첫 배치 뒤에 바뀌면 페이지 크기를 다시 계산하지 않는다(WebKit 버그 302696). 창 크기가 바뀌어야 풀린다. → `IeumFilePlugin.swift`의 `load(webview:)`에서 바로 `.never`로 둔다. `DispatchQueue.main.async` 안으로 옮기지 않는다. 26.4 이상의 시뮬레이터에서는 잘못 옮겨도 보이지 않으니, 확인은 26.3 이하에서 한다.
 
+## 모바일 iOS 실기기의 폴더 주소 두 가지
+
+- **iPhone에서만 엑셀 파일이 "하지 못했습니다. 다시 해 보세요."로 열리지 않는다. 시뮬레이터에서는 열린다.** 실기기에서는 같은 앱 폴더의 주소가 두 가지다. `$HOME`(Rust의 `app_cache_dir()`가 쓰는 값)은 `/private/var/mobile/…`이고 `FileManager`는 `/var/mobile/…`로 답한다. Foundation의 `standardizedFileURL`·`resolvingSymlinksInPath()`는 **이미 있는 파일만** `/private`를 떼므로, 아직 쓰지 않은 사본의 주소는 "앱 폴더 밖"으로 판정된다. 작업 폴더를 Rust가 정하는 엑셀만 걸렸고, Swift의 `getNativeDirs`를 쓰는 다른 형식은 괜찮았다. → 앱 폴더 안인지는 `AppLocalPath`(있는 가장 가까운 폴더의 `realpath`에 남은 이름을 붙여 비교)로만 본다. 시뮬레이터의 주소는 한 가지뿐이라 통과해도 확인이 되지 않는다. `ios/Checks/main.swift`를 macOS에서 돌려 확인한다(macOS도 `/var`와 `/private/var` 두 주소를 쓴다). iOS 워크플로 두 개가 빌드 전에 돌린다.
+
 ## 모바일 편집기의 글 잃음 (2판 바탕, 결정 0193의 8~12번)
 
 규칙은 `apps/mobile/AGENTS.md`의 "글을 잃지 않는 규칙"에 있다. 아래는 증상과 까닭이다.
