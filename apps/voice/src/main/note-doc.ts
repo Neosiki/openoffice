@@ -17,6 +17,8 @@ import {
   addRecord,
   bytesSource,
   createNote,
+  cutAfter,
+  newNoteId,
   nextSoundFile,
   removeSound,
   withHeard,
@@ -33,6 +35,7 @@ import type { HearingState } from '../shared/ipc'
 import { compose, withDraft, withStopped, type AddedSound, type Layer } from './compose'
 import { DocError } from './doc-error'
 import { Hearing, type SpeechForNotes } from './hearing'
+import { changesAfter, changesBefore, giveBack, saysTheSame } from './kept-changes'
 import {
   contentsOf,
   FileBytes,
@@ -95,8 +98,9 @@ interface Built {
   opened: OpenedNote | null
   stamp: FileStamp | null
   root: Folder | null
-  text: Folder | null
+  texts: Folder[]
   added: Folder[]
+  leftOut: boolean
   work: Folder | null
   outside: Map<string, FileBytes>
   notMeasured: boolean
@@ -156,7 +160,7 @@ export class NoteDoc extends EventEmitter<DocEvents> {
   /** The folder of a note that has no file yet. */
   private root: Folder | null = null
   /** Where the text lies that was heard, or changed, before anything was added. */
-  private text: Folder | null = null
+  private texts: Folder[] = []
   /** Recordings that were added and are not in the file yet, oldest first. */
   private added: Folder[] = []
   /** Where text goes: the newest folder, or one made for a saved note. */
@@ -164,6 +168,10 @@ export class NoteDoc extends EventEmitter<DocEvents> {
   private making: Promise<Folder> | null = null
   /** Sound outside of the file, by its name in the note. */
   private outside = new Map<string, FileBytes>()
+  /** A recording that was added cannot be read. It stays in its folder and in the list. */
+  leftOut = false
+  /** Of a recording that was added to a note it cannot be added to: it is a note of its own. */
+  private ownId: string | null = null
   /** The length of a sound in it is not known, so its times are not right. */
   private notMeasured = false
   /** What was in the file when the changes in `edited` began. */
@@ -243,33 +251,56 @@ export class NoteDoc extends EventEmitter<DocEvents> {
     } else {
       const first = from.root
       const { segments, items, gaps } = await this.partOf(first, { taken, outside, before: null })
-      const { createdAt, language, id } = first.note
+      const { createdAt, language } = first.note
       const made = createNote({ segments, createdAt, language, items, gaps })
-      base = { ...made, manifest: { ...made.manifest, id } }
+      if (first.note.base) {
+        await this.splitChanges(first)
+        this.ownId ??= newNoteId()
+      }
+      base = { ...made, manifest: { ...made.manifest, id: this.ownId ?? first.note.id } }
       root = first
       mine = ({ note }) =>
         note.base !== undefined && 'sessionId' in note.base && note.base.sessionId === first.name
     }
 
     const all = opened?.readOnly ? [] : (await folders.list()).filter(mine)
-    const newestFirst = [...all].sort((a, b) => b.note.createdAt.localeCompare(a.note.createdAt))
-    const text = root ?? newestFirst.find(({ note }) => note.kind === 'transcribe') ?? null
-    if (text) layers.push({ added: null, ...(await this.textOf(text)) })
-    const added: Folder[] = []
+    const byAge = (a: Folder, b: Folder): number => a.note.createdAt.localeCompare(b.note.createdAt)
     const waiting = all
       .filter(({ name, note }) => note.kind === 'append' && name !== without)
-      .filter(({ name }) => !this.host.isLive(name) && (!opened || takesSound(opened)))
-      .sort((a, b) => fromMs(a) - fromMs(b) || a.note.createdAt.localeCompare(b.note.createdAt))
+      .filter(({ name }) => !this.host.isLive(name))
+      .sort((a, b) => fromMs(a) - fromMs(b) || byAge(a, b))
+    const added: Folder[] = []
+    const sounds: Layer[] = []
+    const texts: Folder[] = root ? [root] : []
+    let leftOut = false
     for (const folder of waiting) {
-      if ('path' in from && (await this.isInFile(folder, from.path, opened!))) continue
-      const sound = await this.partOf(folder, { taken, outside, before: base })
-      layers.push({ added: sound, ...(await this.textOf(folder)) })
-      added.push(folder)
+      if (opened && !takesSound(opened)) {
+        await this.splitChanges(folder)
+        continue
+      }
+      try {
+        const inFile = 'path' in from && (await this.isInFile(folder, from.path, opened!))
+        if (inFile) continue
+        const sound = await this.partOf(folder, { taken, outside, before: base })
+        sounds.push({ added: sound, ...(await this.textOf(folder)) })
+        added.push(folder)
+      } catch {
+        // The note is whole without it. It stays in the list of unsaved recordings.
+        leftOut = true
+        await this.splitChanges(folder)
+      }
     }
+    // After the recordings: some of them may just have become text of this note.
+    if (!root && !opened?.readOnly) {
+      const found = (await folders.list()).filter(mine)
+      texts.push(...found.filter(({ note }) => note.kind === 'transcribe').sort(byAge))
+    }
+    for (const text of texts) layers.push({ added: null, ...(await this.textOf(text)) })
+    layers.push(...sounds)
 
-    const work = added.at(-1) ?? text
+    const work = added.at(-1) ?? texts.at(-1) ?? null
     const { saved, edited } = compose(base, layers)
-    const drafts = layers.flatMap(({ draft }) => draft ?? [])
+    const drafts = layers.flatMap(({ draft }) => (draft && !draft.own ? [draft] : []))
     const stopped = work?.note.stopped ?? saved.transcript.state === 'stopped'
     const heard = layers.at(-1)?.heard ?? null
     // One that lags behind the note, or begins after it, cannot be gone on with.
@@ -278,7 +309,7 @@ export class NoteDoc extends EventEmitter<DocEvents> {
     const redo = work && (await folders.readHeard(work.name, 'redo.json'))
     return {
       path: 'path' in from ? from.path : null,
-      ...{ opened, stamp, root, text, added, work, outside, notMeasured, stopped, redo },
+      ...{ opened, stamp, root, texts, added, leftOut, work, outside, notMeasured, stopped, redo },
       saved: withStopped(saved, stopped),
       edited: edited && withStopped(edited, stopped),
       madeOn: drafts.at(-1)?.madeOn ?? null,
@@ -300,6 +331,31 @@ export class NoteDoc extends EventEmitter<DocEvents> {
     }
   }
 
+  /**
+   * The note goes on without this recording, beside which the changes to all of it
+   * lie: those to the note go back to it, and the recording keeps its own.
+   */
+  private async splitChanges({ name, note }: Folder): Promise<void> {
+    const { folders } = this.host
+    const { base, id, language } = note
+    const draft = await folders.readDraft(name)
+    if (!base || !draft || draft.own) return
+    if ('path' in base) {
+      const { path } = base
+      const alike = (await folders.list()).filter(
+        ({ note: other }) => other.id === id && pathOf(other) === path && other.base,
+      )
+      const from = Math.min(...alike.map(fromMs))
+      await giveBack(
+        folders,
+        { id, language, path },
+        { ...changesBefore(draft, from), madeOn: draft.madeOn },
+      )
+    }
+    const own = { ...changesAfter(draft, base.appendFromMs), madeOn: null, own: true }
+    await folders.writeDraft(name, own)
+  }
+
   /** The sound of a folder. After other sound it gets names that are not taken. */
   private async partOf(
     { name, note }: Folder,
@@ -313,10 +369,13 @@ export class NoteDoc extends EventEmitter<DocEvents> {
     const session = note.kind === 'import' ? null : await tool.recover(folders.dir(name))
     const sounds: NonNullable<FolderNote['audio']> = session?.audio ?? note.audio ?? []
     const segments: NewSegment[] = []
-    for (const { file: inFolder, durationMs, originalName } of sounds) {
+    const bytes = await Promise.all(
+      sounds.map(({ file }) => FileBytes.of(folders.file(name, ...file.split('/')))),
+    )
+    for (const [i, { file: inFolder, durationMs, originalName }] of sounds.entries()) {
       const file = before ? nextSoundFile(before, extensionOf(inFolder), taken) : inFolder
       taken.push(file)
-      outside.set(file, await FileBytes.of(folders.file(name, ...inFolder.split('/'))))
+      outside.set(file, bytes[i]!)
       const source = session ? 'recorded' : 'imported'
       segments.push({ file, durationMs, source, ...(originalName && { originalName }) })
     }
@@ -331,7 +390,8 @@ export class NoteDoc extends EventEmitter<DocEvents> {
 
   /**
    * The app may die after it wrote an added recording into the file and before
-   * it noted that down. Adding it again would double it.
+   * it noted that down. Adding it again would double it. What a person changed
+   * after that is not in the file, and stays.
    */
   private async isInFile(folder: Folder, path: string, opened: OpenedNote): Promise<boolean> {
     if (opened.note.manifest.durationMs <= fromMs(folder)) return false
@@ -342,7 +402,9 @@ export class NoteDoc extends EventEmitter<DocEvents> {
     )
     const found = await findSounds(opened, await Promise.all(sounds))
     if (!found || found.length === 0) return false
-    await folders.soundIsSaved(folder.name, path, false)
+    const draft = await folders.readDraft(folder.name)
+    const isNewer = draft !== null && !draft.own && !saysTheSame(draft, opened.note)
+    await folders.soundIsSaved(folder.name, path, isNewer)
     return true
   }
 
@@ -424,7 +486,12 @@ export class NoteDoc extends EventEmitter<DocEvents> {
       if (this.readOnly || soundRemoved || audio.length === 0) throw new DocError('not-possible')
       const base: Base =
         this.path && this.stamp
-          ? { path: this.path, fileStamp: this.stamp, appendFromMs: durationMs }
+          ? {
+              path: this.path,
+              fileStamp: this.stamp,
+              contents: contentsOf(this.opened!),
+              appendFromMs: durationMs,
+            }
           : { sessionId: this.root!.name, appendFromMs: durationMs }
       return begin({ id, language, base })
     })
@@ -578,8 +645,13 @@ export class NoteDoc extends EventEmitter<DocEvents> {
     await this.turn(async () => {
       if (!this.edited) this.madeOn = this.opened && contentsOf(this.opened)
       this.edited = this.withNews(withDraft(this.saved, draft))
-      const { name } = await this.workFolder()
-      await this.host.folders.writeDraft(name, { ...draft, madeOn: this.madeOn })
+      const folder = await this.workFolder()
+      const own = folder === this.root && folder.note.base !== undefined
+      await this.host.folders.writeDraft(folder.name, {
+        ...draft,
+        madeOn: this.madeOn,
+        ...(own && { own }),
+      })
       if (tookRedo && this.redoIsComplete) await this.forgetRedo()
     })
   }
@@ -621,15 +693,21 @@ export class NoteDoc extends EventEmitter<DocEvents> {
     if (now === null) return 'file-gone'
     if (!sameStamp(this.stamp, now) && !(await this.isOnlyTouched(now))) return 'changed-elsewhere'
     if (this.draftIsOlder) return 'changed-elsewhere'
-    const known = [this.stamp, ...this.added.map(({ note }) => stampIn(note.base))]
-    return known.every((stamp) => sameStamp(stamp, now)) ? null : 'changed-elsewhere'
+    const contents = contentsOf(this.opened!)
+    const known = this.added.every(
+      ({ note: { base } }) =>
+        base && 'path' in base && (base.contents === contents || sameStamp(base.fileStamp, now)),
+    )
+    return known ? null : 'changed-elsewhere'
   }
 
   /** Network drives and sync programs may give a file another time without changing it. */
   private async isOnlyTouched(now: FileStamp): Promise<boolean> {
     const there = await readNoteFile(this.path!).catch(() => null)
     if (!there || !this.opened || !sameParts(there.opened, this.opened)) return false
-    await this.pointAdded(this.path!, (known) => (sameStamp(known, this.stamp) ? now : known))
+    await this.pointAdded(this.path!, (known) =>
+      sameStamp(known.fileStamp, this.stamp) ? { ...known, fileStamp: now } : known,
+    )
     this.stamp = now
     return true
   }
@@ -702,10 +780,12 @@ export class NoteDoc extends EventEmitter<DocEvents> {
       try {
         if (newest === this.root) {
           await folders.discard(session)
-          this.root = this.text = this.work = null
+          this.root = this.work = null
+          this.texts = []
           this.undecided = false
           return false
         }
+        await this.rescueChanges(newest)
         // What is in the file is known, also when it cannot be read right now.
         const { path, opened, stamp } = this
         const from = path && opened && stamp ? { path, disk: { opened, stamp } } : null
@@ -721,6 +801,20 @@ export class NoteDoc extends EventEmitter<DocEvents> {
       this.goOn()
       return true
     })
+  }
+
+  /** What a person changed before the newest recording does not go with it. */
+  private async rescueChanges({ name, note }: Folder): Promise<void> {
+    const { folders } = this.host
+    const draft = await folders.readDraft(name)
+    if (!draft || draft.own) return
+    const from = fromMs({ name, note })
+    const before = { ...changesBefore(draft, from), madeOn: draft.madeOn }
+    if (saysTheSame(before, cutAfter(this.saved, from))) return
+    const older = this.added.at(-2) ?? this.texts.at(-1)
+    if (older) return folders.writeDraft(older.name, before)
+    const { id, language } = note
+    await giveBack(folders, { id, language, path: this.path! }, before)
   }
 
   /** A recording that was added to this note has ended: takes it in. */
@@ -746,7 +840,9 @@ export class NoteDoc extends EventEmitter<DocEvents> {
         // Somebody else's version is still not ours under another name.
         const isOurs = this.opened !== null && sameParts(disk.opened, this.opened)
         await this.pointAdded(path, (known) =>
-          isOurs && sameStamp(known, this.stamp) ? disk.stamp : known,
+          isOurs && sameStamp(known.fileStamp, this.stamp)
+            ? { ...known, fileStamp: disk.stamp }
+            : known,
         )
         for (const folder of this.folders()) {
           if (folder.note.savedPath === null) continue
@@ -821,10 +917,11 @@ export class NoteDoc extends EventEmitter<DocEvents> {
 
     // From here on the file is the note. First the recordings that are added to it:
     // when the app dies now, they are found in the file, and not added once more.
-    await this.pointAdded(path, () => disk.stamp)
+    const contents = contentsOf(disk.opened)
+    await this.pointAdded(path, () => ({ fileStamp: disk.stamp, contents }))
     const all = this.folders()
     const unfinished = disk.opened.note.transcript.state !== 'done'
-    if (tookRedo) await this.forgetRedo()
+    if (tookRedo) await this.forgetRedo().catch(() => {})
     const keepText = (unfinished && this.heard !== null) || this.again
     this.path = path
     this.opened = disk.opened
@@ -833,16 +930,21 @@ export class NoteDoc extends EventEmitter<DocEvents> {
     this.edited = this.madeOn = null
     this.notMeasured = false
     this.outside = new Map()
-    this.root = null
+    this.root = this.ownId = null
     this.added = []
     const { work } = this
     if (!keepText) this.work = this.heard = null
-    this.text = this.work
+    this.texts = this.work ? [this.work] : []
+    // The note is saved. A folder another program holds is tidied the next time the
+    // note is opened; that is no reason to call the save a failure.
+    const { id } = disk.opened.note.manifest
     for (const { name } of all) {
-      await folders.removeDraft(name)
-      await folders.soundIsSaved(name, path, keepText && name === work?.name)
+      await folders.removeDraft(name).catch(() => {})
+      await folders.soundIsSaved(name, path, keepText && name === work?.name, id).catch(() => {})
     }
-    if (keepText && work) work.note = (await folders.readNote(work.name)) ?? work.note
+    if (keepText && work) {
+      work.note = (await folders.readNote(work.name).catch(() => null)) ?? work.note
+    }
   }
 
   /** What older sound is read from now: somebody may have replaced the file since it was read. */
@@ -869,25 +971,30 @@ export class NoteDoc extends EventEmitter<DocEvents> {
   }
 
   /** The recordings that are added to this note follow it to its place, and to the state of its file. */
-  private async pointAdded(
-    path: string,
-    stampFor: (known: FileStamp | null) => FileStamp | null,
-  ): Promise<void> {
+  private async pointAdded(path: string, stateFor: (known: FileState) => FileState): Promise<void> {
     const { folders } = this.host
-    for (const { name, note } of await folders.list()) {
-      if (!note.base || !this.isAdded(note)) continue
-      const { appendFromMs } = note.base
-      const fileStamp = stampFor(stampIn(note.base))
-      if (!fileStamp) continue
-      const pointed: FolderNote = { ...note, base: { path, fileStamp, appendFromMs } }
-      folders.writeNote(name, pointed)
+    const names = await folders.names().catch(() => this.added.map(({ name }) => name))
+    for (const name of names) {
       const own = this.added.find((folder) => folder.name === name)
+      // One that another program holds is none of ours, as nearly always.
+      const note = own?.note ?? (await folders.readNote(name).catch(() => null))
+      if (!note?.base || !this.isAdded(note)) continue
+      const { appendFromMs } = note.base
+      const known = 'path' in note.base ? note.base : { fileStamp: this.stamp ?? NEVER }
+      const { fileStamp, contents } = stateFor(known)
+      const base = { path, fileStamp, ...(contents && { contents }), appendFromMs }
+      const pointed: FolderNote = { ...note, id: this.saved.manifest.id, base }
+      try {
+        folders.writeNote(name, pointed)
+      } catch {
+        continue
+      }
       if (own) own.note = pointed
     }
   }
 
   private folders(): Folder[] {
-    const all = [this.root, this.text, ...this.added, this.work].filter((one) => one !== null)
+    const all = [this.root, ...this.texts, ...this.added, this.work].filter((one) => one !== null)
     return [...new Map(all.map((folder) => [folder.name, folder])).values()]
   }
 
@@ -906,7 +1013,9 @@ export class NoteDoc extends EventEmitter<DocEvents> {
       createdAt: new Date().toISOString(),
       savedPath: this.path,
     }
-    return (this.work = this.text = { name: await this.host.folders.create(note), note })
+    const made = { name: await this.host.folders.create(note), note }
+    this.texts.push(made)
+    return (this.work = made)
   }
 
   /** One thing after the other: two of them must never write the file or a folder at once. */
@@ -923,5 +1032,6 @@ const pathOf = ({ base, savedPath }: FolderNote): string | null =>
 
 const fromMs = ({ note }: Folder): number => note.base?.appendFromMs ?? 0
 
-const stampIn = (base: Base | undefined): FileStamp | null =>
-  base && 'path' in base ? base.fileStamp : null
+/** What is known of a note file that a recording is added to. */
+type FileState = Pick<Extract<Base, { path: string }>, 'fileStamp' | 'contents'>
+const NEVER: FileStamp = { size: -1, mtimeMs: 0 }

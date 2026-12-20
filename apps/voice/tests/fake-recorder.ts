@@ -64,6 +64,13 @@ export class FakeRecording extends EventEmitter {
   }
 
   end(finished: Finished): void {
+    this.leaveSound()
+    FakeRecording.running = null
+    this.emit('finished', finished)
+  }
+
+  /** What is in its folder when it is over, or dies. */
+  leaveSound(): void {
     const dir = join(this.home, 'sessions', this.session)
     const { durationMs } = this.status
     const audio = durationMs > 0 ? [{ file: 'audio/0001.opus', startMs: 0, durationMs }] : []
@@ -74,7 +81,5 @@ export class FakeRecording extends EventEmitter {
     const startedAt = new Date().toISOString()
     const session = { version: 1, state: 'finished', startedAt, durationMs, audio, gaps: [] }
     writeFileSync(join(dir, 'session.json'), JSON.stringify(session))
-    FakeRecording.running = null
-    this.emit('finished', finished)
   }
 }

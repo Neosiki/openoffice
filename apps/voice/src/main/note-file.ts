@@ -134,6 +134,9 @@ async function writeAll(out: FileHandle, chunk: Uint8Array): Promise<void> {
   for (let at = 0; at < chunk.length;) at += (await out.write(chunk, at)).bytesWritten
 }
 
+/** What Windows says of a file that another program has open. */
+const HELD = ['EPERM', 'EACCES', 'EBUSY']
+
 /** Writes beside the file and puts the result in its place. */
 export async function writeNoteFile(order: WriteOrder): Promise<void> {
   const { path, note, base, sounds, expected, mayWriteInto = false } = order
@@ -162,7 +165,9 @@ export async function writeNoteFile(order: WriteOrder): Promise<void> {
   try {
     await atomicWriteVia(path, writeBeside, { requireRename, beforeReplace })
   } catch (error) {
-    throw replacing && requireRename ? new DocError('not-replaced') : error
+    if (!replacing || !requireRename) throw error
+    const { code = '' } = error as NodeJS.ErrnoException
+    throw new DocError(HELD.includes(code) ? 'in-use' : 'not-replaced')
   }
   // The way around a refused replacement does not flush, and the sound outside goes next.
   const written = await open(path, 'r+').catch(() => null)

@@ -3,6 +3,7 @@
  * deletes them, however long that takes; nothing here looks at their age.
  */
 import { basename } from 'node:path'
+import { rescueChanges } from './kept-changes'
 import { isHeld, type VoiceTool } from './voice-tool'
 import type { FolderNote, WorkFolders } from './work-folders'
 
@@ -22,6 +23,12 @@ export interface UnsavedRecording {
   /** The note file it was added to, without the path. Null: a note of its own. */
   addedTo: string | null
 }
+
+/**
+ * `held`: a recorder may still be at work in it. `has-changes`: what a person
+ * changed in the note would be lost as well. Either way nothing was deleted.
+ */
+export type Deleted = 'deleted' | 'held' | 'has-changes'
 
 interface Folder {
   name: string
@@ -85,14 +92,17 @@ export class UnsavedRecordings {
 
   /**
    * [Delete] in the list, after the person was asked. The note it was added to
-   * stays. False: a recorder may still be at work in it, and nothing was deleted.
+   * stays, with what was changed in it since. `alsoChanges`: the person knows that
+   * those go too.
    */
-  async delete(session: string): Promise<boolean> {
+  async delete(session: string, alsoChanges = false): Promise<Deleted> {
     const group = (await this.groups()).find(([first]) => first!.name === session) ?? []
-    if ((await this.lengthOfAll(group)) === null) return false
+    if ((await this.lengthOfAll(group)) === null) return 'held'
+    const rescued = await rescueChanges(this.folders, group).catch(() => false)
+    if (!rescued && !alsoChanges) return 'has-changes'
     // The newest first: what is left after a crash is still a whole note.
     for (const { name } of group.reverse()) await this.folders.discard(name)
-    return true
+    return 'deleted'
   }
 
   /** Without the note that is being recorded onto right now. */

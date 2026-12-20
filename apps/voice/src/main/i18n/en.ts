@@ -14,6 +14,7 @@ export const en = {
   btnKeepRecording: 'Keep recording',
   btnFinishAndClose: 'Finish recording and close',
   btnSaveAs: 'Save under another name',
+  btnTryAgain: 'Try again',
   btnOk: 'OK',
 
   closeUnsavedMsg: 'Save the changes to “{name}”?',
@@ -36,6 +37,9 @@ export const en = {
   deleteMsg: 'Delete this recording?',
   deleteWithAddedDetail:
     'Everything that was recorded onto it goes as well. This cannot be undone.',
+  deleteChangesMsg: 'Corrections will be lost too.',
+  deleteChangesDetail:
+    'The note this was recorded onto cannot be read, so the corrections that are not saved could not be moved back to it. Delete anyway?',
   deleteRefusedMsg: 'It is open in a tab or still being looked into, so it was not deleted.',
 
   changedMsg: 'This note was changed somewhere else.',
@@ -45,6 +49,9 @@ export const en = {
   goneDetail: 'It may have been moved or deleted. Save what you see here under another name.',
   notReplacedMsg:
     'A file cannot be replaced safely here. The original file was left as it is. Save under another name or in another place.',
+  inUseMsg: 'Another program is using this file, so it was not saved.',
+  inUseDetail:
+    'Close the file there or wait a moment, then try again. The original file was left as it is.',
   openElsewhere: 'That file is open in another tab. Choose another name.',
 
   updateHeldMsg: 'GenOffice installs the update when you finish recording.',

@@ -794,12 +794,12 @@ describe('a note file', () => {
 
   it('is not called changed while the app itself is writing it', async () => {
     const doc = await savedNote()
-    const list = place.folders.list.bind(place.folders)
+    const names = place.folders.names.bind(place.folders)
     let goOn!: () => void
     const held = new Promise<void>((resolve) => (goOn = resolve))
-    const written = vi.spyOn(place.folders, 'list').mockImplementation(async () => {
+    const written = vi.spyOn(place.folders, 'names').mockImplementation(async () => {
       await held
-      return list()
+      return names()
     })
     const saving = doc.save({ ...draftOf(doc.saved), language: 'en' }, doc.path!)
     const beforehand = doc.conflict()

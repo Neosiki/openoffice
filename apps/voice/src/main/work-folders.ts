@@ -43,7 +43,13 @@ export interface FileStamp {
 
 /** The note a recording was added to: a file, or the folder of one that has no file yet. */
 export type Base =
-  | { path: string; fileStamp: FileStamp; appendFromMs: number }
+  | {
+      path: string
+      fileStamp: FileStamp
+      /** What was in the file (`contentsOf`): a file that only got another time is the same one. */
+      contents?: string
+      appendFromMs: number
+    }
   | { sessionId: string; appendFromMs: number }
 
 export interface FolderNote {
@@ -73,6 +79,11 @@ export type Draft = NoteText
 export interface KeptDraft extends Draft {
   /** What was in the note file when the changes began (`contentsOf`). Null: there was no file. */
   madeOn: string | null
+  /**
+   * Only what was changed in the recording of this folder, with times that count
+   * from its beginning. Otherwise it is the whole note up to this recording.
+   */
+  own?: boolean
 }
 
 export type HeardFile = 'heard.json' | 'redo.json'
@@ -129,14 +140,17 @@ export class WorkFolders {
     return name
   }
 
-  async list(): Promise<{ name: string; note: FolderNote }[]> {
+  async names(): Promise<string[]> {
     const names = await readdir(this.sessions).catch((error) => {
       if (isMissing(error)) return []
       throw error
     })
+    return names.filter((name) => NAME.test(name))
+  }
+
+  async list(): Promise<{ name: string; note: FolderNote }[]> {
     const found: { name: string; note: FolderNote }[] = []
-    for (const name of names) {
-      if (!NAME.test(name)) continue
+    for (const name of await this.names()) {
       const note = await this.readNote(name)
       if (note) found.push({ name, note })
     }
@@ -236,13 +250,13 @@ export class WorkFolders {
   /**
    * The sound is in the note file, which was read back and compared
    * (`holdsSound` in note-file.ts). Text that is still being made may stay in
-   * the folder; then it now belongs to that file.
+   * the folder; then it now belongs to that file, and to the note with this id.
    */
-  async soundIsSaved(name: string, path: string, keepText: boolean): Promise<void> {
+  async soundIsSaved(name: string, path: string, keepText: boolean, id?: string): Promise<void> {
     const note = await this.readNote(name)
     if (!note) return
     const { base: _base, audio: _audio, ...rest } = note
-    this.writeNote(name, { ...rest, kind: 'transcribe', savedPath: path })
+    this.writeNote(name, { ...rest, ...(id && { id }), kind: 'transcribe', savedPath: path })
     if (!keepText) return this.removeAll(name)
     await this.removeSound(name)
   }
@@ -259,9 +273,7 @@ export class WorkFolders {
 
   /** Goes on with the deletions a crash, or another program that held a file, cut short. */
   async finishDeletions(): Promise<void> {
-    const names = await readdir(this.sessions).catch(() => [])
-    for (const name of names) {
-      if (!NAME.test(name)) continue
+    for (const name of await this.names().catch(() => [])) {
       const note = parse<FolderNote>(await readText(this.file(name, 'note.json')).catch(() => null))
       if (note?.gone) await this.removeAll(name).catch(() => {})
       // It became one only after its sound was found in the note file.

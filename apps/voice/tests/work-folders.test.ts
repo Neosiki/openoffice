@@ -75,17 +75,17 @@ describe('work folders', () => {
     writeFileSync(file, JSON.stringify({ ...ended, state: 'recording' }))
     const held = vi.spyOn(place.tool, 'recover').mockRejectedValue(new VoiceToolError('in-use'))
     expect(await place.unsaved.list()).toMatchObject([{ session, durationMs: null }])
-    expect(await place.unsaved.delete(session)).toBe(false)
+    expect(await place.unsaved.delete(session)).toBe('held')
 
     held.mockRestore()
     place.searching = true
     expect(await place.unsaved.list()).toMatchObject([{ session, durationMs: null }])
-    expect(await place.unsaved.delete(session)).toBe(false)
+    expect(await place.unsaved.delete(session)).toBe('held')
     expect(existsSync(place.folders.file(session, 'audio', '0001.opus'))).toBe(true)
 
     place.searching = false
     expect(await place.unsaved.list()).toMatchObject([{ session, durationMs: 3_000 }])
-    expect(await place.unsaved.delete(session)).toBe(true)
+    expect(await place.unsaved.delete(session)).toBe('deleted')
   })
 
   it('are the only place from which the app deletes sound', () => {

@@ -16,6 +16,7 @@ export const ko = {
   btnKeepRecording: '계속 녹음',
   btnFinishAndClose: '녹음 마치고 닫기',
   btnSaveAs: '다른 이름으로 저장',
+  btnTryAgain: '다시 시도',
   btnOk: '확인',
 
   closeUnsavedMsg: '“{name}”의 변경 내용을 저장할까요?',
@@ -34,6 +35,9 @@ export const ko = {
 
   deleteMsg: '이 녹음을 지울까요?',
   deleteWithAddedDetail: '이어서 녹음한 것까지 모두 지웁니다. 되돌릴 수 없습니다.',
+  deleteChangesMsg: '고친 글도 함께 없어집니다.',
+  deleteChangesDetail:
+    '이 녹음을 더한 노트 파일을 읽을 수 없어, 노트에서 고치고 저장하지 않은 글을 옮겨 두지 못했습니다. 그래도 지울까요?',
   deleteRefusedMsg: '탭에 열려 있거나 아직 확인하는 중이라 지우지 않았습니다.',
 
   changedMsg: '이 노트가 다른 곳에서 바뀌었습니다.',
@@ -43,6 +47,9 @@ export const ko = {
   goneDetail: '옮겼거나 지웠을 수 있습니다. 지금 보이는 내용을 다른 이름으로 저장하세요.',
   notReplacedMsg:
     '여기서는 파일을 안전하게 바꿔 쓸 수 없습니다. 원래 파일은 그대로 두었습니다. 다른 이름이나 다른 자리에 저장하세요.',
+  inUseMsg: '다른 프로그램이 이 파일을 쓰고 있어 저장하지 못했습니다.',
+  inUseDetail:
+    '그 프로그램에서 파일을 닫거나 잠시 기다린 뒤 다시 시도하세요. 원래 파일은 그대로입니다.',
   openElsewhere: '그 파일은 다른 탭에 열려 있습니다. 다른 이름을 고르세요.',
 
   updateHeldMsg: '녹음을 마치면 업데이트를 설치합니다.',

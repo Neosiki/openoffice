@@ -6,6 +6,8 @@ export type DocErrorCode =
   | 'not-written'
   /** the place does not let a file be replaced in one step; what was there is as it was */
   | 'not-replaced'
+  /** another program holds the file for now; what was there is as it was */
+  | 'in-use'
   | 'not-possible'
 
 /** Names no file. */

@@ -35,6 +35,7 @@ describe('item mapping', () => {
       hwp: 'hwp',
       epub: 'epub',
       image: 'image',
+      voice: 'voice',
     })
   })
 

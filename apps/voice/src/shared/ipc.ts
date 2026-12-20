@@ -144,6 +144,11 @@ export interface NoteScreen {
   sounds: readonly PlayableSound[]
   readOnly: boolean
   issues: OpenedNote['issues'] | null
+  /**
+   * A recording that was added cannot be read, and is left out here. It is still in
+   * the list of unsaved recordings.
+   */
+  leftOut: boolean
   /** Sound that is in no file yet: a new recording, or one added to a note that was there before. */
   unsavedSound: 'recording' | 'append' | null
   /** A recording just ended: ask what becomes of it. */

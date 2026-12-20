@@ -89,6 +89,37 @@ export async function askToDiscard(
   return answer === 'discard'
 }
 
+/** Nothing was written. `save`: the person picks another name. */
+export function askAboutHeldFile(
+  window: BrowserWindow | undefined,
+): Promise<'again' | 'save' | 'cancel'> {
+  return ask(window, {
+    type: 'warning',
+    message: tm('inUseMsg'),
+    detail: tm('inUseDetail'),
+    answers: [
+      ['again', 'btnTryAgain'],
+      ['save', 'btnSaveAs'],
+      ['cancel', 'btnCancel'],
+    ],
+    otherwise: 'cancel',
+  })
+}
+
+export async function askToDeleteChanges(window: BrowserWindow | undefined): Promise<boolean> {
+  const answer = await ask(window, {
+    type: 'warning',
+    message: tm('deleteChangesMsg'),
+    detail: tm('deleteChangesDetail'),
+    answers: [
+      ['cancel', 'btnCancel'],
+      ['delete', 'btnDelete'],
+    ],
+    otherwise: 'cancel',
+  })
+  return answer === 'delete'
+}
+
 export async function askToDeleteUnsaved(
   window: BrowserWindow | undefined,
   withAdded: boolean,

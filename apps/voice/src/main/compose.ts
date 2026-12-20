@@ -71,15 +71,56 @@ function withAdded(note: VoiceNote, added: AddedSound): VoiceNote {
   })
 }
 
+/** Puts changes to one recording into a note in which it begins at `fromMs`. */
+function withOwn(note: VoiceNote, { transcript, notes }: Draft, fromMs: number): VoiceNote {
+  const moved = <T extends { startMs: number; endMs: number }>(one: T): T => ({
+    ...one,
+    startMs: one.startMs + fromMs,
+    endMs: one.endMs + fromMs,
+  })
+  const before = note.transcript
+  const known = new Set(before.speakers.map(({ id }) => id))
+  return {
+    ...note,
+    transcript: {
+      ...before,
+      speakers: [...before.speakers, ...transcript.speakers.filter(({ id }) => !known.has(id))],
+      turns: [
+        ...before.turns.filter(({ startMs }) => startMs < fromMs),
+        ...transcript.turns.map((turn) => ({ ...moved(turn), words: turn.words.map(moved) })),
+      ],
+      lanes: [
+        ...before.lanes.filter(({ startMs }) => startMs < fromMs),
+        ...transcript.lanes.map(moved),
+      ],
+      ...(before.nextMs >= fromMs && {
+        nextMs: fromMs + transcript.nextMs,
+        state: transcript.state,
+      }),
+    },
+    notes: {
+      ...note.notes,
+      items: [
+        ...note.notes.items.filter(({ atMs }) => atMs < fromMs),
+        ...notes.items.map((item) => ({ ...item, atMs: item.atMs + fromMs })),
+      ],
+    },
+  }
+}
+
 export function compose(base: VoiceNote, layers: readonly Layer[]): Composed {
   let saved = base
   let edited: VoiceNote | null = null
   for (const { added, heard, draft } of layers) {
+    const fromMs = saved.manifest.durationMs
     if (added) {
       saved = withAdded(saved, added)
       edited = edited && withAdded(edited, added)
     }
-    if (draft) edited = withDraft(saved, draft)
+    if (draft) {
+      edited =
+        draft.own && added ? withOwn(edited ?? saved, draft, fromMs) : withDraft(saved, draft)
+    }
     if (heard) {
       saved = withHeard(saved, heard)
       edited = edited && withHeard(edited, heard)

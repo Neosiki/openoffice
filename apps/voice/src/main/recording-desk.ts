@@ -132,7 +132,11 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
 
   /** Attaches to the recording that runs, if one does. Call it when the app starts. */
   async find(): Promise<void> {
-    if (this.current) return
+    if (this.current) {
+      // There is only one at a time: the one that was looked for is no more.
+      this.searching = false
+      return this.sayChanged()
+    }
     this.searching = true
     try {
       const found = await findRecording(await this.host.recorder())
@@ -240,24 +244,38 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
     }
   }
 
-  /** Ends it and keeps everything. Resolves when the last of it is on the disk. */
+  /**
+   * Ends it and keeps everything. Resolves when the last of it is on the disk, also
+   * when the recorder dies over it. One that was given up may still come back; then
+   * it is asked again.
+   */
   async finish(): Promise<Ended> {
     const live = this.mine()
     const ended = new Promise<Ended>((resolve) => this.once('ended', resolve))
+    const isLost = (): boolean => live.trouble === 'lost'
+    const untilLost = (): Promise<void> =>
+      isLost()
+        ? Promise.resolve()
+        : new Promise((resolve) => live.recording.once('lost', () => resolve()))
     while (this.current === live) {
-      if (live.trouble === 'lost') {
-        await this.host.tool.recover(this.host.folders.dir(live.session))
-        this.end(live, { reason: 'recovered', complete: true })
-        break
+      if (isLost()) {
+        try {
+          await this.host.tool.recover(this.host.folders.dir(live.session))
+        } catch (error) {
+          if (isLost()) throw error
+          continue
+        }
+        if (isLost()) this.end(live, { reason: 'recovered', complete: true })
+        continue
       }
-      try {
-        await live.recording.finish()
-        break
-      } catch (error) {
-        if (error instanceof RefusedError && error.why === 'finished') break
-        // The recorder died and is being started again; then it is asked again.
-        await pause(200)
-      }
+      const asked = live.recording.finish().then(
+        () => true,
+        (error) => error instanceof RefusedError && error.why === 'finished',
+      )
+      const taken = await Promise.race([asked, untilLost().then(() => false)])
+      if (taken) await Promise.race([ended, untilLost()])
+      // The recorder died and is being started again; then it is asked again.
+      else await pause(200)
     }
     return ended
   }

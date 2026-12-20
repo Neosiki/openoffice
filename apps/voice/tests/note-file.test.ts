@@ -5,12 +5,12 @@ import { draftOf } from '../src/main/compose'
 import { readNoteFile } from '../src/main/note-file'
 import { Place, until } from './desk-helpers'
 
-const drive = vi.hoisted(() => ({ refuses: false }))
+const drive = vi.hoisted(() => ({ refuses: false, code: 'EEXIST' }))
 vi.mock('node:fs/promises', async (original) => {
   const real = await original<typeof import('node:fs/promises')>()
   const rename: typeof real.rename = (from, to) =>
     drive.refuses && String(to).endsWith('.voicenote')
-      ? Promise.reject(Object.assign(new Error('refused'), { code: 'EEXIST' }))
+      ? Promise.reject(Object.assign(new Error('refused'), { code: drive.code }))
       : real.rename(from, to)
   return { ...real, rename, default: { ...real, rename } }
 })
@@ -20,7 +20,7 @@ beforeEach(() => {
   place = new Place()
 })
 afterEach(async () => {
-  drive.refuses = false
+  Object.assign(drive, { refuses: false, code: 'EEXIST' })
   await place.remove()
 })
 
@@ -33,6 +33,8 @@ it('never writes into the only file that holds sound', async () => {
   drive.refuses = true
   const changed = { ...draftOf(doc.saved), language: 'en' }
   await expect(doc.save(changed, path)).rejects.toMatchObject({ code: 'not-replaced' })
+  drive.code = 'EBUSY'
+  await expect(doc.save(changed, path)).rejects.toMatchObject({ code: 'in-use' })
   expect(readFileSync(path).equals(before)).toBe(true)
   expect(readdirSync(place.dir).sort()).toEqual(['voice', '회의.voicenote'])
   expect(await doc.conflict()).toBeNull()

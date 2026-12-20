@@ -176,6 +176,7 @@ describe('capabilityReport', () => {
       'drawio',
       'whiteboard',
       'image',
+      'voice',
     ])
     const docx = report.find((r) => r.family === 'docx')!
     expect(docx.editor.open).toEqual(['docx', 'odt'])
