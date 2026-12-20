@@ -223,7 +223,8 @@ export function voiceHoldsEnd(): boolean {
   const late = new Promise((resolve) => setTimeout(resolve, LEAVE_WITHIN_MS))
   void Promise.race([leaveVoice().catch(() => {}), late]).then(() => {
     left = true
-    app.quit()
+    // Not at once: a quit inside the very event that was held goes unheard.
+    setImmediate(() => app.quit())
   })
   return true
 }

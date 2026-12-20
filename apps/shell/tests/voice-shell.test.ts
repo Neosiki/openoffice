@@ -146,6 +146,9 @@ describe('ending the app', () => {
 
   it('waits once for what is still being written', async () => {
     expect(shell.voiceHoldsEnd()).toBe(true)
+    // Electron does not hear a quit while it still tells of the one that was held.
+    await new Promise(process.nextTick)
+    expect([voice.left, electron.quit]).toEqual([1, 0])
     await settle()
     expect([voice.left, electron.quit]).toEqual([1, 1])
     expect(shell.voiceHoldsEnd()).toBe(false)

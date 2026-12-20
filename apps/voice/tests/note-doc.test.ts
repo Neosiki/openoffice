@@ -113,6 +113,42 @@ describe('a new recording', () => {
     expect(doc.unsavedSound).toBeNull()
   })
 
+  it('keeps a break at its very end, also when more is recorded behind it', async () => {
+    // It was finished while it was interrupted.
+    const broken = [{ atMs: 3_000, lengthMs: 60_000, reason: 'crash' }]
+    const path = place.file('회의.voicenote')
+    const first = await place.open({ session: await place.recorded({ gaps: broken }) })
+    await first.save(draftOf(first.saved), path)
+    await heardOut(first)
+    await inFile(path, 'w0 w1 w2')
+    expect((await noteIn(path)).notes.gaps).toEqual(broken)
+
+    const doc = await place.open({ path })
+    const add = async () => {
+      const onto = await ontoOf(doc)
+      const gaps = [{ ...broken[0]!, atMs: 2_000 }]
+      const session = await place.recorded({ seconds: 2, sound: 'second sound', onto, gaps })
+      await doc.reload()
+      return session
+    }
+    await doc.discardRecording(await add())
+    expect(doc.saved.notes.gaps).toEqual(broken)
+
+    await add()
+    expect(doc.saved.notes.gaps).toMatchObject([
+      broken[0]!,
+      { atMs: 3_000, reason: 'append' },
+      { ...broken[0]!, atMs: 5_000 },
+    ])
+    await doc.save(draftOf(doc.saved), path)
+    await heardOut(doc)
+    await inFile(path, 'w0 w1 w2 w3 w4')
+    expect(await noteIn(path)).toMatchObject({
+      manifest: { durationMs: 5_000 },
+      notes: { gaps: doc.saved.notes.gaps },
+    })
+  })
+
   it('keeps its sound when the file cannot be written', async () => {
     const session = await place.recorded()
     const doc = await place.open({ session })
