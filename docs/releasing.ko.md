@@ -75,6 +75,26 @@ Windows SDK는 스캔 문서 글자 인식 도우미(`win-ocr.exe`)를 만들 �
 
 빌드나 검사가 실패해 파일이 하나도 붙지 않았다면, 그 릴리스와 태그를 지워 직전 릴리스가 다시 "최신"이 되게 하고 고친 뒤 처음부터 다시 합니다. 받은 사람이 없으므로 같은 번호를 다시 써도 됩니다.
 
+### Microsoft Store 업데이트
+
+정식 릴리스 때 위의 **Windows build**에 태그를 한 번 입력합니다. EXE가 붙은 뒤 같은 빌드에서 만든 x64 MSIX를 이음오피스(`9N4S71CQXZWH`) 심사에 제출합니다. 예를 들어 `v0.14.2`는 `0.14.2.0`입니다. 최신 정식 릴리스의 태그와 실행한 커밋이 같아야 합니다. PR, 베타, 태그 없는 빌드는 제출하지 않습니다. GitHub 릴리스만 만들거나 수동으로 EXE만 올려도 스토어에 전송되지 않습니다.
+
+**최초 연결**
+
+1. GitHub 저장소 Settings → Environments에서 `microsoft-store`를 만들고 Deployment branches and tags를 **Selected branches and tags**로 설정합니다. 브랜치 `main`만 허용합니다.
+2. [Partner Center에 연결된 Microsoft Entra 테넌트](https://learn.microsoft.com/windows/apps/publish/msstore-dev-cli/github-actions)에 배포 전용 앱을 등록합니다. Partner Center의 사용자 관리에서 이 앱에 Manager 역할을 부여합니다.
+3. Entra 앱의 페더레이션 자격 증명에 발급자 `https://token.actions.githubusercontent.com`, 대상 `api://AzureADTokenExchange`, 주체 `repo:pblsketch@239486537/ieumoffice@1416407565:environment:microsoft-store`를 등록합니다. 이 저장소는 [숫자 ID가 포함된 주체](https://docs.github.com/en/actions/reference/security/oidc)를 씁니다. 이름을 바꾸면 `gh api repos/pblsketch/ieumoffice/actions/oidc/customization/sub`의 `sub_claim_prefix`를 다시 확인합니다.
+4. GitHub의 위 환경 변수에 디렉터리 ID를 `MSSTORE_TENANT_ID`, 애플리케이션 ID를 `MSSTORE_CLIENT_ID`로 등록합니다. 장기 키는 필요 없습니다.
+5. **Windows build**를 `main`에서 태그 없이 **check_store**만 켜서 실행합니다. 로그의 기존 스토어 버전을 확인합니다. 이 검사는 제출을 생성하지 않습니다.
+
+**확인과 복구**
+
+- 두 환경 변수가 모두 비어 있으면 심사 요청을 건너뛰고 작업 요약에 경고를 남깁니다. 연결 후에는 `Store accepted the submission` 로그로 심사 요청 접수를 확인합니다. 승인 후 바로 게시하도록 요청하며, 실제 게시 여부는 Partner Center에서 확인합니다. 기존 EXE 사용자는 기존 앱 업데이트를, 스토어 설치자는 Microsoft Store 업데이트를 받습니다.
+- 스토어만 실패하면 이미 올라간 GitHub 릴리스와 태그를 유지합니다. 기존 초안이나 심사 중인 제출은 자동으로 삭제하지 않습니다. 제출 ID가 기록됐다면 Partner Center에서 해당 건부터 확인합니다. 초안이 없고 아직 게시되지 않았다면 연결을 고친 뒤 실패한 제출 작업만 다시 실행합니다.
+- 빌드 결과의 `ieumoffice-store-x64`에 있는 MSIX는 14일간 보관합니다. 필요하면 Partner Center에서 같은 제품의 업데이트에 수동으로 제출합니다. 서명 전 MSIX는 홈페이지에 올리지 않습니다.
+
+### Windows 빌드 설정
+
 **Google 드라이브 클라이언트.** 세 빌드(Windows·macOS·Linux)는 저장소 secrets의 `GENOFFICE_GOOGLE_CLIENT_ID`와 `GENOFFICE_GOOGLE_CLIENT_SECRET`을 앱 빌드와 묶기 단계에 넘깁니다(결정 0033, 0085). 두 값이 없으면 빌드는 그대로 끝나지만 설치본에 드라이브 기능이 빠집니다. 값은 저장소 주인이 `gh secret set GENOFFICE_GOOGLE_CLIENT_ID --repo pblsketch/ieumoffice`처럼 직접 넣고, 커밋이나 로그에 남기지 않습니다.
 
 release_tag를 비워 두면 결과물(`ieumoffice-windows-x64`)만 남습니다. **처음 한 번은 이렇게 돌려** 내려받은 설치 파일이 손으로 만든 것과 똑같이 설치되고 동작하는지 확인합니다. _(확인 필요: 이 워크플로는 아직 Actions에서 돌려 보지 않았습니다. 첫 실행에서 확인한 뒤 이 표시를 지워 주세요.)_
@@ -152,7 +172,7 @@ npm run dist:win -- -- --publish never
 3. **제목**: 알아보기 쉬운 이름(예: `v0.11.1`). **설명**: 바뀐 점.
    - 설명은 웹 페이지와 **앱의 업데이트 창** 모두에 그대로 나옵니다(앱은 본문을 번역하지 않습니다).
    - 첫 문단은 한두 줄 요약을 적습니다. 창에서 가장 먼저 보입니다.
-   - `## 새로 들어간 것`, `## 고친 것` 같은 절을 목록으로 적습니다. `## 설치` 같은 수동 설치 안내는 본문 맨 아래에 둡니다. 앱에서는 스크롤을 내려야 보입니다. `## 설치`에는 그 릴리스에 올리는 Windows, Mac, Linux 설치 파일을 모두 적습니다.
+   - `## 새로 들어간 것`, `## 고친 것` 같은 절을 목록으로 적습니다. `## 설치` 같은 수동 설치 안내는 본문 맨 아래에 둡니다. 앱에서는 스크롤을 내려야 보입니다. `## 설치`에는 그 릴리스에 올리는 Windows, Mac, Linux 설치 파일을 모두 적습니다. Windows는 [Microsoft Store](https://apps.microsoft.com/detail/9N4S71CQXZWH) 판을 먼저 적고 설치 파일을 그다음에 적습니다. Store 판은 경고 창 없이 설치되고 Store가 업데이트합니다. 소개 사이트도 Store를 기본 내려받기로 둡니다. 앱의 업데이트 창은 링크를 글자로만 보여 주므로 주소 없이도 뜻이 통하게 씁니다. Store 판은 심사를 거쳐 조금 늦게 올라옵니다.
    - 본문 초안을 다 쓴 뒤 **humanize-korean 스킬로 윤문**합니다. 이 글은 사용자가 앱에서 그대로 읽는 글이므로, AI 티와 번역투를 걷어내고 사람이 쓴 문장으로 다듬습니다.
    - 이번 버전에 직접 기여한 분이 있으면 `## 도움 주신 분` 절을 `## 설치` 앞에 두고 GitHub 핸들을 링크합니다. 실명·이메일은 본인 동의 없이 적지 않습니다. 전체 목록은 [CONTRIBUTORS.md](../CONTRIBUTORS.md)에 있습니다.
 4. 파일을 끌어다 놓습니다: **설치 파일**, **`latest.yml`**, **`.blockmap`**. 세 파일이 다 올라갈 때까지 기다립니다. `.blockmap`이 없으면 업데이트가 실패하지는 않지만, 이 버전으로 올리는 사람과 이 버전에서 다음 버전으로 올리는 사람이 설치 파일 전체를 받습니다.
@@ -235,7 +255,7 @@ https://github.com/pblsketch/ieumoffice/releases/latest/download/latest.yml
 
 Mac판은 Apple Silicon용과 Intel용을 함께 내고, Developer ID로 서명해 Apple의 공증까지 받습니다(결정 0196, 0065, 0167). 저장소 비밀값 `MAC_CSC_LINK`·`MAC_CSC_KEY_PASSWORD`(인증서)와 `APP_STORE_CONNECT_*`(공증 키)가 있어야 합니다. `MAC_CSC_LINK`가 없으면 빌드는 ad hoc 서명으로 끝나고 경고를 남깁니다. 공증 때문에 빌드가 몇 분 더 걸립니다. 한 번의 빌드에서 둘이 같이 나옵니다. Windows 설치 파일과 **같은 릴리스**에 함께 올립니다. Mac이 없어도 됩니다. GitHub의 Mac 빌드 기계가 만듭니다.
 
-**자동으로 올리기 (권장).** 6번까지 끝내 Windows 파일로 릴리스를 먼저 공개한 뒤, **Actions** 탭 → **macOS build** → **Run workflow**에서 가지는 `main`, **release_tag** 칸에 그 릴리스의 태그(예: `v0.12.1`)를 적고 실행합니다. 빌드와 검사가 모두 통과하면 dmg, zip, `latest-mac.yml`이 그 릴리스에 저절로 붙습니다. 다음 경우에는 아무것도 올리지 않고 멈춥니다.
+**자동으로 올리기 (권장).** 6번까지 끝내 Windows 파일로 릴리스를 먼저 공개한 뒤, **Actions** 탭 → **macOS build** → **Run workflow**에서 가지는 `main`, **release_tag** 칸에 그 릴리스의 태그(예: `v0.12.1`)를 적고 실행합니다. **runner**는 기본값 `macos-15-intel`(Intel 실행기)을 그대로 둡니다(아래). 빌드와 검사가 모두 통과하면 dmg, zip, `latest-mac.yml`이 그 릴리스에 저절로 붙습니다. 다음 경우에는 아무것도 올리지 않고 멈춥니다.
 
 - 가지가 `main`이 아닐 때
 - 그런 태그의 릴리스가 없을 때(초안도 아니고 공개된 릴리스여야 합니다)
@@ -243,12 +263,14 @@ Mac판은 Apple Silicon용과 Intel용을 함께 내고, Developer ID로 서명�
 
 끝나면 릴리스 페이지에서 Mac 파일 다섯 개(dmg 둘, zip 둘, `latest-mac.yml`)가 붙었는지 확인합니다.
 
+**기본은 Intel 실행기입니다.** 2026-11월 말부터 GitHub의 Apple Silicon 실행기(`macos-15`)는 거의 잡히지 않아, 재실행(`mac-build-retry.yml`)까지 "The job was not acquired by Runner"로 끝나기 일쑤였습니다. 그래서 0.14.2를 Intel 실행기로 냈고, 0.14.3부터 **runner**의 기본값을 `macos-15-intel`로 바꿨습니다. GitHub의 Intel Mac 풀은 따로 돌아 대기가 짧고, 공개 저장소라 무료입니다. 두 dmg·두 zip·`latest-mac.yml`을 똑같이 만들고 서명·공증·CPU 검사·업데이트 zip 검사도 같습니다. 다만 Intel Mac은 arm64 코드를 실행하지 못해 Apple Silicon 앱을 띄워 보는 검사만 건너뜁니다(경고로 남김). 두 앱을 모두 띄워 봐야 하는 변경(묶는 방식·서명 설정)이면 **runner**를 `macos-15`로 골라 Apple Silicon 실행기를 기다립니다.
+
 **GitHub의 Mac 실행기가 잡히지 않을 때 (Codemagic).** 실행이 15분 기다리다 "The job was not acquired by Runner" 로 취소되면, Codemagic의 `mac-desktop` 워크플로(`codemagic.yaml`, 앱 `6b10ca83301ce6206029d4e9`)로 같은 빌드와 검사를 돌립니다. 변수 그룹 `mac_signing`·`ios_signing`·`google_drive`(드라이브 클라이언트)를 씁니다. 릴리스 태그의 코드로 빌드하려면 태그에서 가지를 만들어 그 가지를 빌드합니다. 결과의 dmg 둘, zip 둘, `latest-mac.yml`을 내려받아 `gh release upload <태그> … --repo pblsketch/ieumoffice`로 붙입니다. 올리기 전에 `latest-mac.yml`의 `version:`이 태그와 같은지, zip 둘의 크기·sha512가 yml과 같은지 봅니다(dmg 값은 다를 수 있습니다, findings). 이렇게 올린 Mac 파일에는 GitHub 출처 증명이 붙지 않습니다. 0.13.5를 이렇게 냈습니다.
 
 **손으로 올리기.** release_tag를 비워 두면 결과를 내려받아 직접 올립니다.
 
 1. 3번에서 버전을 올린 커밋을 push한 뒤, GitHub 저장소의 **Actions** 탭 → 왼쪽의 **macOS build** → **Run workflow**를 누릅니다. 가지는 그 커밋이 있는 가지를 고릅니다.
-2. 40~70분쯤 뒤 초록색 체크가 뜨면 그 실행을 열고, 아래 **Artifacts**의 `ieumoffice-mac`을 내려받아 압축을 풉니다. 빨간색이면 올리지 않습니다. 빌드가 두 앱을 실제로 띄워 보는 검사까지 하기 때문에(Intel판은 Rosetta로), 실패했다면 그 버전의 Mac판에 문제가 있는 것입니다.
+2. 40~70분쯤 뒤 초록색 체크가 뜨면 그 실행을 열고, 아래 **Artifacts**의 `ieumoffice-mac`을 내려받아 압축을 풉니다. 빨간색이면 올리지 않습니다. 빌드가 앱을 실제로 띄워 보는 검사까지 하기 때문에(Intel 실행기에서는 Intel판만, `macos-15`에서는 두 앱 모두), 실패했다면 그 버전의 Mac판에 문제가 있는 것입니다.
 3. 안에 든 파일을 확인합니다.
 
 | 파일                                          | 설명                                                                   | 릴리스에 올리나    |

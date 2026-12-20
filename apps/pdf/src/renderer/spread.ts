@@ -1,27 +1,73 @@
-/** Render rows for the page list: one page per row in single mode; pairs
-    1+2, 3+4, … in two-page mode (mainstream default — WPS/Acrobat/Word pair
-    from the first page; a separate-cover option can layer on later) */
-export function spreadRows(visList: number[], spread: 1 | 2): number[][] {
-  if (spread === 1) return visList.map((i) => [i])
+export type SpreadLayout = 1 | 2 | 'cover'
+
+/** Render the visible pages as singles, pairs, or a cover followed by pairs. */
+export function spreadRows(visList: number[], spread: SpreadLayout): number[][] {
   const out: number[][] = []
-  for (let i = 0; i < visList.length; i += 2) out.push(visList.slice(i, i + 2))
+  const rowCount = visList.length ? rowOfVisIdx(visList.length - 1, spread) + 1 : 0
+  for (let row = 0; row < rowCount; row++) {
+    out.push(visList.slice(firstVisIdxOfRow(row, spread), firstVisIdxOfRow(row + 1, spread)))
+  }
   return out
 }
 
 /** Visible position → row index */
-export function rowOfVisIdx(visIdx: number, spread: 1 | 2): number {
+export function rowOfVisIdx(visIdx: number, spread: SpreadLayout): number {
+  if (spread === 'cover') return Math.floor((visIdx + 1) / 2)
   return spread === 1 ? visIdx : Math.floor(visIdx / 2)
+}
+
+function firstVisIdxOfRow(row: number, spread: SpreadLayout): number {
+  if (spread === 'cover') return Math.max(0, 2 * row - 1)
+  return row * spread
+}
+
+/** Logical slot widths, in reading order. The cover sits across the gutter. */
+function coverRowSlots(widths: number[], row: number): [number, number] {
+  return row === 0 ? [0, widths[0]!] : [widths[0]!, widths[1] ?? 0]
+}
+
+/** Reserve consistent room on each side of the gutter, even with mixed page sizes. */
+export function coverSpreadWidths(
+  rows: number[][],
+  widthOf: (page: number) => number,
+): [number, number] {
+  const widths: [number, number] = [0, 0]
+  rows.forEach((row, i) => {
+    const [start, end] = coverRowSlots(row.map(widthOf), i)
+    widths[0] = Math.max(widths[0], start)
+    widths[1] = Math.max(widths[1], end)
+  })
+  return rows.length === 1 ? [widths[1], widths[1]] : widths
+}
+
+/** Extra space around the real page boxes, including the gap for a missing partner. */
+export function coverRowSpacing(
+  widths: number[],
+  row: number,
+  slots: [number, number],
+  gap: number,
+): [number, number] {
+  const [start, end] = coverRowSlots(widths, row)
+  return [
+    slots[0] - start + (row === 0 ? gap : 0),
+    slots[1] - end + (row > 0 && widths.length === 1 ? gap : 0),
+  ]
 }
 
 /** Arrow/thumbnail page stepping moves one whole row (a pair in two-page mode —
     stepping a single page inside a pair would not scroll and reads as a dead key).
     `page` is the 1-based visible page number; returns the row-first page to land on. */
-export function stepPage(visList: number[], spread: 1 | 2, page: number, dir: 1 | -1): number {
-  const rows = spreadRows(visList, spread)
-  if (rows.length === 0) return page
+export function stepPage(
+  visList: number[],
+  spread: SpreadLayout,
+  page: number,
+  dir: 1 | -1,
+): number {
+  if (visList.length === 0) return page
+  const last = rowOfVisIdx(visList.length - 1, spread)
   const cur = rowOfVisIdx(page - 1, spread)
-  const target = Math.min(Math.max(0, cur + dir), rows.length - 1)
-  return visList.indexOf(rows[target]![0]!) + 1
+  const target = Math.min(Math.max(0, cur + dir), last)
+  return firstVisIdxOfRow(target, spread) + 1
 }
 
 /** The reading spot carried across a single ↔ two-page switch (issue #404). The
@@ -40,7 +86,7 @@ export function captureSpreadAnchor(args: {
   scrollTop: number
   rowHeights: number[]
   gap: number
-  spread: 1 | 2
+  spread: SpreadLayout
   pageCount: number
 }): SpreadAnchor | null {
   const { scrollTop, rowHeights, gap, spread, pageCount } = args
@@ -64,11 +110,11 @@ export function captureSpreadAnchor(args: {
     }
     top += height + gap
   }
-  return { visIdx: Math.min(rowIdx * spread, pageCount - 1), frac, lead }
+  return { visIdx: Math.min(firstVisIdxOfRow(rowIdx, spread), pageCount - 1), frac, lead }
 }
 
 /** Where the previous switch left the view */
-export type SpreadSwitch = { anchor: SpreadAnchor; spread: 1 | 2; scrollTop: number }
+export type SpreadSwitch = { anchor: SpreadAnchor; spread: SpreadLayout; scrollTop: number }
 
 /** Spot to carry into the next switch. Switching straight back (the view has not
     moved since the last switch) reuses that switch's spot, so page 100 → pair
@@ -79,7 +125,7 @@ export function spreadSwitchAnchor(args: {
   scrollTop: number
   rowHeights: number[]
   gap: number
-  spread: 1 | 2
+  spread: SpreadLayout
   pageCount: number
 }): SpreadAnchor | null {
   const { last, ...view } = args
@@ -100,7 +146,7 @@ export function spreadAnchorScrollTop(
   anchor: SpreadAnchor,
   rowHeights: number[],
   gap: number,
-  spread: 1 | 2,
+  spread: SpreadLayout,
 ): number {
   if (rowHeights.length === 0) return 0
   const rowIdx = Math.min(rowOfVisIdx(anchor.visIdx, spread), rowHeights.length - 1)

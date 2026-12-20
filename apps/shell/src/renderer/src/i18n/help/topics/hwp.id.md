@@ -24,6 +24,12 @@ GenOffice membuka dan menyunting dokumen Hangul `.hwp` dan `.hwpx` di dalam tab,
 - **Tampilan ▸ Bagi Jendela Kiri-Kanan / Atas-Bawah** menampilkan satu dokumen dalam dua panel. Setiap panel bergulir sendiri; kursor dan urungkan dipakai bersama, sehingga memotong di satu panel dan menempel di panel lain langsung mengubah keduanya. Klik panel lain untuk melanjutkan penyuntingan di sana. Seret garis di antara panel untuk mengubah ukurannya; dorong sampai ke tepi atau pilih **Hapus Pembagian** untuk menutup salah satunya.
 - Panel AI opsional dan [perintah terminal](help://cli) (`ieumoffice hwp read`, `ieumoffice hwp apply`) dapat membaca dan menyunting teks, gaya, tabel, persamaan, tata letak halaman, kerangka, dan hasil pencarian; setiap suntingan AI menjadi satu langkah urungkan.
 
+## Memeriksa dan melengkapi formulir
+
+Saat AI mengisi sel, bidang, kotak centang atau bagian kosong dan contoh dalam teks, ringkasan muncul di bawah jawaban. Koreksi ejaan saja tidak memicu pemeriksaan. Setelah menyunting sendiri atau saat AI mati, pilih **Pemeriksaan dokumen > Pemeriksaan formulir**. Perbandingan memakai kondisi sebelum pengisian hingga AI mengisi formulir lagi atau tab ditutup. Pilih ringkasan untuk membuka panel. Meskipun pemeriksaan hanya sebagian, jumlahnya hanya mencakup item “Tinjau dahulu” di bagian yang diperiksa.
+
+Periksa dahulu isian wajib, bidang kosong, contoh yang tersisa, dan teks terpotong. Perluas bagian kosong lainnya dan isi tanda tangan serta persetujuan sendiri. Pilih item untuk membuka lokasinya atau masukkan nilai di bidang yang dapat diedit dan pilih **Terapkan**. Setiap nilai diterapkan satu per satu di komputer ini tanpa dikirim ke AI. Nilai menjadi bagian dokumen yang bisa disimpan otomatis dan tunduk pada pengaturan pengiriman dan penyamaran biasa untuk permintaan AI berikutnya.
+
 ## Daftar Isi: membuat dan memperbarui
 
 - Gunakan **Alat > Buat Daftar Isi** (atau **Alat > Perbarui Daftar Isi**, atau klik kanan di dalam daftar isi) untuk menyisipkan **Daftar Isi** dari judul di Kerangka, serta **Daftar Tabel**, **Daftar Gambar**, dan **Daftar Persamaan** dari keterangan objek dan paragraf keterangan.

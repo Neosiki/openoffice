@@ -15,6 +15,7 @@
 
 - 4개 Secret이 없는 포크 PR에서는 임시 테스트 키로 APK만 서명해 CI 검증을 유지합니다.
 - 매 CI 실행마다 `versionCode`는 `1000 + GITHUB_RUN_NUMBER`로 자동 증가하므로 Google Play 버전 코드 충돌이 나지 않습니다.
+- 버전 이름(`versionName`)은 `apps/mobile/src-tauri/tauri.conf.json`의 `version`입니다. iOS 버전(`tauri.ios.conf.json`)과 같은 값으로 함께 올립니다.
 - 원본 키스토어 파일과 비밀번호는 저장소에 절대 커밋하지 않고, 오프라인 암호화 백업으로만 보관합니다.
 
 ## 2. Google Play 내부 테스트 연결 절차

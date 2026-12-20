@@ -378,6 +378,17 @@ export const en = {
     'Custom slide show: present selected slides in a chosen order (create several, then start with one click)',
   ribbonGroupSetUp: 'Set Up',
   ribbonSetUpShow: 'Set Up Slide Show',
+  ribbonSetUpShowTip:
+    'Choose how the show advances: by click, by saved timings, or automatically every few seconds',
+  ribbonDlgShowAdvance: 'Advance slides',
+  ribbonDlgShowManual: 'Manually (click or key)',
+  ribbonDlgShowTimings: 'Using saved timings',
+  ribbonDlgShowTimingsNote:
+    'Slides without a saved timing wait for a click. Record timings with Rehearse Timings.',
+  ribbonDlgShowEvery: 'Automatically after a set time',
+  ribbonDlgShowSeconds: 'Seconds per slide ({min}–{max})',
+  ribbonDlgShowLoop: 'Loop continuously until Esc',
+  ribbonDlgShowSessionNote: 'Applies while this document is open. It is not saved in the file.',
   ribbonNotSupported: '{name} (not supported yet)',
   ribbonHideSlide: 'Hide Slide',
   ribbonHideSlideTip:

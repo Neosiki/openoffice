@@ -397,6 +397,17 @@ export const it = {
     'Presentazione personalizzata: presenta alcune diapositive in un ordine scelto (creane diverse, poi avviale con un clic)',
   ribbonGroupSetUp: 'Imposta',
   ribbonSetUpShow: 'Imposta Presentazione',
+  ribbonSetUpShowTip:
+    'Scegli come avanza la presentazione: con un clic, con gli intervalli salvati o automaticamente ogni pochi secondi',
+  ribbonDlgShowAdvance: 'Avanzamento diapositive',
+  ribbonDlgShowManual: 'Manuale (clic o tasto)',
+  ribbonDlgShowTimings: 'Usa gli intervalli salvati',
+  ribbonDlgShowTimingsNote:
+    'Le diapositive senza intervallo salvato attendono un clic. Registra gli intervalli con Prova Intervalli.',
+  ribbonDlgShowEvery: 'Automaticamente dopo un tempo fisso',
+  ribbonDlgShowSeconds: 'Secondi per diapositiva ({min}–{max})',
+  ribbonDlgShowLoop: 'Ripeti a ciclo continuo fino alla pressione di Esc',
+  ribbonDlgShowSessionNote: 'Vale finché questo documento è aperto. Non viene salvato nel file.',
   ribbonNotSupported: '{name} (non ancora supportato)',
   ribbonHideSlide: 'Nascondi Diapositiva',
   ribbonHideSlideTip:

@@ -10,7 +10,9 @@ Editor PDF mempunyai lima tab pada reben: **Laman Utama / Anotasi / Edit / Halam
 - Mengalihkan paparan: hidupkan **Alat Tangan** (tab Laman Utama dan Pandangan) dan seret untuk mengalihkan halaman ke semua arah. Semasa ia hidup, menyeret tidak memilih teks dan klik biasa masih membuka pautan. Menyeret sambil menekan butang tengah (roda) mengalihkan paparan tanpa alat ini. Esc atau memilih alat lain mematikannya. Apabila tiada teks dipilih, tekan H untuk menghidupkan atau mematikannya. Satu klik butang tengah memulakan tatal automatik.
 - Putaran: setiap halaman atau kesemua halaman melalui menu Halaman, dan putaran itu ditulis semula semasa menyimpan.
 - Carian: ctrl+F untuk mencari teks penuh, dengan semua hasil ditanda.
+- Ganti: klik anak panah di sebelah kiri bar carian, atau tekan ctrl+H, untuk membuka baris penggantian. **Ganti** menukar padanan semasa dan **Ganti Semua** menukar seluruh dokumen; satu kali buat asal sudah memadai untuk mengembalikannya. Jika panjang teks baharu berbeza, baki baris itu turut beralih, tetapi tiada apa-apa berpindah ke baris seterusnya. Hasilnya menyatakan halaman yang barisnya mungkin melepasi kawasan teks atau menindih teks di sebelah. Perkataan dalam imej imbasan tidak diganti.
 - PDF yang disulitkan: prompts pertanyaan kata laluan dalam tetingkap kecil tersendiri, dan kata laluan itu hanya digunakan untuk sesi ini. Dokumen seperti ini boleh disunting dan disimpan; apabila disimpan, kata laluannya kekal. **Anotasi → Lindung** menetapkan, menukar atau membuang kata laluan dan perkara yang dibenarkan kepada pembaca.
+- Pada tab **Pandangan**, pilih **Bentang** atau tekan F5 untuk bermula dari halaman pertama dalam skrin penuh. Ctrl+F5 bermula dari halaman semasa. Tekan Page Up atau Page Down untuk ke halaman sebelumnya atau seterusnya. Tekan Esc untuk keluar.
 
 ## Memilih teks dan menanda (Anotasi)
 
@@ -67,7 +69,7 @@ Alat lukis yang disediakan: **dakwat, segi empat, elips, garis lurus, anak panah
 - **Tandatangan imej**: letakkan gambar sebagai tanda tangan.
 - Tandatangan yang telah disimpan boleh digunakan semula.
 - **Tandatangan sertifikat** (tab Anotasi): tandatangani dengan sertifikat daripada storan sistem atau fail .p12/.pfx; pilihan tunjukkan tandatangan pada halaman, dan pilihan bersertifikatkan dokumen daripada perubahan kemudian.
-- Menandatangani sentiasa menulis **fail baharu** (kemas kini bertambah — tandatangan terdahulu kekal sah) dan membuka salinan bertandatangan di tempatnya. Simpan dahulu: tandatangan meliputi fail seperti tersimpan pada cakera.
+- Menandatangani sentiasa menulis **fail baharu** (kemas kini bertambah — tandatangan terdahulu kekal sah) dan membuka salinan bertandatangan di tempatnya. Simpan dahulu: tandatangan meliputi fail seperti tersimpan pada cakera. Mengubah PDF yang ditandatangani lalu menyimpannya menjadikan tandatangannya tidak sah. Anda ditanya sebelum itu berlaku, dan simpanan automatik tidak menyentuh fail itu. Gunakan **Simpan Sebagai** untuk mengekalkan fail yang ditandatangani.
 - Sepanduk di atas dokumen menyenaraikan tandatangan sedia ada; **Lihat tandatangan** menunjukkan kesahihan, liputan dan rantaian sertifikat setiap satu. Pembatalan (CRL/OCSP) tidak disemak.
 
 ## Operasi halaman (Halaman)

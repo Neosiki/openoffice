@@ -31,6 +31,7 @@ import {
   type SubscriptionChildRegistry,
   type SubscriptionSpawn,
 } from '../subscription/process'
+import { agentCommandSpawnEnv } from './command-env'
 import { agentPolicyVerdict, webHostOf } from './policy'
 import { DECLINED_BY_PERSON, denyMessage } from './messages'
 import type {
@@ -423,6 +424,7 @@ export async function startClaudeAgentSession(
     child = spawnSubscriptionProgram(program, args, {
       cwd: options.projectRoot,
       baseEnv: deps.baseEnv,
+      ...agentCommandSpawnEnv(options.commandEnv),
       spawn: deps.spawn,
       registry: deps.registry,
       platform,

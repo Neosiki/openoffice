@@ -33,9 +33,10 @@ import './print-layout.css'
 
 /**
  * Which range choices the editor offers (spec 5): none (one page only),
- * all or a typed range (HTML), all or the current page (diagrams, whiteboard).
+ * all or a typed range, all or the current page (diagrams, whiteboard),
+ * or all / current page / typed range (HTML).
  */
-export type SimplePrintRangeChoice = 'none' | 'all-custom' | 'all-current'
+export type SimplePrintRangeChoice = 'none' | 'all-custom' | 'all-current' | 'all-current-custom'
 
 export type SimplePrintRange =
   { kind: 'all' } | { kind: 'current' } | { kind: 'custom'; text: string; ranges: PrintPageRange[] }
@@ -94,6 +95,10 @@ export interface SimplePrintDialogProps {
     range: SimplePrintRange,
     ...request: Parameters<PrintLayoutPreviewRequest>
   ) => ReturnType<PrintLayoutPreviewRequest>
+  /** Optional 0-based initial face index for the live preview (e.g. cursor page). */
+  initialPreviewFace?: number | undefined
+  /** Called with the 0-based face index when the reader turns pages in the live preview. */
+  onPreviewFaceChange?: ((faceIndex: number) => void) | undefined
   job?: PrintLayoutJob | undefined
 }
 
@@ -141,6 +146,8 @@ export function SimplePrintDialog(props: SimplePrintDialogProps): ReactElement {
     labelSpecStore,
     onPreviewFaces,
     onClosePreview,
+    initialPreviewFace,
+    onPreviewFaceChange,
     job,
   } = props
   const id = useId()
@@ -168,7 +175,9 @@ export function SimplePrintDialog(props: SimplePrintDialogProps): ReactElement {
       ? ['all', 'custom']
       : rangeChoice === 'all-current'
         ? ['all', 'current']
-        : []
+        : rangeChoice === 'all-current-custom'
+          ? ['all', 'current', 'custom']
+          : []
 
   const rangeOf = (k: RangeKind, typed: string): SimplePrintRange | null => {
     if (k !== 'custom') return { kind: k }
@@ -249,6 +258,11 @@ export function SimplePrintDialog(props: SimplePrintDialogProps): ReactElement {
 
   const t = (key: Parameters<typeof printLayoutText>[1]) => printLayoutText(lang, key)
   const showSplitPreview = !!onPreviewFaces
+  const oneToOneFace =
+    kind === 'all' &&
+    effectiveOptions.mode === 'single' &&
+    effectiveOptions.sides === 'all' &&
+    !effectiveOptions.reverse
   const problemText = problem
     ? printLayoutIssueText(lang, problem, { pageCount: pages?.length })
     : null
@@ -274,6 +288,8 @@ export function SimplePrintDialog(props: SimplePrintDialogProps): ReactElement {
                 cacheKey={previewCacheKey}
                 fetchFaces={range ? fetchFaces : undefined}
                 problemText={problemText}
+                initialFace={kind === 'all' ? initialPreviewFace : undefined}
+                onFaceChange={onPreviewFaceChange && oneToOneFace ? onPreviewFaceChange : undefined}
               />
             </div>
           )}

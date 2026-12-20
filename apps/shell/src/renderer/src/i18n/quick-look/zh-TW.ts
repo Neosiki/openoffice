@@ -4,6 +4,7 @@ export const zhTW = {
   windowTitle: '快速預覽',
   openInEditor: '在 GenOffice 中開啟',
   revealInFolder: '在資料夾中顯示',
+  deleteFile: '移至資源回收筒',
   close: '關閉',
   prevFile: '上一個檔案 (↑)',
   nextFile: '下一個檔案 (↓)',
@@ -22,14 +23,11 @@ export const zhTW = {
   tabThumbnail: '縮圖預覽',
   tabContent: '內文內容',
   setQuickLookTitle: '快速預覽（空白鍵）',
-  setQuickLookHint:
-    '在 GenOffice 檔案清單中選取檔案後按空白鍵，無需開啟分頁即可快速預覽內容。',
+  setQuickLookHint: '在 GenOffice 檔案清單中選取檔案後按空白鍵，無需開啟分頁即可快速預覽內容。',
   setExplorerSpace: '在 Windows 檔案總管與桌面按空白鍵預覽檔案',
-  setExplorerSpaceDesc:
-    '在檔案總管或桌面上選取檔案並按空白鍵時彈出快速預覽視窗。',
+  setExplorerSpaceDesc: '在檔案總管或桌面上選取檔案並按空白鍵時彈出快速預覽視窗。',
   setKeepInTray: '關閉視窗時保留在系統匣以維持檔案總管預覽',
-  setKeepInTrayDesc:
-    '關閉主視窗後仍在背景待命，以便隨時在檔案總管中使用空白鍵快速預覽。',
+  setKeepInTrayDesc: '關閉主視窗後仍在背景待命，以便隨時在檔案總管中使用空白鍵快速預覽。',
   trayOpen: '開啟 GenOffice',
   trayQuit: '結束 GenOffice',
 } satisfies Record<keyof typeof zh, string>

@@ -153,6 +153,14 @@ describe('V1 mindmap M2 touch editing, format, theme/layout, fields, and sheets'
     expect(el.querySelector('[data-testid="mindmap-sheet-bar"]')).not.toBeNull()
   })
 
+  it('unmounts after the document was closed, as leaving without saving does', async () => {
+    const { el, doc } = await renderWorkspace('edit')
+    const mounted = roots.pop()!
+    doc.dispose()
+    expect(() => act(() => mounted.unmount())).not.toThrow()
+    el.remove()
+  })
+
   it('adds child topics, edits note/label/link with internal-link guard, and undoes cleanly', async () => {
     const { el, doc } = await renderWorkspace('edit')
     const controller = doc.getActiveController()!

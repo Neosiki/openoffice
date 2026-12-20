@@ -196,4 +196,98 @@ export const th = {
     'ทำงานในแผง AI และโหมดเอเจนต์ผ่านโปรโตคอล ACP อย่างเป็นทางการของ Antigravity CLI ตามข้อกำหนดของ Google พนักงานและผู้รับจ้างของ Google อาจดูเนื้อหาที่รับส่ง และเนื้อหาอาจถูกใช้เพื่อปรับปรุงผลิตภัณฑ์ของ Google จึงไม่ควรส่งข้อมูลลับ การใช้เพื่อปรับปรุงกำหนดได้ในการตั้งค่า Antigravity ใช้ได้เฉพาะผู้ที่อายุ 18 ปีขึ้นไป เมื่อเรียกใช้จากแอปนี้จะไม่ใช้เครดิต AI แม้เกินขีดจำกัดของแพ็กเกจ',
   errChatOnly:
     'การเชื่อมต่อ {provider} ใช้ได้เฉพาะในแชต AI สำหรับงานนี้ให้เลือก AI อื่นที่ การตั้งค่า → AI',
+  freeSolarDesc:
+    'สนทนาฟรีได้สูงสุดวันละ 100 ครั้ง โดยไม่ต้องลงชื่อเข้าใช้และไม่ต้องใช้คีย์ API งานที่ยาวอาจนับเป็นหลายครั้ง ใช้เฉพาะเมื่อเปิดไว้ และไม่มี AI อื่นสลับมาใช้เองโดยอัตโนมัติ',
+  freeSolarTurnOn: 'เปิด',
+  freeSolarTurnOff: 'ปิด',
+  freeSolarOn: 'เปิดอยู่',
+  freeSolarOff: 'ปิดอยู่',
+  freeSolarStarting: 'กำลังเริ่ม…',
+  freeSolarQuota:
+    'บทสนทนาฟรีที่เหลือวันนี้: {remaining}/{limit} (รีเซ็ตเวลาเที่ยงคืนตามเวลาเกาหลี)',
+  freeSolarPrivacy:
+    'เมื่อเปิดไว้ เนื้อหาการสนทนาและโทเค็นใช้งานฟรีของการติดตั้งนี้จะถูกส่งไปยังบริการ Solar Free บริการจะระบุประเทศและเครือข่ายจากที่อยู่ที่เชื่อมต่อ หากไม่ให้ความยินยอมที่เป็นทางเลือก จะไม่เก็บบทสนทนา',
+  errSolarDaily: 'ใช้บทสนทนาฟรีของวันนี้หมดแล้ว จะรีเซ็ตเวลาเที่ยงคืนตามเวลาเกาหลี',
+  errSolarDailyReset: 'ใช้บทสนทนาฟรีของวันนี้หมดแล้ว ใช้ได้อีกครั้งตั้งแต่ {time}',
+  errSolarNetworkDaily:
+    'การใช้งานฟรีของเครือข่ายนี้สำหรับวันนี้หมดแล้ว ใช้เครือข่ายอื่น หรือลองอีกครั้งหลังเที่ยงคืนตามเวลาเกาหลี',
+  errSolarMonth: 'โควตา Solar Freeของเดือนนี้หมดแล้ว ใช้ได้อีกครั้งในเดือนหน้า',
+  errSolarShared:
+    'การใช้งานฟรีบนเครือข่ายนี้ถูกจำกัดเพราะวันนี้มีการใช้จากหลายเครือข่าย แต่ยังใช้ต่อได้บนเครือข่ายที่ใช้ไปแล้ววันนี้',
+  errSolarTooNew: 'การใช้งานฟรีถูกจำกัดชั่วคราว โปรดลองอีกครั้งในอีกไม่กี่ชั่วโมง',
+  errSolarRevoked: 'สิทธิ์การใช้งานฟรีถูกเพิกถอน โปรดเปิด Solar Free อีกครั้งใน การตั้งค่า → AI',
+  errSolarRegion: 'ขณะนี้ไม่สามารถเริ่มใช้ Solar Free จากต่างประเทศได้ โปรดลองอีกครั้งภายหลัง',
+  errSolarNetwork: 'ไม่สามารถใช้ Solar Free บนเครือข่ายนี้ (คลาวด์หรือโฮสติ้ง)',
+  errSolarInstallLimit: 'มีการติดตั้งบนเครือข่ายนี้เริ่มใช้งานฟรีมากเกินไป โปรดลองอีกครั้งพรุ่งนี้',
+  errSolarPaused: 'Solar Free หยุดให้บริการชั่วคราว จะตรวจสอบอีกครั้งเมื่อเปิดแอปครั้งถัดไป',
+  errSolarInstallsPaused: 'ขณะนี้ไม่สามารถเริ่มใช้ Solar Free ได้ โปรดลองอีกครั้งภายหลัง',
+  errSolarTooLarge: 'เนื้อหายาวเกินไป โปรดย่อการสนทนาแล้วลองอีกครั้ง',
+  errSolarRejected: 'ไม่สามารถประมวลผลคำขอได้ โปรดย่อเนื้อหาหรือนำรูปภาพออกแล้วลองอีกครั้ง',
+  errSolarFailed: 'ไม่สามารถประมวลผลคำขอได้',
+  errSolarUnavailable: 'เกิดข้อผิดพลาดชั่วคราว โปรดลองอีกครั้งในอีกสักครู่',
+  errSolarUnreachable: 'ไม่สามารถเชื่อมต่อกับ Solar Free ได้ โปรดตรวจสอบการเชื่อมต่ออินเทอร์เน็ต',
+  errSolarOffTopic: 'Solar Free ใช้ได้เฉพาะงานเอกสารในแอปนี้ โปรดส่งคำขอที่เกี่ยวกับเอกสารของคุณ',
+  connectFreeSolarTitle: 'Solar Free ปิดอยู่',
+  connectFreeSolarBody:
+    'เปิด Solar Free ใน การตั้งค่า → AI เพื่อใช้ได้ทันทีโดยไม่ต้องลงชื่อเข้าใช้ หรือจะเลือก AI อื่นก็ได้',
+  freeSolarQuotaLine: 'วันนี้เหลือบทสนทนาฟรี {remaining} จาก {limit} ครั้ง',
+  freeSolarQuotaTip: 'วันนี้เหลือบทสนทนาฟรี {remaining} ครั้ง',
+  freeSolarStatusOn: 'เชื่อมต่อแล้ว',
+  freeSolarStatusInUse: 'เชื่อมต่อแล้ว · กำลังใช้',
+  freeSolarStatusOff: 'ยังไม่เชื่อมต่อ',
+  freeSolarBadgeFree: 'ฟรี',
+  freeSolarBadgeKey: 'คีย์ของตัวเอง',
+  freeSolarKeyOpen: 'ใช้คีย์ Upstage ของฉันเอง',
+  freeSolarKeyTitle: 'คีย์ API ของ Upstage',
+  freeSolarKeyMake: 'สร้างคีย์',
+  freeSolarKeyConnect: 'เชื่อมต่อ',
+  freeSolarKeyCost: 'เมื่อใช้คีย์ Upstage ของคุณเอง ค่าใช้จ่ายจะเรียกเก็บจากบัญชี Upstage ของคุณ',
+  freeSolarKeyInUse: 'คีย์ Upstage ของคุณ · ไม่จำกัดต่อวัน เรียกเก็บจากบัญชี Upstage',
+  freeSolarKeyDisconnect: 'ยกเลิกการเชื่อมต่อคีย์',
+  freeSolarKeyInvalid: 'ใช้คีย์นี้ไม่ได้ โปรดตรวจสอบว่าคัดลอกคีย์มาครบ',
+  freeSolarKeyNetwork: 'ตรวจสอบคีย์ไม่ได้ โปรดตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วกดอีกครั้ง',
+  freeSolarOtherAi: 'ตั้งค่า AI อื่น',
+  freeSolarExhausted:
+    'ใช้บทสนทนา Solar Free {limit} ครั้งของวันนี้หมดแล้ว ใช้ฟรีได้อีกครั้งตั้งแต่ {time}',
+  freeSolarStartTitle: 'เริ่มใช้ด้วย Solar Free',
+  freeSolarStartBody:
+    'ไม่ต้องใช้คีย์และไม่ต้องสมัคร สนทนาฟรีได้สูงสุดวันละ 100 ครั้ง งานที่ยาวอาจนับเป็นหลายครั้ง เนื้อหาที่ส่งให้ AI จะถูกส่งไปยัง Upstage และหากไม่ให้ความยินยอมที่เป็นทางเลือก จะไม่เก็บบทสนทนา',
+  guideOtherFreeTitle: 'เชื่อมต่อ AI ฟรีอื่น',
+  guideOtherFreeBody: 'เชื่อมต่อ OpenRouter หรือ Google Gemini',
+  freeSolarSectionTitle: 'ใช้ฟรี',
+  freeSolarSectionBody: 'แม้ไม่มีการสมัครสมาชิก ก็เชื่อมต่อ AI ฟรีและใช้ได้ทันที มีขีดจำกัดต่อวัน',
+  freeSolarProvidedBy: 'AI ฟรีที่ให้บริการโดย Upstage',
+  freeSolarOfferTitle: 'ส่งด้วย Solar Free เลยไหม',
+  freeSolarOfferBody:
+    'สนทนาฟรีได้วันละสูงสุด 100 ครั้งโดยไม่ต้องลงชื่อเข้าใช้ งานที่ยาวอาจนับเป็นหลายครั้ง เนื้อหาที่ส่งจะไปที่ Upstage และหากไม่ให้ความยินยอมที่เป็นทางเลือก จะไม่เก็บบทสนทนา',
+  freeSolarOfferSend: 'ส่งด้วย Solar Free',
+  freeSolarOfferOther: 'เชื่อมต่อ AI อื่น',
+  // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
+  freeSolarCollector: 'ผู้เก็บรวบรวม: Upstage',
+  freeSolarNoticeLead:
+    'เพื่อให้บริการ Solar Free จะมีการเก็บรวบรวมข้อมูลต่อไปนี้โดยอัตโนมัติ ไม่ว่าคุณจะให้ความยินยอมหรือไม่',
+  freeSolarNoticeItems:
+    'รายการ: ข้อมูลการเชื่อมต่อ (IP), โทเค็นการติดตั้งแอป, บันทึกการใช้บริการ\nวัตถุประสงค์: การยืนยันตัวตนของ Solar Free, การจัดการขีดจำกัดการใช้งาน, การป้องกันการใช้งานโดยมิชอบ\nระยะเวลาเก็บรักษา: 1 ปี',
+  freeSolarPrivacyPolicy: 'นโยบายความเป็นส่วนตัว',
+  freeSolarDataLead:
+    'จะเก็บบทสนทนาก็ต่อเมื่อคุณยินยอมทั้งสองข้อด้านล่าง หากไม่ยินยอม บทสนทนาจะใช้เพื่อสร้างคำตอบเท่านั้นและจะไม่ถูกเก็บ',
+  freeSolarDataAll: 'ยินยอมทุกข้อที่เป็นทางเลือก',
+  freeSolarDataUse: '[ทางเลือก] 1. ความยินยอมให้ใช้บทสนทนา',
+  freeSolarDataUseDetail:
+    'บทสนทนา (คำขอและคำตอบ) จะถูกเก็บและใช้เพื่อวินิจฉัยบริการ ประเมินโมเดล และฝึกโมเดล\nระยะเวลาเก็บรักษา: 1 ปี\nโมเดลที่ฝึกด้วยข้อมูลนี้แล้วจะไม่ถูกลบ\nคุณปฏิเสธการให้ความยินยอมได้ และการปฏิเสธไม่จำกัดการใช้ Solar Free',
+  freeSolarDataUseTerms: 'ข้อกำหนดการให้บริการ ข้อ 22',
+  freeSolarDataPersonal: '[ทางเลือก] 2. ความยินยอมให้เก็บรวบรวมและใช้ข้อมูลส่วนบุคคล',
+  freeSolarDataPersonalDetail:
+    'รายการ: ข้อมูลส่วนบุคคลที่อยู่ในบทสนทนา\nวัตถุประสงค์: วินิจฉัยบริการ ประเมินโมเดล ฝึกโมเดล\nข้อมูลส่วนบุคคล เช่น หมายเลขโทรศัพท์และอีเมล จะถูกปิดบังก่อนจัดเก็บ\nระยะเวลาเก็บรักษา: 1 ปี\nคุณปฏิเสธการให้ความยินยอมได้ และการปฏิเสธไม่จำกัดการใช้ Solar Free',
+  freeSolarDataDetails: 'รายละเอียด',
+  freeSolarDataWithdraw:
+    'ปิดได้ทุกเมื่อในการตั้งค่า เมื่อปิดแล้วจะไม่เก็บอีก และจะลบข้อมูลต้นฉบับที่เก็บไว้เมื่อครบ 5 วัน',
+  freeSolarDataNoDrive: 'ระหว่างที่ให้ความยินยอม จะไม่ส่งไฟล์ Google ไดรฟ์ไปยัง Solar Free',
+  freeSolarDataAgreedOn: 'ยินยอมเมื่อ {date}',
+  freeSolarDataWithdrawn: 'นับจากนี้จะไม่เก็บอีก ข้อมูลต้นฉบับที่เก็บไว้จะถูกลบใน 5 วัน',
+  freeSolarMinAge:
+    'Solar Free ใช้ได้เฉพาะผู้ที่มีอายุ 14 ปีขึ้นไป ผู้ที่อายุต่ำกว่า 14 ปีต้องได้รับความยินยอมจากผู้แทนโดยชอบธรรม',
+  freeSolarTermsName: 'ข้อกำหนดการให้บริการของ Upstage',
+  freeSolarTermsPress: 'เมื่อกด [{button}] จะถือว่าคุณยอมรับ{terms}',
+  // every language but Korean carries the English text until then
 } satisfies Record<keyof typeof zh, string>

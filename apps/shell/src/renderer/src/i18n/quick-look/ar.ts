@@ -4,6 +4,7 @@ export const ar = {
   windowTitle: 'معاينة سريعة',
   openInEditor: 'فتح في GenOffice',
   revealInFolder: 'إظهار في المجلد',
+  deleteFile: 'نقل إلى سلة المهملات',
   close: 'إغلاق',
   prevFile: 'الملف السابق (↑)',
   nextFile: 'الملف التالي (↓)',

@@ -9,7 +9,7 @@
 
 use std::collections::HashSet;
 use std::fs::File;
-use std::io::Read;
+use std::io::{Cursor, Read, Seek};
 use std::path::Path;
 
 use crate::escher::{self, Blip};
@@ -51,6 +51,12 @@ pub(crate) struct XlsBinary {
     pub(crate) styles: XlsStyles,
     /// Built-in Print_Area / Print_Titles names from the globals.
     pub(crate) print_names: Vec<XlsPrintName>,
+    /// A BIFF8 workbook whose CODEPAGE record names something other than
+    /// UTF-16 (1200). BIFF8 strings are UTF-16 (or its Latin-1 low half)
+    /// whatever that record says, and Excel ignores it; calamine trusts it
+    /// and turns every Korean cell into Windows-1252 mojibake. Some bank
+    /// exports write 1252 here (external user report, 2026-12-14).
+    pub(crate) biff8_codepage_misdeclared: bool,
 }
 
 /// Reads the .xls binary layer. `None` when the file is not an OLE2 workbook
@@ -58,6 +64,20 @@ pub(crate) struct XlsBinary {
 /// stream.
 pub(crate) fn read_xls_binary(source: &Path) -> Option<XlsBinary> {
     let mut container = cfb::CompoundFile::open(File::open(source).ok()?).ok()?;
+    read_xls_binary_from_compound(&mut container)
+}
+
+/// Reads the .xls binary layer from an in-memory container copy (used after
+/// CFB directory-tree repair so styles, widths, drawings, and print setup are
+/// preserved alongside calamine's cells).
+pub(crate) fn read_xls_binary_from_bytes(bytes: &[u8]) -> Option<XlsBinary> {
+    let mut container = cfb::CompoundFile::open(Cursor::new(bytes)).ok()?;
+    read_xls_binary_from_compound(&mut container)
+}
+
+fn read_xls_binary_from_compound<R: Read + Seek>(
+    container: &mut cfb::CompoundFile<R>,
+) -> Option<XlsBinary> {
     let mut stream = ["/Workbook", "/Book"]
         .into_iter()
         .find_map(|name| container.open_stream(name).ok())?;
@@ -269,5 +289,28 @@ fn walk(data: &[u8]) -> XlsBinary {
         sheets,
         styles,
         print_names,
+        biff8_codepage_misdeclared: biff8_codepage_misdeclared(data, &records),
     }
+}
+
+/// True when the globals substream opens with a BIFF8 BOF (version 0x0600)
+/// and its CODEPAGE record declares anything but 1200.
+fn biff8_codepage_misdeclared(data: &[u8], records: &[Record]) -> bool {
+    let Some(bof) = records.first().filter(|r| r.id == 0x0809 && r.len >= 2) else {
+        return false;
+    };
+    let version = payload(data, bof);
+    if u16::from_le_bytes([version[0], version[1]]) != 0x0600 {
+        return false;
+    }
+    records
+        .iter()
+        .skip(1)
+        .take_while(|r| r.id != 0x0809)
+        .find(|r| r.id == 0x0042 && r.len >= 2)
+        .map(|r| {
+            let bytes = payload(data, r);
+            u16::from_le_bytes([bytes[0], bytes[1]]) != 1200
+        })
+        .unwrap_or(false)
 }

@@ -4,7 +4,7 @@ Home è la pagina iniziale di GenOffice: una barra di navigazione a sinistra; a 
 
 ## Navigazione laterale
 
-- **Recenti**: i file che hai aperto di recente. Ogni riga è datata — oggi, ieri o la data.
+- **Recenti**: i file che hai aperto di recente. Ogni riga è datata — oggi, ieri o la data. In Impostazioni → Generali puoi nascondere l’elenco nella schermata iniziale o disattivare la registrazione. Puoi anche cancellare l’elenco da qui.
 - **Preferiti**: i file che hai messo tra i preferiti. Passa il puntatore su una riga di file e fai clic sulla stella per aggiungerlo o rimuoverlo. **Sposta nel gruppo** nel menu ⋯ ordina i preferiti in gruppi con nome; la vista Preferiti filtra per gruppo.
 - **Guida dell’utente**: apre questa guida.
 - **Ask AI**: il pannello della base di conoscenza — poni domande e ottieni risposte citate dai tuoi file preferiti (vedi sotto).

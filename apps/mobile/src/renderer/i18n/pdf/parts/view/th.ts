@@ -10,6 +10,7 @@ export const th = {
   pdfViewPageBroken: 'แสดงหน้านี้ไม่ได้',
   pdfViewPageLabel: 'หน้า {page}',
   pdfViewPageIndicator: 'หน้า {page} จาก {count}',
+  pdfViewFastScrollbar: 'แถบเลื่อนด่วน',
   pdfViewInternalLink: 'ไปยังหน้าที่ลิงก์ไว้',
   pdfViewPasswordTitle: 'PDF นี้ถูกเข้ารหัส',
   pdfViewPasswordBody: '"{name}" ได้รับการป้องกันด้วยรหัสผ่าน โปรดป้อนรหัสผ่านเพื่อเปิด',

@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path'
 import type {
   AgentCodexWebSearch,
+  AgentCommandEnv,
   AgentPermissionAnswer,
   AgentPermissionMode,
   AgentSession,
@@ -99,6 +100,17 @@ class AgentPrepareError extends Error {
   }
 }
 
+async function agentCommandEnvSafely(
+  commandEnv: AgentManagerDeps['commandEnv'],
+): Promise<AgentCommandEnv | undefined> {
+  if (!commandEnv) return undefined
+  try {
+    return await commandEnv()
+  } catch {
+    return undefined
+  }
+}
+
 async function prepared<T>(step: AgentPrepareStep, run: () => Promise<T>): Promise<T> {
   try {
     return await run()
@@ -185,6 +197,11 @@ export interface AgentManagerDeps {
    */
   buildSkills?: ((projectRoot: string) => Promise<AgentSkillBundle | undefined>) | undefined
   emit: (ownerId: number, sessionId: string, event: AgentSessionEvent) => void
+  /**
+   * what the program's environment gets so its commands find the app's own runtime and page
+   * render (agent-command-env.ts); every session awaits it. Undefined adds nothing
+   */
+  commandEnv?: (() => Promise<AgentCommandEnv | undefined>) | undefined
   platform?: NodeJS.Platform | undefined
 }
 
@@ -566,6 +583,9 @@ export function createAgentManager(deps: AgentManagerDeps): AgentManager {
         release(entry)
         return true
       }
+      // asked first, awaited before the program starts: the bundled Python's verdict can still
+      // be coming (its check has its own time limit); a failure here only adds nothing
+      const commandEnvReady = agentCommandEnvSafely(deps.commandEnv)
       try {
         const sessionDir = await prepared('session-folder', () => makeAgentSessionFolder())
         entry.sessionDir = sessionDir
@@ -624,6 +644,8 @@ export function createAgentManager(deps: AgentManagerDeps): AgentManager {
             metadata.set(key, join(folder, '.ieumoffice'))
           }
         }
+        const commandEnv = await commandEnvReady
+        if (stopped()) return STOPPED_WHILE_STARTING
         const options: AgentSessionOptions = {
           projectRoot,
           mode: request.mode,
@@ -638,6 +660,7 @@ export function createAgentManager(deps: AgentManagerDeps): AgentManager {
           appMcp: appMcp ? { url: appMcp.url, token: appMcp.token } : undefined,
           userMcpRelays: relayList.length > 0 ? relayList : undefined,
           sessionDir,
+          commandEnv,
         }
         const onEvent = (event: AgentSessionEvent): void => {
           deps.emit(ownerId, id, event)

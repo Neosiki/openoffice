@@ -119,15 +119,20 @@ export interface RecentMetaEntry {
   readonly id: string
   readonly folderId?: string
   readonly folderName?: string
+  /** A kept copy of a document another app handed over (no rename, star, or delete). */
+  readonly received?: boolean
 }
 
 export interface StorageUsage {
   readonly recoveryBytes: number
   readonly tempBytes: number
   readonly backupBytes: number
+  /** Kept copies of received documents; missing from older backends. */
+  readonly receivedBytes?: number
 }
 
-export type ClearStorageKind = 'temp' | 'recovery'
+/** `received` removes the kept copies of received documents and their recent rows. */
+export type ClearStorageKind = 'temp' | 'recovery' | 'received'
 
 export interface ClearStorageResult {
   readonly freedBytes: number

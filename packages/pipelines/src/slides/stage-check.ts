@@ -7,15 +7,14 @@
 import { EMU_PER_PX_96 } from '@genoffice/pptx-render'
 import type { OutlineIssue, OutlinePage } from './outline'
 import { PLACEHOLDER } from './outline'
-import type { PageSpec } from './page-spec'
+import { elementParagraphs, type PageSpec } from './page-spec'
 import type { SpecFill, SpecLinearGradient, SpecPathGradient } from './page-effects'
 import type { SlideTemplateEffect } from './templates/contract'
 
 export function pageText(spec: PageSpec): string {
   const parts: string[] = []
   for (const el of spec.elements) {
-    if (el.type === 'image') continue
-    for (const p of el.paragraphs ?? []) for (const r of p.runs) parts.push(r.text)
+    for (const p of elementParagraphs(el)) for (const r of p.runs) parts.push(r.text)
   }
   return parts.join('\n')
 }
@@ -69,7 +68,10 @@ function pageAppearance(spec: PageSpec): { colors: string[]; effects: Set<SlideT
   }
   addFill(spec.background)
   for (const el of spec.elements) {
-    if (el.type === 'image') continue
+    if (el.type === 'table') {
+      addColor(el.rule?.color)
+      for (const row of el.rows) for (const cell of row) addColor(cell.fill)
+    }
     if (el.type === 'shape') {
       const fillPaints = addFill(el.fill)
       const { stroke } = el
@@ -108,7 +110,7 @@ function pageAppearance(spec: PageSpec): { colors: string[]; effects: Set<SlideT
         addColor(glow.color, visible)
       }
     }
-    for (const p of el.paragraphs ?? []) {
+    for (const p of elementParagraphs(el)) {
       for (const r of p.runs) {
         if (r.gradient) addGradient(r.gradient, 'gradient-text', !!r.text.trim())
         else addColor(r.color)

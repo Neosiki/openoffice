@@ -26,7 +26,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { BrowserWindow, app, dialog, ipcMain, session } from 'electron'
+import { BrowserWindow, app, dialog, clipboard, ipcMain, nativeImage, session } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import {
   configuredDefaultSaveDir,
@@ -376,6 +376,24 @@ let registered = false
 export function registerMindmapExportIpc(options: ExportIpcOptions): void {
   if (registered) return
   registered = true
+
+  ipcMain.handle(MINDMAP_CHANNELS.copyImage, (_event, value: unknown): boolean => {
+    const bytes = bytesOf(value)
+    if (!bytes || bytes.byteLength < 24 || !(isPng(bytes) && bytes.byteLength <= MAX_PNG_BYTES))
+      return false
+    const buffer = Buffer.from(bytes)
+    const width = buffer.readUInt32BE(16)
+    const height = buffer.readUInt32BE(20)
+    if (!width || !height || width * height > 64_000_000) return false
+    try {
+      const image = nativeImage.createFromBuffer(buffer)
+      if (image.isEmpty()) return false
+      clipboard.writeImage(image)
+      return true
+    } catch {
+      return false
+    }
+  })
 
   ipcMain.handle(MINDMAP_CHANNELS.exportPng, async (e, request: unknown): Promise<ExportResult> => {
     const bytes = bytesOf(fieldOf(request, 'bytes'))

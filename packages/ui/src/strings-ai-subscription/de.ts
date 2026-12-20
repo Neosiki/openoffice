@@ -207,4 +207,116 @@ export const de = {
     'Läuft im AI-Bereich und im Agentenmodus über das offizielle Antigravity-CLI-ACP-Protokoll. Nach den Bedingungen von Google können Mitarbeitende und Auftragnehmer von Google die ausgetauschten Inhalte einsehen, und sie können zur Verbesserung von Google-Produkten verwendet werden. Senden Sie daher keine vertraulichen Unterlagen. Ob sie zur Verbesserung genutzt werden, legen Sie in den Antigravity-Einstellungen fest. Nur ab 18 Jahren. Aus dieser App gestartet werden nach Erreichen des Tariflimits keine KI-Guthaben verbraucht.',
   errChatOnly:
     'Die Verbindung zu {provider} funktioniert nur im KI-Chat. Wählen Sie für diese Aufgabe unter Einstellungen → KI eine andere KI.',
+  freeSolarDesc:
+    'Bis zu 100 kostenlose Unterhaltungen pro Tag, ohne Anmeldung und ohne API-Schlüssel. Eine lange Aufgabe kann als mehrere Unterhaltungen zählen. Es wird nur genutzt, solange es eingeschaltet ist, und keine andere KI wechselt von selbst dorthin.',
+  freeSolarTurnOn: 'Einschalten',
+  freeSolarTurnOff: 'Ausschalten',
+  freeSolarOn: 'Ein',
+  freeSolarOff: 'Aus',
+  freeSolarStarting: 'Wird gestartet…',
+  freeSolarQuota:
+    'Heute verbleibende kostenlose Unterhaltungen: {remaining}/{limit} (Zurücksetzung um Mitternacht koreanischer Zeit)',
+  freeSolarPrivacy:
+    'Solange es eingeschaltet ist, werden Ihre Unterhaltung und das Nutzungstoken dieser Installation an den Dienst Solar Free gesendet. Der Dienst bestimmt Land und Netzwerk anhand der Verbindungsadresse. Ohne die optionale Einwilligung werden Ihre Unterhaltungen nicht gespeichert.',
+  errSolarDaily:
+    'Die kostenlosen Unterhaltungen für heute sind aufgebraucht. Sie werden um Mitternacht koreanischer Zeit zurückgesetzt.',
+  errSolarDailyReset:
+    'Die kostenlosen Unterhaltungen für heute sind aufgebraucht. Ab {time} können Sie es wieder nutzen.',
+  errSolarNetworkDaily:
+    'Die kostenlose Nutzung dieses Netzwerks für heute ist aufgebraucht. Verwenden Sie ein anderes Netzwerk oder versuchen Sie es nach Mitternacht koreanischer Zeit erneut.',
+  errSolarMonth:
+    'Das Solar-Free-Kontingent dieses Monats ist aufgebraucht. Ab nächstem Monat ist es wieder verfügbar.',
+  errSolarShared:
+    'Die kostenlose Nutzung ist in diesem Netzwerk eingeschränkt, weil sie heute in mehreren Netzwerken verwendet wurde. In den heute bereits verwendeten Netzwerken funktioniert sie weiter.',
+  errSolarTooNew:
+    'Die kostenlose Nutzung ist vorübergehend eingeschränkt. Versuchen Sie es in einigen Stunden erneut.',
+  errSolarRevoked:
+    'Die kostenlose Nutzung wurde widerrufen. Schalten Sie Solar Free unter Einstellungen → KI erneut ein.',
+  errSolarRegion:
+    'Solar Free kann derzeit nicht aus dem Ausland neu gestartet werden. Versuchen Sie es später erneut.',
+  errSolarNetwork: 'In diesem Netzwerk (Cloud oder Hosting) kann Solar Free nicht genutzt werden.',
+  errSolarInstallLimit:
+    'In diesem Netzwerk wurden zu viele Installationen gestartet. Versuchen Sie es morgen erneut.',
+  errSolarPaused: 'Solar Free ist pausiert. Beim nächsten Start der App wird es erneut geprüft.',
+  errSolarInstallsPaused:
+    'Solar Free kann gerade nicht gestartet werden. Versuchen Sie es später erneut.',
+  errSolarTooLarge:
+    'Der Inhalt ist zu lang. Kürzen Sie die Unterhaltung und versuchen Sie es erneut.',
+  errSolarRejected:
+    'Die Anfrage konnte nicht verarbeitet werden. Kürzen Sie den Inhalt oder lassen Sie Bilder weg und versuchen Sie es erneut.',
+  errSolarFailed: 'Die Anfrage konnte nicht verarbeitet werden.',
+  errSolarUnavailable:
+    'Ein vorübergehender Fehler ist aufgetreten. Versuchen Sie es gleich noch einmal.',
+  errSolarUnreachable: 'Solar Free war nicht erreichbar. Prüfen Sie Ihre Internetverbindung.',
+  errSolarOffTopic:
+    'Solar Free ist nur für die Dokumentarbeit in dieser App gedacht. Senden Sie stattdessen eine Anfrage zu Ihrem Dokument.',
+  connectFreeSolarTitle: 'Solar Free ist ausgeschaltet',
+  connectFreeSolarBody:
+    'Schalten Sie Solar Free unter Einstellungen → KI ein, um es sofort ohne Anmeldung zu nutzen. Sie können auch eine andere KI wählen.',
+  freeSolarQuotaLine: 'Heute noch {remaining} von {limit} kostenlosen Unterhaltungen',
+  freeSolarQuotaTip: 'Heute noch {remaining} kostenlose Unterhaltungen',
+  freeSolarStatusOn: 'Verbunden',
+  freeSolarStatusInUse: 'Verbunden · in Verwendung',
+  freeSolarStatusOff: 'Nicht verbunden',
+  freeSolarBadgeFree: 'Kostenlos',
+  freeSolarBadgeKey: 'Eigener Schlüssel',
+  freeSolarKeyOpen: 'Eigenen Upstage-Schlüssel verwenden',
+  freeSolarKeyTitle: 'Upstage-API-Schlüssel',
+  freeSolarKeyMake: 'Schlüssel erstellen',
+  freeSolarKeyConnect: 'Verbinden',
+  freeSolarKeyCost: 'Mit Ihrem eigenen Upstage-Schlüssel wird Ihr Upstage-Konto belastet.',
+  freeSolarKeyInUse: 'Ihr Upstage-Schlüssel · kein Tageslimit, wird Ihrem Upstage-Konto berechnet',
+  freeSolarKeyDisconnect: 'Schlüssel trennen',
+  freeSolarKeyInvalid:
+    'Dieser Schlüssel kann nicht verwendet werden. Prüfen Sie, ob Sie ihn vollständig kopiert haben.',
+  freeSolarKeyNetwork:
+    'Der Schlüssel konnte nicht geprüft werden. Prüfen Sie die Internetverbindung und drücken Sie erneut.',
+  freeSolarOtherAi: 'Andere KI einstellen',
+  freeSolarExhausted:
+    'Die {limit} Solar-Free-Unterhaltungen für heute sind aufgebraucht. Ab {time} können Sie es wieder kostenlos nutzen.',
+  freeSolarStartTitle: 'Mit Solar Free starten',
+  freeSolarStartBody:
+    'Ohne Schlüssel und ohne Anmeldung, bis zu 100 Unterhaltungen pro Tag kostenlos. Eine lange Aufgabe kann als mehrere Unterhaltungen zählen. Was Sie an die KI senden, geht an Upstage; ohne die optionale Einwilligung werden Ihre Unterhaltungen nicht gespeichert.',
+  guideOtherFreeTitle: 'Andere kostenlose KI verbinden',
+  guideOtherFreeBody: 'OpenRouter oder Google Gemini verbinden.',
+  freeSolarSectionTitle: 'Kostenlos nutzen',
+  freeSolarSectionBody:
+    'Auch ohne Abonnement können Sie eine kostenlose KI verbinden und sofort nutzen. Es gibt ein Tageslimit.',
+  freeSolarProvidedBy: 'Kostenlose KI, bereitgestellt von Upstage',
+  freeSolarOfferTitle: 'Jetzt mit Solar Free senden?',
+  freeSolarOfferBody:
+    'Ohne Anmeldung bis zu 100 Unterhaltungen am Tag kostenlos. Eine lange Aufgabe kann als mehrere Unterhaltungen zählen. Was Sie senden, geht an Upstage; ohne die optionale Einwilligung werden Ihre Unterhaltungen nicht gespeichert.',
+  freeSolarOfferSend: 'Mit Solar Free senden',
+  freeSolarOfferOther: 'Andere KI verbinden',
+  // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
+  freeSolarCollector: 'Erhoben von: Upstage',
+  freeSolarNoticeLead:
+    'Für die Bereitstellung von Solar Free werden die folgenden Informationen unabhängig von Ihrer Einwilligung automatisch erhoben.',
+  freeSolarNoticeItems:
+    'Daten: Verbindungsinformationen (IP), App-Installationstoken, Nutzungsaufzeichnungen des Dienstes\nZweck: Authentifizierung für Solar Free, Verwaltung des Nutzungslimits, Verhinderung von Missbrauch\nAufbewahrungsdauer: 1 Jahr',
+  freeSolarPrivacyPolicy: 'Datenschutzerklärung',
+  freeSolarDataLead:
+    'Ihre Unterhaltungen werden nur gespeichert, wenn Sie beiden Punkten unten zustimmen. Ohne Zustimmung werden Ihre Unterhaltungen nur zum Erstellen der Antworten verwendet und nicht gespeichert.',
+  freeSolarDataAll: 'Allen optionalen Punkten zustimmen',
+  freeSolarDataUse: '[Optional] 1. Einwilligung in die Verwendung der Unterhaltungen',
+  freeSolarDataUseDetail:
+    'Ihre Unterhaltungen (Anfragen und Antworten) werden gespeichert und für Dienstdiagnose, Modellbewertung und Modelltraining verwendet.\nAufbewahrungsdauer: 1 Jahr\nModelle, in deren Training sie eingeflossen sind, werden nicht gelöscht.\nSie können die Einwilligung verweigern; die Nutzung von Solar Free wird dadurch nicht eingeschränkt.',
+  freeSolarDataUseTerms: 'Nutzungsbedingungen, Artikel 22',
+  freeSolarDataPersonal:
+    '[Optional] 2. Einwilligung in die Erhebung und Verwendung personenbezogener Daten',
+  freeSolarDataPersonalDetail:
+    'Daten: in Ihren Unterhaltungen enthaltene personenbezogene Daten\nZweck: Dienstdiagnose, Modellbewertung, Modelltraining\nPersonenbezogene Daten wie Telefonnummern und E-Mail-Adressen werden vor dem Speichern unkenntlich gemacht.\nAufbewahrungsdauer: 1 Jahr\nSie können die Einwilligung verweigern; die Nutzung von Solar Free wird dadurch nicht eingeschränkt.',
+  freeSolarDataDetails: 'Einzelheiten',
+  freeSolarDataWithdraw:
+    'Sie können dies jederzeit in den Einstellungen ausschalten. Danach wird nichts mehr gespeichert, und die gespeicherten Originaldaten werden nach 5 Tagen gelöscht.',
+  freeSolarDataNoDrive:
+    'Solange Sie eingewilligt haben, werden Google-Drive-Dateien nicht an Solar Free gesendet.',
+  freeSolarDataAgreedOn: 'Zugestimmt am {date}',
+  freeSolarDataWithdrawn:
+    'Ab jetzt wird nichts mehr gespeichert. Die gespeicherten Originaldaten werden in 5 Tagen gelöscht.',
+  freeSolarMinAge:
+    'Solar Free ist nur für Personen ab 14 Jahren. Unter 14 Jahren ist die Einwilligung einer gesetzlichen Vertretung nötig.',
+  freeSolarTermsName: 'die Nutzungsbedingungen von Upstage',
+  freeSolarTermsPress: 'Mit [{button}] stimmen Sie {terms} zu.',
+  // every language but Korean carries the English text until then
 } satisfies Record<keyof typeof zh, string>

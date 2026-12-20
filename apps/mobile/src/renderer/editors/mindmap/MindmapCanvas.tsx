@@ -113,7 +113,8 @@ function SheetCanvas({
         box.focus({ preventScroll: true })
       }
     }
-    const container = controller.mind.container
+    // Held here: closing the document destroys the map, and its own fields, before this unmounts.
+    const { bus, container } = controller.mind
     const isInputBoxTarget = (target: EventTarget | null): boolean => {
       const el =
         target instanceof Element ? target : target instanceof Node ? target.parentElement : null
@@ -135,8 +136,8 @@ function SheetCanvas({
     const disposeLineWheel = attachLineModeWheelPan(container, (dx, dy) =>
       controller.mind.move(dx, dy),
     )
-    controller.mind.bus.addListener('scale', onScale)
-    controller.mind.bus.addListener('operation', onOperation)
+    bus.addListener('scale', onScale)
+    bus.addListener('operation', onOperation)
     container.addEventListener('compositionstart', onCompositionStart, true)
     container.addEventListener('compositionend', onCompositionEnd)
     container.addEventListener('blur', onInputBlur, true)
@@ -145,8 +146,8 @@ function SheetCanvas({
         clearTimeout(scaleTimer)
         scaleTimer = null
       }
-      controller.mind.bus.removeListener('scale', onScale)
-      controller.mind.bus.removeListener('operation', onOperation)
+      bus.removeListener('scale', onScale)
+      bus.removeListener('operation', onOperation)
       container.removeEventListener('compositionstart', onCompositionStart, true)
       container.removeEventListener('compositionend', onCompositionEnd)
       container.removeEventListener('blur', onInputBlur, true)

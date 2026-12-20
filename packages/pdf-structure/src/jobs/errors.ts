@@ -29,6 +29,7 @@ export const JOB_STOP_KINDS: readonly string[] = [
   'context-limit',
   'off-in-app',
   'chat-only',
+  'free-ai',
 ]
 
 export function isJobStopKind(kind: string | undefined): boolean {

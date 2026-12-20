@@ -8,6 +8,7 @@ import { streamCodexAppServer } from './codex-app-server'
 import { streamClaudeCodeCli } from './claude-code-cli'
 import { streamChatGpt } from './chatgpt/responses'
 import { streamAntigravityPanel } from './antigravity-panel'
+import { streamFreePartner } from './free-partner/stream'
 import type { StreamCallbacks } from './protocols/shared'
 import { keyEffortBody } from './key-effort'
 import { getProviderAdapter, type AiProtocol } from './registry'
@@ -73,9 +74,16 @@ export async function streamForProvider(
     }
     return streamAntigravityPanel(config, system, messages, tools, cb)
   }
+  if (endpoint.protocol === 'upstage-free') {
+    return streamFreePartner(config, system, messages, tools, maxTokens, cb)
+  }
   const protocol: Exclude<
     AiProtocol,
-    'codex-app-server' | 'claude-code-cli' | 'chatgpt-responses' | 'antigravity-acp'
+    | 'codex-app-server'
+    | 'claude-code-cli'
+    | 'chatgpt-responses'
+    | 'antigravity-acp'
+    | 'upstage-free'
   > = endpoint.protocol
   return withOutputCapFallback(baseUrl, config.model, maxTokens, (cap) => {
     switch (protocol) {

@@ -9,6 +9,7 @@
 import type { ReaderSettings, ReaderTheme } from '@genoffice/mobile-bridge/readers'
 import type { MobileTheme } from '@genoffice/mobile-bridge/transport'
 import { BUNDLED_DOCUMENT_FONT_NAMES } from '../../../assets/fonts/fontChoices'
+import { systemFontScale } from '../../../shell/useViewportLayout'
 import {
   previewCss,
   type PageFlow,
@@ -63,7 +64,11 @@ export function snapReaderSettings(
   const family = BUNDLED_DOCUMENT_FONT_NAMES.find((name) => name === raw.epubFontFamily)
   const lineSteps = LINE_HEIGHTS.filter((v): v is Exclude<typeof v, null> => v !== null)
   return {
-    fontScale: finite(raw.fontScale) && raw.fontScale > 0 ? nearest(FONT_SCALES, raw.fontScale) : 1,
+    // until the reader picks a size, the one the system's font size asks for
+    fontScale: nearest(
+      FONT_SCALES,
+      finite(raw.fontScale) && raw.fontScale > 0 ? raw.fontScale : systemFontScale(),
+    ),
     lineHeight: finite(raw.lineHeight) ? nearest(lineSteps, raw.lineHeight) : null,
     theme: READER_THEMES.find((theme) => theme === raw.theme) ?? DEFAULT_READER_SETTINGS.theme,
     layout:

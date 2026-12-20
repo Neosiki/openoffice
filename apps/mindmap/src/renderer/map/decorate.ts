@@ -135,6 +135,8 @@ function depthOf(topic: Topic): number {
   return depth
 }
 
+export const branchEnds = new WeakMap<Element, readonly [string, string]>()
+
 export class TopicDecorator {
   readonly #mind: MindElixirInstance
   readonly #pictures: PictureStore
@@ -332,8 +334,21 @@ export class TopicDecorator {
           filled: done?.filled ?? false,
           span: done?.span ?? null,
         })
-        if (done?.head) mainHeads.push(headElement(path, done.head, line.color, true))
-        if (done?.arrow) mainHeads.push(arrowElement(path, done.arrow, line))
+        const previous =
+          structure === 'timeline' && main.at > 0
+            ? mainTopicOf(wrappers[main.at - 1]!)?.nodeObj.id
+            : undefined
+        const ends = [previous ?? this.#mind.nodeData.id, topic.nodeObj.id] as const
+        branchEnds.set(path, ends)
+        const head = done?.head
+          ? headElement(path, done.head, line.color, true)
+          : done?.arrow
+            ? arrowElement(path, done.arrow, line)
+            : null
+        if (head) {
+          branchEnds.set(head, ends)
+          mainHeads.push(head)
+        }
       }
 
       if (only && only !== wrapper) return
@@ -376,16 +391,22 @@ export class TopicDecorator {
             )
       }
       const heads: Element[] = []
-      pieces.forEach((_piece, place) => {
+      pieces.forEach((piece, place) => {
         const path = paths[place]!
         const line = resolved[place]!
         const drawing = drawings?.[place] ?? null
         if (drawing) path.setAttribute('d', drawing.d)
+        const from = piece.node?.parent?.id
+        const to = piece.node?.id
+        const ends = from && to ? ([from, to] as const) : undefined
+        if (ends) branchEnds.set(path, ends)
         if (!line) return
         const stroke = subStroke(line, look, opaque)
         paintLine(path, line, { main: false, filled: false, span: drawing, stroke })
         if (drawing?.head) {
-          heads.push(headElement(path, drawing.head, stroke ?? 'var(--mm-branch)', false))
+          const head = headElement(path, drawing.head, stroke ?? 'var(--mm-branch)', false)
+          if (ends) branchEnds.set(head, ends)
+          heads.push(head)
         }
       })
       // after every line, so each line keeps its place among the library's paths

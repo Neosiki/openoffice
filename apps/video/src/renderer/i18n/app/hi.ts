@@ -1,0 +1,32 @@
+import type { zh } from './zh'
+
+export const hi = {
+  appName: 'वीडियो',
+  untitled: 'नया वीडियो',
+  loading: 'वीडियो एडिटर खुल रहा है…',
+  failEditor: 'वीडियो एडिटर शुरू नहीं हो सका।',
+  btnRetry: 'फिर कोशिश करें',
+  menuOpenProject: 'वीडियो प्रोजेक्ट खोलें…',
+  menuExport: 'MP4 में निर्यात करें…',
+  exportFailed: 'निर्यात नहीं हो सका: {error}',
+  exporting: 'निर्यात हो रहा है… {percent}%',
+  exportDone: '{name} के रूप में सहेजा गया।',
+  exportShow: 'फ़ोल्डर में दिखाएँ',
+  btnCancel: 'रद्द करें',
+  btnClose: 'बंद करें',
+  speechAskTitle: 'बोली गई बात से कैप्शन बनाएँ?',
+  speechAsk:
+    'स्पीच मॉडल ({size} MB) केवल एक बार डाउनलोड करना होगा। आवाज़ पर काम केवल इसी कंप्यूटर में होता है और वह कहीं नहीं भेजी जाती।',
+  speechGet: 'डाउनलोड करें',
+  speechGetting: 'स्पीच मॉडल डाउनलोड हो रहा है… {percent}%',
+  speechHearing: 'बोली गई बात लिखी जा रही है… {percent}%',
+  speechNoModel: 'बोली गई बात से कैप्शन बनाने के लिए स्पीच मॉडल डाउनलोड करना ज़रूरी है।',
+  speechGetFailed: 'स्पीच मॉडल डाउनलोड नहीं हो सका। इंटरनेट कनेक्शन जाँचकर फिर कोशिश करें।',
+  speechFailed: 'बोली गई बात लिखी नहीं जा सकी। फिर कोशिश करें।',
+  speechStopped: 'लिखना रोक दिया गया।',
+  speechRemove: 'स्पीच मॉडल हटाएँ…',
+  speechRemoveAsk:
+    'स्पीच मॉडल ({size} MB) हटाएँ? बन चुके कैप्शन बने रहेंगे। अगली बार बोली गई बात से कैप्शन बनाते समय यह फिर डाउनलोड होगा।',
+  speechRemoveYes: 'हटाएँ',
+  speechNone: 'कोई स्पीच मॉडल डाउनलोड नहीं किया गया है।',
+} satisfies Record<keyof typeof zh, string>

@@ -93,6 +93,8 @@ export interface HwpMobileEditorHandle {
   readonly getSavePort: () => MobileHwpEditorPort
   readonly runAction: (action: HwpQuickAction) => void
   readonly fitToWidth: () => void
+  /** Takes the focus out of the document, so the on-screen keyboard goes down and stays down. */
+  readonly hideKeyboard: () => void
   /** The edit button was pressed: editing starts where the page was tapped last. */
   readonly startEditAtTap: () => void
   /** Cancels what the page editor has open over the document (dialogs, menus). */
@@ -372,6 +374,53 @@ function blurElement(node: unknown): void {
   if (node && typeof node === 'object' && 'blur' in node && typeof node.blur === 'function') {
     ;(node as { blur: () => void }).blur()
   }
+}
+
+/** Label rhwp-studio puts on its hidden editor input (textarea on Android/PC, contenteditable div on iOS). */
+const STUDIO_INPUT_ARIA_LABEL = '문서 편집 입력'
+
+function findStudioInput(doc: Document): HTMLElement | null {
+  return (
+    doc.querySelector<HTMLElement>(`[aria-label="${STUDIO_INPUT_ARIA_LABEL}"]`) ??
+    doc.querySelector<HTMLElement>(
+      'main > textarea, main > [contenteditable="true"], body > textarea, body > [contenteditable="true"]',
+    )
+  )
+}
+
+/**
+ * Delivers plain text to rhwp-studio's paste listener on its hidden editor input.
+ * Returns true when the editor accepted and handled the paste event.
+ */
+export function dispatchStudioPaste(doc: Document, text: string): boolean {
+  if (!text) return false
+  const input = findStudioInput(doc)
+  const view = doc.defaultView
+  if (!input || !view) return false
+  let event: Event
+  if (view.DataTransfer && view.ClipboardEvent) {
+    const data = new view.DataTransfer()
+    data.setData('text/plain', text)
+    event = new view.ClipboardEvent('paste', {
+      clipboardData: data,
+      bubbles: true,
+      cancelable: true,
+    })
+  } else {
+    event = new view.Event('paste', { bubbles: true, cancelable: true })
+  }
+  if ((event as ClipboardEvent).clipboardData?.getData?.('text/plain') !== text) {
+    Object.defineProperty(event, 'clipboardData', {
+      value: {
+        getData: (type: string) => (type === 'text/plain' ? text : ''),
+        types: ['text/plain'],
+        items: [],
+      },
+      configurable: true,
+    })
+  }
+  input.dispatchEvent(event)
+  return event.defaultPrevented
 }
 
 /** Locks or unlocks text-input elements inside the same-origin rhwp-studio iframe. */
@@ -779,6 +828,9 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
         doc && surface ? { zoom: readStudioZoom(doc), width: surface.clientWidth } : null
       publishFitRef.current()
     }, [])
+    const hideKeyboard = useCallback(() => {
+      blurElement(editorRef.current?.element?.contentDocument?.activeElement)
+    }, [])
     const fitToWidth = useCallback(() => {
       floating.programScroll()
       void editorRef.current?.commands
@@ -1009,6 +1061,24 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
           },
           () => false,
         )
+      },
+      [inputGate],
+    )
+    const pasteAtCaret = useCallback(
+      async (text: string): Promise<boolean> => {
+        const ed = editorRef.current
+        if (
+          !text ||
+          !ed ||
+          !interactiveEditRef.current ||
+          loadRef.current?.lost ||
+          inputGate.isClosed()
+        ) {
+          return false
+        }
+        const doc = ed.element?.contentDocument
+        if (!doc) return false
+        return dispatchStudioPaste(doc, text)
       },
       [inputGate],
     )
@@ -1509,6 +1579,7 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
           void runQuickAction(action)
         },
         fitToWidth,
+        hideKeyboard,
         startEditAtTap: () => {
           startAtTapRef.current = true
         },
@@ -1550,6 +1621,7 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
         askEditor,
         callPlugin,
         fitToWidth,
+        hideKeyboard,
         floating,
         inputGate,
         measurePages,
@@ -1591,6 +1663,7 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
           onFormat={runQuickAction}
           onOpenFormatSheet={onOpenFormatSheet}
           formatSheetOpen={formatSheetOpen}
+          onPasteAtCaret={pasteAtCaret}
         />
         <HwpCellSelection
           key={`cell-${frameLoad}`}

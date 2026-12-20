@@ -13,6 +13,8 @@ import type { PrintLayoutRunner } from '@genoffice/electron-utils/print-arranged
 import { PRINT_READY_SCRIPT } from '@genoffice/electron-utils/print-window'
 import {
   HTML_JOB_PDF_OPTIONS,
+  htmlPlainPages,
+  printerPageRanges,
   readHtmlPrintJob,
   registerHtmlPrintLayout,
   renderHtmlJobPdf,
@@ -187,6 +189,39 @@ describe('page ranges', () => {
   })
 })
 
+describe('a page printed as it is', () => {
+  const A4: [number, number] = [595, 842]
+
+  it('follows the paper and orientation the page came out with, in the export margins', () => {
+    const portrait = htmlPlainPages(DOC, sizesOf([A4, A4]), undefined)!
+    expect(portrait).toMatchObject({ html: DOC, widthPt: 595, heightPt: 842 })
+    expect(portrait.options).toEqual({
+      landscape: false,
+      margins: { marginType: 'custom', top: 43, bottom: 43, left: 43, right: 43 },
+    })
+    const wide = htmlPlainPages(DOC, sizesOf([[842, 595]]), undefined)!
+    expect(wide).toMatchObject({ widthPt: 595, heightPt: 842, options: { landscape: true } })
+  })
+
+  it('prints only the typed pages, counted from 0', () => {
+    expect(printerPageRanges([1, 2, 3, 5])).toEqual([
+      { from: 0, to: 2 },
+      { from: 4, to: 4 },
+    ])
+    const pages = sizesOf([A4, A4, A4])
+    expect(htmlPlainPages(DOC, pages, [{ from: 2, to: 9 }])!.options!.pageRanges).toEqual([
+      { from: 1, to: 2 },
+    ])
+    expect(htmlPlainPages(DOC, pages, [{ from: 1, to: 3 }])!.options!.pageRanges).toBeUndefined()
+    expect(() => htmlPlainPages(DOC, pages, [{ from: 7, to: 9 }])).toThrow(/none of the document/)
+  })
+
+  it('leaves a page with mixed papers to the images', () => {
+    expect(htmlPlainPages(DOC, sizesOf(SIZES), undefined)).toBeNull()
+    expect(htmlPlainPages(DOC, [], undefined)).toBeNull()
+  })
+})
+
 describe('the html print layout channels', () => {
   type Handler = (event: unknown, ...args: unknown[]) => unknown
 
@@ -278,5 +313,66 @@ describe('the html print layout channels', () => {
     })
     s.remove()
     expect(s.handlers.size).toBe(0)
+  })
+
+  it('uses cursorHtml only for printJobPages and returns initialPage from the PDF destination', async () => {
+    const pdfWithDest = new TextEncoder().encode(
+      [
+        '%PDF-1.4',
+        '1 0 obj',
+        '<< /Type /Catalog /Pages 2 0 R /Dests 6 0 R >>',
+        'endobj',
+        '2 0 obj',
+        '<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>',
+        'endobj',
+        '3 0 obj',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>',
+        'endobj',
+        '4 0 obj',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] >>',
+        'endobj',
+        '5 0 obj',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>',
+        'endobj',
+        '6 0 obj',
+        '<< /__genoffice_print_cursor__ [5 0 R /XYZ 0 700 0] >>',
+        'endobj',
+        '%%EOF',
+      ].join('\n'),
+    )
+    const handlers = new Map<string, (event: unknown, arg: unknown) => Promise<unknown>>()
+    const loaded: string[] = []
+    const remove = registerHtmlPrintLayout({
+      ipcMain: {
+        handle: (channel, handler) => void handlers.set(channel, handler),
+        removeHandler: (channel) => void handlers.delete(channel),
+      },
+      documentOf: (_e, html) => html,
+      createJobWindow: () => ({
+        async loadFile(path) {
+          const { readFile } = await import('node:fs/promises')
+          loaded.push(await readFile(path, 'utf8'))
+        },
+        webContents: {
+          executeJavaScript: async () => undefined,
+          printToPDF: async () => pdfWithDest,
+        },
+        isDestroyed: () => false,
+        destroy: () => undefined,
+      }),
+      createPrintWindow: () => {
+        throw new Error('not expected')
+      },
+      pickSavePath: async () => null,
+    })
+    const event = { sender: { id: 9, send: vi.fn(), isDestroyed: () => false } }
+    const result = await handlers.get(HTML_CHANNELS.printJobPages)!(event, {
+      html: '<p>clean</p>',
+      cursorHtml: '<p id="__genoffice_print_cursor__">clean</p>',
+      cursorMarkerId: '__genoffice_print_cursor__',
+    })
+    expect(result).toEqual({ ok: true, pages: sizesOf(SIZES), initialPage: 3 })
+    expect(loaded).toEqual(['<p id="__genoffice_print_cursor__">clean</p>'])
+    remove()
   })
 })

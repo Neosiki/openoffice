@@ -10,7 +10,11 @@ import type {
 import { MobileLocaleProvider } from '../src/renderer/i18n'
 import { HomeScreen } from '../src/renderer/components/HomeScreen'
 import { EditorShell } from '../src/renderer/shell/EditorShell'
-import { useViewportLayout, windowClassForWidth } from '../src/renderer/shell/useViewportLayout'
+import {
+  systemFontScale,
+  useViewportLayout,
+  windowClassForWidth,
+} from '../src/renderer/shell/useViewportLayout'
 import { SettingsScreen } from '../src/renderer/settings/SettingsScreen'
 
 const mounts: Array<{ div: HTMLElement; root: Root }> = []
@@ -238,7 +242,6 @@ describe('SettingsScreen ChatGPT visibility gate, usage link, and HWP backup act
     )
 
     expect(el.querySelector('[data-testid="settings-chatgpt-card"]')).toBeNull()
-    expect(el.querySelector('[data-testid="settings-free-ai-section"]')).not.toBeNull()
     expect(el.querySelector('[data-testid="settings-byok-section"]')).not.toBeNull()
   })
 
@@ -363,6 +366,35 @@ describe('useViewportLayout root scroll reset', () => {
       } else {
         delete (window as unknown as { visualViewport?: unknown }).visualViewport
       }
+    }
+  })
+
+  it('marks a window with room for the text only, and the system font size as a factor', () => {
+    const height = window.innerHeight
+    const root = document.documentElement
+    const win = window as { __ieumFontScale?: number }
+    function Probe() {
+      useViewportLayout()
+      return null
+    }
+    const resizeTo = (value: number) =>
+      act(() => {
+        Object.defineProperty(window, 'innerHeight', { value, configurable: true })
+        window.dispatchEvent(new Event('resize'))
+      })
+    try {
+      renderInDom(<Probe />)
+      expect(root.hasAttribute('data-short')).toBe(false)
+      resizeTo(176)
+      expect(root.hasAttribute('data-short')).toBe(true)
+      resizeTo(411)
+      expect(root.hasAttribute('data-short')).toBe(false)
+      expect(systemFontScale()).toBe(1)
+      win.__ieumFontScale = 2
+      expect(systemFontScale()).toBe(2)
+    } finally {
+      delete win.__ieumFontScale
+      resizeTo(height)
     }
   })
 

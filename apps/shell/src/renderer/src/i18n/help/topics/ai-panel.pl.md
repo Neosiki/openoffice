@@ -34,7 +34,7 @@ W panelu AI edytorów Docs, Sheets, Slides, Hangul, HTML i map myśli możesz za
 - **Załącz z dokumentów GenOffice**: ten przycisk obok przycisku załączania otwiera tę samą listę w oknie, w którym możesz zaznaczyć kilka dokumentów i załączyć je naraz.
 - Dokumenty z niezapisanymi zmianami i nowe dokumenty, których nigdy nie zapisano, są wyszarzone i nie można ich wybrać. Zapisz je i wybierz ponownie — AI czyta zapisany plik.
 - Gdy dwa dokumenty mają tę samą nazwę, ale leżą w różnych folderach, dodawana jest nazwa folderu bezpośrednio nadrzędnego, np. `@plan.docx(II semestr)`, i tę nazwę folderu dostaje też AI.
-- Edytory PDF i Markdown nie mają jeszcze załączników, więc żaden z tych sposobów nie jest tam dostępny.
+- W każdym edytorze wpisz raz `@` i wybierz do 20 dokumentów za pomocą pól wyboru lub klawisza Tab. Enter dołącza pliki, a Esc anuluje wybór.
 
 ## Projekty
 

@@ -1,15 +1,11 @@
 import type { zh } from './zh'
 
 export const pt = {
-  homeSetGeneralTitle: 'Geral',
-  homeSetEditorsTitle: 'Editores',
   homeSetEditorsHint:
     'Os editores desligados saem da lista de novos documentos. Desligar todos equivale a deixar todos ligados.',
   homeSetEditorHwp: 'HWP',
   homeSetEditorMarkdown: 'Markdown',
   homeSetEditorPdfTools: 'Ferramentas PDF',
-  homeSetCardsTitle: 'Novos documentos na tela inicial',
-  homeSetCardShow: 'Mostrar {name} na tela inicial',
   homeSetCardUp: 'Mover {name} para cima',
   homeSetCardDown: 'Mover {name} para baixo',
   homeSetKeepScreenOn: 'Manter a tela ligada durante a leitura',
@@ -29,7 +25,6 @@ export const pt = {
   homeSetFolderRemoveBody:
     'As {count} entradas de recentes e favoritos dos arquivos desta pasta também serão removidas. Os arquivos em si continuam lá.',
   homeSetBackupsTotal: 'Total {size}',
-  homeSetStorageTitle: 'Armazenamento',
   homeSetStorageRecovery: 'Cópias de recuperação',
   homeSetStorageTemp: 'Arquivos temporários',
   homeSetStorageBackups: 'Backups originais de HWP',
@@ -53,4 +48,45 @@ export const pt = {
   homeUpdateLatest: 'Você está na versão mais recente.',
   homeUpdateUnknown: 'Não é possível verificar novas versões agora.',
   homeUpdateStartFailed: 'Não foi possível abrir a loja.',
+  homeRecentReceived: 'Arquivo recebido',
+  homeSetStorageReceived: 'Cópias de arquivos recebidos',
+  homeSetStorageClearReceived: 'Limpar cópias de arquivos recebidos',
+  homeSetStorageClearReceivedTitle: 'Limpar as cópias de arquivos recebidos?',
+  homeSetStorageClearReceivedBody:
+    'Elas saem da lista de recentes. Os originais continuam no app que os enviou. O documento aberto agora é mantido.',
+  homeSetAiGroup: 'IA',
+  homeSetAiNone: 'Nenhuma IA em uso',
+  homeSetScreenGroup: 'Tela',
+  homeSetDocsGroup: 'Documentos',
+  homeSetHelpGroup: 'Ajuda e informações',
+  homeSetKindsTitle: 'Tipos de documento',
+  homeSetKindsAll: 'Todos ativados',
+  homeSetKindsSome: '{count} de {total} ativados',
+  homeSetKindsCreate: 'Tipos que você pode criar',
+  homeSetKindsRead: 'Leitura e ferramentas',
+  homeSetKindsReadNote:
+    'Ao abrir um arquivo de um tipo desativado, o app pergunta antes se deseja ativá-lo.',
+  homeSetKindsReorder: 'Alterar a ordem',
+  homeSetKindsUnlisted: 'Fora da lista Criar novo',
+  homeSetFoldersNone: 'Nenhuma pasta vinculada',
+  homeSetFoldersCount: 'Pastas vinculadas: {count}',
+  homeSetStoragePage: 'Armazenamento e backups',
+  homeSetStorageUsed: '{size} em uso',
+  homeSetStorageLead: 'Apagar itens aqui não altera seus arquivos de documentos.',
+  homeSetStorageClearable: 'Pode ser apagado',
+  homeSetStorageKeep: 'Cópias para voltar atrás',
+  homeSetStorageEmpty: 'Vazio',
+  homeSetStorageReceivedNote: 'Ao apagar, saem de Recentes',
+  homeSetStorageRecoveryNote: 'Alterações não salvas',
+  homeSetBackupDeleteTitle: 'Excluir o backup de {name}?',
+  homeSetBackupDeleteBody:
+    'Um backup excluído não pode ser recuperado. O documento atual não muda.',
+  homeSetKeyRemoveTitle: 'Remover a conexão com {name}?',
+  homeSetKeyRemoveBody:
+    'A chave guardada neste dispositivo será excluída. Para usá-la de novo, será preciso inseri-la novamente.',
+  homeSetServerRemoveBody:
+    'O endereço do servidor e a chave guardados neste dispositivo serão excluídos. Para usá-lo de novo, será preciso inseri-los novamente.',
+  homeSetGuideTitle: 'Como usar',
+  homeSetGuideDesc: 'Abrir, editar, compartilhar, permissões',
+  homeSetAboutTitle: 'Sobre o app',
 } as const satisfies Record<keyof typeof zh, string>

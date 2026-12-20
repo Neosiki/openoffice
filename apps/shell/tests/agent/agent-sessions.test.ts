@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
+  AgentCommandEnv,
   AgentSession,
   AgentSessionEvent,
   AgentSessionOptions,
@@ -300,6 +301,7 @@ function manager(
     settings?: Partial<AiSettings>
     openDocuments?: () => string[]
     projectRoots?: () => string[]
+    commandEnv?: () => Promise<AgentCommandEnv | undefined>
   } = {},
 ) {
   const home = temp()
@@ -360,6 +362,7 @@ function manager(
       skipped: [],
     }),
     emit: (owner, id, event) => emitted.push([owner, id, event]),
+    commandEnv: overrides.commandEnv,
   })
   managers.push(m)
   return { m, project, home, session, claude, codex, antigravity, emitted, mcpStop, startAppMcp }
@@ -553,6 +556,81 @@ describe('starting a session', () => {
       failure: { reason: 'run-error', kind: 'unsafe-tools' },
     })
     expect(mcpStop).toHaveBeenCalled()
+  })
+})
+
+describe('the app runtime for the commands a session runs', () => {
+  const additions: AgentCommandEnv = {
+    pathPrepend: ['/app/python/bin'],
+    vars: {
+      PYTHONDONTWRITEBYTECODE: '1',
+      GOSU_RENDER_CMD: '["/app/ieum","--headless-render-pages"]',
+    },
+    readableDirs: ['/app/python', '/app'],
+  }
+
+  it.each(['claude-code', 'codex', 'antigravity'] as const)(
+    'gives %s the additions once they are known',
+    async (provider) => {
+      const { m, project, claude, codex, antigravity } = manager({
+        commandEnv: async () => additions,
+      })
+      const result = await m.start(1, { provider, projectRoot: project, mode: 'ask-commands' })
+      expect(result.ok).toBe(true)
+      const runner = { 'claude-code': claude, codex, antigravity }[provider]
+      expect(runner.mock.calls[0]![0].commandEnv).toEqual(additions)
+    },
+  )
+
+  it('waits for a verdict still coming before the program starts', async () => {
+    let resolve!: (value: AgentCommandEnv | undefined) => void
+    const verdict = new Promise<AgentCommandEnv | undefined>((done) => (resolve = done))
+    const { m, project, claude } = manager({ commandEnv: () => verdict })
+    const started = m.start(1, {
+      provider: 'claude-code',
+      projectRoot: project,
+      mode: 'ask-commands',
+    })
+    await new Promise((done) => setTimeout(done, 20))
+    expect(claude).not.toHaveBeenCalled()
+    resolve(additions)
+    expect((await started).ok).toBe(true)
+    expect(claude.mock.calls[0]![0].commandEnv).toEqual(additions)
+  })
+
+  it('adds nothing when the runtime is unavailable or the question fails', async () => {
+    for (const commandEnv of [
+      async () => undefined,
+      async () => {
+        throw new Error('no verdict')
+      },
+      undefined,
+    ]) {
+      const { m, project, codex } = manager({ commandEnv })
+      const result = await m.start(1, {
+        provider: 'codex',
+        projectRoot: project,
+        mode: 'ask-commands',
+      })
+      expect(result.ok).toBe(true)
+      expect(codex.mock.calls[0]![0].commandEnv).toBeUndefined()
+    }
+  })
+
+  it('does not start the program when the window closes while the verdict is awaited', async () => {
+    let resolve!: (value: AgentCommandEnv | undefined) => void
+    const verdict = new Promise<AgentCommandEnv | undefined>((done) => (resolve = done))
+    const { m, project, claude } = manager({ commandEnv: () => verdict })
+    const started = m.start(1, {
+      provider: 'claude-code',
+      projectRoot: project,
+      mode: 'ask-commands',
+    })
+    await new Promise((done) => setTimeout(done, 20))
+    m.stopOwner(1)
+    resolve(additions)
+    expect((await started).ok).toBe(false)
+    expect(claude).not.toHaveBeenCalled()
   })
 })
 

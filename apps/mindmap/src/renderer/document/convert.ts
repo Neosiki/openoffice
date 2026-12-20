@@ -13,8 +13,8 @@
  *   whatever the address is; it is never an anchor.
  * - `metadata` carries the values themselves (labels, note, link, the width of
  *   the box, the text format in `style` and `titleRuns`, the line values set
- *   on the topic in `line`, as the file holds them) plus what the editor shows
- *   without editing (picture, markers, the fill in `style`).
+ *   on the topic in `line`, and the fill in `style`, as the file holds them)
+ *   plus what the editor shows without editing (picture and markers).
  * - `dangerouslySetInnerHTML`, `hyperLink`, `image`, `icons` and `style` are
  *   never set.
  *
@@ -48,6 +48,7 @@ import {
   BRANCH_LINE_PROPERTIES,
   isShownLink,
   isWritableBranchLine,
+  isWritableFill,
   isWritableTextStyle,
   MAX_TITLE_RUNS,
   newXmindId,
@@ -106,7 +107,7 @@ export type MapSummary = Summary & { metadata?: SummaryMeta }
 /** Where the sheet's boundaries ride in the library's data (`MindElixirData.meta`). */
 const BOUNDARIES_KEY = 'boundaries'
 
-/** What a node carries besides its title. Markers and the fill are shown only. */
+/** What a node carries besides its title. Markers are shown only. */
 export interface MapNodeMeta {
   labels: string[]
   note: string | null
@@ -201,7 +202,7 @@ export function nodePatch(meta: MapNodeMeta): Pick<MapNode, 'metadata' | 'tags'>
   return { metadata: meta, tags: tagsOf(meta) }
 }
 
-function topicToNode(topic: ViewTopic, isRoot: boolean): MapNode {
+export function topicToNode(topic: ViewTopic, isRoot = false): MapNode {
   const node: MapNode = {
     id: topic.id,
     topic: topic.title,
@@ -614,9 +615,9 @@ function isObject(value: unknown): value is Record<string, unknown> {
  *
  * What stays: the id (the library replaces it anyway), the title as text,
  * folding, the side, the labels, note and web link, the width of the box, the
- * text format values the engine would write, the parts of the title when they
+ * text and fill values the engine would write, the parts of the title when they
  * spell it, the line values the engine would write, and the children. What a
- * state cannot write (picture, markers, the fill) is cleared, so the screen
+ * state cannot write (picture and markers) is cleared, so the screen
  * never shows something the file will not hold.
  */
 export function cleanPastedNode(node: unknown, depth = 0): void {
@@ -629,7 +630,7 @@ export function cleanPastedNode(node: unknown, depth = 0): void {
     note: pasted.note,
     link: pasted.link,
     width: pasted.width,
-    style: writableTextStyle(pasted.style),
+    style: writableTopicStyle(pasted.style),
     titleRuns: writableRuns(pasted.titleRuns, title),
   }
   const line = readLine(pasted.line, isWritableBranchLine)
@@ -654,14 +655,15 @@ export function cleanPastedNode(node: unknown, depth = 0): void {
 
 const MAX_PASTE_DEPTH = 200
 
-/** The text format values of a style that the engine would write; nothing else. */
-function writableTextStyle(style: unknown): ViewTopicStyle {
+/** The topic style values the engine would write; nothing else. */
+function writableTopicStyle(style: unknown): ViewTopicStyle {
   const out: ViewTopicStyle = {}
   if (!isObject(style)) return out
   for (const key of TEXT_STYLE_KEYS) {
     const value = style[key]
     if (typeof value === 'string' && isWritableTextStyle(key, value)) out[key] = value
   }
+  if (typeof style.fill === 'string' && isWritableFill(style.fill)) out.fill = style.fill
   return out
 }
 

@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  AI_BATCH_SUBSCRIPTION_PROVIDERS,
   AI_SUBSCRIPTION_PROVIDERS,
   isKeyProviderConfigured,
   isSubscriptionProvider,
@@ -132,6 +133,33 @@ describe('selectAiProvider with auto', () => {
     expect(
       selectAiProvider(settingsWith('auto'), statuses('ready', 'ready', { chatgpt: 'ready' })),
     ).toEqual({ connected: true, provider: 'claude-code', metered: false })
+  })
+
+  it('picks Antigravity last for interactive auto selection and excludes it from batch', () => {
+    const settings = settingsWith('auto')
+    const onlyAntigravity = {
+      ...statuses('signed-out', 'signed-out'),
+      antigravity: status('antigravity', 'ready'),
+    }
+    expect(selectAiProvider(settings, onlyAntigravity)).toEqual({
+      connected: true,
+      provider: 'antigravity',
+      metered: false,
+    })
+    expect(
+      selectAiProvider(settings, onlyAntigravity, {
+        subscriptions: AI_BATCH_SUBSCRIPTION_PROVIDERS,
+      }),
+    ).toMatchObject({ connected: false, reason: 'no-subscription' })
+    expect(
+      selectAiProvider(settings, { ...onlyAntigravity, codex: status('codex', 'ready') }),
+    ).toMatchObject({ connected: true, provider: 'codex' })
+  })
+
+  it('distinguishes a missing Antigravity status from an ongoing check', () => {
+    expect(subscriptionStateOf({}, 'antigravity')).toBe('signed-out')
+    const checking = { antigravity: status('antigravity', 'checking') }
+    expect(subscriptionStateOf(checking, 'antigravity')).toBe('checking')
   })
 
   it('does not decide for Codex while the ChatGPT check has not answered', () => {

@@ -416,3 +416,31 @@ describe('pickerSkillsOf in an editor', () => {
     expect(ids('agent', 'sheets')).toEqual(['app:deck', 'app:notes'])
   })
 })
+
+describe('pickerSkillsOf: scripts the app runs in the basic window (decision 0234)', () => {
+  const gosu = view({
+    id: 'builtin:hangeul-gosu',
+    source: 'builtin',
+    name: 'hangeul-gosu',
+    hasScripts: true,
+    basicReady: true,
+  })
+  const plain = view({ id: 'app:tool', name: 'tool', hasScripts: true })
+  const scripts = (surface: 'panel' | 'agent', editor?: 'hwp' | 'docs') =>
+    Object.fromEntries(
+      pickerSkillsOf([gosu, plain], 'ko', surface, editor).map((s) => [s.id, s.hasScripts]),
+    )
+
+  it('drops the scripts notice for a basic-ready builtin in the Hangul editor panel', () => {
+    expect(scripts('panel', 'hwp')).toEqual({ 'builtin:hangeul-gosu': false, 'app:tool': true })
+  })
+
+  it('keeps it where the app has no build tool: other editors and the home question', () => {
+    expect(scripts('panel', 'docs')['builtin:hangeul-gosu']).toBe(true)
+    expect(scripts('panel')['builtin:hangeul-gosu']).toBe(true)
+  })
+
+  it('keeps hasScripts in the agent window, where the scripts themselves run', () => {
+    expect(scripts('agent')['builtin:hangeul-gosu']).toBe(true)
+  })
+})

@@ -9,14 +9,22 @@ export interface WhatsNewEntry {
   readonly version: string
   /** One string key per line of the list, in display order. */
   readonly itemKeys: readonly MobileStringKey[]
+  /** Lines only for Android, after the others. */
+  readonly androidItemKeys?: readonly MobileStringKey[]
+}
+
+/** The lines of an entry for this device. */
+export function whatsNewItemKeys(entry: WhatsNewEntry): readonly MobileStringKey[] {
+  const android = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
+  return android ? [...entry.itemKeys, ...(entry.androidItemKeys ?? [])] : entry.itemKeys
 }
 
 /** The first mobile release; its notes never show as an update, only from Help. */
 export const MOBILE_FIRST_VERSION = '0.1.0'
 
 /**
- * Notes per version, oldest first. Add an entry (and its strings in all languages) for each
- * release that changes something people should know about.
+ * Notes per version, oldest first. Every release adds an entry (and its strings in all languages):
+ * Help shows it as the notes of the installed version, and a test fails without it.
  *
  * The first-release list follows the first-release row of the release split table in
  * docs/plans/mobile-scope.md. Before the release, check it against the tracks actually merged
@@ -32,6 +40,27 @@ export const WHATS_NEW_ENTRIES: readonly WhatsNewEntry[] = [
       'homeHelpNew010PdfTools',
       'homeHelpNew010Ai',
       'homeHelpNew010Mobile',
+    ],
+  },
+  {
+    version: '1.0.5',
+    itemKeys: [
+      'homeHelpNew105SolarFree',
+      'homeHelpNew105Word',
+      'homeHelpNew105Epub',
+      'homeHelpNew105Landscape',
+      'homeHelpNew105Recovery',
+      'homeHelpNew105ScreenReader',
+    ],
+    androidItemKeys: ['homeHelpNew105SharedText', 'homeHelpNew105FontSize'],
+  },
+  {
+    version: '1.0.6',
+    itemKeys: [
+      'homeHelpNew106Ai',
+      'homeHelpNew106Settings',
+      'homeHelpNew106Hwp',
+      'homeHelpNew106PdfSigned',
     ],
   },
 ]

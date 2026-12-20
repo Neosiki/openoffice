@@ -19,6 +19,8 @@ export interface RunErrorCause {
   provider?: AiSubscriptionProviderId
   /** epoch milliseconds */
   resetsAt?: number
+  /** why free Solar stopped, on kind 'free-ai' */
+  freeCode?: string
 }
 
 /**
@@ -35,6 +37,7 @@ export function runErrorCauseOf(
     kind: failure.kind,
     ...(failure.provider ? { provider: failure.provider } : {}),
     ...(failure.resetsAt !== undefined ? { resetsAt: failure.resetsAt } : {}),
+    ...(typeof failure.freeCode === 'string' ? { freeCode: failure.freeCode } : {}),
   }
 }
 

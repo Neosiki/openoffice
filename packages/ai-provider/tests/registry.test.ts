@@ -373,12 +373,14 @@ describe('provider registry', () => {
     ).toBe('https://mirror/v1')
   })
 
-  it('only the subscription providers authenticate without an API key', () => {
+  it('only the subscription providers and free Solar authenticate without an API key', () => {
     const subscription: Record<string, string> = {
       codex: 'codex-chatgpt',
       'claude-code': 'claude-subscription',
       chatgpt: 'chatgpt-plan',
       antigravity: 'antigravity-subscription',
+      // the app's own install token, held in the main process
+      'upstage-free': 'free-partner-token',
     }
     for (const [id, adapter] of Object.entries(AI_PROVIDER_ADAPTERS)) {
       expect(adapter.capabilities.auth).toBe(subscription[id] ?? 'api-key')

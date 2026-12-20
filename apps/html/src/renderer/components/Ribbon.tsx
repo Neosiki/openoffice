@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import {
   AiMark,
   QuickPrintButton,
@@ -152,7 +152,7 @@ const TABLE_PICKER_COLS = 10
 
 const ICON = 20
 
-export function Ribbon(p: Props) {
+export const Ribbon = memo(function Ribbon(p: Props) {
   const { t, lang } = useI18n()
   // Settings › Editors and AI: while AI is off the band has no AI entry at all
   const aiOn = useAiVisible()
@@ -680,4 +680,4 @@ export function Ribbon(p: Props) {
       <RibbonCollapseButton state={collapse} label={t('ribbonCollapse')} />
     </div>
   )
-}
+})

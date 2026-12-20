@@ -45,12 +45,31 @@ function readViewportState(breakpointPx: number): ViewportLayoutState {
   }
 }
 
-/** Publishes the layout to CSS: `data-window` on <html> and `--m-kb` (keyboard height). */
+/** Below this visible height (a phone on its side, its keyboard up) the text gets all the room. */
+const SHORT_WINDOW_PX = 280
+
+/**
+ * The system's font size as a factor, from the Android side (`IeumFilePlugin.kt`), which also sets
+ * the root font size to it. App text is in rem and follows; a document's own sizes do not.
+ */
+export function systemFontScale(): number {
+  const scale =
+    typeof window === 'undefined' ? 1 : (window as { __ieumFontScale?: unknown }).__ieumFontScale
+  return typeof scale === 'number' && scale > 0 ? scale : 1
+}
+
+/** Publishes the layout to CSS: `data-window` on <html> and `--m-kb` (keyboard height).
+ * `data-short` while there is only room for the text: the formatting bars step aside (shell.css). */
 function publishToRoot(state: ViewportLayoutState): void {
   if (typeof document === 'undefined') return
   const root = document.documentElement
   if (root.dataset.window !== state.windowClass) root.dataset.window = state.windowClass
   root.style.setProperty('--m-kb', `${state.keyboardInsetPx}px`)
+}
+
+function publishShort(): void {
+  const height = window.visualViewport?.height ?? window.innerHeight
+  document.documentElement.toggleAttribute('data-short', height > 0 && height < SHORT_WINDOW_PX)
 }
 
 /** True when `el` is an editable form control or contenteditable element. */
@@ -121,6 +140,7 @@ export function useViewportLayout(breakpointPx = MOBILE_TABLET_BREAKPOINT_PX): V
     const update = () => {
       if (typeof document === 'undefined') return
       resetRootViewportScroll()
+      publishShort()
       const next = readViewportState(breakpointPx)
       // The delayed re-checks mostly find nothing new; skip the re-render then.
       if (

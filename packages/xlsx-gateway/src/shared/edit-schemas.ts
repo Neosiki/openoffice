@@ -153,6 +153,8 @@ export const workbookStyleEditSchema = z
     borderBottom: styleEditBorderSchema.optional(),
     borderLeft: styleEditBorderSchema.optional(),
     borderRight: styleEditBorderSchema.optional(),
+    borderDiagonalDown: styleEditBorderSchema.optional(),
+    borderDiagonalUp: styleEditBorderSchema.optional(),
   })
   .strict()
 

@@ -144,6 +144,7 @@ export function ChoiceGroup<T extends string | number>({
           >
             <input
               type="radio"
+              aria-label={choice.label}
               name={group}
               checked={choice.value === value}
               onChange={() => onPick(choice.value)}
@@ -185,6 +186,7 @@ export function CheckGroup<T extends string>({
           <label key={choice.value} className="pdf-tools-choice">
             <input
               type="checkbox"
+              aria-label={choice.label}
               checked={chosen.includes(choice.value)}
               onChange={(e) => onToggle(choice.value, e.currentTarget.checked)}
             />

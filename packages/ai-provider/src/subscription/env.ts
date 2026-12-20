@@ -54,6 +54,11 @@ export interface SubscriptionEnvOptions {
   command?: string | undefined
   /** what the launch itself needs (see `SubscriptionProgram.env`), applied last */
   extra?: Record<string, string> | undefined
+  /**
+   * folders put at the very front of PATH, in this order, ahead of the
+   * command's own folder (an agent session's bundled runtime)
+   */
+  pathPrepend?: readonly string[] | undefined
 }
 
 /**
@@ -75,6 +80,13 @@ export function subscriptionChildEnv(options: SubscriptionEnvOptions = {}): Node
   if (command && isAbsolute(command)) {
     const key = Object.keys(env).find((name) => name.toLowerCase() === 'path') ?? 'PATH'
     env[key] = `${dirname(command)}${delimiter}${env[key] ?? ''}`
+  }
+  const prepend = (options.pathPrepend ?? []).filter((dir) => dir.length > 0)
+  if (prepend.length > 0) {
+    const key = Object.keys(env).find((name) => name.toLowerCase() === 'path') ?? 'PATH'
+    const separator = platform === 'win32' ? ';' : ':'
+    const rest = env[key] ?? ''
+    env[key] = rest ? [...prepend, rest].join(separator) : prepend.join(separator)
   }
   return { ...env, ...options.extra }
 }

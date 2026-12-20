@@ -46,4 +46,6 @@ export const ja = {
     '提出用コピーの検証に失敗したため保存を中止しました（{before} → {after} ページ）。HWPX 形式で再試行してください。',
   submissionFailedExport: '提出用コピーを作成できませんでした：{error}',
   submissionFailedWrite: '提出用コピーを保存できませんでした：{error}',
+  submissionFailedBackupDir:
+    '指定されたバックアップフォルダーが見つからないか書き込めないため、提出用コピーを保存しませんでした: {error}',
 } satisfies Record<keyof typeof zh, string>

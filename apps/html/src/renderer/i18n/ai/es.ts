@@ -79,6 +79,11 @@ export const es = {
     'Llegaron {lines} líneas antes de que se interrumpiera la generación. ¿Conservar esta parte o descartarla?',
   aiPartialAdopt: 'Conservar',
   aiPartialDiscard: 'Descartar',
+  aiSampleTitle: '¿Usar cifras de ejemplo en un diagrama?',
+  aiSampleBody:
+    'La IA quiere dibujar {n} diagrama(s) con cifras de ejemplo inventadas en lugar de datos reales. Cada uno indicará que son datos de ejemplo.',
+  aiSampleAllow: 'Usar ejemplos',
+  aiSampleDecline: 'No añadir',
   aiWaitingConfirm: 'Esperando tu confirmación',
   aiWaitingAnswer: 'Esperando tus respuestas',
   aiWaitingChoice: 'Esperando tu elección',

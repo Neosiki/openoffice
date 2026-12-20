@@ -52,7 +52,7 @@ Menu berubah mengikut tempat anda klik kanan:
 ## Penjanaan dengan AI
 
 - Jubin **Slides** pada Laman Utama: berikan topik atau rangka kerja, dan AI akan menyediakan persembahan tersebut.
-- Jika tiada cara untuk menjana gambar (tiada pelan ChatGPT melalui program Codex dan tiada kunci penyedia imej), AI tidak dapat menjana gambar, dan persembahan menggunakan gambar yang ditemui melalui carian imej; lihat [Model AI dan tetapan](help://ai-models).
+- Jika tiada cara untuk menjana gambar (tiada pelan ChatGPT melalui program Codex dan tiada kunci penyedia imej), AI tidak dapat menjana gambar, dan persembahan menggunakan gambar yang ditemui melalui carian imej; lihat [Model AI dan tetapan](help://ai-models). Jika Google Antigravity disambungkan, imej juga boleh dijana dengan pelan Google AI anda.
 - Anda boleh terus menyelaraskan dengan panel AI, yang mengubah gaya teks melalui skrip dalam persekitaran terkawal, iaitu mekanisme yang sama seperti dalam [Sheets].
 - Klik kanan pada pemilihan teks atau elemen gambar/video/audio ▸ **Sembunyikan pemilihan daripada AI** menjauhkannya daripada mata model (butiran dalam bab panel AI); slaid dengan kandungan tersembunyi melangkau semakan tangkapan skrin automatik.
 

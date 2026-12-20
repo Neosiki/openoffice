@@ -26,6 +26,11 @@ import {
   type AiUsageWindow,
   type SubscriptionStatusErrorKind,
 } from '@genoffice/ai-provider/browser'
+import {
+  FREE_PARTNER_ID,
+  isFreePartnerStopCode,
+  type FreePartnerStopCode,
+} from '@genoffice/ai-provider/browser'
 import { htmlLang, type Lang } from '@genoffice/i18n'
 import { aiSubscriptionText, type AiSubscriptionStringKey } from './strings-ai-subscription'
 import { aiContextText } from './strings-ai-context'
@@ -625,6 +630,16 @@ export function aiConnectPromptView(choice: AiProviderChoice): AiConnectPromptVi
       free: false,
     }
   }
+  // free Solar is chosen but turned off: the way in is its switch in Settings → AI
+  if (choice.provider === FREE_PARTNER_ID) {
+    return {
+      titleKey: 'connectFreeSolarTitle',
+      bodyKey: 'connectFreeSolarBody',
+      providers: [],
+      settings: true,
+      free: false,
+    }
+  }
   if (isSubscriptionProvider(choice.provider)) {
     return {
       titleKey: 'connectProviderTitle',
@@ -658,6 +673,7 @@ export const AI_BLOCKED_RUN_KINDS = [
   'free-limit',
   'free-tier-model',
   'off-in-app',
+  'free-ai',
 ] as const satisfies readonly AiRunErrorKind[]
 
 export type AiBlockedRunKind = (typeof AI_BLOCKED_RUN_KINDS)[number]
@@ -701,6 +717,8 @@ export interface AiRunErrorCause {
   readonly provider?: AiProviderId | undefined
   /** epoch milliseconds: when the limit resets or calls are allowed again */
   readonly resetsAt?: number | undefined
+  /** why free Solar stopped, on kind 'free-ai' */
+  readonly freeCode?: string | undefined
 }
 
 /**
@@ -720,6 +738,40 @@ export function formatAiResetTime(lang: Lang, resetsAt: number, now: number = Da
       ? { hour: 'numeric', minute: '2-digit' }
       : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
   ).format(at)
+}
+
+// ---- free Solar ----
+
+const FREE_SOLAR_STOP_KEYS: Record<FreePartnerStopCode, AiSubscriptionStringKey> = {
+  daily_limit: 'errSolarDaily',
+  address_daily_limit: 'errSolarNetworkDaily',
+  budget_exhausted: 'errSolarMonth',
+  token_shared: 'errSolarShared',
+  token_too_new: 'errSolarTooNew',
+  token_revoked: 'errSolarRevoked',
+  region_not_allowed: 'errSolarRegion',
+  network_not_eligible: 'errSolarNetwork',
+  install_limit: 'errSolarInstallLimit',
+  partner_disabled: 'errSolarPaused',
+  installs_paused: 'errSolarInstallsPaused',
+  request_too_large: 'errSolarTooLarge',
+  upstream_rejected: 'errSolarRejected',
+  app_error: 'errSolarFailed',
+  unavailable: 'errSolarUnavailable',
+  network: 'errSolarUnreachable',
+  off_topic: 'errSolarOffTopic',
+}
+
+/**
+ * Why free Solar stopped, in the screen's language: one sentence per answer
+ * code of the service (the service's own English text is never shown). The
+ * daily limit names the reset time when it is known.
+ */
+export function freeSolarStopText(lang: Lang, code: unknown, time?: string): string {
+  const stop: FreePartnerStopCode = isFreePartnerStopCode(code) ? code : 'unavailable'
+  if (stop === 'daily_limit' && time)
+    return aiSubscriptionText(lang, 'errSolarDailyReset', { time })
+  return aiSubscriptionText(lang, FREE_SOLAR_STOP_KEYS[stop])
 }
 
 /**
@@ -770,6 +822,8 @@ export function aiRunErrorText(
         : aiSubscriptionText(lang, 'errFreeLimit')
     case 'free-tier-model':
       return aiSubscriptionText(lang, 'errFreeTierModel')
+    case 'free-ai':
+      return freeSolarStopText(lang, cause.freeCode, hasTime ? time : undefined)
     case 'off-in-app':
       return aiSubscriptionText(lang, 'errOffInApp', { provider })
     case 'chat-only':

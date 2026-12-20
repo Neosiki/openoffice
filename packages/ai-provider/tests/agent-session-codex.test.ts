@@ -7,7 +7,9 @@ import { EventEmitter } from 'node:events'
 import { join } from 'node:path'
 import { PassThrough, Writable } from 'node:stream'
 import type { SpawnOptions } from 'node:child_process'
-import { describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import {
   codexAgentAction,
   codexAgentApprovalPolicy,
@@ -1173,5 +1175,57 @@ describe('relays of the person’s MCP servers (user MCP spec 9)', () => {
     expect(other.events).toContainEqual(
       expect.objectContaining({ type: 'error', kind: 'unsafe-tools' }),
     )
+  })
+})
+
+describe('the app runtime in the program environment', () => {
+  const made: string[] = []
+  afterAll(() => {
+    for (const dir of made) rmSync(dir, { recursive: true, force: true })
+  })
+  function realDir(name: string): string {
+    const dir = mkdtempSync(join(tmpdir(), `codex-cmd-env-${name}-`))
+    made.push(dir)
+    return dir
+  }
+
+  it('puts the bundled Python first on PATH, and lets commands read it and the app folder', async () => {
+    const python = realDir('python')
+    const install = realDir('install')
+    const { run, spawnCalls, probeSandbox, server } = await start(baseHandlers(), {
+      commandEnv: {
+        pathPrepend: [python],
+        vars: { PYTHONDONTWRITEBYTECODE: '1', GOSU_RENDER_CMD: '["app.exe","--x"]' },
+        readableDirs: [python, install],
+      },
+    })
+    const session = await run
+    const env = spawnCalls[0]!.options.env ?? {}
+    expect(env.PATH!.startsWith(`${python};`)).toBe(true)
+    expect(env.PYTHONDONTWRITEBYTECODE).toBe('1')
+    expect(env.GOSU_RENDER_CMD).toBe('["app.exe","--x"]')
+    expect(env.OPENAI_API_KEY).toBeUndefined()
+    const filesystem = (probeSandbox.mock.calls[0] as unknown as [Record<string, string>])[0]
+    expect(filesystem[python]).toBe('read')
+    expect(filesystem[install]).toBe('read')
+    const thread = server().received.find((message) => message.method === 'thread/start')!
+    const profile = thread.params.config.permissions['ieumoffice-agent'].filesystem
+    expect(profile[python]).toBe('read')
+    expect(profile[install]).toBe('read')
+    expect(profile['C:\\Users\\me\\Project']).toBe('write')
+    expect(profile['C:\\Users\\me\\.codex']).toBe('deny')
+    session.stop()
+  })
+
+  it('adds nothing when the app gives no additions', async () => {
+    const { run, spawnCalls, server } = await start(baseHandlers())
+    const session = await run
+    const env = spawnCalls[0]!.options.env ?? {}
+    expect(env.PYTHONDONTWRITEBYTECODE).toBeUndefined()
+    expect(env.GOSU_RENDER_CMD).toBeUndefined()
+    const thread = server().received.find((message) => message.method === 'thread/start')!
+    const profile = thread.params.config.permissions['ieumoffice-agent'].filesystem
+    expect(Object.keys(profile).some((path) => path.includes('codex-cmd-env'))).toBe(false)
+    session.stop()
   })
 })

@@ -193,4 +193,102 @@ export const ar = {
     'يعمل في لوحة الذكاء الاصطناعي ووضع الوكيل عبر بروتوكول ACP الرسمي لأداة Antigravity CLI. وفقًا لشروط Google، قد يطّلع موظفو Google والمتعاقدون معها على المحتوى المتبادل، وقد يُستخدم لتحسين منتجات Google، لذلك لا ترسل مواد سرية. يُحدَّد استخدامه للتحسين في إعدادات Antigravity. لمن هم في سن 18 عامًا فأكثر فقط. عند التشغيل من هذا التطبيق لا يُستهلك رصيد الذكاء الاصطناعي بعد بلوغ حد الخطة.',
   errChatOnly:
     'يعمل اتصال {provider} في محادثة الذكاء الاصطناعي فقط. لهذه المهمة اختر ذكاءً اصطناعيًا آخر من الإعدادات → الذكاء الاصطناعي.',
+  freeSolarDesc:
+    'حتى 100 محادثة مجانية يوميًا، دون تسجيل دخول ودون مفتاح API. قد تُحتسب المهمة الطويلة عدة محادثات. لا يُستخدم إلا وهو مُفعّل، ولا ينتقل إليه أي ذكاء اصطناعي آخر تلقائيًا.',
+  freeSolarTurnOn: 'تشغيل',
+  freeSolarTurnOff: 'إيقاف',
+  freeSolarOn: 'مُفعّل',
+  freeSolarOff: 'متوقف',
+  freeSolarStarting: 'جارٍ البدء…',
+  freeSolarQuota:
+    'المحادثات المجانية المتبقية اليوم: {remaining}/{limit} (تُعاد عند منتصف الليل بتوقيت كوريا)',
+  freeSolarPrivacy:
+    'أثناء تفعيله تُرسَل محادثتك ورمز الاستخدام المجاني لهذا التثبيت إلى خدمة Solar Free. تحدد الخدمة البلد والشبكة من عنوان الاتصال. ومن دون الموافقة الاختيارية لا تُحفظ محادثاتك.',
+  errSolarDaily: 'انتهت المحادثات المجانية لهذا اليوم. تُعاد عند منتصف الليل بتوقيت كوريا.',
+  errSolarDailyReset: 'انتهت المحادثات المجانية لهذا اليوم. يمكنك استخدامه مجددًا من {time}.',
+  errSolarNetworkDaily:
+    'انتهى الاستخدام المجاني لهذه الشبكة اليوم. استخدم شبكة أخرى أو حاول مجددًا بعد منتصف الليل بتوقيت كوريا.',
+  errSolarMonth: 'انتهت حصة Solar Free لهذا الشهر. يمكنك استخدامه مجددًا الشهر القادم.',
+  errSolarShared:
+    'الاستخدام المجاني محدود على هذه الشبكة لأنه استُخدم اليوم من عدة شبكات. ما زال يعمل على الشبكات التي استخدمتها اليوم.',
+  errSolarTooNew: 'الاستخدام المجاني محدود مؤقتًا. حاول مجددًا بعد بضع ساعات.',
+  errSolarRevoked:
+    'سُحب إذن الاستخدام المجاني. فعّل Solar Free مجددًا من الإعدادات ← الذكاء الاصطناعي.',
+  errSolarRegion: 'لا يمكن بدء استخدام Solar Free من خارج كوريا حاليًا. حاول لاحقًا.',
+  errSolarNetwork: 'لا يمكن استخدام Solar Free على هذه الشبكة (سحابة أو استضافة).',
+  errSolarInstallLimit: 'بدأت تثبيتات كثيرة جدًا على هذه الشبكة الاستخدام المجاني. حاول غدًا.',
+  errSolarPaused:
+    'Solar Free متوقف مؤقتًا. سيُتحقَّق منه مجددًا عند تشغيل التطبيق في المرة القادمة.',
+  errSolarInstallsPaused: 'لا يمكن بدء Solar Free حاليًا. حاول لاحقًا.',
+  errSolarTooLarge: 'المحتوى طويل جدًا. اختصر المحادثة وحاول مجددًا.',
+  errSolarRejected: 'تعذّرت معالجة الطلب. اختصر المحتوى أو أزل الصور وحاول مجددًا.',
+  errSolarFailed: 'تعذّرت معالجة الطلب.',
+  errSolarUnavailable: 'حدث خطأ مؤقت. حاول مجددًا بعد قليل.',
+  errSolarUnreachable: 'تعذّر الوصول إلى Solar Free. تحقق من اتصالك بالإنترنت.',
+  errSolarOffTopic:
+    'Solar Free مخصص لأعمال المستندات في هذا التطبيق فقط. أرسل طلبًا يتعلق بمستندك.',
+  connectFreeSolarTitle: 'Solar Free متوقف',
+  connectFreeSolarBody:
+    'فعّل Solar Free من الإعدادات ← الذكاء الاصطناعي لاستخدامه فورًا دون تسجيل دخول. يمكنك أيضًا اختيار ذكاء اصطناعي آخر.',
+  freeSolarQuotaLine: 'تبقّى اليوم {remaining} من {limit} محادثة مجانية',
+  freeSolarQuotaTip: 'تبقّى اليوم {remaining} محادثة مجانية',
+  freeSolarStatusOn: 'متصل',
+  freeSolarStatusInUse: 'متصل · قيد الاستخدام',
+  freeSolarStatusOff: 'غير متصل',
+  freeSolarBadgeFree: 'مجاني',
+  freeSolarBadgeKey: 'مفتاحك',
+  freeSolarKeyOpen: 'استخدام مفتاح Upstage الخاص بي',
+  freeSolarKeyTitle: 'مفتاح Upstage API',
+  freeSolarKeyMake: 'إنشاء مفتاح',
+  freeSolarKeyConnect: 'اتصال',
+  freeSolarKeyCost: 'عند استخدام مفتاح Upstage الخاص بك تُحتسب الرسوم على حسابك في Upstage.',
+  freeSolarKeyInUse: 'مفتاح Upstage الخاص بك · بلا حد يومي، والرسوم على حسابك في Upstage',
+  freeSolarKeyDisconnect: 'فصل المفتاح',
+  freeSolarKeyInvalid: 'لا يمكن استخدام هذا المفتاح. تحقّق من نسخ المفتاح كاملًا.',
+  freeSolarKeyNetwork: 'تعذّر التحقق من المفتاح. تحقّق من الاتصال بالإنترنت واضغط مرة أخرى.',
+  freeSolarOtherAi: 'إعدادات ذكاء اصطناعي أخرى',
+  freeSolarExhausted:
+    'انتهت محادثات Solar Free لليوم وعددها {limit}. يمكنك استخدامه مجانًا مجددًا من {time}.',
+  freeSolarStartTitle: 'ابدأ مع Solar Free',
+  freeSolarStartBody:
+    'بلا مفتاح ولا تسجيل، حتى 100 محادثة مجانًا يوميًا. قد تُحتسب المهمة الطويلة عدة محادثات. ما ترسله إلى الذكاء الاصطناعي يُرسل إلى Upstage، ومن دون الموافقة الاختيارية لا تُحفظ محادثاتك.',
+  guideOtherFreeTitle: 'اتصال ذكاء اصطناعي مجاني آخر',
+  guideOtherFreeBody: 'اتصل بـ OpenRouter أو Google Gemini.',
+  freeSolarSectionTitle: 'الاستخدام مجانًا',
+  freeSolarSectionBody:
+    'حتى بلا اشتراك يمكنك ربط ذكاء اصطناعي مجاني واستخدامه فورًا. هناك حد يومي.',
+  freeSolarProvidedBy: 'ذكاء اصطناعي مجاني تقدّمه Upstage',
+  freeSolarOfferTitle: 'هل تُرسله الآن عبر Solar Free؟',
+  freeSolarOfferBody:
+    'مجاني حتى 100 محادثة يوميًا دون تسجيل دخول. قد تُحتسب المهمة الطويلة عدة محادثات. ما ترسله يذهب إلى Upstage، ومن دون الموافقة الاختيارية لا تُحفظ محادثاتك.',
+  freeSolarOfferSend: 'إرسال عبر Solar Free',
+  freeSolarOfferOther: 'ربط ذكاء اصطناعي آخر',
+  // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
+  freeSolarCollector: 'الجهة التي تجمع البيانات: Upstage',
+  freeSolarNoticeLead:
+    'لتقديم Solar Free تُجمع المعلومات التالية تلقائيًا، سواء وافقت أم لم توافق.',
+  freeSolarNoticeItems:
+    'البيانات: معلومات الاتصال (IP)، ورمز تثبيت التطبيق، وسجلات استخدام الخدمة\nالغرض: مصادقة Solar Free، وإدارة حد الاستخدام، ومنع إساءة الاستخدام\nمدة الاحتفاظ: سنة واحدة',
+  freeSolarPrivacyPolicy: 'سياسة الخصوصية',
+  freeSolarDataLead:
+    'لا تُحفظ محادثاتك إلا إذا وافقت على البندين أدناه كليهما. وإن لم توافق، تُستخدم محادثاتك لإعداد الردود فقط ولا تُحفظ.',
+  freeSolarDataAll: 'الموافقة على كل البنود الاختيارية',
+  freeSolarDataUse: '[اختياري] 1. الموافقة على استخدام المحادثات',
+  freeSolarDataUseDetail:
+    'تُحفظ محادثاتك (الطلبات والردود) وتُستخدم في تشخيص الخدمة وتقييم النماذج وتدريب النماذج.\nمدة الاحتفاظ: سنة واحدة\nلا تُحذف النماذج التي استُخدمت في تدريبها.\nيمكنك رفض الموافقة، ولا يحدّ الرفض من استخدامك لـ Solar Free.',
+  freeSolarDataUseTerms: 'شروط الخدمة، المادة 22',
+  freeSolarDataPersonal: '[اختياري] 2. الموافقة على جمع البيانات الشخصية واستخدامها',
+  freeSolarDataPersonalDetail:
+    'البيانات: البيانات الشخصية الواردة في محادثاتك\nالغرض: تشخيص الخدمة، وتقييم النماذج، وتدريب النماذج\nتُخفى البيانات الشخصية مثل أرقام الهواتف وعناوين البريد الإلكتروني قبل الحفظ.\nمدة الاحتفاظ: سنة واحدة\nيمكنك رفض الموافقة، ولا يحدّ الرفض من استخدامك لـ Solar Free.',
+  freeSolarDataDetails: 'التفاصيل',
+  freeSolarDataWithdraw:
+    'يمكنك إيقاف ذلك من الإعدادات في أي وقت. بعد الإيقاف لا يُحفظ شيء، وتُحذف البيانات الأصلية المحفوظة بعد 5 أيام.',
+  freeSolarDataNoDrive: 'ما دامت موافقتك مفعّلة، لا تُرسل ملفات Google Drive إلى Solar Free.',
+  freeSolarDataAgreedOn: 'تمت الموافقة في {date}',
+  freeSolarDataWithdrawn: 'من الآن لا يُحفظ شيء. ستُحذف البيانات الأصلية المحفوظة خلال 5 أيام.',
+  freeSolarMinAge:
+    'Solar Free مخصّص فقط لمن أتمّوا 14 عامًا فأكثر. يحتاج من هم دون 14 عامًا إلى موافقة الوليّ القانوني.',
+  freeSolarTermsName: 'شروط خدمة Upstage',
+  freeSolarTermsPress: 'بالضغط على [{button}] تُعدّ موافقًا على {terms}.',
+  // every language but Korean carries the English text until then
 } satisfies Record<keyof typeof zh, string>

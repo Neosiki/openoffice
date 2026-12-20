@@ -33,7 +33,7 @@ export const en = {
   homeHelpRecoveryBody3:
     'If the app closes before you save, a notice about the recovery copy appears at the top of the Recent tab next time. Restore it from there.',
   homeHelpRecoveryBody4:
-    'You can see how much space recovery copies take, and clear them, in Settings > Storage.',
+    'You can see how much space recovery copies take, and clear them, in Settings > Storage and backups.',
 
   homeHelpShareTitle: 'Sharing and receiving',
   homeHelpShareBody1:
@@ -77,4 +77,25 @@ export const en = {
   homeHelpNew010Ai: 'An AI helper, off at first, that works with an API key or a free connection.',
   homeHelpNew010Mobile:
     'Sharing and receiving files, reading view for HWP, a welcome guide, storage management, and keeping the screen on while you read.',
+  homeHelpNew106Ai:
+    'The AI panel shows its steps and reply right away, and you can go through each changed place. Chats stay on this device with each document.',
+  homeHelpNew106Settings: 'Settings now has a short first screen with the rest grouped behind it.',
+  homeHelpNew106Hwp:
+    'Hangul: one undo takes back text typed in a row, and typing no longer removes the space below a paragraph.',
+  homeHelpNew106PdfSigned: 'PDF: you are asked before a signed PDF is overwritten.',
+  homeHelpNew105SolarFree:
+    'Solar Free: a free AI with up to 100 conversations a day, no sign-in or API key. Turn AI on, then start it under AI in Settings or in a document’s AI panel.',
+  homeHelpNew105Word:
+    'Word: changes you have not saved yet now show on the pages after you leave editing.',
+  homeHelpNew105Epub:
+    'EPUB: page numbers and arrows are clear on a dark page, and the word you searched for is highlighted.',
+  homeHelpNew105Landscape:
+    'With the phone on its side, the line you are typing stays visible above the keyboard.',
+  homeHelpNew105Recovery:
+    'A recovery copy no longer lingers for a document you saved or whose changes you undid.',
+  homeHelpNew105ScreenReader:
+    'Screen readers read the names of the switches in Settings and the text of the welcome guide.',
+  homeHelpNew105SharedText: 'Text shared from another app opens as a new Markdown document.',
+  homeHelpNew105FontSize:
+    'A larger system font size no longer changes the pages and lines of a Word document. The text of the app still grows.',
 } as const satisfies Record<keyof typeof zh, string>

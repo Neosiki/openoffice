@@ -12,7 +12,9 @@ import { EXAM_PAPER, examChoiceStops, examColumnWidthMm } from '../studio-plugin
 import type { AgentBridge } from '../src/renderer/ai/agent-bridge'
 import {
   CONTEXT_MAX_CHARS,
+  ONE_BY_ONE_AFTER,
   IMAGE_GEN_OFF_NOTE,
+  UNCHANGED_EDIT_NOTE,
   WEB_OFF_NOTE,
   WEB_TOOLS,
   READ_PAGE_CHARS,
@@ -24,6 +26,13 @@ import {
   typedTabs,
 } from '../src/renderer/ai/hwp-skill'
 import type { HwpSkillDeps } from '../src/renderer/ai/hwp-skill'
+import {
+  BUILD_DOCUMENT_NOTE,
+  BUILD_DOCUMENT_TOOL,
+  BUILD_DOCUMENT_TOOL_NAME,
+  BUILD_ROUTE_LINES,
+  gosuBuildOffered,
+} from '../src/renderer/ai/gosu-build-tool'
 
 /** where a change is, as the editor hands it back */
 const PLACE = { sec: 0, para: 1, offset: 0, length: 3 }
@@ -135,9 +144,13 @@ function setup(
   pictureAnalysisAvailable?: () => boolean,
   importAttachment?: HwpSkillDeps['importAttachment'],
   webAvailable?: () => boolean,
+  gosu?: HwpSkillDeps['gosu'],
 ) {
+  // every read finds the document changed, unless a test says otherwise
+  let digests = 0
   const bridge: AgentBridge = {
     foreignChanges: vi.fn(async () => 0),
+    documentDigest: vi.fn(async () => `d${digests++}`),
     readText: vi.fn(async () => '제목\n본문입니다'),
     listPictures: vi.fn(async () => ({ count: 0, limited: false, pictures: [] })),
     readPicture: vi.fn(async () => ({
@@ -595,27 +608,31 @@ function setup(
     ...overrides,
   }
   const changes: HwpChange[] = []
-  const { skill, refreshContext, setSelection, beginRun } = createHwpSkill({
-    bridge,
-    // the key and its parameters, so a test can tell which label was asked for
-    label: (key, params) => (params ? `${key}:${JSON.stringify(params)}` : key),
-    onChange: (change) => changes.push(change),
-    confirmMemoRemoval,
-    ...(imageGenAvailable ? { imageGenAvailable } : {}),
-    ...(attachmentPath ? { attachmentPath } : {}),
-    ...(attachmentNames ? { attachmentNames } : {}),
-    ...(pictureAnalysisAvailable ? { pictureAnalysisAvailable } : {}),
-    ...(importAttachment ? { importAttachment } : {}),
-    ...(webAvailable ? { webAvailable } : {}),
-  })
-  const call = (name: string, input: Record<string, unknown> = {}) =>
-    skill.executeTool({ id: '1', name, input } satisfies AgentToolCall)
+  const { skill, refreshContext, setSelection, beginRun, resetConversation, documentState } =
+    createHwpSkill({
+      bridge,
+      // the key and its parameters, so a test can tell which label was asked for
+      label: (key, params) => (params ? `${key}:${JSON.stringify(params)}` : key),
+      onChange: (change) => changes.push(change),
+      confirmMemoRemoval,
+      ...(imageGenAvailable ? { imageGenAvailable } : {}),
+      ...(attachmentPath ? { attachmentPath } : {}),
+      ...(attachmentNames ? { attachmentNames } : {}),
+      ...(pictureAnalysisAvailable ? { pictureAnalysisAvailable } : {}),
+      ...(importAttachment ? { importAttachment } : {}),
+      ...(webAvailable ? { webAvailable } : {}),
+      ...(gosu ? { gosu } : {}),
+    })
+  const call = (name: string, input: Record<string, unknown> = {}, signal?: AbortSignal) =>
+    skill.executeTool({ id: '1', name, input } satisfies AgentToolCall, signal)
   return {
     bridge,
     skill,
     refreshContext,
     setSelection,
     beginRun,
+    resetConversation,
+    documentState,
     changes,
     call,
     confirmMemoRemoval,
@@ -1445,6 +1462,84 @@ describe('format_text', () => {
 })
 
 describe('format_paragraph', () => {
+  it('gives the paragraphs of more_finds the same formatting, one change each', async () => {
+    const { call, changes, bridge } = setup()
+    const result = await call('format_paragraph', {
+      find: '가. 첫째',
+      more_finds: ['나. 둘째', '다. 셋째', '나. 둘째'],
+      indent: 'mark',
+    })
+    expect(vi.mocked(bridge.formatParagraph).mock.calls.map((args) => args[0])).toEqual([
+      '가. 첫째',
+      '나. 둘째',
+      '다. 셋째',
+    ])
+    // occurrence belongs to find only
+    expect(vi.mocked(bridge.formatParagraph).mock.calls[1]![1]).toBeNull()
+    expect(changes).toHaveLength(3)
+    expect(result.mutated).toBe(true)
+    expect(result.output).toContain('Formatted 3 of the 3 paragraphs.')
+  })
+
+  it('formats the paragraphs it can find and names the ones it could not', async () => {
+    const { call, changes } = setup({
+      formatParagraph: vi.fn(async (find: string) =>
+        find === '없는 줄'
+          ? { ok: false as const, reason: 'not_found' as const }
+          : { ok: true as const, inTable: false },
+      ) as never,
+    })
+    const result = await call('format_paragraph', {
+      find: '가. 첫째',
+      more_finds: ['없는 줄', '나. 둘째'],
+      bold: true,
+    })
+    expect(result.mutated).toBe(true)
+    expect(changes).toHaveLength(2)
+    expect(result.output).toContain('Formatted 2 of the 3 paragraphs.')
+    expect(result.output).toContain('Not formatted:')
+    expect(result.output).toContain('없는 줄')
+  })
+
+  it('refuses more_finds that is not a list of strings', async () => {
+    const { call, bridge } = setup()
+    const result = await call('format_paragraph', { find: '가', more_finds: '나', bold: true })
+    expect(result.isError).toBe(true)
+    expect(bridge.formatParagraph).not.toHaveBeenCalled()
+  })
+
+  it('tells the model to name the rest in one call once it formats paragraphs one by one', async () => {
+    const { call, beginRun, bridge } = setup()
+    beginRun()
+    const one = (find: string) => call('format_paragraph', { find, indent: 'mark' })
+    expect((await one('가. 첫째')).output).not.toContain('more_finds')
+    expect((await one('나. 둘째')).output).not.toContain('more_finds')
+    // another formatting is counted apart
+    expect((await call('format_paragraph', { find: '제목', bold: true })).output).not.toContain(
+      'more_finds',
+    )
+    const third = await one('다. 셋째')
+    expect(third.output).toContain(`${ONE_BY_ONE_AFTER} paragraphs have now been given`)
+    expect(third.output).toContain('more_finds')
+    // one more paragraph alone with that formatting is sent back, unformatted
+    const calls = vi.mocked(bridge.formatParagraph).mock.calls.length
+    const fourth = await one('라. 넷째')
+    expect(fourth.isError).toBe(true)
+    expect(fourth.output).toContain('more_finds')
+    expect(vi.mocked(bridge.formatParagraph).mock.calls.length).toBe(calls)
+    // a call that names several paragraphs is the way out
+    const batch = await call('format_paragraph', {
+      find: '라. 넷째',
+      more_finds: ['마. 다섯째'],
+      indent: 'mark',
+    })
+    expect(batch.mutated).toBe(true)
+    expect(batch.output).not.toContain('one call each')
+    // a new request starts counting again
+    beginRun()
+    expect((await one('바. 여섯째')).output).not.toContain('more_finds')
+  })
+
   it('sends alignment and line spacing with the character formatting', async () => {
     const { call, changes, bridge } = setup()
     const result = await call('format_paragraph', {
@@ -1582,6 +1677,36 @@ describe('styles', () => {
     expect(result.output).not.toMatch(/marginLeft|lineSpacing|spacingBefore|englishName|nextStyle/)
     expect(result.mutated).toBeFalsy()
     expect(changes).toEqual([])
+  })
+
+  it('reads several styles in one call, a name that is not there aside', async () => {
+    const { call, bridge } = setup()
+    bridge.readStyle.mockImplementation(async (name: string) =>
+      name === '없음'
+        ? {
+            ok: false as const,
+            reason: 'no_such_style' as const,
+            kind: 'any' as const,
+            styles: ['바탕글', '본문'],
+          }
+        : {
+            ok: true as const,
+            name,
+            englishName: 'Body',
+            kind: 'paragraph' as const,
+            nextStyle: name,
+            look: { size: 10 },
+          },
+    )
+    const result = await call('read_style', { names: ['본문', '개요 1', '없음'] })
+    expect(result.isError).toBeFalsy()
+    expect(bridge.readStyle).toHaveBeenCalledTimes(3)
+    expect(result.output).toContain('Style "본문"')
+    expect(result.output).toContain('Style "개요 1"')
+    expect(result.output).toContain('"없음": the document has no style by that name.')
+    expect(result.output).toContain('Its styles: 바탕글, 본문.')
+    const none = await call('read_style', {})
+    expect(none.isError).toBe(true)
   })
 
   it('makes a style from what the model passed, and lists it as a change', async () => {
@@ -3375,6 +3500,31 @@ describe('the look of a document', () => {
     expect(changes[0]).toMatchObject({ kind: 'format', to: '중제목 ×2 · 본문항목 ×3', count: 5 })
   })
 
+  it('names a style once on the card however many rules gave it', async () => {
+    const said = async (rules: Array<{ style: string; paragraphs: number }>) => {
+      const { call, changes } = setup({
+        styleParagraphs: vi.fn(async () => ({
+          ok: true as const,
+          made: 0,
+          changed: 0,
+          madeStyles: [],
+          changedStyles: [],
+          paragraphs: rules.length,
+          rules,
+        })),
+      })
+      await call('style_paragraphs', { apply: [{ style: '개요 1', starts_with: '1.' }] })
+      return changes[0]
+    }
+    const one = { style: '개요 1', paragraphs: 1 }
+    const two = { style: '개요 2', paragraphs: 1 }
+    expect(await said([one, one, two, two, two])).toMatchObject({
+      to: '개요 1 ×2 · 개요 2 ×3',
+      count: 5,
+    })
+    expect(await said([one, one])).toMatchObject({ to: '개요 1', count: 2 })
+  })
+
   it('tells the model which rule matched nothing and which font stood in', async () => {
     const { call } = setup({
       styleParagraphs: vi.fn(async () => ({
@@ -3395,6 +3545,27 @@ describe('the look of a document', () => {
     })
     expect(result.output).toContain('No paragraph matched the rule(s) for 중제목')
     expect(result.output).toContain('맑은 고딕 was written for HY헤드라인M')
+  })
+
+  it('says when lines with a mark of their own took a numbering style without its number', async () => {
+    const { call } = setup({
+      styleParagraphs: vi.fn(async () => ({
+        ok: true as const,
+        made: 0,
+        changed: 0,
+        madeStyles: [],
+        changedStyles: [],
+        paragraphs: 5,
+        rules: [{ style: '개요 1', paragraphs: 5 }],
+        numberOff: [{ style: '개요 1', paragraphs: 5 }],
+      })),
+    })
+    const result = await call('style_paragraphs', {
+      apply: [{ style: '개요 1', starts_with: '□' }],
+    })
+    expect(result.output).toContain(
+      '"개요 1" numbers its paragraphs (Hangul\'s numbering), and lines given it start with a mark of their own, so 5 paragraph(s) took the look without the number.',
+    )
   })
 
   it('names the styles it made and changed, what no rule matched and what hangs apart', async () => {
@@ -4504,7 +4675,7 @@ describe('the skill as the model sees it', () => {
     const tools = new Map(setup().skill.tools.map((tool) => [tool.name, JSON.stringify(tool)]))
     expect(tools.get('insert_paragraphs')).toContain('up to 100 a call')
     expect(tools.get('insert_equations')).toContain('all of them in one call (up to 60)')
-    expect(tools.get('style_paragraphs')).toContain('Up to 12 styles and 40 rules a call.')
+    expect(tools.get('style_paragraphs')).toContain('Up to 12 styles and 200 rules a call.')
     expect(tools.get('insert_table')).toContain('up to 400 cells')
     expect(tools.get('set_header_footer')).toContain('one line of up to 200 characters')
   })
@@ -4620,6 +4791,9 @@ describe('the skill as the model sees it', () => {
       'read_url',
       'list_pictures',
       'resize_picture',
+      'delete_picture',
+      'replace_picture',
+      'move_picture',
       'analyze_picture',
       'replace_text',
       'replace_all',
@@ -4897,6 +5071,101 @@ describe('pictures', () => {
     expect(result.isError).toBe(true)
     expect(result.output).toContain('there is no file named "probe.png"')
     expect(bridge.insertPicture).not.toHaveBeenCalled()
+  })
+
+  it('reports a deleted picture as one document change', async () => {
+    const place = { sec: 0, para: 2, offset: 0, length: 0 }
+    const deletePicture = vi.fn(async () => ({ ok: true as const, place }))
+    const { call, changes } = setup({ deletePicture })
+    expect(await call('delete_picture', { picture: 2 })).toMatchObject({
+      mutated: true,
+      summary: 'aiToolPictureDelete:{"picture":2}',
+    })
+    expect(deletePicture).toHaveBeenCalledWith(2, undefined)
+    expect(changes).toMatchObject([{ kind: 'delete', count: 1, place }])
+    expect((await call('delete_picture', { picture: 0 })).isError).toBe(true)
+    expect(deletePicture).toHaveBeenCalledOnce()
+  })
+
+  it('asks for memo approval before retrying a picture deletion', async () => {
+    const refusal = memoRefusal()
+    const confirmMemoRemoval = vi.fn(async () => true)
+    const deletePicture = vi
+      .fn()
+      .mockResolvedValueOnce(refusal)
+      .mockResolvedValueOnce({ ok: true, place: { sec: 0, para: 2, offset: 0, length: 0 } })
+    const { call, changes } = setup({ deletePicture }, confirmMemoRemoval)
+    expect((await call('delete_picture', { picture: 1 })).mutated).toBe(true)
+    expect(confirmMemoRemoval).toHaveBeenCalledExactlyOnceWith(refusal)
+    expect(deletePicture).toHaveBeenNthCalledWith(2, 1, {
+      approvedMemoIds: refusal.memos.map(({ id }) => id),
+    })
+    expect(changes).toHaveLength(1)
+  })
+
+  it('replaces a picture using an attachment or a generated image', async () => {
+    const hwpApi = api()
+    const place = { sec: 0, para: 2, offset: 0, length: 0 }
+    const replacePicture = vi.fn(async () => ({ ok: true as const, place }))
+    const { call, changes } = setup(
+      { documentRevision: async () => 7, replacePicture },
+      undefined,
+      undefined,
+      (name) => (name === 'probe.png' ? 'example/probe.png' : null),
+    )
+    expect(await call('replace_picture', { picture: 1, attachment: 'probe.png' })).toMatchObject({
+      mutated: true,
+      summary: 'aiToolPictureReplace:{"picture":1}',
+    })
+    expect(hwpApi.readAttachmentImage).toHaveBeenCalledWith('example/probe.png')
+    expect(replacePicture).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({
+        base64: PNG,
+        extension: 'png',
+        revision: 7,
+      }),
+      undefined,
+    )
+    expect((await call('replace_picture', { picture: 2, prompt: 'a blue kite' })).mutated).toBe(
+      true,
+    )
+    expect(hwpApi.generateImage).toHaveBeenCalledWith({ prompt: 'a blue kite' })
+    expect(changes).toMatchObject([
+      { kind: 'replace', to: 'probe.png', count: 1, place },
+      { kind: 'replace', to: 'a blue kite', count: 1, place },
+    ])
+    expect((await call('replace_picture', { picture: 1, attachment: 'other.png' })).isError).toBe(
+      true,
+    )
+    expect(replacePicture).toHaveBeenCalledTimes(2)
+  })
+
+  it('passes paragraph and floating destinations to move_picture', async () => {
+    const place = { sec: 0, para: 2, offset: 3, length: 0 }
+    const movePicture = vi.fn(async () => ({ ok: true as const, place }))
+    const { call, changes } = setup({ movePicture })
+    expect(
+      (await call('move_picture', { picture: 1, section: 1, paragraph: 3, offset: 3 })).mutated,
+    ).toBe(true)
+    expect(movePicture).toHaveBeenCalledWith(
+      1,
+      { kind: 'inline', section: 1, paragraph: 3, offset: 3 },
+      undefined,
+    )
+    expect((await call('move_picture', { picture: 2, x_mm: 10, y_mm: -2 })).mutated).toBe(true)
+    expect(movePicture).toHaveBeenCalledWith(2, { kind: 'floating', xMm: 10, yMm: -2 }, undefined)
+    expect(changes).toMatchObject([
+      { kind: 'move', count: 1, place },
+      { kind: 'move', count: 1, place },
+    ])
+    expect((await call('move_picture', { picture: 1, section: 0, paragraph: 3 })).isError).toBe(
+      true,
+    )
+    expect(
+      (await call('move_picture', { picture: 1, section: 1, paragraph: 3, y_mm: 0 })).isError,
+    ).toBe(true)
+    expect(movePicture).toHaveBeenCalledTimes(2)
   })
 
   it('lists the pictures of the document with page, table and nearby words', async () => {
@@ -6033,6 +6302,37 @@ describe('what an edit did to the pages and tables, in its answer', () => {
     wrapped: [],
     past,
     measured: 3,
+  })
+
+  it('tells the model an edit that left the document as it was changed nothing', async () => {
+    const { call, documentState } = setup({ documentDigest: vi.fn(async () => 'same') })
+    const again = await call('format_paragraph', { find: '본문입니다', size: 11 })
+    expect(again.mutated).toBe(false)
+    expect(again.output.startsWith(UNCHANGED_EDIT_NOTE)).toBe(true)
+    // what the tool itself said stays, after the note
+    expect(again.output).toContain('What the edit reported: ')
+    expect(documentState()).toBe('same')
+  })
+
+  it('keeps the answer of an edit that changed the document, and its key for the loop', async () => {
+    const keys = ['before', 'after']
+    const { call, documentState } = setup({
+      documentDigest: vi.fn(async () => keys.shift() ?? 'after'),
+    })
+    const done = await call('format_paragraph', { find: '본문입니다', size: 11 })
+    expect(done.mutated).toBe(true)
+    expect(done.output).not.toContain(UNCHANGED_EDIT_NOTE)
+    expect(documentState()).toBe('after')
+  })
+
+  it('takes an edit as a change when the editor cannot say what the document holds', async () => {
+    const { call } = setup({
+      documentDigest: vi.fn(async () => {
+        throw new Error('gone')
+      }),
+    })
+    const done = await call('format_paragraph', { find: '본문입니다', size: 11 })
+    expect(done.mutated).toBe(true)
   })
 
   it('ends an edit that changed the page count with the counts, and no other answer', async () => {
@@ -7507,5 +7807,312 @@ describe('citations and bibliography tools', () => {
 
     const emptyErr = await call('parse_reference_lines', { raw_lines: [] })
     expect(emptyErr.isError).toBe(true)
+  })
+})
+
+describe('build_document (hangeul-gosu)', () => {
+  const BUILT = new Uint8Array([0x50, 0x4b, 3, 4])
+  const SUCCESS = {
+    ok: true as const,
+    bytes: BUILT,
+    pages: 2,
+    pages_from: 'renderer' as const,
+    fitted: true,
+    check: { must_fix: 1, to_review: 2 },
+    messages: ['표지 아래가 비었습니다'],
+  }
+
+  /** the panel's side of build_document, with the build and the placement faked */
+  function gosuDeps(overrides: Partial<NonNullable<HwpSkillDeps['gosu']>> = {}) {
+    let earlierSeen: unknown = 'unset'
+    const deps = {
+      offered: vi.fn(() => true),
+      build: vi.fn(async (_request: { token: string; spec: string; images?: object }) => {
+        return SUCCESS as Awaited<ReturnType<NonNullable<HwpSkillDeps['gosu']>['build']>>
+      }),
+      cancel: vi.fn(async () => true),
+      place: vi.fn(async (_bytes: Uint8Array, name: string, earlier: unknown) => {
+        earlierSeen = earlier
+        return {
+          ok: true as const,
+          mode: 'new-tab' as const,
+          spot: { where: 'tab' as const, tab: 7 },
+          name: `${name || '제목 없음'}.hwpx`,
+        }
+      }),
+      ...overrides,
+    }
+    return { deps, earlier: () => earlierSeen }
+  }
+
+  const build = (
+    gosu: HwpSkillDeps['gosu'],
+    names?: () => string[],
+    paths?: (n: string) => string | null,
+  ) => setup({}, undefined, () => true, paths, names, undefined, undefined, undefined, gosu)
+
+  const OLD_ROUTES = [
+    'read the skill hwp-worksheet with use_skill before the first change',
+    'read the skill school-documents with use_skill before the first change',
+  ]
+  const EXAM_ROUTE =
+    '- A test paper (시험지, 평가, 고사), from scratch or in a form that is open: read the skill hwp-exam-paper with use_skill before the first change, and follow it.'
+
+  it('is offered only while the skill is on, the window builds and a tab can take it', () => {
+    expect(gosuBuildOffered({ skillOn: true, canBuild: true, canPlace: true })).toBe(true)
+    expect(gosuBuildOffered({ skillOn: false, canBuild: true, canPlace: true })).toBe(false)
+    expect(gosuBuildOffered({ skillOn: true, canBuild: false, canPlace: true })).toBe(false)
+    expect(gosuBuildOffered({ skillOn: true, canBuild: true, canPlace: false })).toBe(false)
+
+    const names = (skill: { tools: { name: string }[] }) => skill.tools.map((tool) => tool.name)
+    expect(names(setup().skill)).not.toContain(BUILD_DOCUMENT_TOOL_NAME)
+    const { deps } = gosuDeps({ offered: vi.fn(() => false) })
+    expect(names(build(deps).skill)).not.toContain(BUILD_DOCUMENT_TOOL_NAME)
+    deps.offered.mockReturnValue(true)
+    expect(names(build(deps).skill)).toContain(BUILD_DOCUMENT_TOOL_NAME)
+  })
+
+  it('refuses a call while it is not offered', async () => {
+    const { deps } = gosuDeps({ offered: vi.fn(() => false) })
+    const result = await build(deps).call(BUILD_DOCUMENT_TOOL_NAME, { spec: { blocks: [] } })
+    expect(result.isError).toBe(true)
+    expect(deps.build).not.toHaveBeenCalled()
+  })
+
+  it('keeps the old routes while not offered, the exam route in both', () => {
+    for (const prompt of [
+      setup().skill.systemPrompt,
+      build(gosuDeps({ offered: vi.fn(() => false) }).deps).skill.systemPrompt,
+    ]) {
+      for (const route of OLD_ROUTES) expect(prompt).toContain(route)
+      expect(prompt).toContain(EXAM_ROUTE)
+      expect(prompt).not.toContain(BUILD_DOCUMENT_TOOL_NAME)
+    }
+    const offered = build(gosuDeps().deps).skill.systemPrompt
+    for (const route of OLD_ROUTES) expect(offered).not.toContain(route)
+    expect(offered).toContain(EXAM_ROUTE)
+    expect(offered).toContain('A test paper or an exam draft is never built')
+    expect(offered).toContain('read the skill hangeul-gosu with use_skill')
+    expect(offered).toContain('1. The open document is a form for what is asked')
+    expect(offered).toContain('never write "결재하여 주시기 바랍니다"')
+    expect(offered).toContain('"1. 관련: …"')
+    expect(offered).toContain('lines of running text, not a table')
+    for (const genre of [
+      '보고서',
+      '계획서',
+      '기안문',
+      '공문',
+      '가정통신문',
+      '안내문',
+      '소식지',
+      '활동지',
+      '형성평가지',
+    ]) {
+      expect(BUILD_DOCUMENT_NOTE).toContain(genre)
+    }
+  })
+
+  it('stays within the 6,000 characters of one tool with its instructions (decision 0164)', () => {
+    const total =
+      BUILD_DOCUMENT_TOOL.description.length +
+      JSON.stringify(BUILD_DOCUMENT_TOOL.inputSchema).length +
+      BUILD_DOCUMENT_NOTE.length +
+      BUILD_ROUTE_LINES.length
+    expect(total).toBeLessThanOrEqual(6_000)
+  })
+
+  it('names only tools and arguments there are while offered', () => {
+    const { skill } = build(gosuDeps().deps)
+    const known = new Set<string>(['use_skill'])
+    const walk = (schema: unknown): void => {
+      if (!schema || typeof schema !== 'object') return
+      const { properties, items } = schema as {
+        properties?: Record<string, unknown>
+        items?: unknown
+      }
+      for (const [name, inner] of Object.entries(properties ?? {})) {
+        known.add(name)
+        walk(inner)
+      }
+      walk(items)
+    }
+    for (const tool of skill.tools) {
+      known.add(tool.name)
+      walk(tool.inputSchema)
+    }
+    const text = BUILD_DOCUMENT_NOTE + BUILD_ROUTE_LINES + BUILD_DOCUMENT_TOOL.description
+    const words = [...text.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].map((m) => m[0])
+    expect(words.filter((word) => !known.has(word))).toEqual([])
+  })
+
+  it('offers the insert option of generate_image only with build_document', () => {
+    const props = (skill: { tools: { name: string; inputSchema: unknown }[] }) =>
+      skill.tools.find((tool) => tool.name === 'generate_image')!.inputSchema as {
+        properties: Record<string, unknown>
+        required: string[]
+      }
+    const plain = props(setup({}, undefined, () => true).skill)
+    expect(plain.properties.insert).toBeUndefined()
+    expect(plain.required).toEqual(['where', 'prompt'])
+    const building = props(build(gosuDeps().deps).skill)
+    expect(building.properties.insert).toMatchObject({ type: 'boolean' })
+    expect(building.required).toEqual(['prompt'])
+  })
+
+  it('builds, answers pages, fit, checks and messages, and remembers where the result went', async () => {
+    const { deps, earlier } = gosuDeps()
+    const { call } = build(deps)
+    const result = await call(BUILD_DOCUMENT_TOOL_NAME, {
+      spec: { preset: 'report-box', blocks: [['para', '본문']] },
+      name: '운영 계획',
+    })
+    expect(result.isError).toBeUndefined()
+    const request = deps.build.mock.calls[0]![0]
+    expect(JSON.parse(request.spec)).toEqual({ preset: 'report-box', blocks: [['para', '본문']] })
+    expect(request.token).toMatch(/^build-/)
+    expect(earlier()).toBeNull()
+    expect(result.output).toContain('Built "운영 계획.hwpx". It opened in a new tab')
+    expect(result.output).toContain('Pages: 2. Pages filled: yes. Check: 1 to fix, 2 to review.')
+    expect(result.output).toContain('- 표지 아래가 비었습니다')
+    expect(result.mutated).toBe(false)
+
+    // a rebuild names the earlier result; a new conversation forgets it
+    await call(BUILD_DOCUMENT_TOOL_NAME, { spec: '{"blocks": []}' })
+    expect(earlier()).toEqual({ where: 'tab', tab: 7 })
+    expect(deps.build.mock.calls[1]![0].spec).toBe('{"blocks": []}')
+    const fresh = build(deps)
+    await fresh.call(BUILD_DOCUMENT_TOOL_NAME, { spec: {} })
+    fresh.resetConversation()
+    await fresh.call(BUILD_DOCUMENT_TOOL_NAME, { spec: {} })
+    expect(earlier()).toBeNull()
+  })
+
+  it('reports where the result went: this tab, or over the earlier result', async () => {
+    const { deps } = gosuDeps({
+      place: vi.fn(async () => ({
+        ok: true as const,
+        mode: 'current' as const,
+        spot: { where: 'current' as const },
+        name: '안내.hwpx',
+      })),
+    })
+    const here = await build(deps).call(BUILD_DOCUMENT_TOOL_NAME, { spec: {} })
+    expect(here.output).toContain('It is now the document of this tab, unsaved.')
+    expect(here.mutated).toBe(true)
+    deps.place.mockResolvedValue({
+      ok: true,
+      mode: 'replaced',
+      spot: { where: 'tab', tab: 3 },
+      name: '안내.hwpx',
+    } as never)
+    const over = await build(deps).call(BUILD_DOCUMENT_TOOL_NAME, { spec: {} })
+    expect(over.output).toContain('It replaced the earlier result in its tab')
+  })
+
+  it('passes the failure reason, its places and the messages back for the next try', async () => {
+    const { deps } = gosuDeps({
+      build: vi.fn(async () => ({
+        ok: false as const,
+        reason: 'unknown-image' as const,
+        messages: ['picture "pic9" is not known'],
+        keys: ['blocks[2][1]'],
+      })),
+    })
+    const { call } = build(
+      deps,
+      () => ['사진.png'],
+      (name) => `C:\\att\\${name}`,
+    )
+    const result = await call(BUILD_DOCUMENT_TOOL_NAME, { spec: { blocks: [] } })
+    expect(result.isError).toBe(true)
+    expect(result.output).toContain(
+      'Not built (unknown-image). At: blocks[2][1]. Ids there are: pic1.',
+    )
+    expect(result.output).toContain('picture "pic9" is not known')
+    expect(deps.place).not.toHaveBeenCalled()
+    const bad = await call(BUILD_DOCUMENT_TOOL_NAME, { spec: 42 })
+    expect(bad.isError).toBe(true)
+  })
+
+  it('cancels the build with its own token when the run is stopped', async () => {
+    let release: (value: unknown) => void = () => {}
+    const { deps } = gosuDeps({
+      build: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            release = resolve
+          }) as never,
+      ),
+    })
+    const { call } = build(deps)
+    const stop = new AbortController()
+    const pending = call(BUILD_DOCUMENT_TOOL_NAME, { spec: {} }, stop.signal)
+    await Promise.resolve()
+    stop.abort()
+    expect(deps.cancel).toHaveBeenCalledWith(deps.build.mock.calls[0]![0].token)
+    release({ ok: false, reason: 'cancelled', messages: [] })
+    const result = await pending
+    expect(result.isError).toBe(true)
+    expect(result.output).toContain('nothing was built')
+    expect(deps.place).not.toHaveBeenCalled()
+  })
+
+  it('lists attached pictures by id and sends their paths with the build', async () => {
+    const { deps } = gosuDeps()
+    const { skill, call } = build(
+      deps,
+      () => ['교실.jpg', '운동장.png'],
+      (name) => `C:\\att\\${name}`,
+    )
+    const context = skill.buildContext!()
+    expect(context).toContain('## Pictures for build_document (id | picture)')
+    expect(context).toContain('pic1 | 교실.jpg')
+    expect(context).toContain('pic2 | 운동장.png')
+    expect(
+      setup(
+        {},
+        undefined,
+        () => true,
+        (n) => n,
+        () => ['a.png'],
+      ).skill.buildContext!(),
+    ).not.toContain('Pictures for build_document')
+    await call(BUILD_DOCUMENT_TOOL_NAME, { spec: { blocks: [['photo', { image: 'pic2' }, 80]] } })
+    expect(deps.build.mock.calls[0]![0].images).toEqual({
+      pic1: 'C:\\att\\교실.jpg',
+      pic2: 'C:\\att\\운동장.png',
+    })
+  })
+
+  it('makes a picture for a build without touching the document, an empty one stays empty', async () => {
+    const hwpApi = {
+      generateImage: vi.fn(async () => ({ url: 'file:///C:/Temp/genoffice-ai-images/abc.png' })),
+      fetchImage: vi.fn(),
+    }
+    ;(globalThis as unknown as { window: { hwpApi: unknown } }).window = { hwpApi }
+    try {
+      const { deps } = gosuDeps()
+      const { bridge, call, changes, skill } = build(deps)
+      const made = await call('generate_image', { prompt: 'a kite over a school', insert: false })
+      expect(made.isError).toBeUndefined()
+      expect(made.mutated).toBe(false)
+      expect(made.output).toContain('Its id is "pic1"')
+      expect(bridge.insertPicture).not.toHaveBeenCalled()
+      expect(hwpApi.fetchImage).not.toHaveBeenCalled()
+      expect(changes).toEqual([])
+      expect(skill.buildContext!()).toContain('pic1 | made: a kite over a school')
+      await call(BUILD_DOCUMENT_TOOL_NAME, { spec: {} })
+      expect(deps.build.mock.calls[0]![0].images).toEqual({
+        pic1: 'C:\\Temp\\genoffice-ai-images\\abc.png',
+      })
+
+      // without build_document the option is refused before anything is made
+      const plain = setup({}, undefined, () => true)
+      const refused = await plain.call('generate_image', { prompt: 'x', insert: false })
+      expect(refused.isError).toBe(true)
+      expect(hwpApi.generateImage).toHaveBeenCalledTimes(1)
+    } finally {
+      delete (globalThis as unknown as { window?: unknown }).window
+    }
   })
 })

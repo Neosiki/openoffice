@@ -1,19 +1,21 @@
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { mkdtemp, readFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import JSZip from 'jszip'
-import { closeAndSaveVideo, launchShell } from './helpers'
+import { closeAndSaveVideo, hardKill, launchShell } from './helpers'
 
 interface ShellApis {
   aiOfficeTabs: {
     list(): Promise<
       Array<{ id: string; kind: string; title: string; active: boolean; filePath?: string }>
     >
+    activate(id: string): Promise<void>
     close(id: string): Promise<void>
   }
   aiOffice: {
+    newWhiteboard(): Promise<void>
     openPath(path: string): Promise<void>
     setTheme(theme: 'light' | 'dark'): Promise<void>
   }
@@ -174,6 +176,57 @@ test.describe('Whiteboard editor core workflows', () => {
       await expect(reopened.locator('.wb-stage-svg rect[fill="#FFFDF8"]').first()).toBeVisible()
     } finally {
       await closeAndSaveVideo(launched, 'whiteboard-editor')
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('brings an unsaved edit of a saved board back after the app was killed', async () => {
+    test.setTimeout(120_000)
+    const dir = await mkdtemp(join(tmpdir(), 'genoffice-wb-restore-'))
+    const file = join(dir, 'plan.whiteboard')
+    const options = { onboardingSeen: true, videoDir: 'whiteboard-restore', recordVideo: false }
+
+    const first = await launchShell(options)
+    const before = new Set(first.app.windows())
+    await first.page.evaluate(() => (window as unknown as ShellApis).aiOffice.newWhiteboard())
+    const board = await waitWhiteboardPage(first.app, before)
+    await stubSaveDialogs(first.app, [file])
+    await clickMenu(first.app, 'File', '^Save$')
+    await expect.poll(() => existsSync(file), { timeout: 20_000 }).toBe(true)
+    await board.getByRole('button', { name: 'Sticky note' }).click()
+    const canvas = (await board.locator('.wb-stage-svg').boundingBox())!
+    await board.mouse.click(canvas.x + 220, canvas.y + 180)
+    await expect(board.locator('[data-object-kind="sticky"]')).toHaveCount(1)
+    const copies = join(first.userDataDir, 'whiteboard-autosave')
+    await expect
+      .poll(
+        () => existsSync(copies) && readdirSync(copies).some((f) => f.endsWith('.whiteboard')),
+        {
+          timeout: 40_000,
+        },
+      )
+      .toBe(true)
+    await hardKill(first)
+
+    const second = await launchShell({ ...options, userDataDir: first.userDataDir })
+    try {
+      const start = new Set(second.app.windows())
+      await second.page.locator('.recovery-list button').last().click()
+      await expect
+        .poll(() =>
+          second.page.evaluate(async () => {
+            const { list, activate } = (window as unknown as ShellApis).aiOfficeTabs
+            const tab = (await list()).find((t) => t.kind === 'whiteboard')
+            if (tab) await activate(tab.id)
+            return tab?.title
+          }),
+        )
+        .toBe('plan.whiteboard')
+      const restored = await waitWhiteboardPage(second.app, start)
+      await expect(restored.locator('[data-object-kind="sticky"]')).toHaveCount(1)
+      await expect(restored.locator('.wb-status-group')).not.toContainText('Saved')
+    } finally {
+      await closeAndSaveVideo(second, 'whiteboard-restore')
       rmSync(dir, { recursive: true, force: true })
     }
   })

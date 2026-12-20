@@ -2100,3 +2100,104 @@ fn extract_legacy_ppt_rejects_encrypted_pre97_zip_and_corrupt_inputs() {
         }
     ));
 }
+
+#[test]
+fn extract_legacy_doc_and_ppt_repair_misordered_cfb_directory_siblings() {
+    let corrupt_root_siblings = |bytes: &mut [u8]| {
+        let sector_size = 1usize << u16::from_le_bytes([bytes[30], bytes[31]]);
+        let first_dir = u32::from_le_bytes([bytes[48], bytes[49], bytes[50], bytes[51]]) as usize;
+        let dir_base = (first_dir + 1) * sector_size;
+        let root_child = u32::from_le_bytes([
+            bytes[dir_base + 76],
+            bytes[dir_base + 77],
+            bytes[dir_base + 78],
+            bytes[dir_base + 79],
+        ]) as usize;
+        let off = dir_base + root_child * 128;
+        let left = [
+            bytes[off + 68],
+            bytes[off + 69],
+            bytes[off + 70],
+            bytes[off + 71],
+        ];
+        let right = [
+            bytes[off + 72],
+            bytes[off + 73],
+            bytes[off + 74],
+            bytes[off + 75],
+        ];
+        // Swap left and right sibling pointers on the root child to break shortlex order.
+        bytes[off + 68..off + 72].copy_from_slice(&right);
+        bytes[off + 72..off + 76].copy_from_slice(&left);
+    };
+
+    let dir = tempdir().unwrap();
+
+    // 1. Legacy .ppt with misordered CFB sibling pointers
+    let mut ppt_bytes = build_synthetic_ppt_with_notes_and_incremental();
+    corrupt_root_siblings(&mut ppt_bytes);
+    let raw_err = cfb::CompoundFile::open(Cursor::new(ppt_bytes.as_slice()))
+        .err()
+        .expect("mutated .ppt must fail raw cfb::CompoundFile::open");
+    assert!(
+        raw_err
+            .to_string()
+            .contains("Malformed directory (name ordering"),
+        "unexpected error: {raw_err}"
+    );
+    let ppt_path = write_temp_file(dir.path(), "misordered.ppt", &ppt_bytes);
+    match extract_file(
+        &ppt_path,
+        "ppt",
+        &ExtractOptions::default(),
+        &AtomicBool::new(false),
+    )
+    .unwrap()
+    {
+        ExtractResult::Ok { text, .. } => {
+            assert!(text.contains("발표 제목"), "{text}");
+            assert!(text.contains("발표자 메모 내용"), "{text}");
+        }
+        other => panic!("expected Ok after CFB directory repair, got {other:?}"),
+    }
+    assert_eq!(fs::read(&ppt_path).unwrap(), ppt_bytes);
+
+    // 2. Legacy .doc with misordered CFB sibling pointers
+    let fixture_doc =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/legacy-sample.doc");
+    let mut doc_bytes = fs::read(&fixture_doc).unwrap();
+    corrupt_root_siblings(&mut doc_bytes);
+    let raw_doc_err = cfb::CompoundFile::open(Cursor::new(doc_bytes.as_slice()))
+        .err()
+        .expect("mutated .doc must fail raw cfb::CompoundFile::open");
+    assert!(
+        raw_doc_err
+            .to_string()
+            .contains("Malformed directory (name ordering"),
+        "unexpected error: {raw_doc_err}"
+    );
+    let doc_path = write_temp_file(dir.path(), "misordered.doc", &doc_bytes);
+    let expected_doc = match extract_file(
+        &fixture_doc,
+        "doc",
+        &ExtractOptions::default(),
+        &AtomicBool::new(false),
+    )
+    .unwrap()
+    {
+        ExtractResult::Ok { text, .. } => text,
+        other => panic!("expected baseline .doc Ok, got {other:?}"),
+    };
+    match extract_file(
+        &doc_path,
+        "doc",
+        &ExtractOptions::default(),
+        &AtomicBool::new(false),
+    )
+    .unwrap()
+    {
+        ExtractResult::Ok { text, .. } => assert_eq!(text, expected_doc),
+        other => panic!("expected repaired .doc Ok, got {other:?}"),
+    }
+    assert_eq!(fs::read(&doc_path).unwrap(), doc_bytes);
+}

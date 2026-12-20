@@ -20,4 +20,5 @@ export const tr = {
   noRecent: 'Son kullanılan belge yok',
   searching: 'Aranıyor…',
   quickLook: 'Hızlı Bakış',
+  deleteFile: 'Çöp Kutusu’na taşı',
 } satisfies Record<keyof typeof zh, string>

@@ -1,15 +1,11 @@
 import type { zh } from './zh'
 
 export const vi = {
-  homeSetGeneralTitle: 'Chung',
-  homeSetEditorsTitle: 'Trình soạn thảo',
   homeSetEditorsHint:
     'Trình soạn thảo đã tắt sẽ không có trong danh sách tài liệu mới. Tắt hết thì xem như bật hết.',
   homeSetEditorHwp: 'HWP',
   homeSetEditorMarkdown: 'Markdown',
   homeSetEditorPdfTools: 'Công cụ PDF',
-  homeSetCardsTitle: 'Tài liệu mới trên màn hình chính',
-  homeSetCardShow: 'Hiện {name} trên màn hình chính',
   homeSetCardUp: 'Đưa {name} lên',
   homeSetCardDown: 'Đưa {name} xuống',
   homeSetKeepScreenOn: 'Giữ màn hình sáng khi đọc',
@@ -28,7 +24,6 @@ export const vi = {
   homeSetFolderRemoveBody:
     '{count} mục gần đây và yêu thích của các tệp trong thư mục này cũng sẽ bị gỡ. Bản thân các tệp vẫn còn.',
   homeSetBackupsTotal: 'Tổng {size}',
-  homeSetStorageTitle: 'Bộ nhớ',
   homeSetStorageRecovery: 'Bản sao khôi phục',
   homeSetStorageTemp: 'Tệp tạm',
   homeSetStorageBackups: 'Sao lưu tệp gốc HWP',
@@ -52,4 +47,44 @@ export const vi = {
   homeUpdateLatest: 'Bạn đang dùng phiên bản mới nhất.',
   homeUpdateUnknown: 'Hiện không thể kiểm tra phiên bản mới.',
   homeUpdateStartFailed: 'Không mở được cửa hàng.',
+  homeRecentReceived: 'Tệp đã nhận',
+  homeSetStorageReceived: 'Bản sao tệp đã nhận',
+  homeSetStorageClearReceived: 'Xóa bản sao tệp đã nhận',
+  homeSetStorageClearReceivedTitle: 'Xóa bản sao tệp đã nhận?',
+  homeSetStorageClearReceivedBody:
+    'Chúng sẽ biến mất khỏi danh sách gần đây. Bản gốc vẫn nằm trong ứng dụng đã gửi. Tài liệu đang mở được giữ lại.',
+  homeSetAiGroup: 'AI',
+  homeSetAiNone: 'Không có AI nào đang dùng',
+  homeSetScreenGroup: 'Màn hình',
+  homeSetDocsGroup: 'Tài liệu',
+  homeSetHelpGroup: 'Trợ giúp và thông tin',
+  homeSetKindsTitle: 'Loại tài liệu',
+  homeSetKindsAll: 'Bật tất cả',
+  homeSetKindsSome: 'Đang bật {count}/{total}',
+  homeSetKindsCreate: 'Loại có thể tạo mới',
+  homeSetKindsRead: 'Đọc và công cụ',
+  homeSetKindsReadNote: 'Khi mở tệp thuộc loại đã tắt, ứng dụng sẽ hỏi có bật loại đó không.',
+  homeSetKindsReorder: 'Đổi thứ tự',
+  homeSetKindsUnlisted: 'Không có trong danh sách Tạo mới',
+  homeSetFoldersNone: 'Chưa liên kết thư mục nào',
+  homeSetFoldersCount: 'Thư mục đã liên kết: {count}',
+  homeSetStoragePage: 'Bộ nhớ và bản sao lưu',
+  homeSetStorageUsed: 'Đã dùng {size}',
+  homeSetStorageLead: 'Xóa các mục dưới đây không ảnh hưởng đến tệp tài liệu của bạn.',
+  homeSetStorageClearable: 'Có thể xóa',
+  homeSetStorageKeep: 'Bản sao để quay lại',
+  homeSetStorageEmpty: 'Trống',
+  homeSetStorageReceivedNote: 'Xóa thì sẽ không còn trong Gần đây',
+  homeSetStorageRecoveryNote: 'Thay đổi chưa lưu',
+  homeSetBackupDeleteTitle: 'Xóa bản sao lưu của {name}?',
+  homeSetBackupDeleteBody:
+    'Bản sao lưu đã xóa không thể khôi phục. Tài liệu hiện tại vẫn giữ nguyên.',
+  homeSetKeyRemoveTitle: 'Gỡ kết nối {name}?',
+  homeSetKeyRemoveBody:
+    'Khóa lưu trên thiết bị này sẽ bị xóa. Muốn dùng lại, bạn phải nhập lại khóa.',
+  homeSetServerRemoveBody:
+    'Địa chỉ máy chủ và khóa lưu trên thiết bị này sẽ bị xóa. Muốn dùng lại, bạn phải nhập lại.',
+  homeSetGuideTitle: 'Cách sử dụng',
+  homeSetGuideDesc: 'Mở, chỉnh sửa, chia sẻ, quyền',
+  homeSetAboutTitle: 'Giới thiệu ứng dụng',
 } as const satisfies Record<keyof typeof zh, string>

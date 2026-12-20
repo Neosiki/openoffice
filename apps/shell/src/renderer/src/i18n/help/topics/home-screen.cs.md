@@ -4,7 +4,7 @@ Domů je startovní stránka GenOffice: navigační panel vlevo; vpravo dlaždic
 
 ## Navigace v postranním panelu
 
-- **Nedávné**: soubory, které jste nedávno otevřeli. Každý řádek nese svůj čas — dnes, včera nebo datum.
+- **Nedávné**: soubory, které jste nedávno otevřeli. Každý řádek nese svůj čas — dnes, včera nebo datum. V nabídce Nastavení → Obecné můžete seznam na úvodní stránce skrýt nebo vypnout zaznamenávání. Seznam můžete vymazat i zde.
 - **Oblíbené**: soubory, které jste si označili hvězdičkou. Přejděte na řádek souboru a klikněte na hvězdičku, abyste jej přidali nebo odebrali. **Přesunout do skupiny** v nabídce ⋯ třídí soubory s hvězdičkou do pojmenovaných skupin; zobrazení S hvězdičkou se podle nich filtruje.
 - **Uživatelská příručka**: otevře tuto příručku.
 - **Ask AI**: panel znalostní báze — ptejte se a dostávejte odpovědi s citacemi z vašich souborů s hvězdičkou (viz níže).

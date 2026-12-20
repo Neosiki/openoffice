@@ -223,10 +223,13 @@ export class AiChangeMarksExtension extends SheetExtension {
     const { scaleX, scaleY } = ctx.getScale()
     // the inset 2px underline of .ai-changed-mark, in canvas units
     const line = 2 / Math.max(scaleX, scaleY, 1)
+    // The tokens are the theme's own colours already. Univer's context inverts every colour
+    // of a dark grid, and it paints the tokens' "rgb(r g b / a)" form as solid black.
+    const canvas = ctx._context
     ctx.save()
-    ctx.fillStyle = colors.fill
+    canvas.fillStyle = colors.fill
     for (const rect of rects) ctx.fillRect(rect.left, rect.top, rect.width, rect.height)
-    ctx.fillStyle = colors.line
+    canvas.fillStyle = colors.line
     for (const rect of rects) {
       ctx.fillRect(rect.left, rect.top + rect.height - line, rect.width, line)
     }

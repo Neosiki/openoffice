@@ -12,6 +12,7 @@ export const nl = {
   pdfViewPageBroken: 'Deze pagina kan niet worden weergegeven',
   pdfViewPageLabel: 'Pagina {page}',
   pdfViewPageIndicator: 'Pagina {page} van {count}',
+  pdfViewFastScrollbar: 'Snelle schuifbalk',
   pdfViewInternalLink: 'Ga naar de gekoppelde pagina',
   pdfViewPasswordTitle: 'Deze PDF is versleuteld',
   pdfViewPasswordBody:

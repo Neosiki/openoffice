@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   MIN_CELL_SIZE,
+  columnDragBounds,
+  leastCellWidth,
   coveringRange,
   equalExtents,
   gridOf,
+  moveBlockEdge,
   moveBoundary,
   moveCellEdge,
   resizeAll,
@@ -179,6 +182,52 @@ describe('Ctrl+arrow: the selected columns/rows and the table change size', () =
     ])
     const thin = grid([], MIN_CELL_SIZE)
     expect(resizeLines(thin, 'col', 0, 0, -300)).toEqual([])
+  })
+})
+
+describe('the least width of a cell: its left and right margins and 1 mm', () => {
+  it('is what Hancom Hangul 2024 stops at, whatever the margins', () => {
+    expect(leastCellWidth(0, 0)).toBe(283)
+    expect(leastCellWidth(300, 200)).toBe(783)
+    expect(leastCellWidth(510, 510)).toBe(1303)
+    expect(leastCellWidth(1000, 900)).toBe(2183)
+  })
+
+  const withLeast = (width: number) =>
+    grid([], width).map((cell) => ({ ...cell, leastWidth: leastCellWidth(510, 510) }))
+
+  it('stops Ctrl+arrow and Alt+arrow there', () => {
+    const cells = withLeast(1500)
+    expect(changes(cells, resizeLines(cells, 'col', 0, 0, -300))).toEqual([
+      '00:-197',
+      '10:-197',
+      '20:-197',
+    ])
+    expect(changes(cells, moveBoundary(cells, 'col', 0, 300))[1]).toBe('01:-197')
+  })
+
+  it('stops Shift+arrow there, and leaves a cell that is already narrower as it is', () => {
+    const block = { startRow: 0, startCol: 0, endRow: 0, endCol: 0 }
+    const widthOf = (cells: ReturnType<typeof withLeast>, step: number) => {
+      const extent = moveBlockEdge(cells, 'col', block, step)?.[0]
+      return extent ? extent.end - extent.start : null
+    }
+    expect(widthOf(withLeast(1500), -283)).toBe(1303)
+    expect(widthOf(withLeast(1500), 283)).toBe(1697)
+    expect(widthOf(withLeast(900), -283)).toBeNull()
+  })
+
+  it('bounds a dragged border by the cells on both sides of it', () => {
+    const boxes = [
+      { x: 0, w: 100 },
+      { x: 100, w: 60 },
+      { x: 300, w: 50 },
+    ]
+    const free = { min: -Infinity, max: Infinity }
+    expect(columnDragBounds(boxes, 100, () => 20, free)).toEqual({ min: 20, max: 140 })
+    // a cell below its least width does not jump open, and does not get thinner
+    expect(columnDragBounds(boxes, 100, () => 80, free)).toEqual({ min: 80, max: 100 })
+    expect(columnDragBounds(boxes, 100, () => Number.NaN, free)).toEqual(free)
   })
 })
 
@@ -488,5 +537,249 @@ describe('Shift+Up/Down: one cell from the heights the cells draw at', () => {
     const thin = grid([], MIN_CELL_SIZE)
     expect(moveCellEdge(thin, 0, 283)).toBeNull()
     expect(moveCellEdge(thin, 0, -100)).toBeNull()
+  })
+})
+
+/**
+ * Multi-cell and merged-cell Shift+arrow (moveBlockEdge), matching Hancom Hangul 2024
+ * TableResizeCellRight/Left/Down/Up measurements.
+ */
+describe('Shift+arrow on cell blocks (moveBlockEdge)', () => {
+  it('moves every row in a multi-row single-column block horizontally, leaving other rows alone', () => {
+    const cells = grid()
+    const plan = moveBlockEdge(
+      cells,
+      'col',
+      { startRow: 0, startCol: 0, endRow: 1, endCol: 0 },
+      283,
+      { row: 1, col: 0 },
+    )!
+    expect(places(cells, plan)).toEqual([
+      '00:0-1283',
+      '01:1283-2000',
+      '02:2000-3000',
+      '10:0-1283',
+      '11:1283-2000',
+      '12:2000-3000',
+      '20:0-1000',
+      '21:1000-2000',
+      '22:2000-3000',
+    ])
+  })
+
+  it('moves the right boundary of a 2x2 block on forward focus and the inner boundary on reverse focus', () => {
+    const cells = grid()
+    const forward = moveBlockEdge(
+      cells,
+      'col',
+      { startRow: 0, startCol: 0, endRow: 1, endCol: 1 },
+      283,
+      { row: 1, col: 1 },
+    )!
+    expect(places(cells, forward).filter((p) => p.includes('283'))).toEqual([
+      '01:1000-2283',
+      '02:2283-3000',
+      '11:1000-2283',
+      '12:2283-3000',
+    ])
+    const reverse = moveBlockEdge(
+      cells,
+      'col',
+      { startRow: 0, startCol: 0, endRow: 1, endCol: 1 },
+      283,
+      { row: 0, col: 0 },
+    )!
+    expect(places(cells, reverse).filter((p) => p.includes('283'))).toEqual([
+      '00:0-1283',
+      '01:1283-2000',
+      '10:0-1283',
+      '11:1283-2000',
+    ])
+  })
+
+  it('moves every column in a multi-column block vertically', () => {
+    const cells = grid()
+    const plan = moveBlockEdge(
+      cells,
+      'row',
+      { startRow: 0, startCol: 0, endRow: 0, endCol: 1 },
+      283,
+      { row: 0, col: 1 },
+    )!
+    expect(places(cells, plan).filter((p) => p.includes('283'))).toEqual([
+      '00:0-1283',
+      '01:0-1283',
+      '10:1283-2000',
+      '11:1283-2000',
+    ])
+  })
+
+  it('allows Shift+Right when a multi-row block covers a vertically merged neighbour, and refuses partial overlap', () => {
+    // B3:C3 (rows 1..2, col 2) merged vertically
+    const cells = grid([[1, 2, 2, 1]])
+    // single cell B2 (1,1) -> neighbour B3:C3 extends to row 2 -> refused
+    expect(
+      moveBlockEdge(cells, 'col', { startRow: 1, startCol: 1, endRow: 1, endCol: 1 }, 283, {
+        row: 1,
+        col: 1,
+      }),
+    ).toBeNull()
+    // A2:B2 (rows 0..1, col 1) -> neighbour B3:C3 extends to row 2 -> refused
+    expect(
+      moveBlockEdge(cells, 'col', { startRow: 0, startCol: 1, endRow: 1, endCol: 1 }, 283, {
+        row: 1,
+        col: 1,
+      }),
+    ).toBeNull()
+    // B2:C2 (rows 1..2, col 1) -> matches B3:C3 -> succeeds
+    const matched = moveBlockEdge(
+      cells,
+      'col',
+      { startRow: 1, startCol: 1, endRow: 2, endCol: 1 },
+      283,
+      { row: 2, col: 1 },
+    )!
+    expect(places(cells, matched).filter((p) => p.includes('283'))).toEqual([
+      '11:1000-2283',
+      '12:2283-3000',
+      '21:1000-2283',
+    ])
+  })
+
+  it('refuses whole-table and outer-edge blocks', () => {
+    const cells = grid()
+    expect(
+      moveBlockEdge(cells, 'col', { startRow: 0, startCol: 0, endRow: 2, endCol: 2 }, 283),
+    ).toBeNull()
+    expect(
+      moveBlockEdge(cells, 'row', { startRow: 0, startCol: 0, endRow: 2, endCol: 2 }, 283),
+    ).toBeNull()
+    expect(
+      moveBlockEdge(cells, 'col', { startRow: 0, startCol: 1, endRow: 1, endCol: 2 }, -283),
+    ).toBeNull()
+  })
+
+  it('handles staggered grids (re-aligning B1:C1 and focus-selected uneven edge) and Alt/Ctrl on staggered columns', () => {
+    // 3x4 staggered grid after A1 moved right +566: col 1 (width 566) has no 1-span cell
+    const staggered: Cell[] = [
+      {
+        cellIdx: 0,
+        row: 0,
+        col: 0,
+        rowSpan: 1,
+        colSpan: 2,
+        width: 1566,
+        height: 1000,
+        drawnHeight: 1000,
+      },
+      {
+        cellIdx: 1,
+        row: 0,
+        col: 2,
+        rowSpan: 1,
+        colSpan: 1,
+        width: 434,
+        height: 1000,
+        drawnHeight: 1000,
+      },
+      {
+        cellIdx: 2,
+        row: 0,
+        col: 3,
+        rowSpan: 1,
+        colSpan: 1,
+        width: 1000,
+        height: 1000,
+        drawnHeight: 1000,
+      },
+      {
+        cellIdx: 3,
+        row: 1,
+        col: 0,
+        rowSpan: 1,
+        colSpan: 1,
+        width: 1000,
+        height: 1000,
+        drawnHeight: 1000,
+      },
+      {
+        cellIdx: 4,
+        row: 1,
+        col: 1,
+        rowSpan: 1,
+        colSpan: 2,
+        width: 1000,
+        height: 1000,
+        drawnHeight: 1000,
+      },
+      {
+        cellIdx: 5,
+        row: 1,
+        col: 3,
+        rowSpan: 1,
+        colSpan: 1,
+        width: 1000,
+        height: 1000,
+        drawnHeight: 1000,
+      },
+      {
+        cellIdx: 6,
+        row: 2,
+        col: 0,
+        rowSpan: 1,
+        colSpan: 1,
+        width: 1000,
+        height: 1000,
+        drawnHeight: 1000,
+      },
+      {
+        cellIdx: 7,
+        row: 2,
+        col: 1,
+        rowSpan: 1,
+        colSpan: 2,
+        width: 1000,
+        height: 1000,
+        drawnHeight: 1000,
+      },
+      {
+        cellIdx: 8,
+        row: 2,
+        col: 3,
+        rowSpan: 1,
+        colSpan: 1,
+        width: 1000,
+        height: 1000,
+        drawnHeight: 1000,
+      },
+    ]
+    // gridOf solves virtual col 1 = 566
+    expect(gridOf(staggered).colWidth).toEqual([1000, 566, 434, 1000])
+    // Alt+Right on A1 (last col = 1) moves A1 +200, A2 -200, leaving B2/C2 unchanged (Hangul staggered A1)
+    expect(changes(staggered, moveBoundary(staggered, 'col', 1, 200))).toEqual([
+      '00:200',
+      '02:-200',
+    ])
+    // Ctrl+Right on A1 (cols 0..1) gives A1 +600, B1 +300, B2 +300, C1 +300, C2 +300
+    expect(changes(staggered, resizeLines(staggered, 'col', 0, 1, 300))).toEqual([
+      '00:600',
+      '10:300',
+      '11:300',
+      '20:300',
+      '21:300',
+    ])
+    // Shift+Right on uneven A1:B1 with focus B1 moves B1/B2 only
+    const focusB1 = moveBlockEdge(
+      staggered,
+      'col',
+      { startRow: 0, startCol: 0, endRow: 1, endCol: 0 },
+      283,
+      { row: 1, col: 0 },
+    )!
+    expect(
+      places(staggered, focusB1).filter(
+        (p) => p.startsWith('00') || p.startsWith('10') || p.startsWith('11'),
+      ),
+    ).toEqual(['00:0-1566', '10:0-1283', '11:1283-2000'])
   })
 })

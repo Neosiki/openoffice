@@ -85,6 +85,23 @@
  *   drag end asks studio-plugin/hancom-keys.mjs (hancomRowDragUpdates) first, and the drag may
  *   go below the next line.
  *
+ * studio-hancom-column-drag
+ *   A vertical table border dragged with the mouse stopped only 0.7 mm from the next one, so a
+ *   cell could get thinner than its own margins and its letters ran into the next cell. Hangul
+ *   keeps the cell's left and right margins and 1 mm. The drag's bounds go through
+ *   studio-plugin/hancom-keys.mjs (hancomColumnDragBounds), as the size keys' plans do.
+ *
+ * studio-typing-undo-step
+ *   Undo took back typing in pieces: the studio joined a letter to the step before it only within
+ *   300 ms of the step's first letter, so even one word came apart. A letter now joins the step
+ *   when it comes within 600 ms of the last one.
+ *
+ * studio-steady-composition
+ *   While a Hangul syllable is composed it is already in the document and drawn on the page, and
+ *   the studio laid a box over it with the letter written again at 85% of the line's height,
+ *   blinking twice a second: the letter kept shrinking and growing. The box now only inverts the
+ *   letter on the page, without writing it again and without blinking.
+ *
  * studio-hancom-block-format-dialogs
  *   On a cell block the studio's 글자 모양 (Alt+L) wanted a text selection and did
  *   nothing, and its 문단 모양 (Alt+T) formatted the caret's paragraph alone. Hangul
@@ -100,6 +117,25 @@
  *   opening after a blank (도구 → 빠른 교정 → 빠른 교정 내용 → 입력 자동 서식). The typed text
  *   goes through studio-plugin/hancom-keys.mjs (quickCorrectTyped) before the editor puts it
  *   in the document, so what is pasted, dropped or still composing is left alone.
+ *
+ * studio-desktop-hangul-events (with studio-quick-correct)
+ *   Use a matching syllable supplied by the Mac or Windows Korean IME during input
+ *   or at commit. The commit fix runs only while the caret still ends the composed
+ *   vowel, and a failed fix keeps that vowel instead of typing the syllable again.
+ *   Skip an unchanged Windows update without skipping compositionend.
+ *
+ * studio-ios-input-text, studio-ios-input-keys, studio-ios-input-caret
+ *   Typing on iOS (iPhone and iPad page view) repeated text: Backspace was taken by the studio
+ *   while the hidden div kept the character, composition events re-inserted the div's whole
+ *   text and emptied it under the keyboard, and the mirror's start outlived caret moves. The
+ *   studio's iOS fallback goes to studio-plugin/ios-input.mjs; every hook is a no-op where the
+ *   studio did not decide it is on iOS (`_isIOS`), so PC and Android are unchanged.
+ *
+ * studio-cell-block-format-undo
+ *   Undoing a character or paragraph format given to a cell block dropped the block, so the
+ *   next key went into the text. Hangul 2024 keeps the block there (and, like the studio,
+ *   drops it on redo and on undoing a resize). Both formats now carry the block the way the
+ *   studio's own block delete does.
  *
  * studio-format-copy-safety, studio-format-copy, studio-format-copy-state
  *   The studio's format copy takes the cell's field name and form-edit flag with
@@ -213,6 +249,37 @@
  *   (cropDragBox, cropChange, in studio-hancom-object-drag; the engine keeps the crop in the
  *   resize undo since patch 0052).
  *
+ * studio-behind-text-policy, studio-page-text-layout-bridge, studio-behind-text-hit
+ *   @rhwp/core emits every BehindText body object on plane 1 with wrap='behindText', while
+ *   master-page decorations carry no masterPage flag and can appear on plane 1 or plane 3.
+ *   The studio's isMasterPageDecoration treated every plane-1 control as a master-page
+ *   decoration, making its own behind-text pass dead code, and checked ht.charOffset > 0
+ *   which also rejected clicks in blank line-end space and empty areas below text. Keep
+ *   wrap='behindText' out of isMasterPageDecoration, expose getPageTextLayout on WasmBridge
+ *   so only clicks on actual text runs prefer text editing, and verify potential master-page
+ *   candidates (plane 3 or plane 1 behindText without noteRef/headerFooter/cellPath/cellIdx)
+ *   with isResolvableBodyObject so real master-page controls stay unselectable without
+ *   blocking note or table-cell objects.
+ *
+ * studio-table-over-object-hit
+ *   findPictureAtClick never looks at tables, so an object under a table won every click on the
+ *   table: a page-sized picture laid under a page's table left its cells unreachable (external
+ *   report 2026-12-16). The patched function hands the pick to objectUnderTable
+ *   (studio-plugin/hancom-keys.mjs) and gives the click to the table when a table is drawn
+ *   over the picked body object at that point.
+ *
+ * studio-table-over-selected-object
+ *   Once such a picture was selected, the studio's mousedown treated every click inside its box as
+ *   the start of a move, so a click on the table over it dragged the picture and the selection
+ *   never let go (external report 2026-12-16). The single and the multi selection's move checks
+ *   ask tableOverSelectedObjects (studio-plugin/hancom-keys.mjs) first: a click on a table drawn
+ *   over every selected body object drops the selection and goes on to the table.
+ *
+ * studio-multi-object-delete
+ *   performDelete deleted only getSelectedPictureRef(), leaving every other Shift+clicked
+ *   object behind. Delete all selected refs in descending document/control order inside the
+ *   same snapshot operation so one Undo restores all of them together.
+ *
  * studio-note-text, studio-note-typing, studio-submode-symbols
  *   While a footnote or endnote is open the studio keeps the body caret where it was and
  *   tracks the note's place apart. Its paste, copy and cut ignored that: a paste went into the
@@ -236,6 +303,16 @@
  *   mouse rests on it (decision 0169). The marks, their hit test, the drop and the name box
  *   live in studio-plugin/ruler-marks.mjs; these patches only hook it in.
  *
+ * studio-hanging-indent
+ *   Shift+Tab (Ctrl+Shift+Tab in a cell) is Hangul's 빠른 내어쓰기: the paragraph's other
+ *   lines start under the caret. The studio wrote the caret's distance from the first line's
+ *   start rounded straight to the stored unit, so about every other caret position gave an
+ *   odd value, which counts characters and put the lines far to the right (a 12-16 report).
+ *   It also pulled an indented first line back to the margin and cleared the indent when the
+ *   caret stood left of the first line. studio-plugin/ruler-marks.mjs (hangingIndentProps)
+ *   now writes what Hancom Hangul writes: an even hanging indent, a first-line indent moved
+ *   into the left margin, and nothing for a caret left of the first line.
+ *
  * studio-wheel-zoom
  *   The studio scales its zoom by the wheel's pixel delta, so how far one notch zoomed
  *   followed the OS scroll setting. Ctrl/⌘+wheel now goes through the app's shared
@@ -255,6 +332,13 @@
  *   are recognized even when `classifyHyperlinkDestination` returns null for `?name`, match
  *   exact raw names before percent-decoded fallback, move and scroll the caret to the target
  *   bookmark, and skip applying visited-link purple formatting so TOC lines stay clean.
+ *
+ * studio-mobile-keyboard-keeps-top, studio-mobile-keyboard-shows-caret
+ *   On `host=ieum-mobile` the on-screen keyboard takes the lower part of the view. The studio
+ *   keeps the middle of the view in place on every resize, so the page slid up by half the
+ *   keyboard and a line tapped near the top went out of sight until the next key. A change of
+ *   the height alone keeps the top in place instead, and a caret the keyboard came up over is
+ *   scrolled into view. A change of the width (turning the phone) keeps the middle, as on a PC.
  *
  * studio-mobile-font-probe-cache, studio-mobile-typing-idle-flush, studio-mobile-embed-flush,
  * studio-mobile-canvas-font-subst-gen, studio-mobile-canvas-font-cache
@@ -278,6 +362,8 @@
 import { CLIPBOARD_HTML_MODULE } from '../studio-plugin/clipboard-html.mjs'
 import { AGENT_PLUGIN_ID, EASY_WORDS_COMMAND } from '../studio-plugin/agent-plugin.mjs'
 import { HANCOM_KEYS_MODULE, studioCommandIds } from '../studio-plugin/hancom-keys.mjs'
+import { HEADER_FOOTER_CELLS_MODULE } from '../studio-plugin/header-footer-cells.mjs'
+import { IOS_INPUT_MODULE } from '../studio-plugin/ios-input.mjs'
 import { NOTE_TEXT_MODULE } from '../studio-plugin/note-text.mjs'
 import { PC_FONTS_MODULE } from '../studio-plugin/pc-fonts.mjs'
 import { RULER_MARKS_MODULE } from '../studio-plugin/ruler-marks.mjs'
@@ -306,6 +392,9 @@ export const AGENT_PLUGIN_MODULE = '@ieum/agent-plugin'
 /** Module specifier the studio-hancom-* patches import; build-studio.mjs aliases it. */
 export { HANCOM_KEYS_MODULE }
 
+/** Module specifier the studio-header-footer-cell* patches import; build-studio.mjs aliases it. */
+export { HEADER_FOOTER_CELLS_MODULE }
+
 /** Module specifier the studio-format-copy patches import; build-studio.mjs aliases it. */
 export const FORMAT_COPY_MODULE = '@ieum/format-copy'
 
@@ -326,6 +415,9 @@ export { RULER_MARKS_MODULE }
 
 /** Module specifier the studio-split-window patch imports; build-studio.mjs aliases it. */
 export { SPLIT_WINDOW_MODULE }
+
+/** Module specifier the studio-ios-input-* patches import; build-studio.mjs aliases it. */
+export { IOS_INPUT_MODULE }
 
 /** Module specifier the studio-wheel-zoom patch imports; build-studio.mjs aliases it. */
 export const WHEEL_ZOOM_MODULE = '@ieum/wheel-zoom'
@@ -430,6 +522,49 @@ const PATCHES = {
       '    return false;',
       '  }',
       '}',
+    ].join('\n'),
+  },
+  'studio-mobile-keyboard-keeps-top': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]view[\\/]canvas-view\.ts$/,
+    find: [
+      '          scrollTop,',
+      '        },',
+      '        CENTER_ZOOM_ANCHOR,',
+      '        nextViewport,',
+      '      );',
+      '      this.viewportManager.setScrollLeft(this.clampScrollLeft(nextScroll.scrollLeft));',
+    ].join('\n'),
+    replace: [
+      '          scrollTop,',
+      '        },',
+      '        // Only the height changed on a phone: the keyboard or a bar took or gave back room at',
+      '        // the bottom. The page stays where it is instead of sliding half of that up or down.',
+      "        new URLSearchParams(window.location.search).get('host') === 'ieum-mobile' &&",
+      '        nextViewport.width === previousViewport.width',
+      '          ? { x: 0.5, y: 0 }',
+      '          : CENTER_ZOOM_ANCHOR,',
+      '        nextViewport,',
+      '      );',
+      '      this.viewportManager.setScrollLeft(this.clampScrollLeft(nextScroll.scrollLeft));',
+    ].join('\n'),
+  },
+  'studio-mobile-keyboard-shows-caret': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
+    find: '      window.setTimeout(() => this.updateViewportOverlayPositions(), 0);\n    });',
+    replace: [
+      '      window.setTimeout(() => {',
+      '        this.updateViewportOverlayPositions();',
+      "        if (new URLSearchParams(window.location.search).get('host') !== 'ieum-mobile') return;",
+      '        // The keyboard may have come up over the line that was tapped. Not while another field',
+      '        // (a dialog, the find box) has the focus, nor when the room grew back.',
+      '        const height = this.container.clientHeight;',
+      '        const lower = height < (this._ieumViewHeight ?? Infinity);',
+      '        this._ieumViewHeight = height;',
+      '        if (!lower || !this.active || document.activeElement !== this.textarea) return;',
+      '        const rect = this.cursor.getRect();',
+      '        if (rect) this.scrollCaretIntoView(rect);',
+      '      }, 0);',
+      '    });',
     ].join('\n'),
   },
   'studio-mobile-typing-idle-flush': {
@@ -734,6 +869,14 @@ const PATCHES = {
     find: '    isDirty: documentState.isDirty(),',
     replace: `    isDirty: documentState.isDirty(),\n    ${PASSWORD_FLAG}: wasm.requiresPasswordForSave,`,
   },
+  'studio-document-ready': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]main\.ts$/,
+    find: '    hasDocument: hasDoc,',
+    replace: [
+      '    hasDocument: hasDoc,',
+      '    documentReady: hasDoc && !documentOpenSession.pending && pendingInitialization === null,',
+    ].join('\n'),
+  },
   'studio-plugin-allow': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]main\.ts$/,
     find: "  if (import.meta.env.DEV && id === 'dev-probe') {",
@@ -817,50 +960,65 @@ const PATCHES = {
   },
   'studio-nested-table-command': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]command[\\/]commands[\\/]table\.ts$/,
-    find: [
-      '      const ref = ih.getSelectedTableRef();',
-      '      if (ref) {',
-      '        safeTableOp(() => ih.executeOperation({',
-      "          kind: 'snapshot',",
-      "          operationType: 'deleteTable',",
-    ].join('\n'),
-    replace: [
-      '      const ref = ih.getSelectedTableRef();',
-      '      // a table in a cell: a selected one goes the way Delete takes it, and from',
-      '      // the caret the table the caret is in goes, not the outer one',
-      '      if ((ref?.cellPath?.length ?? 0) > 1) {',
-      '        ih.performDelete();',
-      '        return;',
-      '      }',
-      '      const at = ih.getCursorPosition();',
-      '      if (!ref && at.parentParaIndex !== undefined && at.controlIndex !== undefined && (at.cellPath?.length ?? 0) > 1) {',
-      '        const outer = at.cellPath!.slice(0, -1);',
-      '        const cell = outer[outer.length - 1];',
-      '        safeTableOp(() => ih.executeOperation({',
-      "          kind: 'snapshot',",
-      "          operationType: 'deleteTable',",
-      '          operation: (wasm) => {',
-      '            wasm.deleteTableAt({ sec: at.sectionIndex, ppi: at.parentParaIndex!, ci: at.controlIndex!, cellPath: at.cellPath });',
-      '            return {',
-      '              sectionIndex: at.sectionIndex,',
-      '              paragraphIndex: cell.cellParaIndex,',
-      '              charOffset: 0,',
-      '              parentParaIndex: at.parentParaIndex,',
-      '              controlIndex: outer[0].controlIndex,',
-      '              cellIndex: cell.cellIndex,',
-      '              cellParaIndex: cell.cellParaIndex,',
-      '              cellPath: outer,',
-      '              isTextBox: at.isTextBox && outer.length === 1 ? true : undefined,',
-      '            };',
-      '          },',
-      "        }), '표 지우기');",
-      '        return;',
-      '      }',
-      '      if (ref) {',
-      '        safeTableOp(() => ih.executeOperation({',
-      "          kind: 'snapshot',",
-      "          operationType: 'deleteTable',",
-    ].join('\n'),
+    edits: [
+      {
+        find: "import { clampedCellAfterDelete } from '@/engine/table-cell-clamp';",
+        replace: [
+          "import { clampedCellAfterDelete } from '@/engine/table-cell-clamp';",
+          `import { leadsThroughHeaderFooter } from '${HEADER_FOOTER_CELLS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          '      const ref = ih.getSelectedTableRef();',
+          '      if (ref) {',
+          '        safeTableOp(() => ih.executeOperation({',
+          "          kind: 'snapshot',",
+          "          operationType: 'deleteTable',",
+        ].join('\n'),
+        replace: [
+          '      const ref = ih.getSelectedTableRef();',
+          '      // a table in a cell: a selected one goes the way Delete takes it, and from',
+          '      // the caret the table the caret is in goes, not the outer one',
+          '      if ((ref?.cellPath?.length ?? 0) > 1) {',
+          '        ih.performDelete();',
+          '        return;',
+          '      }',
+          '      const at = ih.getCursorPosition();',
+          '      if (!ref && at.parentParaIndex !== undefined && at.controlIndex !== undefined && (at.cellPath?.length ?? 0) > 1) {',
+          '        const outer = at.cellPath!.slice(0, -1);',
+          '        const cell = outer[outer.length - 1];',
+          '        safeTableOp(() => ih.executeOperation({',
+          "          kind: 'snapshot',",
+          "          operationType: 'deleteTable',",
+          '          operation: (wasm) => {',
+          '            const table = { sec: at.sectionIndex, ppi: at.parentParaIndex!, ci: at.controlIndex!, cellPath: at.cellPath };',
+          '            const inHeaderFooter = leadsThroughHeaderFooter(wasm, table);',
+          '            wasm.deleteTableAt(table);',
+          '            // the paragraph a header table stood in takes no caret of its own here: the body does',
+          '            if (inHeaderFooter) return { sectionIndex: table.sec, paragraphIndex: table.ppi, charOffset: 0 };',
+          '            return {',
+          '              sectionIndex: at.sectionIndex,',
+          '              paragraphIndex: cell.cellParaIndex,',
+          '              charOffset: 0,',
+          '              parentParaIndex: at.parentParaIndex,',
+          '              controlIndex: outer[0].controlIndex,',
+          '              cellIndex: cell.cellIndex,',
+          '              cellParaIndex: cell.cellParaIndex,',
+          '              cellPath: outer,',
+          '              isTextBox: at.isTextBox && outer.length === 1 ? true : undefined,',
+          '            };',
+          '          },',
+          "        }), '표 지우기');",
+          '        return;',
+          '      }',
+          '      if (ref) {',
+          '        safeTableOp(() => ih.executeOperation({',
+          "          kind: 'snapshot',",
+          "          operationType: 'deleteTable',",
+        ].join('\n'),
+      },
+    ],
   },
   'studio-nested-table-dispatch': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]command[\\/]dispatcher\.ts$/,
@@ -1308,13 +1466,249 @@ const PATCHES = {
         find: "import { showConfirm } from '@/ui/confirm-dialog';",
         replace:
           "import { showConfirm } from '@/ui/confirm-dialog';\n" +
-          `import { quickCorrectTyped } from '${HANCOM_KEYS_MODULE}';`,
+          `import { canCommitDesktopHangul, desktopHangulText, isRepeatedWindowsHangul, quickCorrectTyped } from '${HANCOM_KEYS_MODULE}';`,
+      },
+      {
+        find: 'export function onInput(this: any, e?: InputEvent): void {',
+        replace: 'export function onInput(this: any, e?: InputEvent, committed?: string): void {',
       },
       // the typed character, before the editor decides what to do with it
       {
         find: '  const text = normalizeTextNewlines(this.textarea.value);',
+        replace: [
+          "  const data = e?.inputType === 'insertCompositionText' ? e.data : null;",
+          '  const inputValue = committed ?? desktopHangulText(this, this.textarea.value, data);',
+          '  const text = normalizeTextNewlines(quickCorrectTyped(this, inputValue, e?.inputType));',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    if (!this.canInsertTextInFormMode?.(anchor)) {',
+          "      this.textarea.value = '';",
+          '      return;',
+          '    }',
+          '    this.resetRawTextMutationEffects();',
+        ].join('\n'),
+        replace: [
+          '    if (!this.canInsertTextInFormMode?.(anchor)) {',
+          "      this.textarea.value = '';",
+          '      return;',
+          '    }',
+          '    if (isRepeatedWindowsHangul(this, e, text)) return;',
+          '    this.resetRawTextMutationEffects();',
+        ].join('\n'),
+      },
+      // A failed commit fix leaves the vowel. Re-inserting at the caret would add a letter.
+      {
+        find: [
+          '      this.replaceTextAtRaw(anchor, this.compositionLength, text);',
+          '    } catch (err) {',
+        ].join('\n'),
+        replace: [
+          '      this.replaceTextAtRaw(anchor, this.compositionLength, text);',
+          '    } catch (err) {',
+          '      if (committed !== undefined) {',
+          "        console.warn('[InputHandler] IME commit fix failed; keeping the typed letter:', err);",
+          '        return;',
+          '      }',
+        ].join('\n'),
+      },
+      {
+        find: 'export function onCompositionEnd(this: any): void {',
+        replace: 'export function onCompositionEnd(this: any, event?: CompositionEvent): void {',
+      },
+      {
+        find: '  const anchor = this.compositionAnchor;',
+        replace: [
+          '  if (this.compositionLength === 1) {',
+          '    const last = this._lastCompositionText;',
+          '    const committed = desktopHangulText(this, last, event?.data);',
+          '    if (committed !== last && canCommitDesktopHangul(this, last)) {',
+          '      onInput.call(this, undefined, committed);',
+          '    }',
+          '  }',
+          '  const anchor = this.compositionAnchor;',
+        ].join('\n'),
+      },
+    ],
+  },
+  'studio-desktop-hangul-events': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
+    edits: [
+      {
+        find: "import { isBodyControl } from './picture-hit-policy';",
+        replace: [
+          "import { isBodyControl } from './picture-hit-policy';",
+          `import { desktopHangulText } from '${HANCOM_KEYS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          '  private onCompositionEnd(): void {',
+          '    _text.onCompositionEnd.call(this);',
+        ].join('\n'),
+        replace: [
+          '  private onCompositionEnd(event?: CompositionEvent): void {',
+          '    _text.onCompositionEnd.call(this, event);',
+        ].join('\n'),
+      },
+      {
+        find: "            const text = this.textarea.value || '';",
         replace:
-          '  const text = normalizeTextNewlines(quickCorrectTyped(this, this.textarea.value, e?.inputType));',
+          "            const text = desktopHangulText(this, this.textarea.value || '', this._lastCompositionText);",
+      },
+    ],
+  },
+  // Typing on iOS (studio-plugin/ios-input.mjs): the hidden div's text is mirrored into the
+  // document as the only way in, composition events no longer re-insert the div's whole text or
+  // empty it under the keyboard, and the mirror ends when the caret moves elsewhere.
+  'studio-ios-input-text': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-text\.ts$/,
+    edits: [
+      {
+        find: "import type { DocumentPosition } from '@/core/types';",
+        replace: [
+          "import type { DocumentPosition } from '@/core/types';",
+          `import { iosOwnsComposition, iosTextInput } from '${IOS_INPUT_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          "  if (this._cellBlockLetterImeGuard?.consume('compositionstart')) {",
+          '    clearCellBlockLetterImeFollowup.call(this);',
+          '    return;',
+          '  }',
+        ].join('\n'),
+        replace: [
+          "  if (this._cellBlockLetterImeGuard?.consume('compositionstart')) {",
+          '    clearCellBlockLetterImeFollowup.call(this);',
+          '    return;',
+          '  }',
+          '  if (iosOwnsComposition(this)) return;',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '  this.compositionBodyLogical = false;',
+          "  this.textarea.value = '';",
+          '  this.caret.hideComposition();',
+          '  this.updateCaret();',
+        ].join('\n'),
+        replace: [
+          '  this.compositionBodyLogical = false;',
+          "  if (!iosOwnsComposition(this)) this.textarea.value = '';",
+          '  this.caret.hideComposition();',
+          '  this.updateCaret();',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '  if (this._isIOS && !this.isComposing) {',
+          '    // 앵커 설정 (첫 입력 시)',
+          '    if (!this._iosAnchor) {',
+          '      this._iosRequiresFullRefresh = false;',
+          '      this._iosBeforePageIndex = this.cursor.getRect()?.pageIndex;',
+          '      if (this.cursor.isInHeaderFooter()) {',
+          '        this._iosAnchor = { ...this.cursor.getPosition(), charOffset: this.cursor.hfCharOffset };',
+          '      } else if (this.cursor.isInFootnote()) {',
+          '        this._iosAnchor = { ...this.cursor.getPosition(), charOffset: this.cursor.fnCharOffset };',
+          '      } else {',
+          '        this._iosAnchor = this.prepareClickHereInputPosition?.() ?? this.cursor.getPosition();',
+          '      }',
+          '      this._iosLength = 0;',
+          '    }',
+          '    if (!this.canInsertTextInFormMode?.(this._iosAnchor)) {',
+          "      this.textarea.value = '';",
+          '      return;',
+          '    }',
+          '    this.resetRawTextMutationEffects();',
+          '',
+          '    this.replaceTextAtRaw(this._iosAnchor, this._iosLength, text);',
+          '    this._iosLength = charCount(text);',
+          '',
+          '    const boundaryHandled = this.consumeRawTextMutationBeforeCursor();',
+          '    this._iosRequiresFullRefresh = this._iosRequiresFullRefresh || boundaryHandled;',
+          '',
+          '    // 커서 이동 (렌더링 없이 문서만 갱신)',
+          '    const newOffset = this._iosAnchor.charOffset + (text?.length || 0);',
+          '    if (this.cursor.isInHeaderFooter()) {',
+          '      this.cursor.setHfCursorPosition(this.cursor.hfParaIdx, newOffset);',
+          '    } else if (this.cursor.isInFootnote()) {',
+          '      this.cursor.setFnCursorPosition(this.cursor.fnInnerParaIdx, newOffset);',
+          '    } else {',
+          '      this.cursor.moveTo({ ...this._iosAnchor, charOffset: newOffset });',
+          '    }',
+          '',
+          '    clearTimeout(this._iosInputTimer);',
+          '    const iosAnchor = this._iosAnchor;',
+          '    const iosAfterPos = this.cursor.getPosition();',
+          '    const beforePageIndex = this._iosBeforePageIndex;',
+          '    const afterPageIndex = this.cursor.getRect()?.pageIndex;',
+          '    const requiresFullRefresh = this._iosRequiresFullRefresh;',
+          '    this._iosRequiresFullRefresh = false;',
+          '    this.afterTextInputEdit(iosAnchor, iosAfterPos, {',
+          '      insertedText: text,',
+          '      beforePageIndex,',
+          '      afterPageIndex,',
+          '    }, requiresFullRefresh);',
+          '    this.textarea.focus();',
+          '    return;',
+          '  }',
+        ].join('\n'),
+        replace: [
+          '  if (this._isIOS && !this.isComposing) {',
+          '    iosTextInput(this, text);',
+          '    return;',
+          '  }',
+        ].join('\n'),
+      },
+    ],
+  },
+  // Backspace inside the text typed on iOS is the hidden div's own (studio-plugin/ios-input.mjs)
+  'studio-ios-input-keys': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-keyboard\.ts$/,
+    edits: [
+      {
+        find: "import { isBodyControl } from './picture-hit-policy';",
+        replace: [
+          "import { isBodyControl } from './picture-hit-policy';",
+          `import { iosOwnsKey } from '${IOS_INPUT_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          'export function onKeyDown(this: any, e: KeyboardEvent): void {',
+          '  if (!this.active) return;',
+        ].join('\n'),
+        replace: [
+          'export function onKeyDown(this: any, e: KeyboardEvent): void {',
+          '  if (!this.active) return;',
+          '  if (iosOwnsKey(this, e)) return;',
+        ].join('\n'),
+      },
+    ],
+  },
+  // The iOS typing mirror ends when the caret is drawn somewhere it did not put it
+  'studio-ios-input-caret': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
+    edits: [
+      {
+        find: "import { isBodyControl } from './picture-hit-policy';",
+        replace: [
+          "import { isBodyControl } from './picture-hit-policy';",
+          `import { iosCaretMoved } from '${IOS_INPUT_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          '  private updateCaret(skipScroll: boolean = false): void {',
+          '    const rect = this.cursor.getRect();',
+        ].join('\n'),
+        replace: [
+          '  private updateCaret(skipScroll: boolean = false): void {',
+          '    iosCaretMoved(this);',
+          '    const rect = this.cursor.getRect();',
+        ].join('\n'),
       },
     ],
   },
@@ -1974,6 +2368,68 @@ const PATCHES = {
       },
     ],
   },
+  'studio-hancom-column-drag': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-table\.ts$/,
+    edits: [
+      {
+        find: "import { showToast } from '@/ui/toast';",
+        replace:
+          "import { showToast } from '@/ui/toast';\n" +
+          `import { hancomColumnDragBounds } from '${HANCOM_KEYS_MODULE}';`,
+      },
+      {
+        find: '  const resizeBounds = computeResizePositionBounds(this, edge, pageBboxes);',
+        replace: [
+          '  const resizeBounds = hancomColumnDragBounds(',
+          '    this, edge, affectedCellIndices, borderOriginalPos,',
+          '    computeResizePositionBounds(this, edge, pageBboxes),',
+          '  );',
+        ].join('\n'),
+      },
+    ],
+  },
+  'studio-typing-undo-step': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]command\.ts$/,
+    edits: [
+      {
+        find: '    // 300ms 이내\n    if (other.timestamp - this.timestamp > 300) return null;',
+        replace: [
+          '    // ieum: within 600 ms of the last letter (the joined step carries its time)',
+          '    if (other.timestamp - this.timestamp > 600) return null;',
+        ].join('\n'),
+      },
+      {
+        find: '      this.position, this.text + other.text, this.timestamp, this.charFormat,',
+        replace: '      this.position, this.text + other.text, other.timestamp, this.charFormat,',
+      },
+    ],
+  },
+  'studio-steady-composition': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]caret-renderer\.ts$/,
+    edits: [
+      {
+        find: "      'position:absolute;background:#000;color:#fff;pointer-events:none;z-index:10;display:none;' +",
+        replace: [
+          '      // ieum: a white box in difference mode turns the letter on the page white on black',
+          "      'position:absolute;background:#fff;mix-blend-mode:difference;pointer-events:none;z-index:10;display:none;' +",
+        ].join('\n'),
+      },
+      {
+        find: '    this.compEl.textContent = text;',
+        replace: "    this.compEl.textContent = ''; // ieum: the page already shows the letter",
+      },
+      {
+        find: '    this.visible = true;\n    const target = this.isCompMode ? this.compEl : this.caretEl;\n',
+        replace: [
+          '    this.visible = true;',
+          '    const target = this.isCompMode ? this.compEl : this.caretEl;',
+          '    // ieum: the composition box stays steady, only the caret blinks',
+          "    if (this.isCompMode) { target.style.opacity = '1'; return; }",
+          '',
+        ].join('\n'),
+      },
+    ],
+  },
   'studio-hancom-block-format-dialogs': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]command[\\/]commands[\\/]format\.ts$/,
     edits: [
@@ -2071,6 +2527,55 @@ const PATCHES = {
         find: "    }).catch(error => console.warn('[LocalFonts] View refresh failed:', error));",
         replace:
           "    }).catch(error => console.warn('[LocalFonts] View refresh failed:', error)));",
+      },
+    ],
+  },
+  // Reuse the original normalization only for the synchronous PC catalog pass.
+  // The next microtask drops the names before they can accumulate across edits.
+  'studio-font-alias-cache': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]core[\\/]local-fonts\.ts$/,
+    edits: [
+      {
+        find: [
+          'function normalizeFontAlias(value: unknown): string {',
+          "  if (typeof value !== 'string') return '';",
+          '  return value',
+        ].join('\n'),
+        replace: [
+          'let ieumFontAliases: Map<string, string> | undefined;',
+          'function normalizeFontAlias(value: unknown): string {',
+          "  if (typeof value !== 'string') return '';",
+          '  const cached = ieumFontAliases?.get(value);',
+          '  if (cached !== undefined) return cached;',
+          '  const alias = value',
+        ].join('\n'),
+      },
+      {
+        find: "    .toLocaleLowerCase('en-US');",
+        replace: [
+          "    .toLocaleLowerCase('en-US');",
+          '  if (ieumFontAliases && ieumFontAliases.size < 8192 && value.length <= 256) {',
+          '    ieumFontAliases.set(value, alias);',
+          '  }',
+          '  return alias;',
+        ].join('\n'),
+      },
+      {
+        find: '  const families = normalizeFontNames([fontData.family, ...sfntNames.families]);',
+        replace: [
+          "  if (!ieumFontAliases && detectionSource === 'local-font-access' && !isMobileStudioHostForFontProbe()) {",
+          '    ieumFontAliases = new Map();',
+          '    queueMicrotask(() => { ieumFontAliases = undefined; });',
+          '  }',
+          '  const families = normalizeFontNames([fontData.family, ...sfntNames.families]);',
+        ].join('\n'),
+      },
+      {
+        find: '  const lookup = buildLocalFontLookup(records);',
+        replace: [
+          '  if (!candidateFamilies.length) return [];',
+          '  const lookup = buildLocalFontLookup(records);',
+        ].join('\n'),
       },
     ],
   },
@@ -2221,6 +2726,50 @@ const PATCHES = {
           '  if (hancomPasteCells(this, e)) return;',
           '',
           '  // 개체/표 선택 모드 해제 후 붙여넣기 진행',
+        ].join('\n'),
+      },
+    ],
+  },
+  // Undoing a format given to a cell block brings the block back, as Hangul does
+  'studio-cell-block-format-undo': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
+    edits: [
+      {
+        find: [
+          '  private applyCharFormatToCellBlock(block: SelectedCellBlock, props: Partial<CharProperties>): void {',
+          '    const propsJson = JSON.stringify(props);',
+        ].join('\n'),
+        replace: [
+          '  private applyCharFormatToCellBlock(block: SelectedCellBlock, props: Partial<CharProperties>): void {',
+          '    const ieumBlock = this.cursor.captureCellSelection();',
+          '    const propsJson = JSON.stringify(props);',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '        return { ...cursorBefore };',
+          '      },',
+          '    });',
+          '    // [#4151] 블록 적용 경로는',
+        ].join('\n'),
+        replace: [
+          '        return { ...cursorBefore };',
+          '      },',
+          "      selectionBefore: ieumBlock ? { mode: 'cellBlock', state: ieumBlock } : null,",
+          '    });',
+          '    // [#4151] 블록 적용 경로는',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    const cmd = new ApplyParaFormatCommand(targets, props as Partial<ParaProperties>, this.cursor.getPosition());',
+          "    this.executeOperation({ kind: 'command', command: cmd });",
+        ].join('\n'),
+        replace: [
+          '    const cmd: EditCommand = new ApplyParaFormatCommand(targets, props as Partial<ParaProperties>, this.cursor.getPosition());',
+          '    const ieumBlock = this.cursor.captureCellSelection();',
+          "    if (ieumBlock) cmd.selectionBefore = () => ({ mode: 'cellBlock', state: ieumBlock });",
+          "    this.executeOperation({ kind: 'command', command: cmd });",
         ].join('\n'),
       },
     ],
@@ -3153,6 +3702,80 @@ const PATCHES = {
   },
   // Macro recorder hooks: active only while a macro recording session is running;
   // idle calls return immediately with zero document or UI side effects.
+  'studio-hanging-indent': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
+    edits: [
+      {
+        find: "import { computeHangingIndentPx } from './hanging-indent';",
+        replace: [
+          "import { computeHangingIndentPx } from './hanging-indent';",
+          `import { hangingIndentProps } from '${RULER_MARKS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          '        const hangingPx = computeHangingIndentPx(cursorRect.x, firstLineStartRect.x);',
+          '        this.executeParaFormatCommand(',
+          '          [{',
+          "            kind: 'cell',",
+          '            sec: pos.sectionIndex,',
+          '            parentPara: pos.parentParaIndex,',
+          '            controlIdx: controlIndex,',
+          '            cellIdx: cellIndex,',
+          '            cellParaIdx: cellParaIndex,',
+          '          }],',
+          '          { indent: -pxToRaw2x(hangingPx) },',
+          '        );',
+          '        return true;',
+        ].join('\n'),
+        replace: [
+          '        const hangingProps = hangingIndentProps(',
+          '          cursorRect.x,',
+          '          firstLineStartRect.x,',
+          '          pos.cellPath?.length === 1',
+          '            ? this.wasm.getCellParaPropertiesAtByPath(pos.sectionIndex, pos.parentParaIndex, JSON.stringify(pos.cellPath))',
+          '            : this.wasm.getCellParaPropertiesAt(pos.sectionIndex, pos.parentParaIndex, controlIndex, cellIndex, cellParaIndex),',
+          '        );',
+          '        if (hangingProps) {',
+          '          this.executeParaFormatCommand(',
+          '            [{',
+          "              kind: 'cell',",
+          '              sec: pos.sectionIndex,',
+          '              parentPara: pos.parentParaIndex,',
+          '              controlIdx: controlIndex,',
+          '              cellIdx: cellIndex,',
+          '              cellParaIdx: cellParaIndex,',
+          '            }],',
+          '            hangingProps,',
+          '          );',
+          '        }',
+          '        return true;',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '      const hangingPx = computeHangingIndentPx(cursorRect.x, firstLineStartRect.x);',
+          '      this.executeParaFormatCommand(',
+          "        [{ kind: 'body', sec: pos.sectionIndex, para: pos.paragraphIndex }],",
+          '        { indent: -pxToRaw2x(hangingPx) },',
+          '      );',
+        ].join('\n'),
+        replace: [
+          '      const hangingProps = hangingIndentProps(',
+          '        cursorRect.x,',
+          '        firstLineStartRect.x,',
+          '        this.wasm.getParaPropertiesAt(pos.sectionIndex, pos.paragraphIndex),',
+          '      );',
+          '      if (hangingProps) {',
+          '        this.executeParaFormatCommand(',
+          "          [{ kind: 'body', sec: pos.sectionIndex, para: pos.paragraphIndex }],",
+          '          hangingProps,',
+          '        );',
+          '      }',
+        ].join('\n'),
+      },
+    ],
+  },
   'studio-macro-record-command': {
     file: /[\\/]rhwp-studio[\\/]src[\\/]command[\\/]dispatcher\.ts$/,
     edits: [
@@ -3837,6 +4460,480 @@ const PATCHES = {
       '      });',
     ].join('\n'),
   },
+  // A press on a table in a header or footer gets the address the engine can edit it by, and a
+  // press on empty paper never lands in such a table (studio-plugin/header-footer-cells.mjs).
+  // The engine answers with the table's place inside the header as if it were the body's, so the
+  // first typed letter failed there and the studio locked the whole document.
+  'studio-header-footer-cell-hit': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]core[\\/]wasm-bridge\.ts$/,
+    edits: [
+      {
+        find: "import { RecoveryCipher } from '../recovery/recovery-crypto';",
+        replace: [
+          "import { RecoveryCipher } from '../recovery/recovery-crypto';",
+          `import { bodyOrHeaderFooterHit } from '${HEADER_FOOTER_CELLS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: '    return JSON.parse(this.doc.hitTest(pageNum, x, y));',
+        replace:
+          '    return bodyOrHeaderFooterHit(this.doc, pageNum, x, y, JSON.parse(this.doc.hitTest(pageNum, x, y)));',
+      },
+    ],
+  },
+  // While the header is being edited, and on a double click: a press on its table edits the cell.
+  'studio-header-footer-cell-press': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-mouse\.ts$/,
+    edits: [
+      {
+        find: "import { emitHeaderFooterModeChanged } from './header-footer-mode';",
+        replace: [
+          "import { emitHeaderFooterModeChanged } from './header-footer-mode';",
+          `import { pressesHeaderFooterCell } from '${HEADER_FOOTER_CELLS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: '      if (!hfHit.hit) {\n        // 본문 영역 클릭 → 편집 모드 탈출 (스크롤 없이',
+        replace:
+          '      if (!hfHit.hit || pressesHeaderFooterCell(this.wasm, pageIdx, pageX, pageY, hfHit)) {\n        // 본문 영역 클릭 → 편집 모드 탈출 (스크롤 없이',
+      },
+      {
+        find: '          if (hfHit.hit) {\n            e.preventDefault();',
+        replace:
+          '          if (hfHit.hit && !pressesHeaderFooterCell(this.wasm, pageIdx, pageX, pageY, hfHit)) {\n            e.preventDefault();',
+      },
+    ],
+  },
+  // Backspace and Delete in such a cell: the link reader does not follow a header or footer.
+  'studio-header-footer-cell-delete': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]command\.ts$/,
+    edits: [
+      {
+        find: "import { hyperlinkTarget } from '../core/hyperlink';",
+        replace: [
+          "import { hyperlinkTarget } from '../core/hyperlink';",
+          `import { linksForDeletion } from '${HEADER_FOOTER_CELLS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: '      const context = wasm.getHyperlinkContext(target);',
+        replace: '      const context = linksForDeletion(wasm, target, this.position, this.count);',
+      },
+    ],
+  },
+  // Leaving such a table (Esc, or deleting it) goes to the body paragraph that holds the header:
+  // the step outside the table is the header control, which is no cell a caret can stand in.
+  'studio-header-footer-table-leave': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]cursor\.ts$/,
+    edits: [
+      {
+        find: "import type { WasmBridge } from '@/core/wasm-bridge';",
+        replace: [
+          "import type { WasmBridge } from '@/core/wasm-bridge';",
+          `import { leadsThroughHeaderFooter } from '${HEADER_FOOTER_CELLS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    if (cellPath && cellPath.length > 1) {',
+          '      // 중첩 표 객체 선택 → 외부 셀로 이동 (한 단계 위)',
+        ].join('\n'),
+        replace: [
+          '    if (cellPath?.length === 2 && leadsThroughHeaderFooter(this.wasm, { sec, ppi, cellPath })) {',
+          '      this.position = { sectionIndex: sec, paragraphIndex: ppi, charOffset: 0 };',
+          '    } else if (cellPath && cellPath.length > 1) {',
+          '      // 중첩 표 객체 선택 → 외부 셀로 이동 (한 단계 위)',
+        ].join('\n'),
+      },
+    ],
+  },
+  // Shift+arrow inside a table cell promotes to cell-block selection on adjacent cells
+  // and clamps inside the cell on outer table boundaries instead of dropping selection.
+  'studio-hancom-cell-shift-arrow': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-keyboard\.ts$/,
+    edits: [
+      {
+        find: 'import {\n  detectPlatformKind,',
+        replace: `import { hancomCellShiftArrow } from '${HANCOM_KEYS_MODULE}';\nimport {\n  detectPlatformKind,`,
+      },
+      {
+        find: [
+          'function executeNavigationAction(this: any, action: NavigationAction, shiftKey: boolean): void {',
+          '  if (shiftKey) this.cursor.setAnchor();',
+        ].join('\n'),
+        replace: [
+          'function executeNavigationAction(this: any, action: NavigationAction, shiftKey: boolean): void {',
+          '  const beforeCellShiftPos = shiftKey ? this.cursor.getPosition() : null;',
+          '  if (shiftKey) this.cursor.setAnchor();',
+        ].join('\n'),
+      },
+      {
+        find: [
+          "    case 'paragraphForward':",
+          '      this.cursor.moveToParagraphBoundary(1);',
+          '      break;',
+          '  }',
+          '',
+          '  this.updateCaret();',
+          '  if (shiftKey) this.updateSelection();',
+          '}',
+        ].join('\n'),
+        replace: [
+          "    case 'paragraphForward':",
+          '      this.cursor.moveToParagraphBoundary(1);',
+          '      break;',
+          '  }',
+          '',
+          '  if (',
+          '    shiftKey &&',
+          '    beforeCellShiftPos &&',
+          '    hancomCellShiftArrow(',
+          '      this,',
+          '      beforeCellShiftPos,',
+          "      action === 'wordForward' ? 1 : action === 'wordBackward' ? -1 : null,",
+          "      action === 'paragraphForward' ? 1 : action === 'paragraphBackward' ? -1 : null,",
+          '    )',
+          '  ) {',
+          '    return;',
+          '  }',
+          '  this.updateCaret();',
+          '  if (shiftKey) this.updateSelection();',
+          '}',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '      } else { // ArrowDown',
+          '        if (vertical) moveH = 1; else moveV = 1;',
+          '      }',
+          '      if (e.shiftKey) {',
+          '        this.cursor.setAnchor();',
+        ].join('\n'),
+        replace: [
+          '      } else { // ArrowDown',
+          '        if (vertical) moveH = 1; else moveV = 1;',
+          '      }',
+          '      const beforeCellShiftPos = e.shiftKey ? this.cursor.getPosition() : null;',
+          '      if (e.shiftKey) {',
+          '        this.cursor.setAnchor();',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '      this.updateCaret();',
+          '      if (e.shiftKey) this.updateSelection();',
+          '      break;',
+          '    }',
+          "    case 'Home': {",
+        ].join('\n'),
+        replace: [
+          '      if (e.shiftKey && beforeCellShiftPos && hancomCellShiftArrow(this, beforeCellShiftPos, moveH, moveV)) {',
+          '        break;',
+          '      }',
+          '      this.updateCaret();',
+          '      if (e.shiftKey) this.updateSelection();',
+          '      break;',
+          '    }',
+          "    case 'Home': {",
+        ].join('\n'),
+      },
+    ],
+  },
+  // Body BehindText objects are emitted on plane 1 with wrap='behindText'; do not drop them as
+  // master-page decorations here (master-page controls are filtered by body lookup in
+  // studio-behind-text-hit).
+  'studio-behind-text-policy': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]picture-hit-policy\.ts$/,
+    find: [
+      'export function isMasterPageDecoration(control: {',
+      '  plane?: number;',
+      '  headerFooter?: unknown;',
+      '}): boolean {',
+      '  return control.plane === 1 && !control.headerFooter;',
+      '}',
+    ].join('\n'),
+    replace: [
+      'export function isMasterPageDecoration(control: {',
+      '  plane?: number;',
+      '  wrap?: string;',
+      '  headerFooter?: unknown;',
+      '}): boolean {',
+      "  return control.plane === 1 && control.wrap !== 'behindText' && !control.headerFooter;",
+      '}',
+    ].join('\n'),
+  },
+  // Expose the engine's existing getPageTextLayout(pageNum) on WasmBridge so behind-text clicks
+  // distinguish visible text runs from blank line-end or below-text areas.
+  'studio-page-text-layout-bridge': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]core[\\/]wasm-bridge\.ts$/,
+    find: [
+      "  getPageControlLayout(pageNum: number): { controls: import('./types').ControlLayoutItem[] } {",
+      "    if (!this.doc) throw new Error('문서가 로드되지 않았습니다');",
+      '    return JSON.parse(this.doc.getPageControlLayout(pageNum));',
+      '  }',
+    ].join('\n'),
+    replace: [
+      "  getPageControlLayout(pageNum: number): { controls: import('./types').ControlLayoutItem[] } {",
+      "    if (!this.doc) throw new Error('문서가 로드되지 않았습니다');",
+      '    return JSON.parse(this.doc.getPageControlLayout(pageNum));',
+      '  }',
+      '',
+      '  getPageTextLayout(pageNum: number): { runs: Array<{ text?: string; displayText?: string; x: number; y: number; w: number; h: number }> } {',
+      "    if (!this.doc) throw new Error('문서가 로드되지 않았습니다');",
+      '    return JSON.parse(this.doc.getPageTextLayout(pageNum));',
+      '  }',
+    ].join('\n'),
+  },
+  // Guard every hit candidate in findPictureAtClick against unresolvable master-page controls
+  // (plane 3 foreground or plane 1 behindText), and prefer text over behind-text objects only
+  // when the click actually lands on a visible text run.
+  'studio-behind-text-hit': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-picture\.ts$/,
+    edits: [
+      {
+        find: [
+          'import {',
+          '  exactSelectedControlLayoutPages,',
+          '  isMasterPageDecoration,',
+          '  isNestedCellDescendantOfControl,',
+          '  isSupportedPictureControl,',
+          '  isLineControlHit,',
+          '  lineControlReference,',
+          "} from './picture-hit-policy';",
+        ].join('\n'),
+        replace: [
+          'import {',
+          '  exactSelectedControlLayoutPages,',
+          '  isMasterPageDecoration,',
+          '  isNestedCellDescendantOfControl,',
+          '  isSupportedPictureControl,',
+          '  isLineControlHit,',
+          '  lineControlReference,',
+          "} from './picture-hit-policy';",
+          `import { isResolvableBodyObject, pointHitsVisibleText } from '${HANCOM_KEYS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          "        ctrl.wrap !== 'behindText' && !isMasterPageDecoration(ctrl) &&",
+          '        isLineControlHit(ctrl, pageX, pageY))',
+        ].join('\n'),
+        replace: [
+          "        ctrl.wrap !== 'behindText' && !isMasterPageDecoration(ctrl) &&",
+          '        isLineControlHit(ctrl, pageX, pageY) &&',
+          '        isResolvableBodyObject(this, ctrl))',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '        const inBox = pageX >= ctrl.x && pageX <= ctrl.x + ctrl.w &&',
+          '          pageY >= ctrl.y && pageY <= ctrl.y + ctrl.h;',
+          '        if (!inBox) continue;',
+          "        if (ctrl.type === 'shape') hitShapes.push(ctrl);",
+        ].join('\n'),
+        replace: [
+          '        const inBox = pageX >= ctrl.x && pageX <= ctrl.x + ctrl.w &&',
+          '          pageY >= ctrl.y && pageY <= ctrl.y + ctrl.h;',
+          '        if (!inBox || !isResolvableBodyObject(this, ctrl)) continue;',
+          "        if (ctrl.type === 'shape') hitShapes.push(ctrl);",
+        ].join('\n'),
+      },
+      {
+        find: [
+          '      if (hit && (topHit === null || isAboveControl(ctrl, topHit))) {',
+          '        topHit = ctrl;',
+          '      }',
+        ].join('\n'),
+        replace: [
+          '      if (hit && isResolvableBodyObject(this, ctrl) && (topHit === null || isAboveControl(ctrl, topHit))) {',
+          '        topHit = ctrl;',
+          '      }',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    if (behindCtrls.length > 0) {',
+          '      let textHit = false;',
+          '      try {',
+          '        const ht = this.wasm.hitTest(pageIdx, pageX, pageY);',
+          '        // ht 가 유효하고 charOffset 이 텍스트 영역 안 (charOffset > 0 또는 paragraphIndex 가',
+          '        // 그림이 attach 된 빈 문단이 아님) 이면 텍스트 hit 으로 간주.',
+          '        // 보수적: ht 가 null/undefined 가 아니면 텍스트 영역으로 간주.',
+          "        if (ht && typeof ht.charOffset === 'number' && ht.charOffset > 0) {",
+          '          textHit = true;',
+          '        }',
+          '      } catch { /* hitTest 실패 시 그림 hit 허용 */ }',
+          '',
+          '      if (!textHit) {',
+          '        for (const ctrl of behindCtrls) {',
+          '          if (pageX >= ctrl.x && pageX <= ctrl.x + ctrl.w &&',
+          '              pageY >= ctrl.y && pageY <= ctrl.y + ctrl.h) {',
+          '            return { sec: ctrl.secIdx, ppi: ctrl.paraIdx, ci: ctrl.controlIdx, type: ctrl.type, cellIdx: ctrl.cellIdx, cellParaIdx: ctrl.cellParaIdx, outerTableControlIdx: ctrl.outerTableControlIdx, cellPath: ctrl.cellPath, noteRef: ctrl.noteRef, headerFooter: ctrl.headerFooter, missing: ctrl.missing, pageIndex: pageIdx };',
+          '          }',
+          '        }',
+          '      }',
+          '    }',
+        ].join('\n'),
+        replace: [
+          '    if (behindCtrls.length > 0) {',
+          '      let textHit = false;',
+          '      try {',
+          "        if (typeof this.wasm.getPageTextLayout === 'function') {",
+          '          textHit = pointHitsVisibleText(this.wasm.getPageTextLayout(pageIdx), pageX, pageY);',
+          '        } else {',
+          '          const ht = this.wasm.hitTest(pageIdx, pageX, pageY);',
+          "          if (ht && typeof ht.charOffset === 'number' && ht.charOffset > 0) {",
+          '            textHit = true;',
+          '          }',
+          '        }',
+          '      } catch { /* allow behind-text hit when text layout lookup fails */ }',
+          '',
+          '      if (!textHit) {',
+          '        let topBehind: any = null;',
+          '        for (const ctrl of behindCtrls) {',
+          "          const hit = ctrl.type === 'line'",
+          '            ? isLineControlHit(ctrl, pageX, pageY)',
+          '            : (pageX >= ctrl.x && pageX <= ctrl.x + ctrl.w &&',
+          '               pageY >= ctrl.y && pageY <= ctrl.y + ctrl.h);',
+          '          if (hit && isResolvableBodyObject(this, ctrl) &&',
+          '              (topBehind === null || isAboveControl(ctrl, topBehind))) {',
+          '            topBehind = ctrl;',
+          '          }',
+          '        }',
+          '        if (topBehind) {',
+          '          return controlToRef(topBehind, pageIdx);',
+          '        }',
+          '      }',
+          '    }',
+        ].join('\n'),
+      },
+    ],
+  },
+  // A click the studio gives to an object a table is drawn over goes to the table instead
+  // (objectUnderTable): its click test never looks at tables.
+  'studio-table-over-object-hit': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-picture\.ts$/,
+    edits: [
+      {
+        find: "import { clearObjectEditingPage, summarizeObjectSelection } from './object-selection-page';",
+        replace: [
+          "import { clearObjectEditingPage, summarizeObjectSelection } from './object-selection-page';",
+          `import { objectUnderTable } from '${HANCOM_KEYS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          'export function findPictureAtClick(this: any,',
+          '  pageIdx: number, pageX: number, pageY: number,',
+          '): PictureObjectRef | null {',
+        ].join('\n'),
+        replace: [
+          'export function findPictureAtClick(this: any,',
+          '  pageIdx: number, pageX: number, pageY: number,',
+          '): PictureObjectRef | null {',
+          '  const picked = findPictureAtClickIgnoringTables.call(this, pageIdx, pageX, pageY);',
+          '  if (!picked) return picked;',
+          '  try {',
+          '    if (objectUnderTable(this.wasm.getPageControlLayout(pageIdx).controls, picked, pageX, pageY)) return null;',
+          '  } catch { /* keep the pick when the layout cannot be read */ }',
+          '  return picked;',
+          '}',
+          '',
+          'function findPictureAtClickIgnoringTables(this: any,',
+          '  pageIdx: number, pageX: number, pageY: number,',
+          '): PictureObjectRef | null {',
+        ].join('\n'),
+      },
+    ],
+  },
+  // A click inside the selected objects' box that lands on a table drawn over them does not move
+  // them: the selection lets go and the click goes to the table (tableOverSelectedObjects).
+  'studio-table-over-selected-object': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler-mouse\.ts$/,
+    edits: [
+      {
+        find: "import { shouldStartPersistentTableResize } from './table-resize-updates';",
+        replace: [
+          "import { shouldStartPersistentTableResize } from './table-resize-updates';",
+          `import { tableOverSelectedObjects } from '${HANCOM_KEYS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          '          if (minX < Infinity && pi === bboxPage &&',
+          '              px >= minX && px <= maxX && py >= minY && py <= maxY) {',
+        ].join('\n'),
+        replace: [
+          '          if (minX < Infinity && pi === bboxPage &&',
+          '              px >= minX && px <= maxX && py >= minY && py <= maxY &&',
+          '              !tableOverSelectedObjects(this, pi, refs, px, py)) {',
+        ].join('\n'),
+      },
+      {
+        find: [
+          '            if (!e.shiftKey && pi === picBbox.pageIndex &&',
+          '                px >= picBbox.x && px <= picBbox.x + picBbox.w &&',
+          '                py >= picBbox.y && py <= picBbox.y + picBbox.h) {',
+        ].join('\n'),
+        replace: [
+          '            if (!e.shiftKey && pi === picBbox.pageIndex &&',
+          '                px >= picBbox.x && px <= picBbox.x + picBbox.w &&',
+          '                py >= picBbox.y && py <= picBbox.y + picBbox.h &&',
+          '                !tableOverSelectedObjects(this, pi, [ref], px, py)) {',
+        ].join('\n'),
+      },
+    ],
+  },
+  // Delete every Shift+clicked object in one snapshot undo step, ordered descending so
+  // removing a control never shifts the control index of a later ref in the same container.
+  'studio-multi-object-delete': {
+    file: /[\\/]rhwp-studio[\\/]src[\\/]engine[\\/]input-handler\.ts$/,
+    edits: [
+      {
+        find: "import * as _picture from './input-handler-picture';",
+        replace: [
+          "import * as _picture from './input-handler-picture';",
+          `import { sortObjectsForDelete } from '${HANCOM_KEYS_MODULE}';`,
+        ].join('\n'),
+      },
+      {
+        find: [
+          '    if (this.cursor.isInPictureObjectSelection()) {',
+          '      const ref = this.cursor.getSelectedPictureRef();',
+          '      if (ref) {',
+          '        this.cursor.moveOutOfSelectedPicture();',
+          '        this.pictureObjectRenderer?.clear();',
+          "        this.eventBus.emit('picture-object-selection-changed', false);",
+          "        this.executeOperation({ kind: 'snapshot', operationType: 'deleteObject', operation: (wasm: WasmBridge) => {",
+          '          this.deleteObjectControl(ref);',
+          '          return this.cursor.getPosition();',
+          '        }});',
+          '      }',
+          '      return;',
+          '    }',
+        ].join('\n'),
+        replace: [
+          '    if (this.cursor.isInPictureObjectSelection()) {',
+          '      const refs = this.cursor.getSelectedPictureRefs();',
+          '      const ref = this.cursor.getSelectedPictureRef();',
+          '      const targets = sortObjectsForDelete(refs.length > 0 ? refs : ref ? [ref] : []);',
+          '      if (targets.length > 0) {',
+          '        this.cursor.moveOutOfSelectedPicture();',
+          '        this.pictureObjectRenderer?.clear();',
+          "        this.eventBus.emit('picture-object-selection-changed', false);",
+          "        this.executeOperation({ kind: 'snapshot', operationType: 'deleteObject', operation: () => {",
+          '          for (const target of targets) {',
+          '            this.deleteObjectControl(target);',
+          '          }',
+          '          return this.cursor.getPosition();',
+          '        }});',
+          '      }',
+          '      return;',
+          '    }',
+        ].join('\n'),
+      },
+    ],
+  },
 }
 
 /** The patches the studio build applies, in order; the SDK's own is applied by the renderer builds. */
@@ -3845,11 +4942,14 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-mobile-unload-guard',
   'studio-mobile-section-selection',
   'studio-mobile-font-probe-cache',
+  'studio-mobile-keyboard-keeps-top',
+  'studio-mobile-keyboard-shows-caret',
   'studio-mobile-typing-idle-flush',
   'studio-mobile-embed-flush',
   'studio-mobile-canvas-font-subst-gen',
   'studio-mobile-canvas-font-cache',
   'studio-password-flag',
+  'studio-document-ready',
   'studio-plugin-allow',
   'studio-table-delete-at',
   'studio-nested-table-delete',
@@ -3874,6 +4974,10 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-style-move-bridge',
   'studio-para-level-kept',
   'studio-quick-correct',
+  'studio-desktop-hangul-events',
+  'studio-ios-input-text',
+  'studio-ios-input-keys',
+  'studio-ios-input-caret',
   'studio-format-copy-safety',
   'studio-format-copy',
   'studio-format-copy-state',
@@ -3884,6 +4988,9 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-hancom-cell-props-block',
   'studio-hancom-block-format-dialogs',
   'studio-hancom-row-drag',
+  'studio-hancom-column-drag',
+  'studio-typing-undo-step',
+  'studio-steady-composition',
   'studio-table-props-menu-label',
   'studio-memo-command',
   'studio-memo-context-menu',
@@ -3892,11 +4999,13 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-memo-label-ko',
   'studio-memo-label-en',
   'studio-cell-block-paste',
+  'studio-cell-block-format-undo',
   'studio-note-text',
   'studio-note-typing',
   'studio-submode-symbols',
   'studio-pc-fonts',
   'studio-font-file-reads',
+  'studio-font-alias-cache',
   'studio-missing-font-marks',
   'studio-equation-fonts',
   'studio-equation-fonts-subst',
@@ -3905,6 +5014,12 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-hancom-object-step',
   'studio-hancom-object-mouse',
   'studio-object-duplicate',
+  'studio-behind-text-policy',
+  'studio-page-text-layout-bridge',
+  'studio-behind-text-hit',
+  'studio-table-over-object-hit',
+  'studio-table-over-selected-object',
+  'studio-multi-object-delete',
   'studio-wheel-zoom',
   'studio-hyperlink-open',
   'studio-hyperlink-bookmark',
@@ -3916,12 +5031,18 @@ export const STUDIO_PATCHES = /** @type {const} */ ([
   'studio-textbox-edit-cursor',
   'studio-ruler-para-kinds',
   'studio-ruler-para-marks',
+  'studio-hanging-indent',
   'studio-macro-record-command',
   'studio-macro-record-text',
   'studio-macro-record-key',
   'studio-macro-record-mouse',
   'studio-macro-error-toast',
   'studio-plugin-tx-noop',
+  'studio-hancom-cell-shift-arrow',
+  'studio-header-footer-cell-hit',
+  'studio-header-footer-cell-press',
+  'studio-header-footer-cell-delete',
+  'studio-header-footer-table-leave',
 ])
 
 /** Whether a patch is written against this file. */
@@ -3955,9 +5076,12 @@ export const pluginHooks = [
       'moveTo(pos: DocumentPosition): void',
       'setAnchor(): void',
       'getPosition(): DocumentPosition',
+      'getRect(): CursorRect | null',
+      'updateRect(strict = false): void',
       'isInCellSelectionMode(): boolean',
       'getSelectedCellRange()',
       'getCellTableContext()',
+      'getCellSelectionFocus(): CellSelectionPoint | null',
       'getExcludedCells()',
       'isInPictureObjectSelection(): boolean',
       // word and paragraph selection in a header, footer or footnote being edited
@@ -3986,6 +5110,7 @@ export const pluginHooks = [
     needles: [
       'getHeaderFooterParaInfo(sec: number, isHeader: boolean, applyTo: number, hfParaIdx: number): string',
       'getFootnoteInfo(sec: number, para: number, controlIdx: number)',
+      'get pageCount(): number',
     ],
   },
   {
@@ -3993,6 +5118,7 @@ export const pluginHooks = [
     needles: [
       'private cursor: CursorState',
       'updateCaret(',
+      'flushDeferredPaginationIfNeeded(',
       'private virtualScroll: VirtualScroll',
       'private emitCursorFormatState(): void',
     ],
@@ -4055,6 +5181,7 @@ export const hancomHooks = [
       'getSelectedCellRange(): { startRow: number; startCol: number; endRow: number; endCol: number } | null',
       'enterCellSelectionMode(',
       'advanceCellSelectionPhase(',
+      'expandCellSelection(deltaRow: number, deltaCol: number): void',
       'getCellSelectionPhase(',
       'getCellSelectionFocus(',
       'setCellSelectionAnchor(',
@@ -4084,6 +5211,7 @@ export const hancomHooks = [
       'getPosition(): { sectionIndex: number; paragraphIndex: number; charOffset: number }',
       'executeOperation(desc: OperationDescriptor): void',
       'updateCellSelection(',
+      'private selectionRenderer',
       'private cellSelectionRenderer: CellSelectionRenderer | null',
       'private updateCaret(skipScroll',
       'clearSelectedCellBlock(',

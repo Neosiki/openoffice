@@ -10,6 +10,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_THEME_ID,
+  openXmind,
   themeLook,
   type XmindDocument,
   type XmindSheet,
@@ -399,6 +400,46 @@ describe('topics that arrive in a branch', () => {
     expect(pasted.id).not.toBe(ID.c)
     expect(props(pasted.id)).toMatchObject(LINE_A)
     expect(props(pasted.children!.attached![0]!.id)).toMatchObject(LINE_A)
+    controller.undo()
+    expect(await unchanged()).toBe(true)
+  })
+
+  it('copies topic fills and child fills through save and reopen', async () => {
+    const sheet = linesSheet()
+    const source = sheet.rootTopic.children!.attached![2]!
+    source.style = { id: 'fill-parent', properties: { 'svg:fill': '#ffeeaa' } }
+    source.children!.attached![0]!.style = { id: 'fill-child', properties: { 'svg:fill': 'none' } }
+    const { mind, props, find, session } = await mount(sheet)
+    mind.selectNode(mind.findEle(ID.c))
+    const copy = clipboardEvent('copy')
+    mind.container.dispatchEvent(copy.event)
+    await pasteInto(mind, ID.b1, copy.text())
+    const pasted = find(ID.b1)!.children!.attached![0]!
+    const childId = pasted.children!.attached![0]!.id
+    expect(pasted.id).not.toBe(ID.c)
+    expect(props(pasted.id)['svg:fill']).toBe('#ffeeaa')
+    expect(props(childId)['svg:fill']).toBe('none')
+    const reopened = await openXmind(await session.produceBytes())
+    if (reopened.status !== 'ok') throw new Error(`reopen failed: ${reopened.status}`)
+    const copied = reopened.document
+      .viewSheets()[0]!
+      .root.children.find((item) => item.id === ID.b)!.children[0]!.children[0]!
+    expect(copied.id).toBe(pasted.id)
+    expect(copied.style.fill).toBe('#ffeeaa')
+    expect(copied.children[0]!.style.fill).toBe('none')
+  })
+
+  it('undoes a copied topic fill back to the original bytes', async () => {
+    const sheet = linesSheet()
+    sheet.rootTopic.children!.attached![2]!.style = {
+      id: 'fill-parent',
+      properties: { 'svg:fill': '#ffeeaa' },
+    }
+    const { controller, mind, unchanged } = await mount(sheet)
+    mind.selectNode(mind.findEle(ID.c))
+    const copy = clipboardEvent('copy')
+    mind.container.dispatchEvent(copy.event)
+    await pasteInto(mind, ID.b1, copy.text())
     controller.undo()
     expect(await unchanged()).toBe(true)
   })

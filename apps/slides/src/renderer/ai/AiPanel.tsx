@@ -14,6 +14,7 @@ import {
   AiScrollToBottom,
   AiModelPicker,
   AiWorkSteps,
+  workByTurn,
   formatStalledRunSummary,
   useAiEscapeStop,
   IconArrowUp,
@@ -81,7 +82,7 @@ import {
   toolStepLabel,
 } from '@genoffice/agent-core'
 import type { RenderSlide } from '@genoffice/pptx-render'
-import type { AiSubscriptionProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider/browser'
+import type { AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider/browser'
 import {
   chatOnlyProviderSelected,
   localContextLimit,
@@ -1402,6 +1403,7 @@ export function AiPanel({
                       kind: chunk.errorCode,
                       provider: chunk.errorProvider,
                       resetsAt: chunk.errorResetsAt,
+                      freeCode: chunk.errorFreeCode,
                     })
                   : undefined) ??
                 chunk.error ??
@@ -1876,6 +1878,8 @@ export function AiPanel({
       systemSuffix: aiLangDirective,
       // a local model that reported no tool support answers in text only
       toolsAllowed: () => localModelCapabilities(settingsRef.current).tools !== false,
+      // edits undoing each other (insert then delete the same block) bring the document back to an earlier state
+      documentState: () => JSON.stringify(access.getSlides().map((s) => s.nodes)),
       skill: composeWithDrive('slides+files', '', () => loopRef.current?.messages ?? [], [
         createSlidesSkill(access),
         createFilesSkill(availableAttachments, (path) => readAttachmentPathsRef.current.add(path)),
@@ -2633,8 +2637,7 @@ export function AiPanel({
 
   /** "Continue with …" on a blocked run: that provider becomes the stored selection (the model
       picker shows it) and the last request runs again on it */
-  const continueWith = (provider: AiSubscriptionProviderId) =>
-    sendGate.continueWith(provider, retry)
+  const continueWith = (provider: AiProviderId) => sendGate.continueWith(provider, retry)
 
   /** "New chat": a new project chat when a project is chosen, else the reset as before */
   const newChat = () => {
@@ -2791,6 +2794,9 @@ export function AiPanel({
     )
   }
 
+  const pastRows = workByTurn(historicChat, false, isQuestionToolActivity, true)
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -2855,7 +2861,7 @@ export function AiPanel({
         {/* Past conversation (read-only transcript, not fed to the model), displayed continuously with the current turn */}
         {historicChat.length > 0 && (
           <>
-            {historicChat.map((entry, i) => (
+            {pastRows.map(({ entry, work }, i) => (
               <div key={`h${i}`} className={`ai-msg ai-msg-${entry.role} ai-msg-historic`}>
                 {entry.role === 'user' && entry.scope && <AiScopeQuote scope={entry.scope} />}
                 {entry.role === 'user' && (
@@ -2870,7 +2876,7 @@ export function AiPanel({
                 )}
                 <HistoricToolSteps
                   lang={lang}
-                  tools={entry.tools}
+                  tools={work}
                   hasDetail={hasToolDetail}
                   renderDetail={renderToolDetail}
                 />
@@ -2926,7 +2932,7 @@ export function AiPanel({
             )}
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (
             entry.role === 'assistant' &&
             !entry.text &&
@@ -2962,13 +2968,14 @@ export function AiPanel({
               {entry.role === 'user' && entry.attachments && entry.attachments.length > 0 && (
                 <SentAttachments atts={entry.attachments} previews={attachmentPreviews} />
               )}
-              {entry.role === 'assistant' && entry.tools && entry.tools.length > 0 && (
+              {entry.role === 'assistant' && work.length > 0 && (
                 <AiWorkSteps
                   lang={lang}
-                  steps={entry.tools}
+                  steps={work}
+                  active={workBusy}
                   hasDetail={hasToolDetail}
                   renderDetail={renderToolDetail}
-                  isError={Boolean(entry.error)}
+                  isError={workError}
                 />
               )}
               {entry.role === 'assistant' ? (
@@ -3021,6 +3028,7 @@ export function AiPanel({
                     kind={entry.blocked.kind}
                     provider={entry.blocked.provider}
                     resetsAt={entry.blocked.resetsAt}
+                    freeCode={entry.blocked.freeCode}
                     message={entry.error}
                     settings={liveSettings}
                     // only the run that just stopped can be continued
@@ -3033,6 +3041,7 @@ export function AiPanel({
                 ))}
               {entry.deckProgress && <DeckProgressCard progress={entry.deckProgress} />}
               <AiReplyProgress
+                lang={lang}
                 reply={entry}
                 thinking={t('aiThinking')}
                 working={t('aiContinuing')}

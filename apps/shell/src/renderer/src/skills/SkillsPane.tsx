@@ -587,7 +587,8 @@ function SkillRow({
   const actions = skillMenuActions(view)
   const badges: SkillsStringKey[] = []
   if (view.template && view.templateExists) badges.push('badgeTemplate')
-  if (view.hasScripts) badges.push('badgeScripts')
+  // "works fully in the agent window": not said of a builtin the basic window also runs
+  if (view.hasScripts && !view.basicReady) badges.push('badgeScripts')
   if (view.agentOnly) badges.push('badgeAgentOnly')
   const mcpServers = skillMcpServersNeeded(view, usableMcpServers)
   const usedIn = skillEditorsSummary(lang, skillEditorsOf(view.editors))

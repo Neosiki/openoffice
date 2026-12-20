@@ -110,8 +110,28 @@ describe('crash watch', () => {
     // the title is shown to the user, but never written to the log
     expect(readFileSync(logFile, 'utf8')).not.toContain('plan')
     expect(showMessageBox).toHaveBeenCalledTimes(1)
+    expect(showMessageBox).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: expect.stringContaining('crashMemoryNotice') }),
+    )
     expect(closeDocument).toHaveBeenCalledWith(wc)
     expect(reopen).toHaveBeenCalledWith('C:\\Users\\me\\plan.docx')
+  })
+
+  it('closes a crashed file tab without reopening when Close is chosen', async () => {
+    const wc = fakeWc(10)
+    docs.set(10, { kind: 'html', title: 'page.html', filePath: 'page.html' })
+    showMessageBox.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+    fakeApp.emit('render-process-gone', {}, wc, { reason: 'crashed', exitCode: 2 })
+    await flush()
+    expect(showMessageBox).toHaveBeenCalledWith(
+      expect.objectContaining({
+        buttons: ['crashReopen', 'crashClose'],
+        cancelId: 1,
+        detail: expect.not.stringContaining('crashMemoryNotice'),
+      }),
+    )
+    expect(closeDocument).toHaveBeenCalledWith(wc)
+    expect(reopen).not.toHaveBeenCalled()
   })
 
   it('reloads a slides renderer (the deck lives in the main process)', async () => {
@@ -141,7 +161,7 @@ describe('crash watch', () => {
     untitledCopies.clear()
     await flush()
     expect(showMessageBox).toHaveBeenCalledWith(
-      expect.objectContaining({ buttons: ['crashReopen', 'crashLater'] }),
+      expect.objectContaining({ buttons: ['crashReopen', 'crashClose'], cancelId: 1 }),
     )
     expect(closeDocument).toHaveBeenCalledWith(wc)
     expect(reopenUntitled).toHaveBeenCalledWith(

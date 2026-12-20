@@ -10,6 +10,7 @@ export const zh = {
   pdfViewPageBroken: '无法显示此页',
   pdfViewPageLabel: '第 {page} 页',
   pdfViewPageIndicator: '第 {page} 页，共 {count} 页',
+  pdfViewFastScrollbar: '快速滚动条',
   pdfViewInternalLink: '跳转到链接的页面',
   pdfViewPasswordTitle: '此 PDF 已加密',
   pdfViewPasswordBody: '“{name}”设有打开密码,请输入密码以打开。',

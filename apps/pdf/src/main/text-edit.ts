@@ -25,6 +25,8 @@ import {
   walkPageText,
 } from './form-text'
 import type { FormChain, FormDrawTree } from './form-text'
+import { createStrokeCtmFixer } from './stroke-ctm'
+import type { StrokeCtmFixer } from './stroke-ctm'
 
 export const FPDF_PAGEOBJ_TEXT = 1
 const FPDF_FONT_TYPE1 = 1
@@ -858,6 +860,39 @@ function indexOfUnits(hay: string[], needle: string[]): number {
   return -1
 }
 
+const WIDE_CHAR = /[\u1100-\u11ff\u2e80-\ud7ff\uf900-\ufaff\uff00-\uff60]/
+
+/** Roughly where a stretch of an object's text sits across its width: PDFium gives an
+    object's bounds, not its characters'. Wide scripts count double. */
+function estimatedX(o: PageTextObj, start: number, end: number): number {
+  const width = (s: string) => [...s].reduce((w, ch) => w + (WIDE_CHAR.test(ch) ? 2 : 1), 0)
+  const at = width(o.text.slice(0, start)) + width(o.text.slice(start, end)) / 2
+  return o.bounds[0] + ((o.bounds[2] - o.bounds[0]) * at) / Math.max(1, width(o.text))
+}
+
+/** Where `needle` sits in the object's text: with several occurrences, the one nearest
+    the edit's rect — the first one would put an edit of the second word on the first */
+function occurrenceNear(
+  o: PageTextObj,
+  eng: { units: string[]; idx: number[]; end: number[] },
+  needle: string[],
+  rect: Rect,
+): number {
+  let best = -1
+  let bestDist = Infinity
+  for (let at = indexOfUnits(eng.units, needle); at >= 0;) {
+    const x = estimatedX(o, eng.idx[at]!, eng.end[at + needle.length - 1]!)
+    const dist = Math.abs(x - (rect[0] + rect[2]) / 2)
+    if (dist < bestDist) {
+      best = at
+      bestDist = dist
+    }
+    const next = indexOfUnits(eng.units.slice(at + 1), needle)
+    at = next < 0 ? -1 : at + 1 + next
+  }
+  return best
+}
+
 /** Joined text of a candidate object set, x-order (how the renderer reads a line) */
 const joinX = (objs: PageTextObj[]) =>
   [...objs]
@@ -925,6 +960,13 @@ function matchByText(objects: PageTextObj[], edit: TextEditInput): PlannedMatch 
     rawEndOf.push(rawOff)
     for (let k = foldMap(o.text).units.length; k > 0; k--) objAt.push(i)
   }
+  // Repeats inside one object overlap the rect alike: the nearer one wins
+  const distance = (at: number): number => {
+    const i = objAt[at]!
+    const start = eng.idx[at]! - rawStartOf[i]!
+    const x = estimatedX(touching[i]!, start, start + edit.oldText.length)
+    return Math.abs(x - (edit.rect[0] + edit.rect[2]) / 2)
+  }
   let best: { at: number; score: number } | null = null
   let at = indexOfUnits(eng.units, target.units)
   while (at >= 0) {
@@ -932,7 +974,14 @@ function matchByText(objects: PageTextObj[], edit: TextEditInput): PlannedMatch 
     const set = touching.slice(objAt[at]!, objAt[endU]! + 1)
     const b = matchBounds(set)
     const score = overlapArea(b, edit.rect) / Math.max((b[2] - b[0]) * (b[3] - b[1]), 1e-6)
-    if (score > 0 && (!best || score > best.score)) best = { at, score }
+    if (
+      score > 0 &&
+      (!best ||
+        score > best.score + 1e-9 ||
+        (score > best.score - 1e-9 && distance(at) < distance(best.at)))
+    ) {
+      best = { at, score }
+    }
     const next = indexOfUnits(eng.units.slice(at + 1), target.units)
     at = next < 0 ? -1 : at + 1 + next
   }
@@ -1000,6 +1049,11 @@ function matchEdit(objects: PageTextObj[], edit: TextEditInput): PlannedMatch | 
   const matches = objects.filter((o) => overlapRatio(o.bounds, edit.rect) >= 0.5)
   const candidates: PageTextObj[][] = [matches]
   if (matches.length > 1) candidates.push(...xLayers(matches))
+  // pdf.js boxes stand on the baseline: a comma drawn as an object of its own hangs
+  // mostly below the rect and drops out of the set
+  const low: Rect = [edit.rect[0], edit.rect[1] - edit.fontSize * 0.3, edit.rect[2], edit.rect[3]]
+  const hanging = objects.filter((o) => overlapRatio(o.bounds, low) >= 0.5)
+  if (hanging.length > matches.length) candidates.push(hanging)
   for (const set of candidates) {
     if (set.length === 0) continue
     const streamJoin = set.map((o) => o.text).join('')
@@ -1028,7 +1082,7 @@ function matchEdit(objects: PageTextObj[], edit: TextEditInput): PlannedMatch | 
     const raw = container.text
     const eng = foldMap(raw)
     const target = foldMap(edit.oldText)
-    const at = indexOfUnits(eng.units, target.units)
+    const at = occurrenceNear(container, eng, target.units, edit.rect)
     if (at >= 0) {
       const rawStart = eng.idx[at]!
       // Slice to the END of the last matched unit, not the next unit's start: the gap
@@ -1858,6 +1912,11 @@ function buildKeepPlan(
   }
 }
 
+/** Font programs one save already loaded into the document. Many edits (Replace All)
+    redraw the same words in the same face: loading the bytes again for each of them
+    would embed another copy of the font every time. */
+type LoadedFonts = { bytes: Buffer; font: number }[]
+
 async function rebuildRun(
   m: Pdfium,
   doc: number,
@@ -1866,6 +1925,7 @@ async function rebuildRun(
   matches: PageTextObj[],
   newText: string,
   textPage: number,
+  loaded: LoadedFonts,
 ): Promise<boolean> {
   const anchor = matches.reduce((a, b) => (b.bounds[0] < a.bounds[0] ? b : a))
   const matPtr = m._malloc(24)
@@ -1940,6 +2000,13 @@ async function rebuildRun(
     let fontSynth = false
     let anyCff = false
     const loadBytes = (fontBytes: Buffer): number => {
+      const same = loaded.find(
+        (l) => l.bytes.length === fontBytes.length && l.bytes.equals(fontBytes),
+      )
+      if (same) {
+        anyCff = anyCff || !isTruetype(fontBytes)
+        return same.font
+      }
       const fontPtr = m._malloc(fontBytes.length)
       m.HEAPU8.set(fontBytes, fontPtr)
       const f = m._FPDFText_LoadFont(
@@ -1951,6 +2018,7 @@ async function rebuildRun(
       )
       m._free(fontPtr)
       if (!f) throw new Error('FPDFText_LoadFont failed')
+      loaded.push({ bytes: fontBytes, font: f })
       anyCff = anyCff || !isTruetype(fontBytes)
       return f
     }
@@ -2427,6 +2495,7 @@ export function applyTextInserts(
   return chainPdfium(async () => {
     const m = await loadPdfium()
     const skipped: TextInsertFailure[] = []
+    const strokeFixer = createStrokeCtmFixer(bytes)
     return withDocument(m, bytes, async (doc) => {
       const pageCount = m._FPDF_GetPageCount(doc)
       let appliedTotal = 0
@@ -2565,6 +2634,7 @@ export function applyTextInserts(
           if (!page) throw new Error(`could not load page ${pageIndex + 1}`)
           let applied = 0
           try {
+            await strokeFixer.preparePage(m, page, pageIndex)
             for (const { input, editIndex } of pageInserts) {
               if (unsupportedInserts.has(editIndex)) continue
               const text = input.text.trim()
@@ -2685,7 +2755,7 @@ export function applyTextInserts(
         m._free(widthPtr)
       }
       if (appliedTotal === 0) return { bytes, skipped }
-      const saved = saveDoc(m, doc)
+      const saved = await strokeFixer.fixSavedBytes(saveDoc(m, doc))
       return { bytes: embeddedCff ? await relabelOpenTypeFontFiles(saved) : saved, skipped }
     })
   })
@@ -2758,6 +2828,8 @@ async function applyPageEdits(
   pageEdits: TextEditInput[],
   skip: (edit: TextEditInput, reason: string) => void,
   exclusive: FormExclusive,
+  strokeFixer?: StrokeCtmFixer,
+  loaded: LoadedFonts = [],
 ): Promise<{ applied: number; embeddedCff: boolean }> {
   let embeddedCff = false
   const objects = collectTextObjects(m, page, textPage)
@@ -2787,7 +2859,15 @@ async function applyPageEdits(
   }
   // Template text is lifted before anything is sorted or removed: the lift inserts
   // page objects, which renumbers everything after the template
-  const unlifted = liftMatches(m, page, new Set(planned.flatMap((p) => p.matches)), objects)
+  const liftSet = new Set(planned.flatMap((p) => p.matches))
+  if (strokeFixer) {
+    for (const t of liftSet) {
+      if (t.chain.length > 0) {
+        await strokeFixer.prepareFormChain(m, pageIndex, t.chain, t.ordinals)
+      }
+    }
+  }
+  const unlifted = liftMatches(m, page, liftSet, objects)
   if (unlifted.size > 0) {
     planned = planned.filter((p) => {
       const bad = p.matches.find((t) => unlifted.has(t))
@@ -2839,7 +2919,7 @@ async function applyPageEdits(
         }
       } else {
         embeddedCff =
-          (await rebuildRun(m, doc, page, eff, matches, newText, textPage)) || embeddedCff
+          (await rebuildRun(m, doc, page, eff, matches, newText, textPage, loaded)) || embeddedCff
       }
       applied++
     } catch (err) {
@@ -2862,7 +2942,9 @@ export async function eraseTextRuns(
   probes: TextEditInput[],
 ): Promise<boolean[]> {
   const textPage = m._FPDFText_LoadPage(page)
+  const strokeFixer = createStrokeCtmFixer(bytes)
   try {
+    await strokeFixer.preparePage(m, page, pageIndex)
     const edits = probes.map((p) => ({ ...p, newText: '', translate: undefined }))
     const failed = new Set<TextEditInput>()
     const { applied } = await applyPageEdits(
@@ -2874,6 +2956,7 @@ export async function eraseTextRuns(
       edits,
       (e) => failed.add(e),
       formExclusivity(bytes),
+      strokeFixer,
     )
     if (applied > 0) m._FPDFPage_GenerateContent(page)
     return edits.map((e) => !failed.has(e))
@@ -2894,13 +2977,16 @@ async function applyTextEditsInner(
   return withDocument(m, bytes, async (doc) => {
     const byPage = groupByPage(m, doc, edits, (e) => skip(e, 'page does not exist'))
     const exclusive = formExclusivity(bytes)
+    const strokeFixer = createStrokeCtmFixer(bytes)
     let appliedTotal = 0
     let embeddedCff = false
+    const loaded: LoadedFonts = []
     for (const [pageIndex, pageEdits] of byPage) {
       const page = m._FPDF_LoadPage(doc, pageIndex)
       if (!page) throw new Error(`could not load page ${pageIndex + 1}`)
       const textPage = m._FPDFText_LoadPage(page)
       try {
+        await strokeFixer.preparePage(m, page, pageIndex)
         const res = await applyPageEdits(
           m,
           doc,
@@ -2910,6 +2996,8 @@ async function applyTextEditsInner(
           pageEdits,
           skip,
           exclusive,
+          strokeFixer,
+          loaded,
         )
         embeddedCff = res.embeddedCff || embeddedCff
         if (res.applied > 0 && !m._FPDFPage_GenerateContent(page)) {
@@ -2923,7 +3011,7 @@ async function applyTextEditsInner(
     }
     // Nothing applied → return the input bytes untouched (skip the pdfium round-trip)
     if (appliedTotal === 0) return { bytes, skipped }
-    const saved = saveDoc(m, doc)
+    const saved = await strokeFixer.fixSavedBytes(saveDoc(m, doc))
     return { bytes: embeddedCff ? await relabelOpenTypeFontFiles(saved) : saved, skipped }
   })
 }

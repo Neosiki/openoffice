@@ -5,6 +5,7 @@
  * wait until the limit resets) instead of a raw message.
  */
 import { freeLimitOf, isFreeTierModelRefusal } from './free-ai'
+import type { FreePartnerStopCode } from './free-partner'
 import { classifyAiNetworkError } from './network-error'
 import { isAiOverloadedError } from './overload-error'
 import { AiCreditsError } from './protocols/shared'
@@ -17,17 +18,24 @@ export class AiRunError extends Error {
   readonly provider?: AiSubscriptionProviderId
   /** epoch milliseconds: when the limit resets ('rate-limit') or calls are allowed again ('headless-limit') */
   readonly resetsAt?: number
+  /** why the free AI stopped, on kind 'free-ai' */
+  readonly freeCode?: FreePartnerStopCode
 
   constructor(
     kind: AiRunErrorKind,
     message: string,
-    detail: { provider?: AiSubscriptionProviderId; resetsAt?: number } = {},
+    detail: {
+      provider?: AiSubscriptionProviderId
+      resetsAt?: number
+      freeCode?: FreePartnerStopCode
+    } = {},
   ) {
     super(message)
     this.name = 'AiRunError'
     this.kind = kind
     if (detail.provider !== undefined) this.provider = detail.provider
     if (detail.resetsAt !== undefined) this.resetsAt = detail.resetsAt
+    if (detail.freeCode !== undefined) this.freeCode = detail.freeCode
   }
 }
 
@@ -38,12 +46,13 @@ export class AiRunError extends Error {
  */
 export function aiStreamErrorFields(
   err: unknown,
-): Pick<AiStreamChunk, 'errorCode' | 'errorProvider' | 'errorResetsAt'> {
+): Pick<AiStreamChunk, 'errorCode' | 'errorProvider' | 'errorResetsAt' | 'errorFreeCode'> {
   if (err instanceof AiRunError) {
     return {
       errorCode: err.kind,
       ...(err.provider !== undefined ? { errorProvider: err.provider } : {}),
       ...(err.resetsAt !== undefined ? { errorResetsAt: err.resetsAt } : {}),
+      ...(err.freeCode !== undefined ? { errorFreeCode: err.freeCode } : {}),
     }
   }
   if (err instanceof AiTimeoutError) return { errorCode: 'timeout' }

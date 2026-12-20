@@ -4,6 +4,8 @@
  *
  * - Word: the "Selection" range lays the selected paragraph out in a hidden
  *   Docs window, and 2 pages per sheet puts it on one landscape face.
+ * - Word: "Current page" is the page the caret is on, also deep inside a
+ *   paragraph that began pages earlier.
  * - PDF: a booklet of five pages is two sheets (four faces) in booklet order;
  *   grayscale saves every face as a gray picture with no text left.
  * - Diagram: Ctrl+P opens the small print dialog; a 2 x 2 poster of the one
@@ -38,8 +40,21 @@ const ALPHA = 'Alpha paragraph stays out of the print'
 const BRAVO = 'Bravo paragraph is the printed selection'
 const CHARLIE = 'Charlie paragraph stays out as well'
 
+const OPENING = 'Opening line of the first page'
+const LAST_WORDS = 'closing words of the last page'
+
+/** A short paragraph, then one paragraph that runs over several pages to `LAST_WORDS`. */
+const longParagraphDocx = () =>
+  paragraphsDocx([
+    OPENING,
+    `${'Filler words that wrap across many lines. '.repeat(320)}${LAST_WORDS}`,
+  ])
+
 /** A one-page Letter document of three short paragraphs. */
-async function threeParagraphDocx(): Promise<Buffer> {
+const threeParagraphDocx = () => paragraphsDocx([ALPHA, BRAVO, CHARLIE])
+
+/** A Letter document of these paragraphs. */
+async function paragraphsDocx(paragraphs: string[]): Promise<Buffer> {
   const zip = new JSZip()
   zip.file(
     '[Content_Types].xml',
@@ -53,9 +68,7 @@ async function threeParagraphDocx(): Promise<Buffer> {
   zip.file(
     'word/document.xml',
     `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="${W_NS}"><w:body>` +
-      para(ALPHA) +
-      para(BRAVO) +
-      para(CHARLIE) +
+      paragraphs.map(para).join('') +
       '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>',
   )
   return zip.generateAsync({ type: 'nodebuffer' })
@@ -227,6 +240,59 @@ test.describe('advanced print layout', () => {
     }
   })
 
+  test('Word: Current page is the page the caret is on, inside a paragraph over several pages', async () => {
+    test.setTimeout(240_000)
+    const dir = await mkdtemp(join(tmpdir(), 'genoffice-print-current-page-'))
+    const docxPath = join(dir, 'long.docx')
+    await writeFile(docxPath, await longParagraphDocx())
+    const target = join(dir, 'current.pdf')
+
+    const launched = await launchShell({
+      onboardingSeen: true,
+      videoDir: 'print-current-page',
+      openFile: docxPath,
+    })
+    const { app } = launched
+    try {
+      const docs = await waitForPageWithUrl(app, '://docs/')
+      await docs.waitForFunction(
+        () => Boolean((window as unknown as { __aidocs?: { editor?: unknown } }).__aidocs?.editor),
+        undefined,
+        { timeout: 60_000 },
+      )
+      await expect(docs.locator('.doc-page p', { hasText: OPENING }).first()).toBeVisible({
+        timeout: 60_000,
+      })
+      await answerSaveDialogs(app, [target])
+
+      await selectParagraph(docs, LAST_WORDS)
+      await printFromDocsMenu(app)
+      const dialog = docs.locator('.print-dialog')
+      await expect(dialog).toBeVisible({ timeout: 60_000 })
+      // the preview opens on the last of several pages, where the caret is
+      await expect(dialog.locator('.print-preview-nav span')).toHaveText(
+        /^\s*([3-9])\s*\/\s*\1\s*$/,
+        {
+          timeout: 60_000,
+        },
+      )
+
+      await dialog.locator('input[data-print="range-current"]').check()
+      await dialog.locator('select[data-print="printer"]').selectOption(SAVE_PDF_DEST)
+      const save = dialog.locator('.modal-actions button.primary')
+      await expect(save).toBeEnabled()
+      await save.click()
+      await expect.poll(() => existsSync(target), { timeout: 120_000 }).toBe(true)
+
+      const texts = await pageTexts(target)
+      expect(texts).toHaveLength(1)
+      expect(noSpace(texts[0]!)).toContain(noSpace(LAST_WORDS))
+      expect(noSpace(texts[0]!)).not.toContain(noSpace(OPENING))
+    } finally {
+      await closeAndSaveVideo(launched, 'print-current-page')
+    }
+  })
+
   test('PDF: a booklet of five pages saves four landscape faces in booklet order, and in gray', async () => {
     test.setTimeout(300_000)
     const dir = await mkdtemp(join(tmpdir(), 'genoffice-print-layout-pdf-'))
@@ -250,22 +316,26 @@ test.describe('advanced print layout', () => {
       await expect(thumbs).toHaveCount(pageCount, { timeout: 60_000 })
       await answerSaveDialogs(app, [bookletPath, grayPath, imagesZipPath])
 
-      await thumbs.first().locator('.pdf-thumb-box').click()
-      await page.keyboard.press('ControlOrMeta+p')
       const dialog = page.locator('.pdf-print-dialog')
-      await expect(dialog).toBeVisible()
-      await expect(dialog.locator('[data-pl="live-preview"]')).toBeVisible()
       const panel = dialog.locator('.gs-pl')
-      await expect(panel.locator('[data-pl="save-pdf"]')).toHaveCount(0)
-
-      await panel.locator('input[data-pl="mode"][value="booklet"]').check()
-      await expect(panel.locator('[data-pl="booklet-hint"]')).toBeVisible()
       const dest = dialog.locator('select[data-print="printer"]')
-      await dest.selectOption(SAVE_PDF_DEST)
       const save = dialog.locator('[data-print-confirm]')
+      const openBookletDialog = async (destination: string) => {
+        await thumbs.first().locator('.pdf-thumb-box').click()
+        await page.keyboard.press('ControlOrMeta+p')
+        await expect(dialog).toBeVisible()
+        await expect(dialog.locator('[data-pl="live-preview"]')).toBeVisible()
+        await expect(panel.locator('[data-pl="save-pdf"]')).toHaveCount(0)
+        await panel.locator('input[data-pl="mode"][value="booklet"]').check()
+        await expect(panel.locator('[data-pl="booklet-hint"]')).toBeVisible()
+        await dest.selectOption(destination)
+      }
+
+      await openBookletDialog(SAVE_PDF_DEST)
       await expect(save).toBeEnabled()
       await save.click()
       await expect.poll(() => existsSync(bookletPath), { timeout: 120_000 }).toBe(true)
+      await expect(dialog).toBeHidden()
 
       const booklet = await loadPdf(bookletPath)
       expect(booklet.getPageCount()).toBe(faceCount)
@@ -275,11 +345,12 @@ test.describe('advanced print layout', () => {
       expect(markers).toEqual([['P1'], ['P2'], ['P3'], ['P4', 'P5']])
 
       // grayscale: the same faces, each one gray picture and no text
-      await expect(save).toBeEnabled({ timeout: 30_000 })
+      await openBookletDialog(SAVE_PDF_DEST)
       await panel.locator('input[data-pl="grayscale"]').check()
       await expect(dialog.locator('[data-pl="gray-note"]')).toBeVisible()
       await save.click()
       await expect.poll(() => existsSync(grayPath), { timeout: 180_000 }).toBe(true)
+      await expect(dialog).toBeHidden()
 
       const gray = await loadPdf(grayPath)
       expect(gray.getPageCount()).toBe(faceCount)
@@ -290,14 +361,15 @@ test.describe('advanced print layout', () => {
       expect(await pageTexts(grayPath)).toEqual(Array.from({ length: faceCount }, () => ''))
 
       // save as images bundled as ZIP (PNG)
-      await dest.selectOption(SAVE_IMAGES_DEST)
+      await openBookletDialog(SAVE_IMAGES_DEST)
+      await panel.locator('input[data-pl="grayscale"]').check()
       await dialog.locator('select[data-print="image-bundle"]').selectOption('zip')
       await save.click()
       await expect.poll(() => existsSync(imagesZipPath), { timeout: 180_000 }).toBe(true)
+      await expect(dialog).toBeHidden()
       expect(await saveDialogCalls(app)).toHaveLength(3)
       const zip = await JSZip.loadAsync(readFileSync(imagesZipPath))
       expect(Object.keys(zip.files).filter((name) => name.endsWith('.png'))).toHaveLength(faceCount)
-      await expect(panel.locator('[data-pl="job-error"]')).toHaveCount(0)
     } finally {
       await closeAndSaveVideo(launched, 'print-layout-pdf')
     }

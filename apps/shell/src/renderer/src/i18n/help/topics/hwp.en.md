@@ -24,6 +24,12 @@ GenOffice opens and edits `.hwp` and `.hwpx` Hangul documents in a tab, with key
 - **View ▸ Split Window Side by Side / Top and Bottom** shows one document in two panes. Each pane scrolls on its own, and the caret and undo are shared, so a cut in one pane and a paste in the other change both panes at once. Click the other pane to keep editing there. Drag the line between the panes to resize them; push it to the edge or choose **Remove Split** to close one.
 - The optional AI panel and [terminal commands](help://cli) (`ieumoffice hwp read`, `ieumoffice hwp apply`) can read and edit text, styles, tables, equations, page layout, outlines, and search results; each AI edit is a single undo step.
 
+## Check a form and fill in missing values
+
+When AI fills in table cells or fields, ticks checkboxes or replaces blanks or examples in the text, a summary appears below the reply. Correcting spelling alone does not trigger a check. After manual edits or with AI off, choose **Document check > Form check**. Changes are compared with the layout just before filling until the next AI fill or until you close the tab. Select the summary to open the panel. The count covers only “Review first” items in the areas checked, even when the check was partial.
+
+Check required entries, empty fields, leftover examples and clipped text first. Expand the other possible blanks and fill in signatures and approvals by hand. Select an item to go to it, or enter a value where available and select **Apply**. Each value is applied on this PC without sending it to AI. It becomes part of the document, so AutoSave may save it and the usual sharing and masking settings apply to later AI requests.
+
 ## Table of Contents: create and refresh
 
 - Use **Tools > Create Table of Contents** (or **Tools > Refresh Table of Contents**, or right-click inside a table of contents) to insert a document **Table of Contents** from headings shown in Outline, as well as **List of Tables**, **List of Figures**, and **List of Equations** from object captions and caption paragraphs.

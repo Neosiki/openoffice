@@ -10,7 +10,9 @@ Editor PDF punya lima tab di pita: **Beranda / Anotasi / Edit / Halaman / Tampil
 - Menggeser tampilan: aktifkan **Alat Tangan** (tab Beranda dan Tampilan) lalu seret untuk menggeser halaman ke segala arah. Selama aktif, menyeret tidak memilih teks dan klik biasa tetap membuka tautan. Menyeret sambil menahan tombol tengah (roda) menggeser tampilan tanpa alat ini. Esc atau memilih alat lain mematikannya. Saat tidak ada teks yang dipilih, tekan H untuk menyalakan atau mematikannya. Satu klik tombol tengah memulai gulir otomatis.
 - Rotasi: per halaman atau semua halaman dari menu Halaman; rotasi ditulis kembali saat menyimpan.
 - Cari: ctrl+F untuk mencari seluruh teks dengan semua hasil disorot.
+- Ganti: klik panah di sebelah kiri bilah pencarian, atau tekan ctrl+H, untuk membuka baris penggantian. **Ganti** mengubah hasil yang sedang aktif dan **Ganti Semua** mengubah seluruh dokumen; cukup satu kali urungkan untuk mengembalikannya. Jika panjang teks baru berbeda, sisa baris itu ikut bergeser, tetapi tidak ada yang turun ke baris berikutnya. Hasilnya menyebutkan halaman tempat baris mungkin melewati area teks atau menimpa teks di sebelahnya. Kata di dalam gambar hasil pindai tidak diganti.
 - PDF terenkripsi: akan muncul Kotak Dialog Kata Sandi (jendela kecil tersendiri) untuk membukanya; kata sandi hanya dipakai untuk sesi ini. Dokumen seperti ini dapat disunting dan disimpan; saat disimpan, kata sandinya tetap ada. **Anotasi → Lindungi** menetapkan, mengubah, atau menghapus kata sandi dan hal yang boleh dilakukan pembaca.
+- Di tab **Tampilan**, pilih **Presentasikan** atau tekan F5 untuk memulai dari halaman pertama dalam layar penuh. Ctrl+F5 memulai dari halaman saat ini. Tekan Page Up dan Page Down untuk mundur atau maju satu halaman, lalu tekan Esc untuk keluar.
 
 ## Memilih teks dan memberi markup (Anotasi)
 
@@ -65,7 +67,7 @@ Alat gambar: **Gambar, Persegi, Elips, Garis lurus, Panah, Catatan**, ditambah *
 - **Tanda tangan gambar**: tempatkan sebuah gambar sebagai tanda tangan.
 - Tanda tangan yang tersimpan dapat digunakan lagi.
 - **Tanda tangan sertifikat** (tab Anotasi): tanda tangani dengan sertifikat dari penyimpanan sistem atau berkas .p12/.pfx; opsional tampilkan tanda tangan di halaman, dan opsional sertifikatkan dokumen terhadap perubahan lanjutan.
-- Menandatangani selalu menulis **berkas baru** (pembaruan inkremental — tanda tangan sebelumnya tetap sah) dan membuka salinan bertanda tangan di tempatnya. Simpan dulu: tanda tangan mencakup berkas sebagaimana tersimpan di diska.
+- Menandatangani selalu menulis **berkas baru** (pembaruan inkremental — tanda tangan sebelumnya tetap sah) dan membuka salinan bertanda tangan di tempatnya. Simpan dulu: tanda tangan mencakup berkas sebagaimana tersimpan di diska. Mengubah PDF yang sudah ditandatangani lalu menyimpannya membuat tanda tangannya tidak valid. Anda ditanya dulu sebelum itu terjadi, dan simpan otomatis tidak menyentuh berkas tersebut. Gunakan **Simpan Sebagai** untuk mempertahankan berkas yang ditandatangani.
 - Spanduk di atas dokumen mendaftar tanda tangan yang ada; **Lihat tanda tangan** menampilkan validitas, cakupan, dan rantai sertifikat masing-masing. Pencabutan (CRL/OCSP) tidak diperiksa.
 
 ## Operasi halaman (Halaman)

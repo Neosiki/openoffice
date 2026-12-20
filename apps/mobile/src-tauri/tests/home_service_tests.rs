@@ -109,12 +109,6 @@ fn backdate(path: &Path) {
         .unwrap();
 }
 
-fn postdate(path: &Path) {
-    let file = fs::OpenOptions::new().write(true).open(path).unwrap();
-    file.set_modified(SystemTime::now() + Duration::from_secs(3600))
-        .unwrap();
-}
-
 fn assert_err(err: MobileError, code: MobileErrorCode, key: &str) {
     assert_eq!(err.code, code, "{err}");
     assert_eq!(err.message_key, key, "{err}");
@@ -915,6 +909,27 @@ fn a_single_received_document_stays_on_the_pending_open_path() {
     assert!(session.ephemeral);
     let bytes = e.files.read_file_bytes(&session.session_id).unwrap();
     assert_eq!(B64.decode(bytes.bytes_base64).unwrap(), b"# memo");
+    // kept so it can be opened again from the recent list
+    let recent = e.files.list_recent_docs().unwrap();
+    assert_eq!(recent.len(), 1);
+    assert_eq!(recent[0].doc_key, session.doc_key);
+    assert!(e.files.consume_pending_open_intent().unwrap().is_none());
+}
+
+#[test]
+fn shared_text_comes_back_as_a_batch_and_leaves_no_recent_row() {
+    let e = env();
+    e.bridge.enqueue_incoming_batch(vec![MockIncomingFile {
+        name: "Note.md".into(),
+        mime: "application/x-ieum-shared-text".into(),
+        bytes: b"hello".to_vec(),
+    }]);
+    let batch = e.home.take_incoming().unwrap().unwrap();
+    assert_eq!(batch.entries.len(), 1);
+    assert_eq!(batch.entries[0].mime, "application/x-ieum-shared-text");
+    let session = e.home.open_incoming_entry(&batch.id, &batch.entries[0].id).unwrap();
+    let bytes = e.files.read_file_bytes(&session.session_id).unwrap();
+    assert_eq!(B64.decode(bytes.bytes_base64).unwrap(), b"hello");
     assert!(e.files.list_recent_docs().unwrap().is_empty());
     assert!(e.files.consume_pending_open_intent().unwrap().is_none());
 }
@@ -989,11 +1004,17 @@ fn received_copies_from_earlier_runs_are_removed_at_start() {
     fs::create_dir_all(old.parent().unwrap()).unwrap();
     fs::create_dir_all(fresh.parent().unwrap()).unwrap();
     fs::write(&old, b"old").unwrap();
+    // shared by another app to start the app: copied just before the service is made
     fs::write(&fresh, b"new").unwrap();
     backdate(&old);
-    postdate(&fresh);
+    #[cfg(unix)]
+    fs::File::open(old.parent().unwrap())
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(3600))
+        .unwrap();
     let _again = e.restart();
     assert!(!old.exists());
+    #[cfg(unix)]
     assert!(
         !old.parent().unwrap().exists(),
         "empty batch folder removed"
@@ -1224,4 +1245,42 @@ fn device_docs_outside_the_media_index_are_not_listed() {
         b"hwp",
     );
     assert!(env.home.list_device_docs().unwrap().is_empty());
+}
+
+#[test]
+fn a_received_recent_row_is_marked_shares_from_the_cache_and_clears() {
+    let e = env();
+    e.bridge.enqueue_open_intent(MockPickedDoc {
+        uri: "content://kakao/tmp/minutes.md".into(),
+        name: "minutes.md".into(),
+        bytes: b"# Minutes".to_vec(),
+        writable: false,
+        ephemeral: true,
+    });
+    e.files.consume_pending_open_intent().unwrap().unwrap();
+    let row = e.files.list_recent_docs().unwrap().remove(0);
+
+    let meta = e.home.recent_meta().unwrap();
+    assert!(meta[0].received);
+    assert_eq!(serde_json::to_value(&meta[0]).unwrap()["received"], true);
+
+    e.home.share_files(&[recent(&row.id)]).unwrap();
+    let shared = e.bridge.last_shared_files();
+    assert_eq!(shared[0].bytes, b"# Minutes");
+    let read = e.home.read_bytes(&recent(&row.id)).unwrap();
+    assert_eq!(B64.decode(&read.bytes_base64).unwrap(), b"# Minutes");
+    assert_eq!(read.name, "minutes.md");
+
+    let usage = e.home.storage_usage().unwrap();
+    assert_eq!(usage.received_bytes, 9);
+    // the document open now keeps its row and copy
+    let kept = e
+        .home
+        .clear_storage(ClearStorageKind::Received, Some(&row.doc_key))
+        .unwrap();
+    assert_eq!(kept.freed_bytes, 0);
+    let freed = e.home.clear_storage(ClearStorageKind::Received, None).unwrap();
+    assert_eq!(freed.freed_bytes, 9);
+    assert!(e.files.list_recent_docs().unwrap().is_empty());
+    assert_eq!(e.home.storage_usage().unwrap().received_bytes, 0);
 }

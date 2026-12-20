@@ -2,6 +2,8 @@
 
 De whiteboardeditor opent `.whiteboard`-bestanden in een tabblad. U kunt plaknotities, tekst, vormen, verbindingslijnen, tabellen, stickers, afbeeldingen, linkkaarten en drukgevoelige pennestreken ordenen op oneindige vrije borden of vaste pagina's, PDF-pagina's als achtergrond importeren, exporteren naar afbeelding of PDF en samenwerken met het AI-paneel. Alles draait lokaal op uw pc.
 
+- **Kopiëren als afbeelding** (`Ctrl+Shift+C` / `⌘⇧C`) Kopieer de geselecteerde objecten of de hele huidige pagina als PNG naar het klembord.
+
 ## Openen en maken
 
 - Een nieuw bord start als oneindig vrij bord via de tegel **Whiteboard** op Start of via Nieuw in het menu Bestand.

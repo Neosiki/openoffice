@@ -104,6 +104,12 @@ export interface UserSkillView {
   /** a builtin the person hid; it is off */
   hidden: boolean
   hasScripts: boolean
+  /**
+   * a builtin with its own body for the basic AI window (manifest `basicBody`):
+   * there the app's own tool does its scripts' work (decision 0234), so the
+   * "scripts only in the agent window" notices are not shown for it
+   */
+  basicReady?: boolean | undefined
   /** MCP servers the skill refers to (body and front matter `allowed-tools`, spec 8) */
   mcpServers: string[]
   /** the template path inside the skill folder (`assets/...`), when the skill names one */

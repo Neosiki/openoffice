@@ -387,6 +387,17 @@ export const pt = {
     'Apresentação personalizada: apresente slides selecionados em uma ordem escolhida (crie várias e inicie com um clique)',
   ribbonGroupSetUp: 'Configurar',
   ribbonSetUpShow: 'Configurar Apresentação de Slides',
+  ribbonSetUpShowTip:
+    'Escolha como a apresentação avança: com clique, com os intervalos salvos ou automaticamente a cada poucos segundos',
+  ribbonDlgShowAdvance: 'Avançar slides',
+  ribbonDlgShowManual: 'Manualmente (clique ou tecla)',
+  ribbonDlgShowTimings: 'Usar os intervalos salvos',
+  ribbonDlgShowTimingsNote:
+    'Slides sem intervalo salvo aguardam um clique. Grave os intervalos com Testar Intervalos.',
+  ribbonDlgShowEvery: 'Automaticamente após um tempo fixo',
+  ribbonDlgShowSeconds: 'Segundos por slide ({min}–{max})',
+  ribbonDlgShowLoop: 'Repetir até que Esc seja pressionada',
+  ribbonDlgShowSessionNote: 'Vale enquanto este documento estiver aberto. Não é salvo no arquivo.',
   ribbonNotSupported: '{name} (ainda não suportado)',
   ribbonHideSlide: 'Ocultar Slide',
   ribbonHideSlideTip:

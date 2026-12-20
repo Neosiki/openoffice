@@ -48,8 +48,10 @@ export function normalizeOoxmlPartPrefix(xml: string): string {
 
   // Sections where plain text substitution could corrupt content.
   if (xml.includes('<![CDATA[') || xml.includes('<!--')) return xml
-  // An existing default binding would capture the de-prefixed elements.
-  if (/\sxmlns\s*=\s*["']/.test(xml)) return xml
+  // An existing default binding on the root, or wrapping any prefixed element,
+  // would capture the de-prefixed elements. Self-contained extension subtrees
+  // (e.g. <slicerStyles xmlns="…"/> inside <x:ext>) are safe to leave alone.
+  if (hasConflictingDefaultNamespace(xml, prefix, uri)) return xml
   // The prefix rebound to another namespace deeper in the tree.
   for (const other of xml.matchAll(new RegExp(`\\sxmlns:${prefix}\\s*=\\s*"([^"]*)"`, 'g'))) {
     if (other[1] !== uri) return xml
@@ -78,4 +80,34 @@ export function normalizeOoxmlPartPrefix(xml: string): string {
     )
   }
   return result
+}
+
+function hasConflictingDefaultNamespace(xml: string, prefix: string, uri: string): boolean {
+  if (!/\sxmlns\s*=\s*["']/.test(xml)) return false
+  const tagPattern = /<(\/?)([^\s/>!?]+)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g
+  const prefixStart = `${prefix}:`
+  const scopeStack: boolean[] = []
+  let conflictingDepth = 0
+  let isRoot = true
+  for (const match of xml.matchAll(tagPattern)) {
+    const [, closing, name, attrs = '', selfClosing] = match
+    if (name === undefined) continue
+    if (closing) {
+      if (scopeStack.pop()) conflictingDepth -= 1
+      continue
+    }
+    const defaultNs = /\sxmlns\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(attrs)
+    const declaredUri = defaultNs ? (defaultNs[1] ?? defaultNs[2] ?? '') : undefined
+    const conflictsHere = declaredUri !== undefined && declaredUri !== uri
+    if (isRoot && defaultNs !== null) return true
+    isRoot = false
+    if (name.startsWith(prefixStart) && (conflictingDepth > 0 || conflictsHere)) {
+      return true
+    }
+    if (!selfClosing) {
+      scopeStack.push(conflictsHere)
+      if (conflictsHere) conflictingDepth += 1
+    }
+  }
+  return false
 }

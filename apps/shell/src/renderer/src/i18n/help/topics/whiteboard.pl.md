@@ -2,6 +2,8 @@
 
 Edytor tablicy otwiera pliki `.whiteboard` w karcie. Możesz układać karteczki samoprzylepne, tekst, kształty, łączniki, tabele, naklejki, obrazy, karty linków i odręczne pociągnięcia piórem na nieskończonych tablicach swobodnych lub stałych stronach, wstawiać strony PDF jako tło, eksportować do obrazów lub PDF oraz pracować z panelem AI. Wszystko działa lokalnie na Twoim komputerze.
 
+- **Kopiuj jako obraz** (`Ctrl+Shift+C` / `⌘⇧C`) Polecenie kopiuje zaznaczone obiekty lub całą bieżącą stronę do schowka jako PNG.
+
 ## Otwieranie i tworzenie
 
 - Nowa tablica otwiera się jako swobodna nieskończona powierzchnia z kafelka **Tablica** na ekranie startowym lub przez Nowy w menu Plik.

@@ -33,6 +33,7 @@ import {
   type IconProps,
 } from '../components/MobileIcons'
 import { Button, Chip, EmptyState, IconButton, Spinner, iconPx } from '../ds'
+import { homeActErrorKeyOf } from '../home/actions'
 import type { HomeHost } from '../home/homeHost'
 import { useMobileLocale } from '../i18n'
 import { useBackLayer } from '../shell/backStack'
@@ -185,6 +186,15 @@ function sameScope(a: SearchScope, b: SearchScope): boolean {
   return true
 }
 
+/** The search screen is open over the home. */
+export function useDocSearchOpen(): boolean {
+  return useSyncExternalStore(
+    subscribeDocSearch,
+    () => getDocSearchSnapshot().open,
+    () => getDocSearchSnapshot().open,
+  )
+}
+
 export interface DocSearchScreenProps {
   readonly host: HomeHost
 }
@@ -264,8 +274,9 @@ export function DocSearchScreen({ host }: DocSearchScreenProps) {
       try {
         const session = await openSearchedDoc(client, state.jobId, docId)
         await host.openSession(session, location ? { initialLocation: location } : undefined)
-      } catch {
-        host.showToast({ message: t('homeActFailed'), tone: 'error' })
+      } catch (err) {
+        const key = homeActErrorKeyOf(err)
+        if (key) host.showToast({ message: t(key), tone: 'error' })
       } finally {
         openingRef.current = false
       }

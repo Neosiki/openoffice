@@ -1,6 +1,7 @@
 import { streamText, type AgentTransport } from '@genoffice/agent-core'
 import { brandText } from '@genoffice/i18n'
 import type { Brief } from '../document/brief'
+import { infographicPageRules } from './infographic-guide'
 
 /**
  * Whole-page generation runs as its own tool-less request whose reply body IS
@@ -11,6 +12,8 @@ import type { Brief } from '../document/brief'
  */
 export const PAGE_MAX_CHARS = 200_000
 const CONTEXT_CAP = 8000
+/** The page writer sees this much of a write_document plan; what lies past it binds nothing. */
+export const PLAN_MAX_CHARS = 4000
 
 export type PageWriteSpec =
   | { kind: 'design'; brief: Brief; instruction: string; context?: string }
@@ -29,7 +32,7 @@ const OUTPUT_CONTRACT = [
   '## Output',
   'Reply with the HTML document only: start at <!doctype html> and end at </html>. No markdown fences, no commentary before or after, no placeholders.',
   'Include <html lang>, <head> with <meta charset="utf-8">, <meta name="viewport">, <title>, and exactly one <style> block; then a semantic body.',
-  'Do not add external scripts or CDNs. Images only from URLs given below or already in the document; otherwise compose visuals with typography, color blocks and inline <svg>.',
+  'Do not add external scripts or CDNs. Images only from URLs given below or already in the document; otherwise compose visuals with typography, color blocks and decorative inline <svg>.',
   'Responsive by construction: CSS grid/flex with min() / clamp() widths, no fixed pixel page width, images with width/height and max-width: 100%.',
 ].join('\n')
 
@@ -41,12 +44,14 @@ const DESIGN_SYSTEM = [
   '- :root defines --brief-primary, --brief-accent, --brief-bg, --brief-surface, --brief-text, --brief-font-heading, --brief-font-body, --brief-radius, --brief-space, --brief-shadow from the brief. Every color, font, radius, spacing and shadow references one of them; never hardcode a second palette or a third font.',
   '- Backgrounds follow the mood: dark, saturated or textured pages are legitimate when the tone calls for them. Text must contrast with its background.',
   '- One root element per section carrying data-section="<type>", built in that section\'s layout variant (hero_split, hero_typographic, hero_image_overlay, feature_grid, stats_row, big_number, two_column, comparison_table, timeline, steps, quote_band, gallery, faq, cta_band, prose). Adjacent sections must not repeat the same pattern. Cards are surfaces (--brief-surface, --brief-radius, --brief-shadow), not bordered boxes.',
-  '- Real data only: charts as inline <svg> with width/height, tables as real <table>. Never invent facts or numbers beyond the brief and the reference material; attribute sources when they are given.',
+  '- Real data only: tables as real <table>, charts and diagrams of data as infographic markers (see Infographics). Never invent facts or numbers beyond the brief and the reference material; attribute sources when they are given.',
   '- Never crop away part of a user-supplied image (logo, screenshot, product shot, chart): size its container to the image (height auto, aspect-ratio) or use object-fit: contain. Reserve object-fit: cover and fixed-height overflow-hidden frames for decorative photos where losing the edges is acceptable.',
   '- Fields the user edited on the brief are kept exactly.',
   '',
   '## Word-export friendly HTML (only when the brief has docx_friendly=true)',
   '- Linear block flow with semantic tags; side-by-side content as a table with <colgroup> percentages. Avoid position: absolute/fixed, transforms and vw/vh for structure. Page breaks via break-before: page; break-inside: avoid on cards, figures and table rows.',
+  '',
+  infographicPageRules('brief'),
   '',
   '## Paper documents (when the brief says the page is printed: a paper size, a page count, a handout, worksheet or form)',
   '- Declare the paper once: @page { size: A4 portrait; margin: 15mm } unless the brief names another. Type in pt, boxes in mm; no vh, no fixed or sticky positioning, no full-viewport heroes. The paper rules win over "responsive by construction" where they disagree.',
@@ -64,6 +69,8 @@ const CONTENT_SYSTEM = [
   '- Write the requested text in full as a clean, readable single-column document: semantic <h1>/<h2>, paragraphs, lists and tables as the content needs.',
   '- Restrained typography: system font stack, ~680px measure, generous line height, no hero sections, cards or marketing layout.',
   '- Put the substance in the prose; the page is the document, not a showcase for it. Never invent facts beyond the request and the reference material.',
+  '',
+  infographicPageRules('plan'),
   '',
   OUTPUT_CONTRACT,
 ].join('\n')
@@ -85,7 +92,7 @@ export function buildPageWriterRequest(
   }
   return {
     system: brandText(CONTENT_SYSTEM, 'en') + langDirective,
-    user: `## Plan\n${spec.title ? `Title: ${spec.title}\n` : ''}${spec.plan.slice(0, 4000)}${context}${instruction}\n\nWrite the document now.`,
+    user: `## Plan\n${spec.title ? `Title: ${spec.title}\n` : ''}${spec.plan.slice(0, PLAN_MAX_CHARS)}${context}${instruction}\n\nWrite the document now.`,
   }
 }
 

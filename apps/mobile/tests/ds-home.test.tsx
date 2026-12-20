@@ -230,7 +230,7 @@ async function openSettingsFromEditor(): Promise<void> {
   if (!byTestId('ai-connect-prompt')) {
     await click(byTestId('phone-view-ai-btn') ?? byTestId('phone-ai-open-btn'))
   }
-  await click(byTestId('ai-connect-prompt')?.querySelector('button'))
+  await click(byTestId('ai-connect-settings'))
 }
 
 const originalWidth = window.innerWidth
@@ -285,11 +285,17 @@ describe('the settings tab', () => {
     await renderApp()
     await click(byTestId('home-tab-folders'))
     await click(byTestId('home-tab-settings'))
+    await click(byTestId('settings-open-about'))
     await click(byTestId('home-help-whats-new'))
     expect(byTestId('home-help-whats-new-sheet')).not.toBeNull()
 
     await back()
     expect(byTestId('home-help-whats-new-sheet')).toBeNull()
+    expect(byTestId('settings-root')?.hidden).toBe(true)
+
+    // a page inside goes back to the first one, and only then the tab
+    await back()
+    expect(byTestId('settings-root')?.hidden).toBe(false)
     expect(currentTab()).toBe('home-tab-settings')
 
     await back()
@@ -395,6 +401,7 @@ describe('the settings tab', () => {
       await renderApp({ deleteError: { code: 'IO_ERROR', messageKey: 'mobile.file.writeFailed' } })
       await click(byTestId('home-tab-settings'))
       await click(buttonNamed(tr('backupDelete')))
+      await click(byTestId('home-set-confirm')!.querySelectorAll<HTMLElement>('button')[1])
       expect(byTestId('mobile-toast')?.textContent).toBe(tr('homeActFailed'))
       expect(rejections).toEqual([])
     })
@@ -576,7 +583,7 @@ describe('parts and widths', () => {
     for (const card of cards) {
       expect(card.previousElementSibling?.matches('h2.mobile-section-heading')).toBe(true)
     }
-    expect(cards[0].previousElementSibling?.textContent).toBe(tr('homeSetGeneralTitle'))
+    expect(cards[0].previousElementSibling?.textContent).toBe(tr('homeSetAiGroup'))
   })
 
   it('draws the empty lists as the one empty state', async () => {

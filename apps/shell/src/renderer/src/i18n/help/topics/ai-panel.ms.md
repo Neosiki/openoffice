@@ -34,7 +34,7 @@ Dalam panel AI editor Docs, Sheets, Slides, Hangul, HTML dan peta minda, anda bo
 - **Lampirkan daripada dokumen GenOffice**: butang di sebelah butang lampiran ini membuka senarai yang sama dalam tetingkap, tempat anda boleh menanda beberapa dokumen dan melampirkannya sekali gus.
 - Dokumen yang mempunyai perubahan belum disimpan dan dokumen baharu yang tidak pernah disimpan kelihatan malap dan tidak boleh dipilih. Simpan dahulu, kemudian pilih semula — AI membaca fail yang disimpan.
 - Jika dua dokumen mempunyai nama yang sama tetapi berada dalam folder berbeza, nama folder yang betul-betul di atasnya ditambah, seperti `@rancangan.docx(Semester 2)`, dan nama folder itu turut dihantar kepada AI.
-- Editor PDF dan Markdown belum mempunyai lampiran, jadi kedua-dua cara tidak tersedia di situ.
+- Dalam setiap editor, taip `@` sekali dan pilih sehingga 20 dokumen dengan kotak semak atau Tab. Tekan Enter untuk melampirkan atau Esc untuk membatalkan.
 
 ## Projek
 

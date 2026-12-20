@@ -69,7 +69,7 @@ export function runStopText(stop: AgentRunStop, lang: Lang): string {
  * were dropped with the stopped run, so without it the model would start over
  * and write a second copy of what is already in the document.
  */
-export function runContinueNote(stop: AgentRunStop): string {
+export function runContinueNote(stop: Pick<AgentRunStop, 'faults'>): string {
   const faults = stop.faults ?? {}
   return [
     '[Note from the app, not written by the person] An earlier run of this same request was stopped part-way, after it had already changed the document. Those changes are still in the document.',

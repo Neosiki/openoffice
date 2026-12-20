@@ -77,6 +77,11 @@ export const ms = {
     '{lines} baris diterima sebelum penjanaan terhenti. Simpan bahagian ini atau buang?',
   aiPartialAdopt: 'Simpan',
   aiPartialDiscard: 'Buang',
+  aiSampleTitle: 'Guna angka contoh dalam rajah?',
+  aiSampleBody:
+    'AI mahu melukis {n} rajah dengan angka contoh rekaan, bukan data sebenar. Setiap rajah akan ditanda sebagai data contoh.',
+  aiSampleAllow: 'Guna contoh',
+  aiSampleDecline: 'Jangan tambah',
   aiWaitingConfirm: 'Menunggu pengesahan anda',
   aiWaitingAnswer: 'Menunggu jawapan anda',
   aiWaitingChoice: 'Menunggu pilihan anda',

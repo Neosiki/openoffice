@@ -381,6 +381,17 @@ export const cs = {
     'Vlastní prezentace: promítání vybraných snímků ve zvoleném pořadí (vytvořte několik a spusťte jedním kliknutím)',
   ribbonGroupSetUp: 'Nastavení',
   ribbonSetUpShow: 'Nastavit prezentaci',
+  ribbonSetUpShowTip:
+    'Zvolte, jak se prezentace posouvá: kliknutím, podle uložených časování nebo automaticky po několika sekundách',
+  ribbonDlgShowAdvance: 'Posun snímků',
+  ribbonDlgShowManual: 'Ručně (kliknutím nebo klávesou)',
+  ribbonDlgShowTimings: 'Podle uložených časování',
+  ribbonDlgShowTimingsNote:
+    'Snímky bez uloženého časování čekají na kliknutí. Časování nahrajete příkazem Vyzkoušet časování.',
+  ribbonDlgShowEvery: 'Automaticky po nastavené době',
+  ribbonDlgShowSeconds: 'Sekundy na snímek ({min}–{max})',
+  ribbonDlgShowLoop: 'Opakovat ve smyčce až do stisknutí klávesy Esc',
+  ribbonDlgShowSessionNote: 'Platí, dokud je tento dokument otevřený. Do souboru se neukládá.',
   ribbonNotSupported: '{name} (zatím není podporováno)',
   ribbonHideSlide: 'Skrýt snímek',
   ribbonHideSlideTip:

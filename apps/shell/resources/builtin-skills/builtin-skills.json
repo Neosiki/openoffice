@@ -51,7 +51,9 @@
     "commit": "",
     "license": "Apache-2.0",
     "agentOnly": false,
-    "modified": false
+    "modified": false,
+    "fallbackFor": "hangeul-gosu",
+    "fallbackInEditors": ["hwp"]
   },
   {
     "name": "administration-report-draft",
@@ -60,7 +62,9 @@
     "commit": "",
     "license": "Apache-2.0",
     "agentOnly": false,
-    "modified": false
+    "modified": false,
+    "fallbackFor": "hangeul-gosu",
+    "fallbackInEditors": ["hwp"]
   },
   {
     "name": "docx",
@@ -105,7 +109,8 @@
     "commit": "",
     "license": "Apache-2.0",
     "agentOnly": false,
-    "modified": false
+    "modified": false,
+    "fallbackFor": "hangeul-gosu"
   },
   {
     "name": "hwp-exam-paper",
@@ -123,7 +128,8 @@
     "commit": "",
     "license": "Apache-2.0",
     "agentOnly": false,
-    "modified": false
+    "modified": false,
+    "fallbackFor": "hangeul-gosu"
   },
   {
     "name": "school-documents",
@@ -132,7 +138,29 @@
     "commit": "",
     "license": "Apache-2.0",
     "agentOnly": false,
-    "modified": false
+    "modified": false,
+    "fallbackFor": "hangeul-gosu"
+  },
+  {
+    "name": "hwp-official-prose",
+    "source": "ieumoffice",
+    "path": "",
+    "commit": "",
+    "license": "Apache-2.0",
+    "agentOnly": false,
+    "modified": false,
+    "fallbackFor": "hangeul-gosu"
+  },
+  {
+    "name": "hangeul-gosu",
+    "source": "yoorrard/hangeul-gosu",
+    "path": "",
+    "commit": "658db257d755d8397b2056cc7aaaf3bb23eb418e",
+    "license": "MIT",
+    "agentOnly": false,
+    "modified": true,
+    "requires": ["bundled-python"],
+    "basicBody": "ieumoffice-basic.md"
   },
   {
     "name": "mindmap",

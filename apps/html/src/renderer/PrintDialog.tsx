@@ -21,11 +21,16 @@ import {
 import { useI18n } from './i18n/locale'
 import { pickPrintPages } from '../shared/print-range'
 import type { HtmlApi, HtmlPrintJob } from '../shared/ipc'
+import type { HtmlCursorProbe } from './print-cursor'
 
 export interface HtmlPrintDialogProps {
   api: Pick<HtmlApi, 'printJobPages' | 'printLayout'>
   /** the document as the print serializes it, read at the moment it is needed */
   documentText: () => string
+  /** optional preview-only cursor marker probe used once to find the initial page */
+  cursorProbe?: () => HtmlCursorProbe | null
+  /** optional 1-based fallback page (e.g. paper view's visible page) when no cursor marker resolves */
+  fallbackPage?: number
   /** file name (no extension) the save dialog suggests */
   suggestedName: () => string
   /** all pages and nothing changed: the print as it was before this dialog */
@@ -49,28 +54,51 @@ interface LayoutFailure {
  * pages or a typed range, and the shared page layout options.
  */
 export function HtmlPrintDialog(props: HtmlPrintDialogProps): ReactElement {
-  const { api, documentText, suggestedName, onPlainPrint, onClose, onNotice, initialDestination } =
-    props
+  const {
+    api,
+    documentText,
+    cursorProbe,
+    fallbackPage,
+    suggestedName,
+    onPlainPrint,
+    onClose,
+    onNotice,
+    initialDestination,
+  } = props
   const { lang, t } = useI18n()
   const [allPages, setAllPages] = useState<PageSize[] | null>(null)
   const [pagesError, setPagesError] = useState<string | null>(null)
+  const [initialPage, setInitialPage] = useState<number | null>(null)
+  const [currentPage, setCurrentPage] = useState(1)
   const [range, setRange] = useState<SimplePrintRange>({ kind: 'all' })
   const [progress, setProgress] = useState<PrintLayoutProgress | null>(null)
   const [failure, setFailure] = useState<LayoutFailure | null>(null)
   const [rangeEmpty, setRangeEmpty] = useState(false)
   const runningRef = useRef(false)
   const mountedRef = useRef(true)
+  const userNavigatedRef = useRef(false)
 
   // Every page's size, once per dialog: a typed range picks its pages out of these.
   useEffect(() => {
     mountedRef.current = true
     let live = true
+    const probe = cursorProbe?.() ?? null
     void api
-      .printJobPages({ html: documentText() })
+      .printJobPages({
+        html: documentText(),
+        ...(probe ? { cursorHtml: probe.cursorHtml, cursorMarkerId: probe.cursorMarkerId } : {}),
+      })
       .then((result) => {
         if (!live) return
-        if (result.ok) setAllPages(result.pages)
-        else setPagesError(result.error)
+        if (result.ok) {
+          setAllPages(result.pages)
+          const resolved = result.initialPage ?? fallbackPage ?? null
+          if (result.pages.length > 0 && resolved !== null && resolved >= 1) {
+            const clamped = Math.min(Math.max(Math.round(resolved), 1), result.pages.length)
+            setInitialPage(clamped)
+            setCurrentPage((shown) => (!userNavigatedRef.current && shown === 1 ? clamped : shown))
+          }
+        } else setPagesError(result.error)
       })
       .catch((err: unknown) => {
         if (live) setPagesError(err instanceof Error ? err.message : String(err))
@@ -84,10 +112,32 @@ export function HtmlPrintDialog(props: HtmlPrintDialogProps): ReactElement {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- counted once per dialog
   }, [])
 
-  const pickedOf = useCallback(
-    (r: SimplePrintRange): number[] | null =>
-      r.kind === 'custom' && allPages ? pickPrintPages(r.ranges, allPages.length) : null,
+  const clampedCurrentPage =
+    allPages && allPages.length > 0
+      ? Math.min(Math.max(currentPage, 1), allPages.length)
+      : Math.max(1, currentPage)
+
+  const handlePreviewFaceChange = useCallback(
+    (faceIndex: number) => {
+      userNavigatedRef.current = true
+      const next = faceIndex + 1
+      setCurrentPage(
+        allPages && allPages.length > 0
+          ? Math.min(Math.max(next, 1), allPages.length)
+          : Math.max(1, next),
+      )
+    },
     [allPages],
+  )
+
+  const pickedOf = useCallback(
+    (r: SimplePrintRange): number[] | null => {
+      if (!allPages) return null
+      if (r.kind === 'custom') return pickPrintPages(r.ranges, allPages.length)
+      if (r.kind === 'current') return allPages.length > 0 ? [clampedCurrentPage] : []
+      return null
+    },
+    [allPages, clampedCurrentPage],
   )
   const pages = useMemo(() => {
     if (!allPages) return null
@@ -99,9 +149,13 @@ export function HtmlPrintDialog(props: HtmlPrintDialogProps): ReactElement {
     (r: SimplePrintRange): HtmlPrintJob => ({
       html: documentText(),
       suggestedName: suggestedName(),
-      ...(r.kind === 'custom' ? { ranges: r.ranges.map(({ from, to }) => ({ from, to })) } : {}),
+      ...(r.kind === 'custom'
+        ? { ranges: r.ranges.map(({ from, to }) => ({ from, to })) }
+        : r.kind === 'current'
+          ? { ranges: [{ from: clampedCurrentPage, to: clampedCurrentPage }] }
+          : {}),
     }),
-    [documentText, suggestedName],
+    [documentText, suggestedName, clampedCurrentPage],
   )
 
   /** A typed range with no page of the document is refused before anything is built. */
@@ -207,7 +261,12 @@ export function HtmlPrintDialog(props: HtmlPrintDialogProps): ReactElement {
     async (r, options, faceIndices, longSidePx, overlays, signal) => {
       if (refusesRange(r)) throw new Error(t('printRangeEmpty', { count: allPages?.length ?? 0 }))
       signal.throwIfAborted()
-      const editorKey = r.kind === 'custom' ? `custom:${r.text}` : r.kind
+      const editorKey =
+        r.kind === 'custom'
+          ? `custom:${r.text}`
+          : r.kind === 'current'
+            ? `current:${clampedCurrentPage}`
+            : r.kind
       const optionsKey = `${JSON.stringify(options)}:${overlays ? overlays.stamps.length : 0}`
       const result = await api.printLayout.previewFaces!({
         options,
@@ -221,7 +280,7 @@ export function HtmlPrintDialog(props: HtmlPrintDialogProps): ReactElement {
       if (!result.ok) throw new Error('aborted' in result ? 'canceled' : result.error)
       return { totalFaces: result.totalFaces, faceSizes: result.faceSizes, faces: result.faces }
     },
-    [allPages, api.printLayout, jobOf, refusesRange, t],
+    [allPages, api.printLayout, clampedCurrentPage, jobOf, refusesRange, t],
   )
 
   const closePreview = useCallback(() => {
@@ -258,11 +317,13 @@ export function HtmlPrintDialog(props: HtmlPrintDialogProps): ReactElement {
   return (
     <SimplePrintDialog
       lang={lang}
-      rangeChoice="all-custom"
+      rangeChoice="all-current-custom"
       pages={pages}
       capabilities={{ showPaperAndFit: true }}
       documentTitle={suggestedName()}
       initialDestination={initialDestination}
+      initialPreviewFace={initialPage !== null ? initialPage - 1 : undefined}
+      onPreviewFaceChange={handlePreviewFaceChange}
       listPrinters={api.printLayout.listPrinters}
       onRangeChange={(next) => {
         setRange(next)

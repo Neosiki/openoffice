@@ -4,7 +4,7 @@ Accueil est la page de démarrage de GenOffice : une barre de navigation à gauc
 
 ## Navigation dans la barre latérale
 
-- **Récents** : les fichiers que vous avez ouverts récemment. Chaque ligne est datée — aujourd’hui, hier ou la date.
+- **Récents** : les fichiers que vous avez ouverts récemment. Chaque ligne est datée — aujourd’hui, hier ou la date. Dans Paramètres → Général, vous pouvez masquer la liste sur l’accueil ou arrêter l’enregistrement. Vous pouvez aussi effacer la liste ici.
 - **Favoris** : les fichiers que vous avez mis en favori. Survolez une ligne et cliquez sur l’étoile pour l’ajouter ou le retirer. **Déplacer vers un groupe** dans le menu ⋯ range les fichiers étoilés dans des groupes nommés ; la vue Étoilés filtre par groupe.
 - **Guide de l’utilisateur** : ouvre ce manuel.
 - **Ask AI** : le panneau de base de connaissances — posez des questions et recevez des réponses citées depuis vos fichiers étoilés (voir ci-dessous).

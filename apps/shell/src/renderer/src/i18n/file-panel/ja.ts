@@ -21,4 +21,5 @@ export const ja = {
   noRecent: '最近の文書はありません',
   searching: '検索中…',
   quickLook: 'クイックルック',
+  deleteFile: 'ゴミ箱に移動',
 } satisfies Record<keyof typeof zh, string>

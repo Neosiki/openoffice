@@ -44,6 +44,9 @@ export interface FindMatch {
   beforeText: string
   afterText: string
   page: number
+  /** The page is still the host paragraph's page until the workpane resolves it. */
+  detailsPending?: true
+  pendingCellList?: number
   spansObject?: true
   inCitation?: true
 }
@@ -98,7 +101,17 @@ export interface RevealFindResult {
   enteredNote?: boolean
 }
 
-export declare function findMatches(doc: HwpDocument, options?: FindOptions): FindResult
+export declare function findMatches(
+  doc: HwpDocument,
+  options?: FindOptions,
+  deferTableDetails?: boolean,
+): FindResult
+
+export declare function findMatchDetails(
+  doc: HwpDocument,
+  matches: FindMatch[],
+  cache?: object,
+): Pick<FindMatch, 'page' | 'spansObject'>[]
 
 export declare function replaceFindMatches(
   doc: HwpDocument,

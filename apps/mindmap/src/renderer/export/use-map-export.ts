@@ -115,6 +115,7 @@ const nextTurn = (): Promise<void> => new Promise((resolve) => setTimeout(resolv
 export interface MapExport {
   /** `path`: the file Save As picked for this export; the export then asks nothing */
   exportAs(format: ExportFormat, path?: string): void
+  copyImage(): void
   /** makes the page of the sheet on screen and opens the print dialog with it */
   print(initialDestination?: string): void
   /** prints the active sheet immediately to the OS default printer (1 copy, default layout) */
@@ -146,6 +147,7 @@ export function useMapExport(host: MapExportHost): MapExport & { printing: MapPr
     initialDestination?: string
   } | null>(null)
   const queue = useRef<Promise<void>>(Promise.resolve())
+  const copyRevision = useRef(0)
   const inTurn = useCallback((task: () => Promise<void>): void => {
     queue.current = queue.current.then(task, task)
   }, [])
@@ -214,6 +216,28 @@ export function useMapExport(host: MapExportHost): MapExport & { printing: MapPr
     },
     [activeSnapshot],
   )
+
+  const copyImage = useCallback(async () => {
+    const current = hostRef.current
+    const key = current.activeKey
+    const controller = key ? current.controllers.current.get(key) : undefined
+    if (!current.session || !controller) return
+    const revision = ++copyRevision.current
+    const selection = controller.selection()
+    try {
+      current.flushAll()
+      const snapshot = await snapshotOf(current.session, controller, { selection })
+      if (!snapshot) throw new Error('the selection is not drawn')
+      const bytes = await snapshotPng(snapshot, pictureScale(snapshot.width, snapshot.height))
+      if (revision !== copyRevision.current) return
+      if (!(await window.mindmapApi.copyImage(bytes))) throw new Error('clipboard write failed')
+      if (revision === copyRevision.current) current.say('copyImageDone')
+    } catch (error) {
+      if (revision !== copyRevision.current) return
+      console.error('[mindmap] image copy failed:', error)
+      current.say('copyImageFailed')
+    }
+  }, [])
 
   /** Print: the page is made now, from the sheet as it is; the dialog then decides the route. */
   const print = useCallback(
@@ -294,10 +318,11 @@ export function useMapExport(host: MapExportHost): MapExport & { printing: MapPr
   const commands = useMemo<MapExport>(
     () => ({
       exportAs: (format, path) => inTurn(() => exportAs(format, path)),
+      copyImage,
       print: (initialDestination) => inTurn(() => print(initialDestination)),
       quickPrint,
     }),
-    [exportAs, print, quickPrint, inTurn],
+    [exportAs, copyImage, print, quickPrint, inTurn],
   )
   return { ...commands, printing }
 }

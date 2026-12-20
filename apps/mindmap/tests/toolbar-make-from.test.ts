@@ -66,6 +66,7 @@ function props(onMakeFromDocument: () => void, disabled = false): ToolbarProps {
     onZoomFit: none,
     onToggleAi: none,
     onExport: none,
+    onCopyImage: none,
     onMakeFromDocument,
   }
 }

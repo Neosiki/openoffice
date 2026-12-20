@@ -1380,7 +1380,15 @@ export interface SlidesApi {
   /** Office-private faces referenced by layouts so far; the renderer registers them as FontFaces
    *  (files invisible to Chromium — DFonts/cloud fonts), so drawing uses the measuring font. */
   privateFontFaces: () => Promise<
-    Array<{ id: string; family: string; bold: boolean; italic: boolean; weight?: string }>
+    Array<{
+      id: string
+      family: string
+      bold: boolean
+      italic: boolean
+      weight?: string
+      /** the file face the id serves now; changes when an installed font replaces a deck subset */
+      src: string
+    }>
   >
   /** Single-face sfnt bytes for one private face (null = gone/unreadable) */
   privateFontData: (id: string) => Promise<ArrayBuffer | null>
@@ -1654,6 +1662,8 @@ export interface SlidesApi {
   getTransition: (slideIndex: number) => Promise<TransitionKind>
   /** Batch-write each page's auto-advance time (rehearsal timing save; the saved pptx auto-advances in PowerPoint shows); returns success */
   setAdvanceTimes: (op: SetAdvanceTimesOp) => Promise<boolean>
+  /** Every page's saved auto-advance time in ms (<p:transition advTm>; null = none). Read-only, for the show's "use saved timings" mode */
+  getAdvanceTimes: () => Promise<Array<number | null>>
   /** The current page's animation list (read by the Animations tab / during shows) */
   getAnimations: (slideIndex: number) => Promise<AnimationItem[]>
   /** Morph pairing keys of the current page's elements (matched against same-name/same-id elements on the previous page during morph tweening) */

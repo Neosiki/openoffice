@@ -11,7 +11,8 @@
     "./split-plan": "./src/split-plan.ts",
     "./page-range": "./src/page-range.ts",
     "./tool-ids": "./src/tool-ids.ts",
-    "./tool-rules": "./src/tool-rules.ts"
+    "./tool-rules": "./src/tool-rules.ts",
+    "./fontkit": "./src/fontkit.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

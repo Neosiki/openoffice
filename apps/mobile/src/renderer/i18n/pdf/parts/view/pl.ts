@@ -12,6 +12,7 @@ export const pl = {
   pdfViewPageBroken: 'Nie można wyświetlić tej strony',
   pdfViewPageLabel: 'Strona {page}',
   pdfViewPageIndicator: 'Strona {page} z {count}',
+  pdfViewFastScrollbar: 'Pasek szybkiego przewijania',
   pdfViewInternalLink: 'Przejdź do połączonej strony',
   pdfViewPasswordTitle: 'Ten PDF jest zaszyfrowany',
   pdfViewPasswordBody: '„{name}” jest chroniony hasłem. Wprowadź hasło, aby go otworzyć.',

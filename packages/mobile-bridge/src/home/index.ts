@@ -11,6 +11,7 @@
 import {
   invokeMobileCommand,
   MobileCommandError,
+  discardMobileSession,
   type MobileClient,
   type MobileDocSession,
 } from '../transport'
@@ -284,6 +285,30 @@ export async function takeIncoming(client: MobileClient): Promise<IncomingBatch 
     return res as IncomingBatch
   }
   return null
+}
+
+/** Type of text another app shared without a file (`IeumFilePlugin.kt`, `storage/home/mod.rs`). */
+const SHARED_TEXT_MIME = 'application/x-ieum-shared-text'
+
+export function isSharedText(batch: IncomingBatch): boolean {
+  return batch.entries.length === 1 && batch.entries[0]!.mime === SHARED_TEXT_MIME
+}
+
+/** The shared text of such a batch, to open as a new document. */
+export async function readSharedText(
+  client: MobileClient,
+  batch: IncomingBatch,
+): Promise<{ name: string; bytesBase64: string }> {
+  const entry = batch.entries[0]!
+  const session = await openIncomingEntry(client, batch.id, entry.id)
+  try {
+    return {
+      name: entry.name,
+      bytesBase64: (await client.readFileBytes(session.sessionId)).bytesBase64,
+    }
+  } finally {
+    await discardMobileSession(client, session.sessionId).catch(() => {})
+  }
 }
 
 export function openIncomingEntry(

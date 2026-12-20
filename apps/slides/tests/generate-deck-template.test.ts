@@ -253,6 +253,50 @@ describe('a built-in template is selected (6.2)', () => {
     expect(deck.pageCalls[0]!.templateDevices).toBe(true)
   })
 
+  it('hands a design’s page guide to every page request, also for a redo and a style saved from it', async () => {
+    const guide = builtin.pageGuide!
+    expect(guide).toContain('Page types:')
+    const deck = makeDeck({
+      selected: { kind: 'builtin', key: builtin.id },
+      slides: [page, page],
+    })
+    await run(deck, topicCall())
+    await run(deck, call('regenerate_slide', { slideIndex: 1, brief: 'Redo it' }))
+    expect(deck.pageCalls.map((args) => args.skeleton)).toEqual([guide, guide, guide])
+    // planning reads the style sheet alone
+    expect(deck.planStyles).toEqual([builtinStyle])
+
+    const saved = makeDeck({
+      selected: { kind: 'saved', key: 'Mine' },
+      saved: { Mine: { ...plainSaved, basedOn: builtin.id } },
+    })
+    await run(saved, pagesCall())
+    expect(saved.pageCalls[0]!.skeleton).toBe(guide)
+  })
+
+  it('tells the editing model the look and the fixed parts of a design with a page guide only', async () => {
+    const contextFor = async (key: string) => {
+      const deck = makeDeck({ selected: { kind: 'builtin', key } })
+      await deck.templateSelection.refresh()
+      return deck.skill.buildContext?.() ?? ''
+    }
+    const context = await contextFor(builtin.id)
+    expect(context).toContain('do not swap the table for addTable')
+    for (const line of builtin.styleSheet.match(/^(?:Colors|Fonts):.*$/gm)!)
+      expect(context).toContain(line)
+    const plain = listSlideTemplates().find((t) => !t.pageGuide)!
+    const other = await contextFor(plain.id)
+    expect(other).toContain('<design-template>')
+    expect(other).not.toContain('exact boxes')
+  })
+
+  it('sends no layout block for a design without a page guide', async () => {
+    const plain = listSlideTemplates().find((t) => !t.pageGuide)!
+    const deck = makeDeck({ selected: { kind: 'builtin', key: plain.id } })
+    await run(deck, topicCall())
+    for (const args of deck.pageCalls) expect(args).not.toHaveProperty('skeleton')
+  })
+
   it('without a selection, redoing a slide still uses the last style of this window', async () => {
     const deck = makeDeck({ slides: [page, page] })
     await run(deck, topicCall())

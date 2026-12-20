@@ -4,7 +4,14 @@
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AI_MEDIA_PROVIDERS } from '@genoffice/ai-provider/browser'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import {
+  AI_MEDIA_PROVIDERS,
+  AI_PROVIDERS,
+  OPENROUTER_FREE_MODELS,
+  getProviderAdapter,
+} from '@genoffice/ai-provider/browser'
 import type {
   MobileAiSettingsSnapshot,
   MobileAppPrefs,
@@ -15,6 +22,7 @@ import {
   registerMobileAiStopAll,
   stopAllMobileAi,
 } from '../src/renderer/ai/runState'
+import { mobileModelAllowed, mobileModelGroups } from '../src/renderer/ai/modelChoice'
 import { MobileLocaleProvider } from '../src/renderer/i18n'
 import { ko } from '../src/renderer/i18n/ko'
 import { ko as aiKo } from '../src/renderer/i18n/ai/ko'
@@ -107,7 +115,7 @@ async function mountBare(
 
 describe('the AI switch', () => {
   it('shows the one-line hint under the switch', async () => {
-    await mountBare()
+    await mountBare(false)
     const hint = byTestId('ai-enabled-hint')
     expect(hint?.textContent).toBe(aiKo.aiEnabledHint)
     expect(toggle().closest('.mobile-set-row')?.contains(hint)).toBe(true)
@@ -291,6 +299,285 @@ describe('the device key store out of reach', () => {
   })
 })
 
+const moreRow = () => byTestId<HTMLButtonElement>('settings-more-providers')!
+const rowNames = () =>
+  Array.from(
+    byTestId('settings-byok-section')!.querySelectorAll('.mobile-accordion-title'),
+    (el) => el.textContent,
+  )
+
+describe('desktop API-key providers', () => {
+  it('lists the desktop providers in settings and matches the native relay destinations', async () => {
+    await mountBare()
+    const desktop = AI_PROVIDERS.filter(
+      ({ id }) => id !== 'custom' && getProviderAdapter(id).capabilities.auth === 'api-key',
+    )
+    await click(moreRow())
+    const front = ['openrouter', 'gemini', 'anthropic', 'openai']
+    expect(rowNames()).toEqual([
+      // a key of the person's own, all in one list: the four first ones, then PC's order
+      ...front.map((first) => desktop.find(({ id }) => id === first)!.label),
+      ko.settingsFewerProviders,
+      ...desktop.filter(({ id }) => !front.includes(id)).map(({ label }) => label),
+    ])
+
+    const nativeSettings = readFileSync(
+      resolve(import.meta.dirname, '../src-tauri/src/ai/settings.rs'),
+      'utf8',
+    )
+    const nativeHosts = Object.fromEntries([
+      ...Array.from(
+        nativeSettings.matchAll(/CloudProvider::new\(\s*"([^"]+)",\s*"([^"]+)"/g),
+        ([, id, host]) => [id, host],
+      ),
+      ...Array.from(nativeSettings.matchAll(/CloudProvider::opencode\(\s*"([^"]+)"/g), ([, id]) => [
+        id,
+        'opencode.ai',
+      ]),
+    ])
+    const desktopHosts = Object.fromEntries(
+      desktop.map(({ id, defaultModel }) => {
+        const { baseUrl } = getProviderAdapter(id).resolveEndpoint({
+          apiKey: '',
+          model: defaultModel,
+        })
+        return [id, new URL(baseUrl).hostname]
+      }),
+    )
+    expect(nativeHosts).toEqual(desktopHosts)
+  })
+
+  it('shows a free-only OpenRouter key and a Gemini key saved before as connected, each on its row', async () => {
+    await mountBare(true, {
+      aiSettings: {
+        ...EMPTY_SNAPSHOT,
+        selectedProvider: 'openrouter',
+        configuredProviders: {
+          openrouter: { hasKey: true, freeOnly: true, models: [] },
+          gemini: { hasKey: true, models: [] },
+        },
+      },
+    })
+    const rows = [...byTestId('settings-byok-section')!.querySelectorAll('.mobile-accordion-item')]
+    const connected = rows
+      .filter((row) => row.querySelector('.mobile-badge'))
+      .map((row) => ({
+        name: row.querySelector('.mobile-accordion-title')?.textContent,
+        inUse: row.querySelector('.mobile-badge-ok') !== null,
+      }))
+    const gemini = AI_PROVIDERS.find(({ id }) => id === 'gemini')!.label
+    expect(connected).toHaveLength(2)
+    expect(connected).toContainEqual({ name: 'OpenRouter', inUse: true })
+    expect(connected).toContainEqual({ name: gemini, inUse: false })
+  })
+
+  it('stores an OpenCode Go key without selecting it, then uses it on explicit selection', async () => {
+    const fake = makeSettingsFake({
+      validatedModels: ['text-embedding-3-small', 'gpt-6-luna', 'kimi-k3'],
+    })
+    await mountSettings(fake)
+    await click(moreRow())
+    const section = byTestId('settings-byok-section')!
+    const trigger = [...section.querySelectorAll('button')].find(
+      (button) => button.textContent === 'OpenCode Go',
+    )!
+    const row = trigger.parentElement!
+    await click(trigger)
+    await typeInto(row.querySelector('input[type="password"]'), 'test-go-key')
+    await click(row.querySelector('.mobile-key-form button'))
+    expect(commandsNamed(fake, 'mobile_ai_validate_key')).toEqual([
+      expect.objectContaining({
+        args: expect.objectContaining({ provider: 'opencode-go', apiKey: 'test-go-key' }),
+      }),
+    ])
+    expect(commandsNamed(fake, 'mobile_set_ai_settings')).toEqual([
+      expect.objectContaining({
+        args: expect.objectContaining({
+          modelPatch: { provider: 'opencode-go', model: 'kimi-k3' },
+        }),
+      }),
+    ])
+    expect(fake.snapshot.selectedProvider).toBe('auto')
+    expect(fake.snapshot.configuredProviders['opencode-go']).toEqual({ hasKey: true, models: [] })
+
+    await click(row.querySelector('.mobile-row-actions button'))
+    expect(fake.snapshot.selectedProvider).toBe('opencode-go')
+  })
+})
+
+describe('the folded part of the provider list', () => {
+  const FIRST = ['OpenRouter', 'Gemini', 'Claude', 'OpenAI']
+  const SERVER = aiKo.aiModelCustomServer
+  const total = AI_PROVIDERS.filter(
+    ({ id }) => id !== 'custom' && getProviderAdapter(id).capabilities.auth === 'api-key',
+  ).length
+  const more = (count: number) => ko.settingsMoreProviders.replace('{count}', String(count))
+  const keyFor = (provider: string, selected = 'auto'): MobileAiSettingsSnapshot => ({
+    ...EMPTY_SNAPSHOT,
+    selectedProvider: selected,
+    configuredProviders: { [provider]: { hasKey: true, models: [] } },
+  })
+
+  it('starts folded, with four providers, the own server and one row for the rest', async () => {
+    await mountSettings(makeSettingsFake())
+    expect(rowNames()).toEqual([...FIRST, SERVER, more(total - 4)])
+    expect(moreRow().getAttribute('aria-expanded')).toBe('false')
+    await click(moreRow())
+    expect(moreRow().getAttribute('aria-expanded')).toBe('true')
+    expect(moreRow().textContent).toBe(ko.settingsFewerProviders)
+    expect(rowNames()).toHaveLength(total + 2)
+    await click(moreRow())
+    expect(rowNames()).toEqual([...FIRST, SERVER, more(total - 4)])
+  })
+
+  it('never folds away a provider with a key or the one in use', async () => {
+    const fake = makeSettingsFake({ snapshot: keyFor('mistral', 'xai') })
+    await mountSettings(fake)
+    expect(rowNames()).toEqual([...FIRST, 'Grok', 'Mistral', SERVER, more(total - 6)])
+    expect(commandsNamed(fake, 'mobile_set_ai_settings')).toEqual([])
+  })
+
+  it('moves no row when a key is saved in the open list, and keeps it shown once folded', async () => {
+    const fake = makeSettingsFake({ validatedModels: ['deepseek-chat'] })
+    await mountSettings(fake)
+    await click(moreRow())
+    const before = rowNames()
+    const row = [...document.querySelectorAll('.mobile-accordion-item')].find(
+      (item) => item.querySelector('.mobile-accordion-title')?.textContent === 'DeepSeek',
+    )!
+    await click(row.querySelector('.mobile-accordion-trigger'))
+    await typeInto(row.querySelector('input[type="password"]'), 'test-key')
+    await click(row.querySelector('.mobile-key-form button'))
+    expect(fake.snapshot.configuredProviders.deepseek?.hasKey).toBe(true)
+    expect(rowNames()).toEqual(before)
+    expect(row.isConnected).toBe(true)
+    await click(moreRow())
+    expect(rowNames()).toEqual([...FIRST, 'DeepSeek', SERVER, more(total - 5)])
+  })
+
+  it('keeps a row in its place after its key is removed', async () => {
+    const fake = makeSettingsFake({ snapshot: keyFor('mistral') })
+    await mountSettings(fake)
+    const before = rowNames()
+    const row = [...document.querySelectorAll('.mobile-accordion-item')].find(
+      (item) => item.querySelector('.mobile-accordion-title')?.textContent === 'Mistral',
+    )!
+    await click(row.querySelector('.mobile-accordion-trigger'))
+    // asks first, naming the provider; cancel keeps the key
+    await click(row.querySelector('.mobile-btn-danger-text'))
+    expect(byTestId('ai-key-remove-sheet')?.textContent).toContain('Mistral')
+    await click(byTestId('ai-key-remove-cancel'))
+    expect(fake.snapshot.configuredProviders.mistral?.hasKey).toBe(true)
+    await click(row.querySelector('.mobile-btn-danger-text'))
+    await click(byTestId('ai-key-remove-confirm'))
+    expect(fake.snapshot.configuredProviders.mistral?.hasKey).toBeFalsy()
+    expect(rowNames()).toEqual(before)
+  })
+})
+
+describe('free models only, inside the OpenRouter row', () => {
+  const FREE = OPENROUTER_FREE_MODELS[0]!
+  const PAID = 'anthropic/claude-sonnet-5'
+  const saved = (freeOnly: boolean | undefined, model?: string): MobileAiSettingsSnapshot => ({
+    ...EMPTY_SNAPSHOT,
+    selectedProvider: 'openrouter',
+    modelByProvider: model ? { openrouter: model } : {},
+    configuredProviders: {
+      openrouter: {
+        hasKey: true,
+        models: [FREE],
+        ...(freeOnly === undefined ? {} : { freeOnly }),
+      },
+    },
+  })
+  const row = () =>
+    [...byTestId('settings-byok-section')!.querySelectorAll('.mobile-accordion-item')].find(
+      (item) => item.querySelector('.mobile-accordion-title')?.textContent === 'OpenRouter',
+    )!
+  const open = () => click(row().querySelector('.mobile-accordion-trigger'))
+  const freeOnly = () => byTestId<HTMLInputElement>('openrouter-free-only')!
+  const offered = (fake: { snapshot: MobileAiSettingsSnapshot }) =>
+    mobileModelGroups(fake.snapshot).find((group) => group.provider === 'openrouter')!.models
+
+  it('is on for a new key: the key is saved for free models and no paid one is offered', async () => {
+    const fake = makeSettingsFake({ validatedModels: [FREE] })
+    await mountSettings(fake)
+    await open()
+    expect(freeOnly().checked).toBe(true)
+    expect(freeOnly().getAttribute('aria-label')).toBe(ko.settingsOpenRouterFreeOnly)
+    await typeInto(row().querySelector('input[type="password"]'), 'test-or-key')
+    await click(row().querySelector('.mobile-key-form button'))
+    expect(commandsNamed(fake, 'mobile_ai_validate_key')[0]!.args).toMatchObject({
+      provider: 'openrouter',
+      freeOnly: true,
+    })
+    expect(fake.snapshot.configuredProviders.openrouter?.freeOnly).toBe(true)
+    expect(fake.snapshot.modelByProvider.openrouter).toBe(FREE)
+    expect(offered(fake).every((id) => id.endsWith(':free'))).toBe(true)
+    expect(mobileModelAllowed(fake.snapshot, 'openrouter', PAID)).toBe(false)
+  })
+
+  it('saves a new key for every model only when the person turned it off first', async () => {
+    const fake = makeSettingsFake({ validatedModels: [PAID, FREE] })
+    await mountSettings(fake)
+    await open()
+    await click(freeOnly())
+    await typeInto(row().querySelector('input[type="password"]'), 'test-or-key')
+    await click(row().querySelector('.mobile-key-form button'))
+    expect(fake.snapshot.configuredProviders.openrouter?.freeOnly).toBe(false)
+  })
+
+  it.each([
+    ['a free-only connection', true, FREE, true],
+    ['an ordinary connection', false, PAID, false],
+    ['a connection from before the switch', undefined, PAID, false],
+  ] as const)('shows %s as it was saved and changes nothing', async (_, stored, model, checked) => {
+    const fake = makeSettingsFake({ snapshot: saved(stored, model) })
+    const before = fake.snapshot
+    await mountSettings(fake)
+    await open()
+    expect(freeOnly().checked).toBe(checked)
+    expect(fake.snapshot).toEqual(before)
+    expect(commandsNamed(fake, 'mobile_set_ai_settings')).toEqual([])
+  })
+
+  it('turned off, keeps the key and the free model in use, and offers paid ones', async () => {
+    const fake = makeSettingsFake({ snapshot: saved(true, FREE) })
+    await mountSettings(fake)
+    await open()
+    await click(freeOnly())
+    expect(commandsNamed(fake, 'mobile_set_ai_settings').map((c) => c.args)).toEqual([
+      { openrouterFreeOnly: false },
+    ])
+    expect(fake.snapshot.configuredProviders.openrouter).toMatchObject({
+      hasKey: true,
+      freeOnly: false,
+    })
+    expect(fake.snapshot.modelByProvider.openrouter).toBe(FREE)
+    expect(offered(fake)).toContain(PAID)
+    expect(offered(fake)).toContain(FREE)
+    expect(mobileModelAllowed(fake.snapshot, 'openrouter', PAID)).toBe(true)
+  })
+
+  it('turned off with no model saved, names a free one instead of the paid default', async () => {
+    const fake = makeSettingsFake({ snapshot: saved(true) })
+    await mountSettings(fake)
+    await open()
+    await click(freeOnly())
+    expect(fake.snapshot.modelByProvider.openrouter).toBe(FREE)
+  })
+
+  it('turned on with a paid model, moves to a free one and says so', async () => {
+    const fake = makeSettingsFake({ snapshot: saved(false, PAID) })
+    await mountSettings(fake)
+    await open()
+    await click(freeOnly())
+    expect(fake.snapshot.configuredProviders.openrouter?.freeOnly).toBe(true)
+    expect(fake.snapshot.modelByProvider.openrouter).toBe(FREE)
+    expect(byTestId('openrouter-free-note')?.textContent).toContain(FREE)
+  })
+})
+
 describe('the self-hosted server row', () => {
   it('refuses an http address with the reason and saves nothing', async () => {
     const fake = makeSettingsFake()
@@ -419,7 +706,12 @@ describe('the self-hosted server row', () => {
     await click(byTestId('ai-custom-use'))
     expect(fake.snapshot.selectedProvider).toBe('custom')
 
+    // asks first; cancel forgets nothing
     await click(byTestId('ai-custom-clear'))
+    await click(byTestId('ai-custom-clear-cancel'))
+    expect(fake.endpoint.baseUrl).not.toBeNull()
+    await click(byTestId('ai-custom-clear'))
+    await click(byTestId('ai-custom-clear-confirm'))
     expect(commandsNamed(fake, 'mobile_ai_clear_custom_endpoint')).toHaveLength(1)
     expect(fake.endpoint.baseUrl).toBeNull()
     expect(fake.snapshot.selectedProvider).toBe('auto')

@@ -106,6 +106,12 @@ export function specText(spec: unknown): string {
     else if (value && typeof value === 'object') {
       for (const [key, inner] of Object.entries(value)) {
         if (key === 'text' && typeof inner === 'string') out.push(inner)
+        // a table cell may be a bare string
+        else if (key === 'rows' && Array.isArray(inner))
+          for (const cell of inner.flat()) {
+            if (typeof cell === 'string') out.push(cell)
+            else walk(cell)
+          }
         else walk(inner)
       }
     }

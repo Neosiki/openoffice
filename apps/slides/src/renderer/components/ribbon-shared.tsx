@@ -472,6 +472,10 @@ export interface Props {
   onCustomShow: () => void
   /** Start rehearsal timing (plays the show recording each page's dwell time; can be saved as auto-advance times afterwards) */
   onRehearse: () => void
+  /** Open Set Up Slide Show (auto-advance/loop for this session) */
+  onSetUpShow: () => void
+  /** Auto-advance or loop is on (Set Up Slide Show button shows as on) */
+  showSetupActive: boolean
   /** Whether the current page is hidden (hide-slide button display) */
   currentHidden: boolean
   /** Hide/unhide the current page */

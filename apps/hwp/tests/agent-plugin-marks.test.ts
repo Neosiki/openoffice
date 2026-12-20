@@ -30,7 +30,7 @@ interface Rect {
   height: number
 }
 
-function open(lines: string[]) {
+function open(lines: string[], zoom = ZOOM) {
   document.body.innerHTML = '<div id="scroll-container"><div id="scroll-content"></div></div>'
   const doc = HwpDocument.createEmpty()
   doc.createBlankDocument()
@@ -47,7 +47,7 @@ function open(lines: string[]) {
         getPageLeftResolved: () => PAGE_LEFT,
       },
     }),
-    getViewportManager: () => ({ getZoom: () => ZOOM }),
+    getViewportManager: () => ({ getZoom: () => zoom }),
   }
   const host = {
     read: (fn: (d: never) => unknown) => fn(doc as never),
@@ -160,6 +160,16 @@ describe('marks of changes', () => {
       ...rectsOf(doc, 0, 6, 8),
       ...rectsOf(doc, 1, 0, 2),
     ])
+  })
+
+  it('draws a place changed twice once, so the text under it stays readable', () => {
+    const { plugin, doc } = open(['담당자는 홍길동'])
+    plugin.replaceText('홍길동', '김철수', null)
+    plugin.replaceText('담당자는 김철수', '책임자는 김철수', null)
+    plugin.replaceText('김철수', '이영희', null)
+    const [box, ...more] = marksOnPage()
+    expect(more).toEqual([])
+    expect(box).toEqual(rectsOf(doc, 0, 0, 8)[0])
   })
 
   it('marks each paragraph it added, and moves the marks of earlier changes below them', () => {
@@ -278,6 +288,15 @@ describe('marks of changes', () => {
     // jsdom keeps the colour as it was set
     expect(box.style.background).toBe(rgba(token('--color-ai-changed-bg')))
     expect(box.style.boxShadow).toBe(`inset 0 -2px 0 ${rgba(token('--color-ai-changed-line'))}`)
+  })
+
+  it('keeps the line under the text thin on a page drawn small', () => {
+    const { plugin } = open(['금액'], 0.4)
+    plugin.replaceText('금액', '합계', null)
+    const box = document.querySelector<HTMLElement>('.ieum-change-marks > div')!
+    const line = Number(/inset 0(?:px)? -([\d.]+)px/.exec(box.style.boxShadow)![1])
+    expect(line).toBeGreaterThan(0)
+    expect(line).toBeLessThanOrEqual(parseFloat(box.style.height) * 0.2)
   })
 
   it('gives the panel no list of marks in what a change returns', () => {

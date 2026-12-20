@@ -45,6 +45,10 @@ export function seenFilePaths(raw: unknown): string[] {
 export const OPENABLE_DOC_RE =
   /\.(docx|doc|dot|odt|xlsx|xlsm|xls|csv|tsv|ods|pptx|ppt|pdf|md|markdown|html|htm|xmind|mm|hwp|hwpx|epub|drawio|dio|vsdx|drawio\.svg|drawio\.png|whiteboard|excalidraw|excalidraw\.svg|excalidraw\.png)$/i
 
+/** Plain pictures. Only where nothing else could be meant by the drop (home and the image editor):
+ *  in a document they are inserted, and one dropped beside its drop zone must not open a tab. */
+export const PICTURE_RE = /\.(png|jpe?g|jfif|webp|gif|bmp)$/i
+
 /** Recognized-but-unsupported formats: kept in the sent payload so the shell
  *  can show its "not supported" dialog instead of dropping them silently.
  *  Mirrors UNSUPPORTED_LAUNCH_RE in apps/shell/src/main/launch-paths.ts. */
@@ -104,7 +108,7 @@ export function droppableFilePaths(
  * Sanitize + classify a raw IPC payload: strings only, trimmed, deduped,
  * capped, then split into directly-openable paths, files that may hold
  * skills, and known-unsupported extensions (unique, first-seen order).
- * Anything unrecognized (.png, nonexistent junk from a hostile sender) falls
+ * Anything unrecognized (nonexistent junk from a hostile sender) falls
  * out silently.
  */
 export function partitionDropPayload(raw: unknown): {
@@ -125,7 +129,7 @@ export function partitionDropPayload(raw: unknown): {
     // first: a SKILL.md is also a markdown file, and goes to the skill preview
     if (SKILL_DROP_RE.test(path)) {
       if (skillFiles.length < MAX_DROPPED_FILES) skillFiles.push(path)
-    } else if (OPENABLE_DOC_RE.test(path)) {
+    } else if (OPENABLE_DOC_RE.test(path) || PICTURE_RE.test(path)) {
       // keep scanning for unsupported entries even after hitting the open cap
       if (supported.length < MAX_DROPPED_FILES) supported.push(path)
     } else if (KNOWN_UNSUPPORTED_DOC_RE.test(path)) {
@@ -147,7 +151,7 @@ const INSTALLED = Symbol.for('genoffice.drop-open-installed')
  * arbitrary paths because payload construction happens here in the preload
  * world only.
  */
-export function installDropOpenBridge(): void {
+export function installDropOpenBridge({ pictures = false } = {}): void {
   const holder = globalThis as Record<symbol, boolean | undefined>
   if (typeof window === 'undefined' || holder[INSTALLED]) return
   holder[INSTALLED] = true
@@ -209,7 +213,11 @@ export function installDropOpenBridge(): void {
     // only recognized documents ride along; stray images/folders are swallowed
     // here so they neither navigate the page nor produce open attempts
     const payload = paths.filter(
-      (p) => OPENABLE_DOC_RE.test(p) || KNOWN_UNSUPPORTED_DOC_RE.test(p) || SKILL_DROP_RE.test(p),
+      (p) =>
+        OPENABLE_DOC_RE.test(p) ||
+        KNOWN_UNSUPPORTED_DOC_RE.test(p) ||
+        SKILL_DROP_RE.test(p) ||
+        (pictures && PICTURE_RE.test(p)),
     )
     ev.preventDefault()
     if (payload.length === 0) return

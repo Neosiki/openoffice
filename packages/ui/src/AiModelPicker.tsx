@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Lang } from '@genoffice/i18n'
+import { FREE_PARTNER_ID } from '@genoffice/ai-provider/browser'
+import { freeSolarLowRemaining, useFreeSolarStatus } from './use-free-solar'
 import type { AiEffort, AiSettings, AiSubscriptionStatuses } from '@genoffice/ai-provider/browser'
 import {
   aiEffortChoice,
@@ -142,6 +144,8 @@ export function AiModelPicker({
     return aiProviderPickerGroups(settings, subscriptionStatuses ?? {})
   }, [settings, subscriptionStatuses])
   const picked = settings ? aiProviderPickerSelection(settings, subscriptionStatuses ?? {}) : null
+  // asked only while Solar Free is the one picked: no other chip needs it
+  const freeSolarStatus = useFreeSolarStatus(picked?.provider === FREE_PARTNER_ID)
   const current: AiProviderPickerSelection | null = picked
   const sameGroup = (g: { id: string; endpoint?: string | undefined }) =>
     g.id === current?.provider && (g.id !== 'custom' || g.endpoint === current?.endpoint)
@@ -219,23 +223,40 @@ export function AiModelPicker({
         : aiSubscriptionText(lang, 'pickerAutoUsing', { provider: currentGroup.label })
       : modelName && currentGroup
         ? `${currentGroup.label} · ${modelName}`
-        : current.model || (currentGroup?.label ?? '')
+        : // free Solar has one model, whose wire name means nothing to the person: its name stands for it
+          (current.provider !== FREE_PARTNER_ID && current.model) || (currentGroup?.label ?? '')
   // The composer footer is narrow: under automatic the chip names the model and leaves the
   // provider to the tooltip and the list, so the model is not the part that gets cut off.
+  // Solar Free: the count of today's free conversations once it runs low, the full sentence on hover
+  const freeLow =
+    usable && current?.provider === FREE_PARTNER_ID
+      ? freeSolarLowRemaining(freeSolarStatus)
+      : undefined
+  const freeLowText =
+    freeLow !== undefined
+      ? aiSubscriptionText(lang, 'freeSolarQuotaTip', { remaining: freeLow })
+      : undefined
+  const wholeName = Boolean(usable && current?.provider === FREE_PARTNER_ID)
   const chipText =
     usable && currentGroup?.kind === 'auto' && modelName
       ? aiSubscriptionText(lang, 'pickerAutoUsing', { provider: modelName })
-      : fullText
+      : freeLow !== undefined
+        ? `${fullText} · ${freeLow}`
+        : fullText
   const effortChoice = usable ? aiEffortChoice(settings, subscriptionStatuses ?? {}) : undefined
   const effortName = effortChoice?.current ? effortStrings.levels[effortChoice.current] : undefined
   const withEffort = (text: string) => (effortName ? `${text} · ${effortName}` : text)
-  const chipTip = modelName
-    ? `${strings.title}: ${withEffort(fullText)}${modelId ? ` (${modelId})` : ''}`
-    : strings.title
+  const chipTip = freeLowText
+    ? freeLowText
+    : modelName
+      ? `${strings.title}: ${withEffort(fullText)}${modelId ? ` (${modelId})` : ''}`
+      : strings.title
 
   return (
     <div
       className="ai-model-picker"
+      // Solar Free's chip shows its short name whole, count included: only other names shorten
+      data-whole-name={wholeName ? '' : undefined}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && open) {
           e.stopPropagation()
@@ -257,9 +278,14 @@ export function AiModelPicker({
         aria-haspopup="listbox"
         aria-expanded={open}
         data-tip={chipTip}
-        aria-label={`${strings.title}: ${withEffort(fullText)}`}
+        aria-label={
+          freeLowText
+            ? `${strings.title}: ${fullText}, ${freeLowText}`
+            : `${strings.title}: ${withEffort(fullText)}`
+        }
       >
-        {currentUsable && currentGroup && <PickerMark group={currentGroup} />}
+        {/* Solar Free goes without the key mark: the room is the name's */}
+        {currentUsable && currentGroup && !wholeName && <PickerMark group={currentGroup} />}
         <span className="ai-model-chip-text">{withEffort(chipText)}</span>
         {currentUsable && picked?.metered && (
           <span className="ai-model-cost" title={paidTitle}>
@@ -343,7 +369,7 @@ export function AiModelPicker({
                                     model: detail.name,
                                   })
                                 : aiSubscriptionText(lang, 'pickerDefaultModel')
-                            : m || g.label}
+                            : (g.id !== FREE_PARTNER_ID && m) || g.label}
                         {detail?.concrete && (
                           <>
                             {' '}

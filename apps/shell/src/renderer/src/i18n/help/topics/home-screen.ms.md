@@ -4,7 +4,7 @@ Laman Utama ialah halaman permulaan GenOffice: bar navigasi di kiri; di kanan ad
 
 ## Navigasi bar sisi
 
-- **Terkini**: fail yang baru dibuka oleh anda. Setiap baris dicap dengan waktunya — hari ini, semalam atau tarikh.
+- **Terkini**: fail yang baru dibuka oleh anda. Setiap baris dicap dengan waktunya — hari ini, semalam atau tarikh. Dalam Tetapan → Umum, anda boleh menyembunyikan senarai pada halaman utama atau mematikan rakaman. Anda juga boleh mengosongkan senarai di sini.
 - **Berbintang**: fail yang anda tandakan dengan bintang. Halakan kursor ke baris fail dan klik bintang untuk menambah atau membuangnya. **Alih ke kumpulan** dalam menu ⋯ menyusun fail berbintang ke kumpulan bernama; paparan Berbintang menapis mengikutnya.
 - **Panduan Pengguna**: membuka manual ini.
 - **Ask AI**: panel pangkalan pengetahuan — ajukan soalan dan terima jawapan yang memetik fail anda yang berbintang (lihat bawah).

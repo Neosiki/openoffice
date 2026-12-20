@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { DocumentPassword } from '@genoffice/electron-utils/document-password'
 
-import { continuedOpenOptions, sessionToContinue } from '../src/main/session-reopen'
+import {
+  continuedOpenOptions,
+  openSessionForPath,
+  sessionToContinue,
+} from '../src/main/session-reopen'
 
 const plain = { path: '/docs/report.xlsx', snapshotPath: '/tmp/snap-1', sha256: 'a' }
 const converted = {
@@ -52,6 +56,13 @@ describe('sessionToContinue', () => {
     expect(sessionToContinue([csv], csv.path)).toBe(csv)
     expect(sessionToContinue([fresh], fresh.path)).toBe(fresh)
     expect(sessionToContinue([locked], locked.path)).toBe(locked)
+  })
+})
+
+describe('openSessionForPath', () => {
+  it('matches an open plain workbook by path and refuses paths not open in the view', () => {
+    expect(openSessionForPath([plain], '/docs/report.xlsx')).toBe(plain)
+    expect(openSessionForPath([plain], '/docs/other.xlsx')).toBeNull()
   })
 })
 

@@ -34,7 +34,7 @@ Dans le panneau IA des éditeurs Docs, Sheets, Slides, Hangul, HTML et carte men
 - **Joindre depuis les documents GenOffice** : ce bouton, à côté du bouton de pièce jointe, ouvre la même liste dans une fenêtre où vous pouvez cocher plusieurs documents et les joindre en une fois.
 - Les documents qui ont des modifications non enregistrées et les nouveaux documents jamais enregistrés apparaissent grisés et ne peuvent pas être choisis. Enregistrez-les puis choisissez-les à nouveau : l’IA lit le fichier enregistré.
 - Quand deux documents portent le même nom dans des dossiers différents, le nom du dossier juste au-dessus est ajouté, comme dans `@plan.docx(2e trimestre)`, et ce nom de dossier est aussi transmis à l’IA.
-- Les éditeurs PDF et Markdown n’ont pas encore de pièces jointes : aucune des deux méthodes n’y est disponible.
+- Dans chaque éditeur, tapez `@` une fois, puis cochez jusqu’à 20 documents avec la souris ou Tab. Entrée les joint et Échap annule.
 
 ## Projets
 

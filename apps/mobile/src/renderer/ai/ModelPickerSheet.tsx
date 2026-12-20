@@ -64,7 +64,7 @@ export function ModelPickerSheet({
                         onClick={() => onChoose(group.provider, model)}
                       >
                         <span className="mobile-ai-model-name" dir="auto">
-                          {model}
+                          {group.modelNames?.[model] ?? model}
                         </span>
                         {selected && <IconCheck size={iconPx('m')} />}
                       </button>

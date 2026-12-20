@@ -122,6 +122,8 @@ const BORDER_PRESETS: { readonly labelKey: StringKey; readonly value: string }[]
   { labelKey: 'dlgFcBorderBottom', value: 'bottom' },
   { labelKey: 'dlgFcBorderLeft', value: 'left' },
   { labelKey: 'dlgFcBorderRight', value: 'right' },
+  { labelKey: 'appBorderDiagonalDown', value: 'diagonal-down' },
+  { labelKey: 'appBorderDiagonalUp', value: 'diagonal-up' },
 ]
 
 export function FormatCellsDialog({

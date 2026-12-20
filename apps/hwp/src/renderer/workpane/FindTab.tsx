@@ -35,7 +35,7 @@ export type FindTabBridge = Pick<
   AgentBridge,
   'findMatches' | 'replaceFindMatches' | 'revealFindMatch' | 'listStyles'
 > &
-  Partial<Pick<AgentBridge, 'documentRevision'>>
+  Partial<Pick<AgentBridge, 'documentRevision' | 'findMatchDetails'>>
 
 export interface FindTabProps {
   bridge: FindTabBridge
@@ -359,7 +359,10 @@ export function FindTab({
             // Fall back to changeTick tracking when revision lookup fails.
           }
         }
-        const result = await bridge.findMatches(options)
+        const result =
+          bridge.findMatchDetails && revBefore !== null
+            ? await bridge.findMatches(options, true)
+            : await bridge.findMatches(options)
         if (seq !== searchSeqRef.current) return
         lastSearchRevisionRef.current = revBefore
         if (!result.ok) {
@@ -511,7 +514,7 @@ export function FindTab({
   }
 
   const handleReplaceAll = (): void => {
-    if (matches.length === 0) return
+    if (matches.length === 0 || stale) return
     void runReplace('all')
   }
 
@@ -526,6 +529,49 @@ export function FindTab({
     () => matches.slice(startIndex, endIndex),
     [matches, startIndex, endIndex],
   )
+
+  useEffect(() => {
+    const revision = lastSearchRevisionRef.current
+    const resolve = bridge.findMatchDetails
+    if (!visible || searching || replacing || stale || !resolve || revision === null) return
+    const pending = visibleMatches.filter((match) => match.detailsPending)
+    if (!pending.length) return
+    const seq = searchSeqRef.current
+    let cancelled = false
+    // A fast scroll should not queue a page render for every intermediate row.
+    const timer = setTimeout(async () => {
+      try {
+        const details = await resolve(pending, revision)
+        if (cancelled || seq !== searchSeqRef.current) return
+        if (!details || details.length !== pending.length) {
+          setStale(true)
+          return
+        }
+        setMatches((current) => {
+          if (current !== matches) return current
+          const next = current.slice()
+          pending.forEach((match, i) => {
+            const updated = { ...match, ...details[i] }
+            delete updated.pendingCellList
+            delete updated.detailsPending
+            next[match.index] = updated
+          })
+          return next
+        })
+      } catch (err) {
+        if (!cancelled && seq === searchSeqRef.current) {
+          setErrorNotice({
+            key: 'findErrorFailed',
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
+      }
+    }, 50)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [bridge, matches, visibleMatches, visible, searching, replacing, stale])
 
   const styleOptions = useMemo(() => {
     if (!styleFilter || styles.includes(styleFilter)) return styles
@@ -815,7 +861,7 @@ export function FindTab({
           <button
             type="button"
             className="find-action-btn"
-            disabled={matches.length === 0 || !lastExecutedOptions || busy}
+            disabled={matches.length === 0 || !lastExecutedOptions || busy || stale}
             data-find-action="replace-all"
             onClick={handleReplaceAll}
           >
@@ -956,7 +1002,7 @@ export function FindTab({
                       </div>
                       <div className="find-row-meta">
                         <span className="find-meta-page">
-                          {t('findPageLabel', { page: match.page })}
+                          {match.detailsPending ? '…' : t('findPageLabel', { page: match.page })}
                         </span>
                         <span className="find-meta-scope" data-find-scope={match.kind}>
                           {t(scopeLabelKey(match.kind))}

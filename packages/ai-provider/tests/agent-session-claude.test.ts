@@ -920,3 +920,34 @@ describe('relays of the person’s MCP servers (user MCP spec 9)', () => {
     )
   })
 })
+
+describe('the app runtime in the program environment', () => {
+  const commandEnv = {
+    pathPrepend: ['C:\\IeumOffice\\resources\\python'],
+    vars: {
+      PYTHONDONTWRITEBYTECODE: '1',
+      GOSU_RENDER_CMD: '["C:\\\\IeumOffice\\\\IeumOffice.exe","--headless-render-pages"]',
+    },
+    readableDirs: ['C:\\IeumOffice'],
+  }
+
+  it('puts the bundled Python first on PATH with its variables and the render command', async () => {
+    const { session, harness } = await start(() => undefined, { commandEnv })
+    const env = harness.spawnCalls[0]!.options.env ?? {}
+    expect(env.PATH!.startsWith('C:\\IeumOffice\\resources\\python;')).toBe(true)
+    expect(env.PATH).toContain('C:\\Windows')
+    expect(env.PYTHONDONTWRITEBYTECODE).toBe('1')
+    expect(env.GOSU_RENDER_CMD).toBe(commandEnv.vars.GOSU_RENDER_CMD)
+    expect(env.ANTHROPIC_API_KEY).toBeUndefined()
+    session.stop()
+  })
+
+  it('adds nothing when the app gives no additions', async () => {
+    const { session, harness } = await start(() => undefined)
+    const env = harness.spawnCalls[0]!.options.env ?? {}
+    expect(env.PATH).not.toContain('IeumOffice')
+    expect(env.PYTHONDONTWRITEBYTECODE).toBeUndefined()
+    expect(env.GOSU_RENDER_CMD).toBeUndefined()
+    session.stop()
+  })
+})

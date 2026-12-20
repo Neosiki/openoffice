@@ -77,6 +77,11 @@ export const cs = {
     'Dorazilo {lines} řádků, než se generování přerušilo. Ponechat tuto část, nebo zahodit?',
   aiPartialAdopt: 'Ponechat',
   aiPartialDiscard: 'Zahodit',
+  aiSampleTitle: 'Použít v diagramu ukázková čísla?',
+  aiSampleBody:
+    'AI chce nakreslit diagramy ({n}) s vymyšlenými ukázkovými čísly místo skutečných dat. Každý bude označen jako ukázková data.',
+  aiSampleAllow: 'Použít ukázku',
+  aiSampleDecline: 'Nepřidávat',
   aiWaitingConfirm: 'Čeká na vaše potvrzení',
   aiWaitingAnswer: 'Čeká na vaše odpovědi',
   aiWaitingChoice: 'Čeká na vaši volbu',

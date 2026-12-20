@@ -41,6 +41,15 @@ function cspIndex(copy: string): number {
 }
 
 describe('the HTML preview copy', () => {
+  it('preserves embedded HTML after inserting the CSP without injecting an inspector', () => {
+    const code = `const html = "<body>${'x'.repeat(512)}</body>"`
+    const copy = copyOf(`<html><head></head><body><script>${code}</script><p>end</p></body></html>`)
+    expect(copy).toContain(PREVIEW_CSP)
+    expect(copy).not.toContain('data-gx-inspector')
+    expect(copy).toContain(`>${code}</script>`)
+    expect(copy).toContain('>end</p></body></html>')
+  })
+
   it('puts the CSP first in <head> with the exact policy', () => {
     const copy = copyOf(PAGE)
     expect(PREVIEW_CSP).toBe(

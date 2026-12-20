@@ -1220,6 +1220,34 @@ describe('mobile table structure: command routing and @rhwp/core engine API pari
     mob.bridge.doc.free()
   })
 
+  it('leaves the caret in its cell when a row or a column is put in', () => {
+    const { bytes, pos } = makeDocWithTable(4, 3)
+    const ci = pos.controlIndex!
+    // 3행 2열 is the eighth cell of the 4 × 3 table; a fourth column makes that number 2행 4열
+    const start: CursorPos = {
+      ...pos,
+      cellIndex: 7,
+      cellPath: [{ controlIndex: ci, cellIndex: 7, cellParaIndex: 0 }],
+    }
+    const run = createMobileTableStructure()
+    const cases = [
+      ['insertRowAbove', 3, 1],
+      ['insertRowBelow', 2, 1],
+      ['insertColLeft', 2, 2],
+      ['insertColRight', 2, 1],
+    ] as const
+    for (const [action, row, col] of cases) {
+      const mob = createStudioHarness(new HwpDocument(bytes), start)
+      Object.assign(mob.ih.cursor, { moveTo: mob.setPos })
+      expect(readMobileTableState(mob.services)).toMatchObject({ row: 2, col: 1 })
+      const res = run(mob.services, { action })
+      expect(res, action).toMatchObject({ ok: true, state: { row, col } })
+      const at = mob.ih.getCursorPosition()
+      expect(at.cellPath?.at(-1)?.cellIndex, action).toBe(at.cellIndex)
+      mob.bridge.doc.free()
+    }
+  })
+
   it('matches direct @rhwp/core path APIs on nested table (table inside a table) and table inside a text box', async () => {
     const run = createMobileTableStructure()
 

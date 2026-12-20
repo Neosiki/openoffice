@@ -23,9 +23,11 @@ import {
 import { createDefaultOptions } from '@genoffice/print-layout/plan'
 import { HwpAiDock } from './ai/AiDock'
 import { DocCheckPanel } from './check/DocCheckPanel'
+import { createFormReviewSession } from './check/form-review-session'
 import { useMenuDock } from './menu-dock'
 import { createAgentBridge } from './ai/agent-bridge'
 import { afterPrefillTaken, easyWordsRequest, type AiPrefill } from './ai/easy-words'
+import { placeBuiltDocument, type BuiltPlacement, type BuiltSpot } from './ai/gosu-build-tool'
 import {
   DIRTY_EVENT,
   EASY_WORDS_EVENT,
@@ -83,7 +85,12 @@ import {
 import type { BibLibraryErrorInfo, BibNearLimitInfo } from './workpane/BibliographyTab'
 import { openDocumentsDroppedOn } from './editor-drop'
 import { hwpPresentationKeyOf } from './presentation-keys'
-import { checkStalenessBeforePrint, gatherPrintJob, runWithPrintStalenessCheck } from './print-flow'
+import {
+  checkStalenessBeforePrint,
+  gatherPrintJob,
+  resolveInitialPrintPage,
+  runWithPrintStalenessCheck,
+} from './print-flow'
 import { PrintPreview } from './preview/PrintPreview'
 import {
   RECOVERY_TICK_MS,
@@ -93,6 +100,7 @@ import {
 } from './recovery-flow'
 import {
   checkStalenessBeforeAction,
+  isBackupBesideDocument,
   runSave,
   runSubmissionSave,
   type SaveEditorPort,
@@ -103,7 +111,13 @@ import {
 } from './save-flow'
 import { AUTOSAVE_IDLE_MS, startAutosave } from './autosave-flow'
 import { PASSWORD_FLAG } from '../../scripts/rhwp-patches.mjs'
-import { STUDIO_SETTINGS_KEY, seededStudioSettings, studioUrl } from './studio-settings'
+import {
+  STUDIO_SETTINGS_KEY,
+  defaultZoomCommand,
+  seededStudioSettings,
+  studioUrl,
+} from './studio-settings'
+import { loadDocDefaultZoom } from '@genoffice/ui/doc-zoom-pref'
 import { hwpFormatOfPath } from '../shared/ipc'
 import type {
   BeginSaveMode,
@@ -167,6 +181,16 @@ const isBridgeTimeout = (error: unknown) =>
   error instanceof Error && error.message.startsWith('Request timeout')
 /** The user closed the editor's PDF import dialog (a PDF opened to be converted, decision 0116). */
 const isPdfImportCancelled = (error: unknown) => detailOf(error).includes('PDF_IMPORT_CANCELLED')
+
+/**
+ * Settings → General "Default document zoom", applied once the document is laid
+ * out. A failed command leaves the studio's own zoom: the document is still usable.
+ */
+async function applyDefaultZoom(editor: RhwpEditor): Promise<void> {
+  const percent = await loadDocDefaultZoom(window.hwpApi.getDocDefaultZoom)
+  const command = defaultZoomCommand(localStorage.getItem(STUDIO_SETTINGS_KEY), percent)
+  if (command) await editor.commands.execute(command).catch(() => undefined)
+}
 
 function savePortOf(editor: RhwpEditor): SaveEditorPort {
   const agent = createAgentBridge(() => editor)
@@ -237,6 +261,7 @@ function bytesOfBase64(text: string): Uint8Array {
 }
 
 export default function App() {
+  const [recoverLateOpen, setRecoverLateOpen] = useState(false)
   const { t, lang } = useI18n()
   const appRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
@@ -277,6 +302,13 @@ export default function App() {
    */
   const aiOn = aiVisible(useAppChoice(window.aiOfficeEditorChoice))
   const [checkOpen, setCheckOpen] = useState(false)
+  const [reviewFocus, setReviewFocus] = useState(0)
+  const checkButton = useRef<HTMLButtonElement>(null)
+  const closeCheck = useRef<(() => void) | null>(null)
+  const showFormReview = useCallback(() => {
+    setCheckOpen(true)
+    setReviewFocus((n) => n + 1)
+  }, [])
   /**
    * a request for the AI panel; `nonce` says it is a new one. The check panel's waits in the
    * input box, the editor's 쉬운 말로 풀기 runs at once (`autoRun`)
@@ -373,6 +405,9 @@ export default function App() {
       }),
     [pluginBridge],
   )
+  const formReview = useMemo(() => createFormReviewSession(agentBridge), [agentBridge])
+  useEffect(() => () => formReview.reset(), [formReview])
+
   /** the app's buttons over the right end of the editor's menu-tab row (menu-dock.ts) */
   const editorFrame = useCallback(() => editorRef.current?.element ?? null, [])
   const reserveMenuSpace = useCallback(
@@ -442,6 +477,7 @@ export default function App() {
           // its first save (Save As)
           const blank = new Uint8Array(await (await fetch(blankHwpUrl)).arrayBuffer())
           await editor.loadFile(blank, BLANK_NAME, { skipUnsavedGuard: true })
+          await applyDefaultZoom(editor)
           if (!disposed) setPhase('ready')
           return
         }
@@ -461,12 +497,20 @@ export default function App() {
           skipUnsavedGuard: true,
         })
         if (disposed) return
+        await applyDefaultZoom(editor)
+        if (disposed) return
+        // a document the AI built is unsaved from the start: closing it asks to save
+        if (copy?.built) {
+          restoredRef.current = true
+          window.hwpApi.setDirty(true)
+        }
         setPhase('ready')
         if (await window.hwpApi.trackingDropped().catch(() => false)) {
           if (!disposed) setNotice({ tone: 'info', key: 'openedTracked', sticky: true })
         }
       } catch (error) {
         if (disposed) return
+        if (editor) setRecoverLateOpen(true)
         if (editor && isBridgeTimeout(error)) return
         setPhase('failed')
         if (detailOf(error).includes('HWP_PASSWORD_CANCELLED')) return
@@ -492,19 +536,25 @@ export default function App() {
   // a document can arrive after the load call gave up or failed (a password
   // entered late, a second try in the editor's own prompt): notice it and go on
   useEffect(() => {
-    if (phase !== 'loading' && phase !== 'failed') return
+    if (!recoverLateOpen || phase === 'ready') return
+    let disposed = false
     const timer = setInterval(() => {
       void editorRef.current?.commands
         .context()
         .then((context) => {
-          if (context.hasDocument !== true) return
+          // Parsing sets hasDocument before initialization clears the dirty flag.
+          // Allowing edits in that gap can make the next manual save a no-op.
+          if (disposed || context.documentReady !== true) return
           setPhase('ready')
           setNotice((current) => (current?.key === 'openFailed' ? null : current))
         })
         .catch(() => {})
     }, ARRIVAL_POLL_MS)
-    return () => clearInterval(timer)
-  }, [phase])
+    return () => {
+      disposed = true
+      clearInterval(timer)
+    }
+  }, [phase, recoverLateOpen])
 
   // mirror the editor's unsaved state to the main process, which owns the close prompt: the
   // app's plugin passes each change on in the same task as the edit, so an edit followed at
@@ -524,6 +574,8 @@ export default function App() {
     }
     const check = async () => {
       if (asking || savingRef.current) return
+      // Typing, undo and document swaps can all leave the dirty bit unchanged.
+      void formReview.checkRevision()
       asking = true
       const seen = changes
       try {
@@ -541,6 +593,7 @@ export default function App() {
     let memoTick: ReturnType<typeof setTimeout> | null = null
     const onChange = (event: Event) => {
       changes += 1
+      void formReview.checkRevision()
       // the memo list may have gained or lost a memo (a paste adds one)
       if (memoTick) clearTimeout(memoTick)
       memoTick = setTimeout(() => setDocTick((tick) => tick + 1), MEMO_TICK_MS)
@@ -570,7 +623,7 @@ export default function App() {
       frame?.removeEventListener(MEMO_REMOVED_EVENT, onMemoEvent)
       frame?.removeEventListener(MEMO_NOT_COPIED_EVENT, onMemoEvent)
     }
-  }, [phase, agentBridge])
+  }, [phase, agentBridge, formReview])
 
   /** Save, close and quit wait for the memo editor (spec 3.2): say so, do not discard its text. */
   const showMemoBlocked = useCallback(() => {
@@ -1078,24 +1131,33 @@ export default function App() {
             formatRef.current = savedFormat
             setDocFormat(savedFormat)
           }
-          const backup = outcome.backupPath ? { name: fileNameOf(outcome.backupPath) } : null
+          const backupNotice: { key: 'backupKept' | 'backupKeptAt'; params: Params } | null =
+            outcome.backupPath
+              ? isBackupBesideDocument(outcome.path, outcome.backupPath)
+                ? { key: 'backupKept', params: { name: fileNameOf(outcome.backupPath) } }
+                : { key: 'backupKeptAt', params: { path: outcome.backupPath } }
+              : null
           if (outcome.memosLost) {
             // stays until dismissed: the file is written, but some memos are not in it
             setNotice({
               tone: 'error',
               key: 'memoHwpxLost',
               params: { count: outcome.memosLost },
-              ...(backup ? { detail: t('backupKept', backup) } : {}),
+              ...(backupNotice ? { detail: t(backupNotice.key, backupNotice.params) } : {}),
             })
           } else if (outcome.tailsLost) {
             // stays until dismissed: the file is written, but may not open in Hangul
             setNotice({
               tone: 'error',
               key: 'savedTailsLost',
-              ...(backup ? { detail: t('backupKept', backup) } : {}),
+              ...(backupNotice ? { detail: t(backupNotice.key, backupNotice.params) } : {}),
             })
           } else if (!automatic) {
-            setNotice(backup ? { tone: 'info', key: 'backupKept', params: backup } : null)
+            setNotice(
+              backupNotice
+                ? { tone: 'info', key: backupNotice.key, params: backupNotice.params }
+                : null,
+            )
           }
           return true
         }
@@ -1122,7 +1184,9 @@ export default function App() {
                     ? 'saveTracked'
                     : outcome.reason === 'verify'
                       ? 'saveVerifyFailed'
-                      : 'saveFailed',
+                      : outcome.reason === 'backup_dir'
+                        ? 'saveBackupDirFailed'
+                        : 'saveFailed',
               ...(verifyDetail
                 ? { detail: verifyDetail, action: 'saveAsHwpx' as const }
                 : outcome.detail
@@ -1173,7 +1237,9 @@ export default function App() {
         const name = fileNameOf(outcome.path)
         const backupDetail = outcome.backupPath
           ? translateSubmission(lang, 'submissionBackupKept', {
-              name: fileNameOf(outcome.backupPath),
+              name: isBackupBesideDocument(outcome.path, outcome.backupPath)
+                ? fileNameOf(outcome.backupPath)
+                : outcome.backupPath,
             })
           : undefined
         if (outcome.tailsLost) {
@@ -1208,13 +1274,17 @@ export default function App() {
                         before: outcome.verify?.pageCountBefore ?? 0,
                         after: outcome.verify?.pageCountAfter ?? 0,
                       })
-                    : outcome.reason === 'export'
-                      ? translateSubmission(lang, 'submissionFailedExport', {
+                    : outcome.reason === 'backup_dir'
+                      ? translateSubmission(lang, 'submissionFailedBackupDir', {
                           error: outcome.detail ?? '',
                         })
-                      : translateSubmission(lang, 'submissionFailedWrite', {
-                          error: outcome.detail ?? '',
-                        })
+                      : outcome.reason === 'export'
+                        ? translateSubmission(lang, 'submissionFailedExport', {
+                            error: outcome.detail ?? '',
+                          })
+                        : translateSubmission(lang, 'submissionFailedWrite', {
+                            error: outcome.detail ?? '',
+                          })
         setNotice({ tone: 'error', text })
       }
       return false
@@ -1584,17 +1654,17 @@ export default function App() {
         if (verdict === 'cancel') return
         if (previewRef.current || printingRef.current) return
       }
-      let page = 1
-      try {
-        const context = await editorRef.current?.getSelectionContext()
-        if (context && Number.isInteger(context.page) && context.page > 0) page = context.page
-      } catch {
-        // no caret yet: open at the first page
-      }
+      const initialPage = await resolveInitialPrintPage({
+        caretPage: () => pluginBridge.caretPage(),
+        getSelectionContext: editorRef.current
+          ? () => editorRef.current!.getSelectionContext()
+          : undefined,
+      })
+      if (previewRef.current || printingRef.current) return
       previewRef.current = true
-      setPreview({ open: true, initialPage: page - 1, initialDestination })
+      setPreview({ open: true, initialPage, initialDestination })
     },
-    [phase, runStalePrompt],
+    [phase, pluginBridge, runStalePrompt],
   )
 
   const runQuickPrintHwp = useCallback(
@@ -2096,6 +2166,7 @@ export default function App() {
       if (res.mode === 'current') {
         if (!editor) return { ok: false, error: 'The editor is not ready.' }
         await editor.loadFile(res.bytes, res.name, { skipUnsavedGuard: true })
+        formReview.reset()
         formatRef.current = res.format
         setDocFormat(res.format)
         copyNameRef.current = res.name
@@ -2105,8 +2176,74 @@ export default function App() {
       }
       return { ok: true, mode: res.mode, title: res.name }
     },
-    [agentBridge, filePath],
+    [agentBridge, filePath, formReview],
   )
+
+  /** shows a built document in this tab: unsaved, offered as .hwpx on its first save */
+  const showBuiltDocument = useCallback(
+    async (bytes: Uint8Array, name: string, unsaved: boolean): Promise<void> => {
+      const editor = editorRef.current
+      if (!editor) throw new Error('The editor is not ready.')
+      await editor.loadFile(bytes, name, { skipUnsavedGuard: true })
+      formReview.reset()
+      formatRef.current = 'hwpx'
+      setDocFormat('hwpx')
+      copyNameRef.current = name
+      if (unsaved) {
+        restoredRef.current = true
+        window.hwpApi.setDirty(true)
+      }
+      setDocTick((tick) => tick + 1)
+    },
+    [formReview],
+  )
+
+  /** the AI's build_document: where its result may go (gosu-build-tool.ts decides with main) */
+  const placeBuilt = useCallback(
+    (bytes: Uint8Array, name: string, earlier: BuiltSpot | null): Promise<BuiltPlacement> => {
+      const place = window.hwpApi.placeBuiltDocument
+      if (!place) return Promise.resolve({ ok: false, error: 'no tab can be opened here' })
+      return placeBuiltDocument(
+        {
+          hasFile: () => !!filePath || openedFileRef.current,
+          saved: () => !!filePath,
+          editorDirty: async () => {
+            const editor = editorRef.current
+            if (!editor) return true
+            return (await editor.commands.context()).isDirty === true
+          },
+          documentText: () => agentBridge.readText(),
+          place,
+          load: (loaded, loadedName) => showBuiltDocument(loaded, loadedName, true),
+          settle: async (commit, loaded) => {
+            await window.hwpApi.settleBuiltDocument?.(commit, loaded)
+          },
+        },
+        bytes,
+        name,
+        earlier,
+      )
+    },
+    [agentBridge, filePath, showBuiltDocument],
+  )
+
+  // a tab a build opened shows the same conversation's next build while nobody edited or
+  // saved it; the editor's own flag says whether its document changed since it was loaded
+  const filePathRef = useRef(filePath)
+  filePathRef.current = filePath
+  useEffect(() => {
+    const listen = window.hwpApi.onReplaceBuiltDocument
+    if (!listen) return
+    return listen(async ({ bytes, name }, claim) => {
+      const editor = editorRef.current
+      if (!editor || filePathRef.current) return false
+      if ((await editor.commands.context()).isDirty === true) return false
+      // too late (the result went to a new tab meanwhile): leave this one as it is
+      if (!(await claim())) return false
+      await showBuiltDocument(bytes, name, true)
+      return true
+    })
+  }, [showBuiltDocument])
 
   return (
     <div
@@ -2152,8 +2289,9 @@ export default function App() {
             <button
               type="button"
               className="hwp-topbar-button"
+              ref={checkButton}
               aria-pressed={checkOpen}
-              onClick={() => setCheckOpen((open) => !open)}
+              onClick={() => (checkOpen ? closeCheck.current?.() : setCheckOpen(true))}
             >
               {t('checkTitle')}
             </button>
@@ -2203,6 +2341,8 @@ export default function App() {
             both can be out at once, and both need an open document. The preview covers both. */}
         {phase === 'ready' && !preview.open && aiOn && (
           <HwpAiDock
+            formReview={formReview}
+            onOpenFormReview={showFormReview}
             open={aiOpen}
             setOpen={setAiOpen}
             bridge={agentBridge}
@@ -2212,6 +2352,7 @@ export default function App() {
             onPrefillTaken={takeAiPrefill}
             marksOnPage={marksOnPage}
             loadGeneratedHwpx={loadGeneratedHwpx}
+            placeBuiltDocument={placeBuilt}
           />
         )}
         {phase === 'ready' && (
@@ -2301,7 +2442,14 @@ export default function App() {
               bridge={agentBridge}
               format={docFormat}
               revision={docRevision}
-              onClose={() => setCheckOpen(false)}
+              formReview={formReview}
+              focusRequest={reviewFocus}
+              closeRef={closeCheck}
+              onClose={() => {
+                setCheckOpen(false)
+                setReviewFocus(0)
+                checkButton.current?.focus()
+              }}
               onHandOff={
                 aiOn
                   ? (request) => {

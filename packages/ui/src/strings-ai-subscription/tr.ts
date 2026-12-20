@@ -200,4 +200,105 @@ export const tr = {
     'AI panelinde ve Ajan modunda resmi Antigravity CLI ACP protokolü üzerinden çalışır. Google’ın şartlarına göre Google çalışanları ve yüklenicileri paylaşılan içeriği görebilir ve içerik Google ürünlerini geliştirmek için kullanılabilir; bu yüzden gizli materyal göndermeyin. Geliştirme için kullanılıp kullanılmayacağı Antigravity ayarlarından belirlenir. Yalnızca 18 yaş ve üzeri içindir. Bu uygulamadan çalıştırıldığında plan sınırı aşılsa da AI kredisi harcanmaz.',
   errChatOnly:
     '{provider} bağlantısı yalnızca AI sohbetinde çalışır. Bu iş için Ayarlar → AI bölümünden başka bir AI seçin.',
+  freeSolarDesc:
+    'Oturum açmadan ve API anahtarı olmadan günde 100 ücretsiz sohbete kadar. Uzun bir görev birkaç sohbet sayılabilir. Yalnızca açıkken kullanılır ve başka bir yapay zekâ kendiliğinden ona geçmez.',
+  freeSolarTurnOn: 'Aç',
+  freeSolarTurnOff: 'Kapat',
+  freeSolarOn: 'Açık',
+  freeSolarOff: 'Kapalı',
+  freeSolarStarting: 'Başlatılıyor…',
+  freeSolarQuota:
+    'Bugün kalan ücretsiz sohbet: {remaining}/{limit} (Kore saatiyle gece yarısı sıfırlanır)',
+  freeSolarPrivacy:
+    'Açıkken sohbetiniz ve bu kurulumun ücretsiz kullanım belirteci Solar Free hizmetine gönderilir. Hizmet ülkeyi ve ağı bağlantı adresinden belirler. İsteğe bağlı onay vermezseniz sohbetleriniz saklanmaz.',
+  errSolarDaily: 'Bugünkü ücretsiz sohbetler bitti. Kore saatiyle gece yarısı sıfırlanır.',
+  errSolarDailyReset:
+    'Bugünkü ücretsiz sohbetler bitti. {time} itibarıyla yeniden kullanabilirsiniz.',
+  errSolarNetworkDaily:
+    'Bu ağın bugünkü ücretsiz kullanımı bitti. Başka bir ağ kullanın veya Kore saatiyle gece yarısından sonra yeniden deneyin.',
+  errSolarMonth: 'Bu ayın Solar Free kotası bitti. Gelecek ay yeniden kullanabilirsiniz.',
+  errSolarShared:
+    'Bugün birden fazla ağdan kullanıldığı için ücretsiz kullanım bu ağda sınırlandı. Bugün daha önce kullandığınız ağlarda çalışmaya devam eder.',
+  errSolarTooNew: 'Ücretsiz kullanım bir süre sınırlandı. Birkaç saat sonra yeniden deneyin.',
+  errSolarRevoked:
+    "Ücretsiz kullanım izni geri alındı. Ayarlar → Yapay Zekâ bölümünden Solar Free'yi yeniden açın.",
+  errSolarRegion:
+    'Şu anda yurt dışından Solar Free yeni başlatılamıyor. Daha sonra yeniden deneyin.',
+  errSolarNetwork: 'Bu ağda (bulut veya barındırma) Solar Free kullanılamaz.',
+  errSolarInstallLimit:
+    'Bu ağda çok fazla kurulum ücretsiz kullanımı başlattı. Yarın yeniden deneyin.',
+  errSolarPaused: 'Solar Free duraklatıldı. Uygulama bir sonraki açılışında yeniden denetlenir.',
+  errSolarInstallsPaused: 'Solar Free şu anda başlatılamıyor. Daha sonra yeniden deneyin.',
+  errSolarTooLarge: 'İçerik çok uzun. Sohbeti kısaltıp yeniden deneyin.',
+  errSolarRejected: 'İstek işlenemedi. İçeriği kısaltın veya görselleri çıkarıp yeniden deneyin.',
+  errSolarFailed: 'İstek işlenemedi.',
+  errSolarUnavailable: 'Geçici bir hata oluştu. Birazdan yeniden deneyin.',
+  errSolarUnreachable: "Solar Free'ye ulaşılamadı. İnternet bağlantınızı denetleyin.",
+  errSolarOffTopic:
+    'Solar Free yalnızca bu uygulamadaki belge işleri içindir. Bunun yerine belgenizle ilgili bir istek gönderin.',
+  connectFreeSolarTitle: 'Solar Free kapalı',
+  connectFreeSolarBody:
+    "Oturum açmadan hemen kullanmak için Ayarlar → Yapay Zekâ bölümünden Solar Free'yi açın. Başka bir yapay zekâ da seçebilirsiniz.",
+  freeSolarQuotaLine: 'Bugün {limit} ücretsiz sohbetin {remaining} tanesi kaldı',
+  freeSolarQuotaTip: 'Bugün {remaining} ücretsiz sohbet kaldı',
+  freeSolarStatusOn: 'Bağlı',
+  freeSolarStatusInUse: 'Bağlı · kullanımda',
+  freeSolarStatusOff: 'Bağlı değil',
+  freeSolarBadgeFree: 'Ücretsiz',
+  freeSolarBadgeKey: 'Kendi anahtarı',
+  freeSolarKeyOpen: 'Kendi Upstage anahtarımı kullan',
+  freeSolarKeyTitle: 'Upstage API anahtarı',
+  freeSolarKeyMake: 'Anahtar oluştur',
+  freeSolarKeyConnect: 'Bağlan',
+  freeSolarKeyCost: 'Kendi Upstage anahtarınızla Upstage hesabınızdan ücret alınır.',
+  freeSolarKeyInUse: 'Upstage anahtarınız · günlük sınır yok, Upstage hesabınızdan ücretlendirilir',
+  freeSolarKeyDisconnect: 'Anahtar bağlantısını kes',
+  freeSolarKeyInvalid: 'Bu anahtar kullanılamaz. Anahtarın tamamını kopyaladığınızı denetleyin.',
+  freeSolarKeyNetwork: 'Anahtar denetlenemedi. İnternet bağlantınızı denetleyip yeniden basın.',
+  freeSolarOtherAi: 'Diğer yapay zekâ ayarları',
+  freeSolarExhausted:
+    'Bugünkü {limit} Solar Free sohbeti bitti. {time} itibarıyla yeniden ücretsiz kullanabilirsiniz.',
+  freeSolarStartTitle: 'Solar Free ile başlayın',
+  freeSolarStartBody:
+    "Anahtar ve kayıt gerekmez, günde 100 sohbete kadar ücretsiz. Uzun bir görev birkaç sohbet sayılabilir. Yapay zekâya gönderdikleriniz Upstage'e gider; isteğe bağlı onay vermezseniz sohbetleriniz saklanmaz.",
+  guideOtherFreeTitle: 'Başka bir ücretsiz yapay zekâ bağlayın',
+  guideOtherFreeBody: 'OpenRouter veya Google Gemini bağlayın.',
+  freeSolarSectionTitle: 'Ücretsiz kullan',
+  freeSolarSectionBody:
+    'Abonelik olmadan da ücretsiz bir yapay zekâ bağlayıp hemen kullanabilirsiniz. Günlük bir sınır vardır.',
+  freeSolarProvidedBy: "Upstage'in sunduğu ücretsiz yapay zekâ",
+  freeSolarOfferTitle: 'Şimdi Solar Free ile gönderilsin mi?',
+  freeSolarOfferBody:
+    "Oturum açmadan günde 100 sohbete kadar ücretsiz. Uzun bir görev birkaç sohbet sayılabilir. Gönderdikleriniz Upstage'e gider; isteğe bağlı onay vermezseniz sohbetleriniz saklanmaz.",
+  freeSolarOfferSend: 'Solar Free ile gönder',
+  freeSolarOfferOther: 'Başka bir yapay zekâ bağla',
+  // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
+  freeSolarCollector: 'Toplayan: Upstage',
+  freeSolarNoticeLead:
+    'Solar Free hizmetinin sunulması için aşağıdaki bilgiler, onay verip vermemenizden bağımsız olarak otomatik toplanır.',
+  freeSolarNoticeItems:
+    'Öğeler: bağlantı bilgileri (IP), uygulama kurulum belirteci, hizmet kullanım kayıtları\nAmaç: Solar Free kimlik doğrulaması, kullanım sınırı yönetimi, kötüye kullanımın önlenmesi\nSaklama süresi: 1 yıl',
+  freeSolarPrivacyPolicy: 'Gizlilik Politikası',
+  freeSolarDataLead:
+    'Sohbetleriniz yalnızca aşağıdaki iki maddeye de onay verirseniz saklanır. Onay vermezseniz sohbetleriniz yalnızca yanıt üretmek için kullanılır ve saklanmaz.',
+  freeSolarDataAll: 'Tüm isteğe bağlı maddeleri onaylıyorum',
+  freeSolarDataUse: '[İsteğe bağlı] 1. Sohbetlerin kullanılmasına onay',
+  freeSolarDataUseDetail:
+    'Sohbetleriniz (istekler ve yanıtlar) saklanır; hizmet teşhisi, model değerlendirmesi ve model eğitimi için kullanılır.\nSaklama süresi: 1 yıl\nEğitimine yansıtıldığı modeller silinmez.\nOnay vermeyi reddedebilirsiniz; reddetmeniz Solar Free kullanımınızı kısıtlamaz.',
+  freeSolarDataUseTerms: 'Hizmet Koşulları, Madde 22',
+  freeSolarDataPersonal: '[İsteğe bağlı] 2. Kişisel verilerin toplanmasına ve kullanılmasına onay',
+  freeSolarDataPersonalDetail:
+    'Öğeler: sohbetlerinizde bulunan kişisel veriler\nAmaç: hizmet teşhisi, model değerlendirmesi, model eğitimi\nTelefon numarası ve e-posta adresi gibi kişisel veriler saklanmadan önce gizlenir.\nSaklama süresi: 1 yıl\nOnay vermeyi reddedebilirsiniz; reddetmeniz Solar Free kullanımınızı kısıtlamaz.',
+  freeSolarDataDetails: 'Ayrıntılar',
+  freeSolarDataWithdraw:
+    'Bunu Ayarlar’dan istediğiniz zaman kapatabilirsiniz. Kapattıktan sonra hiçbir şey saklanmaz ve saklanan özgün veriler 5 gün sonra silinir.',
+  freeSolarDataNoDrive: 'Onay açıkken Google Drive dosyaları Solar Free’ye gönderilmez.',
+  freeSolarDataAgreedOn: '{date} tarihinde onaylandı',
+  freeSolarDataWithdrawn:
+    'Bundan sonra hiçbir şey saklanmaz. Saklanan özgün veriler 5 gün sonra silinir.',
+  freeSolarMinAge:
+    'Solar Free yalnızca 14 yaş ve üzeri içindir. 14 yaşından küçükler için yasal temsilcinin onayı gerekir.',
+  freeSolarTermsName: 'Upstage Hizmet Koşulları',
+  freeSolarTermsPress: '[{button}] düğmesine basarak {terms}nı kabul etmiş sayılırsınız.',
+  // every language but Korean carries the English text until then
 } satisfies Record<keyof typeof zh, string>

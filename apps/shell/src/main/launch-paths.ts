@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { imageEditorOn, isPlainPicture } from './image-editor-on'
 
 /** Every extension the suite opens; also the contract the packaged file
  *  associations must advertise (tests/file-associations.test.ts), so a file
@@ -29,6 +30,12 @@ export const LAUNCHABLE_EXTS = [
   'vsdx',
   'whiteboard',
   'excalidraw',
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'gif',
+  'bmp',
 ] as const
 
 /**
@@ -76,12 +83,17 @@ function payloadLaunchPaths(additionalData: unknown): string[] {
   return paths
 }
 
+/** A picture named on the command line is no document while the image editor is not offered. */
+function launchable(path: string): boolean {
+  return SUPPORTED_LAUNCH_RE.test(path) && (imageEditorOn() || !isPlainPicture(path))
+}
+
 export function collectLaunchPaths(
   argv: readonly string[],
   additionalData?: unknown,
   exists: (path: string) => boolean = existsSync,
 ): string[] {
-  const supported = argv.filter((path) => SUPPORTED_LAUNCH_RE.test(path) && exists(path))
+  const supported = argv.filter((path) => launchable(path) && exists(path))
   const payload = payloadLaunchPaths(additionalData)
   const fallback =
     supported.length === 0 && payload.length === 0

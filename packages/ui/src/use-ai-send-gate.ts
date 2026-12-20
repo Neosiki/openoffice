@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  freeSolarBridge,
   isSubscriptionProvider,
   providerSelectionOf,
+  type AiProviderId,
   type AiSettings,
   type AiSubscriptionProviderId,
   type AiSubscriptionStatuses,
@@ -9,11 +11,13 @@ import {
 import {
   aiFailedCheckProviders,
   aiConnectPromptChoice,
+  aiFreeSolarOfferFits,
   aiHeldRequestStep,
   aiHoldReason,
   aiSendGate,
   changeStoredAiSettings,
   withAiContinueProvider,
+  withAiFreeSolarOn,
   withAiSubscriptionNoticeSeen,
   type AiConnectPromptChoice,
   type AiHeldReason,
@@ -63,6 +67,11 @@ export interface AiSendGateArgs<R, S extends AiSettings = AiSettings> {
    * another connection, lets the request go.
    */
   readonly holdOnCheckFailure?: boolean | undefined
+  /**
+   * open Settings › AI, for "Connect another AI" on the Solar Free question;
+   * the window's Solar Free bridge opens it when absent
+   */
+  readonly openSettings?: (() => void) | undefined
   /** the panel wrote the settings: lets an app that keeps its own copy update it at once */
   readonly onSettingsSaved?: ((settings: S) => void) | undefined
   /**
@@ -105,7 +114,7 @@ export interface AiSendGateController<R, S extends AiSettings = AiSettings> {
    * "Continue with <provider>" on a blocked run: store that provider as the
    * selection, then run `rerun` (the last user message with its attachments).
    */
-  readonly continueWith: (provider: AiSubscriptionProviderId, rerun: () => void) => void
+  readonly continueWith: (provider: AiProviderId, rerun: () => void) => void
   /** forget a held request (new chat, panel reset) */
   readonly reset: () => void
 }
@@ -191,6 +200,36 @@ export function useAiSendGate<R, S extends AiSettings = AiSettings>(
   const gate = aiSendGate(live, statuses)
   const peek = (): AiSendGate => aiSendGate(liveRef.current, statusesRef.current)
 
+  // The Solar Free question: only in a window that can turn it on, and only once
+  // its status (a look inside the app, nothing sent out) says no policy keeps it off.
+  const offerFits = aiFreeSolarOfferFits(gate, live, statuses)
+  const [solarAllowed, setSolarAllowed] = useState(false)
+  const [solarBusy, setSolarBusy] = useState(false)
+  const [solarProblem, setSolarProblem] = useState<string | undefined>(undefined)
+  /** a send is waiting for the answer: the question is on screen only then */
+  const [solarAsked, setSolarAsked] = useState(false)
+  const solarBusyRef = useRef(false)
+  useEffect(() => {
+    if (!offerFits) return
+    const bridge = freeSolarBridge()
+    if (!bridge) return
+    let alive = true
+    const read = (status: { policyOff?: true | undefined }) => {
+      if (alive) setSolarAllowed(status.policyOff !== true)
+    }
+    void bridge.status().then(read)
+    const off = bridge.onChanged(read)
+    return () => {
+      alive = false
+      off()
+    }
+  }, [offerFits])
+  const solarAllowedRef = useRef(false)
+  solarAllowedRef.current = solarAllowed
+  /** whether a send now meets the Solar Free question */
+  const offerNow = (): boolean =>
+    solarAllowedRef.current && aiFreeSolarOfferFits(peek(), liveRef.current, statusesRef.current)
+
   const refuse = () => {
     setConnectAttention((n) => n + 1)
     argsRef.current.onNotConnected?.()
@@ -198,9 +237,20 @@ export function useAiSendGate<R, S extends AiSettings = AiSettings>(
 
   const admit = (request: R): boolean => {
     const now = peek()
+    if (offerNow()) {
+      // held for the answer; the composer keeps its text, and nothing goes out yet
+      unpark()
+      heldRef.current = { reason: 'solar', request, text: composerText() }
+      setRequestHeld(true)
+      setSolarAsked(true)
+      setSolarProblem(undefined)
+      setConnectAttention((n) => n + 1)
+      return false
+    }
     const reason = aiHoldReason(now)
     heldRef.current = reason ? { reason, request, text: composerText() } : null
     setRequestHeld(reason !== null)
+    setSolarAsked(false)
     if (now.kind === 'connect') {
       park(request, composerText())
       refuse()
@@ -221,6 +271,15 @@ export function useAiSendGate<R, S extends AiSettings = AiSettings>(
   useEffect(() => {
     const held = heldRef.current
     if (!held) return
+    if (held.reason === 'solar') {
+      // the question answers it; another way to run (a sign-in meanwhile) lets it go
+      if (aiFreeSolarOfferFits(gate, liveRef.current, statusesRef.current)) return
+      if (solarBusyRef.current) return
+      heldRef.current = null
+      setRequestHeld(false)
+      setSolarAsked(false)
+      return
+    }
     const step = aiHeldRequestStep(held.reason, gate)
     if (step.action === 'keep') {
       held.reason = step.reason
@@ -288,22 +347,77 @@ export function useAiSendGate<R, S extends AiSettings = AiSettings>(
     })
   }
 
-  const continueWith = (provider: AiSubscriptionProviderId, rerun: () => void) => {
+  const continueWith = (provider: AiProviderId, rerun: () => void) => {
     void saveChange((latest) => withAiContinueProvider(latest, provider)).then((saved) => {
       if (saved) rerun()
     })
   }
 
+  /** "Send with Solar Free": turn it on as Settings does, then send the held request */
+  const sendWithSolar = () => {
+    const bridge = freeSolarBridge()
+    if (!bridge || solarBusyRef.current) return
+    solarBusyRef.current = true
+    setSolarBusy(true)
+    setSolarProblem(undefined)
+    void bridge
+      .enable()
+      .then(async (result) => {
+        if (!result.ok) {
+          if (aliveRef.current) setSolarProblem(result.code)
+          return
+        }
+        // taken before the save moves the gate, so only this press starts it
+        const held = heldRef.current
+        heldRef.current = null
+        setRequestHeld(false)
+        setSolarAsked(false)
+        const saved = await saveChange(withAiFreeSolarOn)
+        if (saved && held) argsRef.current.start(held.request)
+      })
+      .finally(() => {
+        solarBusyRef.current = false
+        if (aliveRef.current) setSolarBusy(false)
+      })
+  }
+  const openOtherAi = () => {
+    heldRef.current = null
+    setRequestHeld(false)
+    setSolarAsked(false)
+    const open = argsRef.current.openSettings
+    if (open) open()
+    else void freeSolarBridge()?.openSettings()
+  }
+
   const reset = () => {
     heldRef.current = null
     setRequestHeld(false)
+    setSolarAsked(false)
     unpark()
   }
 
+  const promptChoice = aiConnectPromptChoice(gate, requestHeld || parked)
+  const offerShown =
+    promptChoice !== null &&
+    solarAsked &&
+    solarAllowed &&
+    offerFits &&
+    freeSolarBridge() !== undefined
   return {
     gate,
     settings: live,
-    connectChoice: aiConnectPromptChoice(gate, requestHeld || parked),
+    connectChoice:
+      promptChoice && offerShown
+        ? {
+            ...promptChoice,
+            freeSolarOffer: {
+              busy: solarBusy,
+              problem: solarProblem,
+              onSend: sendWithSolar,
+              onOther: openOtherAi,
+            },
+          }
+        : promptChoice,
     connectAttention,
     noticeDue: gate.kind === 'notice',
     admit,

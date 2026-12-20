@@ -6,7 +6,7 @@
 //! ids (`FolderEntry::id`, `IncomingEntry::id`, recent row ids, docKeys) and this service maps
 //! them back.
 
-mod disk;
+pub(crate) mod disk;
 mod stores;
 
 pub(crate) use stores::{FavoriteStore, FolderStore, StoredFolder};
@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 use stores::StoredFavorite;
 pub use tauri_plugin_ieum_mobile::fs::DeviceDocsAccess;
 use tauri_plugin_ieum_mobile::fs::{
@@ -30,6 +30,7 @@ use tauri_plugin_ieum_mobile::fs::{
     NativeHomeError, NativeHomeErrorKind, is_openable_external_url, is_valid_document_name,
     SAF_RECOVERY_DIR, WRITE_WORK_RELATIVE_DIR, has_interrupted_saf_write,
 };
+use crate::storage::received::received_id;
 use uuid::Uuid;
 
 // Message keys of the home commands (spec 3.20). The WebView picks its text by these.
@@ -210,6 +211,9 @@ pub struct RecentMetaEntry {
     pub folder_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub folder_name: Option<String>,
+    /// A kept copy of a document another app handed over (no rename, star, or delete).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub received: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -218,6 +222,9 @@ pub struct StorageUsage {
     pub recovery_bytes: u64,
     pub temp_bytes: u64,
     pub backup_bytes: u64,
+    /// Kept copies of documents other apps handed over (`<app data>/received/`).
+    #[serde(default)]
+    pub received_bytes: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -225,6 +232,8 @@ pub struct StorageUsage {
 pub enum ClearStorageKind {
     Temp,
     Recovery,
+    /// Kept copies of received documents and their recent rows (the open one stays).
+    Received,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -311,6 +320,9 @@ fn picture_mime(name: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
+
+/// Type the Android side gives to text shared without a file (`IeumFilePlugin.kt`).
+const SHARED_TEXT_MIME: &str = "application/x-ieum-shared-text";
 
 fn is_picture(name: &str, mime: Option<&str>) -> bool {
     extension(name).is_some_and(|ext| PICTURE_EXTENSIONS.contains(&ext.as_str()))
@@ -498,6 +510,9 @@ enum Target {
     },
 }
 
+/// Received copies younger than this are kept at start: they may have started the app.
+const INCOMING_KEPT_AT_START: Duration = Duration::from_secs(5 * 60);
+
 pub struct HomeService {
     files: Arc<MobileFileService>,
     /// When this service (and so this app run) started; clearing skips files changed since.
@@ -527,12 +542,32 @@ impl HomeService {
             os_version: OnceLock::new(),
         };
         if let Some(dirs) = service.dirs() {
-            disk::clear_tree_older_than(
-                &dirs.cache_dir.join(INCOMING_RELATIVE_DIR),
-                service.started_at,
-            );
+            // What another app shared to start this run was copied before this service was made.
+            let cutoff = service.started_at - INCOMING_KEPT_AT_START;
+            disk::clear_tree_older_than(&dirs.cache_dir.join(INCOMING_RELATIVE_DIR), cutoff);
         }
+        service.files.prune_received();
         Ok(service)
+    }
+
+    /// The OS share sheet takes files from the app cache only; a kept received copy (app data) is
+    /// copied into the incoming cache folder first (cleared on the next start).
+    fn shareable_path(&self, path: PathBuf, name: &str) -> MobileResult<PathBuf> {
+        let Some(dirs) = self.dirs() else {
+            return Ok(path);
+        };
+        if path.starts_with(&dirs.cache_dir) {
+            return Ok(path);
+        }
+        let folder = dirs
+            .cache_dir
+            .join(INCOMING_RELATIVE_DIR)
+            .join(format!("kept-{}", Uuid::new_v4()));
+        let target = folder.join(name);
+        std::fs::create_dir_all(&folder)
+            .and_then(|()| std::fs::copy(&path, &target).map(|_| ()))
+            .map_err(|e| err(MobileErrorCode::InternalError, KEY_FAILED, &e.to_string()))?;
+        Ok(target)
     }
 
     fn dirs(&self) -> Option<NativeDirs> {
@@ -599,6 +634,13 @@ impl HomeService {
                     .recent_store()
                     .row(id)?
                     .ok_or_else(|| not_found("unknown recent row"))?;
+                if let Some(copy) = self.files.received_copy(&row.uri)? {
+                    return Ok(Target::Received {
+                        mime: mime_for(&copy.name),
+                        name: copy.name,
+                        path: copy.path,
+                    });
+                }
                 Ok(Target::Doc {
                     uri: row.uri,
                     name: row.name,
@@ -977,6 +1019,7 @@ impl HomeService {
             .rows()?
             .into_iter()
             .map(|r| RecentMetaEntry {
+                received: received_id(&r.uri).is_some(),
                 folder_name: r.folder_id.as_ref().and_then(|id| names.get(id).cloned()),
                 folder_id: r.folder_id,
                 id: r.id,
@@ -1303,6 +1346,7 @@ impl HomeService {
                             .favorite_store()
                             .remove_where(|f| f.doc_key == doc_key || same_location(&f.uri))?;
                         self.files.evict_thumbnail_cache(&doc_key);
+                        let _ = self.files.chat_store().remove(&doc_key);
                         self.forget_uri(&uri);
                         Ok(())
                     }),
@@ -1332,7 +1376,9 @@ impl HomeService {
                     in_folder |= folder_id.is_some();
                     items.push(uri);
                 }
-                Target::Received { path, .. } => items.push(path.to_string_lossy().to_string()),
+                Target::Received { path, name, .. } => {
+                    items.push(self.shareable_path(path, &name)?.to_string_lossy().to_string())
+                }
             }
         }
         self.files
@@ -1524,6 +1570,8 @@ impl HomeService {
             }
             if let [only] = batch.files.as_slice()
                 && !is_picture(&only.name, Some(&only.mime))
+                // shared text is not a received file: the app makes a new document of it
+                && only.mime != SHARED_TEXT_MIME
             {
                 self.files
                     .defer_received_document(only.name.clone(), only.path.clone());
@@ -1599,6 +1647,7 @@ impl HomeService {
                 Self::temp_roots(&dirs).iter().map(|p| disk::tree_size(p)).sum()
             }),
             backup_bytes: disk::tree_size(self.files.backup_store().dir()),
+            received_bytes: disk::tree_size(self.files.received_store().dir()),
         })
     }
 
@@ -1630,6 +1679,12 @@ impl HomeService {
                 .files
                 .recovery_store()
                 .clear_older_than(self.started_at, keep_doc_key),
+            ClearStorageKind::Received => {
+                self.files.recent_store().remove_where(|r| {
+                    received_id(&r.uri).is_some() && Some(r.doc_key.as_str()) != keep_doc_key
+                })?;
+                self.files.prune_received()
+            }
         };
         Ok(ClearStorageResult { freed_bytes })
     }
@@ -1676,18 +1731,23 @@ impl HomeService {
     }
 }
 
-/// The OS release. Android reads the system property with the platform's own tool (a fixed
-/// program, no shell); elsewhere it is left empty.
+/// The OS release. Android reads the system property in this process: starting `getprop` forked
+/// the app, and the child could hang before it ran, which left the app without its own version.
+/// Elsewhere it is left empty.
 fn os_version() -> String {
     #[cfg(target_os = "android")]
     {
-        std::process::Command::new("/system/bin/getprop")
-            .arg("ro.build.version.release")
-            .output()
-            .ok()
-            .filter(|out| out.status.success())
-            .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
-            .unwrap_or_default()
+        let mut value = [0u8; libc::PROP_VALUE_MAX as usize];
+        // SAFETY: the name is NUL-terminated and the buffer has the size the call asks for; it
+        // writes a NUL-terminated value.
+        let length = unsafe {
+            libc::__system_property_get(
+                c"ro.build.version.release".as_ptr(),
+                value.as_mut_ptr().cast(),
+            )
+        };
+        let length = usize::try_from(length).unwrap_or(0).min(value.len());
+        String::from_utf8_lossy(&value[..length]).trim().to_string()
     }
     #[cfg(not(target_os = "android"))]
     {

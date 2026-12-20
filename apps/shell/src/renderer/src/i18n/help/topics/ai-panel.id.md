@@ -34,7 +34,7 @@ Di panel AI editor Docs, Sheets, Slides, Hangul, HTML, dan peta pikiran, Anda da
 - **Lampirkan dari dokumen GenOffice**: tombol di samping tombol lampiran ini membuka daftar yang sama dalam jendela, tempat Anda dapat mencentang beberapa dokumen dan melampirkannya sekaligus.
 - Dokumen yang punya perubahan belum disimpan dan dokumen baru yang belum pernah disimpan tampak redup dan tidak dapat dipilih. Simpan dulu, lalu pilih lagi — AI membaca berkas yang tersimpan.
 - Jika dua dokumen bernama sama tetapi berada di folder berbeda, nama folder tepat di atasnya ikut ditambahkan, seperti `@rencana.docx(Semester 2)`, dan nama folder itu juga diberikan kepada AI.
-- Editor PDF dan Markdown belum memiliki lampiran, jadi kedua cara itu tidak tersedia di sana.
+- Di setiap editor, ketik `@` sekali lalu pilih hingga 20 dokumen dengan kotak centang atau Tab. Tekan Enter untuk melampirkan atau Esc untuk membatalkan.
 
 ## Proyek
 

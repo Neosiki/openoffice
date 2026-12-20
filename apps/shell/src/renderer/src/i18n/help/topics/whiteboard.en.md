@@ -2,6 +2,8 @@
 
 The whiteboard editor opens `.whiteboard` files in a tab. You can arrange sticky notes, text, shapes, connectors, tables, stickers, pictures, link cards and freehand pen strokes on either infinite freeform boards or fixed pages, bring in PDF pages as backgrounds, export as pictures or PDF, and work with the AI panel. Everything runs locally on your PC.
 
+- **Copy as Image** (`Ctrl+Shift+C` / `⌘⇧C`) Copy the selected objects or, with nothing selected, the current page to the clipboard as a PNG.
+
 ## Opening and creating
 
 - A new board starts as a freeform infinite board from the **Whiteboard** tile on Home or from New in the File menu.

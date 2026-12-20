@@ -48,6 +48,8 @@ interface GeneratorOptions {
 const fakeGenerator = { generate: vi.fn(), models: vi.fn() }
 const createCodexImageGenerator = vi.fn((_options: GeneratorOptions) => fakeGenerator)
 const registerCodexImageGenerator = vi.fn()
+const fakeAntigravity = vi.fn()
+const registerAntigravityImageGenerator = vi.fn()
 const generateImageTool = vi.fn()
 vi.mock('@genoffice/ai-search', async () => ({
   ...(await import('../../../packages/ai-search/src/media-call-abort')),
@@ -56,6 +58,9 @@ vi.mock('@genoffice/ai-search', async () => ({
   documentMediaRoots: () => [],
   createCodexImageGenerator: (options: GeneratorOptions) => createCodexImageGenerator(options),
   registerCodexImageGenerator: (generator: unknown) => registerCodexImageGenerator(generator),
+  createAntigravityImageGenerator: () => fakeAntigravity,
+  registerAntigravityImageGenerator: (generator: unknown) =>
+    registerAntigravityImageGenerator(generator),
 }))
 
 const setCodexImageGenerationAvailable = vi.fn()
@@ -110,6 +115,11 @@ describe('the Codex image generator of the app', () => {
     expect(registerCodexImageGenerator).toHaveBeenCalledWith(fakeGenerator)
     expect(setCodexImageGenerationAvailable).toHaveBeenCalledTimes(1)
     expect(setCodexImageGenerationAvailable).toHaveBeenCalledWith(true)
+  })
+
+  it('comes with the Antigravity one, registered once as well', () => {
+    expect(registerAntigravityImageGenerator).toHaveBeenCalledTimes(1)
+    expect(registerAntigravityImageGenerator).toHaveBeenCalledWith(fakeAntigravity)
   })
 
   it('reads the app settings file on each call', () => {

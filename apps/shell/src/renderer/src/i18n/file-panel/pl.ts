@@ -21,4 +21,5 @@ export const pl = {
   noRecent: 'Brak ostatnich dokumentów',
   searching: 'Wyszukiwanie…',
   quickLook: 'Szybki podgląd',
+  deleteFile: 'Przenieś do kosza',
 } satisfies Record<keyof typeof zh, string>

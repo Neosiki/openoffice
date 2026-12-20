@@ -203,4 +203,109 @@ export const pl = {
     'Działa w panelu AI oraz w trybie Agenta przez oficjalny protokół ACP narzędzia Antigravity CLI. Zgodnie z warunkami Google pracownicy i podwykonawcy Google mogą przeglądać wymieniane treści, które mogą też służyć do ulepszania produktów Google, dlatego nie wysyłaj poufnych materiałów. O wykorzystaniu do ulepszania decydujesz w ustawieniach Antigravity. Tylko dla osób od 18 lat. Uruchomienia z tej aplikacji nie zużywają kredytów AI po przekroczeniu limitu planu.',
   errChatOnly:
     'Połączenie {provider} działa tylko w czacie AI. Do tego zadania wybierz inną AI w Ustawienia → AI.',
+  freeSolarDesc:
+    'Do 100 darmowych rozmów dziennie, bez logowania i bez klucza API. Długie zadanie może liczyć się jako kilka rozmów. Jest używany tylko wtedy, gdy jest włączony, i żadna inna AI nie przełącza się na niego sama.',
+  freeSolarTurnOn: 'Włącz',
+  freeSolarTurnOff: 'Wyłącz',
+  freeSolarOn: 'Włączony',
+  freeSolarOff: 'Wyłączony',
+  freeSolarStarting: 'Uruchamianie…',
+  freeSolarQuota:
+    'Pozostałe darmowe rozmowy dziś: {remaining}/{limit} (reset o północy czasu koreańskiego)',
+  freeSolarPrivacy:
+    'Gdy jest włączony, rozmowa i token darmowego użycia tej instalacji są wysyłane do usługi Solar Free. Usługa ustala kraj i sieć na podstawie adresu połączenia. Bez opcjonalnej zgody rozmowy nie są zapisywane.',
+  errSolarDaily: 'Darmowe rozmowy na dziś się skończyły. Reset o północy czasu koreańskiego.',
+  errSolarDailyReset: 'Darmowe rozmowy na dziś się skończyły. Znów możesz korzystać od {time}.',
+  errSolarNetworkDaily:
+    'Darmowy limit tej sieci na dziś się wyczerpał. Użyj innej sieci lub spróbuj ponownie po północy czasu koreańskiego.',
+  errSolarMonth:
+    'Limit Solar Free na ten miesiąc się wyczerpał. Znów możesz korzystać w przyszłym miesiącu.',
+  errSolarShared:
+    'Darmowe użycie w tej sieci jest ograniczone, bo dziś korzystano z kilku sieci. W sieciach używanych już dzisiaj nadal działa.',
+  errSolarTooNew: 'Darmowe użycie jest chwilowo ograniczone. Spróbuj ponownie za kilka godzin.',
+  errSolarRevoked:
+    'Uprawnienie do darmowego użycia zostało cofnięte. Włącz ponownie Solar Free w Ustawienia → AI.',
+  errSolarRegion:
+    'Obecnie nie można rozpocząć korzystania z Solar Free spoza Korei. Spróbuj później.',
+  errSolarNetwork: 'W tej sieci (chmura lub hosting) nie można korzystać z Solar Free.',
+  errSolarInstallLimit:
+    'Zbyt wiele instalacji w tej sieci rozpoczęło darmowe użycie. Spróbuj jutro.',
+  errSolarPaused:
+    'Solar Free jest wstrzymany. Zostanie sprawdzony ponownie przy następnym uruchomieniu aplikacji.',
+  errSolarInstallsPaused: 'Obecnie nie można uruchomić Solar Free. Spróbuj później.',
+  errSolarTooLarge: 'Treść jest za długa. Skróć rozmowę i spróbuj ponownie.',
+  errSolarRejected:
+    'Nie udało się przetworzyć żądania. Skróć treść lub usuń obrazy i spróbuj ponownie.',
+  errSolarFailed: 'Nie udało się przetworzyć żądania.',
+  errSolarUnavailable: 'Wystąpił chwilowy błąd. Spróbuj za moment.',
+  errSolarUnreachable: 'Nie udało się połączyć z Solar Free. Sprawdź połączenie z internetem.',
+  errSolarOffTopic:
+    'Solar Free służy tylko do pracy z dokumentami w tej aplikacji. Wyślij prośbę dotyczącą dokumentu.',
+  connectFreeSolarTitle: 'Solar Free jest wyłączony',
+  connectFreeSolarBody:
+    'Włącz Solar Free w Ustawienia → AI, aby od razu z niego korzystać bez logowania. Możesz też wybrać inną AI.',
+  freeSolarQuotaLine: 'Dziś zostało {remaining} z {limit} darmowych rozmów',
+  freeSolarQuotaTip: 'Dziś zostało darmowych rozmów: {remaining}',
+  freeSolarStatusOn: 'Połączono',
+  freeSolarStatusInUse: 'Połączono · w użyciu',
+  freeSolarStatusOff: 'Nie połączono',
+  freeSolarBadgeFree: 'Darmowe',
+  freeSolarBadgeKey: 'Własny klucz',
+  freeSolarKeyOpen: 'Użyj własnego klucza Upstage',
+  freeSolarKeyTitle: 'Klucz API Upstage',
+  freeSolarKeyMake: 'Utwórz klucz',
+  freeSolarKeyConnect: 'Połącz',
+  freeSolarKeyCost: 'Przy własnym kluczu Upstage opłaty obciążają Twoje konto Upstage.',
+  freeSolarKeyInUse: 'Twój klucz Upstage · bez dziennego limitu, opłaty z konta Upstage',
+  freeSolarKeyDisconnect: 'Odłącz klucz',
+  freeSolarKeyInvalid: 'Tego klucza nie można użyć. Sprawdź, czy skopiowano cały klucz.',
+  freeSolarKeyNetwork:
+    'Nie udało się sprawdzić klucza. Sprawdź połączenie z internetem i naciśnij ponownie.',
+  freeSolarOtherAi: 'Inne ustawienia AI',
+  freeSolarExhausted:
+    'Dzisiejsze {limit} rozmów Solar Free się skończyło. Znów za darmo od {time}.',
+  freeSolarStartTitle: 'Zacznij z Solar Free',
+  freeSolarStartBody:
+    'Bez klucza i rejestracji, do 100 darmowych rozmów dziennie. Długie zadanie może liczyć się jako kilka rozmów. To, co wysyłasz do AI, trafia do Upstage; bez opcjonalnej zgody rozmowy nie są zapisywane.',
+  guideOtherFreeTitle: 'Połącz inną darmową AI',
+  guideOtherFreeBody: 'Połącz OpenRouter lub Google Gemini.',
+  freeSolarSectionTitle: 'Korzystaj za darmo',
+  freeSolarSectionBody:
+    'Nawet bez subskrypcji możesz połączyć darmową AI i od razu z niej korzystać. Obowiązuje dzienny limit.',
+  freeSolarProvidedBy: 'Darmowa AI udostępniana przez Upstage',
+  freeSolarOfferTitle: 'Wysłać teraz przez Solar Free?',
+  freeSolarOfferBody:
+    'Za darmo do 100 rozmów dziennie, bez logowania. Długie zadanie może liczyć się jako kilka rozmów. To, co wyślesz, trafia do Upstage; bez opcjonalnej zgody rozmowy nie są zapisywane.',
+  freeSolarOfferSend: 'Wyślij przez Solar Free',
+  freeSolarOfferOther: 'Połącz inną AI',
+  // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
+  freeSolarCollector: 'Zbiera: Upstage',
+  freeSolarNoticeLead:
+    'Aby świadczyć Solar Free, następujące informacje są zbierane automatycznie, niezależnie od Twojej zgody.',
+  freeSolarNoticeItems:
+    'Dane: informacje o połączeniu (IP), token instalacji aplikacji, zapisy korzystania z usługi\nCel: uwierzytelnianie Solar Free, zarządzanie limitem użycia, zapobieganie nadużyciom\nOkres przechowywania: 1 rok',
+  freeSolarPrivacyPolicy: 'Polityka prywatności',
+  freeSolarDataLead:
+    'Twoje rozmowy są zapisywane tylko wtedy, gdy zgodzisz się na oba punkty poniżej. Bez zgody rozmowy służą tylko do tworzenia odpowiedzi i nie są zapisywane.',
+  freeSolarDataAll: 'Zgoda na wszystkie punkty opcjonalne',
+  freeSolarDataUse: '[Opcjonalnie] 1. Zgoda na wykorzystanie rozmów',
+  freeSolarDataUseDetail:
+    'Twoje rozmowy (zapytania i odpowiedzi) są zapisywane i wykorzystywane do diagnostyki usługi, oceny modeli i trenowania modeli.\nOkres przechowywania: 1 rok\nModele, w których treningu je wykorzystano, nie są usuwane.\nMożesz odmówić zgody; odmowa nie ogranicza korzystania z Solar Free.',
+  freeSolarDataUseTerms: 'Warunki korzystania z usługi, art. 22',
+  freeSolarDataPersonal: '[Opcjonalnie] 2. Zgoda na zbieranie i wykorzystywanie danych osobowych',
+  freeSolarDataPersonalDetail:
+    'Dane: dane osobowe zawarte w Twoich rozmowach\nCel: diagnostyka usługi, ocena modeli, trenowanie modeli\nDane osobowe, takie jak numery telefonów i adresy e-mail, są maskowane przed zapisaniem.\nOkres przechowywania: 1 rok\nMożesz odmówić zgody; odmowa nie ogranicza korzystania z Solar Free.',
+  freeSolarDataDetails: 'Szczegóły',
+  freeSolarDataWithdraw:
+    'Możesz to wyłączyć w Ustawieniach w dowolnej chwili. Potem nic więcej nie jest zapisywane, a zapisane dane źródłowe są usuwane po 5 dniach.',
+  freeSolarDataNoDrive:
+    'Dopóki zgoda jest włączona, pliki z Dysku Google nie są wysyłane do Solar Free.',
+  freeSolarDataAgreedOn: 'Zgoda wyrażona {date}',
+  freeSolarDataWithdrawn:
+    'Od teraz nic nie jest zapisywane. Zapisane dane źródłowe zostaną usunięte za 5 dni.',
+  freeSolarMinAge:
+    'Solar Free jest tylko dla osób, które ukończyły 14 lat. Osoby poniżej 14 lat potrzebują zgody przedstawiciela ustawowego.',
+  freeSolarTermsName: 'warunki korzystania z usługi Upstage',
+  freeSolarTermsPress: 'Naciskając [{button}], akceptujesz {terms}.',
+  // every language but Korean carries the English text until then
 } satisfies Record<keyof typeof zh, string>

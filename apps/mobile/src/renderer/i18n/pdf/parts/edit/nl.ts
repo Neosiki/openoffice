@@ -19,6 +19,10 @@ export const nl = {
   pdfEditKeepAnnots: 'Annotaties behouden (bewerkbaar in andere apps)',
   pdfEditFlattenAnnots: 'In pagina’s bakken (zichtbaar in elke app)',
   pdfEditStripAnnots: 'Annotaties weglaten (koppelingen en velden blijven)',
+  pdfEditSignedTitle: 'Deze PDF heeft een certificaathandtekening',
+  pdfEditSignedHint:
+    'Door op te slaan wordt de handtekening in dit bestand ongeldig. Sla een kopie op met "Opslaan als" om het ondertekende bestand te behouden.',
+  pdfEditSignedOverwrite: 'Toch opslaan',
   pdfEditSaveVerifyFailed:
     'De wijzigingen op pagina {pages} konden niet volledig worden weggeschreven; het opslaan is geannuleerd en het bestand is ongewijzigd. Maak de betreffende bewerking ongedaan en probeer het opnieuw',
 } as const satisfies Record<keyof typeof zh, string>

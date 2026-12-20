@@ -47,4 +47,6 @@ export const id = {
     'Verifikasi salinan penyerahan gagal ({before} → {after} halaman). Coba simpan dalam format HWPX.',
   submissionFailedExport: 'Gagal membuat salinan penyerahan: {error}',
   submissionFailedWrite: 'Gagal menyimpan salinan penyerahan: {error}',
+  submissionFailedBackupDir:
+    'Salinan pengiriman tidak disimpan karena folder cadangan yang dikonfigurasi tidak ditemukan atau tidak dapat ditulisi: {error}',
 } satisfies Record<keyof typeof zh, string>

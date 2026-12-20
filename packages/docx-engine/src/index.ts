@@ -329,3 +329,8 @@ export {
   type CharClass,
 } from './char-class'
 export * from './table-width-thresholds'
+export {
+  dropPictureParagraphRevision,
+  pictureParagraphRevision,
+  type PictureParagraphRevision,
+} from './picture-paragraph-revision'

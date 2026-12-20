@@ -102,6 +102,12 @@ function openEditor(options: { fields?: boolean; endsWithTable?: boolean; blank?
     steps: () => history.length,
     /** the engine's document, for what the plugin does not report */
     doc: () => doc,
+    reopen: () => {
+      const previous = doc
+      doc = new HwpDocument(previous.exportHwp())
+      previous.free()
+      emit()
+    },
     /** character formatting at a place in a body paragraph */
     chars: (para: number, offset: number) =>
       JSON.parse(doc.getCharPropertiesAt(0, para, offset)) as Record<string, unknown>,
@@ -137,6 +143,30 @@ describe('the document the tests work on', () => {
     const editor = openEditor()
     expect(editor.lines()).toEqual(ORIGINAL)
     expect(editor.tables()).toBe(1)
+  })
+})
+
+describe('the key of what the document holds', () => {
+  it('stays when a look is given again and moves when the document changes', () => {
+    const editor = openEditor()
+    const start = editor.plugin.documentDigest()
+    expect(editor.plugin.documentDigest()).toBe(start)
+    editor.plugin.formatParagraph('첫째', null, { lineSpacing: 160, size: 11 })
+    const formatted = editor.plugin.documentDigest()
+    expect(formatted).not.toBe(start)
+    // the same look again is an edit of the editor's, and leaves the document as it was
+    editor.plugin.formatParagraph('첫째', null, { lineSpacing: 160, size: 11 })
+    expect(editor.plugin.documentDigest()).toBe(formatted)
+    editor.plugin.replaceText('둘째 문단', '둘째 줄')
+    expect(editor.plugin.documentDigest()).not.toBe(formatted)
+  })
+
+  it('leaves the open document as it was', () => {
+    const editor = openEditor()
+    const before = editor.doc().exportHwp()
+    editor.plugin.documentDigest()
+    expect(editor.doc().exportHwp()).toEqual(before)
+    expect(editor.steps()).toBe(0)
   })
 })
 
@@ -681,6 +711,132 @@ describe('adding a picture', () => {
 
   const controls = (editor: ReturnType<typeof openEditor>) =>
     (JSON.parse(editor.doc().getControls()) as { ctrlId: string }[]).length
+
+  function drawPicture(editor: ReturnType<typeof openEditor>, inCell: boolean) {
+    const doc = editor.doc()
+    const para = inCell ? 3 : 1
+    const path = JSON.stringify(inCell ? [{ controlIndex: 0, cellIndex: 0, cellParaIndex: 0 }] : [])
+    const { controlIdx: control } = JSON.parse(
+      inCell
+        ? doc.insertPictureInCell(0, para, 1, path, PNG, 7200, 3600, 1, 1, 'png', 'sample')
+        : doc.insertPicture(0, para, 1, path, PNG, 7200, 3600, 1, 1, 'png', 'sample'),
+    )
+    const properties = (source = editor.doc()) =>
+      JSON.parse(
+        inCell
+          ? source.getCellPicturePropertiesByPath(0, para, path, control)
+          : source.getPictureProperties(0, para, control),
+      )
+    return { para, control, path, properties }
+  }
+
+  it.each([false, true])('deletes and undoes a picture (in table cell: %s)', (inCell) => {
+    const editor = openEditor()
+    const { plugin } = editor
+    drawPicture(editor, inCell)
+    const before = plugin.foreignChanges()
+    const lines = editor.lines()
+    expect(plugin.listPictures().pictures).toMatchObject([{ picture: 1, table: inCell ? 1 : null }])
+    expect(plugin.deletePicture(1)).toMatchObject({ ok: true })
+    expect(editor.steps()).toBe(1)
+    expect(plugin.listPictures().count).toBe(0)
+    expect(editor.lines()).toEqual(lines)
+    expect(plugin.undo(1, before)).toMatchObject({ ok: true, undone: 1 })
+    expect(plugin.readPicture(1)).toMatchObject({ ok: true, base64: PNG.toString('base64') })
+  })
+
+  it.each([false, true])('replaces picture bytes in place (in table cell: %s)', (inCell) => {
+    const editor = openEditor()
+    const { plugin } = editor
+    const { properties, para, path, control } = drawPicture(editor, inCell)
+    const before = plugin.foreignChanges()
+    const props = properties()
+    const base64 = 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+    const image = {
+      base64,
+      extension: 'gif' as const,
+      width: 1,
+      height: 1,
+      revision: plugin.documentRevision(),
+    }
+    expect(() => plugin.replacePicture(1, { ...image, revision: image.revision + 1 })).toThrow(
+      /changed/,
+    )
+    expect(editor.steps()).toBe(0)
+    expect(plugin.replacePicture(1, image)).toMatchObject({ ok: true })
+    expect(editor.steps()).toBe(1)
+    expect(plugin.readPicture(1)).toMatchObject({ ok: true, mime: 'image/gif', base64 })
+    expect(properties()).toEqual(props)
+    for (const bytes of [editor.doc().exportHwp(), editor.doc().exportHwpx()]) {
+      const reopened = new HwpDocument(bytes)
+      try {
+        expect(
+          Buffer.from(reopened.getControlImageData(0, para, path, control)).toString('base64'),
+        ).toBe(base64)
+      } finally {
+        reopened.free()
+      }
+    }
+    expect(plugin.undo(1, before)).toMatchObject({ ok: true, undone: 1 })
+    expect(plugin.readPicture(1)).toMatchObject({ ok: true, base64: PNG.toString('base64') })
+  })
+
+  it.each([false, true])(
+    'moves an inline picture to a body paragraph (from table cell: %s)',
+    (inCell) => {
+      const editor = openEditor()
+      const { plugin } = editor
+      const { para, path, control } = drawPicture(editor, inCell)
+      const inline = JSON.stringify({ treatAsChar: true })
+      if (inCell) editor.doc().setCellPicturePropertiesByPath(0, para, path, control, inline)
+      else editor.doc().setPictureProperties(0, para, control, inline)
+      const destination = { kind: 'inline', section: 1, paragraph: 3, offset: 2 } as const
+      if (inCell) {
+        expect(() => plugin.movePicture(1, destination)).toThrow(/save and reopen/)
+        expect(editor.steps()).toBe(0)
+        expect(plugin.listPictures().pictures).toMatchObject([{ picture: 1, table: 1 }])
+        editor.reopen()
+      }
+      const before = plugin.foreignChanges()
+      const lines = editor.lines()
+      expect(plugin.listPictures().pictures[0]?.placement).toEqual({ kind: 'inline' })
+      expect(plugin.movePicture(1, destination)).toMatchObject({
+        ok: true,
+        place: { sec: 0, para: 2, offset: 2 },
+      })
+      expect(editor.steps()).toBe(1)
+      expect(editor.lines()).toEqual(lines)
+      expect(JSON.parse(editor.doc().getControlTextPositions(0, 2))).toEqual([2])
+      expect(plugin.listPictures().pictures).toMatchObject([
+        { picture: 1, table: null, near: '둘째 문단입니다.' },
+      ])
+      expect(plugin.undo(1, before)).toMatchObject({ ok: true, undone: 1 })
+      expect(JSON.parse(editor.doc().getControlTextPositions(0, 2))).toEqual([])
+      expect(plugin.listPictures().pictures).toMatchObject([
+        { picture: 1, table: inCell ? 1 : null },
+      ])
+    },
+  )
+
+  it('moves a floating picture by its offsets and refuses a paragraph destination', () => {
+    const editor = openEditor()
+    const { plugin } = editor
+    const { properties } = drawPicture(editor, false)
+    const before = plugin.foreignChanges()
+    const original = properties()
+    expect(() =>
+      plugin.movePicture(1, { kind: 'inline', section: 1, paragraph: 3, offset: 0 }),
+    ).toThrow(/floating picture/)
+    expect(editor.steps()).toBe(0)
+    expect(plugin.movePicture(1, { kind: 'floating', xMm: 25.4 })).toMatchObject({ ok: true })
+    expect(editor.steps()).toBe(1)
+    expect(properties()).toEqual({ ...original, horzOffset: 7200 })
+    expect(plugin.undo(1, before)).toMatchObject({ ok: true, undone: 1 })
+    expect(properties()).toMatchObject({
+      horzOffset: original.horzOffset,
+      vertOffset: original.vertOffset,
+    })
+  })
 
   it('puts it in a new paragraph after the anchor, as one step, and the text is unchanged', () => {
     const editor = openEditor()

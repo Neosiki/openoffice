@@ -43,6 +43,14 @@ export const strings = {
     cloudSortOldest: '最早',
     secQuickStart: '快速开始',
     secRecent: '最近使用',
+    setShowRecentFiles: '在主页显示最近文件',
+    setShowRecentFilesDesc: '关闭后，主页将隐藏最近文件，已保存的记录会保留。',
+    setRecordRecentFiles: '记录最近文件',
+    setRecordRecentFilesDesc: '关闭后，不再记录新打开的文件，最近列表将不可见。',
+    recentFilesClear: '清空最近文件列表',
+    recentFilesClearConfirm: '要清空最近文件列表吗？文件和收藏会保留。',
+    recentFilesClearFailed: '无法清空最近文件列表。',
+    recentFilesSettingsFailed: '无法应用最近文件设置。',
     secStarred: '收藏',
     colName: '名称',
     colLocation: '位置',
@@ -59,6 +67,7 @@ export const strings = {
     newWhiteboard: '白板',
     newHwp: 'HWP',
     pdfToolsCard: 'PDF 工具',
+    pasteImage: '粘贴截图',
     pdfToolsCardSub: '合并 · 拆分 · 整理',
     newPdf: 'PDF',
     openLocal: '打开文件',
@@ -86,6 +95,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: '图表',
     filterWhiteboard: '白板',
+    filterImage: '图片',
     filterAria: '按类型筛选',
     // List / bulk actions
     fileCount: '{n} 个文件',
@@ -178,9 +188,20 @@ export const strings = {
     themeDark: '深色',
     themeSystem: '跟随系统',
     documentTheme: '文档页面主题',
+    setUiScale: '界面大小',
+    setUiScaleDesc: '菜单、功能区和面板的大小，与“视图”菜单中的界面放大相同。',
+    setDocZoom: '文档默认缩放',
+    setDocZoomDesc: '打开文档时使用此缩放比例。已打开文档的缩放不变。',
     docThemeFollowApp: '跟随应用主题',
     setHwpSaveFormat: '新建韩文文档的保存格式',
     setHwpSaveFormatDesc: '新建韩文文档首次保存时优先提供此格式。已打开的文档仍按其原有格式保存。',
+    setHwpBackupLocation: 'HWP 备份文件位置',
+    setHwpBackupLocationDesc: '首次覆盖保存 HWP 文档时，用于保留原始文件 .bak 副本的位置。',
+    setHwpBackupSameFolder: '与原文件同一文件夹',
+    setHwpBackupCustomFolder: '指定文件夹',
+    setHwpBackupFolder: '备份文件夹',
+    setHwpBackupFolderEmpty: '未选择文件夹',
+    setHwpBackupChooseFolder: '选择文件夹',
     saveLocation: '默认保存位置',
     setAutoSave: '所有文档自动保存',
     setAutoSaveDesc: '在每个编辑器中默认开启自动保存，仍可在单个窗口中关闭。',
@@ -290,7 +311,10 @@ export const strings = {
     setAiHeadlessConfirm: '仍然开启',
     setAiImageCodex: 'ChatGPT 套餐（Codex 程序）',
     setAiImageCodexHint:
-      '用登录了 Codex 程序的 ChatGPT 套餐（Plus 及以上）生成图片。OpenAI 不允许通过本应用直接连接的 ChatGPT 生成图片。Codex 无法使用时，改用已设置好的 key 方式服务商。',
+      '用登录了 Codex 程序的 ChatGPT 套餐（Plus 及以上）生成图片。OpenAI 不允许通过本应用直接连接的 ChatGPT 生成图片。Codex 无法使用时，改用已连接的 Antigravity 或已设置好的 key 方式服务商。',
+    setAiImageAntigravity: 'Google AI 套餐（Antigravity 程序）',
+    setAiImageAntigravityHint:
+      '用登录了 Antigravity 程序的 Google AI 套餐生成图片。Google 的工作人员可能会查看发送的内容，请勿发送机密图片。Antigravity 无法使用时，改用 Codex 或已设置好的 key 方式服务商。',
     setAiImageCodexConnect:
       '要用 ChatGPT 套餐生成图片，请用同一个 ChatGPT 账号连接 Codex 程序。OpenAI 不允许通过本应用直接连接的 ChatGPT 生成图片。',
     setAiImageCodexConnectAction: '连接 Codex',
@@ -630,6 +654,15 @@ export const strings = {
     cloudSortOldest: 'Oldest',
     secQuickStart: 'Quick start',
     secRecent: 'Recent',
+    setShowRecentFiles: 'Show recent files on Home',
+    setShowRecentFilesDesc: 'Hide the Recent list on Home and keep its history.',
+    setRecordRecentFiles: 'Record recent files',
+    setRecordRecentFilesDesc: 'Turn off to stop recording new files and hide recent history.',
+    recentFilesClear: 'Clear recent file history',
+    recentFilesClearConfirm:
+      'Clear all recent file history? Your files and favorites will be kept.',
+    recentFilesClearFailed: 'Could not clear recent file history.',
+    recentFilesSettingsFailed: 'Could not apply recent file settings.',
     secStarred: 'Starred',
     colName: 'Name',
     colLocation: 'Location',
@@ -645,6 +678,7 @@ export const strings = {
     newWhiteboard: 'Whiteboard',
     newHwp: 'HWP',
     pdfToolsCard: 'PDF tools',
+    pasteImage: 'Paste screenshot',
     pdfToolsCardSub: 'Merge · split · organize',
     newPdf: 'PDF',
     openLocal: 'Open file',
@@ -671,6 +705,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagram',
     filterWhiteboard: 'Whiteboard',
+    filterImage: 'Images',
     filterAria: 'Filter by type',
     fileCount: '{n} files',
     fileCountOne: '{n} file',
@@ -761,10 +796,23 @@ export const strings = {
     themeDark: 'Dark',
     themeSystem: 'Follow System',
     documentTheme: 'Document page theme',
+    setUiScale: 'Interface size',
+    setUiScaleDesc:
+      'Size of menus, the ribbon, and panels. Same as Interface Zoom in the View menu.',
+    setDocZoom: 'Default document zoom',
+    setDocZoomDesc: 'Documents open at this zoom. Documents already open keep their zoom.',
     docThemeFollowApp: 'Follow app theme',
     setHwpSaveFormat: 'Save format for new HWP documents',
     setHwpSaveFormatDesc:
       'When you first save a new HWP document, this format is offered first. Documents you open keep their own format.',
+    setHwpBackupLocation: 'HWP backup file location',
+    setHwpBackupLocationDesc:
+      'Where the .bak copy of the original file is kept before a Hangul document is overwritten for the first time.',
+    setHwpBackupSameFolder: 'Same folder as document',
+    setHwpBackupCustomFolder: 'Custom folder',
+    setHwpBackupFolder: 'Backup folder',
+    setHwpBackupFolderEmpty: 'No folder selected',
+    setHwpBackupChooseFolder: 'Choose folder',
     saveLocation: 'Save Location',
     setAutoSave: 'Auto-save all documents',
     setAutoSaveDesc:
@@ -881,7 +929,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Turn on anyway',
     setAiImageCodex: 'ChatGPT plan (Codex program)',
     setAiImageCodexHint:
-      'Images are made on your ChatGPT plan (Plus or higher) signed in to the Codex program. OpenAI does not allow image generation through the app’s direct ChatGPT connection. When Codex cannot be used, a key provider that is set up is used instead.',
+      'Images are made on your ChatGPT plan (Plus or higher) signed in to the Codex program. OpenAI does not allow image generation through the app’s direct ChatGPT connection. When Codex cannot be used, a connected Antigravity or a key provider that is set up is used instead.',
+    setAiImageAntigravity: 'Google AI plan (Antigravity program)',
+    setAiImageAntigravityHint:
+      'Images are made on the Google AI plan signed in to the Antigravity program. People at Google may review what is sent, so do not send confidential pictures. When Antigravity cannot be used, Codex or a key provider that is set up is used instead.',
     setAiImageCodexConnect:
       'To make images with your ChatGPT plan, connect the Codex program with the same ChatGPT account. OpenAI does not allow image generation through the app’s direct ChatGPT connection.',
     setAiImageCodexConnectAction: 'Connect Codex',
@@ -1239,6 +1290,15 @@ export const strings = {
     cloudSortOldest: 'Cũ nhất',
     secQuickStart: 'Bắt đầu nhanh',
     secRecent: 'Gần đây',
+    setShowRecentFiles: 'Hiện tệp gần đây trên trang chủ',
+    setShowRecentFilesDesc: 'Ẩn danh sách trên trang chủ và giữ lại lịch sử.',
+    setRecordRecentFiles: 'Ghi lại tệp gần đây',
+    setRecordRecentFilesDesc: 'Tắt để ngừng ghi tệp mới và ẩn lịch sử gần đây.',
+    recentFilesClear: 'Xóa lịch sử tệp gần đây',
+    recentFilesClearConfirm:
+      'Xóa toàn bộ lịch sử tệp gần đây? Các tệp và mục yêu thích vẫn được giữ lại.',
+    recentFilesClearFailed: 'Không thể xóa lịch sử tệp gần đây.',
+    recentFilesSettingsFailed: 'Không thể áp dụng cài đặt tệp gần đây.',
     secStarred: 'Đã gắn sao',
     colName: 'Tên',
     colLocation: 'Vị trí',
@@ -1254,6 +1314,7 @@ export const strings = {
     newWhiteboard: 'Bảng trắng',
     newHwp: 'HWP',
     pdfToolsCard: 'Công cụ PDF',
+    pasteImage: 'Dán ảnh chụp màn hình',
     pdfToolsCardSub: 'Gộp · tách · sắp xếp',
     newPdf: 'PDF',
     openLocal: 'Mở tệp',
@@ -1280,6 +1341,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Sơ đồ',
     filterWhiteboard: 'Bảng trắng',
+    filterImage: 'Hình ảnh',
     filterAria: 'Lọc theo loại',
     fileCount: '{n} tệp',
     fileCountOne: '{n} tệp',
@@ -1370,10 +1432,24 @@ export const strings = {
     themeDark: 'Tối',
     themeSystem: 'Theo hệ thống',
     documentTheme: 'Chủ đề trang tài liệu',
+    setUiScale: 'Kích thước giao diện',
+    setUiScaleDesc:
+      'Kích thước của menu, ruy-băng và bảng. Giống mục Phóng to giao diện trong menu Xem.',
+    setDocZoom: 'Thu phóng tài liệu mặc định',
+    setDocZoomDesc:
+      'Tài liệu sẽ mở ở mức thu phóng này. Tài liệu đang mở giữ nguyên mức thu phóng.',
     docThemeFollowApp: 'Theo chủ đề ứng dụng',
     setHwpSaveFormat: 'Định dạng lưu cho tài liệu HWP mới',
     setHwpSaveFormatDesc:
       'Lần lưu đầu tiên của tài liệu HWP mới sẽ ưu tiên định dạng này. Tài liệu đã mở vẫn được lưu theo định dạng của nó.',
+    setHwpBackupLocation: 'Vị trí tệp sao lưu HWP',
+    setHwpBackupLocationDesc:
+      'Nơi lưu bản sao .bak của tệp gốc trước khi tài liệu HWP bị ghi đè lần đầu tiên.',
+    setHwpBackupSameFolder: 'Cùng thư mục với tệp gốc',
+    setHwpBackupCustomFolder: 'Thư mục chỉ định',
+    setHwpBackupFolder: 'Thư mục sao lưu',
+    setHwpBackupFolderEmpty: 'Chưa chọn thư mục',
+    setHwpBackupChooseFolder: 'Chọn thư mục',
     saveLocation: 'Vị trí lưu',
     setAutoSave: 'Tự động lưu tất cả tài liệu',
     setAutoSaveDesc:
@@ -1488,7 +1564,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Vẫn bật',
     setAiImageCodex: 'Gói ChatGPT (chương trình Codex)',
     setAiImageCodexHint:
-      'Hình ảnh được tạo bằng gói ChatGPT (Plus trở lên) đã đăng nhập vào chương trình Codex. OpenAI không cho phép tạo hình ảnh qua kết nối ChatGPT trực tiếp của ứng dụng. Khi không dùng được Codex, nhà cung cấp theo khóa đã thiết lập sẽ được dùng thay thế.',
+      'Hình ảnh được tạo bằng gói ChatGPT (Plus trở lên) đã đăng nhập vào chương trình Codex. OpenAI không cho phép tạo hình ảnh qua kết nối ChatGPT trực tiếp của ứng dụng. Khi không dùng được Codex, Antigravity đã kết nối hoặc nhà cung cấp theo khóa đã thiết lập sẽ được dùng thay thế.',
+    setAiImageAntigravity: 'Gói Google AI (chương trình Antigravity)',
+    setAiImageAntigravityHint:
+      'Hình ảnh được tạo bằng gói Google AI đã đăng nhập vào chương trình Antigravity. Nhân viên Google có thể xem nội dung được gửi, vì vậy đừng gửi hình ảnh bảo mật. Khi không dùng được Antigravity, Codex hoặc nhà cung cấp theo khóa đã thiết lập sẽ được dùng thay thế.',
     setAiImageCodexConnect:
       'Để tạo hình ảnh bằng gói ChatGPT, hãy kết nối chương trình Codex bằng cùng tài khoản ChatGPT. OpenAI không cho phép tạo hình ảnh qua kết nối ChatGPT trực tiếp của ứng dụng.',
     setAiImageCodexConnectAction: 'Kết nối Codex',
@@ -1851,6 +1930,16 @@ export const strings = {
     cloudSortOldest: 'En eski',
     secQuickStart: 'Hızlı başlangıç',
     secRecent: 'Son kullanılanlar',
+    setShowRecentFiles: 'Son dosyaları ana ekranda göster',
+    setShowRecentFilesDesc: 'Ana ekrandaki listeyi gizler ve geçmişi saklar.',
+    setRecordRecentFiles: 'Son dosyaları kaydet',
+    setRecordRecentFilesDesc:
+      'Yeni dosyaları kaydetmeyi durdurmak ve geçmişi gizlemek için kapatın.',
+    recentFilesClear: 'Son dosya geçmişini temizle',
+    recentFilesClearConfirm:
+      'Son dosya geçmişi tamamen temizlensin mi? Dosyalarınız ve favorileriniz korunur.',
+    recentFilesClearFailed: 'Son dosya geçmişi temizlenemedi.',
+    recentFilesSettingsFailed: 'Son dosya ayarları uygulanamadı.',
     secStarred: 'Yıldızlılar',
     colName: 'Ad',
     colLocation: 'Konum',
@@ -1866,6 +1955,7 @@ export const strings = {
     newWhiteboard: 'Beyaz Tahta',
     newHwp: 'HWP',
     pdfToolsCard: 'PDF araçları',
+    pasteImage: 'Ekran görüntüsünü yapıştır',
     pdfToolsCardSub: 'Birleştir · ayır · düzenle',
     newPdf: 'PDF',
     openLocal: 'Dosya aç',
@@ -1892,6 +1982,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diyagram',
     filterWhiteboard: 'Beyaz Tahta',
+    filterImage: 'Görüntüler',
     filterAria: 'Türe göre filtrele',
     fileCount: '{n} dosya',
     fileCountOne: '{n} dosya',
@@ -1982,10 +2073,24 @@ export const strings = {
     themeDark: 'Koyu',
     themeSystem: 'Sistemi izle',
     documentTheme: 'Belge sayfası teması',
+    setUiScale: 'Arayüz boyutu',
+    setUiScaleDesc:
+      'Menülerin, şeridin ve panellerin boyutu. Görünüm menüsündeki Arayüzü büyüt ile aynıdır.',
+    setDocZoom: 'Varsayılan belge yakınlaştırması',
+    setDocZoomDesc:
+      'Belgeler bu yakınlaştırmayla açılır. Açık belgeler kendi yakınlaştırmasını korur.',
     docThemeFollowApp: 'Uygulama temasını izle',
     setHwpSaveFormat: 'Yeni HWP belgeleri için kaydetme biçimi',
     setHwpSaveFormatDesc:
       'Yeni bir HWP belgesini ilk kez kaydettiğinizde bu biçim önce sunulur. Açtığınız belgeler kendi biçimlerini korur.',
+    setHwpBackupLocation: 'HWP yedek dosyası konumu',
+    setHwpBackupLocationDesc:
+      'Bir HWP belgesinin üzerine ilk kez yazılmadan önce özgün dosyanın .bak kopyasının saklanacağı konum.',
+    setHwpBackupSameFolder: 'Belgeyle aynı klasör',
+    setHwpBackupCustomFolder: 'Özel klasör',
+    setHwpBackupFolder: 'Yedekleme klasörü',
+    setHwpBackupFolderEmpty: 'Klasör seçilmedi',
+    setHwpBackupChooseFolder: 'Klasör seç',
     saveLocation: 'Kaydetme konumu',
     setAutoSave: 'Tüm belgeleri otomatik kaydet',
     setAutoSaveDesc:
@@ -2102,7 +2207,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Yine de aç',
     setAiImageCodex: 'ChatGPT planı (Codex programı)',
     setAiImageCodexHint:
-      'Görüntüler, Codex programında oturum açılmış ChatGPT planınızla (Plus veya üstü) oluşturulur. OpenAI, uygulamanın doğrudan ChatGPT bağlantısıyla görüntü oluşturmaya izin vermez. Codex kullanılamadığında ayarlanmış bir anahtar sağlayıcısı kullanılır.',
+      'Görüntüler, Codex programında oturum açılmış ChatGPT planınızla (Plus veya üstü) oluşturulur. OpenAI, uygulamanın doğrudan ChatGPT bağlantısıyla görüntü oluşturmaya izin vermez. Codex kullanılamadığında bağlı Antigravity veya ayarlanmış bir anahtar sağlayıcısı kullanılır.',
+    setAiImageAntigravity: 'Google AI planı (Antigravity programı)',
+    setAiImageAntigravityHint:
+      'Görüntüler, Antigravity programında oturum açılmış Google AI planıyla oluşturulur. Google çalışanları gönderilenleri inceleyebilir, bu yüzden gizli görüntüler göndermeyin. Antigravity kullanılamadığında Codex veya ayarlanmış bir anahtar sağlayıcısı kullanılır.',
     setAiImageCodexConnect:
       'ChatGPT planınızla görüntü oluşturmak için Codex programını aynı ChatGPT hesabıyla bağlayın. OpenAI, uygulamanın doğrudan ChatGPT bağlantısıyla görüntü oluşturmaya izin vermez.',
     setAiImageCodexConnectAction: 'Codex’i bağla',
@@ -2467,6 +2575,15 @@ export const strings = {
     // Section headings
     secQuickStart: 'クイックスタート',
     secRecent: '最近使用',
+    setShowRecentFiles: 'ホームに最近使ったファイルを表示',
+    setShowRecentFilesDesc: 'ホームの一覧を非表示にして、履歴は保持します。',
+    setRecordRecentFiles: '最近使ったファイルを記録',
+    setRecordRecentFilesDesc: 'オフにすると新しいファイルを記録せず、履歴を非表示にします。',
+    recentFilesClear: '最近使ったファイルの履歴を消去',
+    recentFilesClearConfirm:
+      '最近使ったファイルの履歴をすべて消去しますか？ ファイルとお気に入りは残ります。',
+    recentFilesClearFailed: '最近使ったファイルの履歴を消去できませんでした。',
+    recentFilesSettingsFailed: '最近使ったファイルの設定を適用できませんでした。',
     secStarred: 'お気に入り',
     colName: '名前',
     colLocation: '場所',
@@ -2483,6 +2600,7 @@ export const strings = {
     newWhiteboard: 'ホワイトボード',
     newHwp: 'HWP',
     pdfToolsCard: 'PDF ツール',
+    pasteImage: 'スクリーンショットを貼り付け',
     pdfToolsCardSub: '結合・分割・整理',
     newPdf: 'PDF',
     openLocal: 'ファイルを開く',
@@ -2510,6 +2628,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'ダイアグラム',
     filterWhiteboard: 'ホワイトボード',
+    filterImage: '画像',
     filterAria: '種類で絞り込み',
     // List / bulk actions
     fileCount: '{n} 個のファイル',
@@ -2604,10 +2723,22 @@ export const strings = {
     themeDark: 'ダーク',
     themeSystem: 'システムに従う',
     documentTheme: 'ドキュメントページのテーマ',
+    setUiScale: 'UI のサイズ',
+    setUiScaleDesc: 'メニュー、リボン、パネルの大きさです。表示メニューの「UI を拡大」と同じです。',
+    setDocZoom: '文書の既定の倍率',
+    setDocZoomDesc: '文書はこの倍率で開きます。開いている文書の倍率は変わりません。',
     docThemeFollowApp: 'アプリのテーマに従う',
     setHwpSaveFormat: '新規 HWP 文書の保存形式',
     setHwpSaveFormatDesc:
       '新規 HWP 文書を初めて保存するとき、この形式を優先して提案します。開いた文書は元の形式のまま保存されます。',
+    setHwpBackupLocation: 'HWP バックアップファイルの保存先',
+    setHwpBackupLocationDesc:
+      'HWP 文書を初めて上書き保存する際に、元のファイルの .bak コピーを残す場所です。',
+    setHwpBackupSameFolder: '元の文書と同じフォルダー',
+    setHwpBackupCustomFolder: '指定したフォルダー',
+    setHwpBackupFolder: 'バックアップフォルダー',
+    setHwpBackupFolderEmpty: 'フォルダー未選択',
+    setHwpBackupChooseFolder: 'フォルダーを選択',
     saveLocation: '保存先',
     setAutoSave: 'すべてのドキュメントを自動保存',
     setAutoSaveDesc:
@@ -2725,7 +2856,10 @@ export const strings = {
     setAiHeadlessConfirm: 'それでもオンにする',
     setAiImageCodex: 'ChatGPT のプラン（Codex プログラム）',
     setAiImageCodexHint:
-      'Codex プログラムにログインした ChatGPT のプラン（Plus 以上）で画像を生成します。アプリから直接接続した ChatGPT では、OpenAI が画像生成を許可していません。Codex を使えないときは、設定済みのキー方式のプロバイダーを代わりに使います。',
+      'Codex プログラムにログインした ChatGPT のプラン（Plus 以上）で画像を生成します。アプリから直接接続した ChatGPT では、OpenAI が画像生成を許可していません。Codex を使えないときは、接続済みの Antigravity か、設定済みのキー方式のプロバイダーを代わりに使います。',
+    setAiImageAntigravity: 'Google AI のプラン（Antigravity プログラム）',
+    setAiImageAntigravityHint:
+      'Antigravity プログラムにログインした Google AI のプランで画像を生成します。送った内容は Google の担当者が確認することがあるため、機密の画像は送らないでください。Antigravity を使えないときは、Codex か設定済みのキー方式のプロバイダーを代わりに使います。',
     setAiImageCodexConnect:
       'ChatGPT のプランで画像を生成するには、同じ ChatGPT アカウントで Codex プログラムを接続してください。アプリから直接接続した ChatGPT では、OpenAI が画像生成を許可していません。',
     setAiImageCodexConnectAction: 'Codex を接続',
@@ -3094,6 +3228,14 @@ export const strings = {
     // Section headings
     secQuickStart: '빠른 시작',
     secRecent: '최근 사용',
+    setShowRecentFiles: '홈에 최근 파일 보이기',
+    setShowRecentFilesDesc: '홈에서 최근 파일 목록을 숨겨도 기록은 남습니다.',
+    setRecordRecentFiles: '최근 파일 기록하기',
+    setRecordRecentFilesDesc: '끄면 새 파일을 기록하지 않고 최근 목록을 표시하지 않습니다.',
+    recentFilesClear: '최근 파일 목록 모두 지우기',
+    recentFilesClearConfirm: '최근 파일 목록을 모두 지울까요? 파일과 즐겨찾기는 그대로 남습니다.',
+    recentFilesClearFailed: '최근 파일 목록을 지우지 못했습니다.',
+    recentFilesSettingsFailed: '최근 파일 설정을 적용하지 못했습니다.',
     secStarred: '즐겨찾기',
     colName: '이름',
     colLocation: '위치',
@@ -3110,6 +3252,7 @@ export const strings = {
     newWhiteboard: '화이트보드',
     newHwp: '한글',
     pdfToolsCard: 'PDF 도구',
+    pasteImage: '캡처 붙여넣기',
     pdfToolsCardSub: '병합 · 분할 · 정리',
     newPdf: 'PDF',
     openLocal: '파일 열기',
@@ -3137,6 +3280,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: '다이어그램',
     filterWhiteboard: '화이트보드',
+    filterImage: '이미지',
     filterAria: '유형별 필터',
     // List / bulk actions
     fileCount: '파일 {n}개',
@@ -3229,10 +3373,22 @@ export const strings = {
     themeDark: '다크',
     themeSystem: '시스템 설정 따르기',
     documentTheme: '문서 페이지 테마',
+    setUiScale: '화면 크기',
+    setUiScaleDesc: '메뉴·리본·창의 크기입니다. 보기 메뉴의 UI 확대와 같습니다.',
+    setDocZoom: '문서 기본 배율',
+    setDocZoomDesc: '문서를 열 때 이 배율로 시작합니다. 이미 열린 문서의 배율은 그대로입니다.',
     docThemeFollowApp: '앱 테마 따르기',
     setHwpSaveFormat: '새 한글 문서 저장 형식',
     setHwpSaveFormatDesc:
       '새 한글 문서를 처음 저장할 때 이 형식을 먼저 제안합니다. 이미 연 문서는 그 문서의 형식 그대로 저장합니다.',
+    setHwpBackupLocation: '한글 백업 파일 위치',
+    setHwpBackupLocationDesc:
+      '한글 문서를 처음 덮어쓸 때 원본을 남기는 .bak 파일의 저장 위치입니다.',
+    setHwpBackupSameFolder: '원본과 같은 폴더',
+    setHwpBackupCustomFolder: '지정한 폴더',
+    setHwpBackupFolder: '백업 폴더',
+    setHwpBackupFolderEmpty: '선택된 폴더 없음',
+    setHwpBackupChooseFolder: '폴더 선택',
     saveLocation: '저장 위치',
     setAutoSave: '모든 문서 자동 저장',
     setAutoSaveDesc: '모든 편집기에서 자동 저장을 기본으로 켭니다. 개별 창에서는 끌 수 있습니다.',
@@ -3346,7 +3502,10 @@ export const strings = {
     setAiHeadlessConfirm: '그래도 켜기',
     setAiImageCodex: 'ChatGPT 요금제(Codex 프로그램)',
     setAiImageCodexHint:
-      'Codex 프로그램에 로그인한 ChatGPT 요금제(Plus 이상)로 이미지를 만듭니다. 앱에서 바로 연결한 ChatGPT로는 OpenAI가 이미지 생성을 허용하지 않습니다. Codex를 쓸 수 없을 때는 설정해 둔 키 방식 제공업체를 대신 씁니다.',
+      'Codex 프로그램에 로그인한 ChatGPT 요금제(Plus 이상)로 이미지를 만듭니다. 앱에서 바로 연결한 ChatGPT로는 OpenAI가 이미지 생성을 허용하지 않습니다. Codex를 쓸 수 없을 때는 연결한 Antigravity나 설정해 둔 키 방식 제공업체를 대신 씁니다.',
+    setAiImageAntigravity: 'Google AI 요금제(Antigravity 프로그램)',
+    setAiImageAntigravityHint:
+      'Antigravity 프로그램에 로그인한 Google AI 요금제로 이미지를 만듭니다. 보낸 내용은 Google 직원이 볼 수 있으니 비밀 사진은 보내지 마세요. Antigravity를 쓸 수 없을 때는 Codex나 설정해 둔 키 방식 제공업체를 대신 씁니다.',
     setAiImageCodexConnect:
       'ChatGPT 요금제로 이미지를 만들려면 같은 ChatGPT 계정으로 Codex 프로그램을 연결하세요. 앱에서 바로 연결한 ChatGPT로는 OpenAI가 이미지 생성을 허용하지 않습니다.',
     setAiImageCodexConnectAction: 'Codex 연결하기',
@@ -3702,6 +3861,16 @@ export const strings = {
     // Section headings
     secQuickStart: 'Démarrage rapide',
     secRecent: 'Récents',
+    setShowRecentFiles: 'Afficher les fichiers récents sur l’accueil',
+    setShowRecentFilesDesc: 'Masque la liste sur l’accueil et conserve son historique.',
+    setRecordRecentFiles: 'Enregistrer les fichiers récents',
+    setRecordRecentFilesDesc:
+      'Désactivez cette option pour arrêter l’enregistrement et masquer l’historique.',
+    recentFilesClear: 'Effacer l’historique des fichiers récents',
+    recentFilesClearConfirm:
+      'Effacer tout l’historique des fichiers récents ? Vos fichiers et favoris seront conservés.',
+    recentFilesClearFailed: 'Impossible d’effacer l’historique des fichiers récents.',
+    recentFilesSettingsFailed: 'Impossible d’appliquer les réglages des fichiers récents.',
     secStarred: 'Favoris',
     colName: 'Nom',
     colLocation: 'Emplacement',
@@ -3718,6 +3887,7 @@ export const strings = {
     newWhiteboard: 'Tableau blanc',
     newHwp: 'HWP',
     pdfToolsCard: 'Outils PDF',
+    pasteImage: 'Coller une capture',
     pdfToolsCardSub: 'Fusionner · diviser · organiser',
     newPdf: 'PDF',
     openLocal: 'Ouvrir un fichier',
@@ -3745,6 +3915,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagramme',
     filterWhiteboard: 'Tableau blanc',
+    filterImage: 'Images',
     filterAria: 'Filtrer par type',
     // List / bulk actions
     fileCount: '{n} fichiers',
@@ -3840,10 +4011,24 @@ export const strings = {
     themeDark: 'Sombre',
     themeSystem: 'Suivre le système',
     documentTheme: 'Thème de la page de document',
+    setUiScale: "Taille de l'interface",
+    setUiScaleDesc:
+      "Taille des menus, du ruban et des panneaux. Identique à Agrandir l'interface dans le menu Affichage.",
+    setDocZoom: 'Zoom par défaut des documents',
+    setDocZoomDesc:
+      "Les documents s'ouvrent avec ce zoom. Les documents déjà ouverts gardent le leur.",
     docThemeFollowApp: 'Suivre le thème de l’application',
     setHwpSaveFormat: "Format d'enregistrement des nouveaux documents HWP",
     setHwpSaveFormatDesc:
       "Le premier enregistrement d'un nouveau document HWP propose ce format. Les documents ouverts conservent leur propre format.",
+    setHwpBackupLocation: 'Emplacement des sauvegardes HWP',
+    setHwpBackupLocationDesc:
+      'Emplacement où la copie .bak du fichier original est conservée avant le premier écrasement d’un document HWP.',
+    setHwpBackupSameFolder: 'Même dossier que le document',
+    setHwpBackupCustomFolder: 'Dossier personnalisé',
+    setHwpBackupFolder: 'Dossier de sauvegarde',
+    setHwpBackupFolderEmpty: 'Aucun dossier sélectionné',
+    setHwpBackupChooseFolder: 'Choisir un dossier',
     saveLocation: "Emplacement d'enregistrement",
     setAutoSave: 'Enregistrer automatiquement tous les documents',
     setAutoSaveDesc:
@@ -3961,7 +4146,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Activer quand même',
     setAiImageCodex: 'Forfait ChatGPT (programme Codex)',
     setAiImageCodexHint:
-      'Les images sont générées avec votre forfait ChatGPT (Plus ou supérieur) connecté au programme Codex. OpenAI n’autorise pas la génération d’images via la connexion ChatGPT directe de l’application. Si Codex ne peut pas être utilisé, un fournisseur à clé déjà configuré prend le relais.',
+      'Les images sont générées avec votre forfait ChatGPT (Plus ou supérieur) connecté au programme Codex. OpenAI n’autorise pas la génération d’images via la connexion ChatGPT directe de l’application. Si Codex ne peut pas être utilisé, Antigravity, s’il est connecté, ou un fournisseur à clé déjà configuré prend le relais.',
+    setAiImageAntigravity: 'Forfait Google AI (programme Antigravity)',
+    setAiImageAntigravityHint:
+      'Les images sont générées avec le forfait Google AI connecté au programme Antigravity. Des personnes chez Google peuvent consulter ce qui est envoyé : n’envoyez pas d’images confidentielles. Si Antigravity ne peut pas être utilisé, Codex ou un fournisseur à clé déjà configuré prend le relais.',
     setAiImageCodexConnect:
       'Pour générer des images avec votre forfait ChatGPT, connectez le programme Codex avec le même compte ChatGPT. OpenAI n’autorise pas la génération d’images via la connexion ChatGPT directe de l’application.',
     setAiImageCodexConnectAction: 'Connecter Codex',
@@ -4335,6 +4523,17 @@ export const strings = {
     // Section headings
     secQuickStart: 'Schnellstart',
     secRecent: 'Zuletzt verwendet',
+    setShowRecentFiles: 'Zuletzt verwendete Dateien auf der Startseite anzeigen',
+    setShowRecentFilesDesc: 'Blendet die Liste auf der Startseite aus und behält den Verlauf bei.',
+    setRecordRecentFiles: 'Zuletzt verwendete Dateien erfassen',
+    setRecordRecentFilesDesc:
+      'Deaktivieren, um keine neuen Dateien zu erfassen und den Verlauf auszublenden.',
+    recentFilesClear: 'Verlauf zuletzt verwendeter Dateien löschen',
+    recentFilesClearConfirm:
+      'Gesamten Verlauf zuletzt verwendeter Dateien löschen? Dateien und Favoriten bleiben erhalten.',
+    recentFilesClearFailed: 'Der Verlauf konnte nicht gelöscht werden.',
+    recentFilesSettingsFailed:
+      'Die Einstellungen für zuletzt verwendete Dateien konnten nicht angewendet werden.',
     secStarred: 'Favoriten',
     colName: 'Name',
     colLocation: 'Speicherort',
@@ -4351,6 +4550,7 @@ export const strings = {
     newWhiteboard: 'Whiteboard',
     newHwp: 'HWP',
     pdfToolsCard: 'PDF-Werkzeuge',
+    pasteImage: 'Screenshot einfügen',
     pdfToolsCardSub: 'Zusammenfügen · teilen · ordnen',
     newPdf: 'PDF',
     openLocal: 'Datei öffnen',
@@ -4378,6 +4578,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagramm',
     filterWhiteboard: 'Whiteboard',
+    filterImage: 'Bilder',
     filterAria: 'Nach Typ filtern',
     // List / bulk actions
     fileCount: '{n} Dateien',
@@ -4475,10 +4676,24 @@ export const strings = {
     themeDark: 'Dunkel',
     themeSystem: 'System folgen',
     documentTheme: 'Dokumentseitenthema',
+    setUiScale: 'Oberflächengröße',
+    setUiScaleDesc:
+      'Größe von Menüs, Menüband und Bereichen. Entspricht „Oberfläche vergrößern“ im Menü Ansicht.',
+    setDocZoom: 'Standardzoom für Dokumente',
+    setDocZoomDesc:
+      'Dokumente werden mit diesem Zoom geöffnet. Bereits geöffnete Dokumente behalten ihren Zoom.',
     docThemeFollowApp: 'App-Thema übernehmen',
     setHwpSaveFormat: 'Speicherformat für neue HWP-Dokumente',
     setHwpSaveFormatDesc:
       'Beim ersten Speichern eines neuen HWP-Dokuments wird dieses Format zuerst angeboten. Geöffnete Dokumente behalten ihr eigenes Format.',
+    setHwpBackupLocation: 'Speicherort für HWP-Sicherungen',
+    setHwpBackupLocationDesc:
+      'Wo die .bak-Kopie der Originaldatei vor dem ersten Überschreiben eines HWP-Dokuments abgelegt wird.',
+    setHwpBackupSameFolder: 'Gleicher Ordner wie das Dokument',
+    setHwpBackupCustomFolder: 'Benutzerdefinierter Ordner',
+    setHwpBackupFolder: 'Sicherungsordner',
+    setHwpBackupFolderEmpty: 'Kein Ordner ausgewählt',
+    setHwpBackupChooseFolder: 'Ordner auswählen',
     saveLocation: 'Speicherort',
     setAutoSave: 'Alle Dokumente automatisch speichern',
     setAutoSaveDesc:
@@ -4597,7 +4812,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Trotzdem einschalten',
     setAiImageCodex: 'ChatGPT-Tarif (Codex-Programm)',
     setAiImageCodexHint:
-      'Bilder werden mit Ihrem ChatGPT-Tarif (Plus oder höher) erzeugt, mit dem das Codex-Programm angemeldet ist. Über die direkte ChatGPT-Verbindung der App erlaubt OpenAI keine Bildgenerierung. Kann Codex nicht genutzt werden, wird stattdessen ein eingerichteter Anbieter mit Schlüssel verwendet.',
+      'Bilder werden mit Ihrem ChatGPT-Tarif (Plus oder höher) erzeugt, mit dem das Codex-Programm angemeldet ist. Über die direkte ChatGPT-Verbindung der App erlaubt OpenAI keine Bildgenerierung. Kann Codex nicht genutzt werden, wird stattdessen das verbundene Antigravity oder ein eingerichteter Anbieter mit Schlüssel verwendet.',
+    setAiImageAntigravity: 'Google-AI-Tarif (Antigravity-Programm)',
+    setAiImageAntigravityHint:
+      'Bilder werden mit dem Google-AI-Tarif erzeugt, mit dem das Antigravity-Programm angemeldet ist. Mitarbeitende von Google können das Gesendete einsehen, senden Sie daher keine vertraulichen Bilder. Kann Antigravity nicht genutzt werden, wird stattdessen Codex oder ein eingerichteter Anbieter mit Schlüssel verwendet.',
     setAiImageCodexConnect:
       'Um Bilder mit Ihrem ChatGPT-Tarif zu erzeugen, verbinden Sie das Codex-Programm mit demselben ChatGPT-Konto. Über die direkte ChatGPT-Verbindung der App erlaubt OpenAI keine Bildgenerierung.',
     setAiImageCodexConnectAction: 'Codex verbinden',
@@ -4975,6 +5193,16 @@ export const strings = {
     // Section headings
     secQuickStart: 'Inicio rápido',
     secRecent: 'Recientes',
+    setShowRecentFiles: 'Mostrar archivos recientes en Inicio',
+    setShowRecentFilesDesc: 'Oculta la lista en Inicio y conserva el historial.',
+    setRecordRecentFiles: 'Registrar archivos recientes',
+    setRecordRecentFilesDesc:
+      'Desactiva esta opción para dejar de registrar archivos y ocultar el historial.',
+    recentFilesClear: 'Borrar el historial de archivos recientes',
+    recentFilesClearConfirm:
+      '¿Borrar todo el historial de archivos recientes? Tus archivos y favoritos se conservarán.',
+    recentFilesClearFailed: 'No se pudo borrar el historial de archivos recientes.',
+    recentFilesSettingsFailed: 'No se pudieron aplicar los ajustes de archivos recientes.',
     secStarred: 'Destacados',
     colName: 'Nombre',
     colLocation: 'Ubicación',
@@ -4991,6 +5219,7 @@ export const strings = {
     newWhiteboard: 'Pizarra',
     newHwp: 'HWP',
     pdfToolsCard: 'Herramientas PDF',
+    pasteImage: 'Pegar captura',
     pdfToolsCardSub: 'Combinar · dividir · organizar',
     newPdf: 'PDF',
     openLocal: 'Abrir archivo',
@@ -5018,6 +5247,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagrama',
     filterWhiteboard: 'Pizarra',
+    filterImage: 'Imágenes',
     filterAria: 'Filtrar por tipo',
     // List / bulk actions
     fileCount: '{n} archivos',
@@ -5114,10 +5344,24 @@ export const strings = {
     themeDark: 'Oscuro',
     themeSystem: 'Seguir el sistema',
     documentTheme: 'Tema de la página del documento',
+    setUiScale: 'Tamaño de la interfaz',
+    setUiScaleDesc:
+      'Tamaño de los menús, la cinta y los paneles. Igual que Agrandar la interfaz en el menú Ver.',
+    setDocZoom: 'Zoom predeterminado de documentos',
+    setDocZoomDesc:
+      'Los documentos se abren con este zoom. Los documentos ya abiertos conservan el suyo.',
     docThemeFollowApp: 'Seguir el tema de la aplicación',
     setHwpSaveFormat: 'Formato de guardado de nuevos documentos HWP',
     setHwpSaveFormatDesc:
       'El primer guardado de un documento HWP nuevo propone este formato. Los documentos abiertos conservan su propio formato.',
+    setHwpBackupLocation: 'Ubicación de copias de seguridad HWP',
+    setHwpBackupLocationDesc:
+      'Dónde se guarda la copia .bak del archivo original antes de sobrescribir un documento HWP por primera vez.',
+    setHwpBackupSameFolder: 'Misma carpeta que el documento',
+    setHwpBackupCustomFolder: 'Carpeta personalizada',
+    setHwpBackupFolder: 'Carpeta de copias de seguridad',
+    setHwpBackupFolderEmpty: 'Ninguna carpeta seleccionada',
+    setHwpBackupChooseFolder: 'Elegir carpeta',
     saveLocation: 'Ubicación de guardado',
     setAutoSave: 'Guardar automáticamente todos los documentos',
     setAutoSaveDesc:
@@ -5236,7 +5480,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Activar de todos modos',
     setAiImageCodex: 'Plan de ChatGPT (programa Codex)',
     setAiImageCodexHint:
-      'Las imágenes se generan con tu plan de ChatGPT (Plus o superior) con el que iniciaste sesión en el programa Codex. OpenAI no permite generar imágenes a través de la conexión directa de ChatGPT de la aplicación. Si no se puede usar Codex, se utiliza en su lugar un proveedor con clave ya configurado.',
+      'Las imágenes se generan con tu plan de ChatGPT (Plus o superior) con el que iniciaste sesión en el programa Codex. OpenAI no permite generar imágenes a través de la conexión directa de ChatGPT de la aplicación. Si no se puede usar Codex, se utiliza en su lugar Antigravity, si está conectado, o un proveedor con clave ya configurado.',
+    setAiImageAntigravity: 'Plan de Google AI (programa Antigravity)',
+    setAiImageAntigravityHint:
+      'Las imágenes se generan con el plan de Google AI con el que se inició sesión en el programa Antigravity. Personas de Google pueden revisar lo que se envía, así que no envíes imágenes confidenciales. Si no se puede usar Antigravity, se utiliza en su lugar Codex o un proveedor con clave ya configurado.',
     setAiImageCodexConnect:
       'Para generar imágenes con tu plan de ChatGPT, conecta el programa Codex con la misma cuenta de ChatGPT. OpenAI no permite generar imágenes a través de la conexión directa de ChatGPT de la aplicación.',
     setAiImageCodexConnectAction: 'Conectar Codex',
@@ -5602,6 +5849,14 @@ export const strings = {
     // Section headings
     secQuickStart: 'เริ่มต้นอย่างรวดเร็ว',
     secRecent: 'ใช้งานล่าสุด',
+    setShowRecentFiles: 'แสดงไฟล์ล่าสุดในหน้าหลัก',
+    setShowRecentFilesDesc: 'ซ่อนรายการในหน้าหลักโดยยังเก็บประวัติไว้',
+    setRecordRecentFiles: 'บันทึกไฟล์ล่าสุด',
+    setRecordRecentFilesDesc: 'ปิดเพื่อหยุดบันทึกไฟล์ใหม่และซ่อนประวัติล่าสุด',
+    recentFilesClear: 'ล้างประวัติไฟล์ล่าสุด',
+    recentFilesClearConfirm: 'ล้างประวัติไฟล์ล่าสุดทั้งหมดหรือไม่ ไฟล์และรายการโปรดจะยังอยู่',
+    recentFilesClearFailed: 'ล้างประวัติไฟล์ล่าสุดไม่ได้',
+    recentFilesSettingsFailed: 'ใช้การตั้งค่าไฟล์ล่าสุดไม่ได้',
     secStarred: 'รายการโปรด',
     colName: 'ชื่อ',
     colLocation: 'ตำแหน่งที่ตั้ง',
@@ -5618,6 +5873,7 @@ export const strings = {
     newWhiteboard: 'ไวท์บอร์ด',
     newHwp: 'HWP',
     pdfToolsCard: 'เครื่องมือ PDF',
+    pasteImage: 'วางภาพหน้าจอ',
     pdfToolsCardSub: 'รวม · แยก · จัดระเบียบ',
     newPdf: 'PDF',
     openLocal: 'เปิดไฟล์',
@@ -5645,6 +5901,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'ไดอะแกรม',
     filterWhiteboard: 'ไวท์บอร์ด',
+    filterImage: 'รูปภาพ',
     filterAria: 'กรองตามชนิด',
     // List / bulk actions
     fileCount: '{n} ไฟล์',
@@ -5737,10 +5994,22 @@ export const strings = {
     themeDark: 'มืด',
     themeSystem: 'ตามระบบ',
     documentTheme: 'ธีมหน้าเอกสาร',
+    setUiScale: 'ขนาดส่วนติดต่อผู้ใช้',
+    setUiScaleDesc: 'ขนาดของเมนู ริบบอน และแผง เหมือนกับขยายส่วนติดต่อผู้ใช้ในเมนูมุมมอง',
+    setDocZoom: 'การซูมเอกสารเริ่มต้น',
+    setDocZoomDesc: 'เอกสารจะเปิดด้วยการซูมนี้ เอกสารที่เปิดอยู่แล้วจะคงการซูมเดิม',
     docThemeFollowApp: 'ตามธีมของแอป',
     setHwpSaveFormat: 'รูปแบบการบันทึกสำหรับเอกสาร HWP ใหม่',
     setHwpSaveFormatDesc:
       'การบันทึกครั้งแรกของเอกสาร HWP ใหม่จะเสนอรูปแบบนี้ก่อน เอกสารที่เปิดอยู่จะบันทึกตามรูปแบบเดิมของเอกสาร',
+    setHwpBackupLocation: 'ตำแหน่งไฟล์สำรอง HWP',
+    setHwpBackupLocationDesc:
+      'ตำแหน่งสำหรับเก็บสำเนา .bak ของไฟล์ต้นฉบับก่อนบันทึกทับเอกสาร HWP เป็นครั้งแรก',
+    setHwpBackupSameFolder: 'โฟลเดอร์เดียวกับเอกสาร',
+    setHwpBackupCustomFolder: 'โฟลเดอร์ที่กำหนด',
+    setHwpBackupFolder: 'โฟลเดอร์สำรอง',
+    setHwpBackupFolderEmpty: 'ยังไม่ได้เลือกโฟลเดอร์',
+    setHwpBackupChooseFolder: 'เลือกโฟลเดอร์',
     saveLocation: 'ตำแหน่งบันทึก',
     setAutoSave: 'บันทึกอัตโนมัติทุกเอกสาร',
     setAutoSaveDesc: 'เปิดบันทึกอัตโนมัติเป็นค่าเริ่มต้นในทุกตัวแก้ไข คุณยังปิดได้ในแต่ละหน้าต่าง',
@@ -5855,7 +6124,10 @@ export const strings = {
     setAiHeadlessConfirm: 'เปิดต่อไป',
     setAiImageCodex: 'แพ็กเกจ ChatGPT (โปรแกรม Codex)',
     setAiImageCodexHint:
-      'ระบบจะสร้างภาพด้วยแพ็กเกจ ChatGPT (Plus ขึ้นไป) ที่เข้าสู่ระบบไว้ในโปรแกรม Codex OpenAI ไม่อนุญาตให้สร้างภาพผ่านการเชื่อมต่อ ChatGPT โดยตรงของแอป หากใช้ Codex ไม่ได้ จะใช้ผู้ให้บริการแบบใช้คีย์ที่ตั้งค่าไว้แทน',
+      'ระบบจะสร้างภาพด้วยแพ็กเกจ ChatGPT (Plus ขึ้นไป) ที่เข้าสู่ระบบไว้ในโปรแกรม Codex OpenAI ไม่อนุญาตให้สร้างภาพผ่านการเชื่อมต่อ ChatGPT โดยตรงของแอป หากใช้ Codex ไม่ได้ จะใช้ Antigravity ที่เชื่อมต่อไว้หรือผู้ให้บริการแบบใช้คีย์ที่ตั้งค่าไว้แทน',
+    setAiImageAntigravity: 'แพ็กเกจ Google AI (โปรแกรม Antigravity)',
+    setAiImageAntigravityHint:
+      'ระบบจะสร้างภาพด้วยแพ็กเกจ Google AI ที่เข้าสู่ระบบไว้ในโปรแกรม Antigravity เจ้าหน้าที่ของ Google อาจดูสิ่งที่ส่งไปได้ จึงอย่าส่งภาพที่เป็นความลับ หากใช้ Antigravity ไม่ได้ จะใช้ Codex หรือผู้ให้บริการแบบใช้คีย์ที่ตั้งค่าไว้แทน',
     setAiImageCodexConnect:
       'หากต้องการสร้างภาพด้วยแพ็กเกจ ChatGPT ให้เชื่อมต่อโปรแกรม Codex ด้วยบัญชี ChatGPT เดียวกัน OpenAI ไม่อนุญาตให้สร้างภาพผ่านการเชื่อมต่อ ChatGPT โดยตรงของแอป',
     setAiImageCodexConnectAction: 'เชื่อมต่อ Codex',
@@ -6212,6 +6484,16 @@ export const strings = {
     // Section headings
     secQuickStart: 'Mulai cepat',
     secRecent: 'Terbaru',
+    setShowRecentFiles: 'Tampilkan file terbaru di Beranda',
+    setShowRecentFilesDesc: 'Sembunyikan daftar di Beranda dan simpan riwayatnya.',
+    setRecordRecentFiles: 'Catat file terbaru',
+    setRecordRecentFilesDesc:
+      'Nonaktifkan untuk berhenti mencatat file baru dan menyembunyikan riwayat.',
+    recentFilesClear: 'Hapus riwayat file terbaru',
+    recentFilesClearConfirm:
+      'Hapus semua riwayat file terbaru? File dan favorit Anda tetap tersimpan.',
+    recentFilesClearFailed: 'Tidak dapat menghapus riwayat file terbaru.',
+    recentFilesSettingsFailed: 'Tidak dapat menerapkan pengaturan file terbaru.',
     secStarred: 'Berbintang',
     colName: 'Nama',
     colLocation: 'Lokasi',
@@ -6228,6 +6510,7 @@ export const strings = {
     newWhiteboard: 'Papan Tulis',
     newHwp: 'HWP',
     pdfToolsCard: 'Alat PDF',
+    pasteImage: 'Tempel tangkapan layar',
     pdfToolsCardSub: 'Gabung · pisah · atur',
     newPdf: 'PDF',
     openLocal: 'Buka file',
@@ -6255,6 +6538,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagram',
     filterWhiteboard: 'Papan Tulis',
+    filterImage: 'Gambar',
     filterAria: 'Filter menurut jenis',
     // List / bulk actions
     fileCount: '{n} file',
@@ -6350,10 +6634,24 @@ export const strings = {
     themeDark: 'Gelap',
     themeSystem: 'Ikuti Sistem',
     documentTheme: 'Tema halaman dokumen',
+    setUiScale: 'Ukuran antarmuka',
+    setUiScaleDesc:
+      'Ukuran menu, pita, dan panel. Sama dengan Perbesar Antarmuka di menu Tampilan.',
+    setDocZoom: 'Zoom dokumen default',
+    setDocZoomDesc:
+      'Dokumen dibuka dengan zoom ini. Dokumen yang sudah terbuka tetap dengan zoom-nya.',
     docThemeFollowApp: 'Ikuti tema aplikasi',
     setHwpSaveFormat: 'Format penyimpanan dokumen HWP baru',
     setHwpSaveFormatDesc:
       'Penyimpanan pertama dokumen HWP baru menawarkan format ini. Dokumen yang dibuka tetap disimpan dalam formatnya sendiri.',
+    setHwpBackupLocation: 'Lokasi file cadangan HWP',
+    setHwpBackupLocationDesc:
+      'Tempat salinan .bak dari file asli disimpan sebelum dokumen HWP ditimpa untuk pertama kalinya.',
+    setHwpBackupSameFolder: 'Folder yang sama dengan dokumen',
+    setHwpBackupCustomFolder: 'Folder khusus',
+    setHwpBackupFolder: 'Folder cadangan',
+    setHwpBackupFolderEmpty: 'Belum ada folder yang dipilih',
+    setHwpBackupChooseFolder: 'Pilih folder',
     saveLocation: 'Lokasi penyimpanan',
     setAutoSave: 'Simpan otomatis semua dokumen',
     setAutoSaveDesc:
@@ -6470,7 +6768,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Tetap aktifkan',
     setAiImageCodex: 'Paket ChatGPT (program Codex)',
     setAiImageCodexHint:
-      'Gambar dibuat dengan paket ChatGPT Anda (Plus atau lebih tinggi) yang masuk di program Codex. OpenAI tidak mengizinkan pembuatan gambar melalui koneksi ChatGPT langsung di aplikasi. Jika Codex tidak bisa digunakan, penyedia berbasis kunci yang sudah disiapkan dipakai sebagai gantinya.',
+      'Gambar dibuat dengan paket ChatGPT Anda (Plus atau lebih tinggi) yang masuk di program Codex. OpenAI tidak mengizinkan pembuatan gambar melalui koneksi ChatGPT langsung di aplikasi. Jika Codex tidak bisa digunakan, Antigravity yang terhubung atau penyedia berbasis kunci yang sudah disiapkan dipakai sebagai gantinya.',
+    setAiImageAntigravity: 'Paket Google AI (program Antigravity)',
+    setAiImageAntigravityHint:
+      'Gambar dibuat dengan paket Google AI yang masuk di program Antigravity. Orang di Google dapat meninjau apa yang dikirim, jadi jangan kirim gambar rahasia. Jika Antigravity tidak bisa digunakan, Codex atau penyedia berbasis kunci yang sudah disiapkan dipakai sebagai gantinya.',
     setAiImageCodexConnect:
       'Untuk membuat gambar dengan paket ChatGPT, hubungkan program Codex dengan akun ChatGPT yang sama. OpenAI tidak mengizinkan pembuatan gambar melalui koneksi ChatGPT langsung di aplikasi.',
     setAiImageCodexConnectAction: 'Hubungkan Codex',
@@ -6838,6 +7139,14 @@ export const strings = {
     // Section headings
     secQuickStart: 'Быстрый старт',
     secRecent: 'Недавние',
+    setShowRecentFiles: 'Показывать недавние файлы на главной',
+    setShowRecentFilesDesc: 'Скрывает список на главной, сохраняя историю.',
+    setRecordRecentFiles: 'Записывать недавние файлы',
+    setRecordRecentFilesDesc: 'Отключите, чтобы не записывать новые файлы и скрыть историю.',
+    recentFilesClear: 'Очистить историю недавних файлов',
+    recentFilesClearConfirm: 'Очистить всю историю недавних файлов? Файлы и избранное сохранятся.',
+    recentFilesClearFailed: 'Не удалось очистить историю недавних файлов.',
+    recentFilesSettingsFailed: 'Не удалось применить настройки недавних файлов.',
     secStarred: 'Избранное',
     colName: 'Имя',
     colLocation: 'Расположение',
@@ -6854,6 +7163,7 @@ export const strings = {
     newWhiteboard: 'Доска',
     newHwp: 'HWP',
     pdfToolsCard: 'Инструменты PDF',
+    pasteImage: 'Вставить снимок экрана',
     pdfToolsCardSub: 'Объединить · разделить · упорядочить',
     newPdf: 'PDF',
     openLocal: 'Открыть файл',
@@ -6881,6 +7191,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Диаграмма',
     filterWhiteboard: 'Доска',
+    filterImage: 'Изображения',
     filterAria: 'Фильтр по типу',
     // List / bulk actions
     fileCount: 'Файлов: {n}',
@@ -6975,10 +7286,23 @@ export const strings = {
     themeDark: 'Тёмная',
     themeSystem: 'Как в системе',
     documentTheme: 'Тема страницы документа',
+    setUiScale: 'Размер интерфейса',
+    setUiScaleDesc: 'Размер меню, ленты и панелей. То же, что «Увеличить интерфейс» в меню «Вид».',
+    setDocZoom: 'Масштаб документов по умолчанию',
+    setDocZoomDesc:
+      'Документы открываются в этом масштабе. Уже открытые документы сохраняют свой масштаб.',
     docThemeFollowApp: 'Как в теме приложения',
     setHwpSaveFormat: 'Формат сохранения новых документов HWP',
     setHwpSaveFormatDesc:
       'При первом сохранении нового документа HWP этот формат предлагается первым. Открытые документы сохраняются в своём формате.',
+    setHwpBackupLocation: 'Расположение резервных копий HWP',
+    setHwpBackupLocationDesc:
+      'Где сохраняется копия .bak исходного файла перед первой перезаписью документа HWP.',
+    setHwpBackupSameFolder: 'В той же папке, что и документ',
+    setHwpBackupCustomFolder: 'Указанная папка',
+    setHwpBackupFolder: 'Папка резервных копий',
+    setHwpBackupFolderEmpty: 'Папка не выбрана',
+    setHwpBackupChooseFolder: 'Выбрать папку',
     saveLocation: 'Папка сохранения',
     setAutoSave: 'Автосохранение всех документов',
     setAutoSaveDesc:
@@ -7095,7 +7419,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Всё равно включить',
     setAiImageCodex: 'Тариф ChatGPT (программа Codex)',
     setAiImageCodexHint:
-      'Изображения создаются по вашему тарифу ChatGPT (Plus или выше), с которым выполнен вход в программу Codex. Через прямое подключение ChatGPT в приложении OpenAI не разрешает создавать изображения. Если Codex использовать нельзя, вместо него применяется настроенный провайдер с ключом.',
+      'Изображения создаются по вашему тарифу ChatGPT (Plus или выше), с которым выполнен вход в программу Codex. Через прямое подключение ChatGPT в приложении OpenAI не разрешает создавать изображения. Если Codex использовать нельзя, вместо него применяется подключённый Antigravity или настроенный провайдер с ключом.',
+    setAiImageAntigravity: 'Тариф Google AI (программа Antigravity)',
+    setAiImageAntigravityHint:
+      'Изображения создаются по тарифу Google AI, с которым выполнен вход в программу Antigravity. Сотрудники Google могут просматривать отправленное, поэтому не отправляйте конфиденциальные изображения. Если Antigravity использовать нельзя, вместо него применяется Codex или настроенный провайдер с ключом.',
     setAiImageCodexConnect:
       'Чтобы создавать изображения по тарифу ChatGPT, подключите программу Codex с тем же аккаунтом ChatGPT. Через прямое подключение ChatGPT в приложении OpenAI не разрешает создавать изображения.',
     setAiImageCodexConnectAction: 'Подключить Codex',
@@ -7464,6 +7791,15 @@ export const strings = {
     // Section headings
     secQuickStart: 'بدء سريع',
     secRecent: 'المستخدمة مؤخرًا',
+    setShowRecentFiles: 'عرض الملفات الأخيرة في الصفحة الرئيسية',
+    setShowRecentFilesDesc: 'يُخفى السجل من الصفحة الرئيسية مع الاحتفاظ به.',
+    setRecordRecentFiles: 'تسجيل الملفات الأخيرة',
+    setRecordRecentFilesDesc: 'أوقف هذا الخيار لإيقاف تسجيل الملفات الجديدة وإخفاء السجل.',
+    recentFilesClear: 'مسح سجل الملفات الأخيرة',
+    recentFilesClearConfirm:
+      'هل تريد مسح سجل الملفات الأخيرة بالكامل؟ ستبقى ملفاتك ومفضلاتك محفوظة.',
+    recentFilesClearFailed: 'تعذّر مسح سجل الملفات الأخيرة.',
+    recentFilesSettingsFailed: 'تعذّر تطبيق إعدادات الملفات الأخيرة.',
     secStarred: 'المفضلة',
     colName: 'الاسم',
     colLocation: 'الموقع',
@@ -7480,6 +7816,7 @@ export const strings = {
     newWhiteboard: 'لوح أبيض',
     newHwp: 'HWP',
     pdfToolsCard: 'أدوات PDF',
+    pasteImage: 'لصق لقطة شاشة',
     pdfToolsCardSub: 'دمج · تقسيم · تنظيم',
     newPdf: 'PDF',
     openLocal: 'فتح ملف',
@@ -7507,6 +7844,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'مخطط',
     filterWhiteboard: 'لوح أبيض',
+    filterImage: 'الصور',
     filterAria: 'تصفية حسب النوع',
     // List / bulk actions
     fileCount: '{n} ملفات',
@@ -7599,10 +7937,22 @@ export const strings = {
     themeDark: 'داكن',
     themeSystem: 'اتباع النظام',
     documentTheme: 'سمة صفحة المستند',
+    setUiScale: 'حجم الواجهة',
+    setUiScaleDesc: 'حجم القوائم والشريط واللوحات. مثل تكبير واجهة المستخدم في قائمة العرض.',
+    setDocZoom: 'التكبير الافتراضي للمستندات',
+    setDocZoomDesc: 'تُفتح المستندات بهذا التكبير. تحتفظ المستندات المفتوحة بتكبيرها.',
     docThemeFollowApp: 'اتباع سمة التطبيق',
     setHwpSaveFormat: 'صيغة حفظ مستندات HWP الجديدة',
     setHwpSaveFormatDesc:
       'يعرض الحفظ الأول لمستند HWP جديد هذه الصيغة أولاً. تحتفظ المستندات المفتوحة بصيغتها الخاصة.',
+    setHwpBackupLocation: 'موقع ملفات النسخ الاحتياطي لـ HWP',
+    setHwpBackupLocationDesc:
+      'المكان الذي تُحفظ فيه نسخة .bak من الملف الأصلي قبل استبدال مستند HWP للمرة الأولى.',
+    setHwpBackupSameFolder: 'نفس مجلد المستند',
+    setHwpBackupCustomFolder: 'مجلد مخصص',
+    setHwpBackupFolder: 'مجلد النسخ الاحتياطي',
+    setHwpBackupFolderEmpty: 'لم يتم تحديد مجلد',
+    setHwpBackupChooseFolder: 'اختيار مجلد',
     saveLocation: 'موقع الحفظ',
     setAutoSave: 'حفظ جميع المستندات تلقائيًا',
     setAutoSaveDesc:
@@ -7717,7 +8067,10 @@ export const strings = {
     setAiHeadlessConfirm: 'تشغيل على أي حال',
     setAiImageCodex: 'خطة ChatGPT (برنامج Codex)',
     setAiImageCodexHint:
-      'تُولَّد الصور عبر خطتك في ChatGPT (Plus أو أعلى) التي سُجِّل بها الدخول إلى برنامج Codex. لا تسمح OpenAI بتوليد الصور عبر اتصال ChatGPT المباشر في التطبيق. وإذا تعذّر استخدام Codex يُستخدم بدلًا منه مزوّد يعمل بمفتاح تم إعداده.',
+      'تُولَّد الصور عبر خطتك في ChatGPT (Plus أو أعلى) التي سُجِّل بها الدخول إلى برنامج Codex. لا تسمح OpenAI بتوليد الصور عبر اتصال ChatGPT المباشر في التطبيق. وإذا تعذّر استخدام Codex يُستخدم بدلًا منه Antigravity المتصل أو مزوّد يعمل بمفتاح تم إعداده.',
+    setAiImageAntigravity: 'خطة Google AI (برنامج Antigravity)',
+    setAiImageAntigravityHint:
+      'تُولَّد الصور عبر خطة Google AI التي سُجِّل بها الدخول إلى برنامج Antigravity. قد يطّلع موظفو Google على ما يُرسَل، فلا ترسل صورًا سرية. وإذا تعذّر استخدام Antigravity يُستخدم بدلًا منه Codex أو مزوّد يعمل بمفتاح تم إعداده.',
     setAiImageCodexConnect:
       'لتوليد الصور بخطتك في ChatGPT، اربط برنامج Codex بحساب ChatGPT نفسه. لا تسمح OpenAI بتوليد الصور عبر اتصال ChatGPT المباشر في التطبيق.',
     setAiImageCodexConnectAction: 'ربط Codex',
@@ -8073,6 +8426,16 @@ export const strings = {
     cloudSortOldest: 'Mais antigos',
     secQuickStart: 'Início rápido',
     secRecent: 'Recentes',
+    setShowRecentFiles: 'Mostrar ficheiros recentes no início',
+    setShowRecentFilesDesc: 'Oculta a lista no início e mantém o histórico.',
+    setRecordRecentFiles: 'Registar ficheiros recentes',
+    setRecordRecentFilesDesc:
+      'Desative para deixar de registar novos ficheiros e ocultar o histórico.',
+    recentFilesClear: 'Limpar histórico de ficheiros recentes',
+    recentFilesClearConfirm:
+      'Limpar todo o histórico de ficheiros recentes? Os seus ficheiros e favoritos serão mantidos.',
+    recentFilesClearFailed: 'Não foi possível limpar o histórico de ficheiros recentes.',
+    recentFilesSettingsFailed: 'Não foi possível aplicar as definições de ficheiros recentes.',
     secStarred: 'Favoritos',
     colName: 'Nome',
     colLocation: 'Local',
@@ -8088,6 +8451,7 @@ export const strings = {
     newWhiteboard: 'Quadro branco',
     newHwp: 'HWP',
     pdfToolsCard: 'Ferramentas de PDF',
+    pasteImage: 'Colar captura de tela',
     pdfToolsCardSub: 'Combinar · dividir · organizar',
     newPdf: 'PDF',
     openLocal: 'Abrir arquivo',
@@ -8114,6 +8478,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagrama',
     filterWhiteboard: 'Quadro branco',
+    filterImage: 'Imagens',
     filterAria: 'Filtrar por tipo',
     fileCount: '{n} arquivos',
     fileCountOne: '{n} arquivo',
@@ -8206,10 +8571,23 @@ export const strings = {
     themeDark: 'Escuro',
     themeSystem: 'Seguir o Sistema',
     documentTheme: 'Tema da página do documento',
+    setUiScale: 'Tamanho da interface',
+    setUiScaleDesc:
+      'Tamanho dos menus, da faixa de opções e dos painéis. Igual a Aumentar a interface no menu Exibir.',
+    setDocZoom: 'Zoom padrão dos documentos',
+    setDocZoomDesc: 'Os documentos abrem com este zoom. Documentos já abertos mantêm o seu.',
     docThemeFollowApp: 'Seguir o tema do aplicativo',
     setHwpSaveFormat: 'Formato de salvamento de novos documentos HWP',
     setHwpSaveFormatDesc:
       'O primeiro salvamento de um novo documento HWP oferece este formato. Os documentos abertos mantêm o próprio formato.',
+    setHwpBackupLocation: 'Local dos arquivos de backup HWP',
+    setHwpBackupLocationDesc:
+      'Onde a cópia .bak do arquivo original é mantida antes de um documento HWP ser sobrescrito pela primeira vez.',
+    setHwpBackupSameFolder: 'Mesma pasta do documento',
+    setHwpBackupCustomFolder: 'Pasta personalizada',
+    setHwpBackupFolder: 'Pasta de backup',
+    setHwpBackupFolderEmpty: 'Nenhuma pasta selecionada',
+    setHwpBackupChooseFolder: 'Escolher pasta',
     saveLocation: 'Local de salvamento',
     setAutoSave: 'Salvar automaticamente todos os documentos',
     setAutoSaveDesc:
@@ -8328,7 +8706,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Ativar mesmo assim',
     setAiImageCodex: 'Plano do ChatGPT (programa Codex)',
     setAiImageCodexHint:
-      'As imagens são geradas com o seu plano do ChatGPT (Plus ou superior) conectado ao programa Codex. A OpenAI não permite gerar imagens pela conexão direta do ChatGPT no aplicativo. Quando o Codex não puder ser usado, um provedor com chave já configurado é usado no lugar.',
+      'As imagens são geradas com o seu plano do ChatGPT (Plus ou superior) conectado ao programa Codex. A OpenAI não permite gerar imagens pela conexão direta do ChatGPT no aplicativo. Quando o Codex não puder ser usado, o Antigravity conectado ou um provedor com chave já configurado é usado no lugar.',
+    setAiImageAntigravity: 'Plano do Google AI (programa Antigravity)',
+    setAiImageAntigravityHint:
+      'As imagens são geradas com o plano do Google AI conectado ao programa Antigravity. Pessoas do Google podem analisar o que é enviado, portanto não envie imagens confidenciais. Quando o Antigravity não puder ser usado, o Codex ou um provedor com chave já configurado é usado no lugar.',
     setAiImageCodexConnect:
       'Para gerar imagens com o seu plano do ChatGPT, conecte o programa Codex com a mesma conta do ChatGPT. A OpenAI não permite gerar imagens pela conexão direta do ChatGPT no aplicativo.',
     setAiImageCodexConnectAction: 'Conectar o Codex',
@@ -8693,6 +9074,16 @@ export const strings = {
     cloudSortOldest: 'Meno recenti',
     secQuickStart: 'Avvio rapido',
     secRecent: 'Recenti',
+    setShowRecentFiles: 'Mostra i file recenti nella schermata iniziale',
+    setShowRecentFilesDesc: 'Nasconde l’elenco nella schermata iniziale e conserva la cronologia.',
+    setRecordRecentFiles: 'Registra i file recenti',
+    setRecordRecentFilesDesc:
+      'Disattiva per interrompere la registrazione e nascondere la cronologia.',
+    recentFilesClear: 'Cancella la cronologia dei file recenti',
+    recentFilesClearConfirm:
+      'Cancellare tutta la cronologia dei file recenti? I file e i preferiti verranno conservati.',
+    recentFilesClearFailed: 'Impossibile cancellare la cronologia dei file recenti.',
+    recentFilesSettingsFailed: 'Impossibile applicare le impostazioni dei file recenti.',
     secStarred: 'Preferiti',
     colName: 'Nome',
     colLocation: 'Posizione',
@@ -8708,6 +9099,7 @@ export const strings = {
     newWhiteboard: 'Lavagna',
     newHwp: 'HWP',
     pdfToolsCard: 'Strumenti PDF',
+    pasteImage: 'Incolla schermata',
     pdfToolsCardSub: 'Unisci · dividi · organizza',
     newPdf: 'PDF',
     openLocal: 'Apri file',
@@ -8734,6 +9126,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagramma',
     filterWhiteboard: 'Lavagna',
+    filterImage: 'Immagini',
     filterAria: 'Filtra per tipo',
     fileCount: '{n} file',
     fileCountOne: '{n} file',
@@ -8826,10 +9219,24 @@ export const strings = {
     themeDark: 'Scuro',
     themeSystem: 'Segui il sistema',
     documentTheme: 'Tema della pagina del documento',
+    setUiScale: "Dimensione dell'interfaccia",
+    setUiScaleDesc:
+      'Dimensione di menu, barra multifunzione e pannelli. Come Ingrandisci interfaccia nel menu Visualizza.',
+    setDocZoom: 'Zoom predefinito dei documenti',
+    setDocZoomDesc:
+      'I documenti si aprono con questo zoom. I documenti già aperti mantengono il loro.',
     docThemeFollowApp: 'Segui il tema dell’applicazione',
     setHwpSaveFormat: 'Formato di salvataggio dei nuovi documenti HWP',
     setHwpSaveFormatDesc:
       'Il primo salvataggio di un nuovo documento HWP propone questo formato. I documenti aperti mantengono il proprio formato.',
+    setHwpBackupLocation: 'Posizione dei file di backup HWP',
+    setHwpBackupLocationDesc:
+      'Dove viene conservata la copia .bak del file originale prima che un documento HWP venga sovrascritto per la prima volta.',
+    setHwpBackupSameFolder: 'Stessa cartella del documento',
+    setHwpBackupCustomFolder: 'Cartella personalizzata',
+    setHwpBackupFolder: 'Cartella di backup',
+    setHwpBackupFolderEmpty: 'Nessuna cartella selezionata',
+    setHwpBackupChooseFolder: 'Scegli cartella',
     saveLocation: 'Posizione di salvataggio',
     setAutoSave: 'Salva automaticamente tutti i documenti',
     setAutoSaveDesc:
@@ -8947,7 +9354,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Attiva comunque',
     setAiImageCodex: 'Piano ChatGPT (programma Codex)',
     setAiImageCodexHint:
-      'Le immagini vengono generate con il tuo piano ChatGPT (Plus o superiore) con cui hai effettuato l’accesso al programma Codex. OpenAI non consente di generare immagini tramite la connessione diretta a ChatGPT dell’app. Se Codex non può essere usato, viene utilizzato al suo posto un provider con chiave già configurato.',
+      'Le immagini vengono generate con il tuo piano ChatGPT (Plus o superiore) con cui hai effettuato l’accesso al programma Codex. OpenAI non consente di generare immagini tramite la connessione diretta a ChatGPT dell’app. Se Codex non può essere usato, viene utilizzato al suo posto Antigravity, se collegato, o un provider con chiave già configurato.',
+    setAiImageAntigravity: 'Piano Google AI (programma Antigravity)',
+    setAiImageAntigravityHint:
+      'Le immagini vengono generate con il piano Google AI con cui è stato effettuato l’accesso al programma Antigravity. Il personale di Google può esaminare ciò che viene inviato, quindi non inviare immagini riservate. Se Antigravity non può essere usato, viene utilizzato al suo posto Codex o un provider con chiave già configurato.',
     setAiImageCodexConnect:
       'Per generare immagini con il tuo piano ChatGPT, collega il programma Codex con lo stesso account ChatGPT. OpenAI non consente di generare immagini tramite la connessione diretta a ChatGPT dell’app.',
     setAiImageCodexConnectAction: 'Collega Codex',
@@ -9314,6 +9724,15 @@ export const strings = {
     cloudSortOldest: 'Najstarsze',
     secQuickStart: 'Szybki start',
     secRecent: 'Ostatnie',
+    setShowRecentFiles: 'Pokazuj ostatnie pliki na ekranie głównym',
+    setShowRecentFilesDesc: 'Ukrywa listę na ekranie głównym i zachowuje historię.',
+    setRecordRecentFiles: 'Zapisuj ostatnie pliki',
+    setRecordRecentFilesDesc: 'Wyłącz, aby przestać zapisywać nowe pliki i ukryć historię.',
+    recentFilesClear: 'Wyczyść historię ostatnich plików',
+    recentFilesClearConfirm:
+      'Wyczyścić całą historię ostatnich plików? Pliki i ulubione zostaną zachowane.',
+    recentFilesClearFailed: 'Nie udało się wyczyścić historii ostatnich plików.',
+    recentFilesSettingsFailed: 'Nie udało się zastosować ustawień ostatnich plików.',
     secStarred: 'Ulubione',
     colName: 'Nazwa',
     colLocation: 'Lokalizacja',
@@ -9329,6 +9748,7 @@ export const strings = {
     newWhiteboard: 'Tablica',
     newHwp: 'HWP',
     pdfToolsCard: 'Narzędzia PDF',
+    pasteImage: 'Wklej zrzut ekranu',
     pdfToolsCardSub: 'Łącz · dziel · porządkuj',
     newPdf: 'PDF',
     openLocal: 'Otwórz plik',
@@ -9355,6 +9775,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagram',
     filterWhiteboard: 'Tablica',
+    filterImage: 'Obrazy',
     filterAria: 'Filtruj według typu',
     fileCount: 'Pliki: {n}',
     fileCountOne: '{n} plik',
@@ -9447,10 +9868,23 @@ export const strings = {
     themeDark: 'Ciemny',
     themeSystem: 'Zgodnie z systemem',
     documentTheme: 'Motyw strony dokumentu',
+    setUiScale: 'Rozmiar interfejsu',
+    setUiScaleDesc: 'Rozmiar menu, wstążki i paneli. To samo co Powiększ interfejs w menu Widok.',
+    setDocZoom: 'Domyślne powiększenie dokumentów',
+    setDocZoomDesc:
+      'Dokumenty otwierają się z tym powiększeniem. Otwarte dokumenty zachowują swoje.',
     docThemeFollowApp: 'Zgodnie z motywem aplikacji',
     setHwpSaveFormat: 'Format zapisu nowych dokumentów HWP',
     setHwpSaveFormatDesc:
       'Przy pierwszym zapisie nowego dokumentu HWP ten format jest proponowany jako pierwszy. Otwarte dokumenty zachowują swój format.',
+    setHwpBackupLocation: 'Lokalizacja kopii zapasowych HWP',
+    setHwpBackupLocationDesc:
+      'Gdzie zapisywana jest kopia .bak oryginalnego pliku przed pierwszym nadpisaniem dokumentu HWP.',
+    setHwpBackupSameFolder: 'Ten sam folder co dokument',
+    setHwpBackupCustomFolder: 'Własny folder',
+    setHwpBackupFolder: 'Folder kopii zapasowych',
+    setHwpBackupFolderEmpty: 'Nie wybrano folderu',
+    setHwpBackupChooseFolder: 'Wybierz folder',
     saveLocation: 'Lokalizacja zapisu',
     setAutoSave: 'Automatycznie zapisuj wszystkie dokumenty',
     setAutoSaveDesc:
@@ -9567,7 +10001,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Włącz mimo to',
     setAiImageCodex: 'Plan ChatGPT (program Codex)',
     setAiImageCodexHint:
-      'Obrazy są generowane w ramach twojego planu ChatGPT (Plus lub wyższego), na który zalogowano program Codex. OpenAI nie pozwala generować obrazów przez bezpośrednie połączenie aplikacji z ChatGPT. Gdy nie można użyć Codex, zamiast niego używany jest skonfigurowany dostawca z kluczem.',
+      'Obrazy są generowane w ramach twojego planu ChatGPT (Plus lub wyższego), na który zalogowano program Codex. OpenAI nie pozwala generować obrazów przez bezpośrednie połączenie aplikacji z ChatGPT. Gdy nie można użyć Codex, zamiast niego używany jest połączony Antigravity lub skonfigurowany dostawca z kluczem.',
+    setAiImageAntigravity: 'Plan Google AI (program Antigravity)',
+    setAiImageAntigravityHint:
+      'Obrazy są generowane w ramach planu Google AI, na który zalogowano program Antigravity. Pracownicy Google mogą przeglądać wysłane treści, więc nie wysyłaj poufnych obrazów. Gdy nie można użyć Antigravity, zamiast niego używany jest Codex lub skonfigurowany dostawca z kluczem.',
     setAiImageCodexConnect:
       'Aby generować obrazy w ramach planu ChatGPT, połącz program Codex z tym samym kontem ChatGPT. OpenAI nie pozwala generować obrazów przez bezpośrednie połączenie aplikacji z ChatGPT.',
     setAiImageCodexConnectAction: 'Połącz Codex',
@@ -9931,6 +10368,16 @@ export const strings = {
     cloudSortOldest: 'Nejstarší',
     secQuickStart: 'Rychlý start',
     secRecent: 'Nedávné',
+    setShowRecentFiles: 'Zobrazovat nedávné soubory na úvodní stránce',
+    setShowRecentFilesDesc: 'Skryje seznam na úvodní stránce a zachová historii.',
+    setRecordRecentFiles: 'Zaznamenávat nedávné soubory',
+    setRecordRecentFilesDesc:
+      'Vypnutím zastavíte zaznamenávání nových souborů a skryjete historii.',
+    recentFilesClear: 'Vymazat historii nedávných souborů',
+    recentFilesClearConfirm:
+      'Vymazat celou historii nedávných souborů? Soubory a oblíbené položky zůstanou zachovány.',
+    recentFilesClearFailed: 'Historii nedávných souborů se nepodařilo vymazat.',
+    recentFilesSettingsFailed: 'Nastavení nedávných souborů se nepodařilo použít.',
     secStarred: 'Oblíbené',
     colName: 'Název',
     colLocation: 'Umístění',
@@ -9946,6 +10393,7 @@ export const strings = {
     newWhiteboard: 'Tabule',
     newHwp: 'HWP',
     pdfToolsCard: 'Nástroje PDF',
+    pasteImage: 'Vložit snímek obrazovky',
     pdfToolsCardSub: 'Spojit · rozdělit · uspořádat',
     newPdf: 'PDF',
     openLocal: 'Otevřít soubor',
@@ -9972,6 +10420,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagram',
     filterWhiteboard: 'Tabule',
+    filterImage: 'Obrázky',
     filterAria: 'Filtrovat podle typu',
     fileCount: '{n} souborů',
     fileCountOne: '{n} soubor',
@@ -10062,10 +10511,24 @@ export const strings = {
     themeDark: 'Tmavý',
     themeSystem: 'Podle systému',
     documentTheme: 'Motiv stránky dokumentu',
+    setUiScale: 'Velikost rozhraní',
+    setUiScaleDesc:
+      'Velikost nabídek, pásu karet a panelů. Totéž jako Zvětšit rozhraní v nabídce Zobrazení.',
+    setDocZoom: 'Výchozí přiblížení dokumentů',
+    setDocZoomDesc:
+      'Dokumenty se otevírají s tímto přiblížením. Otevřené dokumenty si ponechají své.',
     docThemeFollowApp: 'Podle motivu aplikace',
     setHwpSaveFormat: 'Formát ukládání nových dokumentů HWP',
     setHwpSaveFormatDesc:
       'Při prvním uložení nového dokumentu HWP se nabídne nejprve tento formát. Otevřené dokumenty se ukládají ve svém formátu.',
+    setHwpBackupLocation: 'Umístění záložních souborů HWP',
+    setHwpBackupLocationDesc:
+      'Kam se ukládá kopie .bak původního souboru před prvním přepsáním dokumentu HWP.',
+    setHwpBackupSameFolder: 'Stejná složka jako dokument',
+    setHwpBackupCustomFolder: 'Vlastní složka',
+    setHwpBackupFolder: 'Záložní složka',
+    setHwpBackupFolderEmpty: 'Nebyla vybrána žádná složka',
+    setHwpBackupChooseFolder: 'Vybrat složku',
     saveLocation: 'Umístění pro ukládání',
     settings: 'Nastavení',
     setSecAccount: 'Účet',
@@ -10131,7 +10594,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Přesto zapnout',
     setAiImageCodex: 'Tarif ChatGPT (program Codex)',
     setAiImageCodexHint:
-      'Obrázky se generují přes váš tarif ChatGPT (Plus nebo vyšší), ke kterému je přihlášen program Codex. Přes přímé připojení aplikace k ChatGPT OpenAI generování obrázků nepovoluje. Když Codex nelze použít, použije se místo něj nastavený poskytovatel s klíčem.',
+      'Obrázky se generují přes váš tarif ChatGPT (Plus nebo vyšší), ke kterému je přihlášen program Codex. Přes přímé připojení aplikace k ChatGPT OpenAI generování obrázků nepovoluje. Když Codex nelze použít, použije se místo něj připojený Antigravity nebo nastavený poskytovatel s klíčem.',
+    setAiImageAntigravity: 'Tarif Google AI (program Antigravity)',
+    setAiImageAntigravityHint:
+      'Obrázky se generují přes tarif Google AI, ke kterému je přihlášen program Antigravity. Pracovníci Googlu mohou odeslaný obsah zkontrolovat, proto neposílejte důvěrné obrázky. Když Antigravity nelze použít, použije se místo něj Codex nebo nastavený poskytovatel s klíčem.',
     setAiImageCodexConnect:
       'Chcete-li generovat obrázky v rámci tarifu ChatGPT, připojte program Codex se stejným účtem ChatGPT. Přes přímé připojení aplikace k ChatGPT OpenAI generování obrázků nepovoluje.',
     setAiImageCodexConnectAction: 'Připojit Codex',
@@ -10541,6 +11007,17 @@ export const strings = {
     cloudSortOldest: 'Oudste',
     secQuickStart: 'Snel starten',
     secRecent: 'Recent',
+    setShowRecentFiles: 'Recente bestanden tonen op Start',
+    setShowRecentFilesDesc: 'Verbergt de lijst op Start en bewaart de geschiedenis.',
+    setRecordRecentFiles: 'Recente bestanden bijhouden',
+    setRecordRecentFilesDesc:
+      'Schakel dit uit om geen nieuwe bestanden bij te houden en de geschiedenis te verbergen.',
+    recentFilesClear: 'Geschiedenis van recente bestanden wissen',
+    recentFilesClearConfirm:
+      'De volledige geschiedenis van recente bestanden wissen? Uw bestanden en favorieten blijven behouden.',
+    recentFilesClearFailed: 'De geschiedenis van recente bestanden kon niet worden gewist.',
+    recentFilesSettingsFailed:
+      'De instellingen voor recente bestanden konden niet worden toegepast.',
     secStarred: 'Favorieten',
     colName: 'Naam',
     colLocation: 'Locatie',
@@ -10556,6 +11033,7 @@ export const strings = {
     newWhiteboard: 'Whiteboard',
     newHwp: 'HWP',
     pdfToolsCard: 'PDF-hulpmiddelen',
+    pasteImage: 'Schermafbeelding plakken',
     pdfToolsCardSub: 'Samenvoegen · splitsen · ordenen',
     newPdf: 'PDF',
     openLocal: 'Bestand openen',
@@ -10582,6 +11060,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Diagram',
     filterWhiteboard: 'Whiteboard',
+    filterImage: 'Afbeeldingen',
     filterAria: 'Filteren op type',
     fileCount: '{n} bestanden',
     fileCountOne: '{n} bestand',
@@ -10673,10 +11152,23 @@ export const strings = {
     themeDark: 'Donker',
     themeSystem: 'Systeem volgen',
     documentTheme: 'Documentpaginathema',
+    setUiScale: 'Interfacegrootte',
+    setUiScaleDesc:
+      'Grootte van menu’s, lint en deelvensters. Hetzelfde als Interface vergroten in het menu Beeld.',
+    setDocZoom: 'Standaardzoom voor documenten',
+    setDocZoomDesc: 'Documenten openen met deze zoom. Geopende documenten houden hun zoom.',
     docThemeFollowApp: 'App-thema volgen',
     setHwpSaveFormat: 'Opslagformaat voor nieuwe HWP-documenten',
     setHwpSaveFormatDesc:
       'Bij de eerste opslag van een nieuw HWP-document wordt dit formaat als eerste aangeboden. Geopende documenten behouden hun eigen formaat.',
+    setHwpBackupLocation: 'Locatie van HWP-back-upbestanden',
+    setHwpBackupLocationDesc:
+      'Waar de .bak-kopie van het oorspronkelijke bestand wordt bewaard voordat een HWP-document voor het eerst wordt overschreven.',
+    setHwpBackupSameFolder: 'Zelfde map als document',
+    setHwpBackupCustomFolder: 'Aangepaste map',
+    setHwpBackupFolder: 'Back-upmap',
+    setHwpBackupFolderEmpty: 'Geen map geselecteerd',
+    setHwpBackupChooseFolder: 'Map kiezen',
     saveLocation: 'Opslaglocatie',
     setAutoSave: 'Alle documenten automatisch opslaan',
     setAutoSaveDesc:
@@ -10794,7 +11286,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Toch inschakelen',
     setAiImageCodex: 'ChatGPT-abonnement (Codex-programma)',
     setAiImageCodexHint:
-      'Afbeeldingen worden gegenereerd met je ChatGPT-abonnement (Plus of hoger) waarmee het Codex-programma is aangemeld. Via de directe ChatGPT-verbinding van de app staat OpenAI het genereren van afbeeldingen niet toe. Als Codex niet kan worden gebruikt, wordt in plaats daarvan een ingestelde provider met een sleutel gebruikt.',
+      'Afbeeldingen worden gegenereerd met je ChatGPT-abonnement (Plus of hoger) waarmee het Codex-programma is aangemeld. Via de directe ChatGPT-verbinding van de app staat OpenAI het genereren van afbeeldingen niet toe. Als Codex niet kan worden gebruikt, wordt in plaats daarvan het verbonden Antigravity of een ingestelde provider met een sleutel gebruikt.',
+    setAiImageAntigravity: 'Google AI-abonnement (Antigravity-programma)',
+    setAiImageAntigravityHint:
+      'Afbeeldingen worden gegenereerd met het Google AI-abonnement waarmee het Antigravity-programma is aangemeld. Medewerkers van Google kunnen bekijken wat wordt verzonden, dus verstuur geen vertrouwelijke afbeeldingen. Als Antigravity niet kan worden gebruikt, wordt in plaats daarvan Codex of een ingestelde provider met een sleutel gebruikt.',
     setAiImageCodexConnect:
       'Om afbeeldingen te maken met je ChatGPT-abonnement, verbind je het Codex-programma met hetzelfde ChatGPT-account. Via de directe ChatGPT-verbinding van de app staat OpenAI het genereren van afbeeldingen niet toe.',
     setAiImageCodexConnectAction: 'Codex verbinden',
@@ -11157,6 +11652,16 @@ export const strings = {
     cloudSortOldest: 'Terlama',
     secQuickStart: 'Mula pantas',
     secRecent: 'Terkini',
+    setShowRecentFiles: 'Tunjukkan fail terkini pada halaman utama',
+    setShowRecentFilesDesc: 'Sembunyikan senarai pada halaman utama dan simpan sejarahnya.',
+    setRecordRecentFiles: 'Rekod fail terkini',
+    setRecordRecentFilesDesc:
+      'Matikan untuk berhenti merekod fail baharu dan menyembunyikan sejarah.',
+    recentFilesClear: 'Kosongkan sejarah fail terkini',
+    recentFilesClearConfirm:
+      'Kosongkan semua sejarah fail terkini? Fail dan kegemaran anda akan dikekalkan.',
+    recentFilesClearFailed: 'Sejarah fail terkini tidak dapat dikosongkan.',
+    recentFilesSettingsFailed: 'Tetapan fail terkini tidak dapat digunakan.',
     secStarred: 'Berbintang',
     colName: 'Nama',
     colLocation: 'Lokasi',
@@ -11172,6 +11677,7 @@ export const strings = {
     newWhiteboard: 'Papan Putih',
     newHwp: 'HWP',
     pdfToolsCard: 'Alat PDF',
+    pasteImage: 'Tampal tangkapan skrin',
     pdfToolsCardSub: 'Gabung · pisah · susun',
     newPdf: 'PDF',
     openLocal: 'Buka fail',
@@ -11198,6 +11704,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'Rajah',
     filterWhiteboard: 'Papan Putih',
+    filterImage: 'Imej',
     filterAria: 'Tapis mengikut jenis',
     fileCount: '{n} fail',
     fileCountOne: '{n} fail',
@@ -11289,10 +11796,23 @@ export const strings = {
     themeDark: 'Gelap',
     themeSystem: 'Ikut Sistem',
     documentTheme: 'Tema halaman dokumen',
+    setUiScale: 'Saiz antara muka',
+    setUiScaleDesc:
+      'Saiz menu, reben dan panel. Sama seperti Besarkan Antara Muka dalam menu Paparan.',
+    setDocZoom: 'Zum dokumen lalai',
+    setDocZoomDesc: 'Dokumen dibuka pada zum ini. Dokumen yang sudah dibuka kekal dengan zumnya.',
     docThemeFollowApp: 'Ikut tema aplikasi',
     setHwpSaveFormat: 'Format simpanan dokumen HWP baharu',
     setHwpSaveFormatDesc:
       'Simpanan pertama dokumen HWP baharu menawarkan format ini dahulu. Dokumen yang dibuka kekal dalam formatnya sendiri.',
+    setHwpBackupLocation: 'Lokasi fail sandaran HWP',
+    setHwpBackupLocationDesc:
+      'Tempat salinan .bak bagi fail asal disimpan sebelum dokumen HWP ditulis ganti buat kali pertama.',
+    setHwpBackupSameFolder: 'Folder yang sama dengan dokumen',
+    setHwpBackupCustomFolder: 'Folder tersuai',
+    setHwpBackupFolder: 'Folder sandaran',
+    setHwpBackupFolderEmpty: 'Tiada folder dipilih',
+    setHwpBackupChooseFolder: 'Pilih folder',
     saveLocation: 'Lokasi simpanan',
     setAutoSave: 'Simpan automatik semua dokumen',
     setAutoSaveDesc:
@@ -11410,7 +11930,10 @@ export const strings = {
     setAiHeadlessConfirm: 'Hidupkan juga',
     setAiImageCodex: 'Pelan ChatGPT (program Codex)',
     setAiImageCodexHint:
-      'Imej dijana dengan pelan ChatGPT anda (Plus atau lebih tinggi) yang dilog masuk dalam program Codex. OpenAI tidak membenarkan penjanaan imej melalui sambungan ChatGPT terus dalam aplikasi. Apabila Codex tidak dapat digunakan, penyedia berasaskan kunci yang telah disediakan digunakan sebagai ganti.',
+      'Imej dijana dengan pelan ChatGPT anda (Plus atau lebih tinggi) yang dilog masuk dalam program Codex. OpenAI tidak membenarkan penjanaan imej melalui sambungan ChatGPT terus dalam aplikasi. Apabila Codex tidak dapat digunakan, Antigravity yang disambungkan atau penyedia berasaskan kunci yang telah disediakan digunakan sebagai ganti.',
+    setAiImageAntigravity: 'Pelan Google AI (program Antigravity)',
+    setAiImageAntigravityHint:
+      'Imej dijana dengan pelan Google AI yang dilog masuk dalam program Antigravity. Kakitangan Google mungkin menyemak perkara yang dihantar, jadi jangan hantar imej sulit. Apabila Antigravity tidak dapat digunakan, Codex atau penyedia berasaskan kunci yang telah disediakan digunakan sebagai ganti.',
     setAiImageCodexConnect:
       'Untuk menjana imej dengan pelan ChatGPT anda, sambungkan program Codex dengan akaun ChatGPT yang sama. OpenAI tidak membenarkan penjanaan imej melalui sambungan ChatGPT terus dalam aplikasi.',
     setAiImageCodexConnectAction: 'Sambungkan Codex',
@@ -11775,6 +12298,14 @@ export const strings = {
     cloudSortOldest: 'הישנים ביותר',
     secQuickStart: 'התחלה מהירה',
     secRecent: 'אחרונים',
+    setShowRecentFiles: 'הצגת קבצים אחרונים במסך הבית',
+    setShowRecentFilesDesc: 'הרשימה מוסתרת במסך הבית וההיסטוריה נשמרת.',
+    setRecordRecentFiles: 'שמירת קבצים אחרונים בהיסטוריה',
+    setRecordRecentFilesDesc: 'כבו אפשרות זו כדי להפסיק לתעד קבצים חדשים ולהסתיר את ההיסטוריה.',
+    recentFilesClear: 'ניקוי היסטוריית הקבצים האחרונים',
+    recentFilesClearConfirm: 'לנקות את כל היסטוריית הקבצים האחרונים? הקבצים והמועדפים יישמרו.',
+    recentFilesClearFailed: 'לא ניתן לנקות את היסטוריית הקבצים האחרונים.',
+    recentFilesSettingsFailed: 'לא ניתן להחיל את הגדרות הקבצים האחרונים.',
     secStarred: 'מועדפים',
     colName: 'שם',
     colLocation: 'מיקום',
@@ -11790,6 +12321,7 @@ export const strings = {
     newWhiteboard: 'לוח לבן',
     newHwp: 'HWP',
     pdfToolsCard: 'כלי PDF',
+    pasteImage: 'הדבקת צילום מסך',
     pdfToolsCardSub: 'איחוד · פיצול · סידור',
     newPdf: 'PDF',
     openLocal: 'פתיחת קובץ',
@@ -11816,6 +12348,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'תרשים',
     filterWhiteboard: 'לוח לבן',
+    filterImage: 'תמונות',
     filterAria: 'סינון לפי סוג',
     fileCount: '{n} קבצים',
     fileCountOne: 'קובץ אחד',
@@ -11905,10 +12438,22 @@ export const strings = {
     themeDark: 'כהה',
     themeSystem: 'עקוב אחר המערכת',
     documentTheme: 'ערכת נושא של דף המסמך',
+    setUiScale: 'גודל הממשק',
+    setUiScaleDesc: 'גודל התפריטים, רצועת הכלים והחלוניות. זהה להגדלת ממשק בתפריט תצוגה.',
+    setDocZoom: 'זום ברירת מחדל למסמכים',
+    setDocZoomDesc: 'מסמכים נפתחים בזום הזה. מסמכים פתוחים שומרים על הזום שלהם.',
     docThemeFollowApp: 'לפי ערכת הנושא של האפליקציה',
     setHwpSaveFormat: 'תבנית שמירה למסמכי HWP חדשים',
     setHwpSaveFormatDesc:
       'בשמירה הראשונה של מסמך HWP חדש מוצעת תבנית זו תחילה. מסמכים שנפתחו נשמרים בתבנית שלהם.',
+    setHwpBackupLocation: 'מיקום קובצי גיבוי HWP',
+    setHwpBackupLocationDesc:
+      'המיקום שבו נשמר עותק .bak של הקובץ המקורי לפני שמסמך HWP נדרס בפעם הראשונה.',
+    setHwpBackupSameFolder: 'אותה תיקייה כמו המסמך',
+    setHwpBackupCustomFolder: 'תיקייה מותאמת אישית',
+    setHwpBackupFolder: 'תיקיית גיבוי',
+    setHwpBackupFolderEmpty: 'לא נבחרה תיקייה',
+    setHwpBackupChooseFolder: 'בחר תיקייה',
     saveLocation: 'מיקום שמירה',
     setAutoSave: 'שמירה אוטומטית של כל המסמכים',
     setAutoSaveDesc: 'מפעיל שמירה אוטומטית כברירת מחדל בכל עורך. עדיין אפשר לכבות אותה בחלון בודד.',
@@ -12021,7 +12566,10 @@ export const strings = {
     setAiHeadlessConfirm: 'להפעיל בכל זאת',
     setAiImageCodex: 'תוכנית ChatGPT (תוכנת Codex)',
     setAiImageCodexHint:
-      'תמונות נוצרות דרך תוכנית ה-ChatGPT שלכם (Plus ומעלה) שאיתה מחוברת תוכנת Codex. OpenAI לא מאפשרת ליצור תמונות דרך החיבור הישיר של האפליקציה ל-ChatGPT. כשאי אפשר להשתמש ב-Codex, נעשה במקומה שימוש בספק עם מפתח שהוגדר.',
+      'תמונות נוצרות דרך תוכנית ה-ChatGPT שלכם (Plus ומעלה) שאיתה מחוברת תוכנת Codex. OpenAI לא מאפשרת ליצור תמונות דרך החיבור הישיר של האפליקציה ל-ChatGPT. כשאי אפשר להשתמש ב-Codex, נעשה במקומה שימוש ב-Antigravity המחוברת או בספק עם מפתח שהוגדר.',
+    setAiImageAntigravity: 'תוכנית Google AI (תוכנת Antigravity)',
+    setAiImageAntigravityHint:
+      'תמונות נוצרות דרך תוכנית Google AI שאיתה מחוברת תוכנת Antigravity. עובדי Google עשויים לעיין במה שנשלח, ולכן אין לשלוח תמונות סודיות. כשאי אפשר להשתמש ב-Antigravity, נעשה במקומה שימוש ב-Codex או בספק עם מפתח שהוגדר.',
     setAiImageCodexConnect:
       'כדי ליצור תמונות עם תוכנית ה-ChatGPT שלכם, חברו את תוכנת Codex עם אותו חשבון ChatGPT. OpenAI לא מאפשרת ליצור תמונות דרך החיבור הישיר של האפליקציה ל-ChatGPT.',
     setAiImageCodexConnectAction: 'חיבור Codex',
@@ -12367,6 +12915,15 @@ export const strings = {
     cloudSortOldest: 'सबसे पुराने',
     secQuickStart: 'त्वरित प्रारंभ',
     secRecent: 'हाल के',
+    setShowRecentFiles: 'होम पर हाल की फ़ाइलें दिखाएँ',
+    setShowRecentFilesDesc: 'होम से सूची छिपाएँ और इतिहास सुरक्षित रखें।',
+    setRecordRecentFiles: 'हाल की फ़ाइलों का रिकॉर्ड रखें',
+    setRecordRecentFilesDesc: 'नई फ़ाइलों का रिकॉर्ड रोकने और इतिहास छिपाने के लिए इसे बंद करें।',
+    recentFilesClear: 'हाल की फ़ाइलों का इतिहास मिटाएँ',
+    recentFilesClearConfirm:
+      'हाल की फ़ाइलों का पूरा इतिहास मिटाएँ? आपकी फ़ाइलें और पसंदीदा आइटम बने रहेंगे।',
+    recentFilesClearFailed: 'हाल की फ़ाइलों का इतिहास मिटाया नहीं जा सका।',
+    recentFilesSettingsFailed: 'हाल की फ़ाइलों की सेटिंग लागू नहीं हो सकी।',
     secStarred: 'तारांकित',
     colName: 'नाम',
     colLocation: 'स्थान',
@@ -12382,6 +12939,7 @@ export const strings = {
     newWhiteboard: 'व्हाइटबोर्ड',
     newHwp: 'HWP',
     pdfToolsCard: 'PDF टूल',
+    pasteImage: 'स्क्रीनशॉट चिपकाएँ',
     pdfToolsCardSub: 'जोड़ें · बाँटें · व्यवस्थित करें',
     newPdf: 'PDF',
     openLocal: 'फ़ाइल खोलें',
@@ -12408,6 +12966,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: 'आरेख',
     filterWhiteboard: 'व्हाइटबोर्ड',
+    filterImage: 'चित्र',
     filterAria: 'प्रकार के अनुसार फ़िल्टर करें',
     fileCount: '{n} फ़ाइलें',
     fileCountOne: '{n} फ़ाइल',
@@ -12500,10 +13059,22 @@ export const strings = {
     themeDark: 'डार्क',
     themeSystem: 'सिस्टम का अनुसरण करें',
     documentTheme: 'दस्तावेज़ पृष्ठ थीम',
+    setUiScale: 'इंटरफ़ेस का आकार',
+    setUiScaleDesc: 'मेनू, रिबन और पैनल का आकार। दृश्य मेनू में इंटरफ़ेस बड़ा करें जैसा ही।',
+    setDocZoom: 'दस्तावेज़ का डिफ़ॉल्ट ज़ूम',
+    setDocZoomDesc: 'दस्तावेज़ इसी ज़ूम पर खुलते हैं। पहले से खुले दस्तावेज़ अपना ज़ूम रखते हैं।',
     docThemeFollowApp: 'ऐप थीम के अनुसार',
     setHwpSaveFormat: 'नए HWP दस्तावेज़ों का सहेजने का प्रारूप',
     setHwpSaveFormatDesc:
       'नए HWP दस्तावेज़ को पहली बार सहेजते समय यह प्रारूप पहले सुझाया जाता है। खोले गए दस्तावेज़ अपने ही प्रारूप में सहेजे जाते हैं।',
+    setHwpBackupLocation: 'HWP बैकअप फ़ाइल स्थान',
+    setHwpBackupLocationDesc:
+      'किसी HWP दस्तावेज़ को पहली बार ओवरराइट करने से पहले मूल फ़ाइल की .bak प्रति कहाँ रखी जाएगी।',
+    setHwpBackupSameFolder: 'दस्तावेज़ वाला ही फ़ोल्डर',
+    setHwpBackupCustomFolder: 'निर्धारित फ़ोल्डर',
+    setHwpBackupFolder: 'बैकअप फ़ोल्डर',
+    setHwpBackupFolderEmpty: 'कोई फ़ोल्डर चुना नहीं गया',
+    setHwpBackupChooseFolder: 'फ़ोल्डर चुनें',
     saveLocation: 'सहेजने का स्थान',
     setAutoSave: 'सभी दस्तावेज़ स्वतः सहेजें',
     setAutoSaveDesc:
@@ -12620,7 +13191,10 @@ export const strings = {
     setAiHeadlessConfirm: 'फिर भी चालू करें',
     setAiImageCodex: 'ChatGPT प्लान (Codex प्रोग्राम)',
     setAiImageCodexHint:
-      'इमेज उस ChatGPT प्लान (Plus या उससे ऊपर) से बनाई जाती हैं जिससे Codex प्रोग्राम में साइन इन किया गया है। ऐप के सीधे ChatGPT कनेक्शन से OpenAI इमेज बनाने की अनुमति नहीं देता। जब Codex का उपयोग नहीं हो सकता, तो उसकी जगह सेट किया गया कुंजी वाला प्रदाता उपयोग होता है।',
+      'इमेज उस ChatGPT प्लान (Plus या उससे ऊपर) से बनाई जाती हैं जिससे Codex प्रोग्राम में साइन इन किया गया है। ऐप के सीधे ChatGPT कनेक्शन से OpenAI इमेज बनाने की अनुमति नहीं देता। जब Codex का उपयोग नहीं हो सकता, तो उसकी जगह कनेक्ट किया गया Antigravity या सेट किया गया कुंजी वाला प्रदाता उपयोग होता है।',
+    setAiImageAntigravity: 'Google AI प्लान (Antigravity प्रोग्राम)',
+    setAiImageAntigravityHint:
+      'इमेज उस Google AI प्लान से बनाई जाती हैं जिससे Antigravity प्रोग्राम में साइन इन किया गया है। Google के कर्मचारी भेजी गई सामग्री देख सकते हैं, इसलिए गोपनीय इमेज न भेजें। जब Antigravity का उपयोग नहीं हो सकता, तो उसकी जगह Codex या सेट किया गया कुंजी वाला प्रदाता उपयोग होता है।',
     setAiImageCodexConnect:
       'अपने ChatGPT प्लान से इमेज बनाने के लिए, उसी ChatGPT खाते से Codex प्रोग्राम कनेक्ट करें। ऐप के सीधे ChatGPT कनेक्शन से OpenAI इमेज बनाने की अनुमति नहीं देता।',
     setAiImageCodexConnectAction: 'Codex कनेक्ट करें',
@@ -12974,6 +13548,14 @@ export const strings = {
     cloudSortOldest: '最早',
     secQuickStart: '快速開始',
     secRecent: '最近使用',
+    setShowRecentFiles: '在首頁顯示最近使用的檔案',
+    setShowRecentFilesDesc: '在首頁隱藏清單並保留使用紀錄。',
+    setRecordRecentFiles: '記錄最近使用的檔案',
+    setRecordRecentFilesDesc: '關閉後將停止記錄新開啟的檔案，並隱藏最近使用的紀錄。',
+    recentFilesClear: '清除最近使用的檔案紀錄',
+    recentFilesClearConfirm: '要清除所有最近使用的檔案紀錄嗎？檔案和收藏會保留。',
+    recentFilesClearFailed: '無法清除最近使用的檔案紀錄。',
+    recentFilesSettingsFailed: '無法套用最近使用的檔案設定。',
     secStarred: '收藏',
     colName: '名稱',
     colLocation: '位置',
@@ -12989,6 +13571,7 @@ export const strings = {
     newWhiteboard: '白板',
     newHwp: 'HWP',
     pdfToolsCard: 'PDF 工具',
+    pasteImage: '貼上螢幕擷取畫面',
     pdfToolsCardSub: '合併 · 分割 · 整理',
     newPdf: 'PDF',
     openLocal: '開啟檔案',
@@ -13015,6 +13598,7 @@ export const strings = {
     filterEpub: 'EPUB',
     filterDiagram: '圖表',
     filterWhiteboard: '白板',
+    filterImage: '圖片',
     filterAria: '依類型篩選',
     fileCount: '{n} 個檔案',
     fileCountOne: '{n} 個檔案',
@@ -13104,9 +13688,20 @@ export const strings = {
     themeDark: '深色',
     themeSystem: '跟隨系統',
     documentTheme: '文件頁面主題',
+    setUiScale: '介面大小',
+    setUiScaleDesc: '選單、功能區和面板的大小，與「檢視」選單中的放大介面相同。',
+    setDocZoom: '文件預設縮放',
+    setDocZoomDesc: '文件會以此縮放比例開啟。已開啟文件的縮放不變。',
     docThemeFollowApp: '跟隨應用程式主題',
     setHwpSaveFormat: '新增 HWP 文件的儲存格式',
     setHwpSaveFormatDesc: '新增 HWP 文件首次儲存時優先提供此格式。已開啟的文件仍按其原有格式儲存。',
+    setHwpBackupLocation: 'HWP 備份檔案位置',
+    setHwpBackupLocationDesc: '首次覆寫儲存 HWP 文件時，保留原始檔案 .bak 副本的位置。',
+    setHwpBackupSameFolder: '與原檔案相同資料夾',
+    setHwpBackupCustomFolder: '指定資料夾',
+    setHwpBackupFolder: '備份資料夾',
+    setHwpBackupFolderEmpty: '未選擇資料夾',
+    setHwpBackupChooseFolder: '選擇資料夾',
     saveLocation: '預設儲存位置',
     setAutoSave: '所有文件自動儲存',
     setAutoSaveDesc: '在每個編輯器中預設開啟自動儲存，仍可在單一視窗中關閉。',
@@ -13215,7 +13810,10 @@ export const strings = {
     setAiHeadlessConfirm: '仍要開啟',
     setAiImageCodex: 'ChatGPT 方案（Codex 程式）',
     setAiImageCodexHint:
-      '用登入了 Codex 程式的 ChatGPT 方案（Plus 以上）產生圖片。OpenAI 不允許透過本應用程式直接連線的 ChatGPT 產生圖片。Codex 無法使用時，改用已設定好的 key 方式服務商。',
+      '用登入了 Codex 程式的 ChatGPT 方案（Plus 以上）產生圖片。OpenAI 不允許透過本應用程式直接連線的 ChatGPT 產生圖片。Codex 無法使用時，改用已連線的 Antigravity 或已設定好的 key 方式服務商。',
+    setAiImageAntigravity: 'Google AI 方案（Antigravity 程式）',
+    setAiImageAntigravityHint:
+      '用登入了 Antigravity 程式的 Google AI 方案產生圖片。Google 的工作人員可能會檢視傳送的內容，請勿傳送機密圖片。Antigravity 無法使用時，改用 Codex 或已設定好的 key 方式服務商。',
     setAiImageCodexConnect:
       '要用 ChatGPT 方案產生圖片，請用同一個 ChatGPT 帳號連線 Codex 程式。OpenAI 不允許透過本應用程式直接連線的 ChatGPT 產生圖片。',
     setAiImageCodexConnectAction: '連線 Codex',

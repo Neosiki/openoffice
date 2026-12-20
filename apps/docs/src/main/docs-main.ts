@@ -69,6 +69,7 @@ import {
   MAX_REMOTE_IMAGE_BYTES,
   readBodyCapped,
   writeJsonAtomic,
+  recentFileRecordingEnabled,
   isBesideDocument,
   sharedPathGrants,
   assertFileSaved,
@@ -172,8 +173,10 @@ import {
   abortMediaCalls,
   abortToolCall,
   aiToolCapabilities,
+  createAntigravityImageGenerator,
   createCodexImageGenerator,
   generateImageTool,
+  registerAntigravityImageGenerator,
   registerCodexImageGenerator,
   testSearchProvider,
   webSearchTool,
@@ -218,6 +221,9 @@ import {
   resolveAiRun,
   subscriptionStreamCallbacks,
   withMeteredAccepted,
+  withFreePartnerDataConsent,
+  withoutFreePartnerWithdrawal,
+  withFreePartnerOn,
   withSubscriptionOff,
   type AiRunTexts,
 } from './ai-run'
@@ -311,6 +317,7 @@ import {
   writeStarredItems,
 } from './starred-files'
 import { registerFreeAiIpc } from './free-ai-ipc'
+import { registerFreeSolarIpc } from './free-solar-ipc'
 import {
   aiGatedDetect,
   aiGatedKeyModelRefresher,
@@ -3621,6 +3628,7 @@ const RECENT_PATH = () => userDataPath('recent.json')
 const RECENT_LIMIT = 100
 
 function pushRecent(filePath: string): void {
+  if (!recentFileRecordingEnabled()) return
   const recent = readJson<string[]>(RECENT_PATH(), [])
   // Every save lands here (autosave = every 30s): skip the write and the menu
   // rebuild when the file is already at the head of the list
@@ -3639,11 +3647,16 @@ function pushRecent(filePath: string): void {
  *  No existence filter: a transiently unavailable path (disconnected drive,
  *  pending mount) must stay listed — the stat layer flags it instead (r158) */
 export function readRecentFiles(): string[] {
-  return readJson<string[]>(RECENT_PATH(), [])
+  return recentFileRecordingEnabled() ? readJson<string[]>(RECENT_PATH(), []) : []
 }
 
 export function recordRecentFile(filePath: string): void {
   pushRecent(filePath)
+}
+
+export function clearRecentFiles(): void {
+  writeJsonAtomic(RECENT_PATH(), [])
+  buildDocsMenu()
 }
 
 export function removeRecentFiles(filePaths: string[]): void {
@@ -3679,11 +3692,13 @@ export function docsFileRenamed(wc: WebContents, oldPath: string, newPath: strin
 
 /** keep a renamed file at its old position in the recent/starred lists */
 export function replaceRecentFile(oldPath: string, newPath: string): void {
-  const recent = readJson<string[]>(RECENT_PATH(), [])
-  writeJsonAtomic(
-    RECENT_PATH(),
-    recent.map((p) => (p === oldPath ? newPath : p)),
-  )
+  if (recentFileRecordingEnabled()) {
+    const recent = readRecentFiles()
+    writeJsonAtomic(
+      RECENT_PATH(),
+      recent.map((p) => (p === oldPath ? newPath : p)),
+    )
+  }
   const renamed = renameStarredItem(readStarredItems(STARRED_PATH()), oldPath, newPath)
   if (renamed) writeStarredItems(STARRED_PATH(), renamed)
   buildDocsMenu()
@@ -4511,6 +4526,10 @@ function registerCodexImageBackend(): void {
     }),
   )
   setCodexImageGenerationAvailable(true)
+  // the same for a connected Antigravity plan, for people asking in the app only (decision 0248)
+  registerAntigravityImageGenerator(
+    createAntigravityImageGenerator({ settingsPath: SETTINGS_PATH }),
+  )
 }
 
 /** a tab's picture or media call: refused while AI is off, else one running AI job its Stop ends */
@@ -4593,6 +4612,31 @@ export function registerAiIpc(): void {
     readSettings: storedAiSettings,
     writeSettings: writeRendererAiSettings,
     windowFor: hostWindowFor,
+  })
+
+  // free Solar: the install token stays in this process (free-solar-ipc.ts)
+  registerFreeSolarIpc({
+    dataDir: app.getPath('userData'),
+    readSettings: storedAiSettings,
+    setOn: (on) => {
+      writeAiSettingsFile(withFreePartnerOn(readJson<unknown>(SETTINGS_PATH(), {}), on))
+      broadcastAiSettingsChanged()
+    },
+    setDataConsent: (consent) => {
+      const next = withFreePartnerDataConsent(
+        readJson<unknown>(SETTINGS_PATH(), {}),
+        consent,
+        new Date().toISOString(),
+      )
+      writeAiSettingsFile(next)
+      broadcastAiSettingsChanged()
+      return next.freePartnerDataConsent
+    },
+    clearWithdrawalPending: () => {
+      writeAiSettingsFile(withoutFreePartnerWithdrawal(readJson<unknown>(SETTINGS_PATH(), {})))
+      broadcastAiSettingsChanged()
+    },
+    writeSettings: writeRendererAiSettings,
   })
 
   // the first listing waits for the windows: a key provider's list is not needed to show them
@@ -6090,7 +6134,7 @@ export function registerDocsIpc(): void {
     },
   )
 
-  ipcMain.handle('docs:recent', () => readJson<string[]>(RECENT_PATH(), []))
+  ipcMain.handle('docs:recent', () => readRecentFiles())
 
   ipcMain.handle('docs:pick-image', async (event) => {
     const result = await openDialog(event, {
@@ -7051,7 +7095,7 @@ export function buildDocsMenu(): void {
   if (docsMenuGate && !docsMenuGate()) return
   const isMac = process.platform === 'darwin'
   // Opening a menu must not trigger an automount; validate when the user opens a file.
-  const recent = readJson<string[]>(RECENT_PATH(), []).slice(0, 10)
+  const recent = readRecentFiles().slice(0, 10)
 
   const recentSubmenu: MenuItemConstructorOptions[] =
     recent.length > 0

@@ -37,6 +37,7 @@ import {
 import { installEditorScrollFollow } from './editor-scroll-follow'
 import { installGridGrowth } from './grid-growth'
 import { installAltEnterWrap } from './alt-enter-wrap'
+import { installCanvasResize } from './canvas-resize'
 import {
   pollUntilReady,
   runHeadlessRendererExport,
@@ -220,11 +221,7 @@ import {
   windowMcpUsableServers,
   toolStepLabel,
 } from '@genoffice/agent-core'
-import type {
-  AiSettings,
-  AiSubscriptionProviderId,
-  AiSubscriptionUsage,
-} from '@genoffice/ai-provider/browser'
+import type { AiSettings, AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider/browser'
 import { localModelCapabilities } from '@genoffice/ai-provider/browser'
 import { type WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 import {
@@ -553,6 +550,7 @@ import { installAutofitWrapBudget } from './autofit-wrap-budget'
 import { installAutofitLinePitch } from './autofit-line-pitch'
 import { installHeaderUnhideDebounce, installRangeThemeVisibilityGate } from './load-perf-patches'
 import { installSparseSheetRender } from './sparse-sheet-render'
+import { installFrozenHeaderResize } from './frozen-header-resize'
 import { installCopyAnimationIdle } from './copy-animation-idle'
 import { installNumberAsTextAlertSeverity } from './number-as-text-alert'
 import { installFormulaStreamHold } from './formula-stream-hold'
@@ -632,7 +630,17 @@ import {
   saveThenExportOds,
   type OdsExportContext,
 } from './ods-export'
-import { effectivePageBreaks, installPageBreakPreview } from './page-break-preview'
+import {
+  effectivePageBreaks,
+  installPageBreakPreview,
+  type PageBreakDragEdit,
+} from './page-break-preview'
+import {
+  applyPageSetupUndoMutation,
+  clonePageSetupState,
+  pushPageSetupUndo,
+} from './page-setup-undo'
+import { resolveEffectivePageSetup } from './print-settings'
 import { mapProtectedRanges } from './protected-ranges'
 import {
   handleSave as handleSaveImpl,
@@ -2463,7 +2471,7 @@ export function App({
 
   /** "Continue with <provider>" on a blocked reply: that provider becomes the
    *  selection (the model picker shows it) and the failed request is sent again. */
-  function handleContinueWith(provider: AiSubscriptionProviderId, replyIndex: number): void {
+  function handleContinueWith(provider: AiProviderId, replyIndex: number): void {
     if (aiBusy) return
     const sourceIndex = blockedRunSourceIndex(chat, replyIndex)
     const source = chat[sourceIndex]
@@ -2851,6 +2859,9 @@ export function App({
     // the grid is sized to the data, so a blank sheet stops scrolling a few
     // columns past its last cell; this extends it ahead of the viewport
     const gridGrowthDispose = installGridGrowth(runtime)
+    // the canvas follows its host even while the page is too busy for Univer's
+    // idle-time resize
+    const canvasResizeDispose = installCanvasResize(runtime)
     // Univer places the open cell editor once; keep it on its cell while the
     // grid scrolls (the bridge refresh is a no-op when no editor is open)
     const editorScrollFollow = installEditorScrollFollow(runtime)
@@ -2914,6 +2925,9 @@ export function App({
     installGridlinePrecision()
     installSparseSheetRender()
     installRtlGridMirror()
+    // A frozen row or column must stay resizable from its header after the
+    // sheet is scrolled; stock Univer hides the handle there.
+    installFrozenHeaderResize()
     installDeferredVerticalThumb()
     // Univer defines the right-to-left command/mutation pair but never
     // registers it; without this the View tab's toggle would silently no-op.
@@ -4459,6 +4473,7 @@ export function App({
       undoRedoSub.unsubscribe()
       findRevealDispose()
       gridGrowthDispose()
+      canvasResizeDispose()
       editorScrollFollow.dispose()
       wrapMeasureDisposable.dispose()
       templateFontRefreshDispose()
@@ -5197,6 +5212,41 @@ export function App({
     }
   }
 
+  function commitPageSetupUndoable(sheetId: string, edit: PageBreakDragEdit): void {
+    const runtime = univerRef.current
+    const state = lazyWorkbookRef.current
+    if (!runtime || !state || refuseWhileSaving()) return
+    const priorEntry = state.editJournal.pageSetup.get(sheetId)
+    const journalBefore = priorEntry ? clonePageSetupState(priorEntry) : null
+    recordPageSetup(state.editJournal, sheetId, edit.patch)
+    pushPageSetupUndo(
+      runtime,
+      {
+        sheetId,
+        originSessionId: state.file.sessionId,
+        journalBefore,
+        effectiveBefore: edit.effectiveBefore,
+        after: edit.patch,
+      },
+      (params) => {
+        const current = lazyWorkbookRef.current
+        if (!current) return false
+        const ok = applyPageSetupUndoMutation(current, params)
+        if (!ok) return false
+        setPendingEdits(journalSize(current.editJournal))
+        if (pageBreakLayersRef.current.has(params.sheetId)) {
+          installPageBreakLayers(params.sheetId)
+        }
+        return true
+      },
+    )
+    setPendingEdits(journalSize(state.editJournal))
+    setMessage(edit.message)
+    if (pageBreakLayersRef.current.has(sheetId)) {
+      installPageBreakLayers(sheetId)
+    }
+  }
+
   /// (Re)installs the overlay for one sheet that has the preview enabled.
   function installPageBreakLayers(sheetId: string): void {
     const runtime = univerRef.current
@@ -5209,24 +5259,39 @@ export function App({
     pageBreakIdRef.current += 1
     const fileSheet = state.file.sheets.find((sheet) => sheet.id === sheetId)
     const ops = state.editJournal.structuralOps.get(sheetId) ?? []
+    const journal = state.editJournal.pageSetup.get(sheetId) ?? {}
+    const fileSetup = state.sheetFilePageSetups.get(sheetId) ?? null
+    const effectiveSetup = resolveEffectivePageSetup(
+      journal,
+      fileSetup,
+      {
+        ...(fileSheet?.printArea === undefined ? {} : { printArea: fileSheet.printArea }),
+        ...(fileSheet?.printTitles === undefined ? {} : { printTitles: fileSheet.printTitles }),
+      },
+      ops,
+    )
     pageBreakLayersRef.current.set(
       sheetId,
       installPageBreakPreview(
         runtime,
         worksheet,
-        state.editJournal.pageSetup.get(sheetId) ?? {},
+        effectiveSetup,
         breaks,
         {
           rows: (fileSheet?.rowCount ?? 0) + netAxisDelta(ops, 'row'),
           columns: (fileSheet?.columnCount ?? 0) + netAxisDelta(ops, 'column'),
         },
         `page-break-${pageBreakIdRef.current}`,
+        {
+          canStartDrag: () => !refuseWhileSaving(),
+          onCommitEdit: (edit) => commitPageSetupUndoable(sheetId, edit),
+        },
       ),
     )
   }
 
   function refreshPageBreakPreview(): void {
-    for (const sheetId of pageBreakPreviewSheets) installPageBreakLayers(sheetId)
+    for (const sheetId of [...pageBreakLayersRef.current.keys()]) installPageBreakLayers(sheetId)
   }
 
   function togglePageBreakPreview(): void {
@@ -6440,11 +6505,24 @@ export function App({
 
   const activePageLayout = (() => {
     const worksheet = univerRef.current?.univerAPI.getActiveWorkbook()?.getActiveSheet()
-    const journalState = worksheet
-      ? (lazyWorkbookRef.current?.editJournal.pageSetup.get(worksheet.getSheetId()) ?? {})
-      : {}
+    const state = lazyWorkbookRef.current
+    const sheetId = worksheet?.getSheetId()
+    const journalState = sheetId && state ? (state.editJournal.pageSetup.get(sheetId) ?? {}) : {}
+    const fileSheet = sheetId && state ? state.file.sheets.find((s) => s.id === sheetId) : undefined
+    const effectivePrintArea =
+      journalState.printArea !== undefined
+        ? journalState.printArea
+        : sheetId && state && fileSheet?.printArea !== undefined
+          ? (resolveEffectivePageSetup(
+              journalState,
+              state.sheetFilePageSetups.get(sheetId) ?? null,
+              { printArea: fileSheet.printArea },
+              state.editJournal.structuralOps.get(sheetId) ?? [],
+            ).printAreas[0] ?? null)
+          : undefined
     return {
       ...journalState,
+      ...(effectivePrintArea !== undefined ? { printArea: effectivePrintArea } : {}),
       showGridlines:
         journalState.showGridlines ?? (worksheet ? !worksheet.hasHiddenGridLines() : true),
       showHeadings:
@@ -6453,7 +6531,7 @@ export function App({
           ? worksheet.getSheet().getConfig().rowHeader.hidden !== BooleanNumber.TRUE
           : true),
       rightToLeft: journalState.rightToLeft ?? (worksheet ? sheetIsRightToLeft(worksheet) : false),
-      pageBreakPreview: worksheet ? pageBreakPreviewSheets.has(worksheet.getSheetId()) : false,
+      pageBreakPreview: sheetId ? pageBreakPreviewSheets.has(sheetId) : false,
     }
   })()
 

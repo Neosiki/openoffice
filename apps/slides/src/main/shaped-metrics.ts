@@ -160,8 +160,11 @@ const unitsCache = new Map<string, number>()
  */
 const gtCache = new Map<string, number>()
 const gtPending = new Set<string>()
-const gtKey = (text: string, family: string, bold: boolean, italic: boolean) =>
-  `${bold ? 'b' : ''}${italic ? 'i' : ''}|${family}|${text}`
+// `face` names the file face a private/variable family resolved to (fonts.ts faceToken): the
+// family can move to another file while the app runs (embedded subset -> installed full font),
+// and a width measured on the old face would place the new face's glyphs on their neighbours
+const gtKey = (text: string, family: string, bold: boolean, italic: boolean, face = '') =>
+  `${bold ? 'b' : ''}${italic ? 'i' : ''}|${family}|${face}|${text}`
 let started = false
 let readyPromise: Promise<void> = Promise.resolve()
 
@@ -285,10 +288,11 @@ export async function refineComplexWidths(wc: {
   const items = [...gtPending]
   gtPending.clear()
   const payload = items.map((key) => {
-    const [flags = '', family = '', ...rest] = key.split('|')
+    const [flags = '', family = '', face = '', ...rest] = key.split('|')
     return {
       key,
       family,
+      face,
       text: rest.join('|'),
       bold: flags.includes('b'),
       italic: flags.includes('i'),
@@ -302,6 +306,8 @@ export async function refineComplexWidths(wc: {
       // doc-fonts syncs them — measuring the fallback would bake wrong widths in
       const need = new Set(items.map((it) => it.family))
       let privateFams = new Set()
+      // Shared with doc-fonts.ts: id -> { src, family, face } of the FontFaces this page holds
+      const reg = window.__genofficePrivateFaces || (window.__genofficePrivateFaces = new Map())
       try {
         const faces = await window.slidesApi.privateFontFaces()
         privateFams = new Set((Array.isArray(faces) ? faces : []).map((f) => f.family))
@@ -311,19 +317,22 @@ export async function refineComplexWidths(wc: {
           try {
             const weight = f.weight ?? (f.bold ? '700' : '400')
             const style = f.italic ? 'italic' : 'normal'
-            let have = false
-            document.fonts.forEach((x) => {
-              if (x.family === f.family && x.weight === weight && x.style === style) have = true
-            })
-            if (have) continue
+            const prev = reg.get(f.id)
+            if (prev && prev.src === f.src) continue
             const data = await window.slidesApi.privateFontData(f.id)
             if (!data) continue
             const face = new FontFace(f.family, data, { weight, style })
             document.fonts.add(face)
             await face.load()
+            // The id now serves another file (an installed font replacing a deck subset):
+            // drop the old face, or it keeps drawing and measuring the family
+            if (prev && prev.face) document.fonts.delete(prev.face)
+            reg.set(f.id, { src: f.src, family: f.family, face })
           } catch { /* this face keeps the fallback; check() below skips it */ }
         }
       } catch { /* no private-face listing: system fonts still pass check() */ }
+      const regSrc = new Set()
+      reg.forEach((r) => regSrc.add(r.family + '#' + r.src))
       // fonts.check() returns true for unknown families on modern Chromium
       // (fallback counts as renderable), so it cannot gate this. A family is
       // measurable when it is NOT a private face (main resolved it to a system
@@ -344,18 +353,22 @@ export async function refineComplexWidths(wc: {
           out[it.key] = null // family not available yet — stays pending
           continue
         }
+        if (it.face && privateFams.has(it.family) && !regSrc.has(it.family + '#' + it.face)) {
+          out[it.key] = 'stale' // the family moved to another face since this miss
+          continue
+        }
         ctx.font = (it.italic ? 'italic ' : '') + (it.bold ? 'bold ' : '') +
           '100px ' + stackOf(it.family)
         out[it.key] = ctx.measureText(it.text).width
       }
       return out
-    })()`)) as Record<string, number>
+    })()`)) as Record<string, number | null | 'stale'>
     let added = false
     for (const [k, w] of Object.entries(widths)) {
       if (typeof w === 'number' && Number.isFinite(w)) {
         gtCache.set(k, w)
         added = true
-      } else {
+      } else if (w !== 'stale') {
         gtPending.add(k) // family didn't resolve yet — retry next refine
       }
     }
@@ -380,8 +393,9 @@ export function gtMeasure(
   fontSizePx: number,
   bold = false,
   italic = false,
+  face = '',
 ): number | null {
-  const key = gtKey(text, family, bold, italic)
+  const key = gtKey(text, family, bold, italic, face)
   const gt = gtCache.get(key)
   if (gt != null) return (gt / 100) * fontSizePx
   gtPending.add(key)

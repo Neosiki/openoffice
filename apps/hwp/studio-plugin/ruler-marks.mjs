@@ -156,6 +156,27 @@ export function paraMarkProps(kind, state) {
 }
 
 /**
+ * What Hangul's Shift+Tab (빠른 내어쓰기; Ctrl+Shift+Tab in a table cell) writes for a caret at
+ * `caretX` in a paragraph whose first line starts at `firstLineStartX` (px at zoom 1, the same
+ * frame), with its properties `para` (`{ marginLeft, indent }` in px), or null to leave it:
+ * the other lines start under the caret and the first line stays where it is. A first-line
+ * indent goes into the left margin; a caret left of the first line's start changes nothing.
+ * Hancom Hangul does all three (measured through its automation). The values are even, as a
+ * dropped mark's are: rhwp's own Shift+Tab rounded the px straight to the stored unit, and an
+ * odd hanging indent counts characters and put the other lines about five times as far in.
+ */
+export function hangingIndentProps(caretX, firstLineStartX, para = {}) {
+  const hanging = caretX - firstLineStartX
+  if (!Number.isFinite(hanging) || hanging < -0.5) return null
+  const indentPx = para.indent ?? 0
+  const props = { indent: 0 - toParaUnits(Math.max(hanging, 0)) }
+  if (indentPx > 0) {
+    props.marginLeft = toParaUnits(paraState({ marginLeftPx: para.marginLeft, indentPx }).first)
+  }
+  return props
+}
+
+/**
  * The paragraph marks a pointer at height `y` of a ruler `height` high can take: ▽ at the
  * top, the lower △ above the □ at the bottom, the right △ over both. The band between them
  * is left to the page margin edges, which a paragraph mark at the same place would hide.

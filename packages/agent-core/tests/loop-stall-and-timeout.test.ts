@@ -427,6 +427,82 @@ describe('AgentLoop stall auto-finish', () => {
   })
 })
 
+describe('AgentLoop askForReply', () => {
+  const tools = [
+    { name: 'write_content', description: 'write', inputSchema: { type: 'object' } },
+    { name: 'inspect', description: 'read', inputSchema: { type: 'object' } },
+  ]
+  const skill = () =>
+    makeSkill(tools, (call) =>
+      call.name === 'write_content'
+        ? { output: 'wrote', summary: 'write', mutated: true }
+        : { output: `inspected ${String(call.input.page)}`, summary: 'inspect', mutated: false },
+    )
+  const write = (cb: AgentStreamCallbacks) => {
+    cb.onToolCall({ id: 'w1', name: 'write_content', input: {} })
+    cb.onDone()
+  }
+  const answer = (cb: AgentStreamCallbacks) => {
+    cb.onDelta('Kim has the top score.')
+    cb.onDone()
+  }
+
+  it('gives a run ended for making no progress one turn without tools to answer', async () => {
+    const transport = scriptedTransport([
+      write,
+      ...Array.from({ length: 6 }, (_, i) => (cb: AgentStreamCallbacks) => {
+        cb.onDelta('Let me check again.')
+        cb.onToolCall({ id: `r${i}`, name: 'inspect', input: { page: i } })
+        cb.onDone()
+      }),
+      answer,
+    ])
+    const onDone = vi.fn()
+    const loop = new AgentLoop({ transport, skill: skill(), askForReply: true, events: { onDone } })
+    loop.run('who has the top score? colour it')
+    for (let i = 0; i < 20; i++) await flush()
+    expect(transport.requests).toHaveLength(8)
+    expect(transport.requests[7]!.toolCount).toBe(0)
+    // a free service counts a call that ends with a user message as one more conversation
+    const asked = transport.requests[7]!.messages.at(-1)!
+    expect(asked.role).toBe('tool')
+    expect(JSON.stringify(asked)).toContain('has not been answered yet')
+    expect(onDone).toHaveBeenCalledWith({
+      text: 'Kim has the top score.',
+      cancelled: false,
+      turnLimit: true,
+      stalled: true,
+    })
+    // the directive does not stay in the conversation: later runs would obey it
+    expect(loop.messages.filter((m) => m.role === 'user')).toHaveLength(1)
+    expect(JSON.stringify(loop.messages)).not.toContain('has not been answered yet')
+    expect(loop.messages.at(-1)).toEqual({ role: 'assistant', text: 'Kim has the top score.' })
+  })
+
+  it('asks once after an empty last turn, and not for a run that used no tool', async () => {
+    const empty = (cb: AgentStreamCallbacks) => cb.onDone()
+    const transport = scriptedTransport([write, empty, empty])
+    const onDone = vi.fn()
+    const loop = new AgentLoop({ transport, skill: skill(), askForReply: true, events: { onDone } })
+    loop.run('go')
+    for (let i = 0; i < 10; i++) await flush()
+    expect(transport.requests).toHaveLength(3)
+    expect(transport.requests[2]!.messages.map((m) => m.role)).toEqual([
+      'user',
+      'assistant',
+      'tool',
+    ])
+    expect(onDone).toHaveBeenCalledWith({ text: '', cancelled: false, turnLimit: false })
+    expect(JSON.stringify(loop.messages)).not.toContain('has not been answered yet')
+
+    const plain = scriptedTransport([empty])
+    const alone = new AgentLoop({ transport: plain, skill: skill(), askForReply: true })
+    alone.run('go')
+    for (let i = 0; i < 5; i++) await flush()
+    expect(plain.requests).toHaveLength(1)
+  })
+})
+
 describe('AgentLoop client-side tool timeouts', () => {
   it('aborts hung read_url after default 35s timeout and lets the model continue with a fallback reply', async () => {
     vi.useFakeTimers()

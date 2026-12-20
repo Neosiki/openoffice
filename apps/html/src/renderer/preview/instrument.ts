@@ -111,7 +111,11 @@ function sidInsertOffset(text: string, start: number, end: number): number {
  * rather than splicing from the end in O(E × N). Tags without an authored
  * `data-gx-sid` avoid slicing multi-MB attributes (e.g. inline base64 images).
  */
-export function instrumentForPreview(text: string, map: ParseMap, inspectorSource: string): string {
+export function instrumentForPreview(
+  text: string,
+  map: ParseMap,
+  inspectorSource: string | null,
+): string {
   const els = map.elements
   let sortedEls = els
   for (let i = 1; i < els.length; i++) {
@@ -121,9 +125,13 @@ export function instrumentForPreview(text: string, map: ParseMap, inspectorSourc
     }
   }
 
-  const script = `<script data-gx-inspector>${inspectorSource.replace('__GX_VERSION__', String(map.version))}</script>`
-  const bodyCloseMatch = /<\/body\s*>/i.exec(text)
-  const bodyCloseAt = bodyCloseMatch ? bodyCloseMatch.index : -1
+  // The scriptless mobile preview only maps start tags after inserting its CSP.
+  const script =
+    inspectorSource === null
+      ? ''
+      : `<script data-gx-inspector>${inspectorSource.replace('__GX_VERSION__', String(map.version))}</script>`
+  // Inline scripts and JSON can contain entire HTML documents, including </body>.
+  const bodyCloseAt = script ? (els.find((entry) => entry.tag === 'body')?.endTag?.[0] ?? -1) : -1
 
   const chunks: string[] = []
   let cursor = 0

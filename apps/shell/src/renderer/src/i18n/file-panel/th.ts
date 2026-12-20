@@ -20,4 +20,5 @@ export const th = {
   noRecent: 'ไม่มีเอกสารล่าสุด',
   searching: 'กำลังค้นหา…',
   quickLook: 'ดูตัวอย่างด่วน',
+  deleteFile: 'ย้ายไปที่ถังขยะ',
 } satisfies Record<keyof typeof zh, string>

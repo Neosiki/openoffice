@@ -34,7 +34,7 @@ Trong bảng AI của trình soạn thảo Docs, Sheets, Slides, Hangul, HTML v�
 - **Đính kèm từ tài liệu GenOffice**: nút này, nằm cạnh nút đính kèm, mở cùng danh sách đó trong một cửa sổ, nơi bạn có thể đánh dấu nhiều tài liệu và đính kèm một lượt.
 - Tài liệu có thay đổi chưa lưu và tài liệu mới chưa từng được lưu sẽ hiện mờ và không chọn được. Hãy lưu rồi chọn lại — AI đọc tệp đã lưu.
 - Khi hai tài liệu trùng tên nhưng nằm ở các thư mục khác nhau, tên thư mục ngay phía trên sẽ được thêm vào, như `@kế hoạch.docx(Học kỳ 2)`, và tên thư mục đó cũng được gửi cho AI.
-- Trình soạn thảo PDF và Markdown chưa có tính năng đính kèm, nên cả hai cách đều không dùng được ở đó.
+- Trong mọi trình soạn thảo, nhập `@` một lần rồi chọn tối đa 20 tài liệu bằng ô đánh dấu hoặc phím Tab. Nhấn Enter để đính kèm hoặc Esc để hủy.
 
 ## Dự án
 

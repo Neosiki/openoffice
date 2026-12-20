@@ -446,6 +446,7 @@ PDF has no menu of its own, so every chord below follows the active tab and work
 | Undo               | ⌘Z    | Ctrl+Z          |
 | Redo               | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Find (open search) | ⌘F    | Ctrl+F          |
+| Replace            | ⌃H    | Ctrl+H          |
 | Print              | ⌘P    | Ctrl+P          |
 
 Undo and Redo step the document history; when the cursor sits in a text field they leave ⌘Z to that field. ⌘P opens the same in-app print dialog as the toolbar's Print button.
@@ -703,25 +704,30 @@ These keys work while the HWP/HWPX tab is in front and the document has focus. T
 
 ### Table
 
-| Action                           | macOS        | Windows / Linux        |
-| -------------------------------- | ------------ | ---------------------- |
-| Add row/column                   | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
-| Delete row/column                | ⌥⌫           | Alt+Delete             |
-| Split cell                       | F5 → S       | F5 → S                 |
-| Merge cells                      | F5 → M       | F5 → M                 |
-| Table/cell properties            | F5 → P       | F5 → P                 |
-| Borders / shading, each cell     | F5 → L / C   | F5 → L / C             |
-| Borders / shading, cells as one  | F5 → B / F   | F5 → B / F             |
-| Equal row height / column width  | F5 → H / W   | F5 → H / W             |
-| Table auto fill                  | F5 → A       | F5 → A                 |
-| Back to editing the cell         | F5 → ⏎       | F5 → Enter             |
-| Quick hanging indent (in a cell) | ⌃⇧⇥          | Ctrl+Shift+Tab         |
-| Block sum                        | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
-| Block average                    | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
-| Block product                    | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
-| Split table                      | ⌃N, A        | Ctrl+N, A              |
-| Attach table                     | ⌃N, Z        | Ctrl+N, Z              |
-| Calculation formula              | ⌃N, F        | Ctrl+N, F              |
+| Action                                   | macOS          | Windows / Linux        |
+| ---------------------------------------- | -------------- | ---------------------- |
+| Add row/column                           | ⌥⏎ / ⌥Insert   | Alt+Enter / Alt+Insert |
+| Delete row/column                        | ⌥⌫             | Alt+Delete             |
+| Split cell                               | F5 → S         | F5 → S                 |
+| Merge cells                              | F5 → M         | F5 → M                 |
+| Table/cell properties                    | F5 → P         | F5 → P                 |
+| Borders / shading, each cell             | F5 → L / C     | F5 → L / C             |
+| Borders / shading, cells as one          | F5 → B / F     | F5 → B / F             |
+| Equal row height / column width          | F5 → H / W     | F5 → H / W             |
+| Resize selected cells (table size fixed) | F5 → ⇧ + arrow | F5 → Shift + arrow     |
+| Resize row/column (table size fixed)     | F5 → ⌥ + arrow | F5 → Alt + arrow       |
+| Resize row/column (table size changes)   | F5 → ⌘ + arrow | F5 → Ctrl + arrow      |
+| Table auto fill                          | F5 → A         | F5 → A                 |
+| Back to editing the cell                 | F5 → ⏎         | F5 → Enter             |
+| Quick hanging indent (in a cell)         | ⌃⇧⇥            | Ctrl+Shift+Tab         |
+| Block sum                                | F5 → ⇧⌘S       | F5 → Ctrl+Shift+S      |
+| Block average                            | F5 → ⌃⇧A       | F5 → Ctrl+Shift+A      |
+| Block product                            | F5 → ⌃⇧P       | F5 → Ctrl+Shift+P      |
+| Split table                              | ⌃N, A          | Ctrl+N, A              |
+| Attach table                             | ⌃N, Z          | Ctrl+N, Z              |
+| Calculation formula                      | ⌃N, F          | Ctrl+N, F              |
+
+When multiple cells are selected in a cell block, the resize keys apply to every selected cell. On a MacBook keyboard, F5 is fn+F5. You can also drag across cells with the mouse to select a cell block. Without a cell block, pressing Shift+arrow inside a cell extends the text selection, and crossing into an adjacent cell widens the cell selection.
 
 ### Table calculations
 

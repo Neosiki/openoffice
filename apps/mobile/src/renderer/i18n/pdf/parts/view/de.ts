@@ -12,6 +12,7 @@ export const de = {
   pdfViewPageBroken: 'Diese Seite kann nicht angezeigt werden',
   pdfViewPageLabel: 'Seite {page}',
   pdfViewPageIndicator: 'Seite {page} von {count}',
+  pdfViewFastScrollbar: 'Schnell-Scrollleiste',
   pdfViewInternalLink: 'Zur verlinkten Seite',
   pdfViewPasswordTitle: 'Dieses PDF ist verschlüsselt',
   pdfViewPasswordBody:

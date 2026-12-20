@@ -935,7 +935,8 @@ function numPoints(values: readonly number[]): string {
 // ---- package plumbing ----
 
 /// Next free `<prefix>N<suffix>` path, scanning current entries (including
-/// entries added earlier in this same plan).
+/// entries added earlier in this same plan) and entries removed earlier in it:
+/// a name freed by a deletion in the same save cannot be written again.
 export async function allocatePartPath(
   pkg: MutablePackage,
   prefix: string,
@@ -943,7 +944,7 @@ export async function allocatePartPath(
 ): Promise<string> {
   const pattern = new RegExp(`^${prefix}(\\d+)${suffix.replace('.', '\\.')}$`)
   let max = 0
-  for (const path of await pkg.paths()) {
+  for (const path of [...(await pkg.paths()), ...(pkg.removedPaths?.() ?? [])]) {
     const match = pattern.exec(path)
     if (match) max = Math.max(max, Number(match[1]))
   }

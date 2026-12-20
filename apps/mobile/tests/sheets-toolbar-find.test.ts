@@ -5,10 +5,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   findInWorkbook,
-  replaceHit,
+  replaceHits,
   revealHit,
   type FindOptions,
 } from '../src/renderer/editors/sheets/toolbar/find'
+import { installSheetProtectionGuard } from '../../sheets/src/renderer/sheet-protection'
 import { boot, settle } from './helpers/sheetsToolbarBoot'
 
 const OPTIONS: FindOptions = {
@@ -98,17 +99,95 @@ describe('find on the phone', () => {
     expect(at(result.hits)).toEqual(['0:0', '500:1'])
   }, 180_000)
 
+  it.each(['unprotected', 'protected', 'unavailable', 'cancelled'])(
+    'checks protection before replacing on an unvisited sheet (%s)',
+    async (status) => {
+      const { runtime, lazyWorkbookRef, sheet, state, workbook } = boot({ preloadComplete: false })
+      const target = workbook.insertSheet()
+      const sheetId = target.getSheetId()
+      target.getRange('A1').setValue('apple pie')
+      target.getRange('A2').setValue('apple tree')
+      workbook.setActiveSheet(sheet)
+      state.editJournal.sheets.added.delete(sheetId)
+      state.file = {
+        ...state.file,
+        sheets: [
+          ...state.file.sheets,
+          { ...state.file.sheets[0]!, id: sheetId, name: 'Unvisited' },
+        ],
+      }
+      const readWorkbookRange = vi.fn(async () => {
+        if (status === 'unavailable') throw new Error('Metadata unavailable')
+        return {
+          indexingComplete: true,
+          sheetProtection: status === 'protected' ? { protected: true, hasPassword: false } : null,
+          rowBreaks: [],
+          colBreaks: [],
+          protectedRanges: [],
+        }
+      })
+      const findWorkbookCells = vi.fn(async (input: { sheetId: string }) => ({
+        matches:
+          input.sheetId === sheetId
+            ? [
+                { row: 0, column: 0, value: 'apple pie', valueText: 'apple pie' },
+                { row: 1, column: 0, value: 'apple tree', valueText: 'apple tree' },
+              ]
+            : [],
+        complete: true,
+        indexingComplete: true,
+      }))
+      Object.defineProperty(window, 'desktopApi', {
+        configurable: true,
+        value: { readWorkbookRange, findWorkbookCells },
+      })
+      const guard = installSheetProtectionGuard(runtime, {
+        getState: () => lazyWorkbookRef.current,
+        notify: vi.fn(),
+      })
+
+      try {
+        const options = { ...OPTIONS, workbook: true }
+        const { hits } = await findInWorkbook(runtime, lazyWorkbookRef, options)
+        expect(hits.map((hit) => hit.sheetId)).toEqual([sheetId, sheetId])
+        expect(state.sheetProtections.has(sheetId)).toBe(false)
+        const count = await replaceHits(
+          runtime,
+          lazyWorkbookRef,
+          hits,
+          options,
+          'pear',
+          () => status !== 'cancelled',
+        )
+        const written = status === 'unprotected'
+        expect(count).toBe(status === 'cancelled' ? null : written ? 2 : 0)
+        expect(target.getRange('A1:A2').getValues()).toEqual(
+          written ? [['pear pie'], ['pear tree']] : [['apple pie'], ['apple tree']],
+        )
+        expect(readWorkbookRange).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ sheetId }),
+        )
+        expect(workbook.getActiveSheet().getSheetId()).toBe(sheet.getSheetId())
+      } finally {
+        guard.dispose()
+      }
+    },
+    180_000,
+  )
+
   it('replaces into the cell, so the edit journal records it', async () => {
     const { runtime, lazyWorkbookRef, sheet, state } = boot()
     sheet.getRange('A1').setValue('apple pie')
     sheet.getRange('A2').setValue(1234)
     const [hit] = (await findInWorkbook(runtime, lazyWorkbookRef, OPTIONS)).hits
-    expect(replaceHit(runtime, hit!, OPTIONS, 'pear')).toBe(true)
+    expect(await replaceHits(runtime, lazyWorkbookRef, [hit!], OPTIONS, 'pear')).toBe(1)
     await settle()
     expect(sheet.getRange('A1').getValue()).toBe('pear pie')
     const [number] = (await findInWorkbook(runtime, lazyWorkbookRef, { ...OPTIONS, text: '23' }))
       .hits
-    expect(replaceHit(runtime, number!, { ...OPTIONS, text: '23' }, '99')).toBe(true)
+    expect(
+      await replaceHits(runtime, lazyWorkbookRef, [number!], { ...OPTIONS, text: '23' }, '99'),
+    ).toBe(1)
     // A number stays a number (the desktop's coerceReplaceValue).
     expect(sheet.getRange('A2').getValue()).toBe(1994)
     const journal = state.editJournal.cells.get('sheet-1')

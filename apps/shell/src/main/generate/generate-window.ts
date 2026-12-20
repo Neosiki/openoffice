@@ -21,7 +21,7 @@ import { join } from 'node:path'
 import { BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron'
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import { productName, type Lang } from '@genoffice/i18n'
-import { safeExternalUrl } from '@genoffice/electron-utils'
+import { safeExternalUrl, withRecentFileDialogPolicy } from '@genoffice/electron-utils'
 import {
   GENERATE_CHANNELS,
   type AiTargetKind,
@@ -142,13 +142,14 @@ function registerIpc(): void {
   ipcMain.handle(GENERATE_CHANNELS.addMaterials, async (event) => {
     if (!fromWindow(event) || !session || !win || !deps) return
     const lang = deps.lang()
-    const result = await dialog.showOpenDialog(win, {
+    const options = withRecentFileDialogPolicy<Electron.OpenDialogOptions>({
       title: generateText(lang, 'dialogAddTitle'),
       filters: [
         { name: generateText(lang, 'filterSupported'), extensions: [...SUPPORTED_MATERIAL_EXTS] },
       ],
       properties: ['openFile', 'multiSelections'],
     })
+    const result = await dialog.showOpenDialog(win, options)
     if (!result.canceled) await session?.addPaths(result.filePaths)
   })
   ipcMain.handle(GENERATE_CHANNELS.removeMaterial, (event, key: unknown) => {

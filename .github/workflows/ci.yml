@@ -1,8 +1,9 @@
 name: CI
 
 # Test gate for every PR and push: changed-file formatting, lint, typecheck across
-# all workspaces, and the full unit-test suite (engine packages and app tests; the
-# sheets suite also runs the Rust xlsx-sidecar tests). Installers are built and
+# all workspaces (the `check` job), and the full unit-test suite (engine packages
+# and app tests; the sheets suite also runs the Rust xlsx-sidecar tests), split
+# over four `test` runners. Installers are built and
 # published by hand (docs/releasing.ko.md) — this workflow never builds or uploads
 # one, and it uses no repository secret.
 
@@ -21,13 +22,11 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  # Static checks: they need no Rust toolchain and no built sidecar, so they run
+  # beside the test shards instead of ahead of them in one 66m serial job.
+  check:
     runs-on: ubuntu-latest
-    # The suite grew past the 45m set at the first release: typecheck, the Rust
-    # sidecar build and the tests now take about 42m together, so the job was
-    # cut off mid-run (#609). Keep 15m of room, as the e2e job does. By 2026-12 the
-    # tests alone passed 55m and the job was cut off before the sheets gate (#791).
-    timeout-minutes: 75
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,22 +39,6 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: package-lock.json
-
-      - name: Setup Rust
-        # SHA-pinned (third-party action); the ref no longer selects the
-        # toolchain, so it is passed explicitly.
-        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch, 2026-07
-        with:
-          toolchain: stable
-
-      - name: Cache cargo (Rust crates)
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
-        with:
-          workspaces: |
-            apps/sheets/native/xlsx-engine
-            packages/file-parse/native/parse-sidecar
-            packages/hwp5-wasm
-            packages/print-layout/wasm
 
       # electron's postinstall downloads its binary from GitHub Releases on every
       # fresh install; a cache hit skips the download (and its 5xx flakes)
@@ -171,6 +154,66 @@ jobs:
       - name: Check committed fixtures match the generator
         run: git diff --exit-code -- fixtures/generated
 
+  # The unit-test suite, spread over runners. Each runner stays serial (TEST_JOBS=1):
+  # `docs/operations.md` explains why the merge gate does not overlap suites on
+  # one machine. Slices come from tools/run-workspace-tests.mjs, which reads the
+  # root `test` script, so a new workspace joins a slice without editing this file.
+  test:
+    runs-on: ubuntu-latest
+    # One slice is about 11m of tests on top of about 6m of setup; the whole
+    # suite took 43m serial. The old 75m limit (#609, #791) was for the serial job.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    name: test (${{ matrix.shard }}/4)
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Setup Rust
+        # SHA-pinned (third-party action); the ref no longer selects the
+        # toolchain, so it is passed explicitly.
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch, 2026-07
+        with:
+          toolchain: stable
+
+      - name: Cache cargo (Rust crates)
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          # the four slices share one key; one main run saves it, PRs only read it
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
+          workspaces: |
+            apps/sheets/native/xlsx-engine
+            packages/file-parse/native/parse-sidecar
+            packages/hwp5-wasm
+            packages/print-layout/wasm
+
+      # electron's postinstall downloads its binary from GitHub Releases on every
+      # fresh install; a cache hit skips the download (and its 5xx flakes)
+      - name: Cache electron binaries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/electron
+          # own prefix: the build workflows' electron-* entries also hold
+          # ~/.cache/electron-builder, and a saved key is never updated
+          key: electron-bin-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: electron-bin-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Regenerate test fixtures
+        run: npm run fixtures
+
       # pptx-engine's OOXML schema gate validates saved decks with xmllint
       # (tools/ooxml-validate); the runner image is not guaranteed to have it.
       - name: Install xmllint
@@ -190,12 +233,16 @@ jobs:
           # (gitignored, normally produced by the sheets gate below)
           npm run fixtures -w @genoffice/sheets
 
-      - name: Test
-        run: npm test
+      - name: Test (slice ${{ matrix.shard }} of 4)
+        env:
+          TEST_SHARD: ${{ matrix.shard }}/4
+          TEST_JOBS: 1
+        run: npm run test:parallel
 
       # Preservation gate: a no-op-adjacent edit through the OOXML gateway must
       # leave every untouched package entry byte-identical (fails closed otherwise).
       - name: Sheets compatibility gate
+        if: matrix.shard == 1
         run: |
           npm run fixtures -w @genoffice/sheets
           npm run compat -w @genoffice/sheets
@@ -207,6 +254,13 @@ jobs:
     # A cold font install took 24m in #124; leave room for the full serial
     # Electron suite as well as setup. Individual test timeouts stay unchanged.
     timeout-minutes: 60
+    # The serial suite took about 42m. Playwright splits the spec files over the
+    # runners; each runner still drives one Electron at a time (workers: 1).
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    name: e2e (${{ matrix.shard }}/3)
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -226,6 +280,8 @@ jobs:
       - name: Cache cargo (Rust crates)
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
         with:
+          # the slices share one key; one main run saves it, PRs only read it
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
           workspaces: |
             apps/sheets/native/xlsx-engine
             packages/file-parse/native/parse-sidecar
@@ -282,6 +338,7 @@ jobs:
         run: npx playwright install chromium
 
       - name: Markdown browser tests
+        if: matrix.shard == 1
         run: npx playwright test --config apps/markdown/playwright.config.ts
 
       # Electron needs a display server on Linux runners. DEBUG=pw:browser
@@ -290,13 +347,13 @@ jobs:
       - name: E2E (Electron shell)
         env:
           DEBUG: 'pw:browser'
-        run: xvfb-run --auto-servernum -- npm run test:e2e
+        run: xvfb-run --auto-servernum -- npm run test:e2e -- --shard=${{ matrix.shard }}/3
 
       - name: Upload E2E artifacts on failure
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: e2e-artifacts
+          name: e2e-artifacts-${{ matrix.shard }}
           path: |
             e2e/artifacts
             e2e/test-results

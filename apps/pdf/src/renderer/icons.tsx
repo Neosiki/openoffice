@@ -307,6 +307,12 @@ export const IconSpread = () => (
     <rect x="13" y="6" width="6.5" height="12" rx="1" />
   </Icon>
 )
+export const IconSpreadCover = () => (
+  <Icon>
+    <rect x="4.5" y="6" width="6.5" height="12" rx="1" strokeDasharray="2 2" />
+    <rect x="13" y="6" width="6.5" height="12" rx="1" />
+  </Icon>
+)
 export const IconSinglePage = () => (
   <Icon>
     <rect x="6.81" y="4.5" width="10.38" height="15" rx="1.15" />
@@ -336,6 +342,12 @@ export const IconRotateR = () => (
   <Icon>
     <path d="M15.72 10.3 L19.47 10.3 L19.47 6.55" />
     <path d="M19.25 9.98 A 7.5 7.5 0 1 0 19.47 12.98" />
+  </Icon>
+)
+export const IconRotate180 = () => (
+  <Icon>
+    <path d="M4.8 15.5 V12.2 A7.2 7.2 0 0 1 19.2 12.2 V17.5" />
+    <path d="M16.2 14.5 L19.2 17.5 L22.2 14.5" />
   </Icon>
 )
 export const IconDeletePage = () => (

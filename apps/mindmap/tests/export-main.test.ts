@@ -12,12 +12,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 type Handler = (event: unknown, ...args: unknown[]) => unknown
 const handlers = new Map<string, Handler>()
 const showSaveDialog = vi.fn()
+const writeImage = vi.fn()
+const decodeImage = vi.fn()
 
 vi.mock('electron', () => ({
   app: { getPath: (name: string) => join(tmpdir(), `mindmap-export-test-${name}`) },
   dialog: { showSaveDialog: (...args: unknown[]) => showSaveDialog(...args) },
   BrowserWindow: { fromWebContents: () => null, getFocusedWindow: () => null },
   ipcMain: { handle: (channel: string, fn: Handler) => handlers.set(channel, fn) },
+  clipboard: { writeImage: (...args: unknown[]) => writeImage(...args) },
+  nativeImage: { createFromBuffer: (...args: unknown[]) => decodeImage(...args) },
   session: { fromPartition: () => ({ webRequest: { onBeforeRequest: vi.fn() } }) },
 }))
 
@@ -108,6 +112,27 @@ describe('the outline', () => {
 })
 
 describe('the picture', () => {
+  it('writes a decoded PNG to the clipboard and leaves it alone on invalid requests', () => {
+    const png = Uint8Array.from(
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    )
+    const image = { isEmpty: () => false }
+    decodeImage.mockReturnValueOnce(image).mockReturnValueOnce({ isEmpty: () => true })
+    const copy = (bytes: unknown) => handlers.get(MINDMAP_CHANNELS.copyImage)!({}, bytes)
+    expect(copy(PNG)).toBe(false)
+    const huge = new Uint8Array(png)
+    new DataView(huge.buffer).setUint32(16, 100_000_000)
+    expect(copy(huge)).toBe(false)
+    expect(copy(png)).toBe(true)
+    expect(copy(png)).toBe(false)
+    expect(decodeImage).toHaveBeenCalledTimes(2)
+    expect(writeImage).toHaveBeenCalledExactlyOnceWith(image)
+    expect(showSaveDialog).not.toHaveBeenCalled()
+  })
+
   it('writes the PNG bytes as they came, under a name without path characters', async () => {
     pick(join(dir, 'sheet.png'))
     const result = await call(MINDMAP_CHANNELS.exportPng, {

@@ -6,7 +6,6 @@
 
 use crate::ai::relay::{
     MobileAiRelay, MobileAiRelayEvent, MobileAiRelayEventKind, MobileAiRelayRequest,
-    provider_relay_hosts,
 };
 use crate::ai::settings::{
     MobileAiCustomEndpointPatch, MobileAiSettingsPatch, MobileAiSettingsStore, ModelPatch,
@@ -228,27 +227,88 @@ fn assert_refused(res: &Result<(), MobileError>, events: &[MobileAiRelayEvent], 
 }
 
 #[test]
-fn official_host_allowlist_matches_the_pc_adapter_base_urls() {
-    let expected: &[(&str, &[&str])] = &[
-        ("openai", &["api.openai.com"]),
-        ("anthropic", &["api.anthropic.com"]),
-        ("gemini", &["generativelanguage.googleapis.com"]),
-        ("openrouter", &["openrouter.ai"]),
-        ("deepseek", &["api.deepseek.com"]),
-        ("xai", &["api.x.ai"]),
-        ("mistral", &["api.mistral.ai"]),
-        ("kimi", &["api.moonshot.ai"]),
-        ("glm", &["open.bigmodel.cn"]),
-        ("qwen", &["dashscope.aliyuncs.com"]),
-        ("upstage", &["api.upstage.ai"]),
-        ("exaone", &["api.exaone.ai"]),
-    ];
-    for (provider, hosts) in expected {
-        assert_eq!(provider_relay_hosts(provider), *hosts, "{provider}");
+fn opencode_keys_can_only_be_used_on_their_own_gateway_routes() {
+    let f = fixture();
+    set_key(&f.store, "opencode-zen", "zen-test-key", None);
+    set_key(&f.store, "opencode-go", "go-test-key", None);
+
+    for (url, provider, key) in [
+        (
+            "https://opencode.ai/zen/v1/messages",
+            "opencode-zen",
+            "zen-test-key",
+        ),
+        (
+            "https://opencode.ai/zen/go/v1/messages",
+            "opencode-go",
+            "go-test-key",
+        ),
+    ] {
+        let marker = format!("__sealed__:{provider}");
+        let planned = f
+            .relay
+            .plan(&request(url, &[("x-api-key", &marker)], Some("{}")))
+            .unwrap();
+        assert_eq!(planned.provider.as_deref(), Some(provider));
+        assert!(
+            planned.headers.iter().any(|(name, value)| {
+                name == "x-api-key" && value == key && value.is_sensitive()
+            })
+        );
+
+        let other = if provider == "opencode-go" {
+            "opencode-zen"
+        } else {
+            "opencode-go"
+        };
+        let other_marker = format!("__sealed__:{other}");
+        let err = f
+            .relay
+            .plan(&request(url, &[("x-api-key", &other_marker)], Some("{}")))
+            .unwrap_err();
+        assert_eq!(err.message_key, "mobile.ai.relayProviderHostMismatch");
     }
-    assert!(provider_relay_hosts("chatgpt").is_empty());
-    assert!(provider_relay_hosts("custom").is_empty());
-    assert!(provider_relay_hosts("claude-code").is_empty());
+}
+
+#[tokio::test]
+async fn model_list_unavailable_uses_catalog_but_rejected_keys_stay_rejected() {
+    let f = fixture();
+    let unavailable = spawn_mock(Reply::Full {
+        status: 404,
+        headers: vec![],
+        body: "{}".into(),
+    })
+    .await;
+    let result = f
+        .store
+        .validate_key(
+            "doubao",
+            "test-key",
+            None,
+            Some((&unavailable.origin, true)),
+        )
+        .await
+        .unwrap();
+    assert!(result.ok);
+    assert!(result.models.is_empty());
+
+    let denied = spawn_mock(Reply::Full {
+        status: 401,
+        headers: vec![],
+        body: "{}".into(),
+    })
+    .await;
+    let err = f
+        .store
+        .validate_key(
+            "opencode-go",
+            "test-key",
+            None,
+            Some((&denied.origin, true)),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.message_key, "mobile.ai.invalidKey");
 }
 
 #[tokio::test]

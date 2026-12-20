@@ -30,6 +30,8 @@ export interface BlockedRun {
   provider?: AiProviderId
   /** epoch milliseconds: when a used-up limit resets */
   resetsAt?: number
+  /** why free Solar stopped, on kind 'free-ai' */
+  freeCode?: string
 }
 
 /** The blocked-run notice for a failed turn; null for every failure that keeps the plain error line */
@@ -39,6 +41,7 @@ export function blockedRunOf(error: IpcStreamError | null | undefined): BlockedR
     kind: error.kind,
     ...(error.provider !== undefined ? { provider: error.provider } : {}),
     ...(error.resetsAt !== undefined ? { resetsAt: error.resetsAt } : {}),
+    ...(typeof error.freeCode === 'string' ? { freeCode: error.freeCode } : {}),
   }
 }
 

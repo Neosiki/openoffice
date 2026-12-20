@@ -102,7 +102,7 @@ fn untitled_session_and_ephemeral_share_rules() {
     assert!(!untitled.ephemeral);
     assert!(untitled.doc_key.starts_with("untitled-"));
 
-    // Ephemeral share-in intent opens without registering in recent docs
+    // A one-time share-in intent opens a kept copy, which is listed in recent docs
     bridge.enqueue_open_intent(MockPickedDoc {
         uri: "content://kakao/tmp/shared.md".into(),
         name: "shared.md".into(),
@@ -113,8 +113,10 @@ fn untitled_session_and_ephemeral_share_rules() {
     let shared = svc.consume_pending_open_intent().unwrap().unwrap();
     assert!(shared.ephemeral);
     assert!(!shared.writable);
-    assert!(shared.doc_key.starts_with("untitled-"));
-    assert!(svc.list_recent_docs().unwrap().is_empty());
+    let recent = svc.list_recent_docs().unwrap();
+    assert_eq!(recent.len(), 1);
+    assert_eq!(recent[0].name, "shared.md");
+    assert_eq!(recent[0].doc_key, shared.doc_key);
 
     // Attempting in-place save on ephemeral session fails with READ_ONLY_URI
     let err = svc
@@ -136,7 +138,56 @@ fn untitled_session_and_ephemeral_share_rules() {
     assert!(saved_as.writable);
     assert!(!saved_as.ephemeral);
     assert_eq!(saved_as.doc_key.len(), 16);
+    let names: Vec<String> = svc.list_recent_docs().unwrap().into_iter().map(|e| e.name).collect();
+    assert_eq!(names, vec!["persisted.md".to_string(), "shared.md".to_string()]);
+}
+
+#[test]
+fn a_received_document_opens_again_from_recent_until_its_row_is_removed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let bridge = Arc::new(HostFileBridge::new());
+    let svc = MobileFileService::new(tmp.path().to_path_buf(), bridge.clone()).unwrap();
+    bridge.enqueue_open_intent(MockPickedDoc {
+        uri: "content://kakao/tmp/plan.md".into(),
+        name: "plan.md".into(),
+        bytes: b"# Plan".to_vec(),
+        writable: false,
+        ephemeral: true,
+    });
+    let first = svc.consume_pending_open_intent().unwrap().unwrap();
+    // The sending app's grant is gone after this visit.
+    bridge.revoke_uri("content://kakao/tmp/plan.md");
+
+    let row = svc.list_recent_docs().unwrap().remove(0);
+    let again = svc.open_recent_doc(&row.id).unwrap();
+    assert!(again.ephemeral);
+    assert!(!again.writable);
+    assert_eq!(again.doc_key, first.doc_key);
+    let read = svc.read_file_bytes(&again.session_id).unwrap();
+    assert_eq!(B64.decode(read.bytes_base64).unwrap(), b"# Plan");
+
+    // Saving never writes the kept copy.
+    let err = svc
+        .save_file_bytes(&again.session_id, &B64.encode(b"# Edited"), None)
+        .unwrap_err();
+    assert_eq!(err.code, MobileErrorCode::ReadOnlyUri);
+
+    // The same file received again stays one row.
+    bridge.enqueue_open_intent(MockPickedDoc {
+        uri: "content://kakao/tmp/plan-2.md".into(),
+        name: "plan.md".into(),
+        bytes: b"# Plan".to_vec(),
+        writable: false,
+        ephemeral: true,
+    });
+    svc.consume_pending_open_intent().unwrap().unwrap();
     assert_eq!(svc.list_recent_docs().unwrap().len(), 1);
+
+    let kept = tmp.path().join("received");
+    assert_eq!(std::fs::read_dir(&kept).unwrap().count(), 1);
+    let current = svc.list_recent_docs().unwrap().remove(0);
+    svc.remove_recent_doc(&current.id).unwrap();
+    assert_eq!(std::fs::read_dir(&kept).unwrap().count(), 0);
 }
 
 #[test]

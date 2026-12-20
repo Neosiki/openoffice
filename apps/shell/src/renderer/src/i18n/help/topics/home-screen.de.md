@@ -4,7 +4,7 @@ Die Startseite ist GenOffices Startseite: eine Navigationsleiste links; rechts d
 
 ## Navigation in der Seitenleiste
 
-- **Zuletzt verwendet**: die zuletzt geöffneten Dateien. Jede Zeile trägt ihren Zeitpunkt — heute, gestern oder das Datum.
+- **Zuletzt verwendet**: die zuletzt geöffneten Dateien. Jede Zeile trägt ihren Zeitpunkt — heute, gestern oder das Datum. Unter Einstellungen → Allgemein können Sie die Liste auf der Startseite ausblenden oder die Erfassung deaktivieren. Sie können die Liste auch hier löschen.
 - **Favoriten**: die von Ihnen mit einem Stern versehenen Dateien. Fahren Sie über eine Dateizeile und klicken Sie auf den Stern, um sie hinzuzufügen oder zu entfernen. **In Gruppe verschieben** im ⋯-Menü sortiert markierte Dateien in benannte Gruppen; die Markierungs-Ansicht filtert danach.
 - **Benutzerhandbuch**: öffnet dieses Handbuch.
 - **Ask AI**: das Wissensbasis-Panel — stellen Sie Fragen und erhalten Sie Antworten mit Quellen aus Ihren markierten Dateien (siehe unten).

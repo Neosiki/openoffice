@@ -34,7 +34,7 @@ Im KI-Bereich der Editoren Docs, Sheets, Slides, Hangul, HTML und Mindmaps könn
 - **Aus GenOffice-Dokumenten anhängen**: Diese Schaltfläche neben der Anhang-Schaltfläche öffnet dieselbe Liste in einem Fenster, in dem Sie mehrere Dokumente anhaken und auf einmal anhängen können.
 - Dokumente mit ungespeicherten Änderungen und neue, noch nie gespeicherte Dokumente erscheinen abgeblendet und lassen sich nicht auswählen. Speichern Sie sie und wählen Sie erneut – die KI liest die gespeicherte Datei.
 - Haben zwei Dokumente denselben Namen, liegen aber in verschiedenen Ordnern, wird der Name des direkt übergeordneten Ordners angefügt, etwa `@Plan.docx(2. Halbjahr)`, und auch die KI erhält diesen Ordnernamen.
-- Die Editoren für PDF und Markdown haben noch keine Anhänge, daher gibt es dort keinen der beiden Wege.
+- In jedem Dokumenteditor einmal `@` eingeben und bis zu 20 Dokumente per Kontrollkästchen oder Tab auswählen. Enter fügt sie an, Esc bricht ab.
 
 ## Projekte
 

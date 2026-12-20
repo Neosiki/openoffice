@@ -50,6 +50,7 @@ import {
 import { codexAccountInfo } from '../subscription/status'
 import { APP_MCP_SERVER_NAME, agentUsableRelays, isAgentAppMcpTool } from './claude'
 import { probeCodexSandbox, type CodexSandboxProbeResult } from './codex-sandbox-probe'
+import { agentCommandReadablePathValue, agentCommandSpawnEnv } from './command-env'
 import { agentPolicyVerdict, comparablePath, isInsidePath } from './policy'
 import { AgentProgramError } from './program-problem'
 import type {
@@ -477,8 +478,14 @@ export async function startCodexAgentSession(
     deps.resolveProgram ??
     ((configuredPath) => resolveSubscriptionProgram(PROVIDER, { configuredPath }))
   )(options.cliPath)
+  // the folders on the program's PATH, the app's runtime and install folder in front: what the
+  // commands run from, so the sandbox lets them read it
   const readableDirs = codexAgentReadableDirs(
-    (deps.baseEnv ?? process.env).PATH ?? (deps.baseEnv ?? process.env).Path,
+    agentCommandReadablePathValue(
+      options.commandEnv,
+      (deps.baseEnv ?? process.env).PATH ?? (deps.baseEnv ?? process.env).Path,
+      platform,
+    ),
     options,
     platform,
   )
@@ -523,6 +530,7 @@ export async function startCodexAgentSession(
       cwd: options.sessionDir,
       stdio: ['pipe', 'pipe', 'pipe'],
       baseEnv: deps.baseEnv,
+      ...agentCommandSpawnEnv(options.commandEnv),
       spawn: deps.spawn,
       registry: deps.registry,
       platform,

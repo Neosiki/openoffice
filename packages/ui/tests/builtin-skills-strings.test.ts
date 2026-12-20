@@ -117,6 +117,64 @@ describe('BUILTIN_SKILL_STRINGS', () => {
     }
   })
 
+  it('ships hangeul-gosu for the Hangul editor, with the older Hangul skills as fallbacks', () => {
+    const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8')) as Record<string, unknown>[]
+    const byName = (name: string) => manifest.find((e) => e.name === name)
+    const notice = readFileSync(join(__dirname, '../../../NOTICE'), 'utf8')
+    const commit = notice
+      .split('- hangeul-gosu: https://github.com/yoorrard/hangeul-gosu, repository root,\n')[1]
+      ?.match(/^ {2}based on commit ([0-9a-f]{40}) \(/)?.[1]
+    expect(commit).toBeDefined()
+    expect(byName('hangeul-gosu')).toEqual({
+      name: 'hangeul-gosu',
+      source: 'yoorrard/hangeul-gosu',
+      path: '',
+      commit,
+      license: 'MIT',
+      agentOnly: false,
+      modified: true,
+      requires: ['bundled-python'],
+      basicBody: 'ieumoffice-basic.md',
+    })
+    const folder = join(MANIFEST, '..', 'hangeul-gosu')
+    const text = readFileSync(join(folder, 'SKILL.md'), 'utf8')
+    expect(text.startsWith('---\nname: hangeul-gosu\n')).toBe(true)
+    const front = text.split('\n---\n')[0]!
+    expect(front.split('\n').slice(-2)).toEqual(['metadata:', '  ieum-editors: hwp'])
+    // the IeumOffice section comes right after the front matter
+    expect(text.slice(front.length + 5).startsWith('\n## 이음오피스에서\n')).toBe(true)
+    const guide = readFileSync(join(folder, 'ieumoffice-basic.md'))
+    expect(guide.length).toBeLessThanOrEqual(8 * 1024)
+    expect(guide.toString('utf8')).toMatch(/hwp-exam-paper/)
+    expect(readFileSync(join(folder, 'LICENSE'), 'utf8')).toMatch(/^MIT License/)
+    for (const name of [
+      'hwp-document',
+      'school-documents',
+      'hwp-worksheet',
+      'hwp-official-prose',
+    ]) {
+      expect(byName(name), name).toMatchObject({ fallbackFor: 'hangeul-gosu' })
+      expect(byName(name)!.fallbackInEditors, name).toBeUndefined()
+    }
+    for (const name of ['administration-report', 'administration-report-draft']) {
+      expect(byName(name), name).toMatchObject({
+        fallbackFor: 'hangeul-gosu',
+        fallbackInEditors: ['hwp'],
+      })
+    }
+    // the exam paper skill stays as it was
+    expect(byName('hwp-exam-paper')).toEqual({
+      name: 'hwp-exam-paper',
+      source: 'ieumoffice',
+      path: '',
+      commit: '',
+      license: 'Apache-2.0',
+      agentOnly: false,
+      modified: false,
+    })
+    expect(builtinSkillDesc('ko', 'hangeul-gosu')).toMatch(/설치/)
+  })
+
   it('ships the four document skills for the agent window only, as upstream wrote them', () => {
     const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8')) as {
       name: string

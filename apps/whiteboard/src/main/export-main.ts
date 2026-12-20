@@ -5,7 +5,15 @@
  */
 import { existsSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
-import { BrowserWindow, app, dialog, ipcMain, type WebContents } from 'electron'
+import {
+  BrowserWindow,
+  app,
+  dialog,
+  clipboard,
+  ipcMain,
+  nativeImage,
+  type WebContents,
+} from 'electron'
 import { configuredDefaultSaveDir, showSaveDialogWithMemory } from '@genoffice/electron-utils'
 import { atomicWriteFile } from '@genoffice/electron-utils/atomic-write'
 import {
@@ -15,6 +23,7 @@ import {
   registerPrintLayoutIpc,
   type PrintLayoutInvokeEvent,
 } from '@genoffice/electron-utils/print-arranged'
+import { uprightPaperPt } from '@genoffice/electron-utils/print-upright'
 import { PRINT_READY_SCRIPT } from '@genoffice/electron-utils/print-window'
 import { safeFileNameBase } from '../shared/formats'
 import { WHITEBOARD_CHANNELS } from '../shared/ipc'
@@ -29,7 +38,7 @@ import type {
 } from '../shared/ipc'
 import { pageFilePaths } from './export-paths'
 import { tm } from './i18n-main'
-import { buildPrintHtml, isPrintCancel, isPrintPage } from './print-document'
+import { buildPrintHtml, isPrintCancel, isPrintPage, sheetOf } from './print-document'
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47]
 
@@ -150,6 +159,28 @@ function printJobOf(editor: unknown): { pages: PrintPage[]; title: string } | nu
 export function registerWhiteboardExportIpc(
   filePathOf: (wcId: number) => string | undefined,
 ): void {
+  ipcMain.handle(WHITEBOARD_CHANNELS.copyImage, (_event, value: unknown): boolean => {
+    const bytes = bytesOf(value)
+    if (
+      !bytes ||
+      bytes.byteLength < 24 ||
+      !(bytes.byteLength <= 64 * 1024 * 1024 && looksLikeImage('png', bytes))
+    )
+      return false
+    const buffer = Buffer.from(bytes)
+    const width = buffer.readUInt32BE(16)
+    const height = buffer.readUInt32BE(20)
+    if (!width || !height || width * height > 64_000_000) return false
+    try {
+      const image = nativeImage.createFromBuffer(buffer)
+      if (image.isEmpty()) return false
+      clipboard.writeImage(image)
+      return true
+    } catch {
+      return false
+    }
+  })
+
   ipcMain.handle(
     WHITEBOARD_CHANNELS.exportImages,
     async (e, req: ExportImagesRequest): Promise<ExportResult> => {
@@ -265,6 +296,14 @@ export function registerWhiteboardExportIpc(
       const job = printJobOf(editor)
       if (!job) throw new Error('whiteboard: bad print pages')
       return renderWhiteboardPdf(job.pages, job.title)
+    },
+    writePlainPages: async (_event, editor) => {
+      const job = printJobOf(editor)
+      if (!job) throw new Error('whiteboard: bad print pages')
+      return {
+        html: buildPrintHtml(job.pages, job.title, true),
+        ...uprightPaperPt(sheetOf(job.pages[0]!), 'in'),
+      }
     },
     createPrintWindow: (_event: PrintLayoutInvokeEvent) => createIsolatedPrintWindow(),
     pickSavePath: (event, editor) =>

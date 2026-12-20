@@ -28,6 +28,8 @@ export default tseslint.config(
       'packages/print-layout/wasm/pkg/**',
       // prebuilt whiteboard WASM engine (tools/build-whiteboard-engine.mjs): wasm-bindgen glue
       'packages/whiteboard-engine/pkg/**',
+      // prebuilt image editor WASM engine (tools/build-image-engine.mjs): wasm-bindgen glue
+      'packages/image-engine/pkg/**',
       // Browser-side extractor fragments are function-body slices (top-level
       // return), not modules; they are injected as raw text.
       'packages/html2docx/src/browser/**',

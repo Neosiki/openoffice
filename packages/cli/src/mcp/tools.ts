@@ -402,7 +402,7 @@ export const TOOLS: ToolSpec[] = [
     command: 'hwp',
     verb: 'apply',
     description:
-      'Edit a Hangul (.hwp / .hwpx) document locally with a batch of ops, the tools the in-app AI uses (op reference: guide hwp, or the ieumoffice://guide/hwp resource). Text is found by what it says; an anchor that occurs more than once is refused with the places listed (pass occurrence). An op that would drop a table, picture, form field or memo is refused. Read ops answer in detail.results; a batch of reads writes nothing. Written back in its own format (out: .hwp or .hwpx picks one); an overwritten file is kept as <name>.bak. Atomic by default. ' +
+      'Apply HWP/HWPX ops locally. See guide hwp or ieumoffice://guide/hwp. Ambiguous anchors list matches; pass occurrence. Refuses unintended loss of tables, pictures, fields or memos. Read-only batches return detail.results without writing. Atomic by default. Keeps input format unless out selects another; overwrites keep <name>.bak. ' +
       GUI_OPEN,
     positionals: [{ key: 'file', description: 'path of the .hwp or .hwpx' }],
     options: [

@@ -24,6 +24,12 @@ GenOffice opent en bewerkt `.hwp`- en `.hwpx`-Hangul-documenten in een tabblad, 
 - **Beeld ▸ Venster splitsen naast elkaar / boven en onder** toont één document in twee deelvensters. Elk deelvenster scrolt apart; de cursor en ongedaan maken zijn gedeeld, dus knippen in het ene en plakken in het andere verandert meteen beide. Klik op het andere deelvenster om daar verder te bewerken. Sleep de lijn tussen de deelvensters om ze van grootte te veranderen; duw hem tot de rand of kies **Splitsing opheffen** om er één te sluiten.
 - Het optionele AI-paneel en [terminalopdrachten](help://cli) (`ieumoffice hwp read`, `ieumoffice hwp apply`) kunnen tekst, stijlen, tabellen, vergelijkingen, pagina-indeling, overzichten en zoekresultaten lezen en bewerken; elke AI-bewerking is één stap om ongedaan te maken.
 
+## Een formulier controleren en aanvullen
+
+Als AI cellen, velden, selectievakjes of lege plekken en voorbeelden in de tekst invult, verschijnt er een overzicht onder het antwoord. Alleen spelling corrigeren start geen controle. Kies na handmatige wijzigingen of met AI uit **Documentcontrole > Formuliercontrole**. De vergelijking gebruikt de situatie van vóór het invullen totdat AI het formulier opnieuw invult of je het tabblad sluit. Kies het overzicht om het paneel te openen. Ook bij een gedeeltelijke controle tellen alleen items onder ‘Eerst controleren’ in de gecontroleerde delen mee.
+
+Controleer eerst verplichte gegevens, lege velden, voorbeelden en afgekapte tekst. Vouw andere lege plekken uit en vul handtekeningen en goedkeuringen zelf in. Selecteer een item om erheen te gaan of voer een waarde in een bewerkbaar veld in en kies **Toepassen**. Elke waarde wordt apart op deze pc toegepast en daarbij niet naar AI gestuurd. De waarde wordt onderdeel van het document, kan automatisch worden opgeslagen en valt bij latere AI-verzoeken onder de normale instellingen voor verzenden en afschermen.
+
 ## Inhoudsopgave: maken en bijwerken
 
 - Gebruik **Extra > Inhoudsopgave maken** (of **Extra > Inhoudsopgave bijwerken**, of klik met de rechtermuisknop in een inhoudsopgave) om een **inhoudsopgave** op basis van koppen uit het Overzicht in te voegen, plus een **lijst van tabellen**, **figuren** en **vergelijkingen** uit objectbijschriften en bijschriftalinea's.

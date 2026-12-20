@@ -22,6 +22,7 @@ import { sharePdfOriginal } from '../view/startPdfDocument'
 import { createPdfEditStore, newEditId, type PdfEditStore } from './editStore'
 import { pickPdfFile } from './pickPdfFile'
 import { createRecoveryGate } from './recoveryGate'
+import { hasIntactSignature } from './signatureRisk'
 import {
   assertAnnotationChoice,
   buildRedactionSaveRequest,
@@ -38,11 +39,17 @@ import type {
   PdfRedactionApplyResult,
   PdfRequestExtras,
   PdfSignatureHandler,
+  PdfSignedWriteChoice,
   RedactionInput,
 } from './types'
 
 /** Asks how a Save As copy handles annotations; null when the person cancelled. */
 export type PdfAnnotationPrompt = () => Promise<PdfAnnotationChoice | null>
+
+/** Asks before a signed file is written over; null keeps the file as it is. */
+export type PdfSignedWritePrompt = (options: {
+  readonly canCopy: boolean
+}) => Promise<PdfSignedWriteChoice | null>
 
 export interface PdfEditSessionOptions {
   readonly host: EditorHost
@@ -70,6 +77,8 @@ export interface PdfEditSession {
   isRedactedCopy(): boolean
   /** The mounted Workspace asks with the Save As sheet; without one a copy keeps annotations. */
   setAnnotationPrompt(prompt: PdfAnnotationPrompt | null): void
+  /** The mounted Workspace asks with its sheet; without one a signed file is never written over. */
+  setSignedWritePrompt(prompt: PdfSignedWritePrompt | null): void
   save(doc: ActiveDocState, forceSaveAs: boolean): Promise<boolean>
   share(doc: ActiveDocState): Promise<void>
   exportPdf(doc: ActiveDocState, target: 'print' | 'share'): Promise<EditorPdfExportResult | null>
@@ -140,6 +149,7 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
   let applyingRedaction = false
   let modelLost = false
   let annotationPrompt: PdfAnnotationPrompt | null = null
+  let signedWritePrompt: PdfSignedWritePrompt | null = null
   let signatureHandler: PdfSignatureHandler | null = null
   let pendingRedactions = 0
   let redactionCopySessionId: string | null = null
@@ -313,12 +323,16 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
     const current = model
     const edits = store.getSnapshot()
     const hasEdits = store.hasEdits()
-    const saveAs =
-      forceSaveAs || current.isUntitled || !doc.session.writable || doc.session.ephemeral
+    let saveAs = forceSaveAs || current.isUntitled || !doc.session.writable || doc.session.ephemeral
     if (!saveAs && !hasEdits) {
       // nothing changed: the file is not written (spec 3.11)
       if (!current.fromRecovery) host.markDirty(drafts.size > 0)
       return true
+    }
+    if (!saveAs && hasIntactSignature(current.originalBytes)) {
+      const choice = (await signedWritePrompt?.({ canCopy: true })) ?? null
+      if (choice === null) return false
+      if (choice === 'copy') saveAs = true
     }
     let annotations: PdfAnnotationChoice = 'keep'
     // PC: a protected document's copy keeps its annotations without asking
@@ -591,6 +605,13 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
       host.markDirty(drafts.size > 0)
     },
     async writeFileBytes(bytes) {
+      // a page import has no edits to save first, so this can be the first write over the file
+      if (
+        hasIntactSignature(model.originalBytes) &&
+        (await signedWritePrompt?.({ canCopy: false })) !== 'overwrite'
+      ) {
+        return false
+      }
       try {
         await host.client.saveFileBytes(docSession.sessionId, bytesToBase64(bytes))
       } catch {
@@ -657,6 +678,9 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
     isRedactedCopy,
     setAnnotationPrompt(prompt) {
       annotationPrompt = prompt
+    },
+    setSignedWritePrompt(prompt) {
+      signedWritePrompt = prompt
     },
     save,
 

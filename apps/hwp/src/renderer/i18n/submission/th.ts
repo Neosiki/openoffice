@@ -45,4 +45,6 @@ export const th = {
     'ตรวจสอบสำเนาสำหรับส่งไม่ผ่าน ({before} → {after} หน้า) ลองบันทึกเป็นรูปแบบ HWPX แทน',
   submissionFailedExport: 'ไม่สามารถสร้างสำเนาสำหรับส่งได้: {error}',
   submissionFailedWrite: 'ไม่สามารถบันทึกสำเนาสำหรับส่งได้: {error}',
+  submissionFailedBackupDir:
+    'ไม่ได้บันทึกสำเนาสำหรับส่งเนื่องจากไม่พบโฟลเดอร์สำรองที่กำหนดไว้หรือไม่สามารถเขียนได้: {error}',
 } satisfies Record<keyof typeof zh, string>

@@ -17,6 +17,9 @@ export const zh = {
   pdfEditKeepAnnots: '保留注释（可在其他应用中编辑）',
   pdfEditFlattenAnnots: '合并到页面（所有应用都能看到）',
   pdfEditStripAnnots: '不包含注释（保留链接和表单字段）',
+  pdfEditSignedTitle: '此 PDF 带有证书签名',
+  pdfEditSignedHint: '保存后，此文件的签名将失效。要保留已签名的文件，请使用“另存为”。',
+  pdfEditSignedOverwrite: '仍然保存',
   pdfEditSaveVerifyFailed:
     '第 {pages} 页的修改未能完整写回，已取消保存以保护原文件；请撤销该页的相关修改后重试',
 } as const

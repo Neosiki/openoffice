@@ -202,4 +202,106 @@ export const ja = {
     'AI パネルとエージェントモードで公式の Antigravity CLI ACP プロトコルにより動作します。Google の規約により、やり取りした内容を Google の従業員や委託業者が閲覧することがあり、製品の改善に使われることがあります。機密資料は送らないでください。改善に使うかどうかは Antigravity の設定で決められます。18 歳以上の方のみ利用できます。このアプリから実行するときは、プランの上限を超えても AI クレジットを使いません。',
   errChatOnly:
     '{provider} の接続は AI チャットでのみ使えます。この作業には設定 → AI で別の AI を選んでください。',
+  freeSolarDesc:
+    'ログインもAPIキーも不要で、1日100回まで無料で会話できます。長い作業は複数回と数えられることがあります。オンにしたときだけ使われ、他のAIから自動で切り替わることはありません。',
+  freeSolarTurnOn: 'オンにする',
+  freeSolarTurnOff: 'オフにする',
+  freeSolarOn: 'オン',
+  freeSolarOff: 'オフ',
+  freeSolarStarting: '開始中…',
+  freeSolarQuota: '今日の残り無料会話: {remaining}/{limit}回（韓国時間の午前0時にリセット）',
+  freeSolarPrivacy:
+    'オンにすると、会話の内容とこのインストールの無料利用トークンが Solar Free サービスに送信されます。サービスは接続元アドレスから国とネットワークを判断します。任意の同意をしない場合、会話の内容は保存されません。',
+  errSolarDaily: '今日の無料会話をすべて使いました。韓国時間の午前0時にリセットされます。',
+  errSolarDailyReset: '今日の無料会話をすべて使いました。{time}から再び使えます。',
+  errSolarNetworkDaily:
+    'このネットワークの今日の無料利用分を使い切りました。別のネットワークで使うか、韓国時間の午前0時以降にもう一度お試しください。',
+  errSolarMonth: '今月のSolar Free 提供分を使い切りました。来月また使えます。',
+  errSolarShared:
+    '今日は複数のネットワークで使われたため、このネットワークでは無料利用が制限されました。今日すでに使ったネットワークでは引き続き使えます。',
+  errSolarTooNew: '無料利用がしばらく制限されています。数時間後にもう一度お試しください。',
+  errSolarRevoked:
+    '無料利用の権限が取り消されました。設定 → AI でSolar Free をもう一度オンにしてください。',
+  errSolarRegion:
+    '現在、海外からSolar Free を新たに開始することはできません。しばらくしてからお試しください。',
+  errSolarNetwork: 'このネットワーク（クラウド・ホスティング）ではSolar Free を使えません。',
+  errSolarInstallLimit:
+    'このネットワークでのインストールが多すぎるため、無料利用を開始できません。明日もう一度お試しください。',
+  errSolarPaused: 'Solar Free の提供は一時停止中です。次にアプリを起動したときに再確認します。',
+  errSolarInstallsPaused:
+    '現在、Solar Free を新たに開始できません。しばらくしてからお試しください。',
+  errSolarTooLarge: '内容が長すぎます。会話を短くしてもう一度お試しください。',
+  errSolarRejected:
+    'リクエストを処理できませんでした。内容を短くするか画像を外して、もう一度お試しください。',
+  errSolarFailed: 'リクエストを処理できませんでした。',
+  errSolarUnavailable: '一時的なエラーが発生しました。しばらくしてからお試しください。',
+  errSolarUnreachable:
+    'Solar Free サービスに接続できませんでした。インターネット接続を確認してください。',
+  errSolarOffTopic:
+    'Solar Free はこのアプリの文書作業専用です。文書に関する依頼として送り直してください。',
+  connectFreeSolarTitle: 'Solar Free はオフになっています',
+  connectFreeSolarBody:
+    '設定 → AI でSolar Free をオンにすると、ログインなしですぐに使えます。他のAIを選ぶこともできます。',
+  freeSolarQuotaLine: '今日の無料会話 残り {remaining}/{limit}回',
+  freeSolarQuotaTip: '今日の無料会話 残り {remaining}回',
+  freeSolarStatusOn: '接続済み',
+  freeSolarStatusInUse: '接続済み · 使用中',
+  freeSolarStatusOff: '未接続',
+  freeSolarBadgeFree: '無料',
+  freeSolarBadgeKey: '自分のキー',
+  freeSolarKeyOpen: '自分の Upstage キーで使う',
+  freeSolarKeyTitle: 'Upstage API キー',
+  freeSolarKeyMake: 'キーを作成',
+  freeSolarKeyConnect: '接続',
+  freeSolarKeyCost: '自分の Upstage キーで使うと、Upstage アカウントに料金がかかります。',
+  freeSolarKeyInUse: '自分の Upstage キー · 1日の上限なし、Upstage アカウントに料金がかかります',
+  freeSolarKeyDisconnect: 'キーの接続を解除',
+  freeSolarKeyInvalid: 'このキーは使えません。コピーしたキーが正しいか確認してください。',
+  freeSolarKeyNetwork:
+    'キーを確認できませんでした。インターネット接続を確認してから、もう一度押してください。',
+  freeSolarOtherAi: '他のAIを設定',
+  freeSolarExhausted:
+    '今日使える Solar Free の会話 {limit}回を使い切りました。{time}から再び無料で使えます。',
+  freeSolarStartTitle: 'Solar Free で始める',
+  freeSolarStartBody:
+    'キーも登録も不要で、1日の会話100回まで無料です。長い作業は複数回と数えられることがあります。AIに送った内容は Upstage に送信され、任意の同意をしない場合は会話の内容を保存しません。',
+  guideOtherFreeTitle: '他の無料AIを接続',
+  guideOtherFreeBody: 'OpenRouter または Google Gemini を接続します。',
+  freeSolarSectionTitle: '無料で使う',
+  freeSolarSectionBody:
+    'サブスクリプションがなくても、無料のAIを接続してすぐに使えます。1日に使える量には上限があります。',
+  freeSolarProvidedBy: 'Upstage が提供する無料AI',
+  freeSolarOfferTitle: 'Solar Free ですぐに送信しますか？',
+  freeSolarOfferBody:
+    'ログインなしで1日の会話100回まで無料です。長い作業は複数回と数えられることがあります。送信した内容は Upstage に送られ、任意の同意をしない場合は会話の内容を保存しません。',
+  freeSolarOfferSend: 'Solar Free で送信',
+  freeSolarOfferOther: '別の AI を接続',
+  // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
+  freeSolarCollector: '収集者：Upstage',
+  freeSolarNoticeLead:
+    'Solar Free の提供のため、同意の有無にかかわらず次の情報が自動的に収集されます。',
+  freeSolarNoticeItems:
+    '項目：接続情報（IP）、アプリのインストールトークン、サービス利用記録\n目的：Solar Free の認証、利用上限の管理、不正利用の防止\n保有期間：1年',
+  freeSolarPrivacyPolicy: 'プライバシーポリシー',
+  freeSolarDataLead:
+    '下の2つの項目に両方同意した場合にのみ、会話の内容を保存します。同意しない場合、会話の内容は回答の作成にのみ使われ、保存されません。',
+  freeSolarDataAll: '任意項目にすべて同意',
+  freeSolarDataUse: '[任意] 1. 会話内容の活用への同意',
+  freeSolarDataUseDetail:
+    '会話の内容（リクエストと応答）を保存し、サービスの診断、モデルの評価、モデルの学習に使います。\n保有期間：1年\n学習に反映されたモデルは削除しません。\n同意を拒否でき、拒否しても Solar Free の利用に制限はありません。',
+  freeSolarDataUseTerms: '利用規約 第22条',
+  freeSolarDataPersonal: '[任意] 2. 個人情報の収集・利用への同意',
+  freeSolarDataPersonalDetail:
+    '項目：会話の内容に含まれる個人情報\n目的：サービスの診断、モデルの評価、モデルの学習\n電話番号やメールアドレスなどの個人情報は、伏せてから保存します。\n保有期間：1年\n同意を拒否でき、拒否しても Solar Free の利用に制限はありません。',
+  freeSolarDataDetails: '詳しく',
+  freeSolarDataWithdraw:
+    '設定でいつでもオフにできます。オフにするとそれ以降は保存せず、5日が過ぎると保存された元のデータを削除します。',
+  freeSolarDataNoDrive: '同意している間は、Google ドライブのファイルを Solar Free に送りません。',
+  freeSolarDataAgreedOn: '{date}に同意済み',
+  freeSolarDataWithdrawn: '今後は保存しません。保存された元のデータは5日後に削除します。',
+  freeSolarMinAge:
+    'Solar Free を使えるのは満 14 歳以上の方だけです。満 14 歳未満の利用には法定代理人の同意が必要です。',
+  freeSolarTermsName: 'Upstage 利用規約',
+  freeSolarTermsPress: '[{button}] を押すと、{terms}に同意したものとみなします。',
+  // every language but Korean carries the English text until then
 } satisfies Record<keyof typeof zh, string>

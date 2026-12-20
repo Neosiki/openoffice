@@ -55,6 +55,7 @@ export const MINDMAP_CHANNELS = {
   exportRequest: 'mindmap:export-request',
   /** invoke(`ExportPngRequest`) → `ExportResult`. T10 */
   exportPng: 'mindmap:export-png',
+  copyImage: 'mindmap:copy-image',
   /** invoke(`ExportSvgRequest`) → `ExportResult` */
   exportSvg: 'mindmap:export-svg',
   /** invoke(`ExportPdfRequest`) → `ExportResult`. T10 */
@@ -474,6 +475,7 @@ export interface MindmapExportApi {
   onExportRequest(handler: (format: ExportFormat) => void): () => void
   onPrintRequest(handler: () => void): () => void
   exportPng(request: ExportPngRequest): Promise<ExportResult>
+  copyImage(bytes: Uint8Array): Promise<boolean>
   exportSvg(request: ExportSvgRequest): Promise<ExportResult>
   exportPdf(request: ExportPdfRequest): Promise<ExportResult>
   exportMarkdown(request: ExportMarkdownRequest): Promise<ExportResult>

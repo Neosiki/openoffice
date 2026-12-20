@@ -365,6 +365,99 @@ describe('web markdown hide from AI: preview and AI run', () => {
     expect(h.toasts).toEqual([])
   })
 
+  it('says what a run changed in the app language, and takes the whole run back', async () => {
+    const text = '가 나\n\n나 다\n'
+    const h = await setup(text, { aiEnabled: true, mode: 'edit' })
+    let entry: { summary: string; undo: () => void } | null = null
+    const run = await h.doc.createAiRun!({
+      getMode: () => 'edit',
+      getCapabilities: () => ({
+        writable: true,
+        encrypted: false,
+        distribution: false,
+        isUntitled: false,
+      }),
+      switchToEdit: () => {},
+      setUndo: (next) => {
+        entry = next
+      },
+      getLang: () => 'ko',
+    })
+    const edit = (name: string, input: object) =>
+      act(async () => {
+        await run.skill.executeTool({ id: name, name, input: input as Record<string, unknown> })
+      })
+    await edit('replace_text', { find: '나', replace: '라', replaceAll: true })
+    expect(entry!.summary).toBe('AI가 2곳을 고쳤습니다.')
+    await edit('append_markdown', { markdown: '끝' })
+    expect(entry!.summary).toBe('AI가 3곳을 고쳤습니다.')
+    expect(h.textarea().value).toContain('가 라\n\n라 다')
+    act(() => entry!.undo())
+    expect(h.textarea().value).toBe(text)
+    expect(entry).toBeNull()
+  })
+
+  it('keeps what was typed after the run when the run is taken back', async () => {
+    const h = await setup('제목\n\n본문\n', { aiEnabled: true, mode: 'edit' })
+    type Entry = { summary: string; undo: () => void }
+    const entries: Array<Entry | null> = []
+    const run = await h.doc.createAiRun!({
+      getMode: () => 'edit',
+      getCapabilities: () => ({
+        writable: true,
+        encrypted: false,
+        distribution: false,
+        isUntitled: false,
+      }),
+      switchToEdit: () => {},
+      setUndo: (next) => {
+        entries.push(next)
+      },
+      getLang: () => 'ko',
+    })
+    await act(async () => {
+      await run.skill.executeTool({
+        id: 'r',
+        name: 'replace_text',
+        input: { find: '본문', replace: '고친 본문' },
+      })
+    })
+    const typeText = (next: string) =>
+      act(async () => {
+        const area = h.textarea()
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+          area,
+          next,
+        )
+        area.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    // typed inside what the AI wrote: the two cannot be told apart, so nothing is taken away
+    await typeText('제목\n\n고X친 본문\n')
+    act(() => entries.at(-1)!.undo())
+    expect(h.textarea().value).toBe('제목\n\n고X친 본문\n')
+    expect(entries.at(-1)).not.toBeNull()
+    expect(h.toasts).toHaveLength(1)
+
+    await typeText('Qwe제목\n\n고친 본문\n더')
+    act(() => entries.at(-1)!.undo())
+    expect(h.textarea().value).toBe('Qwe제목\n\n본문\n더')
+    expect(entries.at(-1)).toBeNull()
+  })
+
+  it('never gives the AI a selection that holds hidden words', async () => {
+    const text = `앞 ${pc('가림1', '홍길동')} 뒤쪽 글\n`
+    const h = await setup(text, { aiEnabled: true, mode: 'edit' })
+    const area = h.textarea()
+    area.setSelectionRange(0, text.length)
+    expect(await h.doc.readAiSelection!()).toBeNull()
+    area.setSelectionRange(text.indexOf('홍'), text.indexOf('홍') + 2)
+    expect(await h.doc.readAiSelection!()).toBeNull()
+    area.setSelectionRange(text.indexOf('뒤쪽'), text.indexOf('뒤쪽') + 4)
+    expect(await h.doc.readAiSelection!()).toEqual({ text: '뒤쪽 글' })
+    area.setSelectionRange(3, 3)
+    expect(await h.doc.readAiSelection!()).toBeNull()
+  })
+
   it('createAiRun for a verified document gives the model only placeholders', async () => {
     const text = `고객 ${pc('가림1', '홍길동')} 님\n`
     const h = await setup(text, { aiEnabled: true, mode: 'view' })

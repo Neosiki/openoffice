@@ -15,6 +15,8 @@ function normalized(path: string): string {
 const AI_PROVIDER_SRC = normalized(resolve(HERE, '../../../../packages/ai-provider/src'))
 const PC_FETCH = `${AI_PROVIDER_SRC}/fetch.ts`
 const MOBILE_FETCH = resolve(HERE, '../../src/renderer/ai/net/providerFetch.ts').replace(/\\/g, '/')
+const PC_POW = `${AI_PROVIDER_SRC}/free-partner/pow.ts`
+const MOBILE_POW = resolve(HERE, '../../src/renderer/ai/net/freePartnerPow.ts').replace(/\\/g, '/')
 
 /**
  * Hands PC's AI protocol code the mobile `aiFetch` (src/renderer/ai/net/providerFetch.ts),
@@ -37,6 +39,28 @@ export function mobileAiFetchPlugin(): Plugin {
   }
 }
 
+/**
+ * Hands Solar Free's client (packages/ai-provider/src/free-partner/client.ts)
+ * the mobile proof of work (src/renderer/ai/net/freePartnerPow.ts), which asks
+ * Rust to search: PC's `pow.ts` runs the search on a Node worker thread and
+ * imports `node:crypto`, which a webview has neither of. Only an import made
+ * from inside `packages/ai-provider/src/` that resolves to that file is
+ * swapped. Applies to the bundle and to Vitest.
+ */
+export function mobileFreePartnerPowPlugin(): Plugin {
+  return {
+    name: 'ieum-mobile-free-partner-pow',
+    enforce: 'pre',
+    async resolveId(source, importer, options) {
+      if (!importer || !/(^|[\\/])pow(\.[cm]?[jt]s)?$/.test(source)) return null
+      if (!normalized(importer).startsWith(`${AI_PROVIDER_SRC}/`)) return null
+      const resolved = await this.resolve(source, importer, { ...options, skipSelf: true })
+      if (!resolved || normalized(resolved.id) !== PC_POW) return null
+      return MOBILE_POW
+    },
+  }
+}
+
 export const aiBuild: TrackBuild = {
-  plugins: [mobileAiFetchPlugin()],
+  plugins: [mobileAiFetchPlugin(), mobileFreePartnerPowPlugin()],
 }

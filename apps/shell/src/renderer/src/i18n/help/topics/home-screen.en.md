@@ -4,7 +4,7 @@ Home is GenOffice's start page: a navigation sidebar on the left; on the right, 
 
 ## Sidebar navigation
 
-- **Recent**: files you opened recently. Each row is stamped with when — today, yesterday, or the date.
+- **Recent**: files you opened recently. Each row is stamped with when — today, yesterday, or the date. Use Settings → General to hide the Recent list on Home or turn off recording. You can also clear the list here.
 - **Starred**: files you starred. Hover a file row and click the star to add or remove it. The ⋯ menu's **Move to group** sorts starred files into named groups; the Starred view filters by them.
 - **User Guide**: opens this manual.
 - **Ask AI**: the knowledge-base panel — ask questions and get answers cited from your starred files (see below).

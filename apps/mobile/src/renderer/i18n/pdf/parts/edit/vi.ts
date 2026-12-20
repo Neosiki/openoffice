@@ -17,6 +17,10 @@ export const vi = {
   pdfEditKeepAnnots: 'Giữ chú thích (có thể chỉnh sửa trong ứng dụng khác)',
   pdfEditFlattenAnnots: 'In vào trang (hiển thị trong mọi ứng dụng)',
   pdfEditStripAnnots: 'Bỏ chú thích (giữ liên kết và trường biểu mẫu)',
+  pdfEditSignedTitle: 'PDF này có chữ ký bằng chứng chỉ',
+  pdfEditSignedHint:
+    'Khi lưu, chữ ký trong tệp này sẽ mất hiệu lực. Để giữ tệp đã ký, hãy lưu một bản sao bằng "Lưu thành".',
+  pdfEditSignedOverwrite: 'Vẫn lưu',
   pdfEditSaveVerifyFailed:
     'Không thể ghi lại nguyên vẹn các thay đổi trên trang {pages}, vì vậy việc lưu đã bị hủy và tệp được giữ nguyên; hãy hoàn tác chỉnh sửa bị ảnh hưởng và thử lại',
 } as const satisfies Record<keyof typeof zh, string>

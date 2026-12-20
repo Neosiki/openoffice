@@ -357,6 +357,7 @@ describe('Word', () => {
             docKey="k"
             openedAt={Date.now()}
             savedPageBytes={null}
+            unsavedPageBytes={async () => null}
             result={Promise.resolve({ parsed: {} as DocxParsed })}
             original={null}
             getEditor={async () => null}
@@ -555,10 +556,14 @@ describe('room at the end of the document', () => {
           .map((line) => line.trim().split(':')[0]),
       ])
 
-  // The scrolling containers only: nothing inside a page, a paragraph or the editor's content,
-  // which is what saving, exporting and paginating read.
-  it('is bottom padding of the scroll containers, taken from the row, and nothing else', () => {
-    expect(rules('editors/pdf/view/pdfView.css')).toEqual([['.m-pdf-scroll', ['padding-bottom']]])
+  // Scroll container padding reserves room for the floating row. Overlay chrome outside the
+  // pages can also use that space to clear the row. Saving, exporting and paginating read
+  // the content inside the pages, paragraphs and editor.
+  it('limits reserved room to scroll padding and overlay chrome', () => {
+    expect(rules('editors/pdf/view/pdfView.css')).toEqual([
+      ['.m-pdf-scroll', ['padding-bottom']],
+      ['.m-pdf-fast-scroll-track', ['inset-block']],
+    ])
     expect(rules('editors/docx/page/page.css')).toEqual([
       ['.m-docx-page-stack .pv-scroll', ['padding']],
     ])

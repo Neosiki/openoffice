@@ -12,6 +12,7 @@ export const fr = {
   pdfViewPageBroken: 'Impossible d’afficher cette page',
   pdfViewPageLabel: 'Page {page}',
   pdfViewPageIndicator: 'Page {page} sur {count}',
+  pdfViewFastScrollbar: 'Barre de défilement rapide',
   pdfViewInternalLink: 'Aller à la page liée',
   pdfViewPasswordTitle: 'Ce PDF est chiffré',
   pdfViewPasswordBody:
