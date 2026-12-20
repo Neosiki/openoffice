@@ -1,0 +1,323 @@
+/**
+ * Brings what the engine heard into a note.
+ *
+ * Only what was heard after `transcript.nextMs` is brought in, and only the
+ * last turn can still grow, so nothing a person did before that point can be
+ * overwritten or come back: not a corrected word, not a turn that was split,
+ * joined, emptied or given to somebody else. The same call therefore serves the
+ * open note, the last saved one ("do not save") and a recovered draft.
+ */
+
+import { newId } from '../model/ids'
+import type { Lane, Speaker, Transcript, Turn, VoiceNote } from '../model/types'
+import { NoteHistory } from '../ops/history'
+import type { Heard, HeardWord } from './heard'
+import { makeTurns, type SaidWord } from './paragraphs'
+import { firstFrom, Voices } from './voices'
+
+/** Brings new results into the open note. It is no step of the person's and cannot be undone. */
+export function absorbHeard(history: NoteHistory, heard: Heard): void {
+  // "Redo" puts back the text a turn had then. A turn that had grown since would lose what is new.
+  history.absorb(withHeard(history.note, heard, { growLast: !history.canRedo }))
+}
+
+/**
+ * The note with everything in `heard` that it does not have yet. Nothing
+ * happens while the voices are unknown, or when `heard` begins after the place
+ * the note has got to: text would be missing in between.
+ */
+export function withHeard(note: VoiceNote, heard: Heard, { growLast = true } = {}): VoiceNote {
+  const { turns } = note.transcript
+  const old = heard.fromMs > 0 ? turns.filter((turn) => turn.startMs < heard.fromMs) : []
+  return bringIn(note, heard, old, growLast)
+}
+
+/**
+ * "Transcribe again": the note with all of its text replaced, for
+ * `NoteHistory.edit`. The same note comes back until `redo` has heard the whole
+ * sound.
+ *
+ * A voice that spoke where a person of the old text did stays that person, with
+ * the name and the merging a person gave. A named speaker nobody matches stays
+ * in the list without text, so the name can still be picked.
+ */
+export function withRedo(note: VoiceNote, redo: Heard): VoiceNote {
+  const { transcript, manifest } = note
+  const { durationMs } = manifest
+  if (redo.stretches === null || redo.fromMs > 0) return note
+  if (durationMs === 0 || redo.nextMs < durationMs) return note
+  const empty: Transcript = { ...transcript, state: 'partial', nextMs: 0, turns: [], lanes: [] }
+  const next = bringIn({ ...note, transcript: empty }, redo, transcript.turns, false)
+  const speaking = new Set(next.transcript.turns.map((turn) => turn.speaker))
+  const speakers = next.transcript.speakers.filter(
+    ({ id, name }) => name !== null || speaking.has(id),
+  )
+  return { ...next, transcript: { ...next.transcript, speakers } }
+}
+
+/** `old` is the text in which the people are already known, from another result than `heard`. */
+function bringIn(
+  note: VoiceNote,
+  heard: Heard,
+  old: readonly Turn[],
+  growLast: boolean,
+): VoiceNote {
+  const { manifest, transcript } = note
+  const { durationMs } = manifest
+  const fromMs = transcript.nextMs
+  // A note whose sound has not been measured yet has no length to compare with.
+  if (heard.stretches === null || fromMs < heard.fromMs || durationMs === 0) return note
+  const nextMs = Math.min(durationMs, Math.max(fromMs, heard.nextMs))
+  if (nextMs === fromMs && transcript.state !== 'none') return note
+
+  const gaps = note.notes.gaps.map((gap) => gap.atMs)
+  const voices = new Voices(heard.stretches)
+  const fresh: { word: HeardWord; voice: number }[] = []
+  for (const piece of heard.pieces) {
+    if (piece.endMs <= fromMs) continue
+    const words = besideGaps(piece.words, gaps)
+    const spokenBy = voices.of(words, gaps)
+    words.forEach((word, i) => {
+      const whole = piece.startMs >= fromMs || middle(word) >= fromMs
+      if (whole && word.startMs < durationMs) fresh.push({ word, voice: spokenBy[i]! })
+    })
+  }
+
+  const people = new People(transcript, heard, voices, old, gaps)
+  const known = new Set([...voices.spans.keys()].filter((voice) => people.find(voice) !== null))
+  for (const { voice } of fresh) if (people.find(voice) === null) people.add(voice)
+
+  const said = fresh.map(({ word, voice }): SaidWord => {
+    const overlap = isOverlapped(word, voices, (other) => people.find(other) ?? `voice ${other}`)
+    return { word, speaker: people.find(voice)!, overlap }
+  })
+  const { turns } = transcript
+  const last = turns[turns.length - 1]
+  const open = growLast && last && !last.edited && last.id.startsWith(`${heard.run}-`) ? last : null
+  const taken = new Set(turns.map((turn) => turn.id))
+  const made = makeTurns(open, said, gaps, (startMs) => {
+    const id = `${heard.run}-${startMs}`
+    const free = taken.has(id) ? newId() : id
+    taken.add(free)
+    return free
+  })
+
+  const lanes: Lane[] = []
+  for (const voice of voices.spans.keys()) {
+    const speaker = people.find(voice)
+    if (speaker === null) continue
+    const since = known.has(voice) ? fromMs : heard.fromMs
+    for (const lane of voices.within(voice, heard.fromMs, durationMs)) {
+      if (lane.startMs >= since && lane.startMs < nextMs) lanes.push({ speaker, ...lane })
+    }
+  }
+  return {
+    ...note,
+    manifest: { ...manifest, models: { ...manifest.models, ...heard.models } },
+    transcript: {
+      ...transcript,
+      state: nextMs >= durationMs ? 'done' : transcript.state === 'stopped' ? 'stopped' : 'partial',
+      nextMs,
+      speakers: people.speakers,
+      turns: said.length === 0 ? turns : [...(open ? turns.slice(0, -1) : turns), ...made],
+      lanes: lanes.length === 0 ? transcript.lanes : joinLanes([...transcript.lanes, ...lanes]),
+    },
+  }
+}
+
+const middle = ({ startMs, endMs }: { startMs: number; endMs: number }): number =>
+  (startMs + endMs) / 2
+
+/**
+ * Where the recording was interrupted two sounds touch, and the engine may hear
+ * one word across the seam. Such a word keeps only its longer side.
+ */
+function besideGaps(words: readonly HeardWord[], gaps: readonly number[]): readonly HeardWord[] {
+  if (gaps.length === 0) return words
+  let after = 0
+  return words.map((word) => {
+    let { startMs, endMs } = word
+    for (let i = firstFrom(gaps.length, (k) => gaps[k]! > startMs); i < gaps.length; i++) {
+      const gap = gaps[i]!
+      if (gap >= endMs) break
+      if (gap - startMs >= endMs - gap) endMs = gap
+      else startMs = gap
+    }
+    startMs = Math.max(startMs, after)
+    after = startMs
+    return { ...word, startMs, endMs: Math.max(startMs, endMs) }
+  })
+}
+
+/** Less than this is only the edge of somebody else's stretch. */
+const OVERLAP_MS = 150
+
+function isOverlapped(
+  { startMs, endMs }: HeardWord,
+  voices: Voices,
+  personOf: (voice: number) => string,
+): boolean {
+  const spans: { person: string; startMs: number; endMs: number }[] = []
+  for (const voice of voices.spans.keys()) {
+    for (const span of voices.within(voice, startMs, endMs)) {
+      spans.push({ person: personOf(voice), ...span })
+    }
+  }
+  return spans.some((a, i) =>
+    spans.some(
+      (b, k) =>
+        k > i &&
+        a.person !== b.person &&
+        Math.min(a.endMs, b.endMs) - Math.max(a.startMs, b.startMs) >= OVERLAP_MS,
+    ),
+  )
+}
+
+/** A voice that covers this much of somebody's old text is that person. */
+const SAME_PERSON_MS = 1000
+
+/**
+ * Who in the note each voice is.
+ *
+ * A voice that was new got a speaker whose id names the result and the voice,
+ * so it is found again whatever the person does to single turns. When that
+ * speaker is gone because the person merged it, whoever has its words now takes
+ * over.
+ *
+ * A voice in a result that goes on from older text is first looked for there:
+ * it is the person, as the note shows them now, with whom it shares the most
+ * time. Two voices may be the same person. One voice that covers two people
+ * becomes the one it shares more time with: their old text stays apart, and
+ * what is new can be given to the other by hand. A voice with only a sliver of
+ * someone's text is somebody new, because merging two speakers is one step and
+ * pulling two people apart is not.
+ */
+class People {
+  speakers: readonly Speaker[]
+  private readonly found = new Map<number, string | null>()
+  private oldTime: Times | null = null
+  private newTime: { untouched: Times; edited: Times } | null = null
+
+  constructor(
+    private readonly transcript: Transcript,
+    private readonly heard: Heard,
+    private readonly voices: Voices,
+    private readonly old: readonly Turn[],
+    private readonly gaps: readonly number[],
+  ) {
+    this.speakers = transcript.speakers
+  }
+
+  find(voice: number): string | null {
+    const before = this.found.get(voice)
+    if (before !== undefined) return before
+    const own = this.ownId(voice)
+    const speaker = this.speakers.some(({ id }) => id === own)
+      ? own
+      : (this.inOldText(voice) ?? this.mergedInto(voice))
+    this.found.set(voice, speaker)
+    return speaker
+  }
+
+  add(voice: number): void {
+    const id = this.ownId(voice)
+    this.speakers = [...this.speakers, { id, name: null }]
+    this.found.set(voice, id)
+  }
+
+  private ownId(voice: number): string {
+    return `${this.heard.run}-s${voice}`
+  }
+
+  private inOldText(voice: number): string | null {
+    this.oldTime ??= this.timeInOldText()
+    const speaker = longest(this.oldTime.get(voice))
+    if (speaker === null) return null
+    let whole = 0
+    for (const shared of this.oldTime.values()) whole += shared.get(speaker) ?? 0
+    const time = this.oldTime.get(voice)!.get(speaker)!
+    return time >= SAME_PERSON_MS || time * 2 >= whole ? speaker : null
+  }
+
+  private timeInOldText(): Times {
+    const said = this.old.flatMap(({ words, speaker, text, startMs, endMs }) =>
+      // A turn without words is one a person emptied.
+      (words.length > 0 ? words : [{ text, startMs, endMs }]).map((word) => ({ word, speaker })),
+    )
+    const words = said.map(({ word }) => word)
+    const times: Times = new Map()
+    this.voices.of(words, this.gaps).forEach((voice, i) => {
+      addTime(times, voice, said[i]!.speaker, words[i]!)
+    })
+    return times
+  }
+
+  private mergedInto(voice: number): string | null {
+    this.newTime ??= this.timeInNewText()
+    // A turn given to somebody by hand says nothing about the rest of what the voice says.
+    return longest(this.newTime.untouched.get(voice)) ?? longest(this.newTime.edited.get(voice))
+  }
+
+  /** The same for what this result has already put into the note. */
+  private timeInNewText(): { untouched: Times; edited: Times } {
+    const { turns, nextMs } = this.transcript
+    const times = { untouched: new Map(), edited: new Map() } satisfies Record<string, Times>
+    for (const piece of this.heard.pieces) {
+      if (piece.startMs >= nextMs) break
+      const words = besideGaps(piece.words, this.gaps)
+      this.voices.of(words, this.gaps).forEach((voice, i) => {
+        const atMs = middle(words[i]!)
+        const turn = turns[firstFrom(turns.length, (k) => turns[k]!.startMs > atMs) - 1]
+        if (atMs >= nextMs || turn === undefined) return
+        addTime(turn.edited ? times.edited : times.untouched, voice, turn.speaker, words[i]!)
+      })
+    }
+    return times
+  }
+}
+
+/** For each voice, how long it shares with each person. */
+type Times = Map<number, Map<string, number>>
+
+function addTime(
+  times: Times,
+  voice: number,
+  speaker: string,
+  { startMs, endMs }: { startMs: number; endMs: number },
+): void {
+  const shared = times.get(voice) ?? new Map<string, number>()
+  shared.set(speaker, (shared.get(speaker) ?? 0) + Math.max(1, endMs - startMs))
+  times.set(voice, shared)
+}
+
+function longest(times: ReadonlyMap<string, number> | undefined): string | null {
+  let speaker: string | null = null
+  let most = 0
+  for (const [id, time] of times ?? []) {
+    if (time > most) {
+      most = time
+      speaker = id
+    }
+  }
+  return speaker
+}
+
+/** In time order, with what one speaker says without a break as one lane. */
+function joinLanes(lanes: readonly Lane[]): Lane[] {
+  const out: Lane[] = []
+  const last = new Map<string, number>()
+  const inOrder = [...lanes].sort(
+    (a, b) => a.startMs - b.startMs || a.endMs - b.endMs || (a.speaker < b.speaker ? -1 : 1),
+  )
+  for (const lane of inOrder) {
+    const at = last.get(lane.speaker)
+    const before = at === undefined ? undefined : out[at]
+    if (before !== undefined && lane.startMs <= before.endMs) {
+      if (lane.endMs > before.endMs) out[at!] = { ...before, endMs: lane.endMs }
+      continue
+    }
+    last.set(lane.speaker, out.length)
+    out.push(lane)
+  }
+  return out
+}
