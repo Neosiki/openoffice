@@ -3,13 +3,14 @@
  * lies. An address holds a number nobody can guess and never a path, and works
  * only in the session of voice notes.
  */
+import type { SoundPlace } from '@genoffice/voice-note'
 import { randomUUID } from 'node:crypto'
 import { extname } from 'node:path'
 import { RENDERER_SCHEME } from '@genoffice/electron-utils/renderer-scheme'
 import type { PlayableSound } from '../shared/ipc'
 import { FileBytes } from './note-file'
 import type { NoteDoc } from './note-doc'
-import type { SoundPlace, VoiceTool } from './voice-tool'
+import type { VoiceTool } from './voice-tool'
 
 const FOLDER = '/sound/'
 const PIECE_BYTES = 1 << 18

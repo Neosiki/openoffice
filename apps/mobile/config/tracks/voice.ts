@@ -1,0 +1,41 @@
+// Build settings of the voice notes. The phone carries the speech engine and, once fetched, its
+// models; their licenses ask for these texts to come with them.
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { Plugin } from 'vite'
+import type { TrackBuild } from './types'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const ENGINE = resolve(here, '../../licenses/transcribe.cpp-0.6.0.txt')
+const MODELS = resolve(here, '../../../../vendor/speech-kit/licenses')
+
+/** Where the app finds the texts, next to its page. */
+export const VOICE_NOTICES = 'licenses/voice-notes.txt'
+
+export function voiceNotices(): string {
+  const files = [ENGINE, ...readdirSync(MODELS).map((name) => resolve(MODELS, name))]
+  return files
+    .map((file) => {
+      const name = file.replace(/^.*[\\/]/, '').replace(/\.txt$/, '')
+      return `${'='.repeat(72)}\n${name}\n${'='.repeat(72)}\n\n${readFileSync(file, 'utf8').trim()}\n`
+    })
+    .join('\n')
+}
+
+function voiceNoticesPlugin(): Plugin {
+  let out = ''
+  return {
+    name: 'voice-notices',
+    apply: 'build',
+    configResolved(config) {
+      out = resolve(config.root, config.build.outDir, VOICE_NOTICES)
+    },
+    closeBundle() {
+      mkdirSync(dirname(out), { recursive: true })
+      writeFileSync(out, voiceNotices())
+    },
+  }
+}
+
+export const voiceBuild: TrackBuild = { plugins: [voiceNoticesPlugin()] }

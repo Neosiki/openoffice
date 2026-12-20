@@ -37,7 +37,17 @@ import {
   SpeechError,
   type Speech,
 } from '@genoffice/speech'
-import { createNote, noteTextForAi, VoiceNoteError } from '@genoffice/voice-note'
+import {
+  createNote,
+  DocError,
+  draftOf,
+  noteTextForAi,
+  VoiceNoteError,
+  type Deleted,
+  type FolderNote,
+  type NoteKey,
+  type UnsavedRecording,
+} from '@genoffice/voice-note'
 import {
   findRecorderProgram,
   mayUseMicrophone,
@@ -63,10 +73,9 @@ import {
 } from '../shared/ipc'
 import { noteLabels } from '../shared/labels'
 import type { Message } from '../shared/notices'
-import { draftOf } from './compose'
 import { tm, type MainText } from './i18n-main'
-import { DocError } from './doc-error'
-import { NoteDoc, samePath, type DocHost, type NoteKey } from './note-doc'
+import { NoteDoc, type DocHost } from './note-doc'
+import { samePath } from './note-file'
 import { diskFullMessage, lostMessage, maySleepMessage, messageOf } from './notices'
 import {
   askAboutChanges,
@@ -82,12 +91,12 @@ import {
 import { RecordingDesk, withProgram, type Ended } from './recording-desk'
 import { canHideWindow, RecordingTray, trayEntryOf, type TrayEntry } from './recording-tray'
 import { SoundServer } from './sound-server'
-import { UnsavedRecordings, type Deleted, type UnsavedRecording } from './unsaved'
+import { UnsavedRecordings } from './unsaved'
 import { voiceSession } from './voice-session'
 import { toolBeside, VoiceTool } from './voice-tool'
-import { WorkFolders, type FolderNote } from './work-folders'
+import { WorkFolders } from './work-folders'
 
-export type { UnsavedRecording } from './unsaved'
+export type { UnsavedRecording } from '@genoffice/voice-note'
 export { canHideWindow, type TrayEntry } from './recording-tray'
 
 export const VOICE_NOTE_EXT = '.voicenote'

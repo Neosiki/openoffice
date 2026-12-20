@@ -4,11 +4,10 @@ import type { SpeechErrorCode } from '@genoffice/speech'
 import type {
   Heard,
   HeardRecord,
-  Manifest,
+  NoteHearing,
   NoteItem,
-  Notes,
+  NoteText,
   OpenedNote,
-  Transcript,
   VoiceNote,
 } from '@genoffice/voice-note'
 import type { Microphone, PowerStatus, RecordingStatus } from '@genoffice/voice-recorder'
@@ -121,19 +120,7 @@ export interface PlayableSound {
   url: string | null
 }
 
-export type HearingState =
-  /** nothing is left to write down, or it waits for what the person says */
-  | { kind: 'idle' }
-  /** this computer cannot write down speech */
-  | { kind: 'no-engine' }
-  /** the models have to be fetched first: ask the person */
-  | { kind: 'no-models' }
-  /** `ahead` others come first, notes and videos of the whole app */
-  | { kind: 'waiting'; ahead: number; again: boolean }
-  | { kind: 'hearing'; step: 'voices' | 'words'; atMs: number; again: boolean }
-  /** the person stopped it: offer to go on */
-  | { kind: 'stopped' }
-  | { kind: 'failed'; code: SpeechErrorCode }
+export type HearingState = NoteHearing<SpeechErrorCode>
 
 export interface NoteScreen {
   screen: 'note'
@@ -165,6 +152,8 @@ export interface NoteScreen {
   justRecorded: boolean
 }
 
+export type { NoteText }
+
 // ---- requests -------------------------------------------------------------------
 
 export type StartResult =
@@ -191,14 +180,6 @@ export type MeterEvent =
   | { type: 'level'; level: number }
   | { type: 'computer'; power: PowerStatus; diskLow: boolean }
   | { type: 'ended' }
-
-/** Everything of a note a person can change. Its sound and its breaks are not among it. */
-export interface NoteText {
-  language: string
-  models: Manifest['models']
-  transcript: Transcript
-  notes: Notes
-}
 
 export interface EditedNote extends NoteText {
   /** It has the result of "transcribe again" in it. */

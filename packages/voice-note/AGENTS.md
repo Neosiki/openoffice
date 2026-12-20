@@ -9,11 +9,12 @@
 - `src/ops`: 글·화자·표시·메모·소리 목록을 고치는 순수 함수와 되돌리기(`NoteHistory`).
 - `src/send`: 남에게 보낼 사본.
 - `src/export`: 문서와 자막으로 만들 글, AI에게 줄 글, AI가 낸 고치기의 확인.
+- `src/doc`: 열린 노트 하나(`NoteDoc`). 작업 폴더와 노트 파일에서 노트를 맞추고, 저장과 글로 옮기기의 차례를 정하고, 언제 작업 폴더를 놓아줄지 정한다. 저장하지 않은 녹음의 목록도 여기 있다.
 - `src/merge`: 엔진이 들은 것(`heard.json`, `redo.json`)의 형과, 그것을 문단·화자·화자별 줄로 노트에 넣기.
 
 ## 맡지 않는 것 (경계)
 
-- 파일 열기, 임시 파일에 쓰고 바꿔치기, 작업 폴더는 앱의 몫이다. 이 패키지는 `ByteSource`와 `ByteSink`만 안다.
+- 파일 열기, 임시 파일에 쓰고 바꿔치기, 작업 폴더에 쓰고 지우기는 앱의 몫이다. 이 패키지는 `ByteSource`와 `ByteSink`, `src/doc/host.ts`의 인터페이스만 안다. 소리를 지우는 길은 `Folders`의 `discard`와 `soundIsSaved`뿐이고, 새 길을 더하지 않는다.
 - 소리의 내용은 보지 않는다. 길이 재기, 자르기, 풀기는 녹음기 쪽 도구가 한다. `cutAfter`는 목록의 길이만 줄이므로 앱이 그 파일의 바이트도 잘라 `sounds`로 넘긴다.
 - "화자 1" 같은 이름과 오류 문구는 앱이 만든다. 여기서는 번호(`speakerNumbers`)와 `VoiceNoteError.code`만 준다. 내보내는 글에 들어갈 말은 앱이 `ExportLabels`로 넘긴다.
 - 마크다운을 한글·워드로 바꾸는 일은 이미 있는 변환이 한다. 여기서는 마크다운까지만 만든다.
@@ -54,5 +55,7 @@
 ## 테스트
 
 `npm run test -w @genoffice/voice-note && npm run typecheck -w @genoffice/voice-note`
+
+`src/doc`의 규칙은 실제 파일로 보는 `apps/voice/tests`(note-doc, kept-changes, work-folders, voice-main)가 지킨다. 여기를 고치면 그것도 돌린다.
 
 `export-markdown.test.ts`는 `apps/markdown`의 실제 파서를 불러와 처음 한 번이 느리다(20초 안팎).

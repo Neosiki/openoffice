@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { setTimeout as pause } from 'node:timers/promises'
-import { newId, type NoteItem } from '@genoffice/voice-note'
+import { DocError, newId, type FolderNote, type NoteItem } from '@genoffice/voice-note'
 import {
   findRecording,
   RecorderError,
@@ -19,9 +19,8 @@ import {
   type Recording,
 } from '@genoffice/voice-recorder'
 import type { LiveRecording } from '../shared/ipc'
-import { DocError } from './doc-error'
 import type { VoiceTool } from './voice-tool'
-import type { FolderNote, WorkFolders } from './work-folders'
+import type { WorkFolders } from './work-folders'
 
 export interface DeskHost {
   folders: WorkFolders

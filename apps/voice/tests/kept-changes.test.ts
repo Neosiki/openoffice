@@ -1,11 +1,9 @@
 /** What a person changed and did not save outlives the recording beside which it was kept. */
+import { draftOf, changesAfter, changesBefore, type Draft } from '@genoffice/voice-note'
 import { readFileSync, renameSync, utimesSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { draftOf } from '../src/main/compose'
-import { changesAfter, changesBefore } from '../src/main/kept-changes'
 import type { NoteDoc } from '../src/main/note-doc'
 import { readNoteFile } from '../src/main/note-file'
-import type { Draft } from '../src/main/work-folders'
 import { Place, textOf, until } from './desk-helpers'
 
 let place: Place

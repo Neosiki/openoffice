@@ -5,7 +5,7 @@
     <string name="ieum_voice_recording">녹음 중</string>
     <string name="ieum_voice_paused">잠시 멈춤</string>
     <string name="ieum_voice_waiting">마이크를 기다리는 중</string>
-    <string name="ieum_voice_waiting_call">통화가 끝나면 이어서 녹음합니다</string>
+    <string name="ieum_voice_waiting_call">전화 등이 끝나면 이어서 녹음합니다</string>
     <string name="ieum_voice_saving">녹음을 저장하는 중</string>
     <string name="ieum_voice_so_far">지금까지 녹음한 길이: %1$s</string>
     <string name="ieum_voice_finish">마치기</string>
@@ -39,4 +39,21 @@
     <string name="ieum_voice_ended_text">눌러서 저장하세요.</string>
     <string name="ieum_voice_ended_disk">저장 공간이 다 차서 녹음을 마쳤습니다</string>
     <string name="ieum_voice_ended_disk_text">여기까지 녹음한 것은 남아 있습니다. 눌러서 저장하세요.</string>
+
+    <string name="ieum_voice_channel_hearing">글로 옮기기</string>
+    <string name="ieum_voice_hearing">글로 옮기는 중</string>
+    <string name="ieum_voice_hearing_voices">말하는 사람을 나누고 있습니다</string>
+    <string name="ieum_voice_hearing_resting">녹음이 끝나면 이어서 옮깁니다</string>
+    <string name="ieum_voice_hearing_stop">멈추기</string>
+    <string name="ieum_voice_fetching">받아쓰기에 필요한 파일을 받는 중</string>
+    <string name="ieum_voice_fetching_wifi">Wi‑Fi에 연결되면 이어서 받습니다</string>
+    <string name="ieum_voice_fetching_network">인터넷에 연결되면 이어서 받습니다</string>
+    <string name="ieum_voice_fetching_ended">파일을 다 받지 못했습니다. 앱에서 이어서 받을 수 있습니다.</string>
+    <string name="ieum_voice_heard">글로 다 옮겼습니다</string>
+    <string name="ieum_voice_heard_text">눌러서 확인하세요.</string>
+    <string name="ieum_voice_hearing_ended">글로 옮기기가 멈췄습니다</string>
+    <string name="ieum_voice_hearing_ended_text">된 데까지 남아 있습니다. 앱에서 이어서 옮길 수 있습니다.</string>
+    <string name="ieum_voice_hearing_hot">휴대폰이 뜨거워서 멈췄습니다. 식은 뒤에 앱에서 이어서 옮길 수 있습니다.</string>
+    <string name="ieum_voice_hearing_memory">메모리가 모자라 멈췄습니다. 다른 앱을 닫고 이어서 옮길 수 있습니다.</string>
+    <string name="ieum_voice_hearing_disk">저장 공간이 모자라 멈췄습니다. 공간을 비우고 이어서 옮길 수 있습니다.</string>
 </resources>

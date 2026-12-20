@@ -1,0 +1,179 @@
+package com.ieumoffice.mobile.plugin.voice
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.os.SystemClock
+import android.util.Log
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
+
+/**
+ * Fetches the models that are missing, on a thread of its own. What has come stays in `<file>.part`
+ * and is gone on with, after a break of the network as well as days later.
+ */
+internal class ModelFetch(
+    private val context: Context,
+    /** Not over a connection that is paid by the amount. */
+    private val wifiOnly: Boolean,
+    /** Something in [bytes], [have] or [waiting] is new. */
+    private val changed: () -> Unit,
+    /** Null: everything is there. Otherwise `stopped`, `no-wifi`, `no-network`, `disk` or `damaged`. */
+    private val ended: (String?) -> Unit,
+) {
+    @Volatile var bytes = 0L
+        private set
+    @Volatile var have = 0L
+        private set
+
+    /** `wifi` or `network` while there is none. */
+    @Volatile var waiting: String? = null
+        private set
+
+    @Volatile private var stopped = false
+    private val network = context.getSystemService(ConnectivityManager::class.java)
+    private var lastCame = SystemClock.elapsedRealtime()
+
+    private class Ended(val why: String) : Exception()
+
+    fun start() {
+        thread(name = "voice-models") {
+            val why = try {
+                all()
+                null
+            } catch (e: Ended) {
+                e.why
+            }
+            ended(why)
+        }
+    }
+
+    fun stop() {
+        stopped = true
+    }
+
+    private fun all() {
+        var refused = 0
+        while (true) {
+            val models = JSONObject(HearCore.now()).getJSONObject("models")
+            bytes = models.getLong("bytes")
+            have = models.getLong("have")
+            changed()
+            val model = models.getJSONArray("missing").optJSONObject(0) ?: return
+            if (File(model.getString("part")).parentFile!!.usableSpace < bytes - have + ROOM) {
+                throw Ended("disk")
+            }
+            val whole = model.getLong("bytes")
+            if (model.getLong("have") < whole && !come(model, whole)) continue
+            if (!HearCore.accept(model.getString("file")) && ++refused == TRIES) throw Ended("damaged")
+        }
+    }
+
+    /** True when the whole file is there. False when it broke off; it goes on at the next call. */
+    private fun come(model: JSONObject, whole: Long): Boolean {
+        waitForNetwork()
+        val part = File(model.getString("part"))
+        var at = part.length()
+        val from = have - at
+        val connection = URL(model.getString("url")).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = PATIENCE_MS
+            connection.readTimeout = PATIENCE_MS
+            connection.setRequestProperty("Accept-Encoding", "identity")
+            if (at > 0) connection.setRequestProperty("Range", "bytes=$at-")
+            val begun = connection.responseCode == HttpURLConnection.HTTP_PARTIAL &&
+                connection.getHeaderField("Content-Range").orEmpty().startsWith("bytes $at-")
+            if (!begun) {
+                if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                    throw IOException("HTTP ${connection.responseCode}")
+                }
+                at = 0
+            }
+            FileOutputStream(part, begun).use { to ->
+                connection.inputStream.use { sound ->
+                    val some = ByteArray(1 shl 16)
+                    var told = at
+                    while (at < whole) {
+                        val n = sound.read(some)
+                        if (n < 0) break
+                        write(to, some, n)
+                        at += n
+                        have = from + at
+                        lastCame = SystemClock.elapsedRealtime()
+                        if (stopped) throw Ended("stopped")
+                        if (at - told < TELL) continue
+                        told = at
+                        changed()
+                        if (missing() != null) return false
+                    }
+                }
+            }
+            return at >= whole
+        } catch (e: IOException) {
+            // Never more than its kind: the message can name a server or a file.
+            Log.w(LOG_TAG, "fetching broke off: ${e.javaClass.simpleName}")
+            pause("network")
+            return false
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun write(to: FileOutputStream, some: ByteArray, count: Int) {
+        try {
+            to.write(some, 0, count)
+        } catch (_: IOException) {
+            throw Ended("disk")
+        }
+    }
+
+    /** What there is none of, or null when fetching may go on. */
+    private fun missing(): String? = when {
+        network?.activeNetwork == null -> "network"
+        wifiOnly && network.isActiveNetworkMetered -> "wifi"
+        else -> null
+    }
+
+    private fun waitForNetwork() {
+        while (true) {
+            val what = missing() ?: break
+            pause(what)
+        }
+        if (waiting != null) {
+            waiting = null
+            changed()
+        }
+    }
+
+    /** Waits a moment, but not for ever: the person can ask again, and what came stays. */
+    private fun pause(what: String) {
+        if (waiting != what) {
+            waiting = what
+            changed()
+        }
+        if (SystemClock.elapsedRealtime() - lastCame > GIVE_UP_MS) throw Ended("no-$what")
+        for (i in 0 until PAUSE_MS / STEP_MS) {
+            if (stopped) throw Ended("stopped")
+            Thread.sleep(STEP_MS)
+        }
+    }
+
+    private companion object {
+        const val LOG_TAG = "IeumVoice"
+        const val PATIENCE_MS = 20_000
+        const val PAUSE_MS = 3_000L
+        const val STEP_MS = 200L
+        const val GIVE_UP_MS = 10 * 60_000L
+
+        /** Told anew after this many bytes. */
+        const val TELL = 2_000_000L
+
+        /** Space that stays free beside the models. */
+        const val ROOM = 200_000_000L
+        const val TRIES = 2
+    }
+}

@@ -1,0 +1,179 @@
+//! `heard.json` and `redo.json`: what the engine heard, one JSON value per line.
+//! `packages/voice-note/src/merge/heard.ts` reads it and says what each record
+//! means. The file only ever grows, so nothing that was heard is lost when the
+//! phone ends the app; here it is read only to know where to go on.
+
+use std::fs::{File, OpenOptions};
+use std::io::{self, Read, Write};
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::Trouble;
+use crate::models;
+use crate::pieces::Piece;
+
+/// One voice speaking. The number means nothing outside this one result.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Stretch {
+    pub voice: i32,
+    pub start_ms: u64,
+    pub end_ms: u64,
+}
+
+/// Two pieces may be this far apart when the decoder and the note round differently.
+const ROUNDING_MS: f64 = 50.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Progress {
+    /// There is a first record.
+    pub begun: bool,
+    pub voices: bool,
+    /// Everything before this has been heard.
+    pub next_ms: u64,
+}
+
+impl Progress {
+    /// By the rules of `addRecord` in `heard.ts`: what does not fit changes nothing.
+    fn add(&mut self, line: &str) {
+        let Ok(record) = serde_json::from_str::<Value>(line) else {
+            return;
+        };
+        let time = |key: &str| record[key].as_f64().filter(|ms| *ms >= 0.0);
+        match record["kind"].as_str() {
+            Some("start") if !self.begun => {
+                let named = record["run"].as_str().is_some_and(|run| !run.is_empty());
+                let (true, Some(from)) = (record["version"] == 1 && named, time("fromMs")) else {
+                    return;
+                };
+                if record["models"].is_object() {
+                    *self = Self {
+                        begun: true,
+                        voices: false,
+                        next_ms: from.round() as u64,
+                    };
+                }
+            }
+            Some("voices") if self.begun => self.voices |= record["stretches"].is_array(),
+            Some("piece") if self.begun && record["words"].is_array() => {
+                let (Some(start), Some(end)) = (time("startMs"), time("endMs")) else {
+                    return;
+                };
+                let next = self.next_ms as f64;
+                if (start - next).abs() <= ROUNDING_MS && end > next {
+                    self.next_ms = end.round() as u64;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+pub struct HeardFile {
+    file: File,
+    pub progress: Progress,
+}
+
+impl HeardFile {
+    /// Opens the file, or begins one. An earlier run is gone on with.
+    pub fn open(path: &Path) -> Result<Self, Trouble> {
+        let opened = || -> io::Result<Self> {
+            let mut file = OpenOptions::new()
+                .read(true)
+                .append(true)
+                .create(true)
+                .open(path)?;
+            let mut bytes = Vec::new();
+            file.read_to_end(&mut bytes)?;
+            let mut progress = Progress::default();
+            for line in bytes.split(|b| *b == b'\n') {
+                progress.add(&String::from_utf8_lossy(line));
+            }
+            Ok(Self { file, progress })
+        };
+        opened().map_err(|_| Trouble::Disk)
+    }
+
+    /// The line break in front keeps a torn line from swallowing the one that follows it.
+    fn add(&mut self, record: &Value) -> Result<(), Trouble> {
+        let line = record.to_string();
+        let written = self.file.write_all(format!("\n{line}\n").as_bytes());
+        written
+            .and_then(|()| self.file.sync_data())
+            .map_err(|_| Trouble::Disk)?;
+        self.progress.add(&line);
+        Ok(())
+    }
+
+    pub fn start(&mut self, run: &str, from_ms: u64) -> Result<(), Trouble> {
+        self.add(&json!({
+            "kind": "start", "version": 1, "run": run, "fromMs": from_ms, "models": models::names(),
+        }))
+    }
+
+    pub fn voices(&mut self, stretches: &[Stretch]) -> Result<(), Trouble> {
+        self.add(&json!({ "kind": "voices", "stretches": stretches }))
+    }
+
+    pub fn piece(&mut self, piece: &Piece) -> Result<(), Trouble> {
+        let mut record = json!(piece);
+        record["kind"] = "piece".into();
+        self.add(&record)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn piece(start_ms: u64, end_ms: u64) -> Piece {
+        Piece {
+            start_ms,
+            end_ms,
+            text: "말".into(),
+            words: vec![],
+        }
+    }
+
+    #[test]
+    fn whoever_opens_it_again_knows_where_to_go_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("heard.json");
+        let mut file = HeardFile::open(&path).unwrap();
+        assert_eq!(file.progress, Progress::default());
+        file.start("a1", 2_000).unwrap();
+        file.voices(&[Stretch {
+            voice: 1,
+            start_ms: 0,
+            end_ms: 9,
+        }])
+        .unwrap();
+        file.piece(&piece(2_000, 30_000)).unwrap();
+        drop(file);
+
+        // The phone died in the middle of a letter.
+        let whole = fs::read(&path).unwrap();
+        fs::write(
+            &path,
+            [&whole[..], b"\n{\"kind\":\"piece\",\"text\":\"\xeb\xa7"].concat(),
+        )
+        .unwrap();
+        let mut file = HeardFile::open(&path).unwrap();
+        assert_eq!(
+            file.progress,
+            Progress {
+                begun: true,
+                voices: true,
+                next_ms: 30_000
+            }
+        );
+        file.piece(&piece(30_000, 60_000)).unwrap();
+        // One that leaves a hole, and one that was there already.
+        file.piece(&piece(70_000, 80_000)).unwrap();
+        file.piece(&piece(2_000, 30_000)).unwrap();
+        assert_eq!(HeardFile::open(&path).unwrap().progress.next_ms, 60_000);
+    }
+}
