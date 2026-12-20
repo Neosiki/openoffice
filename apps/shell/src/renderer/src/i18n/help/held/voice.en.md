@@ -27,7 +27,7 @@ A voice note records a meeting, an interview or a lecture and turns it into text
 
 - The first time, you are asked to download the speech models, about 500 MB. After that this works without the internet.
 - It understands 14 languages, among them English, Korean, Japanese and Chinese, and tells up to 8 speakers apart.
-- An hour of sound takes about 10 to 20 minutes on a recent computer, and longer on an older one. You can go on working, and correct the text that is already there.
+- How long this takes depends on your computer. You can go on working, and correct the text that is already there.
 - The text is not perfect. Names, numbers and places where several people talk at once are often wrong. Press the time beside a paragraph to listen from there.
 
 ## Correct the text and the speakers

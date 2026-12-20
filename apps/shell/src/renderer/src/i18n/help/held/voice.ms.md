@@ -27,7 +27,7 @@ Nota suara merakam mesyuarat, temu bual atau kuliah dan menukarkannya kepada tek
 
 - Pada kali pertama, anda ditanya sama ada hendak memuat turun model pertuturan, kira-kira 500 MB. Selepas itu ia berfungsi tanpa internet.
 - Sebanyak 14 bahasa difahami, antaranya Inggeris, Korea, Jepun dan Cina, dan sehingga 8 penutur dibezakan.
-- Sejam bunyi mengambil kira-kira 10 hingga 20 minit pada komputer baharu, dan lebih lama pada komputer lama. Sementara itu anda boleh terus bekerja dan membetulkan teks yang sudah ada.
+- Tempoh yang diperlukan bergantung pada komputer anda. Sementara itu anda boleh terus bekerja dan membetulkan teks yang sudah ada.
 - Teksnya tidak sempurna. Nama, nombor dan bahagian apabila beberapa orang bercakap serentak sering salah. Tekan masa di sebelah perenggan untuk mendengar dari situ.
 
 ## Membetulkan teks dan penutur

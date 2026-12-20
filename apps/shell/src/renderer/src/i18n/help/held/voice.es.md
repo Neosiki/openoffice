@@ -27,7 +27,7 @@ Una nota de voz graba una reunión, una entrevista o una clase y la convierte en
 
 - La primera vez se te pregunta si quieres descargar los modelos de voz, unos 500 MB. Después funciona sin internet.
 - Entiende 14 idiomas, entre ellos inglés, coreano, japonés y chino, y distingue hasta 8 personas.
-- Una hora de sonido tarda entre 10 y 20 minutos en un equipo reciente, y más en uno antiguo. Puedes seguir trabajando y corregir el texto que ya haya salido.
+- El tiempo que tarda depende de tu equipo. Puedes seguir trabajando y corregir el texto que ya haya salido.
 - El texto no es perfecto. Los nombres, los números y los momentos en que hablan varias personas a la vez suelen fallar. Pulsa la hora que hay junto a un párrafo para escuchar desde ahí.
 
 ## Corregir el texto y las personas

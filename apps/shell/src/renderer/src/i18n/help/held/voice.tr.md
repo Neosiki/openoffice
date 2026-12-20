@@ -27,7 +27,7 @@ Sesli not; bir toplantıyı, görüşmeyi veya dersi kaydeder ve konuşanları a
 
 - İlk seferinde, yaklaşık 500 MB olan konuşma modellerinin indirilip indirilmeyeceği sorulur. Sonrasında internet olmadan çalışır.
 - İngilizce, Korece, Japonca ve Çince dahil 14 dili anlar ve en fazla 8 konuşanı ayırt eder.
-- Bir saatlik ses yeni bir bilgisayarda yaklaşık 10-20 dakika, eski bir bilgisayarda daha uzun sürer. Bu sırada çalışmaya devam edebilir ve çıkan metni düzeltebilirsiniz.
+- Ne kadar süreceği bilgisayarınıza bağlıdır. Bu sırada çalışmaya devam edebilir ve çıkan metni düzeltebilirsiniz.
 - Metin kusursuz değildir. Adlar, sayılar ve birkaç kişinin aynı anda konuştuğu yerler sık sık yanlış olur. Oradan dinlemek için paragrafın yanındaki zamana basın.
 
 ## Metni ve konuşanları düzeltme

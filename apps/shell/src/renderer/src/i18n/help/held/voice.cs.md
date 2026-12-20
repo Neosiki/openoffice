@@ -27,7 +27,7 @@ Hlasová poznámka nahraje schůzku, rozhovor nebo přednášku a převede je na
 
 - Poprvé se zobrazí dotaz, zda stáhnout modely řeči, asi 500 MB. Potom to funguje bez internetu.
 - Rozumí 14 jazykům, mimo jiné angličtině, korejštině, japonštině a čínštině, a rozliší až 8 mluvčích.
-- Hodina zvuku trvá na novějším počítači asi 10 až 20 minut, na starším déle. Mezitím můžete dál pracovat a opravovat text, který už je hotový.
+- Jak dlouho to trvá, záleží na vašem počítači. Mezitím můžete dál pracovat a opravovat text, který už je hotový.
 - Text není dokonalý. Jména, čísla a místa, kde mluví víc lidí najednou, bývají často špatně. Stisknutím času vedle odstavce začnete poslouchat od toho místa.
 
 ## Opravy textu a mluvčích

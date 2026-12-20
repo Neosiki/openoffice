@@ -27,7 +27,7 @@ Notatka głosowa nagrywa spotkanie, wywiad lub wykład i zamienia je na tekst z 
 
 - Za pierwszym razem pojawia się pytanie o pobranie modeli mowy, około 500 MB. Potem działa to bez internetu.
 - Rozumiane jest 14 języków, w tym angielski, koreański, japoński i chiński, a rozróżnianych jest do 8 osób.
-- Godzina dźwięku zajmuje około 10–20 minut na nowszym komputerze, a na starszym dłużej. W tym czasie możesz pracować dalej i poprawiać tekst, który już jest.
+- Czas przepisywania zależy od komputera. W tym czasie możesz pracować dalej i poprawiać tekst, który już jest.
 - Tekst nie jest doskonały. Nazwiska, liczby i miejsca, w których kilka osób mówi naraz, często są błędne. Naciśnij czas obok akapitu, aby słuchać od tego miejsca.
 
 ## Poprawianie tekstu i osób
