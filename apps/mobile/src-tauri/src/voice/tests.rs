@@ -217,4 +217,13 @@ fn a_copy_goes_to_another_app_under_the_name_of_the_note() {
     assert_eq!((name.as_str(), bytes.as_slice()), ("회의.voicenote", &b"note"[..]));
     assert_eq!(mime, MobileDocFormat::Voicenote.mime());
     assert!(phone.notes.share(&build, "회의.voicenote").is_err());
+    // A document that was made of it is sent as what it is.
+    for (name, mime) in [
+        ("회의.hwpx", MobileDocFormat::Hwpx.mime()),
+        ("회의.srt", "application/x-subrip"),
+    ] {
+        let build = phone.notes.build().unwrap();
+        phone.notes.share(&build, name).unwrap();
+        assert_eq!(phone.bridge.last_shared_meta().unwrap().1, mime);
+    }
 }

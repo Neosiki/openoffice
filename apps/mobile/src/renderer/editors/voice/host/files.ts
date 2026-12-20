@@ -16,7 +16,12 @@ import {
   type OutsideSound,
   type WriteOrder,
 } from '@genoffice/voice-note'
-import { voiceFileTrouble, type NoteCopy, type VoiceBridge } from '@genoffice/mobile-bridge/voice'
+import {
+  VOICE_PIECE_BYTES,
+  voiceFileTrouble,
+  type NoteCopy,
+  type VoiceBridge,
+} from '@genoffice/mobile-bridge/voice'
 
 /** A whole file of the app's, like a sound in a work folder. */
 class AppFile implements OutsideSound {
@@ -119,6 +124,9 @@ export class PhoneFiles implements NoteFiles {
 
   contentsOf = contentsOf
 
+  /** The copy that a document is read from, or the place itself for a file of the app's. */
+  readonly fileOf = (path: string): string => this.copies.get(path)?.file ?? path
+
   async sound(folder: string, file: string): Promise<OutsideSound> {
     const path = `voice/sessions/${folder}/${file}`
     return new AppFile(this.bridge, path, await this.bridge.size(path))
@@ -141,6 +149,15 @@ export class PhoneFiles implements NoteFiles {
   /** Makes a file and hands it to another app. */
   async share(name: string, write: (sink: ByteSink) => Promise<void>): Promise<void> {
     await this.bridge.shareBuild(await this.build(write), name)
+  }
+
+  /** The same for a file that is made here. */
+  shareBytes(name: string, bytes: Uint8Array): Promise<void> {
+    return this.share(name, async (sink) => {
+      for (let at = 0; at < bytes.length; at += VOICE_PIECE_BYTES) {
+        await sink.write(bytes.subarray(at, at + VOICE_PIECE_BYTES))
+      }
+    })
   }
 
   async write({ path, note, base, sounds, expected }: WriteOrder): Promise<void> {

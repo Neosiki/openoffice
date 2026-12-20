@@ -85,7 +85,7 @@ export interface EditorQuickActionItem {
   readonly pressed?: boolean
   /** A tool that opens and closes a panel (edit bar and tiles). */
   readonly expanded?: boolean
-  /** Disables the action in the edit bar, app bar and format/insert tiles. */
+  /** Disables the action in the edit bar, app bar, format/insert tiles and the [⋯] rows. */
   readonly disabled?: boolean
   /** Replaces the shell's own test id of the place it is drawn in. */
   readonly testId?: string
@@ -551,6 +551,7 @@ export function EditorShell({
     id: item.id,
     icon: rowIcon(item),
     label: item.label,
+    disabled: item.disabled,
     testId: item.testId ?? `editor-more-${item.id}`,
     onSelect: fromMore(item.onPress),
   })

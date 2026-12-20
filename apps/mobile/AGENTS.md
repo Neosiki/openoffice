@@ -309,6 +309,22 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 - 마이크 문구와 배경 녹음 선언은 `native-config/ios/voice-fragment.plist`이고, 언어별 문구는 `native-config/ios/<언어>.lproj/InfoPlist.voice.strings`, 개인정보 선언에 더하는 까닭은 `voice-privacy-fragment.xcprivacy`다. 셋 다 스위치가 켜진 빌드에만 들어가고, 꺼진 빌드의 파일이 지금 앱과 같은지 `tests/voice-recorder-native.test.ts`가 본다. 폴더를 더하면 프로젝트에 저절로 이어진다. 스위치가 꺼진 동안 시험하려면 `IEUM_IOS_VOICE_TEST=1`을 주고 디버그로 짓는다. 문구가 없는 앱이 마이크를 물으면 iOS가 앱을 끝내므로, 그런 앱은 `available: false`다.
 - 시험은 Mac에서만 된다: `ios/Voice/test.sh <결과 폴더>`(녹음기, 그리고 모델을 받아 말 한마디를 글로 옮기기), `ios/Voice/app-test.sh <결과 폴더>`(앱 전체, 시뮬레이터). GitHub에서는 `ci/voice-ios` 가지에 올리면 `voice-ios.yml`이 둘 다 돌린다.
 
+### 녹음 노트의 화면
+
+`src/renderer/editors/voice/`다. 열린 노트 하나의 규칙은 `packages/voice-note`의 `NoteDoc`이고, 여기 있는 것은 휴대폰의 손발(`host/`)과 화면이다. 빌드에 들어갈지는 `released.ts` 하나가 정한다(`config/tracks/voice.ts`가 값을 넣는다). 시험은 이 파일만 바꿔 켠다.
+
+- `document.ts`(`VoiceDocument`)가 화면 하나(`start`, `recording`, `note` 등)와 노트의 되돌리기 하나를 맡는다. 화면은 그것을 보기만 하고, 고치는 일은 모두 `edit`를 지난다. 한 행동은 되돌리기 한 번이다.
+- **PC의 부품을 그대로 쓴다**: 글 칸(`editor/TurnText`), 재생기(`player/player`), 따라가기, 화자마다 말한 시간, AI 도구(`ai/note-skill`, `ai/run`). 모두 `apps/voice/src/renderer`에 있고, 노트는 `note/note-book.ts`의 꼴로만 안다. 그 파일들을 고치면 두 앱의 시험을 다 돌린다.
+- `host/files.ts`: 문서는 열쇠(`key`)로 부르고 읽기는 앱 안의 사본에서 한다. **엔진과 재생에는 사본의 자리(`fileOf`)를 준다.** 열쇠를 주면 읽지 못한다.
+- `host/folders.ts`의 `behind`: 노트를 닫아도 엔진은 계속 옮긴다. 그 폴더의 글은 앱이 아직 모르는 것이라 지우지 않고, 끝나면 `VoiceService.takeIn`이 파일에 넣는다.
+- 끊긴 녹음(`interrupted`)은 이어질 수 있으므로 목록을 보이려고 길이를 재지 않는다. 재면 녹음이 끝난다.
+- **소리는 두 분쯤씩 WAV로 받아 재생한다**(`player/pieces.ts`, 명령 `mobile_voice_sound`). iOS 15의 웹뷰는 Ogg Opus를 모른다. 조각은 말이 없는 곳에서 자른다. 이어지는 자리에서 짧게 끊기기 때문이다. 셋만 쥐고, 사람이 재생을 누르기 전에는 하나도 받지 않는다. 녹음하는 동안에는 재생을 막는다. 마이크가 듣고, 아이폰에서는 마이크를 빼앗을 수 있다.
+- 화면의 자판은 낱말을 조합하던 채로 둘 때가 있다. 단추가 글을 바꾸기 전에 `note/letters.ts`의 `finishLetters`로 그 낱말을 끝낸다.
+- 오디오 파일 열기(`host/opening.ts`): 폴더를 `gone: true`로 먼저 만들고, 소리가 다 준비된 뒤에 `note.json`을 쓴다. 그 전에 멈추거나 앱이 꺼지면 아무 데도 보이지 않고 지워진다.
+- AI는 글만 받는다(`ai/voiceAi.ts`). 첫 화면의 세 부탁과 "글만 보냅니다" 줄은 `EditorDocument.aiStart`로 공용 AI 창에 준다.
+- 문구는 `src/renderer/i18n/voice/`(열쇠는 모두 `voice`로 시작)이고, 한국어와 영어만 있다. 나머지 언어는 영어로 보인다.
+- 시험: `tests/voice-app.test.tsx`(녹음과 저장), `tests/voice-note-screen.test.tsx`(보기, 고치기, 듣기, 내보내기, AI). 앱 전체를 `tests/helpers/voicePhone.ts`의 메모리 속 휴대폰으로 돌린다. Rust 명령의 답이 바뀌면 그 파일도 고친다.
+
 ### 녹음 노트를 글로 옮기기
 
 휴대폰 안에서만 한다. 소리도 글도 밖으로 나가지 않고, 나가는 것은 모델을 받는 요청뿐이다. 같은 공개 스위치(`voice-release.json`)를 쓴다.

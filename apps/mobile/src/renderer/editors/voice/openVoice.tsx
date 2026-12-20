@@ -1,4 +1,5 @@
 import type { EditorOpened, EditorOpenRequest } from '../editorKind'
+import { createVoiceAiRun, selectedInNote, voiceAiStart } from './ai/voiceAi'
 import { VoiceDocument } from './document'
 import { setVoiceLanguage, voiceService } from './host/service'
 import { VoiceWorkspace } from './VoiceWorkspace'
@@ -22,7 +23,11 @@ export async function openVoiceNote(request: EditorOpenRequest): Promise<EditorO
         opensInView: true,
         Workspace: (props) => <VoiceWorkspace doc={doc} {...props} />,
         save: (_active, forceSaveAs) => doc.save(forceSaveAs),
-        share: () => doc.share(),
+        share: async () => void (await doc.share({ sound: true, items: true })),
+        aiStart: voiceAiStart(doc),
+        keepsAiChat: true,
+        readAiSelection: selectedInNote,
+        createAiRun: (ctx) => Promise.resolve(createVoiceAiRun(doc, ctx)),
         dropRecovery: () => doc.dropChanges(),
         dispose: () => doc.dispose(),
       }

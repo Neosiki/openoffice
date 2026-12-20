@@ -12,13 +12,23 @@ import {
   writeNoteToSend,
   type Heard,
   type NoteKey,
+  type SendChoice,
+  type Turn,
   type VoiceNote,
 } from '@genoffice/voice-note'
-import { voiceFileTrouble, VoiceRefusal, type HearingState } from '@genoffice/mobile-bridge/voice'
+import {
+  voiceFileTrouble,
+  VoiceRefusal,
+  type HearingState,
+  type ImportState,
+} from '@genoffice/mobile-bridge/voice'
 import type { MobileDocSession } from '@genoffice/mobile-bridge/transport'
+import type { AiRun } from '../../../../../voice/src/renderer/ai/run'
+import type { NoteBookForAi } from '../../../../../voice/src/renderer/note/note-book'
 import type { EditorHost } from '../editorKind'
 import { isFull, VOICE_NOTE_EXT, withoutExtension } from './host/files'
 import type { HearingFailure } from './host/hearer'
+import { SoundOpening } from './host/opening'
 import type { OpenDoc, VoiceService } from './host/service'
 import type { NoteHearing } from '@genoffice/voice-note'
 import type { MobileStringKey } from '../../i18n/strings'
@@ -35,9 +45,13 @@ export interface NoteView {
   readonly heard: Heard | null
   readonly unsavedSound: 'recording' | 'append' | null
   readonly justRecorded: boolean
+  /** The note was just made of an audio file. */
+  readonly justOpened: boolean
   readonly readOnly: boolean
   readonly damaged: boolean
   readonly leftOut: boolean
+  /** the answer of the AI whose changes are marked */
+  readonly marked: AiRun | null
 }
 
 export type VoiceScreen =
@@ -72,7 +86,7 @@ export function whyNotRecording(error: unknown): MobileStringKey {
   }
 }
 
-export class VoiceDocument {
+export class VoiceDocument implements NoteBookForAi {
   screen: VoiceScreen = { screen: 'opening' }
   private readonly listeners = new Set<() => void>()
   private readonly stops: (() => void)[] = []
@@ -85,9 +99,12 @@ export class VoiceDocument {
   /** The file holds another state than the history was told: the person went on during a save. */
   private apart = false
   private justRecorded: string | null = null
+  private opening: SoundOpening | null = null
+  private justOpened = false
   /** it shows this recording while it runs */
   private session: string | null = null
   private draftTimer: ReturnType<typeof setTimeout> | null = null
+  private marked: AiRun | null = null
   private mayDrop = false
   /** It was opened from the unsaved recordings: the app knows it by no file, but there is one. */
   private ownFile = false
@@ -188,6 +205,7 @@ export class VoiceDocument {
     this.heard = doc.heard
     this.redo = doc.redo
     this.tookRedo = this.apart = false
+    this.marked = null
     this.takeRedo()
     this.tellDirty()
   }
@@ -210,9 +228,11 @@ export class VoiceDocument {
     if (!open || !history) return
     const { doc } = open
     const { note, canUndo, canRedo } = history
+    const name = note.manifest.audio[0]?.originalName?.replace(/\.[^.]*$/, '')
     const title = doc.path
       ? withoutExtension(this.service.files.nameOf(doc.path))
-      : this.host.translate('voiceRecordingName', { when: recordingWhen(note.manifest.createdAt) })
+      : name ||
+        this.host.translate('voiceRecordingName', { when: recordingWhen(note.manifest.createdAt) })
     this.show({
       screen: 'note',
       view: {
@@ -226,9 +246,11 @@ export class VoiceDocument {
         heard: this.heard,
         unsavedSound: doc.unsavedSound,
         justRecorded: this.justRecorded !== null,
+        justOpened: this.justOpened,
         readOnly: doc.readOnly,
         damaged: Object.values(doc.issues ?? {}).some((issue) => issue !== null),
         leftOut: doc.leftOut,
+        marked: this.marked,
       },
     })
   }
@@ -262,6 +284,38 @@ export class VoiceDocument {
     } catch (error) {
       return whyNotRecording(error)
     }
+  }
+
+  /**
+   * [Open an audio file]. Null when the note is there, or when the person chose no file;
+   * otherwise why it was not opened.
+   */
+  async openSound(
+    language: string,
+    told: (state: ImportState) => void,
+  ): Promise<MobileStringKey | null> {
+    const { bridge, folders } = this.service
+    const opening = new SoundOpening(bridge, folders)
+    this.opening = opening
+    try {
+      const opened = await opening.run(this.service.newRecording(language), told)
+      // Who left meanwhile finds it among the recordings that are not saved.
+      this.service.changed()
+      if (!opened || this.gone) return null
+      await this.take({ session: opened.session })
+      this.justOpened = true
+      this.showNote()
+      if (opened.damaged) this.host.showToast(this.host.translate('voiceSoundDamaged'))
+      this.open?.doc.goOn()
+      return null
+    } catch (error) {
+      return whyNotOpened(error)
+    } finally {
+      this.opening = null
+    }
+  }
+  stopOpening(): void {
+    this.opening?.stop()
   }
 
   private async recordingEnded(session: string): Promise<void> {
@@ -319,6 +373,27 @@ export class VoiceDocument {
   /** Edits that follow one another with the same `group` are undone together. */
   edit(next: VoiceNote, group?: string): void {
     if (!this.open?.doc.readOnly && this.history?.edit(next, group)) this.stepped()
+  }
+  /** One of the changes of an AI's answer, which are one step whatever comes between them. */
+  editForAi(next: VoiceNote, answer: string): void {
+    if (!this.open?.doc.readOnly && this.history?.edit(next, answer, true)) this.stepped()
+  }
+  /** False, with nothing changed, when somebody edited the note since. */
+  undoAi(answer: string): boolean {
+    if (!this.history?.undoesAllOf(answer)) return false
+    this.undo()
+    return true
+  }
+  mark(run: AiRun | null): void {
+    this.marked = run
+    this.showNote()
+  }
+  /** Only while a note is shown. */
+  get note(): VoiceNote {
+    return this.history!.note
+  }
+  turn(id: string): Turn | undefined {
+    return this.history?.note.transcript.turns.find((turn) => turn.id === id)
   }
   undo(): void {
     if (this.history?.undo()) this.stepped()
@@ -382,8 +457,39 @@ export class VoiceDocument {
   async stopHearing(): Promise<void> {
     await this.open?.doc.stopHearing()
   }
+  /** All of it anew, in this language. What comes of it is one step. */
+  async hearAgain(language: string): Promise<void> {
+    await this.open?.doc.hearAgain(language)
+  }
   get engine(): HearingState {
     return this.service.board.state
+  }
+
+  // ---- the sound -----------------------------------------------------------------------
+
+  /** The names of the sounds that can be read. */
+  get readableSounds(): Set<string> {
+    const found = this.open?.doc.sounds().filter(({ place }) => place !== null) ?? []
+    return new Set(found.map(({ segment }) => segment.file))
+  }
+  /** A piece of one of them as a WAV file, in the time of that sound. */
+  async soundPiece(file: string, fromMs: number, toMs: number): Promise<Blob> {
+    // Asked for now: after a save it lies somewhere else.
+    const place = this.open?.doc.sounds().find(({ segment }) => segment.file === file)?.place
+    if (!place) throw new DocError('file-gone')
+    const { files, bridge } = this.service
+    const { path, at, length } = place
+    const wav = await bridge.sound({ file: files.fileOf(path), at, length, fromMs, toMs })
+    return new Blob([wav], { type: 'audio/wav' })
+  }
+  /** False: the sound is still there. */
+  async deleteSound(): Promise<boolean> {
+    try {
+      await this.open!.doc.deleteSound()
+      return true
+    } catch {
+      return false
+    }
   }
 
   // ---- the file ------------------------------------------------------------------------
@@ -444,23 +550,24 @@ export class VoiceDocument {
     return true
   }
 
-  /** Hands a copy to another app, with its sound and everything else. */
-  async share(): Promise<void> {
+  /** Hands a copy to another app. False: it was not made, and the person was told. */
+  async share(choice: SendChoice): Promise<boolean> {
     const { open, history, host } = this
-    if (!open || !history) return
+    if (!open || !history) return false
     const name = `${this.view?.title ?? ''}${VOICE_NOTE_EXT}`
-    const choice = { sound: true, items: true }
     try {
       await open.doc.copyToSend(draftOf(history.note), ({ note, base, sounds }) =>
         this.service.files.share(name, (sink) =>
           writeNoteToSend({ note, choice, base, sounds, sink }),
         ),
       )
+      return true
     } catch (error) {
       host.showToast({
         message: host.translate(isFull(error) ? 'voiceSaveNoSpace' : 'voiceShareFailed'),
         tone: 'error',
       })
+      return false
     }
   }
 
@@ -474,6 +581,7 @@ export class VoiceDocument {
     const unkept = this.draftTimer !== null && !this.mayDrop
     this.dropTimer()
     this.gone = true
+    this.stopOpening()
     this.stops.forEach((stop) => stop())
     if (!open) return
     // It is kept first: closing takes its turn after that.
@@ -481,6 +589,24 @@ export class VoiceDocument {
     this.service.leave(open, !this.mayDrop && this.dirty)
   }
 }
+
+const NOT_OPENED: Record<string, MobileStringKey> = {
+  amr: 'voiceOpenAmr',
+  drm: 'voiceOpenDrm',
+  'not-a-sound': 'voiceOpenUnsupported',
+  damaged: 'voiceOpenDamaged',
+  empty: 'voiceOpenEmpty',
+  'too-long': 'voiceOpenTooLong',
+  disk: 'voiceOpenDisk',
+  gone: 'voiceOpenGone',
+  'no-decoder': 'voiceOpenNoDecoder',
+  recording: 'voiceOpenWhileRecording',
+  'not-available': 'voiceOpenNotHere',
+}
+
+const whyNotOpened = (error: unknown): MobileStringKey =>
+  (error instanceof VoiceRefusal && NOT_OPENED[error.word]) ||
+  (isFull(error) ? 'voiceOpenDisk' : 'voiceOpenFailed')
 
 function whyNotOpen(error: unknown): MobileStringKey {
   const code = (error as { code?: unknown } | null)?.code

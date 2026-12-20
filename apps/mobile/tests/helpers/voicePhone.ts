@@ -14,10 +14,12 @@ import type {
   HearEndedWhy,
   HearingState,
   HearNote,
+  ImportState,
   RecorderNews,
   RecorderRequest,
   RecorderState,
   RecorderStatus,
+  WantedSound,
 } from '@genoffice/mobile-bridge/voice'
 import type { MobileAppPrefs, MobileTransport } from '@genoffice/mobile-bridge/transport'
 
@@ -62,6 +64,28 @@ export const SAID: readonly HeardRecord[] = [
   } satisfies HeardText,
 ]
 
+/** A whole WAV file of this length, with nothing to hear in it. */
+function waveOf(lengthMs: number): ArrayBuffer {
+  const rate = 8_000
+  const bytes = Math.round((lengthMs * rate) / 1_000) * 2
+  const file = new DataView(new ArrayBuffer(44 + bytes))
+  const word = (at: number, text: string) =>
+    [...text].forEach((letter, i) => file.setUint8(at + i, letter.charCodeAt(0)))
+  word(0, 'RIFF')
+  file.setUint32(4, 36 + bytes, true)
+  word(8, 'WAVEfmt ')
+  file.setUint32(16, 16, true)
+  file.setUint16(20, 1, true)
+  file.setUint16(22, 1, true)
+  file.setUint32(24, rate, true)
+  file.setUint32(28, rate * 2, true)
+  file.setUint16(32, 2, true)
+  file.setUint16(34, 16, true)
+  word(36, 'data')
+  file.setUint32(40, bytes, true)
+  return file.buffer
+}
+
 const MODEL = { file: 'm.gguf', sha256: 'aa' }
 
 export class VoicePhone {
@@ -86,6 +110,16 @@ export class VoicePhone {
   level = 0.2
   metering = false
   lowSpace = false
+
+  // opening an audio file
+  /** The name of the file that is chosen next; null: the person backs out. */
+  picks: string | null = '면담.m4a'
+  importing: ImportState = { step: 'copying', done: 0, whole: 0 }
+  reading: {
+    session: string
+    done: (damaged?: boolean) => void
+    fail: (word: string) => void
+  } | null = null
 
   // the engine
   hears = true
@@ -307,6 +341,8 @@ export class VoicePhone {
         const fetch = args.fetch as { wifiOnly: boolean } | null
         this.asked.push({ note, fetch })
         if (!this.models.ready && !fetch) throw 'no-model'
+        // It reads them itself, so a place that only the app knows is of no use to it.
+        if (note?.sounds.some(({ file }) => !this.files.has(file))) throw 'sound'
         if (!this.models.ready) this.fetch = { bytes: 0, have: 0, waiting: null }
         this.hearing = note
         this.step = 'voices'
@@ -380,7 +416,7 @@ export class VoicePhone {
       case 'mobile_voice_note_compare': {
         const there = this.documents.get(args.key as string)?.bytes
         if (!there) return 'gone'
-        return Buffer.from(there).equals(this.files.get(file)!) ? 'same' : 'changed'
+        return Buffer.from(there).equals(Buffer.from(this.files.get(file)!)) ? 'same' : 'changed'
       }
       case 'mobile_voice_size':
         return this.files.get(file)!.length
@@ -391,6 +427,46 @@ export class VoicePhone {
       case 'mobile_voice_checksum': {
         const { at, length } = args as { at: number; length: number }
         return crcOf(this.files.get(file)!.slice(at, at + length))
+      }
+      case 'mobile_voice_import': {
+        const session = args.session as string
+        if (!this.json(`${session}/note.json`)) throw 'gone'
+        if (!this.picks) return null
+        this.files.set(`voice/sessions/${session}/audio/picked`, new Uint8Array(6_000).fill(7))
+        return { name: this.picks, bytes: 6_000 }
+      }
+      case 'mobile_voice_import_prepare': {
+        const session = args.session as string
+        return new Promise((done, fail) => {
+          this.reading = {
+            session,
+            done: (damaged = false) => {
+              const dir = `voice/sessions/${session}/audio/`
+              this.files.set(`${dir}0001.m4a`, this.files.get(`${dir}picked`)!)
+              this.files.delete(`${dir}picked`)
+              this.reading = null
+              done({ file: 'audio/0001.m4a', durationMs: 10_000, damaged })
+            },
+            fail: (word) => {
+              this.reading = null
+              fail(word)
+            },
+          }
+        })
+      }
+      case 'mobile_voice_import_state':
+        return this.importing
+      case 'mobile_voice_import_stop':
+        this.reading?.fail('stopped')
+        return null
+      case 'mobile_voice_sound': {
+        const { at = 0, length, fromMs, toMs } = args as unknown as WantedSound
+        const sound = this.files
+          .get(file)
+          ?.slice(at, length === undefined ? undefined : at + length)
+        if (!sound) throw 'gone'
+        if (toMs <= fromMs) throw 'not-a-sound'
+        return waveOf(toMs - fromMs)
       }
       case 'mobile_voice_build': {
         const build = `voice/build/${++this.made}.voicenote`
@@ -447,7 +523,7 @@ export class VoicePhone {
     }
   }
 
-  private prefs: MobileAppPrefs = {
+  prefs: MobileAppPrefs = {
     lang: 'ko',
     theme: 'system',
     hwpDefaultFormat: 'hwp',

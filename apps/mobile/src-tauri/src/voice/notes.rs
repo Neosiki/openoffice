@@ -324,7 +324,9 @@ impl Notes {
             .unwrap_or("voice.voicenote");
         let copy = dir.join(name);
         fs::rename(self.inside(build)?, &copy).map_err(failed)?;
-        let mime = MobileDocFormat::Voicenote.mime();
+        // Subtitles are no document of the app's.
+        let mime = MobileDocFormat::from_known_name(name)
+            .map_or("application/x-subrip", MobileDocFormat::mime);
         bridge
             .share_file_from_path(&copy, name, mime)
             .map_err(map_fs_error)

@@ -2,17 +2,17 @@ import { useState, useSyncExternalStore } from 'react'
 import { IconChevronRight } from '../../../components/MobileIcons'
 import { IconVoiceMic } from '../../../components/icons/voice'
 import { Sheet } from '../../../components/Sheet'
-import { Button, ChoiceGroup, iconPx, ListRow } from '../../../ds'
+import { Button, ChoiceGroup, iconPx, LinearProgress, ListRow } from '../../../ds'
 import { useMobileLocale, type MobileStringKey } from '../../../i18n'
+import type { ImportState } from '@genoffice/mobile-bridge/voice'
 import type { VoiceDocument } from '../document'
-import { languageName } from '../format'
+import { languageName, partOf, percentText } from '../format'
 import type { VoiceService } from '../host/service'
 import { remember, remembered } from '../remembered'
 import { VoiceFrame } from '../VoiceFrame'
-import { VOICE_LANGUAGES } from './languages'
+import { AUTO, languageChoices, VOICE_LANGUAGES } from './languages'
 import { useMeter, type Meter } from './useMeter'
 
-const AUTO = 'auto'
 const BARS = 20
 
 /** Loudness is heard in steps of equal ratio: the bars stand for 48 decibels. */
@@ -43,11 +43,12 @@ export function StartScreen({
   const [picking, setPicking] = useState<'microphone' | 'language' | null>(null)
   const [starting, setStarting] = useState(false)
   const [failure, setFailure] = useState<MobileStringKey | null>(null)
+  const [opening, setOpening] = useState<ImportState | 'picking' | null>(null)
   const { board } = service
   const engine = useSyncExternalStore(board.subscribe, board.getState, board.getState)
 
   const wanted = microphone === AUTO ? null : microphone
-  const meter = useMeter(service, wanted, !starting)
+  const meter = useMeter(service, wanted, !starting && opening === null)
   const { microphones, permission } = meter
   const known = microphones.find(({ id }) => id === microphone)
   // Without a choice it is the first one of the list.
@@ -64,6 +65,17 @@ export function StartScreen({
     setFailure(why)
     setStarting(false)
   }
+  const openSound = async () => {
+    setFailure(null)
+    setOpening('picking')
+    const why = await doc.openSound(language, (state) =>
+      // Until the first bytes come the person is still choosing.
+      setOpening((now) => (now === null || (now === 'picking' && state.done === 0) ? now : state)),
+    )
+    // When it was opened, the note takes the place of this screen.
+    setFailure(why)
+    setOpening(null)
+  }
   const pick = (what: 'microphone' | 'language', value: string) => {
     remember(what, value)
     if (what === 'microphone') setMicrophone(value)
@@ -71,14 +83,30 @@ export function StartScreen({
     setPicking(null)
   }
 
-  const languages = VOICE_LANGUAGES.filter((code) => code !== own)
-    .map((code) => ({ value: code, label: languageName(code, lang) }))
-    .sort((a, b) => a.label.localeCompare(b.label, lang))
-  if (VOICE_LANGUAGES.includes(own)) {
-    languages.unshift({ value: own, label: languageName(own, lang) })
-  }
   const chevron = <IconChevronRight size={iconPx('s')} />
 
+  if (opening !== null && opening !== 'picking') {
+    const { step, done, whole } = opening
+    // Reading is the longer part by far; what a copy is of is not always known.
+    const part = step === 'reading' && whole > 0 ? partOf(done, whole) : null
+    return (
+      <VoiceFrame title={t('voiceNewNote')} onBack={onBack}>
+        <div className="voice-group" data-testid="voice-opening">
+          <div className="voice-band-row">
+            <b className="voice-grow" role="status">
+              {t('voiceOpeningSound')}{' '}
+              {part !== null && <span className="voice-num">{percentText(part, lang)}</span>}
+            </b>
+            <Button onClick={() => doc.stopOpening()} data-testid="voice-opening-stop">
+              {t('cancel')}
+            </Button>
+          </div>
+          <LinearProgress label={t('voiceOpeningSound')} value={part ?? undefined} />
+          <p className="voice-caption">{t('voiceOpeningLong')}</p>
+        </div>
+      </VoiceFrame>
+    )
+  }
   return (
     <VoiceFrame
       title={t('voiceNewNote')}
@@ -92,11 +120,20 @@ export function StartScreen({
             icon={<IconVoiceMic size={iconPx('m')} />}
             busy={starting}
             busyLabel={t('voiceStarting')}
-            disabled={!meter.available}
+            disabled={!meter.available || opening !== null}
             onClick={() => void start()}
             data-testid="voice-start"
           >
             {t('voiceStartRecording')}
+          </Button>
+          <Button
+            variant="ghost"
+            wide
+            disabled={starting || opening !== null}
+            onClick={() => void openSound()}
+            data-testid="voice-open-sound"
+          >
+            {t('voiceOpenSound')}
           </Button>
         </>
       }
@@ -207,7 +244,7 @@ export function StartScreen({
             activation="manual"
             value={language}
             onChange={(value) => pick('language', value)}
-            options={[{ value: AUTO, label: t('voiceLanguageAuto') }, ...languages]}
+            options={[{ value: AUTO, label: t('voiceLanguageAuto') }, ...languageChoices(lang)]}
           />
         )}
       </Sheet>
