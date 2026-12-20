@@ -67,7 +67,8 @@ export const strings = {
   pause: 'Pause',
   resume: 'Go on recording',
   finish: 'Finish recording',
-  finishFailed: 'The recording could not be finished. Press again.',
+  finishFailed:
+    'The recording could not be finished. The sound so far is on this computer. Press again.',
   commandFailed: 'That is not possible right now. Press again in a moment.',
   wave: 'Loudness of the recording',
   memos: 'Memos',
@@ -107,6 +108,7 @@ export const strings = {
   settleAdded: '[Save] adds it to the end of the note. With [Later] the recording is kept as well.',
   later: 'Later',
   discard: 'Discard',
+  discarding: 'Discarding',
   discardTitle: 'Discard this recording?',
   discardNew: 'The sound is deleted. This cannot be undone.',
   discardAdded:
@@ -209,14 +211,19 @@ export const strings = {
   hearAgainText:
     'The text you corrected is replaced by new text, all at once when it is finished. While this tab is open, undo brings the old text back.',
   hearAgainNow: 'Write down again',
+  copyText: 'Copy all text',
+  copied: 'The whole text was copied, with names and times.',
+  copyFailed: 'It could not be copied. Press again.',
   deleteSound: 'Delete the sound, keep the text',
   deleteSoundTitle: 'Delete the sound of this note?',
   deleteSoundText:
     'This cannot be undone. The text, speakers and memos stay. After that you can no longer listen, write it down again or continue recording.',
   deleteSoundNow: 'Delete sound',
+  deletingSound: 'Deleting',
   whyBusy: 'It is being written down',
   whyNoSound: 'This note has no sound',
   whyNoEngine: 'This computer cannot write down speech',
+  whyNoText: 'There is no text yet',
   whyNotSaved: 'Save the note first',
   whyNotWritten: 'Only once everything is written down',
   whyReadOnly: 'This note can only be read',

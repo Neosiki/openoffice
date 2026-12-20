@@ -88,7 +88,7 @@ import {
   askToSettle,
   tell,
 } from './questions'
-import { RecordingDesk, withProgram, type Ended } from './recording-desk'
+import { NoAnswer, RecordingDesk, withProgram, type Ended } from './recording-desk'
 import { canHideWindow, RecordingTray, trayEntryOf, type TrayEntry } from './recording-tray'
 import { SoundServer } from './sound-server'
 import { UnsavedRecordings } from './unsaved'
@@ -980,20 +980,23 @@ async function finishAndSettle(
   const { desk } = voice()
   const session = desk.live?.session
   if (session === undefined) return true
+  let hangs = false
   settling.add(session)
   try {
     await desk.finish()
     if (view) await settleInTab(window, view, session)
     // Nobody else opens a note meanwhile: it may be this one.
     else await inTurn(await keysOf({ session }), () => settleWithoutTab(window, session))
-  } catch {
-    // The sound is in its folder and in the list of unsaved recordings.
+  } catch (error) {
+    // Else the sound is in its folder and in the list of unsaved recordings.
+    hangs = error instanceof NoAnswer
   } finally {
     settling.delete(session)
     if (view) send(view, VOICE_CHANNELS.reload)
     tellListeners()
   }
-  return true
+  if (hangs) await tell(window, tm('noAnswerMsg'))
+  return !hangs
 }
 
 async function settleInTab(

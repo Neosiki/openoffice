@@ -8,6 +8,7 @@ export function SettleDialog({
   added,
   lengthMs,
   saving,
+  discarding,
   error,
   onSave,
   onLater,
@@ -18,6 +19,7 @@ export function SettleDialog({
   /** of what was just recorded */
   lengthMs: number
   saving: boolean
+  discarding: boolean
   /** why it could not be saved or discarded */
   error: string | null
   onSave(): void
@@ -36,14 +38,14 @@ export function SettleDialog({
       <Dialog
         key="discard"
         title={t('discardTitle')}
-        onClose={() => setAsking(false)}
+        onClose={() => !discarding && setAsking(false)}
         buttons={
           <>
-            <Button first onClick={() => setAsking(false)}>
+            <Button first disabled={discarding} onClick={() => setAsking(false)}>
               {t('back')}
             </Button>
-            <Button kind="danger" onClick={onDiscard}>
-              {t('discard')}
+            <Button kind="danger" disabled={discarding} onClick={onDiscard}>
+              {t(discarding ? 'discarding' : 'discard')}
             </Button>
           </>
         }

@@ -3,6 +3,7 @@ import { useState, type ReactElement } from 'react'
 import { mergeSpeakers, renameSpeaker, type VoiceNote } from '@genoffice/voice-note'
 import { Button, IconButton } from '../components/controls'
 import { Menu } from '../components/Menu'
+import { useTyped } from '../components/use-typed'
 import { lengthText } from '../format'
 import { useI18n } from '../i18n/locale'
 import type { OpenNote } from '../note/open-note'
@@ -13,7 +14,6 @@ import { whoStays, type SpokenTime } from './shares'
 export const mergeAll = (note: VoiceNote, ids: readonly string[], into: string): VoiceNote =>
   ids.reduce((next, id) => mergeSpeakers(next, id, into), note)
 
-/** A field keeps what is typed, while the note keeps a name without spaces around it. */
 function NameField({
   person,
   given,
@@ -24,18 +24,17 @@ function NameField({
   open: OpenNote
 }): ReactElement {
   const { t } = useI18n()
-  const [typed, setTyped] = useState<string | null>(null)
+  const [shown, type, leave] = useTyped(given ?? '')
   return (
     <input
       className="vn-field vn-name-field"
       aria-label={t('nameOf', { name: person.name })}
       placeholder={person.name}
-      value={typed ?? given ?? ''}
-      onFocus={() => setTyped(given ?? '')}
-      onBlur={() => setTyped(null)}
-      onChange={(event) => {
-        setTyped(event.target.value)
-        open.edit(renameSpeaker(open.note, person.id, event.target.value), `name ${person.id}`)
+      value={shown}
+      onBlur={leave}
+      onChange={({ target: { value } }) => {
+        type(value, value.trim())
+        open.edit(renameSpeaker(open.note, person.id, value), `name ${person.id}`)
       }}
     />
   )

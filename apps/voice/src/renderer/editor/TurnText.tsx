@@ -57,6 +57,38 @@ function caretIn(element: HTMLElement): { start: number; collapsed: boolean } | 
   return { start: before.toString().length, collapsed: range.collapsed }
 }
 
+const caretRects = (element: HTMLElement): { caret: DOMRect; text: DOMRect } | null => {
+  const selection = getSelection()
+  if (!selection || selection.rangeCount === 0) return null
+  const [caret] = selection.getRangeAt(0).getClientRects()
+  const all = document.createRange()
+  all.selectNodeContents(element)
+  return { caret: caret ?? element.getBoundingClientRect(), text: all.getBoundingClientRect() }
+}
+
+/** Whether there is no line of this turn above the caret, or none below it. */
+function onEdgeLine(element: HTMLElement, way: 'up' | 'down'): boolean {
+  const rects = caretRects(element)
+  if (!rects) return false
+  const { caret, text } = rects
+  const half = caret.height / 2
+  return way === 'up' ? caret.top - half < text.top : caret.bottom + half > text.bottom
+}
+
+/** Into the nearest line of another turn, at the place above or below the caret. */
+function enterLine(from: HTMLElement, to: HTMLElement, way: 'up' | 'down'): void {
+  const x = caretRects(from)?.caret.left ?? 0
+  to.focus()
+  to.scrollIntoView({ block: 'nearest' })
+  const all = document.createRange()
+  all.selectNodeContents(to)
+  const { top, bottom, height } = all.getBoundingClientRect()
+  const y = way === 'up' ? bottom - Math.min(4, height / 2) : top + Math.min(4, height / 2)
+  const place = document.caretPositionFromPoint(x, y)
+  const inside = place && to.contains(place.offsetNode) && place.offsetNode !== to
+  placeCaret(to, inside ? place.offset : way === 'up' ? (to.textContent?.length ?? 0) : 0)
+}
+
 export function TurnText({
   turn,
   open,
@@ -141,8 +173,34 @@ export function TurnText({
       if (pasted) document.execCommand('insertText', false, pasted)
     }
     const onDrop = (event: DragEvent) => event.preventDefault()
+    /** An arrow key goes on into the turn before or after, as in one text. */
+    const onArrow = (event: KeyboardEvent): void => {
+      const caret = caretIn(element)
+      if (!caret?.collapsed || event.shiftKey || event.metaKey) return
+      const rtl = getComputedStyle(element).direction === 'rtl'
+      const { key } = event
+      const by =
+        key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : (key === 'ArrowLeft') !== rtl ? -1 : 1
+      const { turns } = open.note.transcript
+      const next = turns[turns.findIndex((one) => one.id === id) + by]
+      const there = next && textOfTurn(next.id)
+      if (!there) return
+      if (key === 'ArrowUp' || key === 'ArrowDown') {
+        const way = key === 'ArrowUp' ? 'up' : 'down'
+        if (!onEdgeLine(element, way)) return
+        event.preventDefault()
+        return enterLine(element, there, way)
+      }
+      if (caret.start !== (by < 0 ? 0 : (element.textContent?.length ?? 0))) return
+      event.preventDefault()
+      there.focus()
+      there.scrollIntoView({ block: 'nearest' })
+      placeCaret(there, by < 0 ? (there.textContent?.length ?? 0) : 0)
+    }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Backspace' || event.isComposing || event.ctrlKey || event.altKey) return
+      if (event.isComposing || event.ctrlKey || event.altKey) return
+      if (event.key.startsWith('Arrow')) return onArrow(event)
+      if (event.key !== 'Backspace') return
       const caret = caretIn(element)
       if (!caret?.collapsed || caret.start > 0) return
       const { turns } = open.note.transcript

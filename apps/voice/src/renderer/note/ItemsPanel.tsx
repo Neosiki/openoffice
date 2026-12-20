@@ -30,7 +30,11 @@ export function ItemsPanel({
               item={item}
               time={formatNoteTime(item.atMs)}
               onTime={() => onListen(item.atMs)}
-              onEdit={readOnly ? null : (text) => open.edit(editItem(open.note, item.id, text))}
+              onEdit={
+                readOnly
+                  ? null
+                  : (text) => open.edit(editItem(open.note, item.id, text), `item ${item.id}`)
+              }
               onRemove={() => open.edit(removeItem(open.note, item.id))}
             />
           ))}

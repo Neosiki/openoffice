@@ -1,30 +1,31 @@
 /** Marks and memos of the recording that runs. Each is kept on the disk at once. */
-import { useRef, useState, type ReactElement, type RefObject } from 'react'
+import { useRef, useState, type Dispatch, type ReactElement, type SetStateAction } from 'react'
 import { useImeEnterGuard } from '@genoffice/ui'
 import { formatNoteTime, type NoteItem } from '@genoffice/voice-note'
 import { IconButton } from '../components/controls'
 import { Icon } from '../components/icons'
+import { useTyped } from '../components/use-typed'
 import { useI18n } from '../i18n/locale'
 
 export function Memos({
   items,
   fromMs,
-  typed,
+  text,
+  onText,
   onFailed,
 }: {
   items: readonly NoteItem[]
   /** where this recording begins in its note */
   fromMs: number
-  /** What is written and not entered yet, for whoever ends the recording. */
-  typed: RefObject<string>
+  /** What is written and not entered yet. Whoever ends the recording keeps it as well. */
+  text: string
+  onText: Dispatch<SetStateAction<string>>
   onFailed(): void
 }): ReactElement {
   const { t } = useI18n()
-  const [text, setText] = useState('')
   const [adding, setAdding] = useState(false)
   const ime = useImeEnterGuard()
   const input = useRef<HTMLInputElement>(null)
-  typed.current = text
 
   const add = async () => {
     const wanted = text.trim()
@@ -33,7 +34,7 @@ export function Memos({
     try {
       await window.voiceApi.addItem({ kind: 'memo', text: wanted })
       // What was typed meanwhile stays.
-      setText((now) => (now.trim() === wanted ? '' : now))
+      onText((now) => (now.trim() === wanted ? '' : now))
     } catch {
       onFailed()
     } finally {
@@ -51,6 +52,7 @@ export function Memos({
             key={item.id}
             item={item}
             time={formatNoteTime(item.atMs + fromMs)}
+            later
             onEdit={(text) => void window.voiceApi.editItem(item.id, text).catch(onFailed)}
             onRemove={() => void window.voiceApi.removeItem(item.id).catch(onFailed)}
           />
@@ -62,7 +64,7 @@ export function Memos({
         aria-label={t('writeMemo')}
         placeholder={t('memoHint')}
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => onText(event.target.value)}
         onCompositionStart={ime.handleCompositionStart}
         onCompositionEnd={ime.handleCompositionEnd}
         onKeyDown={(event) => {
@@ -74,16 +76,22 @@ export function Memos({
   )
 }
 
-/** A mark or a memo, which can be written over and deleted. */
+/**
+ * A mark or a memo, which can be written over and deleted. Every letter is kept at
+ * once: a save does not take the keyboard out of the field first.
+ */
 export function ItemRow({
   item,
   time,
+  later = false,
   onTime,
   onEdit,
   onRemove,
 }: {
   item: NoteItem
   time: string
+  /** `item` has what `onEdit` got only after a moment. */
+  later?: boolean
   /** goes to its time, where there is something to go to */
   onTime?: () => void
   /** null: it is only read */
@@ -91,15 +99,23 @@ export function ItemRow({
   onRemove(): void
 }): ReactElement {
   const { t } = useI18n()
-  const [draft, setDraft] = useState<string | null>(null)
+  const [shown, type, leave] = useTyped(item.text)
+  /** what it was when the person began to change it */
+  const before = useRef<string | null>(null)
   const ime = useImeEnterGuard()
-  const keep = () => {
-    if (draft === null) return
-    setDraft(null)
-    const text = draft.trim()
+  const change = (value: string) => {
+    before.current ??= item.text
+    const text = value.trim()
     // A memo without a word would not be seen any more; there is a button to delete it.
-    if (text === item.text || (text === '' && item.kind === 'memo')) return
-    onEdit?.(text)
+    const stays = text === '' && item.kind === 'memo'
+    type(value, later ? null : stays ? item.text : text)
+    if (!stays && text !== item.text) onEdit?.(text)
+  }
+  const done = (takeBack: boolean) => {
+    const text = before.current
+    before.current = null
+    leave()
+    if (text !== null && takeBack && text !== item.text) onEdit?.(text)
   }
   return (
     <li>
@@ -116,15 +132,15 @@ export function ItemRow({
         aria-label={t('editMemo', { time })}
         placeholder={item.kind === 'mark' ? t('mark') : undefined}
         readOnly={!onEdit}
-        value={draft ?? item.text}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={keep}
+        value={shown}
+        onChange={(event) => change(event.target.value)}
+        onBlur={() => done(shown.trim() === '' && item.kind === 'memo')}
         onCompositionStart={ime.handleCompositionStart}
         onCompositionEnd={ime.handleCompositionEnd}
         onKeyDown={(event) => {
           if (ime.isImeConfirm(event.nativeEvent)) return
-          if (event.key === 'Enter') keep()
-          if (event.key === 'Escape') setDraft(null)
+          if (event.key === 'Enter') done(shown.trim() === '' && item.kind === 'memo')
+          if (event.key === 'Escape') done(true)
         }}
       />
       {onEdit && <IconButton icon="trash" label={t('removeMemo', { time })} onClick={onRemove} />}

@@ -39,10 +39,12 @@ export function HearAgainDialog({
 }
 
 export function DeleteSoundDialog({
+  deleting,
   error,
   onDelete,
   onClose,
 }: {
+  deleting: boolean
   error: string | null
   onDelete(): void
   onClose(): void
@@ -51,14 +53,14 @@ export function DeleteSoundDialog({
   return (
     <Dialog
       title={t('deleteSoundTitle')}
-      onClose={onClose}
+      onClose={() => !deleting && onClose()}
       buttons={
         <>
-          <Button first onClick={onClose}>
+          <Button first disabled={deleting} onClick={onClose}>
             {t('back')}
           </Button>
-          <Button kind="danger" onClick={onDelete}>
-            {t('deleteSoundNow')}
+          <Button kind="danger" disabled={deleting} onClick={onDelete}>
+            {t(deleting ? 'deletingSound' : 'deleteSoundNow')}
           </Button>
         </>
       }

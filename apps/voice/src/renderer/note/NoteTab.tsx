@@ -1,7 +1,13 @@
 /** The tab of a note: its text, its people and its sound, and what becomes of a new recording. */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { FindPanel, useAutoSavePref, type FindFocusRequest } from '@genoffice/ui'
-import { addItem, speakerNames, speakerNumbers, type VoiceNote } from '@genoffice/voice-note'
+import {
+  addItem,
+  noteToPlainText,
+  speakerNames,
+  speakerNumbers,
+  type VoiceNote,
+} from '@genoffice/voice-note'
 import { noteLabels } from '../../shared/labels'
 import { Button } from '../components/controls'
 import { Frame } from '../components/Frame'
@@ -82,7 +88,9 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
   const models = useModels()
   const [getting, setGetting] = useState(false)
   const [asking, setAsking] = useState<'again' | 'delete-sound' | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [discarding, setDiscarding] = useState(false)
   const [discardError, setDiscardError] = useState(false)
   const [starting, setStarting] = useState(false)
   const [autoSave, setAutoSave] = useAutoSavePref('voice.autoSave', window.voiceApi)
@@ -149,8 +157,14 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
   }
   const discard = async () => {
     setDiscardError(false)
-    // The start screen, or the note as it was, comes by itself.
-    await window.voiceApi.discardRecording().catch(() => setDiscardError(true))
+    setDiscarding(true)
+    try {
+      // The start screen, or the note as it was, comes by itself.
+      await window.voiceApi.discardRecording()
+    } catch {
+      setDiscardError(true)
+      setDiscarding(false)
+    }
   }
 
   // ---- what the person can do -----------------------------------------------------
@@ -181,11 +195,25 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
     setAsking(null)
     void window.voiceApi.hearAgain(language)
   }
+  const copyText = async () => {
+    const text = noteToPlainText(open.note, noteLabels(lang), {
+      speakers: true,
+      times: true,
+      items: false,
+    })
+    await navigator.clipboard.writeText(text).then(
+      () => say(t('copied')),
+      () => say(t('copyFailed')),
+    )
+  }
   const deleteSound = async () => {
     player.pause()
+    setDeleteError(null)
+    setDeleting(true)
     const result = await window.voiceApi
       .deleteSound()
       .catch(() => ({ ok: false, error: t('saveFailed') }) as const)
+    setDeleting(false)
     if (result.ok) setAsking(null)
     else setDeleteError(result.error)
   }
@@ -258,6 +286,12 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
   const notDeleted =
     cannot ?? (transcript.state !== 'done' ? 'whyNotWritten' : saved ? null : 'whyNotSaved')
   const menu: MenuItem[] = [
+    {
+      key: 'copy',
+      content: t('copyText'),
+      ...(transcript.turns.length === 0 && { whyNot: t('whyNoText') }),
+      run: () => void copyText(),
+    },
     {
       key: 'again',
       content: t('hearAgain'),
@@ -343,7 +377,12 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
           <Button onClick={() => void save()}>{t('tryAgain')}</Button>
         </div>
       )}
-      <HearingBar view={view} models={models} onGetModels={() => void askForModels()} />
+      <HearingBar
+        view={view}
+        models={models}
+        onStop={() => void open.stopHearing()}
+        onGetModels={() => void askForModels()}
+      />
       <div className="vn-body">
         {side && (
           <aside className="vn-side" aria-label={t('side')}>
@@ -411,6 +450,7 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
           added={unsavedSound === 'append'}
           lengthMs={newLength(note, unsavedSound === 'append')}
           saving={view.saving}
+          discarding={discarding}
           error={
             discardError
               ? t('discardFailed')
@@ -434,6 +474,7 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
       )}
       {asking === 'delete-sound' && (
         <DeleteSoundDialog
+          deleting={deleting}
           error={deleteError}
           onDelete={() => void deleteSound()}
           onClose={() => setAsking(null)}

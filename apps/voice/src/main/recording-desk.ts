@@ -63,6 +63,15 @@ interface Live extends LiveRecording {
   recording: Recording
 }
 
+/** A recorder that hangs does not answer at all. It still has the sound. */
+export class NoAnswer extends Error {
+  constructor() {
+    super('the recorder does not answer')
+    this.name = 'NoAnswer'
+  }
+}
+const FINISH_WAIT_MS = 20_000
+
 const LOOK_AGAIN_MS = 5_000
 const WRITE_AGAIN_MS = 2_000
 
@@ -264,9 +273,26 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
   /**
    * Ends it and keeps everything. Resolves when the last of it is on the disk, also
    * when the recorder dies over it. One that was given up may still come back; then
-   * it is asked again.
+   * it is asked again. Rejects with `NoAnswer` after a while: nobody is left
+   * waiting for a recorder that hangs, and it can be asked once more.
    */
-  async finish(): Promise<Ended> {
+  async finish(waitMs = FINISH_WAIT_MS): Promise<Ended> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const over = new AbortController()
+    const tooLong = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        over.abort()
+        reject(new NoAnswer())
+      }, waitMs)
+    })
+    try {
+      return await Promise.race([this.askToFinish(over.signal), tooLong])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  private async askToFinish(over: AbortSignal): Promise<Ended> {
     const live = this.mine()
     const ended = new Promise<Ended>((resolve) => this.once('ended', resolve))
     const isLost = (): boolean => live.trouble === 'lost'
@@ -274,7 +300,7 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
       isLost()
         ? Promise.resolve()
         : new Promise((resolve) => live.recording.once('lost', () => resolve()))
-    while (this.current === live) {
+    while (this.current === live && !over.aborted) {
       if (isLost()) {
         try {
           await this.host.tool.recover(this.host.folders.dir(live.session))

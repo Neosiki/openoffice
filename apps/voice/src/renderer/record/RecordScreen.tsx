@@ -63,9 +63,11 @@ export function RecordScreen({ screen }: { screen: RecordingScreen }): ReactElem
   const live = useLive(screen)
   const { status, trouble, maySleep, appendFromMs, items } = live
   const newMicrophone = useNewMicrophone(status)
-  const typed = useRef('')
+  /** what is written and not entered yet */
+  const [memo, setMemo] = useState('')
   const [failure, setFailure] = useState<StringKey | null>(null)
   const [finishing, setFinishing] = useState(false)
+  const [retrying, setRetrying] = useState(false)
   const state = stateText(live)
   const recording = state === 'recording'
   const paused = status.state === 'paused'
@@ -80,11 +82,22 @@ export function RecordScreen({ screen }: { screen: RecordingScreen }): ReactElem
   const mark = () => void window.voiceApi.addItem({ kind: 'mark', text: '' }).catch(memoFailed)
   const finish = async () => {
     setFinishing(true)
-    const memo = typed.current.trim()
+    const text = memo.trim()
     // A memo that could not be kept is no reason to go on recording.
-    if (memo) await window.voiceApi.addItem({ kind: 'memo', text: memo }).catch(() => {})
+    if (text) {
+      await window.voiceApi.addItem({ kind: 'memo', text }).then(
+        () => setMemo((now) => (now.trim() === text ? '' : now)),
+        () => {},
+      )
+    }
     // When it worked, the note takes the place of this screen.
     if (!(await order({ type: 'finish' }, 'finishFailed'))) setFinishing(false)
+  }
+
+  const retry = async () => {
+    setRetrying(true)
+    await order({ type: 'retry' })
+    setRetrying(false)
   }
 
   const markNow = useRef(mark)
@@ -103,7 +116,7 @@ export function RecordScreen({ screen }: { screen: RecordingScreen }): ReactElem
   const notices = status.notices.filter(
     ({ type }) => type !== 'ask-after-break' && type !== 'ask-after-sleep',
   )
-  const busy = finishing || state === 'finishing' || trouble === 'restarting'
+  const busy = finishing || retrying || state === 'finishing' || trouble === 'restarting'
   return (
     <main className="vn-mid">
       <div className="vn-record" data-state={state}>
@@ -149,11 +162,20 @@ export function RecordScreen({ screen }: { screen: RecordingScreen }): ReactElem
             <h2>{t('noticeLost')}</h2>
             <p>{t('lostDetail')}</p>
             <div className="vn-row">
-              <Button onClick={() => void order({ type: 'retry' })}>{t('tryAgain')}</Button>
+              <Button disabled={busy} onClick={() => void retry()}>
+                {t(retrying ? 'restarting' : 'tryAgain')}
+              </Button>
             </div>
           </section>
         )}
-        {!trouble && <Questions status={status} order={(command) => void order(command)} />}
+        {!trouble && (
+          <Questions
+            status={status}
+            finishing={finishing}
+            onFinish={() => void finish()}
+            order={(command) => void order(command)}
+          />
+        )}
         {newMicrophone && (
           <p className="vn-say" role="status">
             {t('microphoneNow', { name: newMicrophone })}
@@ -186,7 +208,13 @@ export function RecordScreen({ screen }: { screen: RecordingScreen }): ReactElem
             {t('lidStops')} {status.power.screenKeptOn && t('screenStaysOn')}
           </p>
         )}
-        <Memos items={items} fromMs={appendFromMs} typed={typed} onFailed={memoFailed} />
+        <Memos
+          items={items}
+          fromMs={appendFromMs}
+          text={memo}
+          onText={setMemo}
+          onFailed={memoFailed}
+        />
       </div>
     </main>
   )

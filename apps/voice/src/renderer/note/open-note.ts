@@ -163,6 +163,11 @@ export class OpenNote {
     this.draftTimer = null
   }
 
+  /** Something was changed that the app does not have yet. */
+  get unsent(): boolean {
+    return this.draftTimer !== null
+  }
+
   /** Sends what has not been sent yet. */
   async writeDraft(): Promise<void> {
     if (!this.draftTimer) return
@@ -232,15 +237,16 @@ export class OpenNote {
   // ---- the engine --------------------------------------------------------------------
 
   hears(hearing: HearingState): void {
-    // A person stopped "transcribe again": what it had is thrown away.
-    if (
-      hearing.kind === 'idle' &&
-      this.view.hearing.kind === 'hearing' &&
-      this.view.hearing.again
-    ) {
-      this.redo = null
-    }
     this.show({ hearing })
+  }
+
+  /**
+   * Only a person's [Stop] throws away what "transcribe again" has so far. The
+   * engine also rests by itself, as during a save, and goes on after that.
+   */
+  async stopHearing(): Promise<void> {
+    await this.api.stopHearing()
+    this.redo = null
   }
 
   heardRecord(record: HeardRecord, again: boolean): void {

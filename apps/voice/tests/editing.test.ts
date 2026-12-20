@@ -204,6 +204,41 @@ describe('the text', () => {
   })
 })
 
+describe('the arrow keys', () => {
+  const place = () => {
+    const range = getSelection()!.getRangeAt(0)
+    const turn = range.startContainer.parentElement!.closest('[data-text]')!
+    return [turn.getAttribute('data-text'), range.startOffset]
+  }
+
+  it('go on into the turn before and after', async () => {
+    await show()
+    const end = textOf('t0').textContent!.length
+    caretAt(textOf('t0'), end - 1)
+    await key(textOf('t0'), { key: 'ArrowRight' })
+    expect(place()).toEqual(['t0', end - 1])
+    caretAt(textOf('t0'), end)
+    await key(textOf('t0'), { key: 'ArrowRight' })
+    expect(place()).toEqual(['t1', 0])
+    expect(document.activeElement).toBe(textOf('t1'))
+    await key(textOf('t1'), { key: 'ArrowLeft' })
+    expect(place()).toEqual(['t0', end])
+    caretAt(textOf('t0'), 0)
+    await key(textOf('t0'), { key: 'ArrowLeft' })
+    expect(place()).toEqual(['t0', 0])
+  })
+
+  it('leave a letter alone that is being put together, and a choice of words', async () => {
+    await show()
+    const end = textOf('t0').textContent!.length
+    caretAt(textOf('t0'), end)
+    await key(textOf('t0'), { key: 'ArrowRight', isComposing: true })
+    await key(textOf('t0'), { key: 'ArrowRight', shiftKey: true })
+    await key(textOf('t0'), { key: 'ArrowRight', ctrlKey: true })
+    expect(place()).toEqual(['t0', end])
+  })
+})
+
 describe('the people', () => {
   const panel = () => host.querySelector<HTMLElement>('.vn-side')!
   const panelNames = () =>
@@ -235,6 +270,14 @@ describe('the people', () => {
     expect(colours('.vn-side .vn-spot')).toEqual(['0', '1', '2', '3', '4', '5', '6', '7'])
     expect(colours('.vn-lane')).toEqual(colours('.vn-side .vn-spot'))
     expect(colours('.vn-turn .vn-spot')).toEqual(['0', '1', '0', '0', '2'])
+  })
+
+  it('have the name in its field that an undo brings back', async () => {
+    await show()
+    const name = panel().querySelector<HTMLInputElement>('.vn-name-field')!
+    await field(name, '김지민')
+    await undo(name)
+    expect([name.value, name.placeholder, names()[0]]).toEqual(['', '화자 1', '화자 1'])
   })
 
   it('of one turn can be somebody else, or somebody new', async () => {
@@ -285,6 +328,42 @@ describe('the people', () => {
     FakeAudio.last.currentTime = 9.1
     await settle(40)
     expect(FakeAudio.last.paused).toBe(true)
+  })
+})
+
+describe('a memo', () => {
+  const memo = () => host.querySelector<HTMLInputElement>('.vn-memo')!
+  const withMemo = (text = '인쇄 100부'): Partial<NoteScreen> => {
+    const note = talk()
+    const items = [{ id: 'm', kind: 'memo' as const, atMs: 1_000, text }]
+    return { note: { ...note, notes: { ...note.notes, items } } }
+  }
+  const savedMemo = () => page.api.save.mock.lastCall![0].note.notes.items[0]!.text
+
+  it('is in the note letter by letter, also in a save that leaves the keyboard in it', async () => {
+    await show(withMemo())
+    await field(memo(), '인쇄 30')
+    await field(memo(), '인쇄 300부')
+    expect(page.api.setDirty).toHaveBeenLastCalledWith(true)
+    await act(async () => page.draftNow())
+    expect(page.api.writeDraft.mock.lastCall![0].notes.items[0]!.text).toBe('인쇄 300부')
+    await act(async () => page.askToSave())
+    expect([savedMemo(), memo().value]).toEqual(['인쇄 300부', '인쇄 300부'])
+    await undo(memo())
+    expect(memo().value).toBe('인쇄 100부')
+  })
+
+  it('can be emptied to write another, and is what it was when nothing is written', async () => {
+    await show(withMemo())
+    await field(memo(), '인')
+    await field(memo(), '')
+    expect(memo().value).toBe('')
+    await act(async () => memo().blur())
+    expect(memo().value).toBe('인쇄 100부')
+    await field(memo(), '인쇄 2')
+    await key(memo(), { key: 'Escape' })
+    await act(async () => page.askToSave())
+    expect([savedMemo(), memo().value]).toEqual(['인쇄 100부', '인쇄 100부'])
   })
 })
 
@@ -422,6 +501,32 @@ describe('the rest of what a note can do', () => {
     expect(unsaved.transcript.turns[0]!.text).toBe('고친 글')
     expect(host.querySelector('.vn-toast')!.textContent).toContain('다시 설치')
     expect(button('이어서 녹음').disabled).toBe(false)
+  })
+
+  it('copies the whole text with names and times', async () => {
+    const copied: string[] = []
+    vi.stubGlobal('navigator', {
+      clipboard: { writeText: (text: string) => Promise.resolve(void copied.push(text)) },
+    })
+    await show()
+    await click('노트 메뉴')
+    await click('글 모두 복사')
+    vi.unstubAllGlobals()
+    expect(copied[0]).toContain('화자 1 00:00\n표지 사진은 새로 찍죠\n\n화자 2 00:04\n좋아요')
+    expect(host.querySelector('.vn-toast')!.textContent).toContain('복사했습니다')
+  })
+
+  it('does not say that it is too late while the sound is being deleted', async () => {
+    let done: () => void = () => {}
+    page.api.deleteSound.mockReturnValue(new Promise((go) => (done = () => go({ ok: true }))))
+    await show()
+    await click('노트 메뉴')
+    await click('소리 지우고 글만 남기기')
+    await click('소리 지우기')
+    expect(button('지우는 중').disabled).toBe(true)
+    await act(async () => done())
+    expect(page.api.deleteSound).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
   })
 
   it('deletes the sound only of a note that is saved, and after a question', async () => {

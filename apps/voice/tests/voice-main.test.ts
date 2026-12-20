@@ -373,6 +373,29 @@ describe('a recording', () => {
     expect((await tab.load('note')).note.manifest.durationMs).toBe(5_000)
   })
 
+  it('that nobody answers for is not waited for without an end, and can be finished later', async () => {
+    const { tab, recorder } = await recording()
+    recorder.finish = () => new Promise(() => {})
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const done = tab.ask('command', { type: 'finish' })
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(await done).toBe(false)
+      electron.answers = ['녹음 마치고 닫기']
+      const closes = tab.mayClose()
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(await closes).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(electron.questions.at(-1)).toContain('지금까지의 소리는 이 PC에 남아 있습니다')
+    expect(FakeRecording.running).toBe(recorder)
+    recorder.finish = FakeRecording.prototype.finish
+    expect(await tab.ask('command', { type: 'finish' })).toBe(true)
+    await reloaded(tab)
+    expect((await tab.load('note')).note.manifest.durationMs).toBe(5_000)
+  })
+
   it('that was given up and comes back is a recording again', async () => {
     const { tab, recorder } = await recording()
     recorder.emit('lost', 'internal')
