@@ -47,16 +47,17 @@ internal class HearNotices(private val context: Context, language: String?) {
         }
         val title = if (fetch != null && current == null) R.string.ieum_voice_fetching else R.string.ieum_voice_hearing
         builder.setContentTitle(texts.getString(title))
+        val step = current?.getString("step")
         val done = when {
+            step == "alike" -> null
             current != null -> share(current.getLong("atMs"), current.getLong("durationMs"))
             fetch != null -> share(fetch.getLong("have"), fetch.getLong("bytes"))
             else -> null
         }
-        val voices = current?.getString("step") == "voices"
         if (done == null) builder.setProgress(0, 0, true) else builder.setProgress(100, done, false)
         val text = when {
             current != null && resting -> R.string.ieum_voice_hearing_resting
-            voices -> R.string.ieum_voice_hearing_voices
+            step == "voices" || step == "alike" -> R.string.ieum_voice_hearing_voices
             current == null && fetch?.isNull("waiting") == false ->
                 if (fetch.getString("waiting") == "wifi") R.string.ieum_voice_fetching_wifi
                 else R.string.ieum_voice_fetching_network

@@ -56,6 +56,20 @@ pub struct HearNote {
     /// recorded, or to hear everything anew, drop it first ([`drop_heard`]).
     #[serde(default)]
     pub from_ms: u64,
+    /// Whether to find out which voices are one person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alike: Option<HearAlike>,
+}
+
+/// The engine takes the voices from `heard.json`, or from the `voices` of `note.json` when the text
+/// is saved: those of a long note are too much to be handed from one process to another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum HearAlike {
+    /// Before the words.
+    First,
+    /// That and nothing else. Nobody waits for it, so it ends with `done` also when it fails.
+    Only,
 }
 
 /// Leave to fetch the models that are missing.
@@ -71,6 +85,8 @@ pub struct FetchModels {
 pub enum HearStep {
     Voices,
     Words,
+    /// Two voices are compared.
+    Alike,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

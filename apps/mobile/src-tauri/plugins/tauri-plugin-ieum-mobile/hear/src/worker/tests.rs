@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use super::*;
-use crate::engine::Parts;
+use crate::engine::{Parts, Voices};
 use crate::heard::Stretch;
 use crate::pieces::{Ear, Heard, Span};
 
@@ -12,6 +12,8 @@ use crate::pieces::{Ear, Heard, Span};
 struct Fake {
     stop: CancelToken,
     slow: bool,
+    /// Voices cannot be told apart.
+    deaf: bool,
     loads: Arc<AtomicUsize>,
 }
 
@@ -26,8 +28,35 @@ fn work(stop: &CancelToken, slow: bool) -> Result<(), Trouble> {
 }
 
 impl Engine for Fake {
-    fn voices(&mut self, parts: Parts) -> Result<Vec<Stretch>, Trouble> {
+    fn voices(&mut self) -> Result<Box<dyn Voices>, Trouble> {
         self.loads.fetch_add(1, Ordering::SeqCst);
+        Ok(Box::new(Fake {
+            stop: self.stop.clone(),
+            slow: self.slow,
+            deaf: self.deaf,
+            ..Default::default()
+        }))
+    }
+
+    fn words(&mut self, language: Option<&str>) -> Result<Box<dyn Ear>, Trouble> {
+        self.loads.fetch_add(1, Ordering::SeqCst);
+        match language {
+            Some("el") => Err(Trouble::NoModel),
+            Some("pl") => panic!("a fault of our own"),
+            _ => Ok(Box::new(Fake {
+                stop: self.stop.clone(),
+                slow: self.slow,
+                ..Default::default()
+            })),
+        }
+    }
+}
+
+impl Voices for Fake {
+    fn tell_apart(&mut self, parts: Parts) -> Result<Vec<Stretch>, Trouble> {
+        if self.deaf {
+            return Err(Trouble::Engine);
+        }
         let mut samples = 0;
         while let Some(part) = parts()? {
             samples += part.len();
@@ -47,19 +76,6 @@ impl Engine for Fake {
             },
         ])
     }
-
-    fn words(&mut self, language: Option<&str>) -> Result<Box<dyn Ear>, Trouble> {
-        self.loads.fetch_add(1, Ordering::SeqCst);
-        match language {
-            Some("el") => Err(Trouble::NoModel),
-            Some("pl") => panic!("a fault of our own"),
-            _ => Ok(Box::new(Fake {
-                stop: self.stop.clone(),
-                slow: self.slow,
-                ..Default::default()
-            })),
-        }
-    }
 }
 
 impl Default for Fake {
@@ -67,6 +83,7 @@ impl Default for Fake {
         Self {
             stop: CancelToken::new(),
             slow: false,
+            deaf: false,
             loads: Arc::default(),
         }
     }
@@ -95,6 +112,13 @@ const MINUTES: u64 = 120_000;
 
 impl Bench {
     fn new(slow: bool) -> Self {
+        Self::with(Fake {
+            slow,
+            ..Default::default()
+        })
+    }
+
+    fn with(fake: Fake) -> Self {
         let dir = tempfile::tempdir().unwrap();
         for session in ["a", "b"] {
             let folder = dir.path().join("voice/sessions").join(session);
@@ -106,16 +130,21 @@ impl Bench {
         let worker = Worker::new(dir.path().join("voice"), move |stop| {
             Box::new(Fake {
                 stop,
-                slow,
                 loads: counted,
+                ..fake
             })
         });
         Self { dir, worker, loads }
     }
 
     fn add(&self, session: &str, language: &str) {
+        self.ask(session, language, Value::Null);
+    }
+
+    fn ask(&self, session: &str, language: &str, alike: Value) {
         let job = json!({
             "session": session, "run": "r1", "durationMs": MINUTES, "language": language,
+            "alike": alike,
             "sounds": [{ "file": format!("voice/sessions/{session}/sound"), "raw": true,
                          "startMs": 0, "durationMs": MINUTES }],
         });
@@ -362,4 +391,97 @@ fn trouble_ends_one_note_with_its_word() {
     assert_eq!(b.ended(), yes("gone disk"));
     b.add("b", "auto");
     assert_eq!(b.ended(), yes("b done"));
+}
+
+/// A note whose text is saved, with two voices that never speak at the same time.
+fn saved(b: &Bench) {
+    let speaks = |voice: u64| {
+        let at = move |window: u64| (window + voice * 10) * 30_000;
+        (0..10).map(move |w| json!({ "voice": voice, "startMs": at(w), "endMs": at(w) + 5000 }))
+    };
+    let stretches: Vec<Value> = (0..2).flat_map(speaks).collect();
+    let note = json!({ "kind": "transcribe", "voices": { "run": "r0", "stretches": stretches } });
+    let folder = b.dir.path().join("voice/sessions/a");
+    fs::write(folder.join("note.json"), note.to_string()).unwrap();
+}
+
+#[test]
+fn whether_two_voices_are_one_person_is_found_out_quietly() {
+    let b = Bench::new(false);
+    saved(&b);
+    b.ask("a", "auto", "only".into());
+    let now = b.until(|l| l["current"]["session"] == "a");
+    assert_eq!(
+        (&now["current"]["step"], &now["current"]["quiet"]),
+        (&json!("alike"), &json!(true))
+    );
+    let ended = b.until(|l| l["type"] == "ended");
+    assert_eq!(
+        (&ended["why"], &ended["quiet"]),
+        (&json!("done"), &json!(true))
+    );
+    // Nothing else is written, and no words were looked for.
+    assert_eq!(
+        b.file("a"),
+        [json!({ "kind": "alike", "groups": [[0, 1]] })]
+    );
+    assert_eq!(b.loads.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn it_is_found_out_before_the_words_when_it_is_asked_for_first() {
+    let b = Bench::new(false);
+    b.ask("a", "auto", "first".into());
+    assert_eq!(b.ended(), yes("a done"));
+    let kinds: Vec<Value> = b.file("a").iter().map(|r| r["kind"].clone()).collect();
+    assert_eq!(kinds[..4], ["start", "voices", "alike", "piece"]);
+    assert_eq!(pieces(&b.file("a")), WHOLE);
+    // Asked for once more, there is nothing left to do.
+    let heard = b.file("a");
+    b.ask("a", "auto", "only".into());
+    assert_eq!(b.ended(), yes("a done"));
+    assert_eq!(b.file("a"), heard);
+}
+
+#[test]
+fn a_note_is_done_although_its_voices_cannot_be_compared() {
+    let b = Bench::with(Fake {
+        deaf: true,
+        ..Default::default()
+    });
+    saved(&b);
+    b.ask("a", "auto", "only".into());
+    assert_eq!(b.ended(), yes("a done"));
+    // Nobody knows its voices.
+    b.ask("b", "auto", "only".into());
+    assert_eq!(b.ended(), yes("b done"));
+    assert!(b.file("a").is_empty() && b.file("b").is_empty());
+}
+
+#[test]
+fn comparing_makes_way_at_once_and_is_done_again() {
+    let b = Bench::new(true);
+    saved(&b);
+    b.ask("a", "auto", "only".into());
+    b.until(|l| l["current"]["step"] == "alike");
+    for rest in [Rest::Pause, Rest::LetGo] {
+        thread::sleep(Duration::from_millis(50));
+        b.worker.rest(rest);
+        thread::sleep(Duration::from_millis(300));
+        assert!(b.file("a").is_empty());
+        b.worker.rest(Rest::No);
+    }
+    assert_eq!(b.ended(), yes("a done"));
+    assert_eq!(
+        b.file("a"),
+        [json!({ "kind": "alike", "groups": [[0, 1]] })]
+    );
+
+    // Stopped, it leaves nothing behind.
+    fs::remove_file(b.dir.path().join("voice/sessions/a/heard.json")).unwrap();
+    b.ask("a", "auto", "only".into());
+    b.until(|l| l["current"]["step"] == "alike" && l["working"] == true);
+    b.worker.stop(Some("a"), "hot");
+    assert_eq!(b.ended(), yes("a hot"));
+    assert!(b.file("a").is_empty());
 }
