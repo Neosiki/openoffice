@@ -12,6 +12,8 @@ public final class TestInput: VoiceInput {
     /// What there is to open, best first, and whether opening works.
     public var present = [VoiceMicrophone(id: "phone", name: "Test")]
     public var refusal: VoiceInputError?
+    /// The id of a microphone that opens and gives nothing but zeros.
+    public var dead: String?
     public private(set) var opened: [String?] = []
     public private(set) var isOpen = false
 
@@ -20,6 +22,7 @@ public final class TestInput: VoiceInput {
     private let queue = DispatchQueue(label: "test-input", qos: .userInteractive)
     private var timer: DispatchSourceTimer?
     private var next: Int64 = 0
+    private var silent = false
 
     public init() {}
 
@@ -33,6 +36,7 @@ public final class TestInput: VoiceInput {
             throw VoiceInputError.failed
         }
         isOpen = true
+        silent = microphone.id == dead
         next = VoiceCore.bootMs * 48
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 0.04, repeating: 0.04)
@@ -47,7 +51,7 @@ public final class TestInput: VoiceInput {
         let now = VoiceCore.bootMs
         let count = Int(now * 48 - next)
         guard count > 0 else { return }
-        let samples = (0..<count).map { Self.value(next + Int64($0)) }
+        let samples = (0..<count).map { silent ? 0 : Self.value(next + Int64($0)) }
         next += Int64(count)
         heard?(VoiceSound(samples: samples, rate: UInt32(Self.rate), channels: 1, bootMs: now))
     }

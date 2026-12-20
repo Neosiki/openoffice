@@ -18,11 +18,13 @@ final class VoiceRecorder {
     private let surroundings: VoiceSurroundings
     private let told: (Json) -> Void
 
-    /// The core's number of the stream that is heard, read by the microphone's thread.
-    private let number = Locked<UInt64?>(nil)
+    /// The core's numbers for what is heard, read by the microphone's thread. There are two while the
+    /// chosen microphone is given a try. The core expects the old one to run on beside it, which an
+    /// iPhone cannot do. So what the new one hears counts for both, and nothing is lost meanwhile.
+    private let numbers = Locked<[UInt64]>([])
     private var device: String?
-    /// What was heard before the chosen microphone was given a try.
-    private var before: (number: UInt64, device: String?)?
+    /// The microphone to go back to when the try fails.
+    private var before: String??
     /// The system has the microphone and will say when it gives it back.
     private var interrupted = false
     private var inFront: Bool
@@ -56,15 +58,18 @@ final class VoiceRecorder {
         let devices = input.microphones(texts)
         core = try VoiceCore(
             folder: folder, microphone: microphone ?? devices.first?.id, resume: resume)
-        core.event("devices", ["devices": devices.map(\.json)])
+        core.tell("devices", ["devices": devices.map(\.json)])
 
         let core = self.core
-        let number = self.number
+        let numbers = self.numbers
         input.heard = { sound in
-            if let number = number.value { core.sound(sound, number: number) }
+            let all = numbers.value
+            // Zeros of a new microphone are no sound of the old one, but a break.
+            let heard = all.count > 1 && sound.isSilent ? all.suffix(1) : all[...]
+            for number in heard { core.sound(sound, number: number) }
         }
         input.stopped = { [weak self] in
-            hands.async { self?.reopen() }
+            hands.async { [weak self] in self?.reopen() }
         }
         listen()
         push()
@@ -91,7 +96,7 @@ final class VoiceRecorder {
         {
             endedByScreen = true
         }
-        return core.event(event)
+        return core.pass(event)
     }
 
     func status() -> Json? { core.status() }
@@ -100,7 +105,7 @@ final class VoiceRecorder {
         self.inFront = inFront
         guard inFront else { return }
         board.take(Self.alerts)
-        core.event("app-came")
+        core.tell("app-came")
     }
 
     /// The system is about to end the app. The recording is left as it is, so that it can go on.
@@ -139,72 +144,71 @@ final class VoiceRecorder {
     }
 
     private func open(_ wanted: UInt64, _ id: String?, trying: Bool) {
-        if trying, let current = number.value {
-            before = (current, device)
+        if trying, !numbers.value.isEmpty {
+            before = .some(device)
         } else {
             before = nil
-            number.value = nil
+            numbers.value = []
             input.close()
         }
         do {
             let microphone = try input.open(id, texts)
             device = id
-            number.value = wanted
+            numbers.value.append(wanted)
             interrupted = false
-            core.event("opened", ["number": wanted, "device": microphone.json])
+            core.tell("opened", ["number": wanted, "device": microphone.json])
             rest()
         } catch {
             let why = (error as? VoiceInputError) ?? .failed
-            core.event("open-failed", ["number": wanted, "why": why.rawValue])
+            core.tell("open-failed", ["number": wanted, "why": why.rawValue])
             if trying { back() }
         }
     }
 
     private func close(_ which: UInt64?) {
-        if which == nil {
+        guard let which else {
             before = nil
-            number.value = nil
+            numbers.value = []
+            return input.close()
+        }
+        let tried = numbers.value.count > 1 && which == numbers.value.last
+        numbers.value.removeAll { $0 == which }
+        if numbers.value.isEmpty {
             input.close()
-        } else if which == number.value {
-            if before != nil {
-                back()
-            } else {
-                number.value = nil
-                input.close()
-            }
+        } else if tried {
+            back()
         } else {
-            // The new microphone has won, and the old one was never open beside it.
+            // The new microphone has won.
             before = nil
         }
     }
 
-    /// The microphone that was being tried did not work.
+    /// The microphone that was given a try did not work.
     private func back() {
-        guard let old = before else { return }
+        guard case .some(let old) = before else { return }
         before = nil
-        number.value = old.number
-        device = old.device
+        device = old
         reopen()
     }
 
     /// Opens the same stream again after the system has stopped it: earphones were plugged in, or the
     /// format changed. The core hears only that the sound goes on, or that it is lost.
     private func reopen() {
-        guard let current = number.value, !interrupted else { return }
+        guard let current = numbers.value.last, !interrupted else { return }
         do {
             let microphone = try input.open(device, texts)
-            core.event("opened", ["number": current, "device": microphone.json])
+            core.tell("opened", ["number": current, "device": microphone.json])
         } catch {
             lost()
         }
     }
 
     private func lost() {
-        guard let current = number.value else { return }
+        guard let current = numbers.value.first else { return }
         before = nil
-        number.value = nil
+        numbers.value = []
         input.close()
-        core.event("lost", ["number": current])
+        core.tell("lost", ["number": current])
     }
 
     private func over(_ line: Json) {
@@ -214,7 +218,7 @@ final class VoiceRecorder {
         observers = []
         input.heard = nil
         input.stopped = nil
-        number.value = nil
+        numbers.value = []
         input.release()
         board.take(Self.alerts + ["stopped"])
         if !endedByScreen {
@@ -231,9 +235,9 @@ final class VoiceRecorder {
         func on(_ name: Notification.Name, _ act: @escaping (VoiceRecorder, Json) -> Void) {
             observers.append(
                 center.addObserver(forName: name, object: nil, queue: nil) { [weak self] note in
-                    var info = Json()
-                    note.userInfo?.forEach { if let key = $0 as? String { info[key] = $1 } }
-                    self?.hands.async { if let self { act(self, info) } }
+                    guard let self else { return }
+                    let info = note.userInfo as? Json ?? [:]
+                    hands.async { act(self, info) }
                 })
         }
         on(AVAudioSession.interruptionNotification) { $0.interruption($1) }
@@ -246,18 +250,18 @@ final class VoiceRecorder {
     }
 
     private func tellDevices() {
-        core.event("devices", ["devices": input.microphones(texts).map(\.json)])
+        core.tell("devices", ["devices": input.microphones(texts).map(\.json)])
     }
 
     private func interruption(_ info: Json) {
-        let type = (info[AVAudioSessionInterruptionTypeKey] as? NSNumber)?.uintValue
+        let type = info[AVAudioSessionInterruptionTypeKey] as? UInt
         guard type == AVAudioSession.InterruptionType.began.rawValue else {
             interrupted = false
             stayAwake()
-            core.event("interruption-ended")
+            core.tell("interruption-ended")
             return
         }
-        switch (info["AVAudioSessionInterruptionReasonKey"] as? NSNumber)?.uintValue {
+        switch info["AVAudioSessionInterruptionReasonKey"] as? UInt {
         case 1, 4:
             // The app had been stopped for a while, or the microphone's route is gone. Nobody else
             // has the microphone, and no word will come that it is free.
@@ -268,7 +272,7 @@ final class VoiceRecorder {
             stayAwake()
             // 2: an iPad's cover has switched its microphone off. Otherwise it is a call, or one of
             // the few other things that iOS does not tell from one.
-            core.event("interrupted", ["reason": reason == 2 ? "microphone" : "call"])
+            core.tell("interrupted", ["reason": reason == 2 ? "microphone" : "call"])
         }
     }
 

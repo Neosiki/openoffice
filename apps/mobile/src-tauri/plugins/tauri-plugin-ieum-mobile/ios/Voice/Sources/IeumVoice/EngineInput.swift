@@ -10,6 +10,7 @@ public final class EngineInput: VoiceInput {
     private let session = AVAudioSession.sharedInstance()
     private var engine: AVAudioEngine?
     private var observer: NSObjectProtocol?
+    private var configured = false
 
     public init() {}
 
@@ -24,8 +25,11 @@ public final class EngineInput: VoiceInput {
         let options: AVAudioSession.CategoryOptions = [
             .mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP,
         ]
-        if session.category != .playAndRecord || session.categoryOptions != options {
+        // Not every time: it counts as a change of the route, and those are answered by coming here.
+        // After a reset of the sound service the category is another one.
+        if !configured || session.category != .playAndRecord {
             try session.setCategory(.playAndRecord, mode: .default, options: options)
+            configured = true
         }
         if #available(iOS 14.5, *) {
             // A call that only rings does not stop the recording.

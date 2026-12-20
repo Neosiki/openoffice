@@ -20,6 +20,8 @@ public struct VoiceSound {
     /// When the last sample was captured, on `VoiceCore.bootMs`.
     public let bootMs: Int64
 
+    var isSilent: Bool { samples.allSatisfy { $0 == 0 } }
+
     public init(samples: [Int16], rate: UInt32, channels: UInt16, bootMs: Int64) {
         self.samples = samples
         self.rate = rate

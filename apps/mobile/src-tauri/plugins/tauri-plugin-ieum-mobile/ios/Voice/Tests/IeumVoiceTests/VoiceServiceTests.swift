@@ -143,7 +143,7 @@ final class VoiceServiceTests: XCTestCase {
         wait(state: "waiting-microphone")
         XCTAssertFalse(input.isOpen)
         XCTAssertEqual(awake.value, 1, "iOS would stop the app before it can go on")
-        XCTAssertEqual(board.notes["stopped"]?.after, VoiceRecorder.longBreak)
+        wait("about the break") { board.notes["stopped"]?.after == VoiceRecorder.longBreak }
         record(2)
         interruption(.ended)
         wait(state: "recording")
@@ -151,7 +151,7 @@ final class VoiceServiceTests: XCTestCase {
         record(2)
         let found = gaps(try finish("call"))
         XCTAssertEqual(found.map(\.reason), ["call"])
-        XCTAssertEqual(Double(found[0].ms), 2_100, accuracy: 500)
+        XCTAssertEqual(Double(found.first?.ms ?? 0), 2_100, accuracy: 500)
     }
 
     func testASwitchedOffMicrophoneIsNoCall() throws {
@@ -175,7 +175,7 @@ final class VoiceServiceTests: XCTestCase {
         interruption(.ended)
         wait(state: "waiting-user")
         wait("told") { board.notes["open-app"]?.after == 0 }
-        XCTAssertNil(board.notes["stopped"], "one word is enough")
+        XCTAssertNil(board.notes["stopped"], "one is enough")
         input.refusal = nil
         service.front(true)
         wait(state: "recording")
@@ -258,29 +258,47 @@ final class VoiceServiceTests: XCTestCase {
         XCTAssertLessThan(gaps(try finish("reset")).map(\.ms).reduce(0, +), 600)
     }
 
-    func testGoesBackToTheEarphonesWhenTheyStay() throws {
+    private func heard() -> String? {
+        (status()?["microphone"] as? [String: Any])?["id"] as? String
+    }
+
+    /// Records with earphones, pulls them out, and puts them in again a second later.
+    private func pullEarphones(_ session: String) throws {
         let phone = VoiceMicrophone(id: "phone", name: "iPhone")
         let headset = VoiceMicrophone(id: "headset", name: "Earphones")
-        let plugged = {
+        func now(_ present: [VoiceMicrophone]) {
+            input.present = present
             NotificationCenter.default.post(
                 name: AVAudioSession.routeChangeNotification, object: nil)
         }
         input.present = [headset, phone]
-        try begin("earphones")
+        try begin(session)
         record(1)
-        input.present = [phone]
-        plugged()
+        now([phone])
         input.stopped?()
-        let heard = { (self.status()?["microphone"] as? [String: Any])?["id"] as? String }
         wait("on the phone's own") { heard() == "phone" }
         record(1)
-        input.present = [headset, phone]
-        plugged()
+        now([headset, phone])
+    }
+
+    func testGoesBackToTheEarphonesWhenTheyStay() throws {
+        try pullEarphones("earphones")
         wait("back on the earphones", 16) { heard() == "headset" }
         record(1)
-        let lost = gaps(try finish("earphones")).map(\.ms).reduce(0, +)
-        XCTAssertLessThan(lost, 1_500)
+        XCTAssertLessThan(gaps(try finish("earphones")).map(\.ms).reduce(0, +), 500)
         XCTAssertEqual(news.filter { $0 == "switched" }.count, 2)
+    }
+
+    func testDoesNotStayOnEarphonesThatGiveNothing() throws {
+        try pullEarphones("dead")
+        input.dead = "headset"
+        wait("a try of the earphones", 16) { input.opened.last == "headset" }
+        wait("back on the phone's own") { input.opened.last == "phone" }
+        record(1)
+        XCTAssertEqual(heard(), "phone")
+        let lost = gaps(try finish("dead")).map(\.ms).reduce(0, +)
+        XCTAssertGreaterThan(lost, 1_500, "the time without sound is written down")
+        XCTAssertLessThan(lost, 4_000)
     }
 
     func testMeasuresOnlyWhileNothingIsRecorded() throws {

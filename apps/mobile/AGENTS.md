@@ -276,9 +276,9 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 - **받은 파일의 AI 편집**: `useMobileAi`의 `canMutate`는 `App.tsx`의 `canEditActive`다. [편집]으로 고칠 수 있는 문서는 AI도 고칠 수 있고, 다른 앱에서 받은 파일(쓰기 권한 없음)은 저장이 새 파일로 간다. "받은 파일이라 저장하면 새 파일로 저장해요" 알림은 [편집]과 AI 중 먼저 온 쪽에서 문서를 열 때마다 한 번 뜬다(`noticeSaveAsReceived`). 배포용 한글 문서와 암호를 풀지 않은 암호 문서는 `canEditActive`가 거짓이라 그대로 막힌다(암호를 넣어 연 문서는 고칠 수 있다).
 - **PDF 내보내기**: 편집기 [더보기]의 "PDF로 내보내기"(범위가 있으면 "현재 장 PDF로 내보내기", "현재 시트 PDF로 내보내기")는 끝날 때까지 진행 덮개를 띄운다(한글은 n/N쪽, 그만두기 없음, 뒤로 가기는 무시). 끝나면 결과 시트의 [공유]·[저장]을 보인다. PDF 바이트는 웹뷰 메모리에 두고 누를 때마다 다시 보낸다. 결과 시트를 닫을 때 묻지 않는다. [저장]은 다리 `savePdfBytes`(`@genoffice/mobile-bridge/print`, 3MiB 조각) → Rust `PdfStageTarget::Save`(`storage/print.rs`)가 시스템 파일 만들기 창으로 고른 새 파일에 쓴다. 열린 문서·최근 목록·복구 사본은 건드리지 않고, 열린 원본을 고르면 거절한다. 인쇄도 같은 진행 덮개를 쓴다. PDF 문서와 워드에는 이 줄이 없다.
 
-### 녹음 노트의 녹음기 (Android)
+### 녹음 노트의 녹음기
 
-배포 전이다. 공개 스위치는 `voice-release.json`이고, 꺼져 있으면 스토어용 빌드에 마이크 권한, 녹음 서비스, 녹음 라이브러리가 모두 들어가지 않는다(`android/build.gradle.kts`와 플러그인 `build.rs`가 함께 읽는다). 디버그 빌드에는 늘 들어간다.
+배포 전이다. 공개 스위치는 `voice-release.json`이고, 꺼져 있으면 스토어용 빌드에 마이크 권한, 녹음 서비스, 녹음 라이브러리가 모두 들어가지 않는다(`android/build.gradle.kts`, 플러그인 `build.rs`, `apply-native-config.mjs`가 함께 읽는다). 디버그 빌드에는 늘 들어간다.
 
 - **녹음의 규칙은 `packages/voice-recorder/native/core`에 있다.** 끊김, 묻기, 마이크 바꾸기, 디스크를 Kotlin에서 다시 판단하지 않는다. Kotlin(`android/…/plugin/voice/`)은 마이크를 열고 닫고, 알림을 띄우고, 전화와 장치를 core에 알리기만 한다.
 - **녹음은 `:recorder` 프로세스의 `VoiceRecorderService`가 한다.** 그 프로세스는 작은 라이브러리 하나(`libieum_voice_mobile.so`, 플러그인의 `voice/`)만 올린다. 앱 라이브러리, 웹뷰, 받아쓰기 엔진, 소리 파일 풀기를 거기 넣지 않는다.
@@ -289,3 +289,18 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 - 화면은 명령 `mobile_voice_*`(`src-tauri/src/commands/voice.rs`)로 묻고, 바뀜은 창 이벤트 `ieum:voice-recorder`로 안다. 이벤트에는 내용이 없다. 세션은 id로만 말하고 경로를 주고받지 않는다.
 - **빠진 소리 재기**: 디버그 빌드는 앱 데이터에 `voice/test-sound` 파일이 있으면 마이크 소리 대신 시각을 알 수 있는 소리를 넣는다(`src/debug/…/TestSound.kt`). `scripts/voice-test-sound.mjs`가 녹음에서 빠진 길이를 ms로 찾아 `session.json`의 빈 자리와 맞댄다.
 - 시험: `cargo test`(플러그인의 `voice/`에서), `cargo test --test recorder`(플러그인에서), `tests/voice-recorder-native.test.ts`. libopus를 빌드하므로 CMake가 있어야 한다. Windows에서는 CMake와 Ninja를 PATH에 넣고 `CMAKE_GENERATOR=Ninja`를 준다.
+
+#### iPhone
+
+녹음기가 앱 안에 있다(`ios/Voice`, 화면 쪽 문은 `ios/Sources/IeumVoicePlugin.swift`). 규칙과 고리는 Android와 같은 Rust 코드이고 C 함수(`voice/src/c_api.rs`)로 부른다.
+
+- **Rust 쪽은 따로 지어 개체 하나로 넣는다**(플러그인 `build.rs`의 `ios_voice_library`, 엑셀 엔진과 같은 방법). 앱 본체는 `panic = "abort"`라서, 함께 지으면 녹음기의 패닉이 앱을 끝낸다. C 함수를 더하면 헤더와 `VOICE_FUNCTIONS`에도 더한다.
+- **iOS는 앱이 뒤에 있으면서 소리를 쓰지 않으면 곧 멈추고, 밀어 없애면 말없이 끝낸다.** 그때는 우리 코드가 돌지 않는다. 그래서 "녹음이 멈췄습니다" 알림을 50초 뒤로 걸어 두고 녹음하는 동안 20초마다 미룬다. 미루는 쪽이 사라지면 알림이 뜬다.
+- 앱이 끝날 때(`willTerminate`) 녹음을 마치지 않는다. 마치면 이어서 녹음할 수 없다.
+- 소리 세션은 다른 앱의 소리와 섞는다(`mixWithOthers`). 빼면 다른 앱이 영상을 트는 순간 녹음이 끊긴다.
+- iPhone은 마이크를 한 번에 하나만 듣는다. 고른 마이크를 시험하는 동안 들은 소리는 두 번호로 함께 넘긴다(`VoiceRecorder.numbers`). 아니면 그 0.2초가 기록 없이 빠진다.
+- `AVAudioEngine`은 마이크가 바뀌는 순간 Objective-C 예외를 던질 수 있다. Swift는 잡지 못하므로 엔진을 부르는 일은 `ieum_survives` 안에서 한다.
+- iOS는 끊긴 까닭이 전화인지 알려 주지 않는다. 까닭을 모르면 `call`로 적는다.
+- 녹음 폴더는 백업에서 뺀다. 소리가 기기를 떠나지 않아야 한다.
+- 마이크 문구와 배경 녹음 선언은 `native-config/ios/voice-fragment.plist`이고, 언어별 문구는 `native-config/ios/<언어>.lproj/InfoPlist.strings`다. 폴더를 더하면 프로젝트에 저절로 이어진다. 스위치가 꺼진 동안 시험하려면 `IEUM_IOS_VOICE_TEST=1`을 주고 디버그로 짓는다. 문구가 없는 앱이 마이크를 물으면 iOS가 앱을 끝내므로, 그런 앱은 `available: false`다.
+- 시험은 Mac에서만 된다: `ios/Voice/test.sh <결과 폴더>`(녹음기), `ios/Voice/app-test.sh <결과 폴더>`(앱 전체, 시뮬레이터). GitHub에서는 `ci/voice-ios` 가지에 올리면 `voice-ios.yml`이 둘 다 돌린다.

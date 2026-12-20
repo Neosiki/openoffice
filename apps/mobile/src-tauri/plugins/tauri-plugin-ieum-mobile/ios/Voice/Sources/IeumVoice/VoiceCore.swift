@@ -52,14 +52,14 @@ final class VoiceCore {
         }
     }
 
-    @discardableResult
-    func event(_ json: String) -> Bool {
+    /// Passes on an event that is JSON already. False: not one of the core's.
+    func pass(_ json: String) -> Bool {
         ieum_voice_event(id, json)
     }
 
-    @discardableResult
-    func event(_ type: String, _ more: Json = [:]) -> Bool {
-        event(VoiceJson.text(more.merging(["type": type]) { $1 }))
+    func tell(_ type: String, _ more: Json = [:]) {
+        let known = pass(VoiceJson.text(more.merging(["type": type]) { $1 }))
+        assert(known, "the core knows no \(type)")
     }
 
     /// Waits for the next line. Empty when none came in time, nil when there are no more.
