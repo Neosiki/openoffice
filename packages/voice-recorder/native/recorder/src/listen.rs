@@ -13,7 +13,8 @@
 //! ```
 //!
 //! The system's own choice is the first of the microphones. `level` comes ten
-//! times a second while a microphone is open; exactly 0 is one that is cut off.
+//! times a second while a microphone is open. It may well be exactly 0 for a
+//! moment: many microphones give nothing but zeros while it is quiet.
 //! `diskLow`: there is room for less than three hours. To another microphone it
 //! changes with `{"type":"listen","microphone":"…"}`, `null` for the system's.
 

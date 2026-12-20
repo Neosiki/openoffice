@@ -26,7 +26,11 @@ export interface RecorderHost {
 export interface RecordingOrder {
   /** the name of the folder: letters, digits and hyphens, a UUID for example */
   session: string
-  /** the id of a microphone, or null for the system's own choice */
+  /**
+   * The id of the microphone the screen shows as the one to be used. A recording
+   * that lost it goes back to it when it returns. Null is whatever the system
+   * offers, and then there is none to go back to.
+   */
   microphone: string | null
 }
 
@@ -99,14 +103,18 @@ export async function startRecording(
 /**
  * The recording that is running, or null. Call it when the app starts: the
  * recorder may have outlived the last one, and may have started this one.
+ * Rejects with `unreachable` when there is one that does not answer.
  */
 export async function findRecording(host: RecorderHost): Promise<Recording | null> {
   const reach = await readReach(host.home)
   if (!reach) return null
-  try {
-    return await Recording.attach(host, reach)
-  } catch {
-    return null
+  for (let tries = 1; ; tries++) {
+    try {
+      return await Recording.attach(host, reach)
+    } catch (e) {
+      if ((e instanceof RecorderError && e.nobody) || !isRunning(reach.pid)) return null
+      if (tries === 3) throw e
+    }
   }
 }
 
@@ -243,13 +251,13 @@ export class Recording extends EventEmitter<RecordingEvents> {
 
   /** The line closed, and nobody said why. */
   private async cutOff(): Promise<void> {
-    this.emit('interrupted')
     let error: RecorderErrorCode = 'unreachable'
-    for (const wait of REVIVE_AFTER_MS) {
+    for (const [tries, wait] of REVIVE_AFTER_MS.entries()) {
       await pause(wait)
-      if (this.over) return
       const finished = await this.readEnd()
+      if (this.over) return
       if (finished) return this.end(finished)
+      if (tries === 0) this.emit('interrupted')
       try {
         const { line, attached } = await Line.attach(await this.reachAgain())
         if (this.over) return line.close()

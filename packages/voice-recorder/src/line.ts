@@ -61,10 +61,13 @@ export class Line {
       const timer = setTimeout(() => socket.destroy(), ATTACH_WITHIN_MS)
       socket.setEncoding('utf8')
       // `close` tells the end of the line, whatever ended it
-      socket.on('error', () => {})
+      let nobody = false
+      socket.on('error', (error: NodeJS.ErrnoException) => {
+        nobody = error.code === 'ENOENT' || error.code === 'ECONNREFUSED'
+      })
       socket.on('close', () => {
         clearTimeout(timer)
-        reject(new RecorderError('unreachable'))
+        reject(new RecorderError('unreachable', nobody))
         line.end()
       })
       createInterface({ input: socket }).on('line', (text) => {

@@ -20,7 +20,7 @@ interface MeterEvents {
   opened: [Microphone]
   /** it is tried again by itself */
   failed: ['failed' | 'not-allowed']
-  /** 0 to 1, ten times a second; exactly 0 is a microphone that is cut off */
+  /** 0 to 1, ten times a second; many microphones say exactly 0 while it is quiet */
   level: [number]
   /** on battery or not, and whether there is room for less than three hours */
   computer: [{ power: PowerStatus; diskLow: boolean }]

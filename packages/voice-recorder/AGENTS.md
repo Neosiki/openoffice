@@ -10,7 +10,10 @@
   - `disk`: 녹음이 디스크에 바라는 것과 폴더 잠금. 시험은 여기에 나쁜 디스크를 끼워 넣는다.
   - `formats`, `mp3`, `convert`, `range`: 연 소리 파일을 풀고, 16kHz와 Opus로 바꾸고, 시각 범위를 꺼낸다.
 - `native/tool`: 앱이 부르는 명령줄 프로그램 `ieum-voice-tool`. 명령과 끝 코드는 `native/tool/src/main.rs` 맨 위에 있다.
-- `native/recorder`, `src`: PC 녹음기 프로그램과 그것을 띄우고 다시 붙는 TypeScript.
+- `native/recorder`: PC 녹음기 프로그램 `ieum-voice-recorder`. 명령과 끝 코드는 `src/main.rs`, 앱과 주고받는 말은 `src/channel.rs`, 폴더와 `recorder.json`은 `src/home.rs` 맨 위가 기준이다.
+  - `record`: 마이크·core·디스크·앱을 잇는 반복문. `microphone`과 `ring`: 마이크 열기와 콜백. `presence`: 앱을 다시 띄울지 정하는 순수한 상태 기계. `os`: 운영체제마다 다른 것(시계, 통로, 전원, 종료 신호, 혼자 남는 프로세스).
+  - `listen`: 시작 화면의 마이크 목록과 소리 세기. 소리를 남기지 않는다.
+- `src`: 앱 쪽 TypeScript. `startRecording`, `findRecording`(앱이 뜰 때), `Recording`(명령, 상태, 죽은 녹음기 되살리기), `MicrophoneMeter`, `findRecorderProgram`·`readyRecorderProgram`, `relaunchCommand`. Electron을 부르지 않고 필요한 값을 넘겨받는다.
 
 ## 맡지 않는 것 (경계)
 
@@ -37,7 +40,12 @@
 - `session.json`보다 소리 파일이 기준이다. 복구는 길이를 파일에서 다시 잰다.
 - 밖에서 온 파일은 도구에서 푼다. 부품이 패닉하거나 메모리를 끝없이 잡아도 도구만 끝난다. 휴대폰처럼 앱 안에서 풀면 부르는 쪽이 패닉을 막아야 한다.
 - 밖에서 온 파일을 읽는 반복문에는 끝이 있어야 한다. 몇 바이트로 몇 분을 붙잡는 파일이 있다(`tests/formats.rs`의 "files made to waste time"). 길이 제한 24시간은 밖에서 온 파일에만 걸고, 우리 녹음에는 걸지 않는다.
-- 도구의 명령, 옵션, 끝 코드는 앱이 기대고 있다. 더하기만 한다.
+- 도구의 명령, 옵션, 끝 코드는 앱이 기대고 있다. 더하기만 한다. 녹음기의 통로도 같다. 옛 녹음기에 새 앱이, 새 녹음기에 옛 앱이 붙을 수 있다.
+- 녹음기는 두 번 뜬다. 앱이 띄운 것은 자기를 한 번 더 띄우고, 새것에 붙을 수 있게 되면 끝난다. 앱과 앱에 딸린 것을 한꺼번에 끝내는 일에서 빠지려면 앱의 `detached`와 이것이 둘 다 있어야 한다. 앱이 받은 pid는 녹음기의 것이 아니다. 진짜 pid는 `recorder.json`에 있다.
+- 녹음기 반복문에서 기다리지 않는다. 마이크 열기, 디스크 확정, 앱에 쓰기, 빈 공간 보기는 모두 다른 스레드다. 앱이 읽지 않으면 그 앱만 끊는다.
+- 통로로 받는 이름은 그 녹음의 이름과 같은지만 본다. 경로를 받지 않는다. 녹음 폴더와 그 위 폴더가 링크면 거절한다.
+- 시험용 입력(`test-input`)은 `target/debug`에만 들어간다. `target/release`에 그 글자가 없는 것을 `tests/units.test.ts`가 본다.
+- cpal의 `realtime`(MPL)과 `pipewire` 기능을 켜지 않는다. Linux는 `handy-cpal`을 쓴다. cpal 0.18.2는 PulseAudio에서 소리를 조용히 버린다.
 - 오류 줄과 로그에 파일 경로를 넣지 않는다.
 
 ## 이 모듈의 방식
@@ -52,4 +60,4 @@
 
 `npm run test -w @genoffice/voice-recorder && npm run typecheck -w @genoffice/voice-recorder`
 
-세 시간 시험이 들어 있어 2~3분 걸린다. 라이선스: `cd native && cargo deny check licenses`.
+세 시간 시험과 끊김 시험이 들어 있어 4~5분 걸린다. `tests/never-cut-off.test.ts`는 소리 파일을 마이크처럼 틀고 앱과 녹음기를 실제로 죽인 뒤, 나온 소리를 틀었던 소리와 맞댄다. 실제 마이크가 시각을 지키는지는 `cargo test -p ieum-voice-recorder -- --ignored --nocapture`로 본다(10초, 수만 센다). 라이선스: `cd native && cargo deny check licenses`.

@@ -15,7 +15,11 @@ export type RecorderErrorCode =
 
 /** Its message names no file. */
 export class RecorderError extends Error {
-  constructor(readonly code: RecorderErrorCode) {
+  constructor(
+    readonly code: RecorderErrorCode,
+    /** there is no such recorder, which is more than that it did not answer */
+    readonly nobody = false,
+  ) {
     super(`voice recorder: ${code}`)
     this.name = 'RecorderError'
   }
