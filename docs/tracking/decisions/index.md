@@ -244,3 +244,4 @@
 | [0250](0250-captions-from-speech.md)                          | 영상의 말은 PC 안에서 받아 적고, 모델은 Cohere Transcribe 2 Nano를 쓴다                                           | 2026-12-19 |
 | [0251](0251-cover-faces.md)                                   | 사진의 얼굴은 PC 안에서 찾아 가리고, 모델은 YuNet을 쓴다                                                          | 2026-12-19 |
 | [0252](0252-hangul-width-of-the-real-font.md)                 | 폭을 모르는 글꼴의 한글은 PC에 있는 그 글꼴의 폭으로 조판하고, 없으면 1em으로 둔다                                | 2026-12-20 |
+| [0253](0253-doc-tracked-deletions-left-out.md)                | 옛 워드 문서(.doc)는 변경 추적으로 지운 글을 빼고 연다                                                            | 2026-12-20 |
