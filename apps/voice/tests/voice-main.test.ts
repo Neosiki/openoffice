@@ -147,12 +147,16 @@ const letGo = (): void => {
 const silent = vi.hoisted(() => ({ recorder: false }))
 vi.mock('@genoffice/voice-recorder', async (original) => ({
   ...(await original<object>()),
-  findRecorderProgram: () => join(electron.userData, 'ieum-voice-recorder'),
   readyRecorderProgram: (program: string) => Promise.resolve(program),
-  startRecording: FakeRecording.start,
+  startRecording: (...order: Parameters<typeof FakeRecording.start>) => {
+    started(order[0].program)
+    return FakeRecording.start(...order)
+  },
   findRecording: () =>
     silent.recorder ? Promise.reject(new Error('it does not answer')) : FakeRecording.find(),
 }))
+
+const started = vi.fn<(program: string) => void>()
 
 const speech = new FakeSpeech()
 vi.mock('@genoffice/speech', async (original) => ({
@@ -186,6 +190,10 @@ const shell = {
 
 beforeEach(async () => {
   electron.userData = mkdtempSync(join(tmpdir(), '녹음 앱-'))
+  // Never one that could open the microphone: this one is no program at all.
+  const recorder = join(electron.userData, 'ieum-voice-recorder')
+  writeFileSync(recorder, '')
+  vi.stubEnv('IEUM_VOICE_RECORDER', recorder)
   Object.assign(electron, {
     answers: [],
     questions: [],
@@ -208,6 +216,7 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const tab of tabs.splice(0)) if (!tab.contents.gone) tab.contents.destroy()
   await main.leaveVoice()
+  vi.unstubAllEnvs()
   rmSync(electron.userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 })
 
@@ -261,6 +270,25 @@ const reloaded = (tab: Tab): Promise<void> =>
 const soundOf = (session: string): string =>
   join(electron.userData, 'voice', 'sessions', session, 'audio', '0001.opus')
 const place = (name: string): string => join(electron.userData, name)
+
+describe('a recorder that nobody named', () => {
+  it('is not started, though a build of this repository has one', async () => {
+    vi.stubEnv('IEUM_VOICE_RECORDER', '')
+    const tab = new Tab()
+    await tab.load('start')
+    expect(await tab.record()).toEqual({ ok: false, why: 'no-recorder' })
+    await tab.ask('meter-start', null)
+    expect(tab.contents.sent.at(-1)).toEqual(['voice:meter', { type: 'failed', why: 'failed' }])
+    expect(started).not.toHaveBeenCalled()
+    expect(existsSync(join(electron.userData, 'voice', 'sessions'))).toBe(false)
+  })
+
+  it('is not looked for for ever: nothing is being recorded', async () => {
+    vi.stubEnv('IEUM_VOICE_RECORDER', '')
+    await main.startVoice()
+    expect(main.voiceIsBusy()).toBe(false)
+  })
+})
 
 describe('a recording', () => {
   it('is one for the whole app', async () => {

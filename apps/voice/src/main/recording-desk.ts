@@ -19,13 +19,17 @@ import {
   type Recording,
 } from '@genoffice/voice-recorder'
 import type { LiveRecording } from '../shared/ipc'
+import { withProgram } from './recorder-program'
 import type { VoiceTool } from './voice-tool'
 import type { FolderNote, WorkFolders } from './work-folders'
 
 export interface DeskHost {
   folders: WorkFolders
   tool: VoiceTool
-  /** What starts a recorder; asked for anew each time, as the program may have to be made ready. */
+  /**
+   * What starts a recorder; asked for anew each time, as the program may have to
+   * be made ready. `program` is empty when there is none.
+   */
   recorder(): Promise<RecorderHost>
 }
 
@@ -109,7 +113,7 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
 
   private async begin(note: FolderNote, microphone: string | null): Promise<string> {
     const { folders } = this.host
-    const recorder = await this.host.recorder()
+    const recorder = withProgram(await this.host.recorder())
     const session = randomUUID()
     this.beginning = session
     try {
@@ -286,7 +290,7 @@ export class RecordingDesk extends EventEmitter<DeskEvents> {
     if (live.trouble !== 'lost') return
     const { session, status, items, appendFromMs, createdAt } = live
     const order = { session, microphone: status.microphone?.id ?? null }
-    const recording = await resumeRecording(await this.host.recorder(), order)
+    const recording = await resumeRecording(withProgram(await this.host.recorder()), order)
     this.take(recording)
     Object.assign(this.mine(), { items, appendFromMs, createdAt })
     this.emit('status')

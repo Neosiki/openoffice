@@ -21,6 +21,7 @@
 ## 항상 지켜야 하는 것
 
 - **소리를 지우는 코드는 `work-folders.ts`에만 있다.** 길은 정해진 것뿐이다: 사람이 고른 버리기와 지우기(`discard`), 저장이 확인된 뒤(`soundIsSaved`), [소리 지우고 글만 남기기](`soundIsRemoved`). 시험이 다른 파일의 지우기를 막는다.
+- **설치본이 아니면 앱은 녹음기를 스스로 찾지 않는다**(`recorder-program.ts`). 저장소의 `target/release`에 있는 것은 실제 마이크를 연다. 개발 실행과 시험은 환경변수 `IEUM_VOICE_RECORDER`에 녹음기의 전체 경로를 적고, 적지 않으면 녹음은 'no-recorder'로 실패한다. 설치본은 이 변수를 보지 않고 `resources/native`의 것만 쓴다. 시험에서는 소리 파일만 듣는 시험용 녹음기(`target/debug`)만 적고 `IEUM_VOICE_TEST_INPUT`을 함께 준다.
 - 저장이 확인됐다는 것은 새 파일을 다시 열어 소리를 바이트로 맞대어 본 것이다(`holdsSound`). 그 전에는 작업 폴더를 건드리지 않는다.
 - 저장하지 않은 녹음을 나이로 지우지 않는다. 다른 편집기의 복구본 저장소(30일)에 넣지 않는다.
 - 엔진이 들은 글은 묻지 않고 남기고, 사람이 고친 것은 사람이 저장할 때만 파일에 간다. 고친 것이 있는 동안, 그리고 더한 녹음이 저장되기 전에는 앱이 스스로 노트 파일에 쓰지 않는다.
@@ -50,4 +51,4 @@
 
 `npm run test -w @genoffice/voice && npm run typecheck -w @genoffice/voice`
 
-`tests/real-recorder.test.ts`는 실제 녹음기를 띄워 앱을 죽였다 살린다. `packages/voice-recorder`의 시험이 만든 `target/debug`의 프로그램이 있어야 돌고, 없으면 건너뛴다. 실제 마이크는 쓰지 않는다.
+`tests/real-recorder.test.ts`는 실제 녹음기를 띄워 앱을 죽였다 살린다. `IEUM_VOICE_RECORDER`에 `packages/voice-recorder`의 시험이 만든 `target/debug`의 녹음기를 적어야 돌고, 적지 않으면 건너뛴다. 소리 파일을 듣는 시험용이 아니면 띄우지 않고 실패한다.

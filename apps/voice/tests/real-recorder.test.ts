@@ -2,8 +2,9 @@
  * The real recorder and the real sound tool behind the app's own code: an app
  * that is killed in the middle of a recording, and the one that comes after it.
  *
- * Runs with the programs that the tests of packages/voice-recorder build, which
- * hear a sound file in place of a microphone, and is left out without them.
+ * Runs with the recorder named in IEUM_VOICE_RECORDER, and is left out when none
+ * is. It has to be the one that the tests of packages/voice-recorder build,
+ * which hears a sound file in place of the microphone; any other is refused.
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -20,13 +21,10 @@ import { toolBeside, VoiceTool } from '../src/main/voice-tool'
 import { WorkFolders, type FolderNote } from '../src/main/work-folders'
 import { FakeSpeech, until } from './desk-helpers'
 
-const target =
-  process.env.CARGO_TARGET_DIR ?? join(__dirname, '../../../packages/voice-recorder/native/target')
-const program = join(
-  target,
-  'debug',
-  `ieum-voice-recorder${process.platform === 'win32' ? '.exe' : ''}`,
-)
+const program = process.env.IEUM_VOICE_RECORDER ?? ''
+if (program && !readFileSync(program).includes('IEUM_VOICE_TEST_INPUT')) {
+  throw new Error('IEUM_VOICE_RECORDER names a recorder that opens the real microphone')
+}
 
 const newNote = (): FolderNote => ({
   id: newNoteId(),
@@ -36,7 +34,7 @@ const newNote = (): FolderNote => ({
   savedPath: null,
 })
 
-describe.skipIf(!existsSync(program))('with the real recorder', () => {
+describe.skipIf(!program)('with the real recorder', () => {
   let dir = ''
   let home = ''
   let env: NodeJS.ProcessEnv

@@ -33,7 +33,6 @@ import { getUiLang } from '@genoffice/i18n'
 import { appSpeech, SPEECH_MODELS, SpeechError, type Speech } from '@genoffice/speech'
 import { createNote, noteTextForAi, VoiceNoteError } from '@genoffice/voice-note'
 import {
-  findRecorderProgram,
   mayUseMicrophone,
   MicrophoneMeter,
   readyRecorderProgram,
@@ -71,6 +70,7 @@ import {
   askToSettle,
   tell,
 } from './questions'
+import { recorderProgram, withProgram } from './recorder-program'
 import { RecordingDesk, type Ended } from './recording-desk'
 import { canHideWindow, RecordingTray, trayEntryOf, type TrayEntry } from './recording-tray'
 import { SoundServer } from './sound-server'
@@ -140,16 +140,16 @@ let parts: Parts | null = null
 function voice(): Parts {
   if (parts) return parts
   const home = join(app.getPath('userData'), 'voice')
-  const program = findRecorderProgram({
-    ...(app.isPackaged && { resourcesPath: process.resourcesPath }),
-    from: [app.getAppPath(), process.cwd()],
+  const program = recorderProgram({
+    packaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    env: process.env,
   })
   const recorder = async (): Promise<RecorderHost> => {
-    if (!program) throw new DocError('not-possible')
     await mkdir(home, { recursive: true })
     return {
       home,
-      program: await readyRecorderProgram(program, home),
+      program: program ? await readyRecorderProgram(program, home) : '',
       relaunch: relaunchCommand({
         platform: process.platform,
         packaged: app.isPackaged,
@@ -650,6 +650,8 @@ async function start(
     } else {
       view.session = session
       view.nothingRecorded = false
+      // The recorder was heard of before this tab had it.
+      tellListeners()
       send(view, VOICE_CHANNELS.reload)
     }
     return { ok: true, already }
@@ -736,7 +738,7 @@ async function startMeter(view: View, microphone: string | null): Promise<void> 
   const tellPage = (event: MeterEvent): void => send(view, VOICE_CHANNELS.meter, event)
   let meter: MicrophoneMeter
   try {
-    meter = await MicrophoneMeter.start(await voice().recorder(), microphone)
+    meter = await MicrophoneMeter.start(withProgram(await voice().recorder()), microphone)
   } catch (error) {
     const denied = error instanceof RecorderError && error.code === 'not-allowed'
     return tellPage({ type: 'failed', why: denied ? 'not-allowed' : 'failed' })
