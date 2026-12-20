@@ -15,7 +15,7 @@ import { atomicWriteFile } from '@genoffice/electron-utils/atomic-write'
 import { askBeforeMakeAndOpen } from '@genoffice/electron-utils/editor-entrance'
 import type { DocumentKind, DocumentToMake, MakeResult } from '../shared/ipc'
 import { tm, type MainText } from './i18n-main'
-import { tell } from './questions'
+import { mayTakeName, tell } from './questions'
 
 /** What the copy in another format does not carry; only its lender looks into it. */
 type Losses = readonly object[]
@@ -89,8 +89,8 @@ export async function pickDocumentPlace(
     const path = offered.includes(extensionOf(picked.filePath))
       ? picked.filePath
       : `${picked.filePath}.${offered[0]}`
-    if (!isOpen(path)) return path
-    await tell(window, tm('openNow'))
+    if (isOpen(path)) await tell(window, tm('openNow'))
+    else if (await mayTakeName(window, picked.filePath, path)) return path
   }
 }
 
@@ -121,6 +121,8 @@ export async function makeDocument(
     }
     made = copy.bytes
   }
+  // It may have been opened while the person chose and the document was converted.
+  if (target && place.isOpen(target)) return { ok: false, why: 'failed', error: tm('openNow') }
   const path = target ?? (await place.writeNew(`${safeFileName(title)}.${extension}`, made))
   if (target) await atomicWriteFile(target, Buffer.from(made))
   if (then === 'open') place.open(path)
