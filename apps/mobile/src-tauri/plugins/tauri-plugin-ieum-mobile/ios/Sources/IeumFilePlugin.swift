@@ -1826,35 +1826,10 @@ public final class IeumFilePlugin: Plugin {
         }
         let output = try FileHandle(forWritingTo: dest)
         defer { try? output.close() }
-        var written: Int64 = 0
-        /// Where the space that is left was looked at last; a read may give less than was asked for.
-        var looked: Int64?
-        var remaining = maxBytes
-        // The chunks of a large file would otherwise all stay in memory until the copy is over.
-        let copyChunk = { () throws -> Bool in
-            let chunkSize: Int
-            if let left = remaining {
-                if left <= 0 { return false }
-                chunkSize = min(64 * 1024, left)
-            } else {
-                chunkSize = 64 * 1024
-            }
-            if self.copies.isStopped(copy) { throw CopyEnd.stopped }
-            if let keepFree, looked.map({ written - $0 >= 1024 * 1024 }) ?? true {
-                looked = written
-                if Self.freeSpace(at: dest) < keepFree { throw CopyEnd.noRoom }
-            }
-            guard let bytes = try input.read(upToCount: chunkSize), !bytes.isEmpty else {
-                return false
-            }
-            try output.write(contentsOf: bytes)
-            written += Int64(bytes.count)
-            if let left = remaining {
-                remaining = left - bytes.count
-            }
-            return true
-        }
-        while try autoreleasepool(invoking: copyChunk) {}
+        let written = try CopyLoop.copy(
+            from: input, to: output, maxBytes: maxBytes, keepFree: keepFree,
+            isStopped: { self.copies.isStopped(copy) }, freeSpace: { Self.freeSpace(at: dest) }
+        )
         if written == 0 && maxBytes != 0 {
             let values = try? source.resourceValues(forKeys: [
                 .isUbiquitousItemKey,
