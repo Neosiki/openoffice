@@ -1221,6 +1221,7 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
     canMutate,
     readOnlyKind: aiEditing === 'readOnly',
     canPolish: aiEditing === 'text' && canMutate,
+    start: options.getOpenedDocument()?.aiStart,
     spreadsheet: SPREADSHEETS.has(options.getActiveDoc()?.session.format ?? ''),
     autoSwitchedNotice: aiAutoSwitched && aiStreaming,
     recoveryNotice: notice?.kind ?? null,

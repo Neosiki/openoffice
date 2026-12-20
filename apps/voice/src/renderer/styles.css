@@ -517,7 +517,8 @@ h2 {
   height: 28px;
 }
 
-.vn-hearing progress {
+.vn-hearing progress,
+.vn-row progress {
   flex: 1;
   min-width: 0;
   accent-color: var(--accent);
@@ -1018,6 +1019,11 @@ html[data-ai-panel-side='right'] .vn-body > .ai-dock {
   margin: 4px 0;
   border-radius: 2px;
   background: var(--fill-subtle);
+}
+
+/* Time runs from the right there, and back and forward point along it. */
+[dir='rtl'] .vn-player .vn-icon:not(.round) svg {
+  transform: scaleX(-1);
 }
 
 [dir='rtl'] .vn-lane {

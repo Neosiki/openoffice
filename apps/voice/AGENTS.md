@@ -2,14 +2,14 @@
 
 ## 맡은 범위
 
-녹음 노트(`.voicenote`)의 PC 편집기다. 소리 파일 열기는 아직 없다.
+녹음 노트(`.voicenote`)의 PC 편집기다.
 
 - `src/main/voice-main.ts`: 탭, IPC, 껍데기 앱이 부르는 함수. Electron을 아는 얇은 층이다.
 - `src/main/recording-desk.ts`: 앱 전체에 하나인 녹음. 시작, 앱이 새로 떴을 때 다시 붙기, 마치기, 표시와 메모.
 - 열린 노트 하나를 맡는 규칙(`NoteDoc`, 맞추기, 옮기기의 쉼과 이어 하기, 저장하지 않은 녹음)은 휴대폰과 함께 쓰는 `packages/voice-note/src/doc`에 있다. `src/main/on-disk.ts`가 이 PC의 작업 폴더·노트 파일·소리 도구·엔진을 그 인터페이스에 맞추고, `note-doc.ts`와 `unsaved.ts`는 그것을 끼운 얇은 층이다. 규칙을 보는 시험은 이 모듈에 있다.
 - `src/main/work-folders.ts`: 작업 폴더의 앱 쪽 파일. 파일 이름과 `note.json`의 꼴은 맨 위 설명이 기준이다.
 - `src/main/note-file.ts`(읽기, 바꿔치기, 되읽어 맞대기), `sound-server.ts`(화면에 소리를 범위로), `questions.ts`, `notices.ts`, `recording-tray.ts`, `voice-session.ts`.
-- `src/main/sound-files.ts`: 오디오 파일 열기. 압축된 소리는 바이트 그대로, 나머지(wav, flac, ALAC, 영상이 든 파일, 400MB가 넘는 것, 가운데가 망가진 mp3)는 Opus로 압축해 작업 폴더에 넣고, 엔진이 읽을 16kHz 소리(`sound16k.tmp`)를 함께 만든다. AAC만 `aac-decoder.ts`가 보이지 않는 창의 Chromium으로 풀고(`src/decoder/`), 나머지는 `ieum-voice-tool`이 푼다.
+- `src/main/sound-files.ts`: 오디오 파일 열기. 압축된 소리는 바이트 그대로, 나머지(wav, flac, ALAC, 영상이 든 파일, 400MB가 넘는 것, 가운데가 망가진 mp3)는 Opus로 압축해 작업 폴더에 넣고, 엔진이 읽을 16kHz 소리(`sound16k.tmp`)를 함께 만든다. AAC만 `aac-decoder.ts`가 보이지 않는 창의 Chromium으로 풀고(`src/decoder/`), 나머지는 `ieum-voice-tool`이 푼다. 화면은 `src/renderer/start/StartScreen.tsx`이고, 여는 동안에는 마이크를 닫는다. 못 여는 까닭마다 문장이 하나씩 있다(`why-not.ts`).
 - `src/renderer/App.tsx`: 뒷단이 말한 화면 하나를 그린다. `start/`(마이크와 소리 세기), `record/`(녹음, 끊긴 뒤의 두 질문, 메모), `progress/`(글로 옮기는 줄, 모델 받기), `dialogs/`, `note/`(`open-note.ts`가 열린 노트 하나의 되돌리기, 저장, 고치던 글의 사본을 맡는다), `editor/`(문단 하나의 글 치기), `player/`(여러 소리 조각을 하나로 재생, 듣는 낱말 표시), `speakers/`(이름, 합치기, 목소리 듣기, "같은 사람으로 보입니다" 한 줄), `find/`(공용 찾기 창에 잇기).
 - `src/renderer/export/`(문서로 만들기 창과 미리보기, 워드 바이트)와 `src/main/documents.ts`(자리 묻기, 한글로 바꾸기, 쓰고 열기). 마크다운 → 워드는 마크다운 편집기의 파서와 내보내기를, 워드 → 한글은 껍데기 앱이 빌려주는 워드 편집기의 변환을 쓴다(`VoiceShell.hwp`). 남에게 줄 사본은 `NoteDoc.copyToSend`와 `writeCopyFile`이 쓴다.
 - `src/renderer/ai/`: 공용 AI 창. `note-skill.ts`(지시문과 도구 넷), `run.ts`(답 하나가 노트에 한 일), `changed-words.ts`(바뀐 낱말 표시). 첨부 읽기와 다리(`preload`)는 이미지 편집기의 것을 통로 이름만 바꿔 쓴다.
@@ -68,7 +68,7 @@
 - 소리 주소는 저장해도 바뀌지 않는다. 조각을 줄 때마다 지금 자리를 다시 묻는다.
 - 재생 키는 F7(5초 뒤로), F8(재생), F9(5초 앞으로)이고 Ctrl+Space도 재생이다. Ctrl+Space는 중국어·일본어 입력기와 Mac이 먼저 가져갈 수 있고, Ctrl+Shift+방향키는 낱말 고르기라 쓰지 않는다.
 - 인쇄는 없다. Ctrl+P는 문서로 만들어 인쇄하라고 알린다.
-- 문구는 한국어와 영어만 있고 나머지 언어는 영어로 나온다.
+- 문구는 22개 언어다. 화면(`src/renderer/i18n/app`), 대화 상자(`src/main/i18n`), 알림(`src/shared/i18n/notices`), 문서와 AI에 나가는 낱말(`src/shared/i18n/labels`)로 나뉘고, 화면과 대화 상자는 알림을 함께 싣는다. 단추를 `[나중에]`처럼 부르는 문장은 그 언어의 단추 이름과 같아야 한다(`tests/i18n.test.ts`).
 
 ## 테스트
 

@@ -96,6 +96,7 @@ import {
   askToDeleteUnsaved,
   askToDiscard,
   askToSettle,
+  mayTakeName,
   tell,
 } from './questions'
 import { NoAnswer, RecordingDesk, withProgram, type Ended } from './recording-desk'
@@ -889,7 +890,8 @@ async function pickPlace(
     const open = viewOfFile(path)
     if (open && open.doc !== doc) await tell(window, tm('openElsewhere'))
     else if (notOwn && doc.path && samePath(path, doc.path)) await tell(window, tm(notOwn))
-    else return path
+    else if (doc.path && samePath(path, doc.path)) return path
+    else if (await mayTakeName(window, picked.filePath, path)) return path
   }
 }
 
@@ -1014,8 +1016,9 @@ function placeFor(view: View): DocumentPlace {
 }
 
 function whyNotMade(error: unknown): MakeResult {
-  const full = (error as NodeJS.ErrnoException).code === 'ENOSPC'
-  return { ok: false, why: 'failed', error: tm(full ? 'failNoSpace' : 'failMake') }
+  const { code } = error as NodeJS.ErrnoException
+  const why = code === 'ENOSPC' ? 'failNoSpace' : code === 'in-use' ? 'openNow' : 'failMake'
+  return { ok: false, why: 'failed', error: tm(why) }
 }
 
 async function makeCopy(

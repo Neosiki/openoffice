@@ -1,0 +1,208 @@
+/** Everything of voice notes that the app has once: the recorder, the engine, the files. */
+import {
+  NoteDoc,
+  newNoteId,
+  UnsavedRecordings,
+  type Deleted,
+  type FolderNote,
+  type NoteKey,
+  type SoundTool,
+  type UnsavedRecording,
+} from '@genoffice/voice-note'
+import { voiceBridge, type VoiceBridge } from '@genoffice/mobile-bridge/voice'
+import type { MobileTransport } from '@genoffice/mobile-bridge/transport'
+import { PhoneFiles } from './files'
+import { PhoneFolders, phoneSoundTool } from './folders'
+import { HearingBoard, PhoneHearer, type HearingFailure } from './hearer'
+import { RecordingDesk } from './recorder'
+
+export interface OpenDoc {
+  readonly doc: NoteDoc<HearingFailure>
+  readonly hearer: PhoneHearer
+}
+
+/** An Opus file that was begun and got no sound. */
+const EMPTY_SOUND_BYTES = 4_096
+
+export class VoiceService {
+  readonly bridge: VoiceBridge
+  readonly folders: PhoneFolders
+  readonly files: PhoneFiles
+  readonly board: HearingBoard
+  readonly desk: RecordingDesk
+  /** What the next voice note that is opened shows, in place of the start screen. */
+  next: { session: string } | null = null
+  private readonly unsaved: UnsavedRecordings
+  private readonly tool: SoundTool
+  /** Notes that were left and are still being written. Whoever opens one waits for them. */
+  private readonly closing = new Set<Promise<unknown>>()
+  private readonly listeners = new Set<() => void>()
+  private readonly ready: Promise<void>
+
+  constructor(
+    transport: MobileTransport,
+    private readonly language: () => string,
+  ) {
+    this.bridge = voiceBridge(transport)
+    this.folders = new PhoneFolders(this.bridge)
+    this.files = new PhoneFiles(this.bridge)
+    this.board = new HearingBoard(this.bridge)
+    this.desk = new RecordingDesk(this.bridge, this.folders)
+    this.tool = phoneSoundTool(this.bridge)
+    this.unsaved = new UnsavedRecordings({
+      folders: this.folders,
+      files: this.files,
+      tool: this.tool,
+      isLive: this.isLive,
+      isSearching: () => !this.desk.view.known,
+    })
+    this.desk.onEnded(() => this.changed())
+    this.board.subscribe(() => {
+      for (const { session, why } of this.board.state.ended) {
+        if (why === 'done' && session !== null && this.folders.behind.has(session)) {
+          this.whileClosing(this.takeIn(session), null)
+        }
+      }
+    })
+    this.ready = this.start()
+  }
+
+  private async start(): Promise<void> {
+    await Promise.all([this.desk.look(), this.board.look()])
+    await this.files.refreshNames().catch(() => {})
+    const { current, waiting } = this.board.state
+    // On Android the engine may outlive the app, and read from a copy that nobody else knows.
+    if (!current && waiting.length === 0) await this.bridge.tidy(this.files.files).catch(() => {})
+  }
+
+  stop(): void {
+    this.desk.stop()
+    this.board.stop()
+  }
+
+  /** The list of unsaved recordings may be another one. */
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+  changed(): void {
+    for (const listener of [...this.listeners]) listener()
+  }
+
+  /** One that broke off counts as well: measuring it would end it, and it may go on. */
+  private readonly isLive = (session: string): boolean =>
+    this.desk.isLive(session) || this.desk.view.recorder?.interrupted === session
+
+  // ---- notes -----------------------------------------------------------------------
+
+  async open(key: NoteKey): Promise<OpenDoc> {
+    await this.ready
+    await Promise.allSettled([...this.closing])
+    const open = await this.load(key)
+    // From here on its text is taken in here.
+    const { behind } = this.folders
+    const { path, sessions } = open.doc
+    for (const [folder, file] of behind) {
+      if (sessions.includes(folder) || (file !== null && file === path)) behind.delete(folder)
+    }
+    return open
+  }
+
+  private async load(key: NoteKey): Promise<OpenDoc> {
+    const hearer = new PhoneHearer(this.board, this.language, this.files.fileOf)
+    const doc = new NoteDoc<HearingFailure>({
+      folders: this.folders,
+      files: this.files,
+      tool: this.tool,
+      hearer,
+      isLive: this.isLive,
+      soundForEngine: ({ place }) => Promise.resolve(place),
+    })
+    return { doc: await doc.load(key), hearer }
+  }
+
+  /** The engine goes on with the note behind the app. */
+  leave({ doc, hearer }: OpenDoc, keepDrafts: boolean): void {
+    doc.removeAllListeners()
+    hearer.leaving = true
+    if (hearer.folder !== null) this.folders.behind.set(hearer.folder, doc.path)
+    this.whileClosing(doc.close({ keepDrafts }), doc)
+  }
+
+  private whileClosing(work: Promise<unknown>, doc: OpenDoc['doc'] | null): void {
+    const left = work
+      .catch(() => {})
+      .then(() => {
+        if (doc?.path) this.files.forget(doc.path)
+        this.closing.delete(left)
+        this.changed()
+      })
+    this.closing.add(left)
+  }
+
+  /** A note was written down to its end and is not open: its file gets the text all the same. */
+  private async takeIn(session: string): Promise<void> {
+    if (!this.folders.behind.delete(session)) return
+    const { doc } = await this.load({ session })
+    // What a person changed and did not save is theirs to decide about.
+    if (doc.path !== null && doc.edited === null) await doc.close()
+  }
+
+  /** The recording that runs is this note, or is added to it. */
+  async isRecorded(key: NoteKey): Promise<boolean> {
+    await this.ready
+    const session = this.desk.view.live?.session
+    if (!session) return false
+    if ('session' in key && key.session === session) return true
+    const base = (await this.folders.readNote(session).catch(() => null))?.base
+    if (!base) return false
+    return 'path' in key
+      ? 'path' in base && base.path === key.path
+      : 'sessionId' in base && base.sessionId === key.session
+  }
+
+  newRecording(language: string): FolderNote {
+    const createdAt = new Date().toISOString()
+    return { id: newNoteId(), kind: 'recording', language, createdAt, savedPath: null }
+  }
+
+  /** A recording that was finished before any sound came in is none. */
+  async isEmpty(session: string): Promise<boolean> {
+    const { durationMs } = await this.tool.recover(session)
+    // Sound that cannot be measured is kept all the same.
+    return durationMs === 0 && (await this.folders.soundBytes(session)) <= EMPTY_SOUND_BYTES
+  }
+
+  // ---- unsaved recordings ------------------------------------------------------------
+
+  async unsavedRecordings(): Promise<UnsavedRecording[]> {
+    await this.ready
+    await Promise.allSettled([...this.closing])
+    return this.unsaved.list()
+  }
+
+  async deleteUnsaved(session: string, alsoChanges = false): Promise<Deleted> {
+    // The engine lets go first, or the folder is refused.
+    await this.bridge.stopHearing(session).catch(() => {})
+    const deleted = await this.unsaved.delete(session, alsoChanges)
+    this.changed()
+    return deleted
+  }
+}
+
+let service: VoiceService | null = null
+let uiLanguage = 'en'
+
+export const setVoiceLanguage = (lang: string): void => void (uiLanguage = lang)
+
+/** The one of the app; made when the first part of the app needs it. */
+export function voiceService(transport: MobileTransport): VoiceService {
+  service ??= new VoiceService(transport, () => uiLanguage)
+  return service
+}
+
+/** For tests: the next one begins anew. */
+export function resetVoiceService(): void {
+  service?.stop()
+  service = null
+}

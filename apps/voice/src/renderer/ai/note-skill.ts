@@ -15,14 +15,12 @@ import {
   type TurnEditRefusal,
 } from '@genoffice/voice-note'
 import { noteLabels } from '../../shared/labels'
-import { documentBytes } from '../export/make'
-import { t } from '../i18n/locale'
 import type { AiRun, NoteAiHost } from './run'
 
 const PAGE_CHARS = 24_000
 const KINDS = ['hwp', 'docx', 'md'] as const
 
-const SYSTEM_PROMPT = `You are the assistant inside GenOffice Voice Notes. The user recorded a meeting, an interview or a lecture, and a program on their computer wrote down who said what and when. You work with that text.
+const SYSTEM_PROMPT = `You are the assistant inside GenOffice Voice Notes. The user recorded a meeting, an interview or a lecture, and a program on their own device wrote down who said what and when. You work with that text.
 
 ## What you have
 - read_note gives the text: one line for each turn, "[ref] mm:ss Name: words"; lines with * are the user's own marks and memos, lines with -- are places where the recording was interrupted.
@@ -103,10 +101,9 @@ const NAME_SPEAKERS = {
     required: ['names'],
   },
 }
-const CREATE_DOCUMENT = {
+const createDocument = (where: string) => ({
   name: 'create_document',
-  description:
-    'Makes a new document from Markdown, in the folder for new documents, and opens it in a tab of its own. The note does not change. Headings, lists, tables, bold and italic are kept; no pictures.',
+  description: `Makes a new document from Markdown${where}. The note does not change. Headings, lists, tables, bold and italic are kept; no pictures.`,
   inputSchema: {
     type: 'object',
     properties: {
@@ -121,7 +118,7 @@ const CREATE_DOCUMENT = {
     },
     required: ['type', 'title', 'content'],
   },
-}
+})
 
 const REFUSED: Record<TurnEditRefusal, string> = {
   'no-such-turn': 'there is no turn with this ref',
@@ -130,11 +127,33 @@ const REFUSED: Record<TurnEditRefusal, string> = {
   overlaps: 'it overlaps with another edit of this call',
 }
 
+/** What the steps of an answer are called on the screen. */
+export type StepText =
+  | 'aiToolRead'
+  | 'aiToolCorrected'
+  | 'aiToolNamed'
+  | 'aiToolNotChanged'
+  | 'aiToolDocument'
+  | 'aiToolDocumentMade'
+
+export type DocumentByAi =
+  /** `told`: what the AI hears about it */
+  { ok: true; fileName: string; told: string } | { ok: false; canceled: boolean; error: string }
+
 export interface NoteSkillDeps {
   host(): NoteAiHost
   lang(): Lang
   /** what the answer that is being given does */
   run(): AiRun
+  t(key: StepText, params?: Record<string, string | number>): string
+  /** where a new document goes, for the AI: `, in this folder, and opens it there` */
+  documentsGo: string
+  makeDocument(document: {
+    kind: (typeof KINDS)[number]
+    title: string
+    markdown: string
+    signal: AbortSignal | undefined
+  }): Promise<DocumentByAi>
 }
 
 type Input = Record<string, unknown>
@@ -153,6 +172,7 @@ export function timeOf(value: unknown): number | undefined {
 }
 
 export function createNoteSkill(deps: NoteSkillDeps): AgentSkill {
+  const { t } = deps
   const failed = (output: string, summary: string): ToolExecution => ({
     output,
     isError: true,
@@ -249,20 +269,14 @@ export function createNoteSkill(deps: NoteSkillDeps): AgentSkill {
     const [title, content] = [textOf(input.title).trim(), textOf(input.content)]
     if (!kind) return failed(`type must be one of ${KINDS.join(', ')}`, summary)
     if (!title || !content.trim()) return failed('title and content must not be empty', summary)
-    const bytes = await documentBytes(kind, content)
-    if (signal?.aborted) return failed('stopped by the user; no document was made', summary)
-    const made = await window.voiceApi.makeDocument({ kind, title, bytes, byAi: true })
+    const made = await deps.makeDocument({ kind, title, markdown: content, signal })
     if (made.ok) {
-      return {
-        output: `Made "${made.fileName}" and opened it in a tab of its own.`,
-        mutated: false,
-        summary: t('aiToolDocumentMade', { name: made.fileName }),
-      }
+      const { fileName: name, told } = made
+      return { output: told, mutated: false, summary: t('aiToolDocumentMade', { name }) }
     }
-    return failed(
-      made.why === 'canceled' ? 'The user did not want the document.' : made.error,
-      summary,
-    )
+    // Stopped while it was made, or not wanted when it was there.
+    if (signal?.aborted) return failed('stopped by the user; no document was made', summary)
+    return failed(made.canceled ? 'The user did not want the document.' : made.error, summary)
   }
 
   return {
@@ -270,7 +284,7 @@ export function createNoteSkill(deps: NoteSkillDeps): AgentSkill {
     get systemPrompt() {
       return brandText(SYSTEM_PROMPT, 'en')
     },
-    tools: [READ_NOTE, CORRECT_TEXT, NAME_SPEAKERS, CREATE_DOCUMENT],
+    tools: [READ_NOTE, CORRECT_TEXT, NAME_SPEAKERS, createDocument(deps.documentsGo)],
     buildContext: () => {
       const { manifest, transcript, notes } = noteNow()
       const people = [...speakerNames(transcript, noteLabels(deps.lang())).values()]
@@ -297,7 +311,7 @@ export function createNoteSkill(deps: NoteSkillDeps): AgentSkill {
             return correct(call.input)
           case NAME_SPEAKERS.name:
             return name(call.input)
-          case CREATE_DOCUMENT.name:
+          case 'create_document':
             return await create(call.input, signal)
           default:
             return failed(`unknown tool: ${call.name}`, call.name)

@@ -1,5 +1,4 @@
-import type { en } from './en'
-import { notices } from '../../shared/i18n/notices-ko'
+import type { zh } from './zh'
 
 export const ko = {
   recordingName: '녹음 {when}',
@@ -16,6 +15,8 @@ export const ko = {
   filesWord: '워드 문서',
   filesMarkdown: '마크다운',
   filesSubtitles: '자막',
+  replaceMsg: '“{name}” 파일이 이미 있습니다. 바꿀까요?',
+  replaceDetail: '바꾸면 지금 있는 파일의 내용이 사라집니다.',
   openNow: '그 파일은 지금 열려 있습니다. 다른 이름을 고르세요.',
   failMake: '만들지 못했습니다. 노트는 그대로 있습니다. 다른 이름이나 다른 자리로 다시 해 보세요.',
 
@@ -25,6 +26,7 @@ export const ko = {
   btnLater: '나중에',
   btnDiscard: '버리기',
   btnDelete: '지우기',
+  btnReplace: '바꾸기',
   btnKeepRecording: '계속 녹음',
   btnFinishAndClose: '녹음 마치고 닫기',
   btnSaveAs: '다른 이름으로 저장',
@@ -81,6 +83,4 @@ export const ko = {
   trayRecording: '녹음 중',
   trayPaused: '녹음 잠시 멈춤',
   trayOpen: '녹음 화면 열기',
-
-  ...notices,
-} satisfies Record<keyof typeof en, string>
+} satisfies Record<keyof typeof zh, string>

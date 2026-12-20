@@ -4,10 +4,10 @@
  * with the keys.
  */
 import type { VoiceNote } from '@genoffice/voice-note'
-import type { OpenNote } from '../note/open-note'
+import type { NoteBookForAi } from '../note/note-book'
 
 export interface NoteAiHost {
-  open: OpenNote
+  open: NoteBookForAi
   /** the name of the note */
   title: string
   readOnly: boolean
@@ -25,14 +25,10 @@ export class AiRun {
   readonly before = new Map<string, string>()
   /** What everybody was called who got another name; null for a number. */
   readonly names = new Map<string, string | null>()
-  private readonly group = `ai ${++runs}`
-  private left: VoiceNote | null = null
-  /** Somebody else changed the note in between, so it is more than one step. */
-  private apart = false
+  private readonly answer = `ai ${++runs}`
 
   edit(host: NoteAiHost, next: VoiceNote, places: number): void {
     const { note } = host.open
-    if (this.left !== null && note !== this.left) this.apart = true
     const texts = new Map(note.transcript.turns.map(({ id, text }) => [id, text]))
     for (const { id, text } of next.transcript.turns) {
       const was = texts.get(id)
@@ -43,16 +39,14 @@ export class AiRun {
       const was = names.get(id)
       if (was !== undefined && was !== name && !this.names.has(id)) this.names.set(id, was)
     }
-    host.open.edit(next, this.group)
-    this.left = host.open.note
+    host.open.editForAi(next, this.answer)
     this.places += places
     host.onMark(this)
   }
 
-  /** False, with nothing changed, when the note has changed since. */
+  /** All of it, or false with nothing changed when the person edited the note since. */
   takeBack(host: NoteAiHost): boolean {
-    if (this.apart || host.open.note !== this.left) return false
-    host.open.undoStep()
+    if (!host.open.undoAi(this.answer)) return false
     host.onMark(null)
     return true
   }

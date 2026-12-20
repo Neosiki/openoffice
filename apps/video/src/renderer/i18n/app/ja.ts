@@ -7,6 +7,7 @@ export const ja = {
   failEditor: '動画エディターを起動できませんでした。',
   btnRetry: '再試行',
   menuOpenProject: '動画プロジェクトを開く…',
+  menuUpdate: '動画エディターを更新…',
   menuExport: 'MP4 に書き出し…',
   exportFailed: '書き出せませんでした: {error}',
   exporting: '書き出し中… {percent}%',

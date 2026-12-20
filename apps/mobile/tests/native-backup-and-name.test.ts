@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -351,6 +351,33 @@ describe('iOS localized name wiring', () => {
       /isa = PBXResourcesBuildPhase;[\s\S]*?files = \(([\s\S]*?)\);/.exec(pbx)?.[1] ?? ''
     expect(resources.match(/InfoPlist\.strings in Resources/g)?.length).toBe(1)
     expect(resources).toContain('PrivacyInfo.xcprivacy in Resources')
+  })
+
+  it('takes every language in with voice notes, and the others out again without them', () => {
+    setUp(true)
+    const languages = () => {
+      const pbx = readFileSync(pbxPath, 'utf8')
+      const group = /\/\* InfoPlist\.strings \*\/ = \{[^}]*?children = \(([^)]*)/.exec(pbx)![1]
+      const inGroup = [...group.matchAll(/\/\* ([\w-]+) \*\//g)].map((m) => m[1]).sort()
+      const files = [...pbx.matchAll(/path = "[^"]*\/([\w-]+)\.lproj\/InfoPlist\.strings"/g)]
+      expect(files.map((m) => m[1]).sort()).toEqual(inGroup)
+      for (const name of inGroup) {
+        expect(existsSync(join(iosApp, `${name}.lproj`, 'InfoPlist.strings')), name).toBe(true)
+      }
+      return inGroup
+    }
+    applyIosConfig(tmp)
+    const without = languages()
+    vi.stubEnv('IEUM_IOS_VOICE_TEST', '1')
+    applyIosConfig(tmp)
+    // English stands in the Info.plist itself.
+    expect(languages()).toHaveLength(21)
+    const pbx = readFileSync(pbxPath, 'utf8')
+    applyIosConfig(tmp)
+    expect(readFileSync(pbxPath, 'utf8')).toBe(pbx)
+    vi.unstubAllEnvs()
+    applyIosConfig(tmp)
+    expect(languages()).toEqual(without)
   })
 
   it('does not fail without a knownRegions list and reports it', () => {

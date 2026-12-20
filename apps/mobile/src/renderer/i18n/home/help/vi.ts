@@ -76,6 +76,9 @@ export const vi = {
   homeHelpNew010Ai: 'Trợ lý AI, tắt sẵn lúc đầu, dùng được với khóa API hoặc kết nối miễn phí.',
   homeHelpNew010Mobile:
     'Chia sẻ và nhận tệp, chế độ đọc cho HWP, hướng dẫn chào mừng, quản lý bộ nhớ, và giữ màn hình sáng khi đọc.',
+  homeHelpNew107IosExcel: 'iPhone và iPad: tệp Excel không mở được. Lỗi này đã được sửa.',
+  homeHelpNew107Redact:
+    'PDF: khi che xóa nhiều chỗ trên một trang cùng lúc, chữ đã xóa có thể vẫn còn trong tệp. Lỗi này đã được sửa. Vui lòng che xóa lại các tệp đó từ bản gốc.',
   homeHelpNew106Ai:
     'Bảng AI hiện ngay các bước và câu trả lời, và bạn có thể xem từng chỗ đã sửa. Cuộc trò chuyện được giữ trên thiết bị này theo từng tài liệu.',
   homeHelpNew106Settings: 'Cài đặt nay có màn hình đầu ngắn gọn, phần còn lại được nhóm bên trong.',

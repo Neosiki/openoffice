@@ -351,4 +351,102 @@ export const en = {
   errMixFailed: 'Remove failed files before merging.',
   errEmptyOrganize: 'Keep at least one page before saving.',
   rejectUnsupportedDoc: '{name}: this file format is not supported for PDF conversion.',
+  toolPiiMask: 'Redact personal information',
+  descPiiMask:
+    'Find personal information in PDFs and remove only what you approve, with no AI and no network',
+  piiFindKinds: 'What to find',
+  piiKindRrn: 'Resident registration number (RRN)',
+  piiKindPhone: 'Phone (mobile and landline)',
+  piiKindEmail: 'Email',
+  piiKindCard: 'Card number',
+  piiKindAccount: 'Account number',
+  piiKindBizno: 'Business registration number',
+  piiKindName: 'Name',
+  piiKindAddress: 'Address',
+  piiKindOtherId: 'Other ID numbers',
+  piiKindClassNo: 'Grade, class and number',
+  piiKindDirect: 'Drawn',
+  piiLevelLabel: 'Match level',
+  piiLevelStandard: 'Standard',
+  piiLevelStrict: 'Strict',
+  piiRosterLabel: 'Names to redact',
+  piiRosterHint: 'One name per line. A name that is not on this list is not found.',
+  piiRosterImport: 'Load from file',
+  piiLimitNote:
+    'Names are also found without the surname and when a line break splits them. Some places can still be missed, so look through every hit before creating the files.',
+  piiGivenName: 'No surname',
+  piiDoubtfulNote:
+    '{n} names were left unticked because they may be ordinary words. Read the text around them and choose.',
+  piiFind: 'Find',
+  piiFinding: 'Finding personal information… file {fileDone}/{fileTotal} · page {done}/{total}',
+  piiCancelFind: 'Stop finding',
+  piiFoundSummary: '{count} places on {pages} pages',
+  piiPageNoText: 'Page {n} is only a picture, so nothing was found there',
+  piiNoCandidates:
+    'No candidates found. A page may already be redacted or may be only a picture, so do not treat zero as proof that the document is clean.',
+  piiColumnPage: 'Page',
+  piiColumnKind: 'Kind',
+  piiColumnValue: 'Value',
+  piiColumnNote: 'Note',
+  piiNeedCheck: 'Needs a check',
+  piiPickAllThisValue: 'All of this value',
+  piiShowValue: 'Show value',
+  piiOccurrences: 'Same value in {n} places',
+  piiSelectFileAll: 'Tick all in this file',
+  piiSelectFileNone: 'Untick all in this file',
+  piiSelectAllFiles: 'Tick all in every file',
+  piiSelectNoneFiles: 'Untick all in every file',
+  piiSelectAllFilesConfirm:
+    'This ticks every candidate in every file, including the ones marked as needing a check. Continue?',
+  piiReviewHint:
+    'Only what you leave ticked is redacted. To add a place the search missed, drag a rectangle on the page with Mark more.',
+  piiAddRegion: 'Mark more',
+  piiOutRedacted: 'PDF with personal information removed',
+  piiOutRedactedDesc: 'A copy with the personal information blacked out for good',
+  piiOutPseudonym: 'Text with pseudonyms',
+  piiOutPseudonymDesc:
+    'A TXT file where each value becomes a marker such as {{성명1}}. The original values are only in the mapping.',
+  piiRun: 'Create files',
+  piiRunProgress: 'Creating files… file {fileDone}/{fileTotal} · page {done}/{total}',
+  piiCancelRun: 'Stop creating',
+  piiResultLine: '{name}: {redacted} places removed · {pseudonym} places in the text',
+  piiResultPdf: '{name}: {redacted} places removed in the PDF',
+  piiResultText: '{name}: {pseudonym} places in the text',
+  piiShownRectOnly: 'PDF only',
+  piiRectOnlyNeedsPdf:
+    'A rectangle you draw only goes into the redacted PDF. Tick the redacted PDF as well.',
+  piiErrOverlap:
+    'This overlaps a place the search already found. Tick that row, or draw the rectangle again without overlapping.',
+  piiFileFailed: '{name}: not created — {reason}',
+  piiResidualRemoved:
+    'Also removed text left in document information ({info}), bookmarks ({outlines}) and attachments ({attachments})',
+  piiErrHasForm:
+    'A PDF with form fields cannot be redacted here. Remove the form fields and try again.',
+  piiErrEncrypted: '{name}: this PDF has a password. Remove the password first.',
+  piiErrScanned:
+    '{n} pages were only pictures and were not searched. Scanned documents cannot be redacted by this tool.',
+  piiErrRegionCap:
+    'You ticked {n} places, more than the {max} this file can take at once. Narrow the page range and try again.',
+  piiErrBlocked:
+    'A place to redact touches a shared image or a form field, so this file was not created. Redact it by hand in the editor.',
+  piiErrVerify:
+    'Text that was removed still appears in the result, so it was not saved. The original file is unchanged.',
+  piiErrMoved:
+    '{name}: the file changed after the search, so it was not created. Find again and create the files.',
+  piiMappingWarn:
+    'Anyone who has this file can turn the pseudonyms back into the original values. Do not keep it next to the results.',
+  piiMappingSave: 'Save mapping',
+  piiMappingDontSave: 'Do not save',
+  piiUnmaskTitle: 'Turn pseudonyms back',
+  piiUnmaskHint:
+    'Add the text with pseudonyms and the mapping. Values that the mapping knows are put back.',
+  piiUnknownCount: '{n} markers were not in the mapping and were left as they are',
+  piiFilePages: '{n} pages',
+  piiFileCandidates: '{n} candidates',
+  piiStatusFinding: 'Finding…',
+  piiStatusHasItems: 'Has candidates',
+  piiStatusRejected: 'Rejected',
+  piiStatusFailed: 'Failed',
+  piiAddMoreFiles: 'Add more files',
+  piiNewJob: 'New job',
 } satisfies Record<keyof typeof zh, string>

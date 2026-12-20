@@ -12,7 +12,6 @@ import {
   clearestMoment,
   noteToPlainText,
   speakerNames,
-  speakerNumbers,
   type VoiceNote,
 } from '@genoffice/voice-note'
 import { noteLabels } from '../../shared/labels'
@@ -37,6 +36,7 @@ import { HearingBar } from '../progress/HearingBar'
 import { useModels } from '../progress/use-models'
 import { spokenTimes } from '../speakers/shares'
 import { SpeakerPanel } from '../speakers/SpeakerPanel'
+import type { OpenedSound } from '../start/StartScreen'
 import { chosenMicrophone, WHY_NOT } from '../start/why-not'
 import { ItemsPanel } from './ItemsPanel'
 import type { NoteView, OpenNote } from './open-note'
@@ -92,7 +92,16 @@ function useToast(): [string | null, (text: string) => void] {
   return [toast?.text ?? null, useCallback((text: string) => setToast({ text }), [])]
 }
 
-export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): ReactElement {
+export function NoteTab({
+  open,
+  view,
+  opened,
+}: {
+  open: OpenNote
+  view: NoteView
+  /** The note was just made of an audio file. */
+  opened: OpenedSound | null
+}): ReactElement {
   const { lang, t } = useI18n()
   const { note, hearing, readOnly, dirty, filePath, unsavedSound } = view
   const { transcript, manifest, notes } = note
@@ -119,10 +128,10 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
     () => (writing ? comingText(note, view.heard) : transcript),
     [writing, note, view.heard, transcript],
   )
-  const people = useMemo((): Person[] => {
-    const names = speakerNames(text, noteLabels(lang))
-    return [...speakerNumbers(text).keys()].map((id) => ({ id, name: names.get(id)! }))
-  }, [text, lang])
+  const people = useMemo(
+    (): Person[] => [...speakerNames(text, noteLabels(lang))].map(([id, name]) => ({ id, name })),
+    [text, lang],
+  )
   const times = useMemo(() => spokenTimes(transcript), [transcript])
 
   useEffect(() => {
@@ -150,6 +159,9 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
   }, [look])
   // What a new recording becomes is settled first; writing down asks after that.
   const [settled, setSettled] = useState(false)
+  useEffect(() => {
+    if (opened) setSettled(true)
+  }, [opened])
   const needsModels = hearing.kind === 'no-models'
   useEffect(() => {
     if (!settled || !needsModels) return
@@ -334,6 +346,7 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
   const said: StringKey[] = []
   if (readOnly) said.push('readOnlyNote')
   if (view.damaged) said.push('damaged')
+  if (opened?.damaged) said.push('soundDamaged')
   if (view.leftOut) said.push('leftOut')
   if (view.soundMissing) said.push('soundMissing')
   const state: StringKey = view.saving

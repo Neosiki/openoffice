@@ -1,9 +1,19 @@
 // Captions from speech: the app's way of hearing in the editing kit's place for
 // one. How a recording is heard is tested in packages/speech.
-import { describe, expect, it } from 'vitest'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { heardSpeech } from '../src/main/heard-speech'
 // @ts-expect-error plain JavaScript of the host, without types
 import { hearWith } from '../host/speech.mjs'
+
+const app = vi.hoisted(() => ({
+  isPackaged: true,
+  getAppPath: () => '',
+  getPath: () => '',
+}))
+vi.mock('electron', () => ({ app, dialog: {}, net: {}, utilityProcess: {} }))
 
 const dir = 'C:/films/one'
 
@@ -64,5 +74,26 @@ describe("the kit's place for a service of this computer", () => {
     const none = setUp()
     hearWith(none.service, { ...none, available: false })
     expect([none.service.verbs, none.service.ready()]).toEqual([[], false])
+  })
+})
+
+describe('an installed app', () => {
+  const resources = mkdtempSync(join(tmpdir(), 'ieum-video-speech-'))
+  afterEach(() => {
+    Reflect.deleteProperty(process, 'resourcesPath')
+    rmSync(resources, { recursive: true, force: true })
+  })
+
+  it('makes captions only when the engine came with it, which voice notes bring', async () => {
+    Object.assign(process, { resourcesPath: resources })
+    const canHear = async () => {
+      vi.resetModules()
+      return (await import('../src/main/speech')).canHearSpeech()
+    }
+    expect(await canHear()).toBe(false)
+    const kit = join(resources, 'speech', 'kit', `${process.platform}-${process.arch}`)
+    mkdirSync(kit, { recursive: true })
+    writeFileSync(join(kit, '.stamp'), '')
+    expect(await canHear()).toBe(true)
   })
 })

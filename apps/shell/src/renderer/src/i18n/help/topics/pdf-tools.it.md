@@ -17,7 +17,7 @@ Una finestra dedicata alle operazioni quotidiane sui PDF, partendo dall’attivi
 | Decora                 | Aggiungi uno sfondo                                                                                                                     |
 | Pulisci                | Rimuovi annotazioni                                                                                                                     |
 | Converti               | Immagini in PDF, Documenti in PDF, Esporta immagini, Converti PDF, Salva come testo, OCR PDF scansionato                                |
-| Dimensioni e sicurezza | Riduci dimensioni, Aggiungi password, Rimuovi password, Ripara file                                                                     |
+| Dimensioni e sicurezza | Riduci dimensioni, Aggiungi password, Rimuovi password, Ripara file, Oscurare i dati personali                                          |
 | Nell’editor PDF        | Filigrana e intestazione/piè di pagina, Ritaglia pagine, Modifica, firma, oscura                                                        |
 
 Le schede in **Nell’editor PDF** aprono il PDF scelto in una scheda dell’editor. Seleziona lì il comando dalla barra multifunzione.
@@ -35,6 +35,18 @@ Le schede in **Nell’editor PDF** aprono il PDF scelto in una scheda dell’edi
 - **Rimuovi pagine bianche** propone soltanto le candidate. Vengono rimosse solo le pagine spuntate, e qualsiasi pagina con almeno un carattere non è mai candidata.
 - **Rimuovi annotazioni** conserva i campi modulo e rimuove i collegamenti solo se selezionati. Il testo delle annotazioni rimosse non resta nel nuovo file.
 - **Dividi PDF** separa per intervalli personalizzati (anche uniti in un solo file), numero di pagine, segnalibri o dimensione massima, con formato del nome e sottocartella.
+
+## Cercare e oscurare i dati personali
+
+**Oscurare i dati personali** trova i dati personali nei PDF con livello di testo, ti lascia controllare ogni risultato e poi scrive un PDF oscurato e un file di testo con pseudonimi. Lavora solo su questo PC e non usa IA né rete.
+
+- Scegli i tipi da cercare e il livello di corrispondenza. Metti prima in **Nomi da oscurare** i nomi che compaiono senza etichetta, come nell’intestazione di una pagina.
+- I nomi coreani dell’elenco vengono trovati anche senza il cognome e quando un a capo o degli spazi li dividono. I nomi che sono anche parole comuni, come 지원 o 하늘, compaiono senza spunta con il testo intorno, così puoi decidere. Un nome di una sola sillaba non viene cercato da solo.
+- **Cerca** passa per ogni pagina di ogni file. Un file che non si può leggere resta come non riuscito e gli altri proseguono.
+- La tabella di controllo mostra pagina, tipo, valore e una nota. Nomi e indirizzi sono segnati come **Da controllare**. **Mostra valore** mostra un valore e **Tutto questo valore** seleziona o deseleziona ogni punto in cui compare.
+- Niente viene oscurato da solo: si rimuove solo ciò che resta selezionato. **Segna altro** permette di tracciare un rettangolo su ciò che la ricerca ha mancato.
+- Il PDF oscurato non si può annullare, e il file di testo sostituisce ogni valore con un segno come `{{성명1}}`. La tabella di corrispondenza resta in memoria finché non premi **Salva tabella** e non viene mai scritta accanto ai risultati.
+- Anche le informazioni del documento, i segnalibri e gli allegati vengono ripuliti, e il risultato viene controllato prima di essere salvato. Una pagina che è solo un’immagine non si può cercare, e lo strumento lo dice invece di dichiarare il risultato pulito.
 
 ## Provalo per
 

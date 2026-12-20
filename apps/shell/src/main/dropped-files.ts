@@ -47,8 +47,7 @@ export async function handleDroppedFiles(raw: unknown, deps: DroppedFilesDeps): 
   const { supported: known, skillFiles, unsupportedExts } = partitionDropPayload(raw)
   // a picture or a voice note dropped on home is passed over while its editor is not offered
   const supported = known.filter(
-    (path) =>
-      (imageEditorOn() || !isPlainPicture(path)) && (voiceNotesOn() || !isVoiceNote(path)),
+    (path) => (imageEditorOn() || !isPlainPicture(path)) && (voiceNotesOn() || !isVoiceNote(path)),
   )
   let opened = false
   if (deps.openPaths) {

@@ -1,7 +1,7 @@
 // The editing kit's intake (vendor/video-kit/bundle.mjs): the pin, what is
 // left out, the shown name and the stand-ins. No network.
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
@@ -17,7 +17,7 @@ import {
   // @ts-expect-error plain JavaScript of the build, without types
 } from '../../../vendor/video-kit/bundle.mjs'
 // @ts-expect-error plain JavaScript of the host, without types
-import { knowOwnEdits } from '../host/editor-page.mjs'
+import { ACCENT, knowOwnEdits } from '../host/editor-page.mjs'
 
 /** code of the kit's page as the build changes it */
 const withPageChanges = (text: string): string => withChanges('studio/ui/dist/assets/page.js', text)
@@ -209,4 +209,16 @@ describe('a Korean caption', () => {
       expect(captions.length).toBeLessThan(8)
     },
   )
+})
+
+describe("the kit's page in the app", () => {
+  it("has the accent of the app's other editors in both themes", () => {
+    const tokens = readFileSync(join(__dirname, '../../../packages/ui/src/tokens.css'), 'utf8')
+    const values = (name: string) =>
+      [...tokens.matchAll(new RegExp(`--brand-${name}: (#[0-9a-f]+);`, 'g'))].map(([, hex]) => hex)
+    expect([ACCENT.light.accent, ACCENT.dark.accent]).toEqual(values('accent').slice(0, 2))
+    expect([ACCENT.light['on-accent'], ACCENT.dark['on-accent']]).toEqual(
+      values('on-accent').slice(0, 2),
+    )
+  })
 })

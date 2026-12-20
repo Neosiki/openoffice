@@ -356,4 +356,102 @@ export const ms = {
   errMixFailed: 'Alih keluar fail yang gagal sebelum menggabungkan.',
   errEmptyOrganize: 'Kekalkan sekurang-kurangnya satu halaman sebelum menyimpan.',
   rejectUnsupportedDoc: '{name}: format fail ini tidak disokong untuk penukaran PDF.',
+  toolPiiMask: 'Redaksi data peribadi',
+  descPiiMask:
+    'Mencari data peribadi dalam PDF dan membuang hanya yang anda sahkan, tanpa AI dan tanpa rangkaian',
+  piiFindKinds: 'Apa yang dicari',
+  piiKindRrn: 'Nombor pengenalan negara (RRN)',
+  piiKindPhone: 'Telefon (mudah alih dan talian tetap)',
+  piiKindEmail: 'E-mel',
+  piiKindCard: 'Nombor kad',
+  piiKindAccount: 'Nombor akaun',
+  piiKindBizno: 'Nombor pendaftaran perniagaan',
+  piiKindName: 'Nama',
+  piiKindAddress: 'Alamat',
+  piiKindOtherId: 'Nombor pengenalan lain',
+  piiKindClassNo: 'Tingkatan, kelas dan nombor',
+  piiKindDirect: 'Dilukis',
+  piiLevelLabel: 'Tahap padanan',
+  piiLevelStandard: 'Piawai',
+  piiLevelStrict: 'Ketat',
+  piiRosterLabel: 'Nama untuk diredaksi',
+  piiRosterHint: 'Satu nama setiap baris. Nama yang tiada dalam senarai ini tidak akan ditemui.',
+  piiRosterImport: 'Muat daripada fail',
+  piiLimitNote:
+    'Nama juga ditemui tanpa nama keluarga dan apabila dipisahkan oleh baris baharu. Sesetengah tempat mungkin terlepas, jadi semak setiap penemuan sebelum mencipta fail.',
+  piiGivenName: 'Tanpa nama keluarga',
+  piiDoubtfulNote:
+    '{n} nama dibiarkan tidak bertanda kerana mungkin perkataan biasa. Baca teks di sekelilingnya dan pilih.',
+  piiFind: 'Cari',
+  piiFinding: 'Mencari data peribadi… fail {fileDone}/{fileTotal} · halaman {done}/{total}',
+  piiCancelFind: 'Hentikan carian',
+  piiFoundSummary: '{count} tempat pada {pages} halaman',
+  piiPageNoText: 'Halaman {n} hanya gambar, tiada apa ditemui di situ',
+  piiNoCandidates:
+    'Tiada calon ditemui. Halaman mungkin sudah diredaksi atau hanya gambar, jadi jangan anggap sifar sebagai bukti dokumen bersih.',
+  piiColumnPage: 'Halaman',
+  piiColumnKind: 'Jenis',
+  piiColumnValue: 'Nilai',
+  piiColumnNote: 'Catatan',
+  piiNeedCheck: 'Perlu disemak',
+  piiPickAllThisValue: 'Seluruh nilai ini',
+  piiShowValue: 'Lihat nilai',
+  piiOccurrences: 'Nilai sama di {n} tempat',
+  piiSelectFileAll: 'Pilih semua dalam fail ini',
+  piiSelectFileNone: 'Nyahpilih semua dalam fail ini',
+  piiSelectAllFiles: 'Pilih semua dalam semua fail',
+  piiSelectNoneFiles: 'Nyahpilih semua dalam semua fail',
+  piiSelectAllFilesConfirm:
+    'Ini memilih setiap calon dalam semua fail, termasuk yang ditanda perlu disemak. Teruskan?',
+  piiReviewHint:
+    'Hanya yang kekal dipilih akan diredaksi. Untuk menambah tempat yang terlepas, seret segi empat pada halaman dengan «Tanda lagi».',
+  piiAddRegion: 'Tanda lagi',
+  piiOutRedacted: 'PDF tanpa data peribadi',
+  piiOutRedactedDesc: 'Salinan dengan data peribadi ditutup kekal',
+  piiOutPseudonym: 'Teks dengan nama samaran',
+  piiOutPseudonymDesc:
+    'Fail TXT yang menukar setiap nilai menjadi tanda seperti {{성명1}}. Nilai asal hanya ada dalam jadual padanan',
+  piiRun: 'Cipta fail',
+  piiRunProgress: 'Mencipta fail… fail {fileDone}/{fileTotal} · halaman {done}/{total}',
+  piiCancelRun: 'Hentikan penciptaan',
+  piiResultLine: '{name}: {redacted} tempat dibuang · {pseudonym} tempat dalam teks',
+  piiResultPdf: '{name}: {redacted} tempat dipadam dalam PDF',
+  piiResultText: '{name}: {pseudonym} tempat dalam teks',
+  piiShownRectOnly: 'PDF sahaja',
+  piiRectOnlyNeedsPdf:
+    'Segi empat yang dilukis hanya masuk ke PDF yang disunting. Tandakan juga PDF yang disunting.',
+  piiErrOverlap:
+    'Ini bertindih dengan tempat yang sudah ditemui. Tandakan baris itu atau lukis semula segi empat tanpa bertindih.',
+  piiFileFailed: '{name}: tidak dicipta — {reason}',
+  piiResidualRemoved:
+    'Teks yang tinggal dalam maklumat dokumen ({info}), penanda buku ({outlines}) dan lampiran ({attachments}) juga dibuang',
+  piiErrHasForm:
+    'PDF dengan medan borang tidak boleh diredaksi di sini. Buang medan borang dahulu.',
+  piiErrEncrypted: '{name}: PDF ini memerlukan kata laluan. Buang kata laluan dahulu.',
+  piiErrScanned:
+    '{n} halaman hanya gambar dan tidak dicari. Alat ini tidak boleh meredaksi dokumen imbasan.',
+  piiErrRegionCap:
+    'Anda memilih {n} tempat, lebih daripada {max} yang diterima satu fail sekali gus. Bahagikan julat halaman.',
+  piiErrBlocked:
+    'Tempat untuk diredaksi menyentuh gambar dikongsi atau medan borang, jadi fail ini tidak dicipta. Redaksi secara manual dalam penyunting.',
+  piiErrVerify:
+    'Teks yang dibuang masih muncul dalam hasil, jadi tiada yang disimpan. Fail asal tidak berubah.',
+  piiErrMoved:
+    '{name}: fail berubah selepas carian, jadi ia tidak dicipta. Cari semula kemudian cipta fail.',
+  piiMappingWarn:
+    'Sesiapa yang ada fail ini boleh mengembalikan nama samaran kepada nilai asal. Jangan simpan di sebelah hasil.',
+  piiMappingSave: 'Simpan jadual',
+  piiMappingDontSave: 'Jangan simpan',
+  piiUnmaskTitle: 'Kembalikan nama samaran',
+  piiUnmaskHint:
+    'Tambah teks dengan nama samaran dan jadual padanan. Nilai yang diketahui jadual akan dipulihkan.',
+  piiUnknownCount: '{n} tanda tiada dalam jadual dan dibiarkan seperti sedia ada',
+  piiFilePages: '{n} halaman',
+  piiFileCandidates: '{n} calon',
+  piiStatusFinding: 'Mencari…',
+  piiStatusHasItems: 'Ada calon',
+  piiStatusRejected: 'Ditolak',
+  piiStatusFailed: 'Gagal',
+  piiAddMoreFiles: 'Tambah fail',
+  piiNewJob: 'Kerja baharu',
 } satisfies Record<keyof typeof zh, string>

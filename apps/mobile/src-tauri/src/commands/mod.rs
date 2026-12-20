@@ -13,4 +13,5 @@ pub mod search;
 pub mod sheets;
 pub mod voice;
 pub mod voice_hear;
+pub mod voice_notes;
 pub mod voice_sounds;

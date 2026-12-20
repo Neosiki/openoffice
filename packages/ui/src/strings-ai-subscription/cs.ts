@@ -175,7 +175,9 @@ export const cs = {
     'AI v této aplikaci běží v rámci vašeho tarifu ChatGPT. Odpojení platí jen pro tuto aplikaci; ostatní programy na tomto počítači zůstanou přihlášené.',
   actionContinueWithChatGpt: 'Pokračovat s ChatGPT',
   actionManageUsage: 'Spravovat využití',
-  browserPageDoneBody: 'Tuto kartu můžete zavřít a vrátit se do aplikace.',
+  browserPageDoneTitle: 'Dokončování v aplikaci',
+  browserPageDoneBody:
+    'Zavřete tuto kartu a vraťte se do aplikace. Aplikace připojení dokončí a ukáže vám výsledek.',
   browserPageFailedTitle: 'Připojení se nezdařilo',
   browserPageFailedBody: 'Vraťte se do aplikace a zkuste to znovu.',
   cardOff: 'V této aplikaci vypnuto',

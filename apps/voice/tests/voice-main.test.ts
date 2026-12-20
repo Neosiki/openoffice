@@ -228,7 +228,9 @@ vi.mock('../src/main/sound-files', async (original) => {
   return real
 })
 
-let main: typeof import('../src/main/voice-main')
+// Reading all of it the first time takes as long as the computer is busy. That is
+// done here, where no time is set for it; each test then gets its own copy soon.
+let main = await import('../src/main/voice-main')
 const shell = {
   showRecording: vi.fn(),
   showTab: vi.fn(),
@@ -263,7 +265,7 @@ beforeEach(async () => {
     notifications: [],
   })
   Object.assign(opening, { paths: [], fails: null, goOn: null, holds: false, aborted: false })
-  speech.asked.length = 0
+  speech.begin()
   FakeRecording.running = null
   silent.recorder = false
   letGo()
@@ -1255,6 +1257,51 @@ describe('what is made of a note', () => {
     expect(electron.questions).toHaveLength(2)
     expect(readFileSync(path).equals(before)).toBe(true)
     expect(existsSync(place('남.voicenote'))).toBe(false)
+  })
+
+  it('asks before it takes a name whose extension the dialog did not give', async () => {
+    const { tab, note, path } = await noteTab()
+    writeFileSync(place('남.docx'), 'theirs')
+    writeFileSync(place('남.voicenote'), 'theirs')
+    electron.questions = []
+    electron.places = [place('남'), place('남2')]
+    electron.answers = ['취소']
+    expect(await make(tab, { kind: 'docx' })).toMatchObject({ fileName: '남2.docx' })
+    expect(readFileSync(place('남.docx'), 'utf8')).toBe('theirs')
+    electron.places = [place('남')]
+    electron.answers = ['취소']
+    const sent = await copy(tab, note, { sound: false, items: false })
+    expect(sent).toEqual({ ok: false, why: 'canceled' })
+    electron.places = [place('남')]
+    electron.answers = ['취소']
+    await tab.ask('save', { mode: 'saveAs', note: edited(note) })
+    expect(readFileSync(place('남.voicenote'), 'utf8')).toBe('theirs')
+    expect(electron.questions).toHaveLength(3)
+
+    electron.places = [place('남')]
+    electron.answers = ['바꾸기']
+    await make(tab, { kind: 'docx' })
+    expect(readFileSync(place('남.docx'), 'utf8')).toBe('docx')
+    // Its own name is no question, and a name with its extension was asked about by the dialog.
+    electron.places = [path.replace('.voicenote', ''), place('남.docx')]
+    await tab.ask('save', { mode: 'saveAs', note: edited(note) })
+    await make(tab, { kind: 'docx' })
+    expect(electron.questions).toHaveLength(4)
+  })
+
+  it('is not written over a file that was opened while it was converted', async () => {
+    const { tab } = await noteTab()
+    writeFileSync(place('보고.hwp'), 'theirs')
+    electron.places = [place('보고.hwp')]
+    shell.hwp.convert.mockImplementationOnce(() => {
+      shell.isOpen.mockImplementation((asked) => asked === place('보고.hwp'))
+      return Promise.resolve({ bytes: Buffer.from('x'), losses: [] })
+    })
+    const made = await make(tab, { kind: 'hwp' })
+    shell.isOpen.mockImplementation(() => false)
+    expect(made).toMatchObject({ ok: false, why: 'failed' })
+    expect((made as { error: string }).error).toContain('열려 있습니다')
+    expect(readFileSync(place('보고.hwp'), 'utf8')).toBe('theirs')
   })
 
   it('is a copy without the sound and the memos, or with them', async () => {

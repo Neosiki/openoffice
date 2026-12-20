@@ -959,6 +959,7 @@ describe('the studio source the build fetched', () => {
   const files = [
     'src/main.ts',
     'src/embed/protocol.ts',
+    'src/core/canvas-metric-session.ts',
     'src/core/font-substitution.ts',
     'src/core/wasm-bridge.ts',
     'src/core/local-fonts.ts',

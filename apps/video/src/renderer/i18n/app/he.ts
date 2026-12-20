@@ -7,6 +7,7 @@ export const he = {
   failEditor: 'לא ניתן היה להפעיל את עורך הווידאו.',
   btnRetry: 'ניסיון נוסף',
   menuOpenProject: 'פתיחת פרויקט וידאו…',
+  menuUpdate: 'עדכון עורך הווידאו…',
   menuExport: 'ייצוא ל-MP4…',
   exportFailed: 'הייצוא נכשל: {error}',
   exporting: 'מתבצע ייצוא… {percent}%',

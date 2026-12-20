@@ -7,6 +7,7 @@ export const tr = {
   failEditor: 'Video düzenleyici başlatılamadı.',
   btnRetry: 'Yeniden dene',
   menuOpenProject: 'Video Projesi Aç…',
+  menuUpdate: 'Video düzenleyiciyi güncelle…',
   menuExport: 'MP4 Olarak Dışa Aktar…',
   exportFailed: 'Dışa aktarılamadı: {error}',
   exporting: 'Dışa aktarılıyor… %{percent}',

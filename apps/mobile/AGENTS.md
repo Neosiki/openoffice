@@ -145,6 +145,7 @@
 - **시트 보호**(`grid/protectionGuard.ts`): PC의 `installSheetProtectionGuard`를 그대로 걸고 거절 문구는 알림(`onNotice`)으로 보인다. Univer의 실제 명령 이름이 PC 목록과 다른 잘라내기·표시 형식은 별칭으로 잇고, 붙여넣기는 실제로 닿는 칸(`onBeforePaste`)으로 판정한다. AI 계획은 적용 전에 `ai/protectedPlan.ts`가 같은 판정으로 거절해 AI가 성공으로 알지 않게 한다. 보기 모드에서는 보기 가드만 거절한다.
 - **유효성 검사의 중지**(`grid/validationStop.ts`): 모바일 유효성 UI 플러그인은 거절(`VALIDATE_CELL`)을 등록하지 않아 PC 판정을 그대로 다시 적었다. 거절되면 값이 되돌아가고 규칙의 문구가 알림으로 뜬다. 막는 조건은 PC와 같다. 파일 규칙에 Excel이 생략한 기본값(`stop`, `between`)을 채우는 것은 PC의 `toUniverDvRule`이고, Univer의 판정 앞에서 Excel이 받아들이는 값(수식, 표시 서식과 상관없는 범위 안 날짜, 대소문자만 다른 목록 값, 값이 같은 숫자 항목, 아직 싣지 않은 목록 원본)을 통과시키는 것은 PC의 `excelAcceptsEntry`다. 친 값만 판정한다. 기본값이 채워지면 파일에 이미 있던 위반 값도 규칙에 걸리므로, PC처럼 그 칸의 빨간 표시는 그리지 않는다(`grid/excelCompat.ts`의 `installInvalidDataMarkerSuppression`).
 - **문서 속 그림 보기**(`grid/sheetPictures.ts`, `grid/sheetPictures.css`, 결정 0194 덧붙임): Univer 그림 부품 다섯(`drawing`·`drawing-ui`·`docs-drawing`·`sheets-drawing`·`sheets-drawing-ui`와 그 facade)을 등록하고, PC `installWorkbookVisuals`에 `image`만 거른 목록을, `installCellImages`에 칸 안 그림을 넘겨 지금 시트에만 깐다. 편집 콜백은 넘기지 않아 보기 전용이다. 그림 상자와 Univer가 그 자리에 두는 보이지 않는 사각형은 누름을 받지 않아(CSS와 `evented` 끄기) 아래 칸이 눌린다. 깔기는 `journalSuppression` 안에서 해서, 앵커가 표 밖일 때 PC가 늘리는 행·열이 편집 기록·보기 모드 거절·되돌리기에 남지 않는다. 차트·도형·OLE·슬라이서·스파크라인이 있으면 열 때 한 번 `sheetsNoticeHiddenVisuals` 알림을 낸다. PDF는 그대로 그림을 뺀다. 다시 까는 때는 열기·시트 전환·행·열 넣기·지우기·옮기기와 표 크기(행·열 수)가 바뀔 때다. PC처럼 보이는 범위가 바뀔 때마다 다시 깔면 그림 바이트를 다시 읽어 넘길 때마다 깜빡인다(에뮬레이터에서 확인).
+- **조건부 서식은 파일의 규칙대로 칠한다**(`grid/conditionalFormatPaint.ts`, 2026-12-20 의견): 모바일 Univer의 조건부 서식 UI 플러그인은 `SheetsCfRenderController`를 주입기에 넣기만 하고 짓지 않아(`onStarting`이 없다. PC 플러그인은 `touchDependencies`로 짓는다) 칸 내용을 가로채 규칙 서식을 입히는 처리가 걸리지 않는다. 그래서 파일의 규칙은 모델에 들어와 패널에도 보이는데 칸에는 칠해지지 않았다. 그 컨트롤러는 내보내지 않으므로 앱 코드에서 공개 서비스(`ConditionalFormattingService.composeStyle`, `SheetInterceptorService`의 `CELL_CONTENT`)로 같은 가로채기를 건다(우선순위 10, 규칙이 없는 시트는 보기 모델을 부르기 전에 돌려보냄). 규칙·뷰 모델이 바뀌면 0ms 타이머로 한 번만 다시 그린다. 칸에 실린 모델 값(`s`)은 그대로라 저장·내보내기·복사·AI가 읽는 내용은 바뀌지 않는다. 데이터 막대와 아이콘 집합도 이 가로채기가 칸에 실어 보내면 격자가 그린다(2026-12-20 Android 실기기에서 네 가지 규칙이 모두 칠해지는 것을 확인했다. 다만 어두운 테마에서는 Univer가 칠한 색의 밝기를 어둡게 바꿔 그린다). `tests/sheets-cf-paint.test.ts`가 PC 격자와 휴대폰 격자를 나란히 견주고 저장 결과에 규칙 서식이 섞이지 않는 것까지 확인한다.
 - **연속 채우기**(`grid/cellMenu.ts`, `grid/CellMenuSheet.tsx`): 편집 모드 칸 메뉴의 [아래로 연속 채우기]·[오른쪽으로 연속 채우기]. 원본은 선택의 첫 줄부터 값·수식이 있는 마지막 줄까지, 채울 곳은 그 아래의 완전히 빈 줄뿐이라 값이 있는 칸을 덮어쓰지 않는다. `sheet.command.auto-fill`을 `applyType` 없이(끌기 기본값) 불러 PC에서 손잡이로 끈 결과와 같다. PC 리본의 [아래로 채우기](`copy-down`, 복사)와는 다른 명령이다. 다 불러오지 않은 범위는 계산 전에 전체 불러오기 제안으로 간다. 실행할 수 없으면 흐린 항목을 눌렀을 때 이유를 알린다. 휴대폰 Univer는 손가락이 닿아 있는 동안 누른 칸을 선택하므로, 고른 범위 안을 길게 누르면 범위가 한 칸으로 줄어든다. 손짓 층(`grid/gestureLayer.ts`)이 누를 때의 범위를 기억했다가(`grid/pressSelection.ts`) 메뉴가 열릴 때와 Univer가 그 누름을 처리한 뒤 되살리고, 열린 칸 메뉴는 선택이 바뀔 때마다 제목과 채우기 상태를 다시 읽는다. 채운 뒤 Univer가 띄우는 데스크톱용 채우기 옵션 단추(복사/연속 바꾸기)는 화면 오른쪽 끝에서 잘리고 48px보다 작아, 휴대폰에서는 띄우는 즉시 내린다(`grid/autoFillOptions.ts`). 채우기 종류는 메뉴 이름이 정하고, 되돌리기 한 번으로 취소한다.
 - **AI 창이 열리면 지금 칸 보이기**(`grid/aiSheetReveal.ts`, 휴대폰 폭): AI 창(`[data-testid="editor-ai-sheet"] [role="dialog"]`)의 위 끝 아래에 가린 지금 칸을 창 위로 옮긴다. 창이 열릴 때, 열린 동안 선택이 바뀔 때, 높이가 바뀔 때 다시 맞추고, 이미 보이거나 자리가 모자라면 움직이지 않는다. 다른 아래 창에는 반응하지 않는다. 이 이동은 상대 스크롤 명령에 `PROGRAM_SCROLL_PARAM`을 실어 보내 떠 있는 줄(`grid/floatingReports.ts`)이 읽는 사람의 스크롤로 세지 않는다.
 - **하단 수식 입력줄**(`grid/grid.css`, `grid/formulaBarEmphasis.ts`): 평소에는 접혀 있고 시트 탭 옆 [ƒx]로 펼친다. 칸을 편집하면 키보드 위에 수식 입력줄과 보조 키가 나타나고 시트 탭과 서식 막대는 접힌다. 편집 중 입력줄은 높이와 글자를 키우고 강조 테두리를 단다. 글자 크기는 Univer 수식 입력줄 문서의 `documentStyle.textStyle.fs`를 바꾸는 방식이라 Univer를 올릴 때 다시 확인한다.
@@ -285,7 +286,7 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 - `voice/src/driver.rs`가 core의 고리를 돈다. 마이크 스레드는 소리를 넘기기만 하고 디스크를 기다리지 않는다. core가 패닉하면 같은 폴더의 새 소리 파일로 이어 간다. 그래서 이 라이브러리만 `panic = "unwind"`다.
 - **Android 11부터 마이크 서비스는 앱이 앞에 있을 때만 시작된다.** 그래서 멈춤과 기다림 동안에도 서비스를 끝내지 않는다. 녹음 프로세스가 죽으면 앞에 있는 앱(`RecorderLink`)이 바로 다시 띄우고, 앱이 뒤에 있으면 알림을 눌러(`ResumeActivity`) 앱을 열 때 잇는다. 알림 없이 앱을 새로 열었으면 저절로 잇지 않고 `interrupted`로 알린다. 서비스를 끝낼 때는 꼭 시작 번호를 준다(`stopSelf(lastStart)`). 죽은 뒤 시스템이 옛 시작 요청을 다시 넘기는데, 번호 없이 끝내면 새로 이은 녹음까지 끝난다.
 - 마이크는 `setPrivacySensitive(true)`로 연다. 빼면 다른 앱이 마이크를 켜는 순간 녹음이 0으로 바뀐다(Android 10의 마이크 나누기 규칙).
-- 알림은 소리를 내지 않는다. 녹음에 들어가기 때문이다. 문구는 `res/values*/ieum_voice.xml`이고, 파일이 없는 언어는 영어로 보인다.
+- 알림은 소리를 내지 않는다. 녹음에 들어가기 때문이다. 문구는 `res/values*/ieum_voice.xml`이다. 언어마다 파일이 있고, 히브리어와 인도네시아어는 옛 이름(`iw`, `in`)이다.
 - 화면은 명령 `mobile_voice_*`(`src-tauri/src/commands/voice.rs`)로 묻고, 바뀜은 창 이벤트 `ieum:voice-recorder`로 안다. 이벤트에는 내용이 없다. 세션은 id로만 말하고 경로를 주고받지 않는다.
 - **빠진 소리 재기**: 디버그 빌드는 앱 데이터에 `voice/test-sound` 파일이 있으면 마이크 소리 대신 시각을 알 수 있는 소리를 넣는다(`src/debug/…/TestSound.kt`). `scripts/voice-test-sound.mjs`가 녹음에서 빠진 길이를 ms로 찾아 `session.json`의 빈 자리와 자리마다 길이까지 맞대고, 재지 못한 구간(`unread`)을 따로 적는다. Android의 소리는 여는 순간의 시각부터 표본 수로 세므로, 에뮬레이터 마이크가 늦으면 그만큼(0.25초 안) 빈 자리와 어긋나 보인다.
 - 시험: `cargo test`(플러그인의 `voice/`에서), `cargo test --test recorder`(플러그인에서), `tests/voice-recorder-native.test.ts`. libopus를 빌드하므로 CMake가 있어야 한다. Windows에서는 CMake와 Ninja를 PATH에 넣고 `CMAKE_GENERATOR=Ninja`를 준다.
@@ -318,6 +319,22 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 - 명령은 `src-tauri/src/commands/voice_sounds.rs`에 있다. 차례는 폴더 만들기(`gone: true`가 든 `note.json`) → `mobile_voice_import`(고르기와 복사) → `mobile_voice_import_prepare` → 답으로 `note.json`의 `audio` 쓰기다. 거절되면 폴더를 지우는 것은 화면 쪽이다. 진행은 `mobile_voice_import_state`를 물어서 안다.
 - 재생은 어떤 형식이든 `mobile_voice_sound`가 준 WAV 조각으로 한다. iOS 15의 웹뷰는 Ogg Opus를 틀지 못한다. 마지막에 튼 파일은 열어 둔 채라 첫 조각만 느리다.
 - 시험: `cargo test`(플러그인의 `voice/`에서), `cargo test --test sounds`(플러그인에서). AAC는 이 PC에서 풀 수 없어서, 시각 계산은 가짜 해독기로 시험하고(`packages/voice-recorder/native/core/tests/aac.rs`) 진짜 해독기는 core의 `formats` 시험을 기기에서 돌려 본다: `cargo test --target x86_64-linux-android --no-run`으로 만들어 `adb push`하고, 시험 파일의 자리를 `IEUM_FIXTURES`로 준다.
+
+### 녹음 노트의 화면
+
+`src/renderer/editors/voice/`다. 열린 노트 하나의 규칙은 `packages/voice-note`의 `NoteDoc`이고, 여기 있는 것은 휴대폰의 손발(`host/`)과 화면이다. 빌드에 들어갈지는 `released.ts` 하나가 정한다(`config/tracks/voice.ts`가 값을 넣는다). 시험은 이 파일만 바꿔 켠다.
+
+- `document.ts`(`VoiceDocument`)가 화면 하나(`start`, `recording`, `note` 등)와 노트의 되돌리기 하나를 맡는다. 화면은 그것을 보기만 하고, 고치는 일은 모두 `edit`를 지난다. 한 행동은 되돌리기 한 번이다.
+- **PC의 부품을 그대로 쓴다**: 글 칸(`editor/TurnText`), 재생기(`player/player`), 따라가기, 화자마다 말한 시간, AI 도구(`ai/note-skill`, `ai/run`). 모두 `apps/voice/src/renderer`에 있고, 노트는 `note/note-book.ts`의 꼴로만 안다. 그 파일들을 고치면 두 앱의 시험을 다 돌린다.
+- `host/files.ts`: 문서는 열쇠(`key`)로 부르고 읽기는 앱 안의 사본에서 한다. **엔진과 재생에는 사본의 자리(`fileOf`)를 준다.** 열쇠를 주면 읽지 못한다.
+- `host/folders.ts`의 `behind`: 노트를 닫아도 엔진은 계속 옮긴다. 그 폴더의 글은 앱이 아직 모르는 것이라 지우지 않고, 끝나면 `VoiceService.takeIn`이 파일에 넣는다.
+- 끊긴 녹음(`interrupted`)은 이어질 수 있으므로 목록을 보이려고 길이를 재지 않는다. 재면 녹음이 끝난다.
+- **소리는 두 분쯤씩 WAV로 받아 재생한다**(`player/pieces.ts`, 명령 `mobile_voice_sound`). iOS 15의 웹뷰는 Ogg Opus를 모른다. 조각은 말이 없는 곳에서 자른다. 이어지는 자리에서 짧게 끊기기 때문이다. m4a와 aac는 30초쯤씩이다. 2분을 푸는 데 1초가 넘게 걸리고, 누른 자리마다 그만큼 기다리기 때문이다. 셋만 쥐고, 사람이 재생을 누르기 전에는 하나도 받지 않는다. 녹음하는 동안에는 재생을 막는다. 마이크가 듣고, 아이폰에서는 마이크를 빼앗을 수 있다.
+- 화면의 자판은 낱말을 조합하던 채로 둘 때가 있다. 단추가 글을 바꾸기 전에 `note/letters.ts`의 `finishLetters`로 그 낱말을 끝낸다.
+- 오디오 파일 열기(`host/opening.ts`): 폴더를 `gone: true`로 먼저 만들고, 소리가 다 준비된 뒤에 `note.json`을 쓴다. 그 전에 멈추거나 앱이 꺼지면 아무 데도 보이지 않고 지워진다.
+- AI는 글만 받는다(`ai/voiceAi.ts`). 첫 화면의 세 부탁과 "글만 보냅니다" 줄은 `EditorDocument.aiStart`로 공용 AI 창에 준다.
+- 문구는 `src/renderer/i18n/voice/`(열쇠는 모두 `voice`로 시작)이고 22개 언어다. PC에 같은 문구가 있으면 그 번역과 같게 쓴다(`apps/voice/src/renderer/i18n`). 알림(`ieum_voice.xml`, `VoiceTexts.swift`)과 마이크 안내(`InfoPlist.voice.strings`)까지 한 언어도 빠지지 않았는지 `tests/voice-languages.test.ts`가 본다. 설정의 도움말 글은 `voiceHelp1`~`5`이고, 스위치가 켜진 빌드에만 보인다.
+- 시험: `tests/voice-app.test.tsx`(녹음과 저장), `tests/voice-note-screen.test.tsx`(보기, 고치기, 듣기, 내보내기, AI). 앱 전체를 `tests/helpers/voicePhone.ts`의 메모리 속 휴대폰으로 돌린다. Rust 명령의 답이 바뀌면 그 파일도 고친다.
 
 ### 녹음 노트를 글로 옮기기
 

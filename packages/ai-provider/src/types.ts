@@ -179,6 +179,8 @@ export const AI_SUBSCRIPTION_LOGIN_FAILURE_STEPS = [
   'callback-client-mismatch',
   /** the token endpoint refused the code (400, 401, 403) */
   'token-refused',
+  /** refused as `invalid_grant`, and again after signing in once more with the issued client id */
+  'token-refused-again',
   /** the code went out twice (the first try failed on the way) and was refused as used */
   'token-resent',
   /** the token endpoint answered another failing status */

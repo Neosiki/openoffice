@@ -10,7 +10,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import JSZip from 'jszip'
 import { rhwpWasmPath } from '@genoffice/file-parse'
+import { PseudonymVault } from '@genoffice/agent-core/pseudonym-vault'
 import { loadPdfium } from '../../../packages/pdf-structure/tests/helpers/fixtures'
+import { finishPiiMask, type PiiEraseResult, type PiiFindResult } from '../../pdf/src/main/pii-mask'
 import { qpdfWasmPath } from '../../pdf/src/main/wasm-path'
 import { runStructureJob, type JobDeps } from '../src/main/pdf-structure/jobs'
 import {
@@ -381,5 +383,77 @@ describe('PDF tools v2 structure jobs', () => {
     )
     expect(encConvertRes).toMatchObject({ outPath: encDocxPath, pages: 1 })
     expect(existsSync(encDocxPath)).toBe(true)
+  })
+})
+
+describe('personal information jobs', () => {
+  async function letter(name: string, phone: string): Promise<string> {
+    const doc = await PDFDocument.create()
+    const font = await doc.embedFont(StandardFonts.Helvetica)
+    for (const line of [phone, 'public text']) {
+      doc.addPage([300, 200]).drawText(line, { x: 20, y: 100, size: 14, font })
+    }
+    return write(name, await doc.save({ useObjectStreams: false }))
+  }
+
+  it('erases in the job and numbers the markers from one session, file after file', async () => {
+    const vault = new PseudonymVault()
+    const markers = { classNo: new Map<string, string>(), direct: new Map<string, string>() }
+    const texts: string[] = []
+    for (const [name, phone] of [
+      ['a.pdf', '010-1234-5678'],
+      ['b.pdf', '010-9999-0000'],
+      ['c.pdf', '010-1234-5678'],
+    ] as const) {
+      const source = { pdfPath: await letter(name, phone) }
+      const found = (await runStructureJob(
+        { op: 'piiFind', source, options: {} },
+        deps,
+        noProgress,
+      )) as PiiFindResult
+      if (!found.ok) throw new Error(found.reason)
+      const progress: [number, number][] = []
+      // what crosses the process boundary must survive a structured clone, both ways
+      const job = structuredClone({
+        op: 'piiErase' as const,
+        source,
+        picked: found.candidates,
+        options: { kept: [] },
+      })
+      const erased = structuredClone(
+        await runStructureJob(job, deps, (done, total) => progress.push([done, total])),
+      ) as PiiEraseResult
+      // pages only: a later pass must not start the count again
+      expect(progress).toEqual([
+        [1, 2],
+        [2, 2],
+      ])
+      const result = finishPiiMask(erased, found.candidates, vault, markers)
+      if (!result.ok) throw new Error(result.reason)
+      expect(Buffer.from(result.pdf!).toString('latin1')).not.toContain(phone)
+      const text = new TextDecoder().decode(result.text)
+      expect(text).toContain('public text')
+      expect(text).not.toContain(phone)
+      texts.push(/\{\{전화번호\d+\}\}/.exec(text)![0])
+    }
+    expect(texts).toEqual(['{{전화번호1}}', '{{전화번호2}}', '{{전화번호1}}'])
+  })
+
+  it('answers with the refusal when the file changed after finding', async () => {
+    const pdfPath = await letter('a.pdf', '010-1234-5678')
+    const found = (await runStructureJob(
+      { op: 'piiFind', source: { pdfPath }, options: {} },
+      deps,
+      noProgress,
+    )) as PiiFindResult
+    if (!found.ok) throw new Error(found.reason)
+    await letter('a.pdf', '010-9999-0000')
+    expect(
+      await runStructureJob(
+        { op: 'piiErase', source: { pdfPath }, picked: found.candidates, options: {} },
+        deps,
+        noProgress,
+      ),
+    ).toEqual({ ok: false, reason: 'moved' })
   })
 })

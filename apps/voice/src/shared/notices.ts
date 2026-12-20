@@ -1,12 +1,12 @@
 /** What the recorder has to say, in the words of a person. */
 import type { Notice } from '@genoffice/voice-recorder'
-import type { notices } from './i18n/notices-en'
+import type { notices } from './i18n/notices'
 
 export interface Message {
   title: string
   body: string
 }
-export type NoticeText = keyof typeof notices
+export type NoticeText = keyof typeof notices.zh
 type Say = (key: NoticeText, params?: Record<string, string>) => string
 
 export const inMinutes = (ms: number): string => String(Math.max(1, Math.round(ms / 60_000)))

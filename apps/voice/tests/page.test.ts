@@ -6,7 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 import App from '../src/renderer/App'
 import { barsOf } from '../src/renderer/start/StartScreen'
-import type { SaveResult, VoiceApi, VoiceScreen } from '../src/shared/ipc'
+import { WHY_NOT_OPENED } from '../src/renderer/start/why-not'
+import type {
+  OpenSoundFailure,
+  OpenSoundResult,
+  SaveResult,
+  VoiceApi,
+  VoiceScreen,
+} from '../src/shared/ipc'
 import {
   fakeBrowser,
   FakePage,
@@ -126,6 +133,87 @@ describe('the start screen', () => {
 
   it('counts loudness in steps of two decibels', () => {
     expect([0, 0.001, 0.01, 0.1, 1].map(barsOf)).toEqual([0, 0, 4, 14, 24])
+  })
+})
+
+describe('opening an audio file', () => {
+  const START: VoiceScreen = { screen: 'start', nothingRecorded: false }
+  /** Presses the button; what comes back ends it. */
+  async function openSound(): Promise<(result: OpenSoundResult) => Promise<void>> {
+    let end: (result: OpenSoundResult) => void
+    page.api.openSound.mockReturnValue(new Promise((resolve) => (end = resolve)))
+    await click('오디오 파일 열기')
+    return (result) => act(async () => end(result))
+  }
+
+  it('shows how far it is, with the microphone closed, and then the note', async () => {
+    localStorage.setItem('voice.language', 'ja')
+    await show(START)
+    const end = await openSound()
+    expect(page.api.openSound).toHaveBeenCalledWith({ language: 'ja' })
+    expect(button('녹음 시작').disabled).toBe(true)
+    expect(button('오디오 파일 열기').disabled).toBe(true)
+    expect(page.api.stopMeter).not.toHaveBeenCalled()
+
+    await say(() => page.opening(null))
+    expect(page.api.stopMeter).toHaveBeenCalledTimes(1)
+    expect(host.querySelector('progress')!.hasAttribute('value')).toBe(false)
+    await say(() => page.opening(0.43))
+    expect(host.textContent).toContain('오디오 파일을 여는 중 43%')
+    expect(host.querySelector('progress')!.value).toBe(0.43)
+    expect(has('녹음 시작')).toBe(false)
+
+    page.screen = noteScreenOf({ justRecorded: false })
+    await say(page.reload)
+    await end({ ok: true, damaged: false })
+    expect(host.querySelector('.vn-text')).not.toBeNull()
+    expect(host.textContent).not.toContain('일부를 읽지 못했습니다')
+  })
+
+  it('goes back to the choices when the person cancels', async () => {
+    await show(START)
+    const end = await openSound()
+    await say(() => page.opening(0.1))
+    await click('취소')
+    expect(page.api.cancelOpenSound).toHaveBeenCalled()
+    await end({ ok: false, why: 'canceled' })
+    // What was still on its way is not shown any more.
+    await say(() => page.opening(0.2))
+    expect(button('녹음 시작').disabled).toBe(false)
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(page.api.startMeter).toHaveBeenCalledTimes(2)
+  })
+
+  it('has a sentence of its own for each reason a file does not open', async () => {
+    await show(START)
+    const said = new Set<string>()
+    for (const why of Object.keys(WHY_NOT_OPENED) as OpenSoundFailure[]) {
+      const end = await openSound()
+      expect(host.querySelector('[role="alert"]')).toBeNull()
+      await end({ ok: false, why })
+      said.add(host.querySelector('[role="alert"]')!.textContent!)
+    }
+    expect(said.size).toBe(11)
+    page.api.openSound.mockRejectedValue(new Error('EPIPE C:\\secret.m4a'))
+    await click('오디오 파일 열기')
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe(
+      '파일을 열지 못했습니다. 다시 시도하세요.',
+    )
+  })
+
+  it('says on the note that a part of the file is missing, and asks for the speech model', async () => {
+    await show(START)
+    const end = await openSound()
+    page.api.models.mockResolvedValue({
+      available: true,
+      languages: ['ko'],
+      missing: [{ id: 'words', name: 'm', bytes: 1e9 }] as never,
+    })
+    page.screen = noteScreenOf({ justRecorded: false, hearing: { kind: 'no-models' } })
+    await say(page.reload)
+    await end({ ok: true, damaged: true })
+    expect(host.textContent).toContain('연 오디오 파일의 일부를 읽지 못했습니다')
+    expect(dialog()!.getAttribute('aria-label')).toBe('받아쓰기 모델을 받을까요?')
   })
 })
 

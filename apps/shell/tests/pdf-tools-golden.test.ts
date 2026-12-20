@@ -518,6 +518,8 @@ const v2Tools = new Set<PdfToolId>([
   'pdfToImages',
   'convertFromPdf',
   'ocr',
+  // The card is newer than the table: it has no recorded row and must not add one
+  'piiMask',
 ])
 const legacyToolIds = PDF_TOOL_IDS.filter((tool) => !v2Tools.has(tool))
 

@@ -24,10 +24,14 @@ export const SKILL_EDITORS = [
   'diagram',
   'whiteboard',
   'image',
-  'voice',
 ] as const
 
-export type SkillEditorId = (typeof SKILL_EDITORS)[number]
+/**
+ * Voice notes join the list with their release (`apps/voice/release.json`; a test in
+ * packages/ui holds the two together). Until then their panel uses the skills that
+ * are for every editor, and no list or tool names them.
+ */
+export type SkillEditorId = (typeof SKILL_EDITORS)[number] | 'voice'
 
 /**
  * A person's choice for one skill as the settings file keeps it: every

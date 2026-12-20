@@ -83,6 +83,9 @@ export const pt = {
     'Um assistente de IA, desligado no início, que funciona com uma chave de API ou uma conexão gratuita.',
   homeHelpNew010Mobile:
     'Compartilhar e receber arquivos, modo de leitura para HWP, guia de boas-vindas, gerenciamento de armazenamento e tela ligada durante a leitura.',
+  homeHelpNew107IosExcel: 'iPhone e iPad: os arquivos do Excel não abriam. Isso foi corrigido.',
+  homeHelpNew107Redact:
+    'PDF: ao ocultar vários pontos de uma página de uma só vez, o texto apagado podia permanecer no arquivo. Isso foi corrigido. Oculte esses arquivos novamente a partir do original.',
   homeHelpNew106Ai:
     'O painel de IA mostra na hora as etapas e a resposta, e você pode ver cada lugar alterado. As conversas ficam neste dispositivo, por documento.',
   homeHelpNew106Settings:

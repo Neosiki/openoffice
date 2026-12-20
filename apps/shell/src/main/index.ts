@@ -473,8 +473,10 @@ import {
   videoLibraryDir,
   videoProjectOf,
   videoRefusedRequests,
+  videoAddon,
 } from '../../../video/src/main/video-main'
 import { tv } from '../../../video/src/main/i18n-main'
+import { registerVideoAddonIpc } from './video-addon-ipc'
 import { askToRemoveModel, canHearSpeech } from '../../../video/src/main/speech'
 import {
   diagramApplyOps,
@@ -616,7 +618,7 @@ import {
   VOICE_RE,
   PDF_RE,
   PPTX_RE,
-  TEXT_RE,
+  isTextFile,
   XLSX_RE,
   appForPath,
   renameStaysInApp,
@@ -1033,8 +1035,9 @@ const EPUB_OUT = app.isPackaged
 const DIAGRAM_OUT = app.isPackaged
   ? join(process.resourcesPath, 'modules', 'diagram')
   : join(APPS_ROOT, 'diagram', 'out')
-// the video prototype runs from the repository only (video-main.ts videoKitDir)
-const VIDEO_OUT = join(APPS_ROOT, 'video', 'out')
+const VIDEO_OUT = app.isPackaged
+  ? join(process.resourcesPath, 'modules', 'video')
+  : join(APPS_ROOT, 'video', 'out')
 const WHITEBOARD_OUT = app.isPackaged
   ? join(process.resourcesPath, 'modules', 'whiteboard')
   : join(APPS_ROOT, 'whiteboard', 'out')
@@ -1229,6 +1232,7 @@ configureVoiceRuntime({
 configureVideoRuntime({
   preloadPath: join(VIDEO_OUT, 'preload', 'index.js'),
   rendererDir: join(VIDEO_OUT, 'renderer'),
+  hostDir: app.isPackaged ? join(VIDEO_OUT, 'host') : join(APPS_ROOT, 'video', 'host'),
   theme: () => currentTheme(),
 })
 configureWhiteboardRuntime({
@@ -7086,7 +7090,7 @@ function routeDocumentPath(filePath: string): boolean {
     else tabManager.openPdfTab(filePath)
     return true
   }
-  if (TEXT_RE.test(filePath)) {
+  if (isTextFile(filePath)) {
     recordRecentFile(filePath)
     const existing = tabManager.findMarkdownTabByPath(filePath)
     if (existing) tabManager.activateTab(existing)
@@ -10504,11 +10508,18 @@ function buildDiagramMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
-// ---- video editor on trial (off unless videoKitDir says so) ----
+// ---- video editor (there once the person added it in Settings, decision 0254) ----
 
-/** the "+" menu's entries for the prototype, or none when it is off */
+/** the "+" menu's entries of the video editor, or none while it is not added */
 function videoPreviewMenuItems(): MenuItemConstructorOptions[] {
-  if (!videoKitDir()) return []
+  if (!videoKitDir()) {
+    // added for an earlier version: where to get this version's
+    if (videoAddon().state().kind !== 'outdated') return []
+    return [
+      { label: tv('menuUpdate'), click: () => openHomeSettings({ section: 'editorChoice' }) },
+      { type: 'separator' },
+    ]
+  }
   return [
     { label: tv('untitled'), click: () => void tabManager?.openVideoTab() },
     { label: tv('menuOpenProject'), click: () => void openVideoProject() },
@@ -10571,7 +10582,7 @@ function buildVideoMenu(): void {
 }
 
 // a scripted run opens, exports and checks without the native dialogs
-if (videoKitDir()) {
+if (!app.isPackaged && videoKitDir()) {
   ;(globalThis as Record<string, unknown>).__ieumVideoPreview = {
     open: (path?: string) => tabManager?.openVideoTab(path),
     project: () => {
@@ -11788,6 +11799,7 @@ const editorChoice = registerEditorChoiceIpc({
   aiOffRefusal: () => aiOffRefusalText(currentLang()),
 })
 editorChoiceService = editorChoice
+registerVideoAddonIpc(() => (shellWindow && !shellWindow.isDestroyed() ? shellWindow : null))
 // AI off closes the agent window and ends running logins; back on, the held-back checks run
 // once (spec 8.5)
 watchAiFeatures({
@@ -12383,7 +12395,7 @@ app.whenReady().then(async () => {
       revealShellWindow()
       // a text tab already on this path shows the old file: read it again, as a
       // PDF tab is (the tools never write over a file with unsaved changes)
-      const textTab = TEXT_RE.test(path) ? tabManager?.findMarkdownTabByPath(path) : undefined
+      const textTab = isTextFile(path) ? tabManager?.findMarkdownTabByPath(path) : undefined
       if (tabManager && textTab) {
         tabManager.reloadTab(textTab)
         tabManager.activateTab(textTab)

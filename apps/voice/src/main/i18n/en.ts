@@ -1,4 +1,4 @@
-import { notices } from '../../shared/i18n/notices-en'
+import type { zh } from './zh'
 
 export const en = {
   recordingName: 'Recording {when}',
@@ -15,6 +15,8 @@ export const en = {
   filesWord: 'Word documents',
   filesMarkdown: 'Markdown',
   filesSubtitles: 'Subtitles',
+  replaceMsg: '“{name}” already exists. Replace it?',
+  replaceDetail: 'What is in that file now will be lost.',
   openNow: 'That file is open right now. Choose another name.',
   failMake: 'It could not be made. The note is as it was. Try another name or another place.',
 
@@ -24,6 +26,7 @@ export const en = {
   btnLater: 'Later',
   btnDiscard: 'Discard',
   btnDelete: 'Delete',
+  btnReplace: 'Replace',
   btnKeepRecording: 'Keep recording',
   btnFinishAndClose: 'Finish recording and close',
   btnSaveAs: 'Save under another name',
@@ -84,6 +87,4 @@ export const en = {
   trayRecording: 'Recording',
   trayPaused: 'Recording paused',
   trayOpen: 'Show the recording',
-
-  ...notices,
-}
+} satisfies Record<keyof typeof zh, string>

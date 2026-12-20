@@ -1,6 +1,6 @@
 # apps/video (`@genoffice/video`)
 
-영상 편집기다. 배포 전 시험 중이다(결정 0247). 컷, 자막, 효과가 든 영상을 고쳐 MP4로 내보낸다. **개발 실행에서만 켜진다**(`videoKitDir`: `app.isPackaged`면 항상 꺼짐). 화면과 서버 파일은 설치본에 들어가지 않고, 잇는 코드만 껍데기 앱 번들에 꺼진 채로 든다. 시험 방법과 배포 조건은 `docs/plans/video-editor.md` 4절.
+영상 편집기다. 배포 전 시험 중이다(결정 0247). 컷, 자막, 효과가 든 영상을 고쳐 MP4로 내보낸다. **편집 도구와 FFmpeg는 설치본에 넣지 않고, 사람이 설정에서 추가한다**(결정 0254). 설치본에서는 `release.json`의 `released`가 `true`가 되기 전까지 추가하는 줄도 보이지 않고, 잇는 코드만 껍데기 앱 번들에 꺼진 채로 든다. 시험 방법과 배포 조건은 `docs/plans/video-editor.md` 4절.
 
 ## 맡은 범위
 
@@ -18,11 +18,14 @@
   - `film-looks.mjs`: AI의 전환·필터 명령. 계산은 도구의 코드(`out/kit/edit-model.mjs`)가 한다.
   - `speech.mjs`: 도구의 "이 PC의 서비스" 자리에 앱의 받아쓰기를 넣고(`hearWith`), AI의 자막 만들기를 처리한다. 실제로 받아 적는 것은 `packages/speech`다.
   - `fast-export.mjs`, `frame-check.mjs`: 내보내기. 컷과 자막, 제목만 있는 구간은 FFmpeg가 파일에서 바로 읽고, 효과가 있는 구간은 숨은 창이 그린다. `title-overlays.mjs`: 제목을 영상에서 떼어 내 투명한 그림으로 얹는다. 가만히 있는 동안은 한 장, 움직이는 동안만 프레임마다 한 장이다.
-- `src/main/`: 탭, 전용 세션, 서버와 주고받기, 숨은 창(`film-page.ts`), 주소 규칙(`video-guard.ts`), 받아쓰기(`speech.ts`: 묻기·받기·멈추기·지우기. 모델과 차례는 `packages/speech`에서 녹음 노트와 함께 쓴다). 껍데기 앱의 메인 번들에 함께 묶인다.
+- `src/main/`: 탭, 전용 세션, 서버와 주고받기, 숨은 창(`film-page.ts`), 주소 규칙(`video-guard.ts`), 설정에서 추가한 묶음(`addon.ts`: 받기·확인·풀기·지우기), 서버를 끝낼 때(`linger.ts`), 받아쓰기(`speech.ts`: 묻기·받기·멈추기·지우기. 모델과 차례는 `packages/speech`에서 녹음 노트와 함께 쓴다). 껍데기 앱의 메인 번들에 함께 묶인다.
 - `src/renderer/`: 편집 화면 틀(iframe), 공용 AI 창, 내보내기 상태 줄, 받아쓰기 질문과 진행(`SpeechStatus.tsx`).
 
 ## 지킬 것
 
+- 묶음은 `release.json`에 적힌 크기와 SHA-256이 맞을 때만 푼다. 다 푼 폴더에만 `.ready`가 있고, 없으면 없는 것으로 친다. 사람이 누르지 않았는데 받지 않는다.
+- 묶음은 편집 도구(`out/kit`)와 FFmpeg다. `host/`, `src/`는 앱에 실린다. `vendor/video-kit`, `apps/video/library`, `host/library.mjs`·`titles.mjs`·`film-looks.mjs`처럼 `out/kit`을 바꾸는 것을 고치면 배포 뒤에는 새 묶음을 내야 하고, 추가한 사람이 다시 받아야 한다.
+- 서버는 마지막 탭이 닫히고 20초 뒤, 남은 일(내보내기 등)이 없을 때 스스로 끝난다. 새 일을 `ask` 밖에서 시키면 일하는 중에 끝날 수 있다.
 - 마이크는 편집 화면의 녹음에만 준다(`isAllowedVideoPermission`). 녹음은 프로젝트의 `assets/`에만 남고 밖으로 나가지 않는다. 카메라와 화면 녹화, 영상 안에 든 웹 페이지의 요청은 거절한다.
 - 말소리는 PC 안에서만 받아 적는다(결정 0250). 소리도 받아 적은 글도 바깥 받아쓰기 서비스로 보내지 않는다. 밖으로 나가는 것은 모델을 한 번 받는 요청뿐이고, 사용자가 [받기]를 누른 뒤에만 간다. AI는 `caption_speech` 도구로 같은 일을 시키고, 같은 질문이 뜬다.
 - 말소리로 만든 자막은 손대지 않은 동안 컷을 따라 다시 만들어진다. AI의 편집도 자막 줄을 직접 옮기지 않고 같은 일을 시킨 뒤에(`syncSpeechCaptions`) 그 결과까지 한 단계로 기억한다. 따로 옮기면 잘린 말이 자막에 남고, 되돌리기도 막힌다.
@@ -41,6 +44,7 @@ node tools/video-trial.mjs <폴더>          # 설치된 앱과 따로 된 설�
 IEUM_VIDEO=1 npx electron apps/shell      # 직접 띄울 때. IEUM_VIDEO_KIT(다른 도구 폴더), IEUM_VIDEO_LIBRARY,
                                           # IEUM_VIDEO_FFMPEG, IEUM_VIDEO_TRACE=1은 선택
 npm test -w @genoffice/video
+node vendor/video-kit/pack.mjs            # 추가할 묶음을 만든다. 개발 실행의 설정에 [추가]가 생긴다(--quick은 빠르게)
 ```
 
 시험 창을 화면 밖에 두면 Windows가 가려진 창으로 보아 편집 화면이 멈춘다. `--disable-features=CalculateNativeWinOcclusion`을 준다.

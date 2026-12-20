@@ -4,7 +4,6 @@
  * nothing is drawn anew while a person types.
  */
 import type { Lane } from '@genoffice/voice-note'
-import type { PlayableSound } from '../../shared/ipc'
 
 export const SPEEDS = [1, 1.2, 1.5, 2] as const
 /** A quiet stretch shorter than this belongs to the talk. */
@@ -34,6 +33,14 @@ export function afterQuiet(
   return next && next.startMs - LEAD_MS > atMs ? next.startMs - LEAD_MS : null
 }
 
+/** A sound, or a piece of one. */
+export interface PlayerSound {
+  startMs: number
+  durationMs: number
+  /** null: it cannot be read. A function: it is only made when it is wanted. */
+  url: string | null | (() => Promise<string>)
+}
+
 export interface PlayerState {
   playing: boolean
   /** The sound here cannot be read. */
@@ -45,9 +52,11 @@ export class Player {
   skipQuiet = false
   private state: PlayerState = { playing: false, failed: false }
   private spoken: { startMs: number; endMs: number }[] = []
-  private current: PlayableSound | null = null
+  private current: PlayerSound | null = null
   /** A time to go to as soon as the sound that was just chosen is known. */
   private waitingMs: number | null = null
+  /** Counts the sounds that had to be made first; only the last one that was wanted is opened. */
+  private wanted = 0
   private stopAtMs: number | null = null
   /** Told when the stretch that is played is over, or left before that. */
   private ended: ((whole: boolean) => void) | null = null
@@ -56,7 +65,7 @@ export class Player {
   private readonly moved = new Set<(atMs: number) => void>()
 
   constructor(
-    private readonly sounds: readonly PlayableSound[],
+    private readonly sounds: readonly PlayerSound[],
     private readonly durationMs: number,
     private readonly audio: HTMLAudioElement = new Audio(),
   ) {
@@ -144,8 +153,25 @@ export class Player {
     this.waitingMs = to
     if (sound === this.current) return
     this.current = sound
-    if (sound.url === null) return this.set({ playing: false, failed: true })
-    this.audio.src = sound.url
+    const { url } = sound
+    if (url === null) return this.set({ playing: false, failed: true })
+    if (typeof url === 'string') return this.open(url)
+    this.audio.pause()
+    const still = () => this.current === sound && this.wanted === asked
+    const asked = ++this.wanted
+    url().then(
+      (made) => void (still() && this.open(made)),
+      () => {
+        if (!still()) return
+        // It is asked for anew the next time.
+        this.current = null
+        this.set({ playing: false, failed: true })
+      },
+    )
+  }
+
+  private open(url: string): void {
+    this.audio.src = url
     this.audio.load()
   }
 

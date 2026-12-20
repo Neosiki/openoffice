@@ -256,8 +256,7 @@ export function capabilityReport(options: { generating?: boolean } = {}): Array<
 }> {
   const generating = options.generating !== false
   return FORMAT_FAMILIES.filter(
-    (f) =>
-      (f.family !== 'image' || imageEditorOn()) && (f.family !== 'voice' || voiceNotesOn()),
+    (f) => (f.family !== 'image' || imageEditorOn()) && (f.family !== 'voice' || voiceNotesOn()),
   ).map((f) => {
     const mcp = f.mcp ? { ...f.mcp } : undefined
     if (mcp && !generating) delete mcp.generate

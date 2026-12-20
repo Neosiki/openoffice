@@ -181,7 +181,9 @@ export const it = {
     'L’IA di questa app funziona con il tuo piano ChatGPT. Scollegandoti la interrompi solo per questa app; gli altri programmi su questo PC restano connessi.',
   actionContinueWithChatGpt: 'Continua con ChatGPT',
   actionManageUsage: 'Gestisci utilizzo',
-  browserPageDoneBody: "Puoi chiudere questa scheda e tornare all'app.",
+  browserPageDoneTitle: "Si sta completando nell'app",
+  browserPageDoneBody:
+    "Chiudi questa scheda e torna all'app. L'app completa la connessione e ti mostra il risultato.",
   browserPageFailedTitle: 'Connessione non riuscita',
   browserPageFailedBody: "Torna all'app e riprova.",
   cardOff: 'Disattivato in questa app',

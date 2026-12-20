@@ -3,7 +3,7 @@ import type { ReactElement, ReactNode } from 'react'
 import { Button } from '../components/controls'
 import { Icon } from '../components/icons'
 import { modelFailure } from '../dialogs/ModelsDialog'
-import { sizeOfAll } from '../format'
+import { percentText, sizeOfAll } from '../format'
 import { useI18n, type StringKey } from '../i18n/locale'
 import type { NoteView } from '../note/open-note'
 import type { Models } from './use-models'
@@ -27,12 +27,11 @@ function Progress({
 }): ReactElement {
   const { lang, t } = useI18n()
   const part = Math.max(0, Math.min(1, done))
-  const percent = new Intl.NumberFormat(lang, { style: 'percent' }).format(part)
   return (
     <Line>
       {before}
       <b>
-        {text} <span className="vn-num">{percent}</span>
+        {text} <span className="vn-num">{percentText(part, lang)}</span>
       </b>
       <progress max={1} value={part} aria-label={label} />
       <Button onClick={onStop}>{t('stop')}</Button>

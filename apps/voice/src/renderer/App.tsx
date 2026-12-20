@@ -9,7 +9,7 @@ import { useI18n, type StringKey } from './i18n/locale'
 import { NoteTab } from './note/NoteTab'
 import { OpenNote } from './note/open-note'
 import { RecordScreen } from './record/RecordScreen'
-import { StartScreen } from './start/StartScreen'
+import { StartScreen, type OpenedSound } from './start/StartScreen'
 
 const LOOK_AT_SPACE_MS = 30_000
 /** A disk that does not take what was typed does not keep the page from being drawn. */
@@ -57,9 +57,9 @@ function useScreen(): Shown | null {
   return shown
 }
 
-function Note({ open }: { open: OpenNote }): ReactElement {
+function Note({ open, opened }: { open: OpenNote; opened: OpenedSound | null }): ReactElement {
   const view = useSyncExternalStore(open.subscribe, open.getView)
-  return <NoteTab open={open} view={view} />
+  return <NoteTab open={open} view={view} opened={opened} />
 }
 
 function useFreeSpace(): string {
@@ -100,6 +100,10 @@ function Recording({
 export default function App(): ReactElement | null {
   const { t } = useI18n()
   const shown = useScreen()
+  const [opened, setOpened] = useState<OpenedSound | null>(null)
+  useEffect(() => {
+    if (shown && shown.screen !== 'note') setOpened(null)
+  }, [shown])
   useSplitPaneFocusPing()
   switch (shown?.screen) {
     case undefined:
@@ -107,13 +111,13 @@ export default function App(): ReactElement | null {
     case 'start':
       return (
         <Frame status={['', '']}>
-          <StartScreen nothingRecorded={shown.nothingRecorded} />
+          <StartScreen nothingRecorded={shown.nothingRecorded} onOpened={setOpened} />
         </Frame>
       )
     case 'recording':
       return <Recording key={shown.session} screen={shown} />
     case 'note':
-      return <Note open={shown.open} />
+      return <Note open={shown.open} opened={opened} />
     case 'open-elsewhere':
       return (
         <main className="vn-quiet">
