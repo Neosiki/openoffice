@@ -19,7 +19,7 @@
 
 - AAC는 풀지 않는다. 허용 라이선스의 부품이 없다. 시스템(PC는 Chromium)이 풀어서 `convert --pcm`의 표준 입력으로 준다.
 - core는 스레드를 만들지 않고 시계를 읽지 않는다. 시각은 부르는 쪽이 `Now`로 넣고, 디스크 확정(`SyncJob`)도 부르는 쪽이 돌린다.
-- 작업 폴더에서 쓰는 것은 `audio/NNNN.opus`와 `session.json`, 그리고 빈 파일 `recorder.lock`뿐이다. `note.json` 같은 나머지는 앱의 것이다.
+- 작업 폴더에서 쓰는 것은 `audio/NNNN.opus`와 `session.json`, 그리고 빈 파일 `recorder.lock`뿐이다. iPhone은 잠금 파일을 쓰지 않는다. 앱이 하나뿐이고, 파일을 잠근 채 잠든 앱은 시스템이 끝낼 수 있어서 프로세스 안에 적어 둔다(`core/src/disk.rs`). `note.json` 같은 나머지는 앱의 것이다.
 
 ## 항상 지켜야 하는 것
 

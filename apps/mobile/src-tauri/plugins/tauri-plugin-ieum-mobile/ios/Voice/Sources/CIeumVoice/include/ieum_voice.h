@@ -32,6 +32,9 @@ void ieum_voice_forget(int64_t id);
 /// ieum_voice_start.
 char *_Nullable ieum_voice_recover(const char *_Nonnull dir, char *_Nullable *_Nullable why);
 
+/// A recording is alive in the folder, or recovered there. Rust asks this (`src/held.rs`).
+bool ieum_voice_in_use(const char *_Nonnull dir);
+
 /// Free bytes below which the start screen should warn.
 uint64_t ieum_voice_low_at_start(void);
 
