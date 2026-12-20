@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { EditorState } from '@codemirror/state'
+import { EditorState, type Text } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import { External, buildExtensions, setSourceVisible } from './cm-setup'
@@ -79,6 +79,13 @@ interface Props {
 interface MenuState {
   from: number
   to: number
+  /**
+   * The document the selection was made in, kept by reference: a selection can be megabytes,
+   * and its text is only wanted if the command is chosen. It is read from this document and
+   * not from the one on screen at the click, because the page can change while the menu is
+   * open and the caller writes the mark only where the page still reads what was selected.
+   */
+  doc: Text
   x: number
   y: number
 }
@@ -197,6 +204,7 @@ export const SourceEditor = memo(
         y: event.clientY,
         from: sel.from,
         to: sel.to,
+        doc: view.state.doc,
       })
     }
 
@@ -345,11 +353,10 @@ export const SourceEditor = memo(
               className="source-ctx-item"
               role="menuitem"
               onClick={() => {
-                const view = viewRef.current
                 const range: SourceRange = {
                   from: menu.from,
                   to: menu.to,
-                  text: view ? view.state.sliceDoc(menu.from, menu.to) : '',
+                  text: menu.doc.sliceString(menu.from, menu.to),
                 }
                 setMenu(null)
                 onRedactRef.current?.(range)

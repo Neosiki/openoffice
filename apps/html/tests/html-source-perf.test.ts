@@ -9,7 +9,11 @@ import {
   refreshBase64Decorations,
   startTagEnd,
 } from '../src/renderer/source/cm-perf'
-import { SourceEditor, type SourceEditorHandle } from '../src/renderer/source/SourceEditor'
+import {
+  SourceEditor,
+  type SourceEditorHandle,
+  type SourceRange,
+} from '../src/renderer/source/SourceEditor'
 import { LocaleProvider, t } from '../src/renderer/i18n/locale'
 import { zh } from '../src/renderer/i18n/app/zh'
 import { en } from '../src/renderer/i18n/app/en'
@@ -376,5 +380,49 @@ describe('HTML source editor performance and correctness', () => {
     act(() => ref.current?.revealRange(imageAt, imageAt + image.length, false))
     expect(ref.current?.getSelection()?.text).toBe('<img alt="chart" src="data:image/png;base64,')
     expect(container.querySelectorAll('.cm-base64-badge')).toHaveLength(1)
+  })
+
+  it('hands the redact command the text that was selected when the menu opened', () => {
+    const ref = { current: null as SourceEditorHandle | null }
+    const doc = '<p>public</p><p>secret-token</p><p>tail</p>'
+    const asked: SourceRange[] = []
+    const { container } = mount(
+      createElement(SourceEditor, {
+        ref,
+        className: 'source-editor',
+        initialText: doc,
+        onChange: () => {},
+        onCursor: () => {},
+        onRedact: (range) => asked.push(range),
+      }),
+    )
+    const from = doc.indexOf('secret-token')
+    const to = from + 'secret-token'.length
+    const openMenu = () => {
+      act(() => ref.current?.revealRange(from, to, false))
+      act(() => {
+        container
+          .querySelector('.source-editor')!
+          .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+      })
+    }
+    const choose = () =>
+      act(() => container.querySelector<HTMLElement>('.source-ctx-item')!.click())
+
+    openMenu()
+    choose()
+    expect(asked.at(-1)).toEqual({ from, to, text: 'secret-token' })
+
+    // The page changes under the open menu (an AI edit lands, a key is pressed): the offsets
+    // now cover other words. The caller is told what was selected, so it can see they differ.
+    openMenu()
+    act(() => {
+      ref.current?.applyPatches([{ from: 0, to: 0, text: '<h1>New heading</h1>' }], false)
+    })
+    choose()
+    const stale = asked.at(-1)!
+    expect(stale.text).toBe('secret-token')
+    const now = '<h1>New heading</h1>' + doc
+    expect(now.slice(stale.from, stale.to)).not.toBe(stale.text)
   })
 })
