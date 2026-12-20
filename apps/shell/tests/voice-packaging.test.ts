@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 import voiceRelease from '../../voice/release.json'
@@ -59,17 +60,20 @@ describe('a package', () => {
       'native/ieum-voice-recorder.exe',
       'native/ieum-voice-tool.exe',
       'speech/kit/win32-${arch}',
+      'speech/kit/win32-${arch}/node_modules',
     ])
     expect(added((c) => c.mac.extraResources)).toEqual([
       'native/ieum-voice-recorder',
       'native/ieum-voice-tool',
       'speech/kit/darwin-${arch}',
+      'speech/kit/darwin-${arch}/node_modules',
       '.',
     ])
     expect(added((c) => c.linux.extraResources)).toEqual([
       'native/ieum-voice-recorder',
       'native/ieum-voice-tool',
       'speech/kit/linux-${arch}',
+      'speech/kit/linux-${arch}/node_modules',
     ])
     for (const os of ['win', 'mac', 'linux']) {
       const exts = on[os].fileAssociations.map((a: { ext: string }) => a.ext)
@@ -150,6 +154,48 @@ describe('the Windows installer', () => {
     // nothing else in here ends a program, and the one that does has compared the folder
     expect(script.match(/KILL_PROCESS|taskkill|Stop-Process/g)).toHaveLength(1)
     expect(macro('GenOfficeFinishRecording')).toMatch(/\$R4 == "\$INSTDIR\\"[\s\S]*KILL_PROCESS/)
+  })
+})
+
+describe('the notices about voice notes', () => {
+  it('name what ships, and say what could not be found', async () => {
+    const { voiceSection } = await import(pathToFileURL(join(root, 'tools/voice-notices.mjs')).href)
+    const dir = mkdtempSync(join(tmpdir(), 'notices-'))
+    const put = (path: string, text: string): void => {
+      mkdirSync(dirname(join(dir, path)), { recursive: true })
+      writeFileSync(join(dir, path), text)
+    }
+    try {
+      const gaps: string[] = []
+      const write = (hasEngine = true): string => {
+        gaps.length = 0
+        return voiceSection({
+          ...{ root: dir, hasEngine, gap: (message: string) => gaps.push(message) },
+          crates: [{ name: 'opusic-sys', dir: join(dir, 'crate') }],
+          crateSection: () => 'the crates\n',
+          sub: (title: string) => `[${title}]\n`,
+        })
+      }
+      put('vendor/speech-kit/licenses/a-NOTICE.txt', 'of a model')
+      write()
+      expect(gaps).toHaveLength(2)
+      put('crate/opus/COPYING', 'terms of libopus')
+      const kit = 'packages/speech/out/kit/linux-x64'
+      put(`${kit}/.stamp`, '')
+      for (const name of ['transcribe-cpp', 'koffi']) {
+        put(`${kit}/node_modules/${name}/LICENSE`, `terms of ${name}`)
+      }
+      put(`${kit}/node_modules/@transcribe-cpp/linux/licenses/LICENSE.ggml`, 'terms of ggml')
+      const text = write()
+      expect(gaps).toEqual([])
+      for (const part of ['the crates', 'libopus', 'transcribe-cpp', 'koffi', 'ggml', 'a model']) {
+        expect(text).toContain(part)
+      }
+      expect(text).toContain('msvcp140.dll')
+      expect(write(false)).not.toContain('msvcp140.dll')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 

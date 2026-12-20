@@ -26,10 +26,12 @@ const voiceReleased = () =>
 const programs = (from, exe = '') =>
   PROGRAMS.map((name) => ({ from: `${from}/${name}${exe}`, to: `native/${name}${exe}` }))
 // electron-builder puts the CPU of the pack in the place of ${arch}
-const kit = (platform) => ({
-  from: `${KITS}/${platform}-\${arch}`,
-  to: `speech/kit/${platform}-\${arch}`,
-})
+// and leaves every node_modules out that is not itself what is to be copied
+const kit = (platform) =>
+  ['', '/node_modules'].map((part) => ({
+    from: `${KITS}/${platform}-\${arch}${part}`,
+    to: `speech/kit/${platform}-\${arch}${part}`,
+  }))
 
 const NOTHING = {
   resources: [],
@@ -57,15 +59,15 @@ function voiceParts({ released, winArm64 = false }) {
         '.exe',
       ),
       // there is no engine for Windows on ARM: the app says that it cannot write down speech
-      ...(winArm64 ? [] : [kit('win32')]),
+      ...(winArm64 ? [] : kit('win32')),
     ],
     mac: [
       ...programs(`${TARGET}/release`),
-      kit('darwin'),
+      ...kit('darwin'),
       // why the microphone is asked for, in the languages of the system
       { from: 'build/mac-info-strings', to: '.' },
     ],
-    linux: [...programs(`${TARGET}/release`), kit('linux')],
+    linux: [...programs(`${TARGET}/release`), ...kit('linux')],
     associations: [
       {
         ext: 'voicenote',
@@ -106,7 +108,8 @@ function assertVoicePartsPresent({ platform, arch, bothMacCpus, winArm64 }) {
   const own = { win32: parts.win, darwin: parts.mac, linux: parts.linux }[platform] ?? []
   for (const { from } of [...parts.resources, ...own]) {
     const path = join(__dirname, from.replace('${arch}', arch))
-    const there = from.startsWith(KITS) ? join(path, '.stamp') : path
+    const there =
+      from.startsWith(KITS) && !from.endsWith('node_modules') ? join(path, '.stamp') : path
     if (!existsSync(there)) {
       throw new Error(`voice notes: ${there} is missing (run "node tools/prepare-voice.mjs" first)`)
     }

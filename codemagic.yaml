@@ -71,6 +71,8 @@ workflows:
           $clean npm run build:all
           $clean npm run native:build:universal -w @genoffice/sheets
           $clean npm run native:build:universal -w @genoffice/file-parse
+          # nothing until apps/voice/release.json says that voice notes are released
+          $clean node tools/prepare-voice.mjs
 
       - name: Package (Developer ID, notarized)
         script: |
@@ -120,6 +122,8 @@ workflows:
             test -f "$app/Contents/Resources/wasm/hwp5_bg.wasm" || { echo "missing: hwp5_bg.wasm"; exit 1; }
             test -f "$app/Contents/Resources/wasm/print_layout_bg.wasm" || { echo "missing: print_layout_bg.wasm"; exit 1; }
           done
+          node tools/check-voice-packaged.mjs apps/shell/release/mac-arm64/IeumOffice.app/Contents/Resources --arch arm64
+          node tools/check-voice-packaged.mjs apps/shell/release/mac/IeumOffice.app/Contents/Resources --arch x64
           ls apps/shell/release/IeumOffice-*-arm64.dmg apps/shell/release/IeumOffice-*-x64.dmg
           for dmg in apps/shell/release/IeumOffice-*.dmg; do
             xcrun stapler validate "$dmg"

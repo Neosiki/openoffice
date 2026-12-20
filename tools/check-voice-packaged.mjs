@@ -66,6 +66,15 @@ function checkPresent() {
   }
   const missing = wanted.filter((path) => !existsSync(join(dir, path)))
   if (missing.length > 0) fail(`missing in the package: ${missing.join(', ')}`)
+  if (platform === 'darwin') {
+    // without it, a Mac gives both of them silence for a microphone
+    for (const path of [recorder, '../MacOS/IeumOffice']) {
+      const signed = spawnSync('codesign', ['-d', '--entitlements', ':-', join(dir, path)])
+      if (!String(signed.stdout).includes('device.audio-input')) {
+        fail(`${path} may not ask for the microphone`)
+      }
+    }
+  }
   return hasKit
 }
 

@@ -150,9 +150,9 @@ jobs:
         if: steps.voice.outputs.released == 'true'
         run: sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
 
-      - name: Build the voice programs for the glibc floor
-        if: steps.voice.outputs.released == 'true'
-        run: npm run native:build -w @genoffice/voice-recorder -- --glibc "$LINUX_GLIBC_FLOOR"
+      # for the glibc floor, by LINUX_GLIBC_FLOOR
+      - name: Prepare voice notes
+        run: node tools/prepare-voice.mjs
 
       - name: Package
         run: npm run dist:linux -w @genoffice/shell -- --publish never
@@ -173,6 +173,9 @@ jobs:
             echo "::error::the Google Drive client did not reach the shell build"
             exit 1
           }
+
+      - name: Voice notes are in the package if and only if they are released
+        run: node tools/check-voice-packaged.mjs apps/shell/release/linux-unpacked/resources
 
       - name: Check the bundled programs and packages
         run: |
