@@ -47,6 +47,26 @@ function collectBase64Ranges(state: EditorState): Array<[number, number]> {
   return ranges
 }
 
+/** every fold with the size its badge shows, as a scan of the whole document makes them */
+function foldsOf(state: EditorState): string[] {
+  const folds: string[] = []
+  state.field(base64Decorations).between(0, state.doc.length, (from, to, value) => {
+    folds.push(`${from}-${to}:${(value.spec.widget as { len: number }).len}`)
+  })
+  return folds
+}
+
+function rng(seed: number): () => number {
+  let s = seed >>> 0
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0
+    let t = s
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
 describe('HTML source editor performance and correctness', () => {
   it('collapses base64 payloads (>= 256 chars) without altering offsets and rescans on edit/deletion', () => {
     const exact256 = 'A'.repeat(256)
@@ -237,5 +257,85 @@ describe('HTML source editor performance and correctness', () => {
     })
     expect(changes.at(-1)).toBe(initial)
     expect(changes.at(-1)).not.toContain('assets/img.pngHello')
+  })
+
+  it('keeps the folds a scan of the whole document would make, through any run of edits', () => {
+    const next = rng(20261220)
+    const pick = <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)]!
+    const inserts = [
+      'x',
+      ' ',
+      '\n',
+      '\n\n',
+      '"',
+      ';base64,',
+      'data:image/png;base64,' + 'Q'.repeat(300),
+      'Z'.repeat(260),
+      'A'.repeat(40),
+      '<p>' + 'word '.repeat(70) + '</p>',
+      '=',
+      '-',
+    ]
+    let state = EditorState.create({
+      doc: [
+        '<body>',
+        `<img src="data:image/png;base64,${'A'.repeat(300)}">`,
+        '<p>' + 'word '.repeat(80) + '</p>',
+        `<a href="data:x;base64,${'B'.repeat(255)}">short</a> <i>;base64,${'C'.repeat(256)}</i>`,
+        `<img src="data:image/png;base64,${'D'.repeat(900)}"><img src="data:image/gif;base64,${'E'.repeat(400)}">`,
+        '</body>',
+      ].join('\n'),
+      extensions: [base64FoldExtension()],
+    })
+    for (let step = 0; step < 1500; step++) {
+      const length = state.doc.length
+      const specs: Array<{ from: number; to: number; insert: string }> = []
+      // one to three changes per transaction, in ascending order and not overlapping
+      let from = Math.floor(next() * (length + 1))
+      for (let n = 1 + Math.floor(next() * 3); n > 0 && from <= length; n--) {
+        const span = next() < 0.5 ? 0 : Math.floor(next() * next() * 400)
+        const to = Math.min(length, from + span)
+        specs.push({ from, to, insert: next() < 0.3 ? '' : pick(inserts) })
+        from = to + 1 + Math.floor(next() * 600)
+      }
+      state = state.update({ changes: specs }).state
+      const scanned = EditorState.create({ doc: state.doc, extensions: [base64FoldExtension()] })
+      expect(foldsOf(state)).toEqual(foldsOf(scanned))
+    }
+    // the run must have exercised documents with folds, not drifted into an empty one
+    expect(state.doc.length).toBeGreaterThan(1000)
+  })
+
+  it('scans only the line that was typed in, leaving the folds of other lines as they are', () => {
+    const doc = [
+      `<img src="data:image/png;base64,${'A'.repeat(4000)}">`,
+      '<p>' + 'word '.repeat(100) + '</p>',
+      `<img src="data:image/png;base64,${'B'.repeat(4000)}">`,
+    ].join('\n')
+    const state = EditorState.create({ doc, extensions: [base64FoldExtension()] })
+    const widgets = (s: EditorState) => {
+      const found: unknown[] = []
+      s.field(base64Decorations).between(0, s.doc.length, (_from, _to, value) => {
+        found.push(value.spec.widget)
+      })
+      return found
+    }
+    const before = widgets(state)
+    expect(before).toHaveLength(2)
+
+    // a long line with no payload: a scan of the whole document would make both badges anew
+    const typed = state.update({ changes: { from: doc.indexOf('word') + 2, insert: 'x' } }).state
+    const after = widgets(typed)
+    expect(after[0]).toBe(before[0])
+    expect(after[1]).toBe(before[1])
+    expect(foldsOf(typed)).toEqual(
+      foldsOf(EditorState.create({ doc: typed.doc, extensions: [base64FoldExtension()] })),
+    )
+
+    // typing in a line that has a payload scans that line and no other
+    const inFirst = state.update({ changes: { from: 2, insert: 'x' } }).state
+    const afterFirst = widgets(inFirst)
+    expect(afterFirst[0]).not.toBe(before[0])
+    expect(afterFirst[1]).toBe(before[1])
   })
 })

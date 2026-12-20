@@ -3,6 +3,7 @@ import {
   StateEffect,
   StateField,
   type Extension,
+  type Range,
   type Text,
 } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
@@ -64,40 +65,42 @@ class Base64Widget extends WidgetType {
   }
 }
 
+/** The folds for the payloads on one line. A payload ends at the line break, so a line is scanned on its own. */
+function lineBase64Decorations(line: string, lineFrom: number): Range<Decoration>[] {
+  const ranges: Range<Decoration>[] = []
+  if (line.length < MIN_BASE64_LINE_LEN) return ranges
+  let searchAt = 0
+  while (searchAt < line.length) {
+    const idx = line.indexOf(BASE64_MARKER, searchAt)
+    if (idx === -1) break
+    const start = idx + BASE64_MARKER.length
+    let end = start
+    while (end < line.length && isBase64Code(line.charCodeAt(end))) {
+      end++
+    }
+    const len = end - start
+    if (len >= MIN_BASE64_PAYLOAD_LEN) {
+      const size = formatByteSize(len)
+      ranges.push(
+        Decoration.replace({
+          widget: new Base64Widget(len, t('base64Badge', { size }), t('base64Tooltip', { size })),
+          inclusive: false,
+        }).range(lineFrom + start, lineFrom + end),
+      )
+    }
+    searchAt = Math.max(start + 1, end)
+  }
+  return ranges
+}
+
 function buildBase64Decorations(doc: Text): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>()
   let offset = 0
   const iter = doc.iterLines()
   while (!iter.next().done) {
     const line = iter.value
-    if (line.length >= MIN_BASE64_LINE_LEN) {
-      let searchAt = 0
-      while (searchAt < line.length) {
-        const idx = line.indexOf(BASE64_MARKER, searchAt)
-        if (idx === -1) break
-        const start = idx + BASE64_MARKER.length
-        let end = start
-        while (end < line.length && isBase64Code(line.charCodeAt(end))) {
-          end++
-        }
-        const len = end - start
-        if (len >= MIN_BASE64_PAYLOAD_LEN) {
-          const size = formatByteSize(len)
-          builder.add(
-            offset + start,
-            offset + end,
-            Decoration.replace({
-              widget: new Base64Widget(
-                len,
-                t('base64Badge', { size }),
-                t('base64Tooltip', { size }),
-              ),
-              inclusive: false,
-            }),
-          )
-        }
-        searchAt = Math.max(start + 1, end)
-      }
+    for (const range of lineBase64Decorations(line, offset)) {
+      builder.add(range.from, range.to, range.value)
     }
     offset += line.length + 1
   }
@@ -111,30 +114,31 @@ export const base64Decorations = StateField.define<DecorationSet>({
       return buildBase64Decorations(tr.newDoc)
     }
     if (!tr.docChanged) return deco
-    let needsRescan = false
-    tr.changes.iterChangedRanges((fromA, toA, fromB, toB) => {
-      if (needsRescan) return
-      if (deco.size > 0) {
-        const oldStart = tr.startState.doc.lineAt(fromA).from
-        const oldEnd = tr.startState.doc.lineAt(toA).to
-        deco.between(oldStart, oldEnd, () => {
-          needsRescan = true
-          return false
-        })
-        if (needsRescan) return
-      }
-      const startLine = tr.newDoc.lineAt(fromB).number
-      const endLine = tr.newDoc.lineAt(toB).number
-      for (let ln = startLine; ln <= endLine; ln++) {
-        const line = tr.newDoc.line(ln)
-        if (line.length >= MIN_BASE64_LINE_LEN || line.text.includes(BASE64_MARKER)) {
-          needsRescan = true
-          break
-        }
-      }
+    // Only the lines a change touched can gain or lose a payload, and every fold that was on
+    // one of them maps into those lines. So the rest keep their folds, moved along with the
+    // text, and the touched lines are scanned again: typing costs the length of the line
+    // typed in, not of the document.
+    const doc = tr.newDoc
+    const touched: Array<[number, number]> = []
+    tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
+      const from = doc.lineAt(fromB).from
+      const to = doc.lineAt(toB).to
+      const last = touched[touched.length - 1]
+      if (last && from <= last[1]) last[1] = Math.max(last[1], to)
+      else touched.push([from, to])
     })
-    if (needsRescan) return buildBase64Decorations(tr.newDoc)
-    return deco.map(tr.changes)
+    let next = deco.map(tr.changes)
+    for (const [from, to] of touched) {
+      const add: Range<Decoration>[] = []
+      for (let pos = from; pos <= to;) {
+        const line = doc.lineAt(pos)
+        add.push(...lineBase64Decorations(line.text, line.from))
+        pos = line.to + 1
+      }
+      if (add.length === 0 && next.size === 0) continue
+      next = next.update({ filterFrom: from, filterTo: to, filter: () => false, add })
+    }
+    return next
   },
 })
 
