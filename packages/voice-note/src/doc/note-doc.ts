@@ -149,11 +149,14 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   constructor(private readonly host: NoteHost<Code>) {
     super()
     this.hearing = new Hearing(host.hearer, {
-      next: () => this.nextToHear(),
+      next: (signal) => this.nextToHear(signal),
       take: (file, record) => this.take(file, record),
       complete: () => void this.turn(() => this.finished()).catch(() => {}),
       onlyCompares: () => this.toCompare,
-      compared: () => (this.comparedInVain = this.heard?.run ?? null),
+      compared: () => {
+        this.comparedInVain = this.heard?.run ?? null
+        void this.turn(() => this.letSoundGo()).catch(() => {})
+      },
       show: (state) => this.emit('hearing', state),
     })
   }
@@ -475,8 +478,16 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
 
   /** A run came to its end: first the text goes into the file, then comes what nobody waits for. */
   private async finished(): Promise<void> {
+    const folder = this.work?.name
     await this.keepText()
     this.compare()
+    await this.letSoundGo(folder)
+  }
+
+  private async letSoundGo(folder = this.work?.name): Promise<void> {
+    if (folder === undefined || this.toCompare || this.needsText()) return
+    if (this.again && !this.redoIsComplete) return
+    await this.host.soundIsHeard?.(folder)
   }
 
   private compare(): void {
@@ -539,7 +550,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     return manifest.audio.length > 0 && manifest.durationMs > 0
   }
 
-  private async nextToHear(): Promise<HearingOrder | null> {
+  private async nextToHear(signal: AbortSignal): Promise<HearingOrder | null> {
     const { again } = this
     const compares = this.toCompare
     if (!compares && (again ? this.redoIsComplete : !this.needsText())) return null
@@ -557,7 +568,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       const readable =
         source === 'recorded'
           ? place
-          : await this.host.soundForEngine({ segment, place }, work.name)
+          : await this.host.soundForEngine({ segment, place }, work.name, signal)
       sounds.push({ ...readable, startMs, durationMs })
     }
     const { manifest, transcript, notes } = this.saved

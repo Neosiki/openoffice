@@ -10,10 +10,16 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VoiceNote } from '@genoffice/voice-note'
-import type { NoteScreen, SaveResult, StartResult, VoiceScreen } from '../src/shared/ipc'
+import type {
+  NoteScreen,
+  OpenSoundResult,
+  SaveResult,
+  StartResult,
+  VoiceScreen,
+} from '../src/shared/ipc'
 import { FakeSpeech, until } from './desk-helpers'
 import { FakeRecording } from './fake-recorder'
 
@@ -86,6 +92,10 @@ vi.mock('electron', () => {
         const response = options.buttons.indexOf(answer ?? '')
         if (response < 0) throw new Error(`${options.message}: no button “${answer}”`)
         return Promise.resolve({ response })
+      },
+      showOpenDialog: () => {
+        const path = electron.places.shift() ?? null
+        return Promise.resolve({ canceled: path === null, filePaths: path === null ? [] : [path] })
       },
       showSaveDialog: () => {
         const filePath = electron.places.shift() ?? null
@@ -178,6 +188,46 @@ vi.mock('../src/main/voice-tool', async (original) => {
   return real
 })
 
+/** Opens every file as three seconds of sound, or says why not. */
+const opening = vi.hoisted(() => ({
+  paths: [] as string[],
+  fails: null as string | null,
+  /** It is not done before this is called, or the tab is closed. */
+  goOn: null as (() => void) | null,
+  holds: false,
+  aborted: false,
+}))
+vi.mock('../src/main/sound-files', async (original) => {
+  const real = await original<typeof import('../src/main/sound-files')>()
+  const { WorkFolders } = await import('../src/main/work-folders')
+  real.SoundFiles.prototype.open = async (path, { language, signal, onProgress }) => {
+    opening.paths.push(path)
+    onProgress?.(0.5)
+    if (opening.holds) {
+      await new Promise<void>((resolve, reject) => {
+        opening.goOn = resolve
+        signal.addEventListener('abort', () => {
+          opening.aborted = true
+          reject(signal.reason as Error)
+        })
+      })
+    }
+    if (opening.fails) throw new real.OpenSoundError(opening.fails as never)
+    const folders = new WorkFolders(join(electron.userData, 'voice'))
+    const audio = [{ file: 'audio/0001.mp3', durationMs: 3_000, originalName: basename(path) }]
+    const session = await folders.create({
+      ...{ id: crypto.randomUUID(), kind: 'import', language, savedPath: null, audio },
+      createdAt: new Date().toISOString(),
+    })
+    mkdirSync(folders.file(session, 'audio'))
+    writeFileSync(folders.file(session, 'audio', '0001.mp3'), 'sound')
+    return { session, damaged: path.includes('cut') }
+  }
+  real.SoundFiles.prototype.forEngine = (_sound, folder) =>
+    Promise.resolve({ path: folder, raw: 's16' })
+  return real
+})
+
 let main: typeof import('../src/main/voice-main')
 const shell = {
   showRecording: vi.fn(),
@@ -212,6 +262,8 @@ beforeEach(async () => {
     places: [],
     notifications: [],
   })
+  Object.assign(opening, { paths: [], fails: null, goOn: null, holds: false, aborted: false })
+  speech.asked.length = 0
   FakeRecording.running = null
   silent.recorder = false
   letGo()
@@ -298,6 +350,61 @@ describe('a recorder that nobody named', () => {
     vi.stubEnv('IEUM_VOICE_RECORDER', '')
     await main.startVoice()
     expect(main.voiceIsBusy()).toBe(false)
+  })
+})
+
+describe('an audio file', () => {
+  const openSound = (tab: Tab) => tab.ask<OpenSoundResult>('open-sound', { language: 'ko' })
+
+  it('becomes a note in its tab, under its own name, and is written down', async () => {
+    const tab = new Tab()
+    await tab.load('start')
+    electron.places = [place('회의 cut.mp3')]
+    expect(await openSound(tab)).toEqual({ ok: true, damaged: true })
+    expect(tab.contents.sent).toContainEqual(['voice:opening-sound', 0.5])
+    await reloaded(tab)
+    const shown = await tab.load('note')
+    expect(shown).toMatchObject({ title: '회의 cut', filePath: null, justRecorded: false })
+    expect(shown.note.manifest).toMatchObject({ durationMs: 3_000, language: 'ko' })
+    expect(shown.note.manifest.audio).toMatchObject([
+      { file: 'audio/0001.mp3', source: 'imported', originalName: '회의 cut.mp3' },
+    ])
+    await until('the writing down', () => speech.asked.length > 0)
+    expect(speech.asked.at(-1)!.sounds).toMatchObject([{ raw: 's16', durationMs: 3_000 }])
+    expect(await main.listUnsavedRecordings()).toMatchObject([{ durationMs: 3_000 }])
+    // One tab, one note.
+    expect(await openSound(tab)).toEqual({ ok: false, why: 'not-possible' })
+  })
+
+  it('that cannot be opened leaves the start as it is, and says why', async () => {
+    const tab = new Tab()
+    await tab.load('start')
+    electron.places = [null, place('call.amr')]
+    expect(await openSound(tab)).toEqual({ ok: false, why: 'canceled' })
+    expect(opening.paths).toEqual([])
+    opening.fails = 'amr'
+    expect(await openSound(tab)).toEqual({ ok: false, why: 'amr' })
+    await tab.load('start')
+    expect(await tab.record()).toEqual({ ok: true, already: false })
+  })
+
+  it('is let go when the person says so, and when the tab is closed', async () => {
+    opening.holds = true
+    const tab = new Tab()
+    await tab.load('start')
+    electron.places = [place('a.mp3'), place('b.mp3')]
+    const first = openSound(tab)
+    await until('the opening', () => opening.goOn)
+    expect(await openSound(tab)).toEqual({ ok: false, why: 'not-possible' })
+    await tab.ask('open-sound-cancel')
+    expect(await first).toEqual({ ok: false, why: 'canceled' })
+
+    opening.aborted = false
+    const second = openSound(tab)
+    await until('the opening', () => opening.paths.length === 2)
+    tab.close()
+    expect(await second).toEqual({ ok: false, why: 'canceled' })
+    expect(opening.aborted).toBe(true)
   })
 })
 

@@ -30,6 +30,10 @@ on:
       - .github/workflows/mac-build.yml
       - apps/shell/electron-builder.cjs
       - apps/shell/build/**
+      - apps/shell/voice-packaging.cjs
+      - tools/prepare-voice.mjs
+      - tools/check-voice-packaged.mjs
+      - vendor/speech-kit/**
 
 concurrency:
   # per runner, so an Intel run does not cancel an arm64 run still waiting for a Mac

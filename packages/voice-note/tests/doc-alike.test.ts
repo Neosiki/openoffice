@@ -39,6 +39,8 @@ class Computer {
   readonly files = new Map<string, { bytes: Uint8Array; mtimeMs: number }>()
   readonly orders: HearingOrder[] = []
   writes = 0
+  /** How many orders had been given whenever decoded sound was let go. */
+  readonly letGo: number[] = []
   words: (order: HearingOrder, told: HearingTold) => Promise<void> = (order, told) =>
     tell(told, [start(order.file === 'redo.json' ? 'again' : 'run'), ...TEXT])
   compare: (told: HearingTold) => Promise<void> = (told) =>
@@ -134,6 +136,7 @@ class Computer {
         ...(this.cannotCompare && { cannotCompare: true }),
       },
       isLive: () => false,
+      soundIsHeard: () => later(void this.letGo.push(this.orders.length)),
     } as unknown as NoteHost
   }
 
@@ -451,5 +454,54 @@ describe('"transcribe again"', () => {
     await doc.stopHearing()
     await vi.waitFor(() => expect(alikeGroups(doc.saved)).toEqual(SUGGESTED))
     await vi.waitFor(() => expect(computer.folders.size).toBe(0))
+  })
+})
+
+describe('sound that was decoded to be heard', () => {
+  it('is kept until the voices were compared as well', async () => {
+    const { computer, doc } = await comparing()
+    await rest()
+    expect(computer.letGo).toEqual([])
+    // Stopped in the middle, as by a save, there is still something to hear.
+    await doc.save(draftOf(doc.saved), PATH)
+    await vi.waitFor(() => expect(alikeGroups(doc.saved)).toEqual(SUGGESTED))
+    await vi.waitFor(() =>
+      expect(new Set(computer.letGo)).toEqual(new Set([computer.compared + 1])),
+    )
+  })
+
+  it('is let go at once where nothing is compared', async () => {
+    const computer = new Computer()
+    computer.cannotCompare = true
+    const doc = await computer.open()
+    doc.goOn()
+    await vi.waitFor(() => expect(computer.letGo).toEqual([1]))
+  })
+
+  it('is let go when no answer comes', async () => {
+    const computer = new Computer()
+    computer.compare = () => Promise.reject(new Error('no answer'))
+    const doc = await computer.open()
+    doc.goOn()
+    await vi.waitFor(() => expect(computer.letGo.length).toBeGreaterThan(0))
+    expect(new Set(computer.letGo)).toEqual(new Set([2]))
+  })
+
+  it('is kept when the person stops it or it is paused, and for "transcribe again"', async () => {
+    const computer = new Computer()
+    computer.words = async (order, told) => {
+      await tell(told, [start('run'), TEXT[0], piece(0, 4_000, '하나.@0-3900')])
+      return forever(told)
+    }
+    const doc = await computer.open()
+    doc.goOn()
+    await vi.waitFor(() => expect(doc.saved.transcript.nextMs).toBe(4_000))
+    await doc.stopHearing()
+    await rest()
+    expect(computer.letGo).toEqual([])
+    await doc.hearAgain('en')
+    await rest()
+    expect(computer.letGo).toEqual([])
+    await doc.close()
   })
 })

@@ -82,6 +82,8 @@ pub struct Info {
     pub sample_rate: u32,
     pub channels: u32,
     pub needs_platform_decoder: bool,
+    /// There are moving pictures beside the sound.
+    pub video: bool,
 }
 
 /// Looks at the first bytes. The name of the file does not matter.
@@ -171,8 +173,14 @@ pub fn open(mut from: Box<dyn Source>, rate: u32) -> Result<Box<dyn Sound>> {
 pub fn probe(mut from: Box<dyn Source>) -> Result<Info> {
     let format = detect(&mut from)?;
     from.seek(SeekFrom::Start(0)).map_err(Error::reading)?;
+    let mut video = matches!(format, Format::Mp4Aac | Format::Mp4Alac) && mp4::has_video(&mut from);
     let (rate, channels, length) = match format {
         Format::Mp4Aac => mp4::aac_info(&mut from)?,
+        Format::WebmOpus => {
+            let sound = webm::Webm::open(from, crate::RATE)?;
+            video = sound.has_video();
+            (sound.rate(), sound.channels(), sound.length())
+        }
         Format::Aac => adts_info(&mut from)?,
         _ => {
             let sound = open(from, crate::RATE)?;
@@ -185,7 +193,15 @@ pub fn probe(mut from: Box<dyn Source>) -> Result<Info> {
         sample_rate: rate,
         channels,
         needs_platform_decoder: format.needs_platform(),
+        video,
     })
+}
+
+/// The sound of old phones and of calls, which is not opened: for telling so.
+pub fn is_amr(from: &mut impl Source) -> bool {
+    let mut head = [0u8; 5];
+    let bare = read_up_to(from, 0, &mut head).is_ok_and(|n| head[..n] == *b"#!AMR");
+    bare || mp4::is_amr(from)
 }
 
 /// Rate and channels of the first ADTS frame. Only decoding tells the length.

@@ -89,8 +89,16 @@ export class Room {
   readonly env: NodeJS.ProcessEnv
   readonly host: RecorderHost
 
-  /** `relaunch`: how the recorder brings the app back; by default it can. */
-  constructor(options: { speed?: number; relaunch?: string[]; slowStartMs?: number } = {}) {
+  private readonly node: string
+
+  /**
+   * `relaunch`: how the recorder brings the app back; by default it can. `node`: a
+   * copy of Node somewhere else that runs the app; its name begins with "node".
+   */
+  constructor(
+    options: { speed?: number; relaunch?: string[]; slowStartMs?: number; node?: string } = {},
+  ) {
+    this.node = options.node ?? process.execPath
     const sound = join(this.home, 'sound.raw')
     writeFileSync(sound, Buffer.from(playedSound(48_000).buffer))
     buildSync({
@@ -109,7 +117,7 @@ export class Room {
     this.host = {
       home: this.home,
       program: RECORDER,
-      relaunch: options.relaunch ?? [process.execPath, this.bundle],
+      relaunch: options.relaunch ?? [this.node, this.bundle],
       mayUseMicrophone: () => Promise.resolve(true),
     }
     this.env = {
@@ -126,7 +134,7 @@ export class Room {
    */
   startApp(leaves?: number, ending = false): ChildProcess {
     const given = { ...this.host, session: this.session, log: this.log, leaves, ending }
-    return spawn(process.execPath, [this.bundle], {
+    return spawn(this.node, [this.bundle], {
       env: { ...this.env, ROOM: JSON.stringify(given) },
       stdio: ['ignore', 'inherit', 'inherit'],
       windowsHide: true,
@@ -277,7 +285,11 @@ export function room(options?: ConstructorParameters<typeof Room>[0]): Room {
 /** Whatever a failed test left behind goes with its room. */
 export async function clearRooms(): Promise<void> {
   for (const room of rooms.splice(0)) {
-    for (const process of room.processes()) killTree(Number(process.split(' ')[0]))
+    for (const process of room.processes()) {
+      const pid = Number(process.split(' ')[0])
+      // an app the recorder brought back has gone with the recorder
+      if (isRunning(pid)) killTree(pid)
+    }
     await wait(100)
     room.remove()
   }

@@ -6,6 +6,9 @@ export const en = {
   dlgSaveTitle: 'Save voice note',
   dlgPickModel: 'Pick a speech model file',
   modelFiles: 'Speech models',
+  dlgOpenSound: 'Open an audio file',
+  soundFiles: 'Audio files',
+  allFiles: 'All files',
 
   dlgMakeTitle: 'Make a document',
   filesHwp: 'HWP documents',
