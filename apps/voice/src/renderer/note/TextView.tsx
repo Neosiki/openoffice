@@ -78,7 +78,7 @@ const TurnRow = memo(function TurnRow({
           style={{ width: `${BONES[Math.round(turn.startMs / 1_000) % BONES.length]}%` }}
         />
       ) : (
-        <TurnText turn={turn} open={open} name={name} readOnly={readOnly} />
+        <TurnText turn={turn} open={open} label={t('saidBy', { name })} readOnly={readOnly} />
       )}
     </div>
   )

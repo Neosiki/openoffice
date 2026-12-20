@@ -105,6 +105,7 @@ import { modelSeesPictures } from '../../../../image/src/renderer/ai/vision'
 import { createFilesSkill } from './files-skill'
 import { createNoteSkill } from './note-skill'
 import { AiRun, type NoteAiHost } from './run'
+import { documentBytes } from '../export/make'
 import { createSearchSkill } from './search-skill'
 import { useSubscriptionConnection } from './subscription-client'
 import { createElectronTransport } from './transport'
@@ -751,6 +752,19 @@ export function AiPanel({ host, filePath, onCollapse }: NoteAiPanelProps): React
       host: () => hostRef.current,
       lang: () => langRef.current,
       run: () => (runRef.current ??= new AiRun()),
+      t: tGlobal,
+      documentsGo: ', in the folder for new documents, and opens it in a tab of its own',
+      makeDocument: async ({ kind, title, markdown, signal }) => {
+        const bytes = await documentBytes(kind, markdown)
+        if (signal?.aborted) return { ok: false, canceled: true, error: '' }
+        const made = await window.voiceApi.makeDocument({ kind, title, bytes, byAi: true })
+        if (made.ok) {
+          const told = `Made "${made.fileName}" and opened it in a tab of its own.`
+          return { ok: true, fileName: made.fileName, told }
+        }
+        const canceled = made.why === 'canceled'
+        return { ok: false, canceled, error: made.why === 'failed' ? made.error : '' }
+      },
     })
     const composed = composeWithDrive('voice+search', '', () => loopRef.current?.messages ?? [], [
       noteSkill,

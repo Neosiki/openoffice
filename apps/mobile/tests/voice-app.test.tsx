@@ -191,8 +191,10 @@ describe('recording', () => {
     await until(() => byId('voice-finish'))
     const wave = () => document.querySelector('.voice-wave')!
     await until(() => wave().hasAttribute('data-live'))
+    expect(text()).toContain('화면을 꺼도 녹음은 계속되고')
     await press('voice-pause')
     await until(() => text().includes('지금은 녹음되지 않습니다.'))
+    expect(text()).not.toContain('녹음은 계속되')
     expect(wave().hasAttribute('data-live')).toBe(false)
     const heights = [...wave().querySelectorAll('i')].map((bar) => bar.style.height)
     expect(new Set(heights)).toEqual(new Set(['4%']))
