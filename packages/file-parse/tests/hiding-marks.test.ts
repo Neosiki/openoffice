@@ -85,9 +85,23 @@ describe('hidingMarksOf', () => {
     expect(await hidingMarksOf('a.html', bytes('<p>y</p>'))).toBe('none')
     const deck = await zipOf({
       'ppt/slides/slide1.xml':
-        '<p:sld><a:ext uri="{9F1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D}"/></p:sld>',
+        '<p:sld><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r>' +
+        '<a:rPr><a:extLst><a:ext uri="{9F1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D}">' +
+        `<${REDACT_EL} label="x"/></a:ext></a:extLst></a:rPr><a:t>y</a:t>` +
+        '</a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>',
     })
     expect(await hidingMarksOf('a.pptx', deck)).toBe('marked')
     expect(await hidingMarksOf('a.pdf', bytes('%PDF'))).toBe('none')
+  })
+
+  it('treats a deck mark written under another prefix as unknown, not none', async () => {
+    // neither the engine's extension id nor the literal "go:redact" tag is
+    // here, but the mark's namespace is: the real reader (redactPptxPartXml)
+    // refuses this part rather than silently passing it as unmarked, and the
+    // marks check must agree instead of reporting 'none'.
+    const deck = await zipOf({
+      'ppt/slides/slide1.xml': `<p:sld xmlns:x="${REDACT_NS}"><a:ext uri="{00000000-0000-0000-0000-000000000000}"><x:redact label="secret"/></a:ext></p:sld>`,
+    })
+    expect(await hidingMarksOf('a.pptx', deck)).toBe('unknown')
   })
 })

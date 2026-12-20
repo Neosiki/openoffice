@@ -8,7 +8,7 @@ import { redactDocxPartXml } from './docx-redaction'
 import { redactHtmlSource } from './html-redaction'
 import { hwpMemosOf } from './hwp'
 import { redactMarkdownSource } from './markdown-redaction'
-import { PPTX_REDACT_EXT_URI } from './pptx-redaction'
+import { PPTX_REDACT_EXT_URI, redactPptxPartXml } from './pptx-redaction'
 import { decodeEntities } from './xml-elements'
 
 /**
@@ -69,7 +69,14 @@ async function workbookMarks(bytes: Uint8Array): Promise<HidingMarks> {
 
 async function deckMarks(bytes: Uint8Array): Promise<HidingMarks> {
   for (const xml of await zipParts(bytes, /\.xml$/i)) {
-    if (xml.includes(PPTX_REDACT_EXT_URI) || xml.includes(`<${REDACT_EL}`)) return 'marked'
+    // run the real reader, as wordMarks does for docx: a mark the engine would
+    // refuse to read (its namespace under another prefix, say) must not pass as
+    // 'none' here just because our two literal substrings happen not to match.
+    const read = changedBy(redactPptxPartXml, xml)
+    if (read === 'unknown') return 'unknown'
+    if (read === 'marked' || xml.includes(PPTX_REDACT_EXT_URI) || xml.includes(`<${REDACT_EL}`)) {
+      return 'marked'
+    }
   }
   return 'none'
 }
