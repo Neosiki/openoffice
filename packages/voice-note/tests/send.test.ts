@@ -65,6 +65,38 @@ describe('a copy to send', () => {
     expect(copy.sounds.size).toBe(sound ? 2 : 0)
   })
 
+  it('tells nothing about the voices, and nothing unknown, without the sound', async () => {
+    const people = ['a', 'b', 'c']
+    const own = {
+      speakers: people.map((id) => ({ id, name: null })),
+      alike: [['a', 'b']],
+      notAlike: [['a', 'c']],
+      alikeRuns: ['run'],
+      futureVoices: [0.25],
+    }
+    const opened = await open({
+      'manifest.json': manifest({ futurePath: '비밀' }),
+      'transcript.json': transcript(own),
+      'notes.json': notes({ futureDraft: '비밀' }),
+    })
+    const keysOf = async (choice: SendChoice) => {
+      const zip = await JSZip.loadAsync((await send(opened, choice)).bytes)
+      const names = ['manifest.json', 'transcript.json', 'notes.json']
+      const texts = await Promise.all(names.map((name) => zip.file(name)!.async('string')))
+      return texts.join().match(/future\w+|alike\w*|notAlike/g) ?? []
+    }
+    expect(await keysOf({ sound: false, items: true })).toEqual([])
+    expect(await keysOf({ sound: true, items: false })).toEqual(['alike', 'notAlike', 'alikeRuns'])
+    expect((await keysOf({ sound: true, items: true })).sort()).toEqual([
+      'alike',
+      'alikeRuns',
+      'futureDraft',
+      'futurePath',
+      'futureVoices',
+      'notAlike',
+    ])
+  })
+
   it('does not pass on memos inside a damaged notes.json', async () => {
     const opened = await open({ 'notes.json': '{"items":[{"text":"비밀"' })
     const { bytes } = await send(opened, { sound: true, items: false })
