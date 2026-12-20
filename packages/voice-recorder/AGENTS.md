@@ -65,4 +65,4 @@
 
 `npm run test -w @genoffice/voice-recorder && npm run typecheck -w @genoffice/voice-recorder`
 
-세 시간 시험과 끊김 시험이 들어 있어 4~5분 걸린다. 시험 프로그램이 통로에 직접 붙으면(`RawLine`) 녹음기는 그것도 앱으로 본다. 그동안은 앱을 다시 띄우지 않는다. `tests/never-cut-off.test.ts`는 소리 파일을 마이크처럼 틀고 앱과 녹음기를 실제로 죽인 뒤, 나온 소리를 틀었던 소리와 맞댄다. 실제 마이크가 시각을 지키는지는 `cargo test -p ieum-voice-recorder -- --ignored --nocapture`로 본다(10초, 수만 센다). Linux에서 스피커의 모니터는 마이크로 치지 않으므로, 가상 마이크는 `module-remap-source`로 만든다. 라이선스: `cd native && cargo deny check licenses`.
+세 시간 시험과 끊김 시험이 들어 있어 6~10분 걸린다. 시험 프로그램이 통로에 직접 붙으면(`RawLine`) 녹음기는 그것도 앱으로 본다. 그동안은 앱을 다시 띄우지 않는다. `tests/never-cut-off.test.ts`는 소리 파일을 마이크처럼 틀고 앱과 녹음기를 실제로 죽인 뒤, 나온 소리를 틀었던 소리와 맞댄다. 실제 마이크가 시각을 지키는지는 `cargo test -p ieum-voice-recorder -- --ignored --nocapture`로 본다(10초, 수만 센다). Linux에서 스피커의 모니터는 마이크로 치지 않으므로, 가상 마이크는 `module-remap-source`로 만든다. 라이선스: `cd native && cargo deny check licenses`.
