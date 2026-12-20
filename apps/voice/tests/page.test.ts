@@ -423,6 +423,21 @@ describe('the writing down', () => {
   })
 })
 
+it('writing down again that failed and is begun anew has nothing of the first try', async () => {
+  await show(noteScreenOf({ justRecorded: false, filePath: 'C:\\a.voicenote', unsavedSound: null }))
+  await say(() => {
+    for (const record of [heardBegins(), voicesOf([0, 0, 10]), pieceOf(0, 5, 'first try')]) {
+      page.heard(record, true)
+    }
+    page.hearing({ kind: 'failed', code: 'crashed' } as never)
+    page.heard(heardBegins(), true)
+    page.heard(voicesOf([0, 0, 10]), true)
+    page.heard(pieceOf(0, 5, 'second'), true)
+    page.heard(pieceOf(5, 10, 'try'), true)
+  })
+  expect(host.querySelector('[data-text]')!.textContent).toBe('second try')
+})
+
 describe('saving', () => {
   const changed = async () => {
     await show(

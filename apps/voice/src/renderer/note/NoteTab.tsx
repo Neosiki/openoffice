@@ -1,14 +1,24 @@
 /** The tab of a note: its text, its people and its sound, and what becomes of a new recording. */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { FindPanel, useAutoSavePref, type FindFocusRequest } from '@genoffice/ui'
+import {
+  aiVisible,
+  FindPanel,
+  useAppChoice,
+  useAutoSavePref,
+  type FindFocusRequest,
+} from '@genoffice/ui'
 import {
   addItem,
+  clearestMoment,
   noteToPlainText,
   speakerNames,
   speakerNumbers,
   type VoiceNote,
 } from '@genoffice/voice-note'
 import { noteLabels } from '../../shared/labels'
+import { AiDock, useAiDock } from '../ai/AiDock'
+import { markChangedWords } from '../ai/changed-words'
+import type { AiRun } from '../ai/run'
 import { Button } from '../components/controls'
 import { Frame } from '../components/Frame'
 import type { MenuItem } from '../components/Menu'
@@ -16,6 +26,7 @@ import { ModelsDialog } from '../dialogs/ModelsDialog'
 import { DeleteSoundDialog, HearAgainDialog } from '../dialogs/NoteDialogs'
 import { SettleDialog } from '../dialogs/SettleDialog'
 import { afterComposing, watchComposing } from '../editor/composing'
+import { ExportDialog } from '../export/ExportDialog'
 import { findTarget } from '../find/find-target'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { followPlayer } from '../player/following'
@@ -24,7 +35,7 @@ import { Player } from '../player/player'
 import { comingText } from '../progress/coming'
 import { HearingBar } from '../progress/HearingBar'
 import { useModels } from '../progress/use-models'
-import { spokenTimes, voiceSample } from '../speakers/shares'
+import { spokenTimes } from '../speakers/shares'
 import { SpeakerPanel } from '../speakers/SpeakerPanel'
 import { chosenMicrophone, WHY_NOT } from '../start/why-not'
 import { ItemsPanel } from './ItemsPanel'
@@ -40,7 +51,7 @@ const SKIP_KEY = 'voice.skipQuiet'
 
 /** Here the keys belong to what is typed: these fields are no part of the note. */
 const hasOwnKeys = (target: EventTarget | null): boolean =>
-  target instanceof Element && target.closest('.find-panel, .vn-dialog') !== null
+  target instanceof Element && target.closest('.find-panel, .vn-dialog, .ai-dock') !== null
 
 /** How long the recording is that just ended: all of the note, or what was added to it. */
 function newLength({ manifest, notes }: VoiceNote, added: boolean): number {
@@ -87,7 +98,7 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
   const { transcript, manifest, notes } = note
   const models = useModels()
   const [getting, setGetting] = useState(false)
-  const [asking, setAsking] = useState<'again' | 'delete-sound' | null>(null)
+  const [asking, setAsking] = useState<'again' | 'delete-sound' | 'make' | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [discarding, setDiscarding] = useState(false)
@@ -118,6 +129,17 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
     const element = scroller.current
     return element ? followPlayer(player, () => open.note.transcript.turns, element) : undefined
   }, [player, open])
+
+  // ---- AI -------------------------------------------------------------------------
+
+  const aiOn = aiVisible(useAppChoice(window.aiOfficeEditorChoice))
+  const aiDock = useAiDock()
+  const [marked, setMarked] = useState<AiRun | null>(null)
+  const changedByAi = aiOn ? marked : null
+  useEffect(() => {
+    markChangedWords(changedByAi?.before ?? null, transcript.turns)
+  }, [changedByAi, transcript.turns])
+  useEffect(() => () => markChangedWords(null, []), [])
 
   // ---- writing down -------------------------------------------------------------
 
@@ -352,7 +374,18 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
             : '',
       ]}
     >
-      <Tools menu={menu}>
+      <Tools
+        menu={menu}
+        onMake={() => {
+          player.pause()
+          setAsking('make')
+        }}
+      >
+        {aiOn && (
+          <Tool icon="ai" on={aiDock.open} onClick={aiDock.toggle}>
+            {t('ai')}
+          </Tool>
+        )}
         <Tool icon="people" on={side} onClick={() => showSide(!side)}>
           {t('showSpeakers')}
         </Tool>
@@ -384,6 +417,13 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
         onGetModels={() => void askForModels()}
       />
       <div className="vn-body">
+        {aiOn && (
+          <AiDock
+            dock={aiDock}
+            host={{ open, title: view.title, readOnly, marked, onMark: setMarked }}
+            filePath={filePath}
+          />
+        )}
         {side && (
           <aside className="vn-side" aria-label={t('side')}>
             {people.length > 0 && (
@@ -391,12 +431,15 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
                 open={open}
                 people={people}
                 times={times}
+                namesBefore={changedByAi?.names ?? null}
                 readOnly={readOnly}
+                player={player}
                 onHear={
                   player.canPlay
                     ? (id) => {
-                        const sample = voiceSample(open.note.transcript, id)
-                        if (sample) player.play(sample.startMs, sample.endMs)
+                        const moment = clearestMoment(open.note, id)
+                        if (moment) player.play(moment.startMs, moment.endMs)
+                        else say(t('neverAlone'))
                       }
                     : null
                 }
@@ -469,6 +512,18 @@ export function NoteTab({ open, view }: { open: OpenNote; view: NoteView }): Rea
           language={manifest.language}
           languages={engine?.languages ?? []}
           onAgain={hearAgain}
+          onClose={() => setAsking(null)}
+        />
+      )}
+      {asking === 'make' && (
+        <ExportDialog
+          open={open}
+          title={view.title}
+          readOnly={readOnly}
+          onMade={({ fileName, soundMissing: missing }) => {
+            setAsking(null)
+            say(t(missing ? 'madeWithoutSound' : 'made', { name: fileName }))
+          }}
           onClose={() => setAsking(null)}
         />
       )}

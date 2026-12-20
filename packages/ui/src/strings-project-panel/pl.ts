@@ -47,6 +47,7 @@ export const pl = {
   editorMindmap: 'Mapa myśli',
   editorWhiteboard: 'Tablica',
   editorImage: 'Obraz',
+  editorVoice: 'Notatki głosowe',
   editorHwp: 'HWP',
   editorEpub: 'EPUB',
   editorHome: 'Start',

@@ -45,6 +45,7 @@ export const zh = {
   editorMindmap: '思维导图',
   editorWhiteboard: '白板',
   editorImage: '图片',
+  editorVoice: '录音笔记',
   editorHwp: 'HWP',
   editorEpub: 'EPUB',
   editorHome: '主页',

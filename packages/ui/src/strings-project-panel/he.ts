@@ -47,6 +47,7 @@ export const he = {
   editorMindmap: 'מפת חשיבה',
   editorWhiteboard: 'לוח לבן',
   editorImage: 'תמונה',
+  editorVoice: 'הערות קוליות',
   editorHwp: 'HWP',
   editorEpub: 'EPUB',
   editorHome: 'בית',

@@ -47,6 +47,7 @@ export const ms = {
   editorMindmap: 'Peta minda',
   editorWhiteboard: 'Papan putih',
   editorImage: 'Imej',
+  editorVoice: 'Nota suara',
   editorHwp: 'HWP',
   editorEpub: 'EPUB',
   editorHome: 'Laman utama',

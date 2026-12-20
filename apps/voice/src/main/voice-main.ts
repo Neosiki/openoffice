@@ -46,6 +46,7 @@ import {
   type Deleted,
   type FolderNote,
   type NoteKey,
+  type SendChoice,
   type UnsavedRecording,
 } from '@genoffice/voice-note'
 import {
@@ -61,7 +62,9 @@ import {
 import {
   VOICE_CHANNELS,
   type EditedNote,
+  type DocumentToMake,
   type LiveRecording,
+  type MakeResult,
   type MeterEvent,
   type ModelsResult,
   type OpenSoundResult,
@@ -73,12 +76,16 @@ import {
   type VoiceMenuCommand,
   type VoiceScreen,
 } from '../shared/ipc'
+import { registerAttachmentIpc } from '../../../image/src/main/ai-attachments'
+import { ATTACHMENT_CHANNELS } from '../shared/ai-api'
 import { noteLabels } from '../shared/labels'
 import type { Message } from '../shared/notices'
 import { decodeAac } from './aac-decoder'
+import { makeDocument, pickDocumentPlace, type DocumentPlace, type HwpConverter } from './documents'
 import { tm, type MainText } from './i18n-main'
 import { NoteDoc, type DocHost } from './note-doc'
-import { samePath } from './note-file'
+import { areFiles } from './on-disk'
+import { samePath, writeCopyFile } from './note-file'
 import { diskFullMessage, lostMessage, maySleepMessage, messageOf } from './notices'
 import {
   askAboutChanges,
@@ -128,9 +135,18 @@ export interface VoiceShell {
   /** The folder a new note of this tab is meant for, or null. */
   folderFor(contents: WebContents): string | null
   trayIcon(): NativeImage | null
+  hwp: HwpConverter
+  /** Whether any tab or window has this file. */
+  isOpen(path: string): boolean
+  openDocument(path: string): void
+  /** Writes it under a free name where new documents of this tab go, and returns its path. */
+  writeNewDocument(contents: WebContents, fileName: string, bytes: Uint8Array): Promise<string>
 }
 
 let runtime: VoiceRuntime | null = null
+const noShell = (): never => {
+  throw new Error('there is no shell')
+}
 let shellSide: VoiceShell = {
   showRecording: () => {},
   showTab: () => {},
@@ -138,6 +154,10 @@ let shellSide: VoiceShell = {
   titleChanged: () => {},
   folderFor: () => null,
   trayIcon: () => null,
+  hwp: { convert: noShell, confirm: noShell },
+  isOpen: () => false,
+  openDocument: () => {},
+  writeNewDocument: noShell,
 }
 
 export function configureVoiceRuntime(config: VoiceRuntime): void {
@@ -978,6 +998,47 @@ export function voiceSendMenuCommand(contents: WebContents, command: VoiceMenuCo
   if (!contents.isDestroyed()) contents.send(VOICE_CHANNELS.menuCommand, command)
 }
 
+// ---- documents --------------------------------------------------------------------
+
+function placeFor(view: View): DocumentPlace {
+  const { contents, doc } = view
+  return {
+    window: windowOf(view),
+    folder: doc?.path ? dirname(doc.path) : shellSide.folderFor(contents),
+    hwp: shellSide.hwp,
+    isOpen: (path) => viewOfFile(path) !== undefined || shellSide.isOpen(path),
+    open: (path) => shellSide.openDocument(path),
+    writeNew: (fileName, bytes) => shellSide.writeNewDocument(contents, fileName, bytes),
+    isWanted: () => !isGone(view),
+  }
+}
+
+function whyNotMade(error: unknown): MakeResult {
+  const full = (error as NodeJS.ErrnoException).code === 'ENOSPC'
+  return { ok: false, why: 'failed', error: tm(full ? 'failNoSpace' : 'failMake') }
+}
+
+async function makeCopy(
+  view: View,
+  { note: { tookRedo: _, ...draft }, choice }: { note: EditedNote; choice: SendChoice },
+): Promise<MakeResult> {
+  const { doc } = view
+  if (!doc) throw new DocError('not-possible')
+  const place = placeFor(view)
+  const path = await pickDocumentPlace(place, nameOf(doc), 'voicenote')
+  if (path === null) return { ok: false, why: 'canceled' }
+  // No note is opened from it or written to it meanwhile.
+  return inTurn([fileKey(path)], async () => {
+    if (place.isOpen(path) || (await isRecorded({ path }))) throw new DocError('in-use')
+    const soundMissing = await doc.copyToSend(draft, async (from) => {
+      await writeCopyFile(path, { ...from, sounds: areFiles(from.sounds), choice })
+      return choice.sound && from.soundMissing
+    })
+    shellSide.openDocument(path)
+    return { ok: true, fileName: basename(path), soundMissing }
+  })
+}
+
 // ---- models -----------------------------------------------------------------------
 
 async function withModels(
@@ -1390,6 +1451,8 @@ export function registerVoiceIpc(): void {
     return view.doc
   }
 
+  registerAttachmentIpc((id) => views.get(id)?.doc?.path ?? undefined, ATTACHMENT_CHANNELS)
+
   handle(VOICE_CHANNELS.load, load)
   on(VOICE_CHANNELS.goToOpenTab, (view) => {
     const { elsewhere } = view
@@ -1471,6 +1534,12 @@ export function registerVoiceIpc(): void {
     // Undone back to what is in the file: nothing is left to bring back.
     else if (doc.dirty) void doc.dropDraft().catch(() => {})
   })
+  handle(VOICE_CHANNELS.makeDocument, (view, document: DocumentToMake) =>
+    makeDocument(placeFor(view), document).catch(whyNotMade),
+  )
+  handle(VOICE_CHANNELS.makeCopy, (view, copy: Parameters<typeof makeCopy>[1]) =>
+    makeCopy(view, copy).catch(whyNotMade),
+  )
   handle(VOICE_CHANNELS.deleteSound, async (view) => {
     try {
       await docOf(view).deleteSound()

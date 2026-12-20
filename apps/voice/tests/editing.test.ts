@@ -7,7 +7,17 @@ import type { Turn, VoiceNote } from '@genoffice/voice-note'
 import App from '../src/renderer/App'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
 import type { EditedNote, NoteScreen, VoiceApi } from '../src/shared/ipc'
-import { FakeAudio, fakeBrowser, FakePage, markedText, noteOf, noteScreenOf } from './fake-page'
+import {
+  FakeAudio,
+  fakeBrowser,
+  FakePage,
+  heardBegins,
+  markedText,
+  noteOf,
+  noteScreenOf,
+  pieceOf,
+  voicesOf,
+} from './fake-page'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -324,10 +334,85 @@ describe('the people', () => {
     await show()
     await click('화자 2의 목소리 듣기')
     await settle(5)
-    expect(FakeAudio.last).toMatchObject({ currentTime: 4, paused: false })
+    expect(FakeAudio.last).toMatchObject({ currentTime: 4.1, paused: false })
     FakeAudio.last.currentTime = 9.1
     await settle(40)
     expect(FakeAudio.last.paused).toBe(true)
+  })
+})
+
+describe('people who sound like one', () => {
+  const line = () => host.querySelector<HTMLElement>('.vn-alike')
+  const alike = [['a', 'c']]
+  const said = () => line()?.querySelector('p')!.textContent
+
+  it('are asked about, and only become one when a person says so, in one step', async () => {
+    await show({ note: talk({ alike }) })
+    expect(said()).toBe('화자 1과 화자 3은 같은 사람으로 보입니다')
+    expect(new Set(names()).size).toBe(3)
+    expect(page.api.setDirty).not.toHaveBeenCalled()
+    await click('합치기', line()!)
+    expect(names()).toEqual(['화자 1', '화자 2', '화자 1', '화자 1', '화자 1'])
+    expect(line()).toBeNull()
+    expect(host.querySelector('.vn-toast')!.textContent).toContain('화자 1 한 사람으로')
+    await undo()
+    expect([names()[4], said()]).toEqual(['화자 3', '화자 1과 화자 3은 같은 사람으로 보입니다'])
+  })
+
+  it('stay apart when they are not, and the question does not come back', async () => {
+    await show({ note: talk({ alike }) })
+    await click('아니요', line()!)
+    expect(line()).toBeNull()
+    expect(new Set(names()).size).toBe(3)
+    await act(async () => page.askToSave())
+    expect(page.api.save.mock.lastCall![0].note.transcript.alike ?? []).toEqual([])
+  })
+
+  it('are all named when there are more than two', async () => {
+    const speakers = [
+      { id: 'a', name: '김하나' },
+      { id: 'b', name: null },
+      { id: 'c', name: null },
+    ]
+    await show({ note: talk({ alike: [['a', 'b', 'c']], speakers }) })
+    expect(said()).toBe('김하나, 화자 2, 화자 3은 같은 사람으로 보입니다')
+  })
+
+  it('are heard one after the other, and it shows who it is', async () => {
+    await show({ note: talk({ alike }) })
+    const heard = () => line()!.querySelector('[data-heard]')?.textContent
+    await click('들어 보기', line()!)
+    await settle(20)
+    expect([heard(), FakeAudio.last.currentTime]).toEqual(['화자 1', 12.1])
+    FakeAudio.last.currentTime = 17.2
+    await settle(40)
+    expect([heard(), FakeAudio.last.currentTime]).toEqual(['화자 3', 20.1])
+    FakeAudio.last.currentTime = 23
+    await settle(40)
+    expect([heard(), FakeAudio.last.paused]).toEqual([undefined, true])
+
+    await click('들어 보기', line()!)
+    await click('잠시 멈춤', line()!)
+    await settle(40)
+    expect([heard(), FakeAudio.last.paused]).toEqual([undefined, true])
+  })
+
+  it('are asked about late without taking the keyboard or moving the field it is in', async () => {
+    await show({ note: noteOf(60) })
+    await act(async () => {
+      page.heard(heardBegins())
+      page.heard(voicesOf([0, 0, 20], [1, 20, 40], [2, 40, 60]))
+      page.heard(pieceOf(0, 20, 'one'))
+      page.heard(pieceOf(20, 40, 'two'))
+      page.heard(pieceOf(40, 60, 'three'))
+    })
+    const name = host.querySelector<HTMLInputElement>('.vn-name-field')!
+    await field(name, '김')
+    await act(async () => page.heard({ kind: 'alike', groups: [[0, 2]] }))
+    expect([line(), document.activeElement]).toEqual([null, name])
+    await act(async () => name.blur())
+    await settle(5)
+    expect(said()).toBe('김과 화자 3은 같은 사람으로 보입니다')
   })
 })
 

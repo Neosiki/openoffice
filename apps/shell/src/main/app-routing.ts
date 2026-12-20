@@ -30,7 +30,8 @@ const IMAGE_RE = /\.(png|jpe?g|jfif|webp|gif|bmp)$/i
 
 const VOICE_RE = /\.voicenote$/i
 
-const TEXT_RE = /\.(md|markdown|txt|json)$/i
+// subtitles are plain text; only a voice note makes them
+const TEXT_RE = /\.(md|markdown|txt|json|srt)$/i
 
 export {
   DOCX_RE,

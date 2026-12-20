@@ -30,7 +30,7 @@ const isFile = (sound: OutsideSound): FileBytes => {
   if (sound instanceof FileBytes) return sound
   throw new TypeError('a sound that is not in a file')
 }
-const areFiles = (sounds: ReadonlyMap<string, OutsideSound>): Map<string, FileBytes> =>
+export const areFiles = (sounds: ReadonlyMap<string, OutsideSound>): Map<string, FileBytes> =>
   new Map([...sounds].map(([name, sound]) => [name, isFile(sound)]))
 
 export const noteFiles = (folders: WorkFolders): NoteFiles => ({

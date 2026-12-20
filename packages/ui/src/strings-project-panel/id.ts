@@ -47,6 +47,7 @@ export const id = {
   editorMindmap: 'Peta pikiran',
   editorWhiteboard: 'Papan tulis',
   editorImage: 'Gambar',
+  editorVoice: 'Catatan suara',
   editorHwp: 'HWP',
   editorEpub: 'EPUB',
   editorHome: 'Beranda',

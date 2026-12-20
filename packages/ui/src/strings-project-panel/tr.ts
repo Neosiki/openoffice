@@ -47,6 +47,7 @@ export const tr = {
   editorMindmap: 'Zihin haritası',
   editorWhiteboard: 'Beyaz tahta',
   editorImage: 'Görüntü',
+  editorVoice: 'Sesli notlar',
   editorHwp: 'HWP',
   editorEpub: 'EPUB',
   editorHome: 'Ana sayfa',
