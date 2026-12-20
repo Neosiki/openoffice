@@ -13,7 +13,7 @@ import { useAppInfo } from '../../../settings/sections/settingsHooks'
 import { recordingWhen, whyNotRecording } from '../document'
 import { lengthText, sizeText } from '../format'
 import { voiceService, type VoiceService } from '../host/service'
-import { stateText } from '../record/RecordScreen'
+import { isRecording, stateText } from '../record/RecordScreen'
 import '../voice.css'
 
 const useDesk = ({ desk }: VoiceService) =>
@@ -64,6 +64,9 @@ function RecordingLine({
       <span className="voice-grow voice-num">
         {formatNoteTime(appendFromMs + (status?.durationMs ?? 0))}
       </span>
+      {status && !isRecording(status) && !status.saving && (
+        <p className="voice-not-now">{t('voiceNotNow')}</p>
+      )}
       <Button onClick={() => void host.createNew('voicenote')}>{t('voiceHomeShow')}</Button>
     </div>
   )
@@ -134,7 +137,7 @@ function Unsaved({ service, host }: { readonly service: VoiceService; readonly h
   if (list.length === 0 && !broken) return null
   return (
     <section
-      className="mobile-card mobile-recovery-banner"
+      className="mobile-card mobile-recovery-banner voice-home"
       aria-label={t('voiceHomeUnsaved')}
       data-testid="voice-home-unsaved"
     >

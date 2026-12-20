@@ -176,11 +176,26 @@ describe('recording', () => {
     expect(byId('voice-home-recording')!.textContent).toContain('녹음 중')
     await act(async () => phone.record(8_000))
     await until(() => byId('voice-home-recording')!.textContent!.includes('0:08'))
+    expect(byId('voice-home-recording')!.textContent).not.toContain('녹음되지 않습니다')
+    // Worst of all would be to take it for recording when it is not.
+    for (const state of ['waiting-microphone', 'paused'] as const) {
+      await act(async () => phone.record(8_000, { state }))
+      await until(() => text().includes('지금은 녹음되지 않습니다.'))
+      expect(byId('voice-home-recording')!.textContent).not.toContain('녹음 중')
+    }
+    await act(async () => phone.record(8_200, { state: 'recording' }))
     // What is being recorded is not among the unsaved ones.
     expect(byId('voice-home-unsaved')).toBeNull()
 
     await press('보기')
     await until(() => byId('voice-finish'))
+    const wave = () => document.querySelector('.voice-wave')!
+    await until(() => wave().hasAttribute('data-live'))
+    await press('voice-pause')
+    await until(() => text().includes('지금은 녹음되지 않습니다.'))
+    expect(wave().hasAttribute('data-live')).toBe(false)
+    const heights = [...wave().querySelectorAll('i')].map((bar) => bar.style.height)
+    expect(new Set(heights)).toEqual(new Set(['4%']))
     await press('voice-finish')
     await until(() => byId('voice-settle'))
   })
@@ -422,6 +437,22 @@ describe('writing down', () => {
     expect(note.transcript.turns).toHaveLength(2)
     await press(document.querySelector('[data-testid="home-recent-list"] button'))
     await until(() => text().includes('좋습니다.'))
+  })
+})
+
+describe('the settings', () => {
+  it('delete the models after a question', async () => {
+    await openApp()
+    await press(named('설정'))
+    await press('settings-open-storage')
+    await until(() => byId('voice-settings-models'))
+    expect(byId('voice-settings-models')!.textContent).toContain('495MB')
+    await press(byId('voice-settings-models')!.querySelector('button'))
+    expect(command('mobile_voice_models_remove')).toEqual([])
+    const asked = document.querySelector('[role="alertdialog"]')!
+    expect(asked.textContent).toContain('녹음과 글은 그대로 있습니다.')
+    await press([...asked.querySelectorAll('button')].at(-1))
+    await until(() => byId('voice-settings-models')!.textContent!.includes('받지 않음'))
   })
 })
 

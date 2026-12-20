@@ -119,6 +119,9 @@ describe('voice notes in the iPhone project', () => {
     expect(on.text).toMatch(
       /<key>UIBackgroundModes<\/key>\s*<array>\s*<string>audio<\/string>\s*<\/array>/,
     )
+    // The files it opens: our own type, named once and used once.
+    expect(on.text.match(/com\.ieumoffice\.voicenote/g)).toHaveLength(2)
+    expect(on.text.match(/<key>CFBundleDocumentTypes<\/key>/g)).toHaveLength(1)
     const app = join(made, 'apple/ieumoffice-mobile_iOS')
     expect(read(app, 'ko.lproj/InfoPlist.strings')).toMatch(
       /CFBundleName[\s\S]*"NSMicrophoneUsageDescription" = "/,

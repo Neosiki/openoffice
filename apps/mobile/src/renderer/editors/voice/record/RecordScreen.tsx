@@ -14,7 +14,6 @@ import {
 } from '../../../components/icons/voice'
 import { Button, IconButton, iconPx } from '../../../ds'
 import { useMobileLocale, type MobileStringKey } from '../../../i18n'
-import type { EditorHost } from '../../editorKind'
 import { whyNotRecording } from '../document'
 import type { VoiceService } from '../host/service'
 import { VoiceFrame } from '../VoiceFrame'
@@ -22,7 +21,11 @@ import { Memos, type TypedMemo } from './Memos'
 import { Questions } from './Questions'
 import { Wave } from './Wave'
 
-const MARKED = 'voice-marked'
+const MARKED_MS = 2_500
+
+/** Sound is being kept right now. Nobody may take anything else for that. */
+export const isRecording = (status: RecorderStatus | null): boolean =>
+  status?.state === 'recording' && status.openGap === null && !status.saving
 
 /** What the recording is doing, in a few words. */
 export function stateText(status: RecorderStatus | null): MobileStringKey {
@@ -30,7 +33,7 @@ export function stateText(status: RecorderStatus | null): MobileStringKey {
   if (status.saving || status.state === 'finished') return 'voiceFinishing'
   switch (status.state) {
     case 'recording':
-      return 'voiceRecording'
+      return isRecording(status) ? 'voiceRecording' : 'voiceWaitingMicrophone'
     case 'paused':
       return 'voicePaused'
     case 'asking':
@@ -57,12 +60,10 @@ const NOTICES: Record<Exclude<RecorderNotice['type'], 'ask-after-break'>, Mobile
 export function RecordScreen({
   service,
   platform,
-  host,
   onBack,
 }: {
   readonly service: VoiceService
   readonly platform: AppPlatform
-  readonly host: EditorHost
   readonly onBack: () => void
 }) {
   const { t } = useMobileLocale()
@@ -73,8 +74,12 @@ export function RecordScreen({
   const [failure, setFailure] = useState<MobileStringKey | null>(null)
   const [finishing, setFinishing] = useState(false)
   useEffect(() => desk.watch(), [desk])
-  // It would lie over the buttons of the next screen.
-  useEffect(() => () => host.dismissToast?.(MARKED), [host])
+  const [marked, setMarked] = useState<string | null>(null)
+  useEffect(() => {
+    if (marked === null) return
+    const timer = setTimeout(() => setMarked(null), MARKED_MS)
+    return () => clearTimeout(timer)
+  }, [marked])
 
   const status = live?.status ?? null
   const fromMs = live?.appendFromMs ?? 0
@@ -100,8 +105,7 @@ export function RecordScreen({
   const mark = () => {
     const atMs = desk.view.live?.status?.durationMs ?? 0
     desk.addItem('mark', '', atMs)
-    const message = t('voiceMarkAdded', { time: formatNoteTime(fromMs + atMs) })
-    host.showToast({ id: MARKED, message })
+    setMarked(t('voiceMarkAdded', { time: formatNoteTime(fromMs + atMs) }))
   }
   const resumeBroken = async () => {
     setFailure(null)
@@ -168,6 +172,9 @@ export function RecordScreen({
           </p>
           <span className="mobile-muted">{status?.microphone?.name}</span>
         </div>
+        {status && !isRecording(status) && !busy && (
+          <p className="voice-not-now">{t('voiceNotNow')}</p>
+        )}
         {fromMs > 0 && (
           <p className="voice-caption">{t('voiceGoesOnFrom', { time: formatNoteTime(fromMs) })}</p>
         )}
@@ -210,11 +217,18 @@ export function RecordScreen({
           </div>
         ),
       )}
-      <Wave at={status?.durationMs ?? 0} level={status?.level ?? 0} />
+      <div className="voice-wave-box">
+        <Wave at={status?.durationMs ?? 0} level={status?.level ?? 0} live={isRecording(status)} />
+        <span className="voice-marked" role="status">
+          {marked}
+        </span>
+      </div>
       <Memos desk={desk} items={live?.items ?? []} fromMs={fromMs} typed={typed} />
-      <p className="voice-caption">
-        {t(platform === 'ios' ? 'voiceStaysIos' : 'voiceStaysAndroid')}
-      </p>
+      {isRecording(status) && (
+        <p className="voice-caption">
+          {t(platform === 'ios' ? 'voiceStaysIos' : 'voiceStaysAndroid')}
+        </p>
+      )}
     </VoiceFrame>
   )
 }

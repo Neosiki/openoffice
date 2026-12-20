@@ -9,6 +9,8 @@ import type { NoteView } from '../document'
 /** As many as the engine tells apart. They only help: the name always stands beside them. */
 export const SPEAKER_COLORS = 8
 
+const HANGUL = /[가-힣]/
+
 const BONES = [64, 48, 88, 72]
 
 const TurnRow = memo(function TurnRow({
@@ -38,7 +40,9 @@ const TurnRow = memo(function TurnRow({
           style={{ width: `${BONES[Math.round(turn.startMs / 1_000) % BONES.length]}%` }}
         />
       ) : (
-        <p dir="auto">{turn.text}</p>
+        <p dir="auto" data-korean={HANGUL.test(turn.text) || undefined}>
+          {turn.text}
+        </p>
       )}
     </div>
   )

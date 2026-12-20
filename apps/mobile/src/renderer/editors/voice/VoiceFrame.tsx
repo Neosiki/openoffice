@@ -1,24 +1,9 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { DocTypeIcon, IconBack } from '../../components/MobileIcons'
 import { IconButton, iconPx } from '../../ds'
 import { useMobileLocale } from '../../i18n'
 import { useBackLayer } from '../../shell/backStack'
 import { useViewportLayout } from '../../shell/useViewportLayout'
-
-/** Large text may need two rows of buttons, and a toast must not lie over them. */
-function keepToastsAbove(foot: HTMLElement): () => void {
-  const root = document.documentElement
-  const measure = () => root.style.setProperty('--voice-foot-h', `${foot.offsetHeight}px`)
-  measure()
-  root.dataset.voiceFoot = ''
-  const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
-  watch?.observe(foot)
-  return () => {
-    watch?.disconnect()
-    delete root.dataset.voiceFoot
-    root.style.removeProperty('--voice-foot-h')
-  }
-}
 
 /**
  * The screens before there is a note to work on: only the way back and a title. Back leaves the
@@ -43,11 +28,6 @@ export function VoiceFrame({
   const { t } = useMobileLocale()
   const { isTablet } = useViewportLayout()
   useBackLayer(true, onBack)
-  const footer = useRef<HTMLElement>(null)
-  const hasFoot = foot !== undefined
-  useLayoutEffect(() => {
-    if (hasFoot && footer.current) return keepToastsAbove(footer.current)
-  }, [hasFoot])
   return (
     <div
       className={isTablet ? 'mobile-shell mobile-shell-tablet' : 'mobile-shell mobile-shell-phone'}
@@ -75,7 +55,7 @@ export function VoiceFrame({
         <div className="voice-column">{children}</div>
       </main>
       {foot && (
-        <footer ref={footer} className="voice-foot">
+        <footer className="voice-foot">
           <div className="voice-foot-row">{foot}</div>
         </footer>
       )}

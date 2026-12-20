@@ -47,10 +47,6 @@
     calc(var(--m-space-4) + var(--m-safe-left));
 }
 
-.voice-column .ds-list-row-title {
-  word-break: keep-all;
-}
-
 .voice-column {
   display: flex;
   flex-direction: column;
@@ -94,10 +90,6 @@
   border-radius: var(--m-radius-control);
 }
 
-html[data-voice-foot] .mobile-toast {
-  bottom: calc(var(--voice-foot-h) + var(--m-space-3));
-}
-
 /* A short window, on its side or with the keyboard up, keeps its room for what is written. */
 html[data-short] .voice-foot-text {
   display: none;
@@ -110,13 +102,20 @@ html[data-short] .voice-body {
 
 /* ── Text ── */
 
+/* Korean reads badly when a word is cut at the end of a line. */
+:root:lang(ko)
+  :is(.voice-body, .voice-foot, .voice-sheet, .voice-band, .voice-home-line, .voice-home),
+.voice-turn p[data-korean] {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 .voice-title {
   margin: 0;
   font-size: var(--m-text-title-l);
   font-weight: 700;
   line-height: var(--m-line-tight);
   overflow-wrap: anywhere;
-  word-break: keep-all;
 }
 
 .voice-label {
@@ -242,12 +241,49 @@ html[data-short] .voice-body {
   background: currentColor;
 }
 
+.voice-not-now {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--m-text-body-s);
+  font-weight: 600;
+}
+
+.voice-home-line .voice-not-now {
+  order: 1;
+  flex-basis: 100%;
+  padding-bottom: var(--m-space-1);
+}
+
 .voice-clock {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--m-space-2);
+}
+
+.voice-wave-box {
+  position: relative;
+  flex-shrink: 0;
+}
+
+/* Inside the wave, where it covers neither what is written nor a question. */
+.voice-marked {
+  position: absolute;
+  left: 50%;
+  bottom: var(--m-space-2);
+  transform: translateX(-50%);
+  padding: var(--m-space-1) var(--m-space-3);
+  border-radius: var(--m-radius-full);
+  background: var(--m-primary);
+  color: var(--m-on-primary);
+  font-size: var(--m-text-body-s);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.voice-marked:empty {
+  display: none;
 }
 
 .voice-wave {
@@ -399,6 +435,17 @@ html[data-short] .voice-wave {
 
 /* ── A note ── */
 
+/* On a narrow screen the picture gives its room to whether the note is saved. */
+@media (max-width: 359px) {
+  html[data-voice-note] .mobile-header-title-wrap > .mobile-doc-tile-img {
+    display: none;
+  }
+
+  html[data-voice-note] .mobile-header-title-wrap {
+    padding: 0;
+  }
+}
+
 .voice-note {
   display: flex;
   flex-direction: column;
@@ -531,4 +578,17 @@ html[data-short] .voice-wave {
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+
+/* ── Settings ── */
+
+.voice-licenses {
+  margin: 0;
+  font-family: inherit;
+  font-size: var(--m-text-caption);
+  line-height: var(--m-line-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
 }
