@@ -203,7 +203,7 @@ export const ms = {
   errChatOnly:
     'Sambungan {provider} hanya berfungsi dalam sembang AI. Untuk tugas ini, pilih AI lain di Tetapan → AI.',
   freeSolarDesc:
-    'Sehingga 100 perbualan percuma sehari, tanpa log masuk dan tanpa kunci API. Ia hanya digunakan semasa dihidupkan, dan tiada AI lain bertukar kepadanya dengan sendiri.',
+    'Sehingga 100 perbualan percuma sehari, tanpa log masuk dan tanpa kunci API. Tugasan panjang boleh dikira sebagai beberapa perbualan. Ia hanya digunakan semasa dihidupkan, dan tiada AI lain bertukar kepadanya dengan sendiri.',
   freeSolarTurnOn: 'Hidupkan',
   freeSolarTurnOff: 'Matikan',
   freeSolarOn: 'Hidup',
@@ -266,7 +266,7 @@ export const ms = {
     '{limit} perbualan Solar Free hari ini sudah habis. Anda boleh menggunakannya secara percuma semula mulai {time}.',
   freeSolarStartTitle: 'Mula dengan Solar Free',
   freeSolarStartBody:
-    'Tanpa kunci dan tanpa daftar, percuma sehingga 100 perbualan sehari. Apa yang anda hantar kepada AI dihantar ke Upstage; tanpa persetujuan pilihan, perbualan anda tidak disimpan.',
+    'Tanpa kunci dan tanpa daftar, percuma sehingga 100 perbualan sehari. Tugasan panjang boleh dikira sebagai beberapa perbualan. Apa yang anda hantar kepada AI dihantar ke Upstage; tanpa persetujuan pilihan, perbualan anda tidak disimpan.',
   guideOtherFreeTitle: 'Sambung AI percuma lain',
   guideOtherFreeBody: 'Sambung OpenRouter atau Google Gemini.',
   freeSolarSectionTitle: 'Guna secara percuma',
@@ -275,7 +275,7 @@ export const ms = {
   freeSolarProvidedBy: 'AI percuma yang disediakan oleh Upstage',
   freeSolarOfferTitle: 'Hantar sekarang dengan Solar Free?',
   freeSolarOfferBody:
-    'Percuma sehingga 100 perbualan sehari tanpa log masuk. Apa yang anda hantar pergi ke Upstage; tanpa persetujuan pilihan, perbualan anda tidak disimpan.',
+    'Percuma sehingga 100 perbualan sehari tanpa log masuk. Tugasan panjang boleh dikira sebagai beberapa perbualan. Apa yang anda hantar pergi ke Upstage; tanpa persetujuan pilihan, perbualan anda tidak disimpan.',
   freeSolarOfferSend: 'Hantar dengan Solar Free',
   freeSolarOfferOther: 'Sambungkan AI lain',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

@@ -207,7 +207,7 @@ export const fr = {
   errChatOnly:
     'La connexion {provider} ne fonctionne que dans le chat IA. Pour cette tâche, choisissez une autre IA dans Paramètres → IA.',
   freeSolarDesc:
-    "Jusqu'à 100 conversations gratuites par jour, sans connexion ni clé API. Il n'est utilisé que lorsqu'il est activé, et aucune autre IA ne bascule vers lui d'elle-même.",
+    "Jusqu'à 100 conversations gratuites par jour, sans connexion ni clé API. Une longue tâche peut compter pour plusieurs conversations. Il n'est utilisé que lorsqu'il est activé, et aucune autre IA ne bascule vers lui d'elle-même.",
   freeSolarTurnOn: 'Activer',
   freeSolarTurnOff: 'Désactiver',
   freeSolarOn: 'Activé',
@@ -274,7 +274,7 @@ export const fr = {
     "Les {limit} conversations Solar Free d'aujourd'hui sont épuisées. Vous pourrez l'utiliser gratuitement à nouveau à partir de {time}.",
   freeSolarStartTitle: 'Commencer avec Solar Free',
   freeSolarStartBody:
-    "Sans clé ni inscription, jusqu'à 100 conversations gratuites par jour. Ce que vous envoyez à l'IA est transmis à Upstage ; sans le consentement facultatif, vos conversations ne sont pas enregistrées.",
+    "Sans clé ni inscription, jusqu'à 100 conversations gratuites par jour. Une longue tâche peut compter pour plusieurs conversations. Ce que vous envoyez à l'IA est transmis à Upstage ; sans le consentement facultatif, vos conversations ne sont pas enregistrées.",
   guideOtherFreeTitle: 'Connecter une autre IA gratuite',
   guideOtherFreeBody: 'Connecter OpenRouter ou Google Gemini.',
   freeSolarSectionTitle: 'Utiliser gratuitement',
@@ -283,7 +283,7 @@ export const fr = {
   freeSolarProvidedBy: 'IA gratuite fournie par Upstage',
   freeSolarOfferTitle: 'Envoyer maintenant avec Solar Free ?',
   freeSolarOfferBody:
-    "Gratuit jusqu'à 100 conversations par jour, sans connexion. Ce que vous envoyez part chez Upstage ; sans le consentement facultatif, vos conversations ne sont pas enregistrées.",
+    "Gratuit jusqu'à 100 conversations par jour, sans connexion. Une longue tâche peut compter pour plusieurs conversations. Ce que vous envoyez part chez Upstage ; sans le consentement facultatif, vos conversations ne sont pas enregistrées.",
   freeSolarOfferSend: 'Envoyer avec Solar Free',
   freeSolarOfferOther: 'Connecter une autre IA',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

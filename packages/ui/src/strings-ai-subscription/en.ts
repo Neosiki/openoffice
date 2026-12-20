@@ -199,7 +199,7 @@ export const en = {
   errChatOnly:
     'The {provider} connection works only in the AI chat. For this task, choose another AI in Settings → AI.',
   freeSolarDesc:
-    'Up to 100 free conversations a day, with no sign-in and no API key. It is used only while it is on, and no other AI switches to it on its own.',
+    'Up to 100 free conversations a day, with no sign-in and no API key. A long task can count as several conversations. It is used only while it is on, and no other AI switches to it on its own.',
   freeSolarTurnOn: 'Turn on',
   freeSolarTurnOff: 'Turn off',
   freeSolarOn: 'On',
@@ -257,7 +257,7 @@ export const en = {
     "Today's {limit} Solar Free conversations are used up. You can use it free again from {time}.",
   freeSolarStartTitle: 'Start with Solar Free',
   freeSolarStartBody:
-    'No key and no sign-up, free up to 100 conversations a day. What you send to the AI goes to Upstage; without the optional consent, your conversations are not stored.',
+    'No key and no sign-up, free up to 100 conversations a day. A long task can count as several conversations. What you send to the AI goes to Upstage; without the optional consent, your conversations are not stored.',
   guideOtherFreeTitle: 'Connect another free AI',
   guideOtherFreeBody: 'Connect OpenRouter or Google Gemini.',
   freeSolarSectionTitle: 'Use for free',
@@ -266,7 +266,7 @@ export const en = {
   freeSolarProvidedBy: 'Free AI provided by Upstage',
   freeSolarOfferTitle: 'Send it with Solar Free now?',
   freeSolarOfferBody:
-    'Free up to 100 conversations a day, with no sign-in. What you send goes to Upstage; without the optional consent, your conversations are not stored.',
+    'Free up to 100 conversations a day, with no sign-in. A long task can count as several conversations. What you send goes to Upstage; without the optional consent, your conversations are not stored.',
   freeSolarOfferSend: 'Send with Solar Free',
   freeSolarOfferOther: 'Connect another AI',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

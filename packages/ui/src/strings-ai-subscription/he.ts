@@ -191,7 +191,7 @@ export const he = {
     'פועל בחלונית ה-AI ובמצב הסוכן באמצעות פרוטוקול ACP הרשמי של Antigravity CLI. לפי תנאי Google, עובדים וקבלנים של Google עשויים לצפות בתוכן שמועבר, והוא עשוי לשמש לשיפור מוצרי Google, לכן אין לשלוח חומר חסוי. השימוש לצורכי שיפור נקבע בהגדרות Antigravity. לבני 18 ומעלה בלבד. בהפעלה מהאפליקציה הזו לא מנוצלים קרדיטים של AI לאחר הגעה למגבלת התוכנית.',
   errChatOnly: 'החיבור של {provider} פועל רק בצ׳אט ה-AI. למשימה הזו יש לבחור AI אחר בהגדרות → AI.',
   freeSolarDesc:
-    'עד 100 שיחות בחינם ביום, בלי התחברות ובלי מפתח API. משמש רק כשהוא מופעל, ואף AI אחר לא עובר אליו מעצמו.',
+    'עד 100 שיחות בחינם ביום, בלי התחברות ובלי מפתח API. משימה ארוכה עשויה להיחשב כמה שיחות. משמש רק כשהוא מופעל, ואף AI אחר לא עובר אליו מעצמו.',
   freeSolarTurnOn: 'הפעלה',
   freeSolarTurnOff: 'כיבוי',
   freeSolarOn: 'מופעל',
@@ -244,7 +244,7 @@ export const he = {
   freeSolarExhausted: '{limit} שיחות Solar Free של היום נוצלו. אפשר להשתמש בחינם שוב החל מ-{time}.',
   freeSolarStartTitle: 'להתחיל עם Solar Free',
   freeSolarStartBody:
-    'בלי מפתח ובלי הרשמה, עד 100 שיחות בחינם ביום. מה ששולחים ל-AI עובר ל-Upstage; בלי ההסכמה האופציונלית, השיחות אינן נשמרות.',
+    'בלי מפתח ובלי הרשמה, עד 100 שיחות בחינם ביום. משימה ארוכה עשויה להיחשב כמה שיחות. מה ששולחים ל-AI עובר ל-Upstage; בלי ההסכמה האופציונלית, השיחות אינן נשמרות.',
   guideOtherFreeTitle: 'חיבור AI חינמי אחר',
   guideOtherFreeBody: 'חיבור OpenRouter או Google Gemini.',
   freeSolarSectionTitle: 'שימוש בחינם',
@@ -252,7 +252,7 @@ export const he = {
   freeSolarProvidedBy: 'AI בחינם שמספקת Upstage',
   freeSolarOfferTitle: 'לשלוח עכשיו עם Solar Free?',
   freeSolarOfferBody:
-    'בחינם עד 100 שיחות ביום, בלי התחברות. מה ששולחים עובר אל Upstage; בלי ההסכמה האופציונלית, השיחות אינן נשמרות.',
+    'בחינם עד 100 שיחות ביום, בלי התחברות. משימה ארוכה עשויה להיחשב כמה שיחות. מה ששולחים עובר אל Upstage; בלי ההסכמה האופציונלית, השיחות אינן נשמרות.',
   freeSolarOfferSend: 'לשלוח עם Solar Free',
   freeSolarOfferOther: 'לחבר AI אחר',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

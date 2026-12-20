@@ -40,7 +40,7 @@ Bir sağlayıcıya doğrudan ödeme yapmayı ya da kendi modelini çalıştırma
 
 ## Solar Free (ücretsiz yapay zekâ)
 
-- **Ayarlar** ▸ **AI** bölümünün en üstündeki Solar Free kartında **Aç**'a basın; oturum açmadan ve API anahtarı olmadan kullanın. Upstage tarafından sunulur, günde 100 sohbete kadar ücretsizdir ve Kore saatiyle gece yarısı sıfırlanır.
+- **Ayarlar** ▸ **AI** bölümünün en üstündeki Solar Free kartında **Aç**'a basın; oturum açmadan ve API anahtarı olmadan kullanın. Upstage tarafından sunulur, günde 100 sohbete kadar ücretsizdir ve Kore saatiyle gece yarısı sıfırlanır. Uzun bir görev birkaç sohbet sayılabilir.
 - Açtığınız ekran Upstage'in otomatik olarak topladıklarını listeler (bağlantı bilgileri (IP), uygulama kurulum belirteci ve hizmet kullanım kayıtları, 1 yıl saklanır). Sohbetleriniz yalnızca iki isteğe bağlı onayı da işaretlerseniz saklanır; aksi hâlde yalnızca yanıt üretmek için kullanılır ve saklanmaz. Kartta bunları istediğiniz zaman kaldırabilirsiniz: sonrasında hiçbir şey saklanmaz ve saklanan özgün veriler 5 gün sonra silinir. Başlat düğmesine basmanız Upstage Hizmet Koşullarını kabul ettiğiniz anlamına gelir.
 - Bir istek genellikle bir sohbettir. Ancak uzun bir sohbeti özetlemek, bir düzeltmeden sonra yeniden denetlemek ve slayt oluşturmak (her slayt) ayrıca birer sohbet kullanır. Çok sayıda araç kullanan bir istek kalan sayıyı tek seferde 2 veya daha fazla düşürebilir.
 - Bugünkü sohbetler bittikten sonra devam etmek için karttaki **Kendi Upstage anahtarımı kullan**'a basıp bir Upstage API anahtarı girin. Bu anahtarla yapılan istekler Upstage hesabınıza faturalanır.

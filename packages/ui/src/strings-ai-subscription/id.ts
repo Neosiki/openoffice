@@ -199,7 +199,7 @@ export const id = {
   errChatOnly:
     'Koneksi {provider} hanya berfungsi di obrolan AI. Untuk tugas ini, pilih AI lain di Pengaturan → AI.',
   freeSolarDesc:
-    'Hingga 100 percakapan gratis per hari, tanpa masuk dan tanpa kunci API. Hanya dipakai saat dinyalakan, dan tidak ada AI lain yang beralih ke sini dengan sendirinya.',
+    'Hingga 100 percakapan gratis per hari, tanpa masuk dan tanpa kunci API. Tugas panjang bisa dihitung sebagai beberapa percakapan. Hanya dipakai saat dinyalakan, dan tidak ada AI lain yang beralih ke sini dengan sendirinya.',
   freeSolarTurnOn: 'Nyalakan',
   freeSolarTurnOff: 'Matikan',
   freeSolarOn: 'Menyala',
@@ -257,7 +257,7 @@ export const id = {
     '{limit} percakapan Solar Free hari ini sudah habis. Anda bisa memakainya gratis lagi mulai {time}.',
   freeSolarStartTitle: 'Mulai dengan Solar Free',
   freeSolarStartBody:
-    'Tanpa kunci dan tanpa daftar, gratis hingga 100 percakapan sehari. Yang Anda kirim ke AI dikirim ke Upstage; tanpa persetujuan opsional, percakapan Anda tidak disimpan.',
+    'Tanpa kunci dan tanpa daftar, gratis hingga 100 percakapan sehari. Tugas panjang bisa dihitung sebagai beberapa percakapan. Yang Anda kirim ke AI dikirim ke Upstage; tanpa persetujuan opsional, percakapan Anda tidak disimpan.',
   guideOtherFreeTitle: 'Hubungkan AI gratis lain',
   guideOtherFreeBody: 'Hubungkan OpenRouter atau Google Gemini.',
   freeSolarSectionTitle: 'Pakai gratis',
@@ -266,7 +266,7 @@ export const id = {
   freeSolarProvidedBy: 'AI gratis yang disediakan Upstage',
   freeSolarOfferTitle: 'Kirim sekarang dengan Solar Free?',
   freeSolarOfferBody:
-    'Gratis hingga 100 percakapan sehari tanpa masuk akun. Yang Anda kirim diteruskan ke Upstage; tanpa persetujuan opsional, percakapan Anda tidak disimpan.',
+    'Gratis hingga 100 percakapan sehari tanpa masuk akun. Tugas panjang bisa dihitung sebagai beberapa percakapan. Yang Anda kirim diteruskan ke Upstage; tanpa persetujuan opsional, percakapan Anda tidak disimpan.',
   freeSolarOfferSend: 'Kirim dengan Solar Free',
   freeSolarOfferOther: 'Hubungkan AI lain',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

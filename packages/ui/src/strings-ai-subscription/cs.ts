@@ -200,7 +200,7 @@ export const cs = {
   errChatOnly:
     'Připojení {provider} funguje jen v chatu s AI. Pro tento úkol zvolte jinou AI v Nastavení → AI.',
   freeSolarDesc:
-    'Až 100 konverzací zdarma denně, bez přihlášení a bez klíče API. Používá se jen, když je zapnutý, a žádná jiná AI na něj sama nepřepne.',
+    'Až 100 konverzací zdarma denně, bez přihlášení a bez klíče API. Dlouhý úkol se může počítat jako několik konverzací. Používá se jen, když je zapnutý, a žádná jiná AI na něj sama nepřepne.',
   freeSolarTurnOn: 'Zapnout',
   freeSolarTurnOff: 'Vypnout',
   freeSolarOn: 'Zapnuto',
@@ -260,7 +260,7 @@ export const cs = {
     'Dnešních {limit} konverzací Solar Free je vyčerpáno. Zdarma znovu od {time}.',
   freeSolarStartTitle: 'Začít se Solar Free',
   freeSolarStartBody:
-    'Bez klíče a registrace, až 100 konverzací zdarma denně. Co pošlete AI, jde do Upstage; bez volitelného souhlasu se konverzace neukládají.',
+    'Bez klíče a registrace, až 100 konverzací zdarma denně. Dlouhý úkol se může počítat jako několik konverzací. Co pošlete AI, jde do Upstage; bez volitelného souhlasu se konverzace neukládají.',
   guideOtherFreeTitle: 'Připojit jinou AI zdarma',
   guideOtherFreeBody: 'Připojit OpenRouter nebo Google Gemini.',
   freeSolarSectionTitle: 'Používat zdarma',
@@ -269,7 +269,7 @@ export const cs = {
   freeSolarProvidedBy: 'AI zdarma od společnosti Upstage',
   freeSolarOfferTitle: 'Odeslat hned přes Solar Free?',
   freeSolarOfferBody:
-    'Zdarma až 100 konverzací denně, bez přihlášení. Co odešlete, jde do Upstage; bez volitelného souhlasu se konverzace neukládají.',
+    'Zdarma až 100 konverzací denně, bez přihlášení. Dlouhý úkol se může počítat jako několik konverzací. Co odešlete, jde do Upstage; bez volitelného souhlasu se konverzace neukládají.',
   freeSolarOfferSend: 'Odeslat přes Solar Free',
   freeSolarOfferOther: 'Připojit jinou AI',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

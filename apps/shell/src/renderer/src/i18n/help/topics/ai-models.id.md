@@ -40,7 +40,7 @@ Di **Lanjutan ▸ Media & Pencarian AI**, kunci dan base URL sebuah penyedia cuk
 
 ## Solar Free (AI gratis)
 
-- Tekan **Nyalakan** pada kartu Solar Free di bagian atas **Pengaturan** ▸ **AI** untuk memakainya tanpa masuk dan tanpa kunci API. Disediakan oleh Upstage, gratis hingga 100 percakapan sehari, dan diatur ulang tengah malam waktu Korea.
+- Tekan **Nyalakan** pada kartu Solar Free di bagian atas **Pengaturan** ▸ **AI** untuk memakainya tanpa masuk dan tanpa kunci API. Disediakan oleh Upstage, gratis hingga 100 percakapan sehari, dan diatur ulang tengah malam waktu Korea. Tugas panjang bisa dihitung sebagai beberapa percakapan.
 - Layar tempat Anda menyalakannya mencantumkan apa yang dikumpulkan Upstage secara otomatis (informasi koneksi (IP), token instalasi aplikasi, dan catatan penggunaan layanan, disimpan 1 tahun). Percakapan Anda hanya disimpan jika Anda mencentang kedua persetujuan opsional; jika tidak, percakapan hanya dipakai untuk membuat jawaban dan tidak disimpan. Anda bisa menghapus centangnya di kartu kapan saja: setelah itu tidak ada lagi yang disimpan, dan data asli yang tersimpan dihapus setelah 5 hari. Menekan tombol mulai berarti Anda menyetujui Ketentuan Layanan Upstage.
 - Satu permintaan biasanya satu percakapan. Namun meringkas percakapan panjang, memeriksa ulang setelah perbaikan, dan membuat slide (tiap slide) masing-masing memakai satu percakapan lagi. Permintaan yang memakai banyak alat bisa mengurangi sisa sebanyak 2 atau lebih sekaligus.
 - Untuk tetap lanjut setelah percakapan hari ini habis, tekan **Pakai kunci Upstage saya sendiri** pada kartu lalu masukkan kunci API Upstage. Permintaan dengan kunci itu ditagihkan ke akun Upstage Anda.

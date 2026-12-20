@@ -204,7 +204,7 @@ export const pl = {
   errChatOnly:
     'Połączenie {provider} działa tylko w czacie AI. Do tego zadania wybierz inną AI w Ustawienia → AI.',
   freeSolarDesc:
-    'Do 100 darmowych rozmów dziennie, bez logowania i bez klucza API. Jest używany tylko wtedy, gdy jest włączony, i żadna inna AI nie przełącza się na niego sama.',
+    'Do 100 darmowych rozmów dziennie, bez logowania i bez klucza API. Długie zadanie może liczyć się jako kilka rozmów. Jest używany tylko wtedy, gdy jest włączony, i żadna inna AI nie przełącza się na niego sama.',
   freeSolarTurnOn: 'Włącz',
   freeSolarTurnOff: 'Wyłącz',
   freeSolarOn: 'Włączony',
@@ -266,7 +266,7 @@ export const pl = {
     'Dzisiejsze {limit} rozmów Solar Free się skończyło. Znów za darmo od {time}.',
   freeSolarStartTitle: 'Zacznij z Solar Free',
   freeSolarStartBody:
-    'Bez klucza i rejestracji, do 100 darmowych rozmów dziennie. To, co wysyłasz do AI, trafia do Upstage; bez opcjonalnej zgody rozmowy nie są zapisywane.',
+    'Bez klucza i rejestracji, do 100 darmowych rozmów dziennie. Długie zadanie może liczyć się jako kilka rozmów. To, co wysyłasz do AI, trafia do Upstage; bez opcjonalnej zgody rozmowy nie są zapisywane.',
   guideOtherFreeTitle: 'Połącz inną darmową AI',
   guideOtherFreeBody: 'Połącz OpenRouter lub Google Gemini.',
   freeSolarSectionTitle: 'Korzystaj za darmo',
@@ -275,7 +275,7 @@ export const pl = {
   freeSolarProvidedBy: 'Darmowa AI udostępniana przez Upstage',
   freeSolarOfferTitle: 'Wysłać teraz przez Solar Free?',
   freeSolarOfferBody:
-    'Za darmo do 100 rozmów dziennie, bez logowania. To, co wyślesz, trafia do Upstage; bez opcjonalnej zgody rozmowy nie są zapisywane.',
+    'Za darmo do 100 rozmów dziennie, bez logowania. Długie zadanie może liczyć się jako kilka rozmów. To, co wyślesz, trafia do Upstage; bez opcjonalnej zgody rozmowy nie są zapisywane.',
   freeSolarOfferSend: 'Wyślij przez Solar Free',
   freeSolarOfferOther: 'Połącz inną AI',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

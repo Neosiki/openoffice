@@ -40,7 +40,7 @@ V části **Pokročilé ▸ AI média a vyhledávání** se klíč a základní 
 
 ## Solar Free (AI zdarma)
 
-- Stiskněte **Zapnout** na kartě Solar Free nahoře v **Nastavení** ▸ **AI** a používejte ji bez přihlášení a bez klíče API. Poskytuje ji Upstage, je zdarma až pro 100 konverzací denně a obnovuje se o půlnoci korejského času.
+- Stiskněte **Zapnout** na kartě Solar Free nahoře v **Nastavení** ▸ **AI** a používejte ji bez přihlášení a bez klíče API. Poskytuje ji Upstage, je zdarma až pro 100 konverzací denně a obnovuje se o půlnoci korejského času. Dlouhý úkol se může počítat jako několik konverzací.
 - Obrazovka, kde ji zapínáte, uvádí, co Upstage shromažďuje automaticky (informace o připojení (IP), instalační token aplikace a záznamy o používání služby, uchovávané 1 rok). Vaše konverzace se ukládají jen tehdy, když zaškrtnete oba volitelné souhlasy; jinak se použijí jen k vytvoření odpovědí a neukládají se. Na kartě je můžete kdykoli zrušit: poté se už nic neukládá a uložená původní data se po 5 dnech smažou. Stisknutím tlačítka pro spuštění souhlasíte s podmínkami služby Upstage.
 - Jeden požadavek je obvykle jedna konverzace. Shrnutí dlouhé konverzace, nová kontrola po opravě a tvorba snímků (každý snímek) ale spotřebují vždy jednu konverzaci navíc. Požadavek s mnoha nástroji může zbývající počet snížit naráz o 2 i více.
 - Chcete-li pokračovat i po vyčerpání dnešních konverzací, stiskněte na kartě **Použít vlastní klíč Upstage** a zadejte API klíč Upstage. Požadavky s tímto klíčem se účtují na váš účet Upstage.

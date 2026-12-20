@@ -204,7 +204,7 @@ export const pt = {
   errChatOnly:
     'A conexão do {provider} só funciona no chat de IA. Para esta tarefa, escolha outra IA em Configurações → IA.',
   freeSolarDesc:
-    'Até 100 conversas grátis por dia, sem login nem chave de API. Só é usado enquanto estiver ligado, e nenhuma outra IA muda para ele sozinha.',
+    'Até 100 conversas grátis por dia, sem login nem chave de API. Uma tarefa longa pode contar como várias conversas. Só é usado enquanto estiver ligado, e nenhuma outra IA muda para ele sozinha.',
   freeSolarTurnOn: 'Ligar',
   freeSolarTurnOff: 'Desligar',
   freeSolarOn: 'Ligado',
@@ -266,7 +266,7 @@ export const pt = {
     'As {limit} conversas do Solar Free de hoje acabaram. Você poderá usar grátis de novo a partir de {time}.',
   freeSolarStartTitle: 'Começar com o Solar Free',
   freeSolarStartBody:
-    'Sem chave e sem cadastro, até 100 conversas grátis por dia. O que você envia à IA vai para a Upstage; sem o consentimento opcional, suas conversas não são guardadas.',
+    'Sem chave e sem cadastro, até 100 conversas grátis por dia. Uma tarefa longa pode contar como várias conversas. O que você envia à IA vai para a Upstage; sem o consentimento opcional, suas conversas não são guardadas.',
   guideOtherFreeTitle: 'Conectar outra IA grátis',
   guideOtherFreeBody: 'Conectar OpenRouter ou Google Gemini.',
   freeSolarSectionTitle: 'Usar grátis',
@@ -275,7 +275,7 @@ export const pt = {
   freeSolarProvidedBy: 'IA grátis oferecida pela Upstage',
   freeSolarOfferTitle: 'Enviar agora com o Solar Free?',
   freeSolarOfferBody:
-    'Grátis até 100 conversas por dia, sem login. O que você envia vai para a Upstage; sem o consentimento opcional, suas conversas não são guardadas.',
+    'Grátis até 100 conversas por dia, sem login. Uma tarefa longa pode contar como várias conversas. O que você envia vai para a Upstage; sem o consentimento opcional, suas conversas não são guardadas.',
   freeSolarOfferSend: 'Enviar com o Solar Free',
   freeSolarOfferOther: 'Conectar outra IA',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

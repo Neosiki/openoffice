@@ -205,7 +205,7 @@ export const nl = {
   errChatOnly:
     'De verbinding met {provider} werkt alleen in de AI-chat. Kies voor deze taak een andere AI in Instellingen → AI.',
   freeSolarDesc:
-    'Tot 100 gratis gesprekken per dag, zonder inloggen en zonder API-sleutel. Het wordt alleen gebruikt zolang het aanstaat, en geen andere AI schakelt er vanzelf naar over.',
+    'Tot 100 gratis gesprekken per dag, zonder inloggen en zonder API-sleutel. Een lange taak kan als meerdere gesprekken tellen. Het wordt alleen gebruikt zolang het aanstaat, en geen andere AI schakelt er vanzelf naar over.',
   freeSolarTurnOn: 'Aanzetten',
   freeSolarTurnOff: 'Uitzetten',
   freeSolarOn: 'Aan',
@@ -271,7 +271,7 @@ export const nl = {
     'De {limit} Solar Free-gesprekken van vandaag zijn op. Vanaf {time} kun je het weer gratis gebruiken.',
   freeSolarStartTitle: 'Beginnen met Solar Free',
   freeSolarStartBody:
-    'Zonder sleutel en zonder aanmelden, tot 100 gratis gesprekken per dag. Wat je naar de AI stuurt, gaat naar Upstage; zonder de optionele toestemming worden je gesprekken niet opgeslagen.',
+    'Zonder sleutel en zonder aanmelden, tot 100 gratis gesprekken per dag. Een lange taak kan als meerdere gesprekken tellen. Wat je naar de AI stuurt, gaat naar Upstage; zonder de optionele toestemming worden je gesprekken niet opgeslagen.',
   guideOtherFreeTitle: 'Andere gratis AI verbinden',
   guideOtherFreeBody: 'OpenRouter of Google Gemini verbinden.',
   freeSolarSectionTitle: 'Gratis gebruiken',
@@ -280,7 +280,7 @@ export const nl = {
   freeSolarProvidedBy: 'Gratis AI aangeboden door Upstage',
   freeSolarOfferTitle: 'Nu met Solar Free versturen?',
   freeSolarOfferBody:
-    'Tot 100 gesprekken per dag gratis, zonder inloggen. Wat je verstuurt gaat naar Upstage; zonder de optionele toestemming worden je gesprekken niet opgeslagen.',
+    'Tot 100 gesprekken per dag gratis, zonder inloggen. Een lange taak kan als meerdere gesprekken tellen. Wat je verstuurt gaat naar Upstage; zonder de optionele toestemming worden je gesprekken niet opgeslagen.',
   freeSolarOfferSend: 'Versturen met Solar Free',
   freeSolarOfferOther: 'Andere AI koppelen',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
