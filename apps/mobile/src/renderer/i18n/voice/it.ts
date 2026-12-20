@@ -154,7 +154,7 @@ export const it = {
   voiceDamaged:
     'Una parte del file della nota è danneggiata. È stato aperto ciò che era leggibile.',
   voiceLeftOut:
-    'Una registrazione aggiunta non era leggibile ed è stata esclusa. È ancora tra le registrazioni non salvate nella schermata iniziale.',
+    'Una parte del suono registrato non era leggibile ed è stata esclusa. Non è stata eliminata: resta tra le registrazioni non salvate nella schermata iniziale.',
   voiceSoundMissing:
     'Il file originale è stato modificato o rimosso, quindi una parte del suono precedente non è stata salvata.',
   voiceChangedElsewhere:
@@ -172,6 +172,7 @@ export const it = {
   voiceOpening: 'Apertura in corso',
   voiceHomeUnsaved: 'Registrazioni non salvate',
   voiceHomeAddedTo: 'Seguito di {name}',
+  voiceHomeUnread: 'Contiene suono illeggibile',
   voiceHomeParts: 'Registrazioni: {count}',
   voiceHomeBeingLooked: 'Controllo in corso',
   voiceHomeOpen: 'Apri',
@@ -244,6 +245,7 @@ export const it = {
   voiceWhyNoEngine: 'Questo telefono non può trascrivere il parlato',
   voiceWhyNotWritten: 'Solo quando tutto è trascritto',
   voiceWhyNotSaved: 'Salva prima la nota',
+  voiceWhyUnread: 'Una parte del suono non è leggibile',
   voiceAgain: 'Trascrivi di nuovo',
   voiceAgainTitle: 'Trascrivere di nuovo?',
   voiceAgainText:

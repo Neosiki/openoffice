@@ -268,6 +268,7 @@ export const en = {
   whyNoEngine: 'This computer cannot write down speech',
   whyNoText: 'There is no text yet',
   whyNotSaved: 'Save the note first',
+  whyUnread: 'Some recorded sound could not be read',
   whyNotWritten: 'Only once everything is written down',
   whyReadOnly: 'This note can only be read',
   moreNoSound: 'A note without its sound cannot be continued. Record a new note.',
@@ -279,7 +280,7 @@ export const en = {
   damaged: 'Part of the note file is damaged. What could be read was opened.',
   soundDamaged: 'Part of the audio file could not be read. It is silent or missing in this note.',
   leftOut:
-    'One added recording could not be read and was left out. It is still among the unsaved recordings on the home screen.',
+    'Part of the recorded sound could not be read and was left out. It has not been deleted: it stays among the unsaved recordings on the home screen.',
   soundMissing:
     'The original file was changed or removed, so part of the earlier sound could not be saved.',
   emptyNote: 'Nothing is written down yet.',

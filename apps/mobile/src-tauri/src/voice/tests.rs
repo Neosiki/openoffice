@@ -93,6 +93,8 @@ fn a_folder_tells_what_it_holds_and_goes_only_when_nobody_holds_it() {
         panic!("one folder");
     };
     assert_eq!((a.name.as_str(), a.sound_bytes, a.finished_ms), ("a", 5, Some(3000)));
+    assert_eq!(a.sounds.len(), 1);
+    assert_eq!((a.sounds[0].file.as_str(), a.sounds[0].size), ("audio/0001.opus", 5));
     assert!(a.created_ms > 1_700_000_000_000);
     assert!(a.note.as_ref().unwrap().contains("recording"));
 

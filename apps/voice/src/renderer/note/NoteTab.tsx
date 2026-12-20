@@ -318,7 +318,14 @@ export function NoteTab({
   const notAgain = cannot ?? (engine && !engine.available ? 'whyNoEngine' : null)
   const saved = filePath !== null && !dirty && !unsavedSound
   const notDeleted =
-    cannot ?? (transcript.state !== 'done' ? 'whyNotWritten' : saved ? null : 'whyNotSaved')
+    cannot ??
+    (transcript.state !== 'done'
+      ? 'whyNotWritten'
+      : view.leftOut
+        ? 'whyUnread'
+        : saved
+          ? null
+          : 'whyNotSaved')
   const menu: MenuItem[] = [
     {
       key: 'copy',

@@ -277,6 +277,7 @@ export const nl = {
   whyNoEngine: 'Deze computer kan spraak niet uitschrijven',
   whyNoText: 'Er is nog geen tekst',
   whyNotSaved: 'Sla de notitie eerst op',
+  whyUnread: 'Een deel van het geluid is niet leesbaar',
   whyNotWritten: 'Pas als alles is uitgeschreven',
   whyReadOnly: 'Deze notitie kan alleen worden gelezen',
   moreNoSound: 'Een notitie zonder geluid kan niet worden voortgezet. Neem een nieuwe notitie op.',
@@ -289,7 +290,7 @@ export const nl = {
   soundDamaged:
     'Een deel van het audiobestand was niet leesbaar. Dat deel is stil of ontbreekt in deze notitie.',
   leftOut:
-    'Eén toegevoegde opname was niet leesbaar en is weggelaten. Ze staat nog bij de niet-opgeslagen opnamen op het startscherm.',
+    'Een deel van het opgenomen geluid was niet leesbaar en is weggelaten. Het is niet verwijderd: het blijft bij de niet-opgeslagen opnamen op het startscherm.',
   soundMissing:
     'Het oorspronkelijke bestand is gewijzigd of verwijderd, dus een deel van het eerdere geluid kon niet worden opgeslagen.',
   emptyNote: 'Er is nog niets uitgeschreven.',

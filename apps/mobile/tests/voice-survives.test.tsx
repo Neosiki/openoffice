@@ -247,10 +247,16 @@ describe('sound that cannot be read', () => {
     // The person is told as soon as nothing more important is.
     await until(() => phone.hearing)
     await act(async () => phone.hear(SAID))
-    await until(() => text().includes('저장하지 않은 녹음에 남아 있습니다'))
+    await until(() => text().includes('저장하지 않은 녹음에 그대로 두었습니다'))
+    // Deleting the sound of the note would not say why it cannot be done.
+    await press('editor-more-btn')
+    expect(byId('editor-more-voice-delete-sound')!.textContent).toContain(
+      '읽지 못한 소리가 남아 있습니다',
+    )
     await goHome()
     await openApp()
     await until(() => byId('voice-home-unsaved'))
+    expect(byId('voice-home-unsaved')!.textContent).toContain('읽지 못한 소리 있음')
     expect(phone.files.has(lost)).toBe(true)
   })
 })

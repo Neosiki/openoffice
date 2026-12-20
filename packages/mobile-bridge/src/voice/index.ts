@@ -135,6 +135,8 @@ export interface VoiceFolder {
   readonly createdMs: number
   readonly note: string | null
   readonly soundBytes: number
+  /** Every file in `audio`, as `audio/<name>`. */
+  readonly sounds: readonly { file: string; size: number }[]
   readonly finishedMs: number | null
 }
 

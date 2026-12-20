@@ -7,6 +7,7 @@ export const he = {
   unsavedTitle: 'הקלטות שלא נשמרו',
   recordedOn: 'הוקלט {when}',
   addedTo: 'הוקלט בהמשך ל-{name}',
+  unread: 'יש צליל שלא נקרא',
   checking: 'בבדיקה',
   open: 'פתיחה',
   delete: 'מחיקה',

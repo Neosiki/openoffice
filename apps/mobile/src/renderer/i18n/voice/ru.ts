@@ -153,7 +153,7 @@ export const ru = {
   voiceReadOnlyNote: 'Эта заметка создана в более новой версии. Её можно только читать.',
   voiceDamaged: 'Часть файла заметки повреждена. Открыто то, что удалось прочитать.',
   voiceLeftOut:
-    'Одну добавленную запись не удалось прочитать, и она пропущена. Она по-прежнему среди несохранённых записей на главном экране.',
+    'Часть записанного звука не удалось прочитать, и она пропущена. Она не удалена и остаётся среди несохранённых записей на главном экране.',
   voiceSoundMissing:
     'Исходный файл изменён или удалён, поэтому часть прежнего звука не удалось сохранить.',
   voiceChangedElsewhere:
@@ -171,6 +171,7 @@ export const ru = {
   voiceOpening: 'Открытие',
   voiceHomeUnsaved: 'Несохранённые записи',
   voiceHomeAddedTo: 'Продолжение: {name}',
+  voiceHomeUnread: 'Есть нечитаемый звук',
   voiceHomeParts: 'Записей: {count}',
   voiceHomeBeingLooked: 'Идёт проверка',
   voiceHomeOpen: 'Открыть',
@@ -241,6 +242,7 @@ export const ru = {
   voiceWhyNoEngine: 'Этот телефон не может переводить речь в текст',
   voiceWhyNotWritten: 'Только когда расшифровано всё',
   voiceWhyNotSaved: 'Сначала сохраните заметку',
+  voiceWhyUnread: 'Часть звука не удалось прочитать',
   voiceAgain: 'Расшифровать заново',
   voiceAgainTitle: 'Расшифровать заново?',
   voiceAgainText:

@@ -260,6 +260,8 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       }
       try {
         const inFile = 'path' in from && (await this.isInFile(folder, from.path, opened!))
+        // What could be read is in the file; the rest stays where it is.
+        leftOut ||= inFile === 'unread'
         if (inFile) continue
         const sound = await this.partOf(folder, { taken, outside, before: base })
         sounds.push({ added: sound, ...(await this.textOf(folder)) })
@@ -350,7 +352,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
 
   /** The sound of a folder. After other sound it gets names that are not taken. */
   private async partOf(
-    { name, note }: WorkFolder,
+    folder: WorkFolder,
     {
       taken,
       outside,
@@ -358,11 +360,12 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     }: { taken: string[]; outside: Map<string, OutsideSound>; before: VoiceNote | null },
   ): Promise<AddedSound> {
     const { folders, files, tool } = this.host
+    const { name, note } = folder
     const session = note.kind === 'import' ? null : await tool.recover(name)
     const sounds: NonNullable<FolderNote['audio']> = session?.audio ?? note.audio ?? []
     const segments: NewSegment[] = []
     const given = await Promise.all(sounds.map(({ file }) => files.sound(name, file)))
-    if (session) await this.lookForUnread(name, given)
+    if (session) await this.lookForUnread(folder, sounds)
     for (const [i, { file: inFolder, durationMs, originalName }] of sounds.entries()) {
       const file = before ? nextSoundFile(before, extensionOf(inFolder), taken) : inFolder
       taken.push(file)
@@ -379,13 +382,38 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     return { segments, startedAt: session?.startedAt ?? note.createdAt, items, gaps }
   }
 
-  /** What the recorder cannot read it leaves out without a word. */
-  private async lookForUnread(name: string, given: readonly OutsideSound[]): Promise<boolean> {
-    const read = given.reduce((sum, { size }) => sum + size, 0)
-    const isUnread = (await this.host.folders.soundBytes(name)) - read > NO_SOUND_BYTES
-    if (isUnread) this.unread.add(name)
-    else this.unread.delete(name)
-    return isUnread
+  /**
+   * What the recorder cannot read it leaves out without a word: a file of `audio` that is not listed,
+   * however small, unless it is only the beginning of an Opus file that never got any sound. What
+   * cutting a recording short leaves behind (`.tmp`) is no sound of it.
+   */
+  private async lookForUnread(
+    folder: WorkFolder,
+    listed: readonly { file: string }[],
+  ): Promise<boolean> {
+    const { folders, files } = this.host
+    const { name } = folder
+    let isUnread = false
+    for (const { file, size } of await folders.soundFiles(name)) {
+      if (file.endsWith('.tmp') || listed.some((sound) => sound.file === file)) continue
+      if (size <= BARE_OPUS_BYTES) {
+        const sound = await files.sound(name, file)
+        if (isBareOpus(await sound.read(0, size))) continue
+      }
+      isUnread = true
+      break
+    }
+    if (!isUnread) {
+      this.unread.delete(name)
+      return false
+    }
+    this.unread.add(name)
+    // The list of unsaved recordings says so, also before the note is opened again.
+    if (!folder.note.unread) {
+      folder.note = { ...folder.note, unread: true }
+      await folders.writeNote(name, folder.note)
+    }
+    return true
   }
 
   /**
@@ -393,14 +421,18 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
    * it noted that down. Adding it again would double it. What a person changed
    * after that is not in the file, and stays.
    */
-  private async isInFile(folder: WorkFolder, path: string, opened: OpenedNote): Promise<boolean> {
+  private async isInFile(
+    folder: WorkFolder,
+    path: string,
+    opened: OpenedNote,
+  ): Promise<boolean | 'unread'> {
     if (opened.note.manifest.durationMs <= fromMs(folder)) return false
     const { folders, files, tool } = this.host
     const { audio } = await tool.recover(folder.name)
     const sounds = await Promise.all(audio.map(({ file }) => files.sound(folder.name, file)))
     const found = await files.findSounds(opened, sounds)
     if (!found || found.length === 0) return false
-    if (await this.lookForUnread(folder.name, sounds)) return true
+    if (await this.lookForUnread(folder, audio)) return 'unread'
     const draft = await folders.readDraft(folder.name)
     const isNewer = draft !== null && !draft.own && !saysTheSame(draft, opened.note)
     await folders.soundIsSaved(folder.name, path, isNewer)
@@ -1155,8 +1187,29 @@ const pathOf = ({ base, savedPath }: FolderNote): string | null =>
 
 const fromMs = ({ note }: WorkFolder): number => note.base?.appendFromMs ?? 0
 
-/** Files that were begun and got no sound take less. */
-const NO_SOUND_BYTES = 4_096
+/** An Opus file with nothing but its head is no bigger. */
+const BARE_OPUS_BYTES = 4_096
+
+/** Whole Ogg pages of the head of Opus (`OpusHead`, `OpusTags`), and nothing else. */
+export function isBareOpus(bytes: Uint8Array): boolean {
+  const text = (at: number, length: number) =>
+    String.fromCharCode(...bytes.subarray(at, at + length))
+  let at = 0
+  let isHead = false
+  while (at < bytes.length) {
+    if (at + 27 > bytes.length || text(at, 4) !== 'OggS') return false
+    const segments = bytes[at + 26]!
+    const body = at + 27 + segments
+    if (body > bytes.length) return false
+    const length = bytes.subarray(at + 27, body).reduce((sum, lacing) => sum + lacing, 0)
+    const continued = (bytes[at + 5]! & 1) === 1
+    // Tags may go on in a page of their own.
+    isHead = ['OpusHead', 'OpusTags'].includes(text(body, 8)) || (continued && isHead)
+    if (!isHead || body + length > bytes.length) return false
+    at = body + length
+  }
+  return true
+}
 
 /** A note is opened this many times with the question which voices are one person, if no answer comes. */
 const MOST_OPENINGS = 3

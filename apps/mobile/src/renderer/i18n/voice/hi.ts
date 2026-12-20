@@ -148,7 +148,7 @@ export const hi = {
   voiceReadOnlyNote: 'यह नोट नए संस्करण में बना है। इसे केवल पढ़ा जा सकता है।',
   voiceDamaged: 'नोट फ़ाइल का कुछ हिस्सा ख़राब है। जो पढ़ा जा सका वह खोला गया।',
   voiceLeftOut:
-    'जोड़ी गई एक रिकॉर्डिंग पढ़ी नहीं जा सकी और छोड़ दी गई। वह होम स्क्रीन पर बिना सहेजी रिकॉर्डिंग में अब भी है।',
+    'रिकॉर्ड की गई आवाज़ का कुछ हिस्सा पढ़ा नहीं जा सका और छोड़ दिया गया। उसे मिटाया नहीं गया है: वह होम स्क्रीन पर बिना सहेजी रिकॉर्डिंग में बना हुआ है।',
   voiceSoundMissing:
     'मूल फ़ाइल बदल गई या हटा दी गई, इसलिए पहले की आवाज़ का कुछ हिस्सा सहेजा नहीं जा सका।',
   voiceChangedElsewhere: 'यह फ़ाइल कहीं और बदली गई है। आपका नोट नई फ़ाइल के रूप में सहेजा जाएगा।',
@@ -164,6 +164,7 @@ export const hi = {
   voiceOpening: 'खोला जा रहा है',
   voiceHomeUnsaved: 'बिना सहेजी रिकॉर्डिंग',
   voiceHomeAddedTo: '{name} के आगे की रिकॉर्डिंग',
+  voiceHomeUnread: 'कुछ आवाज़ पढ़ी नहीं जा सकी',
   voiceHomeParts: '{count} रिकॉर्डिंग',
   voiceHomeBeingLooked: 'जाँच हो रही है',
   voiceHomeOpen: 'खोलें',
@@ -234,6 +235,7 @@ export const hi = {
   voiceWhyNoEngine: 'यह फ़ोन बोली को लिख नहीं सकता',
   voiceWhyNotWritten: 'सब कुछ लिखे जाने के बाद ही',
   voiceWhyNotSaved: 'पहले नोट सहेजें',
+  voiceWhyUnread: 'कुछ आवाज़ पढ़ी नहीं जा सकी',
   voiceAgain: 'फिर से लिखें',
   voiceAgainTitle: 'फिर से लिखा जाए?',
   voiceAgainText:

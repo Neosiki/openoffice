@@ -49,6 +49,11 @@ export interface FolderNote {
    * has the text. `heard.json` is gone then: no text lies beside a saved note.
    */
   voices?: { run: string; fromMs: number; stretches: readonly Stretch[] }
+  /**
+   * Some sound of it could not be read, and is in no note. It stays until a person deletes it
+   * (`NoteDoc.lookForUnread`).
+   */
+  unread?: true
   /** In how many openings of the note that was begun. */
   comparedIn?: number
   /** The folder is being deleted. What a crash left of it is deleted at the next start. */
@@ -100,6 +105,8 @@ export interface Folders {
   removeDraft(name: string): Promise<void>
   /** How much room the sound takes. */
   soundBytes(name: string): Promise<number>
+  /** The files of `audio`, as `audio/<name>`, with their sizes. */
+  soundFiles(name: string): Promise<readonly { file: string; size: number }[]>
   /** The length of a recording that ended as it should; any other has to be measured first. */
   finishedLength(name: string): Promise<number | null>
   /** Deletes a folder with its sound because the person said so. */

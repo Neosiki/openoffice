@@ -39,8 +39,8 @@ export class Computer {
   cannotCompare?: true
   /** The engine's failures are not gone on from without being asked. */
   isFinal = false
-  /** In each folder; 900 of them are read. */
-  soundBytes = 900
+  /** Files in every `audio` folder beside the one that is read. */
+  more: { file: string; bytes: Uint8Array }[] = []
   /** How many comparisons are going on. */
   comparing = 0
   write = async ({ path, note, base, sounds }: WriteOrder): Promise<void> => {
@@ -93,7 +93,13 @@ export class Computer {
         readDraft: (name: string) => later(of(name).draft ?? null),
         writeDraft: (name: string, draft: KeptDraft) => later(void (of(name).draft = draft)),
         removeDraft: (name: string) => later(void delete of(name).draft),
-        soundBytes: () => later(this.soundBytes),
+        soundBytes: () => later(900 + this.more.reduce((sum, { bytes }) => sum + bytes.length, 0)),
+        soundFiles: () =>
+          later(
+            [{ file: 'audio/0001.opus', bytes: soundBytes(900) }, ...this.more].map(
+              ({ file, bytes }) => ({ file, size: bytes.length }),
+            ),
+          ),
         removeText: (name: string) => later(void folders.delete(name)),
         soundIsSaved: (name: string, path: string, keepText: boolean) => {
           if (!keepText) return later(void folders.delete(name))
@@ -112,7 +118,10 @@ export class Computer {
         write: (order: WriteOrder) => this.write(order),
         contentsOf: ({ archive }: { archive: { entries: readonly { header: object }[] } }) =>
           JSON.stringify(archive.entries.map(({ header }) => header)),
-        sound: (_folder: string, path: string) => later({ ...source(soundBytes(900)), path }),
+        sound: (_folder: string, path: string) => {
+          const bytes = this.more.find(({ file }) => file === path)?.bytes ?? soundBytes(900)
+          return later({ ...source(bytes), path })
+        },
         holdsSound: () => later(true),
       },
       tool: {

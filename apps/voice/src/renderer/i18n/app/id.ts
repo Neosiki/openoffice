@@ -268,6 +268,7 @@ export const id = {
   whyNoEngine: 'Komputer ini tidak dapat mentranskripsikan ucapan',
   whyNoText: 'Belum ada teks',
   whyNotSaved: 'Simpan catatan dahulu',
+  whyUnread: 'Ada suara yang tidak dapat dibaca',
   whyNotWritten: 'Hanya setelah semuanya ditranskripsikan',
   whyReadOnly: 'Catatan ini hanya bisa dibaca',
   moreNoSound: 'Catatan tanpa suara tidak bisa disambung. Rekam catatan baru.',
@@ -280,7 +281,7 @@ export const id = {
   soundDamaged:
     'Sebagian file audio tidak dapat dibaca. Bagian itu senyap atau hilang dalam catatan ini.',
   leftOut:
-    'Satu rekaman tambahan tidak dapat dibaca dan dilewatkan. Rekaman itu masih ada di antara rekaman yang belum disimpan di layar beranda.',
+    'Sebagian suara rekaman tidak dapat dibaca dan dilewatkan. Suara itu tidak dihapus: masih ada di antara rekaman yang belum disimpan di layar beranda.',
   soundMissing:
     'File asli diubah atau dihapus, jadi sebagian suara sebelumnya tidak dapat disimpan.',
   emptyNote: 'Belum ada yang ditranskripsikan.',

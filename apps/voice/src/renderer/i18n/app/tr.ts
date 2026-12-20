@@ -266,6 +266,7 @@ export const tr = {
   whyNoEngine: 'Bu bilgisayar konuşmayı yazıya dökemiyor',
   whyNoText: 'Henüz metin yok',
   whyNotSaved: 'Önce notu kaydedin',
+  whyUnread: 'Sesin bir bölümü okunamadı',
   whyNotWritten: 'Ancak her şey yazıya döküldükten sonra',
   whyReadOnly: 'Bu not yalnızca okunabilir',
   moreNoSound: 'Sesi olmayan notun devamı alınamaz. Yeni bir not kaydedin.',
@@ -277,7 +278,7 @@ export const tr = {
   damaged: 'Not dosyasının bir bölümü bozuk. Okunabilen bölüm açıldı.',
   soundDamaged: 'Ses dosyasının bir bölümü okunamadı. Bu notta o bölüm sessiz veya eksik.',
   leftOut:
-    'Eklenen kayıtlardan biri okunamadı ve dışarıda bırakıldı. Ana ekrandaki kaydedilmemiş ses kayıtları arasında duruyor.',
+    'Kaydedilen sesin bir bölümü okunamadı ve dışarıda bırakıldı. Silinmedi: ana ekrandaki kaydedilmemiş ses kayıtları arasında duruyor.',
   soundMissing:
     'Özgün dosya değiştirilmiş veya kaldırılmış, bu yüzden önceki sesin bir bölümü kaydedilemedi.',
   emptyNote: 'Henüz yazıya dökülen bir şey yok.',

@@ -200,9 +200,11 @@ export function NoteScreen({
       ? 'voiceWhyBusy'
       : transcript.state !== 'done'
         ? 'voiceWhyNotWritten'
-        : isSaved
-          ? null
-          : 'voiceWhyNotSaved')
+        : view.leftOut
+          ? 'voiceWhyUnread'
+          : isSaved
+            ? null
+            : 'voiceWhyNotSaved')
   const row = (
     id: string,
     label: MobileStringKey,

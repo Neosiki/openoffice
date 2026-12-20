@@ -7,6 +7,7 @@ export const cs = {
   unsavedTitle: 'Neuložené nahrávky',
   recordedOn: 'Nahráno: {when}',
   addedTo: 'Nahráno jako pokračování: {name}',
+  unread: 'Obsahuje nečitelný zvuk',
   checking: 'Kontroluje se',
   open: 'Otevřít',
   delete: 'Smazat',

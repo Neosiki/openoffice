@@ -273,6 +273,7 @@ export const pl = {
   whyNoEngine: 'Ten komputer nie może zamieniać mowy na tekst',
   whyNoText: 'Nie ma jeszcze tekstu',
   whyNotSaved: 'Najpierw zapisz notatkę',
+  whyUnread: 'Części dźwięku nie udało się odczytać',
   whyNotWritten: 'Dopiero gdy transkrypcja będzie ukończona',
   whyReadOnly: 'Tę notatkę można tylko czytać',
   moreNoSound: 'Notatki bez dźwięku nie można kontynuować. Nagraj nową notatkę.',
@@ -285,7 +286,7 @@ export const pl = {
   soundDamaged:
     'Nie udało się odczytać części pliku audio. W tej notatce jest tam cisza albo brak tego fragmentu.',
   leftOut:
-    'Nie udało się odczytać jednego z dodanych nagrań i zostało ono pominięte. Nadal jest wśród niezapisanych nagrań na ekranie głównym.',
+    'Części nagranego dźwięku nie udało się odczytać i została pominięta. Nie została usunięta: pozostaje wśród niezapisanych nagrań na ekranie głównym.',
   soundMissing:
     'Pierwotny plik został zmieniony lub usunięty, więc nie udało się zapisać części wcześniejszego dźwięku.',
   emptyNote: 'Nie ma jeszcze tekstu.',

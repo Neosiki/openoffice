@@ -7,6 +7,7 @@ export const es = {
   unsavedTitle: 'Grabaciones sin guardar',
   recordedOn: 'Grabado: {when}',
   addedTo: 'Grabado a continuación de {name}',
+  unread: 'Hay sonido ilegible',
   checking: 'Comprobando',
   open: 'Abrir',
   delete: 'Eliminar',

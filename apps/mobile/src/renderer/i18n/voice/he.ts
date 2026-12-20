@@ -137,7 +137,7 @@ export const he = {
   voiceReadOnlyNote: 'ההערה הזאת נוצרה בגרסה חדשה יותר. אפשר רק לקרוא אותה.',
   voiceDamaged: 'חלק מקובץ ההערה פגום. מה שניתן היה לקרוא נפתח.',
   voiceLeftOut:
-    'הקלטה אחת שנוספה לא הייתה קריאה והושארה בחוץ. היא עדיין בין ההקלטות שלא נשמרו במסך הבית.',
+    'חלק מהצליל שהוקלט לא היה קריא והושאר בחוץ. הוא לא נמחק: הוא נשאר בין ההקלטות שלא נשמרו במסך הבית.',
   voiceSoundMissing: 'הקובץ המקורי השתנה או הוסר, ולכן לא ניתן היה לשמור חלק מהקול הקודם.',
   voiceChangedElsewhere: 'הקובץ הזה השתנה במקום אחר. ההערה שלכם תישמר כקובץ חדש.',
   voiceBehind:
@@ -153,6 +153,7 @@ export const he = {
   voiceOpening: 'בפתיחה',
   voiceHomeUnsaved: 'הקלטות שלא נשמרו',
   voiceHomeAddedTo: 'המשך של {name}',
+  voiceHomeUnread: 'יש צליל שלא נקרא',
   voiceHomeParts: 'הקלטות: {count}',
   voiceHomeBeingLooked: 'בבדיקה',
   voiceHomeOpen: 'פתיחה',
@@ -222,6 +223,7 @@ export const he = {
   voiceWhyNoEngine: 'הטלפון הזה לא יכול לתמלל דיבור',
   voiceWhyNotWritten: 'רק אחרי שהכול תומלל',
   voiceWhyNotSaved: 'שמרו קודם את ההערה',
+  voiceWhyUnread: 'יש צליל שלא היה קריא',
   voiceAgain: 'תמלול מחדש',
   voiceAgainTitle: 'לתמלל מחדש?',
   voiceAgainText:

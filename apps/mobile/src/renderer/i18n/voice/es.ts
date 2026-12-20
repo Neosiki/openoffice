@@ -154,7 +154,7 @@ export const es = {
   voiceReadOnlyNote: 'Esta nota se creó con una versión más reciente. Solo se puede leer.',
   voiceDamaged: 'Parte del archivo de la nota está dañada. Se abrió lo que se pudo leer.',
   voiceLeftOut:
-    'No se pudo leer una grabación añadida y se dejó fuera. Sigue entre las grabaciones sin guardar de la pantalla de inicio.',
+    'No se pudo leer parte del sonido grabado y se dejó fuera. No se ha eliminado: sigue entre las grabaciones sin guardar de la pantalla de inicio.',
   voiceSoundMissing:
     'El archivo original se modificó o eliminó, así que no se pudo guardar parte del sonido anterior.',
   voiceChangedElsewhere:
@@ -172,6 +172,7 @@ export const es = {
   voiceOpening: 'Abriendo',
   voiceHomeUnsaved: 'Grabaciones sin guardar',
   voiceHomeAddedTo: 'Continuación de {name}',
+  voiceHomeUnread: 'Hay sonido ilegible',
   voiceHomeParts: 'Grabaciones: {count}',
   voiceHomeBeingLooked: 'Comprobando',
   voiceHomeOpen: 'Abrir',
@@ -242,6 +243,7 @@ export const es = {
   voiceWhyNoEngine: 'Este teléfono no puede transcribir la voz',
   voiceWhyNotWritten: 'Solo cuando todo esté transcrito',
   voiceWhyNotSaved: 'Guarda primero la nota',
+  voiceWhyUnread: 'Hay sonido que no se pudo leer',
   voiceAgain: 'Transcribir de nuevo',
   voiceAgainTitle: '¿Transcribir de nuevo?',
   voiceAgainText:

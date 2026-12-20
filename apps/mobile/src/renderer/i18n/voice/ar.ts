@@ -143,7 +143,7 @@ export const ar = {
   voiceReadOnlyNote: 'أُنشئت هذه الملاحظة بإصدار أحدث. يمكن قراءتها فقط.',
   voiceDamaged: 'جزء من ملف الملاحظة تالف. فُتح ما أمكنت قراءته.',
   voiceLeftOut:
-    'تعذّرت قراءة تسجيل مضاف فتُرك. لا يزال ضمن التسجيلات غير المحفوظة في الشاشة الرئيسية.',
+    'تعذّرت قراءة جزء من الصوت المسجّل فتُرك. لم يُحذف، بل بقي ضمن التسجيلات غير المحفوظة في الشاشة الرئيسية.',
   voiceSoundMissing: 'تغيّر الملف الأصلي أو أُزيل، لذلك تعذّر حفظ جزء من الصوت السابق.',
   voiceChangedElsewhere: 'تغيّر هذا الملف في مكان آخر. ستُحفظ ملاحظتك كملف جديد.',
   voiceBehind:
@@ -159,6 +159,7 @@ export const ar = {
   voiceOpening: 'جارٍ الفتح',
   voiceHomeUnsaved: 'تسجيلات غير محفوظة',
   voiceHomeAddedTo: 'تتمة {name}',
+  voiceHomeUnread: 'يتضمن صوتًا تعذّرت قراءته',
   voiceHomeParts: 'التسجيلات: {count}',
   voiceHomeBeingLooked: 'جارٍ التحقق',
   voiceHomeOpen: 'فتح',
@@ -229,6 +230,7 @@ export const ar = {
   voiceWhyNoEngine: 'لا يستطيع هذا الهاتف تحويل الكلام إلى نص',
   voiceWhyNotWritten: 'فقط بعد تحويل كل شيء إلى نص',
   voiceWhyNotSaved: 'احفظ الملاحظة أولًا',
+  voiceWhyUnread: 'هناك صوت تعذّرت قراءته',
   voiceAgain: 'التحويل إلى نص من جديد',
   voiceAgainTitle: 'هل تريد التحويل إلى نص من جديد؟',
   voiceAgainText:

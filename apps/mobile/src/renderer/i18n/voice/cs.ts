@@ -146,7 +146,7 @@ export const cs = {
   voiceReadOnlyNote: 'Tuto poznámku vytvořila novější verze. Lze ji jen číst.',
   voiceDamaged: 'Část souboru poznámky je poškozená. Otevřelo se to, co šlo přečíst.',
   voiceLeftOut:
-    'Jednu přidanou nahrávku nešlo přečíst a byla vynechána. Na domovské obrazovce je stále mezi neuloženými nahrávkami.',
+    'Část nahraného zvuku nešlo přečíst a byla vynechána. Nebyla smazána: zůstává na domovské obrazovce mezi neuloženými nahrávkami.',
   voiceSoundMissing:
     'Původní soubor byl změněn nebo odstraněn, takže část dřívějšího zvuku se nepodařilo uložit.',
   voiceChangedElsewhere: 'Tento soubor byl změněn jinde. Vaše poznámka se uloží jako nový soubor.',
@@ -163,6 +163,7 @@ export const cs = {
   voiceOpening: 'Otevírá se',
   voiceHomeUnsaved: 'Neuložené nahrávky',
   voiceHomeAddedTo: 'Pokračování: {name}',
+  voiceHomeUnread: 'Obsahuje nečitelný zvuk',
   voiceHomeParts: 'Nahrávky: {count}',
   voiceHomeBeingLooked: 'Kontroluje se',
   voiceHomeOpen: 'Otevřít',
@@ -233,6 +234,7 @@ export const cs = {
   voiceWhyNoEngine: 'Tento telefon neumí přepisovat řeč',
   voiceWhyNotWritten: 'Až bude vše přepsáno',
   voiceWhyNotSaved: 'Nejprve poznámku uložte',
+  voiceWhyUnread: 'Část zvuku nešlo přečíst',
   voiceAgain: 'Přepsat znovu',
   voiceAgainTitle: 'Přepsat znovu?',
   voiceAgainText:

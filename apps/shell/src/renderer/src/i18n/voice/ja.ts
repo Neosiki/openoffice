@@ -7,6 +7,7 @@ export const ja = {
   unsavedTitle: '保存していない録音',
   recordedOn: '{when} に録音',
   addedTo: '{name} に続けて録音',
+  unread: '読み取れない音声あり',
   checking: '確認しています',
   open: '開く',
   delete: '削除',

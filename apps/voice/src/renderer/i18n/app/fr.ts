@@ -276,6 +276,7 @@ export const fr = {
   whyNoEngine: 'Cet ordinateur ne peut pas transcrire la parole',
   whyNoText: 'Il n’y a pas encore de texte',
   whyNotSaved: 'Enregistrez d’abord la note',
+  whyUnread: 'Une partie du son est illisible',
   whyNotWritten: 'Seulement quand tout est transcrit',
   whyReadOnly: 'Cette note est en lecture seule',
   moreNoSound: 'Une note sans son ne peut pas être poursuivie. Enregistrez une nouvelle note.',
@@ -288,7 +289,7 @@ export const fr = {
   soundDamaged:
     'Une partie du fichier audio est illisible. Elle est muette ou absente de cette note.',
   leftOut:
-    'Un enregistrement ajouté est illisible et a été laissé de côté. Il figure toujours parmi les enregistrements non sauvegardés de l’écran d’accueil.',
+    'Une partie du son enregistré est illisible et a été laissée de côté. Elle n’a pas été supprimée : elle reste parmi les enregistrements non sauvegardés de l’écran d’accueil.',
   soundMissing:
     'Le fichier d’origine a été modifié ou supprimé, une partie du son précédent n’a donc pas pu être enregistrée.',
   emptyNote: 'Rien n’est encore transcrit.',

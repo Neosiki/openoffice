@@ -132,7 +132,8 @@ export const zhTW = {
   voiceEmptyNote: '還沒有文字。',
   voiceReadOnlyNote: '這份筆記由較新的版本產生，只能閱讀。',
   voiceDamaged: '筆記檔案有一部分損壞。已開啟能讀取的部分。',
-  voiceLeftOut: '有一段後來加上的錄音無法讀取，已略過。它仍在首頁的未儲存錄音中。',
+  voiceLeftOut:
+    '錄音中有一部分無法讀取，已略過後開啟。這部分聲音沒有刪除，仍保留在首頁的未儲存錄音中。',
   voiceSoundMissing: '原檔案已變更或刪除，因此之前的部分聲音無法儲存。',
   voiceChangedElsewhere: '這個檔案在別處被修改過。筆記會另存為新檔案。',
   voiceBehind: '無法完整寫入原始檔案。筆記完整保存在 App 中，請將它儲存到其他位置。',
@@ -147,6 +148,7 @@ export const zhTW = {
   voiceOpening: '正在開啟',
   voiceHomeUnsaved: '未儲存的錄音',
   voiceHomeAddedTo: '接在 {name} 後面的錄音',
+  voiceHomeUnread: '有無法讀取的聲音',
   voiceHomeParts: '{count} 段錄音',
   voiceHomeBeingLooked: '正在檢查',
   voiceHomeOpen: '開啟',
@@ -216,6 +218,7 @@ export const zhTW = {
   voiceWhyNoEngine: '這支手機無法把談話轉成文字',
   voiceWhyNotWritten: '全部轉成文字後才能使用',
   voiceWhyNotSaved: '請先儲存筆記',
+  voiceWhyUnread: '有無法讀取的錄音',
   voiceAgain: '重新轉成文字',
   voiceAgainTitle: '要重新轉成文字嗎？',
   voiceAgainText:
