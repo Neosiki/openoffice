@@ -425,6 +425,7 @@ pub(super) fn aac_track(from: &mut impl Source) -> Result<aac::Track> {
             settings,
             rate: track.rate,
             channels,
+            alone: false,
         },
         clock: own,
         skip,

@@ -311,6 +311,33 @@ fn a_decoder_that_hangs_or_says_nothing_ends_the_sound() {
 }
 
 #[test]
+fn a_decoder_that_cannot_take_many_frames_gets_one_at_a_time() {
+    let b = adts((0..60).map(Some));
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&asked);
+    let make: Make = Arc::new(move |config: &Config| {
+        seen.lock().unwrap().push(config.alone);
+        Some(Box::new(Fake {
+            manner: Manner {
+                silent: !config.alone,
+                ..Manner::default()
+            },
+            rate: config.rate,
+            inside: Vec::new(),
+            given: 0,
+        }) as Box<dyn FrameDecoder>)
+    });
+    let mut sound = Aac::open(source(&b), true, make).unwrap();
+    let (x, damaged) = rest(&mut sound);
+    assert_eq!((x.len(), damaged), (60 * PER, false));
+    in_place(&x, 0, &[]);
+    // Once it is known, nobody tries again.
+    let asked = asked.lock().unwrap();
+    assert!(asked.iter().rev().take(2).all(|alone| *alone));
+    assert!(!asked[0]);
+}
+
+#[test]
 fn a_rate_that_changes_on_the_way_ends_the_sound_there() {
     let b = adts((0..100).map(Some));
     let manner = Manner {
@@ -368,7 +395,8 @@ fn an_mp4_says_what_is_heard_of_it() {
             Some(Config {
                 settings: seen.1.as_ref().unwrap().settings.clone(),
                 rate: 44_100,
-                channels: 2
+                channels: 2,
+                alone: false,
             })
         );
         assert_eq!(seen.1.as_ref().unwrap().settings[..2], [0x12, 0x10]);
@@ -468,6 +496,7 @@ fn the_head_of_a_bare_frame_comes_from_the_settings() {
         settings: settings.to_vec(),
         rate: 44_100,
         channels: 2,
+        alone: false,
     };
     // The files say the same in both ways.
     let bare = bytes("bare.aac");

@@ -43,6 +43,9 @@ pub struct Config {
     /// What the file says, which is half of the real rate for one kind of AAC.
     pub rate: u32,
     pub channels: u32,
+    /// The decoder gets one frame at a time, because with many at once it did not
+    /// do what was expected of it.
+    pub alone: bool,
 }
 
 impl Config {
@@ -240,6 +243,16 @@ impl Aac {
 
     /// Decodes a few frames to see what rate comes out, and how much for each.
     fn find_form(&mut self) -> Result<()> {
+        match self.try_form() {
+            Err(Error::Damaged) => {
+                self.config.alone = true;
+                self.try_form()
+            }
+            other => other,
+        }
+    }
+
+    fn try_form(&mut self) -> Result<()> {
         for some in 0..8 {
             let frames: Vec<Frame> = self
                 .frames
@@ -638,6 +651,7 @@ fn bare_track(from: &mut impl Source) -> Result<Track> {
             } else {
                 first.channels
             },
+            alone: false,
         },
         clock,
         skip: 0.0,

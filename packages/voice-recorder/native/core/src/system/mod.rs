@@ -10,6 +10,8 @@ mod android;
 /// On a Mac only the tests use it: the app has Chromium there.
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub mod apple;
+#[cfg(any(target_os = "android", test))]
+mod batch;
 
 use crate::formats::aac::Make;
 

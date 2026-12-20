@@ -7,11 +7,11 @@
 //! damaged frame it gives silence and drops the rest of the buffer, so what comes
 //! out is counted for each one. Another decoder gets one frame at a time.
 
-use std::collections::VecDeque;
 use std::ffi::{CStr, c_char, c_int, c_long, c_void};
 use std::ptr::{self, NonNull};
 use std::time::{Duration, Instant};
 
+use super::batch::Batches;
 use crate::formats::aac::{Config, Failed, FrameDecoder, Piece};
 use crate::formats::mix;
 
@@ -21,9 +21,6 @@ const WAIT_US: i64 = 10_000;
 
 /// Android's own, since version 10.
 const OWN: &CStr = c"c2.android.aac.decoder";
-/// Samples of all channels that may come out of one buffer. The decoder has room
-/// for 65,536, and drops without a word what is more.
-const MOST_OUT: u32 = 60_000;
 /// The size of a buffer, which is the usual one and holds any frame.
 const ROOM: usize = 1 << 13;
 /// Any time will do that grows: places are counted, not read from it.
@@ -104,19 +101,6 @@ struct Form {
     float: bool,
 }
 
-/// Frames that go in together.
-struct Batches {
-    config: Config,
-    /// Hz of the lower half, of which a frame holds 1024 samples.
-    rate: u32,
-    next: Vec<u8>,
-    frames: u32,
-    /// How many go together.
-    most: u32,
-    /// The time of each one that is inside, and its frames.
-    inside: VecDeque<(i64, u32)>,
-}
-
 struct Decoder {
     codec: NonNull<Codec>,
     form: Form,
@@ -140,50 +124,11 @@ impl Drop for Decoder {
 }
 
 pub fn decoder(config: &Config) -> Option<Box<dyn FrameDecoder>> {
-    let together = config.bare_form().and_then(|(rate, channels)| {
-        Decoder::start(
-            config,
-            Some(Batches {
-                config: config.clone(),
-                rate,
-                next: Vec::new(),
-                frames: 0,
-                // The upper half doubles what comes out, and one channel can become two.
-                most: (MOST_OUT / (2048 * channels.max(2))).max(1),
-                inside: VecDeque::new(),
-            }),
-        )
-    });
+    let together = Batches::new(config, ROOM)
+        .filter(|_| !config.alone)
+        .and_then(|batches| Decoder::start(config, Some(batches)));
     let made = together.or_else(|| Decoder::start(config, None))?;
     Some(Box::new(made))
-}
-
-impl Batches {
-    /// Whether all frames of a batch came out. Otherwise the last one in `samples`
-    /// is the silence that stands for the damaged one, and is taken away: whoever
-    /// counts what came out finds that frame by it.
-    fn count(&mut self, info: &Info, rate: u32, samples: &mut Vec<f32>) -> bool {
-        // The end of the stream comes by itself.
-        if samples.is_empty() && info.flags & END_OF_STREAM != 0 {
-            return self.inside.is_empty();
-        }
-        let per_frame = 1024 * rate as usize / self.rate.max(1) as usize;
-        let Some((time, frames)) = self.inside.pop_front() else {
-            samples.clear();
-            return false;
-        };
-        if time != info.time_us {
-            // Nothing came out of the one before.
-            samples.clear();
-            return false;
-        }
-        if samples.len() == frames as usize * per_frame {
-            return true;
-        }
-        let good = (samples.len() / per_frame.max(1)).saturating_sub(1);
-        samples.truncate(good * per_frame);
-        false
-    }
 }
 
 impl Decoder {
@@ -314,7 +259,12 @@ impl Decoder {
             mix(&self.values, self.form.channels, &mut samples);
             let rate = self.form.rate;
             if let Some(batches) = &mut self.batches {
-                whole = batches.count(info, rate, &mut samples);
+                // The end of the stream comes by itself.
+                whole = if samples.is_empty() && info.flags & END_OF_STREAM != 0 {
+                    batches.is_empty()
+                } else {
+                    batches.count(info.time_us, rate, &mut samples)
+                };
             }
             if !samples.is_empty() {
                 out.push(Piece { rate, samples });
@@ -331,20 +281,13 @@ impl Decoder {
 
     /// Passes the frames that were gathered.
     fn pass_batch(&mut self, out: &mut Vec<Piece>) -> Result<(), Failed> {
-        let Some(batches) = self.batches.as_mut().filter(|b| b.frames > 0) else {
+        let time = i64::try_from(self.fed * STEP_US).map_err(|_| Failed::Frame)?;
+        let Some((bytes, frames)) = self.batches.as_mut().and_then(|b| b.take(time)) else {
             return Ok(());
         };
-        let time = i64::try_from(self.fed * STEP_US).map_err(|_| Failed::Frame)?;
-        batches.inside.push_back((time, batches.frames));
-        let frames = std::mem::take(&mut batches.frames);
-        let bytes = std::mem::take(&mut batches.next);
-        let passed = self.pass(&bytes, 0, out);
-        self.fed += u64::from(frames.saturating_sub(1));
-        if let Some(batches) = &mut self.batches {
-            batches.next = bytes;
-            batches.next.clear();
-        }
-        passed
+        self.pass(&bytes, 0, out)?;
+        self.fed += u64::from(frames - 1);
+        Ok(())
     }
 
     /// Passes a buffer, or the end.
@@ -388,16 +331,13 @@ impl FrameDecoder for Decoder {
             self.pass(frame, 0, out)?;
             return self.take(0, out).map(drop);
         };
-        let head = batches.config.bare_head(frame.len()).ok_or(Failed::Frame)?;
-        let room = ROOM - batches.next.len();
-        if batches.frames == batches.most || head.len() + frame.len() > room {
+        if !batches.add(frame)? {
             self.pass_batch(out)?;
             self.take(0, out)?;
-        }
-        if let Some(batches) = &mut self.batches {
-            batches.next.extend(head);
-            batches.next.extend(frame);
-            batches.frames += 1;
+            let added = self.batches.as_mut().map(|b| b.add(frame));
+            if added.transpose()? == Some(false) {
+                return Err(Failed::Frame);
+            }
         }
         Ok(())
     }
