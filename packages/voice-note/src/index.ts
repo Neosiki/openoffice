@@ -8,6 +8,7 @@ export { copySound, openNote, type OpenedNote, type PartIssue } from './file/rea
 export { writeNote, type WriteNoteOptions } from './file/write-note'
 
 export * from './ops/speakers'
+export { alikeGroups, clearestMoment, dismissAlike, joinAlike } from './ops/alike'
 export * from './ops/turns'
 export * from './ops/items'
 export { appendSound, cutAfter, nextSoundFile, removeSound } from './ops/sound'
@@ -20,6 +21,7 @@ export {
   heardStart,
   parseHeard,
   type Heard,
+  type HeardAlike,
   type HeardRecord,
   type HeardStart,
   type HeardText,

@@ -1,5 +1,6 @@
+import { regroup } from '../model/alike'
 import { newId } from '../model/ids'
-import type { Lane, Transcript, Turn, VoiceNote } from '../model/types'
+import type { Lane, Speaker, Transcript, Turn, VoiceNote } from '../model/types'
 
 export const withTranscript = (note: VoiceNote, change: Partial<Transcript>): VoiceNote => ({
   ...note,
@@ -60,24 +61,46 @@ export function addSpeaker(note: VoiceNote, id = newId(), name: string | null = 
  * Makes two speakers one. `from` leaves the list, and everything it said points
  * to `into`, which keeps its own name or else takes over the other's.
  */
-export function mergeSpeakers(note: VoiceNote, from: string, into: string): VoiceNote {
-  const { speakers, turns, lanes } = note.transcript
-  const gone = speakers.find((speaker) => speaker.id === from)
-  if (from === into || !gone || !speakers.some((speaker) => speaker.id === into)) return note
-  return withTranscript(note, {
-    speakers: speakers
-      .filter((speaker) => speaker !== gone)
-      .map((speaker) =>
-        speaker.id === into && speaker.name === null && gone.name !== null
-          ? { ...speaker, name: gone.name }
-          : speaker,
-      ),
-    turns: turns.map((turn) => (turn.speaker === from ? { ...turn, speaker: into } : turn)),
-    lanes: joinLanes(
-      lanes.map((lane) => (lane.speaker === from ? { ...lane, speaker: into } : lane)),
-      into,
+export const mergeSpeakers = (note: VoiceNote, from: string, into: string): VoiceNote =>
+  mergeAll(note, [from, into], into)
+
+/**
+ * Makes several speakers one, in one step. `keep` stays, with its own name or
+ * else that of whoever spoke most. Left out, it is the one a person has named,
+ * or else the one who spoke most. Speakers the note does not list are passed over.
+ */
+export function mergeAll(note: VoiceNote, ids: readonly string[], keep?: string): VoiceNote {
+  const { transcript } = note
+  const { speakers, turns, lanes } = transcript
+  const spoke = spokenTime(transcript)
+  const time = ({ id }: Speaker) => spoke.get(id) ?? 0
+  const meant = speakers.filter(({ id }) => ids.includes(id)).sort((a, b) => time(b) - time(a))
+  const named = meant.find(({ name }) => name !== null)
+  const kept = keep === undefined ? (named ?? meant[0]) : meant.find(({ id }) => id === keep)
+  if (!kept || meant.length < 2) return note
+  const into = kept.id
+  const gone = new Set(meant.map(({ id }) => id).filter((id) => id !== into))
+  const one = { ...kept, name: kept.name ?? named?.name ?? null }
+  const whose = <T extends Turn | Lane>(item: T): T =>
+    gone.has(item.speaker) ? { ...item, speaker: into } : item
+  const next = {
+    ...transcript,
+    speakers: speakers.flatMap((speaker) =>
+      speaker === kept ? one : gone.has(speaker.id) ? [] : speaker,
     ),
-  })
+    turns: turns.map(whose),
+    lanes: joinLanes(lanes.map(whose), into),
+  }
+  return { ...note, transcript: regroup(next, (id) => (gone.has(id) ? into : id)) }
+}
+
+/** How long each speaker speaks. */
+function spokenTime({ turns, lanes }: Transcript): Map<string, number> {
+  const times = new Map<string, number>()
+  for (const { speaker, startMs, endMs } of lanes.length > 0 ? lanes : turns) {
+    times.set(speaker, (times.get(speaker) ?? 0) + endMs - startMs)
+  }
+  return times
 }
 
 function moveLanes(lanes: readonly Lane[], turn: Turn, speaker: string): readonly Lane[] {

@@ -71,6 +71,21 @@ impl Progress {
     }
 }
 
+/// Says that a note is being written down, for as long as it lives. `drop_heard` in `src/transcribe.rs`
+/// looks at it from the app's process before it deletes what was heard. The empty file stays.
+pub struct Hold(#[allow(dead_code)] File);
+
+/// The name of the file in the note's folder.
+pub const HOLD: &str = "hearing.lock";
+
+impl Hold {
+    pub fn on(session: &Path) -> io::Result<Self> {
+        let file = File::create(session.join(HOLD))?;
+        file.lock()?;
+        Ok(Self(file))
+    }
+}
+
 pub struct HeardFile {
     file: File,
     pub progress: Progress,

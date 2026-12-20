@@ -19,6 +19,7 @@ use transcribe_cpp::CancelToken;
 
 use crate::Trouble;
 use crate::engine::Engine;
+use crate::heard::Hold;
 use crate::job::{self, Control, Job, Step};
 
 /// What to do for something more important than writing down.
@@ -47,6 +48,8 @@ struct State {
     waiting: VecDeque<Job>,
     current: Option<Current>,
     rest: Rest,
+    /// The engine may be at work, whatever it was told since.
+    working: bool,
     ended: VecDeque<Value>,
     changed: bool,
     closing: bool,
@@ -121,7 +124,7 @@ impl Worker {
             while let Some(job) = next_job(&own) {
                 let why = hear(&own, &job, &voice, engine.as_mut());
                 let mut state = own.state();
-                state.current = None;
+                (state.current, state.working) = (None, false);
                 state.ended.push_back(ended(&job, &why));
                 own.changed(&mut state);
             }
@@ -133,16 +136,19 @@ impl Worker {
         Self { shared, thread }
     }
 
-    /// Puts a note into the line. One that is in it already stays where it is.
+    /// Puts a note into the line. One that waits already keeps its place, with the newer wishes.
     pub fn add(&self, job: Job) {
         let mut state = self.shared.state();
         let same = |session: &str, redo: bool| session == job.session && redo == job.redo;
         let current = state.current.as_ref();
         let runs = current.is_some_and(|c| c.end.is_none() && same(&c.session, c.redo));
-        if runs || state.waiting.iter().any(|j| same(&j.session, j.redo)) {
+        if runs {
             return;
         }
-        state.waiting.push_back(job);
+        match state.waiting.iter_mut().find(|j| same(&j.session, j.redo)) {
+            Some(waits) => *waits = job,
+            None => state.waiting.push_back(job),
+        }
         self.shared.changed(&mut state);
     }
 
@@ -180,7 +186,7 @@ impl Worker {
     }
 
     /// `{current: {session, redo, step, atMs, durationMs} | null, waiting: [{session, redo}],
-    /// resting}`. `step` is `voices` or `words`.
+    /// resting, working}`. `step` is `voices` or `words`. `working`: the engine has not let go yet.
     pub fn now(&self) -> Value {
         now(&self.shared.state())
     }
@@ -233,6 +239,7 @@ fn now(state: &State) -> Value {
         "current": current,
         "waiting": waiting.collect::<Vec<_>>(),
         "resting": state.rest != Rest::No,
+        "working": state.working,
     })
 }
 
@@ -265,9 +272,12 @@ fn next_job(shared: &Shared) -> Option<Job> {
 
 /// Writes one note down and returns why it ended.
 fn hear(shared: &Shared, job: &Job, voice: &std::path::Path, engine: &mut dyn Engine) -> String {
+    // Without a folder there is nothing to hold, and the note ends with `disk`.
+    let _hold = Hold::on(&voice.join("sessions").join(&job.session)).ok();
     loop {
         {
             let mut state = shared.state();
+            state.working = false;
             loop {
                 if let Some(why) = state.current.as_ref().and_then(|c| c.end.clone()) {
                     return why;
@@ -278,6 +288,7 @@ fn hear(shared: &Shared, job: &Job, voice: &std::path::Path, engine: &mut dyn En
                 state = shared.wait(state);
             }
             shared.stop.reset();
+            state.working = true;
         }
         let done = catch_unwind(AssertUnwindSafe(|| job::run(job, voice, engine, shared)));
         let why = match done {

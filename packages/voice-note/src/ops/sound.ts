@@ -1,5 +1,6 @@
 /** Edits of the sound itself. The note only holds the list; the app moves the bytes. */
 
+import { regroup } from '../model/alike'
 import { byTime, endOfSound, layOut, type NewSegment } from '../model/create'
 import { VoiceNoteError } from '../model/errors'
 import type { Gap, NoteItem, Transcript, Turn, VoiceNote } from '../model/types'
@@ -97,9 +98,12 @@ function cutTranscript(transcript: Transcript, end: number): Transcript {
   const after = spokeIn({ turns, lanes })
   const speakers = transcript.speakers.filter(({ id }) => after.has(id) || !before.has(id))
 
+  const listed = new Set(speakers.map(({ id }) => id))
+
   const nextMs = Math.min(transcript.nextMs, end)
   const state = transcript.state !== 'none' && nextMs === end ? 'done' : transcript.state
-  return { ...transcript, state, nextMs, speakers, turns, lanes }
+  const cut = { ...transcript, state, nextMs, speakers, turns, lanes }
+  return regroup(cut, (id) => (listed.has(id) ? id : null))
 }
 
 function cutTurn(turn: Turn, end: number): Turn | null {

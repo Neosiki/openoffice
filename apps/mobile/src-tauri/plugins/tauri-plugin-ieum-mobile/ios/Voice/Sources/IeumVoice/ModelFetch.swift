@@ -17,11 +17,13 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
     private(set) var waiting: String?
 
     private let hands: DispatchQueue
-    private let wifiOnly: Bool
+    private var wifiOnly: Bool
     private let changed: () -> Void
     private let ended: (String?) -> Void
 
     private var session: URLSession?
+    /// Whatever another one says is out of date.
+    private var task: URLSessionTask?
     private var model: Model?
     private var file: FileHandle?
     /// Of the model that is coming: what is in its file.
@@ -30,9 +32,11 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
     private var lastCame = Date()
     private var refused = 0
     private var over = false
+    private var inFront: Bool
 
     private static let giveUp: TimeInterval = 10 * 60
     private static let pause: TimeInterval = 3
+    private static let look: TimeInterval = 15
     /// Told anew after this many bytes.
     private static let tell: Int64 = 2_000_000
     /// Space that stays free beside the models.
@@ -41,23 +45,24 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
     /// `ended` gets nil when everything is there, or `stopped`, `no-wifi`, `no-network`, `disk` or
     /// `damaged`.
     init(
-        wifiOnly: Bool, hands: DispatchQueue, changed: @escaping () -> Void,
+        wifiOnly: Bool, inFront: Bool, hands: DispatchQueue, changed: @escaping () -> Void,
         ended: @escaping (String?) -> Void
     ) {
         self.wifiOnly = wifiOnly
+        self.inFront = inFront
         self.hands = hands
         self.changed = changed
         self.ended = ended
     }
 
     func start() {
+        guard !over else { return }
         let how = URLSessionConfiguration.ephemeral
-        how.allowsExpensiveNetworkAccess = !wifiOnly
-        how.allowsConstrainedNetworkAccess = !wifiOnly
         how.waitsForConnectivity = true
         how.timeoutIntervalForResource = Self.giveUp * 6
         how.timeoutIntervalForRequest = 30
-        how.httpAdditionalHeaders = ["Accept-Encoding": "identity"]
+        // The system's own name for the app tells the versions of both.
+        how.httpAdditionalHeaders = ["Accept-Encoding": "identity", "User-Agent": "IeumOffice"]
         let queue = OperationQueue()
         queue.underlyingQueue = hands
         queue.maxConcurrentOperationCount = 1
@@ -66,6 +71,39 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
     }
 
     func stop() { end("stopped") }
+
+    /// The person has answered anew. Holds at once, also in the middle of a file.
+    func use(wifiOnly: Bool) {
+        lastCame = Date()
+        guard wifiOnly != self.wifiOnly else { return }
+        self.wifiOnly = wifiOnly
+        // Not begun yet: it begins that way.
+        if session != nil { again() }
+    }
+
+    /// iOS lets nothing come while the app is behind. That time is nobody's fault, so it does not
+    /// count, and coming back begins anew.
+    func front(_ inFront: Bool) {
+        guard inFront != self.inFront else { return }
+        self.inFront = inFront
+        guard inFront else { return }
+        lastCame = Date()
+        if waiting != nil { again() }
+    }
+
+    /// Drops what is under way. What has come is in the file.
+    private func again() {
+        let before = task
+        task = nil
+        before?.cancel()
+        close()
+        waiting = nil
+        next()
+    }
+
+    private var patienceIsOver: Bool {
+        inFront && Date().timeIntervalSince(lastCame) > Self.giveUp
+    }
 
     private func end(_ why: String?) {
         guard !over else { return }
@@ -102,7 +140,10 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
         if let space, Int64(space) < bytes - have + Self.room { return end("disk") }
         var request = URLRequest(url: url)
         if at > 0 { request.setValue("bytes=\(at)-", forHTTPHeaderField: "Range") }
-        session?.dataTask(with: request).resume()
+        request.allowsExpensiveNetworkAccess = !wifiOnly
+        request.allowsConstrainedNetworkAccess = !wifiOnly
+        task = session?.dataTask(with: request)
+        task?.resume()
     }
 
     private func number(_ value: Any?) -> Int64 { (value as? NSNumber)?.int64Value ?? 0 }
@@ -124,10 +165,16 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
     // MARK: - URLSessionDataDelegate
 
     func urlSession(_ session: URLSession, taskIsWaitingForConnectivity task: URLSessionTask) {
+        guard !over, task === self.task else { return }
         wait(for: wifiOnly ? "wifi" : "network")
-        // The system waits longer than anybody looks at a screen.
-        hands.asyncAfter(deadline: .now() + Self.giveUp) { [weak self] in
-            guard let self, self.waiting != nil, task.state == .running else { return }
+        waitOn(task)
+    }
+
+    /// The system waits longer than anybody looks at a screen.
+    private func waitOn(_ task: URLSessionTask) {
+        hands.asyncAfter(deadline: .now() + Self.look) { [weak self] in
+            guard let self, !self.over, self.waiting != nil, task === self.task else { return }
+            guard self.patienceIsOver else { return self.waitOn(task) }
             self.end(self.wifiOnly ? "no-wifi" : "no-network")
         }
     }
@@ -136,7 +183,7 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
         _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
-        guard !over, let model, let answer = response as? HTTPURLResponse else {
+        guard !over, dataTask === task, let model, let answer = response as? HTTPURLResponse else {
             return completionHandler(.cancel)
         }
         let range = answer.value(forHTTPHeaderField: "Content-Range") ?? ""
@@ -164,7 +211,7 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        guard !over, let file else { return }
+        guard !over, dataTask === task, let file else { return }
         do {
             try file.write(contentsOf: data)
         } catch {
@@ -181,12 +228,15 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
     func urlSession(
         _ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?
     ) {
-        guard !over, let model else { return }
+        guard !over, task === self.task, let model else { return }
         close()
         if at >= model.bytes { return check(model) }
         // It broke off, or the server did not give it. What came is in the file.
         wait(for: "network")
-        if Date().timeIntervalSince(lastCame) > Self.giveUp { return end("no-network") }
-        hands.asyncAfter(deadline: .now() + Self.pause) { [weak self] in self?.next() }
+        if patienceIsOver { return end("no-network") }
+        hands.asyncAfter(deadline: .now() + Self.pause) { [weak self] in
+            // It may have begun anew meanwhile.
+            if let self, task === self.task { self.next() }
+        }
     }
 }

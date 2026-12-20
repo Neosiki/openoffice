@@ -34,6 +34,7 @@ import kotlin.concurrent.thread
 class VoiceHearService : Service() {
     private lateinit var thread: HandlerThread
     private lateinit var hands: Handler
+    private lateinit var lines: Thread
     private lateinit var ends: HearEnds
     private lateinit var wakeLock: PowerManager.WakeLock
     private val watchers = RemoteCallbackList<IVoiceWatcher>()
@@ -54,7 +55,7 @@ class VoiceHearService : Service() {
     private var shown = ""
 
     /** The service has said itself how the last note ended. */
-    private var timeIsOver = false
+    @Volatile private var timeIsOver = false
 
     override fun onCreate() {
         super.onCreate()
@@ -67,10 +68,12 @@ class VoiceHearService : Service() {
         // As long as there is something to do; the service ends when there is not.
         @Suppress("WakelockTimeout")
         wakeLock.acquire()
-        thread(name = "voice-hearing-lines") {
+        lines = thread(name = "voice-hearing-lines") {
             while (!ending) {
                 val line = HearCore.next(WAIT_MS)
-                if (line.isNotEmpty()) hands.post { obey(JSONObject(line)) }
+                if (line.isEmpty() || (!ending && hands.post { obey(JSONObject(line)) })) continue
+                // The service is over and this one came last.
+                JSONObject(line).takeIf { it.optString("type") == "ended" && !timeIsOver }?.let(ends::put)
             }
         }
         hands.post(look)
@@ -139,12 +142,19 @@ class VoiceHearService : Service() {
         val mayFetch = intent.hasExtra(WIFI_ONLY)
         if (refusal != "no-model" || !mayFetch) return refusal
         if (job == null) fetchAlone = true else pending.add(JSONObject(job))
-        if (fetch != null) return null
-        fetch = ModelFetch(
-            this, intent.getBooleanExtra(WIFI_ONLY, true),
+        val wifiOnly = intent.getBooleanExtra(WIFI_ONLY, true)
+        fetch?.let {
+            it.use(wifiOnly)
+            return null
+        }
+        lateinit var begun: ModelFetch
+        begun = ModelFetch(
+            this, wifiOnly,
             changed = { hands.post(::changed) },
-            ended = { why -> hands.post { fetched(why) } },
-        ).also(ModelFetch::start)
+            ended = { why -> hands.post { if (fetch === begun) fetched(why) } },
+        )
+        fetch = begun
+        begun.start()
         return null
     }
 
@@ -168,7 +178,7 @@ class VoiceHearService : Service() {
 
     private fun ended(line: JSONObject) {
         ends.put(line)
-        if (!seen()) notices?.ended(line.getString("why"))
+        if (!seen()) notices?.ended(line.getString("why"), ofNote = !line.isNull("session"))
     }
 
     /** Whether a screen of the app is there to show it. */
@@ -191,7 +201,15 @@ class VoiceHearService : Service() {
             pending.remove(job)
             ended(job.getString("session"), job.optBoolean("redo"), why)
         }
-        if (session.isEmpty() || (pending.isEmpty() && !fetchAlone)) fetch?.stop()
+        if (session.isEmpty() && fetchAlone) {
+            fetchAlone = false
+            ended(null, false, why)
+        }
+        if (pending.isEmpty() && !fetchAlone) {
+            // Whoever asks again gets a new one at once, which waits for this to let go of the file.
+            fetch?.stop()
+            fetch = null
+        }
         changed()
     }
 
@@ -246,6 +264,8 @@ class VoiceHearService : Service() {
                 else -> null
             }
             if (why != null && !report().isNull("current")) stop("", why)
+            // Should a line ever get lost, nothing may stay on for it.
+            if (lastStart != 0) endWhenIdle()
             hands.postDelayed(this, LOOK_MS)
         }
     }
@@ -315,10 +335,15 @@ class VoiceHearService : Service() {
 
     override fun onDestroy() {
         ending = true
-        HearCore.stop("", "stopped")
         fetch?.stop()
         watchers.kill()
         thread.quitSafely()
+        // Also wakes the thread that waits for lines. The next service must not share them with it.
+        HearCore.stop("", "stopped")
+        lines.join(WAIT_MS)
+        // The system has taken the notification away. Whatever was shown since would stay for ever.
+        thread.join(WAIT_MS)
+        notices?.over()
         wakeLock.release()
         super.onDestroy()
     }

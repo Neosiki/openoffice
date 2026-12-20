@@ -21,56 +21,86 @@ const HIGH = 2_000
 const WINDOW_MS = 100
 /** Every second sample is enough for 2 kHz. */
 const SKIP = 2
-/** Pitch read from 100 ms is this exact, and a hole smaller than this is not one. */
+/** Time read from 100 ms of it is this exact, and a hole smaller than this is not one. */
 const EXACT_MS = 12
 
-/** How well the window that begins at `at` fits the tone from `ms` on, 0 to 1. */
-function fit(samples, at, ms) {
-  const n = (WINDOW_MS * RATE) / 1000
+/** The tone's phase at a time. */
+function phase(ms) {
+  const t = (((ms / 1000) % PERIOD_S) + PERIOD_S) % PERIOD_S
+  return 2 * Math.PI * (LOW * t + ((HIGH - LOW) * t * t) / (2 * PERIOD_S))
+}
+
+/** The part of the window that begins at `at`, against the tone from `ms` on. */
+function against(samples, at, ms, from, to) {
   let re = 0
   let im = 0
   let own = 0
-  for (let i = 0; i < n; i += SKIP) {
-    const t = (((ms / 1000 + i / RATE) % PERIOD_S) + PERIOD_S) % PERIOD_S
-    const phase = 2 * Math.PI * (LOW * t + ((HIGH - LOW) * t * t) / (2 * PERIOD_S))
+  for (let i = from; i < to; i += SKIP) {
+    const p = phase(ms + (i * 1000) / RATE)
     const x = samples[at + i]
-    re += x * Math.cos(phase)
-    im += x * Math.sin(phase)
+    re += x * Math.cos(p)
+    im -= x * Math.sin(p)
     own += x * x
   }
-  return own === 0 ? 0 : Math.sqrt((2 * (re * re + im * im)) / (own * (n / SKIP)))
+  return { re, im, own }
 }
 
-function best(samples, at, from, to, step) {
-  let found = { ms: from, fit: -1 }
-  for (let ms = from; ms <= to; ms += step) {
+const WINDOW = (WINDOW_MS * RATE) / 1000
+
+/** How well the window fits the tone from `ms` on, 0 to 1. */
+function fit(samples, at, ms) {
+  const { re, im, own } = against(samples, at, ms, 0, WINDOW)
+  return own === 0 ? 0 : Math.sqrt((2 * (re * re + im * im)) / (own * (WINDOW / SKIP)))
+}
+
+/**
+ * How many milliseconds the window is ahead of `ms`. The tone climbs, so sound from elsewhere has
+ * another pitch, and its phase runs away between the halves of the window. Right up to 60 ms.
+ */
+function off(samples, at, ms) {
+  const a = against(samples, at, ms, 0, WINDOW / 2)
+  const b = against(samples, at, ms, WINDOW / 2, WINDOW)
+  const turned = Math.atan2(b.im * a.re - b.re * a.im, b.re * a.re + b.im * a.im)
+  const climb = (HIGH - LOW) / PERIOD_S
+  return (turned * 1000) / (2 * Math.PI * climb * (WINDOW_MS / 2000))
+}
+
+/** The time at which the window was captured, or null when it fits none: it lies over a hole. */
+function capturedAt(samples, at, expected) {
+  const near = expected === null ? null : expected + off(samples, at, expected)
+  if (near !== null && fit(samples, at, near) > 0.95) return near
+  let found = { ms: 0, fit: -1 }
+  for (let ms = 0; ms < PERIOD_S * 1000; ms += 10) {
     const f = fit(samples, at, ms)
     if (f > found.fit) found = { ms, fit: f }
   }
-  return found
+  const ms = found.ms + off(samples, at, found.ms)
+  return fit(samples, at, ms) > 0.95 ? ms : null
 }
 
 /** The jumps of the captured time against the note's time, in milliseconds. */
 export function findJumps(samples) {
-  const step = (WINDOW_MS * RATE) / 1000
+  const period = PERIOD_S * 1000
+  const apart = (a, b) => (((a - b) % period) + period) % period
+  const isSame = (a, b) => Math.min(apart(a, b), apart(b, a)) <= EXACT_MS
   const jumps = []
   let ahead = null
-  for (let at = 0; at + step <= samples.length; at += step) {
+  /** A new place in time. A window over a small hole can look like one, so the next has to agree. */
+  let maybe = null
+  for (let at = 0; at + WINDOW <= samples.length; at += WINDOW) {
     const noteMs = (at * 1000) / RATE
-    if (ahead !== null && best(samples, at, noteMs + ahead - 8, noteMs + ahead + 8, 4).fit > 0.9)
-      continue
-    const coarse = best(samples, at, 0, PERIOD_S * 1000, 10)
-    const found = best(samples, at, coarse.ms - 10, coarse.ms + 10, 1)
-    // A window over a hole, or over the fall of the pitch, fits nothing. The next one will.
-    if (found.fit < 0.9) continue
-    const now = found.ms - noteMs
-    if (ahead !== null) {
-      const period = PERIOD_S * 1000
-      const ms = (((now - ahead) % period) + period) % period
-      if (ms > EXACT_MS && ms < period - EXACT_MS) jumps.push({ atMs: noteMs, missingMs: ms })
+    const captured = capturedAt(samples, at, ahead === null ? null : noteMs + ahead)
+    if (captured === null) continue
+    const now = captured - noteMs
+    if (ahead === null) ahead = now
+    else if (isSame(now, ahead)) maybe = null
+    else if (maybe === null || !isSame(now, maybe.ahead)) maybe = { noteMs, ahead: now }
+    else {
+      jumps.push({ atMs: maybe.noteMs, missingMs: Math.round(apart(now, ahead)) })
+      ;[ahead, maybe] = [now, null]
     }
-    ahead = now
   }
+  if (maybe) jumps.push({ atMs: maybe.noteMs, missingMs: Math.round(apart(maybe.ahead, ahead)) })
   return jumps
 }
 

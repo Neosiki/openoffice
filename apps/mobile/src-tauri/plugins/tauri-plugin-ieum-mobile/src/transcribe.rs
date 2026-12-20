@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fmt;
-use std::fs::{self, File};
+use std::fs::{self, File, TryLockError};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -141,6 +141,8 @@ pub enum HearRefusal {
     NotInFront,
     /// Android's six hours for today are used up.
     Time,
+    /// The note is being written down.
+    InUse,
     /// The models are not there, and fetching them was not allowed.
     NoModel,
     Damaged,
@@ -149,10 +151,11 @@ pub enum HearRefusal {
 }
 
 impl HearRefusal {
-    const ALL: [(&'static str, Self); 6] = [
+    const ALL: [(&'static str, Self); 7] = [
         ("not-available", Self::NotAvailable),
         ("not-in-front", Self::NotInFront),
         ("time", Self::Time),
+        ("in-use", Self::InUse),
         ("no-model", Self::NoModel),
         ("damaged", Self::Damaged),
         ("disk", Self::Disk),
@@ -288,9 +291,18 @@ pub fn read_heard(
     })
 }
 
-/// Throws away what was heard, so that the note can be heard anew. Stop the note first.
+/// Throws away what was heard, so that the note can be heard anew. Refused as `in-use` until the
+/// engine has let go of the note: it would go on writing into a file that is gone.
 pub fn drop_heard(data: &Path, session: &str, redo: bool) -> Result<(), HearRefusal> {
-    match fs::remove_file(heard_file(data, session, redo)?) {
+    let file = heard_file(data, session, redo)?;
+    // `Hold` in `hear/src/heard.rs`
+    let held = File::open(file.with_file_name("hearing.lock"));
+    match held.as_ref().map(File::try_lock) {
+        Ok(Err(TryLockError::WouldBlock)) => return Err(HearRefusal::InUse),
+        Ok(Err(TryLockError::Error(_))) => return Err(HearRefusal::Disk),
+        Ok(Ok(())) | Err(_) => {}
+    }
+    match fs::remove_file(file) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(HearRefusal::Disk),
         _ => Ok(()),
     }

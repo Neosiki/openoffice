@@ -6,6 +6,7 @@
  * objects because every object is built by spreading the one from the file.
  */
 
+import { readGroups } from './alike'
 import { endOfSound, emptyNotes, emptyTranscript, byTime, layOut } from './create'
 import { newId, newNoteId } from './ids'
 import type {
@@ -144,16 +145,26 @@ export function parseTranscript(value: unknown): { transcript: Transcript; damag
     return { ...raw, speaker, startMs: start, endMs: end }
   })
 
+  // A suggestion that cannot be read is left out; the text has lost nothing.
+  const { alike, alikeRuns, ...rest } = value
+  const groups = readGroups(alike, (raw) => {
+    const id = toId(raw)
+    return id !== null && speakerIds.has(id) ? id : null
+  })
+  const runs = Array.isArray(alikeRuns) ? alikeRuns.filter((run) => typeof run === 'string') : []
+
   const states: readonly unknown[] = ['none', 'partial', 'stopped', 'done']
   const state = states.includes(value.state) ? (value.state as TranscriptState) : null
-  const transcript = {
-    ...value,
+  const transcript: Transcript = {
+    ...rest,
     version: reader.version(value.version),
     state: reader.or(state, turns.length > 0 ? 'stopped' : 'none'),
     nextMs: reader.or(toMs(value.nextMs), turns[turns.length - 1]?.endMs ?? 0),
     speakers,
     turns,
     lanes,
+    ...(groups.length > 0 && { alike: groups }),
+    ...(runs.length > 0 && { alikeRuns: runs }),
   }
   return { transcript, damaged: reader.damaged }
 }

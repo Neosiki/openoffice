@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { applyIosConfig, hasIosVoice } from '../scripts/apply-native-config.mjs'
-import { VOICE_NOTICES, voiceNotices } from '../config/tracks/voice'
+import { hasVoiceNotes, VOICE_NOTICES, voiceNotices } from '../config/tracks/voice'
 import { compare, findJumps } from '../scripts/voice-test-sound.mjs'
 
 const PLUGIN = join(__dirname, '../src-tauri/plugins/tauri-plugin-ieum-mobile')
@@ -201,6 +201,12 @@ describe('voice notes in the iPhone project', () => {
 })
 
 describe('the licenses of what writes notes down', () => {
+  it('are left out where there are no voice notes', () => {
+    expect(hasVoiceNotes({})).toBe(false)
+    expect(hasVoiceNotes({ TAURI_ENV_DEBUG: 'false' })).toBe(false)
+    expect(hasVoiceNotes({ TAURI_ENV_DEBUG: 'true' })).toBe(true)
+  })
+
   it('come with the app', () => {
     const texts = voiceNotices()
     const named = [
@@ -245,5 +251,15 @@ describe('the ruler for missing sound', () => {
     )
     expect(gaps[0].foundMs).toBe(3_200)
     expect(unexplained.map((j) => j.missingMs)).toEqual([40])
+  })
+
+  // Found late, it would look like another hole that nobody wrote down.
+  it('finds a small hole where it is, whatever the pitch there', () => {
+    for (let ms = 0; ms < 10_000; ms += 731) {
+      const [jump, ...more] = findJumps(join16(tone(ms, 1_005), tone(ms + 1_021, 3_000)))
+      expect(more).toEqual([])
+      expect(Math.abs(jump.missingMs - 16)).toBeLessThan(2)
+      expect([1_000, 1_100]).toContain(jump.atMs)
+    }
   })
 })
