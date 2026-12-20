@@ -755,7 +755,13 @@ impl Machine {
         if number != self.previous || !waiting || !newer || all_zero {
             return Take::No;
         }
-        self.end_break(start);
+        // What came right before the break belongs before it: the break goes on,
+        // and only begins that much later (see `recorded`).
+        let ends_it = (self.open.as_ref())
+            .is_none_or(|b| start.boot_ms - b.since.boot_ms > self.limits.skip_ms);
+        if ends_it {
+            self.end_break(start);
+        }
         self.last_sound = Some(at);
         Take::Yes { skip_ms: 0 }
     }
@@ -843,6 +849,10 @@ impl Machine {
         let more = samples.saturating_sub(self.samples);
         self.keep_pace(at, samples);
         self.samples = samples;
+        if let Some(open) = &mut self.open {
+            open.at = samples;
+            open.since = at;
+        }
         if all_zero {
             self.zeros += more;
             let patience_ms = if self.proven {

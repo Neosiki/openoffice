@@ -1248,6 +1248,23 @@ fn sound_in_big_pieces_makes_no_break() {
 }
 
 #[test]
+fn the_last_sound_before_a_sleep_does_not_hide_it() {
+    let mut s = Sim::computer();
+    let (old, before) = (s.number, s.ms);
+    // The computer fell asleep between the last piece and the loop's next look.
+    s.t += 100;
+    let last = s.t;
+    s.sleep(5 * MINUTE);
+    let woke = std::mem::replace(&mut s.t, last);
+    assert!(s.piece_of(old, 100, false), "it is sound like any other");
+    s.t = woke;
+    s.record(1_000);
+    let gap = (before + 100, (5 * MINUTE) as u64, Reason::Sleep);
+    assert_eq!(s.gaps(), [gap]);
+    assert_eq!(s.ms, before + 1_100);
+}
+
+#[test]
 fn a_loop_that_was_held_up_is_not_a_sleep() {
     let mut s = Sim::computer();
     // Nothing was called for a quarter of an hour, but the sound is all there.
