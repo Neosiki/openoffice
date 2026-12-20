@@ -1,7 +1,8 @@
 import Foundation
 
 /// The recorder's own words: notifications and microphone names. They live in code because a static
-/// library brings no resources into the app. A language without a table here shows English.
+/// library brings no resources into the app. English and Korean are written here, the other languages
+/// in `VoiceTextsInOtherLanguages.swift`.
 public struct VoiceTexts {
     /// The app's language, which need not be the phone's.
     public let language: String
@@ -10,11 +11,13 @@ public struct VoiceTexts {
     private let table: [String: String]
 
     public init(language: String?, device: String) {
-        self.language = language ?? Locale.preferredLanguages.first ?? "en"
+        let wanted = language ?? Locale.preferredLanguages.first ?? "en"
+        self.language = wanted
         self.device = device
-        // "ko-KR" uses "ko"; "zh-TW" would have a table of its own.
-        let short = String(self.language.prefix { $0 != "-" })
-        table = Self.tables[self.language] ?? Self.tables[short] ?? Self.english
+        // "ko-KR" uses "ko". The phone writes "zh-Hant-TW" for what the app calls "zh-TW".
+        let traditional = ["zh-Hant", "zh-TW", "zh-HK", "zh-MO"].contains { wanted.hasPrefix($0) }
+        let short = traditional ? "zh-TW" : String(wanted.prefix { $0 != "-" })
+        table = Self.tables[short] ?? Self.english
     }
 
     func callAsFunction(_ key: String, _ value: String = "") -> String {
@@ -32,7 +35,11 @@ public struct VoiceTexts {
         return formatter.string(from: Double(max(60_000, ms)) / 1000) ?? ""
     }
 
-    static let tables = ["en": english, "ko": korean]
+    static let tables = [
+        "en": english, "ko": korean, "zh": zh, "zh-TW": zhTW, "ja": ja, "fr": fr, "de": de, "es": es,
+        "pt": pt, "it": italian, "nl": nl, "pl": pl, "cs": cs, "ru": ru, "tr": tr, "vi": vi,
+        "id": indonesian, "ms": ms, "th": th, "hi": hi, "ar": ar, "he": he,
+    ]
 
     static let english = [
         "mic-phone": "{} microphone",

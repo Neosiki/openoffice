@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Notifications of voice notes. A language without a file of its own
-     (values-<qualifier>/ieum_voice.xml, with every name below) shows these. Hebrew and
-     Indonesian have the old qualifiers iw and in, Traditional Chinese has zh-rTW. -->
+<!-- Notifications of voice notes. Every language has a file of its own with every name below
+     (values-<qualifier>/ieum_voice.xml). Hebrew and Indonesian have the old qualifiers iw and
+     in, Traditional Chinese has zh-rTW. -->
 <resources>
     <string name="ieum_voice_channel_recording">Recording</string>
     <string name="ieum_voice_channel_alerts">Recording alerts</string>

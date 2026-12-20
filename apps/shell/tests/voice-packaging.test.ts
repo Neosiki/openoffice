@@ -1,12 +1,13 @@
 /** Voice notes on trial: nothing of them is in a package before they are released. */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
+import { LANGS } from '@genoffice/i18n'
 import voiceRelease from '../../voice/release.json'
 
 const require = createRequire(import.meta.url)
@@ -104,8 +105,11 @@ describe('a package', () => {
     expect(read(on.entitlements).replace(microphone, '')).toBe(
       read(configOf(false).mac.entitlements),
     )
-    for (const lang of ['en', 'ko']) {
-      const strings = read(`build/mac-info-strings/${lang}.lproj/InfoPlist.strings`)
+    const languages = readdirSync(join(shell, 'build/mac-info-strings'))
+    // those of the app, and Portuguese and Spanish in both of the folders that Electron has
+    expect(languages).toHaveLength(LANGS.length + 2)
+    for (const folder of languages) {
+      const strings = read(`build/mac-info-strings/${folder}/InfoPlist.strings`)
       expect(strings).toMatch(/^"NSMicrophoneUsageDescription" = "[^"]+";\s*$/)
     }
   })

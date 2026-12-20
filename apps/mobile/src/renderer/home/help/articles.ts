@@ -1,7 +1,8 @@
 // The short how-to articles of Settings > Help (track T6, spec 3.11), in the order shown.
+import { hasVoiceNotes } from '../../editors/voice/released'
 import type { MobileStringKey } from '../../i18n'
 
-export type HelpArticleId = 'open' | 'edit' | 'recovery' | 'share' | 'flow' | 'ai'
+export type HelpArticleId = 'open' | 'edit' | 'recovery' | 'share' | 'flow' | 'ai' | 'voice'
 
 export interface HelpArticle {
   readonly id: HelpArticleId
@@ -46,4 +47,13 @@ export const HELP_ARTICLES: readonly HelpArticle[] = [
     titleKey: 'homeHelpAiTitle',
     bodyKeys: ['homeHelpAiBody1', 'homeHelpAiBody2', 'homeHelpAiBody3'],
   },
+  ...(hasVoiceNotes
+    ? [
+        {
+          id: 'voice',
+          titleKey: 'voiceKindLabel',
+          bodyKeys: ['voiceHelp1', 'voiceHelp2', 'voiceHelp3', 'voiceHelp4', 'voiceHelp5'],
+        } as const,
+      ]
+    : []),
 ]

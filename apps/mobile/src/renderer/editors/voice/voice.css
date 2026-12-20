@@ -756,6 +756,27 @@ html[data-short] .voice-band {
   padding-bottom: var(--m-space-1);
 }
 
+/* Time runs the other way there, but the sign for playing is the same everywhere. */
+html[dir='rtl'] .voice-play-buttons .ds-icon-btn svg {
+  transform: scaleX(-1);
+}
+
+html[dir='rtl'][data-voice-note] .ds-page-indicator .ds-page-indicator-step svg {
+  transform: none;
+}
+
+/* A long word takes a line of its own before it is cut. */
+html[data-voice-note] .ds-sticky-actions > .ds-btn {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: min-content;
+}
+
+html[data-voice-note] .ds-sticky-actions > .ds-btn .ds-btn-label,
+html[data-voice-note] .ds-sticky-actions > .ds-btn {
+  overflow-wrap: break-word;
+}
+
 /* ── Speakers ── */
 
 .voice-people {

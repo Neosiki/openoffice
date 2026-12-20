@@ -304,4 +304,14 @@ export const en = {
   voiceOpenFailed: 'The file could not be opened. Try again.',
   voiceSoundDamaged:
     'Part of the audio file could not be read. It is silent or missing in this note.',
+  voiceHelp1:
+    'You can turn the screen off or use other apps while you record. On iPhone, swiping the app away ends the recording.',
+  voiceHelp2:
+    'A call stops the recording. It goes on after the call or when you open the app again, and the note shows where it was interrupted.',
+  voiceHelp3:
+    'Recordings for which you chose [Later] are on the home screen under “Unsaved recordings”. They stay until you delete them there.',
+  voiceHelp4:
+    'Writing down happens on this device. An hour of recording takes about 30 minutes, depending on the device. On iPhone, keep the app open for it to go on.',
+  voiceHelp5:
+    'To send a note to somebody, press [Share] and choose “Voice note”. With “Text only” the sound is left out.',
 }
