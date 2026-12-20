@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Voice notes. build.gradle.kts merges this file only into builds that have them
+     (apps/mobile/voice-release.json), so no other build asks for the microphone. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- The permission alone would hide the app from devices without a microphone. -->
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
+    <application>
+        <!-- A process of its own: recording goes on when the app's process ends, and nothing of
+             the app (web view, transcription) is loaded beside it. -->
+        <service
+            android:name="com.ieumoffice.mobile.plugin.voice.VoiceRecorderService"
+            android:exported="false"
+            android:foregroundServiceType="microphone"
+            android:process=":recorder"
+            android:stopWithTask="false" />
+    </application>
+</manifest>
