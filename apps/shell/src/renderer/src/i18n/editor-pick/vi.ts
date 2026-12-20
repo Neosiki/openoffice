@@ -27,7 +27,8 @@ export const vi = {
   itemHtml: 'HTML',
   itemMindmap: 'Sơ đồ tư duy',
   itemDiagram: 'Sơ đồ',
-  itemWhiteboard: "Bảng trắng",
+  itemWhiteboard: 'Bảng trắng',
   itemHwp: 'HWP (Hangul)',
   itemEpub: 'Sách điện tử (EPUB)',
+  itemImage: 'Hình ảnh',
 } satisfies Record<keyof typeof zh, string>

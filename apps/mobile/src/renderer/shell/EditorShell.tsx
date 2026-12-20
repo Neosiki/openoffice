@@ -155,6 +155,10 @@ function isEditableElement(el: unknown): el is HTMLElement {
 /** What the app bar says about saving (design system 5.2). */
 export type EditorSaveState = 'saved' | 'dirty' | 'saving' | 'error'
 
+/** The buttons that open the AI panel: the edit bar's, the floating one, a wide screen's. */
+const AI_OPEN_BUTTONS =
+  '[data-testid="phone-ai-open-btn"], [data-testid="phone-view-ai-btn"], [data-testid="tablet-ai-toggle"]'
+
 /** Quick action ids that live in the app bar instead of the toolbars. */
 const APP_BAR_ACTION_IDS = new Set(['undo', 'redo'])
 
@@ -194,6 +198,17 @@ export interface EditorShellProps {
   /** Enables the edit-mode keyboard lock toggle; defaults to true for text-centric formats. */
   readonly keyboardLockable?: boolean
   readonly aiPanelContent: ReactNode
+  /** Beside the panel's title: the model in use, a new chat. */
+  readonly aiPanelHeader?: ReactNode
+  /** Whether the AI panel is open, when its owner holds that; else the shell keeps it. */
+  readonly aiPanelOpen?: boolean
+  readonly onAiPanelOpenChange?: (open: boolean) => void
+  /** false: the panel closes to show the document, so the keyboard must not come back with it. */
+  readonly aiPanelReturnsFocus?: boolean
+  /** A button that opens the AI is being pressed: what is selected now is about to be let go. */
+  readonly onAiPress?: () => void
+  /** The bar for going through what the AI changed, over the document. */
+  readonly aiReview?: ReactNode
   readonly onBack: () => void
   /** [편집]: view -> edit. */
   readonly onEnterEdit: () => void
@@ -329,6 +344,12 @@ export function EditorShell({
   viewTools = [],
   keyboardLockable,
   aiPanelContent,
+  aiPanelHeader,
+  aiPanelOpen,
+  onAiPanelOpenChange,
+  aiPanelReturnsFocus = true,
+  onAiPress,
+  aiReview,
   onBack,
   onEnterEdit,
   onDone,
@@ -351,7 +372,14 @@ export function EditorShell({
   const sheetId = useId()
   const covered = useEditorCovered()
   const stageRef = useRef<HTMLElement | null>(null)
-  const [aiOpen, setAiOpen] = useState(false)
+  const [aiOpenOwn, setAiOpenOwn] = useState(false)
+  const aiOpen = aiPanelOpen ?? aiOpenOwn
+  const onAiPanelOpenChangeRef = useRef(onAiPanelOpenChange)
+  onAiPanelOpenChangeRef.current = onAiPanelOpenChange
+  const setAiOpen = useCallback((open: boolean) => {
+    setAiOpenOwn(open)
+    onAiPanelOpenChangeRef.current?.(open)
+  }, [])
   const [moreOpen, setMoreOpen] = useState(false)
   const [formatOpenOwn, setFormatOpenOwn] = useState(false)
   const formatOpen = formatOpenProp ?? formatOpenOwn
@@ -380,7 +408,7 @@ export function EditorShell({
     setMoreOpen(false)
     setFormatOpen(false)
     setInsertOpen(false)
-  }, [covered, setFormatOpen])
+  }, [covered, setAiOpen, setFormatOpen])
 
   // Reset edit-only panels and keyboard lock when returning to view mode.
   useEffect(() => {
@@ -684,6 +712,9 @@ export function EditorShell({
       className={isTablet ? 'mobile-shell mobile-shell-tablet' : 'mobile-shell mobile-shell-phone'}
       data-layout={isTablet ? 'tablet' : 'phone'}
       data-mode={mode}
+      onPointerDownCapture={(e) => {
+        if (!aiOpen && (e.target as Element).closest?.(AI_OPEN_BUTTONS)) onAiPress?.()
+      }}
     >
       <header className="mobile-editor-header" data-testid="editor-header">
         <IconButton
@@ -765,7 +796,7 @@ export function EditorShell({
               label={t('aiTitle')}
               icon={<AiMark size={iconPx('m')} />}
               pressed={aiOpen}
-              onClick={() => setAiOpen((prev) => !prev)}
+              onClick={() => setAiOpen(!aiOpen)}
               data-testid="tablet-ai-toggle"
             />
           )}
@@ -853,6 +884,7 @@ export function EditorShell({
                 <AiMark size={iconPx('m')} />
                 <h2 className="mobile-sheet-title">{t('aiTitle')}</h2>
               </div>
+              {aiPanelHeader}
               <IconButton
                 label={t('cancel')}
                 icon={<IconClose size={iconPx('m')} />}
@@ -880,11 +912,17 @@ export function EditorShell({
           title={t('aiTitle')}
           closeLabel={t('cancel')}
           onClose={() => setAiOpen(false)}
+          headerContent={aiPanelHeader}
+          returnFocus={aiPanelReturnsFocus}
+          // what is written and the answer need the room more than the title does
+          headerHidden={keyboardOpen}
           testId="editor-ai-sheet"
         >
           {aiPanelContent}
         </Sheet>
       )}
+
+      {!covered && aiReview}
 
       <Sheet
         open={isEdit && insertOpen && effectiveInsertItems.length > 0}

@@ -42,6 +42,7 @@ import {
   StructuralShiftError,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
 import { MAX_PATCH_ENTRY_BYTES } from '../shared/desktop-api'
+import { settleBatchReads } from './batch-reads'
 import { reconcileAdapterFromUniver } from './demo-sync'
 import { isSheetRemoved } from './edit-journal'
 import { cellKey, parseFormulaReferences } from './formula-closure'
@@ -58,6 +59,9 @@ import {
 import { SharedFormulaLookup, indexedFormulas, sharedFormulaText } from './shared-formula-index'
 import { CLOSURE_MAX_CELLS, type LazyWorkbookState, type UniverRuntime } from './univer-state'
 import { convertibleType } from './WorkbookVisuals'
+
+/** The most operations the command schema takes in one batch. */
+const MAX_BATCH_OPERATIONS = 1000
 
 /** App-scope state the plan builders need, threaded explicitly. */
 export interface PlanContext {
@@ -85,7 +89,7 @@ export function proposeOperations(
     if (!worksheet) return { ok: false, error: 'No workbook is open.' }
     const sheetId = worksheet.getSheetId()
     try {
-      const batch = workbookCommandBatchSchema.parse({
+      const proposed = workbookCommandBatchSchema.parse({
         dslVersion: 1,
         transactionId: `agent-${crypto.randomUUID()}`,
         baseRevision: 0,
@@ -97,7 +101,7 @@ export function proposeOperations(
       // blanks — fail early instead. Ranges above the per-cell expansion cap
       // are exempt: they stay range-level and the apply executor loads each
       // chunk before scanning it.
-      for (const operation of batch.operations) {
+      for (const operation of proposed.operations) {
         if (operation.op !== 'find_replace' && operation.op !== 'sort_range') continue
         const bounds = parseRange(operation.range)
         if (rangeCellCount(bounds) > MAX_EXPANDED_CELL_OPS) continue
@@ -119,6 +123,7 @@ export function proposeOperations(
       const workbook = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
       if (!workbook) return { ok: false, error: 'No workbook is open.' }
       const reader = lazyWorkbookCellReader(workbook)
+      const batch = { ...proposed, operations: [...settleBatchReads(proposed.operations, reader)] }
       // Built on first formula write of a streamed workbook (memoized):
       // current sheet names with file extents for the streaming-mode
       // precedent collector; the apply path pins the collected cells.
@@ -814,8 +819,21 @@ export function proposeOperations(
     const convertBatchError = convertToValuesBatchError(operations)
     if (convertBatchError) return { ok: false, error: convertBatchError }
     const demoWorkbook = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
+    const settled = settleBatchReads(operations, (address, sheetId) => {
+      const sheet = snapshot.sheets.find((candidate) => candidate.id === sheetId)
+      if (!sheet) throw new Error(`Unknown sheet: ${sheetId}`)
+      return sheet.cells[address] ?? { value: null }
+    })
+    if (settled.length > operations.length && settled.length > MAX_BATCH_OPERATIONS) {
+      return {
+        ok: false,
+        error:
+          'This batch writes cells and then sorts or replaces over a large part of them — nothing was applied. ' +
+          'Propose the writes first, then the sort_range or find_replace in a separate batch.',
+      }
+    }
     const prepared: WorkbookOperation[] = []
-    for (const operation of operations) {
+    for (const operation of settled) {
       if (operation.op !== 'convert_to_values') {
         prepared.push(operation)
         continue

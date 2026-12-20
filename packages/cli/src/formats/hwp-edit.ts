@@ -7,6 +7,7 @@ import type {
 import type { AgentBridge } from '../../../../apps/hwp/src/renderer/ai/agent-bridge'
 import type { SaveBase } from '../../../../apps/hwp/src/main/save-fixes'
 import type { HwpFormat, MeasuredTab } from '../../../../apps/hwp/src/shared/ipc'
+import { hwpReadbackValid } from '../../../../apps/hwp/studio-plugin/save-readback.mjs'
 import {
   signatureFromSchema,
   withFingerprint,
@@ -39,6 +40,7 @@ const NOT_HEADLESS: Record<string, string> = {
   image_search: 'searches the web for pictures',
   generate_image: 'asks an image model',
   insert_image: 'pictures come from the chat or the web in the app',
+  replace_picture: 'replacement pictures come from the chat or the web in the app',
   read_selection: 'there is no selection without the editor',
   replace_selection: 'there is no selection without the editor',
   format_selection: 'there is no selection without the editor',
@@ -552,8 +554,8 @@ export interface HwpSaved {
 }
 
 /**
- * The document as the app's save writes it: an `.hwp` only once the engine reads its own
- * output back with the same page count, then new tab widths, field kinds and section tails
+ * The document as the app's save writes it: verify an `.hwp` by reading it back and
+ * comparing both saved formats if the page count differs, then put tab widths, field kinds and section tails
  * put right (decisions 0024, 0026, 0028), and the result must be a container of the format.
  */
 export async function saveHwpSession(
@@ -566,11 +568,11 @@ export async function saveHwpSession(
   if (format === 'hwp') {
     let verify: { recovered?: boolean; pageCountBefore?: number; pageCountAfter?: number }
     try {
-      verify = JSON.parse(doc.exportHwpVerify()) as typeof verify
+      verify = (JSON.parse(doc.exportHwpVerify()) as typeof verify | null) ?? {}
     } catch {
       verify = {}
     }
-    if (!verify.recovered || verify.pageCountBefore !== verify.pageCountAfter) {
+    if (!(await hwpReadbackValid(verify, () => session.surface.savedCopiesAgree()))) {
       const pages =
         typeof verify.pageCountBefore === 'number' && typeof verify.pageCountAfter === 'number'
           ? ` (${verify.pageCountBefore} -> ${verify.pageCountAfter} pages)`

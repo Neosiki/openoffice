@@ -323,6 +323,39 @@ describe('HWP mobile table structure UI', () => {
     expect(host.querySelector('[data-testid="hwp-table-dock"]')).toBeNull()
   })
 
+  it('puts the keyboard away when the sheet opens, and leaves the typing alone beside the docked panel', async () => {
+    const typing = () => {
+      const doc = studio.frame!.contentDocument!
+      const input = doc.createElement('textarea')
+      doc.body.appendChild(input)
+      input.focus()
+      expect(doc.activeElement).toBe(input)
+      return () => doc.activeElement === input
+    }
+    const openTable = () =>
+      act(() => host.querySelector<HTMLButtonElement>('[data-item="tableStructure"]')!.click())
+
+    await mountHwp({ mode: 'edit', width: 390 })
+    emitTableState(sampleTableState())
+    await settle()
+    const onPhone = typing()
+    openTable()
+    await settle()
+    expect(host.querySelector('[data-testid="hwp-table-sheet"]')).not.toBeNull()
+    expect(onPhone()).toBe(false)
+
+    act(() => root.unmount())
+    root = createRoot(host)
+    await mountHwp({ mode: 'edit', width: 900 })
+    emitTableState(sampleTableState())
+    await settle()
+    const onTablet = typing()
+    openTable()
+    await settle()
+    expect(host.querySelector('[data-testid="hwp-table-dock"]')).not.toBeNull()
+    expect(onTablet()).toBe(true)
+  })
+
   it('enforces back-stack order: split sheet -> table sheet -> cell selection -> edit exit', async () => {
     const onExitEdit = vi.fn()
     await mountHwp({ mode: 'edit', width: 390, onExitEdit })

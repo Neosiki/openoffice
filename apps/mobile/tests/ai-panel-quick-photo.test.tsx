@@ -77,7 +77,7 @@ describe('the quick requests', () => {
     expect(JSON.stringify(lastUserContent(rust.relayStarts[0]!.body))).toContain(
       '쉬운 글이 필요한 사람도 알 수 있게 한국어로',
     )
-    expect(messageTexts()[0]).toBe(translateMobile('ko', 'aiQuickEasyPrompt'))
+    expect(messageTexts()[0]).toBe('쉬운 말로 풀기')
   })
 
   it('sends the translate request in the screen language', async () => {
@@ -89,14 +89,12 @@ describe('the quick requests', () => {
     expect(JSON.stringify(lastUserContent(rust.relayStarts[0]!.body))).toContain('into English')
   })
 
-  it('goes into the queue while a run is going', async () => {
+  it('steps aside while an answer is on its way', async () => {
     const rust = makeFakeAiRust({ relay: () => 'hang' })
     await mountAi(rust)
     await typeAndSend('running')
     await waitFor(() => rust.relayStarts.length === 1)
-    await click(byTestId('ai-quick-translate'))
-    expect(byTestId('ai-queue-strip')?.textContent).toContain('한국어로 번역해 주세요')
-    expect(rust.relayStarts).toHaveLength(1)
+    expect(byTestId('ai-quick-chips')).toBeNull()
   })
 })
 
@@ -155,15 +153,16 @@ describe('photos', () => {
     expect(byTestId('ai-photo-error')).not.toBeNull()
   })
 
-  it('turns the photo button off with a reason when the model cannot see pictures', async () => {
+  it('says why when the photo button is pressed and the model cannot see pictures', async () => {
     const rust = makeFakeAiRust({ snapshot: keyProvider('deepseek', 'deepseek-v4-flash') })
     await mountAi(rust)
     const button = byTestId<HTMLButtonElement>('ai-photo-btn')!
-    expect(button.disabled).toBe(true)
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(byTestId('ai-photo-no-vision')).toBeNull()
+    await act(async () => button.click())
     expect(byTestId('ai-photo-no-vision')?.textContent).toBe(
       translateMobile('ko', 'aiPhotoNoVision'),
     )
-    await act(async () => button.click())
     expect(byTestId('ai-photo-chip')).toBeNull()
   })
 })

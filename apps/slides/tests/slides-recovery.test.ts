@@ -130,6 +130,7 @@ import {
   recoveryEditor,
   resetAppShuttingDown,
   resumeDiscardedCopies,
+  setRecentFileRecordingSource,
   sharedPathGrants,
   type RecoveryIdentity,
 } from '@genoffice/electron-utils'
@@ -139,7 +140,9 @@ import {
   isEncryptedOoxml,
 } from '@genoffice/electron-utils/office-encryption'
 import {
+  clearSlidesRecentFiles,
   discardSlidesRecovery,
+  readSlidesRecentFiles,
   registerSlidesIpc,
   releaseSlidesRecovery,
   requestSlidesClose,
@@ -216,6 +219,7 @@ beforeEach(() => {
 
 afterEach(() => {
   hoisted.beforeRecentRead = null
+  setRecentFileRecordingSource(() => true)
   resetAppShuttingDown()
   resumeDiscardedCopies()
   rmSync(dir, { recursive: true, force: true })
@@ -228,6 +232,48 @@ function makeDeckFile(name = 'deck.pptx', bytes: Uint8Array = blankBytes): strin
   writeFileSync(path, bytes)
   return path
 }
+
+describe('recent file privacy', () => {
+  it('hides saved recent slides and skips recording when opening a deck while off', async () => {
+    const tab = new FakeContents(940)
+    const saved = makeDeckFile('saved.pptx')
+    const recentPath = join(hoisted.userDataDir, 'slides-recent.json')
+    writeFileSync(recentPath, JSON.stringify([saved]))
+    setRecentFileRecordingSource(() => false)
+
+    await call<Promise<unknown>>(tab, 'slides:open-path', makeDeckFile(), FIT)
+
+    expect(readSlidesRecentFiles()).toEqual([])
+    expect(await call(tab, 'slides:recent')).toEqual([])
+    expect(JSON.parse(readFileSync(recentPath, 'utf8'))).toEqual([saved])
+    await clearSlidesRecentFiles()
+    setRecentFileRecordingSource(() => true)
+    expect(readSlidesRecentFiles()).toEqual([])
+  })
+
+  it('clears an in-flight recent write before returning', async () => {
+    const tab = new FakeContents(941)
+    let notifyEntered!: () => void
+    let releaseRead!: () => void
+    const entered = new Promise<void>((resolve) => {
+      notifyEntered = resolve
+    })
+    const blocked = new Promise<void>((resolve) => {
+      releaseRead = resolve
+    })
+    hoisted.beforeRecentRead = () => {
+      notifyEntered()
+      return blocked
+    }
+    const opening = call<Promise<unknown>>(tab, 'slides:open-path', makeDeckFile(), FIT)
+    await entered
+    const clearing = clearSlidesRecentFiles()
+    releaseRead()
+
+    await Promise.all([opening, clearing])
+    expect(readSlidesRecentFiles()).toEqual([])
+  })
+})
 
 const legacyCopyPath = (filePath: string) =>
   join(

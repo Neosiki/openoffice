@@ -36,7 +36,7 @@ export const pl = {
   homeHelpRecoveryBody3:
     'Jeśli aplikacja zamknie się przed zapisaniem, przy następnym uruchomieniu u góry karty Ostatnie pojawi się powiadomienie o kopii odzyskiwania. Stamtąd możesz ją przywrócić.',
   homeHelpRecoveryBody4:
-    'Ile miejsca zajmują kopie odzyskiwania, sprawdzisz i wyczyścisz w Ustawienia > Pamięć.',
+    'Ile miejsca zajmują kopie odzyskiwania, sprawdzisz i wyczyścisz w Ustawienia > Pamięć i kopie zapasowe.',
 
   homeHelpShareTitle: 'Udostępnianie i odbieranie',
   homeHelpShareBody1:
@@ -84,4 +84,27 @@ export const pl = {
     'Asystent AI, domyślnie wyłączony, który działa z kluczem API lub bezpłatnym połączeniem.',
   homeHelpNew010Mobile:
     'Udostępnianie i odbieranie plików, widok do czytania dla HWP, przewodnik powitalny, zarządzanie pamięcią i ekran, który nie gaśnie podczas czytania.',
+  homeHelpNew106Ai:
+    'Panel AI od razu pokazuje kroki i odpowiedź, a każde zmienione miejsce można obejrzeć po kolei. Rozmowy zostają na tym urządzeniu, osobno dla każdego dokumentu.',
+  homeHelpNew106Settings:
+    'Ustawienia mają teraz krótki pierwszy ekran, a resztę pogrupowano w dalszych ekranach.',
+  homeHelpNew106Hwp:
+    'Hangul: jedno cofnięcie usuwa tekst wpisany ciągiem, a pisanie nie usuwa już odstępu pod akapitem.',
+  homeHelpNew106PdfSigned: 'PDF: przed zastąpieniem podpisanego pliku PDF pojawia się pytanie.',
+  homeHelpNew105SolarFree:
+    'Solar Free: darmowa AI, do 100 rozmów dziennie, bez logowania i klucza API. Włącz AI i uruchom ją w sekcji AI w ustawieniach lub w panelu AI dokumentu.',
+  homeHelpNew105Word:
+    'Word: niezapisane jeszcze zmiany są teraz widoczne na stronach po wyjściu z edycji.',
+  homeHelpNew105Epub:
+    'EPUB: numery stron i strzałki są wyraźne na ciemnym tle, a wyszukane słowo jest wyróżnione.',
+  homeHelpNew105Landscape:
+    'Gdy telefon jest w poziomie, wpisywany wiersz pozostaje widoczny nad klawiaturą.',
+  homeHelpNew105Recovery:
+    'Powiadomienie o kopii odzyskiwania nie zostaje już po zapisaniu dokumentu ani po cofnięciu zmian.',
+  homeHelpNew105ScreenReader:
+    'Czytniki ekranu odczytują nazwy przełączników w ustawieniach i tekst przewodnika powitalnego.',
+  homeHelpNew105SharedText:
+    'Tekst udostępniony z innej aplikacji otwiera się jako nowy dokument Markdown.',
+  homeHelpNew105FontSize:
+    'Większa czcionka systemowa nie zmienia już stron ani wierszy dokumentu Word. Tekst aplikacji nadal się powiększa.',
 } as const satisfies Record<keyof typeof zh, string>

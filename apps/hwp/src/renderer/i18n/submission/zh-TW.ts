@@ -39,4 +39,5 @@ export const zhTW = {
     '提交版驗證失敗，已中止儲存（{before} 頁 → {after} 頁）。請改用 HWPX 格式重試。',
   submissionFailedExport: '無法產生提交版：{error}',
   submissionFailedWrite: '無法儲存提交版：{error}',
+  submissionFailedBackupDir: '由於找不到指定的備份資料夾或無法寫入，未儲存提交副本：{error}',
 } satisfies Record<keyof typeof zh, string>

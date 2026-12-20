@@ -450,6 +450,44 @@ describe('the key-provider route over the sealed relay', () => {
     })
   })
 
+  it.each([
+    {
+      model: 'kimi-k3',
+      path: 'chat/completions',
+      header: 'authorization',
+      key: 'Bearer __sealed__:opencode-go',
+      body: sse([{ choices: [{ delta: { content: 'Ready' }, finish_reason: 'stop' }] }], true),
+    },
+    {
+      model: 'minimax-m3',
+      path: 'messages',
+      header: 'x-api-key',
+      key: '__sealed__:opencode-go',
+      body: sse([
+        { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+        { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Ready' } },
+        { type: 'content_block_stop', index: 0 },
+        { type: 'message_delta', delta: { stop_reason: 'end_turn' } },
+        { type: 'message_stop' },
+      ]),
+    },
+  ])('streams OpenCode Go $model through the desktop protocol and sealed relay', async (test) => {
+    const rust = makeFakeRust({
+      snapshot: keyProvider('opencode-go', test.model),
+      replies: [{ status: 200, body: test.body }],
+    })
+    const turn = await runTurn(rust.client, { runId: 'mobile-run', messages: HISTORY })
+
+    expect(turn.outcome, turn.error).toBe('done')
+    expect(turn.deltas.join('')).toBe('Ready')
+    const [start] = rust.relayStarts
+    expect(start.url).toBe(`https://opencode.ai/zen/go/v1/${test.path}`)
+    expect(headerOf(start, test.header)).toBe(test.key)
+    expect(headerOf(start, 'x-opencode-session')).toBe('mobile-run')
+    expect(headerOf(start, 'user-agent')).toBeTruthy()
+    expect(JSON.parse(start.body!).model).toBe(test.model)
+  })
+
   it('runs a Gemini turn: text and a functionCall part', async () => {
     const rust = makeFakeRust({
       snapshot: keyProvider('gemini', 'gemini-2.5-flash'),

@@ -5,9 +5,9 @@
 ## 맡은 범위
 
 - 메인 프로세스(`src/main/`). 셸이 상대 경로로 가져와 셸 번들 안에서 돈다.
-  - `whiteboard-main.ts`: 보기 만들기(`createWhiteboardView`, `createWhiteboardHiddenWindow`), 열기·거절, 저장 두 단계(`whiteboard:save-target` → `whiteboard:save`, 원자적 쓰기·저장 충돌 검사·변경 없을 때 무쓰기), 닫기 확인(`requestWhiteboardClose`), Excalidraw 가져오기(제목 없는 탭, `dirty: false`, 첫 저장 시 원본 옆 `<이름>.whiteboard` 제안, 원본 무수정), PDF/그림 파일 고르기 및 드롭 읽기, 링크 열기(`safeExternalUrl`, `http:`/`https:`/`mailto:`만), 메뉴·내보내기·인쇄 전달, 복구 사본 계약 등록.
+  - `whiteboard-main.ts`: 보기 만들기(`createWhiteboardView`, `createWhiteboardHiddenWindow`), 열기·거절, 저장 두 단계(`whiteboard:save-target` → `whiteboard:save`, 원자적 쓰기·저장 충돌 검사·변경 없을 때 무쓰기), 닫기 확인(`requestWhiteboardClose`), Excalidraw 가져오기(제목 없는 탭, `dirty: false`, 첫 저장 시 원본 옆 `<이름>.whiteboard` 제안, 원본 무수정), PDF/그림 파일 고르기 및 드롭 읽기, 링크 열기(`safeExternalUrl`, `http:`/`https:`/`mailto:`만), 메뉴·내보내기·인쇄 전달, 복구 사본 계약 등록. 파일이 있는 보드의 복구 사본은 열 때 `resolveRecoveryOnOpen`으로 묻는다(셸은 파일 탭에 결정을 건네지 않는다).
   - `link-preview.ts`: 링크 카드의 선택적 미리보기 가져오기(기본 꺼짐, 체크 시에만 1회 `fetchWithSsrfGuard`, 쿠키 없음, 래스터 이미지만 `.whiteboard` 안에 내장).
-  - `export-main.ts`·`export-paths.ts`·`print-document.ts`: PNG·SVG·PDF 내보내기 및 인쇄(밝은 용지 색 고정, 앱 다크 테마와 무관).
+  - `export-main.ts`·`export-paths.ts`·`print-document.ts`: PNG·SVG·PDF 내보내기 및 인쇄(밝은 용지 색 고정, 앱 다크 테마와 무관). 선택지가 모두 기본값이면 앱 안 프린터로도 쪽 그림을 만들지 않고 인쇄 문서를 그대로 보낸다(`writePlainPages`, 결정 0163 보완).
   - `headless-main.ts`: `--headless-export <file.whiteboard> --to pdf|png|svg --out <path> [--page <n>]` 처리(`exportWhiteboardHeadless`).
   - `open-check.ts`: 셸이 탭을 열기 전에 묻는 `.whiteboard`·`.excalidraw*` 검사(`whiteboardOpenRefusal`, `excalidrawOpenRefusal`).
   - `mcp-queries.ts`: 앱 안 MCP용 읽기/적용/바이트 조회(`whiteboardReadText`, `whiteboardReadPage`, `whiteboardApplyOps`, `whiteboardReadBytes`).

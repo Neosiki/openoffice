@@ -1,4 +1,4 @@
-import { Annotation, EditorState, type Extension } from '@codemirror/state'
+import { Annotation, Compartment, EditorState, type Extension } from '@codemirror/state'
 import {
   EditorView,
   crosshairCursor,
@@ -12,18 +12,27 @@ import {
   rectangularSelection,
 } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
-import { HighlightStyle, foldKeymap } from '@codemirror/language'
+import {
+  HighlightStyle,
+  bracketMatching,
+  foldGutter,
+  foldKeymap,
+  indentOnInput,
+  syntaxHighlighting,
+} from '@codemirror/language'
+import { highlightSelectionMatches } from '@codemirror/search'
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
+import { html } from '@codemirror/lang-html'
 import { tags } from '@lezer/highlight'
 import { aiHighlight } from './cm-highlight'
 import { findHighlight } from './cm-find'
-import { fullModeExtensionFor, visibleExtensionFor, type ModeCompartments } from './cm-perf'
+import { base64FoldExtension } from './cm-perf'
 
 /** Marks transactions that replace the document from outside the editor (load, patches) */
 export const External = Annotation.define<boolean>()
 
 /** Colors come from --cm-* custom properties (tokens.css palette, light/dark aware) */
-export const highlight = HighlightStyle.define([
+const highlight = HighlightStyle.define([
   { tag: tags.tagName, color: 'var(--cm-tag)' },
   { tag: tags.angleBracket, color: 'var(--cm-punct)' },
   { tag: tags.attributeName, color: 'var(--cm-attr)' },
@@ -74,29 +83,35 @@ const theme = EditorView.theme({
     color: 'var(--text-muted)',
     fontSize: '11px',
     userSelect: 'none',
-    cursor: 'default',
+    cursor: 'pointer',
+    '&:focus-visible': { outline: '2px solid var(--accent)' },
   },
 })
 
-export interface BuildExtensionsOptions {
-  compartments?: ModeCompartments
-  initialLarge?: boolean
-  initialVisible?: boolean
+const sourceVisibility = new Compartment()
+const hiddenSource: Extension = []
+const visibleSource: Extension = [
+  html(),
+  syntaxHighlighting(highlight),
+  foldGutter(),
+  bracketMatching(),
+  highlightSelectionMatches(),
+  indentOnInput(),
+  EditorView.lineWrapping,
+  base64FoldExtension(),
+]
+
+export function setSourceVisible(view: EditorView, visible: boolean): void {
+  const extensions = visible ? visibleSource : hiddenSource
+  if (sourceVisibility.get(view.state) !== extensions) {
+    view.dispatch({ effects: sourceVisibility.reconfigure(extensions) })
+  }
 }
 
 export function buildExtensions(
   onDocChanged: (view: EditorView) => void,
-  opts?: BuildExtensionsOptions,
+  visible = true,
 ): Extension {
-  const initialLarge = opts?.initialLarge ?? false
-  const initialVisible = opts?.initialVisible ?? true
-  const visibleExt = opts?.compartments
-    ? opts.compartments.visible.of(visibleExtensionFor(initialVisible))
-    : visibleExtensionFor(initialVisible)
-  const fullModeExt = opts?.compartments
-    ? opts.compartments.fullMode.of(fullModeExtensionFor(highlight, initialVisible, initialLarge))
-    : fullModeExtensionFor(highlight, initialVisible, initialLarge)
-
   return [
     lineNumbers(),
     highlightActiveLineGutter(),
@@ -105,6 +120,7 @@ export function buildExtensions(
     drawSelection(),
     dropCursor(),
     EditorState.allowMultipleSelections.of(true),
+    closeBrackets(),
     rectangularSelection(),
     crosshairCursor(),
     highlightActiveLine(),
@@ -115,9 +131,7 @@ export function buildExtensions(
       ...foldKeymap,
       indentWithTab,
     ]),
-    visibleExt,
-    fullModeExt,
-    closeBrackets(),
+    sourceVisibility.of(visible ? visibleSource : hiddenSource),
     aiHighlight(),
     findHighlight,
     theme,

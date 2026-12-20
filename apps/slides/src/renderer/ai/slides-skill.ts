@@ -18,6 +18,7 @@ import {
   formatDeckStructurePromptNote,
   listSlideTemplates,
   type SlideDeckStructure,
+  type SlideTemplate,
   type SlideTemplateEffect,
 } from '@genoffice/pipelines/slides/templates'
 import {
@@ -211,7 +212,7 @@ export interface DeckAccess {
     topic?: string
     canvasW: number
     canvasH: number
-    /** Formatted template-chrome block (layout-skeleton.ts) for this page's role; absent without a template */
+    /** The built-in design's page guide and/or the template-chrome block (layout-skeleton.ts) for this page's role; absent without a template */
     skeleton?: string
     /** The style is a built-in design template, or a style saved from one: its devices override the ban rules they collide with */
     templateDevices?: boolean
@@ -1257,6 +1258,29 @@ async function selectedTemplateOf(access: DeckAccess): Promise<AppliedTemplate |
   return resolveAppliedTemplate(await selection.refresh(), access.loadStyleTemplate)
 }
 
+/**
+ * The layout block of a page request: the exact boxes a built-in design sets for its
+ * page types (also for a style saved from it), then the chrome of a saved deck.
+ */
+function pageLayoutBlock(basedOn: string | undefined, skeleton?: string): string | undefined {
+  const guide = basedOn ? builtinTemplateById(basedOn)?.pageGuide : undefined
+  return [guide, skeleton].filter(Boolean).join('\n\n') || undefined
+}
+
+/**
+ * For a design laid out on exact boxes: the model that edits generated pages by hand sees
+ * neither the style sheet nor the guide, so it is told what belongs to the design and the
+ * colors and fonts anything it inserts must take (a bare addTable comes in the theme's colors).
+ */
+function handEditNote(template: SlideTemplate): string {
+  const look = template.styleSheet.match(/^(?:Colors|Fonts):.*$/gm)?.join(' ') ?? ''
+  return (
+    `\n- The generated pages sit on exact boxes. When you edit them yourself, fix only a factual error or what the user asks for, keep every element's box, size and color, and add no line breaks to balance lines.\n` +
+    `- A headline that states the page's claim and the one takeaway line under a table belong to this design; keep them as long as they only restate the user's facts.\n` +
+    `- Tables are already native, editable tables; change a cell with setTableCell and do not swap the table for addTable, which comes in other colors. Anything you insert uses only this look. ${look}`
+  )
+}
+
 /** The added requests the document holds for exactly this template; null when it is not the document's selection */
 function selectedRequestsOf(access: DeckAccess, template: AppliedTemplate): string[] | null {
   const current = access.templateSelection?.current()
@@ -1344,6 +1368,7 @@ function buildTemplateNote(access: DeckAccess): string {
     `- The deck's visual style is settled. Do not ask the user about style (colors, fonts, tone, look), neither in ask_questions nor in text. Questions about content (audience, scenario, focus) are still fine.\n` +
     `- Leave generate_deck's style_template empty unless the user names another template or saved style in this conversation and asks to use it; naming one switches the document to it.\n` +
     `- Leave generate_deck's style empty, also when you pass pages, add pages with insert_mode:"append", or follow a plan_deck plan. Never describe or invent a style yourself. Pass style only when the user explicitly asks for a look that differs from the template (e.g. "make it mostly blue"), and then pass just that request in the user's own terms. It is kept with the document as a request added on top of the template.` +
+    (builtin?.pageGuide ? handEditNote(builtin) : '') +
     requests +
     `\n</design-template>`
   )
@@ -1737,7 +1762,25 @@ async function executeTool(
             `[${availableIdList(slide, true)}]. Fix the script and resend it whole.${returnedStr}${logsStr}`,
         )
       }
+      // A script that leaves the page as it was is not progress. A lighter model
+      // told to fix layout issues re-sent one script that moved the wrong
+      // elements 64 times: every apply reported a mutation, so nothing in the
+      // loop could tell it was stuck. Say so, and report no mutation.
+      const unchanged = JSON.stringify(applied.slide.nodes) === JSON.stringify(slide.nodes)
       access.applySlide(idx, applied.slide)
+      if (unchanged) {
+        const issues = auditSlideLayout(applied.slide)
+        return {
+          output:
+            `The script left page ${idx + 1} exactly as it was (the elements it touched already had those values), so nothing changed. Do not send this script again.` +
+            (issues.length > 0
+              ? ` Setting the same values again will not fix the layout issues below; change different values or the elements the audit names, or if you cannot fix them, stop and tell the user.${formatAudit(issues, 'No further fix round for this script.')}`
+              : ' If the request is done, reply with a short summary instead of calling more tools.') +
+            `${returnedStr}${logsStr}`,
+          mutated: false,
+          summary: t('aiSumScriptNoop', { n: idx + 1 }),
+        }
+      }
       const counts = { text: 0, style: 0, fill: 0, stroke: 0 }
       for (const e of r.edits) counts[e.kind] += 1
       const parts: string[] = []
@@ -2079,6 +2122,7 @@ async function executeTool(
       // otherwise the last style this window generated with.
       const selected = await selectedTemplateOf(access)
       const regenBasedOn = selected ? selected.basedOn : state?.lastStyleBasedOn
+      const regenLayout = pageLayoutBlock(regenBasedOn)
       const regenEffects = selected?.basedOn
         ? builtinTemplateById(selected.basedOn)?.effects
         : undefined
@@ -2108,6 +2152,7 @@ async function executeTool(
         images: regenImages,
         canvasW: 1280,
         canvasH: 720,
+        ...(regenLayout ? { skeleton: regenLayout } : {}),
         ...(regenBasedOn ? { templateDevices: true } : {}),
         ...(regenEffects?.length ? { templateEffects: regenEffects } : {}),
         ...(regenFonts ? { defaultFonts: regenFonts } : {}),
@@ -2646,10 +2691,11 @@ async function executeTool(
           : []
         // The template's chrome block for this page's role (cover/content/closing):
         // the exact boxes every page of the role must reuse for a consistent look
-        const skeleton = templateSkeleton
-          ? formatSkeletonForPrompt(templateSkeleton, skeletonRole(pageIndex - 1, total)) ||
-            undefined
-          : undefined
+        const skeleton = pageLayoutBlock(
+          template?.basedOn,
+          templateSkeleton &&
+            formatSkeletonForPrompt(templateSkeleton, skeletonRole(pageIndex - 1, total)),
+        )
         const effects = template?.basedOn
           ? builtinTemplateById(template.basedOn)?.effects
           : undefined
@@ -2963,6 +3009,7 @@ async function executeTool(
         }
       const deckStyle = template ? styleWithRequests(template.styleText, template.requests) : style
       const effects = template?.basedOn ? builtinTemplateById(template.basedOn)?.effects : undefined
+      const pageGuide = pageLayoutBlock(template?.basedOn)
       const skeleton = template?.layout
       const skeletons = skeleton
         ? (['cover', 'content', 'closing'] as const)
@@ -2981,6 +3028,7 @@ async function executeTool(
           '# Design sheet',
           'Every page you pass to write_slides follows this sheet. Where it says to output one JSON object, pass that object as the page spec instead of writing it in your reply. "Available images" are the URLs image_search returned.',
           `## Deck style (the same on every page)\n${deckStyle}${settingFonts ? defaultFontsPageNote(settingFonts) : ''}`,
+          ...(pageGuide ? [pageGuide] : []),
           ...skeletons,
           `## Page spec\n${buildPageSystemPrompt({ canvasW: 1280, canvasH: 720, templateDevices: template?.basedOn !== undefined, templateEffects: effects })}`,
           'Content pages of one deck do not repeat a layout. Use only real names, figures and facts from the conversation, the attachments and your searches.' +

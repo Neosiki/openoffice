@@ -446,6 +446,7 @@ PDF tiada menu sendiri, jadi setiap pintasan di bawah mengikut tab aktif dan han
 | Buat Asal          | ⌘Z    | Ctrl+Z          |
 | Buat Semula        | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Cari (buka carian) | ⌘F    | Ctrl+F          |
+| Ganti              | ⌃H    | Ctrl+H          |
 | Cetak              | ⌘P    | Ctrl+P          |
 
 Buat Asal dan Buat Semula melangkah melalui sejarah dokumen; apabila kursor berada dalam medan isian, kedua-duanya meninggalkan `⌘Z` kepada medan itu. `⌘P` membuka dialog cetak dalam aplikasi yang sama dengan butang Cetak pada bar alat.
@@ -703,25 +704,30 @@ Kekunci ini berfungsi apabila tab HWP/HWPX berada di hadapan dan dokumen mempuny
 
 ### Jadual
 
-| Tindakan                             | macOS        | Windows / Linux        |
-| ------------------------------------ | ------------ | ---------------------- |
-| Tambah baris/lajur                   | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
-| Padam baris/lajur                    | ⌥⌫           | Alt+Delete             |
-| Pisahkan sel                         | F5 → S       | F5 → S                 |
-| Gabungkan sel                        | F5 → M       | F5 → M                 |
-| Sifat jadual/sel                     | F5 → P       | F5 → P                 |
-| Sempadan / lorekan, setiap sel       | F5 → L / C   | F5 → L / C             |
-| Sempadan / lorekan, sel sebagai satu | F5 → B / F   | F5 → B / F             |
-| Samakan tinggi baris / lebar lajur   | F5 → H / W   | F5 → H / W             |
-| Isi automatik jadual                 | F5 → A       | F5 → A                 |
-| Kembali menyunting sel               | F5 → ⏎       | F5 → Enter             |
-| Inden tergantung pantas (dalam sel)  | ⌃⇧⇥          | Ctrl+Shift+Tab         |
-| Jumlah blok                          | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
-| Purata blok                          | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
-| Hasil darab blok                     | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
-| Pisahkan jadual                      | ⌃N, A        | Ctrl+N, A              |
-| Gabungkan jadual                     | ⌃N, Z        | Ctrl+N, Z              |
-| Formula pengiraan                    | ⌃N, F        | Ctrl+N, F              |
+| Tindakan                                          | macOS               | Windows / Linux         |
+| ------------------------------------------------- | ------------------- | ----------------------- |
+| Tambah baris/lajur                                | ⌥⏎ / ⌥Insert        | Alt+Enter / Alt+Insert  |
+| Padam baris/lajur                                 | ⌥⌫                  | Alt+Delete              |
+| Pisahkan sel                                      | F5 → S              | F5 → S                  |
+| Gabungkan sel                                     | F5 → M              | F5 → M                  |
+| Sifat jadual/sel                                  | F5 → P              | F5 → P                  |
+| Sempadan / lorekan, setiap sel                    | F5 → L / C          | F5 → L / C              |
+| Sempadan / lorekan, sel sebagai satu              | F5 → B / F          | F5 → B / F              |
+| Samakan tinggi baris / lebar lajur                | F5 → H / W          | F5 → H / W              |
+| Ubah saiz sel dipilih (saiz jadual kekal)         | F5 → ⇧ + anak panah | F5 → Shift + anak panah |
+| Ubah saiz baris/lajur (saiz jadual kekal)         | F5 → ⌥ + anak panah | F5 → Alt + anak panah   |
+| Ubah saiz baris/lajur (saiz jadual turut berubah) | F5 → ⌘ + anak panah | F5 → Ctrl + anak panah  |
+| Isi automatik jadual                              | F5 → A              | F5 → A                  |
+| Kembali menyunting sel                            | F5 → ⏎              | F5 → Enter              |
+| Inden tergantung pantas (dalam sel)               | ⌃⇧⇥                 | Ctrl+Shift+Tab          |
+| Jumlah blok                                       | F5 → ⇧⌘S            | F5 → Ctrl+Shift+S       |
+| Purata blok                                       | F5 → ⌃⇧A            | F5 → Ctrl+Shift+A       |
+| Hasil darab blok                                  | F5 → ⌃⇧P            | F5 → Ctrl+Shift+P       |
+| Pisahkan jadual                                   | ⌃N, A               | Ctrl+N, A               |
+| Gabungkan jadual                                  | ⌃N, Z               | Ctrl+N, Z               |
+| Formula pengiraan                                 | ⌃N, F               | Ctrl+N, F               |
+
+Apabila beberapa sel dipilih dalam blok sel, kekunci ubah saiz dikenakan pada semua sel yang dipilih. Pada papan kekunci MacBook, F5 ialah fn+F5. Anda juga boleh menyeret tetikus merentasi sel untuk memilih blok sel. Tanpa blok sel, menekan Shift+anak panah di dalam sel meluaskan pilihan teks, dan apabila melintasi sel bersebelahan ia meluaskan pilihan sel.
 
 ### Pengiraan jadual
 

@@ -10,6 +10,8 @@
  */
 import {
   AI_PROVIDERS,
+  FREE_PARTNER_ID,
+  nextFreePartnerDataConsent,
   aiStreamErrorFields,
   isAiOverloadedError,
   isSubscriptionProvider,
@@ -172,6 +174,51 @@ export function withMeteredAccepted(
 ): AiSettings {
   const settings = normalizeAiSettings(stored)
   return { ...settings, meteredAccepted: { ...settings.meteredAccepted, [provider]: accepted } }
+}
+
+/**
+ * The stored settings with free Solar turned on or off. Turning it on is the
+ * person's press, so it also becomes the AI in use (as a free connection
+ * does); turning it off puts a selection of it back to `auto`.
+ */
+export function withFreePartnerOn(stored: unknown, on: boolean): AiSettings {
+  const { freePartnerOn: _was, ...settings } = normalizeAiSettings(stored)
+  if (on) return { ...settings, provider: FREE_PARTNER_ID, freePartnerOn: true }
+  return {
+    ...settings,
+    provider: settings.provider === FREE_PARTNER_ID ? 'auto' : settings.provider,
+  }
+}
+
+/**
+ * The stored settings with Solar Free's two consent boxes as the person left
+ * them: when (ISO time), the wording version a tick was given under, and when
+ * a box was last ticked and last unticked (`nextFreePartnerDataConsent`).
+ * Both off is kept as such, with its times, so the file records the withdrawal.
+ */
+export function withFreePartnerDataConsent(
+  stored: unknown,
+  consent: { personal: boolean; use: boolean },
+  at: string,
+): AiSettings {
+  const settings = normalizeAiSettings(stored)
+  return {
+    ...settings,
+    freePartnerDataConsent: nextFreePartnerDataConsent(
+      settings.freePartnerDataConsent,
+      consent,
+      at,
+    ),
+  }
+}
+
+/** The stored settings once the service took the withdrawal notice: nothing pending any more */
+export function withoutFreePartnerWithdrawal(stored: unknown): AiSettings {
+  const settings = normalizeAiSettings(stored)
+  const record = settings.freePartnerDataConsent
+  if (!record?.withdrawalPending) return settings
+  const { withdrawalPending: _sent, ...rest } = record
+  return { ...settings, freePartnerDataConsent: rest }
 }
 
 /** The stored settings with one vendor CLI turned off in this app, or back on (decision 0114) */

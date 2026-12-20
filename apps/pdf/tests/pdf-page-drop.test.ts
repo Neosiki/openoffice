@@ -10,6 +10,15 @@ const handlers = new Map<string, IpcHandler>()
 
 let nextWcId = 1
 let lastWcId = 0
+let lastWebContents: {
+  id: number
+  once: ReturnType<typeof vi.fn>
+  on: ReturnType<typeof vi.fn>
+  isDestroyed: ReturnType<typeof vi.fn>
+  send: ReturnType<typeof vi.fn>
+  setWindowOpenHandler: ReturnType<typeof vi.fn>
+  loadURL: ReturnType<typeof vi.fn>
+}
 
 vi.mock('electron', () => ({
   app: { on: vi.fn(), whenReady: vi.fn(() => new Promise(() => {})) },
@@ -17,13 +26,15 @@ vi.mock('electron', () => ({
   shell: {},
   BrowserWindow: class {},
   WebContentsView: class {
-    webContents = {
+    webContents = (lastWebContents = {
       id: (lastWcId = nextWcId++),
       once: vi.fn(),
       on: vi.fn(),
+      isDestroyed: vi.fn(() => false),
+      send: vi.fn(),
       setWindowOpenHandler: vi.fn(),
       loadURL: vi.fn(),
-    }
+    })
   },
   ipcMain: {
     handle: vi.fn((channel: string, handler: IpcHandler) => {
@@ -36,9 +47,9 @@ vi.mock('electron', () => ({
   },
 }))
 
-import { createPdfView } from '../src/main/pdf-main'
+import { createPdfView, requestPdfSaveAs } from '../src/main/pdf-main'
 import { PDF_CHANNELS } from '../src/shared/ipc'
-import type { InsertDroppedPagesResult } from '../src/shared/ipc'
+import type { InsertDroppedPagesResult, SavePdfResult } from '../src/shared/ipc'
 
 let dir: string | null = null
 
@@ -213,5 +224,48 @@ describe('PDFs and pictures dropped on the thumbnails', () => {
     })
     expect(locked).toEqual({ ok: false, error: 'pdf: protected', protected: true })
     expect(readFileSync(a.path)).toEqual(before)
+  })
+
+  it('persists dropped pages immediately so a clean Save As copy includes them', async () => {
+    const a = await openPdf('a.pdf', [600])
+    const wc = lastWebContents
+    const dropped = await insert(a.wcId, {
+      path: a.path,
+      afterPageIndex: 0,
+      items: [{ kind: 'pdf', bytes: await pdfBytes([420, 430], 500) }],
+      paper: { w: 600, h: 800 },
+    })
+    expect(dropped).toEqual({ ok: true, insertedCount: 2, skippedCount: 0 })
+
+    // Re-reading from disk shows the merged pages are already saved without clicking Save
+    expect(await pageSizes(a.path)).toEqual([
+      [600, 800],
+      [420, 500],
+      [430, 500],
+    ])
+
+    // Save As with no pending edits (copyOnly: true) copies the updated file to the new target
+    const copyPath = join(dir!, 'copy.pdf')
+    const saveAsPromise = requestPdfSaveAs(wc as unknown as Electron.WebContents, copyPath)
+    const copyRes = (await handlers.get(PDF_CHANNELS.save)!(
+      { sender: { id: a.wcId } },
+      {
+        path: a.path,
+        targetPath: copyPath,
+        markups: [],
+        drawings: [],
+        formValues: [],
+        stamps: [],
+        copyOnly: true,
+      },
+    )) as SavePdfResult
+    expect(copyRes).toEqual({ ok: true })
+    handlers.get(PDF_CHANNELS.saveAsResult)!({ sender: { id: a.wcId } }, true)
+    expect(await saveAsPromise).toBe(true)
+    expect(await pageSizes(copyPath)).toEqual([
+      [600, 800],
+      [420, 500],
+      [430, 500],
+    ])
   })
 })

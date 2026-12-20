@@ -520,6 +520,7 @@ export const PassageReading = forwardRef<PassageReadingHandle, PassageReadingPro
                         kind={view.blocked.kind}
                         provider={view.blocked.provider}
                         resetsAt={view.blocked.resetsAt}
+                        freeCode={view.blocked.freeCode}
                         message={view.message}
                         settings={settings ?? {}}
                         // no switch to another connection from here: the card is asked again

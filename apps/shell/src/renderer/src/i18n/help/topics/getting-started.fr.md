@@ -2,6 +2,8 @@
 
 GenOffice est une suite bureautique qui fonctionne sur votre machine : une fenêtre, une rangée d’onglets, huit éditeurs — Docs (traitement de texte), Sheets (tableurs), Slides (présentations), PDF, Markdown et texte brut, HTML, HWP/HWPX (documents Hangul) et cartes mentales (.xmind). Chaque éditeur ouvre et enregistre les fichiers dans son propre format : .docx, .xlsx, .pptx, .pdf, .md, .html, .hwp/.hwpx et .xmind. La modification ne nécessite aucun réseau ; les fonctions d’IA, si. L’éditeur de cartes mentales importe aussi les fichiers FreeMind et Freeplane (.mm) comme nouvelles cartes, enregistrées en .xmind.
 
+- **Copier en tant qu’image** (`Ctrl+Shift+C` / `⌘⇧C`) Dans la carte mentale, copie la sélection ou la feuille active entière dans le presse-papiers au format PNG.
+
 ## Aperçu de l’interface
 
 La fenêtre comporte trois parties :

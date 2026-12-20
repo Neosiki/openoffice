@@ -20,4 +20,5 @@ export const ru = {
   noRecent: 'Нет недавних документов',
   searching: 'Поиск…',
   quickLook: 'Быстрый просмотр',
+  deleteFile: 'Переместить в корзину',
 } satisfies Record<keyof typeof zh, string>

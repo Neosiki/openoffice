@@ -9,6 +9,11 @@
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
     <application>
+        <!-- Photo picker pictures for the web view, as copies (PickedPictures.kt) -->
+        <provider
+            android:name="com.ieumoffice.mobile.plugin.PickedPictureProvider"
+            android:authorities="${applicationId}.picked"
+            android:exported="false" />
         <!-- Remove ML Kit auto-init provider so ML Kit is never initialized at app startup;
              MlKitScanRuntime calls MlKit.initialize(applicationContext) lazily on first scan/OCR. -->
         <provider

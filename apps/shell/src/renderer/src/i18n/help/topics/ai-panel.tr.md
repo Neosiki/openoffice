@@ -34,7 +34,7 @@ Docs, Sheets, Slides, Hangul, HTML ve zihin haritası düzenleyicilerinin AI pan
 - **GenOffice belgelerinden ekle**: ekle düğmesinin yanındaki bu düğme aynı listeyi bir pencerede açar; orada birkaç belgeyi işaretleyip hepsini birden ekleyebilirsiniz.
 - Kaydedilmemiş değişiklikleri olan belgeler ve hiç kaydedilmemiş yeni belgeler soluk görünür, seçilemez. Kaydedin ve yeniden seçin — AI kaydedilmiş dosyayı okur.
 - İki belge aynı adı taşıyıp farklı klasörlerdeyse hemen üstündeki klasörün adı eklenir, örneğin `@plan.docx(2. dönem)`, ve o klasör adı AI’a da verilir.
-- PDF ve Markdown düzenleyicilerinde henüz ek yoktur, bu yüzden orada iki yol da kullanılamaz.
+- Her düzenleyicide bir kez `@` yazıp onay kutularıyla veya Tab tuşuyla en fazla 20 belge seçin. Eklemek için Enter, iptal etmek için Esc tuşuna basın.
 
 ## Projeler
 

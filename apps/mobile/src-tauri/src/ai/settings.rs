@@ -1,3 +1,6 @@
+use crate::ai::free_partner::{
+    FREE_PARTNER_HOST, FREE_PARTNER_PATH_PREFIX, FREE_PARTNER_PROVIDER, FreePartnerTokenStore,
+};
 use crate::ai::http::{build_safe_http_client, enforce_https_url, extract_safe_error_code};
 use crate::error::{MobileError, MobileErrorCode, MobileResult};
 use crate::secrets::{SealedVault, is_master_key_error};
@@ -29,6 +32,51 @@ pub struct MobileAiSettingsSnapshot {
     pub subscription_notice_version: u32,
     /// The device key store could not be reached; key presence is unknown (`has_key` false).
     pub key_store_unavailable: bool,
+    /// The person turned Solar Free (`upstage-free`) on.
+    #[serde(default)]
+    pub free_partner_on: bool,
+    /// Solar Free data-collection consent as the webview last saved it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free_partner_data_consent: Option<StoredFreePartnerConsent>,
+}
+
+/// Solar Free data-collection consent (non-secret). The webview computes it and saves it
+/// whole; Rust only checks its size. Missing fields read as false / absent.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct StoredFreePartnerConsent {
+    pub personal: bool,
+    #[serde(rename = "use")]
+    pub use_: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agreed_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub withdrawn_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub withdrawal_pending: Option<bool>,
+}
+
+const FREE_PARTNER_CONSENT_TEXT_MAX: usize = 64;
+
+impl StoredFreePartnerConsent {
+    fn validate(&self) -> MobileResult<()> {
+        let too_long = [&self.at, &self.version, &self.agreed_at, &self.withdrawn_at]
+            .into_iter()
+            .flatten()
+            .any(|text| text.chars().count() > FREE_PARTNER_CONSENT_TEXT_MAX);
+        if too_long {
+            return Err(MobileError::with_detail(
+                MobileErrorCode::InvalidArgument,
+                "mobile.ai.freePartnerConsentInvalid",
+                "consent fields are at most 64 characters",
+            ));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -58,6 +106,15 @@ pub struct MobileAiSettingsPatch {
     pub provider_key_patch: Option<ProviderKeyPatch>,
     #[serde(default)]
     pub subscription_notice_version: Option<u32>,
+    /// Turns Solar Free on or off. Off also moves a Solar Free selection back to `auto`.
+    #[serde(default)]
+    pub free_partner_on: Option<bool>,
+    /// Replaces the Solar Free data-collection consent as a whole.
+    #[serde(default)]
+    pub free_partner_data_consent: Option<StoredFreePartnerConsent>,
+    /// Keeps the saved OpenRouter key and turns its free-models-only guard on or off.
+    #[serde(default)]
+    pub openrouter_free_only: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -88,6 +145,10 @@ struct StoredAiMeta {
     subscription_notice_version: u32,
     #[serde(default)]
     custom_endpoint: Option<StoredCustomEndpoint>,
+    #[serde(default)]
+    free_partner_on: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    free_partner_data_consent: Option<StoredFreePartnerConsent>,
 }
 
 impl Default for StoredAiMeta {
@@ -98,6 +159,8 @@ impl Default for StoredAiMeta {
             providers: BTreeMap::new(),
             subscription_notice_version: 0,
             custom_endpoint: None,
+            free_partner_on: false,
+            free_partner_data_consent: None,
         }
     }
 }
@@ -209,38 +272,136 @@ fn custom_endpoint_view(
     }
 }
 
-pub fn is_supported_mobile_cloud_provider(provider: &str) -> bool {
-    matches!(
-        provider,
-        "openai"
-            | "anthropic"
-            | "gemini"
-            | "openrouter"
-            | "deepseek"
-            | "xai"
-            | "mistral"
-            | "kimi"
-            | "glm"
-            | "qwen"
-            | "upstage"
-            | "exaone"
+pub(crate) struct CloudProvider {
+    pub id: &'static str,
+    host: &'static str,
+    models_path: &'static str,
+    relay_path: Option<&'static str>,
+}
+
+impl CloudProvider {
+    const fn new(id: &'static str, host: &'static str, models_path: &'static str) -> Self {
+        Self {
+            id,
+            host,
+            models_path,
+            relay_path: None,
+        }
+    }
+
+    /// Solar Free: the partner host, only under this app's path. It has no API key; the
+    /// relay attaches the sealed install token instead (`crate::ai::free_partner`).
+    const fn free_partner() -> Self {
+        Self {
+            id: FREE_PARTNER_PROVIDER,
+            host: FREE_PARTNER_HOST,
+            models_path: "/ieum-office-mobile/v1/models",
+            relay_path: Some(FREE_PARTNER_PATH_PREFIX),
+        }
+    }
+
+    const fn opencode(
+        id: &'static str,
+        relay_path: &'static str,
+        models_path: &'static str,
+    ) -> Self {
+        Self {
+            id,
+            host: "opencode.ai",
+            models_path,
+            relay_path: Some(relay_path),
+        }
+    }
+
+    pub(crate) fn accepts_relay_url(&self, host: &str, path: &str) -> bool {
+        self.host == host
+            && self
+                .relay_path
+                .is_none_or(|prefix| path.starts_with(prefix))
+    }
+
+    fn models_url(&self) -> String {
+        format!("https://{}{}", self.host, self.models_path)
+    }
+}
+
+// Keep the allowed destinations aligned with the desktop provider adapters.
+pub(crate) const CLOUD_PROVIDERS: &[CloudProvider] = &[
+    CloudProvider::new("openai", "api.openai.com", "/v1/models"),
+    CloudProvider::new("anthropic", "api.anthropic.com", "/v1/models"),
+    CloudProvider::new(
+        "gemini",
+        "generativelanguage.googleapis.com",
+        "/v1beta/models",
+    ),
+    CloudProvider::new("openrouter", "openrouter.ai", "/api/v1/models"),
+    CloudProvider::new("deepseek", "api.deepseek.com", "/v1/models"),
+    CloudProvider::new("xai", "api.x.ai", "/v1/models"),
+    CloudProvider::new("mistral", "api.mistral.ai", "/v1/models"),
+    CloudProvider::new("kimi", "api.moonshot.ai", "/v1/models"),
+    CloudProvider::new("glm", "open.bigmodel.cn", "/api/paas/v4/models"),
+    CloudProvider::new(
+        "qwen",
+        "dashscope.aliyuncs.com",
+        "/compatible-mode/v1/models",
+    ),
+    CloudProvider::new("upstage", "api.upstage.ai", "/v1/models"),
+    CloudProvider::new("exaone", "api.exaone.ai", "/v1/models"),
+    CloudProvider::new("doubao", "ark.cn-beijing.volces.com", "/api/v3/models"),
+    CloudProvider::new("mimo", "api.xiaomimimo.com", "/v1/models"),
+    CloudProvider::new("hunyuan", "tokenhub.tencentcloudmaas.com", "/v1/models"),
+    CloudProvider::new("ling", "api.ant-ling.com", "/v1/models"),
+    CloudProvider::new("spark", "maas-api.cn-huabei-1.xf-yun.com", "/v2/models"),
+    CloudProvider::new("longcat", "api.longcat.chat", "/openai/v1/models"),
+    CloudProvider::new("minimax", "api.minimax.io", "/v1/models"),
+    CloudProvider::new("requesty", "router.requesty.ai", "/v1/models"),
+    CloudProvider::new("opper", "api.opper.ai", "/v3/compat/models"),
+    CloudProvider::new("cheaperinference", "api.cheaperinference.com", "/v1/models"),
+    CloudProvider::new("atlascloud", "api.atlascloud.ai", "/v1/models"),
+    CloudProvider::new("runcrate", "api.runcrate.ai", "/v1/models"),
+    CloudProvider::new("cloudgpu", "cloudgpu.app", "/v1/models"),
+    CloudProvider::new("siliconflow", "api.siliconflow.cn", "/v1/models"),
+    CloudProvider::new("ppio", "api.ppio.com", "/openai/v1/models"),
+    CloudProvider::opencode("opencode-zen", "/zen/v1/", "/zen/v1/models"),
+    CloudProvider::opencode("opencode-go", "/zen/go/v1/", "/zen/go/v1/models"),
+    CloudProvider::new("commandcode", "api.commandcode.ai", "/provider/v1/models"),
+    CloudProvider::free_partner(),
+];
+
+fn cloud_provider(id: &str) -> Option<&'static CloudProvider> {
+    CLOUD_PROVIDERS.iter().find(|provider| provider.id == id)
+}
+
+/// A provider the relay may reach. Includes Solar Free (`upstage-free`), which has no
+/// API key: see [`is_key_provider`] for the key paths.
+pub(crate) fn is_supported_mobile_cloud_provider(provider: &str) -> bool {
+    cloud_provider(provider).is_some()
+}
+
+/// A provider whose API key can be saved and checked. Solar Free is not one.
+fn is_key_provider(provider: &str) -> bool {
+    provider != FREE_PARTNER_PROVIDER && is_supported_mobile_cloud_provider(provider)
+}
+
+fn free_partner_off() -> MobileError {
+    MobileError::with_detail(
+        MobileErrorCode::InvalidArgument,
+        "mobile.ai.freePartnerOff",
+        "turn Solar Free on before selecting it",
     )
 }
 
-pub fn provider_models_url(provider: &str) -> MobileResult<&'static str> {
-    match provider {
-        "openai" => Ok("https://api.openai.com/v1/models"),
-        "anthropic" => Ok("https://api.anthropic.com/v1/models"),
-        "gemini" => Ok("https://generativelanguage.googleapis.com/v1beta/models"),
-        "openrouter" => Ok("https://openrouter.ai/api/v1/models"),
-        "deepseek" => Ok("https://api.deepseek.com/v1/models"),
-        "xai" => Ok("https://api.x.ai/v1/models"),
-        "mistral" => Ok("https://api.mistral.ai/v1/models"),
-        _ => Err(MobileError::with_detail(
-            MobileErrorCode::InvalidArgument,
-            "mobile.ai.unsupportedProvider",
-            "provider is not supported on mobile",
+fn check_key_status(status: u16) -> MobileResult<()> {
+    match status {
+        401 | 403 => Err(MobileError::new(
+            MobileErrorCode::AuthDenied,
+            "mobile.ai.invalidKey",
         )),
+        429 => Err(MobileError::new(
+            MobileErrorCode::RateLimited,
+            "mobile.ai.rateLimited",
+        )),
+        _ => Ok(()),
     }
 }
 
@@ -307,6 +468,11 @@ impl MobileAiSettingsStore {
         self.vault.write_sealed(VAULT_SLOT_API_KEYS, keys)
     }
 
+    /// The sealed Solar Free install token, kept in the same vault as the keys.
+    pub fn free_partner_tokens(&self) -> FreePartnerTokenStore {
+        FreePartnerTokenStore::new(self.vault.clone())
+    }
+
     pub fn get_api_key(&self, provider: &str) -> MobileResult<Option<String>> {
         let keys = self.load_keys()?;
         Ok(keys.get(provider).cloned())
@@ -326,8 +492,9 @@ impl MobileAiSettingsStore {
         let (keys, key_store_unavailable) = self.load_keys_for_view()?;
         let mut configured = BTreeMap::new();
         for (provider, pmeta) in &meta.providers {
-            // The self-hosted server is configured by its base URL alone (added below).
-            if provider == CUSTOM_PROVIDER {
+            // The self-hosted server is configured by its base URL alone (added below);
+            // Solar Free has no key and shows through `free_partner_on`.
+            if provider == CUSTOM_PROVIDER || provider == FREE_PARTNER_PROVIDER {
                 continue;
             }
             let has_key = keys
@@ -347,6 +514,7 @@ impl MobileAiSettingsStore {
         }
         for (provider, key) in &keys {
             if provider != CUSTOM_PROVIDER
+                && provider != FREE_PARTNER_PROVIDER
                 && !key.trim().is_empty()
                 && !configured.contains_key(provider)
             {
@@ -383,6 +551,8 @@ impl MobileAiSettingsStore {
             chatgpt_visible,
             subscription_notice_version: meta.subscription_notice_version,
             key_store_unavailable,
+            free_partner_on: meta.free_partner_on,
+            free_partner_data_consent: meta.free_partner_data_consent,
         })
     }
 
@@ -396,6 +566,15 @@ impl MobileAiSettingsStore {
         // still work while the device key store is unavailable.
         let mut changed_keys: Option<BTreeMap<String, String>> = None;
 
+        if let Some(consent) = patch.free_partner_data_consent {
+            consent.validate()?;
+            meta.free_partner_data_consent = Some(consent);
+        }
+        // Applied before the selection so one patch can turn Solar Free on and select it.
+        if let Some(on) = patch.free_partner_on {
+            meta.free_partner_on = on;
+        }
+
         if let Some(selected) = patch.selected_provider {
             if selected == "claude-code" || selected == "codex" {
                 return Err(MobileError::with_detail(
@@ -406,6 +585,9 @@ impl MobileAiSettingsStore {
             }
             if selected == CUSTOM_PROVIDER && meta.custom_endpoint.is_none() {
                 return Err(custom_not_configured());
+            }
+            if selected == FREE_PARTNER_PROVIDER && !meta.free_partner_on {
+                return Err(free_partner_off());
             }
             if selected != "auto"
                 && selected != "chatgpt"
@@ -420,6 +602,9 @@ impl MobileAiSettingsStore {
             }
             meta.selected_provider = selected;
         }
+        if !meta.free_partner_on && meta.selected_provider == FREE_PARTNER_PROVIDER {
+            meta.selected_provider = "auto".to_string();
+        }
 
         if let Some(key_patch) = patch.provider_key_patch {
             if key_patch.provider == CUSTOM_PROVIDER {
@@ -430,7 +615,7 @@ impl MobileAiSettingsStore {
                     "set the self-hosted server key with the custom endpoint command",
                 ));
             }
-            if !is_supported_mobile_cloud_provider(&key_patch.provider) {
+            if !is_key_provider(&key_patch.provider) {
                 return Err(MobileError::with_detail(
                     MobileErrorCode::InvalidArgument,
                     "mobile.ai.unsupportedProvider",
@@ -471,6 +656,35 @@ impl MobileAiSettingsStore {
                 }
             }
             changed_keys = Some(keys);
+        }
+
+        // Before the model, so one patch can turn the guard on and name a free model.
+        if let Some(free_only) = patch.openrouter_free_only {
+            let has_key = match &changed_keys {
+                Some(keys) => keys.contains_key("openrouter"),
+                None => self.load_keys()?.contains_key("openrouter"),
+            };
+            if !has_key {
+                return Err(MobileError::new(
+                    MobileErrorCode::AuthNotConfigured,
+                    "mobile.ai.missingKey",
+                ));
+            }
+            meta.providers
+                .entry("openrouter".to_string())
+                .or_insert_with(|| StoredProviderMeta {
+                    free_only: None,
+                    models: Vec::new(),
+                })
+                .free_only = Some(free_only);
+            if free_only
+                && meta
+                    .model_by_provider
+                    .get("openrouter")
+                    .is_some_and(|model| !model.ends_with(":free"))
+            {
+                meta.model_by_provider.remove("openrouter");
+            }
         }
 
         if let Some(model_patch) = patch.model_patch {
@@ -622,14 +836,17 @@ impl MobileAiSettingsStore {
         free_only: Option<bool>,
         endpoint_override: Option<(&str, bool)>,
     ) -> MobileResult<ValidateKeyResult> {
-        // The self-hosted server's models are listed by the webview through the relay.
-        if provider == CUSTOM_PROVIDER || !is_supported_mobile_cloud_provider(provider) {
-            return Err(MobileError::with_detail(
-                MobileErrorCode::InvalidArgument,
-                "mobile.ai.unsupportedProvider",
-                "provider is not supported on mobile",
-            ));
-        }
+        // The self-hosted server's models are listed by the webview through the relay;
+        // Solar Free has no key to check.
+        let config = cloud_provider(provider)
+            .filter(|_| is_key_provider(provider))
+            .ok_or_else(|| {
+                MobileError::with_detail(
+                    MobileErrorCode::InvalidArgument,
+                    "mobile.ai.unsupportedProvider",
+                    "provider is not supported on mobile",
+                )
+            })?;
         if api_key.trim().is_empty() {
             return Err(MobileError::with_detail(
                 MobileErrorCode::InvalidArgument,
@@ -637,12 +854,30 @@ impl MobileAiSettingsStore {
                 "API key must not be empty",
             ));
         }
-        let (raw_url, allow_loopback) = match endpoint_override {
-            Some((u, lb)) => (u, lb),
-            None => (provider_models_url(provider)?, false),
-        };
+        let models_url = config.models_url();
+        let (raw_url, allow_loopback) = endpoint_override.unwrap_or((&models_url, false));
         let url = enforce_https_url(raw_url, allow_loopback)?;
         let client = build_safe_http_client(20)?;
+        let network_error =
+            |_| MobileError::new(MobileErrorCode::NetworkError, "mobile.ai.networkError");
+        if provider == "opencode-go" && endpoint_override.is_none() {
+            // The public model list does not check that the key has access to Go.
+            let usage = client
+                .get("https://opencode.ai/inference/go/v1/usage")
+                .header("user-agent", "IeumOffice-Mobile")
+                .bearer_auth(api_key.trim())
+                .send()
+                .await
+                .map_err(network_error)?;
+            check_key_status(usage.status().as_u16())?;
+            if !usage.status().is_success() {
+                return Err(MobileError::with_detail(
+                    MobileErrorCode::NetworkError,
+                    "mobile.ai.validateFailed",
+                    format!("http_{}", usage.status().as_u16()),
+                ));
+            }
+        }
         let mut req = client.get(url.as_str()).header("accept", "application/json");
         if provider == "gemini" {
             req = req.header("x-goog-api-key", api_key.trim());
@@ -654,27 +889,30 @@ impl MobileAiSettingsStore {
             req = req.bearer_auth(api_key.trim());
         }
 
-        let resp = req.send().await.map_err(|_| {
-            MobileError::new(MobileErrorCode::NetworkError, "mobile.ai.networkError")
-        })?;
-        let status = resp.status().as_u16();
-        if status == 401 || status == 403 {
-            return Err(MobileError::new(
-                MobileErrorCode::AuthDenied,
-                "mobile.ai.invalidKey",
-            ));
+        if config.relay_path.is_some() {
+            req = req
+                .header("user-agent", "IeumOffice-Mobile")
+                .header("x-opencode-session", uuid::Uuid::new_v4().to_string());
         }
-        if status == 429 {
-            return Err(MobileError::new(
-                MobileErrorCode::RateLimited,
-                "mobile.ai.rateLimited",
-            ));
+
+        let resp = req.send().await.map_err(network_error)?;
+        let status = resp.status().as_u16();
+        check_key_status(status)?;
+        // Some chat endpoints do not implement model discovery. The picker can use
+        // the desktop catalog without making a paid completion to test the key.
+        if matches!(status, 404 | 405 | 501) {
+            return Ok(ValidateKeyResult {
+                ok: true,
+                models: Vec::new(),
+            });
         }
         let body: serde_json::Value = resp.json().await.map_err(|_| {
             MobileError::new(MobileErrorCode::NetworkError, "mobile.ai.invalidModelResponse")
         })?;
         if !(200..300).contains(&status) {
-            let code = extract_safe_error_code(&body).unwrap_or_else(|| format!("http_{status}"));
+            let code = extract_safe_error_code(&body)
+                .filter(|code| !code.contains(api_key.trim()))
+                .unwrap_or_else(|| format!("http_{status}"));
             return Err(MobileError::with_detail(
                 MobileErrorCode::NetworkError,
                 "mobile.ai.validateFailed",
@@ -702,9 +940,13 @@ impl MobileAiSettingsStore {
             }
         }
 
-        if provider == "openrouter" && free_only == Some(true) {
-            models.retain(|m| m.ends_with(":free"));
-        }
+        models.retain(|id| {
+            !id.is_empty()
+                && id.len() <= 256
+                && !id.contains(api_key.trim())
+                && (provider != "openrouter" || free_only != Some(true) || id.ends_with(":free"))
+        });
+        models.truncate(2_000);
         Ok(ValidateKeyResult { ok: true, models })
     }
 }

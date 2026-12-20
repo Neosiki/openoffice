@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildPageSystemPrompt,
   TEMPLATE_DEVICES_EXEMPTION,
+  TEMPLATE_TABLE_FORMAT,
 } from '../src/renderer/ai/page-system-prompt'
 
 const baseline = JSON.parse(
@@ -39,16 +40,19 @@ describe('page writer system prompt', () => {
   )
 
   it.each(sizes)(
-    'adds only the exemption, after the unchanged text, when a template applies ($key)',
+    'adds only the exemption and the table format, after the unchanged text, when a template applies ($key)',
     ({ key, canvasW, canvasH }) => {
       const prompt = buildPageSystemPrompt({ canvasW, canvasH, templateDevices: true })
-      expect(prompt).toBe(`${baseline[key]}\n${TEMPLATE_DEVICES_EXEMPTION}`)
+      expect(prompt).toBe(
+        `${baseline[key]}\n${TEMPLATE_DEVICES_EXEMPTION}\n${TEMPLATE_TABLE_FORMAT}`,
+      )
     },
   )
 
   it('the exemption text never reaches a request without a template', () => {
     const plain = buildPageSystemPrompt({ canvasW: 1280, canvasH: 720 })
     expect(plain).not.toContain(TEMPLATE_DEVICES_EXEMPTION)
+    expect(plain).not.toContain('"type":"table"')
     expect(plain).not.toContain('design template')
   })
 

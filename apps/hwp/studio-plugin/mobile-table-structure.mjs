@@ -187,6 +187,29 @@ function clampedCellAfterDelete(
   }
 }
 
+/**
+ * A row or column put in shifts the cells' numbers, and the studio's commands leave the caret at
+ * its old number, which is another cell by then. Puts it back into the cell it was in.
+ */
+function keepCellAfterInsert(services, row, col) {
+  const ctx = tableContext(services)
+  if (!ctx || ctx.inBlock || !ctx.pos) return
+  const { ih, cursor, pos, sec, ppi, ci, bridge } = ctx
+  const cell = readBboxes(bridge, sec, ppi, ci).find((b) => b.row === row && b.col === col)
+  if (!cell || cell.cellIdx === pos.cellIndex) return
+  const last = (pos.cellPath?.length ?? 0) - 1
+  cursor.moveTo?.({
+    ...pos,
+    // the place on the page belongs to the cell the caret was sent to
+    cursorRect: undefined,
+    cellIndex: cell.cellIdx,
+    cellPath: pos.cellPath?.map((entry, index) =>
+      index === last ? { ...entry, cellIndex: cell.cellIdx } : { ...entry },
+    ),
+  })
+  ih.updateCaret?.(true)
+}
+
 function findCellAtClientPoint(ih, bboxes, x, y, nearestFallback = false) {
   if (!Number.isFinite(x) || !Number.isFinite(y) || !bboxes.length) return null
   const point = ih.pagePointFromClientPoint?.(x, y)
@@ -421,6 +444,10 @@ export function createMobileTableStructure() {
         const commandId =
           request.action === 'insertRowAbove' ? 'table:insert-row-above' : 'table:insert-row-below'
         const dispatched = dispatchCommand(ih, commandId)
+        if (dispatched) {
+          const shift = request.action === 'insertRowAbove' ? 1 : 0
+          keepCellAfterInsert(services, stateBefore.row + shift, stateBefore.col)
+        }
         const stateAfter = readMobileTableState(services)
         const ok = Boolean(
           dispatched && stateAfter !== null && stateAfter.rowCount > stateBefore.rowCount,
@@ -434,6 +461,10 @@ export function createMobileTableStructure() {
         const commandId =
           request.action === 'insertColLeft' ? 'table:insert-col-left' : 'table:insert-col-right'
         const dispatched = dispatchCommand(ih, commandId)
+        if (dispatched) {
+          const shift = request.action === 'insertColLeft' ? 1 : 0
+          keepCellAfterInsert(services, stateBefore.row, stateBefore.col + shift)
+        }
         const stateAfter = readMobileTableState(services)
         const ok = Boolean(
           dispatched && stateAfter !== null && stateAfter.colCount > stateBefore.colCount,

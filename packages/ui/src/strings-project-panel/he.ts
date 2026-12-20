@@ -46,6 +46,7 @@ export const he = {
   editorHtml: 'HTML',
   editorMindmap: 'מפת חשיבה',
   editorWhiteboard: 'לוח לבן',
+  editorImage: 'תמונה',
   editorHwp: 'HWP',
   editorEpub: 'EPUB',
   editorHome: 'בית',

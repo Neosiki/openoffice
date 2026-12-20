@@ -1,4 +1,5 @@
 import type { MarkdownTokenizer } from '@tiptap/core'
+import { orderedListBeforeDate, startsWithKoreanDate } from '@genoffice/ui/korean-markdown'
 
 /**
  * The stock list / table markdown tokenizers split the *whole remaining
@@ -55,8 +56,15 @@ function boundList(base: MarkdownTokenizer, item: RegExp): MarkdownTokenizer {
   return { ...base, tokenize }
 }
 
+/** A line that starts with a date (`2026. 3. 2.`) is text, and a list ends before one. */
 export function boundOrderedList(base: MarkdownTokenizer): MarkdownTokenizer {
-  return boundList(base, ORDERED_ITEM)
+  const bounded = boundList(base, ORDERED_ITEM)
+  const tokenize: Tokenize = function (this: unknown, src, tokens, lexer) {
+    const first = firstNonBlankLine(src)
+    if (!ORDERED_ITEM.test(first) || startsWithKoreanDate(first)) return undefined
+    return bounded.tokenize.call(this, orderedListBeforeDate(src), tokens, lexer)
+  }
+  return { ...bounded, tokenize }
 }
 
 export function boundTaskList(base: MarkdownTokenizer): MarkdownTokenizer {

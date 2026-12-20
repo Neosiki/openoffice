@@ -158,6 +158,7 @@ export interface QuickLookWindowApi {
   step(delta: -1 | 1): Promise<void>
   openInEditor(): Promise<void>
   revealInFolder(): Promise<void>
+  deleteFile(): Promise<void>
   close(): Promise<void>
 }
 
@@ -172,5 +173,6 @@ export const QUICK_LOOK_WINDOW_CHANNELS = {
   step: 'quick-look:step',
   openInEditor: 'quick-look:open-in-editor',
   revealInFolder: 'quick-look:reveal-in-folder',
+  deleteFile: 'quick-look:delete-file',
   close: 'quick-look:close',
 } as const

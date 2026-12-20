@@ -353,6 +353,10 @@ class PackageEditor {
     if (!this.addedPaths.delete(path)) this.removed.add(path)
   }
 
+  removedPaths(): readonly string[] {
+    return [...this.removed]
+  }
+
   async canPatch(path: string): Promise<boolean> {
     if (this.overlay.has(path)) return true
     return this.source.canPatch?.(path) ?? true
@@ -3257,7 +3261,17 @@ function expandWorksheetDimensionToCells(worksheetXml: string): string {
   if (dimension) {
     return worksheetXml.replace(/(<dimension\b[^>]*\bref=")[^"]+("[^>]*\/?>)/, `$1${reference}$2`)
   }
-  return worksheetXml.replace(/(<worksheet\b[^>]*>)/, `$1<dimension ref="${reference}"/>`)
+  // CT_Worksheet order is sheetPr?, dimension?, sheetViews?, sheetFormatPr?, cols*,
+  // sheetData. Excel refuses a workbook whose dimension precedes sheetPr, so the new
+  // element goes before the first later sibling. Comments and processing
+  // instructions are skipped so a commented-out tag is never the anchor.
+  const anchor = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<(?:sheetViews|sheetFormatPr|cols|sheetData)\b/g
+  for (const match of worksheetXml.matchAll(anchor)) {
+    if (match[0].startsWith('<!') || match[0].startsWith('<?')) continue
+    const at = match.index
+    return worksheetXml.slice(0, at) + `<dimension ref="${reference}"/>` + worksheetXml.slice(at)
+  }
+  return worksheetXml
 }
 
 function serializeStyledCell(

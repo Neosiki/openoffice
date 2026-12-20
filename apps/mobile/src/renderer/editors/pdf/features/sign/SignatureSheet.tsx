@@ -302,6 +302,7 @@ export function SignatureSheet({
               <input
                 type="checkbox"
                 className="mobile-switch"
+                aria-label={t('pdfSignBw')}
                 checked={bw}
                 disabled={!picture}
                 onChange={(e) => setBw(e.target.checked)}
@@ -314,6 +315,7 @@ export function SignatureSheet({
           <input
             type="checkbox"
             className="mobile-switch"
+            aria-label={t('pdfSignRemember')}
             checked={remember}
             onChange={(e) => setRemember(e.target.checked)}
             data-testid="pdf-sign-remember"

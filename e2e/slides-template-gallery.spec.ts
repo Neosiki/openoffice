@@ -131,22 +131,26 @@ test('blank deck: browse, retry a real sample and explicitly apply while keeping
     const apply = dialog.locator('[data-template-apply]')
     const detail = dialog.locator('[data-preview-template]')
     const activePreview = detail.locator('[data-preview-role]')
-    await expect(dialog.locator(BUILTINS)).toHaveCount(62)
-    await expect(dialog.getByRole('status')).toHaveText('템플릿 62개')
+    await expect(dialog.locator(BUILTINS)).toHaveCount(63)
+    await expect(dialog.getByRole('status')).toHaveText('템플릿 63개')
+    await expect(dialog.locator(BUILTINS).first()).toHaveAttribute(
+      'data-template-id',
+      'research-talk',
+    )
     await expect(search).toBeFocused()
     await expect(activePreview.locator('canvas')).toBeVisible()
     await expect
       .poll(async () => (await probe(log)).requests.filter(([, , role]) => role !== 'cover'))
       .toEqual(
         expect.arrayContaining([
-          ['coral', 'ko', 'body'],
-          ['coral', 'ko', 'analysis'],
+          ['research-talk', 'ko', 'body'],
+          ['research-talk', 'ko', 'analysis'],
         ]),
       )
     const initial = (await probe(log)).requests
     expect(
       new Set(initial.filter(([, , role]) => role === 'cover').map(([id]) => id)).size,
-    ).toBeLessThan(62)
+    ).toBeLessThan(63)
     const failedCard = dialog.locator(`[data-template-id="${failedCoverId}"]`).locator('..')
     await failedCard.getByRole('button', { name: '다시 시도' }).click()
     await expect(failedCard.locator('canvas')).toBeVisible()
@@ -164,13 +168,13 @@ test('blank deck: browse, retry a real sample and explicitly apply while keeping
     await expect(dialog.locator('[data-template-id="' + PRECISION + '"]')).toBeAttached()
     const filteredCount = await dialog.locator(BUILTINS).count()
     expect(filteredCount).toBeGreaterThan(1)
-    expect(filteredCount).toBeLessThan(62)
+    expect(filteredCount).toBeLessThan(63)
 
     await search.fill('no-such-gallery-template')
     await expect(dialog.locator(BUILTINS)).toHaveCount(0)
     await expect(apply).toBeDisabled()
     await dialog.getByRole('button', { name: '검색과 필터 지우기' }).click()
-    await expect(dialog.locator(BUILTINS)).toHaveCount(62)
+    await expect(dialog.locator(BUILTINS)).toHaveCount(63)
     await search.press('Escape')
     await expect(dialog).toBeHidden()
     await expect(browse).toBeFocused()
@@ -273,8 +277,8 @@ test('existing deck: dark narrow gallery uses English samples for Japanese UI an
     const chip = page.locator(CHIP)
     await chip.click()
     const dialog = page.getByRole('dialog', { name: 'テンプレートを選ぶ' })
-    await expect(dialog.locator(BUILTINS)).toHaveCount(62)
-    await expect(dialog.getByRole('status')).toHaveText('テンプレート（63件）')
+    await expect(dialog.locator(BUILTINS)).toHaveCount(63)
+    await expect(dialog.getByRole('status')).toHaveText('テンプレート（64件）')
     const search = dialog.locator('[data-template-search]')
     const detail = dialog.locator('[data-preview-template]')
     await search.fill('Precision Briefing')
@@ -340,7 +344,9 @@ type GenerationRequest = {
 async function scriptGeneration(app: ElectronApplication, log: string) {
   await writeFile(log, '')
   await stubAiReady(app)
-  await app.evaluate(
+  // The Electron inspector awaits even synchronous results. A handle passes the
+  // same promise held by the cancel handler through to it without rewrapping it.
+  const installation = await app.evaluateHandle(
     ({ ipcMain }, { logPath, requests, titles }) => {
       const fs = process.getBuiltinModule('node:fs') as typeof import('node:fs')
       const colors = ['#54E8EE', '#E76EE7']
@@ -380,8 +386,9 @@ async function scriptGeneration(app: ElectronApplication, log: string) {
         ],
       })
       let child = 0
+      const installed = Promise.resolve()
       ipcMain.removeHandler('ai:stream-cancel')
-      ipcMain.handle('ai:stream-cancel', () => undefined)
+      ipcMain.handle('ai:stream-cancel', () => installed)
       ipcMain.removeHandler('ai:stream')
       ipcMain.handle('ai:stream', (event, request: GenerationRequest & { requestId: string }) => {
         const { system, messages, tools } = request
@@ -439,6 +446,7 @@ async function scriptGeneration(app: ElectronApplication, log: string) {
         }
         send({ type: 'done', stopReason: 'end_turn' })
       })
+      return installed
     },
     {
       logPath: log,
@@ -446,6 +454,7 @@ async function scriptGeneration(app: ElectronApplication, log: string) {
       titles: [GENERATED_TITLE, REGENERATED_TITLE],
     },
   )
+  await installation.dispose()
 }
 
 async function generationRequests(log: string): Promise<GenerationRequest[]> {

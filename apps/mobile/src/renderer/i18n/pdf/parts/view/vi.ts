@@ -11,6 +11,7 @@ export const vi = {
   pdfViewPageBroken: 'Không thể hiển thị trang này',
   pdfViewPageLabel: 'Trang {page}',
   pdfViewPageIndicator: 'Trang {page} / {count}',
+  pdfViewFastScrollbar: 'Thanh cuộn nhanh',
   pdfViewInternalLink: 'Đi đến trang được liên kết',
   pdfViewPasswordTitle: 'Tệp PDF này đã được mã hóa',
   pdfViewPasswordBody: '"{name}" được bảo vệ bằng mật khẩu. Nhập mật khẩu để mở.',

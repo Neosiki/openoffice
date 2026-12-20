@@ -22,9 +22,12 @@ import { formatAiBytes } from './settingsText'
 export function AiResultsRows({
   client,
   aiEnabled = true,
+  onBytes,
 }: {
   readonly client: MobileAiCommandClient
   readonly aiEnabled?: boolean
+  /** Told what the store holds each time it is read. */
+  readonly onBytes?: (bytes: number) => void
 }) {
   const { t, lang } = useMobileLocale()
   const run = useSyncExternalStore(subscribeMobileAiRunState, mobileAiRunState, mobileAiRunState)
@@ -46,6 +49,10 @@ export function AiResultsRows({
   useEffect(() => {
     void reload()
   }, [reload])
+
+  useEffect(() => {
+    if (size) onBytes?.(size.bytes)
+  }, [size, onBytes])
 
   const cancel = useCallback(() => setConfirming(false), [])
 
@@ -78,21 +85,25 @@ export function AiResultsRows({
       : ''
 
   return (
-    <div className="mobile-card" data-testid="ai-results-card">
-      <h3 className="mobile-card-subtitle">{t('aiResultsTitle')}</h3>
-      <div className="mobile-list-row ai-set-results-row" data-testid="ai-results-row">
-        <span className="mobile-set-label" data-testid="ai-results-size">
-          {sizeText}
+    <div className="ai-set-results" data-testid="ai-results-card">
+      <div className="mobile-set-row" data-testid="ai-results-row">
+        <span className="ds-row-text">
+          <span className="mobile-set-label">{t('aiResultsTitle')}</span>
+          <span className="ds-row-hint" data-testid="ai-results-size">
+            {empty ? t('homeSetStorageEmpty') : sizeText}
+          </span>
         </span>
-        <Button
-          variant="secondary"
-          className="mobile-btn-danger-text"
-          disabled={run.running || busy || empty}
-          onClick={() => setConfirming(true)}
-          data-testid="ai-results-clear"
-        >
-          {t('aiClear')}
-        </Button>
+        {!empty && (
+          <Button
+            variant="secondary"
+            aria-label={`${t('aiResultsTitle')}: ${t('aiClear')}`}
+            disabled={run.running || busy}
+            onClick={() => setConfirming(true)}
+            data-testid="ai-results-clear"
+          >
+            {t('aiClear')}
+          </Button>
+        )}
       </div>
       {run.running && (
         <p className="ai-set-hint" data-testid="ai-results-busy">

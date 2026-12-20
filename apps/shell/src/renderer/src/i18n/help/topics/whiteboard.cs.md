@@ -2,6 +2,8 @@
 
 Editor tabule otevírá soubory `.whiteboard` v záložce. Můžete na něm rozvrhovat lepící lístky, text, tvary, spojnice, tabulky, nálepky, obrázky, karty odkazů a ruční tahy perem na nekonečných volných plochách i pevných stránkách, vkládat stránky PDF jako pozadí, exportovat do obrázků či PDF a pracovat s panelem AI. Vše běží lokálně ve vašem počítači.
 
+- **Kopírovat jako obrázek** (`Ctrl+Shift+C` / `⌘⇧C`) Příkaz zkopíruje vybrané prvky nebo celou aktuální stránku do schránky jako PNG.
+
 ## Otevírání a vytváření
 
 - Nová tabule začíná jako volná nekonečná plocha z dlaždice **Tabule** na domovské obrazovce nebo přes Nový v nabídce Soubor.

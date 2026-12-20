@@ -2,6 +2,8 @@
 
 O editor de quadro branco abre arquivos `.whiteboard` em uma aba. Você pode organizar notas adesivas, texto, formas, conectores, tabelas, adesivos, imagens, cartões de link e traços livres à mão em quadros infinitos ou páginas fixas, trazer páginas de PDF como plano de fundo, exportar como imagem ou PDF e trabalhar com o painel de IA. Tudo roda localmente no seu PC.
 
+- **Copiar como imagem** (`Ctrl+Shift+C` / `⌘⇧C`) Copia os objetos selecionados ou a página atual inteira para a área de transferência como PNG.
+
 ## Abrir e criar
 
 - Um novo quadro começa como quadro livre infinito pelo bloco **Quadro branco** na tela inicial ou em Novo no menu Arquivo.

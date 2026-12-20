@@ -10,7 +10,9 @@ L'editor PDF ha cinque schede nella barra multifunzione: **Home / Annota / Modif
 - Spostare la vista: attiva lo **Strumento Mano** (schede Home e Visualizza) e trascina per spostare la pagina in ogni direzione. Finché è attivo, il trascinamento non seleziona testo e un semplice clic apre comunque i link. Trascinare tenendo premuto il tasto centrale (rotellina) sposta la vista anche senza lo strumento. Esc o un altro strumento lo disattiva. Senza testo selezionato, H lo attiva o lo disattiva. Un solo clic con il tasto centrale avvia lo scorrimento automatico.
 - Rotazione: per singola pagina o per tutte dal menu Pagine; le rotazioni vengono riscritte al salvataggio.
 - Ricerca: ctrl+F a testo completo con tutte le occorrenze evidenziate.
+- Sostituisci: fare clic sulla freccia a sinistra della barra di ricerca o premere ctrl+H per aprire la riga di sostituzione. **Sostituisci** cambia l’occorrenza corrente e **Sostituisci tutto** l’intero documento; basta un solo annullamento per tornare indietro. Se il nuovo testo ha una lunghezza diversa, il resto della riga si sposta, ma nulla va a capo. Il risultato indica le pagine in cui una riga può uscire dall’area di testo o coprire il testo vicino. Le parole nelle immagini scansionate non vengono sostituite.
 - PDF cifrati: una richiesta della password (in una piccola finestra separata) li apre; la password viene usata solo per questa sessione. Puoi modificare e salvare un documento così; il salvataggio mantiene la password. **Annota → Proteggi** imposta, cambia o rimuove la password e ciò che i lettori possono fare.
+- Nella scheda **Visualizza**, scegli **Presenta** o premi F5 per iniziare a schermo intero dalla prima pagina. Ctrl+F5 inizia dalla pagina corrente. Usa Pag Su (Page Up) e Pag Giù (Page Down) per andare alla pagina precedente o successiva. Premi Esc per uscire.
 
 ## Selezione del testo e marcatura (Annota)
 
@@ -65,7 +67,7 @@ Strumenti di disegno: **inchiostro, rettangolo, ellisse, linea, freccia, nota**,
 - **Firma come immagine**: posiziona un'immagine come firma.
 - Le firme salvate si possono riutilizzare.
 - **Firma con certificato** (scheda Annota): firma con un certificato dall'archivio di sistema o da un file .p12/.pfx; mostra facoltativamente la firma sulla pagina e certifica facoltativamente il documento contro modifiche successive.
-- Firmare scrive sempre un **nuovo file** (aggiornamento incrementale — le firme precedenti restano valide) e apre la copia firmata al suo posto. Salva prima: una firma copre il file così come è su disco.
+- Firmare scrive sempre un **nuovo file** (aggiornamento incrementale — le firme precedenti restano valide) e apre la copia firmata al suo posto. Salva prima: una firma copre il file così come è su disco. Modificare un PDF firmato e salvarlo rende non valida la firma. Prima viene chiesta conferma e il salvataggio automatico non tocca il file. Usa **Salva con nome** per conservare il file firmato.
 - Un banner sopra il documento elenca le firme esistenti; **Visualizza firme** mostra validità, copertura e catena di certificati di ciascuna. La revoca (CRL/OCSP) non è verificata.
 
 ## Operazioni sulle pagine (Pagine)

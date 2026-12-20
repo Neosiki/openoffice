@@ -869,6 +869,20 @@ export async function checkForUpdatesNow(): Promise<void> {
   manualCheckInFlight = true
   try {
     const lang = getUiLang()
+    if (process.windowsStore) {
+      try {
+        await shell.openExternal('ms-windows-store://downloadsandupdates')
+      } catch (err) {
+        log('opening Microsoft Store failed:', (err as Error)?.message ?? err)
+        await dialog.showMessageBox({
+          type: 'warning',
+          title: tUpd(lang, 'updTitle'),
+          message: tUpd(lang, 'updCheckFailed'),
+          buttons: ['OK'],
+        })
+      }
+      return
+    }
     if (fakeShowAgain) {
       fakeShowAgain()
       return
@@ -942,7 +956,8 @@ export function initAutoUpdater(
   // latest-linux.yml. On Linux the updater only works for AppImage runs
   // (electron-updater's AppImageUpdater needs the APPIMAGE env var the
   // AppImage runtime sets); deb installs update manually via apt.
-  if (!app.isPackaged) return
+  // MSIX installations receive updates from Microsoft Store.
+  if (!app.isPackaged || process.windowsStore) return
   const isLinuxAppImage = process.platform === 'linux' && Boolean(process.env.APPIMAGE)
   if (process.platform !== 'win32' && process.platform !== 'darwin' && !isLinuxAppImage) return
 

@@ -2,7 +2,7 @@
 /// contextBridge as plain data; a lone editor with no shell behind it gets
 /// `false` / `unavailable` instead of a thrown error.
 import { ipcRenderer } from 'electron'
-import { DOC_ATTACH_CHANNELS } from './doc-attach-channels'
+import { DOC_ATTACH_CHANNELS, DOC_READ_CHANNEL } from './doc-attach-channels'
 
 export type DocAttachFail = 'cancelled' | 'busy' | 'unavailable'
 export type DocAttachResult = { ok: true; paths: string[] } | { ok: false; reason: DocAttachFail }
@@ -57,5 +57,14 @@ export function docAttachBridge(): DocAttachBridge {
         .invoke(DOC_ATTACH_CHANNELS.pick)
         .catch((): DocAttachResult => ({ ok: false, reason: 'unavailable' })),
     list: () => ipcRenderer.invoke(DOC_ATTACH_CHANNELS.list).then(listResultOf, listUnavailable),
+  }
+}
+
+/** For panels without a local attachment reader. */
+export function documentReaderBridge() {
+  return {
+    ...docAttachBridge(),
+    read: (path: string, offset: number) =>
+      ipcRenderer.invoke(DOC_READ_CHANNEL, path, offset).catch(() => null),
   }
 }

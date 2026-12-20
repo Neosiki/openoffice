@@ -18,12 +18,16 @@
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::Read;
+use std::io::{Cursor, Read, Seek};
 use std::path::Path;
 
-use calamine::{Data, Dimensions, Reader, SheetVisible, Sheets, open_workbook_auto};
+use calamine::{
+    Data, Dimensions, Reader, SheetVisible, Sheets, Xls, XlsOptions, open_workbook_auto,
+    open_workbook_from_rs,
+};
 
 use crate::SidecarError;
+use crate::cfb_repair;
 use crate::escher::{self, Blip, BlipKind};
 use crate::odf_cell_styles::{ValueKind, XlsxStyles};
 use crate::odf_drawing_parts::{DrawingWriter, SheetGeometry};
@@ -34,7 +38,7 @@ use crate::odf_pivots::{Pivots, SourceCell};
 use crate::odf_sheet_format::{self, OdsFormats};
 use crate::odf_sheet_parts::{self, OdfSheetXml};
 use crate::spreadsheetml;
-use crate::xls_biff::{self, XlsSheetBinary};
+use crate::xls_biff::{self, XlsBinary, XlsSheetBinary};
 use crate::xls_print;
 use crate::xls_styles::XlsStyles;
 use crate::xlsx_package::{
@@ -119,10 +123,86 @@ fn unreadable_container_hint(source: &Path) -> Option<String> {
     ))
 }
 
+/// Maximum size read into memory for in-memory CFB directory-tree repair,
+/// matching the legacy importer cap in `sheets-main.ts`.
+const MAX_CFB_REPAIR_BYTES: u64 = 512 * 1024 * 1024;
+
+/// True when `open_workbook_auto` failed specifically because `cfb`'s
+/// directory validator rejected the compound file's sibling tree (for example,
+/// a legacy `.xls` whose directory entries are ordered lexically rather than
+/// by MS-CFB shortlex rules).
+fn should_try_cfb_directory_repair(source: &Path, error: &calamine::Error) -> bool {
+    if matches!(
+        error,
+        calamine::Error::Xls(calamine::XlsError::Cfb(cfb_err))
+            if cfb_err.to_string().contains("Malformed directory (")
+    ) {
+        return true;
+    }
+    // `open_workbook_auto` matches extensions case-sensitively and collapses
+    // fallback probe failures into `Cannot detect file format`. Probe the CFB
+    // container directly so uppercase `.XLS`/`.XLA` files with the same
+    // directory error still reach the repair path.
+    if matches!(error, calamine::Error::Msg("Cannot detect file format"))
+        && let Ok(file) = File::open(source)
+        && let Err(io_err) = cfb::CompoundFile::open(file)
+    {
+        return io_err.to_string().contains("Malformed directory (");
+    }
+    false
+}
+
+/// Reads `source` into memory and rebuilds malformed CFB directory sibling
+/// trees in place, leaving the original file on disk untouched.
+fn read_repaired_cfb_bytes(source: &Path) -> Option<Vec<u8>> {
+    let meta = std::fs::metadata(source).ok()?;
+    if meta.len() > MAX_CFB_REPAIR_BYTES {
+        return None;
+    }
+    let mut bytes = std::fs::read(source).ok()?;
+    if !cfb_repair::repair_directory_tree(&mut bytes) {
+        return None;
+    }
+    Some(bytes)
+}
+
+/// Opens a BIFF8 workbook with its strings read as UTF-16, the way Excel
+/// reads them, overriding a CODEPAGE record that says otherwise.
+fn reopen_xls_as_utf16<RS: Read + Seek>(reader: RS) -> Option<Xls<RS>> {
+    let mut options = XlsOptions::default();
+    options.force_codepage = Some(1200);
+    Xls::new_with_options(reader, options).ok()
+}
+
 pub fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, SidecarError> {
-    let mut workbook = match open_workbook_auto(source) {
-        Ok(workbook) => workbook,
+    match open_workbook_auto(source) {
+        Ok(mut workbook) => {
+            // The binary layer only exists for real .xls containers; ODF and
+            // XML spreadsheets convert without it.
+            let binary = xls_biff::read_xls_binary(source);
+            if binary.as_ref().is_some_and(|b| b.biff8_codepage_misdeclared)
+                && let Some(xls) = File::open(source)
+                    .ok()
+                    .and_then(|file| reopen_xls_as_utf16(std::io::BufReader::new(file)))
+            {
+                workbook = Sheets::Xls(xls);
+            }
+            convert_opened_workbook(&mut workbook, source, binary, target)
+        }
         Err(error) => {
+            if should_try_cfb_directory_repair(source, &error)
+                && let Some(repaired) = read_repaired_cfb_bytes(source)
+                && let Ok(xls) =
+                    open_workbook_from_rs::<Xls<_>, _>(Cursor::new(repaired.as_slice()))
+            {
+                let binary = xls_biff::read_xls_binary_from_bytes(&repaired);
+                let xls = match binary.as_ref().is_some_and(|b| b.biff8_codepage_misdeclared) {
+                    true => reopen_xls_as_utf16(Cursor::new(repaired.as_slice())).unwrap_or(xls),
+                    false => xls,
+                };
+                let mut workbook = Sheets::Xls(xls);
+                return convert_opened_workbook(&mut workbook, source, binary, target);
+            }
             // Excel opens an XML spreadsheet saved under a legacy name by
             // sniffing content rather than extension, so one reaches here with
             // nothing in its header for calamine to go on. The SpreadsheetML
@@ -131,24 +211,29 @@ pub fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, Si
             if spreadsheetml::probe(source) {
                 return spreadsheetml::convert_to_xlsx(source, target);
             }
-            return Err(SidecarError::Workbook(
+            Err(SidecarError::Workbook(
                 match unreadable_container_hint(source) {
                     Some(hint) => hint,
                     None => format!("Unable to read the workbook: {error}"),
                 },
-            ));
+            ))
         }
-    };
+    }
+}
+
+fn convert_opened_workbook<RS: Read + Seek>(
+    workbook: &mut Sheets<RS>,
+    source: &Path,
+    binary: Option<XlsBinary>,
+    target: &Path,
+) -> Result<ConvertResult, SidecarError> {
     let names: Vec<String> = workbook.sheet_names().to_vec();
     if names.is_empty() {
         return Err(SidecarError::Workbook("The workbook has no sheets.".into()));
     }
-    // The binary layer only exists for real .xls containers; ODF and XML
-    // spreadsheets convert without it.
-    let binary = xls_biff::read_xls_binary(source);
     // ODF keeps merges, sizing and formula syntax in places calamine's ODS
     // reader does not look, so the package is read a second time for them.
-    let odf = matches!(&workbook, Sheets::Ods(_));
+    let odf = matches!(workbook, Sheets::Ods(_));
     let layouts = if odf {
         odf_layout::read_layouts(source).unwrap_or_default()
     } else {
@@ -371,7 +456,7 @@ pub fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, Si
                 .map(|layout| odf_row_heights(layout, used_rows))
                 .unwrap_or_default(),
         };
-        let mut tail = match &mut workbook {
+        let mut tail = match workbook {
             Sheets::Xls(reader) => {
                 merges_xml(&reader.merge_cells_by_sheet_name(name).unwrap_or_default())
             }
@@ -1623,9 +1708,23 @@ mod tests {
     /// named `sheet_name` with `text` in A1, both stored as raw bytes of the
     /// code page the CODEPAGE record declares.
     fn biff5_workbook(codepage: u16, sheet_name: &[u8], text: &[u8]) -> Vec<u8> {
+        legacy_workbook(false, codepage, sheet_name, text)
+    }
+
+    /// The same one-sheet workbook as BIFF8 (Excel 97-2003): the sheet name
+    /// and A1 are stored as UTF-16LE strings whatever CODEPAGE declares.
+    fn biff8_workbook(codepage: u16, sheet_name: &str, text: &str) -> Vec<u8> {
+        let utf16 = |s: &str| s.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
+        legacy_workbook(true, codepage, &utf16(sheet_name), &utf16(text))
+    }
+
+    fn legacy_workbook(biff8: bool, codepage: u16, sheet_name: &[u8], text: &[u8]) -> Vec<u8> {
+        let version: u16 = if biff8 { 0x0600 } else { 0x0500 };
+        // BIFF8 strings carry a flags byte (0x01 = UTF-16) and count characters.
+        let chars = |bytes: &[u8]| if biff8 { bytes.len() / 2 } else { bytes.len() };
         let bof = |kind: u16| {
             let mut data = Vec::new();
-            for value in [0x0500u16, kind, 0, 0] {
+            for value in [version, kind, 0, 0] {
                 data.extend_from_slice(&value.to_le_bytes());
             }
             biff_record(0x0809, &data)
@@ -1634,7 +1733,10 @@ mod tests {
             let mut out = bof(0x0005);
             out.extend(biff_record(0x0042, &codepage.to_le_bytes()));
             let mut sheet = sheet_offset.to_le_bytes().to_vec();
-            sheet.extend_from_slice(&[0, 0, sheet_name.len() as u8]);
+            sheet.extend_from_slice(&[0, 0, chars(sheet_name) as u8]);
+            if biff8 {
+                sheet.push(0x01);
+            }
             sheet.extend_from_slice(sheet_name);
             out.extend(biff_record(0x0085, &sheet));
             out.extend(biff_record(0x000A, &[]));
@@ -1643,8 +1745,11 @@ mod tests {
         let mut book = globals(globals(0).len() as u32);
         book.extend(bof(0x0010));
         let mut label = Vec::new();
-        for value in [0u16, 0, 0, text.len() as u16] {
+        for value in [0u16, 0, 0, chars(text) as u16] {
             label.extend_from_slice(&value.to_le_bytes());
+        }
+        if biff8 {
+            label.push(0x01);
         }
         label.extend_from_slice(text);
         book.extend(biff_record(0x0204, &label));
@@ -1729,6 +1834,34 @@ mod tests {
             workbook.contains(r#"<sheet name="명단""#),
             "the sheet name lost its Korean text: {workbook}"
         );
+    }
+
+    #[test]
+    fn a_biff8_workbook_that_misdeclares_its_code_page_keeps_its_text() {
+        // BIFF8 strings are UTF-16 whatever the CODEPAGE record says, and
+        // Excel ignores that record. Some bank exports declare 1252 there;
+        // calamine trusted it and decoded each UTF-16 byte as Windows-1252,
+        // so "주" showed as "üÈ" (external user report, 2026-12-14).
+        let dir = tempfile::tempdir().unwrap();
+        for codepage in [1252u16, 949, 1200] {
+            let source = dir.path().join(format!("biff8-{codepage}.xls"));
+            std::fs::write(&source, biff8_workbook(codepage, "거래내역", "계좌번호 652701"))
+                .unwrap();
+            let target = dir.path().join(format!("converted-{codepage}.xlsx"));
+
+            let result = convert_to_xlsx(&source, &target).unwrap();
+            assert_eq!(result.sheets, 1);
+            let sheet = read_entry(&target, "xl/worksheets/sheet1.xml");
+            assert!(
+                sheet.contains(r#"<t xml:space="preserve">계좌번호 652701</t>"#),
+                "codepage {codepage}: A1 lost its Korean text: {sheet}"
+            );
+            let workbook = read_entry(&target, "xl/workbook.xml");
+            assert!(
+                workbook.contains(r#"<sheet name="거래내역""#),
+                "codepage {codepage}: the sheet name lost its Korean text: {workbook}"
+            );
+        }
     }
 
     #[test]
@@ -2291,6 +2424,107 @@ mod tests {
         assert!(
             sheet.contains(r#"<f>_xlfn.IFS(A1&gt;1,A2)</f>"#),
             "{sheet}"
+        );
+    }
+
+    #[test]
+    fn opens_xls_with_misordered_cfb_directory_siblings() {
+        // Reproduces external user report (2026-12-11, 0.13.9, Windows):
+        // legacy exporters sometimes link CFB directory siblings in lexical
+        // order rather than MS-CFB shortlex order, placing
+        // `\x05DocumentSummaryInformation` as the left sibling of `Workbook`.
+        let original_bytes = std::fs::read("tests/fixtures/xls-formulas.xls").unwrap();
+        let mut mutated = original_bytes.clone();
+        let sector_size = 1usize << u16::from_le_bytes([mutated[30], mutated[31]]);
+        let first_dir_sector =
+            u32::from_le_bytes([mutated[48], mutated[49], mutated[50], mutated[51]]) as usize;
+        let dir_base = (first_dir_sector + 1) * sector_size;
+        let set_links = |buf: &mut [u8], entry_idx: usize, left: u32, right: u32, child: u32| {
+            let off = dir_base + entry_idx * 128;
+            buf[off + 68..off + 72].copy_from_slice(&left.to_le_bytes());
+            buf[off + 72..off + 76].copy_from_slice(&right.to_le_bytes());
+            buf[off + 76..off + 80].copy_from_slice(&child.to_le_bytes());
+        };
+        const NO_STREAM: u32 = 0xFFFF_FFFF;
+        // Entry 0: Root Entry, 1: Workbook, 2: \x05SummaryInformation,
+        // 3: \x05DocumentSummaryInformation. Put entry 3 on Workbook's left.
+        set_links(&mut mutated, 0, NO_STREAM, NO_STREAM, 1);
+        set_links(&mut mutated, 1, 3, NO_STREAM, NO_STREAM);
+        set_links(&mut mutated, 3, NO_STREAM, 2, NO_STREAM);
+        set_links(&mut mutated, 2, NO_STREAM, NO_STREAM, NO_STREAM);
+
+        let dir = tempfile::tempdir().unwrap();
+        let mutated_path = dir.path().join("misordered.xls");
+        std::fs::write(&mutated_path, &mutated).unwrap();
+
+        let original_target = dir.path().join("original.xlsx");
+        let mutated_target = dir.path().join("repaired.xlsx");
+        let expected = convert_to_xlsx(
+            Path::new("tests/fixtures/xls-formulas.xls"),
+            &original_target,
+        )
+        .unwrap();
+        let actual = convert_to_xlsx(&mutated_path, &mutated_target)
+            .expect("misordered CFB sibling links must open via in-memory repair");
+
+        assert_eq!(actual.sheets, expected.sheets);
+        assert_eq!(actual.cells, expected.cells);
+        // The source file on disk must never be modified by the repair path.
+        assert_eq!(std::fs::read(&mutated_path).unwrap(), mutated);
+        assert_eq!(
+            read_entry(&mutated_target, "xl/worksheets/sheet1.xml"),
+            read_entry(&original_target, "xl/worksheets/sheet1.xml"),
+        );
+    }
+
+    #[test]
+    fn opens_uppercase_xls_and_preserves_styles_after_cfb_directory_repair() {
+        // Multi-sector directory chain (`cell-styles.xls`) with swapped
+        // left/right sibling links on `Workbook` and an uppercase `.XLS`
+        // extension: both calamine cells and `xls_biff` styles/drawings must
+        // survive the in-memory repair without altering the source file.
+        let mut mutated = std::fs::read("tests/fixtures/cell-styles.xls").unwrap();
+        let sector_size = 1usize << u16::from_le_bytes([mutated[30], mutated[31]]);
+        let first_dir_sector =
+            u32::from_le_bytes([mutated[48], mutated[49], mutated[50], mutated[51]]) as usize;
+        let wb_off = (first_dir_sector + 1) * sector_size + 128;
+        let orig_left = [
+            mutated[wb_off + 68],
+            mutated[wb_off + 69],
+            mutated[wb_off + 70],
+            mutated[wb_off + 71],
+        ];
+        let orig_right = [
+            mutated[wb_off + 72],
+            mutated[wb_off + 73],
+            mutated[wb_off + 74],
+            mutated[wb_off + 75],
+        ];
+        mutated[wb_off + 68..wb_off + 72].copy_from_slice(&orig_right);
+        mutated[wb_off + 72..wb_off + 76].copy_from_slice(&orig_left);
+
+        let dir = tempfile::tempdir().unwrap();
+        let mutated_path = dir.path().join("REPORT.XLS");
+        std::fs::write(&mutated_path, &mutated).unwrap();
+
+        let original_target = dir.path().join("original.xlsx");
+        let mutated_target = dir.path().join("repaired.xlsx");
+        convert_to_xlsx(
+            Path::new("tests/fixtures/cell-styles.xls"),
+            &original_target,
+        )
+        .unwrap();
+        convert_to_xlsx(&mutated_path, &mutated_target)
+            .expect("uppercase .XLS with swapped siblings must open via repair");
+
+        assert_eq!(std::fs::read(&mutated_path).unwrap(), mutated);
+        assert_eq!(
+            read_entry(&mutated_target, "xl/styles.xml"),
+            read_entry(&original_target, "xl/styles.xml"),
+        );
+        assert_eq!(
+            read_entry(&mutated_target, "xl/worksheets/sheet1.xml"),
+            read_entry(&original_target, "xl/worksheets/sheet1.xml"),
         );
     }
 }

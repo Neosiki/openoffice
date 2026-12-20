@@ -15,7 +15,7 @@ pptx 한 파일의 모델과 저장을 맡는다. `openPptx`가 zip 전체를 �
 ## 항상 지켜야 하는 것
 
 - 변경 표시가 없는 요소는 `anchor.originalXml`을 그대로 내보낸다. 변경된 슬라이드도 `bodyPrefix` + 요소들(요소 사이의 `gapAfter` 포함) + `bodySuffix`를 이어 붙일 뿐이다. 슬라이드 XML을 파싱했다가 다시 직렬화하지 않는다.
-- 변경 없이 저장하면 모든 파트의 내용이 원본과 바이트 동일해야 한다. zip 자체는 매번 새로 묶으므로(XML과 rels는 DEFLATE 6단계, 나머지는 무압축 저장) 파일 전체가 아니라 파트 단위로 비교한다.
+- 변경 없이 저장하면 모든 파트의 내용이 원본과 바이트 동일해야 한다. 예외는 `[Content_Types].xml`의 잘못된 항목 정리 하나다(아래 "원본과 다른 점"). zip 자체는 매번 새로 묶으므로(XML과 rels는 DEFLATE 6단계, 나머지는 무압축 저장) 파일 전체가 아니라 파트 단위로 비교한다.
 - 변경은 종류별 표시로 알린다: `dirty`(텍스트), `dirtyTransform`, `dirtyFill`, `dirtyStroke`, `dirtySrcRect`, `dirtyPPr`, 그리고 슬라이드의 `structureDirty`. 모델 필드만 바꾸고 표시를 세우지 않으면 저장에 반영되지 않는다. 반대로 표시가 선 요소에는 저장할 때 `a16:creationId`가 새겨지므로, 바뀌지 않은 요소에 표시를 세우지 않는다.
 - `archive.entries`의 버퍼는 제자리에서 고치지 않고 통째로 갈아 끼운다. 되돌리기 스냅샷이 이 맵을 얕게 복사한다.
 - 저장할 때 슬라이드 파트 이름을 바꾸지 않는다. 슬라이드 영속 id(`s_<n>`)가 파트 경로에서 나온다.
@@ -49,6 +49,9 @@ pptx 한 파일의 모델과 저장을 맡는다. `openPptx`가 zip 전체를 �
 
 - **강조 색·문자 간격의 제자리 패치(결정 0094).** `TextRun.highlightEdited`·`letterSpacingEdited`가 선 런만 `patchRunProps`가 `<a:highlight>`(채움·효과 뒤, 글꼴 앞)와 `spc`를 쓰거나 지운다. 런이 없던 `a:rPr`에 강조 색을 넣는 길도 같다. `ElementFontPatch`에 `highlight`(`null`은 지움)·`letterSpacingPt`(0·`null`은 표준)가 있다. 시험: `tests/run-highlight-spacing-visibility.test.ts`.
 - **도형 숨기기·이름(결정 0094).** `setElementHidden`·`setElementName`이 원본 조각의 첫 `p:cNvPr` 여는 태그에서 `hidden`·`name` 속성 하나만 바꾸고 `structureDirty`를 세운다. 숨기기 뒤의 모델은 부르는 쪽이 `materializeSlide`로 다시 읽는다. 시험: 같은 파일.
+- **`buSzPct` `%` 표기와 빈 `<p:ph/>`·`<a:buAutoNum/>` 파싱.** `parse.ts`·`placeholder.ts`가 `<a:buSzPct val="100%"/>`를 `percentPoints()`로 읽어 0.1% 축소를 막고, `fast-xml-parser`가 `""`로 파싱하는 속성 없는 `<p:ph/>`·`<a:buAutoNum/>`을 `!== undefined`로 판정한다. 시험: `tests/bullet-percent-and-empty-ph.test.ts`.
+- **비어 있는 자기 placeholder는 형제 스타일을 빌리지 않는다.** `findStyleInMap`은 상속받는 placeholder(같은 idx)가 그 층에 있으면 lstStyle이 없어도 형제(같은 type의 다른 idx)로 넘어가지 않고 다음 층(마스터)으로 간다. 아무것도 정하지 않은 placeholder는 `entries`에 없으므로 `parsePlaceholderMap`이 `present`에 모든 placeholder를 따로 적는다. Keynote가 내보낸 pptx(본문 idx 1은 비어 있고 idx 21 소제목이 buNone)에서 글머리표가 사라지던 문제. 시험: `tests/placeholder-unstyled-own-entry.test.ts`.
+- **저장할 때 `[Content_Types].xml`의 잘못된 항목을 지운다(PR #956).** `buildZip`이 `pruneDanglingContentTypeOverrides`로 패키지에 없는 파트를 가리키는 `Override`와 같은 파트의 중복 `Override`(대소문자·퍼센트 인코딩 차이 포함, 첫 항목을 남김)를 지운다. 지울 것이 없으면 그 파트는 바이트 그대로다. PowerPoint 16.0(빌드 20625)으로 열어 보니 중복이 있는 파일은 거부하고(0x80CB8001), 없는 파트를 가리키기만 하는 `pptxgenjs` 덱은 그대로 열었다. 시험: `tests/content-types-prune.test.ts`.
 
 ## 테스트
 

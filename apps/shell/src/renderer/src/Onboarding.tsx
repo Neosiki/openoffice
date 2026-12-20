@@ -1,6 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
-import { AiConnectGuide, aiSubscriptionProviderName, aiSubscriptionText } from '@genoffice/ui'
-import { AI_PROVIDERS, isKeyProviderConfigured } from '@genoffice/ai-provider/browser'
+import {
+  AiConnectGuide,
+  aiSubscriptionProviderName,
+  aiSubscriptionText,
+  freeSolarStopText,
+} from '@genoffice/ui'
+import {
+  AI_PROVIDERS,
+  FREE_PARTNER_ID,
+  FREE_PARTNER_OFF_STATUS,
+  freePartnerEnableResultOf,
+  freePartnerStatusOf,
+  isKeyProviderConfigured,
+} from '@genoffice/ai-provider/browser'
+import type { FreePartnerStatus, FreePartnerStopCode } from '@genoffice/ai-provider/browser'
 import { FirstConnectionDialog } from './FirstConnectionNotice'
 import { useAiSettings } from './FreeAiCards'
 import { useI18n } from './locale'
@@ -66,6 +79,8 @@ export function Onboarding({
     ...usableSubscriptionProviders(connection.statuses).map(aiSubscriptionProviderName),
     ...keyConnections.map(({ label }) => label),
   ]
+  // Solar Free is the first answer of the connect step; it is turned on only when picked
+  const solar = useFreeSolarAnswer(lang)
 
   const titles: Record<OnboardingStepId, string> = {
     welcome: t('onbTitle1'),
@@ -225,7 +240,9 @@ export function Onboarding({
               onOpenInstallHelp={connection.openInstallHelp}
               onOpenConnectHelp={connection.openConnectHelp}
               onChooseFree={() => void window.aiOffice.openAiModelSettings()}
-              freeConnected={keyConnections.length > 0}
+              // Solar Free has its own answer: only the other free connections open the free path
+              freeConnected={keyConnections.some(({ id }) => id !== FREE_PARTNER_ID)}
+              solar={solar}
               codexNotice
               renderAfterCard={(provider) =>
                 connection.failed[provider] && (
@@ -328,4 +345,50 @@ export function Onboarding({
       {noticeOpen && <FirstConnectionDialog onAcknowledge={onNoticeAcknowledge} />}
     </div>
   )
+}
+
+/**
+ * The connect step's Solar Free answer: where it stands, and turning it on
+ * when the person picks it (design 1, with the owner's change: it is not on
+ * before that). The main process asks for the install token then.
+ */
+function useFreeSolarAnswer(lang: Parameters<typeof freeSolarStopText>[0]) {
+  const [status, setStatus] = useState<FreePartnerStatus>(FREE_PARTNER_OFF_STATUS)
+  const [failed, setFailed] = useState<FreePartnerStopCode | null>(null)
+  const [pressing, setPressing] = useState(false)
+  useEffect(() => {
+    let alive = true
+    void window.aiOffice
+      ?.getFreeSolarStatus?.()
+      ?.then((next) => {
+        if (alive) setStatus(freePartnerStatusOf(next))
+      })
+      .catch(() => {})
+    const off = window.aiOffice?.onFreeSolarChanged?.((next) => {
+      if (alive) setStatus(freePartnerStatusOf(next))
+    })
+    return () => {
+      alive = false
+      off?.()
+    }
+  }, [])
+  const onStart = () => {
+    if (pressing) return
+    setFailed(null)
+    setPressing(true)
+    void Promise.resolve(window.aiOffice?.enableFreeSolar?.())
+      .then((raw) => {
+        const result = freePartnerEnableResultOf(raw)
+        setStatus(result.status)
+        if (!result.ok) setFailed(result.code)
+      })
+      .catch(() => setFailed('network'))
+      .finally(() => setPressing(false))
+  }
+  return {
+    on: status.on,
+    busy: pressing || status.busy,
+    ...(failed ? { problem: freeSolarStopText(lang, failed) } : {}),
+    onStart,
+  }
 }

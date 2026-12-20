@@ -5,9 +5,16 @@
  * out through the tab manager, answers the renderer's channels and adds the
  * View-menu toggle.
  */
-import { existsSync, statSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
-import { BrowserWindow, ipcMain, Menu, shell, type MenuItemConstructorOptions } from 'electron'
+import { existsSync, lstatSync, statSync } from 'node:fs'
+import { basename, dirname, resolve } from 'node:path'
+import {
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  shell,
+  type MenuItemConstructorOptions,
+} from 'electron'
 import { isBesideDocument } from '@genoffice/electron-utils'
 import type { Lang } from '@genoffice/i18n'
 import {
@@ -17,6 +24,7 @@ import {
   filePanelInset,
   readFilePanelChoice,
   type FilePanelChoice,
+  type FilePanelDeleteResult,
   type FilePanelItemAction,
   type FilePanelQuickLookNav,
   type FilePanelQuickLookState,
@@ -58,6 +66,17 @@ export function isPanelAllowedPath(
   )
 }
 
+function isSamePath(a: string, b: string): boolean {
+  const ra = resolve(a)
+  const rb = resolve(b)
+  return process.platform === 'win32' ? ra.toLowerCase() === rb.toLowerCase() : ra === rb
+}
+
+/** Whether `target` is currently open in an editor tab or detached window. */
+export function isOpenDocumentPath(target: string, openFilePaths: readonly string[]): boolean {
+  return openFilePaths.some((open) => isSamePath(open, target))
+}
+
 /** View-menu item id; the live item's check mark follows the panel */
 export const FILE_PANEL_MENU_ID = 'file-panel-toggle'
 
@@ -79,11 +98,18 @@ export interface FilePanelDeps {
   openQuickLook?: (path: string, nav: FilePanelQuickLookNav) => Promise<boolean>
   /** close the Quick Look window if it was opened by the file panel */
   closeQuickLook?: () => void
+  /** move a file to the OS Trash; defaults to Electron's shell.trashItem */
+  trashItem?: (path: string) => Promise<void>
+  /** clean up recents/stars and notify listeners after a file is trashed */
+  onFileDeleted?: (path: string) => void
+  /** keep Quick Look open and below a native dialog while prompting the user */
+  withQuickLookModalGuard?: <T>(task: () => Promise<T>) => Promise<T>
 }
 
 let deps: FilePanelDeps | null = null
 let choice: FilePanelChoice = readFilePanelChoice(null)
 let persistTimer: ReturnType<typeof setTimeout> | null = null
+let deleteInProgress = false
 
 /** the state the renderer draws from */
 export function filePanelState(): FilePanelState {
@@ -148,6 +174,14 @@ export function notifyFilePanelQuickLookStep(delta: -1 | 1): void {
   const win = deps?.shellWindow()
   if (win && !win.isDestroyed()) {
     win.webContents.send(FILE_PANEL_CHANNELS.quickLookStep, delta)
+  }
+}
+
+/** ask the file panel renderer to confirm and delete the currently previewed file */
+export function notifyFilePanelQuickLookDelete(path: string): void {
+  const win = deps?.shellWindow()
+  if (win && !win.isDestroyed()) {
+    win.webContents.send(FILE_PANEL_CHANNELS.quickLookDelete, path)
   }
 }
 
@@ -222,6 +256,12 @@ export function registerFilePanelIpc(insideAnyRoot: (path: string) => boolean): 
             'reveal',
           ),
           item(filePanelMenuText(lang, 'itemCopyPath'), 'copyPath'),
+          ...(kind === 'file'
+            ? [
+                { type: 'separator' as const },
+                item(filePanelMenuText(lang, 'itemDelete'), 'delete'),
+              ]
+            : []),
           ...(kind === 'folder' && canAddRoot === true
             ? [
                 { type: 'separator' as const },
@@ -276,6 +316,101 @@ export function registerFilePanelIpc(insideAnyRoot: (path: string) => boolean): 
   ipcMain.on(FILE_PANEL_CHANNELS.quickLookClose, (event) => {
     if (fromShell(event.sender)) deps?.closeQuickLook?.()
   })
+  ipcMain.handle(
+    FILE_PANEL_CHANNELS.deleteFile,
+    async (event, rawPath: unknown): Promise<FilePanelDeleteResult> => {
+      const current = deps
+      const win = current?.shellWindow()
+      if (!current || !win || win.isDestroyed() || !fromShell(event.sender)) {
+        return { ok: false, reason: 'not-allowed' }
+      }
+      if (typeof rawPath !== 'string' || !rawPath || rawPath.length > 4096) {
+        return { ok: false, reason: 'not-allowed' }
+      }
+      if (deleteInProgress) return { ok: false, reason: 'cancelled' }
+
+      const openPaths = current.openFilePaths()
+      if (!isPanelAllowedPath(rawPath, insideAnyRoot, current.isRevealable, openPaths)) {
+        return { ok: false, reason: 'not-allowed' }
+      }
+
+      const resolved = resolve(rawPath)
+      try {
+        const lstat = lstatSync(resolved)
+        if (lstat.isDirectory()) return { ok: false, reason: 'not-allowed' }
+        if (lstat.isSymbolicLink()) {
+          try {
+            if (statSync(resolved).isDirectory()) return { ok: false, reason: 'not-allowed' }
+          } catch {
+            // Broken symlink to a file can still be trashed safely.
+          }
+        }
+      } catch {
+        return { ok: false, reason: 'missing' }
+      }
+
+      const name = basename(resolved)
+      const lang = current.lang()
+      const runDialog = <T>(task: () => Promise<T>): Promise<T> =>
+        current.withQuickLookModalGuard ? current.withQuickLookModalGuard(task) : task()
+
+      deleteInProgress = true
+      try {
+        if (isOpenDocumentPath(resolved, openPaths)) {
+          await runDialog(() =>
+            dialog.showMessageBox(win, {
+              type: 'info',
+              title: filePanelMenuText(lang, 'deleteOpenTitle'),
+              message: filePanelMenuText(lang, 'deleteOpenMessage', { name }),
+              buttons: [filePanelMenuText(lang, 'deleteOkButton')],
+              defaultId: 0,
+              noLink: true,
+            }),
+          )
+          return { ok: false, reason: 'open' }
+        }
+
+        const answer = await runDialog(() =>
+          dialog.showMessageBox(win, {
+            type: 'warning',
+            title: filePanelMenuText(lang, 'deleteConfirmTitle'),
+            message: filePanelMenuText(lang, 'deleteConfirmMessage', { name }),
+            detail: filePanelMenuText(lang, 'deleteConfirmDetail'),
+            buttons: [
+              filePanelMenuText(lang, 'deleteConfirmButton'),
+              filePanelMenuText(lang, 'deleteCancelButton'),
+            ],
+            defaultId: 1,
+            cancelId: 1,
+            noLink: true,
+          }),
+        )
+        if (answer.response !== 0) return { ok: false, reason: 'cancelled' }
+
+        const trash = current.trashItem ?? ((target: string) => shell.trashItem(target))
+        try {
+          await trash(resolved)
+        } catch {
+          await runDialog(() =>
+            dialog.showMessageBox(win, {
+              type: 'error',
+              title: filePanelMenuText(lang, 'deleteFailedTitle'),
+              message: filePanelMenuText(lang, 'deleteFailedMessage', { name }),
+              buttons: [filePanelMenuText(lang, 'deleteOkButton')],
+              defaultId: 0,
+              noLink: true,
+            }),
+          )
+          return { ok: false, reason: 'failed' }
+        }
+
+        current.onFileDeleted?.(resolved)
+        return { ok: true }
+      } finally {
+        deleteInProgress = false
+      }
+    },
+  )
 }
 
 /**

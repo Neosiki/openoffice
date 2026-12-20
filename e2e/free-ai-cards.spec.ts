@@ -49,7 +49,13 @@ test('the first-run API key link opens the Advanced model settings', async () =>
     const step = page.locator('.onb-slide[data-step="connect"]')
     await expect(step.locator('.ai-sub-guide-question')).toHaveText('Which AI do you already use?')
     await expect(step.locator('.free-ai-card')).toHaveCount(0)
-    await step.locator('[data-action="connect-api-key"]').click()
+    // While the question shows, Solar Free's offer makes the API key way its last
+    // answer ("Connect another free AI"); once a path is open (a PC with a
+    // subscription jumps straight to it) the link under it does the same.
+    await step
+      .locator('.ai-sub-guide-path[data-path="free"], [data-action="connect-api-key"]')
+      .first()
+      .click()
     await expect(page.locator('.set-adv-toggle')).toHaveAttribute('aria-expanded', 'true')
     await expect(page.locator('#set-ai-key')).toBeInViewport()
     await expect(page.getByRole('button', { name: 'Provider' })).toContainText('Gemini')

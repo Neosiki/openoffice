@@ -25,6 +25,7 @@ const APPS = [
   'epub',
   'diagram',
   'whiteboard',
+  'image',
 ]
 
 /** Newest mtime (ms) under dir, 0 when missing. */

@@ -14,9 +14,13 @@ import { translateMobile } from '../i18n'
 import { hwpSelectionLabels } from '../i18n/hwpSelection'
 import {
   attachPageSelectionGestures,
+  caretMenuAnchor,
+  caretSelectionActions,
   PAGE_DOCUMENT_EDITED_EVENT,
   pageSelectionActions,
   pageSelectionFormats,
+  pointOnStudioPage,
+  readStudioCaretEdge,
   selectionAutoScrollSpeed,
   selectionMenuAnchor,
   visibleSelectionEdge,
@@ -27,6 +31,7 @@ import {
   type PageSelectionRequest,
   type SelectionEdge,
 } from './hwpPageSelectionModel'
+import { studioLinkAt } from './hwpStudioView'
 
 const transport = createTauriMobileTransport()
 const clipboardText = (text?: string) =>
@@ -47,6 +52,8 @@ interface Props {
   onOpenFormatSheet?: () => void
   /** The format sheet is open: the block stays, its menu waits until the sheet closes. */
   formatSheetOpen?: boolean
+  /** Pastes plain text at the active collapsed caret in edit mode; resolves whether it ran. */
+  onPasteAtCaret?: (text: string) => Promise<boolean>
 }
 
 const FORMAT_ICONS = {
@@ -76,6 +83,8 @@ interface HandleDrag {
   pending: boolean
 }
 
+const CARET_DISMISS_EVENTS = ['keydown', 'beforeinput', 'compositionstart', 'input'] as const
+
 export function HwpPageSelection({
   frame,
   editable,
@@ -85,12 +94,18 @@ export function HwpPageSelection({
   onFormat,
   onOpenFormatSheet,
   formatSheetOpen = false,
+  onPasteAtCaret,
 }: Props) {
   const [layout, setLayout] = useState<PageSelectionLayout | null>(null)
+  const [caretEdge, setCaretEdge] = useState<SelectionEdge | null>(null)
   const [menuVisible, setMenuVisible] = useState(false)
   const [menuSize, setMenuSize] = useState({ width: 0, height: 48 })
   const menuRef = useRef<HTMLDivElement>(null)
   const current = useRef<PageSelectionLayout | null>(null)
+  const caretRef = useRef<SelectionEdge | null>(null)
+  const placingCaret = useRef(false)
+  const pasteAtCaretRef = useRef(onPasteAtCaret)
+  pasteAtCaretRef.current = onPasteAtCaret
   const allAnchor = useRef<SelectionEdge | null>(null)
   const ownsSelection = useRef(false)
   const sequence = useRef(0)
@@ -117,11 +132,27 @@ export function HwpPageSelection({
     return () => frame.removeEventListener('load', loaded)
   }, [frame])
 
+  const publishCaret = useCallback((next: SelectionEdge | null) => {
+    caretRef.current = next
+    setCaretEdge(next)
+    if (next) setMenuVisible(true)
+  }, [])
+  const clearCaret = useCallback(() => {
+    if (!caretRef.current) return false
+    sequence.current += 1
+    caretRef.current = null
+    setCaretEdge(null)
+    return true
+  }, [])
   const publish = useCallback((next: PageSelectionLayout | null) => {
     current.current = next
     ownsSelection.current = next !== null
+    if (next) {
+      caretRef.current = null
+      setCaretEdge(null)
+    }
     // The block is gone: a menu waiting to show would come back over the next one too early.
-    if (!next) setMenuVisible(false)
+    if (!next && !caretRef.current) setMenuVisible(false)
     setLayout(next)
   }, [])
   const update = useCallback(
@@ -139,13 +170,53 @@ export function HwpPageSelection({
   )
   const clear = useCallback(() => {
     const hadSelection = ownsSelection.current
+    const hadCaret = clearCaret()
     if (hadSelection) update({ action: 'clear' })
     ownsSelection.current = false
     setMenuVisible(false)
     allAnchor.current = null
     publish(null)
-    return hadSelection
-  }, [publish, update])
+    return hadSelection || hadCaret
+  }, [clearCaret, publish, update])
+
+  const placeStudioCaret = useCallback(
+    (doc: Document, surface: HTMLElement, x: number, y: number): boolean => {
+      if (!pointOnStudioPage(surface, x, y)) return false
+      const hit = doc.elementFromPoint?.(x, y)
+      const target =
+        hit && surface.contains(hit)
+          ? hit
+          : (surface.querySelector('.document-page-canvas') ?? surface)
+      if (studioLinkAt(doc, target, x, y)) return false
+      const view = doc.defaultView
+      const Mouse = view?.MouseEvent ?? MouseEvent
+      placingCaret.current = true
+      try {
+        target.dispatchEvent(
+          new Mouse('mousedown', {
+            bubbles: true,
+            cancelable: true,
+            button: 0,
+            clientX: x,
+            clientY: y,
+          }),
+        )
+        target.dispatchEvent(
+          new Mouse('mouseup', {
+            bubbles: true,
+            cancelable: true,
+            button: 0,
+            clientX: x,
+            clientY: y,
+          }),
+        )
+      } finally {
+        placingCaret.current = false
+      }
+      return true
+    },
+    [],
+  )
 
   useEffect(() => {
     const doc = frame?.contentDocument
@@ -170,16 +241,64 @@ export function HwpPageSelection({
         )
       })
     }
-    const motion = () => setMenuVisible(false)
+    const dismissCaret = () => {
+      if (clearCaret()) setMenuVisible(false)
+    }
+    const onResize = () => {
+      refresh()
+      if (!caretRef.current) return
+      const fresh = readStudioCaretEdge(doc)
+      if (fresh) publishCaret(fresh)
+      else dismissCaret()
+    }
+    const onDocumentEdited = () => {
+      dismissCaret()
+      refresh()
+    }
+    const motion = () => {
+      clearCaret()
+      setMenuVisible(false)
+    }
     const dispose = attachPageSelectionGestures(surface, {
       begin(x, y) {
         ownsSelection.current = true
         allAnchor.current = null
+        caretRef.current = null
+        setCaretEdge(null)
         setMenuVisible(true)
-        update({ action: 'begin', x, y })
+        const id = ++sequence.current
+        void invoke({ action: 'begin', x, y })
+          .then((result) => {
+            if (id !== sequence.current) return
+            const next = result as PageSelectionLayout | null
+            if (next) {
+              publish(next)
+              return
+            }
+            publish(null)
+            if (!editable || !pasteAtCaretRef.current) return
+            if (!placeStudioCaret(doc, surface, x, y)) return
+            const caret = readStudioCaretEdge(doc)
+            if (caret) publishCaret(caret)
+          })
+          .catch(() => {
+            if (id === sequence.current) publish(null)
+          })
       },
       clear,
       motion,
+      caretEdge() {
+        if (!editable || !pasteAtCaretRef.current || current.current || caretRef.current) {
+          return null
+        }
+        return readStudioCaretEdge(doc)
+      },
+      tapCaret(caret) {
+        if (!editable || !pasteAtCaretRef.current || current.current) return
+        sequence.current += 1
+        publishCaret(caret)
+      },
+      isPlacingCaret: () => placingCaret.current,
     })
     const scroll = () => {
       if (drag.current) {
@@ -192,16 +311,18 @@ export function HwpPageSelection({
     // Undo, redo, typing or an AI edit may take the range out of the page editor without the
     // page moving: ask again, so handles and menu never stay for a selection it no longer holds.
     const view = doc.defaultView
-    view?.addEventListener(PAGE_DOCUMENT_EDITED_EVENT, refresh)
+    view?.addEventListener(PAGE_DOCUMENT_EDITED_EVENT, onDocumentEdited)
+    for (const name of CARET_DISMISS_EVENTS) doc.addEventListener(name, dismissCaret, true)
     surface.addEventListener('scroll', scroll, { passive: true })
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(refresh)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onResize)
     observer?.observe(surface)
     if (content) observer?.observe(content)
     return () => {
       heldDoc.current = null
       doc.documentElement.dataset.ieumMobileTextSelection = 'view'
       dispose()
-      view?.removeEventListener(PAGE_DOCUMENT_EDITED_EVENT, refresh)
+      view?.removeEventListener(PAGE_DOCUMENT_EDITED_EVENT, onDocumentEdited)
+      for (const name of CARET_DISMISS_EVENTS) doc.removeEventListener(name, dismissCaret, true)
       surface.removeEventListener('scroll', scroll)
       observer?.disconnect()
       cancelAnimationFrame(refreshFrame)
@@ -211,10 +332,22 @@ export function HwpPageSelection({
       clear()
       sequence.current += 1
     }
-  }, [clear, editable, enabled, frame, loads, update])
+  }, [
+    clear,
+    clearCaret,
+    editable,
+    enabled,
+    frame,
+    invoke,
+    loads,
+    placeStudioCaret,
+    publish,
+    publishCaret,
+    update,
+  ])
 
   const floating = useFloatingReporter()
-  const selecting = enabled && layout !== null
+  const selecting = enabled && (layout !== null || caretEdge !== null)
   useEffect(() => {
     if (!selecting) return
     floating.selecting(true)
@@ -231,7 +364,8 @@ export function HwpPageSelection({
     void update({ action: 'formatted', version: held.version })
   }, [formatSheetOpen, update])
 
-  const showMenu = Boolean(layout && menuVisible && !formatSheetOpen)
+  const caretMode = Boolean(editable && !layout && caretEdge && onPasteAtCaret)
+  const showMenu = Boolean((layout || caretMode) && menuVisible && !formatSheetOpen)
   useEffect(() => {
     const menu = menuRef.current
     if (!showMenu || !menu) return
@@ -245,20 +379,25 @@ export function HwpPageSelection({
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
     observer?.observe(menu)
     return () => observer?.disconnect()
-  }, [showMenu, lang, editable])
+  }, [showMenu, lang, editable, caretMode])
 
-  if (!frame || !layout || !enabled) return null
+  if (!frame || !enabled || (!layout && !caretMode)) return null
   const labels = hwpSelectionLabels(lang)
   const { clientWidth: width, clientHeight: height } = frame
   const menu =
-    menuVisible &&
-    !formatSheetOpen &&
-    selectionMenuAnchor(layout, width, height, menuSize.height, allAnchor.current)
-  const menuInset = 8 + (menuSize.width || Math.min(width - 16, 360)) / 2
+    menuVisible && !formatSheetOpen
+      ? layout
+        ? selectionMenuAnchor(layout, width, height, menuSize.height, allAnchor.current)
+        : caretEdge
+          ? caretMenuAnchor(caretEdge, width, height, menuSize.height)
+          : null
+      : null
+  const fallbackWidth = layout ? Math.min(width - 16, 360) : Math.min(width - 16, 120)
+  const menuInset = 8 + (menuSize.width || fallbackWidth) / 2
 
   const startDrag = (event: PointerEvent<HTMLButtonElement>, edge: SelectionEdgeName) => {
     const surface = frame.contentDocument?.getElementById('scroll-container')
-    if (drag.current || !surface) return
+    if (!layout || drag.current || !surface) return
     event.preventDefault()
     const rect = frame.getBoundingClientRect()
     const target = layout[edge]
@@ -340,6 +479,7 @@ export function HwpPageSelection({
     }
   }
   const runAction = async (action: PageSelectionAction) => {
+    if (!layout) return
     const { version } = layout
     if (action === 'all') {
       allAnchor.current = visibleSelectionEdge(layout.start, width, height)
@@ -369,8 +509,35 @@ export function HwpPageSelection({
     }
   }
 
+  const runCaretPaste = async () => {
+    const paste = pasteAtCaretRef.current
+    const edge = caretRef.current
+    if (!editable || !paste || !edge) return
+    const token = sequence.current
+    try {
+      const text = await clipboardText()
+      if (!text || sequence.current !== token) return
+      let ok = await paste(text)
+      if (!ok && sequence.current === token && frame.contentDocument) {
+        const doc = frame.contentDocument
+        const surface = doc.getElementById('scroll-container')
+        if (surface) {
+          placeStudioCaret(doc, surface, edge.x, (edge.top + edge.bottom) / 2)
+          ok = await paste(text)
+        }
+      }
+      if (sequence.current !== token) return
+      if (ok) {
+        clearCaret()
+        setMenuVisible(false)
+      }
+    } catch {
+      // Leave the caret menu available for retry if a clipboard read is denied.
+    }
+  }
+
   const runFormat = async (format: PageSelectionFormat) => {
-    if (!onFormat) return
+    if (!onFormat || !layout) return
     const { version } = layout
     pendingFormats.current += 1
     try {
@@ -386,11 +553,26 @@ export function HwpPageSelection({
     if (item === 'format') onOpenFormatSheet?.()
     else void runFormat(item)
   }
-  const formatItems = pageSelectionFormats(editable && layout.canEditRange).filter((item) =>
-    item === 'format' ? Boolean(onOpenFormatSheet) : Boolean(onFormat),
-  )
+  const formatItems = layout
+    ? pageSelectionFormats(editable && layout.canEditRange).filter((item) =>
+        item === 'format' ? Boolean(onOpenFormatSheet) : Boolean(onFormat),
+      )
+    : []
+  const menuActions = layout
+    ? pageSelectionActions(editable && layout.canEditRange).map((action) => ({
+        id: action,
+        label: labels[action],
+        onPress: () => void runAction(action),
+        testId: `hwp-selection-${action}`,
+      }))
+    : caretSelectionActions(editable).map((action) => ({
+        id: action,
+        label: labels[action],
+        onPress: () => void runCaretPaste(),
+        testId: `hwp-selection-${action}`,
+      }))
 
-  const handles = layout.adjustable
+  const handles = layout?.adjustable
     ? (['start', 'end'] as const)
         .filter(
           (edge) =>
@@ -413,18 +595,13 @@ export function HwpPageSelection({
         onDrag={moveDrag}
         onRelease={finishDrag}
       />
-      {menu && (
+      {menu && menuActions.length > 0 && (
         <SelectionMenu
           ref={menuRef}
           label={labels.selection}
           x={Math.max(menuInset, Math.min(width - menuInset, menu.x))}
           y={menu.top}
-          actions={pageSelectionActions(editable && layout.canEditRange).map((action) => ({
-            id: action,
-            label: labels[action],
-            onPress: () => void runAction(action),
-            testId: `hwp-selection-${action}`,
-          }))}
+          actions={menuActions}
           iconActions={formatItems.map((item) => {
             const FormatIcon = FORMAT_ICONS[item]
             return {

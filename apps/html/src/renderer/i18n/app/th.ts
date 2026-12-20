@@ -194,5 +194,5 @@ export const th = {
   presentFullscreen: 'เต็มจอ',
   presentNewTab: 'แท็บใหม่',
   base64Badge: '[ข้อมูล Base64 · {size}]',
-  base64Tooltip: 'ข้อมูล Base64 (ประมาณ {size})',
+  base64Tooltip: 'แสดงข้อมูล Base64 (ประมาณ {size})',
 } satisfies Record<keyof typeof zh, string>

@@ -24,6 +24,12 @@ GenOffice abre y edita documentos Hangul `.hwp` y `.hwpx` en una pestaña, con a
 - **Ver ▸ Dividir ventana lado a lado / arriba y abajo** muestra un documento en dos paneles. Cada panel se desplaza por su cuenta; el cursor y deshacer son compartidos, así que cortar en un panel y pegar en el otro cambia los dos al instante. Haga clic en el otro panel para seguir editando allí. Arrastre la línea entre los paneles para cambiar su tamaño; llévela hasta el borde o elija **Quitar división** para cerrar uno.
 - El panel de IA opcional y los [comandos de terminal](help://cli) (`ieumoffice hwp read`, `ieumoffice hwp apply`) pueden leer y editar texto, estilos, tablas, ecuaciones, diseño de página, esquemas y resultados de búsqueda; cada edición de IA es un solo paso de deshacer.
 
+## Revisar y completar un formulario
+
+Cuando la IA rellena celdas, campos, casillas o espacios y ejemplos del texto, aparece un resumen bajo la respuesta. Corregir solo la ortografía no activa la revisión. Tras una edición manual o con la IA desactivada, elige **Revisión del documento > Revisión del formulario**. Se compara con el estado anterior al llenado hasta que la IA vuelva a rellenar el formulario o cierres la pestaña. Selecciona el resumen para abrir el panel. Incluso en una revisión parcial, solo se cuentan los elementos de «Revisar primero» de las áreas comprobadas.
+
+Revisa primero los datos obligatorios, campos vacíos, ejemplos y texto cortado. Despliega los demás espacios y completa las firmas y aprobaciones a mano. Selecciona un elemento para ir a él o escribe un valor en un campo editable y pulsa **Aplicar**. Los valores se aplican uno a uno en este equipo sin enviarlos a la IA. Se incorporan al documento y pueden guardarse automáticamente. En solicitudes posteriores a la IA se usan las opciones habituales de envío y ocultación.
+
 ## Tabla de contenido: crear y actualizar
 
 - Usa **Herramientas > Crear tabla de contenido** (o **Herramientas > Actualizar tabla de contenido**, o haz clic derecho dentro de una tabla de contenido) para insertar una **tabla de contenido** a partir de los títulos del Esquema, además de **listas de tablas**, **figuras** y **ecuaciones** tomadas de los títulos de objetos y párrafos de leyenda.

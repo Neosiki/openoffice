@@ -197,5 +197,5 @@ export const ja = {
   presentFullscreen: '全画面',
   presentNewTab: '新しいタブ',
   base64Badge: '[Base64 データ · {size}]',
-  base64Tooltip: 'Base64 データ（約 {size}）',
+  base64Tooltip: 'Base64 データを表示（約 {size}）',
 } satisfies Record<keyof typeof zh, string>

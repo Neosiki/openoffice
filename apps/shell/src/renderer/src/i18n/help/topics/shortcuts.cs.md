@@ -446,6 +446,7 @@ PDF nemá vlastní menu, takže každý chord níže sleduje aktivní panel a fu
 | Zpět                    | ⌘Z    | Ctrl+Z          |
 | Znovu                   | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Najít (otevřít hledání) | ⌘F    | Ctrl+F          |
+| Nahradit                | ⌃H    | Ctrl+H          |
 | Tisk                    | ⌘P    | Ctrl+P          |
 
 Zpět a Znovu procházejí historií dokumentu; když je kurzor v textovém poli, nechají ⌘Z tomu poli. ⌘P otevírá stejné dialogové okno tisku v aplikaci jako tlačítko Tisk na panelu nástrojů.
@@ -703,25 +704,30 @@ Tyto klávesy fungují, když je karta HWP/HWPX vpředu a dokument má fokus. Dv
 
 ### Tabulka
 
-| Akce                                     | macOS        | Windows / Linux        |
-| ---------------------------------------- | ------------ | ---------------------- |
-| Přidat řádek/sloupec                     | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
-| Odstranit řádek/sloupec                  | ⌥⌫           | Alt+Delete             |
-| Rozdělit buňku                           | F5 → S       | F5 → S                 |
-| Sloučit buňky                            | F5 → M       | F5 → M                 |
-| Vlastnosti tabulky/buňky                 | F5 → P       | F5 → P                 |
-| Ohraničení / stínování, každá buňka      | F5 → L / C   | F5 → L / C             |
-| Ohraničení / stínování, buňky jako jedna | F5 → B / F   | F5 → B / F             |
-| Stejná výška řádku / šířka sloupce       | F5 → H / W   | F5 → H / W             |
-| Automatické vyplnění tabulky             | F5 → A       | F5 → A                 |
-| Zpět k úpravě buňky                      | F5 → ⏎       | F5 → Enter             |
-| Rychlé předsazení (v buňce)              | ⌃⇧⇥          | Ctrl+Shift+Tab         |
-| Součet bloku                             | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
-| Průměr bloku                             | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
-| Součin bloku                             | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
-| Rozdělit tabulku                         | ⌃N, A        | Ctrl+N, A              |
-| Spojit tabulky                           | ⌃N, Z        | Ctrl+N, Z              |
-| Výpočtový vzorec                         | ⌃N, F        | Ctrl+N, F              |
+| Akce                                                      | macOS          | Windows / Linux        |
+| --------------------------------------------------------- | -------------- | ---------------------- |
+| Přidat řádek/sloupec                                      | ⌥⏎ / ⌥Insert   | Alt+Enter / Alt+Insert |
+| Odstranit řádek/sloupec                                   | ⌥⌫             | Alt+Delete             |
+| Rozdělit buňku                                            | F5 → S         | F5 → S                 |
+| Sloučit buňky                                             | F5 → M         | F5 → M                 |
+| Vlastnosti tabulky/buňky                                  | F5 → P         | F5 → P                 |
+| Ohraničení / stínování, každá buňka                       | F5 → L / C     | F5 → L / C             |
+| Ohraničení / stínování, buňky jako jedna                  | F5 → B / F     | F5 → B / F             |
+| Stejná výška řádku / šířka sloupce                        | F5 → H / W     | F5 → H / W             |
+| Změnit velikost vybraných buněk (velikost tabulky stejná) | F5 → ⇧ + šipka | F5 → Shift + šipka     |
+| Změnit velikost řádku/sloupce (velikost tabulky stejná)   | F5 → ⌥ + šipka | F5 → Alt + šipka       |
+| Změnit velikost řádku/sloupce (změní i velikost tabulky)  | F5 → ⌘ + šipka | F5 → Ctrl + šipka      |
+| Automatické vyplnění tabulky                              | F5 → A         | F5 → A                 |
+| Zpět k úpravě buňky                                       | F5 → ⏎         | F5 → Enter             |
+| Rychlé předsazení (v buňce)                               | ⌃⇧⇥            | Ctrl+Shift+Tab         |
+| Součet bloku                                              | F5 → ⇧⌘S       | F5 → Ctrl+Shift+S      |
+| Průměr bloku                                              | F5 → ⌃⇧A       | F5 → Ctrl+Shift+A      |
+| Součin bloku                                              | F5 → ⌃⇧P       | F5 → Ctrl+Shift+P      |
+| Rozdělit tabulku                                          | ⌃N, A          | Ctrl+N, A              |
+| Spojit tabulky                                            | ⌃N, Z          | Ctrl+N, Z              |
+| Výpočtový vzorec                                          | ⌃N, F          | Ctrl+N, F              |
+
+Když vyberete více buněk do bloku buněk, klávesy pro změnu velikosti působí na všechny vybrané buňky. Na klávesnici MacBooku je F5 kombinace fn+F5. Blok buněk můžete vybrat také tažením myší přes buňky. Bez bloku buněk stisknutí Shift+šipka uvnitř buňky rozšiřuje výběr textu a po překročení hranice buňky rozšiřuje výběr buněk.
 
 ### Výpočty v tabulce
 

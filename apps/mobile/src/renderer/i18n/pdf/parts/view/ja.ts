@@ -12,6 +12,7 @@ export const ja = {
   pdfViewPageBroken: 'このページは表示できません',
   pdfViewPageLabel: '{page} ページ',
   pdfViewPageIndicator: '{count} ページ中 {page} ページ',
+  pdfViewFastScrollbar: '高速スクロールバー',
   pdfViewInternalLink: 'リンク先のページへ移動',
   pdfViewPasswordTitle: 'この PDF は暗号化されています',
   pdfViewPasswordBody:

@@ -195,5 +195,5 @@ export const ar = {
   presentFullscreen: 'ملء الشاشة',
   presentNewTab: 'علامة تبويب جديدة',
   base64Badge: '[بيانات Base64 · {size}]',
-  base64Tooltip: 'بيانات Base64 (حوالي {size})',
+  base64Tooltip: 'إظهار بيانات Base64 (حوالي {size})',
 } satisfies Record<keyof typeof zh, string>

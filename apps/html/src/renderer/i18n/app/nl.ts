@@ -200,5 +200,5 @@ export const nl = {
   presentFullscreen: 'Volledig scherm',
   presentNewTab: 'Nieuw tabblad',
   base64Badge: '[Base64-gegevens · {size}]',
-  base64Tooltip: 'Base64-gegevens (ca. {size})',
+  base64Tooltip: 'Base64-gegevens weergeven (ca. {size})',
 } satisfies Record<keyof typeof zh, string>

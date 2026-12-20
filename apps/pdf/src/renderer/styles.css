@@ -1564,6 +1564,8 @@ button {
    left edge when the comments margin makes the row wider than the viewport. */
 .pdf-row {
   display: flex;
+  /* The visibility observer measures the row box, including horizontally scrolled pages. */
+  min-width: max-content;
   justify-content: center;
   justify-content: safe center;
   align-items: flex-start;
@@ -2189,13 +2191,19 @@ button {
   right: 20px;
   z-index: 40;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 4px;
   padding: 4px 6px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: var(--pdf-shadow-popup);
+}
+
+.pdf-search-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .pdf-search-input {
@@ -2230,6 +2238,68 @@ button {
 .pdf-search-bar .pdf-search-opt.is-active {
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* Replace: a second line of the search bar, opened by the caret or Ctrl+H */
+.pdf-replace-toggle .rb-caret {
+  transform: rotate(-90deg);
+}
+
+[dir='rtl'] .pdf-replace-toggle .rb-caret {
+  transform: rotate(90deg);
+}
+
+.pdf-replace-toggle.is-open .rb-caret {
+  transform: none;
+}
+
+.pdf-replace-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  /* the search line sets the width; a long result wraps inside it */
+  width: 0;
+  min-width: 100%;
+  /* the new text starts under the search text: caret button + gap */
+  padding-inline-start: 31px;
+}
+
+.pdf-replace-btn {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pdf-replace-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.pdf-replace-btn:disabled {
+  color: var(--text-dim);
+  cursor: default;
+}
+
+.pdf-replace-status {
+  flex: 1 0 100%;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.pdf-replace-status:empty {
+  display: none;
+}
+
+.pdf-replace-status p {
+  margin: 0;
 }
 
 .pdf-search-layer {

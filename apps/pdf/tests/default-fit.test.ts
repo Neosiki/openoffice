@@ -3,10 +3,13 @@ import {
   DEFAULT_FIT_KEY,
   DEFAULT_VIEWS,
   MAX_SCALE,
+  SEPARATE_COVER_KEY,
   defaultViewPercent,
   loadDefaultView,
+  loadSeparateCover,
   openingView,
   saveDefaultView,
+  saveSeparateCover,
 } from '../src/renderer/view-config'
 import { VIEW_STATE_KEY, loadViewState, saveViewState } from '../src/renderer/view-state'
 
@@ -20,6 +23,18 @@ const memoryStorage = () => {
     },
   }
 }
+
+describe('separate PDF cover preference', () => {
+  it('defaults to off and remembers both choices', () => {
+    const { mem, storage } = memoryStorage()
+    expect(loadSeparateCover(storage)).toBe(false)
+    saveSeparateCover(true, storage)
+    expect(mem.get(SEPARATE_COVER_KEY)).toBe('1')
+    expect(loadSeparateCover(storage)).toBe(true)
+    saveSeparateCover(false, storage)
+    expect(loadSeparateCover(storage)).toBe(false)
+  })
+})
 
 describe('default view for a PDF without a saved view', () => {
   it('starts on fit width, the old behaviour', () => {

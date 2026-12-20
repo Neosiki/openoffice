@@ -14,9 +14,13 @@ import {
   aiSubscriptionProviderName,
   aiSubscriptionStatusOf,
   aiSubscriptionVendorName,
+  freeSolarStopText,
   isAiSubscriptionAccountAction,
   type AiSubscriptionCardAction,
 } from './ai-subscription'
+import { freeSolarBridge } from '@genoffice/ai-provider/browser'
+import type { AiFreeSolarOffer } from './ai-send-gate'
+import { FreeSolarStartTerms } from './FreeSolarTerms'
 import { AiConnectGuide } from './AiConnectGuide'
 import type { AiConnectPath } from './connect-guide'
 import { AiMark } from './AiMark'
@@ -275,6 +279,66 @@ function useSigningInStalled(signingIn: boolean): boolean {
  * and the connect cards to act on. Renders nothing once a provider can run.
  * Pass the result of `selectAiProvider(settings, statuses)` as `choice`.
  */
+/**
+ * The question in place of the connect prompt when nothing is set up and a
+ * request was just sent: send it with Solar Free? Pressing turns Solar Free on
+ * and sends that request; nothing is asked of the service before the press.
+ */
+function FreeSolarOfferCard({
+  offer,
+  lang,
+  disabled,
+}: {
+  readonly offer: AiFreeSolarOffer
+  readonly lang: Lang
+  readonly disabled?: boolean | undefined
+}): React.JSX.Element {
+  const bridge = freeSolarBridge()
+  return (
+    <>
+      <h3 className="ai-sub-prompt-title">{aiSubscriptionText(lang, 'freeSolarOfferTitle')}</h3>
+      <p className="ai-sub-prompt-body">{aiSubscriptionText(lang, 'freeSolarOfferBody')}</p>
+      <p className="ai-sub-note" data-note="provided-by">
+        {aiSubscriptionText(lang, 'freeSolarProvidedBy')}
+      </p>
+      {offer.problem && (
+        <p className="ai-sub-detail" role="alert">
+          {freeSolarStopText(lang, offer.problem)}
+        </p>
+      )}
+      {bridge && (
+        <FreeSolarStartTerms
+          lang={lang}
+          bridge={bridge}
+          button={aiSubscriptionText(lang, 'freeSolarOfferSend')}
+          disabled={disabled || offer.busy}
+        />
+      )}
+      <div className="ai-sub-actions">
+        <button
+          type="button"
+          className="ai-sub-btn primary"
+          data-action="send-with-solar"
+          aria-busy={offer.busy}
+          disabled={disabled || offer.busy}
+          onClick={offer.onSend}
+        >
+          {aiSubscriptionText(lang, offer.busy ? 'freeSolarStarting' : 'freeSolarOfferSend')}
+        </button>
+        <button
+          type="button"
+          className="ai-sub-btn"
+          data-action="connect-other-ai"
+          disabled={offer.busy}
+          onClick={offer.onOther}
+        >
+          {aiSubscriptionText(lang, 'freeSolarOfferOther')}
+        </button>
+      </div>
+    </>
+  )
+}
+
 export function AiConnectPrompt({
   choice,
   statuses,
@@ -285,7 +349,10 @@ export function AiConnectPrompt({
   onOpenConnectHelp,
   ...actions
 }: AiSubscriptionCardActions & {
-  readonly choice: AiProviderChoice & { readonly requestHeld?: boolean | undefined }
+  readonly choice: AiProviderChoice & {
+    readonly requestHeld?: boolean | undefined
+    readonly freeSolarOffer?: AiFreeSolarOffer | undefined
+  }
   readonly statuses: AiSubscriptionStatuses
   readonly lang: Lang
   readonly disabled?: boolean | undefined
@@ -309,6 +376,14 @@ export function AiConnectPrompt({
   }, [attention, shown])
   if (!view) return null
   const params = { provider: view.providerName ?? '' }
+  const offer = choice.connected ? undefined : choice.freeSolarOffer
+  if (offer) {
+    return (
+      <div ref={promptRef} className="ai-sub-prompt" data-reason="free-solar-offer">
+        <FreeSolarOfferCard offer={offer} lang={lang} disabled={disabled} />
+      </div>
+    )
+  }
   return (
     <div
       ref={promptRef}

@@ -14,6 +14,8 @@ export interface DriveAttachStrings {
   training: string
   /** the AI in use is a free connection, which is never given Drive files */
   freeAi: string
+  /** the AI in use is Solar Free with its data consents on (decision 0239 item 14) */
+  solarFree: string
   /** Google's picker did not run */
   pickFailed: string
 }
@@ -26,6 +28,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
     disconnected: 'Google 云端硬盘已断开连接',
     training: '请先在 设置 → 集成 → Google 云端硬盘 中确认模型训练项',
     freeAi: '免费 AI 连接可能会用收到的内容进行训练，因此不会向其发送云端硬盘文件。请先选择其他 AI',
+    solarFree:
+      'Solar Free 的数据使用同意开启期间，不会向其发送 Google 云端硬盘文件。请在 设置 → AI 中关闭同意，或选择其他 AI',
     pickFailed: '无法打开 Google 窗口。请重试',
     busy: 'Google 窗口已在浏览器中打开',
   },
@@ -37,6 +41,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
     training: 'First confirm model training under Settings → Integrations → Google Drive',
     freeAi:
       'Drive files are not given to a free AI connection, which may train on them. Choose another AI first',
+    solarFree:
+      'While the data-use consent for Solar Free is on, Google Drive files are not sent to it. Turn the consent off in Settings → AI, or choose another AI',
     pickFailed: 'Google’s window could not be opened. Try again',
     busy: 'Google’s window is already open in your browser',
   },
@@ -48,6 +54,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
     training: '先に 設定 → 連携 → Google ドライブ でモデルの学習の項目を確認してください',
     freeAi:
       '無料の AI 接続は受け取った内容を学習に使うことがあるため、ドライブのファイルは送りません。先に別の AI を選んでください',
+    solarFree:
+      'Solar Free のデータ活用への同意がオンの間は、Google ドライブのファイルを Solar Free に送りません。設定 → AI で同意をオフにするか、別の AI を選んでください',
     pickFailed: 'Google のウィンドウを開けませんでした。もう一度お試しください',
     busy: 'Google のウィンドウはすでにブラウザで開いています',
   },
@@ -59,6 +67,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
     training: '설정 → 연동 → Google 드라이브에서 모델 학습 항목을 먼저 확인하세요',
     freeAi:
       '무료 AI 연결은 받은 내용을 학습에 쓸 수 있어 드라이브 파일을 보내지 않습니다. 다른 AI를 먼저 고르세요',
+    solarFree:
+      'Solar Free의 데이터 활용 동의를 켠 동안에는 Google 드라이브 파일을 Solar Free로 보내지 않습니다. 설정 → AI에서 동의를 끄거나 다른 AI를 고르세요',
     pickFailed: 'Google 창을 열지 못했습니다. 다시 시도하세요',
     busy: '브라우저에 Google 창이 이미 열려 있습니다',
   },
@@ -71,6 +81,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
       'Confirmez d’abord l’entraînement des modèles dans Paramètres → Intégrations → Google Drive',
     freeAi:
       'Les fichiers Drive ne sont pas transmis à une connexion d’IA gratuite, qui peut s’en servir pour l’entraînement. Choisissez d’abord une autre IA',
+    solarFree:
+      'Tant que le consentement à l’utilisation des données de Solar Free est activé, les fichiers Google Drive ne lui sont pas envoyés. Désactivez ce consentement dans Paramètres → IA, ou choisissez une autre IA',
     pickFailed: 'La fenêtre de Google n’a pas pu s’ouvrir. Réessayez',
     busy: 'La fenêtre de Google est déjà ouverte dans votre navigateur',
   },
@@ -83,6 +95,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
       'Bestätigen Sie zuerst das Modelltraining unter Einstellungen → Integrationen → Google Drive',
     freeAi:
       'Drive-Dateien gehen nicht an eine kostenlose KI-Verbindung, die damit trainieren kann. Wählen Sie zuerst eine andere KI',
+    solarFree:
+      'Solange die Einwilligung zur Datennutzung für Solar Free eingeschaltet ist, werden Google-Drive-Dateien nicht an Solar Free gesendet. Schalten Sie die Einwilligung unter Einstellungen → KI aus oder wählen Sie eine andere KI',
     pickFailed: 'Das Google-Fenster konnte nicht geöffnet werden. Versuchen Sie es erneut',
     busy: 'Das Google-Fenster ist bereits im Browser geöffnet',
   },
@@ -95,6 +109,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
       'Primero confirma el entrenamiento de modelos en Configuración → Integraciones → Google Drive',
     freeAi:
       'Los archivos de Drive no se envían a una conexión de IA gratuita, que puede entrenar con ellos. Elige otra IA primero',
+    solarFree:
+      'Mientras el consentimiento de uso de datos de Solar Free esté activado, los archivos de Google Drive no se le envían. Desactiva el consentimiento en Configuración → IA o elige otra IA',
     pickFailed: 'No se pudo abrir la ventana de Google. Inténtalo de nuevo',
     busy: 'La ventana de Google ya está abierta en tu navegador',
   },
@@ -106,6 +122,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
     training: 'โปรดยืนยันเรื่องการฝึกโมเดลที่ การตั้งค่า → การเชื่อมต่อ → Google ไดรฟ์ ก่อน',
     freeAi:
       'จะไม่ส่งไฟล์ในไดรฟ์ไปยังการเชื่อมต่อ AI ฟรี เพราะอาจนำไปฝึกโมเดล โปรดเลือก AI อื่นก่อน',
+    solarFree:
+      'ระหว่างที่เปิดความยินยอมให้ใช้ข้อมูลของ Solar Free จะไม่ส่งไฟล์ Google ไดรฟ์ไปยัง Solar Free ปิดความยินยอมใน การตั้งค่า → AI หรือเลือก AI อื่น',
     pickFailed: 'เปิดหน้าต่างของ Google ไม่ได้ โปรดลองอีกครั้ง',
     busy: 'หน้าต่างของ Google เปิดอยู่ในเบราว์เซอร์แล้ว',
   },
@@ -117,6 +135,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
     training: 'Konfirmasi dulu pelatihan model di Pengaturan → Integrasi → Google Drive',
     freeAi:
       'File Drive tidak diberikan ke koneksi AI gratis, yang dapat memakainya untuk pelatihan. Pilih AI lain dulu',
+    solarFree:
+      'Selama persetujuan penggunaan data Solar Free menyala, file Google Drive tidak dikirim ke Solar Free. Matikan persetujuan di Pengaturan → AI, atau pilih AI lain',
     pickFailed: 'Jendela Google tidak dapat dibuka. Coba lagi',
     busy: 'Jendela Google sudah terbuka di browser Anda',
   },
@@ -129,6 +149,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
       'Сначала подтвердите пункт об обучении моделей в разделе Настройки → Интеграции → Google Диск',
     freeAi:
       'Бесплатному ИИ-подключению файлы с Диска не передаются: оно может обучаться на них. Сначала выберите другой ИИ',
+    solarFree:
+      'Пока согласие на использование данных Solar Free включено, файлы Google Диска ему не отправляются. Отключите согласие в Настройки → ИИ или выберите другой ИИ',
     pickFailed: 'Не удалось открыть окно Google. Попробуйте ещё раз',
     busy: 'Окно Google уже открыто в браузере',
   },
@@ -140,6 +162,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
     training: 'أكّد أولًا عنصر تدريب النماذج في الإعدادات → التكاملات → Google Drive',
     freeAi:
       'لا تُعطى ملفات Drive لاتصال ذكاء اصطناعي مجاني، فقد يستخدمها للتدريب. اختر ذكاءً اصطناعيًا آخر أولًا',
+    solarFree:
+      'ما دامت الموافقة على استخدام البيانات في Solar Free مفعّلة، لا تُرسل إليه ملفات Google Drive. أوقف الموافقة من الإعدادات ← الذكاء الاصطناعي، أو اختر ذكاءً اصطناعيًا آخر',
     pickFailed: 'تعذّر فتح نافذة Google. حاول مرة أخرى',
     busy: 'نافذة Google مفتوحة بالفعل في المتصفح',
   },
@@ -152,6 +176,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
       'Primeiro confirme o treinamento de modelos em Configurações → Integrações → Google Drive',
     freeAi:
       'Arquivos do Drive não são enviados a uma conexão de IA gratuita, que pode treinar com eles. Escolha outra IA primeiro',
+    solarFree:
+      'Enquanto o consentimento de uso de dados do Solar Free estiver ligado, os arquivos do Google Drive não são enviados a ele. Desligue o consentimento em Configurações → IA ou escolha outra IA',
     pickFailed: 'Não foi possível abrir a janela do Google. Tente novamente',
     busy: 'A janela do Google já está aberta no navegador',
   },
@@ -164,6 +190,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
       'Prima conferma l’addestramento dei modelli in Impostazioni → Integrazioni → Google Drive',
     freeAi:
       'I file di Drive non vengono dati a una connessione IA gratuita, che può usarli per l’addestramento. Scegli prima un’altra IA',
+    solarFree:
+      'Finché il consenso all’uso dei dati di Solar Free è attivo, i file di Google Drive non gli vengono inviati. Disattiva il consenso in Impostazioni → IA, oppure scegli un’altra IA',
     pickFailed: 'Impossibile aprire la finestra di Google. Riprova',
     busy: 'La finestra di Google è già aperta nel browser',
   },
@@ -176,6 +204,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
       'Najpierw potwierdź pozycję o trenowaniu modeli w Ustawienia → Integracje → Dysk Google',
     freeAi:
       'Pliki z Dysku nie trafiają do darmowego połączenia AI, które może na nich trenować. Najpierw wybierz inne AI',
+    solarFree:
+      'Dopóki zgoda na wykorzystanie danych w Solar Free jest włączona, pliki z Dysku Google nie są do niego wysyłane. Wyłącz zgodę w Ustawienia → AI lub wybierz inną AI',
     pickFailed: 'Nie udało się otworzyć okna Google. Spróbuj ponownie',
     busy: 'Okno Google jest już otwarte w przeglądarce',
   },
@@ -187,6 +217,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
     training: 'Nejdřív potvrďte položku o trénování modelů v Nastavení → Integrace → Disk Google',
     freeAi:
       'Soubory z Disku se bezplatnému připojení AI nedávají, protože na nich může trénovat. Nejdřív vyberte jinou AI',
+    solarFree:
+      'Dokud je zapnutý souhlas s využitím dat pro Solar Free, soubory z Disku Google se mu neposílají. Vypněte souhlas v Nastavení → AI, nebo zvolte jinou AI',
     pickFailed: 'Okno Google se nepodařilo otevřít. Zkuste to znovu',
     busy: 'Okno Google je už otevřené v prohlížeči',
   },
@@ -198,6 +230,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
     training: 'Bevestig eerst modeltraining onder Instellingen → Integraties → Google Drive',
     freeAi:
       'Drive-bestanden gaan niet naar een gratis AI-verbinding, die erop kan trainen. Kies eerst een andere AI',
+    solarFree:
+      'Zolang de toestemming voor gegevensgebruik van Solar Free aanstaat, worden Google Drive-bestanden er niet naartoe gestuurd. Zet de toestemming uit in Instellingen → AI, of kies een andere AI',
     pickFailed: 'Het venster van Google kon niet worden geopend. Probeer het opnieuw',
     busy: 'Het venster van Google is al open in je browser',
   },
@@ -209,6 +243,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
     training: 'Sahkan dahulu item latihan model di Tetapan → Integrasi → Google Drive',
     freeAi:
       'Fail Drive tidak diberikan kepada sambungan AI percuma, yang mungkin menggunakannya untuk latihan. Pilih AI lain dahulu',
+    solarFree:
+      'Selagi persetujuan penggunaan data Solar Free dihidupkan, fail Google Drive tidak dihantar kepadanya. Matikan persetujuan dalam Tetapan → AI, atau pilih AI lain',
     pickFailed: 'Tetingkap Google tidak dapat dibuka. Cuba lagi',
     busy: 'Tetingkap Google sudah dibuka dalam pelayar anda',
   },
@@ -219,6 +255,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
     disconnected: 'Google Drive מנותק',
     training: 'קודם אשרו את פריט אימון המודלים בהגדרות → שילובים → Google Drive',
     freeAi: 'קובצי Drive לא נשלחים לחיבור AI חינמי, שעלול להתאמן עליהם. בחרו קודם AI אחר',
+    solarFree:
+      'כל עוד ההסכמה לשימוש בנתונים של Solar Free מופעלת, קבצי Google Drive לא נשלחים אליו. כבו את ההסכמה בהגדרות ← AI, או בחרו AI אחר',
     pickFailed: 'לא ניתן היה לפתוח את החלון של Google. נסו שוב',
     busy: 'החלון של Google כבר פתוח בדפדפן',
   },
@@ -231,6 +269,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
       'पहले सेटिंग्स → इंटीग्रेशन → Google Drive में मॉडल प्रशिक्षण वाले विकल्प की पुष्टि करें',
     freeAi:
       'मुफ़्त AI कनेक्शन को Drive फ़ाइलें नहीं दी जातीं, क्योंकि वह उन पर प्रशिक्षण कर सकता है। पहले कोई दूसरा AI चुनें',
+    solarFree:
+      'जब तक Solar Free के डेटा उपयोग की सहमति चालू है, Google Drive की फ़ाइलें उसे नहीं भेजी जातीं। सेटिंग्स → AI में सहमति बंद करें या कोई दूसरा AI चुनें',
     pickFailed: 'Google की विंडो नहीं खुल सकी। फिर से कोशिश करें',
     busy: 'Google की विंडो ब्राउज़र में पहले से खुली है',
   },
@@ -241,6 +281,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
     disconnected: 'Google 雲端硬碟已中斷連結',
     training: '請先在 設定 → 整合 → Google 雲端硬碟 中確認模型訓練項目',
     freeAi: '免費 AI 連結可能會用收到的內容進行訓練，因此不會傳送雲端硬碟檔案。請先選擇其他 AI',
+    solarFree:
+      'Solar Free 的資料運用同意開啟期間，不會將 Google 雲端硬碟檔案傳送給它。請在 設定 → AI 中關閉同意，或選擇其他 AI',
     pickFailed: '無法開啟 Google 視窗。請再試一次',
     busy: 'Google 視窗已在瀏覽器中開啟',
   },
@@ -252,6 +294,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
     training: 'Hãy xác nhận mục huấn luyện mô hình trong Cài đặt → Tích hợp → Google Drive trước',
     freeAi:
       'Tệp Drive không được gửi cho kết nối AI miễn phí vì nó có thể dùng chúng để huấn luyện. Hãy chọn AI khác trước',
+    solarFree:
+      'Trong khi đồng ý sử dụng dữ liệu của Solar Free đang bật, tệp Google Drive sẽ không được gửi tới Solar Free. Hãy tắt đồng ý trong Cài đặt → AI hoặc chọn AI khác',
     pickFailed: 'Không mở được cửa sổ của Google. Hãy thử lại',
     busy: 'Cửa sổ của Google đã mở trên trình duyệt',
   },
@@ -263,6 +307,8 @@ export const DRIVE_ATTACH_STRINGS: Record<Lang, DriveAttachStrings> = {
     training: 'Önce Ayarlar → Entegrasyonlar → Google Drive bölümünde model eğitimini onaylayın',
     freeAi:
       'Drive dosyaları, onlarla eğitim yapabilecek ücretsiz bir AI bağlantısına verilmez. Önce başka bir AI seçin',
+    solarFree:
+      'Solar Free için veri kullanım onayı açıkken Google Drive dosyaları ona gönderilmez. Onayı Ayarlar → AI bölümünden kapatın veya başka bir yapay zekâ seçin',
     pickFailed: 'Google penceresi açılamadı. Yeniden deneyin',
     busy: 'Drive penceresi zaten açık',
   },

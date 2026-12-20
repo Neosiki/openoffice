@@ -255,6 +255,7 @@ export const ja = {
   aiTplFontsTwo: 'フォント：見出し {title}、本文 {body}',
   aiTplFontsTemplate: 'フォント：選んだテンプレートのフォント',
   aiTplFontsChange: '変更',
+  aiTplDesc_research_talk: '白い背景、見出しの下に紺色の線、重要な語だけを紺の太字に。研究発表向け',
   aiTplDesc_coral: '黒に近い背景にクリームとオレンジがかったピンク。大きく太い見出し',
   aiTplDesc_blue_professional: 'クリーム色の背景に鮮やかな青のアクセント。すっきりしたビジネス向け',
   aiTplDesc_monochrome: 'アイボリーの背景に黒い文字だけ。明朝風の見出しで、色を使わない落ち着き',

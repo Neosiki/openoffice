@@ -1,3 +1,4 @@
+import { FREE_PARTNER_ID, FREE_PARTNER_MODEL_ID, FREE_SOLAR_NAME } from './free-partner'
 import { openAiSecrets } from './settings-secrets'
 import { resolveCustomEndpoints } from './custom-endpoints'
 import { aiModelEffortsOf } from './effort'
@@ -563,6 +564,16 @@ export const AI_PROVIDERS: AiProviderMeta[] = [
     keyPlaceholder: 'CMD API key',
   },
   {
+    id: FREE_PARTNER_ID,
+    label: FREE_SOLAR_NAME,
+    // Upstage's free Solar with no sign-in: one fixed model name, which the service
+    // maps to its real model. No key is typed: the install token is the
+    // app's own and stays in the main process (free-partner.ts).
+    models: [FREE_PARTNER_MODEL_ID],
+    defaultModel: FREE_PARTNER_MODEL_ID,
+    keyPlaceholder: '',
+  },
+  {
     id: 'custom',
     label: 'Custom',
     models: [],
@@ -743,6 +754,46 @@ export function withStoredSubscriptionOff(next: AiSettings, stored: AiSettings):
     : settings
 }
 
+/**
+ * The Solar Free consent boxes as a settings file may hold them: only real
+ * booleans, and an ISO-like time of at most 40 characters. Undefined when the
+ * value is not an object (absent = both off).
+ */
+export function sanitizeFreePartnerDataConsent(raw: unknown): AiSettings['freePartnerDataConsent'] {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
+  const value = raw as Record<string, unknown>
+  const text = (name: string): Record<string, string> => {
+    const v = value[name]
+    return typeof v === 'string' && v.length > 0 && v.length <= 40 ? { [name]: v } : {}
+  }
+  return {
+    personal: value.personal === true,
+    use: value.use === true,
+    ...text('at'),
+    ...text('version'),
+    ...text('agreedAt'),
+    ...text('withdrawnAt'),
+    ...(value.withdrawalPending === true ? { withdrawalPending: true as const } : {}),
+  }
+}
+
+/**
+ * `next` with the free AI's switch as `stored` has it. Only the main process
+ * turns it on (after the install token was had) or off: a window that saves a
+ * copy it read earlier changes neither.
+ */
+export function withStoredFreePartnerOn(next: AiSettings, stored: AiSettings): AiSettings {
+  const { freePartnerOn: _sent, freePartnerDataConsent: _sentConsent, ...settings } = next
+  return {
+    ...settings,
+    ...(stored.freePartnerOn === true ? { freePartnerOn: true as const } : {}),
+    // the consent boxes, too, change only through their own IPC in the main process
+    ...(stored.freePartnerDataConsent
+      ? { freePartnerDataConsent: stored.freePartnerDataConsent }
+      : {}),
+  }
+}
+
 /** Every top-level field this build reads, with the pre-provider ones it migrates */
 const KNOWN_SETTINGS_FIELDS: Record<keyof AiSettings | keyof LegacyAiSettings, true> = {
   provider: true,
@@ -755,6 +806,8 @@ const KNOWN_SETTINGS_FIELDS: Record<keyof AiSettings | keyof LegacyAiSettings, t
   maxOutputTokens: true,
   meteredAccepted: true,
   subscriptionOff: true,
+  freePartnerOn: true,
+  freePartnerDataConsent: true,
   headlessSubscriptionEnabled: true,
   headlessSubscriptionConsentVersion: true,
   subscriptionNoticeSeen: true,
@@ -985,6 +1038,7 @@ export function resolveAiSettings(stored: unknown, defaults: AiSettings): AiSett
   const subscriptionOff = sanitizeSubscriptionOff(
     settings.subscriptionOff ?? defaults.subscriptionOff,
   )
+  const dataConsent = sanitizeFreePartnerDataConsent(settings.freePartnerDataConsent)
   const storedProviders = isRecord(settings.providers) ? settings.providers : undefined
   if (!storedProviders) {
     if (settings.apiKey) {
@@ -1015,6 +1069,8 @@ export function resolveAiSettings(stored: unknown, defaults: AiSettings): AiSett
     search: resolveAiSearchSettings(settings.search ?? defaults.search),
     meteredAccepted: sanitizeMeteredAccepted(settings.meteredAccepted ?? defaults.meteredAccepted),
     ...(subscriptionOff ? { subscriptionOff } : {}),
+    ...(settings.freePartnerOn === true ? { freePartnerOn: true as const } : {}),
+    ...(dataConsent ? { freePartnerDataConsent: dataConsent } : {}),
     headlessSubscriptionEnabled: headlessSubscriptionOn({
       headlessSubscriptionEnabled:
         settings.headlessSubscriptionEnabled ?? defaults.headlessSubscriptionEnabled,

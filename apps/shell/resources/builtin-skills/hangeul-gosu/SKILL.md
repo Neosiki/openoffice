@@ -10,7 +10,7 @@ metadata:
 이음오피스의 에이전트 창에서 이 스킬을 쓸 때는 아래가 '준비(처음 한 번)'보다 먼저다.
 
 - 파이썬은 PATH에 있는 `python`(없으면 `python3`)을 그대로 부른다. 이음오피스가 함께 넣은 파이썬이 PATH 맨 앞에 있고 이 스킬에 필요한 꾸러미가 이미 들어 있다. `pip install`을 하지 않는다.
-- 쪽 그림은 이미 준비돼 있다. 환경 변수 `GOSU_RENDER_CMD`에 이음오피스의 쪽 그리기 명령이 들어 있으니 `tools/setup_renderer.sh`나 설치 스크립트를 찾거나 돌리지 않는다(이 사본에는 없다). 쪽 채움(`tools/autofit.py`, `tools/build.py --fit`)과 쪽 그림 점검은 그대로 쓴다.
+- 쪽 그림은 이미 준비돼 있다. 환경 변수 `GOSU_RENDER_CMD`에 이음오피스의 쪽 그리기 명령이 들어 있으니 `install.py`, `tools/setup_renderer.sh`, `tools/setup_renderer.py` 등 설치 스크립트를 찾거나 돌리지 않는다(이 사본에는 없다). 쪽 채움(`tools/autofit.py`, `tools/build.py --fit`)과 쪽 그림 점검은 그대로 쓴다.
 - 도구는 이 스킬 폴더 안의 경로로 부르고(예: `python <이 스킬 폴더>/tools/build.py spec.json out.hwpx --fit --check`), 만든 파일과 작업 파일은 프로젝트 폴더에 둔다. 스킬 폴더에는 쓰지 않는다.
 - 시험지는 이 스킬로 만들지 않는다. 이음오피스의 시험지 스킬(`hwp-exam-paper`)을 쓴다.
 
@@ -61,7 +61,7 @@ metadata:
 
 **양식을 받았으면 양식이 문서다.** 양식 파일이 있으면 그 파일을 채운 것이 결과물이다. 양식을 열지 못하거나 채우기 어려우면(HWP를 바꾸지 못함, 배포용 문서, 칸이 그림으로만 된 양식) 새로 짜기 전에 무엇이 막혔는지 말하고 HWPX로 저장해 달라고 한다. 사용자가 자리를 비워 물을 수 없으면 양식의 차례·제목·표 칸을 그대로 옮긴 문서를 만들고, 양식을 쓰지 못한 까닭을 전달할 때 맨 앞에 적는다.
 
-**렌더러가 없는 곳(Claude 앱·ChatGPT·Gemini 웹 등)에서 새로 만들 때.** 쪽을 재지 못하므로 장마다 쪽을 나누면 쪽 아래가 크게 빈다.
+**렌더러를 쓸 수 없을 때(인터넷이 막힌 ChatGPT, 셸이 없는 곳, 준비가 실패했거나 쪽 채움이 '렌더러가 쪽 그림을 만들지 못해' 건너뛴 곳) 새로 만들기.** 셸과 인터넷이 있는데 렌더러가 아직 없을 뿐이면 이 절차가 아니라 먼저 준비한다(아래 '준비' 2). 쪽을 재지 못하므로 장마다 쪽을 나누면 쪽 아래가 크게 빈다.
 - 같은 갈래 견본을 복사해 시작한다(빈 손으로 짜면 부품이 적은 밋밋한 문서가 된다).
 - 쪽은 `b.page(n)`으로만 나누고(`chapter(..., page_break=True)`, `page_break()`를 쓰지 않는다), 만든 뒤 `python3 tools/flowfit.py build.py out.hwpx`로 많이 빈 쪽 뒤의 쪽 나눔을 풀어 이어 쓴다. 꽉 찬 쪽(어림 97% 넘음) 뒤의 쪽 나눔도 푼다(넘치면 다음 쪽이 한두 줄만 남고 비기 때문이다).
 - `check_all.py`의 '쪽 어림'에서 '많이 빔'은 고칠 것이다. 전달할 때 한글에서 쪽 아래를 확인해 달라고 알린다.
@@ -74,7 +74,11 @@ metadata:
 
 ## 준비(처음 한 번)
 
-엔진은 파이썬 3.10 이상과 꾸러미 몇 개(Pillow, lxml, resvg-py, qrcode, numpy, olefile, pypdf, xlrd, python-hwpx)를 쓴다. `python3 -c "import lxml, PIL, resvg_py"`가 실패하면 이 스킬 폴더에서 `pip install -r requirements.txt`를 돌린다. 인터넷이 막힌 코드 실행 환경(ChatGPT 등)에서는 오프라인 묶음 폴더에서 `pip install --no-index --find-links wheels resvg-py qrcode olefile pypdf xlrd python-hwpx`(Pillow·lxml·numpy는 그런 곳에 이미 있다). 쪽을 아래까지 자동으로 채우는 렌더러는 셸과 인터넷이 있는 곳에서 `bash tools/setup_renderer.sh`로 한 번 준비한다(없으면 쪽 채움을 건너뛰고 한글에서 확인하라고 알린다). 환경 변수 `GOSU_RENDER_CMD`(JSON 배열, 또는 `{"cmd": [...], "env": {...}}`)가 있으면 크롬 대신 그 명령으로 쪽을 그린다(`refs/external-tools.md`).
+차례대로 한다. 준비를 마쳤다고 알릴 때는 2까지 했는지(또는 렌더러를 쓸 수 없는 까닭)를 함께 말한다. 견본 하나가 만들어졌다고 준비가 끝난 것이 아니다.
+
+1. **꾸러미.** 엔진은 파이썬 3.10 이상과 꾸러미 몇 개(Pillow, lxml, resvg-py, qrcode, numpy, olefile, pypdf, xlrd, python-hwpx)를 쓴다. `python3 -c "import lxml, PIL, resvg_py"`가 실패하면 이 스킬 폴더에서 `pip install -r requirements.txt`를 돌린다. 인터넷이 막힌 코드 실행 환경(ChatGPT 등)에서는 오프라인 묶음 폴더에서 `pip install --no-index --find-links wheels resvg-py qrcode olefile pypdf xlrd python-hwpx`(Pillow·lxml·numpy는 그런 곳에 이미 있다).
+2. **쪽 채움 렌더러(새 문서를 만들기 전에).** 새로 만드는 일(④⑤)은 시작하기 전에 이 스킬 폴더에서 `python3 install.py --check-renderer`로 렌더러가 있는지 본다(렌더러만 보고 아무것도 깔지 않는다. 스킬을 쓰는 중에는 `install.py`를 옵션 없이 돌리지 않는다). 환경 변수 `GOSU_RENDER_CMD`(다른 쪽 그리기 명령, `refs/external-tools.md`)가 있거나 `tools/rhwp_www`(또는 `RHWP_WWW` 폴더)에 rhwp.js가 있고 playwright가 깔려 있으면 '있음'이다. 있으면 그대로 쓰고 다시 준비하지 않는다(스킬을 넣어 둔 서비스가 렌더러를 갖춰 둔 곳도 같다). '없음'이고 셸과 인터넷이 있으면(내 컴퓨터의 Claude Code·Codex·Gemini CLI·Cursor, 셸이 있는 Claude 앱) 한 번 준비한다. 맥·리눅스는 `bash tools/setup_renderer.sh`, 윈도는 `python tools/setup_renderer.py`(@rhwp/core와 크로미움을 받는다. 윈도 쪽은 끝에 견본을 그려 확인하고, 그리지 못하면 받은 파일을 지워 '없음'으로 남긴다). 렌더러가 있어야 쪽을 재서 아래까지 채우고 꼬리 줄을 없앤다. 준비가 실패하면 다시 붙들지 말고 까닭을 적어 둔 뒤 아래 '렌더러를 쓸 수 없을 때' 절차로 만든다.
+3. **준비하지 않는 경우.** 양식 채우기·고치기·점검만(①②⑥)은 렌더러를 새로 준비하지 않는다(있으면 쪽 그림을 한 번 보고, 없으면 한글에서 확인해 달라고 알린다). 인터넷이 막힌 곳(ChatGPT)이나 셸이 없는 곳(Gemini 웹)도 준비하지 않는다.
 
 ## 작업 순서
 
@@ -83,7 +87,7 @@ metadata:
 3. **근거와 용어를 먼저 정리한다.** 근거 대장(`templates/evidence-ledger.md`), 용어 근거표(`templates/terms-table.md`), 심사 기준 대응표(`templates/criteria-map.md`)를 만든다. 수치는 받은 자료에 있는 것만 쓴다. 없는 수치는 `b.unsure('○○')`로 빨갛게 남긴다. 지어내지 않는다.
 4. **구성안을 쪽 단위로 짠다.** 쪽마다 무엇이 들어가는지, 어디서 쪽이 바뀌는지 먼저 정한다(`rules/layout.md`). 사용자가 정한 목차·쪽수·형식이 있으면 그대로 두고, 정하지 않은 자리에 `rules/content.md`의 기준을 쓴다: 한 쪽에 형식 두 가지 이상(서술 + 표, 개조식 + 도식, 표 + 그래프, 사진 + 설명), 쪽마다 눈이 먼저 가는 것 하나, 그래프·표 뒤에는 해석 한두 줄.
 5. **내용 파일과 조판 코드를 나눠 쓴다.** 같은 갈래 견본(위 표)을 복사하고 `docs/engine.md`의 부품으로 짠다. 글은 내용 파일에, 조판은 `Book` 부품 호출로. 합의·확정된 문구는 `locked.txt`에 적어 두고 바꾸지 않는다.
-6. **쪽을 아래까지 채우고 그림을 넣는다.** (사용자가 막지 않았을 때) 쪽 구성을 정한 문서는 쪽마다 `b.page(n)`을 부르고 `tools/autofit.py`로 쪽을 채운다. 쪽 아래나 옆에 빈 자리가 남으면(`tools/check_blank.py`) 간격으로 벌리지 말고 받은 자료 안에서 그 문서 갈래에 실제로 들어가는 내용(근거 상자, 시사점, 성과 지표, 일반화 계획, 사례 사진, 운영 예시 표)으로 메운다. 그림은 사용자가 준 것 → 연결된 이미지 생성 도구로 만든 것(`docs/engine.md` '그림') → 내장 삽화 차례로 쓴다. 렌더러가 없으면 `tools/flowfit.py`로 채운다(위 '렌더러가 없는 곳').
+6. **쪽을 아래까지 채우고 그림을 넣는다.** (사용자가 막지 않았을 때) 쪽 구성을 정한 문서는 쪽마다 `b.page(n)`을 부르고 `tools/autofit.py`로 쪽을 채운다. 쪽 아래나 옆에 빈 자리가 남으면(`tools/check_blank.py`) 간격으로 벌리지 말고 받은 자료 안에서 그 문서 갈래에 실제로 들어가는 내용(근거 상자, 시사점, 성과 지표, 일반화 계획, 사례 사진, 운영 예시 표)으로 메운다. 그림은 사용자가 준 것 → 연결된 이미지 생성 도구로 만든 것(`docs/engine.md` '그림') → 내장 삽화 차례로 쓴다. 렌더러를 쓸 수 없으면 `tools/flowfit.py`로 채운다(위 '렌더러를 쓸 수 없을 때').
 7. **점검한다.** `python3 tools/check_all.py out.hwpx doc.json`. '고칠 것'이 0이 될 때까지 고치고, '살펴볼 것'은 하나씩 판단한다. 양식 채우기·고치기에서는 원래 문서에 있던 것과 사용자가 넣으라고 준 문장에서 나온 것은 고치지 않고 목록으로 알린다.
 8. **한글에서 확인한다.** 렌더러로 본 것은 확인이 아니다. 한글에서 열어 쪽수, 쪽이 시작하는 자리, 줄 나눔을 본다(`refs/hangul-check.md`).
 9. **전달한다.** 파일, 고친 곳 전후 목록(`tools/difftext.py`), 사람이 정해야 할 것과 채워야 할 것을 `templates/handoff.md` 꼴로 함께 준다.

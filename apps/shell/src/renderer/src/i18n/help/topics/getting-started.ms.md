@@ -2,6 +2,8 @@
 
 GenOffice ialah satu pek pejabat yang berjalan pada mesin anda: satu tingkap, satu baris tab, dengan lapan editor — Docs (penyuntingan teks), Sheets (hamparan), Slides (persembahan), PDF, Markdown dan teks biasa, HTML, HWP/HWPX (dokumen Hangul) dan peta minda (.xmind). Setiap editor membuka dan menyimpan fail dalam formatnya sendiri: .docx, .xlsx, .pptx, .pdf, .md, .html, .hwp/.hwpx dan .xmind. Penyuntingan tidak memerlukan rangkaian; ciri AI memerlukannya. Editor peta minda juga mengimport fail FreeMind dan Freeplane (.mm) sebagai peta baharu, yang disimpan sebagai .xmind.
 
+- **Salin sebagai imej** (`Ctrl+Shift+C` / `⌘⇧C`) Dalam peta minda, salin pilihan atau seluruh helaian semasa ke papan klip sebagai PNG.
+
 ## Gambaran keseluruhan antara muka
 
 Tingkap ini mempunyai tiga bahagian:

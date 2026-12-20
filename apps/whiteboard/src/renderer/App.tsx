@@ -45,6 +45,7 @@ import { WhiteboardAiDock, useWhiteboardAiOpen } from './ai/AiDock'
 import { WhiteboardEditor, type WhiteboardEditorMenuAction } from './components/WhiteboardEditor'
 import { WhiteboardPrintDialog } from './PrintDialog'
 import { WhiteboardSession } from './document/session'
+import { renderBoardCopy } from './export/copy-image'
 import { renderPageToSvg, renderSvgToPngBytes } from './export/render-svg'
 import { t as tGlobal, useI18n } from './i18n/locale'
 
@@ -89,6 +90,7 @@ export default function App(): ReactElement {
   const aiOpenRef = useRef(aiOpen)
   aiOpenRef.current = aiOpen
   const savingRef = useRef(false)
+  const copyRevision = useRef(0)
 
   const timelineAdapter = useMemo(() => {
     const bridge = (window as unknown as Record<string, VersionTimelineBridge | undefined>)[
@@ -333,6 +335,30 @@ export default function App(): ReactElement {
     [buildPrintPages, showToast],
   )
 
+  const copyImage = useCallback(async () => {
+    const s = sessionRef.current
+    if (!s) return
+    const revision = ++copyRevision.current
+    try {
+      const image = renderBoardCopy(
+        s.getDocument(),
+        s.getActivePageId(),
+        s.getAllResourceDataUrls(),
+        s.getSelection(),
+      )
+      const png = image && (await renderSvgToPngBytes(image.svg, image.width, image.height))
+      if (revision !== copyRevision.current) return
+      const ok = png && (await window.whiteboardApi.exporting.copyImage(png.bytes))
+      if (revision === copyRevision.current) {
+        showToast(tGlobal(ok ? 'copyImageDone' : 'copyImageFailed'))
+      }
+    } catch (error) {
+      if (revision !== copyRevision.current) return
+      console.error('[whiteboard] image copy failed:', error)
+      showToast(tGlobal('copyImageFailed'))
+    }
+  }, [showToast])
+
   const handlePrint = useCallback((initialDestination?: string) => {
     if (!sessionRef.current) return
     setPrintDialogState({ initialDestination })
@@ -480,6 +506,7 @@ export default function App(): ReactElement {
         autoSave={autoSave}
         onToggleAutoSave={() => setAutoSave(!autoSave)}
         onExport={(fmt, scope) => void handleExport(fmt, scope)}
+        onCopyImage={copyImage}
         onPrint={(dest) => handlePrint(dest)}
         onQuickPrint={handleQuickPrint}
         listPrinters={window.whiteboardApi?.exporting?.printLayout?.listPrinters}

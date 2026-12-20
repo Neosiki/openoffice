@@ -5,6 +5,7 @@ import {
   forwardRef,
   useCallback,
   useEffect,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -17,6 +18,7 @@ import { pdfRectToCss, type PageGeom } from '../../../../../../pdf/src/renderer/
 import { clampScale } from '../../../../../../pdf/src/renderer/view-config'
 import { fitsWidth, useFloatingReporter, useFloatingSurface } from '../../../ds'
 import {
+  canFastScroll,
   computePageLayout,
   currentPageAt,
   fitWidthScale,
@@ -28,6 +30,7 @@ import {
   type PdfPageLayout,
 } from './layout'
 import { pdfPageDisplaySize, pdfPageGeom, type PdfOpenedDocument } from './model'
+import { PdfFastScrollbar } from './PdfFastScrollbar'
 import { PdfLinkLayer } from './PdfLinkLayer'
 import { PdfPageCanvas } from './PdfPageCanvas'
 import { PdfTextSelection, type PdfSelectionOptions } from './PdfTextSelection'
@@ -96,12 +99,15 @@ export interface PdfViewerProps {
   /** Unsaved rotations (clockwise degrees) by page; none while viewing. */
   readonly rotationDeltas?: ReadonlyMap<number, number>
   readonly annotationMode?: number
+  readonly hideFastScrollbar?: boolean
   readonly renderPageOverlay?: (ctx: PdfPageOverlayContext) => ReactNode
   readonly textSelection?: PdfSelectionOptions
   readonly labels: {
     readonly page: (pageNo: number) => string
     readonly brokenPage: string
     readonly internalLink: string
+    readonly scrollbar: string
+    readonly scrollPosition: (page: number, count: number) => string
   }
 }
 
@@ -155,18 +161,23 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
     hits,
     rotationDeltas,
     annotationMode,
+    hideFastScrollbar,
     renderPageOverlay,
     textSelection,
     labels,
   },
   ref,
 ) {
+  const viewportRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const scrollId = useId()
   const pagesRef = useRef<HTMLDivElement>(null)
   const [viewport, setViewport] = useState({ width: 0, height: 0 })
   const [fitWidth, setFitWidth] = useState(initialView.fitWidth)
   const [manualScale, setManualScale] = useState(initialView.scale)
   const [scrollTop, setScrollTop] = useState(0)
+  const scrubbing = useRef(false)
+  const [pinching, setPinching] = useState(false)
   /** Scroll target applied after the next layout (keeps a page point in place across zoom). */
   const pendingAnchorRef = useRef<{
     page: number
@@ -261,8 +272,18 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
 
   const onScroll = useCallback(() => {
     const el = scrollRef.current
-    if (el) setScrollTop(el.scrollTop)
+    if (el && !scrubbing.current) setScrollTop(el.scrollTop)
   }, [])
+
+  const onScrubChange = useCallback(
+    (active: boolean) => {
+      // Keep the bitmap window in place until the thumb reaches its destination.
+      scrubbing.current = active
+      if (active) floating.programScroll()
+      else onScroll()
+    },
+    [floating, onScroll],
+  )
 
   /** Keeps the page point at the viewport top in place while the scale changes. */
   const anchorTop = useCallback(() => {
@@ -276,9 +297,11 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
   // (cheap), then commit the new scale and re-render; the point under the fingers stays put
   useEffect(() => {
     const el = scrollRef.current
-    if (!el) return
+    const surface = viewportRef.current
+    if (!el || !surface) return
     const onStart = (e: TouchEvent) => {
       if (e.touches.length !== 2) return
+      setPinching(true)
       floating.zooming(true)
       const rect = el.getBoundingClientRect()
       const clientX = (e.touches[0]!.clientX + e.touches[1]!.clientX) / 2 - rect.left
@@ -312,6 +335,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
       const pinch = pinchRef.current
       if (!pinch || e.touches.length >= 2) return
       pinchRef.current = null
+      setPinching(false)
       floating.zooming(false)
       const pages = pagesRef.current
       if (pages) {
@@ -327,15 +351,15 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
       setFitWidth(false)
       setManualScale(clampScale(pinch.startScale * pinch.ratio))
     }
-    el.addEventListener('touchstart', onStart, { passive: true })
-    el.addEventListener('touchmove', onMove, { passive: false })
-    el.addEventListener('touchend', onEnd)
-    el.addEventListener('touchcancel', onEnd)
+    surface.addEventListener('touchstart', onStart, { passive: true })
+    surface.addEventListener('touchmove', onMove, { passive: false })
+    surface.addEventListener('touchend', onEnd)
+    surface.addEventListener('touchcancel', onEnd)
     return () => {
-      el.removeEventListener('touchstart', onStart)
-      el.removeEventListener('touchmove', onMove)
-      el.removeEventListener('touchend', onEnd)
-      el.removeEventListener('touchcancel', onEnd)
+      surface.removeEventListener('touchstart', onStart)
+      surface.removeEventListener('touchmove', onMove)
+      surface.removeEventListener('touchend', onEnd)
+      surface.removeEventListener('touchcancel', onEnd)
     }
   }, [floating])
 
@@ -390,8 +414,14 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
   )
 
   return (
-    <div className="m-pdf-viewport">
-      <div ref={scrollRef} className="m-pdf-scroll" onScroll={onScroll} data-testid="pdf-scroll">
+    <div ref={viewportRef} className="m-pdf-viewport">
+      <div
+        id={scrollId}
+        ref={scrollRef}
+        className="m-pdf-scroll"
+        onScroll={onScroll}
+        data-testid="pdf-scroll"
+      >
         <div
           ref={pagesRef}
           className="m-pdf-pages"
@@ -467,6 +497,17 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
           })}
         </div>
       </div>
+      {!hideFastScrollbar && !pinching && canFastScroll(layout, viewport.height) && (
+        <PdfFastScrollbar
+          scrollRef={scrollRef}
+          scrollId={scrollId}
+          layout={layout}
+          viewportHeight={viewport.height}
+          label={labels.scrollbar}
+          pageLabel={labels.scrollPosition}
+          onScrubChange={onScrubChange}
+        />
+      )}
       {textSelection && (
         <PdfTextSelection
           scrollRef={scrollRef}

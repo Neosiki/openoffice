@@ -309,7 +309,16 @@ describe('AiChatPanel: HTTP 502 retry and hiddenFromSteps forwarding', () => {
         createElement(AiChatPanel, {
           isOpen: true,
           hasContent: true,
-          chat: [normalReply, errorReply],
+          chat: [
+            normalReply,
+            {
+              role: 'assistant',
+              text: '',
+              tools: [{ name: 'read_range', summary: 'Read C1', isError: false }],
+            },
+            { role: 'user', text: 'Next request', tools: [] },
+            errorReply,
+          ],
           attachments: [],
           attachNotice: null,
           onPickAttachments: () => undefined,
@@ -342,6 +351,7 @@ describe('AiChatPanel: HTTP 502 retry and hiddenFromSteps forwarding', () => {
 
     // Normal reply hides hiddenFromSteps: true
     expect(groups[0]!.textContent).toContain('Applied edits')
+    expect(groups[0]!.textContent).toContain('Read C1')
     expect(groups[0]!.textContent).not.toContain('Invalid schema retry')
 
     // Error reply passes isError=true so hiddenFromSteps entries are revealed

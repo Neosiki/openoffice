@@ -24,8 +24,8 @@ import {
  * Every map opened here is built in this file with the engine.
  */
 
-/** the colour of the mind map icon's spine, as drawn in file-mindmap.svg (the tab shows that SVG) */
-const TILE_FILL = '#B04E83'
+/** the colour of the mind map icon's color block, as drawn in file-mindmap.svg (the tab shows that SVG) */
+const TILE_FILL = '#D23F86'
 
 /** the tab shows the same bundled icon as the Home card, and that icon is the mind map's */
 async function expectMindMapTabIcon(tab: Locator, cardIconSrc: string | null): Promise<void> {

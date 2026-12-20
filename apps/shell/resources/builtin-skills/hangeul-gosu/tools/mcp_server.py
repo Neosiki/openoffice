@@ -11,7 +11,7 @@
 - check_document(path)                    : 전달 전 점검(tools/check_all.py --no-render)
 - image_prompts(path)                     : 그림 자리마다 생성 도구에 줄 주문 글(문서 그림 방향 포함)
 - fetch_images(path, slots, urls)         : 내려받기 주소나 파일을 자리에 넣기(빈 쪽 거르기, 여백 자르기)
-- render_pages(path, out_dir)             : 쪽 그림(PNG). 렌더러(tools/setup_renderer.sh)가 있어야 한다
+- render_pages(path, out_dir)             : 쪽 그림(PNG). 렌더러(tools/setup_renderer.sh, 윈도는 setup_renderer.py)가 있어야 한다
 - map_form(path)                          : 받은 양식에서 채울 자리 찾기(data 뼈대)
 - fill_form(path, out_path, data)         : 받은 양식에 글만 넣기(서식 그대로, 표 줄 늘리기, 안내문 지우기)
 - fix_text(path, out_path, pairs)         : 있는 문서의 글 몇 곳만 고치기(글자 모양 그대로) + 바뀐 곳 목록

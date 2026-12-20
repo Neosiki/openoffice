@@ -19,6 +19,11 @@ import {
   isFreeTierModelRefusal,
 } from '../../../../../../packages/ai-provider/src/free-ai'
 import {
+  FREE_PARTNER_NO_RESEND_CODES,
+  freePartnerErrorCodeOf,
+} from '../../../../../../packages/ai-provider/src/free-partner'
+import {
+  setAiChatBusyRetryDelays as setPcChatBusyRetryDelays,
   setAiTransientRetryDelays as setPcTransientRetryDelays,
   withUserAgent,
   type AiFetchResend,
@@ -41,6 +46,14 @@ let transientRetryDelays: readonly number[] = DEFAULT_TRANSIENT_RETRY_DELAYS_MS
 export function setAiTransientRetryDelays(delays: readonly number[] | null): void {
   transientRetryDelays = delays ?? DEFAULT_TRANSIENT_RETRY_DELAYS_MS
   setPcTransientRetryDelays(delays)
+}
+
+/**
+ * PC waits longer in a chat turn (aiChatFetch); the phone keeps its short schedule for
+ * now, so this only passes the setting on to PC's copy, as setAiTransientRetryDelays does.
+ */
+export function setAiChatBusyRetryDelays(delays: readonly number[] | null): void {
+  setPcChatBusyRetryDelays(delays)
 }
 
 /** a Retry-After longer than this is not waited for: the failure is reported instead */
@@ -71,14 +84,19 @@ function wait(ms: number, signal: AbortSignal | null | undefined): Promise<boole
 }
 
 /**
- * Whether a refusal is worth one more try: a busy answer, or a 429 that is not
- * today's free allowance being used up (that one lasts until the reset).
+ * Whether a refusal is worth one more try, as on PC: a busy answer, or a 429
+ * that is not today's free allowance being used up (that one lasts until the
+ * reset), and not one of Solar Free's answers that stay the same today or on
+ * this network.
  */
 async function isTransientRefusal(response: Response): Promise<boolean> {
-  if (response.status === 503 || response.status === 529) return true
-  if (response.status !== 429) return false
+  if (response.status !== 429 && response.status !== 503 && response.status !== 529) return false
   try {
-    const text = `HTTP 429: ${await response.clone().text()}`
+    const body = await response.clone().text()
+    const code = freePartnerErrorCodeOf(body)
+    if (code && FREE_PARTNER_NO_RESEND_CODES.has(code)) return false
+    if (response.status !== 429) return true
+    const text = `HTTP 429: ${body}`
     return !freeLimitOf(text) && !isFreeTierModelRefusal(text)
   } catch {
     return true
@@ -107,6 +125,7 @@ export async function aiFetch(
     if (!resendable || signal?.aborted || !(await isTransientRefusal(response))) break
     const after = retryAfterMs(response)
     if (after !== undefined && after > MAX_RETRY_AFTER_MS) break
+    watch?.onWait?.(after ?? delay)
     if (!(await wait(after ?? delay, signal))) break
     // the refused answer is dropped unread; only the last one reaches the caller
     void response.body?.cancel().catch(() => {})
@@ -114,4 +133,16 @@ export async function aiFetch(
     response = await relayOnce(url, init)
   }
   return response
+}
+
+/**
+ * A chat turn's request, as PC's protocols send it: the turn's watchdog is told at each
+ * wait so a wait is not taken for a provider that stopped answering.
+ */
+export function aiChatFetch(
+  wd: { touch: () => void },
+  url: string,
+  init: RequestInit,
+): Promise<Response> {
+  return aiFetch(url, init, { onWait: () => wd.touch() })
 }

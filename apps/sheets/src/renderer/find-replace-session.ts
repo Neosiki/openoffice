@@ -18,9 +18,18 @@ import { formatAddress, type RangeBounds } from '@genoffice/xlsx-gateway/domain/
 import { scalarToText } from './lazy-find'
 
 interface FindReplaceServiceInternals {
-  _state?: { changeState(update: { replaceRevealed: boolean }): void }
+  _state?: {
+    readonly replaceString?: string
+    changeState(update: { replaceRevealed: boolean }): void
+  }
   _toggleRevealReplace?: (revealed: boolean) => void
   _model?: Nullable<{ _matches?: IFindMatch[] }>
+}
+
+/// Univer 0.25.1 omits replaceString from state$ emissions, though the
+/// replacement commands still read this live value from the state object.
+export function getReplacementText(service: IFindReplaceService): string | undefined {
+  return (service as unknown as FindReplaceServiceInternals)._state?.replaceString
 }
 
 /**

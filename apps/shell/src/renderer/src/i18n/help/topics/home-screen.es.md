@@ -4,7 +4,7 @@ Inicio es la página de arranque de GenOffice: una barra de navegación a la izq
 
 ## Navegación en la barra lateral
 
-- **Recientes**: los archivos que abrió recientemente. Cada fila lleva su momento: hoy, ayer o la fecha.
+- **Recientes**: los archivos que abrió recientemente. Cada fila lleva su momento: hoy, ayer o la fecha. En Configuración → General puedes ocultar la lista de Inicio o desactivar el registro. También puedes borrar la lista aquí.
 - **Destacados**: los archivos que marcó como destacados. Pase el cursor por una fila y haga clic en la estrella para añadirlos o quitarlos. **Mover a grupo** en el menú ⋯ ordena los archivos destacados en grupos con nombre; la vista Destacados filtra por ellos.
 - **Guía del usuario**: abre este manual.
 - **Ask AI**: el panel de base de conocimiento — pregunta y recibe respuestas citadas desde tus archivos destacados (ver abajo).

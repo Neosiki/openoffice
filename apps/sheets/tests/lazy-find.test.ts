@@ -21,12 +21,18 @@ import {
   scalarToText,
   type LazyCellMatch,
 } from '../src/renderer/lazy-find'
-import { ensureLazyRangeLoaded, readSheetRangeMapped } from '../src/renderer/univer-sync'
+import {
+  ensureLazyRangeLoaded,
+  ensureSheetFileState,
+  readSheetRangeMapped,
+} from '../src/renderer/univer-sync'
+import { fileSheetProtection } from '../src/renderer/sheet-protection'
 import type { LazyWorkbookState } from '../src/renderer/univer-state'
 
 vi.mock('../src/renderer/univer-sync', () => ({
   readSheetRangeMapped: vi.fn(),
   ensureLazyRangeLoaded: vi.fn().mockResolvedValue(true),
+  ensureSheetFileState: vi.fn(),
 }))
 
 vi.mock('../src/renderer/i18n/locale', () => ({
@@ -36,6 +42,7 @@ vi.mock('../src/renderer/i18n/locale', () => ({
 
 const mockRead = vi.mocked(readSheetRangeMapped)
 const mockEnsure = vi.mocked(ensureLazyRangeLoaded)
+const mockSheetState = vi.mocked(ensureSheetFileState)
 
 describe('planLazyFind', () => {
   it('is inactive without a streamed workbook', () => {
@@ -220,7 +227,7 @@ function state(overrides: FakeOverrides): LazyWorkbookState {
     retryTimers: new Map(),
     appliedMerges: new Map(),
     appliedRowKeys: new Map(),
-    sheetProtections: new Map(),
+    sheetProtections: new Map([['s1', fileSheetProtection(null)]]),
     sheetPageBreaks: new Map(),
     sheetProtectedRanges: new Map(),
     uninstalledDefinedNames: new Set(),
@@ -234,6 +241,8 @@ function state(overrides: FakeOverrides): LazyWorkbookState {
     showFormulaSheets: new Set(),
     formulaMode: false,
     editJournal: {
+      sheetProtection: new Map(),
+      sheets: { added: new Map() },
       cells: overrides.journalCells ?? new Map(),
       structuralOps: new Map(),
     },
@@ -793,6 +802,58 @@ describe('installLazyFindBridge', () => {
     expect(mockEnsure).not.toHaveBeenCalled()
     bridge.dispose()
   })
+
+  it.each([true, false])(
+    'prepares unknown sheet protection before workbook Replace All (metadata available: %s)',
+    async (available) => {
+      const sheetState = state({})
+      const harness = facade(sheetState)
+      const unopened = { ...harness.worksheet, getSheetId: () => 's2' }
+      sheetState.file = {
+        ...sheetState.file,
+        sheets: [
+          ...sheetState.file.sheets,
+          { ...sheetState.file.sheets[0]!, id: 's2', name: 'Unopened' },
+        ],
+      }
+      harness.workbook.getSheets = () => [harness.worksheet, unopened]
+      harness.workbook.getSheetBySheetId = (id) =>
+        id === 's2' ? unopened : id === 's1' ? harness.worksheet : null
+      const noteWrite = harness.setValues.mockImplementation(() => {
+        if (!sheetState.sheetProtections.has('s2')) throw new Error('Unknown sheet protection')
+      })
+      mockSheetState.mockReset().mockImplementation(async (target, sheetId) => {
+        if (!available) return false
+        target.sheetProtections.set(sheetId, fileSheetProtection(null))
+        return true
+      })
+      const inner = new FakeInnerModel([])
+      harness.providers.add({ find: vi.fn().mockResolvedValue([inner]), terminate: vi.fn() })
+      const bridge = installLazyFindBridge(harness)
+      mockRead.mockImplementation(async (_state, id) =>
+        mapped(id === 's2' ? [{ row: 500, column: 3, value: 'needle' }] : []),
+      )
+
+      try {
+        const [model] = await harnessLookup(harness)(query({ findScope: 'unit' }))
+        await settle(model!)
+        expect(mockSheetState).not.toHaveBeenCalled()
+        expect(await model!.replaceAll('changed')).toEqual({
+          success: available ? 1 : 0,
+          failure: available ? 0 : 1,
+        })
+        expect(mockSheetState).toHaveBeenCalledExactlyOnceWith(
+          sheetState,
+          's2',
+          harness.lazyWorkbookRef,
+        )
+        expect(noteWrite).toHaveBeenCalledTimes(available ? 1 : 0)
+        expect(harness.workbook.setActiveSheet).not.toHaveBeenCalled()
+      } finally {
+        bridge.dispose()
+      }
+    },
+  )
 
   it('replaceAll on out-of-window hits writes numbers back as numbers', async () => {
     const harness = facade(state({}))

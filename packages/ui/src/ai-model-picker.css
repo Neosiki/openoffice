@@ -52,6 +52,21 @@
   white-space: nowrap;
 }
 
+/* Solar Free: the short name (and its count) never shortens; the footer's other parts give way */
+.ai-model-picker[data-whole-name] {
+  flex-shrink: 0;
+}
+
+.ai-model-picker[data-whole-name] .ai-model-chip {
+  flex-shrink: 0;
+  max-width: none;
+}
+
+.ai-model-picker[data-whole-name] .ai-model-chip-text {
+  overflow: visible;
+  text-overflow: clip;
+}
+
 .ai-model-chip-caret {
   flex-shrink: 0;
   color: var(--text-dim);

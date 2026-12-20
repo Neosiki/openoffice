@@ -186,6 +186,11 @@ export interface PcLazyFind {
 }
 
 export interface PcUniverSyncFind {
+  ensureSheetFileState(
+    state: LazyWorkbookState,
+    sheetId: string,
+    lazyWorkbookRef: LazyRef,
+  ): Promise<boolean>
   ensureLazyRangeLoaded(
     runtime: UniverRuntime,
     lazyWorkbookRef: LazyRef,

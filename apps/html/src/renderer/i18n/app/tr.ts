@@ -197,5 +197,5 @@ export const tr = {
   presentFullscreen: 'Tam ekran',
   presentNewTab: 'Yeni sekme',
   base64Badge: '[Base64 verisi · {size}]',
-  base64Tooltip: 'Base64 verisi (yaklaşık {size})',
+  base64Tooltip: 'Base64 verisini göster (yaklaşık {size})',
 } satisfies Record<keyof typeof zh, string>

@@ -943,6 +943,11 @@
   margin-top: 0;
 }
 
+/* free Solar sits above the subscription cards: their title keeps the usual gap between sections */
+.set-ai-note[data-free-solar-note] + .set-sub-title {
+  margin-top: 32px;
+}
+
 /* the two connect cards (@genoffice/ui ai-sub-card) stacked, with room before the rows */
 .set-sub-cards {
   display: flex;

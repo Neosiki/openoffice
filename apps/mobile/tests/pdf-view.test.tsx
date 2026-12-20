@@ -576,7 +576,7 @@ describe('render window', () => {
     )
   })
 
-  it('releases the bitmaps of pages that scrolled far away', async () => {
+  it('releases distant bitmaps and draws the destination after dragging', async () => {
     const pageCount = 30
     const rendered: number[] = []
     const fakePage = (n: number) => ({
@@ -635,7 +635,13 @@ describe('render window', () => {
         initialView={INITIAL_PDF_VIEW_STATE}
         onViewChange={() => {}}
         onGoToDest={() => {}}
-        labels={{ page: (n) => `p${n}`, brokenPage: 'broken', internalLink: 'link' }}
+        labels={{
+          page: (n) => `p${n}`,
+          brokenPage: 'broken',
+          internalLink: 'link',
+          scrollbar: 'Fast scrollbar',
+          scrollPosition: (page, count) => `${page} of ${count}`,
+        }}
       />,
     )
     const settle = () =>
@@ -661,6 +667,72 @@ describe('render window', () => {
     expect(drawn()).toEqual([19, 20, 21, 22])
     expect(rendered).toEqual(expect.arrayContaining([1, 2, 3, 20, 21, 22, 23]))
     expect(rendered).not.toContain(10)
+
+    const scroll = host.querySelector<HTMLElement>('[data-testid="pdf-scroll"]')!
+    const thumb = host.querySelector<HTMLElement>('[role="scrollbar"]')!
+    const totalHeight = Number.parseInt(
+      host.querySelector<HTMLElement>('.m-pdf-pages')!.style.height,
+    )
+    Object.defineProperty(scroll, 'scrollHeight', { value: totalHeight })
+    vi.useFakeTimers()
+    try {
+      expect(thumb.dataset.visible).toBe('false')
+      act(() => void scroll.dispatchEvent(new Event('scroll')))
+      expect(thumb.dataset.visible).toBe('true')
+      act(() => vi.advanceTimersByTime(900))
+      expect(thumb.dataset.visible).toBe('false')
+    } finally {
+      vi.useRealTimers()
+    }
+    act(() => void scroll.dispatchEvent(new Event('scroll')))
+
+    const travel = 400
+    const hit = 48
+    vi.spyOn(thumb.parentElement!, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, hit, travel + hit),
+    )
+    vi.spyOn(thumb, 'getBoundingClientRect').mockImplementation(() => {
+      const fraction = Number(thumb.style.getPropertyValue('--pdf-scroll-progress'))
+      return new DOMRect(0, fraction * travel, hit, hit)
+    })
+    thumb.setPointerCapture = vi.fn()
+    const sendPointer = (type: string, clientY: number) =>
+      act(() => {
+        thumb.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, pointerId: 1, isPrimary: true, clientY }),
+        )
+        scroll.dispatchEvent(new Event('scroll'))
+      })
+    const beforeDrag = [...rendered]
+    sendPointer('pointerdown', thumb.getBoundingClientRect().top + hit / 2)
+    sendPointer('pointermove', travel / 4 + hit / 2)
+    sendPointer('pointermove', travel + hit / 2)
+    await settle()
+    expect(scroll.scrollTop).toBe(totalHeight - 800)
+    expect(thumb.textContent).toBe('30 / 30')
+    expect(thumb.getAttribute('aria-valuetext')).toBe('30 of 30')
+    expect(rendered).toEqual(beforeDrag)
+
+    sendPointer('pointerup', travel + hit / 2)
+    await settle()
+    expect(thumb.textContent).toBe('')
+    expect(viewer.current!.getRenderWindow()!.last).toBe(29)
+    expect(drawn()).toContain(29)
+    expect(rendered).not.toContain(8)
+
+    const pinchStart = new Event('touchstart', { bubbles: true })
+    Object.defineProperty(pinchStart, 'touches', {
+      value: [
+        { clientX: 360, clientY: 400 },
+        { clientX: 80, clientY: 400 },
+      ],
+    })
+    act(() => void thumb.dispatchEvent(pinchStart))
+    expect(host.querySelector('[role="scrollbar"]')).toBeNull()
+    const pinchEnd = new Event('touchend', { bubbles: true })
+    Object.defineProperty(pinchEnd, 'touches', { value: [] })
+    act(() => void scroll.dispatchEvent(pinchEnd))
+    expect(host.querySelector('[role="scrollbar"]')).not.toBeNull()
   })
 })
 

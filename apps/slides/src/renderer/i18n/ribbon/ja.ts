@@ -394,6 +394,18 @@ export const ja = {
     '目的別スライドショー：一部のスライドを指定した順序で構成して放映（複数作成でき、管理後ワンクリックで開始）',
   ribbonGroupSetUp: '設定',
   ribbonSetUpShow: 'スライドショーの設定',
+  ribbonSetUpShowTip:
+    'スライドショーの切り替え方法を選びます: クリック、保存済みのタイミング、または一定の秒数ごとに自動',
+  ribbonDlgShowAdvance: '画面切り替え',
+  ribbonDlgShowManual: '手動（クリックまたはキー）',
+  ribbonDlgShowTimings: '保存済みのタイミングを使用',
+  ribbonDlgShowTimingsNote:
+    'タイミングが保存されていないスライドはクリックを待ちます。タイミングは「リハーサル」で記録します。',
+  ribbonDlgShowEvery: '設定した時間ごとに自動',
+  ribbonDlgShowSeconds: 'スライドごとの秒数（{min}～{max}）',
+  ribbonDlgShowLoop: 'Esc キーが押されるまで繰り返す',
+  ribbonDlgShowSessionNote:
+    'このドキュメントを開いている間だけ有効で、ファイルには保存されません。',
   ribbonNotSupported: '{name}（現在未対応）',
   ribbonHideSlide: '非表示スライドに設定',
   ribbonHideSlideTip:

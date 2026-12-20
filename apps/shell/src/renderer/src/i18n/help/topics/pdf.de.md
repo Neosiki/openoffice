@@ -10,7 +10,9 @@ Der PDF-Editor hat fünf Tabs im Menüband: **Start / Anmerken / Bearbeiten / Se
 - Ansicht verschieben: Mit dem **Hand-Werkzeug** (Registerkarten Start und Ansicht) verschieben Sie die Seite durch Ziehen in alle Richtungen. Solange es aktiv ist, wird beim Ziehen kein Text markiert, und ein einfacher Klick folgt weiterhin einem Link. Ziehen mit gedrückter mittlerer Taste (Mausrad) verschiebt die Ansicht auch ohne das Werkzeug. Esc oder ein anderes Werkzeug schaltet es aus. Ist kein Text markiert, schaltet H es ein und aus. Ein einzelner Klick mit der mittleren Taste startet den automatischen Bildlauf.
 - Drehung: einzelne oder alle Seiten über das Menü „Seiten“; Drehungen werden beim Speichern zurückgeschrieben.
 - Suche: Strg+F als Volltextsuche, alle Treffer werden hervorgehoben.
+- Ersetzen: Klicken Sie auf den Pfeil links in der Suchleiste oder drücken Sie Strg+H, um die Ersetzen-Zeile zu öffnen. **Ersetzen** ändert den aktuellen Treffer, **Alle ersetzen** das ganze Dokument; ein einziges Rückgängig nimmt alles zurück. Ist der neue Text anders lang, rückt der Rest der Zeile nach, es wird aber nichts in die nächste Zeile umbrochen. Das Ergebnis nennt die Seiten, auf denen eine Zeile über den Textbereich hinausragen oder benachbarten Text überdecken kann. Wörter in gescannten Bildern werden nicht ersetzt.
 - Verschlüsselte PDFs: Eine Passwortabfrage (in einem eigenen kleinen Fenster) öffnet sie; das Passwort gilt nur für diese Sitzung. Sie können ein solches Dokument bearbeiten und speichern; beim Speichern bleibt das Kennwort erhalten. **Anmerken → Schützen** legt das Kennwort und die erlaubten Aktionen für Leser fest, ändert oder entfernt sie.
+- Wählen Sie unter **Ansicht** die Schaltfläche **Präsentieren** oder drücken Sie F5, um ab der ersten Seite im Vollbild zu beginnen. Ctrl+F5 beginnt auf der aktuellen Seite. Mit Bild auf (Page Up) und Bild ab (Page Down) blättern Sie zurück und weiter, mit Esc beenden Sie die Präsentation.
 
 ## Textauswahl und Markierungen (Anmerken)
 
@@ -65,7 +67,7 @@ Zeichenwerkzeuge: **Freihand, Rechteck, Ellipse, Linie, Pfeil, Notiz** sowie **B
 - **Bildsignatur**: setzen Sie ein Bild als Signatur ab.
 - Gespeicherte Signaturen lassen sich wiederverwenden.
 - **Zertifikatssignatur** (Annotate-Register): signieren mit einem Zertifikat aus dem Systemspeicher oder einer .p12/.pfx-Datei; optional die Signatur auf der Seite zeigen und optional das Dokument gegen spätere Änderungen zertifizieren.
-- Das Signieren schreibt immer eine **neue Datei** (inkrementelles Update — frühere Signaturen bleiben gültig) und öffnet die signierte Kopie an Ort und Stelle. Zuerst speichern: Eine Signatur deckt die Datei ab, wie sie auf der Festplatte steht.
+- Das Signieren schreibt immer eine **neue Datei** (inkrementelles Update — frühere Signaturen bleiben gültig) und öffnet die signierte Kopie an Ort und Stelle. Zuerst speichern: Eine Signatur deckt die Datei ab, wie sie auf der Festplatte steht. Wird eine signierte PDF geändert und gespeichert, ist ihre Signatur ungültig. Vorher wird nachgefragt, und das automatische Speichern lässt die Datei unberührt. Mit **Speichern unter** bleibt die signierte Datei erhalten.
 - Ein Banner über dem Dokument listet bestehende Signaturen; **Signaturen anzeigen** zeigt Gültigkeit, Abdeckung und Zertifikatskette jeder einzelnen. Sperrprüfung (CRL/OCSP) findet nicht statt.
 
 ## Seitenvorgänge (Seiten)

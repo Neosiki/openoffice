@@ -37,6 +37,7 @@ import {
   isWritableBoundaryStyle,
   isWritableRelationshipStyle,
   isWritableSummaryStyle,
+  MAX_TOPIC_DEPTH,
   newXmindId,
   RELATIONSHIP_STYLE_PROPERTIES,
   type RelationshipStyleKey,
@@ -74,12 +75,14 @@ import {
   structureOfLayout,
   type Summary,
   topicIdsOf,
+  topicToNode,
   viewToMind,
   withBoundaries,
   XMIND_ID,
 } from '../document/convert'
 import type { DocumentSession } from '../document/session'
 import { drawAiMarks } from './ai-marks'
+import { pastedOutline } from './paste-outline'
 import { type BoundaryRefusal, boundaryPlaceFor } from './boundary-edit'
 import { BoundaryRoom } from './boundary-room'
 import { oneLineTitle, openBoundaryTitleBox } from './boundary-title'
@@ -176,6 +179,7 @@ export interface MapStrings {
   menuRemovePicture: string
   /** "put a boundary around these": an entry of the topic menu when given */
   menuAddBoundary?: string
+  menuCopyImage?: string
   /** names of the markers and of a picture that is not shown, for assistive technology */
   decoration: DecorationStrings
 }
@@ -260,6 +264,7 @@ export interface MapHost {
   openLink(url: string): void
   /** the user asked to edit the labels, the note or the link of a topic, or to put a picture on it */
   onRequest(kind: TopicRequest, topicId: string): void
+  onCopyImage?(): void
   /** the selection, the history, the zoom or the layout changed */
   onStateChange(): void
   /** an edit was turned down or needs a word to the user (the status line) */
@@ -426,9 +431,7 @@ export class MapController {
           return true
         },
       },
-      // Text from the clipboard that is not a copied topic is not pasted into the map.
-      // A picture is: the map card puts it on a new topic (`use-picture-drop.ts`).
-      pasteHandler: () => {},
+      pasteHandler: (event) => this.#pasteOutline(event),
     })
     this.mind = mind
     this.#decorator = new TopicDecorator({
@@ -640,6 +643,45 @@ export class MapController {
 
   selectedTopicIds(): string[] {
     return (this.mind.currentNodes ?? []).map((topic) => topic.nodeObj.id)
+  }
+
+  #pasteOutline(event: ClipboardEvent): void {
+    const clip = event.clipboardData
+    if (
+      !this.#editable ||
+      this.editingText ||
+      this.#composing ||
+      event.defaultPrevented ||
+      !clip ||
+      clip.files?.length ||
+      (event.target instanceof Element &&
+        event.target.closest('input, textarea, [contenteditable="true"]'))
+    )
+      return
+    const id = this.selectedTopicIds().at(-1)
+    const parent = id ? this.#node(id) : null
+    if (!parent) return
+    let depth = 0
+    for (let up = parent.parent; up; up = up.parent) depth++
+    if (depth >= MAX_TOPIC_DEPTH) return
+
+    const branches = pastedOutline(clip.getData('text/plain')).map((topic) => topicToNode(topic))
+    if (branches.length === 0) return
+    event.preventDefault()
+    this.edit((root) => {
+      const children = (parent.children ??= [])
+      if (parent === root && this.mind.direction === MindElixir.SIDE) {
+        let left = children.filter((child) => child.direction === MindElixir.LEFT).length
+        let right = children.length - left
+        for (const branch of branches) {
+          branch.direction = left < right ? MindElixir.LEFT : MindElixir.RIGHT
+          if (branch.direction === MindElixir.LEFT) left++
+          else right++
+        }
+      }
+      for (const branch of fitOutlineDepth(branches, MAX_TOPIC_DEPTH - depth)) children.push(branch)
+      delete parent.expanded
+    })
   }
 
   /** true while a topic, summary or relationship title is being typed */
@@ -1987,6 +2029,17 @@ export class MapController {
             },
           ]
         : []),
+      ...(this.#strings.menuCopyImage
+        ? [
+            {
+              name: this.#strings.menuCopyImage,
+              onclick: () => {
+                this.#hideMenu()
+                this.#host.onCopyImage?.()
+              },
+            },
+          ]
+        : []),
       // the last entry: shown only on a topic with a picture (`#onContextMenu`)
       {
         name: this.#strings.menuRemovePicture,
@@ -2838,4 +2891,21 @@ function measure(name: string, started: number): void {
 
 function round(value: number): number {
   return Math.round(value * 100) / 100
+}
+
+function fitOutlineDepth(nodes: MapNode[], levels: number): MapNode[] {
+  if (levels === 1) {
+    const result: MapNode[] = []
+    for (const node of nodes) {
+      const children = node.children as MapNode[] | undefined
+      delete node.children
+      result.push(node)
+      if (children) for (const child of fitOutlineDepth(children, 1)) result.push(child)
+    }
+    return result
+  }
+  for (const node of nodes) {
+    if (node.children) node.children = fitOutlineDepth(node.children as MapNode[], levels - 1)
+  }
+  return nodes
 }

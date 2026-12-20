@@ -1,4 +1,26 @@
 /**
+ * @param {{recovered?: boolean, pageCountBefore?: number, pageCountAfter?: number}} verify
+ * @param {(() => boolean | Promise<boolean>) | undefined} compare
+ */
+export async function hwpReadbackValid(verify, compare) {
+  const { recovered, pageCountBefore, pageCountAfter } = verify
+  if (
+    !Number.isInteger(pageCountBefore) ||
+    !Number.isInteger(pageCountAfter) ||
+    pageCountAfter < 1
+  ) {
+    return false
+  }
+  if (pageCountBefore === pageCountAfter) return recovered === true
+  if (!compare) return false
+  try {
+    return (await compare()) === true
+  } catch {
+    return false
+  }
+}
+
+/**
  * Whether the .hwp the engine is about to write holds the open document, when its page count
  * read back differs from the pages on the screen.
  *

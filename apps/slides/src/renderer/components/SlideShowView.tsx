@@ -10,6 +10,8 @@
  *   B/. black screen, W/, white screen (any key or click restores); digits + Enter jump to that
  *   slide number; Esc exits; advancing past the last page shows the "end of show" black screen
  * - Right-click opens PowerPoint's show menu (next/previous/last viewed/see all slides/screen/end)
+ * - Set Up Slide Show (`setup`): auto-advance after each slide's animations (saved timings or a
+ *   fixed interval), held while the menu/grid/blank screen is up; loop wraps the last slide to the first
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RenderNode, RenderSlide, ShapeRenderNode } from '@genoffice/pptx-render'
@@ -39,6 +41,13 @@ import {
   type RehearseTiming,
 } from '../slideshow-utils'
 import { liftShowCurtain } from '../show-actions'
+import {
+  DEFAULT_SHOW_SETUP,
+  planAutoAdvance,
+  slideAutoDelayMs,
+  useAutoAdvance,
+  type ShowSetup,
+} from '../show-auto-advance'
 
 const ANIMATED = [
   'fade',
@@ -63,6 +72,7 @@ export function SlideShowView({
   customOrder,
   rehearseMode,
   onRehearseDone,
+  setup = DEFAULT_SHOW_SETUP,
 }: {
   slides: RenderSlide[]
   images: Map<string, HTMLImageElement>
@@ -76,6 +86,8 @@ export function SlideShowView({
   rehearseMode?: boolean
   /** Rehearsal-end callback (called before onExit on exit); perPageSec is by original page index, unvisited pages are 0 */
   onRehearseDone?: (perPageSec: number[]) => void
+  /** Set Up Slide Show choice for this document (ignored while rehearsing) */
+  setup?: ShowSetup
 }) {
   const { t } = useI18n()
   // Playback sequence (original indexes): hidden pages skipped (except the start page); custom shows use the given order
@@ -98,6 +110,8 @@ export function SlideShowView({
   const transRef = useRef<TransitionKind[]>([])
   /** Per-page animation lists (also prefetched once) */
   const [allAnims, setAllAnims] = useState<AnimationItem[][] | null>(null)
+  /** Per-page saved auto-advance times in ms (prefetched once, timings mode only) */
+  const [advanceTimes, setAdvanceTimes] = useState<Array<number | null>>([])
   /** Per-page element Morph pairing keys (also prefetched once) */
   const keysRef = useRef<ShapeKey[][]>([])
   /** Per-page element hyperlinks (also prefetched once): sourceId → target; clicks hit-test against these */
@@ -141,6 +155,15 @@ export function SlideShowView({
           (list) => new Map(list.map(({ sourceId, target }) => [sourceId, target])),
         )
     })
+    // Saved auto-advance times: one read, only when the show plays them (stale preloads lack the API)
+    if (setup.advance === 'timings' && !rehearseMode) {
+      void window.slidesApi
+        .getAdvanceTimes?.()
+        .then((times) => {
+          if (!cancelled) setAdvanceTimes(times)
+        })
+        .catch(() => {})
+    }
     void Promise.all(slides.map((_, i) => window.slidesApi.getRunLinks(i))).then((lists) => {
       if (!cancelled)
         runLinksRef.current = lists.map(
@@ -153,7 +176,8 @@ export function SlideShowView({
     return () => {
       cancelled = true
     }
-  }, [slides])
+    // setup/rehearseMode are fixed for the show's lifetime
+  }, [slides]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const slide = slides[order[pos]!]
   const player = useAnimPlayer(slide?.heightPx ?? 540, slide?.widthPx ?? 960)
@@ -315,8 +339,9 @@ export function SlideShowView({
     }
     // Advance in-page animations first; turn the page only when this page's animations are done
     if (player.advance()) return
-    if (pos >= order.length - 1) setEnded(true)
-    else goTo(pos + 1, true)
+    if (pos < order.length - 1) goTo(pos + 1, true)
+    else if (setup.loop && !rehearseMode && order.length > 1) goTo(0, true)
+    else setEnded(true)
   }, [ended, pos, order.length, goTo, player.advance]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const prev = useCallback(() => {
@@ -439,6 +464,20 @@ export function SlideShowView({
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [next, prev, goTo, order, ended, setKeys])
+
+  // Set Up Slide Show auto-advance: steps the slide's click animations, then turns the page
+  // after the delay; any navigation/animation change re-arms it from zero
+  const autoPlan = planAutoAdvance({
+    delayMs: rehearseMode ? null : slideAutoDelayMs(setup, advanceTimes[order[pos] ?? -1]),
+    held: !covered || menu != null || grid || blank !== 'none',
+    ended,
+    playing: player.playing,
+    pending: player.pending,
+  })
+  useAutoAdvance(autoPlan, `${pos}|${anim.nonce}|${player.epoch}|${player.played}`, (kind) => {
+    if (kind === 'step') player.advance()
+    else next()
+  })
 
   const onRootClick = (e: React.MouseEvent) => {
     if ((e.target as Element).closest('.ctx-menu, .ss-grid')) return

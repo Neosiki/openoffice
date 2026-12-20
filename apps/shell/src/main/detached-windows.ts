@@ -31,6 +31,7 @@ import {
   requestWhiteboardClose,
   whiteboardIsDirty,
 } from '../../../whiteboard/src/main/whiteboard-main'
+import { imageIsDirty, requestImageClose } from '../../../image/src/main/image-main'
 import { canonicalPath } from './tab-manager'
 import { releaseClosedRenderer } from './renderer-disposal'
 import { cancelUpdateRestart } from './update-restart'
@@ -135,6 +136,7 @@ const DEFAULT_SIZE: Record<string, { width: number; height: number }> = {
   epub: { width: 1200, height: 900 },
   diagram: { width: 1280, height: 880 },
   whiteboard: { width: 1280, height: 880 },
+  image: { width: 1200, height: 850 },
 }
 
 /** where the pointer sits inside a freshly torn-off window's title bar */
@@ -275,6 +277,8 @@ async function detachedIsDirty(rec: DetachedRecord): Promise<boolean> {
       return diagramIsDirty(wc.id)
     case 'whiteboard':
       return whiteboardIsDirty(wc.id)
+    case 'image':
+      return imageIsDirty(wc.id)
     default:
       return false
   }
@@ -311,6 +315,8 @@ async function confirmDetachedClose(rec: DetachedRecord): Promise<boolean> {
       return requestDiagramClose(wc, win)
     case 'whiteboard':
       return requestWhiteboardClose(wc, win)
+    case 'image':
+      return requestImageClose(wc)
     default:
       return true
   }
@@ -374,7 +380,8 @@ export function detachedRenameFile(
 export function detachedSessionTabs(): SessionDetachedTab[] {
   const out: SessionDetachedTab[] = []
   for (const [wcId, rec] of detached) {
-    if (rec.window.isDestroyed() || rec.kind === 'home' || rec.kind === 'help') continue
+    if (rec.window.isDestroyed()) continue
+    if (rec.kind === 'home' || rec.kind === 'help' || rec.kind === 'video') continue
     out.push({
       id: ID_PREFIX + wcId,
       kind: rec.kind,

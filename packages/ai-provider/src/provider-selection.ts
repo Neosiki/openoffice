@@ -15,6 +15,7 @@ import {
   AI_SUBSCRIPTION_PROVIDERS,
   isSubscriptionCli,
 } from './providers'
+import { FREE_PARTNER_ID, freePartnerOn } from './free-partner'
 import type {
   AiProviderId,
   AiProviderSelection,
@@ -111,10 +112,12 @@ export function subscriptionConnection(
  * providers and removed ids are never "configured".
  */
 export function isKeyProviderConfigured(
-  settings: Pick<AiSettings, 'providers'>,
+  settings: Pick<AiSettings, 'providers' | 'freePartnerOn'>,
   provider: AiProviderId,
 ): boolean {
   if (isSubscriptionProvider(provider)) return false
+  // the free AI has no key: it is usable once the person turned it on
+  if (provider === FREE_PARTNER_ID) return freePartnerOn(settings)
   const meta = AI_PROVIDERS.find((m) => m.id === provider)
   const config = settings.providers?.[provider]
   if (!meta || !config) return false
@@ -204,7 +207,10 @@ export function isChatOnlyProvider(provider: AiProviderId): boolean {
 }
 
 export function selectAiProvider(
-  settings: Pick<AiSettings, 'provider' | 'providers' | 'meteredAccepted' | 'subscriptionOff'>,
+  settings: Pick<
+    AiSettings,
+    'provider' | 'providers' | 'meteredAccepted' | 'subscriptionOff' | 'freePartnerOn'
+  >,
   statuses: AiSubscriptionStatuses,
   options?: SelectAiProviderOptions,
 ): AiProviderChoice {

@@ -28,7 +28,7 @@ import {
 import {
   localModelCapabilities,
   type AiSettings,
-  type AiSubscriptionProviderId,
+  type AiProviderId,
   type AiSubscriptionUsage,
 } from '@genoffice/ai-provider/browser'
 import type { Lang } from '@genoffice/i18n'
@@ -64,6 +64,7 @@ import {
   AiToolsUnsupportedNotice,
   AiUsageChip,
   AiWorkSteps,
+  workByTurn,
   type AiWorkStep,
   type AiTokenUsageView,
   type DocMentionAddResult,
@@ -214,19 +215,27 @@ function ReplyToolSteps({
   tools,
   restored,
   isError,
+  active,
 }: {
   lang: Lang
   tools: ToolActivity[]
   restored: boolean
+  active?: boolean | undefined
   isError?: boolean | undefined
 }): ReactNode {
-  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} />
+  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} active={active} />
   const parts: ReactNode[] = []
   let steps: ToolActivity[] = []
   const flush = () => {
     if (steps.length === 0) return
     parts.push(
-      <AiWorkSteps key={`s-${parts.length}`} lang={lang} steps={steps} isError={isError} />,
+      <AiWorkSteps
+        key={`s-${parts.length}`}
+        lang={lang}
+        steps={steps}
+        isError={isError}
+        active={active}
+      />,
     )
     steps = []
   }
@@ -452,6 +461,8 @@ export function AiPanel({
   langRef.current = lang
   const settingsRef = useRef<AiSettings | null>(null)
   settingsRef.current = aiSettings
+  const statusesRef = useRef(sub.statuses)
+  statusesRef.current = sub.statuses
   const attachmentsRef = useRef<AttachmentMeta[]>([])
   attachmentsRef.current = attachments
   const sentAttachmentsRef = useRef<AttachmentMeta[]>([])
@@ -1098,7 +1109,7 @@ export function AiPanel({
         contextRef.current = whiteboardContext(pageTable)
 
         const images: AgentImage[] = []
-        if (modelSupportsVision(currentSettings)) {
+        if (modelSupportsVision(currentSettings, statusesRef.current)) {
           const png = await hostRef.current.captureCurrentPagePng(1600)
           if (png) images.push({ base64: png.base64, mime: png.mime })
         }
@@ -1191,7 +1202,7 @@ export function AiPanel({
     else if (runInstructionRef.current) send(runInstructionRef.current, [], NO_SKILL_USE)
   }
 
-  const continueWith = (provider: AiSubscriptionProviderId): void => {
+  const continueWith = (provider: AiProviderId): void => {
     const last = [...chat].reverse().find((entry) => entry.role === 'user')
     sendGate.continueWith(provider, () => {
       if (last) send(last.text, last.attachments ?? [], entrySkillUse(last))
@@ -1286,6 +1297,8 @@ export function AiPanel({
     mergeAttachments(res)
   }, [mergeAttachments])
 
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -1373,7 +1386,7 @@ export function AiPanel({
             <AiEmptyHints lang={lang} showSkill={Boolean(skills.composer)} showDocMention />
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (entry.role === 'user') {
             return (
               <div key={entry.id} className="ai-msg ai-msg-user">
@@ -1417,9 +1430,10 @@ export function AiPanel({
               {hasTools && (
                 <ReplyToolSteps
                   lang={lang}
-                  tools={entry.tools!}
+                  tools={work}
                   restored={!!entry.restored}
-                  isError={entry.isError}
+                  active={workBusy}
+                  isError={workError}
                 />
               )}
               {entry.blocked ? (
@@ -1427,6 +1441,7 @@ export function AiPanel({
                   kind={entry.blocked.kind}
                   provider={entry.blocked.provider}
                   resetsAt={entry.blocked.resetsAt}
+                  freeCode={entry.blocked.freeCode}
                   message={entry.text}
                   settings={aiSettings ?? {}}
                   statuses={isLast && !busy ? sub.statuses : {}}
@@ -1473,6 +1488,7 @@ export function AiPanel({
                 />
               )}
               <AiReplyProgress
+                lang={lang}
                 reply={entry}
                 thinking={t('aiThinking')}
                 working={t('aiWorking')}

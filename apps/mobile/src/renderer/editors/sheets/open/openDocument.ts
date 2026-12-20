@@ -75,6 +75,7 @@ export async function openSheetsDocument(request: EditorOpenRequest): Promise<Ed
     opened = await openSheetsWorkbook({
       client: request.client,
       session: request.session,
+      isUntitled: request.isUntitled,
       ...(request.recoveryBytesBase64 === undefined
         ? {}
         : { recoveryBytesBase64: request.recoveryBytesBase64 }),

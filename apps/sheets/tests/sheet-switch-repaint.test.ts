@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { IRenderManagerService } from '@univerjs/engine-render'
-import { IUndoRedoService, IUniverInstanceService } from '@univerjs/core'
+import { IContextService, IUndoRedoService, IUniverInstanceService } from '@univerjs/core'
 import { SheetSkeletonManagerService } from '@univerjs/sheets-ui'
 
 import { forceRepaintActiveSheet, loadSnapshotIntoUniver } from '../src/renderer/univer-sync'
@@ -36,6 +36,7 @@ function createRepaintMockRuntime(initialActiveSheetId = 'sheet-1') {
   }
   const undoRedoService = { clearUndoRedo: vi.fn() }
   const instanceService = { focusUnit: vi.fn() }
+  const contextService = { getContextValue: () => false }
 
   const workbook = {
     getId: () => 'wb-1',
@@ -52,6 +53,7 @@ function createRepaintMockRuntime(initialActiveSheetId = 'sheet-1') {
           if (token === IRenderManagerService) return renderManager
           if (token === IUndoRedoService) return undoRedoService
           if (token === IUniverInstanceService) return instanceService
+          if (token === IContextService) return contextService
           return null
         },
       }),

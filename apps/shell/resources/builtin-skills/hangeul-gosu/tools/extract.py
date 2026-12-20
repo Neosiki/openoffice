@@ -946,8 +946,19 @@ def read_image(path, opt):
 
 
 # ------------------------------------------------------------------ 옛 형식, 한셀·한쇼, 압축
-def _soffice(path, to, r):
+def _soffice_exe():
     exe = shutil.which('soffice') or shutil.which('libreoffice')
+    if exe or os.name != 'nt':
+        return exe
+    for base in (os.environ.get('ProgramFiles'), os.environ.get('ProgramFiles(x86)')):      # 윈도는 설치해도 PATH에 없는 일이 많다: 기본 설치 자리를 본다
+        p = os.path.join(base, 'LibreOffice', 'program', 'soffice.exe') if base else ''
+        if p and os.path.exists(p):
+            return p
+    return None
+
+
+def _soffice(path, to, r):
+    exe = _soffice_exe()
     if not exe:
         return None
     out = tempfile.mkdtemp()

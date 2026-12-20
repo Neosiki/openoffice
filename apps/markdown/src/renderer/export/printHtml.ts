@@ -1,6 +1,11 @@
 import katexCss from 'katex/dist/katex.min.css?inline'
 import { MARKDOWN_PRINT_OPTIONS } from '../../shared/print-options'
 import { AI_MARK_CLASS } from '../editor/aiHighlight'
+import {
+  applyCursorMarker,
+  findElementById,
+  type PrintCursorTarget,
+} from '../print/print-cursor-page'
 
 /** `[[target|alias]]` as one whole literal; mirrors the editor's link regex */
 const WIKI_ALIAS_RE = /^\[\[[^[\]|\n]+\|([^[\]\n]+)\]\]$/
@@ -65,13 +70,7 @@ sup.md-footnote-ref { color: #0a69da; font-size: 0.78em; }
 }
 `
 
-/**
- * Build a self-contained print HTML document from the live editor DOM.
- * Editor-only chrome (contenteditable, code block bars) never makes it into
- * the clone.
- */
-export function buildPrintHtml(editorRoot: HTMLElement, title: string): string {
-  const clone = editorRoot.cloneNode(true) as HTMLElement
+function cleanPrintClone(clone: HTMLElement): void {
   clone.removeAttribute('contenteditable')
   for (const el of clone.querySelectorAll('[contenteditable]'))
     el.removeAttribute('contenteditable')
@@ -102,7 +101,9 @@ export function buildPrintHtml(editorRoot: HTMLElement, title: string): string {
   // the clone carries the property over, so write it back as the attribute
   for (const box of clone.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))
     box.toggleAttribute('checked', box.checked)
+}
 
+function wrapPrintHtml(bodyHtml: string, title: string): string {
   const escapedTitle = title.replace(/&/g, '&amp;').replace(/</g, '&lt;')
   // <base> lets the inlined KaTeX CSS resolve its relative font URLs from the
   // print iframe (which otherwise has no document URL to resolve against)
@@ -117,7 +118,48 @@ export function buildPrintHtml(editorRoot: HTMLElement, title: string): string {
     `<style>${katexCss}</style>`,
     `<style>${PRINT_CSS}</style>`,
     '</head>',
-    `<body>${clone.innerHTML}</body>`,
+    `<body>${bodyHtml}</body>`,
     '</html>',
   ].join('\n')
+}
+
+/**
+ * Build a self-contained print HTML document from the live editor DOM.
+ * Editor-only chrome (contenteditable, code block bars) never makes it into
+ * the clone.
+ */
+export function buildPrintHtml(editorRoot: HTMLElement, title: string): string {
+  const clone = editorRoot.cloneNode(true) as HTMLElement
+  cleanPrintClone(clone)
+  return wrapPrintHtml(clone.innerHTML, title)
+}
+
+export interface MarkedPrintHtml {
+  /** preview-only HTML with a display:none internal anchor to the cursor target */
+  html: string
+  /** PDF named destination id emitted by Chromium for the cursor target */
+  markerId: string
+}
+
+/**
+ * Preview-only variant of `buildPrintHtml` that marks the cursor target with a
+ * hidden fragment anchor so pdf.js can locate the page holding the caret.
+ * Never passed to actual printing or PDF export.
+ */
+export function buildPrintHtmlWithCursor(
+  editorRoot: HTMLElement,
+  title: string,
+  target: PrintCursorTarget,
+): MarkedPrintHtml | null {
+  const clone = editorRoot.cloneNode(true) as HTMLElement
+  const markerId = applyCursorMarker(clone, target)
+  if (!markerId) return null
+  cleanPrintClone(clone)
+  if (!findElementById(clone, markerId)) return null
+  const escapedMarker = markerId.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+  const anchor = `<a href="#${escapedMarker}" style="display:none" aria-hidden="true"></a>`
+  return {
+    html: wrapPrintHtml(`${clone.innerHTML}${anchor}`, title),
+    markerId,
+  }
 }

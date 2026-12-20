@@ -109,24 +109,29 @@ function frameProps(doc: PdfEditDocument, mode: 'view' | 'edit') {
   }
 }
 
-function mount(doc: PdfEditDocument) {
+function mount(doc: PdfEditDocument, initialMode: 'view' | 'edit' = 'edit') {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
   roots.push({ root, host })
   const Workspace = doc.Workspace
-  const render = (mode: 'view' | 'edit') => {
+  const renderMode = (mode: 'view' | 'edit') => {
+    const frame = {
+      ...frameProps(doc, mode),
+      onEnterEdit: () => renderMode('edit'),
+      onExitEdit: () => renderMode('view'),
+    }
     const node: ReactNode = (
       <BackStackProvider>
         <MobileLocaleProvider lang="ko">
-          <Workspace frame={frameProps(doc, mode)} mode={mode} canEdit lang="ko" theme="light" />
+          <Workspace frame={frame} mode={mode} canEdit lang="ko" theme="light" />
         </MobileLocaleProvider>
       </BackStackProvider>
     )
-    act(() => root.render(node))
+    root.render(node)
   }
-  render('edit')
-  return { root, render }
+  act(() => renderMode(initialMode))
+  return { root, render: (mode: 'view' | 'edit') => act(() => renderMode(mode)) }
 }
 
 const q = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)
@@ -178,6 +183,29 @@ afterEach(async () => {
 })
 
 describe('sheets opened from the More sheet', () => {
+  it('backs out of the organizer opened from view, then out of edit mode', async () => {
+    mount(await startDoc(), 'view')
+    await settle()
+    const viewState: unknown = window.history.state
+
+    click(q('editor-more-btn'))
+    click(q('editor-more-pdfEdit-pages'))
+    await settle()
+    expect(q('pdf-pages-sheet')).not.toBeNull()
+    expect(q('pdf-tool-pen')).not.toBeNull()
+
+    const goBack = async () => {
+      act(() => window.history.back())
+      await settle()
+    }
+    await goBack()
+    expect(q('pdf-pages-sheet')).toBeNull()
+    expect(q('pdf-tool-pen')).not.toBeNull()
+    await goBack()
+    expect(q('pdf-tool-pen')).toBeNull()
+    expect(window.history.state).toEqual(viewState)
+  })
+
   it('keep the back stack and the history in step, and Back never leaves past the start', async () => {
     const startState: unknown = window.history.state
     const doc = await startDoc()

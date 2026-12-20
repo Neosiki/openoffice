@@ -17,6 +17,15 @@ export interface SheetProps {
   /** Id of the dialog, for `aria-controls` of the button that opens it. */
   readonly id?: string
   readonly testId?: string
+  /**
+   * false: closing leaves the focus out of where it was. For a sheet that closes to show the
+   * document: focus back in its text would bring the keyboard over what is shown.
+   */
+  readonly returnFocus?: boolean
+  /** Between the title and the close button; a press there does not drag the sheet. */
+  readonly headerContent?: ReactNode
+  /** Folds the title row away (the handle stays) when the room is short. */
+  readonly headerHidden?: boolean
   readonly children: ReactNode
 }
 
@@ -37,6 +46,9 @@ export function Sheet({
   initialDetent = 'medium',
   id,
   testId = 'mobile-bottom-sheet',
+  returnFocus = true,
+  headerContent,
+  headerHidden = false,
   children,
 }: SheetProps) {
   const [detent, setDetent] = useState<SheetDetent>(initialDetent)
@@ -45,6 +57,10 @@ export function Sheet({
   const surfaceRef = useRef<HTMLElement | null>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
+
+  // read when the sheet closes: whoever closes it says so in the same update
+  const returnFocusRef = useRef(returnFocus)
+  returnFocusRef.current = returnFocus
 
   const coveredRef = useRef(false)
   coveredRef.current = useEditorCovered()
@@ -68,7 +84,7 @@ export function Sheet({
     window.addEventListener('keydown', onKeyDown)
     return () => {
       window.removeEventListener('keydown', onKeyDown)
-      if (opener?.isConnected) opener.focus()
+      if (opener?.isConnected && returnFocusRef.current) opener.focus()
     }
   }, [open, modal])
 
@@ -117,8 +133,13 @@ export function Sheet({
         onPointerCancel={onHandleUp}
       >
         <div className="mobile-sheet-handle" aria-hidden="true" />
-        <header className="mobile-sheet-header">
+        <header className="mobile-sheet-header" hidden={headerHidden}>
           <h2 className="mobile-sheet-title">{title}</h2>
+          {headerContent && (
+            <div className="mobile-sheet-header-content" onPointerDown={(e) => e.stopPropagation()}>
+              {headerContent}
+            </div>
+          )}
           <button
             type="button"
             className="mobile-icon-btn"

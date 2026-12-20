@@ -399,6 +399,7 @@ describe('the colours of a map are document content', () => {
       'map-targets.ts',
       'markers.ts',
       'multi-select.ts',
+      'paste-outline.ts',
       'picture-drop.ts',
       'relations.ts',
       'relationship-shapes.ts',

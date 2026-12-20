@@ -1,7 +1,7 @@
 import type { zh } from './zh'
 
 export const de = {
-  pdfDropPagesAdded: 'Eingefügte Seiten: {n}',
+  pdfDropPagesAdded: 'Eingefügte und gespeicherte Seiten: {n}',
   pdfDropSkipped: 'Nicht eingefügte Dateien: {n}',
   pdfDropNone: 'Keine der abgelegten Dateien ist ein PDF oder Bild, das eingefügt werden kann.',
   pdfDropPwBody:

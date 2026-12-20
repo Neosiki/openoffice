@@ -70,6 +70,8 @@ export interface DriveIpcDeps {
   parse: ParseToText
   /** the AI the person chose is a free connection, which may train on what it gets (drive-consent.ts) */
   freeAi: () => boolean
+  /** of those, Solar Free with its data consents on (decision 0239 item 14): its own wording */
+  solarFreeTrains?: (() => boolean) | undefined
   /** the file of the document tab a webContents shows, if any */
   documentOf: (webContentsId: number) => string | null
 }
@@ -101,7 +103,12 @@ function trainingAck(settingsPath: string): boolean {
 const FREE_AI_REFUSAL =
   'Drive files are not given to the AI in use: it is a free connection that may use what it receives to train models. Tell the person to choose another AI to work with Drive files.'
 
+/** The same while the AI in use is Solar Free with its data consents on */
+const SOLAR_FREE_REFUSAL =
+  'Drive files are not given to the AI in use: it is Solar Free with the data-use consent on, so what it receives may be kept to train models. Tell the person to turn that consent off in Settings → AI, or choose another AI, to work with Drive files.'
+
 export function registerDriveIpc(deps: DriveIpcDeps): DriveService {
+  const toolRefusal = () => (deps.solarFreeTrains?.() ? SOLAR_FREE_REFUSAL : FREE_AI_REFUSAL)
   const fetch: FetchLike = (url, init) => net.fetch(url, init)
   const connection = new DriveConnection({
     client: buildGoogleClient(),
@@ -211,7 +218,8 @@ export function registerDriveIpc(deps: DriveIpcDeps): DriveService {
   const runGuard = createDriveRunGuard({
     documentOf: deps.documentOf,
     isDrivePath: (path) => files.inCache(path),
-    refusal: () => t('freeAiDocRefusal'),
+    refusal: (kind) => t(kind === 'solar-free' ? 'solarFreeDocRefusal' : 'freeAiDocRefusal'),
+    solarFreeTrains: () => deps.solarFreeTrains?.() === true,
   })
   setAiRunGuard('drive', runGuard.check)
 
@@ -369,6 +377,7 @@ export function registerDriveIpc(deps: DriveIpcDeps): DriveService {
   const attachGuard = (): DriveAttachBlockReason | null => {
     if (!connection.connected()) return 'not-connected'
     if (!trainingAck(deps.settingsPath())) return 'training'
+    if (deps.solarFreeTrains?.()) return 'solar-free'
     if (deps.freeAi()) return 'free-ai'
     return null
   }
@@ -413,7 +422,7 @@ export function registerDriveIpc(deps: DriveIpcDeps): DriveService {
 
   ipcMain.handle(DRIVE_CHANNELS.aiSearch, async (_event, raw: unknown) => {
     if (!aiEnabled()) return { ok: false, error: 'Google Drive is not available now.' }
-    if (deps.freeAi()) return { ok: false, error: FREE_AI_REFUSAL }
+    if (deps.freeAi()) return { ok: false, error: toolRefusal() }
     const r = (raw && typeof raw === 'object' ? raw : {}) as { q?: unknown; limit?: unknown }
     const limit = Math.min(Math.max(1, Math.floor(Number(r.limit) || 10)), SEARCH_LIMIT_MAX)
     return ai.search(typeof r.q === 'string' ? r.q : '', limit)
@@ -421,7 +430,7 @@ export function registerDriveIpc(deps: DriveIpcDeps): DriveService {
 
   ipcMain.handle(DRIVE_CHANNELS.aiRead, async (_event, raw: unknown) => {
     if (!aiEnabled()) return { ok: false, error: 'Google Drive is not available now.' }
-    if (deps.freeAi()) return { ok: false, error: FREE_AI_REFUSAL }
+    if (deps.freeAi()) return { ok: false, error: toolRefusal() }
     const r = (raw && typeof raw === 'object' ? raw : {}) as { id?: unknown; offset?: unknown }
     const id = typeof r.id === 'string' ? r.id : ''
     if (!/^[\w-]{1,200}$/.test(id)) return { ok: false, error: 'not a Drive file id' }

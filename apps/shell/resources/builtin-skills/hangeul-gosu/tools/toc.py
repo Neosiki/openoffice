@@ -31,7 +31,7 @@ def build():
     r = utf8io.run([sys.executable, os.path.join(HERE, 'render.py'), out, d])
     if not glob.glob(os.path.join(d, 'r*.svg')):      # 문서는 이미 만들었다: 차례 쪽 번호만 비워 두고 알린다
         print('렌더러가 쪽 그림을 만들지 못해 차례 쪽 번호 채우기를 건너뜁니다. 문서는 쪽 번호 없이 만들었습니다:', out)
-        print('  렌더러 준비는 refs/external-tools.md(bash tools/setup_renderer.sh 또는 GOSU_RENDER_CMD). 차례 쪽 번호는 한글에서 확인하세요.')
+        print('  렌더러 준비는 refs/external-tools.md(bash tools/setup_renderer.sh, 윈도는 python tools/setup_renderer.py, 또는 GOSU_RENDER_CMD). 차례 쪽 번호는 한글에서 확인하세요.')
         print('  ' + (r.stdout[-300:] + r.stderr[-600:]).strip().replace('\n', '\n  '))
         sys.exit(0)
     return [x['text'] for x in pagetext.page_infos(out, d)[0]]

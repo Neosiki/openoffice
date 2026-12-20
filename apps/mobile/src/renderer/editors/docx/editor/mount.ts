@@ -344,7 +344,7 @@ export const mountDocxEditor: MountDocxEditor = async (options) => {
   let selectionRevision = 0
   let submitted: typeof saved | null = null
   let state = selectionState(editor, parsed, selectionRevision)
-  let notifiedState = state
+  let notifiedState: DocxSelectionState | null = state
   let editedAt = new Date().toISOString()
   let composing = false
   let pendingChange = false
@@ -382,7 +382,7 @@ export const mountDocxEditor: MountDocxEditor = async (options) => {
       state = next
       if (
         (Object.keys(next) as (keyof DocxSelectionState)[]).some(
-          (key) => notifiedState[key] !== next[key],
+          (key) => notifiedState?.[key] !== next[key],
         )
       ) {
         notifiedState = next
@@ -481,6 +481,9 @@ export const mountDocxEditor: MountDocxEditor = async (options) => {
       root.dataset.docxEditing = String(next)
       editor.setEditable(next, false)
       editor.view.dom.setAttribute('aria-readonly', String(!next))
+      // a toolbar that came back while the paper was read-only holds that state, not the one
+      // last told: undo stayed off after editing again although its history was there
+      notifiedState = null
       schedulePublish()
     },
     isDirty: () => !editor.state.doc.eq(saved),

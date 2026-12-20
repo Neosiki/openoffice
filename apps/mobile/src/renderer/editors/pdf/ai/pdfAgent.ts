@@ -15,6 +15,8 @@ import { createPdfSkill } from '../../../../../../pdf/src/renderer/ai/pdf-skill'
 import {
   runRevertVerdict,
   type PdfRevertVerdict,
+  runChangeLines,
+  type PdfChangeLine,
 } from '../../../../../../pdf/src/renderer/ai/ai-run-changes'
 import { aiLangDirective } from '../../../../../../pdf/src/renderer/i18n/locale'
 import { strings } from '../../../../../../pdf/src/renderer/i18n/strings'
@@ -44,6 +46,8 @@ export const PDF_EDIT_TOOLS: ReadonlySet<string> = new Set([
 export interface MobilePdfRunChanges {
   /** edit ops the run applied */
   readonly places: number
+  /** the changes one by one, each with its page */
+  readonly lines: readonly PdfChangeLine[]
   /** takes the whole run back, or refuses when the document changed since (or the steps expired) */
   undo(): 'reverted' | Exclude<PdfRevertVerdict, 'ok'>
 }
@@ -137,6 +141,7 @@ export function createMobilePdfAgent(env: PdfAiEnv, lang: () => Lang): MobilePdf
       applied = 0
       return {
         places,
+        lines: runChangeLines(run[0]!, store.getSnapshot()),
         undo() {
           const verdict = runRevertVerdict(run, store.undoSnapshots())
           if (verdict !== 'ok') return verdict

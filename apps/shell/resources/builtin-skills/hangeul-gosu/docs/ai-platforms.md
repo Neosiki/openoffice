@@ -30,7 +30,7 @@ irm https://raw.githubusercontent.com/yoorrard/hangeul-gosu/main/install.ps1 | i
 
 | 쓰는 곳 | 쪽을 아래까지 자동으로 채우기(렌더러) |
 |---|---|
-| Claude Code, Codex, Gemini CLI, Cursor(내 컴퓨터) | `bash tools/setup_renderer.sh`를 한 번 실행하면 됨 |
+| Claude Code, Codex, Gemini CLI, Cursor(내 컴퓨터) | `bash tools/setup_renderer.sh`(윈도는 `python tools/setup_renderer.py`)를 한 번 실행하면 됨 |
 | Claude 앱 | 셸이 있는 환경이면 됨 |
 | ChatGPT | 안 됨: 한글에서 쪽 끝을 보고 "2쪽이 넘쳐"처럼 다시 부탁 |
 

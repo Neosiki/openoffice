@@ -15,7 +15,7 @@ import { wasReleasedRenderer } from './renderer-disposal'
  */
 
 export type CrashStringKey =
-  'crashTitle' | 'crashBody' | 'crashReopen' | 'crashReload' | 'crashClose' | 'crashLater'
+  'crashTitle' | 'crashBody' | 'crashReopen' | 'crashReload' | 'crashClose' | 'crashMemoryNotice'
 
 export interface CrashedDocument {
   kind: string
@@ -239,20 +239,23 @@ export function startCrashWatch(options: CrashWatchOptions): void {
     } catch {
       /* no copy known: the tab is handled as before */
     }
-    void promptForCrashedDocument(wc, options, prompting, untitledCopy)
+    void promptForCrashedDocument(wc, details.reason, options, prompting, untitledCopy)
   })
 }
 
 async function promptForCrashedDocument(
   wc: WebContents,
+  reason: string,
   options: CrashWatchOptions,
   prompting: Set<number>,
   untitledCopy: UntitledCrashCopy | null,
 ): Promise<void> {
-  if (wc.isDestroyed() || prompting.has(wc.id)) return
+  if (wc.isDestroyed()) return
+  const wcId = wc.id
+  if (prompting.has(wcId)) return
   const doc = options.documentOf(wc)
   if (!doc) return
-  prompting.add(wc.id)
+  prompting.add(wcId)
   try {
     // slides keeps the open deck in the main process, so a reload brings it all back;
     // an untitled document comes back from its recovery copy (a working file it
@@ -266,13 +269,16 @@ async function promptForCrashedDocument(
         : action === 'reopen' || action === 'reopenUntitled'
           ? options.t('crashReopen')
           : options.t('crashClose')
+    const closeLabel = options.t('crashClose')
+    const buttons = action === 'close' ? [closeLabel] : [actionLabel, closeLabel]
+    const detail = options.t('crashBody', { title: doc.title })
     const dialogOptions = {
       type: 'warning' as const,
       message: options.t('crashTitle'),
-      detail: options.t('crashBody', { title: doc.title }),
-      buttons: [actionLabel, options.t('crashLater')],
+      detail: reason === 'oom' ? [detail, options.t('crashMemoryNotice')].join('\n\n') : detail,
+      buttons,
       defaultId: 0,
-      cancelId: 1,
+      cancelId: buttons.length - 1,
       noLink: true,
     }
     const parent = options.parentWindow(wc)
@@ -280,18 +286,18 @@ async function promptForCrashedDocument(
       parent && !parent.isDestroyed()
         ? await dialog.showMessageBox(parent, dialogOptions)
         : await dialog.showMessageBox(dialogOptions)
-    if (response !== 0 || wc.isDestroyed()) return
-    if (action === 'reload') {
+    if (wc.isDestroyed()) return
+    if (response === 0 && action === 'reload') {
       wc.reload()
       return
     }
     const gone = options.closeDocument(wc)
-    if (!gone) return
+    if (!gone || response !== 0) return
     if (action === 'reopenUntitled' && copy) options.reopenUntitled?.(doc, copy)
     else if (action === 'reopen' && doc.filePath) options.reopen(doc.filePath)
   } catch {
     /* a failed prompt leaves the tab as it is */
   } finally {
-    prompting.delete(wc.id)
+    prompting.delete(wcId)
   }
 }

@@ -56,7 +56,7 @@ import {
   structuralDeleteFormulaError,
   type StreamedRefSheet,
 } from './plan-operations'
-import { aiBulkUndoGate, journalSuppression } from './univer-state'
+import { aiBulkUndoGate, installReversedUndoBatches, journalSuppression } from './univer-state'
 import { isVeryHiddenSheet } from './very-hidden-sheets'
 import { effectiveSheetProtection, mergeSheetProtectionAllow } from './sheet-protection'
 import {
@@ -299,6 +299,7 @@ export async function precheckStructuralDeletes(
  * `aiBulkUndoGate.dropped`.
  */
 export function beginUndoBatch(runtime: UniverRuntime): { settle(): void } {
+  installReversedUndoBatches()
   const batchUnitId = runtime.univerAPI.getActiveWorkbook()?.getId()
   const undoBatching = batchUnitId
     ? runtime.univer.__getInjector().get(IUndoRedoService).__tempBatchingUndoRedo(batchUnitId)

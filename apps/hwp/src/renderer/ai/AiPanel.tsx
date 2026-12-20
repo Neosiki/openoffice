@@ -26,6 +26,7 @@ import {
   AiToolsUnsupportedNotice,
   AiReplyProgress,
   AiWorkSteps,
+  workByTurn,
   AiEmptyHints,
   formatStalledRunSummary,
   useAiEscapeStop,
@@ -92,21 +93,20 @@ import {
   wrapSkillWithPseudonym,
   type HwpPrivacyMode,
 } from './privacy-layer'
-import type {
-  AiSettings,
-  AiSubscriptionProviderId,
-  AiSubscriptionUsage,
-} from '@genoffice/ai-provider/browser'
+import type { AiSettings, AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider/browser'
 import { localModelCapabilities } from '@genoffice/ai-provider/browser'
 import { aiLangDirective, t as tGlobal, useI18n } from '../i18n/locale'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import type { AttachmentAddResult, AttachmentMeta } from '../../shared/ipc'
 import type { AgentMemoRemovalRefusal } from '../../../studio-plugin/agent-plugin.mjs'
 import type { AgentBridge } from './agent-bridge'
+import type { FormReviewRun, FormReviewSession } from '../check/form-review-session'
+import { FormReviewSummary } from '../check/FormReviewPanel'
 import type { AiPrefill } from './easy-words'
 import { blockedRunOf, type AiBlockedRun } from './ai-connection'
 import { AttachmentList, MAX_IMAGES_PER_MESSAGE, PASTE_MIME_EXT } from './attachments'
 import { createFilesSkill } from './files-skill'
+import { toolDrawerMode, withToolDrawers } from './tool-drawers'
 import {
   SELECTION_POLL_MS,
   countWords,
@@ -193,20 +193,23 @@ function ReplyToolSteps({
   tools,
   restored,
   isError,
+  active,
 }: {
   lang: Lang
   tools: ToolActivity[] | undefined
   restored: boolean | undefined
+  active?: boolean | undefined
   isError?: boolean | undefined
 }): ReactElement | null {
   if (!tools || tools.length === 0) return null
-  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} />
+  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} active={active} />
   return (
     <>
       <AiWorkSteps
         lang={lang}
         steps={tools.filter((tool) => !isQuestionToolActivity(tool))}
         isError={isError}
+        active={active}
       />
       {questionToolActivities(tools).map((activity, k) => (
         <AiQuestionReceipt key={`q${k}`} lang={lang} activity={activity} />
@@ -240,6 +243,8 @@ interface ChatEntry {
   undelivered?: boolean
   tools?: ToolActivity[]
   changes?: RunChanges
+  /** Only an in-memory pointer. The review never joins the transcript. */
+  reviewRoundId?: string
   /** labels of the edits this run left undone, shown under its last reply */
   unfinished?: string[]
   /** attachments this message took from the composer (echoed read-only; a retry sends them again) */
@@ -321,6 +326,8 @@ const MODEL_BRIDGE: AiModelPickerBridge = {
 
 export function AiPanel({
   bridge,
+  formReview,
+  onOpenFormReview,
   filePath,
   onCollapse,
   templateDocument,
@@ -333,6 +340,8 @@ export function AiPanel({
 }: {
   /** the document operations of the open editor */
   bridge: AgentBridge
+  formReview?: FormReviewSession
+  onOpenFormReview?: () => void
   /** the file of the open document: the conversation is kept with it */
   filePath: string | null
   onCollapse: () => void
@@ -377,6 +386,31 @@ export function AiPanel({
   const inlineQuestions = useAiInlineQuestions()
   const [attachedMemos, setAttachedMemos] = useState<ReviewMemoItem[]>([])
   const [busy, setBusy] = useState(false)
+  const reviewRun = useRef<FormReviewRun | null>(null)
+  // The same project channel serves consecutive requests, including requests
+  // with form review disabled. Only its current owner may release it.
+  const preparingRun = useRef<{ release?: () => void } | null>(null)
+  const cancelPreparation = () => {
+    const owner = preparingRun.current
+    preparingRun.current = null
+    owner?.release?.()
+  }
+  const finishReview = (interrupted: boolean) => {
+    const run = reviewRun.current
+    if (!run) {
+      setBusy(false)
+      return {}
+    }
+    // Do not let the next queued request replace this run during its final reads.
+    const release = () => {
+      if (reviewRun.current === run) {
+        reviewRun.current = null
+        if (mountedRef.current) setBusy(false)
+      }
+    }
+    void run.finish(interrupted).then(release, release)
+    return { reviewRoundId: run.id }
+  }
 
   // a request handed over by the document check: it waits in the input box for the user
   useEffect(() => {
@@ -911,6 +945,7 @@ export function AiPanel({
   const skillRef = useRef<ReturnType<typeof createHwpSkill> | null>(null)
   if (!skillRef.current)
     skillRef.current = createHwpSkill({
+      formReview,
       // through the ref: the editor behind the bridge may be replaced while the panel lives
       bridge: new Proxy({} as AgentBridge, {
         get: (_target, method: keyof AgentBridge) => bridgeRef.current[method],
@@ -1053,29 +1088,33 @@ export function AiPanel({
   const loopRef = useRef<AgentLoop | null>(null)
   if (!loopRef.current) {
     const composedSkill = wrapSkillWithPseudonym(
-      composeWithDrive('hwp+files', '', () => loopRef.current?.messages ?? [], [
-        skillRef.current.skill,
-        createFilesSkill(() => availableAttachmentsRef.current()),
-        inlineQuestions.askQuestionsSkill,
-        // the person's skills: use_skill, read_skill_file, propose_skill (app-run tools)
-        ...panelUserSkills({
-          editor: 'hwp',
-          lang: () => langRef.current,
-          messages: () => loopRef.current?.messages ?? [],
-          // a template skill the model used offers its new document (spec 5.7)
-          onUsed: (skill) => skillTemplatesRef.current.onUsed(skill),
-          // use_skill names the MCP servers it expects that are not usable now (spec 8)
-          mcpServerUsable: (name) => windowMcpUsableServers().has(name),
-          onProposal: (proposal) => {
-            skillCardsRef.current.add(proposal)
-            patchLast((last) => ({
-              skillProposals: [...(last.skillProposals ?? []), proposal.key],
-            }))
-          },
-        }),
-        // the chosen project folder: its context and its four app-run tools (spec 5.4, 5.5)
-        ...panelProjectSkill({ run: project.chat.run, lang: () => langRef.current }),
-      ]),
+      // the run's plan lays the request out: sections at the end, tools in drawers (decision 0237)
+      withToolDrawers(
+        composeWithDrive('hwp+files', '', () => loopRef.current?.messages ?? [], [
+          skillRef.current.skill,
+          createFilesSkill(() => availableAttachmentsRef.current()),
+          inlineQuestions.askQuestionsSkill,
+          // the person's skills: use_skill, read_skill_file, propose_skill (app-run tools)
+          ...panelUserSkills({
+            editor: 'hwp',
+            lang: () => langRef.current,
+            messages: () => loopRef.current?.messages ?? [],
+            // a template skill the model used offers its new document (spec 5.7)
+            onUsed: (skill) => skillTemplatesRef.current.onUsed(skill),
+            // use_skill names the MCP servers it expects that are not usable now (spec 8)
+            mcpServerUsable: (name) => windowMcpUsableServers().has(name),
+            onProposal: (proposal) => {
+              skillCardsRef.current.add(proposal)
+              patchLast((last) => ({
+                skillProposals: [...(last.skillProposals ?? []), proposal.key],
+              }))
+            },
+          }),
+          // the chosen project folder: its context and its four app-run tools (spec 5.4, 5.5)
+          ...panelProjectSkill({ run: project.chat.run, lang: () => langRef.current }),
+        ]),
+        skillRef.current!,
+      ),
       () => privacyModeRef.current,
       privacyVaultRef.current,
       () => setPrivacyCount(privacyVaultRef.current?.size() ?? 0),
@@ -1087,6 +1126,8 @@ export function AiPanel({
         settingsRef.current ? localModelCapabilities(settingsRef.current).tools !== false : true,
       skill: composedSkill,
       systemSuffix: () => aiLangDirective(langRef.current),
+      // edits undoing each other (a look given, then the old one back) bring the document back to an earlier state
+      documentState: () => skillRef.current?.documentState(),
       events: {
         onText: (text) => patchLast({ text }),
         onToolStart: (call) => {
@@ -1145,7 +1186,10 @@ export function AiPanel({
           const final = truncated
             ? [base, tGlobal('aiTruncatedNote')].filter(Boolean).join('\n\n')
             : base
-          const changed = takeRunChanges()
+          const changed = {
+            ...takeRunChanges(),
+            ...finishReview(!!(cancelled || turnLimit || truncated || stalled)),
+          }
           persistMessage('assistant', final, runToolsRef.current)
           runToolsRef.current = []
           // decided from the tool results, not from what the reply says it did
@@ -1159,7 +1203,6 @@ export function AiPanel({
             ...changed,
             ...(unfinished.length > 0 ? { unfinished } : {}),
           }))
-          setBusy(false)
           projectRef.current?.finishSend()
         },
         onError: (error, stop) => {
@@ -1174,7 +1217,7 @@ export function AiPanel({
             refreshSubscriptionRef.current()
           }
           // a run can fail after it already changed the document: those changes stay listed
-          const changed = takeRunChanges()
+          const changed = { ...takeRunChanges(), ...finishReview(true) }
           setChat((prev) => {
             const next = [...prev]
             for (let i = next.length - 1; i >= 0; i--) {
@@ -1200,7 +1243,6 @@ export function AiPanel({
             }
             return next
           })
-          setBusy(false)
           projectRef.current?.finishSend()
         },
       },
@@ -1211,9 +1253,12 @@ export function AiPanel({
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      cancelPreparation()
       // a question still on screen cannot be answered after the panel is gone
       memoGateRef.current?.cancel()
       loopRef.current?.cancel()
+      void reviewRun.current?.finish(true)
+      reviewRun.current = null
     }
   }, [])
 
@@ -1257,7 +1302,15 @@ export function AiPanel({
   ): boolean => {
     const instruction = text.trim()
     const loop = loopRef.current
-    if (!instruction || !loop || loop.busy || reverting) return false
+    if (
+      !instruction ||
+      !loop ||
+      loop.busy ||
+      reverting ||
+      preparingRun.current ||
+      reviewRun.current
+    )
+      return false
     // A request made during a status check or in front of the first-connection notice is
     // held and starts by itself once the way is clear; in front of "not connected" nothing
     // is kept. Either way nothing is sent now and the text stays with the caller.
@@ -1322,7 +1375,11 @@ export function AiPanel({
     runRequestRef.current = text
     runSkillUseRef.current = skillUse
     runStepsRef.current = []
-    skillRef.current!.beginRun()
+    const review = skillRef.current!.beginRun()
+    reviewRun.current = review
+    const owner: { release?: () => void } = {}
+    preparingRun.current = owner
+    const isCurrent = () => mountedRef.current && preparingRun.current === owner
     setBusy(true)
     void (async () => {
       try {
@@ -1335,20 +1392,27 @@ export function AiPanel({
           // request must not go out before it says whether build_document is offered
           gosuReadRef.current,
         ])
+        if (!isCurrent()) return
         settingsRef.current = settings
         runForeignRef.current = foreign
-        if (!mountedRef.current) return
+        // what this run sends, fixed now that the document, the selection and the settings are read
+        skillRef.current!.prepareRun({
+          // a skill the person chose says what the work needs as much as their words do
+          request: skillUse.text ? `${text}\n${skillUse.text}` : text,
+          attachments: availableAttachmentsRef.current().map((attachment) => attachment.name),
+          toolDrawers: toolDrawerMode(settings),
+          mcpUsable: windowMcpUsableServers().size > 0,
+        })
         setAiSettings(settings)
         const noted = revertedNoteDueRef.current
         revertedNoteDueRef.current = false
         // the skill text rides with this request only; the bubble and the record keep the chips
         const asked = instruction + skillUse.text
         // the chosen project's context, read now and fixed for this request (spec 5.4)
-        await projectRef.current?.prepareSend()
-        if (!mountedRef.current) {
-          projectRef.current?.finishSend()
-          return
-        }
+        const projectForSend = projectRef.current
+        owner.release = () => projectForSend?.finishSend()
+        await projectForSend?.prepareSend()
+        if (!isCurrent()) return
         // Mask user prompt locally when privacy pseudonymization is active
         const rawPrompt = noted ? `${REVERTED_NOTE}\n\n${asked}` : asked
         const outgoingPrompt = privacyVaultRef.current
@@ -1358,15 +1422,16 @@ export function AiPanel({
           setPrivacyCount(privacyVaultRef.current?.size() ?? 0)
         }
         loop.run(outgoingPrompt, images.length > 0 ? images : undefined)
+        if (isCurrent()) preparingRun.current = null
       } catch (err) {
-        projectRef.current?.finishSend()
-        if (!mountedRef.current) return
+        if (!isCurrent()) return
+        cancelPreparation()
         patchLast({
+          ...finishReview(true),
           streaming: false,
           text: err instanceof Error ? err.message : String(err),
           isError: true,
         })
-        setBusy(false)
       }
     })()
     return true
@@ -1385,6 +1450,10 @@ export function AiPanel({
     // a run waiting on the memo question stops now: the call is answered "keep"
     memoGateRef.current?.cancel()
     msgQueue.hold()
+    if (preparingRun.current) {
+      cancelPreparation()
+      patchLast({ streaming: false, text: t('aiStopped'), ...finishReview(true) })
+    }
     loopRef.current?.cancel()
   }
 
@@ -1455,8 +1524,7 @@ export function AiPanel({
   }
 
   /** "Continue with …" on a blocked run: that provider becomes the selection, then the request reruns */
-  const continueWith = (provider: AiSubscriptionProviderId): void =>
-    sendGate.continueWith(provider, retry)
+  const continueWith = (provider: AiProviderId): void => sendGate.continueWith(provider, retry)
 
   // the editor's history is one stack: only the newest run still in the document can be taken back
   const revertableIdx = revertableIndex(chat.map((entry) => entry.changes?.state))
@@ -1496,6 +1564,8 @@ export function AiPanel({
     loopRef.current?.reset()
     // servers off in this chat and "always allow in this chat" go too (user MCP spec 7.6)
     windowMcpState()?.newConversation()
+    void reviewRun.current?.finish(true)
+    reviewRun.current = null
     revertedNoteDueRef.current = false
     sentAttachmentsRef.current = []
     setAttachments([])
@@ -1657,6 +1727,8 @@ export function AiPanel({
     inputRef.current?.focus()
   }
 
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -1758,7 +1830,7 @@ export function AiPanel({
             <AiEmptyHints lang={lang} showSkill={Boolean(skills.composer)} showDocMention />
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (entry.role === 'user') {
             return (
               <div key={i} className="ai-msg ai-msg-user">
@@ -1810,15 +1882,17 @@ export function AiPanel({
             >
               <ReplyToolSteps
                 lang={lang}
-                tools={entry.tools}
+                tools={work}
                 restored={entry.restored}
-                isError={entry.isError}
+                active={workBusy}
+                isError={workError}
               />
               {blocked ? (
                 <AiBlockedNotice
                   kind={blocked.kind}
                   provider={blocked.provider}
                   resetsAt={blocked.resetsAt}
+                  freeCode={blocked.freeCode}
                   message={entry.text}
                   settings={aiSettings ?? {}}
                   // the continue button belongs to the run that just stopped, not to older replies
@@ -1855,6 +1929,13 @@ export function AiPanel({
                   </div>
                 )
               )}
+              {entry.reviewRoundId && !entry.restored && formReview && onOpenFormReview && (
+                <FormReviewSummary
+                  session={formReview}
+                  roundId={entry.reviewRoundId}
+                  onOpen={onOpenFormReview}
+                />
+              )}
               {entry.unfinished && <UnfinishedSteps steps={entry.unfinished} />}
               <SkillUsedNotes tools={entry.tools} />
               {project.messageParts(entry)}
@@ -1875,6 +1956,7 @@ export function AiPanel({
                 />
               )}
               <AiReplyProgress
+                lang={lang}
                 reply={entry}
                 thinking={t('aiThinking')}
                 working={t('aiWorking')}

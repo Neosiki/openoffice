@@ -340,19 +340,21 @@ export function initialAdvancedProvider(
 
 export type MediaBlock = 'image' | 'analysis' | 'video'
 
-/** A selection that is not a key provider: the Codex subscription, the chat AI itself, or nothing */
-export type MediaSpecialChoice = 'codex' | 'chat' | 'none'
+/** A selection that is not a key provider: a subscription, the chat AI itself, or nothing */
+export type MediaSpecialChoice = 'codex' | 'antigravity' | 'chat' | 'none'
 
 /**
  * The choices a media block offers ahead of the key providers. The Codex
  * subscription is listed for image generation only when the main process says
- * this build can do it.
+ * this build can do it; the Antigravity one always is, connected or not.
  */
 export function mediaSpecialChoices(
   block: MediaBlock,
   codexImageAvailable: boolean,
 ): MediaSpecialChoice[] {
-  if (block === 'image') return codexImageAvailable ? ['codex', 'none'] : ['none']
+  if (block === 'image') {
+    return codexImageAvailable ? ['codex', 'antigravity', 'none'] : ['antigravity', 'none']
+  }
   if (block === 'analysis') return ['chat']
   return ['none']
 }

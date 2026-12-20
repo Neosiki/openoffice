@@ -120,6 +120,7 @@ const Tile = memo(function Tile({ candidate, checked, onToggle, watch }: TilePro
         <span className="pdf-tools-blank-meta">
           <input
             type="checkbox"
+            aria-label={t('pdfToolsBlankPageLabel', { n: candidate.page })}
             checked={checked}
             onChange={(e) => onToggle(candidate.page, e.currentTarget.checked)}
           />

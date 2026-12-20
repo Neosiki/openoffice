@@ -12,6 +12,7 @@ export const pt = {
   pdfViewPageBroken: 'Não é possível exibir esta página',
   pdfViewPageLabel: 'Página {page}',
   pdfViewPageIndicator: 'Página {page} de {count}',
+  pdfViewFastScrollbar: 'Barra de rolagem rápida',
   pdfViewInternalLink: 'Ir para a página vinculada',
   pdfViewPasswordTitle: 'Este PDF está criptografado',
   pdfViewPasswordBody: '"{name}" está protegido por senha. Digite a senha para abri-lo.',

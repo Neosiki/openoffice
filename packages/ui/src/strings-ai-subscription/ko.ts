@@ -194,4 +194,99 @@ export const ko = {
     '기본 AI 창과 에이전트 모드에서 Antigravity CLI의 공식 ACP 프로토콜로 동작합니다. Google 약관에 따라 Google 직원과 계약자가 주고받은 내용을 볼 수 있고 제품 개선에 쓰일 수 있으니, 비밀 자료는 보내지 마세요. 제품 개선에 쓸지는 Antigravity 설정에서 정합니다. 18세 이상만 쓸 수 있습니다. 이 앱에서 실행할 때는 요금제 한도를 넘어도 AI 크레딧을 쓰지 않습니다.',
   errChatOnly:
     '{provider} 연결은 AI 대화에서만 쓸 수 있습니다. 이 작업에는 설정 → AI에서 다른 AI를 고르세요.',
+  freeSolarDesc:
+    '로그인이나 API 키 없이 하루 대화 100회까지 무료로 씁니다. 긴 작업은 여러 번으로 셀 수 있습니다. 켜야만 쓰이고, 다른 AI에서 저절로 넘어가지 않습니다.',
+  freeSolarTurnOn: '켜기',
+  freeSolarTurnOff: '끄기',
+  freeSolarOn: '켜짐',
+  freeSolarOff: '꺼짐',
+  freeSolarStarting: '시작하는 중…',
+  freeSolarQuota: '오늘 남은 무료 대화: {remaining}/{limit}회 (한국 시각 자정에 초기화)',
+  freeSolarPrivacy:
+    '켜면 대화 내용과 이 설치의 무료 사용 토큰이 Solar Free 서비스로 전송됩니다. 서비스는 접속 주소로 국가와 네트워크를 판단합니다. 선택 동의를 하지 않으면 대화 내용을 저장하지 않습니다.',
+  errSolarDaily: '오늘의 무료 대화를 모두 썼습니다. 한국 시각 자정에 초기화됩니다.',
+  errSolarDailyReset: '오늘의 무료 대화를 모두 썼습니다. {time}부터 다시 쓸 수 있습니다.',
+  errSolarNetworkDaily:
+    '이 네트워크의 오늘 무료 사용량이 모두 소진되었습니다. 다른 네트워크에서 쓰거나 한국 시각 자정 뒤에 다시 쓸 수 있습니다.',
+  errSolarMonth: '이번 달 Solar Free 제공량이 모두 소진되었습니다. 다음 달에 다시 쓸 수 있습니다.',
+  errSolarShared:
+    '오늘은 여러 네트워크에서 사용되어 이 네트워크에서는 무료 사용이 제한되었습니다. 오늘 쓰던 네트워크에서는 계속 쓸 수 있습니다.',
+  errSolarTooNew: '무료 사용이 잠시 제한되었습니다. 몇 시간 뒤에 다시 시도하세요.',
+  errSolarRevoked: '무료 사용 권한이 해제되었습니다. 설정 → AI에서 Solar Free를 다시 켜 보세요.',
+  errSolarRegion: '지금은 해외에서 Solar Free를 새로 시작할 수 없습니다. 잠시 후 다시 시도하세요.',
+  errSolarNetwork: '지금 쓰는 네트워크(클라우드·호스팅)에서는 Solar Free를 쓸 수 없습니다.',
+  errSolarInstallLimit:
+    '이 네트워크에서 설치가 너무 많아 무료 사용을 시작할 수 없습니다. 내일 다시 시도하세요.',
+  errSolarPaused: 'Solar Free 제공이 일시 중지되었습니다. 앱을 다시 켜면 다시 확인합니다.',
+  errSolarInstallsPaused: '지금은 Solar Free를 새로 시작할 수 없습니다. 잠시 후 다시 시도하세요.',
+  errSolarTooLarge: '내용이 너무 깁니다. 대화를 줄여 다시 시도하세요.',
+  errSolarRejected: '요청을 처리하지 못했습니다. 내용을 줄이거나 그림을 빼고 다시 시도하세요.',
+  errSolarFailed: '요청을 처리하지 못했습니다.',
+  errSolarUnavailable: '일시적인 오류가 발생했습니다. 잠시 후 다시 시도하세요.',
+  errSolarUnreachable: 'Solar Free 서비스에 연결하지 못했습니다. 인터넷 연결을 확인하세요.',
+  errSolarOffTopic:
+    'Solar Free는 이 앱의 문서 작업에만 쓸 수 있습니다. 문서와 관련된 요청으로 다시 보내 주세요.',
+  connectFreeSolarTitle: 'Solar Free가 꺼져 있습니다',
+  connectFreeSolarBody:
+    '설정 → AI에서 Solar Free를 켜면 로그인 없이 바로 쓸 수 있습니다. 다른 AI를 골라도 됩니다.',
+  freeSolarQuotaLine: '오늘 무료 대화 {limit}회 중 {remaining}회 남음',
+  freeSolarQuotaTip: '오늘 무료 대화 {remaining}회 남음',
+  freeSolarStatusOn: '연결됨',
+  freeSolarStatusInUse: '연결됨 · 사용 중',
+  freeSolarStatusOff: '연결 안 됨',
+  freeSolarBadgeFree: '무료',
+  freeSolarBadgeKey: '키 사용',
+  freeSolarKeyOpen: '내 Upstage 키로 쓰기',
+  freeSolarKeyTitle: 'Upstage API 키',
+  freeSolarKeyMake: '키 만들기',
+  freeSolarKeyConnect: '연결',
+  freeSolarKeyCost: '내 Upstage 키로 쓰면 Upstage 계정에 요금이 나갑니다.',
+  freeSolarKeyInUse: '내 Upstage 키 · 하루 한도 없음, Upstage 계정에 요금이 나갑니다',
+  freeSolarKeyDisconnect: '키 연결 해제',
+  freeSolarKeyInvalid: '이 키는 쓸 수 없습니다. 복사한 키가 맞는지 확인하세요.',
+  freeSolarKeyNetwork: '키를 확인하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 누르세요.',
+  freeSolarOtherAi: '다른 AI 설정',
+  freeSolarExhausted:
+    '오늘 쓸 수 있는 Solar Free 대화 {limit}회를 다 썼습니다. {time}부터 다시 무료로 쓸 수 있습니다.',
+  freeSolarStartTitle: 'Solar Free로 시작',
+  freeSolarStartBody:
+    '키도 가입도 필요 없고, 하루 대화 100회까지 무료입니다. 긴 작업은 여러 번으로 셀 수 있습니다. AI에 보낸 내용은 Upstage로 전송되며, 선택 동의를 하지 않으면 대화 내용을 저장하지 않습니다.',
+  guideOtherFreeTitle: '다른 무료 AI 연결',
+  guideOtherFreeBody: 'OpenRouter나 Google Gemini를 연결합니다.',
+  freeSolarSectionTitle: '무료로 쓰기',
+  freeSolarSectionBody:
+    '구독이 없어도 무료 AI를 연결해 바로 쓸 수 있습니다. 하루에 쓸 수 있는 양에 한도가 있습니다.',
+  freeSolarProvidedBy: 'Upstage가 제공하는 무료 AI',
+  freeSolarOfferTitle: 'Solar Free로 바로 보낼까요?',
+  freeSolarOfferBody:
+    '로그인 없이 하루 대화 100회까지 무료입니다. 긴 작업은 여러 번으로 셀 수 있습니다. 보낸 내용은 Upstage로 전송되며, 선택 동의를 하지 않으면 대화 내용을 저장하지 않습니다.',
+  freeSolarOfferSend: 'Solar Free로 보내기',
+  freeSolarOfferOther: '다른 AI 연결',
+  // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
+  freeSolarCollector: '수집 주체: 업스테이지',
+  freeSolarNoticeLead:
+    'Solar Free 제공을 위해 다음 정보가 동의 여부와 관계없이 자동으로 수집됩니다.',
+  freeSolarNoticeItems:
+    '항목: 접속 정보(IP), 앱 설치 토큰, 서비스 이용 기록\n목적: Solar Free 인증, 사용 한도 관리, 부정 사용 방지\n보유 기간: 1년',
+  freeSolarPrivacyPolicy: '개인정보처리방침',
+  freeSolarDataLead:
+    '아래 두 항목에 모두 동의해야 대화 내용을 저장합니다. 동의하지 않으면 대화 내용은 답을 만드는 데만 쓰고 저장하지 않습니다.',
+  freeSolarDataAll: '선택 항목 모두 동의',
+  freeSolarDataUse: '[선택] 1. 대화 내용 활용 동의',
+  freeSolarDataUseDetail:
+    '대화 내용(요청과 응답)을 저장해 서비스 진단, 모델 평가, 모델 학습에 씁니다.\n보유 기간: 1년\n학습에 반영된 모델은 지우지 않습니다.\n동의를 거부할 수 있으며, 거부해도 Solar Free 이용에 제한이 없습니다.',
+  freeSolarDataUseTerms: '이용약관 제22조',
+  freeSolarDataPersonal: '[선택] 2. 개인정보 수집 및 이용 동의',
+  freeSolarDataPersonalDetail:
+    '항목: 대화 내용에 들어 있는 개인정보\n목적: 서비스 진단, 모델 평가, 모델 학습\n전화번호, 이메일 같은 개인정보는 가린 뒤 저장합니다.\n보유 기간: 1년\n동의를 거부할 수 있으며, 거부해도 Solar Free 이용에 제한이 없습니다.',
+  freeSolarDataDetails: '자세히',
+  freeSolarDataWithdraw:
+    '설정에서 언제든 끌 수 있습니다. 끄면 그 뒤로 저장하지 않고, 5일이 지나면 저장된 원본 데이터를 지웁니다.',
+  freeSolarDataNoDrive: '동의를 켠 동안에는 Google 드라이브 파일을 Solar Free로 보내지 않습니다.',
+  freeSolarDataAgreedOn: '{date}에 동의함',
+  freeSolarDataWithdrawn: '지금부터 저장하지 않습니다. 저장된 원본 데이터는 5일 뒤 지웁니다.',
+  freeSolarMinAge:
+    'Solar Free는 만 14세 이상만 쓸 수 있습니다. 만 14세 미만은 법정대리인의 동의가 필요합니다.',
+  freeSolarTermsName: '업스테이지 이용약관',
+  freeSolarTermsPress: '[{button}] 단추를 누르면 {terms}에 동의하는 것으로 봅니다.',
 } satisfies Record<keyof typeof zh, string>

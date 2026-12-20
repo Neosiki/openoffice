@@ -2882,6 +2882,21 @@ export const aiSettingsInputSchema = z
       })
       .strict()
       .optional(),
+    // free Solar's switch: only a literal true; the main process keeps the stored value on save
+    freePartnerOn: z.literal(true).optional(),
+    // free Solar's two consent boxes; the main process keeps the stored value on save
+    freePartnerDataConsent: z
+      .object({
+        personal: z.boolean(),
+        use: z.boolean(),
+        at: z.string().max(40).optional(),
+        version: z.string().max(40).optional(),
+        agreedAt: z.string().max(40).optional(),
+        withdrawnAt: z.string().max(40).optional(),
+        withdrawalPending: z.literal(true).optional(),
+      })
+      .strict()
+      .optional(),
     headlessSubscriptionEnabled: z.boolean().optional(),
     headlessSubscriptionConsentVersion: z.number().int().nonnegative().optional(),
     subscriptionNoticeSeen: z.boolean().optional(),

@@ -77,6 +77,11 @@ export const vi = {
     'Đã nhận {lines} dòng trước khi quá trình tạo dừng lại. Giữ lại phần này hay loại bỏ?',
   aiPartialAdopt: 'Giữ lại',
   aiPartialDiscard: 'Loại bỏ',
+  aiSampleTitle: 'Dùng số liệu ví dụ trong sơ đồ?',
+  aiSampleBody:
+    'AI muốn vẽ {n} sơ đồ bằng số liệu ví dụ tự đặt ra thay vì dữ liệu thật. Mỗi sơ đồ sẽ ghi rõ đó là dữ liệu ví dụ.',
+  aiSampleAllow: 'Dùng ví dụ',
+  aiSampleDecline: 'Không thêm',
   aiWaitingConfirm: 'Đang chờ bạn xác nhận',
   aiWaitingAnswer: 'Đang chờ bạn trả lời',
   aiWaitingChoice: 'Đang chờ bạn chọn',

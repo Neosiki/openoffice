@@ -11,6 +11,7 @@ export const id = {
   pdfViewPageBroken: 'Halaman ini tidak dapat ditampilkan',
   pdfViewPageLabel: 'Halaman {page}',
   pdfViewPageIndicator: 'Halaman {page} dari {count}',
+  pdfViewFastScrollbar: 'Bilah gulir cepat',
   pdfViewInternalLink: 'Buka halaman yang ditautkan',
   pdfViewPasswordTitle: 'PDF ini terenkripsi',
   pdfViewPasswordBody: '"{name}" dilindungi kata sandi. Masukkan kata sandi untuk membukanya.',

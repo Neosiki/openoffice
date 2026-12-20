@@ -1,7 +1,12 @@
 // Owner: track T7 (AI switch, AI connections and AI storage rows).
 import { Button, SwitchRow, iconPx } from '../../ds'
-import { useCallback, useState, useSyncExternalStore } from 'react'
-import { SUBSCRIPTION_CHATGPT_USAGE_URL } from '@genoffice/ai-provider/browser'
+import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react'
+import {
+  AI_PROVIDERS,
+  getProviderAdapter,
+  SUBSCRIPTION_CHATGPT_USAGE_URL,
+} from '@genoffice/ai-provider/browser'
+import { aiSubscriptionText } from '@genoffice/ui'
 import { openExternalUrl } from '@genoffice/mobile-bridge/home'
 import type {
   MobileAiSettingsSnapshot,
@@ -10,8 +15,11 @@ import type {
   MobileChatGptStatus,
 } from '@genoffice/mobile-bridge/transport'
 import { AiConfirmSheet } from '../../ai/AiConfirmSheet'
+import { AiChatsRows } from '../../ai/AiChatsRows'
 import { AiResultsRows } from '../../ai/AiResultsRows'
 import { AiToolsCard } from '../../ai/AiToolsCard'
+import { FreeSolarCard } from '../../ai/FreeSolarParts'
+import { OpenRouterFreeSwitch } from '../../ai/OpenRouterFreeSwitch'
 import {
   CustomServerRow,
   EMPTY_CUSTOM_DRAFT,
@@ -30,14 +38,18 @@ import { useMobileLocale } from '../../i18n'
 import { IconChevronDown, IconChevronRight } from '../../components/MobileIcons'
 import './AiSection.css'
 
+/**
+ * Always shown: OpenRouter and Gemini first (their keys can be had without
+ * paying). The others, in PC's order, are folded until the person opens them.
+ */
+const FIRST_PROVIDERS: readonly string[] = ['openrouter', 'gemini', 'anthropic', 'openai']
+const KEY_PROVIDERS = AI_PROVIDERS.filter(
+  ({ id }) => id !== 'custom' && getProviderAdapter(id).capabilities.auth === 'api-key',
+)
 const BYOK_PROVIDERS = [
-  { id: 'openai', label: 'OpenAI' },
-  { id: 'anthropic', label: 'Anthropic' },
-  { id: 'openrouter', label: 'OpenRouter (BYOK)' },
-  { id: 'deepseek', label: 'DeepSeek' },
-  { id: 'xai', label: 'xAI' },
-  { id: 'mistral', label: 'Mistral' },
-] as const
+  ...FIRST_PROVIDERS.flatMap((first) => KEY_PROVIDERS.filter(({ id }) => id === first)),
+  ...KEY_PROVIDERS.filter(({ id }) => !FIRST_PROVIDERS.includes(id)),
+]
 
 /** Rust's refusal while the device key store cannot be reached (nothing was changed). */
 const KEYSTORE_UNAVAILABLE = 'mobile.vault.keystoreUnavailable'
@@ -45,17 +57,18 @@ const KEYSTORE_UNAVAILABLE = 'mobile.vault.keystoreUnavailable'
 export interface AiEnabledRowProps {
   readonly prefs: MobileAppPrefs
   readonly onUpdatePrefs: (patch: MobileAppPrefsPatch) => void
+  readonly leading?: ReactNode
 }
 
 /**
- * The AI on/off switch: one row inside the general settings card, with the
- * one-line hint of design system 6.1 under its label. Turning AI on first asks
+ * The AI on/off switch: the first row of the settings, with the one-line hint
+ * of design system 6.1 under its label while AI is off. Turning AI on first asks
  * for consent: what is sent and to whom (App Review Guideline 5.1.2(i)); until
  * the user agrees nothing changes. Turning AI off while a
  * run is going or messages wait in the queue asks "stop and turn off?" first;
  * cancelling (or Back) leaves AI on and the work running.
  */
-export function AiEnabledRow({ prefs, onUpdatePrefs }: AiEnabledRowProps) {
+export function AiEnabledRow({ prefs, onUpdatePrefs, leading }: AiEnabledRowProps) {
   const { t } = useMobileLocale()
   const run = useSyncExternalStore(subscribeMobileAiRunState, mobileAiRunState, mobileAiRunState)
   const [askOff, setAskOff] = useState(false)
@@ -92,8 +105,13 @@ export function AiEnabledRow({ prefs, onUpdatePrefs }: AiEnabledRowProps) {
   return (
     <>
       <SwitchRow
+        leading={leading}
         title={t('settingsAiEnabled')}
-        hint={<span data-testid="ai-enabled-hint">{t('aiEnabledHint')}</span>}
+        hint={
+          prefs.aiEnabled ? undefined : (
+            <span data-testid="ai-enabled-hint">{t('aiEnabledHint')}</span>
+          )
+        }
         checked={prefs.aiEnabled}
         onChange={onSwitch}
         testId="settings-ai-enabled-toggle"
@@ -135,11 +153,13 @@ export interface AiSectionProps {
   readonly onRemoveKey: (provider: string) => Promise<void>
   readonly onChatgptSignIn: (reconsent?: boolean) => Promise<void>
   readonly onChatgptSignOut: () => Promise<void>
+  /** Opens Solar Free's own page (shown as a row once it is on). */
+  readonly onOpenFreeSolar: () => void
   readonly slot?: MobileAiSettingsSlot
 }
 
 /**
- * The AI connections section. It stays mounted and draws nothing while AI is
+ * The AI connections page. It stays mounted and draws nothing while AI is
  * off, so key drafts and the open provider survive switching AI off and on.
  */
 export function AiSection({
@@ -151,14 +171,35 @@ export function AiSection({
   onRemoveKey,
   onChatgptSignIn,
   onChatgptSignOut,
+  onOpenFreeSolar,
   slot: aiSlot,
 }: AiSectionProps) {
-  const { t } = useMobileLocale()
+  const { t, lang } = useMobileLocale()
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({})
   const [customDraft, setCustomDraft] = useState<CustomServerDraft>(EMPTY_CUSTOM_DRAFT)
   const [expandedSlot, setExpandedSlot] = useState<string | null>(null)
   const [busyProvider, setBusyProvider] = useState<string | null>(null)
   const [keyError, setKeyError] = useState<string | null>(null)
+  // a new OpenRouter key reaches free models only, unless the person turns that off
+  const [freeOnlyDraft, setFreeOnlyDraft] = useState(true)
+  const [moreOpen, setMoreOpen] = useState(false)
+  // the provider whose key is about to be removed, while the question is open
+  const [removing, setRemoving] = useState<{ id: string; label: string } | null>(null)
+  const keepKey = useCallback(() => setRemoving(null), [])
+
+  // A provider with a key, or the one in use, is never folded away. Rows take
+  // their place only while the list is folded and keep it until the screen is
+  // opened again, so saving or removing a key moves no row under the finger.
+  const [upFront, setUpFront] = useState<readonly string[]>(FIRST_PROVIDERS)
+  const missing = BYOK_PROVIDERS.filter(
+    ({ id }) =>
+      !upFront.includes(id) &&
+      (aiSettings.configuredProviders[id]?.hasKey || aiSettings.selectedProvider === id),
+  )
+  if (!moreOpen && missing.length > 0) {
+    setUpFront([...upFront, ...missing.map(({ id }) => id)])
+  }
+  const folded = BYOK_PROVIDERS.filter(({ id }) => !upFront.includes(id))
 
   const setDraft = (slot: string, value: string) => {
     setKeyDrafts((prev) => ({ ...prev, [slot]: value }))
@@ -176,7 +217,6 @@ export function AiSection({
     try {
       await onValidateAndSaveKey({ provider, apiKey, freeOnly })
       setDraft(slot, '')
-      setExpandedSlot(null)
     } catch (err) {
       setKeyError(
         messageKeyOf(err) === KEYSTORE_UNAVAILABLE
@@ -190,14 +230,12 @@ export function AiSection({
     }
   }
 
-  const openRouterConfigured = aiSettings.configuredProviders.openrouter
   // the providers with a key, so the AI tools card reads the ready image providers again
   const keysVersion = Object.entries(aiSettings.configuredProviders)
     .filter(([, info]) => info?.hasKey)
     .map(([id]) => id)
     .sort()
     .join(',')
-  const geminiConfigured = aiSettings.configuredProviders.gemini
 
   const renderProviderAccordion = (opts: {
     slot: string
@@ -226,7 +264,10 @@ export function AiSection({
           <span className="mobile-accordion-right">
             {opts.connected && (
               <span className={isSelected ? 'mobile-badge mobile-badge-ok' : 'mobile-badge'}>
-                {t('settingsKeyConnected')}
+                {aiSubscriptionText(
+                  lang,
+                  isSelected ? 'freeSolarStatusInUse' : 'freeSolarStatusOn',
+                )}
               </span>
             )}
             {isExpanded ? (
@@ -239,15 +280,27 @@ export function AiSection({
 
         {isExpanded && (
           <div className="mobile-accordion-body">
+            {opts.providerId === 'openrouter' && (
+              <OpenRouterFreeSwitch
+                settings={aiSettings}
+                slot={aiSlot}
+                draft={opts.connected ? null : { on: freeOnlyDraft, onChange: setFreeOnlyDraft }}
+              />
+            )}
+            {opts.connected && <p className="ai-set-hint">{t('settingsKeyConnected')}</p>}
             {opts.connected ? (
               <div className="mobile-row-actions">
-                <Button variant="secondary" onClick={() => onSelectProvider(opts.providerId)}>
-                  {opts.label}
+                <Button
+                  variant="secondary"
+                  disabled={isSelected}
+                  onClick={() => onSelectProvider(opts.providerId)}
+                >
+                  {isSelected ? t('aiCustomInUse') : t('aiCustomUse')}
                 </Button>
                 <Button
                   variant="ghost"
                   className="mobile-btn-danger-text"
-                  onClick={() => void onRemoveKey(opts.providerId)}
+                  onClick={() => setRemoving({ id: opts.providerId, label: opts.label })}
                 >
                   {t('settingsKeyRemove')}
                 </Button>
@@ -277,6 +330,15 @@ export function AiSection({
     )
   }
 
+  const renderKeyProvider = ({ id, label }: (typeof BYOK_PROVIDERS)[number]) =>
+    renderProviderAccordion({
+      slot: `byok-${id}`,
+      providerId: id,
+      label,
+      connected: Boolean(aiSettings.configuredProviders[id]?.hasKey),
+      ...(id === 'openrouter' ? { freeOnly: freeOnlyDraft } : {}),
+    })
+
   if (!prefs.aiEnabled) return null
 
   // the key store did not answer: key presence and the ChatGPT sign-in are unknown, not missing
@@ -284,8 +346,7 @@ export function AiSection({
   const chatgptUnknown = keyStoreUnavailable && chatgptStatus.state === 'error'
 
   return (
-    <section className="mobile-section" aria-label={t('settingsAiSection')}>
-      <h2 className="mobile-section-heading">{t('settingsAiSection')}</h2>
+    <>
       {keyStoreUnavailable && (
         <p className="mobile-muted" role="status" data-testid="ai-keystore-unavailable">
           {t('aiKeyStoreUnavailable')}
@@ -295,6 +356,15 @@ export function AiSection({
         <div className="mobile-inline-alert" role="alert">
           {keyError}
         </div>
+      )}
+
+      {/* free: Solar Free alone; every provider that needs a key of the person's own is below */}
+      {aiSlot?.client && (
+        <FreeSolarCard
+          heading={t('settingsFreeAiSection')}
+          inUse={aiSettings.selectedProvider === 'upstage-free'}
+          onOpen={onOpenFreeSolar}
+        />
       )}
 
       {aiSettings.chatgptVisible && (
@@ -371,40 +441,10 @@ export function AiSection({
         </div>
       )}
 
-      <div className="mobile-card" data-testid="settings-free-ai-section">
-        <h3 className="mobile-card-subtitle">{t('settingsFreeAiSection')}</h3>
+      <section className="ds-settings-group" data-testid="settings-byok-section">
+        <h2 className="mobile-section-heading">{t('settingsByokSection')}</h2>
         <div className="mobile-accordion-group">
-          {renderProviderAccordion({
-            slot: 'openrouter-free',
-            providerId: 'openrouter',
-            label: t('settingsOpenRouterFree'),
-            connected: Boolean(openRouterConfigured?.hasKey && openRouterConfigured.freeOnly),
-            freeOnly: true,
-          })}
-          {renderProviderAccordion({
-            slot: 'gemini-free',
-            providerId: 'gemini',
-            label: t('settingsGeminiFree'),
-            connected: Boolean(geminiConfigured?.hasKey),
-          })}
-        </div>
-      </div>
-
-      <div className="mobile-card" data-testid="settings-byok-section">
-        <h3 className="mobile-card-subtitle">{t('settingsByokSection')}</h3>
-        <div className="mobile-accordion-group">
-          {BYOK_PROVIDERS.map(({ id, label }) => {
-            const info = aiSettings.configuredProviders[id]
-            const isConnected =
-              id === 'openrouter' ? Boolean(info?.hasKey && !info.freeOnly) : Boolean(info?.hasKey)
-            return renderProviderAccordion({
-              slot: `byok-${id}`,
-              providerId: id,
-              label,
-              connected: isConnected,
-              freeOnly: id === 'openrouter' ? false : undefined,
-            })
-          })}
+          {BYOK_PROVIDERS.filter(({ id }) => upFront.includes(id)).map(renderKeyProvider)}
           {aiSlot?.client && (
             <CustomServerRow
               client={aiSlot.client}
@@ -416,24 +456,71 @@ export function AiSection({
               onToggle={() => toggleSlot('custom')}
             />
           )}
+          {folded.length > 0 && (
+            <div className="mobile-accordion-item">
+              <button
+                type="button"
+                className="mobile-accordion-trigger ai-set-provider"
+                onClick={() => setMoreOpen((open) => !open)}
+                aria-expanded={moreOpen}
+                data-testid="settings-more-providers"
+              >
+                <span className="mobile-accordion-title">
+                  {moreOpen
+                    ? t('settingsFewerProviders')
+                    : t('settingsMoreProviders', { count: folded.length })}
+                </span>
+                {moreOpen ? (
+                  <IconChevronDown size={iconPx('m')} className="mobile-chevron" />
+                ) : (
+                  <IconChevronRight size={iconPx('m')} className="mobile-chevron" />
+                )}
+              </button>
+            </div>
+          )}
+          {moreOpen && folded.map(renderKeyProvider)}
         </div>
-      </div>
+      </section>
 
       {aiSlot?.client && <AiToolsCard keysVersion={keysVersion} />}
-    </section>
+
+      <AiConfirmSheet
+        open={removing !== null}
+        title={t('homeSetKeyRemoveTitle', { name: removing?.label ?? '' })}
+        body={t('homeSetKeyRemoveBody')}
+        confirmLabel={t('settingsKeyRemove')}
+        cancelLabel={t('cancel')}
+        onConfirm={() => {
+          const provider = removing?.id
+          setRemoving(null)
+          if (provider) void onRemoveKey(provider)
+        }}
+        onCancel={keepKey}
+        danger
+        testId="ai-key-remove-sheet"
+      />
+    </>
   )
 }
 
 export interface AiStorageRowsProps {
   readonly slot?: MobileAiSettingsSlot
   readonly aiEnabled?: boolean
+  /** Told what the store holds each time it is read. */
+  readonly onBytes?: (bytes: number) => void
 }
 
 /**
- * The AI result store card. Shown when AI is enabled or when stored AI result files remain to
+ * What the AI leaves on the device: the conversations kept with their documents (shown while
+ * there are any) and the result store. The latter is shown when AI is enabled or when stored AI result files remain to
  * clear (hidden on fresh installs with AI off and an empty store).
  */
-export function AiStorageRows({ slot, aiEnabled = false }: AiStorageRowsProps) {
+export function AiStorageRows({ slot, aiEnabled = false, onBytes }: AiStorageRowsProps) {
   if (!slot?.client) return null
-  return <AiResultsRows client={slot.client} aiEnabled={aiEnabled} />
+  return (
+    <>
+      <AiChatsRows client={slot.client} />
+      <AiResultsRows client={slot.client} aiEnabled={aiEnabled} onBytes={onBytes} />
+    </>
+  )
 }

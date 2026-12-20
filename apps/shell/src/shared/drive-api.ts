@@ -132,7 +132,8 @@ export type DriveAttachResult =
   | { ok: true; paths: string[]; skipped: number; failed: number }
   | {
       ok: false
-      reason: 'cancelled' | 'busy' | 'not-connected' | 'training' | 'free-ai' | 'failed'
+      reason:
+        'cancelled' | 'busy' | 'not-connected' | 'training' | 'free-ai' | 'solar-free' | 'failed'
     }
 
 /** The home screen's and Settings' window.aiOfficeDrive */

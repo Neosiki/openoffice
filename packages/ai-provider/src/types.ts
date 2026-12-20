@@ -5,6 +5,7 @@ import type {
   IpcStreamErrorKind,
 } from '@genoffice/agent-core'
 import type { AiEffort, AiModelEffort } from './effort'
+import type { FreePartnerStopCode } from './free-partner'
 
 export type AiProviderId =
   | 'codex'
@@ -41,6 +42,7 @@ export type AiProviderId =
   | 'opencode-zen'
   | 'opencode-go'
   | 'commandcode'
+  | 'upstage-free'
   | 'custom'
 
 /**
@@ -335,8 +337,8 @@ export type AiMediaProviderId =
 /** Media backends configured with a key (or a base URL): every entry of the AI_MEDIA_PROVIDERS catalog */
 export type AiMediaKeyProviderId = AiMediaProviderId
 
-/** generate_image choice: the Codex subscription, a key provider, or `none` (first configured key provider) */
-export type AiImageProviderSelection = 'codex' | 'none' | AiMediaProviderId
+/** generate_image choice: the Codex or Antigravity subscription, a key provider, or `none` (no preference) */
+export type AiImageProviderSelection = 'codex' | 'antigravity' | 'none' | AiMediaProviderId
 /** analyze_media choice for images: `chat` shows the image to the current AI provider */
 export type AiAnalysisProviderSelection = 'chat' | AiMediaProviderId
 /** analyze_media choice for video/audio: `none` or a video-capable key provider */
@@ -452,6 +454,31 @@ export interface AiSettings {
    */
   subscriptionOff?: Partial<Record<AiSubscriptionCliId, true>> | undefined
   /**
+   * The person turned on the free AI with no sign-in (`upstage-free`). Only the
+   * main process writes it, after the install token was had; absent = off.
+   */
+  freePartnerOn?: true | undefined
+  /**
+   * The person let Upstage keep their Solar Free conversations: two separate
+   * optional boxes (use of the conversations, personal information in them),
+   * when they last changed, the wording version a box was last ticked under,
+   * and when a box was last ticked and last unticked (ISO times). Requests
+   * carry `X-Data-Collection: allow` only with both ticked. Only the main
+   * process writes it, and it stays in this file; absent = both off.
+   */
+  freePartnerDataConsent?:
+    | {
+        personal: boolean
+        use: boolean
+        at?: string | undefined
+        version?: string | undefined
+        agreedAt?: string | undefined
+        withdrawnAt?: string | undefined
+        /** the service has not taken the withdrawal notice yet */
+        withdrawalPending?: true | undefined
+      }
+    | undefined
+  /**
    * headless callers (terminal commands, MCP) may use subscription providers; absent = false.
    * Reads as false unless `headlessSubscriptionConsentVersion` is the current consent version.
    */
@@ -564,6 +591,8 @@ export interface AiStreamChunk {
   errorProvider?: AiSubscriptionProviderId
   /** epoch milliseconds: when the limit resets ('rate-limit', when reported) or calls are allowed again ('headless-limit') */
   errorResetsAt?: number
+  /** why the free AI (`upstage-free`) stopped, on errorCode 'free-ai' */
+  errorFreeCode?: FreePartnerStopCode
   /** normalized stop reason carried on 'done' ('max_tokens' = output cut off by the token limit) */
   stopReason?: string
   /** tokens the provider billed for this turn, carried on 'usage' (always sent before 'done') */

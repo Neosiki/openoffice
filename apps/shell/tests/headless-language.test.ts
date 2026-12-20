@@ -113,6 +113,7 @@ it.each([
       EPUB_OUT: '',
       DIAGRAM_OUT: '',
       WHITEBOARD_OUT: '',
+      IMAGE_OUT: '',
       __dirname: '/',
       join,
       headlessArgv: { kind: 'ok' },

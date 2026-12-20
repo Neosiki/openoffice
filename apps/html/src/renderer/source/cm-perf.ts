@@ -1,5 +1,4 @@
 import {
-  Compartment,
   RangeSetBuilder,
   StateEffect,
   StateField,
@@ -7,18 +6,7 @@ import {
   type Text,
 } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
-import {
-  HighlightStyle,
-  bracketMatching,
-  foldGutter,
-  indentOnInput,
-  syntaxHighlighting,
-} from '@codemirror/language'
-import { highlightSelectionMatches } from '@codemirror/search'
-import { html } from '@codemirror/lang-html'
 import { t } from '../i18n/locale'
-
-export const CM_LARGE_DOC_BYTES = 300_000
 
 const BASE64_MARKER = ';base64,'
 const MIN_BASE64_PAYLOAD_LEN = 256
@@ -60,16 +48,19 @@ class Base64Widget extends WidgetType {
     )
   }
 
-  toDOM(): HTMLElement {
-    const span = document.createElement('span')
-    span.className = 'cm-base64-badge'
-    span.title = this.tooltipText
-    span.textContent = this.badgeText
-    return span
-  }
-
-  ignoreEvent(): boolean {
-    return false
+  toDOM(view: EditorView): HTMLElement {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'cm-base64-badge'
+    button.title = this.tooltipText
+    button.setAttribute('aria-label', this.tooltipText)
+    button.textContent = this.badgeText
+    button.addEventListener('click', () => {
+      const pos = view.posAtDOM(button)
+      view.dispatch({ selection: { anchor: pos + 1 }, scrollIntoView: true })
+      view.focus()
+    })
+    return button
   }
 }
 
@@ -145,77 +136,23 @@ export const base64Decorations = StateField.define<DecorationSet>({
     if (needsRescan) return buildBase64Decorations(tr.newDoc)
     return deco.map(tr.changes)
   },
-  provide: (f) => EditorView.decorations.from(f),
 })
 
 export function base64FoldExtension(): Extension {
   return [
     base64Decorations,
-    EditorView.atomicRanges.of((view) => view.state.field(base64Decorations)),
+    EditorView.decorations.compute([base64Decorations, 'selection'], (state) => {
+      const decorations = state.field(base64Decorations)
+      if (decorations.size === 0) return decorations
+      const open = new Set<number>()
+      for (const { anchor, head } of state.selection.ranges) {
+        for (const pos of anchor === head ? [head] : [anchor, head]) {
+          decorations.between(pos, pos, (from, to) => {
+            if (from < pos && pos < to) open.add(from)
+          })
+        }
+      }
+      return open.size > 0 ? decorations.update({ filter: (from) => !open.has(from) }) : decorations
+    }),
   ]
-}
-
-export interface ModeCompartments {
-  visible: Compartment
-  fullMode: Compartment
-  highlight: HighlightStyle
-  currentVisible: boolean
-  currentLarge: boolean
-}
-
-export function createModeCompartments(
-  highlight: HighlightStyle,
-  initialVisible: boolean,
-  initialLarge: boolean,
-): ModeCompartments {
-  return {
-    visible: new Compartment(),
-    fullMode: new Compartment(),
-    highlight,
-    currentVisible: initialVisible,
-    currentLarge: initialLarge,
-  }
-}
-
-export function visibleExtensionFor(visible: boolean): Extension {
-  return visible ? [EditorView.lineWrapping, base64FoldExtension()] : []
-}
-
-export function fullModeExtensionFor(
-  highlight: HighlightStyle,
-  visible: boolean,
-  large: boolean,
-): Extension {
-  if (!visible || large) return []
-  return [
-    html(),
-    syntaxHighlighting(highlight),
-    foldGutter(),
-    bracketMatching(),
-    highlightSelectionMatches(),
-    indentOnInput(),
-  ]
-}
-
-export function reconfigureEditorMode(
-  view: EditorView,
-  compartments: ModeCompartments,
-  next: { visible: boolean; large: boolean },
-): void {
-  const effects = []
-  const prevFull = compartments.currentVisible && !compartments.currentLarge
-  const nextFull = next.visible && !next.large
-  if (next.visible !== compartments.currentVisible) {
-    effects.push(compartments.visible.reconfigure(visibleExtensionFor(next.visible)))
-  }
-  if (nextFull !== prevFull) {
-    effects.push(
-      compartments.fullMode.reconfigure(
-        fullModeExtensionFor(compartments.highlight, next.visible, next.large),
-      ),
-    )
-  }
-  compartments.currentVisible = next.visible
-  compartments.currentLarge = next.large
-  if (effects.length > 0) view.dispatch({ effects })
 }

@@ -267,6 +267,7 @@ function assertModuleTreesPresent() {
     '../epub/out',
     '../diagram/out/drawio/index.html',
     '../whiteboard/out',
+    ...(IMAGE_EDITOR_RELEASED ? ['../image/out'] : []),
     '../../packages/cli/dist/genoffice.cjs',
     '../../packages/cli/dist/node_modules/jsdom',
   ]) {
@@ -482,9 +483,10 @@ const NOTICE_PATH = join(__dirname, 'build/THIRD-PARTY-NOTICES.txt')
 const PDFIUM_NOTICE_TERMS = ['@embedpdf/pdfium', 'Copyright 2014 PDFium Authors', 'Apache License']
 // tools/gen-third-party-notices.mjs writes this header after the repo NOTICE,
 // and one crate-count line per Rust component (xlsx-sidecar, rhwp_bg.wasm,
-// ieum-parse-sidecar, hwp5_bg.wasm, print_layout_bg.wasm, whiteboard_engine_bg.wasm)
+// ieum-parse-sidecar, hwp5_bg.wasm, print_layout_bg.wasm, whiteboard_engine_bg.wasm,
+// image_engine_bg.wasm)
 const NOTICE_HEADER = `${PRODUCT_NAME} — Third-Party Software Notices`
-const RUST_COMPONENTS = 6
+const RUST_COMPONENTS = 7
 const CRATE_COUNT_LINE = /^[1-9]\d* crates, all under permissive terms:$/gm
 
 /**
@@ -554,6 +556,12 @@ const WIN_OPEN_WITH_ONLY_EXTS = new Set([
   'vsdx',
   'excalidraw',
   'ods',
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'gif',
+  'bmp',
 ])
 // NSIS registers each association under a ProgId taken from its `name`
 // (HKCU\Software\Classes\<name>). The upstream app registers the bare names
@@ -562,6 +570,29 @@ const WIN_OPEN_WITH_ONLY_EXTS = new Set([
 // product-scoped ProgIds instead ("IeumOffice.WordDocument"). The same ids are
 // spelled out in src/main/default-app.ts and build/installer.nsh.
 const winProgId = (name) => `${PRODUCT_NAME}.${name.replace(/[^A-Za-z0-9]/g, '')}`
+// On trial until this says otherwise (decision 0249): the editor's files, its Open With
+// entries and its place in the app all follow it. build/installer.nsh repeats it.
+const IMAGE_EDITOR_RELEASED = JSON.parse(
+  readFileSync(join(__dirname, '../image/release.json'), 'utf8'),
+).released
+
+const PICTURE_ASSOCIATIONS = [
+  ['png', 'image/png'],
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['webp', 'image/webp'],
+  ['gif', 'image/gif'],
+  ['bmp', 'image/bmp'],
+].map(([ext, mimeType]) => ({
+  ext,
+  name: 'Image',
+  description: 'Image',
+  role: 'Editor',
+  rank: 'Alternate',
+  icon: 'image',
+  mimeType,
+}))
+
 const FILE_ASSOCIATIONS = [
   {
     ext: 'docx',
@@ -770,6 +801,8 @@ const FILE_ASSOCIATIONS = [
     icon: 'whiteboard',
     mimeType: 'application/vnd.excalidraw+json',
   },
+  // Open With only: a picture already has the viewer the person is used to
+  ...(IMAGE_EDITOR_RELEASED ? PICTURE_ASSOCIATIONS : []),
 ]
 
 const config = {
@@ -856,6 +889,7 @@ const config = {
       from: '../whiteboard/out',
       to: 'modules/whiteboard',
     },
+    ...(IMAGE_EDITOR_RELEASED ? [{ from: '../image/out', to: 'modules/image' }] : []),
     // PDF text editing engines: the bundled main resolves these under
     // Resources/wasm when node_modules is absent (apps/pdf/src/main/wasm-path.ts)
     {
@@ -1093,6 +1127,10 @@ const config = {
       {
         from: 'build/diagram.ico',
         to: 'diagram.ico',
+      },
+      {
+        from: 'build/image.ico',
+        to: 'image.ico',
       },
       // the bundled Python runtime (see PYTHON_RUNTIME_DIR)
       {

@@ -202,7 +202,7 @@ export function nodePatch(meta: MapNodeMeta): Pick<MapNode, 'metadata' | 'tags'>
   return { metadata: meta, tags: tagsOf(meta) }
 }
 
-function topicToNode(topic: ViewTopic, isRoot: boolean): MapNode {
+export function topicToNode(topic: ViewTopic, isRoot = false): MapNode {
   const node: MapNode = {
     id: topic.id,
     topic: topic.title,

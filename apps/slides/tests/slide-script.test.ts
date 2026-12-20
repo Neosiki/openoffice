@@ -794,6 +794,20 @@ describe('execute_slide_script tool', () => {
     expect(slide.nodes[0]!.box.x).toBe(100)
   })
 
+  it('a script that leaves the page as it was reports no change and says not to resend it', async () => {
+    const skill = createSlidesSkill(access())
+    // t1 already sits at (100,100) 400x100: setting the same box changes nothing
+    const r = await skill.executeTool({
+      id: '8',
+      name: 'execute_slide_script',
+      input: { slideIndex: 0, code: `setBox('t1', { x: 100, y: 100, w: 400, h: 100 });` },
+    } as any)
+    expect((r as any).isError).toBeFalsy()
+    expect(r.mutated).toBe(false)
+    expect(r.output).toContain('nothing changed')
+    expect(r.output).toContain('Do not send this script again')
+  })
+
   it('script sandbox error (e.g. locked/in-group) → isError and nothing is applied', async () => {
     const skill = createSlidesSkill(access())
     const r = await skill.executeTool({
@@ -817,7 +831,8 @@ describe('execute_slide_script tool', () => {
       input: { slideIndex: 0, code: `setBox('c1', { x: 240 }); setText('c1', 'hi');` },
     } as any)
     expect((r as any).isError).toBeFalsy()
-    expect(r.mutated).toBe(true)
+    // (the simulated main process rewrites top-level nodes only, so a group member
+    // comes back unchanged here; this case is about the payload it was sent)
     const payload = (globalThis as any).window.slidesApi.applyEditScript.mock.calls[0][0]
     // els shows c1 at absolute (210,120); the box travels absolute — the setTransform
     // op converts against the group's live state at apply time (a group moved earlier

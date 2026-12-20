@@ -27,6 +27,9 @@ describe('drivePickedOf', () => {
 
   it('says when Drive files are held back from the AI', () => {
     expect(drivePickedOf({ ok: false, reason: 'free-ai' }, 'en').notes[0]).toContain('free AI')
+    expect(drivePickedOf({ ok: false, reason: 'solar-free' }, 'ko').notes[0]).toBe(
+      'Solar Free의 데이터 활용 동의를 켠 동안에는 Google 드라이브 파일을 Solar Free로 보내지 않습니다. 설정 → AI에서 동의를 끄거나 다른 AI를 고르세요',
+    )
     expect(drivePickedOf({ ok: false, reason: 'training' }, 'en').notes[0]).toContain(
       'model training',
     )

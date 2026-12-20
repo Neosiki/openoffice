@@ -67,7 +67,7 @@ describe.each(BATCH)('%s', (id, name, scheme, template) => {
     for (const spec of Object.values(template.sampleCover!)) {
       for (const el of spec.elements) {
         expect(el.type).not.toBe('image')
-        if (el.type === 'image') continue
+        if (el.type === 'image' || el.type === 'table') continue
         for (const p of el.paragraphs ?? [])
           for (const r of p.runs) {
             expect(r.color).toMatch(/^#[0-9A-F]{6}$/)

@@ -4,6 +4,7 @@ export const nl = {
   windowTitle: 'Snelle weergave',
   openInEditor: 'Openen in GenOffice',
   revealInFolder: 'Tonen in map',
+  deleteFile: 'Verplaatsen naar prullenbak',
   close: 'Sluiten',
   prevFile: 'Vorig bestand (↑)',
   nextFile: 'Volgend bestand (↓)',

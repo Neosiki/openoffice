@@ -11,6 +11,7 @@ export const es = {
   pdfViewPageBroken: 'No se puede mostrar esta página',
   pdfViewPageLabel: 'Página {page}',
   pdfViewPageIndicator: 'Página {page} de {count}',
+  pdfViewFastScrollbar: 'Barra de desplazamiento rápido',
   pdfViewInternalLink: 'Ir a la página enlazada',
   pdfViewPasswordTitle: 'Este PDF está cifrado',
   pdfViewPasswordBody:

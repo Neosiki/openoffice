@@ -199,4 +199,106 @@ export const cs = {
     'Běží v panelu AI a v režimu Agenta přes oficiální protokol ACP nástroje Antigravity CLI. Podle podmínek Google mohou zaměstnanci a dodavatelé Google vidět vyměňovaný obsah a ten může sloužit ke zlepšování produktů Google, proto neposílejte důvěrné materiály. Zda se použije ke zlepšování, určíte v nastavení Antigravity. Jen pro osoby od 18 let. Při spuštění z této aplikace se po vyčerpání limitu tarifu nečerpají AI kredity.',
   errChatOnly:
     'Připojení {provider} funguje jen v chatu s AI. Pro tento úkol zvolte jinou AI v Nastavení → AI.',
+  freeSolarDesc:
+    'Až 100 konverzací zdarma denně, bez přihlášení a bez klíče API. Dlouhý úkol se může počítat jako několik konverzací. Používá se jen, když je zapnutý, a žádná jiná AI na něj sama nepřepne.',
+  freeSolarTurnOn: 'Zapnout',
+  freeSolarTurnOff: 'Vypnout',
+  freeSolarOn: 'Zapnuto',
+  freeSolarOff: 'Vypnuto',
+  freeSolarStarting: 'Spouštění…',
+  freeSolarQuota:
+    'Zbývající konverzace zdarma dnes: {remaining}/{limit} (obnova o půlnoci korejského času)',
+  freeSolarPrivacy:
+    'Když je zapnutý, konverzace a token bezplatného použití této instalace se odesílají službě Solar Free. Služba určuje zemi a síť podle adresy připojení. Bez volitelného souhlasu se konverzace neukládají.',
+  errSolarDaily: 'Dnešní konverzace zdarma jsou vyčerpány. Obnoví se o půlnoci korejského času.',
+  errSolarDailyReset: 'Dnešní konverzace zdarma jsou vyčerpány. Znovu je můžete použít od {time}.',
+  errSolarNetworkDaily:
+    'Bezplatné použití této sítě je pro dnešek vyčerpáno. Použijte jinou síť, nebo to zkuste znovu po půlnoci korejského času.',
+  errSolarMonth: 'Měsíční limit Solar Free je vyčerpán. Znovu ho můžete použít příští měsíc.',
+  errSolarShared:
+    'Bezplatné použití je v této síti omezeno, protože dnes probíhalo z více sítí. V sítích, které jste dnes už použili, funguje dál.',
+  errSolarTooNew: 'Bezplatné použití je na chvíli omezeno. Zkuste to znovu za několik hodin.',
+  errSolarRevoked:
+    'Oprávnění k bezplatnému použití bylo odebráno. Znovu zapněte Solar Free v Nastavení → AI.',
+  errSolarRegion: 'Solar Free teď nelze nově spustit ze zahraničí. Zkuste to později.',
+  errSolarNetwork: 'V této síti (cloud nebo hosting) nelze Solar Free používat.',
+  errSolarInstallLimit:
+    'V této síti zahájilo bezplatné použití příliš mnoho instalací. Zkuste to zítra.',
+  errSolarPaused: 'Solar Free je pozastaven. Při dalším spuštění aplikace se to znovu ověří.',
+  errSolarInstallsPaused: 'Solar Free teď nelze spustit. Zkuste to později.',
+  errSolarTooLarge: 'Obsah je příliš dlouhý. Zkraťte konverzaci a zkuste to znovu.',
+  errSolarRejected:
+    'Požadavek nelze zpracovat. Zkraťte obsah nebo vynechte obrázky a zkuste to znovu.',
+  errSolarFailed: 'Požadavek nelze zpracovat.',
+  errSolarUnavailable: 'Došlo k dočasné chybě. Zkuste to za chvíli.',
+  errSolarUnreachable:
+    'Službu Solar Free se nepodařilo zastihnout. Zkontrolujte připojení k internetu.',
+  errSolarOffTopic:
+    'Solar Free slouží jen k práci s dokumenty v této aplikaci. Pošlete požadavek týkající se dokumentu.',
+  connectFreeSolarTitle: 'Solar Free je vypnutý',
+  connectFreeSolarBody:
+    'Zapněte Solar Free v Nastavení → AI a hned ho používejte bez přihlášení. Můžete také zvolit jinou AI.',
+  freeSolarQuotaLine: 'Dnes zbývá {remaining} z {limit} konverzací zdarma',
+  freeSolarQuotaTip: 'Dnes zbývá konverzací zdarma: {remaining}',
+  freeSolarStatusOn: 'Připojeno',
+  freeSolarStatusInUse: 'Připojeno · používá se',
+  freeSolarStatusOff: 'Nepřipojeno',
+  freeSolarBadgeFree: 'Zdarma',
+  freeSolarBadgeKey: 'Vlastní klíč',
+  freeSolarKeyOpen: 'Použít vlastní klíč Upstage',
+  freeSolarKeyTitle: 'API klíč Upstage',
+  freeSolarKeyMake: 'Vytvořit klíč',
+  freeSolarKeyConnect: 'Připojit',
+  freeSolarKeyCost: 'S vlastním klíčem Upstage se platí z vašeho účtu Upstage.',
+  freeSolarKeyInUse: 'Váš klíč Upstage · bez denního limitu, platí se z účtu Upstage',
+  freeSolarKeyDisconnect: 'Odpojit klíč',
+  freeSolarKeyInvalid: 'Tento klíč nelze použít. Zkontrolujte, zda jste zkopírovali celý klíč.',
+  freeSolarKeyNetwork:
+    'Klíč se nepodařilo ověřit. Zkontrolujte připojení k internetu a stiskněte znovu.',
+  freeSolarOtherAi: 'Jiné nastavení AI',
+  freeSolarExhausted:
+    'Dnešních {limit} konverzací Solar Free je vyčerpáno. Zdarma znovu od {time}.',
+  freeSolarStartTitle: 'Začít se Solar Free',
+  freeSolarStartBody:
+    'Bez klíče a registrace, až 100 konverzací zdarma denně. Dlouhý úkol se může počítat jako několik konverzací. Co pošlete AI, jde do Upstage; bez volitelného souhlasu se konverzace neukládají.',
+  guideOtherFreeTitle: 'Připojit jinou AI zdarma',
+  guideOtherFreeBody: 'Připojit OpenRouter nebo Google Gemini.',
+  freeSolarSectionTitle: 'Používat zdarma',
+  freeSolarSectionBody:
+    'I bez předplatného můžete připojit AI zdarma a hned ji používat. Platí denní limit.',
+  freeSolarProvidedBy: 'AI zdarma od společnosti Upstage',
+  freeSolarOfferTitle: 'Odeslat hned přes Solar Free?',
+  freeSolarOfferBody:
+    'Zdarma až 100 konverzací denně, bez přihlášení. Dlouhý úkol se může počítat jako několik konverzací. Co odešlete, jde do Upstage; bez volitelného souhlasu se konverzace neukládají.',
+  freeSolarOfferSend: 'Odeslat přes Solar Free',
+  freeSolarOfferOther: 'Připojit jinou AI',
+  // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
+  freeSolarCollector: 'Údaje shromažďuje: Upstage',
+  freeSolarNoticeLead:
+    'K poskytování Solar Free se tyto údaje shromažďují automaticky bez ohledu na váš souhlas.',
+  freeSolarNoticeItems:
+    'Údaje: informace o připojení (IP), instalační token aplikace, záznamy o používání služby\nÚčel: ověření Solar Free, správa limitu používání, prevence zneužití\nDoba uchování: 1 rok',
+  freeSolarPrivacyPolicy: 'Zásady ochrany osobních údajů',
+  freeSolarDataLead:
+    'Vaše konverzace se ukládají jen tehdy, když souhlasíte s oběma body níže. Bez souhlasu se konverzace použijí jen k vytvoření odpovědí a neukládají se.',
+  freeSolarDataAll: 'Souhlasím se všemi volitelnými body',
+  freeSolarDataUse: '[Volitelné] 1. Souhlas s využitím konverzací',
+  freeSolarDataUseDetail:
+    'Vaše konverzace (požadavky a odpovědi) se ukládají a používají k diagnostice služby, hodnocení modelů a trénování modelů.\nDoba uchování: 1 rok\nModely, do jejichž trénování se promítly, se nemažou.\nSouhlas můžete odmítnout; odmítnutí nijak neomezuje používání Solar Free.',
+  freeSolarDataUseTerms: 'Podmínky služby, článek 22',
+  freeSolarDataPersonal: '[Volitelné] 2. Souhlas se shromažďováním a využitím osobních údajů',
+  freeSolarDataPersonalDetail:
+    'Údaje: osobní údaje obsažené ve vašich konverzacích\nÚčel: diagnostika služby, hodnocení modelů, trénování modelů\nOsobní údaje jako telefonní čísla a e-mailové adresy se před uložením zakryjí.\nDoba uchování: 1 rok\nSouhlas můžete odmítnout; odmítnutí nijak neomezuje používání Solar Free.',
+  freeSolarDataDetails: 'Podrobnosti',
+  freeSolarDataWithdraw:
+    'V Nastavení to můžete kdykoli vypnout. Poté se už nic neukládá a uložená původní data se po 5 dnech smažou.',
+  freeSolarDataNoDrive:
+    'Dokud je souhlas zapnutý, soubory z Disku Google se do Solar Free neposílají.',
+  freeSolarDataAgreedOn: 'Souhlas udělen {date}',
+  freeSolarDataWithdrawn: 'Od teď se nic neukládá. Uložená původní data se smažou za 5 dní.',
+  freeSolarMinAge:
+    'Solar Free je jen pro osoby od 14 let. Osoby mladší 14 let potřebují souhlas zákonného zástupce.',
+  freeSolarTermsName: 'podmínkami služby Upstage',
+  freeSolarTermsPress: 'Stisknutím [{button}] souhlasíte s {terms}.',
+  // every language but Korean carries the English text until then
 } satisfies Record<keyof typeof zh, string>

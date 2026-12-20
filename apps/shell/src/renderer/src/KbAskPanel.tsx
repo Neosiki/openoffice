@@ -89,7 +89,7 @@ import {
   localContextLimit,
   localModelCapabilities,
   selectAiProvider,
-  type AiSubscriptionProviderId,
+  type AiProviderId,
 } from '@genoffice/ai-provider/browser'
 import {
   askBlockedRunOf,
@@ -229,7 +229,7 @@ export function KbAskPanel({
   openChatRequest,
 }: {
   onOpenPath: (path: string) => void
-  onGoToRecents: () => void
+  onGoToRecents?: () => void
   /** the live subscription connection: the connect prompt shows it and acts on it */
   connection: SubscriptionConnection
   /** the AI settings as last read; null until they are */
@@ -837,7 +837,7 @@ export function KbAskPanel({
   }, [gateNow])
 
   /** "Continue with <provider>" on a blocked run: select that provider and ask the question again */
-  const continueWith = (provider: AiSubscriptionProviderId): void => {
+  const continueWith = (provider: AiProviderId): void => {
     if (busy || loopRef.current?.busy) return
     const question = [...messages].reverse().find((m) => m.role === 'user')
     void changeAiSettings((current) => withContinuedProvider(current, provider)).then((next) => {
@@ -1104,10 +1104,12 @@ export function KbAskPanel({
                 </div>
               </div>
             </div>
-            <button className="kb-ask-cta" type="button" onClick={onGoToRecents}>
-              <IconStar />
-              {t('askCtaRecents')}
-            </button>
+            {onGoToRecents && (
+              <button className="kb-ask-cta" type="button" onClick={onGoToRecents}>
+                <IconStar />
+                {t('askCtaRecents')}
+              </button>
+            )}
             {projectChat.available && (
               <p className="kb-ask-hero-project">{kbAskProjectText(lang, 'askHeroProjectHint')}</p>
             )}
@@ -1222,6 +1224,7 @@ export function KbAskPanel({
               </div>
             )}
             <AiReplyProgress
+              lang={lang}
               reply={m}
               thinking={t('askHintBusy')}
               working={t('askHintBusy')}
@@ -1276,6 +1279,7 @@ export function KbAskPanel({
                 kind={m.blocked.kind}
                 provider={m.blocked.provider}
                 resetsAt={m.blocked.resetsAt}
+                freeCode={m.blocked.freeCode}
                 message={m.blockedReason}
                 settings={aiSettings ?? {}}
                 // only the run that just stopped can be continued on another connection

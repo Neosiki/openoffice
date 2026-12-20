@@ -238,16 +238,31 @@ export function recognitionToPdfOcrLines(result: OcrRecognition | null): PdfOcrL
   }))
 }
 
-/** PNG (base64) -> OCR lines; null only when the platform has no engine (callers
-    stop trying), [] when recognition failed for this image (callers move on) */
-export async function ocrPagePng(pngBase64: string): Promise<PdfOcrLine[] | null> {
-  const runner = ensureOcrRunner()
+/** PNG page image (raw bytes or base64 string) -> OCR lines;
+    null only when the platform has no engine (callers stop trying),
+    [] when recognition failed for this image (callers move on) */
+export async function ocrPageImage(
+  image: string | Uint8Array,
+  runnerOverride?: AsyncOcrRunner | null,
+): Promise<PdfOcrLine[] | null> {
+  const runner = runnerOverride === undefined ? ensureOcrRunner() : runnerOverride
   if (!runner) return null
-  let png: Uint8Array
-  try {
-    png = Buffer.from(pngBase64, 'base64')
-  } catch {
-    return []
+  let bytes: Uint8Array
+  if (typeof image === 'string') {
+    if (image.length === 0) return []
+    try {
+      bytes = Buffer.from(image, 'base64')
+    } catch {
+      return []
+    }
+  } else {
+    bytes = image
   }
-  return recognitionToPdfOcrLines(await runner.recognize(png))
+  if (bytes.byteLength === 0) return []
+  return recognitionToPdfOcrLines(await runner.recognize(bytes))
+}
+
+/** Backwards-compatible wrapper accepting base64 PNG or raw PNG bytes */
+export function ocrPagePng(image: string | Uint8Array): Promise<PdfOcrLine[] | null> {
+  return ocrPageImage(image)
 }

@@ -48,4 +48,6 @@ export const it = {
     'Verifica della copia di consegna non riuscita ({before} → {after} pagine). Riprova in formato HWPX.',
   submissionFailedExport: 'Impossibile creare la copia di consegna: {error}',
   submissionFailedWrite: 'Impossibile salvare la copia di consegna: {error}',
+  submissionFailedBackupDir:
+    'La copia di consegna non è stata salvata perché la cartella di backup configurata non è stata trovata o non è scrivibile: {error}',
 } satisfies Record<keyof typeof zh, string>

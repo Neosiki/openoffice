@@ -36,6 +36,7 @@ import {
   IconPdfTextBox,
 } from './icons'
 import { PdfSaveAsSheet } from './PdfSaveAsSheet'
+import { PdfSignedSaveSheet } from './PdfSignedSaveSheet'
 import {
   PDF_MORE_FEATURES,
   PDF_TOOL_FEATURES,
@@ -43,6 +44,7 @@ import {
   type PdfFeatureContext,
   type PdfFeatureId,
   type PdfMoreFeatureId,
+  type PdfSignedWriteChoice,
   type PdfToolId,
 } from './types'
 
@@ -68,6 +70,7 @@ const MORE_ENTRIES: Readonly<Record<PdfMoreFeatureId, FrameEntry>> = {
 }
 
 type ChoiceResolver = (choice: PdfAnnotationChoice | null) => void
+type SignedWriteResolver = (choice: PdfSignedWriteChoice | null) => void
 
 /**
  * The `useExtension` hook of the viewer Workspace (view/startPdfDocument.tsx) for one
@@ -115,6 +118,34 @@ export function createPdfEditExtension(
         session.setAnnotationPrompt(null)
         resolverRef.current?.(null)
         resolverRef.current = null
+      }
+    }, [])
+
+    // writing over a certificate-signed file asks here while the Workspace is mounted
+    const [signedAsk, setSignedAsk] = useState<{ open: boolean; canCopy: boolean }>({
+      open: false,
+      canCopy: true,
+    })
+    const signedResolverRef = useRef<SignedWriteResolver | null>(null)
+    const answerSigned = useCallback((choice: PdfSignedWriteChoice | null) => {
+      const resolve = signedResolverRef.current
+      signedResolverRef.current = null
+      setSignedAsk((prev) => ({ ...prev, open: false }))
+      resolve?.(choice)
+    }, [])
+    useEffect(() => {
+      session.setSignedWritePrompt(
+        ({ canCopy }) =>
+          new Promise<PdfSignedWriteChoice | null>((resolve) => {
+            signedResolverRef.current?.(null)
+            signedResolverRef.current = resolve
+            setSignedAsk({ open: true, canCopy })
+          }),
+      )
+      return () => {
+        session.setSignedWritePrompt(null)
+        signedResolverRef.current?.(null)
+        signedResolverRef.current = null
       }
     }, [])
 
@@ -166,8 +197,10 @@ export function createPdfEditExtension(
       : []
 
     const moreItems: EditorQuickActionItem[] = [
-      ...(editing
-        ? PDF_MORE_FEATURES.map((id): EditorQuickActionItem => {
+      ...(canEdit
+        ? PDF_MORE_FEATURES.filter(
+            (id) => editing || (id === 'pages' && model.pages.length > 0),
+          ).map((id): EditorQuickActionItem => {
             const { label, Icon } = MORE_ENTRIES[id]
             return {
               id: `pdfEdit-${id}`,
@@ -243,6 +276,13 @@ export function createPdfEditExtension(
             onChoose={(choice) => answer(choice)}
             onCancel={() => answer(null)}
           />
+          <PdfSignedSaveSheet
+            open={signedAsk.open}
+            canCopy={signedAsk.canCopy}
+            t={t}
+            onChoose={(choice) => answerSigned(choice)}
+            onCancel={() => answerSigned(null)}
+          />
         </>
       ),
       renderPageOverlay:
@@ -257,6 +297,7 @@ export function createPdfEditExtension(
           : undefined,
       rotationDeltas,
       annotationMode,
+      hideFastScrollbar: editing && (activeTool !== null || hideDefaultEditToolbar),
       textSelection: {
         modeKey: `${mode}:${activeTool ?? ''}:${hideDefaultEditToolbar ? 'custom' : ''}:${replacingFeature ?? ''}`,
         enabled:

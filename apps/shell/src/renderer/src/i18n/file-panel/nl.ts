@@ -20,4 +20,5 @@ export const nl = {
   noRecent: 'Geen recente documenten',
   searching: 'Zoeken…',
   quickLook: 'Snelle weergave',
+  deleteFile: 'Verplaatsen naar prullenbak',
 } satisfies Record<keyof typeof zh, string>

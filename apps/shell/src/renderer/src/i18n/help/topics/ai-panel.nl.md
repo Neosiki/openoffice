@@ -34,7 +34,7 @@ In het AI-paneel van de editors Docs, Sheets, Slides, Hangul, HTML en mindmaps k
 - **Bijvoegen uit GenOffice-documenten**: deze knop naast de bijlageknop opent dezelfde lijst in een venster, waar u meerdere documenten kunt aanvinken en in één keer kunt bijvoegen.
 - Documenten met niet-opgeslagen wijzigingen en nieuwe documenten die nooit zijn opgeslagen, worden gedimd weergegeven en zijn niet te kiezen. Sla ze op en kies opnieuw: de AI leest het opgeslagen bestand.
 - Hebben twee documenten dezelfde naam maar staan ze in verschillende mappen, dan wordt de naam van de map direct erboven toegevoegd, zoals in `@plan.docx(2e semester)`, en ook de AI krijgt die mapnaam door.
-- De editors voor PDF en Markdown hebben nog geen bijlagen, dus daar is geen van beide manieren beschikbaar.
+- Typ in elke editor één keer `@` en selecteer maximaal 20 documenten met de selectievakjes of Tab. Druk op Enter om ze bij te voegen of Esc om te annuleren.
 
 ## Projecten
 

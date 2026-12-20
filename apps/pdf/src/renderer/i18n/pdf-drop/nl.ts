@@ -1,7 +1,7 @@
 import type { zh } from './zh'
 
 export const nl = {
-  pdfDropPagesAdded: 'Ingevoegde pagina’s: {n}',
+  pdfDropPagesAdded: 'Ingevoegde en opgeslagen pagina’s: {n}',
   pdfDropSkipped: 'Bestanden die niet konden worden ingevoegd: {n}',
   pdfDropNone:
     'Geen van de neergezette bestanden is een pdf of afbeelding die kan worden ingevoegd.',

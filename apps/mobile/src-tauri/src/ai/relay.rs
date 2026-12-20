@@ -14,6 +14,11 @@
 //!   placeholder names a provider that owns the host, refusing mixed
 //!   placeholders, a missing key and placeholders in any other position;
 //! - enforces the OpenRouter free-only rule on the request body;
+//! - for Solar Free (`upstage-free`, no API key): takes the install token out of a
+//!   `POST <base>/v1/installs` answer, seals it and hands the webview the placeholder
+//!   instead; swaps the placeholder (header values only) for the sealed token of the
+//!   same base URL; forwards `x-data-collection` on this route only
+//!   (`crate::ai::free_partner`);
 //! - never follows a redirect;
 //! - streams the response back as events: `head` (status and response
 //!   headers, never the request headers), `chunk` (base64 body pieces in
@@ -25,11 +30,18 @@
 //! [`RELAY_EVENT_NAME`]; every payload carries `requestId` and a `seq` number
 //! that rises by one per event of that request.
 //!
-//! Errors carry machine codes only. The key never appears in errors, events
-//! or response headers, and a key echoed in a response body is masked.
+//! Errors carry machine codes only. The key (or the Solar Free token) never
+//! appears in errors, events or response headers, and one echoed in a response
+//! body is masked.
 
 use crate::ai::cancel::{CancelRegistry, cancelled};
-use crate::ai::settings::{MobileAiSettingsStore, is_supported_mobile_cloud_provider};
+use crate::ai::free_partner::{
+    FREE_PARTNER_PATH_PREFIX, FREE_PARTNER_PLACEHOLDER, FREE_PARTNER_PROVIDER,
+    FreePartnerTokenStore, is_free_partner_token,
+};
+use crate::ai::settings::{
+    CLOUD_PROVIDERS, MobileAiSettingsStore, is_supported_mobile_cloud_provider,
+};
 use crate::error::{MobileError, MobileErrorCode, MobileResult};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -47,40 +59,10 @@ pub const RELAY_EVENT_NAME: &str = "mobile:ai-relay-event";
 
 const PLACEHOLDER_MARKER: &str = "__sealed__";
 const REDACTED: &[u8] = b"[redacted]";
-
-/// Fixed official hosts per provider, matching the PC adapter table base URLs.
-pub fn provider_relay_hosts(provider: &str) -> &'static [&'static str] {
-    match provider {
-        "openai" => &["api.openai.com"],
-        "anthropic" => &["api.anthropic.com"],
-        "gemini" => &["generativelanguage.googleapis.com"],
-        "openrouter" => &["openrouter.ai"],
-        "deepseek" => &["api.deepseek.com"],
-        "xai" => &["api.x.ai"],
-        "mistral" => &["api.mistral.ai"],
-        "kimi" => &["api.moonshot.ai"],
-        "glm" => &["open.bigmodel.cn"],
-        "qwen" => &["dashscope.aliyuncs.com"],
-        "upstage" => &["api.upstage.ai"],
-        "exaone" => &["api.exaone.ai"],
-        _ => &[],
-    }
-}
-
-const RELAY_PROVIDERS: &[&str] = &[
-    "openai",
-    "anthropic",
-    "gemini",
-    "openrouter",
-    "deepseek",
-    "xai",
-    "mistral",
-    "kimi",
-    "glm",
-    "qwen",
-    "upstage",
-    "exaone",
-];
+/// Solar Free's consent header: forwarded on the Solar Free route only.
+const FREE_PARTNER_DATA_HEADER: &str = "x-data-collection";
+/// The longest Solar Free install answer the relay reads to take the token out.
+const FREE_PARTNER_INSTALL_BODY_MAX: usize = 64 * 1024;
 
 /// One request handed over by the webview.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -141,6 +123,9 @@ pub struct PlannedRelayRequest {
     key: Option<String>,
     /// The host matched a loopback route a test injected (test builds only).
     via_test_route: bool,
+    /// Solar Free base URL when this is its install request: a 200 answer's token is
+    /// sealed and replaced by the placeholder before the webview sees the body.
+    free_install_base: Option<String>,
 }
 
 /// Prints no key: the query (which may hold it) and header values are left out.
@@ -253,6 +238,72 @@ pub(crate) fn is_dropped_request_header(name: &str) -> bool {
             | "proxy-authorization"
             | "proxy-connection"
     )
+}
+
+/// Solar Free's base URL for a request on its route: the origin plus this app's path
+/// segment (`https://partner.api.upstage.ai/ieum-office-mobile`). On a test route, the path
+/// before `/v1/`. Returns the base URL and its path part.
+fn free_partner_base(url: &Url, via_test: bool) -> Option<(String, String)> {
+    let base_path = if via_test {
+        let path = url.path();
+        path[..path.find("/v1/")?].to_string()
+    } else {
+        FREE_PARTNER_PATH_PREFIX.trim_end_matches('/').to_string()
+    };
+    Some((
+        format!("{}{base_path}", url.origin().ascii_serialization()),
+        base_path,
+    ))
+}
+
+/// The install answer for the webview: the token sealed and replaced by the placeholder.
+/// Anything unreadable or without a valid token yields `{}` and stores nothing.
+fn seal_install_answer(
+    body: Option<&[u8]>,
+    base_url: &str,
+    tokens: &FreePartnerTokenStore,
+) -> MobileResult<(Vec<u8>, Option<String>)> {
+    let parsed = body.and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok());
+    let Some(mut value) = parsed.filter(serde_json::Value::is_object) else {
+        return Ok((b"{}".to_vec(), None));
+    };
+    let token = match value.get("token").and_then(|t| t.as_str()) {
+        Some(t) if is_free_partner_token(t) => t.to_string(),
+        _ => return Ok((b"{}".to_vec(), None)),
+    };
+    tokens.write(base_url, &token)?;
+    value["token"] = serde_json::Value::String(FREE_PARTNER_PLACEHOLDER.to_string());
+    let out = serde_json::to_vec(&value).map_err(|_| {
+        MobileError::new(
+            MobileErrorCode::InternalError,
+            "mobile.ai.freePartnerInstall",
+        )
+    })?;
+    Ok((out, Some(token)))
+}
+
+/// Response headers for the webview: cookies and any header holding a secret dropped.
+fn response_headers(
+    headers: &reqwest::header::HeaderMap,
+    secret_forms: &[String],
+    drop_length: bool,
+) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for (name, value) in headers {
+        let lower = name.as_str();
+        if lower == "set-cookie" || lower == "set-cookie2" {
+            continue;
+        }
+        if drop_length && lower == "content-length" {
+            continue;
+        }
+        let Ok(text) = value.to_str() else { continue };
+        if secret_forms.iter().any(|s| text.contains(s.as_str())) {
+            continue;
+        }
+        out.push((lower.to_string(), text.to_string()));
+    }
+    out
 }
 
 fn free_only_body_ok(body: Option<&str>) -> bool {
@@ -401,9 +452,9 @@ impl MobileAiRelay {
         // Ports are compared as if the request were https (an omitted port means 443).
         let port = url.port().unwrap_or(443);
         if port == 443 {
-            for provider in RELAY_PROVIDERS {
-                if provider_relay_hosts(provider).contains(&host.as_str()) {
-                    owners.insert((*provider).to_string());
+            for provider in CLOUD_PROVIDERS {
+                if provider.accepts_relay_url(&host, url.path()) {
+                    owners.insert(provider.id.to_string());
                 }
             }
         }
@@ -469,7 +520,34 @@ impl MobileAiRelay {
         }
         let provider = named.iter().next().map(|p| (*p).to_string());
 
+        let free_route = owners.contains(FREE_PARTNER_PROVIDER)
+            && provider
+                .as_deref()
+                .is_none_or(|p| p == FREE_PARTNER_PROVIDER);
         let key = match &provider {
+            Some(p) if p == FREE_PARTNER_PROVIDER => {
+                if !owners.contains(p) {
+                    return Err(refuse("mobile.ai.relayProviderHostMismatch"));
+                }
+                // The token goes in a header (`Authorization: Bearer …`) only.
+                if !query_found.is_empty() {
+                    return Err(refuse("mobile.ai.relayPlaceholderPosition"));
+                }
+                let (base_url, _) = free_partner_base(&url, via_test)
+                    .ok_or_else(|| refuse("mobile.ai.relayHostNotAllowed"))?;
+                // Device key store failures surface as they are, not as "no token".
+                let token = self
+                    .settings
+                    .free_partner_tokens()
+                    .read(&base_url)?
+                    .ok_or_else(|| {
+                        MobileError::new(
+                            MobileErrorCode::AuthNotConfigured,
+                            "mobile.ai.freePartnerNoToken",
+                        )
+                    })?;
+                Some(token)
+            }
             Some(p) => {
                 if !owners.contains(p) {
                     return Err(refuse("mobile.ai.relayProviderHostMismatch"));
@@ -511,6 +589,9 @@ impl MobileAiRelay {
             if is_dropped_request_header(&lower) {
                 continue;
             }
+            if lower == FREE_PARTNER_DATA_HEADER && !free_route {
+                continue;
+            }
             let header_name = HeaderName::from_bytes(lower.as_bytes())
                 .map_err(|_| refuse("mobile.ai.relayInvalidHeader"))?;
             let sensitive = !found.is_empty();
@@ -524,6 +605,14 @@ impl MobileAiRelay {
             headers.push((header_name, header_value));
         }
 
+        let free_install_base = if free_route && method == reqwest::Method::POST {
+            free_partner_base(&url, via_test)
+                .filter(|(_, base_path)| url.path() == format!("{base_path}/v1/installs"))
+                .map(|(base_url, _)| base_url)
+        } else {
+            None
+        };
+
         Ok(PlannedRelayRequest {
             provider,
             method,
@@ -532,6 +621,7 @@ impl MobileAiRelay {
             body,
             key,
             via_test_route: via_test,
+            free_install_base,
         })
     }
 
@@ -589,8 +679,9 @@ impl MobileAiRelay {
             seq += 1;
         };
 
+        let tokens = self.settings.free_partner_tokens();
         let outcome = {
-            let exchange = Self::exchange(&client, planned, &mut send);
+            let exchange = Self::exchange(&client, planned, &tokens, &mut send);
             tokio::select! {
                 _ = &mut rx => Err(cancelled()),
                 res = exchange => res,
@@ -615,6 +706,7 @@ impl MobileAiRelay {
     async fn exchange<S>(
         client: &reqwest::Client,
         planned: PlannedRelayRequest,
+        tokens: &FreePartnerTokenStore,
         send: &mut S,
     ) -> MobileResult<()>
     where
@@ -627,6 +719,7 @@ impl MobileAiRelay {
             body,
             key,
             via_test_route,
+            free_install_base,
             ..
         } = planned;
         // Test builds only ever send to an injected loopback route.
@@ -659,19 +752,47 @@ impl MobileAiRelay {
                 "mobile.ai.relayRedirect",
             ));
         }
-        let secret_forms = secret_variants(key.as_deref());
-        let mut out_headers = Vec::new();
-        for (name, value) in resp.headers() {
-            let lower = name.as_str();
-            if lower == "set-cookie" || lower == "set-cookie2" {
-                continue;
+        let stream_error = |e: reqwest::Error| {
+            let key = if e.is_timeout() {
+                "mobile.ai.timeout"
+            } else {
+                "mobile.ai.streamInterrupted"
+            };
+            MobileError::new(MobileErrorCode::NetworkError, key)
+        };
+
+        if let Some(base_url) = free_install_base.filter(|_| status.as_u16() == 200) {
+            // The answer holds the install token: read it whole (bounded), seal the
+            // token and pass the body on with the placeholder in its place.
+            let headers = resp.headers().clone();
+            let mut stream = resp.bytes_stream();
+            let mut buf = Vec::new();
+            let mut too_big = false;
+            while let Some(piece) = stream.next().await {
+                let bytes = piece.map_err(stream_error)?;
+                if buf.len() + bytes.len() > FREE_PARTNER_INSTALL_BODY_MAX {
+                    too_big = true;
+                    break;
+                }
+                buf.extend_from_slice(&bytes);
             }
-            let Ok(text) = value.to_str() else { continue };
-            if secret_forms.iter().any(|s| text.contains(s.as_str())) {
-                continue;
-            }
-            out_headers.push((lower.to_string(), text.to_string()));
+            drop(stream);
+            let readable = (!too_big).then_some(buf.as_slice());
+            let (out_body, token) = seal_install_answer(readable, &base_url, tokens)?;
+            send(MobileAiRelayEventKind::Head {
+                status: status.as_u16(),
+                headers: response_headers(&headers, &secret_variants(token.as_deref()), true),
+            });
+            let mut redactor = Redactor::new(token.as_deref());
+            let mut clean = redactor.push(&out_body);
+            clean.extend(redactor.finish());
+            send(MobileAiRelayEventKind::Chunk {
+                data_base64: STANDARD.encode(clean),
+            });
+            return Ok(());
         }
+
+        let out_headers = response_headers(resp.headers(), &secret_variants(key.as_deref()), false);
         send(MobileAiRelayEventKind::Head {
             status: status.as_u16(),
             headers: out_headers,
@@ -680,14 +801,7 @@ impl MobileAiRelay {
         let mut redactor = Redactor::new(key.as_deref());
         let mut stream = resp.bytes_stream();
         while let Some(piece) = stream.next().await {
-            let bytes = piece.map_err(|e| {
-                let key = if e.is_timeout() {
-                    "mobile.ai.timeout"
-                } else {
-                    "mobile.ai.streamInterrupted"
-                };
-                MobileError::new(MobileErrorCode::NetworkError, key)
-            })?;
+            let bytes = piece.map_err(stream_error)?;
             let clean = redactor.push(&bytes);
             if !clean.is_empty() {
                 send(MobileAiRelayEventKind::Chunk {

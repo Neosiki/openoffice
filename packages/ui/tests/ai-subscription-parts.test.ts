@@ -876,6 +876,24 @@ describe('AiBlockedNotice', () => {
     expect(onContinueWith).toHaveBeenCalledExactlyOnceWith('codex')
   })
 
+  it("words free Solar's documents-only answer as its own notice, with nothing to continue on", () => {
+    render({ kind: 'free-ai', provider: 'upstage-free', freeCode: 'off_topic', statuses: both })
+    expect(reason()).toBe(
+      'Solar Free works only for document work in this app. Send a request about your document instead.',
+    )
+    // sending again, or on another AI, is not the way out of this one
+    expect(button()).toBeNull()
+    expect(host.querySelector('.ai-sub-blocked')!.getAttribute('role')).toBe('status')
+  })
+
+  it("words free Solar's daily limit by its code and still offers a ready subscription", () => {
+    render({ kind: 'free-ai', provider: 'upstage-free', freeCode: 'daily_limit', statuses: both })
+    expect(reason()).toBe(
+      "Today's free conversations are used up. They reset at midnight Korea time.",
+    )
+    expect(button()!.textContent).toBe('Continue with Claude')
+  })
+
   it('adds a cost note when the only other connection is an accepted metered login', () => {
     const settings = defaultAiSettings()
     settings.meteredAccepted = { codex: true }

@@ -4,7 +4,6 @@ import { createRoot, type Root } from 'react-dom/client'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import {
-  CM_LARGE_DOC_BYTES,
   base64Decorations,
   base64FoldExtension,
   refreshBase64Decorations,
@@ -88,11 +87,13 @@ describe('HTML source editor performance and correctness', () => {
 
     const badge = host.querySelector('.cm-base64-badge') as HTMLElement | null
     expect(badge).not.toBeNull()
+    // Default moduleLang is 'zh': must use translated strings, not hard-coded English
     expect(badge!.textContent).toBe(t('base64Badge', { size: '1 KB' }))
     expect(badge!.textContent).toBe(zh.base64Badge.replace('{size}', '1 KB'))
     expect(badge!.getAttribute('title')).toBe(zh.base64Tooltip.replace('{size}', '1 KB'))
     expect(badge!.getAttribute('title')).not.toBe(en.base64Tooltip.replace('{size}', '1 KB'))
 
+    // Live language switch via LocaleProvider updates the rendered badge
     let onLangChange: ((next: Lang) => void) | null = null
     vi.stubGlobal('htmlApi', {
       onLanguageChanged: (cb: (next: Lang) => void) => {
@@ -130,13 +131,14 @@ describe('HTML source editor performance and correctness', () => {
     expect(koBadge!.textContent).toBe(ko.base64Badge.replace('{size}', '1 KB'))
     expect(koBadge!.getAttribute('title')).toBe(ko.base64Tooltip.replace('{size}', '1 KB'))
 
+    // Direct refreshBase64Decorations effect also picks up the current language
     view.dispatch({ effects: refreshBase64Decorations.of(null) })
     expect(host.querySelector('.cm-base64-badge')?.textContent).toBe(
       ko.base64Badge.replace('{size}', '1 KB'),
     )
   })
 
-  it('defers heavy extensions and base64 folding when visible={false} and switches to large-doc mode at CM_LARGE_DOC_BYTES', async () => {
+  it('defers source extensions while hidden and keeps them available for large documents', async () => {
     const ref = { current: null as SourceEditorHandle | null }
     const b64 = 'C'.repeat(400)
     const smallDoc = `<div>\n  <img src="data:image/png;base64,${b64}">\n</div>`
@@ -152,64 +154,52 @@ describe('HTML source editor performance and correctness', () => {
     expect(container.querySelector('.cm-foldGutter')).toBeNull()
     expect(container.querySelector('.cm-base64-badge')).toBeNull()
 
+    // Revealing the source pane enables full HTML/chrome extensions and base64 folding
     act(() => {
       root.render(createElement(SourceEditor, { ...props, visible: true }))
     })
     expect(container.querySelector('.cm-foldGutter')).not.toBeNull()
     expect(container.querySelector('.cm-base64-badge')).not.toBeNull()
 
-    const largeDoc = `<div class="big">\n<img src="data:image/png;base64,${b64}">\n${'<p>line</p>\n'.repeat(Math.ceil(CM_LARGE_DOC_BYTES / 12))}\n</div>`
+    const largeDoc = `<div class="big">\n<img src="data:image/png;base64,${b64}">\n${'<p>line</p>\n'.repeat(26_000)}\n</div>`
     act(() => {
       ref.current?.setDoc(largeDoc)
     })
     await act(async () => {
       await Promise.resolve()
     })
-    expect(container.querySelector('.cm-foldGutter')).toBeNull()
+    expect(container.querySelector('.cm-foldGutter')).not.toBeNull()
     expect(container.querySelector('.cm-base64-badge')).not.toBeNull()
 
+    // The source pane can be hidden and shown again without resetting the document.
     act(() => {
       ref.current?.setDoc(smallDoc)
     })
     await act(async () => {
       await Promise.resolve()
     })
+    act(() => root.render(createElement(SourceEditor, { ...props, visible: false })))
+    expect(container.querySelector('.cm-foldGutter')).toBeNull()
+    act(() => root.render(createElement(SourceEditor, { ...props, visible: true })))
     expect(container.querySelector('.cm-foldGutter')).not.toBeNull()
   })
 
-  it('auto-detects .workspace.view-preview visibility and preserves aiRanges()', async () => {
-    const ref = { current: null as SourceEditorHandle | null }
-    const b64 = 'D'.repeat(400)
-    const doc = `<p>Hello</p><img src="data:image/png;base64,${b64}">`
-    const { container } = mount(
-      createElement(
-        'div',
-        { className: 'workspace view-preview' },
-        createElement(SourceEditor, {
-          ref,
-          className: 'source-editor',
-          initialText: doc,
-          onChange: () => {},
-          onCursor: () => {},
-        }),
-      ),
-    )
-
-    expect(container.querySelector('.cm-foldGutter')).toBeNull()
-    expect(container.querySelector('.cm-base64-badge')).toBeNull()
-
-    const workspace = container.querySelector('.workspace')!
-    await act(async () => {
-      workspace.className = 'workspace view-split'
-      await Promise.resolve()
+  it('opens a payload for editing when its badge is activated', () => {
+    const src = '<img src="data:image/png;base64,' + 'A'.repeat(400) + '">'
+    const view = new EditorView({
+      state: EditorState.create({ doc: src, extensions: base64FoldExtension() }),
+      parent: document.body,
     })
-    expect(container.querySelector('.cm-foldGutter')).not.toBeNull()
-    expect(container.querySelector('.cm-base64-badge')).not.toBeNull()
-
-    act(() => {
-      ref.current?.applyPatches([{ from: 3, to: 8, text: 'World' }], true)
-    })
-    expect(ref.current?.aiRanges()).toEqual([[3, 8]])
+    views.push(view)
+    const badge = view.dom.querySelector<HTMLButtonElement>('.cm-base64-badge')!
+    const [[from, to]] = collectBase64Ranges(view.state)
+    badge.click()
+    expect(view.state.selection.main.head).toBeGreaterThan(from)
+    expect(view.state.selection.main.head).toBeLessThan(to)
+    expect(view.dom.querySelector('.cm-base64-badge')).toBeNull()
+    expect(view.state.doc.toString()).toBe(src)
+    view.dispatch({ selection: { anchor: 0 } })
+    expect(view.dom.querySelector('.cm-base64-badge')).not.toBeNull()
   })
 
   it('preserves undo cleanly after setDoc adopts save-time image rewrites', () => {
@@ -226,17 +216,20 @@ describe('HTML source editor performance and correctness', () => {
       }),
     )
 
+    // Simulate a user edit (Hello -> World)
     act(() => {
       ref.current?.applyPatches([{ from: 3, to: 8, text: 'World' }], false)
     })
     expect(ref.current?.canUndo()).toBe(true)
 
+    // Simulate doSave adopting an image rewrite via setDoc
     const adopted = '<p>World</p><img src="assets/img.png">'
     act(() => {
       ref.current?.setDoc(adopted)
     })
     expect(ref.current?.canUndo()).toBe(true)
 
+    // Undo must cleanly restore the prior state without corrupting/appending text
     act(() => {
       while (ref.current?.canUndo()) {
         if (!ref.current.undo()) break

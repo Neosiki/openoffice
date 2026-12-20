@@ -1034,6 +1034,83 @@ describe('cut and paste', () => {
     await settle()
   }
 
+  it.each([
+    ['tabs', 'One\n\tTwo\n\t\tThree\nFour'],
+    ['four spaces', 'One\n    Two\n        Three\nFour'],
+    ['two spaces', 'One\n  Two\n    Three\nFour'],
+    ['an indented start', '    One\n      Two\n        Three\nFour'],
+    ['Markdown list', '- One\n  * Two\n    1. Three\n2. Four'],
+  ])('pastes a %s outline as a single undo step', async (_kind, text) => {
+    const { controller, mind, attached, doc } = await mount()
+    expect(controller.setBranchLine({ color: '#00AA00', width: 4 }, [IDS.c])).toEqual({ ok: true })
+    const original = JSON.stringify(doc.sheets[0])
+    await paste(mind, IDS.c, text)
+    const branches = attached(attached()[2]!)
+    expect(branches.map((branch) => branch.title)).toEqual(['One', 'Four'])
+    expect(attached(branches[0]!)[0]!.title).toBe('Two')
+    const grandchild = attached(attached(branches[0]!)[0]!)[0]!
+    expect(grandchild.title).toBe('Three')
+    expect(controller.topicLine(grandchild.id)?.own).toEqual({ color: '#00aa00', width: '4pt' })
+    const edited = JSON.stringify(doc.sheets[0])
+    controller.undo()
+    expect(JSON.stringify(doc.sheets[0])).toBe(original)
+    controller.redo()
+    expect(JSON.stringify(doc.sheets[0])).toBe(edited)
+  })
+
+  it('keeps headings as topics, including an H1 with one child, and attaches their notes', async () => {
+    const { controller, mind, attached } = await mount()
+    await paste(
+      mind,
+      IDS.c,
+      [
+        '# First',
+        'First note',
+        '## Child',
+        'Child note',
+        '~~~md',
+        '# code, not a branch',
+        '~~~',
+        '###### Deep',
+        'Deep note',
+        '# Second',
+        'Second note',
+      ].join('\r\n'),
+    )
+    const branches = attached(attached()[2]!)
+    expect(branches.map((branch) => branch.title)).toEqual(['First', 'Second'])
+    const child = attached(branches[0]!)[0]!
+    const deep = attached(child)[0]!
+    expect(child.title).toBe('Child')
+    expect(deep.title).toBe('Deep')
+    expect(controller.topic(branches[0]!.id)?.note).toBe('First note')
+    expect(controller.topic(branches[1]!.id)?.note).toBe('Second note')
+    expect(controller.topic(child.id)?.note).toBe('Child note\n~~~md\n# code, not a branch\n~~~')
+    expect(controller.topic(deep.id)?.note).toBe('Deep note')
+  })
+
+  it('leaves single-line, unselected, editing and file pastes to their current behavior', async () => {
+    const { mind, doc } = await mount()
+    const original = JSON.stringify(doc.sheets[0])
+    const text = 'A\nB'
+    mind.container.dispatchEvent(clipboardEvent('paste', text).event)
+    await paste(mind, IDS.c, 'one line\n')
+
+    const input = document.createElement('div')
+    input.id = 'input-box'
+    mind.nodes.append(input)
+    input.dispatchEvent(clipboardEvent('paste', text).event)
+    input.remove()
+
+    const filePaste = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(filePaste, 'clipboardData', {
+      value: { getData: () => text, files: [new File([''], 'image.png', { type: 'image/png' })] },
+    })
+    mind.container.dispatchEvent(filePaste)
+    expect(filePaste.defaultPrevented).toBe(false)
+    expect(JSON.stringify(doc.sheets[0])).toBe(original)
+  })
+
   it('a cut topic pasted in the same sheet arrives as the original source topic, whole', async () => {
     const { controller, mind, el, doc, host, attached } = await mount()
     const original = JSON.stringify(doc.sheets[0])

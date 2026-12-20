@@ -8,6 +8,7 @@ import {
 } from '@genoffice/agent-core'
 import { brandText, type Lang } from '@genoffice/i18n'
 import { questionRecordText } from '@genoffice/ui'
+import { INFOGRAPHIC_BRIEF_RULES } from './infographic-guide'
 import type { PlanMode } from './tools'
 
 /**
@@ -44,6 +45,8 @@ export const BRIEF_FORMAT = [
   '- context: the reference material for the page writer, who sees only the brief and this field, never the conversation: every fact, figure, quote, product detail, search finding and source the page must use, in full. Never invent facts.',
   '- Questionnaire answers and anything the user asked for are binding. A redo note overrides the previous proposal.',
   '- restyle: keep the existing sections (read them from the page), propose only a new style. extract: describe the page as it is, one direction is enough.',
+  '',
+  INFOGRAPHIC_BRIEF_RULES,
 ].join('\n')
 
 const SYSTEM = [

@@ -10,7 +10,9 @@ PDF düzenleyicisinin beş şerit sekmesi vardır: **Giriş / Açıklama / Düze
 - Görünümü taşıma: **El aracını** (Giriş ve Görünüm sekmeleri) açın ve sayfayı yukarı, aşağı ve yanlara taşımak için sürükleyin. Açıkken sürüklemek metin seçmez ve düz bir tıklama yine bağlantıyı izler. Orta düğme (tekerlek) basılıyken sürüklemek, araç olmadan görünümü taşır. Esc veya başka bir araç seçmek onu kapatır. Metin seçili değilken H tuşu onu açar ve kapatır. Orta düğmeye bir kez tıklamak otomatik kaydırmayı başlatır.
 - Döndürme: Sayfa menüsünden sayfa başına ya da tüm sayfalar; döndürmeler kaydetmede geri yazılır.
 - Arama: ctrl+F ile tam metin, tüm eşleşmeler vurgulanır.
+- Değiştirme: değiştirme satırını açmak için arama çubuğunun solundaki oka tıklayın veya ctrl+H tuşlarına basın. **Değiştir** geçerli eşleşmeyi, **Tümünü değiştir** tüm belgeyi değiştirir; tek bir geri alma hepsini eski hâline getirir. Yeni metnin uzunluğu farklıysa satırın kalanı kayar, ancak hiçbir şey sonraki satıra geçmez. Sonuçta, bir satırın metin alanının dışına taşabileceği veya yandaki metnin üzerine binebileceği sayfalar belirtilir. Taranmış resimlerdeki sözcükler değiştirilmez.
 - Şifreli PDF'ler: bir parola istemi (kendi küçük penceresi) onları açar; parola yalnızca bu oturum için kullanılır. Böyle bir belgeyi düzenleyip kaydedebilirsiniz; kaydetme parolasını korur. **Açıklama → Koru** parolayı ve okuyucuların neler yapabileceğini ayarlar, değiştirir veya kaldırır.
+- **Görünüm** sekmesinde **Sun** düğmesini seçin veya ilk sayfadan tam ekranda başlamak için F5 tuşuna basın. Ctrl+F5 geçerli sayfadan başlatır. Önceki veya sonraki sayfaya geçmek için Page Up ve Page Down tuşlarını, çıkmak için Esc tuşunu kullanın.
 
 ## Metin seçimi ve işaretleme (Açıklama)
 
@@ -65,7 +67,7 @@ Başvuru:
 - **Resim imza**: imza olarak bir resim yerleştirin.
 - Kaydedilmiş imzalar yeniden kullanılabilir.
 - **Sertifikayla imzala** (Açıklama sekmesi): sistem deposundan ya da bir .p12/.pfx dosyasından sertifikayla imzalayın; isterseniz imzayı sayfada gösterin ve isterseniz belgeyi sonraki değişikliklere karşı onaylayın.
-- İmzalama **yeni bir dosya** yazar (artımlı güncelleme — önceki imzalar geçerli kalır) ve imzalı kopyayı onun yerine açar. Önce kaydedin: bir imza, dosyanın diskteki kaydedilmiş hâlini kapsar.
+- İmzalama **yeni bir dosya** yazar (artımlı güncelleme — önceki imzalar geçerli kalır) ve imzalı kopyayı onun yerine açar. Önce kaydedin: bir imza, dosyanın diskteki kaydedilmiş hâlini kapsar. İmzalı bir PDF'yi değiştirip kaydetmek imzasını geçersiz kılar. Bundan önce size sorulur ve otomatik kaydetme dosyaya dokunmaz. İmzalı dosyayı korumak için **Farklı kaydet** komutunu kullanın.
 - Belgenin üstündeki bir şerit var olan imzaları listeler; **İmzaları görüntüle** her birinin geçerliliğini, kapsamını ve sertifika zincirini gösterir. İptal denetimi (CRL/OCSP) yapılmaz.
 
 ## Sayfa işlemleri (Sayfa)

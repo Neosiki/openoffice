@@ -23,12 +23,19 @@ export interface HtmlQcResult {
   p0Reminder: string | null
 }
 
+/**
+ * `var(--brief-x, #hex)` names the page's brief color; the hex is only its
+ * fallback, not a second palette. Infographic figures write every color this
+ * way, so the fallbacks are left out of the hardcoded-color counts.
+ */
+const BRIEF_VAR_FALLBACK = /var\(\s*(--brief-[\w-]+)\s*,\s*#[0-9a-f]{3,8}\s*\)/gi
+
 export function runHtmlStaticQualityAudit(html: string, options: HtmlQcOptions = {}): HtmlQcResult {
   const overflowPages =
     options.pageOverflowCount && options.pageOverflowCount > 0
       ? Array.from({ length: options.pageOverflowCount }, (_, i) => i + 1)
       : undefined
-  const findings = auditHtmlQuality(html, {
+  const findings = auditHtmlQuality(html.replace(BRIEF_VAR_FALLBACK, 'var($1)'), {
     userPrompt: options.userPrompt,
     attachmentText: options.attachmentContext,
     ...(overflowPages ? { overflowPages } : {}),

@@ -2,6 +2,8 @@
 
 Der Whiteboard-Editor öffnet `.whiteboard`-Dateien in einem Tab. Sie können Haftnotizen, Text, Formen, Verbinder, Tabellen, Sticker, Bilder, Link-Karten und druckempfindliche Freihandstriche auf endlosen freien Flächen oder festen Seiten anordnen, PDF-Seiten als Hintergrund einfügen, als Bild oder PDF exportieren und mit dem KI-Bereich arbeiten. Alles läuft lokal auf Ihrem PC.
 
+- **Als Bild kopieren** (`Ctrl+Shift+C` / `⌘⇧C`) Der Befehl kopiert die ausgewählten Elemente oder die gesamte aktuelle Seite als PNG in die Zwischenablage.
+
 ## Öffnen und Erstellen
 
 - Ein neues Whiteboard startet als endlose freie Fläche über die Kachel **Whiteboard** auf der Startseite oder über Neu im Menü Datei.

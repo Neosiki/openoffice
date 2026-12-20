@@ -3,8 +3,10 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type ChangeEvent,
   type CompositionEvent,
 } from 'react'
@@ -50,10 +52,18 @@ export interface MarkdownMobileEditorHandle {
    * moves the focus into the text (a selection in an unfocused field is not drawn on phones).
    */
   readonly selectRange: (start: number, end: number, options?: { focus?: boolean }) => void
+  /**
+   * Edit mode: scrolls `[start, end)` into view and marks it without taking the focus, so
+   * no keyboard opens. The mark goes when the text changes or the person goes into it.
+   */
+  readonly markRange: (start: number, end: number) => void
+  readonly clearMark: () => void
   /** View mode: the rendered preview, for find; null in edit mode. */
   readonly getPreviewElement: () => HTMLElement | null
   /** Edit mode: the textarea's selection; null in view mode. */
   readonly getSelection: () => { readonly start: number; readonly end: number } | null
+  /** The next switch to edit mode does not take the focus: the AI makes it, not the person. */
+  readonly keepFocusOnEdit: () => void
 }
 
 /** CSS properties that decide where text wraps inside the textarea. */
@@ -81,11 +91,14 @@ const MIRROR_PROPS = [
   'text-indent',
 ] as const
 
-/** The top of the line holding `offset` in the textarea's content, measured on a hidden copy. */
-function textOffsetTop(el: HTMLTextAreaElement, offset: number): number {
+/** Runs `read` on a hidden copy of the textarea's layout; null where nothing is laid out. */
+function withMirror<T>(
+  el: HTMLTextAreaElement,
+  read: (mirror: HTMLDivElement, doc: Document) => T,
+): T | null {
   const doc = el.ownerDocument
   const style = doc.defaultView?.getComputedStyle(el)
-  if (!style) return 0
+  if (!style) return null
   const mirror = doc.createElement('div')
   for (const prop of MIRROR_PROPS) mirror.style.setProperty(prop, style.getPropertyValue(prop))
   mirror.style.position = 'absolute'
@@ -94,14 +107,55 @@ function textOffsetTop(el: HTMLTextAreaElement, offset: number): number {
   mirror.style.left = '-99999px'
   mirror.style.whiteSpace = 'pre-wrap'
   mirror.style.overflowWrap = 'break-word'
-  mirror.textContent = el.value.slice(0, offset)
-  const marker = doc.createElement('span')
-  marker.textContent = el.value.slice(offset, offset + 1) || '.'
-  mirror.appendChild(marker)
   doc.body.appendChild(mirror)
-  const top = marker.offsetTop
-  mirror.remove()
-  return top
+  try {
+    return read(mirror, doc)
+  } finally {
+    mirror.remove()
+  }
+}
+
+/** The top of the line holding `offset` in the textarea's content. */
+function textOffsetTop(el: HTMLTextAreaElement, offset: number): number {
+  const top = withMirror(el, (mirror, doc) => {
+    mirror.textContent = el.value.slice(0, offset)
+    const marker = doc.createElement('span')
+    marker.textContent = el.value.slice(offset, offset + 1) || '.'
+    mirror.appendChild(marker)
+    return marker.offsetTop
+  })
+  return top ?? 0
+}
+
+interface MarkBox {
+  readonly left: number
+  readonly top: number
+  readonly width: number
+  readonly height: number
+}
+
+const NO_BOXES: readonly MarkBox[] = []
+
+/** Where `[start, end)` is drawn, line by line, from the top left of the textarea's content. */
+function textBoxes(el: HTMLTextAreaElement, start: number, end: number): MarkBox[] {
+  const boxes = withMirror(el, (mirror, doc) => {
+    const text = doc.createTextNode(el.value)
+    mirror.appendChild(text)
+    const range = doc.createRange()
+    range.setStart(text, Math.min(start, text.length))
+    range.setEnd(text, Math.min(end, text.length))
+    if (typeof range.getClientRects !== 'function') return []
+    const origin = mirror.getBoundingClientRect()
+    return Array.from(range.getClientRects())
+      .filter((rect) => rect.width > 0)
+      .map((rect) => ({
+        left: rect.left - origin.left,
+        top: rect.top - origin.top,
+        width: rect.width,
+        height: rect.height,
+      }))
+  })
+  return boxes ?? []
 }
 
 export interface MarkdownMobileEditorProps {
@@ -158,12 +212,20 @@ export const MarkdownMobileEditor = forwardRef<
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const undoStackRef = useRef<string[]>([])
   const redoStackRef = useRef<string[]>([])
+  // the next switch to edit mode leaves the focus where it is (the AI's input)
+  const keepFocusRef = useRef(false)
   const valueRef = useRef(value)
   valueRef.current = value
   const zoomScaleRef = useRef(zoomScale)
   zoomScaleRef.current = zoomScale
   const onZoomChangeRef = useRef(onZoomChange)
   onZoomChangeRef.current = onZoomChange
+
+  // a place shown without the focus: a phone does not draw the selection of an unfocused field
+  const [mark, setMark] = useState<{ text: string; start: number; end: number } | null>(null)
+  const [markBoxes, setMarkBoxes] = useState(NO_BOXES)
+  const marksRef = useRef<HTMLDivElement | null>(null)
+  const marked = mode === 'edit' && mark?.text === value ? mark : null
 
   const floating = useFloatingReporter()
   useFloatingSurface(viewportRef, {}, mode === 'view')
@@ -390,7 +452,17 @@ export const MarkdownMobileEditor = forwardRef<
         // a third of the way down, so the match is not hidden under the find sheet
         el.scrollTop = Math.max(0, textOffsetTop(el, start) - el.clientHeight / 3)
       },
+      markRange(start, end) {
+        const el = textareaRef.current
+        if (!el) return
+        el.scrollTop = Math.max(0, textOffsetTop(el, start) - el.clientHeight / 3)
+        setMark({ text: el.value, start, end })
+      },
+      clearMark: () => setMark(null),
       getPreviewElement: () => previewRef.current,
+      keepFocusOnEdit() {
+        keepFocusRef.current = true
+      },
       getSelection() {
         const el = textareaRef.current
         if (!el) return null
@@ -401,10 +473,32 @@ export const MarkdownMobileEditor = forwardRef<
   )
 
   useEffect(() => {
-    if (mode === 'edit') {
-      textareaRef.current?.focus({ preventScroll: true })
-    }
+    const keepFocus = keepFocusRef.current
+    keepFocusRef.current = false
+    if (mode === 'edit' && !keepFocus) textareaRef.current?.focus({ preventScroll: true })
   }, [mode])
+
+  useLayoutEffect(() => {
+    const el = textareaRef.current
+    if (!marked || !el) {
+      setMarkBoxes(NO_BOXES)
+      return
+    }
+    const measure = () => setMarkBoxes(textBoxes(el, marked.start, marked.end))
+    measure()
+    // the keyboard or a turned phone wraps the lines elsewhere
+    const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
+    resized?.observe(el)
+    return () => resized?.disconnect()
+  }, [marked, zoomScale])
+
+  const placeMarks = useCallback(() => {
+    const el = textareaRef.current
+    const marks = marksRef.current
+    if (!el || !marks) return
+    marks.style.transform = `translate(${el.offsetLeft}px, ${el.offsetTop - el.scrollTop}px)`
+  }, [])
+  useLayoutEffect(placeMarks, [placeMarks, markBoxes])
 
   const hasSelectionListener = Boolean(onSelectionChange)
   useEffect(() => {
@@ -477,19 +571,35 @@ export const MarkdownMobileEditor = forwardRef<
           )}
         </article>
       ) : (
-        <textarea
-          ref={textareaRef}
-          className="mobile-markdown-textarea"
-          data-testid="markdown-editor-textarea"
-          style={contentStyle}
-          value={value}
-          onChange={(e) => commitValue(e.target.value)}
-          onCompositionStart={onCompositionStart}
-          onCompositionEnd={onCompositionEnd}
-          spellCheck={false}
-          placeholder="# "
-          aria-label={editorLabel}
-        />
+        <>
+          {markBoxes.length > 0 && (
+            <div
+              ref={marksRef}
+              className="mobile-md-marks"
+              data-testid="markdown-marks"
+              aria-hidden="true"
+            >
+              {markBoxes.map((box) => (
+                <span key={`${box.left}:${box.top}`} style={{ ...box }} />
+              ))}
+            </div>
+          )}
+          <textarea
+            ref={textareaRef}
+            className="mobile-markdown-textarea"
+            data-testid="markdown-editor-textarea"
+            style={contentStyle}
+            value={value}
+            onChange={(e) => commitValue(e.target.value)}
+            onCompositionStart={onCompositionStart}
+            onCompositionEnd={onCompositionEnd}
+            onFocus={() => setMark(null)}
+            onScroll={placeMarks}
+            spellCheck={false}
+            placeholder="# "
+            aria-label={editorLabel}
+          />
+        </>
       )}
     </div>
   )

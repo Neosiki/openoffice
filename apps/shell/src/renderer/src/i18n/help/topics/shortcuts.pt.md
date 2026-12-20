@@ -446,6 +446,7 @@ O PDF não tem menu próprio, por isso todas as combinações abaixo seguem o se
 | Anular                       | ⌘Z    | Ctrl+Z          |
 | Refazer                      | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Localizar (abrir a pesquisa) | ⌘F    | Ctrl+F          |
+| Substituir                   | ⌃H    | Ctrl+H          |
 | Imprimir                     | ⌘P    | Ctrl+P          |
 
 Anular e Refazer avançam no histórico do documento; quando o cursor está num campo de texto, deixam `⌘Z` para esse campo. `⌘P` abre a mesma caixa de diálogo de impressão da aplicação que o botão Imprimir na barra de ferramentas.
@@ -703,25 +704,30 @@ Estas teclas funcionam quando o separador HWP/HWPX está à frente e o documento
 
 ### Tabela
 
-| Ação                                        | macOS        | Windows / Linux        |
-| ------------------------------------------- | ------------ | ---------------------- |
-| Adicionar linha/coluna                      | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
-| Eliminar linha/coluna                       | ⌥⌫           | Alt+Delete             |
-| Dividir célula                              | F5 → S       | F5 → S                 |
-| Unir células                                | F5 → M       | F5 → M                 |
-| Propriedades da tabela/célula               | F5 → P       | F5 → P                 |
-| Bordas / sombreamento, cada célula          | F5 → L / C   | F5 → L / C             |
-| Bordas / sombreamento, células como uma     | F5 → B / F   | F5 → B / F             |
-| Igualar altura da linha / largura da coluna | F5 → H / W   | F5 → H / W             |
-| Preenchimento automático da tabela          | F5 → A       | F5 → A                 |
-| Voltar a editar a célula                    | F5 → ⏎       | F5 → Enter             |
-| Recuo deslocado rápido (numa célula)        | ⌃⇧⇥          | Ctrl+Shift+Tab         |
-| Soma do bloco                               | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
-| Média do bloco                              | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
-| Produto do bloco                            | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
-| Dividir tabela                              | ⌃N, A        | Ctrl+N, A              |
-| Unir tabelas                                | ⌃N, Z        | Ctrl+N, Z              |
-| Fórmula de cálculo                          | ⌃N, F        | Ctrl+N, F              |
+| Ação                                                        | macOS         | Windows / Linux        |
+| ----------------------------------------------------------- | ------------- | ---------------------- |
+| Adicionar linha/coluna                                      | ⌥⏎ / ⌥Insert  | Alt+Enter / Alt+Insert |
+| Eliminar linha/coluna                                       | ⌥⌫            | Alt+Delete             |
+| Dividir célula                                              | F5 → S        | F5 → S                 |
+| Unir células                                                | F5 → M        | F5 → M                 |
+| Propriedades da tabela/célula                               | F5 → P        | F5 → P                 |
+| Bordas / sombreamento, cada célula                          | F5 → L / C    | F5 → L / C             |
+| Bordas / sombreamento, células como uma                     | F5 → B / F    | F5 → B / F             |
+| Igualar altura da linha / largura da coluna                 | F5 → H / W    | F5 → H / W             |
+| Redimensionar células selecionadas (tamanho da tabela fixo) | F5 → ⇧ + seta | F5 → Shift + seta      |
+| Redimensionar linha/coluna (tamanho da tabela fixo)         | F5 → ⌥ + seta | F5 → Alt + seta        |
+| Redimensionar linha/coluna (tamanho da tabela muda)         | F5 → ⌘ + seta | F5 → Ctrl + seta       |
+| Preenchimento automático da tabela                          | F5 → A        | F5 → A                 |
+| Voltar a editar a célula                                    | F5 → ⏎        | F5 → Enter             |
+| Recuo deslocado rápido (numa célula)                        | ⌃⇧⇥           | Ctrl+Shift+Tab         |
+| Soma do bloco                                               | F5 → ⇧⌘S      | F5 → Ctrl+Shift+S      |
+| Média do bloco                                              | F5 → ⌃⇧A      | F5 → Ctrl+Shift+A      |
+| Produto do bloco                                            | F5 → ⌃⇧P      | F5 → Ctrl+Shift+P      |
+| Dividir tabela                                              | ⌃N, A         | Ctrl+N, A              |
+| Unir tabelas                                                | ⌃N, Z         | Ctrl+N, Z              |
+| Fórmula de cálculo                                          | ⌃N, F         | Ctrl+N, F              |
+
+Quando seleciona várias células num bloco de células, as teclas de redimensionamento aplicam-se a todas as células selecionadas. Num teclado de MacBook, F5 é fn+F5. Também pode arrastar o rato sobre as células para selecionar um bloco de células. Sem um bloco de células, premir Shift+seta dentro de uma célula amplia a seleção de texto e, ao passar para uma célula vizinha, amplia a seleção de células.
 
 ### Cálculos de tabela
 

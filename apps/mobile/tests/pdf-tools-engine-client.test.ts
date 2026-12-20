@@ -69,6 +69,9 @@ const coreDeps =
       loadQpdf: async () => {
         throw new Error('qpdf is not used here')
       },
+      fieldTextFont: async () => {
+        throw new Error('no font is used here')
+      },
       pictures: picture,
       randomBytes: (n) => new Uint8Array(n),
       ...overrides,

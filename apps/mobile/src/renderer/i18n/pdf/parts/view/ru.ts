@@ -11,6 +11,7 @@ export const ru = {
   pdfViewPageBroken: 'Не удаётся показать эту страницу',
   pdfViewPageLabel: 'Страница {page}',
   pdfViewPageIndicator: 'Страница {page} из {count}',
+  pdfViewFastScrollbar: 'Полоса быстрой прокрутки',
   pdfViewInternalLink: 'Перейти на связанную страницу',
   pdfViewPasswordTitle: 'Этот PDF зашифрован',
   pdfViewPasswordBody: '«{name}» защищён паролем. Введите пароль, чтобы открыть файл.',

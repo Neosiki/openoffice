@@ -5,8 +5,34 @@ import type { PageSize } from '@genoffice/print-layout/plan'
 
 import type { PrintOutputSettings } from './page-layout-actions'
 import type { SheetPrintDocument } from './print-html'
+import { findCellPageIndex, type PrintCellPosition } from './print-paginate'
 
 const PT_PER_INCH = 72
+
+/// 1-based job page containing `cell` on the active sheet's document, or null
+/// when the cell sits outside its printed areas (or the sheet is absent).
+export function findJobPageOfCell(
+  documents: readonly Pick<SheetPrintDocument, 'pages' | 'titleRows' | 'titleColumns'>[],
+  activeDocumentIndex: number,
+  cell: PrintCellPosition | null,
+): number | null {
+  if (cell === null || activeDocumentIndex < 0 || activeDocumentIndex >= documents.length) {
+    return null
+  }
+  const activeDocument = documents[activeDocumentIndex]
+  if (!activeDocument) return null
+  const localIndex = findCellPageIndex(
+    activeDocument.pages.map((record) => record.page),
+    cell,
+    { titleRows: activeDocument.titleRows, titleColumns: activeDocument.titleColumns },
+  )
+  if (localIndex === null) return null
+  let offset = 0
+  for (let index = 0; index < activeDocumentIndex; index += 1) {
+    offset += documents[index]?.pages.length ?? 0
+  }
+  return offset + localIndex + 1
+}
 
 /// Pages outside `pages` (1-based, inclusive) are not part of the job, like
 /// the print request's `include`.

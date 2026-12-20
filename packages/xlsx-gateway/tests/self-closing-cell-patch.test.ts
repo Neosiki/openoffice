@@ -2,7 +2,7 @@ import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 
 import type { ChangePlan } from '../src/domain/workbook.types'
-import { applyPlanToXlsx } from '../src/gateway/xlsx-gateway'
+import { applyCellEditsToXlsx, applyPlanToXlsx } from '../src/gateway/xlsx-gateway'
 
 const CONTENT_TYPES = `<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -102,5 +102,32 @@ describe('cell address guard at the plan boundary', () => {
         applyPlanToXlsx(await fixture(), plan(address), { '1': 'Data' }),
       ).rejects.toThrow(/Invalid cell address/)
     }
+  })
+})
+
+describe('worksheet dimension placement', () => {
+  const fit = '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
+  const views = '<sheetViews><sheetView workbookViewId="0"/></sheetViews>'
+  const dim = '<dimension ref="A1:B1"/>'
+
+  it.each([
+    ['paired properties', fit, '', views],
+    ['empty properties', '<sheetPr/>', '', '<sheetFormatPr defaultRowHeight="15"/>'],
+    ['columns', fit, '', '<cols><col min="1" max="2" width="10"/></cols>'],
+    ['no properties', '', '', ''],
+    ['existing dimension', fit, dim, views],
+    ['comments', '<!-- <sheetData> -->' + fit, '', ''],
+  ])('saves one cell with %s', async (_name, before, existing, after) => {
+    const input = WORKSHEET.replace('<sheetData>', before + existing + after + '<sheetData>')
+    const result = await applyCellEditsToXlsx(await fixture(input), [
+      { sheetName: 'Data', row: 0, column: 0, writeValue: true, cell: { value: 'hi' } },
+    ])
+    const zip = await JSZip.loadAsync(result.buffer)
+    const xml = await zip.file('xl/worksheets/sheet1.xml')!.async('string')
+    expect(xml.match(/<dimension\b/g)).toHaveLength(1)
+    const compact = xml.replace(/>\s+</g, '><')
+    expect(compact).toContain(before + dim + after + '<sheetData>')
+    expect(xml).toContain('<c r="B1"><v>5</v></c>')
+    expect(xml).toContain('>hi</t>')
   })
 })

@@ -1890,48 +1890,48 @@
     "run/nup/2-horizontal-plain": {
       "files": [
         {
-          "sha256": "5b890fb45a58c2810210b35adf5eb360dc5f586a86d659ffbdc9fffb18056c99",
-          "size": 14154
+          "sha256": "e0048d0ae1ee550b46ffdc199e95819752dc1de501f33a0c4bbd264dfbfb58b6",
+          "size": 11069
         }
       ]
     },
     "run/nup/3-horizontal-plain": {
       "files": [
         {
-          "sha256": "4fe8f23765bfb912f6a60ce3708bb8e686e48090c10a7d5503d8dcd9c45fdc32",
-          "size": 13791
+          "sha256": "50d53b6e88e7e1f9902ea45701582d5083964dd362fb4d712035396394039170",
+          "size": 10705
         }
       ]
     },
     "run/nup/4-vertical-lines": {
       "files": [
         {
-          "sha256": "9eceea857e61246d2fb8f09b90e9a9a3ba1de99b3d8398853b0f8d39be1a2fc0",
-          "size": 13515
+          "sha256": "a095a7065582c5d1ee243afc71ea8a4a3d6078189e1c930e3157c23eb9de2015",
+          "size": 10429
         }
       ]
     },
     "run/nup/6-horizontal-lines": {
       "files": [
         {
-          "sha256": "bd6adb9af288113853c0938051c811625eed3519187a935d93e996c940b87186",
-          "size": 13543
+          "sha256": "480461cb7a0453e9ea11f4e92809478014c4723b9b8181e937c4dc006ed4f879",
+          "size": 10457
         }
       ]
     },
     "run/nup/9-vertical-plain": {
       "files": [
         {
-          "sha256": "b2fa663b80b60347f50f7656da7dfeaafa60e63e1280a62d835889c3b704b8ab",
-          "size": 13092
+          "sha256": "835b6bcbd2b97bfeb33198d6a4037a463270a02cb7499521a0478946f98428be",
+          "size": 10006
         }
       ]
     },
     "run/nup/16-horizontal-plain": {
       "files": [
         {
-          "sha256": "3869bc570e4ad289c2f6b13d0962936c551b46eb2c40771968ce0d7f702add62",
-          "size": 13072
+          "sha256": "ad99640d0ce92d293905c73e002f0941efa857e9e64ce64021436a552a269f43",
+          "size": 9986
         }
       ]
     },

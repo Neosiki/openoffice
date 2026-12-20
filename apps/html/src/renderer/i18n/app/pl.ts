@@ -196,5 +196,5 @@ export const pl = {
   presentFullscreen: 'Pełny ekran',
   presentNewTab: 'Nowa karta',
   base64Badge: '[dane Base64 · {size}]',
-  base64Tooltip: 'Dane Base64 (ok. {size})',
+  base64Tooltip: 'Pokaż dane Base64 (ok. {size})',
 } satisfies Record<keyof typeof zh, string>

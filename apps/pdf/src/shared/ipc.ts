@@ -75,6 +75,13 @@ export const PDF_TOOLS_HANDOFF = [
 ] as const
 export type PdfToolsHandoffTool = (typeof PDF_TOOLS_HANDOFF)[number]
 
+/** The error of a write over the open file that stopped to keep its certificate signature */
+export const SIGNATURE_KEPT_ERROR =
+  'pdf: signature-kept (the file has a certificate signature that this change would break; nothing was written)'
+
+/** True for SIGNATURE_KEPT_ERROR: a choice or a held automatic save, not a failure to report */
+export const isSignatureKept = (error: string): boolean => error.includes('signature-kept')
+
 export const PDF_CHANNELS = {
   consumePending: 'pdf:consume-pending',
   readFile: 'pdf:read-file',
@@ -1847,7 +1854,10 @@ export interface PdfPrintLayoutEditor {
   path: string
   pages: number[] | null
   includeAnnotations: boolean
+  password?: string | undefined
 }
+
+export const PDF_PRINT_WRONG_PASSWORD = 'pdf:print-wrong-password'
 
 /**
  * The error `pdf:print-layout-save` answers for a file with permission
@@ -1967,9 +1977,9 @@ export interface PdfApi {
   listPageImages(path: string): Promise<PageImageRef[]>
   /** Read GenOffice static-fill metadata stored inside the PDF. */
   listStaticFormFills(path: string): Promise<StaticFormFillRecord[]>
-  /** System-OCR one rendered page image (PNG, base64); null when no engine is
-      available on this platform, [] when recognition failed for this image */
-  ocrPage(png: string): Promise<PdfOcrLine[] | null>
+  /** System-OCR one rendered page image (PNG bytes or base64 string);
+      null when no engine is available on this platform, [] when recognition failed */
+  ocrPage(image: string | Uint8Array): Promise<PdfOcrLine[] | null>
   /** Render one existing image object to PNG (base64) for move/resize ghost previews; null if it can't be matched */
   pageImagePng(request: {
     path: string

@@ -140,9 +140,10 @@
 }
 
 .home-run-first-track {
+  position: relative;
   display: flex;
   height: 100%;
-  transition: transform var(--m-motion-sheet) var(--m-ease-standard);
+  transition: inset-inline-start var(--m-motion-sheet) var(--m-ease-standard);
 }
 
 .home-run-first-track[data-dragging] {

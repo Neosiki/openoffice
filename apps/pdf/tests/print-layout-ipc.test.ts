@@ -14,7 +14,9 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { createDefaultOptions } from '@genoffice/print-layout/plan'
 import type { PrintLayoutRunner } from '@genoffice/electron-utils/print-arranged'
 import { registerPdfPrintLayout } from '../src/main/print-layout'
-import { PDF_PRINT_SAVE_RESTRICTED } from '../src/shared/ipc'
+import { strings } from '../src/renderer/i18n/strings'
+import { printPasswordErrorKey } from '../src/renderer/print-route'
+import { PDF_PRINT_SAVE_RESTRICTED, PDF_PRINT_WRONG_PASSWORD } from '../src/shared/ipc'
 
 type Handler = (event: unknown, ...args: unknown[]) => unknown
 
@@ -31,6 +33,12 @@ const jobs: Uint8Array[] = []
 const runner: PrintLayoutRunner = {
   run: vi.fn(async (request) => {
     if ('jobPdf' in request) jobs.push(request.jobPdf)
+    if (request.kind === 'arrange') {
+      return { kind: 'arrange', pdf: request.jobPdf, faceSizes: [{ widthPt: 100, heightPt: 400 }] }
+    }
+    if (request.kind === 'preview-arranged') {
+      return { kind: 'preview-arranged', totalFaces: 1, faces: [] }
+    }
     return { kind: 'preview', faces: [] } as never
   }),
 }
@@ -39,12 +47,14 @@ let fileBytes: Uint8Array
 const lockedBytes = new Uint8Array(
   readFileSync(join(__dirname, 'fixtures', 'enc-r5-owneronly.pdf')),
 )
+const passwordBytes = new Uint8Array(readFileSync(join(__dirname, 'fixtures', 'encrc4.pdf')))
 /** what C:/docs/b.pdf holds on disk; a test may protect it mid-request */
 let laterBytes: Uint8Array
 const readViewBytes = vi.fn(async (viewId: number, path: string) => {
   if (viewId !== 7) throw new Error('pdf: path not granted to this view')
   if (path === 'C:/docs/a.pdf') return fileBytes
   if (path === 'C:/docs/locked.pdf') return lockedBytes
+  if (path === 'C:/docs/password.pdf') return passwordBytes
   if (path === 'C:/docs/b.pdf') return laterBytes
   throw new Error('pdf: path not granted to this view')
 })
@@ -198,4 +208,45 @@ describe('registerPdfPrintLayout', () => {
     expect(jobs).toHaveLength(2)
     for (const job of jobs) expect((await PDFDocument.load(job)).isEncrypted).toBe(false)
   })
+
+  it.each(['preview', 'preview-faces', 'print'])(
+    'builds the %s job with the view password',
+    async (action) => {
+      jobs.length = 0
+      const result = await handlers.get(`pdf:print-layout-${action}`)!(event(), {
+        options: nup,
+        editor: {
+          path: 'C:/docs/password.pdf',
+          pages: [2],
+          includeAnnotations: false,
+          password: 'user123',
+        },
+      })
+      if (action !== 'print') expect(result).toMatchObject({ ok: true })
+      expect(jobs).toHaveLength(1)
+      const job = await PDFDocument.load(jobs[0]!)
+      expect(job.isEncrypted).toBe(false)
+      expect(job.getPageCount()).toBe(1)
+    },
+  )
+
+  it.each(['preview', 'preview-faces', 'print'])(
+    'returns a localizable %s error for a wrong password',
+    async (action) => {
+      jobs.length = 0
+      const result = await handlers.get(`pdf:print-layout-${action}`)!(event(), {
+        options: nup,
+        editor: {
+          path: 'C:/docs/password.pdf',
+          pages: null,
+          includeAnnotations: false,
+          password: 'incorrect',
+        },
+      })
+      expect(result).toEqual({ ok: false, error: PDF_PRINT_WRONG_PASSWORD })
+      const key = printPasswordErrorKey((result as { error: string }).error)
+      expect(key && strings.ko[key]).toBe('암호가 올바르지 않습니다')
+      expect(jobs).toHaveLength(0)
+    },
+  )
 })

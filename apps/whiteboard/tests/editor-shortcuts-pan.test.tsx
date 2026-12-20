@@ -14,8 +14,10 @@ describe('WhiteboardEditor Korean shortcuts and Space-hold hand pan', () => {
   let host: HTMLDivElement
   let root: Root
   let session: WhiteboardSession
+  const copyImage = vi.fn()
 
   beforeEach(() => {
+    copyImage.mockClear()
     ensureWhiteboardEngineSync()
     ;(window as unknown as { whiteboardApi?: unknown }).whiteboardApi = {
       core: {
@@ -35,6 +37,7 @@ describe('WhiteboardEditor Korean shortcuts and Space-hold hand pan', () => {
             autoSave={false}
             onToggleAutoSave={vi.fn()}
             onExport={vi.fn()}
+            onCopyImage={copyImage}
             onPrint={vi.fn()}
             onQuickPrint={vi.fn()}
             exportModalFormat={null}
@@ -62,6 +65,33 @@ describe('WhiteboardEditor Korean shortcuts and Space-hold hand pan', () => {
       .filter((btn) => btn.getAttribute('aria-pressed') === 'true')
       .map((btn) => btn.getAttribute('aria-label') ?? '')
   }
+
+  it('copies a picture only with the shifted copy shortcut outside text inputs', () => {
+    const press = (shiftKey: boolean, target: EventTarget = window) => {
+      const event = new KeyboardEvent('keydown', {
+        bubbles: true,
+        cancelable: true,
+        key: 'C',
+        code: 'KeyC',
+        ctrlKey: true,
+        shiftKey,
+      })
+      act(() => {
+        target.dispatchEvent(event)
+      })
+      return event
+    }
+    press(false)
+    expect(copyImage).not.toHaveBeenCalled()
+    expect(press(true).defaultPrevented).toBe(true)
+    expect(copyImage).toHaveBeenCalledTimes(1)
+    const input = document.createElement('textarea')
+    host.append(input)
+    input.focus()
+    expect(press(true, input).defaultPrevented).toBe(false)
+    expect(copyImage).toHaveBeenCalledTimes(1)
+    input.remove()
+  })
 
   it('switches tools and runs undo/redo with Korean IME key events', () => {
     // Pen via macOS Korean Jamo 'ㅔ' + KeyP

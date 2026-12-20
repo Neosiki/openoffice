@@ -14,6 +14,11 @@ import {
   setCodexImageGenerationAvailable,
 } from '@genoffice/ai-provider'
 import { readGeneratedImage } from '@genoffice/electron-utils/generated-images'
+import {
+  registerAntigravityImageGenerator,
+  type AntigravityImageGenerator,
+} from '../src/antigravity-image-generator'
+import { createAntigravityImageGenerator } from '../src/antigravity-image-subscription'
 import { registerCodexImageGenerator, type CodexImageGenerator } from '../src/codex-image-generator'
 import { generateImageTool } from '../src/media-tools'
 import type { AiToolCallContext } from '../src/tool-routing'
@@ -549,5 +554,96 @@ describe('generate_image input checks', () => {
       'Too many media items in one request (13, limit 12); analyze them in smaller batches',
     )
     expect(keyGen).not.toHaveBeenCalled()
+  })
+})
+
+describe('the Antigravity subscription (decision 0248)', () => {
+  const draw = vi.fn<AntigravityImageGenerator>()
+  const connected = (path: AiToolCallContext['path'] = 'screen'): AiToolCallContext => ({
+    path,
+    statuses: {
+      codex: status('codex', 'ready'),
+      antigravity: status('antigravity', 'ready'),
+    },
+    ...(path === 'headless' ? { dataDir: tempDir() } : {}),
+  })
+
+  beforeEach(() => {
+    draw.mockReset()
+    draw.mockResolvedValue({ kind: 'image', bytes: PNG, mime: 'image/png' })
+    registerAntigravityImageGenerator(draw)
+  })
+  afterEach(() => registerAntigravityImageGenerator(null))
+
+  it('takes the same request when the ChatGPT plan has no image tool, and the next ones', async () => {
+    codexGen.mockResolvedValue({ kind: 'unavailable', reason: 'free-plan', message: 'no tool' })
+    const settings = writeSettings({ media: keyMedia({ imageProvider: 'codex' }, 'openai') })
+    const op = { prompt: 'a door', aspectRatio: '3:2', referenceImageUrls: [dataUrl(3)] }
+    for (let i = 0; i < 2; i++) {
+      const r = await generateImageTool(settings, op, { context: connected() })
+      expect(readGeneratedImage(r.url!)?.mime).toBe('image/png')
+    }
+    expect(codexGen).toHaveBeenCalledTimes(1)
+    expect(draw).toHaveBeenCalledTimes(2)
+    expect(draw.mock.calls[0]![0]).toMatchObject({ prompt: 'a door', aspectRatio: '3:2' })
+    expect(draw.mock.calls[0]![0].references).toHaveLength(1)
+    expect(keyGen).not.toHaveBeenCalled()
+  })
+
+  it('does not take over a Codex request that failed for another reason', async () => {
+    codexGen.mockRejectedValue(new AiRunError('rate-limit', 'used up', { provider: 'codex' }))
+    const r = await generateImageTool(
+      writeSettings(),
+      { prompt: 'a door' },
+      { context: connected() },
+    )
+    expect(r.errorCode).toBe('rate-limit')
+    expect(draw).not.toHaveBeenCalled()
+  })
+
+  it('never draws for the command line or MCP, even with subscriptions allowed there', async () => {
+    const settings = writeSettings({
+      media: { imageProvider: 'antigravity' },
+      headlessSubscriptionEnabled: true,
+      headlessSubscriptionConsentVersion: 2,
+    })
+    await generateImageTool(settings, { prompt: 'a door' }, { context: connected('headless') })
+    expect(draw).not.toHaveBeenCalled()
+    expect(codexGen).toHaveBeenCalledTimes(1)
+  })
+
+  it('is not started while it is turned off in this app', async () => {
+    const settings = writeSettings({
+      media: { imageProvider: 'antigravity' },
+      subscriptionOff: { antigravity: true, codex: true },
+    })
+    const r = await generateImageTool(settings, { prompt: 'a door' }, { context: connected() })
+    expect(r.errorCode).toBe('unavailable')
+    expect(r.error).toContain('Google Antigravity')
+    expect(draw).not.toHaveBeenCalled()
+  })
+
+  it('draws a Nano Banana name with a note, and refuses any other model name', async () => {
+    const settings = writeSettings({ media: { imageProvider: 'antigravity' } })
+    const ask = (model: string) =>
+      generateImageTool(settings, { prompt: 'a door', model }, { context: connected() })
+    expect((await ask('Nano Banana 3')).note).toContain('picks its own image model')
+    expect((await ask('gpt-image-2')).error).toBeDefined()
+    expect(draw).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the program, the model and the off switch from the settings on every call', async () => {
+    const generate = vi.fn().mockResolvedValue({ kind: 'refused', message: '' })
+    const path = writeSettings({
+      providers: { antigravity: { apiKey: '', model: ' helium ', cliPath: ' C:/agy.exe ' } },
+      subscriptionOff: { antigravity: true },
+    })
+    await createAntigravityImageGenerator({ settingsPath: () => path, generate })({ prompt: 'x' })
+    expect(generate).toHaveBeenCalledWith({
+      prompt: 'x',
+      configuredModel: 'helium',
+      cliPath: 'C:/agy.exe',
+      off: true,
+    })
   })
 })

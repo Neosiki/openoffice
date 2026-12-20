@@ -18,4 +18,5 @@ export const zh = {
   noRecent: '没有最近的文档',
   searching: '正在查找…',
   quickLook: '快速预览',
+  deleteFile: '移到回收站',
 }

@@ -9,10 +9,12 @@ import {
   ShapePreview,
   useDismissablePopover,
   useRibbonCollapse,
+  useScrollWindow,
   aiPanelInitiallyOpen,
   aiSubscriptionText,
   familyForTypedName,
   fontFamilyLabel,
+  isSymbolFontFamily,
   matchesFontQuery,
   rememberAiPanelOpen,
   useAiSidebarEnabled,
@@ -73,7 +75,7 @@ import {
   numberFormatCategories,
 } from './number-format'
 import { setContextMenuCommandSink, registerPasteSpecialOpener } from './cell-context-menu'
-import { numberFormatLabel, type SelectionFormat } from './selection-format'
+import { alignmentEcho, numberFormatLabel, type SelectionFormat } from './selection-format'
 import { fontFamilyGroups, useSystemFontFamilies } from './system-fonts'
 import {
   isFormulaBarKeyTarget,
@@ -2254,6 +2256,8 @@ export function Ribbon({
     info: fontInfo,
     load: loadSystemFonts,
   } = useSystemFontFamilies()
+  // the selection's alignment, pressed on the Alignment group as in Excel
+  const alignEcho = alignmentEcho(selectionFormat)
   // Large menu button: a native select stretched invisibly over the tool,
   // each option carrying its full command string.
   const largeMenu = (
@@ -3865,6 +3869,7 @@ export function Ribbon({
               data-tip={t('appFontFamilyTip')}
               value={echoFamily}
               options={familyOptions}
+              previewFonts
               onOpen={loadSystemFonts}
               matches={(family, query) => matchesFontQuery(query, family, fontInfo)}
               resolve={(text) =>
@@ -4022,6 +4027,8 @@ export function Ribbon({
                 { value: 'bottom', label: t('appBorderBottom'), icon: <BorderBottomIcon /> },
                 { value: 'left', label: t('appBorderLeft'), icon: <BorderLeftIcon /> },
                 { value: 'right', label: t('appBorderRight'), icon: <BorderRightIcon /> },
+                { value: 'diagonal-down', label: t('appBorderDiagonalDown') },
+                { value: 'diagonal-up', label: t('appBorderDiagonalUp') },
                 { value: 'none', label: t('appBorderNone'), icon: <BorderNoneIcon /> },
               ]}
               onPick={(value) => onCommand(`border:${value}:${borderColor}`)}
@@ -4049,6 +4056,8 @@ export function Ribbon({
             <button
               data-tip={t('appTopAlign')}
               aria-label={t('appTopAlign')}
+              className={alignEcho.vertical === 'top' ? 'is-active' : ''}
+              aria-pressed={alignEcho.vertical === 'top'}
               onClick={() => onCommand('valign:top')}
             >
               <ToolSymbol symbol="⤒" />
@@ -4056,6 +4065,8 @@ export function Ribbon({
             <button
               data-tip={t('appMiddleAlign')}
               aria-label={t('appMiddleAlign')}
+              className={alignEcho.vertical === 'center' ? 'is-active' : ''}
+              aria-pressed={alignEcho.vertical === 'center'}
               onClick={() => onCommand('valign:middle')}
             >
               <ToolSymbol symbol="↕" />
@@ -4063,6 +4074,8 @@ export function Ribbon({
             <button
               data-tip={t('appBottomAlign')}
               aria-label={t('appBottomAlign')}
+              className={alignEcho.vertical === 'bottom' ? 'is-active' : ''}
+              aria-pressed={alignEcho.vertical === 'bottom'}
               onClick={() => onCommand('valign:bottom')}
             >
               <ToolSymbol symbol="⤓" />
@@ -4095,6 +4108,8 @@ export function Ribbon({
             <button
               data-tip={t('appAlignLeft')}
               aria-label={t('appAlignLeft')}
+              className={alignEcho.horizontal === 'left' ? 'is-active' : ''}
+              aria-pressed={alignEcho.horizontal === 'left'}
               onClick={() => onCommand('align:left')}
             >
               <ToolSymbol symbol="≡" />
@@ -4102,6 +4117,8 @@ export function Ribbon({
             <button
               data-tip={t('appAlignCenter')}
               aria-label={t('appAlignCenter')}
+              className={alignEcho.horizontal === 'center' ? 'is-active' : ''}
+              aria-pressed={alignEcho.horizontal === 'center'}
               onClick={() => onCommand('align:center')}
             >
               <ToolSymbol symbol="≣" />
@@ -4109,6 +4126,8 @@ export function Ribbon({
             <button
               data-tip={t('appAlignRight')}
               aria-label={t('appAlignRight')}
+              className={alignEcho.horizontal === 'right' ? 'is-active' : ''}
+              aria-pressed={alignEcho.horizontal === 'right'}
               onClick={() => onCommand('align:right')}
             >
               <ToolSymbol symbol="☰" />
@@ -4757,12 +4776,13 @@ function ShapeGallerySelect({
 /// name/size boxes): Enter or clicking away commits the typed value, Esc
 /// reverts, the caret opens the preset list. With `matches`, typing opens the
 /// list narrowed to the options the text matches.
-function EditableMenuSelect({
+export function EditableMenuSelect({
   label,
   'data-tip': tip,
   className,
   value,
   options,
+  previewFonts = false,
   onOpen,
   matches,
   resolve,
@@ -4774,6 +4794,7 @@ function EditableMenuSelect({
   readonly className?: string
   readonly value: string
   readonly options: readonly { value: string; label: string; sep?: boolean }[]
+  readonly previewFonts?: boolean
   /// fired on the click that opens the list (lazy option loading)
   readonly onOpen?: () => void
   /// search-as-you-type: does the option answer to the typed text?
@@ -4786,6 +4807,7 @@ function EditableMenuSelect({
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [draft, setDraftState] = useState<string | null>(null)
+  const fontWindow = useScrollWindow(open && previewFonts)
   // mirrors draft synchronously: Enter/Esc call blur(), whose handler runs
   // before the setState above lands
   const draftRef = useRef<string | null>(null)
@@ -4863,13 +4885,24 @@ function EditableMenuSelect({
         </button>
       </span>
       {open && shown.length > 0 && (
-        <div className="menu-select-drop" role="listbox" aria-label={label}>
+        <div
+          ref={previewFonts ? fontWindow.ref : undefined}
+          className="menu-select-drop"
+          role="listbox"
+          aria-label={label}
+          onScroll={previewFonts ? fontWindow.onScroll : undefined}
+        >
           {shown.map((option, index) => (
             <button
               type="button"
               key={option.value}
               role="option"
               aria-selected={option.value === value}
+              style={
+                previewFonts && fontWindow.inWindow(index) && !isSymbolFontFamily(option.value)
+                  ? { fontFamily: JSON.stringify(option.value) }
+                  : undefined
+              }
               // no rule above the first row: a narrowed list can start at a group's first option
               className={`${option.value === value ? 'on' : ''}${option.sep && index > 0 ? ' sep-above' : ''}`}
               onClick={() => {

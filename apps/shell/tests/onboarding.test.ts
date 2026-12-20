@@ -213,10 +213,11 @@ describe('Onboarding', () => {
       'whiteboard',
       'hwp',
       'epub',
+      'image',
       'ai',
     ])
     const switches = Array.from(step.querySelectorAll<HTMLButtonElement>('[role="switch"]'))
-    expect(switches).toHaveLength(13)
+    expect(switches).toHaveLength(14)
     expect(switches.every((el) => el.getAttribute('aria-checked') === 'true')).toBe(true)
     expect(switches.some((el) => el.disabled)).toBe(false)
     expect(step.querySelector('[data-item="docs"]')!.textContent).toContain(
@@ -326,6 +327,7 @@ describe('Onboarding', () => {
       'diagram',
       'whiteboard',
       'hwp',
+      'image',
     ]) {
       await click(pickSelector(item))
     }
@@ -451,7 +453,8 @@ describe('Onboarding', () => {
       Array.from(step.querySelectorAll<HTMLElement>('.ai-sub-guide-path')).map(
         (el) => el.dataset.path,
       ),
-    ).toEqual(['claude-code', 'chatgpt', 'antigravity'])
+      // Solar Free is the first answer; the other free AIs are the last (design 1)
+    ).toEqual(['solar', 'claude-code', 'chatgpt', 'antigravity', 'free'])
     expect(cards()).toEqual([])
     // the ChatGPT answer connects directly: the line about Codex belongs to the Codex way alone
     expect(step.querySelector('.ai-sub-codex')).toBeNull()

@@ -8,11 +8,13 @@
  * Word boxes are stored in PDF user space (like markups), so unsaved page
  * rotations re-project them instead of invalidating the recognition.
  */
-import type { ReactElement } from 'react'
+import { memo, type ReactElement } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import type { PdfOcrLine } from '../shared/ipc'
+import type { PdfOcrLine, TextInsertInput } from '../shared/ipc'
 import { geomDispSize, pdfRectToCss, viewToPdf } from './annotations'
 import type { PageGeom } from './annotations'
+import { buildOcrBakeInserts } from './ocr-bake'
+import { coveredByScanPatch } from './scan-edit'
 import type { PageEntry } from './search'
 import type { SearchIndexCache } from './search'
 import { measurePt } from './text-wrap'
@@ -166,26 +168,222 @@ export const isScannedText = (text: string): boolean => text.replace(/\s/g, '').
 
 export const isScannedEntry = (entry: PageEntry): boolean => isScannedText(entry.text)
 
+/** Encoded page image handed from the renderer to the OCR IPC bridge */
+export type OcrImagePayload = string | Uint8Array
+
+/** Async lossless PNG encode via `toBlob` so compression runs off the renderer
+    main thread and sends raw bytes over IPC instead of a synchronous base64
+    data URL. Falls back to `toDataURL` when `toBlob` is unavailable (e.g.
+    minimal test DOMs). */
+async function encodeCanvasForOcr(canvas: HTMLCanvasElement): Promise<OcrImagePayload | null> {
+  if (typeof canvas.toBlob === 'function') {
+    const blob = await new Promise<Blob | null>((resolve) => {
+      try {
+        canvas.toBlob((b) => resolve(b), 'image/png')
+      } catch {
+        resolve(null)
+      }
+    })
+    if (blob && blob.size > 0) {
+      const buf = await blob.arrayBuffer()
+      const bytes = new Uint8Array(buf)
+      if (bytes.byteLength > 0) return bytes
+    }
+  }
+  const png = canvas.toDataURL('image/png').split(',')[1]
+  return png && png.length > 0 ? png : null
+}
+
 /** Render the page bitmap for recognition (display orientation, ~2k px long edge) */
 export async function renderPageForOcr(
   doc: PDFDocumentProxy,
   origIdx: number,
   geom: PageGeom,
-): Promise<string | null> {
+): Promise<OcrImagePayload | null> {
   const disp = geomDispSize(geom)
   const scale = Math.min(4, Math.max(1.5, 2048 / Math.max(disp.width, disp.height, 1)))
+  let canvas: HTMLCanvasElement | null = null
   try {
     const page = await doc.getPage(origIdx + 1)
     const viewport = page.getViewport({ scale, rotation: ((geom.rot % 360) + 360) % 360 })
-    const canvas = document.createElement('canvas')
+    canvas = document.createElement('canvas')
     canvas.width = Math.floor(viewport.width)
     canvas.height = Math.floor(viewport.height)
+    // White-backed opaque canvas: matches how PDFium/PdfPage flatten pages and
+    // ensures Vision never sees transparent-background glyphs.
+    const ctx = canvas.getContext('2d', { alpha: false })
+    if (ctx) {
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+    }
     await page.render({ canvas, viewport }).promise
-    const png = canvas.toDataURL('image/png').split(',')[1]
-    return png && png.length > 0 ? png : null
+    return await encodeCanvasForOcr(canvas)
   } catch {
     return null
+  } finally {
+    if (canvas) {
+      canvas.width = 0
+      canvas.height = 0
+    }
   }
+}
+
+export interface OcrIdleGateOptions {
+  /** Number of visible viewport pages currently mid-render */
+  pendingVisibleRenders: () => number
+  /** Timestamp (ms) of the latest scroll interaction (0 if none) */
+  lastScrollAt: () => number
+  /** Minimum quiet time (ms) after scrolling before background OCR steps */
+  scrollQuietMs?: number
+  /** Max time (ms) to wait for pending visible renders before proceeding anyway */
+  maxRenderWaitMs?: number
+  /** Poll interval (ms) while waiting for scroll quiet or visible renders */
+  pollMs?: number
+  /** Clock source in ms (injectable for tests) */
+  now?: () => number
+  /** Yield one browser frame / idle slot once scroll and renders are quiet */
+  yieldTurn?: (signal: AbortSignal) => Promise<void>
+}
+
+function waitMsAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted || ms <= 0) return Promise.resolve()
+  return new Promise<void>((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+function defaultYieldTurn(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve()
+  const g = globalThis as unknown as {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number
+    cancelIdleCallback?: (id: number) => void
+  }
+  if (typeof g.requestIdleCallback === 'function') {
+    return new Promise<void>((resolve) => {
+      const onAbort = () => {
+        g.cancelIdleCallback?.(id)
+        resolve()
+      }
+      const id = g.requestIdleCallback!(
+        () => {
+          signal.removeEventListener('abort', onAbort)
+          resolve()
+        },
+        { timeout: 50 },
+      )
+      signal.addEventListener('abort', onAbort, { once: true })
+    })
+  }
+  return waitMsAbortable(16, signal)
+}
+
+/** Cooperative gate that yields background OCR while the user is scrolling or
+    visible pages are rendering, then hands back a browser idle slice. Bounded
+    so a cancelled/unmounted page render can never stall OCR. */
+export function createOcrIdleGate(
+  opts: OcrIdleGateOptions,
+): (signal: AbortSignal) => Promise<void> {
+  const scrollQuietMs = opts.scrollQuietMs ?? 150
+  const maxRenderWaitMs = opts.maxRenderWaitMs ?? 400
+  const pollMs = opts.pollMs ?? 24
+  const now = opts.now ?? Date.now
+  const yieldTurn = opts.yieldTurn ?? defaultYieldTurn
+
+  return async (signal: AbortSignal): Promise<void> => {
+    let renderWaitStart: number | null = null
+    while (!signal.aborted) {
+      const lastScroll = opts.lastScrollAt()
+      if (lastScroll > 0) {
+        const sinceScroll = now() - lastScroll
+        if (sinceScroll < scrollQuietMs) {
+          await waitMsAbortable(Math.min(scrollQuietMs - sinceScroll, pollMs), signal)
+          continue
+        }
+      }
+      if (opts.pendingVisibleRenders() > 0) {
+        if (renderWaitStart === null) renderWaitStart = now()
+        if (now() - renderWaitStart < maxRenderWaitMs) {
+          await waitMsAbortable(pollMs, signal)
+          continue
+        }
+      }
+      break
+    }
+    if (!signal.aborted) await yieldTurn(signal)
+  }
+}
+
+export interface OcrBakeCacheEntry {
+  data: OcrPageData
+  covers: readonly [number, number, number, number][] | undefined
+  geomKey: string
+  inserts: TextInsertInput[]
+}
+
+export type OcrBakeCache = Map<number, OcrBakeCacheEntry>
+
+const pageGeomKey = (g: PageGeom): string =>
+  `${g.pw}:${g.ph}:${g.rot}:${g.x0 ?? 0}:${g.y0 ?? 0}:${g.userUnit ?? 1}`
+
+/** Fast check for save-time gating: true if any recognized page still has at
+    least one word not covered by a pending scan patch. */
+export function hasOcrBakeInserts(
+  ocrPages: ReadonlyMap<number, OcrPageData>,
+  scanPatches: ReadonlyMap<number, readonly [number, number, number, number][]>,
+): boolean {
+  for (const [origIdx, data] of ocrPages) {
+    if (data.words.length === 0) continue
+    const covers = scanPatches.get(origIdx)
+    if (!covers || covers.length === 0) return true
+    if (data.words.some((w) => !coveredByScanPatch(w.rect, covers))) return true
+  }
+  return false
+}
+
+/** Lazily build invisible OCR text inserts for save payloads, caching per page
+    so incremental OCR completion never pays O(N^2) rebuilds during viewing. */
+export function collectOcrBakeInserts(
+  ocrPages: ReadonlyMap<number, OcrPageData>,
+  scanPatches: ReadonlyMap<number, readonly [number, number, number, number][]>,
+  getGeom: (origIdx: number) => PageGeom | undefined,
+  cache: OcrBakeCache,
+  buildPage: typeof buildOcrBakeInserts = buildOcrBakeInserts,
+): TextInsertInput[] {
+  if (ocrPages.size === 0) {
+    cache.clear()
+    return []
+  }
+  for (const key of cache.keys()) {
+    if (!ocrPages.has(key)) cache.delete(key)
+  }
+  const out: TextInsertInput[] = []
+  for (const [origIdx, data] of ocrPages) {
+    const geom = getGeom(origIdx)
+    if (!geom) continue
+    const covers = scanPatches.get(origIdx)
+    const geomKey = pageGeomKey(geom)
+    const cached = cache.get(origIdx)
+    if (cached && cached.data === data && cached.covers === covers && cached.geomKey === geomKey) {
+      for (const input of cached.inserts) out.push(input)
+      continue
+    }
+    const words =
+      covers && covers.length > 0
+        ? data.words.filter((w) => !coveredByScanPatch(w.rect, covers))
+        : data.words
+    const inserts = words.length > 0 ? buildPage(origIdx, words, geom) : []
+    cache.set(origIdx, { data, covers, geomKey, inserts })
+    for (const input of inserts) out.push(input)
+  }
+  return out
 }
 
 /** `cancelled`: the user stopped it. `noEngine`: no OCR engine on this platform.
@@ -232,11 +430,21 @@ export async function runAutoOcr(opts: {
   fromPage: () => number
   signal: AbortSignal
   geom: (origIdx: number) => PageGeom
-  render: (doc: PDFDocumentProxy, origIdx: number, geom: PageGeom) => Promise<string | null>
-  ocrPage: (png: string) => Promise<PdfOcrLine[] | null>
+  render: (
+    doc: PDFDocumentProxy,
+    origIdx: number,
+    geom: PageGeom,
+  ) => Promise<OcrImagePayload | null>
+  ocrPage: (image: OcrImagePayload) => Promise<PdfOcrLine[] | null>
   onPage: (origIdx: number, data: OcrPageData) => void
   onProgress: (done: number, total: number) => void
+  /** Optional cooperative pause before indexing and before each page render */
+  beforeStep?: (signal: AbortSignal) => Promise<void>
 }): Promise<AutoOcrResult> {
+  if (opts.beforeStep && !opts.signal.aborted) {
+    await opts.beforeStep(opts.signal)
+    if (opts.signal.aborted) return { stop: 'cancelled', done: 0, total: 0, remaining: 0 }
+  }
   const index = await opts.cache.get(opts.doc)
   const scanned = index.map((entry, i) => (isScannedEntry(entry) ? i : -1)).filter((i) => i >= 0)
   const remaining = new Set<number>(scanned)
@@ -252,6 +460,10 @@ export async function runAutoOcr(opts: {
   let cursor = 0
   while (remaining.size > 0) {
     if (opts.signal.aborted) return finish('cancelled', done)
+    if (opts.beforeStep) {
+      await opts.beforeStep(opts.signal)
+      if (opts.signal.aborted) return finish('cancelled', done)
+    }
     const cur = opts.fromPage()
     if (cur !== lastAnchor) {
       lastAnchor = cur
@@ -264,16 +476,16 @@ export async function runAutoOcr(opts: {
     // one geometry snapshot for render and box conversion: a rotation between
     // the two awaits must not remap boxes through different axes
     const geom = opts.geom(origIdx)
-    const png = await opts.render(opts.doc, origIdx, geom)
+    const image = await opts.render(opts.doc, origIdx, geom)
     // a cancel after the render must not pay for the engine call
     if (opts.signal.aborted) return finish('cancelled', done)
-    if (!png) {
+    if (!image || (typeof image !== 'string' && image.byteLength === 0)) {
       remaining.delete(origIdx)
       continue // no bitmap; the next page may still render
     }
     let lines: PdfOcrLine[] | null
     try {
-      lines = await opts.ocrPage(png)
+      lines = await opts.ocrPage(image)
     } catch {
       remaining.delete(origIdx)
       continue // this page failed; the rest may still recognize
@@ -290,38 +502,62 @@ export async function runAutoOcr(opts: {
   return finish('complete', done)
 }
 
-/** Transparent selectable overlay; spans are re-projected through the live geometry,
-    so zoom and unsaved rotations need no re-recognition */
-export function OcrTextLayer({
-  data,
-  geom,
-  scale,
-}: {
+export interface OcrTextLayerProps {
   data: OcrPageData
   geom: PageGeom
   scale: number
-}): ReactElement {
+  /** Scan patches covering erased/moved words on this page; filtered here so
+      callers keep `data` referentially stable for React.memo */
+  covers?: readonly [number, number, number, number][]
+}
+
+function sameGeom(a: PageGeom, b: PageGeom): boolean {
   return (
-    <div className="pdf-ocr-layer">
-      {data.words.map((w, i) => {
-        const box = pdfRectToCss(geom, w.rect, scale)
-        const fontPx = Math.max(box.height, 1)
-        const measured = measurePt(w.text, fontPx, 'sans-serif')
-        return (
-          <span
-            key={i}
-            style={{
-              left: box.left,
-              top: box.top,
-              fontSize: fontPx,
-              transform: `scaleX(${measured > 0 ? box.width / measured : 1})`,
-            }}
-          >
-            {w.text}
-            {w.spaceAfter ? ' ' : ''}
-          </span>
-        )
-      })}
-    </div>
+    a.pw === b.pw &&
+    a.ph === b.ph &&
+    a.rot === b.rot &&
+    (a.x0 ?? 0) === (b.x0 ?? 0) &&
+    (a.y0 ?? 0) === (b.y0 ?? 0) &&
+    (a.userUnit ?? 1) === (b.userUnit ?? 1)
   )
 }
+
+/** Transparent selectable overlay; spans are re-projected through the live geometry,
+    so zoom and unsaved rotations need no re-recognition. Memoized so unrelated
+    App re-renders (e.g. offscreen OCR page completions) do not re-render visible spans. */
+export const OcrTextLayer = memo(
+  function OcrTextLayer({ data, geom, scale, covers }: OcrTextLayerProps): ReactElement {
+    const words =
+      covers && covers.length > 0
+        ? data.words.filter((w) => !coveredByScanPatch(w.rect, covers))
+        : data.words
+    return (
+      <div className="pdf-ocr-layer">
+        {words.map((w, i) => {
+          const box = pdfRectToCss(geom, w.rect, scale)
+          const fontPx = Math.max(box.height, 1)
+          const measured = measurePt(w.text, fontPx, 'sans-serif')
+          return (
+            <span
+              key={i}
+              style={{
+                left: box.left,
+                top: box.top,
+                fontSize: fontPx,
+                transform: `scaleX(${measured > 0 ? box.width / measured : 1})`,
+              }}
+            >
+              {w.text}
+              {w.spaceAfter ? ' ' : ''}
+            </span>
+          )
+        })}
+      </div>
+    )
+  },
+  (prev, next) =>
+    prev.data === next.data &&
+    prev.covers === next.covers &&
+    prev.scale === next.scale &&
+    sameGeom(prev.geom, next.geom),
+)

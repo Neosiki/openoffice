@@ -750,7 +750,7 @@ export type CommitSaveResult =
    * not be carried into the written one (`memosLost` is the HWPX count).
    */
   | { ok: true; path: string; backupPath?: string; tailsLost?: true; memosLost?: number }
-  | { ok: false; error: string }
+  | { ok: false; error: string; reason?: 'backup_dir' }
 
 export type BeginSubmissionSaveResult =
   | { ok: true; path: string; format: HwpFormat }
@@ -763,7 +763,7 @@ export interface CommitSubmissionSaveOptions {
 
 export type CommitSubmissionSaveResult =
   | { ok: true; path: string; backupPath?: string; tailsLost?: true }
-  | { ok: false; error: string; reason?: 'same_as_open' }
+  | { ok: false; error: string; reason?: 'same_as_open' | 'backup_dir' }
 
 /**
  * A tab the engine saved without a width, as the editor can find it again: the body
@@ -1075,6 +1075,8 @@ export interface HwpApi {
   onAutoSaveDefaultChanged(handler: (value: AutoSaveDefault) => void): () => void
   /** AI panel side and text size (Settings › General in the shell) */
   getAiPanelPrefs(): Promise<AiPanelPrefs>
+  /** zoom (percent) a newly opened document starts at — Settings → General in the shell */
+  getDocDefaultZoom?(): Promise<number>
   setAiPanelPrefs(patch: Partial<AiPanelPrefs>): Promise<AiPanelPrefs>
   onAiPanelPrefsChanged(handler: (prefs: AiPanelPrefs) => void): () => void
   getAiSettings(): Promise<AiSettings>

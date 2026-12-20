@@ -16,7 +16,7 @@ import {
   textInsertPreviewStyle,
 } from './text-edit-preview'
 import type { LocalTextEdit, LocalTextInsert } from './text-edit-preview'
-import { STROKE_WIDTH } from './view-config'
+import { MAX_THUMB_RENDER_PIXELS, STROKE_WIDTH } from './view-config'
 import type { StampInput } from '../shared/ipc'
 
 interface RenderTaskHandle {
@@ -29,6 +29,7 @@ interface RenderedThumb {
   pageNo: number
   rotationDelta: number
   rasterW: number
+  deviceDpr: number
 }
 
 function releaseCanvasPixels(canvas: HTMLCanvasElement): void {
@@ -64,12 +65,14 @@ export function PdfThumb({
       releaseCanvasPixels(canvas)
       return
     }
+    const deviceDpr = window.devicePixelRatio || 1
     const rendered = renderedRef.current
     if (
       rendered?.doc === doc &&
       rendered.pageNo === pageNo &&
       rendered.rotationDelta === rotationDelta &&
-      rendered.rasterW === rasterW
+      rendered.rasterW === rasterW &&
+      rendered.deviceDpr === deviceDpr
     ) {
       return
     }
@@ -88,16 +91,20 @@ export function PdfThumb({
         const rotation = (page.rotate + rotationDelta) % 360
         const scale = rasterW / page.getViewport({ scale: 1, rotation }).width
         const viewport = page.getViewport({ scale, rotation })
-        const dpr = Math.min(window.devicePixelRatio || 1, 2)
-        canvas.width = Math.floor(viewport.width * dpr)
-        canvas.height = Math.floor(viewport.height * dpr)
+        const dpr = Math.min(
+          deviceDpr,
+          2,
+          Math.sqrt(MAX_THUMB_RENDER_PIXELS / Math.max(1, viewport.width * viewport.height)),
+        )
+        canvas.width = Math.max(1, Math.floor(viewport.width * dpr))
+        canvas.height = Math.max(1, Math.floor(viewport.height * dpr))
         renderTask = page.render({
           canvas,
           viewport,
           transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
         })
         await renderTask.promise
-        if (!disposed) renderedRef.current = { doc, pageNo, rotationDelta, rasterW }
+        if (!disposed) renderedRef.current = { doc, pageNo, rotationDelta, rasterW, deviceDpr }
       } catch {
         if (!disposed) renderedRef.current = null
       } finally {

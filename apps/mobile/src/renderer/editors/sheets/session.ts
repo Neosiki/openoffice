@@ -62,6 +62,7 @@ function desktopApiFor(client: MobileClient) {
 export interface OpenSheetsWorkbookInput {
   readonly client: MobileClient
   readonly session: MobileDocSession
+  readonly isUntitled?: boolean
   readonly recoveryBytesBase64?: string
   readonly unlock?: (copy: {
     readonly path: string
@@ -87,6 +88,7 @@ export async function openSheetsWorkbook(
       session: input.session,
       owner,
       locale: uiLang(),
+      ...(input.isUntitled === undefined ? {} : { isUntitled: input.isUntitled }),
       ...(input.recoveryBytesBase64 === undefined
         ? {}
         : { recoveryBytesBase64: input.recoveryBytesBase64 }),

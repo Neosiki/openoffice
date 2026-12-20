@@ -2,6 +2,8 @@
 
 GenOffice là bộ ứng dụng văn phòng chạy trên máy của bạn: một cửa sổ, một hàng thẻ, chứa tám trình soạn thảo — Docs (xử lý văn bản), Sheets (bảng tính), Slides (trình chiếu), PDF, Markdown và văn bản thuần, HTML, HWP/HWPX (tài liệu Hangul) và sơ đồ tư duy (.xmind). Mỗi trình soạn thảo mở và lưu tập tin theo định dạng riêng của nó: .docx, .xlsx, .pptx, .pdf, .md, .html, .hwp/.hwpx và .xmind. Chỉnh sửa không cần mạng; các tính năng AI thì cần. Trình chỉnh sửa sơ đồ tư duy cũng nhập tệp FreeMind và Freeplane (.mm) thành sơ đồ mới, được lưu dưới dạng .xmind.
 
+- **Sao chép dưới dạng ảnh** (`Ctrl+Shift+C` / `⌘⇧C`) Trong sơ đồ tư duy, lệnh sao chép phần đã chọn hoặc toàn bộ trang tính hiện tại vào bảng tạm dưới dạng PNG.
+
 ## Tổng quan giao diện
 
 Cửa sổ gồm ba phần:

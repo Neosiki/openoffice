@@ -46,7 +46,7 @@ import {
   readAsDataUrl,
   type PictureAnchor,
 } from './picture-paste'
-import { startSheetShapeDraw } from './shape-draw'
+import { isLineDrawKind, startSheetShapeDraw, type DrawRectPx } from './shape-draw'
 import {
   a1RangeRef,
   a1RowRangeRef,
@@ -443,7 +443,9 @@ export function startShapeDraw(ctx: VisualActionContext, shapeType: string): voi
     ctx.setMessage(t('appShapeNeedsFile'))
     return
   }
-  startSheetShapeDraw(runtime, shapeType, (anchor) => insertShapeAtAnchor(ctx, shapeType, anchor))
+  startSheetShapeDraw(runtime, shapeType, (anchor, direction) =>
+    insertShapeAtAnchor(ctx, shapeType, anchor, direction),
+  )
 }
 
 /** Insert a gallery shape at an explicit twoCellAnchor (draw-mode commit). */
@@ -451,6 +453,7 @@ export function insertShapeAtAnchor(
   ctx: VisualActionContext,
   shapeType: string,
   anchor: WorkbookVisualObject['anchor'],
+  direction?: Pick<DrawRectPx, 'flipH' | 'flipV'>,
 ): void {
   const runtime = ctx.univerRef.current
   const state = ctx.lazyWorkbookRef.current
@@ -465,7 +468,14 @@ export function insertShapeAtAnchor(
     kind: 'shape',
     anchor,
     shapeType,
-    fillColor: '#DDEBF7',
+    ...(isLineDrawKind(shapeType) ? { lineColor: '#4472C4' } : { fillColor: '#DDEBF7' }),
+    ...(isLineDrawKind(shapeType) && direction
+      ? {
+          flipH: direction.flipH ?? false,
+          // The line preset starts at the top left; the gallery connectors start at the bottom left.
+          flipV: shapeType === 'line' ? Boolean(direction.flipV) : !direction.flipV,
+        }
+      : {}),
   }
   pushVisualAddUndo(ctx, runtime, state, visual)
   ctx.setPendingEdits(journalSize(state.editJournal))

@@ -2,13 +2,14 @@
  * Excel-parity shape draw mode for the grid: picking a shape in the ribbon
  * gallery arms a crosshair over the sheet; a single click inserts the
  * predefined 1x1 inch shape at the click point, a drag draws a custom-size one
- * (Shift constrains to a square, Esc cancels). The gesture rectangle is
+ * (Shift constrains shapes to a square and lines to 45° increments; Esc cancels).
+ * The gesture rectangle is
  * resolved into a twoCellAnchor by walking real row/column sizes from the
  * viewport's top-left cell.
  */
 import { BooleanNumber } from '@univerjs/core'
 import { IRenderManagerService, SHEET_VIEWPORT_KEY } from '@univerjs/engine-render'
-import { shapeClipCss } from '@genoffice/ui'
+import { shapeClipCss, shapePreviewPath } from '@genoffice/ui'
 import type { UniverRuntime } from './univer-state'
 import { EMU_PER_PIXEL, walkMarker, type AnchorMarker } from './WorkbookVisuals'
 import type { WorkbookVisualObject } from '../shared/desktop-api'
@@ -24,19 +25,34 @@ export interface DrawRectPx {
   y: number
   w: number
   h: number
+  flipH?: boolean
+  flipV?: boolean
 }
 
-/** Drag rectangle in viewport px; Shift locks a square grown in the drag direction. */
+const LINE_DRAW_KINDS = new Set(['line', 'lineArrow', 'lineArrowDouble', 'lineBent', 'lineCurved'])
+
+export function isLineDrawKind(kind: string): boolean {
+  return LINE_DRAW_KINDS.has(kind)
+}
+
+/** Drag rectangle in viewport px, with the endpoints preserved for lines. */
 export function resolveDrawRect(
   x1: number,
   y1: number,
   x2: number,
   y2: number,
   shift: boolean,
+  kind = '',
 ): DrawRectPx {
   let dx = x2 - x1
   let dy = y2 - y1
-  if (shift) {
+  const line = isLineDrawKind(kind)
+  if (shift && line) {
+    const length = Math.hypot(dx, dy)
+    const angle = (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI) / 4
+    dx = Math.round(length * Math.cos(angle))
+    dy = Math.round(length * Math.sin(angle))
+  } else if (shift) {
     const side = Math.max(Math.abs(dx), Math.abs(dy))
     dx = dx < 0 ? -side : side
     dy = dy < 0 ? -side : side
@@ -46,6 +62,8 @@ export function resolveDrawRect(
     y: Math.min(y1, y1 + dy),
     w: Math.abs(dx),
     h: Math.abs(dy),
+    ...(line && dx < 0 ? { flipH: true } : {}),
+    ...(line && dy < 0 ? { flipV: true } : {}),
   }
 }
 
@@ -189,7 +207,10 @@ const cancelStore = (): Record<string, (() => void) | undefined> =>
 export function startSheetShapeDraw(
   runtime: UniverRuntime,
   prst: string,
-  commit: (anchor: WorkbookVisualObject['anchor']) => void,
+  commit: (
+    anchor: WorkbookVisualObject['anchor'],
+    direction?: Pick<DrawRectPx, 'flipH' | 'flipV'>,
+  ) => void,
 ): void {
   cancelStore()[CANCEL_KEY]?.()
   const host = document.getElementById('univer-container')
@@ -200,29 +221,51 @@ export function startSheetShapeDraw(
   let cur: { x: number; y: number } | null = null
   let shift = false
   let ghost: HTMLDivElement | null = null
+  let ghostPath: SVGPathElement | null = null
+  const line = isLineDrawKind(prst)
 
   const updateGhost = () => {
     if (!start || !cur) return
     if (Math.hypot(cur.x - start.x, cur.y - start.y) <= CLICK_THRESHOLD_PX) return
-    const r = resolveDrawRect(start.x, start.y, cur.x, cur.y, shift)
+    const r = resolveDrawRect(start.x, start.y, cur.x, cur.y, shift, prst)
     if (!ghost) {
       ghost = document.createElement('div')
       ghost.style.position = 'fixed'
       ghost.style.zIndex = '9999'
       ghost.style.pointerEvents = 'none'
-      // Ghost of the default light-blue shape the gesture will insert
-      ghost.style.background = 'rgba(221,235,247,0.75)'
-      ghost.style.border = '1px solid #9db8d4'
+      if (line) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+        svg.setAttribute('width', '100%')
+        svg.setAttribute('height', '100%')
+        svg.style.overflow = 'visible'
+        ghostPath = document.createElementNS(svg.namespaceURI, 'path') as SVGPathElement
+        ghostPath.setAttribute('fill', 'none')
+        ghostPath.setAttribute('stroke', 'var(--accent)')
+        svg.appendChild(ghostPath)
+        ghost.appendChild(svg)
+      } else {
+        ghost.style.background = 'rgba(221,235,247,0.75)'
+        ghost.style.border = '1px solid #9db8d4'
+      }
       ghost.style.boxSizing = 'border-box'
       document.body.appendChild(ghost)
     }
-    const clip = shapeClipCss(prst, r.w, r.h)
-    ghost.style.clipPath = clip?.clipPath ?? ''
-    ghost.style.borderRadius = clip?.borderRadius ?? ''
+    if (ghostPath) {
+      ghostPath.setAttribute('d', shapePreviewPath(prst, r.w, r.h) ?? '')
+      // Gallery paths start at the lower left, while the drag can start at any corner.
+      ghostPath.setAttribute(
+        'transform',
+        `translate(${r.flipH ? r.w : 0} ${r.flipV ? 0 : r.h}) scale(${r.flipH ? -1 : 1} ${r.flipV ? 1 : -1})`,
+      )
+    } else {
+      const clip = shapeClipCss(prst, r.w, r.h)
+      ghost.style.clipPath = clip?.clipPath ?? ''
+      ghost.style.borderRadius = clip?.borderRadius ?? ''
+    }
     ghost.style.left = `${r.x}px`
     ghost.style.top = `${r.y}px`
-    ghost.style.width = `${r.w}px`
-    ghost.style.height = `${r.h}px`
+    ghost.style.width = `${line ? Math.max(1, r.w) : r.w}px`
+    ghost.style.height = `${line ? Math.max(1, r.h) : r.h}px`
   }
 
   const onMouseDown = (e: MouseEvent) => {
@@ -247,10 +290,10 @@ export function startSheetShapeDraw(
     const isClick = Math.hypot(e.clientX - s.x, e.clientY - s.y) <= CLICK_THRESHOLD_PX
     const rect = isClick
       ? clickInsertRect(runtime, s.x, s.y)
-      : resolveDrawRect(s.x, s.y, e.clientX, e.clientY, e.shiftKey)
+      : resolveDrawRect(s.x, s.y, e.clientX, e.clientY, e.shiftKey, prst)
     cleanup()
     const anchor = rectToAnchor(runtime, rect)
-    if (anchor) commit(anchor)
+    if (anchor) commit(anchor, isClick ? undefined : rect)
   }
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {

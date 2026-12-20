@@ -201,5 +201,5 @@ export const fr = {
   presentFullscreen: 'Plein écran',
   presentNewTab: 'Nouvel onglet',
   base64Badge: '[données Base64 · {size}]',
-  base64Tooltip: 'Données Base64 (env. {size})',
+  base64Tooltip: 'Afficher les données Base64 (env. {size})',
 } satisfies Record<keyof typeof zh, string>

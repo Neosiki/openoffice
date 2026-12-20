@@ -95,7 +95,7 @@ describe('AiWorkSteps hiddenFromSteps filtering', () => {
     })
 
     const summaryBtn = container.querySelector<HTMLButtonElement>('.ai-work-group-summary')!
-    expect(summaryBtn.textContent).toContain(aiPanelText('en', 'workedSteps', { n: 2 }))
+    expect(summaryBtn.textContent).toContain(aiPanelText('en', 'workFailed'))
     expect(container.querySelector('.ai-work-group-summary-icon.error')).not.toBeNull()
 
     const rows = [...container.querySelectorAll('.ai-step-row')]

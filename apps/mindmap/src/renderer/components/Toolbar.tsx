@@ -107,6 +107,7 @@ export interface ToolbarProps {
   onZoomFit(): void
   onToggleAi(): void
   onExport(format: ExportFormat): void
+  onCopyImage(): void
   /** "make another document from this one": the shell's make window with this map */
   onMakeFromDocument(): void
   onOpenPrintDialog(initialDestination?: string): void
@@ -418,7 +419,7 @@ export function Toolbar(p: ToolbarProps) {
             >
               <IconFit />
             </ToolButton>
-            <ExportMenu disabled={p.disabled} onExport={p.onExport} />
+            <ExportMenu disabled={p.disabled} onExport={p.onExport} onCopyImage={p.onCopyImage} />
           </div>
         </div>
         {/* "make another document from this one", after its own separator */}

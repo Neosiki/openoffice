@@ -61,6 +61,7 @@ import { BLANK_SLIDE_XML } from './blank'
 import { escapeXmlAttr, hasContentTypeOverride, maxRelationshipIdNumber } from './xml-utils'
 import { elementSpid } from './animation'
 import { stripStaleEmbeddedFonts } from './embedded-fonts'
+import { pruneDanglingContentTypeOverrides } from './resource-cleanup'
 import { ensureCreationId, matchesElementRef } from './identity'
 import { listMasterParts, parseMasterPart } from './master-edit'
 import type {
@@ -764,10 +765,11 @@ export async function savePptx(opened: OpenedPptx): Promise<Uint8Array> {
  *
  * Prefer this for anything that lands on disk: savePptx has to assemble the whole
  * package into one contiguous buffer, which on a large deck fails outright with
- * "Array buffer allocation failed". Streaming keeps peak memory to a chunk at a
- * time. JSZip throws stream errors from inside its own scheduled callbacks, so the
- * stream's 'error' event — not just the returned promise — has to be handled or the
- * throw escapes as an uncaught exception and takes the process down.
+ * "Array buffer allocation failed". Streaming entry-by-entry avoids allocating
+ * one contiguous buffer for the entire package. JSZip throws stream errors from
+ * inside its own scheduled callbacks, so the stream's 'error' event — not just
+ * the returned promise — has to be handled or the throw escapes as an uncaught
+ * exception and takes the process down.
  *
  * The stream truncates `filePath` before its first chunk lands, so a caller that
  * replaces an existing deck hands this a sibling temp path and renames it over the
@@ -777,11 +779,15 @@ export async function savePptx(opened: OpenedPptx): Promise<Uint8Array> {
 export async function savePptxToFile(opened: OpenedPptx, filePath: string): Promise<void> {
   const { createWriteStream } = await import('node:fs')
   const { pipeline } = await import('node:stream/promises')
+  // streamFiles: false still streams entry-by-entry to disk without building a
+  // single contiguous package buffer, while writing CRC32/sizes in every local
+  // file header instead of bit 3 data descriptors. PowerPoint 2007/2010 reject
+  // bit 3 data descriptors, and STORE + data descriptor is invalid for LibreOffice.
   const source = buildZip(opened).generateNodeStream({
     type: 'nodebuffer',
     compression: 'DEFLATE',
     compressionOptions: { level: 6 },
-    streamFiles: true,
+    streamFiles: false,
   })
   try {
     await pipeline(source, createWriteStream(filePath))
@@ -859,6 +865,7 @@ function slideIsDirty(s: Slide): boolean {
 function buildZip(opened: OpenedPptx): JSZip {
   const { deck, archive } = opened
   stripStaleEmbeddedFonts(deck, archive)
+  pruneDanglingContentTypeOverrides(archive)
   const patched = new Map<string, string>()
   for (const s of deck.slides) {
     if (slideIsDirty(s)) patched.set(s.path, patchSlideXml(s))

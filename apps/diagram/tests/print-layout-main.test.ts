@@ -6,7 +6,7 @@
  * session; the arranged result prints, previews and saves through the shared
  * module. Electron is faked: no window opens and nothing is printed.
  */
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -255,6 +255,33 @@ describe('the diagram main process', () => {
     expect(prefs).toMatchObject({ sandbox: true, contextIsolation: true, nodeIntegration: false })
   })
 
+  it('prints unarranged pages themselves from a window of the diagram session', async () => {
+    const file = join(dir, 'print.html')
+    const plain = await diagramHandlers().writePlainPages!(event, JOB, dir)
+    expect(plain!.html).toBe(buildPrintHtml(PAGES, 'Flow', true))
+    // A4: the wide second page is turned onto the same upright paper
+    expect(plain!.html).toContain('@page p2 { size: 8.27in 11.69in; margin: 0; }')
+    expect(plain!.html).toMatch(/\.p2 \{ width: 11\.69in; height: 8\.27in; .*rotate\(90deg\); \}/)
+    expect(plain!.widthPt).toBeCloseTo(595.44, 2)
+    expect(plain!.heightPt).toBeCloseTo(841.68, 2)
+    writeFileSync(file, plain!.html)
+    const win = diagramHandlers().createPlainWindow!(event)
+    await win.loadFile(file)
+    expect(windows).toHaveLength(1)
+    // the same session and one-time address as the plain print: outside requests stay refused
+    expect(windows[0]!.options.webPreferences).toMatchObject({
+      partition: DIAGRAM_PARTITION,
+      sandbox: true,
+    })
+    expect(windows[0]!.url).toMatch(/^drawio-app:\/\/editor\/__ieum\/print\/[0-9a-f]{32}$/)
+    expect(windows[0]!.html).toBe(plain!.html)
+    win.destroy()
+    expect(windows[0]!.destroyed).toBe(true)
+    await expect(diagramHandlers().writePlainPages!(event, undefined, dir)).rejects.toThrow(
+      /bad print/,
+    )
+  })
+
   it('saves where the PDF export would, under the diagram name', async () => {
     saveDialog.mockResolvedValueOnce({ canceled: false, filePath: 'C:/Out/flow' })
     expect(await diagramHandlers().pickSavePath(event, JOB)).toBe('C:/Out/flow.pdf')
@@ -277,6 +304,7 @@ describe('the diagram print layout channels', () => {
       ipcMain: ipc,
       renderJobPdf: render,
       createPrintWindow: () => faces,
+      createPlainWindow: () => new FacesWindow(),
       pickSavePath: async () => null,
       runner,
       platform: 'linux',
@@ -301,6 +329,7 @@ describe('the diagram print layout channels', () => {
       ipcMain: ipc,
       renderJobPdf: render,
       createPrintWindow: () => new FacesWindow(),
+      createPlainWindow: () => new FacesWindow(),
       pickSavePath: pick,
       runner,
     })
@@ -333,6 +362,7 @@ describe('the diagram print layout channels', () => {
       ipcMain: ipc,
       renderJobPdf: render,
       createPrintWindow: () => new FacesWindow(),
+      createPlainWindow: () => new FacesWindow(),
       pickSavePath: async () => null,
       runner,
     })

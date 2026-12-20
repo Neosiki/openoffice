@@ -199,11 +199,16 @@ OpenAI, and their terms can change.
 
 ## Images, pictures and search
 
-- **Image generation** works when you have entered the key of an image
-  provider under **Settings → AI → Advanced**, or when the Codex program on
-  this PC is signed in with a paid ChatGPT plan; pictures made through Codex
-  are charged to that plan. ChatGPT connected directly in the app does not
-  make images. Without either, slides use pictures found by search instead.
+- **Image generation** works with any one of these:
+  - a paid ChatGPT plan signed in to the Codex program on this PC
+  - a connected Google Antigravity (your Google AI plan), only when you ask
+    inside the app, never for terminal commands or MCP
+  - the key of an image provider entered under **Settings → AI → Advanced**
+
+  Pictures made through Codex or Antigravity count against that plan. ChatGPT
+  connected directly in the app does not make images. Without any of them,
+  slides use pictures found by search instead.
+
 - **Looking at pictures**: a picture you attach is shown to the AI you are
   using, subscription included. Video and sound analysis need a key-based
   provider that supports video.
@@ -260,6 +265,11 @@ Installers are published on the
 [Releases page](https://github.com/pblsketch/ieumoffice/releases) as
 `IeumOffice-Setup-<version>.exe`, for 64-bit Windows 10 and 11. If that page
 is still empty, no release has been published yet; build from source instead.
+
+You can also get it from [Microsoft Store](https://apps.microsoft.com/detail/9N4S71CQXZWH). The Store version is
+signed by Microsoft, so it installs without the warnings below or a Smart App
+Control block, and the Store keeps it updated. New versions reach the Store a
+little after the GitHub release, once Microsoft has reviewed them.
 
 **The installer is not code-signed.** Windows will warn that the publisher is
 unknown, typically with a "Windows protected your PC" window in which you
@@ -358,7 +368,9 @@ check fails, nothing happens and the app keeps working. To check yourself, use
 (**Help → Check for Updates…** on a Mac). Pre-release versions are offered
 only when you choose the beta channel under **Settings → About**. The Mac build
 installs updates itself when it sits in Applications; the Linux `deb` and `rpm`
-installs only tell you about a new version.
+installs only tell you about a new version. The Windows version from Microsoft
+Store is updated by the Store, and **Check for Updates…** opens the Store's
+updates page.
 
 ## Building from source
 
@@ -420,9 +432,9 @@ project easy to take.
   the Windows proxy setting. Claude Code and Codex are separate programs: they
   see only the proxy environment variables (`HTTPS_PROXY` and the like), not a
   proxy that is set in Windows alone.
-- **Image generation needs a key or a paid ChatGPT plan**: either the key
-  of an image provider, or the Codex program on this PC signed in with a
-  paid ChatGPT plan (Plus or higher), as described above.
+- **Image generation needs a plan or a key**: a paid ChatGPT plan (Plus or
+  higher) signed in to Codex, a connected Google Antigravity, or the key of
+  an image provider, as described above.
 - **Translations.** 20 of the 22 interface languages are machine-translated
   and have not been reviewed by native speakers.
 - **Hiding does not reach everywhere.** Parts you hid from AI in the

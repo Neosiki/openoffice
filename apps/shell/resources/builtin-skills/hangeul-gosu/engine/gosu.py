@@ -1386,7 +1386,7 @@ class Book(Deco, Blocks, Show, School, Thinking):
                       open(out_path + '.images.json', 'w', encoding='utf8'), ensure_ascii=False, indent=1)
         json.dump({'heads': self.heads, 'toc': bool(self._toc), 'cover': self._has_cover, 'num_after_toc': self._num_after_toc,
                    'footnote_pages': self._fn_pages, 'captions': self._cap_pages, 'flex': self._flex,
-                   'loose': getattr(self, '_loose_pages', False)},
+                   'loose': getattr(self, '_loose_pages', False), 'quoted': getattr(self, '_quoted', [])},
                   open(out_path + '.heads.json', 'w', encoding='utf8'), ensure_ascii=False)
         json.dump(self.marks, open(out_path + '.marks.json', 'w', encoding='utf8'), ensure_ascii=False)      # 쪽 표지: 자동 쪽 채움용
         return out_path

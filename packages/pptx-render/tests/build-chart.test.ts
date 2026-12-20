@@ -372,6 +372,39 @@ describe('buildChartNode', () => {
     expect(l1.stroke).toBe('#000000')
   })
 
+  it('data labels keep quoted literal text around the number (no ×100 for a quoted %)', () => {
+    const model: ChartModel = {
+      kind: 'bar',
+      barDir: 'col',
+      categories: ['a', 'b'],
+      series: [
+        {
+          name: 's1',
+          color: '#111111',
+          values: [42.5, 67.5],
+          plotKind: 'bar',
+          dataLabels: true,
+          dataLabelFmt: '0.0"%"',
+        },
+        {
+          name: 's2',
+          color: '#999999',
+          values: [0.425, 1200],
+          plotKind: 'bar',
+          dataLabels: true,
+          dataLabelFmt: '"약 "#,##0.0%" 증가"',
+        },
+      ],
+      valAxis: { min: 0, max: 2000 },
+    }
+    const node = buildChartNode('r_lit', 'elit', model, box, vp, metrics)!
+    const texts = node.labels.map((l) => l.text)
+    expect(texts).toContain('42.5%')
+    expect(texts).toContain('67.5%')
+    expect(texts).toContain('약 42.5% 증가')
+    expect(texts).toContain('약 120,000.0% 증가')
+  })
+
   it('a point dLbl with a:noFill clears the series label box', () => {
     const model: ChartModel = {
       kind: 'bar',

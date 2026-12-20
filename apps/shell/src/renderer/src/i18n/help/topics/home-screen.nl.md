@@ -4,7 +4,7 @@ Start is de beginpagina van GenOffice: een navigatiebalk links; rechts de tegels
 
 ## Navigatie in de zijbalk
 
-- **Recent**: bestanden die je onlangs hebt geopend. Elke rij draagt zijn moment — vandaag, gisteren of de datum.
+- **Recent**: bestanden die je onlangs hebt geopend. Elke rij draagt zijn moment — vandaag, gisteren of de datum. Via Instellingen → Algemeen kunt u de lijst op Start verbergen of het bijhouden uitschakelen. U kunt de lijst ook hier wissen.
 - **Favorieten**: bestanden die je hebt gemarkeerd. Beweeg over een bestandsrij en klik op de ster om het toe te voegen of te verwijderen. **Naar groep verplaatsen** in het ⋯-menu sorteert bestanden met ster in genoemde groepen; de Sterren-weergave filtert erop.
 - **Gebruikershandleiding**: opent deze handleiding.
 - **Ask AI**: het kennisbank-paneel — stel vragen en krijg antwoorden met citaten uit uw bestanden met ster (zie beneden).

@@ -13,7 +13,13 @@ export {
   connectorAttachText,
   type ConnectorAttachStringKey,
 } from './strings-attach-menu'
-export { AiWorkSteps, type AiWorkStep, type AiWorkStepsProps } from './AiWorkSteps'
+export { workByTurn } from './work-by-turn'
+export {
+  AiWorkSteps,
+  aiStepRunningLabel,
+  type AiWorkStep,
+  type AiWorkStepsProps,
+} from './AiWorkSteps'
 export { AiReplyFooter, type AiReplyFooterProps } from './AiReplyFooter'
 export { AiScrollToBottom, useScrollToBottom, type ScrollToBottomState } from './AiScrollToBottom'
 export { AI_PANEL_STRINGS, aiPanelText, type AiPanelStringKey } from './strings-ai-panel'
@@ -469,6 +475,7 @@ export {
   aiSubscriptionVendorName,
   aiUsagePercent,
   formatAiResetTime,
+  freeSolarStopText,
   isAiBlockedRunKind,
   type AiBlockedRunKind,
   type AiConnectPromptView,
@@ -540,7 +547,7 @@ export {
   AiSubscriptionCard,
   type AiSubscriptionCardActions,
 } from './AiSubscriptionCard'
-export { AiConnectGuide } from './AiConnectGuide'
+export { AiConnectGuide, type AiConnectGuideSolar } from './AiConnectGuide'
 export {
   AI_CONNECT_PATHS,
   AI_CONNECT_STEPS,
@@ -556,6 +563,16 @@ export {
   type AiConnectStepsView,
 } from './connect-guide'
 export { AiBlockedNotice } from './AiBlockedNotice'
+export { FreeSolarKeyRow, FREE_SOLAR_KEY_DONE_MS } from './FreeSolarKeyRow'
+export {
+  FreeSolarAgeLine,
+  FreeSolarConsent,
+  FreeSolarNotice,
+  FreeSolarStartTerms,
+  FreeSolarTermsLine,
+  useFreeSolarDataConsent,
+} from './FreeSolarTerms'
+export { FREE_SOLAR_LOW_QUOTA, freeSolarLowRemaining, useFreeSolarStatus } from './use-free-solar'
 export { AiRunStopNotice } from './AiRunStopNotice'
 export {
   runContinueNote,
@@ -832,3 +849,5 @@ export {
   type StalledRunSummaryLabels,
   type StalledRunSummaryTool,
 } from './strings-stalled-summary'
+
+export { usePanelDocuments } from './use-panel-documents'

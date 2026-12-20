@@ -196,5 +196,5 @@ export const ms = {
   presentFullscreen: 'Skrin penuh',
   presentNewTab: 'Tab baharu',
   base64Badge: '[data Base64 · {size}]',
-  base64Tooltip: 'Data Base64 (~{size})',
+  base64Tooltip: 'Tunjukkan data Base64 (kira-kira {size})',
 } satisfies Record<keyof typeof zh, string>

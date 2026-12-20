@@ -51,14 +51,7 @@ import { toastUnlessStatus } from '../journal/statusLines'
 import type { SheetsGridAccess } from '../workspace/slots'
 import { countSelectionCfRules } from './cfModel'
 import { ConditionalFormatSheet } from './ConditionalFormatSheet'
-import {
-  findInWorkbook,
-  replaceable,
-  replaceHit,
-  revealHit,
-  type FindHit,
-  type FindOptions,
-} from './find'
+import { findInWorkbook, replaceHits, revealHit, type FindHit, type FindOptions } from './find'
 import {
   colorCommand,
   fontFamilyChoices,
@@ -663,13 +656,32 @@ function FindSheet({
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (options.text.trim().length > 0) void search()
+    if (!busy && options.text.trim().length > 0) void search()
+  }
+
+  const applyReplacements = async (targets: readonly FindHit[]) => {
+    const mine = ++generation.current
+    setBusy(true)
+    try {
+      return await replaceHits(
+        grid.runtime,
+        grid.lazyWorkbookRef,
+        targets,
+        options,
+        replaceText,
+        () => generation.current === mine && !saveRuns(),
+      )
+    } finally {
+      if (generation.current === mine) setBusy(false)
+    }
   }
 
   const replaceOne = async () => {
     const hit = hits?.[index]
-    if (!hit || saveRuns()) return
-    if (!replaceHit(grid.runtime, hit, options, replaceText)) {
+    if (!hit || busy || saveRuns()) return
+    const count = await applyReplacements([hit])
+    if (count === null) return
+    if (count === 0) {
       host.showToast(pcT('dlgFrReplaceFailed'))
       return
     }
@@ -677,14 +689,13 @@ function FindSheet({
   }
 
   const replaceAll = async () => {
-    const all = await search()
-    if (saveRuns()) return
-    let count = 0
-    for (const hit of all) {
-      if (replaceable(hit, options) && replaceHit(grid.runtime, hit, options, replaceText)) {
-        count += 1
-      }
-    }
+    if (busy || saveRuns()) return
+    const pending = search()
+    const mine = generation.current
+    const all = await pending
+    if (generation.current !== mine || saveRuns()) return
+    const count = await applyReplacements(all)
+    if (count === null) return
     host.showToast(pcT('dlgFrReplacedAll', { count }))
     await search()
   }

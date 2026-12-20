@@ -70,7 +70,7 @@ python3 tools/build.py spec.json out.hwpx --fit --check --json-result out.result
 ```
 
 - 파이썬 스크립트의 `tools/autofit.py … --tails`와 같은 일을 한다. 설계서로 되풀이해 만들고 렌더러로 그려 보며 쪽마다 줄 간격을 바꿔 계획한 쪽에 내용을 맞추고(장·절 제목이 쪽 아래에 홀로 남거나 한두 줄만 다음 쪽으로 넘어가지 않게), 한두 글자만 넘어간 꼬리 줄의 자간을 좁힌다.
-- 렌더러는 `tools/render.py`다(`bash tools/setup_renderer.sh`, 또는 다른 쪽 그리기 명령 `GOSU_RENDER_CMD`, `refs/external-tools.md`). 렌더러가 센 실제 쪽수를 알린다.
+- 렌더러는 `tools/render.py`다(`bash tools/setup_renderer.sh`, 윈도는 `python tools/setup_renderer.py`, 또는 다른 쪽 그리기 명령 `GOSU_RENDER_CMD`, `refs/external-tools.md`). 렌더러가 센 실제 쪽수를 알린다.
 - 쪽마다 `["page", n]`이 있어야 쪽을 채운다. 없으면 쪽 채움은 건너뛰고 꼬리 줄만 정리한다.
 - 렌더러가 없거나 실패하면 채움 없이 만들고 그렇다고 알린 뒤 0으로 끝난다. 이때 쪽수는 어림(±7%)이다.
 - 상태는 `<출력>.fit.json`, `<출력>.tight.json`에 남는다. 렌더러 없이 같은 모양으로 다시 만들려면 설계서에 `"fit_state": "out.hwpx.fit.json"`, `"tight_state": "out.hwpx.tight.json"`을 적는다(설계서 파일 기준 경로).

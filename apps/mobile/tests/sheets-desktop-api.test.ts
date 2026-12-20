@@ -306,6 +306,56 @@ describe('opening a workbook on the phone', () => {
       args: { path: '/work/a.xlsx' },
     })
   })
+
+  it('does not seed a blank workbook when an existing .xlsx copies as 0 bytes', async () => {
+    const files = { mobile_sheets_copy_session_to_temp: { path: '/work/empty.xlsx', size: 0 } }
+    const { client, sent } = fakeClient(
+      () => ({ ok: false, error: { code: 'workbook_error', message: 'invalid Zip archive' } }),
+      files,
+    )
+    await expect(
+      openMobileWorkbook(client, new MobileWorkbookSessions(), {
+        session: { ...session('xlsx'), uriHint: 'empty.xlsx' },
+        isUntitled: false,
+        locale: 'ko',
+      }),
+    ).rejects.toThrow('invalid Zip archive')
+    expect(sent.some((call) => call.command === 'mobile_sheets_temp_write_bytes')).toBe(false)
+    expect(sent.at(-1)).toEqual({
+      command: 'mobile_sheets_temp_delete',
+      args: { path: '/work/empty.xlsx' },
+    })
+  })
+
+  it('seeds a blank workbook when a brand-new untitled .xlsx has 0 bytes', async () => {
+    const files = { mobile_sheets_copy_session_to_temp: { path: '/work/new.xlsx', size: 0 } }
+    const { client, sent } = fakeClient(
+      () => ({ ok: true, result: { ...openResult, sheets: [sheetMeta()] } }),
+      files,
+    )
+    const file = await openMobileWorkbook(client, new MobileWorkbookSessions(), {
+      session: session('xlsx'),
+      isUntitled: true,
+      locale: 'ko',
+    })
+    expect(sent.some((call) => call.command === 'mobile_sheets_temp_write_bytes')).toBe(true)
+    expect(file.fileBytes).toBeGreaterThan(0)
+  })
+
+  it('opens a workbook whose name uses macOS NFD Hangul decomposition', async () => {
+    const nfdName = '매출보고서.xlsx'.normalize('NFD')
+    const files = { mobile_sheets_copy_session_to_temp: { path: '/work/nfd.xlsx', size: 1024 } }
+    const { client } = fakeClient(
+      () => ({ ok: true, result: { ...openResult, sheets: [sheetMeta()] } }),
+      files,
+    )
+    const file = await openMobileWorkbook(client, new MobileWorkbookSessions(), {
+      session: { ...session('xlsx'), name: nfdName, uriHint: nfdName },
+      isUntitled: false,
+      locale: 'ko',
+    })
+    expect(file.name).toBe(nfdName)
+  })
 })
 
 describe('installing the phone desktop API', () => {

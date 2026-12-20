@@ -16,6 +16,7 @@ pub use recovery::{RecoveryEntry, RecoveryStore};
 pub use session::{MobileDocFormat, MobileDocSession, persistent_doc_key, untitled_doc_key};
 pub use thumbnails::{ThumbnailCache, ThumbnailPayload};
 
+use crate::ai::chats::MobileAiChatStore;
 use crate::commands::readers::store::ReaderStore;
 use crate::error::{MobileError, MobileErrorCode, MobileResult};
 use crate::hwp::{
@@ -339,6 +340,7 @@ pub struct MobileFileService {
     backups: HwpBackupStore,
     prefs: PrefsStore,
     readers: Arc<ReaderStore>,
+    chats: Arc<MobileAiChatStore>,
     sessions: Mutex<SessionSlots>,
     backed_up_keys: Mutex<BTreeSet<String>>,
     fail_backup_for_test: AtomicBool,
@@ -356,6 +358,7 @@ impl MobileFileService {
             MobileError::with_detail(MobileErrorCode::InternalError, "mobile.storage.initFailed", e.to_string())
         })?;
         let readers = Arc::new(ReaderStore::new(&app_data_dir));
+        let chats = Arc::new(MobileAiChatStore::new(&app_data_dir, Some(bridge.as_ref())));
         let print_staging = PrintStagingService::new();
         if let Ok(dirs) = bridge.native_dirs() {
             print_staging.cleanup_stale_print_dir(&dirs.cache_dir);
@@ -370,6 +373,7 @@ impl MobileFileService {
             backups: HwpBackupStore::new(app_data_dir.clone()),
             prefs: PrefsStore::new(app_data_dir.clone()),
             readers,
+            chats,
             folders: home::FolderStore::new(&app_data_dir),
             favorites: home::FavoriteStore::new(&app_data_dir),
             sessions: Mutex::new(SessionSlots::default()),
@@ -383,6 +387,10 @@ impl MobileFileService {
 
     pub fn reader_store(&self) -> Arc<ReaderStore> {
         self.readers.clone()
+    }
+
+    pub fn chat_store(&self) -> Arc<MobileAiChatStore> {
+        self.chats.clone()
     }
 
     /// Promotes a staged pending session to active once the WebView has committed the switch.
@@ -1859,7 +1867,7 @@ impl MobileFileService {
     }
 
     /// Moves everything keyed by a renamed document (recent and favorite rows, the recovery
-    /// copy, HWP backups, saved reader positions, and active/pending sessions) to its new
+    /// copy, HWP backups, saved reader positions, the AI conversation, and active/pending sessions) to its new
     /// location. Returns the new docKey.
     pub(crate) fn rekey_document(
         &self,
@@ -1875,6 +1883,8 @@ impl MobileFileService {
         self.backups
             .rekey(old_key, old_uri, &new_key, new_uri, new_name)?;
         self.readers.rekey(old_key, &new_key)?;
+        // a conversation that stays behind is only not found; the rename itself went through
+        let _ = self.chats.rekey(old_key, &new_key);
         {
             let mut keys = self.backed_up_keys.lock().unwrap();
             if keys.remove(old_key) {

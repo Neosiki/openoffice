@@ -1,15 +1,11 @@
 import type { zh } from './zh'
 
 export const de = {
-  homeSetGeneralTitle: 'Allgemein',
-  homeSetEditorsTitle: 'Editoren',
   homeSetEditorsHint:
     'Ausgeschaltete Editoren fehlen in der Liste für neue Dokumente. Sind alle aus, gelten alle als an.',
   homeSetEditorHwp: 'HWP',
   homeSetEditorMarkdown: 'Markdown',
   homeSetEditorPdfTools: 'PDF-Werkzeuge',
-  homeSetCardsTitle: 'Neue Dokumente auf dem Startbildschirm',
-  homeSetCardShow: '{name} auf dem Startbildschirm zeigen',
   homeSetCardUp: '{name} nach oben',
   homeSetCardDown: '{name} nach unten',
   homeSetKeepScreenOn: 'Bildschirm beim Lesen anlassen',
@@ -29,7 +25,6 @@ export const de = {
   homeSetFolderRemoveBody:
     'Die {count} Einträge unter Zuletzt und Favoriten für Dateien in diesem Ordner werden ebenfalls entfernt. Die Dateien selbst bleiben erhalten.',
   homeSetBackupsTotal: 'Gesamt {size}',
-  homeSetStorageTitle: 'Speicher',
   homeSetStorageRecovery: 'Wiederherstellungskopien',
   homeSetStorageTemp: 'Temporäre Dateien',
   homeSetStorageBackups: 'HWP-Originalsicherungen',
@@ -59,4 +54,39 @@ export const de = {
   homeSetStorageClearReceivedTitle: 'Kopien empfangener Dateien löschen?',
   homeSetStorageClearReceivedBody:
     'Sie verschwinden aus der Liste der zuletzt geöffneten Dateien. Die Originale in der sendenden App bleiben. Das gerade geöffnete Dokument bleibt erhalten.',
+  homeSetAiGroup: 'KI',
+  homeSetAiNone: 'Keine KI in Verwendung',
+  homeSetScreenGroup: 'Anzeige',
+  homeSetDocsGroup: 'Dokumente',
+  homeSetHelpGroup: 'Hilfe und Info',
+  homeSetKindsTitle: 'Dokumenttypen',
+  homeSetKindsAll: 'Alle eingeschaltet',
+  homeSetKindsSome: '{count} von {total} eingeschaltet',
+  homeSetKindsCreate: 'Typen, die Sie erstellen können',
+  homeSetKindsRead: 'Lesen und Werkzeuge',
+  homeSetKindsReadNote:
+    'Beim Öffnen einer Datei eines ausgeschalteten Typs wird zuerst gefragt, ob er eingeschaltet werden soll.',
+  homeSetKindsReorder: 'Reihenfolge ändern',
+  homeSetKindsUnlisted: 'Nicht in der Liste „Neu erstellen“',
+  homeSetFoldersNone: 'Keine Ordner verknüpft',
+  homeSetFoldersCount: 'Verknüpfte Ordner: {count}',
+  homeSetStoragePage: 'Speicher und Sicherungen',
+  homeSetStorageUsed: '{size} belegt',
+  homeSetStorageLead: 'Ihre Dokumentdateien bleiben unverändert, wenn Sie hier etwas löschen.',
+  homeSetStorageClearable: 'Kann gelöscht werden',
+  homeSetStorageKeep: 'Kopien zum Wiederherstellen',
+  homeSetStorageEmpty: 'Leer',
+  homeSetStorageReceivedNote: 'Nach dem Löschen nicht mehr unter „Zuletzt“',
+  homeSetStorageRecoveryNote: 'Nicht gespeicherte Änderungen',
+  homeSetBackupDeleteTitle: 'Sicherung von {name} löschen?',
+  homeSetBackupDeleteBody:
+    'Eine gelöschte Sicherung lässt sich nicht wiederherstellen. Das aktuelle Dokument bleibt unverändert.',
+  homeSetKeyRemoveTitle: 'Verbindung zu {name} entfernen?',
+  homeSetKeyRemoveBody:
+    'Der auf diesem Gerät gespeicherte Schlüssel wird gelöscht. Um ihn wieder zu verwenden, müssen Sie ihn neu eingeben.',
+  homeSetServerRemoveBody:
+    'Die auf diesem Gerät gespeicherte Serveradresse und der Schlüssel werden gelöscht. Um den Server wieder zu verwenden, müssen Sie beides neu eingeben.',
+  homeSetGuideTitle: 'Anleitung',
+  homeSetGuideDesc: 'Öffnen, Bearbeiten, Teilen, Berechtigungen',
+  homeSetAboutTitle: 'Über diese App',
 } as const satisfies Record<keyof typeof zh, string>

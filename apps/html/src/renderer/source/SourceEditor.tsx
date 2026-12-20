@@ -10,15 +10,8 @@ import {
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
-import { External, buildExtensions, highlight } from './cm-setup'
-import {
-  CM_LARGE_DOC_BYTES,
-  base64Decorations,
-  createModeCompartments,
-  reconfigureEditorMode,
-  refreshBase64Decorations,
-  type ModeCompartments,
-} from './cm-perf'
+import { External, buildExtensions, setSourceVisible } from './cm-setup'
+import { base64Decorations, refreshBase64Decorations } from './cm-perf'
 import { addAiRanges, aiHighlightField, clearAiRanges } from './cm-highlight'
 import { cmFindTarget } from './find-target'
 import { useI18n } from '../i18n/locale'
@@ -67,7 +60,7 @@ interface Props {
   onChange: (text: string) => void
   onCursor: (cursor: CursorInfo) => void
   onBeforeReplace?: () => void
-  /** when false (preview-only mode), heavy language/gutter/base64 extensions defer until visible */
+  /** when false (preview-only mode), heavy language/gutter extensions defer until visible */
   visible?: boolean
   /** only the editor's own transactions report changes; External-annotated ones are already known to the caller */
   className?: string
@@ -90,27 +83,20 @@ interface MenuState {
   y: number
 }
 
-function resolveVisible(host: HTMLElement | null, explicit?: boolean): boolean {
-  if (typeof explicit === 'boolean') return explicit
-  return !host?.closest('.workspace.view-preview')
-}
-
 export const SourceEditor = memo(
   forwardRef<SourceEditorHandle, Props>(function SourceEditor(
-    { initialText, onChange, onCursor, onBeforeReplace, visible, className, onRedact },
+    { initialText, onChange, onCursor, onBeforeReplace, visible = true, className, onRedact },
     ref,
   ) {
     const { lang, t } = useI18n()
     const hostRef = useRef<HTMLDivElement>(null)
     const viewRef = useRef<EditorView | null>(null)
     const findTargetRef = useRef<FindTarget | null>(null)
-    const compartmentsRef = useRef<ModeCompartments | null>(null)
     const docListeners = useRef(new Set<() => void>())
     const onChangeRef = useRef(onChange)
     const onCursorRef = useRef(onCursor)
     const onBeforeReplaceRef = useRef(onBeforeReplace)
     const visibleRef = useRef(visible)
-    const resolvedVisibleRef = useRef(true)
     onChangeRef.current = onChange
     onCursorRef.current = onCursor
     onBeforeReplaceRef.current = onBeforeReplace
@@ -127,11 +113,6 @@ export const SourceEditor = memo(
     useEffect(() => {
       const host = hostRef.current
       if (!host) return
-      const initialVisible = resolveVisible(host, visibleRef.current)
-      resolvedVisibleRef.current = initialVisible
-      const initialLarge = initialText.length >= CM_LARGE_DOC_BYTES
-      const compartments = createModeCompartments(highlight, initialVisible, initialLarge)
-      compartmentsRef.current = compartments
 
       const scheduleCursor = () => {
         if (cursorRafRef.current !== null) return
@@ -149,27 +130,12 @@ export const SourceEditor = memo(
         parent: host,
         state: EditorState.create({
           doc: initialText,
-          extensions: buildExtensions(scheduleCursor, {
-            compartments,
-            initialLarge,
-            initialVisible,
-          }),
+          extensions: buildExtensions(scheduleCursor, visibleRef.current),
         }),
         dispatchTransactions: (trs, v) => {
           v.update(trs)
           const docChanged = trs.some((tr) => tr.docChanged)
           if (docChanged) {
-            const nextLarge = v.state.doc.length >= CM_LARGE_DOC_BYTES
-            if (nextLarge !== compartments.currentLarge) {
-              queueMicrotask(() => {
-                if (viewRef.current === v && compartmentsRef.current === compartments) {
-                  reconfigureEditorMode(v, compartments, {
-                    visible: resolvedVisibleRef.current,
-                    large: v.state.doc.length >= CM_LARGE_DOC_BYTES,
-                  })
-                }
-              })
-            }
             if (trs.some((tr) => tr.docChanged && !tr.annotation(External))) {
               onChangeRef.current(v.state.doc.toString())
             }
@@ -186,26 +152,7 @@ export const SourceEditor = memo(
         },
         () => onBeforeReplaceRef.current?.(),
       )
-
-      // When `visible` is omitted, track the enclosing `.workspace` class so preview-only mode defers extensions
-      let observer: MutationObserver | null = null
-      const workspace = host.closest('.workspace')
-      if (workspace && typeof MutationObserver !== 'undefined') {
-        observer = new MutationObserver(() => {
-          if (typeof visibleRef.current === 'boolean') return
-          const nextVisible = !workspace.classList.contains('view-preview')
-          if (nextVisible === resolvedVisibleRef.current) return
-          resolvedVisibleRef.current = nextVisible
-          reconfigureEditorMode(view, compartments, {
-            visible: nextVisible,
-            large: view.state.doc.length >= CM_LARGE_DOC_BYTES,
-          })
-        })
-        observer.observe(workspace, { attributes: true, attributeFilter: ['class'] })
-      }
-
       return () => {
-        observer?.disconnect()
         if (cursorRafRef.current !== null) {
           window.cancelAnimationFrame(cursorRafRef.current)
           cursorRafRef.current = null
@@ -213,7 +160,6 @@ export const SourceEditor = memo(
         view.destroy()
         viewRef.current = null
         findTargetRef.current = null
-        compartmentsRef.current = null
       }
       // the document is seeded once; later external replacements go through setDoc
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -221,14 +167,7 @@ export const SourceEditor = memo(
 
     useEffect(() => {
       const view = viewRef.current
-      const compartments = compartmentsRef.current
-      if (!view || !compartments) return
-      const nextVisible = resolveVisible(hostRef.current, visible)
-      resolvedVisibleRef.current = nextVisible
-      reconfigureEditorMode(view, compartments, {
-        visible: nextVisible,
-        large: view.state.doc.length >= CM_LARGE_DOC_BYTES,
-      })
+      if (view) setSourceVisible(view, visible)
     }, [visible])
 
     useEffect(() => {
@@ -340,9 +279,10 @@ export const SourceEditor = memo(
           view.dispatch({ effects: [clearAiRanges.of(null)] })
         },
         aiRanges() {
-          const field = viewRef.current?.state.field(aiHighlightField, false)
+          const view = viewRef.current
+          if (!view) return []
           const ranges: Array<[number, number]> = []
-          field?.between(0, viewRef.current!.state.doc.length, (from, to) => {
+          view.state.field(aiHighlightField).between(0, view.state.doc.length, (from, to) => {
             ranges.push([from, to])
           })
           return ranges

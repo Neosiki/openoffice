@@ -1,0 +1,24 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" IgnorableNamespaces="uap rescap">
+  <Identity Name="Junil.243559DCD0E51" Publisher="CN=F79CC9B7-FA2E-4C78-B60B-068AB9A1EACA" Version="__VERSION__" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>이음오피스</DisplayName>
+    <PublisherDisplayName>Junil</PublisherDisplayName>
+    <Logo>StoreAssets\Logo50.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-US" />
+    <Resource Language="ko-KR" />
+  </Resources>
+  <Applications>
+    <Application Id="IeumOffice" Executable="IeumOffice.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="이음오피스" Description="IeumOffice" Square150x150Logo="StoreAssets\Logo150.png" Square44x44Logo="StoreAssets\Logo44.png" BackgroundColor="transparent" />
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

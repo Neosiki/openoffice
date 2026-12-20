@@ -47,6 +47,32 @@ export interface PrintPage {
   readonly colEnd: number
 }
 
+export interface PrintCellPosition {
+  readonly row: number
+  readonly column: number
+}
+
+/// 0-based index of the first laid-out page containing `cell`, or null when the
+/// cell sits outside every printed area. Repeated title rows/columns match any
+/// page whose opposite axis covers the cell.
+export function findCellPageIndex(
+  pages: readonly PrintPage[],
+  cell: PrintCellPosition,
+  titles?: {
+    readonly titleRows?: IndexSpan | null | undefined
+    readonly titleColumns?: IndexSpan | null | undefined
+  },
+): number | null {
+  const rowInTitle = inSpan(titles?.titleRows ?? null, cell.row)
+  const colInTitle = inSpan(titles?.titleColumns ?? null, cell.column)
+  const index = pages.findIndex((page) => {
+    const rowMatches = rowInTitle || (cell.row >= page.rowStart && cell.row <= page.rowEnd)
+    const colMatches = colInTitle || (cell.column >= page.colStart && cell.column <= page.colEnd)
+    return rowMatches && colMatches
+  })
+  return index >= 0 ? index : null
+}
+
 /// Splits `indices` into bands that fit `capacity`, starting a new band at
 /// every manual break. A single index taller than the capacity still gets a
 /// band of its own.
