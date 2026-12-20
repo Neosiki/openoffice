@@ -13,6 +13,13 @@
       "integrity": "sha512-pCmXjnf0KQWd0b6mUwQiN0Rgf5DBqKiCDHa/zxNDFuQIOTg42GZPSXNohER/kvwZNFKxLXmFZz4Frv74VsYOkg=="
     }
   ],
+  "detector": {
+    "name": "silero-vad",
+    "version": "6.2",
+    "file": "silero-vad-v6.2-F32.gguf",
+    "url": "https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/a9b2d61c20ae4ddf3644edb34969e8185a485448/silero-vad-v6.2-F32.gguf",
+    "integrity": "sha256-DYcagAxCD91dGxejrqQpbRw5YI8P9KkpXrdkV+sciOY="
+  },
   "platforms": {
     "win32-x64": [
       {

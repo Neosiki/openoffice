@@ -16,9 +16,9 @@
   - `own-words.mjs`: 도구의 화면 글 대신 보일 우리 글.
   - `titles.mjs`: 제목의 꾸밈, 움직임, 글꼴 목록. `film-titles.mjs`: AI의 제목 명령(`add_title`, `edit_title`). 사람이 꾸밈을 눌러 넣은 것과 같은 클립을 만든다.
   - `film-looks.mjs`: AI의 전환·필터 명령. 계산은 도구의 코드(`out/kit/edit-model.mjs`)가 한다.
-  - `speech.mjs`: 도구의 "이 PC의 서비스" 자리에 앱의 받아쓰기를 넣고(`hearWith`), AI의 자막 만들기를 처리한다. `speech-run.mjs`: 실제로 받아 적는 프로세스. 소리를 조용한 곳에서 90초 안쪽으로 나눠 듣는다.
+  - `speech.mjs`: 도구의 "이 PC의 서비스" 자리에 앱의 받아쓰기를 넣고(`hearWith`), AI의 자막 만들기를 처리한다. 실제로 받아 적는 것은 `packages/speech`다.
   - `fast-export.mjs`, `frame-check.mjs`: 내보내기. 컷과 자막, 제목만 있는 구간은 FFmpeg가 파일에서 바로 읽고, 효과가 있는 구간은 숨은 창이 그린다. `title-overlays.mjs`: 제목을 영상에서 떼어 내 투명한 그림으로 얹는다. 가만히 있는 동안은 한 장, 움직이는 동안만 프레임마다 한 장이다.
-- `src/main/`: 탭, 전용 세션, 서버와 주고받기, 숨은 창(`film-page.ts`), 주소 규칙(`video-guard.ts`), 받아쓰기(`speech.ts`: 묻기·받기·멈추기·지우기, `speech-model.ts`: 모델 파일). 껍데기 앱의 메인 번들에 함께 묶인다.
+- `src/main/`: 탭, 전용 세션, 서버와 주고받기, 숨은 창(`film-page.ts`), 주소 규칙(`video-guard.ts`), 받아쓰기(`speech.ts`: 묻기·받기·멈추기·지우기. 모델과 차례는 `packages/speech`에서 녹음 노트와 함께 쓴다). 껍데기 앱의 메인 번들에 함께 묶인다.
 - `src/renderer/`: 편집 화면 틀(iframe), 공용 AI 창, 내보내기 상태 줄, 받아쓰기 질문과 진행(`SpeechStatus.tsx`).
 
 ## 지킬 것
