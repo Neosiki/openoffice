@@ -87,7 +87,10 @@ public final class HearService {
 
     private func tellChanged() {
         let now = HearCore.now()
-        let writes = now["resting"] as? Bool == false ? now["current"] as? Json : nil
+        // Comparing voices is nothing anybody waits for: the note has its text, so the screen may go
+        // dark, and a death is nothing to tell of. `NoteDoc` counts how often it is tried.
+        let writes = (now["resting"] as? Bool == false ? now["current"] as? Json : nil)
+            .flatMap { $0["quiet"] as? Bool == true ? nil : $0 }
         remember(writes)
         // Not while it stands still for a recording, or for want of a network: that can take hours.
         let comes = fetch.map { $0.waiting == nil && !records.value } ?? false

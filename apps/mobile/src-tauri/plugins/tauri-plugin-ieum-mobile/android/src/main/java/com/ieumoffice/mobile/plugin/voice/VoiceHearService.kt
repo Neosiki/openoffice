@@ -178,7 +178,8 @@ class VoiceHearService : Service() {
 
     private fun ended(line: JSONObject) {
         ends.put(line)
-        if (!seen()) notices?.ended(line.getString("why"), ofNote = !line.isNull("session"))
+        // Comparing voices is nothing anybody waits for: the note had its text before.
+        if (!seen() && !line.optBoolean("quiet")) notices?.ended(line.getString("why"), ofNote = !line.isNull("session"))
     }
 
     /** Whether a screen of the app is there to show it. */

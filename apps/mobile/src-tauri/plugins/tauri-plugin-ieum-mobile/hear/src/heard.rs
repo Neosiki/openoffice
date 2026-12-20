@@ -3,7 +3,7 @@
 //! means. The file only ever grows, so nothing that was heard is lost when the
 //! phone ends the app; here it is read only to know where to go on.
 
-use std::fs::{File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::Path;
 
@@ -31,6 +31,8 @@ pub struct Progress {
     /// There is a first record.
     pub begun: bool,
     pub voices: bool,
+    /// It is known which voices are one person.
+    pub alike: bool,
     /// Everything before this has been heard.
     pub next_ms: u64,
 }
@@ -51,12 +53,13 @@ impl Progress {
                 if record["models"].is_object() {
                     *self = Self {
                         begun: true,
-                        voices: false,
                         next_ms: from.round() as u64,
+                        ..Self::default()
                     };
                 }
             }
             Some("voices") if self.begun => self.voices |= record["stretches"].is_array(),
+            Some("alike") if self.voices => self.alike |= record["groups"].is_array(),
             Some("piece") if self.begun && record["words"].is_array() => {
                 let (Some(start), Some(end)) = (time("startMs"), time("endMs")) else {
                     return;
@@ -94,6 +97,22 @@ impl Hold {
 pub struct HeardFile {
     file: File,
     pub progress: Progress,
+    /// Who speaks when, once that is known.
+    pub stretches: Option<Vec<Stretch>>,
+}
+
+/// The stretches in a record `voices`, or in what `note.json` has under that name. A note whose text
+/// is saved keeps only that (`FolderNote.voices` in `packages/voice-note/src/doc/host.ts`).
+fn stretches_of(record: &Value) -> Option<Vec<Stretch>> {
+    let mut stretches = Vec::<Stretch>::deserialize(&record["stretches"]).ok()?;
+    stretches.retain(|s| s.start_ms < s.end_ms);
+    Some(stretches)
+}
+
+/// The voices of a note whose text is saved.
+pub fn kept_voices(session: &Path) -> Option<Vec<Stretch>> {
+    let note = fs::read(session.join("note.json")).ok()?;
+    stretches_of(&serde_json::from_slice::<Value>(&note).ok()?["voices"])
 }
 
 impl HeardFile {
@@ -107,13 +126,28 @@ impl HeardFile {
                 .open(path)?;
             let mut bytes = Vec::new();
             file.read_to_end(&mut bytes)?;
-            let mut progress = Progress::default();
+            let mut heard = Self {
+                file,
+                progress: Progress::default(),
+                stretches: None,
+            };
             for line in bytes.split(|b| *b == b'\n') {
-                progress.add(&String::from_utf8_lossy(line));
+                heard.took(&String::from_utf8_lossy(line));
             }
-            Ok(Self { file, progress })
+            Ok(heard)
         };
         opened().map_err(|_| Trouble::Disk)
+    }
+
+    fn took(&mut self, line: &str) {
+        let had = self.progress.voices;
+        self.progress.add(line);
+        if self.progress.voices && !had {
+            self.stretches = serde_json::from_str(line)
+                .ok()
+                .as_ref()
+                .and_then(stretches_of);
+        }
     }
 
     /// The line break in front keeps a torn line from swallowing the one that follows it.
@@ -123,7 +157,7 @@ impl HeardFile {
         written
             .and_then(|()| self.file.sync_data())
             .map_err(|_| Trouble::Disk)?;
-        self.progress.add(&line);
+        self.took(&line);
         Ok(())
     }
 
@@ -137,6 +171,11 @@ impl HeardFile {
         self.add(&json!({ "kind": "voices", "stretches": stretches }))
     }
 
+    /// Voices that are one person, in groups. Empty: no two are.
+    pub fn alike(&mut self, groups: &[Vec<i32>]) -> Result<(), Trouble> {
+        self.add(&json!({ "kind": "alike", "groups": groups }))
+    }
+
     pub fn piece(&mut self, piece: &Piece) -> Result<(), Trouble> {
         let mut record = json!(piece);
         record["kind"] = "piece".into();
@@ -147,7 +186,6 @@ impl HeardFile {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     fn piece(start_ms: u64, end_ms: u64) -> Piece {
         Piece {
@@ -187,9 +225,13 @@ mod tests {
             Progress {
                 begun: true,
                 voices: true,
+                alike: false,
                 next_ms: 30_000
             }
         );
+        assert_eq!(file.stretches.as_ref().map(Vec::len), Some(1));
+        file.alike(&[vec![1, 2]]).unwrap();
+        assert!(file.progress.alike);
         file.piece(&piece(30_000, 60_000)).unwrap();
         // One that leaves a hole, and one that was there already.
         file.piece(&piece(70_000, 80_000)).unwrap();
