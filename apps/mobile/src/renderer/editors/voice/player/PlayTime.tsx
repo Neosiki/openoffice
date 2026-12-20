@@ -20,7 +20,8 @@ export function PlayTime({
     [player],
   )
   return (
-    <span className="voice-num">
+    // The time that is heard stands first in every language.
+    <span className="voice-num" dir="ltr">
       <span ref={now} /> / {formatNoteTime(durationMs)}
     </span>
   )

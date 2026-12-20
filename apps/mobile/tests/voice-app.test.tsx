@@ -365,6 +365,16 @@ describe('writing down', () => {
 })
 
 describe('the settings', () => {
+  it('have help about voice notes, with the names of the buttons', async () => {
+    await openApp()
+    await press(named('설정'))
+    await press('settings-open-guide')
+    await press('home-help-article-voice')
+    const help = byId('home-help-article-voice-body')!.textContent
+    expect(help).toContain('[나중에]를 고른 녹음은 홈의 "저장하지 않은 녹음"에 있어요.')
+    expect(help).toContain('"글만"을 고르면 소리가 빠져요.')
+  })
+
   it('delete the models after a question', async () => {
     await openApp()
     await press(named('설정'))

@@ -1,5 +1,5 @@
 /**
- * A sound in pieces of about two minutes. The player of an old phone does not know how
+ * A sound in pieces of two minutes or less. The player of an old phone does not know how
  * a note keeps its sound, so each piece is made readable when it is wanted, and the
  * next one a little ahead.
  */
@@ -10,8 +10,12 @@ import {
 import type { AudioSegment, Lane } from '@genoffice/voice-note'
 
 const PIECE_MS = 120_000
-/** So far from there a piece may end where nobody speaks. */
-const MAY_MOVE_MS = 20_000
+/**
+ * Two minutes of AAC take the phone more than a second, and the person waits for them at
+ * every place they tap. Other kinds take a tenth of that, so they keep the fewer breaks.
+ */
+const SLOW_PIECE_MS = 30_000
+const SLOW = /\.(m4a|mp4|aac)$/i
 /** The one that is heard, and one on each side. */
 const KEPT = 3
 
@@ -24,19 +28,24 @@ interface Piece {
   soundStartMs: number
 }
 
-/** Where the pieces of one sound end: in quiet places, as a short break is heard between them. */
+/**
+ * Where the pieces of one sound end: in quiet places, as a short break is heard between
+ * them. For one, a piece may be a sixth longer or shorter.
+ */
 export function pieceEnds(
   startMs: number,
   endMs: number,
   lanes: readonly Pick<Lane, 'startMs' | 'endMs'>[],
+  pieceMs = PIECE_MS,
 ): number[] {
+  const mayMoveMs = pieceMs / 6
   const spoken = spokenStretches(lanes)
   const quiet = spoken.slice(1).map((next, i) => (spoken[i]!.endMs + next.startMs) / 2)
   const ends: number[] = []
   let from = startMs
-  while (endMs - from > PIECE_MS + MAY_MOVE_MS) {
-    const wanted = from + PIECE_MS
-    const near = quiet.filter((atMs) => Math.abs(atMs - wanted) < MAY_MOVE_MS)
+  while (endMs - from > pieceMs + mayMoveMs) {
+    const wanted = from + pieceMs
+    const near = quiet.filter((atMs) => Math.abs(atMs - wanted) < mayMoveMs)
     const best = near.sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))[0]
     from = Math.round(best ?? wanted)
     ends.push(from)
@@ -58,7 +67,12 @@ export class SoundPieces {
     private readonly make: (file: string, fromMs: number, toMs: number) => Promise<Blob>,
   ) {
     this.pieces = audio.flatMap(({ file, startMs, durationMs }) => {
-      const ends = pieceEnds(startMs, startMs + durationMs, lanes)
+      const ends = pieceEnds(
+        startMs,
+        startMs + durationMs,
+        lanes,
+        SLOW.test(file) ? SLOW_PIECE_MS : PIECE_MS,
+      )
       return ends.map((endMs, i) => ({
         file,
         startMs: i === 0 ? startMs : ends[i - 1]!,
