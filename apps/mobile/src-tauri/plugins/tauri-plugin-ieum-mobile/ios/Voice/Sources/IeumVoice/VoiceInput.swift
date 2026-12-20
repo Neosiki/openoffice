@@ -30,12 +30,15 @@ public struct VoiceSound {
     }
 }
 
-/// Why a microphone did not open, in the core's words.
-public enum VoiceInputError: String, Error {
-    case failed
-    case notAllowed = "not-allowed"
-    /// The system does it only while the app is in front.
-    case needsPerson = "needs-person"
+/// Why a microphone did not open.
+public enum VoiceInputError: Error, Equatable {
+    /// The person has not allowed it.
+    case notAllowed
+    /// It is not there any more.
+    case missing
+    /// iOS said no, with this number. The numbers do not tell what helps: the same refusal comes
+    /// under several of them.
+    case system(Int)
 }
 
 /// Where the sound comes from. An iPhone hears one microphone at a time, so there is one input, and
@@ -43,14 +46,21 @@ public enum VoiceInputError: String, Error {
 public protocol VoiceInput: AnyObject {
     /// Called from a thread of the input's own.
     var heard: ((VoiceSound) -> Void)? { get set }
-    /// The stream broke off by itself: the route or the format changed. Opening it again helps.
+    /// The route or the format changed, and the stream may have broken off: `isRunning` tells. Called
+    /// from a thread of the system's.
     var stopped: (() -> Void)? { get set }
+    var isRunning: Bool { get }
 
     /// Best first.
     func microphones(_ texts: VoiceTexts) -> [VoiceMicrophone]
-    /// Opens this microphone, or moves to it, and returns the one that is heard now.
-    func open(_ id: String?, _ texts: VoiceTexts) throws -> VoiceMicrophone
+    /// Opens this microphone, or moves to it, and returns the one that is heard now. `alone`: other
+    /// apps' sound stops for it.
+    func open(_ id: String?, _ texts: VoiceTexts, alone: Bool) throws -> VoiceMicrophone
+    /// Lets other apps' sound go on beside the open microphone again.
+    func share()
     func close()
+    /// The system's sound service has started anew, and everything it was told is forgotten.
+    func reset()
     /// Gives the sound system back to other apps.
     func release()
 }

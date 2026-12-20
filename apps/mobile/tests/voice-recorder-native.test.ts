@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -104,10 +105,55 @@ describe('the iPhone voice recorder in the project', () => {
     expect(on.text).toMatch(
       /<key>UIBackgroundModes<\/key>\s*<array>\s*<string>audio<\/string>\s*<\/array>/,
     )
+    const app = join(made, 'apple/ieumoffice-mobile_iOS')
+    expect(read(app, 'ko.lproj/InfoPlist.strings')).toMatch(
+      /CFBundleName[\s\S]*"NSMicrophoneUsageDescription" = "/,
+    )
+    // Apple takes no app that uses these without a reason.
+    const reasons = read(app, 'PrivacyInfo.xcprivacy')
+    for (const reason of ['C617.1', 'CA92.1', 'E174.1', '35F9.1']) {
+      expect(reasons.match(new RegExp(reason.replace('.', '\\.'), 'g')), reason).toHaveLength(1)
+    }
     if (released) return
     // Going back leaves nothing behind, or the store would ask what the app records.
     delete process.env.IEUM_IOS_VOICE_TEST
-    expect(plist.apply().text).not.toMatch(/Microphone|UIBackgroundModes|IOS_VOICE/)
+    plist.apply()
+    expect(without()).toEqual(TODAY)
+  })
+
+  /** Every text file that the script has written into the Xcode project, by its path. */
+  function without() {
+    const files = readdirSync(made!, { recursive: true, encoding: 'utf8' })
+      .map((path) => path.replaceAll('\\', '/'))
+      .filter((path) => /\.(plist|strings|xcprivacy|entitlements)$/.test(path))
+      .sort()
+    return Object.fromEntries(
+      files.map((path) => [path, createHash('sha256').update(read(made!, path)).digest('hex')]),
+    )
+  }
+
+  /**
+   * What the app in the App Store had before there were voice notes: the same script and files at
+   * `61fb23859` of `main`, on the same empty project. Whoever changes one of them for another
+   * reason takes the new hash after a look that no microphone is in it.
+   */
+  const TODAY = {
+    'apple/ieumoffice-mobile_iOS/IeumOfficeMobile.entitlements':
+      '66daadcb1b7f6084a84f60192e8b36d118f90076bf69e67a37565c21ad6f1ed2',
+    'apple/ieumoffice-mobile_iOS/Info.plist':
+      '45cd245407c870dd1aeed8a49caf456bee2d42eaadc1e28f673dead996825bb5',
+    'apple/ieumoffice-mobile_iOS/PrivacyInfo.xcprivacy':
+      'd93cec3da746f5254a19248577b73e4bb348ba8ee7bba29657215fa47dca3eb1',
+    'apple/ieumoffice-mobile_iOS/ko.lproj/InfoPlist.strings':
+      'b8d7c112123172d1d55041dfa756f11e4a1be6b6be405f0da41adf002d7ed35e',
+  }
+
+  it('changes nothing in a build without them', () => {
+    if (hasIosVoice({})) return
+    made = mkdtempSync(join(tmpdir(), 'ieum-ios-voice-'))
+    infoPlist().write()
+    applyIosConfig(made)
+    expect(without()).toEqual(TODAY)
   })
 
   it('compiles the recorder into no other build', () => {

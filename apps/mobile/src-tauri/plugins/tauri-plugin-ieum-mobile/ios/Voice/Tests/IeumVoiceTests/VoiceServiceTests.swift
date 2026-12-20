@@ -9,13 +9,14 @@ private final class TestBoard: VoiceBoard {
     struct Note: Equatable {
         let title: String
         let after: TimeInterval
+        let loud: Bool
     }
     private let held = Locked<[String: Note]>([:])
     var notes: [String: Note] { held.value }
 
-    func put(_ key: String, title: String, text: String, after: TimeInterval, session: String) {
-        XCTAssertFalse(title.isEmpty || text.isEmpty || text.contains("{}"), key)
-        held.value[key] = Note(title: title, after: after)
+    func put(_ key: String, _ note: VoiceNote, after: TimeInterval, session: String) {
+        XCTAssertFalse(note.title.isEmpty || note.text.isEmpty || note.text.contains("{}"), key)
+        held.value[key] = Note(title: note.title, after: after, loud: note.loud)
     }
 
     func take(_ keys: [String]) {
@@ -30,6 +31,8 @@ final class VoiceServiceTests: XCTestCase {
     private var root: URL!
     private var memory: UserDefaults!
     private var awake = Locked(0)
+    /// What iOS calls when the time it gave is over.
+    private var over = Locked<(() -> Void)?>(nil)
     private var service: VoiceService!
     private var news: [String] = []
 
@@ -37,6 +40,8 @@ final class VoiceServiceTests: XCTestCase {
         root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         memory = UserDefaults(suiteName: UUID().uuidString)
         service = makeService(root)
+        VoiceRecorder.lastChance = 2
+        VoiceRecorder.callAfter = 3
     }
 
     override func tearDown() {
@@ -52,10 +57,11 @@ final class VoiceServiceTests: XCTestCase {
     }
 
     private func makeService(_ root: URL) -> VoiceService {
-        let awake = awake
+        let (awake, over) = (awake, over)
         return VoiceService(
             root: root, device: "iPhone", board: board, memory: memory,
             surroundings: VoiceSurroundings(stayAwake: {
+                over.value = $0
                 awake.value += 1
                 return { awake.value -= 1 }
             }), makeInput: { [input] in input })
@@ -165,28 +171,156 @@ final class VoiceServiceTests: XCTestCase {
         XCTAssertEqual(gaps(try finish("cover")).map(\.reason), ["microphone"])
     }
 
-    func testARefusalInTheBackgroundWaitsForThePerson() throws {
-        try begin("refused")
+    /// What iOS is known to answer, and an exception of the engine, which has no number.
+    func testEveryRefusalInTheBackgroundCallsThePerson() throws {
+        let numbers = ["!pla": 561_015_905, "!rec": 561_145_187, "!int": 560_557_684,
+            "!pri": 561_017_449, "what": 2_003_329_396, "exception": 0]
+        for (name, number) in numbers {
+            let session = "refused-\(number)"
+            try begin(session)
+            wait(state: "recording")
+            record(0.3)
+            service.front(false)
+            interruption(.began)
+            wait(state: "waiting-microphone")
+            input.refusal = .system(number)
+            interruption(.ended)
+            wait("told of \(name)", 1) { board.notes["open-app"]?.after == 0 }
+            XCTAssertEqual(board.notes["open-app"]?.loud, true, name)
+            XCTAssertNil(board.notes["no-microphone"], "it would not go on by itself")
+            XCTAssertEqual(input.alone.last, true, "nobody else's sound beside it")
+            record(1.5)
+            XCTAssertNil(board.notes["stopped"], "one is enough")
+            input.refusal = nil
+            service.front(true)
+            wait(state: "recording")
+            XCTAssertNil(board.notes["open-app"])
+            record(0.3)
+            XCTAssertEqual(gaps(try finish(session)).map(\.reason), ["call"], name)
+            news = []
+        }
+    }
+
+    func testGoesOnInTheBackgroundWhenItSharesWithNobody() throws {
+        input.refusesSharing = false
+        try begin("alone")
         record(1)
         service.front(false)
         interruption(.began)
         wait(state: "waiting-microphone")
-        input.refusal = .needsPerson
+        input.refusesSharing = true
         interruption(.ended)
-        wait(state: "waiting-user")
-        wait("told") { board.notes["open-app"]?.after == 0 }
-        XCTAssertNil(board.notes["stopped"], "one is enough")
+        wait(state: "recording")
+        wait("no longer kept awake") { awake.value == 0 }
+        XCTAssertEqual(input.alone, [false, true])
+        service.front(true)
+        wait("sharing again") { input.alone == [false, true, false] }
+        record(1)
+        XCTAssertNil(board.notes["open-app"])
+        XCTAssertEqual(gaps(try finish("alone")).map(\.reason), ["call"])
+    }
+
+    /// iOS does not always say that an interruption is over.
+    func testTriesOnceMoreWhenNoEndIsTold() throws {
+        try begin("no-end")
+        record(1)
+        service.front(false)
+        interruption(.began)
+        wait(state: "waiting-microphone")
+        XCTAssertEqual(awake.value, 1)
+        wait("going on by itself", 4) { status()?["state"] as? String == "recording" }
+        record(0.5)
+        XCTAssertNil(board.notes["open-app"])
+        XCTAssertEqual(board.notes["stopped"]?.after, VoiceRecorder.stoppedAfter)
+        XCTAssertEqual(gaps(try finish("no-end")).map(\.reason), ["call"])
+    }
+
+    func testCallsThePersonBeforeIOSStopsTheApp() throws {
+        try begin("silent")
+        record(1)
+        service.front(false)
+        interruption(.began)
+        wait(state: "waiting-microphone")
+        input.refusal = .system(561_017_449)
+        wait("called", 5) { board.notes["open-app"]?.after == 0 }
+        wait("no longer kept awake", 3) { awake.value == 0 }
+        XCTAssertNil(board.notes["stopped"])
+        // The call ends only now.
+        input.refusal = nil
+        interruption(.ended)
+        wait(state: "recording")
+        wait("no more calls") { board.notes["open-app"] == nil }
+        XCTAssertEqual(gaps(try finish("silent")).map(\.reason), ["call"])
+    }
+
+    /// iOS may give less time than the half minute.
+    func testCallsThePersonWhenTheTimeIsOverSooner() throws {
+        try begin("sooner")
+        record(1)
+        service.front(false)
+        interruption(.began)
+        wait(state: "waiting-microphone")
+        over.value?()
+        XCTAssertEqual(board.notes["stopped"]?.after, 0)
+        XCTAssertEqual(board.notes["stopped"]?.loud, true)
+        interruption(.ended)
+        wait(state: "recording")
+        over.value?()
+        wait("armed again") { board.notes["stopped"]?.after == VoiceRecorder.stoppedAfter }
+        _ = try finish("sooner")
+    }
+
+    /// Neither of these is a call, and the app is stopped for them all the same.
+    func testStaysAwakeForEveryBreak() throws {
+        let breaks: [(String, () -> Void)] = [
+            ("format", { [input] in input.breakOff() }),
+            ("route", { [self] in interruption(.began, reason: 4) }),
+            ("suspended", { [self] in interruption(.began, reason: 1) }),
+            ("service", {
+                NotificationCenter.default.post(
+                    name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+            }),
+        ]
+        for (name, happens) in breaks {
+            let session = "awake-\(name)"
+            try begin(session)
+            wait(state: "recording")
+            wait("at rest") { awake.value == 0 }
+            service.front(false)
+            input.refusal = .system(561_015_905)
+            happens()
+            wait("kept awake for \(name)", 2) { awake.value == 1 }
+            wait("told of \(name)", 5) { board.notes["open-app"] != nil }
+            input.refusal = nil
+            service.front(true)
+            wait(state: "recording")
+            wait("at rest again after \(name)") { awake.value == 0 }
+            _ = try finish(session)
+            news = []
+        }
+    }
+
+    func testTellsOnLeavingWhatTheScreenSaid() throws {
+        try begin("left")
+        record(1)
+        input.refusal = .system(561_017_449)
+        interruption(.began)
+        interruption(.ended)
+        wait("a notice") { !((status()?["notices"] as? [Any]) ?? []).isEmpty }
+        XCTAssertNil(board.notes["no-microphone"], "the screen shows it")
+        service.front(false)
+        wait("told") { board.notes["no-microphone"] != nil || board.notes["open-app"] != nil }
+        wait("called", 5) { board.notes["open-app"] != nil || board.notes["stopped"]?.after == 0 }
         input.refusal = nil
         service.front(true)
         wait(state: "recording")
-        XCTAssertNil(board.notes["open-app"])
-        record(1)
-        XCTAssertEqual(gaps(try finish("refused")).map(\.reason), ["call"])
+        _ = try finish("left")
     }
 
     func testTheNotificationForASuddenEndIsAlwaysDue() throws {
         try begin("sudden")
         wait("armed") { board.notes["stopped"]?.after == VoiceRecorder.stoppedAfter }
+        XCTAssertEqual(board.notes["stopped"]?.loud, true)
         XCTAssertLessThan(VoiceRecorder.pushEvery * 2, VoiceRecorder.stoppedAfter)
         try service.send(#"{"type":"pause"}"#)
         wait(state: "paused")
@@ -200,23 +334,28 @@ final class VoiceServiceTests: XCTestCase {
         _ = try finish("sudden")
     }
 
-    func testGoesOnWhereTheAppWasEnded() throws {
-        try begin("ended")
-        record(3)
-        // As far as a copy of the folder can tell, the app is gone.
+    /// Leaves a recording as it lies there when the app is gone, as far as a copy of the folder can
+    /// tell, and begins the app anew.
+    private func endTheApp(while session: String) throws {
         let files = FileManager.default
         let copy = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try files.createDirectory(at: copy, withIntermediateDirectories: true)
         try files.copyItem(
             at: root.appendingPathComponent("sessions"), to: copy.appendingPathComponent("sessions"))
-        try? files.removeItem(at: copy.appendingPathComponent("sessions/ended/recorder.lock"))
-        _ = try finish("ended")
+        try? files.removeItem(at: copy.appendingPathComponent("sessions/\(session)/recorder.lock"))
+        _ = try finish(session)
         try files.removeItem(at: root)
         news = []
         root = copy
-        memory.set("ended", forKey: "ieum-voice-begun")
+        memory.set(session, forKey: "ieum-voice-begun")
         service = makeService(copy)
-        XCTAssertEqual(service.state()["interrupted"] as? String, "ended")
+        XCTAssertEqual(service.state()["interrupted"] as? String, session)
+    }
+
+    func testGoesOnWhereTheAppWasEnded() throws {
+        try begin("ended")
+        record(3)
+        try endTheApp(while: "ended")
         service.front(true, resume: "another")
         XCTAssertEqual(service.state()["interrupted"] as? String, "ended")
         service.front(true, resume: "ended")
@@ -229,10 +368,15 @@ final class VoiceServiceTests: XCTestCase {
 
     func testEndsAnInterruptedOneAndKeepsItsSound() throws {
         try begin("given-up")
-        record(2)
-        _ = try finish("given-up")
+        record(3)
+        try endTheApp(while: "given-up")
+        let session = try service.recover("given-up")
+        XCTAssertEqual(session["state"] as? String, "finished")
+        XCTAssertGreaterThan(session["durationMs"] as! Int, 1_500)
+        XCTAssertTrue(service.state()["interrupted"] is NSNull)
+        // Asking again changes nothing.
         XCTAssertEqual(
-            try service.recover("given-up")["finishReason"] as? String, "person")
+            try service.recover("given-up")["durationMs"] as? Int, session["durationMs"] as? Int)
         for bad in ["", "../up", "a/b", String(repeating: "a", count: 65)] {
             XCTAssertThrowsError(try service.recover(bad))
             XCTAssertThrowsError(try begin(bad))
@@ -242,8 +386,11 @@ final class VoiceServiceTests: XCTestCase {
     func testANewFormatDoesNotBreakTheStream() throws {
         try begin("format")
         record(2)
-        input.stopped?()
+        input.breakOff()
         record(2)
+        // A change that leaves the stream running is none.
+        input.stopped?()
+        record(0.5)
         XCTAssertEqual(gaps(try finish("format")).count, 0)
         XCTAssertEqual(input.opened, ["phone", "phone"])
     }
@@ -275,7 +422,7 @@ final class VoiceServiceTests: XCTestCase {
         try begin(session)
         record(1)
         now([phone])
-        input.stopped?()
+        input.breakOff()
         wait("on the phone's own") { heard() == "phone" }
         record(1)
         now([headset, phone])
@@ -316,7 +463,8 @@ final class VoiceServiceTests: XCTestCase {
     func testWithoutPermissionTheMicrophoneStaysClosed() {
         // Nobody has allowed this test anything.
         XCTAssertThrowsError(
-            try EngineInput().open(nil, VoiceTexts(language: "ko", device: "iPhone"))
+            try EngineInput().open(
+                nil, VoiceTexts(language: "ko", device: "iPhone"), alone: false)
         ) { XCTAssertEqual($0 as? VoiceInputError, .notAllowed) }
     }
 

@@ -294,13 +294,16 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 
 녹음기가 앱 안에 있다(`ios/Voice`, 화면 쪽 문은 `ios/Sources/IeumVoicePlugin.swift`). 규칙과 고리는 Android와 같은 Rust 코드이고 C 함수(`voice/src/c_api.rs`)로 부른다.
 
-- **Rust 쪽은 따로 지어 개체 하나로 넣는다**(플러그인 `build.rs`의 `ios_voice_library`, 엑셀 엔진과 같은 방법). 앱 본체는 `panic = "abort"`라서, 함께 지으면 녹음기의 패닉이 앱을 끝낸다. C 함수를 더하면 헤더와 `VOICE_FUNCTIONS`에도 더한다.
+- **Rust 쪽은 따로 지어 개체 하나로 넣는다**(플러그인 `build.rs`의 `ios_library`, 엑셀 엔진과 같은 방법). 앱 본체는 `panic = "abort"`라서, 함께 지으면 녹음기의 패닉이 앱을 끝낸다. C 함수를 더하면 헤더와 `build.rs`의 `Library.functions`에도 더한다.
 - **iOS는 앱이 뒤에 있으면서 소리를 쓰지 않으면 곧 멈추고, 밀어 없애면 말없이 끝낸다.** 그때는 우리 코드가 돌지 않는다. 그래서 "녹음이 멈췄습니다" 알림을 50초 뒤로 걸어 두고 녹음하는 동안 20초마다 미룬다. 미루는 쪽이 사라지면 알림이 뜬다.
 - 앱이 끝날 때(`willTerminate`) 녹음을 마치지 않는다. 마치면 이어서 녹음할 수 없다.
-- 소리 세션은 다른 앱의 소리와 섞는다(`mixWithOthers`). 빼면 다른 앱이 영상을 트는 순간 녹음이 끊긴다.
+- 소리 세션은 다른 앱의 소리와 섞는다(`mixWithOthers`). 빼면 다른 앱이 영상을 트는 순간 녹음이 끊긴다. 예외는 **앱이 뒤에 있을 때 마이크를 다시 여는 것**이다. 섞는 앱에는 iOS가 거의 허락하지 않으므로 섞지 않는 설정(`alone`)으로 열고, 앱이 앞에 오면 되돌린다.
+- **뒤에서 마이크를 열지 못하면 까닭을 가리지 않고 사람을 부른다**(`VoiceRecorder.refusal`). iOS는 같은 거절을 여러 번호로 준다(`!rec`, `!int`, `!pla`, `!pri`, 엔진 예외). 번호로 가리면 "곧 이어집니다"라고 알린 채 앱이 잠든다. 번호는 기록(os_log)에만 남긴다.
+- **소리가 끊기면 까닭과 상관없이 iOS에 시간을 얻는다**(`seek`). 약 30초다. 끝났다는 소식이 없어도 18초에 한 번 더 열어 보고, 22초에도 소리가 없으면 알림을 낸다. 소리가 다시 들어와야 시간을 놓는다(`found`). 끝 소식은 오지 않을 수 있다.
+- 알림은 녹음 중이면 소리가 없고, 녹음이 멈췄다는 것만 소리와 진동을 낸다(`VoiceNote.loud`).
 - iPhone은 마이크를 한 번에 하나만 듣는다. 고른 마이크를 시험하는 동안 들은 소리는 두 번호로 함께 넘긴다(`VoiceRecorder.numbers`). 아니면 그 0.2초가 기록 없이 빠진다.
 - `AVAudioEngine`은 마이크가 바뀌는 순간 Objective-C 예외를 던질 수 있다. Swift는 잡지 못하므로 엔진을 부르는 일은 `ieum_survives` 안에서 한다.
 - iOS는 끊긴 까닭이 전화인지 알려 주지 않는다. 까닭을 모르면 `call`로 적는다.
 - 녹음 폴더는 백업에서 뺀다. 소리가 기기를 떠나지 않아야 한다.
-- 마이크 문구와 배경 녹음 선언은 `native-config/ios/voice-fragment.plist`이고, 언어별 문구는 `native-config/ios/<언어>.lproj/InfoPlist.strings`다. 폴더를 더하면 프로젝트에 저절로 이어진다. 스위치가 꺼진 동안 시험하려면 `IEUM_IOS_VOICE_TEST=1`을 주고 디버그로 짓는다. 문구가 없는 앱이 마이크를 물으면 iOS가 앱을 끝내므로, 그런 앱은 `available: false`다.
+- 마이크 문구와 배경 녹음 선언은 `native-config/ios/voice-fragment.plist`이고, 언어별 문구는 `native-config/ios/<언어>.lproj/InfoPlist.voice.strings`, 개인정보 선언에 더하는 까닭은 `voice-privacy-fragment.xcprivacy`다. 셋 다 스위치가 켜진 빌드에만 들어가고, 꺼진 빌드의 파일이 지금 앱과 같은지 `tests/voice-recorder-native.test.ts`가 본다. 폴더를 더하면 프로젝트에 저절로 이어진다. 스위치가 꺼진 동안 시험하려면 `IEUM_IOS_VOICE_TEST=1`을 주고 디버그로 짓는다. 문구가 없는 앱이 마이크를 물으면 iOS가 앱을 끝내므로, 그런 앱은 `available: false`다.
 - 시험은 Mac에서만 된다: `ios/Voice/test.sh <결과 폴더>`(녹음기), `ios/Voice/app-test.sh <결과 폴더>`(앱 전체, 시뮬레이터). GitHub에서는 `ci/voice-ios` 가지에 올리면 `voice-ios.yml`이 둘 다 돌린다.

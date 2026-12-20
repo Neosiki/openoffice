@@ -1,10 +1,18 @@
 import Foundation
 import UserNotifications
 
-/// Where notifications go. None makes a sound, because it would be recorded.
+/// What a notification says. One that comes while sound is recorded is silent, because it would be
+/// recorded. `loud` ones tell that nothing is.
+public struct VoiceNote: Equatable {
+    public let title: String
+    public let text: String
+    public let loud: Bool
+}
+
+/// Where notifications go. May be called from any thread.
 public protocol VoiceBoard: AnyObject {
     /// Shows it after so many seconds, in place of an earlier one with this key.
-    func put(_ key: String, title: String, text: String, after: TimeInterval, session: String)
+    func put(_ key: String, _ note: VoiceNote, after: TimeInterval, session: String)
     func take(_ keys: [String])
 }
 
@@ -15,12 +23,12 @@ public final class SystemBoard: VoiceBoard {
 
     public init() {}
 
-    public func put(
-        _ key: String, title: String, text: String, after: TimeInterval, session: String
-    ) {
+    public func put(_ key: String, _ note: VoiceNote, after: TimeInterval, session: String) {
         let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = text
+        content.title = note.title
+        content.body = note.text
+        // With it the phone also vibrates, as the person has set it.
+        if note.loud { content.sound = .default }
         content.userInfo = [Self.session: session]
         let trigger =
             after > 0 ? UNTimeIntervalNotificationTrigger(timeInterval: after, repeats: false) : nil

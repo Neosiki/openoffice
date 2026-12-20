@@ -461,12 +461,32 @@ function addToTargetGroup(pbx, targetDirName, child) {
   return pbx
 }
 
-/** The languages that have a native-config/ios/<language>.lproj/InfoPlist.strings. */
-function iosStringsLanguages() {
-  return readdirSync(join(NATIVE_CONFIG, 'ios'))
-    .filter((name) => name.endsWith('.lproj'))
-    .map((name) => name.slice(0, -'.lproj'.length))
-    .sort()
+/**
+ * What native-config/ios/<language>.lproj says, by language: the home screen name, and in builds with
+ * voice notes also why the app asks for the microphone (InfoPlist.voice.strings).
+ */
+function iosStrings(voice) {
+  const strings = new Map()
+  const folders = readdirSync(join(NATIVE_CONFIG, 'ios')).filter((name) => name.endsWith('.lproj'))
+  for (const folder of folders.sort()) {
+    const text = ['InfoPlist.strings', ...(voice ? ['InfoPlist.voice.strings'] : [])]
+      .map((name) => join(NATIVE_CONFIG, 'ios', folder, name))
+      .filter((path) => existsSync(path))
+      .map((path) => readFileSync(path, 'utf8'))
+      .join('\n')
+    if (text !== '') strings.set(folder.slice(0, -'.lproj'.length), text)
+  }
+  return strings
+}
+
+/** The privacy manifest; builds with voice notes use more of the system and say why. */
+function iosPrivacyManifest(voice) {
+  const manifest = readFileSync(join(NATIVE_CONFIG, 'ios', 'PrivacyInfo.xcprivacy'), 'utf8')
+  if (!voice) return manifest
+  const more = readFileSync(join(NATIVE_CONFIG, 'ios', 'voice-privacy-fragment.xcprivacy'), 'utf8')
+  const list = /(<key>NSPrivacyAccessedAPITypes<\/key>\s*<array>\r?\n)/
+  if (!list.test(manifest)) throw new Error('PrivacyInfo.xcprivacy lists no accessed API types')
+  return manifest.replace(list, (start) => start + more)
 }
 
 function stringsFileRefId(language) {
@@ -480,7 +500,7 @@ function stringsFileRefId(language) {
  * holding the file references, that group in the target folder group and in the Resources build
  * phase. Each piece is added only when its fixed ID (or the region) is missing.
  */
-function wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName) {
+function wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName, languages) {
   const pbxPath = findXcodeprojPbxproj(iosRoot)
   if (!pbxPath) return { pbxprojPatched: false, knownRegions: false }
 
@@ -493,7 +513,6 @@ function wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName) {
   }
 
   const folder = resolve(targetDir) === resolve(iosRoot) ? '' : `${targetDirName}/`
-  const languages = iosStringsLanguages()
   const child = (language) => `${stringsFileRefId(language)} /* ${language} */`
   for (const language of languages) {
     if (pbx.includes(`${child(language)} = {`)) continue
@@ -600,20 +619,22 @@ export function applyIosConfig(genRoot = GEN_DIR) {
   copyFileSync(join(NATIVE_CONFIG, 'ios', 'Entitlements.plist'), entitlementsOut)
 
   const privacyManifestOut = join(targetDir, 'PrivacyInfo.xcprivacy')
-  copyFileSync(join(NATIVE_CONFIG, 'ios', 'PrivacyInfo.xcprivacy'), privacyManifestOut)
+  writeFileSync(privacyManifestOut, iosPrivacyManifest(voice), 'utf8')
   const targetDirName = targetDir.split(/[\\/]/).pop() ?? ''
   const { pbxprojPatched } = wireIosPrivacyManifestInPbxproj(iosRoot, targetDir, targetDirName)
 
   // The home screen name and the microphone's reason: <language>.lproj/InfoPlist.strings as
   // localized resources. Korean is always there.
   const localizedStringsOut = join(targetDir, 'ko.lproj', 'InfoPlist.strings')
-  for (const language of iosStringsLanguages()) {
-    const from = join(NATIVE_CONFIG, 'ios', `${language}.lproj`, 'InfoPlist.strings')
+  const strings = iosStrings(voice)
+  for (const [language, text] of strings) {
     const to = join(targetDir, `${language}.lproj`, 'InfoPlist.strings')
     mkdirSync(dirname(to), { recursive: true })
-    copyFileSync(from, to)
+    writeFileSync(to, text, 'utf8')
   }
-  const localized = wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName)
+  const localized = wireIosLocalizedNameInPbxproj(iosRoot, targetDir, targetDirName, [
+    ...strings.keys(),
+  ])
 
   // Replace Tauri's default AppIcon.appiconset with IeumOffice's opaque 1024x1024 RGB icon.
   const brandAppIconSrc = join(NATIVE_CONFIG, 'ios', 'AppIcon.appiconset')

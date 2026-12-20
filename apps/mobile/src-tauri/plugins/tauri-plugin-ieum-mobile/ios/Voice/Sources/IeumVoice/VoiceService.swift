@@ -2,11 +2,12 @@ import Foundation
 
 /// What the app around the recorder can do for it.
 public struct VoiceSurroundings {
-    /// Asks iOS to let the app run for a while in the background; the returned function says that it
-    /// is no longer needed.
-    public var stayAwake: () -> () -> Void
+    /// Asks iOS to let the app run for a while in the background. The returned function says that it
+    /// is no longer needed. The one it is given is called, from any thread, when the time is over all
+    /// the same; the app stops right after.
+    public var stayAwake: (_ over: @escaping () -> Void) -> () -> Void
 
-    public init(stayAwake: @escaping () -> () -> Void) {
+    public init(stayAwake: @escaping (_ over: @escaping () -> Void) -> () -> Void) {
         self.stayAwake = stayAwake
     }
 }
@@ -14,6 +15,9 @@ public struct VoiceSurroundings {
 /// The app's one recorder: begins recordings, remembers one that stopped without an end, and answers
 /// the screens. May be called from any thread, but not from `changed`.
 public final class VoiceService {
+    /// Posted when a recording begins or ends, with whether one runs: `HearService` makes way for it.
+    static let recording = Notification.Name("ieum-voice-recording")
+
     /// There is something new to ask for. Called on the main thread.
     public var changed: (() -> Void)?
 
@@ -25,7 +29,12 @@ public final class VoiceService {
     private let device: String
     private let surroundings: VoiceSurroundings
 
-    private var recorder: VoiceRecorder?
+    private var recorder: VoiceRecorder? {
+        didSet {
+            guard (recorder == nil) != (oldValue == nil) else { return }
+            NotificationCenter.default.post(name: Self.recording, object: recorder != nil)
+        }
+    }
     private var news: [Json] = []
     private var inFront = true
     private var meter: (input: VoiceInput, loudest: Locked<Int32>)?
@@ -112,7 +121,7 @@ public final class VoiceService {
         }
         let folder = try folder(session)
         stopMeter()
-        try prepareRoot()
+        try Self.prepare(root)
         board.take(["stopped", "ended"])
         recorder = try VoiceRecorder(
             session: session, folder: folder, microphone: memory.string(forKey: Self.microphone),
@@ -123,9 +132,9 @@ public final class VoiceService {
         tellChanged()
     }
 
-    /// Recordings stay on this phone: backups leave them out. They must also be writable while the
-    /// phone is locked.
-    private func prepareRoot() throws {
+    /// Recordings stay on this phone, and the models need no copy: backups leave them out. They must
+    /// also be writable while the phone is locked.
+    static func prepare(_ root: URL) throws {
         do {
             let files = FileManager.default
             let open: [FileAttributeKey: Any] = [
@@ -195,7 +204,7 @@ public final class VoiceService {
                 loudest.value = max(loudest.value, peak)
             }
             let wanted = microphone ?? input.microphones(texts).first?.id
-            guard (try? input.open(wanted, texts)) != nil else { return input.release() }
+            guard (try? input.open(wanted, texts, alone: false)) != nil else { return input.release() }
             meter = (input, loudest)
         }
     }

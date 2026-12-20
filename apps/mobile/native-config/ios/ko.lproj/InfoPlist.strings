@@ -1,7 +1,3 @@
 /* Korean home screen name. Must equal productName('ko') in packages/i18n/src/product.ts. */
 "CFBundleDisplayName" = "이음오피스";
 "CFBundleName" = "이음오피스";
-
-/* Shown when the app first asks for the microphone. A language without a folder of its own shows the
-   English text of voice-fragment.plist. Only builds with voice notes ask. */
-"NSMicrophoneUsageDescription" = "녹음 노트를 녹음할 때만 마이크를 씁니다. 녹음한 소리는 이 기기에만 저장됩니다.";

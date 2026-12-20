@@ -38,7 +38,8 @@ public final class IeumVoicePlugin: Plugin, UNUserNotificationCenterDelegate {
         super.load(webview: webview)
         webView = webview
         guard service == nil,
-            Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil,
+            // Not object(forInfoDictionaryKey:), which would also find a translation of it.
+            Bundle.main.infoDictionary?["NSMicrophoneUsageDescription"] != nil,
             let support = FileManager.default.urls(
                 for: .applicationSupportDirectory, in: .userDomainMask
             ).first,
@@ -78,20 +79,22 @@ public final class IeumVoicePlugin: Plugin, UNUserNotificationCenterDelegate {
         on(UIApplication.willTerminateNotification) { service.appEnds() }
     }
 
-    private static func stayAwake() -> () -> Void {
+    private static func stayAwake(_ over: @escaping () -> Void) -> () -> Void {
+        // Only the main thread touches it.
         var task = UIBackgroundTaskIdentifier.invalid
         let end = {
-            DispatchQueue.main.async {
-                guard task != .invalid else { return }
-                UIApplication.shared.endBackgroundTask(task)
-                task = .invalid
-            }
+            guard task != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(task)
+            task = .invalid
         }
         DispatchQueue.main.async {
-            task = UIApplication.shared.beginBackgroundTask(
-                withName: "voice-recorder", expirationHandler: end)
+            task = UIApplication.shared.beginBackgroundTask(withName: "voice-recorder") {
+                over()
+                // Before this returns, or iOS ends the app.
+                end()
+            }
         }
-        return end
+        return { DispatchQueue.main.async(execute: end) }
     }
 
     // MARK: - Notifications
@@ -153,7 +156,7 @@ public final class IeumVoicePlugin: Plugin, UNUserNotificationCenterDelegate {
                     session: args.session, microphone: args.microphone,
                     language: args.language, resume: args.resume ?? false)
                 invoke.resolve()
-                UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
+                UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
             }
         }
     }

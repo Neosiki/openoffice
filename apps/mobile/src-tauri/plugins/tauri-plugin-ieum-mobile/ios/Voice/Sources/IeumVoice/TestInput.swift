@@ -6,8 +6,12 @@ import Foundation
 /// climbs from 400 to 2000 Hz every ten seconds, the one of TestSound.kt on Android, which
 /// `scripts/voice-test-sound.mjs` reads back.
 public final class TestInput: VoiceInput {
-    public var heard: ((VoiceSound) -> Void)?
+    public var heard: ((VoiceSound) -> Void)? {
+        get { listener.value }
+        set { listener.value = newValue }
+    }
     public var stopped: (() -> Void)?
+    public var isRunning: Bool { isOpen && !broken }
 
     /// What there is to open, best first, and whether opening works.
     public var present = [VoiceMicrophone(id: "phone", name: "Test")]
@@ -16,6 +20,12 @@ public final class TestInput: VoiceInput {
     public var dead: String?
     public private(set) var opened: [String?] = []
     public private(set) var isOpen = false
+    /// Whether other apps' sound was stopped for it, at each opening and after `share`.
+    public private(set) var alone: [Bool] = []
+    /// iOS gives the microphone to nobody who shares it.
+    public var refusesSharing = false
+    private var broken = false
+    private let listener = Locked<((VoiceSound) -> Void)?>(nil)
 
     private static let rate = 48_000
     private static let period = 10.0
@@ -28,14 +38,30 @@ public final class TestInput: VoiceInput {
 
     public func microphones(_ texts: VoiceTexts) -> [VoiceMicrophone] { present }
 
-    public func open(_ id: String?, _ texts: VoiceTexts) throws -> VoiceMicrophone {
+    /// The system changes the route or the format, and the stream breaks off.
+    public func breakOff() {
+        broken = true
+        stopped?()
+    }
+
+    public func share() { alone.append(false) }
+
+    public func reset() { close() }
+
+    public func open(
+        _ id: String?, _ texts: VoiceTexts, alone: Bool
+    ) throws -> VoiceMicrophone {
         close()
         opened.append(id)
+        self.alone.append(alone)
         if let refusal { throw refusal }
+        // !rec, what Apple documents for an app that mixes
+        if refusesSharing, !alone { throw VoiceInputError.system(561_145_187) }
         guard let microphone = present.first(where: { id == nil || $0.id == id }) else {
-            throw VoiceInputError.failed
+            throw VoiceInputError.missing
         }
         isOpen = true
+        broken = false
         silent = microphone.id == dead
         next = VoiceCore.bootMs * 48
         let timer = DispatchSource.makeTimerSource(queue: queue)

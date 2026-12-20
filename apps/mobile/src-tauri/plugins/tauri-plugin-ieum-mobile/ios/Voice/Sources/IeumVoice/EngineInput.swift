@@ -4,13 +4,24 @@ import Foundation
 
 /// The phone's microphones.
 public final class EngineInput: VoiceInput {
-    public var heard: ((VoiceSound) -> Void)?
-    public var stopped: (() -> Void)?
+    public var heard: ((VoiceSound) -> Void)? {
+        get { listener.value }
+        set { listener.value = newValue }
+    }
+    public var stopped: (() -> Void)? {
+        get { breaks.value }
+        set { breaks.value = newValue }
+    }
+    public var isRunning: Bool { engine?.isRunning == true }
 
+    /// Other threads read these.
+    private let listener = Locked<((VoiceSound) -> Void)?>(nil)
+    private let breaks = Locked<(() -> Void)?>(nil)
     private let session = AVAudioSession.sharedInstance()
     private var engine: AVAudioEngine?
     private var observer: NSObjectProtocol?
-    private var configured = false
+    /// What the system was told last, if anything.
+    private var alone: Bool?
 
     public init() {}
 
@@ -21,15 +32,16 @@ public final class EngineInput: VoiceInput {
     /// Recording must not be ended by a video in another app, and must not silence it either: that
     /// is what mixing does. Without the speaker option other apps' sound would move to the earpiece.
     /// Bluetooth microphones are left out, they give telephone quality; listening goes on there.
-    private func configure() throws {
-        let options: AVAudioSession.CategoryOptions = [
-            .mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP,
-        ]
+    ///
+    /// But iOS seldom lets an app that mixes begin to record in the background, which is where one is
+    /// after a call. There it has to be `alone`.
+    private func configure(alone: Bool) throws {
+        var options: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetoothA2DP]
+        if !alone { options.insert(.mixWithOthers) }
         // Not every time: it counts as a change of the route, and those are answered by coming here.
-        // After a reset of the sound service the category is another one.
-        if !configured || session.category != .playAndRecord {
+        if self.alone != alone || session.category != .playAndRecord {
             try session.setCategory(.playAndRecord, mode: .default, options: options)
-            configured = true
+            self.alone = alone
         }
         if #available(iOS 14.5, *) {
             // A call that only rings does not stop the recording.
@@ -38,7 +50,7 @@ public final class EngineInput: VoiceInput {
     }
 
     public func microphones(_ texts: VoiceTexts) -> [VoiceMicrophone] {
-        try? configure()
+        try? configure(alone: alone ?? false)
         return present().map { Self.describe($0, texts) }
     }
 
@@ -65,19 +77,29 @@ public final class EngineInput: VoiceInput {
         }
     }
 
-    public func open(_ id: String?, _ texts: VoiceTexts) throws -> VoiceMicrophone {
+    public func share() { try? configure(alone: false) }
+
+    public func reset() {
+        close()
+        alone = nil
+    }
+
+    public func open(
+        _ id: String?, _ texts: VoiceTexts, alone: Bool
+    ) throws -> VoiceMicrophone {
         close()
         guard session.recordPermission == .granted else { throw VoiceInputError.notAllowed }
         do {
-            try configure()
+            try configure(alone: alone)
             try session.setActive(true)
         } catch {
             throw Self.reason(error)
         }
         if let id {
-            guard let port = present().first(where: { Self.describe($0, texts).id == id }),
-                (try? session.setPreferredInput(port)) != nil
-            else { throw VoiceInputError.failed }
+            guard let port = present().first(where: { Self.describe($0, texts).id == id }) else {
+                throw VoiceInputError.missing
+            }
+            do { try session.setPreferredInput(port) } catch { throw Self.reason(error) }
         }
         let engine = AVAudioEngine()
         var failure: Error?
@@ -86,23 +108,23 @@ public final class EngineInput: VoiceInput {
         }
         guard survived, failure == nil else {
             _ = ieum_survives { engine.inputNode.removeTap(onBus: 0) }
-            throw failure.map(Self.reason) ?? VoiceInputError.failed
+            throw failure.map(Self.reason) ?? Self.exception
         }
         self.engine = engine
         observer = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
-        ) { [weak self, weak engine] _ in
-            // The engine stops itself for a change that matters.
-            if engine?.isRunning != true { self?.stopped?() }
+        ) { [weak self] _ in
+            // Nothing is done with the engine in here: Apple warns that letting go of it would hang.
+            self?.stopped?()
         }
-        guard let port = session.currentRoute.inputs.first else { throw VoiceInputError.failed }
+        guard let port = session.currentRoute.inputs.first else { throw VoiceInputError.missing }
         return Self.describe(port, texts)
     }
 
     private func run(_ engine: AVAudioEngine) throws {
         let node = engine.inputNode
         let format = node.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else { throw VoiceInputError.failed }
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw VoiceInputError.missing }
         let size = AVAudioFrameCount(format.sampleRate / 10)
         node.installTap(onBus: 0, bufferSize: size, format: format) { [weak self] buffer, when in
             guard let sound = Self.sound(buffer, when) else { return }
@@ -142,12 +164,11 @@ public final class EngineInput: VoiceInput {
     }
 
     private static func reason(_ error: Error) -> VoiceInputError {
-        if let known = error as? VoiceInputError { return known }
-        switch AVAudioSession.ErrorCode(rawValue: (error as NSError).code) {
-        case .cannotStartRecording, .cannotInterruptOthers: return .needsPerson
-        default: return .failed
-        }
+        (error as? VoiceInputError) ?? .system((error as NSError).code)
     }
+
+    /// The engine raised an Objective-C exception, which has no number.
+    private static let exception = VoiceInputError.system(0)
 
     public func close() {
         if let observer { NotificationCenter.default.removeObserver(observer) }
