@@ -36,6 +36,7 @@ import { stripDocumentMetadata } from '../../../../pdf/src/main/compress'
 import { ocrPdfBytes } from '../../../../pdf/src/main/ocr-pdf'
 import { pacePdfLib } from '../../../../pdf/src/main/pdf-lib-pace'
 import { renderPageThumbs, renderPdfPagesAtDpi } from '../../../../pdf/src/main/page-thumbs'
+import { findPii } from '../../../../pdf/src/main/pii-mask'
 import { decryptPdfBytes, encryptPdfBytes, optimizePdfBytes } from '../../../../pdf/src/main/qpdf'
 import { extractPagesBytes } from '../../../../pdf/src/main/save-pdf'
 import {
@@ -675,6 +676,11 @@ export async function runStructureJob(
         (doc) => findBlankPages(m, doc, onProgress),
         job.source.password,
       )
+    }
+    case 'piiFind': {
+      // `findPii` opens PDFium itself, so no `withPdfDocument` here; a refusal
+      // (form, encrypted, unreadable) is the value's answer, not a job error.
+      return findPii(bytes, '', job.options, (event) => onProgress(event.done, event.total))
     }
     case 'fingerprints': {
       const m = await deps.pdfium()

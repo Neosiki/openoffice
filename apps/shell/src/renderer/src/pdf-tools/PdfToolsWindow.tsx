@@ -27,7 +27,14 @@ import {
   type PdfImageOrientation,
   type PdfInputProblem,
   type PdfOrganizePageSpec,
+  type PdfPickResult,
+  type PdfPiiCandidateRow,
+  type PdfPiiFileRow,
+  type PdfPiiKind,
+  type PdfPiiRunFileOutcome,
+  type PdfPiiState,
   type PdfProgressEvent,
+  type PdfRenderThumbsResultOk,
   type PdfSpaceAudit,
   type PdfToolAccept,
   type PdfToolAnnotKind,
@@ -39,6 +46,7 @@ import {
   type PdfToolOptions,
   type PdfToolPaper,
   type PdfToolsStart,
+  type PdfToolsWindowApi,
 } from '../../../shared/pdf-tools-api'
 import { pdfToolsText, type PdfToolsStringKey } from '../i18n/strings-pdf-tools'
 import { formatBytes } from '../generate/format'
@@ -61,6 +69,7 @@ import {
   IconOrganizePages,
   IconOverlay,
   IconPageSize,
+  IconPiiMask,
   IconRepairPdf,
   IconReverse,
   IconRotateAll,
@@ -97,7 +106,7 @@ const GROUPS: { label: PdfToolsStringKey; tools: PdfToolId[] }[] = [
     label: 'groupConvert',
     tools: ['ocr', 'imagesToPdf', 'docsToPdf', 'pdfToImages', 'convertFromPdf', 'toText'],
   },
-  { label: 'groupSizeSecurity', tools: ['compress', 'encrypt', 'decrypt', 'repair'] },
+  { label: 'groupSizeSecurity', tools: ['compress', 'encrypt', 'decrypt', 'repair', 'piiMask'] },
 ]
 
 const BATCH_TOOLS: ReadonlySet<PdfToolId> = new Set<PdfToolId>([
@@ -170,6 +179,7 @@ const takesMany = (tool: PdfToolId) =>
   tool === 'imagesToPdf' ||
   tool === 'duplex' ||
   tool === 'docsToPdf' ||
+  tool === 'piiMask' ||
   BATCH_TOOLS.has(tool)
 
 const accepts = (tool: PdfToolId): PdfToolAccept =>
@@ -220,6 +230,7 @@ const TOOL_TEXT: Record<PdfToolId | PdfEditorToolId, [PdfToolsStringKey, PdfTool
   encrypt: ['toolEncrypt', 'descEncrypt'],
   decrypt: ['toolDecrypt', 'descDecrypt'],
   repair: ['toolRepair', 'descRepair'],
+  piiMask: ['toolPiiMask', 'descPiiMask'],
   stamps: ['toolStamps', 'descStamps'],
   crop: ['toolCrop', 'descCrop'],
   edit: ['toolEdit', 'descEdit'],
@@ -386,6 +397,7 @@ const TOOL_ICON: Record<PdfToolId | PdfEditorToolId, () => ReactElement> = {
   encrypt: IconLockPdf,
   decrypt: IconUnlockPdf,
   repair: IconRepairPdf,
+  piiMask: IconPiiMask,
   stamps: IconWatermark,
   crop: IconCropPages,
   edit: IconEditText,
@@ -940,6 +952,7 @@ export function PdfToolsWindow({ lang }: { lang: Lang }) {
         {view.kind === 'tool' && (
           <ToolPanel
             lang={lang}
+            api={api}
             tool={view.tool}
             t={t}
             inputs={inputs}
@@ -1014,6 +1027,7 @@ export function PdfToolsWindow({ lang }: { lang: Lang }) {
 
 interface ToolPanelProps {
   lang: Lang
+  api: PdfToolsWindowApi
   tool: PdfToolId
   t: (key: PdfToolsStringKey, params?: Params) => string
   inputs: PdfToolInput[]
@@ -1058,6 +1072,27 @@ interface ToolPanelProps {
   onOpenInEditorWithInput(id: string): void
   onPromoteResult(outputId: string, nextTool: PdfToolId): void
   onPromoteInput(inputId: string, nextTool: PdfToolId): void
+}
+
+function ToolHead(p: {
+  t: (key: PdfToolsStringKey, params?: Params) => string
+  tool: PdfToolId
+  busy: boolean
+  onBack(): void
+  hint: PdfToolsStringKey
+}) {
+  return (
+    <>
+      <button type="button" className="pt-back" disabled={p.busy} onClick={p.onBack}>
+        <span className="pt-back-arrow">
+          <IconArrowLeft size={14} />
+        </span>
+        {p.t('back')}
+      </button>
+      <h2 className="pt-tool-title">{p.t(TOOL_TEXT[p.tool][0])}</h2>
+      <p className="pt-hint">{p.t(p.hint)}</p>
+    </>
+  )
 }
 
 function ToolPanel(p: ToolPanelProps) {
@@ -1169,7 +1204,9 @@ function ToolPanel(p: ToolPanelProps) {
                   ? 'hintDecrypt'
                   : tool === 'repair'
                     ? 'hintRepair'
-                    : 'hintOne'
+                    : tool === 'piiMask'
+                      ? 'descPiiMask'
+                      : 'hintOne'
 
   const done = p.outcome?.kind === 'done' ? p.outcome : null
   const firstOutput = done?.outputs[0]
@@ -1225,16 +1262,17 @@ function ToolPanel(p: ToolPanelProps) {
     )
   }
 
+  if (tool === 'piiMask')
+    return (
+      <section className="pt-section">
+        <ToolHead t={t} tool={tool} busy={p.busy} onBack={p.onBack} hint={hint} />
+        <PiiPanel api={p.api} t={t} />
+      </section>
+    )
+
   return (
     <section className="pt-section">
-      <button type="button" className="pt-back" disabled={p.busy} onClick={p.onBack}>
-        <span className="pt-back-arrow">
-          <IconArrowLeft size={14} />
-        </span>
-        {t('back')}
-      </button>
-      <h2 className="pt-tool-title">{t(TOOL_TEXT[tool][0])}</h2>
-      <p className="pt-hint">{t(hint)}</p>
+      <ToolHead t={t} tool={tool} busy={p.busy} onBack={p.onBack} hint={hint} />
 
       {tool === 'ocr' && p.ocrStatus && !p.ocrStatus.available && (
         <p className="pt-note pt-note-error" role="alert">
@@ -2858,5 +2896,1161 @@ function Choice(props: { name: string; checked: boolean; label: string; onPick()
       <input type="radio" name={props.name} checked={props.checked} onChange={props.onPick} />
       {props.label}
     </label>
+  )
+}
+
+// ── personal information masking (piiMask) ────────────────────────────────
+
+/** The nine kinds the settings offer. `custom` comes from the roster and
+ *  `classNo` is its own switch, so neither is a checkbox here. */
+const PII_KINDS: PdfPiiKind[] = [
+  'rrn',
+  'phone',
+  'email',
+  'card',
+  'account',
+  'bizno',
+  'name',
+  'address',
+  'other_id',
+]
+
+/** Row labels. Roster names arrive as `custom` and read as names. */
+const PII_KIND_TEXT: Record<PdfPiiKind, PdfToolsStringKey> = {
+  rrn: 'piiKindRrn',
+  phone: 'piiKindPhone',
+  email: 'piiKindEmail',
+  card: 'piiKindCard',
+  account: 'piiKindAccount',
+  bizno: 'piiKindBizno',
+  name: 'piiKindName',
+  address: 'piiKindAddress',
+  other_id: 'piiKindOtherId',
+  custom: 'piiKindName',
+  classNo: 'piiKindClassNo',
+}
+
+/** The engine's per-file cap is `MAX_REDACTION_REGIONS` in the PDF main code;
+ *  the window cannot import that module, so the message carries the number. */
+const PII_REGION_CAP = 500
+
+/** A run's refusal mapped to the line the results show (one line per reason). */
+const PII_REASON_TEXT: Partial<
+  Record<NonNullable<PdfPiiRunFileOutcome['reason']>, PdfToolsStringKey>
+> = {
+  missing: 'errMissing',
+  'unsaved-target': 'errUnsavedTarget',
+  'same-as-source': 'errSameAsSource',
+  failed: 'errFailed',
+}
+
+export function piiReasonText(
+  t: (key: PdfToolsStringKey, params?: Params) => string,
+  file: PdfPiiRunFileOutcome,
+): string {
+  switch (file.reason) {
+    case 'form':
+      return t('piiFileFailed', { name: file.name, reason: t('piiErrHasForm') })
+    case 'encrypted':
+      return t('piiErrEncrypted', { name: file.name })
+    case 'moved':
+      return t('piiErrMoved', { name: file.name })
+    case 'region-cap':
+      return t('piiFileFailed', {
+        name: file.name,
+        reason: t('piiErrRegionCap', { n: file.total ?? 0, max: PII_REGION_CAP }),
+      })
+    case 'blocked':
+      return t('piiFileFailed', { name: file.name, reason: t('piiErrBlocked') })
+    case 'residual':
+      return t('piiFileFailed', { name: file.name, reason: t('piiErrVerify') })
+    case 'unreadable':
+      return t('rejectUnreadable', { name: file.name })
+    default:
+      return t('piiFileFailed', {
+        name: file.name,
+        reason: t((file.reason && PII_REASON_TEXT[file.reason]) ?? 'errFailed'),
+      })
+  }
+}
+
+/**
+ * A rectangle dragged on the picture of a page, as fractions of the turned page
+ * from its top-left, turned into PDF points for `piiAddRegion`: bottom-left
+ * origin, unrotated page space.
+ *
+ * `widthPt`/`heightPt` are the sizes `renderThumbs` reports, which PDFium has
+ * already turned for `/Rotate`. The four branches are the display-to-page map
+ * that `pdf-sign.ts` (`placeBox`) uses for the same job — how a corner of the
+ * page as drawn lands in the unrotated page — with the fractions converted from
+ * "from the top" to "from the bottom". 90/270 exchange the axes; 180 mirrors
+ * both. They stay as four branches because they are a measured map, not a shape
+ * to simplify.
+ */
+export function piiRectToPage(
+  page: { widthPt: number; heightPt: number; rotation: number },
+  rect: { left: number; top: number; right: number; bottom: number },
+): { x0: number; y0: number; x1: number; y1: number } {
+  const w = page.widthPt
+  const h = page.heightPt
+  const turn = (((Math.round(page.rotation / 90) * 90) % 360) + 360) % 360
+  const u0 = rect.left * w
+  const u1 = rect.right * w
+  const d0 = rect.top * h
+  const d1 = rect.bottom * h
+  const turned = turn === 90 || turn === 270
+  const pageW = turned ? h : w
+  const pageH = turned ? w : h
+  const out =
+    turn === 90
+      ? { x0: d0, y0: u0, x1: d1, y1: u1 }
+      : turn === 180
+        ? { x0: w - u1, y0: d0, x1: w - u0, y1: d1 }
+        : turn === 270
+          ? { x0: h - d1, y0: w - u1, x1: h - d0, y1: w - u0 }
+          : { x0: u0, y0: h - d1, x1: u1, y1: h - d0 }
+  const clamp = (v: number, max: number) => Math.min(Math.max(v, 0), max)
+  return {
+    x0: clamp(Math.min(out.x0, out.x1), pageW),
+    y0: clamp(Math.min(out.y0, out.y1), pageH),
+    x1: clamp(Math.max(out.x0, out.x1), pageW),
+    y1: clamp(Math.max(out.y0, out.y1), pageH),
+  }
+}
+
+interface PiiUiSettings {
+  kinds: PdfPiiKind[]
+  strict: boolean
+  names: string
+  classNo: boolean
+}
+
+const DEFAULT_PII_SETTINGS: PiiUiSettings = {
+  kinds: [...PII_KINDS],
+  strict: false,
+  names: '',
+  classNo: false,
+}
+
+const piiNames = (text: string) => [
+  ...new Set(
+    text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean),
+  ),
+]
+
+const piiAllRows = (state: PdfPiiState): PdfPiiCandidateRow[] =>
+  state.files.flatMap((file) => file.candidates)
+
+interface PiiProgress {
+  fileDone: number
+  fileTotal: number
+  done: number
+  total: number
+}
+
+/**
+ * The review screen of the sixth security card. It owns the find settings, the
+ * file list, one file's table, the hand-drawn region and the two outputs; the
+ * window's main process keeps every value, rectangle and page text (spec C7).
+ */
+function PiiPanel({
+  api,
+  t,
+}: {
+  api: PdfToolsWindowApi
+  t: (key: PdfToolsStringKey, params?: Params) => string
+}) {
+  const [settings, setSettings] = useState<PiiUiSettings>(DEFAULT_PII_SETTINGS)
+  const [piiInputs, setPiiInputs] = useState<PdfToolInput[]>([])
+  const [state, setState] = useState<PdfPiiState | null>(null)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [openFile, setOpenFile] = useState<string | null>(null)
+  const [revealed, setRevealed] = useState<Record<string, string>>({})
+  const [finding, setFinding] = useState<PiiProgress | null>(null)
+  const [running, setRunning] = useState<PiiProgress | null>(null)
+  const [startOver, setStartOver] = useState(true)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [rejected, setRejected] = useState<string[]>([])
+  const [outPdf, setOutPdf] = useState(true)
+  const [outText, setOutText] = useState(true)
+  const [results, setResults] = useState<PdfPiiRunFileOutcome[] | null>(null)
+  const [runPicked, setRunPicked] = useState<Record<string, number>>({})
+  const [mapping, setMapping] = useState<'idle' | 'warn' | 'saved' | 'failed'>('idle')
+  const [unmaskText, setUnmaskText] = useState('')
+  const [unmaskOut, setUnmaskOut] = useState<{ text: string; unknown: number } | null>(null)
+  const [regionMode, setRegionMode] = useState(false)
+  const [regionPage, setRegionPage] = useState(1)
+  const [pageThumb, setPageThumb] = useState<PdfRenderThumbsResultOk['thumbs'][number] | null>(null)
+  const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
+  const [dragOver, setDragOver] = useState(false)
+  const fileInput = useRef<HTMLInputElement | null>(null)
+  const canvas = useRef<HTMLDivElement | null>(null)
+  const dragStart = useRef<{ x: number; y: number } | null>(null)
+
+  const busy = finding !== null || running !== null
+  const openFileRow = state?.files.find((file) => file.fileId === openFile) ?? null
+  const openInputId = openFileRow?.inputId ?? null
+  const openPageCount = openFileRow?.pageCount ?? 0
+  const openIsFound = openFileRow?.status === 'found'
+  const allRows = state ? piiAllRows(state) : []
+  // Names without a surname come last, so the sure hits are not scattered among them.
+  const openRows = [...(openFileRow?.candidates ?? [])].sort(
+    (a, b) => Number(a.givenName === true) - Number(b.givenName === true),
+  )
+  const unpickedDoubts = (rows: PdfPiiCandidateRow[]) =>
+    rows.filter((row) => row.doubtful === true && !picked.has(row.id)).length
+  const openDoubts = unpickedDoubts(openRows)
+  const allDoubts = unpickedDoubts(allRows)
+  const pickedCount = allRows.filter((row) => picked.has(row.id)).length
+  const openAllPicked = openRows.length > 0 && openRows.every((row) => picked.has(row.id))
+  const findingInputId =
+    finding && finding.fileDone > 0 ? (piiInputs[finding.fileDone - 1]?.id ?? null) : null
+
+  const adopt = (next: PdfPiiState) => {
+    // A row that is already on screen keeps the person's own tick; only rows
+    // that arrive with this state take the session default. Otherwise adding a
+    // file or drawing a region would re-tick everything they had turned off.
+    const before = new Set(state ? piiAllRows(state).map((row) => row.id) : [])
+    setState(next)
+    setPicked(
+      new Set(
+        piiAllRows(next)
+          .filter((row) => (before.has(row.id) ? picked.has(row.id) : row.picked))
+          .map((row) => row.id),
+      ),
+    )
+    setRevealed({})
+  }
+
+  const runFind = async (ids: string[], over: boolean) => {
+    setNotice(null)
+    setFinding({ fileDone: 0, fileTotal: ids.length, done: 0, total: 0 })
+    const stop = api.onProgress((done, total, detail) =>
+      setFinding({
+        fileDone: detail?.fileDone !== undefined ? detail.fileDone + 1 : 0,
+        fileTotal: detail?.fileTotal ?? ids.length,
+        done,
+        total,
+      }),
+    )
+    try {
+      const res = await api.piiFind({
+        inputIds: ids,
+        kinds: settings.kinds,
+        strict: settings.strict,
+        names: piiNames(settings.names),
+        classNo: settings.classNo,
+        ...(over ? { startOver: true } : {}),
+      })
+      if (res.ok) {
+        adopt(res.state)
+        const first =
+          res.state.files.find((file) => file.status === 'found' && file.candidates.length > 0) ??
+          res.state.files[0]
+        setOpenFile(first?.fileId ?? null)
+        setResults(null)
+        setMapping('idle')
+        setStartOver(false)
+      } else if ('canceled' in res) {
+        // stopped: what was already on screen stays as it was
+      } else {
+        setNotice(t(ERROR_TEXT[res.error]))
+      }
+    } finally {
+      stop()
+      setFinding(null)
+    }
+  }
+
+  const findAll = async () => {
+    let ids = piiInputs.map((input) => input.id)
+    if (ids.length === 0) {
+      const res = await api.pickInputs(true, 'pdf')
+      setRejected(res.rejected.map((r) => t(REJECT_TEXT[r.problem], { name: r.name })))
+      if (res.inputs.length === 0) return
+      setPiiInputs(res.inputs)
+      ids = res.inputs.map((input) => input.id)
+    }
+    await runFind(ids, startOver)
+  }
+
+  /** Files picked in the dialog or dropped on the screen join the same list. */
+  const adoptInputs = async (res: PdfPickResult) => {
+    setRejected(res.rejected.map((r) => t(REJECT_TEXT[r.problem], { name: r.name })))
+    const fresh = res.inputs.filter((input) => !piiInputs.some((old) => old.id === input.id))
+    if (fresh.length === 0) return
+    setPiiInputs((prev) => [...prev, ...fresh])
+    // once a session is open, the new files are found straight away with the
+    // settings on screen; before that [찾기] starts the whole first pass
+    if (state)
+      await runFind(
+        fresh.map((input) => input.id),
+        false,
+      )
+  }
+
+  const addFiles = async () => {
+    await adoptInputs(await api.pickInputs(true, 'pdf'))
+  }
+
+  const addDropped = async (files: File[]) => {
+    if (files.length === 0) return
+    await adoptInputs(await api.dropInputs(files, 'pdf', 'pdf'))
+  }
+
+  const newJob = () => {
+    const ids = piiInputs.map((input) => input.id)
+    if (ids.length > 0) void api.releaseInputs(ids)
+    setPiiInputs([])
+    setState(null)
+    setPicked(new Set())
+    setOpenFile(null)
+    setRevealed({})
+    setResults(null)
+    setRunPicked({})
+    setMapping('idle')
+    setNotice(null)
+    setRejected([])
+    setRegionMode(false)
+    setPageThumb(null)
+    setUnmaskOut(null)
+    setUnmaskText('')
+    setStartOver(true)
+    setOutPdf(true)
+    setOutText(true)
+  }
+
+  const toggleKind = (kind: PdfPiiKind, on: boolean) =>
+    setSettings((prev) => ({
+      ...prev,
+      kinds: on ? [...prev.kinds, kind] : prev.kinds.filter((k) => k !== kind),
+    }))
+
+  const importRoster = async (file: File | undefined) => {
+    if (!file) return
+    try {
+      const text = await file.text()
+      const names = piiNames(
+        text
+          .split(/\r?\n/)
+          .map((line) => line.split(',')[0] ?? '')
+          .join('\n'),
+      )
+      if (names.length > 0)
+        setSettings((prev) => ({
+          ...prev,
+          names: [...new Set([...piiNames(prev.names), ...names])].join('\n'),
+        }))
+    } catch {
+      // an unreadable roster leaves the box as it was
+    }
+  }
+
+  const setRows = (ids: string[], on: boolean) =>
+    setPicked((prev) => {
+      const next = new Set(prev)
+      for (const id of ids) {
+        if (on) next.add(id)
+        else next.delete(id)
+      }
+      return next
+    })
+
+  const toggleThisValue = (row: PdfPiiCandidateRow, on: boolean) =>
+    setRows(
+      allRows.filter((other) => other.group === row.group).map((other) => other.id),
+      on,
+    )
+
+  const selectEveryFile = (on: boolean) => {
+    if (on && !window.confirm(t('piiSelectAllFilesConfirm'))) return
+    setRows(
+      allRows.map((row) => row.id),
+      on,
+    )
+  }
+
+  const reveal = async (row: PdfPiiCandidateRow) => {
+    if (revealed[row.id] !== undefined) {
+      setRevealed((prev) => {
+        const next = { ...prev }
+        delete next[row.id]
+        return next
+      })
+      return
+    }
+    const res = await api.piiReveal([row.id])
+    if (res.ok) {
+      const hit = res.values.find((value) => value.id === row.id)
+      if (hit) setRevealed((prev) => ({ ...prev, [row.id]: hit.value }))
+    }
+  }
+
+  useEffect(() => {
+    setRegionPage(1)
+    setDrag(null)
+  }, [openFile])
+
+  useEffect(() => {
+    if (!regionMode || !openIsFound || !openInputId) {
+      setPageThumb(null)
+      return
+    }
+    let live = true
+    const page = Math.min(Math.max(regionPage, 1), Math.max(openPageCount, 1))
+    setPageThumb(null)
+    void api.renderThumbs(openInputId, page, page).then((res) => {
+      if (live && res.ok && res.thumbs[0]) setPageThumb(res.thumbs[0])
+    })
+    return () => {
+      live = false
+      void api.cancelThumbs()
+    }
+  }, [api, regionMode, openIsFound, openInputId, openPageCount, regionPage])
+
+  const pointIn = (e: { clientX: number; clientY: number }) => {
+    const box = canvas.current?.getBoundingClientRect()
+    if (!box || box.width === 0 || box.height === 0) return null
+    return {
+      x: Math.min(Math.max(e.clientX - box.left, 0), box.width),
+      y: Math.min(Math.max(e.clientY - box.top, 0), box.height),
+    }
+  }
+
+  const addRegion = async (start: { x: number; y: number }, end: { x: number; y: number }) => {
+    const box = canvas.current?.getBoundingClientRect()
+    if (!box || !pageThumb || !openFileRow) return
+    const left = Math.min(start.x, end.x) / box.width
+    const right = Math.max(start.x, end.x) / box.width
+    const top = Math.min(start.y, end.y) / box.height
+    const bottom = Math.max(start.y, end.y) / box.height
+    if (right - left < 0.01 || bottom - top < 0.01) return
+    const known = new Set(allRows.map((row) => row.id))
+    const res = await api.piiAddRegion({
+      fileId: openFileRow.fileId,
+      page: regionPage,
+      rect: piiRectToPage(pageThumb, { left, top, right, bottom }),
+    })
+    if (res.ok) {
+      const added = piiAllRows(res.state)
+        .filter((row) => row.picked && !known.has(row.id))
+        .map((row) => row.id)
+      setState(res.state)
+      setPicked((prev) => new Set([...prev, ...added]))
+      setRevealed({})
+    } else {
+      setNotice(res.error === 'overlap' ? t('piiErrOverlap') : t(ERROR_TEXT[res.error]))
+    }
+  }
+
+  const canRun = state !== null && pickedCount > 0 && (outPdf || outText) && !busy
+
+  const run = async () => {
+    if (!state || !canRun) return
+    const inputIds = state.files
+      .filter(
+        (file) => file.status === 'found' && file.candidates.some((row) => picked.has(row.id)),
+      )
+      .map((file) => file.inputId)
+    if (inputIds.length === 0) return
+    // A drawn rectangle has no text to put in the text result: it exists only in the
+    // redacted PDF. Saying so beats writing a TXT that looks like the work was done.
+    const drawnOnly = state.files.some(
+      (file) =>
+        file.status === 'found' &&
+        file.candidates.some((row) => picked.has(row.id) && row.rectOnly === true),
+    )
+    if (drawnOnly && !outPdf) {
+      setNotice(t('piiRectOnlyNeedsPdf'))
+      return
+    }
+    const snapshot: Record<string, number> = {}
+    for (const file of state.files)
+      snapshot[file.fileId] = file.candidates.filter(
+        (row) => picked.has(row.id) && row.rectOnly !== true,
+      ).length
+    setNotice(null)
+    setResults(null)
+    setUnmaskOut(null)
+    setRunning({ fileDone: 0, fileTotal: inputIds.length, done: 0, total: 0 })
+    const stop = api.onProgress((done, total, detail) =>
+      setRunning({
+        fileDone: detail?.fileDone !== undefined ? detail.fileDone + 1 : 0,
+        fileTotal: detail?.fileTotal ?? inputIds.length,
+        done,
+        total,
+      }),
+    )
+    try {
+      const res = await api.piiRun({
+        inputIds,
+        picked: [...picked],
+        outputs: { pdf: outPdf, text: outText },
+      })
+      if (res.ok) {
+        setResults(res.files)
+        setRunPicked(snapshot)
+        setMapping('idle')
+        setRevealed({})
+      } else if ('canceled' in res) {
+        // stopped; a half-written file is left where the save dialog pointed
+      } else {
+        setNotice(t(ERROR_TEXT[res.error]))
+      }
+    } finally {
+      stop()
+      setRunning(null)
+    }
+  }
+
+  const saveMapping = async () => {
+    const res = await api.piiSaveMapping()
+    if ('ok' in res && res.ok) setMapping('saved')
+    else if ('canceled' in res) setMapping('idle')
+    else if ('error' in res && res.error === 'no-mapping') setMapping('idle')
+    else setMapping('failed')
+  }
+
+  const unmask = async () => {
+    const text = unmaskText
+    if (!text.trim()) return
+    const res = await api.piiUnmask(text)
+    if (res.ok) setUnmaskOut({ text: res.text, unknown: res.unknown })
+    else setNotice(t('errFailed'))
+  }
+
+  const statusOf = (file: PdfPiiFileRow): { key: PdfToolsStringKey; cls: string } | null => {
+    if (finding !== null && file.inputId === findingInputId)
+      return { key: 'piiStatusFinding', cls: '' }
+    if (file.status === 'rejected') return { key: 'piiStatusRejected', cls: 'is-warn' }
+    if (file.status === 'failed') return { key: 'piiStatusFailed', cls: 'is-warn' }
+    if (file.candidates.length > 0) return { key: 'piiStatusHasItems', cls: 'is-ok' }
+    return null
+  }
+
+  const rejectedText = (file: PdfPiiFileRow) =>
+    file.reason === 'form'
+      ? t('piiErrHasForm')
+      : file.reason === 'encrypted'
+        ? t('piiErrEncrypted', { name: file.name })
+        : file.reason === 'unreadable'
+          ? t('rejectUnreadable', { name: file.name })
+          : t('piiFileFailed', { name: file.name, reason: t('errFailed') })
+
+  return (
+    <div
+      className={`pt-pii${dragOver ? ' is-drag-over' : ''}`}
+      onDragOver={(e) => {
+        if (!busy) {
+          e.preventDefault()
+          setDragOver(true)
+        }
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        e.preventDefault()
+        setDragOver(false)
+        if (busy) return
+        const files = e.dataTransfer.files
+        if (files && files.length > 0) void addDropped(Array.from(files))
+      }}
+    >
+      <section className="pt-pii-settings">
+        <h3 className="pt-field-label pt-subhead">{t('piiFindKinds')}</h3>
+        <div className="pt-pii-kinds">
+          {PII_KINDS.map((kind) => (
+            <label className="pt-check" key={kind}>
+              <input
+                type="checkbox"
+                checked={settings.kinds.includes(kind)}
+                onChange={(e) => toggleKind(kind, e.target.checked)}
+              />
+              {t(PII_KIND_TEXT[kind])}
+            </label>
+          ))}
+        </div>
+        <div className="pt-pii-level">
+          <span className="pt-field-label">{t('piiLevelLabel')}</span>
+          <label className="pt-check">
+            <input
+              type="radio"
+              name="pii-level"
+              checked={!settings.strict}
+              onChange={() => setSettings((prev) => ({ ...prev, strict: false }))}
+            />
+            {t('piiLevelStandard')}
+          </label>
+          <label className="pt-check">
+            <input
+              type="radio"
+              name="pii-level"
+              checked={settings.strict}
+              onChange={() => setSettings((prev) => ({ ...prev, strict: true }))}
+            />
+            {t('piiLevelStrict')}
+          </label>
+          <label className="pt-check">
+            <input
+              type="checkbox"
+              checked={settings.classNo}
+              onChange={(e) => setSettings((prev) => ({ ...prev, classNo: e.target.checked }))}
+            />
+            {t('piiKindClassNo')}
+          </label>
+        </div>
+        <label className="pt-field">
+          <span className="pt-field-label">{t('piiRosterLabel')}</span>
+          <textarea
+            className="pt-input pt-pii-roster"
+            rows={4}
+            value={settings.names}
+            placeholder={t('piiRosterHint')}
+            onChange={(e) => setSettings((prev) => ({ ...prev, names: e.target.value }))}
+          />
+        </label>
+        <div className="pt-actions pt-actions-start">
+          <button type="button" className="pt-btn" onClick={() => fileInput.current?.click()}>
+            {t('piiRosterImport')}
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            className="pt-pii-file"
+            accept=".txt,.csv,text/plain,text/csv"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              void importRoster(file)
+            }}
+          />
+        </div>
+        <p className="pt-hint">{t('piiLimitNote')}</p>
+      </section>
+
+      {notice && (
+        <p className="pt-note pt-note-error" role="alert">
+          {notice}
+        </p>
+      )}
+
+      {rejected.map((line) => (
+        <p className="pt-note pt-note-error" key={line} role="alert">
+          {line}
+        </p>
+      ))}
+
+      <section className="pt-pii-files">
+        <div className="pt-actions pt-actions-start">
+          <button type="button" className="pt-btn" disabled={busy} onClick={() => void addFiles()}>
+            {state || piiInputs.length > 0 ? t('piiAddMoreFiles') : t('pickFiles')}
+          </button>
+          <button
+            type="button"
+            className="pt-btn pt-btn-primary"
+            disabled={busy}
+            onClick={() => void findAll()}
+          >
+            {t('piiFind')}
+          </button>
+          {state && (
+            <button type="button" className="pt-btn" disabled={busy} onClick={newJob}>
+              {t('piiNewJob')}
+            </button>
+          )}
+        </div>
+
+        {finding && (
+          <div className="pt-actions pt-actions-start" role="status">
+            <span className="pt-hint">
+              {t('piiFinding', {
+                fileDone: finding.fileDone,
+                fileTotal: finding.fileTotal,
+                done: finding.done,
+                total: finding.total,
+              })}
+            </span>
+            <button type="button" className="pt-btn" onClick={() => void api.cancelFind()}>
+              {t('piiCancelFind')}
+            </button>
+          </div>
+        )}
+
+        {state ? (
+          <ul className="pt-pii-file-list">
+            {state.files.map((file) => {
+              const status = statusOf(file)
+              return (
+                <li key={file.fileId}>
+                  <button
+                    type="button"
+                    className={`pt-pii-file-row${openFile === file.fileId ? ' is-open' : ''}`}
+                    onClick={() => setOpenFile(file.fileId)}
+                  >
+                    <span className="pt-pii-file-name" title={file.name}>
+                      {file.name}
+                    </span>
+                    <span className="pt-pii-file-meta">
+                      {file.pageCount > 0 ? t('piiFilePages', { n: file.pageCount }) : ''}
+                    </span>
+                    <span className="pt-pii-file-meta">
+                      {t('piiFileCandidates', { n: file.candidates.length })}
+                    </span>
+                    {status ? (
+                      <span className={`pt-pii-status ${status.cls}`}>{t(status.key)}</span>
+                    ) : (
+                      <span />
+                    )}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          piiInputs.length > 0 && (
+            <ul className="pt-pii-file-list">
+              {piiInputs.map((input) => (
+                <li key={input.id}>
+                  <div className="pt-pii-file-row">
+                    <span className="pt-pii-file-name">{input.name}</span>
+                    <span className="pt-pii-file-meta">
+                      {t('piiFilePages', { n: input.pages })}
+                    </span>
+                    <span className="pt-pii-file-meta" />
+                    {finding && input.id === findingInputId ? (
+                      <span className="pt-pii-status">{t('piiStatusFinding')}</span>
+                    ) : (
+                      <span />
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )
+        )}
+      </section>
+
+      {openFileRow && openFileRow.status === 'rejected' && (
+        <p className="pt-note pt-note-warn" role="status">
+          {rejectedText(openFileRow)}
+        </p>
+      )}
+      {openFileRow && openFileRow.status === 'failed' && (
+        <p className="pt-note pt-note-error" role="status">
+          {rejectedText(openFileRow)}
+        </p>
+      )}
+
+      {openFileRow && openIsFound && (
+        <>
+          <p className="pt-hint">
+            {t('piiFoundSummary', {
+              count: openRows.length,
+              pages: new Set(openRows.map((row) => row.page)).size,
+            })}
+          </p>
+          {openFileRow.noTextPages.map((page) => (
+            <p className="pt-hint" key={page}>
+              {t('piiPageNoText', { n: page + 1 })}
+            </p>
+          ))}
+          {openRows.length === 0 ? (
+            <p className="pt-note" role="status">
+              {t('piiNoCandidates')}
+            </p>
+          ) : (
+            <>
+              <div className="pt-actions pt-actions-start">
+                <button
+                  type="button"
+                  className="pt-btn pt-btn-sm"
+                  onClick={() =>
+                    setRows(
+                      openRows.map((row) => row.id),
+                      true,
+                    )
+                  }
+                >
+                  {t('piiSelectFileAll')}
+                </button>
+                <button
+                  type="button"
+                  className="pt-btn pt-btn-sm"
+                  onClick={() =>
+                    setRows(
+                      openRows.map((row) => row.id),
+                      false,
+                    )
+                  }
+                >
+                  {t('piiSelectFileNone')}
+                </button>
+                <button
+                  type="button"
+                  className="pt-btn pt-btn-sm"
+                  onClick={() => selectEveryFile(true)}
+                >
+                  {t('piiSelectAllFiles')}
+                </button>
+                <button
+                  type="button"
+                  className="pt-btn pt-btn-sm"
+                  onClick={() => selectEveryFile(false)}
+                >
+                  {t('piiSelectNoneFiles')}
+                </button>
+                <button
+                  type="button"
+                  className="pt-btn pt-btn-sm"
+                  onClick={() => setRegionMode((prev) => !prev)}
+                >
+                  {t('piiAddRegion')}
+                </button>
+              </div>
+              <p className="pt-hint">{t('piiReviewHint')}</p>
+              {openDoubts > 0 && (
+                <p className="pt-note" role="status">
+                  {t('piiDoubtfulNote', { n: openDoubts })}
+                </p>
+              )}
+              <table className="pt-pii-table">
+                <thead>
+                  <tr>
+                    <th>
+                      <input
+                        type="checkbox"
+                        checked={openAllPicked}
+                        aria-label={t('piiSelectFileAll')}
+                        onChange={(e) =>
+                          setRows(
+                            openRows.map((row) => row.id),
+                            e.target.checked,
+                          )
+                        }
+                      />
+                    </th>
+                    <th>{t('piiColumnPage')}</th>
+                    <th>{t('piiColumnKind')}</th>
+                    <th>{t('piiColumnValue')}</th>
+                    <th>{t('piiColumnNote')}</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {openRows.map((row) => (
+                    <tr key={row.id} className={row.weak ? 'is-weak' : undefined}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={picked.has(row.id)}
+                          aria-label={`${t('piiColumnValue')} ${row.page}`}
+                          onChange={(e) => setRows([row.id], e.target.checked)}
+                        />
+                      </td>
+                      <td className="pt-pii-num">{row.page}</td>
+                      <td>{t(row.direct === true ? 'piiKindDirect' : PII_KIND_TEXT[row.kind])}</td>
+                      <td className="pt-pii-value">
+                        {row.rectOnly === true
+                          ? t('piiShownRectOnly')
+                          : (revealed[row.id] ?? row.shown)}
+                        {(row.givenName === true || row.doubtful === true) && (
+                          <span className="pt-pii-context">{row.context.trim()}</span>
+                        )}
+                      </td>
+                      <td>
+                        <span className="pt-pii-note">
+                          {row.weak && (
+                            <span className="pt-badge pt-badge-warn">{t('piiNeedCheck')}</span>
+                          )}
+                          {row.givenName === true && (
+                            <span className="pt-badge">{t('piiGivenName')}</span>
+                          )}
+                          {row.occurrences > 1 && (
+                            <span className="pt-badge">
+                              {t('piiOccurrences', { n: row.occurrences })}
+                            </span>
+                          )}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="pt-pii-row-actions">
+                          {row.rectOnly !== true && (
+                            <>
+                              <button
+                                type="button"
+                                className="pt-btn pt-btn-sm"
+                                onClick={() => void reveal(row)}
+                              >
+                                {t('piiShowValue')}
+                              </button>
+                              <button
+                                type="button"
+                                className="pt-btn pt-btn-sm"
+                                onClick={() => toggleThisValue(row, !picked.has(row.id))}
+                              >
+                                {t('piiPickAllThisValue')}
+                              </button>
+                            </>
+                          )}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+
+          {regionMode && (
+            <div className="pt-pii-region">
+              <label className="pt-fields">
+                <span className="pt-field-label">{t('piiColumnPage')}</span>
+                <select
+                  className="pt-input"
+                  value={regionPage}
+                  onChange={(e) => setRegionPage(Number(e.target.value))}
+                >
+                  {Array.from({ length: Math.max(openPageCount, 1) }, (_, i) => i + 1).map(
+                    (page) => (
+                      <option key={page} value={page}>
+                        {page}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </label>
+              <div
+                ref={canvas}
+                className="pt-pii-canvas"
+                onPointerDown={(e) => {
+                  if (!pageThumb) return
+                  const point = pointIn(e)
+                  if (!point) return
+                  dragStart.current = point
+                  setDrag({ x0: point.x, y0: point.y, x1: point.x, y1: point.y })
+                }}
+                onPointerMove={(e) => {
+                  if (!dragStart.current) return
+                  const point = pointIn(e)
+                  if (!point) return
+                  setDrag((prev) => (prev ? { ...prev, x1: point.x, y1: point.y } : prev))
+                }}
+                onPointerUp={(e) => {
+                  const start = dragStart.current
+                  dragStart.current = null
+                  setDrag(null)
+                  if (!start) return
+                  const point = pointIn(e)
+                  if (point) void addRegion(start, point)
+                }}
+                onPointerLeave={() => {
+                  dragStart.current = null
+                  setDrag(null)
+                }}
+              >
+                {pageThumb ? (
+                  <img src={pageThumb.thumb} alt="" draggable={false} />
+                ) : (
+                  <span className="pt-org-placeholder">{regionPage}</span>
+                )}
+                {drag && (
+                  <span
+                    className="pt-pii-drag"
+                    style={{
+                      left: Math.min(drag.x0, drag.x1),
+                      top: Math.min(drag.y0, drag.y1),
+                      width: Math.abs(drag.x1 - drag.x0),
+                      height: Math.abs(drag.y1 - drag.y0),
+                    }}
+                  />
+                )}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {state && (
+        <section className="pt-pii-run">
+          <label className="pt-check">
+            <input type="checkbox" checked={outPdf} onChange={(e) => setOutPdf(e.target.checked)} />
+            {t('piiOutRedacted')}
+          </label>
+          <p className="pt-hint">{t('piiOutRedactedDesc')}</p>
+          <label className="pt-check">
+            <input
+              type="checkbox"
+              checked={outText}
+              onChange={(e) => setOutText(e.target.checked)}
+            />
+            {t('piiOutPseudonym')}
+          </label>
+          <p className="pt-hint">{t('piiOutPseudonymDesc')}</p>
+          {allDoubts > 0 && (
+            <p className="pt-note" role="status">
+              {t('piiDoubtfulNote', { n: allDoubts })}
+            </p>
+          )}
+          <div className="pt-actions pt-actions-start">
+            <button
+              type="button"
+              className="pt-btn pt-btn-primary"
+              disabled={!canRun}
+              onClick={() => void run()}
+            >
+              {t('piiRun')}
+            </button>
+            {running && (
+              <button type="button" className="pt-btn" onClick={() => void api.cancelRun()}>
+                {t('piiCancelRun')}
+              </button>
+            )}
+          </div>
+          {running && (
+            <div role="status">
+              <span className="pt-hint">
+                {t('piiRunProgress', {
+                  fileDone: running.fileDone,
+                  fileTotal: running.fileTotal,
+                  done: running.done,
+                  total: running.total,
+                })}
+              </span>
+            </div>
+          )}
+        </section>
+      )}
+
+      {results && (
+        <section className="pt-pii-results">
+          {results.map((file) =>
+            file.status === 'ok' ? (
+              <div className="pt-note pt-note-done" key={file.fileId} role="status">
+                <div className="pt-done-text">
+                  <span>
+                    {(() => {
+                      const outs = file.outputs ?? []
+                      const hasPdf = outs.some((out) => out.name.toLowerCase().endsWith('.pdf'))
+                      const hasText = outs.some((out) => out.name.toLowerCase().endsWith('.txt'))
+                      const key: PdfToolsStringKey =
+                        hasPdf && hasText
+                          ? 'piiResultLine'
+                          : hasPdf
+                            ? 'piiResultPdf'
+                            : 'piiResultText'
+                      return t(key, {
+                        name: file.name,
+                        redacted: file.counts?.redacted ?? 0,
+                        pseudonym: runPicked[file.fileId] ?? 0,
+                      })
+                    })()}
+                  </span>
+                  {(file.outputs ?? []).map((out) => (
+                    <span className="pt-pii-out" key={out.id}>
+                      <span className="pt-done-sub">{out.name}</span>
+                      <button
+                        type="button"
+                        className="pt-btn pt-btn-sm"
+                        onClick={() => void api.openResult(out.id)}
+                      >
+                        {t('openResult')}
+                      </button>
+                      <button
+                        type="button"
+                        className="pt-btn pt-btn-sm"
+                        onClick={() => void api.revealResult(out.id)}
+                      >
+                        {t('reveal')}
+                      </button>
+                    </span>
+                  ))}
+                  {(file.counts?.info ?? 0) +
+                    (file.counts?.outlines ?? 0) +
+                    (file.counts?.attachments ?? 0) >
+                    0 && (
+                    <span className="pt-done-sub">
+                      {t('piiResidualRemoved', {
+                        info: file.counts?.info ?? 0,
+                        outlines: file.counts?.outlines ?? 0,
+                        attachments: file.counts?.attachments ?? 0,
+                      })}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="pt-note pt-note-error" key={file.fileId} role="alert">
+                <div className="pt-done-text">
+                  <span>{piiReasonText(t, file)}</span>
+                  {file.page !== undefined && (
+                    <span className="pt-done-sub">
+                      {[`${t('piiColumnPage')} ${file.page}`, ...(file.values ?? [])].join(' · ')}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ),
+          )}
+
+          {mapping === 'idle' && (
+            <div className="pt-actions pt-actions-start">
+              <button type="button" className="pt-btn" onClick={() => setMapping('warn')}>
+                {t('piiMappingSave')}
+              </button>
+            </div>
+          )}
+          {mapping === 'warn' && (
+            <div className="pt-note pt-note-warn">
+              <p>{t('piiMappingWarn')}</p>
+              <div className="pt-actions pt-actions-start">
+                <button type="button" className="pt-btn" onClick={() => void saveMapping()}>
+                  {t('piiMappingSave')}
+                </button>
+                <button type="button" className="pt-btn" onClick={() => setMapping('idle')}>
+                  {t('piiMappingDontSave')}
+                </button>
+              </div>
+            </div>
+          )}
+          {mapping === 'saved' && <p className="pt-hint">{`${t('piiMappingSave')} ✓`}</p>}
+          {mapping === 'failed' && (
+            <p className="pt-note pt-note-error" role="alert">
+              {t('errFailed')}
+            </p>
+          )}
+
+          <details className="pt-pii-unmask">
+            <summary>{t('piiUnmaskTitle')}</summary>
+            <p className="pt-hint">{t('piiUnmaskHint')}</p>
+            <textarea
+              className="pt-input pt-pii-roster"
+              rows={4}
+              value={unmaskText}
+              onChange={(e) => setUnmaskText(e.target.value)}
+            />
+            <div className="pt-actions pt-actions-start">
+              <button
+                type="button"
+                className="pt-btn"
+                disabled={!unmaskText.trim()}
+                onClick={() => void unmask()}
+              >
+                {t('piiUnmaskTitle')}
+              </button>
+            </div>
+            {unmaskOut && (
+              <>
+                <pre className="pt-pii-unmask-out">{unmaskOut.text}</pre>
+                {unmaskOut.unknown > 0 && (
+                  <p className="pt-hint">{t('piiUnknownCount', { n: unmaskOut.unknown })}</p>
+                )}
+              </>
+            )}
+          </details>
+        </section>
+      )}
+    </div>
   )
 }
