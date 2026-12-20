@@ -76,8 +76,10 @@ export function aiChatGptSignInPages(lang: Lang): {
   return {
     done: {
       lang: page,
-      // these strings never name the product: the card's own word says it
-      title: aiSubscriptionText(lang, 'cardReady'),
+      // The tokens are not exchanged yet: this page must not claim a connection.
+      // The app's own card says "connected" only once that has succeeded.
+      // These strings never name the product either.
+      title: aiSubscriptionText(lang, 'browserPageDoneTitle'),
       body: aiSubscriptionText(lang, 'browserPageDoneBody'),
     },
     failed: {

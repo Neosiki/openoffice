@@ -179,7 +179,9 @@ export const pt = {
     'A IA deste aplicativo funciona com o seu plano do ChatGPT. Desconectar encerra o uso só neste aplicativo; os outros programas deste PC continuam conectados.',
   actionContinueWithChatGpt: 'Continuar com o ChatGPT',
   actionManageUsage: 'Gerenciar uso',
-  browserPageDoneBody: 'Você pode fechar esta aba e voltar ao aplicativo.',
+  browserPageDoneTitle: 'Concluindo no aplicativo',
+  browserPageDoneBody:
+    'Feche esta aba e volte ao aplicativo. Ele conclui a conexão e mostra o resultado.',
   browserPageFailedTitle: 'A conexão não foi concluída',
   browserPageFailedBody: 'Volte ao aplicativo e tente novamente.',
   cardOff: 'Desativado neste aplicativo',

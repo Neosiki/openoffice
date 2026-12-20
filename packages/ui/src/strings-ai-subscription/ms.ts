@@ -179,7 +179,9 @@ export const ms = {
     'AI dalam aplikasi ini berjalan pada pelan ChatGPT anda. Memutuskan sambungan hanya menamatkannya untuk aplikasi ini; program lain pada PC ini kekal log masuk.',
   actionContinueWithChatGpt: 'Teruskan dengan ChatGPT',
   actionManageUsage: 'Urus penggunaan',
-  browserPageDoneBody: 'Anda boleh menutup tab ini dan kembali ke aplikasi.',
+  browserPageDoneTitle: 'Diselesaikan dalam aplikasi',
+  browserPageDoneBody:
+    'Tutup tab ini dan kembali ke aplikasi. Aplikasi menyelesaikan sambungan dan menunjukkan hasilnya.',
   browserPageFailedTitle: 'Sambungan tidak berjaya',
   browserPageFailedBody: 'Kembali ke aplikasi dan cuba lagi.',
   cardOff: 'Dimatikan dalam aplikasi ini',

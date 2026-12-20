@@ -7,6 +7,7 @@ export const nl = {
   failEditor: 'De video-editor kon niet worden gestart.',
   btnRetry: 'Opnieuw proberen',
   menuOpenProject: 'Videoproject openen…',
+  menuUpdate: 'Video-editor bijwerken…',
   menuExport: 'Exporteren naar MP4…',
   exportFailed: 'Exporteren mislukt: {error}',
   exporting: 'Exporteren… {percent}%',

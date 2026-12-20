@@ -20,6 +20,7 @@ import iconEpub from './assets/file-epub.svg'
 import iconDiagram from './assets/file-diagram.svg'
 import iconWhiteboard from './assets/file-whiteboard.svg'
 import iconImage from './assets/file-image.svg'
+import iconVideo from './assets/file-video.svg'
 import iconVoice from './assets/file-voice.svg'
 import type { RecordingNow } from '../../shared/voice-api'
 import { voiceNotesOffered } from '../../shared/voice-notes-query'
@@ -98,9 +99,8 @@ const KIND_ICON: Record<TabSummary['kind'], ReactElement> = {
   diagram: <FileKindIcon src={iconDiagram} />,
   whiteboard: <FileKindIcon src={iconWhiteboard} />,
   image: <FileKindIcon src={iconImage} />,
+  video: <FileKindIcon src={iconVideo} />,
   voice: <FileKindIcon src={iconVoice} />,
-  // the prototype has no icon of its own yet
-  video: <HomeIcon />,
   help: <HelpIcon />,
 }
 

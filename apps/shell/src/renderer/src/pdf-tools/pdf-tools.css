@@ -1034,3 +1034,264 @@ body {
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
+
+/* ── personal information masking (piiMask) ──
+ * The review screen: find settings, the file list, one file's table of
+ * candidates, the hand-drawn region, the two outputs and the result lines.
+ * Values stay masked until the person asks for one row. */
+
+.pt-pii {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 980px;
+  border-radius: 8px;
+}
+
+.pt-pii.is-drag-over {
+  outline: 2px dashed var(--accent);
+  outline-offset: 4px;
+}
+
+.pt-pii-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+
+.pt-pii-kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 4px 12px;
+}
+
+.pt-pii-level {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.pt-pii-roster {
+  width: 100%;
+  resize: vertical;
+  min-height: 64px;
+}
+
+.pt-pii-file {
+  display: none;
+}
+
+.pt-pii-file-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pt-pii-file-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pt-pii-file-row:hover {
+  background: var(--hover);
+}
+
+.pt-pii-file-row.is-open {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.pt-pii-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pt-pii-file-meta,
+.pt-pii-file-status {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pt-pii-file-status.is-warn {
+  color: var(--danger);
+}
+
+.pt-pii-status {
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+}
+
+.pt-pii-status.is-warn {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.pt-pii-status.is-ok {
+  background: var(--success-bg);
+  color: var(--text);
+}
+
+.pt-pii-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.pt-pii-table th,
+.pt-pii-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: top;
+  text-align: left;
+}
+
+.pt-pii-table th {
+  color: var(--text-secondary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pt-pii-table td.pt-pii-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pt-pii-table tr.is-weak td {
+  background: var(--danger-bg);
+}
+
+.pt-pii-value {
+  font-family: var(--ui-cjk), monospace;
+  word-break: break-all;
+}
+
+.pt-pii-context {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-family: var(--ui-cjk), sans-serif;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.pt-pii-note {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pt-pii-row-actions {
+  display: flex;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.pt-pii-region {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Wide enough to read the page and point at a word; a tall page scrolls with the window. */
+.pt-pii-canvas {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 760px;
+  min-height: 160px;
+  align-self: flex-start;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.pt-pii-canvas img {
+  display: block;
+  width: 100%;
+  user-select: none;
+  pointer-events: none;
+}
+
+.pt-pii-drag {
+  position: absolute;
+  border: 1px dashed var(--accent);
+  /* see-through, to check that the box covers all of the stamp under it */
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  pointer-events: none;
+}
+
+.pt-pii-drawn {
+  border-style: solid;
+}
+
+.pt-pii-run {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.pt-pii-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pt-pii-out {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pt-pii-unmask {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 8px;
+}
+
+.pt-pii-unmask summary {
+  cursor: pointer;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.pt-pii-unmask-out {
+  margin: 0;
+  padding: 8px;
+  max-height: 200px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

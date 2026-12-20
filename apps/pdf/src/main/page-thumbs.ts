@@ -12,6 +12,12 @@ export interface PageThumbItem {
   widthPt: number
   /** displayed page height in points */
   heightPt: number
+  /**
+   * How the page is turned for display, in degrees (0, 90, 180 or 270). The
+   * bitmap and the point sizes above are already turned; a caller that maps a
+   * point on the picture back to the page has to undo this.
+   */
+  rotation: number
   width: number
   height: number
   /** tightly-packed BGRA pixels (width * height * 4) */
@@ -93,7 +99,7 @@ export function renderPageThumbs(
 ): RenderThumbsResult {
   const pageCount = m._FPDF_GetPageCount(doc)
   if (pageCount <= 0) return { pageCount: 0, thumbs: [] }
-  const longSide = Math.max(16, Math.min(options.longSide ?? 200, 1024))
+  const longSide = Math.max(16, Math.min(options.longSide ?? 200, 2048))
   const start = Math.max(1, Math.min(Math.floor(options.startPage), pageCount))
   const end = Math.max(start, Math.min(Math.floor(options.endPage), pageCount))
   const total = end - start + 1
@@ -108,12 +114,13 @@ export function renderPageThumbs(
     try {
       const widthPt = m._FPDF_GetPageWidthF(page)
       const heightPt = m._FPDF_GetPageHeightF(page)
+      const rotation = m._FPDFPage_GetRotation(page) * 90
       const scale = longSide / Math.max(widthPt, heightPt, 1)
       const width = Math.max(1, Math.round(widthPt * scale))
       const height = Math.max(1, Math.round(heightPt * scale))
       const bgra = renderOnePageBgra(m, page, width, height)
       if (bgra) {
-        thumbs.push({ page: p, widthPt, heightPt, width, height, bgra })
+        thumbs.push({ page: p, widthPt, heightPt, rotation, width, height, bgra })
       }
     } finally {
       m._FPDF_ClosePage(page)

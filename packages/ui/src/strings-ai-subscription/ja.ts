@@ -178,7 +178,9 @@ export const ja = {
     'このアプリの AI は ChatGPT のプランの範囲で動きます。接続を解除しても切れるのはこのアプリだけで、この PC のほかのプログラムはログインしたままです。',
   actionContinueWithChatGpt: 'ChatGPT で続行',
   actionManageUsage: '使用量を管理',
-  browserPageDoneBody: 'このタブを閉じてアプリに戻ってください。',
+  browserPageDoneTitle: 'アプリで仕上げています',
+  browserPageDoneBody:
+    'このタブを閉じてアプリに戻ってください。アプリが接続を仕上げて結果を表示します。',
   browserPageFailedTitle: '接続できませんでした',
   browserPageFailedBody: 'アプリに戻ってもう一度お試しください。',
   cardOff: 'このアプリではオフ',

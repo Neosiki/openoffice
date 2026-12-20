@@ -11,7 +11,7 @@ import { installSheetWheelScroll } from '../../src/renderer/editors/sheets/grid/
 import {
   attachForwardedWheelScroll,
   attachLineModeWheelPan,
-  attachNativeWheelBypass,
+  attachOwnWheelPan,
   createWheelTurnAccumulator,
   dominantTurnDelta,
   normalizeWheelDelta,
@@ -128,7 +128,7 @@ window.setupDomFixtures = () => {
     { passive: false },
   )
 
-  // 2. HWP #scroll-container AFTER fix (shared attachNativeWheelBypass from editors/wheelScroll)
+  // 2. HWP #scroll-container AFTER fix (shared attachOwnWheelPan from editors/wheelScroll)
   const hwpAfter = document.getElementById('hwp-after')!
   hwpAfter.addEventListener(
     'wheel',
@@ -146,7 +146,7 @@ window.setupDomFixtures = () => {
     },
     { passive: false },
   )
-  attachNativeWheelBypass(hwpAfter)
+  attachOwnWheelPan(hwpAfter)
 
   // 3. HTML Edit hit-layer forwarding (shared attachForwardedWheelScroll from editors/wheelScroll)
   const htmlHit = document.getElementById('html-hit')!

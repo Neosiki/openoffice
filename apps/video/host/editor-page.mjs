@@ -84,6 +84,24 @@ const HIDDEN = [
   '[data-work-mode]',
 ]
 
+/**
+ * The app's one accent (DESIGN.md; `--brand-accent` in packages/ui/src/tokens.css) in place of the
+ * kit's. The doubled attribute outweighs the kit's own rule, whichever of the two comes last. The
+ * kit's switches have a white knob in both themes, so the dark one needs a deeper track.
+ */
+export const ACCENT = {
+  light: { accent: '#4338ca', 'on-accent': '#ffffff', 'switch-on': '#4338ca' },
+  dark: { accent: '#a5b4fc', 'on-accent': '#141414', 'switch-on': '#6366f1' },
+}
+const accentRule = (theme, where) =>
+  `${where} { ${Object.entries(ACCENT[theme])
+    .map(([name, color]) => `--${name}: ${color};`)
+    .join(' ')} }`
+const ACCENT_RULES = [
+  accentRule('light', ':root:root, [data-theme=light][data-theme]'),
+  accentRule('dark', ':root[data-theme=dark][data-theme], [data-theme=dark][data-theme]'),
+].join('\n')
+
 /** The kit's Export button: the app exports in its place (`App.tsx` hears the message). */
 const EXPORT_BUTTON = '[data-titlebar] button[aria-haspopup="dialog"]:has(svg.lucide-upload)'
 
@@ -167,7 +185,8 @@ addEventListener('keydown', (event) => {
 if (window !== parent) (${knowOwnEdits})(window, ${OWN_FILMS})
 ;(${askBackground})(window, 6000)
 </script>
-<style>${HIDDEN.join(',')} { display: none !important; }</style>`
+<style>${HIDDEN.join(',')} { display: none !important; }
+${ACCENT_RULES}</style>`
 
 /** Makes the page's folder and returns it. Call again with another look: the next opening has it. */
 export function editorPage({ kit, home, look, canHear = false }) {

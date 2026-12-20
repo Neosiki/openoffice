@@ -3094,6 +3094,11 @@ export class HwpDocument {
      */
     stepDeferredPagination(fragment_budget: number): string;
     /**
+     * `collectCanvasMetricRequests`가 준 `hangulFaces`의 답. `registerCanvasMetricReplies`보다
+     * 먼저 부르며, 그 호출이 두 답을 함께 조판에 올린다.
+     */
+    supplyCanvasHangulAdvances(document: number, fonts: number, revision: number, json: string): void;
+    /**
      * 현재 WASM 빌드에서 PDF 입력을 사용할 수 있는지 문서 생성 전에 조회한다.
      */
     static supportsPdfImport(): boolean;
@@ -3920,6 +3925,7 @@ export interface InitOutput {
     readonly hwpdocument_splitTableCellsInRangeByPath: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number, number];
     readonly hwpdocument_splitTableCellsInRangeEx: (a: number, b: number, c: number) => [number, number, number, number];
     readonly hwpdocument_stepDeferredPagination: (a: number, b: number) => [number, number, number, number];
+    readonly hwpdocument_supplyCanvasHangulAdvances: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly hwpdocument_supportsPdfImport: () => number;
     readonly hwpdocument_swapPictureTransform: (a: number, b: number) => [number, number];
     readonly hwpdocument_tableEditAtCursor: (a: number, b: number, c: number, d: number) => [number, number, number, number];

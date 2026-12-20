@@ -25,7 +25,7 @@ import { resolveMobileTheme, useNativeSystemDark } from '../theme'
 import { isPluginRead } from './hwpPluginReads'
 import { createInputGate, type ClosedInput } from './inputGate'
 import { attachPinchZoom, focusScrollShift, type PinchFocus } from './pinchZoom'
-import { attachNativeWheelBypass } from './wheelScroll'
+import { attachOwnWheelPan } from './wheelScroll'
 import { useViewportLayout } from '../shell/useViewportLayout'
 import { HwpPageSelection } from './HwpPageSelection'
 import { PAGE_DOCUMENT_EDITED_EVENT, PAGE_MENU_EVENT } from './hwpPageSelectionModel'
@@ -1406,8 +1406,9 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
         },
       })
       // Attached after floating.attach() so the floating visibility observer still receives
-      // wheel events while rhwp-studio's bubble listener is bypassed for plain scrolling.
-      const disposeWheelBypass = attachNativeWheelBypass(surface)
+      // wheel events; plain wheels scroll this surface from here (rhwp-studio's own bubble
+      // listener is kept out of the way), which is what the iPad trackpad needs.
+      const disposeWheelPan = attachOwnWheelPan(surface)
       const places = new MutationObserver(publishPlace)
       const status = doc.getElementById('sb-page')
       if (status) places.observe(status, { childList: true, characterData: true, subtree: true })
@@ -1419,7 +1420,7 @@ export const HwpMobileEditor = forwardRef<HwpMobileEditorHandle, HwpMobileEditor
       publishPlace()
       publishFit()
       return () => {
-        disposeWheelBypass()
+        disposeWheelPan()
         unwatch()
         places.disconnect()
         zooms.disconnect()

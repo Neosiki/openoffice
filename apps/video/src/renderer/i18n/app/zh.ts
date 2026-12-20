@@ -5,6 +5,7 @@ export const zh = {
   failEditor: '无法启动视频编辑器。',
   btnRetry: '重试',
   menuOpenProject: '打开视频项目…',
+  menuUpdate: '更新视频编辑器…',
   menuExport: '导出为 MP4…',
   exportFailed: '导出失败：{error}',
   exporting: '正在导出… {percent}%',

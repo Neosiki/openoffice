@@ -1,13 +1,14 @@
 /**
- * The video editor, on trial: off unless a development run turns it on
- * (`videoKitDir`); a packaged app never does.
+ * The video editor. Its editing kit is not in the installer: it runs once the
+ * person adds it in Settings (`addon.ts`, decision 0254), and a packaged app
+ * offers that only after the trial (`apps/video/release.json`, decision 0247).
  *
  * The kit's local server runs in a utility process (`host/`). The tab is this
  * module's page: the kit's page in a frame, and the shared AI panel beside it.
  * Its session reaches only the app's own files and that server. An export of
  * cuts and captions goes straight through ffmpeg.
  */
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { basename, delimiter, join, relative } from 'node:path'
 import { showSaveDialogWithMemory } from '@genoffice/electron-utils'
 import {
@@ -15,6 +16,7 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  net,
   session,
   shell,
   utilityProcess,
@@ -31,6 +33,8 @@ import { RENDERER_SCHEME, resolveRendererFile } from '@genoffice/electron-utils/
 import { uiFontResponse } from '@genoffice/electron-utils/ui-font-response'
 import { uiFontsDir } from '@genoffice/electron-utils/ui-fonts-dir'
 import { getUiLang } from '@genoffice/i18n'
+import release from '../../release.json'
+import type { VideoAddonState } from '../shared/addon'
 import { VIDEO_CHANNELS } from '../shared/ipc'
 import type {
   VideoApplyResult,
@@ -40,8 +44,10 @@ import type {
   VideoStart,
   VideoUndoResult,
 } from '../shared/ipc'
+import { VideoAddon, type VideoPack } from './addon'
 import { registerVideoAiIpc } from './ai-attachments'
 import { rendererResponse } from './renderer-files'
+import { createLinger } from './linger'
 import { closeFilmPages, filmPageRequest } from './film-page'
 import {
   answerSpeech,
@@ -60,6 +66,8 @@ export type { VideoProject }
 export interface VideoRuntime {
   preloadPath: string
   rendererDir: string
+  /** the local server's own files */
+  hostDir: string
   /** the app's theme now: `light`, `dark` or `system` */
   theme(): string
 }
@@ -84,18 +92,56 @@ interface Server {
 }
 
 const START_MS = 60_000
+/** the server stays this long after its last tab, for the edits still being written and a tab opened again */
+const LINGER_MS = 20_000
+/** how long it has to end by itself before it is ended */
+const CLOSE_MS = 5_000
 const HOST = 'video'
 
 /**
- * The kit's folder when the video editor is on, else null. It is on in a
- * development run with IEUM_VIDEO=1 (the trial, `tools/video-trial.mjs`);
- * IEUM_VIDEO_KIT names another folder of the kit to try. A packaged app never
- * turns it on until the trial is over (decision 0247).
+ * The pack this app was built for. None in an installed app until the trial is
+ * over (decision 0247); a development run takes the one it made itself
+ * (vendor/video-kit/pack.mjs).
+ */
+function packOfThisApp(): VideoPack | null {
+  let packs = release.packs as Record<string, VideoPack>
+  if (!app.isPackaged) {
+    const made = join(app.getAppPath(), '..', 'video', 'out', 'pack', 'pack.json')
+    if (existsSync(made)) packs = JSON.parse(readFileSync(made, 'utf8'))
+  } else if (!release.released) return null
+  return packs[`${process.platform}-${process.arch}`] ?? null
+}
+
+let addon: VideoAddon | null = null
+let addonChanged: (state: VideoAddonState) => void = () => {}
+/** What the person added in Settings, or can add. */
+export function videoAddon(): VideoAddon {
+  return (addon ??= new VideoAddon({
+    root: join(app.getPath('userData'), 'video', 'addon'),
+    pack: packOfThisApp(),
+    fetch: (url, init) => net.fetch(url, init),
+    inUse: () => tabs.size > 0,
+    release: endServer,
+    onChange: (state) => addonChanged(state),
+  }))
+}
+export function onVideoAddonChanged(handler: typeof addonChanged): void {
+  addonChanged = handler
+}
+
+/**
+ * The kit's folder when the video editor can run, else null: the one the
+ * person added. A development run with IEUM_VIDEO=1 (the trial,
+ * `tools/video-trial.mjs`) takes the one that was built, and IEUM_VIDEO_KIT
+ * names another folder to try.
  */
 export function videoKitDir(): string | null {
-  if (app.isPackaged) return null
-  const built = join(app.getAppPath(), '..', 'video', 'out', 'kit', 'node_modules', 'openfilm')
-  const dir = process.env.IEUM_VIDEO_KIT || (process.env.IEUM_VIDEO === '1' ? built : '')
+  const built = join(app.getAppPath(), '..', 'video', 'out', 'kit')
+  const inside = (dir: string): string => join(dir, 'node_modules', 'openfilm')
+  const added = videoAddon().dir()
+  let dir = added && inside(join(added, 'kit'))
+  if (!app.isPackaged && process.env.IEUM_VIDEO === '1') dir = inside(built)
+  if (!app.isPackaged && process.env.IEUM_VIDEO_KIT) dir = process.env.IEUM_VIDEO_KIT
   return dir && existsSync(join(dir, 'studio/server/server.mjs')) ? dir : null
 }
 
@@ -107,7 +153,12 @@ let editorOrigin: string | null = null
 /** addresses the tab's session refused, host only */
 const refused: string[] = []
 let nextId = 1
-const calls = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>()
+interface Call {
+  child: UtilityProcess
+  resolve(value: unknown): void
+  reject(error: Error): void
+}
+const calls = new Map<number, Call>()
 const progress = new Map<number, (done: number) => void>()
 
 let videoSession: Session | null = null
@@ -161,9 +212,10 @@ export function videoLibraryDir(): string {
 
 function serverEnv(kit: string): NodeJS.ProcessEnv {
   const home = join(app.getPath('userData'), 'video')
-  const guard = join(hostDir(), 'guard.cjs').replace(/\\/g, '/')
+  const guard = join(runtime!.hostDir, 'guard.cjs').replace(/\\/g, '/')
   // the media tools to use in place of the PC's own (a folder holding ffmpeg and ffprobe)
-  const tools = process.env.IEUM_VIDEO_FFMPEG
+  const added = videoAddon().dir()
+  const tools = process.env.IEUM_VIDEO_FFMPEG ?? (added && join(added, 'ffmpeg', 'bin'))
   // Windows spells it `Path`; a second spelling beside it would be a second variable
   const pathName = Object.keys(process.env).find((name) => /^path$/i.test(name)) ?? 'PATH'
   return {
@@ -184,12 +236,9 @@ function serverEnv(kit: string): NodeJS.ProcessEnv {
   }
 }
 
-// a development run only: the app's folder is apps/shell
-const hostDir = (): string => join(app.getAppPath(), '..', 'video', 'host')
-
 function startServer(kit: string): Promise<Server> {
   return new Promise((resolve, reject) => {
-    const child = utilityProcess.fork(join(hostDir(), 'studio-host.mjs'), [], {
+    const child = utilityProcess.fork(join(runtime!.hostDir, 'studio-host.mjs'), [], {
       env: serverEnv(kit),
       serviceName: 'ieum-video',
       stdio: 'pipe',
@@ -213,6 +262,7 @@ function startServer(kit: string): Promise<Server> {
         calls.delete(message.id)
         if (message.error === undefined) call?.resolve(message.value)
         else call?.reject(Object.assign(new Error(message.error), { code: message.code }))
+        linger.look()
       } else if (message.type === 'progress') {
         progress.get(message.job)?.(message.done)
       } else if (message.type === 'ask') {
@@ -221,11 +271,17 @@ function startServer(kit: string): Promise<Server> {
     })
     child.on('exit', (code) => {
       clearTimeout(timer)
-      if (running === child) running = null
-      server = null
+      // one that was let go may end after its successor started
+      if (running === child) {
+        running = null
+        server = null
+      }
       const gone = new Error(`the video editor stopped (${code})`)
-      for (const call of calls.values()) call.reject(gone)
-      calls.clear()
+      for (const [id, call] of calls) {
+        if (call.child !== child) continue
+        calls.delete(id)
+        call.reject(gone)
+      }
       reject(gone)
     })
   })
@@ -268,11 +324,33 @@ function videoServer(): Promise<Server> {
   return server
 }
 
+/** Lets the server finish what it writes and end; a tab opened from here on starts another. */
+async function endServer(): Promise<void> {
+  linger.forget()
+  const child = running
+  if (!child) return
+  running = null
+  server = null
+  closeFilmPages()
+  const ended = new Promise<void>((done) => child.once('exit', () => done()))
+  child.postMessage({ type: 'call', id: nextId++, op: 'close', args: {} })
+  const timer = setTimeout(() => child.kill(), CLOSE_MS)
+  await ended
+  clearTimeout(timer)
+}
+
+/** Without a tab and without work left (an export goes on after its tab), the server only takes memory. */
+const linger = createLinger({
+  ms: LINGER_MS,
+  idle: () => running !== null && tabs.size === 0 && calls.size === 0,
+  end: () => void endServer(),
+})
+
 async function ask<T>(op: string, args: unknown): Promise<T> {
   const { process: child } = await videoServer()
   return new Promise<T>((resolve, reject) => {
     const id = nextId++
-    calls.set(id, { resolve: (value) => resolve(value as T), reject })
+    calls.set(id, { child, resolve: (value) => resolve(value as T), reject })
     child.postMessage({ type: 'call', id, op, args })
   })
 }
@@ -455,6 +533,7 @@ export function createVideoView(name: string, path?: string): WebContentsView {
   contents.once('destroyed', () => {
     tabs.delete(id)
     stopSpeechOf(speech)
+    linger.look()
   })
   contents.setWindowOpenHandler(() => ({ action: 'deny' }))
   // the page stays where it is; its frame may move within the local server
@@ -536,6 +615,7 @@ export function cancelVideoExport(job: number): void {
 
 /** Ends the server and the hidden pages; called on every way out of the app. */
 export function stopVideoEditor(): void {
+  linger.forget()
   closeFilmPages()
   running?.kill()
   running = null

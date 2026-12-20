@@ -174,6 +174,7 @@ export function registerAiIpc(): void {
       broadcastToWindows('ai:settings-changed')
     },
     dataDir: app.getPath('userData'),
+    appVersion: app.getVersion(),
     broadcast: broadcastToWindows,
     loginWindowText: (provider) => aiSubscriptionLoginWindowText(getUiLang(), provider),
     // the ChatGPT sign-in is the app's own (decision 0081): OpenAI's page in the system browser

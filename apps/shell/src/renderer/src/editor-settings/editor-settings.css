@@ -35,3 +35,28 @@
 .es-note {
   margin-top: 12px;
 }
+
+/* the video editor, fetched and unpacked (VideoAddonRow) */
+.es-progress {
+  width: 240px;
+  max-width: 100%;
+  height: 4px;
+  margin-top: 6px;
+  border: none;
+  border-radius: 2px;
+  background: var(--bg-hover-strong);
+  overflow: hidden;
+  appearance: none;
+}
+
+.es-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.es-progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.es-note + .ec-row-ai {
+  margin-top: 16px;
+}

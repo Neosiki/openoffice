@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   WHEEL_LINE_PX,
+  attachWheelPan,
   createFractionalScroller,
   createWheelTurnAccumulator,
   dominantTurnDelta,
@@ -189,8 +190,8 @@ describe('wheelScroll shared helpers', () => {
   })
 })
 
-describe('HWP page wheel native bypass', () => {
-  it('bypasses rhwp-studio plain wheel preventDefault while preserving Ctrl+wheel zoom', async () => {
+describe('HWP page wheel pan', () => {
+  it('scrolls the page surface itself and keeps rhwp-studio plain wheel out, while preserving Ctrl+wheel zoom', async () => {
     const { root } = mount()
     const ref = createRef<HwpMobileEditorHandle>()
     act(() => {
@@ -214,16 +215,18 @@ describe('HWP page wheel native bypass', () => {
     const canvas = studioMock.canvas!
     expect(surface).toBeTruthy()
 
-    // Plain trackpad/mouse wheel over canvas or surface itself must NOT be defaultPrevented
-    // and must NOT trigger rhwp-studio's bubble handler.
+    // A plain trackpad/mouse wheel scrolls #scroll-container from the app, with sub-pixel
+    // deltas kept, and never reaches rhwp-studio's bubble handler (which prevents default and
+    // quantizes to whole pixels).
     const plainOnCanvas = new WheelEvent('wheel', {
       deltaY: 3,
       bubbles: true,
       cancelable: true,
     })
     canvas.dispatchEvent(plainOnCanvas)
-    expect(plainOnCanvas.defaultPrevented).toBe(false)
+    expect(plainOnCanvas.defaultPrevented).toBe(true)
     expect(studioMock.rhwpWheelCalls).toHaveLength(0)
+    expect(surface.scrollTop).toBe(3)
 
     const plainOnSurface = new WheelEvent('wheel', {
       deltaY: 100,
@@ -231,8 +234,17 @@ describe('HWP page wheel native bypass', () => {
       cancelable: true,
     })
     surface.dispatchEvent(plainOnSurface)
-    expect(plainOnSurface.defaultPrevented).toBe(false)
+    expect(plainOnSurface.defaultPrevented).toBe(true)
     expect(studioMock.rhwpWheelCalls).toHaveLength(0)
+    expect(surface.scrollTop).toBe(103)
+
+    // 60 x 0.4 px Magic Keyboard trackpad burst = 24 px, not 0.
+    for (let i = 0; i < 60; i++) {
+      canvas.dispatchEvent(
+        new WheelEvent('wheel', { deltaY: 0.4, bubbles: true, cancelable: true }),
+      )
+    }
+    expect(surface.scrollTop).toBe(127)
 
     // Ctrl+wheel (trackpad pinch-zoom / desktop zoom) still reaches rhwp-studio.
     const zoomWheel = new WheelEvent('wheel', {
@@ -243,6 +255,148 @@ describe('HWP page wheel native bypass', () => {
     })
     canvas.dispatchEvent(zoomWheel)
     expect(studioMock.rhwpWheelCalls).toEqual([{ ctrlKey: true, deltaY: -10 }])
+  })
+})
+
+describe('trackpad pan for the whole app (iPad Magic Keyboard)', () => {
+  interface BoxSize {
+    readonly clientWidth?: number
+    readonly clientHeight?: number
+    readonly scrollWidth?: number
+    readonly scrollHeight?: number
+    readonly overflowX?: string
+    readonly overflowY?: string
+  }
+
+  function mountBox(size: BoxSize): {
+    readonly box: HTMLDivElement
+    readonly child: HTMLParagraphElement
+  } {
+    const box = document.createElement('div')
+    box.style.overflowX = size.overflowX ?? 'hidden'
+    box.style.overflowY = size.overflowY ?? 'auto'
+    const measured: ReadonlyArray<readonly [string, number]> = [
+      ['clientWidth', size.clientWidth ?? 400],
+      ['clientHeight', size.clientHeight ?? 600],
+      ['scrollWidth', size.scrollWidth ?? 400],
+      ['scrollHeight', size.scrollHeight ?? 2400],
+    ]
+    for (const [key, value] of measured) {
+      Object.defineProperty(box, key, { configurable: true, value })
+    }
+    const child = document.createElement('p')
+    child.textContent = 'text'
+    box.appendChild(child)
+    document.body.appendChild(box)
+    cleanups.push(() => box.remove())
+    return { box, child }
+  }
+
+  /** iPadOS reports touch points even with a Magic Keyboard; a desktop has none. */
+  function touchDevice(touch: boolean): void {
+    Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: touch ? 5 : 0 })
+    cleanups.push(() => {
+      delete (navigator as { maxTouchPoints?: number }).maxTouchPoints
+    })
+  }
+
+  function panApp(): void {
+    cleanups.push(attachWheelPan(document))
+  }
+
+  it('scrolls the nearest vertical box from a vertical wheel', () => {
+    touchDevice(false)
+    const { box, child } = mountBox({})
+    panApp()
+
+    const event = new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true })
+    child.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(box.scrollTop).toBe(120)
+    expect(box.scrollLeft).toBe(0)
+  })
+
+  it('keeps sub-pixel trackpad travel instead of dropping it', () => {
+    touchDevice(false)
+    const { box, child } = mountBox({})
+    panApp()
+
+    for (let i = 0; i < 60; i++) {
+      child.dispatchEvent(new WheelEvent('wheel', { deltaY: 0.4, bubbles: true, cancelable: true }))
+    }
+    expect(box.scrollTop).toBe(24)
+  })
+
+  it('leaves a gesture a surface already handled alone', () => {
+    touchDevice(false)
+    const { box, child } = mountBox({})
+    child.addEventListener('wheel', (event) => event.preventDefault())
+    panApp()
+
+    child.dispatchEvent(new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true }))
+    expect(box.scrollTop).toBe(0)
+  })
+
+  it('spends a sideways pan on the vertical box on a trackpad, as iPadOS does', () => {
+    touchDevice(true)
+    const { box, child } = mountBox({})
+    panApp()
+
+    const event = new WheelEvent('wheel', { deltaX: 100, bubbles: true, cancelable: true })
+    child.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(box.scrollTop).toBe(100)
+  })
+
+  it('leaves a sideways wheel alone on a desktop', () => {
+    touchDevice(false)
+    const { box, child } = mountBox({})
+    panApp()
+
+    const event = new WheelEvent('wheel', { deltaX: 100, bubbles: true, cancelable: true })
+    child.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(false)
+    expect(box.scrollTop).toBe(0)
+  })
+
+  it('scrolls a sideways strip with a vertical wheel', () => {
+    touchDevice(false)
+    const { box, child } = mountBox({
+      overflowX: 'auto',
+      overflowY: 'hidden',
+      scrollWidth: 1200,
+      scrollHeight: 80,
+      clientHeight: 80,
+      clientWidth: 300,
+    })
+    panApp()
+
+    const event = new WheelEvent('wheel', { deltaY: 60, bubbles: true, cancelable: true })
+    child.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(box.scrollLeft).toBe(60)
+    expect(box.scrollTop).toBe(0)
+  })
+
+  it('leaves Ctrl+wheel to zoom', () => {
+    touchDevice(false)
+    const { box, child } = mountBox({})
+    panApp()
+
+    const event = new WheelEvent('wheel', {
+      deltaY: -100,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    child.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(false)
+    expect(box.scrollTop).toBe(0)
   })
 })
 

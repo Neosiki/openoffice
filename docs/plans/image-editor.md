@@ -1,6 +1,6 @@
 # 이미지 뷰어와 편집기 계획
 
-상태: **1판 구현됨, 배포는 더 시험한 뒤**(2026-12-19, 결정 [0249](../tracking/decisions/0249-image-editor-trial.md)). 설치본에서는 꺼져 있고 개발 실행에서만 열린다. 시험할 것과 켜는 순서는 8장에 있다. 방향은 결정 기록 [0245](../tracking/decisions/0245-image-editor.md)에 있다.
+상태: **1판 구현됨, 배포는 더 시험한 뒤**(2026-12-19, 결정 [0249](../tracking/decisions/0249-image-editor-trial.md)). 설치본에서는 꺼져 있고 개발 실행에서만 열린다. 시험이 끝나면 앱에 기본으로 넣는다(결정 [0254](../tracking/decisions/0254-video-editor-add-on.md)). 시험할 것과 켜는 순서는 8장에 있다. 방향은 결정 기록 [0245](../tracking/decisions/0245-image-editor.md)에 있다.
 
 ## 1. 무엇을 만드나
 

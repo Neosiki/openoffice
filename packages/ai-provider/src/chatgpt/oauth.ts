@@ -73,10 +73,18 @@ export interface ChatGptSignInFailed {
   ok: false
   reason: ChatGptSignInFailure
   step?: ChatGptSignInStep | undefined
-  /** the token endpoint's HTTP status, on `token-refused`, `token-resent` and `token-http` */
+  /** the token endpoint's HTTP status, on `token-refused`(`-again`), `token-resent` and `token-http` */
   httpStatus?: number | undefined
   /** the OAuth `error` code of the token endpoint or the callback, when it has an identifier's shape */
   oauthError?: string | undefined
+}
+
+/** The code itself was refused: what OpenAI's guide answers with a fresh authorization */
+export function isRefusedGrant(result: ChatGptSignInFailed): boolean {
+  return (
+    result.oauthError === 'invalid_grant' &&
+    (result.step === 'token-refused' || result.step === 'token-resent')
+  )
 }
 
 export interface ChatGptTokenSet {
