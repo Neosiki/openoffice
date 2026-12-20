@@ -8,6 +8,7 @@ import { readersDocTypeIcons } from './readers'
 import { scanDocTypeIcons } from './scan'
 import { sheetsDocTypeIcons } from './sheets'
 import type { DocTypeIconMap } from './types'
+import { voiceDocTypeIcons } from './voice'
 import { webDocTypeIcons } from './web'
 
 export const TRACK_DOC_TYPE_ICONS: DocTypeIconMap = {
@@ -20,4 +21,5 @@ export const TRACK_DOC_TYPE_ICONS: DocTypeIconMap = {
   ...aiDocTypeIcons,
   ...mindmapDocTypeIcons,
   ...scanDocTypeIcons,
+  ...voiceDocTypeIcons,
 }

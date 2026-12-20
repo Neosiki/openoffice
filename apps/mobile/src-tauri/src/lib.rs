@@ -6,6 +6,7 @@ pub mod search;
 pub mod secrets;
 pub mod sheets;
 pub mod storage;
+pub mod voice;
 
 use crate::ai::MobileAiService;
 use crate::search::DocSearchService;
@@ -51,6 +52,7 @@ pub fn run() {
                     .map_err(|e| std::io::Error::other(e.to_string()))?,
             );
             let ai_service = Arc::new(MobileAiService::new(app_data_dir.clone(), auth_bridge));
+            let (voice_data, voice_service) = (app_data_dir.clone(), file_service.clone());
             let search_service = Arc::new(DocSearchService::new(
                 app_data_dir,
                 file_service.clone(),
@@ -61,6 +63,12 @@ pub fn run() {
 
             // T1 sheets state
             app.manage(crate::sheets::SheetsState::for_app(app.handle())?);
+
+            // Voice notes state
+            app.manage(Arc::new(commands::voice_notes::VoiceFiles {
+                folders: crate::voice::folders::Folders::new(&voice_data.join("voice")),
+                notes: crate::voice::notes::Notes::new(&voice_data, voice_service),
+            }));
 
             // T2 pdf state
 
@@ -142,6 +150,26 @@ pub fn run() {
             commands::voice_hear::mobile_voice_models_remove,
             commands::voice_hear::mobile_voice_heard,
             commands::voice_hear::mobile_voice_heard_drop,
+            commands::voice_notes::mobile_voice_folders,
+            commands::voice_notes::mobile_voice_folder_read,
+            commands::voice_notes::mobile_voice_folder_write,
+            commands::voice_notes::mobile_voice_folder_remove,
+            commands::voice_notes::mobile_voice_tidy,
+            commands::voice_notes::mobile_voice_note_names,
+            commands::voice_notes::mobile_voice_note_open,
+            commands::voice_notes::mobile_voice_note_copy,
+            commands::voice_notes::mobile_voice_note_exists,
+            commands::voice_notes::mobile_voice_note_compare,
+            commands::voice_notes::mobile_voice_bytes,
+            commands::voice_notes::mobile_voice_size,
+            commands::voice_notes::mobile_voice_checksum,
+            commands::voice_notes::mobile_voice_build,
+            commands::voice_notes::mobile_voice_build_add,
+            commands::voice_notes::mobile_voice_build_add_part,
+            commands::voice_notes::mobile_voice_build_share,
+            commands::voice_notes::mobile_voice_note_pick,
+            commands::voice_notes::mobile_voice_note_write,
+            commands::voice_notes::mobile_voice_note_saved_as,
             commands::ai::mobile_get_ai_settings,
             commands::ai::mobile_set_ai_settings,
             commands::ai::mobile_ai_validate_key,

@@ -19,6 +19,7 @@ pub enum MobileDocFormat {
     Pptx,
     Docx,
     Xmind,
+    Voicenote,
 }
 
 impl MobileDocFormat {
@@ -54,6 +55,8 @@ impl MobileDocFormat {
             Some(Self::Docx)
         } else if lower.ends_with(".xmind") {
             Some(Self::Xmind)
+        } else if lower.ends_with(".voicenote") {
+            Some(Self::Voicenote)
         } else {
             None
         }
@@ -79,6 +82,7 @@ impl MobileDocFormat {
             Self::Pptx => "pptx",
             Self::Docx => "docx",
             Self::Xmind => "xmind",
+            Self::Voicenote => "voicenote",
         }
     }
 
@@ -100,6 +104,7 @@ impl MobileDocFormat {
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation"
             }
             Self::Xmind => "application/vnd.xmind.workbook",
+            Self::Voicenote => "application/x-voicenote",
         }
     }
 
