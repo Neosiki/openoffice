@@ -1,40 +1,15 @@
-//! What Kotlin's `RecorderCore` calls. A recording is known by a number, never
-//! by an address: a late call for one that is gone finds nothing and does no
-//! harm.
+//! What Kotlin's `RecorderCore` calls.
 
-use std::collections::HashMap;
-use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
 use std::ptr;
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use ieum_voice_core::machine::{Event, LOW_AT_START};
-use ieum_voice_core::{Error, session};
+use ieum_voice_core::machine::LOW_AT_START;
 use jni::JNIEnv;
 use jni::objects::{JClass, JShortArray, JString};
-use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jlong, jstring};
+use jni::sys::{jboolean, jint, jlong, jstring};
 
-use crate::clock;
-use crate::driver::{Driver, Next, Settings};
-
-/// The last number given out, and the recordings there are.
-type Drivers = (jlong, HashMap<jlong, Arc<Driver>>);
-
-static DRIVERS: LazyLock<Mutex<Drivers>> = LazyLock::new(Mutex::default);
-
-fn drivers() -> MutexGuard<'static, Drivers> {
-    DRIVERS.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn driver(id: jlong) -> Option<Arc<Driver>> {
-    drivers().1.get(&id).cloned()
-}
-
-/// A panic must not cross into the Java side.
-fn safely<T>(otherwise: T, work: impl FnOnce() -> T) -> T {
-    catch_unwind(AssertUnwindSafe(work)).unwrap_or(otherwise)
-}
+use crate::driver::Next;
+use crate::registry::{self, DAMAGED, driver, safely};
 
 fn text(env: &mut JNIEnv, s: &JString) -> Option<String> {
     env.get_string(s).ok().map(Into::into)
@@ -44,18 +19,7 @@ fn give(env: &JNIEnv, s: &str) -> jstring {
     env.new_string(s).map_or(ptr::null_mut(), |s| s.into_raw())
 }
 
-/// A word for Kotlin and the screen. Never a path, never the system's message.
-fn word(e: &Error) -> &'static str {
-    match e {
-        Error::InUse => "in-use",
-        Error::Closed => "closed",
-        Error::Locked => "locked",
-        Error::Io(_) => "disk",
-        _ => "damaged",
-    }
-}
-
-/// Returns the number of the recording, or throws with one of [`word`]'s words.
+/// Returns the number of the recording, or throws with the word that says why.
 #[unsafe(no_mangle)]
 extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_RecorderCore_start(
     mut env: JNIEnv,
@@ -63,18 +27,10 @@ extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_RecorderCore_start(
     dir: JString,
     settings: JString,
 ) -> jlong {
-    let begun = safely(Err("damaged"), || {
-        let dir = text(&mut env, &dir).ok_or("damaged")?;
-        let settings = text(&mut env, &settings).ok_or("damaged")?;
-        let settings: Settings = serde_json::from_str(&settings).map_err(|_| "damaged")?;
-        let driver = Driver::start(&PathBuf::from(dir), &settings, Box::new(clock::system))
-            .map_err(|e| word(&e))?;
-        let mut all = drivers();
-        all.0 += 1;
-        let id = all.0;
-        all.1.insert(id, Arc::new(driver));
-        Ok::<jlong, &str>(id)
-    });
+    let begun = match (text(&mut env, &dir), text(&mut env, &settings)) {
+        (Some(dir), Some(settings)) => registry::start(&dir, &settings),
+        _ => Err(DAMAGED),
+    };
     begun.unwrap_or_else(|why| {
         let _ = env.throw_new("java/lang/IllegalStateException", why);
         0
@@ -123,16 +79,9 @@ extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_RecorderCore_event(
     id: jlong,
     json: JString,
 ) -> jboolean {
-    safely(JNI_FALSE, || {
-        let event = text(&mut env, &json).and_then(|j| serde_json::from_str::<Event>(&j).ok());
-        match (driver(id), event) {
-            (Some(driver), Some(event)) => {
-                driver.event(event);
-                JNI_TRUE
-            }
-            _ => JNI_FALSE,
-        }
-    })
+    text(&mut env, &json)
+        .is_some_and(|json| registry::event(id, &json))
+        .into()
 }
 
 /// The next line from [`Driver::next`], an empty one when nothing came up in
@@ -175,7 +124,7 @@ extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_RecorderCore_forget(
     _: JClass,
     id: jlong,
 ) {
-    safely((), || drop(drivers().1.remove(&id)));
+    registry::forget(id);
 }
 
 /// Ends a folder that no recorder writes any more and returns its
@@ -186,11 +135,7 @@ extern "system" fn Java_com_ieumoffice_mobile_plugin_voice_RecorderCore_recover(
     _: JClass,
     dir: JString,
 ) -> jstring {
-    let done = safely(Err("damaged"), || {
-        let dir = text(&mut env, &dir).ok_or("damaged")?;
-        let session = session::recover(&PathBuf::from(dir)).map_err(|e| word(&e))?;
-        serde_json::to_string(&session).map_err(|_| "damaged")
-    });
+    let done = text(&mut env, &dir).map_or(Err(DAMAGED), |dir| registry::recover(&dir));
     match done {
         Ok(json) => give(&env, &json),
         Err(why) => {

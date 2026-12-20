@@ -1,6 +1,7 @@
 //! The voice note recorder, as the web side sees it.
 //!
-//! On Android it runs in a process of its own (`android/…/voice`), and the app only attaches to it.
+//! On Android it runs in a process of its own (`android/…/voice`), and the app only attaches to it. On
+//! an iPhone it is part of the app (`ios/Voice`), and ends with it.
 //! What a recording does is decided in `ieum-voice-core`; its names are used here as they are:
 //! `status` is the core's `Status`, and `news` holds its `Notice`s and its last line `finished`.
 //! None of it carries sound or a path. A recording is known by the id of its session folder,

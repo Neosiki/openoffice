@@ -889,6 +889,8 @@ mod mobile_bridge {
         microphone: Option<&'a str>,
     }
 
+    // An iPhone build without voice notes has the host stub instead.
+    #[cfg_attr(not(ieum_voice), allow(dead_code))]
     pub struct MobilePluginRecorderBridge<R: Runtime> {
         handle: PluginHandle<R>,
     }
@@ -991,6 +993,8 @@ tauri::ios_plugin_binding!(init_plugin_ieum_file);
 tauri::ios_plugin_binding!(init_plugin_ieum_auth);
 #[cfg(target_os = "ios")]
 tauri::ios_plugin_binding!(init_plugin_ieum_scan);
+#[cfg(all(target_os = "ios", ieum_voice))]
+tauri::ios_plugin_binding!(init_plugin_ieum_voice);
 
 /// Initializes the native OS file/SAF/FileProvider bridge plugin (`ieum-file`).
 /// Must be registered under its own plugin name so Android/iOS `PluginManager`
@@ -1085,7 +1089,12 @@ pub fn init_voice<R: Runtime>() -> TauriPlugin<R> {
                 )?;
                 Arc::new(mobile_bridge::MobilePluginRecorderBridge::new(handle))
             };
-            #[cfg(not(target_os = "android"))]
+            #[cfg(all(target_os = "ios", ieum_voice))]
+            let recorder_bridge: Arc<dyn NativeRecorderBridge> = {
+                let handle = api.register_ios_plugin(init_plugin_ieum_voice)?;
+                Arc::new(mobile_bridge::MobilePluginRecorderBridge::new(handle))
+            };
+            #[cfg(not(any(target_os = "android", all(target_os = "ios", ieum_voice))))]
             let recorder_bridge: Arc<dyn NativeRecorderBridge> = {
                 let _ = api;
                 Arc::new(HostRecorderBridge::default())
