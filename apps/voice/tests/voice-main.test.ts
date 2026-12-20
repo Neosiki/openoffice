@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { VoiceNote } from '@genoffice/voice-note'
 import type {
   NoteScreen,
@@ -787,6 +787,8 @@ describe('a computer that does not agree to stay awake', () => {
   it('is told about once, and only when it lasts during a recording', async () => {
     const { recorder } = await recording()
     const clock = vi.spyOn(Date, 'now').mockReturnValue(100_000)
+    // A clock that stood still for the tests after this one would keep their waits from ending.
+    onTestFinished(() => clock.mockRestore())
     const told = () => electron.notifications.filter(({ title }) => title.includes('잠들지'))
     const asleep = { awake: false, battery: false, screenKeptOn: false }
     recorder.at(6_000, { power: asleep })
@@ -800,7 +802,6 @@ describe('a computer that does not agree to stay awake', () => {
     recorder.at(15_000)
     recorder.at(16_000)
     expect(told()).toHaveLength(1)
-    clock.mockRestore()
   })
 })
 

@@ -23,9 +23,22 @@ export const MODELS = {
   diarize: { file: 'd.gguf', sha256: 'b' },
 }
 
-export async function until(what: string, holds: () => unknown, withinMs = 30_000): Promise<void> {
-  for (const end = Date.now() + withinMs; !(await holds());) {
-    if (Date.now() > end) throw new Error(`waited in vain for ${what}`)
+/**
+ * Waits for as long as the test may take: how fast the computer is decides nothing.
+ * One that waits long says what for, in case the test runs out of time.
+ */
+export async function until(
+  what: string,
+  holds: () => unknown,
+  saysAfterMs = 30_000,
+): Promise<void> {
+  const since = Date.now()
+  let said = false
+  while (!(await holds())) {
+    if (!said && Date.now() - since > saysAfterMs) {
+      said = true
+      console.warn(`still waiting for ${what}`)
+    }
     await new Promise((r) => setTimeout(r, 5))
   }
 }
@@ -47,9 +60,13 @@ export class FakeSpeech implements SpeechForNotes {
   absent: string[] = []
   word = 'w'
   private allowed = 0
+  /** Runs that wait for a piece to be allowed. */
+  private readonly waiting = new Set<() => void>()
 
   allow(pieces: number): void {
     this.allowed += pieces
+    for (const wake of this.waiting) wake()
+    this.waiting.clear()
   }
   /** Nothing of the test before is left: pieces it allowed would be written into the notes of this one. */
   begin(): void {
@@ -79,7 +96,10 @@ export class FakeSpeech implements SpeechForNotes {
       for (let at = note.fromMs; at < note.durationMs; at += 1_000) {
         while (this.allowed === 0) {
           signal.throwIfAborted()
-          await new Promise((r) => setTimeout(r, 2))
+          await new Promise<void>((wake) => {
+            this.waiting.add(wake)
+            signal.addEventListener('abort', () => wake(), { once: true })
+          })
         }
         signal.throwIfAborted()
         this.allowed--
