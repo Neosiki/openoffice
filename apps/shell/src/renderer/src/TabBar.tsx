@@ -22,6 +22,7 @@ import iconWhiteboard from './assets/file-whiteboard.svg'
 import iconImage from './assets/file-image.svg'
 import iconVoice from './assets/file-voice.svg'
 import type { RecordingNow } from '../../shared/voice-api'
+import { voiceNotesOffered } from '../../shared/voice-notes-query'
 import { voiceText } from './i18n/strings-voice'
 
 declare global {
@@ -290,7 +291,7 @@ export function TabBar({ split, filePanel = null }: TabBarProps) {
 
   useEffect(() => {
     const api = window.aiOfficeVoice
-    if (!api) return
+    if (!api || !voiceNotesOffered()) return
     void api.recording().then(setRecording, () => {})
     return api.onRecording(setRecording)
   }, [])

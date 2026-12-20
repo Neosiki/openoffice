@@ -1,5 +1,16 @@
 /** What a recording keeps open: the window, the app, and the version that records. */
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  isAppShuttingDown,
+  markAppShuttingDown,
+  resetAppShuttingDown,
+} from '@genoffice/electron-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { closeGuardDecision, ShutdownLatch } from '../../sheets/src/main/close-guard'
+import { createSessionRecorder, sessionRecordPath } from '../src/main/session-record'
 
 type Recording = { paused: boolean; contents: { id: number } | null } | null
 const voice = vi.hoisted(() => ({
@@ -39,6 +50,13 @@ vi.mock('../../voice/src/main/voice-main', () => ({
   voiceIsBusy: () => voice.recording !== null,
   voiceIsSettled: () => voice.recording === null && voice.settled,
   voiceRecording: () => voice.recording,
+}))
+const sheets = new ShutdownLatch()
+vi.mock('../../sheets/src/main/sheets-main', () => ({
+  resetSheetsShuttingDown: () => {
+    sheets.reset()
+    resetAppShuttingDown()
+  },
 }))
 const detached = vi.hoisted(() => new Map<number, unknown>())
 vi.mock('../src/main/detached-windows', () => ({
@@ -135,6 +153,42 @@ describe('ending the app', () => {
     expect(electron.quit).toBe(0)
   })
 
+  it.each(['stay', 'hide'] as const)(
+    'that is called off (%s) leaves nothing ending: a changed spreadsheet is asked about',
+    async (answer) => {
+      detached.set(5, new FakeWindow())
+      voice.recording = { paused: false, contents: { id: 5 } }
+      voice.answer = answer
+      const closing = () =>
+        closeGuardDecision({
+          pendingEdits: 3,
+          destroyed: false,
+          shuttingDown: sheets.active || isAppShuttingDown(),
+        })
+      for (let times = 0; times < 2; times++) {
+        // The spreadsheets hear of a quit before the shell does (`before-quit` in sheets-main).
+        sheets.mark()
+        markAppShuttingDown()
+        expect(closing()).toBe('proceed')
+        expect(shell.recordingHoldsQuit()).toBe(true)
+        expect(closing()).toBe('prompt')
+        await settle()
+        expect(closing()).toBe('prompt')
+      }
+    },
+  )
+
+  it('asks nothing and waits for nothing when the computer shuts down', () => {
+    voice.recording = { paused: false, contents: null }
+    shell.systemIsEnding()
+    expect(shell.recordingHoldsWindow()).toBe(false)
+    expect(shell.recordingHoldsApp()).toBe(false)
+    window = null
+    expect(shell.recordingHoldsQuit()).toBe(false)
+    expect(shell.voiceHoldsEnd()).toBe(false)
+    expect(voice.left).toBe(0)
+  })
+
   it('leaves a window in the taskbar where no icon can bring one back', async () => {
     voice.recording = { paused: false, contents: null }
     voice.canHide = false
@@ -169,6 +223,31 @@ describe('an update', () => {
     changed()
     changed()
     expect(install).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a restart into an update', () => {
+  it('brings the tabs back although the app is told to end twice', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'session-'))
+    const record = createSessionRecorder({ userDataDir: dir })
+    const tabs = [{ kind: 'docs' as const, title: 'one.docx', filePath: 'C:\\one.docx' }]
+    const ending = () => updates.updateRestartBegins() && record.holdTabsForUpdateRestart()
+    record.startRun({ restoreRun: false })
+    record.update({ tabs })
+    // One that was called off counts for nothing.
+    updates.requestUpdateRestart()
+    expect(updates.updateRestartBegins()).toBe(true)
+    updates.cancelUpdateRestart()
+    expect(updates.updateRestartBegins()).toBe(false)
+
+    updates.requestUpdateRestart()
+    ending()
+    record.update({ tabs: [] })
+    ending()
+    record.markUpdateRestart()
+    const kept = JSON.parse(readFileSync(sessionRecordPath(dir), 'utf8'))
+    expect(kept).toMatchObject({ updateRestart: true, tabs })
+    rmSync(dir, { recursive: true })
   })
 })
 

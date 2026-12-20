@@ -1197,9 +1197,12 @@ export async function leaveVoice(): Promise<void> {
 /**
  * The computer is shutting down or the person is signing out. The recorder hears
  * of it by itself and saves; here only what the pages have not sent is fetched.
+ *
+ * It is not told that the app leaves on purpose. Another program may call the
+ * shutdown off when this app is gone already, and then the recording, which goes
+ * on, needs the app back: without one it would end after ten minutes.
  */
 export async function voiceWriteDraftsNow(withinMs = 5_000): Promise<void> {
-  void parts?.desk.leave()
   await Promise.all([...views.values()].map((view) => fetchDraft(view, withinMs)))
 }
 

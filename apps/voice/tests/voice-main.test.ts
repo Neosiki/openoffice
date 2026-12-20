@@ -604,6 +604,14 @@ describe('closing the window or ending the app', () => {
   })
 })
 
+describe('the end of the computer', () => {
+  it('that may still be called off lets the recorder bring the app back', async () => {
+    const { recorder } = await recording()
+    await main.voiceWriteDraftsNow()
+    expect(recorder.left).toBe(false)
+  })
+})
+
 describe('an update', () => {
   it('waits for the end of the recording', async () => {
     expect(await main.holdUpdateForRecording(undefined)).toBe(false)

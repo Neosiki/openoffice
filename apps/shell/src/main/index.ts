@@ -515,6 +515,7 @@ import {
   installVoiceShell,
   recordingHoldsApp,
   recordingHoldsQuit,
+  systemIsEnding,
   voiceHoldsEnd,
 } from './voice-shell'
 import { openWhiteboardChecked } from './whiteboard-open-gate'
@@ -887,7 +888,12 @@ import {
 } from './bundled-python'
 import { gosuBuilder, stopGosuBuilds } from './gosu-build'
 import { agentCommandEnvOf, appInstallDirs } from './agent/agent-command-env'
-import { cancelUpdateRestart, reopenedByInstaller, updateRestartRequested } from './update-restart'
+import {
+  cancelUpdateRestart,
+  reopenedByInstaller,
+  updateRestartBegins,
+  updateRestartRequested,
+} from './update-restart'
 import { isUpdateChannel, type UpdateChannel } from '../shared/update-api'
 
 /**
@@ -1335,6 +1341,7 @@ let mainHeartbeat: HeartbeatHandle | null = null
 
 const endForOsSession = createOsSessionEnd({
   markShuttingDown: () => {
+    systemIsEnding()
     appQuitting = true
     markSheetsShuttingDown()
     markAppShuttingDown()
@@ -12910,7 +12917,7 @@ app.on('before-quit', (event) => {
   if (recordingHoldsQuit()) return event.preventDefault()
   // "Restart & Install": the tabs as they are now come back after the update,
   // whatever the closing windows report on the way out
-  if (updateRestartRequested()) holdSessionTabsForUpdateRestart()
+  if (updateRestartBegins()) holdSessionTabsForUpdateRestart()
   // No close prompt may fall through to "Save" during shutdown, and from here
   // on no editor clean-up may delete a recovery copy (a vetoed close resets both)
   appQuitting = true
