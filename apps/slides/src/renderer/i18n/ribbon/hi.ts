@@ -385,6 +385,18 @@ export const hi = {
     'कस्टम स्लाइड शो: चुनी हुई स्लाइड्स को चुने हुए क्रम में प्रस्तुत करें (कई बनाएँ, फिर एक क्लिक से शुरू करें)',
   ribbonGroupSetUp: 'सेट अप',
   ribbonSetUpShow: 'स्लाइड शो सेट अप करें',
+  ribbonSetUpShowTip:
+    'चुनें कि शो कैसे आगे बढ़े: क्लिक से, सहेजे गए समय से, या हर कुछ सेकंड में अपने आप',
+  ribbonDlgShowAdvance: 'स्लाइड आगे बढ़ाना',
+  ribbonDlgShowManual: 'मैन्युअल रूप से (क्लिक या कुंजी)',
+  ribbonDlgShowTimings: 'सहेजे गए समय का उपयोग करें',
+  ribbonDlgShowTimingsNote:
+    'जिन स्लाइड का समय सहेजा नहीं है, वे क्लिक का इंतज़ार करती हैं। समय "समय का पूर्वाभ्यास" से रिकॉर्ड करें।',
+  ribbonDlgShowEvery: 'तय समय के बाद अपने आप',
+  ribbonDlgShowSeconds: 'प्रति स्लाइड सेकंड ({min}–{max})',
+  ribbonDlgShowLoop: 'Esc दबाने तक लगातार दोहराएँ',
+  ribbonDlgShowSessionNote:
+    'यह केवल तब तक लागू है जब तक यह दस्तावेज़ खुला है। फ़ाइल में सहेजा नहीं जाता।',
   ribbonNotSupported: '{name} (अभी समर्थित नहीं)',
   ribbonHideSlide: 'स्लाइड छिपाएँ',
   ribbonHideSlideTip:

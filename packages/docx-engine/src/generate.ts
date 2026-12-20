@@ -3143,6 +3143,11 @@ export function generateIndexFieldXml(terms: string[]): string[] {
   })
 }
 
+function fieldInstructionXml(instr: string, deleted: boolean): string {
+  const tag = deleted ? 'w:delInstrText' : 'w:instrText'
+  return `<w:r><${tag} xml:space="preserve"> ${escapeXmlText(instr)} </${tag}></w:r>`
+}
+
 function generateRunsXml(runs: Run[], ctx: GenerateContext): string {
   return runsXml(runs, ctx.allocateHyperlinkRel, ctx.allocateRevisionId)
 }
@@ -3393,6 +3398,8 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     const markerRPr = run.rawRPr ?? '<w:rPr><w:vertAlign w:val="superscript"/></w:rPr>'
     return `<w:r>${markerRPr}<${tag} w:id="${escapeXmlAttr(run.noteRef.id)}"/></w:r>`
   }
+  const deletedInstr = !!run.del && run.del.move === undefined
+  const instrTag = deletedInstr ? 'w:delInstrText' : 'w:instrText'
   if (run.refField !== undefined) {
     // cross-reference: full REF field, run text is the cached display result;
     // the original instruction (with its switches) is written back verbatim
@@ -3400,7 +3407,7 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     const instr = run.refInstr ?? ` REF ${name} \\h `
     return (
       `<w:r><w:fldChar w:fldCharType="begin"${run.fldDirty ? ' w:dirty="true"' : ''}/></w:r>` +
-      `<w:r><w:instrText xml:space="preserve">${escapeXmlText(instr)}</w:instrText></w:r>` +
+      `<w:r><${instrTag} xml:space="preserve">${escapeXmlText(instr)}</${instrTag}></w:r>` +
       '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
       generateRunXml({ ...run, refField: undefined, fldDirty: undefined }, insideLink) +
       '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
@@ -3426,8 +3433,9 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     // Generic inline field: run text is the cached result; the instruction is written back verbatim.
     // A preserved begin run (form fields: w:ffData) replaces the bare begin, and the run text is a
     // synthesized glyph Word must not see as a cached result — Word draws the box from ffData.
+    // A tracked-deleted field keeps Word's form: the instruction rides w:delInstrText.
     const instrXml =
-      `<w:r><w:instrText xml:space="preserve"> ${escapeXmlText(run.instrField)} </w:instrText></w:r>` +
+      fieldInstructionXml(run.instrField, deletedInstr) +
       '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
     const endXml = '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
     if (run.zoteroFieldPart && run.zoteroFieldPart !== 'single') {
@@ -3487,7 +3495,7 @@ function runFragmentXml(run: Run, insideLink: boolean): string {
     const term = run.xeTerm.replace(/"/g, '')
     xml +=
       '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
-      `<w:r><w:instrText xml:space="preserve"> XE "${escapeXmlText(term)}" </w:instrText></w:r>` +
+      `<w:r><${instrTag} xml:space="preserve"> XE "${escapeXmlText(term)}" </${instrTag}></w:r>` +
       '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
   }
   return xml

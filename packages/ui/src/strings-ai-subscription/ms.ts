@@ -202,4 +202,110 @@ export const ms = {
     'Berjalan dalam panel AI dan mod Ejen melalui protokol ACP rasmi Antigravity CLI. Menurut terma Google, pekerja dan kontraktor Google boleh melihat kandungan yang ditukar, dan kandungan itu boleh digunakan untuk menambah baik produk Google, jadi jangan hantar bahan sulit. Penggunaan untuk penambahbaikan ditetapkan dalam tetapan Antigravity. Hanya untuk umur 18 tahun ke atas. Apabila dijalankan daripada aplikasi ini, kredit AI tidak digunakan selepas had pelan dicapai.',
   errChatOnly:
     'Sambungan {provider} hanya berfungsi dalam sembang AI. Untuk tugas ini, pilih AI lain di Tetapan → AI.',
+  freeSolarDesc:
+    'Sehingga 100 perbualan percuma sehari, tanpa log masuk dan tanpa kunci API. Tugasan panjang boleh dikira sebagai beberapa perbualan. Ia hanya digunakan semasa dihidupkan, dan tiada AI lain bertukar kepadanya dengan sendiri.',
+  freeSolarTurnOn: 'Hidupkan',
+  freeSolarTurnOff: 'Matikan',
+  freeSolarOn: 'Hidup',
+  freeSolarOff: 'Mati',
+  freeSolarStarting: 'Memulakan…',
+  freeSolarQuota:
+    'Baki perbualan percuma hari ini: {remaining}/{limit} (ditetapkan semula tengah malam waktu Korea)',
+  freeSolarPrivacy:
+    'Semasa dihidupkan, perbualan anda dan token penggunaan percuma pemasangan ini dihantar ke perkhidmatan Solar Free. Perkhidmatan menentukan negara dan rangkaian daripada alamat sambungan. Tanpa persetujuan pilihan, perbualan anda tidak disimpan.',
+  errSolarDaily:
+    'Perbualan percuma hari ini sudah habis. Ditetapkan semula tengah malam waktu Korea.',
+  errSolarDailyReset:
+    'Perbualan percuma hari ini sudah habis. Anda boleh menggunakannya semula mulai {time}.',
+  errSolarNetworkDaily:
+    'Penggunaan percuma rangkaian ini untuk hari ini sudah habis. Gunakan rangkaian lain atau cuba lagi selepas tengah malam waktu Korea.',
+  errSolarMonth:
+    'Kuota Solar Free bulan ini sudah habis. Anda boleh menggunakannya semula bulan depan.',
+  errSolarShared:
+    'Penggunaan percuma dihadkan pada rangkaian ini kerana hari ini ia digunakan dari beberapa rangkaian. Ia masih boleh digunakan pada rangkaian yang telah anda gunakan hari ini.',
+  errSolarTooNew: 'Penggunaan percuma dihadkan buat seketika. Cuba lagi dalam beberapa jam.',
+  errSolarRevoked:
+    'Kebenaran penggunaan percuma telah ditarik balik. Hidupkan semula Solar Free di Tetapan → AI.',
+  errSolarRegion:
+    'Solar Free tidak boleh dimulakan dari luar Korea buat masa ini. Cuba lagi nanti.',
+  errSolarNetwork: 'Solar Free tidak boleh digunakan pada rangkaian ini (awan atau pengehosan).',
+  errSolarInstallLimit:
+    'Terlalu banyak pemasangan pada rangkaian ini memulakan penggunaan percuma. Cuba lagi esok.',
+  errSolarPaused: 'Solar Free dijeda. Ia akan disemak semula apabila aplikasi dibuka seterusnya.',
+  errSolarInstallsPaused: 'Solar Free tidak boleh dimulakan buat masa ini. Cuba lagi nanti.',
+  errSolarTooLarge: 'Kandungan terlalu panjang. Pendekkan perbualan dan cuba lagi.',
+  errSolarRejected:
+    'Permintaan tidak dapat diproses. Pendekkan kandungan atau buang imej dan cuba lagi.',
+  errSolarFailed: 'Permintaan tidak dapat diproses.',
+  errSolarUnavailable: 'Ralat sementara berlaku. Cuba lagi sebentar lagi.',
+  errSolarUnreachable: 'Solar Free tidak dapat dihubungi. Semak sambungan internet anda.',
+  errSolarOffTopic:
+    'Solar Free hanya untuk kerja dokumen dalam aplikasi ini. Hantar permintaan tentang dokumen anda.',
+  connectFreeSolarTitle: 'Solar Free dimatikan',
+  connectFreeSolarBody:
+    'Hidupkan Solar Free di Tetapan → AI untuk terus menggunakannya tanpa log masuk. Anda juga boleh memilih AI lain.',
+  freeSolarQuotaLine: 'Baki {remaining} daripada {limit} perbualan percuma hari ini',
+  freeSolarQuotaTip: 'Baki {remaining} perbualan percuma hari ini',
+  freeSolarStatusOn: 'Disambungkan',
+  freeSolarStatusInUse: 'Disambungkan · digunakan',
+  freeSolarStatusOff: 'Tidak disambungkan',
+  freeSolarBadgeFree: 'Percuma',
+  freeSolarBadgeKey: 'Kunci sendiri',
+  freeSolarKeyOpen: 'Guna kunci Upstage saya sendiri',
+  freeSolarKeyTitle: 'Kunci API Upstage',
+  freeSolarKeyMake: 'Buat kunci',
+  freeSolarKeyConnect: 'Sambung',
+  freeSolarKeyCost: 'Dengan kunci Upstage anda sendiri, akaun Upstage anda dicaj.',
+  freeSolarKeyInUse: 'Kunci Upstage anda · tiada had harian, dicaj ke akaun Upstage anda',
+  freeSolarKeyDisconnect: 'Putuskan kunci',
+  freeSolarKeyInvalid:
+    'Kunci ini tidak boleh digunakan. Semak sama ada anda menyalin keseluruhan kunci.',
+  freeSolarKeyNetwork: 'Kunci tidak dapat disemak. Semak sambungan internet dan tekan sekali lagi.',
+  freeSolarOtherAi: 'Tetapan AI lain',
+  freeSolarExhausted:
+    '{limit} perbualan Solar Free hari ini sudah habis. Anda boleh menggunakannya secara percuma semula mulai {time}.',
+  freeSolarStartTitle: 'Mula dengan Solar Free',
+  freeSolarStartBody:
+    'Tanpa kunci dan tanpa daftar, percuma sehingga 100 perbualan sehari. Tugasan panjang boleh dikira sebagai beberapa perbualan. Apa yang anda hantar kepada AI dihantar ke Upstage; tanpa persetujuan pilihan, perbualan anda tidak disimpan.',
+  guideOtherFreeTitle: 'Sambung AI percuma lain',
+  guideOtherFreeBody: 'Sambung OpenRouter atau Google Gemini.',
+  freeSolarSectionTitle: 'Guna secara percuma',
+  freeSolarSectionBody:
+    'Tanpa langganan pun anda boleh menyambung AI percuma dan terus menggunakannya. Ada had harian.',
+  freeSolarProvidedBy: 'AI percuma yang disediakan oleh Upstage',
+  freeSolarOfferTitle: 'Hantar sekarang dengan Solar Free?',
+  freeSolarOfferBody:
+    'Percuma sehingga 100 perbualan sehari tanpa log masuk. Tugasan panjang boleh dikira sebagai beberapa perbualan. Apa yang anda hantar pergi ke Upstage; tanpa persetujuan pilihan, perbualan anda tidak disimpan.',
+  freeSolarOfferSend: 'Hantar dengan Solar Free',
+  freeSolarOfferOther: 'Sambungkan AI lain',
+  // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
+  freeSolarCollector: 'Dikumpul oleh: Upstage',
+  freeSolarNoticeLead:
+    'Untuk menyediakan Solar Free, maklumat berikut dikumpul secara automatik, sama ada anda bersetuju atau tidak.',
+  freeSolarNoticeItems:
+    'Item: maklumat sambungan (IP), token pemasangan aplikasi, rekod penggunaan perkhidmatan\nTujuan: pengesahan Solar Free, pengurusan had penggunaan, pencegahan penyalahgunaan\nTempoh simpanan: 1 tahun',
+  freeSolarPrivacyPolicy: 'Dasar Privasi',
+  freeSolarDataLead:
+    'Perbualan anda hanya disimpan jika anda bersetuju dengan kedua-dua item di bawah. Jika tidak, perbualan anda hanya digunakan untuk menghasilkan jawapan dan tidak disimpan.',
+  freeSolarDataAll: 'Setuju dengan semua item pilihan',
+  freeSolarDataUse: '[Pilihan] 1. Persetujuan penggunaan kandungan perbualan',
+  freeSolarDataUseDetail:
+    'Perbualan anda (permintaan dan jawapan) disimpan dan digunakan untuk diagnosis perkhidmatan, penilaian model dan latihan model.\nTempoh simpanan: 1 tahun\nModel yang telah dilatih dengannya tidak dipadam.\nAnda boleh menolak untuk memberi persetujuan; menolak tidak mengehadkan penggunaan Solar Free.',
+  freeSolarDataUseTerms: 'Terma Perkhidmatan, Perkara 22',
+  freeSolarDataPersonal: '[Pilihan] 2. Persetujuan pengumpulan dan penggunaan maklumat peribadi',
+  freeSolarDataPersonalDetail:
+    'Item: maklumat peribadi dalam perbualan anda\nTujuan: diagnosis perkhidmatan, penilaian model, latihan model\nMaklumat peribadi seperti nombor telefon dan alamat e-mel disembunyikan sebelum disimpan.\nTempoh simpanan: 1 tahun\nAnda boleh menolak untuk memberi persetujuan; menolak tidak mengehadkan penggunaan Solar Free.',
+  freeSolarDataDetails: 'Butiran',
+  freeSolarDataWithdraw:
+    'Anda boleh mematikannya dalam Tetapan pada bila-bila masa. Selepas dimatikan, tiada lagi yang disimpan, dan data asal yang tersimpan dipadam selepas 5 hari.',
+  freeSolarDataNoDrive:
+    'Selagi persetujuan dihidupkan, fail Google Drive tidak dihantar ke Solar Free.',
+  freeSolarDataAgreedOn: 'Dipersetujui pada {date}',
+  freeSolarDataWithdrawn:
+    'Mulai sekarang tiada apa-apa disimpan. Data asal yang tersimpan akan dipadam dalam 5 hari.',
+  freeSolarMinAge:
+    'Solar Free hanya untuk mereka yang berumur 14 tahun ke atas. Di bawah 14 tahun memerlukan persetujuan penjaga yang sah.',
+  freeSolarTermsName: 'Terma Perkhidmatan Upstage',
+  freeSolarTermsPress: 'Dengan menekan [{button}], anda bersetuju dengan {terms}.',
+  // every language but Korean carries the English text until then
 } satisfies Record<keyof typeof zh, string>

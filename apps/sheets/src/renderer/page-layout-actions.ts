@@ -37,6 +37,11 @@ import {
 import type { HeaderFooterResult } from './HeaderFooterDialog'
 import { getLang, t } from './i18n/locale'
 import { effectivePageBreaks } from './page-break-preview'
+import {
+  applyPageSetupUndoMutation,
+  clonePageSetupState,
+  pushPageSetupUndo,
+} from './page-setup-undo'
 import { COLOR_SCHEMES, FONT_SCHEMES, rethemeStyles, THEME_PRESETS } from './themes'
 import { settleFormulas } from './formula-settle'
 import { startFullLoad } from './full-load'
@@ -50,6 +55,7 @@ import {
   type PrintWorksheet,
   type SheetPrintDocument,
 } from './print-html'
+import { findJobPageOfCell } from './print-layout-pages'
 import {
   clampTitleRows,
   resolveEffectivePageSetup,
@@ -114,19 +120,59 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
   const worksheet = runtime.univerAPI.getActiveWorkbook()?.getActiveSheet()
   const sheetId = worksheet?.getSheetId()
   if (!sheetId || isSheetRemoved(state.editJournal, sheetId)) return
-  const recordDirect = (patch: PageSetupJournalState, note: string): void => {
+  const pushUndo = (
+    journalBefore: PageSetupJournalState | null,
+    effectiveBefore: PageSetupJournalState,
+    after: PageSetupJournalState,
+  ): void => {
+    pushPageSetupUndo(
+      runtime,
+      {
+        sheetId,
+        originSessionId: state.file.sessionId,
+        journalBefore,
+        effectiveBefore,
+        after,
+      },
+      (params) => {
+        const current = ctx.lazyWorkbookRef.current
+        if (!current) return false
+        const ok = applyPageSetupUndoMutation(current, params)
+        if (!ok) return false
+        ctx.setPendingEdits(journalSize(current.editJournal))
+        ctx.refreshPageBreakPreview?.()
+        return true
+      },
+    )
+  }
+  const recordDirect = (
+    patch: PageSetupJournalState,
+    note: string,
+    effectiveBefore?: PageSetupJournalState,
+  ): void => {
+    const priorEntry = state.editJournal.pageSetup.get(sheetId)
+    const journalBefore = priorEntry ? clonePageSetupState(priorEntry) : null
     recordPageSetup(state.editJournal, sheetId, patch)
+    if (effectiveBefore !== undefined) {
+      pushUndo(journalBefore, effectiveBefore, patch)
+    }
     ctx.setPendingEdits(journalSize(state.editJournal))
     ctx.setMessage(t('appPageSetupRecorded', { note }))
     ctx.refreshPageBreakPreview?.()
   }
   // Fields set_page_setup carries (fitToPage is derived by the executor);
   // breaks and print titles have no op yet and journal directly.
-  const record = (patch: PageSetupJournalState, note: string): void => {
+  const record = (
+    patch: PageSetupJournalState,
+    note: string,
+    effectiveBefore?: PageSetupJournalState,
+  ): void => {
     if (!Object.keys(patch).every((key) => PAGE_SETUP_OP_FIELDS.has(key))) {
-      recordDirect(patch, note)
+      recordDirect(patch, note, effectiveBefore)
       return
     }
+    const priorEntry = state.editJournal.pageSetup.get(sheetId)
+    const journalBefore = priorEntry ? clonePageSetupState(priorEntry) : null
     const op: WorkbookOperation = {
       op: 'set_page_setup',
       sheetId,
@@ -140,9 +186,13 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
       ...(patch.printHeadings !== undefined ? { printHeadings: patch.printHeadings } : {}),
       ...(patch.printArea !== undefined ? { printArea: patch.printArea } : {}),
     }
-    void ctx
-      .runOps([op], t('appPageSetupRecorded', { note }))
-      .then((outcome) => outcome.ok && ctx.refreshPageBreakPreview?.())
+    void ctx.runOps([op], t('appPageSetupRecorded', { note })).then((outcome) => {
+      if (!outcome.ok) return
+      if (effectiveBefore !== undefined) {
+        pushUndo(journalBefore, effectiveBefore, patch)
+      }
+      ctx.refreshPageBreakPreview?.()
+    })
   }
   const separator = rest.indexOf(':')
   const key = separator === -1 ? rest : rest.slice(0, separator)
@@ -223,8 +273,21 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
       )
       return
     case 'print-area': {
+      const fileSheet = state.file.sheets.find((sheet) => sheet.id === sheetId)
+      const currentSetup = resolveEffectivePageSetup(
+        prior,
+        state.sheetFilePageSetups.get(sheetId) ?? null,
+        {
+          ...(fileSheet?.printArea === undefined ? {} : { printArea: fileSheet.printArea }),
+        },
+        state.editJournal.structuralOps.get(sheetId) ?? [],
+      )
+      const effectiveBefore: PageSetupJournalState = {
+        printArea:
+          currentSetup.printAreas.length === 1 ? (currentSetup.printAreas[0] ?? null) : null,
+      }
       if (value === 'clear') {
-        record({ printArea: null }, t('appPrintAreaCleared'))
+        record({ printArea: null }, t('appPrintAreaCleared'), effectiveBefore)
         return
       }
       const range = runtime.univerAPI.getActiveWorkbook()?.getActiveRange()
@@ -237,7 +300,7 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
       const area =
         `${columnLabel(startColumn)}${startRow + 1}` +
         `:${columnLabel(startColumn + range.getWidth() - 1)}${startRow + range.getHeight()}`
-      record({ printArea: area }, t('appPrintAreaNote', { area }))
+      record({ printArea: area }, t('appPrintAreaNote', { area }), effectiveBefore)
       return
     }
     case 'theme':
@@ -296,8 +359,12 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
         ctx.setMessage(t('appBreaksNeedIndexed'))
         return
       }
+      const effectiveBefore: PageSetupJournalState = {
+        rowBreaks: [...current.rowBreaks],
+        colBreaks: [...current.colBreaks],
+      }
       if (value === 'reset') {
-        record({ rowBreaks: [], colBreaks: [] }, t('appBreaksReset'))
+        record({ rowBreaks: [], colBreaks: [] }, t('appBreaksReset'), effectiveBefore)
         return
       }
       const range = runtime.univerAPI.getActiveWorkbook()?.getActiveRange()
@@ -324,7 +391,7 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
         const colBreaks = wantColumn
           ? [...new Set([...current.colBreaks, column])].sort((a, b) => a - b)
           : current.colBreaks
-        record({ rowBreaks, colBreaks }, t('appBreakInserted'))
+        record({ rowBreaks, colBreaks }, t('appBreakInserted'), effectiveBefore)
         return
       }
       const rowBreaks = current.rowBreaks.filter((id) => !(wantRow && id === row))
@@ -336,7 +403,7 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
         ctx.setMessage(t('appBreakNoneHere'))
         return
       }
-      record({ rowBreaks, colBreaks }, t('appBreakRemoved'))
+      record({ rowBreaks, colBreaks }, t('appBreakRemoved'), effectiveBefore)
       return
     }
     case 'print-titles': {
@@ -439,6 +506,8 @@ export interface PrintJob {
   readonly documents: readonly SheetPrintDocument[]
   readonly fileName: string
   readonly pageCount: number
+  /// 1-based job page containing the active cell, or null when outside the printed range.
+  readonly activeCellPage: number | null
 }
 
 export interface PrintOutputSettings {
@@ -561,6 +630,16 @@ export function createPrintPreviewHost(ctx: PageLayoutContext): PrintPreviewHost
     state?.editJournal.structuralOps.get(sheetId) ?? [],
   )
   const activeRange = workbook.getActiveRange()
+  const rawActiveCell =
+    (typeof workbook.getActiveCell === 'function' ? workbook.getActiveCell() : null) ?? activeRange
+  const activeCell =
+    rawActiveCell !== null &&
+    Number.isInteger(rawActiveCell.getRow()) &&
+    rawActiveCell.getRow() >= 0 &&
+    Number.isInteger(rawActiveCell.getColumn()) &&
+    rawActiveCell.getColumn() >= 0
+      ? { row: rawActiveCell.getRow(), column: rawActiveCell.getColumn() }
+      : null
   const hasSelection =
     activeRange !== null && (activeRange.getWidth() > 1 || activeRange.getHeight() > 1)
   const selectionA1 = (): string | null => {
@@ -593,8 +672,10 @@ export function createPrintPreviewHost(ctx: PageLayoutContext): PrintPreviewHost
       const now = new Date()
       const sheets = range === 'workbook' ? printableSheets() : [worksheet]
       const documents: SheetPrintDocument[] = []
+      let activeDocumentIndex = -1
       for (const sheet of sheets) {
         const isActive = sheet.getSheetId() === sheetId
+        if (isActive) activeDocumentIndex = documents.length
         documents.push(
           await sheetPrintDocument(
             ctx,
@@ -609,7 +690,8 @@ export function createPrintPreviewHost(ctx: PageLayoutContext): PrintPreviewHost
       }
       const pageCount = documents.reduce((sum, document) => sum + document.pages.length, 0)
       if (pageCount === 0) throw new PrintError(t('appPrintNothing'))
-      return { documents, fileName: `${baseName}.pdf`, pageCount }
+      const activeCellPage = findJobPageOfCell(documents, activeDocumentIndex, activeCell)
+      return { documents, fileName: `${baseName}.pdf`, pageCount, activeCellPage }
     },
     listPrinters: () => window.desktopApi.listPrinters(),
     async print(job, output) {

@@ -25,7 +25,7 @@ export const zh = {
   homeHelpRecoveryBody2: '点 [完成] 时，才会写入原文件。',
   homeHelpRecoveryBody3:
     '如果还没保存应用就关闭了，下次打开时“最近”标签页顶部会出现恢复副本的提示，在那里恢复即可。',
-  homeHelpRecoveryBody4: '恢复副本占用多少空间，可以在“设置 > 存储空间”中查看和清除。',
+  homeHelpRecoveryBody4: '恢复副本占用多少空间，可以在“设置 > 存储空间与备份”中查看和清除。',
 
   homeHelpShareTitle: '分享与接收',
   homeHelpShareBody1:
@@ -66,4 +66,17 @@ export const zh = {
   homeHelpNew010Ai: 'AI 助手（默认关闭）：用 API 密钥或免费连接使用。',
   homeHelpNew010Mobile:
     '分享与接收文件、HWP 阅读视图、入门引导、存储空间管理、阅读时保持屏幕常亮。',
+  homeHelpNew106Ai: 'AI 面板会立即显示处理步骤和回答，并可逐处查看修改。对话按文档保存在本设备上。',
+  homeHelpNew106Settings: '设置分为简短的首页和分组的子页面，更容易查找。',
+  homeHelpNew106Hwp: 'HWP 文档：连续输入的文字可一次撤销，输入时也不再丢失段落下方的间距。',
+  homeHelpNew106PdfSigned: 'PDF：覆盖已签名的 PDF 之前会先询问。',
+  homeHelpNew105SolarFree:
+    'Solar Free：无需登录或 API 密钥、每天最多 100 次对话的免费 AI。打开 AI 后，在设置的 AI 部分或文档的 AI 面板中开始使用。',
+  homeHelpNew105Word: 'Word：尚未保存就返回查看模式时，页面上也会显示修改后的内容。',
+  homeHelpNew105Epub: 'EPUB：深色背景下页码和箭头清晰可见，查找到的词会突出显示。',
+  homeHelpNew105Landscape: '手机横屏输入时，正在输入的那一行会显示在键盘上方。',
+  homeHelpNew105Recovery: '已保存或已撤销全部修改的文档，不再残留恢复副本提示。',
+  homeHelpNew105ScreenReader: '屏幕阅读器会读出设置中开关的名称和入门引导的文字。',
+  homeHelpNew105SharedText: '从其他应用分享的文字会作为新的 Markdown 文档打开。',
+  homeHelpNew105FontSize: '调大系统字体后，Word 文档的分页和换行不再改变。应用界面的文字仍会变大。',
 } as const

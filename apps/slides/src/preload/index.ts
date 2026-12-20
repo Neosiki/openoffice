@@ -18,6 +18,7 @@ import { CONNECTOR_ATTACH_BRIDGE_KEY } from '@genoffice/electron-utils/connector
 import { splitPaneBridge } from '@genoffice/electron-utils/split-pane-bridge'
 import { createPrintLayoutBridge } from '@genoffice/electron-utils/print-layout-bridge'
 import { APP_CHOICE_BRIDGE_KEY, appChoiceBridge } from '@genoffice/electron-utils/app-choice-bridge'
+import { FREE_SOLAR_BRIDGE_KEY, freeSolarBridge } from '@genoffice/electron-utils/free-solar-bridge'
 import { VERSION_TIMELINE_BRIDGE_KEY } from '@genoffice/electron-utils/version-timeline-channels'
 import { versionTimelineBridge } from '@genoffice/electron-utils/version-timeline-bridge'
 import { generateEditorBridge } from '@genoffice/electron-utils/generate-editor-bridge'
@@ -397,6 +398,7 @@ const api: SlidesApi = {
   setTransition: (op: SetTransitionOp) => ipcRenderer.invoke('slides:set-transition', op),
   getTransition: (slideIndex: number) => ipcRenderer.invoke('slides:get-transition', slideIndex),
   setAdvanceTimes: (op: SetAdvanceTimesOp) => ipcRenderer.invoke('slides:set-advance-times', op),
+  getAdvanceTimes: () => ipcRenderer.invoke('slides:get-advance-times'),
   getAnimations: (slideIndex: number) => ipcRenderer.invoke('slides:get-animations', slideIndex),
   getShapeKeys: (slideIndex: number) => ipcRenderer.invoke('slides:get-shape-keys', slideIndex),
   setAnimations: (op: SetAnimationsOp) => ipcRenderer.invoke('slides:set-animations', op),
@@ -622,6 +624,8 @@ contextBridge.exposeInMainWorld(PROJECT_FOLDER_BRIDGE_KEY, projectFolderBridge(i
 contextBridge.exposeInMainWorld('aiOfficeSplit', splitPaneBridge(ipcRenderer))
 // Settings' AI switch: the screen only reads it and hears changes (hides its AI parts)
 const appChoice = appChoiceBridge()
+// Solar Free: where it stands and the person's own Upstage key, for the model chip and the AI pane
+contextBridge.exposeInMainWorld(FREE_SOLAR_BRIDGE_KEY, freeSolarBridge())
 contextBridge.exposeInMainWorld(APP_CHOICE_BRIDGE_KEY, {
   get: appChoice.get,
   onChange: appChoice.onChange,

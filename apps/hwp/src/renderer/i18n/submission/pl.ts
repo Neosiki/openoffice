@@ -46,4 +46,6 @@ export const pl = {
     'Weryfikacja kopii do złożenia nie powiodła się ({before} → {after} stron). Spróbuj zapisać w formacie HWPX.',
   submissionFailedExport: 'Nie udało się utworzyć kopii do złożenia: {error}',
   submissionFailedWrite: 'Nie udało się zapisać kopii do złożenia: {error}',
+  submissionFailedBackupDir:
+    'Nie zapisano kopii do złożenia, ponieważ skonfigurowany folder kopii zapasowych nie został znaleziony lub nie można w nim zapisywać: {error}',
 } satisfies Record<keyof typeof zh, string>

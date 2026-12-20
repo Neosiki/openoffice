@@ -54,7 +54,7 @@ Nabídka závisí na místě, kde jste klikli pravým tlačítkem:
 ## Generování pomocí AI
 
 - Dlaždice **Slides** na domovské stránce: zadejte téma nebo osnovu a AI sestaví prezentaci.
-- Když není čím obrázky vytvořit (ani tarif ChatGPT přes program Codex, ani klíč poskytovatele obrázků), AI obrázky generovat nemůže a prezentace místo toho použije obrázky nalezené vyhledáváním obrázků; viz [Modely AI a nastavení](help://ai-models).
+- Když není čím obrázky vytvořit (ani tarif ChatGPT přes program Codex, ani klíč poskytovatele obrázků), AI obrázky generovat nemůže a prezentace místo toho použije obrázky nalezené vyhledáváním obrázků; viz [Modely AI a nastavení](help://ai-models). S připojeným Google Antigravity lze obrázky generovat i přes váš tarif Google AI.
 - Dál můžete upravovat panelem AI.
 - Pravý klik na výběr textu nebo prvek obrázek/video/audio ▸ **Skrýt výběr před AI** ho schová před očima modelu (detaily v kapitole o AI panelu); snímek se skrytým obsahem přeskočí automatickou kontrolu snímkem.
 

@@ -29,10 +29,14 @@ import {
 } from './annotation-catalog'
 import {
   OcrTextLayer,
+  collectOcrBakeInserts,
+  createOcrIdleGate,
+  hasOcrBakeInserts,
   renderPageForOcr,
   runAutoOcr,
   type AutoOcrResult,
   type AutoOcrStop,
+  type OcrBakeCache,
   type OcrPageData,
   type OcrWord,
 } from './ocr-layer'
@@ -287,8 +291,12 @@ import {
 import { StampDialog } from './StampDialog'
 import { buildStamps } from './stamps'
 import type { HeaderFooterConfig, WatermarkConfig } from './stamps'
+import { planReplacements, withoutReplaced } from './replace-text'
+import { ReplaceRow } from './ReplaceRow'
+import type { ReplaceStatus } from './ReplaceRow'
 import { aiReadOnlyPages, createSearchIndexCache, searchInIndex } from './search'
 import type { SearchIndex, SearchMatch } from './search'
+import { matchCssBounds, matchScrollTarget, rowPageLeft, type PageOffset } from './search-scroll'
 import { mapDocFont, type DocFontStyle } from './doc-font'
 import { groupPageBlocks, reflowOverflows, splitBlockLines, type TextBlock } from './text-block'
 import {
@@ -391,7 +399,7 @@ import type {
   PdfPrintLayoutEditor,
   PrintJobOptions,
 } from '../shared/ipc'
-import { PDF_PRINT_SAVE_RESTRICTED } from '../shared/ipc'
+import { isSignatureKept, PDF_PRINT_SAVE_RESTRICTED } from '../shared/ipc'
 import {
   ZOOM_STEPS,
   MIN_SCALE,
@@ -427,6 +435,9 @@ import { probePageGeometry } from './page-probe'
 import { loadPdfForView } from './open-document'
 import { PdfThumb, ThumbPendingOverlay } from './PdfThumb'
 import type { ThumbMenu } from './PdfThumb'
+import { IconPageGrid, PageGrid } from './PageGrid'
+import { loadPageGridSize, stepPageGridSize } from './page-grid-layout'
+import { pageGridText } from './i18n/strings-page-grid'
 import {
   dragCarriesPictures,
   dropSlotAt,
@@ -552,6 +563,7 @@ import {
   IconProps,
   IconRotateL,
   IconRotateR,
+  IconRotate180,
   IconDeletePage,
   IconExtract,
   IconInsertPdf,
@@ -757,11 +769,19 @@ export default function App() {
   const [compareSwapped, setCompareSwapped] = useState(false)
   const compareSidesRef = useRef<{ mine: PageText[]; theirs: PageText[] } | null>(null)
   const [sidebarW, setSidebarW] = useState(loadSidebarW)
+  const sidebarWRef = useRef(sidebarW)
+  sidebarWRef.current = sidebarW
   /** raster width for thumbnails — only updated when a drag ends (re-rastering every frame would jank) */
   const [thumbRasterW, setThumbRasterW] = useState(() => loadSidebarW() - SIDEBAR_CHROME)
-  // Re-clamp when the window shrinks (max is 40% of the window), same as slides
+  // Re-clamp when the window shrinks (max is proportional to window width), keeping thumbnails sharp
   useEffect(() => {
-    const onResize = () => setSidebarW((w) => clampSidebarW(w))
+    const onResize = () => {
+      const clamped = clampSidebarW(sidebarWRef.current)
+      if (clamped !== sidebarWRef.current) {
+        setSidebarW(clamped)
+        setThumbRasterW(clamped - SIDEBAR_CHROME)
+      }
+    }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
@@ -785,6 +805,7 @@ export default function App() {
     const onUp = () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
       if (raf) cancelAnimationFrame(raf)
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
@@ -794,6 +815,7 @@ export default function App() {
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
   }
   // AI features on (Settings): while off, every AI entrance below is gone, and
   // turning AI on brings them back without reopening the tab
@@ -826,6 +848,10 @@ export default function App() {
   const layout: SpreadLayout = spread === 2 && separateCover ? 'cover' : spread
   // side-by-side translation view; the revision rebuilds its tree after a save
   const [bilingualOn, setBilingualOn] = useState(false)
+  const [pageGridOn, setPageGridOn] = useState(false)
+  const [pageGridSize, setPageGridSize] = useState(loadPageGridSize)
+  const pageGridRef = useRef<HTMLDivElement>(null)
+  const pendingGridExitPageRef = useRef<number | null>(null)
   // the side-by-side translation view is an AI view: it closes when AI is turned off
   useEffect(() => {
     if (!aiOn) setBilingualOn(false)
@@ -1481,6 +1507,7 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null)
   const [thumbMenu, setThumbMenu] = useState<ThumbMenu | null>(null)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const savedFlashTimerRef = useRef<number | null>(null)
   /** bumped by every successful save (the note buttons ask again whether the PDF is saved) */
   const [savedRev, setSavedRev] = useState(0)
   const [saveError, setSaveError] = useState('')
@@ -1494,6 +1521,14 @@ export default function App() {
   const [searchWholeWord, setSearchWholeWord] = useState(false)
   const [searchMatches, setSearchMatches] = useState<SearchMatch[]>([])
   const [searchCur, setSearchCur] = useState(0)
+  const [replaceOpen, setReplaceOpen] = useState(false)
+  const [replaceWith, setReplaceWith] = useState('')
+  const [replaceBusy, setReplaceBusy] = useState(false)
+  const [replaceStatus, setReplaceStatus] = useState<ReplaceStatus | null>(null)
+  const replaceInputRef = useRef<HTMLInputElement>(null)
+  /** Where the last single replacement ended: the search reruns after a save reloads
+      the file, and goes on from there instead of jumping back to the first hit */
+  const searchFromRef = useRef<{ pageIndex: number; offset: number } | null>(null)
   const [printing, setPrinting] = useState(false)
   const [undoStack, setUndoStack] = useState<EditSnapshot[]>([])
   const [redoStack, setRedoStack] = useState<EditSnapshot[]>([])
@@ -1619,9 +1654,9 @@ export default function App() {
   const pageCount = visList.length
   /** Thumbnails picked with Ctrl/Shift that are still on screen; page actions cover them when there are 2+ */
   const pickedPages = useMemo(() => {
-    const live = sidebar === 'thumbs' ? livePages(pageSel.pages, visList) : []
+    const live = sidebar === 'thumbs' || pageGridOn ? livePages(pageSel.pages, visList) : []
     return live.length > 1 ? live : []
-  }, [pageSel, visList, sidebar])
+  }, [pageSel, visList, sidebar, pageGridOn])
   // AI tool calls within one turn run before React re-renders, so the order and
   // deletions they read and write go through these refs instead of the closed-over state
   const orderRef = useRef(order)
@@ -1664,26 +1699,16 @@ export default function App() {
   pageGeomRef.current = pageGeom
   /** Paper patches over a scanned page's words, per page (see scan-edit.ts) */
   const scanPatches = useMemo(() => scanPatchRects(imageEdits), [imageEdits])
-  /** the auto-OCR's words as white text inserts: baked into every save while the
-      recognition data is in the session (the post-save reload finds a text layer,
-      so the pass never re-runs and the bake never doubles). It must stay below
-      pageGeomRef: the memo runs during render, and reading the ref before its
-      declaration threw as soon as the first scanned page was recognized. */
-  const ocrBakeInserts = useMemo(() => {
-    const out: LocalTextInsert[] = []
-    for (const [origIdx, data] of ocrPages) {
-      const geom = pageGeomRef.current(origIdx)
-      if (!geom) continue
-      // words the reader erased or moved (under a pending scan patch) are gone from
-      // the picture; baking them would leave the old text searchable
-      const covers = scanPatches.get(origIdx) ?? []
-      const words = data.words.filter((w) => !coveredByScanPatch(w.rect, covers))
-      for (const input of buildOcrBakeInserts(origIdx, words, geom)) {
-        out.push({ id: `ocr-bake-${origIdx}-${out.length}`, input })
-      }
-    }
-    return out
-  }, [ocrPages, scanPatches])
+  /** Per-page cache for invisible OCR text inserts, computed lazily on save
+      (never during render) so background OCR does not pay O(N^2) rebuilds. */
+  const ocrBakeCacheRef = useRef<OcrBakeCache>(new Map())
+  /** Visible pages currently mid-render for the active doc, and latest scroll time,
+      so background OCR yields while the viewport is drawing or scrolling. */
+  const activePageRendersRef = useRef<{ doc: PDFDocumentProxy | null; pages: Set<number> }>({
+    doc: null,
+    pages: new Set(),
+  })
+  const lastScrollAtRef = useRef(0)
   /** Current original page index, readable without rebinding the OCR pass on scroll */
   const currentOrigIdxRef = useRef(0)
   currentOrigIdxRef.current = visList[currentPage - 1] ?? 0
@@ -1698,21 +1723,21 @@ export default function App() {
     scrollRef,
     rows.length,
     '800px 0px',
-    status === 'ready',
+    status === 'ready' && !pageGridOn,
   )
   const { visible: visibleThumbs, setItemRef: setThumbRef } = useVisibleSet(
     thumbsRef,
     pageCount,
     '400px 0px',
-    status === 'ready' && sidebar === 'thumbs',
+    status === 'ready' && sidebar === 'thumbs' && !pageGridOn,
   )
 
   // Keep the current page's thumbnail in view as the main viewport drives currentPage
   useEffect(() => {
-    if (sidebar !== 'thumbs') return
+    if (sidebar !== 'thumbs' || pageGridOn) return
     const thumbEl = thumbsRef.current?.querySelector<HTMLElement>(`[data-idx="${currentPage - 1}"]`)
     thumbEl?.scrollIntoView({ block: 'nearest' })
-  }, [currentPage, sidebar])
+  }, [currentPage, sidebar, pageGridOn])
 
   // During a normal post-save reload, retain pending visual overlays until every
   // currently rendered page has swapped to the new document bitmap. Resolving the
@@ -1726,6 +1751,18 @@ export default function App() {
   } | null>(null)
   const pageRenderState = useCallback(
     (renderedDoc: PDFDocumentProxy, pageNo: number, pending: boolean) => {
+      const active = activePageRendersRef.current
+      if (active.doc !== renderedDoc) {
+        if (pending) {
+          active.doc = renderedDoc
+          active.pages.clear()
+          active.pages.add(pageNo)
+        }
+      } else if (pending) {
+        active.pages.add(pageNo)
+      } else {
+        active.pages.delete(pageNo)
+      }
       const wait = postSaveRenderWaitRef.current
       if (!wait || wait.doc !== renderedDoc) return
       if (pending) {
@@ -2073,8 +2110,10 @@ export default function App() {
             if (saved.textEditIds.has(te.id)) return []
             const ni = remap.get(te.input.pageIndex)
             if (ni === undefined) return []
+            // the text index is read anew: the offsets of a replacement mean nothing there
+            const kept = te.replaced ? { ...te, replaced: undefined } : te
             return [
-              ni === te.input.pageIndex ? te : { ...te, input: { ...te.input, pageIndex: ni } },
+              ni === te.input.pageIndex ? kept : { ...kept, input: { ...te.input, pageIndex: ni } },
             ]
           }),
         )
@@ -2189,6 +2228,7 @@ export default function App() {
       // A save-reload keeps the current tree (page indices already remapped
       // above) visible while headings rescan
       if (!saved) {
+        setPageGridOn(false)
         setOutline(null)
         setOutlineGenerated(false)
         setPendingOutline(null)
@@ -2549,14 +2589,14 @@ export default function App() {
   }, [rows, layout, fitScaleFor, anchorZoomScroll])
 
   useEffect(() => {
-    if (status !== 'ready') return
+    if (status !== 'ready' || pageGridOn) return
     recomputeFit()
     const el = scrollRef.current
     if (!el) return
     const ro = new ResizeObserver(recomputeFit)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [status, recomputeFit])
+  }, [status, pageGridOn, recomputeFit])
 
   /** Apply the restored reading position once the doc is ready. Positions via the
    *  row's DOM offset two frames later: the initial fit recompute (effect above)
@@ -2646,10 +2686,28 @@ export default function App() {
   }, [rows, rowTop, visList])
 
   const scrollToPage = (n: number) => {
+    const target = Math.min(Math.max(1, n), pageCount)
+    if (pageGridOn) {
+      setCurrentPage(target)
+      setPageInput(String(target))
+      const tile = pageGridRef.current?.querySelector<HTMLElement>(`[data-idx="${target - 1}"]`)
+      tile?.scrollIntoView({ block: 'nearest' })
+      return
+    }
     const el = scrollRef.current
     if (!el) return
-    const target = Math.min(Math.max(1, n), pageCount)
     el.scrollTop = rowTop(rowOfVis(target - 1)) - PAGE_GAP / 2
+  }
+
+  const openPageFromGrid = (pageNo: number) => {
+    const target = Math.min(Math.max(1, pageNo), Math.max(1, pageCount))
+    pendingGridExitPageRef.current = target
+    setPageGridOn(false)
+  }
+  const closePageGrid = () => openPageFromGrid(currentPage)
+  const togglePageGrid = () => {
+    if (pageGridOn) closePageGrid()
+    else setPageGridOn(true)
   }
 
   /** Reading spot captured just before a single ↔ two-page switch, written back by
@@ -2686,6 +2744,7 @@ export default function App() {
       const fit = fitScaleFor(spreadRows(visList, nextLayout), nextLayout)
       if (fit !== null) setScale(fit)
     }
+    if (pageGridOn) setPageGridOn(false)
     setSpread(next.spread)
     setBilingualOn(next.bilingual)
     if (cover !== separateCover) {
@@ -2693,6 +2752,19 @@ export default function App() {
       saveSeparateCover(cover)
     }
   }
+  // Restore reading position when leaving Page Grid back to the document viewport
+  useLayoutEffect(() => {
+    if (pageGridOn) return
+    const target = pendingGridExitPageRef.current
+    if (target === null) return
+    pendingGridExitPageRef.current = null
+    const el = scrollRef.current
+    if (!el || rows.length === 0) return
+    const clamped = Math.min(Math.max(1, target), pageCount)
+    el.scrollTop = rowTop(rowOfVis(clamped - 1)) - PAGE_GAP / 2
+    setCurrentPage(clamped)
+    setPageInput(String(clamped))
+  }, [pageGridOn, rows, pageCount, rowTop, rowOfVis])
   // A layout effect, so the spot is back before the first paint of the new rows
   useLayoutEffect(() => {
     const anchor = spreadAnchorRef.current
@@ -2733,6 +2805,7 @@ export default function App() {
 
   const enterPresent = useCallback(
     (fromCurrent: boolean) => {
+      setPageGridOn(false)
       prePresentFitRef.current = fitModeRef.current
       prePresentScaleRef.current = scale
       setPresenting(true)
@@ -3228,6 +3301,7 @@ export default function App() {
           baseInk: e.baseInk,
           baseFont: e.baseFont,
           paper: e.paper,
+          replaced: e.replaced,
         })),
     ]
   }
@@ -3343,7 +3417,11 @@ export default function App() {
     if (!doc) return
     const controller = new AbortController()
     ocrAbortRef.current = controller
-    setOcrRun({ done: 0, total: 0, stop: null })
+    const waitUntilIdle = createOcrIdleGate({
+      pendingVisibleRenders: () =>
+        activePageRendersRef.current.doc === doc ? activePageRendersRef.current.pages.size : 0,
+      lastScrollAt: () => lastScrollAtRef.current,
+    })
     void (async () => {
       let result: AutoOcrResult | null = null
       try {
@@ -3354,7 +3432,8 @@ export default function App() {
           signal: controller.signal,
           geom: (origIdx) => pageGeomRef.current(origIdx),
           render: renderPageForOcr,
-          ocrPage: (png) => window.pdfApi.ocrPage(png),
+          ocrPage: (image) => window.pdfApi.ocrPage(image),
+          beforeStep: waitUntilIdle,
           onPage: (origIdx, data) => {
             setOcrPages((prev) => new Map(prev).set(origIdx, data))
             // blocks clustered before the words were recognized are empty: redo them
@@ -3365,7 +3444,12 @@ export default function App() {
               return next
             })
           },
-          onProgress: (done, total) => setOcrRun({ done, total, stop: null }),
+          onProgress: (done, total) =>
+            setOcrRun((prev) =>
+              prev && prev.stop === null && prev.done === done && prev.total === total
+                ? prev
+                : { done, total, stop: null },
+            ),
         })
       } catch {
         // the document is gone or unreadable: nothing left to recognize
@@ -3374,7 +3458,7 @@ export default function App() {
       // A finished pass and a platform without an OCR engine are not worth a
       // toast; a user cancel is, and it says how far the pass got
       setOcrRun(
-        result && result.stop === 'cancelled'
+        result && result.stop === 'cancelled' && result.total > 0
           ? {
               done: result.done,
               total: result.total,
@@ -3386,6 +3470,7 @@ export default function App() {
   }, [doc, searchIndexCache])
 
   useEffect(() => {
+    ocrBakeCacheRef.current.clear()
     setOcrPages(new Map())
     setOcrRun(null)
     if (!doc || sizes.length !== doc.numPages) return
@@ -3501,9 +3586,9 @@ export default function App() {
 
   useEffect(() => {
     if (!searchOpen || !searchQuery.trim()) {
-      setSearchMatches([])
-      setSearchAiPages([])
-      setSearchCur(0)
+      setSearchMatches((prev) => (prev.length === 0 ? prev : []))
+      setSearchAiPages((prev) => (prev.length === 0 ? prev : []))
+      setSearchCur((prev) => (prev === 0 ? prev : 0))
       return
     }
     let cancelled = false
@@ -3511,10 +3596,20 @@ export default function App() {
       void getSearchIndex()?.then((idx) => {
         if (cancelled) return
         const query = searchQuery.trim()
-        setSearchMatches(
-          searchInIndex(idx, query, { matchCase: searchMatchCase, wholeWord: searchWholeWord }),
-        )
-        setSearchCur(0)
+        const found = searchInIndex(idx, query, {
+          matchCase: searchMatchCase,
+          wholeWord: searchWholeWord,
+        })
+        setSearchMatches(found)
+        const from = searchFromRef.current
+        const next = from
+          ? withoutReplaced(textEditsRef.current, found).findIndex(
+              (m) =>
+                m.pageIndex > from.pageIndex ||
+                (m.pageIndex === from.pageIndex && m.start >= from.offset),
+            )
+          : 0
+        setSearchCur(Math.max(0, next))
         // pages whose positioned text has no hit may still have it in their AI reading
         void getAiReadTexts().then((texts) => {
           if (!cancelled) setSearchAiPages(aiReadOnlyPages(idx, texts, query))
@@ -3527,15 +3622,65 @@ export default function App() {
     }
   }, [searchOpen, searchQuery, searchMatchCase, searchWholeWord, getSearchIndex, getAiReadTexts])
 
-  /** Pages with unsaved deletion are excluded from match navigation */
+  // another search starts over, and its result says nothing about the last replacement
+  useEffect(() => {
+    searchFromRef.current = null
+    setReplaceStatus(null)
+  }, [searchOpen, searchQuery, searchMatchCase, searchWholeWord])
+
+  /** Pages with unsaved deletion and hits with a pending replacement are excluded from
+      match navigation */
   const activeMatches = useMemo(
-    () => searchMatches.filter((m) => !deleted.has(m.pageIndex)),
-    [searchMatches, deleted],
+    () =>
+      withoutReplaced(
+        textEdits,
+        searchMatches.filter((m) => !deleted.has(m.pageIndex)),
+      ),
+    [searchMatches, deleted, textEdits],
   )
   const searchCurClamped = Math.min(searchCur, Math.max(0, activeMatches.length - 1))
   const activeAiPages = useMemo(
     () => searchAiPages.filter((pageIndex) => !deleted.has(pageIndex)),
     [searchAiPages, deleted],
+  )
+
+  const matchPageOffset = useCallback(
+    (visIdx: number, origIdx: number, el: HTMLElement): PageOffset => {
+      const pageEl = el.querySelector<HTMLElement>(`.pdf-page[data-page="${origIdx}"]`)
+      if (pageEl) {
+        const pageRect = pageEl.getBoundingClientRect()
+        if (pageRect.width > 0 && pageRect.height > 0) {
+          const elRect = el.getBoundingClientRect()
+          return {
+            left: pageRect.left - (elRect.left + el.clientLeft) + el.scrollLeft,
+            top: pageRect.top - (elRect.top + el.clientTop) + el.scrollTop,
+          }
+        }
+      }
+      const rowIdx = rowOfVis(visIdx)
+      const row = rows[rowIdx] ?? [origIdx]
+      const colIdx = Math.max(0, row.indexOf(origIdx))
+      const rowWidths = row.map((i) => Math.floor(dispSize(i).width * scale))
+      const slots: [number, number] | null = coverWidths && [
+        Math.floor(coverWidths[0] * scale),
+        Math.floor(coverWidths[1] * scale),
+      ]
+      const coverSpacing = slots ? coverRowSpacing(rowWidths, rowIdx, slots, PAGE_GAP) : undefined
+      const extraWidth = bilingual.extraWidth + (noteMarginOn ? NOTE_MARGIN_W + PAGE_GAP : 0)
+      return {
+        left: rowPageLeft({
+          rowWidths,
+          colIdx,
+          coverSpacing,
+          gap: PAGE_GAP,
+          extraWidth,
+          scrollPad: SCROLL_PAD,
+          clientWidth: el.clientWidth,
+        }),
+        top: pageTop(visIdx),
+      }
+    },
+    [rowOfVis, rows, dispSize, scale, coverWidths, bilingual.extraWidth, noteMarginOn, pageTop],
   )
 
   const gotoMatch = useCallback(
@@ -3545,10 +3690,19 @@ export default function App() {
       if (!m || !el) return
       const visIdx = visList.indexOf(m.pageIndex)
       if (visIdx < 0) return
-      const box = pdfRectToCss(pageGeom(m.pageIndex), m.rects[0] ?? [0, 0, 0, 0], scale)
-      el.scrollTop = Math.max(0, pageTop(visIdx) + box.top - el.clientHeight * 0.35)
+      const box = matchCssBounds(pageGeom(m.pageIndex), m.rects, scale)
+      const next = matchScrollTarget(box, matchPageOffset(visIdx, m.pageIndex, el), {
+        scrollLeft: el.scrollLeft,
+        scrollTop: el.scrollTop,
+        clientWidth: el.clientWidth,
+        clientHeight: el.clientHeight,
+        scrollWidth: el.scrollWidth >= el.clientWidth ? el.scrollWidth : undefined,
+        scrollHeight: el.scrollHeight >= el.clientHeight ? el.scrollHeight : undefined,
+      })
+      if (next.scrollTop !== el.scrollTop) el.scrollTop = next.scrollTop
+      if (next.scrollLeft !== el.scrollLeft) el.scrollLeft = next.scrollLeft
     },
-    [activeMatches, visList, pageGeom, scale, pageTop],
+    [activeMatches, visList, pageGeom, scale, matchPageOffset],
   )
 
   // Scroll to the current match on new results or position changes (unrelated changes like zoom don't re-scroll)
@@ -3563,7 +3717,10 @@ export default function App() {
   const searchStep = (dir: 1 | -1) => {
     const n = activeMatches.length
     if (n === 0) return
-    setSearchCur((searchCurClamped + dir + n) % n)
+    searchFromRef.current = null
+    const next = (searchCurClamped + dir + n) % n
+    if (next === searchCurClamped) gotoMatch(next)
+    else setSearchCur(next)
   }
 
   const openSearch = () => {
@@ -3574,7 +3731,24 @@ export default function App() {
     })
   }
 
-  const closeSearch = () => setSearchOpen(false)
+  const closeSearch = () => {
+    setSearchOpen(false)
+    setReplaceOpen(false)
+  }
+
+  /** Ctrl+H: the search bar with its replace row; a read-only document only searches */
+  const openReplace = () => {
+    openSearch()
+    if (readOnly) return
+    setReplaceOpen(true)
+    // with a search already typed, the new text is what is missing
+    if (searchQuery.trim()) {
+      requestAnimationFrame(() => {
+        replaceInputRef.current?.focus()
+        replaceInputRef.current?.select()
+      })
+    }
+  }
 
   /** a term of the document overview: the viewer search, opened on it */
   const searchFor = (text: string) => {
@@ -5171,6 +5345,107 @@ export default function App() {
       })
   }
 
+  const replaceEnv = { doc, filePath, readOnly, getSearchIndex }
+  const replaceEnvRef = useRef(replaceEnv)
+  replaceEnvRef.current = replaceEnv
+
+  /** Replace the current hit, or every hit of the search, as one undo step */
+  const replaceMatches = async (scope: 'one' | 'all') => {
+    const target = activeMatches[searchCurClamped]
+    const query = searchQuery.trim()
+    if (replaceBusy || readOnly || !query || (scope === 'one' && !target)) return
+    setReplaceBusy(true)
+    setReplaceStatus(null)
+    try {
+      if (replaceWith && !(await window.pdfApi.canDrawText(replaceWith).catch(() => true))) {
+        setReplaceStatus({ kind: 'noFont' })
+        return
+      }
+      // A save that finishes meanwhile reloads the file, and an edit made meanwhile
+      // changes what can be replaced: then the plan is made again from what is there.
+      for (let attempt = 0; attempt < 4; attempt++) {
+        await saveInFlightRef.current?.catch(() => false)
+        const env = replaceEnvRef.current
+        const path = env.filePath
+        const index = await env.getSearchIndex()
+        if (!index || !path || env.readOnly) return
+        const pending = textEditsRef.current
+        const hits = withoutReplaced(
+          pending,
+          searchInIndex(index, query, {
+            matchCase: searchMatchCase,
+            wholeWord: searchWholeWord,
+            limit: Infinity,
+          }).filter((m) => !deletedRef.current.has(m.pageIndex)),
+        )
+        const chosen =
+          scope === 'all'
+            ? hits
+            : hits
+                .filter((m) => m.pageIndex === target!.pageIndex && m.start >= target!.start)
+                .slice(0, 1)
+        // words recognized on a page picture are not text of the file
+        const inFile = chosen.filter((m) => !ocrPages.has(m.pageIndex))
+        const plan = await planReplacements(index, inFile, replaceWith, pending, {
+          validate: (edits) => window.pdfApi.validateTextEdits({ path, edits }),
+          measure: (text) => measureTextWidth(text, '16px sans-serif'),
+          newId,
+          pageSpan: (origIdx) => {
+            const geom = pageGeomRef.current(origIdx)
+            const left = geom.x0 ?? 0
+            return [left, left + geom.pw]
+          },
+        })
+        const changed = new Set(plan.changed)
+        const looks = new Map<string, Partial<LocalTextEdit>>()
+        for (const te of plan.edits) {
+          if (!changed.has(te.id)) continue
+          const paper = te.paper ?? samplePaper(te.input.pageIndex, te.input.rect)
+          const base = plan.colors.get(te.id)
+          looks.set(te.id, {
+            paper,
+            baseInk: te.baseInk ?? (base ? visibleInk(base, paper) : undefined),
+            baseFont:
+              te.baseFont ?? (await docFontIn(te.input.pageIndex, te.input.rect)) ?? undefined,
+          })
+        }
+        if (
+          saveInFlightRef.current !== null ||
+          textEditsRef.current !== pending ||
+          replaceEnvRef.current.doc !== env.doc
+        ) {
+          continue
+        }
+        if (plan.changed.length > 0) {
+          const next = plan.edits.map((te) => {
+            const look = looks.get(te.id)
+            return look ? { ...te, ...look } : te
+          })
+          if (scope === 'one') {
+            const hit = chosen[0]!
+            searchFromRef.current = {
+              pageIndex: hit.pageIndex,
+              offset: hit.start + replaceWith.length,
+            }
+          }
+          applyEditOpsRef.current(textEditListOps(pending, next))
+        }
+        setReplaceStatus({
+          kind: 'done',
+          replaced: plan.replaced,
+          skipped: plan.skipped + chosen.length - inFile.length,
+          longPages: plan.tightPages.map((p) => visList.indexOf(p) + 1).filter((p) => p > 0),
+        })
+        return
+      }
+      setReplaceStatus({ kind: 'busy' })
+    } catch (err) {
+      opFailed(err instanceof Error ? err.message : String(err))
+    } finally {
+      setReplaceBusy(false)
+    }
+  }
+
   /** Close the floating editor and commit its content. Returns the effective edit list
       so save paths can include a just-folded draft that React state hasn't flushed yet. */
   const commitTextDraft = (): LocalTextEdit[] => {
@@ -6093,7 +6368,15 @@ export default function App() {
     return error
   }
 
+  /** Document whose certificate signature holds its automatic saves back, until it is reloaded */
+  const signatureHeldAutosaveRef = useRef<PDFDocumentProxy | null>(null)
+
   const opFailed = (error: string) => {
+    // the person kept the signed file in the prompt: nothing failed
+    if (isSignatureKept(error)) {
+      setSaveState('idle')
+      return
+    }
     const friendly = friendlySaveError(error)
     setSaveError(friendly)
     setSaveState('error')
@@ -6172,7 +6455,12 @@ export default function App() {
     textEdits: edits.map((e) => e.input),
     textInserts: [
       ...textInserts.map((insert) => insert.input),
-      ...ocrBakeInserts.map((insert) => insert.input),
+      ...collectOcrBakeInserts(
+        ocrPages,
+        scanPatches,
+        (i) => pageGeomRef.current(i),
+        ocrBakeCacheRef.current,
+      ),
     ],
     imageEdits: imageEdits.map((e) => e.input),
     staticFormFills,
@@ -6214,9 +6502,23 @@ export default function App() {
     { autosave: boolean; flushAll: boolean; resolve: (ok: boolean) => void }[]
   >([])
 
+  /** Briefly flash the ribbon's saved confirmation badge */
+  const flashSavedState = () => {
+    setSaveState('saved')
+    if (savedFlashTimerRef.current !== null) window.clearTimeout(savedFlashTimerRef.current)
+    savedFlashTimerRef.current = window.setTimeout(() => {
+      savedFlashTimerRef.current = null
+      setSaveState((s) => (s === 'saved' ? 'idle' : s))
+    }, 2000)
+  }
+
   // flushAll also writes the field whose card is open: callers that treat success as
   // "everything is in the file" (close-tab Save, flushThen) must not leave it behind
-  const saveInPlace = (autosave = false, flushAll = false): Promise<boolean> => {
+  const saveInPlace = (
+    autosave = false,
+    flushAll = false,
+    notifyClean = false,
+  ): Promise<boolean> => {
     if (redactionRequestInFlightRef.current) return Promise.resolve(false)
     // A save is already writing: queue behind it instead of reporting failure — the
     // close prompt's "Save" and ⌘S regularly collide with the blur-triggered autosave
@@ -6244,8 +6546,13 @@ export default function App() {
       edits !== textEdits ||
       noteFlush.drawings !== drawings ||
       noteFlush.noteEdits !== noteEdits ||
-      ocrBakeInserts.length > 0
-    if (!anythingToSave || !filePath) return Promise.resolve(!anythingToSave)
+      hasOcrBakeInserts(ocrPages, scanPatches)
+    if (!anythingToSave || !filePath) {
+      if (!anythingToSave && filePath && !autosave && !untitledCopyRef.current && notifyClean) {
+        flashSavedState()
+      }
+      return Promise.resolve(!anythingToSave)
+    }
     // Writing a protection with no owner password would hand ownership to
     // anyone, so a protection change with both passwords empty is refused. An
     // unchanged owner-only file is not affected: its own /Encrypt entries are
@@ -6292,6 +6599,10 @@ export default function App() {
       if (!result.ok) {
         // external-modified: the main process already prompted (or the autosave
         // deferred to a manual save) — stay dirty, no failure badge
+        if (autosave && isSignatureKept(result.error)) {
+          signatureHeldAutosaveRef.current = doc
+          showNotice(t('sigAutosaveHeld'))
+        }
         if (result.error !== 'external-modified') opFailed(result.error)
         else setSaveState('idle')
         return false
@@ -6369,9 +6680,8 @@ export default function App() {
           /* naming is best-effort; the save itself already succeeded */
         }
       }
-      setSaveState('saved')
+      flashSavedState()
       setSavedRev((v) => v + 1)
-      setTimeout(() => setSaveState((s) => (s === 'saved' ? 'idle' : s)), 2000)
       return true
     })()
     const tracked = run.finally(() => {
@@ -6391,8 +6701,12 @@ export default function App() {
    * copy first, the chosen file becomes this tab's document. Automatic saves
    * stay in the copy.
    */
-  const save = async (autosave = false, flushAll = false): Promise<boolean> => {
-    const ok = await saveInPlace(autosave, flushAll)
+  const save = async (
+    autosave = false,
+    flushAll = false,
+    notifyClean = false,
+  ): Promise<boolean> => {
+    const ok = await saveInPlace(autosave, flushAll, notifyClean)
     if (autosave || !ok || !untitledCopyRef.current || !filePath) return ok
     const target = await window.pdfApi
       .adoptUntitledCopy?.(filePath, fileName || 'document.pdf')
@@ -6675,6 +6989,7 @@ export default function App() {
       diskChange === null &&
       saveInFlightRef.current === null &&
       filePath !== '' &&
+      signatureHeldAutosaveRef.current !== doc &&
       !untitledCopyRef.current &&
       !readOnly &&
       !presenting &&
@@ -8512,6 +8827,7 @@ export default function App() {
         anchor: first,
       })
       setPasteLanding(first)
+      flashSavedState()
       const added = t('imagePagesAdded', { n: result.insertedCount })
       showNotice(skipped > 0 ? `${added} · ${t('imagePagesSkipped', { n: skipped })}` : added)
     })
@@ -8622,6 +8938,7 @@ export default function App() {
         anchor: first,
       })
       setPasteLanding(first)
+      flashSavedState()
       const added = t('pdfDropPagesAdded', { n: result.insertedCount })
       const left = skipped + result.skippedCount
       showNotice(left > 0 ? `${added} · ${t('pdfDropSkipped', { n: left })}` : added)
@@ -9785,10 +10102,15 @@ export default function App() {
 
   const curOrigIdx = visList[currentPage - 1] ?? -1
 
-  /** Original index of the thumbnail holding keyboard focus; null when focus is elsewhere */
+  /** Original index of the thumbnail or grid tile holding keyboard focus; null when focus is elsewhere */
   const focusedThumbPage = (): number | null => {
-    const thumb = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.pdf-thumb')
-    if (!thumb || !thumbsRef.current?.contains(thumb)) return null
+    const thumb = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(
+      '.pdf-thumb, .pdf-grid-item',
+    )
+    if (!thumb) return null
+    const inThumbs = !!thumbsRef.current?.contains(thumb)
+    const inGrid = !!pageGridRef.current?.contains(thumb)
+    if (!inThumbs && !inGrid) return null
     return visList[Number(thumb.dataset.idx)] ?? null
   }
 
@@ -10012,12 +10334,10 @@ export default function App() {
             return
           }
         }
-        if (
-          !inEditable &&
-          !e.shiftKey &&
-          !e.altKey &&
-          thumbsRef.current?.contains(document.activeElement)
-        ) {
+        const inPageTiles =
+          !!thumbsRef.current?.contains(document.activeElement) ||
+          !!pageGridRef.current?.contains(document.activeElement)
+        if (!inEditable && !e.shiftKey && !e.altKey && inPageTiles) {
           const pages = keyPageTargets(pickedPages, focusedThumbPage())
           if ((k === 'c' || k === 'x') && pages.length > 0) {
             e.preventDefault()
@@ -10031,14 +10351,14 @@ export default function App() {
             return
           }
         }
-        if (k === 'a' && !inEditable && thumbsRef.current?.contains(document.activeElement)) {
+        if (k === 'a' && !inEditable && inPageTiles) {
           e.preventDefault()
           setPageSel({ pages: visList, anchor: curOrigIdx >= 0 ? curOrigIdx : null })
           return
         }
         if (k === 's') {
           e.preventDefault()
-          void save()
+          void save(false, false, true)
         } else if (k === 'z') {
           e.preventDefault()
           if (e.shiftKey) redo()
@@ -10046,18 +10366,23 @@ export default function App() {
         } else if (k === 'f') {
           e.preventDefault()
           openSearch()
+        } else if (k === 'h' && !e.shiftKey) {
+          e.preventDefault()
+          openReplace()
         } else if (k === 'p' && !e.shiftKey) {
           e.preventDefault()
           openPrintDlg()
         } else if (e.key === '=' || e.key === '+') {
           e.preventDefault()
-          zoomIn()
+          if (pageGridOn) setPageGridSize((sz) => stepPageGridSize(sz, 1))
+          else zoomIn()
         } else if (e.key === '-') {
           e.preventDefault()
-          zoomOut()
+          if (pageGridOn) setPageGridSize((sz) => stepPageGridSize(sz, -1))
+          else zoomOut()
         } else if (e.key === '0') {
           e.preventDefault()
-          chooseFit('width')
+          if (!pageGridOn) chooseFit('width')
         }
         return
       }
@@ -10081,6 +10406,7 @@ export default function App() {
         else if (selectedFormFieldIds.length > 0) setSelectedFormFieldIds([])
         else if (selected) setSelected(null)
         else if (thumbMenu) setThumbMenu(null)
+        else if (pageGridOn) closePageGrid()
         else if (pickedPages.length) setPageSel(EMPTY_PAGE_SELECTION)
         else if (searchOpen) closeSearch()
         return
@@ -10120,21 +10446,23 @@ export default function App() {
         deleteSelected()
         return
       }
-      if (
-        (e.key === 'Delete' || e.key === 'Backspace') &&
-        thumbsRef.current?.contains(document.activeElement)
-      ) {
-        // the picked pages, else the one thumbnail that holds focus
+      const inThumbsOrGrid =
+        !!thumbsRef.current?.contains(document.activeElement) ||
+        !!pageGridRef.current?.contains(document.activeElement)
+      if ((e.key === 'Delete' || e.key === 'Backspace') && inThumbsOrGrid) {
+        // the picked pages, else the one thumbnail/tile that holds focus
         const pages = keyPageTargets(pickedPages, focusedThumbPage())
         if (pages.length > 0) {
           e.preventDefault()
           const at = visList.indexOf(pages[0]!)
           deletePages(pages)
-          // the focused thumbnail is gone: focus the one now in its place, so the
+          // the focused item is gone: focus the one now in its place, so the
           // arrow keys and the next Delete keep working from there
           requestAnimationFrame(() => {
-            const thumbs = thumbsRef.current?.querySelectorAll<HTMLElement>('.pdf-thumb')
-            thumbs?.[Math.min(at, thumbs.length - 1)]?.focus({ preventScroll: true })
+            const container = pageGridOn ? pageGridRef.current : thumbsRef.current
+            const selector = pageGridOn ? '.pdf-grid-item' : '.pdf-thumb'
+            const items = container?.querySelectorAll<HTMLElement>(selector)
+            items?.[Math.min(at, items.length - 1)]?.focus({ preventScroll: true })
           })
           return
         }
@@ -10143,6 +10471,7 @@ export default function App() {
       // Word parity: Shift+→ grows the selection by a character). Swallowing
       // it here turned the keys into page flips and froze the selection.
       if (e.shiftKey && !window.getSelection()?.isCollapsed) return
+      if (pageGridOn) return
       const el = scrollRef.current
       if (!el) return
       const inThumbs = !!thumbsRef.current?.contains(document.activeElement)
@@ -10374,6 +10703,74 @@ export default function App() {
   const menuPages = pageTargets(pickedPages, menuOrig)
   /** Pages tab buttons act on the picked thumbnails, else on the current page */
   const ribbonPages = pickedPages.length ? pickedPages : [curOrigIdx]
+
+  /** Shared thumbnail/grid context-menu openers so both views use the exact same handlers */
+  const openThumbContextMenu = (e: React.MouseEvent, origIdx: number) => {
+    // right-click inside the selection keeps it; elsewhere it picks that page alone
+    if (!pickedPages.includes(origIdx)) setPageSel({ pages: [origIdx], anchor: origIdx })
+    setThumbMenu({
+      x: Math.min(e.clientX, window.innerWidth - 190),
+      y: Math.min(e.clientY, window.innerHeight - 330),
+      origIdx,
+    })
+  }
+  const openThumbGapContextMenu = (e: React.MouseEvent, afterOrigIdx: number | null) => {
+    setThumbMenu({
+      x: Math.min(e.clientX, window.innerWidth - 190),
+      y: Math.min(e.clientY, window.innerHeight - 150),
+      origIdx: null,
+      afterOrigIdx,
+    })
+  }
+  /** Live erase patch + pending edit overlays mirrored into a thumbnail or page-grid tile */
+  const renderThumbOverlays = (origIdx: number, contentW: number) => {
+    const size = dispSize(origIdx)
+    const lp = livePreview.get(origIdx)
+    const mk = markups.filter((m) => m.pageIndex === origIdx)
+    const dw = drawings.filter((d) => d.input.pageIndex === origIdx)
+    const tes = textEdits.filter((te) => te.input.pageIndex === origIdx)
+    const tis = textInserts.filter((ti) => ti.input.pageIndex === origIdx)
+    const ies = imageEdits.filter((ie) => ie.input.pageIndex === origIdx)
+    const sts = stampPreview.get(origIdx) ?? []
+    const hasPending =
+      mk.length > 0 ||
+      dw.length > 0 ||
+      tes.length > 0 ||
+      tis.length > 0 ||
+      ies.length > 0 ||
+      sts.length > 0
+    if (!lp && !hasPending) return null
+    return (
+      <>
+        {lp && (
+          <img
+            className="pdf-thumb-livepreview"
+            src={`data:image/png;base64,${lp.png}`}
+            alt=""
+            style={{
+              left: `${(lp.clip.x / size.width) * 100}%`,
+              top: `${(lp.clip.y / size.height) * 100}%`,
+              width: `${(lp.clip.width / size.width) * 100}%`,
+              height: `${(lp.clip.height / size.height) * 100}%`,
+            }}
+          />
+        )}
+        {hasPending && (
+          <ThumbPendingOverlay
+            geom={pageGeom(origIdx)}
+            k={contentW / size.width}
+            markups={mk}
+            drawings={dw}
+            textEdits={tes}
+            erasedText={lp?.erased}
+            textInserts={tis}
+            imageEdits={ies}
+            stamps={sts}
+          />
+        )}
+      </>
+    )
+  }
 
   /** Ribbon AI buttons: expand the dock and auto-run the prompt in the assistant */
   const runAiPreset = (text: string): void => {
@@ -10783,12 +11180,34 @@ export default function App() {
     setRibbonTab('home')
   }
 
+  const pageGridBtn = (
+    <button
+      className={`rb-big${pageGridOn ? ' active' : ''}`}
+      disabled={status !== 'ready' || pageCount === 0}
+      data-tip={pageGridText(lang, 'pageGridTip')}
+      aria-pressed={pageGridOn}
+      onClick={togglePageGrid}
+    >
+      <span className="rb-big-icon">
+        <IconPageGrid />
+      </span>
+      <span>{pageGridText(lang, 'pageGrid')}</span>
+    </button>
+  )
+
   const viewNavGroup = (
     <div className="ribbon-group">
       <div className="ribbon-group-items">
         <button
-          className={`rb-big${sidebar === 'thumbs' ? ' active' : ''}`}
-          onClick={() => setSidebar((v) => (v === 'thumbs' ? null : 'thumbs'))}
+          className={`rb-big${sidebar === 'thumbs' && !pageGridOn ? ' active' : ''}`}
+          onClick={() => {
+            if (pageGridOn) {
+              closePageGrid()
+              setSidebar('thumbs')
+            } else {
+              setSidebar((v) => (v === 'thumbs' ? null : 'thumbs'))
+            }
+          }}
         >
           <span className="rb-big-icon">
             <IconThumbs />
@@ -10885,6 +11304,7 @@ export default function App() {
             <span>{t('separateCover')}</span>
           </button>
         )}
+        {pageGridBtn}
         {aiOn && (
           <button
             className={`rb-big${bilingualOn ? ' active' : ''}`}
@@ -11802,8 +12222,12 @@ export default function App() {
             {ribbonTab === 'page' && (
               <>
                 <div className="ribbon-group">
+                  <div className="ribbon-group-items">{pageGridBtn}</div>
+                </div>
+                <div className="ribbon-sep" />
+                <div className="ribbon-group">
                   <div className="ribbon-group-items">
-                    <div className="rb-col rb-col-3">
+                    <div className="rb-col">
                       <button
                         className="rb-small"
                         disabled={curOrigIdx < 0 || readOnly}
@@ -11825,6 +12249,19 @@ export default function App() {
                           <IconRotateR />
                         </span>
                         <span>{t('rotateRight')}</span>
+                      </button>
+                    </div>
+                    <div className="rb-col">
+                      <button
+                        className="rb-small"
+                        disabled={curOrigIdx < 0 || readOnly}
+                        data-tip={t('rotate180')}
+                        onClick={() => rotatePages(ribbonPages, 180)}
+                      >
+                        <span className="rb-small-icon">
+                          <IconRotate180 />
+                        </span>
+                        <span>{t('rotate180')}</span>
                       </button>
                       <button
                         className="rb-small"
@@ -12383,7 +12820,7 @@ export default function App() {
             onRunEnded={() => setHighlightPreviewSwitch(showPreviewForSession)}
             onNotice={showNotice}
           />
-          {bilingual.bar}
+          {!pageGridOn && bilingual.bar}
           <div className="pdf-body">
             {sidebar === 'outline' && outline && (
               <div className="pdf-thumbs pdf-outline-pane" style={{ width: sidebarW }}>
@@ -12560,7 +12997,7 @@ export default function App() {
                 />
               </div>
             )}
-            {sidebar === 'thumbs' && (
+            {sidebar === 'thumbs' && !pageGridOn && (
               <div
                 ref={thumbsRef}
                 className="pdf-thumbs"
@@ -12634,12 +13071,7 @@ export default function App() {
                   for (const el of e.currentTarget.querySelectorAll<HTMLElement>('.pdf-thumb')) {
                     if (el.getBoundingClientRect().top < e.clientY) above = Number(el.dataset.idx)
                   }
-                  setThumbMenu({
-                    x: Math.min(e.clientX, window.innerWidth - 190),
-                    y: Math.min(e.clientY, window.innerHeight - 150),
-                    origIdx: null,
-                    afterOrigIdx: visList[above] ?? null,
-                  })
+                  openThumbGapContextMenu(e, visList[above] ?? null)
                 }}
               >
                 {/* Sticky header with the same collapse button as the outline and notes panes */}
@@ -12726,14 +13158,7 @@ export default function App() {
                       onContextMenu={(e) => {
                         if (e.target === e.currentTarget) return
                         e.preventDefault()
-                        // right-click inside the selection keeps it; elsewhere it picks that page alone
-                        if (!pickedPages.includes(origIdx))
-                          setPageSel({ pages: [origIdx], anchor: origIdx })
-                        setThumbMenu({
-                          x: Math.min(e.clientX, window.innerWidth - 190),
-                          y: Math.min(e.clientY, window.innerHeight - 330),
-                          origIdx,
-                        })
+                        openThumbContextMenu(e, origIdx)
                       }}
                     >
                       <div
@@ -12749,56 +13174,7 @@ export default function App() {
                             rasterW={thumbRasterW}
                           />
                         )}
-                        {/* Pending erase ops patch the thumb too, so it tracks the canvas */}
-                        {livePreview.has(origIdx) &&
-                          (() => {
-                            const lp = livePreview.get(origIdx)!
-                            return (
-                              <img
-                                className="pdf-thumb-livepreview"
-                                src={`data:image/png;base64,${lp.png}`}
-                                alt=""
-                                style={{
-                                  left: `${(lp.clip.x / size.width) * 100}%`,
-                                  top: `${(lp.clip.y / size.height) * 100}%`,
-                                  width: `${(lp.clip.width / size.width) * 100}%`,
-                                  height: `${(lp.clip.height / size.height) * 100}%`,
-                                }}
-                              />
-                            )
-                          })()}
-                        {/* Pending edits mirror (markups/drawings/text/images/stamps) */}
-                        {visibleThumbs.has(v) &&
-                          (() => {
-                            const mk = markups.filter((m) => m.pageIndex === origIdx)
-                            const dw = drawings.filter((d) => d.input.pageIndex === origIdx)
-                            const tes = textEdits.filter((te) => te.input.pageIndex === origIdx)
-                            const tis = textInserts.filter((ti) => ti.input.pageIndex === origIdx)
-                            const ies = imageEdits.filter((ie) => ie.input.pageIndex === origIdx)
-                            const sts = stampPreview.get(origIdx) ?? []
-                            if (
-                              !mk.length &&
-                              !dw.length &&
-                              !tes.length &&
-                              !tis.length &&
-                              !ies.length &&
-                              !sts.length
-                            )
-                              return null
-                            return (
-                              <ThumbPendingOverlay
-                                geom={pageGeom(origIdx)}
-                                k={thumbRasterW / size.width}
-                                markups={mk}
-                                drawings={dw}
-                                textEdits={tes}
-                                erasedText={livePreview.get(origIdx)?.erased}
-                                textInserts={tis}
-                                imageEdits={ies}
-                                stamps={sts}
-                              />
-                            )
-                          })()}
+                        {visibleThumbs.has(v) && renderThumbOverlays(origIdx, thumbRasterW)}
                       </div>
                       <span className="pdf-thumb-no">{v + 1}</span>
                     </div>
@@ -12806,13 +13182,13 @@ export default function App() {
                 })}
               </div>
             )}
-            {(sidebar === 'thumbs' ||
+            {((sidebar === 'thumbs' && !pageGridOn) ||
               sidebar === 'notes' ||
               (sidebar === 'outline' && !!outline)) && (
               <div className="pdf-side-resizer" onPointerDown={startSidebarResize} />
             )}
             {/* A closed sidebar stays closed for the next PDF, so the way back is on screen */}
-            {sidebar === null && status === 'ready' && (
+            {sidebar === null && !pageGridOn && status === 'ready' && (
               <button
                 type="button"
                 className="pdf-side-reopen"
@@ -12835,8 +13211,44 @@ export default function App() {
                 </svg>
               </button>
             )}
+            {pageGridOn && (
+              <PageGrid
+                gridRef={pageGridRef}
+                doc={doc}
+                lang={lang}
+                visList={visList}
+                currentPage={currentPage}
+                pickedPages={pickedPages}
+                readOnly={readOnly}
+                nightMode={nightMode}
+                tileSize={pageGridSize}
+                onTileSizeChange={setPageGridSize}
+                isBlankPage={isBlankPage}
+                dispSize={dispSize}
+                rotDelta={rotDelta}
+                renderPageOverlay={renderThumbOverlays}
+                dragFrom={dragFrom}
+                dragOver={dragOver}
+                onDragFromChange={setDragFrom}
+                onDragOverChange={setDragOver}
+                onDropPages={dropPages}
+                onSelectTile={(origIdx, v, mods) => {
+                  setPageSel((sel) => clickPageSelection(sel, visList, origIdx, curOrigIdx, mods))
+                  if (!mods.shift && !mods.toggle) {
+                    setCurrentPage(v + 1)
+                    setPageInput(String(v + 1))
+                  }
+                }}
+                onOpenPage={openPageFromGrid}
+                onClose={closePageGrid}
+                onTileContextMenu={openThumbContextMenu}
+                onGapContextMenu={openThumbGapContextMenu}
+              />
+            )}
             <div
               ref={scrollRef}
+              hidden={pageGridOn}
+              style={pageGridOn ? { display: 'none' } : undefined}
               className={`pdf-scroll${drawTool ? ' pdf-drawing' : ''}${handTool ? ' pdf-hand' : ''}${nightMode ? ' pdf-night' : ''}`}
               // pictures dragged in from the OS land before or after the page they are over
               onDragOver={(e) => {
@@ -12880,6 +13292,7 @@ export default function App() {
                 void runPageDrop(() => insertImagePages(anchor, files))
               }}
               onScroll={() => {
+                lastScrollAtRef.current = Date.now()
                 handleScroll()
                 setSelPopup(null)
                 setAskPop(null)
@@ -12907,7 +13320,7 @@ export default function App() {
                 }
               }}
             >
-              {rows.map((row, r) => {
+              {(pageGridOn ? [] : rows).map((row, r) => {
                 const rowVisible = visibleRows.has(r)
                 // Comments margin geometry: pin anchors relative to the margin column,
                 // which sits one flex gap right of the row's pages
@@ -13955,20 +14368,19 @@ export default function App() {
                                   )}
                                 </div>
                               )}
-                              {(() => {
-                                const ocr = ocrPages.get(origIdx)
-                                if (!ocr) return null
-                                const covers = scanPatches.get(origIdx)
-                                const data = covers
-                                  ? {
-                                      ...ocr,
-                                      words: ocr.words.filter(
-                                        (w) => !coveredByScanPatch(w.rect, covers),
-                                      ),
-                                    }
-                                  : ocr
-                                return <OcrTextLayer data={data} geom={geom} scale={scale} />
-                              })()}
+                              {rowVisible &&
+                                (() => {
+                                  const ocr = ocrPages.get(origIdx)
+                                  if (!ocr) return null
+                                  return (
+                                    <OcrTextLayer
+                                      data={ocr}
+                                      geom={geom}
+                                      scale={scale}
+                                      covers={scanPatches.get(origIdx)}
+                                    />
+                                  )
+                                })()}
                               <MarkupOverlay
                                 markups={markups.filter((m) => m.pageIndex === origIdx)}
                                 geom={geom}
@@ -14266,68 +14678,95 @@ export default function App() {
             </div>
             {searchOpen && (
               <div className="pdf-search-bar">
-                <input
-                  ref={searchInputRef}
-                  className="pdf-search-input"
-                  placeholder={t('search')}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') searchStep(e.shiftKey ? -1 : 1)
-                    else if (e.key === 'Escape') closeSearch()
-                  }}
-                />
-                <button
-                  className={`rb-icon pdf-search-opt${searchMatchCase ? ' is-active' : ''}`}
-                  data-tip={t('searchMatchCase')}
-                  aria-label={t('searchMatchCase')}
-                  aria-pressed={searchMatchCase}
-                  onClick={() => setSearchMatchCase((v) => !v)}
-                >
-                  Aa
-                </button>
-                <button
-                  className={`rb-icon pdf-search-opt${searchWholeWord ? ' is-active' : ''}`}
-                  data-tip={t('searchWholeWord')}
-                  aria-label={t('searchWholeWord')}
-                  aria-pressed={searchWholeWord}
-                  onClick={() => setSearchWholeWord((v) => !v)}
-                >
-                  W
-                </button>
-                <span className="pdf-search-count">
-                  {searchQuery.trim()
-                    ? activeMatches.length > 0
-                      ? t('searchCount', {
-                          current: searchCurClamped + 1,
-                          total: activeMatches.length,
-                        })
-                      : activeAiPages.length > 0
-                        ? ''
-                        : t('searchNoResults')
-                    : ''}
-                </span>
-                <button
-                  className="rb-icon"
-                  data-tip={t('searchPrev')}
-                  aria-label={t('searchPrev')}
-                  disabled={activeMatches.length === 0}
-                  onClick={() => searchStep(-1)}
-                >
-                  ‹
-                </button>
-                <button
-                  className="rb-icon"
-                  data-tip={t('searchNext')}
-                  aria-label={t('searchNext')}
-                  disabled={activeMatches.length === 0}
-                  onClick={() => searchStep(1)}
-                >
-                  ›
-                </button>
-                <button className="rb-icon" onClick={closeSearch}>
-                  ×
-                </button>
+                <div className="pdf-search-line">
+                  {!readOnly && (
+                    <button
+                      className={`rb-icon pdf-replace-toggle${replaceOpen ? ' is-open' : ''}`}
+                      data-tip={`${t('replace')} (${platformShortcuts('⌃H')})`}
+                      aria-label={t('replace')}
+                      aria-expanded={replaceOpen}
+                      onClick={() => setReplaceOpen((v) => !v)}
+                    >
+                      <RbCaret />
+                    </button>
+                  )}
+                  <input
+                    ref={searchInputRef}
+                    className="pdf-search-input"
+                    placeholder={t('search')}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') searchStep(e.shiftKey ? -1 : 1)
+                      else if (e.key === 'Escape') closeSearch()
+                    }}
+                  />
+                  <button
+                    className={`rb-icon pdf-search-opt${searchMatchCase ? ' is-active' : ''}`}
+                    data-tip={t('searchMatchCase')}
+                    aria-label={t('searchMatchCase')}
+                    aria-pressed={searchMatchCase}
+                    onClick={() => setSearchMatchCase((v) => !v)}
+                  >
+                    Aa
+                  </button>
+                  <button
+                    className={`rb-icon pdf-search-opt${searchWholeWord ? ' is-active' : ''}`}
+                    data-tip={t('searchWholeWord')}
+                    aria-label={t('searchWholeWord')}
+                    aria-pressed={searchWholeWord}
+                    onClick={() => setSearchWholeWord((v) => !v)}
+                  >
+                    W
+                  </button>
+                  <span className="pdf-search-count">
+                    {searchQuery.trim()
+                      ? activeMatches.length > 0
+                        ? t('searchCount', {
+                            current: searchCurClamped + 1,
+                            total: activeMatches.length,
+                          })
+                        : activeAiPages.length > 0
+                          ? ''
+                          : t('searchNoResults')
+                      : ''}
+                  </span>
+                  <button
+                    className="rb-icon"
+                    data-tip={t('searchPrev')}
+                    aria-label={t('searchPrev')}
+                    disabled={activeMatches.length === 0}
+                    onClick={() => searchStep(-1)}
+                  >
+                    ‹
+                  </button>
+                  <button
+                    className="rb-icon"
+                    data-tip={t('searchNext')}
+                    aria-label={t('searchNext')}
+                    disabled={activeMatches.length === 0}
+                    onClick={() => searchStep(1)}
+                  >
+                    ›
+                  </button>
+                  <button className="rb-icon" onClick={closeSearch}>
+                    ×
+                  </button>
+                </div>
+                {replaceOpen && !readOnly && (
+                  <ReplaceRow
+                    inputRef={replaceInputRef}
+                    value={replaceWith}
+                    onChange={setReplaceWith}
+                    canReplace={activeMatches.length > 0}
+                    busy={replaceBusy}
+                    status={replaceStatus}
+                    onReplace={() => void replaceMatches('one')}
+                    onReplaceAll={() => void replaceMatches('all')}
+                    onClose={closeSearch}
+                    t={t}
+                  />
+                )}
                 {activeAiPages.length > 0 && (
                   <div className="pdf-search-ai" data-tip={t('searchAiReadTip')}>
                     <span className="pdf-search-ai-label">{t('searchAiRead')}</span>
@@ -14817,6 +15256,14 @@ export default function App() {
                       }}
                     >
                       {t('rotateRight')}
+                    </button>
+                    <button
+                      onClick={() => {
+                        rotatePages(menuPages, 180)
+                        setThumbMenu(null)
+                      }}
+                    >
+                      {t('rotate180')}
                     </button>
                     <button
                       disabled={menuPages.length >= pageCount}
@@ -15574,34 +16021,36 @@ export default function App() {
                 {t('appPageOf', { current: currentPage, total: pageCount })}
               </span>
             </div>
-            <div className="status-right">
-              <button
-                className="zoom-btn"
-                data-tip={t('zoomOut')}
-                aria-label={t('zoomOut')}
-                onClick={zoomOut}
-              >
-                −
-              </button>
-              <input
-                className="zoom-slider"
-                type="range"
-                min={MIN_SCALE * 100}
-                max={MAX_SCALE * 100}
-                step={5}
-                value={Math.round(scale * 100)}
-                onChange={(e) => applyScale(Number(e.target.value) / 100)}
-              />
-              <button
-                className="zoom-btn"
-                data-tip={t('zoomIn')}
-                aria-label={t('zoomIn')}
-                onClick={zoomIn}
-              >
-                +
-              </button>
-              <span className="zoom-value">{Math.round(scale * 100)}%</span>
-            </div>
+            {!pageGridOn && (
+              <div className="status-right">
+                <button
+                  className="zoom-btn"
+                  data-tip={t('zoomOut')}
+                  aria-label={t('zoomOut')}
+                  onClick={zoomOut}
+                >
+                  −
+                </button>
+                <input
+                  className="zoom-slider"
+                  type="range"
+                  min={MIN_SCALE * 100}
+                  max={MAX_SCALE * 100}
+                  step={5}
+                  value={Math.round(scale * 100)}
+                  onChange={(e) => applyScale(Number(e.target.value) / 100)}
+                />
+                <button
+                  className="zoom-btn"
+                  data-tip={t('zoomIn')}
+                  aria-label={t('zoomIn')}
+                  onClick={zoomIn}
+                >
+                  +
+                </button>
+                <span className="zoom-value">{Math.round(scale * 100)}%</span>
+              </div>
+            )}
           </footer>
         </div>
       </div>

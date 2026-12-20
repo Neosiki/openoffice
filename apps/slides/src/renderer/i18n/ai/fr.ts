@@ -258,6 +258,8 @@ export const fr = {
   aiTplFontsTwo: 'Polices : titres {title}, corps {body}',
   aiTplFontsTemplate: 'Polices : celles du modèle choisi',
   aiTplFontsChange: 'Modifier',
+  aiTplDesc_research_talk:
+    'Fond blanc, filet bleu marine sous le titre, seuls les mots clés en gras bleu. Pour présenter une recherche.',
   aiTplDesc_coral:
     'Crème et rose orangé sur fond presque noir, avec de très grands titres étroits.',
   aiTplDesc_blue_professional:

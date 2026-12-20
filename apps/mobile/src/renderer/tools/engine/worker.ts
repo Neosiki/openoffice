@@ -4,7 +4,7 @@
  * an OffscreenCanvas when this worker has a 2d one (else on the screen
  * thread), and owner passwords from crypto.getRandomValues.
  */
-import { loadBundledPdfium, loadBundledQpdf } from './assets'
+import { embedBundledTextFont, loadBundledPdfium, loadBundledQpdf } from './assets'
 import { createEngineCore } from './core'
 import { serveEngine, type HostScope } from './host'
 import { canvasPictures, hasOffscreen2d, offscreenSurface } from './picture'
@@ -15,6 +15,7 @@ serveEngine(
     createEngineCore({
       loadPdfium: loadBundledPdfium,
       loadQpdf: loadBundledQpdf,
+      fieldTextFont: embedBundledTextFont,
       pictures,
       randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
     }),

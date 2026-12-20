@@ -18,6 +18,10 @@ export const ja = {
   pdfEditKeepAnnots: '注釈を残す（他のアプリで編集可能）',
   pdfEditFlattenAnnots: 'ページに焼き込む（どのアプリでも表示）',
   pdfEditStripAnnots: '注釈を含めない（リンクとフォーム欄は残す）',
+  pdfEditSignedTitle: '証明書による署名がある PDF です',
+  pdfEditSignedHint:
+    '保存すると、このファイルの署名は無効になります。署名済みのファイルを残すには、名前を付けて保存してください。',
+  pdfEditSignedOverwrite: 'このまま保存',
   pdfEditSaveVerifyFailed:
     'ページ {pages} の変更を完全に書き込めなかったため、保存を中止しました（ファイルは変更されていません）。該当の編集を取り消してからもう一度お試しください',
 } as const satisfies Record<keyof typeof zh, string>

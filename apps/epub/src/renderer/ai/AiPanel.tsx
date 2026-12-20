@@ -41,6 +41,7 @@ import {
   AI_QUEUE_LABELS,
   AiSubscriptionUsageLine,
   AiWorkSteps,
+  workByTurn,
   formatStalledRunSummary,
   useAiEscapeStop,
   IconArrowUp,
@@ -119,11 +120,7 @@ import type {
   ProjectNotice,
   ProjectScreenSection,
 } from '@genoffice/project-store'
-import type {
-  AiSettings,
-  AiSubscriptionProviderId,
-  AiSubscriptionUsage,
-} from '@genoffice/ai-provider'
+import type { AiSettings, AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider'
 import { localModelCapabilities } from '@genoffice/ai-provider/browser'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import type { AttachmentAddResult, AttachmentMeta, EpubAiApi } from '../../shared/ipc'
@@ -305,20 +302,23 @@ function ReplyToolSteps({
   tools,
   restored,
   isError,
+  active,
 }: {
   lang: Lang
   tools: ToolActivity[] | undefined
   restored: boolean | undefined
+  active?: boolean | undefined
   isError?: boolean | undefined
 }): ReactElement | null {
   if (!tools || tools.length === 0) return null
-  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} />
+  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} active={active} />
   return (
     <>
       <AiWorkSteps
         lang={lang}
         steps={tools.filter((tool) => !isQuestionToolActivity(tool))}
         isError={isError}
+        active={active}
       />
       {questionToolActivities(tools).map((activity, k) => (
         <AiQuestionReceipt key={`q${k}`} lang={lang} activity={activity} />
@@ -1291,7 +1291,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
   }
 
   /** "Continue with …" on a blocked run: that provider becomes the selection and the request runs again */
-  const continueWith = (provider: AiSubscriptionProviderId): void => {
+  const continueWith = (provider: AiProviderId): void => {
     // the blocked request again, with the attachments it was sent with
     const last = [...chat].reverse().find((entry) => entry.role === 'user')
     sendGate.continueWith(provider, () => {
@@ -1718,6 +1718,8 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
 
   const starters = host.book()?.fixedLayout ? READ_ONLY_STARTERS : STARTERS
 
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -1802,7 +1804,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
             <AiEmptyHints lang={lang} showSkill={Boolean(skills.composer)} showDocMention />
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (entry.role === 'user') {
             return (
               <div key={i} className="ai-msg ai-msg-user">
@@ -1853,15 +1855,17 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
             >
               <ReplyToolSteps
                 lang={lang}
-                tools={entry.tools}
+                tools={work}
                 restored={entry.restored}
-                isError={entry.isError}
+                active={workBusy}
+                isError={workError}
               />
               {entry.blocked ? (
                 <AiBlockedNotice
                   kind={entry.blocked.kind}
                   provider={entry.blocked.provider}
                   resetsAt={entry.blocked.resetsAt}
+                  freeCode={entry.blocked.freeCode}
                   message={entry.text}
                   settings={aiSettings ?? {}}
                   // only the run that just stopped offers "continue with …": it reruns the last request
@@ -1913,6 +1917,7 @@ export function AiPanel({ host, filePath, onCollapse }: AiPanelProps): ReactElem
                 />
               )}
               <AiReplyProgress
+                lang={lang}
                 reply={entry}
                 thinking={t('aiThinking')}
                 working={t('aiWorking')}

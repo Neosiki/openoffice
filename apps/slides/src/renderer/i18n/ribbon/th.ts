@@ -377,6 +377,17 @@ export const th = {
     'การนำเสนอสไลด์แบบกำหนดเอง: จัดบางสไลด์ตามลำดับที่กำหนดเป็นชุดนำเสนอ (สร้างได้หลายชุด จัดการแล้วเริ่มได้ในคลิกเดียว)',
   ribbonGroupSetUp: 'ตั้งค่า',
   ribbonSetUpShow: 'ตั้งค่าการนำเสนอสไลด์',
+  ribbonSetUpShowTip:
+    'เลือกวิธีเลื่อนสไลด์: คลิก ใช้เวลาที่บันทึกไว้ หรือเลื่อนอัตโนมัติทุกไม่กี่วินาที',
+  ribbonDlgShowAdvance: 'การเลื่อนสไลด์',
+  ribbonDlgShowManual: 'ด้วยตนเอง (คลิกหรือกดแป้น)',
+  ribbonDlgShowTimings: 'ใช้เวลาที่บันทึกไว้',
+  ribbonDlgShowTimingsNote:
+    'สไลด์ที่ไม่มีเวลาบันทึกไว้จะรอการคลิก บันทึกเวลาได้ด้วย ซ้อมการตั้งเวลา',
+  ribbonDlgShowEvery: 'อัตโนมัติตามเวลาที่กำหนด',
+  ribbonDlgShowSeconds: 'วินาทีต่อสไลด์ ({min}–{max})',
+  ribbonDlgShowLoop: 'วนซ้ำต่อเนื่องจนกว่าจะกด Esc',
+  ribbonDlgShowSessionNote: 'ใช้เฉพาะขณะที่เปิดเอกสารนี้อยู่ ไม่ได้บันทึกลงในไฟล์',
   ribbonNotSupported: '{name} (ยังไม่รองรับ)',
   ribbonHideSlide: 'ซ่อนสไลด์',
   ribbonHideSlideTip: 'ซ่อนสไลด์ปัจจุบัน (ยังอยู่ในเอกสารแต่ถูกข้ามระหว่างนำเสนอ บันทึกลง pptx)',

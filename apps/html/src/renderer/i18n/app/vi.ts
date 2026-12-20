@@ -196,4 +196,6 @@ export const vi = {
   presentInTab: 'Trong thẻ này',
   presentFullscreen: 'Toàn màn hình',
   presentNewTab: 'Thẻ mới',
+  base64Badge: '[dữ liệu Base64 · {size}]',
+  base64Tooltip: 'Hiện dữ liệu Base64 (khoảng {size})',
 } satisfies Record<keyof typeof zh, string>

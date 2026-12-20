@@ -16,6 +16,9 @@
  *   shows the offer as its own sheet (`onFullLoadPrompt`). The journal's gate
  *   (journal/editJournal.ts) still refuses with the desktop's text when a
  *   command reaches it some other way (the grid's filter buttons).
+ *
+ * One command differs on purpose: the two sorts pick their rows with
+ * `sortPlan` (sortRegion.ts) and then send the desktop's sort command.
  */
 import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 import type { ApplyOutcome } from '@genoffice/xlsx-gateway/domain/workbook.types'
@@ -34,6 +37,7 @@ import {
   type PcOpExecutorContext,
   type PcRibbonCommandContext,
 } from './pcToolbarModules'
+import { sortPlan } from './sortRegion'
 
 type LazyRef = { current: LazyWorkbookState | null }
 
@@ -193,6 +197,39 @@ export function createToolbarCommands(deps: ToolbarCommandDeps): ToolbarCommands
     return kind === 'sort' ? 'tooLarge' : null
   }
 
+  /** The desktop's sort, over the table the selection stands for (sortRegion.ts). */
+  function sortSelection(ascending: boolean): void {
+    const workbook = runtime.univerAPI.getActiveWorkbook()
+    const worksheet = workbook?.getActiveSheet()
+    const selection = workbook?.getActiveRange()
+    if (!workbook || !worksheet || !selection) return
+    const sheet = worksheet.getSheet()
+    const matrix = sheet.getCellMatrix()
+    const plan = sortPlan(selection.getRange(), {
+      rowCount: sheet.getRowCount(),
+      columnCount: sheet.getColumnCount(),
+      cell: (row, column) => matrix.getValue(row, column) ?? null,
+      emphasized: (row, column) => {
+        const style = sheet.getComposedCellStyle(row, column)
+        return style.bl === 1 || !!style.bg?.rgb
+      },
+      merges: sheet.getMergeData(),
+    })
+    if (!plan) {
+      setMessage(t('appSortSelectRows'))
+      return
+    }
+    // Set first, as the desktop does: a gate that refuses the sort explains after it.
+    setMessage(ascending ? t('appSortedAsc') : t('appSortedDesc'))
+    void runtime.univerAPI.executeCommand('sheet.command.sort-range', {
+      unitId: workbook.getId(),
+      subUnitId: worksheet.getSheetId(),
+      range: plan.range,
+      orderRules: [{ type: ascending ? 'asc' : 'desc', colIndex: plan.keyColumn }],
+      hasTitle: plan.hasTitle,
+    })
+  }
+
   return {
     run(command) {
       if (deps.held?.()) {
@@ -217,6 +254,10 @@ export function createToolbarCommands(deps: ToolbarCommandDeps): ToolbarCommands
           deps.onFullLoadPrompt(verdict)
           return
         }
+      }
+      if (command === 'sort:asc' || command === 'sort:desc') {
+        sortSelection(command === 'sort:asc')
+        return
       }
       pcRibbonActions.handleRibbonCommand(ribbonContext(), command)
     },

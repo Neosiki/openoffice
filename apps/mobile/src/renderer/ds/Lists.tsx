@@ -4,7 +4,7 @@ export interface SwitchProps {
   readonly checked: boolean
   readonly onChange: (checked: boolean) => void
   readonly disabled?: boolean
-  /** Spoken name when the switch is not inside a SwitchRow (whose text names it). */
+  /** Spoken name; a SwitchRow gives its title. */
   readonly label?: string
   readonly testId?: string
 }
@@ -28,17 +28,21 @@ export function Switch({ checked, onChange, disabled, label, testId }: SwitchPro
 export interface SwitchRowProps extends Omit<SwitchProps, 'label'> {
   readonly title: ReactNode
   readonly hint?: ReactNode
+  readonly leading?: ReactNode
 }
 
 /** Settings row whose whole width presses the switch (rule 4.3). */
-export function SwitchRow({ title, hint, ...switchProps }: SwitchRowProps) {
+export function SwitchRow({ title, hint, leading, ...switchProps }: SwitchRowProps) {
+  // Newer Android WebViews do not give TalkBack the text of the surrounding label.
+  const label = typeof title === 'string' ? title : undefined
   return (
     <label className="mobile-set-row ds-switch-row">
+      {leading && <span className="ds-list-row-leading">{leading}</span>}
       <span className="ds-row-text">
         <span className="mobile-set-label">{title}</span>
         {hint && <span className="ds-row-hint">{hint}</span>}
       </span>
-      <Switch {...switchProps} />
+      <Switch {...switchProps} label={label} />
     </label>
   )
 }
@@ -46,6 +50,8 @@ export function SwitchRow({ title, hint, ...switchProps }: SwitchRowProps) {
 export interface SettingsGroupProps {
   /** Group heading above the card; every group has one (rule 4.5). */
   readonly title: ReactNode
+  /** The page's own title says the same: the heading is for screen readers only. */
+  readonly titleHidden?: boolean
   /** Short explanation under the card. */
   readonly note?: ReactNode
   readonly children: ReactNode
@@ -57,10 +63,10 @@ export interface SettingsGroupProps {
  * under it. Keeps the `mobile-set-card` / `h2.mobile-section-heading` markup the settings
  * tests rely on.
  */
-export function SettingsGroup({ title, note, children, testId }: SettingsGroupProps) {
+export function SettingsGroup({ title, titleHidden, note, children, testId }: SettingsGroupProps) {
   return (
     <section className="ds-settings-group" data-testid={testId}>
-      <h2 className="mobile-section-heading">{title}</h2>
+      <h2 className={`mobile-section-heading${titleHidden ? ' mobile-sr-only' : ''}`}>{title}</h2>
       <div className="mobile-set-card">{children}</div>
       {note && <p className="mobile-muted ds-settings-note">{note}</p>}
     </section>

@@ -17,9 +17,6 @@ export const PREVIEW_SANDBOX = 'allow-same-origin'
 
 const CSP_META = `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">`
 
-/** What the desktop function appends for its inspector when given no inspector source. */
-const EMPTY_INSPECTOR = '<script data-gx-inspector></script>'
-
 /** A doctype after any leading whitespace and comments. */
 const LEADING_DOCTYPE = /^(?:\s|<!--[\s\S]*?-->)*<!doctype[^>]*>/i
 
@@ -69,22 +66,6 @@ function neutraliseMetaRefresh(html: string): string {
   })
 }
 
-/**
- * The desktop instrumenter with no inspector: its element ids, without the `<script
- * data-gx-inspector>` it always adds (scripts never run here, and the copy must carry none).
- */
-function instrumentWithoutInspector(text: string, map: ParseMap): string {
-  const out = instrumentForPreview(text, map, '')
-  const bodyClose = out.search(/<\/body\s*>/i)
-  if (bodyClose >= EMPTY_INSPECTOR.length) {
-    const at = bodyClose - EMPTY_INSPECTOR.length
-    if (out.slice(at, bodyClose) === EMPTY_INSPECTOR) return out.slice(0, at) + out.slice(bodyClose)
-  }
-  if (out.endsWith(EMPTY_INSPECTOR)) return out.slice(0, -EMPTY_INSPECTOR.length)
-  // the desktop function changed how it adds the inspector: fail closed rather than guess
-  throw new Error('The preview instrumenter added its inspector in an unexpected place.')
-}
-
 /** Where the CSP goes, in source offsets: first in top-level `<head>`, else after the doctype, else at the start. */
 function cspOffset(source: string, map: ParseMap): number {
   const head = map.elements.find(
@@ -114,7 +95,7 @@ export function buildPreviewCopy(source: string, map: ParseMap): string {
         : entry,
     ),
   }
-  return neutraliseMetaRefresh(instrumentWithoutInspector(withMeta, shifted))
+  return neutraliseMetaRefresh(instrumentForPreview(withMeta, shifted, null))
 }
 
 /**

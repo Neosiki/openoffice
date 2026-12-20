@@ -99,6 +99,8 @@ export interface QuickLookWindowDeps {
   onFilePanelStateChanged?: (state: { open: boolean; path: string | null }) => void
   /** ask the shell file panel to navigate up (-1) or down (+1) in its visible file list */
   onFilePanelStep?: (delta: -1 | 1) => void
+  /** ask the shell file panel to confirm and delete the currently previewed file */
+  onFilePanelDelete?: (path: string) => void
 }
 
 const DEFAULT_NAV: QuickLookNavState = {
@@ -122,6 +124,7 @@ let explorerHook: WinExplorerQuickLookHook | null = null
 let hideTimer: ReturnType<typeof setTimeout> | null = null
 let blurCheckTimer: ReturnType<typeof setTimeout> | null = null
 let deferredSyncTimer: ReturnType<typeof setTimeout> | null = null
+let modalGuardDepth = 0
 
 const EXIT_ANIMATION_MS = 140
 const BLUR_SETTLE_MS = 80
@@ -279,10 +282,10 @@ export function stopQuickLookRuntime(): void {
 
 function scheduleFilePanelBlurCheck(): void {
   clearBlurCheckTimer()
-  if (currentSource !== 'file-panel') return
+  if (currentSource !== 'file-panel' || modalGuardDepth > 0) return
   blurCheckTimer = setTimeout(() => {
     blurCheckTimer = null
-    if (currentSource !== 'file-panel') return
+    if (currentSource !== 'file-panel' || modalGuardDepth > 0) return
     const focused = BrowserWindow.getFocusedWindow()
     const parent = deps?.parentWindow() ?? null
     const inQuickLook = win !== null && !win.isDestroyed() && focused === win
@@ -291,6 +294,34 @@ function scheduleFilePanelBlurCheck(): void {
       closeQuickLookWindow({ restoreFocus: false })
     }
   }, BLUR_SETTLE_MS)
+}
+
+/**
+ * Pause blur auto-close and temporarily lower alwaysOnTop while a native dialog
+ * (such as move-to-trash confirmation) runs over the shell window.
+ */
+export async function withFilePanelQuickLookModalGuard<T>(task: () => Promise<T>): Promise<T> {
+  modalGuardDepth += 1
+  clearBlurCheckTimer()
+  const lowered =
+    modalGuardDepth === 1 && win !== null && !win.isDestroyed() && currentSource === 'file-panel'
+  if (lowered && win && !win.isDestroyed()) {
+    win.setAlwaysOnTop(false)
+  }
+  try {
+    return await task()
+  } finally {
+    modalGuardDepth = Math.max(0, modalGuardDepth - 1)
+    if (
+      modalGuardDepth === 0 &&
+      lowered &&
+      win !== null &&
+      !win.isDestroyed() &&
+      currentSource === 'file-panel'
+    ) {
+      win.setAlwaysOnTop(true)
+    }
+  }
 }
 
 export function handleShellWindowBlurForQuickLook(): void {
@@ -639,6 +670,11 @@ function registerIpc(): void {
     if (target && existsSync(target)) {
       shell.showItemInFolder(target)
     }
+  })
+
+  ipcMain.handle(QUICK_LOOK_WINDOW_CHANNELS.deleteFile, (event) => {
+    if (!fromQuickLookWindow(event) || currentSource !== 'file-panel' || !currentFilePath) return
+    deps?.onFilePanelDelete?.(currentFilePath)
   })
 
   ipcMain.handle(QUICK_LOOK_WINDOW_CHANNELS.close, (event) => {

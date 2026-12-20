@@ -283,6 +283,30 @@ export function undoPayloadCells(item: UndoRedoItemLike, cap: number): number {
   return cells
 }
 
+let reversedBatchesInstalled = false
+
+/// Univer merges the steps of a batch by appending each one's undo mutations,
+/// so undoing ran them first to last. A later step's undo holds the cell as it
+/// was right before that step — the whole cell, value included — so the undo of
+/// a fill put back the value an earlier step of the same batch had written.
+/// The steps of a batch are undone last to first; redo keeps its order. On the
+/// prototype for the same reason as the filter below.
+export function installReversedUndoBatches(): void {
+  if (reversedBatchesInstalled) return
+  reversedBatchesInstalled = true
+  interface BatchItem {
+    undoMutations: unknown[]
+    redoMutations: unknown[]
+  }
+  const proto = LocalUndoRedoService.prototype as unknown as {
+    _tryBatchingElements(item: BatchItem, newItem: BatchItem): void
+  }
+  proto._tryBatchingElements = function (item, newItem) {
+    for (const mutation of newItem.redoMutations) item.redoMutations.push(mutation)
+    item.undoMutations.splice(0, 0, ...newItem.undoMutations)
+  }
+}
+
 let undoFilterInstalled = false
 
 /// Drops undo-stack entries pushed while journalSuppression is active.
@@ -294,6 +318,7 @@ let undoFilterInstalled = false
 export function installJournalSuppressionUndoFilter(): void {
   if (undoFilterInstalled) return
   undoFilterInstalled = true
+  installReversedUndoBatches()
   const proto = LocalUndoRedoService.prototype as unknown as {
     pushUndoRedo(item: UndoRedoItemLike): void
   }
@@ -381,5 +406,7 @@ export const BORDER_COMMAND_TYPES: Record<string, BorderType> = {
   bottom: BorderType.BOTTOM,
   left: BorderType.LEFT,
   right: BorderType.RIGHT,
+  'diagonal-down': BorderType.TLBR,
+  'diagonal-up': BorderType.BLTR,
   none: BorderType.NONE,
 }

@@ -700,6 +700,7 @@ export class MindmapDocumentController {
       // Mind maps have no protection that hides content from reading, so the read-only AI is
       // always available.
       aiAvailable: true,
+      keepsAiChat: true,
       // Read-only AI: the factory offers no editing or picture tool. Loaded lazily (it pulls the
       // Hangul locale bundle).
       createAiRun: async (ctx) => {

@@ -20,4 +20,5 @@ export const en = {
   noRecent: 'No recent documents',
   searching: 'Searching…',
   quickLook: 'Quick Look',
+  deleteFile: 'Move to Trash',
 } satisfies Record<keyof typeof zh, string>

@@ -45,4 +45,6 @@ export const ru = {
     'Проверка копии для подачи не удалась ({before} → {after} стр.). Попробуйте формат HWPX.',
   submissionFailedExport: 'Не удалось создать копию для подачи: {error}',
   submissionFailedWrite: 'Не удалось сохранить копию для подачи: {error}',
+  submissionFailedBackupDir:
+    'Копия для подачи не сохранена, так как указанная папка резервных копий не найдена или недоступна для записи: {error}',
 } satisfies Record<keyof typeof zh, string>

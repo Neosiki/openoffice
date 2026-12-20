@@ -12,7 +12,9 @@ import { EXAM_PAPER, examChoiceStops, examColumnWidthMm } from '../studio-plugin
 import type { AgentBridge } from '../src/renderer/ai/agent-bridge'
 import {
   CONTEXT_MAX_CHARS,
+  ONE_BY_ONE_AFTER,
   IMAGE_GEN_OFF_NOTE,
+  UNCHANGED_EDIT_NOTE,
   WEB_OFF_NOTE,
   WEB_TOOLS,
   READ_PAGE_CHARS,
@@ -144,8 +146,11 @@ function setup(
   webAvailable?: () => boolean,
   gosu?: HwpSkillDeps['gosu'],
 ) {
+  // every read finds the document changed, unless a test says otherwise
+  let digests = 0
   const bridge: AgentBridge = {
     foreignChanges: vi.fn(async () => 0),
+    documentDigest: vi.fn(async () => `d${digests++}`),
     readText: vi.fn(async () => '제목\n본문입니다'),
     listPictures: vi.fn(async () => ({ count: 0, limited: false, pictures: [] })),
     readPicture: vi.fn(async () => ({
@@ -603,20 +608,21 @@ function setup(
     ...overrides,
   }
   const changes: HwpChange[] = []
-  const { skill, refreshContext, setSelection, beginRun, resetConversation } = createHwpSkill({
-    bridge,
-    // the key and its parameters, so a test can tell which label was asked for
-    label: (key, params) => (params ? `${key}:${JSON.stringify(params)}` : key),
-    onChange: (change) => changes.push(change),
-    confirmMemoRemoval,
-    ...(imageGenAvailable ? { imageGenAvailable } : {}),
-    ...(attachmentPath ? { attachmentPath } : {}),
-    ...(attachmentNames ? { attachmentNames } : {}),
-    ...(pictureAnalysisAvailable ? { pictureAnalysisAvailable } : {}),
-    ...(importAttachment ? { importAttachment } : {}),
-    ...(webAvailable ? { webAvailable } : {}),
-    ...(gosu ? { gosu } : {}),
-  })
+  const { skill, refreshContext, setSelection, beginRun, resetConversation, documentState } =
+    createHwpSkill({
+      bridge,
+      // the key and its parameters, so a test can tell which label was asked for
+      label: (key, params) => (params ? `${key}:${JSON.stringify(params)}` : key),
+      onChange: (change) => changes.push(change),
+      confirmMemoRemoval,
+      ...(imageGenAvailable ? { imageGenAvailable } : {}),
+      ...(attachmentPath ? { attachmentPath } : {}),
+      ...(attachmentNames ? { attachmentNames } : {}),
+      ...(pictureAnalysisAvailable ? { pictureAnalysisAvailable } : {}),
+      ...(importAttachment ? { importAttachment } : {}),
+      ...(webAvailable ? { webAvailable } : {}),
+      ...(gosu ? { gosu } : {}),
+    })
   const call = (name: string, input: Record<string, unknown> = {}, signal?: AbortSignal) =>
     skill.executeTool({ id: '1', name, input } satisfies AgentToolCall, signal)
   return {
@@ -626,6 +632,7 @@ function setup(
     setSelection,
     beginRun,
     resetConversation,
+    documentState,
     changes,
     call,
     confirmMemoRemoval,
@@ -1455,6 +1462,84 @@ describe('format_text', () => {
 })
 
 describe('format_paragraph', () => {
+  it('gives the paragraphs of more_finds the same formatting, one change each', async () => {
+    const { call, changes, bridge } = setup()
+    const result = await call('format_paragraph', {
+      find: '가. 첫째',
+      more_finds: ['나. 둘째', '다. 셋째', '나. 둘째'],
+      indent: 'mark',
+    })
+    expect(vi.mocked(bridge.formatParagraph).mock.calls.map((args) => args[0])).toEqual([
+      '가. 첫째',
+      '나. 둘째',
+      '다. 셋째',
+    ])
+    // occurrence belongs to find only
+    expect(vi.mocked(bridge.formatParagraph).mock.calls[1]![1]).toBeNull()
+    expect(changes).toHaveLength(3)
+    expect(result.mutated).toBe(true)
+    expect(result.output).toContain('Formatted 3 of the 3 paragraphs.')
+  })
+
+  it('formats the paragraphs it can find and names the ones it could not', async () => {
+    const { call, changes } = setup({
+      formatParagraph: vi.fn(async (find: string) =>
+        find === '없는 줄'
+          ? { ok: false as const, reason: 'not_found' as const }
+          : { ok: true as const, inTable: false },
+      ) as never,
+    })
+    const result = await call('format_paragraph', {
+      find: '가. 첫째',
+      more_finds: ['없는 줄', '나. 둘째'],
+      bold: true,
+    })
+    expect(result.mutated).toBe(true)
+    expect(changes).toHaveLength(2)
+    expect(result.output).toContain('Formatted 2 of the 3 paragraphs.')
+    expect(result.output).toContain('Not formatted:')
+    expect(result.output).toContain('없는 줄')
+  })
+
+  it('refuses more_finds that is not a list of strings', async () => {
+    const { call, bridge } = setup()
+    const result = await call('format_paragraph', { find: '가', more_finds: '나', bold: true })
+    expect(result.isError).toBe(true)
+    expect(bridge.formatParagraph).not.toHaveBeenCalled()
+  })
+
+  it('tells the model to name the rest in one call once it formats paragraphs one by one', async () => {
+    const { call, beginRun, bridge } = setup()
+    beginRun()
+    const one = (find: string) => call('format_paragraph', { find, indent: 'mark' })
+    expect((await one('가. 첫째')).output).not.toContain('more_finds')
+    expect((await one('나. 둘째')).output).not.toContain('more_finds')
+    // another formatting is counted apart
+    expect((await call('format_paragraph', { find: '제목', bold: true })).output).not.toContain(
+      'more_finds',
+    )
+    const third = await one('다. 셋째')
+    expect(third.output).toContain(`${ONE_BY_ONE_AFTER} paragraphs have now been given`)
+    expect(third.output).toContain('more_finds')
+    // one more paragraph alone with that formatting is sent back, unformatted
+    const calls = vi.mocked(bridge.formatParagraph).mock.calls.length
+    const fourth = await one('라. 넷째')
+    expect(fourth.isError).toBe(true)
+    expect(fourth.output).toContain('more_finds')
+    expect(vi.mocked(bridge.formatParagraph).mock.calls.length).toBe(calls)
+    // a call that names several paragraphs is the way out
+    const batch = await call('format_paragraph', {
+      find: '라. 넷째',
+      more_finds: ['마. 다섯째'],
+      indent: 'mark',
+    })
+    expect(batch.mutated).toBe(true)
+    expect(batch.output).not.toContain('one call each')
+    // a new request starts counting again
+    beginRun()
+    expect((await one('바. 여섯째')).output).not.toContain('more_finds')
+  })
+
   it('sends alignment and line spacing with the character formatting', async () => {
     const { call, changes, bridge } = setup()
     const result = await call('format_paragraph', {
@@ -1592,6 +1677,36 @@ describe('styles', () => {
     expect(result.output).not.toMatch(/marginLeft|lineSpacing|spacingBefore|englishName|nextStyle/)
     expect(result.mutated).toBeFalsy()
     expect(changes).toEqual([])
+  })
+
+  it('reads several styles in one call, a name that is not there aside', async () => {
+    const { call, bridge } = setup()
+    bridge.readStyle.mockImplementation(async (name: string) =>
+      name === '없음'
+        ? {
+            ok: false as const,
+            reason: 'no_such_style' as const,
+            kind: 'any' as const,
+            styles: ['바탕글', '본문'],
+          }
+        : {
+            ok: true as const,
+            name,
+            englishName: 'Body',
+            kind: 'paragraph' as const,
+            nextStyle: name,
+            look: { size: 10 },
+          },
+    )
+    const result = await call('read_style', { names: ['본문', '개요 1', '없음'] })
+    expect(result.isError).toBeFalsy()
+    expect(bridge.readStyle).toHaveBeenCalledTimes(3)
+    expect(result.output).toContain('Style "본문"')
+    expect(result.output).toContain('Style "개요 1"')
+    expect(result.output).toContain('"없음": the document has no style by that name.')
+    expect(result.output).toContain('Its styles: 바탕글, 본문.')
+    const none = await call('read_style', {})
+    expect(none.isError).toBe(true)
   })
 
   it('makes a style from what the model passed, and lists it as a change', async () => {
@@ -3385,6 +3500,31 @@ describe('the look of a document', () => {
     expect(changes[0]).toMatchObject({ kind: 'format', to: '중제목 ×2 · 본문항목 ×3', count: 5 })
   })
 
+  it('names a style once on the card however many rules gave it', async () => {
+    const said = async (rules: Array<{ style: string; paragraphs: number }>) => {
+      const { call, changes } = setup({
+        styleParagraphs: vi.fn(async () => ({
+          ok: true as const,
+          made: 0,
+          changed: 0,
+          madeStyles: [],
+          changedStyles: [],
+          paragraphs: rules.length,
+          rules,
+        })),
+      })
+      await call('style_paragraphs', { apply: [{ style: '개요 1', starts_with: '1.' }] })
+      return changes[0]
+    }
+    const one = { style: '개요 1', paragraphs: 1 }
+    const two = { style: '개요 2', paragraphs: 1 }
+    expect(await said([one, one, two, two, two])).toMatchObject({
+      to: '개요 1 ×2 · 개요 2 ×3',
+      count: 5,
+    })
+    expect(await said([one, one])).toMatchObject({ to: '개요 1', count: 2 })
+  })
+
   it('tells the model which rule matched nothing and which font stood in', async () => {
     const { call } = setup({
       styleParagraphs: vi.fn(async () => ({
@@ -3405,6 +3545,27 @@ describe('the look of a document', () => {
     })
     expect(result.output).toContain('No paragraph matched the rule(s) for 중제목')
     expect(result.output).toContain('맑은 고딕 was written for HY헤드라인M')
+  })
+
+  it('says when lines with a mark of their own took a numbering style without its number', async () => {
+    const { call } = setup({
+      styleParagraphs: vi.fn(async () => ({
+        ok: true as const,
+        made: 0,
+        changed: 0,
+        madeStyles: [],
+        changedStyles: [],
+        paragraphs: 5,
+        rules: [{ style: '개요 1', paragraphs: 5 }],
+        numberOff: [{ style: '개요 1', paragraphs: 5 }],
+      })),
+    })
+    const result = await call('style_paragraphs', {
+      apply: [{ style: '개요 1', starts_with: '□' }],
+    })
+    expect(result.output).toContain(
+      '"개요 1" numbers its paragraphs (Hangul\'s numbering), and lines given it start with a mark of their own, so 5 paragraph(s) took the look without the number.',
+    )
   })
 
   it('names the styles it made and changed, what no rule matched and what hangs apart', async () => {
@@ -4514,7 +4675,7 @@ describe('the skill as the model sees it', () => {
     const tools = new Map(setup().skill.tools.map((tool) => [tool.name, JSON.stringify(tool)]))
     expect(tools.get('insert_paragraphs')).toContain('up to 100 a call')
     expect(tools.get('insert_equations')).toContain('all of them in one call (up to 60)')
-    expect(tools.get('style_paragraphs')).toContain('Up to 12 styles and 40 rules a call.')
+    expect(tools.get('style_paragraphs')).toContain('Up to 12 styles and 200 rules a call.')
     expect(tools.get('insert_table')).toContain('up to 400 cells')
     expect(tools.get('set_header_footer')).toContain('one line of up to 200 characters')
   })
@@ -6141,6 +6302,37 @@ describe('what an edit did to the pages and tables, in its answer', () => {
     wrapped: [],
     past,
     measured: 3,
+  })
+
+  it('tells the model an edit that left the document as it was changed nothing', async () => {
+    const { call, documentState } = setup({ documentDigest: vi.fn(async () => 'same') })
+    const again = await call('format_paragraph', { find: '본문입니다', size: 11 })
+    expect(again.mutated).toBe(false)
+    expect(again.output.startsWith(UNCHANGED_EDIT_NOTE)).toBe(true)
+    // what the tool itself said stays, after the note
+    expect(again.output).toContain('What the edit reported: ')
+    expect(documentState()).toBe('same')
+  })
+
+  it('keeps the answer of an edit that changed the document, and its key for the loop', async () => {
+    const keys = ['before', 'after']
+    const { call, documentState } = setup({
+      documentDigest: vi.fn(async () => keys.shift() ?? 'after'),
+    })
+    const done = await call('format_paragraph', { find: '본문입니다', size: 11 })
+    expect(done.mutated).toBe(true)
+    expect(done.output).not.toContain(UNCHANGED_EDIT_NOTE)
+    expect(documentState()).toBe('after')
+  })
+
+  it('takes an edit as a change when the editor cannot say what the document holds', async () => {
+    const { call } = setup({
+      documentDigest: vi.fn(async () => {
+        throw new Error('gone')
+      }),
+    })
+    const done = await call('format_paragraph', { find: '본문입니다', size: 11 })
+    expect(done.mutated).toBe(true)
   })
 
   it('ends an edit that changed the page count with the counts, and no other answer', async () => {

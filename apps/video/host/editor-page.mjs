@@ -1,0 +1,191 @@
+/**
+ * The editing page as the app shows it: the kit's own page with the app's
+ * language and theme, and without what belongs to the kit's maker (its name
+ * and mark, its desktop app, its community, its account and updates).
+ *
+ * The kit's folder is not changed: a small folder of ours holds the changed page, and a
+ * link to the kit's built files.
+ */
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { join } from 'node:path'
+import { ownWords } from './own-words.mjs'
+
+/** The kit's languages by the app's; any other app language reads English. */
+const LANGUAGES = { ko: 'ko', en: 'en', ja: 'ja', es: 'es', zh: 'zh-CN', 'zh-TW': 'zh-CN' }
+
+/** What a title says until the person writes in it, by the kit's languages. */
+const FIRST_WORDS = {
+  ko: '제목을 입력하세요',
+  en: 'Type a title',
+  ja: 'タイトルを入力',
+  es: 'Escribe un título',
+  'zh-CN': '输入标题',
+}
+
+/**
+ * The library's tabs that have nothing to show here, by their place in the row
+ * (templates, sound effects, music, stickers, effects): the kit fills them from
+ * its maker's site, and the app does not connect to it. Media (1), the recorder
+ * (2) and text (6) are the person's; filters (8) and transitions (10) are the
+ * app's own (`library.mjs`). A tab comes back when the app has something of its
+ * own to put in it.
+ */
+const EMPTY_LIBRARY_TABS = [3, 4, 5, 7, 9]
+
+/**
+ * Buttons that could only fail here. The recorder's tab also holds voices of
+ * paid services and the copying of a voice by one; smoothing a face
+ * needs a model, and a cover a browser, that the app does not carry.
+ */
+const NOT_WORKING = [
+  '[data-studio-library]:has([data-voice-mine]) [data-drawer-rail]',
+  '[data-voice-mine] > :nth-child(n + 3)',
+  // what the effects of a clip say of their models and their speed
+  '[data-section="vision-status"]',
+  '[data-section="beauty"]',
+  '[data-cover-tile]',
+  // putting captions in another language asks a service: the AI panel can do it
+  '[data-captions-make]:has([aria-haspopup="listbox"])',
+  // its own settings: an account and services of the kit's maker
+  '[data-openfilm-settings]',
+  // sharing with the maker's community
+  '#ctxmenu-share',
+  '#ctxmenu-publish',
+  // of the kit's own exports, what it draws in a browser: films, GIFs, pictures,
+  // see-through clips and the mixed sound; clips as they are, captions and the
+  // project's archive work
+  '[role="dialog"] nav div:has(> div > button svg.lucide-film)',
+  '[role="dialog"] nav button:has(svg.lucide-layers) + button:has(svg.lucide-layers)',
+  '[role="dialog"] nav button:has(svg.lucide-audio-lines)',
+]
+
+/** Parts of the kit's page the app does not show: its menu and mark, its desktop app, the other workbench. */
+const HIDDEN = [
+  ...EMPTY_LIBRARY_TABS.map(
+    (place) =>
+      `[data-studio-library] nav:not([data-drawer-rail] nav) button[aria-pressed]:nth-child(${place})`,
+  ),
+  ...NOT_WORKING,
+  // asks the kit's own chat, which the app's AI panel stands in for
+  'button:has(> svg.lucide-message-square-plus)',
+  // its menu: the only button of the bar whose label holds the product's name
+  '[data-titlebar] button[aria-label*="IeumOffice"]',
+  '[data-titlebar] button[aria-label*="OpenFilm"]',
+  '[data-desktop-offer]',
+  '[data-work-mode]',
+]
+
+/** The kit's Export button: the app exports in its place (`App.tsx` hears the message). */
+const EXPORT_BUTTON = '[data-titlebar] button[aria-haspopup="dialog"]:has(svg.lucide-upload)'
+
+/** how many of the films the app made last are known */
+const OWN_FILMS = 20
+
+/**
+ * Tells the kit's page which saves of the film are the app's own (the AI's
+ * edits and their undo): `App.tsx` says when one begins and, when it is over,
+ * the film it left. The page may read the new film before or after that, so
+ * both count. vendor/video-kit/bundle.mjs (CHANGES) has the page ask.
+ * Runs in the page: nothing outside of the function is there.
+ */
+export function knowOwnEdits(page, kept) {
+  let making = 0
+  const films = []
+  page.addEventListener('message', (event) => {
+    const edit = event.data?.ieumVideoEdit
+    if (!edit || event.source !== page.parent) return
+    making = Math.max(0, making + (edit.begun ? 1 : -1))
+    if (edit.film) films.push(edit.film)
+    if (films.length > kept) films.shift()
+  })
+  page.ieumOwnEdit = (film) => making > 0 || films.includes(JSON.stringify(film))
+}
+
+/**
+ * Asks the app for the color of a clip's plain background: a question to the
+ * frame's parent (`App.tsx`) and its answer. Null when there is no plain one,
+ * or no answer soon. Runs in the page: nothing outside of the function is there.
+ */
+export function askBackground(page, patience) {
+  let asked = 0
+  page.ieumBackground = (clip) =>
+    new Promise((answer) => {
+      const id = ++asked
+      const hear = (event) => {
+        if (event.source !== page.parent || event.data?.ieumBackground?.id !== id) return
+        done(event.data.ieumBackground.color ?? null)
+      }
+      const done = (color) => {
+        page.removeEventListener('message', hear)
+        answer(color)
+      }
+      page.addEventListener('message', hear)
+      page.setTimeout(() => done(null), patience)
+      page.parent.postMessage({ ieumBackground: { id, clip } }, '*')
+    })
+}
+
+const escaped = (value) => JSON.stringify(String(value)).replaceAll('<', '\\u003c')
+
+/** What the kit calls a track of captions, in the language of its page. */
+export function captionsName(kit, language) {
+  const file = join(kit, 'plugins', 'cut', 'i18n', `${LANGUAGES[language] ?? 'en'}.json`)
+  return JSON.parse(readFileSync(file, 'utf8')).captionTrack?.name ?? 'Captions'
+}
+
+/** Runs in the page before anything else does. */
+const beforeStart = ({ language, theme, canHear }) => `<script>
+window.ieumNoSpeech = ${!canHear}
+window.ieumWords = ${JSON.stringify(ownWords(LANGUAGES[language] ?? 'en')).replaceAll('<', '\\u003c')}
+window.ieumFirstWords = ${escaped(FIRST_WORDS[LANGUAGES[language] ?? 'en'])}
+try {
+  localStorage.setItem('openfilm.language', ${escaped(LANGUAGES[language] ?? 'en')})
+  localStorage.setItem('openfilm.theme', ${escaped(theme)})
+} catch {}
+const exportByApp = (event) => {
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  parent.postMessage('ieum-video-export', '*')
+}
+addEventListener('click', (event) => {
+  if (window !== parent && event.target.closest?.(${escaped(EXPORT_BUTTON)})) exportByApp(event)
+}, true)
+// the same by key: Ctrl+M, Cmd+M on a Mac
+addEventListener('keydown', (event) => {
+  const plain = !event.shiftKey && !event.altKey && event.ctrlKey !== event.metaKey
+  if (window !== parent && plain && event.code === 'KeyM') exportByApp(event)
+}, true)
+if (window !== parent) (${knowOwnEdits})(window, ${OWN_FILMS})
+;(${askBackground})(window, 6000)
+</script>
+<style>${HIDDEN.join(',')} { display: none !important; }</style>`
+
+/** Makes the page's folder and returns it. Call again with another look: the next opening has it. */
+export function editorPage({ kit, home, look, canHear = false }) {
+  const dist = join(kit, 'studio', 'ui', 'dist')
+  const dir = join(home, 'editor')
+  mkdirSync(dir, { recursive: true })
+  const assets = join(dir, 'assets')
+  const target = join(dist, 'assets')
+  // a link left by another kit folder is made again; only ever a link is taken away here
+  const linked = lstatSync(assets, { throwIfNoEntry: false })?.isSymbolicLink()
+  if (linked && (!existsSync(assets) || realpathSync(assets) !== realpathSync(target))) {
+    unlinkSync(assets)
+  }
+  if (!existsSync(assets)) symlinkSync(target, assets, 'junction')
+  const page = readFileSync(join(dist, 'index.html'), 'utf8')
+    .replace(/<title>[^<]*<\/title>/, '<title></title>')
+    .replace(/<link rel="icon"[^>]*>/, '')
+    .replace(/<head>/, `<head>\n<meta charset="utf-8">\n${beforeStart({ ...look, canHear })}`)
+  writeFileSync(join(dir, 'index.html'), page)
+  return dir
+}

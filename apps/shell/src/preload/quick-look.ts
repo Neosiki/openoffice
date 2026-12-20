@@ -102,6 +102,9 @@ const api: QuickLookWindowApi = {
   async revealInFolder() {
     await ipcRenderer.invoke(QUICK_LOOK_WINDOW_CHANNELS.revealInFolder)
   },
+  async deleteFile() {
+    await ipcRenderer.invoke(QUICK_LOOK_WINDOW_CHANNELS.deleteFile)
+  },
   async close() {
     await ipcRenderer.invoke(QUICK_LOOK_WINDOW_CHANNELS.close)
   },

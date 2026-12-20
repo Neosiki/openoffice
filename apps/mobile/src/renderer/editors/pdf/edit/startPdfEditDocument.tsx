@@ -75,6 +75,7 @@ export function startPdfEditDocument(
 
   return {
     editSession,
+    keepsAiChat: model.lock === null,
     lost: () => editSession.isLost(),
     save: (doc, forceSaveAs) => editSession.save(doc, forceSaveAs),
     share: (doc) => editSession.share(doc),

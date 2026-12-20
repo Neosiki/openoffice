@@ -16,6 +16,22 @@
 /** The engine's least cell width or height (HWPUNIT); it raises anything below it. */
 export const MIN_CELL_SIZE = 200
 
+/**
+ * What Hangul keeps of a cell's width between its left and right margins (HWPUNIT, 1 mm): its
+ * size keys stop a column there, whatever the margins (Hancom Hangul 2024, 2026-12-19: margins of
+ * 0, 500, 1020 and 1900 stop at 283, 783, 1303 and 2183). Rows need no such number: a row draws
+ * no lower than its text.
+ */
+export const LEAST_CELL_ROOM = 283
+
+/** The least width of a cell with these left and right margins. */
+export const leastCellWidth = (left, right) =>
+  Math.max(MIN_CELL_SIZE, Math.max(0, left) + Math.max(0, right) + LEAST_CELL_ROOM)
+
+/** The least size a cell may shrink to; `leastWidth` is on the cells read from a document. */
+const leastOf = (cell, axis) =>
+  axis === 'col' ? Math.max(MIN_CELL_SIZE, cell.leastWidth ?? 0) : MIN_CELL_SIZE
+
 /** HWPUNIT per CSS pixel at 100%, the unit of the engine's cell boxes. */
 export const HWPUNIT_PER_PX = 7200 / 96
 
@@ -25,7 +41,8 @@ const startOf = (cell, axis) => (axis === 'col' ? cell.col : cell.row)
 /**
  * The table's grid from its cells ({ cellIdx, row, col, rowSpan, colSpan, width, height, and
  * drawnHeight in HWPUNIT when known }): each column's width and each row's stored and drawn height,
- * read from the cells that span that one column/row alone (undefined where every cell spans more).
+ * read from the cells that span that one column/row alone, with missing staggered column widths
+ * derived from the solved column lines when every line can be told.
  */
 export function gridOf(cells) {
   const colCount = Math.max(0, ...cells.map((c) => c.col + c.colSpan))
@@ -39,6 +56,16 @@ export function gridOf(cells) {
       rowStored[cell.row] = Math.max(rowStored[cell.row] ?? 0, cell.height)
       if (Number.isFinite(cell.drawnHeight)) {
         rowDrawn[cell.row] = Math.max(rowDrawn[cell.row] ?? 0, cell.drawnHeight)
+      }
+    }
+  }
+  if (colWidth.some((w) => w === undefined)) {
+    const lines = axisLines(cells, 'col')
+    if (lines) {
+      for (let c = 0; c < colCount; c += 1) {
+        if (colWidth[c] === undefined && lines[c + 1] > lines[c]) {
+          colWidth[c] = lines[c + 1] - lines[c]
+        }
       }
     }
   }
@@ -83,11 +110,12 @@ export function spanUpdates(cells, axis, deltas) {
 }
 
 /**
- * The deltas made safe: a cell the engine would raise to MIN_CELL_SIZE breaks the sums of the
- * cells beside it, so the whole change is scaled back until every cell stays at least that size.
- * Null when nothing can move.
+ * The deltas made safe: no cell shrinks below its least size (a cell already below it stays as it
+ * is; one the engine would raise to MIN_CELL_SIZE breaks the sums of the cells beside it), and a staggered grid column without a 1-span cell must not shrink to zero
+ * (resizeTableCells keeps column order), so the whole change is scaled back until every cell and
+ * virtual column stays valid. Null when nothing can move.
  */
-function withinLimits(cells, axis, deltas) {
+function withinLimits(cells, axis, deltas, grid = null) {
   let scale = 1
   for (const cell of cells) {
     let change = 0
@@ -96,8 +124,18 @@ function withinLimits(cells, axis, deltas) {
     }
     if (change >= 0) continue
     const size = axis === 'col' ? cell.width : cell.height
-    const room = Math.max(0, size - MIN_CELL_SIZE)
+    const room = Math.max(0, size - leastOf(cell, axis))
     scale = Math.min(scale, room / -change)
+  }
+  if (axis === 'col' && grid) {
+    for (let c = 0; c < grid.colCount; c += 1) {
+      const change = deltas[c] ?? 0
+      if (change >= 0) continue
+      const hasUnitCell = cells.some((cell) => cell.col === c && cell.colSpan === 1)
+      if (hasUnitCell) continue
+      const room = Math.max(0, (grid.colWidth[c] ?? 0) - 1)
+      scale = Math.min(scale, room / -change)
+    }
   }
   if (scale <= 0) return null
   if (scale >= 1) return deltas
@@ -110,8 +148,8 @@ function withinLimits(cells, axis, deltas) {
  * rows it spans by its own rule, so hancom-keys.mjs looks once more after drawing and makes up a
  * row that came out short. Not when the plan had to be scaled back to keep the least sizes.
  */
-const finish = (cells, axis, deltas, targets) => {
-  const safe = withinLimits(cells, axis, deltas)
+const finish = (cells, axis, deltas, targets, grid = null) => {
+  const safe = withinLimits(cells, axis, deltas, grid)
   if (!safe) return []
   const updates = spanUpdates(cells, axis, safe)
   if (targets?.size && safe === deltas) {
@@ -138,7 +176,7 @@ export function resizeLines(cells, axis, first, last, step) {
       if (step > 0) targets.set(i, base + step)
     }
   }
-  return finish(cells, axis, deltas, axis === 'row' ? targets : undefined)
+  return finish(cells, axis, deltas, axis === 'row' ? targets : undefined, grid)
 }
 
 /**
@@ -169,9 +207,9 @@ export function moveBoundary(cells, axis, last, step) {
     deltas[last] = rowDelta(grid, last, before + signed, signed > 0)
     deltas[next] = rowDelta(grid, next, after - signed, signed < 0)
     const growing = signed > 0 ? [last, before + signed] : [next, after - signed]
-    return finish(cells, axis, deltas, new Map([growing]))
+    return finish(cells, axis, deltas, new Map([growing]), grid)
   }
-  return finish(cells, axis, deltas)
+  return finish(cells, axis, deltas, undefined, grid)
 }
 
 /** Shift+arrow on a selected table: every column (or row) grows or shrinks by the step. */
@@ -180,35 +218,42 @@ export function resizeAll(cells, axis, step) {
   return resizeLines(cells, axis, 0, (axis === 'col' ? grid.colCount : grid.rowCount) - 1, step)
 }
 
+/** Solved grid line coordinates along an axis (HWPUNIT from the table's edge), or null. */
+function axisLines(cells, axis) {
+  const start = (c) => (axis === 'col' ? c.col : c.row)
+  const span = (c) => (axis === 'col' ? c.colSpan : c.rowSpan)
+  const size = (c) => (axis === 'col' ? c.width : (c.drawnHeight ?? c.height))
+  const count = Math.max(0, ...cells.map((c) => start(c) + span(c)))
+  const lines = Array(count + 1).fill(undefined)
+  lines[0] = 0
+  const ordered = [...cells].sort((a, b) => span(a) - span(b) || start(a) - start(b))
+  for (let grown = true; grown;) {
+    grown = false
+    for (const cell of ordered) {
+      const s = start(cell)
+      const e = s + span(cell)
+      if (lines[s] !== undefined && lines[e] === undefined) {
+        lines[e] = lines[s] + size(cell)
+        grown = true
+      } else if (lines[s] === undefined && lines[e] !== undefined) {
+        lines[s] = lines[e] - size(cell)
+        grown = true
+      }
+    }
+  }
+  if (lines.some((line) => line === undefined)) return null
+  return lines
+}
+
 /**
  * Each cell's start and end along an axis (HWPUNIT from the table's edge), from the cells' sizes:
  * every grid line is the end of a cell that starts on the line before it. For heights the size is
  * the drawn height (`drawnHeight`, falling back to the stored one). Null when a line cannot be told.
  */
 export function cellExtents(cells, axis) {
-  const startOf = (c) => (axis === 'col' ? c.col : c.row)
-  const spanOf = (c) => (axis === 'col' ? c.colSpan : c.rowSpan)
-  const sizeOf = (c) => (axis === 'col' ? c.width : (c.drawnHeight ?? c.height))
-  const count = Math.max(0, ...cells.map((c) => startOf(c) + spanOf(c)))
-  const lines = Array(count + 1).fill(undefined)
-  lines[0] = 0
-  const ordered = [...cells].sort((a, b) => spanOf(a) - spanOf(b) || startOf(a) - startOf(b))
-  for (let grown = true; grown;) {
-    grown = false
-    for (const cell of ordered) {
-      const s = startOf(cell)
-      const e = s + spanOf(cell)
-      if (lines[s] !== undefined && lines[e] === undefined) {
-        lines[e] = lines[s] + sizeOf(cell)
-        grown = true
-      } else if (lines[s] === undefined && lines[e] !== undefined) {
-        lines[s] = lines[e] - sizeOf(cell)
-        grown = true
-      }
-    }
-  }
-  if (lines.some((line) => line === undefined)) return null
-  return cells.map((c) => [lines[startOf(c)], lines[startOf(c) + spanOf(c)]])
+  const lines = axisLines(cells, axis)
+  if (!lines) return null
+  return cells.map((c) => [lines[startOf(c, axis)], lines[startOf(c, axis) + spanOf(c, axis)]])
 }
 
 /**
@@ -325,41 +370,145 @@ export function textLeast(cells) {
   return least
 }
 
+const cellContaining = (cells, point) => {
+  if (!point) return -1
+  return cells.findIndex(
+    (c) =>
+      point.row >= c.row &&
+      point.row < c.row + c.rowSpan &&
+      point.col >= c.col &&
+      point.col < c.col + c.colSpan,
+  )
+}
+
+/**
+ * Hangul's Shift+arrow on a cell block (single cell or multi-cell), measured on Hancom Hangul
+ * 2024: the moving boundary is the right (axis 'col') or bottom (axis 'row') edge of the block's
+ * focus cell (falling back to the block's end cell). Every cell in the block whose edge lies on
+ * that boundary moves by `step`, and every adjacent neighbour on the far side of that boundary
+ * moves oppositely, keeping the table's outer size fixed while splitting or re-aligning the grid.
+ *
+ * Returns every cell's start and end ([{ cellIdx, start, end }]) for setTableCellExtents, or null
+ * where Hangul refuses: the table's outer edge (nothing beyond to give way), a neighbour reaching
+ * past the moving cells' cross-axis span, or a moved cell with no room left to shrink. A column
+ * edge stops where a shrinking cell reaches its least width; a row lower than its least is refused.
+ */
+export function moveBlockEdge(cells, axis, range, step, focus = null) {
+  const extents = cellExtents(cells, axis)
+  if (!extents || !range) return null
+  let focusIdx = cellContaining(cells, focus)
+  if (focusIdx < 0) focusIdx = cellContaining(cells, { row: range.endRow, col: range.endCol })
+  if (focusIdx < 0) focusIdx = cellContaining(cells, { row: range.startRow, col: range.startCol })
+  if (focusIdx < 0) return null
+
+  const edge = extents[focusIdx][1]
+  const block = coveringRange(cells, range)
+  const crossStart = (c) => (axis === 'col' ? c.row : c.col)
+  const crossEnd = (c) => crossStart(c) + (axis === 'col' ? c.rowSpan : c.colSpan)
+  const inside = (c) =>
+    c.row >= block.startRow &&
+    c.row + c.rowSpan - 1 <= block.endRow &&
+    c.col >= block.startCol &&
+    c.col + c.colSpan - 1 <= block.endCol
+
+  const before = []
+  const coveredByBefore = new Set()
+  for (let i = 0; i < cells.length; i += 1) {
+    if (!inside(cells[i])) continue
+    if (Math.abs(extents[i][1] - edge) >= HWPUNIT_PER_PX / 2) continue
+    before.push(i)
+    for (let k = crossStart(cells[i]); k < crossEnd(cells[i]); k += 1) coveredByBefore.add(k)
+  }
+  if (before.length === 0) return null
+
+  const after = []
+  const coveredByAfter = new Set()
+  for (let j = 0; j < cells.length; j += 1) {
+    if (Math.abs(extents[j][0] - edge) >= HWPUNIT_PER_PX / 2) continue
+    const s = crossStart(cells[j])
+    const e = crossEnd(cells[j])
+    let overlaps = false
+    let fitsInside = true
+    for (let k = s; k < e; k += 1) {
+      if (coveredByBefore.has(k)) overlaps = true
+      else fitsInside = false
+    }
+    if (!overlaps) continue
+    if (!fitsInside) return null
+    after.push(j)
+    for (let k = s; k < e; k += 1) coveredByAfter.add(k)
+  }
+  if (after.length === 0) return null
+  for (const k of coveredByBefore) {
+    if (!coveredByAfter.has(k)) return null
+  }
+
+  let newEdge = edge + step
+  for (const [s, e] of extents) {
+    for (const line of [s, e]) {
+      if (Math.abs(line - edge) < HWPUNIT_PER_PX / 2) continue
+      if (Math.abs(line - newEdge) < HWPUNIT_PER_PX / 2) {
+        newEdge = line
+        break
+      }
+    }
+  }
+  if (axis === 'col') {
+    for (const i of step < 0 ? before : after) {
+      const [s, e] = extents[i]
+      const least = leastOf(cells[i], axis)
+      newEdge =
+        step < 0
+          ? Math.max(newEdge, Math.min(edge, s + least))
+          : Math.min(newEdge, Math.max(edge, e - least))
+    }
+  }
+  if (Math.abs(newEdge - edge) < 1) return null
+
+  const next = extents.map(([s, e]) => [s, e])
+  for (const i of before) next[i][1] = newEdge
+  for (const j of after) next[j][0] = newEdge
+  for (const i of before) {
+    if (next[i][1] - next[i][0] < MIN_CELL_SIZE) return null
+  }
+  for (const j of after) {
+    if (next[j][1] - next[j][0] < MIN_CELL_SIZE) return null
+  }
+  return cells.map((c, i) => ({ cellIdx: c.cellIdx, start: next[i][0], end: next[i][1] }))
+}
+
 /**
  * Hangul's Shift+↑/↓ on one cell, as Hancom Hangul 2024 writes it (2026-10-31): the cell's
  * bottom moves by `step` from the height it draws at, and the cells right below it, within its
- * columns, move their top with it; the cells beside it stay, so the rows split. The engine's own
- * resizeTableCell works from the stored heights (282 against about 1,282 drawn), which put a cell
- * next to one merged down over several rows on the wrong rows.
- *
- * Every cell's start and end ([{ cellIdx, start, end }]) for setTableCellExtents, or null where
- * Hangul refuses: the last row (nothing below gives way), a cell below reaching past the cell's
- * columns, or a cell that would get smaller than the least size. Whether the text still fits is
- * for the caller to see after drawing, as Hangul also refuses that.
+ * columns, move their top with it; the cells beside it stay, so the rows split.
  */
 export function moveCellEdge(cells, cellIdx, step) {
-  const extents = cellExtents(cells, 'row')
-  const active = cells.findIndex((cell) => cell.cellIdx === cellIdx)
-  if (!extents || active < 0) return null
-  const cell = cells[active]
-  const edge = extents[active][1]
-  const first = cell.col
-  const last = cell.col + cell.colSpan - 1
-  const below = []
-  for (let i = 0; i < cells.length; i += 1) {
-    const other = cells[i]
-    if (Math.abs(extents[i][0] - edge) >= HWPUNIT_PER_PX / 2) continue
-    const otherLast = other.col + other.colSpan - 1
-    if (otherLast < first || other.col > last) continue
-    if (other.col < first || otherLast > last) return null
-    below.push(i)
+  const active = cells.find((cell) => cell.cellIdx === cellIdx)
+  if (!active) return null
+  const range = {
+    startRow: active.row,
+    startCol: active.col,
+    endRow: active.row + active.rowSpan - 1,
+    endCol: active.col + active.colSpan - 1,
   }
-  if (below.length === 0) return null
-  const next = extents.map(([start, end]) => [start, end])
-  next[active][1] = edge + step
-  for (const i of below) next[i][0] = edge + step
-  if (next.some(([start, end]) => end - start < MIN_CELL_SIZE)) return null
-  return cells.map((c, i) => ({ cellIdx: c.cellIdx, start: next[i][0], end: next[i][1] }))
+  return moveBlockEdge(cells, 'row', range, step, { row: active.row, col: active.col })
+}
+
+/**
+ * How far a dragged column border may go (`{ min, max }`, page px): no further than where a cell it
+ * narrows reaches its least width. `boxes` are the drawn cells the border touches, `leastPx` the
+ * least width of one; a cell already below it does not narrow more. Narrows `bounds`.
+ */
+export function columnDragBounds(boxes, pos, leastPx, bounds) {
+  let { min, max } = bounds
+  for (const box of boxes) {
+    const least = leastPx(box)
+    if (!Number.isFinite(least)) continue
+    const right = box.x + box.w
+    if (Math.abs(right - pos) <= 1) min = Math.max(min, Math.min(pos, box.x + least))
+    else if (Math.abs(box.x - pos) <= 1) max = Math.min(max, Math.max(pos, right - least))
+  }
+  return { min, max }
 }
 
 /**

@@ -11,6 +11,7 @@ import {
 } from '../src/renderer/templates/practical-templates'
 import { htmlTemplatesText, practicalTemplateLabel } from '../src/renderer/i18n/strings-templates'
 import { Ribbon } from '../src/renderer/components/Ribbon'
+import { BlankTemplatesOverlay } from '../src/renderer/components/BlankTemplatesOverlay'
 import { AiVisibilityProvider } from '../src/renderer/ai-visibility'
 
 describe('practical HTML templates', () => {
@@ -37,6 +38,10 @@ describe('practical HTML templates', () => {
       expect(htmlTemplatesText(lang, 'templatesBtn').trim().length).toBeGreaterThan(0)
       expect(htmlTemplatesText(lang, 'templatesTitle').trim().length).toBeGreaterThan(0)
       expect(htmlTemplatesText(lang, 'templatesSubtitle').trim().length).toBeGreaterThan(0)
+      expect(htmlTemplatesText(lang, 'templatesClose').trim().length).toBeGreaterThan(0)
+      if (lang !== 'en') {
+        expect(htmlTemplatesText(lang, 'templatesClose')).not.toBe('Close')
+      }
       expect(htmlTemplatesText(lang, 'templatesReplaceConfirm').trim().length).toBeGreaterThan(0)
       for (const tpl of PRACTICAL_HTML_TEMPLATES) {
         const label = practicalTemplateLabel(lang, tpl.id)
@@ -105,6 +110,71 @@ describe('HTML ribbon Templates menu in AI-OFF mode', () => {
       expect(items.length).toBe(5)
       act(() => items[1]!.click())
       expect(onApplyTemplate).toHaveBeenCalledWith('project-prd')
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+})
+
+describe('HTML blank canvas starter templates overlay', () => {
+  beforeEach(() => vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('dismisses via the close button, outside click, and Escape, and ignores Escape in inputs', async () => {
+    const onApplyTemplate = vi.fn()
+    const onDismiss = vi.fn()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      await act(async () => {
+        root.render(
+          createElement(BlankTemplatesOverlay, {
+            lang: 'ko',
+            onApplyTemplate,
+            onDismiss,
+          }),
+        )
+      })
+
+      const closeBtn = container.querySelector<HTMLButtonElement>(
+        '[data-testid="html-blank-templates-close"]',
+      )!
+      expect(closeBtn).not.toBeNull()
+      expect(closeBtn.getAttribute('aria-label')).toBe('닫기')
+      act(() => closeBtn.click())
+      expect(onDismiss).toHaveBeenCalledTimes(1)
+
+      // Clicking inside the card does not dismiss; clicking the backdrop does
+      const panel = container.querySelector<HTMLElement>('.html-blank-templates-panel')!
+      act(() => panel.click())
+      expect(onDismiss).toHaveBeenCalledTimes(1)
+
+      const backdrop = container.querySelector<HTMLElement>('[data-testid="html-blank-templates"]')!
+      act(() => backdrop.click())
+      expect(onDismiss).toHaveBeenCalledTimes(2)
+
+      // Escape dismisses when not typing in an input
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      })
+      expect(onDismiss).toHaveBeenCalledTimes(3)
+
+      const input = document.createElement('input')
+      document.body.appendChild(input)
+      try {
+        act(() => {
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        })
+        expect(onDismiss).toHaveBeenCalledTimes(3)
+      } finally {
+        input.remove()
+      }
+
+      const card = container.querySelector<HTMLButtonElement>('[data-template-id="team-okr"]')!
+      act(() => card.click())
+      expect(onApplyTemplate).toHaveBeenCalledWith('team-okr')
     } finally {
       act(() => root.unmount())
       container.remove()

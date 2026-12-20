@@ -333,7 +333,7 @@ describe('settings over the page editor', () => {
     const { device } = await start({ ai: true })
     type('TYPED')
     await press('phone-ai-open-btn')
-    await act(async () => byId('ai-connect-prompt')!.querySelector<HTMLElement>('button')!.click())
+    await act(async () => byId('ai-connect-settings')!.click())
     await settle()
     expect(inSettings()).toBe(true)
     await background()

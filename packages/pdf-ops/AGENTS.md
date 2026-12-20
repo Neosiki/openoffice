@@ -16,8 +16,9 @@ PC "PDF 도구" 창과 모바일 [도구] 화면이 함께 쓰는 PDF 도구 처
 ## 항상 지켜야 하는 것
 
 - `src/**`는 Node 내장 모듈(`node:*`, `fs`, `path`, `crypto`, `zlib`, `buffer`, `os`, `module`, `process`), `electron`을 가져오지 않고, 전역 `Buffer`·`process`·`require`·`__dirname`·`__filename`을 쓰지 않고, `apps/` 아래 파일을 가져오지 않는다. 네트워크(`fetch`, `XMLHttpRequest`, `WebSocket`)를 쓰지 않는다. `tests/no-node.test.ts`가 지킨다.
-- PC 결과는 이 패키지로 옮기기 전과 같다. `apps/shell/tests/pdf-tools-golden.test.ts`의 기록 표를 바꾸지 않는다.
+- PC 결과는 이 패키지로 옮기기 전과 같다. `apps/shell/tests/pdf-tools-golden.test.ts`의 기록 표를 바꾸지 않는다. PC 결과를 일부러 바꾸기로 저장소 주인이 정했을 때만 그 시험 파일에 적힌 방법으로 다시 기록한다(2026-12-18 모아찍기 6개가 첫 예다).
 - 거울 함수는 PC 원래 함수와 같은 바이트(텍스트는 같은 글자)를 낸다. `tests/mirror-pages.test.ts`·`tests/mirror-text.test.ts`가 원래 함수와 맞춰 본다. 원본 받아오기로 원래 함수가 바뀌어 이 시험이 깨지면 거울 함수를 같이 고친다.
+- 페이지를 다른 장에 얹는 도구(`nup`)는 페이지 내용만 옮긴다. 그래서 양식 값과 주석을 먼저 페이지에 그려 넣는다(엔진의 `flattenAnnotsBytes`, `annot-flatten.ts`). 한글 값은 저장할 때 글자 그림 없이 `NeedAppearances`만 남으므로, 부르는 쪽이 준 글꼴로 먼저 그린다(`drawFieldValues`). PC와 모바일 엔진에 모두 있다.
 - 원래 자리(`apps/pdf/src/main/*.ts` 등)에서 옮긴 이름은 그 자리에서 같은 이름으로 다시 내보낸다. 가져오는 쪽은 고치지 않는다.
 
 ## 시험과 검사

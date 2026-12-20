@@ -44,4 +44,6 @@ export const en = {
     'Submission copy verification failed ({before} → {after} pages). Try saving in HWPX format instead.',
   submissionFailedExport: 'Could not build submission copy: {error}',
   submissionFailedWrite: 'Could not save submission copy: {error}',
+  submissionFailedBackupDir:
+    'Submission copy was not saved because the configured backup folder could not be found or is not writable: {error}',
 } satisfies Record<keyof typeof zh, string>

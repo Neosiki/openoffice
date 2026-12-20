@@ -16,6 +16,13 @@ import type { HwpApi } from '../src/shared/ipc'
 
 /** every call the screen made into the app's plugin inside the editor, by method name */
 const pluginCalls: string[] = []
+const loadFile = vi.fn(async (): Promise<void> => undefined)
+const context = vi.fn(async () => ({
+  isDirty: false,
+  passwordProtected: false,
+  hasDocument: true,
+  documentReady: true,
+}))
 
 vi.mock('@rhwp/editor', () => ({
   createEditor: async (host: HTMLElement) => {
@@ -23,8 +30,8 @@ vi.mock('@rhwp/editor', () => ({
     host.appendChild(frame)
     return {
       element: frame,
-      loadFile: async () => undefined,
-      commands: { context: async () => ({ isDirty: false, passwordProtected: false }) },
+      loadFile,
+      commands: { context },
       plugins: {
         load: async () => undefined,
         invoke: async (_plugin: string, method: string) => {
@@ -122,6 +129,9 @@ beforeEach(() => {
 
 afterEach(() => {
   if (root) act(() => root!.unmount())
+  vi.useRealTimers()
+  loadFile.mockReset()
+  context.mockReset()
   root = null
   container.remove()
   delete (window as { hwpApi?: unknown }).hwpApi
@@ -139,6 +149,7 @@ async function settle(turns = 16): Promise<void> {
 async function mountApp(
   fake: ReturnType<typeof fakeApi>,
   choice: ReturnType<typeof fakeChoice>,
+  expectedPhase = 'ready',
 ): Promise<void> {
   Object.assign(window, { hwpApi: fake.api })
   vi.stubGlobal('aiOfficeEditorChoice', choice.source)
@@ -147,12 +158,50 @@ async function mountApp(
     root!.render(createElement(LocaleProvider, { initial: 'en', children: createElement(App) }))
   })
   await settle()
-  expect(container.querySelector('.hwp-app')?.getAttribute('data-phase')).toBe('ready')
+  expect(container.querySelector('.hwp-app')?.getAttribute('data-phase')).toBe(expectedPhase)
 }
 
 const dock = () => container.querySelector('.ai-dock')
 const rail = () => container.querySelector('.ai-rail')
 const called = (method: string) => pluginCalls.filter((name) => name === method).length
+
+describe('opening the editor', () => {
+  const phase = () => container.querySelector('.hwp-app')?.getAttribute('data-phase')
+
+  it('does not race the load promise with arrival polling', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    let finish!: () => void
+    loadFile.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)))
+    await mountApp(fakeApi(), fakeChoice(false), 'loading')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000)
+    })
+    expect(phase()).toBe('loading')
+    await act(async () => finish())
+    await settle()
+    expect(phase()).toBe('ready')
+  })
+
+  it('recovers a timed-out open only after the studio has finished initializing', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    loadFile.mockRejectedValueOnce(new Error('Request timeout: loadFile'))
+    context.mockResolvedValueOnce({
+      isDirty: false,
+      passwordProtected: false,
+      hasDocument: true,
+      documentReady: false,
+    })
+    await mountApp(fakeApi(), fakeChoice(false), 'loading')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+    expect(phase()).toBe('loading')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+    expect(phase()).toBe('ready')
+  })
+})
 
 describe('AI turned off in Settings', () => {
   it('draws no AI dock or rail, keeps 쉬운 말로 풀기 out of the menus and asks nothing', async () => {

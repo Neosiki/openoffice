@@ -16,6 +16,8 @@ import type {
   FreeAiConnectResult,
   FreeAiProviderId,
   FreeAiQuota,
+  FreePartnerEnableResult,
+  FreePartnerStatus,
 } from '@genoffice/ai-provider'
 import type { UpdateChannel, UpdateUiState } from './update-api'
 import type { RecentFileSettings } from './recent-file-settings'
@@ -285,6 +287,8 @@ export interface HomeApi {
   /** open a new, untitled one-page diagram tab; its first save proposes .drawio */
   newDiagram(opts?: NewFileOpts): Promise<void>
   newWhiteboard(opts?: NewFileOpts): Promise<void>
+  /** opens the picture on the clipboard as a new one, or says that there is none */
+  pasteImage(): Promise<void>
   /** open a blank HWP editor tab; the file is named at its first save */
   newHwp(opts?: NewFileOpts): Promise<void>
   /** create a blank single-page PDF in the default save folder and open it */
@@ -388,6 +392,12 @@ export interface HomeApi {
   getAiPanelPrefs(): Promise<AiPanelPrefs>
   /** merge + persist; broadcasts 'app:ai-panel-prefs-changed' to all web contents */
   setAiPanelPrefs(patch: Partial<AiPanelPrefs>): Promise<AiPanelPrefs>
+  /** zoom (percent) every editor starts a document at; persisted as `docDefaultZoom` */
+  getDocDefaultZoom(): Promise<number>
+  setDocDefaultZoom(percent: number): Promise<number>
+  /** interface scale (1 = 100%), the same value as View → Interface Zoom */
+  getUiScale(): Promise<number>
+  setUiScale(scale: number): Promise<number>
   /** effective default save folder for new/untitled files (configured in userData/app-settings.json, falls back to <Documents>/GenOffice) */
   getDefaultSaveDir(): Promise<string>
   /** directory picker to change the default save folder; resolves to the new folder, or null when canceled or the pick was unusable */
@@ -396,6 +406,12 @@ export interface HomeApi {
   getHwpDefaultFormat(): Promise<HwpDefaultFormat>
   /** persist the choice; an unknown value is stored as HWP */
   setHwpDefaultFormat(format: HwpDefaultFormat): Promise<HwpDefaultFormat>
+  /** custom folder for Hangul .bak backups, or null when kept beside the document (userData/app-settings.json) */
+  getHwpBackupDir?(): Promise<string | null>
+  /** persist the custom folder, or null to keep .bak backups beside the document */
+  setHwpBackupDir?(dir: string | null): Promise<string | null>
+  /** directory picker to choose the Hangul backup folder; resolves to the new folder, or null when canceled or unusable */
+  pickHwpBackupDir?(): Promise<string | null>
   /** fonts AI slide generation uses when the request names none (userData/app-settings.json) */
   getSlidesAiFonts?(): Promise<SlidesAiFonts>
   /** persist the choice; resolves to the value as stored (unknown parts fall back to the defaults) */
@@ -496,6 +512,18 @@ export interface HomeApi {
   getFreeAiQuota(provider: FreeAiProviderId): Promise<FreeAiQuota | null>
   /** open the provider's page where a key is made */
   openFreeAiKeyPage(provider: FreeAiProviderId): Promise<void>
+  /**
+   * Turn free Solar on: the main process asks for its install token (with the
+   * proof of work when asked) and saves the switch only when that worked.
+   * The token itself never comes back here.
+   */
+  enableFreeSolar(): Promise<FreePartnerEnableResult>
+  /** turn free Solar off; the token is kept for the next time */
+  disableFreeSolar(): Promise<FreePartnerStatus>
+  /** where free Solar stands; `refresh` asks the service for today's quota */
+  getFreeSolarStatus(refresh?: boolean): Promise<FreePartnerStatus>
+  /** told whenever free Solar's state changes (a chat answer's quota, a stop) */
+  onFreeSolarChanged(handler: (status: FreePartnerStatus) => void): () => void
 }
 
 export interface AiCatalogEntry extends AiProviderMeta {
@@ -593,6 +621,7 @@ export const HOME_CHANNELS = {
   newMarkdown: 'home:new-markdown',
   newHtml: 'home:new-html',
   newMindmap: 'home:new-mindmap',
+  pasteImage: 'home:paste-image',
   newDiagram: 'home:new-diagram',
   newWhiteboard: 'home:new-whiteboard',
   newHwp: 'home:new-hwp',
@@ -642,12 +671,19 @@ export const HOME_CHANNELS = {
   setAuthorName: 'home:set-author-name',
   getAiPanelPrefs: 'home:get-ai-panel-prefs',
   setAiPanelPrefs: 'home:set-ai-panel-prefs',
+  getDocDefaultZoom: 'home:get-doc-default-zoom',
+  setDocDefaultZoom: 'home:set-doc-default-zoom',
+  getUiScale: 'home:get-ui-scale',
+  setUiScale: 'home:set-ui-scale',
   getDefaultSaveDir: 'home:get-default-save-dir',
   getDefaultAppStatus: 'home:get-default-app-status',
   setDefaultApp: 'home:set-default-app',
   pickDefaultSaveDir: 'home:pick-default-save-dir',
   getHwpDefaultFormat: 'home:get-hwp-default-format',
   setHwpDefaultFormat: 'home:set-hwp-default-format',
+  getHwpBackupDir: 'home:get-hwp-backup-dir',
+  setHwpBackupDir: 'home:set-hwp-backup-dir',
+  pickHwpBackupDir: 'home:pick-hwp-backup-dir',
   getSlidesAiFonts: 'home:get-slides-ai-fonts',
   setSlidesAiFonts: 'home:set-slides-ai-fonts',
   openGitHubRepo: 'home:open-github-repo',

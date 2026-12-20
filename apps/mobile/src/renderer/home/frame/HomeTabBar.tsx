@@ -31,6 +31,8 @@ export interface HomeTabBarProps {
   readonly current: HomeTabId
   /** 'bottom': tabs under the content (compact); 'rail': a column on the left (medium and up). */
   readonly variant: 'bottom' | 'rail'
+  /** A full screen is open over the home */
+  readonly covered?: boolean
   readonly onSelect: (id: HomeTabId) => void
 }
 
@@ -38,12 +40,13 @@ export interface HomeTabBarProps {
  * The home's four destinations (spec 3.1, design system 5.10). A navigation landmark whose current
  * item carries aria-current.
  */
-export function HomeTabBar({ tabs, current, variant, onSelect }: HomeTabBarProps) {
+export function HomeTabBar({ tabs, current, variant, covered, onSelect }: HomeTabBarProps) {
   const { t } = useMobileLocale()
   return (
     <nav
       className={`home-frame-tabs home-frame-tabs-${variant}`}
       aria-label={t('homeTabNav')}
+      inert={covered || undefined}
       data-testid={variant === 'rail' ? 'home-tab-rail' : 'home-tab-bar'}
     >
       {tabs.map((tab) => {

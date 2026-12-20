@@ -5,7 +5,11 @@ import { LANGS } from '@genoffice/i18n'
 import { hwpSelectionLabels } from '../src/renderer/i18n/hwpSelection'
 import {
   attachPageSelectionGestures,
+  caretMenuAnchor,
+  caretSelectionActions,
   pageSelectionActions,
+  pointNearCaret,
+  readStudioCaretEdge,
   selectionAutoScrollSpeed,
   selectionMenuAnchor,
   visibleSelectionEdge,
@@ -221,6 +225,88 @@ describe('HWP page selection overlay', () => {
     }
     expect(tap(40)).toBe(false)
     expect(tap(150)).toBe(true)
+    detach()
+  })
+
+  it('offers Paste-only actions for a collapsed caret in edit mode and anchors above or below the caret', () => {
+    expect(caretSelectionActions(true)).toEqual(['paste'])
+    expect(caretSelectionActions(false)).toEqual([])
+    const caret = { x: 80, top: 160, bottom: 180 }
+    expect(caretMenuAnchor(caret, 390, 700, 48)).toEqual({ x: 80, top: 104 })
+    expect(caretMenuAnchor({ x: 80, top: 10, bottom: 30 }, 390, 700, 48)).toEqual({
+      x: 80,
+      top: 42,
+    })
+    expect(caretMenuAnchor({ x: 80, top: 750, bottom: 770 }, 390, 700, 48)).toBeNull()
+    expect(pointNearCaret(100, 170, caret)).toBe(true)
+    expect(pointNearCaret(120, 170, caret)).toBe(false)
+    expect(pointNearCaret(80, 140, caret)).toBe(false)
+  })
+
+  it('reads the visible caret edge only when editable and not composing', () => {
+    const doc = document.implementation.createHTMLDocument()
+    const caret = doc.createElement('div')
+    caret.className = 'caret'
+    caret.style.display = 'block'
+    vi.spyOn(caret, 'getBoundingClientRect').mockReturnValue(new DOMRect(50, 120, 2, 18))
+    doc.body.appendChild(caret)
+
+    expect(readStudioCaretEdge(doc)).toEqual({ x: 51, top: 120, bottom: 138 })
+
+    doc.documentElement.setAttribute('data-ieum-readonly', 'true')
+    expect(readStudioCaretEdge(doc)).toBeNull()
+    doc.documentElement.removeAttribute('data-ieum-readonly')
+
+    const comp = doc.createElement('div')
+    comp.className = 'caret-composition'
+    comp.style.display = 'block'
+    doc.body.appendChild(comp)
+    expect(readStudioCaretEdge(doc)).toBeNull()
+    comp.style.display = 'none'
+    expect(readStudioCaretEdge(doc)).toEqual({ x: 51, top: 120, bottom: 138 })
+  })
+
+  it('fires tapCaret on a touch tap near the caret and skips rapid double-taps', () => {
+    vi.useFakeTimers()
+    const surface = document.createElement('div')
+    const caret = { x: 80, top: 160, bottom: 180 }
+    const tapCaret = vi.fn()
+    const detach = attachPageSelectionGestures(surface, {
+      begin: vi.fn(),
+      clear: () => false,
+      motion: vi.fn(),
+      caretEdge: () => caret,
+      tapCaret,
+    })
+    const tap = (x: number, y: number) => {
+      for (const type of ['pointerdown', 'pointerup']) {
+        const event = new MouseEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX: x,
+          clientY: y,
+        })
+        Object.defineProperties(event, {
+          pointerType: { value: 'touch' },
+          pointerId: { value: 1 },
+          isPrimary: { value: true },
+        })
+        surface.dispatchEvent(event)
+      }
+    }
+    vi.setSystemTime(1000)
+    tap(200, 170)
+    expect(tapCaret).not.toHaveBeenCalled()
+
+    // Rapid second tap (< 350ms) does not trigger caret menu.
+    vi.setSystemTime(1200)
+    tap(84, 170)
+    expect(tapCaret).not.toHaveBeenCalled()
+
+    // Deliberate tap on the caret (>= 350ms after last tap) opens the caret menu.
+    vi.setSystemTime(1600)
+    tap(84, 170)
+    expect(tapCaret).toHaveBeenCalledExactlyOnceWith(caret)
     detach()
   })
 })

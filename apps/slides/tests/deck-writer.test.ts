@@ -162,5 +162,19 @@ describe('design_deck and write_slides', () => {
 
   it('count figures in the text only, not in coordinates', () => {
     expect(specText(page('A', 'hello').spec)).toBe('hello')
+    // a table cell may be a bare string, and a withheld span in it must be seen too
+    expect(
+      specText({
+        elements: [
+          {
+            type: 'table',
+            rows: [
+              ['Item', { text: 'After' }],
+              ['{{이름}}', '3'],
+            ],
+          },
+        ],
+      }),
+    ).toBe('Item\nAfter\n{{이름}}\n3')
   })
 })

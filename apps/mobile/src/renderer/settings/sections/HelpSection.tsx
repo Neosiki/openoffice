@@ -1,7 +1,8 @@
-// Owner: track T6 (help: how-to articles, replay first run, feedback, what's new, new version).
+// Owner: track T6 (help: how-to articles, replay first run; feedback; about: what's new, new version).
 import { useCallback, useState } from 'react'
 import type { AppPlatform } from '@genoffice/mobile-bridge/home'
-import { IconChevronRight } from '../../components/MobileIcons'
+import { SetFeedbackIcon } from '../../components/icons/settings'
+import { IconChevronRight, IeumAppIcon } from '../../components/MobileIcons'
 import { Sheet } from '../../components/Sheet'
 import { iconPx, ListRow, SettingsGroup } from '../../ds'
 import { useMobileLocale } from '../../i18n'
@@ -17,26 +18,27 @@ import { useHomeRuntime } from '../../home/homeRuntime'
 import type { HomeHost } from '../../home/homeHost'
 import { checkAppUpdateNow } from '../../home/appUpdate'
 import { updateHomePrefs } from '../../home/prefsStore'
+import { UpdateNoticeRow } from './UpdateNoticeRow'
 import './homeSettings.css'
 
-export interface HelpSectionProps {
+/** Shown until the backend tells the real version (and in tests). */
+const FALLBACK_VERSION = '0.1.0'
+
+export interface GuideSectionProps {
   /** Closes the settings screen (the same way as its back button). */
   readonly onClose: () => void
 }
 
-export function HelpSection({ onClose }: HelpSectionProps) {
-  const { t, lang } = useMobileLocale()
+/** How to use the app: the short articles, what the app may reach, the first guide again. */
+export function GuideSection({ onClose }: GuideSectionProps) {
+  const { t } = useMobileLocale()
   const runtime = useHomeRuntime()
   const info = useAppInfo(runtime?.client ?? null)
   const [article, setArticle] = useState<HelpArticle | null>(null)
   const [accessOpen, setAccessOpen] = useState(false)
-  const [feedbackOpen, setFeedbackOpen] = useState(false)
-  const [whatsNewOpen, setWhatsNewOpen] = useState(false)
 
   const closeArticle = useCallback(() => setArticle(null), [])
   const closeAccess = useCallback(() => setAccessOpen(false), [])
-  const closeFeedback = useCallback(() => setFeedbackOpen(false), [])
-  const closeWhatsNew = useCallback(() => setWhatsNewOpen(false), [])
 
   // The app layer shows the first run as soon as the home is visible again (spec 3.13).
   const replayFirstRun = async () => {
@@ -48,6 +50,78 @@ export function HelpSection({ onClose }: HelpSectionProps) {
     }
     onClose()
   }
+
+  return (
+    <>
+      <SettingsGroup title={t('homeSetGuideTitle')} titleHidden testId="settings-help-section">
+        {HELP_ARTICLES.map((item) => (
+          <ListRow
+            key={item.id}
+            variant="settings"
+            title={t(item.titleKey)}
+            trailing={<Chevron />}
+            onPress={() => setArticle(item)}
+            testId={`home-help-article-${item.id}`}
+          />
+        ))}
+        <ListRow
+          variant="settings"
+          title={t('homeHelpAccessTitle')}
+          trailing={<Chevron />}
+          onPress={() => setAccessOpen(true)}
+          hasPopup="dialog"
+          testId="home-help-access"
+        />
+        <ListRow
+          variant="settings"
+          title={t('homeHelpReplay')}
+          onPress={() => void replayFirstRun()}
+          testId="home-help-replay"
+        />
+      </SettingsGroup>
+
+      <HelpArticleSheet article={article} onClose={closeArticle} />
+      <Sheet
+        open={accessOpen}
+        title={t('homeHelpAccessTitle')}
+        closeLabel={t('homeHelpClose')}
+        onClose={closeAccess}
+        testId="home-help-access-sheet"
+      >
+        <HelpAccessGuide runtime={runtime} platform={info?.platform} />
+      </Sheet>
+    </>
+  )
+}
+
+/** [Send feedback], a row of the settings' first page with its dialog. */
+export function FeedbackRow() {
+  const { t } = useMobileLocale()
+  const [open, setOpen] = useState(false)
+  const close = useCallback(() => setOpen(false), [])
+  return (
+    <>
+      <ListRow
+        variant="settings"
+        leading={<SetFeedbackIcon size={iconPx('m')} />}
+        title={t('homeHelpFeedback')}
+        trailing={<Chevron />}
+        onPress={() => setOpen(true)}
+        hasPopup="dialog"
+        testId="home-help-feedback"
+      />
+      <FeedbackDialog open={open} onClose={close} />
+    </>
+  )
+}
+
+/** The app itself: its version, new versions, what changed, the privacy policy. */
+export function AboutSection() {
+  const { t, lang } = useMobileLocale()
+  const runtime = useHomeRuntime()
+  const info = useAppInfo(runtime?.client ?? null)
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false)
+  const closeWhatsNew = useCallback(() => setWhatsNewOpen(false), [])
 
   const openPrivacy = async () => {
     if (!runtime?.client) return
@@ -70,82 +144,46 @@ export function HelpSection({ onClose }: HelpSectionProps) {
   }
 
   const latest = latestWhatsNewEntry(info?.version ?? null, WHATS_NEW_ENTRIES)
-  const chevron = <IconChevronRight size={iconPx('s')} className="mobile-chevron" />
 
   return (
     <>
-      <SettingsGroup title={t('homeHelpSection')} testId="settings-help-section">
-        {HELP_ARTICLES.map((item) => (
-          <ListRow
-            key={item.id}
-            variant="settings"
-            title={t(item.titleKey)}
-            trailing={chevron}
-            onPress={() => setArticle(item)}
-            testId={`home-help-article-${item.id}`}
-          />
-        ))}
+      <div className="mobile-about-head">
+        <IeumAppIcon size={iconPx('xl')} />
+        <span className="mobile-about-name">{t('appTitle')}</span>
+        <span className="mobile-about-ver">v{info?.version ?? FALLBACK_VERSION}</span>
+      </div>
+      <SettingsGroup title={t('homeSetAboutTitle')} titleHidden testId="settings-about-section">
         <ListRow
           variant="settings"
-          title={t('homeHelpAccessTitle')}
-          trailing={chevron}
-          onPress={() => setAccessOpen(true)}
-          hasPopup="dialog"
-          testId="home-help-access"
+          title={t('homeUpdateCheck')}
+          onPress={() => void checkUpdate()}
+          disabled={checkingUpdate || !runtime?.client}
+          testId="home-help-update-check"
         />
-        <ListRow
-          variant="settings"
-          title={t('homeHelpReplay')}
-          onPress={() => void replayFirstRun()}
-          testId="home-help-replay"
-        />
-        <ListRow
-          variant="settings"
-          title={t('homeHelpFeedback')}
-          trailing={chevron}
-          onPress={() => setFeedbackOpen(true)}
-          hasPopup="dialog"
-          testId="home-help-feedback"
-        />
+        <UpdateNoticeRow />
         <ListRow
           variant="settings"
           title={t('homeHelpWhatsNew')}
-          trailing={chevron}
+          trailing={<Chevron />}
           onPress={() => setWhatsNewOpen(true)}
           hasPopup="dialog"
           testId="home-help-whats-new"
         />
         <ListRow
           variant="settings"
-          title={t('homeUpdateCheck')}
-          subtitle={info?.version}
-          onPress={() => void checkUpdate()}
-          disabled={checkingUpdate || !runtime?.client}
-          testId="home-help-update-check"
-        />
-        <ListRow
-          variant="settings"
           title={t('homeHelpPrivacy')}
-          trailing={chevron}
+          trailing={<Chevron />}
           onPress={() => void openPrivacy()}
           testId="home-help-privacy"
         />
       </SettingsGroup>
-
-      <HelpArticleSheet article={article} onClose={closeArticle} />
-      <Sheet
-        open={accessOpen}
-        title={t('homeHelpAccessTitle')}
-        closeLabel={t('homeHelpClose')}
-        onClose={closeAccess}
-        testId="home-help-access-sheet"
-      >
-        <HelpAccessGuide runtime={runtime} platform={info?.platform} />
-      </Sheet>
-      <FeedbackDialog open={feedbackOpen} onClose={closeFeedback} />
       <WhatsNewSheet open={whatsNewOpen} entries={latest ? [latest] : []} onClose={closeWhatsNew} />
     </>
   )
+}
+
+function Chevron() {
+  return <IconChevronRight size={iconPx('m')} className="mobile-chevron" />
 }
 
 /** The access guide of Help, with the whole-device documents action where the device has it. */

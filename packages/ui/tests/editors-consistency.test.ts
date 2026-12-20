@@ -175,6 +175,13 @@ describe('the send gate', () => {
     expect(notice?.[0], 'blocked notice').toMatch(/statuses=\{[\s\S]*?&& !(ai)?[bB]usy[\s\S]*?\}/)
   })
 
+  it.each(Object.keys(EDITORS))("%s: the blocked notice gets free Solar's stop code", (name) => {
+    const panel = source(EDITORS[name]!.panel)
+    const notice = panel.match(/<AiBlockedNotice[\s\S]{0,900}?\/>/)
+    // without it every free Solar stop reads as "a temporary error"
+    expect(notice?.[0], 'blocked notice').toMatch(/freeCode=\{[\w.]+\.freeCode\}/)
+  })
+
   it.each(Object.keys(EDITORS))('%s: carries no gate of its own', (name) => {
     const dir = name === 'sheets' ? 'apps/sheets/src/renderer/ai' : `apps/${name}/src/renderer/ai`
     for (const file of filesUnder(dir)) {
@@ -240,6 +247,7 @@ describe('usage reported outside the chat stream', () => {
     'slides',
     'epub',
     'diagram',
+    'image',
   ]) {
     USAGE[name] = {
       // sheets keeps the panel's usage state in App, beside its transport
@@ -247,7 +255,7 @@ describe('usage reported outside the chat stream', () => {
         name === 'sheets'
           ? 'apps/sheets/src/renderer/App.tsx'
           : `apps/${name}/src/renderer/ai/AiPanel.tsx`,
-      preload: `apps/${name}/src/preload/index.ts`,
+      preload: `apps/${name}/src/preload/${name === 'image' ? 'ai' : 'index'}.ts`,
       contract: `apps/${name}/src/shared/subscription-api.ts`,
       client:
         name === 'pdf'

@@ -38,6 +38,9 @@ export const PDF_MORE_FEATURES = ['pages', 'link', 'redact'] as const
 export type PdfMoreFeatureId = (typeof PDF_MORE_FEATURES)[number]
 
 /** Annotation handling of a Save As copy (PC `SavePdfRequest.annotations`). */
+/** The answer before writing over a signed file: write it anyway, or save a copy instead. */
+export type PdfSignedWriteChoice = 'overwrite' | 'copy'
+
 export type PdfAnnotationChoice = 'keep' | 'flatten' | 'strip'
 
 /** A signature field to sign into (the PC FormWidget fields `signatureDrawingForField` reads). */
@@ -111,7 +114,8 @@ export interface PdfEditServices {
   saveNow(): Promise<boolean>
   /** The file was already rewritten with `bytes`: reload this session from them, edits and undo cleared. */
   reopenFromBytes(bytes: Uint8Array): Promise<void>
-  /** Writes bytes over the open file in place (never Save As); false when the write failed (a toast already said why). */
+  /** Writes bytes over the open file in place (never Save As); false when the write failed (a toast already said why)
+      or the person kept the signature of a signed file. */
   writeFileBytes(bytes: Uint8Array): Promise<boolean>
   /** Asks the sign feature to sign into a signature field; a toast until it registered. */
   requestSignature(target: PdfSignatureTarget): Promise<void>

@@ -381,6 +381,17 @@ export const tr = {
     'Özel slayt gösterisi: seçili slaytları istediğiniz sırada sunun (birkaç tane oluşturun, sonra tek tıklamayla başlatın)',
   ribbonGroupSetUp: 'Ayarla',
   ribbonSetUpShow: 'Slayt Gösterisini Ayarla',
+  ribbonSetUpShowTip:
+    'Gösterinin nasıl ilerleyeceğini seçin: tıklamayla, kayıtlı zamanlamalarla veya birkaç saniyede bir otomatik olarak',
+  ribbonDlgShowAdvance: 'Slayt ilerletme',
+  ribbonDlgShowManual: 'El ile (tıklama veya tuş)',
+  ribbonDlgShowTimings: 'Kayıtlı zamanlamaları kullan',
+  ribbonDlgShowTimingsNote:
+    'Kayıtlı zamanlaması olmayan slaytlar tıklama bekler. Zamanlamaları Zamanlamaları Alıştır ile kaydedin.',
+  ribbonDlgShowEvery: 'Belirlenen süreden sonra otomatik',
+  ribbonDlgShowSeconds: 'Slayt başına saniye ({min}–{max})',
+  ribbonDlgShowLoop: 'Esc tuşuna basılana kadar sürekli döngü',
+  ribbonDlgShowSessionNote: 'Bu belge açık kaldığı sürece geçerlidir. Dosyaya kaydedilmez.',
   ribbonNotSupported: '{name} (henüz desteklenmiyor)',
   ribbonHideSlide: 'Slaytı Gizle',
   ribbonHideSlideTip:

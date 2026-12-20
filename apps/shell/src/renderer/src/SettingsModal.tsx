@@ -14,6 +14,7 @@ import {
   clampAiCustomFontSize,
 } from '@genoffice/ui'
 import type { AiFontSize, AiPanelPrefs, AiPanelSide, AiPanelStart } from '@genoffice/ui'
+import { DEFAULT_DOC_ZOOM, DOC_ZOOM_PRESETS } from '@genoffice/ui/doc-zoom-pref'
 import { PRODUCT_CONTACT_EMAIL, PRODUCT_REPO_SLUG } from '@genoffice/i18n'
 import type { Lang } from '@genoffice/i18n'
 import type {
@@ -147,6 +148,9 @@ const DOC_THEME_OPTIONS = [
   { value: 'light', labelKey: 'themeLight' },
   { value: 'dark', labelKey: 'themeDark' },
 ] as const satisfies readonly { value: DocTheme; labelKey: StringKey }[]
+
+// Interface scale steps — the same presets as View → Interface Zoom (ui-scale.ts)
+const UI_SCALE_OPTIONS = [1, 1.1, 1.25, 1.5] as const
 
 const AI_FONT_SIZE_OPTIONS = [
   { value: 'default', labelKey: 'aiFontSizeDefault' },
@@ -1502,17 +1506,21 @@ function AiMediaPane({
   const specialLabel = (choice: MediaSpecialChoice) =>
     choice === 'codex'
       ? t('setAiImageCodex')
-      : choice === 'chat'
-        ? t('setAiAnalysisChat')
-        : t('setAiMediaNone')
+      : choice === 'antigravity'
+        ? t('setAiImageAntigravity')
+        : choice === 'chat'
+          ? t('setAiAnalysisChat')
+          : t('setAiMediaNone')
   const specialHint = (cap: Exclude<Capability, 'search'>, choice: MediaSpecialChoice) =>
     choice === 'codex'
       ? t('setAiImageCodexHint')
-      : choice === 'chat'
-        ? t('setAiAnalysisChatHint')
-        : cap === 'image'
-          ? t('setAiImageNoneHint')
-          : t('setAiVideoNoneHint')
+      : choice === 'antigravity'
+        ? t('setAiImageAntigravityHint')
+        : choice === 'chat'
+          ? t('setAiAnalysisChatHint')
+          : cap === 'image'
+            ? t('setAiImageNoneHint')
+            : t('setAiVideoNoneHint')
 
   /** one media block: provider → model → key → base URL (key/base URL shared per vendor) */
   const mediaBlock = (cap: Exclude<Capability, 'search'>) => {
@@ -1849,12 +1857,16 @@ export function SettingsModal({
   const [docTheme, setDocTheme] = useState<DocTheme>('follow')
   const [saveDir, setSaveDir] = useState('')
   const [hwpFormat, setHwpFormat] = useState<HwpDefaultFormat>('hwp')
+  const [hwpBackupMode, setHwpBackupMode] = useState<'same' | 'custom'>('same')
+  const [hwpBackupDir, setHwpBackupDir] = useState('')
   const [autoSaveOn, setAutoSaveOn] = useState(false)
   const [autoUpdateCheckOn, setAutoUpdateCheckOn] = useState(true)
   const [defaultApp, setDefaultApp] = useState<DefaultAppStatus | null>(null)
   const [defaultAppBusy, setDefaultAppBusy] = useState(false)
   const [defaultAppFailed, setDefaultAppFailed] = useState(false)
   const [aiPrefs, setAiPrefs] = useState<AiPanelPrefs>(DEFAULT_AI_PANEL_PREFS)
+  const [uiScale, setUiScale] = useState(1)
+  const [docZoom, setDocZoom] = useState<number>(DEFAULT_DOC_ZOOM)
   const [authorName, setAuthorName] = useState<AuthorNameSetting>({ value: '', fallback: '' })
   const [channel, setChannel] = useState<'stable' | 'beta'>('stable')
   const [appVersion, setAppVersion] = useState('')
@@ -1878,6 +1890,18 @@ export function SettingsModal({
         if (alive && format) setHwpFormat(format)
       })
       .catch(() => undefined)
+    void Promise.resolve(window.aiOffice.getHwpBackupDir?.())
+      .then((dir) => {
+        if (!alive) return
+        if (typeof dir === 'string' && dir) {
+          setHwpBackupDir(dir)
+          setHwpBackupMode('custom')
+        } else {
+          setHwpBackupDir('')
+          setHwpBackupMode('same')
+        }
+      })
+      .catch(() => undefined)
     void window.aiOffice.getAutoSaveDefault?.().then((v) => {
       if (alive) setAutoSaveOn(v.on)
     })
@@ -1887,6 +1911,16 @@ export function SettingsModal({
     void window.aiOffice.getAiPanelPrefs?.().then((prefs) => {
       if (alive) setAiPrefs(prefs)
     })
+    void Promise.resolve(window.aiOffice.getUiScale?.())
+      .then((v) => {
+        if (alive && typeof v === 'number') setUiScale(v)
+      })
+      .catch(() => undefined)
+    void Promise.resolve(window.aiOffice.getDocDefaultZoom?.())
+      .then((v) => {
+        if (alive && typeof v === 'number') setDocZoom(v)
+      })
+      .catch(() => undefined)
     void window.aiOffice.getAuthorName?.().then((v) => {
       if (alive) setAuthorName(v)
     })
@@ -1952,6 +1986,17 @@ export function SettingsModal({
     void window.aiOffice.pickDefaultSaveDir?.().then((dir) => {
       if (dir) setSaveDir(dir)
     })
+  }
+
+  const pickHwpBackupDir = () => {
+    void Promise.resolve(window.aiOffice.pickHwpBackupDir?.())
+      .then((dir) => {
+        if (dir) {
+          setHwpBackupDir(dir)
+          setHwpBackupMode('custom')
+        }
+      })
+      .catch(() => undefined)
   }
 
   // Windows only opens the system page; re-read ownership when the user comes back
@@ -2144,6 +2189,48 @@ export function SettingsModal({
                     onPick={(v) => applyDocumentTheme(v as DocTheme)}
                   />
                 </div>
+                <div className="set-field">
+                  <div className="set-field-text">
+                    <div className="set-field-stack">
+                      <div className="set-field-label">{t('setUiScale')}</div>
+                      <div className="set-field-desc">{t('setUiScaleDesc')}</div>
+                    </div>
+                  </div>
+                  <Dropdown
+                    className="set-dd"
+                    value={String(uiScale)}
+                    ariaLabel={t('setUiScale')}
+                    options={UI_SCALE_OPTIONS.map((scale) => ({
+                      value: String(scale),
+                      label: `${Math.round(scale * 100)}%`,
+                    }))}
+                    onPick={(v) => {
+                      setUiScale(Number(v))
+                      void window.aiOffice.setUiScale?.(Number(v)).then(setUiScale)
+                    }}
+                  />
+                </div>
+                <div className="set-field">
+                  <div className="set-field-text">
+                    <div className="set-field-stack">
+                      <div className="set-field-label">{t('setDocZoom')}</div>
+                      <div className="set-field-desc">{t('setDocZoomDesc')}</div>
+                    </div>
+                  </div>
+                  <Dropdown
+                    className="set-dd"
+                    value={String(docZoom)}
+                    ariaLabel={t('setDocZoom')}
+                    options={DOC_ZOOM_PRESETS.map((percent) => ({
+                      value: String(percent),
+                      label: `${percent}%`,
+                    }))}
+                    onPick={(v) => {
+                      setDocZoom(Number(v))
+                      void window.aiOffice.setDocDefaultZoom?.(Number(v)).then(setDocZoom)
+                    }}
+                  />
+                </div>
                 {/* the AI panel rows: AI-only, hidden while AI is off */}
                 {aiOn && (
                   <>
@@ -2307,6 +2394,52 @@ export function SettingsModal({
                     }}
                   />
                 </div>
+                <div className="set-field">
+                  <div className="set-field-text">
+                    <div className="set-field-stack">
+                      <label className="set-field-label">{t('setHwpBackupLocation')}</label>
+                      <div className="set-field-desc">{t('setHwpBackupLocationDesc')}</div>
+                    </div>
+                  </div>
+                  <Dropdown
+                    className="set-dd"
+                    value={hwpBackupMode}
+                    ariaLabel={t('setHwpBackupLocation')}
+                    options={[
+                      { value: 'same', label: t('setHwpBackupSameFolder') },
+                      { value: 'custom', label: t('setHwpBackupCustomFolder') },
+                    ]}
+                    onPick={(v) => {
+                      if (v === 'custom') {
+                        setHwpBackupMode('custom')
+                        if (hwpBackupDir) {
+                          void Promise.resolve(window.aiOffice.setHwpBackupDir?.(hwpBackupDir))
+                            .then((saved) => {
+                              if (saved) setHwpBackupDir(saved)
+                            })
+                            .catch(() => undefined)
+                        }
+                      } else {
+                        setHwpBackupMode('same')
+                        void Promise.resolve(window.aiOffice.setHwpBackupDir?.(null)).catch(
+                          () => undefined,
+                        )
+                      }
+                    }}
+                  />
+                </div>
+                {hwpBackupMode === 'custom' && (
+                  <Field
+                    label={t('setHwpBackupFolder')}
+                    value={hwpBackupDir || t('setHwpBackupFolderEmpty')}
+                    valueTitle={hwpBackupDir || undefined}
+                    action={
+                      <button type="button" className="set-btn" onClick={pickHwpBackupDir}>
+                        {hwpBackupDir ? t('setChange') : t('setHwpBackupChooseFolder')}
+                      </button>
+                    }
+                  />
+                )}
                 {aiOn && <SlidesFontsField focus={target?.field === 'slidesAiFonts'} />}
                 <div className="set-field">
                   <div className="set-field-text">

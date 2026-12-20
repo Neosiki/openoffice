@@ -36,7 +36,7 @@ export const tr = {
   homeHelpRecoveryBody3:
     'Uygulama siz kaydetmeden kapanırsa, bir sonraki açılışta Son kullanılanlar sekmesinin üstünde kurtarma kopyasıyla ilgili bir bildirim görünür. Kopyayı oradan geri yükleyin.',
   homeHelpRecoveryBody4:
-    'Kurtarma kopyalarının ne kadar yer kapladığını Ayarlar > Depolama bölümünde görebilir ve onları temizleyebilirsiniz.',
+    'Kurtarma kopyalarının ne kadar yer kapladığını Ayarlar > Depolama ve yedekler bölümünde görebilir ve onları temizleyebilirsiniz.',
 
   homeHelpShareTitle: 'Paylaşma ve alma',
   homeHelpShareBody1:
@@ -83,4 +83,26 @@ export const tr = {
     'Başta kapalı olan, API anahtarı ya da ücretsiz bir bağlantıyla çalışan bir yapay zekâ yardımcısı.',
   homeHelpNew010Mobile:
     'Dosya paylaşma ve alma, HWP için okuma görünümü, karşılama rehberi, depolama yönetimi ve okurken ekranı açık tutma.',
+  homeHelpNew106Ai:
+    'Yapay zekâ paneli adımlarını ve yanıtını hemen gösterir; değişen her yere tek tek bakabilirsiniz. Sohbetler her belge için bu cihazda kalır.',
+  homeHelpNew106Settings:
+    'Ayarlar artık kısa bir ilk ekrandan ve gruplanmış alt ekranlardan oluşuyor.',
+  homeHelpNew106Hwp:
+    'Hangul: Art arda yazılan metin tek geri almayla silinir ve yazarken paragrafın altındaki boşluk artık kaybolmaz.',
+  homeHelpNew106PdfSigned: 'PDF: İmzalı bir PDF’nin üzerine yazmadan önce size sorulur.',
+  homeHelpNew105SolarFree:
+    'Solar Free: oturum açmadan ve API anahtarı olmadan günde 100 sohbete kadar ücretsiz yapay zekâ. Yapay zekâyı açın, ardından Ayarlar’daki yapay zekâ bölümünden veya bir belgenin yapay zekâ panelinden başlatın.',
+  homeHelpNew105Word:
+    'Word: Henüz kaydetmediğiniz değişiklikler artık düzenlemeden çıktıktan sonra da sayfalarda görünür.',
+  homeHelpNew105Epub:
+    'EPUB: Sayfa numaraları ve oklar koyu zeminde net görünür, aradığınız sözcük vurgulanır.',
+  homeHelpNew105Landscape: 'Telefon yatayken yazdığınız satır klavyenin üstünde görünür kalır.',
+  homeHelpNew105Recovery:
+    'Kaydettiğiniz veya değişikliklerini geri aldığınız bir belge için kurtarma kopyası bildirimi artık kalmaz.',
+  homeHelpNew105ScreenReader:
+    'Ekran okuyucular Ayarlar’daki anahtarların adlarını ve karşılama rehberinin metnini okur.',
+  homeHelpNew105SharedText:
+    'Başka bir uygulamadan paylaşılan metin yeni bir Markdown belgesi olarak açılır.',
+  homeHelpNew105FontSize:
+    'Sistem yazı boyutunu büyütmek artık Word belgesinin sayfalarını ve satırlarını değiştirmez. Uygulamanın yazıları yine büyür.',
 } as const satisfies Record<keyof typeof zh, string>

@@ -44,4 +44,6 @@ export const vi = {
     'Xác minh bản nộp thất bại ({before} → {after} trang). Hãy thử lưu ở định dạng HWPX.',
   submissionFailedExport: 'Không thể tạo bản nộp: {error}',
   submissionFailedWrite: 'Không thể lưu bản nộp: {error}',
+  submissionFailedBackupDir:
+    'Không thể lưu bản nộp vì không tìm thấy hoặc không thể ghi vào thư mục sao lưu đã chỉ định: {error}',
 } satisfies Record<keyof typeof zh, string>

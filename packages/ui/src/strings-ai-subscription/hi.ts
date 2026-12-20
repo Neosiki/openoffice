@@ -199,4 +199,103 @@ export const hi = {
     'AI पैनल और एजेंट मोड में आधिकारिक Antigravity CLI ACP प्रोटोकॉल से चलता है। Google की शर्तों के अनुसार Google के कर्मचारी और ठेकेदार भेजी-पाई गई सामग्री देख सकते हैं और उसका उपयोग Google उत्पाद सुधारने में हो सकता है, इसलिए गोपनीय सामग्री न भेजें। सुधार के लिए उपयोग Antigravity सेटिंग्स में तय होता है। केवल 18 वर्ष या उससे अधिक आयु के लिए। इस ऐप से चलाने पर प्लान की सीमा पार होने के बाद भी AI क्रेडिट खर्च नहीं होते।',
   errChatOnly:
     '{provider} कनेक्शन केवल AI चैट में काम करता है। इस काम के लिए सेटिंग्स → AI में दूसरा AI चुनें।',
+  freeSolarDesc:
+    'बिना साइन-इन और बिना API कुंजी के रोज़ 100 तक मुफ़्त बातचीत। लंबा काम कई बातचीत के बराबर गिना जा सकता है। यह तभी इस्तेमाल होता है जब चालू हो, और कोई दूसरा AI अपने-आप इस पर नहीं आता।',
+  freeSolarTurnOn: 'चालू करें',
+  freeSolarTurnOff: 'बंद करें',
+  freeSolarOn: 'चालू',
+  freeSolarOff: 'बंद',
+  freeSolarStarting: 'शुरू हो रहा है…',
+  freeSolarQuota: 'आज बची मुफ़्त बातचीत: {remaining}/{limit} (कोरिया समय की आधी रात को रीसेट)',
+  freeSolarPrivacy:
+    'चालू रहने पर आपकी बातचीत और इस इंस्टॉलेशन का मुफ़्त उपयोग टोकन Solar Free सेवा को भेजा जाता है। सेवा कनेक्शन के पते से देश और नेटवर्क तय करती है। वैकल्पिक सहमति न देने पर बातचीत सहेजी नहीं जाती।',
+  errSolarDaily: 'आज की मुफ़्त बातचीत खत्म हो गई। कोरिया समय की आधी रात को रीसेट होगी।',
+  errSolarDailyReset: 'आज की मुफ़्त बातचीत खत्म हो गई। {time} से फिर इस्तेमाल कर सकते हैं।',
+  errSolarNetworkDaily:
+    'इस नेटवर्क का आज का मुफ़्त उपयोग खत्म हो गया। दूसरा नेटवर्क इस्तेमाल करें या कोरिया समय की आधी रात के बाद फिर कोशिश करें।',
+  errSolarMonth: 'इस महीने का Solar Free कोटा खत्म हो गया। अगले महीने फिर इस्तेमाल कर सकते हैं।',
+  errSolarShared:
+    'आज कई नेटवर्क से इस्तेमाल होने के कारण इस नेटवर्क पर मुफ़्त उपयोग सीमित है। आज जिन नेटवर्क पर आप इसे चला चुके हैं, वहाँ यह चलता रहेगा।',
+  errSolarTooNew: 'मुफ़्त उपयोग कुछ समय के लिए सीमित है। कुछ घंटों बाद फिर कोशिश करें।',
+  errSolarRevoked:
+    'मुफ़्त उपयोग की अनुमति वापस ले ली गई। सेटिंग → AI में Solar Free फिर से चालू करें।',
+  errSolarRegion: 'अभी विदेश से Solar Free नया शुरू नहीं किया जा सकता। बाद में फिर कोशिश करें।',
+  errSolarNetwork: 'इस नेटवर्क (क्लाउड या होस्टिंग) पर Solar Free इस्तेमाल नहीं किया जा सकता।',
+  errSolarInstallLimit:
+    'इस नेटवर्क पर बहुत सारे इंस्टॉलेशन ने मुफ़्त उपयोग शुरू किया है। कल फिर कोशिश करें।',
+  errSolarPaused: 'Solar Free रुका हुआ है। अगली बार ऐप शुरू होने पर फिर जाँचा जाएगा।',
+  errSolarInstallsPaused: 'अभी Solar Free शुरू नहीं किया जा सकता। बाद में फिर कोशिश करें।',
+  errSolarTooLarge: 'सामग्री बहुत लंबी है। बातचीत छोटी करके फिर कोशिश करें।',
+  errSolarRejected: 'अनुरोध संसाधित नहीं हो सका। सामग्री छोटी करें या चित्र हटाकर फिर कोशिश करें।',
+  errSolarFailed: 'अनुरोध संसाधित नहीं हो सका।',
+  errSolarUnavailable: 'एक अस्थायी त्रुटि हुई। थोड़ी देर में फिर कोशिश करें।',
+  errSolarUnreachable: 'Solar Free से जुड़ नहीं सका। इंटरनेट कनेक्शन जाँचें।',
+  errSolarOffTopic:
+    'Solar Free केवल इस ऐप में दस्तावेज़ के काम के लिए है। अपने दस्तावेज़ से जुड़ा अनुरोध भेजें।',
+  connectFreeSolarTitle: 'Solar Free बंद है',
+  connectFreeSolarBody:
+    'बिना साइन-इन तुरंत इस्तेमाल करने के लिए सेटिंग → AI में Solar Free चालू करें। आप कोई दूसरा AI भी चुन सकते हैं।',
+  freeSolarQuotaLine: 'आज {limit} में से {remaining} मुफ़्त बातचीत बची हैं',
+  freeSolarQuotaTip: 'आज {remaining} मुफ़्त बातचीत बची हैं',
+  freeSolarStatusOn: 'जुड़ा है',
+  freeSolarStatusInUse: 'जुड़ा है · इस्तेमाल में',
+  freeSolarStatusOff: 'जुड़ा नहीं',
+  freeSolarBadgeFree: 'मुफ़्त',
+  freeSolarBadgeKey: 'अपनी कुंजी',
+  freeSolarKeyOpen: 'अपनी Upstage कुंजी इस्तेमाल करें',
+  freeSolarKeyTitle: 'Upstage API कुंजी',
+  freeSolarKeyMake: 'कुंजी बनाएँ',
+  freeSolarKeyConnect: 'जोड़ें',
+  freeSolarKeyCost: 'अपनी Upstage कुंजी से इस्तेमाल करने पर आपके Upstage खाते से शुल्क लगता है।',
+  freeSolarKeyInUse: 'आपकी Upstage कुंजी · कोई दैनिक सीमा नहीं, शुल्क आपके Upstage खाते से',
+  freeSolarKeyDisconnect: 'कुंजी हटाएँ',
+  freeSolarKeyInvalid: 'यह कुंजी इस्तेमाल नहीं की जा सकती। जाँचें कि पूरी कुंजी कॉपी हुई है।',
+  freeSolarKeyNetwork: 'कुंजी जाँची नहीं जा सकी। इंटरनेट कनेक्शन जाँचकर फिर दबाएँ।',
+  freeSolarOtherAi: 'दूसरी AI सेटिंग',
+  freeSolarExhausted:
+    'आज की {limit} Solar Free बातचीत खत्म हो गईं। {time} से फिर मुफ़्त इस्तेमाल कर सकते हैं।',
+  freeSolarStartTitle: 'Solar Free के साथ शुरू करें',
+  freeSolarStartBody:
+    'न कुंजी, न साइन-अप, रोज़ 100 बातचीत तक मुफ़्त। लंबा काम कई बातचीत के बराबर गिना जा सकता है। AI को भेजी गई सामग्री Upstage को जाती है; वैकल्पिक सहमति न देने पर बातचीत सहेजी नहीं जाती।',
+  guideOtherFreeTitle: 'दूसरा मुफ़्त AI जोड़ें',
+  guideOtherFreeBody: 'OpenRouter या Google Gemini जोड़ें।',
+  freeSolarSectionTitle: 'मुफ़्त में इस्तेमाल करें',
+  freeSolarSectionBody:
+    'सदस्यता के बिना भी आप मुफ़्त AI जोड़कर तुरंत इस्तेमाल कर सकते हैं। रोज़ की एक सीमा है।',
+  freeSolarProvidedBy: 'Upstage द्वारा दिया गया मुफ़्त AI',
+  freeSolarOfferTitle: 'क्या अभी Solar Free से भेजें?',
+  freeSolarOfferBody:
+    'बिना साइन इन के दिन में 100 बातचीत तक मुफ़्त। लंबा काम कई बातचीत के बराबर गिना जा सकता है। भेजी गई सामग्री Upstage को जाती है; वैकल्पिक सहमति न देने पर बातचीत सहेजी नहीं जाती।',
+  freeSolarOfferSend: 'Solar Free से भेजें',
+  freeSolarOfferOther: 'दूसरा AI जोड़ें',
+  // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
+  freeSolarCollector: 'संग्रहकर्ता: Upstage',
+  freeSolarNoticeLead:
+    'Solar Free देने के लिए नीचे दी गई जानकारी आपकी सहमति हो या न हो, अपने-आप एकत्र की जाती है।',
+  freeSolarNoticeItems:
+    'मद: कनेक्शन जानकारी (IP), ऐप इंस्टॉलेशन टोकन, सेवा उपयोग का रिकॉर्ड\nउद्देश्य: Solar Free प्रमाणीकरण, उपयोग सीमा का प्रबंधन, दुरुपयोग की रोकथाम\nरखने की अवधि: 1 वर्ष',
+  freeSolarPrivacyPolicy: 'गोपनीयता नीति',
+  freeSolarDataLead:
+    'आपकी बातचीत तभी सहेजी जाती है जब आप नीचे के दोनों मदों पर सहमति दें। सहमति न देने पर बातचीत सिर्फ़ जवाब बनाने में इस्तेमाल होती है और सहेजी नहीं जाती।',
+  freeSolarDataAll: 'सभी वैकल्पिक मदों पर सहमति',
+  freeSolarDataUse: '[वैकल्पिक] 1. बातचीत के उपयोग की सहमति',
+  freeSolarDataUseDetail:
+    'आपकी बातचीत (अनुरोध और जवाब) सहेजी जाती है और सेवा जाँच, मॉडल मूल्यांकन और मॉडल प्रशिक्षण में इस्तेमाल होती है।\nरखने की अवधि: 1 वर्ष\nजिन मॉडलों के प्रशिक्षण में इसका उपयोग हो चुका है, वे हटाए नहीं जाते।\nआप सहमति देने से मना कर सकते हैं; मना करने से Solar Free के उपयोग पर कोई रोक नहीं लगती।',
+  freeSolarDataUseTerms: 'सेवा की शर्तें, अनुच्छेद 22',
+  freeSolarDataPersonal: '[वैकल्पिक] 2. व्यक्तिगत जानकारी के संग्रह और उपयोग की सहमति',
+  freeSolarDataPersonalDetail:
+    'मद: आपकी बातचीत में मौजूद व्यक्तिगत जानकारी\nउद्देश्य: सेवा जाँच, मॉडल मूल्यांकन, मॉडल प्रशिक्षण\nफ़ोन नंबर, ईमेल जैसी व्यक्तिगत जानकारी सहेजने से पहले छिपा दी जाती है।\nरखने की अवधि: 1 वर्ष\nआप सहमति देने से मना कर सकते हैं; मना करने से Solar Free के उपयोग पर कोई रोक नहीं लगती।',
+  freeSolarDataDetails: 'विवरण',
+  freeSolarDataWithdraw:
+    'आप सेटिंग्स में इसे कभी भी बंद कर सकते हैं। बंद करने के बाद आगे कुछ नहीं सहेजा जाता, और सहेजा गया मूल डेटा 5 दिन बाद हटा दिया जाता है।',
+  freeSolarDataNoDrive:
+    'जब तक सहमति चालू है, Google Drive की फ़ाइलें Solar Free को नहीं भेजी जातीं।',
+  freeSolarDataAgreedOn: '{date} को सहमति दी',
+  freeSolarDataWithdrawn:
+    'अब से कुछ नहीं सहेजा जाएगा। सहेजा गया मूल डेटा 5 दिन में हटा दिया जाएगा।',
+  freeSolarMinAge:
+    'Solar Free केवल 14 वर्ष या उससे अधिक आयु के लोगों के लिए है। 14 वर्ष से कम आयु में कानूनी अभिभावक की सहमति ज़रूरी है।',
+  freeSolarTermsName: 'Upstage की सेवा की शर्तों',
+  freeSolarTermsPress: '[{button}] दबाने पर माना जाएगा कि आप {terms} से सहमत हैं।',
+  // every language but Korean carries the English text until then
 } satisfies Record<keyof typeof zh, string>

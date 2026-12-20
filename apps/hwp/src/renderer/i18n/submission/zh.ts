@@ -37,4 +37,5 @@ export const zh = {
     '提交版校验失败，已取消保存（{before} 页 → {after} 页）。请改用 HWPX 格式重试。',
   submissionFailedExport: '无法生成提交版：{error}',
   submissionFailedWrite: '无法保存提交版：{error}',
+  submissionFailedBackupDir: '由于找不到指定的备份文件夹或无法写入，未保存提交副本：{error}',
 }

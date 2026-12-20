@@ -239,6 +239,28 @@ describe('the mind map print layout channels', () => {
     expect(progress.length).toBeGreaterThan(0)
   })
 
+  it('print the page itself to an in-app printer when no option rearranges it', async () => {
+    const answer = await invoke(channels.print, {
+      options: createDefaultOptions(),
+      editor: JOB,
+      job: { deviceName: 'Office' },
+    })
+    expect(answer).toEqual({ ok: true })
+    // one window, no job PDF and no pictures; macOS sends its in-app jobs as a PDF
+    if (process.platform === 'darwin') return
+    expect(mocks.windows).toHaveLength(1)
+    const win = mocks.windows[0]!
+    expect(win.html).toBe(JOB.html)
+    expect(win.pdfOptions).toBeNull()
+    expect(win.beside).toEqual([{ file: 'print.html', allowed: true }])
+    expect(win.printOptions).toMatchObject({
+      silent: true,
+      deviceName: 'Office',
+      landscape: true,
+      pageSize: { width: 210_000, height: 297_000 },
+    })
+  })
+
   it('save the arranged PDF under the name the PDF export offers: four landscape A4 tiles', async () => {
     const target = join(dir, 'poster.pdf')
     mocks.showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: target })

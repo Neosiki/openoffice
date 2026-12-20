@@ -37,6 +37,7 @@ openoffice/
 │   │   ├── editor-choice.md       ← 편집기 고르기와 AI 끄기 계획(1단계 구현됨, 2단계·관리자 정책 자리)
 │   │   ├── epub-editor.md         ← EPUB 편집기 계획(구현됨, 사람 확인 남음)
 │   │   ├── hwp-format-copy.md     ← 한글 모양 복사(서식 복사) 분석·설계(1단계 구현됨, 사람 확인 남음)
+│   │   ├── image-editor.md        ← 이미지 뷰어와 편집기 계획(1판 구현됨, 배포는 더 시험한 뒤)
 │   │   ├── live-split.md          ← 한 문서를 두 화면에서 함께 고치기(창 나누기) 계획(방향 확정, 한글부터)
 │   │   ├── md-to-hwp.md           ← 마크다운을 한글 문서로 옮기기 계획(1~4단계 구현됨, 사람 확인 남음)
 │   │   ├── mobile.md              ← 모바일 앱(Android·iOS, Tauri 2) 계획(1차 구현됨, 실기기 확인 남음)
@@ -49,7 +50,8 @@ openoffice/
 │   │   ├── print-upgrade.md       ← 인쇄 기능 고도화 계획(구현됨, 사람 확인 남음)
 │   │   ├── project-folder.md      ← 프로젝트 폴더(AI 맥락을 폴더 단위로) 계획(확정)
 │   │   ├── skills-v2.md           ← 스킬 고도화(만들기·고치기·나누기·스킬 모음) 계획(방향 확정)
-│   │   └── update-details.md      ← 업데이트 상세 내역 표시 계획(확정)
+│   │   ├── update-details.md      ← 업데이트 상세 내역 표시 계획(확정)
+│   │   └── video-editor.md        ← 영상 편집기 계획(들이기로 확정, 배포는 오래 시험한 뒤)
 │   └── tracking/
 │       ├── status.md              ← 된 것과 남은 것
 │       ├── findings.md            ← 풀리지 않은 문제
@@ -70,6 +72,8 @@ openoffice/
 │   ├── epub/AGENTS.md             ← 전자책(EPUB) 편집기: 읽기, 책 화면에서 고치기, 책 번역
 │   ├── diagram/AGENTS.md          ← 다이어그램 편집기(draw.io 본체를 PC 안에서만 띄움)
 │   ├── whiteboard/AGENTS.md       ← 화이트보드 편집기(`.whiteboard`, Excalidraw 가져오기, PDF 배경)
+│   ├── image/AGENTS.md            ← 이미지 뷰어와 편집기(배포 전 시험 중, 설치본에서는 꺼짐)
+│   ├── video/AGENTS.md            ← 영상 편집기(배포 전 시험 중, 설치본에서는 꺼짐)
 │   └── mobile/AGENTS.md           ← 모바일 앱(Android·iOS, Tauri 2 Mobile, 한글·마크다운·AI 도우미)
 ├── packages/
 │   ├── mobile-bridge/AGENTS.md    ← 모바일 어댑터(Tauri 전송, 세션 상태, 보기/편집 게이트, HWP·마크다운·AI 브리지)
@@ -94,6 +98,7 @@ openoffice/
 │   ├── epub-engine/AGENTS.md      ← EPUB 엔진(열기, 블록 지도, 범위 바꾸기 저장, 책 번역과 결과 책)
 │   ├── drawio-model/AGENTS.md     ← 다이어그램 파일 모델(읽기 표, 연산)
 │   ├── whiteboard-engine/AGENTS.md ← 화이트보드 핵심 엔진(Rust WASM: `.whiteboard` ZIP, 편집 계획, 템플릿, Excalidraw 가져오기)
+│   ├── image-engine/AGENTS.md    ← 사진·그림 편집 엔진(Rust WASM: 레이어, 편집 명령, 되돌리기, 필터, 파일 읽기·쓰기)
 │   ├── doc-rules/AGENTS.md        ← 행정문서 형식 규칙(자료)과 순수 판정 함수
 │   ├── file-parse/AGENTS.md       ← 첨부·검색용 파일 읽기(`ieum-parse-sidecar` Rust), 다른 파일로 읽을 때의 가리기
 │   ├── hwp5-wasm/AGENTS.md        ← HWP 5 OLE2 컨테이너·레코드 처리(Rust WASM)
@@ -112,7 +117,7 @@ openoffice/
 
 1. **구독 프로그램의 로그인 정보에 손대지 않는다.** Codex의 로그인 파일(`~/.codex/auth.json`), Claude의 로그인 저장소, Antigravity의 OS 키링·`~/.gemini` 인증 정보를 읽거나 복사하거나 저장하는 코드를 쓰지 않는다. 시험이나 디버깅 중에도 마찬가지다. 앱 화면에 Claude·ChatGPT·Google 로그인 양식을 만들지 않고, 각 회사의 프로그램을 고치지 않는다. 예외는 하나다. ChatGPT 직접 연결(결정 0081)은 앱이 OpenAI에 자기 이름으로 등록해 받은 토큰을 시스템 브라우저 로그인으로 받아 봉인해 보관한다. 그 토큰은 이 앱의 것이고, 프로그램의 로그인을 빌리지 않는다.
 2. **AI 대화를 요금이 나가는 연결로 스스로 바꾸지 않는다.** 키 제공자와 종량 로그인은 사용자가 직접 골랐을 때만 대화에 쓰인다. 막히면 멈추고 알린다.
-3. **구독 프로그램은 앱이 끌 수 있는 도구를 모두 끈 채로, 셸 없이, 앱보다 오래 살지 않게 실행한다.** Claude는 프로그램이 보고한 도구가 정해 둔 목록과 같을 때만 진행한다. 일반 대화와 모델 목록은 0개, 문서 편집 차례는 앱이 받을 답의 형식을 맡는 `StructuredOutput` 하나다(결정 0082). Codex는 끌 수 없는 자체 도구를 읽기 전용으로 가둔다. 프로그램은 실제 실행 파일로 직접 띄우고, 중단·종료 때 하위 프로세스까지 끝낸다. 예외는 둘이다. 하나는 에이전트 모드다(결정 0032). 사람이 고른 프로젝트 폴더에서만 정해 둔 도구를 켜고, 프로그램이 보고한 도구가 그 목록과 같을 때만 진행하며, 모든 권한 요청은 앱의 판단(`agentPolicyVerdict`)이나 사람의 답을 거친다. 에이전트 창의 "정해 둔 목록"에는 사람이 허락한 사용자 MCP 서버의 도구를 앱이 그 세션에 중계해 내놓은 것도 든다(결정 0100). 다른 하나는 그림 한 장을 위한 일회용 Codex 스레드에서 그림 도구 하나만 켜는 것이다(결정 0145). 나머지 잠금은 채팅과 같다. 기본 AI 창의 프로그램이 가진 도구 목록은 그대로다. 셸 없는 실행, 정리된 환경, 하위 프로세스까지의 종료는 그대로다. 따로, 한글 편집기 기본 AI 창의 "설계서로 문서 만들기"는 구독 프로그램이 아니라 앱에 든 Python으로 한글 고수의 고정 명령을 실행한다(결정 0234). AI는 설계서만 넘기고, 구독 프로그램의 도구 목록은 바뀌지 않는다.
+3. **구독 프로그램은 앱이 끌 수 있는 도구를 모두 끈 채로, 셸 없이, 앱보다 오래 살지 않게 실행한다.** Claude는 프로그램이 보고한 도구가 정해 둔 목록과 같을 때만 진행한다. 일반 대화와 모델 목록은 0개, 문서 편집 차례는 앱이 받을 답의 형식을 맡는 `StructuredOutput` 하나다(결정 0082). Codex는 끌 수 없는 자체 도구를 읽기 전용으로 가둔다. 프로그램은 실제 실행 파일로 직접 띄우고, 중단·종료 때 하위 프로세스까지 끝낸다. 예외는 셋이다. 첫째는 에이전트 모드다(결정 0032). 사람이 고른 프로젝트 폴더에서만 정해 둔 도구를 켜고, 프로그램이 보고한 도구가 그 목록과 같을 때만 진행하며, 모든 권한 요청은 앱의 판단(`agentPolicyVerdict`)이나 사람의 답을 거친다. 에이전트 창의 "정해 둔 목록"에는 사람이 허락한 사용자 MCP 서버의 도구를 앱이 그 세션에 중계해 내놓은 것도 든다(결정 0100). 둘째는 그림 한 장을 위한 일회용 Codex 스레드에서 그림 도구 하나만 켜는 것이고(결정 0145), 셋째는 사람이 시킨 그림 한 장을 위한 일회용 Antigravity 세션에서 그림 도구 하나만 켜는 것이다(결정 0248). 둘 다 나머지 잠금은 채팅과 같다. 기본 AI 창의 프로그램이 가진 도구 목록은 그대로다. 셸 없는 실행, 정리된 환경, 하위 프로세스까지의 종료는 그대로다. 따로, 한글 편집기 기본 AI 창의 "설계서로 문서 만들기"는 구독 프로그램이 아니라 앱에 든 Python으로 한글 고수의 고정 명령을 실행한다(결정 0234). AI는 설계서만 넘기고, 구독 프로그램의 도구 목록은 바뀌지 않는다.
 4. **문서 엔진의 동작과 문서 안에 저장되는 식별자를 바꾸지 않는다.** 저장·내보내기 결과는 원본과 같아야 하고, 원본 프로그램과 문서를 주고받을 수 있어야 한다.
 5. **코드 내부 이름을 바꾸지 않고, 원본이 PC에 등록한 것을 건드리지 않는다.** `@genoffice/*`, `GENOFFICE_*`는 그대로다. `genoffice` 명령어와 `~/.genoffice`는 읽지도 고치지도 않는다. `LICENSE`, `NOTICE`, 출처 표시는 남긴다.
 
@@ -137,7 +142,9 @@ openoffice/
 | HWP 5 컨테이너·레코드 처리(`hwp5-wasm`)를 고친다       | `packages/hwp5-wasm/AGENTS.md`, `docs/operations.md`의 "HWP 5 컨테이너 WASM(`hwp5-wasm`) 다시 빌드하기"  |
 | 마인드맵 파일의 열기·저장을 고친다                     | `packages/xmind-engine/AGENTS.md`. 바뀐 것이 없는 저장은 원본 바이트 그대로다                            |
 | 다이어그램 편집기·draw.io 묶음을 고친다                | `apps/diagram/AGENTS.md`, `vendor/drawio/README.md`, 결정 0103                                           |
+| 영상 편집기·편집 도구 묶음을 고친다                    | `apps/video/AGENTS.md`, `vendor/video-kit/README.md`, `vendor/speech-kit/README.md`, 결정 0247·0250      |
 | 화이트보드 편집기·화이트보드 엔진(Rust WASM)을 고친다  | `apps/whiteboard/AGENTS.md`, `packages/whiteboard-engine/AGENTS.md`, `docs/operations.md`의 WASM 재빌드  |
+| 이미지 편집기·이미지 엔진(Rust WASM)을 고친다          | `apps/image/AGENTS.md`, `packages/image-engine/AGENTS.md`, `docs/operations.md`의 WASM 재빌드            |
 | 설정 파일의 값을 더하거나 읽는 방식을 바꾼다           | `docs/engineering-notes.md`의 "설정 파일", `docs/contracts.md`의 "설정 파일"                             |
 | 원본의 변경을 받아온다                                 | `docs/operations.md`의 "원본의 개선 받아오기". 끝나면 `npm run check:no-genspark`                        |
 | 문서 엔진 패키지를 고쳐야 할 것 같다                   | 멈추고 사람에게 묻는다. 그 패키지의 `AGENTS.md`를 읽는다                                                 |

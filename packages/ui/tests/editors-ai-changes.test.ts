@@ -2,7 +2,7 @@
  * Every editor tells what an AI run changed with the same card, and none
  * keeps the receipts it had before (a toolbar rollback button, a snapshot
  * strip above the composer, an "N applied" chip). This guard reads the
- * renderer sources of the ten editors.
+ * renderer sources of these editors.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -22,6 +22,7 @@ const EDITORS = [
   'hwp',
   'epub',
   'diagram',
+  'image',
 ] as const
 
 /** the receipts the editors used before the shared card */

@@ -13,6 +13,7 @@ export type AiProtocol =
   | 'claude-code-cli'
   | 'chatgpt-responses'
   | 'antigravity-acp'
+  | 'upstage-free'
 
 export interface ProviderCapabilities {
   /** How the provider authenticates: user key, a local subscription CLI, or the app's own ChatGPT sign-in. */
@@ -22,6 +23,7 @@ export interface ProviderCapabilities {
     | 'claude-subscription'
     | 'chatgpt-plan'
     | 'antigravity-subscription'
+    | 'free-partner-token'
   /** chat models accept image input (declarative; for custom endpoints it is assumed, not known) */
   vision: boolean
 }
@@ -462,6 +464,14 @@ export const AI_PROVIDER_ADAPTERS: Record<AiProviderId, ProviderAdapter> = {
     resolveEndpoint: opencodeEndpoint('https://api.commandcode.ai/provider', {
       anthropic: /^claude-/,
     }),
+  },
+  'upstage-free': {
+    meta: metaOf('upstage-free'),
+    // no images on this path: the model refuses them (the service's chat rules)
+    capabilities: { auth: 'free-partner-token', vision: false },
+    resolveEndpoint() {
+      return { protocol: 'upstage-free', baseUrl: '' }
+    },
   },
   custom: {
     meta: metaOf('custom'),

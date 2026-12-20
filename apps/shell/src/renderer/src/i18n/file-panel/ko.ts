@@ -20,4 +20,5 @@ export const ko = {
   noRecent: '최근 문서가 없습니다',
   searching: '찾는 중…',
   quickLook: '빠른 미리보기',
+  deleteFile: '휴지통으로 이동',
 } satisfies Record<keyof typeof zh, string>

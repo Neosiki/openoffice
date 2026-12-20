@@ -41,6 +41,14 @@ export interface PageSystemPromptOptions {
 export const TEMPLATE_DEVICES_EXEMPTION =
   '- Exception for this deck, whose style is a design template the user chose: where the deck style prescribes one of the devices banned above as a signature device (a colored bar on top of cards, an accent bar on the left of cards, a small bar beside a title, decorative corner blocks/short lines), draw that device exactly as the style prescribes. The template wins over the ban for that device only, and only where the style prescribes it. Every other rule still applies: no emoji, no placeholders, no fake photos, no rainbow cards, and all the layout rules.'
 
+/**
+ * The table element, told only to a deck with a design template: the request without one
+ * keeps the text it always had.
+ */
+export const TEMPLATE_TABLE_FORMAT =
+  '- Table, a fourth element type: {"type":"table","x":72,"y":184,"w":1136,"h":300,"colWidths":[420,358,358],"rowHeights":[60,80,80,80],"font":"Font Name","sizePt":20,"color":"#RRGGBB","padX":20,"header":{"fill":"#RRGGBB","color":"#RRGGBB","bold":true},"bandFill":"#RRGGBB","rule":{"color":"#RRGGBBAA","widthPt":0.75,"where":"bottom"},"rows":[["Item","Before","After"],["Visitors","210",{"text":"268","bold":true,"color":"#RRGGBB"}]]}\n' +
+  '  Use it for every table; never draw one from shapes and text boxes. It becomes a native table the user can edit in PowerPoint. A cell is a string, or {"text",...} with its own bold/color/fill/align when it differs. font, sizePt, color, align and valign (default middle) are the table defaults; header styles the first row, bandFill tints every second body row, rule draws a line under every row ("where":"all") or only the last ("bottom"); leave out what the deck style does not use. One line of 20pt text needs a row of at least 52px. The style, the colors and the layout rules apply to it like to any text.'
+
 const LINEAR_GRADIENT =
   '{"kind":"linear","angleDeg":45,"stops":[{"offset":0,"color":"#112233"},{"offset":1,"color":"#ABCDEF"}]}'
 
@@ -119,6 +127,8 @@ export function buildPageSystemPrompt({
     '- One primary + one secondary accent color for the whole page; even when comparing multiple entities, do not give each a different color (no rainbow cards).\n' +
     '- No decorative corner blocks/short lines; decorative elements must be consistent in position and style across the deck.\n' +
     '- Do not turn every page into a "shape + bold subtitle + description" list; the cover must not be a flat one-line title + subtitle layout — it needs a visual anchor (large color block/geometric composition/huge number/hero image).'
-  const prompt = templateDevices ? `${sys}\n${TEMPLATE_DEVICES_EXEMPTION}` : sys
+  const prompt = templateDevices
+    ? `${sys}\n${TEMPLATE_DEVICES_EXEMPTION}\n${TEMPLATE_TABLE_FORMAT}`
+    : sys
   return templateEffects?.length ? `${prompt}\n\n${effectFormat(templateEffects)}` : prompt
 }

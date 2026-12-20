@@ -1,7 +1,7 @@
 import type { zh } from './zh'
 
 export const fr = {
-  pdfDropPagesAdded: 'Pages insérées : {n}',
+  pdfDropPagesAdded: 'Pages insérées et enregistrées : {n}',
   pdfDropSkipped: 'Fichiers non insérés : {n}',
   pdfDropNone: 'Aucun des fichiers déposés n’est un PDF ou une image pouvant être inséré.',
   pdfDropPwBody:

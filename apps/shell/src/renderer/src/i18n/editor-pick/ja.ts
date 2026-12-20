@@ -26,7 +26,8 @@ export const ja = {
   itemHtml: 'HTML',
   itemMindmap: 'マインドマップ',
   itemDiagram: 'ダイアグラム',
-  itemWhiteboard: "ホワイトボード",
+  itemWhiteboard: 'ホワイトボード',
   itemHwp: 'HWP（ハングル）',
   itemEpub: '電子書籍（EPUB）',
+  itemImage: '画像',
 } satisfies Record<keyof typeof zh, string>

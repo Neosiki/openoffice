@@ -446,6 +446,7 @@ PDF no tiene menú propio, así que todas las combinaciones de abajo siguen la p
 | Deshacer                   | ⌘Z    | Ctrl+Z          |
 | Rehacer                    | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Buscar (abrir la búsqueda) | ⌘F    | Ctrl+F          |
+| Reemplazar                 | ⌃H    | Ctrl+H          |
 | Imprimir                   | ⌘P    | Ctrl+P          |
 
 Deshacer y Rehacer avanzan por el historial del documento; cuando el cursor está en un campo de texto, le dejan `⌘Z` a ese campo. `⌘P` abre el mismo cuadro de diálogo de impresión de la aplicación que el botón Imprimir de la barra de herramientas.
@@ -703,25 +704,30 @@ Estas teclas funcionan cuando la pestaña HWP/HWPX está delante y el documento 
 
 ### Tabla
 
-| Acción                                  | macOS        | Windows / Linux        |
-| --------------------------------------- | ------------ | ---------------------- |
-| Agregar fila/columna                    | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
-| Eliminar fila/columna                   | ⌥⌫           | Alt+Delete             |
-| Dividir celda                           | F5 → S       | F5 → S                 |
-| Combinar celdas                         | F5 → M       | F5 → M                 |
-| Propiedades de tabla/celda              | F5 → P       | F5 → P                 |
-| Bordes / sombreado, cada celda          | F5 → L / C   | F5 → L / C             |
-| Bordes / sombreado, celdas como una     | F5 → B / F   | F5 → B / F             |
-| Igualar alto de fila / ancho de columna | F5 → H / W   | F5 → H / W             |
-| Relleno automático de la tabla          | F5 → A       | F5 → A                 |
-| Volver a editar la celda                | F5 → ⏎       | F5 → Enter             |
-| Sangría francesa rápida (en una celda)  | ⌃⇧⇥          | Ctrl+Shift+Tab         |
-| Suma del bloque                         | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
-| Promedio del bloque                     | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
-| Producto del bloque                     | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
-| Dividir tabla                           | ⌃N, A        | Ctrl+N, A              |
-| Unir tablas                             | ⌃N, Z        | Ctrl+N, Z              |
-| Fórmula de cálculo                      | ⌃N, F        | Ctrl+N, F              |
+| Acción                                                            | macOS           | Windows / Linux        |
+| ----------------------------------------------------------------- | --------------- | ---------------------- |
+| Agregar fila/columna                                              | ⌥⏎ / ⌥Insert    | Alt+Enter / Alt+Insert |
+| Eliminar fila/columna                                             | ⌥⌫              | Alt+Delete             |
+| Dividir celda                                                     | F5 → S          | F5 → S                 |
+| Combinar celdas                                                   | F5 → M          | F5 → M                 |
+| Propiedades de tabla/celda                                        | F5 → P          | F5 → P                 |
+| Bordes / sombreado, cada celda                                    | F5 → L / C      | F5 → L / C             |
+| Bordes / sombreado, celdas como una                               | F5 → B / F      | F5 → B / F             |
+| Igualar alto de fila / ancho de columna                           | F5 → H / W      | F5 → H / W             |
+| Cambiar tamaño de las celdas seleccionadas (tamaño de tabla fijo) | F5 → ⇧ + flecha | F5 → Shift + flecha    |
+| Cambiar tamaño de fila/columna (tamaño de tabla fijo)             | F5 → ⌥ + flecha | F5 → Alt + flecha      |
+| Cambiar tamaño de fila/columna (cambia el tamaño de la tabla)     | F5 → ⌘ + flecha | F5 → Ctrl + flecha     |
+| Relleno automático de la tabla                                    | F5 → A          | F5 → A                 |
+| Volver a editar la celda                                          | F5 → ⏎          | F5 → Enter             |
+| Sangría francesa rápida (en una celda)                            | ⌃⇧⇥             | Ctrl+Shift+Tab         |
+| Suma del bloque                                                   | F5 → ⇧⌘S        | F5 → Ctrl+Shift+S      |
+| Promedio del bloque                                               | F5 → ⌃⇧A        | F5 → Ctrl+Shift+A      |
+| Producto del bloque                                               | F5 → ⌃⇧P        | F5 → Ctrl+Shift+P      |
+| Dividir tabla                                                     | ⌃N, A           | Ctrl+N, A              |
+| Unir tablas                                                       | ⌃N, Z           | Ctrl+N, Z              |
+| Fórmula de cálculo                                                | ⌃N, F           | Ctrl+N, F              |
+
+Cuando selecciona varias celdas en un bloque de celdas, las teclas de cambio de tamaño se aplican a todas las celdas seleccionadas. En el teclado de un MacBook, F5 es fn+F5. También puede arrastrar el ratón sobre las celdas para seleccionar un bloque de celdas. Sin un bloque de celdas, pulsar Shift+flecha dentro de una celda amplía la selección de texto y, al pasar a una celda contigua, amplía la selección de celdas.
 
 ### Cálculos de tabla
 

@@ -90,6 +90,7 @@ import {
   readWatermarkShape,
   readWatermarkText,
 } from './watermark'
+import { pictureParagraphRevision } from './picture-paragraph-revision'
 import {
   attrsOf,
   boolProp,
@@ -244,6 +245,7 @@ import {
   parseNumbering,
   parseProtection,
   parseRels,
+  parseRemoveDateAndTime,
   parseRemovePersonalInfo,
   parseWriteProtection,
   resolveMainDocumentPath,
@@ -418,6 +420,7 @@ export async function parseDocx(
   const protection = await parseProtection(zip)
   const writeProtection = await parseWriteProtection(zip)
   const removePersonalInfo = await parseRemovePersonalInfo(zip)
+  const removeDateAndTime = await parseRemoveDateAndTime(zip)
   const sources = await parseSources(zip)
   // a damaged docProps/custom.xml must not keep the document from opening
   const zoteroDocumentData = await readZoteroDocumentData(zip).catch(() => '')
@@ -704,6 +707,7 @@ export async function parseDocx(
     protection,
     writeProtection,
     removePersonalInfo,
+    ...(removeDateAndTime ? { removeDateAndTime } : {}),
     footnotes,
     endnotes,
     ...(footnoteSeparator ? { footnoteSeparator } : {}),
@@ -977,6 +981,24 @@ function attachInlineContentControls(block: Block, xml: string): void {
 }
 
 async function buildBlock(
+  el: BodyElement,
+  index: number,
+  xml: string,
+  ctx: BuildContext,
+  zoteroField?: ZoteroFieldParagraph,
+): Promise<Block> {
+  const block = await buildBlockOf(el, index, xml, ctx, zoteroField)
+  // a picture paragraph inserted or deleted as a whole (its runs in w:ins /
+  // w:del, its mark marked too) is a block revision: hidden in No Markup,
+  // removed or kept as a unit by Accept / Reject
+  if (block.type === 'image' && !block.blockRevision && el.name === 'w:p') {
+    const revision = pictureParagraphRevision(xml)
+    if (revision) block.blockRevision = revision
+  }
+  return block
+}
+
+async function buildBlockOf(
   el: BodyElement,
   index: number,
   xml: string,
@@ -1258,8 +1280,12 @@ async function buildBlock(
   // ins/del) live in pPr and survive editing via Block.rawPPr passthrough.
   // moveFrom / moveTo are now parsed as editable with move-revision markers.
   // Only run-level revision constructs the run model cannot round-trip stay
-  // protected: run-property changes, deleted field instructions, table-cell ins/del.
-  if (/<w:(delInstrText|cellIns|cellDel)[ />]/.test(detect)) {
+  // protected: run-property changes, a deleted field that does not fold into
+  // one run (a partially deleted field, a stray w:delInstrText), table-cell ins/del.
+  if (
+    /<w:(cellIns|cellDel)[ />]/.test(detect) ||
+    (detect.includes('<w:delInstrText') && !onlyXeFields(detect))
+  ) {
     return {
       ...base,
       type: 'passthrough',
@@ -4679,7 +4705,7 @@ function extractRuns(
     if (fieldDepth > 0) {
       // keep the fragment index aligned even for ruby inside a field cache
       if (findChild(node, 'w:ruby')) rubyIndex++
-      const instr = findChild(node, 'w:instrText')
+      const instr = findChild(node, 'w:instrText') ?? findChild(node, 'w:delInstrText')
       if (instr) fieldInstr += textOf(instr)
       else if (fieldSeparated && fieldDepth === 1) {
         // REF/HYPERLINK cached result is the display text; other fields' caches are dropped

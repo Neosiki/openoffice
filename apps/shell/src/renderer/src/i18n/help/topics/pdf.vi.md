@@ -10,6 +10,7 @@ Trình soạn thảo PDF có năm thẻ ruy-bâng: **Trang chủ / Chú thích /
 - Di chuyển khung nhìn: bật **Công cụ bàn tay** (tab Trang chủ và Xem) rồi kéo để di chuyển trang theo mọi hướng. Khi bật, kéo sẽ không chọn chữ và nhấp thường vào liên kết vẫn mở liên kết. Kéo trong khi giữ nút giữa (con lăn) sẽ di chuyển khung nhìn mà không cần công cụ. Nhấn Esc hoặc chọn công cụ khác để tắt. Khi không chọn chữ nào, nhấn H để bật hoặc tắt. Nhấp nút giữa một lần để bắt đầu tự cuộn.
 - Xoay: theo từng trang hoặc tất cả các trang từ menu Trang; góc xoay được ghi lại khi lưu.
 - Tìm kiếm: ctrl+F tìm trong toàn văn, tô sáng mọi kết quả.
+- Thay thế: nhấp vào mũi tên ở bên trái thanh tìm kiếm hoặc nhấn ctrl+H để mở hàng thay thế. **Thay thế** đổi kết quả hiện tại, **Thay thế tất cả** đổi cả tài liệu; chỉ cần hoàn tác một lần để quay lại. Nếu chữ mới có độ dài khác, phần còn lại của dòng sẽ dịch theo nhưng không xuống dòng tiếp theo. Kết quả nêu các trang có dòng có thể vượt ra ngoài vùng văn bản hoặc đè lên chữ bên cạnh. Chữ trong ảnh quét không được thay thế.
 - PDF có mã hóa: một lời nhắc mật khẩu (một cửa sổ nhỏ riêng) mở tệp; mật khẩu chỉ dùng cho phiên làm việc này. Bạn có thể sửa và lưu tài liệu như vậy; khi lưu, mật khẩu vẫn được giữ. **Chú thích → Bảo vệ** đặt, đổi hoặc gỡ mật khẩu và những việc người đọc được phép làm.
 - Trong thẻ **Xem**, chọn **Trình chiếu** hoặc nhấn F5 để bắt đầu từ trang đầu ở chế độ toàn màn hình. Ctrl+F5 bắt đầu từ trang hiện tại. Dùng Page Up và Page Down để chuyển đến trang trước hoặc sau. Nhấn Esc để thoát.
 
@@ -66,7 +67,7 @@ Công cụ vẽ: **Vẽ, Hình chữ nhật, Hình elip, Đường thẳng, Mũi
 - **Chữ ký dạng ảnh**: đặt một hình ảnh làm chữ ký.
 - Chữ ký đã lưu có thể dùng lại.
 - **Ký bằng chứng chỉ** (thẻ Ghi chú): ký với chứng chỉ từ kho hệ thống hoặc tệp .p12/.pfx; tùy chọn hiện chữ ký trên trang, và tùy chọn chứng chỉ tài liệu chống sửa đổi sau này.
-- Ký luôn ghi ra một **tệp mới** (bản cập nhật tăng dần — các chữ ký trước vẫn hợp lệ) và mở bản đã ký ngay tại chỗ. Lưu trước: chữ ký phủ tệp đúng như nó nằm trên đĩa.
+- Ký luôn ghi ra một **tệp mới** (bản cập nhật tăng dần — các chữ ký trước vẫn hợp lệ) và mở bản đã ký ngay tại chỗ. Lưu trước: chữ ký phủ tệp đúng như nó nằm trên đĩa. Thay đổi PDF đã ký rồi lưu sẽ làm chữ ký mất hiệu lực. Bạn sẽ được hỏi trước, và tính năng tự động lưu không chạm vào tệp đó. Dùng **Lưu dưới dạng** để giữ tệp đã ký.
 - Băng rôn phía trên tài liệu liệt kê các chữ ký sẵn có; **Xem chữ ký** cho thấy tính hợp lệ, phạm vi và chuỗi chứng chỉ của từng cái. Thu hồi (CRL/OCSP) không được kiểm tra.
 
 ## Thao tác trang (Trang)

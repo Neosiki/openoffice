@@ -4,6 +4,7 @@ export const vi = {
   windowTitle: 'Xem nhanh',
   openInEditor: 'Mở trong GenOffice',
   revealInFolder: 'Hiển thị trong thư mục',
+  deleteFile: 'Chuyển vào Thùng rác',
   close: 'Đóng',
   prevFile: 'Tệp trước (↑)',
   nextFile: 'Tệp tiếp theo (↓)',

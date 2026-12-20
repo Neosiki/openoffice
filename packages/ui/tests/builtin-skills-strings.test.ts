@@ -120,11 +120,16 @@ describe('BUILTIN_SKILL_STRINGS', () => {
   it('ships hangeul-gosu for the Hangul editor, with the older Hangul skills as fallbacks', () => {
     const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8')) as Record<string, unknown>[]
     const byName = (name: string) => manifest.find((e) => e.name === name)
+    const notice = readFileSync(join(__dirname, '../../../NOTICE'), 'utf8')
+    const commit = notice
+      .split('- hangeul-gosu: https://github.com/yoorrard/hangeul-gosu, repository root,\n')[1]
+      ?.match(/^ {2}based on commit ([0-9a-f]{40}) \(/)?.[1]
+    expect(commit).toBeDefined()
     expect(byName('hangeul-gosu')).toEqual({
       name: 'hangeul-gosu',
       source: 'yoorrard/hangeul-gosu',
       path: '',
-      commit: '345ed2951fdac4335e25b5278ce485ad1f1fa478',
+      commit,
       license: 'MIT',
       agentOnly: false,
       modified: true,

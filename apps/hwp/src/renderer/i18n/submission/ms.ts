@@ -47,4 +47,6 @@ export const ms = {
     'Pengesahan salinan serahan gagal ({before} → {after} halaman). Cuba simpan dalam format HWPX.',
   submissionFailedExport: 'Gagal menjana salinan serahan: {error}',
   submissionFailedWrite: 'Gagal menyimpan salinan serahan: {error}',
+  submissionFailedBackupDir:
+    'Salinan serahan tidak disimpan kerana folder sandaran yang ditetapkan tidak ditemui atau tidak boleh ditulis: {error}',
 } satisfies Record<keyof typeof zh, string>

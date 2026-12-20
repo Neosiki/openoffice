@@ -6,6 +6,13 @@
  * queries only the entry it needs via `lookup_hwp_guide` / `ieumoffice guide hwp lookup`.
  */
 
+import { TAIL_SECTIONS } from './run-plan'
+
+/** A section of the system text without its heading line. */
+function withoutHeading(section: string): string {
+  return section.split('\n').slice(1).join('\n')
+}
+
 export type HwpGuideTopic = 'layout' | 'tables' | 'pagefit' | 'official' | 'equations' | 'forms'
 
 export interface HwpGuideEntry {
@@ -105,8 +112,33 @@ export const HWP_GUIDE_ENTRIES: readonly HwpGuideEntry[] = [
     body: [
       '- Read the table or fields first (read_table / list_fields) and fill with fill_cells / fill_field / check_boxes.',
       '- Never overwrite label cells or cells containing pictures/stamps.',
-      '- After filling, run check_form_guard (optionally with forbid=["이전기관명", "2025"]) to verify no ○○, (예시), YYYY, or stale strings remain in body text, cells, click-here fields, or metadata.',
+      '- After filling, use check_form_guard (optionally with forbid=["이전기관명", "2025"]) to find remaining ○○, (예시), YYYY or stale strings in body text, cells and form fields. Check coverage for omissions, including excluded metadata. Absence of markers does not mean all answers are present.',
     ].join('\n'),
+  },
+  // the two long sections a prepared run may leave out of the system text (decision 0237)
+  {
+    id: 'document-looks',
+    topic: 'layout',
+    keywords: [
+      'look',
+      'new document',
+      'design',
+      '모양',
+      '꾸미기',
+      '새 문서',
+      '보고서',
+      '안내문',
+      '공문',
+    ],
+    title: 'The look of a document you write',
+    body: withoutHeading(TAIL_SECTIONS.look),
+  },
+  {
+    id: 'form-filling',
+    topic: 'forms',
+    keywords: ['form', 'fill_cells', 'tick', '양식', '서식', '채우기', '체크', '신청서'],
+    title: 'Filling in forms',
+    body: withoutHeading(TAIL_SECTIONS.forms),
   },
 ]
 

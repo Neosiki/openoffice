@@ -3,7 +3,7 @@ import { htmlLang, type Lang, type Params } from '@genoffice/i18n'
 import type { MobileDocFormat } from '@genoffice/mobile-bridge/transport'
 import type { EditorKind } from '../../editors/editorKind'
 import type { MobileStringKey } from '../../i18n/strings'
-import { PDF_TOOLS_ID } from '../../home/prefsStore'
+import { PDF_TOOLS_ID, type HomePrefs } from '../../home/prefsStore'
 
 type Translate = (key: MobileStringKey, params?: Params) => string
 
@@ -98,12 +98,6 @@ export function moveCardItem(
   return full
 }
 
-/** The hidden list with `id` added or removed; every other id stays as it was. */
-export function setCardHidden(hidden: readonly string[], id: string, hide: boolean): string[] {
-  const rest = hidden.filter((item) => item !== id)
-  return hide ? [...rest, id] : rest
-}
-
 /**
  * The editors-off list after switching `id`. When every editor kind is stored off (which reads as
  * all on), the switch starts from "all kinds on" so it changes what the screen shows.
@@ -118,6 +112,25 @@ export function nextEditorsOff(
   const base = allKindsOff ? stored.filter((item) => !kindIds.includes(item)) : [...stored]
   const rest = base.filter((item) => item !== id)
   return on ? rest : [...rest, id]
+}
+
+/**
+ * What switching kind `id` saves. `cards` are its entries in the [+] sheet: turning the kind on
+ * lists them again when the switch of earlier versions had left them out.
+ */
+export function kindSwitchPatch(
+  prefs: Pick<HomePrefs, 'editorsOff' | 'homeKindsHidden'>,
+  kindIds: readonly string[],
+  id: string,
+  cards: readonly string[],
+  on: boolean,
+): { editorsOff: string[]; homeKindsHidden?: string[] } {
+  const editorsOff = nextEditorsOff(prefs.editorsOff, kindIds, id, on)
+  if (!on || !cards.some((card) => prefs.homeKindsHidden.includes(card))) return { editorsOff }
+  return {
+    editorsOff,
+    homeKindsHidden: prefs.homeKindsHidden.filter((card) => !cards.includes(card)),
+  }
 }
 
 const SIZE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const

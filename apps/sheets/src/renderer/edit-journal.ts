@@ -2198,13 +2198,22 @@ const XLSX_BORDER_TO_UNIVER: Record<string, number> = Object.fromEntries(
   Object.entries(UNIVER_BORDER_TO_XLSX).map(([value, name]) => [name, Number(value)]),
 )
 const BORDER_EDGE_KEYS: readonly (readonly [
-  't' | 'b' | 'l' | 'r',
-  'borderTop' | 'borderBottom' | 'borderLeft' | 'borderRight',
+  't' | 'b' | 'l' | 'r' | 'tl_br' | 'bl_tr',
+  (
+    | 'borderTop'
+    | 'borderBottom'
+    | 'borderLeft'
+    | 'borderRight'
+    | 'borderDiagonalDown'
+    | 'borderDiagonalUp'
+  ),
 ])[] = [
   ['t', 'borderTop'],
   ['b', 'borderBottom'],
   ['l', 'borderLeft'],
   ['r', 'borderRight'],
+  ['tl_br', 'borderDiagonalDown'],
+  ['bl_tr', 'borderDiagonalUp'],
 ]
 
 type NeutralBorderEdge = NonNullable<WorkbookStyleEdit['borderTop']>

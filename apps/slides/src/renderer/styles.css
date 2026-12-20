@@ -8311,6 +8311,40 @@ body.show-curtain::after {
   margin-top: 6px;
 }
 
+/* Set Up Slide Show: stacked advance choices, the seconds field indented under its radio */
+.sus-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.sus-legend {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.modal .sus-indent {
+  margin: 0 0 0 24px;
+}
+
+.modal label.sus-seconds {
+  margin: 0;
+}
+
+.modal .sus-seconds input {
+  width: 96px;
+}
+
+.modal .sus-seconds input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.modal .sus-session {
+  margin: 12px 0 16px;
+}
+
 .dlg-danger {
   color: var(--slides-error);
 }

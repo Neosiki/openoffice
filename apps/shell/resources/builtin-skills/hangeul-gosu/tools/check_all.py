@@ -124,7 +124,8 @@ if '--no-render' in sys.argv or not (os.environ.get('GOSU_RENDER_CMD') or os.pat
     nb = o.count('넘칠 수 있음') + o.count('아래가 빔')
     nf = o.count('많이 빔')
     add('쪽 어림(렌더러 없이 ±7%)', fix=nf, warn=nb, note=(o.split(': ', 1)[-1].split('  →')[0][:60] if o.strip() else '') + ' · 한글에서 확인'
-        + (' · 많이 빈 쪽: 장마다 쪽을 나누지 말고 이어 쓰거나, 받은 자료 안에서 그 쪽 내용을 더한다' if nf else ''))
+        + (' · 많이 빈 쪽: 장마다 쪽을 나누지 말고 이어 쓰거나, 받은 자료 안에서 그 쪽 내용을 더한다' if nf else '')
+        + ('' if '--no-render' in sys.argv else ' · 렌더러가 아직 없음: 인터넷이 있으면 ' + ('python "' + os.path.join(HERE, 'setup_renderer.py') if os.name == 'nt' else 'bash "' + os.path.join(HERE, 'setup_renderer.sh')) + '"로 준비해 쪽을 재서 채운다'))
 else:
     d = src + '.render'
     for f in glob.glob(os.path.join(d, 'r*.svg')): os.remove(f)

@@ -4,6 +4,7 @@ export type RhwpPatchName =
   | 'sdk-scheme'
   | 'studio-scheme'
   | 'studio-password-flag'
+  | 'studio-document-ready'
   | 'studio-plugin-allow'
   | 'studio-table-delete-at'
   | 'studio-nested-table-delete'

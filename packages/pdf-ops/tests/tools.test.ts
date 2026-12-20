@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { PDFDocument, StandardFonts, degrees } from 'pdf-lib'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mirrorPageEngine } from '../src/mirror-pages'
+import type { FlattenPdfium } from '../src/annot-flatten'
 import type { PdfTextPdfium } from '../src/mirror-text'
 import { checkToolResult, inspectToolInput } from '../src/rules'
 import { PdfToolRefusal, checkOptions, outputNames } from '../src/tool-rules'
@@ -62,7 +63,10 @@ beforeAll(async () => {
   const edit = (await import(/* @vite-ignore */ PC_TEXT_EDIT)) as {
     loadPdfium(): Promise<unknown>
   }
-  engine = mirrorPageEngine(async () => (await edit.loadPdfium()) as PdfTextPdfium)
+  engine = mirrorPageEngine(
+    async () => (await edit.loadPdfium()) as PdfTextPdfium & FlattenPdfium,
+    (doc) => doc.embedFont(StandardFonts.Helvetica),
+  )
 })
 
 beforeEach(() => {
@@ -243,6 +247,49 @@ describe('runPdfTool with the mirror page engine', () => {
         runPdfTool(tool, [bytes], checked(tool, {}, 2), { engine: minimal }),
       ).rejects.toThrow(`unsupported: ${tool}`)
     }
+  })
+
+  it('keeps filled fields and markups when pages are put on one sheet', async () => {
+    const doc = await PDFDocument.load(await textPages(2))
+    const page = doc.getPage(0)
+    const field = doc.getForm().createTextField('name')
+    field.setText('FILLED')
+    field.addToPage(page, { x: 20, y: 20, width: 120, height: 20 })
+    const look = doc.context.register(
+      doc.context.formXObject([], { BBox: [0, 0, 40, 10], Matrix: [1, 0, 0, 1, 0, 0] }),
+    )
+    page.node.addAnnot(
+      doc.context.register(
+        doc.context.obj({
+          Type: 'Annot',
+          Subtype: 'Highlight',
+          Rect: [20, 60, 60, 70],
+          F: 4,
+          AP: { N: look },
+        }),
+      ),
+    )
+    const filled = await doc.save()
+    const options = checked('nup', { perSheet: 2 }, 2)
+    const [phone] = await runPdfTool('nup', [filled], options, { engine })
+    const [desktop] = await pc.runPdfTool('nup', [filled], options)
+    for (const sheet of [phone!, desktop!]) {
+      const text = (await engine.readText(sheet)).pages.map((p) => p.text).join(' ')
+      expect(text).toContain('FILLED')
+    }
+  })
+
+  it('draws nothing in, and changes no byte, for a file with nothing over its pages', async () => {
+    const bytes = await textPages(2)
+    const flatten = vi.fn(engine.flattenAnnotsBytes!)
+    const options = checked('nup', {}, 2)
+    same(
+      await runPdfTool('nup', [bytes], options, {
+        engine: { ...engine, flattenAnnotsBytes: flatten },
+      }),
+      await pc.runPdfTool('nup', [bytes], options),
+    )
+    expect(flatten).not.toHaveBeenCalled()
   })
 
   it('uses an engine that has the later tools', async () => {

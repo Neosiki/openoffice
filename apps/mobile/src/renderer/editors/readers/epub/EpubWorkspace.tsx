@@ -106,7 +106,7 @@ import {
   setScrollOffset,
   type ScrollAxis,
 } from './scrollAxis'
-import { buildTextIndex, rangeOf, type BookSearchHit } from './search'
+import { buildTextIndex, normalizeQuery, rangeOf, type BookSearchHit } from './search'
 
 export { createEpubReader }
 
@@ -153,6 +153,8 @@ type Target =
   | { kind: 'fragment'; id: string }
   | { kind: 'hit'; start: number; length: number }
   | { kind: 'view'; view: number }
+  /** the found word, already marked */
+  | { kind: 'marked' }
 
 type LaidMode = 'paged' | 'scroll' | 'fixed'
 
@@ -430,6 +432,19 @@ function ReadingScreen({ frame, lang, theme, reader, initialLocation }: EpubWork
     return last
   }
 
+  /** Whether the found word is on screen, so that laying out again goes back to it. */
+  const hitInView = (): boolean => {
+    const hit = hitRef.current
+    const doc = docRef.current
+    if (!hit || !doc || laidModeRef.current === 'fixed') return false
+    if (laidModeRef.current === 'scroll') {
+      const el = chapterScroller(doc)
+      const start = boxStart(boxOf(hit), el, axisRef.current)
+      return start >= 0 && start < scrollViewSize(el, axisRef.current)
+    }
+    return viewOfPage(currentGeometry(), pageOf(hit)) === layoutRef.current.view
+  }
+
   const recordNow = () => {
     if (!shownRef.current) return
     reader.record({ spineIndex: spineNow(), blockId: blockInView() })
@@ -444,13 +459,16 @@ function ReadingScreen({ frame, lang, theme, reader, initialLocation }: EpubWork
   }
 
   /** Counts the pages (or scrolls) and puts the reader at `target`. */
-  const lay = (target: Target) => {
+  const lay = (target: Target, again = false) => {
     const doc = docRef.current
     const current = shownRef.current
     if (!doc || !current) return
-    clearHit(doc)
-    const hit = target.kind === 'hit' ? markHit(doc, target.start, target.length) : null
-    hitRef.current = hit
+    // laying the same chapter out again (the keyboard went, a picture came) keeps the found word
+    if (!again) {
+      clearHit(doc)
+      hitRef.current = target.kind === 'hit' ? markHit(doc, target.start, target.length) : null
+    }
+    const hit = target.kind === 'hit' || target.kind === 'marked' ? hitRef.current : null
     const mode = modeFor(current.chapter.fixed)
     laidModeRef.current = mode
     // before anything is measured: places near the end need the room to scroll to
@@ -509,9 +527,17 @@ function ReadingScreen({ frame, lang, theme, reader, initialLocation }: EpubWork
     const doc = docRef.current
     const current = shownRef.current
     if (!doc || !current) return
-    const anchor = blockInView()
+    const marked = hitInView()
+    const anchor = marked ? null : blockInView()
     applyViewCss(doc, cssFor(current.chapter.fixed, currentGeometry()))
-    lay(anchor ? { kind: 'block', id: anchor } : { kind: 'view', view: layoutRef.current.view })
+    lay(
+      marked
+        ? { kind: 'marked' }
+        : anchor
+          ? { kind: 'block', id: anchor }
+          : { kind: 'view', view: layoutRef.current.view },
+      true,
+    )
   }
 
   const applyDisplayFace = (doc: Document, face: FontFace | null) => {
@@ -1126,6 +1152,20 @@ function ReadingScreen({ frame, lang, theme, reader, initialLocation }: EpubWork
 
   const closeSheet = () => setSheet(null)
 
+  /** Takes the mark off the found word: the reader erased the search or closed it. */
+  const dropHit = () => {
+    const doc = docRef.current
+    const hit = hitRef.current
+    hitRef.current = null
+    if (!doc) return
+    clearHit(doc)
+    // where custom highlights are missing the mark is a selection; one the reader made stays
+    const selection = doc.getSelection()
+    if (hit && selection?.rangeCount && samePlace(selection.getRangeAt(0), hit)) {
+      selection.removeAllRanges()
+    }
+  }
+
   return (
     <EditorShell
       {...frame}
@@ -1137,11 +1177,11 @@ function ReadingScreen({ frame, lang, theme, reader, initialLocation }: EpubWork
     >
       <div
         className="epub-reader"
-        data-theme={readingTheme}
+        data-paper={readingTheme}
         data-mode={fixed ? 'fixed' : settings.layout}
         data-testid="epub-reader"
       >
-        <div ref={stageRef} className="epub-reader-stage" data-theme={readingTheme}>
+        <div ref={stageRef} className="epub-reader-stage">
           {shown ? (
             <iframe
               key={shown.key}
@@ -1218,13 +1258,20 @@ function ReadingScreen({ frame, lang, theme, reader, initialLocation }: EpubWork
       <EpubSearchSheet
         open={sheet === 'search'}
         search={state.search}
-        onQuery={(query) => reader.search(query)}
+        onQuery={(query) => {
+          if (normalizeQuery(query) === '') dropHit()
+          reader.search(query)
+        }}
         onPick={(hit: BookSearchHit) => {
           closeSheet()
           goTo(hit.spineIndex, { kind: 'hit', start: hit.start, length: hit.length })
         }}
         chapterName={(index) => reader.chapterName(index)}
-        onClose={closeSheet}
+        // picking a result closes the sheet too, but not through here: its mark stays
+        onClose={() => {
+          dropHit()
+          closeSheet()
+        }}
         t={t}
       />
       <EpubSettingsSheet

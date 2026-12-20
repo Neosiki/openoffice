@@ -75,7 +75,7 @@ import {
   numberFormatCategories,
 } from './number-format'
 import { setContextMenuCommandSink, registerPasteSpecialOpener } from './cell-context-menu'
-import { numberFormatLabel, type SelectionFormat } from './selection-format'
+import { alignmentEcho, numberFormatLabel, type SelectionFormat } from './selection-format'
 import { fontFamilyGroups, useSystemFontFamilies } from './system-fonts'
 import {
   isFormulaBarKeyTarget,
@@ -2256,6 +2256,8 @@ export function Ribbon({
     info: fontInfo,
     load: loadSystemFonts,
   } = useSystemFontFamilies()
+  // the selection's alignment, pressed on the Alignment group as in Excel
+  const alignEcho = alignmentEcho(selectionFormat)
   // Large menu button: a native select stretched invisibly over the tool,
   // each option carrying its full command string.
   const largeMenu = (
@@ -4025,6 +4027,8 @@ export function Ribbon({
                 { value: 'bottom', label: t('appBorderBottom'), icon: <BorderBottomIcon /> },
                 { value: 'left', label: t('appBorderLeft'), icon: <BorderLeftIcon /> },
                 { value: 'right', label: t('appBorderRight'), icon: <BorderRightIcon /> },
+                { value: 'diagonal-down', label: t('appBorderDiagonalDown') },
+                { value: 'diagonal-up', label: t('appBorderDiagonalUp') },
                 { value: 'none', label: t('appBorderNone'), icon: <BorderNoneIcon /> },
               ]}
               onPick={(value) => onCommand(`border:${value}:${borderColor}`)}
@@ -4052,6 +4056,8 @@ export function Ribbon({
             <button
               data-tip={t('appTopAlign')}
               aria-label={t('appTopAlign')}
+              className={alignEcho.vertical === 'top' ? 'is-active' : ''}
+              aria-pressed={alignEcho.vertical === 'top'}
               onClick={() => onCommand('valign:top')}
             >
               <ToolSymbol symbol="⤒" />
@@ -4059,6 +4065,8 @@ export function Ribbon({
             <button
               data-tip={t('appMiddleAlign')}
               aria-label={t('appMiddleAlign')}
+              className={alignEcho.vertical === 'center' ? 'is-active' : ''}
+              aria-pressed={alignEcho.vertical === 'center'}
               onClick={() => onCommand('valign:middle')}
             >
               <ToolSymbol symbol="↕" />
@@ -4066,6 +4074,8 @@ export function Ribbon({
             <button
               data-tip={t('appBottomAlign')}
               aria-label={t('appBottomAlign')}
+              className={alignEcho.vertical === 'bottom' ? 'is-active' : ''}
+              aria-pressed={alignEcho.vertical === 'bottom'}
               onClick={() => onCommand('valign:bottom')}
             >
               <ToolSymbol symbol="⤓" />
@@ -4098,6 +4108,8 @@ export function Ribbon({
             <button
               data-tip={t('appAlignLeft')}
               aria-label={t('appAlignLeft')}
+              className={alignEcho.horizontal === 'left' ? 'is-active' : ''}
+              aria-pressed={alignEcho.horizontal === 'left'}
               onClick={() => onCommand('align:left')}
             >
               <ToolSymbol symbol="≡" />
@@ -4105,6 +4117,8 @@ export function Ribbon({
             <button
               data-tip={t('appAlignCenter')}
               aria-label={t('appAlignCenter')}
+              className={alignEcho.horizontal === 'center' ? 'is-active' : ''}
+              aria-pressed={alignEcho.horizontal === 'center'}
               onClick={() => onCommand('align:center')}
             >
               <ToolSymbol symbol="≣" />
@@ -4112,6 +4126,8 @@ export function Ribbon({
             <button
               data-tip={t('appAlignRight')}
               aria-label={t('appAlignRight')}
+              className={alignEcho.horizontal === 'right' ? 'is-active' : ''}
+              aria-pressed={alignEcho.horizontal === 'right'}
               onClick={() => onCommand('align:right')}
             >
               <ToolSymbol symbol="☰" />

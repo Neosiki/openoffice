@@ -1,4 +1,4 @@
-import { Annotation, EditorState, type Extension } from '@codemirror/state'
+import { Annotation, Compartment, EditorState, type Extension } from '@codemirror/state'
 import {
   EditorView,
   crosshairCursor,
@@ -26,6 +26,7 @@ import { html } from '@codemirror/lang-html'
 import { tags } from '@lezer/highlight'
 import { aiHighlight } from './cm-highlight'
 import { findHighlight } from './cm-find'
+import { base64FoldExtension } from './cm-perf'
 
 /** Marks transactions that replace the document from outside the editor (load, patches) */
 export const External = Annotation.define<boolean>()
@@ -73,26 +74,56 @@ const theme = EditorView.theme({
   '.cm-selectionMatch': { backgroundColor: 'var(--accent-soft)' },
   '.cm-panels': { backgroundColor: 'var(--surface)', color: 'var(--text)' },
   '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--border)' },
+  '.cm-base64-badge': {
+    display: 'inline-block',
+    padding: '0 6px',
+    borderRadius: '4px',
+    backgroundColor: 'var(--hover)',
+    border: '1px solid var(--border)',
+    color: 'var(--text-muted)',
+    fontSize: '11px',
+    userSelect: 'none',
+    cursor: 'pointer',
+    '&:focus-visible': { outline: '2px solid var(--accent)' },
+  },
 })
 
-export function buildExtensions(onDocChanged: (view: EditorView) => void): Extension {
+const sourceVisibility = new Compartment()
+const hiddenSource: Extension = []
+const visibleSource: Extension = [
+  html(),
+  syntaxHighlighting(highlight),
+  foldGutter(),
+  bracketMatching(),
+  highlightSelectionMatches(),
+  indentOnInput(),
+  EditorView.lineWrapping,
+  base64FoldExtension(),
+]
+
+export function setSourceVisible(view: EditorView, visible: boolean): void {
+  const extensions = visible ? visibleSource : hiddenSource
+  if (sourceVisibility.get(view.state) !== extensions) {
+    view.dispatch({ effects: sourceVisibility.reconfigure(extensions) })
+  }
+}
+
+export function buildExtensions(
+  onDocChanged: (view: EditorView) => void,
+  visible = true,
+): Extension {
   return [
     lineNumbers(),
     highlightActiveLineGutter(),
     highlightSpecialChars(),
     history(),
-    foldGutter(),
     drawSelection(),
     dropCursor(),
     EditorState.allowMultipleSelections.of(true),
-    indentOnInput(),
-    syntaxHighlighting(highlight),
-    bracketMatching(),
     closeBrackets(),
     rectangularSelection(),
     crosshairCursor(),
     highlightActiveLine(),
-    highlightSelectionMatches(),
     keymap.of([
       ...closeBracketsKeymap,
       ...defaultKeymap,
@@ -100,10 +131,9 @@ export function buildExtensions(onDocChanged: (view: EditorView) => void): Exten
       ...foldKeymap,
       indentWithTab,
     ]),
-    html(),
+    sourceVisibility.of(visible ? visibleSource : hiddenSource),
     aiHighlight(),
     findHighlight,
-    EditorView.lineWrapping,
     theme,
     EditorView.updateListener.of((update) => {
       // programmatic reveals (preview click, citation) carry External and must not feed back into selection

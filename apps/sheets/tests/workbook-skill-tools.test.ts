@@ -402,7 +402,7 @@ describe('executeWorkbookTool: read_range', () => {
     const ensureRangeLoaded = vi.fn()
     const readCells = vi.fn()
     const result = execSync(
-      call('read_range', { range: 'A1:F10' }),
+      call('read_range', { range: 'F1:G10' }),
       fakeDeps({
         getActiveSheetInfo: () => ({
           mode: 'lazy',
@@ -419,6 +419,29 @@ describe('executeWorkbookTool: read_range', () => {
     expect(result.output).toContain('outside the worksheet data extent A1:E10')
     expect(ensureRangeLoaded).not.toHaveBeenCalled()
     expect(readCells).not.toHaveBeenCalled()
+  })
+
+  it('reads a range that runs past the data up to where the data ends', () => {
+    const readCells = vi.fn().mockReturnValue({ A1: { value: 'Name' }, B3: { value: 7 } })
+    const result = execSync(
+      call('read_range', { range: 'A1:Z500' }),
+      fakeDeps({
+        getActiveSheetInfo: () => ({
+          mode: 'lazy',
+          sheetId: 'sheet-1',
+          sheetName: 'Data',
+          knownAddresses: [],
+          sheets: [{ id: 'sheet-1', name: 'Data', rows: 3, columns: 2 }],
+        }),
+        readCells,
+      }),
+    )
+    expect(result.isError).toBeFalsy()
+    expect(readCells).toHaveBeenCalledWith(['A1', 'B1', 'A2', 'B2', 'A3', 'B3'], undefined)
+    expect(result.output).toContain(
+      'requested range A1:Z500, read up to the end of the data as A1:B3; authoritative worksheet data extent A1:B3',
+    )
+    expect(result.summary).toContain('A1:B3')
   })
 
   it('returns a labeled grid with formulas and blanks', () => {
@@ -563,6 +586,8 @@ describe('executeWorkbookTool: load_guide', () => {
     expect(result.output).toContain('set_range')
     expect(result.output).toContain('insert_rows')
     expect(result.mutated).toBe(false)
+    // the names are the model's own: the step says only that a guide was read
+    expect(result.summary).not.toMatch(/writing|structure/)
   })
 
   it('rejects unknown guide names, listing the valid ones', () => {
@@ -909,6 +934,73 @@ describe('executeWorkbookTool: propose_operations', () => {
     expect(result.output).toContain('old → new')
     expect(result.output).toContain('Auto-applied')
     expect(result.output).toContain('Undo')
+  })
+
+  describe('the rows a small batch landed in', () => {
+    const table: Record<string, { value: string | number }> = {
+      A5: { value: 4 },
+      B5: { value: '최지우' },
+      C5: { value: '연구팀' },
+      A6: { value: 5 },
+      B6: { value: '정하준' },
+      C6: { value: '교육팀' },
+    }
+    const sheets = [{ id: 'sheet-1', name: 'Data', rows: 22, columns: 3 }]
+    const writes = (...addresses: string[]): ChangePlan => ({
+      ...EMPTY_PLAN,
+      cellChanges: addresses.map((address) => ({
+        sheetId: 'sheet-1',
+        address,
+        before: { value: 'old' },
+        after: { value: '연구팀' },
+      })),
+    })
+    const run = (plan: ChangePlan, operations: unknown[]) =>
+      execSync(
+        call('propose_operations', { operations, summary: 'x' }),
+        fakeDeps({
+          proposeOperations: vi.fn().mockReturnValue({ ok: true, plan }),
+          getActiveSheetInfo: () => ({
+            mode: 'lazy',
+            sheetId: 'sheet-1',
+            sheetName: 'Data',
+            knownAddresses: [],
+            sheets,
+          }),
+          readCells: (addresses) =>
+            Object.fromEntries(
+              addresses.flatMap((address) => (table[address] ? [[address, table[address]]] : [])),
+            ),
+        }),
+      ).output
+    const setCell = (address: string) => ({
+      op: 'set_cell',
+      sheetId: 'sheet-1',
+      address,
+      value: '연구팀',
+    })
+
+    it('come back whole, so a row picked by its number shows whose it is', () => {
+      const output = run(writes('C5'), [setCell('C5')])
+      expect(output).toContain('Changed rows now read: row 5: A5=4, B5=최지우, C5=연구팀.')
+    })
+
+    it('are left out when the batch wrote all that stands in them', () => {
+      expect(run(writes('A5', 'B5', 'C5'), [setCell('C5')])).not.toContain('Changed rows now read')
+    })
+
+    it('are left out for a bulk change and for rows the app found or moved itself', () => {
+      const many = Array.from({ length: 13 }, (_, i) => `C${i + 2}`)
+      expect(run(writes(...many), [setCell('C5')])).not.toContain('Changed rows now read')
+      const replace = {
+        op: 'find_replace',
+        sheetId: 'sheet-1',
+        range: 'C2:C21',
+        find: '교육팀',
+        replace: '연구팀',
+      }
+      expect(run(writes('C5'), [replace])).not.toContain('Changed rows now read')
+    })
   })
 
   it('surfaces apply-time notices from the applied outcome', async () => {

@@ -19,3 +19,6 @@ export function applyIosConfig(genRoot?: string): {
   knownRegions?: boolean
   reason?: string
 }
+
+/** Puts the photo picker hook at the end of the generated MainActivity class (idempotent). */
+export function applyMainActivityHook(androidAppMain: string): void

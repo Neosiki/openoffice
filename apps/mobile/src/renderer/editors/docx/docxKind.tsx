@@ -1,3 +1,4 @@
+import { selectedTextIn } from '../shared/selectedText'
 import { lazy, Suspense } from 'react'
 import { isMobileCommandError, MobileCommandError } from '@genoffice/mobile-bridge/transport'
 import { base64ToBytes } from '@genoffice/mobile-bridge/html'
@@ -163,6 +164,10 @@ export function createDocxEditorKind(
             return output
           }
 
+          /** The document with edits not saved yet, for the pages; null when the saved file has them all. */
+          const unsavedPageBytes = async (): Promise<Uint8Array | null> =>
+            original && !saving && !disposed && handle?.isDirty() ? build() : null
+
           return {
             get editable() {
               return mayEdit && decision?.editable !== false
@@ -171,6 +176,12 @@ export function createDocxEditorKind(
             // make the document read-only but keep the read-only AI.
             get aiAvailable() {
               return !unreadable && decision?.reason !== 'encrypted'
+            },
+            keepsAiChat: true,
+            readAiSelection() {
+              const stage = document.querySelector('.mobile-editor-stage')
+              const text = stage ? selectedTextIn(stage) : ''
+              return text ? { text } : null
             },
             async createAiRun(ctx) {
               const loaded = await parse.result
@@ -239,6 +250,7 @@ export function createDocxEditorKind(
                     openedAt={openedAt}
                     docKey={pageDocKey}
                     savedPageBytes={persisted !== original ? persisted : null}
+                    unsavedPageBytes={unsavedPageBytes}
                     result={parse.result}
                     original={original}
                     getEditor={getEditor}

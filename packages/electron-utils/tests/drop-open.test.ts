@@ -195,8 +195,8 @@ describe('partitionDropPayload', () => {
       '/maps/plan.vsdx',
     ]
     const result = partitionDropPayload([...paths, '/maps/photo.png', '/maps/logo.svg'])
-    // a plain picture is no document: it is neither opened nor reported
-    expect(result.supported).toEqual(paths)
+    // the image editor opens a photo; an .svg has no editor and is not reported either
+    expect(result.supported).toEqual([...paths, '/maps/photo.png'])
     expect(result.unsupportedExts).toEqual([])
   })
 
@@ -268,6 +268,25 @@ describe('installDropOpenBridge', () => {
       expect(win.recorded.length).toBe(4)
     } finally {
       uninstall(win)
+    }
+  })
+
+  it('opens a dropped picture only where the page says so', () => {
+    for (const pictures of [false, true]) {
+      const win = fakeWindow()
+      ;(globalThis as GlobalWithWindow).window = win
+      installDropOpenBridge({ pictures })
+      try {
+        electronMocks.send.mockClear()
+        electronMocks.getPathForFile.mockReturnValue('/a/photo.png')
+        win.fire('drop', fileDrag(['/a/photo.png']))
+        const opened = electronMocks.send.mock.calls.filter(
+          ([channel]) => channel === DROP_OPEN_CHANNEL,
+        )
+        expect(opened).toHaveLength(pictures ? 1 : 0)
+      } finally {
+        uninstall(win)
+      }
     }
   })
 

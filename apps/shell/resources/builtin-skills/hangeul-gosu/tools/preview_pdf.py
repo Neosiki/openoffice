@@ -5,7 +5,7 @@
 
 - 렌더러(rhwp)가 그린 쪽 그림을 A4 PDF로 묶는다. 한컴 글꼴이 다른 글꼴로 바뀌어 보이고 글을 고를 수 없는 그림 PDF다.
   **제출용이 아니다.** 제출하는 PDF는 한글에서 '파일 → PDF로 저장하기'로 만든다(글꼴과 쪽 나눔이 그대로다).
-- 렌더러가 있어야 한다(bash tools/setup_renderer.sh).
+- 렌더러가 있어야 한다(bash tools/setup_renderer.sh, 윈도는 python tools/setup_renderer.py).
 """
 import sys, os, glob, tempfile, shutil
 import utf8io      # 윈도 기본 코드 페이지(cp949)에서도 다른 도구와 UTF-8로 주고받게
@@ -23,7 +23,7 @@ def main():
                    env=dict(os.environ, PNG='1', SCALE=scale))
     pngs = sorted(glob.glob(os.path.join(tmp, 'r*.png')))
     if not pngs:
-        sys.exit('쪽 그림을 만들지 못했습니다. 렌더러 준비(bash tools/setup_renderer.sh)를 확인하세요.\n' + (r.stdout + r.stderr)[-400:])
+        sys.exit('쪽 그림을 만들지 못했습니다. 렌더러 준비(bash tools/setup_renderer.sh, 윈도는 python tools/setup_renderer.py)를 확인하세요.\n' + (r.stdout + r.stderr)[-400:])
     from PIL import Image
     ims = [Image.open(p).convert('RGB') for p in pngs]
     dpi = ims[0].width / (210 / 25.4)

@@ -1,5 +1,5 @@
 import type { AgentMessage, AgentToolCall, AgentToolDef } from '@genoffice/agent-core'
-import { aiFetch } from '../fetch'
+import { aiChatFetch } from '../fetch'
 import { httpBodyDetail } from '../http-error'
 import { opencodeSessionHeaders } from '../providers'
 import type { AiChatResponse, AiProviderConfig, AiTokenUsage } from '../types'
@@ -215,7 +215,7 @@ async function anthropicTurn(
   const cache = supportsPromptCache(baseUrl)
   let response: Response
   try {
-    response = await aiFetch(endpointUrl(baseUrl, 'v1/messages'), {
+    response = await aiChatFetch(wd, endpointUrl(baseUrl, 'v1/messages'), {
       method: 'POST',
       signal: wd.signal,
       headers: {
@@ -390,7 +390,7 @@ export async function chatAnthropic(
   baseUrl = ANTHROPIC_BASE_URL,
   bodyExtras?: Record<string, unknown>,
 ): Promise<AiChatResponse> {
-  const response = await aiFetch(endpointUrl(baseUrl, 'v1/messages'), {
+  const response = await aiChatFetch(wd, endpointUrl(baseUrl, 'v1/messages'), {
     method: 'POST',
     signal: wd.signal,
     headers: {

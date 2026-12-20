@@ -35,7 +35,9 @@ function layoutsFor(styleSheet: string, type: string): string[] {
 function coverRuns(t: SlideTemplate) {
   return Object.values(t.sampleCover!).flatMap((spec) =>
     spec.elements.flatMap((el) =>
-      el.type === 'image' ? [] : (el.paragraphs ?? []).flatMap((p) => p.runs),
+      el.type === 'image' || el.type === 'table'
+        ? []
+        : (el.paragraphs ?? []).flatMap((p) => p.runs),
     ),
   )
 }

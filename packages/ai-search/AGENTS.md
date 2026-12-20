@@ -11,6 +11,7 @@ AI가 쓰는 부가 도구(웹 검색, 이미지 검색, 이미지 생성, 미�
 - 경로 결정: `resolveImageRoute`·`resolveImageAnalysisRoute`·`resolveVideoAnalysisRoute`·`headlessSubscriptionBlocked`(`src/tool-routing.ts`)와 같은 함수로 만든 가용성 보고 `aiToolCapabilities`(`src/tool-capabilities.ts`).
 - 자동 호출 경로의 구독 요청 차례와 사용량 기록: `runHeadlessSubscriptionCall`·`headlessSubscriptionUsage`(`src/headless-ledger.ts`). 명령줄의 PDF 작업(`pdf ai-read`, `pdf translate`)도 모델 호출마다 이 차례를 거친다.
 - Codex 이미지 생성기가 스스로 등록하는 자리 `registerCodexImageGenerator`(`src/codex-image-generator.ts`)와, 그 자리에 들어가는 생성기 `createCodexImageGenerator`(`src/codex-image-subscription.ts`, 결정 0145). 생성기는 `{ generate(request), models() }`다. 부를 때마다 `ai-settings.json`을 다시 읽어(Codex 실행 파일, 설정의 Codex 모델, 이 앱에서 끈 Codex) `@genoffice/ai-provider`의 `generateCodexImage`를 부른다. `models()`는 Codex의 모델 목록이고, 끈 Codex면 아무것도 띄우지 않고 `null`이다. 만들기와 등록은 아무것도 띄우지 않는다. 로그인 파일과 `~/.codex` 안은 읽지 않는다.
+- Antigravity 이미지 생성기의 등록 자리 `registerAntigravityImageGenerator`(`src/antigravity-image-generator.ts`)와 생성기 `createAntigravityImageGenerator`(`src/antigravity-image-subscription.ts`, 결정 0248). 앱 메인만 등록한다. `packages/cli`에서 등록하지 않는다. 경로 판정(`antigravityImageRouteOffered`)도 `screen`이 아니면 닫는다.
 - 그림 모델 이름 규칙(`src/image-model.ts`): `generate_image`의 `model`을 그 경로가 내주는 모델인지 본다. 경로는 바꾸지 않는다. Codex 경로는 `gpt-image`로 시작하는 이름(그대로 그리고 `CODEX_PICKS_IMAGE_MODEL_NOTE`), Codex 모델 목록, 키 제공자 카탈로그 순으로 보고, 키 경로는 그 제공자의 카탈로그 `imageModels`와 저장한 그림 모델을 본다. 맞지 않으면 쓸 수 있는 모델 이름과 함께 거절한다.
 
 ## 맡지 않는 것 (경계)

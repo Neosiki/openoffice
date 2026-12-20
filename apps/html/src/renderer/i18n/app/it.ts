@@ -200,4 +200,6 @@ export const it = {
   presentInTab: 'In questa scheda',
   presentFullscreen: 'Schermo intero',
   presentNewTab: 'Nuova scheda',
+  base64Badge: '[dati Base64 · {size}]',
+  base64Tooltip: 'Mostra i dati Base64 (circa {size})',
 } satisfies Record<keyof typeof zh, string>

@@ -18,6 +18,7 @@
 
 import { openDocumentInfo } from './document-info.mjs'
 import { convertToHanja } from './hanja.mjs'
+import { leadsThroughHeaderFooter } from './header-footer-cells.mjs'
 import { autoFillBlock } from './table-auto-fill.mjs'
 import { isTableCellPosition } from './textbox-edit.mjs'
 import { WORKPANE_COMMAND_EVENT, MACRO_COMMAND_EVENT } from './workpane-menu.mjs'
@@ -31,10 +32,12 @@ import { currentOutlineStyleMaps, planHeadLevelChange, planMappedLevelChange } f
 import {
   HWPUNIT_PER_PX,
   cellExtents,
+  columnDragBounds,
   coveringRange,
   equalExtents,
+  leastCellWidth,
+  moveBlockEdge,
   moveBoundary,
-  moveCellEdge,
   resizeAll,
   resizeLines,
   textLeast,
@@ -366,6 +369,11 @@ function nestedTableNotice(where) {
       ? '표 안의 표나 글상자 안의 표에서는 아직 할 수 없습니다.'
       : 'This cannot be done in a table inside a table or a text box yet.'
   }
+  if (where === 'headerFooter') {
+    return koreanUi
+      ? '머리말이나 꼬리말의 표에서는 아직 할 수 없습니다. 칸 안의 글은 고칠 수 있습니다.'
+      : 'This cannot be done in a table in a header or footer yet. The text in its cells can be edited.'
+  }
   if (where === 'textBox') {
     return koreanUi
       ? '글상자 안의 표에서는 아직 할 수 없습니다.'
@@ -419,6 +427,27 @@ function sameTable(cellPath, target) {
   return !!target && depthOf(cellPath) === target.path.length && throughTable(cellPath, target.path)
 }
 
+/** Where the selected table, the cell block's or the caret's is, by the studio's own numbers. */
+function heldTable(ih) {
+  const cursor = ih?.cursor
+  if (!cursor) return null
+  if (cursor.isInTableObjectSelection?.()) {
+    const ref = cursor.getSelectedTableRef()
+    return { sec: ref?.sec, ppi: ref?.ppi, ci: ref?.ci, cellPath: ref?.cellPath }
+  }
+  if (cursor.isInCellSelectionMode?.()) {
+    const context = cursor.getCellTableContext()
+    return { sec: context?.sec, ppi: context?.ppi, ci: context?.ci, cellPath: context?.cellPath }
+  }
+  const pos = cursor.getPosition?.() ?? ih.getCursorPosition?.()
+  return {
+    sec: pos?.sectionIndex,
+    ppi: pos?.parentParaIndex,
+    ci: pos?.controlIndex,
+    cellPath: pos?.cellPath,
+  }
+}
+
 /**
  * The table inside a cell or a text box a table command would act on, chosen as nestedTableAt
  * chooses: `sec`/`ppi`/`ci` are the numbers the studio's commands name it by (the outermost
@@ -427,23 +456,7 @@ function sameTable(cellPath, target) {
 export function innerTableTarget(ih) {
   const where = nestedTableAt(ih)
   if (!where) return null
-  const cursor = ih.cursor
-  let at
-  if (cursor.isInTableObjectSelection?.()) {
-    const ref = cursor.getSelectedTableRef()
-    at = { sec: ref.sec, ppi: ref.ppi, ci: ref.ci, cellPath: ref.cellPath }
-  } else if (cursor.isInCellSelectionMode?.()) {
-    const context = cursor.getCellTableContext()
-    at = { sec: context.sec, ppi: context.ppi, ci: context.ci, cellPath: context.cellPath }
-  } else {
-    const pos = cursor.getPosition?.() ?? ih.getCursorPosition()
-    at = {
-      sec: pos.sectionIndex,
-      ppi: pos.parentParaIndex,
-      ci: pos.controlIndex,
-      cellPath: pos.cellPath,
-    }
-  }
+  const at = heldTable(ih)
   if (at.ppi === undefined || at.ci === undefined) return null
   return { sec: at.sec, ppi: at.ppi, ci: at.ci, path: tablePathOf(at.cellPath), where, told: false }
 }
@@ -782,6 +795,11 @@ export function nestedTableCommand(commandId, services) {
   if (!edit && !NESTED_TABLE_LATER_SET.has(commandId)) return null
   const ih = services?.getInputHandler?.()
   if (TABLE_OBJECT_ONLY.has(commandId) && !ih?.cursor?.isInTableObjectSelection?.()) return null
+  const held = heldTable(ih)
+  if (held && leadsThroughHeaderFooter(services.wasm, held)) {
+    tellUser(nestedTableNotice('headerFooter'))
+    return false
+  }
   const target = innerTableTarget(ih)
   if (!target) return null
   if (!edit) {
@@ -1132,8 +1150,9 @@ export const MAIN_PROCESS_KEYS = {
     return true
   },
   // Ctrl+E is taken by the main process before the page sees it. In a cell block it
-  // empties the cells, on a selected table it deletes the table, elsewhere it deletes
-  // the selection, as the studio's own command does.
+  // empties the cells, on a selected table it deletes the table, on a selected picture
+  // or drawing object it deletes the object, elsewhere it deletes the selection, as the
+  // studio's own command does.
   'ctrl-e': (ih, dispatcher) => {
     const cursor = ih?.cursor
     if (cursor?.isInCellSelectionMode?.()) {
@@ -1149,6 +1168,9 @@ export const MAIN_PROCESS_KEYS = {
         ih.eventBus?.emit?.('table-object-selection-changed', false)
       }
       return done
+    }
+    if (cursor?.isInPictureObjectSelection?.()) {
+      return dispatcher.isEnabled('edit:delete') ? dispatcher.dispatch('edit:delete') : false
     }
     // not ours: the main process sends the key on so the page keeps its own meaning
     return false
@@ -1270,6 +1292,82 @@ export function letterOf(e) {
   const key = (e.key ?? '').toLowerCase()
   if (/^[a-z0-9]$/.test(key)) return key
   return JAMO[e.key] ?? null
+}
+
+/**
+ * Keep the IME's syllable when the desktop textarea presents only its vowel. Never
+ * infer a missing consonant from an earlier key. The 21 modern medial vowels
+ * start at U+314F, in the same order as the 28-final groups in each syllable.
+ */
+export function desktopHangulText(ih, value, data) {
+  if (!ih.isComposing || !ih.compositionAnchor || ih._isIOS || value === data) return value
+  if (
+    value?.length !== 1 ||
+    data?.length !== 1 ||
+    !/^(Mac|Win32$)/.test(globalThis.navigator?.platform)
+  ) {
+    return value
+  }
+  const syllable = data.charCodeAt(0) - 0xac00
+  if (syllable < 0 || syllable >= 11172) return value
+  return value.charCodeAt(0) === 0x314f + (Math.floor(syllable / 28) % 21) ? data : value
+}
+
+// Windows may repeat the last update before compositionend. The latter must
+// still run to record undo, even when there is no new text to lay out.
+export function isRepeatedWindowsHangul(ih, event, text) {
+  if (
+    !ih.isComposing ||
+    ih.compositionLength !== 1 ||
+    text !== ih._lastCompositionText ||
+    text !== ih.textarea.value ||
+    event?.inputType !== 'insertCompositionText' ||
+    !event.isComposing ||
+    event.data !== text ||
+    globalThis.navigator?.platform !== 'Win32' ||
+    !/^[가-힣]$/.test(text) ||
+    !ih.insertMode ||
+    ih.pendingCharShape
+  )
+    return false
+  return isAtOneLetterComposition(ih, text)
+}
+
+/**
+ * Whether compositionend may swap the composed vowel for the IME's syllable: the caret
+ * still ends the one letter, and that letter is still the vowel.
+ */
+export function canCommitDesktopHangul(ih, last) {
+  return (
+    ih.compositionLength === 1 &&
+    !ih.compositionAnchor?.isTextBox &&
+    ih.canDeleteTextInFormMode?.(ih.compositionAnchor, 1) !== false &&
+    isAtOneLetterComposition(ih, last)
+  )
+}
+
+function isAtOneLetterComposition(ih, text) {
+  const anchor = ih.compositionAnchor
+  if (
+    !anchor ||
+    ih.compositionBodyLogical ||
+    ih.cursor.hasSelection() ||
+    ih.cursor.isInHeaderFooter() ||
+    ih.cursor.isInFootnote() ||
+    ih.cursor.isInTextBox()
+  )
+    return false
+
+  const pos = ih.cursor.getPosition()
+  const end = { ...anchor, charOffset: anchor.charOffset + 1 }
+  const samePosition =
+    anchor.parentParaIndex !== undefined
+      ? sameExactCellPosition(end, pos)
+      : pos.parentParaIndex === undefined &&
+        pos.sectionIndex === end.sectionIndex &&
+        pos.paragraphIndex === end.paragraphIndex &&
+        pos.charOffset === end.charOffset
+  return samePosition && ih.getTextAt(anchor, 1) === text
 }
 
 /** A blank that Hangul counts as an opening quote's neighbour: space, tab, no-break space. */
@@ -1598,6 +1696,9 @@ function comparePaths(a, b) {
 /**
  * The page's objects in document order, as Tab goes through them: body objects the studio selects
  * as pictures (not the master page's decorations, not header or footer objects).
+ *
+ * The engine puts every body object with wrap='behindText' on plane 1; only plane-1 entries
+ * without behindText wrap are excluded here as master-page decorations.
  */
 export function cycledObjects(controls) {
   return controls
@@ -1608,11 +1709,108 @@ export function cycledObjects(controls) {
         c.paraIdx !== undefined &&
         c.controlIdx !== undefined &&
         !c.headerFooter &&
-        c.plane !== 1,
+        (c.plane !== 1 || c.wrap === 'behindText'),
     )
     .map((c) => ({ c, path: c.stableIndex ?? [c.secIdx, c.paraIdx, c.controlIdx] }))
     .sort((a, b) => comparePaths(a.path, b.path))
     .map(({ c }) => c)
+}
+
+/**
+ * Filters out non-body layout entries that the engine serialises without a master-page flag
+ * (master-page shapes or pictures on plane 3, or plane 1 with wrap='behindText', whose paraIdx
+ * refers to the master-page sub-list rather than the body). Controls anchored in a header/footer,
+ * footnote/endnote, or table cell, and controls on other planes (such as plane 2), cannot be
+ * master-page decorations and pass through without an extra property lookup.
+ */
+export function isResolvableBodyObject(ih, control) {
+  if (!control) return false
+  if (
+    control.headerFooter ||
+    control.noteRef ||
+    (control.cellPath?.length ?? 0) > 0 ||
+    control.cellIdx !== undefined ||
+    control.outerTableControlIdx !== undefined
+  ) {
+    return true
+  }
+  const mayBeMasterPage =
+    control.plane === 3 || (control.plane === 1 && control.wrap === 'behindText')
+  if (!mayBeMasterPage) return true
+  if (control.type === 'equation') {
+    if (typeof ih?.wasm?.getParagraphCount === 'function') {
+      try {
+        const count = ih.wasm.getParagraphCount(control.secIdx)
+        return typeof count !== 'number' || (control.paraIdx >= 0 && control.paraIdx < count)
+      } catch {
+        return false
+      }
+    }
+    return true
+  }
+  if (typeof ih?.getObjectProperties !== 'function') return true
+  try {
+    ih.getObjectProperties({
+      sec: control.secIdx,
+      ppi: control.paraIdx,
+      ci: control.controlIdx,
+      type: control.type,
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Whether (pageX, pageY) lands inside a non-whitespace text run of getPageTextLayout(pageIdx).
+ * Used when clicking over a behind-text object so clicks on actual characters still place the
+ * caret while clicks in blank line-end space, empty paragraphs, or margins select the object.
+ */
+export function pointHitsVisibleText(textLayout, pageX, pageY) {
+  const runs = textLayout?.runs
+  if (!Array.isArray(runs)) return false
+  for (const run of runs) {
+    const shown = typeof run.displayText === 'string' ? run.displayText : run.text
+    if (typeof shown !== 'string' || shown.trim().length === 0) continue
+    if (!(run.w > 0) || !(run.h > 0)) continue
+    if (pageX >= run.x && pageX <= run.x + run.w && pageY >= run.y && pageY <= run.y + run.h) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Orders multi-selected object refs for deletion so removing one control never shifts the
+ * control index of a later ref in the same container (section, paragraph, cellPath, ci
+ * descending, deduplicated).
+ */
+export function sortObjectsForDelete(refs) {
+  const seen = new Set()
+  const unique = []
+  for (const ref of refs ?? []) {
+    if (!ref) continue
+    const key = `${ref.sec}:${ref.ppi}:${ref.ci}:${JSON.stringify(ref.cellPath ?? [])}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    unique.push(ref)
+  }
+  return unique.sort((a, b) => {
+    if ((b.sec ?? 0) !== (a.sec ?? 0)) return (b.sec ?? 0) - (a.sec ?? 0)
+    if ((b.ppi ?? 0) !== (a.ppi ?? 0)) return (b.ppi ?? 0) - (a.ppi ?? 0)
+    const pa = a.cellPath ?? []
+    const pb = b.cellPath ?? []
+    for (let i = 0; i < Math.min(pa.length, pb.length); i += 1) {
+      if (pb[i].controlIndex !== pa[i].controlIndex) return pb[i].controlIndex - pa[i].controlIndex
+      if (pb[i].cellIndex !== pa[i].cellIndex) return pb[i].cellIndex - pa[i].cellIndex
+      if (pb[i].cellParaIndex !== pa[i].cellParaIndex) {
+        return pb[i].cellParaIndex - pa[i].cellParaIndex
+      }
+    }
+    if (pb.length !== pa.length) return pb.length - pa.length
+    return (b.ci ?? 0) - (a.ci ?? 0)
+  })
 }
 
 const sameObject = (control, ref) =>
@@ -1629,7 +1827,9 @@ function selectNextObject(ih, direction) {
   if (page === undefined) return false
   let objects
   try {
-    objects = cycledObjects(ih.wasm.getPageControlLayout(page).controls ?? [])
+    objects = cycledObjects(ih.wasm.getPageControlLayout(page).controls ?? []).filter((c) =>
+      isResolvableBodyObject(ih, c),
+    )
   } catch {
     return false
   }
@@ -1647,6 +1847,11 @@ function selectNextObject(ih, direction) {
 /** Selects the object a page layout entry names, as the studio does for a clicked one. */
 function selectObjectControl(ih, control, page) {
   ih.cursor.clearSelection?.()
+  if (ih.cursor.isInCellSelectionMode?.()) {
+    ih.cursor.exitCellSelectionMode?.()
+    ih.cellSelectionRenderer?.clear?.()
+  }
+  const hadTable = ih.cursor.isInTableObjectSelection?.() === true
   ih.exitPictureObjectSelectionIfNeeded?.()
   ih.cursor.enterPictureObjectSelectionDirect(
     control.secIdx,
@@ -1662,6 +1867,7 @@ function selectObjectControl(ih, control, page) {
     control.missing,
     page,
   )
+  if (hadTable) ih.eventBus.emit('table-object-selection-changed', false)
   ih.active = true
   ih.caret?.hide?.()
   ih.selectionRenderer?.clear?.()
@@ -1687,6 +1893,63 @@ export function objectsAtPoint(controls, x, y) {
 }
 
 /**
+ * Whether the object a click picked lies under a table drawn over it at that point. The studio's
+ * click test never looks at tables, so a page-sized picture under a table took every click on
+ * the table and its cells could not be selected or typed in (external report 2026-12-16): a
+ * picture in front of the text under a table in front of the text, and since the behind-text
+ * click (studio-behind-text-hit) a picture behind the text under a blank part of a cell. Such a
+ * click goes to the table, as in Hangul; Alt+click still reaches the object (objectsAtPoint).
+ * An object drawn above the table, and one inside a cell, a note or a header, keep the click.
+ */
+export function objectUnderTable(controls, ref, x, y) {
+  if (!ref || !Array.isArray(controls)) return false
+  if (
+    ref.headerFooter ||
+    ref.noteRef ||
+    (ref.cellPath?.length ?? 0) > 0 ||
+    ref.cellIdx !== undefined ||
+    ref.outerTableControlIdx !== undefined
+  ) {
+    return false
+  }
+  const holds = (c) => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h
+  const entries = controls.filter(
+    (c) =>
+      c.type === ref.type &&
+      c.secIdx === ref.sec &&
+      c.paraIdx === ref.ppi &&
+      c.controlIdx === ref.ci &&
+      !c.headerFooter &&
+      !((c.cellPath?.length ?? 0) > 0),
+  )
+  const picked = entries.find(holds) ?? entries[0]
+  if (!picked) return false
+  return controls.some(
+    (c) => c.type === 'table' && !c.headerFooter && holds(c) && drawnAbove(c, picked),
+  )
+}
+
+/**
+ * Whether a click inside the box of the selected objects lands on a table drawn over every one of
+ * them (objectUnderTable for each). The studio starts moving the selection on any click inside
+ * that box, so once a page-sized picture under a table was selected, every click on the table
+ * dragged the picture and the selection never let go (external report 2026-12-16, after
+ * studio-table-over-object-hit fixed the first click). Such a click drops the selection and goes
+ * to the table, as in Hangul (studio-table-over-selected-object). False when the layout cannot be
+ * read, so the studio keeps its own behaviour.
+ */
+export function tableOverSelectedObjects(ih, page, refs, x, y) {
+  const list = (Array.isArray(refs) ? refs : [refs]).filter(Boolean)
+  if (!list.length) return false
+  try {
+    const controls = ih.wasm.getPageControlLayout(page).controls
+    return list.every((ref) => objectUnderTable(controls, ref, x, y))
+  } catch {
+    return false
+  }
+}
+
+/**
  * Hangul's Alt+click (help: 개체 선택, "<Alt>로 선택"): selects the object under the pointer even
  * when another lies over it, and each further Alt+click the next one down, round to the top. A
  * text box is selected as an object, not opened for typing. Called from the studio's mousedown
@@ -1706,7 +1969,9 @@ export function hancomAltClickObject(ih, e) {
   const y = (cy - ih.virtualScroll.getPageOffset(page)) / zoom
   let hits
   try {
-    hits = objectsAtPoint(ih.wasm.getPageControlLayout(page).controls ?? [], x, y)
+    hits = objectsAtPoint(ih.wasm.getPageControlLayout(page).controls ?? [], x, y).filter((c) =>
+      isResolvableBodyObject(ih, c),
+    )
   } catch {
     return false
   }
@@ -1814,6 +2079,7 @@ function selectCellBand(ih, axis) {
   if (!cursor.isInCellSelectionMode?.()) {
     if (!cursor.enterCellSelectionMode?.()) return false
   }
+  ih._ieumShiftCellSelection = false
   if (cursor.getCellSelectionPhase?.() === 1) cursor.advanceCellSelectionPhase?.()
   const focus = cursor.getCellSelectionFocus?.()
   const context = cursor.getCellTableContext?.()
@@ -1857,6 +2123,7 @@ function expandCellSelection(ih) {
   } else if (cursor.getCellSelectionPhase?.() === 1) {
     cursor.advanceCellSelectionPhase?.()
   }
+  ih._ieumShiftCellSelection = false
   ih.caret?.hide?.()
   ih.updateCellSelection?.()
   return true
@@ -2035,17 +2302,373 @@ export function keepsCellBlock(id) {
 
 const noModifier = (e) => !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
 
+function cellAxisPathOf(pos) {
+  if (!pos) return []
+  if (Array.isArray(pos.cellPath) && pos.cellPath.length > 0) {
+    return pos.cellPath.map((entry) => ({
+      controlIndex: entry.controlIndex ?? entry.controlIdx ?? 0,
+      cellIndex: entry.cellIndex ?? entry.cellIdx ?? 0,
+      cellParaIndex: entry.cellParaIndex ?? entry.cellParaIdx ?? 0,
+    }))
+  }
+  if (
+    pos.parentParaIndex !== undefined &&
+    pos.controlIndex !== undefined &&
+    pos.cellIndex !== undefined
+  ) {
+    return [
+      {
+        controlIndex: pos.controlIndex,
+        cellIndex: pos.cellIndex,
+        cellParaIndex: pos.cellParaIndex ?? pos.paragraphIndex ?? 0,
+      },
+    ]
+  }
+  return []
+}
+
+function cellLeafParaOf(pos) {
+  if (Array.isArray(pos?.cellPath) && pos.cellPath.length > 0) {
+    const last = pos.cellPath[pos.cellPath.length - 1]
+    return last.cellParaIndex ?? last.cellParaIdx ?? pos.cellParaIndex ?? pos.paragraphIndex ?? 0
+  }
+  return pos?.cellParaIndex ?? pos?.paragraphIndex ?? 0
+}
+
+function sameCellContainer(a, b) {
+  if (!a || !b) return false
+  if (a.sectionIndex !== b.sectionIndex || a.parentParaIndex !== b.parentParaIndex) return false
+  const left = cellAxisPathOf(a)
+  const right = cellAxisPathOf(b)
+  if (left.length === 0 || left.length !== right.length) return false
+  for (let i = 0; i < left.length; i += 1) {
+    if (left[i].controlIndex !== right[i].controlIndex) return false
+    if (left[i].cellIndex !== right[i].cellIndex) return false
+    if (i + 1 < left.length && left[i].cellParaIndex !== right[i].cellParaIndex) return false
+  }
+  return true
+}
+
+function sameTableContainer(a, b) {
+  if (!a || !b) return false
+  if (a.sectionIndex !== b.sectionIndex || a.parentParaIndex !== b.parentParaIndex) return false
+  const left = cellAxisPathOf(a)
+  const right = cellAxisPathOf(b)
+  if (left.length === 0 || left.length !== right.length) return false
+  for (let i = 0; i < left.length - 1; i += 1) {
+    if (left[i].controlIndex !== right[i].controlIndex) return false
+    if (left[i].cellIndex !== right[i].cellIndex) return false
+    if (left[i].cellParaIndex !== right[i].cellParaIndex) return false
+  }
+  const last = left.length - 1
+  return (
+    left[last].controlIndex === right[last].controlIndex &&
+    left[last].cellIndex !== right[last].cellIndex
+  )
+}
+
+function sameExactCellPosition(a, b) {
+  if (!sameCellContainer(a, b)) return false
+  return cellLeafParaOf(a) === cellLeafParaOf(b) && a.charOffset === b.charOffset
+}
+
+function cellInfoAt(wasm, pos) {
+  if (!wasm || !pos || pos.parentParaIndex === undefined) return null
+  try {
+    if (Array.isArray(pos.cellPath) && pos.cellPath.length > 0) {
+      return wasm.getCellInfoByPath(
+        pos.sectionIndex,
+        pos.parentParaIndex,
+        JSON.stringify(pos.cellPath),
+      )
+    }
+    if (pos.controlIndex === undefined || pos.cellIndex === undefined) return null
+    return wasm.getCellInfo(pos.sectionIndex, pos.parentParaIndex, pos.controlIndex, pos.cellIndex)
+  } catch {
+    return null
+  }
+}
+
+function clampedCellEdgePosition(wasm, anchorPos, toEnd) {
+  if (!anchorPos || anchorPos.parentParaIndex === undefined) return anchorPos
+  const usePath = Array.isArray(anchorPos.cellPath) && anchorPos.cellPath.length > 0
+  let targetPara = 0
+  let targetOffset = 0
+  if (toEnd && wasm) {
+    try {
+      const paraCount = usePath
+        ? wasm.getCellParagraphCountByPath(
+            anchorPos.sectionIndex,
+            anchorPos.parentParaIndex,
+            JSON.stringify(anchorPos.cellPath),
+          )
+        : wasm.getCellParagraphCount(
+            anchorPos.sectionIndex,
+            anchorPos.parentParaIndex,
+            anchorPos.controlIndex,
+            anchorPos.cellIndex,
+          )
+      targetPara = Math.max(0, (Number(paraCount) || 1) - 1)
+      if (usePath) {
+        const edgePath = anchorPos.cellPath.map((entry, idx) =>
+          idx + 1 < anchorPos.cellPath.length ? entry : { ...entry, cellParaIndex: targetPara },
+        )
+        targetOffset = Math.max(
+          0,
+          Number(
+            wasm.getCellParagraphLengthByPath(
+              anchorPos.sectionIndex,
+              anchorPos.parentParaIndex,
+              JSON.stringify(edgePath),
+            ),
+          ) || 0,
+        )
+      } else {
+        targetOffset = Math.max(
+          0,
+          Number(
+            wasm.getCellParagraphLength(
+              anchorPos.sectionIndex,
+              anchorPos.parentParaIndex,
+              anchorPos.controlIndex,
+              anchorPos.cellIndex,
+              targetPara,
+            ),
+          ) || 0,
+        )
+      }
+    } catch {
+      return { ...anchorPos }
+    }
+  }
+  const next = {
+    ...anchorPos,
+    paragraphIndex: targetPara,
+    cellParaIndex: targetPara,
+    charOffset: targetOffset,
+  }
+  if (usePath) {
+    next.cellPath = anchorPos.cellPath.map((entry, idx) =>
+      idx + 1 < anchorPos.cellPath.length ? entry : { ...entry, cellParaIndex: targetPara },
+    )
+  }
+  return next
+}
+
+function readCellBboxesForContext(wasm, ctx) {
+  if (!wasm || !ctx) return []
+  try {
+    const usePath = Array.isArray(ctx.cellPath) && ctx.cellPath.length > 0
+    const boxes = usePath
+      ? wasm.getTableCellBboxesByPath?.(ctx.sec, ctx.ppi, JSON.stringify(ctx.cellPath))
+      : wasm.getTableCellBboxes?.(ctx.sec, ctx.ppi, ctx.ci)
+    return Array.isArray(boxes) ? boxes : []
+  } catch {
+    return []
+  }
+}
+
+function expandShiftCellSelection(ih, dr, dc) {
+  const cursor = ih?.cursor
+  const ctx = cursor?.getCellTableContext?.()
+  const focus = cursor?.getCellSelectionFocus?.()
+  if (!ctx || !focus) {
+    cursor?.expandCellSelection?.(dr, dc)
+    ih.updateCellSelection?.()
+    return
+  }
+  const bboxes = readCellBboxesForContext(ih.wasm, ctx)
+  const rowCount =
+    ctx.rowCount ??
+    (bboxes.length ? Math.max(...bboxes.map((b) => b.row + Math.max(1, b.rowSpan ?? 1))) : 0)
+  const colCount =
+    ctx.colCount ??
+    (bboxes.length ? Math.max(...bboxes.map((b) => b.col + Math.max(1, b.colSpan ?? 1))) : 0)
+  const cur = bboxes.find(
+    (b) =>
+      focus.row >= b.row &&
+      focus.row < b.row + Math.max(1, b.rowSpan ?? 1) &&
+      focus.col >= b.col &&
+      focus.col < b.col + Math.max(1, b.colSpan ?? 1),
+  )
+  let nextRow = focus.row
+  let nextCol = focus.col
+  if (cur) {
+    if (dr > 0) nextRow = cur.row + Math.max(1, cur.rowSpan ?? 1)
+    else if (dr < 0) nextRow = cur.row - 1
+    if (dc > 0) nextCol = cur.col + Math.max(1, cur.colSpan ?? 1)
+    else if (dc < 0) nextCol = cur.col - 1
+  } else {
+    nextRow += dr
+    nextCol += dc
+  }
+  if (rowCount > 0) nextRow = Math.max(0, Math.min(rowCount - 1, nextRow))
+  if (colCount > 0) nextCol = Math.max(0, Math.min(colCount - 1, nextCol))
+  if (typeof cursor.setCellSelectionFocus === 'function') {
+    cursor.setCellSelectionFocus(nextRow, nextCol)
+  } else {
+    cursor.expandCellSelection?.(dr, dc)
+  }
+  ih.updateCellSelection?.()
+}
+
+function exitShiftCellSelectionToFocusCell(ih, arrowKey) {
+  const cursor = ih?.cursor
+  const ctx = cursor?.getCellTableContext?.()
+  const focus = cursor?.getCellSelectionFocus?.()
+  const bboxes = readCellBboxesForContext(ih.wasm, ctx)
+  ih._ieumShiftCellSelection = false
+  cursor?.exitCellSelectionMode?.()
+  ih.cellSelectionRenderer?.clear?.()
+  if (ctx && focus && bboxes.length > 0 && typeof cursor?.moveToCellByIndex === 'function') {
+    const target = bboxes.find(
+      (b) =>
+        focus.row >= b.row &&
+        focus.row < b.row + Math.max(1, b.rowSpan ?? 1) &&
+        focus.col >= b.col &&
+        focus.col < b.col + Math.max(1, b.colSpan ?? 1),
+    )
+    if (target) {
+      const where = arrowKey === 'ArrowLeft' || arrowKey === 'ArrowUp' ? 'start' : 'end'
+      cursor.moveToCellByIndex(ctx.sec, ctx.ppi, ctx.ci, ctx.cellPath, target.cellIdx, where)
+    }
+  }
+  ih.updateCaret?.()
+  ih.eventBus?.emit?.('command-state-changed')
+}
+
+/**
+ * Guard Shift+arrow text selection inside a table cell (or text box):
+ * - Staying inside the same cell keeps the normal intra-cell text selection.
+ * - Crossing into an adjacent cell of the same table promotes to cell-block selection
+ *   spanning both cells, and marks `_ieumShiftCellSelection` so repeated Shift+arrow
+ *   extends/shrinks the cell block instead of resizing borders.
+ * - Crossing out of the table (e.g. Shift+Down on the last row, Shift+Up on the first row,
+ *   horizontal row wrap, form mode, or staying stuck at a nested cell edge) clamps the
+ *   focus to the edge of the anchor cell so the selection never vanishes or escapes.
+ */
+export function hancomCellShiftArrow(ih, beforePos, moveH, moveV) {
+  if (moveH === null && moveV === null) return false
+  if (
+    !beforePos ||
+    (beforePos.parentParaIndex === undefined && !(beforePos.cellPath?.length > 0))
+  ) {
+    return false
+  }
+  const cursor = ih?.cursor
+  const wasm = ih?.wasm
+  if (!cursor) return false
+  const sel = cursor.getSelection?.()
+  const afterPos = cursor.getPosition?.()
+  const anchorPos = sel?.anchor ?? beforePos
+  if (
+    !anchorPos ||
+    (anchorPos.parentParaIndex === undefined && !(anchorPos.cellPath?.length > 0))
+  ) {
+    return false
+  }
+
+  const forward = moveV !== null ? moveV > 0 : moveH > 0
+
+  if (afterPos && sameCellContainer(anchorPos, afterPos)) {
+    if (moveV !== null && sameExactCellPosition(beforePos, afterPos)) {
+      const edge = clampedCellEdgePosition(wasm, anchorPos, forward)
+      if (!sameExactCellPosition(beforePos, edge)) {
+        cursor.moveTo?.(edge)
+        ih.updateCaret?.()
+        ih.updateSelection?.()
+        return true
+      }
+    }
+    return false
+  }
+
+  // Crossed into another cell of the same table: promote to cell block selection.
+  if (
+    afterPos &&
+    sameTableContainer(anchorPos, afterPos) &&
+    isTableCellPosition(wasm, anchorPos) &&
+    !ih.isFormMode?.()
+  ) {
+    const anchorInfo = cellInfoAt(wasm, anchorPos)
+    const targetInfo = cellInfoAt(wasm, afterPos)
+    const horizontalRowWrap =
+      moveH !== null &&
+      !cursor.isInVerticalCell?.() &&
+      anchorInfo &&
+      targetInfo &&
+      anchorInfo.row !== targetInfo.row
+    if (anchorInfo && targetInfo && !horizontalRowWrap) {
+      cursor.clearSelection?.()
+      ih.selectionRenderer?.clear?.()
+      if (cursor.enterCellSelectionMode?.()) {
+        cursor.setCellSelectionAnchor?.(anchorInfo.row, anchorInfo.col)
+        cursor.advanceCellSelectionPhase?.()
+        cursor.setCellSelectionFocus?.(targetInfo.row, targetInfo.col)
+        ih._ieumShiftCellSelection = true
+        ih.caret?.hide?.()
+        ih.fieldMarker?.hide?.()
+        ih.updateCellSelection?.()
+        ih.eventBus?.emit?.('command-state-changed')
+        return true
+      }
+    }
+  }
+
+  // Escaped the table (or wrapped across rows / form mode / text box): clamp to anchor cell edge.
+  const edge = clampedCellEdgePosition(wasm, anchorPos, forward)
+  cursor.moveTo?.(edge)
+  ih.updateCaret?.()
+  ih.updateSelection?.()
+  return true
+}
+
+/** A key that changes what the keyboard or the PC does and nothing in the document. */
+const changesKeyboardOnly = (key) =>
+  MODIFIER_KEYS.has(key) ||
+  key === 'NumLock' ||
+  key === 'ScrollLock' ||
+  key === 'AudioVolumeUp' ||
+  key === 'AudioVolumeDown' ||
+  key === 'AudioVolumeMute'
+
 /**
  * A key in a cell block (F5), before the studio closes the block on a key it does not handle.
  * `shortcutOf` names the command the studio's shortcut table gives the key.
  */
 export function hancomCellBlockKey(ih, e, shortcutOf = () => null) {
   const cursor = ih?.cursor
-  if (!cursor?.isInCellSelectionMode?.()) return false
+  if (!cursor?.isInCellSelectionMode?.()) {
+    if (ih) ih._ieumShiftCellSelection = false
+    return false
+  }
+  if (
+    ih._ieumShiftCellSelection &&
+    typeof cursor.getCellSelectionPhase === 'function' &&
+    cursor.getCellSelectionPhase() !== 2
+  ) {
+    ih._ieumShiftCellSelection = false
+  }
+  if (e.key === 'F5' || e.key === 'Escape') {
+    ih._ieumShiftCellSelection = false
+    return false
+  }
+  // 한/영, CapsLock and the like change the keyboard, not the document: the key does its own
+  // work, and the studio, which closes the block on any key it has no use for, is not asked
+  if (changesKeyboardOnly(e.key)) return true
   // Shift+arrow moves one cell's boundary and its next cell's opposite boundary,
-  // as Hangul does; the table keeps its size.
+  // as Hangul does; the table keeps its size. When the block was entered by
+  // extending a text selection with Shift+arrow, keep extending the block instead.
   if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && ARROWS[e.key]) {
     e.preventDefault()
+    if (ih._ieumShiftCellSelection) {
+      if (!cursor.isProtectedCellSelectionMode?.()) {
+        const dr = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
+        const dc = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+        expandShiftCellSelection(ih, dr, dc)
+      }
+      return true
+    }
     if (ih.dispatcher?.isEnabled?.('ieum:table-cell-resize')) {
       ih.dispatcher.dispatch('ieum:table-cell-resize', { direction: ARROWS[e.key] })
     }
@@ -2086,9 +2709,16 @@ export function hancomCellBlockKey(ih, e, shortcutOf = () => null) {
   // a protected form block takes no other key (the studio's rule)
   if (cursor.isProtectedCellSelectionMode?.()) return false
   if (noModifier(e)) {
+    // Plain arrow after a Shift+arrow-promoted cell block exits back to the focus cell.
+    if (ih._ieumShiftCellSelection && ARROWS[e.key]) {
+      e.preventDefault()
+      exitShiftCellSelectionToFocusCell(ih, e.key)
+      return true
+    }
     // Enter goes back to editing the cell, as Escape does (Hangul: 편집 모드로 전환)
     if (e.key === 'Enter') {
       e.preventDefault()
+      ih._ieumShiftCellSelection = false
       cursor.exitCellSelectionMode?.()
       ih.cellSelectionRenderer?.clear?.()
       ih.updateCaret?.()
@@ -3449,9 +4079,29 @@ function drawnHeights(wasm, at) {
   return drawn
 }
 
-/** The table's cells with their stored sizes and how tall each draws (HWPUNIT). */
+/**
+ * The least width of a cell (table-sizes.mjs), from the margins it uses: its own when it has them
+ * (`applyInnerMargin`), the table's otherwise. Undefined when the table's margins cannot be read.
+ */
+function leastWidthOf(props, table) {
+  const from = props?.applyInnerMargin ? props : table
+  if (!Number.isFinite(from?.paddingLeft) || !Number.isFinite(from?.paddingRight)) return undefined
+  return leastCellWidth(from.paddingLeft, from.paddingRight)
+}
+
+/** The table's own properties, or null where the engine does not give them. */
+function tablePropsAt(wasm, at) {
+  try {
+    return wasm.getTableProperties(at.sec, at.ppi, at.ci)
+  } catch {
+    return null
+  }
+}
+
+/** The table's cells with their stored sizes, least widths and how tall each draws (HWPUNIT). */
 function tableCells(wasm, at) {
   const dims = wasm.getTableDimensions(at.sec, at.ppi, at.ci)
+  const table = tablePropsAt(wasm, at)
   let drawn = new Map()
   try {
     drawn = drawnHeights(wasm, at)
@@ -3470,6 +4120,7 @@ function tableCells(wasm, at) {
       colSpan: info.colSpan,
       width: props.width,
       height: props.height,
+      leastWidth: leastWidthOf(props, table),
       drawnHeight: drawn.has(i) ? Math.round(drawn.get(i)) : undefined,
     })
   }
@@ -3593,15 +4244,17 @@ function applyCellExtents(
   extents,
   vertical,
   operationType,
-  { mustFit, refit } = {},
+  { mustFit, refit, selectionBefore, onPlaced } = {},
 ) {
   const pos = ih.getCursorPosition?.()
   let caret = cells.find((cell) => cell.cellIdx === pos?.cellIndex)
   let status = 'failed'
+  let finalAfter = null
   try {
     ih.executeOperation({
       kind: 'snapshot',
       operationType,
+      ...(selectionBefore ? { selectionBefore } : {}),
       operation: (bridge) => {
         const place = (plan) => {
           if (!bridge.setTableCellExtents(at.sec, at.ppi, at.ci, vertical, plan)?.ok) return null
@@ -3632,6 +4285,7 @@ function applyCellExtents(
           status = 'no room'
           throw new Undone()
         }
+        finalAfter = after
         status = 'done'
         const now = ih.getCursorPosition()
         return caret && now ? { ...now, cellIndex: caret.cellIdx } : now
@@ -3640,6 +4294,7 @@ function applyCellExtents(
   } catch {
     return status === 'no room' ? status : 'failed'
   }
+  if (status === 'done' && finalAfter) onPlaced?.(finalAfter)
   return status
 }
 
@@ -3853,6 +4508,45 @@ export function hancomRowDragUpdates(ih, state, delta, alt) {
 }
 
 /**
+ * The bounds of a vertical border's drag, narrowed so that no cell gets thinner than Hangul lets
+ * it (its left and right margins and 1 mm): the studio stopped at 0.7 mm, where the letters of a
+ * cell run into the next one. With a cell block only its own rows move (studio-hancom-column-drag).
+ */
+export function hancomColumnDragBounds(ih, edge, affectedCellIndices, pos, bounds) {
+  const ref = ih?.cachedTableRef
+  const boxes = ih?.cachedCellBboxes
+  if (edge?.type !== 'col' || !ref || !boxes || !ih.wasm) return bounds
+  const inner = (ref.path?.length ?? 0) > 1
+  const wasm = inner ? innerTableBridge(ih.wasm, { ...ref, path: ref.path, told: true }) : ih.wasm
+  const block = ih.cursor?.isInCellSelectionMode?.() ? ih.cursor.getSelectedCellRange?.() : null
+  const inBlock = (box) =>
+    !block ||
+    (box.row <= block.endRow &&
+      box.row + box.rowSpan > block.startRow &&
+      box.col <= block.endCol &&
+      box.col + box.colSpan > block.startCol)
+  const moving = boxes.filter((box) => affectedCellIndices.includes(box.cellIdx) && inBlock(box))
+  const beside = boxes.filter(
+    (box) =>
+      !affectedCellIndices.includes(box.cellIdx) &&
+      moving.some((m) => box.row < m.row + m.rowSpan && box.row + box.rowSpan > m.row),
+  )
+  const table = tablePropsAt(wasm, ref)
+  const leastPx = (box) => {
+    try {
+      const least = leastWidthOf(
+        wasm.getCellProperties(ref.sec, ref.ppi, ref.ci, box.cellIdx),
+        table,
+      )
+      return least === undefined ? Number.NaN : least / HWPUNIT_PER_PX
+    } catch {
+      return Number.NaN
+    }
+  }
+  return columnDragBounds([...moving, ...beside], pos, leastPx, bounds)
+}
+
+/**
  * The block's table, with its range grown over the merged cells it cuts through, or null. A table
  * inside a cell or a text box is reached through its path (nestedTableCommand).
  */
@@ -3875,22 +4569,37 @@ function blockTable(services) {
 /** One key press of the table size keys (HWPUNIT, about 1 mm). */
 const SIZE_STEP = 300
 
+/** The cell in `cells` that covers grid point `{ row, col }`, or undefined. */
+function cellAtPoint(cells, point) {
+  if (!point) return undefined
+  return cells.find(
+    (cell) =>
+      point.row >= cell.row &&
+      point.row < cell.row + cell.rowSpan &&
+      point.col >= cell.col &&
+      point.col < cell.col + cell.colSpan,
+  )
+}
+
 /**
- * Alt+arrow in a cell block: the boundary after the block's last column/row moves by one step
- * and the column/row beyond it takes the opposite change, so the table keeps its size, as Hangul
- * does. A merged cell across that boundary stays as it is.
+ * Alt+arrow in a cell block: the boundary after the block's focus cell (end column/row for
+ * forward selection) moves by one step and the column/row beyond it takes the opposite change,
+ * so the table keeps its size, as Hangul does. A merged cell across that boundary stays as it is.
  */
 function resizeCellBlock(services, direction) {
   const block = blockTable(services)
   if (!block) return false
   const horizontal = direction === 'left' || direction === 'right'
   const step = direction === 'right' || direction === 'down' ? SIZE_STEP : -SIZE_STEP
-  const updates = moveBoundary(
-    block.cells,
-    horizontal ? 'col' : 'row',
-    horizontal ? block.range.endCol : block.range.endRow,
-    step,
-  )
+  const focusCell = cellAtPoint(block.cells, block.ih.cursor?.getCellSelectionFocus?.())
+  const boundary = focusCell
+    ? horizontal
+      ? focusCell.col + focusCell.colSpan - 1
+      : focusCell.row + focusCell.rowSpan - 1
+    : horizontal
+      ? block.range.endCol
+      : block.range.endRow
+  const updates = moveBoundary(block.cells, horizontal ? 'col' : 'row', boundary, step)
   if (!applyCellSizes(block.ih, block.at, updates, 'resizeCellBlock', block.cells)) return false
   block.ih.updateCellSelection?.()
   return true
@@ -3926,16 +4635,17 @@ export function resizeRowColumnBlock(services, direction) {
 const CELL_STEP = 283
 
 /**
- * Shift+arrow in a cell block: the current cell's right/bottom boundary moves and the
- * next cell's opposite boundary moves back, as Hangul does; the cells beside it stay, so
- * the grid splits into spans and a later Shift+arrow can move the same cell again. One
- * snapshot, so one undo step. A table inside a cell or a text box takes it through its path.
+ * Shift+arrow in a cell block: the right/bottom boundary of the block's focus cell moves across
+ * every selected cell on that boundary and the adjacent neighbour cells on the far side move
+ * oppositely, as Hancom Hangul 2024 does; the cells outside the block stay, so the grid splits or
+ * re-aligns while the table keeps its outer size. One snapshot, so one undo step. Works on single
+ * cells, multi-cell blocks, merged-cell tables, reopened files, and nested tables (via path).
  *
- * Shift+←/→ is the engine's resizeTableCell (vendor/rhwp-core patches 0016, 0027). Shift+↑/↓ is
- * worked out here from the heights the cells draw at (table-sizes.mjs moveCellEdge), as Hancom
- * Hangul 2024 does it (2026-10-31): the engine's own works from the stored heights and put a
- * cell next to one merged down over several rows on the wrong rows. Where a cell's text would no
- * longer fit, Hangul refuses, and so does this.
+ * Both axes use table-sizes.mjs moveBlockEdge + setTableCellExtents (vendor/rhwp-core patch 0027)
+ * so merged neighbours matched by a multi-cell block, split/collapsed grids, and drawn row heights
+ * all follow Hangul's rules. For vertical moves where text no longer fits, the change is undone.
+ * After a grid rebuild the cell selection's anchor, focus, and table dimensions are refreshed so
+ * repeated Shift+arrow presses stay locked on the same cells.
  */
 export function resizeSelectedCell(services, direction) {
   const ih = services?.getInputHandler?.()
@@ -3955,51 +4665,42 @@ export function resizeSelectedCell(services, direction) {
   }
   const vertical = direction === 'up' || direction === 'down'
   const forward = direction === 'right' || direction === 'down'
-  const pos = ih.getCursorPosition?.()
-  // the block names its cell by row and column, which a split grid keeps for the moved cell;
-  // the caret's cell number is the fallback
-  const active =
-    cells.find((cell) => cell.row === range.startRow && cell.col === range.startCol) ??
-    cells.find((cell) => cell.cellIdx === pos?.cellIndex)
-  if (!active) return false
-  if (vertical) {
-    const extents = moveCellEdge(cells, active.cellIdx, forward ? CELL_STEP : -CELL_STEP)
-    if (!extents) return false
-    if (
-      applyCellExtents(ih, context, cells, extents, true, 'resizeTableCell', { mustFit: true }) !==
-      'done'
-    ) {
-      return false
-    }
-    ih.updateCellSelection?.()
-    return true
-  }
-  let result = null
-  try {
-    ih.executeOperation({
-      kind: 'snapshot',
-      operationType: 'resizeTableCell',
-      operation: (bridge) => {
-        result = bridge.resizeTableCell(
-          context.sec,
-          context.ppi,
-          context.ci,
-          active.row,
-          active.col,
-          false,
-          forward,
-        )
-        if (!result?.ok || result.moved === false) return null
-        return ih.getCursorPosition()
-      },
-    })
-  } catch {
-    return false
-  }
-  if (!result?.ok || result.moved === false) {
-    if (result?.reason) tellUser(result.reason)
-    return false
-  }
+  const focus = cursor.getCellSelectionFocus?.() ?? null
+  const extents = moveBlockEdge(
+    cells,
+    vertical ? 'row' : 'col',
+    range,
+    forward ? CELL_STEP : -CELL_STEP,
+    focus,
+  )
+  if (!extents) return false
+  const captured = cursor.captureCellSelection?.() ?? null
+  const anchorCell = captured ? cellAtPoint(cells, captured.anchor) : null
+  const focusCell = captured ? cellAtPoint(cells, captured.focus) : null
+  const extentOf = (cell) => (cell ? extents.find((e) => e.cellIdx === cell.cellIdx) : null)
+  const status = applyCellExtents(ih, context, cells, extents, vertical, 'resizeTableCell', {
+    mustFit: vertical,
+    selectionBefore: captured ? { mode: 'cellBlock', state: captured } : null,
+    onPlaced: (after) => {
+      if (!captured || typeof cursor.restoreCellSelection !== 'function') return
+      const nextAnchor = placedCell(after, vertical, anchorCell, extentOf(anchorCell))
+      const nextFocus = placedCell(after, vertical, focusCell, extentOf(focusCell))
+      if (!nextAnchor || !nextFocus) return
+      const excluded = (captured.excluded ?? []).map((key) => {
+        const [r, c] = String(key).split(',').map(Number)
+        const cell = cellAtPoint(cells, { row: r, col: c })
+        const moved = placedCell(after, vertical, cell, extentOf(cell))
+        return moved ? `${moved.row},${moved.col}` : key
+      })
+      cursor.restoreCellSelection({
+        ...captured,
+        anchor: { row: nextAnchor.row, col: nextAnchor.col },
+        focus: { row: nextFocus.row, col: nextFocus.col },
+        excluded,
+      })
+    },
+  })
+  if (status !== 'done') return false
   ih.updateCellSelection?.()
   return true
 }

@@ -44,4 +44,6 @@ export const ko = {
     '제출본 확인에 실패해 저장을 중단했습니다({before}쪽 → {after}쪽). HWPX 형식으로 다시 시도해 보세요.',
   submissionFailedExport: '제출본을 만들지 못했습니다: {error}',
   submissionFailedWrite: '제출본을 저장하지 못했습니다: {error}',
+  submissionFailedBackupDir:
+    '지정한 백업 폴더를 찾을 수 없거나 쓸 수 없어 제출본을 저장하지 않았습니다: {error}',
 } satisfies Record<keyof typeof zh, string>

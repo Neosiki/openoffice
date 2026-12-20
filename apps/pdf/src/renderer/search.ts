@@ -5,9 +5,12 @@ import { foldCase, isWordChar } from '@genoffice/ui'
 export interface SearchMatch {
   pageIndex: number
   rects: [number, number, number, number][]
+  /** Where the hit sits in the page's indexed text (`PageEntry.text`) */
+  start: number
+  end: number
 }
 
-interface IndexedItem {
+export interface IndexedItem {
   start: number
   end: number
   x: number
@@ -37,6 +40,8 @@ export interface SearchOptions {
   matchCase?: boolean
   /** Whole-word matching — the hit must not continue a longer word on either side */
   wholeWord?: boolean
+  /** Most hits returned (default 1000); Replace All passes Infinity */
+  limit?: number
 }
 
 /** CJK scripts (kana, hangul, ideographs, and the punctuation/fullwidth blocks
@@ -138,6 +143,7 @@ export function searchInIndex(
 ): SearchMatch[] {
   const matchCase = opts.matchCase ?? false
   const wholeWord = opts.wholeWord ?? false
+  const limit = opts.limit ?? MAX_MATCHES
   const q = matchCase ? query : foldCase(query)
   if (!q) return []
   const matches: SearchMatch[] = []
@@ -148,7 +154,7 @@ export function searchInIndex(
     // is length-preserving, so hit offsets are valid in `text` either way.
     const hay = matchCase ? text : lower
     let from = 0
-    while (matches.length < MAX_MATCHES) {
+    while (matches.length < limit) {
       const s = hay.indexOf(q, from)
       if (s < 0) break
       if (wholeWord && !wordBoundaryOk(text, s, q.length)) {
@@ -168,9 +174,9 @@ export function searchInIndex(
         if (x2 - x1 < 0.01) continue
         rects.push([x1, it.y, x2, it.y + it.h])
       }
-      if (rects.length > 0) matches.push({ pageIndex, rects })
+      if (rects.length > 0) matches.push({ pageIndex, rects, start: s, end: e })
     }
-    if (matches.length >= MAX_MATCHES) break
+    if (matches.length >= limit) break
   }
   return matches
 }

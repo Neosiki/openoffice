@@ -68,6 +68,10 @@ vi.mock('../../whiteboard/src/main/whiteboard-main', () => ({
   requestWhiteboardClose: (...args: unknown[]) => requestWhiteboardClose(...(args as [])),
 }))
 
+vi.mock('../../image/src/main/image-main', () => ({
+  requestImageClose: vi.fn(() => Promise.resolve(true)),
+}))
+
 interface TabStub {
   id: string
   webContents: { id: number }
@@ -122,6 +126,7 @@ type DirtyKinds =
   | 'epub'
   | 'diagram'
   | 'whiteboard'
+  | 'image'
   | 'slides'
   | 'docs'
 
@@ -140,6 +145,7 @@ function fakeManager(dirty: Partial<Record<DirtyKinds, TabStub[]>> = {}) {
     dirtyEpubTabs: () => dirty.epub ?? [],
     dirtyDiagramTabs: () => dirty.diagram ?? [],
     dirtyWhiteboardTabs: () => dirty.whiteboard ?? [],
+    dirtyImageTabs: () => dirty.image ?? [],
     dirtySlidesTabs: () => dirty.slides ?? [],
     docsTabs: () => dirty.docs ?? [],
   }

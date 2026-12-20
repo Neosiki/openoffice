@@ -1,6 +1,8 @@
 /**
  * @vitest-environment jsdom
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -35,6 +37,7 @@ const HEADLESS_WARNING =
 
 /** the image generation choice that runs on the ChatGPT plan through the Codex program */
 const CODEX_IMAGE_CHOICE = 'ChatGPT plan (Codex program)'
+const ANTIGRAVITY_IMAGE_CHOICE = 'Google AI plan (Antigravity program)'
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
@@ -80,6 +83,15 @@ function statusMap(
   codex: AiSubscriptionStatus['state'],
 ): SubscriptionStatusMap {
   return { 'claude-code': status('claude-code', claude), codex: status('codex', codex) }
+}
+
+/** the automatic-requests switch under Advanced (free Solar's switch sits above it) */
+function firstSwitchBelowFreeSolar(): HTMLElement | null {
+  return (
+    [...host.querySelectorAll<HTMLElement>('.set-switch[role="switch"]')].find(
+      (el) => !el.closest('[data-free-solar]'),
+    ) ?? null
+  )
 }
 
 function installHome(settings: AiSettings): void {
@@ -282,6 +294,32 @@ describe('the default view', () => {
     expect(labels).toEqual(['Account', 'AI', 'Skills', 'General', 'Integrations', 'About'])
   })
 
+  it('puts free Solar first in the AI section, above the subscription cards', async () => {
+    installHome(defaultAiSettings())
+    installSubscription(statusMap('ready', 'signed-out'))
+    await openModal()
+    await openAiSection()
+    // the section opens on "use for free", whose only card is Solar Free
+    const title = host.querySelector('.set-pane-title')!
+    const freeTitle = title.nextElementSibling!
+    expect(freeTitle.classList.contains('set-sub-title')).toBe(true)
+    expect(freeTitle.textContent).toBe('Use for free')
+    const row = host.querySelector('[data-free-solar]')!
+    const cards = host.querySelector('.set-sub-cards')!
+    expect(row.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // the sending note closes free Solar's part; the subscription title follows it, and the
+    // stylesheet gives that title the usual gap between sections
+    const note = host.querySelector('[data-free-solar-note]')!
+    expect(note.nextElementSibling?.classList.contains('set-sub-title')).toBe(true)
+    const css = readFileSync(join(__dirname, '../src/renderer/src/settings.css'), 'utf8')
+    expect(css).toMatch(
+      /\.set-ai-note\[data-free-solar-note\] \+ \.set-sub-title \{\s*margin-top: 32px;/,
+    )
+    // the section's first button is Solar Free's "turn on": nothing is on before the press
+    expect(host.querySelector('.set-pane button')?.closest('[data-free-solar]')).toBe(row)
+    expect(row.querySelector('[data-action="turn-on"]')).not.toBeNull()
+  })
+
   it('shows the account connections with API key inputs collapsed', async () => {
     installHome(defaultAiSettings())
     installSubscription(statusMap('ready', 'signed-out'))
@@ -290,7 +328,7 @@ describe('the default view', () => {
 
     expect(card('claude-code').dataset.state).toBe('ready')
     expect(card('codex').dataset.state).toBe('signed-out')
-    expect(host.querySelectorAll('.ai-sub-card:not(.free-ai-card)')).toHaveLength(4)
+    expect(host.querySelectorAll('.set-sub-cards .ai-sub-card')).toHaveLength(4)
     expect(host.querySelector('.free-ai-card')).toBeNull()
 
     expect(host.querySelector('input[type="password"]:not(.free-ai-key)')).toBeNull()
@@ -426,7 +464,7 @@ describe('the default view', () => {
 
     await click(button('Manage connections'))
     expect(nav('AI')?.classList.contains('active')).toBe(true)
-    expect(host.querySelectorAll('.ai-sub-card:not(.free-ai-card)')).toHaveLength(4)
+    expect(host.querySelectorAll('.set-sub-cards .ai-sub-card')).toHaveLength(4)
   })
 })
 
@@ -943,7 +981,7 @@ describe('automatic requests', () => {
     })
     await flush()
     await openAdvanced()
-    await click(host.querySelector('.set-switch[role="switch"]'))
+    await click(firstSwitchBelowFreeSolar())
     expect(host.querySelector('.set-adv-confirm')?.textContent).toContain(
       '시간당 한도가 없어 프로그램이 이미지 생성 같은 요청을 얼마든지 보낼 수 있고, 그 요청에 문서 전체의 글과 페이지 그림이 담길 수 있습니다. 프로그램이 자동으로 구독을 쓰는 것은 두 회사가 권장하지 않으며, 계정에 제한이 걸릴 수 있습니다.',
     )
@@ -1053,7 +1091,7 @@ describe('media providers', () => {
     await openMedia()
     const without = (await optionsOf('Image generation')).map((option) => option.label)
     expect(without).not.toContain(CODEX_IMAGE_CHOICE)
-    expect(without[0]).toBe('None selected')
+    expect(without.slice(0, 2)).toEqual([ANTIGRAVITY_IMAGE_CHOICE, 'None selected'])
     // the stored default (the Codex subscription) reads as "none" in such a build
     expect(dropdown('Image generation')?.textContent).toBe('None selected')
     expect(host.querySelector('section .ai-sub-codex')).toBeNull()
@@ -1064,11 +1102,26 @@ describe('media providers', () => {
     installSubscription(statusMap('ready', 'ready'), { codexImage: true })
     await openMedia()
     const labels = (await optionsOf('Image generation')).map((option) => option.label)
-    expect(labels.slice(0, 2)).toEqual([CODEX_IMAGE_CHOICE, 'None selected'])
+    expect(labels.slice(0, 3)).toEqual([
+      CODEX_IMAGE_CHOICE,
+      ANTIGRAVITY_IMAGE_CHOICE,
+      'None selected',
+    ])
     expect(dropdown('Image generation')?.textContent).toBe(CODEX_IMAGE_CHOICE)
     // no key rows for a selection that needs none, and the Codex line is shown
     expect(host.querySelector('#set-ai-image-key')).toBeNull()
     expect(host.querySelector('section .ai-sub-codex')).not.toBeNull()
+  })
+
+  it('shows a chosen Antigravity with what Google may do with the pictures, and asks for no key', async () => {
+    const settings = defaultAiSettings()
+    settings.media = { ...settings.media!, imageProvider: 'antigravity' }
+    installHome(settings)
+    installSubscription(statusMap('ready', 'ready'), { codexImage: true })
+    await openMedia()
+    expect(dropdown('Image generation')?.textContent).toBe(ANTIGRAVITY_IMAGE_CHOICE)
+    expect(host.textContent).toContain('People at Google may review what is sent')
+    expect(host.querySelector('#set-ai-image-key')).toBeNull()
   })
 
   describe('the ChatGPT plan line under image generation', () => {
@@ -1236,7 +1289,7 @@ describe('saving', () => {
     expect(dropdown('AI to use')?.textContent).toBe('Automatic · Claude')
 
     await openAdvanced()
-    await click(host.querySelector('.set-switch[role="switch"]'))
+    await click(firstSwitchBelowFreeSolar())
     await click(button('Turn on anyway'))
     expectClean(lastSaved())
   })
@@ -1364,7 +1417,7 @@ describe('without the main-process handlers', () => {
     installSubscription(statusMap('ready', 'ready'))
     await openModal()
     await openAiSection()
-    expect(host.querySelectorAll('.ai-sub-card')).toHaveLength(4)
+    expect(host.querySelectorAll('.set-sub-cards .ai-sub-card')).toHaveLength(4)
     expect(dropdown('AI to use')).toBeNull()
     await settle()
     expect(unhandled).toEqual([])

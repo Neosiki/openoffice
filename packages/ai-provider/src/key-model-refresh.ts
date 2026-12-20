@@ -22,7 +22,7 @@ import {
   listsKeyProviderModels,
   type KeyModelListing,
 } from './key-models'
-import { listedModelsOf, withStoredSubscriptionOff } from './providers'
+import { listedModelsOf, withStoredFreePartnerOn, withStoredSubscriptionOff } from './providers'
 import type { AiProviderConfig, AiProviderId, AiSettings } from './types'
 
 /** What the list was asked with; a hash, so the key itself is not kept beside the settings */
@@ -59,10 +59,14 @@ export function withStoredKeyModels(next: AiSettings, stored: AiSettings): AiSet
 /**
  * The settings to write when a renderer saves `next`. Every field only the
  * main process writes comes from `stored`: the key providers' live model
- * lists (decision 0087) and the CLIs turned off (decision 0114).
+ * lists (decision 0087), the CLIs turned off (decision 0114) and the free
+ * AI's switch.
  */
 export function withStoredMainFields(next: AiSettings, stored: AiSettings): AiSettings {
-  return withStoredSubscriptionOff(withStoredKeyModels(next, stored), stored)
+  return withStoredFreePartnerOn(
+    withStoredSubscriptionOff(withStoredKeyModels(next, stored), stored),
+    stored,
+  )
 }
 
 /**

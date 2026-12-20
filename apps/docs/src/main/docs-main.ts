@@ -173,8 +173,10 @@ import {
   abortMediaCalls,
   abortToolCall,
   aiToolCapabilities,
+  createAntigravityImageGenerator,
   createCodexImageGenerator,
   generateImageTool,
+  registerAntigravityImageGenerator,
   registerCodexImageGenerator,
   testSearchProvider,
   webSearchTool,
@@ -219,6 +221,9 @@ import {
   resolveAiRun,
   subscriptionStreamCallbacks,
   withMeteredAccepted,
+  withFreePartnerDataConsent,
+  withoutFreePartnerWithdrawal,
+  withFreePartnerOn,
   withSubscriptionOff,
   type AiRunTexts,
 } from './ai-run'
@@ -312,6 +317,7 @@ import {
   writeStarredItems,
 } from './starred-files'
 import { registerFreeAiIpc } from './free-ai-ipc'
+import { registerFreeSolarIpc } from './free-solar-ipc'
 import {
   aiGatedDetect,
   aiGatedKeyModelRefresher,
@@ -4520,6 +4526,10 @@ function registerCodexImageBackend(): void {
     }),
   )
   setCodexImageGenerationAvailable(true)
+  // the same for a connected Antigravity plan, for people asking in the app only (decision 0248)
+  registerAntigravityImageGenerator(
+    createAntigravityImageGenerator({ settingsPath: SETTINGS_PATH }),
+  )
 }
 
 /** a tab's picture or media call: refused while AI is off, else one running AI job its Stop ends */
@@ -4602,6 +4612,31 @@ export function registerAiIpc(): void {
     readSettings: storedAiSettings,
     writeSettings: writeRendererAiSettings,
     windowFor: hostWindowFor,
+  })
+
+  // free Solar: the install token stays in this process (free-solar-ipc.ts)
+  registerFreeSolarIpc({
+    dataDir: app.getPath('userData'),
+    readSettings: storedAiSettings,
+    setOn: (on) => {
+      writeAiSettingsFile(withFreePartnerOn(readJson<unknown>(SETTINGS_PATH(), {}), on))
+      broadcastAiSettingsChanged()
+    },
+    setDataConsent: (consent) => {
+      const next = withFreePartnerDataConsent(
+        readJson<unknown>(SETTINGS_PATH(), {}),
+        consent,
+        new Date().toISOString(),
+      )
+      writeAiSettingsFile(next)
+      broadcastAiSettingsChanged()
+      return next.freePartnerDataConsent
+    },
+    clearWithdrawalPending: () => {
+      writeAiSettingsFile(withoutFreePartnerWithdrawal(readJson<unknown>(SETTINGS_PATH(), {})))
+      broadcastAiSettingsChanged()
+    },
+    writeSettings: writeRendererAiSettings,
   })
 
   // the first listing waits for the windows: a key provider's list is not needed to show them

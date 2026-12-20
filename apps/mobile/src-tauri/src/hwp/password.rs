@@ -803,7 +803,8 @@ fn with_size<'a>(
 }
 
 // ---------------------------------------------------------------------------------------------
-// HWP 5: EncryptVersion 4 (AES-128 with 1-bit cipher feedback over each document stream).
+// HWP 5: EncryptVersion 4 (AES-128 with 1-bit cipher feedback over each document stream)
+// and legacy EncryptVersion 0 (DES-ECB, read-only).
 
 const HEADER_PATH: &str = "/FileHeader";
 const HEADER_FLAGS: usize = 36;
@@ -812,6 +813,8 @@ const FLAG_COMPRESSED: u32 = 0x01;
 const FLAG_ENCRYPTED: u32 = 0x02;
 const UNSUPPORTED_FLAGS: u32 = 0x04 | 0x10;
 const ENCRYPT_VERSION: u32 = 4;
+const LEGACY_DES_ENCRYPT_VERSION: u32 = 0;
+const LEGACY_DES_FOOTER: [u8; 4] = [0x38, 0xa4, 0xce, 0x59];
 const DOC_INFO_LIMIT: u64 = 64 * 1024 * 1024;
 const BIN_DATA_LIMIT: u64 = 512 * 1024 * 1024;
 const TAG_DOCUMENT_PROPERTIES: u16 = 16;
@@ -836,10 +839,9 @@ fn kind_of_header(header: &[u8]) -> HwpPasswordKind {
     if flags & FLAG_ENCRYPTED == 0 {
         return HwpPasswordKind::Plain;
     }
-    if u32_at(header, HEADER_ENCRYPT_VERSION) == Some(ENCRYPT_VERSION) {
-        HwpPasswordKind::Protected
-    } else {
-        HwpPasswordKind::Unsupported
+    match u32_at(header, HEADER_ENCRYPT_VERSION) {
+        Some(ENCRYPT_VERSION) | Some(LEGACY_DES_ENCRYPT_VERSION) => HwpPasswordKind::Protected,
+        _ => HwpPasswordKind::Unsupported,
     }
 }
 
@@ -864,6 +866,57 @@ fn hwp5_key(password: &str) -> Zeroizing<[u8; 16]> {
     key.copy_from_slice(&digest[..16]);
     digest.as_mut_slice().zeroize();
     key
+}
+
+/// HWP5 EncryptVersion 0 (legacy DES) key derivation, as in rhwp-password-crypto.
+fn hwp5_legacy_des_key(password: &str) -> Zeroizing<[u8; 8]> {
+    let mut rolling = Zeroizing::new([0u8; 7]);
+    for (index, byte) in password
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .enumerate()
+    {
+        let slot = index % rolling.len();
+        rolling[slot] = (rolling[slot] ^ byte).rotate_left(1);
+    }
+    let mut key = Zeroizing::new([0u8; 8]);
+    for bit_index in 0..56 {
+        let source = rolling[bit_index / 8];
+        let source_bit = (source >> (7 - (bit_index % 8))) & 1;
+        key[bit_index / 7] |= source_bit << (7 - (bit_index % 7));
+    }
+    key
+}
+
+/// DES-ECB over whole 8-byte blocks (legacy HWP5 EncryptVersion 0).
+fn legacy_des_decrypt(input: &[u8], key: &[u8; 8]) -> Option<Vec<u8>> {
+    use des::cipher::{BlockDecrypt, KeyInit as _};
+    let cipher = des::Des::new_from_slice(key).ok()?;
+    let mut output = input.to_vec();
+    for block in output.chunks_exact_mut(8) {
+        let block: &mut [u8; 8] = block.try_into().ok()?;
+        let block: &mut des::cipher::Block<des::Des> = block.into();
+        cipher.decrypt_block(block);
+    }
+    Some(output)
+}
+
+/// Removes the optional footer (`38 a4 ce 59` + CRC32) and decrypts a legacy DES stream.
+/// The trailing compact trailer and zero alignment padding stay and are ignored by deflate.
+fn decrypt_legacy_des_stream(input: &[u8], key: &[u8; 8]) -> Option<Vec<u8>> {
+    let payload_len = if input.len() >= 8
+        && input.len() - 8 > 0
+        && (input.len() - 8).is_multiple_of(8)
+        && input[input.len() - 8..input.len() - 4] == LEGACY_DES_FOOTER
+    {
+        input.len() - 8
+    } else {
+        input.len()
+    };
+    if payload_len == 0 || !payload_len.is_multiple_of(8) {
+        return None;
+    }
+    legacy_des_decrypt(&input[..payload_len], key)
 }
 
 /// AES-128 with 1-bit cipher feedback and a zero IV.
@@ -1034,10 +1087,25 @@ fn hwp5_transform(
     }
     let flags = u32_at(&streams[header_index].data, HEADER_FLAGS).ok_or(unsupported)?;
     let compressed = flags & FLAG_COMPRESSED != 0;
+    let header_version = u32_at(&streams[header_index].data, HEADER_ENCRYPT_VERSION);
+    let legacy = !encrypt && header_version == Some(LEGACY_DES_ENCRYPT_VERSION);
 
-    let key = hwp5_key(password);
-    let cipher = Aes128::new_from_slice(&*key).map_err(|_| unsupported)?;
-    let transform = |input: &[u8]| cfb1(input, &cipher, encrypt);
+    let key = if legacy {
+        None
+    } else {
+        Some(hwp5_key(password))
+    };
+    let cipher = match key.as_deref() {
+        Some(key) => Some(Aes128::new_from_slice(key).map_err(|_| unsupported)?),
+        None => None,
+    };
+    let legacy_key = legacy.then(|| hwp5_legacy_des_key(password));
+    let transform = |input: &[u8]| -> Result<Vec<u8>, HwpPasswordError> {
+        if let Some(key) = &legacy_key {
+            return decrypt_legacy_des_stream(input, key).ok_or(HwpPasswordError::WrongPassword);
+        }
+        Ok(cfb1(input, cipher.as_ref().unwrap(), encrypt))
+    };
 
     let doc_info = streams
         .iter()
@@ -1046,7 +1114,7 @@ fn hwp5_transform(
     let plain_info = if encrypt {
         Zeroizing::new(doc_info.data.clone())
     } else {
-        Zeroizing::new(transform(&doc_info.data))
+        Zeroizing::new(transform(&doc_info.data)?)
     };
     let bin_compression = bin_data_compression(&plain_info, compressed)?;
 
@@ -1060,10 +1128,11 @@ fn hwp5_transform(
         let mut data = if encrypt {
             std::mem::take(&mut stream.data)
         } else {
-            transform(&stream.data)
+            transform(&stream.data)?
         };
-        if plain_compression != compressed {
+        if !legacy && plain_compression != compressed {
             // With EncryptVersion 4 Hancom uses the global compression flag for BinData.
+            // Legacy DES follows the BinData compression attribute, so its plain form matches.
             let deflated = if encrypt {
                 compressed
             } else {
@@ -1075,7 +1144,7 @@ fn hwp5_transform(
                 inflate_bounded(&data, BIN_DATA_LIMIT).ok_or(HwpPasswordError::WrongPassword)?
             };
         }
-        stream.data = if encrypt { transform(&data) } else { data };
+        stream.data = if encrypt { transform(&data)? } else { data };
     }
 
     let header = &mut streams[header_index].data;

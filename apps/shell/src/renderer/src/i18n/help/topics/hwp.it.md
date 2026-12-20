@@ -24,6 +24,12 @@ GenOffice apre e modifica documenti Hangul `.hwp` e `.hwpx` in una scheda, con s
 - **Visualizza ▸ Dividi finestra affiancata / sopra e sotto** mostra un documento in due riquadri. Ogni riquadro scorre per conto suo; il cursore e l’annullamento sono condivisi, quindi tagliare in un riquadro e incollare nell’altro cambia subito entrambi. Fai clic sull’altro riquadro per continuare a modificare lì. Trascina la linea tra i riquadri per ridimensionarli; spingila fino al bordo o scegli **Rimuovi divisione** per chiuderne uno.
 - Il pannello IA facoltativo e i [comandi da terminale](help://cli) (`ieumoffice hwp read`, `ieumoffice hwp apply`) possono leggere e modificare testo, stili, tabelle, equazioni, layout di pagina, struttura e risultati di ricerca; ogni modifica dell'IA costituisce un unico passaggio di annullamento.
 
+## Controllare e completare un modulo
+
+Quando l’IA compila celle, campi, caselle o spazi ed esempi nel testo, appare un riepilogo sotto la risposta. La sola correzione ortografica non avvia il controllo. Dopo una modifica manuale o con l’IA disattivata, scegli **Controllo del documento > Controllo del modulo**. Il confronto usa lo stato iniziale fino alla successiva compilazione con l’IA o alla chiusura della scheda. Seleziona il riepilogo per aprire il pannello. Anche con un controllo parziale, il conteggio include solo gli elementi «Da verificare prima» nelle parti controllate.
+
+Controlla prima dati obbligatori, campi vuoti, esempi rimasti e testo tagliato. Espandi gli altri spazi e compila a mano firme e approvazioni. Seleziona un elemento per raggiungerlo o inserisci un valore in un campo modificabile e scegli **Applica**. I valori vengono applicati uno alla volta sul PC senza inviarli all’IA. Una volta nel documento possono essere salvati automaticamente. Nelle successive richieste all’IA si applicano le normali impostazioni di invio e mascheramento.
+
 ## Sommario: creazione e aggiornamento
 
 - Usa **Strumenti > Crea sommario** (oppure **Strumenti > Aggiorna sommario**, o fai clic destro dentro un sommario) per inserire un **sommario** basato sui titoli della Struttura, oltre agli elenchi di **tabelle**, **figure** ed **equazioni** raccolti dalle didascalie degli oggetti e dai paragrafi didascalia.

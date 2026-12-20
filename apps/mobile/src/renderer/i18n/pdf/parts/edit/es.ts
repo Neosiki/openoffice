@@ -18,6 +18,10 @@ export const es = {
   pdfEditKeepAnnots: 'Conservar anotaciones (editables en otras aplicaciones)',
   pdfEditFlattenAnnots: 'Integrar en las páginas (visible en todas las aplicaciones)',
   pdfEditStripAnnots: 'Omitir anotaciones (enlaces y campos permanecen)',
+  pdfEditSignedTitle: 'Este PDF tiene una firma con certificado',
+  pdfEditSignedHint:
+    'Al guardar, la firma de este archivo deja de ser válida. Para conservar el archivo firmado, guarde una copia con «Guardar como».',
+  pdfEditSignedOverwrite: 'Guardar de todos modos',
   pdfEditSaveVerifyFailed:
     'Los cambios de la página {pages} no se pudieron escribir íntegramente; se canceló el guardado y el archivo quedó intacto. Deshaz la edición afectada e inténtalo de nuevo',
 } as const satisfies Record<keyof typeof zh, string>

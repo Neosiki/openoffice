@@ -10,6 +10,7 @@ O editor de PDF tem cinco separadores no friso: **Página Inicial / Anotar / Edi
 - Mover a visualização: ative a **Ferramenta Mão** (guias Página Inicial e Exibir) e arraste para mover a página em qualquer direção. Enquanto está ativa, arrastar não seleciona texto e um clique simples continua abrindo links. Arrastar com o botão do meio (roda) pressionado move a visualização sem a ferramenta. Esc ou outra ferramenta a desativa. Sem texto selecionado, H a ativa ou desativa. Um único clique com o botão do meio inicia a rolagem automática.
 - Rotação: por página ou em todas as páginas a partir do menu Páginas; as rotações são gravadas ao salvar.
 - Pesquisar: ctrl+F para procurar em todo o texto com todas as ocorrências realçadas.
+- Substituir: clique na seta à esquerda da barra de pesquisa ou pressione ctrl+H para abrir a linha de substituição. **Substituir** muda a ocorrência atual e **Substituir tudo**, o documento inteiro; basta desfazer uma vez. Se o novo texto tiver outro comprimento, o restante da linha se desloca, mas nada passa para a linha seguinte. O resultado indica as páginas em que uma linha pode sair da área de texto ou cobrir o texto ao lado. Palavras dentro de imagens digitalizadas não são substituídas.
 - PDFs encriptados: aparece um pedido de palavra-passe (uma pequena janela própria) para os abrir; a palavra-passe só é usada nesta sessão. Pode editar e guardar um documento assim; ao guardar, a palavra-passe mantém-se. **Anotar → Proteger** define, altera ou remove a palavra-passe e o que os leitores podem fazer.
 - Na guia **Exibir**, selecione **Apresentar** ou pressione F5 para começar na primeira página em tela cheia. Ctrl+F5 começa na página atual. Use Page Up e Page Down para ir à página anterior ou seguinte. Pressione Esc para sair.
 
@@ -66,7 +67,7 @@ Ferramentas de desenho: **Desenho livre, Retângulo, Elipse, Linha, Seta, Nota**
 - **Assinatura por imagem**: coloque uma imagem como assinatura.
 - As assinaturas guardadas podem ser reutilizadas.
 - **Assinatura com certificado** (aba Anotar): assine com um certificado do repositório do sistema ou de um arquivo .p12/.pfx; mostre opcionalmente a assinatura na página e certifique opcionalmente o documento contra mudanças posteriores.
-- Assinar sempre grava um **novo arquivo** (atualização incremental — assinaturas anteriores seguem válidas) e abre a cópia assinada no lugar. Salve antes: a assinatura cobre o arquivo como está no disco.
+- Assinar sempre grava um **novo arquivo** (atualização incremental — assinaturas anteriores seguem válidas) e abre a cópia assinada no lugar. Salve antes: a assinatura cobre o arquivo como está no disco. Alterar um PDF assinado e salvá-lo torna a assinatura inválida. Você é consultado antes, e o salvamento automático não toca no arquivo. Use **Salvar Como** para manter o arquivo assinado.
 - Uma faixa acima do documento lista as assinaturas existentes; **Ver assinaturas** mostra validade, cobertura e cadeia de certificados de cada uma. Revogação (CRL/OCSP) não é verificada.
 
 ## Operações de página (Páginas)

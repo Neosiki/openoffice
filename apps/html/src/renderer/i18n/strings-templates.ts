@@ -8,6 +8,7 @@ export type HtmlTemplateStringKey =
   | 'templatesBtn'
   | 'templatesTitle'
   | 'templatesSubtitle'
+  | 'templatesClose'
   | 'templatesReplaceConfirm'
   | 'tplMeetingMinutesTitle'
   | 'tplMeetingMinutesSummary'
@@ -26,6 +27,7 @@ const EN: Dict = {
   templatesBtn: 'Templates',
   templatesTitle: 'Start from a template',
   templatesSubtitle: 'Offline 1-page A4 layouts — edit and print without AI',
+  templatesClose: 'Close',
   templatesReplaceConfirm:
     'Replace the current document with this template? (You can undo this with Ctrl+Z.)',
   tplMeetingMinutesTitle: 'Meeting Minutes',
@@ -45,6 +47,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: '模板',
     templatesTitle: '从模板开始',
     templatesSubtitle: '离线 A4 单页实用版式 — 无需 AI 即可直接编辑与打印',
+    templatesClose: '关闭',
     templatesReplaceConfirm: '要用所选模板替换当前文档吗？（可通过撤销恢复）',
     tplMeetingMinutesTitle: '会议纪要',
     tplMeetingMinutesSummary: '在一页内整理时间、参会人、议题、决议与后续行动',
@@ -62,6 +65,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: 'テンプレート',
     templatesTitle: 'テンプレートから始める',
     templatesSubtitle: 'オフライン A4 1ページ実用レイアウト — AI なしですぐ編集・印刷',
+    templatesClose: '閉じる',
     templatesReplaceConfirm: '現在の文書を選択したテンプレートに置き換えますか？（元に戻せます）',
     tplMeetingMinutesTitle: '議事録',
     tplMeetingMinutesSummary: '日時・参加者・議題・決定事項・アクションを1ページに整理',
@@ -78,6 +82,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: '서식',
     templatesTitle: '서식에서 시작',
     templatesSubtitle: '오프라인 A4 1페이지 실무 서식 — AI 없이 바로 편집·인쇄할 수 있습니다',
+    templatesClose: '닫기',
     templatesReplaceConfirm:
       '현재 문서 내용을 선택한 서식으로 바꿀까요? (실행 취소로 되돌릴 수 있습니다)',
     tplMeetingMinutesTitle: '회의록',
@@ -95,6 +100,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: 'Modèles',
     templatesTitle: 'Partir d’un modèle',
     templatesSubtitle: 'Mises en page A4 hors ligne sur 1 page — modifiez et imprimez sans IA',
+    templatesClose: 'Fermer',
     templatesReplaceConfirm:
       'Remplacer le document actuel par ce modèle ? (Vous pourrez annuler cette action.)',
     tplMeetingMinutesTitle: 'Compte rendu de réunion',
@@ -112,6 +118,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: 'Vorlagen',
     templatesTitle: 'Mit Vorlage starten',
     templatesSubtitle: 'Offline-A4-Vorlagen (1 Seite) — direkt bearbeiten und drucken ohne KI',
+    templatesClose: 'Schließen',
     templatesReplaceConfirm:
       'Aktuelles Dokument durch diese Vorlage ersetzen? (Kann rückgängig gemacht werden.)',
     tplMeetingMinutesTitle: 'Besprechungsprotokoll',
@@ -129,6 +136,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: 'Plantillas',
     templatesTitle: 'Empezar con una plantilla',
     templatesSubtitle: 'Diseños A4 de 1 página sin conexión — edita e imprime sin IA',
+    templatesClose: 'Cerrar',
     templatesReplaceConfirm:
       '¿Reemplazar el documento actual por esta plantilla? (Puedes deshacerlo.)',
     tplMeetingMinutesTitle: 'Acta de reunión',
@@ -146,6 +154,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: 'เทมเพลต',
     templatesTitle: 'เริ่มจากเทมเพลต',
     templatesSubtitle: 'เอกสาร A4 1 หน้าแบบออฟไลน์ — แก้ไขและพิมพ์ได้ทันทีโดยไม่ต้องใช้ AI',
+    templatesClose: 'ปิด',
     templatesReplaceConfirm: 'แทนที่เอกสารปัจจุบันด้วยเทมเพลตนี้หรือไม่? (สามารถเลิกทำได้)',
     tplMeetingMinutesTitle: 'บันทึกการประชุม',
     tplMeetingMinutesSummary: 'สรุปวันเวลา ผู้เข้าร่วม วาระ มติ และงานติดตามในหน้าเดียว',
@@ -162,6 +171,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: 'Templat',
     templatesTitle: 'Mulai dari templat',
     templatesSubtitle: 'Tata letak A4 1 halaman luring — edit dan cetak tanpa AI',
+    templatesClose: 'Tutup',
     templatesReplaceConfirm: 'Ganti dokumen saat ini dengan templat ini? (Dapat dibatalkan.)',
     tplMeetingMinutesTitle: 'Notulen Rapat',
     tplMeetingMinutesSummary: 'Tanggal, peserta, agenda, keputusan, dan tindak lanjut di 1 halaman',
@@ -178,6 +188,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: 'Шаблоны',
     templatesTitle: 'Начать с шаблона',
     templatesSubtitle: 'Автономные макеты A4 на 1 страницу — редактируйте и печатайте без ИИ',
+    templatesClose: 'Закрыть',
     templatesReplaceConfirm: 'Заменить текущий документ этим шаблоном? (Действие можно отменить.)',
     tplMeetingMinutesTitle: 'Протокол встречи',
     tplMeetingMinutesSummary: 'Дата, участники, повестка, решения и задачи на одной странице',
@@ -194,6 +205,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: 'القوالب',
     templatesTitle: 'البدء من قالب',
     templatesSubtitle: 'قوالب A4 من صفحة واحدة دون اتصال — عدّل واطبع بدون ذكاء اصطناعي',
+    templatesClose: 'إغلاق',
     templatesReplaceConfirm: 'هل تريد استبدال المستند الحالي بهذا القالب؟ (يمكنك التراجع عن ذلك.)',
     tplMeetingMinutesTitle: 'محضر اجتماع',
     tplMeetingMinutesSummary: 'التاريخ والحضور وجدول الأعمال والقرارات والمهام في صفحة واحدة',
@@ -210,6 +222,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: 'Modelos',
     templatesTitle: 'Começar de um modelo',
     templatesSubtitle: 'Layouts A4 de 1 página offline — edite e imprima sem IA',
+    templatesClose: 'Fechar',
     templatesReplaceConfirm: 'Substituir o documento atual por este modelo? (Você pode desfazer.)',
     tplMeetingMinutesTitle: 'Ata de Reunião',
     tplMeetingMinutesSummary: 'Data, participantes, pauta, decisões e ações em uma página',
@@ -226,6 +239,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: 'Modelli',
     templatesTitle: 'Inizia da un modello',
     templatesSubtitle: 'Layout A4 offline da 1 pagina — modifica e stampa senza IA',
+    templatesClose: 'Chiudi',
     templatesReplaceConfirm:
       'Sostituire il documento attuale con questo modello? (Puoi annullare.)',
     tplMeetingMinutesTitle: 'Verbale di riunione',
@@ -244,6 +258,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: 'Szablony',
     templatesTitle: 'Zacznij od szablonu',
     templatesSubtitle: 'Jednostronicowe układy A4 offline — edytuj i drukuj bez AI',
+    templatesClose: 'Zamknij',
     templatesReplaceConfirm: 'Zastąpić bieżący dokument tym szablonem? (Można cofnąć.)',
     tplMeetingMinutesTitle: 'Protokół ze spotkania',
     tplMeetingMinutesSummary: 'Data, uczestnicy, agenda, decyzje i zadania na jednej stronie',
@@ -260,6 +275,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: 'Šablony',
     templatesTitle: 'Začít ze šablony',
     templatesSubtitle: 'Offline šablony A4 na 1 stranu — upravujte a tiskněte bez AI',
+    templatesClose: 'Zavřít',
     templatesReplaceConfirm: 'Nahradit aktuální dokument touto šablonou? (Lze vrátit zpět.)',
     tplMeetingMinutesTitle: 'Zápis z porady',
     tplMeetingMinutesSummary: 'Datum, účastníci, program, rozhodnutí a úkoly na jedné straně',
@@ -276,6 +292,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: 'Sjablonen',
     templatesTitle: 'Begin met een sjabloon',
     templatesSubtitle: 'Offline A4-sjablonen van 1 pagina — direct bewerken en afdrukken zonder AI',
+    templatesClose: 'Sluiten',
     templatesReplaceConfirm:
       'Het huidige document vervangen door dit sjabloon? (Je kunt dit ongedaan maken.)',
     tplMeetingMinutesTitle: 'Vergaderverslag',
@@ -293,6 +310,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: 'Templat',
     templatesTitle: 'Mula daripada templat',
     templatesSubtitle: 'Reka letak A4 1 halaman luar talian — sunting dan cetak tanpa AI',
+    templatesClose: 'Tutup',
     templatesReplaceConfirm: 'Gantikan dokumen semasa dengan templat ini? (Boleh buat asal.)',
     tplMeetingMinutesTitle: 'Minit Mesyuarat',
     tplMeetingMinutesSummary: 'Tarikh, hadirin, agenda, keputusan dan tindakan dalam 1 halaman',
@@ -309,6 +327,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: 'תבניות',
     templatesTitle: 'התחלה מתבנית',
     templatesSubtitle: 'פריסות A4 בעמוד אחד ללא חיבור — עריכה והדפסה בלי AI',
+    templatesClose: 'סגירה',
     templatesReplaceConfirm: 'להחליף את המסמך הנוכחי בתבנית זו? (ניתן לבטל.)',
     tplMeetingMinutesTitle: 'סיכום פגישה',
     tplMeetingMinutesSummary: 'תאריך, משתתפים, סדר יום, החלטות ומשימות בעמוד אחד',
@@ -325,6 +344,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: 'टेम्पलेट',
     templatesTitle: 'टेम्पलेट से शुरू करें',
     templatesSubtitle: 'ऑफ़लाइन A4 1-पेज लेआउट — बिना AI के सीधे संपादित और प्रिंट करें',
+    templatesClose: 'बंद करें',
     templatesReplaceConfirm:
       'क्या वर्तमान दस्तावेज़ को इस टेम्पलेट से बदलें? (आप इसे पूर्ववत कर सकते हैं।)',
     tplMeetingMinutesTitle: 'बैठक कार्यवृत्त',
@@ -342,6 +362,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: '範本',
     templatesTitle: '從範本開始',
     templatesSubtitle: '離線 A4 單頁實用版面 — 不需 AI 即可直接編輯與列印',
+    templatesClose: '關閉',
     templatesReplaceConfirm: '要用所選範本取代目前文件嗎？（可透過復原還原）',
     tplMeetingMinutesTitle: '會議紀錄',
     tplMeetingMinutesSummary: '在一頁內整理時間、與會者、議題、決議與待辦事項',
@@ -358,6 +379,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: 'Mẫu',
     templatesTitle: 'Bắt đầu từ mẫu',
     templatesSubtitle: 'Bố cục A4 1 trang ngoại tuyến — chỉnh sửa và in ngay không cần AI',
+    templatesClose: 'Đóng',
     templatesReplaceConfirm: 'Thay thế tài liệu hiện tại bằng mẫu này? (Bạn có thể hoàn tác.)',
     tplMeetingMinutesTitle: 'Biên bản họp',
     tplMeetingMinutesSummary:
@@ -375,6 +397,7 @@ const STRINGS: Record<Lang, Dict> = {
     templatesBtn: 'Şablonlar',
     templatesTitle: 'Şablonla başla',
     templatesSubtitle: 'Çevrimdışı 1 sayfalık A4 şablonları — YZ olmadan düzenleyin ve yazdırın',
+    templatesClose: 'Kapat',
     templatesReplaceConfirm:
       'Mevcut belge bu şablonla değiştirilsin mi? (Geri al ile dönebilirsiniz.)',
     tplMeetingMinutesTitle: 'Toplantı Tutanağı',

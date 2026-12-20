@@ -308,6 +308,10 @@ public final class IeumFilePlugin: Plugin {
     /// fixed app header into the status bar or Dynamic Island; inner CSS containers scroll instead.
     @objc public override func load(webview: WKWebView) {
         super.load(webview: webview)
+        // Has to happen now, before the first layout: WebKit before iOS 26.4 (bug 302696) does not
+        // size the page again when this changes later, so the page stayed shorter than the window
+        // by the safe areas and left a blank strip at the bottom until the window was resized.
+        webview.scrollView.contentInsetAdjustmentBehavior = .never
         Self.installOpenUrlHooksIfNeeded()
         self.activeWebView = webview
         self.applyAppTheme(self.appTheme)
@@ -315,7 +319,6 @@ public final class IeumFilePlugin: Plugin {
             guard let self, let webview else { return }
             self.inputAccessMonitor.start(webview)
             let scrollView = webview.scrollView
-            scrollView.contentInsetAdjustmentBehavior = .never
             scrollView.isScrollEnabled = false
             scrollView.bounces = false
             self.pinWebViewScrollToTop(webview)
@@ -396,8 +399,7 @@ public final class IeumFilePlugin: Plugin {
         var copyError: Error?
         NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinatorError) { coordinatedUrl in
             do {
-                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                try FileManager.default.copyItem(at: coordinatedUrl, to: dest)
+                _ = try self.streamCoordinatedFile(from: coordinatedUrl, to: dest, maxBytes: nil)
             } catch {
                 copyError = error
             }
@@ -523,14 +525,35 @@ public final class IeumFilePlugin: Plugin {
         }
         defer { location.stop() }
         let path = location.url.path
-        guard FileManager.default.isReadableFile(atPath: path) else {
+        let values = try? location.url.resourceValues(forKeys: [
+            .isReadableKey,
+            .isWritableKey,
+            .isUbiquitousItemKey,
+            .ubiquitousItemDownloadingStatusKey
+        ])
+        let isCloudItem = (values?.isUbiquitousItem == true)
+            || FileManager.default.fileExists(atPath: ubiquitousPlaceholderUrl(for: location.url).path)
+        let readable = FileManager.default.isReadableFile(atPath: path)
+            || (values?.isReadable == true)
+            || isCloudItem
+        guard readable else {
             invoke.reject("PERMISSION_DENIED: document is not readable")
             return
+        }
+        let writable: Bool
+        if let resourceWritable = values?.isWritable {
+            writable = resourceWritable
+        } else if isCloudItem {
+            writable = FileManager.default.isWritableFile(
+                atPath: location.url.deletingLastPathComponent().path
+            )
+        } else {
+            writable = FileManager.default.isWritableFile(atPath: path)
         }
         invoke.resolve([
             "uri": location.token,
             "name": location.url.lastPathComponent,
-            "writable": FileManager.default.isWritableFile(atPath: path),
+            "writable": writable,
             "ephemeral": false
         ])
     }
@@ -546,57 +569,44 @@ public final class IeumFilePlugin: Plugin {
     }
 
     /// Copies a document or its bounded prefix into a local file (replaced if it exists).
+    /// Runs on a background queue so `NSFileCoordinator` can materialize iCloud Drive /
+    /// FileProvider items without blocking the plugin dispatch thread.
     @objc public func copyUriToFile(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(UriPathArgs.self)
         guard let dest = appLocalFile(args.path) else {
             invoke.reject("INVALID_ARGUMENT: the copy must go into the app's own directories")
             return
         }
-        guard let location = resolveScoped(args.uri) else {
-            invoke.reject("PERMISSION_DENIED: invalid bookmark or URL")
-            return
-        }
-        defer { location.stop() }
-        var coordinatorError: NSError?
-        var copyError: Error?
-        NSFileCoordinator().coordinate(readingItemAt: location.url, options: [], error: &coordinatorError) { coordinatedUrl in
-            do {
-                try FileManager.default.createDirectory(
-                    at: dest.deletingLastPathComponent(),
-                    withIntermediateDirectories: true
-                )
-                if FileManager.default.fileExists(atPath: dest.path) {
-                    try FileManager.default.removeItem(at: dest)
-                }
-                if let limit = args.maxBytes {
-                    let input = try FileHandle(forReadingFrom: coordinatedUrl)
-                    defer { try? input.close() }
-                    guard FileManager.default.createFile(atPath: dest.path, contents: nil) else {
-                        throw CocoaError(.fileWriteUnknown)
-                    }
-                    let output = try FileHandle(forWritingTo: dest)
-                    defer { try? output.close() }
-                    var remaining = limit
-                    while remaining > 0 {
-                        let bytes = try input.read(upToCount: min(64 * 1024, remaining)) ?? Data()
-                        if bytes.isEmpty { break }
-                        try output.write(contentsOf: bytes)
-                        remaining -= bytes.count
-                    }
-                } else {
-                    try FileManager.default.copyItem(at: coordinatedUrl, to: dest)
-                }
-            } catch {
-                copyError = error
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let location = self.resolveScoped(args.uri) else {
+                invoke.reject("PERMISSION_DENIED: invalid bookmark or URL")
+                return
             }
+            defer { location.stop() }
+            var coordinatorError: NSError?
+            var copyError: Error?
+            var copiedSize: Int64 = 0
+            NSFileCoordinator().coordinate(readingItemAt: location.url, options: [], error: &coordinatorError) { coordinatedUrl in
+                do {
+                    copiedSize = try self.streamCoordinatedFile(
+                        from: coordinatedUrl,
+                        to: dest,
+                        maxBytes: args.maxBytes
+                    )
+                } catch {
+                    copyError = error
+                }
+            }
+            if let err = coordinatorError ?? copyError {
+                try? FileManager.default.removeItem(at: dest)
+                let prefix = self.isPermissionOrMissingError(err) ? "PERMISSION_DENIED" : "IO_ERROR"
+                let ns = err as NSError
+                NSLog("[IeumFilePlugin] copyUriToFile failed domain=%@ code=%ld", ns.domain, ns.code)
+                invoke.reject("\(prefix): \(err.localizedDescription)")
+                return
+            }
+            invoke.resolve(["size": copiedSize])
         }
-        if let err = coordinatorError ?? copyError {
-            invoke.reject("PERMISSION_DENIED: \(err.localizedDescription)")
-            return
-        }
-        let size = (try? FileManager.default.attributesOfItem(atPath: dest.path)[.size] as? NSNumber)?
-            .int64Value ?? 0
-        invoke.resolve(["size": size])
     }
 
     /// Writes a local file over a document. Uses atomic replacement inside linked folders (where
@@ -1365,7 +1375,7 @@ public final class IeumFilePlugin: Plugin {
                 var copyError: Error?
                 NSFileCoordinator().coordinate(readingItemAt: location.url, options: [], error: &coordinatorError) { source in
                     do {
-                        try FileManager.default.copyItem(at: source, to: target)
+                        _ = try self.streamCoordinatedFile(from: source, to: target, maxBytes: nil)
                     } catch {
                         copyError = error
                     }
@@ -1727,12 +1737,108 @@ public final class IeumFilePlugin: Plugin {
             invoke.reject("PERMISSION_DENIED: folder grant lost")
             return nil
         }
-        guard FileManager.default.fileExists(atPath: location.url.path) else {
+        guard FileManager.default.fileExists(atPath: location.url.path)
+            || isUbiquitousOrPlaceholder(at: location.url) else {
             location.stop()
             invoke.reject("NOT_FOUND: document missing")
             return nil
         }
         return location
+    }
+
+    private func ubiquitousPlaceholderUrl(for url: URL) -> URL {
+        url.deletingLastPathComponent()
+            .appendingPathComponent(".\(url.lastPathComponent).icloud")
+    }
+
+    private func isUbiquitousOrPlaceholder(at url: URL) -> Bool {
+        if let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey]),
+           values.isUbiquitousItem == true {
+            return true
+        }
+        return FileManager.default.fileExists(atPath: ubiquitousPlaceholderUrl(for: url).path)
+    }
+
+    /// Streams a coordinated source file into `dest` via `FileHandle` so iCloud Drive /
+    /// FileProvider items materialize cleanly and macOS extended attributes or read-only
+    /// permissions are never copied onto local working files.
+    private func streamCoordinatedFile(from source: URL, to dest: URL, maxBytes: Int?) throws -> Int64 {
+        try FileManager.default.createDirectory(
+            at: dest.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        if FileManager.default.fileExists(atPath: dest.path) {
+            try FileManager.default.removeItem(at: dest)
+        }
+        let input = try FileHandle(forReadingFrom: source)
+        defer { try? input.close() }
+        guard FileManager.default.createFile(atPath: dest.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let output = try FileHandle(forWritingTo: dest)
+        defer { try? output.close() }
+        var written: Int64 = 0
+        var remaining = maxBytes
+        while true {
+            let chunkSize: Int
+            if let left = remaining {
+                if left <= 0 { break }
+                chunkSize = min(64 * 1024, left)
+            } else {
+                chunkSize = 64 * 1024
+            }
+            guard let bytes = try input.read(upToCount: chunkSize), !bytes.isEmpty else {
+                break
+            }
+            try output.write(contentsOf: bytes)
+            written += Int64(bytes.count)
+            if let left = remaining {
+                remaining = left - bytes.count
+            }
+        }
+        if written == 0 && maxBytes != 0 {
+            let values = try? source.resourceValues(forKeys: [
+                .isUbiquitousItemKey,
+                .ubiquitousItemDownloadingStatusKey,
+                .fileSizeKey
+            ])
+            let stillCloudOnly = values?.isUbiquitousItem == true
+                && values?.ubiquitousItemDownloadingStatus == URLUbiquitousItemDownloadingStatus.notDownloaded
+            let declaredSize = values?.fileSize ?? 0
+            if stillCloudOnly || (values?.isUbiquitousItem == true && declaredSize > 0) {
+                try? FileManager.default.removeItem(at: dest)
+                throw CocoaError(.ubiquitousFileUnavailable)
+            }
+        }
+        return written
+    }
+
+    private func isPermissionOrMissingError(_ error: Error) -> Bool {
+        let ns = error as NSError
+        if ns.domain == NSCocoaErrorDomain {
+            switch ns.code {
+            case NSFileReadNoPermissionError,
+                 NSFileReadNoSuchFileError,
+                 NSFileNoSuchFileError:
+                return true
+            default:
+                break
+            }
+        }
+        if ns.domain == NSPOSIXErrorDomain {
+            switch ns.code {
+            case Int(POSIXErrorCode.EACCES.rawValue),
+                 Int(POSIXErrorCode.EPERM.rawValue),
+                 Int(POSIXErrorCode.ENOENT.rawValue):
+                return true
+            default:
+                break
+            }
+        }
+        if let underlying = ns.userInfo[NSUnderlyingErrorKey] as? Error {
+            return isPermissionOrMissingError(underlying)
+        }
+        return false
     }
 
     private func nameTaken(in folder: URL, name: String, except: String?) -> Bool {
@@ -1750,13 +1856,47 @@ public final class IeumFilePlugin: Plugin {
     }
 
     private func safeFileName(_ raw: String) -> String {
-        let cleaned = String(raw.unicodeScalars.map { scalar -> Character in
+        let normalized = raw.precomposedStringWithCanonicalMapping
+        let cleaned = String(normalized.unicodeScalars.map { scalar -> Character in
             if scalar == "/" || scalar == "\\" || CharacterSet.controlCharacters.contains(scalar) {
                 return "_"
             }
             return Character(scalar)
         }).trimmingCharacters(in: .whitespaces)
-        return cleaned.isEmpty || cleaned == "." || cleaned == ".." ? "file" : cleaned
+        if cleaned.isEmpty || cleaned == "." || cleaned == ".." {
+            return "file"
+        }
+        return clampUtf8FileName(cleaned, maxBytes: 200)
+    }
+
+    /// Keeps a local cache or share filename within POSIX/APFS byte limits while preserving its extension.
+    private func clampUtf8FileName(_ name: String, maxBytes: Int) -> String {
+        if name.utf8.count <= maxBytes { return name }
+        let ext: String
+        let stem: String
+        if let dot = name.lastIndex(of: "."), dot > name.startIndex {
+            let candidateExt = String(name[dot...])
+            if candidateExt.utf8.count <= 32 && candidateExt.utf8.count < maxBytes {
+                ext = candidateExt
+                stem = String(name[..<dot])
+            } else {
+                ext = ""
+                stem = name
+            }
+        } else {
+            ext = ""
+            stem = name
+        }
+        let budget = max(1, maxBytes - ext.utf8.count)
+        var kept = ""
+        var used = 0
+        for ch in stem {
+            let bytes = String(ch).utf8.count
+            if used + bytes > budget { break }
+            kept.append(ch)
+            used += bytes
+        }
+        return (kept.isEmpty ? "file" : kept) + ext
     }
 
     /// True for files inside the app's Caches or temporary directory.

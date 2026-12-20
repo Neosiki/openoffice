@@ -34,7 +34,7 @@ V panelu AI editorů Docs, Sheets, Slides, hangul, HTML a myšlenkových map mů
 - **Připojit z dokumentů GenOffice**: toto tlačítko vedle tlačítka přílohy otevře stejný seznam v okně, kde můžete zaškrtnout více dokumentů a připojit je najednou.
 - Dokumenty s neuloženými změnami a nové dokumenty, které nebyly nikdy uloženy, jsou zašedlé a nelze je vybrat. Uložte je a vyberte znovu — AI čte uložený soubor.
 - Když mají dva dokumenty stejný název, ale leží v různých složkách, přidá se název složky bezprostředně nad nimi, například `@plán.docx(2. pololetí)`, a tento název složky dostane i AI.
-- Editory PDF a Markdown zatím přílohy nemají, takže tam není k dispozici ani jeden způsob.
+- V každém editoru zadejte jednou `@` a vyberte až 20 dokumentů pomocí políček nebo klávesy Tab. Enter je přiloží, Esc výběr zruší.
 
 ## Projekty
 

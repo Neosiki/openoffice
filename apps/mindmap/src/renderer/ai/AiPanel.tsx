@@ -43,6 +43,7 @@ import {
   AI_QUEUE_LABELS,
   AiSubscriptionUsageLine,
   AiWorkSteps,
+  workByTurn,
   formatStalledRunSummary,
   useAiEscapeStop,
   IconArrowUp,
@@ -124,11 +125,7 @@ import type {
   ProjectNotice,
   ProjectScreenSection,
 } from '@genoffice/project-store'
-import type {
-  AiSettings,
-  AiSubscriptionProviderId,
-  AiSubscriptionUsage,
-} from '@genoffice/ai-provider'
+import type { AiSettings, AiProviderId, AiSubscriptionUsage } from '@genoffice/ai-provider'
 import { localModelCapabilities } from '@genoffice/ai-provider/browser'
 import { ATTACHMENT_IMAGE_EXTS } from '../../shared/ipc'
 import type { AttachmentAddResult, AttachmentMeta, MindmapAiApi } from '../../shared/ipc'
@@ -382,19 +379,27 @@ function ReplyToolSteps({
   tools,
   restored,
   isError,
+  active,
 }: {
   lang: Lang
   tools: ToolActivity[]
   restored: boolean
+  active?: boolean | undefined
   isError?: boolean | undefined
 }): ReactNode {
-  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} />
+  if (!restored) return <AiWorkSteps lang={lang} steps={tools} isError={isError} active={active} />
   const parts: ReactNode[] = []
   let steps: ToolActivity[] = []
   const flush = () => {
     if (steps.length === 0) return
     parts.push(
-      <AiWorkSteps key={`s-${parts.length}`} lang={lang} steps={steps} isError={isError} />,
+      <AiWorkSteps
+        key={`s-${parts.length}`}
+        lang={lang}
+        steps={steps}
+        isError={isError}
+        active={active}
+      />,
     )
     steps = []
   }
@@ -1507,7 +1512,7 @@ export function AiPanel({
   }
 
   /** "Continue with …" on a blocked run: that provider becomes the selection and the request runs again */
-  const continueWith = (provider: AiSubscriptionProviderId): void => {
+  const continueWith = (provider: AiProviderId): void => {
     // the blocked request again, with the attachments it was sent with
     const last = [...chat].reverse().find((entry) => entry.role === 'user')
     sendGate.continueWith(provider, () => {
@@ -1978,6 +1983,8 @@ export function AiPanel({
 
   const mapIsBlank = chat.length === 0 && blankNewMapSheet(host) !== null
 
+  const chatRows = workByTurn(chat, busy, isQuestionToolActivity)
+
   return (
     <aside
       ref={asideRef}
@@ -2062,7 +2069,7 @@ export function AiPanel({
             <AiEmptyHints lang={lang} showSkill={Boolean(skills.composer)} showDocMention />
           </div>
         )}
-        {chat.map((entry, i) => {
+        {chatRows.map(({ entry, work, workBusy, workError }, i) => {
           if (entry.role === 'user') {
             return (
               <div key={i} className="ai-msg ai-msg-user">
@@ -2114,9 +2121,10 @@ export function AiPanel({
               {hasTools && (
                 <ReplyToolSteps
                   lang={lang}
-                  tools={entry.tools!}
+                  tools={work}
                   restored={!!entry.restored}
-                  isError={entry.isError}
+                  active={workBusy}
+                  isError={workError}
                 />
               )}
               {entry.blocked ? (
@@ -2124,6 +2132,7 @@ export function AiPanel({
                   kind={entry.blocked.kind}
                   provider={entry.blocked.provider}
                   resetsAt={entry.blocked.resetsAt}
+                  freeCode={entry.blocked.freeCode}
                   message={entry.text}
                   settings={aiSettings ?? {}}
                   // only the run that just stopped offers "continue with …": it reruns the last request
@@ -2159,6 +2168,7 @@ export function AiPanel({
               {entry.skillProposals?.map((key) => skillCards.render(key))}
               {entry.changes !== undefined && changesCard(entry.changes)}
               <AiReplyProgress
+                lang={lang}
                 reply={entry}
                 thinking={t('aiThinking')}
                 working={t('aiWorking')}

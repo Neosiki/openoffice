@@ -46,6 +46,7 @@ export const ar = {
   editorHtml: 'HTML',
   editorMindmap: 'الخريطة الذهنية',
   editorWhiteboard: 'السبورة',
+  editorImage: 'صورة',
   editorHwp: 'HWP',
   editorEpub: 'EPUB',
   editorHome: 'الرئيسية',

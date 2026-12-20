@@ -24,6 +24,12 @@ O GenOffice abre e edita documentos Hangul `.hwp` e `.hwpx` em uma guia, com ata
 - **Exibir ▸ Dividir janela lado a lado / em cima e embaixo** mostra um documento em dois painéis. Cada painel rola sozinho; o cursor e o desfazer são compartilhados, então recortar em um painel e colar no outro muda os dois na hora. Clique no outro painel para continuar editando ali. Arraste a linha entre os painéis para mudar o tamanho; empurre-a até a borda ou escolha **Remover divisão** para fechar um deles.
 - O painel de IA opcional e os [comandos de terminal](help://cli) (`ieumoffice hwp read`, `ieumoffice hwp apply`) podem ler e editar texto, estilos, tabelas, equações, layout de página, estrutura e resultados de pesquisa; cada edição de IA equivale a uma única etapa de desfazer.
 
+## Verificar e completar um formulário
+
+Quando a IA preenche células, campos, caixas de seleção ou espaços e exemplos no texto, um resumo aparece abaixo da resposta. Uma simples correção ortográfica não inicia a verificação. Após editar manualmente ou com a IA desativada, escolha **Verificação do documento > Verificação do formulário**. A comparação usa o estado anterior ao preenchimento até a IA preencher de novo ou você fechar a guia. Selecione o resumo para abrir o painel. Mesmo em uma verificação parcial, só são contados os itens de “Verificar primeiro” nas áreas verificadas.
+
+Confira primeiro os itens obrigatórios, campos vazios, exemplos restantes e texto cortado. Expanda os outros espaços e preencha assinaturas e aprovações à mão. Selecione um item para ir até ele ou digite um valor em um campo editável e selecione **Aplicar**. Cada valor é aplicado neste computador sem envio à IA. Ele passa a fazer parte do documento e pode ser salvo automaticamente. Em pedidos posteriores à IA, valem as configurações habituais de envio e mascaramento.
+
 ## Sumário: criar e atualizar
 
 - Use **Ferramentas > Criar sumário** (ou **Ferramentas > Atualizar sumário**, ou clique com o botão direito dentro de um sumário) para inserir um **sumário** do documento a partir dos títulos da Estrutura de tópicos, além de **listas de tabelas**, **figuras** e **equações** obtidas das legendas de objetos e parágrafos de legenda.

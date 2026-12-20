@@ -50,6 +50,8 @@ export interface PlainTextEditorHandle {
   findTarget(): FindTarget | null
   /** the selected characters, several ranges one per line; '' without a selection */
   selectedText(): string
+  /** character offset of the caret (or selection start) in the source text */
+  cursorOffset(): number | null
 }
 
 interface Props {
@@ -195,6 +197,7 @@ export const PlainTextEditor = forwardRef<PlainTextEditorHandle, Props>(function
     canRedo: () => (viewRef.current ? redoDepth(viewRef.current.state) > 0 : false),
     findTarget: () => findTargetRef.current,
     selectedText: () => (viewRef.current ? selectedSourceText(viewRef.current.state) : ''),
+    cursorOffset: () => (viewRef.current ? viewRef.current.state.selection.main.from : null),
   }))
 
   return <div ref={hostRef} className={className} />

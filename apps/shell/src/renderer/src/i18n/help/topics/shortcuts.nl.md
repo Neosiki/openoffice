@@ -446,6 +446,7 @@ PDF heeft geen eigen menu, dus elke combinatie hieronder volgt het actieve tabbl
 | Ongedaan maken              | ⌘Z    | Ctrl+Z          |
 | Opnieuw uitvoeren           | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Zoeken (zoekvenster openen) | ⌘F    | Ctrl+F          |
+| Vervangen                   | ⌃H    | Ctrl+H          |
 | Afdrukken                   | ⌘P    | Ctrl+P          |
 
 Ongedaan maken en Opnieuw uitvoeren lopen door de documentgeschiedenis; staan de cursor in een tekstveld, dan laten ze ⌘Z aan dat veld. ⌘P opent hetzelfde afdrukdialoogvenster in de app als de afdruknop op de werkbalk.
@@ -703,25 +704,30 @@ Deze toetsen werken zolang het tabblad HWP/HWPX vooraan staat en het document fo
 
 ### Tabel
 
-| Actie                                    | macOS        | Windows / Linux        |
-| ---------------------------------------- | ------------ | ---------------------- |
-| Rij/kolom toevoegen                      | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
-| Rij/kolom verwijderen                    | ⌥⌫           | Alt+Delete             |
-| Cel splitsen                             | F5 → S       | F5 → S                 |
-| Cellen samenvoegen                       | F5 → M       | F5 → M                 |
-| Tabel-/celeigenschappen                  | F5 → P       | F5 → P                 |
-| Randen / arcering, per cel               | F5 → L / C   | F5 → L / C             |
-| Randen / arcering, cellen als één        | F5 → B / F   | F5 → B / F             |
-| Gelijke rijhoogte / kolombreedte         | F5 → H / W   | F5 → H / W             |
-| Tabel automatisch vullen                 | F5 → A       | F5 → A                 |
-| Terug naar de cel bewerken               | F5 → ⏎       | F5 → Enter             |
-| Snel verkeerd-om inspringen (in een cel) | ⌃⇧⇥          | Ctrl+Shift+Tab         |
-| Bloksom                                  | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
-| Blokgemiddelde                           | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
-| Blokproduct                              | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
-| Tabel splitsen                           | ⌃N, A        | Ctrl+N, A              |
-| Tabellen samenvoegen                     | ⌃N, Z        | Ctrl+N, Z              |
-| Berekeningsformule                       | ⌃N, F        | Ctrl+N, F              |
+| Actie                                                                  | macOS         | Windows / Linux        |
+| ---------------------------------------------------------------------- | ------------- | ---------------------- |
+| Rij/kolom toevoegen                                                    | ⌥⏎ / ⌥Insert  | Alt+Enter / Alt+Insert |
+| Rij/kolom verwijderen                                                  | ⌥⌫            | Alt+Delete             |
+| Cel splitsen                                                           | F5 → S        | F5 → S                 |
+| Cellen samenvoegen                                                     | F5 → M        | F5 → M                 |
+| Tabel-/celeigenschappen                                                | F5 → P        | F5 → P                 |
+| Randen / arcering, per cel                                             | F5 → L / C    | F5 → L / C             |
+| Randen / arcering, cellen als één                                      | F5 → B / F    | F5 → B / F             |
+| Gelijke rijhoogte / kolombreedte                                       | F5 → H / W    | F5 → H / W             |
+| Geselecteerde cellen vergroten/verkleinen (tabelgrootte blijft gelijk) | F5 → ⇧ + pijl | F5 → Shift + pijl      |
+| Rij/kolom vergroten/verkleinen (tabelgrootte blijft gelijk)            | F5 → ⌥ + pijl | F5 → Alt + pijl        |
+| Rij/kolom vergroten/verkleinen (tabelgrootte verandert mee)            | F5 → ⌘ + pijl | F5 → Ctrl + pijl       |
+| Tabel automatisch vullen                                               | F5 → A        | F5 → A                 |
+| Terug naar de cel bewerken                                             | F5 → ⏎        | F5 → Enter             |
+| Snel verkeerd-om inspringen (in een cel)                               | ⌃⇧⇥           | Ctrl+Shift+Tab         |
+| Bloksom                                                                | F5 → ⇧⌘S      | F5 → Ctrl+Shift+S      |
+| Blokgemiddelde                                                         | F5 → ⌃⇧A      | F5 → Ctrl+Shift+A      |
+| Blokproduct                                                            | F5 → ⌃⇧P      | F5 → Ctrl+Shift+P      |
+| Tabel splitsen                                                         | ⌃N, A         | Ctrl+N, A              |
+| Tabellen samenvoegen                                                   | ⌃N, Z         | Ctrl+N, Z              |
+| Berekeningsformule                                                     | ⌃N, F         | Ctrl+N, F              |
+
+Wanneer meerdere cellen in een celblok zijn geselecteerd, werken de formaattoetsen op alle geselecteerde cellen. Op een MacBook-toetsenbord is F5 gelijk aan fn+F5. U kunt ook met de muis over cellen slepen om een celblok te selecteren. Zonder celblok breidt Shift+pijl in een cel de tekstselectie uit en wordt bij het overschrijden van de celgrens de celselectie uitgebreid.
 
 ### Tabelberekeningen
 

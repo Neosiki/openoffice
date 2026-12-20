@@ -6,6 +6,7 @@
 프리셋 'school'과 함께 쓰면 남색·파랑 한 벌의 학습지 꼴이 되고, 다른 프리셋에서는 그 프리셋의 색을 쓴다.
 """
 import math
+import re
 from hwpx import Cell
 import hwpx as _h
 from art import shade as _shade, tint as _tint
@@ -157,9 +158,17 @@ class School:
                 self.gap(3.0)
             for ln in st:
                 self.add(d.p(ln, pp=d.pp(align='CENTER', line=150, keep_word=True), size=size, color=K['text']))
+                self._quote(ln)
         if note:
             self.note(note)
         self._keep('text')
+
+    def _quote(self, text):
+        """옮겨 실은 글(시·지문)의 한 줄을 적어 둔다. 문장 점검(lint_style)은 이 줄을 빼고 본다: 원문의 말줄임표·느낌표·긴 문장은 고칠 대상이 아니다."""
+        t = re.sub(r'\{[a-z]:[0-9A-Fa-f]{6}:(.+?)\}', r'\1', str(text or '')).replace('↵', '').strip()
+        if len(t) >= 2:
+            self._quoted = getattr(self, '_quoted', [])
+            self._quoted.append(t)
 
     def rule_table(self, header, rows, cols=None, aligns=None, size=None, row_h=7.0):
         """가로선만 있는 표(낱말 뜻 등): 머리 위 굵은 선과 아래 선, 줄 사이 옅은 선, 맨 아래 굵은 선. 세로선과 바탕이 없다.
@@ -221,9 +230,9 @@ class School:
                      size=size, color=K['text']))
         self._keep('question')
         if bogi:      # 발문 → <보기> → 선택지
-            self.bogi(bogi)
+            self.bogi(bogi, keep_next=bool(choices))
         if conditions:      # 서술형의 <조건>(◦ 항목)
-            self.bogi(conditions, label='조 건', marks=None)
+            self.bogi(conditions, label='조 건', marks=None, keep_next=True)
         if choices:
             self._choices(choices, size - 0.5, layout)
             self.gap(6.5)
@@ -273,7 +282,7 @@ class School:
         cols[-1] = round(Wc - sum(cols[:-1]), 2)
         self._obj(d.table(cols, rows, heights=[6.6] * len(rows), margin=(0, 0, 0, 0), grid=False), prev=0.8, nxt=0.0)
 
-    def bogi(self, items, label='보 기', marks='ㄱㄴㄷㄹㅁㅂ'):
+    def bogi(self, items, label='보 기', marks='ㄱㄴㄷㄹㅁㅂ', keep_next=False):
         # marks=None: 고르게 하지 않는 항목은 ◦ 불릿(교육청 문항 제작 지침)
         """<보기> 상자: 위 테두리 가운데에 '<보 기>' 이름, 안에 ㄱ. ㄴ. ㄷ. 항목(한 줄에 하나). items가 글 하나면 그대로 싣는다."""
         d, F, K = self.D, self.F, self._sc()
@@ -293,8 +302,9 @@ class School:
         # 이름 칸 아래는 선이 없어 상자 위 테두리가 이름에서 끊긴다(시중 문제지의 '<보 기>' 꼴)
         rows = [[Cell('', bfid=d.bf(b=ln)), Cell([lab], bfid=d.bf(), align='CENTER', va='BOTTOM', margin=(0, 0, 0, 0)), Cell('', bfid=d.bf(b=ln))],
                 [Cell(body, cs=3, bfid=d.bf(l=ln, r=ln, b=ln), va='TOP', margin=(3.0, 3.0, 1.6, 1.8))]]
+        # keep_next: <보기>는 선택지와, <조건>은 답 칸과 같은 쪽·단에 둔다(물음만 앞 단에 남고 답 칸이 다음 쪽으로 가지 않게)
         self._obj(d.table([side, round(self.W - 2 * side, 2), side], rows, heights=[3.2, round(3.6 + nl_ * 5.0, 2)], margin=(0, 0, 0, 0), grid=False),
-                  prev=1.2, nxt=1.0)
+                  prev=1.2, nxt=1.0, keep_next=keep_next)
         self._keep('box')
 
     def _answer_box(self, n, h=None, label='답'):
@@ -333,6 +343,8 @@ class School:
                 ps.append(d.p(lab_, pp=d.pp(align='LEFT', line=140, prev=2.4 if si else 0, nxt=0.6), size=size, color=K['text'], font=F['head']))
                 n += 1
             for k, t in enumerate(body_):
+                if verse or source:      # 출처가 있는 지문과 시는 옮겨 실은 원문이다(출처 없는 지문은 새로 쓴 글이라 점검한다)
+                    self._quote(t)
                 if verse:      # 시: 들여쓰지 않고 왼쪽, 빈 줄은 연 사이
                     ps.append(d.p(t or ' ', pp=d.pp(align='LEFT', line=165, left=6.0), size=size, color=K['text']))
                 else:

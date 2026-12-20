@@ -149,6 +149,7 @@ export function PptxInkSheet({
             type="checkbox"
             role="switch"
             className="mobile-switch"
+            aria-label={t('readersPptxInkFinger')}
             checked={fingerDraws}
             onChange={(event) => onFingerDraws(event.target.checked)}
             data-testid="pptx-ink-finger-switch"

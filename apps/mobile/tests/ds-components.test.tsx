@@ -343,6 +343,8 @@ describe('rows and groups', () => {
   it('a disabled switch cannot be turned', () => {
     const onChange = vi.fn()
     draw(<SwitchRow title="X" checked={false} onChange={onChange} disabled testId="sw" />)
+    // newer Android WebViews do not take the name from the surrounding label
+    expect(document.querySelector('[data-testid="sw"]')?.getAttribute('aria-label')).toBe('X')
     act(() => host.querySelector<HTMLInputElement>('[data-testid="sw"]')?.click())
     expect(onChange).not.toHaveBeenCalled()
   })

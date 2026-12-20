@@ -375,6 +375,17 @@ export const ar = {
     'عرض شرائح مخصص: تقديم بعض الشرائح بترتيب محدد (أنشئ عدة عروض ثم ابدأها بنقرة واحدة)',
   ribbonGroupSetUp: 'إعداد',
   ribbonSetUpShow: 'إعداد عرض الشرائح',
+  ribbonSetUpShowTip:
+    'اختر طريقة تقدّم العرض: بالنقر، أو بالتوقيتات المحفوظة، أو تلقائيًا كل بضع ثوانٍ',
+  ribbonDlgShowAdvance: 'تقدّم الشرائح',
+  ribbonDlgShowManual: 'يدويًا (بالنقر أو بمفتاح)',
+  ribbonDlgShowTimings: 'استخدام التوقيتات المحفوظة',
+  ribbonDlgShowTimingsNote:
+    'الشرائح التي ليس لها توقيت محفوظ تنتظر النقر. سجّل التوقيتات باستخدام «التمرن على التوقيت».',
+  ribbonDlgShowEvery: 'تلقائيًا بعد وقت محدد',
+  ribbonDlgShowSeconds: 'الثواني لكل شريحة ({min}–{max})',
+  ribbonDlgShowLoop: 'التكرار بشكل مستمر حتى الضغط على Esc',
+  ribbonDlgShowSessionNote: 'يسري ما دام هذا المستند مفتوحًا. لا يُحفظ في الملف.',
   ribbonNotSupported: '{name} (غير مدعوم بعد)',
   ribbonHideSlide: 'إخفاء الشريحة',
   ribbonHideSlideTip: 'إخفاء الشريحة الحالية (تبقى في الملف وتُتخطى أثناء العرض؛ تُحفظ في pptx)',

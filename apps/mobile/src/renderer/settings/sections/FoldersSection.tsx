@@ -18,6 +18,8 @@ import './homeSettings.css'
 export interface FoldersSectionProps {
   readonly host: HomeHost
   readonly platform?: AppPlatform
+  /** Told the number of linked folders each time the list is read. */
+  readonly onCount?: (count: number) => void
 }
 
 interface PendingRemoval {
@@ -35,10 +37,10 @@ function isCancel(err: unknown): boolean {
   return isMobileCommandError(err) && err.code === 'USER_CANCELLED'
 }
 
-export function FoldersSection({ host, platform }: FoldersSectionProps) {
+export function FoldersSection({ host, platform, onCount }: FoldersSectionProps) {
   const { t } = useMobileLocale()
   const client = host.client
-  const [folders, setFolders] = useState<readonly LinkedFolder[]>([])
+  const [folders, setFolders] = useState<readonly LinkedFolder[] | null>(null)
   const [pending, setPending] = useState<PendingRemoval | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -59,6 +61,10 @@ export function FoldersSection({ host, platform }: FoldersSectionProps) {
   useEffect(() => {
     void reload()
   }, [reload])
+
+  useEffect(() => {
+    if (folders) onCount?.(folders.length)
+  }, [folders, onCount])
 
   const link = async (replaceId?: string) => {
     if (busy) return
@@ -111,8 +117,8 @@ export function FoldersSection({ host, platform }: FoldersSectionProps) {
 
   return (
     <>
-      <SettingsGroup title={t('homeSetFoldersTitle')} testId="home-set-folders">
-        {folders.length === 0 ? (
+      <SettingsGroup title={t('homeSetFoldersTitle')} titleHidden testId="home-set-folders">
+        {folders === null ? null : folders.length === 0 ? (
           <p className="mobile-muted home-set-block">{t('homeSetFoldersEmpty')}</p>
         ) : (
           <ul className="home-set-list">

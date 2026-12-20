@@ -90,6 +90,23 @@ export function sessionToContinue<S extends ReopenableSession>(
 }
 
 /**
+ * The latest open session in this view whose renderer-facing path matches
+ * `path`, including plain workbooks that carry no extra open options. Used by
+ * crash recovery so a dead sidecar can reopen any workbook this view already
+ * holds without allowing arbitrary paths.
+ */
+export function openSessionForPath<S extends ReopenableSession>(
+  sessions: Iterable<S>,
+  path: string,
+): S | null {
+  let found: S | null = null
+  for (const session of sessions) {
+    if (rendererPath(session) === path) found = session
+  }
+  return found
+}
+
+/**
  * The open options that make the twin. The import directory is left out on
  * purpose: a failed open deletes the directory it was handed, and the session
  * being continued still owns it. The caller attaches it once the twin is open.

@@ -10,7 +10,13 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import init, { HwpDocument } from '@rhwp/core'
-import { equalizeTableCells, hancomCommands, settleRows } from '../studio-plugin/hancom-keys.mjs'
+import {
+  equalizeTableCells,
+  hancomCommands,
+  nestedTableCommand,
+  resizeSelectedCell,
+  settleRows,
+} from '../studio-plugin/hancom-keys.mjs'
 import {
   HWPUNIT_PER_PX,
   equalExtents,
@@ -528,5 +534,277 @@ describe('H/W on part of the table, through the key (issue #299)', () => {
     ).toBe(false)
     expect(toasts.join()).toContain('빼낸 칸')
     expect(stored(inside.doc)).toEqual(before)
+  })
+})
+
+/**
+ * Multi-cell, merged-cell, reopened-grid, reverse-selection, and nested-table Shift+arrow
+ * through resizeSelectedCell and the real @rhwp/core WASM engine, verified across HWP and HWPX
+ * save + reopen.
+ */
+describe('multi-cell and merged Shift+arrow through resizeSelectedCell (real engine)', () => {
+  function blockSession(
+    holder: { doc: HwpDocument },
+    initial: {
+      anchor: { row: number; col: number }
+      focus: { row: number; col: number }
+      cellPath?: { controlIndex: number; cellIndex: number; cellParaIndex: number }[]
+    },
+  ) {
+    let anchor = { ...initial.anchor }
+    let focus = { ...initial.focus }
+    const cellPath = initial.cellPath
+    const bridge = {
+      ...bridgeOf(holder.doc),
+      getTableDimensions: (s: number, p: number, c: number) =>
+        JSON.parse(holder.doc.getTableDimensions(s, p, c)),
+      getTableDimensionsByPath: (s: number, p: number, pj: string) =>
+        JSON.parse(holder.doc.getTableDimensionsByPath(s, p, pj)),
+      getCellInfo: (s: number, p: number, c: number, i: number) =>
+        JSON.parse(holder.doc.getCellInfo(s, p, c, i)),
+      getCellInfoByPath: (s: number, p: number, pj: string) =>
+        JSON.parse(holder.doc.getCellInfoByPath(s, p, pj)),
+      getCellProperties: (s: number, p: number, c: number, i: number) =>
+        JSON.parse(holder.doc.getCellProperties(s, p, c, i)),
+      getCellPropertiesByPath: (s: number, p: number, pj: string, i: number) =>
+        JSON.parse(holder.doc.getCellPropertiesByPath(s, p, pj, i)),
+      getTableCellBboxes: (s: number, p: number, c: number) =>
+        JSON.parse(holder.doc.getTableCellBboxes(s, p, c)),
+      getTableCellBboxesByPath: (s: number, p: number, pj: string) =>
+        JSON.parse(holder.doc.getTableCellBboxesByPath(s, p, pj)),
+      getCellParagraphCount: (s: number, p: number, c: number, i: number) =>
+        holder.doc.getCellParagraphCount(s, p, c, i),
+      getCellParagraphCountByPath: (s: number, p: number, pj: string) =>
+        holder.doc.getCellParagraphCountByPath(s, p, pj),
+      getCellParagraphLength: (s: number, p: number, c: number, i: number, para: number) =>
+        holder.doc.getCellParagraphLength(s, p, c, i, para),
+      getCellParagraphLengthByPath: (s: number, p: number, pj: string) =>
+        holder.doc.getCellParagraphLengthByPath(s, p, pj),
+      setTableCellExtents: (s: number, p: number, c: number, v: boolean, e: unknown[]) =>
+        JSON.parse(holder.doc.setTableCellExtents(s, p, c, v, JSON.stringify(e))),
+      setTableCellExtentsByPath: (s: number, p: number, pj: string, v: boolean, e: unknown[]) =>
+        JSON.parse(holder.doc.setTableCellExtentsByPath(s, p, pj, v, JSON.stringify(e))),
+    }
+    const ih = {
+      wasm: bridge,
+      cursor: {
+        isInCellSelectionMode: () => true,
+        isInTableObjectSelection: () => false,
+        isInTextBox: () => false,
+        getCellTableContext: () => ({ sec: 0, ppi: 1, ci: 0, ...(cellPath ? { cellPath } : {}) }),
+        getSelectedCellRange: () => ({
+          startRow: Math.min(anchor.row, focus.row),
+          startCol: Math.min(anchor.col, focus.col),
+          endRow: Math.max(anchor.row, focus.row),
+          endCol: Math.max(anchor.col, focus.col),
+        }),
+        getCellSelectionFocus: () => ({ ...focus }),
+        captureCellSelection: () => ({
+          sec: 0,
+          ppi: 1,
+          ci: 0,
+          ...(cellPath ? { cellPath } : {}),
+          anchor: { ...anchor },
+          focus: { ...focus },
+          phase: 1,
+          reason: 'manual',
+          excluded: [],
+        }),
+        restoreCellSelection: (state: {
+          anchor: { row: number; col: number }
+          focus: { row: number; col: number }
+        }) => {
+          anchor = { ...state.anchor }
+          focus = { ...state.focus }
+          return true
+        },
+      },
+      getCursorPosition: () => ({
+        sectionIndex: 0,
+        paragraphIndex: 0,
+        charOffset: 0,
+        parentParaIndex: 1,
+        controlIndex: 0,
+        cellIndex: 0,
+        cellParaIndex: 0,
+        ...(cellPath ? { cellPath } : {}),
+      }),
+      executeOperation: ({ operation }: { operation: (b: typeof bridge) => unknown }) => {
+        const saved = holder.doc.exportHwp()
+        try {
+          operation(bridge)
+        } catch (e) {
+          holder.doc = new HwpDocument(saved)
+          throw e
+        }
+      },
+      updateCellSelection: () => {},
+    }
+    return {
+      services: { getInputHandler: () => ih, wasm: bridge },
+      getState: () => ({ anchor, focus }),
+    }
+  }
+
+  it('moves all selected rows in a multi-row column block twice and keeps widths across HWP/HWPX reopen', () => {
+    const holder = { doc: table([]) }
+    const W = cellsOf(holder.doc)[0].width
+    const { services } = blockSession(holder, {
+      anchor: { row: 0, col: 0 },
+      focus: { row: 1, col: 0 },
+    })
+    expect(resizeSelectedCell(services, 'right')).toBe(true)
+    expect(resizeSelectedCell(services, 'right')).toBe(true)
+    const rows = widthsByRow(holder.doc)
+    expect(rows[0]).toEqual([W + 566, W - 566, W])
+    expect(rows[1]).toEqual([W + 566, W - 566, W])
+    expect(rows[2]).toEqual([W, W, W])
+    savedAlike(holder.doc)
+    for (const saved of [
+      new HwpDocument(holder.doc.exportHwp()),
+      new HwpDocument(holder.doc.exportHwpx()),
+    ]) {
+      expect(widthsByRow(saved)).toEqual(rows)
+    }
+  })
+
+  it('moves the right boundary of a 2x2 block and updates reverse anchor/focus across grid split', () => {
+    const holder = { doc: table([]) }
+    const W = cellsOf(holder.doc)[0].width
+    // Reverse selection: anchor=B2 (1,1), focus=A1 (0,0) -> moves col 0|1 across rows 0..1
+    const { services, getState } = blockSession(holder, {
+      anchor: { row: 1, col: 1 },
+      focus: { row: 0, col: 0 },
+    })
+    expect(resizeSelectedCell(services, 'right')).toBe(true)
+    expect(widthsByRow(holder.doc)[0]).toEqual([W + 283, W - 283, W])
+    expect(widthsByRow(holder.doc)[1]).toEqual([W + 283, W - 283, W])
+    expect(widthsByRow(holder.doc)[2]).toEqual([W, W, W])
+    // Grid split to 4 cols: B2 shifted from col 1 to col 2, so anchor must follow it to (1,2)
+    expect(getState()).toEqual({ anchor: { row: 1, col: 2 }, focus: { row: 0, col: 0 } })
+    // Second press stays locked on the same boundary
+    expect(resizeSelectedCell(services, 'right')).toBe(true)
+    expect(widthsByRow(holder.doc)[0]).toEqual([W + 566, W - 566, W])
+    expect(widthsByRow(holder.doc)[1]).toEqual([W + 566, W - 566, W])
+    savedAlike(holder.doc)
+  })
+
+  it('moves every selected column vertically on multi-cell Shift+Down/Up and keeps heights on reopen', () => {
+    const holder = { doc: table([]) }
+    apply(holder.doc, resizeLines(cellsOf(holder.doc), 'row', 0, 2, 900))
+    const before = cellsOf(holder.doc)
+    const { services } = blockSession(holder, {
+      anchor: { row: 0, col: 0 },
+      focus: { row: 0, col: 1 },
+    })
+    expect(resizeSelectedCell(services, 'down')).toBe(true)
+    const after = cellsOf(holder.doc)
+    const hAt = (r: number, c: number) =>
+      after.find((cell) => cell.row === r && cell.col === c)!.drawnHeight
+    expect(hAt(0, 0)).toBeCloseTo(before[0].drawnHeight + 283, -2)
+    expect(hAt(0, 1)).toBeCloseTo(before[1].drawnHeight + 283, -2)
+    expect(hAt(0, 2)).toBeCloseTo(before[2].drawnHeight, -2)
+    savedAlike(holder.doc)
+  })
+
+  it('moves a multi-row block against a vertically merged neighbour and refuses single-cell mismatch', () => {
+    // B3:C3 (rows 1..2, col 2) merged vertically
+    const holder = { doc: table([[1, 2, 2, 2]]) }
+    const W = cellsOf(holder.doc)[0].width
+    const single = blockSession(holder, {
+      anchor: { row: 1, col: 1 },
+      focus: { row: 1, col: 1 },
+    })
+    expect(resizeSelectedCell(single.services, 'right')).toBe(false)
+
+    const matched = blockSession(holder, {
+      anchor: { row: 1, col: 1 },
+      focus: { row: 2, col: 1 },
+    })
+    expect(resizeSelectedCell(matched.services, 'right')).toBe(true)
+    expect(widthsByRow(holder.doc)).toEqual({
+      0: [W, W, W],
+      1: [W, W + 283, W - 283],
+      2: [W, W + 283],
+    })
+    savedAlike(holder.doc)
+  })
+
+  it('re-aligns a reopened HWP/HWPX staggered grid when the remaining rows catch up', () => {
+    const raw = table([])
+    const W = cellsOf(raw)[0].width
+    const initHolder = { doc: raw }
+    const first = blockSession(initHolder, {
+      anchor: { row: 0, col: 0 },
+      focus: { row: 0, col: 0 },
+    })
+    expect(resizeSelectedCell(first.services, 'right')).toBe(true)
+    for (const bytes of [initHolder.doc.exportHwp(), initHolder.doc.exportHwpx()]) {
+      const reopened = { doc: new HwpDocument(bytes) }
+      expect(JSON.parse(reopened.doc.getTableDimensions(0, 1, 0)).colCount).toBe(4)
+      const rest = blockSession(reopened, {
+        anchor: { row: 1, col: 0 },
+        focus: { row: 2, col: 0 },
+      })
+      expect(resizeSelectedCell(rest.services, 'right')).toBe(true)
+      expect(JSON.parse(reopened.doc.getTableDimensions(0, 1, 0)).colCount).toBe(3)
+      expect(widthsByRow(reopened.doc)).toEqual({
+        0: [W + 283, W - 283, W],
+        1: [W + 283, W - 283, W],
+        2: [W + 283, W - 283, W],
+      })
+      savedAlike(reopened.doc)
+    }
+  })
+
+  it('resizes a multi-cell block inside a nested table without changing the outer table', () => {
+    // real Hancom nested-table fixture (2 levels: outer table at para 1, inner table in cell 0)
+    const doc = new HwpDocument(readFileSync(join(__dirname, 'fixtures', 'nested-depth2.hwp')))
+    const outerBefore = widthsByRow(doc)
+    const innerPath = [
+      { controlIndex: 0, cellIndex: 0, cellParaIndex: 0 },
+      { controlIndex: 0, cellIndex: 0, cellParaIndex: 0 },
+    ]
+    const innerJson = JSON.stringify(innerPath)
+    const innerDims = JSON.parse(doc.getTableDimensionsByPath(0, 1, innerJson))
+    expect(innerDims.rowCount).toBeGreaterThanOrEqual(2)
+    expect(innerDims.colCount).toBeGreaterThanOrEqual(2)
+    const innerWidths = (d: HwpDocument) => {
+      const dims = JSON.parse(d.getTableDimensionsByPath(0, 1, innerJson))
+      const rows: Record<number, number[]> = {}
+      for (let i = 0; i < dims.cellCount; i += 1) {
+        const p = JSON.stringify([
+          innerPath[0],
+          { controlIndex: 0, cellIndex: i, cellParaIndex: 0 },
+        ])
+        const info = JSON.parse(d.getCellInfoByPath(0, 1, p))
+        const props = JSON.parse(d.getCellPropertiesByPath(0, 1, innerJson, i))
+        ;(rows[info.row] ??= []).push(props.width)
+      }
+      return rows
+    }
+    const beforeInner = innerWidths(doc)
+    const holder = { doc }
+    const { services } = blockSession(holder, {
+      anchor: { row: 0, col: 0 },
+      focus: { row: 1, col: 0 },
+      cellPath: innerPath,
+    })
+    const nested = nestedTableCommand('ieum:table-cell-resize', services)
+    expect(nested).toBeTruthy()
+    expect(resizeSelectedCell(nested, 'right')).toBe(true)
+    const afterInner = innerWidths(holder.doc)
+    expect(afterInner[0][0]).toBe(beforeInner[0][0] + 283)
+    expect(afterInner[0][1]).toBe(beforeInner[0][1] - 283)
+    expect(afterInner[1][0]).toBe(beforeInner[1][0] + 283)
+    expect(afterInner[1][1]).toBe(beforeInner[1][1] - 283)
+    expect(widthsByRow(holder.doc)).toEqual(outerBefore)
+    for (const saved of [
+      new HwpDocument(holder.doc.exportHwp()),
+      new HwpDocument(holder.doc.exportHwpx()),
+    ]) {
+      expect(innerWidths(saved)).toEqual(afterInner)
+      expect(widthsByRow(saved)).toEqual(outerBefore)
+    }
   })
 })

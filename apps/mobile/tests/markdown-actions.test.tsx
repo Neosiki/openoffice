@@ -12,8 +12,9 @@ afterEach(() => {
   while (containers.length > 0) containers.pop()?.remove()
 })
 
-function mount(initial: string) {
+function mount(initial: string, startMode: 'view' | 'edit' = 'edit') {
   let value = initial
+  let mode = startMode
   const ref = createRef<MarkdownMobileEditorHandle>()
   const el = document.createElement('div')
   document.body.appendChild(el)
@@ -25,7 +26,7 @@ function mount(initial: string) {
         <MarkdownMobileEditor
           ref={ref}
           value={value}
-          mode="edit"
+          mode={mode}
           onChange={(next) => {
             value = next
             renderNow()
@@ -38,11 +39,74 @@ function mount(initial: string) {
   return {
     ref,
     textarea,
+    edit() {
+      mode = 'edit'
+      renderNow()
+      return el.querySelector('textarea')
+    },
     get value() {
       return value
     },
   }
 }
+
+describe('marking a place without the focus', () => {
+  const rects = () =>
+    vi
+      .spyOn(Range.prototype, 'getClientRects')
+      .mockReturnValue([new DOMRect(20, 30, 45, 18)] as unknown as DOMRectList)
+  const marks = (ed: ReturnType<typeof mount>) =>
+    ed.textarea.parentElement?.querySelectorAll('[data-testid="markdown-marks"] > span').length
+
+  if (typeof Range.prototype.getClientRects !== 'function') {
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList
+  }
+  afterEach(() => vi.restoreAllMocks())
+
+  it('draws the place and leaves the focus and the selection alone', () => {
+    rects()
+    const ed = mount('장소: 대강당')
+    act(() => ed.textarea.blur())
+    ed.textarea.setSelectionRange(0, 0)
+    act(() => ed.ref.current?.markRange(4, 7))
+    expect(marks(ed)).toBe(1)
+    expect(document.activeElement).not.toBe(ed.textarea)
+    expect(ed.ref.current?.getSelection()).toEqual({ start: 0, end: 0 })
+    act(() => ed.ref.current?.clearMark())
+    expect(marks(ed)).toBe(0)
+  })
+
+  it('takes the mark off when the text changes or the person goes into it', () => {
+    rects()
+    const ed = mount('장소: 대강당')
+    act(() => ed.textarea.blur())
+    act(() => ed.ref.current?.markRange(4, 7))
+    act(() => ed.ref.current?.setMarkdown('장소: 소강당'))
+    expect(marks(ed)).toBe(0)
+    act(() => ed.ref.current?.markRange(4, 7))
+    expect(marks(ed)).toBe(1)
+    act(() => ed.textarea.focus())
+    expect(marks(ed)).toBe(0)
+  })
+})
+
+describe('entering edit mode', () => {
+  it('puts the caret in the text', () => {
+    const ed = mount('본문')
+    expect(document.activeElement).toBe(ed.textarea)
+  })
+
+  it('leaves the caret where it is when the AI switched to editing', () => {
+    const composer = document.createElement('input')
+    document.body.appendChild(composer)
+    containers.push(composer)
+    const ed = mount('본문', 'view')
+    composer.focus()
+    act(() => ed.ref.current?.keepFocusOnEdit())
+    expect(ed.edit()).not.toBeNull()
+    expect(document.activeElement).toBe(composer)
+  })
+})
 
 describe('markdown format actions', () => {
   it('replaces a line marker instead of stacking, and the same marker toggles off', () => {

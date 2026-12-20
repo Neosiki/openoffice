@@ -1694,6 +1694,7 @@ function executeSyncTool(
       const html = String(call.input.html ?? '')
       const echo = toolEchoError(html) ?? contextMarkerError(html)
       if (echo) return fail(t('aiSumReplaceContent'), echo)
+      const before = editor.state.doc
       const out = rewriteBlocks(
         editor,
         range,
@@ -1701,6 +1702,20 @@ function executeSyncTool(
         { numIds, track, notes, comments, format: replacementFormat },
       )
       if (!out.ok) return fail(t('aiSumReplaceContent'), out.output)
+      // A rewrite that leaves the document exactly as it was is not progress.
+      // Weaker models re-send an edit they already made and loop on it; saying
+      // so lets them stop, and reporting no mutation lets the loop's stall
+      // guard finish the run instead of counting the echo as work.
+      if (editor.state.doc.eq(before)) {
+        // the rewrite still dispatched a transaction; it is the model's own
+        // echo, so the next index-based call must not read it as a user edit
+        markDocSeen(editor)
+        return {
+          output: `Blocks ${range.start}-${range.end} already contained exactly this content, so nothing changed. Do not send this edit again. If the request is done, reply with a short summary instead of calling more tools.`,
+          mutated: false,
+          summary: t('aiSumReplacedBlocks', { start: range.start, end: range.end }),
+        }
+      }
       return {
         output: out.output,
         mutated: true,

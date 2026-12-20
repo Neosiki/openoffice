@@ -386,6 +386,17 @@ export const id = {
     'Peragaan slide kustom: menampilkan sebagian slide dalam urutan tertentu (buat beberapa, lalu mulai dengan sekali klik)',
   ribbonGroupSetUp: 'Siapkan',
   ribbonSetUpShow: 'Siapkan Peragaan Slide',
+  ribbonSetUpShowTip:
+    'Pilih cara peragaan berpindah slide: dengan klik, dengan pengaturan waktu tersimpan, atau otomatis setiap beberapa detik',
+  ribbonDlgShowAdvance: 'Pindah slide',
+  ribbonDlgShowManual: 'Secara manual (klik atau tombol)',
+  ribbonDlgShowTimings: 'Gunakan pengaturan waktu tersimpan',
+  ribbonDlgShowTimingsNote:
+    'Slide tanpa pengaturan waktu tersimpan menunggu klik. Rekam waktu dengan Latih Pengaturan Waktu.',
+  ribbonDlgShowEvery: 'Otomatis setelah waktu tertentu',
+  ribbonDlgShowSeconds: 'Detik per slide ({min}–{max})',
+  ribbonDlgShowLoop: 'Ulangi terus sampai Esc ditekan',
+  ribbonDlgShowSessionNote: 'Berlaku selama dokumen ini terbuka. Tidak disimpan ke file.',
   ribbonNotSupported: '{name} (belum didukung)',
   ribbonHideSlide: 'Sembunyikan Slide',
   ribbonHideSlideTip:

@@ -55,6 +55,7 @@ cd apps/shell && npx vitest run tests/<파일>.test.ts   # 파일 하나만
 
 - 실패가 나오면 그 파일만 따로 다시 돌려 본다. 여러 작업을 동시에 돌릴 때만 시간 초과로 떨어지는 테스트가 있다.
 - `npm run test:parallel`(`tools/run-workspace-tests.mjs`)은 같은 작업 공간들을 2개씩 동시에 돌린다. 출력은 작업 공간별로 모아 보여 주고, 끝에 작업 공간마다 걸린 시간과 성공 여부 표가 나온다. 동시 실행 수는 `TEST_JOBS=<n>`, 작업 공간마다의 vitest 워커 수는 `VITEST_MAX_WORKERS`로 바꾼다. 빠르지만 다른 일이 도는 PC에서는 시간 초과가 날 수 있으므로, 합치기 전 검사는 `npm test`로 한다.
+- CI는 같은 러너 안에서는 한 번에 하나씩 돌리되, `TEST_SHARD=<번호>/<전체>`(예: `2/4`)로 작업 공간을 4개 러너에 나눠 돌린다. 작업 공간이 새로 생기면 루트 `test` 스크립트에만 넣으면 어느 한 조각에 자동으로 들어간다. `TEST_SHARD_LIST=1`을 함께 주면 그 조각의 작업 공간 목록만 출력한다.
 - 원본 코드에서도 실패하던 테스트인지는 손대지 않은 원본 사본에서 같은 파일을 돌려 확인한다. 짐작으로 넘기지 않는다.
 
 ## 환경변수
@@ -246,10 +247,19 @@ npm run typecheck
 
 ## 한글 고수 사본 다시 맞추기 (결정 0233)
 
-기본 스킬 `hangeul-gosu`(`apps/shell/resources/builtin-skills/hangeul-gosu`)는 원 저장소(`yoorrard/hangeul-gosu`) 3.7.0(커밋 `345ed29`)에 이음오피스의 변경을 얹은 사본이다. 처음 낸 PR 다섯(#1~#5)은 3.7.0에 들어갔다. 활동지 생각 틀·형성평가 조판(결정 0236)은 원 저장소 PR #8(사본 저장소 `pblsketch/hangeul-gosu`의 가지 `feat/worksheet-thinking-quiz`)로 냈고 사본에는 먼저 실었다.
+기본 스킬 `hangeul-gosu`(`apps/shell/resources/builtin-skills/hangeul-gosu`)의 바탕 커밋은 `builtin-skills.json`의 `commit`, 릴리스 판은 `NOTICE`에 있다. 첫 자동 동기화의 바탕은 3.7.0에 활동지·형성평가 PR #8까지 합친 `eacb9d8`이다. 이음오피스 전용 안내 두 곳을 빼면 이 커밋과 같다.
+
+### 자동으로 업데이트 PR 만들기
+
+1. `Sync hangeul-gosu`가 매일 한국 시각 09:17에 `yoorrard/hangeul-gosu`의 최신 정식 릴리스를 확인한다. 바로 확인하려면 GitHub Actions에서 이 작업의 `Run workflow`로 `main`을 고른다. 같은 판에 이미 PR이 있거나 이전 판을 검토 중이면 건너뛴다. 닫은 판을 다시 받으려면 기존 PR을 다시 연다.
+2. 원본 커밋과 사본을 대조하고 이음오피스 안내를 보존한다. 내장 Python 의존성, 라이선스, 로컬 수정이나 예상하지 못한 파일 때문에 실패하면 실행 로그를 보고 아래 수동 절차로 검토한다. 원본 `VERSION`이 태그와 다르면 태그를 기준으로 삼고 PR에 알린다.
+3. 읽기 전용 작업에서 기본 스킬 등록과 생성 도구 테스트를 돌리고 내장 Python으로 보고서·활동지·형성평가지를 만들어 본문 제목과 점검 결과를 확인한다. 쓰기 작업은 같은 Git 트리를 다시 만들고 비교한 뒤 `automation/hangeul-gosu-v…` 가지로 PR만 연다. 저장소 Actions 설정에서 GitHub Actions의 PR 생성·승인이 허용되어야 한다. 작업은 PR을 승인하거나 합치지 않는다.
+4. PR에서 `Approve workflows to run`으로 전체 CI를 실행하고 결과와 변경 내용을 검토한다. 앱에는 다음 배포 때 반영된다.
+
+### 충돌이나 의존성 변경을 직접 검토할 때
 
 1. 원 저장소가 PR을 받으면 그 커밋을, 아니면 `ieum/combined`를 새 바탕에 다시 얹은 커밋을 고른다.
-2. 그 커밋의 저장소 파일을 줄바꿈 변환 없이 사본 폴더에 덮어쓴다. 다음은 빼고 둔다: `docs/images`, `tools/rhwp_www`, `install.*`, `tools/setup_renderer.sh`, `requirements.txt`, `.claude-plugin/`, `gemini-extension.json`, `.github/`, `.gitignore`, `samples/images`(다른 회사 AI 그림 서비스의 약관을 따르는 그림).
+2. 그 커밋의 저장소 파일을 줄바꿈 변환 없이 사본 폴더에 덮어쓴다. 다음은 빼고 둔다: `docs/images`, `tools/rhwp_www`, `install.*`, `tools/setup_renderer.*`, `requirements.txt`, `.claude-plugin/`, `gemini-extension.json`, `.github/`, `.gitignore`, `samples/images`(다른 회사 AI 그림 서비스의 약관을 따르는 그림).
 3. 이음오피스 쪽 파일을 지킨다. `SKILL.md` 앞머리의 `metadata.ieum-editors: hwp`와 그 바로 뒤의 "이음오피스에서" 절, `ieumoffice-basic.md`다. 원 저장소가 받지 않은 변경이 있으면 그것도 남긴다.
 4. 꾸러미가 바뀌었으면(`requirements.txt`) 위 "내장 Python"의 판 올리기를 한다.
 5. `builtin-skills.json`의 `commit`과 `NOTICE`의 바탕 커밋·고친 내용을 고친다. 원 저장소가 모든 변경을 받아 이음오피스 쪽 파일만 다르면 `NOTICE`의 고친 내용을 그만큼 줄인다.
@@ -310,6 +320,18 @@ npm run test -w @genoffice/whiteboard-engine        # freshness(소스·WASM SHA
 ```
 
 - `pkg/manifest.json`의 `sourceSha256`과 `wasmSha256`이 맞지 않으면 `packages/whiteboard-engine/tests/freshness.test.ts`가 실패한다. 소스를 고친 뒤 재빌드 없이 커밋하지 않는다.
+
+## 사진·그림 엔진 WASM(`image-engine`) 다시 빌드하기
+
+레이어, 편집 명령, 되돌리기, 필터, 그림 파일 읽기·쓰기를 맡는 `packages/image-engine/rust`는 미리 빌드해 `packages/image-engine/pkg/`에 커밋해 둔다. 일반 앱 빌드와 CI는 `wasm-pack`을 돌리지 않는다. `packages/image-engine/rust/src/**/*.rs`, `Cargo.toml`, `Cargo.lock`을 고쳤을 때만 다시 빌드한다.
+
+```bash
+cargo test --manifest-path packages/image-engine/rust/Cargo.toml   # CI가 돌리지 않는다. 먼저 돌린다
+node tools/build-image-engine.mjs                   # wasm-pack --target web --release(SIMD 켬) → 경로 치환·누출 검사 → pkg/manifest.json 갱신
+npm run test -w @genoffice/image-engine             # freshness(소스·WASM SHA-256), 경로 누출, 엔진 기능, 배경 제거 대조 시험
+```
+
+- `pkg/manifest.json`의 `sourceSha256`과 `wasmSha256`이 맞지 않으면 `packages/image-engine/tests/freshness.test.ts`가 실패한다. 소스를 고친 뒤 재빌드 없이 커밋하지 않는다.
 
 ## draw.io 판 올리기
 

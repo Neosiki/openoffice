@@ -34,7 +34,7 @@ Nel pannello IA degli editor Docs, Sheets, Slides, Hangul, HTML e mappe mentali 
 - **Allega da documenti GenOffice**: questo pulsante accanto al pulsante di allegato apre lo stesso elenco in una finestra, dove puoi spuntare più documenti e allegarli in una volta.
 - I documenti con modifiche non salvate e i documenti nuovi mai salvati appaiono attenuati e non si possono scegliere. Salvali e sceglili di nuovo: l'IA legge il file salvato.
 - Se due documenti hanno lo stesso nome ma stanno in cartelle diverse, viene aggiunto il nome della cartella immediatamente superiore, come in `@piano.docx(2° quadrimestre)`, e anche l'IA riceve quel nome di cartella.
-- Gli editor PDF e Markdown non hanno ancora gli allegati, quindi nessuno dei due modi è disponibile lì.
+- In ogni editor digita `@` una volta e seleziona fino a 20 documenti con le caselle o Tab. Premi Invio per allegarli o Esc per annullare.
 
 ## Progetti
 

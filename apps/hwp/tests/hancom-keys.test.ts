@@ -10,6 +10,7 @@ import {
   TEXT_COLORS,
   adaptToHancom,
   deleteLine,
+  desktopHangulText,
   equalizeTableCells,
   hancomCellBlockKey,
   hancomCellKey,
@@ -19,6 +20,7 @@ import {
   hancomContextKey,
   hancomRowDragUpdates,
   hancomTableObjectKey,
+  isRepeatedWindowsHangul,
   letterOf,
   MAIN_PROCESS_KEYS,
   quickCorrectTyped,
@@ -29,6 +31,123 @@ import {
 } from '../studio-plugin/hancom-keys.mjs'
 
 type Key = Partial<KeyboardEvent> & { preventDefault: () => void }
+
+describe('desktop Korean composition', () => {
+  const composing = { isComposing: true, compositionAnchor: {} }
+
+  it.each(['MacIntel', 'Win32'])(
+    'uses only a syllable whose medial matches the isolated vowel on %s',
+    (platform) => {
+      vi.stubGlobal('navigator', { platform })
+      try {
+        for (const [value, data] of [
+          ['ㅏ', '하'],
+          ['ㅔ', '세'],
+          ['ㅛ', '요'],
+          ['ㅘ', '광'],
+        ]) {
+          expect(desktopHangulText(composing, value, data)).toBe(data)
+        }
+        for (const [value, data] of [
+          ['ㅏ', 'ㅏ'],
+          ['ㅏ', '세'],
+          ['ㅏ', '하나'],
+          ['ㅏ', ''],
+          ['ㅏ', null],
+          ['하', '가'],
+          ['ㅏㅏ', '하'],
+          ['ㅎ', '하'],
+          ['', '하'],
+          ['a', '하'],
+        ]) {
+          expect(desktopHangulText(composing, value, data)).toBe(value)
+        }
+        expect(desktopHangulText({ ...composing, _isIOS: true }, 'ㅏ', '하')).toBe('ㅏ')
+        expect(desktopHangulText({ ...composing, isComposing: false }, 'ㅏ', '하')).toBe('ㅏ')
+        expect(desktopHangulText({ ...composing, compositionAnchor: null }, 'ㅏ', '하')).toBe('ㅏ')
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    },
+  )
+
+  it.each(['Linux x86_64', 'Linux armv8l'])('leaves %s composition alone', (platform) => {
+    vi.stubGlobal('navigator', { platform })
+    try {
+      expect(desktopHangulText(composing, 'ㅏ', '하')).toBe('ㅏ')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
+describe('repeated Windows composition updates', () => {
+  const event = { inputType: 'insertCompositionText', isComposing: true, data: '한' }
+  const body = { sectionIndex: 0, paragraphIndex: 1, charOffset: 3 }
+  const cell = { ...body, parentParaIndex: 2, controlIndex: 0, cellIndex: 3, cellParaIndex: 1 }
+
+  function handler(anchor = body) {
+    return {
+      isComposing: true,
+      insertMode: true,
+      compositionLength: 1,
+      compositionAnchor: anchor,
+      _lastCompositionText: '한',
+      textarea: { value: '한' },
+      cursor: {
+        getPosition: () => ({ ...anchor, charOffset: anchor.charOffset + 1 }),
+        hasSelection: () => false,
+        isInHeaderFooter: () => false,
+        isInFootnote: () => false,
+        isInTextBox: () => false,
+      },
+      getTextAt: () => '한',
+    }
+  }
+
+  it('checks the live text and exact body or cell position', () => {
+    vi.stubGlobal('navigator', { platform: 'Win32' })
+    try {
+      const repeated = (ih: unknown) => isRepeatedWindowsHangul(ih, event, '한')
+      const ih = handler()
+      expect(repeated(ih)).toBe(true)
+      expect(repeated(handler(cell))).toBe(true)
+      expect(repeated({ ...ih, getTextAt: () => '한글' })).toBe(false)
+      expect(repeated({ ...ih, compositionAnchor: { ...body, paragraphIndex: 2 } })).toBe(false)
+      expect(repeated({ ...ih, compositionAnchor: { ...body, charOffset: 4 } })).toBe(false)
+      expect(repeated({ ...handler(cell), compositionAnchor: { ...cell, cellIndex: 4 } })).toBe(
+        false,
+      )
+      const nested = { ...cell, cellPath: [cell, { ...cell, cellIndex: 0 }] }
+      expect(repeated({ ...handler(nested), compositionAnchor: cell })).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('keeps a new composition, pending formatting, overwrites and non-Windows updates', () => {
+    vi.stubGlobal('navigator', { platform: 'Win32' })
+    try {
+      const ih = handler()
+      for (const change of [
+        { compositionLength: 0 },
+        { insertMode: false },
+        { pendingCharShape: { bold: true } },
+        { compositionBodyLogical: true },
+        { cursor: { ...ih.cursor, hasSelection: () => true } },
+        { cursor: { ...ih.cursor, isInTextBox: () => true } },
+      ]) {
+        expect(isRepeatedWindowsHangul({ ...ih, ...change }, event, '한')).toBe(false)
+      }
+      expect(isRepeatedWindowsHangul(ih, { ...event, data: '하' }, '한')).toBe(false)
+      expect(isRepeatedWindowsHangul(ih, { ...event, isComposing: false }, '한')).toBe(false)
+      vi.stubGlobal('navigator', { platform: 'MacIntel' })
+      expect(isRepeatedWindowsHangul(ih, event, '한')).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
 
 const key = (init: Partial<KeyboardEvent>): Key => ({
   key: '',
@@ -873,6 +992,18 @@ describe('Phase 1B cell block keys', () => {
     expect(ih.updateCellSelection).toHaveBeenCalled()
   })
 
+  it('keeps the block on a key that only changes the keyboard (한/영, CapsLock …)', () => {
+    for (const name of ['HangulMode', 'HanjaMode', 'CapsLock', 'NumLock', 'ScrollLock']) {
+      const ih = inBlock()
+      ih.cursor.exitCellSelectionMode = vi.fn()
+      const e = key({ key: name, code: name === 'HangulMode' ? 'Lang1' : name })
+      // taken, so the studio does not close the block on it; the key still does its own work
+      expect(hancomCellBlockKey(ih, e), name).toBe(true)
+      expect(e.preventDefault, name).not.toHaveBeenCalled()
+      expect(ih.cursor.exitCellSelectionMode, name).not.toHaveBeenCalled()
+    }
+  })
+
   it('copies the cells for Ctrl+C and cuts them for Ctrl+X', () => {
     const area = {
       value: '',
@@ -1516,6 +1647,7 @@ describe('equal cell sizes (H/W)', () => {
         [1500, 1500],
         [1500, 1500],
       ],
+      { range: { startRow: 0, startCol: 0, endRow: 0, endCol: 0 } },
     )
     expect(resizeSelectedCell(services, 'right')).toBe(true)
     expect(ih.executeOperation).toHaveBeenCalledTimes(1)
@@ -1523,7 +1655,44 @@ describe('equal cell sizes (H/W)', () => {
       kind: 'snapshot',
       operationType: 'resizeTableCell',
     })
-    expect(wasm.resizeTableCell).toHaveBeenCalledWith(0, 1, 0, 0, 0, false, true)
+    expect(wasm.setTableCellExtents.mock.calls[0].slice(3)).toEqual([
+      false,
+      [
+        { cellIdx: 0, start: 0, end: 1783 },
+        { cellIdx: 1, start: 1783, end: 3000 },
+        { cellIdx: 2, start: 0, end: 1500 },
+        { cellIdx: 3, start: 1500, end: 3000 },
+      ],
+    ])
+    expect(ih.updateCellSelection).toHaveBeenCalled()
+  })
+
+  it('Shift+Right moves every selected row in a multi-cell column block as one snapshot', () => {
+    const { services, wasm, ih } = table(
+      [
+        [1500, 1500],
+        [1500, 1500],
+        [1500, 1500],
+      ],
+      [
+        [1500, 1500],
+        [1500, 1500],
+        [1500, 1500],
+      ],
+      { range: { startRow: 0, startCol: 0, endRow: 1, endCol: 0 } },
+    )
+    expect(resizeSelectedCell(services, 'right')).toBe(true)
+    expect(wasm.setTableCellExtents.mock.calls[0].slice(3)).toEqual([
+      false,
+      [
+        { cellIdx: 0, start: 0, end: 1783 },
+        { cellIdx: 1, start: 1783, end: 3000 },
+        { cellIdx: 2, start: 0, end: 1783 },
+        { cellIdx: 3, start: 1783, end: 3000 },
+        { cellIdx: 4, start: 0, end: 1500 },
+        { cellIdx: 5, start: 1500, end: 3000 },
+      ],
+    ])
     expect(ih.updateCellSelection).toHaveBeenCalled()
   })
 
@@ -1537,6 +1706,7 @@ describe('equal cell sizes (H/W)', () => {
         [1500, 1500],
         [1500, 1500],
       ],
+      { range: { startRow: 0, startCol: 0, endRow: 0, endCol: 0 } },
     )
     expect(resizeSelectedCell(services, 'down')).toBe(true)
     expect(ih.executeOperation.mock.calls[0][0]).toMatchObject({
@@ -1567,6 +1737,7 @@ describe('equal cell sizes (H/W)', () => {
         [1500, 1500],
         [1500, 1500],
       ],
+      { range: { startRow: 0, startCol: 0, endRow: 0, endCol: 0 } },
     )
     // the engine takes the sizes, but every cell's text needs 1500, so the cell below draws
     // taller than it now stores
@@ -1593,9 +1764,10 @@ describe('equal cell sizes (H/W)', () => {
         [1500, 1500],
         [1500, 1500],
       ],
+      { range: { startRow: 0, startCol: 1, endRow: 0, endCol: 1 } },
     )
-    wasm.resizeTableCell = vi.fn(() => ({ ok: true, moved: false }))
     expect(resizeSelectedCell(services, 'right')).toBe(false)
+    expect(wasm.setTableCellExtents).not.toHaveBeenCalled()
     expect(ih.updateCellSelection).not.toHaveBeenCalled()
   })
 
@@ -1609,10 +1781,10 @@ describe('equal cell sizes (H/W)', () => {
         [1500, 1500],
         [1500, 1500],
       ],
-      { nested: true },
+      { nested: true, range: { startRow: 0, startCol: 0, endRow: 0, endCol: 0 } },
     )
     expect(resizeSelectedCell(services, 'right')).toBe(false)
-    expect(wasm.resizeTableCell).not.toHaveBeenCalled()
+    expect(wasm.setTableCellExtents).not.toHaveBeenCalled()
   })
 
   it('a plain drag on a horizontal border grows the row above from its drawn height, in one snapshot', () => {
@@ -1714,7 +1886,7 @@ describe('equal cell sizes (H/W)', () => {
     expect(cells[0].height).toBe(1500)
   })
 
-  it('gives Shift+Left/Right to the engine where cells are merged across rows (patch 0027)', () => {
+  it('moves a multi-row block against a vertically merged neighbour with Shift+Left/Right', () => {
     const { services, wasm } = table(
       [
         [1500, 1500],
@@ -1724,35 +1896,41 @@ describe('equal cell sizes (H/W)', () => {
         [1500, 1500],
         [1500, 1500],
       ],
-      { spans: true },
+      {
+        merges: [[0, 1, 2, 1]],
+        range: { startRow: 0, startCol: 0, endRow: 1, endCol: 0 },
+      },
     )
     expect(resizeSelectedCell(services, 'right')).toBe(true)
-    expect(wasm.resizeTableCell).toHaveBeenCalledWith(0, 1, 0, 0, 0, false, true)
+    expect(wasm.setTableCellExtents.mock.calls[0].slice(3)).toEqual([
+      false,
+      [
+        { cellIdx: 0, start: 0, end: 1783 },
+        { cellIdx: 1, start: 1783, end: 3000 },
+        { cellIdx: 2, start: 0, end: 1783 },
+      ],
+    ])
   })
 
-  it('moves a cell under a cell merged across columns with Shift+Down, as Hangul does', () => {
+  it('moves a cell merged across columns with Shift+Right and Shift+Down, as Hangul does', () => {
     const { services, wasm } = table(
       [
-        [1500, 1500],
-        [1500, 1500],
+        [1500, 1500, 1500],
+        [1500, 1500, 1500],
       ],
       [
-        [1500, 1500],
-        [1500, 1500],
+        [1500, 1500, 1500],
+        [1500, 1500, 1500],
       ],
+      {
+        merges: [[0, 0, 1, 2]],
+        range: { startRow: 0, startCol: 0, endRow: 0, endCol: 0 },
+      },
     )
-    // the top row is one cell over two columns
-    const original = wasm.getCellInfo
-    wasm.getCellInfo = vi.fn((...args: [number, number, number, number]) => {
-      const info = original(...args)
-      return args[3] === 0 ? { ...info, colSpan: 2 } : info
-    })
-    const dims = wasm.getTableDimensions
-    wasm.getTableDimensions = () => ({ ...dims(), cellCount: 4 })
     expect(resizeSelectedCell(services, 'right')).toBe(true)
-    expect(wasm.resizeTableCell).toHaveBeenCalledTimes(1)
-    expect(resizeSelectedCell(services, 'down')).toBe(true)
     expect(wasm.setTableCellExtents).toHaveBeenCalledTimes(1)
+    expect(resizeSelectedCell(services, 'down')).toBe(true)
+    expect(wasm.setTableCellExtents).toHaveBeenCalledTimes(2)
   })
 })
 

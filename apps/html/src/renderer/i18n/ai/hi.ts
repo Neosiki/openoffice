@@ -76,6 +76,11 @@ export const hi = {
   aiPartialBody: 'जनरेशन रुकने से पहले {lines} पंक्तियाँ मिलीं। इस हिस्से को रखें या छोड़ दें?',
   aiPartialAdopt: 'रखें',
   aiPartialDiscard: 'छोड़ें',
+  aiSampleTitle: 'क्या आरेख में उदाहरण वाले अंक इस्तेमाल करें?',
+  aiSampleBody:
+    'AI असली डेटा के बजाय गढ़े हुए उदाहरण अंकों से {n} आरेख बनाना चाहता है। हर आरेख पर लिखा होगा कि डेटा उदाहरण है।',
+  aiSampleAllow: 'उदाहरण इस्तेमाल करें',
+  aiSampleDecline: 'न जोड़ें',
   aiWaitingConfirm: 'आपकी पुष्टि की प्रतीक्षा है',
   aiWaitingAnswer: 'आपके उत्तरों की प्रतीक्षा है',
   aiWaitingChoice: 'आपके चुनाव की प्रतीक्षा है',

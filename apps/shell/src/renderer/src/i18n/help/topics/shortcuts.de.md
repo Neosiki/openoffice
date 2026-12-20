@@ -446,6 +446,7 @@ PDF hat kein eigenes Menü, daher folgen alle Tastenkombinationen unten dem akti
 | Rückgängig            | ⌘Z    | Ctrl+Z          |
 | Wiederholen           | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Suchen (Suche öffnen) | ⌘F    | Ctrl+F          |
+| Ersetzen              | ⌃H    | Ctrl+H          |
 | Drucken               | ⌘P    | Ctrl+P          |
 
 Rückgängig und Wiederholen gehen durch die Dokumenthistorie; steht der Cursor in einem Textfeld, lassen sie `⌘Z` diesem Feld. `⌘P` öffnet denselben Druckdialog in der App wie die Schaltfläche Drucken in der Symbolleiste.
@@ -703,25 +704,30 @@ Diese Tasten gelten, solange der Tab HWP/HWPX im Vordergrund ist und das Dokumen
 
 ### Tabelle
 
-| Aktion                                      | macOS        | Windows / Linux        |
-| ------------------------------------------- | ------------ | ---------------------- |
-| Zeile/Spalte hinzufügen                     | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
-| Zeile/Spalte löschen                        | ⌥⌫           | Alt+Delete             |
-| Zelle teilen                                | F5 → S       | F5 → S                 |
-| Zellen verbinden                            | F5 → M       | F5 → M                 |
-| Tabellen-/Zelleigenschaften                 | F5 → P       | F5 → P                 |
-| Rahmen / Schattierung je Zelle              | F5 → L / C   | F5 → L / C             |
-| Rahmen / Schattierung als eine Zelle        | F5 → B / F   | F5 → B / F             |
-| Gleiche Zeilenhöhe / Spaltenbreite          | F5 → H / W   | F5 → H / W             |
-| Tabelle automatisch füllen                  | F5 → A       | F5 → A                 |
-| Zurück zur Zellbearbeitung                  | F5 → ⏎       | F5 → Enter             |
-| Schneller hängender Einzug (in einer Zelle) | ⌃⇧⇥          | Ctrl+Shift+Tab         |
-| Blocksumme                                  | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
-| Blockmittelwert                             | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
-| Blockprodukt                                | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
-| Tabelle teilen                              | ⌃N, A        | Ctrl+N, A              |
-| Tabelle verbinden                           | ⌃N, Z        | Ctrl+N, Z              |
-| Berechnungsformel                           | ⌃N, F        | Ctrl+N, F              |
+| Aktion                                                           | macOS               | Windows / Linux         |
+| ---------------------------------------------------------------- | ------------------- | ----------------------- |
+| Zeile/Spalte hinzufügen                                          | ⌥⏎ / ⌥Insert        | Alt+Enter / Alt+Insert  |
+| Zeile/Spalte löschen                                             | ⌥⌫                  | Alt+Delete              |
+| Zelle teilen                                                     | F5 → S              | F5 → S                  |
+| Zellen verbinden                                                 | F5 → M              | F5 → M                  |
+| Tabellen-/Zelleigenschaften                                      | F5 → P              | F5 → P                  |
+| Rahmen / Schattierung je Zelle                                   | F5 → L / C          | F5 → L / C              |
+| Rahmen / Schattierung als eine Zelle                             | F5 → B / F          | F5 → B / F              |
+| Gleiche Zeilenhöhe / Spaltenbreite                               | F5 → H / W          | F5 → H / W              |
+| Ausgewählte Zellen vergrößern/verkleinern (Tabellengröße bleibt) | F5 → ⇧ + Pfeiltaste | F5 → Shift + Pfeiltaste |
+| Zeile/Spalte vergrößern/verkleinern (Tabellengröße bleibt)       | F5 → ⌥ + Pfeiltaste | F5 → Alt + Pfeiltaste   |
+| Zeile/Spalte vergrößern/verkleinern (Tabellengröße ändert sich)  | F5 → ⌘ + Pfeiltaste | F5 → Ctrl + Pfeiltaste  |
+| Tabelle automatisch füllen                                       | F5 → A              | F5 → A                  |
+| Zurück zur Zellbearbeitung                                       | F5 → ⏎              | F5 → Enter              |
+| Schneller hängender Einzug (in einer Zelle)                      | ⌃⇧⇥                 | Ctrl+Shift+Tab          |
+| Blocksumme                                                       | F5 → ⇧⌘S            | F5 → Ctrl+Shift+S       |
+| Blockmittelwert                                                  | F5 → ⌃⇧A            | F5 → Ctrl+Shift+A       |
+| Blockprodukt                                                     | F5 → ⌃⇧P            | F5 → Ctrl+Shift+P       |
+| Tabelle teilen                                                   | ⌃N, A               | Ctrl+N, A               |
+| Tabelle verbinden                                                | ⌃N, Z               | Ctrl+N, Z               |
+| Berechnungsformel                                                | ⌃N, F               | Ctrl+N, F               |
+
+Wenn mehrere Zellen als Zellblock ausgewählt sind, wirken die Tasten zur Größenänderung auf alle ausgewählten Zellen. Auf einer MacBook-Tastatur entspricht F5 der Kombination fn+F5. Sie können einen Zellblock auch durch Ziehen mit der Maus über Zellen auswählen. Ohne Zellblock erweitert Shift+Pfeiltaste in einer Zelle die Textauswahl und dehnt beim Überschreiten der Zellgrenze die Zellauswahl aus.
 
 ### Tabellenberechnung
 

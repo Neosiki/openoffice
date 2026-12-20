@@ -446,6 +446,7 @@ PDF'in kendi menüsü yoktur, bu yüzden aşağıdaki her birleşim etkin sekmey
 | Geri Al          | ⌘Z    | Ctrl+Z          |
 | Yinele           | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Bul (aramayı aç) | ⌘F    | Ctrl+F          |
+| Değiştir         | ⌃H    | Ctrl+H          |
 | Yazdır           | ⌘P    | Ctrl+P          |
 
 Geri Al ve Yinele belge geçmişinde adım adım ilerler; imleç bir metin alanındayken ⌘Z'yi o alana bırakırlar. ⌘P, araç çubuğunun Yazdır düğmesiyle aynı uygulama içi yazdırma penceresini açar.
@@ -703,25 +704,30 @@ Bu tuşlar HWP/HWPX sekmesi öndeyken ve belge odaktayken çalışır. İki süt
 
 ### Tablo
 
-| Eylem                                           | macOS        | Windows / Linux        |
-| ----------------------------------------------- | ------------ | ---------------------- |
-| Satır/sütun ekle                                | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
-| Satır/sütun sil                                 | ⌥⌫           | Alt+Delete             |
-| Hücreyi böl                                     | F5 → S       | F5 → S                 |
-| Hücreleri birleştir                             | F5 → M       | F5 → M                 |
-| Tablo/hücre özellikleri                         | F5 → P       | F5 → P                 |
-| Kenarlıklar / gölgelendirme, her hücre          | F5 → L / C   | F5 → L / C             |
-| Kenarlıklar / gölgelendirme, hücreler tek parça | F5 → B / F   | F5 → B / F             |
-| Eşit satır yüksekliği / sütun genişliği         | F5 → H / W   | F5 → H / W             |
-| Tabloyu otomatik doldur                         | F5 → A       | F5 → A                 |
-| Hücreyi düzenlemeye dön                         | F5 → ⏎       | F5 → Enter             |
-| Hızlı asılı girinti (hücrede)                   | ⌃⇧⇥          | Ctrl+Shift+Tab         |
-| Blok toplamı                                    | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
-| Blok ortalaması                                 | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
-| Blok çarpımı                                    | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
-| Tabloyu böl                                     | ⌃N, A        | Ctrl+N, A              |
-| Tabloyu iliştir                                 | ⌃N, Z        | Ctrl+N, Z              |
-| Hesaplama formülü                               | ⌃N, F        | Ctrl+N, F              |
+| Eylem                                             | macOS        | Windows / Linux        |
+| ------------------------------------------------- | ------------ | ---------------------- |
+| Satır/sütun ekle                                  | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
+| Satır/sütun sil                                   | ⌥⌫           | Alt+Delete             |
+| Hücreyi böl                                       | F5 → S       | F5 → S                 |
+| Hücreleri birleştir                               | F5 → M       | F5 → M                 |
+| Tablo/hücre özellikleri                           | F5 → P       | F5 → P                 |
+| Kenarlıklar / gölgelendirme, her hücre            | F5 → L / C   | F5 → L / C             |
+| Kenarlıklar / gölgelendirme, hücreler tek parça   | F5 → B / F   | F5 → B / F             |
+| Eşit satır yüksekliği / sütun genişliği           | F5 → H / W   | F5 → H / W             |
+| Seçili hücreleri boyutlandır (tablo boyutu sabit) | F5 → ⇧ + ok  | F5 → Shift + ok        |
+| Satır/sütun boyutlandır (tablo boyutu sabit)      | F5 → ⌥ + ok  | F5 → Alt + ok          |
+| Satır/sütun boyutlandır (tablo boyutu da değişir) | F5 → ⌘ + ok  | F5 → Ctrl + ok         |
+| Tabloyu otomatik doldur                           | F5 → A       | F5 → A                 |
+| Hücreyi düzenlemeye dön                           | F5 → ⏎       | F5 → Enter             |
+| Hızlı asılı girinti (hücrede)                     | ⌃⇧⇥          | Ctrl+Shift+Tab         |
+| Blok toplamı                                      | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
+| Blok ortalaması                                   | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
+| Blok çarpımı                                      | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
+| Tabloyu böl                                       | ⌃N, A        | Ctrl+N, A              |
+| Tabloyu iliştir                                   | ⌃N, Z        | Ctrl+N, Z              |
+| Hesaplama formülü                                 | ⌃N, F        | Ctrl+N, F              |
+
+Bir hücre bloğunda birden fazla hücre seçildiğinde boyutlandırma tuşları seçilen tüm hücrelere uygulanır. MacBook klavyesinde F5, fn+F5 tuş birleşimidir. Hücreler üzerinde fareyi sürükleyerek de hücre bloğu seçebilirsiniz. Hücre bloğu olmadan bir hücrenin içinde Shift+ok tuşlarına basmak metin seçimini genişletir ve bitişik hücreye geçildiğinde hücre seçimini büyütür.
 
 ### Tablo hesaplamaları
 

@@ -258,6 +258,8 @@ export const nl = {
   aiTplFontsTwo: 'Lettertypen: titels {title}, tekst {body}',
   aiTplFontsTemplate: 'Lettertypen: die van de gekozen sjabloon',
   aiTplFontsChange: 'Wijzigen',
+  aiTplDesc_research_talk:
+    'Witte achtergrond, marineblauwe lijn onder de kop en alleen de kernwoorden vet in blauw. Voor onderzoekspresentaties.',
   aiTplDesc_coral: 'Crème en oranjeroze op bijna zwart, met extra grote, smalle koppen.',
   aiTplDesc_blue_professional:
     'Crèmekleurige achtergrond met felle kobaltblauwe accenten. Strak, modern en zakelijk.',

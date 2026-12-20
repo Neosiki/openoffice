@@ -306,7 +306,7 @@ def main():
         f.run()
     except NoRender as e:      # 렌더러가 없거나 실패: 문서는 지금 상태 그대로 두고(build가 그리기 전에 만든다) 쪽 채움만 건너뛴다
         print('렌더러가 쪽 그림을 만들지 못해 쪽 채움을 건너뜁니다. 문서는 채움 없이 만들었습니다:', f.OUT)
-        print('  렌더러 준비는 refs/external-tools.md(bash tools/setup_renderer.sh 또는 GOSU_RENDER_CMD). 쪽 끝은 한글에서 확인하세요.')
+        print('  렌더러 준비는 refs/external-tools.md(bash tools/setup_renderer.sh, 윈도는 python tools/setup_renderer.py, 또는 GOSU_RENDER_CMD). 쪽 끝은 한글에서 확인하세요.')
         if str(e): print('  ' + str(e).replace('\n', '\n  '))
         sys.exit(0)
     except (BuildFailed, NoMarks) as e:

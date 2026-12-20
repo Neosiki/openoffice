@@ -31,7 +31,7 @@ export const vi = {
   homeHelpRecoveryBody3:
     'Nếu ứng dụng đóng trước khi bạn lưu, lần mở sau sẽ có thông báo về bản khôi phục ở đầu thẻ Gần đây. Hãy khôi phục từ đó.',
   homeHelpRecoveryBody4:
-    'Bạn có thể xem các bản khôi phục chiếm bao nhiêu dung lượng và xóa chúng trong Cài đặt > Bộ nhớ.',
+    'Bạn có thể xem các bản khôi phục chiếm bao nhiêu dung lượng và xóa chúng trong Cài đặt > Bộ nhớ và bản sao lưu.',
 
   homeHelpShareTitle: 'Chia sẻ và nhận tệp',
   homeHelpShareBody1:
@@ -76,4 +76,23 @@ export const vi = {
   homeHelpNew010Ai: 'Trợ lý AI, tắt sẵn lúc đầu, dùng được với khóa API hoặc kết nối miễn phí.',
   homeHelpNew010Mobile:
     'Chia sẻ và nhận tệp, chế độ đọc cho HWP, hướng dẫn chào mừng, quản lý bộ nhớ, và giữ màn hình sáng khi đọc.',
+  homeHelpNew106Ai:
+    'Bảng AI hiện ngay các bước và câu trả lời, và bạn có thể xem từng chỗ đã sửa. Cuộc trò chuyện được giữ trên thiết bị này theo từng tài liệu.',
+  homeHelpNew106Settings: 'Cài đặt nay có màn hình đầu ngắn gọn, phần còn lại được nhóm bên trong.',
+  homeHelpNew106Hwp:
+    'Hangul: một lần hoàn tác sẽ bỏ đoạn chữ gõ liền nhau, và khi gõ không còn mất khoảng cách dưới đoạn văn.',
+  homeHelpNew106PdfSigned: 'PDF: ứng dụng hỏi trước khi ghi đè một tệp PDF đã ký.',
+  homeHelpNew105SolarFree:
+    'Solar Free: AI miễn phí, tối đa 100 cuộc trò chuyện mỗi ngày, không cần đăng nhập hay khóa API. Bật AI rồi bắt đầu trong mục AI ở Cài đặt hoặc trong khung AI của tài liệu.',
+  homeHelpNew105Word:
+    'Word: các thay đổi chưa lưu nay vẫn hiện trên trang sau khi bạn rời chế độ chỉnh sửa.',
+  homeHelpNew105Epub: 'EPUB: số trang và mũi tên hiện rõ trên nền tối, từ bạn tìm được tô sáng.',
+  homeHelpNew105Landscape: 'Khi xoay ngang điện thoại, dòng đang gõ vẫn hiện phía trên bàn phím.',
+  homeHelpNew105Recovery:
+    'Thông báo bản khôi phục không còn lưu lại với tài liệu đã lưu hoặc đã hoàn tác hết thay đổi.',
+  homeHelpNew105ScreenReader:
+    'Trình đọc màn hình đọc tên các công tắc trong Cài đặt và nội dung phần hướng dẫn ban đầu.',
+  homeHelpNew105SharedText: 'Văn bản chia sẻ từ ứng dụng khác sẽ mở thành tài liệu Markdown mới.',
+  homeHelpNew105FontSize:
+    'Tăng cỡ chữ hệ thống không còn làm thay đổi trang và dòng của tài liệu Word. Chữ của ứng dụng vẫn lớn lên.',
 } as const satisfies Record<keyof typeof zh, string>

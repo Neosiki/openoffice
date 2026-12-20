@@ -20,6 +20,9 @@ import { liveSheetsWorkbooks } from '../src/renderer/editors/sheets/session'
 import { OPEN_PROGRESS_DELAY_MS } from '../src/renderer/editors/sheets/open/overlays'
 import { pinchZoomRatio } from '../src/renderer/editors/sheets/grid/pinchZoom'
 import { FORMULA_KEYS } from '../src/renderer/editors/sheets/grid/FormulaKeyboardBar'
+import { documentOpenErrorKey } from '../src/renderer/editors/docx/read/errors'
+import { homeActErrorKeyOf } from '../src/renderer/home/actions/items'
+import { incomingErrorKey } from '../src/renderer/home/incoming'
 import { createFakeDevice, type FakeDevice } from './helpers/sheetsFakeDevice'
 
 const recoveryWrites = vi.hoisted(() => ({ count: 0 }))
@@ -382,9 +385,17 @@ describe('opening a password-protected workbook', () => {
   it('refuses an encryption it cannot open, with the notice, and leaves nothing behind', async () => {
     const p = phone()
     p.device.originals.set(DOC, locked(plain, PASSWORD, 'ODDLOCK'))
-    await expect(open(p, 'xlsx')).rejects.toThrow(
-      'This kind of password protection cannot be opened.',
-    )
+    let caught: unknown
+    try {
+      await open(p, 'xlsx')
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(Error)
+    expect((caught as Error).message).toBe('This kind of password protection cannot be opened.')
+    expect(documentOpenErrorKey(caught)).toBe('sheetsEncryptionUnsupported')
+    expect(incomingErrorKey(caught)).toBe('sheetsEncryptionUnsupported')
+    expect(homeActErrorKeyOf(caught)).toBe('sheetsEncryptionUnsupported')
     expect(document.querySelector('[data-testid="sheets-password-input"]')).toBeNull()
     expect(p.device.files.size).toBe(0)
   })

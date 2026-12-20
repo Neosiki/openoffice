@@ -1,9 +1,3 @@
-/**
- * The `@` document list is in the AI input of the six editors that can attach
- * files, and nowhere else (the PDF and markdown editors have no attachments;
- * the home Ask and the agent window are out of its scope). These guards read
- * the panels' sources.
- */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -47,8 +41,6 @@ const WIRED: Record<string, { actions: string; input: string; prop: RegExp }> = 
 }
 
 const NOT_WIRED = [
-  'apps/pdf/src/renderer/ai/AiPanel.tsx',
-  'apps/markdown/src/renderer/ai/AiPanel.tsx',
   'apps/shell/src/renderer/src/KbAskPanel.tsx',
   'apps/shell/src/renderer/src/agent/AgentWindow.tsx',
 ]
@@ -69,6 +61,29 @@ describe('the @ document list in the AI panels', () => {
     expect(slides).not.toMatch(/useSkillPickerInput\(/)
     expect(slides).toMatch(/useComposerPickers\(/)
   })
+
+  for (const name of ['epub', 'diagram', 'whiteboard', 'image']) {
+    it(name + ' uses the shared document picker', () => {
+      const panel = source('apps/' + name + '/src/renderer/ai/AiPanel.tsx')
+      expect(panel).toMatch(/docMentionActions(?:<AttachmentMeta>)?\(/)
+      expect(panel).toContain('docs={docMention}')
+    })
+  }
+  for (const name of ['pdf', 'markdown']) {
+    it(name + ' exposes the reader and sends selected documents through the gate and queue', () => {
+      const panel = source('apps/' + name + '/src/renderer/ai/AiPanel.tsx')
+      expect(source('apps/' + name + '/src/preload/index.ts')).toContain('documentReaderBridge()')
+      for (const part of [
+        'docs={documents.docs}',
+        '...documents.skills',
+        'documents.commit(files)',
+        'meta.files',
+        'held.files',
+        'documents.reset()',
+      ])
+        expect(panel).toContain(part)
+    })
+  }
 
   for (const path of NOT_WIRED) {
     it(`${path} has no @ document list`, () => {

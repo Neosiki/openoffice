@@ -34,6 +34,13 @@ import {
 } from '../show-keys'
 import { liftShowCurtain } from '../show-actions'
 import {
+  DEFAULT_SHOW_SETUP,
+  planAutoAdvance,
+  slideAutoDelayMs,
+  useAutoAdvance,
+  type ShowSetup,
+} from '../show-auto-advance'
+import {
   clampPresenterSideW,
   parsePresenterSideW,
   presenterNextThumbW,
@@ -76,6 +83,7 @@ export function PresenterView({
   startAt,
   onExit,
   onUseSlideShow,
+  setup = DEFAULT_SHOW_SETUP,
 }: {
   slides: RenderSlide[]
   images: Map<string, HTMLImageElement>
@@ -85,6 +93,8 @@ export function PresenterView({
   onExit: (lastIndex: number) => void
   /** "Switch to normal show": exit this view and start a normal show from lastIndex */
   onUseSlideShow?: (lastIndex: number) => void
+  /** Set Up Slide Show choice for this document */
+  setup?: ShowSetup
 }) {
   const { t } = useI18n()
   // Playback sequence (original indexes): hidden pages skipped; the start page kept even if hidden (consistent with SlideShowView)
@@ -105,6 +115,8 @@ export function PresenterView({
   /** Per-page animation lists + notes (prefetched once on entry, zero IPC on page turns) */
   const [allAnims, setAllAnims] = useState<AnimationItem[][] | null>(null)
   const [allNotes, setAllNotes] = useState<string[]>([])
+  /** Per-page saved auto-advance times in ms (prefetched once, timings mode only) */
+  const [advanceTimes, setAdvanceTimes] = useState<Array<number | null>>([])
   /** How the current page was entered: forward = initial state playing step by step, others = all-finished state */
   const navModeRef = useRef<'fresh' | 'all'>('fresh')
   /** Whether an external audience window was opened (swap-displays button availability) */
@@ -157,10 +169,20 @@ export function PresenterView({
     void Promise.all(slides.map((_, i) => window.slidesApi.getNotes(i))).then((notes) => {
       if (!cancelled) setAllNotes(notes)
     })
+    // Saved auto-advance times: one read, only when the show plays them (stale preloads lack the API)
+    if (setup.advance === 'timings') {
+      void window.slidesApi
+        .getAdvanceTimes?.()
+        .then((times) => {
+          if (!cancelled) setAdvanceTimes(times)
+        })
+        .catch(() => {})
+    }
     return () => {
       cancelled = true
     }
-  }, [slides])
+    // setup is fixed for the view's lifetime
+  }, [slides]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const slide = slides[order[pos]!]
   const player = useAnimPlayer(slide?.heightPx ?? 540, slide?.widthPx ?? 960)
@@ -275,8 +297,9 @@ export function PresenterView({
     }
     // Advance in-page animations first; turn the page only when this page's animations are done
     if (player.advance()) return
-    if (pos >= order.length - 1) setEnded(true)
-    else goTo(pos + 1, true)
+    if (pos < order.length - 1) goTo(pos + 1, true)
+    else if (setup.loop && order.length > 1) goTo(0, true)
+    else setEnded(true)
   }, [ended, pos, order.length, goTo, player.advance]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const prev = useCallback(() => {
@@ -286,6 +309,20 @@ export function PresenterView({
     }
     if (pos > 0) goTo(pos - 1, false)
   }, [ended, pos, goTo])
+
+  // Set Up Slide Show auto-advance (same rules as SlideShowView); the paused timer holds it too.
+  // This view drives the audience window, so the audience follows through the usual sync.
+  const autoPlan = planAutoAdvance({
+    delayMs: slideAutoDelayMs(setup, advanceTimes[order[pos] ?? -1]),
+    held: !covered || paused || blank !== 'none',
+    ended,
+    playing: player.playing,
+    pending: player.pending,
+  })
+  useAutoAdvance(autoPlan, `${pos}|${player.epoch}|${player.played}`, (kind) => {
+    if (kind === 'step') player.advance()
+    else next()
+  })
 
   // Navigation sent back from the audience window (clicks/keys)
   const nextRef = useRef(next)

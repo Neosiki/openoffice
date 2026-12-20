@@ -24,6 +24,12 @@ GenOffice, `.hwp` ve `.hwpx` Hangul belgelerini bir sekmede açar ve düzenler; 
 - **Görünüm ▸ Pencereyi Böl: Yan yana / Üst üste** bir belgeyi iki bölmede gösterir. Her bölme ayrı kaydırılır; imleç ve geri alma ortaktır, bu yüzden bir bölmede kesip ötekine yapıştırmak ikisini de hemen değiştirir. Orada düzenlemeye devam etmek için öteki bölmeye tıklayın. Boyutlarını değiştirmek için bölmeler arasındaki çizgiyi sürükleyin; kenara kadar itin veya bölmelerden birini kapatmak için **Bölmeyi Kaldır**'ı seçin.
 - İsteğe bağlı AI paneli ve [terminal komutları](help://cli) (`ieumoffice hwp read`, `ieumoffice hwp apply`) metin, stiller, tablolar, denklemler, sayfa düzeni, anahat ve arama sonuçlarını okuyup düzenleyebilir; her AI düzenlemesi tek bir geri alma adımıdır.
 
+## Form denetimi ve eksikleri tamamlama
+
+Yapay zekâ hücreleri, alanları, onay kutularını ya da metindeki boşluk ve örnekleri doldurunca yanıtın altında bir özet görünür. Yalnızca yazımı düzeltmek denetimi başlatmaz. Elle düzenledikten sonra veya yapay zekâ kapalıyken **Belge denetimi > Form denetimi** seçeneğini kullanın. Yapay zekâ formu yeniden doldurana veya sekme kapanana kadar doldurmadan önceki durumla karşılaştırma yapılır. Paneli açmak için özeti seçin. Kısmi denetimde de yalnızca denetlenen bölümlerdeki “Önce inceleyin” öğeleri sayılır.
+
+Önce zorunlu bilgileri, boş alanları, kalan örnekleri ve kesilmiş metni inceleyin. Diğer boşlukları genişletin, imza ve onay yerlerini elle doldurun. Bir öğeye gitmek için onu seçin veya düzenlenebilir alana bir değer girip **Uygula** seçeneğine basın. Değerler yapay zekâya gönderilmeden bu bilgisayarda tek tek uygulanır. Ardından belgenin parçası olarak otomatik kaydedilebilir ve sonraki yapay zekâ isteklerinde normal gönderim ve maskeleme ayarlarına tabi olur.
+
 ## İçindekiler: oluşturma ve yenileme
 
 - Anahat görünümündeki başlıklardan bir **İçindekiler** tablosunun yanı sıra nesne açıklamaları ve açıklama paragraflarından **Tablo Listesi**, **Şekil Listesi** ve **Denklem Listesi** eklemek için **Araçlar > İçindekiler Oluştur** (veya **Araçlar > İçindekileri Yenile** ya da içindekiler içinde sağ tıklama) menüsünü kullanın.

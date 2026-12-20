@@ -76,6 +76,11 @@ export const id = {
   aiPartialBody: '{lines} baris diterima sebelum pembuatan terhenti. Simpan bagian ini atau buang?',
   aiPartialAdopt: 'Simpan',
   aiPartialDiscard: 'Buang',
+  aiSampleTitle: 'Pakai angka contoh dalam diagram?',
+  aiSampleBody:
+    'AI ingin menggambar {n} diagram dengan angka contoh rekaan, bukan data sebenarnya. Setiap diagram akan ditandai sebagai data contoh.',
+  aiSampleAllow: 'Pakai contoh',
+  aiSampleDecline: 'Jangan tambahkan',
   aiWaitingConfirm: 'Menunggu konfirmasi Anda',
   aiWaitingAnswer: 'Menunggu jawaban Anda',
   aiWaitingChoice: 'Menunggu pilihan Anda',

@@ -943,3 +943,109 @@ fn an_ironcalc_import_panic_fails_only_that_recalc() {
     let ok = parse(&engine.send(&recalc_request("ok", &fx.source, json!([]))));
     assert_eq!(ok["ok"], json!(true), "{ok}");
 }
+
+#[test]
+fn opens_mac_excel_and_apple_numbers_xlsx_quirks_and_rejects_empty_file() {
+    let fx = fixture();
+    let engine = &fx.engine;
+
+    // 1. Mac Excel quirks: date1904="1", mc:AlternateContent, xr:uid, __MACOSX/ entries, NFD Hangul.
+    let mac_xlsx = fx.root.join("mac-excel.xlsx");
+    {
+        let file = File::create(&mac_xlsx).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        let mac_workbook = concat!(
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
+            r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" "#,
+            r#"xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" "#,
+            r#"xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" "#,
+            r#"xmlns:x15="http://schemas.microsoft.com/office/spreadsheetml/2010/11/main" "#,
+            r#"xmlns:xr="http://schemas.microsoft.com/office/spreadsheetml/2014/revision" mc:Ignorable="x15 xr">"#,
+            r#"<workbookPr date1904="1" defaultThemeVersion="166925"/>"#,
+            r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">"#,
+            r#"<mc:Choice Requires="x15"><x15ac:absPath url="/Users/mac/Documents/" xmlns:x15ac="http://schemas.microsoft.com/office/spreadsheetml/2010/11/ac"/></mc:Choice>"#,
+            r#"</mc:AlternateContent>"#,
+            r#"<sheets><sheet name="&#47588;&#52636;" sheetId="1" r:id="rId1"/></sheets>"#,
+            r#"</workbook>"#,
+        );
+        let mac_sheet = concat!(
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
+            r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" "#,
+            r#"xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac" "#,
+            r#"xmlns:xr="http://schemas.microsoft.com/office/spreadsheetml/2014/revision" xr:uid="{00000000-0001-0000-0000-000000000000}">"#,
+            r#"<dimension ref="A1:B2"/>"#,
+            r#"<sheetData><row r="1" x14ac:dyDescent="0.25"><c r="A1" t="inlineStr"><is><t xml:space="preserve">맥북 테스트</t></is></c><c r="B1"><v>42</v></c></row></sheetData>"#,
+            r#"</worksheet>"#,
+        );
+        for (name, body) in [
+            ("[Content_Types].xml", CONTENT_TYPES),
+            ("_rels/.rels", ROOT_RELS),
+            ("xl/workbook.xml", mac_workbook),
+            ("xl/_rels/workbook.xml.rels", WORKBOOK_RELS),
+            ("xl/styles.xml", STYLES),
+            ("xl/worksheets/sheet1.xml", mac_sheet),
+            ("__MACOSX/._workbook.xml", "AppleDouble junk"),
+        ] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(body.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+    }
+    let opened = expect_ok(engine.handle_line(&line(json!({
+        "version": 1, "requestId": "mac-open", "command": "open", "path": mac_xlsx,
+    }))));
+    assert_eq!(opened["date1904"], json!(true));
+    let session_id = opened["sessionId"].as_str().unwrap();
+    let range = expect_ok(engine.handle_line(&line(json!({
+        "version": 1, "requestId": "mac-read", "command": "read_range",
+        "sessionId": session_id, "sheetId": "sheet-1",
+        "range": { "startRow": 0, "endRow": 0, "startColumn": 0, "endColumn": 1 },
+    }))));
+    let cells = range["cells"].as_array().unwrap();
+    assert_eq!(cells.len(), 2);
+    assert_eq!(cells[0]["value"], json!("맥북 테스트"));
+    assert_eq!(cells[1]["value"], json!(42.0));
+
+    // 2. Apple Numbers .xlsx export quirks: leading `/` rels, no styles.xml, no sharedStrings.xml,
+    //    no <dimension>, inlineStr cells.
+    let numbers_xlsx = fx.root.join("apple-numbers.xlsx");
+    {
+        let file = File::create(&numbers_xlsx).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        let numbers_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet1.xml"/></Relationships>"#;
+        let numbers_sheet = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t xml:space="preserve">Numbers Export</t></is></c></row></sheetData></worksheet>"#;
+        for (name, body) in [
+            ("[Content_Types].xml", CONTENT_TYPES),
+            ("_rels/.rels", ROOT_RELS),
+            ("xl/workbook.xml", WORKBOOK),
+            ("xl/_rels/workbook.xml.rels", numbers_rels),
+            ("xl/worksheets/sheet1.xml", numbers_sheet),
+        ] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(body.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+    }
+    let numbers_opened = expect_ok(engine.handle_line(&line(json!({
+        "version": 1, "requestId": "num-open", "command": "open", "path": numbers_xlsx,
+    }))));
+    let num_session = numbers_opened["sessionId"].as_str().unwrap();
+    let num_range = expect_ok(engine.handle_line(&line(json!({
+        "version": 1, "requestId": "num-read", "command": "read_range",
+        "sessionId": num_session, "sheetId": "sheet-1",
+        "range": { "startRow": 0, "endRow": 0, "startColumn": 0, "endColumn": 0 },
+    }))));
+    assert_eq!(num_range["cells"][0]["value"], json!("Numbers Export"));
+
+    // 3. 0-byte file (e.g. unmaterialized placeholder or truncated download) is rejected cleanly.
+    let empty_xlsx = fx.root.join("empty.xlsx");
+    fs::write(&empty_xlsx, b"").unwrap();
+    let (code, _) = expect_err(engine.handle_line(&line(json!({
+        "version": 1, "requestId": "empty-open", "command": "open", "path": empty_xlsx,
+    }))));
+    assert_eq!(code, "workbook_error");
+}

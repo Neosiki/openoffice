@@ -52,6 +52,7 @@ import { printJobPageSizes } from './print-layout-pages'
 
 type MarginsPreset = 'normal' | 'wide' | 'narrow' | 'custom'
 type Scaling = 'none' | 'sheet' | 'columns' | 'rows' | 'fit-file' | 'custom'
+type PagesMode = 'all' | 'current' | 'range'
 
 interface Settings {
   readonly orientation: 'portrait' | 'landscape'
@@ -179,13 +180,15 @@ export function PrintDialog({
   const [imageOptions, setImageOptions] = useState<ImageExportOptions>(() =>
     createDefaultImageExportOptions(),
   )
-  const [pagesMode, setPagesMode] = useState<'all' | 'range'>('all')
+  const [pagesMode, setPagesMode] = useState<PagesMode>('all')
   const [from, setFrom] = useState(1)
   const [to, setTo] = useState(1)
   const [job, setJob] = useState<PrintJob | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [page, setPage] = useState(1)
+  /// Once the user pages through the preview manually, keep their page on re-layouts.
+  const userNavigatedRef = useRef(false)
   const [fit, setFit] = useState(true)
   const [paneSize, setPaneSize] = useState({ width: 0, height: 0 })
   const paneRef = useRef<HTMLDivElement | null>(null)
@@ -250,7 +253,13 @@ export function PrintDialog({
           if (!alive) return
           setJob(built)
           setError(null)
-          setPage((current) => Math.min(Math.max(current, 1), built.pageCount))
+          setPage((shown) => {
+            if (!userNavigatedRef.current) {
+              const initial = built.activeCellPage ?? 1
+              return Math.min(Math.max(initial, 1), built.pageCount)
+            }
+            return Math.min(Math.max(shown, 1), built.pageCount)
+          })
           setTo((current) => (current > built.pageCount ? built.pageCount : current))
         })
         .catch((reason: unknown) => {
@@ -334,18 +343,30 @@ export function PrintDialog({
     )
   }
 
-  const pages = pagesMode === 'all' ? null : { from, to }
+  const goToPage = (nextPage: number): void => {
+    userNavigatedRef.current = true
+    setPage(nextPage)
+  }
+
+  const pages =
+    pagesMode === 'all'
+      ? null
+      : pagesMode === 'current'
+        ? { from: current, to: current }
+        : { from, to }
   const rangeInvalid =
     pagesMode === 'range' && (from < 1 || to < from || (pageCount > 0 && to > pageCount))
   const canOutput = job !== null && !busy && !rangeInvalid
   const arranged = takesNewPrintRoute(effectiveLayout)
   const useLivePreview = !!host.previewArrangedFaces && showsLivePrintPreview(effectiveLayout)
   const schematic = useLivePreview || showsLayoutSchematic(effectiveLayout)
+  const pageFrom = pages?.from ?? 0
+  const pageTo = pages?.to ?? 0
   const jobPages = useMemo(
     () => (job && !rangeInvalid ? printJobPageSizes(job.documents, pages) : null),
     // `pages` is a fresh object every render; its parts are the dependency
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [job, rangeInvalid, pagesMode, from, to],
+    [job, rangeInvalid, pagesMode, pageFrom, pageTo],
   )
   const faceSizes = useMemo(
     () => plannedFaceSizes(jobPages, effectiveLayout),
@@ -417,7 +438,8 @@ export function PrintDialog({
     void buildOverlayBundle(effectiveLayout, faceSizes).then((overlays) => dispatchAction(overlays))
   }
 
-  const editorKey = `${range}|${pagesMode}:${from}-${to}|${JSON.stringify(settings)}|rev:${revision}`
+  const pagesKey = pages === null ? 'all' : `${pages.from}-${pages.to}`
+  const editorKey = `${range}|${pagesMode}:${pagesKey}|${JSON.stringify(settings)}|rev:${revision}`
   const previewCacheKey = `${editorKey}|${JSON.stringify(effectiveLayout)}`
   const fetchFaces = useCallback(
     async (faceIndices: number[], longSidePx: number, signal: AbortSignal) => {
@@ -594,8 +616,12 @@ export function PrintDialog({
               <label className="dialog-span">
                 {t('dlgPrintRange')}
                 <select
+                  data-print="range"
                   value={range}
-                  onChange={(event) => setRange(event.target.value as PrintRange)}
+                  onChange={(event) => {
+                    userNavigatedRef.current = false
+                    setRange(event.target.value as PrintRange)
+                  }}
                 >
                   <option value="active">{t('dlgPrintActiveSheets')}</option>
                   <option value="workbook">{t('dlgPrintEntireWorkbook')}</option>
@@ -608,18 +634,20 @@ export function PrintDialog({
                 {t('dlgPrintPages')}
                 <span className="print-pages-row">
                   <select
+                    data-print="pages-mode"
                     value={pagesMode}
-                    onChange={(event) => setPagesMode(event.target.value as 'all' | 'range')}
+                    onChange={(event) => setPagesMode(event.target.value as PagesMode)}
                   >
                     <option value="all">{t('dlgPrintAllPages')}</option>
+                    <option value="current">{printLayoutText(lang, 'rangeCurrentPage')}</option>
                     <option value="range">{t('dlgPrintPageRange')}</option>
                   </select>
                   <input
                     type="number"
                     min={1}
                     max={Math.max(pageCount, 1)}
-                    value={from}
-                    disabled={pagesMode === 'all'}
+                    value={pagesMode === 'current' ? current : from}
+                    disabled={pagesMode !== 'range'}
                     aria-label={t('dlgPrintPagesFrom')}
                     onChange={(event) => setFrom(Number(event.target.value) || 1)}
                   />
@@ -627,8 +655,8 @@ export function PrintDialog({
                     type="number"
                     min={1}
                     max={Math.max(pageCount, 1)}
-                    value={to}
-                    disabled={pagesMode === 'all'}
+                    value={pagesMode === 'current' ? current : to}
+                    disabled={pagesMode !== 'range'}
                     aria-label={t('dlgPrintPagesTo')}
                     onChange={(event) => setTo(Number(event.target.value) || 1)}
                   />
@@ -785,7 +813,7 @@ export function PrintDialog({
                 className="secondary"
                 disabled={current <= 1}
                 aria-label={t('dlgPrintPrevPage')}
-                onClick={() => setPage(current - 1)}
+                onClick={() => goToPage(current - 1)}
               >
                 ‹
               </button>
@@ -800,7 +828,7 @@ export function PrintDialog({
                 className="secondary"
                 disabled={current >= pageCount}
                 aria-label={t('dlgPrintNextPage')}
-                onClick={() => setPage(current + 1)}
+                onClick={() => goToPage(current + 1)}
               >
                 ›
               </button>

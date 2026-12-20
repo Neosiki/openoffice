@@ -36,6 +36,7 @@ export function runTabDocumentAction(
     !tab ||
     tab.kind === 'home' ||
     tab.kind === 'help' ||
+    tab.kind === 'video' ||
     !deps.tabs.canDetachTab(id) ||
     !contents ||
     contents.isDestroyed()

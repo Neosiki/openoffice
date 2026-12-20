@@ -388,6 +388,177 @@ describe('FindTab component', () => {
     expect(scrolledRows).not.toContain(0)
   })
 
+  describe('deferred table page numbers', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    function pendingMatch(index: number, matchText = 'Alpha'): FindMatch {
+      return makeMatch(index, { kind: 'table', detailsPending: true, matchText })
+    }
+
+    function pageText(index: number): string | null | undefined {
+      return container.querySelector(`[data-find-row="${index}"] .find-meta-page`)?.textContent
+    }
+
+    async function search(query = 'Alpha'): Promise<void> {
+      await act(async () => {
+        setInputValue(
+          container.querySelector<HTMLInputElement>('[data-find-input="query"]')!,
+          query,
+        )
+      })
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[data-find-action="search"]')!.click()
+      })
+    }
+
+    async function scrollToRow(index: number): Promise<void> {
+      const viewport = container.querySelector<HTMLDivElement>('[data-find-results="true"]')!
+      await act(async () => {
+        viewport.scrollTop = index * FIND_ROW_HEIGHT
+        viewport.dispatchEvent(new Event('scroll'))
+      })
+    }
+
+    async function flushPageRequests(): Promise<void> {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100)
+      })
+    }
+
+    function pageBridge(matches: FindMatch[]) {
+      const { bridge, findMatches } = createFakeBridge()
+      findMatches.mockResolvedValue({ ok: true, total: matches.length, matches })
+      const findMatchDetails = vi.fn<NonNullable<FindTabBridge['findMatchDetails']>>(async (rows) =>
+        rows.map((row) => ({
+          page: row.index + 7,
+          ...(row.index === 1 ? { spansObject: true as const } : {}),
+        })),
+      )
+      return { ...bridge, documentRevision: async () => 17, findMatchDetails, findMatches }
+    }
+
+    function delayNextLookup(bridge: ReturnType<typeof pageBridge>) {
+      let finish!: (pages: { page: number }[] | null) => void
+      const response = new Promise<{ page: number }[] | null>((resolve) => {
+        finish = resolve
+      })
+      bridge.findMatchDetails.mockReturnValueOnce(response)
+      return finish
+    }
+
+    it('requests only pending rows in each rendered slice, in one batch per scroll stop', async () => {
+      const matches = Array.from({ length: 2000 }, (_, i) => (i ? pendingMatch(i) : makeMatch(0)))
+      const bridge = pageBridge(matches)
+      const renderedPending = () =>
+        Array.from(container.querySelectorAll('[data-find-row]'), (row) =>
+          Number(row.getAttribute('data-find-row')),
+        ).filter((index) => matches[index].detailsPending)
+
+      await renderFindTab({ bridge, visible: true })
+      await search()
+      expect(bridge.findMatches).toHaveBeenCalledWith({ query: 'Alpha' }, true)
+      expect(pageText(0)).toBe('1쪽')
+      expect(pageText(1)).toBe('…')
+      expect(bridge.findMatchDetails).not.toHaveBeenCalled()
+      const initial = renderedPending()
+      expect(initial.length).toBeLessThan(40)
+      await flushPageRequests()
+      expect(bridge.findMatchDetails).toHaveBeenCalledTimes(1)
+      expect(bridge.findMatchDetails).toHaveBeenCalledWith(
+        initial.map((i) => matches[i]),
+        17,
+      )
+      expect(pageText(0)).toBe('1쪽')
+      expect(pageText(1)).toBe('8쪽')
+      expect(
+        container.querySelector('[data-find-row="1"] [data-find-badge="object"]'),
+      ).not.toBeNull()
+
+      await scrollToRow(500)
+      await scrollToRow(1500)
+      expect(pageText(1500)).toBe('…')
+      const scrolled = renderedPending()
+      expect(scrolled).toContain(1500)
+      expect(scrolled.length).toBeLessThan(40)
+      await flushPageRequests()
+      expect(bridge.findMatchDetails).toHaveBeenCalledTimes(2)
+      expect(bridge.findMatchDetails).toHaveBeenLastCalledWith(
+        scrolled.map((i) => matches[i]),
+        17,
+      )
+      expect(pageText(1500)).toBe('1507쪽')
+    })
+
+    it('keeps eager page numbers when the bridge cannot guard requests by revision', async () => {
+      const bridge = pageBridge([makeMatch(0, { kind: 'table', page: 3 })])
+      await renderFindTab({ bridge: { ...bridge, documentRevision: undefined }, visible: true })
+      await search()
+      await flushPageRequests()
+      expect(bridge.findMatches).toHaveBeenCalledWith({ query: 'Alpha' })
+      expect(bridge.findMatchDetails).not.toHaveBeenCalled()
+      expect(pageText(0)).toBe('3쪽')
+    })
+
+    it('marks results stale when the document changed before the page lookup', async () => {
+      const bridge = pageBridge([pendingMatch(0)])
+      bridge.findMatchDetails.mockResolvedValueOnce(null)
+      await renderFindTab({ bridge, visible: true })
+      await search()
+      await flushPageRequests()
+      expect(container.querySelector('[data-find-stale="true"]')).not.toBeNull()
+      expect(
+        container.querySelector<HTMLButtonElement>('[data-find-action="replace-all"]')!.disabled,
+      ).toBe(true)
+      expect(bridge.findMatches).toHaveBeenCalledTimes(1)
+      expect(bridge.findMatchDetails).toHaveBeenCalledTimes(1)
+    })
+
+    it('ignores a late page number for a previous query at the same row and revision', async () => {
+      const bridge = pageBridge([pendingMatch(0)])
+      const finish = delayNextLookup(bridge)
+      await renderFindTab({ bridge, visible: true })
+      await search()
+      await flushPageRequests()
+      expect(bridge.findMatchDetails).toHaveBeenCalledTimes(1)
+      bridge.findMatches.mockResolvedValueOnce({
+        ok: true,
+        total: 1,
+        matches: [pendingMatch(0, 'Bravo')],
+      })
+      await search('Bravo')
+      await flushPageRequests()
+      expect(pageText(0)).toBe('7쪽')
+      await act(async () => {
+        finish([{ page: 99 }])
+      })
+      expect(pageText(0)).toBe('7쪽')
+      expect(container.querySelector('mark.find-match-mark')?.textContent).toBe('Bravo')
+    })
+
+    it('ignores a stale response for a slice that has scrolled away', async () => {
+      const bridge = pageBridge(Array.from({ length: 2000 }, (_, i) => pendingMatch(i)))
+      const finish = delayNextLookup(bridge)
+      await renderFindTab({ bridge, visible: true })
+      await search()
+      await flushPageRequests()
+      expect(bridge.findMatchDetails).toHaveBeenCalledTimes(1)
+      await scrollToRow(1500)
+      await flushPageRequests()
+      expect(pageText(1500)).toBe('1507쪽')
+      await act(async () => {
+        finish(null)
+      })
+      expect(container.querySelector('[data-find-stale="true"]')).toBeNull()
+      expect(pageText(1500)).toBe('1507쪽')
+    })
+  })
+
   it('reveals match on row click without toggling checkbox, and checkbox click does not reveal', async () => {
     const matches = [makeMatch(0), makeMatch(1)]
     const { bridge, findMatches, revealFindMatch } = createFakeBridge()
@@ -641,7 +812,7 @@ describe('FindTab component', () => {
     expect(container.querySelector('[data-find-stale="true"]')).not.toBeNull()
   })
 
-  it('disables replace-this and replace-selected while stale banner is shown, and shows unsupported filter scope notice', async () => {
+  it('disables all replacements while stale and shows unsupported filter scope notice', async () => {
     const { bridge, findMatches, replaceFindMatches } = createFakeBridge()
     findMatches.mockResolvedValueOnce({
       ok: true,
@@ -667,7 +838,7 @@ describe('FindTab component', () => {
     expect(scopeNotice?.textContent).toContain('표 안의 표')
     expect(scopeNotice?.textContent).toContain('각주')
 
-    // Select row 1 while fresh -> both replace-this and replace-selected are enabled.
+    // Select row 1 while fresh to enable all three actions.
     await act(async () => {
       container.querySelector<HTMLInputElement>('[data-find-row-check="1"]')!.click()
     })
@@ -677,17 +848,23 @@ describe('FindTab component', () => {
     const replaceSelected = container.querySelector<HTMLButtonElement>(
       '[data-find-action="replace-selected"]',
     )!
+    const replaceAll = container.querySelector<HTMLButtonElement>(
+      '[data-find-action="replace-all"]',
+    )!
     expect(replaceThis.disabled).toBe(false)
     expect(replaceSelected.disabled).toBe(false)
+    expect(replaceAll.disabled).toBe(false)
 
-    // External edit marks results stale -> replace-this and replace-selected are disabled until refreshed.
+    // A new match may have appeared outside the previous results.
     await renderFindTab({ bridge, visible: true, changeTick: 2 })
     expect(container.querySelector('[data-find-stale="true"]')).not.toBeNull()
     expect(replaceThis.disabled).toBe(true)
     expect(replaceSelected.disabled).toBe(true)
+    expect(replaceAll.disabled).toBe(true)
     await act(async () => {
       replaceThis.click()
       replaceSelected.click()
+      replaceAll.click()
     })
     expect(replaceFindMatches).not.toHaveBeenCalled()
   })

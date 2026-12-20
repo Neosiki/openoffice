@@ -18,6 +18,10 @@ export const ms = {
   pdfEditKeepAnnots: 'Kekalkan anotasi (boleh diedit dalam aplikasi lain)',
   pdfEditFlattenAnnots: 'Bakar ke halaman (kelihatan dalam semua aplikasi)',
   pdfEditStripAnnots: 'Tinggalkan anotasi (pautan dan medan kekal)',
+  pdfEditSignedTitle: 'PDF ini mempunyai tandatangan sijil',
+  pdfEditSignedHint:
+    'Menyimpan menjadikan tandatangan dalam fail ini tidak sah. Untuk mengekalkan fail yang ditandatangani, simpan salinan dengan "Simpan Sebagai".',
+  pdfEditSignedOverwrite: 'Simpan juga',
   pdfEditSaveVerifyFailed:
     'Perubahan pada halaman {pages} tidak dapat ditulis semula sepenuhnya; penyimpanan dibatalkan dan fail tidak diubah. Buat asal suntingan berkaitan dan cuba lagi',
 } as const satisfies Record<keyof typeof zh, string>

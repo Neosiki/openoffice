@@ -10,6 +10,7 @@ De pdf-editor heeft vijf linttabs: **Start / Annoteren / Bewerken / Pagina's / B
 - De weergave verplaatsen: zet het **Handje** aan (tabbladen Start en Beeld) en sleep om de pagina alle kanten op te verplaatsen. Zolang het aan staat, selecteert slepen geen tekst en opent een gewone klik nog steeds een koppeling. Slepen met de middelste knop (scrollwiel) ingedrukt verplaatst de weergave ook zonder het hulpmiddel. Esc of een ander hulpmiddel zet het uit. Als er geen tekst is geselecteerd, zet H het aan en uit. Eén klik met de middelste knop start automatisch scrollen.
 - Draaien: per pagina of voor alle pagina's via het menu Pagina's; draaiingen worden bij opslaan teruggeschreven.
 - Zoeken: ctrl+F op volledige tekst met alle treffers gemarkeerd.
+- Vervangen: klik op de pijl links in de zoekbalk of druk op ctrl+H om de vervangregel te openen. **Vervangen** wijzigt het huidige resultaat en **Alles vervangen** het hele document; één keer ongedaan maken draait alles terug. Is de nieuwe tekst langer of korter, dan schuift de rest van de regel mee, maar er gaat niets naar de volgende regel. Het resultaat noemt de pagina’s waar een regel buiten het tekstgebied of over tekst ernaast kan lopen. Woorden in gescande afbeeldingen worden niet vervangen.
 - Versleutelde pdf's: een wachtwoordvraag (in een eigen klein venster) opent ze; het wachtwoord wordt alleen voor deze sessie gebruikt. Zo'n document kunt u bewerken en opslaan; bij opslaan blijft het wachtwoord behouden. **Annoteren → Beveiligen** stelt het wachtwoord en wat lezers mogen in, wijzigt of verwijdert ze.
 - Kies op het tabblad **Beeld** voor **Presenteren** of druk op F5 om vanaf de eerste pagina op volledig scherm te beginnen. Ctrl+F5 begint bij de huidige pagina. Met Page Up en Page Down gaat u naar de vorige of volgende pagina. Druk op Esc om te stoppen.
 
@@ -66,7 +67,7 @@ Tekengereedschappen: **inkt, rechthoek, ellips, lijn, pijl, notitie**, plus de *
 - **Afbeeldingshandtekening**: plaats een afbeelding als handtekening.
 - Opgeslagen handtekeningen zijn herbruikbaar.
 - **Certificaatondertekening** (tabblad Aantekenen): onderteken met een certificaat uit het systeemarchief of een .p12/.pfx-bestand; toon desgewenst de ondertekening op de pagina en certificeer desgewenst het document tegen latere wijzigingen.
-- Ondertekenen schrijft altijd een **nieuw bestand** (incrementele update — eerdere ondertekeningen blijven geldig) en opent de ondertekende kopie op zijn plek. Sla eerst op: een ondertekening dekt het bestand zoals het op schijf staat.
+- Ondertekenen schrijft altijd een **nieuw bestand** (incrementele update — eerdere ondertekeningen blijven geldig) en opent de ondertekende kopie op zijn plek. Sla eerst op: een ondertekening dekt het bestand zoals het op schijf staat. Als u een ondertekende PDF wijzigt en opslaat, wordt de handtekening ongeldig. Dat wordt vooraf gevraagd, en automatisch opslaan laat het bestand met rust. Gebruik **Opslaan als** om het ondertekende bestand te behouden.
 - Een banner boven het document somt bestaande ondertekeningen op; **Ondertekeningen bekijken** toont geldigheid, dekking en certificaatketen van elk. Intrekking (CRL/OCSP) wordt niet gecontroleerd.
 
 ## Paginabewerkingen (Pagina's)

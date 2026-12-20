@@ -99,4 +99,17 @@ describe('tokens.css UI Pretendard wiring', () => {
     expect(koBlock).toContain(`'${UI_FONT_FAMILY}'`)
     expect(css).toContain(':root:lang(ko) body')
   })
+
+  it('turns on the legibility features on the UI face only, never on elements', () => {
+    const css = readFileSync(TOKENS_CSS, 'utf8')
+    const uiFace =
+      [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)]
+        .map((m) => m[1] ?? '')
+        .find((body) => body.includes(`font-family: '${UI_FONT_FAMILY}'`)) ?? ''
+    expect(uiFace).toMatch(/font-feature-settings:[^;]*'ss05' 1/)
+    expect(uiFace).toMatch(/font-feature-settings:[^;]*'ss06' 1/)
+    // an element-level setting would inherit into document content
+    const outsideFaces = css.replace(/@font-face\s*\{[^}]*\}/g, '')
+    expect(outsideFaces).not.toContain('font-feature-settings')
+  })
 })

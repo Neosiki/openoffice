@@ -79,11 +79,14 @@ describe('the change cards', () => {
 
     // each card sits right under its run's reply and its report button
     const list = byTestId('ai-message-list')!
-    const order = [...list.children].map((el) =>
-      el.matches('[data-testid="ai-changes-card"]')
-        ? `card:${el.querySelector('.mobile-ai-change-summary')?.textContent}`
-        : (el.textContent ?? ''),
-    )
+    // (the quick requests follow the whole conversation)
+    const order = [...list.children]
+      .filter((el) => !el.matches('.mobile-ai-quick'))
+      .map((el) =>
+        el.matches('[data-testid="ai-changes-card"]')
+          ? `card:${el.querySelector('.mobile-ai-change-summary')?.textContent}`
+          : (el.textContent ?? ''),
+      )
     expect(order).toEqual([
       'first',
       'reply one',

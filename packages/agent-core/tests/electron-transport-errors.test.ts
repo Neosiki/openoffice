@@ -82,6 +82,22 @@ describe('createIpcTransport structured errors', () => {
     expect(cb.onError).toHaveBeenCalledTimes(1)
   })
 
+  it("carries free Solar's stop code to errorText and onStreamError", () => {
+    const causes: IpcStreamErrorCause[] = []
+    const seen: IpcStreamError[] = []
+    const { cb, emit } = setup({
+      errorText: (cause) => {
+        causes.push(cause)
+        return cause.kind === 'free-ai' ? `free: ${cause.freeCode}` : undefined
+      },
+      onStreamError: (error) => seen.push(error),
+    })
+    emit({ type: 'error', error: 'raw', errorCode: 'free-ai', errorFreeCode: 'off_topic' })
+    expect(causes).toEqual([{ kind: 'free-ai', freeCode: 'off_topic' }])
+    expect(cb.onError).toHaveBeenCalledWith('free: off_topic')
+    expect(seen[0]).toEqual({ kind: 'free-ai', freeCode: 'off_topic', message: 'free: off_topic' })
+  })
+
   it('lets errorText localize any kind from its accompanying values', () => {
     const causes: IpcStreamErrorCause[] = []
     const seen: IpcStreamError[] = []
