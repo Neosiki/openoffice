@@ -52,6 +52,9 @@ pub const VERSION: u32 = 1;
 pub const FILE: &str = "session.json";
 const TEMPORARY: &str = "session.json.tmp";
 const AUDIO: &str = "audio";
+/// The extension of a sound file's bytes as they were before its lost head was
+/// written anew. It stays beside the mended file and goes with the folder.
+pub const DAMAGED: &str = "damaged";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
@@ -355,7 +358,14 @@ pub(crate) fn open(dir: &Path) -> Result<Opened> {
     let mut sounds = Vec::new();
     for number in &numbers {
         let path = dir.join(file_name(*number));
-        let measured = patiently(|| opus_file::measure(File::open(&path)?));
+        let mut measured = patiently(|| opus_file::measure(File::open(&path)?));
+        let silent = matches!(
+            measured,
+            Ok(Measured { samples: 0, .. }) | Err(Error::Damaged)
+        );
+        if silent && !newer && patiently(|| mend(&path))? {
+            measured = patiently(|| opus_file::measure(File::open(&path)?));
+        }
         let Measured { samples, bytes } = match measured {
             Ok(m) => m,
             // No page of it is whole. It stays where it is, but holds no sound.
@@ -388,6 +398,30 @@ pub(crate) fn open(dir: &Path) -> Result<Opened> {
         next: numbers.last().map_or(1, |n| n.saturating_add(1)),
         sounds,
     })
+}
+
+/// Writes a sound file whose head is lost anew, so that all but its damaged pages
+/// is heard again (`opus_file::mend`). Its bytes as they were are kept first,
+/// beside it. `false` when there is nothing to mend.
+fn mend(path: &Path) -> Result<bool> {
+    match opus_file::mend(BufReader::new(File::open(path)?), &mut io::sink()) {
+        Ok(()) => {}
+        Err(Error::Damaged | Error::Unsupported) => return Ok(false),
+        Err(e) => return Err(e),
+    }
+    let kept = path.with_extension(DAMAGED);
+    if !kept.exists() {
+        replace(&Real, &kept, &path.with_extension("damaged.tmp"), |to| {
+            io::copy(&mut File::open(path)?, to)?;
+            Ok(())
+        })?;
+    }
+    replace(&Real, path, &path.with_extension("tmp"), |to| {
+        let mut to = io::BufWriter::new(to);
+        opus_file::mend(BufReader::new(File::open(path)?), &mut to)?;
+        Ok(to.flush()?)
+    })?;
+    Ok(true)
 }
 
 /// The sounds as they are once everything after `keep` samples is gone.
@@ -541,5 +575,40 @@ mod tests {
         drop(held);
         write(&Real, dir.path(), b"three").unwrap();
         assert_eq!(fs::read(dir.path().join(FILE)).unwrap(), b"three");
+    }
+
+    #[test]
+    fn a_sound_file_whose_head_is_lost_is_heard_again() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join(AUDIO)).unwrap();
+        let mut w = opus_file::OpusWriter::new(7, 5).unwrap();
+        w.push(&vec![0.1; 48_000 * 10]).unwrap();
+        w.finish().unwrap();
+        let mut bytes = w.out;
+        bytes[..200].fill(0);
+        let path = dir.path().join(file_name(1));
+        fs::write(&path, &bytes).unwrap();
+        for _ in 0..2 {
+            let opened = open(dir.path()).unwrap();
+            let [sound] = opened.sounds.as_slice() else {
+                panic!("{:?}", opened.sounds.len());
+            };
+            // Half a second is lost with the first page.
+            assert_eq!(sound.samples, 48_000 * 10);
+            assert_eq!(fs::read(path.with_extension(DAMAGED)).unwrap(), bytes);
+            assert_eq!(opened.next, 2);
+        }
+        // One that holds nothing yet is not one to mend.
+        let empty = opus_file::OpusWriter::new(8, 5).unwrap().out;
+        fs::write(dir.path().join(file_name(2)), &empty).unwrap();
+        let opened = open(dir.path()).unwrap();
+        assert_eq!(opened.sounds.len(), 2);
+        assert!(
+            !dir.path()
+                .join(file_name(2))
+                .with_extension(DAMAGED)
+                .exists()
+        );
+        assert_eq!(fs::read(dir.path().join(file_name(2))).unwrap(), empty);
     }
 }
