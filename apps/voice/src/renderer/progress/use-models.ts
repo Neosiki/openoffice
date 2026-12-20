@@ -5,6 +5,8 @@ import type { ModelsResult, ModelsState } from '../../shared/ipc'
 
 export interface Models {
   missing: ModelsState['missing']
+  /** null until it is known */
+  engine: Pick<ModelsState, 'available' | 'languages'> | null
   /** 0 to 1 while they are being fetched, else null */
   done: number | null
   failure: SpeechErrorCode | null
@@ -17,14 +19,17 @@ export interface Models {
 
 export function useModels(): Models {
   const [missing, setMissing] = useState<ModelsState['missing']>([])
+  const [engine, setEngine] = useState<Models['engine']>(null)
   const [done, setDone] = useState<number | null>(null)
   const [failure, setFailure] = useState<SpeechErrorCode | null>(null)
 
   const look = useCallback(async () => {
     const state = await window.voiceApi.models()
     setMissing(state.missing)
+    setEngine(state)
     return state.missing.length === 0
   }, [])
+  useEffect(() => void look().catch(() => {}), [look])
   // A page that was drawn anew hears of a download that has been running.
   useEffect(() => window.voiceApi.onModelsProgress(setDone), [])
 
@@ -37,6 +42,7 @@ export function useModels(): Models {
   }
   return {
     missing,
+    engine,
     done,
     failure,
     look,

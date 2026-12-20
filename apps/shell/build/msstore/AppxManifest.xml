@@ -19,6 +19,6 @@
     </Application>
   </Applications>
   <Capabilities>
-    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="runFullTrust" />__DEVICE_CAPABILITIES__
   </Capabilities>
 </Package>

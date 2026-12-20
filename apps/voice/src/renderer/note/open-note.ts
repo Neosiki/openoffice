@@ -9,6 +9,7 @@ import {
   withRedo,
   type Heard,
   type HeardRecord,
+  type Turn,
   type VoiceNote,
 } from '@genoffice/voice-note'
 import type {
@@ -110,6 +111,20 @@ export class OpenNote {
     for (const listener of this.listeners) listener()
   }
 
+  get note(): VoiceNote {
+    return this.history.note
+  }
+  turn(id: string): Turn | undefined {
+    return this.history.note.transcript.turns.find((turn) => turn.id === id)
+  }
+
+  /** For [Continue recording]: what has to come along, or null when all of it is in the file. */
+  async beforeRecording(): Promise<EditedNote | null> {
+    await this.saveRuns?.catch(() => {})
+    this.dropTimer()
+    return this.dirty ? this.edited() : null
+  }
+
   // ---- what the person does ------------------------------------------------------
 
   /** Edits that follow one another with the same `group` are undone together. */
@@ -146,6 +161,11 @@ export class OpenNote {
   private dropTimer(): void {
     if (this.draftTimer) clearTimeout(this.draftTimer)
     this.draftTimer = null
+  }
+
+  /** Something was changed that the app does not have yet. */
+  get unsent(): boolean {
+    return this.draftTimer !== null
   }
 
   /** Sends what has not been sent yet. */
@@ -217,15 +237,16 @@ export class OpenNote {
   // ---- the engine --------------------------------------------------------------------
 
   hears(hearing: HearingState): void {
-    // A person stopped "transcribe again": what it had is thrown away.
-    if (
-      hearing.kind === 'idle' &&
-      this.view.hearing.kind === 'hearing' &&
-      this.view.hearing.again
-    ) {
-      this.redo = null
-    }
     this.show({ hearing })
+  }
+
+  /**
+   * Only a person's [Stop] throws away what "transcribe again" has so far. The
+   * engine also rests by itself, as during a save, and goes on after that.
+   */
+  async stopHearing(): Promise<void> {
+    await this.api.stopHearing()
+    this.redo = null
   }
 
   heardRecord(record: HeardRecord, again: boolean): void {

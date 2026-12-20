@@ -9,6 +9,7 @@
  */
 import { withHeard } from '../merge/absorb'
 import type { Heard } from '../merge/heard'
+import { withGroups } from '../model/alike'
 import type { NewSegment } from '../model/create'
 import type { Gap, NoteItem, VoiceNote } from '../model/types'
 import { appendSound } from '../ops/sound'
@@ -76,10 +77,13 @@ function withOwn(note: VoiceNote, { transcript, notes }: Draft, fromMs: number):
   })
   const before = note.transcript
   const known = new Set(before.speakers.map(({ id }) => id))
+  const runs = new Set([...(before.alikeRuns ?? []), ...(transcript.alikeRuns ?? [])])
+  const suggested = withGroups(before, [...(before.alike ?? []), ...(transcript.alike ?? [])])
   return {
     ...note,
     transcript: {
-      ...before,
+      ...suggested,
+      ...(runs.size > 0 && { alikeRuns: [...runs] }),
       speakers: [...before.speakers, ...transcript.speakers.filter(({ id }) => !known.has(id))],
       turns: [
         ...before.turns.filter(({ startMs }) => startMs < fromMs),

@@ -46,13 +46,27 @@ export function isRunning(pid: number): boolean {
   }
 }
 
+/**
+ * A process that a test started, and nothing else: 0 and -1 would be a group of
+ * processes or all of them, and the low numbers belong to the system.
+ */
+function own(pid: unknown): number {
+  if (typeof pid === 'number' && Number.isInteger(pid) && pid > 4 && pid !== process.pid) return pid
+  throw new Error(`not a process to end: ${String(pid)}`)
+}
+
+/** Ends one process, at once unless it is asked another way. */
+export function kill(pid: unknown, signal: NodeJS.Signals = 'SIGKILL'): void {
+  process.kill(own(pid), signal)
+}
+
 /** Ends a process and everything that belongs to it, the hard way. */
-export function killTree(pid: number): void {
+export function killTree(pid: unknown): void {
   if (process.platform === 'win32') {
-    execFileSync('taskkill', ['/F', '/T', '/PID', String(pid)], { stdio: 'ignore' })
+    execFileSync('taskkill', ['/F', '/T', '/PID', String(own(pid))], { stdio: 'ignore' })
   } else {
     // what it started detached has a group of its own, like everything here
-    process.kill(-pid, 'SIGKILL')
+    process.kill(-own(pid), 'SIGKILL')
   }
 }
 
@@ -163,6 +177,7 @@ export class Room {
   /** The processes that know this room, by their command lines. */
   processes(): string[] {
     const mark = this.home.slice(-6)
+    if (!/^\w{6}$/.test(mark)) throw new Error('a room without a name of its own')
     const list =
       process.platform === 'win32'
         ? execFileSync('powershell', [
@@ -174,11 +189,14 @@ export class Room {
             '-c',
             `ps -eo pid=,comm=,args= | grep '${mark}' | grep -v grep || true`,
           ])
-    return list
-      .toString()
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
+    return (
+      list
+        .toString()
+        .split('\n')
+        .map((line) => line.trim())
+        // the recorder and the app: nothing else is started for a room
+        .filter((line) => /^\d+ +(ieum-voice|node|MainThread)/.test(line))
+    )
   }
 
   remove(): void {

@@ -11,6 +11,10 @@ export interface HearingHost<Code extends string> {
   take(file: HeardFile, record: HeardRecord): Promise<void>
   /** A run came to its end; not called for one that was paused or failed. */
   complete(file: HeardFile): void
+  /** Nothing is left but to see whether two voices are one person: it stays `idle` then. */
+  onlyCompares(): boolean
+  /** That came to its end, with an answer or without one; not called when it was paused. */
+  compared(): void
   show(state: NoteHearing<Code>): void
 }
 
@@ -33,9 +37,12 @@ export class Hearing<Code extends string = string> {
     const stop = new AbortController()
     const run: Run = { stop, ended: Promise.resolve() }
     this.run = run
-    run.ended = this.hear(stop.signal).then((file) => {
+    const quiet = this.host.onlyCompares()
+    run.ended = this.hear(stop.signal, quiet).then((file) => {
       this.run = null
-      if (file && !stop.signal.aborted) this.host.complete(file)
+      if (stop.signal.aborted) return
+      if (quiet) this.host.compared()
+      if (file) this.host.complete(file)
     })
   }
 
@@ -53,11 +60,15 @@ export class Hearing<Code extends string = string> {
     this.host.show(state)
   }
 
-  private async hear(signal: AbortSignal): Promise<HeardFile | null> {
+  private async hear(signal: AbortSignal, quiet: boolean): Promise<HeardFile | null> {
+    const show = (state: NoteHearing<Code>) => {
+      if (!quiet) this.show(state)
+      else if (this.state.kind === 'idle' && this.state.comparing) this.show({ kind: 'idle' })
+    }
     try {
       const cannot = await this.hearer.cannot()
       if (cannot) {
-        this.show({ kind: cannot })
+        show({ kind: cannot })
         return null
       }
       unlessPaused(signal)
@@ -68,15 +79,18 @@ export class Hearing<Code extends string = string> {
         const again = file === 'redo.json'
         await this.hearer.hear(next, {
           signal,
-          onPlace: (ahead) => this.show({ kind: 'waiting', ahead, again }),
-          onProgress: ({ step, atMs }) => this.show({ kind: 'hearing', step, atMs, again }),
+          onPlace: (ahead) => show({ kind: 'waiting', ahead, again }),
+          onProgress: ({ step, atMs }) => {
+            if (step !== 'alike') show({ kind: 'hearing', step, atMs, again })
+            else if (quiet) this.show({ kind: 'idle', comparing: true })
+          },
           onRecord: (record) => this.host.take(file, record),
         })
       }
-      this.show({ kind: 'idle' })
+      show({ kind: 'idle' })
       return next?.file ?? null
     } catch (error) {
-      this.show(signal.aborted ? { kind: 'idle' } : this.hearer.whatFailed(error))
+      show(signal.aborted ? { kind: 'idle' } : this.hearer.whatFailed(error))
       return null
     }
   }

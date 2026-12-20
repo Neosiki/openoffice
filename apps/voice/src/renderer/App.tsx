@@ -5,13 +5,15 @@ import type { LiveRecording, VoiceScreen } from '../shared/ipc'
 import { Button } from './components/controls'
 import { Frame } from './components/Frame'
 import { sizeText } from './format'
-import { useI18n } from './i18n/locale'
+import { useI18n, type StringKey } from './i18n/locale'
 import { NoteTab } from './note/NoteTab'
 import { OpenNote } from './note/open-note'
 import { RecordScreen } from './record/RecordScreen'
 import { StartScreen } from './start/StartScreen'
 
 const LOOK_AT_SPACE_MS = 30_000
+/** A disk that does not take what was typed does not keep the page from being drawn. */
+const MOST_LOADS = 5
 
 type Shown = Exclude<VoiceScreen, { screen: 'note' }> | { screen: 'note'; open: OpenNote }
 
@@ -24,12 +26,14 @@ function useScreen(): Shown | null {
     let asked = 0
     const show = async () => {
       const mine = ++asked
-      // What was typed a moment ago comes back with the note.
-      await open.current?.writeDraft()
-      const screen = await voiceApi
-        .load()
-        .catch((): VoiceScreen => ({ screen: 'failed', error: '' }))
-      if (mine !== asked) return
+      let screen: VoiceScreen
+      let loads = 0
+      do {
+        // What was typed a moment ago, and while the note was loaded, comes back with it.
+        await open.current?.writeDraft()
+        screen = await voiceApi.load().catch((): VoiceScreen => ({ screen: 'failed', error: '' }))
+        if (mine !== asked) return
+      } while (open.current?.unsent && ++loads < MOST_LOADS)
       open.current = screen.screen === 'note' ? new OpenNote(voiceApi, screen) : null
       setShown(open.current ? { screen: 'note', open: open.current } : (screen as Shown))
     }
@@ -44,10 +48,6 @@ function useScreen(): Shown | null {
         voiceApi.sendDraftNowDone()
       }),
       voiceApi.onFileRenamed((filePath) => open.current?.renamed(filePath)),
-      voiceApi.onMenuCommand((command) => {
-        if (command === 'undo') open.current?.undoStep()
-        if (command === 'redo') open.current?.redoStep()
-      }),
       voiceApi.onHearing((state) => open.current?.hears(state)),
       voiceApi.onHeard(({ record, again }) => open.current?.heardRecord(record, again)),
     ]
@@ -74,8 +74,12 @@ function useFreeSpace(): string {
   return bytes === null ? '' : t('freeSpace', { size: sizeText(bytes, lang) })
 }
 
-const isWriting = ({ status, trouble }: Pick<LiveRecording, 'status' | 'trouble'>): boolean =>
-  status.state === 'recording' && trouble !== 'lost' && trouble !== 'restarting'
+/** Never says that sound is saved when it is not, or when nobody knows. */
+function footText({ status, trouble }: Pick<LiveRecording, 'status' | 'trouble'>): StringKey {
+  if (trouble === 'silent') return 'silent'
+  const refused = status.notices.some(({ type }) => type === 'cannot-write')
+  return status.state === 'recording' && !trouble && !refused ? 'writingHere' : 'notWriting'
+}
 
 function Recording({
   screen,
@@ -84,10 +88,10 @@ function Recording({
 }): ReactElement {
   const { t } = useI18n()
   const space = useFreeSpace()
-  const [writes, setWrites] = useState(isWriting(screen))
-  useEffect(() => window.voiceApi.onStatus((live) => setWrites(isWriting(live))), [])
+  const [foot, setFoot] = useState(footText(screen))
+  useEffect(() => window.voiceApi.onStatus((live) => setFoot(footText(live))), [])
   return (
-    <Frame status={[t(writes ? 'writingHere' : 'notWriting'), space]}>
+    <Frame status={[t(foot), space]}>
       <RecordScreen screen={screen} />
     </Frame>
   )
@@ -102,7 +106,7 @@ export default function App(): ReactElement | null {
       return null
     case 'start':
       return (
-        <Frame status={[t('notSaved'), '']}>
+        <Frame status={['', '']}>
           <StartScreen nothingRecorded={shown.nothingRecorded} />
         </Frame>
       )
