@@ -9,11 +9,12 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fmt;
-use std::fs::{self, File, TryLockError};
+use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use crate::held::{self, Refused, Who};
 use crate::recorder::is_session_id;
 
 /// One file of a note's sound, or a part of one.
@@ -295,13 +296,11 @@ pub fn read_heard(
 /// engine has let go of the note: it would go on writing into a file that is gone.
 pub fn drop_heard(data: &Path, session: &str, redo: bool) -> Result<(), HearRefusal> {
     let file = heard_file(data, session, redo)?;
-    // `Hold` in `hear/src/heard.rs`
-    let held = File::open(file.with_file_name("hearing.lock"));
-    match held.as_ref().map(File::try_lock) {
-        Ok(Err(TryLockError::WouldBlock)) => return Err(HearRefusal::InUse),
-        Ok(Err(TryLockError::Error(_))) => return Err(HearRefusal::Disk),
-        Ok(Ok(())) | Err(_) => {}
-    }
+    let folder = file.parent().ok_or(HearRefusal::Damaged)?;
+    let _held = held::hold(folder, &[Who::Engine]).map_err(|e| match e {
+        Refused::InUse => HearRefusal::InUse,
+        Refused::Disk(_) => HearRefusal::Disk,
+    })?;
     match fs::remove_file(file) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(HearRefusal::Disk),
         _ => Ok(()),

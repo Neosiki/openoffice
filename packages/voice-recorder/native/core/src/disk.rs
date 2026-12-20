@@ -8,10 +8,6 @@ use std::time::Duration;
 
 use crate::{Error, Result};
 
-/// Held for as long as a recorder lives, or a recovery runs. It is empty and
-/// stays in the folder; what counts is the system's lock on it, which goes away
-/// with the process however that ends.
-const LOCK: &str = "recorder.lock";
 /// A virus scanner or a backup holds a file for a moment.
 const TRIES: usize = 10;
 const BETWEEN: Duration = Duration::from_millis(50);
@@ -84,47 +80,132 @@ pub(crate) fn patiently<T>(mut work: impl FnMut() -> Result<T>) -> Result<T> {
     }
 }
 
-/// The lock on a session folder. Dropping it lets the folder go.
-pub(crate) struct Lock {
-    _file: Option<File>,
-}
+#[cfg(not(target_os = "ios"))]
+pub(crate) use by_file::Lock;
+#[cfg(target_os = "ios")]
+pub(crate) use by_name::Lock;
 
-impl Lock {
-    pub fn take(dir: &Path) -> Result<Lock> {
-        let file = patiently(|| {
-            let mut options = OpenOptions::new();
-            options.write(true).create(true).truncate(false);
-            Ok(options.open(dir.join(LOCK))?)
-        })?;
-        match try_lock(&file) {
-            Ok(true) => Ok(Lock { _file: Some(file) }),
-            Ok(false) => Err(Error::InUse),
-            // Some network drives know no locks. Recording matters more.
-            Err(_) => Ok(Lock { _file: None }),
+#[cfg(not(target_os = "ios"))]
+mod by_file {
+    use std::fs::{File, OpenOptions};
+    use std::io;
+    use std::path::Path;
+
+    use crate::{Error, Result};
+
+    /// Held for as long as a recorder lives, or a recovery runs. It is empty and
+    /// stays in the folder; what counts is the system's lock on it, which goes away
+    /// with the process however that ends.
+    const LOCK: &str = "recorder.lock";
+
+    /// The lock on a session folder. Dropping it lets the folder go.
+    pub struct Lock {
+        _file: Option<File>,
+    }
+
+    impl Lock {
+        pub fn take(dir: &Path) -> Result<Lock> {
+            let file = super::patiently(|| {
+                let mut options = OpenOptions::new();
+                options.write(true).create(true).truncate(false);
+                Ok(options.open(dir.join(LOCK))?)
+            })?;
+            match try_lock(&file) {
+                Ok(true) => Ok(Lock { _file: Some(file) }),
+                Ok(false) => Err(Error::InUse),
+                // Some network drives know no locks. Recording matters more.
+                Err(_) => Ok(Lock { _file: None }),
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    fn try_lock(file: &File) -> io::Result<bool> {
+        use std::os::fd::AsRawFd;
+        // SAFETY: the descriptor is open for as long as `file` is borrowed.
+        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+            return Ok(true);
+        }
+        let e = io::Error::last_os_error();
+        if e.kind() == io::ErrorKind::WouldBlock {
+            Ok(false)
+        } else {
+            Err(e)
+        }
+    }
+
+    #[cfg(not(unix))]
+    fn try_lock(file: &File) -> io::Result<bool> {
+        match file.try_lock() {
+            Ok(()) => Ok(true),
+            Err(std::fs::TryLockError::WouldBlock) => Ok(false),
+            Err(std::fs::TryLockError::Error(e)) => Err(e),
         }
     }
 }
 
-#[cfg(unix)]
-fn try_lock(file: &File) -> io::Result<bool> {
-    use std::os::fd::AsRawFd;
-    // SAFETY: the descriptor is open for as long as `file` is borrowed.
-    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
-        return Ok(true);
+/// On an iPhone there is only the app, and the system may end one that it
+/// suspends while it has a lock on a file. So the folders in use are kept here,
+/// which also goes away with the process.
+#[cfg(any(target_os = "ios", test))]
+mod by_name {
+    use std::collections::BTreeSet;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+
+    use crate::{Error, Result};
+
+    static IN_USE: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+    fn in_use() -> MutexGuard<'static, BTreeSet<PathBuf>> {
+        IN_USE.lock().unwrap_or_else(PoisonError::into_inner)
     }
-    let e = io::Error::last_os_error();
-    if e.kind() == io::ErrorKind::WouldBlock {
-        Ok(false)
-    } else {
-        Err(e)
+
+    /// The lock on a session folder. Dropping it lets the folder go.
+    pub struct Lock(PathBuf);
+
+    impl Lock {
+        pub fn take(dir: &Path) -> Result<Lock> {
+            // An iPhone has two names for the same place.
+            let dir = fs::canonicalize(dir)?;
+            if in_use().insert(dir.clone()) {
+                Ok(Lock(dir))
+            } else {
+                Err(Error::InUse)
+            }
+        }
+    }
+
+    impl Drop for Lock {
+        fn drop(&mut self) {
+            in_use().remove(&self.0);
+        }
     }
 }
 
-#[cfg(not(unix))]
-fn try_lock(file: &File) -> io::Result<bool> {
-    match file.try_lock() {
-        Ok(()) => Ok(true),
-        Err(fs::TryLockError::WouldBlock) => Ok(false),
-        Err(fs::TryLockError::Error(e)) => Err(e),
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_is_held_by_its_name_until_it_is_let_go() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+        assert!(matches!(by_name::Lock::take(&a), Err(Error::Io(_))));
+        fs::create_dir(&a).unwrap();
+        fs::create_dir(&b).unwrap();
+        let held = by_name::Lock::take(&a).unwrap();
+        let same = b.join("..").join("a");
+        assert!(matches!(by_name::Lock::take(&same), Err(Error::InUse)));
+        let other = by_name::Lock::take(&b).unwrap();
+        drop(held);
+        by_name::Lock::take(&same).unwrap();
+        // Nothing lies in the folder, and it may go while it is held.
+        assert_eq!(fs::read_dir(&b).unwrap().count(), 0);
+        fs::remove_dir(&b).unwrap();
+        drop(other);
+        fs::create_dir(&b).unwrap();
+        by_name::Lock::take(&b).unwrap();
     }
 }

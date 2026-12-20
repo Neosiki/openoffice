@@ -133,6 +133,14 @@ pub unsafe extern "C" fn ieum_voice_recover(
     }
 }
 
+/// # Safety
+/// `dir` is a C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ieum_voice_in_use(dir: *const c_char) -> bool {
+    // SAFETY: the caller's promise.
+    unsafe { text(dir) }.is_some_and(registry::in_use)
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn ieum_voice_low_at_start() -> u64 {
     LOW_AT_START
@@ -190,6 +198,7 @@ mod tests {
                 0
             );
             assert_eq!(take(why).as_deref(), Some("in-use"));
+            assert!(ieum_voice_in_use(path.as_ptr()));
 
             assert!(!ieum_voice_event(id, c(r#"{"type":"dance"}"#).as_ptr()));
             let mut lines = Vec::new();
@@ -218,6 +227,7 @@ mod tests {
                     .unwrap()
                     .contains(r#""durationMs":2000"#)
             );
+            assert!(!ieum_voice_in_use(path.as_ptr()));
             ieum_voice_forget(id);
             assert!(!ieum_voice_event(id, c(r#"{"type":"pause"}"#).as_ptr()));
             let session = take(ieum_voice_recover(path.as_ptr(), &raw mut why)).unwrap();

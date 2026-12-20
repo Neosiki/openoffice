@@ -78,6 +78,12 @@ pub fn forget(id: i64) {
     safely((), || drop(drivers().1.remove(&id)));
 }
 
+/// A recorder is alive in the folder, or a recovery runs there.
+pub fn in_use(dir: &str) -> bool {
+    // When nobody can say, it is not touched.
+    safely(true, || session::in_use(Path::new(dir)))
+}
+
 /// Ends a folder that no recorder writes any more and returns its
 /// `session.json`.
 pub fn recover(dir: &str) -> Result<String, Why> {

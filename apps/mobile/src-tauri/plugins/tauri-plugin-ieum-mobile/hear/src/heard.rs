@@ -71,18 +71,23 @@ impl Progress {
     }
 }
 
-/// Says that a note is being written down, for as long as it lives. `drop_heard` in `src/transcribe.rs`
-/// looks at it from the app's process before it deletes what was heard. The empty file stays.
-pub struct Hold(#[allow(dead_code)] File);
+/// Says that a note is being written down, for as long as it lives. The app's process looks at it
+/// (`src/held.rs`) before it deletes anything there. The empty file stays. On an iPhone there is no
+/// other process, and the system may end an app that it suspends with a lock on a file: there the app
+/// asks `ieum_hear_now`.
+pub struct Hold(#[allow(dead_code)] Option<File>);
 
 /// The name of the file in the note's folder.
 pub const HOLD: &str = "hearing.lock";
 
 impl Hold {
     pub fn on(session: &Path) -> io::Result<Self> {
+        if cfg!(target_os = "ios") {
+            return Ok(Self(None));
+        }
         let file = File::create(session.join(HOLD))?;
         file.lock()?;
-        Ok(Self(file))
+        Ok(Self(Some(file)))
     }
 }
 
