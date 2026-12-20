@@ -1,0 +1,302 @@
+/**
+ * The one recording of the whole app, whichever tab shows it and whether one
+ * does at all. The recorder goes on without it; this finds it again when the app
+ * starts, passes on what it says, and keeps the marks and memos.
+ */
+import { EventEmitter } from 'node:events'
+import { setTimeout as pause } from 'node:timers/promises'
+import { newId, type NoteItem } from '@genoffice/voice-note'
+import {
+  findRecording,
+  RecorderError,
+  RefusedError,
+  resumeRecording,
+  startRecording,
+  type Finished,
+  type Notice,
+  type RecorderHost,
+  type Recording,
+} from '@genoffice/voice-recorder'
+import type { LiveRecording } from '../shared/ipc'
+import type { VoiceTool } from './voice-tool'
+import type { FolderNote, WorkFolders } from './work-folders'
+
+export interface DeskHost {
+  folders: WorkFolders
+  tool: VoiceTool
+  /** What starts a recorder; asked for anew each time, as the program may have to be made ready. */
+  recorder(): Promise<RecorderHost>
+}
+
+export interface Ended extends Finished {
+  session: string
+}
+
+interface DeskEvents {
+  /** A recording began, ended, paused, or got into or out of trouble. */
+  changed: []
+  /** ten times a second */
+  status: []
+  items: []
+  notice: [Notice]
+  /** One that this app did not start, or lost sight of: it has to be shown. */
+  found: []
+  ended: [Ended]
+}
+
+interface Live extends LiveRecording {
+  recording: Recording
+}
+
+const LOOK_AGAIN_MS = 5_000
+
+export class RecordingDesk extends EventEmitter<DeskEvents> {
+  private current: Live | null = null
+  private starting: Promise<string> | null = null
+  /** A recorder was left by the app before this one, and does not answer. */
+  private searching = false
+  /** [Discard what followed]: marks and memos after this time go as well. */
+  private cutAtMs: number | null = null
+  private stateSaid = ''
+
+  constructor(private readonly host: DeskHost) {
+    super()
+  }
+
+  get live(): LiveRecording | null {
+    return this.current
+  }
+
+  /** Whether sound is, or may be, recorded. Updates and the end of the app wait for it. */
+  get busy(): boolean {
+    return this.current !== null || this.starting !== null || this.searching
+  }
+
+  isLive(session: string): boolean {
+    return this.current?.session === session
+  }
+
+  /**
+   * Begins a recording in a folder of its own. When one is running already that
+   * one is the answer, and nothing new begins.
+   */
+  async start(
+    note: FolderNote,
+    microphone: string | null,
+  ): Promise<{ session: string; already: boolean }> {
+    if (this.current) return { session: this.current.session, already: true }
+    if (this.starting) return { session: await this.starting, already: true }
+    this.starting = this.begin(note, microphone)
+    try {
+      return { session: await this.starting, already: false }
+    } catch (error) {
+      if (error instanceof RecorderError && error.code === 'busy') {
+        await this.find()
+        if (this.current) return { session: (this.current as Live).session, already: true }
+      }
+      throw error
+    } finally {
+      this.starting = null
+    }
+  }
+
+  private async begin(note: FolderNote, microphone: string | null): Promise<string> {
+    const { folders } = this.host
+    const recorder = await this.host.recorder()
+    const session = await folders.create(note)
+    try {
+      this.take(await startRecording(recorder, { session, microphone }))
+    } catch (error) {
+      if (error instanceof RecorderError && error.code === 'unreachable') {
+        // It may have begun all the same. Then it is found, and its folder is needed.
+        void this.find()
+      } else {
+        await folders.removeText(session).catch(() => {})
+      }
+      throw error
+    }
+    await this.readFolder()
+    return session
+  }
+
+  /** Attaches to the recording that runs, if one does. Call it when the app starts. */
+  async find(): Promise<void> {
+    if (this.current) return
+    this.searching = true
+    try {
+      const found = await findRecording(await this.host.recorder())
+      if (found) this.take(found)
+      this.searching = false
+      if (!found) return
+      await this.readFolder()
+      this.emit('found')
+    } catch {
+      // There is one, and it does not answer. It is recording, so it is not given up.
+      setTimeout(() => void this.find(), LOOK_AGAIN_MS).unref()
+    }
+  }
+
+  /** The listeners come first: what the recorder says meanwhile must not be lost. */
+  private take(recording: Recording): void {
+    const live: Live = {
+      recording,
+      session: recording.session,
+      status: recording.status,
+      trouble: null,
+      appendFromMs: 0,
+      items: [],
+    }
+    this.current = live
+    const trouble = (what: LiveRecording['trouble']) => () => {
+      live.trouble = what
+      this.sayChanged()
+    }
+    recording.on('status', (status) => {
+      live.status = status
+      this.emit('status')
+      this.sayChanged()
+    })
+    recording.on('notice', (notice) => this.emit('notice', notice))
+    recording.on('interrupted', trouble('restarting'))
+    recording.on('resumed', trouble(null))
+    recording.on('stalled', (silent) => trouble(silent ? 'silent' : null)())
+    recording.on('lost', trouble('lost'))
+    recording.on('finished', (finished) => this.end(live, finished))
+    this.sayChanged()
+  }
+
+  private async readFolder(): Promise<void> {
+    const live = this.current
+    if (!live) return
+    const note = await this.host.folders.readNote(live.session).catch(() => null)
+    const items = await this.host.folders.readItems(live.session).catch(() => [])
+    live.appendFromMs = note?.base?.appendFromMs ?? 0
+    const known = new Set(live.items.map(({ id }) => id))
+    live.items = [...items.filter(({ id }) => !known.has(id)), ...live.items]
+    this.emit('items')
+    this.emit('status')
+  }
+
+  private sayChanged(): void {
+    const live = this.current
+    const now = live ? `${live.session} ${live.status.state} ${live.trouble}` : ''
+    if (now === this.stateSaid) return
+    this.stateSaid = now
+    this.emit('changed')
+  }
+
+  private end(live: Live, finished: Finished): void {
+    if (this.current !== live) return
+    const { cutAtMs } = this
+    this.cutAtMs = null
+    if (cutAtMs !== null) {
+      try {
+        this.keepItems(live.items.filter(({ atMs }) => atMs <= cutAtMs))
+      } catch {
+        // On a full disk they stay, and stand at the end of the note.
+      }
+    }
+    this.current = null
+    this.emit('ended', { session: live.session, ...finished })
+    this.sayChanged()
+  }
+
+  // ---- what a person does ------------------------------------------------------
+
+  pause(): Promise<void> {
+    return this.mine().recording.pause()
+  }
+
+  resume(): Promise<void> {
+    return this.mine().recording.resume()
+  }
+
+  keepRecording(confirmFromMs: number): Promise<void> {
+    return this.mine().recording.keepRecording(confirmFromMs)
+  }
+
+  async discardAndFinish(confirmFromMs: number): Promise<void> {
+    const { recording } = this.mine()
+    // Before it is asked: the end may arrive together with the answer.
+    this.cutAtMs = confirmFromMs
+    try {
+      await recording.discardAndFinish(confirmFromMs)
+    } catch (error) {
+      this.cutAtMs = null
+      throw error
+    }
+  }
+
+  /** Ends it and keeps everything. Resolves when the last of it is on the disk. */
+  async finish(): Promise<Ended> {
+    const live = this.mine()
+    const ended = new Promise<Ended>((resolve) => this.once('ended', resolve))
+    while (this.current === live) {
+      if (live.trouble === 'lost') {
+        await this.host.tool.recover(this.host.folders.dir(live.session))
+        this.end(live, { reason: 'recovered', complete: true })
+        break
+      }
+      try {
+        await live.recording.finish()
+        break
+      } catch (error) {
+        if (error instanceof RefusedError && error.why === 'finished') break
+        // The recorder died and is being started again; then it is asked again.
+        await pause(200)
+      }
+    }
+    return ended
+  }
+
+  /** After `lost`: records on in the same folder. */
+  async retry(): Promise<void> {
+    const live = this.mine()
+    if (live.trouble !== 'lost') return
+    const { session, status, items, appendFromMs } = live
+    const order = { session, microphone: status.microphone?.id ?? null }
+    const recording = await resumeRecording(await this.host.recorder(), order)
+    this.take(recording)
+    Object.assign(this.mine(), { items, appendFromMs })
+    this.emit('status')
+  }
+
+  /**
+   * The app is about to end on purpose. The recording goes on for ten minutes,
+   * and the recorder does not start the app again.
+   */
+  async leave(): Promise<void> {
+    await this.current?.recording.leave()
+  }
+
+  private mine(): Live {
+    if (!this.current) throw new RecorderError('closed')
+    return this.current
+  }
+
+  // ---- marks and memos ---------------------------------------------------------
+
+  addItem({ kind, text, atMs }: { kind: NoteItem['kind']; text: string; atMs?: number }): NoteItem {
+    const { status, items } = this.mine()
+    const at = Math.max(0, Math.min(status.durationMs, Math.round(atMs ?? status.durationMs)))
+    const item: NoteItem = { id: newId(), kind, atMs: at, text }
+    this.keepItems([...items, item].sort((a, b) => a.atMs - b.atMs))
+    return item
+  }
+
+  editItem(id: string, text: string): void {
+    this.keepItems(this.mine().items.map((item) => (item.id === id ? { ...item, text } : item)))
+  }
+
+  removeItem(id: string): void {
+    this.keepItems(this.mine().items.filter((item) => item.id !== id))
+  }
+
+  /** On the disk at once: they are few and small, and must outlive a crash. */
+  private keepItems(items: readonly NoteItem[]): void {
+    const live = this.mine()
+    live.items = items
+    this.emit('items')
+    this.host.folders.writeItems(live.session, items)
+  }
+}

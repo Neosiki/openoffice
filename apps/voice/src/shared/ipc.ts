@@ -1,1 +1,282 @@
-export {}
+/** Channels and shapes between the main process part of voice notes and its page. All names start with `voice:`. */
+import type { Lang } from '@genoffice/i18n'
+import type { SpeechErrorCode } from '@genoffice/speech'
+import type {
+  Heard,
+  HeardRecord,
+  Manifest,
+  NoteItem,
+  Notes,
+  OpenedNote,
+  Transcript,
+  VoiceNote,
+} from '@genoffice/voice-note'
+import type { Microphone, PowerStatus, RecordingStatus } from '@genoffice/voice-recorder'
+
+export const VOICE_CHANNELS = {
+  load: 'voice:load',
+  reload: 'voice:reload',
+  goToOpenTab: 'voice:go-to-open-tab',
+
+  meterStart: 'voice:meter-start',
+  meterChoose: 'voice:meter-choose',
+  meterStop: 'voice:meter-stop',
+  meter: 'voice:meter',
+  microphoneSettings: 'voice:microphone-settings',
+
+  record: 'voice:record',
+  recordMore: 'voice:record-more',
+  command: 'voice:command',
+  status: 'voice:status',
+  addItem: 'voice:add-item',
+  editItem: 'voice:edit-item',
+  removeItem: 'voice:remove-item',
+  items: 'voice:items',
+
+  keepForLater: 'voice:keep-for-later',
+  discardRecording: 'voice:discard-recording',
+  save: 'voice:save',
+  saveRequest: 'voice:save-request',
+  saveRequestAck: 'voice:save-request-ack',
+  draft: 'voice:draft',
+  draftNow: 'voice:draft-now',
+  draftNowDone: 'voice:draft-now-done',
+  dirtyChanged: 'voice:dirty-changed',
+  fileRenamed: 'voice:file-renamed',
+  deleteSound: 'voice:delete-sound',
+
+  hearGoOn: 'voice:hear-go-on',
+  hearStop: 'voice:hear-stop',
+  hearAgain: 'voice:hear-again',
+  hearing: 'voice:hearing',
+  heard: 'voice:heard',
+
+  models: 'voice:models',
+  modelsGet: 'voice:models-get',
+  modelsPick: 'voice:models-pick',
+  modelsCancel: 'voice:models-cancel',
+  modelsProgress: 'voice:models-progress',
+} as const
+
+export const APP_CHANNELS = {
+  getLanguage: 'app:get-language',
+  languageChanged: 'app:language-changed',
+  getTheme: 'app:get-theme',
+  themeChanged: 'app:theme-changed',
+} as const
+
+export type UiTheme = 'light' | 'dark' | 'system'
+
+// ---- what a tab shows ---------------------------------------------------------
+
+export type VoiceScreen =
+  | {
+      screen: 'start'
+      /** The recording that just ended held no sound, and nothing was kept. */
+      nothingRecorded: boolean
+    }
+  | RecordingScreen
+  | NoteScreen
+  /** The same note is open in another tab: see `goToOpenTab`. */
+  | { screen: 'open-elsewhere' }
+  /** `error` is a sentence in the person's language. */
+  | { screen: 'failed'; error: string }
+
+export interface LiveRecording {
+  session: string
+  status: RecordingStatus
+  /**
+   * `lost`: the recorder died and could not be started again. Nothing is
+   * recorded until `retry`; `finish` keeps what there is.
+   */
+  trouble: 'restarting' | 'silent' | 'lost' | null
+  /** The length of the note this is added to. The times of `status` and `items` come after it. */
+  appendFromMs: number
+  items: readonly NoteItem[]
+}
+
+export interface RecordingScreen extends LiveRecording {
+  screen: 'recording'
+}
+
+/** A sound of the note as an `<audio>` can play it. */
+export interface PlayableSound {
+  file: string
+  startMs: number
+  durationMs: number
+  /** null: it cannot be read */
+  url: string | null
+}
+
+export type HearingState =
+  /** nothing is left to write down, or it waits for what the person says */
+  | { kind: 'idle' }
+  /** this computer cannot write down speech */
+  | { kind: 'no-engine' }
+  /** the models have to be fetched first: ask the person */
+  | { kind: 'no-models' }
+  /** `ahead` others come first, notes and videos of the whole app */
+  | { kind: 'waiting'; ahead: number; again: boolean }
+  | { kind: 'hearing'; step: 'voices' | 'words'; atMs: number; again: boolean }
+  /** the person stopped it: offer to go on */
+  | { kind: 'stopped' }
+  | { kind: 'failed'; code: SpeechErrorCode }
+
+export interface NoteScreen {
+  screen: 'note'
+  filePath: string | null
+  /** the name of the file, or the one a first save suggests */
+  title: string
+  note: VoiceNote
+  /** `note` holds changes that are not saved: begin its history with `saved` false. */
+  restored: boolean
+  /** What the engine heard so far, to which every `heard` record is added. */
+  heard: Heard | null
+  /**
+   * "Transcribe again", complete or not. When it is complete, take it in with
+   * `withRedo` as one edit and send the draft with `tookRedo`.
+   */
+  redo: Heard | null
+  hearing: HearingState
+  sounds: readonly PlayableSound[]
+  readOnly: boolean
+  issues: OpenedNote['issues'] | null
+  /** Sound that is in no file yet: a new recording, or one added to a note that was there before. */
+  unsavedSound: 'recording' | 'append' | null
+  /** A recording just ended: ask what becomes of it. */
+  justRecorded: boolean
+}
+
+// ---- requests -------------------------------------------------------------------
+
+export type StartResult =
+  /** `already`: another recording is running, and it is shown instead */
+  | { ok: true; already: boolean }
+  | {
+      ok: false
+      why: 'not-allowed' | 'no-recorder' | 'disk' | 'not-possible' | 'failed'
+    }
+
+export type RecordingCommand =
+  | { type: 'pause' }
+  | { type: 'resume' }
+  | { type: 'finish' }
+  | { type: 'keep-recording'; confirmFromMs: number }
+  | { type: 'discard-and-finish'; confirmFromMs: number }
+  /** after `trouble: 'lost'` */
+  | { type: 'retry' }
+
+export type MeterEvent =
+  | { type: 'microphones'; microphones: Microphone[] }
+  | { type: 'opened'; microphone: Microphone }
+  | { type: 'failed'; why: 'failed' | 'not-allowed' }
+  | { type: 'level'; level: number }
+  | { type: 'computer'; power: PowerStatus; diskLow: boolean }
+  | { type: 'ended' }
+
+/** Everything of a note a person can change. Its sound and its breaks are not among it. */
+export interface NoteText {
+  language: string
+  models: Manifest['models']
+  transcript: Transcript
+  notes: Notes
+}
+
+export interface EditedNote extends NoteText {
+  /** It has the result of "transcribe again" in it. */
+  tookRedo?: boolean
+}
+
+export interface SaveRequest {
+  mode: 'save' | 'save-as'
+  /** The app saves by itself: nothing is asked, and it may be refused. */
+  auto?: boolean
+  note: EditedNote
+}
+
+export type SaveResult =
+  /** `soundMissing`: older sound is gone, because its file was changed or deleted by somebody else */
+  | { ok: true; filePath: string; soundMissing: boolean }
+  | { ok: false; why: 'canceled' }
+  /** only for `auto`: there is no file yet, sound waits for a person's save, or the file was changed elsewhere */
+  | { ok: false; why: 'ask-person' }
+  | { ok: false; why: 'failed'; error: string }
+
+export interface ModelsState {
+  /** There is an engine for this computer. */
+  available: boolean
+  missing: { file: string; bytes: number }[]
+}
+
+export type ModelsResult = { ok: true } | { ok: false; code: SpeechErrorCode | 'canceled' }
+
+// ---- the bridge -----------------------------------------------------------------
+
+type Stop = () => void
+
+/**
+ * What the page can do. A promise that rejects means a defect or a note that is
+ * no longer there; what a person can meet comes back as a result.
+ */
+export interface VoiceApi {
+  /** What to show. Call it at the start and again on every `onReload`. */
+  load(): Promise<VoiceScreen>
+  onReload(handler: () => void): Stop
+  goToOpenTab(): void
+
+  /** Only while the start screen is visible. Rejected as `not-allowed` in an event. */
+  startMeter(microphone: string | null): Promise<void>
+  chooseMicrophone(microphone: string | null): void
+  stopMeter(): void
+  onMeter(handler: (event: MeterEvent) => void): Stop
+  openMicrophoneSettings(): void
+
+  record(order: { microphone: string | null; language: string }): Promise<StartResult>
+  /** [Continue recording]: changes that are not saved come along. */
+  recordMore(order: { microphone: string | null; unsaved: EditedNote | null }): Promise<StartResult>
+  /** False: it was not taken, because the question is out of date or the recorder is gone. */
+  command(command: RecordingCommand): Promise<boolean>
+  onStatus(handler: (recording: Omit<LiveRecording, 'items'>) => void): Stop
+  /** Without `atMs` it gets this very moment. */
+  addItem(item: { kind: NoteItem['kind']; text: string; atMs?: number }): Promise<NoteItem>
+  editItem(id: string, text: string): Promise<void>
+  removeItem(id: string): Promise<void>
+  onItems(handler: (items: readonly NoteItem[]) => void): Stop
+
+  /** [Later], or the question was closed. */
+  keepForLater(): Promise<void>
+  /** [Discard], after the person was asked twice. */
+  discardRecording(): Promise<void>
+  save(request: SaveRequest): Promise<SaveResult>
+  /** The tab is closing and the person chose [Save]: save, then acknowledge. */
+  onSaveRequest(handler: () => void): Stop
+  sendSaveRequestAck(ok: boolean): void
+  /** Keeps changes that are not saved for after a crash. At most every two seconds or so. */
+  writeDraft(note: EditedNote): Promise<void>
+  /** The computer is shutting down: send the draft now if there are changes, then say so. */
+  onDraftNow(handler: () => void): Stop
+  sendDraftNowDone(): void
+  /** Say it again after a save during which the person went on typing. */
+  setDirty(dirty: boolean): void
+  onFileRenamed(handler: (filePath: string) => void): Stop
+  /** [Delete the sound and keep the text], after the person was asked. */
+  deleteSound(): Promise<{ ok: true } | { ok: false; error: string }>
+
+  goOnHearing(): Promise<void>
+  stopHearing(): Promise<void>
+  hearAgain(language: string): Promise<void>
+  onHearing(handler: (state: HearingState) => void): Stop
+  onHeard(handler: (heard: { again: boolean; record: HeardRecord }) => void): Stop
+
+  models(): Promise<ModelsState>
+  getModels(): Promise<ModelsResult>
+  /** [Pick a file…], for computers without the internet. */
+  pickModel(): Promise<ModelsResult>
+  cancelModels(): void
+  onModelsProgress(handler: (done: number) => void): Stop
+
+  getLanguage(): Promise<Lang>
+  onLanguageChanged(handler: (lang: Lang) => void): Stop
+  getTheme(): Promise<UiTheme>
+  onThemeChanged(handler: (theme: UiTheme) => void): Stop
+}

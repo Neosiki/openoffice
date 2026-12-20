@@ -1,0 +1,98 @@
+/**
+ * The recordings that are in no note file yet. They stay until a person saves or
+ * deletes them, however long that takes; nothing here looks at their age.
+ */
+import { basename } from 'node:path'
+import type { VoiceTool } from './voice-tool'
+import type { FolderNote, WorkFolders } from './work-folders'
+
+export interface UnsavedRecording {
+  /** what to open: `createVoiceView({ session })` */
+  session: string
+  createdAt: string
+  /** of everything that is not saved, with what was recorded onto it since */
+  durationMs: number
+  bytes: number
+  /** The recordings in it. More than one: deleting deletes them all, so say so. */
+  parts: number
+  /** The note file it was added to, without the path. Null: a note of its own. */
+  addedTo: string | null
+}
+
+interface Folder {
+  name: string
+  note: FolderNote
+}
+
+/** Folders that belong together, the first one first. */
+function groups(folders: readonly Folder[]): Folder[][] {
+  const byNote = new Map<string, Folder[]>()
+  const names = new Set(folders.map(({ name }) => name))
+  for (const folder of folders) {
+    const { name, note } = folder
+    if (note.savedPath !== null || note.kind === 'transcribe') continue
+    const { base } = note
+    const key =
+      !base || ('sessionId' in base && !names.has(base.sessionId))
+        ? name
+        : 'sessionId' in base
+          ? base.sessionId
+          : `${base.path}\n${note.id}`
+    byNote.set(key, [...(byNote.get(key) ?? []), folder])
+  }
+  const from = ({ note }: Folder): number => note.base?.appendFromMs ?? 0
+  return [...byNote.values()].map((group) => group.sort((a, b) => from(a) - from(b)))
+}
+
+export class UnsavedRecordings {
+  constructor(
+    private readonly folders: WorkFolders,
+    private readonly tool: VoiceTool,
+    private readonly isLive: (session: string) => boolean,
+  ) {}
+
+  async list(): Promise<UnsavedRecording[]> {
+    const found: UnsavedRecording[] = []
+    for (const group of await this.groups()) {
+      const parts = await Promise.all(group.map((folder) => this.lengthOf(folder)))
+      const bytes = await Promise.all(group.map(({ name }) => this.folders.soundBytes(name)))
+      const { name, note } = group[0]!
+      const durationMs = parts.reduce((sum, length) => sum + length, 0)
+      // One that cannot be measured is listed for its bytes.
+      if (durationMs === 0 && bytes.every((size) => size === 0)) continue
+      found.push({
+        session: name,
+        createdAt: note.createdAt,
+        durationMs,
+        bytes: bytes.reduce((sum, size) => sum + size, 0),
+        parts: group.length,
+        addedTo: note.base && 'path' in note.base ? basename(note.base.path) : null,
+      })
+    }
+    return found.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  }
+
+  /** [Delete] in the list, after the person was asked. The note it was added to stays. */
+  async delete(session: string): Promise<void> {
+    const group = (await this.groups()).find(([first]) => first!.name === session)
+    // The newest first: what is left after a crash is still a whole note.
+    for (const { name } of group?.reverse() ?? []) await this.folders.discard(name)
+  }
+
+  /** Without the note that is being recorded onto right now. */
+  private async groups(): Promise<Folder[][]> {
+    return groups(await this.folders.list()).filter(
+      (group) => !group.some(({ name }) => this.isLive(name)),
+    )
+  }
+
+  private async lengthOf({ name, note }: Folder): Promise<number> {
+    if (note.kind === 'import') {
+      return (note.audio ?? []).reduce((sum, { durationMs }) => sum + durationMs, 0)
+    }
+    return this.tool.recover(this.folders.dir(name)).then(
+      ({ durationMs }) => durationMs,
+      () => 0,
+    )
+  }
+}
