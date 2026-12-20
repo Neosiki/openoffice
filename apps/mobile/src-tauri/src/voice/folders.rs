@@ -34,6 +34,12 @@ const OF_SOUND: [&str; 5] = [
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SoundFile {
+    pub file: String,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Folder {
     pub name: String,
@@ -41,6 +47,8 @@ pub struct Folder {
     /// `note.json` as it is, or null when there is none.
     pub note: Option<String>,
     pub sound_bytes: u64,
+    /// Every file in `audio`, as `audio/<name>`, with its size: a note looks for sound it could not read.
+    pub sounds: Vec<SoundFile>,
     /// The length of a recording that ended as it should.
     pub finished_ms: Option<u64>,
 }
@@ -113,11 +121,13 @@ impl Folders {
             .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok())
             .filter(|session| session["state"] == "finished")
             .and_then(|session| session["durationMs"].as_u64());
+        let sounds = sound_files(dir)?;
         Ok(Folder {
             name,
             created_ms,
             note: text(&dir.join("note.json"))?,
-            sound_bytes: sound_bytes(dir)?,
+            sound_bytes: sounds.iter().map(|sound| sound.size).sum(),
+            sounds,
             finished_ms,
         })
     }
@@ -225,18 +235,23 @@ fn remove_any(path: &Path) -> MobileResult<()> {
 
 /// How much room the sound takes.
 fn sound_bytes(dir: &Path) -> MobileResult<u64> {
+    Ok(sound_files(dir)?.iter().map(|sound| sound.size).sum())
+}
+
+fn sound_files(dir: &Path) -> MobileResult<Vec<SoundFile>> {
     let entries = match fs::read_dir(dir.join("audio")) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         other => other.map_err(failed)?,
     };
-    let mut sum = 0;
+    let mut found = Vec::new();
     for entry in entries {
-        sum += entry
-            .and_then(|e| e.metadata())
-            .map_err(failed)?
-            .len();
+        let entry = entry.map_err(failed)?;
+        let size = entry.metadata().map_err(failed)?.len();
+        let file = format!("audio/{}", entry.file_name().to_string_lossy());
+        found.push(SoundFile { file, size });
     }
-    Ok(sum)
+    found.sort_by(|a, b| a.file.cmp(&b.file));
+    Ok(found)
 }
 
 /// Keeps the recorder and the engine out, or says that one of them is at work here.

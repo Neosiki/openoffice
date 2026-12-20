@@ -51,7 +51,7 @@ export function UnsavedRecordings() {
     <section className="unsaved-recordings" aria-label={voiceText(lang, 'unsavedTitle')}>
       <div className="quick-group-label">{voiceText(lang, 'unsavedTitle')}</div>
       <ul className="unsaved-recordings-list">
-        {entries.map(({ session, createdAt, durationMs, bytes, addedTo }) => {
+        {entries.map(({ session, createdAt, durationMs, bytes, addedTo, unread }) => {
           const when = new Date(createdAt).toLocaleString(dateLocale, {
             dateStyle: 'medium',
             timeStyle: 'short',
@@ -67,6 +67,7 @@ export function UnsavedRecordings() {
                   <span>{length}</span>
                   <span>{formatStoreSize(bytes, dateLocale)}</span>
                   {addedTo && <span>{voiceText(lang, 'addedTo', { name: addedTo })}</span>}
+                  {unread && <span>{voiceText(lang, 'unread')}</span>}
                 </div>
               </div>
               <button

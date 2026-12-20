@@ -200,9 +200,11 @@ export function NoteScreen({
       ? 'voiceWhyBusy'
       : transcript.state !== 'done'
         ? 'voiceWhyNotWritten'
-        : isSaved
-          ? null
-          : 'voiceWhyNotSaved')
+        : view.leftOut
+          ? 'voiceWhyUnread'
+          : isSaved
+            ? null
+            : 'voiceWhyNotSaved')
   const row = (
     id: string,
     label: MobileStringKey,
@@ -223,7 +225,9 @@ export function NoteScreen({
       ? 'voiceDamaged'
       : view.leftOut
         ? 'voiceLeftOut'
-        : null
+        : view.mended
+          ? 'voiceMended'
+          : null
   // One band at a time, the one that matters most. What is asked about voices is also in [Speakers].
   const band = view.behind
     ? 'behind'

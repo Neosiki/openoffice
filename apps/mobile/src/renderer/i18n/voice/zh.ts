@@ -132,7 +132,9 @@ export const zh = {
   voiceEmptyNote: '还没有文字。',
   voiceReadOnlyNote: '这份笔记由较新的版本生成，只能阅读。',
   voiceDamaged: '笔记文件有一部分损坏。已打开能读取的部分。',
-  voiceLeftOut: '有一段后来添加的录音无法读取，已略过。它仍在主页的未保存录音中。',
+  voiceLeftOut:
+    '录音中有一部分无法读取，已略过后打开。这部分声音没有删除，仍保留在主页的未保存录音中。',
+  voiceMended: '录音文件的开头已损坏，已修复后打开。损坏处极短的一段声音可能缺失。',
   voiceSoundMissing: '原文件已更改或删除，因此之前的部分声音无法保存。',
   voiceChangedElsewhere: '这个文件在别处被修改过。笔记将另存为新文件。',
   voiceBehind: '未能完整写入原文件。笔记完整地保存在应用中，请将它保存到其他位置。',
@@ -147,6 +149,7 @@ export const zh = {
   voiceOpening: '正在打开',
   voiceHomeUnsaved: '未保存的录音',
   voiceHomeAddedTo: '接在 {name} 后面的录音',
+  voiceHomeUnread: '有无法读取的声音',
   voiceHomeParts: '{count} 段录音',
   voiceHomeBeingLooked: '正在检查',
   voiceHomeOpen: '打开',
@@ -216,6 +219,7 @@ export const zh = {
   voiceWhyNoEngine: '这部手机无法把讲话转成文字',
   voiceWhyNotWritten: '全部转成文字后才能使用',
   voiceWhyNotSaved: '请先保存笔记',
+  voiceWhyUnread: '有无法读取的录音',
   voiceAgain: '重新转成文字',
   voiceAgainTitle: '要重新转成文字吗？',
   voiceAgainText:

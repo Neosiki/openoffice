@@ -7,6 +7,7 @@ export const nl = {
   unsavedTitle: 'Niet-opgeslagen opnamen',
   recordedOn: 'Opgenomen: {when}',
   addedTo: 'Opgenomen na {name}',
+  unread: 'Bevat onleesbaar geluid',
   checking: 'Wordt gecontroleerd',
   open: 'Openen',
   delete: 'Verwijderen',

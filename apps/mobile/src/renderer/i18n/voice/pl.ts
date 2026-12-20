@@ -150,7 +150,9 @@ export const pl = {
   voiceReadOnlyNote: 'Ta notatka powstała w nowszej wersji. Można ją tylko czytać.',
   voiceDamaged: 'Część pliku notatki jest uszkodzona. Otwarto to, co dało się odczytać.',
   voiceLeftOut:
-    'Nie udało się odczytać jednego z dodanych nagrań i zostało ono pominięte. Nadal jest wśród niezapisanych nagrań na ekranie głównym.',
+    'Części nagranego dźwięku nie udało się odczytać i została pominięta. Nie została usunięta: pozostaje wśród niezapisanych nagrań na ekranie głównym.',
+  voiceMended:
+    'Początek pliku nagrania był uszkodzony i został odtworzony. Może brakować bardzo krótkiego fragmentu w uszkodzonym miejscu.',
   voiceSoundMissing:
     'Pierwotny plik został zmieniony lub usunięty, więc nie udało się zapisać części wcześniejszego dźwięku.',
   voiceChangedElsewhere:
@@ -168,6 +170,7 @@ export const pl = {
   voiceOpening: 'Otwieranie',
   voiceHomeUnsaved: 'Niezapisane nagrania',
   voiceHomeAddedTo: 'Dalszy ciąg: {name}',
+  voiceHomeUnread: 'Zawiera nieczytelny dźwięk',
   voiceHomeParts: 'Nagrania: {count}',
   voiceHomeBeingLooked: 'Sprawdzanie',
   voiceHomeOpen: 'Otwórz',
@@ -238,6 +241,7 @@ export const pl = {
   voiceWhyNoEngine: 'Ten telefon nie może zamieniać mowy na tekst',
   voiceWhyNotWritten: 'Dopiero gdy transkrypcja będzie ukończona',
   voiceWhyNotSaved: 'Najpierw zapisz notatkę',
+  voiceWhyUnread: 'Części dźwięku nie udało się odczytać',
   voiceAgain: 'Transkrybuj ponownie',
   voiceAgainTitle: 'Transkrybować ponownie?',
   voiceAgainText:

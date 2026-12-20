@@ -7,6 +7,7 @@ export const hi = {
   unsavedTitle: 'बिना सहेजी रिकॉर्डिंग',
   recordedOn: '{when} को रिकॉर्ड',
   addedTo: '{name} के आगे रिकॉर्ड',
+  unread: 'कुछ आवाज़ पढ़ी नहीं जा सकी',
   checking: 'जांच हो रही है',
   open: 'खोलें',
   delete: 'हटाएँ',

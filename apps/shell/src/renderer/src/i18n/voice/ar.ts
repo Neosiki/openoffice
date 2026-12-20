@@ -7,6 +7,7 @@ export const ar = {
   unsavedTitle: 'التسجيلات غير المحفوظة',
   recordedOn: 'سُجّل: {when}',
   addedTo: 'سُجّل تكملةً لـ {name}',
+  unread: 'يتضمن صوتًا تعذّرت قراءته',
   checking: 'جارٍ التحقق',
   open: 'فتح',
   delete: 'حذف',

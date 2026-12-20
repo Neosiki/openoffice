@@ -5,6 +5,7 @@ export const zh = {
   unsavedTitle: '未保存的录音',
   recordedOn: '录于 {when}',
   addedTo: '接在 {name} 后面录音',
+  unread: '有无法读取的声音',
   checking: '正在检查',
   open: '打开',
   delete: '删除',

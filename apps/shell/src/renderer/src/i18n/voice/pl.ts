@@ -7,6 +7,7 @@ export const pl = {
   unsavedTitle: 'Niezapisane nagrania',
   recordedOn: 'Nagrano: {when}',
   addedTo: 'Nagrano jako ciąg dalszy: {name}',
+  unread: 'Zawiera nieczytelny dźwięk',
   checking: 'Sprawdzanie',
   open: 'Otwórz',
   delete: 'Usuń',

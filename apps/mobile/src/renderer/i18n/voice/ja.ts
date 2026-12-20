@@ -145,7 +145,9 @@ export const ja = {
   voiceReadOnlyNote: '新しいバージョンで作られたノートです。読み取りだけができます。',
   voiceDamaged: 'ノートファイルの一部が壊れています。読み取れた部分だけを開きました。',
   voiceLeftOut:
-    '追加した録音の1つを読み取れず、除いて開きました。ホーム画面の保存していない録音に残っています。',
+    '録音した音声の一部を読み取れなかったため、除いて開きました。その音声は削除せず、ホーム画面の保存していない録音に残してあります。',
+  voiceMended:
+    '録音ファイルの先頭が壊れていたため、修復して開きました。壊れていた箇所のごく短い音声が欠けている可能性があります。',
   voiceSoundMissing:
     '元のファイルが変更されたか削除されたため、以前の音声の一部を保存できませんでした。',
   voiceChangedElsewhere:
@@ -163,6 +165,7 @@ export const ja = {
   voiceOpening: '開いています',
   voiceHomeUnsaved: '保存していない録音',
   voiceHomeAddedTo: '{name} の続きの録音',
+  voiceHomeUnread: '読み取れない音声あり',
   voiceHomeParts: '録音 {count} 件',
   voiceHomeBeingLooked: '確認しています',
   voiceHomeOpen: '開く',
@@ -233,6 +236,7 @@ export const ja = {
   voiceWhyNoEngine: 'このスマートフォンでは文字起こしができません',
   voiceWhyNotWritten: 'すべて文字にした後で使えます',
   voiceWhyNotSaved: '先にノートを保存してください',
+  voiceWhyUnread: '読み取れなかった音声が残っています',
   voiceAgain: 'もう一度文字にする',
   voiceAgainTitle: 'もう一度文字にしますか？',
   voiceAgainText:

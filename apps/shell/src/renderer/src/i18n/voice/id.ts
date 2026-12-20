@@ -7,6 +7,7 @@ export const id = {
   unsavedTitle: 'Rekaman yang belum disimpan',
   recordedOn: 'Direkam {when}',
   addedTo: 'Direkam sebagai sambungan {name}',
+  unread: 'Ada suara yang tak terbaca',
   checking: 'Memeriksa',
   open: 'Buka',
   delete: 'Hapus',

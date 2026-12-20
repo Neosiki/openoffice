@@ -199,12 +199,13 @@ function Unsaved({ service, host }: { readonly service: VoiceService; readonly h
           </li>
         ))}
         {list.map((recording) => {
-          const { session, createdAt, durationMs, bytes, parts, addedTo } = recording
+          const { session, createdAt, durationMs, bytes, parts, addedTo, unread } = recording
           const about = [
             durationMs === null ? t('voiceHomeBeingLooked') : lengthText(durationMs, t),
             sizeText(bytes, lang),
             ...(parts > 1 ? [t('voiceHomeParts', { count: parts })] : []),
             ...(addedTo ? [t('voiceHomeAddedTo', { name: addedTo })] : []),
+            ...(unread ? [t('voiceHomeUnread')] : []),
           ]
           return (
             <li key={session} className="mobile-list-item-col">

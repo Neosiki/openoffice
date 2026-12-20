@@ -175,6 +175,17 @@ export class WorkFolders implements Folders {
     return rm(this.file(name, 'draft.json'), REMOVE)
   }
 
+  /** The files of `audio`, as `audio/<name>`, with their sizes. */
+  async soundFiles(name: string): Promise<{ file: string; size: number }[]> {
+    const dir = this.file(name, 'audio')
+    const names = await readdir(dir).catch((error) => {
+      if (isMissing(error)) return []
+      throw error
+    })
+    const sizes = await Promise.all(names.map((file) => stat(join(dir, file)).then((s) => s.size)))
+    return names.map((file, i) => ({ file: `audio/${file}`, size: sizes[i]! })).sort(byFile)
+  }
+
   /** How much room the sound takes. */
   async soundBytes(name: string): Promise<number> {
     const dir = this.file(name, 'audio')
@@ -276,3 +287,5 @@ export class WorkFolders implements Folders {
     }
   }
 }
+
+const byFile = (a: { file: string }, b: { file: string }): number => a.file.localeCompare(b.file)

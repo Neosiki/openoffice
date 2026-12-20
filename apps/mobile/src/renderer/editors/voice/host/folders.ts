@@ -165,6 +165,10 @@ export class PhoneFolders implements Folders {
     return (await this.look(name))?.soundBytes ?? 0
   }
 
+  async soundFiles(name: string): Promise<readonly { file: string; size: number }[]> {
+    return (await this.look(name))?.sounds ?? []
+  }
+
   async finishedLength(name: string): Promise<number | null> {
     return (await this.look(name))?.finishedMs ?? null
   }

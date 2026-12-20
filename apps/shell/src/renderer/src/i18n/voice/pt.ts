@@ -7,6 +7,7 @@ export const pt = {
   unsavedTitle: 'Gravações não salvas',
   recordedOn: 'Gravado: {when}',
   addedTo: 'Gravado em seguida a {name}',
+  unread: 'Há som ilegível',
   checking: 'Verificando',
   open: 'Abrir',
   delete: 'Excluir',

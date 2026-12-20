@@ -415,6 +415,13 @@ export class VoicePhone {
             createdMs: 1,
             note: this.text(`voice/sessions/${name}/note.json`),
             soundBytes: this.soundBytes(name),
+            sounds: [...this.files]
+              .filter(([path]) => path.startsWith(`voice/sessions/${name}/audio/`))
+              .map(([path, { length }]) => ({
+                file: path.split('/').slice(3).join('/'),
+                size: length,
+              }))
+              .sort((a, b) => a.file.localeCompare(b.file)),
             finishedMs: session?.state === 'finished' ? session.durationMs : null,
           }
         })

@@ -148,7 +148,9 @@ export const id = {
   voiceReadOnlyNote: 'Catatan ini dibuat dengan versi yang lebih baru. Hanya bisa dibaca.',
   voiceDamaged: 'Sebagian file catatan rusak. Yang bisa dibaca telah dibuka.',
   voiceLeftOut:
-    'Satu rekaman tambahan tidak dapat dibaca dan dilewatkan. Rekaman itu masih ada di antara rekaman yang belum disimpan di layar beranda.',
+    'Sebagian suara rekaman tidak dapat dibaca dan dilewatkan. Suara itu tidak dihapus: masih ada di antara rekaman yang belum disimpan di layar beranda.',
+  voiceMended:
+    'Bagian awal file rekaman rusak dan telah dipulihkan. Bagian yang sangat singkat di tempat yang rusak mungkin hilang.',
   voiceSoundMissing:
     'File asli diubah atau dihapus, jadi sebagian suara sebelumnya tidak dapat disimpan.',
   voiceChangedElsewhere: 'File ini diubah di tempat lain. Catatan Anda disimpan sebagai file baru.',
@@ -165,6 +167,7 @@ export const id = {
   voiceOpening: 'Membuka',
   voiceHomeUnsaved: 'Rekaman belum disimpan',
   voiceHomeAddedTo: 'Sambungan dari {name}',
+  voiceHomeUnread: 'Ada suara yang tak terbaca',
   voiceHomeParts: '{count} rekaman',
   voiceHomeBeingLooked: 'Sedang diperiksa',
   voiceHomeOpen: 'Buka',
@@ -236,6 +239,7 @@ export const id = {
   voiceWhyNoEngine: 'Ponsel ini tidak dapat mentranskripsikan ucapan',
   voiceWhyNotWritten: 'Hanya setelah semuanya ditranskripsikan',
   voiceWhyNotSaved: 'Simpan catatan dahulu',
+  voiceWhyUnread: 'Ada suara yang tidak dapat dibaca',
   voiceAgain: 'Transkripsikan lagi',
   voiceAgainTitle: 'Transkripsikan lagi?',
   voiceAgainText:

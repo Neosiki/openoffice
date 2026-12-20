@@ -237,6 +237,7 @@ export const noteScreenOf = (change: Partial<NoteScreen> = {}): NoteScreen => ({
   readOnly: false,
   issues: null,
   leftOut: false,
+  mendedSound: false,
   unsavedSound: 'recording',
   justRecorded: true,
   ...change,

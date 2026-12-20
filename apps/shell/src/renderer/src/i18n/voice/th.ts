@@ -7,6 +7,7 @@ export const th = {
   unsavedTitle: 'เสียงที่ยังไม่ได้บันทึก',
   recordedOn: 'อัดเมื่อ {when}',
   addedTo: 'อัดต่อท้าย {name}',
+  unread: 'มีเสียงที่อ่านไม่ได้',
   checking: 'กำลังตรวจสอบ',
   open: 'เปิด',
   delete: 'ลบ',

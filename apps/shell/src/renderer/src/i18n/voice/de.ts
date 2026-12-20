@@ -7,6 +7,7 @@ export const de = {
   unsavedTitle: 'Nicht gespeicherte Aufnahmen',
   recordedOn: 'Aufgenommen: {when}',
   addedTo: 'An {name} angehängt',
+  unread: 'Ton teilweise nicht lesbar',
   checking: 'Wird geprüft',
   open: 'Öffnen',
   delete: 'Löschen',

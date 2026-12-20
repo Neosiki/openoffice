@@ -7,6 +7,7 @@ export const it = {
   unsavedTitle: 'Registrazioni non salvate',
   recordedOn: 'Registrato: {when}',
   addedTo: 'Registrato di seguito a {name}',
+  unread: 'Contiene suono illeggibile',
   checking: 'Controllo in corso',
   open: 'Apri',
   delete: 'Elimina',

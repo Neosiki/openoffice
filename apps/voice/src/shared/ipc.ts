@@ -153,6 +153,8 @@ export interface NoteScreen {
    * the list of unsaved recordings.
    */
   leftOut: boolean
+  /** The head of a sound file was written anew; a moment of it may be missing. */
+  mendedSound: boolean
   /** Sound that is in no file yet: a new recording, or one added to a note that was there before. */
   unsavedSound: 'recording' | 'append' | null
   /** A recording just ended: ask what becomes of it. */

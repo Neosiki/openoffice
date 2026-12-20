@@ -247,11 +247,53 @@ describe('sound that cannot be read', () => {
     // The person is told as soon as nothing more important is.
     await until(() => phone.hearing)
     await act(async () => phone.hear(SAID))
-    await until(() => text().includes('저장하지 않은 녹음에 남아 있습니다'))
+    await until(() => text().includes('저장하지 않은 녹음에 그대로 두었습니다'))
+    // Deleting the sound of the note would not say why it cannot be done.
+    await press('editor-more-btn')
+    expect(byId('editor-more-voice-delete-sound')!.textContent).toContain(
+      '읽지 못한 소리가 남아 있습니다',
+    )
     await goHome()
     await openApp()
     await until(() => byId('voice-home-unsaved'))
+    expect(byId('voice-home-unsaved')!.textContent).toContain('읽지 못한 소리 있음')
     expect(phone.files.has(lost)).toBe(true)
+  })
+})
+
+describe('a recording file whose head was mended', () => {
+  for (const [file, stays] of [
+    ['0001.damaged', false],
+    ['0002.damaged', true],
+  ] as const) {
+    it(`${stays ? 'stays when its pair is not in the note' : 'goes with its pair'}: ${file}`, async () => {
+      await openApp()
+      await record()
+      const kept = `voice/sessions/${phone.session!}/audio/${file}`
+      phone.files.set(kept, new Uint8Array(20_000))
+      await press('voice-finish')
+      await until(() => byId('voice-settle'))
+      await press('voice-settle-save')
+      await until(() => phone.documents.get('saved')?.bytes && !byId('voice-settle'))
+      await until(() => phone.hearing)
+      await act(async () => phone.hear(SAID))
+      await until(() => text().includes('시작합시다.'))
+      await settle(300)
+      expect(phone.files.has(kept)).toBe(stays)
+      if (stays) expect(text()).toContain('저장하지 않은 녹음에 그대로 두었습니다')
+    })
+  }
+
+  it('is said before the note is saved', async () => {
+    await openApp()
+    await record()
+    phone.files.set(`voice/sessions/${phone.session!}/audio/0001.damaged`, new Uint8Array(20_000))
+    await press('voice-finish')
+    await until(() => byId('voice-settle'))
+    await press('voice-settle-later')
+    await until(() => phone.hearing)
+    await act(async () => phone.hear(SAID))
+    await until(() => text().includes('되살려 열었습니다'))
   })
 })
 
