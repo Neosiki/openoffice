@@ -11,7 +11,7 @@ import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import { External, buildExtensions, setSourceVisible } from './cm-setup'
-import { base64Decorations, refreshBase64Decorations } from './cm-perf'
+import { base64Decorations, refreshBase64Decorations, startTagEnd } from './cm-perf'
 import { addAiRanges, aiHighlightField, clearAiRanges } from './cm-highlight'
 import { cmFindTarget } from './find-target'
 import { useI18n } from '../i18n/locale'
@@ -295,8 +295,12 @@ export const SourceEditor = memo(
           let b = Math.max(a, Math.min(to, len))
           if (!focus && b - a > 8192) {
             const head = view.state.sliceDoc(a, Math.min(len, a + 512))
-            const gt = head.indexOf('>')
+            const gt = startTagEnd(head)
             b = gt >= 0 ? a + gt + 1 : a + Math.min(512, b - a)
+            // a selection that ends inside a folded payload would open it
+            view.state.field(base64Decorations, false)?.between(b, b, (from, to) => {
+              if (from < b && b < to) b = from
+            })
           }
           view.dispatch({
             selection: { anchor: a, head: b },

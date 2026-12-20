@@ -7,6 +7,7 @@ import {
   base64Decorations,
   base64FoldExtension,
   refreshBase64Decorations,
+  startTagEnd,
 } from '../src/renderer/source/cm-perf'
 import { SourceEditor, type SourceEditorHandle } from '../src/renderer/source/SourceEditor'
 import { LocaleProvider, t } from '../src/renderer/i18n/locale'
@@ -337,5 +338,43 @@ describe('HTML source editor performance and correctness', () => {
     const afterFirst = widgets(inFirst)
     expect(afterFirst[0]).not.toBe(before[0])
     expect(afterFirst[1]).toBe(before[1])
+  })
+
+  it('finds where a start tag ends past a > inside a quoted attribute value', () => {
+    expect(startTagEnd('<p>text</p>')).toBe(2)
+    expect(startTagEnd('<section data-note="a > b" class="hero">x')).toBe(39)
+    expect(startTagEnd("<a title='1 > 0' href=x>y")).toBe(23)
+    expect(startTagEnd('<a onclick="if (a > b) go(\'>\')">y')).toBe(31)
+    // the tag does not end inside the text handed over
+    expect(startTagEnd('<img src="data:image/png;base64,AAAA')).toBe(-1)
+    expect(startTagEnd('<div class="hero"')).toBe(-1)
+  })
+
+  it('shows a large element by selecting its whole start tag, and leaves a folded payload folded', () => {
+    const ref = { current: null as SourceEditorHandle | null }
+    const image = `<img alt="chart" src="data:image/png;base64,${'A'.repeat(20_000)}">`
+    const section = `<section data-note="a > b" class="hero">${'<p>row</p>'.repeat(1200)}</section>`
+    const doc = `<body>\n${image}\n${section}\n</body>`
+    const { container } = mount(
+      createElement(SourceEditor, {
+        ref,
+        className: 'source-editor',
+        initialText: doc,
+        onChange: () => {},
+        onCursor: () => {},
+      }),
+    )
+    expect(container.querySelectorAll('.cm-base64-badge')).toHaveLength(1)
+
+    const sectionAt = doc.indexOf('<section')
+    act(() => ref.current?.revealRange(sectionAt, sectionAt + section.length, false))
+    expect(ref.current?.getSelection()?.text).toBe('<section data-note="a > b" class="hero">')
+
+    // the image's start tag is the whole element and runs past the part that is looked at:
+    // the selection stops in front of the payload rather than inside it
+    const imageAt = doc.indexOf('<img')
+    act(() => ref.current?.revealRange(imageAt, imageAt + image.length, false))
+    expect(ref.current?.getSelection()?.text).toBe('<img alt="chart" src="data:image/png;base64,')
+    expect(container.querySelectorAll('.cm-base64-badge')).toHaveLength(1)
   })
 })

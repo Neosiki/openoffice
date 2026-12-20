@@ -142,6 +142,25 @@ export const base64Decorations = StateField.define<DecorationSet>({
   },
 })
 
+/**
+ * Offset of the `>` that closes the start tag `text` begins with, or -1 when the tag does not
+ * end within it. A `>` inside a quoted attribute value (`title="a > b"`) is part of the value.
+ */
+export function startTagEnd(text: string): number {
+  let quote = 0
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (quote !== 0) {
+      if (code === quote) quote = 0
+    } else if (code === 34 /* " */ || code === 39 /* ' */) {
+      quote = code
+    } else if (code === 62 /* > */) {
+      return i
+    }
+  }
+  return -1
+}
+
 export function base64FoldExtension(): Extension {
   return [
     base64Decorations,
