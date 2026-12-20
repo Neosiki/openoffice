@@ -19,8 +19,8 @@ class CopyArgs {
     lateinit var uri: String
     lateinit var to: String
 
-    /** Bytes that may be written. */
-    var most: Long = 0
+    /** Bytes that are left free. */
+    var spare: Long = 0
 }
 
 @InvokeArg
@@ -91,7 +91,7 @@ class IeumSoundsPlugin(activity: Activity) : Plugin(activity) {
         val copy = SoundCopy()
         copies[args.to] = copy
         work.execute {
-            val text = copy.run(app.contentResolver, Uri.parse(args.uri), to, args.most)
+            val text = copy.run(app.contentResolver, Uri.parse(args.uri), to, args.spare)
             copies.remove(args.to, copy)
             say(invoke, text)
         }

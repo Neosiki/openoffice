@@ -3,11 +3,13 @@ package com.ieumoffice.mobile.plugin.voice
 import android.content.ContentResolver
 import android.net.Uri
 import java.io.File
-import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
-/** One copy of a picked file into the app's cache, which can be stopped at any time. */
+/**
+ * One copy of a picked file into the app's cache, which can be stopped at any time. The file comes out
+ * of another app, which may fail in any way there is.
+ */
 internal class SoundCopy {
     @Volatile private var stopped = false
     @Volatile private var input: InputStream? = null
@@ -19,22 +21,20 @@ internal class SoundCopy {
     }
 
     /**
-     * `{"ok":bytes}`, or `why`: stopped, gone (it cannot be read), disk (more than [most] bytes, or they
-     * cannot be written). Then nothing is left at [to].
+     * `{"ok":bytes}`, or `why`: stopped, gone (it cannot be read), disk (less than [spare] bytes would be
+     * free, or they cannot be written). Then nothing is left at [to].
      */
-    fun run(resolver: ContentResolver, uri: Uri, to: File, most: Long): String {
+    fun run(resolver: ContentResolver, uri: Uri, to: File, spare: Long): String {
         val from = try {
             resolver.openInputStream(uri)
-        } catch (_: IOException) {
-            null
-        } catch (_: SecurityException) {
+        } catch (_: Exception) {
             null
         }
         input = from
         val why = when {
             stopped -> "stopped"
             from == null -> "gone"
-            else -> pour(from, to, most)
+            else -> pour(from, to, spare)
         }
         close(from)
         if (why == null) return """{"ok":${to.length()}}"""
@@ -43,28 +43,27 @@ internal class SoundCopy {
     }
 
     /** Null when all of it is there. */
-    private fun pour(from: InputStream, to: File, most: Long): String? {
+    private fun pour(from: InputStream, to: File, spare: Long): String? {
         val out: OutputStream = try {
             to.outputStream()
-        } catch (_: IOException) {
+        } catch (_: Exception) {
             return "disk"
         }
         try {
             val piece = ByteArray(PIECE)
-            var left = most
             while (true) {
+                // Others write as well, a recording among them.
+                if (to.usableSpace < spare + PIECE) return "disk"
                 val n = try {
                     from.read(piece)
-                } catch (_: IOException) {
+                } catch (_: Exception) {
                     return if (stopped) "stopped" else "gone"
                 }
                 if (stopped) return "stopped"
                 if (n < 0) return null
-                left -= n
-                if (left < 0) return "disk"
                 try {
                     out.write(piece, 0, n)
-                } catch (_: IOException) {
+                } catch (_: Exception) {
                     return "disk"
                 }
             }
@@ -82,6 +81,6 @@ internal class SoundCopy {
     }
 
     private companion object {
-        const val PIECE = 1 shl 16
+        const val PIECE = 1 shl 18
     }
 }

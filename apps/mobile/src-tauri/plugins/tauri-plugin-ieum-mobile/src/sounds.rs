@@ -90,10 +90,10 @@ pub type Answer<T> = Result<T, SoundRefusal>;
 pub trait NativeSoundsBridge: Send + Sync {
     /// Whether sound files can be opened now.
     fn ready(&self) -> Answer<()>;
-    /// Copies a file that the person picked to a place in the app's cache. It writes `most` bytes at
-    /// most, and refuses a longer file with [`SoundRefusal::Disk`]. Then there may be something left.
-    fn copy(&self, uri: &str, to: &Path, most: u64) -> Answer<u64>;
-    /// Ends a copy, where the system lets it. Elsewhere that goes on until it is done.
+    /// Copies a file that the person picked to a place in the app's cache. Before less than `spare`
+    /// bytes are free it ends with [`SoundRefusal::Disk`]. Then there may be something left.
+    fn copy(&self, uri: &str, to: &Path, spare: u64) -> Answer<u64>;
+    /// Ends a copy, also one that nobody waits for any more.
     fn stop_copy(&self, to: &Path);
     /// Takes the file [`PICKED`] of a note's folder into the note. On any refusal nothing of it is left.
     fn prepare(&self, folder: &Path) -> Answer<Prepared>;
@@ -135,7 +135,7 @@ pub struct HostSoundsBridge {
     pub stopped: Mutex<Vec<PathBuf>>,
 }
 
-/// Copies a file: where from, where to, and how many bytes at most.
+/// Copies a file: where from, where to, and how many bytes are left free.
 pub type Copies = Arc<dyn Fn(&str, &Path, u64) -> Answer<u64> + Send + Sync>;
 
 impl NativeSoundsBridge for HostSoundsBridge {
@@ -146,9 +146,9 @@ impl NativeSoundsBridge for HostSoundsBridge {
             .ok_or(SoundRefusal::NotAvailable)
     }
 
-    fn copy(&self, uri: &str, to: &Path, most: u64) -> Answer<u64> {
+    fn copy(&self, uri: &str, to: &Path, spare: u64) -> Answer<u64> {
         let copies = self.copies.as_ref().ok_or(SoundRefusal::NotAvailable)?;
-        copies(uri, to, most)
+        copies(uri, to, spare)
     }
 
     fn stop_copy(&self, to: &Path) {
@@ -205,6 +205,7 @@ pub fn free_space(_: &Path) -> Option<u64> {
 #[cfg(all(target_os = "ios", ieum_voice))]
 pub struct LinkedSoundsBridge {
     pub copies: Copies,
+    pub stop_copies: Arc<dyn Fn(&Path) + Send + Sync>,
 }
 
 #[cfg(all(target_os = "ios", ieum_voice))]
@@ -259,12 +260,13 @@ mod linked {
             }
         }
 
-        fn copy(&self, uri: &str, to: &Path, most: u64) -> Answer<u64> {
-            (self.copies)(uri, to, most)
+        fn copy(&self, uri: &str, to: &Path, spare: u64) -> Answer<u64> {
+            (self.copies)(uri, to, spare)
         }
 
-        /// The file plugin cannot be interrupted. It ends at the most it may write.
-        fn stop_copy(&self, _: &Path) {}
+        fn stop_copy(&self, to: &Path) {
+            (self.stop_copies)(to);
+        }
 
         fn prepare(&self, folder: &Path) -> Answer<Prepared> {
             let folder = path(folder)?;

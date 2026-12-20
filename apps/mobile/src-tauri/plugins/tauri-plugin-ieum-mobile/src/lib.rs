@@ -292,18 +292,58 @@ mod mobile_bridge {
         NativeFsError::new(NativeFsErrorKind::IoError, e.detail)
     }
 
-    /// Copies a picked sound, but not more than it may. The file plugin stops at the bytes it is told,
-    /// so a byte more than that says that the file is longer.
     #[cfg(all(target_os = "ios", ieum_voice))]
-    pub fn copies_up_to<R: Runtime>(handle: PluginHandle<R>) -> crate::sounds::Copies {
-        use crate::sounds::SoundRefusal;
-        std::sync::Arc::new(move |uri, to, most| {
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct SoundCopyArgs<'a> {
+        uri: &'a str,
+        path: &'a str,
+        max_bytes: u64,
+        keep_free: u64,
+    }
+
+    /// Copies a picked sound with the file plugin (`copyUriToFile` in `IeumFilePlugin.swift`), which
+    /// looks at what is left free for every piece. It is also told how much there is now: it stops at the
+    /// bytes it is told, so one more than that says that the file is longer.
+    #[cfg(all(target_os = "ios", ieum_voice))]
+    pub fn sound_copies<R: Runtime>(handle: PluginHandle<R>) -> crate::sounds::Copies {
+        use crate::sounds::{SoundRefusal, free_space};
+        std::sync::Arc::new(move |uri, to, spare| {
             let path = path_arg(to).map_err(|_| SoundRefusal::Failed)?;
-            let max_bytes = Some(most.saturating_add(1));
-            let args = UriPathArgs { uri, path, max_bytes };
+            let free = to.parent().and_then(free_space).unwrap_or(0);
+            let most = free.saturating_sub(spare);
+            if most == 0 {
+                return Err(SoundRefusal::Disk);
+            }
+            let args = SoundCopyArgs {
+                uri,
+                path,
+                max_bytes: most.saturating_add(1),
+                keep_free: spare,
+            };
             let copied = handle.run_mobile_plugin::<SizeResp>("copyUriToFile", args);
-            let size = copied.map_err(map_invoke_err).map_err(|_| SoundRefusal::Gone)?.size;
-            if size > most { Err(SoundRefusal::Disk) } else { Ok(size) }
+            let size = copied.map_err(|e| {
+                let why = e.to_string();
+                if why.contains("NO_ROOM") {
+                    SoundRefusal::Disk
+                } else if why.contains("STOPPED") {
+                    SoundRefusal::Stopped
+                } else {
+                    SoundRefusal::Gone
+                }
+            })?;
+            if size.size > most { Err(SoundRefusal::Disk) } else { Ok(size.size) }
+        })
+    }
+
+    /// Ends such a copy at its next piece.
+    #[cfg(all(target_os = "ios", ieum_voice))]
+    pub fn sound_copies_end<R: Runtime>(
+        handle: PluginHandle<R>,
+    ) -> std::sync::Arc<dyn Fn(&Path) + Send + Sync> {
+        std::sync::Arc::new(move |to| {
+            let args = serde_json::json!({ "path": to });
+            let _ = handle.run_mobile_plugin::<serde_json::Value>("stopCopy", args);
         })
     }
 
@@ -1060,7 +1100,10 @@ pub struct MobileSoundsBridgeHandle {
 
 /// What the iPhone copies picked sounds with: the file plugin, from `init_file()` for `init_sounds()`.
 #[cfg(all(target_os = "ios", ieum_voice))]
-struct SoundCopies(crate::sounds::Copies);
+struct SoundCopies {
+    copies: crate::sounds::Copies,
+    stop_copies: Arc<dyn Fn(&std::path::Path) + Send + Sync>,
+}
 
 /// Returns the active file/share bridge registered by `init_file()`, or a host stub in tests.
 pub fn resolve_file_bridge<R: Runtime>(app: &AppHandle<R>) -> Arc<dyn NativeFileBridge> {
@@ -1139,7 +1182,10 @@ pub fn init_file<R: Runtime>() -> TauriPlugin<R> {
             let file_bridge: Arc<dyn NativeFileBridge> = {
                 let file_handle = api.register_ios_plugin(init_plugin_ieum_file)?;
                 #[cfg(ieum_voice)]
-                app.manage(SoundCopies(mobile_bridge::copies_up_to(file_handle.clone())));
+                app.manage(SoundCopies {
+                    copies: mobile_bridge::sound_copies(file_handle.clone()),
+                    stop_copies: mobile_bridge::sound_copies_end(file_handle.clone()),
+                });
                 Arc::new(mobile_bridge::MobilePluginFileBridge::new(file_handle))
             };
             #[cfg(not(mobile))]
@@ -1279,8 +1325,11 @@ pub fn init_sounds<R: Runtime>() -> TauriPlugin<R> {
             #[cfg(all(target_os = "ios", ieum_voice))]
             let sounds_bridge: Arc<dyn NativeSoundsBridge> = {
                 let _ = api;
-                let copies = app.state::<SoundCopies>().0.clone();
-                Arc::new(crate::sounds::LinkedSoundsBridge { copies })
+                let with = app.state::<SoundCopies>();
+                Arc::new(crate::sounds::LinkedSoundsBridge {
+                    copies: with.copies.clone(),
+                    stop_copies: with.stop_copies.clone(),
+                })
             };
             #[cfg(not(any(target_os = "android", all(target_os = "ios", ieum_voice))))]
             let sounds_bridge: Arc<dyn NativeSoundsBridge> = {
@@ -1316,7 +1365,7 @@ mod android_sounds {
     struct CopyArgs<'a> {
         uri: &'a str,
         to: &'a Path,
-        most: u64,
+        spare: u64,
     }
 
     #[derive(Serialize)]
@@ -1348,13 +1397,13 @@ mod android_sounds {
             said.map(drop).map_err(|_| SoundRefusal::NotAvailable)
         }
 
-        fn copy(&self, uri: &str, to: &Path, most: u64) -> Answer<u64> {
-            read_answer(&self.ask("copy", CopyArgs { uri, to, most })?)
+        fn copy(&self, uri: &str, to: &Path, spare: u64) -> Answer<u64> {
+            read_answer(&self.ask("copy", CopyArgs { uri, to, spare })?)
         }
 
         fn stop_copy(&self, to: &Path) {
-            let (uri, most) = ("", 0);
-            let args = CopyArgs { uri, to, most };
+            let (uri, spare) = ("", 0);
+            let args = CopyArgs { uri, to, spare };
             let _ = self.handle.run_mobile_plugin::<serde_json::Value>("stopCopy", args);
         }
 
