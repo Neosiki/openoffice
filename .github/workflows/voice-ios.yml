@@ -1,0 +1,74 @@
+name: Voice recorder (iPhone)
+
+# The iPhone recorder of the voice notes, which no Windows or Linux machine can build: its tests on a
+# simulator with a known sound in the microphone's place, and the recorder inside the whole app.
+# Uses no secret and publishes nothing.
+
+on:
+  push:
+    branches: ['ci/voice-ios']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voice-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VOICE: apps/mobile/src-tauri/plugins/tauri-plugin-ieum-mobile/ios/Voice
+
+jobs:
+  recorder:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch, 2026-07
+        with:
+          toolchain: stable
+      - name: Test the recorder
+        run: $VOICE/test.sh "$RUNNER_TEMP/voice"
+      - name: Keep the logs and the notes
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: voice-ios-recorder
+          path: |
+            ${{ runner.temp }}/voice/*.log
+            ${{ runner.temp }}/voice/notes/**/session.json
+          retention-days: 7
+
+  app:
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable branch, 2026-07
+        with:
+          toolchain: stable
+          targets: aarch64-apple-ios-sim,aarch64-apple-ios
+      - run: npm ci
+      - name: Run the recorder inside the app
+        run: $VOICE/app-test.sh "$RUNNER_TEMP/voice"
+      - name: Keep the logs and the notes
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: voice-ios-app
+          path: |
+            ${{ runner.temp }}/voice/*.log
+            ${{ runner.temp }}/voice/*.png
+            ${{ runner.temp }}/voice/*.ips
+            ${{ runner.temp }}/voice/app-notes/**/session.json
+          retention-days: 7

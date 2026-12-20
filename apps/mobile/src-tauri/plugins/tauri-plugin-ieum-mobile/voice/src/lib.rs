@@ -7,6 +7,9 @@
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(not(target_os = "android"))]
+pub mod c_api;
 pub mod clock;
 mod disk;
 pub mod driver;
+pub mod registry;
