@@ -11,6 +11,7 @@ use ieum_voice_core::machine::LOW_AT_START;
 use crate::clock;
 use crate::driver::Next;
 use crate::registry::{self, DAMAGED, Why, safely};
+use crate::sounds::{self, door};
 
 /// # Safety
 /// `s` is null or a C string that lives as long as the caller's call.
@@ -149,6 +150,44 @@ pub extern "C" fn ieum_voice_low_at_start() -> u64 {
 #[unsafe(no_mangle)]
 pub extern "C" fn ieum_voice_boot_ms() -> i64 {
     clock::system().boot_ms
+}
+
+// What follows is called by the app's own Rust (`src/sounds.rs` of the plugin).
+
+/// [`door::prepare`]
+///
+/// # Safety
+/// `folder` is a C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ieum_sounds_prepare(folder: *const c_char) -> *mut c_char {
+    // SAFETY: the caller's promise.
+    give(&door::prepare(unsafe { text(folder) }.unwrap_or("")))
+}
+
+/// [`door::progress`]
+#[unsafe(no_mangle)]
+pub extern "C" fn ieum_sounds_progress() -> *mut c_char {
+    give(&door::progress())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ieum_sounds_stop() {
+    sounds::stop();
+}
+
+/// [`door::play`]
+///
+/// # Safety
+/// All three are C strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ieum_sounds_play(
+    data: *const c_char,
+    what: *const c_char,
+    to: *const c_char,
+) -> *mut c_char {
+    // SAFETY: the caller's promise.
+    let read = |s| unsafe { text(s) }.unwrap_or("");
+    give(&door::play(read(data), read(what), read(to)))
 }
 
 /// # Safety

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests voice notes for the iPhone on a Mac with Xcode: records on a simulator with a known sound in
-# the microphone's place and measures what is missing from the notes, fetches the models and writes a
-# spoken sentence down, and builds it all for a real iPhone. Needs CMake.
+# the microphone's place and measures what is missing from the notes, opens sound files of every kind,
+# fetches the models and writes a spoken sentence down, and builds it all for a real iPhone. Needs CMake.
 # usage: test.sh <folder for the results>
 set -euo pipefail
 out=$(mkdir -p "$1" && cd "$1" && pwd)
@@ -47,6 +47,14 @@ echo "== simulator"
 libraries aarch64-apple-ios-sim
 udid=${IEUM_SIMULATOR:-$(xcrun simctl list devices available -j |
   python3 -c 'import json,sys; print([d["udid"] for r,l in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in l if d["name"].startswith("iPhone")][-1])')}
+
+echo "== sound files, with the decoder of the system"
+xcrun simctl bootstatus "$udid" -b
+(cd "$root/packages/voice-recorder/native" &&
+  CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUNNER="xcrun simctl spawn $udid" \
+    cargo test --locked --target aarch64-apple-ios-sim -p ieum-voice-core --test aac --test formats -- \
+    --nocapture --test-threads=2)
+
 cd "$here"
 xcodebuild -list 2>&1 | tail -8
 notes=$out/notes

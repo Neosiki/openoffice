@@ -5,12 +5,14 @@ pub mod held;
 pub mod input_access;
 pub mod recorder;
 pub mod scan;
+pub mod sounds;
 pub mod transcribe;
 
 use crate::auth::{HostAuthBridge, NativeAuthBridge};
 use crate::fs::{HostFileBridge, NativeFileBridge};
 use crate::recorder::{HostRecorderBridge, NativeRecorderBridge};
 use crate::scan::{HostScanBridge, NativeScanBridge};
+use crate::sounds::{HostSoundsBridge, NativeSoundsBridge};
 use crate::transcribe::{HostHearingBridge, NativeHearingBridge};
 use std::sync::Arc;
 use tauri::{
@@ -1036,6 +1038,11 @@ pub struct MobileHearingBridgeHandle {
     pub hearing_bridge: Arc<dyn NativeHearingBridge>,
 }
 
+/// Managed wrapper holding the platform-selected native bridge that opens sound files.
+pub struct MobileSoundsBridgeHandle {
+    pub sounds_bridge: Arc<dyn NativeSoundsBridge>,
+}
+
 /// Returns the active file/share bridge registered by `init_file()`, or a host stub in tests.
 pub fn resolve_file_bridge<R: Runtime>(app: &AppHandle<R>) -> Arc<dyn NativeFileBridge> {
     app.try_state::<MobileFileBridgeHandle>()
@@ -1071,6 +1078,13 @@ pub fn resolve_hearing_bridge<R: Runtime>(app: &AppHandle<R>) -> Arc<dyn NativeH
         .unwrap_or_else(|| Arc::new(HostHearingBridge::default()))
 }
 
+/// Returns the active bridge registered by `init_sounds()`, or a host stub in tests.
+pub fn resolve_sounds_bridge<R: Runtime>(app: &AppHandle<R>) -> Arc<dyn NativeSoundsBridge> {
+    app.try_state::<MobileSoundsBridgeHandle>()
+        .map(|s| s.sounds_bridge.clone())
+        .unwrap_or_else(|| Arc::new(HostSoundsBridge::default()))
+}
+
 #[cfg(target_os = "ios")]
 tauri::ios_plugin_binding!(init_plugin_ieum_file);
 #[cfg(target_os = "ios")]
@@ -1081,12 +1095,13 @@ tauri::ios_plugin_binding!(init_plugin_ieum_scan);
 tauri::ios_plugin_binding!(init_plugin_ieum_voice);
 #[cfg(all(target_os = "ios", ieum_voice))]
 tauri::ios_plugin_binding!(init_plugin_ieum_hearing);
-// What the speech engine in `hear/` needs from the system. A Rust library cannot tell Xcode that, so
-// the request travels inside this object.
+// What the speech engine in `hear/` and the decoder in `voice/` need from the system. A Rust library
+// cannot tell Xcode that, so the request travels inside this object.
 #[cfg(all(target_os = "ios", ieum_voice))]
 core::arch::global_asm!(
     ".linker_option \"-lc++\"",
-    ".linker_option \"-framework\", \"Accelerate\""
+    ".linker_option \"-framework\", \"Accelerate\"",
+    ".linker_option \"-framework\", \"AudioToolbox\""
 );
 
 /// Initializes the native OS file/SAF/FileProvider bridge plugin (`ieum-file`).
@@ -1225,4 +1240,103 @@ pub fn init_hearing<R: Runtime>() -> TauriPlugin<R> {
             Ok(())
         })
         .build()
+}
+
+/// Initializes the plugin that opens sound files (`ieum-voice-sounds`). A build without voice notes
+/// answers that it is not available.
+pub fn init_sounds<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("ieum-voice-sounds")
+        .setup(|app, api| {
+            #[cfg(target_os = "android")]
+            let sounds_bridge: Arc<dyn NativeSoundsBridge> = {
+                let handle = api.register_android_plugin(
+                    "com.ieumoffice.mobile.plugin.voice",
+                    "IeumSoundsPlugin",
+                )?;
+                Arc::new(android_sounds::AndroidSoundsBridge::new(handle))
+            };
+            #[cfg(all(target_os = "ios", ieum_voice))]
+            let sounds_bridge: Arc<dyn NativeSoundsBridge> = {
+                let _ = api;
+                Arc::new(crate::sounds::LinkedSoundsBridge)
+            };
+            #[cfg(not(any(target_os = "android", all(target_os = "ios", ieum_voice))))]
+            let sounds_bridge: Arc<dyn NativeSoundsBridge> = {
+                let _ = api;
+                Arc::new(HostSoundsBridge::default())
+            };
+            app.manage(MobileSoundsBridgeHandle { sounds_bridge });
+            Ok(())
+        })
+        .build()
+}
+
+#[cfg(target_os = "android")]
+mod android_sounds {
+    use crate::sounds::{
+        Answer, NativeSoundsBridge, Prepared, Progress, SoundRefusal, SoundStretch, read_answer,
+        read_done,
+    };
+    use serde::{Deserialize, Serialize};
+    use std::path::Path;
+    use tauri::{Runtime, plugin::PluginHandle};
+
+    pub struct AndroidSoundsBridge<R: Runtime> {
+        handle: PluginHandle<R>,
+    }
+
+    #[derive(Deserialize)]
+    struct Said {
+        text: String,
+    }
+
+    #[derive(Serialize)]
+    struct PrepareArgs<'a> {
+        folder: &'a Path,
+    }
+
+    #[derive(Serialize)]
+    struct PlayArgs<'a> {
+        data: &'a Path,
+        what: String,
+        to: &'a Path,
+    }
+
+    impl<R: Runtime> AndroidSoundsBridge<R> {
+        pub fn new(handle: PluginHandle<R>) -> Self {
+            Self { handle }
+        }
+
+        fn ask(&self, command: &str, args: impl Serialize) -> Answer<String> {
+            let said = self.handle.run_mobile_plugin::<Said>(command, args);
+            said.map(|s| s.text).map_err(|e| {
+                // The only word it refuses with by itself.
+                if e.to_string().trim_end().ends_with("not-available") {
+                    SoundRefusal::NotAvailable
+                } else {
+                    SoundRefusal::Failed
+                }
+            })
+        }
+    }
+
+    impl<R: Runtime> NativeSoundsBridge for AndroidSoundsBridge<R> {
+        fn prepare(&self, folder: &Path) -> Answer<Prepared> {
+            read_answer(&self.ask("prepare", PrepareArgs { folder })?)
+        }
+
+        fn progress(&self) -> Progress {
+            let said = self.ask("progress", ()).unwrap_or_default();
+            serde_json::from_str(&said).unwrap_or_default()
+        }
+
+        fn stop(&self) {
+            let _ = self.handle.run_mobile_plugin::<serde_json::Value>("stop", ());
+        }
+
+        fn play(&self, data: &Path, what: &SoundStretch, to: &Path) -> Answer<()> {
+            let what = serde_json::to_string(what).map_err(|_| SoundRefusal::Failed)?;
+            read_done(&self.ask("play", PlayArgs { data, what, to })?)
+        }
+    }
 }

@@ -21,6 +21,7 @@ let package = Package(
                 .linkedLibrary("ieum_voice_hear"),
                 .linkedLibrary("c++"),
                 .linkedFramework("Accelerate"),
+                .linkedFramework("AudioToolbox"),
             ]
         ),
     ]

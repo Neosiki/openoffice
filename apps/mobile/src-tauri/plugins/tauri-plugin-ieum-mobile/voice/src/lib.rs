@@ -13,3 +13,4 @@ pub mod clock;
 mod disk;
 pub mod driver;
 pub mod registry;
+pub mod sounds;

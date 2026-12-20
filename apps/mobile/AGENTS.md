@@ -281,7 +281,7 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 배포 전이다. 공개 스위치는 `voice-release.json`이고, 꺼져 있으면 스토어용 빌드에 마이크 권한, 녹음 서비스, 녹음 라이브러리가 모두 들어가지 않는다(`android/build.gradle.kts`, 플러그인 `build.rs`, `apply-native-config.mjs`가 함께 읽는다). 디버그 빌드에는 늘 들어간다.
 
 - **녹음의 규칙은 `packages/voice-recorder/native/core`에 있다.** 끊김, 묻기, 마이크 바꾸기, 디스크를 Kotlin에서 다시 판단하지 않는다. Kotlin(`android/…/plugin/voice/`)은 마이크를 열고 닫고, 알림을 띄우고, 전화와 장치를 core에 알리기만 한다.
-- **녹음은 `:recorder` 프로세스의 `VoiceRecorderService`가 한다.** 그 프로세스는 작은 라이브러리 하나(`libieum_voice_mobile.so`, 플러그인의 `voice/`)만 올린다. 앱 라이브러리, 웹뷰, 받아쓰기 엔진, 소리 파일 풀기를 거기 넣지 않는다.
+- **녹음은 `:recorder` 프로세스의 `VoiceRecorderService`가 한다.** 그 프로세스는 작은 라이브러리 하나(`libieum_voice_mobile.so`, 플러그인의 `voice/`)만 올린다. 앱 라이브러리, 웹뷰, 받아쓰기 엔진을 거기 넣지 않는다. 같은 라이브러리에 든 소리 파일 열기(`voice/src/sounds.rs`)도 `:recorder`에서는 부르지 않는다.
 - `voice/src/driver.rs`가 core의 고리를 돈다. 마이크 스레드는 소리를 넘기기만 하고 디스크를 기다리지 않는다. core가 패닉하면 같은 폴더의 새 소리 파일로 이어 간다. 그래서 이 라이브러리만 `panic = "unwind"`다.
 - **Android 11부터 마이크 서비스는 앱이 앞에 있을 때만 시작된다.** 그래서 멈춤과 기다림 동안에도 서비스를 끝내지 않는다. 녹음 프로세스가 죽으면 앞에 있는 앱(`RecorderLink`)이 바로 다시 띄우고, 앱이 뒤에 있으면 알림을 눌러(`ResumeActivity`) 앱을 열 때 잇는다. 알림 없이 앱을 새로 열었으면 저절로 잇지 않고 `interrupted`로 알린다. 서비스를 끝낼 때는 꼭 시작 번호를 준다(`stopSelf(lastStart)`). 죽은 뒤 시스템이 옛 시작 요청을 다시 넘기는데, 번호 없이 끝내면 새로 이은 녹음까지 끝난다.
 - 마이크는 `setPrivacySensitive(true)`로 연다. 빼면 다른 앱이 마이크를 켜는 순간 녹음이 0으로 바뀐다(Android 10의 마이크 나누기 규칙).
@@ -308,6 +308,16 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 - 녹음 폴더는 백업에서 뺀다. 소리가 기기를 떠나지 않아야 한다.
 - 마이크 문구와 배경 녹음 선언은 `native-config/ios/voice-fragment.plist`이고, 언어별 문구는 `native-config/ios/<언어>.lproj/InfoPlist.voice.strings`, 개인정보 선언에 더하는 까닭은 `voice-privacy-fragment.xcprivacy`다. 셋 다 스위치가 켜진 빌드에만 들어가고, 꺼진 빌드의 파일이 지금 앱과 같은지 `tests/voice-recorder-native.test.ts`가 본다. 폴더를 더하면 프로젝트에 저절로 이어진다. 스위치가 꺼진 동안 시험하려면 `IEUM_IOS_VOICE_TEST=1`을 주고 디버그로 짓는다. 문구가 없는 앱이 마이크를 물으면 iOS가 앱을 끝내므로, 그런 앱은 `available: false`다.
 - 시험은 Mac에서만 된다: `ios/Voice/test.sh <결과 폴더>`(녹음기, 그리고 모델을 받아 말 한마디를 글로 옮기기), `ios/Voice/app-test.sh <결과 폴더>`(앱 전체, 시뮬레이터). GitHub에서는 `ci/voice-ios` 가지에 올리면 `voice-ios.yml`이 둘 다 돌린다.
+
+### 녹음 노트의 소리 파일 열기와 재생
+
+- **규칙은 PC와 같아야 한다.** `voice/src/sounds.rs`가 `apps/voice/src/main/sound-files.ts`의 일을 한다: 압축된 소리는 바이트 그대로, 나머지(wav, flac, ALAC, 영상이 든 파일, 400MB가 넘는 것, 가운데가 망가진 mp3)는 Opus로 압축한다. 파일은 끝까지 한 번 읽는다. 그래야 길이가 정확하고, 읽지 못한 부분이 있는지 안다.
+- **PC와 달리 `sound16k.tmp`가 없다.** 엔진(`hear/`)이 노트의 소리를 바로 읽는다. AAC도 core가 시스템 해독기를 불러 푼다.
+- **Android에서는 `:hearing`의 `VoiceSoundsService`에서만 푼다.** 망가뜨린 파일이 프로세스를 끝내도 앱과 녹음기는 그대로다. 그때 답은 `damaged`다. 서비스는 앱이 붙어 있는 동안만 있다. iPhone은 앱 안에서 풀고(`src/sounds.rs`가 C 함수를 바로 부른다), 녹음 중에는 열지 않는다(`recording`).
+- **Android의 AAC는 여러 프레임을 묶어 넣는다**(core의 `system/android.rs`). 하나씩 넣으면 오가는 시간 때문에 스무 배쯤 느리다. 해독기는 망가진 프레임을 만나면 그 묶음의 나머지를, 나온 소리가 65,536표본을 넘으면 넘친 것을 말없이 버린다. 그래서 묶음마다 나온 양을 센다.
+- 명령은 `src-tauri/src/commands/voice_sounds.rs`에 있다. 차례는 폴더 만들기(`gone: true`가 든 `note.json`) → `mobile_voice_import`(고르기와 복사) → `mobile_voice_import_prepare` → 답으로 `note.json`의 `audio` 쓰기다. 거절되면 폴더를 지우는 것은 화면 쪽이다. 진행은 `mobile_voice_import_state`를 물어서 안다.
+- 재생은 어떤 형식이든 `mobile_voice_sound`가 준 WAV 조각으로 한다. iOS 15의 웹뷰는 Ogg Opus를 틀지 못한다. 마지막에 튼 파일은 열어 둔 채라 첫 조각만 느리다.
+- 시험: `cargo test`(플러그인의 `voice/`에서), `cargo test --test sounds`(플러그인에서). AAC는 이 PC에서 풀 수 없어서, 시각 계산은 가짜 해독기로 시험하고(`packages/voice-recorder/native/core/tests/aac.rs`) 진짜 해독기는 core의 `formats` 시험을 기기에서 돌려 본다: `cargo test --target x86_64-linux-android --no-run`으로 만들어 `adb push`하고, 시험 파일의 자리를 `IEUM_FIXTURES`로 준다.
 
 ### 녹음 노트를 글로 옮기기
 
