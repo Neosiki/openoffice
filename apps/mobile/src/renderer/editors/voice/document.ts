@@ -539,17 +539,20 @@ export class VoiceDocument implements NoteBookForAi {
       if (conflict === 'changed-elsewhere' && !this.isBehind)
         host.showToast(host.translate('voiceChangedElsewhere'))
       const name = this.view?.title ?? ''
-      const picked = own === null ? await bridge.pickPlace(`${name}${VOICE_NOTE_EXT}`) : null
-      const path = own ?? picked?.key
-      if (!path) {
+      let soundMissing = false
+      const write = async (path: string): Promise<void> => {
+        ;({ soundMissing } = await doc.save(draftOf(history.note), path, this.tookRedo))
+      }
+      if (own !== null) await write(own)
+      const picked = own === null ? await files.savePicked(`${name}${VOICE_NOTE_EXT}`, write) : null
+      if (own === null && picked === null) {
         if (this.dirty) this.draftTimer ??= setTimeout(() => void this.writeDraft(), DRAFT_EVERY_MS)
         return false
       }
-      const { soundMissing } = await doc.save(draftOf(history.note), path, this.tookRedo)
-      if (picked) {
-        this.docSession = await bridge.savedAs(this.docSession.sessionId, path)
+      if (picked !== null) {
+        this.docSession = await bridge.savedAs(this.docSession.sessionId, picked)
         this.ownFile = false
-        if (before !== null && before !== path) await files.letGo(before).catch(() => {})
+        if (before !== null && before !== picked) await files.letGo(before).catch(() => {})
         host.updateSession({ session: this.docSession, dirty: false, isUntitled: false })
         await files.refreshNames().catch(() => {})
       }

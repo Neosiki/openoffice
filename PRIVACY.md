@@ -837,8 +837,8 @@ Nothing in this list is uploaded by the app.
   you chat.
 - **Voice notes** (`voice/` in the app's private data directory; on trial, not
   in released versions): recordings, copies of the audio files you open, and
-  their text until you save the note, a copy of a note while it is open, and
-  the speech models once you downloaded them. A recording you have not saved
+  their text until you save the note, a copy of a note while it is open or until
+  its file was written completely, and the speech models once you downloaded them. A recording you have not saved
   stays until you delete it or uninstall the app. The folder is left out of
   device backups. Nothing by which a voice could be recognised is stored.
 - **AI settings, sealed keys, and generated images**: non-secret AI settings

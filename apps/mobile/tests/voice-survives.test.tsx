@@ -12,6 +12,7 @@ import {
   phone,
   press,
   putAway,
+  record,
   recorded,
   settle,
   text,
@@ -203,6 +204,54 @@ describe('leaving the app', () => {
     await settle(100)
     expect(kept()).toContain('여러분')
     await hide('visible')
+  })
+})
+
+describe('a place the app knows from before', () => {
+  it('takes a new note when the old one was deleted there', async () => {
+    await openApp()
+    for (const name of ['first', 'second']) {
+      await recorded()
+      await press('voice-settle-save')
+      await until(() => phone.documents.get('saved')?.bytes, 5_000)
+      await until(() => !byId('voice-settle'))
+      await until(() => phone.hearing)
+      await act(async () => phone.hear(SAID))
+      await until(() => command('mobile_voice_note_write').length >= (name === 'first' ? 2 : 4))
+      await settle(200)
+      await goHome()
+      await settle(200)
+      if (name === 'first') {
+        phone.documents.delete('saved')
+        await openApp()
+      }
+    }
+  })
+})
+
+describe('sound that cannot be read', () => {
+  it('stays in its folder when the rest of the recording is saved', async () => {
+    await openApp()
+    await record()
+    const session = phone.session!
+    // After a power cut a file may be nothing but zeros. The recorder leaves it out without a word.
+    const lost = `voice/sessions/${session}/audio/0002.opus`
+    phone.files.set(lost, new Uint8Array(20_000))
+    await press('voice-finish')
+    await until(() => byId('voice-settle'))
+    await press('voice-settle-save')
+    await until(() => phone.documents.get('saved')?.bytes && !byId('voice-settle'))
+    await settle(300)
+    expect((await fileOf()).sounds.size).toBe(1)
+    expect(phone.files.has(lost)).toBe(true)
+    // The person is told as soon as nothing more important is.
+    await until(() => phone.hearing)
+    await act(async () => phone.hear(SAID))
+    await until(() => text().includes('저장하지 않은 녹음에 남아 있습니다'))
+    await goHome()
+    await openApp()
+    await until(() => byId('voice-home-unsaved'))
+    expect(phone.files.has(lost)).toBe(true)
   })
 })
 

@@ -77,6 +77,26 @@ export class PhoneFiles implements NoteFiles {
     this.names = await this.bridge.noteNames()
   }
 
+  /**
+   * The place a person picked for the note that is being saved. The phone has made an empty file
+   * there, or it is one the person wants replaced: what is in it does not matter, also when the app
+   * knows the place from before.
+   */
+  private picked: string | null = null
+
+  /** Null: the person thought better of it. What `save` writes there replaces what is there. */
+  async savePicked(name: string, save: (path: string) => Promise<void>): Promise<string | null> {
+    const picked = await this.bridge.pickPlace(name)
+    if (!picked) return null
+    this.picked = picked.key
+    try {
+      await save(picked.key)
+      return picked.key
+    } finally {
+      this.picked = null
+    }
+  }
+
   /** Goes on with the documents that were being written when the app died. */
   async finish(): Promise<void> {
     for (const { key, name } of await this.bridge.finishNotes()) this.behind.set(key, name)
@@ -130,6 +150,7 @@ export class PhoneFiles implements NoteFiles {
 
   /** The stamp of the copy as long as the document is the same, byte for byte. */
   async stampOf(path: string): Promise<FileStamp | null> {
+    if (path === this.picked) return null
     const copy = this.copies.get(path)
     if (!copy) {
       return (await this.exists(path))
@@ -201,6 +222,7 @@ export class PhoneFiles implements NoteFiles {
       if (voiceFileTrouble(error) === 'cutShort') this.setBehind(path, true)
       throw error
     })
+    this.picked = null
     await this.take(written)
   }
 

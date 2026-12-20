@@ -140,6 +140,8 @@ export class VoicePhone {
   readonly asked: { note: HearNote | null; fetch: { wifiOnly: boolean } | null }[] = []
 
   private made = 0
+  /** `voice/places.json`: the documents the app has seen. They may be gone, or be empty ones by now. */
+  readonly places = new Set<string>()
   /** The copy the app still has of a document that was cut short under its eyes. */
   private readonly cutFrom = new Map<string, string>()
 
@@ -268,10 +270,13 @@ export class VoicePhone {
       return { key, name, file, size: bytes.length, behind: true }
     }
     const document = this.documents.get(key)
-    if (!document?.bytes) throw refusal('gone')
+    if (!document || (!document.bytes && !this.places.has(key))) throw refusal('gone')
+    this.places.add(key)
+    // One that was just picked is there, and empty.
+    const bytes = document.bytes ?? new Uint8Array(0)
     const file = `voice/open/${++this.made}.voicenote`
-    this.files.set(file, document.bytes)
-    return { key, name: document.name, file, size: document.bytes.length, behind: false }
+    this.files.set(file, bytes)
+    return { key, name: document.name, file, size: bytes.length, behind: false }
   }
 
   // ---- the commands ------------------------------------------------------------------
@@ -438,7 +443,7 @@ export class VoicePhone {
       case 'mobile_voice_note_copy':
         return this.copyOf(args.key as string)
       case 'mobile_voice_note_exists':
-        return this.documents.get(args.key as string)?.bytes != null
+        return this.documents.has(args.key as string) && this.places.has(args.key as string)
       case 'mobile_voice_note_compare': {
         const key = args.key as string
         const there = this.unwritten.get(key) ?? this.documents.get(key)?.bytes

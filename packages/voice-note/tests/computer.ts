@@ -39,6 +39,8 @@ export class Computer {
   cannotCompare?: true
   /** The engine's failures are not gone on from without being asked. */
   isFinal = false
+  /** In each folder; 900 of them are read. */
+  soundBytes = 900
   /** How many comparisons are going on. */
   comparing = 0
   write = async ({ path, note, base, sounds }: WriteOrder): Promise<void> => {
@@ -91,6 +93,7 @@ export class Computer {
         readDraft: (name: string) => later(of(name).draft ?? null),
         writeDraft: (name: string, draft: KeptDraft) => later(void (of(name).draft = draft)),
         removeDraft: (name: string) => later(void delete of(name).draft),
+        soundBytes: () => later(this.soundBytes),
         removeText: (name: string) => later(void folders.delete(name)),
         soundIsSaved: (name: string, path: string, keepText: boolean) => {
           if (!keepText) return later(void folders.delete(name))
