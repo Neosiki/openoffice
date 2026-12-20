@@ -38,6 +38,24 @@ fn a_note_says_what_it_leaves_out() {
 }
 
 #[test]
+fn the_voices_of_a_note_are_not_handed_on() {
+    let order = json!({
+        "session": "a", "run": "r", "durationMs": 5, "language": "auto", "sounds": [],
+        "alike": "only", "stretches": [{ "voice": 1, "startMs": 0, "endMs": 5 }],
+    });
+    let note: HearNote = serde_json::from_value(order).unwrap();
+    let given = serde_json::to_value(&note).unwrap();
+    assert_eq!(given["alike"], "only");
+    assert!(given.get("stretches").is_none());
+    assert!(
+        serde_json::to_value(HearNote::default())
+            .unwrap()
+            .get("alike")
+            .is_none()
+    );
+}
+
+#[test]
 fn what_was_heard_is_read_as_it_comes() {
     let data = std::env::temp_dir().join(format!("ieum-heard-{}", std::process::id()));
     let folder = data.join("voice/sessions/a");

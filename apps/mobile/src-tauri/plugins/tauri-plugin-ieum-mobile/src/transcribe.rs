@@ -9,11 +9,12 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fmt;
-use std::fs::{self, File, TryLockError};
+use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use crate::held::{self, Refused, Who};
 use crate::recorder::is_session_id;
 
 /// One file of a note's sound, or a part of one.
@@ -55,6 +56,20 @@ pub struct HearNote {
     /// recorded, or to hear everything anew, drop it first ([`drop_heard`]).
     #[serde(default)]
     pub from_ms: u64,
+    /// Whether to find out which voices are one person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alike: Option<HearAlike>,
+}
+
+/// The engine takes the voices from `heard.json`, or from the `voices` of `note.json` when the text
+/// is saved: those of a long note are too much to be handed from one process to another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum HearAlike {
+    /// Before the words.
+    First,
+    /// That and nothing else. Nobody waits for it, so it ends with `done` also when it fails.
+    Only,
 }
 
 /// Leave to fetch the models that are missing.
@@ -70,6 +85,8 @@ pub struct FetchModels {
 pub enum HearStep {
     Voices,
     Words,
+    /// Two voices are compared.
+    Alike,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -295,13 +312,11 @@ pub fn read_heard(
 /// engine has let go of the note: it would go on writing into a file that is gone.
 pub fn drop_heard(data: &Path, session: &str, redo: bool) -> Result<(), HearRefusal> {
     let file = heard_file(data, session, redo)?;
-    // `Hold` in `hear/src/heard.rs`
-    let held = File::open(file.with_file_name("hearing.lock"));
-    match held.as_ref().map(File::try_lock) {
-        Ok(Err(TryLockError::WouldBlock)) => return Err(HearRefusal::InUse),
-        Ok(Err(TryLockError::Error(_))) => return Err(HearRefusal::Disk),
-        Ok(Ok(())) | Err(_) => {}
-    }
+    let folder = file.parent().ok_or(HearRefusal::Damaged)?;
+    let _held = held::hold(folder, &[Who::Engine]).map_err(|e| match e {
+        Refused::InUse => HearRefusal::InUse,
+        Refused::Disk(_) => HearRefusal::Disk,
+    })?;
     match fs::remove_file(file) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(HearRefusal::Disk),
         _ => Ok(()),

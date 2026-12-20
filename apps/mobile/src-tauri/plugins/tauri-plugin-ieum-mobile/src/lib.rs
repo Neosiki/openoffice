@@ -1,6 +1,7 @@
 pub mod app_update;
 pub mod auth;
 pub mod fs;
+pub mod held;
 pub mod input_access;
 pub mod recorder;
 pub mod scan;

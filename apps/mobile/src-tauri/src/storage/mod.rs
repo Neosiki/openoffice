@@ -1188,6 +1188,18 @@ impl MobileFileService {
         }
     }
 
+    /// A session and where its document lies, for whoever writes the document without the bytes
+    /// going through the WebView.
+    pub(crate) fn session_place(&self, session_id: &str) -> MobileResult<(MobileDocSession, Option<String>)> {
+        let active = self.active_session(session_id)?;
+        Ok((active.session, active.uri))
+    }
+
+    /// The session goes on in `picked`, which has been written already.
+    pub(crate) fn saved_as(&self, session_id: &str, picked: PickedFile) -> MobileResult<MobileDocSession> {
+        self.replace_saved_as_slot(Some(session_id), picked)
+    }
+
     fn active_session(&self, session_id: &str) -> MobileResult<ActiveSession> {
         let guard = self.sessions.lock().unwrap();
         guard.find(session_id).cloned().ok_or_else(|| {
@@ -1220,7 +1232,7 @@ impl MobileFileService {
     }
 
     /// `<cache>/ieum-tmp/home/write`, where a document's original is kept while it is written.
-    fn write_work_dir(&self) -> MobileResult<PathBuf> {
+    pub(crate) fn write_work_dir(&self) -> MobileResult<PathBuf> {
         let dirs = self.bridge.native_dirs().map_err(|e| {
             MobileError::with_detail(MobileErrorCode::InternalError, "mobile.fs.ioError", e.detail)
         })?;

@@ -19,7 +19,7 @@
 
 - AAC는 풀지 않는다. 허용 라이선스의 부품이 없다. 시스템(PC는 Chromium)이 풀어서 `convert --pcm`의 표준 입력으로 준다.
 - core는 스레드를 만들지 않고 시계를 읽지 않는다. 시각은 부르는 쪽이 `Now`로 넣고, 디스크 확정(`SyncJob`)도 부르는 쪽이 돌린다.
-- 작업 폴더에서 쓰는 것은 `audio/NNNN.opus`와 `session.json`, 그리고 빈 파일 `recorder.lock`뿐이다. `note.json` 같은 나머지는 앱의 것이다.
+- 작업 폴더에서 쓰는 것은 `audio/NNNN.opus`와 `session.json`, 그리고 빈 파일 `recorder.lock`뿐이다. iPhone은 잠금 파일을 쓰지 않는다. 앱이 하나뿐이고, 파일을 잠근 채 잠든 앱은 시스템이 끝낼 수 있어서 프로세스 안에 적어 둔다(`core/src/disk.rs`). `note.json` 같은 나머지는 앱의 것이다.
 
 ## 항상 지켜야 하는 것
 
@@ -40,10 +40,12 @@
 - `push`를 포함해 녹음기의 모든 함수는 디스크에 쓸 수 있다. **마이크 콜백에서 부르지 않는다.** 콜백은 시각을 붙여 버퍼에 넣기만 한다.
 - 소리 조각에는 **마지막 표본이 들어온 시각**을 붙이고, 사건과 `poll`보다 먼저 넘긴다. `poll`이 10초 동안 없으면 잠든 것으로 본다.
 - `session.json`보다 소리 파일이 기준이다. 복구는 길이를 파일에서 다시 잰다.
+- 가운데가 망가진 mp3는 빠진 만큼 무음으로 채워 뒤의 시각을 지킨다(`mp3.rs`). 그런 파일은 `probe`가 `holes`로 알리고, 앱이 Opus로 압축해 넣는다. 원본 바이트를 재생하면 Chromium이 구멍을 건너뛰어 글보다 앞서 간다. 머리글에 무음을 넣어도 마찬가지다(2026-12-21에 쟀다).
 - 밖에서 온 파일은 도구에서 푼다. 부품이 패닉하거나 메모리를 끝없이 잡아도 도구만 끝난다. 휴대폰처럼 앱 안에서 풀면 부르는 쪽이 패닉을 막아야 한다.
 - 밖에서 온 파일을 읽는 반복문에는 끝이 있어야 한다. 몇 바이트로 몇 분을 붙잡는 파일이 있다(`tests/formats.rs`의 "files made to waste time"). 길이 제한 24시간은 밖에서 온 파일에만 걸고, 우리 녹음에는 걸지 않는다.
 - 도구의 명령, 옵션, 끝 코드는 앱이 기대고 있다. 더하기만 한다. 녹음기의 통로도 같다. 옛 녹음기에 새 앱이, 새 녹음기에 옛 앱이 붙을 수 있다.
 - 소켓이나 파이프에 `readline`을 붙일 때는 `src/lines.ts`를 쓴다. `error`를 듣지 않는 `readline`은 죽은 통로의 오류를 다시 던져 앱을 끝낸다.
+- **시험은 자기가 띄운 프로세스만, 그 번호로 끝낸다**(`tests/room/room.ts`의 `kill`, `killTree`). 이름이나 경로로 찾아 끝내지 않는다.
 - 녹음기는 두 번 뜬다. 앱이 띄운 것은 자기를 한 번 더 띄우고, 새것에 붙을 수 있게 되면 끝난다. 앱과 앱에 딸린 것을 한꺼번에 끝내는 일에서 빠지려면 앱의 `detached`와 이것이 둘 다 있어야 한다. 앱이 받은 pid는 녹음기의 것이 아니다. 진짜 pid는 `recorder.json`에 있다.
 - 녹음기 반복문에서 기다리지 않는다. 마이크 열기, 디스크 확정, 앱에 쓰기, 빈 공간 보기, 앱 다시 띄우기, 잠 막기는 모두 다른 스레드다. 프로그램 하나를 띄우는 데 백신 때문에 30초가 걸리기도 한다. 앱이 읽지 않으면 그 앱만 끊는다.
 - **시작하지 못했다고 알린 녹음은 그 뒤로도 녹음하지 않는다.** 새 녹음기는 앱이 `begin`이라고 말해야 마이크를 연다. 앱은 `attached`를 읽은 뒤에만 그 말을 하고, 말한 뒤로는 답이 늦어도 실패라고 하지 않는다. 실패는 녹음기가 거절했거나 죽었을 때뿐이다. `begin` 없이 붙은 앱이 모두 떠나거나 앱이 사라지거나 30초가 지나면 녹음기는 아무것도 남기지 않고 끝난다. 되살린 녹음기는 기다리지 않는다. 앱이 잠깐 멈춘 동안의 소리를 잃기 때문이다.
@@ -63,6 +65,7 @@
 
 - libopus는 CMake로 빌드한다. `scripts/build-native.mjs`가 Visual Studio Build Tools 안의 CMake와 Ninja를 찾는다. `cargo`를 직접 부를 때는 둘을 PATH에 넣고 `--config native/.cargo/config.toml`을 준다.
 - 배포할 프로그램은 꼭 이 스크립트로 만든다. libopus가 자기 소스 경로를 프로그램에 남기므로 C 쪽 경로도 지워야 한다. 앞서 스크립트 없이 만든 `target/release`가 있으면 `cargo clean --release -p opusic-sys`부터 한다.
+- Linux 설치본용은 `--glibc 2.28`(`cargo zigbuild`), Mac 설치본용은 `scripts/build-universal.mjs`가 두 CPU를 한 파일로 만든다. 설치본을 만들 때는 `tools/prepare-voice.mjs`가 맞는 것을 고른다.
 - Opus 라이브러리는 `codec.rs`만 안다.
 - `sync`, 끊길 때의 `flush`, 실패한 쓰기 뒤의 자리 되돌리기처럼 평소에는 없어도 티가 안 나는 줄은 `recorder.rs`의 나쁜 디스크 시험이 지킨다. 그런 줄을 더하면 지웠을 때 실패하는 시험도 더한다.
 - `native/core/tests/fixtures`의 작은 소리는 모두 수식으로 만든 같은 3초다. 만든 방법은 `tests/formats.rs`에 있다. 받은 음성을 넣지 않는다.
@@ -71,4 +74,4 @@
 
 `npm run test -w @genoffice/voice-recorder && npm run typecheck -w @genoffice/voice-recorder`
 
-세 시간 시험과 끊김 시험이 들어 있어 6~10분 걸린다. 시험 프로그램이 통로에 직접 붙으면(`RawLine`) 녹음기는 그것도 앱으로 본다. 그동안은 앱을 다시 띄우지 않는다. `tests/never-cut-off.test.ts`는 소리 파일을 마이크처럼 틀고 앱과 녹음기를 실제로 죽인 뒤, 나온 소리를 틀었던 소리와 맞댄다. 실제 마이크가 시각을 지키는지는 `cargo test -p ieum-voice-recorder -- --ignored --nocapture`로 본다(10초, 수만 센다). 진짜 마이크를 여므로 사람이 쓰는 PC에서는 돌리지 않고, GitHub의 가상 마이크에서 본다. Linux에서 스피커의 모니터는 마이크로 치지 않으므로, 가상 마이크는 `module-remap-source`로 만든다. 라이선스: `cd native && cargo deny check licenses`.
+세 시간 시험과 끊김 시험이 들어 있어 6~10분 걸린다. 시험 프로그램이 통로에 직접 붙으면(`RawLine`) 녹음기는 그것도 앱으로 본다. 그동안은 앱을 다시 띄우지 않는다. `tests/installer.ci.test.ts`는 설치·제거 프로그램을 실제로 돌리므로 GitHub의 Windows 기계에서만 돈다. `tests/never-cut-off.test.ts`는 소리 파일을 마이크처럼 틀고 앱과 녹음기를 실제로 죽인 뒤, 나온 소리를 틀었던 소리와 맞댄다. 실제 마이크가 시각을 지키는지는 `cargo test -p ieum-voice-recorder -- --ignored --nocapture`로 본다(10초, 수만 센다). 진짜 마이크를 여므로 사람이 쓰는 PC에서는 돌리지 않고, GitHub의 가상 마이크에서 본다. Linux에서 스피커의 모니터는 마이크로 치지 않으므로, 가상 마이크는 `module-remap-source`로 만든다. 라이선스: `cd native && cargo deny check licenses`.

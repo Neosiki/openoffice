@@ -16,7 +16,7 @@ export function followPlayer(
   let shown: HTMLElement | null = null
   let last = ''
   let scrolledAt = -Infinity
-  const onWheel = () => void (scrolledAt = performance.now())
+  const onScroll = () => void (scrolledAt = performance.now())
 
   const clear = () => {
     shown?.closest('.vn-turn')?.removeAttribute('data-now')
@@ -52,10 +52,12 @@ export function followPlayer(
     CSS.highlights.set(HIGHLIGHT, new Highlight(range))
   }
 
-  view.addEventListener('wheel', onWheel, { passive: true })
+  view.addEventListener('wheel', onScroll, { passive: true })
+  view.addEventListener('touchmove', onScroll, { passive: true })
   const stop = player.onMove(look)
   return () => {
-    view.removeEventListener('wheel', onWheel)
+    view.removeEventListener('wheel', onScroll)
+    view.removeEventListener('touchmove', onScroll)
     stop()
     clear()
   }

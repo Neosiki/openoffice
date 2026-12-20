@@ -28,6 +28,7 @@ const VOICE: Library = Library {
         "ieum_voice_status",
         "ieum_voice_forget",
         "ieum_voice_recover",
+        "ieum_voice_in_use",
         "ieum_voice_low_at_start",
         "ieum_voice_boot_ms",
         "ieum_voice_free",

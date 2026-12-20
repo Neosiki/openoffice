@@ -2,10 +2,12 @@
 //!
 //! The platform side hears what happens as lines of JSON ([`Worker::next`]):
 //! `{"type":"now",…}` with [`Worker::now`] whenever something changed, and
-//! `{"type":"ended","session","redo","why"}` for every note that was asked for.
+//! `{"type":"ended","session","redo","why","quiet"}` for every note that was asked for.
 //! `why` is `done`, what [`Worker::stop`] was told, or what went wrong:
 //! `no-model`, `model`, `engine`, `sound` or `disk`. What was heard until then is
-//! in the note's file, and asking for the note again goes on there.
+//! in the note's file, and asking for the note again goes on there. `quiet`: the
+//! note had its text before, and only its voices were compared. That ends with
+//! `done` also when nothing came of it.
 
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -36,6 +38,7 @@ pub enum Rest {
 struct Current {
     session: String,
     redo: bool,
+    quiet: bool,
     duration_ms: u64,
     step: Step,
     at_ms: u64,
@@ -173,20 +176,20 @@ impl Worker {
             return;
         }
         state.rest = rest;
-        // Words are given up in the middle and heard again. Voices cannot be told apart from the
-        // middle on, so there only the next part waits.
-        let words = state
+        // Words, and two voices that are compared, are given up in the middle and heard again. The
+        // voices of a whole note cannot be told apart from the middle on: there only the next part waits.
+        let short = state
             .current
             .as_ref()
-            .is_some_and(|c| c.step == Step::Words);
-        if rest == Rest::LetGo || (rest == Rest::Pause && words) {
+            .is_some_and(|c| c.step != Step::Voices);
+        if rest == Rest::LetGo || (rest == Rest::Pause && short) {
             self.shared.stop.cancel();
         }
         self.shared.changed(&mut state);
     }
 
-    /// `{current: {session, redo, step, atMs, durationMs} | null, waiting: [{session, redo}],
-    /// resting, working}`. `step` is `voices` or `words`. `working`: the engine has not let go yet.
+    /// `{current: {session, redo, quiet, step, atMs, durationMs} | null, waiting: [{session, redo}],
+    /// resting, working}`. `step` is `voices`, `words` or `alike`. `working`: the engine has not let go yet.
     pub fn now(&self) -> Value {
         now(&self.shared.state())
     }
@@ -227,7 +230,7 @@ impl Drop for Worker {
 fn now(state: &State) -> Value {
     let current = state.current.as_ref().map(|c| {
         json!({
-            "session": c.session, "redo": c.redo, "step": c.step.word(),
+            "session": c.session, "redo": c.redo, "quiet": c.quiet, "step": c.step.word(),
             "atMs": c.at_ms, "durationMs": c.duration_ms,
         })
     });
@@ -244,7 +247,10 @@ fn now(state: &State) -> Value {
 }
 
 fn ended(job: &Job, why: &str) -> Value {
-    json!({ "type": "ended", "session": job.session, "redo": job.redo, "why": why })
+    json!({
+        "type": "ended", "session": job.session, "redo": job.redo, "why": why,
+        "quiet": job.is_quiet(),
+    })
 }
 
 /// Waits for the next note. `None`: there will be no more.
@@ -258,8 +264,13 @@ fn next_job(shared: &Shared) -> Option<Job> {
             state.current = Some(Current {
                 session: job.session.clone(),
                 redo: job.redo,
+                quiet: job.is_quiet(),
                 duration_ms: job.duration_ms,
-                step: Step::Voices,
+                step: if job.is_quiet() {
+                    Step::Alike
+                } else {
+                    Step::Voices
+                },
                 at_ms: 0,
                 end: None,
             });

@@ -3,9 +3,9 @@
 use std::thread::available_parallelism;
 
 use transcribe_cpp::{
-    Backend, CancelToken, DiarizeOptions, DiarizeSessionOptions, Error, Model, ModelOptions,
-    RunOptions, Session, SessionOptions, TimestampKind, Transcript, TranscriptStyle, VadOptions,
-    VadSession, VadSessionOptions,
+    Backend, CancelToken, DiarizeOptions, DiarizeSession, DiarizeSessionOptions, Error, Model,
+    ModelOptions, RunOptions, Session, SessionOptions, TimestampKind, Transcript, TranscriptStyle,
+    VadOptions, VadSession, VadSessionOptions,
 };
 
 use crate::Trouble;
@@ -21,10 +21,14 @@ pub type Parts<'a> = &'a mut dyn FnMut() -> Result<Option<Vec<f32>>, Trouble>;
 /// What loads a model keeps it only as long as its result lives, so there is never
 /// more than one large model in memory.
 pub trait Engine: Send {
-    /// Who speaks when. The end of a stretch may lie behind the end of the sound.
-    fn voices(&mut self, parts: Parts) -> Result<Vec<Stretch>, Trouble>;
+    fn voices(&mut self) -> Result<Box<dyn Voices>, Trouble>;
     /// `language`: one of the model's codes, or `None` to let it find out.
     fn words(&mut self, language: Option<&str>) -> Result<Box<dyn Ear>, Trouble>;
+}
+
+pub trait Voices {
+    /// Who speaks when in one sound. The end of a stretch may lie behind the end of it.
+    fn tell_apart(&mut self, parts: Parts) -> Result<Vec<Stretch>, Trouble>;
 }
 
 pub struct Speech {
@@ -91,7 +95,7 @@ impl Speech {
 }
 
 impl Engine for Speech {
-    fn voices(&mut self, parts: Parts) -> Result<Vec<Stretch>, Trouble> {
+    fn voices(&mut self) -> Result<Box<dyn Voices>, Trouble> {
         let model = self.load(&models::DIARIZE)?;
         let mut session = model
             .diarize_session_with(&DiarizeSessionOptions {
@@ -99,20 +103,7 @@ impl Engine for Speech {
             })
             .map_err(trouble)?;
         session.set_cancel_token(&self.stop);
-        let mut stream = session
-            .stream(&DiarizeOptions::default())
-            .map_err(trouble)?;
-        while let Some(part) = parts()? {
-            stream.feed(&part).map_err(trouble)?;
-        }
-        let found = stream.flush().map_err(trouble)?.segments;
-        let time = |ms: i64| u64::try_from(ms).unwrap_or(0);
-        let stretches = found.into_iter().map(|s| Stretch {
-            voice: s.speaker_id,
-            start_ms: time(s.t0_ms),
-            end_ms: time(s.t1_ms),
-        });
-        Ok(stretches.collect())
+        Ok(Box::new(session))
     }
 
     fn words(&mut self, language: Option<&str>) -> Result<Box<dyn Ear>, Trouble> {
@@ -139,6 +130,23 @@ impl Engine for Speech {
             session,
             how,
         }))
+    }
+}
+
+impl Voices for DiarizeSession {
+    fn tell_apart(&mut self, parts: Parts) -> Result<Vec<Stretch>, Trouble> {
+        let mut stream = self.stream(&DiarizeOptions::default()).map_err(trouble)?;
+        while let Some(part) = parts()? {
+            stream.feed(&part).map_err(trouble)?;
+        }
+        let found = stream.flush().map_err(trouble)?.segments;
+        let time = |ms: i64| u64::try_from(ms).unwrap_or(0);
+        let stretches = found.into_iter().map(|s| Stretch {
+            voice: s.speaker_id,
+            start_ms: time(s.t0_ms),
+            end_ms: time(s.t1_ms),
+        });
+        Ok(stretches.collect())
     }
 }
 

@@ -1,4 +1,5 @@
-//! Writes voice notes down on a phone: who speaks when, then what is said.
+//! Writes voice notes down on a phone: who speaks when, then what is said, and
+//! whether two of the voices are one person.
 //!
 //! The same work as `packages/speech` does on a computer, with the same models
 //! and the same rules, so that a note comes out alike on both. No sound and no
@@ -6,6 +7,7 @@
 //! keeps the process alive and says when to rest or to stop; everything else is
 //! here.
 
+pub mod alike;
 #[cfg(target_os = "android")]
 mod android;
 #[cfg(not(target_os = "android"))]

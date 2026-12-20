@@ -287,7 +287,7 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 - 마이크는 `setPrivacySensitive(true)`로 연다. 빼면 다른 앱이 마이크를 켜는 순간 녹음이 0으로 바뀐다(Android 10의 마이크 나누기 규칙).
 - 알림은 소리를 내지 않는다. 녹음에 들어가기 때문이다. 문구는 `res/values*/ieum_voice.xml`이고, 파일이 없는 언어는 영어로 보인다.
 - 화면은 명령 `mobile_voice_*`(`src-tauri/src/commands/voice.rs`)로 묻고, 바뀜은 창 이벤트 `ieum:voice-recorder`로 안다. 이벤트에는 내용이 없다. 세션은 id로만 말하고 경로를 주고받지 않는다.
-- **빠진 소리 재기**: 디버그 빌드는 앱 데이터에 `voice/test-sound` 파일이 있으면 마이크 소리 대신 시각을 알 수 있는 소리를 넣는다(`src/debug/…/TestSound.kt`). `scripts/voice-test-sound.mjs`가 녹음에서 빠진 길이를 ms로 찾아 `session.json`의 빈 자리와 맞댄다.
+- **빠진 소리 재기**: 디버그 빌드는 앱 데이터에 `voice/test-sound` 파일이 있으면 마이크 소리 대신 시각을 알 수 있는 소리를 넣는다(`src/debug/…/TestSound.kt`). `scripts/voice-test-sound.mjs`가 녹음에서 빠진 길이를 ms로 찾아 `session.json`의 빈 자리와 자리마다 길이까지 맞대고, 재지 못한 구간(`unread`)을 따로 적는다. Android의 소리는 여는 순간의 시각부터 표본 수로 세므로, 에뮬레이터 마이크가 늦으면 그만큼(0.25초 안) 빈 자리와 어긋나 보인다.
 - 시험: `cargo test`(플러그인의 `voice/`에서), `cargo test --test recorder`(플러그인에서), `tests/voice-recorder-native.test.ts`. libopus를 빌드하므로 CMake가 있어야 한다. Windows에서는 CMake와 Ninja를 PATH에 넣고 `CMAKE_GENERATOR=Ninja`를 준다.
 
 #### iPhone
@@ -314,8 +314,11 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 휴대폰 안에서만 한다. 소리도 글도 밖으로 나가지 않고, 나가는 것은 모델을 받는 요청뿐이다. 같은 공개 스위치(`voice-release.json`)를 쓴다.
 
 - **옮기는 규칙은 PC와 같아야 한다.** 플러그인의 `hear/`(Rust)는 `packages/speech/host/*.mjs`를 옮긴 것이다: 소리 고르기, 말소리 찾기, 조각 나누기, 같은 말을 되풀이한 자리 다시 듣기. 한쪽을 고치면 다른 쪽도 고친다. 다른 것은 하나, 조각이 90초가 아니라 30초다. 멈출 때 잃는 것이 적어진다. 두 쪽을 맞대 보려면 `hear/examples/hear.rs`를 쓴다. 모델의 주소와 해시는 시험이 `packages/speech/src/models.ts`와 맞댄다.
-- **된 것은 바로 파일에 남는다**: `voice/sessions/<id>/heard.json`(다시 옮기기는 `redo.json`). 형식은 `packages/voice-note/src/merge/heard.ts`가 정한다. 파일이 있으면 거기서부터 잇는다. 소리가 늘었거나 처음부터 다시 하려면 먼저 멈추고, 끝났다는 소식을 받은 뒤 `mobile_voice_heard_drop`으로 지운다. 엔진이 그 노트를 쥐고 있는 동안(`hearing.lock`)은 `in-use`로 거절한다. 지워진 파일에 계속 쓰고 끝났다고 하기 때문이다. 화면은 `mobile_voice_heard`로 늘어난 만큼만 읽는다.
+- **된 것은 바로 파일에 남는다**: `voice/sessions/<id>/heard.json`(다시 옮기기는 `redo.json`). 형식은 `packages/voice-note/src/merge/heard.ts`가 정한다. 파일이 있으면 거기서부터 잇는다. 소리가 늘었거나 처음부터 다시 하려면 먼저 멈추고, 끝났다는 소식을 받은 뒤 `mobile_voice_heard_drop`으로 지운다. 엔진이 그 노트를 쥐고 있는 동안은 `in-use`로 거절한다. Android는 잠근 파일(`hearing.lock`, `recorder.lock`)로 알고, 앱 안에서 도는 iPhone은 녹음기와 엔진에 물어본다(`src/held.rs`). **iPhone에서는 파일을 잠그지 않는다**: 잠근 채 잠든 앱은 시스템이 끝낼 수 있다(0xdead10cc). 지워진 파일에 계속 쓰고 끝났다고 하기 때문이다. 화면은 `mobile_voice_heard`로 늘어난 만큼만 읽는다.
 - 줄은 앱 전체에 하나다. 큰 모델은 한 번에 하나만 메모리에 올린다.
+- **한 사람인지 보는 일(`hear/src/alike.rs`)도 PC와 같은 규칙이다**(`packages/speech/src/alike.ts`, `host/alike.mjs`). 앱이 `alike`로 청할 때만 한다. `only`는 글이 다 된 뒤 그것만 하는 조용한 일이고(`quiet`), `first`는 다시 옮기기에서 받아쓰기보다 먼저다. 실패해도 노트는 `done`이고 기록이 없을 뿐이다. 녹음이 시작되면 하던 쌍을 버리고 바로 비킨다. 2분이 넘으면 그때까지 본 것으로 답한다(쉰 시간은 세지 않는다).
+- 조용한 일은 사람에게 알리지 않는다. 끝났다는 알림도, 죽었다는 소식도 없고, iPhone 화면을 켜 두지 않는다. Android의 켜져 있는 알림에는 "화자를 나누는 중"으로 나온다.
+- 목소리 구간은 주문에 싣지 않고 엔진이 `heard.json`이나 `note.json`의 `voices`에서 읽는다. 긴 노트의 구간은 Android가 프로세스 사이에 넘길 수 있는 크기(약 1MB)에 가깝다.
 - **Android는 `:hearing` 프로세스의 `VoiceHearService`가 한다.** 엔진은 안에서 잘못되면 오류를 주지 않고 프로세스를 끝낸다(`GGML_ABORT`). 그래서 앱과도 녹음기와도 다른 프로세스다. 죽으면 저절로 다시 시작하지 않고 `died`로 알린다. 서비스 종류는 `dataSync`이고 Android 15부터 하루 6시간이다. 다 쓰면 `time`으로 멈추고 된 데까지 남는다.
 - **iPhone은 앱 안에서 한다**(`ios/Voice/…/HearService.swift`). 뒤에 있는 동안은 쉬고 돌아오면 잇는다. 정말 옮기거나 받는 동안에만 화면이 저절로 꺼지지 않게 한다. 꺼지면 앱이 뒤로 가서 멈추기 때문이다. 녹음 때문에 쉬거나 네트워크를 기다리는 동안에는 켜 두지 않는다. 화면을 켜 두는 일은 모두 `ScreenOn`을 거친다(읽는 동안 켜 두기와 서로 끄지 않게).
 - **iPhone은 앱이 왜 죽었는지 알려 주지 않는다.** 엔진이 일하는 동안 `voice/hearing-now.json`에 노트 이름을 적어 두고, 시작할 때 그것이 남아 있으면 `died`로 알린다. `died`인 노트는 저절로 잇지 않는다. 이으면 열 때마다 앱이 꺼질 수 있다.

@@ -14,6 +14,24 @@
         android:name="android.hardware.microphone"
         android:required="false" />
     <application>
+        <!-- The app's own activity: here it only learns to open note files from other apps. -->
+        <activity
+            android:name="com.ieumoffice.mobile.MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/x-voicenote" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/x-voicenote" />
+            </intent-filter>
+        </activity>
         <activity
             android:name="com.ieumoffice.mobile.plugin.voice.ResumeActivity"
             android:excludeFromRecents="true"

@@ -1,0 +1,248 @@
+/**
+ * The one recording of the whole app, whichever screen shows it and whether one does
+ * at all. The recorder goes on without it; this asks it how it is, and keeps the marks
+ * and memos.
+ */
+import { newId, type FolderNote, type NoteItem } from '@genoffice/voice-note'
+import {
+  VoiceRefusal,
+  type RecorderRequest,
+  type RecorderState,
+  type VoiceBridge,
+} from '@genoffice/mobile-bridge/voice'
+import type { PhoneFolders } from './folders'
+
+export interface LiveRecording {
+  readonly session: string
+  readonly status: NonNullable<RecorderState['status']> | null
+  /** The length of the note this is added to. Other times here come after it. */
+  readonly appendFromMs: number
+  readonly items: readonly NoteItem[]
+}
+
+export interface DeskView {
+  /** False until the recorder has answered once. */
+  readonly known: boolean
+  readonly recorder: RecorderState | null
+  readonly live: LiveRecording | null
+}
+
+/** Often enough for the time and the wave while somebody looks. */
+const SHOWN_MS = 200
+const HIDDEN_MS = 2_000
+const WRITE_AGAIN_MS = 2_000
+
+export class RecordingDesk {
+  view: DeskView = { known: false, recorder: null, live: null }
+  private readonly listeners = new Set<() => void>()
+  private readonly endings = new Set<(session: string) => void>()
+  private readonly unlisten: () => void
+  private timer: ReturnType<typeof setTimeout> | null = null
+  private asking: Promise<void> | null = null
+  private again = false
+  private watchers = 0
+  /** The folder a recorder is being started in. */
+  private beginning: string | null = null
+  private items: readonly NoteItem[] = []
+  private appendFromMs = 0
+  private writing: Promise<void> = Promise.resolve()
+  /** [Discard what followed]: marks and memos after this time go as well. */
+  private cutAtMs: number | null = null
+
+  constructor(
+    private readonly bridge: VoiceBridge,
+    private readonly folders: PhoneFolders,
+  ) {
+    this.unlisten = bridge.onRecorder(() => void this.look())
+  }
+
+  stop(): void {
+    this.unlisten()
+    if (this.timer) clearTimeout(this.timer)
+  }
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+  readonly getView = (): DeskView => this.view
+
+  /** Told with the session when a recording has ended, also one that ended without this app. */
+  onEnded(listener: (session: string) => void): () => void {
+    this.endings.add(listener)
+    return () => this.endings.delete(listener)
+  }
+
+  /** A screen shows the time and the sound from now on, until the returned function is called. */
+  watch(): () => void {
+    this.watchers++
+    void this.look()
+    return () => void this.watchers--
+  }
+
+  isLive(session: string): boolean {
+    return this.beginning === session || this.view.live?.session === session
+  }
+
+  // ---- what the recorder says ----------------------------------------------------
+
+  /** One question at a time; what is asked meanwhile is asked once more. */
+  look(): Promise<void> {
+    this.again = true
+    this.asking ??= (async () => {
+      try {
+        while (this.again) {
+          this.again = false
+          const state = await this.bridge.recorder().catch(() => null)
+          if (state) await this.take(state)
+        }
+      } finally {
+        this.asking = null
+        this.lookLater()
+      }
+    })()
+    return this.asking
+  }
+
+  private lookLater(): void {
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
+    if (!this.view.live && this.watchers === 0) return
+    const ms = this.watchers > 0 ? SHOWN_MS : HIDDEN_MS
+    this.timer = setTimeout(() => void this.look(), ms)
+  }
+
+  private async take(recorder: RecorderState): Promise<void> {
+    const before = this.view.live?.session ?? null
+    const session = recorder.available ? recorder.session : null
+    if (session !== null && session !== before) {
+      const note = await this.folders.readNote(session).catch(() => null)
+      this.items = await this.folders.readItems(session).catch(() => [])
+      this.appendFromMs = note?.base?.appendFromMs ?? 0
+    }
+    const { items, appendFromMs } = this
+    const live = session === null ? null : { session, status: recorder.status, appendFromMs, items }
+    this.view = { known: true, recorder, live }
+    const left = before !== null && before !== session
+    if (left) await this.keepAfterEnd(before)
+    this.tell()
+    // One that broke off may go on: the person is asked, and `finishBroken` ends it.
+    if (left && recorder.interrupted !== before) this.tellEnded(before)
+  }
+
+  private tellEnded(session: string): void {
+    for (const listener of [...this.endings]) listener(session)
+  }
+
+  /** Ends a recording that broke off where it did. All of its sound stays. */
+  async finishBroken(session: string): Promise<void> {
+    await this.bridge.recover(session)
+    await this.look()
+    this.tellEnded(session)
+  }
+
+  private tell(): void {
+    for (const listener of [...this.listeners]) listener()
+  }
+
+  private async keepAfterEnd(session: string): Promise<void> {
+    const { cutAtMs } = this
+    this.cutAtMs = null
+    if (cutAtMs !== null) {
+      this.keep(
+        session,
+        this.items.filter(({ atMs }) => atMs <= cutAtMs),
+      )
+    }
+    await this.writing
+    this.items = []
+  }
+
+  // ---- what a person does ----------------------------------------------------------
+
+  /** Begins a recording in a folder of its own, or rejects with the recorder's word. */
+  async begin(note: FolderNote, microphone: string | null): Promise<string> {
+    await this.look()
+    const { live } = this.view
+    if (live) return live.session
+    const session = newId()
+    this.beginning = session
+    try {
+      await this.folders.create(note, session)
+      await this.bridge.begin({ session, microphone, language: note.language })
+      await this.look()
+    } catch (error) {
+      // Nothing is recorded then, and nothing will be.
+      await this.folders.removeText(session).catch(() => {})
+      throw error
+    } finally {
+      this.beginning = null
+    }
+    return session
+  }
+
+  /** Goes on with a recording that stopped without an end. */
+  async resume(session: string): Promise<void> {
+    await this.bridge.begin({ session, resume: true })
+    await this.look()
+  }
+
+  async send(request: RecorderRequest): Promise<void> {
+    if (request.type === 'discard-and-finish') this.cutAtMs = request.confirmFromMs
+    try {
+      await this.bridge.send(request)
+    } catch (error) {
+      this.cutAtMs = null
+      // It ended a moment before it was asked.
+      const isOver = error instanceof VoiceRefusal && error.word === 'not-recording'
+      if (!isOver || request.type !== 'finish') throw error
+    }
+    await this.look()
+  }
+
+  // ---- marks and memos -------------------------------------------------------------
+
+  addItem(kind: NoteItem['kind'], text: string, atMs?: number): void {
+    const { live } = this.view
+    if (!live) return
+    const lengthMs = live.status?.durationMs ?? 0
+    const at = Math.max(0, Math.min(lengthMs, Math.round(atMs ?? lengthMs)))
+    const item: NoteItem = { id: newId(), kind, atMs: at, text }
+    this.keep(
+      live.session,
+      [...this.items, item].sort((a, b) => a.atMs - b.atMs),
+    )
+  }
+  editItem(id: string, text: string): void {
+    const { live } = this.view
+    const edited = this.items.map((item) => (item.id === id ? { ...item, text } : item))
+    if (live) this.keep(live.session, edited)
+  }
+  removeItem(id: string): void {
+    const { live } = this.view
+    if (live)
+      this.keep(
+        live.session,
+        this.items.filter((item) => item.id !== id),
+      )
+  }
+
+  /** At once: they are few and small, and must outlive a crash. */
+  private keep(session: string, items: readonly NoteItem[]): void {
+    this.items = items
+    if (this.view.live) this.view = { ...this.view, live: { ...this.view.live, items } }
+    this.tell()
+    this.writing = this.writing.then(() => this.write(session, items))
+  }
+
+  private async write(session: string, items: readonly NoteItem[]): Promise<void> {
+    try {
+      await this.folders.writeItems(session, items)
+    } catch {
+      // Shown all the same, and tried again unless something newer is to be written.
+      setTimeout(() => {
+        if (this.items === items) this.writing = this.writing.then(() => this.write(session, items))
+      }, WRITE_AGAIN_MS)
+    }
+  }
+}

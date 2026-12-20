@@ -26,6 +26,8 @@ export interface Part {
   checksum?(): Promise<number>
   /** The directory record to keep, for an entry carried over as it is. */
   central?: Uint8Array
+  /** What `send` gives, when it is a part of a source as it is. */
+  range?: { source: ByteSource; start: number; end: number }
   send(take: TakeChunk): Promise<void>
 }
 
@@ -72,22 +74,27 @@ export function soundPart(name: string, source: ByteSource): Part {
   return {
     header: newHeader(name, source.size, 0),
     checksum: async () => {
+      if (source.checksum) return source.checksum()
       let crc = 0
       await readPieces(source, 0, source.size, (piece) => void (crc = crc32(crc, piece)))
       return crc
     },
+    range: { source, start: 0, end: source.size },
     send: (take) => readPieces(source, 0, source.size, take),
   }
 }
 
 /** An entry of the old file with its bytes untouched, compressed or not. */
 export function carriedPart(archive: ZipArchive, entry: ZipEntry): Part | null {
-  const { dataStart, header } = entry
-  if (dataStart === null) return null
+  const { dataStart: start, header } = entry
+  if (start === null) return null
+  const { source } = archive
+  const end = start + header.packedSize
   return {
     header: { ...header, flags: header.flags & ~FLAG_SIZES_AFTER },
     central: entry.central,
-    send: (take) => readPieces(archive.source, dataStart, dataStart + header.packedSize, take),
+    range: { source, start, end },
+    send: (take) => readPieces(source, start, end, take),
   }
 }
 
@@ -121,6 +128,13 @@ export async function writeZip(parts: readonly Part[], sink: ByteSink): Promise<
       part.central ? movedRecord(part.central, header, offset) : centralHeader(header, offset),
     )
     await write(localHeader(header))
+    const { range } = part
+    const copied = (range && (await sink.copy?.(range.source, range.start, range.end))) ?? null
+    if (range && copied !== null) {
+      offset += range.end - range.start
+      if (expected !== undefined && copied !== expected) throw changed()
+      continue
+    }
     if (expected === undefined) {
       await part.send(write)
       continue
@@ -130,15 +144,16 @@ export async function writeZip(parts: readonly Part[], sink: ByteSink): Promise<
       sent = crc32(sent, chunk)
       await write(chunk)
     })
-    if (sent !== expected) {
-      throw new VoiceNoteError('read-failed', 'the sound changed while it was being saved')
-    }
+    if (sent !== expected) throw changed()
   }
   const start = offset
   const central = joinChunks(directory)
   await write(central)
   await write(endRecord(parts.length, central.length, start))
 }
+
+const changed = () =>
+  new VoiceNoteError('read-failed', 'the sound changed while it was being saved')
 
 function movedRecord(central: Uint8Array, header: EntryHeader, offset: number): Uint8Array {
   const out = central.slice()

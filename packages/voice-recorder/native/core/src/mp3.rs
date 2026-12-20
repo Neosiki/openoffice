@@ -1,6 +1,11 @@
 //! MP3 (and its older layers), with a list of where every frame lies. The list
 //! gives the exact length, jumps that land on the sample, and a header that
 //! makes a browser seek exactly too.
+//!
+//! Where bytes between two frames are damaged, as many silent frames stand in the
+//! list as were lost there, so that everything after it keeps its time. Such a file
+//! gets no header: Chromium passes over the hole however the table describes it,
+//! and is ahead of the text from there on (measured 2026-12-21).
 
 use std::cell::Cell;
 use std::io::{self, Read, Seek, SeekFrom};
@@ -8,7 +13,7 @@ use std::ops::ControlFlow;
 
 use nanomp3::{Decoder, MAX_SAMPLES_PER_FRAME, VbrTag};
 
-use crate::formats::{MAX_SECONDS, Sound, Source, mix};
+use crate::formats::{MAX_SECONDS, Sound, Source, mix, read_up_to};
 use crate::{Error, Result};
 
 /// Samples the decoder itself comes out late.
@@ -17,6 +22,11 @@ const DECODER_DELAY: u64 = 529;
 const RESERVOIR: u64 = 511;
 /// The most a frame spends on other things than sound data.
 const OVERHEAD: u64 = 38;
+
+/// Frames that follow each other without a hole; fewer are damaged bytes that look like some.
+const LEAST_RUN: usize = 3;
+/// Frames on each side of a hole that tell how many bytes one takes there.
+const AROUND: usize = 100;
 
 /// Bytes without any frame after which the rest is not looked at.
 const MAX_JUNK: u64 = 8 << 20;
@@ -47,7 +57,197 @@ impl Seek for UntilJunk<'_> {
 #[derive(Clone, Copy)]
 struct Frame {
     at: u64,
+    /// Nothing: one that was lost, and is silent.
     size: u32,
+}
+
+const LOST: Frame = Frame { at: 0, size: 0 };
+
+impl Frame {
+    fn end(self) -> u64 {
+        self.at + u64::from(self.size)
+    }
+}
+
+/// What every frame of a file has in common: rate, layer, and samples in each.
+type Kind = (u32, u8, u64);
+
+/// The kind of a layer 3 frame with a fixed size that begins with these bytes, and its size.
+fn frame_head(head: &[u8]) -> Option<(Kind, u32)> {
+    let &[sync, a, b, _, ..] = head else {
+        return None;
+    };
+    // Layer 3 has the number 1.
+    if sync != 0xff || a & 0xe0 != 0xe0 || a >> 1 & 3 != 1 {
+        return None;
+    }
+    let mpeg1 = a >> 3 & 3 == 3;
+    let halved = match a >> 3 & 3 {
+        3 => 0,
+        2 => 1,
+        0 => 2,
+        _ => return None,
+    };
+    let rate = [44_100, 48_000, 32_000].get(usize::from(b >> 2 & 3))? >> halved;
+    let kbits: [u32; 14] = if mpeg1 {
+        [
+            32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320,
+        ]
+    } else {
+        [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]
+    };
+    let kbit = kbits.get(usize::from(b >> 4).checked_sub(1)?)?;
+    let (per_second, samples) = if mpeg1 {
+        (144_000, 1152)
+    } else {
+        (72_000, 576)
+    };
+    let size = per_second * kbit / rate + u32::from(b >> 1 & 1);
+    Some(((rate, 3, samples), size))
+}
+
+/// The frames between two places, each with another one, a tag or the end behind it. One with
+/// anything else behind it is damaged itself.
+fn scan(from: &mut impl Source, kind: Kind, start: u64, end: u64) -> Result<Vec<Frame>> {
+    let mut bytes = vec![0; end.saturating_sub(start).min(MAX_JUNK) as usize];
+    let n = read_up_to(from, start, &mut bytes)?;
+    bytes.truncate(n);
+    let size_at = |at: usize| {
+        let (found, size) = frame_head(bytes.get(at..)?)?;
+        (found == kind).then_some(size as usize)
+    };
+    let mut frames = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        let good = |next: &usize| {
+            let rest = bytes.get(*next..);
+            rest.is_some_and(|rest| rest.is_empty() || tag_size(rest).is_some())
+                || size_at(*next).is_some()
+        };
+        match size_at(at).map(|size| at + size).filter(good) {
+            Some(next) => {
+                frames.push(Frame {
+                    at: start + at as u64,
+                    size: (next - at) as u32,
+                });
+                at = next;
+            }
+            None => at += 1,
+        }
+    }
+    Ok(frames)
+}
+
+/// The decoder wants many good frames in a row before it takes the first, and leaves out those just
+/// before damaged bytes. They are looked for again wherever bytes were passed over from `start` on.
+fn find_more(
+    from: &mut impl Source,
+    frames: &mut Vec<Frame>,
+    kind: Kind,
+    start: u64,
+    bytes: u64,
+) -> Result<()> {
+    let mut all = Vec::with_capacity(frames.len());
+    let mut end = start;
+    for frame in frames.drain(..) {
+        if frame.at > end {
+            all.extend(scan(from, kind, end, frame.at)?);
+        }
+        all.push(frame);
+        end = frame.end();
+    }
+    all.extend(scan(from, kind, end, bytes.min(end + MAX_JUNK))?);
+    *frames = all;
+    Ok(())
+}
+
+/// Puts silent frames where damaged bytes lie between good ones. `begins`: where the first frame
+/// should lie, when that is known; `known`: how many frames the file says it has. Returns whether
+/// something is missing, in the middle or at the end.
+fn fill_holes(
+    from: &mut impl Source,
+    frames: &mut Vec<Frame>,
+    begins: Option<u64>,
+    known: Option<u64>,
+) -> Result<bool> {
+    let mut runs: Vec<Vec<Frame>> = Vec::new();
+    for frame in frames.drain(..) {
+        match runs.last_mut().filter(|run| touches(run, frame)) {
+            Some(run) => run.push(frame),
+            None => runs.push(vec![frame]),
+        }
+    }
+    let longest = runs.iter().map(Vec::len).max().unwrap_or(0);
+    runs.retain(|run| run.len() >= LEAST_RUN.min(longest));
+    let mut holes = Vec::new();
+    let mut before: &[Frame] = &[];
+    for run in &runs {
+        let end = before.last().map(|frame| frame.end()).or(begins);
+        let near = before.iter().rev().take(AROUND);
+        let near: Vec<u64> = near
+            .chain(run.iter().take(AROUND))
+            .map(|frame| u64::from(frame.size))
+            .collect();
+        let one = (near.iter().sum::<u64>() / near.len() as u64).max(1);
+        // Files that were joined have their tags in the middle. Nothing is missing there.
+        let lost = match end {
+            Some(end) => run[0].at - end - tags(from, end, run[0].at)?,
+            None => 0,
+        };
+        holes.push((lost + one / 2) / one);
+        before = run;
+    }
+    let found = runs.iter().map(Vec::len).sum::<usize>() as u64;
+    // With frames of all sizes that is a guess. The file itself knows better, if it says so.
+    let mut guessed: Vec<&mut u64> = holes.iter_mut().filter(|hole| **hole > 0).collect();
+    if let ([hole], Some(known)) = (&mut guessed[..], known)
+        && known > found
+    {
+        **hole = known - found;
+    }
+    let lost: u64 = holes.iter().sum();
+    for (hole, run) in holes.into_iter().zip(runs) {
+        frames.extend(std::iter::repeat_n(LOST, hole as usize));
+        frames.extend(run);
+    }
+    // Some encoders count the frame that says it as well.
+    Ok(lost > 0 || known.is_some_and(|known| known > found + 1))
+}
+
+fn touches(run: &[Frame], frame: Frame) -> bool {
+    run.last().is_some_and(|last| last.end() == frame.at)
+}
+
+/// The size of a tag that begins with these bytes.
+fn tag_size(head: &[u8]) -> Option<u64> {
+    if head.starts_with(b"TAG") {
+        return Some(128);
+    }
+    if head.starts_with(b"ID3") {
+        let size = head.get(6..10)?.iter();
+        return Some(10 + size.fold(0, |size, b| size << 7 | u64::from(b & 0x7f)));
+    }
+    if head.starts_with(b"APETAGEX") {
+        // Its size does not count the header.
+        let size = head.get(12..16)?.first_chunk()?;
+        return Some(32 + u64::from(u32::from_le_bytes(*size)));
+    }
+    None
+}
+
+/// The bytes that tags take between two places.
+fn tags(from: &mut impl Source, mut at: u64, end: u64) -> Result<u64> {
+    let mut taken = 0;
+    while at < end {
+        let mut head = [0u8; 32];
+        let n = read_up_to(from, at, &mut head)?;
+        let Some(size) = tag_size(&head[..n]) else {
+            break;
+        };
+        let size = size.min(end - at);
+        (at, taken) = (at + size, taken + size);
+    }
+    Ok(taken)
 }
 
 pub struct Mp3 {
@@ -57,6 +257,7 @@ pub struct Mp3 {
     rate: u32,
     channels: u32,
     layer: u8,
+    damaged: bool,
     /// Samples in every frame.
     per_frame: u64,
     /// Samples before the sound begins, and samples of sound.
@@ -76,7 +277,9 @@ impl Mp3 {
     pub fn open(mut from: Box<dyn Source>) -> Result<Self> {
         let bytes = from.seek(SeekFrom::End(0)).map_err(Error::reading)?;
         from.seek(SeekFrom::Start(0)).map_err(Error::reading)?;
-        let mut first: Option<(u32, u8, u32, u64)> = None;
+        let mut first: Option<(Kind, u32)> = None;
+        // Where the sound begins, and whether that is sure.
+        let mut begins = 0;
         let mut tag: Option<VbrTag> = None;
         let mut frames: Vec<Frame> = Vec::new();
         let mut too_long = false;
@@ -87,11 +290,13 @@ impl Mp3 {
         };
         nanomp3::for_each_frame_reader(reader, |f| {
             junk.set(0);
-            let Some((rate, layer, _, per_frame)) = first else {
-                let channels = f.channels as u32;
-                first = Some((f.sample_rate, f.layer, channels, f.samples as u64));
+            let kind = (f.sample_rate, f.layer, f.samples as u64);
+            let Some(((rate, _, per_frame), _)) = first else {
+                first = Some((kind, f.channels as u32));
                 tag = VbrTag::parse(f.data);
-                if tag.is_none() {
+                if tag.is_some() {
+                    begins = (f.offset + f.data.len()) as u64;
+                } else {
                     frames.push(Frame {
                         at: f.offset as u64,
                         size: f.data.len() as u32,
@@ -100,7 +305,7 @@ impl Mp3 {
                 return ControlFlow::Continue(());
             };
             // Anything else is bytes that happen to look like a frame.
-            if (f.sample_rate, f.layer, f.samples as u64) == (rate, layer, per_frame) {
+            if first.is_some_and(|first| first.0 == kind) {
                 frames.push(Frame {
                     at: f.offset as u64,
                     size: f.data.len() as u32,
@@ -117,15 +322,23 @@ impl Mp3 {
         if too_long {
             return Err(Error::TooLong);
         }
-        let Some((rate, layer, channels, per_frame)) = first else {
+        let Some((kind, channels)) = first else {
             return Err(Error::Damaged);
         };
+        let (rate, layer, per_frame) = kind;
+        let known = tag.and_then(|t| t.frames).map(u64::from);
+        find_more(&mut from, &mut frames, kind, begins, bytes)?;
+        let begins = tag.map(|_| begins);
+        let damaged = fill_holes(&mut from, &mut frames, begins, known)?;
+        if frames.len() as u64 * per_frame > MAX_SECONDS * u64::from(rate) {
+            return Err(Error::TooLong);
+        }
         let all = frames.len() as u64 * per_frame;
         let (mut skip, mut tail) = (0, 0);
         if let Some((delay, padding)) = tag.and_then(|t| t.encoder_delay_padding) {
             skip = u64::from(delay) + DECODER_DELAY;
             // A file made by joining others ends somewhere else than its tag says.
-            if tag.and_then(|t| t.frames).map(u64::from) == Some(frames.len() as u64) {
+            if known == Some(frames.len() as u64) {
                 tail = u64::from(padding).saturating_sub(DECODER_DELAY);
             }
         }
@@ -136,6 +349,7 @@ impl Mp3 {
             rate,
             channels,
             layer,
+            damaged,
             per_frame,
             skip,
             samples: all.saturating_sub(skip + tail),
@@ -151,7 +365,7 @@ impl Mp3 {
     /// `[header][the whole MP3]` with the type `audio/mp4` the same bytes play
     /// from the right word.
     pub fn mp4_head(&self) -> Result<Vec<u8>> {
-        if self.layer != 3 || self.frames.is_empty() {
+        if self.layer != 3 || self.frames.is_empty() || self.has_holes() {
             return Err(Error::Unsupported);
         }
         let size = self.mp4_boxes(0)?.len() as u64;
@@ -172,7 +386,7 @@ impl Mp3 {
                 Some(last) => last.1 += 1,
                 None => chunks.push((n(head + f.at)?, 1)),
             }
-            end = Some(f.at + u64::from(f.size));
+            end = Some(f.end());
         }
         let mut runs: Vec<u32> = Vec::new();
         let mut held = 0;
@@ -282,6 +496,14 @@ impl Sound for Mp3 {
         Some(self.samples)
     }
 
+    fn has_holes(&self) -> bool {
+        self.frames.iter().any(|f| f.size == 0)
+    }
+
+    fn is_damaged(&self) -> bool {
+        self.damaged
+    }
+
     fn seek(&mut self, to: u64) -> Result<u64> {
         let frame = ((to.min(self.samples) + self.skip) / self.per_frame) as usize;
         // Two frames back, because neighbours overlap, and further until those
@@ -303,24 +525,31 @@ impl Sound for Mp3 {
         };
         let at = self.next as u64 * self.per_frame;
         self.next += 1;
-        self.buf.resize(frame.size as usize, 0);
-        self.from
-            .seek(SeekFrom::Start(frame.at))
-            .map_err(Error::reading)?;
-        self.from
-            .read_exact(&mut self.buf)
-            .map_err(Error::reading)?;
         let start = out.len();
-        let channels = match self.decoder.decode(&self.buf, &mut self.pcm) {
-            (_, Ok(info)) if info.samples_produced as u64 == self.per_frame => {
-                info.channels.num() as usize
-            }
-            // The first frames after a cut miss the bytes they borrow.
-            _ => {
-                self.pcm.fill(0.0);
-                1
+        let channels = if frame.size == 0 {
+            // What follows must not borrow bytes from before the hole.
+            *self.decoder = Decoder::default();
+            None
+        } else {
+            self.buf.resize(frame.size as usize, 0);
+            self.from
+                .seek(SeekFrom::Start(frame.at))
+                .map_err(Error::reading)?;
+            self.from
+                .read_exact(&mut self.buf)
+                .map_err(Error::reading)?;
+            match self.decoder.decode(&self.buf, &mut self.pcm) {
+                (_, Ok(info)) if info.samples_produced as u64 == self.per_frame => {
+                    Some(info.channels.num() as usize)
+                }
+                // The first frames after a cut miss the bytes they borrow.
+                _ => None,
             }
         };
+        let channels = channels.unwrap_or_else(|| {
+            self.pcm.fill(0.0);
+            1
+        });
         let n = self.per_frame as usize * channels;
         mix(self.pcm.get(..n).unwrap_or(&[]), channels, out);
         // Only what lies inside the sound.

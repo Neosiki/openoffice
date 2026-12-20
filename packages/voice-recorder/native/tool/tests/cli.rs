@@ -120,7 +120,7 @@ fn encodes_measures_and_reads_a_stretch() {
     let (a, b) = (p.opus("a.opus", 4_000), p.opus("b.opus", 2_500));
     assert_eq!(
         ok(&["probe", "--in", &a]),
-        json!({"format": "ogg-opus", "durationMs": 4_000, "sampleRate": 48_000, "channels": 1, "needsPlatformDecoder": false, "video": false})
+        json!({"format": "ogg-opus", "durationMs": 4_000, "sampleRate": 48_000, "channels": 1, "needsPlatformDecoder": false, "video": false, "holes": false})
     );
     assert_eq!(
         ok(&["measure", "--in", &a, "--in", &b]),

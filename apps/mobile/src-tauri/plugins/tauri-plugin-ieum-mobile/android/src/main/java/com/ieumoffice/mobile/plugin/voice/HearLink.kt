@@ -101,6 +101,8 @@ internal class HearLink(private val context: Context, private val changed: () ->
             (0 until waiting.length()).map(waiting::getJSONObject)
         val told = ends.peek()
         for (note in notes) {
+            // It had its text before, and nobody waits for the rest.
+            if (note.optBoolean("quiet")) continue
             val session = note.getString("session")
             val redo = note.optBoolean("redo")
             if (told.any { it.optString("session") == session && it.optBoolean("redo") == redo }) continue

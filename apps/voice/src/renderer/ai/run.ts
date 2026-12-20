@@ -4,10 +4,10 @@
  * with the keys.
  */
 import type { VoiceNote } from '@genoffice/voice-note'
-import type { OpenNote } from '../note/open-note'
+import type { NoteBookForAi } from '../note/note-book'
 
 export interface NoteAiHost {
-  open: OpenNote
+  open: NoteBookForAi
   /** the name of the note */
   title: string
   readOnly: boolean

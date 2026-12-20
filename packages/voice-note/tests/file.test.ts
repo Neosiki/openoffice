@@ -1,4 +1,5 @@
 import { assertZipInflatesWithinLimits } from '@genoffice/zip-gate'
+import { crc32 as zlibCrc } from 'node:zlib'
 import JSZip from 'jszip'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -416,6 +417,46 @@ describe('sound', () => {
     await writeNote({ note: renameSpeaker(opened.note, 'none', 'x'), base: opened, sink: second })
     expect(file.largest).toBeLessThanOrEqual(1 << 20)
     expect(same(await part(second.bytes(), 'audio/0001.opus'), big)).toBe(true)
+  })
+
+  it('is put in without passing through here where its place can do that', async () => {
+    const bytes = soundBytes(3_000_000, 5)
+    const placed = (all: Uint8Array) => ({
+      size: all.length,
+      checksum: async () => zlibCrc(all),
+      read: async (start: number, end: number) => {
+        expect(end - start).toBeLessThan(100_000)
+        return all.slice(start, end)
+      },
+      all,
+    })
+    const placing = () => {
+      const out = sink()
+      const copy = async (from: object, start: number, end: number) => {
+        if (!('all' in from)) return null
+        const part = (from as { all: Uint8Array }).all.slice(start, end)
+        await out.write(part)
+        return zlibCrc(part)
+      }
+      return { ...out, copy }
+    }
+    const note = createNote({ createdAt: NOW.toISOString(), ...long })
+    const first = placing()
+    await writeNote({ note, sounds: new Map([['audio/0001.opus', placed(bytes)]]), sink: first })
+    const opened = await openNote(placed(first.bytes()))
+    const second = placing()
+    await writeNote({ note: opened.note, base: opened, sink: second })
+    for (const file of [first.bytes(), second.bytes()]) {
+      expect(same(await part(file, 'audio/0001.opus'), bytes)).toBe(true)
+    }
+
+    const other = { ...placed(bytes), checksum: async () => 1 }
+    const writing = writeNote({
+      note,
+      sounds: new Map([['audio/0001.opus', other]]),
+      sink: placing(),
+    })
+    await expect(writing).rejects.toMatchObject({ code: 'read-failed' })
   })
 
   it('refuses to write a note whose sound was not given', async () => {

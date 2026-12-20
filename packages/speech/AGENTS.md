@@ -8,7 +8,7 @@
 - `src/speech.ts`: 노트 하나(`hearNote`)와 소리 하나(`hearWords`)를 옮기는 순서. `src/queue.ts`: 앱 전체에서 한 번에 하나인 차례. `src/process.ts`: 프로세스 띄우기, 끝내기, 우선순위.
 - `src/app.ts`: Electron 조각으로 앱에 하나뿐인 `Speech`를 만든다(`appSpeech`).
 - `host/`: 따로 뜨는 프로세스에서 도는 평범한 JavaScript. 묶지 않고 파일 그대로 실행한다. `run.mjs`가 들어가는 곳이고, 소리 읽기(`sound`), 크기 고르기(`level`), 말소리 찾기(`detect`), 조각 나누기와 받아쓰기(`pieces`), 두 목소리 나란히 듣기(`alike`)로 나뉜다.
-- `src/alike.ts`: 한 사람이 여럿으로 나뉘었는지 볼 목소리 쌍과 들려줄 부분을 고르고, 들은 결과로 묶음을 만든다. 기준 값은 모두 파일 맨 위에 있다.
+- `src/alike.ts`: 한 사람이 여럿으로 나뉘었는지 볼 목소리 쌍과 들려줄 부분을 고르고, 들은 결과로 묶음을 만든다. 기준 값은 모두 파일 맨 위에 있다. 휴대폰의 `hear/src/alike.rs`가 같은 값과 규칙을 쓰므로 함께 고친다.
 
 엔진은 `vendor/speech-kit`이 `out/kit/<운영체제>-<칩>/`에 놓는다.
 

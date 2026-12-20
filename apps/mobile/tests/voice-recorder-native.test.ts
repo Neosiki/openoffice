@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { applyIosConfig, hasIosVoice } from '../scripts/apply-native-config.mjs'
 import { hasVoiceNotes, VOICE_NOTICES, voiceNotices } from '../config/tracks/voice'
-import { compare, findJumps } from '../scripts/voice-test-sound.mjs'
+import { compare, measure } from '../scripts/voice-test-sound.mjs'
 
 const PLUGIN = join(__dirname, '../src-tauri/plugins/tauri-plugin-ieum-mobile')
 const ANDROID = join(PLUGIN, 'android')
@@ -119,6 +119,9 @@ describe('voice notes in the iPhone project', () => {
     expect(on.text).toMatch(
       /<key>UIBackgroundModes<\/key>\s*<array>\s*<string>audio<\/string>\s*<\/array>/,
     )
+    // The files it opens: our own type, named once and used once.
+    expect(on.text.match(/com\.ieumoffice\.voicenote/g)).toHaveLength(2)
+    expect(on.text.match(/<key>CFBundleDocumentTypes<\/key>/g)).toHaveLength(1)
     const app = join(made, 'apple/ieumoffice-mobile_iOS')
     expect(read(app, 'ko.lproj/InfoPlist.strings')).toMatch(
       /CFBundleName[\s\S]*"NSMicrophoneUsageDescription" = "/,
@@ -238,25 +241,69 @@ describe('the ruler for missing sound', () => {
   const join16 = (...parts: Int16Array[]) => Int16Array.from(parts.flatMap((p) => [...p]))
 
   it('finds nothing in a whole recording', () => {
-    expect(findJumps(tone(3_456, 14_000))).toEqual([])
+    const { jumps, unread } = measure(tone(3_456, 14_000))
+    expect(jumps).toEqual([])
+    // only where the tone begins anew
+    expect(unread).toEqual([{ fromMs: 6_500, toMs: 6_600 }])
   })
 
   it('finds a hole of 40 ms and tells it from a gap that is written down', () => {
     const sound = join16(tone(1_000, 4_000), tone(5_040, 4_000), tone(12_240, 3_000))
-    const jumps = findJumps(sound)
-    expect(jumps.map((j) => j.missingMs)).toEqual([40, 3_200])
-    const { gaps, unexplained } = compare(
-      { gaps: [{ atMs: 8_000, lengthMs: 3_200, reason: 'call' }] },
-      jumps,
-    )
-    expect(gaps[0].foundMs).toBe(3_200)
-    expect(unexplained.map((j) => j.missingMs)).toEqual([40])
+    const measured = measure(sound)
+    expect(measured.jumps.map((j) => j.missingMs)).toEqual([40, 3_200])
+    const { places, wrong } = compare({ ...noted([8_000, 3_200]), durationMs: 11_000 }, measured)
+    expect(places).toHaveLength(2)
+    expect(wrong).toMatchObject([{ writtenMs: 0, foundMs: 40 }])
+  })
+
+  const noted = (...gaps: [atMs: number, lengthMs: number][]) => ({
+    durationMs: 3_000,
+    gaps: gaps.map(([atMs, lengthMs]) => ({ atMs, lengthMs, reason: 'call' })),
+  })
+  /** What is wrong with a note of three seconds with these holes, when its gaps say something else. */
+  const wrongWith = (holes: [atMs: number, lengthMs: number][], note: ReturnType<typeof noted>) => {
+    const parts: Int16Array[] = []
+    let [at, lost] = [0, 0]
+    for (const [atMs, lengthMs] of holes) {
+      parts.push(tone(at + lost, atMs - at))
+      ;[at, lost] = [atMs, lost + lengthMs]
+    }
+    parts.push(tone(at + lost, 3_000 - at))
+    return compare(note, measure(join16(...parts))).wrong
+  }
+
+  it('finds that more is missing than a gap says', () => {
+    expect(wrongWith([[1_000, 16]], noted([1_000, 16]))).toEqual([])
+    expect(wrongWith([[1_000, 500]], noted([1_000, 16]))).toMatchObject([
+      { writtenMs: 16, foundMs: 500 },
+    ])
+    // and that less is: the note would be longer than the time it was recorded in
+    expect(wrongWith([], noted([1_000, 40]))).toMatchObject([{ writtenMs: 40, foundMs: 0 }])
+  })
+
+  it('finds a hole right behind a gap that is written down', () => {
+    for (let behind = 20; behind <= 200; behind += 30) {
+      const holes: [number, number][] = [
+        [1_000, 700],
+        [1_000 + behind, 40],
+      ]
+      expect(wrongWith(holes, noted(holes[0], holes[1])), `${behind}`).toEqual([])
+      expect(wrongWith(holes, noted(holes[0])), `${behind}`).toHaveLength(1)
+    }
+  })
+
+  it('says what it could not measure', () => {
+    const sound = join16(tone(0, 4_000), new Int16Array(3 * 16_000))
+    const { wrong, unread } = compare({ ...noted([4_000, 700]), durationMs: 7_000 }, measure(sound))
+    expect(wrong).toEqual([])
+    expect(unread).toEqual([{ fromMs: 4_000, toMs: 7_000 }])
   })
 
   // Found late, it would look like another hole that nobody wrote down.
   it('finds a small hole where it is, whatever the pitch there', () => {
     for (let ms = 0; ms < 10_000; ms += 731) {
-      const [jump, ...more] = findJumps(join16(tone(ms, 1_005), tone(ms + 1_021, 3_000)))
+      const sound = join16(tone(ms, 1_005), tone(ms + 1_021, 3_000))
+      const [jump, ...more] = measure(sound).jumps
       expect(more).toEqual([])
       expect(Math.abs(jump.missingMs - 16)).toBeLessThan(2)
       expect([1_000, 1_100]).toContain(jump.atMs)

@@ -6,8 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, type ReactElement } from 'react'
 import { flushSync } from 'react-dom'
 import { joinWithPrevious, replaceTurnText, splitTurn, type Turn } from '@genoffice/voice-note'
-import { useI18n } from '../i18n/locale'
-import type { OpenNote } from '../note/open-note'
+import type { NoteBook } from '../note/note-book'
 import { afterComposing, isComposing } from './composing'
 import { asOneLine, caretAfter, mergeTyped } from './typed'
 
@@ -84,7 +83,8 @@ function enterLine(from: HTMLElement, to: HTMLElement, way: 'up' | 'down'): void
   all.selectNodeContents(to)
   const { top, bottom, height } = all.getBoundingClientRect()
   const y = way === 'up' ? bottom - Math.min(4, height / 2) : top + Math.min(4, height / 2)
-  const place = document.caretPositionFromPoint(x, y)
+  // Older phones do not know it.
+  const place = document.caretPositionFromPoint?.(x, y)
   const inside = place && to.contains(place.offsetNode) && place.offsetNode !== to
   placeCaret(to, inside ? place.offset : way === 'up' ? (to.textContent?.length ?? 0) : 0)
 }
@@ -92,15 +92,15 @@ function enterLine(from: HTMLElement, to: HTMLElement, way: 'up' | 'down'): void
 export function TurnText({
   turn,
   open,
-  name,
+  label,
   readOnly,
 }: {
   turn: Turn
-  open: OpenNote
-  name: string
+  open: NoteBook
+  /** what a screen reader calls this text */
+  label: string
   readOnly: boolean
 }): ReactElement {
-  const { t } = useI18n()
   const ref = useRef<HTMLParagraphElement>(null)
   /** what was last drawn, by the note or by typing */
   const drawn = useRef('')
@@ -248,7 +248,7 @@ export function TurnText({
       suppressContentEditableWarning
       spellCheck={false}
       role={readOnly ? undefined : 'textbox'}
-      aria-label={readOnly ? undefined : t('saidBy', { name })}
+      aria-label={readOnly ? undefined : label}
     />
   )
 }
