@@ -7,6 +7,7 @@ export const fr = {
   unsavedTitle: 'Enregistrements non sauvegardés',
   recordedOn: 'Enregistré {when}',
   addedTo: 'Enregistré à la suite de {name}',
+  unread: 'Une partie du son est illisible',
   checking: 'Vérification',
   open: 'Ouvrir',
   delete: 'Supprimer',

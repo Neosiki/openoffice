@@ -122,8 +122,12 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   private making: Promise<WorkFolder> | null = null
   /** Sound outside of the file, by its name in the note. */
   private outside = new Map<string, OutsideSound>()
-  /** A recording that was added cannot be read. It stays in its folder and in the list. */
+  /** Some of what was recorded cannot be read. It stays in its folder and in the list. */
   leftOut = false
+  /** Folders with sound that is not in the note, as it cannot be read: a save does not end them. */
+  private readonly unread = new Set<string>()
+  /** Folders with a sound file whose head the recorder had to write anew. */
+  private readonly mended = new Set<string>()
   /** Of a recording that was added to a note it cannot be added to: it is a note of its own. */
   private ownId: string | null = null
   /** The length of a sound in it is not known, so its times are not right. */
@@ -132,7 +136,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   private madeOn: string | null = null
   /** The app is writing the file. */
   private writing = false
-  /** The person stopped the writing down. */
+  /** The writing down waits for the person, who stopped it, or for whom it ended the app. */
   private stopped = false
   /** It is being written down again, from the beginning. */
   private again = false
@@ -156,6 +160,11 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       compared: () => {
         this.comparedInVain = this.heard?.run ?? null
         void this.turn(() => this.letSoundGo()).catch(() => {})
+      },
+      failed: (state) => {
+        if (host.hearer.isFinal?.(state)) {
+          void this.turn(() => this.setStopped(true)).catch(() => {})
+        }
       },
       show: (state) => this.emit('hearing', state),
     })
@@ -201,6 +210,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     let stamp: FileStamp | null = null
     let root: WorkFolder | null = null
     let notMeasured = false
+    let leftOut = false
     let base: VoiceNote
     let mine: (folder: WorkFolder) => boolean | Promise<boolean>
     const layers: Layer[] = []
@@ -222,6 +232,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     } else {
       const first = from.root
       const { segments, items, gaps } = await this.partOf(first, { taken, outside, before: null })
+      leftOut = this.unread.has(first.name)
       const { createdAt, language } = first.note
       const made = createNote({ segments, createdAt, language, items, gaps })
       if (first.note.base) {
@@ -244,7 +255,6 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     const added: WorkFolder[] = []
     const sounds: Layer[] = []
     const texts: WorkFolder[] = root ? [root] : []
-    let leftOut = false
     for (const folder of waiting) {
       if (opened && !takesSound(opened)) {
         await this.splitChanges(folder)
@@ -252,10 +262,13 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       }
       try {
         const inFile = 'path' in from && (await this.isInFile(folder, from.path, opened!))
+        // What could be read is in the file; the rest stays where it is.
+        leftOut ||= inFile === 'unread'
         if (inFile) continue
         const sound = await this.partOf(folder, { taken, outside, before: base })
         sounds.push({ added: sound, ...(await this.textOf(folder)) })
         added.push(folder)
+        leftOut ||= this.unread.has(folder.name)
       } catch {
         // The note is whole without it. It stays in the list of unsaved recordings.
         leftOut = true
@@ -267,7 +280,10 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       const found = await those(await folders.list(), mine)
       texts.push(...found.filter(({ note }) => note.kind === 'transcribe').sort(byAge))
     }
-    for (const text of texts) layers.push({ added: null, ...(await this.textOf(text)) })
+    for (const text of texts) {
+      if (opened) await this.forgetWritten(text, opened)
+      layers.push({ added: null, ...(await this.textOf(text)) })
+    }
     layers.push(...sounds)
 
     const work = last(added) ?? last(texts) ?? null
@@ -303,6 +319,14 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     }
   }
 
+  /** The app may die after the changes of a person are in the file and before they are forgotten here. */
+  private async forgetWritten({ name }: WorkFolder, opened: OpenedNote): Promise<void> {
+    const draft = await this.host.folders.readDraft(name)
+    if (!draft || draft.own || draft.madeOn === null) return
+    if (draft.madeOn === this.files.contentsOf(opened) || !saysTheSame(draft, opened.note)) return
+    await this.host.folders.removeDraft(name)
+  }
+
   /**
    * The note goes on without this recording, beside which the changes to all of it
    * lie: those to the note go back to it, and the recording keeps its own.
@@ -330,7 +354,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
 
   /** The sound of a folder. After other sound it gets names that are not taken. */
   private async partOf(
-    { name, note }: WorkFolder,
+    folder: WorkFolder,
     {
       taken,
       outside,
@@ -338,10 +362,12 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     }: { taken: string[]; outside: Map<string, OutsideSound>; before: VoiceNote | null },
   ): Promise<AddedSound> {
     const { folders, files, tool } = this.host
+    const { name, note } = folder
     const session = note.kind === 'import' ? null : await tool.recover(name)
     const sounds: NonNullable<FolderNote['audio']> = session?.audio ?? note.audio ?? []
     const segments: NewSegment[] = []
     const given = await Promise.all(sounds.map(({ file }) => files.sound(name, file)))
+    if (session) await this.lookForUnread(folder, sounds)
     for (const [i, { file: inFolder, durationMs, originalName }] of sounds.entries()) {
       const file = before ? nextSoundFile(before, extensionOf(inFolder), taken) : inFolder
       taken.push(file)
@@ -359,17 +385,64 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   }
 
   /**
+   * What the recorder cannot read it leaves out without a word. Sound is `NNNN.opus`, and one that is
+   * not listed is kept however small it is, unless it is only the beginning of a file that never got
+   * any. `NNNN.damaged` is what a mended `NNNN.opus` was: it may go with that one once that is in the
+   * note, and not before. What cutting a recording short leaves behind (`.tmp`) goes with the folder;
+   * any other file keeps it.
+   */
+  private async lookForUnread(
+    folder: WorkFolder,
+    listed: readonly { file: string }[],
+  ): Promise<boolean> {
+    const { folders, files } = this.host
+    const { name } = folder
+    const isListed = (file: string) => listed.some((sound) => sound.file === file)
+    let isUnread = false
+    this.mended.delete(name)
+    for (const { file, size } of await folders.soundFiles(name)) {
+      if (file.endsWith('.tmp') || isListed(file)) continue
+      const mended = /^(audio\/\d+)\.damaged$/.exec(file)
+      if (mended && isListed(`${mended[1]}.opus`)) {
+        this.mended.add(name)
+        continue
+      }
+      if (!mended && file.endsWith('.opus') && size <= BARE_OPUS_BYTES) {
+        const sound = await files.sound(name, file)
+        if (isBareOpus(await sound.read(0, size))) continue
+      }
+      isUnread = true
+    }
+    if (!isUnread) {
+      this.unread.delete(name)
+      return false
+    }
+    this.unread.add(name)
+    // The list of unsaved recordings says so, also before the note is opened again.
+    if (!folder.note.unread) {
+      folder.note = { ...folder.note, unread: true }
+      await folders.writeNote(name, folder.note)
+    }
+    return true
+  }
+
+  /**
    * The app may die after it wrote an added recording into the file and before
    * it noted that down. Adding it again would double it. What a person changed
    * after that is not in the file, and stays.
    */
-  private async isInFile(folder: WorkFolder, path: string, opened: OpenedNote): Promise<boolean> {
+  private async isInFile(
+    folder: WorkFolder,
+    path: string,
+    opened: OpenedNote,
+  ): Promise<boolean | 'unread'> {
     if (opened.note.manifest.durationMs <= fromMs(folder)) return false
     const { folders, files, tool } = this.host
     const { audio } = await tool.recover(folder.name)
-    const sounds = audio.map(({ file }) => files.sound(folder.name, file))
-    const found = await files.findSounds(opened, await Promise.all(sounds))
+    const sounds = await Promise.all(audio.map(({ file }) => files.sound(folder.name, file)))
+    const found = await files.findSounds(opened, sounds)
     if (!found || found.length === 0) return false
+    if (await this.lookForUnread(folder, audio)) return 'unread'
     const draft = await folders.readDraft(folder.name)
     const isNewer = draft !== null && !draft.own && !saysTheSame(draft, opened.note)
     await folders.soundIsSaved(folder.name, path, isNewer)
@@ -402,6 +475,11 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   }
 
   // ---- what it is ------------------------------------------------------------
+
+  /** The head of a sound file was lost and written anew: a moment of it may be missing. */
+  get mendedSound(): boolean {
+    return this.sessions.some((name) => this.mended.has(name))
+  }
 
   /** Made by a newer version of the app. */
   get readOnly(): boolean {
@@ -467,12 +545,13 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
 
   // ---- hearing ---------------------------------------------------------------
 
-  /** Goes on with writing down whatever is left, unless a person stopped it. */
+  /** Goes on with writing down whatever is left, unless it was stopped. */
   goOn(): void {
     this.shown = true
     if (this.undecided || this.readOnly) return
-    if (this.again ? !this.redoIsComplete : this.needsText()) this.hearing.start()
-    else if (this.stopped) this.hearing.show({ kind: 'stopped' })
+    const isLeft = this.again ? !this.redoIsComplete : this.now.transcript.state !== 'done'
+    if (this.stopped && isLeft) this.hearing.show({ kind: 'stopped' })
+    else if (this.again ? isLeft : this.needsText()) this.hearing.start()
     else this.compare()
   }
 
@@ -645,6 +724,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       await this.hearing.pause()
       await this.forgetRedo()
       const work = await this.workFolder()
+      if (this.stopped) await this.setStopped(false)
       work.note = { ...work.note, language }
       await this.host.folders.writeNote(work.name, work.note)
       this.again = true
@@ -1026,6 +1106,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     const { id } = disk.opened.note.manifest
     for (const { name } of all) {
       await folders.removeDraft(name).catch(() => {})
+      if (this.unread.has(name)) continue
       await folders.soundIsSaved(name, path, keepText && name === work?.name, id).catch(() => {})
     }
     if (keepText && work) {
@@ -1120,6 +1201,30 @@ const pathOf = ({ base, savedPath }: FolderNote): string | null =>
   base ? ('path' in base ? base.path : null) : savedPath
 
 const fromMs = ({ note }: WorkFolder): number => note.base?.appendFromMs ?? 0
+
+/** An Opus file with nothing but its head is no bigger. */
+const BARE_OPUS_BYTES = 4_096
+
+/** Whole Ogg pages of the head of Opus (`OpusHead`, `OpusTags`), and nothing else. */
+export function isBareOpus(bytes: Uint8Array): boolean {
+  const text = (at: number, length: number) =>
+    String.fromCharCode(...bytes.subarray(at, at + length))
+  let at = 0
+  let isHead = false
+  while (at < bytes.length) {
+    if (at + 27 > bytes.length || text(at, 4) !== 'OggS') return false
+    const segments = bytes[at + 26]!
+    const body = at + 27 + segments
+    if (body > bytes.length) return false
+    const length = bytes.subarray(at + 27, body).reduce((sum, lacing) => sum + lacing, 0)
+    const continued = (bytes[at + 5]! & 1) === 1
+    // Tags may go on in a page of their own.
+    isHead = ['OpusHead', 'OpusTags'].includes(text(body, 8)) || (continued && isHead)
+    if (!isHead || body + length > bytes.length) return false
+    at = body + length
+  }
+  return true
+}
 
 /** A note is opened this many times with the question which voices are one person, if no answer comes. */
 const MOST_OPENINGS = 3

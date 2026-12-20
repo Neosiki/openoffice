@@ -150,10 +150,14 @@ export const ms = {
   voiceReadOnlyNote: 'Nota ini dibuat dengan versi yang lebih baharu. Ia hanya boleh dibaca.',
   voiceDamaged: 'Sebahagian fail nota rosak. Apa yang boleh dibaca telah dibuka.',
   voiceLeftOut:
-    'Satu rakaman tambahan tidak dapat dibaca dan diketepikan. Ia masih ada antara rakaman yang belum disimpan pada skrin utama.',
+    'Sebahagian bunyi rakaman tidak dapat dibaca dan diketepikan. Ia tidak dipadam: ia kekal antara rakaman yang belum disimpan pada skrin utama.',
+  voiceMended:
+    'Bahagian awal fail rakaman rosak dan telah dipulihkan. Bunyi yang sangat singkat di tempat yang rosak mungkin hilang.',
   voiceSoundMissing:
     'Fail asal telah diubah atau dialih keluar, jadi sebahagian bunyi terdahulu tidak dapat disimpan.',
   voiceChangedElsewhere: 'Fail ini diubah di tempat lain. Nota anda disimpan sebagai fail baharu.',
+  voiceBehind:
+    'Fail asal tidak dapat ditulis sepenuhnya. Seluruh nota ada dalam aplikasi. Simpan di tempat lain.',
   voiceSaveNoSpace: 'Ruang tidak mencukupi untuk menyimpan nota. Rakaman masih ada.',
   voiceSaveFailed: 'Nota tidak dapat disimpan. Rakaman masih ada.',
   voiceShareFailed: 'Nota tidak dapat dihantar.',
@@ -165,6 +169,7 @@ export const ms = {
   voiceOpening: 'Sedang membuka',
   voiceHomeUnsaved: 'Rakaman belum disimpan',
   voiceHomeAddedTo: 'Sambungan {name}',
+  voiceHomeUnread: 'Ada bunyi yang tidak terbaca',
   voiceHomeParts: '{count} rakaman',
   voiceHomeBeingLooked: 'Sedang diperiksa',
   voiceHomeOpen: 'Buka',
@@ -236,6 +241,7 @@ export const ms = {
   voiceWhyNoEngine: 'Telefon ini tidak dapat mentranskripsikan pertuturan',
   voiceWhyNotWritten: 'Hanya selepas semuanya ditranskripsikan',
   voiceWhyNotSaved: 'Simpan nota dahulu',
+  voiceWhyUnread: 'Ada bunyi yang tidak dapat dibaca',
   voiceAgain: 'Transkripsikan semula',
   voiceAgainTitle: 'Transkripsikan semula?',
   voiceAgainText:

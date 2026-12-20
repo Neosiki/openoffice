@@ -151,11 +151,15 @@ export const nl = {
   voiceReadOnlyNote: 'Deze notitie is met een nieuwere versie gemaakt. Je kunt haar alleen lezen.',
   voiceDamaged: 'Een deel van het notitiebestand is beschadigd. Wat leesbaar was, is geopend.',
   voiceLeftOut:
-    'Eén toegevoegde opname was niet leesbaar en is weggelaten. Ze staat nog bij de niet-opgeslagen opnamen op het startscherm.',
+    'Een deel van het opgenomen geluid was niet leesbaar en is weggelaten. Het is niet verwijderd: het blijft bij de niet-opgeslagen opnamen op het startscherm.',
+  voiceMended:
+    'Het begin van een opnamebestand was beschadigd en is hersteld. Een heel kort moment op de beschadigde plek kan ontbreken.',
   voiceSoundMissing:
     'Het oorspronkelijke bestand is gewijzigd of verwijderd, dus een deel van het eerdere geluid kon niet worden opgeslagen.',
   voiceChangedElsewhere:
     'Dit bestand is ergens anders gewijzigd. Je notitie wordt als nieuw bestand opgeslagen.',
+  voiceBehind:
+    'Het oorspronkelijke bestand kon niet volledig worden geschreven. De hele notitie staat in de app. Sla haar op een andere plek op.',
   voiceSaveNoSpace: 'Er is niet genoeg ruimte om de notitie op te slaan. De opname is er nog.',
   voiceSaveFailed: 'De notitie kon niet worden opgeslagen. De opname is er nog.',
   voiceShareFailed: 'De notitie kon niet worden verstuurd.',
@@ -167,6 +171,7 @@ export const nl = {
   voiceOpening: 'Bezig met openen',
   voiceHomeUnsaved: 'Niet-opgeslagen opnamen',
   voiceHomeAddedTo: 'Vervolg op {name}',
+  voiceHomeUnread: 'Bevat onleesbaar geluid',
   voiceHomeParts: 'Opnamen: {count}',
   voiceHomeBeingLooked: 'Wordt gecontroleerd',
   voiceHomeOpen: 'Openen',
@@ -240,6 +245,7 @@ export const nl = {
   voiceWhyNoEngine: 'Deze telefoon kan spraak niet uitschrijven',
   voiceWhyNotWritten: 'Pas als alles is uitgeschreven',
   voiceWhyNotSaved: 'Sla de notitie eerst op',
+  voiceWhyUnread: 'Een deel van het geluid is niet leesbaar',
   voiceAgain: 'Opnieuw uitschrijven',
   voiceAgainTitle: 'Opnieuw uitschrijven?',
   voiceAgainText:

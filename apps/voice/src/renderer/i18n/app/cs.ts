@@ -267,6 +267,7 @@ export const cs = {
   whyNoEngine: 'Tento počítač neumí přepisovat řeč',
   whyNoText: 'Zatím není žádný text',
   whyNotSaved: 'Nejprve poznámku uložte',
+  whyUnread: 'Část zvuku nešlo přečíst',
   whyNotWritten: 'Až bude vše přepsáno',
   whyReadOnly: 'Tuto poznámku lze jen číst',
   moreNoSound: 'Na poznámku bez zvuku nelze navázat. Nahrajte novou poznámku.',
@@ -278,7 +279,9 @@ export const cs = {
   damaged: 'Část souboru poznámky je poškozená. Otevřelo se to, co šlo přečíst.',
   soundDamaged: 'Část zvukového souboru nešlo přečíst. V této poznámce je tam ticho, nebo chybí.',
   leftOut:
-    'Jednu přidanou nahrávku nešlo přečíst a byla vynechána. Na domovské obrazovce je stále mezi neuloženými nahrávkami.',
+    'Část nahraného zvuku nešlo přečíst a byla vynechána. Nebyla smazána: zůstává na domovské obrazovce mezi neuloženými nahrávkami.',
+  mended:
+    'Začátek souboru nahrávky byl poškozený a byl obnoven. Velmi krátký okamžik v poškozeném místě může chybět.',
   soundMissing:
     'Původní soubor byl změněn nebo odstraněn, takže část dřívějšího zvuku se nepodařilo uložit.',
   emptyNote: 'Zatím není nic přepsáno.',

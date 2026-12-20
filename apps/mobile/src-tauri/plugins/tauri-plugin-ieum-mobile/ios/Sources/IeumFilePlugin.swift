@@ -26,7 +26,14 @@ struct ReadUriArgs: Decodable {
 /// A document and a local file inside the app's own directories (bytes travel through the file).
 struct UriPathArgs: Decodable {
     let maxBytes: Int?
+    /// The copy ends with `NO_ROOM` before less than this many bytes are left on the phone.
+    let keepFree: Int64?
     let uri: String
+    let path: String
+}
+
+struct StopCopyArgs: Decodable {
+    /// As it was given to `copyUriToFile`.
     let path: String
 }
 
@@ -153,6 +160,7 @@ public final class IeumFilePlugin: Plugin {
     private static var hookedSceneOpen = false
 
     private var pendingOpenUrls: [[String: Any]] = []
+    private let copies = RunningCopies()
     private var recentlyEnqueuedPaths: [String: TimeInterval] = [:]
     private var refreshedBookmarks: [String: String] = [:]
     private let lock = NSLock()
@@ -566,16 +574,28 @@ public final class IeumFilePlugin: Plugin {
         ].compactMap { $0 })
     }
 
+    /// A file that a document may be copied into or written from: in Caches or tmp, or a voice note's.
+    private func documentFile(_ path: String) -> URL? {
+        if let file = appLocalFile(path) { return file }
+        guard let support = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask
+        ).first, let bundle = Bundle.main.bundleIdentifier else { return nil }
+        // The place `app_data_dir()` names in Rust.
+        return AppLocalPath.noteCopy(path, data: support.appendingPathComponent(bundle, isDirectory: true))
+    }
+
     /// Copies a document or its bounded prefix into a local file (replaced if it exists).
     /// Runs on a background queue so `NSFileCoordinator` can materialize iCloud Drive /
     /// FileProvider items without blocking the plugin dispatch thread.
     @objc public func copyUriToFile(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(UriPathArgs.self)
-        guard let dest = appLocalFile(args.path) else {
+        guard let dest = documentFile(args.path) else {
             invoke.reject("INVALID_ARGUMENT: the copy must go into the app's own directories")
             return
         }
+        copies.begin(args.path)
         DispatchQueue.global(qos: .userInitiated).async {
+            defer { self.copies.end(args.path) }
             guard let location = self.resolveScoped(args.uri) else {
                 invoke.reject("PERMISSION_DENIED: invalid bookmark or URL")
                 return
@@ -589,7 +609,9 @@ public final class IeumFilePlugin: Plugin {
                     copiedSize = try self.streamCoordinatedFile(
                         from: coordinatedUrl,
                         to: dest,
-                        maxBytes: args.maxBytes
+                        maxBytes: args.maxBytes,
+                        keepFree: args.keepFree,
+                        copy: args.path
                     )
                 } catch {
                     copyError = error
@@ -597,6 +619,10 @@ public final class IeumFilePlugin: Plugin {
             }
             if let err = coordinatorError ?? copyError {
                 try? FileManager.default.removeItem(at: dest)
+                if let end = err as? CopyEnd {
+                    invoke.reject(end.rawValue)
+                    return
+                }
                 let prefix = self.isPermissionOrMissingError(err) ? "PERMISSION_DENIED" : "IO_ERROR"
                 let ns = err as NSError
                 NSLog("[IeumFilePlugin] copyUriToFile failed domain=%@ code=%ld", ns.domain, ns.code)
@@ -607,12 +633,34 @@ public final class IeumFilePlugin: Plugin {
         }
     }
 
+    /// Ends a `copyUriToFile` into this path at its next chunk; nothing of it is left then. A copy that
+    /// waits for a cloud ends when the first of the file comes. One that is still to begin there ends when
+    /// it begins, if that is soon (`RunningCopies.waitsFor`). No copy there is no error.
+    @objc public func stopCopy(_ invoke: Invoke) throws {
+        let args = try invoke.parseArgs(StopCopyArgs.self)
+        copies.stop(args.path)
+        invoke.resolve()
+    }
+
+    private static func freeSpace(at url: URL) -> Int64 {
+        #if IEUM_VOICE
+        let folder = url.deletingLastPathComponent().path
+        let values = try? FileManager.default.attributesOfFileSystem(forPath: folder)
+        // One that does not say how much is left does not end the copy; the write would fail.
+        return (values?[.systemFreeSize] as? NSNumber)?.int64Value ?? .max
+        #else
+        // Only voice notes ask for it. Apple wants a reason from every app that could read this, and
+        // the other builds give none (`voice-privacy-fragment.xcprivacy`).
+        return .max
+        #endif
+    }
+
     /// Writes a local file over a document. Uses atomic replacement inside linked folders (where
     /// the folder's security scope covers sibling temp files), and direct coordinated writes for
     /// single-file security-scoped URLs where iOS denies creating temp files in the parent folder.
     @objc public func writeUriFromFile(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(UriPathArgs.self)
-        guard let src = appLocalFile(args.path) else {
+        guard let src = documentFile(args.path) else {
             invoke.reject("INVALID_ARGUMENT: the source must be in the app's own directories")
             return
         }
@@ -1760,7 +1808,10 @@ public final class IeumFilePlugin: Plugin {
     /// Streams a coordinated source file into `dest` via `FileHandle` so iCloud Drive /
     /// FileProvider items materialize cleanly and macOS extended attributes or read-only
     /// permissions are never copied onto local working files.
-    private func streamCoordinatedFile(from source: URL, to dest: URL, maxBytes: Int?) throws -> Int64 {
+    /// `copy` names it for `stopCopy`.
+    private func streamCoordinatedFile(
+        from source: URL, to dest: URL, maxBytes: Int?, keepFree: Int64? = nil, copy: String? = nil
+    ) throws -> Int64 {
         try FileManager.default.createDirectory(
             at: dest.deletingLastPathComponent(),
             withIntermediateDirectories: true
@@ -1775,25 +1826,10 @@ public final class IeumFilePlugin: Plugin {
         }
         let output = try FileHandle(forWritingTo: dest)
         defer { try? output.close() }
-        var written: Int64 = 0
-        var remaining = maxBytes
-        while true {
-            let chunkSize: Int
-            if let left = remaining {
-                if left <= 0 { break }
-                chunkSize = min(64 * 1024, left)
-            } else {
-                chunkSize = 64 * 1024
-            }
-            guard let bytes = try input.read(upToCount: chunkSize), !bytes.isEmpty else {
-                break
-            }
-            try output.write(contentsOf: bytes)
-            written += Int64(bytes.count)
-            if let left = remaining {
-                remaining = left - bytes.count
-            }
-        }
+        let written = try CopyLoop.copy(
+            from: input, to: output, maxBytes: maxBytes, keepFree: keepFree,
+            isStopped: { self.copies.isStopped(copy) }, freeSpace: { Self.freeSpace(at: dest) }
+        )
         if written == 0 && maxBytes != 0 {
             let values = try? source.resourceValues(forKeys: [
                 .isUbiquitousItemKey,

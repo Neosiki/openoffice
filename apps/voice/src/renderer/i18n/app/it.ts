@@ -276,6 +276,7 @@ export const it = {
   whyNoEngine: 'Questo computer non può trascrivere il parlato',
   whyNoText: 'Non c’è ancora testo',
   whyNotSaved: 'Salva prima la nota',
+  whyUnread: 'Una parte del suono non è leggibile',
   whyNotWritten: 'Solo quando tutto è trascritto',
   whyReadOnly: 'Questa nota è di sola lettura',
   moreNoSound: 'Una nota senza suono non può essere proseguita. Registra una nuova nota.',
@@ -287,7 +288,9 @@ export const it = {
   damaged: 'Una parte del file della nota è danneggiata. È stato aperto ciò che era leggibile.',
   soundDamaged: 'Una parte del file audio non era leggibile. In questa nota è muta o manca.',
   leftOut:
-    'Una registrazione aggiunta non era leggibile ed è stata esclusa. È ancora tra le registrazioni non salvate nella schermata iniziale.',
+    'Una parte del suono registrato non era leggibile ed è stata esclusa. Non è stata eliminata: resta tra le registrazioni non salvate nella schermata iniziale.',
+  mended:
+    'L’inizio di un file di registrazione era danneggiato ed è stato ripristinato. Potrebbe mancare un istante molto breve nel punto danneggiato.',
   soundMissing:
     'Il file originale è stato modificato o rimosso, quindi una parte del suono precedente non è stata salvata.',
   emptyNote: 'Non c’è ancora nulla di trascritto.',

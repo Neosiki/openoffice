@@ -144,11 +144,15 @@ export const vi = {
   voiceReadOnlyNote: 'Ghi chú này được tạo bằng phiên bản mới hơn. Chỉ có thể đọc.',
   voiceDamaged: 'Một phần tệp ghi chú bị hỏng. Phần đọc được đã được mở.',
   voiceLeftOut:
-    'Không đọc được một bản ghi đã thêm nên đã bỏ qua. Bản ghi đó vẫn nằm trong các bản ghi chưa lưu ở màn hình chính.',
+    'Không đọc được một phần âm thanh đã ghi nên đã bỏ qua. Phần đó không bị xóa: nó vẫn nằm trong các bản ghi chưa lưu ở màn hình chính.',
+  voiceMended:
+    'Phần đầu của tệp ghi âm bị hỏng và đã được khôi phục. Có thể thiếu một khoảnh khắc rất ngắn ở chỗ bị hỏng.',
   voiceSoundMissing:
     'Tệp gốc đã bị thay đổi hoặc xóa nên không lưu được một phần âm thanh trước đó.',
   voiceChangedElsewhere:
     'Tệp này đã bị thay đổi ở nơi khác. Ghi chú của bạn được lưu thành tệp mới.',
+  voiceBehind:
+    'Không thể ghi trọn vẹn tệp gốc. Toàn bộ ghi chú vẫn nằm trong ứng dụng. Hãy lưu vào nơi khác.',
   voiceSaveNoSpace: 'Không đủ chỗ để lưu ghi chú. Bản ghi vẫn còn.',
   voiceSaveFailed: 'Không thể lưu ghi chú. Bản ghi vẫn còn.',
   voiceShareFailed: 'Không thể gửi ghi chú.',
@@ -160,6 +164,7 @@ export const vi = {
   voiceOpening: 'Đang mở',
   voiceHomeUnsaved: 'Bản ghi chưa lưu',
   voiceHomeAddedTo: 'Ghi tiếp cho {name}',
+  voiceHomeUnread: 'Có âm thanh không đọc được',
   voiceHomeParts: '{count} bản ghi',
   voiceHomeBeingLooked: 'Đang kiểm tra',
   voiceHomeOpen: 'Mở',
@@ -230,6 +235,7 @@ export const vi = {
   voiceWhyNoEngine: 'Điện thoại này không thể chép lời nói thành chữ',
   voiceWhyNotWritten: 'Chỉ khi đã chép lời xong',
   voiceWhyNotSaved: 'Hãy lưu ghi chú trước',
+  voiceWhyUnread: 'Có phần âm thanh không đọc được',
   voiceAgain: 'Chép lời lại',
   voiceAgainTitle: 'Chép lời lại?',
   voiceAgainText:

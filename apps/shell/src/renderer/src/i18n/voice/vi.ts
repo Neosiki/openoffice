@@ -7,6 +7,7 @@ export const vi = {
   unsavedTitle: 'Bản ghi chưa lưu',
   recordedOn: 'Ghi lúc {when}',
   addedTo: 'Ghi nối tiếp {name}',
+  unread: 'Có âm thanh không đọc được',
   checking: 'Đang kiểm tra',
   open: 'Mở',
   delete: 'Xóa',

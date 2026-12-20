@@ -172,6 +172,8 @@ pub fn run() {
             commands::voice_notes::mobile_voice_build_share,
             commands::voice_notes::mobile_voice_note_pick,
             commands::voice_notes::mobile_voice_note_write,
+            commands::voice_notes::mobile_voice_note_finish,
+            commands::voice_notes::mobile_voice_note_let_go,
             commands::voice_notes::mobile_voice_note_saved_as,
             commands::voice_sounds::mobile_voice_import,
             commands::voice_sounds::mobile_voice_import_prepare,

@@ -7,6 +7,7 @@ export const en = {
   unsavedTitle: 'Unsaved recordings',
   recordedOn: 'Recorded {when}',
   addedTo: 'Recorded onto {name}',
+  unread: 'Some sound could not be read',
   checking: 'Checking',
   open: 'Open',
   delete: 'Delete',

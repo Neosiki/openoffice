@@ -144,11 +144,15 @@ export const tr = {
   voiceReadOnlyNote: 'Bu not daha yeni bir sürümle oluşturulmuş. Yalnızca okunabilir.',
   voiceDamaged: 'Not dosyasının bir bölümü bozuk. Okunabilen bölüm açıldı.',
   voiceLeftOut:
-    'Eklenen kayıtlardan biri okunamadı ve dışarıda bırakıldı. Ana ekrandaki kaydedilmemiş ses kayıtları arasında duruyor.',
+    'Kaydedilen sesin bir bölümü okunamadı ve dışarıda bırakıldı. Silinmedi: ana ekrandaki kaydedilmemiş ses kayıtları arasında duruyor.',
+  voiceMended:
+    'Bir kayıt dosyasının başı bozuktu ve onarıldı. Bozuk yerdeki çok kısa bir an eksik olabilir.',
   voiceSoundMissing:
     'Özgün dosya değiştirilmiş veya kaldırılmış, bu yüzden önceki sesin bir bölümü kaydedilemedi.',
   voiceChangedElsewhere:
     'Bu dosya başka bir yerde değiştirildi. Notunuz yeni bir dosya olarak kaydedilir.',
+  voiceBehind:
+    'Özgün dosya sonuna kadar yazılamadı. Notun tamamı uygulamada. Başka bir yere kaydedin.',
   voiceSaveNoSpace: 'Notu kaydetmek için yeterli yer yok. Ses kaydı duruyor.',
   voiceSaveFailed: 'Not kaydedilemedi. Ses kaydı duruyor.',
   voiceShareFailed: 'Not gönderilemedi.',
@@ -160,6 +164,7 @@ export const tr = {
   voiceOpening: 'Açılıyor',
   voiceHomeUnsaved: 'Dosyaya kaydedilmemiş ses kayıtları',
   voiceHomeAddedTo: '{name} notunun devamı',
+  voiceHomeUnread: 'Okunamayan ses var',
   voiceHomeParts: '{count} ses kaydı',
   voiceHomeBeingLooked: 'Denetleniyor',
   voiceHomeOpen: 'Aç',
@@ -231,6 +236,7 @@ export const tr = {
   voiceWhyNoEngine: 'Bu telefon konuşmayı yazıya dökemiyor',
   voiceWhyNotWritten: 'Ancak her şey yazıya döküldükten sonra',
   voiceWhyNotSaved: 'Önce notu kaydedin',
+  voiceWhyUnread: 'Sesin bir bölümü okunamadı',
   voiceAgain: 'Yeniden yazıya dök',
   voiceAgainTitle: 'Yeniden yazıya dökülsün mü?',
   voiceAgainText:

@@ -20,6 +20,8 @@ export interface UnsavedRecording {
   parts: number
   /** The note file it was added to, without the path. Null: a note of its own. */
   addedTo: string | null
+  /** Some of its sound could not be read. It is in no note, and kept as it is. */
+  unread: boolean
 }
 
 /**
@@ -76,6 +78,7 @@ export class UnsavedRecordings {
         bytes: bytes.reduce((sum, size) => sum + size, 0),
         parts: group.length,
         addedTo: note.base && 'path' in note.base ? this.host.files.nameOf(note.base.path) : null,
+        unread: group.some(({ note }) => note.unread === true),
       })
     }
     return found.sort((a, b) => b.createdAt.localeCompare(a.createdAt))

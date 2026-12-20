@@ -45,6 +45,20 @@ check("a folder whose name only starts like the root is outside", !inside(caches
 check("a path that climbs out is outside", !inside(longWork + "/../../../../../Documents/f.xlsx"))
 check("a new file behind a link that leaves the root is outside", !inside(caches.path + "/link/f.xlsx"))
 
+let data = short.appendingPathComponent("Library/Application Support/com.ieumoffice.mobile", isDirectory: true)
+let notes = data.appendingPathComponent("voice/open", isDirectory: true)
+func isNote(_ path: String) -> Bool { AppLocalPath.noteCopy(path, data: data) != nil }
+check("a copy of a voice note whose folder is still to be made", isNote("/private" + notes.path + "/a.voicenote"))
+try manager.createDirectory(at: notes, withIntermediateDirectories: true)
+try Data("x".utf8).write(to: notes.appendingPathComponent("b.voicenote"))
+check("a copy of a voice note under /private/var", isNote("/private" + notes.path + "/b.voicenote"))
+check("a copy of a voice note under /var", isNote(notes.path + "/b.voicenote"))
+check("another kind of file beside it", !isNote(notes.path + "/b.json"))
+check("a folder below it", !isNote(notes.path + "/c/b.voicenote"))
+check("the rest of the voice folder", !isNote(data.path + "/voice/places.voicenote"))
+check("a path that climbs out of it", !isNote(notes.path + "/../sessions/b.voicenote"))
+check("the app's data", !isNote(data.path + "/b.voicenote"))
+
 if failures > 0 { print("\(failures) failed") }
 try? manager.removeItem(at: short)
 exit(failures == 0 ? 0 : 1)

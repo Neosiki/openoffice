@@ -7,6 +7,7 @@ export const ru = {
   unsavedTitle: 'Несохранённые записи',
   recordedOn: 'Записано: {when}',
   addedTo: 'Записано в продолжение: {name}',
+  unread: 'Есть нечитаемый звук',
   checking: 'Проверяется',
   open: 'Открыть',
   delete: 'Удалить',

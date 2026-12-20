@@ -148,10 +148,14 @@ export const en = {
   voiceReadOnlyNote: 'This note was made by a newer version. It can only be read.',
   voiceDamaged: 'Part of the note file is damaged. What could be read was opened.',
   voiceLeftOut:
-    'One added recording could not be read and was left out. It is still among the unsaved recordings on the home screen.',
+    'Part of the recorded sound could not be read and was left out. It has not been deleted: it stays among the unsaved recordings on the home screen.',
+  voiceMended:
+    'The beginning of a recording file was damaged and has been restored. A very short moment where it was damaged may be missing.',
   voiceSoundMissing:
     'The original file was changed or removed, so part of the earlier sound could not be saved.',
   voiceChangedElsewhere: 'This file was changed somewhere else. Your note is saved as a new file.',
+  voiceBehind:
+    'The original file could not be written completely. All of the note is in the app. Save it somewhere else.',
   voiceSaveNoSpace: 'There was not enough space to save the note. The recording is still there.',
   voiceSaveFailed: 'The note could not be saved. The recording is still there.',
   voiceShareFailed: 'The note could not be sent.',
@@ -163,6 +167,7 @@ export const en = {
   voiceOpening: 'Opening',
   voiceHomeUnsaved: 'Unsaved recordings',
   voiceHomeAddedTo: 'Added to {name}',
+  voiceHomeUnread: 'Some sound could not be read',
   voiceHomeParts: '{count} recordings',
   voiceHomeBeingLooked: 'Being checked',
   voiceHomeOpen: 'Open',
@@ -233,6 +238,7 @@ export const en = {
   voiceWhyNoEngine: 'this phone cannot write down speech',
   voiceWhyNotWritten: 'only once everything is written down',
   voiceWhyNotSaved: 'save the note first',
+  voiceWhyUnread: 'some recorded sound could not be read',
   voiceAgain: 'Write down again',
   voiceAgainTitle: 'Write it down again?',
   voiceAgainText:

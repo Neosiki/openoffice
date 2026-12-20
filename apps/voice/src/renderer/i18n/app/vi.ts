@@ -266,6 +266,7 @@ export const vi = {
   whyNoEngine: 'Máy tính này không thể chép lời nói thành chữ',
   whyNoText: 'Chưa có văn bản',
   whyNotSaved: 'Hãy lưu ghi chú trước',
+  whyUnread: 'Có phần âm thanh không đọc được',
   whyNotWritten: 'Chỉ khi đã chép lời xong',
   whyReadOnly: 'Ghi chú này chỉ đọc được',
   moreNoSound: 'Không thể ghi nối tiếp ghi chú không có âm thanh. Hãy ghi âm một ghi chú mới.',
@@ -278,7 +279,9 @@ export const vi = {
   soundDamaged:
     'Không đọc được một phần tệp âm thanh. Trong ghi chú này, phần đó im lặng hoặc bị thiếu.',
   leftOut:
-    'Không đọc được một bản ghi đã thêm nên đã bỏ qua. Bản ghi đó vẫn nằm trong các bản ghi chưa lưu ở màn hình chính.',
+    'Không đọc được một phần âm thanh đã ghi nên đã bỏ qua. Phần đó không bị xóa: nó vẫn nằm trong các bản ghi chưa lưu ở màn hình chính.',
+  mended:
+    'Phần đầu của tệp ghi âm bị hỏng và đã được khôi phục. Có thể thiếu một khoảnh khắc rất ngắn ở chỗ bị hỏng.',
   soundMissing: 'Tệp gốc đã bị thay đổi hoặc xóa nên không lưu được một phần âm thanh trước đó.',
   emptyNote: 'Chưa chép được chữ nào.',
   openElsewhere: 'Ghi chú này đang mở ở thẻ khác',

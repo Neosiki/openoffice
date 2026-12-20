@@ -7,6 +7,7 @@ export const tr = {
   unsavedTitle: 'Kaydedilmemiş ses kayıtları',
   recordedOn: 'Kayıt zamanı: {when}',
   addedTo: '{name} notunun devamı olarak kaydedildi',
+  unread: 'Okunamayan ses var',
   checking: 'Denetleniyor',
   open: 'Aç',
   delete: 'Sil',

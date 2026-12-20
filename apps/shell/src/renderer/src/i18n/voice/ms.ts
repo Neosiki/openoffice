@@ -7,6 +7,7 @@ export const ms = {
   unsavedTitle: 'Rakaman yang belum disimpan',
   recordedOn: 'Dirakam {when}',
   addedTo: 'Dirakam sebagai sambungan {name}',
+  unread: 'Ada bunyi yang tidak terbaca',
   checking: 'Menyemak',
   open: 'Buka',
   delete: 'Padam',

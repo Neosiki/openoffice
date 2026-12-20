@@ -139,9 +139,13 @@ export const ko = {
   voiceReadOnlyNote: '새 버전에서 만든 노트입니다. 읽기만 할 수 있습니다.',
   voiceDamaged: '노트 파일의 일부가 망가져 읽을 수 있는 것만 열었습니다.',
   voiceLeftOut:
-    '이어서 녹음한 소리 하나를 읽지 못해 빼고 열었습니다. 홈의 저장하지 않은 녹음에 남아 있습니다.',
+    '녹음한 소리 가운데 읽지 못한 부분이 있어 빼고 열었습니다. 그 소리는 지우지 않고 홈의 저장하지 않은 녹음에 그대로 두었습니다.',
+  voiceMended:
+    '녹음 파일의 앞부분이 망가져 되살려 열었습니다. 망가진 곳의 아주 짧은 소리는 빠졌을 수 있습니다.',
   voiceSoundMissing: '원래 파일이 바뀌거나 없어져 앞서 녹음한 소리 일부는 저장하지 못했습니다.',
   voiceChangedElsewhere: '이 파일은 다른 곳에서 바뀌었습니다. 새 파일로 저장합니다.',
+  voiceBehind:
+    '원래 파일에 끝까지 쓰지 못했습니다. 노트는 앱 안에 모두 있습니다. 다른 곳에 저장해 주세요.',
   voiceSaveNoSpace: '자리가 모자라 노트를 저장하지 못했습니다. 녹음은 그대로 있습니다.',
   voiceSaveFailed: '노트를 저장하지 못했습니다. 녹음은 그대로 있습니다.',
   voiceShareFailed: '노트를 보내지 못했습니다.',
@@ -153,6 +157,7 @@ export const ko = {
   voiceOpening: '여는 중',
   voiceHomeUnsaved: '저장하지 않은 녹음',
   voiceHomeAddedTo: '{name}에 이어서 녹음',
+  voiceHomeUnread: '읽지 못한 소리 있음',
   voiceHomeParts: '녹음 {count}개',
   voiceHomeBeingLooked: '확인하는 중',
   voiceHomeOpen: '열기',
@@ -223,6 +228,7 @@ export const ko = {
   voiceWhyNoEngine: '이 휴대폰에서는 글로 옮길 수 없습니다',
   voiceWhyNotWritten: '글로 다 옮긴 노트에서만 할 수 있습니다',
   voiceWhyNotSaved: '먼저 노트를 저장하세요',
+  voiceWhyUnread: '읽지 못한 소리가 남아 있습니다',
   voiceAgain: '다시 글로 옮기기',
   voiceAgainTitle: '다시 글로 옮길까요?',
   voiceAgainText:

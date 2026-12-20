@@ -2,7 +2,7 @@
 /** Correcting a note and listening to it, as a person does it. */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Turn, VoiceNote } from '@genoffice/voice-note'
 import App from '../src/renderer/App'
 import { LocaleProvider } from '../src/renderer/i18n/locale'
@@ -472,6 +472,7 @@ describe('listening', () => {
     // The tests before this one typed a moment ago.
     const now = performance.now.bind(performance)
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now() + 60_000)
+    onTestFinished(() => clock.mockRestore())
     await show()
     const view = host.querySelector<HTMLElement>('.vn-text')!
     const moved = vi.spyOn(view, 'scrollTop', 'set')
@@ -488,7 +489,6 @@ describe('listening', () => {
     expect(FakeAudio.last.paused).toBe(false)
     expect(host.querySelector('[data-now] [data-text]')!.getAttribute('data-text')).toBe('t1')
     expect(moved).toHaveBeenCalledTimes(1)
-    clock.mockRestore()
   })
 
   it('skips where nobody speaks', async () => {

@@ -156,11 +156,15 @@ export const de = {
     'Diese Notiz wurde mit einer neueren Version erstellt. Sie kann nur gelesen werden.',
   voiceDamaged: 'Ein Teil der Notizdatei ist beschädigt. Was lesbar war, wurde geöffnet.',
   voiceLeftOut:
-    'Eine angehängte Aufnahme war nicht lesbar und wurde weggelassen. Sie steht weiterhin auf der Startseite unter den nicht gespeicherten Aufnahmen.',
+    'Ein Teil des aufgenommenen Tons war nicht lesbar und wurde weggelassen. Er wurde nicht gelöscht, sondern bleibt auf der Startseite unter den nicht gespeicherten Aufnahmen.',
+  voiceMended:
+    'Der Anfang einer Aufnahmedatei war beschädigt und wurde wiederhergestellt. Ein sehr kurzer Moment an der beschädigten Stelle kann fehlen.',
   voiceSoundMissing:
     'Die ursprüngliche Datei wurde geändert oder entfernt, deshalb konnte ein Teil des früheren Tons nicht gespeichert werden.',
   voiceChangedElsewhere:
     'Diese Datei wurde anderswo geändert. Deine Notiz wird als neue Datei gespeichert.',
+  voiceBehind:
+    'Die ursprüngliche Datei konnte nicht vollständig geschrieben werden. Die Notiz ist vollständig in der App. Speichere sie an einem anderen Ort.',
   voiceSaveNoSpace: 'Der Platz reicht nicht, um die Notiz zu speichern. Die Aufnahme ist noch da.',
   voiceSaveFailed: 'Die Notiz konnte nicht gespeichert werden. Die Aufnahme ist noch da.',
   voiceShareFailed: 'Die Notiz konnte nicht gesendet werden.',
@@ -172,6 +176,7 @@ export const de = {
   voiceOpening: 'Wird geöffnet',
   voiceHomeUnsaved: 'Nicht gespeicherte Aufnahmen',
   voiceHomeAddedTo: 'Fortsetzung von {name}',
+  voiceHomeUnread: 'Ton teilweise nicht lesbar',
   voiceHomeParts: 'Aufnahmen: {count}',
   voiceHomeBeingLooked: 'Wird geprüft',
   voiceHomeOpen: 'Öffnen',
@@ -246,6 +251,7 @@ export const de = {
   voiceWhyNoEngine: 'Dieses Smartphone kann Gesprochenes nicht in Text umwandeln',
   voiceWhyNotWritten: 'Erst, wenn alles transkribiert ist',
   voiceWhyNotSaved: 'Speichere zuerst die Notiz',
+  voiceWhyUnread: 'Ein Teil des Tons ist nicht lesbar',
   voiceAgain: 'Neu transkribieren',
   voiceAgainTitle: 'Neu transkribieren?',
   voiceAgainText:

@@ -1506,17 +1506,20 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
         return if (file.path.startsWith(root.path + File.separator)) file else null
     }
 
+    /** A file that a document may be copied into or written from: in the app cache, or a voice note's. */
+    private fun documentFile(path: String): File? = cacheFile(path) ?: NoteCopies.file(path, activity.dataDir)
+
     /**
-     * Streams a document into a file inside the app cache (replaced if it exists). The bytes never
+     * Streams a document into a file of the app (replaced if it exists). The bytes never
      * travel as one string argument. A bounded read streams only the requested prefix.
      */
     @Command
     fun copyUriToFile(invoke: Invoke) {
         val args = invoke.parseArgs(UriPathArgs::class.java)
         workExecutor.execute {
-            val dest = cacheFile(args.path)
+            val dest = documentFile(args.path)
             if (dest == null) {
-                invoke.reject("INVALID_ARGUMENT: the copy must go into the app cache")
+                invoke.reject("INVALID_ARGUMENT: the copy must go into the app's own directories")
                 return@execute
             }
             try {
@@ -1554,7 +1557,7 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /**
-     * Streams a file from the app cache over a document ("wt": truncate, then write) and syncs it.
+     * Streams a file of the app over a document ("wt": truncate, then write) and syncs it.
      * This alone can leave a document cut short when it fails halfway; the Rust side
      * (`write_uri_from_file`) keeps a copy of the original first, reads the result back and puts
      * the original back on any failure.
@@ -1563,9 +1566,9 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
     fun writeUriFromFile(invoke: Invoke) {
         val args = invoke.parseArgs(UriPathArgs::class.java)
         workExecutor.execute {
-            val src = cacheFile(args.path)
+            val src = documentFile(args.path)
             if (src == null || !src.isFile) {
-                invoke.reject("INVALID_ARGUMENT: the source must be a file in the app cache")
+                invoke.reject("INVALID_ARGUMENT: the source must be a file in the app's own directories")
                 return@execute
             }
             try {

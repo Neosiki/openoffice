@@ -152,11 +152,15 @@ export const pt = {
   voiceReadOnlyNote: 'Esta nota foi criada por uma versão mais nova. Só pode ser lida.',
   voiceDamaged: 'Parte do arquivo da nota está danificada. O que pôde ser lido foi aberto.',
   voiceLeftOut:
-    'Uma gravação adicionada não pôde ser lida e ficou de fora. Ela continua entre as gravações não salvas na tela inicial.',
+    'Parte do som gravado não pôde ser lida e ficou de fora. Ela não foi excluída: continua entre as gravações não salvas na tela inicial.',
+  voiceMended:
+    'O início de um arquivo de gravação estava danificado e foi recuperado. Um instante muito curto no ponto danificado pode estar faltando.',
   voiceSoundMissing:
     'O arquivo original foi alterado ou removido, então parte do som anterior não pôde ser salva.',
   voiceChangedElsewhere:
     'Este arquivo foi alterado em outro lugar. Sua nota é salva como um novo arquivo.',
+  voiceBehind:
+    'Não foi possível gravar o arquivo original por completo. A nota está inteira no aplicativo. Salve-a em outro lugar.',
   voiceSaveNoSpace: 'Não há espaço suficiente para salvar a nota. A gravação continua lá.',
   voiceSaveFailed: 'Não foi possível salvar a nota. A gravação continua lá.',
   voiceShareFailed: 'Não foi possível enviar a nota.',
@@ -168,6 +172,7 @@ export const pt = {
   voiceOpening: 'Abrindo',
   voiceHomeUnsaved: 'Gravações não salvas',
   voiceHomeAddedTo: 'Continuação de {name}',
+  voiceHomeUnread: 'Há som ilegível',
   voiceHomeParts: 'Gravações: {count}',
   voiceHomeBeingLooked: 'Verificando',
   voiceHomeOpen: 'Abrir',
@@ -238,6 +243,7 @@ export const pt = {
   voiceWhyNoEngine: 'Este celular não consegue transcrever a fala',
   voiceWhyNotWritten: 'Só depois que tudo for transcrito',
   voiceWhyNotSaved: 'Salve a nota primeiro',
+  voiceWhyUnread: 'Há som que não pôde ser lido',
   voiceAgain: 'Transcrever de novo',
   voiceAgainTitle: 'Transcrever de novo?',
   voiceAgainText:

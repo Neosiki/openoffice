@@ -6,6 +6,7 @@
 //! voice/open/              copies of the note files that are open ([`notes`])
 //! voice/build/             a note file that is being put together
 //! voice/places.json        which document a key means
+//! voice/unwritten.json     which documents are being written, and from which copy
 //! ```
 //!
 //! A note file is copied before it is read: a document of another app cannot be read in the middle,
@@ -41,9 +42,21 @@ pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> MobileResult<()> {
         let mut file = File::create(&half)?;
         file.write_all(bytes)?;
         file.sync_all()?;
-        fs::rename(&half, path)
+        fs::rename(&half, path)?;
+        sync_folder_of(path)
     };
     write().map_err(failed)
+}
+
+/// Without this a file that was just made, or renamed, may be gone after a power cut.
+pub(crate) fn sync_folder_of(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    if let Some(folder) = path.parent() {
+        File::open(folder)?.sync_all()?;
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
 }
 
 #[cfg(test)]

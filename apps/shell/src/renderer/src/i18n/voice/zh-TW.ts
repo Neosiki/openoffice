@@ -7,6 +7,7 @@ export const zhTW = {
   unsavedTitle: '未儲存的錄音',
   recordedOn: '錄於 {when}',
   addedTo: '接在 {name} 後面錄音',
+  unread: '有無法讀取的聲音',
   checking: '正在檢查',
   open: '開啟',
   delete: '刪除',

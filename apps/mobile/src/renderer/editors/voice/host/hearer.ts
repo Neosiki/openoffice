@@ -135,6 +135,11 @@ export class PhoneHearer implements Hearer<HearingFailure> {
     return { kind: 'failed', code: word === 'time' ? 'time' : (why as HearingFailure) }
   }
 
+  /** It ended the app or its own process, or a person stopped it, perhaps from the notification. */
+  isFinal(state: NoteHearing<HearingFailure>): boolean {
+    return state.kind === 'failed' && (state.code === 'died' || state.code === 'stopped')
+  }
+
   async hear(order: HearingOrder, told: HearingTold): Promise<void> {
     this.folder = order.folder
     try {

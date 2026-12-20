@@ -157,11 +157,15 @@ export const fr = {
   voiceDamaged:
     'Une partie du fichier de la note est endommagée. Ce qui était lisible a été ouvert.',
   voiceLeftOut:
-    'Un enregistrement ajouté est illisible et a été laissé de côté. Il figure toujours parmi les enregistrements non sauvegardés de l’écran d’accueil.',
+    'Une partie du son enregistré est illisible et a été laissée de côté. Elle n’a pas été supprimée : elle reste parmi les enregistrements non sauvegardés de l’écran d’accueil.',
+  voiceMended:
+    'Le début d’un fichier d’enregistrement était endommagé et a été restauré. Un très court passage à cet endroit peut manquer.',
   voiceSoundMissing:
     'Le fichier d’origine a été modifié ou supprimé, une partie du son précédent n’a donc pas pu être enregistrée.',
   voiceChangedElsewhere:
     'Ce fichier a été modifié ailleurs. Votre note est enregistrée dans un nouveau fichier.',
+  voiceBehind:
+    'Le fichier d’origine n’a pas pu être écrit en entier. La note est complète dans l’application. Enregistrez-la ailleurs.',
   voiceSaveNoSpace:
     'Espace insuffisant pour sauvegarder la note. L’enregistrement est toujours là.',
   voiceSaveFailed: 'Impossible de sauvegarder la note. L’enregistrement est toujours là.',
@@ -174,6 +178,7 @@ export const fr = {
   voiceOpening: 'Ouverture',
   voiceHomeUnsaved: 'Enregistrements non sauvegardés',
   voiceHomeAddedTo: 'Suite de {name}',
+  voiceHomeUnread: 'Une partie du son est illisible',
   voiceHomeParts: 'Enregistrements : {count}',
   voiceHomeBeingLooked: 'Vérification en cours',
   voiceHomeOpen: 'Ouvrir',
@@ -246,6 +251,7 @@ export const fr = {
   voiceWhyNoEngine: 'Ce téléphone ne peut pas transcrire la parole',
   voiceWhyNotWritten: 'Seulement quand tout est transcrit',
   voiceWhyNotSaved: 'Enregistrez d’abord la note',
+  voiceWhyUnread: 'Une partie du son est illisible',
   voiceAgain: 'Transcrire à nouveau',
   voiceAgainTitle: 'Transcrire à nouveau ?',
   voiceAgainText:

@@ -7,6 +7,7 @@ export const ko = {
   unsavedTitle: '저장하지 않은 녹음',
   recordedOn: '{when} 녹음',
   addedTo: '{name}에 이어서 녹음',
+  unread: '읽지 못한 소리 있음',
   checking: '확인하는 중',
   open: '열기',
   delete: '지우기',

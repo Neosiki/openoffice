@@ -273,6 +273,7 @@ export const pt = {
   whyNoEngine: 'Este computador não consegue transcrever a fala',
   whyNoText: 'Ainda não há texto',
   whyNotSaved: 'Salve a nota primeiro',
+  whyUnread: 'Há som que não pôde ser lido',
   whyNotWritten: 'Só depois que tudo for transcrito',
   whyReadOnly: 'Esta nota é somente leitura',
   moreNoSound: 'Uma nota sem som não pode ser continuada. Grave uma nova nota.',
@@ -285,7 +286,9 @@ export const pt = {
   soundDamaged:
     'Parte do arquivo de áudio não pôde ser lida. Nesta nota, ela está em silêncio ou faltando.',
   leftOut:
-    'Uma gravação adicionada não pôde ser lida e ficou de fora. Ela continua entre as gravações não salvas na tela inicial.',
+    'Parte do som gravado não pôde ser lida e ficou de fora. Ela não foi excluída: continua entre as gravações não salvas na tela inicial.',
+  mended:
+    'O início de um arquivo de gravação estava danificado e foi recuperado. Um instante muito curto no ponto danificado pode estar faltando.',
   soundMissing:
     'O arquivo original foi alterado ou removido, então parte do som anterior não pôde ser salva.',
   emptyNote: 'Ainda não há nada transcrito.',

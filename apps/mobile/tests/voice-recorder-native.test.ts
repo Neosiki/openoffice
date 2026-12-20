@@ -289,8 +289,8 @@ describe('the ruler for missing sound', () => {
     durationMs: 3_000,
     gaps: gaps.map(([atMs, lengthMs]) => ({ atMs, lengthMs, reason: 'call' })),
   })
-  /** What is wrong with a note of three seconds with these holes, when its gaps say something else. */
-  const wrongWith = (holes: [atMs: number, lengthMs: number][], note: ReturnType<typeof noted>) => {
+  /** Three seconds with these holes, measured. Each takes a while: it is done once for every sound. */
+  const measuredWith = (holes: [atMs: number, lengthMs: number][]) => {
     const parts: Int16Array[] = []
     let [at, lost] = [0, 0]
     for (const [atMs, lengthMs] of holes) {
@@ -298,8 +298,11 @@ describe('the ruler for missing sound', () => {
       ;[at, lost] = [atMs, lost + lengthMs]
     }
     parts.push(tone(at + lost, 3_000 - at))
-    return compare(note, measure(join16(...parts))).wrong
+    return measure(join16(...parts))
   }
+  /** What is wrong with a note of three seconds with these holes, when its gaps say something else. */
+  const wrongWith = (holes: [atMs: number, lengthMs: number][], note: ReturnType<typeof noted>) =>
+    compare(note, measuredWith(holes)).wrong
 
   it('finds that more is missing than a gap says', () => {
     expect(wrongWith([[1_000, 16]], noted([1_000, 16]))).toEqual([])
@@ -316,8 +319,9 @@ describe('the ruler for missing sound', () => {
         [1_000, 700],
         [1_000 + behind, 40],
       ]
-      expect(wrongWith(holes, noted(holes[0], holes[1])), `${behind}`).toEqual([])
-      expect(wrongWith(holes, noted(holes[0])), `${behind}`).toHaveLength(1)
+      const measured = measuredWith(holes)
+      expect(compare(noted(holes[0], holes[1]), measured).wrong, `${behind}`).toEqual([])
+      expect(compare(noted(holes[0]), measured).wrong, `${behind}`).toHaveLength(1)
     }
   })
 
