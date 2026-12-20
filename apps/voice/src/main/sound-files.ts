@@ -3,7 +3,8 @@
  * same decoded for the speech engine. The file of the person is only read.
  *
  * A compressed sound goes into the note byte for byte. One that is not compressed,
- * that has pictures beside it, or that is very large is compressed to be heard.
+ * that has pictures beside it, that is very large, or that has a hole in the
+ * middle (nothing plays that in time) is compressed to be heard.
  * Nothing here holds a whole sound in memory.
  *
  * Until everything is there the folder says that it is being deleted: what a crash
@@ -45,6 +46,7 @@ interface Info {
   durationMs: number | null
   needsPlatformDecoder: boolean
   video: boolean
+  holes: boolean
 }
 type Format =
   'wav' | 'mp3' | 'flac' | 'ogg-vorbis' | 'ogg-opus' | 'webm-opus' | 'mp4-alac' | 'mp4-aac' | 'aac'
@@ -117,7 +119,8 @@ export class SoundFiles {
       const info = await this.probe(place, signal)
       if (info.durationMs === 0) throw new OpenSoundError('empty')
       if ((info.durationMs ?? 0) > MAX_MS) throw new OpenSoundError('too-long')
-      const ending = size > LARGEST_AS_IT_IS || info.video ? null : ENDINGS[info.format]
+      const compress = size > LARGEST_AS_IT_IS || info.video || info.holes
+      const ending = compress ? null : ENDINGS[info.format]
       await this.needRoom(ending === null ? 0 : size, info.durationMs ?? 0)
       return await this.take(place, info, ending, { language, signal, onProgress })
     } catch (error) {

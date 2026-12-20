@@ -75,6 +75,15 @@ const left = (): string[] => {
 }
 
 describe.runIf(tool)('a sound file', () => {
+  it('with a hole in the middle is made anew, with silence where it was lost', async () => {
+    const mp3 = readFileSync(fixture('steady.mp3')).fill(0, 4_000, 10_000)
+    const { session, damaged } = await open(put('망가짐.mp3', mp3))
+    expect(damaged).toBe(true)
+    const { file, durationMs } = (await noteOf(session)).audio![0]!
+    expect(file).toBe('audio/0001.opus')
+    expect(Math.abs(durationMs - 3_030)).toBeLessThan(5)
+  })
+
   it('that is compressed goes into the note byte for byte, under what it is', async () => {
     // Its name says something else.
     const path = put('회의 녹음.wav', readFileSync(fixture('vbr.mp3')))
