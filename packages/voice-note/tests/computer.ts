@@ -24,6 +24,29 @@ export const TEXT = [
   piece(0, 10_000, '하나.@0-4900 둘.@5000-9900'),
 ] as const
 
+/**
+ * What the note asked of its computer and is not answered yet. Writing a note
+ * compresses it, which takes as long as the computer is busy.
+ */
+let unanswered = 0
+
+/** Counts each answer that is a promise, until it is settled. */
+function counted<T extends object>(parts: T): T {
+  return Object.fromEntries(
+    Object.entries(parts).map(([name, part]) => [
+      name,
+      typeof part !== 'function'
+        ? part
+        : (...args: unknown[]) => {
+            const answer = part(...args)
+            if (!(answer instanceof Promise)) return answer
+            unanswered++
+            return answer.finally(() => unanswered--)
+          },
+    ]),
+  ) as T
+}
+
 /** Work folders and note files in memory, and an engine that says what a test wants. */
 export class Computer {
   readonly folders = new Map<string, Partial<Record<HeardFile, string>> & Kept>()
@@ -75,7 +98,7 @@ export class Computer {
       return later(file ? { size: file.bytes.length, mtimeMs: file.mtimeMs } : null)
     }
     return {
-      folders: {
+      folders: counted({
         create: (note: FolderNote) => {
           const name = `made-${folders.size}`
           folders.set(name, { note })
@@ -106,8 +129,8 @@ export class Computer {
           const note: FolderNote = { ...of(name).note, kind: 'transcribe', savedPath: path }
           return later(void (of(name).note = note))
         },
-      },
-      files: {
+      }),
+      files: counted({
         exists: (path: string) => files.has(path),
         isSame: (a: string, b: string) => a === b,
         stampOf,
@@ -123,10 +146,10 @@ export class Computer {
           return later({ ...source(bytes), path })
         },
         holdsSound: () => later(true),
-      },
-      tool: {
+      }),
+      tool: counted({
         recover: () => later({ startedAt: '2026-12-21T05:00:00.000Z', audio, gaps: [] }),
-      },
+      }),
       hearer: {
         cannot: () => later(null),
         hear: (order: HearingOrder, told: HearingTold) => {
@@ -142,7 +165,7 @@ export class Computer {
         ...(this.cannotCompare && { cannotCompare: true }),
       },
       isLive: () => false,
-      soundIsHeard: () => later(void this.letGo.push(this.orders.length)),
+      ...counted({ soundIsHeard: () => later(void this.letGo.push(this.orders.length)) }),
     } as unknown as NoteHost
   }
 
@@ -171,5 +194,12 @@ export async function tell(
 /** Goes on until it is stopped, and then has no answer. */
 export const forever = ({ signal }: HearingTold) =>
   new Promise<void>((done) => signal.addEventListener('abort', () => done()))
-/** Time for everything that is going on by itself, to see that nothing more comes. */
-export const rest = () => new Promise((done) => setTimeout(done, 30))
+/**
+ * Until everything that goes on by itself is done, to see that nothing more comes:
+ * the note waits for no answer of its computer, twice in a row. The engine's own
+ * work is not waited for, as some of it never ends.
+ */
+export async function rest(): Promise<void> {
+  const turn = () => new Promise((done) => setTimeout(done, 0))
+  for (let quiet = 0; quiet < 2; quiet = unanswered === 0 ? quiet + 1 : 0) await turn()
+}
