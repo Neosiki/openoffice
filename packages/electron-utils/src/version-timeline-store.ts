@@ -243,6 +243,23 @@ export class VersionTimelineStore {
     return { totalBytes, docCount, entryCount }
   }
 
+  /**
+   * Tail of the chain every async operation runs on. The synchronous API was serial by
+   * construction: one call finished before the next IPC message was handled. The async operations
+   * await between reading an index and writing it back, so two of them overlapping would lose
+   * versions, bring a deleted entry back, or leave snapshot files the index does not list. Running
+   * them one at a time, in the order they were called, keeps what the synchronous API guaranteed.
+   * Reads go through the chain too, so a read answers with every write issued before it.
+   */
+  private tail: Promise<unknown> = Promise.resolve()
+
+  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.tail.then(operation)
+    // A failed operation must not stop the ones queued behind it.
+    this.tail = result.catch(() => undefined)
+    return result
+  }
+
   private async readIndexAsync(docKey: string): Promise<VersionEntry[]> {
     if (!isValidDocKey(docKey)) return []
     try {
@@ -262,11 +279,35 @@ export class VersionTimelineStore {
     await rename(tmp, target)
   }
 
-  async listAsync(docKey: string): Promise<VersionEntry[]> {
-    return this.readIndexAsync(docKey)
+  listAsync(docKey: string): Promise<VersionEntry[]> {
+    return this.enqueue(() => this.readIndexAsync(docKey))
   }
 
-  async recordAsync(input: RecordVersionInput): Promise<RecordVersionResult> {
+  recordAsync(input: RecordVersionInput): Promise<RecordVersionResult> {
+    return this.enqueue(() => this.doRecord(input))
+  }
+
+  readSnapshotAsync(
+    docKey: string,
+    id: string,
+    asUtf8: boolean = false,
+  ): Promise<Uint8Array | string | null> {
+    return this.enqueue(() => this.doReadSnapshot(docKey, id, asUtf8))
+  }
+
+  deleteEntryAsync(docKey: string, id: string): Promise<boolean> {
+    return this.enqueue(() => this.doDeleteEntry(docKey, id))
+  }
+
+  clearAllAsync(): Promise<boolean> {
+    return this.enqueue(() => this.doClearAll())
+  }
+
+  getStatsAsync(): Promise<VersionTimelineStats> {
+    return this.enqueue(() => this.doGetStats())
+  }
+
+  private async doRecord(input: RecordVersionInput): Promise<RecordVersionResult> {
     if (input.encrypted === true) {
       return { ok: false, skipped: true, reason: 'encrypted' }
     }
@@ -337,10 +378,10 @@ export class VersionTimelineStore {
     return { ok: true, entry }
   }
 
-  async readSnapshotAsync(
+  private async doReadSnapshot(
     docKey: string,
     id: string,
-    asUtf8: boolean = false,
+    asUtf8: boolean,
   ): Promise<Uint8Array | string | null> {
     const entries = await this.readIndexAsync(docKey)
     const entry = entries.find((e) => e.id === id)
@@ -353,7 +394,7 @@ export class VersionTimelineStore {
     }
   }
 
-  async deleteEntryAsync(docKey: string, id: string): Promise<boolean> {
+  private async doDeleteEntry(docKey: string, id: string): Promise<boolean> {
     if (!isValidDocKey(docKey)) return false
     const entries = await this.readIndexAsync(docKey)
     const idx = entries.findIndex((e) => e.id === id)
@@ -370,12 +411,12 @@ export class VersionTimelineStore {
     return true
   }
 
-  async clearAllAsync(): Promise<boolean> {
+  private async doClearAll(): Promise<boolean> {
     await rm(this.rootDir, { recursive: true, force: true })
     return true
   }
 
-  async getStatsAsync(): Promise<VersionTimelineStats> {
+  private async doGetStats(): Promise<VersionTimelineStats> {
     let dirs: Array<{ name: string; isDirectory(): boolean }>
     try {
       dirs = await readdir(this.rootDir, { withFileTypes: true })
@@ -427,7 +468,8 @@ export class VersionTimelineStore {
     all.sort((a, b) => a.entry.createdAt.localeCompare(b.entry.createdAt))
     for (const item of all) {
       if (totalBytes <= this.maxTotalBytes) break
-      if (await this.deleteEntryAsync(item.docKey, item.entry.id)) {
+      // Already inside the chain: the queued deleteEntryAsync would wait on this very operation.
+      if (await this.doDeleteEntry(item.docKey, item.entry.id)) {
         totalBytes -= item.entry.byteSize
       }
     }
