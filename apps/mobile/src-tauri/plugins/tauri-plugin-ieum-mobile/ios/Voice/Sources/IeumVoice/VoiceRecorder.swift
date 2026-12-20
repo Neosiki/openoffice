@@ -155,9 +155,9 @@ final class VoiceRecorder {
             input.share()
         }
         board.take(Self.alerts)
-        if called.value {
+        if seeking.value {
             called.value = false
-            callLater(Self.callAfter)
+            callLater()
         }
         core.tell("app-came")
     }
@@ -355,7 +355,7 @@ final class VoiceRecorder {
         // From iOS 27 on, also when no end of an interruption was told. By its name, because the
         // system this is built for does not know it yet.
         on(.init("AVAudioSessionResumptionRecommendationNotification")) { recorder, _ in
-            if recorder.interrupted || recorder.seeking.value { recorder.goOn() }
+            recorder.goOn()
         }
     }
 
@@ -386,6 +386,9 @@ final class VoiceRecorder {
 
     /// Whoever had the microphone may have given it back.
     private func goOn() {
+        // Sound may have come back before anybody says so. Then nothing is missing, and nothing would
+        // take back the call for the person.
+        guard interrupted || seeking.value else { return }
         interrupted = false
         seek(anew: true)
         core.tell("interruption-ended")
@@ -404,7 +407,9 @@ final class VoiceRecorder {
         letSleep = surroundings.stayAwake(Self.caller(board, texts, session, seeking, called))
         before?()
         forget()
-        callLater(Self.callAfter)
+        // That recording goes on without sound is no longer true.
+        board.take(["no-sound"])
+        callLater()
         after(Self.lastChance) { recorder in
             // Not every interruption is told to have ended.
             recorder.interrupted = false
@@ -413,10 +418,18 @@ final class VoiceRecorder {
         after(Self.callAfter) { $0.rest() }
     }
 
-    /// Has the system show the call then, whether the app still runs or not.
-    private func callLater(_ time: TimeInterval) {
-        if !called.value { put("stopped", "open-app", after: time) }
-        after(time) { $0.called.value = true }
+    /// Has the system show the call when the time is over, whether the app still runs or not. A stream
+    /// of zeros gets longer, because the app runs on with it, and other words: opening the app would
+    /// not help.
+    private func callLater() {
+        guard !called.value else { return }
+        if fresh.value == .zeros, !interrupted, input.isRunning {
+            let time = sounded.contains(device) ? Self.zerosLater : Self.zerosAtFirst
+            let note = Self.note(texts, "no-sound", loud: true)
+            return board.put("stopped", note, after: time, session: session)
+        }
+        put("stopped", "open-app", after: Self.callAfter)
+        after(Self.callAfter) { $0.called.value = true }
     }
 
     private func call() { Self.caller(board, texts, session, seeking, called)() }
@@ -456,7 +469,7 @@ final class VoiceRecorder {
         guard seeking.value, !interrupted, input.isRunning else { return }
         rest()
         forget()
-        callLater(sounded.contains(device) ? Self.zerosLater : Self.zerosAtFirst)
+        callLater()
     }
 
     /// Nobody waits for sound any more.
@@ -492,6 +505,7 @@ final class VoiceRecorder {
         let name = (notice["device"] as? Json)?["name"] as? String
         // There is one notification for this, whoever finds out.
         if type == "open-app" { return call() }
+        if type == "no-sound", seeking.value { return }
         put(type, type, name ?? texts.length(length))
     }
 
@@ -502,11 +516,11 @@ final class VoiceRecorder {
     }
 
     private static func note(
-        _ texts: VoiceTexts, _ text: String, _ value: String = ""
+        _ texts: VoiceTexts, _ text: String, _ value: String = "", loud: Bool = false
     ) -> VoiceNote {
         VoiceNote(
             title: texts(text), text: texts(text + "-text", value),
-            loud: text == "open-app" || text == "not-recording")
+            loud: loud || text == "open-app" || text == "not-recording")
     }
 
     /// Puts off the notification that shows when this stops running. While sound is sought, it calls the

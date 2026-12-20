@@ -309,6 +309,62 @@ final class VoiceServiceTests: XCTestCase {
         _ = try finish("paused")
     }
 
+    /// The notification only moves ahead, and the note grows.
+    private func seeThatItGoesOn(_ when: String, line: UInt = #line) {
+        let before = status()?["durationMs"] as? Int ?? 0
+        record(4)
+        XCTAssertEqual(
+            board.notes["stopped"]?.after, VoiceRecorder.stoppedAfter, when, line: line)
+        XCTAssertEqual(awake.value, 0, when, line: line)
+        XCTAssertGreaterThan(status()?["durationMs"] as? Int ?? 0, before + 3_000, line: line)
+        // And the next real break calls the person as ever.
+        input.refusal = .system(561_015_905)
+        service.front(false)
+        interruption(.began)
+        interruption(.ended)
+        wait("called after \(when)", 2, line: line) { board.notes["stopped"]?.after == 0 }
+        input.refusal = nil
+        service.front(true)
+        wait(state: "recording", line: line)
+    }
+
+    /// iOS may tell the end of an interruption when sound has long come back by itself.
+    func testALateEndAfterTheLastChanceChangesNothing() throws {
+        try begin("late-chance")
+        record(1)
+        service.front(false)
+        interruption(.began)
+        wait("armed again", 5) { board.notes["stopped"]?.after == VoiceRecorder.stoppedAfter }
+        interruption(.ended)
+        seeThatItGoesOn("the last chance")
+        _ = try finish("late-chance")
+    }
+
+    func testALateEndAfterTheAppCameChangesNothing() throws {
+        try begin("late-front")
+        record(1)
+        service.front(false)
+        interruption(.began)
+        wait(state: "waiting-microphone")
+        service.front(true)
+        wait("armed again") { board.notes["stopped"]?.after == VoiceRecorder.stoppedAfter }
+        interruption(.ended)
+        seeThatItGoesOn("the app came")
+        _ = try finish("late-front")
+    }
+
+    func testALateEndAfterALostRouteChangesNothing() throws {
+        try begin("late-route")
+        record(1)
+        service.front(false)
+        interruption(.began, reason: 4)
+        wait("opened anew") { input.opened.count == 2 }
+        wait("armed again") { board.notes["stopped"]?.after == VoiceRecorder.stoppedAfter }
+        interruption(.ended)
+        seeThatItGoesOn("the route was lost")
+        _ = try finish("late-route")
+    }
+
     /// iOS gives the microphone back, but the call still has the sound.
     func testZerosAreNoSound() throws {
         try begin("zeros")
@@ -319,8 +375,16 @@ final class VoiceServiceTests: XCTestCase {
         input.dead = "phone"
         interruption(.ended)
         wait("only a while") { board.notes["stopped"]?.after == VoiceRecorder.zerosLater }
-        record(3.5)
+        let silent = VoiceTexts(language: "ko", device: "iPhone")("no-sound")
+        XCTAssertEqual(board.notes["stopped"]?.title, silent)
+        // Coming and going changes nothing about that.
+        service.front(true)
+        service.front(false)
+        // The core says the same after ten seconds. It is told once, and nobody says it has stopped.
+        record(11)
         XCTAssertEqual(board.notes["stopped"]?.after, VoiceRecorder.zerosLater)
+        XCTAssertEqual(board.notes["stopped"]?.title, silent)
+        XCTAssertNil(board.notes["no-sound"])
         input.dead = nil
         wait("armed again") { board.notes["stopped"]?.after == VoiceRecorder.stoppedAfter }
         _ = try finish("zeros")
