@@ -31,6 +31,7 @@ import {
   shouldDeferAutoSave,
   showOpenDialogWithMemory,
   showSaveDialogWithMemory,
+  withRecentFileDialogPolicy,
   installRendererProtocol,
   registerRendererScheme,
   rendererUrl,
@@ -56,7 +57,12 @@ import { aiFeaturesOn } from '@genoffice/electron-utils/app-choice'
 import { copyFileReplacing } from '@genoffice/electron-utils/atomic-write'
 import { copyFileExclusiveSync } from '@genoffice/electron-utils/copy-file'
 import { sharedSubscriptionStatuses } from '@genoffice/ai-provider/subscription'
-import { PDF_CHANNELS, PDF_TOOLS_HANDOFF, type PdfToolsHandoffTool } from '../shared/ipc'
+import {
+  PDF_CHANNELS,
+  PDF_TOOLS_HANDOFF,
+  SIGNATURE_KEPT_ERROR,
+  type PdfToolsHandoffTool,
+} from '../shared/ipc'
 import { CertificateEncryptionError, WrongPasswordError, decryptDocument } from './pdf-crypt'
 import { killAllOcrHelpers, ocrPagePng } from './ocr'
 import { AI_OFF_FALLBACK, createScreenAiJobs } from './screen-ai-jobs'
@@ -117,6 +123,8 @@ import type {
   SignaturePosition,
 } from '../shared/ipc'
 import { writePdfAtomically } from './atomic-write'
+import { pacePdfLib } from './pdf-lib-pace'
+import { confirmSignatureLoss, signatureRisk } from './signature-guard'
 import { imagesToPdfBytes, readImageInfo } from './images-to-pdf'
 import { watchDiskFile, type DiskWatch, type DiskWatchDeps } from './disk-watch'
 import {
@@ -172,6 +180,8 @@ import { registerPdfPrintLayout } from './print-layout'
 import { ResultStore, documentHashOfFile } from '../../../../packages/pdf-structure/src/store'
 /** the largest slice readFileChunk hands over IPC (the renderer loops) */
 const PDF_READ_CHUNK_MAX_BYTES = 8 * 1024 * 1024
+
+pacePdfLib()
 
 const tDlg = createI18n({
   zh: {
@@ -994,6 +1004,45 @@ async function writeOwnFile<T>(wcId: number, path: string, write: () => Promise<
     else ownWritesInFlight.delete(path)
   }
 }
+
+/**
+ * Password-protected files this view was allowed to write over although they may be signed.
+ * Once a plain file is rewritten its signatures read as broken and nothing is asked again;
+ * behind a password that cannot be seen, so the answer is kept here.
+ */
+const signatureLossAccepted = new Map<number, Set<string>>()
+
+/** True when a write over the open file must stop to keep a certificate signature that still holds */
+async function signatureStopsWrite(
+  contents: WebContents,
+  path: string,
+  auto: boolean,
+): Promise<boolean> {
+  if (signatureLossAccepted.get(contents.id)?.has(path)) return false
+  // an unreadable file is the write's own failure to report
+  const risk = await viewDocumentBytes(contents.id, path).then(signatureRisk, () => 'none' as const)
+  if (risk === 'none') return false
+  if (auto) return true
+  if (!(await confirmSignatureLoss(BrowserWindow.fromWebContents(contents), getUiLang()))) {
+    return true
+  }
+  if (risk === 'unknown') {
+    const accepted = signatureLossAccepted.get(contents.id) ?? new Set<string>()
+    signatureLossAccepted.set(contents.id, accepted.add(path))
+  }
+  return false
+}
+
+/** A page change written straight over the open file; throws when the person keeps its signature */
+async function rewriteOpenFile(
+  contents: WebContents,
+  path: string,
+  bytes: Uint8Array,
+): Promise<void> {
+  if (await signatureStopsWrite(contents, path, false)) throw new Error(SIGNATURE_KEPT_ERROR)
+  await writeOwnFile(contents.id, path, () => writePdfAtomically(path, bytes))
+}
+
 /** A derived copy (redacted or certificate-signed) becomes this tab's document */
 let pdfRedactionSavedHook: ((wc: WebContents, path: string) => void) | null = null
 
@@ -1609,8 +1658,8 @@ const noteLinks = createNoteLinkService({
       properties: ['createDirectory' as const],
     }
     const picked = parent
-      ? await dialog.showSaveDialog(parent, options)
-      : await dialog.showSaveDialog(options)
+      ? await dialog.showSaveDialog(parent, withRecentFileDialogPolicy(options))
+      : await dialog.showSaveDialog(withRecentFileDialogPolicy(options))
     return picked.canceled || !picked.filePath ? null : picked.filePath
   },
   noteWord: () => noteDialogText(getUiLang(), 'noteWord'),
@@ -1685,8 +1734,8 @@ function registerPdfIpc(): void {
         filters: [{ name: tm('filterPdf'), extensions: ['pdf'] }],
       }
       const picked = parent
-        ? await dialog.showSaveDialog(parent, options)
-        : await dialog.showSaveDialog(options)
+        ? await dialog.showSaveDialog(parent, withRecentFileDialogPolicy(options))
+        : await dialog.showSaveDialog(withRecentFileDialogPolicy(options))
       return picked.canceled || !picked.filePath ? null : picked.filePath
     },
     async pickImageSavePath(event, editor, image) {
@@ -1694,8 +1743,8 @@ function registerPdfIpc(): void {
       const spec = imageSaveDialogSpec(basename(editor.path).replace(/\.pdf$/i, ''), image)
       const options = { defaultPath: spec.defaultFileName, filters: spec.filters }
       const picked = parent
-        ? await dialog.showSaveDialog(parent, options)
-        : await dialog.showSaveDialog(options)
+        ? await dialog.showSaveDialog(parent, withRecentFileDialogPolicy(options))
+        : await dialog.showSaveDialog(withRecentFileDialogPolicy(options))
       return picked.canceled || !picked.filePath ? null : picked.filePath
     },
   })
@@ -1921,6 +1970,9 @@ function registerPdfIpc(): void {
       if (await conflictStopsSave(e.sender, path, auto)) {
         return { ok: false, error: 'external-modified' }
       }
+      if (await signatureStopsWrite(e.sender, path, auto)) {
+        return { ok: false, error: SIGNATURE_KEPT_ERROR }
+      }
     }
     if (request.redactions !== undefined) {
       let regions
@@ -2033,8 +2085,8 @@ function registerPdfIpc(): void {
         filters: [{ name: 'PDF', extensions: ['pdf'] }],
       }
       const picked = parent
-        ? await dialog.showSaveDialog(parent, options)
-        : await dialog.showSaveDialog(options)
+        ? await dialog.showSaveDialog(parent, withRecentFileDialogPolicy(options))
+        : await dialog.showSaveDialog(withRecentFileDialogPolicy(options))
       if (picked.canceled || !picked.filePath || isSameRedactionCopyPath(path, picked.filePath))
         return false
       return await requestPdfSaveAs(e.sender, picked.filePath)
@@ -2099,8 +2151,8 @@ function registerPdfIpc(): void {
         filters: [{ name: 'PDF', extensions: ['pdf'] }],
       }
       const picked = parent
-        ? await dialog.showSaveDialog(parent, options)
-        : await dialog.showSaveDialog(options)
+        ? await dialog.showSaveDialog(parent, withRecentFileDialogPolicy(options))
+        : await dialog.showSaveDialog(withRecentFileDialogPolicy(options))
       if (picked.canceled || !picked.filePath) return null
       const target = /\.pdf$/i.test(picked.filePath) ? picked.filePath : `${picked.filePath}.pdf`
       await copyFileReplacing(path, target)
@@ -2153,9 +2205,10 @@ function registerPdfIpc(): void {
         return { ok: false as const, reason: 'pdf: malformed export request' }
       }
       const parent = BrowserWindow.fromWebContents(e.sender)
+      const options = withRecentFileDialogPolicy({ defaultPath: join(dirname(path), name) })
       const picked = parent
-        ? await dialog.showSaveDialog(parent, { defaultPath: join(dirname(path), name) })
-        : await dialog.showSaveDialog({ defaultPath: join(dirname(path), name) })
+        ? await dialog.showSaveDialog(parent, options)
+        : await dialog.showSaveDialog(options)
       if (picked.canceled || !picked.filePath) return { ok: false as const, cancelled: true }
       try {
         await writeFile(picked.filePath, Buffer.from(bytesBase64, 'base64'))
@@ -2270,10 +2323,17 @@ function registerPdfIpc(): void {
     return readStaticFormFills(await viewDocumentBytes(e.sender.id, path))
   })
 
-  ipcMain.handle(PDF_CHANNELS.ocrPage, async (_e, png: unknown) => {
+  ipcMain.handle(PDF_CHANNELS.ocrPage, async (_e, image: unknown) => {
     // bad payload = failed page ([]), never "no engine" (null) — null stops the caller's pass
-    if (typeof png !== 'string' || png.length === 0 || png.length > 64 * 1024 * 1024) return []
-    return ocrPagePng(png)
+    if (typeof image === 'string') {
+      if (image.length === 0 || image.length > 64 * 1024 * 1024) return []
+      return ocrPagePng(image)
+    }
+    if (image instanceof Uint8Array) {
+      if (image.byteLength === 0 || image.byteLength > 64 * 1024 * 1024) return []
+      return ocrPagePng(image)
+    }
+    return []
   })
 
   ipcMain.handle(
@@ -2423,7 +2483,7 @@ function registerPdfIpc(): void {
           sourcePdf,
           typeof afterPageIndex === 'number' ? afterPageIndex : -1,
         )
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, merged))
+        await rewriteOpenFile(e.sender, path, merged)
         return { ok: true, insertedCount: count }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2477,7 +2537,7 @@ function registerPdfIpc(): void {
           copied.bytes,
           typeof afterPageIndex === 'number' ? afterPageIndex : -1,
         )
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, merged))
+        await rewriteOpenFile(e.sender, path, merged)
         return { ok: true, insertedCount: count }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2521,7 +2581,7 @@ function registerPdfIpc(): void {
           pictures,
           typeof afterPageIndex === 'number' ? afterPageIndex : -1,
         )
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, merged))
+        await rewriteOpenFile(e.sender, path, merged)
         return { ok: true, insertedCount: count }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2584,7 +2644,7 @@ function registerPdfIpc(): void {
         )
         skippedCount += skipped.length
         if (!merged) return { ok: true, insertedCount: 0, skippedCount }
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, merged))
+        await rewriteOpenFile(e.sender, path, merged)
         return { ok: true, insertedCount: count, skippedCount }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2655,12 +2715,10 @@ function registerPdfIpc(): void {
     // the file name belongs in defaultPath: `title` only labels the dialog and
     // leaves the name field empty with no directory
     const filters = [{ name: tm('filterPdf'), extensions: ['pdf'] }]
+    const options = withRecentFileDialogPolicy({ defaultPath: base + '-small.pdf', filters })
     const picked = parent
-      ? await dialog.showSaveDialog(parent, {
-          defaultPath: base + '-small.pdf',
-          filters,
-        })
-      : await dialog.showSaveDialog({ defaultPath: base + '-small.pdf', filters })
+      ? await dialog.showSaveDialog(parent, options)
+      : await dialog.showSaveDialog(options)
     if (picked.canceled || !picked.filePath) return { ok: false as const, canceled: true }
     try {
       const source = new Uint8Array(await readFile(path))
@@ -2706,7 +2764,7 @@ function registerPdfIpc(): void {
           new Uint8Array(await readFile(path)),
           typeof afterPageIndex === 'number' ? afterPageIndex : -1,
         )
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, bytes))
+        await rewriteOpenFile(e.sender, path, bytes)
         return { ok: true }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2936,7 +2994,7 @@ function registerPdfIpc(): void {
           new Uint8Array(await readFile(other)),
           pages,
         )
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, merged))
+        await rewriteOpenFile(e.sender, path, merged)
         return { ok: true, removed, inserted }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2978,7 +3036,7 @@ function registerPdfIpc(): void {
       }
       try {
         const bytes = await setPageSizeBytes(new Uint8Array(await readFile(path)), width, height)
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, bytes))
+        await rewriteOpenFile(e.sender, path, bytes)
         return { ok: true }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -3026,7 +3084,7 @@ function registerPdfIpc(): void {
       }
       try {
         const bytes = await cropPagesBytes(new Uint8Array(await readFile(path)), pages, rect)
-        await writeOwnFile(e.sender.id, path, () => writePdfAtomically(path, bytes))
+        await rewriteOpenFile(e.sender, path, bytes)
         return { ok: true }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -3160,8 +3218,8 @@ function registerPdfIpc(): void {
       filters: [{ name: tm('filterCertificate'), extensions: ['p12', 'pfx'] }],
     }
     const picked = parent
-      ? await dialog.showOpenDialog(parent, options)
-      : await dialog.showOpenDialog(options)
+      ? await dialog.showOpenDialog(parent, withRecentFileDialogPolicy(options))
+      : await dialog.showOpenDialog(withRecentFileDialogPolicy(options))
     const file = picked.filePaths[0]
     if (picked.canceled || !file) return null
     // The renderer only ever sees an opaque id; the path stays in the main process
@@ -3279,8 +3337,8 @@ function registerPdfIpc(): void {
           filters: [{ name: tm('filterPdf'), extensions: ['pdf'] }],
         }
         const picked = parent
-          ? await dialog.showSaveDialog(parent, dialogOptions)
-          : await dialog.showSaveDialog(dialogOptions)
+          ? await dialog.showSaveDialog(parent, withRecentFileDialogPolicy(dialogOptions))
+          : await dialog.showSaveDialog(withRecentFileDialogPolicy(dialogOptions))
         if (picked.canceled || !picked.filePath) return { ok: false, cancelled: true }
         const target = picked.filePath
         // Never overwrite the source: the original stays exactly as the user left it
@@ -3443,6 +3501,7 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     allowedByWc.delete(wcId)
     dirtyByWc.delete(wcId)
     docDiskStates.delete(wcId)
+    signatureLossAccepted.delete(wcId)
     sliceDigests.delete(wcId)
     stopViewWatch(wcId)
     certEntriesByWc.delete(wcId)

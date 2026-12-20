@@ -17,6 +17,10 @@ export const tr = {
   pdfEditKeepAnnots: 'Açıklamaları koru (diğer uygulamalarda düzenlenebilir)',
   pdfEditFlattenAnnots: 'Sayfalara işle (her uygulamada görünür)',
   pdfEditStripAnnots: 'Açıklamaları dışarıda bırak (bağlantılar ve form alanları kalır)',
+  pdfEditSignedTitle: 'Bu PDF bir sertifika imzası taşıyor',
+  pdfEditSignedHint:
+    'Kaydedince bu dosyadaki imza geçersiz olur. İmzalı dosyayı korumak için "Farklı kaydet" ile bir kopya kaydedin.',
+  pdfEditSignedOverwrite: 'Yine de kaydet',
   pdfEditSaveVerifyFailed:
     'Sayfa {pages} üzerindeki değişiklikler eksiksiz geri yazılamadı; bu yüzden kaydetme iptal edildi ve dosyaya dokunulmadı. Etkilenen düzenlemeyi geri alıp yeniden deneyin',
 } as const satisfies Record<keyof typeof zh, string>

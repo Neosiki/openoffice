@@ -76,6 +76,11 @@ export const ar = {
   aiPartialBody: 'وصل {lines} سطرًا قبل توقف الإنشاء. هل تريد الاحتفاظ بهذا الجزء أو تجاهله؟',
   aiPartialAdopt: 'احتفاظ',
   aiPartialDiscard: 'تجاهل',
+  aiSampleTitle: 'هل تريد استخدام أرقام توضيحية في مخطط؟',
+  aiSampleBody:
+    'يريد الذكاء الاصطناعي رسم {n} مخطط بأرقام توضيحية مختلقة بدل البيانات الحقيقية. سيُكتب على كل مخطط أن بياناته توضيحية.',
+  aiSampleAllow: 'استخدم الأمثلة',
+  aiSampleDecline: 'لا تضف',
   aiWaitingConfirm: 'في انتظار تأكيدك',
   aiWaitingAnswer: 'في انتظار إجاباتك',
   aiWaitingChoice: 'في انتظار اختيارك',

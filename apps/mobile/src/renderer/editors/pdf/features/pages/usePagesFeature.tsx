@@ -32,6 +32,7 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   const [picked, setPicked] = useState<ReadonlySet<number>>(() => new Set())
   const [draft, setDraft] = useState<ImportDraft | null>(null)
   const [busy, setBusy] = useState(false)
+  const pendingOpen = useRef<{ model: typeof model; page: number } | null>(null)
   // async steps (picker, save) check the mode they finish in, not the one they began in
   const editingRef = useRef(editing)
   editingRef.current = editing
@@ -48,6 +49,17 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   }, [editing])
   // another document model (after a save or an import): the old picks mean nothing
   useEffect(() => setPicked(new Set()), [model])
+  useEffect(() => {
+    const request = pendingOpen.current
+    if (!request) return
+    if (request.model !== model || !ctx.canEdit) {
+      pendingOpen.current = null
+    } else if (editing) {
+      pendingOpen.current = null
+      setPicked(new Set([request.page]))
+      setOpen(true)
+    }
+  }, [editing, model, ctx.canEdit])
 
   const say = useCallback(
     (key: MobileStringKey, params?: Params, tone: 'info' | 'error' = 'info') =>
@@ -187,7 +199,12 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
 
   return {
     onMorePress: () => {
-      if (editingRef.current) setOpen(true)
+      if (editingRef.current) {
+        setOpen(true)
+      } else if (ctx.canEdit && documentPages > 0) {
+        pendingOpen.current = { model, page: ctx.viewer?.getCurrentPage() ?? 0 }
+        ctx.enterEdit()
+      }
     },
     renderPageOverlay: pendingMarks ? renderPageOverlay : undefined,
     stageExtras: (

@@ -412,7 +412,7 @@ describe('reconcileSheet: topics only the state has', () => {
     expect(inView(applied.view, written).children[0]!.id).toBe(SOME_UUID)
   })
 
-  it('never writes the picture, markers or style of the state onto a new topic', async () => {
+  it('does not write the picture or markers of the state onto a new topic', async () => {
     const { sheet } = await edit((view) => {
       view.root.children.push(
         freshTopic(SOME_UUID, 'Plain', {
@@ -422,7 +422,11 @@ describe('reconcileSheet: topics only the state has', () => {
         }),
       )
     })
-    expect(inSource(sheet, SOME_UUID)).toEqual({ id: SOME_UUID, title: 'Plain' })
+    expect(inSource(sheet, SOME_UUID)).toEqual({
+      id: SOME_UUID,
+      title: 'Plain',
+      style: { id: expect.any(String), properties: { 'svg:fill': '#ff0000' } },
+    })
   })
 
   it('gives a new id when the one handed in is taken anywhere in the file', async () => {
@@ -459,8 +463,8 @@ describe('reconcileSheet: topics only the state has', () => {
     shown.relationships = []
     const back = expectApplied(reconcileSheet(document, 0, shown))
     expect(back.ids.topics.size).toBe(0)
-    expect(back.inSync).toBe(false) // the picture and the fill were not brought back
-    // the text and line format are: a topic the state adds is written with the ones it shows
+    expect(back.inSync).toBe(false) // the picture was not brought back
+    // A topic the state adds is written with its text, line and fill formats.
     expect(inSource(document.sheets[0]!, SOME_UUID)).toEqual({
       id: SOME_UUID,
       title: 'Beta \u{1F600} 한글',
@@ -472,6 +476,7 @@ describe('reconcileSheet: topics only the state has', () => {
           'fo:font-size': '18pt',
           'fo:font-weight': '700',
           'line-width': '2pt',
+          'svg:fill': '#445566',
         },
       },
     })

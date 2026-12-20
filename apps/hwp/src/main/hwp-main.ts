@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
-import { readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { basename, dirname, join, resolve } from 'node:path'
 import { BrowserWindow, WebContentsView, app, dialog, ipcMain, shell, webContents } from 'electron'
 import type { WebContents } from 'electron'
@@ -30,12 +31,22 @@ import { localFontNamesFor } from '@genoffice/font-metrics'
 import { getUiLang } from '@genoffice/i18n'
 import { registerHwpAttachmentIpc } from './attachments-ipc'
 import { registerHwpImageIpc } from './ai-image'
+import { registerHwpGosuBuildIpc } from './gosu-build-ipc'
+import { BuiltReplaceWaiters, PendingCurrentPlacements } from './built-handoff'
+import {
+  builtDocumentName,
+  builtPlacement,
+  parseBuiltPlaceRequest,
+  type BuiltPlaceResult,
+  type BuiltReplacement,
+} from '../shared/gosu-build'
 import { atomicWriteFile, copyFileReplacing } from './atomic-write'
 import { atomicWriteVia, withDocumentWriteLock } from '@genoffice/electron-utils/atomic-write'
 import { DocumentPassword } from '@genoffice/electron-utils/document-password'
 import { hwp5PasswordKind, transformHwp5Password } from './hwp5-password'
 import { hwpxPasswordKind, transformHwpxPassword } from './hwpx-password'
 import { registerHwpBibliographyIpc } from './bibliography-ipc'
+import { isExistingWritableBackupDir, readHwpBackupDir } from './backup-dir'
 import { readHwpDefaultFormat } from './default-format'
 import { registerHwpMacrosIpc } from './macros-ipc'
 import { validateMacroSyntax } from '../../studio-plugin/macro-interpreter.mjs'
@@ -139,6 +150,16 @@ interface RuntimePaths {
    * crash record on this PC and nothing else.
    */
   noteAiRunStop?: (stop: unknown) => void
+  /**
+   * The AI's build_document: open `path` (a .hwpx the editor wrote into its
+   * own temp folder) as a new, untitled Hangul document in a tab of its own
+   * named `title`, and answer that tab's webContents id; null when no tab
+   * could be opened. Without a shell a built document can only go into an
+   * empty tab.
+   */
+  openUntitledCopy?: (path: string, title: string) => number | null
+  /** an untitled tab now shows a built document: its tab takes the document's name */
+  nameUntitledTab?: (webContentsId: number, title: string) => void
 }
 
 let runtime: RuntimePaths = { preloadPath: '' }
@@ -160,7 +181,7 @@ const savePathByWc = new Map<number, string>()
  * read from its temp file like any open, but the view has no save target, so
  * the first save asks where; the copy's name and format are what it offers.
  */
-const untitledCopyByWc = new Map<number, { name: string; format: HwpFormat }>()
+const untitledCopyByWc = new Map<number, { name: string; format: HwpFormat; built?: boolean }>()
 /** Unsaved-changes flags mirrored from the renderer; drives the save prompt before closing a tab/window */
 const dirtyByWc = new Set<number>()
 const recoveryAwaitingClean = new Map<number, ReturnType<typeof hwpRecoveryBeforeSave>>()
@@ -326,6 +347,47 @@ const recoveryHost: HwpRecoveryHost = {
 
 /** Why a save stood down: the file moved on disk after this copy read or wrote it. */
 const EXTERNAL_MODIFIED = 'hwp: external-modified'
+
+class BackupDirError extends Error {
+  readonly dir: string
+  constructor(dir: string, cause?: unknown) {
+    super(`hwp: backup directory unavailable: ${dir}`, cause !== undefined ? { cause } : undefined)
+    this.dir = dir
+  }
+}
+
+const BACKUP_DIR_ERRNO_CODES = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'EROFS'])
+
+function resolveBackupDestination(target: string, backupDir: string | null): string {
+  if (backupDir !== null && !isExistingWritableBackupDir(backupDir)) {
+    throw new BackupDirError(backupDir)
+  }
+  return backupPathFor(target, backupDir)
+}
+
+async function runBackupWrite(
+  target: string,
+  backupDir: string | null,
+  writeBackup: () => Promise<void>,
+): Promise<void> {
+  try {
+    await writeBackup()
+  } catch (err) {
+    if (backupDir !== null) {
+      const code = (err as NodeJS.ErrnoException | null)?.code
+      const errPath = (err as NodeJS.ErrnoException | null)?.path
+      const isSourceError = typeof errPath === 'string' && errPath === target
+      if (
+        !isSourceError &&
+        ((typeof code === 'string' && BACKUP_DIR_ERRNO_CODES.has(code)) ||
+          !isExistingWritableBackupDir(backupDir))
+      ) {
+        throw new BackupDirError(backupDir, err)
+      }
+    }
+    throw err
+  }
+}
 
 /**
  * Normalize a file path for open-tab comparison so relative segments, separator styles,
@@ -751,6 +813,8 @@ function registerHwpIpc(): void {
   registerHwpImageIpc({
     filePathOf: (wcId) => savePathByWc.get(wcId) ?? openPathByWc.get(wcId) ?? null,
   })
+  // building a document from a hangeul-gosu spec; the shell supplies the runner
+  registerHwpGosuBuildIpc()
   const broadcastToHwpViews = (channel: string, payload: unknown): void => {
     if (typeof webContents?.fromId !== 'function') return
     for (const id of hwpViews) {
@@ -970,6 +1034,19 @@ function registerHwpIpc(): void {
       }
       return { ok: false, error: 'hwp: could not open the generated file in a new tab' }
     },
+  )
+
+  ipcMain.handle(HWP_CHANNELS.placeBuiltDocument, (e, raw: unknown): Promise<BuiltPlaceResult> =>
+    placeBuiltDocument(e.sender, raw),
+  )
+  ipcMain.on(HWP_CHANNELS.replaceBuiltDocumentDone, (e, requestId: unknown, replaced: unknown) =>
+    builtReplacementAnswered(e.sender.id, requestId, replaced),
+  )
+  ipcMain.handle(HWP_CHANNELS.claimBuiltReplacement, (e, requestId: unknown): boolean =>
+    replaceWaiters.claim(e.sender.id, requestId),
+  )
+  ipcMain.handle(HWP_CHANNELS.settleBuiltDocument, (e, commit: unknown, loaded: unknown): boolean =>
+    pendingCurrent.settle(e.sender.id, commit, loaded),
   )
 
   /** one print or PDF at a time per view */
@@ -1200,6 +1277,7 @@ function registerHwpIpc(): void {
         }
         const recoveryBefore = hwpRecoveryBeforeSave(wcId)
         const written = writtenByWc.get(wcId) ?? new Set<string>()
+        const backupDir = readHwpBackupDir(app)
         let backupPath: string | undefined
         await withDocumentWriteLock(target, async () => {
           if (
@@ -1232,7 +1310,7 @@ function registerHwpIpc(): void {
               beforeReplace: async () => {
                 await ensureUnchanged()
                 if (needsBackup(target, existsSync(target), written)) {
-                  backupPath = backupPathFor(target)
+                  const dest = resolveBackupDestination(target, backupDir)
                   const previous = await readFile(target)
                   const kind = await passwordKind(previous, pending.format)
                   const backup =
@@ -1242,13 +1320,12 @@ function registerHwpIpc(): void {
                   if (kind === 'unsupported' && snapshot.password !== null) {
                     throw new Error('hwp: cannot protect the previous version')
                   }
-                  await atomicWriteVia(
-                    backupPath,
-                    (temp) => writeFile(temp, backup, { mode: 0o600 }),
-                    {
+                  await runBackupWrite(target, backupDir, () =>
+                    atomicWriteVia(dest, (temp) => writeFile(temp, backup, { mode: 0o600 }), {
                       requireRename: true,
-                    },
+                    }),
                   )
+                  backupPath = dest
                 }
                 await ensureUnchanged()
                 hwpRecoveryClearForProtection(wcId, target)
@@ -1257,8 +1334,9 @@ function registerHwpIpc(): void {
             password.commit(snapshot)
           } else {
             if (needsBackup(target, existsSync(target), written)) {
-              backupPath = backupPathFor(target)
-              await copyFileReplacing(target, backupPath)
+              const dest = resolveBackupDestination(target, backupDir)
+              await runBackupWrite(target, backupDir, () => copyFileReplacing(target, dest))
+              backupPath = dest
             }
             await atomicWriteFile(
               target,
@@ -1296,6 +1374,9 @@ function registerHwpIpc(): void {
           ...(memosLost > 0 ? { memosLost } : {}),
         })
       } catch (err) {
+        if (err instanceof BackupDirError) {
+          return done({ ok: false, reason: 'backup_dir', error: err.dir })
+        }
         return done({ ok: false, error: err instanceof Error ? err.message : String(err) })
       }
     },
@@ -1441,10 +1522,12 @@ function registerHwpIpc(): void {
             `hwp: master pages or memos were not put back on submission save (${fixed.tailsSkipped})`,
           )
         }
+        const backupDir = readHwpBackupDir(app)
         let backupPath: string | undefined
         if (existsSync(pending.path)) {
-          backupPath = backupPathFor(pending.path)
-          await copyFileReplacing(pending.path, backupPath)
+          const dest = resolveBackupDestination(pending.path, backupDir)
+          await runBackupWrite(pending.path, backupDir, () => copyFileReplacing(pending.path, dest))
+          backupPath = dest
         }
         await atomicWriteFile(
           pending.path,
@@ -1459,6 +1542,9 @@ function registerHwpIpc(): void {
           ...(tailsLost ? { tailsLost: true as const } : {}),
         })
       } catch (err) {
+        if (err instanceof BackupDirError) {
+          return done({ ok: false, reason: 'backup_dir', error: err.dir })
+        }
         return done({ ok: false, error: err instanceof Error ? err.message : String(err) })
       }
     },
@@ -1721,6 +1807,8 @@ function grantAndTrack(
     allowedByWc.delete(wcId)
     savePathByWc.delete(wcId)
     untitledCopyByWc.delete(wcId)
+    builtIntoWc.delete(wcId)
+    pendingCurrent.drop(wcId)
     dirtyByWc.delete(wcId)
     recoveryAwaitingClean.delete(wcId)
     memoModalByWc.delete(wcId)
@@ -1868,6 +1956,151 @@ export function startHwpStandalone(): void {
  * goes, as with "Don't Save"); a tab's copy slot; the title a new document's copy is
  * listed under.
  */
+/**
+ * Built documents (the AI's build_document): the views whose document is a
+ * result loaded into them, and for each tab a build opened, the view that
+ * asked for it. Only those can take a later result of the same conversation.
+ */
+const builtIntoWc = new Set<number>()
+const builtTabOwner = new Map<number, number>()
+
+function builtTabState(wcId: number): { alive: boolean; saved: boolean; dirty: boolean } {
+  return {
+    alive: hwpViews.has(wcId),
+    saved: savePathByWc.has(wcId),
+    dirty: hwpIsDirty(wcId),
+  }
+}
+
+/** Untitled-copy state for a view that now shows a built document of its own */
+function markBuiltInto(wcId: number, name: string): void {
+  untitledCopyByWc.set(wcId, { name, format: 'hwpx', built: true })
+  dirtyByWc.add(wcId)
+  builtIntoWc.add(wcId)
+  trackedByWc.delete(wcId)
+  trackingDroppedByWc.delete(wcId)
+  openPasswordsByWc.delete(wcId)
+  passwordUnsupportedByWc.delete(wcId)
+  tailsByWc.delete(wcId)
+  fieldKindsByWc.delete(wcId)
+}
+
+/** how long a tab may take to take up a replacement before the result opens in a new tab */
+const REPLACE_ANSWER_MS = 30_000
+/** replacements waiting for the earlier result's tab; one claimed after the wait is refused */
+const replaceWaiters = new BuiltReplaceWaiters(REPLACE_ANSWER_MS)
+/** results going into the asking tab, committed once its editor loaded them */
+const pendingCurrent = new PendingCurrentPlacements()
+
+/** Settles a replacement with the tab's answer; only the tab that was asked can answer it */
+export function builtReplacementAnswered(
+  wcId: number,
+  requestId: unknown,
+  replaced: unknown,
+): void {
+  replaceWaiters.answer(wcId, requestId, replaced)
+}
+
+/** Asks a tab that shows an earlier result to show the new one; true when it did */
+function askToReplaceBuilt(
+  target: WebContents,
+  request: { bytes: Uint8Array; name: string },
+): Promise<boolean> {
+  return replaceWaiters.ask(
+    target.id,
+    (requestId) =>
+      target.send(HWP_CHANNELS.replaceBuiltDocument, {
+        requestId,
+        bytes: request.bytes,
+        name: request.name,
+      } satisfies BuiltReplacement),
+    (gone) => {
+      target.once('destroyed', gone)
+      return () => target.removeListener('destroyed', gone)
+    },
+  )
+}
+
+async function placeBuiltDocument(sender: WebContents, raw: unknown): Promise<BuiltPlaceResult> {
+  const parsed = parseBuiltPlaceRequest(raw)
+  if (!parsed.ok) return { ok: false, error: `hwp: ${parsed.message}` }
+  const request = {
+    ...parsed.request,
+    name: builtDocumentName(parsed.request.name, tm('untitledFile')),
+  }
+  const wcId = sender.id
+  if (!hwpViews.has(wcId)) return { ok: false, error: 'hwp: not a Hangul editor' }
+  if (request.bytes.byteLength > MAX_HWP_SAVE_BYTES) {
+    return { ok: false, error: 'hwp: the built document is too large to open' }
+  }
+  if (!bytesMatchFormat(request.bytes, 'hwpx')) {
+    return { ok: false, error: 'hwp: the built document is not a valid .hwpx document' }
+  }
+  const earlierId = request.replaceTab
+  const earlier =
+    earlierId === null
+      ? null
+      : {
+          alive: hwpViews.has(earlierId),
+          saved: savePathByWc.has(earlierId),
+          openedBySender: builtTabOwner.get(earlierId) === wcId,
+        }
+  const where = builtPlacement(
+    request,
+    { ...builtTabState(wcId), holdsOwnResult: builtIntoWc.has(wcId) },
+    earlier,
+  )
+  const title = request.name.replace(/\.hwpx$/i, '')
+  if (where === 'current') {
+    // nothing changes for the tab until its editor shows the result (settleBuiltDocument)
+    const commit = pendingCurrent.hold(wcId, () => {
+      markBuiltInto(wcId, request.name)
+      runtime.nameUntitledTab?.(wcId, title)
+    })
+    return { ok: true, mode: 'current', name: request.name, commit }
+  }
+  if (where === 'replace' && earlierId !== null) {
+    const target = webContents.fromId(earlierId)
+    // the tab knows whether the person edited the earlier result; it loads the new one only if not
+    if (target && !target.isDestroyed() && (await askToReplaceBuilt(target, request))) {
+      untitledCopyByWc.set(earlierId, { name: request.name, format: 'hwpx', built: true })
+      runtime.nameUntitledTab?.(earlierId, title)
+      return { ok: true, mode: 'replaced', tab: earlierId, name: request.name }
+    }
+  }
+  if (!runtime.openUntitledCopy) {
+    return { ok: false, error: 'hwp: no tab can be opened here for the built document' }
+  }
+  // the tab reads its own copy; the folder goes with the tab
+  const dir = join(app.getPath('temp'), 'ieumoffice-hwp-builds', randomUUID())
+  const path = join(dir, request.name)
+  try {
+    await mkdir(dir, { recursive: true })
+    await writeFile(path, request.bytes)
+  } catch {
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
+    return { ok: false, error: 'hwp: the built document could not be written for its tab' }
+  }
+  const tab = runtime.openUntitledCopy(path, title)
+  const contents = tab === null ? undefined : webContents.fromId(tab)
+  if (tab === null || !contents) {
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
+    return { ok: false, error: 'hwp: could not open the built document in a new tab' }
+  }
+  builtTabOwner.set(tab, wcId)
+  // a built document is unsaved from the start: closing its tab or quitting asks to save
+  untitledCopyByWc.set(tab, { name: request.name, format: 'hwpx', built: true })
+  dirtyByWc.add(tab)
+  contents.once('destroyed', () => {
+    builtTabOwner.delete(tab)
+    void rm(dir, { recursive: true, force: true }).catch(() => {})
+  })
+  return { ok: true, mode: 'new-tab', tab, name: request.name }
+}
+
+/** The shell's hangeul-gosu spec runner for the editor's build channel */
+export { setHwpGosuBuilder, type HwpGosuBuilder } from './gosu-build-ipc'
+
 export {
   hwpRecoveryDontSave as hwpDiscardRecoveryCopy,
   hwpRecoveryIdentity,

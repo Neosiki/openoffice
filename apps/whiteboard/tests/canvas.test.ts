@@ -9,6 +9,7 @@ import {
   strokeLineAttrs,
 } from '../src/renderer/canvas/paper-style'
 import { parsePdfPageRange } from '../src/renderer/export/pdf-import'
+import { renderBoardCopy } from '../src/renderer/export/copy-image'
 import { renderPageToSvg } from '../src/renderer/export/render-svg'
 import { appStrings } from '../src/renderer/i18n/strings-app'
 import { aiStrings } from '../src/renderer/i18n/strings-ai'
@@ -22,6 +23,39 @@ const ONE_BY_ONE_PNG = new Uint8Array([
 ])
 
 describe('WhiteboardSession & canvas rendering', () => {
+  it('copies only selected objects into a tight image on the active page, or the full page without selection', () => {
+    ensureWhiteboardEngineSync()
+    const session = WhiteboardSession.createBlank('Test Board')
+    const selected = session.addObject({
+      kind: 'sticky',
+      x: 100,
+      y: 150,
+      width: 180,
+      height: 120,
+      text: { paragraphs: [{ runs: [{ text: 'Selected note' }] }] },
+    })!
+    session.addObject({
+      kind: 'sticky',
+      x: 1800,
+      y: 2100,
+      width: 180,
+      height: 120,
+      text: { paragraphs: [{ runs: [{ text: 'Other note' }] }] },
+    })
+    const doc = session.getDocument()
+    const page = session.getActivePageId()
+    const urls = session.getAllResourceDataUrls()
+    const copied = renderBoardCopy(doc, page, urls, [selected.id])!
+    expect(copied.svg).toContain('Selected note')
+    expect(copied.svg).not.toContain('Other note')
+    expect([copied.viewBoxX, copied.viewBoxY, copied.width, copied.height]).toEqual([
+      84, 134, 212, 152,
+    ])
+    expect(renderBoardCopy(doc, page, urls, [])).toEqual(renderPageToSvg(doc, page, urls))
+    expect(renderBoardCopy(doc, page, urls, ['stale-id'])).toBeNull()
+    session.dispose()
+  })
+
   it('supports CRUD, undo/redo, page formats, PDF background import, and theme-invariant SVG', async () => {
     ensureWhiteboardEngineSync()
     const session = WhiteboardSession.createBlank('Sprint Board')

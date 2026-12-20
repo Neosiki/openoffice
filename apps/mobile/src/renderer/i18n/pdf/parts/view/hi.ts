@@ -11,6 +11,7 @@ export const hi = {
   pdfViewPageBroken: 'यह पेज दिखाया नहीं जा सकता',
   pdfViewPageLabel: 'पेज {page}',
   pdfViewPageIndicator: '{count} में से पेज {page}',
+  pdfViewFastScrollbar: 'तेज़ स्क्रॉल बार',
   pdfViewInternalLink: 'लिंक किए गए पेज पर जाएँ',
   pdfViewPasswordTitle: 'यह PDF एन्क्रिप्टेड है',
   pdfViewPasswordBody: '"{name}" पासवर्ड से सुरक्षित है। खोलने के लिए पासवर्ड दर्ज करें।',

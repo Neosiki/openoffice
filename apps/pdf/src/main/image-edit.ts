@@ -1,4 +1,5 @@
 import { nativeImage } from 'electron'
+import { PDFDocument } from 'pdf-lib'
 import {
   FPDF_PAGEOBJ_TEXT,
   chainPdfium,
@@ -8,6 +9,8 @@ import {
   withDocument,
 } from './text-edit'
 import type { Pdfium } from './text-edit'
+import { createStrokeCtmFixer } from './stroke-ctm'
+import type { StrokeCtmFixer } from './stroke-ctm'
 import {
   SHARED_TEMPLATE_IMAGE_REASON,
   chainIsExclusive,
@@ -25,9 +28,17 @@ import type {
   PagePreviewResult,
 } from '../shared/ipc'
 
+const FPDF_PAGEOBJ_PATH = 2
 const FPDF_PAGEOBJ_IMAGE = 3
+const FPDF_PAGEOBJ_SHADING = 4
 const FPDF_PAGEOBJ_FORM = 5
 const FPDF_BITMAP_BGRA = 4
+/** Minimum width and height (pt) for a filled path to count as an opaque cover rather than a rule */
+const MIN_COVER_PT = 3
+
+type PdfiumWithPathMode = Pdfium & {
+  _FPDFPath_GetDrawMode?(path: number, fillMode: number, stroke: number): number
+}
 
 type Rect = readonly [number, number, number, number]
 
@@ -117,6 +128,9 @@ function matchImage(objects: ImageObj[], rect: Rect): ImageObj | null {
   return best
 }
 
+const rectsOverlap = (a: Rect, b: Rect): boolean =>
+  a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]
+
 /** Index just above the topmost picture (an image, or a Form XObject a scanner
     wrapped it in) under `rect`: where a patch over a scan's ink belongs. Undefined
     when no picture lies under it. */
@@ -124,8 +138,7 @@ const abovePictureIndex = (objects: PageObj[], rect: Rect): number | undefined =
   let top: number | undefined
   for (const o of objects) {
     if (o.type !== FPDF_PAGEOBJ_IMAGE && o.type !== FPDF_PAGEOBJ_FORM) continue
-    const [l, b, r, t] = o.bounds
-    if (l >= rect[2] || r <= rect[0] || b >= rect[3] || t <= rect[1]) continue
+    if (!rectsOverlap(o.bounds, rect)) continue
     if (top === undefined || o.index > top) top = o.index
   }
   return top === undefined ? undefined : top + 1
@@ -133,6 +146,88 @@ const abovePictureIndex = (objects: PageObj[], rect: Rect): number | undefined =
 
 const firstTextIndex = (objects: PageObj[]): number | undefined =>
   objects.find((o) => o.type === FPDF_PAGEOBJ_TEXT)?.index
+
+interface CoverScratch {
+  fillMode: number
+  stroke: number
+  r: number
+  g: number
+  b: number
+  a: number
+}
+
+function allocCoverScratch(m: Pdfium): CoverScratch {
+  return {
+    fillMode: m._malloc(4),
+    stroke: m._malloc(4),
+    r: m._malloc(4),
+    g: m._malloc(4),
+    b: m._malloc(4),
+    a: m._malloc(4),
+  }
+}
+
+function freeCoverScratch(m: Pdfium, s: CoverScratch): void {
+  for (const p of [s.fillMode, s.stroke, s.r, s.g, s.b, s.a]) m._free(p)
+}
+
+function isFilledVisiblePath(m: Pdfium, obj: number, s: CoverScratch, bounds?: Rect): boolean {
+  if (bounds && (bounds[2] - bounds[0] < MIN_COVER_PT || bounds[3] - bounds[1] < MIN_COVER_PT)) {
+    return false
+  }
+  const getDrawMode = (m as PdfiumWithPathMode)._FPDFPath_GetDrawMode
+  if (getDrawMode && getDrawMode(obj, s.fillMode, s.stroke)) {
+    if (m.HEAP32[s.fillMode >> 2] === 0) return false
+  }
+  if (m._FPDFPageObj_GetFillColor(obj, s.r, s.g, s.b, s.a)) {
+    if (m.HEAP32[s.a >> 2] === 0) return false
+  }
+  return true
+}
+
+function formHasCover(m: Pdfium, formObj: number, s: CoverScratch, depth = 0): boolean {
+  if (depth > 8) return true
+  const count = m._FPDFFormObj_CountObjects(formObj)
+  for (let i = 0; i < count; i++) {
+    const child = m._FPDFFormObj_GetObject(formObj, i)
+    const type = m._FPDFPageObj_GetType(child)
+    if (type === FPDF_PAGEOBJ_IMAGE || type === FPDF_PAGEOBJ_SHADING) return true
+    if (type === FPDF_PAGEOBJ_PATH && isFilledVisiblePath(m, child, s)) return true
+    if (type === FPDF_PAGEOBJ_FORM && formHasCover(m, child, s, depth + 1)) return true
+  }
+  return false
+}
+
+function isCoverObject(m: Pdfium, o: PageObj, s: CoverScratch): boolean {
+  if (o.type === FPDF_PAGEOBJ_IMAGE || o.type === FPDF_PAGEOBJ_SHADING) return true
+  if (o.type === FPDF_PAGEOBJ_PATH) return isFilledVisiblePath(m, o.obj, s, o.bounds)
+  if (o.type === FPDF_PAGEOBJ_FORM) return formHasCover(m, o.obj, s)
+  return false
+}
+
+/**
+ * Target index for an image placed "below text" at `rect`: never earlier than the
+ * page's first text object, and above the last non-text cover (filled path, picture,
+ * shading, or graphics Form XObject) overlapping `rect`. This keeps stamps visible
+ * over table-cell fills drawn after header text while remaining below text painted
+ * on top of those fills. Returns undefined when the page has no text (plain append).
+ */
+function belowTextIndex(m: Pdfium, objects: PageObj[], rect: Rect): number | undefined {
+  const textIdx = firstTextIndex(objects)
+  if (textIdx === undefined) return undefined
+  const s = allocCoverScratch(m)
+  try {
+    let lastCover: number | undefined
+    for (const o of objects) {
+      if (o.type === FPDF_PAGEOBJ_TEXT) continue
+      if (!rectsOverlap(o.bounds, rect)) continue
+      if (isCoverObject(m, o, s)) lastCover = o.index
+    }
+    return lastCover === undefined ? textIdx : Math.max(textIdx, lastCover + 1)
+  } finally {
+    freeCoverScratch(m, s)
+  }
+}
 
 /** Lazy per-document census of how often each Form XObject is painted */
 type FormExclusive = (pageIndex: number, img: ImageObj) => Promise<boolean>
@@ -149,6 +244,7 @@ function formExclusivity(bytes: Uint8Array): FormExclusive {
 interface EditGuard {
   exclusive: FormExclusive
   pageIndex: number
+  strokeFixer: StrokeCtmFixer
 }
 
 /** Locate the image under `rect`; a template image is lifted to page level first (as
@@ -165,6 +261,9 @@ async function resolveImage(
   if (target.chain.length > 0) {
     if (guard && !(await guard.exclusive(guard.pageIndex, target))) {
       throw new Error(SHARED_TEMPLATE_IMAGE_REASON)
+    }
+    if (guard) {
+      await guard.strokeFixer.prepareFormChain(m, guard.pageIndex, target.chain, target.ordinals)
     }
     liftOutOfForms(m, page, target.obj, target.chain)
     target.chain = []
@@ -234,7 +333,7 @@ function insertImage(m: Pdfium, doc: number, page: number, edit: ImageEditInput)
   const objects = edit.overPicture || edit.layer === 'belowText' ? collectObjects(m, page) : []
   const insertAt =
     (edit.overPicture ? abovePictureIndex(objects, edit.rect) : undefined) ??
-    (edit.layer === 'belowText' ? firstTextIndex(objects) : undefined)
+    (edit.layer === 'belowText' ? belowTextIndex(m, objects, edit.rect) : undefined)
   // index === count means "on top of everything": a plain append
   const atEnd = insertAt !== undefined && insertAt >= m._FPDFPage_CountObjects(page)
   if (insertAt !== undefined && !atEnd && m._FPDFPage_InsertObjectAtIndex) {
@@ -248,11 +347,19 @@ function insertImage(m: Pdfium, doc: number, page: number, edit: ImageEditInput)
 }
 
 /** Move an object to the requested z-band (remove + reinsert; the page owns it again after) */
-function moveToLayer(m: Pdfium, page: number, obj: number, layer: 'belowText' | 'aboveText'): void {
+function moveToLayer(
+  m: Pdfium,
+  page: number,
+  obj: number,
+  layer: 'belowText' | 'aboveText',
+  rect: Rect,
+): void {
   if (!m._FPDFPage_RemoveObject(page, obj)) throw new Error('FPDFPage_RemoveObject failed')
-  const textIdx = layer === 'belowText' ? firstTextIndex(collectObjects(m, page)) : undefined
-  if (textIdx !== undefined && m._FPDFPage_InsertObjectAtIndex) {
-    if (!m._FPDFPage_InsertObjectAtIndex(page, obj, textIdx)) {
+  const insertAt =
+    layer === 'belowText' ? belowTextIndex(m, collectObjects(m, page), rect) : undefined
+  const atEnd = insertAt !== undefined && insertAt >= m._FPDFPage_CountObjects(page)
+  if (insertAt !== undefined && !atEnd && m._FPDFPage_InsertObjectAtIndex) {
+    if (!m._FPDFPage_InsertObjectAtIndex(page, obj, insertAt)) {
       // The object is already off the page here — re-attach it (topmost) instead of
       // destroying it, or a skipped layer change would silently delete page content
       m._FPDFPage_InsertObject(page, obj)
@@ -314,7 +421,7 @@ async function transformImage(
   const target = await resolveImage(m, page, edit.oldRect, guard)
   // Layer move first: it is the only part that can fail, so a skipped edit is
   // reported before any geometry has been touched
-  if (edit.layer) moveToLayer(m, page, target.obj, edit.layer)
+  if (edit.layer) moveToLayer(m, page, target.obj, edit.layer, edit.rect)
   applyImageGeometry(m, target.obj, target.bounds, edit.rect, edit.quarterTurns)
 }
 
@@ -328,7 +435,7 @@ async function replaceImage(
 ): Promise<void> {
   if (edit.kind !== 'replaceImage') return
   const target = await resolveImage(m, page, edit.oldRect, guard)
-  if (edit.layer) moveToLayer(m, page, target.obj, edit.layer)
+  if (edit.layer) moveToLayer(m, page, target.obj, edit.layer, edit.rect)
   const { width, height, bgra } = decodeImage(edit.image)
   const bufPtr = m._malloc(bgra.length)
   m.HEAPU8.set(bgra, bufPtr)
@@ -365,32 +472,150 @@ export interface ImageEditsResult {
   skipped: ImageEditFailure[]
 }
 
+const num = (v: number): number => Math.round(v * 10000) / 10000
+
+const isPngBytes = (b: Uint8Array): boolean =>
+  b.length >= 8 &&
+  b[0] === 0x89 &&
+  b[1] === 0x50 &&
+  b[2] === 0x4e &&
+  b[3] === 0x47 &&
+  b[4] === 0x0d &&
+  b[5] === 0x0a &&
+  b[6] === 0x1a &&
+  b[7] === 0x0a
+
+const isJpegBytes = (b: Uint8Array): boolean =>
+  b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff
+
+/**
+ * Append top-layer inserted images (including static form fills: text, check, cross)
+ * directly via pdf-lib content-stream wrapping, leaving every original page content
+ * stream byte-for-byte untouched without invoking PDFium's full-page regeneration.
+ */
+async function appendTopLayerImages(
+  bytes: Uint8Array,
+  pagesToAppend: Map<
+    number,
+    { edit: Extract<ImageEditInput, { kind: 'insertImage' }>; editIndex: number }[]
+  >,
+  skipped: ImageEditFailure[],
+): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.load(bytes, { updateMetadata: false })
+  const pageCount = pdfDoc.getPageCount()
+  let appliedTotal = 0
+
+  for (const [pageIndex, pageEdits] of pagesToAppend) {
+    if (pageIndex < 0 || pageIndex >= pageCount) {
+      for (const { editIndex } of pageEdits) {
+        skipped.push({ editIndex, pageIndex, reason: 'page does not exist' })
+      }
+      continue
+    }
+    const page = pdfDoc.getPage(pageIndex)
+    const ops: string[] = []
+    for (const { edit, editIndex } of pageEdits) {
+      try {
+        const raw = Buffer.from(edit.image, 'base64')
+        let embedded
+        if (isPngBytes(raw)) {
+          // Pass base64 string: avoids cross-realm Uint8Array checks under jsdom tests
+          embedded = await pdfDoc.embedPng(edit.image)
+        } else if (isJpegBytes(raw)) {
+          embedded = await pdfDoc.embedJpg(edit.image)
+        } else {
+          const img = nativeImage.createFromBuffer(raw)
+          if (img.isEmpty()) throw new Error('could not decode the image data')
+          embedded = await pdfDoc.embedPng(img.toPNG().toString('base64'))
+        }
+        const key = page.node.newXObject('Im', embedded.ref)
+        const mat = imageMatrix(edit.rect, edit.rotate ?? 0)
+          .map(num)
+          .join(' ')
+        ops.push(`q ${mat} cm ${key.asString()} Do Q`)
+        appliedTotal++
+      } catch (err) {
+        skipped.push({
+          editIndex,
+          pageIndex,
+          reason: err instanceof Error ? err.message : String(err),
+        })
+      }
+    }
+    if (ops.length > 0) {
+      // addContentStream normalizes the page first, wrapping existing streams in q/Q
+      const overlayRef = pdfDoc.context.register(pdfDoc.context.stream(`${ops.join('\n')}\n`))
+      page.node.addContentStream(overlayRef)
+    }
+  }
+  return appliedTotal > 0 ? pdfDoc.save({ useObjectStreams: false }) : bytes
+}
+
 /** Apply content-stream image ops, fail-soft per edit (mirrors applyTextEdits) */
-export function applyImageEdits(
+export async function applyImageEdits(
   bytes: Uint8Array,
   edits: ImageEditInput[],
 ): Promise<ImageEditsResult> {
+  const skipped: ImageEditFailure[] = []
+  const byPage = new Map<number, { edit: ImageEditInput; editIndex: number }[]>()
+  for (const [editIndex, edit] of edits.entries()) {
+    byPage.set(edit.pageIndex, [...(byPage.get(edit.pageIndex) ?? []), { edit, editIndex }])
+  }
+
+  // Pages that only insert images above text (static form fills, standard image
+  // inserts) can append a clean overlay stream without rewriting existing content.
+  const appendPages = new Map<
+    number,
+    { edit: Extract<ImageEditInput, { kind: 'insertImage' }>; editIndex: number }[]
+  >()
+  const pdfiumPages = new Map<number, { edit: ImageEditInput; editIndex: number }[]>()
+  for (const [pageIndex, pageEdits] of byPage) {
+    if (
+      pageEdits.every(
+        ({ edit }) =>
+          edit.kind === 'insertImage' && edit.layer !== 'belowText' && !edit.overPicture,
+      )
+    ) {
+      appendPages.set(
+        pageIndex,
+        pageEdits as {
+          edit: Extract<ImageEditInput, { kind: 'insertImage' }>
+          editIndex: number
+        }[],
+      )
+    } else {
+      pdfiumPages.set(pageIndex, pageEdits)
+    }
+  }
+
+  let current = bytes
+  if (appendPages.size > 0) {
+    current = await appendTopLayerImages(current, appendPages, skipped)
+  }
+  if (pdfiumPages.size === 0) {
+    return { bytes: current, skipped }
+  }
+
   return chainPdfium(async () => {
     const m = await loadPdfium()
-    const skipped: ImageEditFailure[] = []
-    const exclusive = formExclusivity(bytes)
-    return withDocument(m, bytes, async (doc) => {
+    const exclusive = formExclusivity(current)
+    const strokeFixer = createStrokeCtmFixer(current)
+    return withDocument(m, current, async (doc) => {
       const pageCount = m._FPDF_GetPageCount(doc)
-      const byPage = new Map<number, { edit: ImageEditInput; editIndex: number }[]>()
-      for (const [editIndex, edit] of edits.entries()) {
-        if (edit.pageIndex < 0 || edit.pageIndex >= pageCount) {
-          skipped.push({ editIndex, pageIndex: edit.pageIndex, reason: 'page does not exist' })
+      let appliedTotal = 0
+      for (const [pageIndex, pageEdits] of pdfiumPages) {
+        if (pageIndex < 0 || pageIndex >= pageCount) {
+          for (const { editIndex } of pageEdits) {
+            skipped.push({ editIndex, pageIndex, reason: 'page does not exist' })
+          }
           continue
         }
-        byPage.set(edit.pageIndex, [...(byPage.get(edit.pageIndex) ?? []), { edit, editIndex }])
-      }
-      let appliedTotal = 0
-      for (const [pageIndex, pageEdits] of byPage) {
         const page = m._FPDF_LoadPage(doc, pageIndex)
         if (!page) throw new Error(`could not load page ${pageIndex + 1}`)
         try {
+          await strokeFixer.preparePage(m, page, pageIndex)
           let applied = 0
-          const guard = { exclusive, pageIndex }
+          const guard: EditGuard = { exclusive, pageIndex, strokeFixer }
           // Objects are re-collected inside each op: every mutation shifts indices
           for (const { edit, editIndex } of pageEdits) {
             try {
@@ -415,7 +640,9 @@ export function applyImageEdits(
           m._FPDF_ClosePage(page)
         }
       }
-      return { bytes: appliedTotal > 0 ? saveDoc(m, doc) : bytes, skipped }
+      if (appliedTotal === 0) return { bytes: current, skipped }
+      const saved = await strokeFixer.fixSavedBytes(saveDoc(m, doc))
+      return { bytes: saved, skipped }
     })
   })
 }
@@ -431,14 +658,22 @@ export function listPageImages(bytes: Uint8Array): Promise<PageImageRef[]> {
         const page = m._FPDF_LoadPage(doc, pageIndex)
         if (!page) continue
         try {
-          const textIdx = firstTextIndex(collectObjects(m, page))
+          const objects = collectObjects(m, page)
+          const textIdx = firstTextIndex(objects)
           for (const o of collectImages(m, page)) {
             // Sub-3pt objects are decoration/artifacts; not worth an edit target
             if (o.bounds[2] - o.bounds[0] < 3 || o.bounds[3] - o.bounds[1] < 3) continue
+            const overlappingText = objects.filter(
+              (other) => other.type === FPDF_PAGEOBJ_TEXT && rectsOverlap(other.bounds, o.bounds),
+            )
+            const aboveText =
+              overlappingText.length > 0
+                ? overlappingText.every((other) => o.index > other.index)
+                : textIdx !== undefined && o.index > textIdx
             out.push({
               pageIndex,
               rect: o.bounds,
-              aboveText: textIdx !== undefined && o.index > textIdx,
+              aboveText,
             })
           }
         } finally {

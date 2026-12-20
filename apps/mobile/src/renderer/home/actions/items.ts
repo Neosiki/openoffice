@@ -12,6 +12,7 @@ import {
   type RecentDocEntry,
 } from '@genoffice/mobile-bridge/transport'
 import type { MobileStringKey } from '../../i18n'
+import { sheetsRefusalErrorKey } from '../../editors/docx/read/errors'
 import type { PdfToolInput, PdfToolStart } from '../pdfToolsLink'
 import type { HomeBulkAction, HomeFileItem, HomeListKind, HomeRowAction } from './types'
 
@@ -71,6 +72,7 @@ export interface RowExtras {
   readonly favorite?: boolean
   readonly groupId?: string | null
   readonly location?: string
+  readonly received?: boolean
 }
 
 export function recentFileItem(entry: RecentDocEntry, extras: RowExtras = {}): HomeFileItem {
@@ -83,6 +85,7 @@ export function recentFileItem(entry: RecentDocEntry, extras: RowExtras = {}): H
     location: extras.location,
     favorite: extras.favorite ?? false,
     groupId: extras.groupId ?? null,
+    ...(extras.received ? { received: true } : {}),
   }
 }
 
@@ -140,6 +143,8 @@ export function incomingFileItem(batchId: string, entry: IncomingEntry): HomeFil
  */
 export function rowMenuActions(item: HomeFileItem, listKind: HomeListKind): HomeRowAction[] {
   if (listKind === 'incoming') return ['select', 'share', 'removeFromList']
+  // a kept copy: the original stays in the app that sent it
+  if (item.received) return ['select', 'share', 'duplicate', 'removeFromList']
   const actions: HomeRowAction[] = ['select', 'share', 'rename', 'duplicate']
   actions.push(item.favorite ? 'favoriteRemove' : 'favoriteAdd')
   if (item.favorite) actions.push('moveToGroup')
@@ -172,7 +177,7 @@ export function selectionBarActions(
     if (items.every(isPdfItem)) bar.push('merge')
     else if (items.every(isPictureItem)) bar.push('imagesToPdf')
   }
-  if (listKind !== 'incoming') {
+  if (listKind !== 'incoming' && !items.some((item) => item.received)) {
     const allStarred = items.length > 0 && items.every((item) => item.favorite)
     more.push(allStarred ? 'favoriteRemove' : 'favoriteAdd')
     if (allStarred) more.push('moveToGroup')
@@ -208,6 +213,8 @@ export function homeActErrorKey(messageKey: string | undefined): MobileStringKey
 
 /** The screen string for a rejected action, or null when the user cancelled it. */
 export function homeActErrorKeyOf(err: unknown): MobileStringKey | null {
+  const refusal = sheetsRefusalErrorKey(err)
+  if (refusal) return refusal
   if (isMobileCommandError(err)) {
     if (err.code === 'USER_CANCELLED') return null
     return homeActErrorKey(err.messageKey)

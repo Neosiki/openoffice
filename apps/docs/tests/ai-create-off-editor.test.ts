@@ -53,6 +53,8 @@ vi.mock('electron', () => ({
 vi.mock('@genoffice/ai-search', () => ({
   createCodexImageGenerator: () => ({ generate: async () => null, models: async () => null }),
   registerCodexImageGenerator: () => {},
+  createAntigravityImageGenerator: () => async () => null,
+  registerAntigravityImageGenerator: () => {},
 }))
 vi.mock('@genoffice/ai-provider/subscription', () => ({
   ensureSubscriptionIpc: () => ({}),

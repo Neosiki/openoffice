@@ -1,15 +1,11 @@
 import type { zh } from './zh'
 
 export const ru = {
-  homeSetGeneralTitle: 'Общие',
-  homeSetEditorsTitle: 'Редакторы',
   homeSetEditorsHint:
     'Выключенные редакторы пропадают из списка новых документов. Если выключить все, все считаются включёнными.',
   homeSetEditorHwp: 'HWP',
   homeSetEditorMarkdown: 'Markdown',
   homeSetEditorPdfTools: 'Инструменты PDF',
-  homeSetCardsTitle: 'Новые документы на главном экране',
-  homeSetCardShow: 'Показывать {name} на главном экране',
   homeSetCardUp: 'Переместить {name} выше',
   homeSetCardDown: 'Переместить {name} ниже',
   homeSetKeepScreenOn: 'Не выключать экран при чтении',
@@ -29,7 +25,6 @@ export const ru = {
   homeSetFolderRemoveBody:
     'Записи в недавних и избранном для файлов из этой папки ({count}) тоже будут убраны. Сами файлы останутся.',
   homeSetBackupsTotal: 'Всего {size}',
-  homeSetStorageTitle: 'Хранилище',
   homeSetStorageRecovery: 'Копии для восстановления',
   homeSetStorageTemp: 'Временные файлы',
   homeSetStorageBackups: 'Резервные копии оригиналов HWP',
@@ -53,4 +48,45 @@ export const ru = {
   homeUpdateLatest: 'У вас последняя версия.',
   homeUpdateUnknown: 'Сейчас не удаётся проверить новую версию.',
   homeUpdateStartFailed: 'Не удалось открыть магазин.',
+  homeRecentReceived: 'Полученный файл',
+  homeSetStorageReceived: 'Копии полученных файлов',
+  homeSetStorageClearReceived: 'Удалить копии полученных файлов',
+  homeSetStorageClearReceivedTitle: 'Удалить копии полученных файлов?',
+  homeSetStorageClearReceivedBody:
+    'Они исчезнут из списка недавних. Оригиналы останутся в приложении, которое их отправило. Открытый сейчас документ сохранится.',
+  homeSetAiGroup: 'ИИ',
+  homeSetAiNone: 'ИИ не используется',
+  homeSetScreenGroup: 'Экран',
+  homeSetDocsGroup: 'Документы',
+  homeSetHelpGroup: 'Справка и сведения',
+  homeSetKindsTitle: 'Типы документов',
+  homeSetKindsAll: 'Все включены',
+  homeSetKindsSome: 'Включено {count} из {total}',
+  homeSetKindsCreate: 'Типы, которые можно создать',
+  homeSetKindsRead: 'Чтение и инструменты',
+  homeSetKindsReadNote:
+    'При открытии файла отключённого типа приложение сначала спросит, включить ли его.',
+  homeSetKindsReorder: 'Изменить порядок',
+  homeSetKindsUnlisted: 'Нет в списке «Создать»',
+  homeSetFoldersNone: 'Нет связанных папок',
+  homeSetFoldersCount: 'Связанные папки: {count}',
+  homeSetStoragePage: 'Хранилище и резервные копии',
+  homeSetStorageUsed: 'Занято {size}',
+  homeSetStorageLead: 'Очистка не затронет файлы ваших документов.',
+  homeSetStorageClearable: 'Можно очистить',
+  homeSetStorageKeep: 'Копии для восстановления',
+  homeSetStorageEmpty: 'Пусто',
+  homeSetStorageReceivedNote: 'После очистки исчезнут из недавних',
+  homeSetStorageRecoveryNote: 'Несохранённые изменения',
+  homeSetBackupDeleteTitle: 'Удалить резервную копию {name}?',
+  homeSetBackupDeleteBody:
+    'Удалённую резервную копию нельзя восстановить. Сам документ останется без изменений.',
+  homeSetKeyRemoveTitle: 'Удалить подключение {name}?',
+  homeSetKeyRemoveBody:
+    'Ключ, сохранённый на этом устройстве, будет удалён. Чтобы снова использовать его, введите ключ ещё раз.',
+  homeSetServerRemoveBody:
+    'Адрес сервера и ключ, сохранённые на этом устройстве, будут удалены. Чтобы снова использовать сервер, введите их ещё раз.',
+  homeSetGuideTitle: 'Как пользоваться',
+  homeSetGuideDesc: 'Открытие, правка, отправка, разрешения',
+  homeSetAboutTitle: 'О приложении',
 } as const satisfies Record<keyof typeof zh, string>

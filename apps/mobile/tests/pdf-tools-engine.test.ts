@@ -15,7 +15,7 @@ import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import JSZip from 'jszip'
-import { PDFDict, PDFDocument, PDFName, PDFNumber } from 'pdf-lib'
+import { PDFBool, PDFDict, PDFDocument, PDFName, PDFNumber } from 'pdf-lib'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   MIN_SPLIT_MAX_BYTES,
@@ -50,6 +50,7 @@ import {
   type PictureOps,
   type Surface,
 } from '../src/renderer/tools/engine/picture'
+import { pdfLibFontkit } from '../src/renderer/editors/sheets/pdf/fonts'
 import type { ToolFile, ToolRunOutcome } from '../src/renderer/tools/engine/types'
 import {
   blankCandidatesPdf,
@@ -87,6 +88,12 @@ async function loadNodeQpdf(): Promise<{ create: CreateQpdf; wasmLocation: strin
   return { create: glue.default, wasmLocation: QPDF_WASM }
 }
 
+const SANS_KR = resolve(here, '../src/renderer/assets/fonts/GenOfficeSansKR-Regular-subset.woff2')
+async function nodeTextFont(doc: PDFDocument) {
+  doc.registerFontkit(pdfLibFontkit as unknown as Parameters<typeof doc.registerFontkit>[0])
+  return doc.embedFont(readFileSync(SANS_KR), { subset: true })
+}
+
 // ---------------------------------------------------------------------------
 // Fakes
 
@@ -112,6 +119,7 @@ function core(overrides: Partial<CoreDeps> = {}): EngineCore {
   return createEngineCore({
     loadPdfium: loadNodePdfium,
     loadQpdf: loadNodeQpdf,
+    fieldTextFont: nodeTextFont,
     pictures: noPictures(),
     randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)),
     ...overrides,
@@ -144,7 +152,7 @@ function file(name: string, bytes: Uint8Array, mime = 'application/pdf', reads?:
   }
 }
 
-const mirrorEngine = mirrorPageEngine(loadNodePdfium)
+const mirrorEngine = mirrorPageEngine(loadNodePdfium, nodeTextFont)
 
 function checked(
   tool: PdfToolId,
@@ -332,6 +340,20 @@ describe('page tools', () => {
       same(made!.bytes, (await mirror(tool, [s.rich], options, 8))[0]!)
       expect(made!.name).toBe(name)
     }
+  })
+
+  it('keeps a Korean field value the saved file leaves to its reader to draw', async () => {
+    // as the PDF editor saves it: the value, the old look of the field, and NeedAppearances
+    const doc = await PDFDocument.create()
+    const field = doc.getForm().createTextField('name')
+    field.addToPage(doc.addPage([400, 300]), { x: 20, y: 200, width: 200, height: 24 })
+    doc.getForm().updateFieldAppearances()
+    field.setText('홍길동')
+    doc.getForm().acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True)
+    const bytes = await doc.save({ updateFieldAppearances: false })
+    const [sheet] = okFiles(await core().run('nup', [file('form.pdf', bytes)], { perSheet: 2 }))
+    const read = await mirrorEngine.readText(sheet!.bytes)
+    expect(read.pages.map((page) => page.text).join('')).toContain('홍길동')
   })
 
   it('runs duplex on one or more files, reading sequentially and matching PC bytes', async () => {
@@ -896,6 +918,12 @@ describe('imports', () => {
     /^@neslinesli93\/qpdf-wasm(\/dist\/qpdf\.wasm\?url)?$/,
   ]
 
+  /** the phone app's own Korean font and its pdf-lib adapter, for field values (assets.ts only) */
+  const OWN_FONT = [
+    '../../assets/fonts/GenOfficeSansKR-Regular-subset.woff2?url',
+    '../../editors/sheets/pdf/fonts',
+  ]
+
   it('takes only pdf-ops, pdf-lib, PDFium, qpdf, jszip and its own files, never the PC apps', () => {
     const files = engineFiles()
     expect(files.length).toBeGreaterThan(5)
@@ -911,6 +939,7 @@ describe('imports', () => {
         expect(spec, `${relative(ENGINE_DIR, path)} imports ${spec}`).not.toMatch(
           /apps[\\/](pdf[\\/]src[\\/]main|shell)|^electron$|^node:/,
         )
+        if (path.endsWith('assets.ts') && OWN_FONT.includes(spec)) continue
         if (spec.startsWith('.')) {
           const target = resolve(dirname(path), spec)
           expect(

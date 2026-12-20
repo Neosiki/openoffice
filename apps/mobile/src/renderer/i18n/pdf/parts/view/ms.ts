@@ -11,6 +11,7 @@ export const ms = {
   pdfViewPageBroken: 'Halaman ini tidak dapat dipaparkan',
   pdfViewPageLabel: 'Halaman {page}',
   pdfViewPageIndicator: 'Halaman {page} daripada {count}',
+  pdfViewFastScrollbar: 'Bar skrol pantas',
   pdfViewInternalLink: 'Pergi ke halaman yang dipautkan',
   pdfViewPasswordTitle: 'PDF ini disulitkan',
   pdfViewPasswordBody: '"{name}" dilindungi kata laluan. Masukkan kata laluan untuk membukanya.',

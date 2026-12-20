@@ -27,6 +27,8 @@ export interface HomeFileItem {
   readonly favorite?: boolean
   /** Group of a starred file (null = no group). */
   readonly groupId?: string | null
+  /** A kept copy of a document another app handed over: no rename, star, or delete. */
+  readonly received?: boolean
 }
 
 /** Items of a row's [⋯] menu. */

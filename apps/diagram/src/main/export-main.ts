@@ -16,6 +16,7 @@
  * arranged print (`print-layout.ts`).
  */
 import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
 import { pageFilePaths } from './export-paths'
 import { BrowserWindow, app, dialog, ipcMain } from 'electron'
@@ -26,6 +27,7 @@ import {
   ensurePrintLayoutIpc,
   imageSaveDialogSpec,
   type PrintLayoutInvokeEvent,
+  type PrintLayoutWindow,
 } from '@genoffice/electron-utils/print-arranged'
 import { PRINT_READY_SCRIPT } from '@genoffice/electron-utils/print-window'
 import { atomicWriteFile } from '@genoffice/electron-utils/atomic-write'
@@ -143,8 +145,8 @@ function arrangedPrintWindow(): BrowserWindow {
   return win
 }
 
-/** A hidden window of the diagram's session showing the print document. */
-async function printWindow(pages: readonly PrintPage[], title: string): Promise<BrowserWindow> {
+/** A hidden window of the diagram's session, with nothing loaded yet. */
+function sessionWindow(): BrowserWindow {
   const win = new BrowserWindow({
     show: false,
     width: 900,
@@ -163,15 +165,50 @@ async function printWindow(pages: readonly PrintPage[], title: string): Promise<
       event.preventDefault()
     }
   })
-  const token = holdPrintDocument(buildPrintHtml(pages, title))
+  return win
+}
+
+/** Shows a print document in a window of the diagram's session, through its one-time address. */
+async function showPrintDocument(win: BrowserWindow, html: string): Promise<void> {
+  const token = holdPrintDocument(html)
   try {
     await win.loadURL(`${DRAWIO_ORIGIN}${BRIDGE_PREFIX}print/${token}`)
+  } finally {
+    dropPrintDocument(token)
+  }
+}
+
+/**
+ * The hidden window an unarranged print sends its pages from. The shared print writes the
+ * page to a file, which the diagram's session refuses: the document goes in through the
+ * one-time address the plain print uses, so the same request refusal applies.
+ */
+function plainPrintWindow(): PrintLayoutWindow {
+  const win = sessionWindow()
+  return {
+    loadFile: async (path) => showPrintDocument(win, await readFile(path, 'utf8')),
+    webContents: {
+      executeJavaScript: (script, userGesture) =>
+        win.webContents.executeJavaScript(script, userGesture),
+      print: (options, callback) => win.webContents.print(options, callback),
+    },
+    show: () => win.show(),
+    focus: () => win.focus(),
+    isDestroyed: () => win.isDestroyed(),
+    destroy: () => win.destroy(),
+  }
+}
+
+/** A hidden window of the diagram's session showing the print document. */
+async function printWindow(pages: readonly PrintPage[], title: string): Promise<BrowserWindow> {
+  const win = sessionWindow()
+  const contents = win.webContents
+  try {
+    await showPrintDocument(win, buildPrintHtml(pages, title))
   } catch (err) {
     // a document that did not load leaves no hidden window behind
     if (!win.isDestroyed()) win.destroy()
     throw err
-  } finally {
-    dropPrintDocument(token)
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   await Promise.race([
@@ -328,6 +365,7 @@ export function registerDiagramExportIpc(options: DiagramExportIpcOptions): void
     ipcMain,
     renderJobPdf: renderPdf,
     createPrintWindow: arrangedPrintWindow,
+    createPlainWindow: plainPrintWindow,
     pickSavePath: (event: PrintLayoutInvokeEvent, title) =>
       pickPdfPath(options.filePathOf, event.sender as WebContents, title),
     pickImageSavePath: async (event: PrintLayoutInvokeEvent, title, image) => {

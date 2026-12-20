@@ -446,6 +446,7 @@ PDF không có menu riêng, nên mọi tổ hợp phím bên dưới đi theo th
 | Hoàn tác          | ⌘Z    | Ctrl+Z          |
 | Làm lại           | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Tìm (mở tìm kiếm) | ⌘F    | Ctrl+F          |
+| Thay thế          | ⌃H    | Ctrl+H          |
 | In                | ⌘P    | Ctrl+P          |
 
 Hoàn tác và Làm lại chuyển bước trong lịch sử tài liệu; khi con trỏ nằm trong một ô nhập, chúng để `⌘Z` lại cho ô đó. `⌘P` mở đúng hộp thoại in trong ứng dụng như nút In trên thanh công cụ.
@@ -703,25 +704,30 @@ Các phím này hoạt động khi thẻ HWP/HWPX ở phía trước và tài li
 
 ### Bảng
 
-| Hành động                            | macOS        | Windows / Linux        |
-| ------------------------------------ | ------------ | ---------------------- |
-| Thêm hàng/cột                        | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
-| Xóa hàng/cột                         | ⌥⌫           | Alt+Delete             |
-| Tách ô                               | F5 → S       | F5 → S                 |
-| Hợp nhất ô                           | F5 → M       | F5 → M                 |
-| Thuộc tính bảng/ô                    | F5 → P       | F5 → P                 |
-| Viền / tô nền, từng ô                | F5 → L / C   | F5 → L / C             |
-| Viền / tô nền, các ô như một         | F5 → B / F   | F5 → B / F             |
-| Bằng chiều cao hàng / chiều rộng cột | F5 → H / W   | F5 → H / W             |
-| Tự động điền bảng                    | F5 → A       | F5 → A                 |
-| Quay lại sửa ô                       | F5 → ⏎       | F5 → Enter             |
-| Thụt lề treo nhanh (trong ô)         | ⌃⇧⇥          | Ctrl+Shift+Tab         |
-| Tổng khối                            | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
-| Trung bình khối                      | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
-| Tích khối                            | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
-| Tách bảng                            | ⌃N, A        | Ctrl+N, A              |
-| Nối bảng                             | ⌃N, Z        | Ctrl+N, Z              |
-| Công thức tính                       | ⌃N, F        | Ctrl+N, F              |
+| Hành động                                         | macOS            | Windows / Linux        |
+| ------------------------------------------------- | ---------------- | ---------------------- |
+| Thêm hàng/cột                                     | ⌥⏎ / ⌥Insert     | Alt+Enter / Alt+Insert |
+| Xóa hàng/cột                                      | ⌥⌫               | Alt+Delete             |
+| Tách ô                                            | F5 → S           | F5 → S                 |
+| Hợp nhất ô                                        | F5 → M           | F5 → M                 |
+| Thuộc tính bảng/ô                                 | F5 → P           | F5 → P                 |
+| Viền / tô nền, từng ô                             | F5 → L / C       | F5 → L / C             |
+| Viền / tô nền, các ô như một                      | F5 → B / F       | F5 → B / F             |
+| Bằng chiều cao hàng / chiều rộng cột              | F5 → H / W       | F5 → H / W             |
+| Đổi kích thước các ô đã chọn (giữ nguyên cỡ bảng) | F5 → ⇧ + mũi tên | F5 → Shift + mũi tên   |
+| Đổi kích thước hàng/cột (giữ nguyên cỡ bảng)      | F5 → ⌥ + mũi tên | F5 → Alt + mũi tên     |
+| Đổi kích thước hàng/cột (cỡ bảng cũng đổi)        | F5 → ⌘ + mũi tên | F5 → Ctrl + mũi tên    |
+| Tự động điền bảng                                 | F5 → A           | F5 → A                 |
+| Quay lại sửa ô                                    | F5 → ⏎           | F5 → Enter             |
+| Thụt lề treo nhanh (trong ô)                      | ⌃⇧⇥              | Ctrl+Shift+Tab         |
+| Tổng khối                                         | F5 → ⇧⌘S         | F5 → Ctrl+Shift+S      |
+| Trung bình khối                                   | F5 → ⌃⇧A         | F5 → Ctrl+Shift+A      |
+| Tích khối                                         | F5 → ⌃⇧P         | F5 → Ctrl+Shift+P      |
+| Tách bảng                                         | ⌃N, A            | Ctrl+N, A              |
+| Nối bảng                                          | ⌃N, Z            | Ctrl+N, Z              |
+| Công thức tính                                    | ⌃N, F            | Ctrl+N, F              |
+
+Khi chọn nhiều ô trong một khối ô, các phím đổi kích thước sẽ áp dụng cho mọi ô đã chọn. Trên bàn phím MacBook, F5 là fn+F5. Bạn cũng có thể kéo chuột qua các ô để chọn khối ô. Khi không có khối ô, nhấn Shift+mũi tên bên trong một ô sẽ mở rộng vùng chọn văn bản, và khi vượt sang ô kế bên sẽ mở rộng vùng chọn ô.
 
 ### Tính toán bảng
 

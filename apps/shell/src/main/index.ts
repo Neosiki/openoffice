@@ -49,6 +49,7 @@ import {
   changeUiScale,
   onUiScaleChanged,
   readUiScale,
+  setUiScale,
 } from './ui-scale'
 import menuDocxIcon1x from './assets/menu-docx.png?asset'
 import menuDocxIcon2x from './assets/menu-docx@2x.png?asset'
@@ -68,6 +69,8 @@ import menuHwpIcon1x from './assets/menu-hwp.png?asset'
 import menuHwpIcon2x from './assets/menu-hwp@2x.png?asset'
 import menuEpubIcon1x from './assets/menu-epub.png?asset'
 import menuEpubIcon2x from './assets/menu-epub@2x.png?asset'
+import menuImageIcon1x from './assets/menu-image.png?asset'
+import menuImageIcon2x from './assets/menu-image@2x.png?asset'
 import menuDiagramIcon1x from './assets/menu-diagram.png?asset'
 import menuDiagramIcon2x from './assets/menu-diagram@2x.png?asset'
 import menuWhiteboardIcon1x from './assets/menu-whiteboard.png?asset'
@@ -102,6 +105,8 @@ import {
   type HeadlessArgvParse,
   showOpenDialogWithMemory,
   showSaveDialogWithMemory,
+  setRecentFileRecordingSource,
+  withRecentFileDialogPolicy,
   windowMenuTemplate,
   aboutMenuItem,
   appMenuPopupTemplate,
@@ -179,7 +184,7 @@ import {
 } from '../shared/editor-choice'
 import { startMcpHub } from './mcp-client/hub-app'
 import type { McpHub } from './mcp-client/hub'
-import { freeAiInUse } from './drive/drive-consent'
+import { freeAiInUse, solarFreeTrains } from './drive/drive-consent'
 import { registerOutboundIpc } from './outbound-confirm'
 import { projectSkillsAllowed, projectSkillsView, setProjectSkills } from './agent/project-skills'
 import {
@@ -190,10 +195,13 @@ import {
   attachableMaxBytes,
   diagramPictureExtOfName,
   parseFileToText,
+  rhwpWasmPath,
   stopParseSidecar,
 } from '@genoffice/file-parse'
 import { createDocList } from './doc-picker/doc-list'
 import { resolveDocAsker } from './doc-picker/doc-asker'
+import { DOC_READ_CHANNEL } from '@genoffice/electron-utils/doc-attach-channels'
+import { readDocument } from './doc-picker/read-document'
 import { createDocPicker } from './doc-picker/doc-picker-window'
 import { createConnectorPicker } from './connector-picker/picker-window'
 import { handleDroppedFiles, type DroppedFilesDeps } from './dropped-files'
@@ -204,6 +212,7 @@ import {
   configureDocsRuntime,
   docsFileRenamed,
   readRecentFiles,
+  clearRecentFiles,
   readStarredFiles,
   readStarredGroupMap,
   readStarredGroups,
@@ -297,6 +306,7 @@ import {
   exportSlidesPdfHeadless,
   installSlidesMenu,
   readSlidesRecentFiles,
+  clearSlidesRecentFiles,
   replaceSlidesRecentFile,
   setSlidesCloseTabHook,
   setSlidesExtraFileMenuItems,
@@ -371,8 +381,14 @@ import {
   requestHwpSave,
   requestHwpSubmissionSave,
   setHwpFileSavedHook,
+  setHwpGosuBuilder,
   setHwpPasswordPrompt,
 } from '../../../hwp/src/main/hwp-main'
+import {
+  HWP_BACKUP_DIR_KEY,
+  normalizeHwpBackupDir,
+  readHwpBackupDir,
+} from '../../../hwp/src/main/backup-dir'
 import {
   HWP_DEFAULT_FORMAT_KEY,
   normalizeHwpDefaultFormat,
@@ -444,6 +460,20 @@ import {
 } from '../../../diagram/src/main/diagram-main'
 import { openDiagramChecked } from './diagram-open-gate'
 import {
+  cancelVideoExport,
+  configureVideoRuntime,
+  exportVideo,
+  requestVideoExport,
+  setVideoProjectHook,
+  stopVideoEditor,
+  videoKitDir,
+  videoLibraryDir,
+  videoProjectOf,
+  videoRefusedRequests,
+} from '../../../video/src/main/video-main'
+import { tv } from '../../../video/src/main/i18n-main'
+import { askToRemoveModel, canHearSpeech } from '../../../video/src/main/speech'
+import {
   diagramApplyOps,
   diagramReadPage,
   diagramReadText,
@@ -469,6 +499,18 @@ import {
 } from '../../../whiteboard/src/main/whiteboard-main'
 import { openWhiteboardChecked } from './whiteboard-open-gate'
 import type { WhiteboardMenuCommand } from '../../../whiteboard/src/shared/ipc'
+import {
+  configureImageRuntime,
+  imageNotifyFileRenamed,
+  imageOpenRefusal,
+  imageSendMenuCommand,
+  imageTriggerSave,
+  setImageFileSavedHook,
+  setImageFileShownHook,
+  setImageOpenClipboardHook,
+  setImageOpenNewHook,
+} from '../../../image/src/main/image-main'
+import type { ImageMenuCommand } from '../../../image/src/shared/ipc'
 import type {
   AutoSaveDefault,
   AuthorNameSetting,
@@ -489,10 +531,21 @@ import type {
 } from '../shared/home-api'
 import { HOME_CHANNELS } from '../shared/home-api'
 import {
+  normalizeRecentFileSettings,
+  RECENT_FILE_SETTINGS_KEY,
+  type RecentFileSettings,
+} from '../shared/recent-file-settings'
+import { applyOsRecentFileSetting, clearOsRecentFiles } from './recent-file-settings'
+import {
   normalizeAiPanelPrefs,
   sameAiPanelPrefs,
   type AiPanelPrefs,
 } from '@genoffice/ui/ai-panel-prefs'
+import {
+  DOC_ZOOM_GET_CHANNEL,
+  DOC_ZOOM_SETTING_KEY,
+  normalizeDocZoom,
+} from '@genoffice/ui/doc-zoom-pref'
 import type { DocumentTabKind, TabKind } from '../shared/tabs-api'
 import { TABS_CHANNELS } from '../shared/tabs-api'
 import { SPLIT_TABS_CHANNELS, splitsInEditor } from '../shared/split-view-api'
@@ -538,6 +591,7 @@ import {
   EPUB_RE,
   DIAGRAM_RE,
   WHITEBOARD_RE,
+  IMAGE_RE,
   PDF_RE,
   PPTX_RE,
   TEXT_RE,
@@ -545,6 +599,9 @@ import {
   appForPath,
   renameStaysInApp,
 } from './app-routing'
+import imageRelease from '../../../image/release.json'
+import { IMAGE_EDITOR_OFF_QUERY } from '../shared/image-editor-query'
+import { PICTURE_EXTENSIONS, imageEditorOn, setImageEditorOn } from './image-editor-on'
 import { isSameFile, pdfSaveAsTarget, isValidRawRenameName } from './rename-validation'
 import { convertLegacyFile, legacyEditorFor } from './legacy-open'
 import {
@@ -622,6 +679,16 @@ import {
   type HeadlessExporters,
 } from './headless-export'
 import {
+  nodeRenderPagesCommand,
+  parseHeadlessRenderPagesArgv,
+  RENDER_PROFILE_PREFIX,
+  renderPagesStderrLine,
+  renderPagesStdoutLine,
+  rhwpOpenForRender,
+  runHeadlessRenderPages,
+  sweepStaleRenderProfiles,
+} from './headless-render-pages'
+import {
   TabManager,
   canonicalPath,
   createTargetedWorkbookNudger,
@@ -646,6 +713,7 @@ import {
   filePanelScaleChanged,
   installFilePanel,
   notifyFilePanelQuickLookChanged,
+  notifyFilePanelQuickLookDelete,
   notifyFilePanelQuickLookStep,
   registerFilePanelIpc,
   toggleFilePanel,
@@ -667,6 +735,7 @@ import {
   shouldKeepQuickLookInTray,
   showFilePanelQuickLook,
   stopQuickLookRuntime,
+  withFilePanelQuickLookModalGuard,
 } from './quick-look/quick-look-window'
 import { normalizeQuickLookSettings } from '../shared/quick-look-home'
 import {
@@ -696,6 +765,7 @@ import {
 } from '@genoffice/ai-provider/agent-session'
 import { normalizeAgentPrefs } from '../shared/agent-api'
 import {
+  FREE_PARTNER_ID,
   droppedSkillSourceOf,
   normalizeAiSettings,
   setAiProxyRouteResolver,
@@ -786,6 +856,13 @@ import {
   takeTornTab,
 } from './detached-windows'
 import { applyUpdateChannel, checkForUpdatesNow, initAutoUpdater } from './updater'
+import {
+  bundledPythonStatus,
+  startBundledPythonCheck,
+  stopBundledPythonCheck,
+} from './bundled-python'
+import { gosuBuilder, stopGosuBuilds } from './gosu-build'
+import { agentCommandEnvOf, appInstallDirs } from './agent/agent-command-env'
 import { cancelUpdateRestart, reopenedByInstaller, updateRestartRequested } from './update-restart'
 import { isUpdateChannel, type UpdateChannel } from '../shared/update-api'
 
@@ -825,6 +902,57 @@ const headlessArgv = parseHeadlessExportArgv(process.argv)
 if (headlessArgv.kind !== 'none') {
   setHeadlessMode(true)
   app.dock?.hide()
+}
+
+/**
+ * `--headless-render-pages <in.hwpx> <outdir>`: page SVGs of a Hangul document
+ * by the app's own engine, for external tools (headless-render-pages.ts). No
+ * window, no lock, and a throwaway profile so the run needs nothing but read
+ * access to the install folder and write access to temp. Chromium rewrites the
+ * profile while it shuts down, so each run removes those earlier runs left.
+ */
+const renderPagesArgv = parseHeadlessRenderPagesArgv(process.argv)
+let renderPagesProfile: string | null = null
+if (renderPagesArgv.kind !== 'none') {
+  setHeadlessMode(true)
+  app.dock?.hide()
+  try {
+    renderPagesProfile = mkdtempSync(join(tmpdir(), RENDER_PROFILE_PREFIX))
+    app.setPath('userData', renderPagesProfile)
+  } catch {
+    // an unwritable temp still renders: the profile only matters to Chromium
+  }
+  sweepStaleRenderProfiles(tmpdir(), renderPagesProfile)
+}
+
+/** Writes one line and waits for the pipe to take it (app.exit would cut it off), at most 2s. */
+function writeLineAndFlush(stream: NodeJS.WriteStream, line: string): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const bail = setTimeout(resolve, 2000)
+    stream.write(line, () => {
+      clearTimeout(bail)
+      resolve()
+    })
+  })
+}
+
+/** The whole `--headless-render-pages` run: one stdout line `pages N` or one stderr line, then exit. */
+async function runHeadlessRenderPagesEntry(
+  parsed: Exclude<typeof renderPagesArgv, { kind: 'none' }>,
+): Promise<void> {
+  if (parsed.kind === 'error') {
+    await writeLineAndFlush(process.stderr, renderPagesStderrLine(parsed.message))
+    app.exit(HEADLESS_EXIT.badArgs)
+    return
+  }
+  const outcome = await runHeadlessRenderPages(parsed, rhwpOpenForRender(rhwpWasmPath))
+  if (outcome.ok) {
+    await writeLineAndFlush(process.stdout, renderPagesStdoutLine(outcome.pages))
+    app.exit(0)
+  } else {
+    await writeLineAndFlush(process.stderr, renderPagesStderrLine(outcome.message))
+    app.exit(outcome.code)
+  }
 }
 
 /**
@@ -875,9 +1003,16 @@ const EPUB_OUT = app.isPackaged
 const DIAGRAM_OUT = app.isPackaged
   ? join(process.resourcesPath, 'modules', 'diagram')
   : join(APPS_ROOT, 'diagram', 'out')
+// the video prototype runs from the repository only (video-main.ts videoKitDir)
+const VIDEO_OUT = join(APPS_ROOT, 'video', 'out')
 const WHITEBOARD_OUT = app.isPackaged
   ? join(process.resourcesPath, 'modules', 'whiteboard')
   : join(APPS_ROOT, 'whiteboard', 'out')
+// before anything below lists the formats or the editors
+setImageEditorOn(imageRelease.released || !app.isPackaged)
+const IMAGE_OUT = app.isPackaged
+  ? join(process.resourcesPath, 'modules', 'image')
+  : join(APPS_ROOT, 'image', 'out')
 const SIDECAR_BIN = app.isPackaged
   ? join(process.resourcesPath, 'native', SIDECAR_EXE)
   : join(APPS_ROOT, 'sheets', 'native', 'xlsx-engine', 'target', 'release', SIDECAR_EXE)
@@ -1018,6 +1153,13 @@ configureHwpRuntime({
   newDocumentDir: (id) => newDocumentFolderFor(id),
   openMarkdownAsDocument: (_id, path, request) =>
     openMarkdownAsHangul(markdownImportDeps, path, request),
+  // the AI's build_document: a built .hwpx as a new, untitled Hangul tab
+  openUntitledCopy: (path, title) => {
+    if (!tabManager) return null
+    const tabId = tabManager.openHwpTab(path, { untitledCopy: { title } })
+    return tabManager.webContentsForTab(tabId)?.id ?? null
+  },
+  nameUntitledTab: (id, title) => tabManager?.setTabTitleFor(id, title),
   noteAiRunStop: (stop) => {
     const entry = runStopEntry('hwp', stop)
     if (entry) appendCrashLog(crashLogPath(), entry)
@@ -1043,6 +1185,12 @@ configureDiagramRuntime({
   newDocumentDir: (id) => newDocumentFolderFor(id),
   writeNewDocument: (id, fileName, bytes) => writeProjectNewDocument(id, fileName, bytes),
 })
+configureImageRuntime({ preloadPath: join(IMAGE_OUT, 'preload', 'index.js') })
+configureVideoRuntime({
+  preloadPath: join(VIDEO_OUT, 'preload', 'index.js'),
+  rendererDir: join(VIDEO_OUT, 'renderer'),
+  theme: () => currentTheme(),
+})
 configureWhiteboardRuntime({
   preloadPath: join(WHITEBOARD_OUT, 'preload', 'index.js'),
   rendererUrl: process.env.WHITEBOARD_RENDERER_URL,
@@ -1060,6 +1208,21 @@ registerPrivilegedSchemes([EPUB_ASSET_SCHEME_PRIVILEGE, DRAWIO_SCHEME_PRIVILEGE]
 // same file when they pick up i18n later. GENOFFICE_LANG overrides for tests.
 
 const APP_SETTINGS_PATH = () => join(app.getPath('userData'), 'app-settings.json')
+
+let recentFileSettings: RecentFileSettings | undefined
+function currentRecentFileSettings(): RecentFileSettings {
+  return (recentFileSettings ??= normalizeRecentFileSettings(
+    readAppSettings(APP_SETTINGS_PATH())[RECENT_FILE_SETTINGS_KEY],
+  ))
+}
+setRecentFileRecordingSource(() => currentRecentFileSettings().record)
+
+function publishRecentFileSettings(): void {
+  const contents = shellWindow?.webContents
+  if (contents && !contents.isDestroyed()) {
+    contents.send(HOME_CHANNELS.recentFilesChanged, currentRecentFileSettings())
+  }
+}
 /** Google Drive (decision 0033); registered once this instance holds the single-instance lock */
 let driveService: DriveService | null = null
 /** the person's own MCP servers (user MCP spec 5.1); started once the app is ready */
@@ -1317,7 +1480,7 @@ const tMain = createI18n({
     crashReopen: '重新打开',
     crashReload: '重新加载',
     crashClose: '关闭',
-    crashLater: '暂不处理',
+    crashMemoryNotice: '显示此文档所需的内存不足。可以关闭其他文档或应用，再重新打开此文档。',
     errFolderRootUnusable: '无法读取所选文件夹',
     menuFile: '文件',
     menuSectionNew: '新建',
@@ -1335,6 +1498,8 @@ const tMain = createI18n({
     untitledMindmap: '未命名思维导图',
     untitledDiagram: '未命名图表',
     untitledWhiteboard: '未命名白板',
+    untitledImage: '无标题图片',
+    clipboardNoImage: '剪贴板中没有图片。请先截屏或复制图片。',
     untitledHwp: '未命名 HWP',
     untitledPdf: '未命名 PDF',
     menuNewSlide: 'Slides',
@@ -1386,6 +1551,7 @@ const tMain = createI18n({
     filterEpub: '电子书 (EPUB)',
     filterDiagram: '图表 (draw.io, VSDX)',
     filterWhiteboard: '白板 (.whiteboard, Excalidraw)',
+    filterImage: '图片 (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: '查找…',
     menuReplace: '替换…',
     menuTranslateBook: '翻译图书…',
@@ -1450,6 +1616,8 @@ const tMain = createI18n({
     pdfDocxLocalCorruptDetail: '文件已损坏或不是有效的 PDF，无法转换。',
     dlgPickSaveDir: '选择默认保存位置',
     errSaveDirUnusable: '所选文件夹不可写，无法用作默认保存位置',
+    dlgPickHwpBackupDir: '选择 HWP 备份文件夹',
+    errHwpBackupDirUnusable: '所选文件夹不可写，无法用作 HWP 备份文件夹',
     saveDirFallbackMsg: '无法保存到"文档"文件夹',
     saveDirFallbackDetail:
       '无法创建或写入 {blocked}，新文件将保存到 {using}。如果是 Windows 安全中心的"受控文件夹访问"阻止了它，请在"允许应用通过受控文件夹访问"中添加 GenOffice，然后重新启动应用。也可以在 设置 → 通用 → 默认保存位置 中选择其他文件夹。',
@@ -1483,7 +1651,8 @@ const tMain = createI18n({
     crashReopen: 'Reopen',
     crashReload: 'Reload',
     crashClose: 'Close',
-    crashLater: 'Not Now',
+    crashMemoryNotice:
+      'There was not enough memory to display this document. Close other documents or apps before opening this document again.',
     errFolderRootUnusable: 'The selected folder cannot be read',
     menuFile: 'File',
     menuSectionNew: 'New',
@@ -1505,6 +1674,9 @@ const tMain = createI18n({
     untitledMindmap: 'Untitled Mind Map',
     untitledDiagram: 'Untitled Diagram',
     untitledWhiteboard: 'Untitled Whiteboard',
+    untitledImage: 'Untitled Image',
+    clipboardNoImage:
+      'There is no image on the clipboard. Take a screenshot or copy an image first.',
     untitledHwp: 'Untitled HWP',
     untitledPdf: 'Untitled PDF',
     menuNewSlide: 'Slides',
@@ -1552,6 +1724,7 @@ const tMain = createI18n({
     filterEpub: 'E-books (EPUB)',
     filterDiagram: 'Diagrams (draw.io, VSDX)',
     filterWhiteboard: 'Whiteboards (.whiteboard, Excalidraw)',
+    filterImage: 'Images (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Find…',
     menuReplace: 'Replace…',
     menuTranslateBook: 'Translate Book…',
@@ -1624,6 +1797,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Choose Default Save Location',
     errSaveDirUnusable:
       'The selected folder is not writable and cannot be used as the default save location',
+    dlgPickHwpBackupDir: 'Choose HWP Backup Folder',
+    errHwpBackupDirUnusable:
+      'The selected folder is not writable and cannot be used as the HWP backup folder',
     saveDirFallbackMsg: "Can't save to the Documents folder",
     saveDirFallbackDetail:
       'GenOffice could not create or write {blocked}, so new files are saved in {using}. If Windows Security\'s "Controlled folder access" blocked it, add GenOffice under "Allow an app through Controlled folder access" and restart the app. You can also pick another folder in Settings → General → Save Location.',
@@ -1657,7 +1833,8 @@ const tMain = createI18n({
     crashReopen: 'Mở lại',
     crashReload: 'Tải lại',
     crashClose: 'Đóng',
-    crashLater: 'Để sau',
+    crashMemoryNotice:
+      'Không đủ bộ nhớ để hiển thị tài liệu này. Hãy đóng các tài liệu hoặc ứng dụng khác trước khi mở lại tài liệu này.',
     errFolderRootUnusable: 'Không thể đọc thư mục đã chọn',
     menuFile: 'Tệp',
     menuSectionNew: 'Mới',
@@ -1675,6 +1852,9 @@ const tMain = createI18n({
     untitledMindmap: 'Sơ đồ tư duy chưa có tiêu đề',
     untitledDiagram: 'Sơ đồ chưa có tiêu đề',
     untitledWhiteboard: 'Bảng trắng chưa đặt tên',
+    untitledImage: 'Hình ảnh chưa đặt tên',
+    clipboardNoImage:
+      'Không có ảnh trong bộ nhớ tạm. Hãy chụp màn hình hoặc sao chép một ảnh trước.',
     untitledHwp: 'HWP chưa có tiêu đề',
     untitledPdf: 'PDF chưa có tiêu đề',
     menuNewSlide: 'Slides',
@@ -1726,6 +1906,7 @@ const tMain = createI18n({
     filterEpub: 'Sách điện tử (EPUB)',
     filterDiagram: 'Sơ đồ (draw.io, VSDX)',
     filterWhiteboard: 'Bảng trắng (.whiteboard, Excalidraw)',
+    filterImage: 'Hình ảnh (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Tìm…',
     menuReplace: 'Thay thế…',
     menuTranslateBook: 'Dịch sách…',
@@ -1798,6 +1979,9 @@ const tMain = createI18n({
       'Tệp bị hỏng hoặc không phải là tệp PDF hợp lệ và không thể chuyển đổi.',
     dlgPickSaveDir: 'Chọn vị trí lưu mặc định',
     errSaveDirUnusable: 'Thư mục đã chọn không thể ghi và không thể dùng làm vị trí lưu mặc định',
+    dlgPickHwpBackupDir: 'Chọn thư mục sao lưu HWP',
+    errHwpBackupDirUnusable:
+      'Thư mục đã chọn không thể ghi và không thể dùng làm thư mục sao lưu HWP',
     saveDirFallbackMsg: 'Không thể lưu vào thư mục Tài liệu',
     saveDirFallbackDetail:
       'Không thể tạo hoặc ghi vào {blocked}, nên tệp mới sẽ được lưu vào {using}. Nếu "Quyền truy cập thư mục được kiểm soát" của Bảo mật Windows đã chặn, hãy thêm GenOffice vào "Cho phép ứng dụng thông qua quyền truy cập thư mục được kiểm soát" rồi khởi động lại ứng dụng. Bạn cũng có thể chọn thư mục khác trong Cài đặt → Chung → Vị trí lưu.',
@@ -1832,7 +2016,8 @@ const tMain = createI18n({
     crashReopen: 'Yeniden aç',
     crashReload: 'Yeniden yükle',
     crashClose: 'Kapat',
-    crashLater: 'Şimdi değil',
+    crashMemoryNotice:
+      'Bu belgeyi görüntülemek için yeterli bellek yoktu. Bu belgeyi yeniden açmadan önce diğer belgeleri veya uygulamaları kapatın.',
     errFolderRootUnusable: 'Seçilen klasör okunamıyor',
     menuFile: 'Dosya',
     menuSectionNew: 'Yeni',
@@ -1854,6 +2039,8 @@ const tMain = createI18n({
     untitledMindmap: 'Başlıksız Zihin Haritası',
     untitledDiagram: 'Başlıksız Diyagram',
     untitledWhiteboard: 'Adsız Beyaz Tahta',
+    untitledImage: 'Adsız Görüntü',
+    clipboardNoImage: 'Panoda görüntü yok. Önce ekran görüntüsü alın veya bir görüntü kopyalayın.',
     untitledHwp: 'Başlıksız HWP',
     untitledPdf: 'Başlıksız PDF',
     menuNewSlide: 'Sunumlar',
@@ -1901,6 +2088,7 @@ const tMain = createI18n({
     filterEpub: 'E-kitaplar (EPUB)',
     filterDiagram: 'Diyagramlar (draw.io, VSDX)',
     filterWhiteboard: 'Beyaz Tahtalar (.whiteboard, Excalidraw)',
+    filterImage: 'Görüntüler (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Bul…',
     menuReplace: 'Değiştir…',
     menuTranslateBook: 'Kitabı çevir…',
@@ -1972,6 +2160,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Varsayılan kaydetme konumunu seçin',
     errSaveDirUnusable:
       'Seçilen klasör yazılabilir değil ve varsayılan kaydetme konumu olarak kullanılamaz',
+    dlgPickHwpBackupDir: 'HWP yedekleme klasörünü seçin',
+    errHwpBackupDirUnusable:
+      'Seçilen klasöre yazılamıyor ve HWP yedekleme klasörü olarak kullanılamıyor',
     saveDirFallbackMsg: 'Belgeler klasörüne kaydedilemiyor',
     saveDirFallbackDetail:
       'GenOffice {blocked} konumunu oluşturamadı veya oraya yazamadı, bu yüzden yeni dosyalar {using} konumuna kaydediliyor. Bunu Windows Güvenliği’nin "Denetimli klasör erişimi" engellediyse GenOffice’i "Denetimli klasör erişimi üzerinden bir uygulamaya izin ver" altına ekleyip uygulamayı yeniden başlatın. Ayarlar → Genel → Kayıt Konumu bölümünden başka bir klasör de seçebilirsiniz.',
@@ -2006,7 +2197,8 @@ const tMain = createI18n({
     crashReopen: '開き直す',
     crashReload: '再読み込み',
     crashClose: '閉じる',
-    crashLater: '後で',
+    crashMemoryNotice:
+      'この文書を表示するためのメモリが不足しました。この文書を開き直す前に、ほかの文書やアプリを閉じてください。',
     errFolderRootUnusable: '選択したフォルダーを読み取れません',
     menuFile: 'ファイル',
     menuSectionNew: '新規作成',
@@ -2024,6 +2216,9 @@ const tMain = createI18n({
     untitledMindmap: '無題のマインドマップ',
     untitledDiagram: '無題のダイアグラム',
     untitledWhiteboard: '無題のホワイトボード',
+    untitledImage: '無題の画像',
+    clipboardNoImage:
+      'クリップボードに画像がありません。先に画面をキャプチャするか、画像をコピーしてください。',
     untitledHwp: '無題の HWP',
     untitledPdf: '無題の PDF',
     menuNewSlide: 'Slides',
@@ -2075,6 +2270,7 @@ const tMain = createI18n({
     filterEpub: '電子書籍 (EPUB)',
     filterDiagram: 'ダイアグラム (draw.io, VSDX)',
     filterWhiteboard: 'ホワイトボード (.whiteboard, Excalidraw)',
+    filterImage: '画像 (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: '検索…',
     menuReplace: '置換…',
     menuTranslateBook: '本を翻訳…',
@@ -2148,6 +2344,9 @@ const tMain = createI18n({
     dlgPickSaveDir: '既定の保存先を選択',
     errSaveDirUnusable:
       '選択したフォルダーは書き込みできないため、既定の保存先として使用できません',
+    dlgPickHwpBackupDir: 'HWP バックアップフォルダーを選択',
+    errHwpBackupDirUnusable:
+      '選択したフォルダーには書き込めないため、HWP バックアップフォルダーとして使用できません',
     saveDirFallbackMsg: 'ドキュメント フォルダーに保存できません',
     saveDirFallbackDetail:
       '{blocked} を作成または書き込みできなかったため、新しいファイルは {using} に保存します。Windows セキュリティの「コントロールされたフォルダー アクセス」がブロックしている場合は、「コントロールされたフォルダー アクセスによるアプリの許可」に GenOffice を追加してからアプリを再起動してください。設定 → 一般 → 保存先 で別のフォルダーを選ぶこともできます。',
@@ -2182,7 +2381,8 @@ const tMain = createI18n({
     crashReopen: '다시 열기',
     crashReload: '다시 불러오기',
     crashClose: '닫기',
-    crashLater: '나중에',
+    crashMemoryNotice:
+      '이 문서를 표시할 메모리가 부족했습니다. 다른 문서나 앱을 닫고 이 문서를 다시 열어 보세요.',
     errFolderRootUnusable: '선택한 폴더를 읽을 수 없습니다',
     menuFile: '파일',
     menuSectionNew: '새로 만들기',
@@ -2200,6 +2400,8 @@ const tMain = createI18n({
     untitledMindmap: '제목 없는 마인드맵',
     untitledDiagram: '제목 없는 다이어그램',
     untitledWhiteboard: '제목 없는 화이트보드',
+    untitledImage: '제목 없는 이미지',
+    clipboardNoImage: '클립보드에 이미지가 없습니다. 먼저 화면을 캡처하거나 이미지를 복사하세요.',
     untitledHwp: '제목 없는 한글 문서',
     untitledPdf: '제목 없는 PDF',
     menuNewSlide: 'Slides',
@@ -2251,6 +2453,7 @@ const tMain = createI18n({
     filterEpub: '전자책 (EPUB)',
     filterDiagram: '다이어그램 (draw.io, VSDX)',
     filterWhiteboard: '화이트보드 (.whiteboard, Excalidraw)',
+    filterImage: '이미지 (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: '찾기…',
     menuReplace: '바꾸기…',
     menuTranslateBook: '책 번역…',
@@ -2322,6 +2525,8 @@ const tMain = createI18n({
     pdfDocxLocalCorruptDetail: '파일이 손상되었거나 유효한 PDF가 아니어서 변환할 수 없습니다.',
     dlgPickSaveDir: '기본 저장 위치 선택',
     errSaveDirUnusable: '선택한 폴더에 쓸 수 없어 기본 저장 위치로 사용할 수 없습니다',
+    dlgPickHwpBackupDir: '한글 백업 폴더 선택',
+    errHwpBackupDirUnusable: '선택한 폴더에 쓸 수 없어 한글 백업 폴더로 사용할 수 없습니다',
     saveDirFallbackMsg: '문서 폴더에 저장할 수 없습니다',
     saveDirFallbackDetail:
       '{blocked} 폴더를 만들거나 쓰지 못해서, 새 파일은 {using}에 저장합니다. Windows 보안의 "제어된 폴더 액세스"가 막은 것이라면 "제어된 폴더 액세스를 통해 앱 허용"에 GenOffice를 추가한 뒤 앱을 다시 시작하세요. 설정 → 일반 → 저장 위치에서 다른 폴더를 고를 수도 있습니다.',
@@ -2356,7 +2561,8 @@ const tMain = createI18n({
     crashReopen: 'Rouvrir',
     crashReload: 'Recharger',
     crashClose: 'Fermer',
-    crashLater: 'Plus tard',
+    crashMemoryNotice:
+      'La mémoire était insuffisante pour afficher ce document. Fermez d’autres documents ou applications avant de rouvrir ce document.',
     errFolderRootUnusable: 'Le dossier sélectionné ne peut pas être lu',
     menuFile: 'Fichier',
     menuSectionNew: 'Nouveau',
@@ -2374,6 +2580,9 @@ const tMain = createI18n({
     untitledMindmap: 'Carte mentale sans titre',
     untitledDiagram: 'Diagramme sans titre',
     untitledWhiteboard: 'Tableau blanc sans titre',
+    untitledImage: 'Image sans titre',
+    clipboardNoImage:
+      'Le presse-papiers ne contient pas d’image. Faites d’abord une capture d’écran ou copiez une image.',
     untitledHwp: 'HWP sans titre',
     untitledPdf: 'PDF sans titre',
     menuNewSlide: 'Slides',
@@ -2425,6 +2634,7 @@ const tMain = createI18n({
     filterEpub: 'Livres numériques (EPUB)',
     filterDiagram: 'Diagrammes (draw.io, VSDX)',
     filterWhiteboard: 'Tableaux blancs (.whiteboard, Excalidraw)',
+    filterImage: 'Images (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Rechercher…',
     menuReplace: 'Remplacer…',
     menuTranslateBook: 'Traduire le livre…',
@@ -2499,6 +2709,9 @@ const tMain = createI18n({
     dlgPickSaveDir: "Choisir l'emplacement d'enregistrement par défaut",
     errSaveDirUnusable:
       "Le dossier sélectionné n'est pas accessible en écriture et ne peut pas servir d'emplacement d'enregistrement par défaut",
+    dlgPickHwpBackupDir: 'Choisir le dossier de sauvegarde HWP',
+    errHwpBackupDirUnusable:
+      'Le dossier sélectionné est en lecture seule et ne peut pas être utilisé comme dossier de sauvegarde HWP',
     saveDirFallbackMsg: "Impossible d'enregistrer dans le dossier Documents",
     saveDirFallbackDetail:
       "Impossible de créer ou d'écrire {blocked} ; les nouveaux fichiers sont enregistrés dans {using}. Si l'« Accès contrôlé aux dossiers » de la Sécurité Windows l'a bloqué, ajoutez GenOffice dans « Autoriser une application via l'accès contrôlé aux dossiers », puis redémarrez l'application. Vous pouvez aussi choisir un autre dossier dans Paramètres → Général → Emplacement d'enregistrement.",
@@ -2533,7 +2746,8 @@ const tMain = createI18n({
     crashReopen: 'Erneut öffnen',
     crashReload: 'Neu laden',
     crashClose: 'Schließen',
-    crashLater: 'Später',
+    crashMemoryNotice:
+      'Der Arbeitsspeicher reichte nicht aus, um dieses Dokument anzuzeigen. Schließen Sie andere Dokumente oder Apps, bevor Sie dieses Dokument erneut öffnen.',
     errFolderRootUnusable: 'Der ausgewählte Ordner kann nicht gelesen werden',
     menuFile: 'Datei',
     menuSectionNew: 'Neu',
@@ -2551,6 +2765,9 @@ const tMain = createI18n({
     untitledMindmap: 'Unbenannte Mindmap',
     untitledDiagram: 'Unbenanntes Diagramm',
     untitledWhiteboard: 'Unbenanntes Whiteboard',
+    untitledImage: 'Unbenanntes Bild',
+    clipboardNoImage:
+      'In der Zwischenablage ist kein Bild. Machen Sie zuerst einen Screenshot oder kopieren Sie ein Bild.',
     untitledHwp: 'Unbenanntes HWP',
     untitledPdf: 'Unbenanntes PDF',
     menuNewSlide: 'Slides',
@@ -2602,6 +2819,7 @@ const tMain = createI18n({
     filterEpub: 'E-Books (EPUB)',
     filterDiagram: 'Diagramme (draw.io, VSDX)',
     filterWhiteboard: 'Whiteboards (.whiteboard, Excalidraw)',
+    filterImage: 'Bilder (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Suchen…',
     menuReplace: 'Ersetzen…',
     menuTranslateBook: 'Buch übersetzen…',
@@ -2676,6 +2894,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Standard-Speicherort auswählen',
     errSaveDirUnusable:
       'Der ausgewählte Ordner ist nicht beschreibbar und kann nicht als Standard-Speicherort verwendet werden',
+    dlgPickHwpBackupDir: 'HWP-Sicherungsordner auswählen',
+    errHwpBackupDirUnusable:
+      'Der ausgewählte Ordner ist nicht beschreibbar und kann nicht als HWP-Sicherungsordner verwendet werden',
     saveDirFallbackMsg: 'Speichern im Ordner „Dokumente“ nicht möglich',
     saveDirFallbackDetail:
       '{blocked} konnte nicht erstellt oder beschrieben werden, daher werden neue Dateien in {using} gespeichert. Falls der „Überwachte Ordnerzugriff“ der Windows-Sicherheit dies blockiert, fügen Sie GenOffice unter „App durch überwachten Ordnerzugriff zulassen“ hinzu und starten Sie die App neu. Sie können auch unter Einstellungen → Allgemein → Speicherort einen anderen Ordner wählen.',
@@ -2710,7 +2931,8 @@ const tMain = createI18n({
     crashReopen: 'Volver a abrir',
     crashReload: 'Volver a cargar',
     crashClose: 'Cerrar',
-    crashLater: 'Ahora no',
+    crashMemoryNotice:
+      'No había suficiente memoria para mostrar este documento. Cierra otros documentos o aplicaciones antes de volver a abrir este documento.',
     errFolderRootUnusable: 'No se puede leer la carpeta seleccionada',
     menuFile: 'Archivo',
     menuSectionNew: 'Nuevo',
@@ -2728,6 +2950,9 @@ const tMain = createI18n({
     untitledMindmap: 'Mapa mental sin título',
     untitledDiagram: 'Diagrama sin título',
     untitledWhiteboard: 'Pizarra sin título',
+    untitledImage: 'Imagen sin título',
+    clipboardNoImage:
+      'No hay ninguna imagen en el portapapeles. Haga antes una captura de pantalla o copie una imagen.',
     untitledHwp: 'HWP sin título',
     untitledPdf: 'PDF sin título',
     menuNewSlide: 'Slides',
@@ -2779,6 +3004,7 @@ const tMain = createI18n({
     filterEpub: 'Libros electrónicos (EPUB)',
     filterDiagram: 'Diagramas (draw.io, VSDX)',
     filterWhiteboard: 'Pizarras (.whiteboard, Excalidraw)',
+    filterImage: 'Imágenes (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Buscar…',
     menuReplace: 'Reemplazar…',
     menuTranslateBook: 'Traducir libro…',
@@ -2853,6 +3079,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Elegir ubicación de guardado predeterminada',
     errSaveDirUnusable:
       'La carpeta seleccionada no admite escritura y no puede usarse como ubicación de guardado predeterminada',
+    dlgPickHwpBackupDir: 'Elegir carpeta de copias de seguridad HWP',
+    errHwpBackupDirUnusable:
+      'No se puede escribir en la carpeta seleccionada y no puede usarse como carpeta de copias de seguridad HWP',
     saveDirFallbackMsg: 'No se puede guardar en la carpeta Documentos',
     saveDirFallbackDetail:
       'No se pudo crear ni escribir en {blocked}, así que los archivos nuevos se guardan en {using}. Si lo bloqueó el «Acceso controlado a carpetas» de Seguridad de Windows, agregue GenOffice en «Permitir una aplicación a través del acceso controlado a carpetas» y reinicie la aplicación. También puede elegir otra carpeta en Configuración → General → Ubicación de guardado.',
@@ -2886,7 +3115,8 @@ const tMain = createI18n({
     crashReopen: 'เปิดอีกครั้ง',
     crashReload: 'โหลดใหม่',
     crashClose: 'ปิด',
-    crashLater: 'ไว้ทีหลัง',
+    crashMemoryNotice:
+      'หน่วยความจำไม่เพียงพอสำหรับแสดงเอกสารนี้ ให้ปิดเอกสารหรือแอปอื่นก่อนเปิดเอกสารนี้อีกครั้ง',
     errFolderRootUnusable: 'ไม่สามารถอ่านโฟลเดอร์ที่เลือกได้',
     menuFile: 'ไฟล์',
     menuSectionNew: 'สร้างใหม่',
@@ -2904,6 +3134,8 @@ const tMain = createI18n({
     untitledMindmap: 'แผนที่ความคิดไม่มีชื่อ',
     untitledDiagram: 'ไดอะแกรมไม่มีชื่อ',
     untitledWhiteboard: 'ไวท์บอร์ดไม่มีชื่อ',
+    untitledImage: 'รูปภาพไม่มีชื่อ',
+    clipboardNoImage: 'ไม่มีรูปในคลิปบอร์ด โปรดจับภาพหน้าจอหรือคัดลอกรูปก่อน',
     untitledHwp: 'HWP ไม่มีชื่อ',
     untitledPdf: 'PDF ไม่มีชื่อ',
     menuNewSlide: 'Slides',
@@ -2955,6 +3187,7 @@ const tMain = createI18n({
     filterEpub: 'หนังสืออิเล็กทรอนิกส์ (EPUB)',
     filterDiagram: 'ไดอะแกรม (draw.io, VSDX)',
     filterWhiteboard: 'ไวท์บอร์ด (.whiteboard, Excalidraw)',
+    filterImage: 'รูปภาพ (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'ค้นหา…',
     menuReplace: 'แทนที่…',
     menuTranslateBook: 'แปลหนังสือ…',
@@ -3024,6 +3257,9 @@ const tMain = createI18n({
     pdfDocxLocalCorruptDetail: 'ไฟล์เสียหายหรือไม่ใช่ PDF ที่ถูกต้อง จึงไม่สามารถแปลงได้',
     dlgPickSaveDir: 'เลือกตำแหน่งบันทึกเริ่มต้น',
     errSaveDirUnusable: 'โฟลเดอร์ที่เลือกไม่สามารถเขียนได้ จึงใช้เป็นตำแหน่งบันทึกเริ่มต้นไม่ได้',
+    dlgPickHwpBackupDir: 'เลือกโฟลเดอร์สำรองไฟล์ HWP',
+    errHwpBackupDirUnusable:
+      'โฟลเดอร์ที่เลือกไม่สามารถเขียนได้ จึงใช้เป็นโฟลเดอร์สำรองไฟล์ HWP ไม่ได้',
     saveDirFallbackMsg: 'บันทึกลงในโฟลเดอร์เอกสารไม่ได้',
     saveDirFallbackDetail:
       'สร้างหรือเขียน {blocked} ไม่ได้ ไฟล์ใหม่จึงจะบันทึกไว้ที่ {using} หาก "การเข้าถึงโฟลเดอร์ที่มีการควบคุม" ของความปลอดภัยของ Windows เป็นตัวบล็อก ให้เพิ่ม GenOffice ใน "อนุญาตแอปผ่านการเข้าถึงโฟลเดอร์ที่มีการควบคุม" แล้วเริ่มแอปใหม่ หรือเลือกโฟลเดอร์อื่นได้ที่ การตั้งค่า → ทั่วไป → ตำแหน่งบันทึก',
@@ -3058,7 +3294,8 @@ const tMain = createI18n({
     crashReopen: 'Buka Lagi',
     crashReload: 'Muat Ulang',
     crashClose: 'Tutup',
-    crashLater: 'Nanti',
+    crashMemoryNotice:
+      'Memori tidak cukup untuk menampilkan dokumen ini. Tutup dokumen atau aplikasi lain sebelum membuka kembali dokumen ini.',
     errFolderRootUnusable: 'Folder yang dipilih tidak dapat dibaca',
     menuFile: 'File',
     menuSectionNew: 'Baru',
@@ -3076,6 +3313,9 @@ const tMain = createI18n({
     untitledMindmap: 'Peta pikiran tanpa judul',
     untitledDiagram: 'Diagram tanpa judul',
     untitledWhiteboard: 'Papan Tulis Tanpa Judul',
+    untitledImage: 'Gambar Tanpa Judul',
+    clipboardNoImage:
+      'Tidak ada gambar di papan klip. Ambil tangkapan layar atau salin gambar terlebih dahulu.',
     untitledHwp: 'HWP tanpa judul',
     untitledPdf: 'PDF tanpa judul',
     menuNewSlide: 'Slides',
@@ -3127,6 +3367,7 @@ const tMain = createI18n({
     filterEpub: 'Buku elektronik (EPUB)',
     filterDiagram: 'Diagram (draw.io, VSDX)',
     filterWhiteboard: 'Papan Tulis (.whiteboard, Excalidraw)',
+    filterImage: 'Gambar (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Cari…',
     menuReplace: 'Ganti…',
     menuTranslateBook: 'Terjemahkan buku…',
@@ -3200,6 +3441,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Pilih Lokasi Penyimpanan Default',
     errSaveDirUnusable:
       'Folder yang dipilih tidak dapat ditulis dan tidak bisa digunakan sebagai lokasi penyimpanan default',
+    dlgPickHwpBackupDir: 'Pilih Folder Cadangan HWP',
+    errHwpBackupDirUnusable:
+      'Folder yang dipilih tidak dapat ditulisi dan tidak dapat digunakan sebagai folder cadangan HWP',
     saveDirFallbackMsg: 'Tidak dapat menyimpan ke folder Dokumen',
     saveDirFallbackDetail:
       '{blocked} tidak dapat dibuat atau ditulisi, jadi file baru disimpan di {using}. Jika "Akses folder terkontrol" di Keamanan Windows yang memblokirnya, tambahkan GenOffice di "Izinkan aplikasi melalui Akses folder terkontrol", lalu mulai ulang aplikasi. Anda juga dapat memilih folder lain di Pengaturan → Umum → Lokasi penyimpanan.',
@@ -3234,7 +3478,8 @@ const tMain = createI18n({
     crashReopen: 'Открыть снова',
     crashReload: 'Перезагрузить',
     crashClose: 'Закрыть',
-    crashLater: 'Не сейчас',
+    crashMemoryNotice:
+      'Для отображения документа не хватило памяти. Закройте другие документы или приложения, прежде чем снова открыть этот документ.',
     errFolderRootUnusable: 'Не удалось прочитать выбранную папку',
     menuFile: 'Файл',
     menuSectionNew: 'Создать',
@@ -3252,6 +3497,9 @@ const tMain = createI18n({
     untitledMindmap: 'Интеллект-карта без названия',
     untitledDiagram: 'Диаграмма без названия',
     untitledWhiteboard: 'Доска без названия',
+    untitledImage: 'Изображение без названия',
+    clipboardNoImage:
+      'В буфере обмена нет изображения. Сначала сделайте снимок экрана или скопируйте изображение.',
     untitledHwp: 'HWP без названия',
     untitledPdf: 'PDF без названия',
     menuNewSlide: 'Slides',
@@ -3303,6 +3551,7 @@ const tMain = createI18n({
     filterEpub: 'Электронные книги (EPUB)',
     filterDiagram: 'Диаграммы (draw.io, VSDX)',
     filterWhiteboard: 'Доски (.whiteboard, Excalidraw)',
+    filterImage: 'Изображения (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Найти…',
     menuReplace: 'Заменить…',
     menuTranslateBook: 'Перевести книгу…',
@@ -3376,6 +3625,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Выбрать папку сохранения по умолчанию',
     errSaveDirUnusable:
       'Выбранная папка недоступна для записи и не может использоваться как папка сохранения по умолчанию',
+    dlgPickHwpBackupDir: 'Выбрать папку резервных копий HWP',
+    errHwpBackupDirUnusable:
+      'Выбранная папка недоступна для записи и не может использоваться как папка резервных копий HWP',
     saveDirFallbackMsg: 'Не удаётся сохранить в папку «Документы»',
     saveDirFallbackDetail:
       'Не удалось создать папку {blocked} или записать в неё, поэтому новые файлы сохраняются в {using}. Если это заблокировал «Контролируемый доступ к папкам» в Безопасности Windows, добавьте GenOffice в «Разрешить работу приложения через контролируемый доступ к папкам» и перезапустите приложение. Можно также выбрать другую папку в разделе Настройки → Общие → Папка сохранения.',
@@ -3409,7 +3661,8 @@ const tMain = createI18n({
     crashReopen: 'إعادة الفتح',
     crashReload: 'إعادة التحميل',
     crashClose: 'إغلاق',
-    crashLater: 'ليس الآن',
+    crashMemoryNotice:
+      'لم تكن الذاكرة كافية لعرض هذا المستند. أغلق المستندات أو التطبيقات الأخرى قبل إعادة فتح هذا المستند.',
     errFolderRootUnusable: 'لا يمكن قراءة المجلد المحدد',
     menuFile: 'ملف',
     menuSectionNew: 'جديد',
@@ -3427,6 +3680,8 @@ const tMain = createI18n({
     untitledMindmap: 'خريطة ذهنية بدون عنوان',
     untitledDiagram: 'مخطط بدون عنوان',
     untitledWhiteboard: 'لوح أبيض بدون عنوان',
+    untitledImage: 'صورة بلا عنوان',
+    clipboardNoImage: 'لا توجد صورة في الحافظة. التقط لقطة شاشة أو انسخ صورة أولاً.',
     untitledHwp: 'HWP بدون عنوان',
     untitledPdf: 'PDF بدون عنوان',
     menuNewSlide: 'Slides',
@@ -3478,6 +3733,7 @@ const tMain = createI18n({
     filterEpub: 'كتب إلكترونية (EPUB)',
     filterDiagram: 'مخططات (draw.io, VSDX)',
     filterWhiteboard: 'ألواح بيضاء (.whiteboard, Excalidraw)',
+    filterImage: 'الصور (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'بحث…',
     menuReplace: 'استبدال…',
     menuTranslateBook: 'ترجمة الكتاب…',
@@ -3547,6 +3803,9 @@ const tMain = createI18n({
     pdfDocxLocalCorruptDetail: 'الملف تالف أو ليس ملف PDF صالحًا ولا يمكن تحويله.',
     dlgPickSaveDir: 'اختيار موقع الحفظ الافتراضي',
     errSaveDirUnusable: 'المجلد المحدد غير قابل للكتابة ولا يمكن استخدامه كموقع حفظ افتراضي',
+    dlgPickHwpBackupDir: 'اختيار مجلد النسخ الاحتياطي لملفات HWP',
+    errHwpBackupDirUnusable:
+      'المجلد المحدد غير قابل للكتابة ولا يمكن استخدامه كمجلد للنسخ الاحتياطي لملفات HWP',
     saveDirFallbackMsg: 'تعذّر الحفظ في مجلد المستندات',
     saveDirFallbackDetail:
       'تعذّر إنشاء {blocked} أو الكتابة فيه، لذا تُحفظ الملفات الجديدة في {using}. إذا كان "الوصول إلى المجلدات الخاضعة للتحكم" في أمان Windows هو ما منعه، فأضف GenOffice في "السماح لتطبيق عبر الوصول إلى المجلدات الخاضعة للتحكم" ثم أعد تشغيل التطبيق. يمكنك أيضًا اختيار مجلد آخر من الإعدادات ← عام ← موقع الحفظ.',
@@ -3581,7 +3840,8 @@ const tMain = createI18n({
     crashReopen: 'Reabrir',
     crashReload: 'Recarregar',
     crashClose: 'Fechar',
-    crashLater: 'Agora não',
+    crashMemoryNotice:
+      'Não havia memória suficiente para exibir este documento. Feche outros documentos ou aplicativos antes de reabrir este documento.',
     errFolderRootUnusable: 'Não é possível ler a pasta selecionada',
     menuFile: 'Arquivo',
     menuSectionNew: 'Novo',
@@ -3599,6 +3859,9 @@ const tMain = createI18n({
     untitledMindmap: 'Mapa mental sem título',
     untitledDiagram: 'Diagrama sem título',
     untitledWhiteboard: 'Quadro branco sem título',
+    untitledImage: 'Imagem sem título',
+    clipboardNoImage:
+      'Não há imagem na área de transferência. Primeiro faça uma captura de tela ou copie uma imagem.',
     untitledHwp: 'HWP sem título',
     untitledPdf: 'PDF sem título',
     menuNewSlide: 'Slides',
@@ -3650,6 +3913,7 @@ const tMain = createI18n({
     filterEpub: 'Livros digitais (EPUB)',
     filterDiagram: 'Diagramas (draw.io, VSDX)',
     filterWhiteboard: 'Quadros brancos (.whiteboard, Excalidraw)',
+    filterImage: 'Imagens (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Localizar…',
     menuReplace: 'Substituir…',
     menuTranslateBook: 'Traduzir livro…',
@@ -3723,6 +3987,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Escolher local de salvamento padrão',
     errSaveDirUnusable:
       'A pasta selecionada não permite gravação e não pode ser usada como local de salvamento padrão',
+    dlgPickHwpBackupDir: 'Escolher pasta de backup HWP',
+    errHwpBackupDirUnusable:
+      'A pasta selecionada não permite gravação e não pode ser usada como pasta de backup HWP',
     saveDirFallbackMsg: 'Não é possível salvar na pasta Documentos',
     saveDirFallbackDetail:
       'Não foi possível criar ou gravar em {blocked}, por isso os novos arquivos são salvos em {using}. Se o "Acesso controlado a pastas" da Segurança do Windows bloqueou, adicione o GenOffice em "Permitir um aplicativo pelo Acesso controlado a pastas" e reinicie o aplicativo. Você também pode escolher outra pasta em Configurações → Geral → Local de salvamento.',
@@ -3757,7 +4024,8 @@ const tMain = createI18n({
     crashReopen: 'Riapri',
     crashReload: 'Ricarica',
     crashClose: 'Chiudi',
-    crashLater: 'Non ora',
+    crashMemoryNotice:
+      'Non c’era memoria sufficiente per visualizzare questo documento. Chiudi altri documenti o app prima di riaprire questo documento.',
     errFolderRootUnusable: 'Impossibile leggere la cartella selezionata',
     menuFile: 'File',
     menuSectionNew: 'Nuovo',
@@ -3775,6 +4043,9 @@ const tMain = createI18n({
     untitledMindmap: 'Mappa mentale senza titolo',
     untitledDiagram: 'Diagramma senza titolo',
     untitledWhiteboard: 'Lavagna senza titolo',
+    untitledImage: 'Immagine senza titolo',
+    clipboardNoImage:
+      'Negli appunti non c’è un’immagine. Prima cattura una schermata o copia un’immagine.',
     untitledHwp: 'HWP senza titolo',
     untitledPdf: 'PDF senza titolo',
     menuNewSlide: 'Slides',
@@ -3826,6 +4097,7 @@ const tMain = createI18n({
     filterEpub: 'Libri digitali (EPUB)',
     filterDiagram: 'Diagrammi (draw.io, VSDX)',
     filterWhiteboard: 'Lavagne (.whiteboard, Excalidraw)',
+    filterImage: 'Immagini (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Trova…',
     menuReplace: 'Sostituisci…',
     menuTranslateBook: 'Traduci libro…',
@@ -3899,6 +4171,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Scegli la posizione di salvataggio predefinita',
     errSaveDirUnusable:
       'La cartella selezionata non è scrivibile e non può essere usata come posizione di salvataggio predefinita',
+    dlgPickHwpBackupDir: 'Scegli cartella di backup HWP',
+    errHwpBackupDirUnusable:
+      'La cartella selezionata non è scrivibile e non può essere usata come cartella di backup HWP',
     saveDirFallbackMsg: 'Impossibile salvare nella cartella Documenti',
     saveDirFallbackDetail:
       'Impossibile creare o scrivere {blocked}, quindi i nuovi file vengono salvati in {using}. Se lo ha bloccato l\'"Accesso alle cartelle controllato" di Sicurezza di Windows, aggiungi GenOffice in "Consenti app tramite Accesso alle cartelle controllato" e riavvia l\'app. Puoi anche scegliere un\'altra cartella in Impostazioni → Generale → Posizione di salvataggio.',
@@ -3933,7 +4208,8 @@ const tMain = createI18n({
     crashReopen: 'Otwórz ponownie',
     crashReload: 'Wczytaj ponownie',
     crashClose: 'Zamknij',
-    crashLater: 'Nie teraz',
+    crashMemoryNotice:
+      'Zabrakło pamięci do wyświetlenia tego dokumentu. Zamknij inne dokumenty lub aplikacje przed ponownym otwarciem tego dokumentu.',
     errFolderRootUnusable: 'Nie można odczytać wybranego folderu',
     menuFile: 'Plik',
     menuSectionNew: 'Nowy',
@@ -3951,6 +4227,8 @@ const tMain = createI18n({
     untitledMindmap: 'Mapa myśli bez tytułu',
     untitledDiagram: 'Diagram bez tytułu',
     untitledWhiteboard: 'Tablica bez tytułu',
+    untitledImage: 'Obraz bez tytułu',
+    clipboardNoImage: 'W schowku nie ma obrazu. Najpierw zrób zrzut ekranu lub skopiuj obraz.',
     untitledHwp: 'HWP bez tytułu',
     untitledPdf: 'PDF bez tytułu',
     menuNewSlide: 'Slides',
@@ -4002,6 +4280,7 @@ const tMain = createI18n({
     filterEpub: 'E-booki (EPUB)',
     filterDiagram: 'Diagramy (draw.io, VSDX)',
     filterWhiteboard: 'Tablice (.whiteboard, Excalidraw)',
+    filterImage: 'Obrazy (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Znajdź…',
     menuReplace: 'Zamień…',
     menuTranslateBook: 'Przetłumacz książkę…',
@@ -4075,6 +4354,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Wybierz domyślną lokalizację zapisu',
     errSaveDirUnusable:
       'Wybrany folder nie pozwala na zapis i nie może być domyślną lokalizacją zapisu',
+    dlgPickHwpBackupDir: 'Wybierz folder kopii zapasowych HWP',
+    errHwpBackupDirUnusable:
+      'Wybrany folder jest tylko do odczytu i nie może służyć jako folder kopii zapasowych HWP',
     saveDirFallbackMsg: 'Nie można zapisać w folderze Dokumenty',
     saveDirFallbackDetail:
       'Nie udało się utworzyć folderu {blocked} ani w nim zapisać, więc nowe pliki są zapisywane w {using}. Jeśli zablokował to „Dostęp kontrolowany do folderów” w Zabezpieczeniach Windows, dodaj GenOffice w „Zezwalaj aplikacji na dostęp kontrolowany do folderów” i uruchom aplikację ponownie. Możesz też wybrać inny folder w Ustawienia → Ogólne → Lokalizacja zapisu.',
@@ -4108,7 +4390,8 @@ const tMain = createI18n({
     crashReopen: 'Znovu otevřít',
     crashReload: 'Znovu načíst',
     crashClose: 'Zavřít',
-    crashLater: 'Teď ne',
+    crashMemoryNotice:
+      'K zobrazení tohoto dokumentu nebylo dost paměti. Před opětovným otevřením tohoto dokumentu zavřete jiné dokumenty nebo aplikace.',
     errFolderRootUnusable: 'Vybranou složku nelze načíst',
     menuFile: 'Soubor',
     menuSectionNew: 'Nový',
@@ -4126,6 +4409,9 @@ const tMain = createI18n({
     untitledMindmap: 'Myšlenková mapa bez názvu',
     untitledDiagram: 'Diagram bez názvu',
     untitledWhiteboard: 'Tabule bez názvu',
+    untitledImage: 'Obrázek bez názvu',
+    clipboardNoImage:
+      'Ve schránce není obrázek. Nejprve pořiďte snímek obrazovky nebo zkopírujte obrázek.',
     untitledHwp: 'HWP bez názvu',
     untitledPdf: 'PDF bez názvu',
     menuNewSlide: 'Slides',
@@ -4177,6 +4463,7 @@ const tMain = createI18n({
     filterEpub: 'E-knihy (EPUB)',
     filterDiagram: 'Diagramy (draw.io, VSDX)',
     filterWhiteboard: 'Tabule (.whiteboard, Excalidraw)',
+    filterImage: 'Obrázky (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Najít…',
     menuReplace: 'Nahradit…',
     menuTranslateBook: 'Přeložit knihu…',
@@ -4248,6 +4535,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Zvolte výchozí umístění pro ukládání',
     errSaveDirUnusable:
       'Do vybrané složky nelze zapisovat a nelze ji použít jako výchozí umístění pro ukládání',
+    dlgPickHwpBackupDir: 'Zvolte složku pro zálohy HWP',
+    errHwpBackupDirUnusable:
+      'Do vybrané složky nelze zapisovat a nelze ji použít jako složku pro zálohy HWP',
     saveDirFallbackMsg: 'Do složky Dokumenty nelze ukládat',
     saveDirFallbackDetail:
       'Složku {blocked} se nepodařilo vytvořit ani do ní zapisovat, proto se nové soubory ukládají do {using}. Pokud to zablokoval „Řízený přístup ke složkám“ v Zabezpečení Windows, přidejte GenOffice do „Povolit aplikaci přes řízený přístup ke složkám“ a aplikaci restartujte. Jinou složku můžete zvolit také v Nastavení → Obecné → Umístění pro ukládání.',
@@ -4282,7 +4572,8 @@ const tMain = createI18n({
     crashReopen: 'Opnieuw openen',
     crashReload: 'Opnieuw laden',
     crashClose: 'Sluiten',
-    crashLater: 'Niet nu',
+    crashMemoryNotice:
+      'Er was onvoldoende geheugen om dit document weer te geven. Sluit andere documenten of apps voordat je dit document opnieuw opent.',
     errFolderRootUnusable: 'De geselecteerde map kan niet worden gelezen',
     menuFile: 'Bestand',
     menuSectionNew: 'Nieuw',
@@ -4300,6 +4591,9 @@ const tMain = createI18n({
     untitledMindmap: 'Naamloze mindmap',
     untitledDiagram: 'Naamloos diagram',
     untitledWhiteboard: 'Naamloos whiteboard',
+    untitledImage: 'Naamloze afbeelding',
+    clipboardNoImage:
+      'Er staat geen afbeelding op het klembord. Maak eerst een schermafbeelding of kopieer een afbeelding.',
     untitledHwp: 'Naamloos HWP',
     untitledPdf: 'Naamloze PDF',
     menuNewSlide: 'Slides',
@@ -4351,6 +4645,7 @@ const tMain = createI18n({
     filterEpub: 'E-boeken (EPUB)',
     filterDiagram: 'Diagrammen (draw.io, VSDX)',
     filterWhiteboard: 'Whiteboards (.whiteboard, Excalidraw)',
+    filterImage: 'Afbeeldingen (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Zoeken…',
     menuReplace: 'Vervangen…',
     menuTranslateBook: 'Boek vertalen…',
@@ -4425,6 +4720,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Standaard opslaglocatie kiezen',
     errSaveDirUnusable:
       'De geselecteerde map is niet beschrijfbaar en kan niet als standaard opslaglocatie worden gebruikt',
+    dlgPickHwpBackupDir: 'HWP-back-upmap kiezen',
+    errHwpBackupDirUnusable:
+      'De geselecteerde map is niet beschrijfbaar en kan niet als HWP-back-upmap worden gebruikt',
     saveDirFallbackMsg: 'Kan niet opslaan in de map Documenten',
     saveDirFallbackDetail:
       '{blocked} kon niet worden gemaakt of beschreven, dus nieuwe bestanden worden opgeslagen in {using}. Als "Beheerde maptoegang" van Windows-beveiliging dit blokkeerde, voeg GenOffice dan toe bij "Een app toestaan via beheerde maptoegang" en start de app opnieuw. U kunt ook een andere map kiezen via Instellingen → Algemeen → Opslaglocatie.',
@@ -4459,7 +4757,8 @@ const tMain = createI18n({
     crashReopen: 'Buka Semula',
     crashReload: 'Muat Semula',
     crashClose: 'Tutup',
-    crashLater: 'Bukan Sekarang',
+    crashMemoryNotice:
+      'Memori tidak mencukupi untuk memaparkan dokumen ini. Tutup dokumen atau aplikasi lain sebelum membuka semula dokumen ini.',
     errFolderRootUnusable: 'Folder yang dipilih tidak dapat dibaca',
     menuFile: 'Fail',
     menuSectionNew: 'Baharu',
@@ -4477,6 +4776,8 @@ const tMain = createI18n({
     untitledMindmap: 'Peta minda tanpa tajuk',
     untitledDiagram: 'Rajah tanpa tajuk',
     untitledWhiteboard: 'Papan Putih Tanpa Tajuk',
+    untitledImage: 'Imej Tanpa Tajuk',
+    clipboardNoImage: 'Tiada imej pada papan klip. Ambil tangkapan skrin atau salin imej dahulu.',
     untitledHwp: 'HWP tanpa tajuk',
     untitledPdf: 'PDF tanpa tajuk',
     menuNewSlide: 'Slides',
@@ -4528,6 +4829,7 @@ const tMain = createI18n({
     filterEpub: 'Buku elektronik (EPUB)',
     filterDiagram: 'Rajah (draw.io, VSDX)',
     filterWhiteboard: 'Papan Putih (.whiteboard, Excalidraw)',
+    filterImage: 'Imej (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'Cari…',
     menuReplace: 'Ganti…',
     menuTranslateBook: 'Terjemah buku…',
@@ -4600,6 +4902,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'Pilih Lokasi Simpanan Lalai',
     errSaveDirUnusable:
       'Folder yang dipilih tidak boleh ditulis dan tidak dapat digunakan sebagai lokasi simpanan lalai',
+    dlgPickHwpBackupDir: 'Pilih Folder Sandaran HWP',
+    errHwpBackupDirUnusable:
+      'Folder yang dipilih tidak boleh ditulis dan tidak boleh digunakan sebagai folder sandaran HWP',
     saveDirFallbackMsg: 'Tidak dapat menyimpan ke folder Dokumen',
     saveDirFallbackDetail:
       '{blocked} tidak dapat dicipta atau ditulis, jadi fail baharu disimpan dalam {using}. Jika "Akses folder terkawal" dalam Keselamatan Windows yang menyekatnya, tambah GenOffice dalam "Benarkan apl melalui Akses folder terkawal", kemudian mulakan semula apl. Anda juga boleh memilih folder lain dalam Tetapan → Umum → Lokasi simpanan.',
@@ -4633,7 +4938,8 @@ const tMain = createI18n({
     crashReopen: 'פתיחה מחדש',
     crashReload: 'טעינה מחדש',
     crashClose: 'סגירה',
-    crashLater: 'לא עכשיו',
+    crashMemoryNotice:
+      'לא היה מספיק זיכרון להצגת המסמך הזה. סגרו מסמכים או יישומים אחרים לפני פתיחה מחדש של המסמך הזה.',
     errFolderRootUnusable: 'לא ניתן לקרוא את התיקייה שנבחרה',
     menuFile: 'קובץ',
     menuSectionNew: 'חדש',
@@ -4651,6 +4957,8 @@ const tMain = createI18n({
     untitledMindmap: 'מפת חשיבה ללא שם',
     untitledDiagram: 'תרשים ללא שם',
     untitledWhiteboard: 'לוח לבן ללא כותרת',
+    untitledImage: 'תמונה ללא שם',
+    clipboardNoImage: 'אין תמונה בלוח. צלמו קודם את המסך או העתיקו תמונה.',
     untitledHwp: 'HWP ללא שם',
     untitledPdf: 'PDF ללא שם',
     menuNewSlide: 'Slides',
@@ -4702,6 +5010,7 @@ const tMain = createI18n({
     filterEpub: 'ספרים אלקטרוניים (EPUB)',
     filterDiagram: 'תרשימים (draw.io, VSDX)',
     filterWhiteboard: 'לוחות לבנים (.whiteboard, Excalidraw)',
+    filterImage: 'תמונות (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'חיפוש…',
     menuReplace: 'החלפה…',
     menuTranslateBook: 'תרגום הספר…',
@@ -4772,6 +5081,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'בחירת מיקום שמירה כברירת מחדל',
     errSaveDirUnusable:
       'התיקייה שנבחרה אינה ניתנת לכתיבה ולא ניתן להשתמש בה כמיקום שמירה כברירת מחדל',
+    dlgPickHwpBackupDir: 'בחירת תיקיית גיבוי HWP',
+    errHwpBackupDirUnusable:
+      'התיקייה שנבחרה אינה ניתנת לכתיבה ולא ניתן להשתמש בה כתיקיית גיבוי HWP',
     saveDirFallbackMsg: 'לא ניתן לשמור בתיקייה "מסמכים"',
     saveDirFallbackDetail:
       'לא ניתן היה ליצור את {blocked} או לכתוב אליה, ולכן קבצים חדשים נשמרים ב-{using}. אם "גישה מבוקרת לתיקיות" באבטחת Windows חסמה זאת, הוסיפו את GenOffice תחת "התר לאפליקציה דרך גישה מבוקרת לתיקיות" והפעילו מחדש את האפליקציה. אפשר גם לבחור תיקייה אחרת בהגדרות ← כללי ← מיקום שמירה.',
@@ -4806,7 +5118,8 @@ const tMain = createI18n({
     crashReopen: 'फिर से खोलें',
     crashReload: 'फिर से लोड करें',
     crashClose: 'बंद करें',
-    crashLater: 'अभी नहीं',
+    crashMemoryNotice:
+      'यह दस्तावेज़ दिखाने के लिए पर्याप्त मेमोरी नहीं थी। यह दस्तावेज़ दोबारा खोलने से पहले दूसरे दस्तावेज़ या ऐप बंद करें।',
     errFolderRootUnusable: 'चयनित फ़ोल्डर पढ़ा नहीं जा सका',
     menuFile: 'फ़ाइल',
     menuSectionNew: 'नया',
@@ -4824,6 +5137,8 @@ const tMain = createI18n({
     untitledMindmap: 'अनाम माइंड मैप',
     untitledDiagram: 'अनाम आरेख',
     untitledWhiteboard: 'शीर्षकहीन व्हाइटबोर्ड',
+    untitledImage: 'शीर्षकहीन चित्र',
+    clipboardNoImage: 'क्लिपबोर्ड पर कोई छवि नहीं है। पहले स्क्रीनशॉट लें या कोई छवि कॉपी करें।',
     untitledHwp: 'अनाम HWP',
     untitledPdf: 'अनाम PDF',
     menuNewSlide: 'Slides',
@@ -4875,6 +5190,7 @@ const tMain = createI18n({
     filterEpub: 'ई-बुक (EPUB)',
     filterDiagram: 'आरेख (draw.io, VSDX)',
     filterWhiteboard: 'व्हाइटबोर्ड (.whiteboard, Excalidraw)',
+    filterImage: 'चित्र (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: 'खोजें…',
     menuReplace: 'बदलें…',
     menuTranslateBook: 'पुस्तक का अनुवाद करें…',
@@ -4948,6 +5264,9 @@ const tMain = createI18n({
     dlgPickSaveDir: 'डिफ़ॉल्ट सहेजने का स्थान चुनें',
     errSaveDirUnusable:
       'चयनित फ़ोल्डर में लिखा नहीं जा सकता, इसलिए इसे डिफ़ॉल्ट सहेजने के स्थान के रूप में उपयोग नहीं किया जा सकता',
+    dlgPickHwpBackupDir: 'HWP बैकअप फ़ोल्डर चुनें',
+    errHwpBackupDirUnusable:
+      'चुना गया फ़ोल्डर लिखने योग्य नहीं है और इसे HWP बैकअप फ़ोल्डर के रूप में उपयोग नहीं किया जा सकता',
     saveDirFallbackMsg: 'दस्तावेज़ फ़ोल्डर में सहेजा नहीं जा सकता',
     saveDirFallbackDetail:
       '{blocked} बनाया या उसमें लिखा नहीं जा सका, इसलिए नई फ़ाइलें {using} में सहेजी जाएँगी। अगर Windows सुरक्षा के "नियंत्रित फ़ोल्डर पहुँच" ने इसे रोका है, तो "नियंत्रित फ़ोल्डर पहुँच के ज़रिए किसी ऐप को अनुमति दें" में GenOffice जोड़ें और ऐप को फिर से शुरू करें। आप सेटिंग्स → सामान्य → सहेजने का स्थान में कोई दूसरा फ़ोल्डर भी चुन सकते हैं।',
@@ -4981,7 +5300,8 @@ const tMain = createI18n({
     crashReopen: '重新開啟',
     crashReload: '重新載入',
     crashClose: '關閉',
-    crashLater: '暫不處理',
+    crashMemoryNotice:
+      '顯示這份文件所需的記憶體不足。請先關閉其他文件或應用程式，再重新開啟這份文件。',
     errFolderRootUnusable: '無法讀取所選資料夾',
     menuFile: '檔案',
     menuSectionNew: '新增',
@@ -4999,6 +5319,8 @@ const tMain = createI18n({
     untitledMindmap: '未命名心智圖',
     untitledDiagram: '未命名圖表',
     untitledWhiteboard: '未命名白板',
+    untitledImage: '未命名圖片',
+    clipboardNoImage: '剪貼簿中沒有圖片。請先擷取螢幕畫面或複製圖片。',
     untitledHwp: '未命名 HWP',
     untitledPdf: '未命名 PDF',
     menuNewSlide: 'Slides',
@@ -5050,6 +5372,7 @@ const tMain = createI18n({
     filterEpub: '電子書 (EPUB)',
     filterDiagram: '圖表 (draw.io, VSDX)',
     filterWhiteboard: '白板 (.whiteboard, Excalidraw)',
+    filterImage: '圖片 (PNG, JPEG, WebP, GIF, BMP)',
     menuFind: '尋找…',
     menuReplace: '取代…',
     menuTranslateBook: '翻譯書籍…',
@@ -5114,6 +5437,8 @@ const tMain = createI18n({
     pdfDocxLocalCorruptDetail: '檔案已損壞或不是有效的 PDF，無法轉換。',
     dlgPickSaveDir: '選擇預設儲存位置',
     errSaveDirUnusable: '所選資料夾無法寫入，無法作為預設儲存位置',
+    dlgPickHwpBackupDir: '選擇 HWP 備份資料夾',
+    errHwpBackupDirUnusable: '所選資料夾無法寫入，無法作為 HWP 備份資料夾',
     saveDirFallbackMsg: '無法儲存到「文件」資料夾',
     saveDirFallbackDetail:
       '無法建立或寫入 {blocked}，新檔案將儲存到 {using}。如果是 Windows 安全性的「受控資料夾存取」封鎖了它，請在「允許應用程式通過受控資料夾存取」中加入 GenOffice，然後重新啟動應用程式。也可以在 設定 → 一般 → 預設儲存位置 中選擇其他資料夾。',
@@ -5288,6 +5613,7 @@ function afterFileMoved(oldPath: string, newPath: string): void {
     else if (t.kind === 'epub') epubFileRenamed(t.webContents, oldPath, newPath)
     else if (t.kind === 'diagram') diagramFileRenamed(t.webContents, oldPath, newPath)
     else if (t.kind === 'whiteboard') whiteboardNotifyFileRenamed(t.webContents, newPath)
+    else if (t.kind === 'image') imageNotifyFileRenamed(t.webContents, newPath)
     else if (t.kind === 'pdf') pdfFileRenamed(t.webContents, oldPath, newPath)
   }
 }
@@ -5343,6 +5669,20 @@ function readFileSearchSettings(): FileSearchSettings {
   )
 }
 
+function fileIndexRoots(folders = folderRootPaths()): string[] {
+  return mergeIndexRoots(folders, projectFolderRoots(APP_SETTINGS_PATH()))
+}
+
+function fileIndexExtraPaths(): string[] {
+  return [...readRecentFiles(), ...readStarredFiles()]
+}
+
+function currentFileSearchScope(): (path: string) => boolean {
+  const roots = fileIndexRoots()
+  const extras = new Set(fileIndexExtraPaths())
+  return (path) => extras.has(path) || roots.some((root) => isInsideRoot(root, path))
+}
+
 /** the search index lives in userData and follows the save folder plus recents/starred */
 function ensureFileIndexer(): FileIndexer | null {
   if (fileIndexer) return fileIndexer
@@ -5354,12 +5694,8 @@ function ensureFileIndexer(): FileIndexer | null {
   }
   fileIndexer = new FileIndexer(fileIndexStore, extractWorkerPath, {
     // the listed project folders join the walk (not the home folder list, spec 5.9)
-    roots: () =>
-      mergeIndexRoots(
-        folderRootPaths().filter((root) => existsSync(root)),
-        projectFolderRoots(APP_SETTINGS_PATH()),
-      ),
-    extraPaths: () => [...readRecentFiles(), ...readStarredFiles()],
+    roots: () => fileIndexRoots(folderRootPaths().filter((root) => existsSync(root))),
+    extraPaths: fileIndexExtraPaths,
     // inside a project folder a file that is not on this PC is indexed by name only (spec 5.8)
     nameOnly: createProjectNameOnly({
       projectRoots: () => projectFolderRoots(APP_SETTINGS_PATH()),
@@ -5378,6 +5714,7 @@ const SEARCH_EXT_FAMILY: Record<string, readonly string[]> = {
   xmind: ['xmind', 'mm', 'twd'],
   drawio: ['drawio', 'dio', 'drawio.svg', 'drawio.png', 'vsdx'],
   whiteboard: ['whiteboard', 'excalidraw', 'excalidraw.png', 'excalidraw.svg'],
+  image: ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp'],
 }
 
 /** one recursive watcher per tree root; follows the save-folder setting and the added folders */
@@ -5527,6 +5864,12 @@ function applyMenuFor(kind: TabKind): void {
       break
     case 'whiteboard':
       buildWhiteboardMenu()
+      break
+    case 'image':
+      buildImageMenu()
+      break
+    case 'video':
+      buildVideoMenu()
       break
     default:
       buildHomeMenu()
@@ -5935,30 +6278,36 @@ function createShellWindow(): void {
     (kind) =>
       kind === 'help'
         ? tm('menuUserGuide')
-        : kind === 'docs'
-          ? tm('untitledDoc')
-          : kind === 'slides'
-            ? tm('untitledDeck')
-            : kind === 'markdown'
-              ? tm('untitledMarkdown')
-              : kind === 'html'
-                ? tm('untitledHtml')
-                : kind === 'mindmap'
-                  ? tm('untitledMindmap')
-                  : kind === 'hwp'
-                    ? tm('untitledHwp')
-                    : kind === 'diagram'
-                      ? tm('untitledDiagram')
-                      : kind === 'whiteboard'
-                        ? tm('untitledWhiteboard')
-                        : tm('untitledSheet'),
+        : kind === 'video'
+          ? tv('untitled')
+          : kind === 'docs'
+            ? tm('untitledDoc')
+            : kind === 'slides'
+              ? tm('untitledDeck')
+              : kind === 'markdown'
+                ? tm('untitledMarkdown')
+                : kind === 'html'
+                  ? tm('untitledHtml')
+                  : kind === 'mindmap'
+                    ? tm('untitledMindmap')
+                    : kind === 'hwp'
+                      ? tm('untitledHwp')
+                      : kind === 'diagram'
+                        ? tm('untitledDiagram')
+                        : kind === 'whiteboard'
+                          ? tm('untitledWhiteboard')
+                          : kind === 'image'
+                            ? tm('untitledImage')
+                            : tm('untitledSheet'),
     // the tab strip is interface chrome, so its height follows the scale
     () => currentUiScale,
     // every split change: remember it, re-role the pane views, tell the strip
     (state) => handleSplitChanged(win, manager, state),
   )
   tabManager = manager
-  manager.setClosedListener((closed) => recentlyClosed.push(closed))
+  manager.setClosedListener((closed) => {
+    if (currentRecentFileSettings().record) recentlyClosed.push(closed)
+  })
   manager.setOrphanRecoveryHooks({
     fileExists: (filePath) => existsSync(filePath),
     onSheetsRecreated: (contents) => startQueuedWorkbookNudge(contents),
@@ -5987,6 +6336,14 @@ function createShellWindow(): void {
     isRevealable: (path) => isRevealablePath(path) || isBesideOpenDocument(path),
     openQuickLook: (path, nav) => showFilePanelQuickLook(path, nav),
     closeQuickLook: () => closeFilePanelQuickLook(),
+    onFileDeleted: (path) => {
+      removeRecentFiles([path])
+      removeStarredFiles([path])
+      if (shellWindow && !shellWindow.isDestroyed()) {
+        shellWindow.webContents.send(HOME_CHANNELS.folderChanged, [dirname(path)])
+      }
+    },
+    withQuickLookModalGuard: (task) => withFilePanelQuickLookModalGuard(task),
   })
   win.on('blur', () => handleShellWindowBlurForQuickLook())
   win.on('minimize', () => closeFilePanelQuickLook({ restoreFocus: false }))
@@ -6127,6 +6484,8 @@ function createShellWindow(): void {
   setSheetsPasswordPrompt(documentPasswordPrompt)
   setSlidesPasswordPrompt(documentPasswordPrompt)
   setHwpPasswordPrompt(documentPasswordPrompt)
+  // the Hangul editor's document build from a hangeul-gosu spec (bundled Python)
+  setHwpGosuBuilder(gosuBuilder())
   // docs' save-as / silent first save lands on a new path → sync the tab title too
   setDocsFileSavedHook((wc, path) => {
     manager.setTabFileFor(wc.id, path)
@@ -6220,11 +6579,19 @@ function createShellWindow(): void {
     manager.setTabTitleFor(wc.id, title)
     detachedSetTitleFor(wc.id, title)
   })
+  setVideoProjectHook((wc, project) => manager.setTabTitleFor(wc.id, project.name))
   setWhiteboardFileSavedHook((wc, path) => {
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
     applyPendingDir(wc.id, path)
+  })
+  setImageFileSavedHook((_wc, path) => recordRecentFile(path))
+  setImageOpenClipboardHook(openClipboardPicture)
+  setImageOpenNewHook((png) => void manager.openImageTab(null, png))
+  setImageFileShownHook((wc, path) => {
+    manager.setTabFileFor(wc.id, path)
+    detachedSetFileFor(wc.id, path)
   })
   setWhiteboardProvisionalTitleHook((wcId, title) => {
     manager.setTabTitleFor(wcId, title)
@@ -6317,7 +6684,10 @@ function createShellWindow(): void {
   if (process.env.ELECTRON_RENDERER_URL) {
     void win.loadURL(process.env.ELECTRON_RENDERER_URL)
   } else {
-    void win.loadFile(join(__dirname, '../renderer/index.html'))
+    void win.loadFile(
+      join(__dirname, '../renderer/index.html'),
+      imageEditorOn() ? {} : { query: IMAGE_EDITOR_OFF_QUERY },
+    )
   }
 }
 
@@ -6355,7 +6725,7 @@ const OPEN_DIALOG_EXTENSIONS = [
   'epub',
   'drawio',
   'dio',
-  // a draw.io picture by its double extension (a plain picture is no document)
+  // a draw.io picture by its double extension
   'drawio.svg',
   'drawio.png',
   'vsdx',
@@ -6363,6 +6733,7 @@ const OPEN_DIALOG_EXTENSIONS = [
   'excalidraw',
   'excalidraw.png',
   'excalidraw.svg',
+  ...(imageEditorOn() ? PICTURE_EXTENSIONS : []),
 ]
 
 function notifyUnsupportedFile(filePath: string): void {
@@ -6675,6 +7046,18 @@ function routeDocumentPath(filePath: string): boolean {
       },
       warn: (message, path) => showAppWarning(message, basename(path)),
     })
+  }
+  if (IMAGE_RE.test(filePath) && imageEditorOn()) {
+    const existing = tabManager.findImageTabByPath(filePath)
+    const refusal = existing ? null : imageOpenRefusal(filePath)
+    if (refusal) {
+      showAppWarning(refusal, basename(filePath))
+      return false
+    }
+    recordRecentFile(filePath)
+    if (existing) tabManager.activateTab(existing)
+    else tabManager.openImageTab(filePath)
+    return true
   }
   notifyUnsupportedFile(filePath)
   return false
@@ -7002,6 +7385,16 @@ function newDiagramTab(): void {
   }
 }
 
+/** The picture on the clipboard, such as a screenshot, as a new untitled one. False: there is none. */
+function openClipboardPicture(): boolean {
+  if (!imageEditorOn()) return false
+  const picture = clipboard.readImage()
+  if (picture.isEmpty()) return false
+  revealShellWindow()
+  ensureTabManager().openImageTab(null, new Uint8Array(picture.toPNG()))
+  return true
+}
+
 function newWhiteboardTab(): void {
   try {
     bindPendingDir('whiteboard', tabManager?.openWhiteboardTab())
@@ -7247,8 +7640,8 @@ function registerProjectFolderChannels(): void {
         const options = folderPickerOptions(currentLang(), purpose)
         const parent = projectDialogParent(owner)
         const result = parent
-          ? await dialog.showOpenDialog(parent, options)
-          : await dialog.showOpenDialog(options)
+          ? await dialog.showOpenDialog(parent, withRecentFileDialogPolicy(options))
+          : await dialog.showOpenDialog(withRecentFileDialogPolicy(options))
         return result.canceled ? null : (result.filePaths[0] ?? null)
       },
       confirmUseExisting: async (owner, folderPath) =>
@@ -7310,6 +7703,41 @@ function registerHomeIpc(): void {
     pageRecentPaths(readRecentFiles(), query, new Set(readStarredFiles())),
   )
 
+  ipcMain.handle(HOME_CHANNELS.recentFileSettings, () => currentRecentFileSettings())
+  ipcMain.handle(HOME_CHANNELS.setRecentFileSetting, (_event, key: unknown, value: unknown) => {
+    if ((key !== 'showOnHome' && key !== 'record') || typeof value !== 'boolean') {
+      throw new Error('Invalid recent file setting')
+    }
+    const previous = currentRecentFileSettings()
+    const next = { ...previous, [key]: value }
+    writeAppSetting(APP_SETTINGS_PATH(), RECENT_FILE_SETTINGS_KEY, next)
+    recentFileSettings = next
+    try {
+      if (key === 'record') {
+        if (!next.record) recentlyClosed.clear()
+        buildDocsMenu()
+        fileIndexer?.refresh()
+        applyOsRecentFileSetting(app, process.platform, next.record)
+      }
+    } finally {
+      publishRecentFileSettings()
+    }
+    return next
+  })
+  ipcMain.handle(HOME_CHANNELS.clearRecentFiles, async () => {
+    recentlyClosed.clear()
+    const results = await Promise.allSettled([
+      Promise.resolve().then(clearRecentFiles),
+      clearSlidesRecentFiles(),
+      Promise.resolve().then(() => clearOsRecentFiles(app, process.platform)),
+    ])
+    fileIndexer?.refresh()
+    publishRecentFileSettings()
+    for (const result of results) {
+      if (result.status === 'rejected') throw result.reason
+    }
+  })
+
   ipcMain.handle(HOME_CHANNELS.searchFiles, (_event, raw: unknown): FileSearchPage => {
     const query = (raw && typeof raw === 'object' ? raw : {}) as Partial<FileSearchQuery>
     const indexer = ensureFileIndexer()
@@ -7324,7 +7752,9 @@ function registerHomeIpc(): void {
     const offset = Number.isFinite(query.offset) ? Math.max(0, Math.floor(query.offset!)) : 0
     const limit = Number.isFinite(query.limit) ? Math.max(0, Math.floor(query.limit!)) : 50
     const starred = new Set(readStarredFiles())
-    const result = q ? fileIndexStore.search(q, { exts, offset, limit }) : { hits: [], total: 0 }
+    const result = q
+      ? fileIndexStore.search(q, { exts, offset, limit, within: currentFileSearchScope() })
+      : { hits: [], total: 0 }
     return {
       hits: result.hits.map((h) => ({ ...h, starred: starred.has(h.path) })),
       total: result.total,
@@ -7468,8 +7898,12 @@ function registerHomeIpc(): void {
       if (!settings.rerank || !aiFeaturesOn()) return null
       const query = (raw && typeof raw === 'object' ? raw : {}) as { q?: unknown; paths?: unknown }
       const q = typeof query.q === 'string' ? query.q.trim().slice(0, 200) : ''
+      const within = currentFileSearchScope()
       const paths = Array.isArray(query.paths)
-        ? query.paths.filter((p): p is string => typeof p === 'string').slice(0, 20)
+        ? query.paths
+            .filter((p): p is string => typeof p === 'string')
+            .slice(0, 20)
+            .filter(within)
         : []
       if (!q || paths.length < 2 || !ensureFileIndexer() || !fileIndexStore) return null
       // what a project's `ignore` lists stays out of the excerpts sent out (spec 5.9)
@@ -7591,6 +8025,9 @@ function registerHomeIpc(): void {
           name: tm('filterWhiteboard'),
           extensions: ['whiteboard', 'excalidraw', 'excalidraw.png', 'excalidraw.svg'],
         },
+        ...(imageEditorOn()
+          ? [{ name: tm('filterImage'), extensions: [...PICTURE_EXTENSIONS] }]
+          : []),
       ],
       properties: ['openFile', 'multiSelections'],
     })
@@ -7639,6 +8076,10 @@ function registerHomeIpc(): void {
   ipcMain.handle(HOME_CHANNELS.newWhiteboard, (_event, opts?: NewFileOpts) => {
     rememberPendingDir('whiteboard', opts)
     newWhiteboardTab()
+  })
+
+  ipcMain.handle(HOME_CHANNELS.pasteImage, () => {
+    if (!openClipboardPicture()) showAppWarning(tm('clipboardNoImage'))
   })
 
   ipcMain.handle(HOME_CHANNELS.newHwp, (_event, opts?: NewFileOpts) => {
@@ -7928,6 +8369,24 @@ function registerHomeIpc(): void {
   ipcMain.handle(HOME_CHANNELS.setAiPanelPrefs, (_event, patch) => setAiPanelPrefs(patch))
   ipcMain.handle('app:set-ai-panel-prefs', (_event, patch) => setAiPanelPrefs(patch))
 
+  // Default document zoom (Settings → General): editors read it when they open a
+  // document; documents already open keep the zoom the user has there.
+  const docDefaultZoom = (): number =>
+    normalizeDocZoom(readAppSettings(APP_SETTINGS_PATH())[DOC_ZOOM_SETTING_KEY])
+  ipcMain.handle(DOC_ZOOM_GET_CHANNEL, (): number => docDefaultZoom())
+  ipcMain.handle(HOME_CHANNELS.getDocDefaultZoom, (): number => docDefaultZoom())
+  ipcMain.handle(HOME_CHANNELS.setDocDefaultZoom, (_event, value: unknown): number => {
+    const next = normalizeDocZoom(value)
+    writeAppSetting(APP_SETTINGS_PATH(), DOC_ZOOM_SETTING_KEY, next)
+    return next
+  })
+  ipcMain.handle(HOME_CHANNELS.getUiScale, (): number => currentUiScale)
+  ipcMain.handle(HOME_CHANNELS.setUiScale, (_event, value: unknown): number =>
+    typeof value === 'number' && Number.isFinite(value)
+      ? setUiScale(APP_SETTINGS_PATH(), value)
+      : currentUiScale,
+  )
+
   // effective folder where new/untitled files land; the editor mains resolve
   // the same setting themselves (configuredDefaultSaveDir via docs' defaultSaveDir)
   // ── folder tree over the default save folder ──
@@ -8151,6 +8610,31 @@ function registerHomeIpc(): void {
     return next
   })
 
+  ipcMain.handle(HOME_CHANNELS.getHwpBackupDir, () => readHwpBackupDir(app))
+
+  ipcMain.handle(HOME_CHANNELS.setHwpBackupDir, (_event, dir: unknown) => {
+    const next = normalizeHwpBackupDir(dir)
+    writeAppSetting(APP_SETTINGS_PATH(), HWP_BACKUP_DIR_KEY, next ?? undefined)
+    return next
+  })
+
+  ipcMain.handle(HOME_CHANNELS.pickHwpBackupDir, async (): Promise<string | null> => {
+    const current = readHwpBackupDir(app)
+    const result = await showOpenDialogWithMemory(dialog, shellWindow, {
+      title: tm('dlgPickHwpBackupDir'),
+      defaultPath: current ?? defaultSaveDir(),
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    const picked = result.filePaths[0]
+    if (result.canceled || !picked) return null
+    if (!isUsableSaveDir(picked)) {
+      showErrorDialog(shellWindow, tm('errHwpBackupDirUnusable'), picked)
+      return null
+    }
+    writeAppSetting(APP_SETTINGS_PATH(), HWP_BACKUP_DIR_KEY, picked)
+    return picked
+  })
+
   // the slides editor reads the same key for each generation (apps/slides/src/main/ai-default-fonts.ts)
   ipcMain.handle(HOME_CHANNELS.getSlidesAiFonts, () =>
     normalizeSlidesAiFonts(
@@ -8236,6 +8720,7 @@ interface MenuIconSet {
   epub: NativeImage
   diagram: NativeImage
   whiteboard: NativeImage
+  image: NativeImage
   home: NativeImage
 }
 const MENU_ICON_PATHS: Record<keyof MenuIconSet, readonly [string, string]> = {
@@ -8250,6 +8735,7 @@ const MENU_ICON_PATHS: Record<keyof MenuIconSet, readonly [string, string]> = {
   epub: [menuEpubIcon1x, menuEpubIcon2x],
   diagram: [menuDiagramIcon1x, menuDiagramIcon2x],
   whiteboard: [menuWhiteboardIcon1x, menuWhiteboardIcon2x],
+  image: [menuImageIcon1x, menuImageIcon2x],
   home: [menuHomeIcon1x, menuHomeIcon2x],
 }
 // Decode each icon on first demand rather than all 24 PNGs when e.g. only the tray icon is read.
@@ -8290,6 +8776,8 @@ const TAB_MENU_ICON: Record<TabKind, keyof MenuIconSet> = {
   epub: 'epub',
   diagram: 'diagram',
   whiteboard: 'whiteboard',
+  image: 'image',
+  video: 'home',
   help: 'home',
 }
 
@@ -8810,6 +9298,10 @@ function activeWhiteboardTarget() {
   return activeEditorTarget('whiteboard', () => tabManager?.activeWhiteboardTab())
 }
 
+function activeImageTarget() {
+  return activeEditorTarget('image', () => tabManager?.activeImageTab())
+}
+
 /** the document a kind's File menu acts on, for the provenance entries (spec 8.2, 9) */
 function linkedDocumentFor(kind: TabKind): LinkedDocument | undefined {
   const target =
@@ -9151,6 +9643,7 @@ function registerTabsIpc(): void {
     if (!tabManager || !shellWindow) return
     const menu = Menu.buildFromTemplate([
       ...newDocumentMenuItems({ icons: true, section: true }),
+      ...videoPreviewMenuItems(),
       { label: tm('menuOpen'), click: () => void openFileViaDialog() },
     ])
     menu.popup({
@@ -9861,6 +10354,86 @@ function buildDiagramMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
+// ---- video editor on trial (off unless videoKitDir says so) ----
+
+/** the "+" menu's entries for the prototype, or none when it is off */
+function videoPreviewMenuItems(): MenuItemConstructorOptions[] {
+  if (!videoKitDir()) return []
+  return [
+    { label: tv('untitled'), click: () => void tabManager?.openVideoTab() },
+    { label: tv('menuOpenProject'), click: () => void openVideoProject() },
+    { type: 'separator' },
+  ]
+}
+
+async function openVideoProject(): Promise<void> {
+  if (!shellWindow) return
+  const picked = await dialog.showOpenDialog(shellWindow, {
+    defaultPath: videoLibraryDir(),
+    properties: ['openDirectory'],
+  })
+  if (!picked.canceled && picked.filePaths[0]) tabManager?.openVideoTab(picked.filePaths[0])
+}
+
+async function removeSpeechModel(): Promise<void> {
+  if (shellWindow) await askToRemoveModel(shellWindow)
+}
+
+function exportActiveVideo(): void {
+  const tab = tabManager?.activeVideoTab()
+  if (tab) requestVideoExport(tab.webContents)
+}
+
+function buildVideoMenu(): void {
+  const labels = appMenuLabels(currentLang())
+  // undo, redo and the editing keys are the page's own; registering them here would run them twice
+  const template: MenuItemConstructorOptions[] = [
+    ...(process.platform === 'darwin' ? [macAppMenuTemplate(labels)] : []),
+    {
+      label: tm('menuFile'),
+      submenu: [
+        ...videoPreviewMenuItems(),
+        { label: tv('menuExport'), click: () => exportActiveVideo() },
+        ...(canHearSpeech()
+          ? [{ label: tv('speechRemove'), click: () => void removeSpeechModel() }]
+          : []),
+        { type: 'separator' },
+        {
+          label: tm('backToHome'),
+          accelerator: 'Shift+CmdOrCtrl+H',
+          click: () => tabManager?.openHomeTab(),
+        },
+        {
+          label: tm('menuClose'),
+          accelerator: 'CmdOrCtrl+W',
+          click: () => closeFocusedEditor(),
+        },
+      ],
+    },
+    {
+      label: labels.view,
+      submenu: [{ role: 'togglefullscreen', label: labels.fullscreen }],
+    },
+    windowMenuTemplate(process.platform, labels),
+    { role: 'help', label: tm('menuHelp'), submenu: [aboutMenuItem(labels)] },
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
+// a scripted run opens, exports and checks without the native dialogs
+if (videoKitDir()) {
+  ;(globalThis as Record<string, unknown>).__ieumVideoPreview = {
+    open: (path?: string) => tabManager?.openVideoTab(path),
+    project: () => {
+      const tab = tabManager?.activeVideoTab()
+      return tab ? videoProjectOf(tab.webContents) : null
+    },
+    export: exportVideo,
+    cancel: cancelVideoExport,
+    refused: videoRefusedRequests,
+  }
+}
+
 function buildWhiteboardMenu(): void {
   const isMac = process.platform === 'darwin'
   const labels = appMenuLabels(currentLang())
@@ -9986,6 +10559,103 @@ function buildWhiteboardMenu(): void {
         { type: 'separator' },
         ...helpCheckUpdatesItems(appMenuLabels(currentLang())),
         aboutMenuItem(appMenuLabels(currentLang())),
+      ],
+    },
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
+// ---- image menu (image-main has no menu of its own; the shell owns image tabs) ----
+
+function buildImageMenu(): void {
+  const isMac = process.platform === 'darwin'
+  const labels = appMenuLabels(currentLang())
+  const toImage = (command: ImageMenuCommand) => () => {
+    const tab = activeImageTarget()
+    if (tab) imageSendMenuCommand(tab.webContents, command)
+  }
+  const save = (mode: 'save' | 'save-as') => () => {
+    const tab = activeImageTarget()
+    if (tab) void imageTriggerSave(tab.webContents, mode)
+  }
+  const template: MenuItemConstructorOptions[] = [
+    ...(isMac ? [macAppMenuTemplate(labels)] : []),
+    {
+      label: tm('menuFile'),
+      submenu: [
+        {
+          label: tm('menuOpen'),
+          accelerator: 'CmdOrCtrl+O',
+          click: () => void openFileViaDialog(),
+        },
+        { type: 'separator' },
+        {
+          label: tm('backToHome'),
+          accelerator: 'Shift+CmdOrCtrl+H',
+          click: () => tabManager?.openHomeTab(),
+        },
+        { type: 'separator' },
+        { label: tm('menuSave'), accelerator: 'CmdOrCtrl+S', click: save('save') },
+        { label: tm('menuSaveAs'), accelerator: 'CmdOrCtrl+Shift+S', click: save('save-as') },
+        { type: 'separator' },
+        { label: tm('menuPrint'), accelerator: 'CmdOrCtrl+P', click: toImage('print') },
+        { type: 'separator' },
+        { label: tm('menuClose'), accelerator: 'CmdOrCtrl+W', click: () => closeFocusedEditor() },
+      ],
+    },
+    {
+      label: labels.edit,
+      submenu: [
+        {
+          label: labels.undo,
+          accelerator: 'CmdOrCtrl+Z',
+          registerAccelerator: false,
+          click: toImage('undo'),
+        },
+        {
+          label: labels.redo,
+          accelerator: isMac ? 'Shift+Cmd+Z' : 'Ctrl+Y',
+          registerAccelerator: false,
+          click: toImage('redo'),
+        },
+        { type: 'separator' },
+        {
+          label: labels.copy,
+          accelerator: 'CmdOrCtrl+C',
+          registerAccelerator: false,
+          click: toImage('copy'),
+        },
+      ],
+    },
+    {
+      label: labels.view,
+      submenu: [
+        {
+          label: labels.zoomIn,
+          accelerator: 'CmdOrCtrl+=',
+          registerAccelerator: false,
+          click: toImage('zoom-in'),
+        },
+        {
+          label: labels.zoomOut,
+          accelerator: 'CmdOrCtrl+-',
+          registerAccelerator: false,
+          click: toImage('zoom-out'),
+        },
+        { label: tm('menuZoomFit'), click: toImage('zoom-fit') },
+        { type: 'separator' },
+        { role: 'togglefullscreen', label: labels.fullscreen },
+      ],
+    },
+    windowMenuTemplate(process.platform, labels),
+    {
+      role: 'help',
+      label: tm('menuHelp'),
+      submenu: [
+        { label: tm('thirdPartyNotices'), click: () => void openThirdPartyNotices() },
+        { type: 'separator' },
+        ...helpCheckUpdatesItems(labels),
+        aboutMenuItem(labels),
       ],
     },
   ]
@@ -10939,8 +11609,8 @@ registerDiagnosticsIpc(ipcMain, {
       filters: [{ name: 'ZIP', extensions: ['zip'] }],
     }
     const res = parent
-      ? await dialog.showSaveDialog(parent, opts)
-      : await dialog.showSaveDialog(opts)
+      ? await dialog.showSaveDialog(parent, withRecentFileDialogPolicy(opts))
+      : await dialog.showSaveDialog(withRecentFileDialogPolicy(opts))
     return res.canceled || !res.filePath ? null : res.filePath
   },
 })
@@ -11014,6 +11684,7 @@ const userSkills = createUserSkillsService({
   trash: (path) => shell.trashItem(path),
   // Node's fetch: no browser cookies; the core sets no-redirect and no-credentials per request
   fetch: (url, init) => fetch(url, init),
+  bundledPythonAvailable: async () => (await bundledPythonStatus()).available,
 })
 /** Bring the main window forward with the settings open on the skills page */
 function openSkillsSettings(): void {
@@ -11172,6 +11843,10 @@ async function runHeadlessExportEntry(
 }
 
 app.whenReady().then(async () => {
+  if (renderPagesArgv.kind !== 'none') {
+    await runHeadlessRenderPagesEntry(renderPagesArgv)
+    return
+  }
   // safeStorage works only once the app is ready: keys read before this read as empty
   const secretCodec = safeStorageCodec(safeStorage, process.platform, () =>
     sealingKeyOnDisk(join(app.getPath('userData'), 'Local State')),
@@ -11196,6 +11871,7 @@ app.whenReady().then(async () => {
     // the diagram tab's own partition gets the same root from the editor (diagram-session.ts)
     diagram: join(DIAGRAM_OUT, 'renderer'),
     whiteboard: join(WHITEBOARD_OUT, 'renderer'),
+    image: join(IMAGE_OUT, 'renderer'),
     // the manual shares the shell's own renderer bundle (help mode)
     help: join(__dirname, '../renderer'),
   })
@@ -11239,9 +11915,19 @@ app.whenReady().then(async () => {
     app.quit()
     return
   }
+  if (!currentRecentFileSettings().record) {
+    try {
+      applyOsRecentFileSetting(app, process.platform, false)
+    } catch (error) {
+      console.warn('[recents] Could not apply OS recent file setting:', error)
+    }
+  }
   // a subscription CLI a force-killed previous run left behind is ended, then
   // this run records the ones it starts (userData is final by now)
   void initSubscriptionChildTracking(app.getPath('userData')).catch(() => undefined)
+  // the bundled Python self-check runs once in the background, after the first
+  // window has had the CPU; anything needing the verdict awaits bundledPythonStatus()
+  setTimeout(startBundledPythonCheck, 3000)
   // keys an earlier version (or a hand edit) left plain are sealed once this run holds the lock;
   // on the very first run the key is not on disk yet, so this only makes Chromium create it and
   // the keys are sealed on a later save or the next start
@@ -11305,6 +11991,10 @@ app.whenReady().then(async () => {
       ),
     parse: (path) => parseFileToText(path),
     freeAi: () => freeAiInUse(readStoredAiSettings()),
+    solarFreeTrains: () => {
+      const settings = readStoredAiSettings()
+      return settings.provider === FREE_PARTNER_ID && solarFreeTrains(settings)
+    },
     documentOf: (id) =>
       (tabManager?.describeWebContents(id) ?? detachedDocumentFor(id))?.filePath ?? null,
   })
@@ -11327,6 +12017,9 @@ app.whenReady().then(async () => {
   // documents it already knows, and the shell hands back the paths it ticked.
   // One window at a time, over the window that asked. The same list, built for
   // the asking editor, answers the AI panel's `@` list.
+  ipcMain.handle(DOC_READ_CHANNEL, (event, path: unknown, offset: unknown) =>
+    readDocument(event.sender.id, path, offset),
+  )
   createDocPicker({
     askerFor: (wcId) =>
       resolveDocAsker(wcId, {
@@ -11509,6 +12202,7 @@ app.whenReady().then(async () => {
     },
     onFilePanelStateChanged: (state) => notifyFilePanelQuickLookChanged(state),
     onFilePanelStep: (delta) => notifyFilePanelQuickLookStep(delta),
+    onFilePanelDelete: (path) => notifyFilePanelQuickLookDelete(path),
   })
   // The generate window ("make a new document from these files"): Home's entry
   // points open it; "make" opens a new untitled tab with the request queued
@@ -11730,6 +12424,23 @@ app.whenReady().then(async () => {
     openDocuments: () => [...(tabManager?.openFilePaths() ?? []), ...detachedFilePaths()],
     projectRoots: () => readProjectsSettings(APP_SETTINGS_PATH()).list.map(({ path }) => path),
     userData: app.getPath('userData'),
+    // the bundled Python first on the commands' PATH and the page render command (the app
+    // binary as Node on Resources/render-pages, which starts inside Codex's sandbox), once
+    // the Python's self-check passed; nothing added otherwise
+    commandEnv: async () => {
+      const host = {
+        isPackaged: app.isPackaged,
+        execPath: process.execPath,
+        appPath: app.getAppPath(),
+        resourcesPath: process.resourcesPath,
+        platform: process.platform,
+      }
+      return agentCommandEnvOf(
+        await bundledPythonStatus(),
+        nodeRenderPagesCommand(host).json,
+        appInstallDirs(host),
+      )
+    },
     runners: {
       claude: (options, onEvent) => startClaudeAgentSession(options, onEvent),
       codex: (options, onEvent) => startCodexAgentSession(options, onEvent),
@@ -11823,7 +12534,7 @@ app.whenReady().then(async () => {
       return crashedUntitledCopy({ ...doc, ...(id ? { id } : {}) }, wc)
     },
     reopenUntitled: (doc, copy) => {
-      if (doc.kind === 'home' || doc.kind === 'help') return
+      if (doc.kind === 'home' || doc.kind === 'help' || doc.kind === 'video') return
       revealShellWindow()
       reopenUntitledCopy(
         ensureTabManager(),
@@ -11925,7 +12636,7 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => {
   // A headless export destroys its hidden window between documents; only
   // runHeadlessExportEntry decides when that run is over.
-  if (headlessArgv.kind !== 'none') return
+  if (headlessArgv.kind !== 'none' || renderPagesArgv.kind !== 'none') return
   if (shouldKeepQuickLookInTray()) return
   if (process.platform !== 'darwin') app.quit()
 })
@@ -11980,7 +12691,10 @@ function releaseAppResources(): void {
   driveService?.stop()
   void mcpHub?.stopAll()
   stopQuickLookRuntime()
+  stopVideoEditor()
   cleanupPdfToolsOnQuit()
+  stopGosuBuilds()
+  stopBundledPythonCheck()
   shutdownSubscriptionChildren()
   // after the programs were told to end: their folders hold conversation records
   removeTrackedTempDirsSync()
@@ -11994,5 +12708,7 @@ process.on('exit', () => {
   fileIndexer?.stop()
   stopParseSidecar()
   cleanupPdfToolsOnQuit()
+  stopGosuBuilds()
+  stopBundledPythonCheck()
   shutdownSubscriptionChildren()
 })

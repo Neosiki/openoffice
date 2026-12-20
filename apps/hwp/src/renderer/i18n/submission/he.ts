@@ -42,4 +42,6 @@ export const he = {
     'אימות עותק ההגשה נכשל ({before} → {after} עמודים). נסו לשמור בפורמט HWPX.',
   submissionFailedExport: 'לא ניתן ליצור עותק להגשה: {error}',
   submissionFailedWrite: 'לא ניתן לשמור עותק להגשה: {error}',
+  submissionFailedBackupDir:
+    'עותק ההגשה לא נשמר מכיוון שתיקיית הגיבוי שהוגדרה לא נמצאה או אינה ניתנת לכתיבה: {error}',
 } satisfies Record<keyof typeof zh, string>

@@ -53,6 +53,7 @@ describe('the desktop code behind the phone edit toolbar', () => {
       expect(typeof pcLazyFind[name], name).toBe('function')
     }
     expect(typeof pcUniverSyncFind.ensureLazyRangeLoaded).toBe('function')
+    expect(typeof pcUniverSyncFind.ensureSheetFileState).toBe('function')
   })
 
   it('fills every field of the desktop ribbon context', () => {
@@ -106,8 +107,8 @@ describe('the desktop code behind the phone edit toolbar', () => {
         'private focusExtra(match: LazyCellMatch): void {',
         'private emitMerged(): void {',
       ),
-      'lazy-find.ts focusExtra and writeExtraReplacement',
-    ).toBe('17942de71034578d8e64b3fcf590251d0dced86cebe2b3dd7d24a8f56a8b512a')
+      'lazy-find.ts reveal and protection-aware replacement',
+    ).toBe('983b7b8c38cfd731a61146db926943b7a45345d02baad646a3ac9bd883b174b8')
     expect(
       blockDigest('lazy-find.ts', 'function replaceAllOccurrences(', 'function compareTriples('),
       'lazy-find.ts replaceAllOccurrences',

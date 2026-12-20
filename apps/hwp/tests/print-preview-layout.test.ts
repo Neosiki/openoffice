@@ -328,6 +328,34 @@ describe('the print preview with a layout option on', () => {
     )
   })
 
+  it('opens on initialPage for current page printing and follows preview navigation', async () => {
+    const { printLayout } = await mount({ initialPage: 2 })
+    const currentRadio = container.querySelector<HTMLInputElement>(
+      'input[data-hwp-range="current"]',
+    )!
+    expect(currentRadio.parentElement?.textContent).toContain('(3)')
+    await click(currentRadio)
+    await click(button('Print…'))
+    expect(printLayout.print).toHaveBeenCalledWith(
+      expect.objectContaining({
+        editor: { ...JOB, pages: [JOB.pages[2]] },
+      }),
+    )
+
+    // Navigating to the previous page updates the Current page range target to page 2.
+    const prevBtn = container.querySelector<HTMLButtonElement>(
+      `button[aria-label="${strings.en.previewPrevPage}"]`,
+    )!
+    await click(prevBtn)
+    expect(currentRadio.parentElement?.textContent).toContain('(2)')
+    await click(button('Print…'))
+    expect(printLayout.print).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        editor: { ...JOB, pages: [JOB.pages[1]] },
+      }),
+    )
+  })
+
   it('shows why a print failed, and nothing for a canceled one', async () => {
     const { printLayout } = await mount()
     printLayout.print.mockResolvedValueOnce({ ok: false, error: 'no printer' })

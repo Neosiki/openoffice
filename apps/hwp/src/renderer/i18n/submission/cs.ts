@@ -44,4 +44,6 @@ export const cs = {
     'Ověření kopie k odevzdání selhalo ({before} → {after} stránek). Zkuste formát HWPX.',
   submissionFailedExport: 'Nepodařilo se vytvořit kopii k odevzdání: {error}',
   submissionFailedWrite: 'Nepodařilo se uložit kopii k odevzdání: {error}',
+  submissionFailedBackupDir:
+    'Kopie k odevzdání nebyla uložena, protože nastavenou záložní složku nelze najít nebo do ní nelze zapisovat: {error}',
 } satisfies Record<keyof typeof zh, string>

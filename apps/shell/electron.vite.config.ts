@@ -1,12 +1,58 @@
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
+import { build as esbuild } from 'esbuild'
 import { defineConfig } from 'electron-vite'
+import type { Plugin } from 'vite'
+
+/**
+ * The Node-mode page render script (src/render-pages/render-pages-node.ts):
+ * one self-contained CommonJS file with the rhwp core JS inside, which the app
+ * binary runs under ELECTRON_RUN_AS_NODE where there is no `electron` module
+ * and no node_modules. Built after the main bundle into out/render-pages, with
+ * the engine wasm copied beside it so a dev run reads only the app folder;
+ * packaged builds ship the script alone in Resources/render-pages
+ * (electron-builder.cjs) and read Resources/wasm.
+ */
+function renderPagesScript(): Plugin {
+  const outDir = resolve(__dirname, 'out/render-pages')
+  const outfile = resolve(outDir, 'render-pages.cjs')
+  return {
+    name: 'ieum-render-pages-script',
+    apply: 'build',
+    async closeBundle() {
+      await esbuild({
+        entryPoints: [resolve(__dirname, 'src/render-pages/render-pages-node.ts')],
+        outfile,
+        bundle: true,
+        platform: 'node',
+        format: 'cjs',
+        target: 'node22',
+        external: ['electron'],
+        tsconfig: resolve(__dirname, 'tsconfig.json'),
+        // the engine only falls back to import.meta.url when no wasm bytes are passed
+        logOverride: { 'empty-import-meta': 'silent' },
+        logLevel: 'warning',
+      })
+      if (/\brequire\((["'])electron\1\)/.test(readFileSync(outfile, 'utf-8'))) {
+        throw new Error(`${outfile} requires electron, which a Node-mode run cannot load`)
+      }
+      mkdirSync(outDir, { recursive: true })
+      const wasm = createRequire(resolve(__dirname, 'package.json')).resolve(
+        '@rhwp/core/rhwp_bg.wasm',
+      )
+      copyFileSync(wasm, resolve(outDir, 'rhwp_bg.wasm'))
+    },
+  }
+}
 
 export default defineConfig({
   // Bundle everything into the shell main (same policy as apps/docs): the
   // imported docs/sheets main modules are TS source with no build artifacts,
   // so externalizing them would break Node ESM resolution at runtime.
   main: {
+    plugins: [renderPagesScript()],
     // node:sqlite is a Node 22+ builtin the bundler's builtin list may predate;
     // index.js is a thin V8 compile-cache bootstrap that synchronously requires ./shell-main.js.
     build: {

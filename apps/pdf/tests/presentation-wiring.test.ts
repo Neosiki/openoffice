@@ -23,6 +23,21 @@ describe('PDF presentation wiring', () => {
     expect(source).toContain('scrollRef.current.scrollTop = 0')
   })
 
+  it('starts at the first page from the View ribbon and exposes the F5 shortcut', () => {
+    const ribbon = source.slice(source.indexOf("{ribbonTab === 'view' && ("))
+    const button = ribbon.slice(0, ribbon.indexOf('{viewNavGroup}'))
+    expect(button).toContain('onClick={() => enterPresent(false)}')
+    expect(button).toContain('aria-keyshortcuts="F5"')
+    expect(button).toContain("data-tip={t('presentTip')}")
+  })
+
+  it('routes Page Up and Page Down to the previous or next visible row during presentation', () => {
+    expect(source).toMatch(
+      /presenting &&\s*\(event.key === 'PageUp' \|\| event.key === 'PageDown'\)/,
+    )
+    expect(source).toContain("rowOfVis(currentPage - 1) + (event.key === 'PageDown' ? 1 : -1)")
+  })
+
   it('hides the ribbon, sidebars and status bar while presenting', () => {
     expect(styles).toContain('.app.pdf-presenting > :not(.app-main)')
     expect(styles).toContain('.app.pdf-presenting .pdf-thumbs')

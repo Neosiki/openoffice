@@ -10,7 +10,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { constants as osConstants, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { createAsyncOcrRunner, recognitionToPdfOcrLines } from '../src/main/ocr'
+import { createAsyncOcrRunner, ocrPageImage, recognitionToPdfOcrLines } from '../src/main/ocr'
 
 let workDir = ''
 let helperScript = ''
@@ -319,5 +319,23 @@ describe('createAsyncOcrRunner', () => {
 
     const res = await runner.recognize(new Uint8Array([1]))
     expect(res?.lines[0]?.text).toBe(`prio:${osConstants.priority.PRIORITY_BELOW_NORMAL}`)
+  })
+
+  it('ocrPageImage accepts raw Uint8Array bytes directly as well as base64 strings', async () => {
+    const runner = createAsyncOcrRunner({
+      helperPath: process.execPath,
+      prefixArgs: [helperScript, 'ok'],
+    })
+
+    const raw = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    const fromBytes = await ocrPageImage(raw, runner)
+    expect(fromBytes?.[0]?.text).toBe('bytes:8')
+
+    const fromBase64 = await ocrPageImage(Buffer.from([10, 20, 30]).toString('base64'), runner)
+    expect(fromBase64?.[0]?.text).toBe('bytes:3')
+
+    expect(await ocrPageImage(new Uint8Array(0), runner)).toEqual([])
+    expect(await ocrPageImage('', runner)).toEqual([])
+    expect(await ocrPageImage(raw, null)).toBeNull()
   })
 })

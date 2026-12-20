@@ -7,7 +7,6 @@
  * the right.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Editor } from '@tiptap/core'
 import {
   effectiveCollate,
   isCollateLocked,
@@ -46,7 +45,7 @@ import {
 } from '@genoffice/print-layout/plan'
 import type { DocsPrintJobRequest, PrintDuplex, PrintPaper, PrinterInfo } from '../../shared/ipc'
 import { useI18n } from '../i18n/locale'
-import { blockIdAtSelection, initialPrintPageIndex, pageBlockIds } from '../print-page-of-selection'
+import { previewCaretPage } from '../print-page-of-selection'
 import { parsePrintRange } from '../print-range'
 import { previewPageSize, type PrintPageJob, type PrintSelectionJob } from '../print-job'
 import { clearPrintZoom, setPrintZoom } from '../print-zoom'
@@ -105,7 +104,6 @@ export function PrintDialog({
   prepareSelection,
   docName,
   initialDestination,
-  editor = null,
 }: {
   onClose: () => void
   setStatus: (s: string) => void
@@ -117,7 +115,6 @@ export function PrintDialog({
   docName?: string
   /** optional initial destination pre-selected when opened from the Quick Print menu */
   initialDestination?: string
-  editor?: Editor | null
 }) {
   const { t, lang } = useI18n()
   const [pageCount, setPageCount] = useState(0)
@@ -174,17 +171,14 @@ export function PrintDialog({
         if (!initialPageRef.current) {
           initialPageRef.current = true
           // Functional update: navigation the reader already did wins.
-          const initialPage = initialPrintPageIndex(
-            pageBlockIds(sheets),
-            blockIdAtSelection(editor),
-          )
+          const initialPage = Math.min(previewCaretPage(), n - 1)
           setPage((shown) => (shown === 0 ? initialPage : shown))
         }
       }
       last = n
     }, 250)
     return () => window.clearInterval(timer)
-  }, [editor])
+  }, [])
 
   useEffect(() => {
     let alive = true

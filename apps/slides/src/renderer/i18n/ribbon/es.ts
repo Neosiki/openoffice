@@ -395,6 +395,18 @@ export const es = {
     'Presentación personalizada: presentar algunas diapositivas en el orden elegido (cree varias y luego inícielas con un clic)',
   ribbonGroupSetUp: 'Configurar',
   ribbonSetUpShow: 'Configurar presentación con diapositivas',
+  ribbonSetUpShowTip:
+    'Elija cómo avanza la presentación: con clic, con los intervalos guardados o automáticamente cada pocos segundos',
+  ribbonDlgShowAdvance: 'Avance de diapositivas',
+  ribbonDlgShowManual: 'Manualmente (clic o tecla)',
+  ribbonDlgShowTimings: 'Usar los intervalos guardados',
+  ribbonDlgShowTimingsNote:
+    'Las diapositivas sin intervalo guardado esperan un clic. Grabe los intervalos con Ensayar intervalos.',
+  ribbonDlgShowEvery: 'Automáticamente tras un tiempo fijo',
+  ribbonDlgShowSeconds: 'Segundos por diapositiva ({min}–{max})',
+  ribbonDlgShowLoop: 'Repetir el ciclo hasta presionar Esc',
+  ribbonDlgShowSessionNote:
+    'Se aplica mientras este documento esté abierto. No se guarda en el archivo.',
   ribbonNotSupported: '{name} (aún no compatible)',
   ribbonHideSlide: 'Ocultar diapositiva',
   ribbonHideSlideTip:

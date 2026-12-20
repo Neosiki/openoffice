@@ -1,32 +1,61 @@
 import { describe, expect, it } from 'vitest'
-import { initialPrintPageIndex, pageOfBlockId } from '../src/renderer/print-page-of-selection'
+import type { PageSlice } from '../src/renderer/pagination-types'
+import {
+  caretFlowY,
+  caretPageIndex,
+  previewCaretPage,
+} from '../src/renderer/print-page-of-selection'
 
-describe('pageOfBlockId', () => {
-  it('finds the sheet holding the caret block', () => {
-    expect(pageOfBlockId([['0', '1'], ['2', '3'], ['4']], '3')).toBe(1)
-    expect(pageOfBlockId([['0', '1'], ['2', '3'], ['4']], '0')).toBe(0)
+/** three pages of 900 px, cut from one continuous flow */
+const SLICES: PageSlice[] = [0, 900, 1800].map((start) => ({ start, end: start + 900, section: 0 }))
+
+/** a view whose caret line sits at these client coordinates */
+const viewAt = (top: number, bottom: number, seen: number[] = []) =>
+  ({
+    state: { selection: { from: 42 } },
+    coordsAtPos: (pos: number) => (seen.push(pos), { top, bottom, left: 0, right: 0 }),
+  }) as never
+
+describe('caretFlowY', () => {
+  it('measures the middle of the caret line in flow coordinates, zoom taken out', () => {
+    const seen: number[] = []
+    // the flow starts at client y 100 and is drawn at 150%
+    expect(caretFlowY(viewAt(1450, 1480, seen), 100, 1.5)).toBe(910)
+    expect(seen).toEqual([42])
   })
 
-  it('uses the first sheet for a block split across pages', () => {
-    expect(pageOfBlockId([['7'], ['7'], ['8']], '7')).toBe(0)
-  })
-
-  it('returns null when the block is not in the preview', () => {
-    expect(pageOfBlockId([['0'], ['1']], '99')).toBeNull()
-    expect(pageOfBlockId([], '0')).toBeNull()
-    expect(pageOfBlockId([['0']], null)).toBeNull()
-    expect(pageOfBlockId([['0']], '')).toBeNull()
+  it('is null when the caret has no place on screen', () => {
+    const broken = {
+      state: { selection: { from: 1 } },
+      coordsAtPos: () => {
+        throw new Error('no DOM range')
+      },
+    } as never
+    expect(caretFlowY(broken, 0, 1)).toBeNull()
   })
 })
 
-describe('initialPrintPageIndex', () => {
-  it('opens on the caret page when it can be resolved', () => {
-    expect(initialPrintPageIndex([['0'], ['1'], ['2']], '2')).toBe(2)
+describe('caretPageIndex', () => {
+  it('is the page the caret line is on, also inside a block that started pages earlier', () => {
+    expect(caretPageIndex(SLICES, 10)).toBe(0)
+    expect(caretPageIndex(SLICES, 910)).toBe(1)
+    expect(caretPageIndex(SLICES, 2600)).toBe(2)
   })
 
-  it('falls back to the first page when it cannot', () => {
-    expect(initialPrintPageIndex([['0'], ['1']], null)).toBe(0)
-    expect(initialPrintPageIndex([['0'], ['1']], '42')).toBe(0)
-    expect(initialPrintPageIndex([], null)).toBe(0)
+  it('is the first page when the caret or the pages are unknown', () => {
+    expect(caretPageIndex(SLICES, null)).toBe(0)
+    expect(caretPageIndex([], 910)).toBe(0)
+  })
+})
+
+describe('previewCaretPage', () => {
+  it('reads what the preview measured, not what its sheets contain', () => {
+    // as in the app: every sheet holds the whole document and shows one window of it
+    const sheet =
+      '<div class="pv-page"><p data-idx="0"></p><p data-idx="1"></p><p data-idx="2"></p></div>'
+    document.body.innerHTML = `<div class="pagination-preview" data-caret-page="2">${sheet.repeat(3)}</div>`
+    expect(previewCaretPage()).toBe(2)
+    document.body.innerHTML = ''
+    expect(previewCaretPage()).toBe(0)
   })
 })

@@ -33,8 +33,10 @@
   color: var(--text-secondary);
 }
 
-.ai-set-results-row {
-  min-height: var(--m-hit);
+/* the store is one of the storage rows; why it cannot be cleared stands under it */
+.ai-set-results > .ai-set-hint,
+.ai-set-results > .ai-set-reason {
+  padding-bottom: var(--m-space-3);
 }
 
 .ai-set-confirm {

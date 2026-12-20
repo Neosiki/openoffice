@@ -265,6 +265,27 @@ describe('row menu', () => {
     expect(folderItem('e2', 'b.md', false).favorite).toBe(false)
   })
 
+  it('offers only share, duplicate and remove from list for a kept copy of a received file', () => {
+    const received = recentFileItem(
+      { id: 'r', docKey: 'doc-r', name: 'kakao.hwp', format: 'hwp', openedAt: 1 },
+      { received: true, location: 'Received file' },
+    )
+    expect(received.received).toBe(true)
+    expect(rowMenuActions(received, 'recent')).toEqual([
+      'select',
+      'share',
+      'duplicate',
+      'removeFromList',
+    ])
+    const layout = selectionBarActions([received, recentItem('a', 'a.md')], {
+      listKind: 'recent',
+      pdfToolsReady: false,
+    })
+    expect(layout.bar).toEqual(['share', 'removeFromList'])
+    expect(layout.more).toEqual([])
+    expect(recentItem('a', 'a.md').received).toBeUndefined()
+  })
+
   it('shows "move to group" only for starred files and "remove from list" only in the recent list', () => {
     expect(rowMenuActions(recentItem('a', 'a.md'), 'recent')).not.toContain('moveToGroup')
     expect(rowMenuActions(recentItem('a', 'a.md', true), 'recent')).toContain('moveToGroup')

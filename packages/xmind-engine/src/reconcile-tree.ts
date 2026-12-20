@@ -263,7 +263,7 @@ function writeValues(topic: XmindTopic, want: StateTopic, run: Run, isNew: boole
     ...(isNew || run.relined.has(want.id)
       ? styleChanges(BRANCH_LINE_PROPERTIES, want.line, isWritableBranchLine)
       : []),
-    ...(run.refilled.has(want.id)
+    ...(isNew || run.refilled.has(want.id)
       ? [{ property: FILL_PROPERTY, wanted: want.fill, writable: isWritableFill }]
       : []),
   ])

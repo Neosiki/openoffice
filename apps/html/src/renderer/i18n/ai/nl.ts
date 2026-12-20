@@ -77,6 +77,11 @@ export const nl = {
     '{lines} regels kwamen aan voordat het genereren stopte. Dit deel behouden of weggooien?',
   aiPartialAdopt: 'Behouden',
   aiPartialDiscard: 'Weggooien',
+  aiSampleTitle: 'Voorbeeldcijfers in een diagram gebruiken?',
+  aiSampleBody:
+    'De AI wil {n} diagram(men) tekenen met verzonnen voorbeeldcijfers in plaats van echte gegevens. Elk diagram wordt gemarkeerd als voorbeeldgegevens.',
+  aiSampleAllow: 'Voorbeelden gebruiken',
+  aiSampleDecline: 'Niet toevoegen',
   aiWaitingConfirm: 'Wacht op je bevestiging',
   aiWaitingAnswer: 'Wacht op je antwoorden',
   aiWaitingChoice: 'Wacht op je keuze',

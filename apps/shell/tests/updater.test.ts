@@ -1550,6 +1550,24 @@ describe('initAutoUpdater (fake update preview)', () => {
 })
 
 describe('checkForUpdatesNow (r148 manual check)', () => {
+  it('lets Microsoft Store manage MSIX updates', async () => {
+    const original = Object.getOwnPropertyDescriptor(process, 'windowsStore')
+    Object.defineProperty(process, 'windowsStore', { configurable: true, value: true })
+    try {
+      const { initAutoUpdater, checkForUpdatesNow } = await loadUpdater()
+      initAutoUpdater(() => null)
+      await vi.advanceTimersByTimeAsync(FIRST_CHECK_DELAY_MS)
+      await checkForUpdatesNow()
+
+      expect(checkForUpdates).not.toHaveBeenCalled()
+      expect(downloadUpdate).not.toHaveBeenCalled()
+      expect(openExternal).toHaveBeenCalledExactlyOnceWith('ms-windows-store://downloadsandupdates')
+    } finally {
+      if (original) Object.defineProperty(process, 'windowsStore', original)
+      else Reflect.deleteProperty(process, 'windowsStore')
+    }
+  })
+
   function lastDialogOpts(): { type: string; message: string; buttons: string[] } {
     return showMessageBox.mock.calls.at(-1)![0] as never
   }

@@ -1,12 +1,27 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import JSZip from 'jszip'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import init, { HwpDocument } from '@rhwp/core'
 import {
   OBJECT_MOVE_STEP_MM,
   OBJECT_SIZE_STEP_MM,
   cycledObjects,
   hancomAltClickObject,
   hancomPictureObjectKey,
+  isResolvableBodyObject,
   objectsAtPoint,
+  pointHitsVisibleText,
+  sortObjectsForDelete,
 } from '../studio-plugin/hancom-keys.mjs'
+
+const require = createRequire(import.meta.url)
+
+beforeAll(async () => {
+  const wasm = join(dirname(require.resolve('@rhwp/core')), 'rhwp_bg.wasm')
+  await init({ module_or_path: readFileSync(wasm) })
+})
 
 interface Ref {
   sec: number
@@ -149,6 +164,8 @@ describe("a selected object's Hancom keys (개체를 선택한 상태에서)", (
       control({ sec: 0, ppi: 9, ci: 0, type: 'image' }),
       control({ sec: 0, ppi: 2, ci: 1, type: 'shape' }),
       control({ sec: 0, ppi: 2, ci: 0, type: 'group' }),
+      // behind-text body objects are emitted on plane 1 with wrap='behindText'
+      control({ sec: 0, ppi: 3, ci: 0, type: 'shape' }, { plane: 1, wrap: 'behindText' }),
       control({ sec: 0, ppi: 0, ci: 0, type: 'image' }, { plane: 1 }),
       control({ sec: 0, ppi: 0, ci: 1, type: 'image' }, { headerFooter: { kind: 'header' } }),
       control({ sec: 0, ppi: 4, ci: 0, type: 'line' }),
@@ -157,6 +174,7 @@ describe("a selected object's Hancom keys (개체를 선택한 상태에서)", (
     expect(objects.map((c) => [c.paraIdx, c.controlIdx, c.type])).toEqual([
       [2, 0, 'group'],
       [2, 1, 'shape'],
+      [3, 0, 'shape'],
       [9, 0, 'image'],
     ])
   })
@@ -284,9 +302,17 @@ describe("a selected object's Hancom keys (개체를 선택한 상태에서)", (
 })
 
 describe('Alt+click (help: 개체 선택, <Alt>로 선택)', () => {
-  // two objects over one point: a picture behind the text and a text box above it
-  const under = control(picture, { x: 0, y: 0, w: 100, h: 100, wrap: 'behindText', zOrder: 0 })
-  const over = control(textBox, { x: 50, y: 50, w: 100, h: 100, zOrder: 3 })
+  // two objects over one point: a picture behind the text (plane 1 in @rhwp/core) and a text box above it
+  const under = control(picture, {
+    x: 0,
+    y: 0,
+    w: 100,
+    h: 100,
+    plane: 1,
+    wrap: 'behindText',
+    zOrder: 0,
+  })
+  const over = control(textBox, { x: 50, y: 50, w: 100, h: 100, plane: 2, zOrder: 3 })
 
   it('finds the objects under a point, the top one first, behind the text too', () => {
     expect(objectsAtPoint([under, over], 60, 60).map((c) => c.type)).toEqual(['shape', 'image'])
@@ -343,5 +369,308 @@ describe('Alt+click (help: 개체 선택, <Alt>로 선택)', () => {
     expect(hancomAltClickObject(ih, altClick(60, 60, { button: 2 }))).toBe(false)
     expect(hancomAltClickObject(ih, altClick(400, 400))).toBe(false)
     expect(ih.current()).toBeNull()
+  })
+
+  it('clears active cell selection mode when Alt+click selects an object', () => {
+    const ih = clickable(null)
+    const exitCellSelectionMode = vi.fn()
+    const clearCellOverlay = vi.fn()
+    Object.assign(ih.cursor, {
+      isInCellSelectionMode: () => true,
+      exitCellSelectionMode,
+    })
+    Object.assign(ih, { cellSelectionRenderer: { clear: clearCellOverlay } })
+    expect(hancomAltClickObject(ih, altClick(10, 10))).toBe(true)
+    expect(exitCellSelectionMode).toHaveBeenCalledTimes(1)
+    expect(clearCellOverlay).toHaveBeenCalledTimes(1)
+    expect(ih.current()).toMatchObject({ type: 'image' })
+  })
+
+  it('selects a real engine BehindText shape (plane 1) and ignores unresolvable master-page controls', () => {
+    const doc = HwpDocument.createEmpty()
+    doc.createShapeControl(
+      JSON.stringify({
+        sectionIdx: 0,
+        paraIdx: 0,
+        shapeType: 'rectangle',
+        width: 12000,
+        height: 8000,
+        x: 5000,
+        y: 5000,
+        textWrap: 'BehindText',
+      }),
+    )
+    const layout = JSON.parse(doc.getPageControlLayout(0))
+    const shape = layout.controls.find((c: { type: string }) => c.type === 'shape')
+    expect(shape).toBeDefined()
+    expect(shape.plane).toBe(1)
+    expect(shape.wrap).toBe('behindText')
+
+    const ih = clickable(null)
+    ih.wasm.getPageControlLayout = vi.fn(() => layout)
+    ih.getObjectProperties = (ref: Ref) =>
+      JSON.parse(doc.getShapeProperties(ref.sec, ref.ppi, ref.ci))
+
+    const cx = shape.x + shape.w / 2
+    const cy = shape.y + shape.h / 2
+    expect(hancomAltClickObject(ih, altClick(cx, cy))).toBe(true)
+    expect(ih.current()).toMatchObject({ sec: 0, ppi: 0, ci: 0, type: 'shape' })
+
+    // Master-page controls in real fixtures are emitted on plane 3 with non-body indices;
+    // Alt+click must ignore them rather than selecting an uneditable target.
+    const mpBytes = readFileSync(join(__dirname, 'fixtures', 'master-page-duplex-both.hwpx'))
+    const mpDoc = new HwpDocument(mpBytes)
+    const mpLayout = JSON.parse(mpDoc.getPageControlLayout(0))
+    const mpShape = mpLayout.controls.find((c: { type: string }) => c.type === 'shape')
+    expect(mpShape).toBeDefined()
+
+    const mpIh = clickable(null)
+    mpIh.wasm.getPageControlLayout = vi.fn(() => mpLayout)
+    mpIh.getObjectProperties = (ref: Ref) =>
+      ref.type === 'image'
+        ? JSON.parse(mpDoc.getPictureProperties(ref.sec, ref.ppi, ref.ci))
+        : JSON.parse(mpDoc.getShapeProperties(ref.sec, ref.ppi, ref.ci))
+    expect(
+      hancomAltClickObject(mpIh, altClick(mpShape.x + mpShape.w / 2, mpShape.y + mpShape.h / 2)),
+    ).toBe(false)
+    expect(mpIh.current()).toBeNull()
+  })
+
+  it('distinguishes visible text runs from blank line-end space and rejects behind-text master-page controls', async () => {
+    const doc = HwpDocument.createEmpty()
+    doc.insertText(0, 0, 0, 'Hello world')
+    doc.splitParagraph(0, 0, 11)
+    doc.createShapeControl(
+      JSON.stringify({
+        sectionIdx: 0,
+        paraIdx: 0,
+        shapeType: 'rectangle',
+        width: 30000,
+        height: 15000,
+        x: 6000,
+        y: 5000,
+        textWrap: 'BehindText',
+      }),
+    )
+    const layout = JSON.parse(doc.getPageControlLayout(0))
+    const textLayout = JSON.parse(doc.getPageTextLayout(0))
+    const shape = layout.controls.find((c: { type: string }) => c.type === 'shape')
+    const run = textLayout.runs.find((r: { text: string }) => r.text === 'Hello world')
+    expect(shape).toMatchObject({ plane: 1, wrap: 'behindText' })
+    expect(run).toBeDefined()
+
+    const bodyIh = {
+      getObjectProperties: (ref: Ref) =>
+        JSON.parse(doc.getShapeProperties(ref.sec, ref.ppi, ref.ci)),
+    }
+    expect(isResolvableBodyObject(bodyIh, shape)).toBe(true)
+    // Click directly on visible text -> text wins
+    expect(pointHitsVisibleText(textLayout, run.x + 15, run.y + run.h / 2)).toBe(true)
+    // Click in blank space to the right of the line or on the empty paragraph below -> behind-text shape wins
+    expect(pointHitsVisibleText(textLayout, run.x + run.w + 40, run.y + run.h / 2)).toBe(false)
+    expect(pointHitsVisibleText(textLayout, run.x + 15, run.y + run.h + 30)).toBe(false)
+
+    // Master-page BehindText control also emits plane 1 + wrap='behindText', so body lookup
+    // must still reject it to avoid selecting an uneditable master-page decoration.
+    const mpBytes = readFileSync(join(__dirname, 'fixtures', 'master-page-duplex-both.hwpx'))
+    const zip = await JSZip.loadAsync(mpBytes)
+    const xml = await zip.file('Contents/masterpage0.xml')!.async('string')
+    zip.file('Contents/masterpage0.xml', xml.replaceAll('IN_FRONT_OF_TEXT', 'BEHIND_TEXT'))
+    const mpBehindDoc = new HwpDocument(await zip.generateAsync({ type: 'uint8array' }))
+    const mpBehindLayout = JSON.parse(mpBehindDoc.getPageControlLayout(0))
+    const mpBehindShape = mpBehindLayout.controls.find((c: { type: string }) => c.type === 'shape')
+    expect(mpBehindShape).toMatchObject({ plane: 1, wrap: 'behindText' })
+
+    const mpBehindIh = clickable(null)
+    mpBehindIh.wasm.getPageControlLayout = vi.fn(() => mpBehindLayout)
+    mpBehindIh.getObjectProperties = (ref: Ref) =>
+      ref.type === 'image'
+        ? JSON.parse(mpBehindDoc.getPictureProperties(ref.sec, ref.ppi, ref.ci))
+        : JSON.parse(mpBehindDoc.getShapeProperties(ref.sec, ref.ppi, ref.ci))
+    expect(isResolvableBodyObject(mpBehindIh, mpBehindShape)).toBe(false)
+    expect(
+      hancomAltClickObject(
+        mpBehindIh,
+        altClick(mpBehindShape.x + mpBehindShape.w / 2, mpBehindShape.y + mpBehindShape.h / 2),
+      ),
+    ).toBe(false)
+    expect(mpBehindIh.current()).toBeNull()
+  })
+
+  it('orders multi-selected objects descending so deleting all of them in one snapshot succeeds and undoes cleanly', () => {
+    const doc = HwpDocument.createEmpty()
+    doc.insertText(0, 0, 0, 'First')
+    doc.splitParagraph(0, 0, 5)
+    doc.insertText(0, 1, 0, 'Second')
+    for (const [paraIdx, x] of [
+      [0, 5000],
+      [0, 18000],
+      [1, 5000],
+    ] as const) {
+      doc.createShapeControl(
+        JSON.stringify({
+          sectionIdx: 0,
+          paraIdx,
+          shapeType: 'rectangle',
+          width: 8000,
+          height: 6000,
+          x,
+          y: 5000,
+          textWrap: 'InFrontOfText',
+        }),
+      )
+    }
+
+    const beforeBytes = doc.exportHwp()
+    const beforeShapes = JSON.parse(doc.getPageControlLayout(0)).controls.filter(
+      (c: { type: string }) => c.type === 'shape',
+    )
+    expect(beforeShapes).toHaveLength(3)
+
+    const ordered = sortObjectsForDelete([
+      { sec: 0, ppi: 0, ci: 0, type: 'shape' },
+      { sec: 0, ppi: 0, ci: 1, type: 'shape' },
+      { sec: 0, ppi: 1, ci: 0, type: 'shape' },
+      { sec: 0, ppi: 0, ci: 1, type: 'shape' },
+    ])
+    expect(ordered.map((r) => [r.ppi, r.ci])).toEqual([
+      [1, 0],
+      [0, 1],
+      [0, 0],
+    ])
+
+    for (const target of ordered) {
+      doc.deleteShapeControl(target.sec, target.ppi, target.ci)
+    }
+    const afterShapes = JSON.parse(doc.getPageControlLayout(0)).controls.filter(
+      (c: { type: string }) => c.type === 'shape',
+    )
+    expect(afterShapes).toHaveLength(0)
+
+    // Snapshot undo restores all three shapes together.
+    const restored = new HwpDocument(beforeBytes)
+    const restoredShapes = JSON.parse(restored.getPageControlLayout(0)).controls.filter(
+      (c: { type: string }) => c.type === 'shape',
+    )
+    expect(restoredShapes).toHaveLength(3)
+  })
+
+  it('passes footnote and table-cell pictures through without master-page property lookup', async () => {
+    // 1. Real table-cell picture from repository fixture (shape-in-cell-letter.hwp)
+    const cellDoc = new HwpDocument(
+      readFileSync(join(__dirname, 'fixtures', 'shape-in-cell-letter.hwp')),
+    )
+    const cellLayout = JSON.parse(cellDoc.getPageControlLayout(0))
+    const cellImg = cellLayout.controls.find(
+      (c: { type: string; cellIdx?: number }) => c.type === 'image' && c.cellIdx !== undefined,
+    )
+    expect(cellImg).toBeDefined()
+
+    const throwingLookup = vi.fn(() => {
+      throw new Error('must not look up non-master-page candidate')
+    })
+    const cellIh = clickable(null)
+    cellIh.wasm.getPageControlLayout = vi.fn(() => cellLayout)
+    cellIh.getObjectProperties = throwingLookup
+
+    expect(isResolvableBodyObject(cellIh, cellImg)).toBe(true)
+    expect(
+      hancomAltClickObject(cellIh, altClick(cellImg.x + cellImg.w / 2, cellImg.y + cellImg.h / 2)),
+    ).toBe(true)
+    expect(cellIh.current()).toMatchObject({ type: 'image', ppi: cellImg.paraIdx })
+    expect(throwingLookup).not.toHaveBeenCalled()
+
+    // 2. Real footnote picture built from repository fixture (caption-footnote-flow.hwpx)
+    const fnRaw = readFileSync(join(__dirname, 'fixtures', 'caption-footnote-flow.hwpx'))
+    const fnZip = await JSZip.loadAsync(fnRaw)
+    const sectionXml = await fnZip.file('Contents/section0.xml')!.async('string')
+    const picXml = sectionXml.match(/<hp:pic\b[\s\S]*?<\/hp:pic>/)?.[0]
+    const footNoteXml = sectionXml.match(/<hp:footNote\b[\s\S]*?<\/hp:footNote>/)?.[0]
+    expect(picXml).toBeDefined()
+    expect(footNoteXml).toBeDefined()
+    fnZip.file(
+      'Contents/section0.xml',
+      sectionXml.replace(
+        footNoteXml!,
+        footNoteXml!.replace('</hp:p>', `<hp:run charPrIDRef="0">${picXml!}</hp:run></hp:p>`),
+      ),
+    )
+    const fnDoc = new HwpDocument(await fnZip.generateAsync({ type: 'uint8array' }))
+    let fnImg: {
+      x: number
+      y: number
+      w: number
+      h: number
+      paraIdx: number
+      plane: number
+    } | null = null
+    let fnLayout: { controls: unknown[] } | null = null
+    for (let p = 0; p < fnDoc.pageCount(); p += 1) {
+      const lay = JSON.parse(fnDoc.getPageControlLayout(p))
+      const found = lay.controls.find(
+        (c: { type: string; paraIdx?: number }) =>
+          c.type === 'image' && (c.paraIdx ?? 0) >= fnDoc.getParagraphCount(0),
+      )
+      if (found) {
+        fnImg = found
+        fnLayout = lay
+        break
+      }
+    }
+    expect(fnImg).not.toBeNull()
+    expect(fnImg!.plane).toBe(2)
+
+    const fnIh = clickable(null)
+    fnIh.wasm.getPageControlLayout = vi.fn(() => fnLayout!)
+    fnIh.getObjectProperties = throwingLookup
+    expect(isResolvableBodyObject(fnIh, fnImg)).toBe(true)
+    expect(
+      hancomAltClickObject(fnIh, altClick(fnImg!.x + fnImg!.w / 2, fnImg!.y + fnImg!.h / 2)),
+    ).toBe(true)
+    expect(fnIh.current()).toMatchObject({ type: 'image', ppi: fnImg!.paraIdx })
+    expect(throwingLookup).not.toHaveBeenCalled()
+
+    // 3. Explicit noteRef, headerFooter, cellIdx-only, and plane-2 controls bypass lookup even
+    // on plane 3 or plane 1 behindText.
+    for (const candidate of [
+      {
+        type: 'image',
+        secIdx: 0,
+        paraIdx: 99,
+        controlIdx: 0,
+        plane: 3,
+        noteRef: { kind: 'footnote' },
+      },
+      {
+        type: 'shape',
+        secIdx: 0,
+        paraIdx: 99,
+        controlIdx: 0,
+        plane: 1,
+        wrap: 'behindText',
+        noteRef: { kind: 'endnote' },
+      },
+      {
+        type: 'image',
+        secIdx: 0,
+        paraIdx: 0,
+        controlIdx: 0,
+        plane: 3,
+        headerFooter: { kind: 'header' },
+      },
+      {
+        type: 'image',
+        secIdx: 0,
+        paraIdx: 2,
+        controlIdx: 0,
+        plane: 3,
+        cellIdx: 1,
+        outerTableControlIdx: 0,
+      },
+      { type: 'shape', secIdx: 0, paraIdx: 2, controlIdx: 0, plane: 2 },
+    ]) {
+      expect(isResolvableBodyObject({ getObjectProperties: throwingLookup }, candidate)).toBe(true)
+    }
+    expect(throwingLookup).not.toHaveBeenCalled()
   })
 })

@@ -20,6 +20,8 @@ export const BUILTIN_SKILL_NAMES = [
   'hwp-exam-paper',
   'hwp-worksheet',
   'school-documents',
+  'hwp-official-prose',
+  'hangeul-gosu',
   'mindmap',
   'diagram',
   'whiteboard',
@@ -44,13 +46,13 @@ const zh = {
   'builtinSkillDesc.administration-report-draft':
     '按行政安全部格式从头撰写行政文书：章节结构、Ⅰ·1·가 编号、叙述式语句、表题与通用字体。',
   'builtinSkillDesc.docx':
-    '仅在智能体窗口中可用。运行脚本，在项目文件夹中创建、修改和读取 .docx 文件。这台电脑上需要装有 Python 等程序。',
+    '仅在智能体窗口中可用。运行脚本，在项目文件夹中创建、修改和读取 .docx 文件。Python 及其所用的软件包已随应用附带。部分步骤需要这台电脑上装有 LibreOffice、pandoc 等程序。',
   'builtinSkillDesc.pptx':
-    '仅在智能体窗口中可用。运行脚本，在项目文件夹中创建、修改和读取 .pptx 文件。这台电脑上需要装有 Python 等程序。',
+    '仅在智能体窗口中可用。运行脚本，在项目文件夹中创建、修改和读取 .pptx 文件。Python 及其所用的软件包已随应用附带。部分步骤需要这台电脑上装有 LibreOffice、Poppler 等程序。',
   'builtinSkillDesc.xlsx':
-    '仅在智能体窗口中可用。运行脚本，在项目文件夹中创建和修改 .xlsx 文件，并重新计算公式。这台电脑上需要装有 Python 等程序。',
+    '仅在智能体窗口中可用。运行脚本，在项目文件夹中创建和修改 .xlsx 文件，并重新计算公式。Python 及其所用的软件包已随应用附带。部分步骤需要这台电脑上装有 LibreOffice 等程序。',
   'builtinSkillDesc.pdf':
-    '仅在智能体窗口中可用。运行脚本，在项目文件夹中读取、合并和拆分 .pdf 文件，并填写表单。这台电脑上需要装有 Python 等程序。',
+    '仅在智能体窗口中可用。运行脚本，在项目文件夹中读取、合并和拆分 .pdf 文件，并填写表单。Python 及其所用的软件包已随应用附带。部分步骤需要这台电脑上装有 Poppler、qpdf 等程序。',
   'builtinSkillDesc.hwp-document':
     '从头撰写 .hwp、.hwpx 文档：按报告、计划、通知、公文、会议记录选定结构，用公文语体撰写，最后进行检查。',
   'builtinSkillDesc.hwp-exam-paper':
@@ -59,6 +61,10 @@ const zh = {
     '用韩文文档制作形成性评价卷、学习单和小测验：每道题对应一个学习目标，错误选项反映常见误解，A4 版面带姓名栏和答题线，最后一页附答案并说明每个错误选项错在哪里。',
   'builtinSkillDesc.school-documents':
     '用韩文文档撰写学校行政文书：呈批件与公文、计划书、家长通知书、结果报告、会议记录等。询问所需事实，未知内容留作 ○○，按规定书写日期、时间、金额和附件，并核对预算表的计算。',
+  'builtinSkillDesc.hwp-official-prose':
+    '按照韩国行政安全部的《行政业务运营手册》撰写和润色公文、呈批件、通知、内部报告的文句与书写规范。',
+  'builtinSkillDesc.hangeul-gosu':
+    '制作韩文（.hwpx）文档：报告、计划书、公文、通知、简报、学习单等，排版讲究；也能填写收到的表格，并检查措辞、数字和打印效果。所需程序已随本应用附带，无需另外安装。',
   'builtinSkillDesc.mindmap':
     '根据主题或资料制作思维导图：均衡地设 3 到 7 个主分支，标题简短、说明放在备注里，最后检查结构。',
   'builtinSkillDesc.diagram':
@@ -102,13 +108,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       'Writes an administrative report from scratch in the ministry format: sections, the Ⅰ·1·가 numbering, prose, table titles and compatible fonts.',
     'builtinSkillDesc.docx':
-      'Works only in the agent window. Runs scripts to create, edit and read .docx files in the project folder. Python and other programs must be installed on this PC.',
+      'Works only in the agent window. Runs scripts to create, edit and read .docx files in the project folder. Python and the packages it uses come with the app. Some steps need LibreOffice or pandoc installed on this PC.',
     'builtinSkillDesc.pptx':
-      'Works only in the agent window. Runs scripts to create, edit and read .pptx files in the project folder. Python and other programs must be installed on this PC.',
+      'Works only in the agent window. Runs scripts to create, edit and read .pptx files in the project folder. Python and the packages it uses come with the app. Some steps need LibreOffice or Poppler installed on this PC.',
     'builtinSkillDesc.xlsx':
-      'Works only in the agent window. Runs scripts to create and edit .xlsx files in the project folder and recalculate their formulas. Python and other programs must be installed on this PC.',
+      'Works only in the agent window. Runs scripts to create and edit .xlsx files in the project folder and recalculate their formulas. Python and the packages it uses come with the app. Some steps need LibreOffice installed on this PC.',
     'builtinSkillDesc.pdf':
-      'Works only in the agent window. Runs scripts to read, merge and split .pdf files in the project folder and fill in forms. Python and other programs must be installed on this PC.',
+      'Works only in the agent window. Runs scripts to read, merge and split .pdf files in the project folder and fill in forms. Python and the packages it uses come with the app. Some steps need Poppler or qpdf installed on this PC.',
     'builtinSkillDesc.hwp-document':
       'Writes a new .hwp or .hwpx document from scratch: picks the parts for a report, plan, notice, official letter or minutes, writes it in document style, and checks it at the end.',
     'builtinSkillDesc.hwp-exam-paper':
@@ -117,6 +123,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Makes a formative quiz, worksheet or quiz sheet in Hangul: questions tied to learning goals, wrong choices that reveal misunderstandings, an A4 layout with a name line and answer lines, and an answer page that explains each wrong choice.',
     'builtinSkillDesc.school-documents':
       'Writes school office documents in Hangul (drafts and official letters, plans, letters to parents, result reports, minutes): asks for the facts each needs, leaves unknowns as ○○, writes dates, times, sums and attachments by the official rules and checks budget sums.',
+    'builtinSkillDesc.hwp-official-prose':
+      'Writes and polishes the wording and notation of Korean official documents (official letters, drafts, notices, internal reports) by the Ministry of the Interior and Safety handbook.',
+    'builtinSkillDesc.hangeul-gosu':
+      'Makes Hangul (.hwpx) documents with a designed layout: reports, plans, official letters, notices, newsletters and worksheets. It also fills in forms you received and checks wording, numbers and print. Everything it needs comes with the app, so there is nothing else to install.',
     'builtinSkillDesc.mindmap':
       'Builds a mind map from a topic or material: three to seven balanced main branches, short titles with the detail in notes, and a structure check at the end.',
     'builtinSkillDesc.diagram':
@@ -151,13 +161,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       '行政文書を最初から行政安全部の形式で書きます。節構成、Ⅰ・1・가の番号、叙述式の文章、表の題名と通用するフォント。',
     'builtinSkillDesc.docx':
-      'エージェントのウィンドウでのみ使えます。スクリプトを実行して、プロジェクトのフォルダーの .docx ファイルを作成・編集・読み取りします。この PC に Python などのプログラムが入っている必要があります。',
+      'エージェントのウィンドウでのみ使えます。スクリプトを実行して、プロジェクトのフォルダーの .docx ファイルを作成・編集・読み取りします。Python と使うパッケージはアプリに含まれています。一部の手順では、この PC に LibreOffice、pandoc などのプログラムが入っている必要があります。',
     'builtinSkillDesc.pptx':
-      'エージェントのウィンドウでのみ使えます。スクリプトを実行して、プロジェクトのフォルダーの .pptx ファイルを作成・編集・読み取りします。この PC に Python などのプログラムが入っている必要があります。',
+      'エージェントのウィンドウでのみ使えます。スクリプトを実行して、プロジェクトのフォルダーの .pptx ファイルを作成・編集・読み取りします。Python と使うパッケージはアプリに含まれています。一部の手順では、この PC に LibreOffice、Poppler などのプログラムが入っている必要があります。',
     'builtinSkillDesc.xlsx':
-      'エージェントのウィンドウでのみ使えます。スクリプトを実行して、プロジェクトのフォルダーの .xlsx ファイルを作成・編集し、数式を再計算します。この PC に Python などのプログラムが入っている必要があります。',
+      'エージェントのウィンドウでのみ使えます。スクリプトを実行して、プロジェクトのフォルダーの .xlsx ファイルを作成・編集し、数式を再計算します。Python と使うパッケージはアプリに含まれています。一部の手順では、この PC に LibreOffice などのプログラムが入っている必要があります。',
     'builtinSkillDesc.pdf':
-      'エージェントのウィンドウでのみ使えます。スクリプトを実行して、プロジェクトのフォルダーの .pdf ファイルを読み取り、結合・分割し、フォームに入力します。この PC に Python などのプログラムが入っている必要があります。',
+      'エージェントのウィンドウでのみ使えます。スクリプトを実行して、プロジェクトのフォルダーの .pdf ファイルを読み取り、結合・分割し、フォームに入力します。Python と使うパッケージはアプリに含まれています。一部の手順では、この PC に Poppler、qpdf などのプログラムが入っている必要があります。',
     'builtinSkillDesc.hwp-document':
       '.hwp・.hwpx の文書を最初から書きます。報告書・計画書・案内文・公文書・議事録に合った構成を選び、文書の文体で書き、最後に点検します。',
     'builtinSkillDesc.hwp-exam-paper':
@@ -166,6 +176,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       '形成的評価シート・学習プリント・小テストをハングル文書で作ります。学習目標ごとに問題を置き、誤概念が分かる誤答選択肢を書き、氏名欄と解答線のある A4 紙面と、誤答の理由まで書いた解答ページを作ります。',
     'builtinSkillDesc.school-documents':
       '学校で作る起案文・公文書、計画書、家庭通信、結果報告書、会議録などをハングル文書で書きます。必要な事実を尋ね、分からない値は ○○ で空け、日付・時刻・金額・添付を規定どおりに書き、予算表の計算を確かめます。',
+    'builtinSkillDesc.hwp-official-prose':
+      '韓国行政安全部の「行政業務運営便覧」に沿って、公文・起案文・案内文・内部報告の文章と表記を書き、整えます。',
+    'builtinSkillDesc.hangeul-gosu':
+      '報告書・計画書・公文・お知らせ・学級通信・学習プリントなどのハングル文書（.hwpx）を、整ったレイアウトで作ります。受け取った様式への記入や、文章・数値・印刷の点検もします。必要なものはアプリに含まれているため、追加のインストールはいりません。',
     'builtinSkillDesc.mindmap':
       'テーマや資料からマインドマップを作ります。主な枝を 3〜7 本でバランスよく取り、タイトルは短く、説明はノートに置き、最後に構成を点検します。',
     'builtinSkillDesc.diagram':
@@ -201,13 +215,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       '행안부 형식으로 행정문서를 처음부터 씁니다. 절 구성, Ⅰ·1·가 번호, 서술식 문장, 표 제목과 호환 글꼴.',
     'builtinSkillDesc.docx':
-      '에이전트 창에서만 쓸 수 있습니다. 스크립트를 실행해 프로젝트 폴더의 .docx 파일을 만들고 고치고 읽습니다. 이 PC에 Python 같은 프로그램이 설치되어 있어야 합니다.',
+      '에이전트 창에서만 쓸 수 있습니다. 스크립트를 실행해 프로젝트 폴더의 .docx 파일을 만들고 고치고 읽습니다. Python과 필요한 패키지는 앱에 들어 있습니다. 일부 단계는 이 PC에 LibreOffice, pandoc 같은 프로그램이 설치되어 있어야 합니다.',
     'builtinSkillDesc.pptx':
-      '에이전트 창에서만 쓸 수 있습니다. 스크립트를 실행해 프로젝트 폴더의 .pptx 파일을 만들고 고치고 읽습니다. 이 PC에 Python 같은 프로그램이 설치되어 있어야 합니다.',
+      '에이전트 창에서만 쓸 수 있습니다. 스크립트를 실행해 프로젝트 폴더의 .pptx 파일을 만들고 고치고 읽습니다. Python과 필요한 패키지는 앱에 들어 있습니다. 일부 단계는 이 PC에 LibreOffice, Poppler 같은 프로그램이 설치되어 있어야 합니다.',
     'builtinSkillDesc.xlsx':
-      '에이전트 창에서만 쓸 수 있습니다. 스크립트를 실행해 프로젝트 폴더의 .xlsx 파일을 만들고 고치고 수식을 다시 계산합니다. 이 PC에 Python 같은 프로그램이 설치되어 있어야 합니다.',
+      '에이전트 창에서만 쓸 수 있습니다. 스크립트를 실행해 프로젝트 폴더의 .xlsx 파일을 만들고 고치고 수식을 다시 계산합니다. Python과 필요한 패키지는 앱에 들어 있습니다. 일부 단계는 이 PC에 LibreOffice 같은 프로그램이 설치되어 있어야 합니다.',
     'builtinSkillDesc.pdf':
-      '에이전트 창에서만 쓸 수 있습니다. 스크립트를 실행해 프로젝트 폴더의 .pdf 파일을 읽고 합치고 나누고 양식을 채웁니다. 이 PC에 Python 같은 프로그램이 설치되어 있어야 합니다.',
+      '에이전트 창에서만 쓸 수 있습니다. 스크립트를 실행해 프로젝트 폴더의 .pdf 파일을 읽고 합치고 나누고 양식을 채웁니다. Python과 필요한 패키지는 앱에 들어 있습니다. 일부 단계는 이 PC에 Poppler, qpdf 같은 프로그램이 설치되어 있어야 합니다.',
     'builtinSkillDesc.hwp-document':
       '한글 문서(.hwp, .hwpx)를 처음부터 씁니다. 보고서·계획서·안내문·공문·회의록에 맞는 짜임을 고르고, 문서 문체로 쓴 뒤 마지막에 점검합니다.',
     'builtinSkillDesc.hwp-exam-paper':
@@ -216,6 +230,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       '형성평가지·학습지·퀴즈를 한글 문서로 만듭니다. 학습 목표마다 문항을 두고 오개념을 드러내는 오답 선지를 쓰며, 이름 칸과 답 줄을 갖춘 A4 지면과 오답 이유까지 적은 정답 쪽을 만듭니다.',
     'builtinSkillDesc.school-documents':
       '학교에서 쓰는 기안문·공문, 계획서, 가정통신문, 결과 보고서, 회의록 등을 한글 문서로 씁니다. 필요한 사실을 묻고, 모르는 값은 ○○로 비우며, 날짜·시각·금액·붙임을 규정대로 적고 예산표 셈을 점검합니다.',
+    'builtinSkillDesc.hwp-official-prose':
+      '행정안전부 「행정업무운영 편람」에 맞추어 공문·기안문·안내문·내부 보고서의 문장과 표기를 쓰고 다듬습니다.',
+    'builtinSkillDesc.hangeul-gosu':
+      '보고서·계획서·공문·안내문·소식지·활동지 같은 한글 문서(.hwpx)를 짜임새 있는 디자인으로 만듭니다. 받은 양식에 내용을 채우고, 문장·수치·인쇄까지 점검합니다. 필요한 프로그램이 앱에 들어 있어 따로 설치할 것이 없습니다.',
     'builtinSkillDesc.mindmap':
       '주제나 자료로 마인드맵을 만듭니다. 큰 가지 3~7개를 고르게 잡고, 제목은 짧게 쓰고 설명은 메모에 두며, 마지막에 짜임을 점검합니다.',
     'builtinSkillDesc.diagram':
@@ -251,13 +269,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       'Rédige un rapport administratif de zéro au format du ministère : sections, numérotation Ⅰ·1·가, phrases rédigées, titres de tableaux et polices disponibles partout.',
     'builtinSkillDesc.docx':
-      'Fonctionne uniquement dans la fenêtre Agent. Exécute des scripts pour créer, modifier et lire des fichiers .docx dans le dossier du projet. Python et d’autres programmes doivent être installés sur ce PC.',
+      'Fonctionne uniquement dans la fenêtre Agent. Exécute des scripts pour créer, modifier et lire des fichiers .docx dans le dossier du projet. Python et les paquets nécessaires sont fournis avec l’application. Certaines étapes demandent un programme comme LibreOffice ou pandoc installé sur ce PC.',
     'builtinSkillDesc.pptx':
-      'Fonctionne uniquement dans la fenêtre Agent. Exécute des scripts pour créer, modifier et lire des fichiers .pptx dans le dossier du projet. Python et d’autres programmes doivent être installés sur ce PC.',
+      'Fonctionne uniquement dans la fenêtre Agent. Exécute des scripts pour créer, modifier et lire des fichiers .pptx dans le dossier du projet. Python et les paquets nécessaires sont fournis avec l’application. Certaines étapes demandent un programme comme LibreOffice ou Poppler installé sur ce PC.',
     'builtinSkillDesc.xlsx':
-      'Fonctionne uniquement dans la fenêtre Agent. Exécute des scripts pour créer et modifier des fichiers .xlsx dans le dossier du projet et recalculer leurs formules. Python et d’autres programmes doivent être installés sur ce PC.',
+      'Fonctionne uniquement dans la fenêtre Agent. Exécute des scripts pour créer et modifier des fichiers .xlsx dans le dossier du projet et recalculer leurs formules. Python et les paquets nécessaires sont fournis avec l’application. Certaines étapes demandent un programme comme LibreOffice installé sur ce PC.',
     'builtinSkillDesc.pdf':
-      'Fonctionne uniquement dans la fenêtre Agent. Exécute des scripts pour lire, fusionner et diviser des fichiers .pdf dans le dossier du projet et remplir des formulaires. Python et d’autres programmes doivent être installés sur ce PC.',
+      'Fonctionne uniquement dans la fenêtre Agent. Exécute des scripts pour lire, fusionner et diviser des fichiers .pdf dans le dossier du projet et remplir des formulaires. Python et les paquets nécessaires sont fournis avec l’application. Certaines étapes demandent un programme comme Poppler ou qpdf installé sur ce PC.',
     'builtinSkillDesc.hwp-document':
       'Rédige un nouveau document .hwp ou .hwpx à partir de zéro : choisit la structure d’un rapport, d’un plan, d’un avis, d’une lettre officielle ou d’un compte rendu, écrit dans le style du document et vérifie le résultat.',
     'builtinSkillDesc.hwp-exam-paper':
@@ -266,6 +284,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Crée en document Hangul une évaluation formative, une fiche d’exercices ou un quiz : des questions liées aux objectifs d’apprentissage, des distracteurs qui révèlent les erreurs de compréhension, une mise en page A4 avec ligne de nom et lignes de réponse, et une page de corrigé qui explique chaque mauvais choix.',
     'builtinSkillDesc.school-documents':
       'Rédige en document Hangul les documents administratifs d’une école (projets de décision et lettres officielles, plans, lettres aux parents, comptes rendus, procès-verbaux) : demande les faits nécessaires, laisse les inconnues en ○○, écrit dates, heures, montants et pièces jointes selon les règles officielles et vérifie les calculs du budget.',
+    'builtinSkillDesc.hwp-official-prose':
+      "Rédige et corrige le style et les conventions d'écriture des documents administratifs coréens (courriers officiels, projets, avis, rapports internes) selon le manuel du ministère coréen de l'Intérieur et de la Sécurité.",
+    'builtinSkillDesc.hangeul-gosu':
+      "Crée des documents Hangul (.hwpx) soigneusement mis en page : rapports, plans, courriers officiels, avis, bulletins et fiches d'activité. Remplit aussi les formulaires reçus et vérifie le texte, les chiffres et l'impression. Tout ce qu'il faut est fourni avec l'application : rien d'autre à installer.",
     'builtinSkillDesc.mindmap':
       'Construit une carte mentale à partir d’un sujet ou de documents : trois à sept branches principales équilibrées, des titres courts avec le détail dans les notes, et une vérification de la structure à la fin.',
     'builtinSkillDesc.diagram':
@@ -301,13 +323,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       'Schreibt einen Verwaltungsbericht von Grund auf im Format des Ministeriums: Abschnitte, Nummerierung Ⅰ·1·가, Fließtext, Tabellenüberschriften und verfügbare Schriften.',
     'builtinSkillDesc.docx':
-      'Funktioniert nur im Agent-Fenster. Führt Skripte aus, um .docx-Dateien im Projektordner zu erstellen, zu bearbeiten und zu lesen. Auf diesem PC müssen Python und weitere Programme installiert sein.',
+      'Funktioniert nur im Agent-Fenster. Führt Skripte aus, um .docx-Dateien im Projektordner zu erstellen, zu bearbeiten und zu lesen. Python und die nötigen Pakete sind in der App enthalten. Für manche Schritte werden Programme wie LibreOffice oder pandoc auf diesem PC benötigt.',
     'builtinSkillDesc.pptx':
-      'Funktioniert nur im Agent-Fenster. Führt Skripte aus, um .pptx-Dateien im Projektordner zu erstellen, zu bearbeiten und zu lesen. Auf diesem PC müssen Python und weitere Programme installiert sein.',
+      'Funktioniert nur im Agent-Fenster. Führt Skripte aus, um .pptx-Dateien im Projektordner zu erstellen, zu bearbeiten und zu lesen. Python und die nötigen Pakete sind in der App enthalten. Für manche Schritte werden Programme wie LibreOffice oder Poppler auf diesem PC benötigt.',
     'builtinSkillDesc.xlsx':
-      'Funktioniert nur im Agent-Fenster. Führt Skripte aus, um .xlsx-Dateien im Projektordner zu erstellen und zu bearbeiten und ihre Formeln neu zu berechnen. Auf diesem PC müssen Python und weitere Programme installiert sein.',
+      'Funktioniert nur im Agent-Fenster. Führt Skripte aus, um .xlsx-Dateien im Projektordner zu erstellen und zu bearbeiten und ihre Formeln neu zu berechnen. Python und die nötigen Pakete sind in der App enthalten. Für manche Schritte werden Programme wie LibreOffice auf diesem PC benötigt.',
     'builtinSkillDesc.pdf':
-      'Funktioniert nur im Agent-Fenster. Führt Skripte aus, um .pdf-Dateien im Projektordner zu lesen, zusammenzuführen und zu teilen und Formulare auszufüllen. Auf diesem PC müssen Python und weitere Programme installiert sein.',
+      'Funktioniert nur im Agent-Fenster. Führt Skripte aus, um .pdf-Dateien im Projektordner zu lesen, zusammenzuführen und zu teilen und Formulare auszufüllen. Python und die nötigen Pakete sind in der App enthalten. Für manche Schritte werden Programme wie Poppler oder qpdf auf diesem PC benötigt.',
     'builtinSkillDesc.hwp-document':
       'Schreibt ein neues .hwp- oder .hwpx-Dokument von Grund auf: wählt den Aufbau für Bericht, Plan, Mitteilung, amtliches Schreiben oder Protokoll, schreibt im Dokumentstil und prüft das Ergebnis.',
     'builtinSkillDesc.hwp-exam-paper':
@@ -316,6 +338,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Erstellt eine formative Lernkontrolle, ein Arbeitsblatt oder ein Quiz als Hangul-Dokument: Aufgaben zu den Lernzielen, falsche Antworten, die Fehlvorstellungen zeigen, ein A4-Layout mit Namenszeile und Antwortlinien und eine Lösungsseite, die jede falsche Antwort erklärt.',
     'builtinSkillDesc.school-documents':
       'Schreibt Schulverwaltungsdokumente als Hangul-Dokument (Entwürfe und amtliche Schreiben, Pläne, Elternbriefe, Ergebnisberichte, Protokolle): fragt nach den nötigen Fakten, lässt Unbekanntes als ○○ stehen, schreibt Datum, Uhrzeit, Beträge und Anlagen nach den amtlichen Regeln und prüft die Rechnungen im Haushaltsplan.',
+    'builtinSkillDesc.hwp-official-prose':
+      'Schreibt und überarbeitet Sprache und Schreibweise koreanischer Amtsdokumente (amtliche Schreiben, Entwürfe, Mitteilungen, interne Berichte) nach dem Handbuch des koreanischen Innenministeriums.',
+    'builtinSkillDesc.hangeul-gosu':
+      'Erstellt Hangul-Dokumente (.hwpx) mit durchdachtem Layout: Berichte, Pläne, amtliche Schreiben, Mitteilungen, Rundbriefe und Arbeitsblätter. Füllt auch erhaltene Formulare aus und prüft Formulierungen, Zahlen und Druckbild. Alles Nötige ist in der App enthalten, es muss nichts zusätzlich installiert werden.',
     'builtinSkillDesc.mindmap':
       'Baut eine Mindmap aus einem Thema oder Material: drei bis sieben ausgewogene Hauptzweige, kurze Titel mit den Details in Notizen und am Ende eine Prüfung der Struktur.',
     'builtinSkillDesc.diagram':
@@ -351,13 +377,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       'Escribe un informe administrativo desde cero con el formato del ministerio: secciones, numeración Ⅰ·1·가, frases redactadas, títulos de tablas y fuentes disponibles.',
     'builtinSkillDesc.docx':
-      'Solo funciona en la ventana del agente. Ejecuta scripts para crear, editar y leer archivos .docx en la carpeta del proyecto. Este PC debe tener instalados Python y otros programas.',
+      'Solo funciona en la ventana del agente. Ejecuta scripts para crear, editar y leer archivos .docx en la carpeta del proyecto. Python y los paquetes que usa vienen con la aplicación. Algunos pasos necesitan que este PC tenga instalado un programa como LibreOffice o pandoc.',
     'builtinSkillDesc.pptx':
-      'Solo funciona en la ventana del agente. Ejecuta scripts para crear, editar y leer archivos .pptx en la carpeta del proyecto. Este PC debe tener instalados Python y otros programas.',
+      'Solo funciona en la ventana del agente. Ejecuta scripts para crear, editar y leer archivos .pptx en la carpeta del proyecto. Python y los paquetes que usa vienen con la aplicación. Algunos pasos necesitan que este PC tenga instalado un programa como LibreOffice o Poppler.',
     'builtinSkillDesc.xlsx':
-      'Solo funciona en la ventana del agente. Ejecuta scripts para crear y editar archivos .xlsx en la carpeta del proyecto y recalcular sus fórmulas. Este PC debe tener instalados Python y otros programas.',
+      'Solo funciona en la ventana del agente. Ejecuta scripts para crear y editar archivos .xlsx en la carpeta del proyecto y recalcular sus fórmulas. Python y los paquetes que usa vienen con la aplicación. Algunos pasos necesitan que este PC tenga instalado un programa como LibreOffice.',
     'builtinSkillDesc.pdf':
-      'Solo funciona en la ventana del agente. Ejecuta scripts para leer, combinar y dividir archivos .pdf en la carpeta del proyecto y rellenar formularios. Este PC debe tener instalados Python y otros programas.',
+      'Solo funciona en la ventana del agente. Ejecuta scripts para leer, combinar y dividir archivos .pdf en la carpeta del proyecto y rellenar formularios. Python y los paquetes que usa vienen con la aplicación. Algunos pasos necesitan que este PC tenga instalado un programa como Poppler o qpdf.',
     'builtinSkillDesc.hwp-document':
       'Redacta un documento .hwp o .hwpx nuevo desde cero: elige la estructura de un informe, plan, aviso, oficio o acta, escribe en el estilo del documento y revisa el resultado.',
     'builtinSkillDesc.hwp-exam-paper':
@@ -366,6 +392,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Crea en documento Hangul una evaluación formativa, una ficha de trabajo o un cuestionario: preguntas ligadas a los objetivos de aprendizaje, opciones incorrectas que revelan errores de comprensión, un diseño A4 con línea para el nombre y líneas de respuesta, y una página de soluciones que explica cada opción incorrecta.',
     'builtinSkillDesc.school-documents':
       'Redacta en documento Hangul los documentos administrativos de una escuela (borradores y cartas oficiales, planes, circulares a las familias, informes de resultados, actas): pide los datos necesarios, deja lo desconocido como ○○, escribe fechas, horas, importes y anexos según las normas oficiales y comprueba las cuentas del presupuesto.',
+    'builtinSkillDesc.hwp-official-prose':
+      'Redacta y pule el estilo y la notación de los documentos oficiales coreanos (oficios, borradores, avisos, informes internos) según el manual del Ministerio del Interior y Seguridad de Corea.',
+    'builtinSkillDesc.hangeul-gosu':
+      'Crea documentos Hangul (.hwpx) con un diseño cuidado: informes, planes, oficios, avisos, boletines y fichas de actividades. También rellena los formularios recibidos y revisa la redacción, las cifras y la impresión. Todo lo necesario viene con la aplicación, así que no hay que instalar nada más.',
     'builtinSkillDesc.mindmap':
       'Construye un mapa mental a partir de un tema o de materiales: de tres a siete ramas principales equilibradas, títulos cortos con el detalle en las notas y una revisión de la estructura al final.',
     'builtinSkillDesc.diagram':
@@ -401,13 +431,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       'เขียนรายงานราชการตั้งแต่ต้นตามรูปแบบกระทรวง: โครง sections ลำดับเลข Ⅰ·1·가 ประโยคบรรยาย หัวตาราง และฟอนต์ที่ใช้ได้ทั่วไป',
     'builtinSkillDesc.docx':
-      'ใช้ได้เฉพาะในหน้าต่างเอเจนต์ เรียกใช้สคริปต์เพื่อสร้าง แก้ไข และอ่านไฟล์ .docx ในโฟลเดอร์โปรเจกต์ พีซีเครื่องนี้ต้องติดตั้ง Python และโปรแกรมอื่นไว้',
+      'ใช้ได้เฉพาะในหน้าต่างเอเจนต์ เรียกใช้สคริปต์เพื่อสร้าง แก้ไข และอ่านไฟล์ .docx ในโฟลเดอร์โปรเจกต์ Python และแพ็กเกจที่ใช้มาพร้อมกับแอปแล้ว บางขั้นตอนต้องติดตั้งโปรแกรมอย่าง LibreOffice หรือ pandoc ไว้ในพีซีเครื่องนี้',
     'builtinSkillDesc.pptx':
-      'ใช้ได้เฉพาะในหน้าต่างเอเจนต์ เรียกใช้สคริปต์เพื่อสร้าง แก้ไข และอ่านไฟล์ .pptx ในโฟลเดอร์โปรเจกต์ พีซีเครื่องนี้ต้องติดตั้ง Python และโปรแกรมอื่นไว้',
+      'ใช้ได้เฉพาะในหน้าต่างเอเจนต์ เรียกใช้สคริปต์เพื่อสร้าง แก้ไข และอ่านไฟล์ .pptx ในโฟลเดอร์โปรเจกต์ Python และแพ็กเกจที่ใช้มาพร้อมกับแอปแล้ว บางขั้นตอนต้องติดตั้งโปรแกรมอย่าง LibreOffice หรือ Poppler ไว้ในพีซีเครื่องนี้',
     'builtinSkillDesc.xlsx':
-      'ใช้ได้เฉพาะในหน้าต่างเอเจนต์ เรียกใช้สคริปต์เพื่อสร้างและแก้ไขไฟล์ .xlsx ในโฟลเดอร์โปรเจกต์ และคำนวณสูตรใหม่ พีซีเครื่องนี้ต้องติดตั้ง Python และโปรแกรมอื่นไว้',
+      'ใช้ได้เฉพาะในหน้าต่างเอเจนต์ เรียกใช้สคริปต์เพื่อสร้างและแก้ไขไฟล์ .xlsx ในโฟลเดอร์โปรเจกต์ และคำนวณสูตรใหม่ Python และแพ็กเกจที่ใช้มาพร้อมกับแอปแล้ว บางขั้นตอนต้องติดตั้งโปรแกรมอย่าง LibreOffice ไว้ในพีซีเครื่องนี้',
     'builtinSkillDesc.pdf':
-      'ใช้ได้เฉพาะในหน้าต่างเอเจนต์ เรียกใช้สคริปต์เพื่ออ่าน รวม และแยกไฟล์ .pdf ในโฟลเดอร์โปรเจกต์ และกรอกแบบฟอร์ม พีซีเครื่องนี้ต้องติดตั้ง Python และโปรแกรมอื่นไว้',
+      'ใช้ได้เฉพาะในหน้าต่างเอเจนต์ เรียกใช้สคริปต์เพื่ออ่าน รวม และแยกไฟล์ .pdf ในโฟลเดอร์โปรเจกต์ และกรอกแบบฟอร์ม Python และแพ็กเกจที่ใช้มาพร้อมกับแอปแล้ว บางขั้นตอนต้องติดตั้งโปรแกรมอย่าง Poppler หรือ qpdf ไว้ในพีซีเครื่องนี้',
     'builtinSkillDesc.hwp-document':
       'เขียนเอกสาร .hwp หรือ .hwpx ใหม่ตั้งแต่ต้น โดยเลือกโครงสร้างให้เหมาะกับรายงาน แผนงาน ประกาศ หนังสือราชการ หรือรายงานการประชุม เขียนด้วยภาษาเอกสาร แล้วตรวจทานตอนท้าย',
     'builtinSkillDesc.hwp-exam-paper':
@@ -416,6 +446,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'สร้างแบบประเมินระหว่างเรียน ใบงาน หรือแบบทดสอบย่อยเป็นเอกสารฮันกึล มีข้อคำถามตามจุดประสงค์การเรียนรู้ ตัวลวงที่สะท้อนความเข้าใจผิด หน้ากระดาษ A4 พร้อมช่องชื่อและเส้นสำหรับตอบ และหน้าเฉลยที่อธิบายว่าตัวเลือกผิดแต่ละข้อผิดเพราะอะไร',
     'builtinSkillDesc.school-documents':
       'เขียนเอกสารงานธุรการของโรงเรียนเป็นเอกสารฮันกึล (ร่างเสนอและหนังสือราชการ แผนงาน จดหมายถึงผู้ปกครอง รายงานผล บันทึกการประชุม) ถามข้อเท็จจริงที่จำเป็น เว้นค่าที่ไม่รู้เป็น ○○ เขียนวันที่ เวลา จำนวนเงิน และสิ่งที่แนบตามระเบียบ และตรวจการคำนวณในตารางงบประมาณ',
+    'builtinSkillDesc.hwp-official-prose':
+      'เขียนและขัดเกลาสำนวนและการสะกดในหนังสือราชการเกาหลี (หนังสือราชการ ร่างหนังสือ ประกาศ รายงานภายใน) ตามคู่มือของกระทรวงมหาดไทยและความปลอดภัยของเกาหลี',
+    'builtinSkillDesc.hangeul-gosu':
+      'สร้างเอกสารฮันกึล (.hwpx) ที่จัดหน้าอย่างประณีต เช่น รายงาน แผนงาน หนังสือราชการ ประกาศ จดหมายข่าว และใบงาน กรอกแบบฟอร์มที่ได้รับ และตรวจถ้อยคำ ตัวเลข และการพิมพ์ สิ่งที่ต้องใช้มาพร้อมกับแอปแล้ว จึงไม่ต้องติดตั้งอะไรเพิ่ม',
     'builtinSkillDesc.mindmap':
       'สร้างแผนผังความคิดจากหัวข้อหรือเอกสาร โดยวางกิ่งหลัก 3 ถึง 7 กิ่งให้สมดุล ตั้งชื่อหัวข้อสั้น ๆ ใส่รายละเอียดไว้ในบันทึก แล้วตรวจโครงสร้างตอนท้าย',
     'builtinSkillDesc.diagram':
@@ -451,13 +485,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       'Menulis laporan administrasi dari nol dengan format kementerian: bagian, penomoran Ⅰ·1·가, kalimat naratif, judul tabel, dan font yang tersedia.',
     'builtinSkillDesc.docx':
-      'Hanya berfungsi di jendela agen. Menjalankan skrip untuk membuat, mengedit, dan membaca file .docx di folder proyek. Python dan program lain harus terpasang di PC ini.',
+      'Hanya berfungsi di jendela agen. Menjalankan skrip untuk membuat, mengedit, dan membaca file .docx di folder proyek. Python dan paket yang dipakainya sudah disertakan dalam aplikasi. Beberapa langkah memerlukan program seperti LibreOffice atau pandoc terpasang di PC ini.',
     'builtinSkillDesc.pptx':
-      'Hanya berfungsi di jendela agen. Menjalankan skrip untuk membuat, mengedit, dan membaca file .pptx di folder proyek. Python dan program lain harus terpasang di PC ini.',
+      'Hanya berfungsi di jendela agen. Menjalankan skrip untuk membuat, mengedit, dan membaca file .pptx di folder proyek. Python dan paket yang dipakainya sudah disertakan dalam aplikasi. Beberapa langkah memerlukan program seperti LibreOffice atau Poppler terpasang di PC ini.',
     'builtinSkillDesc.xlsx':
-      'Hanya berfungsi di jendela agen. Menjalankan skrip untuk membuat dan mengedit file .xlsx di folder proyek serta menghitung ulang rumusnya. Python dan program lain harus terpasang di PC ini.',
+      'Hanya berfungsi di jendela agen. Menjalankan skrip untuk membuat dan mengedit file .xlsx di folder proyek serta menghitung ulang rumusnya. Python dan paket yang dipakainya sudah disertakan dalam aplikasi. Beberapa langkah memerlukan program seperti LibreOffice terpasang di PC ini.',
     'builtinSkillDesc.pdf':
-      'Hanya berfungsi di jendela agen. Menjalankan skrip untuk membaca, menggabungkan, dan memisahkan file .pdf di folder proyek serta mengisi formulir. Python dan program lain harus terpasang di PC ini.',
+      'Hanya berfungsi di jendela agen. Menjalankan skrip untuk membaca, menggabungkan, dan memisahkan file .pdf di folder proyek serta mengisi formulir. Python dan paket yang dipakainya sudah disertakan dalam aplikasi. Beberapa langkah memerlukan program seperti Poppler atau qpdf terpasang di PC ini.',
     'builtinSkillDesc.hwp-document':
       'Menulis dokumen .hwp atau .hwpx baru dari awal: memilih susunan untuk laporan, rencana, pengumuman, surat resmi, atau notulen, menulis dengan gaya dokumen, lalu memeriksa hasilnya.',
     'builtinSkillDesc.hwp-exam-paper':
@@ -466,6 +500,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Membuat lembar penilaian formatif, lembar kerja, atau kuis dalam dokumen Hangul: soal yang terkait dengan tujuan pembelajaran, pilihan salah yang memperlihatkan miskonsepsi, tata letak A4 dengan baris nama dan garis jawaban, serta halaman kunci jawaban yang menjelaskan setiap pilihan yang salah.',
     'builtinSkillDesc.school-documents':
       'Menulis dokumen administrasi sekolah dalam dokumen Hangul (draf dan surat resmi, rencana, surat untuk orang tua, laporan hasil, notulen): menanyakan fakta yang diperlukan, membiarkan yang belum diketahui sebagai ○○, menulis tanggal, jam, jumlah uang, dan lampiran sesuai aturan resmi, serta memeriksa hitungan anggaran.',
+    'builtinSkillDesc.hwp-official-prose':
+      'Menulis dan merapikan bahasa serta penulisan dokumen resmi Korea (surat resmi, konsep surat, pengumuman, laporan internal) sesuai buku pedoman Kementerian Dalam Negeri dan Keselamatan Korea.',
+    'builtinSkillDesc.hangeul-gosu':
+      'Membuat dokumen Hangul (.hwpx) dengan tata letak yang rapi: laporan, rencana, surat resmi, pengumuman, buletin, dan lembar kerja. Juga mengisi formulir yang Anda terima serta memeriksa kalimat, angka, dan hasil cetak. Semua yang dibutuhkan sudah ada di aplikasi, jadi tidak perlu memasang apa pun lagi.',
     'builtinSkillDesc.mindmap':
       'Menyusun peta pikiran dari topik atau bahan: tiga sampai tujuh cabang utama yang seimbang, judul singkat dengan rincian di catatan, dan pemeriksaan struktur di akhir.',
     'builtinSkillDesc.diagram':
@@ -501,13 +539,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       'Пишет административный отчёт с нуля в формате министерства: разделы, нумерация Ⅰ·1·가, связные предложения, заголовки таблиц и доступные шрифты.',
     'builtinSkillDesc.docx':
-      'Работает только в окне агента. Запускает скрипты, чтобы создавать, изменять и читать файлы .docx в папке проекта. На этом компьютере должны быть установлены Python и другие программы.',
+      'Работает только в окне агента. Запускает скрипты, чтобы создавать, изменять и читать файлы .docx в папке проекта. Python и нужные пакеты входят в приложение. Для некоторых шагов на этом компьютере должна быть установлена программа вроде LibreOffice или pandoc.',
     'builtinSkillDesc.pptx':
-      'Работает только в окне агента. Запускает скрипты, чтобы создавать, изменять и читать файлы .pptx в папке проекта. На этом компьютере должны быть установлены Python и другие программы.',
+      'Работает только в окне агента. Запускает скрипты, чтобы создавать, изменять и читать файлы .pptx в папке проекта. Python и нужные пакеты входят в приложение. Для некоторых шагов на этом компьютере должна быть установлена программа вроде LibreOffice или Poppler.',
     'builtinSkillDesc.xlsx':
-      'Работает только в окне агента. Запускает скрипты, чтобы создавать и изменять файлы .xlsx в папке проекта и пересчитывать формулы. На этом компьютере должны быть установлены Python и другие программы.',
+      'Работает только в окне агента. Запускает скрипты, чтобы создавать и изменять файлы .xlsx в папке проекта и пересчитывать формулы. Python и нужные пакеты входят в приложение. Для некоторых шагов на этом компьютере должна быть установлена программа вроде LibreOffice.',
     'builtinSkillDesc.pdf':
-      'Работает только в окне агента. Запускает скрипты, чтобы читать, объединять и разделять файлы .pdf в папке проекта и заполнять формы. На этом компьютере должны быть установлены Python и другие программы.',
+      'Работает только в окне агента. Запускает скрипты, чтобы читать, объединять и разделять файлы .pdf в папке проекта и заполнять формы. Python и нужные пакеты входят в приложение. Для некоторых шагов на этом компьютере должна быть установлена программа вроде Poppler или qpdf.',
     'builtinSkillDesc.hwp-document':
       'Пишет новый документ .hwp или .hwpx с нуля: выбирает структуру для отчёта, плана, объявления, официального письма или протокола, пишет в стиле документа и проверяет результат.',
     'builtinSkillDesc.hwp-exam-paper':
@@ -516,6 +554,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Создаёт в документе Hangul формирующий тест, рабочий лист или короткую проверочную: вопросы по учебным целям, неверные варианты, которые выявляют типичные ошибки понимания, макет A4 со строкой для имени и линиями для ответов и страницу ответов с объяснением каждого неверного варианта.',
     'builtinSkillDesc.school-documents':
       'Составляет в документе Hangul школьные служебные документы (проекты решений и официальные письма, планы, письма родителям, отчёты о результатах, протоколы): спрашивает нужные сведения, оставляет неизвестное как ○○, пишет даты, время, суммы и приложения по официальным правилам и проверяет расчёты в смете.',
+    'builtinSkillDesc.hwp-official-prose':
+      'Пишет и выправляет язык и оформление корейских официальных документов (официальные письма, проекты, объявления, внутренние отчёты) по руководству Министерства внутренних дел и безопасности Кореи.',
+    'builtinSkillDesc.hangeul-gosu':
+      'Создаёт документы Hangul (.hwpx) с продуманной вёрсткой: отчёты, планы, официальные письма, объявления, бюллетени и рабочие листы. Заполняет полученные бланки и проверяет формулировки, числа и печать. Всё нужное уже входит в приложение, ничего дополнительно устанавливать не надо.',
     'builtinSkillDesc.mindmap':
       'Строит интеллект-карту по теме или материалам: от трёх до семи уравновешенных главных ветвей, короткие заголовки с подробностями в заметках и проверка структуры в конце.',
     'builtinSkillDesc.diagram':
@@ -550,13 +592,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       'يكتب تقريراً إدارياً من الصفر بصيغة الوزارة: الأقسام، ترقيم Ⅰ·1·가، جمل سردية، عناوين الجداول وخطوط متوفرة.',
     'builtinSkillDesc.docx':
-      'يعمل في نافذة الوكيل فقط. يشغّل نصوصًا برمجية لإنشاء ملفات .docx في مجلد المشروع وتعديلها وقراءتها. يجب أن يكون Python وبرامج أخرى مثبتة على هذا الكمبيوتر.',
+      'يعمل في نافذة الوكيل فقط. يشغّل نصوصًا برمجية لإنشاء ملفات .docx في مجلد المشروع وتعديلها وقراءتها. يأتي Python والحزم التي يستخدمها مع التطبيق. وتحتاج بعض الخطوات إلى برنامج مثل LibreOffice أو pandoc مثبت على هذا الكمبيوتر.',
     'builtinSkillDesc.pptx':
-      'يعمل في نافذة الوكيل فقط. يشغّل نصوصًا برمجية لإنشاء ملفات .pptx في مجلد المشروع وتعديلها وقراءتها. يجب أن يكون Python وبرامج أخرى مثبتة على هذا الكمبيوتر.',
+      'يعمل في نافذة الوكيل فقط. يشغّل نصوصًا برمجية لإنشاء ملفات .pptx في مجلد المشروع وتعديلها وقراءتها. يأتي Python والحزم التي يستخدمها مع التطبيق. وتحتاج بعض الخطوات إلى برنامج مثل LibreOffice أو Poppler مثبت على هذا الكمبيوتر.',
     'builtinSkillDesc.xlsx':
-      'يعمل في نافذة الوكيل فقط. يشغّل نصوصًا برمجية لإنشاء ملفات .xlsx في مجلد المشروع وتعديلها وإعادة حساب صيغها. يجب أن يكون Python وبرامج أخرى مثبتة على هذا الكمبيوتر.',
+      'يعمل في نافذة الوكيل فقط. يشغّل نصوصًا برمجية لإنشاء ملفات .xlsx في مجلد المشروع وتعديلها وإعادة حساب صيغها. يأتي Python والحزم التي يستخدمها مع التطبيق. وتحتاج بعض الخطوات إلى برنامج مثل LibreOffice مثبت على هذا الكمبيوتر.',
     'builtinSkillDesc.pdf':
-      'يعمل في نافذة الوكيل فقط. يشغّل نصوصًا برمجية لقراءة ملفات .pdf في مجلد المشروع ودمجها وتقسيمها وتعبئة النماذج. يجب أن يكون Python وبرامج أخرى مثبتة على هذا الكمبيوتر.',
+      'يعمل في نافذة الوكيل فقط. يشغّل نصوصًا برمجية لقراءة ملفات .pdf في مجلد المشروع ودمجها وتقسيمها وتعبئة النماذج. يأتي Python والحزم التي يستخدمها مع التطبيق. وتحتاج بعض الخطوات إلى برنامج مثل Poppler أو qpdf مثبت على هذا الكمبيوتر.',
     'builtinSkillDesc.hwp-document':
       'يكتب مستند .hwp أو .hwpx جديدًا من البداية: يختار بنية التقرير أو الخطة أو الإعلان أو الخطاب الرسمي أو محضر الاجتماع، ويكتب بأسلوب المستندات، ثم يراجع النتيجة.',
     'builtinSkillDesc.hwp-exam-paper':
@@ -565,6 +607,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'ينشئ في مستند هانغل اختبارًا تكوينيًا أو ورقة عمل أو اختبارًا قصيرًا: أسئلة مرتبطة بأهداف التعلّم، وخيارات خاطئة تكشف المفاهيم الخاطئة، وتخطيطًا بحجم A4 مع سطر للاسم وأسطر للإجابة، وصفحة إجابات تشرح سبب خطأ كل خيار.',
     'builtinSkillDesc.school-documents':
       'يكتب مستندات الإدارة المدرسية في مستند هانغل (مسودات القرارات والرسائل الرسمية، والخطط، ورسائل أولياء الأمور، وتقارير النتائج، ومحاضر الاجتماعات): يسأل عن الحقائق اللازمة، ويترك المجهول على شكل ○○، ويكتب التواريخ والأوقات والمبالغ والمرفقات وفق القواعد الرسمية، ويتحقق من حسابات جدول الميزانية.',
+    'builtinSkillDesc.hwp-official-prose':
+      'يكتب وينقّح أسلوب المستندات الرسمية الكورية وقواعد كتابتها (المراسلات الرسمية والمسودات والإعلانات والتقارير الداخلية) وفق دليل وزارة الداخلية والسلامة الكورية.',
+    'builtinSkillDesc.hangeul-gosu':
+      'ينشئ مستندات هانغول (.hwpx) بتصميم متقن: تقارير وخطط ومراسلات رسمية وإعلانات ونشرات وأوراق عمل. ويملأ النماذج التي تصلك ويتحقق من الصياغة والأرقام والطباعة. كل ما يحتاجه مضمّن في التطبيق، فلا حاجة إلى تثبيت أي شيء آخر.',
     'builtinSkillDesc.mindmap':
       'ينشئ خريطة ذهنية من موضوع أو مواد: من ثلاثة إلى سبعة فروع رئيسية متوازنة، وعناوين قصيرة مع وضع التفاصيل في الملاحظات، ثم يراجع البنية في النهاية.',
     'builtinSkillDesc.diagram':
@@ -600,13 +646,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       'Escreve um relatório administrativo do zero no formato do ministério: seções, numeração Ⅰ·1·가, frases corridas, títulos de tabelas e fontes disponíveis.',
     'builtinSkillDesc.docx':
-      'Funciona só na janela do agente. Executa scripts para criar, editar e ler arquivos .docx na pasta do projeto. Este PC precisa ter o Python e outros programas instalados.',
+      'Funciona só na janela do agente. Executa scripts para criar, editar e ler arquivos .docx na pasta do projeto. O Python e os pacotes que ele usa vêm com o aplicativo. Algumas etapas precisam de um programa como LibreOffice ou pandoc instalado neste PC.',
     'builtinSkillDesc.pptx':
-      'Funciona só na janela do agente. Executa scripts para criar, editar e ler arquivos .pptx na pasta do projeto. Este PC precisa ter o Python e outros programas instalados.',
+      'Funciona só na janela do agente. Executa scripts para criar, editar e ler arquivos .pptx na pasta do projeto. O Python e os pacotes que ele usa vêm com o aplicativo. Algumas etapas precisam de um programa como LibreOffice ou Poppler instalado neste PC.',
     'builtinSkillDesc.xlsx':
-      'Funciona só na janela do agente. Executa scripts para criar e editar arquivos .xlsx na pasta do projeto e recalcular as fórmulas. Este PC precisa ter o Python e outros programas instalados.',
+      'Funciona só na janela do agente. Executa scripts para criar e editar arquivos .xlsx na pasta do projeto e recalcular as fórmulas. O Python e os pacotes que ele usa vêm com o aplicativo. Algumas etapas precisam de um programa como LibreOffice instalado neste PC.',
     'builtinSkillDesc.pdf':
-      'Funciona só na janela do agente. Executa scripts para ler, juntar e dividir arquivos .pdf na pasta do projeto e preencher formulários. Este PC precisa ter o Python e outros programas instalados.',
+      'Funciona só na janela do agente. Executa scripts para ler, juntar e dividir arquivos .pdf na pasta do projeto e preencher formulários. O Python e os pacotes que ele usa vêm com o aplicativo. Algumas etapas precisam de um programa como Poppler ou qpdf instalado neste PC.',
     'builtinSkillDesc.hwp-document':
       'Escreve um novo documento .hwp ou .hwpx do zero: escolhe a estrutura de relatório, plano, aviso, ofício ou ata, escreve no estilo do documento e confere o resultado.',
     'builtinSkillDesc.hwp-exam-paper':
@@ -615,6 +661,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Cria em documento Hangul uma avaliação formativa, uma ficha de trabalho ou um questionário: questões ligadas aos objetivos de aprendizagem, alternativas erradas que revelam equívocos, um layout A4 com linha para o nome e linhas de resposta, e uma página de gabarito que explica cada alternativa errada.',
     'builtinSkillDesc.school-documents':
       'Escreve em documento Hangul os documentos administrativos de uma escola (minutas e ofícios, planos, comunicados aos pais, relatórios de resultados, atas): pede os fatos necessários, deixa o desconhecido como ○○, escreve datas, horas, valores e anexos conforme as regras oficiais e confere as contas do orçamento.',
+    'builtinSkillDesc.hwp-official-prose':
+      'Escreve e aprimora a redação e a grafia de documentos oficiais coreanos (ofícios, minutas, avisos, relatórios internos) conforme o manual do Ministério do Interior e Segurança da Coreia.',
+    'builtinSkillDesc.hangeul-gosu':
+      'Cria documentos Hangul (.hwpx) com um layout bem cuidado: relatórios, planos, ofícios, avisos, boletins e fichas de atividades. Também preenche os formulários recebidos e verifica o texto, os números e a impressão. Tudo o que precisa já vem com o aplicativo, então não há mais nada para instalar.',
     'builtinSkillDesc.mindmap':
       'Monta um mapa mental a partir de um tema ou de materiais: de três a sete ramos principais equilibrados, títulos curtos com o detalhe nas notas e uma conferência da estrutura no final.',
     'builtinSkillDesc.diagram':
@@ -650,13 +700,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       'Scrive una relazione amministrativa da zero nel formato del ministero: sezioni, numerazione Ⅰ·1·가, frasi discorsive, titoli delle tabelle e caratteri disponibili.',
     'builtinSkillDesc.docx':
-      'Funziona solo nella finestra dell’agente. Esegue script per creare, modificare e leggere file .docx nella cartella del progetto. Su questo PC devono essere installati Python e altri programmi.',
+      'Funziona solo nella finestra dell’agente. Esegue script per creare, modificare e leggere file .docx nella cartella del progetto. Python e i pacchetti che usa sono inclusi nell’app. Per alcuni passaggi su questo PC serve un programma come LibreOffice o pandoc.',
     'builtinSkillDesc.pptx':
-      'Funziona solo nella finestra dell’agente. Esegue script per creare, modificare e leggere file .pptx nella cartella del progetto. Su questo PC devono essere installati Python e altri programmi.',
+      'Funziona solo nella finestra dell’agente. Esegue script per creare, modificare e leggere file .pptx nella cartella del progetto. Python e i pacchetti che usa sono inclusi nell’app. Per alcuni passaggi su questo PC serve un programma come LibreOffice o Poppler.',
     'builtinSkillDesc.xlsx':
-      'Funziona solo nella finestra dell’agente. Esegue script per creare e modificare file .xlsx nella cartella del progetto e ricalcolarne le formule. Su questo PC devono essere installati Python e altri programmi.',
+      'Funziona solo nella finestra dell’agente. Esegue script per creare e modificare file .xlsx nella cartella del progetto e ricalcolarne le formule. Python e i pacchetti che usa sono inclusi nell’app. Per alcuni passaggi su questo PC serve un programma come LibreOffice.',
     'builtinSkillDesc.pdf':
-      'Funziona solo nella finestra dell’agente. Esegue script per leggere, unire e dividere file .pdf nella cartella del progetto e compilare moduli. Su questo PC devono essere installati Python e altri programmi.',
+      'Funziona solo nella finestra dell’agente. Esegue script per leggere, unire e dividere file .pdf nella cartella del progetto e compilare moduli. Python e i pacchetti che usa sono inclusi nell’app. Per alcuni passaggi su questo PC serve un programma come Poppler o qpdf.',
     'builtinSkillDesc.hwp-document':
       'Scrive da zero un nuovo documento .hwp o .hwpx: sceglie la struttura per relazione, piano, avviso, lettera ufficiale o verbale, scrive nello stile del documento e controlla il risultato.',
     'builtinSkillDesc.hwp-exam-paper':
@@ -665,6 +715,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Crea in un documento Hangul una verifica formativa, una scheda di lavoro o un quiz: domande legate agli obiettivi di apprendimento, distrattori che rivelano gli errori di comprensione, un layout A4 con riga per il nome e righe per le risposte, e una pagina di soluzioni che spiega ogni scelta sbagliata.',
     'builtinSkillDesc.school-documents':
       'Scrive in un documento Hangul i documenti amministrativi di una scuola (bozze e lettere ufficiali, piani, comunicazioni ai genitori, relazioni sui risultati, verbali): chiede i fatti necessari, lascia le incognite come ○○, scrive date, orari, importi e allegati secondo le regole ufficiali e verifica i conti del bilancio.',
+    'builtinSkillDesc.hwp-official-prose':
+      "Scrive e rifinisce lo stile e le convenzioni di scrittura dei documenti ufficiali coreani (lettere ufficiali, bozze, avvisi, relazioni interne) secondo il manuale del Ministero dell'Interno e della Sicurezza coreano.",
+    'builtinSkillDesc.hangeul-gosu':
+      "Crea documenti Hangul (.hwpx) con un'impaginazione curata: relazioni, piani, lettere ufficiali, avvisi, notiziari e schede di attività. Compila anche i moduli ricevuti e controlla testo, numeri e stampa. Tutto ciò che serve è incluso nell'app, quindi non c'è altro da installare.",
     'builtinSkillDesc.mindmap':
       'Costruisce una mappa mentale da un argomento o da materiali: da tre a sette rami principali equilibrati, titoli brevi con i dettagli nelle note e un controllo della struttura alla fine.',
     'builtinSkillDesc.diagram':
@@ -700,13 +754,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       'Pisze raport administracyjny od zera w formacie ministerstwa: sekcje, numeracja Ⅰ·1·가, zdania opisowe, tytuły tabel i dostępne czcionki.',
     'builtinSkillDesc.docx':
-      'Działa tylko w oknie agenta. Uruchamia skrypty, aby tworzyć, edytować i odczytywać pliki .docx w folderze projektu. Na tym komputerze muszą być zainstalowane Python i inne programy.',
+      'Działa tylko w oknie agenta. Uruchamia skrypty, aby tworzyć, edytować i odczytywać pliki .docx w folderze projektu. Python i potrzebne pakiety są dołączone do aplikacji. Niektóre kroki wymagają zainstalowania na tym komputerze programu takiego jak LibreOffice lub pandoc.',
     'builtinSkillDesc.pptx':
-      'Działa tylko w oknie agenta. Uruchamia skrypty, aby tworzyć, edytować i odczytywać pliki .pptx w folderze projektu. Na tym komputerze muszą być zainstalowane Python i inne programy.',
+      'Działa tylko w oknie agenta. Uruchamia skrypty, aby tworzyć, edytować i odczytywać pliki .pptx w folderze projektu. Python i potrzebne pakiety są dołączone do aplikacji. Niektóre kroki wymagają zainstalowania na tym komputerze programu takiego jak LibreOffice lub Poppler.',
     'builtinSkillDesc.xlsx':
-      'Działa tylko w oknie agenta. Uruchamia skrypty, aby tworzyć i edytować pliki .xlsx w folderze projektu oraz przeliczać formuły. Na tym komputerze muszą być zainstalowane Python i inne programy.',
+      'Działa tylko w oknie agenta. Uruchamia skrypty, aby tworzyć i edytować pliki .xlsx w folderze projektu oraz przeliczać formuły. Python i potrzebne pakiety są dołączone do aplikacji. Niektóre kroki wymagają zainstalowania na tym komputerze programu takiego jak LibreOffice.',
     'builtinSkillDesc.pdf':
-      'Działa tylko w oknie agenta. Uruchamia skrypty, aby odczytywać, scalać i dzielić pliki .pdf w folderze projektu oraz wypełniać formularze. Na tym komputerze muszą być zainstalowane Python i inne programy.',
+      'Działa tylko w oknie agenta. Uruchamia skrypty, aby odczytywać, scalać i dzielić pliki .pdf w folderze projektu oraz wypełniać formularze. Python i potrzebne pakiety są dołączone do aplikacji. Niektóre kroki wymagają zainstalowania na tym komputerze programu takiego jak Poppler lub qpdf.',
     'builtinSkillDesc.hwp-document':
       'Pisze od zera nowy dokument .hwp lub .hwpx: dobiera układ raportu, planu, ogłoszenia, pisma urzędowego lub protokołu, pisze stylem dokumentu i sprawdza wynik.',
     'builtinSkillDesc.hwp-exam-paper':
@@ -715,6 +769,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Tworzy w dokumencie Hangul sprawdzian kształtujący, kartę pracy lub krótki quiz: pytania powiązane z celami nauki, błędne odpowiedzi ujawniające nieporozumienia, układ A4 z linią na imię i liniami na odpowiedzi oraz stronę z odpowiedziami, która wyjaśnia każdą błędną odpowiedź.',
     'builtinSkillDesc.school-documents':
       'Pisze w dokumencie Hangul dokumenty administracji szkolnej (projekty decyzji i pisma urzędowe, plany, listy do rodziców, sprawozdania z wyników, protokoły): pyta o potrzebne fakty, zostawia nieznane jako ○○, zapisuje daty, godziny, kwoty i załączniki według oficjalnych zasad oraz sprawdza obliczenia w budżecie.',
+    'builtinSkillDesc.hwp-official-prose':
+      'Pisze i poprawia styl oraz zapis koreańskich dokumentów urzędowych (pisma urzędowe, projekty, ogłoszenia, raporty wewnętrzne) według podręcznika koreańskiego Ministerstwa Spraw Wewnętrznych i Bezpieczeństwa.',
+    'builtinSkillDesc.hangeul-gosu':
+      'Tworzy dokumenty Hangul (.hwpx) ze starannym układem: raporty, plany, pisma urzędowe, ogłoszenia, biuletyny i karty pracy. Wypełnia też otrzymane formularze i sprawdza treść, liczby oraz wydruk. Wszystko, czego potrzebuje, jest w aplikacji, więc nie trzeba niczego doinstalowywać.',
     'builtinSkillDesc.mindmap':
       'Buduje mapę myśli z tematu lub materiałów: od trzech do siedmiu zrównoważonych głównych gałęzi, krótkie tytuły ze szczegółami w notatkach i sprawdzenie struktury na końcu.',
     'builtinSkillDesc.diagram':
@@ -750,13 +808,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       'Píše správní zprávu od začátku ve formátu ministerstva: oddíly, číslování Ⅰ·1·가, souvislé věty, názvy tabulek a dostupné písmo.',
     'builtinSkillDesc.docx':
-      'Funguje jen v okně agenta. Spouští skripty, které vytvářejí, upravují a čtou soubory .docx ve složce projektu. Na tomto počítači musí být nainstalován Python a další programy.',
+      'Funguje jen v okně agenta. Spouští skripty, které vytvářejí, upravují a čtou soubory .docx ve složce projektu. Python a potřebné balíčky jsou součástí aplikace. Některé kroky vyžadují, aby na tomto počítači byl nainstalován program jako LibreOffice nebo pandoc.',
     'builtinSkillDesc.pptx':
-      'Funguje jen v okně agenta. Spouští skripty, které vytvářejí, upravují a čtou soubory .pptx ve složce projektu. Na tomto počítači musí být nainstalován Python a další programy.',
+      'Funguje jen v okně agenta. Spouští skripty, které vytvářejí, upravují a čtou soubory .pptx ve složce projektu. Python a potřebné balíčky jsou součástí aplikace. Některé kroky vyžadují, aby na tomto počítači byl nainstalován program jako LibreOffice nebo Poppler.',
     'builtinSkillDesc.xlsx':
-      'Funguje jen v okně agenta. Spouští skripty, které vytvářejí a upravují soubory .xlsx ve složce projektu a přepočítávají vzorce. Na tomto počítači musí být nainstalován Python a další programy.',
+      'Funguje jen v okně agenta. Spouští skripty, které vytvářejí a upravují soubory .xlsx ve složce projektu a přepočítávají vzorce. Python a potřebné balíčky jsou součástí aplikace. Některé kroky vyžadují, aby na tomto počítači byl nainstalován program jako LibreOffice.',
     'builtinSkillDesc.pdf':
-      'Funguje jen v okně agenta. Spouští skripty, které čtou, slučují a dělí soubory .pdf ve složce projektu a vyplňují formuláře. Na tomto počítači musí být nainstalován Python a další programy.',
+      'Funguje jen v okně agenta. Spouští skripty, které čtou, slučují a dělí soubory .pdf ve složce projektu a vyplňují formuláře. Python a potřebné balíčky jsou součástí aplikace. Některé kroky vyžadují, aby na tomto počítači byl nainstalován program jako Poppler nebo qpdf.',
     'builtinSkillDesc.hwp-document':
       'Napíše od začátku nový dokument .hwp nebo .hwpx: zvolí stavbu zprávy, plánu, oznámení, úředního dopisu nebo zápisu, píše stylem dokumentu a výsledek zkontroluje.',
     'builtinSkillDesc.hwp-exam-paper':
@@ -765,6 +823,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Vytvoří v dokumentu Hangul formativní test, pracovní list nebo krátký kvíz: otázky vázané na cíle učení, chybné možnosti, které odhalují mylné představy, rozvržení A4 s řádkem pro jméno a linkami pro odpovědi a stránku s řešením, která vysvětlí každou chybnou možnost.',
     'builtinSkillDesc.school-documents':
       'Píše v dokumentu Hangul školní úřední dokumenty (návrhy a úřední dopisy, plány, dopisy rodičům, zprávy o výsledcích, zápisy z jednání): ptá se na potřebná fakta, neznámé ponechá jako ○○, píše data, časy, částky a přílohy podle úředních pravidel a kontroluje výpočty v rozpočtu.',
+    'builtinSkillDesc.hwp-official-prose':
+      'Píše a upravuje jazyk a zápis korejských úředních dokumentů (úřední dopisy, návrhy, oznámení, interní zprávy) podle příručky korejského ministerstva vnitra a bezpečnosti.',
+    'builtinSkillDesc.hangeul-gosu':
+      'Vytváří dokumenty Hangul (.hwpx) s promyšlenou úpravou: zprávy, plány, úřední dopisy, oznámení, zpravodaje a pracovní listy. Vyplňuje také obdržené formuláře a kontroluje formulace, čísla a tisk. Vše potřebné je součástí aplikace, takže není třeba nic dalšího instalovat.',
     'builtinSkillDesc.mindmap':
       'Sestaví myšlenkovou mapu z tématu nebo podkladů: tři až sedm vyvážených hlavních větví, krátké názvy s podrobnostmi v poznámkách a na konci kontrola struktury.',
     'builtinSkillDesc.diagram':
@@ -800,13 +862,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       'Schrijft een bestuurlijk rapport vanaf nul in het formaat van het ministerie: secties, nummering Ⅰ·1·가, lopende tekst, tabelkoppen en overal beschikbare lettertypen.',
     'builtinSkillDesc.docx':
-      'Werkt alleen in het agentvenster. Voert scripts uit om .docx-bestanden in de projectmap te maken, te bewerken en te lezen. Op deze pc moeten Python en andere programma’s zijn geïnstalleerd.',
+      'Werkt alleen in het agentvenster. Voert scripts uit om .docx-bestanden in de projectmap te maken, te bewerken en te lezen. Python en de pakketten die het gebruikt zitten bij de app. Voor sommige stappen moet een programma zoals LibreOffice of pandoc op deze pc zijn geïnstalleerd.',
     'builtinSkillDesc.pptx':
-      'Werkt alleen in het agentvenster. Voert scripts uit om .pptx-bestanden in de projectmap te maken, te bewerken en te lezen. Op deze pc moeten Python en andere programma’s zijn geïnstalleerd.',
+      'Werkt alleen in het agentvenster. Voert scripts uit om .pptx-bestanden in de projectmap te maken, te bewerken en te lezen. Python en de pakketten die het gebruikt zitten bij de app. Voor sommige stappen moet een programma zoals LibreOffice of Poppler op deze pc zijn geïnstalleerd.',
     'builtinSkillDesc.xlsx':
-      'Werkt alleen in het agentvenster. Voert scripts uit om .xlsx-bestanden in de projectmap te maken en te bewerken en de formules opnieuw te berekenen. Op deze pc moeten Python en andere programma’s zijn geïnstalleerd.',
+      'Werkt alleen in het agentvenster. Voert scripts uit om .xlsx-bestanden in de projectmap te maken en te bewerken en de formules opnieuw te berekenen. Python en de pakketten die het gebruikt zitten bij de app. Voor sommige stappen moet een programma zoals LibreOffice op deze pc zijn geïnstalleerd.',
     'builtinSkillDesc.pdf':
-      'Werkt alleen in het agentvenster. Voert scripts uit om .pdf-bestanden in de projectmap te lezen, samen te voegen en te splitsen en formulieren in te vullen. Op deze pc moeten Python en andere programma’s zijn geïnstalleerd.',
+      'Werkt alleen in het agentvenster. Voert scripts uit om .pdf-bestanden in de projectmap te lezen, samen te voegen en te splitsen en formulieren in te vullen. Python en de pakketten die het gebruikt zitten bij de app. Voor sommige stappen moet een programma zoals Poppler of qpdf op deze pc zijn geïnstalleerd.',
     'builtinSkillDesc.hwp-document':
       'Schrijft een nieuw .hwp- of .hwpx-document vanaf nul: kiest de opbouw voor een rapport, plan, mededeling, officiële brief of notulen, schrijft in documentstijl en controleert het resultaat.',
     'builtinSkillDesc.hwp-exam-paper':
@@ -815,6 +877,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Maakt in een Hangul-document een formatieve toets, een werkblad of een korte quiz: vragen bij de leerdoelen, foute antwoorden die misvattingen zichtbaar maken, een A4-opmaak met naamregel en antwoordlijnen, en een antwoordpagina die elk fout antwoord uitlegt.',
     'builtinSkillDesc.school-documents':
       'Schrijft schooladministratieve documenten in een Hangul-document (concepten en officiële brieven, plannen, ouderbrieven, resultaatverslagen, notulen): vraagt naar de benodigde feiten, laat onbekende waarden staan als ○○, schrijft datums, tijden, bedragen en bijlagen volgens de officiële regels en controleert de berekeningen in de begroting.',
+    'builtinSkillDesc.hwp-official-prose':
+      'Schrijft en verbetert de stijl en schrijfwijze van Koreaanse officiële documenten (officiële brieven, concepten, mededelingen, interne rapporten) volgens het handboek van het Koreaanse ministerie van Binnenlandse Zaken en Veiligheid.',
+    'builtinSkillDesc.hangeul-gosu':
+      'Maakt Hangul-documenten (.hwpx) met een verzorgde opmaak: rapporten, plannen, officiële brieven, mededelingen, nieuwsbrieven en werkbladen. Vult ook ontvangen formulieren in en controleert formulering, cijfers en afdruk. Alles wat nodig is zit in de app, dus u hoeft niets anders te installeren.',
     'builtinSkillDesc.mindmap':
       'Bouwt een mindmap uit een onderwerp of materiaal: drie tot zeven evenwichtige hoofdtakken, korte titels met de details in notities en aan het eind een controle van de structuur.',
     'builtinSkillDesc.diagram':
@@ -850,13 +916,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       'Menulis laporan pentadbiran dari awal mengikut format kementerian: bahagian, penomboran Ⅰ·1·가, ayat naratif, tajuk jadual dan fon yang tersedia.',
     'builtinSkillDesc.docx':
-      'Hanya berfungsi dalam tetingkap ejen. Menjalankan skrip untuk mencipta, mengedit dan membaca fail .docx dalam folder projek. Python dan program lain mesti dipasang pada PC ini.',
+      'Hanya berfungsi dalam tetingkap ejen. Menjalankan skrip untuk mencipta, mengedit dan membaca fail .docx dalam folder projek. Python dan pakej yang digunakannya disertakan dalam aplikasi. Sesetengah langkah memerlukan program seperti LibreOffice atau pandoc dipasang pada PC ini.',
     'builtinSkillDesc.pptx':
-      'Hanya berfungsi dalam tetingkap ejen. Menjalankan skrip untuk mencipta, mengedit dan membaca fail .pptx dalam folder projek. Python dan program lain mesti dipasang pada PC ini.',
+      'Hanya berfungsi dalam tetingkap ejen. Menjalankan skrip untuk mencipta, mengedit dan membaca fail .pptx dalam folder projek. Python dan pakej yang digunakannya disertakan dalam aplikasi. Sesetengah langkah memerlukan program seperti LibreOffice atau Poppler dipasang pada PC ini.',
     'builtinSkillDesc.xlsx':
-      'Hanya berfungsi dalam tetingkap ejen. Menjalankan skrip untuk mencipta dan mengedit fail .xlsx dalam folder projek serta mengira semula formulanya. Python dan program lain mesti dipasang pada PC ini.',
+      'Hanya berfungsi dalam tetingkap ejen. Menjalankan skrip untuk mencipta dan mengedit fail .xlsx dalam folder projek serta mengira semula formulanya. Python dan pakej yang digunakannya disertakan dalam aplikasi. Sesetengah langkah memerlukan program seperti LibreOffice dipasang pada PC ini.',
     'builtinSkillDesc.pdf':
-      'Hanya berfungsi dalam tetingkap ejen. Menjalankan skrip untuk membaca, menggabungkan dan memisahkan fail .pdf dalam folder projek serta mengisi borang. Python dan program lain mesti dipasang pada PC ini.',
+      'Hanya berfungsi dalam tetingkap ejen. Menjalankan skrip untuk membaca, menggabungkan dan memisahkan fail .pdf dalam folder projek serta mengisi borang. Python dan pakej yang digunakannya disertakan dalam aplikasi. Sesetengah langkah memerlukan program seperti Poppler atau qpdf dipasang pada PC ini.',
     'builtinSkillDesc.hwp-document':
       'Menulis dokumen .hwp atau .hwpx baharu dari awal: memilih susunan untuk laporan, rancangan, notis, surat rasmi atau minit mesyuarat, menulis dalam gaya dokumen, kemudian menyemak hasilnya.',
     'builtinSkillDesc.hwp-exam-paper':
@@ -865,6 +931,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Membuat lembaran pentaksiran formatif, lembaran kerja atau kuiz dalam dokumen Hangul: soalan yang dikaitkan dengan objektif pembelajaran, pilihan salah yang mendedahkan salah faham, susun atur A4 dengan baris nama dan garisan jawapan, serta halaman skema jawapan yang menerangkan setiap pilihan yang salah.',
     'builtinSkillDesc.school-documents':
       'Menulis dokumen pentadbiran sekolah dalam dokumen Hangul (draf dan surat rasmi, rancangan, surat kepada ibu bapa, laporan hasil, minit mesyuarat): bertanya fakta yang diperlukan, membiarkan yang tidak diketahui sebagai ○○, menulis tarikh, masa, amaun dan lampiran mengikut peraturan rasmi serta menyemak kiraan belanjawan.',
+    'builtinSkillDesc.hwp-official-prose':
+      'Menulis dan memurnikan bahasa serta ejaan dokumen rasmi Korea (surat rasmi, draf, notis, laporan dalaman) mengikut buku panduan Kementerian Dalam Negeri dan Keselamatan Korea.',
+    'builtinSkillDesc.hangeul-gosu':
+      'Membuat dokumen Hangul (.hwpx) dengan susun atur yang kemas: laporan, rancangan, surat rasmi, notis, buletin dan lembaran kerja. Turut mengisi borang yang diterima serta menyemak ayat, angka dan cetakan. Semua yang diperlukan sudah ada dalam aplikasi, jadi tiada apa-apa lagi yang perlu dipasang.',
     'builtinSkillDesc.mindmap':
       'Membina peta minda daripada topik atau bahan: tiga hingga tujuh cabang utama yang seimbang, tajuk ringkas dengan butiran dalam nota, dan semakan struktur pada akhirnya.',
     'builtinSkillDesc.diagram':
@@ -899,13 +969,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       'כותב דוח מנהלי מאפס בפורמט של המשרד: סעיפים, מספור Ⅰ·1·가, משפטים רצופים, כותרות טבלאות וגופנים זמינים.',
     'builtinSkillDesc.docx':
-      'פועל רק בחלון הסוכן. מריץ סקריפטים כדי ליצור, לערוך ולקרוא קובצי .docx בתיקיית הפרויקט. Python ותוכנות נוספות צריכות להיות מותקנות במחשב הזה.',
+      'פועל רק בחלון הסוכן. מריץ סקריפטים כדי ליצור, לערוך ולקרוא קובצי .docx בתיקיית הפרויקט. Python והחבילות שהוא משתמש בהן מגיעים עם האפליקציה. לחלק מהשלבים צריך שתוכנה כמו LibreOffice או pandoc תהיה מותקנת במחשב הזה.',
     'builtinSkillDesc.pptx':
-      'פועל רק בחלון הסוכן. מריץ סקריפטים כדי ליצור, לערוך ולקרוא קובצי .pptx בתיקיית הפרויקט. Python ותוכנות נוספות צריכות להיות מותקנות במחשב הזה.',
+      'פועל רק בחלון הסוכן. מריץ סקריפטים כדי ליצור, לערוך ולקרוא קובצי .pptx בתיקיית הפרויקט. Python והחבילות שהוא משתמש בהן מגיעים עם האפליקציה. לחלק מהשלבים צריך שתוכנה כמו LibreOffice או Poppler תהיה מותקנת במחשב הזה.',
     'builtinSkillDesc.xlsx':
-      'פועל רק בחלון הסוכן. מריץ סקריפטים כדי ליצור ולערוך קובצי .xlsx בתיקיית הפרויקט ולחשב מחדש את הנוסחאות. Python ותוכנות נוספות צריכות להיות מותקנות במחשב הזה.',
+      'פועל רק בחלון הסוכן. מריץ סקריפטים כדי ליצור ולערוך קובצי .xlsx בתיקיית הפרויקט ולחשב מחדש את הנוסחאות. Python והחבילות שהוא משתמש בהן מגיעים עם האפליקציה. לחלק מהשלבים צריך שתוכנה כמו LibreOffice תהיה מותקנת במחשב הזה.',
     'builtinSkillDesc.pdf':
-      'פועל רק בחלון הסוכן. מריץ סקריפטים כדי לקרוא, למזג ולפצל קובצי .pdf בתיקיית הפרויקט ולמלא טפסים. Python ותוכנות נוספות צריכות להיות מותקנות במחשב הזה.',
+      'פועל רק בחלון הסוכן. מריץ סקריפטים כדי לקרוא, למזג ולפצל קובצי .pdf בתיקיית הפרויקט ולמלא טפסים. Python והחבילות שהוא משתמש בהן מגיעים עם האפליקציה. לחלק מהשלבים צריך שתוכנה כמו Poppler או qpdf תהיה מותקנת במחשב הזה.',
     'builtinSkillDesc.hwp-document':
       'כותב מסמך .hwp או .hwpx חדש מאפס: בוחר מבנה לדוח, לתוכנית, להודעה, למכתב רשמי או לפרוטוקול, כותב בסגנון של מסמך ובודק את התוצאה.',
     'builtinSkillDesc.hwp-exam-paper':
@@ -914,6 +984,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'יוצר במסמך האנגול מבדק מעצב, דף עבודה או בוחן קצר: שאלות הקשורות למטרות הלמידה, מסיחים שחושפים תפיסות שגויות, עימוד A4 עם שורה לשם וקווים לתשובות, ועמוד תשובות שמסביר למה כל מסיח שגוי.',
     'builtinSkillDesc.school-documents':
       'כותב במסמך האנגול מסמכים של מזכירות בית הספר (טיוטות ומכתבים רשמיים, תוכניות, מכתבים להורים, דוחות תוצאות, פרוטוקולים): שואל על העובדות הנדרשות, משאיר את מה שלא ידוע כ־○○, כותב תאריכים, שעות, סכומים ונספחים לפי הכללים הרשמיים ובודק את חישובי התקציב.',
+    'builtinSkillDesc.hwp-official-prose':
+      'כותב ומלטש את הלשון ואת כללי הכתיבה של מסמכים רשמיים קוריאניים (מכתבים רשמיים, טיוטות, הודעות, דוחות פנימיים) לפי המדריך של משרד הפנים והבטיחות של קוריאה.',
+    'builtinSkillDesc.hangeul-gosu':
+      'יוצר מסמכי האנגול (.hwpx) בעימוד מוקפד: דוחות, תוכניות, מכתבים רשמיים, הודעות, עלונים ודפי עבודה. ממלא גם טפסים שקיבלתם ובודק ניסוח, מספרים והדפסה. כל מה שנדרש כלול באפליקציה, כך שאין צורך להתקין דבר נוסף.',
     'builtinSkillDesc.mindmap':
       'בונה מפת חשיבה מנושא או מחומרים: שלושה עד שבעה ענפים ראשיים מאוזנים, כותרות קצרות עם הפירוט בהערות, ובדיקת המבנה בסוף.',
     'builtinSkillDesc.diagram':
@@ -949,13 +1023,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       'मंत्रालय के प्रारूप में प्रशासनिक रिपोर्ट शुरू से लिखता है: अनुभाग, Ⅰ·1·가 क्रमांकन, वर्णनात्मक वाक्य, तालिका शीर्षक और उपलब्ध फ़ॉन्ट।',
     'builtinSkillDesc.docx':
-      'केवल एजेंट विंडो में काम करता है। स्क्रिप्ट चलाकर प्रोजेक्ट फ़ोल्डर में .docx फ़ाइलें बनाता, संपादित करता और पढ़ता है। इस PC पर Python और अन्य प्रोग्राम इंस्टॉल होने चाहिए।',
+      'केवल एजेंट विंडो में काम करता है। स्क्रिप्ट चलाकर प्रोजेक्ट फ़ोल्डर में .docx फ़ाइलें बनाता, संपादित करता और पढ़ता है। Python और उसके पैकेज ऐप के साथ आते हैं। कुछ चरणों के लिए इस PC पर LibreOffice या pandoc जैसा प्रोग्राम इंस्टॉल होना चाहिए।',
     'builtinSkillDesc.pptx':
-      'केवल एजेंट विंडो में काम करता है। स्क्रिप्ट चलाकर प्रोजेक्ट फ़ोल्डर में .pptx फ़ाइलें बनाता, संपादित करता और पढ़ता है। इस PC पर Python और अन्य प्रोग्राम इंस्टॉल होने चाहिए।',
+      'केवल एजेंट विंडो में काम करता है। स्क्रिप्ट चलाकर प्रोजेक्ट फ़ोल्डर में .pptx फ़ाइलें बनाता, संपादित करता और पढ़ता है। Python और उसके पैकेज ऐप के साथ आते हैं। कुछ चरणों के लिए इस PC पर LibreOffice या Poppler जैसा प्रोग्राम इंस्टॉल होना चाहिए।',
     'builtinSkillDesc.xlsx':
-      'केवल एजेंट विंडो में काम करता है। स्क्रिप्ट चलाकर प्रोजेक्ट फ़ोल्डर में .xlsx फ़ाइलें बनाता और संपादित करता है और उनके फ़ॉर्मूले दोबारा गिनता है। इस PC पर Python और अन्य प्रोग्राम इंस्टॉल होने चाहिए।',
+      'केवल एजेंट विंडो में काम करता है। स्क्रिप्ट चलाकर प्रोजेक्ट फ़ोल्डर में .xlsx फ़ाइलें बनाता और संपादित करता है और उनके फ़ॉर्मूले दोबारा गिनता है। Python और उसके पैकेज ऐप के साथ आते हैं। कुछ चरणों के लिए इस PC पर LibreOffice जैसा प्रोग्राम इंस्टॉल होना चाहिए।',
     'builtinSkillDesc.pdf':
-      'केवल एजेंट विंडो में काम करता है। स्क्रिप्ट चलाकर प्रोजेक्ट फ़ोल्डर की .pdf फ़ाइलें पढ़ता, जोड़ता और बाँटता है और फ़ॉर्म भरता है। इस PC पर Python और अन्य प्रोग्राम इंस्टॉल होने चाहिए।',
+      'केवल एजेंट विंडो में काम करता है। स्क्रिप्ट चलाकर प्रोजेक्ट फ़ोल्डर की .pdf फ़ाइलें पढ़ता, जोड़ता और बाँटता है और फ़ॉर्म भरता है। Python और उसके पैकेज ऐप के साथ आते हैं। कुछ चरणों के लिए इस PC पर Poppler या qpdf जैसा प्रोग्राम इंस्टॉल होना चाहिए।',
     'builtinSkillDesc.hwp-document':
       'नया .hwp या .hwpx दस्तावेज़ शुरू से लिखता है: रिपोर्ट, योजना, सूचना, सरकारी पत्र या बैठक के कार्यवृत्त के लिए ढाँचा चुनता है, दस्तावेज़ की शैली में लिखता है और अंत में जाँच करता है।',
     'builtinSkillDesc.hwp-exam-paper':
@@ -964,6 +1038,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'हांगुल दस्तावेज़ में रचनात्मक आकलन पत्र, वर्कशीट या छोटी क्विज़ बनाता है: सीखने के उद्देश्यों से जुड़े प्रश्न, ग़लत समझ को उजागर करने वाले ग़लत विकल्प, नाम की पंक्ति और उत्तर रेखाओं वाला A4 लेआउट, और हर ग़लत विकल्प का कारण बताने वाला उत्तर पृष्ठ।',
     'builtinSkillDesc.school-documents':
       'स्कूल कार्यालय के दस्तावेज़ हांगुल दस्तावेज़ में लिखता है (मसौदे और आधिकारिक पत्र, योजनाएँ, अभिभावकों को पत्र, परिणाम रिपोर्ट, बैठक कार्यवृत्त): ज़रूरी तथ्य पूछता है, अज्ञात मानों को ○○ छोड़ता है, तारीख़, समय, राशि और संलग्नक आधिकारिक नियमों के अनुसार लिखता है और बजट तालिका की गणना जाँचता है।',
+    'builtinSkillDesc.hwp-official-prose':
+      'कोरिया के गृह और सुरक्षा मंत्रालय की पुस्तिका के अनुसार कोरियाई सरकारी दस्तावेज़ों (आधिकारिक पत्र, मसौदे, सूचनाएँ, आंतरिक रिपोर्ट) की भाषा और लेखन-शैली लिखता और सँवारता है।',
+    'builtinSkillDesc.hangeul-gosu':
+      'रिपोर्ट, योजना, आधिकारिक पत्र, सूचना, न्यूज़लेटर और वर्कशीट जैसे हांगुल (.hwpx) दस्तावेज़ सुघड़ लेआउट के साथ बनाता है। मिले हुए फ़ॉर्म भरता है और भाषा, संख्याओं और छपाई की जाँच करता है। ज़रूरी सब कुछ ऐप के साथ आता है, इसलिए अलग से कुछ इंस्टॉल नहीं करना पड़ता।',
     'builtinSkillDesc.mindmap':
       'किसी विषय या सामग्री से माइंड मैप बनाता है: तीन से सात संतुलित मुख्य शाखाएँ, छोटे शीर्षक और ब्योरा नोट में, और अंत में ढाँचे की जाँच।',
     'builtinSkillDesc.diagram':
@@ -995,13 +1073,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       '依行政安全部格式從頭撰寫行政文書：章節結構、Ⅰ·1·가 編號、敘述式語句、表題與通用字體。',
     'builtinSkillDesc.docx':
-      '僅能在代理程式視窗中使用。執行指令碼，在專案資料夾中建立、修改和讀取 .docx 檔案。這台電腦上需要安裝 Python 等程式。',
+      '僅能在代理程式視窗中使用。執行指令碼，在專案資料夾中建立、修改和讀取 .docx 檔案。Python 及其使用的套件已隨應用程式附帶。部分步驟需要這台電腦上安裝 LibreOffice、pandoc 等程式。',
     'builtinSkillDesc.pptx':
-      '僅能在代理程式視窗中使用。執行指令碼，在專案資料夾中建立、修改和讀取 .pptx 檔案。這台電腦上需要安裝 Python 等程式。',
+      '僅能在代理程式視窗中使用。執行指令碼，在專案資料夾中建立、修改和讀取 .pptx 檔案。Python 及其使用的套件已隨應用程式附帶。部分步驟需要這台電腦上安裝 LibreOffice、Poppler 等程式。',
     'builtinSkillDesc.xlsx':
-      '僅能在代理程式視窗中使用。執行指令碼，在專案資料夾中建立和修改 .xlsx 檔案，並重新計算公式。這台電腦上需要安裝 Python 等程式。',
+      '僅能在代理程式視窗中使用。執行指令碼，在專案資料夾中建立和修改 .xlsx 檔案，並重新計算公式。Python 及其使用的套件已隨應用程式附帶。部分步驟需要這台電腦上安裝 LibreOffice 等程式。',
     'builtinSkillDesc.pdf':
-      '僅能在代理程式視窗中使用。執行指令碼，在專案資料夾中讀取、合併和分割 .pdf 檔案，並填寫表單。這台電腦上需要安裝 Python 等程式。',
+      '僅能在代理程式視窗中使用。執行指令碼，在專案資料夾中讀取、合併和分割 .pdf 檔案，並填寫表單。Python 及其使用的套件已隨應用程式附帶。部分步驟需要這台電腦上安裝 Poppler、qpdf 等程式。',
     'builtinSkillDesc.hwp-document':
       '從頭撰寫 .hwp、.hwpx 文件：依報告、計畫、通知、公文、會議紀錄選定架構，用公文語體撰寫，最後進行檢查。',
     'builtinSkillDesc.hwp-exam-paper':
@@ -1010,6 +1088,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       '用韓文文件製作形成性評量卷、學習單和小測驗：每道題對應一個學習目標，錯誤選項反映常見迷思，A4 版面附姓名欄與作答線，最後一頁附答案並說明每個錯誤選項錯在哪裡。',
     'builtinSkillDesc.school-documents':
       '用韓文文件撰寫學校行政文書：簽呈與公文、計畫書、家長通知書、成果報告、會議紀錄等。詢問所需事實，未知內容留作 ○○，依規定書寫日期、時間、金額與附件，並核對預算表的計算。',
+    'builtinSkillDesc.hwp-official-prose':
+      '依照韓國行政安全部《行政業務運營手冊》撰寫並潤飾公文、簽呈、通知與內部報告的文句和書寫規範。',
+    'builtinSkillDesc.hangeul-gosu':
+      '製作版面講究的韓文（.hwpx）文件：報告、計畫書、公文、通知、簡報刊物、學習單等；也能填寫收到的表格，並檢查文句、數字與列印效果。所需程式已隨本應用程式附帶，不必另外安裝。',
     'builtinSkillDesc.mindmap':
       '根據主題或資料製作心智圖：均衡地設 3 到 7 個主分支，標題簡短、說明放在備註裡，最後檢查架構。',
     'builtinSkillDesc.diagram':
@@ -1045,13 +1127,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       'Viết báo cáo hành chính từ đầu theo định dạng của bộ: các phần, đánh số Ⅰ·1·가, câu diễn đạt, tiêu đề bảng và phông chữ phổ dụng.',
     'builtinSkillDesc.docx':
-      'Chỉ dùng được trong cửa sổ tác tử. Chạy tập lệnh để tạo, sửa và đọc tệp .docx trong thư mục dự án. PC này cần cài sẵn Python và các chương trình khác.',
+      'Chỉ dùng được trong cửa sổ tác tử. Chạy tập lệnh để tạo, sửa và đọc tệp .docx trong thư mục dự án. Python và các gói nó dùng đã có sẵn trong ứng dụng. Một số bước cần PC này cài sẵn chương trình như LibreOffice hoặc pandoc.',
     'builtinSkillDesc.pptx':
-      'Chỉ dùng được trong cửa sổ tác tử. Chạy tập lệnh để tạo, sửa và đọc tệp .pptx trong thư mục dự án. PC này cần cài sẵn Python và các chương trình khác.',
+      'Chỉ dùng được trong cửa sổ tác tử. Chạy tập lệnh để tạo, sửa và đọc tệp .pptx trong thư mục dự án. Python và các gói nó dùng đã có sẵn trong ứng dụng. Một số bước cần PC này cài sẵn chương trình như LibreOffice hoặc Poppler.',
     'builtinSkillDesc.xlsx':
-      'Chỉ dùng được trong cửa sổ tác tử. Chạy tập lệnh để tạo và sửa tệp .xlsx trong thư mục dự án và tính lại công thức. PC này cần cài sẵn Python và các chương trình khác.',
+      'Chỉ dùng được trong cửa sổ tác tử. Chạy tập lệnh để tạo và sửa tệp .xlsx trong thư mục dự án và tính lại công thức. Python và các gói nó dùng đã có sẵn trong ứng dụng. Một số bước cần PC này cài sẵn chương trình như LibreOffice.',
     'builtinSkillDesc.pdf':
-      'Chỉ dùng được trong cửa sổ tác tử. Chạy tập lệnh để đọc, gộp và tách tệp .pdf trong thư mục dự án và điền biểu mẫu. PC này cần cài sẵn Python và các chương trình khác.',
+      'Chỉ dùng được trong cửa sổ tác tử. Chạy tập lệnh để đọc, gộp và tách tệp .pdf trong thư mục dự án và điền biểu mẫu. Python và các gói nó dùng đã có sẵn trong ứng dụng. Một số bước cần PC này cài sẵn chương trình như Poppler hoặc qpdf.',
     'builtinSkillDesc.hwp-document':
       'Viết mới tài liệu .hwp hoặc .hwpx từ đầu: chọn bố cục cho báo cáo, kế hoạch, thông báo, công văn hoặc biên bản họp, viết theo văn phong tài liệu rồi kiểm tra kết quả.',
     'builtinSkillDesc.hwp-exam-paper':
@@ -1060,6 +1142,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Tạo phiếu đánh giá thường xuyên, phiếu học tập hoặc bài kiểm tra ngắn trong tài liệu Hangul: câu hỏi gắn với mục tiêu học tập, phương án sai cho thấy những hiểu lầm thường gặp, bố cục A4 có dòng ghi tên và dòng trả lời, cùng trang đáp án giải thích vì sao từng phương án sai.',
     'builtinSkillDesc.school-documents':
       'Soạn văn bản hành chính của trường học trong tài liệu Hangul (tờ trình và công văn, kế hoạch, thư gửi phụ huynh, báo cáo kết quả, biên bản họp): hỏi các dữ kiện cần thiết, để trống giá trị chưa biết bằng ○○, ghi ngày, giờ, số tiền và tài liệu đính kèm theo quy định chính thức và kiểm tra phép tính trong bảng dự toán.',
+    'builtinSkillDesc.hwp-official-prose':
+      'Viết và trau chuốt câu chữ, cách trình bày của văn bản hành chính Hàn Quốc (công văn, dự thảo, thông báo, báo cáo nội bộ) theo sổ tay của Bộ Nội vụ và An toàn Hàn Quốc.',
+    'builtinSkillDesc.hangeul-gosu':
+      'Tạo tài liệu Hangul (.hwpx) với bố cục chỉn chu: báo cáo, kế hoạch, công văn, thông báo, bản tin và phiếu học tập. Điền vào biểu mẫu bạn nhận được và kiểm tra câu chữ, số liệu, bản in. Mọi thứ cần thiết đã có sẵn trong ứng dụng nên không phải cài thêm gì.',
     'builtinSkillDesc.mindmap':
       'Dựng sơ đồ tư duy từ một chủ đề hoặc tài liệu: ba đến bảy nhánh chính cân đối, tiêu đề ngắn với chi tiết đặt trong ghi chú, và kiểm tra cấu trúc ở cuối.',
     'builtinSkillDesc.diagram':
@@ -1095,13 +1181,13 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
     'builtinSkillDesc.administration-report-draft':
       'Bakanlık biçiminde sıfırdan bir idari rapor yazar: bölümler, Ⅰ·1·가 numaralandırması, düz anlatım, tablo başlıkları ve uyumlu yazı tipleri.',
     'builtinSkillDesc.docx':
-      'Yalnızca ajan penceresinde çalışır. Proje klasöründeki .docx dosyalarını oluşturmak, düzenlemek ve okumak için betik çalıştırır. Bu bilgisayarda Python ve başka programlar kurulu olmalıdır.',
+      'Yalnızca ajan penceresinde çalışır. Proje klasöründeki .docx dosyalarını oluşturmak, düzenlemek ve okumak için betik çalıştırır. Python ve kullandığı paketler uygulamayla birlikte gelir. Bazı adımlar için bu bilgisayarda LibreOffice veya pandoc gibi bir program kurulu olmalıdır.',
     'builtinSkillDesc.pptx':
-      'Yalnızca ajan penceresinde çalışır. Proje klasöründeki .pptx dosyalarını oluşturmak, düzenlemek ve okumak için betik çalıştırır. Bu bilgisayarda Python ve başka programlar kurulu olmalıdır.',
+      'Yalnızca ajan penceresinde çalışır. Proje klasöründeki .pptx dosyalarını oluşturmak, düzenlemek ve okumak için betik çalıştırır. Python ve kullandığı paketler uygulamayla birlikte gelir. Bazı adımlar için bu bilgisayarda LibreOffice veya Poppler gibi bir program kurulu olmalıdır.',
     'builtinSkillDesc.xlsx':
-      'Yalnızca ajan penceresinde çalışır. Proje klasöründeki .xlsx dosyalarını oluşturmak ve düzenlemek, formüllerini yeniden hesaplamak için betik çalıştırır. Bu bilgisayarda Python ve başka programlar kurulu olmalıdır.',
+      'Yalnızca ajan penceresinde çalışır. Proje klasöründeki .xlsx dosyalarını oluşturmak ve düzenlemek, formüllerini yeniden hesaplamak için betik çalıştırır. Python ve kullandığı paketler uygulamayla birlikte gelir. Bazı adımlar için bu bilgisayarda LibreOffice gibi bir program kurulu olmalıdır.',
     'builtinSkillDesc.pdf':
-      'Yalnızca ajan penceresinde çalışır. Proje klasöründeki .pdf dosyalarını okumak, birleştirmek ve bölmek, formları doldurmak için betik çalıştırır. Bu bilgisayarda Python ve başka programlar kurulu olmalıdır.',
+      'Yalnızca ajan penceresinde çalışır. Proje klasöründeki .pdf dosyalarını okumak, birleştirmek ve bölmek, formları doldurmak için betik çalıştırır. Python ve kullandığı paketler uygulamayla birlikte gelir. Bazı adımlar için bu bilgisayarda Poppler veya qpdf gibi bir program kurulu olmalıdır.',
     'builtinSkillDesc.hwp-document':
       'Yeni bir .hwp veya .hwpx belgesini sıfırdan yazar: rapor, plan, duyuru, resmî yazı veya tutanak için bölümleri seçer, belge üslubuyla yazar ve sonunda denetler.',
     'builtinSkillDesc.hwp-exam-paper':
@@ -1110,6 +1196,10 @@ export const BUILTIN_SKILL_STRINGS = defineStrings({
       'Hangul belgesi olarak biçimlendirici değerlendirme kâğıdı, çalışma yaprağı veya kısa sınav hazırlar: öğrenme hedeflerine bağlı sorular, kavram yanılgılarını ortaya koyan yanlış seçenekler, ad satırı ve cevap çizgileri olan A4 düzeni ve her yanlış seçeneğin neden yanlış olduğunu açıklayan cevap sayfası.',
     'builtinSkillDesc.school-documents':
       'Okul yönetim belgelerini Hangul belgesi olarak yazar (onay taslakları ve resmî yazılar, planlar, velilere mektuplar, sonuç raporları, toplantı tutanakları): gereken bilgileri sorar, bilinmeyenleri ○○ olarak bırakır, tarih, saat, tutar ve ekleri resmî kurallara göre yazar ve bütçe tablosunun hesaplarını denetler.',
+    'builtinSkillDesc.hwp-official-prose':
+      'Kore İçişleri ve Güvenlik Bakanlığı el kitabına göre Kore resmî belgelerinin (resmî yazılar, taslaklar, duyurular, iç raporlar) dilini ve yazımını yazar ve düzeltir.',
+    'builtinSkillDesc.hangeul-gosu':
+      'Raporlar, planlar, resmî yazılar, duyurular, bültenler ve çalışma kâğıtları gibi Hangul (.hwpx) belgelerini özenli bir düzenle hazırlar. Aldığınız formları doldurur; ifadeleri, sayıları ve baskıyı denetler. Gereken her şey uygulamayla gelir, ayrıca bir şey kurmanız gerekmez.',
     'builtinSkillDesc.mindmap':
       'Bir konudan veya malzemeden zihin haritası kurar: üç ila yedi dengeli ana dal, ayrıntısı notlarda duran kısa başlıklar ve sonunda yapı denetimi.',
     'builtinSkillDesc.diagram':

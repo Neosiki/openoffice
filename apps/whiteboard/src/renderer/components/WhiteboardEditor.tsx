@@ -348,6 +348,7 @@ export interface WhiteboardEditorProps {
   saveStatus: 'idle' | 'saving' | 'saved' | 'failed'
   autoSave: boolean
   onToggleAutoSave(): void
+  onCopyImage(): void
   onExport(format: ExportFormat, scope: 'all' | 'current'): void
   onPrint(initialDestination?: string): void
   onQuickPrint(printerLabel: string): void | Promise<void>
@@ -368,6 +369,7 @@ export function WhiteboardEditor({
   autoSave,
   onToggleAutoSave,
   onExport,
+  onCopyImage,
   onPrint,
   onQuickPrint,
   listPrinters,
@@ -950,7 +952,8 @@ export function WhiteboardEditor({
       }
       if (mod && !e.altKey && key === 'c') {
         e.preventDefault()
-        handleCopySelected()
+        if (e.shiftKey) onCopyImage()
+        else handleCopySelected()
         return
       }
       if (mod && !e.altKey && key === 'x') {
@@ -1089,6 +1092,7 @@ export function WhiteboardEditor({
     handleToggleLockSelected,
     handleUngroupSelected,
     modalOpen,
+    onCopyImage,
     onSetPresenting,
     pageObjects,
     presenting,
@@ -2788,6 +2792,15 @@ export function WhiteboardEditor({
           >
             <ExportIcon size={16} />
             <span>{t('toolExport')}</span>
+          </button>
+          <button
+            type="button"
+            className="wb-header-btn"
+            aria-label={t('copyAsImage')}
+            data-tip={t('copyAsImage')}
+            onClick={onCopyImage}
+          >
+            <CopyIcon size={16} />
           </button>
           <QuickPrintButton
             lang={lang}
@@ -4894,6 +4907,7 @@ export function WhiteboardEditor({
           allLocked={allSelectedLocked}
           hasUnlocked={hasUnlockedSelection}
           onCopy={handleCopySelected}
+          onCopyImage={onCopyImage}
           onCut={handleCutSelected}
           onPaste={() => void handlePasteInternal()}
           onDuplicate={handleDuplicateSelected}

@@ -103,6 +103,8 @@ export const EXT_FAMILY: Record<string, readonly string[]> = {
   drawio: ['drawio', 'dio', 'drawio.svg', 'drawio.png', 'vsdx'],
   // the whiteboard editor's native format plus Excalidraw imports
   whiteboard: ['whiteboard', 'excalidraw', 'excalidraw.png', 'excalidraw.svg'],
+  // the image editor's formats
+  image: ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'bmp'],
 }
 
 /** Family-aware extension match for sidebar filters (recents and starred share it). */

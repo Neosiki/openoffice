@@ -8,6 +8,7 @@
  * this list rather than an invisible one.
  */
 
+import { imageEditorOffered } from '../../../../shared/image-editor-query'
 import { brandText, LANGS } from '@genoffice/i18n'
 import { topicTitle } from './help-titles'
 
@@ -33,8 +34,8 @@ export interface HelpTopicMeta {
   keywords: string[]
 }
 
-/** Authoritative topic list. Body files live in ./topics/<id>.<lang>.md */
-export const HELP_TOPICS: HelpTopicMeta[] = [
+/** Authoritative topic list. Body files live in ./topics/<id>.<lang>.md (./held for what is not released) */
+const ALL_HELP_TOPICS: HelpTopicMeta[] = [
   {
     id: 'install',
     group: 'start',
@@ -296,9 +297,37 @@ export const HELP_TOPICS: HelpTopicMeta[] = [
     ],
   },
   {
-    id: 'hwp',
+    id: 'image',
     group: 'apps',
     order: 10,
+    keywords: [
+      'image',
+      '이미지',
+      '사진',
+      '그림',
+      '图片',
+      '照片',
+      '画像',
+      '写真',
+      'photo',
+      'png',
+      'jpg',
+      'jpeg',
+      'webp',
+      'gif',
+      'bmp',
+      'crop',
+      '자르기',
+      'mosaic',
+      '모자이크',
+      '배경 제거',
+      'background',
+    ],
+  },
+  {
+    id: 'hwp',
+    group: 'apps',
+    order: 11,
     keywords: [
       'hwp',
       'hwpx',
@@ -548,6 +577,11 @@ export const HELP_TOPICS: HelpTopicMeta[] = [
   },
 ]
 
+/** The topics of this run: the image editor's only where the editor is offered (decision 0249). */
+export const HELP_TOPICS: HelpTopicMeta[] = ALL_HELP_TOPICS.filter(
+  ({ id }) => id !== 'image' || imageEditorOffered(),
+)
+
 /**
  * The topic the manual opens at: the `topic` of its URL when that names a
  * registered topic (a help link next to a setting), otherwise the first one.
@@ -569,6 +603,15 @@ const bodies = import.meta.glob<string>('./topics/*.md', {
   query: '?raw',
   import: 'default',
 })
+
+/** topics written for something not released yet; they move to ./topics with its release */
+const heldBodies = import.meta.glob<string>('./held/*.md', {
+  query: '?raw',
+  import: 'default',
+})
+
+const bodyOf = (id: string, suffix: string) =>
+  bodies[`./topics/${id}.${suffix}.md`] ?? heldBodies[`./held/${id}.${suffix}.md`]
 
 /** screenshots referenced from topic bodies as ![alt](img/<name>.png) */
 const images = import.meta.glob<string>('./topics/img/*.png', {
@@ -621,9 +664,9 @@ export function helpLangSuffix(lang: string): string {
  */
 export async function helpBody(id: string, lang: string): Promise<string | null> {
   const own = helpLangSuffix(lang)
-  const direct = bodies[`./topics/${id}.${own}.md`]
+  const direct = bodyOf(id, own)
   if (direct) return brandText((await direct()) as string, own)
-  const english = bodies[`./topics/${id}.en.md`]
+  const english = bodyOf(id, 'en')
   if (english) return brandText((await english()) as string, 'en')
   return null
 }
@@ -632,7 +675,7 @@ export async function helpBody(id: string, lang: string): Promise<string | null>
 export function helpHasBody(id: string, lang: string): boolean {
   // the key is in the map without the file having been fetched, so this stays
   // synchronous where a caller only needs to know the pair exists
-  return bodies[`./topics/${id}.${helpLangSuffix(lang)}.md`] !== undefined
+  return bodyOf(id, helpLangSuffix(lang)) !== undefined
 }
 
 /**

@@ -34,6 +34,7 @@ import {
   SHEET_LIFECYCLE_MUTATIONS,
   TOGGLE_GRIDLINES_MUTATION,
 } from './app-constants'
+import { PAGE_SETUP_UNDO_COMMAND_ID } from './page-setup-undo'
 import { journalSuppression, type UniverRuntime } from './univer-state'
 
 const REFUSED_MUTATIONS: ReadonlySet<string> = new Set([
@@ -52,6 +53,7 @@ const REFUSED_MUTATIONS: ReadonlySet<string> = new Set([
   SET_FROZEN_MUTATION,
   TOGGLE_GRIDLINES_MUTATION,
   SET_RIGHT_TO_LEFT_MUTATION,
+  PAGE_SETUP_UNDO_COMMAND_ID,
   // Zoom is the sheet's stored view (sheetView/@zoomScale): the reopen would
   // show the file's zoom again and drop the new one.
   SET_ZOOM_OPERATION,

@@ -4,7 +4,7 @@ Giriş, GenOffice'in başlangıç sayfasıdır: solda bir gezinme kenar çubuğu
 
 ## Kenar çubuğu gezinmesi
 
-- **Son kullanılanlar**: yakın zamanda açtığınız dosyalar. Her satırda ne zaman açıldığı yazar — bugün, dün ya da tarih.
+- **Son kullanılanlar**: yakın zamanda açtığınız dosyalar. Her satırda ne zaman açıldığı yazar — bugün, dün ya da tarih. Ayarlar → Genel bölümünde ana ekrandaki listeyi gizleyebilir veya kaydı durdurabilirsiniz. Listeyi buradan da temizleyebilirsiniz.
 - **Yıldızlılar**: yıldız eklediğiniz dosyalar. Bir dosya satırının üzerine gelip yıldıza tıklayarak ekleyin ya da kaldırın. ⋯ menüsündeki **Gruba taşı** yıldızlı dosyaları adlandırılmış gruplara ayırır; Yıldızlılar görünümü bunlara göre filtreler.
 - **Kullanım Kılavuzu**: bu kılavuzu açar.
 - **AI'ya sor**: bilgi tabanı paneli — soru sorun, yıldızlı dosyalarınızdan alıntılanan yanıtlar alın (aşağıya bakın).

@@ -20,4 +20,5 @@ export const cs = {
   noRecent: 'Žádné nedávné dokumenty',
   searching: 'Hledání…',
   quickLook: 'Rychlý náhled',
+  deleteFile: 'Přesunout do koše',
 } satisfies Record<keyof typeof zh, string>

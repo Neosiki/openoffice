@@ -1,5 +1,7 @@
 # 0131 — 공개 문서 스킬 넷을 원본 그대로 싣고, 에이전트 창에서만 쓴다
 
+> [0232](0232-bundled-shared-python.md)가 "앱은 Python을 싣지 않는다"를 바꾼다(2026-12-08). 설치본에 공용 Python 하나와 이 네 스킬이 쓰는 Python 꾸러미를 싣는다. LibreOffice·pandoc·Poppler는 여전히 싣지 않는다.
+
 스킬 고도화 계획(`docs/plans/skills-v2.md`) 7단계 "기본 스킬 넓히기"의 첫 부분이다. 결정 0048의 "유명한 문서 스킬(docx·pptx·xlsx·pdf)은 넣지 않는다"를 바꾼다.
 
 ## 맥락

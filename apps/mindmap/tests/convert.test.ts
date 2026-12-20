@@ -420,7 +420,7 @@ describe('nodes from the clipboard', () => {
     })
   })
 
-  it('keeps a text format the engine would write, and nothing else of the style', () => {
+  it('keeps text and fill values the engine would write, and nothing else of the style', () => {
     const pasted = {
       id: 'x',
       topic: 'Bold part',
@@ -446,12 +446,28 @@ describe('nodes from the clipboard', () => {
       fontStyle: 'italic',
       textDecoration: 'underline',
       textAlign: 'center',
+      fill: '#ff0000',
     })
     expect((pasted.metadata as { titleRuns: unknown }).titleRuns).toEqual([
       { text: 'Bold', style: { fontWeight: '700' } },
       { text: ' part', style: {} },
     ])
   })
+
+  it.each(['none', '#AABBCC', 'url(https://outside.example/x)', '#fff', '#abcdef80', 42])(
+    'filters pasted fill %s on each level',
+    (fill) => {
+      const pasted = {
+        topic: 'Parent',
+        metadata: { style: { fill } },
+        children: [{ topic: 'Child', metadata: { style: { fill } } }],
+      }
+      cleanPastedNode(pasted)
+      const expected = fill === 'none' || fill === '#AABBCC' ? { fill } : {}
+      expect(pasted.metadata.style).toEqual(expected)
+      expect(pasted.children[0]!.metadata.style).toEqual(expected)
+    },
+  )
 
   it('drops parts that do not spell the pasted title', () => {
     const pasted = {

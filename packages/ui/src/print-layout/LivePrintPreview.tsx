@@ -43,6 +43,10 @@ export interface LivePrintPreviewProps {
   baseLongSidePx?: number | undefined
   /** Optional problem text when current options cannot produce faces. */
   problemText?: string | null | undefined
+  /** Optional 0-based initial face index to open on; ignored once the reader navigates. */
+  initialFace?: number | undefined
+  /** Called with the 0-based face index when the reader navigates pages. */
+  onFaceChange?: ((faceIndex: number) => void) | undefined
 }
 
 interface CachedFace {
@@ -73,7 +77,17 @@ function nextZoomStep(current: number, dir: 1 | -1): number {
  * and an optional layout diagram toggle.
  */
 export function LivePrintPreview(props: LivePrintPreviewProps): ReactElement {
-  const { lang, pages, options, cacheKey, fetchFaces, baseLongSidePx = 960, problemText } = props
+  const {
+    lang,
+    pages,
+    options,
+    cacheKey,
+    fetchFaces,
+    baseLongSidePx = 960,
+    problemText,
+    initialFace,
+    onFaceChange,
+  } = props
   const t = (key: PrintLayoutStringKey, params?: Record<string, string | number>) =>
     printLayoutText(lang, key, params)
 
@@ -105,6 +119,8 @@ export function LivePrintPreview(props: LivePrintPreviewProps): ReactElement {
   fetchRef.current = fetchFaces
   const abortRef = useRef<AbortController | null>(null)
   const zoomWheelRef = useRef<ReturnType<typeof createZoomWheelClassifier> | null>(null)
+  const userNavigatedRef = useRef(false)
+  const appliedInitialRef = useRef(false)
 
   const clearCache = useCallback(() => {
     for (const entry of cacheRef.current.values()) {
@@ -154,12 +170,25 @@ export function LivePrintPreview(props: LivePrintPreviewProps): ReactElement {
   }, [])
 
   // Keep totalFaces synced when the local plan knows the count immediately.
+  // Do not destructively clamp currentFace here: `clampedFace` bounds display
+  // while preserving the reader's page across range switches (e.g. All -> Current -> All).
   useEffect(() => {
     if (plannedTotal !== null) {
       setTotalFaces(plannedTotal)
-      setCurrentFace((prev) => Math.min(prev, Math.max(0, plannedTotal - 1)))
     }
   }, [plannedTotal])
+
+  // Open on the requested initial face once; later reader navigation always wins.
+  useEffect(() => {
+    if (appliedInitialRef.current || initialFace === undefined || initialFace < 0) return
+    const total = totalFaces ?? plannedTotal
+    if (total !== null && total <= 0) return
+    appliedInitialRef.current = true
+    setCurrentFace((prev) => {
+      if (userNavigatedRef.current || prev !== 0) return prev
+      return total !== null ? Math.min(initialFace, total - 1) : initialFace
+    })
+  }, [initialFace, totalFaces, plannedTotal])
 
   // Invalidate cache when cacheKey changes.
   useEffect(() => {
@@ -298,7 +327,10 @@ export function LivePrintPreview(props: LivePrintPreviewProps): ReactElement {
 
   const go = (next: number) => {
     const max = effectiveTotal !== null && effectiveTotal > 0 ? effectiveTotal - 1 : 0
-    setCurrentFace(Math.min(max, Math.max(0, next)))
+    const clamped = Math.min(max, Math.max(0, next))
+    userNavigatedRef.current = true
+    setCurrentFace(clamped)
+    onFaceChange?.(clamped)
   }
 
   return (

@@ -4,7 +4,7 @@ Trang chủ là trang khởi đầu của GenOffice: thanh điều hướng bên
 
 ## Điều hướng trên thanh bên
 
-- **Gần đây**: các tập tin bạn đã mở gần đây. Mỗi hàng đều đóng dấu thời điểm — hôm nay, hôm qua hoặc ngày.
+- **Gần đây**: các tập tin bạn đã mở gần đây. Mỗi hàng đều đóng dấu thời điểm — hôm nay, hôm qua hoặc ngày. Trong Cài đặt → Chung, bạn có thể ẩn danh sách trên trang chủ hoặc tắt ghi lịch sử. Bạn cũng có thể xóa danh sách tại đây.
 - **Đã gắn sao**: các tập tin bạn đã gắn sao. Rê chuột lên một hàng tập tin rồi nhấp vào ngôi sao để thêm hoặc bỏ. **Chuyển vào nhóm** trong menu ⋯ xếp các tệp đánh sao vào nhóm có tên; xem Đánh sao lọc theo chúng.
 - **Hướng dẫn sử dụng**: mở sổ tay này.
 - **Ask AI**: bảng cơ sở tri thức — hỏi và nhận câu trả lời trích dẫn từ các tệp đánh sao của bạn (xem dưới).

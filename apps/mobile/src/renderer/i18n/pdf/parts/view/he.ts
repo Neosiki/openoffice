@@ -10,6 +10,7 @@ export const he = {
   pdfViewPageBroken: 'לא ניתן להציג דף זה',
   pdfViewPageLabel: 'דף {page}',
   pdfViewPageIndicator: 'דף {page} מתוך {count}',
+  pdfViewFastScrollbar: 'פס גלילה מהירה',
   pdfViewInternalLink: 'מעבר לדף המקושר',
   pdfViewPasswordTitle: 'קובץ ה-PDF הזה מוצפן',
   pdfViewPasswordBody: '"{name}" מוגן בסיסמה. הזינו את הסיסמה כדי לפתוח אותו.',

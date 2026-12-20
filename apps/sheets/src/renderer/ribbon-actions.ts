@@ -8,6 +8,7 @@ import {
   BaselineOffset,
   BooleanNumber,
   BorderStyleTypes,
+  BorderType,
   EDITOR_ACTIVATED,
   FOCUSING_EDITOR_INPUT_FORMULA,
   FOCUSING_EDITOR_STANDALONE,
@@ -18,6 +19,7 @@ import {
   WrapStrategy,
   type DocumentDataModel,
   type ICellData,
+  type IObjectMatrixPrimitiveType,
   type IStyleData,
 } from '@univerjs/core'
 import { DocSelectionManagerService } from '@univerjs/docs'
@@ -2339,11 +2341,33 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         const borderStyle =
           BORDER_LINE_STYLE_TYPES[stylePart] ??
           (argument === 'thick-outer' ? BorderStyleTypes.MEDIUM : BorderStyleTypes.THIN)
-        range.setBorder(
-          type,
-          borderStyle,
-          /^#[0-9a-fA-F]{6}$/.test(colorPart) ? colorPart : '#000000',
-        )
+        const color = /^#[0-9a-fA-F]{6}$/.test(colorPart) ? colorPart : '#000000'
+        if (type === BorderType.TLBR || type === BorderType.BLTR) {
+          if (!worksheet) return
+          const sheet = worksheet.getSheet()
+          const { startRow, endRow, startColumn, endColumn } = range.getRange()
+          const key = type === BorderType.TLBR ? 'tl_br' : 'bl_tr'
+          const opposite = key === 'tl_br' ? 'bl_tr' : 'tl_br'
+          const stroke = { s: borderStyle, cl: { rgb: color } }
+          const values: IObjectMatrixPrimitiveType<ICellData> = {}
+          // XLSX uses one stroke for both directions; match that on the grid.
+          for (let row = startRow; row <= endRow; row += 1) {
+            for (let column = startColumn; column <= endColumn; column += 1) {
+              const merge = sheet.getMergedCell(row, column)
+              if (merge && (row !== merge.startRow || column !== merge.startColumn)) continue
+              const existing = sheet.getComposedCellStyle(row, column).bd?.[opposite]
+              const bd = {
+                [key]: stroke,
+                ...(existing && existing.s !== BorderStyleTypes.NONE ? { [opposite]: stroke } : {}),
+              }
+              const rowValues = (values[row] ??= {})
+              rowValues[column] = { s: { bd } }
+            }
+          }
+          range.setValues(values)
+        } else {
+          range.setBorder(type, borderStyle, color)
+        }
         break
       }
       default:

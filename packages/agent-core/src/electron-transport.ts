@@ -49,6 +49,8 @@ export type IpcStreamErrorKind =
   | 'off-in-app'
   /** the provider answers only in the AI chat and this was a one-off text request (decision 0192) */
   | 'chat-only'
+  /** the free AI with no sign-in stopped; `freeCode` says why (ai-provider's FreePartnerStopCode) */
+  | 'free-ai'
 
 /** Subscription providers (ai-provider's AiSubscriptionProviderId): vendor CLIs and ChatGPT reached directly */
 export type IpcSubscriptionProviderId = 'claude-code' | 'codex' | 'chatgpt' | 'antigravity'
@@ -60,6 +62,8 @@ export interface IpcStreamErrorCause {
   provider?: IpcSubscriptionProviderId
   /** epoch milliseconds: when the limit resets ('rate-limit', 'free-limit') or calls are allowed again ('headless-limit') */
   resetsAt?: number
+  /** why the free AI stopped, on kind 'free-ai' (ai-provider's FreePartnerStopCode) */
+  freeCode?: string
 }
 
 /** One failed turn as the app sees it; `kind` is absent when the failure has no machine-readable cause */
@@ -113,6 +117,8 @@ export interface IpcStreamChunk {
   errorProvider?: IpcSubscriptionProviderId
   /** epoch milliseconds: when the limit resets ('rate-limit') or calls are allowed again ('headless-limit') */
   errorResetsAt?: number
+  /** why the free AI stopped, on errorCode 'free-ai' */
+  errorFreeCode?: string
   /** normalized stop reason on 'done' ('max_tokens' = cut off by the token limit) */
   stopReason?: string
   /** tokens the provider billed for this turn, carried on 'usage' (always sent before 'done') */
@@ -428,6 +434,7 @@ export function createIpcTransport<S>(options: IpcTransportOptions<S>): AgentTra
             kind: chunk.errorCode,
             ...(chunk.errorProvider ? { provider: chunk.errorProvider } : {}),
             ...(chunk.errorResetsAt !== undefined ? { resetsAt: chunk.errorResetsAt } : {}),
+            ...(chunk.errorFreeCode ? { freeCode: chunk.errorFreeCode } : {}),
           }
           fail(causeText(cause, chunk.error), cause)
         } else {

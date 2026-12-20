@@ -26,6 +26,7 @@ export const GENERATION_STOP_KINDS: readonly string[] = [
   'context-limit',
   'off-in-app',
   'chat-only',
+  'free-ai',
 ]
 
 export function isGenerationStopKind(kind: unknown): kind is string {

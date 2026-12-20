@@ -2,7 +2,7 @@
 // layer opens it once on the home after an update with the entries `whatsNewToShow` picks.
 import { Sheet } from '../../components/Sheet'
 import { useMobileLocale } from '../../i18n'
-import type { WhatsNewEntry } from './whatsNew'
+import { whatsNewItemKeys, type WhatsNewEntry } from './whatsNew'
 import './help.css'
 
 export interface WhatsNewSheetProps {
@@ -32,7 +32,7 @@ export function WhatsNewSheet({ open, entries, onClose }: WhatsNewSheetProps) {
                 {t('homeHelpWhatsNewVersion', { version: entry.version })}
               </h3>
               <ul className="home-help-whats-new-list">
-                {entry.itemKeys.map((key) => (
+                {whatsNewItemKeys(entry).map((key) => (
                   <li key={key}>{t(key)}</li>
                 ))}
               </ul>

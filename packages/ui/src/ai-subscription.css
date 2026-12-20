@@ -529,3 +529,164 @@
 .ai-sub-guide-info .ai-sub-link:hover {
   color: var(--accent);
 }
+
+/* the person's own Upstage key: Settings' Solar Free card and the AI pane once the free requests are used up */
+.ai-sub-key {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-self: stretch;
+}
+
+/* the person's own Upstage key, under Solar Free's free part on the same card */
+.ai-sub-own-key {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-self: stretch;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ai-sub-key-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ai-sub-key-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ai-sub-key-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-sub-key-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-6);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.ai-sub-key-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.ai-sub-key[data-state='ok'] .ai-sub-key-input {
+  border-color: var(--success);
+}
+
+.ai-sub-key-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.ai-sub-key-check,
+.ai-sub-key-ok {
+  color: var(--success);
+}
+
+.ai-sub-key-ok {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* a badge beside a card's name (Solar Free: free, or the person's own key) */
+.ai-sub-card-head .ai-sub-guide-badge {
+  margin-inline-start: 0;
+}
+
+/* Solar Free's notice, optional consents and terms line (FreeSolarTerms.tsx):
+ * small print above a start button, and in Settings once it is on */
+.ai-sub-start-terms {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-sub-terms {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ai-sub-terms-head {
+  margin: 0;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ai-sub-terms-text {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ai-sub-terms-list {
+  margin: 0;
+  padding-inline-start: 16px;
+}
+
+.ai-sub-terms-fold > summary {
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ai-sub-terms-fold > summary:hover {
+  color: var(--text);
+}
+
+.ai-sub-terms-fold > .ai-sub-terms {
+  margin-top: 4px;
+}
+
+.ai-sub-consent-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-inline-start: 24px;
+}
+
+.ai-sub-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ai-sub-consent-item > .ai-sub-check {
+  margin-inline-start: -24px;
+}
+
+.ai-sub-check input {
+  margin: 2px 0 0;
+}
+
+/* the first-run guide's Solar Free answer, opened: the terms and the start button under the card */
+.ai-sub-guide-solar-start {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 4px 8px;
+}

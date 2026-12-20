@@ -49,6 +49,7 @@ Sheets 앱(메인과 렌더러)과 명령줄 도구(`packages/cli`)가 쓴다.
 
 원본의 개선을 받아온 뒤 아래 시험이 모두 통과해야 한다. 충돌을 풀 때 이 동작이 사라지지 않게 한다. 원본이 같은 수정을 받아들였으면 그 항목을 지운다.
 
+- **셀 사선 테두리 쓰기(2026-12-10 저장소 주인 허락).** 저장 스키마가 `borderDiagonalDown`·`borderDiagonalUp`을 받고, `buildBorder`가 `<border diagonalDown="1"|diagonalUp="1">`과 공용 `<diagonal>`을 `left, right, top, bottom, diagonal, vertical, horizontal` 순서로 쓴다. 두 방향은 선 하나를 함께 쓰고, 한 방향만 지우면 다른 방향과 선 서식은 남는다. 사선을 건드리지 않은 셀은 원래 `borderId` 그대로다. `shared/edit-schemas.ts`, `gateway/xlsx-styles.ts`. 시험 `tests/style-diagonal-border.test.ts`, `apps/sheets/tests/xlsx-borders.test.ts`.
 - **rename 실패 때 기존 저장 대상 보존(결정 0205).** `promoteFileAtomically`가 기존 대상에 쓰거나 복구할 때 권한 변경과 파일 삭제 없이 열린 파일에 직접 쓴다. 시험 `apps/sheets/tests/promote-file-atomically.test.ts`.
 
 - **`styles.xml`의 호환 블록(결정 0112).** 한셀은 서식 항목을 `mc:AlternateContent`로 감싸고 `xmlns:hs`를 `mc:Choice`에만 둔다. 구역의 직계 자식(일반 항목이나 블록 하나)을 한 칸으로 세고, 블록은 바이트 그대로 다시 쓴다. 번호를 읽을 때와 새 서식의 바탕을 찾을 때만 Fallback(없으면 첫 Choice)으로 푼다. 엔진의 `mc_children`과 같은 규칙이다. 구역 시작 태그는 `count`만 고친다. 읽기 전용 `xlsx-style-read.ts`와 `dateStyleIndexes`도 같은 칸 규칙을 쓴다. `gateway/xlsx-style-entries.ts`, `gateway/xlsx-styles.ts`. 시험 `tests/style-alternate-content.test.ts`, `apps/sheets/tests/xlsx-hancom-styles-reopen.test.ts`.

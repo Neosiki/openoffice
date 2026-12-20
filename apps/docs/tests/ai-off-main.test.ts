@@ -49,6 +49,8 @@ vi.mock('@genoffice/ai-search', async () => ({
   documentMediaRoots: () => [],
   createCodexImageGenerator: () => ({ generate: async () => null, models: async () => null }),
   registerCodexImageGenerator: () => {},
+  createAntigravityImageGenerator: () => async () => null,
+  registerAntigravityImageGenerator: () => {},
 }))
 
 const streamForProvider = vi.fn()

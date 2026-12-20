@@ -201,4 +201,6 @@ export const de = {
   presentInTab: 'In diesem Tab',
   presentFullscreen: 'Vollbild',
   presentNewTab: 'Neuer Tab',
+  base64Badge: '[Base64-Daten · {size}]',
+  base64Tooltip: 'Base64-Daten anzeigen (ca. {size})',
 } satisfies Record<keyof typeof zh, string>

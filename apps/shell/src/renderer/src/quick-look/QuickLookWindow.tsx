@@ -3,6 +3,8 @@ import { htmlDir, htmlLang, type Lang } from '@genoffice/i18n'
 import type { QuickLookNavState, QuickLookPayload } from '../../../shared/quick-look-api'
 import { QuickLookView } from './QuickLookView'
 
+const IS_MAC = navigator.platform.toLowerCase().includes('mac')
+
 const DEFAULT_NAV: QuickLookNavState = {
   enabled: false,
   canPrev: false,
@@ -58,7 +60,19 @@ export function QuickLookWindow({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.ctrlKey || e.altKey) return
+      const canDelete = navRef.current.origin === 'file-panel'
+      if (
+        canDelete &&
+        !e.shiftKey &&
+        ((!e.metaKey && e.key === 'Delete') || (IS_MAC && e.metaKey && e.key === 'Backspace'))
+      ) {
+        e.preventDefault()
+        e.stopPropagation()
+        if (!e.repeat) void window.aiOfficeQuickLook?.deleteFile()
+        return
+      }
+      if (e.metaKey) return
       if (e.key === 'Escape' || e.key === ' ') {
         e.preventDefault()
         e.stopPropagation()
@@ -105,6 +119,9 @@ export function QuickLookWindow({
       onRevealInFolder={() => {
         void window.aiOfficeQuickLook?.revealInFolder()
       }}
+      onDelete={
+        nav.origin === 'file-panel' ? () => void window.aiOfficeQuickLook?.deleteFile() : undefined
+      }
       onClose={() => {
         setClosing(true)
         void window.aiOfficeQuickLook?.close()

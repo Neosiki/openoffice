@@ -11,6 +11,7 @@ export const tr = {
   pdfViewPageBroken: 'Bu sayfa gösterilemiyor',
   pdfViewPageLabel: 'Sayfa {page}',
   pdfViewPageIndicator: 'Sayfa {page} / {count}',
+  pdfViewFastScrollbar: 'Hızlı kaydırma çubuğu',
   pdfViewInternalLink: 'Bağlantılı sayfaya git',
   pdfViewPasswordTitle: 'Bu PDF şifreli',
   pdfViewPasswordBody: '"{name}" parola korumalı. Açmak için parolayı girin.',

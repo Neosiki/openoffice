@@ -198,4 +198,104 @@ export const id = {
     'Berjalan di panel AI dan mode Agen melalui protokol ACP resmi Antigravity CLI. Menurut ketentuan Google, karyawan dan kontraktor Google dapat melihat isi yang dipertukarkan, dan isinya dapat dipakai untuk meningkatkan produk Google, jadi jangan kirim materi rahasia. Pemakaian untuk peningkatan diatur di pengaturan Antigravity. Hanya untuk usia 18 tahun ke atas. Saat dijalankan dari aplikasi ini, kredit AI tidak dipakai setelah batas paket tercapai.',
   errChatOnly:
     'Koneksi {provider} hanya berfungsi di obrolan AI. Untuk tugas ini, pilih AI lain di Pengaturan → AI.',
+  freeSolarDesc:
+    'Hingga 100 percakapan gratis per hari, tanpa masuk dan tanpa kunci API. Tugas panjang bisa dihitung sebagai beberapa percakapan. Hanya dipakai saat dinyalakan, dan tidak ada AI lain yang beralih ke sini dengan sendirinya.',
+  freeSolarTurnOn: 'Nyalakan',
+  freeSolarTurnOff: 'Matikan',
+  freeSolarOn: 'Menyala',
+  freeSolarOff: 'Mati',
+  freeSolarStarting: 'Memulai…',
+  freeSolarQuota:
+    'Sisa percakapan gratis hari ini: {remaining}/{limit} (diatur ulang tengah malam waktu Korea)',
+  freeSolarPrivacy:
+    'Saat menyala, percakapan Anda dan token penggunaan gratis instalasi ini dikirim ke layanan Solar Free. Layanan menentukan negara dan jaringan dari alamat koneksi. Tanpa persetujuan opsional, percakapan Anda tidak disimpan.',
+  errSolarDaily: 'Percakapan gratis hari ini sudah habis. Diatur ulang tengah malam waktu Korea.',
+  errSolarDailyReset:
+    'Percakapan gratis hari ini sudah habis. Anda bisa memakainya lagi mulai {time}.',
+  errSolarNetworkDaily:
+    'Penggunaan gratis jaringan ini untuk hari ini sudah habis. Gunakan jaringan lain atau coba lagi setelah tengah malam waktu Korea.',
+  errSolarMonth: 'Jatah Solar Free bulan ini sudah habis. Anda bisa memakainya lagi bulan depan.',
+  errSolarShared:
+    'Penggunaan gratis dibatasi di jaringan ini karena hari ini dipakai dari beberapa jaringan. Di jaringan yang sudah Anda pakai hari ini, layanan tetap bisa dipakai.',
+  errSolarTooNew: 'Penggunaan gratis dibatasi untuk sementara. Coba lagi beberapa jam lagi.',
+  errSolarRevoked: 'Izin penggunaan gratis dicabut. Nyalakan lagi Solar Free di Pengaturan → AI.',
+  errSolarRegion: 'Solar Free tidak bisa mulai dipakai dari luar Korea saat ini. Coba lagi nanti.',
+  errSolarNetwork: 'Solar Free tidak bisa dipakai di jaringan ini (cloud atau hosting).',
+  errSolarInstallLimit:
+    'Terlalu banyak instalasi di jaringan ini memulai penggunaan gratis. Coba lagi besok.',
+  errSolarPaused: 'Solar Free sedang dijeda. Akan diperiksa lagi saat aplikasi dibuka berikutnya.',
+  errSolarInstallsPaused: 'Solar Free tidak bisa dimulai saat ini. Coba lagi nanti.',
+  errSolarTooLarge: 'Isinya terlalu panjang. Persingkat percakapan lalu coba lagi.',
+  errSolarRejected:
+    'Permintaan tidak dapat diproses. Persingkat isi atau hapus gambar lalu coba lagi.',
+  errSolarFailed: 'Permintaan tidak dapat diproses.',
+  errSolarUnavailable: 'Terjadi kesalahan sementara. Coba lagi sebentar lagi.',
+  errSolarUnreachable: 'Solar Free tidak dapat dihubungi. Periksa koneksi internet Anda.',
+  errSolarOffTopic:
+    'Solar Free hanya untuk pekerjaan dokumen di aplikasi ini. Kirim permintaan tentang dokumen Anda.',
+  connectFreeSolarTitle: 'Solar Free sedang mati',
+  connectFreeSolarBody:
+    'Nyalakan Solar Free di Pengaturan → AI untuk langsung memakainya tanpa masuk. Anda juga bisa memilih AI lain.',
+  freeSolarQuotaLine: 'Sisa {remaining} dari {limit} percakapan gratis hari ini',
+  freeSolarQuotaTip: 'Sisa {remaining} percakapan gratis hari ini',
+  freeSolarStatusOn: 'Terhubung',
+  freeSolarStatusInUse: 'Terhubung · dipakai',
+  freeSolarStatusOff: 'Tidak terhubung',
+  freeSolarBadgeFree: 'Gratis',
+  freeSolarBadgeKey: 'Kunci sendiri',
+  freeSolarKeyOpen: 'Pakai kunci Upstage saya sendiri',
+  freeSolarKeyTitle: 'Kunci API Upstage',
+  freeSolarKeyMake: 'Buat kunci',
+  freeSolarKeyConnect: 'Hubungkan',
+  freeSolarKeyCost: 'Dengan kunci Upstage Anda sendiri, akun Upstage Anda yang ditagih.',
+  freeSolarKeyInUse: 'Kunci Upstage Anda · tanpa batas harian, ditagihkan ke akun Upstage Anda',
+  freeSolarKeyDisconnect: 'Putuskan kunci',
+  freeSolarKeyInvalid: 'Kunci ini tidak bisa dipakai. Periksa apakah kunci sudah tersalin utuh.',
+  freeSolarKeyNetwork: 'Kunci tidak bisa diperiksa. Periksa koneksi internet lalu tekan lagi.',
+  freeSolarOtherAi: 'Pengaturan AI lain',
+  freeSolarExhausted:
+    '{limit} percakapan Solar Free hari ini sudah habis. Anda bisa memakainya gratis lagi mulai {time}.',
+  freeSolarStartTitle: 'Mulai dengan Solar Free',
+  freeSolarStartBody:
+    'Tanpa kunci dan tanpa daftar, gratis hingga 100 percakapan sehari. Tugas panjang bisa dihitung sebagai beberapa percakapan. Yang Anda kirim ke AI dikirim ke Upstage; tanpa persetujuan opsional, percakapan Anda tidak disimpan.',
+  guideOtherFreeTitle: 'Hubungkan AI gratis lain',
+  guideOtherFreeBody: 'Hubungkan OpenRouter atau Google Gemini.',
+  freeSolarSectionTitle: 'Pakai gratis',
+  freeSolarSectionBody:
+    'Tanpa langganan pun Anda bisa menghubungkan AI gratis dan langsung memakainya. Ada batas harian.',
+  freeSolarProvidedBy: 'AI gratis yang disediakan Upstage',
+  freeSolarOfferTitle: 'Kirim sekarang dengan Solar Free?',
+  freeSolarOfferBody:
+    'Gratis hingga 100 percakapan sehari tanpa masuk akun. Tugas panjang bisa dihitung sebagai beberapa percakapan. Yang Anda kirim diteruskan ke Upstage; tanpa persetujuan opsional, percakapan Anda tidak disimpan.',
+  freeSolarOfferSend: 'Kirim dengan Solar Free',
+  freeSolarOfferOther: 'Hubungkan AI lain',
+  // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)
+  freeSolarCollector: 'Dikumpulkan oleh: Upstage',
+  freeSolarNoticeLead:
+    'Untuk menyediakan Solar Free, informasi berikut dikumpulkan secara otomatis, terlepas dari persetujuan Anda.',
+  freeSolarNoticeItems:
+    'Item: informasi koneksi (IP), token instalasi aplikasi, catatan penggunaan layanan\nTujuan: autentikasi Solar Free, pengelolaan batas penggunaan, pencegahan penyalahgunaan\nMasa simpan: 1 tahun',
+  freeSolarPrivacyPolicy: 'Kebijakan Privasi',
+  freeSolarDataLead:
+    'Percakapan Anda hanya disimpan jika Anda menyetujui kedua item di bawah. Jika tidak, percakapan Anda hanya dipakai untuk membuat jawaban dan tidak disimpan.',
+  freeSolarDataAll: 'Setujui semua item opsional',
+  freeSolarDataUse: '[Opsional] 1. Persetujuan penggunaan isi percakapan',
+  freeSolarDataUseDetail:
+    'Percakapan Anda (permintaan dan jawaban) disimpan dan dipakai untuk diagnosis layanan, evaluasi model, dan pelatihan model.\nMasa simpan: 1 tahun\nModel yang telah dilatih dengannya tidak dihapus.\nAnda boleh menolak memberikan persetujuan; menolak tidak membatasi penggunaan Solar Free.',
+  freeSolarDataUseTerms: 'Ketentuan Layanan, Pasal 22',
+  freeSolarDataPersonal: '[Opsional] 2. Persetujuan pengumpulan dan penggunaan data pribadi',
+  freeSolarDataPersonalDetail:
+    'Item: data pribadi yang ada dalam percakapan Anda\nTujuan: diagnosis layanan, evaluasi model, pelatihan model\nData pribadi seperti nomor telepon dan alamat email disamarkan sebelum disimpan.\nMasa simpan: 1 tahun\nAnda boleh menolak memberikan persetujuan; menolak tidak membatasi penggunaan Solar Free.',
+  freeSolarDataDetails: 'Detail',
+  freeSolarDataWithdraw:
+    'Anda bisa mematikannya kapan saja di Pengaturan. Setelah dimatikan, tidak ada lagi yang disimpan, dan data asli yang tersimpan dihapus setelah 5 hari.',
+  freeSolarDataNoDrive: 'Selama Anda menyetujui, file Google Drive tidak dikirim ke Solar Free.',
+  freeSolarDataAgreedOn: 'Disetujui pada {date}',
+  freeSolarDataWithdrawn:
+    'Mulai sekarang tidak ada yang disimpan. Data asli yang tersimpan akan dihapus dalam 5 hari.',
+  freeSolarMinAge:
+    'Solar Free hanya untuk usia 14 tahun ke atas. Usia di bawah 14 tahun memerlukan persetujuan wali yang sah.',
+  freeSolarTermsName: 'Ketentuan Layanan Upstage',
+  freeSolarTermsPress: 'Dengan menekan [{button}], Anda menyetujui {terms}.',
+  // every language but Korean carries the English text until then
 } satisfies Record<keyof typeof zh, string>

@@ -704,7 +704,7 @@ describe('pictures', () => {
     expect(revoked.mock.calls.map(([url]) => url).sort()).toEqual([...urls].sort())
   })
 
-  it('a topic pasted from the clipboard cannot bring a picture, a marker or a style', async () => {
+  it('a pasted topic keeps a safe fill but cannot bring a picture, marker or unsafe style', async () => {
     const { mind, el } = await mountPictures()
     const pasted = {
       id: 'pasted',
@@ -724,7 +724,7 @@ describe('pictures', () => {
       (each) => each.querySelector('.text')?.textContent === 'Pasted',
     )!
     expect(added.querySelector('img, .mm-picture, .mm-markers')).toBeNull()
-    expect(added.style.backgroundColor).toBe('')
+    expect(added.style.backgroundColor).toBe('rgb(255, 0, 0)')
     expect(el.innerHTML).not.toContain('pasted.png')
     expect(el.innerHTML).not.toContain('pasted-style')
   })

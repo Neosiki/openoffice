@@ -315,6 +315,7 @@ function MacroAiAssistant({
           kind={blocked.kind}
           provider={blocked.provider}
           resetsAt={blocked.resetsAt}
+          freeCode={blocked.freeCode}
           message={statusNotice.text}
           settings={aiSettings ?? {}}
           statuses={statuses ?? {}}

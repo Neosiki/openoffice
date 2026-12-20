@@ -193,6 +193,25 @@ describe('apply_ops replaceBlocks', () => {
   })
 })
 
+describe('apply_ops that change nothing', () => {
+  it('reports no mutation when the editor puts back the block that was deleted', () => {
+    // a heading last: the editor keeps an empty paragraph after it
+    const editor = createEditor('# A\n\nbody\n\n## B')
+    const last = editor.state.doc.childCount - 1
+    expect(editor.state.doc.child(last).type.name).toBe('paragraph')
+    expect(editor.state.doc.child(last).textContent).toBe('')
+    const before = editor.state.doc
+    const result = executeTool(editor, ops({ op: 'deleteBlocks', target: { start: last } }))
+    expect(editor.state.doc.eq(before)).toBe(true)
+    expect(result.mutated).toBe(false)
+    expect(result.output).toContain('nothing changed')
+    // a real edit afterwards is still an edit, not refused as a stale user change
+    const real = executeTool(editor, ops({ op: 'deleteBlocks', target: { start: 1 } }))
+    expect(real.mutated).toBe(true)
+    expect(editor.getMarkdown()).not.toContain('body')
+  })
+})
+
 describe('staleness guard', () => {
   it('refuses index writes after a user edit and recovers via get_document_context', () => {
     const editor = createEditor('# A')

@@ -15,16 +15,24 @@
  *   the connection answers after all, unless the composer was changed since or
  *   another connection was chosen;
  * - a subscription is about to be used for the first time → the first-connection
- *   notice comes first and the request is held until it is acknowledged.
+ *   notice comes first and the request is held until it is acknowledged;
+ * - nothing at all is set up (`auto`, no AI found, Solar Free never turned on or
+ *   off) → instead of the connect prompt the panel asks once whether to send
+ *   with Solar Free. The request is held; only the press turns it on (the token
+ *   is asked for then, nothing earlier) and sends that same request.
  */
 import {
   AI_SUBSCRIPTION_NOTICE_VERSION,
   AI_SUBSCRIPTION_PROVIDERS,
+  FREE_PARTNER_ID,
+  freePartnerOn,
   isSubscriptionProvider,
+  providerSelectionOf,
   selectAiProvider,
   subscriptionStateOf,
   subscriptionStatusErrorKind,
   type AiProviderChoice,
+  type AiProviderId,
   type AiSettings,
   type AiSubscriptionProviderId,
   type AiSubscriptionStatuses,
@@ -34,9 +42,25 @@ import { withAiProviderSelection } from './ai-model-picker-options'
 type ConnectedChoice = Extract<AiProviderChoice, { connected: true }>
 type NotConnectedChoice = Extract<AiProviderChoice, { connected: false }>
 
+/**
+ * The one question in place of the connect prompt when nothing is set up:
+ * send with Solar Free? `onSend` turns it on and sends the held request.
+ */
+export interface AiFreeSolarOffer {
+  /** turning on is under way */
+  readonly busy: boolean
+  /** why the last press did not turn it on (a stop code of the service) */
+  readonly problem?: string | undefined
+  readonly onSend: () => void
+  /** "Connect another AI": Settings › AI */
+  readonly onOther: () => void
+}
+
 /** The choice the connect prompt shows; `requestHeld` when a request starts once it connects */
 export type AiConnectPromptChoice = NotConnectedChoice & {
   readonly requestHeld?: boolean | undefined
+  /** present when the prompt is the Solar Free question instead */
+  readonly freeSolarOffer?: AiFreeSolarOffer | undefined
 }
 
 /** The part of the settings the gate reads */
@@ -47,6 +71,7 @@ export type AiSendGateSettings = Pick<
   | 'meteredAccepted'
   | 'subscriptionNoticeSeen'
   | 'subscriptionNoticeVersion'
+  | 'freePartnerOn'
 >
 
 export type AiSendGate =
@@ -164,8 +189,33 @@ export function aiSendGate(
   return { kind: 'run', choice }
 }
 
-/** Why a request is being held: until the status check answers, or until the notice is acknowledged */
-export type AiHeldReason = 'checking' | 'notice'
+/**
+ * Whether "nothing can run" here is the case for the Solar Free question: the
+ * selection is `auto`, no AI was found (not a check that failed, which may
+ * still answer), and Solar Free is not on. Whether a policy allows it and the
+ * window can turn it on is the panel's to add (`useAiSendGate`).
+ */
+export function aiFreeSolarOfferFits(
+  gate: AiSendGate,
+  settings: AiSendGateSettings | null | undefined,
+  statuses: AiSubscriptionStatuses | null | undefined,
+): boolean {
+  if (gate.kind !== 'connect' || !settings) return false
+  if (gate.choice.reason !== 'no-subscription') return false
+  if (providerSelectionOf(settings) !== 'auto' || freePartnerOn(settings)) return false
+  return aiFailedCheckProviders(gate, statuses).length === 0
+}
+
+/** The settings once Solar Free was turned on from the panel: on, and the selection */
+export function withAiFreeSolarOn<S extends AiSettings>(settings: S): S {
+  return { ...withAiContinueProvider(settings, FREE_PARTNER_ID), freePartnerOn: true }
+}
+
+/**
+ * Why a request is being held: until the status check answers, until the
+ * notice is acknowledged, or until the Solar Free question is answered
+ */
+export type AiHeldReason = 'checking' | 'notice' | 'solar'
 
 /** Why a request made in front of this gate is held; null when it is not (it runs, or the connect prompt answers it) */
 export function aiHoldReason(gate: AiSendGate): AiHeldReason | null {
@@ -231,7 +281,7 @@ export function withAiSubscriptionNoticeSeen<S extends AiSettings>(settings: S):
  */
 export function withAiContinueProvider<S extends AiSettings>(
   settings: S,
-  provider: AiSubscriptionProviderId,
+  provider: AiProviderId,
 ): S {
   return withAiProviderSelection(settings, {
     provider,

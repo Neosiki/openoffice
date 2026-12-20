@@ -15,6 +15,7 @@ import {
 import type { Lang } from '@genoffice/i18n'
 import { AI_SUBSCRIPTION_PROVIDERS, selectAiProvider } from '@genoffice/ai-provider/browser'
 import type { AiSettings, AiSubscriptionProviderId } from '@genoffice/ai-provider/browser'
+import { FreeSolarSection } from './FreeSolarSection'
 import { LocalAiSection } from './LocalAiSection'
 import type { TFunc } from './locale'
 import type { SubscriptionConnection } from './subscription-client'
@@ -270,6 +271,8 @@ export function AiSection({
   return (
     <>
       <h3 className="set-pane-title">{t('setSecAi')}</h3>
+      {/* the first item of the AI section (owner's request): free AI with no sign-in */}
+      <FreeSolarSection lang={lang} settings={settings} />
       <h4 className="set-pane-subtitle set-sub-title">{t('setSubTitle')}</h4>
       <div className="set-field-desc set-ai-note">{aiSubscriptionText(lang, 'connectBody')}</div>
       <div className="set-sub-cards" ref={cardsRef}>

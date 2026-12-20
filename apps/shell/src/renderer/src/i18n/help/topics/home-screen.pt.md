@@ -4,7 +4,7 @@ O ecrã Início é a página inicial do GenOffice: uma barra de navegação à e
 
 ## Navegação na barra lateral
 
-- **Recentes**: os arquivos que você abriu recentemente. Cada linha traz o momento — hoje, ontem ou a data.
+- **Recentes**: os arquivos que você abriu recentemente. Cada linha traz o momento — hoje, ontem ou a data. Em Definições → Geral, pode ocultar a lista no início ou desativar o registo. Também pode limpar a lista aqui.
 - **Favoritos**: os arquivos que você marcou com uma estrela. Passe o cursor sobre a linha do arquivo e clique na estrela para adicioná-lo ou removê-lo. **Mover para grupo** no menu ⋯ organiza os favoritos em grupos nomeados; a visualização Favoritos filtra por eles.
 - **Guia do Usuário**: abre este manual.
 - **Ask AI**: o painel de base de conhecimento — pergunte e receba respostas citadas dos seus arquivos favoritados (veja abaixo).

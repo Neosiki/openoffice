@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { IconClose } from '@genoffice/ui/icons'
 import {
   ADMINISTRATION_RULES,
@@ -13,10 +13,11 @@ import {
 } from '@genoffice/doc-rules'
 import type {
   AgentDocumentProfile,
-  AgentFormGuardResult,
   AgentPageFitProfile,
 } from '../../../studio-plugin/agent-plugin.mjs'
 import type { AgentBridge } from '../ai/agent-bridge'
+import { FormReviewPanel } from './FormReviewPanel'
+import { createFormReviewSession, type FormReviewSession } from './form-review-session'
 import { useI18n } from '../i18n/locale'
 import type { HwpFormat } from '../../shared/ipc'
 
@@ -53,15 +54,27 @@ interface Props {
   onHandOff?: (request: string) => void
   /** Bumped when the document was changed outside this panel, by an AI run. */
   revision?: number
+  formReview?: FormReviewSession
+  focusRequest?: number
+  closeRef?: RefObject<(() => void) | null>
 }
 
 /**
  * The format check of `@genoffice/doc-rules` over the open document. It reads the document
  * once through the editor's plugin and judges it here, with no model and no network: the
- * panel works with AI turned off. The font fix is a plain edit; everything else is handed
- * to the AI as a request the user reads before sending.
+ * panel works with AI turned off. Form answers are user edits. The AI handoff
+ * only receives the results of the document rules.
  */
-export function DocCheckPanel({ bridge, format, onClose, onHandOff, revision = 0 }: Props) {
+export function DocCheckPanel({
+  bridge,
+  format,
+  onClose,
+  onHandOff,
+  revision = 0,
+  formReview,
+  focusRequest = 0,
+  closeRef,
+}: Props) {
   const { t } = useI18n()
   const [profile, setProfile] = useState<AgentDocumentProfile | null>(null)
   const [ruleSetId, setRuleSetId] = useState<BuiltinRuleSetId>('administration-ko')
@@ -69,7 +82,9 @@ export function DocCheckPanel({ bridge, format, onClose, onHandOff, revision = 0
   const [fitStatus, setFitStatus] = useState<
     { kind: 'done'; applied: number; before: number; after: number } | { kind: 'none' } | null
   >(null)
-  const [guardResult, setGuardResult] = useState<AgentFormGuardResult | null>(null)
+  const session = useMemo(() => formReview ?? createFormReviewSession(bridge), [formReview, bridge])
+  const localClose = useRef<(() => void) | null>(null)
+  const guardClose = closeRef ?? localClose
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(true)
   const [extra, setExtra] = useState(false)
@@ -170,18 +185,6 @@ export function DocCheckPanel({ bridge, format, onClose, onHandOff, revision = 0
     }
   }, [bridge, fitProfile, run])
 
-  const runFormGuard = useCallback(async () => {
-    setFixing('guard')
-    setFailed(false)
-    try {
-      setGuardResult(await bridge.checkFormGuard({ checkPlaceholders: true }))
-    } catch {
-      setFailed(true)
-    } finally {
-      setFixing(null)
-    }
-  }, [bridge])
-
   const handOff = useCallback(() => {
     if (!result || !onHandOff) return
     onHandOff(requestFor(result))
@@ -202,7 +205,7 @@ export function DocCheckPanel({ bridge, format, onClose, onHandOff, revision = 0
         <button
           type="button"
           className="doc-check-close"
-          onClick={onClose}
+          onClick={() => guardClose.current?.()}
           aria-label={t('dismiss')}
         >
           <IconClose size={14} />
@@ -248,14 +251,6 @@ export function DocCheckPanel({ bridge, format, onClose, onHandOff, revision = 0
             >
               {t('checkPageFitRun')}
             </button>
-            <button
-              type="button"
-              className="doc-check-fix"
-              disabled={busy || fixing !== null}
-              onClick={() => void runFormGuard()}
-            >
-              {t('checkFormGuard')}
-            </button>
           </div>
           {fitStatus && (
             <p className="doc-check-note">
@@ -268,16 +263,13 @@ export function DocCheckPanel({ bridge, format, onClose, onHandOff, revision = 0
                 : t('checkPageFitNoChange')}
             </p>
           )}
-          {guardResult && (
-            <p className="doc-check-note">
-              {guardResult.residueCount === 0
-                ? t('checkFormGuardOk')
-                : `${t('checkFormGuardHits', { count: String(guardResult.residueCount) })}: ${guardResult.residues
-                    .slice(0, 3)
-                    .map((r) => r.token)
-                    .join(', ')}`}
-            </p>
-          )}
+          <FormReviewPanel
+            session={session}
+            bridge={bridge}
+            focusRequest={focusRequest}
+            closeRef={guardClose}
+            onClose={onClose}
+          />
         </div>
 
         {busy && <p className="doc-check-note">{t('checkRunning')}</p>}

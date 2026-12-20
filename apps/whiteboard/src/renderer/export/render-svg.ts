@@ -146,16 +146,21 @@ export function renderPageToSvg(
   pageId: string,
   resourceDataUrls: ReadonlyMap<string, string>,
   freeformMargin = 48,
+  selection?: {
+    ids: ReadonlySet<string>
+    bounds: { x: number; y: number; width: number; height: number }
+  },
 ): RenderedPageSvg | null {
   const page = doc.pages.find((p) => p.id === pageId)
   if (!page) return null
 
-  const bounds = computePageBounds(doc, pageId, freeformMargin) ?? {
-    x: 0,
-    y: 0,
-    width: page.width || 1920,
-    height: page.height || 1080,
-  }
+  const bounds = selection?.bounds ??
+    computePageBounds(doc, pageId, freeformMargin) ?? {
+      x: 0,
+      y: 0,
+      width: page.width || 1920,
+      height: page.height || 1080,
+    }
   const w = Math.max(1, Math.round(bounds.width))
   const h = Math.max(1, Math.round(bounds.height))
 
@@ -191,12 +196,12 @@ export function renderPageToSvg(
   )
 
   // Background layer (document paper colors, never inverted by dark UI theme).
-  const bg = page.background
-  if (bg.kind === 'solid') {
+  const bg = selection ? null : page.background
+  if (bg?.kind === 'solid') {
     parts.push(
       `<rect x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}" fill="${escXml(bg.color)}"/>`,
     )
-  } else if (bg.kind === 'grid') {
+  } else if (bg?.kind === 'grid') {
     parts.push(
       `<rect x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}" fill="${escXml(bg.color)}"/>`,
     )
@@ -214,7 +219,7 @@ export function renderPageToSvg(
     parts.push(
       `<rect x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}" fill="url(#${patId})"/>`,
     )
-  } else if (bg.kind === 'image') {
+  } else if (bg?.kind === 'image') {
     parts.push(
       `<rect x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}" fill="${PAPER_COLORS.paper}"/>`,
     )
@@ -227,6 +232,7 @@ export function renderPageToSvg(
   }
 
   for (const obj of pageObjs) {
+    if (selection && !selection.ids.has(obj.id)) continue
     const cx = obj.x + obj.width / 2
     const cy = obj.y + obj.height / 2
     const rotAttr =

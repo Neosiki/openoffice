@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PRODUCT_NAME, UPSTREAM_PRODUCT_NAME } from '@genoffice/i18n'
 import {
   AI_DEFAULT_USER_AGENT,
+  aiChatFetch,
   aiFetch,
+  setAiChatBusyRetryDelays,
   setAiTransientRetryDelays,
   setAiUserAgent,
   setRescueFetch,
@@ -238,6 +240,158 @@ describe('aiFetch transient refusals', () => {
     )
     vi.stubGlobal('fetch', fetchMock)
     expect((await aiFetch('https://x/', {})).status).toBe(429)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('aiChatFetch waits out per-minute limits', () => {
+  afterEach(() => {
+    setAiChatBusyRetryDelays(null)
+    vi.useRealTimers()
+  })
+
+  const limited = (
+    headers: Record<string, string>,
+    body = '{"error":{"message":"request limit"}}',
+  ) => new Response(body, { status: 429, headers })
+
+  it("waits for the vendor's retry-after time beside a used-up token limit", async () => {
+    vi.useFakeTimers()
+    const now = Date.now()
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        limited({
+          'x-upstage-ratelimit-remaining-requests': '98',
+          'x-upstage-ratelimit-reset-requests': String(Math.floor(now / 1000) + 1),
+          'x-upstage-ratelimit-remaining-tokens': '0',
+          'x-upstage-ratelimit-reset-tokens': String(Math.floor(now / 1000) + 62),
+          'x-upstage-ratelimit-retry-after-tokens': String(Math.floor(now / 1000) + 30),
+        }),
+      )
+      .mockResolvedValueOnce(new Response('ok'))
+    vi.stubGlobal('fetch', fetchMock)
+    const touch = vi.fn()
+    const pending = aiChatFetch({ touch }, 'https://x/', { method: 'POST', body: '{}' })
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    // the turn's watchdog was held open for the wait
+    expect(touch).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(12_000)
+    expect(await (await pending).text()).toBe('ok')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('waits out a Retry-After of a whole minute, the most a per-minute limit asks', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(limited({ 'retry-after': '60' }))
+      .mockResolvedValueOnce(new Response('ok'))
+    vi.stubGlobal('fetch', fetchMock)
+    const pending = aiChatFetch({ touch: () => {} }, 'https://x/', { method: 'POST', body: '{}' })
+    await vi.advanceTimersByTimeAsync(59_000)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect((await pending).status).toBe(200)
+  })
+
+  it('waits at least the schedule step when the vendor says to retry now', async () => {
+    vi.useFakeTimers()
+    setAiChatBusyRetryDelays([2000, 5000])
+    const now = Date.now()
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        limited({
+          'x-upstage-ratelimit-remaining-tokens': '0',
+          'x-upstage-ratelimit-retry-after-tokens': String(Math.floor(now / 1000) - 1),
+        }),
+      )
+      .mockResolvedValueOnce(new Response('ok'))
+    vi.stubGlobal('fetch', fetchMock)
+    const pending = aiChatFetch({ touch: () => {} }, 'https://x/', { method: 'POST', body: '{}' })
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect((await pending).status).toBe(200)
+  })
+
+  it('treats a window reset as an upper bound and retries on the schedule before it', async () => {
+    vi.useFakeTimers()
+    setAiChatBusyRetryDelays([2000, 5000])
+    const now = Date.now()
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        limited({
+          'x-upstage-ratelimit-remaining-tokens': '0',
+          // the minute window ends after the 60-second single-wait limit
+          'x-upstage-ratelimit-reset-tokens': String(Math.floor(now / 1000) + 62),
+        }),
+      )
+      .mockResolvedValueOnce(new Response('ok'))
+    vi.stubGlobal('fetch', fetchMock)
+    const pending = aiChatFetch({ touch: () => {} }, 'https://x/', { method: 'POST', body: '{}' })
+    await vi.advanceTimersByTimeAsync(2_100)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect((await pending).status).toBe(200)
+  })
+
+  it('reads reset durations like 1s and gives up on one past the whole wait budget', async () => {
+    vi.useFakeTimers()
+    const short = vi
+      .fn()
+      .mockResolvedValueOnce(
+        limited({ 'x-ratelimit-remaining-tokens': '0', 'x-ratelimit-reset-tokens': '1s' }),
+      )
+      .mockResolvedValueOnce(new Response('ok'))
+    vi.stubGlobal('fetch', short)
+    const pending = aiChatFetch({ touch: () => {} }, 'https://x/', { method: 'POST', body: '{}' })
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect((await pending).status).toBe(200)
+
+    const long = vi.fn(async () =>
+      limited({ 'x-ratelimit-remaining-requests': '0', 'x-ratelimit-reset-requests': '6m0s' }),
+    )
+    vi.stubGlobal('fetch', long)
+    const refused = await aiChatFetch({ touch: () => {} }, 'https://x/', {
+      method: 'POST',
+      body: '{}',
+    })
+    expect(refused.status).toBe(429)
+    expect(long).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps trying past the short default when no time is named', async () => {
+    setAiChatBusyRetryDelays([0, 0, 0, 0, 0])
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(limited({}))
+      .mockResolvedValueOnce(limited({}))
+      .mockResolvedValueOnce(limited({}))
+      .mockResolvedValueOnce(new Response('ok'))
+    vi.stubGlobal('fetch', fetchMock)
+    const response = await aiChatFetch({ touch: () => {} }, 'https://x/', {
+      method: 'POST',
+      body: '{}',
+    })
+    expect(await response.text()).toBe('ok')
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
+  it("still does not wait out today's used-up free allowance", async () => {
+    setAiChatBusyRetryDelays([0, 0])
+    const body = '{"error":{"message":"Rate limit exceeded: free-models-per-day"}}'
+    const fetchMock = vi.fn(async () => limited({}, body))
+    vi.stubGlobal('fetch', fetchMock)
+    const response = await aiChatFetch({ touch: () => {} }, 'https://x/', {
+      method: 'POST',
+      body: '{}',
+    })
+    expect(response.status).toBe(429)
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })

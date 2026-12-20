@@ -28,6 +28,8 @@ const zh = {
   pagePickedBody: '可以关闭此标签页并返回 GenOffice。',
   freeAiDocRefusal:
     '免费 AI 连接可能会用收到的内容进行训练，因此不会向其发送云端硬盘文件。请先选择其他 AI',
+  solarFreeDocRefusal:
+    'Solar Free 的数据使用同意开启期间，不会向其发送 Google 云端硬盘文件。请在 设置 → AI 中关闭同意，或选择其他 AI',
   ok: '确定',
 }
 
@@ -58,6 +60,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: 'You can close this tab and go back to GenOffice.',
     freeAiDocRefusal:
       'Drive files are not given to a free AI connection, which may train on them. Choose another AI first',
+    solarFreeDocRefusal:
+      'While the data-use consent for Solar Free is on, Google Drive files are not sent to it. Turn the consent off in Settings → AI, or choose another AI',
     ok: 'OK',
   } satisfies Keys,
   ja: {
@@ -83,6 +87,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: 'このタブを閉じて GenOffice に戻ってください。',
     freeAiDocRefusal:
       '無料の AI 接続は受け取った内容を学習に使うことがあるため、ドライブのファイルは送りません。先に別の AI を選んでください',
+    solarFreeDocRefusal:
+      'Solar Free のデータ活用への同意がオンの間は、Google ドライブのファイルを Solar Free に送りません。設定 → AI で同意をオフにするか、別の AI を選んでください',
     ok: 'OK',
   } satisfies Keys,
   ko: {
@@ -108,6 +114,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: '이 탭을 닫고 GenOffice로 돌아가세요.',
     freeAiDocRefusal:
       '무료 AI 연결은 받은 내용을 학습에 쓸 수 있어 드라이브 파일을 보내지 않습니다. 다른 AI를 먼저 고르세요',
+    solarFreeDocRefusal:
+      'Solar Free의 데이터 활용 동의를 켠 동안에는 Google 드라이브 파일을 Solar Free로 보내지 않습니다. 설정 → AI에서 동의를 끄거나 다른 AI를 고르세요',
     ok: '확인',
   } satisfies Keys,
   fr: {
@@ -133,6 +141,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: 'Vous pouvez fermer cet onglet et revenir à GenOffice.',
     freeAiDocRefusal:
       'Les fichiers Drive ne sont pas transmis à une connexion d’IA gratuite, qui peut s’en servir pour l’entraînement. Choisissez d’abord une autre IA',
+    solarFreeDocRefusal:
+      'Tant que le consentement à l’utilisation des données de Solar Free est activé, les fichiers Google Drive ne lui sont pas envoyés. Désactivez ce consentement dans Paramètres → IA, ou choisissez une autre IA',
     ok: 'OK',
   } satisfies Keys,
   de: {
@@ -159,6 +169,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: 'Sie können diesen Tab schließen und zu GenOffice zurückkehren.',
     freeAiDocRefusal:
       'Drive-Dateien gehen nicht an eine kostenlose KI-Verbindung, die damit trainieren kann. Wählen Sie zuerst eine andere KI',
+    solarFreeDocRefusal:
+      'Solange die Einwilligung zur Datennutzung für Solar Free eingeschaltet ist, werden Google-Drive-Dateien nicht an Solar Free gesendet. Schalten Sie die Einwilligung unter Einstellungen → KI aus oder wählen Sie eine andere KI',
     ok: 'OK',
   } satisfies Keys,
   es: {
@@ -184,6 +196,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: 'Puedes cerrar esta pestaña y volver a GenOffice.',
     freeAiDocRefusal:
       'Los archivos de Drive no se envían a una conexión de IA gratuita, que puede entrenar con ellos. Elige otra IA primero',
+    solarFreeDocRefusal:
+      'Mientras el consentimiento de uso de datos de Solar Free esté activado, los archivos de Google Drive no se le envían. Desactiva el consentimiento en Configuración → IA o elige otra IA',
     ok: 'Aceptar',
   } satisfies Keys,
   th: {
@@ -209,6 +223,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: 'ปิดแท็บนี้แล้วกลับไปที่ GenOffice ได้เลย',
     freeAiDocRefusal:
       'จะไม่ส่งไฟล์ในไดรฟ์ไปยังการเชื่อมต่อ AI ฟรี เพราะอาจนำไปฝึกโมเดล โปรดเลือก AI อื่นก่อน',
+    solarFreeDocRefusal:
+      'ระหว่างที่เปิดความยินยอมให้ใช้ข้อมูลของ Solar Free จะไม่ส่งไฟล์ Google ไดรฟ์ไปยัง Solar Free ปิดความยินยอมใน การตั้งค่า → AI หรือเลือก AI อื่น',
     ok: 'ตกลง',
   } satisfies Keys,
   id: {
@@ -234,6 +250,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: 'Anda dapat menutup tab ini dan kembali ke GenOffice.',
     freeAiDocRefusal:
       'File Drive tidak diberikan ke koneksi AI gratis, yang dapat memakainya untuk pelatihan. Pilih AI lain dulu',
+    solarFreeDocRefusal:
+      'Selama persetujuan penggunaan data Solar Free menyala, file Google Drive tidak dikirim ke Solar Free. Matikan persetujuan di Pengaturan → AI, atau pilih AI lain',
     ok: 'OK',
   } satisfies Keys,
   ru: {
@@ -259,6 +277,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: 'Можно закрыть эту вкладку и вернуться в GenOffice.',
     freeAiDocRefusal:
       'Бесплатному ИИ-подключению файлы с Диска не передаются: оно может обучаться на них. Сначала выберите другой ИИ',
+    solarFreeDocRefusal:
+      'Пока согласие на использование данных Solar Free включено, файлы Google Диска ему не отправляются. Отключите согласие в Настройки → ИИ или выберите другой ИИ',
     ok: 'ОК',
   } satisfies Keys,
   ar: {
@@ -284,6 +304,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: 'يمكنك إغلاق علامة التبويب هذه والعودة إلى GenOffice.',
     freeAiDocRefusal:
       'لا تُعطى ملفات Drive لاتصال ذكاء اصطناعي مجاني، فقد يستخدمها للتدريب. اختر ذكاءً اصطناعيًا آخر أولًا',
+    solarFreeDocRefusal:
+      'ما دامت الموافقة على استخدام البيانات في Solar Free مفعّلة، لا تُرسل إليه ملفات Google Drive. أوقف الموافقة من الإعدادات ← الذكاء الاصطناعي، أو اختر ذكاءً اصطناعيًا آخر',
     ok: 'موافق',
   } satisfies Keys,
   pt: {
@@ -309,6 +331,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: 'Pode fechar esta aba e voltar ao GenOffice.',
     freeAiDocRefusal:
       'Arquivos do Drive não são enviados a uma conexão de IA gratuita, que pode treinar com eles. Escolha outra IA primeiro',
+    solarFreeDocRefusal:
+      'Enquanto o consentimento de uso de dados do Solar Free estiver ligado, os arquivos do Google Drive não são enviados a ele. Desligue o consentimento em Configurações → IA ou escolha outra IA',
     ok: 'OK',
   } satisfies Keys,
   it: {
@@ -334,6 +358,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: 'Puoi chiudere questa scheda e tornare a GenOffice.',
     freeAiDocRefusal:
       'I file di Drive non vengono dati a una connessione IA gratuita, che può usarli per l’addestramento. Scegli prima un’altra IA',
+    solarFreeDocRefusal:
+      'Finché il consenso all’uso dei dati di Solar Free è attivo, i file di Google Drive non gli vengono inviati. Disattiva il consenso in Impostazioni → IA, oppure scegli un’altra IA',
     ok: 'OK',
   } satisfies Keys,
   pl: {
@@ -359,6 +385,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: 'Możesz zamknąć tę kartę i wrócić do GenOffice.',
     freeAiDocRefusal:
       'Pliki z Dysku nie trafiają do darmowego połączenia AI, które może na nich trenować. Najpierw wybierz inne AI',
+    solarFreeDocRefusal:
+      'Dopóki zgoda na wykorzystanie danych w Solar Free jest włączona, pliki z Dysku Google nie są do niego wysyłane. Wyłącz zgodę w Ustawienia → AI lub wybierz inną AI',
     ok: 'OK',
   } satisfies Keys,
   cs: {
@@ -384,6 +412,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: 'Tuto kartu můžete zavřít a vrátit se do GenOffice.',
     freeAiDocRefusal:
       'Soubory z Disku se bezplatnému připojení AI nedávají, protože na nich může trénovat. Nejdřív vyberte jinou AI',
+    solarFreeDocRefusal:
+      'Dokud je zapnutý souhlas s využitím dat pro Solar Free, soubory z Disku Google se mu neposílají. Vypněte souhlas v Nastavení → AI, nebo zvolte jinou AI',
     ok: 'OK',
   } satisfies Keys,
   nl: {
@@ -409,6 +439,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: 'Je kunt dit tabblad sluiten en teruggaan naar GenOffice.',
     freeAiDocRefusal:
       'Drive-bestanden gaan niet naar een gratis AI-verbinding, die erop kan trainen. Kies eerst een andere AI',
+    solarFreeDocRefusal:
+      'Zolang de toestemming voor gegevensgebruik van Solar Free aanstaat, worden Google Drive-bestanden er niet naartoe gestuurd. Zet de toestemming uit in Instellingen → AI, of kies een andere AI',
     ok: 'OK',
   } satisfies Keys,
   ms: {
@@ -434,6 +466,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: 'Anda boleh menutup tab ini dan kembali ke GenOffice.',
     freeAiDocRefusal:
       'Fail Drive tidak diberikan kepada sambungan AI percuma, yang mungkin menggunakannya untuk latihan. Pilih AI lain dahulu',
+    solarFreeDocRefusal:
+      'Selagi persetujuan penggunaan data Solar Free dihidupkan, fail Google Drive tidak dihantar kepadanya. Matikan persetujuan dalam Tetapan → AI, atau pilih AI lain',
     ok: 'OK',
   } satisfies Keys,
   he: {
@@ -458,6 +492,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedTitle: 'הקבצים נבחרו',
     pagePickedBody: 'אפשר לסגור את הכרטיסייה ולחזור ל-GenOffice.',
     freeAiDocRefusal: 'קובצי Drive לא נשלחים לחיבור AI חינמי, שעלול להתאמן עליהם. בחרו קודם AI אחר',
+    solarFreeDocRefusal:
+      'כל עוד ההסכמה לשימוש בנתונים של Solar Free מופעלת, קבצי Google Drive לא נשלחים אליו. כבו את ההסכמה בהגדרות ← AI, או בחרו AI אחר',
     ok: 'אישור',
   } satisfies Keys,
   hi: {
@@ -483,6 +519,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: 'आप यह टैब बंद करके GenOffice पर लौट सकते हैं।',
     freeAiDocRefusal:
       'मुफ़्त AI कनेक्शन को Drive फ़ाइलें नहीं दी जातीं, क्योंकि वह उन पर प्रशिक्षण कर सकता है। पहले कोई दूसरा AI चुनें',
+    solarFreeDocRefusal:
+      'जब तक Solar Free के डेटा उपयोग की सहमति चालू है, Google Drive की फ़ाइलें उसे नहीं भेजी जातीं। सेटिंग्स → AI में सहमति बंद करें या कोई दूसरा AI चुनें',
     ok: 'ठीक है',
   } satisfies Keys,
   'zh-TW': {
@@ -508,6 +546,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: '可以關閉此分頁並返回 GenOffice。',
     freeAiDocRefusal:
       '免費 AI 連結可能會用收到的內容進行訓練，因此不會傳送雲端硬碟檔案。請先選擇其他 AI',
+    solarFreeDocRefusal:
+      'Solar Free 的資料運用同意開啟期間，不會將 Google 雲端硬碟檔案傳送給它。請在 設定 → AI 中關閉同意，或選擇其他 AI',
     ok: '確定',
   } satisfies Keys,
   vi: {
@@ -533,6 +573,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: 'Bạn có thể đóng thẻ này và quay lại GenOffice.',
     freeAiDocRefusal:
       'Tệp Drive không được gửi cho kết nối AI miễn phí vì nó có thể dùng chúng để huấn luyện. Hãy chọn AI khác trước',
+    solarFreeDocRefusal:
+      'Trong khi đồng ý sử dụng dữ liệu của Solar Free đang bật, tệp Google Drive sẽ không được gửi tới Solar Free. Hãy tắt đồng ý trong Cài đặt → AI hoặc chọn AI khác',
     ok: 'OK',
   } satisfies Keys,
   tr: {
@@ -558,6 +600,8 @@ export const DRIVE_MAIN_STRINGS = defineStrings({
     pagePickedBody: 'Bu sekmeyi kapatıp GenOffice’e dönebilirsiniz.',
     freeAiDocRefusal:
       'Drive dosyaları, onlarla eğitim yapabilecek ücretsiz bir AI bağlantısına verilmez. Önce başka bir AI seçin',
+    solarFreeDocRefusal:
+      'Solar Free için veri kullanım onayı açıkken Google Drive dosyaları ona gönderilmez. Onayı Ayarlar → AI bölümünden kapatın veya başka bir yapay zekâ seçin',
     ok: 'Tamam',
   } satisfies Keys,
 })

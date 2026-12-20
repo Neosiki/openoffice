@@ -2,6 +2,8 @@
 
 L'editor di lavagna apre i file `.whiteboard` in una scheda. Puoi disporre note adesive, testo, forme, connettori, tabelle, adesivi, immagini, schede collegamento e tratti a mano libera su lavagne infinite o pagine fisse, importare pagine PDF come sfondo, esportare come immagini o PDF e lavorare con il pannello IA. Tutto viene eseguito localmente sul tuo PC.
 
+- **Copia come immagine** (`Ctrl+Shift+C` / `⌘⇧C`) Copia gli oggetti selezionati o l’intera pagina corrente negli appunti come PNG.
+
 ## Aprire e creare
 
 - Una nuova lavagna si apre come lavagna libera infinita dal riquadro **Lavagna** nella Home o da Nuovo nel menu File.

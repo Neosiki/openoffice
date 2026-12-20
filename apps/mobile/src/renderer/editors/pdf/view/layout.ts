@@ -106,6 +106,25 @@ export function currentPageAt(layout: PdfPageLayout, top: number, height: number
   return range ? range.first : 0
 }
 
+export function canFastScroll(layout: PdfPageLayout, viewportHeight: number): boolean {
+  return viewportHeight > 0 && layout.tops.length > 1 && layout.contentHeight >= 3 * viewportHeight
+}
+
+export function fastScrollFraction(offset: number, range: number): number {
+  return range > 0 ? Math.min(1, Math.max(0, offset / range)) : 0
+}
+
+export function fastScrollPage(
+  layout: PdfPageLayout,
+  top: number,
+  viewportHeight: number,
+  range: number,
+): number {
+  if (top <= 0 || range <= 0) return 0
+  if (top >= range) return Math.max(0, layout.tops.length - 1)
+  return currentPageAt(layout, top, viewportHeight)
+}
+
 /** Scale at which the widest page fills the viewport width (PC "fit width"). */
 export function fitWidthScale(sizes: readonly PdfPageSize[], viewportWidth: number): number {
   if (sizes.length === 0 || viewportWidth <= 0) return 1

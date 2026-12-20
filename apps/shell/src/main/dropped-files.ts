@@ -2,6 +2,7 @@
 /// Kept in its own module so the decision logic is unit-testable without
 /// booting the whole shell main process.
 import { partitionDropPayload } from '@genoffice/electron-utils'
+import { imageEditorOn, isPlainPicture } from './image-editor-on'
 import type { DroppedSkillSource } from './user-skills'
 
 export interface DroppedFilesDeps {
@@ -42,7 +43,9 @@ export interface DroppedFilesDeps {
  * imported only after the person turns AI on (spec 8.1).
  */
 export async function handleDroppedFiles(raw: unknown, deps: DroppedFilesDeps): Promise<void> {
-  const { supported, skillFiles, unsupportedExts } = partitionDropPayload(raw)
+  const { supported: known, skillFiles, unsupportedExts } = partitionDropPayload(raw)
+  // a picture dropped on home is passed over while the image editor is not offered
+  const supported = known.filter((path) => imageEditorOn() || !isPlainPicture(path))
   let opened = false
   if (deps.openPaths) {
     if (supported.length > 0) opened = await deps.openPaths(supported)

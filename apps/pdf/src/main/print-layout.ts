@@ -21,9 +21,13 @@ import {
   type PrintLayoutRunner,
   type PrintLayoutWindow,
 } from '@genoffice/electron-utils/print-arranged'
-import { PDF_PRINT_SAVE_RESTRICTED, type PdfPrintLayoutEditor } from '../shared/ipc'
+import {
+  PDF_PRINT_SAVE_RESTRICTED,
+  PDF_PRINT_WRONG_PASSWORD,
+  type PdfPrintLayoutEditor,
+} from '../shared/ipc'
 import { flattenAnnotsBytes } from './annot-flatten'
-import { decryptDocument } from './pdf-crypt'
+import { decryptDocument, WrongPasswordError } from './pdf-crypt'
 import { pdfLooksEncrypted } from './pdf-recovery'
 
 /** Channel prefix of the PDF editor's advanced print (`pdf:print-layout-*`). */
@@ -33,6 +37,7 @@ export interface PrintJobRequest {
   /** 1-based pages of the saved file; null is the whole document */
   pages: readonly number[] | null
   includeAnnotations: boolean
+  password?: string | undefined
 }
 
 /** The editor part of a print layout request, or null when it is malformed. */
@@ -41,12 +46,18 @@ export function parsePrintLayoutEditor(raw: unknown): PdfPrintLayoutEditor | nul
   const r = raw as Record<string, unknown>
   if (typeof r.path !== 'string' || r.path === '') return null
   if (typeof r.includeAnnotations !== 'boolean') return null
+  if (r.password !== undefined && typeof r.password !== 'string') return null
   let pages: number[] | null = null
   if (r.pages !== null && r.pages !== undefined) {
     if (!Array.isArray(r.pages) || !r.pages.every((n) => typeof n === 'number')) return null
     pages = r.pages as number[]
   }
-  return { path: r.path, pages, includeAnnotations: r.includeAnnotations }
+  return {
+    path: r.path,
+    pages,
+    includeAnnotations: r.includeAnnotations,
+    ...(r.password !== undefined ? { password: r.password } : {}),
+  }
 }
 
 /** Valid 0-based page indices of the request in document order, each once. */
@@ -65,15 +76,16 @@ function jobPageIndices(pages: readonly number[] | null, pageCount: number): num
 }
 
 /**
- * The print job PDF for `bytes` (the saved document). A file protected only by
- * an owner password opens like it does for the current print; one that needs
- * a password to open fails the same way.
+ * The print job PDF for `bytes` (the saved document), opened with the view's
+ * session password or an empty password for owner-only protection.
  */
 export async function buildPrintJobPdf(
   bytes: Uint8Array,
   request: PrintJobRequest,
 ): Promise<Uint8Array> {
-  const plain = pdfLooksEncrypted(bytes) ? (await decryptDocument(bytes, '')).bytes : bytes
+  const plain = pdfLooksEncrypted(bytes)
+    ? (await decryptDocument(bytes, request.password ?? '')).bytes
+    : bytes
   // the parsed document is this job's own copy; the bytes are only read
   const src = await PDFDocument.load(plain, { updateMetadata: false })
   const indices = jobPageIndices(request.pages, src.getPageCount())
@@ -147,7 +159,13 @@ export function registerPdfPrintLayout(setup: PdfPrintLayoutSetup): () => void {
       const editor = editorOf(raw)
       const bytes = await setup.readViewBytes(event.sender.id, editor.path)
       if (saving.has(event)) await refuseRestrictedSave(bytes)
-      return buildPrintJobPdf(bytes, editor)
+      try {
+        return await buildPrintJobPdf(bytes, editor)
+      } catch (err) {
+        if (err instanceof WrongPasswordError)
+          throw new Error(PDF_PRINT_WRONG_PASSWORD, { cause: err })
+        throw err
+      }
     },
     createPrintWindow: (event) => setup.createPrintWindow(event),
     async pickSavePath(event, raw) {

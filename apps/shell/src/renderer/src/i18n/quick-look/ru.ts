@@ -4,6 +4,7 @@ export const ru = {
   windowTitle: 'Быстрый просмотр',
   openInEditor: 'Открыть в GenOffice',
   revealInFolder: 'Показать в папке',
+  deleteFile: 'Переместить в корзину',
   close: 'Закрыть',
   prevFile: 'Предыдущий файл (↑)',
   nextFile: 'Следующий файл (↓)',

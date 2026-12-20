@@ -78,6 +78,11 @@ export const pt = {
     '{lines} linhas chegaram antes de a geração ser interrompida. Manter esta parte ou descartar?',
   aiPartialAdopt: 'Manter',
   aiPartialDiscard: 'Descartar',
+  aiSampleTitle: 'Usar números de exemplo em um diagrama?',
+  aiSampleBody:
+    'A IA quer desenhar {n} diagrama(s) com números de exemplo inventados em vez de dados reais. Cada um vai indicar que os dados são de exemplo.',
+  aiSampleAllow: 'Usar exemplos',
+  aiSampleDecline: 'Não adicionar',
   aiWaitingConfirm: 'Aguardando sua confirmação',
   aiWaitingAnswer: 'Aguardando suas respostas',
   aiWaitingChoice: 'Aguardando sua escolha',

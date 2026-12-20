@@ -293,7 +293,15 @@ function applyOps(editor: Editor, input: unknown, fm?: FrontmatterAccess): ToolE
   const parsed = validateOps(input)
   if ('error' in parsed) return fail(parsed.error, label)
   if (usesBlockIndexes(parsed.ops) && editedExternally(editor)) return fail(STALE_DOC_ERROR, label)
+  const before = editor.state.doc
   const r = runOps(editor, parsed.ops, { source: 'ai', frontmatter: fm })
+  // Ops that leave the document as it was are not progress. The editor always
+  // keeps an empty paragraph at the end, so deleting it changes nothing; a
+  // weaker model told "Deleted block 15" sent that delete 41 times in a row.
+  // Reporting no mutation, and saying so, lets the loop's stall guard end it.
+  // setFrontmatter writes outside the document body, so it is judged by its own result
+  const bodyOnly = parsed.ops.slice(0, r.applied).every((op) => op.op !== 'setFrontmatter')
+  const unchanged = r.applied > 0 && bodyOnly && editor.state.doc.eq(before)
   const lines = r.results.map((res, i) =>
     res.ok
       ? `ops[${i}] ${parsed.ops[i]!.op}: ${res.message}`
@@ -301,13 +309,17 @@ function applyOps(editor: Editor, input: unknown, fm?: FrontmatterAccess): ToolE
   )
   const skipped = parsed.ops.length - r.results.length
   if (skipped > 0) lines.push(`${skipped} later op(s) were not executed.`)
-  if (r.blocksChanged) lines.push(INDEX_CHANGE_NOTICE)
+  if (unchanged) {
+    lines.push(
+      'The document is exactly as it was before these ops, so nothing changed (the editor always keeps one empty paragraph at the end; deleting it has no effect). Do not send these ops again. If the request is done, reply with a short summary instead of calling more tools.',
+    )
+  } else if (r.blocksChanged) lines.push(INDEX_CHANGE_NOTICE)
   if (r.applied > 0) markDocSeen(editor)
   const failed = r.applied < parsed.ops.length
   return {
     output: lines.join('\n'),
     isError: failed || undefined,
-    mutated: r.applied > 0,
+    mutated: r.applied > 0 && !unchanged,
     summary: opsSummary(parsed.ops, r.applied),
   }
 }

@@ -98,6 +98,8 @@ export {
   listCodexModels,
 } from './codex-image'
 export type { CodexImageCall, CodexImageOutcome, CodexImageReference } from './codex-image'
+export { generateAntigravityImage } from './antigravity-image'
+export type { AntigravityImageCall, AntigravityImageOutcome } from './antigravity-image'
 export {
   AI_EFFORTS,
   CLAUDE_EFFORTS,
@@ -303,3 +305,16 @@ export {
 } from './watchdog'
 export type { StreamWatchdog } from './watchdog'
 export * from './user-skills'
+export {
+  FREE_PARTNER_ID,
+  freePartnerDataAllowed,
+  freePartnerDataConsentInForce,
+  freePartnerOn,
+  nextFreePartnerDataConsent,
+} from './free-partner'
+export type {
+  FreePartnerDataConsent,
+  FreePartnerEnableResult,
+  FreePartnerStatus,
+  FreePartnerStopCode,
+} from './free-partner'

@@ -35,7 +35,8 @@ export const ja = {
   homeHelpRecoveryBody2: '元のファイルは [完了] をタップしたときに保存されます。',
   homeHelpRecoveryBody3:
     '保存する前にアプリが閉じてしまった場合は、次に開いたときに「最近」タブの上部に復元コピーのお知らせが出ます。そこから元に戻せます。',
-  homeHelpRecoveryBody4: '復元コピーが使っている容量は、設定 > ストレージで確認して削除できます。',
+  homeHelpRecoveryBody4:
+    '復元コピーが使っている容量は、設定 > ストレージとバックアップで確認して削除できます。',
 
   homeHelpShareTitle: '共有と受け取り',
   homeHelpShareBody1:
@@ -80,4 +81,26 @@ export const ja = {
   homeHelpNew010Ai: 'AI アシスタント（最初はオフ）：API キーか無料の接続で使えます。',
   homeHelpNew010Mobile:
     'ファイルの共有と受け取り、HWP のリーディングビュー、はじめのガイド、ストレージの管理、読んでいる間に画面を消さない設定。',
+  homeHelpNew106Ai:
+    'AIパネルに作業の様子と回答がすぐに表示され、変更した箇所を一つずつ確認できます。会話は文書ごとにこの端末に残ります。',
+  homeHelpNew106Settings: '設定が短い最初の画面と詳細画面に分かれ、探しやすくなりました。',
+  homeHelpNew106Hwp:
+    'ハングル文書：続けて入力した文字を一度の操作で元に戻せます。入力しても段落の下の間隔は変わりません。',
+  homeHelpNew106PdfSigned: 'PDF：署名済みのPDFを上書きする前に確認します。',
+  homeHelpNew105SolarFree:
+    'Solar Free：ログインも API キーもなしで、1 日 100 回まで会話できる無料の AI です。AI をオンにしてから、設定の AI か文書の AI 画面で始めます。',
+  homeHelpNew105Word:
+    'Word：保存する前に表示モードへ戻っても、編集した内容がページに表示されます。',
+  homeHelpNew105Epub:
+    'EPUB：暗い背景でもページ番号と矢印がはっきり見え、検索した語が強調表示されます。',
+  homeHelpNew105Landscape:
+    'スマートフォンを横向きにして入力しても、入力中の行がキーボードの上に表示されます。',
+  homeHelpNew105Recovery:
+    '保存した文書や、変更をすべて元に戻した文書の復元コピーの通知が残らなくなりました。',
+  homeHelpNew105ScreenReader:
+    'スクリーンリーダーが設定のスイッチの名前と、はじめのガイドの文章を読み上げます。',
+  homeHelpNew105SharedText:
+    'ほかのアプリから共有したテキストが、新しい Markdown ドキュメントとして開きます。',
+  homeHelpNew105FontSize:
+    'システムの文字サイズを大きくしても、Word 文書のページと行が変わりません。アプリの文字はこれまでどおり大きくなります。',
 } as const satisfies Record<keyof typeof zh, string>

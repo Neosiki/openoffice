@@ -16,7 +16,7 @@ import type {
 } from './types'
 import {
   parseToolInput,
-  throwIfToolCountOverBudget,
+  callsWithinCap,
   throwIfToolJsonOverBudget,
   type StreamCallbacks,
 } from './protocols/shared'
@@ -802,8 +802,8 @@ export function parseCodexAppServerTurn(
   }
   const names = new Set(tools.map((tool) => tool.name))
   // the response schema only caps an empty tool list, so cap the parsed turn here
-  throwIfToolCountOverBudget(parsed.toolCalls.length, 'codex-app-server')
-  const toolCalls = parsed.toolCalls.map((call): AgentToolCall => {
+  const { calls: run, leftOut } = callsWithinCap(parsed.toolCalls)
+  const toolCalls = run.map((call): AgentToolCall => {
     if (!call || typeof call !== 'object' || typeof call.name !== 'string') {
       throw new Error('Codex app-server returned an invalid tool call')
     }
@@ -820,6 +820,15 @@ export function parseCodexAppServerTurn(
       ...(error ? { inputError: error } : {}),
     }
   })
+  if (leftOut) {
+    const name = typeof leftOut.call?.name === 'string' ? leftOut.call.name.slice(0, 200) : ''
+    toolCalls.push({
+      id: `codex-${randomUUID()}`,
+      name: name || 'unknown',
+      input: {},
+      inputError: leftOut.error,
+    })
+  }
   if (!parsed.text && toolCalls.length === 0) {
     throw new Error('Codex app-server returned no content')
   }

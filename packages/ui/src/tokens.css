@@ -7,12 +7,24 @@
 
 /* Bundled UI font served once from resources/ui-fonts under genoffice-app://.
  * Uses UI-only family names so it never collides with document fonts (e.g. the
- * static Pretendard template faces in Word/Excel/Slides). */
+ * static Pretendard template faces in Word/Excel/Slides).
+ *
+ * The feature settings sit on the face, not on an element, so they reach only
+ * glyphs drawn from this UI face and never inherit into document content
+ * (a document set in Pretendard keeps its own default shapes):
+ * - ss05 "Korean localization": brackets, colon and hyphen at Hangul height,
+ *   so labels like '찾기(F)' and '12:30' sit level with the Korean text.
+ * - ss06 "High legibility": distinct I / l / 1 (and 4, 6, 9) at small sizes.
+ * Together they match the Latin and punctuation of Pretendard GOV without its
+ * 5 MB of added Hanja. Tabular figures stay per element (`tabular-nums`). */
 @font-face {
   font-family: 'UI Pretendard';
   font-weight: 45 920;
   font-style: normal;
   font-display: swap;
+  font-feature-settings:
+    'ss05' 1,
+    'ss06' 1;
   src: url('genoffice-app://ui-fonts/PretendardVariable.woff2') format('woff2');
 }
 

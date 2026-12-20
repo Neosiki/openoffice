@@ -11,6 +11,7 @@ export const en = {
   pdfViewPageBroken: 'This page could not be displayed',
   pdfViewPageLabel: 'Page {page}',
   pdfViewPageIndicator: 'Page {page} of {count}',
+  pdfViewFastScrollbar: 'Fast scrollbar',
   pdfViewInternalLink: 'Go to the linked page',
   pdfViewPasswordTitle: 'This PDF is encrypted',
   pdfViewPasswordBody: '"{name}" is password protected. Enter the password to open it.',

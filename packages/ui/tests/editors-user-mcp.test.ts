@@ -99,7 +99,8 @@ describe.each(Object.entries(PANELS))('%s AI panel', (_name, panel) => {
   it('hands the usable servers to the skill chips and to use_skill', () => {
     expect(view).toContain('const mcpWindow = useMcpWindow()')
     expect(view).toContain('usableMcpServers: mcpWindow.state?.usableServers()')
-    const userSkills = loop.match(/\.\.\.panelUserSkills\(\{[\s\S]*?\n {8}\}\),/)?.[0] ?? ''
+    // the block ends where its opening line's indent closes it (the skill list may be wrapped)
+    const userSkills = loop.match(/\n( *)\.\.\.panelUserSkills\(\{[\s\S]*?\n\1\}\),/)?.[0] ?? ''
     expect(userSkills).toContain('mcpServerUsable: (name) => windowMcpUsableServers().has(name)')
   })
 

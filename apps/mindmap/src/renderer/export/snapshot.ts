@@ -27,10 +27,13 @@
  * the file was only a mark on screen and is the same mark here, with no
  * source. The reference in the file is never followed.
  */
-import type { MindElixirInstance, Topic } from 'mind-elixir'
+import type { ArrowSvg, MindElixirInstance, SummarySvg, Topic } from 'mind-elixir'
 import type { ViewImage } from '@genoffice/xmind-engine'
 import { AI_MARK_CLASS } from '../map/ai-marks'
 import { archivePictureEntry, pictureType } from '../map/images'
+import type { MapSelection } from '../map/controller'
+import { branchEnds } from '../map/decorate'
+import { BOUNDARY_ID_ATTRIBUTE } from '../map/relations'
 
 /** A copy of a sheet, ready to be written out. */
 export interface MapSnapshot {
@@ -253,7 +256,11 @@ function imageOf(topic: Element): ViewImage | null {
  * keep (`measureDrawing`). The copy is taken at once, so it is the drawing of
  * this moment; reading the pictures out of the file comes after.
  */
-export async function copyDrawing(source: SnapshotSource, box: DrawnBox): Promise<MapSnapshot> {
+export async function copyDrawing(
+  source: SnapshotSource,
+  box: DrawnBox,
+  selection?: ReadonlySet<Element>,
+): Promise<MapSnapshot> {
   const { mind } = source
   const doc = mind.nodes.ownerDocument
   const copy = mind.nodes.cloneNode(true) as HTMLElement
@@ -262,7 +269,17 @@ export async function copyDrawing(source: SnapshotSource, box: DrawnBox): Promis
   const jobs: PictureJob[] = []
   const drawn = [...mind.nodes.querySelectorAll('me-tpc')]
   const copied = [...copy.querySelectorAll('me-tpc')]
+  const placeholders: { topic: Element; width: number; height: number }[] = []
   drawn.forEach((topic, index) => {
+    if (selection && !selection.has(topic)) {
+      const live = topic as Topic
+      placeholders.push({
+        topic: copied[index]!,
+        width: live.offsetWidth,
+        height: live.offsetHeight,
+      })
+      return
+    }
     const shown = topic.querySelector<HTMLImageElement>(':scope > .mm-picture > img')
     const img = copied[index]?.querySelector<HTMLImageElement>(':scope > .mm-picture > img')
     if (!shown || !img) return
@@ -275,7 +292,18 @@ export async function copyDrawing(source: SnapshotSource, box: DrawnBox): Promis
     if (entry !== null) jobs.push({ img, entry })
   })
 
+  if (selection) {
+    const liveParts = [...mind.nodes.querySelectorAll(DRAWING_PARTS)]
+    copy.querySelectorAll(DRAWING_PARTS).forEach((part, index) => {
+      if (!selection.has(liveParts[index]!)) part.remove()
+    })
+  }
   cleanCopy(copy)
+  for (const { topic, width, height } of placeholders) {
+    const space = doc.createElement('me-tpc')
+    space.style.cssText = `visibility:hidden;box-sizing:border-box;width:${width}px;height:${height}px;flex:none`
+    topic.replaceWith(space)
+  }
   copy.querySelectorAll('img').forEach((img) => img.setAttribute('alt', ''))
   const pictures = new Map<HTMLImageElement, SnapshotPicture>()
   await Promise.all(
@@ -374,6 +402,66 @@ export function measureDrawing(mind: MindElixirInstance): DrawnBox | null {
   return { left, top, width: Math.ceil(right) - left, height: Math.ceil(bottom) - top }
 }
 
+const DRAWING_PARTS =
+  '.lines > *, .subLines > *, .topiclinks > *, .summary > *, .label-container > *, .mm-boundaries > *'
+
+function selectedParts(
+  mind: MindElixirInstance,
+  selection: Exclude<MapSelection, { kind: 'none' }>,
+): Set<Element> {
+  const keep = new Set<Element>()
+  const ids = new Set(selection.kind === 'topics' ? selection.ids : [])
+  for (const topic of mind.nodes.querySelectorAll('me-tpc')) {
+    if (ids.has((topic as Topic).nodeObj.id)) keep.add(topic)
+  }
+  for (const part of mind.nodes.querySelectorAll(DRAWING_PARTS)) {
+    const arrow = part as ArrowSvg
+    const summary = part as SummarySvg
+    const ends = branchEnds.get(part)
+    if (ends && ends.every((id) => ids.has(id))) keep.add(part)
+    if (
+      arrow.arrowObj &&
+      ((selection.kind === 'relationship' && arrow.arrowObj.id === selection.id) ||
+        (ids.has(arrow.arrowObj.from) && ids.has(arrow.arrowObj.to)))
+    ) {
+      keep.add(part)
+      if (arrow.labelEl) keep.add(arrow.labelEl)
+    }
+    if (selection.kind === 'summary' && summary.summaryObj?.id === selection.id) {
+      keep.add(part)
+      if (summary.labelEl) keep.add(summary.labelEl)
+    }
+    if (selection.kind === 'boundary' && part.getAttribute(BOUNDARY_ID_ATTRIBUTE) === selection.id)
+      keep.add(part)
+  }
+  return keep
+}
+
+function measureSelection(mind: MindElixirInstance, parts: ReadonlySet<Element>): DrawnBox | null {
+  const frame = mind.nodes.getBoundingClientRect()
+  const scale = frame.width / mind.nodes.offsetWidth
+  if (!(scale > 0) || !Number.isFinite(scale)) return null
+  let left = Infinity
+  let top = Infinity
+  let right = -Infinity
+  let bottom = -Infinity
+  for (const part of parts) {
+    const rect = part.getBoundingClientRect()
+    if (rect.width === 0 && rect.height === 0) continue
+    left = Math.min(left, (rect.left - frame.left) / scale - OVERFLOW_PAD)
+    top = Math.min(top, (rect.top - frame.top) / scale - OVERFLOW_PAD)
+    right = Math.max(right, (rect.right - frame.left) / scale + OVERFLOW_PAD)
+    bottom = Math.max(bottom, (rect.bottom - frame.top) / scale + OVERFLOW_PAD)
+  }
+  if (!Number.isFinite(left)) return null
+  return {
+    left: Math.floor(left),
+    top: Math.floor(top),
+    width: Math.ceil(right) - Math.floor(left),
+    height: Math.ceil(bottom) - Math.floor(top),
+  }
+}
+
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Waits until every picture of the drawing has its source and has loaded, or the wait is over. */
@@ -416,6 +504,7 @@ function showUnseen(host: HTMLElement): (() => void) | null {
 export interface SnapshotOptions {
   /** how long a picture still loading is waited for */
   pictureWaitMs?: number
+  selection?: MapSelection
 }
 
 /**
@@ -436,10 +525,14 @@ export async function snapshotSheet(
   try {
     // lines drawn while the sheet was hidden could not be measured: drawn again now
     if (hide) mind.linkDiv()
-    box = measureDrawing(mind)
+    const selected =
+      options.selection && options.selection.kind !== 'none'
+        ? selectedParts(mind, options.selection)
+        : undefined
+    box = selected ? measureSelection(mind, selected) : measureDrawing(mind)
     if (!box) return null
     // the copy is taken here, synchronously, before the sheet is hidden again
-    copying = copyDrawing(source, box)
+    copying = copyDrawing(source, box, selected)
   } finally {
     hide?.()
   }

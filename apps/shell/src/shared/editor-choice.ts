@@ -56,9 +56,10 @@ export const EDITOR_ITEM_TAB_KIND: Readonly<Record<EditorItemId, TabKind | null>
   whiteboard: 'whiteboard',
   hwp: 'hwp',
   epub: 'epub',
+  image: 'image',
 }
 
-/** the item's entry on home's new-document lists; EPUB has none */
+/** the item's entry on home's new-document lists; EPUB and images have none */
 export const EDITOR_ITEM_HOME_KIND: Readonly<Record<EditorItemId, HomeKind | null>> = {
   docs: 'docx',
   sheets: 'xlsx',
@@ -72,6 +73,7 @@ export const EDITOR_ITEM_HOME_KIND: Readonly<Record<EditorItemId, HomeKind | nul
   whiteboard: 'whiteboard',
   hwp: 'hwp',
   epub: null,
+  image: null,
 }
 
 function itemWhere(match: (id: EditorItemId) => boolean): EditorItemId | null {

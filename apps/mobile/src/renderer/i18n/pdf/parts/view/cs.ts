@@ -11,6 +11,7 @@ export const cs = {
   pdfViewPageBroken: 'Tuto stránku nelze zobrazit',
   pdfViewPageLabel: 'Strana {page}',
   pdfViewPageIndicator: 'Strana {page} z {count}',
+  pdfViewFastScrollbar: 'Rychlý posuvník',
   pdfViewInternalLink: 'Přejít na odkazovanou stránku',
   pdfViewPasswordTitle: 'Tento PDF je šifrovaný',
   pdfViewPasswordBody: '„{name}“ je chráněn heslem. Pro otevření zadejte heslo.',

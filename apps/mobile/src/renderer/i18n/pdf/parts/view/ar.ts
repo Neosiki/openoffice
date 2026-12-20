@@ -10,6 +10,7 @@ export const ar = {
   pdfViewPageBroken: 'تعذّر عرض هذه الصفحة',
   pdfViewPageLabel: 'الصفحة {page}',
   pdfViewPageIndicator: 'الصفحة {page} من {count}',
+  pdfViewFastScrollbar: 'شريط التمرير السريع',
   pdfViewInternalLink: 'الانتقال إلى الصفحة المرتبطة',
   pdfViewPasswordTitle: 'هذا الـ PDF مشفّر',
   pdfViewPasswordBody: '"{name}" محمي بكلمة مرور. أدخل كلمة المرور لفتحه.',

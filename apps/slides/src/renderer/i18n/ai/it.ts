@@ -258,6 +258,8 @@ export const it = {
   aiTplFontsTwo: 'Caratteri: titoli {title}, testo {body}',
   aiTplFontsTemplate: 'Caratteri: quelli del modello scelto',
   aiTplFontsChange: 'Cambia',
+  aiTplDesc_research_talk:
+    'Sfondo bianco, linea blu navy sotto il titolo e solo le parole chiave in grassetto blu. Per presentare una ricerca.',
   aiTplDesc_coral: 'Crema e rosa aranciato su fondo quasi nero, con titoli enormi e stretti.',
   aiTplDesc_blue_professional:
     'Sfondo crema con accenti blu cobalto acceso. Pulito, moderno e formale.',

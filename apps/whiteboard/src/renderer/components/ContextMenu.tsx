@@ -16,6 +16,7 @@ export interface ContextMenuProps {
   readonly allLocked: boolean
   readonly hasUnlocked: boolean
   readonly onCopy: () => void
+  readonly onCopyImage: () => void
   readonly onCut: () => void
   readonly onPaste: () => void
   readonly onDuplicate: () => void
@@ -40,6 +41,7 @@ export function ContextMenu({
   allLocked,
   hasUnlocked,
   onCopy,
+  onCopyImage,
   onCut,
   onPaste,
   onDuplicate,
@@ -85,6 +87,10 @@ export function ContextMenu({
       onPointerDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
     >
+      <button type="button" className="wb-ctx-item" role="menuitem" onClick={run(onCopyImage)}>
+        <span>{t('copyAsImage')}</span>
+        <kbd>Ctrl+Shift+C</kbd>
+      </button>
       {selectedCount > 0 ? (
         <>
           <button type="button" className="wb-ctx-item" role="menuitem" onClick={run(onCopy)}>

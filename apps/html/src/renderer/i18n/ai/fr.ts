@@ -78,6 +78,11 @@ export const fr = {
     "{lines} lignes sont arrivées avant l'interruption. Conserver cette partie ou l'abandonner ?",
   aiPartialAdopt: 'Conserver',
   aiPartialDiscard: 'Abandonner',
+  aiSampleTitle: 'Utiliser des chiffres d’exemple dans un diagramme ?',
+  aiSampleBody:
+    'L’IA veut dessiner {n} diagramme(s) avec des chiffres d’exemple inventés au lieu de données réelles. Chacun indiquera qu’il s’agit de données d’exemple.',
+  aiSampleAllow: 'Utiliser des exemples',
+  aiSampleDecline: 'Ne pas ajouter',
   aiWaitingConfirm: 'En attente de votre confirmation',
   aiWaitingAnswer: 'En attente de vos réponses',
   aiWaitingChoice: 'En attente de votre choix',

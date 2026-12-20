@@ -251,6 +251,8 @@ export const he = {
   aiTplFontsTwo: 'גופנים: כותרות {title}, טקסט {body}',
   aiTplFontsTemplate: 'גופנים: של התבנית שנבחרה',
   aiTplFontsChange: 'שינוי',
+  aiTplDesc_research_talk:
+    'רקע לבן, קו כחול כהה מתחת לכותרת, ורק מילות המפתח מודגשות בכחול. מתאים להצגת מחקר.',
   aiTplDesc_coral: 'קרם וורוד-כתום על רקע כמעט שחור, עם כותרות ענקיות וצרות.',
   aiTplDesc_blue_professional: 'רקע בצבע קרם עם נגיעות של כחול קובלט עז. נקי, מודרני וענייני.',
   aiTplDesc_monochrome: 'רקע בצבע שנהב, טקסט שחור בלבד וכותרות בגופן סריפי. בלי צבע בכלל.',

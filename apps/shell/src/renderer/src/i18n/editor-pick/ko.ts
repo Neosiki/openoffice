@@ -26,7 +26,8 @@ export const ko = {
   itemHtml: 'HTML',
   itemMindmap: '마인드맵',
   itemDiagram: '다이어그램',
-  itemWhiteboard: "화이트보드",
+  itemWhiteboard: '화이트보드',
   itemHwp: '한글',
   itemEpub: '전자책(EPUB)',
+  itemImage: '이미지',
 } satisfies Record<keyof typeof zh, string>

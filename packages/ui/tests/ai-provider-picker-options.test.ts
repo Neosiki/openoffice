@@ -402,6 +402,23 @@ describe('aiProviderPickerGroups', () => {
       }
     }
   })
+
+  it('lists Solar Free first while on, and the own Upstage key first among key providers', () => {
+    const settings = withAnthropicKey()
+    settings.providers.gemini = { apiKey: 'g', model: 'gemini-x' }
+    settings.providers.upstage = { apiKey: 'up', model: 'solar-pro4' }
+    settings.freePartnerOn = true
+    const ids = aiProviderPickerGroups(settings, ready).map((g) => g.id)
+    expect(ids[0]).toBe('upstage-free')
+    expect(ids.slice(1, 4)).toEqual(['auto', 'claude-code', 'codex'])
+    expect(ids[4]).toBe('upstage')
+    expect(ids.filter((id) => id === 'upstage-free')).toHaveLength(1)
+    // off: no Solar Free row, and the automatic entry leads again
+    settings.freePartnerOn = false
+    const off = aiProviderPickerGroups(settings, ready).map((g) => g.id)
+    expect(off[0]).toBe('auto')
+    expect(off).not.toContain('upstage-free')
+  })
 })
 
 describe('selection under the subscription contract', () => {

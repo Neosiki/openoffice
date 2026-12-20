@@ -376,8 +376,11 @@ describe('shell wiring (src/main/index.ts needs a running Electron, so the text 
   })
 
   it('hands the reranker only the files the index holds as they are on disk', () => {
-    const at = source.indexOf('HOME_CHANNELS.rerankSearch,')
-    const handler = source.slice(at, at + 1200)
+    const start = source.indexOf('HOME_CHANNELS.rerankSearch,')
+    const end = source.indexOf('ipcMain.handle(HOME_CHANNELS.getFileSearchSettings,', start)
+    expect(start).toBeGreaterThanOrEqual(0)
+    expect(end).toBeGreaterThan(start)
+    const handler = source.slice(start, end)
     expect(handler).toContain(
       'searchReranker.rerank(q, fileIndexStore.pathsIndexedAsOnDisk(paths), settings)',
     )

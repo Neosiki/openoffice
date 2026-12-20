@@ -1,7 +1,7 @@
 import type { zh } from './zh'
 
 export const cs = {
-  pdfDropPagesAdded: 'Vložené stránky: {n}',
+  pdfDropPagesAdded: 'Vložené a uložené stránky: {n}',
   pdfDropSkipped: 'Soubory, které nešlo vložit: {n}',
   pdfDropNone: 'Žádný z přetažených souborů není PDF ani obrázek, který lze vložit.',
   pdfDropPwBody: '„{name}“ je chráněn heslem. Pro vložení jeho stránek zadejte heslo.',

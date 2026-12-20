@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { htmlLang, type Lang } from '@genoffice/i18n'
-import { IconArrowDown, IconArrowUp, IconClose } from '@genoffice/ui/icons'
+import { IconArrowDown, IconArrowUp, IconClose, IconTrash } from '@genoffice/ui/icons'
 import type {
   QuickLookDocBlock,
   QuickLookMindmapSheet,
@@ -29,6 +29,7 @@ export interface QuickLookViewProps {
   onNext?: () => void
   onOpenInEditor: () => void
   onRevealInFolder: () => void
+  onDelete?: () => void
   onClose: () => void
 }
 
@@ -268,6 +269,7 @@ export function QuickLookView({
   onNext,
   onOpenInEditor,
   onRevealInFolder,
+  onDelete,
   onClose,
 }: QuickLookViewProps): React.JSX.Element {
   const [viewTab, setViewTab] = useState<'content' | 'thumbnail'>('content')
@@ -453,6 +455,17 @@ export function QuickLookView({
           <button type="button" className="ql-btn" onClick={onRevealInFolder}>
             {quickLookText(lang, 'revealInFolder')}
           </button>
+          {onDelete && (
+            <button
+              type="button"
+              className="ql-btn ql-btn-icon ql-btn-danger"
+              onClick={onDelete}
+              title={quickLookText(lang, 'deleteFile')}
+              aria-label={quickLookText(lang, 'deleteFile')}
+            >
+              <IconTrash size={14} />
+            </button>
+          )}
           <button type="button" className="ql-btn ql-btn-primary" onClick={onOpenInEditor}>
             {quickLookText(lang, 'openInEditor')}
           </button>

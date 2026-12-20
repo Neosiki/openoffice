@@ -1222,6 +1222,8 @@ export function Ribbon({
   onPresenterView,
   onCustomShow,
   onRehearse,
+  onSetUpShow,
+  showSetupActive,
   currentHidden,
   onToggleHidden,
   inkTool,
@@ -2648,7 +2650,17 @@ export function Ribbon({
             </Group>
             <div className="ribbon-sep" />
             <Group label={t('ribbonGroupSetUp')}>
-              <DisabledBig icon={<IconSetupShow size={BIG} />} label={t('ribbonSetUpShow')} />
+              <button
+                className={`rb-big ${showSetupActive ? 'active' : ''}`}
+                disabled={!hasDoc}
+                onClick={onSetUpShow}
+                data-tip={t('ribbonSetUpShowTip')}
+              >
+                <span className="rb-big-icon">
+                  <IconSetupShow size={BIG} />
+                </span>
+                <span>{t('ribbonSetUpShow')}</span>
+              </button>
               <button
                 className={`rb-big ${currentHidden ? 'active' : ''}`}
                 disabled={!hasDoc}

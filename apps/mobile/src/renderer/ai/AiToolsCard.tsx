@@ -1,4 +1,4 @@
-import { SwitchRow } from '../ds'
+import { SettingsGroup, SwitchRow } from '../ds'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { AI_MEDIA_PROVIDERS } from '@genoffice/ai-provider/browser'
 import type {
@@ -145,9 +145,7 @@ export function AiToolsCard({ keysVersion }: AiToolsCardProps) {
   const unavailable = loaded && settings !== null && ready.length === 0
 
   return (
-    <div className="mobile-card" data-testid="ai-tools-card">
-      <h3 className="mobile-card-subtitle">{t('aiToolsTitle')}</h3>
-
+    <SettingsGroup title={t('aiToolsTitle')} testId="ai-tools-card">
       <SwitchRow
         title={t('aiToolsInternet')}
         hint={t('aiToolsInternetHint')}
@@ -225,6 +223,6 @@ export function AiToolsCard({ keysVersion }: AiToolsCardProps) {
         </p>
       )}
       {loaded && settings === null && <p className="ai-set-reason">{t('aiToolsUnreadable')}</p>}
-    </div>
+    </SettingsGroup>
   )
 }

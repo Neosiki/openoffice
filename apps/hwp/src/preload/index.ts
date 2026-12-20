@@ -18,6 +18,7 @@ import { connectorAttachBridge } from '@genoffice/electron-utils/connector-attac
 import { CONNECTOR_ATTACH_BRIDGE_KEY } from '@genoffice/electron-utils/connector-attach-channels'
 import { SPLIT_PANE_BRIDGE_KEY, splitPaneBridge } from '@genoffice/electron-utils/split-pane-bridge'
 import { APP_CHOICE_BRIDGE_KEY, appChoiceBridge } from '@genoffice/electron-utils/app-choice-bridge'
+import { FREE_SOLAR_BRIDGE_KEY, freeSolarBridge } from '@genoffice/electron-utils/free-solar-bridge'
 import type { AiStreamChunk } from '@genoffice/ai-provider'
 import { SUBSCRIPTION_IPC_CHANNELS } from '@genoffice/ai-provider/browser'
 import type { Lang } from '@genoffice/i18n'
@@ -45,6 +46,7 @@ import type {
   UiTheme,
 } from '../shared/ipc'
 import type { SubscriptionApi } from '../shared/subscription-api'
+import type { BuiltReplacement } from '../shared/gosu-build'
 import {
   SUBSCRIPTION_CONNECT_HELP_CHANNEL,
   SUBSCRIPTION_INSTALL_HELP_CHANNEL,
@@ -263,6 +265,7 @@ const api: HwpApi = {
     return () => ipcRenderer.removeListener(HWP_CHANNELS.autoSaveDefaultChanged, listener)
   },
   getAiPanelPrefs: () => ipcRenderer.invoke(HWP_CHANNELS.getAiPanelPrefs),
+  getDocDefaultZoom: () => ipcRenderer.invoke('app:get-doc-default-zoom'),
   setAiPanelPrefs: (patch) => ipcRenderer.invoke(HWP_CHANNELS.setAiPanelPrefs, patch),
   onAiPanelPrefsChanged: (handler) => {
     const listener = (_e: Electron.IpcRendererEvent, prefs: AiPanelPrefs) => handler(prefs)
@@ -293,6 +296,29 @@ const api: HwpApi = {
     ipcRenderer.invoke(AI_CHANNELS.imageSearch, query, maxResults),
   generateImage: (op) => ipcRenderer.invoke(HWP_CHANNELS.aiGenerateImage, op),
   fetchImage: (url) => ipcRenderer.invoke(HWP_CHANNELS.fetchImage, url),
+  gosuBuild: (request) => ipcRenderer.invoke(HWP_CHANNELS.gosuBuild, request),
+  gosuCancel: (token) => ipcRenderer.invoke(HWP_CHANNELS.gosuCancel, token),
+  placeBuiltDocument: (request) => ipcRenderer.invoke(HWP_CHANNELS.placeBuiltDocument, request),
+  settleBuiltDocument: (commit, loaded) =>
+    ipcRenderer.invoke(HWP_CHANNELS.settleBuiltDocument, commit, loaded),
+  onReplaceBuiltDocument: (handler) => {
+    const listener = (_e: Electron.IpcRendererEvent, replacement: BuiltReplacement) => {
+      const claim = async (): Promise<boolean> =>
+        (await ipcRenderer.invoke(HWP_CHANNELS.claimBuiltReplacement, replacement.requestId)) ===
+        true
+      void handler(replacement, claim)
+        .catch(() => false)
+        .then((replaced) =>
+          ipcRenderer.send(
+            HWP_CHANNELS.replaceBuiltDocumentDone,
+            replacement.requestId,
+            replaced === true,
+          ),
+        )
+    }
+    ipcRenderer.on(HWP_CHANNELS.replaceBuiltDocument, listener)
+    return () => ipcRenderer.removeListener(HWP_CHANNELS.replaceBuiltDocument, listener)
+  },
   getOutlineStyleMap: () => ipcRenderer.invoke(HWP_CHANNELS.getOutlineStyleMap),
   setOutlineStyleMap: (map) => ipcRenderer.invoke(HWP_CHANNELS.setOutlineStyleMap, map),
   onOutlineStyleMapChanged: (handler) => {
@@ -348,6 +374,8 @@ const api: HwpApi = {
 contextBridge.exposeInMainWorld('hwpApi', api)
 // Whether AI is on (Settings › Editors and AI): this screen only reads and follows it
 const appChoice = appChoiceBridge()
+// Solar Free: where it stands and the person's own Upstage key, for the model chip and the AI pane
+contextBridge.exposeInMainWorld(FREE_SOLAR_BRIDGE_KEY, freeSolarBridge())
 contextBridge.exposeInMainWorld(APP_CHOICE_BRIDGE_KEY, {
   get: appChoice.get,
   onChange: appChoice.onChange,

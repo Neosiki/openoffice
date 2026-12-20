@@ -45,9 +45,7 @@ describe('appForPath', () => {
     ]) {
       expect(appForPath(path), path).toBe('diagram')
     }
-    // a plain picture is no document
     expect(appForPath('/x/photo.svg')).toBeUndefined()
-    expect(appForPath('/x/photo.png')).toBeUndefined()
     expect(appForPath('/x/flow.drawio.bak')).toBeUndefined()
   })
 
@@ -136,6 +134,12 @@ describe('renameStaysInApp', () => {
     expect(renameStaysInApp('/x/notes.md', 'notes.xyz')).toBe(false)
   })
 
+  it('routes plain pictures to the image app', () => {
+    for (const ext of ['png', 'JPG', 'jpeg', 'jfif', 'webp', 'gif', 'bmp']) {
+      expect(appForPath(`/x/photo.${ext}`), ext).toBe('image')
+    }
+  })
+
   it('allows a rename that stays inside the text app', () => {
     expect(renameStaysInApp('/x/notes.md', 'notes.markdown')).toBe(true)
     expect(renameStaysInApp('/x/notes.txt', 'notes.md')).toBe(true)
@@ -147,6 +151,8 @@ describe('renameStaysInApp', () => {
     expect(renameStaysInApp('/x/a.docx', 'a.pdf')).toBe(false)
     expect(renameStaysInApp('/x/a.xlsx', 'a.csv')).toBe(true)
     expect(renameStaysInApp('/x/a.png', 'a.png')).toBe(true)
+    // another picture format is other bytes
+    expect(renameStaysInApp('/x/a.png', 'a.jpg')).toBe(false)
     expect(renameStaysInApp('/x/plan.xmind', 'plan2.xmind')).toBe(true)
     expect(renameStaysInApp('/x/plan.xmind', 'plan.md')).toBe(false)
   })

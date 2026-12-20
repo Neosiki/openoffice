@@ -47,6 +47,8 @@ export interface MacroAiBlockedInfo {
   kind: AiBlockedRunKind
   provider?: AiProviderId
   resetsAt?: number
+  /** why free Solar stopped, on kind 'free-ai' */
+  freeCode?: string
 }
 
 export type RequestAiMacroDraftResult =
@@ -273,6 +275,7 @@ export async function requestAiMacroDraft(
               kind: chunk.errorCode,
               provider: chunk.errorProvider,
               resetsAt: chunk.errorResetsAt,
+              freeCode: chunk.errorFreeCode,
             })
           : undefined
         const errorText = localized || chunk.error || 'AI request failed.'
@@ -284,6 +287,7 @@ export async function requestAiMacroDraft(
                 ...(typeof chunk.errorResetsAt === 'number'
                   ? { resetsAt: chunk.errorResetsAt }
                   : {}),
+                ...(chunk.errorFreeCode ? { freeCode: chunk.errorFreeCode } : {}),
               }
             : undefined
         finish({ ok: false, error: errorText, ...(blocked ? { blocked } : {}) })

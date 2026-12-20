@@ -17,6 +17,8 @@ export interface HomeListData {
   readonly groups: readonly FavoriteGroup[]
   /** Recent id → linked folder name. */
   readonly recentLocation: ReadonlyMap<string, string>
+  /** Recent ids of kept copies of documents other apps handed over. */
+  readonly receivedIds: ReadonlySet<string>
   /** Linked folder id → folder name (for starred files inside a folder). */
   readonly folderNames: ReadonlyMap<string, string>
 }
@@ -25,6 +27,7 @@ const EMPTY: HomeListData = {
   favorites: [],
   groups: [],
   recentLocation: new Map(),
+  receivedIds: new Set(),
   folderNames: new Map(),
 }
 
@@ -66,6 +69,7 @@ export function useHomeListData(
     ])
     if (mine !== seq.current) return
     const recentLocation = new Map<string, string>()
+    const receivedIds = new Set<string>()
     const folderNames = new Map<string, string>()
     for (const folder of folders) {
       if (folder && typeof folder.id === 'string' && typeof folder.name === 'string') {
@@ -74,6 +78,7 @@ export function useHomeListData(
     }
     for (const entry of meta) {
       if (!entry || typeof entry.id !== 'string') continue
+      if (entry.received === true) receivedIds.add(entry.id)
       if (typeof entry.folderName === 'string' && entry.folderName.length > 0) {
         recentLocation.set(entry.id, entry.folderName)
         if (entry.folderId && !folderNames.has(entry.folderId)) {
@@ -81,7 +86,7 @@ export function useHomeListData(
         }
       }
     }
-    setData({ favorites, groups, recentLocation, folderNames })
+    setData({ favorites, groups, recentLocation, receivedIds, folderNames })
   }, [client])
 
   useEffect(() => {

@@ -215,6 +215,63 @@ describe('SimplePrintDialog', () => {
     vi.useRealTimers()
   })
 
+  it('offers all, current page, and custom range when rangeChoice is all-current-custom', () => {
+    const props = mount({ rangeChoice: 'all-current-custom' })
+    selectValue($<HTMLSelectElement>('select[data-print="printer"]')!, SYSTEM_DIALOG)
+    expect($$<HTMLInputElement>('input[data-pl="range"]').map((r) => r.value)).toEqual([
+      'all',
+      'current',
+      'custom',
+    ])
+    click($$<HTMLInputElement>('input[data-pl="range"]').find((r) => r.value === 'current')!)
+    click($('button[data-pl="print"]'))
+    expect(props.onPlainPrint).toHaveBeenCalledWith({ kind: 'current' })
+  })
+
+  it('opens live preview on initialPreviewFace and lets manual navigation override it', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: () => 'blob:live-face', revokeObjectURL: vi.fn() }),
+    )
+    const onPreviewFaces = vi.fn(async (_range, _opts, indices: number[]) => ({
+      totalFaces: 5,
+      faceSizes: pages(5),
+      faces: indices.map((index) => ({
+        index,
+        png: new Uint8Array([1, 2, 3]),
+        widthPt: A4.widthPt,
+        heightPt: A4.heightPt,
+      })),
+    }))
+    const onPreviewFaceChange = vi.fn()
+    mount({
+      rangeChoice: 'all-current-custom',
+      pages: pages(5),
+      initialPreviewFace: 2, // 0-based -> page 3
+      onPreviewFaceChange,
+      onPreviewFaces,
+    })
+    expect($<HTMLInputElement>('input[data-pl="live-page"]')?.value).toBe('3')
+    await act(async () => {
+      vi.advanceTimersByTime(300)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(onPreviewFaces).toHaveBeenCalledWith(
+      { kind: 'all' },
+      expect.anything(),
+      [2],
+      expect.any(Number),
+      undefined,
+      expect.any(AbortSignal),
+    )
+    click($('button[data-pl="live-next"]'))
+    expect($<HTMLInputElement>('input[data-pl="live-page"]')?.value).toBe('4')
+    expect(onPreviewFaceChange).toHaveBeenCalledWith(3)
+    vi.useRealTimers()
+  })
+
   it('closes with Cancel and with Escape', () => {
     const props = mount()
     click($('button[data-pl="cancel"]'))

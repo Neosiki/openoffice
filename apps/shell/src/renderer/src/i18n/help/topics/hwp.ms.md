@@ -24,6 +24,12 @@ GenOffice membuka dan menyunting dokumen Hangul `.hwp` dan `.hwpx` dalam tab, de
 - **Paparan ▸ Pecahkan Tetingkap Kiri-Kanan / Atas-Bawah** memaparkan satu dokumen dalam dua anak tetingkap. Setiap anak tetingkap menatal sendiri; kursor dan buat asal dikongsi, jadi memotong dalam satu anak tetingkap dan menampal dalam yang lain terus mengubah kedua-duanya. Klik anak tetingkap yang lain untuk terus menyunting di situ. Seret garisan di antara anak tetingkap untuk mengubah saiz; tolak hingga ke tepi atau pilih **Buang Pemecahan** untuk menutup salah satunya.
 - Panel AI pilihan dan [arahan terminal](help://cli) (`ieumoffice hwp read`, `ieumoffice hwp apply`) boleh membaca dan menyunting teks, gaya, jadual, persamaan, susun atur halaman, rangka dan hasil carian; setiap suntingan AI ialah satu langkah buat asal.
 
+## Menyemak dan melengkapkan borang
+
+Apabila AI mengisi sel, medan, kotak semak atau ruang kosong dan contoh dalam teks, ringkasan muncul di bawah jawapan. Pembetulan ejaan sahaja tidak memulakan semakan. Selepas suntingan manual atau apabila AI dimatikan, pilih **Semakan dokumen > Semakan borang**. Perbandingan menggunakan keadaan sebelum pengisian sehingga AI mengisi borang lagi atau tab ditutup. Pilih ringkasan untuk membuka panel. Walaupun semakan hanya separa, jumlahnya hanya merangkumi item “Teliti dahulu” dalam bahagian yang disemak.
+
+Semak dahulu butiran wajib, medan kosong, baki contoh dan teks terpotong. Kembangkan ruang kosong lain dan isi tandatangan serta kelulusan sendiri. Pilih item untuk pergi ke lokasinya atau masukkan nilai dalam medan yang boleh disunting dan pilih **Gunakan**. Nilai digunakan satu demi satu pada komputer ini tanpa dihantar kepada AI. Nilai itu menjadi sebahagian daripada dokumen yang boleh disimpan secara automatik dan tertakluk pada tetapan penghantaran dan penyamaran biasa bagi permintaan AI seterusnya.
+
 ## Jadual Kandungan: cipta dan segar semula
 
 - Gunakan **Alat > Cipta Jadual Kandungan** (atau **Alat > Segar Semula Jadual Kandungan**, atau klik kanan di dalam jadual kandungan) untuk memasukkan **Jadual Kandungan** daripada tajuk dalam Rangka, serta **Senarai Jadual**, **Senarai Rajah**, dan **Senarai Persamaan** daripada kapsyen objek dan perenggan kapsyen.

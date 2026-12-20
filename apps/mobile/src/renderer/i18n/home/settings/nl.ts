@@ -1,15 +1,11 @@
 import type { zh } from './zh'
 
 export const nl = {
-  homeSetGeneralTitle: 'Algemeen',
-  homeSetEditorsTitle: 'Editors',
   homeSetEditorsHint:
     'Uitgeschakelde editors verdwijnen uit de lijst met nieuwe documenten. Staan ze allemaal uit, dan gelden ze allemaal als aan.',
   homeSetEditorHwp: 'HWP',
   homeSetEditorMarkdown: 'Markdown',
   homeSetEditorPdfTools: 'PDF-hulpmiddelen',
-  homeSetCardsTitle: 'Nieuwe documenten op het startscherm',
-  homeSetCardShow: '{name} tonen op het startscherm',
   homeSetCardUp: '{name} omhoog',
   homeSetCardDown: '{name} omlaag',
   homeSetKeepScreenOn: 'Scherm aan houden tijdens het lezen',
@@ -29,7 +25,6 @@ export const nl = {
   homeSetFolderRemoveBody:
     'De {count} items bij recent en favorieten voor bestanden in deze map worden ook verwijderd. De bestanden zelf blijven staan.',
   homeSetBackupsTotal: 'Totaal {size}',
-  homeSetStorageTitle: 'Opslag',
   homeSetStorageRecovery: 'Herstelkopieën',
   homeSetStorageTemp: 'Tijdelijke bestanden',
   homeSetStorageBackups: 'Originele HWP-back-ups',
@@ -53,4 +48,45 @@ export const nl = {
   homeUpdateLatest: 'Je hebt de nieuwste versie.',
   homeUpdateUnknown: 'Kan nu niet zoeken naar een nieuwe versie.',
   homeUpdateStartFailed: 'Kan de store niet openen.',
+  homeRecentReceived: 'Ontvangen bestand',
+  homeSetStorageReceived: 'Kopieën van ontvangen bestanden',
+  homeSetStorageClearReceived: 'Kopieën van ontvangen bestanden wissen',
+  homeSetStorageClearReceivedTitle: 'Kopieën van ontvangen bestanden wissen?',
+  homeSetStorageClearReceivedBody:
+    'Ze verdwijnen uit de lijst met recente bestanden. De originelen blijven in de app die ze stuurde. Het geopende document blijft bewaard.',
+  homeSetAiGroup: 'AI',
+  homeSetAiNone: 'Geen AI in gebruik',
+  homeSetScreenGroup: 'Scherm',
+  homeSetDocsGroup: 'Documenten',
+  homeSetHelpGroup: 'Help en info',
+  homeSetKindsTitle: 'Documenttypen',
+  homeSetKindsAll: 'Alles aan',
+  homeSetKindsSome: '{count} van {total} aan',
+  homeSetKindsCreate: 'Typen die je kunt maken',
+  homeSetKindsRead: 'Lezen en hulpmiddelen',
+  homeSetKindsReadNote:
+    'Als je een bestand opent van een type dat uit staat, vraagt de app eerst of het aan moet.',
+  homeSetKindsReorder: 'Volgorde wijzigen',
+  homeSetKindsUnlisted: 'Niet in de lijst Nieuw maken',
+  homeSetFoldersNone: 'Geen mappen gekoppeld',
+  homeSetFoldersCount: 'Gekoppelde mappen: {count}',
+  homeSetStoragePage: 'Opslag en back-ups',
+  homeSetStorageUsed: '{size} in gebruik',
+  homeSetStorageLead: 'Je documentbestanden blijven zoals ze zijn als je hier iets wist.',
+  homeSetStorageClearable: 'Kan worden gewist',
+  homeSetStorageKeep: 'Kopieën om naar terug te gaan',
+  homeSetStorageEmpty: 'Leeg',
+  homeSetStorageReceivedNote: 'Na wissen niet meer bij Recent',
+  homeSetStorageRecoveryNote: 'Niet-opgeslagen wijzigingen',
+  homeSetBackupDeleteTitle: 'Back-up van {name} verwijderen?',
+  homeSetBackupDeleteBody:
+    'Een verwijderde back-up is niet te herstellen. Het huidige document blijft zoals het is.',
+  homeSetKeyRemoveTitle: 'Verbinding met {name} verwijderen?',
+  homeSetKeyRemoveBody:
+    'De sleutel op dit apparaat wordt verwijderd. Om hem weer te gebruiken, moet je hem opnieuw invoeren.',
+  homeSetServerRemoveBody:
+    'Het serveradres en de sleutel op dit apparaat worden verwijderd. Om de server weer te gebruiken, moet je ze opnieuw invoeren.',
+  homeSetGuideTitle: 'Zo werkt het',
+  homeSetGuideDesc: 'Openen, bewerken, delen, machtigingen',
+  homeSetAboutTitle: 'Over deze app',
 } as const satisfies Record<keyof typeof zh, string>

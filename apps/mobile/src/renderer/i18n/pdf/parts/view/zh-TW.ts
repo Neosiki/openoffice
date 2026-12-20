@@ -10,6 +10,7 @@ export const zhTW = {
   pdfViewPageBroken: '無法顯示此頁',
   pdfViewPageLabel: '第 {page} 頁',
   pdfViewPageIndicator: '第 {page} 頁，共 {count} 頁',
+  pdfViewFastScrollbar: '快速捲動列',
   pdfViewInternalLink: '前往連結的頁面',
   pdfViewPasswordTitle: '此 PDF 已加密',
   pdfViewPasswordBody: '「{name}」設有開啟密碼,請輸入密碼以開啟。',

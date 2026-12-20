@@ -3,7 +3,7 @@
 // a harness that draws the real settings screen with the real useMobileAi, as
 // App does. Nothing here reaches a network or holds a real key; the stored key
 // never leaves this fake.
-import { act, useState } from 'react'
+import { act, useEffect, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { MobileAiToolSettings } from '@genoffice/mobile-bridge/ai-bridge'
 import {
@@ -36,6 +36,7 @@ export interface SettingsFake {
   readonly commands: Array<{ command: string; args: Record<string, unknown> }>
   readonly relayStarts: RelayStart[]
   snapshot: MobileAiSettingsSnapshot
+  validatedModels: string[]
   endpoint: {
     baseUrl: string | null
     key: string | null
@@ -72,6 +73,7 @@ export function makeSettingsFake(init: Partial<Omit<SettingsFake, 'client'>> = {
     commands: [],
     relayStarts: [],
     snapshot: EMPTY_SNAPSHOT,
+    validatedModels: [],
     endpoint: { baseUrl: null, key: null, model: null, models: [] },
     toolSettings: TOOLS_DEFAULT,
     results: { bytes: 0, files: 0 },
@@ -121,13 +123,55 @@ export function makeSettingsFake(init: Partial<Omit<SettingsFake, 'client'>> = {
       switch (command) {
         case 'mobile_get_ai_settings':
           return fake.snapshot as T
+        case 'mobile_ai_validate_key':
+          return { ok: true, models: fake.validatedModels } as T
         case 'mobile_set_ai_settings': {
           const selected = args.selectedProvider
           if (selected === 'custom' && !fake.endpoint.baseUrl) {
             throw refusal('mobile.ai.customNotConfigured')
           }
+          const keyPatch = args.providerKeyPatch as
+            { provider: string; apiKey?: string; freeOnly?: boolean } | undefined
+          if (keyPatch) {
+            fake.snapshot = {
+              ...fake.snapshot,
+              configuredProviders: {
+                ...fake.snapshot.configuredProviders,
+                [keyPatch.provider]: {
+                  hasKey: Boolean(keyPatch.apiKey),
+                  models: [],
+                  ...(typeof keyPatch.freeOnly === 'boolean'
+                    ? { freeOnly: keyPatch.freeOnly }
+                    : {}),
+                },
+              },
+            }
+          }
           if (typeof selected === 'string') {
             fake.snapshot = { ...fake.snapshot, selectedProvider: selected }
+          }
+          // Rust's free-only switch: the key stays, a paid model goes when it comes on
+          const freeOnly = args.openrouterFreeOnly
+          if (typeof freeOnly === 'boolean') {
+            const before = fake.snapshot.configuredProviders.openrouter
+            if (!before?.hasKey) throw refusal('mobile.ai.missingKey')
+            const models = { ...fake.snapshot.modelByProvider }
+            if (freeOnly && !models.openrouter?.endsWith(':free')) delete models.openrouter
+            fake.snapshot = {
+              ...fake.snapshot,
+              modelByProvider: models,
+              configuredProviders: {
+                ...fake.snapshot.configuredProviders,
+                openrouter: { ...before, freeOnly },
+              },
+            }
+          }
+          const model = args.modelPatch as { provider: string; model: string } | undefined
+          if (model) {
+            fake.snapshot = {
+              ...fake.snapshot,
+              modelByProvider: { ...fake.snapshot.modelByProvider, [model.provider]: model.model },
+            }
           }
           return fake.snapshot as T
         }
@@ -259,6 +303,9 @@ export async function mountSettings(
       getLang: () => 'ko',
       openSettings: () => {},
     })
+    // App reads the saved settings once at start
+    const { refreshAiState } = ai
+    useEffect(() => void refreshAiState(), [refreshAiState])
     return (
       <SettingsScreen
         {...ai.settingsProps}

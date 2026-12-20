@@ -18,9 +18,13 @@ scripts/drivers/driver.*.mjs
 packages/*/src/vendor/
 vendor/rhwp-core/
 
-# Prebuilt wasm-pack output (tools/build-hwp5-wasm.mjs, tools/build-print-layout-wasm.mjs), kept verbatim.
+# Prebuilt wasm-pack output (tools/build-hwp5-wasm.mjs, tools/build-print-layout-wasm.mjs, tools/build-image-engine.mjs), kept verbatim.
 packages/hwp5-wasm/pkg/
 packages/print-layout/wasm/pkg/
+packages/image-engine/pkg/
+
+# Recorded filter results, one case per line.
+packages/image-engine/rust/tests/golden.json
 
 # LLM prompt text: prettier rewrites *_* markers and list indentation, changing what the model reads.
 apps/slides/src/renderer/ai/prompts/*.md
@@ -40,3 +44,6 @@ apps/shell/resources/builtin-skills/*/
 # Generated pack pages of the Design Diversity slide styles (tools/build-design-diversity-templates.mts).
 packages/pipelines/src/slides/template-samples/design-diversity/*.ts
 !packages/pipelines/src/slides/template-samples/design-diversity/loaders.ts
+
+# Infographic output fixtures: written by apps/html/tests/infographic-output.test.ts (UPDATE_INFOGRAPHIC_FIXTURES=1), compared byte for byte.
+apps/html/tests/fixtures/infographics/*.html

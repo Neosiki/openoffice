@@ -424,6 +424,29 @@ describe('keys the main process takes first and hands back (Ctrl+Shift+S, Ctrl+S
     expect(dispatcher.dispatch).not.toHaveBeenCalled()
   })
 
+  it('deletes a selected picture or drawing object directly for Ctrl+E / Cmd+E', () => {
+    const win: { __ieumHancomKey?: (name: string) => boolean } = {}
+    const dispatcher = {
+      isEnabled: vi.fn((id: string) => id === 'edit:delete'),
+      dispatch: vi.fn(() => true),
+    }
+    const ih = {
+      cursor: {
+        isInCellSelectionMode: () => false,
+        isInTableObjectSelection: () => false,
+        isInPictureObjectSelection: () => true,
+      },
+    }
+    installHancomMainKeys(win, () => ih, dispatcher)
+    expect(win.__ieumHancomKey!('ctrl-e')).toBe(true)
+    expect(dispatcher.dispatch).toHaveBeenCalledWith('edit:delete')
+
+    dispatcher.isEnabled.mockReturnValue(false)
+    dispatcher.dispatch.mockClear()
+    expect(win.__ieumHancomKey!('ctrl-e')).toBe(false)
+    expect(dispatcher.dispatch).not.toHaveBeenCalled()
+  })
+
   it('says no to a key it does not know and to an editor that throws', () => {
     const { win } = studio([], false)
     expect(win.__ieumHancomKey!('ctrl-shift-x')).toBe(false)

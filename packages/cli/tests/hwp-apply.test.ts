@@ -599,6 +599,15 @@ describe('a number that counts from 1, and a number with a range', () => {
     ],
     [{ op: 'list_paragraph_looks', from: 0 }, /from must be a whole number from 1/],
     [{ op: 'resize_picture', picture: 0, width_mm: 50 }, /picture must be a number/],
+    [{ op: 'delete_picture', picture: 0 }, /picture must be a number/],
+    [
+      { op: 'move_picture', picture: 1, section: 1, paragraph: 2147483648 },
+      /positive section and paragraph/,
+    ],
+    [
+      { op: 'move_picture', picture: 1, section: 1, paragraph: 2, offset: -1 },
+      /nonnegative offset/,
+    ],
     [{ op: 'analyze_picture', picture: 0 }, /picture must be a number/],
   ]
 
@@ -788,61 +797,100 @@ describe('what the read ops answer', () => {
     expect(setup).toContain('"margin_left":30')
   })
 
-  it('saves a converted markdown table after filling cells past one page per row', async () => {
-    const dir = tempDir()
-    const mdPath = join(dir, 'sample.md')
-    const lines = ['# 표 저장 검증 재현 문서', '']
-    for (let i = 1; i <= 12; i++) {
-      lines.push(`가상 문단 ${i}입니다. 표가 첫 쪽 하단에 걸리도록 본문 길이를 맞춥니다.`, '')
-    }
-    lines.push(
-      '| 항목 | 설명 | 비고 |',
-      '| --- | --- | --- |',
-      '| 항목 1 | 초안 | 초안 |',
-      '| 항목 2 | 초안 | 초안 |',
-      '| 항목 3 | 초안 | 초안 |',
-      '| 항목 4 | 초안 | 초안 |',
-      '| 항목 5 | 초안 | 초안 |',
-      '',
-      '표 뒤 마무리 문단입니다.',
-    )
-    writeFileSync(mdPath, lines.join('\n'), 'utf8')
-    const baseline = join(dir, 'baseline.hwp')
-    const conv = await run(['convert', mdPath, '--to', 'hwp', '--out', baseline, '--json'])
-    expect(conv.code, conv.stdout).toBe(0)
-
-    const longText =
-      '가상 표 셀에 들어가는 반복 문장입니다. 표 행 높이가 한 쪽을 넘겨 불가피하게 나뉘더라도 저장 후 다시 열었을 때 쪽 수와 행 분할이 그대로 유지되어야 합니다. '.repeat(
-        8,
-      )
-    const cells = []
-    for (let row = 2; row <= 6; row++) {
-      for (const col of [2, 3]) {
-        cells.push({ row, col, text: longText })
+  it.each([
+    { format: 'hwp', readback: 'engine' },
+    { format: 'hwpx', readback: 'engine' },
+    { format: 'hwp', readback: 'agree' },
+    { format: 'hwp', readback: 'disagree' },
+  ])(
+    'verifies a converted Markdown table as $format with $readback readback',
+    async ({ format, readback }) => {
+      const dir = tempDir()
+      const mdPath = join(dir, 'sample.md')
+      const lines = ['# 표 저장 검증 재현 문서', '']
+      for (let i = 1; i <= 12; i++) {
+        lines.push(`가상 문단 ${i}입니다. 표가 첫 쪽 하단에 걸리도록 본문 길이를 맞춥니다.`, '')
       }
-    }
-    const edited = join(dir, 'edited.hwp')
-    const apply = await run([
-      'hwp',
-      'apply',
-      baseline,
-      '--ops',
-      ops(dir, [{ op: 'fill_cells', table: 1, overwrite: true, cells }]),
-      '--out',
-      edited,
-      '--json',
-    ])
-    expect(apply.code, apply.stdout).toBe(0)
-    expect(existsSync(edited)).toBe(true)
-    expect(isOle(edited)).toBe(true)
-    const reopened = new HwpDocument(readFileSync(edited))
-    try {
-      expect(reopened.pageCount()).toBeGreaterThanOrEqual(10)
-      expect(JSON.parse(reopened.exportHwpVerify())).toMatchObject({ recovered: true })
-    } finally {
-      reopened.free()
-    }
-  })
+      lines.push(
+        '| 항목 | 설명 | 비고 |',
+        '| --- | --- | --- |',
+        '| 항목 1 | 초안 | 초안 |',
+        '| 항목 2 | 초안 | 초안 |',
+        '| 항목 3 | 초안 | 초안 |',
+        '| 항목 4 | 초안 | 초안 |',
+        '| 항목 5 | 초안 | 초안 |',
+        '',
+        '표 뒤 마무리 문단입니다.',
+      )
+      writeFileSync(mdPath, lines.join('\n'), 'utf8')
+      const baseline = join(dir, 'baseline.hwp')
+      const conv = await run(['convert', mdPath, '--to', 'hwp', '--out', baseline, '--json'])
+      expect(conv.code, conv.stdout).toBe(0)
+
+      const longText =
+        '가상 표 셀에 들어가는 반복 문장입니다. 표 행 높이가 한 쪽을 넘겨 불가피하게 나뉘더라도 저장 후 다시 열었을 때 쪽 수와 행 분할이 그대로 유지되어야 합니다. '.repeat(
+          8,
+        )
+      const cells = []
+      for (let row = 2; row <= 6; row++) {
+        for (const col of [2, 3]) {
+          cells.push({ row, col, text: longText })
+        }
+      }
+      const edited = join(dir, 'edited.' + format)
+      const verify = { pageCountBefore: 11, pageCountAfter: 7, recovered: false }
+      const forceMismatch =
+        readback === 'engine'
+          ? undefined
+          : vi
+              .spyOn(HwpDocument.prototype, 'exportHwpVerify')
+              .mockReturnValue(JSON.stringify(verify))
+      const differentCopy = readback === 'disagree' ? report() : null
+      const disagreeingComparison = differentCopy
+        ? vi.spyOn(HwpDocument.prototype, 'exportHwpx').mockReturnValue(differentCopy.exportHwpx())
+        : undefined
+      differentCopy?.free()
+      const apply = await run([
+        'hwp',
+        'apply',
+        baseline,
+        '--ops',
+        ops(dir, [{ op: 'fill_cells', table: 1, overwrite: true, cells }]),
+        '--out',
+        edited,
+        '--json',
+      ]).finally(() => {
+        forceMismatch?.mockRestore()
+        disagreeingComparison?.mockRestore()
+      })
+      if (readback === 'disagree') {
+        expect(apply.code, apply.stdout).toBe(3)
+        expect(apply.json()).toMatchObject({ error: 'conversion_failed', detail: { verify } })
+        expect(existsSync(edited)).toBe(false)
+        return
+      }
+      expect(apply.code, apply.stdout).toBe(0)
+      expect(existsSync(edited)).toBe(true)
+      const reopened = new HwpDocument(readFileSync(edited))
+      try {
+        expect(JSON.parse(reopened.getTableDimensions(0, 13, 0))).toMatchObject({
+          rowCount: 6,
+          colCount: 3,
+        })
+        for (const { row, col, text } of cells) {
+          const cell = (row - 1) * 3 + col - 1
+          expect(reopened.getTextInCell(0, 13, 0, cell, 0, 0, text.length)).toBe(text)
+        }
+        if (format === 'hwp') {
+          expect(reopened.pageCount()).toBeGreaterThanOrEqual(10)
+          expect(isOle(edited)).toBe(true)
+          expect(JSON.parse(reopened.exportHwpVerify())).toMatchObject({ recovered: true })
+        }
+      } finally {
+        reopened.free()
+      }
+    },
+  )
 })
 
 describe('hwp apply in a folder that refuses chmod', () => {

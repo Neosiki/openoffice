@@ -256,6 +256,8 @@ export const pl = {
   aiTplFontsTwo: 'Czcionki: tytuły {title}, tekst {body}',
   aiTplFontsTemplate: 'Czcionki: z wybranego szablonu',
   aiTplFontsChange: 'Zmień',
+  aiTplDesc_research_talk:
+    'Białe tło, granatowa linia pod nagłówkiem i tylko słowa kluczowe pogrubione na granatowo. Do prezentacji badań.',
   aiTplDesc_coral:
     'Krem i pomarańczowy róż na prawie czarnym tle, z ogromnymi, wąskimi nagłówkami.',
   aiTplDesc_blue_professional:

@@ -32,6 +32,7 @@ export const WHITEBOARD_CHANNELS = {
   exportRequest: 'whiteboard:export-request',
   printRequest: 'whiteboard:print-request',
   exportImages: 'whiteboard:export-images',
+  copyImage: 'whiteboard:copy-image',
   exportPdf: 'whiteboard:export-pdf',
   print: 'whiteboard:print',
   recoveryCopy: 'whiteboard:recovery-copy',
@@ -334,6 +335,7 @@ export interface WhiteboardExportApi {
   onExportRequest(handler: (format: ExportFormat) => void): () => void
   onPrintRequest(handler: () => void): () => void
   exportImages(request: ExportImagesRequest): Promise<ExportResult>
+  copyImage(bytes: Uint8Array): Promise<boolean>
   exportPdf(request: ExportPdfRequest): Promise<ExportResult>
   print(request: PrintWhiteboardRequest): Promise<PrintResult>
   printLayout: PrintLayoutBridge<WhiteboardPrintJob>

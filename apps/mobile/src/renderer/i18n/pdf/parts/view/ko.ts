@@ -10,6 +10,7 @@ export const ko = {
   pdfViewPageBroken: '이 쪽을 표시할 수 없습니다',
   pdfViewPageLabel: '{page}쪽',
   pdfViewPageIndicator: '{count}쪽 중 {page}쪽',
+  pdfViewFastScrollbar: '빠른 스크롤 막대',
   pdfViewInternalLink: '연결된 쪽으로 가기',
   pdfViewPasswordTitle: '이 PDF는 암호화되어 있습니다',
   pdfViewPasswordBody: '"{name}"은(는) 암호로 보호되어 있습니다. 열려면 암호를 입력하세요.',

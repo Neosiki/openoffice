@@ -1,7 +1,17 @@
-import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import { buildOcrPageData, runAutoOcr } from '../src/renderer/ocr-layer'
-import type { OcrPageData } from '../src/renderer/ocr-layer'
+import {
+  OcrTextLayer,
+  buildOcrPageData,
+  collectOcrBakeInserts,
+  createOcrIdleGate,
+  hasOcrBakeInserts,
+  renderPageForOcr,
+  runAutoOcr,
+} from '../src/renderer/ocr-layer'
+import type { OcrBakeCache, OcrImagePayload, OcrPageData } from '../src/renderer/ocr-layer'
 import type { PdfOcrLine } from '../src/shared/ipc'
 import { createSearchIndexCache, searchInIndex } from '../src/renderer/search'
 import type { SearchIndex, SearchIndexCache } from '../src/renderer/search'
@@ -214,7 +224,8 @@ async function runPass(
     signal?: AbortSignal
     abortAfter?: (calls: number, controller: AbortController) => void
     engine?: (calls: number, origIdx: number) => PdfOcrLine[] | null
-    render?: (origIdx: number) => Promise<string | null>
+    render?: (origIdx: number) => Promise<OcrImagePayload | null>
+    beforeStep?: (signal: AbortSignal) => Promise<void>
   },
 ) {
   const controller = new AbortController()
@@ -245,6 +256,7 @@ async function runPass(
       pages.set(origIdx, data)
     },
     onProgress: (done, total) => progress.push([done, total]),
+    ...(opts.beforeStep ? { beforeStep: opts.beforeStep } : {}),
   })
   return { result, recognized, pages, progress, engineCalls }
 }
@@ -389,5 +401,264 @@ describe('runAutoOcr', () => {
     expect(result.done).toBe(0)
     expect(result.remaining).toBe(10)
     expect(engineCalls).toBe(0)
+  })
+
+  it('calls beforeStep before indexing and before each page, and aborts before indexing when cancelled during initial pause', async () => {
+    const { doc, extractions } = scannedDoc(3)
+    const steps: string[] = []
+    const { result, recognized } = await runPass(doc, {
+      beforeStep: async () => {
+        steps.push('pause')
+      },
+    })
+    expect(result.stop).toBe('complete')
+    expect(recognized).toEqual([0, 1, 2])
+    // 1 before cache.get + 3 before each scanned page
+    expect(steps).toHaveLength(4)
+    expect(extractions).toEqual([1, 2, 3])
+
+    // Aborting during the initial pause must skip indexing the document altogether
+    const { doc: doc2, extractions: extractions2 } = scannedDoc(5)
+    const controller = new AbortController()
+    const { result: abortedResult, engineCalls } = await runPass(doc2, {
+      signal: controller.signal,
+      beforeStep: async () => {
+        controller.abort()
+      },
+    })
+    expect(abortedResult).toEqual({ stop: 'cancelled', done: 0, total: 0, remaining: 0 })
+    expect(extractions2).toEqual([])
+    expect(engineCalls).toBe(0)
+  })
+})
+
+describe('renderPageForOcr', () => {
+  it('encodes via async PNG toBlob into raw Uint8Array and releases the canvas backing store', async () => {
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    const toDataUrlSpy = vi.fn(() => 'data:image/png;base64,SHOULD_NOT_BE_CALLED')
+    let createdCanvas: {
+      width: number
+      height: number
+      getContext: ReturnType<typeof vi.fn>
+      toBlob: ReturnType<typeof vi.fn>
+      toDataURL: ReturnType<typeof vi.fn>
+    } | null = null
+    const fillRect = vi.fn()
+    const origCreate = document.createElement.bind(document)
+    const createSpy = vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+      if (tag === 'canvas') {
+        const fake = {
+          width: 0,
+          height: 0,
+          getContext: vi.fn(() => ({ fillStyle: '', fillRect })),
+          toBlob: vi.fn((cb: (b: Blob | null) => void, mime?: string, quality?: number) => {
+            expect(mime).toBe('image/png')
+            expect(quality).toBeUndefined()
+            expect(fake.width).toBeGreaterThan(0)
+            expect(fake.height).toBeGreaterThan(0)
+            cb({
+              size: pngBytes.byteLength,
+              arrayBuffer: async () => pngBytes.buffer.slice(0),
+            } as unknown as Blob)
+          }),
+          toDataURL: toDataUrlSpy,
+        }
+        createdCanvas = fake
+        return fake as unknown as HTMLElement
+      }
+      return origCreate(tag)
+    })
+
+    try {
+      const fakeDoc = {
+        getPage: async () => ({
+          getViewport: ({ scale }: { scale: number }) => ({
+            width: 600 * scale,
+            height: 800 * scale,
+          }),
+          render: () => ({ promise: Promise.resolve() }),
+        }),
+      } as unknown as PDFDocumentProxy
+
+      const out = await renderPageForOcr(fakeDoc, 0, GEOM)
+      expect(out).toBeInstanceOf(Uint8Array)
+      expect(Array.from(out as Uint8Array)).toEqual(Array.from(pngBytes))
+      expect(toDataUrlSpy).not.toHaveBeenCalled()
+      expect(fillRect).toHaveBeenCalledTimes(1)
+      // Canvas backing store released in finally
+      expect(createdCanvas?.width).toBe(0)
+      expect(createdCanvas?.height).toBe(0)
+    } finally {
+      createSpy.mockRestore()
+    }
+  })
+
+  it('still releases the canvas backing store when rendering fails', async () => {
+    let createdCanvas: { width: number; height: number } | null = null
+    const origCreate = document.createElement.bind(document)
+    const createSpy = vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+      if (tag === 'canvas') {
+        const fake = {
+          width: 0,
+          height: 0,
+          getContext: () => null,
+          toBlob: vi.fn(),
+          toDataURL: vi.fn(),
+        }
+        createdCanvas = fake
+        return fake as unknown as HTMLElement
+      }
+      return origCreate(tag)
+    })
+
+    try {
+      const failingDoc = {
+        getPage: async () => ({
+          getViewport: () => ({ width: 1200, height: 1600 }),
+          render: () => ({ promise: Promise.reject(new Error('render failed')) }),
+        }),
+      } as unknown as PDFDocumentProxy
+
+      expect(await renderPageForOcr(failingDoc, 0, GEOM)).toBeNull()
+      expect(createdCanvas?.width).toBe(0)
+      expect(createdCanvas?.height).toBe(0)
+    } finally {
+      createSpy.mockRestore()
+    }
+  })
+})
+
+describe('lazy per-page cached OCR bake inserts', () => {
+  it('reuses cached inserts for unchanged pages instead of rebuilding O(N^2)', () => {
+    const p0 = buildOcrPageData([LINE], GEOM)!
+    const p1 = buildOcrPageData([LINE], GEOM)!
+    const pages = new Map<number, OcrPageData>([[0, p0]])
+    const patches = new Map<number, [number, number, number, number][]>()
+    const cache: OcrBakeCache = new Map()
+    const builtPages: number[] = []
+    const spyBuild = vi.fn((origIdx: number) => {
+      builtPages.push(origIdx)
+      return [
+        {
+          pageIndex: origIdx,
+          origin: [0, 0] as [number, number],
+          text: `p${origIdx}`,
+          fontSize: 12,
+          color: [255, 255, 255] as [number, number, number],
+          invisible: true,
+        },
+      ]
+    })
+
+    expect(hasOcrBakeInserts(pages, patches)).toBe(true)
+    const first = collectOcrBakeInserts(pages, patches, () => GEOM, cache, spyBuild)
+    expect(first.map((x) => x.text)).toEqual(['p0'])
+    expect(builtPages).toEqual([0])
+
+    // Add page 1: only page 1 is built, page 0 comes from cache
+    pages.set(1, p1)
+    const second = collectOcrBakeInserts(pages, patches, () => GEOM, cache, spyBuild)
+    expect(second.map((x) => x.text)).toEqual(['p0', 'p1'])
+    expect(builtPages).toEqual([0, 1])
+
+    // Patch covering every word on page 0: page 0 is invalidated and omitted, page 1 stays cached
+    patches.set(0, [[0, 0, 600, 800]])
+    const third = collectOcrBakeInserts(pages, patches, () => GEOM, cache, spyBuild)
+    expect(third.map((x) => x.text)).toEqual(['p1'])
+    expect(builtPages).toEqual([0, 1])
+
+    // Patch covering page 1 too: hasOcrBakeInserts becomes false
+    patches.set(1, [[0, 0, 600, 800]])
+    expect(hasOcrBakeInserts(pages, patches)).toBe(false)
+  })
+})
+
+describe('createOcrIdleGate', () => {
+  it('waits until scrolling quiets and visible page renders settle, bounded by maxRenderWaitMs', async () => {
+    let now = 1000
+    const lastScroll = 980
+    let pendingRenders = 2
+    let yielded = 0
+
+    const gate = createOcrIdleGate({
+      pendingVisibleRenders: () => pendingRenders,
+      lastScrollAt: () => lastScroll,
+      scrollQuietMs: 100,
+      maxRenderWaitMs: 200,
+      pollMs: 10,
+      now: () => {
+        now += 40
+        // Simulate scroll quieting after a couple ticks, and renders finishing right after
+        if (now > 1160) pendingRenders = 0
+        return now
+      },
+      yieldTurn: async () => {
+        yielded += 1
+      },
+    })
+
+    await gate(new AbortController().signal)
+    expect(now).toBeGreaterThanOrEqual(1160)
+    expect(yielded).toBe(1)
+
+    // Bounded wait: a stuck visible render must not stall OCR forever
+    let stuckNow = 0
+    const stuckGate = createOcrIdleGate({
+      pendingVisibleRenders: () => 1,
+      lastScrollAt: () => 0,
+      maxRenderWaitMs: 60,
+      pollMs: 5,
+      now: () => {
+        stuckNow += 30
+        return stuckNow
+      },
+      yieldTurn: async () => {},
+    })
+    await stuckGate(new AbortController().signal)
+    expect(stuckNow).toBeGreaterThanOrEqual(60)
+  })
+
+  it('wakes up immediately when aborted mid-wait', async () => {
+    const controller = new AbortController()
+    const gate = createOcrIdleGate({
+      pendingVisibleRenders: () => 1,
+      lastScrollAt: () => Date.now(),
+      scrollQuietMs: 60_000,
+      maxRenderWaitMs: 60_000,
+      pollMs: 60_000,
+      yieldTurn: async () => {},
+    })
+    const started = Date.now()
+    const pending = gate(controller.signal)
+    controller.abort()
+    await pending
+    expect(Date.now() - started).toBeLessThan(500)
+  })
+})
+
+describe('OcrTextLayer', () => {
+  it('filters words covered by scan patches while keeping data stable for memoization', () => {
+    const line: PdfOcrLine = {
+      text: 'hello world',
+      confidence: 1,
+      box: box(0.1, 0.9),
+      chars: [
+        ...[...'hello'].map((t) => ({ text: t, box: box(0.1, 0.3) })),
+        { text: ' ', box: SEPARATOR },
+        ...[...'world'].map((t) => ({ text: t, box: box(0.6, 0.9) })),
+      ],
+    }
+    const data = buildOcrPageData([line], GEOM)!
+    // Cover only the left word ("hello")
+    const html = renderToStaticMarkup(
+      createElement(OcrTextLayer, {
+        data,
+        geom: GEOM,
+        scale: 1,
+        covers: [[0, 0, 300, 800]],
+      }),
+    )
+    expect(html).not.toContain('hello')
+    expect(html).toContain('world')
   })
 })

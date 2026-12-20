@@ -31,13 +31,21 @@ import {
 import { installDialogTheme } from './dialog-theme.mjs'
 import { installToolbarTheme } from './toolbar-theme.mjs'
 import { createMenuReserve, installMenuReserveStyle } from './menu-reserve.mjs'
+import { installTextCursor } from './text-cursor.mjs'
 import { createMobileTextSelection } from './mobile-text-selection.mjs'
 import {
   MOBILE_TABLE_STATE_EVENT,
   createMobileTableStructure,
   readMobileTableState,
 } from './mobile-table-structure.mjs'
-import { checkFormGuard, snapshotFormStructure } from './form-guard.mjs'
+import {
+  checkFormGuard,
+  snapshotFormStructure,
+  fieldPlace,
+  formFieldsOf,
+  emptyReviewField,
+} from './form-guard.mjs'
+import { formReviewBaseline, reviewForm } from './form-review.mjs'
 import { applyPageFit, inspectPageFit, PAGEFIT_PROFILES } from './pagefit.mjs'
 import {
   BORDER_LINES,
@@ -91,7 +99,7 @@ import {
   whenPcFontsSettled,
 } from './pc-fonts.mjs'
 import { printSvgForThisPc, screenFonts } from './print-fonts.mjs'
-import { findMatches, replaceFindMatches, revealFindMatch } from './find.mjs'
+import { findMatches, findMatchDetails, replaceFindMatches, revealFindMatch } from './find.mjs'
 import {
   changeOutlineLevel,
   moveOutlineSection,
@@ -243,6 +251,8 @@ const REVEAL_COMMAND = 'ext:ieum-reveal'
 const REVEAL_FIND_COMMAND = 'ext:ieum-reveal-find'
 /** The command this plugin registers to read the current caret paragraph (sec, para). */
 const CARET_POSITION_COMMAND = 'ext:ieum-caret-position'
+/** The command this plugin registers to read the 0-based page where the caret is rendered. */
+const CARET_PAGE_COMMAND = 'ext:ieum-caret-page'
 /** The command this plugin registers to select a multi-paragraph range (e.g. detected legacy TOC). */
 const HIGHLIGHT_RANGE_COMMAND = 'ext:ieum-highlight-range'
 /** Changes triggered from the user's workpane UI: recorded as foreign edits, not AI changes. */
@@ -340,6 +350,12 @@ function printPageOf(doc, page, screen) {
  */
 const MARK_FILL = 'rgba(255, 193, 7, 0.24)'
 const MARK_LINE = 'rgba(214, 140, 0, 0.85)'
+/**
+ * The line's share of a mark's height: 2 px under 10 pt text at 100%. On a page drawn small (a
+ * phone fits the page to its width) a line that stays 2 px covers the lower half of the text.
+ */
+const MARK_LINE_SHARE = 0.15
+const MARK_LINE_MAX_PX = 2
 /** Under the editor's selection (5) and caret. */
 const MARK_LAYER_Z = 4
 /** The editor lays pages out again after a change, in its own time: the marks follow then. */
@@ -472,29 +488,6 @@ function placeOf(hit, length) {
     ...(path ? { path } : {}),
     offset: hit.charOffset ?? 0,
     length,
-  }
-}
-
-/** Where a form field is; null for a field in a text box or a note, which has no such address. */
-function fieldPlace(field) {
-  const where = field.location
-  if (!where) return null
-  const path = Array.isArray(where.path) ? where.path : []
-  if (path.some((entry) => entry.type !== 'cell')) return null
-  return {
-    sec: where.sectionIndex,
-    para: where.paraIndex,
-    ...(path.length > 0
-      ? {
-          path: path.map((entry) => ({
-            controlIndex: entry.controlIndex,
-            cellIndex: entry.cellIndex,
-            cellParaIndex: entry.paraIndex,
-          })),
-        }
-      : {}),
-    offset: field.startCharIdx ?? 0,
-    length: 0,
   }
 }
 
@@ -827,7 +820,14 @@ function showPlace(services, place) {
     cursor.setAnchor()
     cursor.moveTo({ ...start, charOffset: offset + place.length })
   }
-  if (input.updateCaret) input.updateCaret()
+  if (place.reviewOnly) {
+    // The normal refresh activates a click-here guide and emits document-changed.
+    // A review visit only paints the caret and reveals its current rectangle.
+    const rect = cursor.getRect()
+    if (!rect) return false
+    input.updateCaretNoScroll()
+    input.scrollCaretIntoView(rect)
+  } else if (input.updateCaret) input.updateCaret()
   return true
 }
 
@@ -4268,6 +4268,23 @@ function tableNumberOf(doc, sec, para, control = null) {
 
 /** The heads Hangul numbers or marks a paragraph with in front of its text. */
 const NUMBERED_HEADS = new Set(['Number', 'Bullet', 'Outline'])
+const NO_HEAD = JSON.stringify({ headType: 'None' })
+
+/** Whether paragraph `k` of `box` starts with a typed mark or number (□, -, ※, 1., (3)). */
+const startsWithOwnMark = (box, k) =>
+  markLengthOf(box.text(k, box.length(k)).replace(CONTROL_HEAD, '')) > 0
+
+/**
+ * Give paragraph `k` of `box` the style `id`. A style that numbers its paragraphs (개요 1, a
+ * numbered list) would put its number in front of a mark the line already has (1. □ …), so
+ * such a line takes the look without the number.
+ */
+function applyStyleOnce(box, k, id) {
+  box.applyStyle(k, id)
+  if (NUMBERED_HEADS.has(box.props(k).headType) && startsWithOwnMark(box, k)) {
+    box.formatParagraph(k, NO_HEAD)
+  }
+}
 
 /** Where an object can be anchored so that it stands on the page, not in the text. */
 const PAGE_ANCHORS = new Set(['Page', 'Paper'])
@@ -4689,7 +4706,8 @@ function formatCellText(doc, table, grid, rect, format) {
 
 /** Styles one styleParagraphs call makes or changes at most, and rules it applies. */
 const MAX_BATCH_STYLES = 12
-const MAX_STYLE_RULES = 40
+// a rule a line: a notice of forty lines named one by one did not fit in forty (2026-12-10)
+const MAX_STYLE_RULES = 200
 /** Longest text a paragraph is told by: how it starts. */
 const MAX_STARTS_WITH = 40
 /** Paragraphs one styleParagraphs call styles at most. */
@@ -4741,7 +4759,7 @@ function styleBatchOf(spec) {
     if (spec.apply.length > MAX_STYLE_RULES) {
       throw fail(
         'BAD_ARGUMENT',
-        `apply takes up to ${MAX_STYLE_RULES} rules; send the rest in another call`,
+        `apply takes up to ${MAX_STYLE_RULES} rules; nothing was changed. Lines that start with the same mark (1., 가., ○) take one rule with startsWith, not a rule each by find; send what is left in another call`,
       )
     }
     for (const given of spec.apply) {
@@ -5226,6 +5244,37 @@ function pictureAt(doc, sec, para, control, offset, mime, cell = null) {
   }
 }
 
+function picturePlace(picture) {
+  return {
+    sec: picture.sec,
+    para: picture.para,
+    offset: 0,
+    length: 0,
+    ...(picture.cellPath ? { path: picture.cellPath } : {}),
+  }
+}
+
+function pictureOwner(sec, para, cellPath = []) {
+  return {
+    kind: 'body',
+    sectionIndex: sec,
+    paragraphIndex: para,
+    cellPath: cellPath.map(({ controlIndex, cellIndex, cellParaIndex }) => [
+      controlIndex,
+      cellIndex,
+      cellParaIndex,
+    ]),
+  }
+}
+
+function pictureProperties(doc, { sec, para, control, cellPath }) {
+  return parse(
+    cellPath
+      ? doc.getCellPicturePropertiesByPath(sec, para, JSON.stringify(cellPath), control)
+      : doc.getPictureProperties(sec, para, control),
+  )
+}
+
 /** Base64 of picture bytes, a chunk at a time so a large picture does not overflow the stack. */
 function base64Of(bytes) {
   let binary = ''
@@ -5263,15 +5312,24 @@ const tableKey = (sec, para, path) =>
  * are followed `depth` deep, MAX_TABLE_DEPTH unless asked for more, and `budget` engine calls
  * (NESTED_CONTROLS_TRIED for each cell paragraph) are spent looking for tables inside cells.
  */
-export function tablesOf(doc, depth = MAX_TABLE_DEPTH, budget = MAX_NESTED_LOOKUPS) {
+export function tablesOf(
+  doc,
+  depth = MAX_TABLE_DEPTH,
+  budget = MAX_NESTED_LOOKUPS,
+  strict = false,
+) {
+  let deeperTable = false
   const tables = []
   let lookups = budget
   let cut = false
   const dimensions = (sec, para, path) => {
     try {
       return parse(doc.getTableDimensionsByPath(sec, para, JSON.stringify(path)))
-    } catch {
-      // not a table: a picture, a text box, a section definition
+    } catch (error) {
+      // Probing a control is the only way to distinguish a nested table from
+      // another object or the end of the list. Other failures invalidate a review.
+      if (strict && !/controls\[\d+\](?:가 표가 아닙니다| 범위 초과)$/.test(String(error)))
+        throw error
       return null
     }
   }
@@ -5286,7 +5344,7 @@ export function tablesOf(doc, depth = MAX_TABLE_DEPTH, budget = MAX_NESTED_LOOKU
       cells: dims.cellCount,
       parent,
     })
-    if (level >= depth) return
+    if (level >= depth && !strict) return
     for (let cell = 0; cell < dims.cellCount && !cut; cell++) {
       const paragraphs = doc.getCellParagraphCountByPath(
         sec,
@@ -5305,7 +5363,9 @@ export function tablesOf(doc, depth = MAX_TABLE_DEPTH, budget = MAX_NESTED_LOOKU
             { controlIndex: inner, cellIndex: 0, cellParaIndex: 0 },
           ]
           const innerDims = dimensions(sec, para, innerPath)
-          if (innerDims) add(sec, para, innerPath, innerDims, index, level + 1)
+          if (!innerDims) continue
+          if (level >= depth) deeperTable = true
+          else add(sec, para, innerPath, innerDims, index, level + 1)
         }
       }
     }
@@ -5322,7 +5382,7 @@ export function tablesOf(doc, depth = MAX_TABLE_DEPTH, budget = MAX_NESTED_LOOKU
       }
     }
   }
-  return { tables, partial: cut }
+  return { tables, partial: cut || deeperTable }
 }
 
 function holdsTable(doc, sec, para) {
@@ -5344,12 +5404,14 @@ function holdsTable(doc, sec, para) {
  * visible text as boxes in CSS px, each with the cell paragraph (`para`), the character it
  * starts at (`start`) and its text, so that whose text a run draws can be checked.
  */
-function cellLinesOn(doc, page) {
+function cellLinesOn(doc, page, strict = false) {
   const lines = new Map()
   let layout
   try {
     layout = parse(doc.getPageTextLayout(page))
-  } catch {
+    if (strict && !Array.isArray(layout?.runs)) throw new Error('Page text layout missing')
+  } catch (error) {
+    if (strict) throw error
     return lines
   }
   for (const run of Array.isArray(layout?.runs) ? layout.runs : []) {
@@ -5818,8 +5880,9 @@ function paragraphText(doc, sec, para, from = 0) {
  * were measured (a table stands whole on its page here, and one taller than the page runs
  * off it, `taller`); a table set at a height on the page stands where it was put.
  */
-function overflowsOf(doc, fromTable, fromRow, toRow = null) {
-  const { tables, partial } = tablesOf(doc)
+function overflowsOf(doc, fromTable, fromRow, toRow = null, reportMissing = false) {
+  const { tables, partial } = tablesOf(doc, MAX_TABLE_DEPTH, MAX_NESTED_LOOKUPS, reportMissing)
+  let readError = false
   const start = Number.isInteger(fromTable) && fromTable >= 1 ? fromTable - 1 : 0
   const firstRow = Number.isInteger(fromRow) && fromRow >= 1 ? fromRow - 1 : 0
   const end = toRow === null ? tables.length : Math.min(start + 1, tables.length)
@@ -5827,7 +5890,7 @@ function overflowsOf(doc, fromTable, fromRow, toRow = null) {
   const began = Date.now()
   const pages = new Map()
   const linesOn = (page) => {
-    if (!pages.has(page)) pages.set(page, cellLinesOn(doc, page))
+    if (!pages.has(page)) pages.set(page, cellLinesOn(doc, page, reportMissing))
     return pages.get(page)
   }
   const areas = new Map()
@@ -5847,17 +5910,23 @@ function overflowsOf(doc, fromTable, fromRow, toRow = null) {
     try {
       boxes = parse(doc.getTableCellBboxesByPath(table.sec, table.para, JSON.stringify(table.path)))
     } catch {
+      if (reportMissing) readError = true
       continue
     }
-    if (!Array.isArray(boxes)) continue
+    if (!Array.isArray(boxes) || !boxes.length) {
+      if (reportMissing) readError = true
+      continue
+    }
     // the boxes number cells as the layout does, which can differ from the document's own
     // cell numbers (a table with a caption): the box's row and column name the cell
     let grid
     try {
       grid = gridOf(doc, table)
     } catch {
+      if (reportMissing) readError = true
       continue
     }
+    if (reportMissing && !hasAllCellBoxes(boxes, grid)) readError = true
     const cellAtPlace = new Map(grid.map((g) => [`${g.row}/${g.col}`, g.cell]))
     const key = tableKey(table.sec, table.para, table.path)
     const broken = new Set()
@@ -5945,7 +6014,8 @@ function overflowsOf(doc, fromTable, fromRow, toRow = null) {
     past,
     measured,
     ...(next ? { next } : {}),
-    ...(partial ? { partial: true } : {}),
+    ...(partial || readError ? { partial: true } : {}),
+    ...(readError ? { readError: true } : {}),
   }
 }
 
@@ -6203,6 +6273,20 @@ function paragraphsOf(box) {
 const PREVIEW_TEXT_CHARS = 1022
 /** The preview picture's height in pixels, as Hangul 2024 draws it (724 × 1024 for A4). */
 const PREVIEW_IMAGE_HEIGHT = 1024
+
+/** A 53-bit hash of bytes (cyrb53), as hex: equal bytes give equal keys. */
+export function bytesDigest(bytes) {
+  let h1 = 0xdeadbeef
+  let h2 = 0x41c6ce57
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i]
+    h1 = Math.imul(h1 ^ b, 2654435761)
+    h2 = Math.imul(h2 ^ b, 1597334677)
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+  return `${(4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16)}:${bytes.length}`
+}
 
 /** What `read` returns, or `fallback` when it throws. */
 function tryOr(read, fallback) {
@@ -6799,19 +6883,39 @@ function paragraphHoldsObject(doc, sec, para, cellPath) {
   }
 }
 
+/** A cell split across pages can have several boxes, so compare grid
+ * coordinates rather than counts or layout-specific cell indices. */
+function hasAllCellBoxes(boxes, grid) {
+  const seen = new Set()
+  for (const box of boxes) {
+    if (
+      !Number.isInteger(box.pageIndex) ||
+      box.pageIndex < 0 ||
+      ![box.x, box.y, box.w, box.h].every(Number.isFinite)
+    )
+      return false
+    seen.add(`${box.row}/${box.col}`)
+  }
+  return grid.every(({ row, col }) => seen.has(`${row}/${col}`))
+}
+
 /**
  * The cells of a table that an object of the page lies on: a seal or a logo that belongs to
  * the body text and floats over the cell. It is not in the cell, so cellHoldsObject does not
  * see it, but text written there lands under it all the same. An object counts for the cell
  * its middle is in; one placed behind the text (a watermark) does not count.
  */
-function coveredCells(doc, table) {
+function coveredCells(doc, table, strict = false) {
   const covered = new Set()
   let boxes
   try {
     boxes = parse(doc.getTableCellBboxesByPath(table.sec, table.para, JSON.stringify(table.path)))
-  } catch {
+  } catch (error) {
+    if (strict) throw error
     return covered
+  }
+  if (strict && !hasAllCellBoxes(boxes, table.grid)) {
+    throw fail('INCOMPLETE_LAYOUT', 'missing table cell geometry')
   }
   const pages = new Map()
   for (const box of boxes) {
@@ -6824,7 +6928,8 @@ function coveredCells(doc, table) {
     let controls
     try {
       controls = parse(doc.getPageControlLayout(page)).controls ?? []
-    } catch {
+    } catch (error) {
+      if (strict) throw error
       continue
     }
     for (const control of controls) {
@@ -6845,20 +6950,6 @@ function coveredCells(doc, table) {
  * an emoji or a Han character outside the basic plane is never cut in half.
  */
 const clip = (text, max) => (engineLength(text) > max ? `${engineSlice(text, 0, max)}…` : text)
-
-/**
- * The fields a form asks to be filled in: click-here fields and named table cells, in
- * document order. The engine lists every field, also a formula (a table's =SUM total) and
- * a hyperlink, which are not answers: filling one would overwrite the computed value or
- * the link text. listFields numbers these, and fillField and readTable use the numbers.
- */
-function formFieldsOf(doc) {
-  // a memo is neither: it never takes an answer and never shifts the numbers
-  return parse(doc.getFieldList()).filter(
-    (field) =>
-      field.fieldType !== 'memo' && (field.cellField === true || field.fieldType === 'clickhere'),
-  )
-}
 
 /**
  * The click-here fields that sit directly in a table cell, by table and cell. A cell that
@@ -8036,6 +8127,32 @@ function markRects(doc, mark) {
 }
 
 /**
+ * The rectangles with those that overlap on a line made one: a place changed more than once
+ * has a mark for each change, and fills drawn over each other would hide the text.
+ */
+function withoutOverlaps(rects) {
+  const lines = new Map()
+  for (const rect of rects) {
+    const key = `${rect.pageIndex}:${Math.round(rect.y)}:${Math.round(rect.height)}`
+    const line = lines.get(key) ?? []
+    let { x, width } = rect
+    let at = -1
+    for (let k = line.length - 1; k >= 0; k--) {
+      const other = line[k]
+      if (other.x >= x + width || x >= other.x + other.width) continue
+      const end = Math.max(x + width, other.x + other.width)
+      x = Math.min(x, other.x)
+      width = end - x
+      line.splice(k, 1)
+      at = k
+    }
+    line.splice(at < 0 ? line.length : at, 0, { ...rect, x, width })
+    lines.set(key, line)
+  }
+  return [...lines.values()].flat()
+}
+
+/**
  * The table cell the `depth`-th step of a path is in, as a key: the body paragraph, the
  * steps above it with their cell paragraphs, and its own table and cell.
  */
@@ -8189,6 +8306,8 @@ let stopMemoChannel = null
 let stopCharCount = null
 /** The slot at the right end of the menu-tab row for the app's buttons (menu-reserve.mjs). */
 let menuReserve = null
+/** Takes away the I-beam over the pages (text-cursor.mjs). */
+let stopTextCursor = null
 /** A redraw of the memo anchors after a change settles, and the probe for pasted memos. */
 let memoSettleTimer = null
 let memoProbeTimer = null
@@ -8229,6 +8348,141 @@ function withPrintWidths(doc, screen, fn) {
   }
 }
 
+function tableBboxesOf(wasm, ref) {
+  if (!wasm || !ref) return []
+  try {
+    if (Array.isArray(ref.cellPath) && ref.cellPath.length > 1) {
+      if (typeof wasm.getTableCellBboxesByPath !== 'function') return []
+      const result = wasm.getTableCellBboxesByPath(ref.sec, ref.ppi, JSON.stringify(ref.cellPath))
+      return Array.isArray(result) ? result : []
+    }
+    if (typeof wasm.getTableCellBboxes !== 'function') return []
+    const result = wasm.getTableCellBboxes(ref.sec, ref.ppi, ref.ci)
+    return Array.isArray(result) ? result : []
+  } catch {
+    return []
+  }
+}
+
+function firstTableBboxPage(wasm, ref) {
+  const bboxes = tableBboxesOf(wasm, ref)
+  for (const box of bboxes) {
+    if (Number.isInteger(box?.pageIndex) && box.pageIndex >= 0) return box.pageIndex
+  }
+  return null
+}
+
+function focusedCellBboxPage(wasm, ctx, focus) {
+  if (!ctx || !focus || !Number.isInteger(focus.row) || !Number.isInteger(focus.col)) return null
+  const bboxes = tableBboxesOf(wasm, ctx)
+  for (const box of bboxes) {
+    if (!Number.isInteger(box?.pageIndex) || box.pageIndex < 0) continue
+    const rowSpan = Number.isInteger(box.rowSpan) && box.rowSpan > 0 ? box.rowSpan : 1
+    const colSpan = Number.isInteger(box.colSpan) && box.colSpan > 0 ? box.colSpan : 1
+    if (
+      focus.row >= box.row &&
+      focus.row < box.row + rowSpan &&
+      focus.col >= box.col &&
+      focus.col < box.col + colSpan
+    ) {
+      return box.pageIndex
+    }
+  }
+  return null
+}
+
+/**
+ * Return the 0-based page index where the caret or active selection focus is rendered,
+ * or null when it cannot be determined.
+ *
+ * Reads the live rendered caret rect (`cursor.getRect().pageIndex`) rather than the
+ * paragraph's starting page (`getPageOfPosition`), so multi-page paragraphs, table cells,
+ * text boxes, headers/footers, footnotes, and selected objects resolve to the actual page.
+ */
+export function resolveCaretPageIndex(input, wasm, objectEditingPage = null) {
+  if (!input || !input.cursor) return null
+  const cursor = input.cursor
+  const pageCount =
+    typeof wasm?.pageCount === 'number' && Number.isInteger(wasm.pageCount) && wasm.pageCount > 0
+      ? wasm.pageCount
+      : null
+  const validPage = (value) => {
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) return null
+    return pageCount !== null ? Math.min(value, pageCount - 1) : value
+  }
+
+  let flushed = false
+  try {
+    if (typeof input.flushDeferredPaginationIfNeeded === 'function') {
+      flushed = input.flushDeferredPaginationIfNeeded('print-current-page', false) === true
+    }
+  } catch {
+    // Keep reading whatever geometry is currently available.
+  }
+
+  const inPictureObject =
+    typeof cursor.isInPictureObjectSelection === 'function' && cursor.isInPictureObjectSelection()
+  const inTableObject =
+    typeof cursor.isInTableObjectSelection === 'function' && cursor.isInTableObjectSelection()
+  if (inPictureObject || inTableObject) {
+    if (inPictureObject && typeof cursor.getSelectedPictureRefs === 'function') {
+      const refs = cursor.getSelectedPictureRefs()
+      if (Array.isArray(refs) && refs.length > 0) {
+        const focusRefPage = validPage(refs[refs.length - 1]?.pageIndex)
+        if (focusRefPage !== null) return focusRefPage
+      }
+    }
+    const edited = validPage(objectEditingPage)
+    if (edited !== null) return edited
+    if (inPictureObject && typeof cursor.getSelectedPictureRef === 'function') {
+      const refPage = validPage(cursor.getSelectedPictureRef()?.pageIndex)
+      if (refPage !== null) return refPage
+    }
+    if (inTableObject && typeof cursor.getSelectedTableRef === 'function') {
+      const bboxPage = validPage(firstTableBboxPage(wasm, cursor.getSelectedTableRef()))
+      if (bboxPage !== null) return bboxPage
+    }
+  }
+
+  if (typeof cursor.isInCellSelectionMode === 'function' && cursor.isInCellSelectionMode()) {
+    const ctx =
+      typeof cursor.getCellTableContext === 'function' ? cursor.getCellTableContext() : null
+    const focus =
+      typeof cursor.getCellSelectionFocus === 'function' ? cursor.getCellSelectionFocus() : null
+    const cellPage = validPage(focusedCellBboxPage(wasm, ctx, focus))
+    if (cellPage !== null) return cellPage
+  }
+
+  let rect
+  try {
+    if (flushed && typeof cursor.updateRect === 'function') cursor.updateRect()
+    rect = typeof cursor.getRect === 'function' ? cursor.getRect() : null
+    if (!rect && typeof cursor.updateRect === 'function') {
+      cursor.updateRect()
+      rect = typeof cursor.getRect === 'function' ? cursor.getRect() : null
+    }
+  } catch {
+    rect = null
+  }
+  const rectPage = validPage(rect?.pageIndex)
+  if (rectPage !== null) return rectPage
+
+  if (typeof cursor.isInHeaderFooter === 'function' && cursor.isInHeaderFooter()) {
+    const hfPage = validPage(cursor.hfPreviewPage)
+    if (hfPage !== null) return hfPage
+  }
+  if (typeof cursor.isInFootnote === 'function' && cursor.isInFootnote()) {
+    const fnPage = validPage(cursor.fnPageNum)
+    if (fnPage !== null) return fnPage
+  }
+  if (typeof cursor.getPosition === 'function') {
+    const pos = cursor.getPosition()
+    const hitPage = validPage(pos?.cursorRect?.pageIndex)
+    if (hitPage !== null) return hitPage
+  }
+  return null
+}
+
 export const agentPlugin = {
   id: AGENT_PLUGIN_ID,
   apiVersion: 1,
@@ -8250,6 +8504,8 @@ export const agentPlugin = {
     stopCharCount = null
     if (menuReserve) menuReserve.stop()
     menuReserve = null
+    if (stopTextCursor) stopTextCursor()
+    stopTextCursor = null
     if (memoSettleTimer) clearTimeout(memoSettleTimer)
     memoSettleTimer = null
     if (memoProbeTimer) clearTimeout(memoProbeTimer)
@@ -8266,6 +8522,9 @@ export const agentPlugin = {
     // Room in the menu-tab row for the app's own buttons (studio-plugin/menu-reserve.mjs).
     // The style is there from the start; the slot opens when the host says how wide.
     installMenuReserveStyle()
+    // The I-beam over a page, as Hancom Office shows it (studio-plugin/text-cursor.mjs).
+    if (stopTextCursor) stopTextCursor()
+    stopTextCursor = installTextCursor()
 
     // Wire shared TOC layout/formatting helpers without creating an ESM import cycle.
     const tocHelpers = {
@@ -8301,6 +8560,22 @@ export const agentPlugin = {
     // counts every edit, whoever made it, and every document swapped in: the print preview
     // keeps the pages it gathered while this has not moved
     let revision = 0
+    let findDetailCache = {}
+    const nextDocumentId = () =>
+      globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
+    let documentId = nextDocumentId()
+    let issuedFormReview = null
+    const formReviewIdentity = () => ({ documentId, revision })
+    const reviewHelpers = (doc) => ({
+      tablesOf: (source) => tablesOf(source, MAX_TABLE_DEPTH, MAX_NESTED_LOOKUPS, true),
+      gridOf,
+      cellAt,
+      coveredCells: (source, table) => coveredCells(source, table, true),
+      bulletChars,
+      boxBulletsOf,
+      cellHoldsObject,
+      layout: (table, row) => overflowsOf(doc, table, row, null, true),
+    })
     // the contents insertToc made in this document: the heading rows each wrote, squashed.
     // The document keeps no mark of them, so another document opened here starts with none.
     const contentsMade = []
@@ -8315,7 +8590,25 @@ export const agentPlugin = {
       tryOr(() => host.read((doc) => doc.setTabWidthsFilledAfterSave?.(true)), undefined)
     fillsTabWidths()
     onDocumentEdit(host, fillsTabWidths)
+    let objectEditingPage = null
+    host.events.on('editing-page-changed', (payload) => {
+      const pageIndex = typeof payload === 'number' ? payload : payload?.pageIndex
+      objectEditingPage =
+        typeof pageIndex === 'number' && Number.isInteger(pageIndex) && pageIndex >= 0
+          ? pageIndex
+          : null
+    })
+    host.events.on('picture-object-selection-changed', (selected) => {
+      if (selected === false) objectEditingPage = null
+    })
+    host.events.on('table-object-selection-changed', (selected) => {
+      if (selected === false) objectEditingPage = null
+    })
     host.events.on('document-swapped', () => {
+      documentId = nextDocumentId()
+      findDetailCache = {}
+      issuedFormReview = null
+      objectEditingPage = null
       revision += 1
       contentsMade.length = 0
       fillsTabWidths()
@@ -8757,6 +9050,8 @@ export const agentPlugin = {
     }
 
     onDocumentEdit(host, () => {
+      issuedFormReview = null
+      findDetailCache = {}
       revision += 1
       text = null
       pictures = null
@@ -8861,19 +9156,21 @@ export const agentPlugin = {
           }
         }),
       )
-      for (const rect of rects) {
+      for (const rect of withoutOverlaps(rects)) {
         const box = page.createElement('div')
         const left = scroll.getPageLeftResolved(rect.pageIndex, width) + rect.x * zoom
         const top = scroll.getPageOffset(rect.pageIndex) + rect.y * zoom
+        const height = rect.height * zoom
+        const line = Math.min(MARK_LINE_MAX_PX, Number((height * MARK_LINE_SHARE).toFixed(2)))
         // one property at a time: a style string is dropped whole where one part is not understood
         Object.assign(box.style, {
           position: 'absolute',
           left: `${left.toFixed(2)}px`,
           top: `${top.toFixed(2)}px`,
           width: `${(rect.width * zoom).toFixed(2)}px`,
-          height: `${(rect.height * zoom).toFixed(2)}px`,
+          height: `${height.toFixed(2)}px`,
           background: MARK_FILL,
-          boxShadow: `inset 0 -2px 0 ${MARK_LINE}`,
+          boxShadow: `inset 0 -${line}px 0 ${MARK_LINE}`,
           borderRadius: '2px',
         })
         layer.appendChild(box)
@@ -8937,7 +9234,13 @@ export const agentPlugin = {
         label: 'Show a change',
         execute: (services, place) => {
           try {
-            shown = showPlace(services, place)
+            if (Number.isInteger(place?.page)) {
+              const scroll = services?.getInputHandler?.()?.virtualScroll
+              const viewport = globalThis.document?.querySelector('#scroll-container')
+              const top = scroll?.getPageOffset(place.page - 1)
+              shown = !!viewport && Number.isFinite(top)
+              if (shown) viewport.scrollTop = top
+            } else shown = showPlace(services, place)
           } catch {
             // a place that is no longer there (the change was undone) is not an error
             shown = false
@@ -9051,6 +9354,24 @@ export const agentPlugin = {
           } catch {
             caretNow = null
             caretDetailNow = null
+          }
+        },
+      })
+    } catch {
+      // registered by an earlier activation of this plugin, or a host without commands
+    }
+
+    let caretPageNow = null
+    try {
+      host.automation.registerCommand({
+        id: CARET_PAGE_COMMAND,
+        label: 'Read the caret page',
+        execute: (services) => {
+          try {
+            const input = services && services.getInputHandler ? services.getInputHandler() : null
+            caretPageNow = resolveCaretPageIndex(input, services?.wasm ?? null, objectEditingPage)
+          } catch {
+            caretPageNow = null
           }
         },
       })
@@ -9777,6 +10098,16 @@ export const agentPlugin = {
         return pictures
       })
 
+    const editPicture = (label, number, edit, options) => {
+      if (!Number.isInteger(number) || number < 1) {
+        throw fail('BAD_ARGUMENT', 'picture must be a positive integer from list_pictures')
+      }
+      const all = pictureList()
+      const picture = all[number - 1]
+      if (!picture) return { ok: false, reason: 'no_such_picture', count: all.length }
+      return change(label, (doc) => edit(doc, picture), options)
+    }
+
     /** Read detailed caret placement from the live editor, or undefined if the editor has no command handler. */
     const readCurrentCaretDetail = () => {
       caretReadRan = false
@@ -9853,11 +10184,152 @@ export const agentPlugin = {
       return tx
     }
 
+    const readReview = (doc, options) =>
+      withPrintWidths(doc, screenFonts(), () =>
+        reviewForm(doc, reviewHelpers(doc), formReviewIdentity(), options),
+      )
+
+    // Only the last scan can name a destination. The caller never supplies an address
+    // or an overwrite flag, and a tab reopened on the same file gets a new identity.
+    const currentReview = (request) => {
+      const report = issuedFormReview
+      if (
+        !report ||
+        (report.state !== 'ready' && report.state !== 'partial') ||
+        request?.documentId !== documentId ||
+        report.documentId !== documentId ||
+        request.revision !== revision ||
+        report.revision !== revision ||
+        request.roundId !== report.roundId ||
+        request.scanId !== report.scanId
+      )
+        return null
+      return report
+    }
+
+    const revealFormReview = (request) => {
+      const report = currentReview(request)
+      if (!report) return { status: 'stale' }
+      const item =
+        typeof request.issueId === 'string'
+          ? report.issues.find((issue) => issue.id === request.issueId)
+          : Number.isInteger(request.changeIndex) && report.changes[request.changeIndex]
+      if (!item) return { status: 'stale' }
+      const { place, page } = item.target ?? {}
+      if (place && api.reveal({ ...place, reviewOnly: true }).ok) return { status: 'shown' }
+      if (Number.isInteger(page) && page > 0 && page <= report.pages.after) {
+        try {
+          shown = false
+          host.automation.execute(REVEAL_COMMAND, { page })
+          if (shown) return { status: 'shown' }
+        } catch {
+          // The editor may no longer have a viewport.
+        }
+      }
+      return { status: 'unavailable' }
+    }
+
+    const repairCheck = Symbol('reviewed slot')
+    const applyFormRepair = (request) => {
+      const report = currentReview(request)
+      const issue = report?.issues.find((item) => item.id === request.issueId)
+      if (!issue) return { status: 'stale', reason: 'changed' }
+      const { kind, field, table, row, col } = issue.target
+      if (!issue.editable || (kind !== 'cell' && kind !== 'field')) {
+        return { status: 'blocked', reason: 'protected' }
+      }
+      const { value } = request
+      if (typeof value !== 'string' || !value.trim()) return { status: 'invalid', reason: 'empty' }
+
+      // Re-evaluate eligibility inside the existing fill transaction. A missed edit
+      // event must not turn a review of a blank into permission to replace a value.
+      const beforeEdit = (doc) => {
+        if (currentReview(request) !== report) throw fail('CHANGED', 'the review has expired')
+        const fresh = readReview(doc, {
+          source: report.source,
+          roundId: report.roundId,
+          scanId: report.scanId,
+        })
+        const match = fresh.issues.find(
+          (item) =>
+            item.target.kind === kind &&
+            item.target.field === field &&
+            item.target.table === table &&
+            item.target.row === row &&
+            item.target.col === col &&
+            JSON.stringify(item.target.place) === JSON.stringify(issue.target.place),
+        )
+        if (!match || match.label !== issue.label || currentReview(request) !== report) {
+          throw fail('CHANGED', 'the reviewed slot has changed')
+        }
+        if (!match.editable) throw fail('REPAIR_BLOCKED', 'editing is no longer allowed')
+        if (kind === 'field') {
+          const expected = formFieldsOf(doc).map((item) => item.value)
+          expected[field - 1] = value
+          const controls = objectsOf(doc).controls
+          return () => {
+            const values = formFieldsOf(doc).map((item) => item.value)
+            if (
+              objectsOf(doc).controls !== controls ||
+              JSON.stringify(values) !== JSON.stringify(expected)
+            )
+              throw fail('REPAIR_BLOCKED', 'a field or object changed unexpectedly')
+          }
+        }
+      }
+
+      // The write plan resolves ordinals again. A skipped table or field must not
+      // transfer the permission to its neighbour after the eligibility check.
+      const verifyPlace = (place) => {
+        if (
+          !place ||
+          !issue.target.place ||
+          placeKey(place) !== placeKey(issue.target.place) ||
+          currentReview(request) !== report
+        ) {
+          throw fail('CHANGED', 'the resolved form target has changed')
+        }
+      }
+
+      try {
+        const options = { foreign: true, [repairCheck]: { beforeEdit, verifyPlace } }
+        const result =
+          kind === 'field'
+            ? api.fillField(field, value, options)
+            : api.fillCells(table, [{ row, col, text: value }], false, options)
+        if (!result.ok) {
+          if (
+            ['occupied', 'no_such_cell', 'no_such_table', 'no_such_field'].includes(result.reason)
+          )
+            return { status: 'stale', reason: 'changed' }
+          return { status: 'blocked', reason: 'protected' }
+        }
+        issuedFormReview = null
+        return { status: 'applied', revision }
+      } catch (error) {
+        if (error?.code === 'BAD_ARGUMENT') return { status: 'invalid', reason: 'format' }
+        if (error?.code === 'CHANGED') return { status: 'stale', reason: 'changed' }
+        if (error?.code === 'MEMO_LOCKED') return { status: 'blocked', reason: 'locked' }
+        if (['REPAIR_BLOCKED', 'HAS_OBJECTS', 'AMBIGUOUS_FIELD'].includes(error?.code))
+          return { status: 'blocked', reason: 'protected' }
+        // Engine errors can contain the text the user just entered.
+        return { status: 'failed', reason: 'editor' }
+      }
+    }
+
     const api = {
       foreignChanges: () => foreign,
 
       /** Moves with every edit of the document and every document swapped in; reads nothing. */
       documentRevision: () => revision,
+      /**
+       * A short key of what the document holds, for the AI panel to tell an edit that left
+       * the document as it was (the same look given again) from one that changed it. Read
+       * from the bytes a save would write: the engine writes them from a copy, so the open
+       * document is not touched. Read afresh each time: a key kept by revision would call a
+       * change the editor did not announce "nothing changed".
+       */
+      documentDigest: guarded(() => host.read((doc) => bytesDigest(doc.exportHwp()))),
       notifySavedAtRevision: guarded((fileName, expectedRevision) => {
         if (revision !== expectedRevision) return
         return globalThis.rhwpStudio.notifySaved(fileName)
@@ -9875,13 +10347,28 @@ export const agentPlugin = {
         return {
           count: all.length,
           limited: all.length >= MAX_LISTED_PICTURES,
-          pictures: all.map((picture, index) => ({
-            picture: index + 1,
-            type: picture.mime,
-            page: picture.page,
-            near: picture.near,
-            table: picture.table,
-          })),
+          pictures: host.read((doc) =>
+            all.map((picture, index) => {
+              let placement
+              try {
+                const props = pictureProperties(doc, picture)
+                const toMm = (units) => Math.round((units * 254) / 7200) / 10
+                placement = props.treatAsChar
+                  ? { kind: 'inline' }
+                  : { kind: 'floating', xMm: toMm(props.horzOffset), yMm: toMm(props.vertOffset) }
+              } catch {
+                // The image is still readable even if the engine cannot describe its placement.
+              }
+              return {
+                picture: index + 1,
+                type: picture.mime,
+                page: picture.page,
+                near: picture.near,
+                table: picture.table,
+                ...(placement ? { placement } : {}),
+              }
+            }),
+          ),
         }
       }),
 
@@ -10624,7 +11111,7 @@ export const agentPlugin = {
               const { chars, paragraph, style, charShape } = resolveFormat(doc, spec, at)
               // the styles first: what was asked for besides goes over them
               const keptOwnLook = style !== null && keepsOwnLook(doc, box, box.index) === true
-              if (style !== null) box.applyStyle(box.index, style)
+              if (style !== null) applyStyleOnce(box, box.index, style)
               if (charShape !== null && length > 0)
                 box.setCharShape(box.index, 0, length, charShape)
               if (paragraph) box.formatParagraph(box.index, paragraph)
@@ -10710,6 +11197,31 @@ export const agentPlugin = {
               preview: preview(table),
             })),
           }
+        }),
+      ),
+
+      // The AI sees only short previews. The on-device review must notice
+      // changes past the preview, without returning the rest of the text.
+      formCellDigests: guarded((number, cells, choices) =>
+        host.read((doc) => {
+          const places = checkBoxCells(cells)
+          const { table, grid } = numberedTable(doc, number)
+          if (!table) return null
+          const encoder = new TextEncoder()
+          const bullets = choices && table.path.length === 1 ? bulletChars(doc) : new Map()
+          return places.map(({ row, col }) => {
+            const place = grid.find(
+              (c) =>
+                row > c.row && row <= c.row + c.rowSpan && col > c.col && col <= c.col + c.colSpan,
+            )
+            if (!place) return null
+            const text = paragraphsOf(cellBox(doc, table, place.cell)).join('\n')
+            if (!choices && !text.trim()) return ''
+            const value = choices
+              ? JSON.stringify([text, boxBulletsOf(doc, table, place.cell, bullets)])
+              : text
+            return bytesDigest(encoder.encode(value))
+          })
         }),
       ),
 
@@ -11541,6 +12053,7 @@ export const agentPlugin = {
               let keptOwnLook = 0
               const marks = []
               const hung = new Map()
+              const heads = new Map()
               for (const target of targets) {
                 const rule = wanted.rules[target.rule]
                 const own = looks.get(rule.style.toLowerCase())
@@ -11550,6 +12063,7 @@ export const agentPlugin = {
                 const k = box.index
                 const length = box.length(k)
                 if (!own && keepsOwnLook(doc, box, k) === true) keptOwnLook += 1
+                const hadHead = NUMBERED_HEADS.has(box.props(k).headType)
                 box.applyStyle(k, id)
                 // a style of this call is its look: what the paragraph had of its own goes
                 if (own?.format) {
@@ -11558,12 +12072,31 @@ export const agentPlugin = {
                     box.formatChars(k, 0, length, own.format.chars)
                   }
                 }
+                if (NUMBERED_HEADS.has(box.props(k).headType)) {
+                  const lines = heads.get(id) ?? { style: rule.style, lines: [] }
+                  const marked = rule.find === null || startsWithOwnMark(box, k)
+                  lines.lines.push({ box, k, marked, hadHead })
+                  heads.set(id, lines)
+                }
                 if (own?.hangByMark) {
                   const items = hung.get(own.id) ?? []
                   items.push([box, k, rule.find === null ? rule : null])
                   hung.set(own.id, items)
                 }
                 marks.push(box.place(k, length))
+              }
+              // a line told by the mark or the number it starts with has its own; a style
+              // that numbers its paragraphs (개요 1, a numbered list) would put a second one
+              // in front, so such a line takes the look of the style without its number. The
+              // other lines given that style go without it too (1. 2. on some headings and □
+              // on the rest reads as a mistake), but for one that had a number or a bullet
+              // before this call
+              const numberOff = []
+              for (const { style, lines } of heads.values()) {
+                if (!lines.some((line) => line.marked)) continue
+                const off = lines.filter((line) => line.marked || !line.hadHead)
+                for (const { box, k } of off) box.formatParagraph(k, NO_HEAD)
+                numberOff.push({ style, paragraphs: off.length })
               }
               let hang = null
               for (const { id, hangByMark, existed } of looks.values()) {
@@ -11600,6 +12133,7 @@ export const agentPlugin = {
                 })),
                 ...(marks.length > 0 ? { place: marks[0], marks } : {}),
                 ...(keptOwnLook > 0 ? { keptOwnLook } : {}),
+                ...(numberOff.length > 0 ? { numberOff } : {}),
                 ...(wanted.standIns.length > 0 ? { standIn: wanted.standIns } : {}),
               }
             },
@@ -11988,6 +12522,26 @@ export const agentPlugin = {
         )
       }),
 
+      formReviewIdentity,
+      applyFormRepair,
+      revealFormReview,
+      formReviewBaseline: guarded(() =>
+        host.read((doc) =>
+          withPrintWidths(doc, screenFonts(), () =>
+            formReviewBaseline(doc, reviewHelpers(doc), formReviewIdentity()),
+          ),
+        ),
+      ),
+      reviewForm: guarded((options) => {
+        issuedFormReview = null
+        const current = host.read((doc) => readReview(doc, options))
+        if (current.revision === revision && current.documentId === documentId)
+          issuedFormReview = current
+        return issuedFormReview
+          ? structuredClone(issuedFormReview)
+          : { ...current, state: 'stale', issues: [], changes: [] }
+      }),
+
       /** Capture a structural fingerprint of tables and page count before filling a form. */
       snapshotForm: guarded(() => host.read((doc) => snapshotFormStructure(doc, tablesOf, gridOf))),
 
@@ -11998,7 +12552,7 @@ export const agentPlugin = {
        */
       checkFormGuard: guarded((options) => {
         const given = options && typeof options === 'object' ? options : {}
-        return host.read((doc) => checkFormGuard(doc, { tablesOf, gridOf, cellAt }, given))
+        return host.read((doc) => checkFormGuard(doc, reviewHelpers(doc), given))
       }),
 
       /**
@@ -12310,6 +12864,161 @@ export const agentPlugin = {
           options,
         )
       }),
+
+      deletePicture: guarded((number, options) =>
+        editPicture(
+          'delete-picture',
+          number,
+          (doc, picture) => {
+            const { sec, para, control, cellPath } = picture
+            expectOk(
+              cellPath
+                ? doc.deleteCellPictureControlByPath(sec, para, JSON.stringify(cellPath), control)
+                : doc.deletePictureControl(sec, para, control),
+              'delete the picture',
+            )
+            return { ok: true, place: picturePlace(picture) }
+          },
+          options,
+        ),
+      ),
+
+      replacePicture: guarded((number, image, options) => {
+        if (image?.revision !== revision) {
+          throw fail(
+            'CHANGED',
+            'the document changed while reading the image; call list_pictures again',
+          )
+        }
+        const { bytes, extension } = pictureOf(image.base64, image.extension)
+        const width = Math.max(1, Math.round(Number(image.width) || 1))
+        const height = Math.max(1, Math.round(Number(image.height) || 1))
+        return editPicture(
+          'replace-picture',
+          number,
+          (doc, picture) => {
+            const { sec, para, control, cellPath } = picture
+            expectOk(
+              doc.assignPictureImage(
+                sec,
+                para,
+                JSON.stringify(cellPath ?? []),
+                control,
+                bytes,
+                width,
+                height,
+                extension,
+              ),
+              'replace the picture',
+            )
+            return { ok: true, place: picturePlace(picture) }
+          },
+          options,
+        )
+      }),
+
+      movePicture: guarded((number, destination, options) =>
+        editPicture(
+          'move-picture',
+          number,
+          (doc, picture) => {
+            const { sec, para, control, cellPath } = picture
+            const path = JSON.stringify(cellPath ?? [])
+            const props = pictureProperties(doc, picture)
+            if (props.treatAsChar) {
+              if (destination.kind !== 'inline') {
+                throw fail(
+                  'BAD_ARGUMENT',
+                  'this is an inline picture; give section and paragraph to move it',
+                )
+              }
+              const { section, paragraph, offset } = destination
+              if (
+                !Number.isInteger(section) ||
+                section < 1 ||
+                section > doc.getSectionCount() ||
+                !Number.isInteger(paragraph) ||
+                paragraph < 1 ||
+                paragraph > doc.getParagraphCount(section - 1)
+              )
+                throw fail(
+                  'BAD_ARGUMENT',
+                  'there is no body paragraph at that section and paragraph',
+                )
+              const targetSec = section - 1
+              const targetPara = paragraph - 1
+              if (
+                !Number.isInteger(offset) ||
+                offset < 0 ||
+                offset > doc.getLogicalLength(targetSec, targetPara)
+              ) {
+                throw fail('BAD_ARGUMENT', 'offset is outside the destination paragraph')
+              }
+              let moved
+              try {
+                moved = parse(
+                  doc.moveInlineControl(
+                    JSON.stringify({
+                      owner: pictureOwner(sec, para, cellPath ?? []),
+                      controlIndex: control,
+                    }),
+                    JSON.stringify({
+                      owner: pictureOwner(targetSec, targetPara),
+                      charOffset: offset,
+                    }),
+                  ),
+                )
+              } catch (error) {
+                if (!cellPath || !String(error).includes('문단 슬롯 수가 잘못되었습니다'))
+                  throw error
+                throw fail(
+                  'ENGINE',
+                  'the engine could not move the inline picture from this cell layout; save and reopen the document before trying again',
+                )
+              }
+              if (!moved.changed)
+                throw fail('BAD_ARGUMENT', 'the picture is already at that position')
+              return {
+                ok: true,
+                place: { sec: targetSec, para: targetPara, offset: moved.charOffset, length: 0 },
+              }
+            }
+            if (destination.kind !== 'floating') {
+              throw fail('BAD_ARGUMENT', 'this is a floating picture; give x_mm or y_mm to move it')
+            }
+            const toHwpUnits = (mm, current) => {
+              if (mm === undefined) return current
+              const units = Math.round((mm * 7200) / 25.4)
+              if (
+                typeof mm !== 'number' ||
+                !Number.isInteger(units) ||
+                units < -2147483648 ||
+                units > 2147483647
+              ) {
+                throw fail('BAD_ARGUMENT', 'the picture offset is outside the supported range')
+              }
+              return units
+            }
+            if (destination.xMm === undefined && destination.yMm === undefined) {
+              throw fail('BAD_ARGUMENT', 'give x_mm or y_mm')
+            }
+            const horzOffset = toHwpUnits(destination.xMm, props.horzOffset)
+            const vertOffset = toHwpUnits(destination.yMm, props.vertOffset)
+            if (horzOffset === props.horzOffset && vertOffset === props.vertOffset) {
+              throw fail('BAD_ARGUMENT', 'the picture is already at those offsets')
+            }
+            const offsets = JSON.stringify({ horzOffset, vertOffset })
+            expectOk(
+              cellPath
+                ? doc.setCellPicturePropertiesByPath(sec, para, path, control, offsets)
+                : doc.setPictureProperties(sec, para, control, offsets),
+              'move the picture',
+            )
+            return { ok: true, place: picturePlace(picture) }
+          },
+          options,
+        ),
+      ),
 
       /**
        * Start the body paragraph `find` occurs in on a new page or in the next column
@@ -12855,8 +13564,18 @@ export const agentPlugin = {
           change(
             'fill-cells',
             (doc) => {
+              const guard = options?.[repairCheck]
+              guard?.beforeEdit(doc)
               const { table, targets } = plan(doc)
               if (!targets) throw fail('CHANGED', 'the document changed mid-call')
+              if (guard) {
+                const target = targets[0]
+                guard.verifyPlace(
+                  targets.length === 1 && !target.field
+                    ? cellBox(doc, table, target.cell).place(0, 0)
+                    : null,
+                )
+              }
               const own = new Set(targets.filter((t) => t.field).map((t) => t.field.fieldId))
               const before = objectsOf(doc, own)
               for (const target of targets) {
@@ -13691,7 +14410,7 @@ export const agentPlugin = {
                 const end = segment.offset + segment.length
                 if (style !== null) {
                   if (keepsOwnLook(doc, box, k) === true) keptOwnLook += 1
-                  box.applyStyle(k, style)
+                  applyStyleOnce(box, k, style)
                 }
                 if (charShape !== null && segment.length > 0) {
                   box.setCharShape(k, segment.offset, end, charShape)
@@ -13747,10 +14466,14 @@ export const agentPlugin = {
         return change(
           'fill-field',
           (doc) => {
+            const guard = options?.[repairCheck]
+            const verify = guard?.beforeEdit(doc)
             const field = formFieldsOf(doc)[number - 1]
             if (!field) throw fail('CHANGED', 'the document changed mid-call')
+            guard?.verifyPlace(emptyReviewField(field) ? fieldPlace(field) : null)
             setFieldAt(doc, fieldKey(field), value)
             plainAnswerFields(doc, null, new Set([fieldKey(field)]))
+            verify?.()
             const place = fieldPlace(field)
             return { ok: true, name: field.name ?? '', ...(place ? { place } : {}) }
           },
@@ -14856,7 +15579,7 @@ export const agentPlugin = {
                 const box = containerOf(doc, { sec, para, charOffset: 0 })
                 const length = box.length(para)
                 if (style !== null && keepsOwnLook(doc, box, para) === true) keptOwnLook += 1
-                if (style !== null) box.applyStyle(para, style)
+                if (style !== null) applyStyleOnce(box, para, style)
                 if (charShape !== null && length > 0) box.setCharShape(para, 0, length, charShape)
                 if (paragraph) box.formatParagraph(para, paragraph)
                 if (chars && length > 0) box.formatChars(para, 0, length, chars)
@@ -15793,14 +16516,22 @@ export const agentPlugin = {
       ),
 
       /** Search across body, tables (including nested), text boxes, and footnotes/endnotes. */
-      findMatches: guarded((options) => host.read((doc) => findMatches(doc, options))),
+      findMatches: guarded((options, deferTableDetails) => {
+        findDetailCache = {}
+        return host.read((doc) => findMatches(doc, options, deferTableDetails))
+      }),
+      findMatchDetails: guarded((matches, expectedRevision) =>
+        expectedRevision === revision
+          ? host.read((doc) => findMatchDetails(doc, matches, findDetailCache))
+          : null,
+      ),
 
       /**
        * Replace one, selected, or all matches from findMatches in a single undo step.
        * Recorded as a user edit (foreign) so AI undo does not revert workpane replacements.
        */
       replaceFindMatches: guarded((options, replacement, selection, changeOptions) => {
-        const preview = host.read((doc) => findMatches(doc, options))
+        const preview = host.read((doc) => findMatches(doc, options, true))
         if (!preview.ok) return preview
         if (preview.total === 0) {
           return { ok: true, replaced: 0, skippedObjects: 0, skippedCitations: 0 }
@@ -15872,6 +16603,17 @@ export const agentPlugin = {
           return null
         }
         return caretNow
+      }),
+
+      /** Read the 0-based page where the caret or active selection focus is rendered, or null. */
+      caretPage: guarded(() => {
+        caretPageNow = null
+        try {
+          host.automation.execute(CARET_PAGE_COMMAND)
+        } catch {
+          return null
+        }
+        return caretPageNow
       }),
 
       /**

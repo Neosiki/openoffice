@@ -35,10 +35,11 @@ import {
   sidecarFindAvailable,
   type SidecarFindQuery,
 } from './sidecar-find'
+import { effectiveSheetProtection } from './sheet-protection'
 import { installSparseFind, type SpillLookup } from './sparse-find'
 import { netAxisDelta } from './view-transform'
 import { lazySheetMeta, type LazyWorkbookState, type UniverRuntime } from './univer-state'
-import { ensureLazyRangeLoaded, readSheetRangeMapped } from './univer-sync'
+import { ensureLazyRangeLoaded, ensureSheetFileState, readSheetRangeMapped } from './univer-sync'
 
 /** Same match shape the built-in sheets provider produces (ISheetCellMatch). */
 export interface LazyCellMatch extends IFindMatch {
@@ -531,6 +532,8 @@ export class LazyExtendedFindModel extends FindModel {
     const extra = this.lastFocusedExtra
     if (extra) {
       if (extra.replaceable !== true) return false
+      await this.prepareReplacementSheets([extra])
+      if (!this.alive || !this.isLiveGeneration()) return false
       return this.writeExtraReplacement(extra, replaceString)
     }
     try {
@@ -541,6 +544,10 @@ export class LazyExtendedFindModel extends FindModel {
   }
 
   async replaceAll(replaceString: string): Promise<IReplaceAllResult> {
+    await this.prepareReplacementSheets(this.getMatches())
+    if (!this.alive || !this.isLiveGeneration() || !this.stateIsCurrent()) {
+      return { success: 0, failure: 0 }
+    }
     let success = 0
     let failure = 0
     try {
@@ -781,15 +788,32 @@ export class LazyExtendedFindModel extends FindModel {
     }
   }
 
+  private async prepareReplacementSheets(matches: readonly IFindMatch[]): Promise<void> {
+    const pending = new Set<string>()
+    for (const match of matches as readonly LazyCellMatch[]) {
+      const sheetId = match.range?.subUnitId
+      if (match.replaceable && sheetId && !effectiveSheetProtection(this.state, sheetId)) {
+        pending.add(sheetId)
+      }
+    }
+    // A file-backed hit can precede the first viewport or metadata read of its sheet.
+    await Promise.all(
+      Array.from(pending, (sheetId) =>
+        ensureSheetFileState(this.state, sheetId, this.deps.lazyWorkbookRef),
+      ),
+    )
+  }
+
   /** Writes the replacement straight onto the cell; the journal carries it. */
   private async writeExtraReplacement(
     match: LazyCellMatch,
     replaceString: string,
   ): Promise<boolean> {
-    if (!this.stateIsCurrent()) return false
+    const sheetId = match.range.subUnitId
+    if (!this.stateIsCurrent() || !effectiveSheetProtection(this.state, sheetId)) return false
     try {
       const workbook = this.deps.runtime.univerAPI.getActiveWorkbook()
-      const worksheet = workbook?.getSheetBySheetId(match.range.subUnitId)
+      const worksheet = workbook?.getSheetBySheetId(sheetId)
       if (!worksheet) return false
       const bounds = match.range.range
       const target = worksheet.getRange(bounds.startRow, bounds.startColumn, 1, 1)

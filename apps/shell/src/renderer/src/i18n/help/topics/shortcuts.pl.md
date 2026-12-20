@@ -446,6 +446,7 @@ PDF nie ma własnego menu, więc każdy skrót poniżej podąża za aktywną kar
 | Cofnij                       | ⌘Z    | Ctrl+Z          |
 | Ponów                        | ⇧⌘Z   | Ctrl+Shift+Z    |
 | Znajdź (otwórz wyszukiwanie) | ⌘F    | Ctrl+F          |
+| Zamień                       | ⌃H    | Ctrl+H          |
 | Drukuj                       | ⌘P    | Ctrl+P          |
 
 Cofnij i Ponów przechodzą po historii dokumentu; gdy kursor znajduje się w polu tekstowym, zostawiają ⌘Z temu polu. ⌘P otwiera to samo okno drukowania w aplikacji co przycisk Drukuj na pasku narzędzi.
@@ -703,25 +704,30 @@ Te klawisze działają, gdy karta HWP/HWPX jest na wierzchu, a dokument ma fokus
 
 ### Tabela
 
-| Czynność                                      | macOS        | Windows / Linux        |
-| --------------------------------------------- | ------------ | ---------------------- |
-| Dodaj wiersz/kolumnę                          | ⌥⏎ / ⌥Insert | Alt+Enter / Alt+Insert |
-| Usuń wiersz/kolumnę                           | ⌥⌫           | Alt+Delete             |
-| Podziel komórkę                               | F5 → S       | F5 → S                 |
-| Scal komórki                                  | F5 → M       | F5 → M                 |
-| Właściwości tabeli/komórki                    | F5 → P       | F5 → P                 |
-| Obramowanie / cieniowanie, każda komórka      | F5 → L / C   | F5 → L / C             |
-| Obramowanie / cieniowanie, komórki jako jedna | F5 → B / F   | F5 → B / F             |
-| Równa wysokość wiersza / szerokość kolumny    | F5 → H / W   | F5 → H / W             |
-| Autouzupełnianie tabeli                       | F5 → A       | F5 → A                 |
-| Powrót do edycji komórki                      | F5 → ⏎       | F5 → Enter             |
-| Szybkie wcięcie wiszące (w komórce)           | ⌃⇧⇥          | Ctrl+Shift+Tab         |
-| Suma bloku                                    | F5 → ⇧⌘S     | F5 → Ctrl+Shift+S      |
-| Średnia bloku                                 | F5 → ⌃⇧A     | F5 → Ctrl+Shift+A      |
-| Iloczyn bloku                                 | F5 → ⌃⇧P     | F5 → Ctrl+Shift+P      |
-| Podziel tabelę                                | ⌃N, A        | Ctrl+N, A              |
-| Połącz tabele                                 | ⌃N, Z        | Ctrl+N, Z              |
-| Formuła obliczeniowa                          | ⌃N, F        | Ctrl+N, F              |
+| Czynność                                                       | macOS             | Windows / Linux        |
+| -------------------------------------------------------------- | ----------------- | ---------------------- |
+| Dodaj wiersz/kolumnę                                           | ⌥⏎ / ⌥Insert      | Alt+Enter / Alt+Insert |
+| Usuń wiersz/kolumnę                                            | ⌥⌫                | Alt+Delete             |
+| Podziel komórkę                                                | F5 → S            | F5 → S                 |
+| Scal komórki                                                   | F5 → M            | F5 → M                 |
+| Właściwości tabeli/komórki                                     | F5 → P            | F5 → P                 |
+| Obramowanie / cieniowanie, każda komórka                       | F5 → L / C        | F5 → L / C             |
+| Obramowanie / cieniowanie, komórki jako jedna                  | F5 → B / F        | F5 → B / F             |
+| Równa wysokość wiersza / szerokość kolumny                     | F5 → H / W        | F5 → H / W             |
+| Zmień rozmiar zaznaczonych komórek (rozmiar tabeli bez zmian)  | F5 → ⇧ + strzałka | F5 → Shift + strzałka  |
+| Zmień rozmiar wiersza/kolumny (rozmiar tabeli bez zmian)       | F5 → ⌥ + strzałka | F5 → Alt + strzałka    |
+| Zmień rozmiar wiersza/kolumny (zmienia się też rozmiar tabeli) | F5 → ⌘ + strzałka | F5 → Ctrl + strzałka   |
+| Autouzupełnianie tabeli                                        | F5 → A            | F5 → A                 |
+| Powrót do edycji komórki                                       | F5 → ⏎            | F5 → Enter             |
+| Szybkie wcięcie wiszące (w komórce)                            | ⌃⇧⇥               | Ctrl+Shift+Tab         |
+| Suma bloku                                                     | F5 → ⇧⌘S          | F5 → Ctrl+Shift+S      |
+| Średnia bloku                                                  | F5 → ⌃⇧A          | F5 → Ctrl+Shift+A      |
+| Iloczyn bloku                                                  | F5 → ⌃⇧P          | F5 → Ctrl+Shift+P      |
+| Podziel tabelę                                                 | ⌃N, A             | Ctrl+N, A              |
+| Połącz tabele                                                  | ⌃N, Z             | Ctrl+N, Z              |
+| Formuła obliczeniowa                                           | ⌃N, F             | Ctrl+N, F              |
+
+Gdy zaznaczysz wiele komórek jako blok komórek, klawisze zmiany rozmiaru działają na wszystkie zaznaczone komórki. Na klawiaturze MacBooka klawisz F5 to fn+F5. Blok komórek możesz też zaznaczyć, przeciągając myszą po komórkach. Bez bloku komórek naciśnięcie Shift+strzałka wewnątrz komórki rozszerza zaznaczenie tekstu, a po przejściu do sąsiedniej komórki rozszerza zaznaczenie komórek.
 
 ### Obliczenia tabeli
 

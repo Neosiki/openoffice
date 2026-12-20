@@ -79,6 +79,12 @@ export {
   type HwpDefaultFormat,
   type SettingsPathProvider,
 } from './hwp-default-format'
+export {
+  HWP_BACKUP_DIR_KEY,
+  isExistingWritableBackupDir,
+  normalizeHwpBackupDir,
+  readHwpBackupDir,
+} from './hwp-backup-dir'
 export { installNavigationGuard } from './navigation-guard'
 export {
   decodeChunks,
@@ -178,6 +184,11 @@ export {
 } from './renderer-scheme'
 export { installRendererProtocol, registerRendererScheme } from './renderer-protocol'
 export { atomicWriteFile, atomicWriteVia, writeJsonAtomic } from './atomic-write'
+export {
+  recentFileRecordingEnabled,
+  setRecentFileRecordingSource,
+  withRecentFileDialogPolicy,
+} from './recent-file-policy'
 export {
   PRINT_READY_SCRIPT,
   printHtmlDocument,

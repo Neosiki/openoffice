@@ -46,6 +46,83 @@
   -webkit-overflow-scrolling: touch;
 }
 
+.m-pdf-fast-scroll-track {
+  position: absolute;
+  z-index: var(--m-z-page-3);
+  inset-block: var(--m-space-2)
+    max(var(--ds-floating-reserved, 0px), calc(var(--m-safe-bottom) + var(--m-space-2)));
+  inset-inline-end: var(--m-safe-right);
+  inline-size: var(--m-hit);
+  pointer-events: none;
+}
+
+.m-pdf-fast-scroll-track:dir(rtl) {
+  inset-inline-end: var(--m-safe-left);
+}
+
+.m-pdf-fast-scroll-thumb {
+  position: absolute;
+  inset-block-start: calc(var(--pdf-scroll-progress) * (100% - var(--m-hit)));
+  inset-inline-end: 0;
+  inline-size: var(--m-hit);
+  block-size: var(--m-hit);
+  opacity: 0;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  transition: opacity var(--m-motion-fast) var(--m-ease-standard);
+}
+
+.m-pdf-fast-scroll-thumb[data-visible='true'],
+.m-pdf-fast-scroll-thumb:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.m-pdf-fast-scroll-thumb:focus-visible {
+  outline: var(--m-selected-ring-w) solid var(--m-selected-ring);
+  outline-offset: calc(-1 * var(--m-selected-ring-w));
+  border-radius: var(--m-radius-control);
+}
+
+.m-pdf-fast-scroll-thumb::before {
+  content: '';
+  position: absolute;
+  inset-block: var(--m-space-2);
+  inset-inline-end: var(--m-space-2);
+  inline-size: var(--m-space-2);
+  border-radius: var(--m-radius-full);
+  background: var(--text-primary);
+  box-shadow: 0 0 0 var(--m-selected-ring-w) var(--m-surface-raised);
+}
+
+.m-pdf-fast-scroll-page {
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  transform: translateY(-50%);
+  padding: var(--m-space-2) var(--m-space-3);
+  border-radius: var(--m-radius-full);
+  background: var(--m-surface-raised);
+  color: var(--text-primary);
+  box-shadow: var(--m-elev-2);
+  font-size: var(--m-text-body-s);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.m-pdf-fast-scroll-thumb:dir(rtl) .m-pdf-fast-scroll-page {
+  left: 100%;
+  right: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-pdf-fast-scroll-thumb {
+    transition: none;
+  }
+}
+
 .m-pdf-pages {
   position: relative;
   transform-origin: 0 0;

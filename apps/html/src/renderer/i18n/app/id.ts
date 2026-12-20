@@ -197,4 +197,6 @@ export const id = {
   presentInTab: 'Di tab ini',
   presentFullscreen: 'Layar penuh',
   presentNewTab: 'Tab baru',
+  base64Badge: '[data Base64 · {size}]',
+  base64Tooltip: 'Tampilkan data Base64 (sekitar {size})',
 } satisfies Record<keyof typeof zh, string>

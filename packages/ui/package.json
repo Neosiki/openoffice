@@ -8,7 +8,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./ai-panel-prefs": "./src/ai-panel-prefs.ts",
+    "./doc-zoom-pref": "./src/doc-zoom-pref.ts",
     "./icons": "./src/icons.tsx",
+    "./korean-markdown": "./src/korean-markdown.ts",
     "./clipboard-picture": "./src/clipboard-picture.ts",
     "./ai-subscription-login-window": "./src/ai-subscription-login-window.ts",
     "./template-fonts": "./src/template-fonts.ts",

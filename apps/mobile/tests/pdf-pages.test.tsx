@@ -5,10 +5,10 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
-import { act } from 'react'
+import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PDFDocument, StandardFonts } from 'pdf-lib'
+import { PDFDocument, PDFName, PDFNumber, StandardFonts } from 'pdf-lib'
 import type { MobileClient, MobileDocSession } from '@genoffice/mobile-bridge/transport'
 import { encryptDocument } from '../../pdf/src/main/pdf-crypt'
 import type { EditorHost } from '../src/renderer/editors/editorKind'
@@ -177,14 +177,19 @@ async function startDoc(
 
 const roots: { root: Root; host: HTMLElement }[] = []
 
-function mountWorkspace(doc: PdfEditDocument, mode: 'view' | 'edit' = 'edit'): HTMLElement {
+function mountWorkspace(
+  doc: PdfEditDocument,
+  initialMode: 'view' | 'edit' = 'edit',
+  canEdit = true,
+): HTMLElement {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
   roots.push({ root, host })
   const Workspace = doc.Workspace
-  act(() => {
-    root.render(
+  function Harness() {
+    const [mode, setMode] = useState(initialMode)
+    return (
       <MobileLocaleProvider lang="ko">
         <Workspace
           frame={{
@@ -192,11 +197,11 @@ function mountWorkspace(doc: PdfEditDocument, mode: 'view' | 'edit' = 'edit'): H
             docFormat: 'pdf',
             saveState: 'saved',
             mode,
-            canEdit: true,
+            canEdit,
             aiEnabled: false,
             noticeBanner: null,
             onBack: () => {},
-            onEnterEdit: () => {},
+            onEnterEdit: () => setMode('edit'),
             onDone: () => {},
             onExitEdit: () => {},
             onSave: () => {},
@@ -206,13 +211,14 @@ function mountWorkspace(doc: PdfEditDocument, mode: 'view' | 'edit' = 'edit'): H
             aiPanelContent: null,
           }}
           mode={mode}
-          canEdit
+          canEdit={canEdit}
           lang="ko"
           theme="dark"
         />
-      </MobileLocaleProvider>,
+      </MobileLocaleProvider>
     )
-  })
+  }
+  act(() => root.render(<Harness />))
   return host
 }
 
@@ -425,7 +431,25 @@ describe('organizer sheet', () => {
     expect(await pageInfo(fake.saved[0]!.bytes)).toEqual({ count: 3, rotations: [0, 90, 0] })
   }, 60_000)
 
-  it('changes nothing and opens nothing when not editing', async () => {
+  it('opens from view mode, selects the current page, and saves its /Rotate', async () => {
+    const { doc, edit, fake, toasts } = await startDoc(await textPdf(['A', 'B']))
+    mountWorkspace(doc, 'view')
+    openOrganizer()
+
+    expect(q('pdf-pages-sheet')).not.toBeNull()
+    expect(q('pdf-pages-count')?.textContent).toBe(tk('pdfPagesSelected', { n: 1 }))
+    expect(edit.store.hasEdits()).toBe(false)
+    click('pdf-pages-rotate')
+    await act(async () => {
+      expect(await edit.services.saveNow(), toasts.join('\n')).toBe(true)
+    })
+    const saved = await PDFDocument.load(fake.saved[0]!.bytes, { updateMetadata: false })
+    const [first, second] = saved.getPages()
+    expect(first!.node.lookup(PDFName.of('Rotate'), PDFNumber).asNumber()).toBe(90)
+    expect(second!.getRotation().angle).toBe(0)
+  }, 60_000)
+
+  it('does not offer or open the organizer without edit permission', async () => {
     let chrome: PdfFeatureChrome = {}
     const features: PdfFeatureSet = {
       ...PDF_FEATURES,
@@ -439,7 +463,9 @@ describe('organizer sheet', () => {
     }
     const { doc, edit } = await startDoc(await textPdf(['A', 'B']), { features })
     const pick = vi.spyOn(edit.services, 'pickPdfFile')
-    mountWorkspace(doc, 'view')
+    mountWorkspace(doc, 'view', false)
+    click('editor-more-btn')
+    expect(q('editor-more-pdfEdit-pages')).toBeNull()
     act(() => chrome.onMorePress?.())
     expect(q('pdf-pages-sheet')).toBeNull()
     expect(q('pdf-pages-import-sheet')).toBeNull()

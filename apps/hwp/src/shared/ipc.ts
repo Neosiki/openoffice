@@ -10,6 +10,13 @@ import type {
   ImportPreviewPlan,
 } from '../../studio-plugin/citation-io.mjs'
 import type { BibEntry, BibEntryInput } from '../../studio-plugin/citation-styles.mjs'
+import type {
+  BuiltPlaceRequest,
+  BuiltPlaceResult,
+  BuiltReplacement,
+  GosuBuildRequest,
+  GosuBuildResult,
+} from './gosu-build'
 import type { SubscriptionApi } from './subscription-api'
 
 export type {
@@ -96,6 +103,20 @@ export const HWP_CHANNELS = {
   fetchImage: 'hwp:fetch-image',
   /** invoke({ mediaUrls, requirements }) �� MediaAnalysisResult: let the model look at a picture */
   analyzeMedia: 'hwp:analyze-media',
+  /** invoke(GosuBuildRequest) → GosuBuildResult: build a .hwpx from a hangeul-gosu spec */
+  gosuBuild: 'hwp:gosu-build',
+  /** invoke(token) → boolean: cancel that build of this tab (false when none runs) */
+  gosuCancel: 'hwp:gosu-cancel',
+  /** invoke(BuiltPlaceRequest) → BuiltPlaceResult: put a built document into this tab or another one */
+  placeBuiltDocument: 'hwp:place-built-document',
+  /** main → renderer (BuiltReplacement): show this built document over the earlier one if untouched */
+  replaceBuiltDocument: 'hwp:replace-built-document',
+  /** send(requestId, replaced): the tab's answer to a replaceBuiltDocument */
+  replaceBuiltDocumentDone: 'hwp:replace-built-document-done',
+  /** invoke(requestId) → boolean: the tab takes up a replaceBuiltDocument before loading it */
+  claimBuiltReplacement: 'hwp:claim-built-replacement',
+  /** invoke(commit, loaded) → boolean: this tab's editor loaded (or failed) a result placed here */
+  settleBuiltDocument: 'hwp:settle-built-document',
   /** invoke -> OutlineStyleMap: app-wide style-to-outline-level mapping */
   getOutlineStyleMap: 'hwp:get-outline-style-map',
   /** invoke(map | null) -> OutlineStyleMap: save or reset the app-wide outline style mapping */
@@ -729,7 +750,7 @@ export type CommitSaveResult =
    * not be carried into the written one (`memosLost` is the HWPX count).
    */
   | { ok: true; path: string; backupPath?: string; tailsLost?: true; memosLost?: number }
-  | { ok: false; error: string }
+  | { ok: false; error: string; reason?: 'backup_dir' }
 
 export type BeginSubmissionSaveResult =
   | { ok: true; path: string; format: HwpFormat }
@@ -742,7 +763,7 @@ export interface CommitSubmissionSaveOptions {
 
 export type CommitSubmissionSaveResult =
   | { ok: true; path: string; backupPath?: string; tailsLost?: true }
-  | { ok: false; error: string; reason?: 'same_as_open' }
+  | { ok: false; error: string; reason?: 'same_as_open' | 'backup_dir' }
 
 /**
  * A tab the engine saved without a width, as the editor can find it again: the body
@@ -912,7 +933,8 @@ export interface HwpApi {
   /** Whether this view is a hidden `--headless-export` window (does not consume the export path). */
   isHeadlessExport?(): Promise<boolean>
   /** the pending path is an untitled copy (a skill template's): its name and format; null otherwise */
-  untitledCopy?(): Promise<{ name: string; format: 'hwp' | 'hwpx' } | null>
+  /** `built`: the copy is a document the AI built, unsaved from the start */
+  untitledCopy?(): Promise<{ name: string; format: 'hwp' | 'hwpx'; built?: boolean } | null>
   readFile(path: string): Promise<Uint8Array>
   passwordStatus(): Promise<
     import('@genoffice/electron-utils/document-password').DocumentPasswordStatus | null
@@ -1053,6 +1075,8 @@ export interface HwpApi {
   onAutoSaveDefaultChanged(handler: (value: AutoSaveDefault) => void): () => void
   /** AI panel side and text size (Settings › General in the shell) */
   getAiPanelPrefs(): Promise<AiPanelPrefs>
+  /** zoom (percent) a newly opened document starts at — Settings → General in the shell */
+  getDocDefaultZoom?(): Promise<number>
   setAiPanelPrefs(patch: Partial<AiPanelPrefs>): Promise<AiPanelPrefs>
   onAiPanelPrefsChanged(handler: (prefs: AiPanelPrefs) => void): () => void
   getAiSettings(): Promise<AiSettings>
@@ -1083,6 +1107,32 @@ export interface HwpApi {
   }>
   /** Download an image URL (or a generated-store file) in the main process */
   fetchImage(url: string): Promise<{ base64: string; mime: string } | null>
+  /**
+   * Build a .hwpx from a hangeul-gosu spec with the bundled Python (main process).
+   * Pictures in the spec are only `{"image": "<id>"}` with ids from `request.images`.
+   */
+  gosuBuild?(request: GosuBuildRequest): Promise<GosuBuildResult>
+  /** Cancel the running build with that token; false when none runs */
+  gosuCancel?(token: string): Promise<boolean>
+  /**
+   * Put a built document into this tab (an empty one, or this conversation's earlier result
+   * here), over the earlier result in the tab it opened, or into a new untitled tab
+   */
+  placeBuiltDocument?(request: BuiltPlaceRequest): Promise<BuiltPlaceResult>
+  /**
+   * After a `current` placement: whether this tab's editor shows the result. The tab is
+   * marked as holding an unsaved result only then; a failed load leaves it as it was.
+   */
+  settleBuiltDocument?(commit: string, loaded: boolean): Promise<boolean>
+  /**
+   * This tab shows an earlier built document that the AI built again: the handler loads the
+   * new one when the person has not edited this one, and resolves whether it did. It calls
+   * `claim` before loading and loads only when that gives true (false: the wait ran out and
+   * the result went to a new tab).
+   */
+  onReplaceBuiltDocument?(
+    handler: (replacement: BuiltReplacement, claim: () => Promise<boolean>) => Promise<boolean>,
+  ): () => void
   /** Read the app-wide Hangul outline style-to-level mapping */
   getOutlineStyleMap?(): Promise<OutlineStyleMap>
   /** Save the app-wide Hangul outline style-to-level mapping, or pass null to reset defaults */

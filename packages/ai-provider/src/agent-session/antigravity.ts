@@ -38,6 +38,7 @@ import {
   type SubscriptionSpawn,
 } from '../subscription/process'
 import { AGENT_APP_MCP_TOOLS, APP_MCP_SERVER_NAME, agentUsableRelays } from './claude'
+import { agentCommandSpawnEnv } from './command-env'
 import { agentPolicyVerdict, webHostOf } from './policy'
 import { AgentProgramError } from './program-problem'
 import type {
@@ -409,6 +410,7 @@ export async function startAntigravityAgentSession(
     cwd: options.projectRoot,
     stdio: ['pipe', 'pipe', 'pipe'],
     baseEnv: deps.baseEnv,
+    ...agentCommandSpawnEnv(options.commandEnv),
     spawn: deps.spawn,
     registry: deps.registry,
   }) as ChildProcessWithoutNullStreams

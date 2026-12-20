@@ -6,7 +6,7 @@ name: Windows build
 # `gh attestation verify <file> --repo pblsketch/ieumoffice` (decision 0056).
 # The installer stays unsigned, as the hand build is: a signed release would
 # lock every later update to that signer (docs/releasing.ko.md, 4).
-# No repository secret is involved.
+# The separate Store job uses GitHub OIDC, never a signing key.
 #
 # Run from the Actions tab on main. With a release tag (v0.12.4), the build
 # is also attached to that existing GitHub release, but only from main and
@@ -15,6 +15,10 @@ name: Windows build
 on:
   workflow_dispatch:
     inputs:
+      check_store:
+        description: 'Only check Microsoft Store access (read-only, leave release_tag empty)'
+        type: boolean
+        default: false
       release_tag:
         description: 'Existing release to attach the Windows files to (e.g. v0.12.4); empty = artifact only'
         required: false
@@ -26,16 +30,20 @@ on:
       - .github/workflows/windows-build.yml
       - apps/shell/electron-builder.cjs
       - apps/shell/build/**
+      - scripts/package-msstore.ps1
+      - scripts/submit-msstore*.mjs
+      - apps/shell/src/main/updater.ts
 
 concurrency:
   group: windows-build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   build:
+    if: github.event_name == 'pull_request' || !inputs.check_store
     runs-on: windows-2025
     timeout-minutes: 90
     permissions:
@@ -80,6 +88,9 @@ jobs:
             ~/AppData/Local/electron-builder/Cache
           key: electron-win-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
           restore-keys: electron-win-${{ runner.arch }}-
+
+      - name: Test Microsoft Store submission safeguards
+        run: node --test scripts/submit-msstore.test.mjs
 
       - name: Install dependencies
         run: npm ci
@@ -172,6 +183,68 @@ jobs:
             test -s "$work/$input.pdf"
           done
 
+      # The installer itself. While the image editor is on trial nothing of it may be installed.
+      # Once it is released, pictures are offered in "Open with" and nothing else about them
+      # changes, the entry opens a picture in its tab, and uninstalling takes the entry away
+      - name: Install it and open a picture through "Open with"
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $classes = 'Registry::HKEY_CLASSES_ROOT'
+          $types = '.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp'
+          function Get-DefaultHandlers { ($types | ForEach-Object { "$_=" + (Get-ItemProperty "$classes\$_" -ErrorAction SilentlyContinue).'(default)' }) -join ' ' }
+          $before = Get-DefaultHandlers
+
+          $setup = Get-Item apps/shell/release/IeumOffice-Setup-*.exe | Select-Object -First 1
+          $done = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($done.ExitCode -ne 0) { throw "the installer ended with $($done.ExitCode)" }
+
+          if (-not (Get-Content apps/image/release.json -Raw | ConvertFrom-Json).released) {
+            if (Test-Path "$classes\IeumOffice.Image") { throw 'the image editor is registered before its release' }
+            $exe = Get-ChildItem $env:LOCALAPPDATA, $env:ProgramFiles -Filter IeumOffice.exe -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $exe) { throw 'the installed app was not found' }
+            if (Test-Path (Join-Path $exe.Directory 'resources\modules\image')) { throw 'the image editor ships before its release' }
+            Write-Output "installed without the image editor: $($exe.FullName)"
+            exit 0
+          }
+
+          foreach ($type in $types) {
+            if ((Get-Item "$classes\$type\OpenWithProgids").GetValueNames() -notcontains 'IeumOffice.Image') { throw "$type is not offered" }
+          }
+          $after = Get-DefaultHandlers
+          if ($after -ne $before) { throw "the defaults changed: $before -> $after" }
+          $icon = (Get-ItemProperty "$classes\IeumOffice.Image\DefaultIcon").'(default)'
+          if (-not (Test-Path $icon)) { throw "no icon at $icon" }
+          $command = (Get-ItemProperty "$classes\IeumOffice.Image\shell\open\command").'(default)'
+          if ($command -notmatch '^"([^"]+)" "%1"$') { throw "unexpected command: $command" }
+          $exe = $Matches[1]
+
+          Add-Type -AssemblyName System.Drawing
+          $picture = Join-Path $env:RUNNER_TEMP 'a picture.png'
+          $bitmap = [System.Drawing.Bitmap]::new(320, 200)
+          $bitmap.Save($picture, [System.Drawing.Imaging.ImageFormat]::Png)
+          $data = Join-Path $env:APPDATA 'IeumOffice'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          '{"onboardingSeen":true,"editorPickSeen":true}' | Set-Content (Join-Path $data 'app-settings.json')
+          Start-Process $exe -ArgumentList '--remote-debugging-port=9333', "`"$picture`""
+          $shown = $null
+          foreach ($try in 1..60) {
+            Start-Sleep 1
+            $pages = try { Invoke-RestMethod http://127.0.0.1:9333/json } catch { @() }
+            $shown = $pages | Where-Object { $_.url -like '*://image/*' }
+            if ($shown) { break }
+          }
+          if (-not $shown) { throw "the picture did not open: $(($pages | ForEach-Object url) -join ', ')" }
+          Write-Output "opened: $($shown.url)"
+          Stop-Process -Name IeumOffice -Force
+          Start-Sleep 3
+
+          $uninstaller = Get-ChildItem (Split-Path $exe) -Filter 'Uninstall*.exe' | Select-Object -First 1
+          # _?= keeps the uninstaller in place, so that waiting for it means it is done
+          Start-Process $uninstaller.FullName -ArgumentList '/S', "_?=$(Split-Path $exe)" -Wait
+          if (Test-Path "$classes\IeumOffice.Image") { throw 'the entry stayed after uninstalling' }
+
       - name: List the release files
         run: ls -la apps/shell/release
 
@@ -195,8 +268,27 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # Keep the EXE available if only the Store packaging fails.
+      - name: Build the Store MSIX from the tested Windows app
+        id: msix
+        if: ${{ !contains(inputs.release_tag, '-') }}
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' }}
+        shell: pwsh
+        run: ./scripts/package-msstore.ps1
+
+      - name: Keep the MSIX for Partner Center
+        if: steps.msix.outcome == 'success'
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ieumoffice-store-x64
+          path: apps/shell/release/IeumOffice-*-x64.msix
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+
   attach:
-    # the one job that writes: it adds the build to a release the maintainer
+    # The only job with contents write permission: it adds the build to a release the maintainer
     # already published, and only for a run started by hand on main
     needs: build
     if: github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && github.ref == 'refs/heads/main'
@@ -220,3 +312,55 @@ jobs:
           [ "v$built" = "$TAG" ] || { echo "built $built, but the release is $TAG"; exit 1; }
           gh release upload "$TAG" windows/IeumOffice-Setup-*.exe windows/IeumOffice-Setup-*.exe.blockmap windows/latest.yml --clobber
           gh release view "$TAG" --json assets --jq '.assets[].name'
+
+  store:
+    needs: attach
+    if: >-
+      !cancelled() && github.event_name == 'workflow_dispatch' &&
+      github.repository == 'pblsketch/ieumoffice' && github.ref == 'refs/heads/main' &&
+      ((inputs.check_store && inputs.release_tag == '') ||
+       (needs.attach.result == 'success' && !contains(inputs.release_tag, '-')))
+    runs-on: ubuntu-latest
+    environment: microsoft-store
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ inputs.release_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify the published release and archive only its MSIX
+        if: ${{ !inputs.check_store }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          gh run download "$GITHUB_RUN_ID" --name ieumoffice-store-x64 --dir store
+          file="store/IeumOffice-${TAG#v}.0-x64.msix"
+          test -s "$file"
+          zip -0 -j store.zip "$file"
+      - name: Check access or submit the new MSIX for certification
+        env:
+          MSSTORE_TENANT_ID: ${{ vars.MSSTORE_TENANT_ID }}
+          MSSTORE_CLIENT_ID: ${{ vars.MSSTORE_CLIENT_ID }}
+        run: |
+          if [[ -z "$TAG" ]]; then
+            node scripts/submit-msstore.mjs --check
+          elif [[ -z "$MSSTORE_TENANT_ID" && -z "$MSSTORE_CLIENT_ID" ]]; then
+            echo "::warning::Store access is not configured. The MSIX was not submitted."
+            echo "Microsoft Store submission skipped. Download ieumoffice-store-x64 for manual submission or configure the microsoft-store environment and rerun this job." >> "$GITHUB_STEP_SUMMARY"
+          else
+            node scripts/submit-msstore.mjs "$TAG"
+          fi

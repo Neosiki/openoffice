@@ -430,6 +430,23 @@ describe('web HTML AI: undo and the view/edit gate', () => {
     expect(h.undo.at(-1)).toBeNull()
   })
 
+  it('keeps what was edited after the run when the run is taken back', async () => {
+    const h = await open(PLAIN)
+    const edit = async (id: string, text: string, source: string) => {
+      const run = await startRun(h)
+      const ops = [{ op: 'set_text', sid: sidOf(source, id), text }]
+      const done = await run.skill.executeTool(call('apply_ops', { ops }))
+      expect(done.isError, done.output).toBeFalsy()
+    }
+    await edit('<h1', '바뀐 제목', PLAIN)
+    const first = h.undo.at(-1)!
+    await edit('id="lead"', '나중에 고친 문단', await h.source())
+    first.undo()
+    const source = await h.source()
+    expect(source).toContain('나중에 고친 문단')
+    expect(source).not.toContain('바뀐 제목')
+  })
+
   it('the model may go on after its own edit, but reads again after the person edits', async () => {
     const h = await open(PLAIN)
     const run = await startRun(h)

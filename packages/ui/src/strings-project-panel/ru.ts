@@ -46,6 +46,7 @@ export const ru = {
   editorHtml: 'HTML',
   editorMindmap: 'Интеллект-карта',
   editorWhiteboard: 'Доска',
+  editorImage: 'Изображение',
   editorHwp: 'HWP',
   editorEpub: 'EPUB',
   editorHome: 'Главная',

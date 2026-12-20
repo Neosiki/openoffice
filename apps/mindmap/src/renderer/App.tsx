@@ -126,6 +126,7 @@ export default function App() {
   const controllers = useRef(new Map<string, MapController>())
   const hosts = useRef(new Map<string, HTMLDivElement>())
   const noteRef = useRef<NotePanelHandle | null>(null)
+  const copyImageRef = useRef<() => void>(() => {})
   // the map keeps the host object it was made with; this reaches the newest handler
   const openTopicFieldRef = useRef<(field: TopicRequest, topicId: string) => void>(() => {})
   const confirmAnswer = useRef<((ok: boolean) => void) | null>(null)
@@ -199,6 +200,7 @@ export default function App() {
           .catch(() => say('linkNotOpened'))
       },
       onRequest: (field, topicId) => openTopicFieldRef.current(field, topicId),
+      onCopyImage: () => copyImageRef.current(),
       onStateChange: () => setMapTick((tick) => tick + 1),
       // a boundary that could not be made, a format that cannot go there: said on the status line
       onNotice: (notice) => say(noticeText(notice)),
@@ -429,6 +431,7 @@ export default function App() {
 
   // export, print and the preview picture a save writes (export/use-map-export.ts)
   const exporter = useMapExport({ session, controllers, activeKey, path, flushAll, say })
+  copyImageRef.current = exporter.copyImage
   const exportAs = exporter.exportAs
 
   // ---- saving ----
@@ -731,6 +734,18 @@ export default function App() {
         void doSave(event.shiftKey ? 'saveAs' : 'save')
         return
       }
+      if (
+        key === 'c' &&
+        event.shiftKey &&
+        statusRef.current === 'ready' &&
+        !typingInText() &&
+        !activeController()?.editingText
+      ) {
+        event.preventDefault()
+        event.stopPropagation()
+        copyImageRef.current()
+        return
+      }
       if (key !== 'z' && key !== 'y') return
       const target = event.target instanceof Element ? event.target : null
       // the map handles its own keys, and a text field its own undo
@@ -741,7 +756,7 @@ export default function App() {
     // Captured: the edit box of a title keeps its keys to itself, and Ctrl+S has to work while typing.
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [doSave, runCommand])
+  }, [activeController, doSave, runCommand])
 
   // ---- sheets ----
 
@@ -963,6 +978,7 @@ export default function App() {
           ai.setOpen(!ai.open)
         }}
         onExport={exporter.exportAs}
+        onCopyImage={exporter.copyImage}
         onMakeFromDocument={() => window.mindmapApi.makeFromDocument?.()}
         onOpenPrintDialog={(dest) => exporter.print(dest)}
         onQuickPrint={async () => {
@@ -1118,6 +1134,7 @@ export default function App() {
         <BoundaryMenu
           x={boundaryMenu.x}
           y={boundaryMenu.y}
+          onCopyImage={exporter.copyImage}
           onRemove={() => controller?.removeBoundary(boundaryMenu.id)}
           onClose={closeBoundaryMenu}
         />

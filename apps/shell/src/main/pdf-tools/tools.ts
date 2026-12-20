@@ -10,6 +10,7 @@
 import { PDFDocument } from 'pdf-lib'
 import { headlessModuleFor } from '@genoffice/electron-utils'
 import {
+  drawFieldValues,
   outputNames as sharedOutputNames,
   runPdfTool as runSharedPdfTool,
   runSplitPdfTool as runSharedSplitPdfTool,
@@ -31,9 +32,11 @@ import {
   setPageSizeBytes,
   splitPagesBytes,
 } from '../../../../pdf/src/main/save-pdf'
+import { flattenAnnotsBytes } from '../../../../pdf/src/main/annot-flatten'
 import { desktopCompressionCodecs } from '../../../../pdf/src/main/compress'
 import { isSupportedWebImageBytes, readImageInfo } from '../../../../pdf/src/main/images-to-pdf'
 import { readPdfText } from '../../../../pdf/src/main/read-text'
+import { installedFieldFont } from './field-font'
 import type { StructureJob } from '../pdf-structure/protocol'
 
 export {
@@ -207,6 +210,8 @@ export const pcPageEngine: PageEngine = {
   mergePagesBytes: (bytes, options) => mergePagesBytes(bytes, options),
   setPageSizeBytes: (bytes, w, h) => setPageSizeBytes(bytes, w, h),
   splitPagesBytes: (bytes, perPage) => splitPagesBytes(bytes, perPage),
+  flattenAnnotsBytes: async (bytes) =>
+    flattenAnnotsBytes(await drawFieldValues(bytes, installedFieldFont)),
 }
 
 export type PcRunDeps = Omit<SharedRunDeps, 'engine' | 'compressionCodecs'> & {

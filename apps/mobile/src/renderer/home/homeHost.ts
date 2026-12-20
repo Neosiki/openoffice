@@ -26,9 +26,11 @@ export interface HomeHost {
    * same path as restoring a recovery copy). Saving it asks where ("save as"); the source stays.
    * Optional so hosts written before it (test doubles) still type-check; App always provides it.
    */
-  openUntitledCopy?(params: {
-    format: MobileDocFormat
-    name: string
-    bytesBase64: string
-  }): Promise<boolean | void>
+  openUntitledCopy?(params: UntitledCopy): Promise<boolean | void>
+}
+
+export interface UntitledCopy {
+  readonly format: MobileDocFormat
+  readonly name: string
+  readonly bytesBase64: string
 }

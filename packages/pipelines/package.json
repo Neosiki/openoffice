@@ -9,7 +9,8 @@
     ".": "./src/index.ts",
     "./slides": "./src/slides/index.ts",
     "./slides/layout-audit": "./src/slides/layout-audit.ts",
-    "./slides/templates": "./src/slides/templates/index.ts"
+    "./slides/templates": "./src/slides/templates/index.ts",
+    "./infographics": "./src/infographics/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

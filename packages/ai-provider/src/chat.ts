@@ -6,6 +6,7 @@ import { ResponseBodyTooLargeError } from './protocols/shared'
 import { chatCodexAppServer } from './codex-app-server'
 import { chatClaudeCodeCli } from './claude-code-cli'
 import { chatChatGpt } from './chatgpt/responses'
+import { chatFreePartner } from './free-partner/stream'
 import { keyEffortBody } from './key-effort'
 import { getProviderAdapter, type ResolvedEndpoint } from './registry'
 import type { AiChatResponse, AiProviderConfig, AiProviderSelection } from './types'
@@ -48,6 +49,8 @@ export async function chatForProvider(
           ok: false as const,
           error: 'Antigravity runs via ACP and does not support brain-only chat calls',
         })
+      case 'upstage-free':
+        return chatFreePartner(wd, config, system, user)
       case 'anthropic':
         return chatAnthropic(wd, config, system, user, endpoint.baseUrl, effortBody)
       case 'gemini':

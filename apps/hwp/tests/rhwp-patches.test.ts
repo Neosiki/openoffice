@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { RENDERER_SCHEME } from '../../../packages/electron-utils/src/renderer-scheme'
 import {
   AGENT_PLUGIN_MODULE,
@@ -75,6 +75,19 @@ describe('rhwp password-flag patch', () => {
         '',
       ].join('\n'),
     )
+  })
+})
+
+describe('late document arrival', () => {
+  it('waits for both the open session and initialization to finish', () => {
+    const source = '({\n    hasDocument: hasDoc,\n})'
+    const patched = applyPatch('studio-document-ready', source)
+    const ready = (hasDoc: boolean, pending: boolean, pendingInitialization: object | null) =>
+      runInNewContext(patched, { hasDoc, documentOpenSession: { pending }, pendingInitialization })
+    expect(ready(true, true, null)).toMatchObject({ hasDocument: true, documentReady: false })
+    expect(ready(true, false, {})).toMatchObject({ hasDocument: true, documentReady: false })
+    expect(ready(false, false, null).documentReady).toBe(false)
+    expect(ready(true, false, null).documentReady).toBe(true)
   })
 })
 
@@ -319,6 +332,7 @@ describe('rhwp nested-table patches', () => {
 
   it('make Delete Table take the table the caret is in, not the outer one', () => {
     const source = [
+      "import { clampedCellAfterDelete } from '@/engine/table-cell-clamp';",
       '    execute(services) {',
       '      const ih = services.getInputHandler();',
       '      if (!ih) return;',
@@ -340,6 +354,10 @@ describe('rhwp nested-table patches', () => {
     expect(patched).toContain('(at.cellPath?.length ?? 0) > 1')
     expect(patched).toContain('cellPath: at.cellPath')
     expect(patched).toContain('cellPath: outer,')
+    // the step outside a header's table is no cell: the caret goes to the body paragraph
+    expect(patched).toContain(
+      'if (inHeaderFooter) return { sectionIndex: table.sec, paragraphIndex: table.ppi, charOffset: 0 };',
+    )
     // a table in the body is still deleted as before
     expect(patched).toContain('      if (ref) {\n        safeTableOp(() => ih.executeOperation({')
     expect(patched).toContain('wasm.deleteTableControl(ref.sec, ref.ppi, ref.ci);')
@@ -944,6 +962,8 @@ describe('the studio source the build fetched', () => {
     'src/core/font-substitution.ts',
     'src/core/wasm-bridge.ts',
     'src/core/local-fonts.ts',
+    'src/engine/caret-renderer.ts',
+    'src/engine/command.ts',
     'src/engine/cursor.ts',
     'src/engine/input-handler.ts',
     'src/engine/input-handler-hyperlink.ts',
@@ -952,6 +972,7 @@ describe('the studio source the build fetched', () => {
     'src/engine/input-handler-picture.ts',
     'src/engine/input-handler-text.ts',
     'src/engine/input-handler-table.ts',
+    'src/engine/picture-hit-policy.ts',
     'src/command/dispatcher.ts',
     'src/command/commands/edit.ts',
     'src/command/commands/format.ts',
@@ -1309,6 +1330,31 @@ describe('rhwp Hangul-key patches', () => {
   })
 })
 
+describe('a format given to a cell block', () => {
+  it('carries the block, so undo brings it back', () => {
+    const source = [
+      '  private applyCharFormatToCellBlock(block: SelectedCellBlock, props: Partial<CharProperties>): void {',
+      '    const propsJson = JSON.stringify(props);',
+      '        return { ...cursorBefore };',
+      '      },',
+      '    });',
+      '    // [#4151] 블록 적용 경로는 텍스트 선택 경로의',
+      '    const cmd = new ApplyParaFormatCommand(targets, props as Partial<ParaProperties>, this.cursor.getPosition());',
+      "    this.executeOperation({ kind: 'command', command: cmd });",
+    ].join('\n')
+    const patched = applyPatch('studio-cell-block-format-undo', source)
+    expect(patched.match(/this\.cursor\.captureCellSelection\(\)/g)).toHaveLength(2)
+    expect(patched).toContain(
+      "      selectionBefore: ieumBlock ? { mode: 'cellBlock', state: ieumBlock } : null,\n    });",
+    )
+    expect(patched).toContain(
+      "cmd.selectionBefore = () => ({ mode: 'cellBlock', state: ieumBlock });\n" +
+        "    this.executeOperation({ kind: 'command', command: cmd });",
+    )
+    expect(STUDIO_PATCHES).toContain('studio-cell-block-format-undo')
+  })
+})
+
 describe('the table/cell properties dialog on a cell block', () => {
   it('hands what its cell tab wrote to the module, in the same apply', () => {
     const source = [
@@ -1471,6 +1517,55 @@ describe("Hangul's plain drag of a horizontal table border", () => {
     )
     expect(patched).toContain("  } else if (state.edge.type === 'col' && inCellSel && range) {")
     expect(STUDIO_PATCHES).toContain('studio-hancom-row-drag')
+  })
+})
+
+describe('typing undone in one step (studio-typing-undo-step)', () => {
+  const source = [
+    '    // 300ms 이내',
+    '    if (other.timestamp - this.timestamp > 300) return null;',
+    '      this.position, this.text + other.text, this.timestamp, this.charFormat,',
+    '',
+  ].join('\n')
+
+  it('measures from the last letter, not the first', () => {
+    const patched = applyPatch('studio-typing-undo-step', source)
+    expect(patched).toContain('if (other.timestamp - this.timestamp > 600) return null;')
+    expect(patched).toContain('this.text + other.text, other.timestamp, this.charFormat,')
+    expect(STUDIO_PATCHES).toContain('studio-typing-undo-step')
+  })
+})
+
+describe('the box over a syllable being composed (studio-steady-composition)', () => {
+  it('inverts the letter on the page instead of writing its own, and does not blink', () => {
+    const source = [
+      "      'position:absolute;background:#000;color:#fff;pointer-events:none;z-index:10;display:none;' +",
+      '    this.compEl.textContent = text;',
+      '    this.visible = true;',
+      '    const target = this.isCompMode ? this.compEl : this.caretEl;',
+      "    target.style.opacity = '1';",
+      '    this.blinkTimer = 1;',
+      '',
+    ].join('\n')
+    const patched = applyPatch('studio-steady-composition', source)
+    expect(patched).toContain('background:#fff;mix-blend-mode:difference;')
+    expect(patched).not.toContain('textContent = text')
+    expect(patched.indexOf('if (this.isCompMode)')).toBeLessThan(patched.indexOf('blinkTimer = 1'))
+    expect(STUDIO_PATCHES).toContain('studio-steady-composition')
+  })
+})
+
+describe('a dragged vertical table border (studio-hancom-column-drag)', () => {
+  it('asks the module how far it may go', () => {
+    const source = [
+      "import { showToast } from '@/ui/toast';",
+      '  const resizeBounds = computeResizePositionBounds(this, edge, pageBboxes);',
+      '',
+    ].join('\n')
+    const patched = applyPatch('studio-hancom-column-drag', source)
+    expect(patched).toContain(`import { hancomColumnDragBounds } from '${HANCOM_KEYS_MODULE}';`)
+    expect(patched).toContain('  const resizeBounds = hancomColumnDragBounds(')
+    expect(STUDIO_PATCHES).toContain('studio-hancom-column-drag')
   })
 })
 
@@ -2012,6 +2107,85 @@ describe('rhwp mobile typing perf patches', () => {
     expect(runCase('')).toBe(3)
   })
 
+  it('keeps the top of the page when the phone keyboard changes only the height', () => {
+    expect(STUDIO_PATCHES).toContain('studio-mobile-keyboard-keeps-top')
+    const source = [
+      '      const nextScroll = keep(',
+      '        {',
+      '          scrollTop,',
+      '        },',
+      '        CENTER_ZOOM_ANCHOR,',
+      '        nextViewport,',
+      '      );',
+      '      this.viewportManager.setScrollLeft(this.clampScrollLeft(nextScroll.scrollLeft));',
+    ].join('\n')
+    const patched = applyPatch('studio-mobile-keyboard-keeps-top', source)
+    const anchorFor = (search: string, nextWidth: number) => {
+      let anchor: unknown
+      runInNewContext(`(function () { ${patched} }).call(self)`, {
+        self: {
+          viewportManager: { setScrollLeft: () => {} },
+          clampScrollLeft: (left: number) => left,
+        },
+        window: { location: { search } },
+        URLSearchParams,
+        CENTER_ZOOM_ANCHOR: 'center',
+        scrollTop: 100,
+        previousViewport: { width: 390, height: 800 },
+        nextViewport: { width: nextWidth, height: 420 },
+        keep: (_from: unknown, at: unknown) => {
+          anchor = at
+          return { scrollLeft: 0 }
+        },
+      })
+      return anchor
+    }
+    expect(anchorFor('?host=ieum-mobile', 390)).toEqual({ x: 0.5, y: 0 })
+    expect(anchorFor('?host=ieum-mobile', 800)).toBe('center')
+    expect(anchorFor('?chrome=embed', 390)).toBe('center')
+  })
+
+  it('scrolls to the caret the phone keyboard came up over, and only then', () => {
+    expect(STUDIO_PATCHES).toContain('studio-mobile-keyboard-shows-caret')
+    const source = [
+      "    eventBus.on('viewport-resize', () => {",
+      '      window.setTimeout(() => this.updateViewportOverlayPositions(), 0);',
+      '    });',
+    ].join('\n')
+    const patched = applyPatch('studio-mobile-keyboard-shows-caret', source)
+    const scrollsFor = (search: string, focused = true) => {
+      const textarea = {}
+      const scrolled: unknown[] = []
+      const container = { clientHeight: 800 }
+      let resized = () => {}
+      const overlays = vi.fn()
+      runInNewContext(`(function () { ${patched} }).call(self)`, {
+        self: {
+          active: true,
+          container,
+          textarea,
+          cursor: { getRect: () => 'caret' },
+          updateViewportOverlayPositions: overlays,
+          scrollCaretIntoView: (rect: unknown) => scrolled.push(rect),
+        },
+        eventBus: { on: (_name: string, run: () => void) => (resized = run) },
+        window: { location: { search }, setTimeout: (run: () => void) => run() },
+        document: { activeElement: focused ? textarea : null },
+        URLSearchParams,
+      })
+      const counts = [420, 420, 800, 420].map((height) => {
+        container.clientHeight = height
+        resized()
+        return scrolled.length
+      })
+      expect(overlays).toHaveBeenCalledTimes(4)
+      return counts
+    }
+    expect(scrollsFor('?host=ieum-mobile')).toEqual([1, 1, 1, 2])
+    expect(scrollsFor('?host=ieum-mobile', false)).toEqual([0, 0, 0, 0])
+    expect(scrollsFor('?chrome=embed')).toEqual([0, 0, 0, 0])
+  })
+
   it('extends deferred pagination idle flush delay only on host=ieum-mobile', () => {
     expect(STUDIO_PATCHES).toContain('studio-mobile-typing-idle-flush')
     const source = [
@@ -2294,5 +2468,171 @@ describe('rhwp mobile typing perf patches', () => {
     ])
     // Desktop embed calls stay untouched.
     expect(await runWithSearch('?chrome=embed')).toEqual([])
+  })
+})
+
+describe('rhwp table cell Shift+arrow selection patch', () => {
+  it('hooks Shift+arrow and navigation actions in input-handler-keyboard.ts', () => {
+    expect(STUDIO_PATCHES).toContain('studio-hancom-cell-shift-arrow')
+    const source = [
+      'import {',
+      '  detectPlatformKind,',
+      "} from './navigation-keymap';",
+      'function executeNavigationAction(this: any, action: NavigationAction, shiftKey: boolean): void {',
+      '  if (shiftKey) this.cursor.setAnchor();',
+      '  else this.cursor.clearSelection();',
+      '  switch (action) {',
+      "    case 'paragraphForward':",
+      '      this.cursor.moveToParagraphBoundary(1);',
+      '      break;',
+      '  }',
+      '',
+      '  this.updateCaret();',
+      '  if (shiftKey) this.updateSelection();',
+      '}',
+      '      } else { // ArrowDown',
+      '        if (vertical) moveH = 1; else moveV = 1;',
+      '      }',
+      '      if (e.shiftKey) {',
+      '        this.cursor.setAnchor();',
+      '      } else {',
+      '        this.cursor.clearSelection();',
+      '      }',
+      '      if (moveH !== null) this.cursor.moveHorizontal(moveH);',
+      '      if (moveV !== null) this.cursor.moveVertical(moveV);',
+      '      this.updateCaret();',
+      '      if (e.shiftKey) this.updateSelection();',
+      '      break;',
+      '    }',
+      "    case 'Home': {",
+    ].join('\n')
+    const patched = applyPatch('studio-hancom-cell-shift-arrow', source)
+    expect(patched).toContain(`import { hancomCellShiftArrow } from '${HANCOM_KEYS_MODULE}';`)
+    expect(patched).toContain(
+      'if (e.shiftKey && beforeCellShiftPos && hancomCellShiftArrow(this, beforeCellShiftPos, moveH, moveV)) {',
+    )
+    expect(patched).toContain(
+      "action === 'wordForward' ? 1 : action === 'wordBackward' ? -1 : null,",
+    )
+  })
+})
+
+describe('rhwp behind-text hit-test and multi-object delete patches', () => {
+  it('allows wrap=behindText in isMasterPageDecoration and exposes getPageTextLayout on WasmBridge', () => {
+    expect(STUDIO_PATCHES).toContain('studio-behind-text-policy')
+    expect(STUDIO_PATCHES).toContain('studio-page-text-layout-bridge')
+
+    const policySource = [
+      'export function isMasterPageDecoration(control: {',
+      '  plane?: number;',
+      '  headerFooter?: unknown;',
+      '}): boolean {',
+      '  return control.plane === 1 && !control.headerFooter;',
+      '}',
+    ].join('\n')
+    const patchedPolicy = applyPatch('studio-behind-text-policy', policySource)
+    expect(patchedPolicy).toContain(
+      "return control.plane === 1 && control.wrap !== 'behindText' && !control.headerFooter;",
+    )
+    expect(() => applyPatch('studio-behind-text-policy', 'export function other() {}')).toThrow(
+      /studio-behind-text-policy/,
+    )
+
+    const bridgeSource = [
+      "  getPageControlLayout(pageNum: number): { controls: import('./types').ControlLayoutItem[] } {",
+      "    if (!this.doc) throw new Error('문서가 로드되지 않았습니다');",
+      '    return JSON.parse(this.doc.getPageControlLayout(pageNum));',
+      '  }',
+    ].join('\n')
+    const patchedBridge = applyPatch('studio-page-text-layout-bridge', bridgeSource)
+    expect(patchedBridge).toContain('getPageTextLayout(pageNum: number)')
+    expect(patchedBridge).toContain('return JSON.parse(this.doc.getPageTextLayout(pageNum));')
+  })
+
+  it('guards hit candidates with isResolvableBodyObject and checks visible text runs in findPictureAtClick', () => {
+    expect(STUDIO_PATCHES).toContain('studio-behind-text-hit')
+    const source = [
+      'import {',
+      '  exactSelectedControlLayoutPages,',
+      '  isMasterPageDecoration,',
+      '  isNestedCellDescendantOfControl,',
+      '  isSupportedPictureControl,',
+      '  isLineControlHit,',
+      '  lineControlReference,',
+      "} from './picture-hit-policy';",
+      'export function findPictureAtClick(this: any, pageIdx: number, pageX: number, pageY: number) {',
+      '  const topLine = layout.controls',
+      '    .filter((ctrl: any) =>',
+      "        ctrl.wrap !== 'behindText' && !isMasterPageDecoration(ctrl) &&",
+      '        isLineControlHit(ctrl, pageX, pageY))',
+      '  for (const ctrl of layout.controls) {',
+      '        const inBox = pageX >= ctrl.x && pageX <= ctrl.x + ctrl.w &&',
+      '          pageY >= ctrl.y && pageY <= ctrl.y + ctrl.h;',
+      '        if (!inBox) continue;',
+      "        if (ctrl.type === 'shape') hitShapes.push(ctrl);",
+      '  }',
+      '      if (hit && (topHit === null || isAboveControl(ctrl, topHit))) {',
+      '        topHit = ctrl;',
+      '      }',
+      '    if (behindCtrls.length > 0) {',
+      '      let textHit = false;',
+      '      try {',
+      '        const ht = this.wasm.hitTest(pageIdx, pageX, pageY);',
+      '        // ht 가 유효하고 charOffset 이 텍스트 영역 안 (charOffset > 0 또는 paragraphIndex 가',
+      '        // 그림이 attach 된 빈 문단이 아님) 이면 텍스트 hit 으로 간주.',
+      '        // 보수적: ht 가 null/undefined 가 아니면 텍스트 영역으로 간주.',
+      "        if (ht && typeof ht.charOffset === 'number' && ht.charOffset > 0) {",
+      '          textHit = true;',
+      '        }',
+      '      } catch { /* hitTest 실패 시 그림 hit 허용 */ }',
+      '',
+      '      if (!textHit) {',
+      '        for (const ctrl of behindCtrls) {',
+      '          if (pageX >= ctrl.x && pageX <= ctrl.x + ctrl.w &&',
+      '              pageY >= ctrl.y && pageY <= ctrl.y + ctrl.h) {',
+      '            return { sec: ctrl.secIdx, ppi: ctrl.paraIdx, ci: ctrl.controlIdx, type: ctrl.type, cellIdx: ctrl.cellIdx, cellParaIdx: ctrl.cellParaIdx, outerTableControlIdx: ctrl.outerTableControlIdx, cellPath: ctrl.cellPath, noteRef: ctrl.noteRef, headerFooter: ctrl.headerFooter, missing: ctrl.missing, pageIndex: pageIdx };',
+      '          }',
+      '        }',
+      '      }',
+      '    }',
+      '}',
+    ].join('\n')
+    const patched = applyPatch('studio-behind-text-hit', source)
+    expect(patched).toContain(
+      `import { isResolvableBodyObject, pointHitsVisibleText } from '${HANCOM_KEYS_MODULE}';`,
+    )
+    expect(patched).toContain(
+      'pointHitsVisibleText(this.wasm.getPageTextLayout(pageIdx), pageX, pageY)',
+    )
+    expect(patched.match(/isResolvableBodyObject\(this, ctrl\)/g)?.length).toBe(4)
+  })
+
+  it('deletes every Shift+clicked object in one snapshot step in input-handler.ts', () => {
+    expect(STUDIO_PATCHES).toContain('studio-multi-object-delete')
+    const source = [
+      "import * as _picture from './input-handler-picture';",
+      '  performDelete(): void {',
+      '    if (this.cursor.isInPictureObjectSelection()) {',
+      '      const ref = this.cursor.getSelectedPictureRef();',
+      '      if (ref) {',
+      '        this.cursor.moveOutOfSelectedPicture();',
+      '        this.pictureObjectRenderer?.clear();',
+      "        this.eventBus.emit('picture-object-selection-changed', false);",
+      "        this.executeOperation({ kind: 'snapshot', operationType: 'deleteObject', operation: (wasm: WasmBridge) => {",
+      '          this.deleteObjectControl(ref);',
+      '          return this.cursor.getPosition();',
+      '        }});',
+      '      }',
+      '      return;',
+      '    }',
+      '  }',
+    ].join('\n')
+    const patched = applyPatch('studio-multi-object-delete', source)
+    expect(patched).toContain(`import { sortObjectsForDelete } from '${HANCOM_KEYS_MODULE}';`)
+    expect(patched).toContain('const refs = this.cursor.getSelectedPictureRefs();')
+    expect(patched).toContain(
+      'const targets = sortObjectsForDelete(refs.length > 0 ? refs : ref ? [ref] : []);',
+    )
+    expect(patched).toContain('for (const target of targets) {')
   })
 })

@@ -345,7 +345,8 @@ fn without_a_gate_every_format_opens() {
     bridge.enqueue_open_intent(doc("content://share/in.pdf", "in.pdf", false, true));
     let shared = svc.consume_pending_open_intent().unwrap().unwrap();
     assert_eq!(shared.format, MobileDocFormat::Pdf);
-    assert_eq!(svc.list_recent_docs().unwrap().len(), ALL_FORMATS.len());
+    // the shared file is kept and listed too
+    assert_eq!(svc.list_recent_docs().unwrap().len(), ALL_FORMATS.len() + 1);
 }
 
 #[test]

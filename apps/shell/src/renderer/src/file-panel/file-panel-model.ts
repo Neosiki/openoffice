@@ -150,3 +150,66 @@ export function stepPreviewPath(
     direction: delta < 0 ? 'up' : 'down',
   }
 }
+
+/**
+ * Resolve the next file to focus or preview after `deletedPath` is removed
+ * from `visibleFilePaths`. Prefers the row immediately following the deleted
+ * item, falling back to the preceding row when deleting the last item.
+ */
+export function nextPathAfterDelete(
+  visibleFilePaths: readonly string[],
+  deletedPath: string,
+  anchorIndex?: number,
+): FilePreviewStepResult | null {
+  const index =
+    typeof anchorIndex === 'number' &&
+    anchorIndex >= 0 &&
+    anchorIndex < visibleFilePaths.length &&
+    samePath(visibleFilePaths[anchorIndex]!, deletedPath)
+      ? anchorIndex
+      : visibleFilePaths.findIndex((path) => samePath(path, deletedPath))
+  if (index === -1) return null
+
+  const remaining: Array<{ path: string; origIndex: number }> = []
+  for (let i = 0; i < visibleFilePaths.length; i += 1) {
+    const p = visibleFilePaths[i]!
+    if (!samePath(p, deletedPath)) remaining.push({ path: p, origIndex: i })
+  }
+  if (remaining.length === 0) return null
+
+  const afterIdx = remaining.findIndex((item) => item.origIndex > index)
+  const chosenIdx = afterIdx !== -1 ? afterIdx : remaining.length - 1
+  const chosen = remaining[chosenIdx]!
+  const total = remaining.length
+  return {
+    path: chosen.path,
+    index: chosenIdx,
+    total,
+    canPrev: chosenIdx > 0,
+    canNext: chosenIdx < total - 1,
+    direction: afterIdx !== -1 ? 'down' : 'up',
+  }
+}
+
+/** Drop every entry matching `deletedPath` from a folder listing, keeping reference when unchanged. */
+export function removeFileFromListing(listing: FolderListing, deletedPath: string): FolderListing {
+  const nextFiles = listing.files.filter((entry) => !samePath(entry.path, deletedPath))
+  if (nextFiles.length === listing.files.length) return listing
+  return { ...listing, files: nextFiles }
+}
+
+/** Whether a keyboard event is the platform file-delete shortcut (Delete, or Cmd+Backspace on macOS). */
+export function isDeleteShortcut(
+  event: {
+    key: string
+    metaKey: boolean
+    ctrlKey: boolean
+    altKey: boolean
+    shiftKey: boolean
+  },
+  isMac: boolean,
+): boolean {
+  if (event.ctrlKey || event.altKey || event.shiftKey) return false
+  if (event.key === 'Delete' && !event.metaKey) return true
+  return isMac && event.metaKey && event.key === 'Backspace'
+}

@@ -26,9 +26,9 @@ import { SettingsScreen, type SettingsScreenProps } from '../src/renderer/settin
 import {
   homeCardItemsOf,
   moveCardItem,
-  setCardHidden,
   visibleCardOrder,
 } from '../src/renderer/settings/sections/homeSettingsModel'
+import { availablePage, parentPage } from '../src/renderer/settings/settingsPages'
 
 // Pin the editor registry to the base kinds (HWP, Markdown) like tests/open-gate.test.tsx, so kinds
 // other tracks register do not change the card rows and the "all editors off" rule tested here.
@@ -230,8 +230,8 @@ describe('settings: editors', () => {
   })
 })
 
-describe('settings: new documents on the home screen', () => {
-  it('moves and hides cards and writes the order and the hidden list', async () => {
+describe('settings: document types', () => {
+  it('moves types behind [Change order] and writes the order', async () => {
     const fake = fakeHost()
     setHomeRuntime(fake.host)
     const el = render()
@@ -241,7 +241,13 @@ describe('settings: new documents on the home screen', () => {
       Array.from(el.querySelectorAll('[data-testid^="home-set-card-row-"]')).map((row) =>
         row.getAttribute('data-testid'),
       )
+    // each type is named once, with its switch; the arrows come with [Change order]
+    expect(rows()).toEqual([])
+    expect(byTestId(el, 'home-set-editor-hwp')).not.toBeNull()
+    click(byTestId(el, 'settings-open-kinds'))
+    click(byTestId(el, 'settings-kinds-order'))
     expect(rows()).toEqual(['home-set-card-row-hwp', 'home-set-card-row-md'])
+    expect(byTestId(el, 'home-set-editor-hwp')).toBeNull()
 
     const hwpName = ko.homeSetEditorHwp
     const up = buttonByName(el, fill(ko.homeSetCardUp, { name: hwpName }))
@@ -252,28 +258,31 @@ describe('settings: new documents on the home screen', () => {
     expect(fake.setAppPrefs).toHaveBeenLastCalledWith({ homeKindsOrder: ['md', 'hwp'] })
     expect(rows()).toEqual(['home-set-card-row-md', 'home-set-card-row-hwp'])
 
-    const show = byTestId<HTMLInputElement>(el, 'home-set-card-show-md')
-    expect(show?.checked).toBe(true)
-    click(show)
-    await flush()
-    expect(fake.setAppPrefs).toHaveBeenLastCalledWith({ homeKindsHidden: ['md'] })
-    expect(byTestId<HTMLInputElement>(el, 'home-set-card-show-md')?.checked).toBe(false)
+    click(byTestId(el, 'settings-kinds-order'))
+    expect(rows()).toEqual([])
   })
 
-  it("keeps a turned-off editor's card values and leaves its card out of the list", async () => {
-    await updateHomePrefs({
-      editorsOff: ['markdown'],
-      homeKindsOrder: ['md', 'hwp'],
-      homeKindsHidden: ['md'],
-    })
+  it('keeps a type left out of the [+] sheet before, says so, and lists it when turned on', async () => {
+    await updateHomePrefs({ homeKindsHidden: ['md', 'future'] })
     const el = render()
     await flush()
 
-    expect(byTestId(el, 'home-set-card-row-md')).toBeNull()
-    click(byTestId(el, 'home-set-card-show-hwp'))
+    const toggle = () => byTestId<HTMLInputElement>(el, 'home-set-editor-markdown')
+    const rowText = () => toggle()?.closest('.mobile-set-row')?.textContent
+    expect(toggle()?.checked).toBe(true)
+    expect(rowText()).toContain(ko.homeSetKindsUnlisted)
+
+    click(toggle())
     await flush()
-    expect(getHomePrefs().homeKindsHidden).toEqual(['md', 'hwp'])
-    expect(getHomePrefs().homeKindsOrder).toEqual(['md', 'hwp'])
+    expect(getHomePrefs().editorsOff).toEqual(['markdown'])
+    expect(getHomePrefs().homeKindsHidden).toEqual(['md', 'future'])
+    expect(rowText()).not.toContain(ko.homeSetKindsUnlisted)
+
+    click(toggle())
+    await flush()
+    expect(getHomePrefs().editorsOff).toEqual([])
+    expect(getHomePrefs().homeKindsHidden).toEqual(['future'])
+    expect(rowText()).not.toContain(ko.homeSetKindsUnlisted)
   })
 
   it('swaps only shown cards and leaves the places of turned-off kinds alone', () => {
@@ -298,8 +307,6 @@ describe('settings: new documents on the home screen', () => {
       'hwp',
     ])
     expect(moveCardItem(all, [], shown, 'hwp', -1)).toBeNull()
-    expect(setCardHidden(['csv'], 'md', true)).toEqual(['csv', 'md'])
-    expect(setCardHidden(['csv', 'md'], 'md', false)).toEqual(['csv'])
   })
 })
 
@@ -368,6 +375,39 @@ describe('settings: storage', () => {
     )
     await flush()
     expect(fake.calls('mobile_home_clear_storage')).toEqual([{ kind: 'temp' }])
+    // an older backend that does not report received copies has no such row
+    expect(byTestId(el, 'home-set-storage-clear-received')).toBeNull()
+  })
+
+  it('shows the received copies and clears them, keeping the open document', async () => {
+    const fake = fakeHost({
+      mobile_home_storage_usage: () => ({
+        recoveryBytes: 0,
+        tempBytes: 0,
+        backupBytes: 0,
+        receivedBytes: 2048,
+      }),
+      mobile_home_clear_storage: () => ({ freedBytes: 2048 }),
+    })
+    setHomeRuntime(fake.host)
+    setActiveDocKey('doc-open')
+    const el = render()
+    await flush()
+
+    expect(byTestId(el, 'home-set-storage')?.textContent).toContain(ko.homeSetStorageReceived)
+    // nothing to clear, no button
+    expect(byTestId(el, 'home-set-storage-clear-temp')).toBeNull()
+    expect(byTestId(el, 'home-set-storage-clear-recovery')).toBeNull()
+    expect(byTestId(el, 'settings-open-storage')?.textContent).toMatch(/2.?kB/i)
+    click(byTestId(el, 'home-set-storage-clear-received'))
+    const dialog = byTestId(el, 'home-set-confirm')
+    expect(dialog?.textContent).toContain(ko.homeSetStorageClearReceivedBody)
+    click(buttonByName(dialog as HTMLElement, ko.homeSetStorageClearAction))
+    await flush()
+    expect(fake.calls('mobile_home_clear_storage')).toEqual([
+      { kind: 'received', keepDocKey: 'doc-open' },
+    ])
+    expect(fake.refreshHome).toHaveBeenCalled()
   })
 })
 
@@ -408,30 +448,155 @@ describe('settings: document folders', () => {
   })
 })
 
-describe('settings: layout', () => {
-  it('keeps the AI switch as the last row of the first card, with a runtime too', async () => {
+describe('settings: original backups', () => {
+  const backup = {
+    backupId: 'bk-1',
+    docKey: '0011223344556677',
+    originalName: 'official.hwp',
+    format: 'hwp' as const,
+    createdAt: 1700000000000,
+    sizeBytes: 4096,
+  }
+
+  it('asks before deleting one, and cancel keeps it', async () => {
+    const onDeleteBackup = vi.fn(async () => {})
+    const el = render({ backups: [backup], onDeleteBackup })
+    await flush()
+    const list = byTestId(el, 'settings-backup-list') as HTMLElement
+
+    click(buttonByName(list, '삭제'))
+    const dialog = () => byTestId(el, 'home-set-confirm')
+    expect(dialog()?.textContent).toContain('official.hwp')
+    expect(dialog()?.textContent).toContain(ko.homeSetBackupDeleteBody)
+    click(buttonByName(dialog() as HTMLElement, '취소'))
+    await flush()
+    expect(dialog()).toBeNull()
+    expect(onDeleteBackup).not.toHaveBeenCalled()
+
+    click(buttonByName(list, '삭제'))
+    click(buttonByName(dialog() as HTMLElement, '삭제'))
+    await flush()
+    expect(onDeleteBackup).toHaveBeenCalledExactlyOnceWith('bk-1')
+    expect(dialog()).toBeNull()
+  })
+})
+
+describe('settings: the first page', () => {
+  const setWidth = (width: number) => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+    window.dispatchEvent(new Event('resize'))
+  }
+  const wide = window.innerWidth
+  afterEach(() => act(() => setWidth(wide)))
+
+  it('starts with the AI switch and fits in a dozen rows that say how things stand', async () => {
     const fake = fakeHost({
       mobile_home_app_info: () => ({ version: '1.4.2', platform: 'android', osVersion: '16' }),
+      mobile_home_list_folders: () => [{ id: 'f1', name: 'Work', status: 'ok', addedAt: 1 }],
+      mobile_home_storage_usage: () => ({ recoveryBytes: 0, tempBytes: 1024, backupBytes: 0 }),
     })
     setHomeRuntime(fake.host)
-    const el = render()
+    await updateHomePrefs({ editorsOff: ['markdown'] })
+    const el = render({ prefs: { ...prefs, aiEnabled: true } })
     await flush()
 
-    const card = el.querySelector('.mobile-set-card')
-    const rows = card?.querySelectorAll(':scope > .mobile-set-row')
-    const last = rows?.[rows.length - 1]
-    expect(last?.querySelector('[data-testid="settings-ai-enabled-toggle"]')).not.toBeNull()
-    expect(card?.contains(byTestId(el, 'home-set-editor-hwp'))).toBe(true)
-    expect(card?.contains(byTestId(el, 'home-set-keep-screen-on'))).toBe(true)
+    const root = byTestId(el, 'settings-root') as HTMLElement
+    const rows = [...root.querySelectorAll<HTMLElement>('.mobile-set-row')]
+    expect(rows[0].querySelector('[data-testid="settings-ai-enabled-toggle"]')).not.toBeNull()
+    expect(rows.length).toBeLessThanOrEqual(12)
+    const text = (page: string) => byTestId(el, `settings-open-${page}`)?.textContent
+    expect(text('ai')).toContain(ko.homeSetAiNone)
+    expect(text('kinds')).toContain(fill(ko.homeSetKindsSome, { count: 2, total: 3 }))
+    expect(text('folders')).toContain(fill(ko.homeSetFoldersCount, { count: 1 }))
+    expect(text('storage')).toMatch(/1.?kB/i)
+    expect(text('about')).toContain('1.4.2')
     expect(el.querySelector('.mobile-about-ver')?.textContent).toBe('v1.4.2')
+  })
+
+  it('names the AI in use', async () => {
+    const el = render({
+      prefs: { ...prefs, aiEnabled: true },
+      aiSettings: {
+        ...aiSettings,
+        configuredProviders: { openrouter: { hasKey: true, models: [] } },
+      },
+    })
+    await flush()
+    expect(byTestId(el, 'settings-open-ai')?.textContent).toContain('OpenRouter')
+  })
+
+  it('shows one page at a time on a phone: in, one step back, out', async () => {
+    setWidth(390)
+    const onBack = vi.fn()
+    const el = render({ onBack })
+    await flush()
+    const root = byTestId(el, 'settings-root') as HTMLElement
+    const inner = byTestId(el, 'settings-inner') as HTMLElement
+    const shown = () =>
+      inner.querySelector('.m-set-page:not([hidden])')?.getAttribute('data-page-id')
+    expect([root.hidden, inner.hidden]).toEqual([false, true])
+
+    click(byTestId(el, 'settings-open-storage'))
+    expect([root.hidden, inner.hidden, shown()]).toEqual([true, false, 'storage'])
+    expect(inner.querySelector('h1')?.textContent).toBe(ko.homeSetStoragePage)
+    expect(document.activeElement).toBe(inner.querySelector('h1'))
+
+    click(byTestId(el, 'settings-open-backups'))
+    expect(shown()).toBe('backups')
+    click(buttonByName(inner, '뒤로'))
+    expect(shown()).toBe('storage')
+    click(buttonByName(inner, '뒤로'))
+    expect(root.hidden).toBe(false)
+    expect(document.activeElement).toBe(byTestId(el, 'settings-open-storage'))
+    expect(onBack).not.toHaveBeenCalled()
+    click(buttonByName(root, '뒤로'))
+    expect(onBack).toHaveBeenCalledOnce()
+  })
+
+  it('opened at a page, leaves the settings from there', async () => {
+    setWidth(390)
+    const onBack = vi.fn()
+    const el = render({ onBack, initialPage: 'backups' })
+    await flush()
+    expect(byTestId(el, 'settings-root')?.hidden).toBe(true)
+    click(buttonByName(byTestId(el, 'settings-inner') as HTMLElement, '뒤로'))
+    expect(onBack).toHaveBeenCalledOnce()
+  })
+
+  it('stands beside the open page on a wide window', async () => {
+    setWidth(1280)
+    const el = render()
+    await flush()
+    const inner = byTestId(el, 'settings-inner') as HTMLElement
+    expect(byTestId(el, 'settings-root')?.hidden).toBe(false)
+    expect(inner.hidden).toBe(false)
+    expect(byTestId(el, 'settings-open-kinds')?.getAttribute('aria-current')).toBe('true')
+    expect(buttonByName(inner, '뒤로')).toBeNull()
+    click(byTestId(el, 'settings-open-about'))
+    expect(inner.querySelector('h2')?.textContent).toBe(ko.homeSetAboutTitle)
+    expect(byTestId(el, 'settings-open-about')?.getAttribute('aria-current')).toBe('true')
   })
 
   it('hides the rows that need a client when there is no runtime', async () => {
     const el = render()
     await flush()
     expect(byTestId(el, 'home-set-folders')).toBeNull()
+    expect(byTestId(el, 'settings-open-folders')).toBeNull()
     expect(byTestId(el, 'home-set-storage')).toBeNull()
     expect(byTestId(el, 'home-set-editor-hwp')).not.toBeNull()
     expect(el.querySelector('.mobile-about-ver')?.textContent).toBe('v0.1.0')
+  })
+})
+
+describe('settings: which page shows', () => {
+  it('steps back to the page that still exists', () => {
+    const on = { aiEnabled: true, freeSolarOn: true, hasClient: true }
+    expect(availablePage('solar', on)).toBe('solar')
+    expect(availablePage('solar', { ...on, freeSolarOn: false })).toBe('ai')
+    expect(availablePage('solar', { ...on, aiEnabled: false, freeSolarOn: false })).toBe('root')
+    expect(availablePage('solar', { ...on, aiEnabled: false })).toBe('root')
+    expect(availablePage('folders', { ...on, hasClient: false })).toBe('root')
+    expect(parentPage('solar')).toBe('ai')
+    expect(parentPage('about')).toBe('root')
   })
 })

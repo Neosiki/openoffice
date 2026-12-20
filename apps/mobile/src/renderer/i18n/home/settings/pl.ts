@@ -1,15 +1,11 @@
 import type { zh } from './zh'
 
 export const pl = {
-  homeSetGeneralTitle: 'Ogólne',
-  homeSetEditorsTitle: 'Edytory',
   homeSetEditorsHint:
     'Wyłączone edytory znikają z listy nowych dokumentów. Wyłączenie wszystkich oznacza, że wszystkie są włączone.',
   homeSetEditorHwp: 'HWP',
   homeSetEditorMarkdown: 'Markdown',
   homeSetEditorPdfTools: 'Narzędzia PDF',
-  homeSetCardsTitle: 'Nowe dokumenty na ekranie głównym',
-  homeSetCardShow: 'Pokazuj {name} na ekranie głównym',
   homeSetCardUp: 'Przesuń {name} w górę',
   homeSetCardDown: 'Przesuń {name} w dół',
   homeSetKeepScreenOn: 'Nie wygaszaj ekranu podczas czytania',
@@ -28,7 +24,6 @@ export const pl = {
   homeSetFolderRemoveBody:
     'Wpisy w ostatnich i ulubionych dla plików z tego folderu (liczba: {count}) również zostaną usunięte. Same pliki zostaną.',
   homeSetBackupsTotal: 'Razem {size}',
-  homeSetStorageTitle: 'Pamięć',
   homeSetStorageRecovery: 'Kopie odzyskiwania',
   homeSetStorageTemp: 'Pliki tymczasowe',
   homeSetStorageBackups: 'Kopie oryginalnych plików HWP',
@@ -52,4 +47,45 @@ export const pl = {
   homeUpdateLatest: 'Masz najnowszą wersję.',
   homeUpdateUnknown: 'Nie można teraz sprawdzić nowej wersji.',
   homeUpdateStartFailed: 'Nie udało się otworzyć sklepu.',
+  homeRecentReceived: 'Odebrany plik',
+  homeSetStorageReceived: 'Kopie odebranych plików',
+  homeSetStorageClearReceived: 'Wyczyść kopie odebranych plików',
+  homeSetStorageClearReceivedTitle: 'Wyczyścić kopie odebranych plików?',
+  homeSetStorageClearReceivedBody:
+    'Znikną z listy ostatnich. Oryginały zostaną w aplikacji, która je wysłała. Otwarty teraz dokument zostanie zachowany.',
+  homeSetAiGroup: 'AI',
+  homeSetAiNone: 'Brak używanej AI',
+  homeSetScreenGroup: 'Ekran',
+  homeSetDocsGroup: 'Dokumenty',
+  homeSetHelpGroup: 'Pomoc i informacje',
+  homeSetKindsTitle: 'Typy dokumentów',
+  homeSetKindsAll: 'Wszystkie włączone',
+  homeSetKindsSome: 'Włączone: {count} z {total}',
+  homeSetKindsCreate: 'Typy, które można utworzyć',
+  homeSetKindsRead: 'Czytanie i narzędzia',
+  homeSetKindsReadNote:
+    'Przy otwieraniu pliku wyłączonego typu aplikacja najpierw zapyta, czy go włączyć.',
+  homeSetKindsReorder: 'Zmień kolejność',
+  homeSetKindsUnlisted: 'Brak na liście Utwórz nowy',
+  homeSetFoldersNone: 'Brak połączonych folderów',
+  homeSetFoldersCount: 'Połączone foldery: {count}',
+  homeSetStoragePage: 'Pamięć i kopie zapasowe',
+  homeSetStorageUsed: 'Zajęte: {size}',
+  homeSetStorageLead: 'Czyszczenie nie zmienia plików Twoich dokumentów.',
+  homeSetStorageClearable: 'Można wyczyścić',
+  homeSetStorageKeep: 'Kopie do przywracania',
+  homeSetStorageEmpty: 'Puste',
+  homeSetStorageReceivedNote: 'Po wyczyszczeniu znikną z ostatnich',
+  homeSetStorageRecoveryNote: 'Niezapisane zmiany',
+  homeSetBackupDeleteTitle: 'Usunąć kopię zapasową pliku {name}?',
+  homeSetBackupDeleteBody:
+    'Usuniętej kopii zapasowej nie można odzyskać. Obecny dokument pozostaje bez zmian.',
+  homeSetKeyRemoveTitle: 'Usunąć połączenie z {name}?',
+  homeSetKeyRemoveBody:
+    'Klucz zapisany na tym urządzeniu zostanie usunięty. Aby znów go używać, trzeba wpisać go ponownie.',
+  homeSetServerRemoveBody:
+    'Adres serwera i klucz zapisane na tym urządzeniu zostaną usunięte. Aby znów z niego korzystać, trzeba wpisać je ponownie.',
+  homeSetGuideTitle: 'Jak używać',
+  homeSetGuideDesc: 'Otwieranie, edycja, udostępnianie, uprawnienia',
+  homeSetAboutTitle: 'O aplikacji',
 } as const satisfies Record<keyof typeof zh, string>

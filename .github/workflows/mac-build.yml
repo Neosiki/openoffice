@@ -18,6 +18,11 @@ on:
         description: 'Existing release to attach the Mac files to (e.g. v0.12.0); empty = artifact only'
         required: false
         default: ''
+      runner:
+        description: 'Mac to build on. macos-15-intel by default: the Apple Silicon runners are seldom given out (mac-build-retry.yml). An Intel Mac cannot run the arm64 app, so that app is checked but not launched; macos-15 launches both'
+        type: choice
+        options: [macos-15-intel, macos-15]
+        default: macos-15-intel
   # a change to the Mac packaging is proved on a real Mac before it merges
   pull_request:
     branches: [main]
@@ -27,7 +32,8 @@ on:
       - apps/shell/build/**
 
 concurrency:
-  group: mac-build-${{ github.ref }}
+  # per runner, so an Intel run does not cancel an arm64 run still waiting for a Mac
+  group: mac-build-${{ github.ref }}-${{ inputs.runner || 'macos-15-intel' }}
   cancel-in-progress: true
 
 permissions:
@@ -35,10 +41,13 @@ permissions:
 
 jobs:
   build:
-    # Apple Silicon runner. Both packages are built here: the xlsx sidecar and
-    # the OCR helper are lipo fat binaries (arm64 + x86_64) shared by the two,
-    # and the Intel app is smoke-tested under Rosetta
-    runs-on: macos-15
+    # Intel runner by default: since late November 2026 the Apple Silicon pool
+    # seldom gives out a runner, and 0.14.2 shipped from this one. Both
+    # packages are built here: the xlsx sidecar and the OCR helper are lipo fat
+    # binaries (arm64 + x86_64) shared by the two, cross-built on Intel, and
+    # only the Intel app is launched. Started by hand with runner macos-15 it
+    # builds on Apple Silicon and launches both, the Intel one under Rosetta
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 90
     env:
       # package the Intel dmg/zip beside the arm64 ones (decision 0065)
@@ -190,6 +199,15 @@ jobs:
             done
             test -f "$app/Contents/Resources/wasm/hwp5_bg.wasm" || { echo "missing: hwp5_bg.wasm"; exit 1; }
             test -f "$app/Contents/Resources/wasm/print_layout_bg.wasm" || { echo "missing: print_layout_bg.wasm"; exit 1; }
+            # the bundled Python is the pack's own arch (electron-builder.cjs, PYTHON_RUNTIME_DIR);
+            # a pack whose runtime could not be prepared ships without it
+            py="$app/Contents/Resources/python/bin/python3.12"
+            if [ -f "$py" ]; then
+              lipo -archs "$py" | grep -qw "$cpu" || { echo "not $cpu: $py"; exit 1; }
+              codesign --verify --strict "$py"
+            else
+              echo "::warning::$app ships without the bundled Python"
+            fi
           done
           # each dmg names its CPU (config.dmg.artifactName)
           ls apps/shell/release/IeumOffice-*-arm64.dmg apps/shell/release/IeumOffice-*-x64.dmg
@@ -272,6 +290,12 @@ jobs:
           for pair in mac-arm64:arm64 mac:x86_64; do
             dir="${pair%%:*}"
             cpu="${pair##*:}"
+            # an Intel Mac cannot run arm64 code; that app was checked above
+            # (signature, notarization, CPU of every bundled program, update zip)
+            if [ "$cpu" = arm64 ] && [ "$(uname -m)" != arm64 ]; then
+              echo "::warning::built on an Intel Mac: the arm64 app is not launched"
+              continue
+            fi
             exe="apps/shell/release/$dir/IeumOffice.app/Contents/MacOS/IeumOffice"
             work="$RUNNER_TEMP/smoke-$cpu"
             mkdir -p "$work"

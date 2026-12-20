@@ -4,7 +4,7 @@ Beranda adalah halaman awal GenOffice: bilah navigasi di sebelah kiri; di sebela
 
 ## Navigasi bilah sisi
 
-- **Terbaru**: file yang baru saja Anda buka. Setiap baris diberi cap waktu — hari ini, kemarin, atau tanggalnya.
+- **Terbaru**: file yang baru saja Anda buka. Setiap baris diberi cap waktu — hari ini, kemarin, atau tanggalnya. Di Pengaturan → Umum, Anda dapat menyembunyikan daftar di Beranda atau menonaktifkan pencatatan. Anda juga dapat menghapus daftar di sini.
 - **Berbintang**: file yang Anda beri bintang. Arahkan kursor ke baris file lalu klik bintang untuk menambah atau menghapusnya. **Pindahkan ke grup** di menu ⋯ menyortir berkas berbintang ke grup bernama; tampilan Berbintang menyaring menurutnya.
 - **Panduan Pengguna**: membuka panduan ini.
 - **Ask AI**: panel basis pengetahuan — ajukan pertanyaan dan dapatkan jawaban yang mengutip berkas berbintang Anda (lihat di bawah).

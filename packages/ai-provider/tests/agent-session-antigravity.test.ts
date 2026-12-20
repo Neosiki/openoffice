@@ -13,7 +13,7 @@
 import { readFile } from 'node:fs/promises'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   AGENT_APP_MCP_TOOLS,
@@ -227,6 +227,12 @@ const askPermission = (toolCall) =>
   })
 
 record({ event: 'spawn', argv: process.argv.slice(2) })
+record({
+  event: 'env',
+  path: process.env.PATH ?? process.env.Path ?? '',
+  pythonNoBytecode: process.env.PYTHONDONTWRITEBYTECODE ?? null,
+  renderCmd: process.env.GOSU_RENDER_CMD ?? null,
+})
 
 const rl = createInterface({ input: process.stdin, crlfDelay: Infinity })
 rl.on('line', async (line) => {
@@ -534,5 +540,54 @@ describe('startAntigravityAgentSession', () => {
     )
     expect(events.some((e) => e.type === 'turn-done' && e.ok)).toBe(true)
     expect(events.some((e) => e.type === 'ended')).toBe(true)
+  })
+})
+
+describe('the app runtime in the program environment', () => {
+  async function envOf(
+    commandEnv: Parameters<typeof startAntigravityAgentSession>[0]['commandEnv'],
+  ): Promise<Record<string, unknown>> {
+    const projectRoot = await makeTempDir('agy-proj-')
+    const sessionDir = await makeTempDir('agy-sess-')
+    const { program, recordFile } = await makeFakeAgentAcp({ tierId: 'g1-ultra-lite-tier' })
+    const session = await startAntigravityAgentSession(
+      {
+        projectRoot,
+        sessionDir,
+        mode: 'ask-commands',
+        model: '',
+        instructions: '',
+        openDocuments: [],
+        protectedPaths: [],
+        commandEnv,
+      },
+      () => undefined,
+      { locate: async () => program, registry: null },
+    )
+    session.stop()
+    const records = (await readFile(recordFile, 'utf8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+    return records.find((record) => record.event === 'env')!
+  }
+
+  it('puts the bundled Python first on PATH with its variables and the render command', async () => {
+    const python = await makeTempDir('agy-python-')
+    const env = await envOf({
+      pathPrepend: [python],
+      vars: { PYTHONDONTWRITEBYTECODE: '1', GOSU_RENDER_CMD: '["app","--x"]' },
+      readableDirs: [python],
+    })
+    expect(String(env.path).startsWith(`${python}${delimiter}`)).toBe(true)
+    expect(env.pythonNoBytecode).toBe('1')
+    expect(env.renderCmd).toBe('["app","--x"]')
+  })
+
+  it('adds nothing when the app gives no additions', async () => {
+    const env = await envOf(undefined)
+    expect(String(env.path)).not.toContain('agy-python-')
+    expect(env.pythonNoBytecode).toBeNull()
+    expect(env.renderCmd).toBeNull()
   })
 })

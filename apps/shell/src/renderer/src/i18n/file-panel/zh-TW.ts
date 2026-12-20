@@ -20,4 +20,5 @@ export const zhTW = {
   noRecent: '沒有最近的文件',
   searching: '正在尋找…',
   quickLook: '快速預覽',
+  deleteFile: '移至資源回收筒',
 } satisfies Record<keyof typeof zh, string>

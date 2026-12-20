@@ -25,7 +25,7 @@ import { MAX_ATTACH_FILES, type AttachDownload } from './drive-attach'
 
 const DRIVE_ID_RE = /^[\w-]{1,200}$/
 
-export type DriveAttachBlockReason = 'not-connected' | 'training' | 'free-ai'
+export type DriveAttachBlockReason = 'not-connected' | 'training' | 'free-ai' | 'solar-free'
 
 export interface DrivePickerDeps {
   list: (raw: unknown, pageToken: unknown) => Promise<DriveListResult>

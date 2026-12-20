@@ -265,10 +265,15 @@ export interface HtmlPrintJob {
 /** The document whose print job pages the print dialog counts. */
 export interface PrintJobPagesRequest {
   html: string
+  /** preview-only copy with a hidden named destination at the cursor, never printed */
+  cursorHtml?: string
+  /** named destination id to locate inside the paginated PDF */
+  cursorMarkerId?: string
 }
 
 /** Every page of the print job PDF, in points; the dialog picks a range's pages out of these. */
-export type PrintJobPagesResult = { ok: true; pages: PageSize[] } | { ok: false; error: string }
+export type PrintJobPagesResult =
+  { ok: true; pages: PageSize[]; initialPage?: number } | { ok: false; error: string }
 
 export interface ImageData {
   base64: string
@@ -392,6 +397,8 @@ export interface HtmlApi {
   onAutoSaveDefaultChanged(handler: (value: AutoSaveDefault) => void): () => void
   /** AI panel text size + chat-input spellcheck (Settings → General in the shell) */
   getAiPanelPrefs(): Promise<AiPanelPrefs>
+  /** zoom (percent) a newly opened document starts at — Settings → General in the shell */
+  getDocDefaultZoom?(): Promise<number>
   setAiPanelPrefs(patch: Partial<AiPanelPrefs>): Promise<AiPanelPrefs>
   onAiPanelPrefsChanged(handler: (prefs: AiPanelPrefs) => void): () => void
   /** press on the shell chrome (tab strip is a sibling WebContentsView whose
