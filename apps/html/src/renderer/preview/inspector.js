@@ -101,34 +101,52 @@
   let slide = null
   let pressed = null
   let swallowClick = false
+  let spaceHeld = false
+  let spacePanned = false
+  let pan = null
+  let composing = false
+  let compEnter = false
+  /** a Mac keeps Cmd+H for hiding the app: replace is Ctrl+H there only */
+  const onMac = () =>
+    /Mac|iPhone|iPad|iPod/i.test(
+      (typeof navigator !== 'undefined' && (navigator.platform || navigator.userAgent)) || '',
+    )
+  const isFieldTarget = (t) =>
+    !!(t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable))
 
-  const style = document.createElement('style')
-  style.setAttribute(MARK, '')
-  style.textContent = `
-    [${MARK}-overlay] { position: fixed; pointer-events: none; z-index: 2147483646; box-sizing: border-box; border-radius: 2px; transition: none; }
-    [${MARK}-overlay="hover"] { outline: 1.5px dashed var(--gx-hover, #0f7fff); outline-offset: -1px; }
-    [${MARK}-overlay="select"] { outline: 2px solid var(--gx-select, #0f7fff); outline-offset: -1px; background: rgba(15,127,255,0.05); }
-    [${MARK}-overlay="dynamic"] { outline: 2px solid #f59e0b; outline-offset: -1px; }
-    [${MARK}-overlay="highlight"] { background: var(--gx-ai-bg); box-shadow: inset 0 -2px 0 var(--gx-ai-line); }
-    [${MARK}-label] { position: fixed; z-index: 2147483647; pointer-events: none; font: 11px/1 -apple-system, system-ui, sans-serif; color: #fff; background: var(--gx-select, #0f7fff); padding: 2px 6px; border-radius: 3px; white-space: nowrap; }
-    [${MARK}-editing] { outline: 2px solid #2563eb !important; outline-offset: -1px; }
-    [${MARK}-pin] { position: fixed; z-index: 2147483647; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--gx-select, #0f7fff); color: #fff; font: 600 11px/18px -apple-system, system-ui, sans-serif; text-align: center; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
-    [${MARK}-handle] { position: fixed; z-index: 2147483647; width: 9px; height: 9px; box-sizing: border-box; border: 1.5px solid var(--gx-select, #0f7fff); border-radius: 2px; background: #fff; pointer-events: auto; }
+  /** overlay size in the frame's own css px that reads as `n` screen px at the host's scale */
+  let ui = 1
+  const uiPx = (n) => (ui === 1 ? `${n}px` : `${Math.round(n * ui * 1e4) / 1e4}px`)
+  const chromeCss = () => `
+    [${MARK}-overlay] { position: fixed; pointer-events: none; z-index: 2147483646; box-sizing: border-box; border-radius: ${uiPx(2)}; transition: none; }
+    [${MARK}-overlay="hover"] { outline: ${uiPx(1.5)} dashed var(--gx-hover, #0f7fff); outline-offset: ${uiPx(-1)}; }
+    [${MARK}-overlay="select"] { outline: ${uiPx(2)} solid var(--gx-select, #0f7fff); outline-offset: ${uiPx(-1)}; background: rgba(15,127,255,0.05); }
+    [${MARK}-overlay="dynamic"] { outline: ${uiPx(2)} solid #f59e0b; outline-offset: ${uiPx(-1)}; }
+    [${MARK}-overlay="highlight"] { background: var(--gx-ai-bg); box-shadow: inset 0 ${uiPx(-2)} 0 var(--gx-ai-line); }
+    [${MARK}-label] { position: fixed; z-index: 2147483647; pointer-events: none; font: ${uiPx(11)}/1 -apple-system, system-ui, sans-serif; color: #fff; background: var(--gx-select, #0f7fff); padding: ${uiPx(2)} ${uiPx(6)}; border-radius: ${uiPx(3)}; white-space: nowrap; }
+    [${MARK}-editing] { outline: ${uiPx(2)} solid #2563eb !important; outline-offset: ${uiPx(-1)}; }
+    [${MARK}-pin] { position: fixed; z-index: 2147483647; min-width: ${uiPx(18)}; height: ${uiPx(18)}; padding: 0 ${uiPx(5)}; box-sizing: border-box; border-radius: ${uiPx(9)}; background: var(--gx-select, #0f7fff); color: #fff; font: 600 ${uiPx(11)}/${uiPx(18)} -apple-system, system-ui, sans-serif; text-align: center; cursor: pointer; box-shadow: 0 ${uiPx(1)} ${uiPx(3)} rgba(0,0,0,0.3); }
+    [${MARK}-handle] { position: fixed; z-index: 2147483647; width: ${uiPx(9)}; height: ${uiPx(9)}; box-sizing: border-box; border: ${uiPx(1.5)} solid var(--gx-select, #0f7fff); border-radius: ${uiPx(2)}; background: #fff; pointer-events: auto; }
     [${MARK}-handle="n"], [${MARK}-handle="s"] { cursor: ns-resize; }
     [${MARK}-handle="e"], [${MARK}-handle="w"] { cursor: ew-resize; }
     [${MARK}-handle="ne"], [${MARK}-handle="sw"] { cursor: nesw-resize; }
     [${MARK}-handle="nw"], [${MARK}-handle="se"] { cursor: nwse-resize; }
-    [${MARK}-grip] { position: fixed; z-index: 2147483647; width: 12px; height: 22px; box-sizing: border-box; border-radius: 4px; background: var(--gx-select, #0f7fff); color: #fff; font: 700 10px/22px -apple-system, system-ui, sans-serif; letter-spacing: -1px; text-align: center; cursor: grab; pointer-events: auto; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
-    [${MARK}-drop] { position: fixed; z-index: 2147483647; pointer-events: none; background: var(--gx-select, #0f7fff); border-radius: 2px; box-shadow: 0 0 0 1px #fff; }
+    [${MARK}-grip] { position: fixed; z-index: 2147483647; width: ${uiPx(12)}; height: ${uiPx(22)}; box-sizing: border-box; border-radius: ${uiPx(4)}; background: var(--gx-select, #0f7fff); color: #fff; font: 700 ${uiPx(10)}/${uiPx(22)} -apple-system, system-ui, sans-serif; letter-spacing: ${uiPx(-1)}; text-align: center; cursor: grab; pointer-events: auto; box-shadow: 0 ${uiPx(1)} ${uiPx(3)} rgba(0,0,0,0.3); }
+    [${MARK}-drop] { position: fixed; z-index: 2147483647; pointer-events: none; background: var(--gx-select, #0f7fff); border-radius: ${uiPx(2)}; box-shadow: 0 0 0 ${uiPx(1)} #fff; }
     [${MARK}-dragsrc] { opacity: 0.4 !important; }
-    [${MARK}-band] { position: fixed; z-index: 2147483647; pointer-events: none; box-sizing: border-box; border: 1px solid var(--gx-select, #0f7fff); background: rgba(15,127,255,0.08); }
+    [${MARK}-band] { position: fixed; z-index: 2147483647; pointer-events: none; box-sizing: border-box; border: ${uiPx(1)} solid var(--gx-select, #0f7fff); background: rgba(15,127,255,0.08); }
     html[${MARK}-banding], html[${MARK}-banding] * { user-select: none !important; cursor: crosshair !important; }
     html[${MARK}-dragging], html[${MARK}-dragging] * { cursor: grabbing !important; user-select: none !important; }
     [${MARK}-hover-cursor="text"] { cursor: text !important; }
     [${MARK}-hover-cursor="move"] { cursor: move !important; }
     html[${MARK}-resizing], html[${MARK}-resizing] * { user-select: none !important; }
     html[${MARK}-sliding], html[${MARK}-sliding] * { cursor: move !important; user-select: none !important; }
+    html[${MARK}-pan], html[${MARK}-pan] * { cursor: grab !important; user-select: none !important; }
+    html[${MARK}-panning], html[${MARK}-panning] * { cursor: grabbing !important; user-select: none !important; }
   `
+  const style = document.createElement('style')
+  style.setAttribute(MARK, '')
+  style.textContent = chromeCss()
   document.documentElement.appendChild(style)
 
   const overlay = (kind) => {
@@ -177,8 +195,8 @@
     box.style.display = 'block'
     box.style.left = `${r.left}px`
     box.style.top = `${r.top}px`
-    box.style.width = `${Math.max(r.width, 2)}px`
-    box.style.height = `${Math.max(r.height, 2)}px`
+    box.style.width = `${Math.max(r.width, 2 * ui)}px`
+    box.style.height = `${Math.max(r.height, 2 * ui)}px`
   }
   const rectFor = (el) => (el && el.isConnected ? el.getBoundingClientRect() : null)
   const place = (box, el) => applyBoxRect(box, el, rectFor(el))
@@ -198,7 +216,7 @@
     label.textContent = describe(el)
     label.style.display = 'block'
     label.style.left = `${Math.max(0, r.left)}px`
-    label.style.top = `${r.top >= 18 ? r.top - 18 : r.bottom + 2}px`
+    label.style.top = `${r.top >= 18 * ui ? r.top - 18 * ui : r.bottom + 2 * ui}px`
   }
   const isOwn = (el) => !!(el && el.closest && el.closest(`[${MARK}]`))
   const sidOf = (el) => {
@@ -319,8 +337,8 @@
       return
     }
     pin.style.display = 'block'
-    pin.style.left = `${Math.max(0, r.right - 9)}px`
-    pin.style.top = `${Math.max(0, r.top - 9)}px`
+    pin.style.left = `${Math.max(0, r.right - 9 * ui)}px`
+    pin.style.top = `${Math.max(0, r.top - 9 * ui)}px`
   }
   // the hover box is fixed-position: without re-hit-testing under the pointer it stays put while the page scrolls under it
   let pointer = null
@@ -380,7 +398,7 @@
     const ys = { n: r.top, s: r.bottom, e: r.top + r.height / 2, w: r.top + r.height / 2 }
     for (const { dir, el: h } of handles) {
       // a mid-edge handle on a tiny side would sit on top of the corner handles
-      const tinySide = dir === 'n' || dir === 's' ? r.width < 30 : r.height < 14
+      const tinySide = dir === 'n' || dir === 's' ? r.width < 30 * ui : r.height < 14 * ui
       if (dir.length === 1 && tinySide) {
         h.style.display = 'none'
         continue
@@ -388,8 +406,8 @@
       const x = dir.includes('w') ? xs.w : dir.includes('e') ? xs.e : xs.n
       const y = dir.includes('n') ? ys.n : dir.includes('s') ? ys.s : ys.e
       h.style.display = 'block'
-      h.style.left = `${x - 4.5}px`
-      h.style.top = `${y - 4.5}px`
+      h.style.left = `${x - 4.5 * ui}px`
+      h.style.top = `${y - 4.5 * ui}px`
     }
   }
   /** drag grip beside the left edge; below the box when the element hugs the viewport edge, inside as a last resort.
@@ -412,15 +430,15 @@
       return
     }
     grip.style.display = 'block'
-    if (r.left >= 16) {
-      grip.style.left = `${r.left - 15}px`
-      grip.style.top = `${Math.max(0, r.top + r.height / 2 - 11)}px`
-    } else if (r.bottom + 26 <= window.innerHeight) {
+    if (r.left >= 16 * ui) {
+      grip.style.left = `${r.left - 15 * ui}px`
+      grip.style.top = `${Math.max(0, r.top + r.height / 2 - 11 * ui)}px`
+    } else if (r.bottom + 26 * ui <= window.innerHeight) {
       grip.style.left = `${Math.max(0, r.left)}px`
-      grip.style.top = `${r.bottom + 3}px`
+      grip.style.top = `${r.bottom + 3 * ui}px`
     } else {
-      grip.style.left = `${r.left + 3}px`
-      grip.style.top = `${Math.max(0, r.top + 3)}px`
+      grip.style.left = `${r.left + 3 * ui}px`
+      grip.style.top = `${Math.max(0, r.top + 3 * ui)}px`
     }
   }
   const refresh = (geometryOnly = false) => {
@@ -590,13 +608,53 @@
     // no children, or block children (an <li> with a nested list): its single direct run still edits on its own
     return directTextNodes(el).length === 1 ? 'text' : null
   }
-  /** inner HTML as the source would carry it: the preview's own data-gx-sid markers stripped */
-  const innerSource = (el) => {
+  /** a copy of the element with the preview's own data-gx-sid markers stripped */
+  const sourceClone = (el) => {
     const clone = el.cloneNode(true)
     clone.removeAttribute(`${MARK}-hover-cursor`)
     for (const n of clone.querySelectorAll(`[${SID}], [${MARK}-hover-cursor]`)) {
       n.removeAttribute(SID)
       n.removeAttribute(`${MARK}-hover-cursor`)
+    }
+    return clone
+  }
+  /** inner HTML as the source would carry it: the preview's own data-gx-sid markers stripped */
+  const innerSource = (el) => sourceClone(el).innerHTML
+  /** how many <br> end the content (empty text nodes between them do not count) */
+  const trailingBreaks = (root) => {
+    let n = 0
+    let cur = root.lastChild
+    while (cur) {
+      if (cur.nodeType === 3 && cur.textContent === '') {
+        cur = cur.previousSibling
+        continue
+      }
+      if (cur.nodeType === 1 && cur.tagName === 'BR') {
+        n++
+        cur = cur.previousSibling
+        continue
+      }
+      break
+    }
+    return n
+  }
+  /** the edited element's HTML without the trailing filler <br> the browser keeps for the caret */
+  const committedInnerSource = (el, before) => {
+    const clone = sourceClone(el)
+    let beforeBreaks
+    try {
+      const t = document.createElement('template')
+      t.innerHTML = before || ''
+      beforeBreaks = trailingBreaks(t.content)
+    } catch {
+      beforeBreaks = 0
+    }
+    const afterBreaks = trailingBreaks(clone)
+    // one trailing <br> next to another is the browser's caret filler, not typed content
+    if (afterBreaks >= 2 && afterBreaks > beforeBreaks) {
+      let last = clone.lastChild
+      while (last && last.nodeType === 3 && last.textContent === '') last = last.previousSibling
+      if (last) last.remove()
     }
     return clone.innerHTML
   }
@@ -628,6 +686,11 @@
       index: node ? textNodeIndex(el, node) : -1,
       before: node ? node.textContent : innerSource(el),
       rawBefore: el.innerHTML,
+      // a text-mode element with child elements holds block children (e.g. <li> with a list):
+      // a line break stays a space there, never a <br> next to blocks
+      blockChildren: mode === 'text' && el.children.length > 0,
+      // read before contenteditable is set: the browser may force its own white-space on it
+      whiteSpace: window.getComputedStyle(el).whiteSpace,
     }
     el.setAttribute(`${MARK}-editing`, '')
     // not plaintext-only: Chromium forces white-space: pre-wrap on it (past any stylesheet),
@@ -652,70 +715,223 @@
   }
   const finishEdit = (commit) => {
     if (!editing) return
-    const { el, mode, node, index, before, rawBefore } = editing
+    const { el, mode, node, index, before, rawBefore, blockChildren } = editing
     editing = null
+    compEnter = false
     el.removeAttribute('contenteditable')
     el.removeAttribute(`${MARK}-editing`)
+    // a run that gained a <br> is rich text now: it goes out as the whole inner HTML
+    const converted = mode === 'text' && !blockChildren && el.children.length > 0
+    if (mode === 'html' || converted) {
+      const rawAfter = converted ? '' : innerSource(el)
+      const html = committedInnerSource(el, converted ? '' : before)
+      const changed = converted || rawAfter !== before
+      const commits = commit && changed && html !== before
+      if (commits) {
+        post({ type: 'gx:htmlEditCommit', sid: sidOf(el), html })
+        // the host drops its text selection when it re-selects after the commit: a range still
+        // selected in the run goes out again so bold / italic right after typing wrap it
+        postTextSelection()
+      } else {
+        // an unchanged run is left untouched (rewriting it would collapse the selection)
+        if (changed) el.innerHTML = rawBefore
+        post({ type: 'gx:textEditCancel' })
+      }
+      refresh()
+      return
+    }
     // contenteditable may have split/merged text nodes; read the element's direct text again
-    const after =
-      mode === 'text'
-        ? Array.from(el.childNodes)
-            .filter((n) => n.nodeType === 3)
-            .map((n) => n.textContent)
-            .join('')
-        : innerSource(el)
+    const after = Array.from(el.childNodes)
+      .filter((n) => n.nodeType === 3)
+      .map((n) => n.textContent)
+      .join('')
     if (commit && after !== before) {
-      if (mode === 'text')
-        post({ type: 'gx:textEditCommit', sid: sidOf(el), textNodeIndex: index, newText: after })
-      else post({ type: 'gx:htmlEditCommit', sid: sidOf(el), html: after })
-      // the host drops its text selection when it re-selects after the commit: a range still
-      // selected in the run goes out again so bold / italic right after typing wrap it
+      post({ type: 'gx:textEditCommit', sid: sidOf(el), textNodeIndex: index, newText: after })
       postTextSelection()
     } else {
-      // an unchanged run is left untouched (rewriting it would collapse the selection)
-      if (after !== before) {
-        if (mode === 'text' && node.isConnected) node.textContent = before
-        else if (mode === 'html') el.innerHTML = rawBefore
-      }
+      if (after !== before && node.isConnected) node.textContent = before
       post({ type: 'gx:textEditCancel' })
     }
     refresh()
   }
 
+  // ---- layout px helpers: a scaled (transform / zoom) ancestor makes screen px differ from layout px ----
+  const numPx = (v) => {
+    const n = parseFloat(v)
+    return Number.isFinite(n) ? n : 0
+  }
+  /** the element or an ancestor is rotated / skewed: its bounding rect is no scale measure */
+  const hasRotation = (el) => {
+    for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {
+      const t = window.getComputedStyle(cur).transform
+      if (t && t !== 'none') {
+        if (/^matrix\(/.test(t)) {
+          const n = t.slice(7, -1).split(',').map(Number)
+          if (n.length === 6 && (Math.abs(n[1]) > 1e-4 || Math.abs(n[2]) > 1e-4)) return true
+        } else if (/^matrix3d\(/.test(t)) {
+          const n = t.slice(9, -1).split(',').map(Number)
+          if (n.length === 16 && [1, 2, 4, 6, 8, 9].some((i) => Math.abs(n[i]) > 1e-4)) return true
+        } else if (/(rotate[XYZ3]?|skew[XYZ]?)\(/.test(t)) {
+          // a non-browser computed style keeps the function string as written
+          return true
+        }
+      }
+      if (cur === document.documentElement) break
+    }
+    return false
+  }
+  /** screen px per layout px at el: 1 when unscaled, unlaid or rotated; 0 and rotation are guarded */
+  const screenScale = (el) => {
+    if (!el || !el.isConnected) return 1
+    const cs = window.getComputedStyle(el)
+    // svg has no offsetWidth: its computed css size is the layout size
+    const w = el.offsetWidth || numPx(cs.width)
+    const h = el.offsetHeight || numPx(cs.height)
+    const r = el.getBoundingClientRect()
+    if (!(w > 0) || !(h > 0) || !(r.width > 0) || !(r.height > 0)) return 1
+    const sx = r.width / w
+    const sy = r.height / h
+    if (!Number.isFinite(sx) || !Number.isFinite(sy) || sx <= 0 || sy <= 0) return 1
+    if (Math.abs(sx - sy) > 0.02 * Math.max(sx, sy)) return 1
+    if (hasRotation(el)) return 1
+    return sx
+  }
+  /** the element's own layout box in layout px (border box for HTML, computed size for svg) */
+  const layoutBox = (el) => {
+    const cs = window.getComputedStyle(el)
+    const svg = el.tagName.toLowerCase() === 'svg'
+    let width = el.offsetWidth
+    let height = el.offsetHeight
+    if (svg || !(width > 0)) {
+      const v = parseFloat(cs.width)
+      if (Number.isFinite(v) && v > 0) width = v
+    }
+    if (svg || !(height > 0)) {
+      const v = parseFloat(cs.height)
+      if (Number.isFinite(v) && v > 0) height = v
+    }
+    if (!(width > 0) || !(height > 0)) {
+      const r = el.getBoundingClientRect()
+      const s = screenScale(el)
+      if (!(width > 0)) width = r.width / s
+      if (!(height > 0)) height = r.height / s
+    }
+    return { width: width || 0, height: height || 0 }
+  }
+  /** inline width / height that give el a border box of width x height layout px (honours box-sizing) */
+  const boxStyleSize = (el, width, height) => {
+    const cs = window.getComputedStyle(el)
+    if (el.tagName.toLowerCase() === 'svg' || cs.boxSizing === 'border-box')
+      return { width, height }
+    return {
+      width:
+        width -
+        numPx(cs.paddingLeft) -
+        numPx(cs.paddingRight) -
+        numPx(cs.borderLeftWidth) -
+        numPx(cs.borderRightWidth),
+      height:
+        height -
+        numPx(cs.paddingTop) -
+        numPx(cs.paddingBottom) -
+        numPx(cs.borderTopWidth) -
+        numPx(cs.borderBottomWidth),
+    }
+  }
+
+  // ---- pan: hold Space + left drag, or middle-button drag on a deck. Travel goes out in screen px. ----
+  const panPointer = (e) => [
+    typeof e.screenX === 'number' ? e.screenX : e.clientX,
+    typeof e.screenY === 'number' ? e.screenY : e.clientY,
+  ]
+  const beginPan = (e, kind) => {
+    const [x, y] = panPointer(e)
+    pan = { kind, x, y, scrollsPage: kind === 'space' && !deckSlides() }
+    if (kind === 'space') spacePanned = true
+    // the click that follows this gesture belongs to the pan, not to what is under it
+    swallowClick = true
+    document.documentElement.setAttribute(`${MARK}-panning`, '')
+    post({ type: 'gx:pan', phase: 'start', dx: 0, dy: 0 })
+  }
+  const movePan = (e) => {
+    if (!pan) return
+    const [x, y] = panPointer(e)
+    const dx = x - pan.x
+    const dy = y - pan.y
+    if (!dx && !dy) return
+    pan.x = x
+    pan.y = y
+    if (pan.scrollsPage) window.scrollBy(-dx, -dy)
+    post({ type: 'gx:pan', phase: 'move', dx, dy })
+  }
+  const endPan = () => {
+    if (!pan) return
+    pan = null
+    document.documentElement.removeAttribute(`${MARK}-panning`)
+    if (spaceHeld) document.documentElement.setAttribute(`${MARK}-pan`, '')
+    post({ type: 'gx:pan', phase: 'end', dx: 0, dy: 0 })
+  }
+  const armSpace = () => {
+    if (spaceHeld) return
+    spaceHeld = true
+    spacePanned = false
+    document.documentElement.setAttribute(`${MARK}-pan`, '')
+  }
+  const releaseSpace = () => {
+    if (!spaceHeld) return
+    spaceHeld = false
+    document.documentElement.removeAttribute(`${MARK}-pan`)
+    if (pan && pan.kind === 'space') endPan()
+  }
+  const stopPanAndSpace = () => {
+    if (pan) endPan()
+    if (spaceHeld) {
+      spaceHeld = false
+      spacePanned = false
+      document.documentElement.removeAttribute(`${MARK}-pan`)
+    }
+  }
+  const spaceStep = () => Math.max(1, Math.round(window.innerHeight * 0.9))
+
   // ---- resize handles: live inline width / height, committed by the host as one set_style ----
   const KEEP_RATIO = new Set(['IMG', 'VIDEO', 'IFRAME', 'CANVAS', 'SVG', 'PICTURE'])
   for (const { dir, el: h } of handles) {
     h.addEventListener('pointerdown', (e) => {
-      if (!selected || e.button !== 0) return
+      if (!selected || e.button !== 0 || spaceHeld || pan) return
       e.preventDefault()
       e.stopPropagation()
-      const r = selected.getBoundingClientRect()
+      const box = layoutBox(selected)
       resizing = {
         dir,
         el: selected,
         x: e.clientX,
         y: e.clientY,
-        w: r.width,
-        h: r.height,
-        ratio: KEEP_RATIO.has(selected.tagName) && r.height > 0 ? r.width / r.height : null,
+        w: box.width,
+        h: box.height,
+        scale: screenScale(selected),
+        ratio: KEEP_RATIO.has(selected.tagName) && box.height > 0 ? box.width / box.height : null,
         moved: false,
         before: { width: selected.style.width, height: selected.style.height },
       }
-      h.setPointerCapture(e.pointerId)
+      if (h.setPointerCapture) h.setPointerCapture(e.pointerId)
       document.documentElement.setAttribute(`${MARK}-resizing`, '')
       post({ type: 'gx:drag', active: true })
     })
     h.addEventListener('pointermove', (e) => {
       if (!resizing || resizing.dir !== dir) return
-      const { el, x, y, w, ratio } = resizing
+      const { el, x, y, w, ratio, scale } = resizing
       const sx = dir.includes('e') ? 1 : dir.includes('w') ? -1 : 0
       const sy = dir.includes('s') ? 1 : dir.includes('n') ? -1 : 0
-      let nw = Math.max(8, w + sx * (e.clientX - x))
-      let nh = Math.max(8, resizing.h + sy * (e.clientY - y))
+      // pointer travel is screen px: take it back to the element's own layout px
+      const dx = (e.clientX - x) / (scale || 1)
+      const dy = (e.clientY - y) / (scale || 1)
+      let nw = Math.max(8, w + sx * dx)
+      let nh = Math.max(8, resizing.h + sy * dy)
       if (ratio && sx && sy) nh = nw / ratio
       resizing.moved = true
-      if (sx) el.style.width = `${Math.round(nw)}px`
-      if (sy || (ratio && sx)) el.style.height = `${Math.round(nh)}px`
+      const box = boxStyleSize(el, Math.max(0, nw), Math.max(0, nh))
+      if (sx) el.style.width = `${Math.max(0, Math.round(box.width))}px`
+      if (sy || (ratio && sx)) el.style.height = `${Math.max(0, Math.round(box.height))}px`
       refresh()
     })
     const finish = (e) => {
@@ -803,15 +1019,15 @@
     const { rect: r, position, horizontal } = target
     dropBar.style.display = 'block'
     if (horizontal) {
-      dropBar.style.left = `${(position === 'before' ? r.left : r.right) - 1.5}px`
+      dropBar.style.left = `${(position === 'before' ? r.left : r.right) - 1.5 * ui}px`
       dropBar.style.top = `${r.top}px`
-      dropBar.style.width = '3px'
-      dropBar.style.height = `${Math.max(r.height, 4)}px`
+      dropBar.style.width = `${3 * ui}px`
+      dropBar.style.height = `${Math.max(r.height, 4 * ui)}px`
     } else {
       dropBar.style.left = `${r.left}px`
-      dropBar.style.top = `${(position === 'before' ? r.top : r.bottom) - 1.5}px`
-      dropBar.style.width = `${Math.max(r.width, 4)}px`
-      dropBar.style.height = '3px'
+      dropBar.style.top = `${(position === 'before' ? r.top : r.bottom) - 1.5 * ui}px`
+      dropBar.style.width = `${Math.max(r.width, 4 * ui)}px`
+      dropBar.style.height = `${3 * ui}px`
     }
   }
   const endDrag = (commit) => {
@@ -844,9 +1060,53 @@
     }
     return false
   }
+  // ---- pan gestures: left drag while Space is held (any page), middle drag on a deck only ----
   document.addEventListener(
     'mousedown',
     (e) => {
+      if (mode !== 'inspect' || editing || isFieldTarget(e.target)) return
+      if (e.button === 0 && spaceHeld) {
+        e.preventDefault()
+        e.stopPropagation()
+        beginPan(e, 'space')
+        return
+      }
+      if (e.button === 1 && deckSlides()) {
+        // other pages keep the browser's middle-button autoscroll
+        e.preventDefault()
+        e.stopPropagation()
+        beginPan(e, 'middle')
+      }
+    },
+    true,
+  )
+  document.addEventListener(
+    'mousemove',
+    (e) => {
+      if (!pan) return
+      e.preventDefault()
+      // the button was released outside the frame and its mouseup never reached us
+      if (pan.kind === 'space' && !(e.buttons & 1)) return endPan()
+      if (pan.kind === 'middle' && !(e.buttons & 4)) return endPan()
+      movePan(e)
+    },
+    true,
+  )
+  document.addEventListener(
+    'mouseup',
+    (e) => {
+      if (!pan) return
+      if (pan.kind === 'space' && e.button !== 0) return
+      if (pan.kind === 'middle' && e.button !== 1) return
+      e.preventDefault()
+      endPan()
+    },
+    true,
+  )
+  document.addEventListener(
+    'mousedown',
+    (e) => {
+      if (spaceHeld || pan) return
       pressed = null
       if (!selecting() || editing || e.button !== 0 || !selected) return
       if (e.target === grip) {
@@ -882,23 +1142,24 @@
   const beginSlide = (el, x) => {
     const parent = el.parentElement
     if (!parent) return false
+    const scale = screenScale(el)
     const pc = window.getComputedStyle(parent)
     const pr = parent.getBoundingClientRect()
-    const contentLeft = pr.left + parseFloat(pc.borderLeftWidth) + parseFloat(pc.paddingLeft)
-    const contentW = parent.clientWidth - parseFloat(pc.paddingLeft) - parseFloat(pc.paddingRight)
+    const padL = numPx(pc.paddingLeft)
+    const contentW = parent.clientWidth - padL - numPx(pc.paddingRight)
     const avail = Math.max(0, contentW - el.offsetWidth)
     if (avail <= 0) return false
+    const contentLeft = pr.left + (numPx(pc.borderLeftWidth) + padL) * scale
     // rotation / flip keep the center: the layout left is the visual center minus half the layout width
     const r = el.getBoundingClientRect()
-    const start = Math.min(
-      avail,
-      Math.max(0, r.left + r.width / 2 - el.offsetWidth / 2 - contentLeft),
-    )
+    const center = (r.left + r.width / 2 - contentLeft) / (scale || 1)
+    const start = Math.min(avail, Math.max(0, center - el.offsetWidth / 2))
     slide = {
       el,
       x,
       start,
       avail,
+      scale,
       moved: false,
       before: {
         display: el.style.display,
@@ -913,12 +1174,14 @@
   }
   const applySlide = (styles) => setInline(slide.el, styles)
   const moveSlide = (clientX) => {
-    const { start, avail, x } = slide
-    const ml = Math.min(avail, Math.max(0, start + clientX - x))
+    const { start, avail, x, scale } = slide
+    const ml = Math.min(avail, Math.max(0, start + (clientX - x) / (scale || 1)))
+    // snapping is a distance on screen: 8 screen px in the element's own layout px
+    const snap = (SNAP_PX * ui) / (scale || 1)
     slide.moved = true
-    if (ml <= SNAP_PX) applySlide(alignStyles('left'))
-    else if (Math.abs(ml - avail / 2) <= SNAP_PX) applySlide(alignStyles('center'))
-    else if (avail - ml <= SNAP_PX) applySlide(alignStyles('right'))
+    if (ml <= snap) applySlide(alignStyles('left'))
+    else if (Math.abs(ml - avail / 2) <= snap) applySlide(alignStyles('center'))
+    else if (avail - ml <= snap) applySlide(alignStyles('right'))
     else
       applySlide({ display: 'block', 'margin-left': `${Math.round(ml)}px`, 'margin-right': 'auto' })
     refresh()
@@ -956,13 +1219,13 @@
         drag.target = dropTargetAt(e.clientX, e.clientY)
         showDrop(drag.target)
         // keep the page moving when the pointer rides an edge of the viewport
-        const edge = 32
-        if (e.clientY < edge) window.scrollBy(0, -12)
-        else if (e.clientY > window.innerHeight - edge) window.scrollBy(0, 12)
+        const edge = 32 * ui
+        if (e.clientY < edge) window.scrollBy(0, -12 * ui)
+        else if (e.clientY > window.innerHeight - edge) window.scrollBy(0, 12 * ui)
         return
       }
       if (!pressed || !(e.buttons & 1)) return
-      if (Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < DRAG_START_PX) return
+      if (Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < DRAG_START_PX * ui) return
       const { x, y, grip: fromGrip } = pressed
       pressed = null
       if (!selected || !selected.isConnected) return
@@ -1029,7 +1292,7 @@
     'mousemove',
     (e) => {
       pointer = { x: e.clientX, y: e.clientY }
-      if (!selecting() || editing || drag || resizing || slide) {
+      if (!selecting() || editing || drag || resizing || slide || spaceHeld || pan) {
         pendingHover = null
         return setCursor(null)
       }
@@ -1049,11 +1312,13 @@
     setCursor(null)
     hover(null)
     pressed = null
+    stopPanAndSpace()
     if (drag) {
       drag.target = null
       showDrop(null)
     }
   })
+  window.addEventListener('blur', () => stopPanAndSpace())
   document.addEventListener(
     'click',
     (e) => {
@@ -1147,29 +1412,97 @@
     if (msg) post(msg)
   }
   document.addEventListener('selectionchange', postTextSelection, true)
-  // Chromium turns a typed '\n' into <br>/<div> where white-space collapses: feed it (and pasted
-  // whitespace runs) as the single space it would collapse to anyway
-  const plainFor = (el, text) =>
-    /^(normal|nowrap)$/.test(window.getComputedStyle(el).whiteSpace)
-      ? text.replace(/\s+/g, ' ')
-      : text
+  // Where white-space collapses the element shows a newline as a space; where it is preserved
+  // (pre, pre-wrap, pre-line) the '\n' stays as it is. Pasted whitespace runs collapse to a space.
+  const collapsesSpace = (ws) => !ws || /^(normal|nowrap)$/.test(ws)
+  const plainFor = (ws, text) => (collapsesSpace(ws) ? text.replace(/\s+/g, ' ') : text)
+  const composingEnter = (e) => !!(e.isComposing || composing || compEnter)
+  let insertingBreak = false
+  /** put a node at the caret of el (no editor command available: tests / minimal engines) */
+  const insertAtCaret = (el, node) => {
+    const sel = window.getSelection()
+    if (!sel || sel.rangeCount === 0) return false
+    const range = sel.getRangeAt(0)
+    if (!el.contains(range.commonAncestorContainer)) return false
+    range.deleteContents()
+    range.insertNode(node)
+    range.setStartAfter(node)
+    range.collapse(true)
+    sel.removeAllRanges()
+    sel.addRange(range)
+    return true
+  }
+  /** plain text at the caret: the native command when there is one so undo covers it */
+  const insertPlainText = (el, text) => {
+    if (typeof document.execCommand === 'function') {
+      try {
+        if (document.execCommand('insertText', false, text)) return
+      } catch {
+        // fall through to the range insertion
+      }
+    }
+    insertAtCaret(el, document.createTextNode(text))
+  }
+  /** a real <br> at the caret where white-space collapses (native so undo covers it) */
+  const insertRealBreak = (el) => {
+    if (typeof document.execCommand === 'function') {
+      insertingBreak = true
+      try {
+        if (document.execCommand('insertLineBreak')) return
+      } catch {
+        // fall through to the range insertion
+      } finally {
+        insertingBreak = false
+      }
+    }
+    // no editor command: put the <br> in at the range and add the caret filler the browser
+    // would keep after a trailing break
+    const br = document.createElement('br')
+    if (!insertAtCaret(el, br)) return
+    let next = br.nextSibling
+    while (next && next.nodeType === 3 && next.textContent === '') next = next.nextSibling
+    if (!next && br.parentNode)
+      br.parentNode.insertBefore(document.createElement('br'), br.nextSibling)
+  }
+  document.addEventListener(
+    'compositionstart',
+    () => {
+      composing = true
+      compEnter = false
+    },
+    true,
+  )
+  document.addEventListener(
+    'compositionend',
+    () => {
+      composing = false
+    },
+    true,
+  )
   document.addEventListener(
     'beforeinput',
     (e) => {
-      if (!editing || e.target !== editing.el) return
+      if (!editing || e.target !== editing.el || insertingBreak) return
       const t = e.inputType
       if (t.startsWith('format') || t === 'insertHorizontalRule' || t === 'insertLink') {
         e.preventDefault()
       } else if (t === 'insertParagraph' || t === 'insertLineBreak') {
         e.preventDefault()
-        document.execCommand('insertText', false, plainFor(editing.el, '\n'))
+        // the Enter that ends an IME composition commits the text, never a line break
+        if (composingEnter(e)) {
+          compEnter = false
+          return
+        }
+        const el = editing.el
+        if (!editing.blockChildren && collapsesSpace(editing.whiteSpace)) insertRealBreak(el)
+        else insertPlainText(el, plainFor(editing.whiteSpace, '\n'))
       } else if (
         e.dataTransfer &&
         (t === 'insertFromPaste' || t === 'insertFromDrop' || t === 'insertReplacementText')
       ) {
         e.preventDefault()
-        const text = plainFor(editing.el, e.dataTransfer.getData('text/plain'))
-        if (text) document.execCommand('insertText', false, text)
+        const text = plainFor(editing.whiteSpace, e.dataTransfer.getData('text/plain'))
+        if (text) insertPlainText(editing.el, text)
       }
     },
     true,
@@ -1179,6 +1512,10 @@
   // Window capture runs ahead of the page's own key listeners (a slide deck turning the page on
   // Space or an arrow): every key typed into an open text edit, and every key the inspector turns
   // into a command, stops here so the page never acts on it. Typing itself is not prevented.
+  const hasTextRange = () => {
+    const sel = window.getSelection()
+    return !!(sel && sel.rangeCount > 0 && !sel.isCollapsed)
+  }
   window.addEventListener(
     'keydown',
     (e) => {
@@ -1189,13 +1526,56 @@
         if (ev.altKey || ev.isComposing) return ''
         const m = /^Key([A-Z])$/.exec(ev.code || '')
         if (m) return m[1].toLowerCase()
-        return { ㅠ: 'b', ㅑ: 'i', ㅋ: 'z', ㅛ: 'y', ㅏ: 'k' }[ev.key] || ''
+        return (
+          {
+            ㅠ: 'b',
+            ㅑ: 'i',
+            ㅋ: 'z',
+            ㅛ: 'y',
+            ㅏ: 'k',
+            ㅊ: 'c',
+            ㅌ: 'x',
+            ㅍ: 'v',
+            ㅇ: 'd',
+            ㄹ: 'f',
+            ㅗ: 'h',
+          }[ev.key] || ''
+        )
       }
       if (editing) {
         e.stopPropagation()
         editKeys.add(e.code)
         const mod = (e.metaKey || e.ctrlKey) && !e.altKey
+        if (e.isComposing || composing || e.keyCode === 229) {
+          // the Enter that ends a Korean composition commits the text, never a line break
+          if (e.key === 'Enter' && !mod) compEnter = true
+          return
+        }
+        compEnter = false
         const editLetter = shortcutLetter(e)
+        // host commands commit the open edit first, then go out; a composition in progress ignores them
+        if (e.key === 'F5') {
+          e.preventDefault()
+          finishEdit(true)
+          const command =
+            mode === 'browse'
+              ? 'present'
+              : e.ctrlKey || e.shiftKey || e.metaKey
+                ? 'presentHere'
+                : 'present'
+          post({ type: 'gx:keyCommand', command })
+          return
+        }
+        if (
+          mod &&
+          !e.shiftKey &&
+          (editLetter === 'f' || (editLetter === 'h' && (e.ctrlKey || (e.metaKey && !onMac()))))
+        ) {
+          e.preventDefault()
+          finishEdit(true)
+          post({ type: 'gx:keyCommand', command: editLetter === 'f' ? 'find' : 'replace' })
+          return
+        }
         if (e.key === 'Escape') {
           // Esc = commit the text and return to the selected state (typed input is not lost, as in
           // Slides); an unchanged run goes out as a cancel and produces no history step
@@ -1223,9 +1603,40 @@
         else endSlide(false)
         return
       }
-      const inField =
-        e.target &&
-        (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable)
+      const inField = isFieldTarget(e.target)
+      // F5 toggles presenting from anywhere in the frame (browse relays it as plain present)
+      if (e.key === 'F5') {
+        e.preventDefault()
+        e.stopPropagation()
+        const command =
+          mode === 'browse'
+            ? 'present'
+            : e.ctrlKey || e.shiftKey || e.metaKey
+              ? 'presentHere'
+              : 'present'
+        post({ type: 'gx:keyCommand', command })
+        return
+      }
+      const isSpaceKey = e.key === ' ' || e.code === 'Space' || e.key === 'Spacebar'
+      if (mode === 'inspect' && !inField && isSpaceKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const onDeck = !!deckSlides()
+        if (onDeck) e.stopPropagation()
+        if (!onDeck && e.shiftKey && !drag && !slide && !resizing) {
+          // Shift+Space pages up on an ordinary page, as the browser does
+          e.preventDefault()
+          if (!e.repeat) window.scrollBy(0, -spaceStep())
+          return
+        }
+        if (!drag && !slide && !resizing) {
+          e.preventDefault()
+          if (!e.repeat) armSpace()
+          return
+        }
+        if (onDeck) {
+          e.preventDefault()
+          return
+        }
+      }
       const mod = (e.metaKey || e.ctrlKey) && !e.altKey
       const letter = shortcutLetter(e)
       // the host owns history and zoom; the frame has keyboard focus, so relay the shortcuts
@@ -1246,10 +1657,57 @@
           post({ type: 'gx:keyCommand', command: hostCommand })
           return
         }
+        if (mode === 'inspect' && !e.shiftKey) {
+          if (letter === 'f') {
+            e.preventDefault()
+            e.stopPropagation()
+            post({ type: 'gx:keyCommand', command: 'find' })
+            return
+          }
+          if (letter === 'h' && (e.ctrlKey || (e.metaKey && !onMac()))) {
+            e.preventDefault()
+            e.stopPropagation()
+            post({ type: 'gx:keyCommand', command: 'replace' })
+            return
+          }
+        }
+      }
+      if (mode === 'inspect' && mod && !inField && !e.shiftKey && !hasTextRange()) {
+        const clip = { c: 'copy', x: 'cut', v: 'paste', d: 'duplicate' }[letter]
+        const canClip = selected && selected.isConnected
+        if (clip && (canClip || (letter === 'v' && !!deckSlides()))) {
+          e.preventDefault()
+          e.stopPropagation()
+          post({ type: 'gx:keyCommand', command: clip })
+          return
+        }
       }
       if (mode !== 'inspect') {
         if (e.key === 'Escape') post({ type: 'gx:keyCommand', command: 'escape' })
         return
+      }
+      const onDeck = !inField && !!deckSlides()
+      if (onDeck) {
+        const deckCommand =
+          e.key === 'PageUp'
+            ? 'slidePrev'
+            : e.key === 'PageDown'
+              ? 'slideNext'
+              : !selected && e.key === 'Home'
+                ? 'slideFirst'
+                : !selected && e.key === 'End'
+                  ? 'slideLast'
+                  : !selected && (e.key === 'ArrowUp' || e.key === 'ArrowLeft')
+                    ? 'slidePrev'
+                    : !selected && (e.key === 'ArrowDown' || e.key === 'ArrowRight')
+                      ? 'slideNext'
+                      : null
+        if (deckCommand) {
+          e.preventDefault()
+          e.stopPropagation()
+          post({ type: 'gx:keyCommand', command: deckCommand })
+          return
+        }
       }
       const map = {
         Delete: 'delete',
@@ -1264,20 +1722,54 @@
       const altKey =
         e.altKey && !mod ? { ArrowUp: 'moveUp', ArrowDown: 'moveDown' }[e.key] : undefined
       const command = modKey || altKey || map[e.key]
-      if (!command || !selected || inField) return
-      e.preventDefault()
-      e.stopPropagation()
-      post({ type: 'gx:keyCommand', command })
+      if (command && selected && !inField) {
+        e.preventDefault()
+        e.stopPropagation()
+        post({ type: 'gx:keyCommand', command })
+        return
+      }
+      if (onDeck) {
+        // the deck's own shortcuts (Space, N, G, F and the rest) must not run while inspecting
+        if (/^(PageUp|PageDown|Home|End|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.key))
+          e.preventDefault()
+        e.stopPropagation()
+      }
     },
     true,
   )
   const keepEditKey = (e) => {
     if (pressingDeckKey) return
     if (editing || editKeys.has(e.code)) e.stopPropagation()
+    else if (mode === 'inspect' && deckSlides() && !isFieldTarget(e.target)) e.stopPropagation()
     if (e.type === 'keyup') editKeys.delete(e.code)
   }
   window.addEventListener('keypress', keepEditKey, true)
   window.addEventListener('keyup', keepEditKey, true)
+  window.addEventListener(
+    'keyup',
+    (e) => {
+      if (pressingDeckKey) return
+      if (e.key === 'Enter') compEnter = false
+      const isSpaceKey = e.key === ' ' || e.code === 'Space' || e.key === 'Spacebar'
+      if (!isSpaceKey) return
+      if (!spaceHeld) {
+        // Shift+Space already paged up on keydown: keep the browser from scrolling again
+        if (e.shiftKey && mode === 'inspect' && !isFieldTarget(e.target) && !deckSlides())
+          e.preventDefault()
+        return
+      }
+      if (e.target && isFieldTarget(e.target)) return
+      const panned = spacePanned
+      const onDeck = !!deckSlides()
+      releaseSpace()
+      spacePanned = false
+      // the browser pages down on the Space keyup: the frame owns that key now
+      e.preventDefault()
+      if (!onDeck && !panned && mode === 'inspect' && !editing)
+        window.scrollBy(0, e.shiftKey ? -spaceStep() : spaceStep())
+    },
+    true,
+  )
   // Ctrl/⌘+wheel (and a trackpad pinch, which Chromium reports as ctrl+wheel) zooms the host's
   // preview; the frame swallows wheel events, so relay it with its delta unit.
   // Browse mode (present views) has no zoom control: leave the event alone there.
@@ -1329,9 +1821,10 @@
   const BAND_EDGE = 32
   /** px per frame toward the edge the pointer rides (0 when it is not near one) */
   const edgeStep = (pos, size) => {
-    if (pos < BAND_EDGE) return -Math.ceil((Math.min(BAND_EDGE, BAND_EDGE - pos) / BAND_EDGE) * 20)
-    if (pos > size - BAND_EDGE)
-      return Math.ceil((Math.min(BAND_EDGE, pos - (size - BAND_EDGE)) / BAND_EDGE) * 20)
+    const edge = BAND_EDGE * ui
+    const step = 20 * ui
+    if (pos < edge) return -Math.ceil((Math.min(edge, edge - pos) / edge) * step)
+    if (pos > size - edge) return Math.ceil((Math.min(edge, pos - (size - edge)) / edge) * step)
     return 0
   }
   const drawBand = () => {
@@ -1364,8 +1857,8 @@
     const width = document.documentElement.clientWidth
     let left = Math.min(x0, x)
     let right = Math.max(x0, x)
-    if (left < BAND_SNAP) left = Math.min(left, 0)
-    if (width - right < BAND_SNAP) right = Math.max(right, width)
+    if (left < BAND_SNAP * ui) left = Math.min(left, 0)
+    if (width - right < BAND_SNAP * ui) right = Math.max(right, width)
     return { left, top: Math.min(y0, y), right, bottom: Math.max(y0, y) }
   }
   const enclosedBy = (r) => {
@@ -1421,6 +1914,7 @@
   document.addEventListener(
     'mousedown',
     (e) => {
+      if (spaceHeld || pan) return
       band = null
       // a new press: a click still owed to the last drag never came and must not eat this one
       swallowClick = false
@@ -1455,7 +1949,7 @@
         // the pointer's own travel, not the band's (a snapped side would start it at once)
         const dx = Math.abs(e.clientX + window.scrollX - band.x)
         const dy = Math.abs(e.clientY + window.scrollY - band.y)
-        if (dx < BAND_START && dy < BAND_START) return
+        if (dx < BAND_START * ui && dy < BAND_START * ui) return
         band.box = document.createElement('div')
         band.box.setAttribute(MARK, '')
         band.box.setAttribute(`${MARK}-band`, '')
@@ -1873,6 +2367,12 @@
     }
     return oneAtATime()
   }
+  /** the slides of a deck the page pages through, or null when the page is no deck */
+  const deckSlides = () => {
+    if (paper) return null
+    const slides = findSlides()
+    return slides.length >= 2 ? slides : null
+  }
   /** how much of the slide the viewport shows; a hidden or faded-out slide shows nothing */
   const shownArea = (el) => {
     const style = window.getComputedStyle(el)
@@ -1950,9 +2450,108 @@
     }
     return false
   }
+  /** an ancestor of el carries a transform scale (rotation / translation alone does not count) */
+  const ancestorScaled = (el) => {
+    for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {
+      const t = window.getComputedStyle(cur).transform
+      if (!t || t === 'none') continue
+      const m = /^matrix\(([^)]+)\)$/.exec(t)
+      if (m) {
+        const n = m[1].split(',').map(Number)
+        if (n.length !== 6) continue
+        if (
+          Math.abs(Math.hypot(n[0], n[1]) - 1) > 1e-4 ||
+          Math.abs(Math.hypot(n[2], n[3]) - 1) > 1e-4
+        )
+          return true
+        continue
+      }
+      const m3 = /^matrix3d\(([^)]+)\)$/.exec(t)
+      if (m3) {
+        const n = m3[1].split(',').map(Number)
+        if (n.length !== 16) continue
+        if (
+          Math.abs(Math.hypot(n[0], n[1], n[2]) - 1) > 1e-4 ||
+          Math.abs(Math.hypot(n[4], n[5], n[6]) - 1) > 1e-4
+        )
+          return true
+        continue
+      }
+      // a non-browser computed style keeps the function string as written
+      const s = /scale[XYZ]?\(\s*([-\d.]+)/.exec(t)
+      if (s && Math.abs(Math.abs(parseFloat(s[1])) - 1) > 1e-4) return true
+      if (/\bscale[XYZ]?\(/.test(t) && !s) return true
+    }
+    return false
+  }
+  /** the slide's own layout px: offsetWidth / offsetHeight, falling back to its box when unlaid */
+  const slideLayoutSize = (el) => {
+    const r = el.getBoundingClientRect()
+    return {
+      width: el.offsetWidth > 0 ? el.offsetWidth : r.width,
+      height: el.offsetHeight > 0 ? el.offsetHeight : r.height,
+    }
+  }
+  /** the document scrolls beyond what the shown slide itself overflows */
+  const documentScrolls = (size) => {
+    const doc = document.scrollingElement || document.documentElement
+    const root = document.documentElement
+    const viewW = window.innerWidth
+    const viewH = window.innerHeight
+    const scrollW = Math.max(doc ? doc.scrollWidth || 0 : 0, root ? root.scrollWidth || 0 : 0)
+    const scrollH = Math.max(doc ? doc.scrollHeight || 0 : 0, root ? root.scrollHeight || 0 : 0)
+    // a slide larger than the window makes the document overflow on its own: that is the fixed
+    // canvas the host gives the frame, not a page that scrolls. The allowance covers the default
+    // body margin around the slide, so sizing the frame to the canvas cannot flip this to null.
+    const extraW = scrollW - Math.max(viewW, size.width)
+    const extraH = scrollH - Math.max(viewH, size.height)
+    return extraW > 24 || extraH > 24
+  }
+  /** the size one slide is laid out at, or null when the deck scrolls from slide to slide */
+  const deckCanvas = (slides) => {
+    if (!slides.length) return null
+    if (stacked(slides) || sideways(slides)) return null
+    const shown = slides[currentSlide(slides)] || slides[0]
+    if (!shown) return null
+    const size = slideLayoutSize(shown)
+    if (!(size.width > 0) || !(size.height > 0)) return 'viewport'
+    if (documentScrolls(size)) return null
+    const differs =
+      Math.abs(size.width - window.innerWidth) > 2 || Math.abs(size.height - window.innerHeight) > 2
+    if (differs || ancestorScaled(shown))
+      return { width: Math.round(size.width), height: Math.round(size.height) }
+    return 'viewport'
+  }
+  /** put back sideways/vertical scroll offsets an overflow-hidden deck wrapper picked up */
+  const keepDeckStill = (target) => {
+    const slides = deckSlides()
+    if (!slides || deckCanvas(slides) === null) return false
+    const at =
+      (target && slides.find((el) => el === target || el.contains(target))) ||
+      slides[currentSlide(slides)]
+    if (!at) return true
+    for (let cur = at.parentElement; cur; cur = cur.parentElement) {
+      const cs = window.getComputedStyle(cur)
+      const scrollsX = /^(auto|scroll)$/.test(cs.overflowX)
+      const scrollsY = /^(auto|scroll)$/.test(cs.overflowY)
+      if (!scrollsX && cur.scrollLeft) cur.scrollLeft = 0
+      if (!scrollsY && cur.scrollTop) cur.scrollTop = 0
+    }
+    return true
+  }
   /** a key the frame hands the deck itself: the inspector's own key handling stays out of it */
   let pressingDeckKey = false
   const pressDeckKey = ([key, code, keyCode]) => {
+    // a deck ignores its keys while focus sits in an open editable: step it with focus on body
+    // and put the caret back afterwards
+    const active = document.activeElement
+    const editable =
+      active &&
+      active !== document.body &&
+      (active.isContentEditable ||
+        (active.closest && active.closest('[contenteditable]')) ||
+        /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName))
+    if (editable && active.blur) active.blur()
     pressingDeckKey = true
     try {
       for (const type of ['keydown', 'keyup'])
@@ -1968,6 +2567,7 @@
         )
     } finally {
       pressingDeckKey = false
+      if (editable && active.isConnected && active.focus) active.focus({ preventScroll: true })
     }
   }
   /** the deck answered: a slide, the row they sit in or the page above them changed */
@@ -2014,15 +2614,32 @@
       to.classList.add(c)
     }
   }
-  const turnTo = async (index) => {
+  const afterFrames = (fn) => {
+    const raf =
+      typeof window.requestAnimationFrame === 'function'
+        ? window.requestAnimationFrame.bind(window)
+        : (cb) => window.setTimeout(cb, 16)
+    raf(() => raf(fn))
+  }
+  const turnTo = async (index, notify) => {
     await whenSettled()
     const slides = findSlides()
-    if (!slides[index]) return
-    if (deckApi(slides, index)) {
+    if (!slides[index]) {
+      if (notify) afterFrames(() => post({ type: 'gx:landed', index }))
+      return
+    }
+    const isStacked = stacked(slides)
+    const isSideways = !isStacked && sideways(slides)
+    if (!isStacked && !isSideways && currentSlide(slides) === index) {
+      // already on show: nothing to turn, but the host still hears that it landed
+    } else if (deckApi(slides, index)) {
       // done by the deck's own library
-    } else if (stacked(slides)) slides[index].scrollIntoView({ block: 'start' })
-    else if (sideways(slides)) slides[index].scrollIntoView({ block: 'nearest', inline: 'start' })
-    else {
+    } else if (isStacked) {
+      if (slides[index].scrollIntoView) slides[index].scrollIntoView({ block: 'start' })
+    } else if (isSideways) {
+      if (slides[index].scrollIntoView)
+        slides[index].scrollIntoView({ block: 'nearest', inline: 'start' })
+    } else {
       // the deck's own keys keep its idea of the current slide in step with what it shows
       let at = currentSlide(slides)
       while (at !== index) {
@@ -2034,12 +2651,26 @@
     }
     refresh()
     scheduleSlides(0)
-    // a slide that fades or slides in is the current one only once it has arrived
+    // two frames on, the chosen slide is the one on show; a deck's entry animation is not waited for
+    if (notify) afterFrames(() => post({ type: 'gx:landed', index }))
     window.setTimeout(() => scheduleSlides(0), 600)
   }
   let slideQueue = Promise.resolve()
-  const goToSlide = (index) => {
-    slideQueue = slideQueue.then(() => turnTo(index)).catch(() => undefined)
+  let slidePending = 0
+  const goToSlide = (index, notify = true) => {
+    slidePending++
+    const run = slideQueue.then(() => turnTo(index, notify)).catch(() => undefined)
+    slideQueue = run.finally(() => {
+      slidePending--
+    })
+  }
+  /** run `fn` right away, or after every move already queued for the deck has landed */
+  const afterSlides = (fn) => {
+    if (!slidePending) {
+      fn()
+      return
+    }
+    slideQueue = slideQueue.then(fn).catch(() => undefined)
   }
   let slideReport = ''
   let slideTimer = null
@@ -2053,6 +2684,8 @@
       current: slides.length ? currentSlide(slides) : 0,
       width: Math.round(window.innerWidth),
       height: Math.round(window.innerHeight),
+      sids: slides.map((el) => sidOf(el)),
+      canvas: deckCanvas(slides),
     }
     const key = JSON.stringify(report)
     if (key === slideReport) return
@@ -2079,13 +2712,16 @@
     const msg = e.data
     if (!msg || typeof msg.type !== 'string') return
     switch (msg.type) {
-      case 'gx:select':
+      case 'gx:select': {
         select(msg.sid === null ? null : bySid(msg.sid), false)
         if (selected) {
-          selected.scrollIntoView({ block: 'nearest' })
+          // a deck with its own canvas must not be scrolled by selecting inside it
+          if (!keepDeckStill(selected) && selected.scrollIntoView)
+            selected.scrollIntoView({ block: 'nearest' })
           postRect()
         }
         break
+      }
       case 'gx:selectExtra':
         // after a reload: the rest of the selection the host still holds
         if (selected && Array.isArray(msg.sids))
@@ -2155,14 +2791,37 @@
         if (editing) finishEdit(true)
         if (drag) endDrag(false)
         if (slide) endSlide(false)
+        stopPanAndSpace()
+        composing = false
+        compEnter = false
         mode = msg.mode
         setCursor(null)
         rehover()
         if (mode === 'browse') select(null, false)
         break
       case 'gx:beginTextEdit':
-        select(bySid(msg.sid), false)
-        beginEdit(selected)
+        afterSlides(() => {
+          const open = () => {
+            select(bySid(msg.sid), false)
+            beginEdit(selected)
+          }
+          if (document.hasFocus()) {
+            open()
+            return
+          }
+          // the host blurs and refocuses the frame after a reload to give it keyboard focus:
+          // wait for that focus so its focusout cannot close the fresh edit
+          let timer = 0
+          const onFocus = () => {
+            window.clearTimeout(timer)
+            window.setTimeout(open, 0)
+          }
+          timer = window.setTimeout(() => {
+            window.removeEventListener('focus', onFocus)
+            window.setTimeout(open, 0)
+          }, 300)
+          window.addEventListener('focus', onFocus, { once: true })
+        })
         break
       case 'gx:scrollTo':
         window.scrollTo(0, msg.y)
@@ -2179,7 +2838,7 @@
       case 'gx:goToSlide':
         if (!Number.isInteger(msg.index) || msg.index < 0) break
         if (editing) finishEdit(true)
-        goToSlide(msg.index)
+        goToSlide(msg.index, true)
         break
       case 'gx:thumbnail': {
         if (!Number.isInteger(msg.slide) || msg.slide < 0) break
@@ -2187,7 +2846,7 @@
         style.setAttribute(MARK, '')
         style.textContent = '::-webkit-scrollbar { display: none; }'
         document.documentElement.appendChild(style)
-        goToSlide(msg.slide)
+        goToSlide(msg.slide, true)
         break
       }
       case 'gx:theme':
@@ -2195,6 +2854,15 @@
         document.documentElement.style.setProperty('--gx-select', dark ? '#4a9eff' : '#0f7fff')
         document.documentElement.style.setProperty('--gx-hover', dark ? '#4a9eff' : '#0f7fff')
         break
+      case 'gx:chromeScale': {
+        if (typeof msg.scale !== 'number' || !Number.isFinite(msg.scale)) break
+        const next = 1 / Math.min(8, Math.max(0.05, msg.scale))
+        if (next === ui) break
+        ui = next
+        style.textContent = chromeCss()
+        refresh()
+        break
+      }
     }
   })
 

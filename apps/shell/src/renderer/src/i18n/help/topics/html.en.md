@@ -10,6 +10,18 @@ The HTML editor opens .html / .htm with two modes: **preview** (the rendered pag
 - **Zoom**: ctrl+wheel / pinch scales the preview; ctrl+Z inside the preview undoes the last edit.
 - **Hide from AI**: in source mode, right-click a selection — element contents, attribute values, script strings — and the model sees a placeholder instead; the rendered page never changes (details in the AI panel chapter).
 
+## Editing slides
+
+The slide list on the left is the deck's own outline: each thumbnail is drawn by the page, and the shown slide is highlighted in the list.
+
+- **Moving through slides**: click a thumbnail, then use the arrow keys (or Page Up/Page Down, Home/End) to show the previous, next, first or last slide. Focus moves with the list, and the list scrolls to keep the current thumbnail in view.
+- **Adding, copying and deleting**: right-click a thumbnail (or press Shift+F10 or the menu key) for New slide, Duplicate, Move up, Move down and Delete. The same actions have keys: Ctrl/Cmd+M or Enter adds a slide after the current one, Ctrl/Cmd+D duplicates it, Delete or Backspace removes it, and Ctrl/Cmd+Shift+Up/Down moves it. You can also drag a thumbnail to a new place; a line marks where it will land, and Escape cancels the drag. The last slide cannot be deleted.
+- **Panning a zoomed slide**: a slide is drawn at its own size and scaled to fit. When you zoom in, scroll, or hold Space (or the middle mouse button) and drag to move the view. Holding Space shows a grab cursor; a Space tap on an ordinary page still scrolls down.
+- **Editing text and elements**: double-click a slide's text to edit it in place; Enter (or Shift+Enter) inserts a line break (`<br>`). Elements can be copied, cut, pasted and duplicated with Ctrl/Cmd+C/X/V/D; with nothing selected, pasted content goes inside the shown slide. The style panel opens as a column beside the slide, so it never covers it.
+- **Finding and undoing**: Ctrl/Cmd+F searches the source and turns to the slide that holds the match; closing find puts the view back the way it was. Undo and redo also turn to the slide they changed.
+- **Speaker notes**: the strip under the slide holds the shown slide's notes. They are saved in the page's own notes place (`data-notes`, or an `aside.notes` element, as the deck already uses), and commit when you click away or press Ctrl/Cmd+Enter. The strip can be collapsed and resized by its top edge.
+- **Presenting**: F5 starts the presentation full screen from the shown slide, Ctrl+F5 or Shift+F5 presents it inside the tab, and Escape or F5 ends it. The keys work at once without clicking the slide first.
+
 ## The toolbar
 
 Click any element in the preview and a toolbar floats above it:

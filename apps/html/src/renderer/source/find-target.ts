@@ -6,11 +6,15 @@ import { External } from './cm-setup'
 /**
  * Find panel adapter over the source editor. Replacements are plain
  * transactions, so they reach the document buffer like typed edits.
+ * `onActivate` fires only from `activate` (the panel's Enter / next / previous
+ * and the re-activation after replaceOne); typing in the find box only calls
+ * `search`, which paints highlights without moving the active one.
  */
 export function cmFindTarget(
   view: EditorView,
   onDocChanged: (listener: () => void) => () => void,
   onBeforeReplace?: () => void,
+  onActivate?: (from: number, to: number) => void,
 ): FindTarget {
   let ranges: FindRange[] = []
   let query = ''
@@ -56,6 +60,7 @@ export function cmFindTarget(
         ],
         annotations: [External.of(true)],
       })
+      onActivate?.(r.from, r.to)
     },
     replaceOne(index, replacement) {
       if (ranges.length === 0) return

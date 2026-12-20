@@ -10,6 +10,18 @@ O editor HTML abre .html / .htm com dois modos: **Visualizar** (a página render
 - **Zoom**: ctrl+roda/pinça dimensiona a pré-visualização; ctrl+Z dentro da pré-visualização desfaz a última edição.
 - **Ocultar da IA**: no modo código, clique direito numa seleção — conteúdo de elemento, valor de atributo, strings de script — e o modelo vê um espaço reservado; a página renderizada nunca muda (detalhes no capítulo do painel de IA).
 
+## Editar slides
+
+A lista de slides à esquerda é o próprio índice da apresentação: cada miniatura é desenhada pela página, e o slide mostrado fica realçado na lista.
+
+- **Percorrer os slides**: clique numa miniatura e use as setas (ou Page Up/Page Down, Home/End) para mostrar o slide anterior, seguinte, primeiro ou último. O foco acompanha a lista, e a lista desloca-se para manter a miniatura atual visível.
+- **Adicionar, copiar e eliminar**: clique com o botão direito numa miniatura (ou prima Shift+F10 ou a tecla de menu) para Novo slide, Duplicar, Mover para cima, Mover para baixo e Eliminar. As mesmas ações têm teclas: Ctrl/Cmd+M ou Enter adiciona um slide depois do atual, Ctrl/Cmd+D duplica-o, Delete ou Backspace elimina-o e Ctrl/Cmd+Shift+seta para cima/baixo move-o. Também pode arrastar uma miniatura para um novo lugar; uma linha marca onde vai ficar, e Escape cancela o arrasto. O último slide não pode ser eliminado.
+- **Deslocar um slide ampliado**: o slide é desenhado no seu próprio tamanho e reduzido para caber. Depois de ampliar, desloque com a barra de deslocamento ou mantenha Space (ou o botão do meio do rato) premido e arraste para mover a vista. Manter Space mostra um cursor de mão; um toque em Space numa página normal continua a deslocá-la para baixo.
+- **Editar texto e elementos**: faça duplo clique no texto de um slide para o editar no local; Enter (ou Shift+Enter) insere uma quebra de linha (`<br>`). Os elementos podem ser copiados, cortados, colados e duplicados com Ctrl/Cmd+C/X/V/D; sem nada selecionado, o conteúdo colado entra dentro do slide mostrado. O painel de estilo abre-se como uma coluna ao lado do slide, por isso nunca o tapa.
+- **Procurar e anular**: Ctrl/Cmd+F procura no código e passa para o slide que contém a ocorrência; fechar a procura repõe a vista como estava. Anular e refazer também passam para o slide que alteraram.
+- **Notas do orador**: a faixa por baixo do slide contém as notas do slide mostrado. São guardadas no lugar de notas da própria página (`data-notes` ou um elemento `aside.notes`, como a apresentação já usa) e confirmadas ao clicar noutro sítio ou premir Ctrl/Cmd+Enter. A faixa pode ser recolhida e a altura alterada pela aresta superior.
+- **Apresentar**: F5 inicia a apresentação em ecrã inteiro a partir do slide mostrado, Ctrl+F5 ou Shift+F5 apresenta-a no separador, e Escape ou F5 termina. As teclas funcionam logo, sem clicar primeiro no slide.
+
 ## A barra de ferramentas
 
 Clique num elemento da pré-visualização e uma barra de ferramentas flutua por cima dele:
