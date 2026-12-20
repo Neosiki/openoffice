@@ -44,9 +44,9 @@
     "licenses": "node tools/check-licenses.mjs && node tools/check-drawio-bundle.mjs",
     "free-models:check": "node tools/check-free-models.mjs",
     "free-models:trial": "node tools/trial-free-models.mjs",
-    "dist:mac": "npm run notices && npm run build:all && npm run native:build:universal -w @genoffice/sheets && npm run native:build:universal -w @genoffice/file-parse && npm run dist:mac -w @genoffice/shell",
-    "dist:win": "npm run notices && npm run build:all && npm run dist:win -w @genoffice/shell",
-    "dist:linux": "npm run notices && npm run build:all && npm run dist:linux -w @genoffice/shell"
+    "dist:mac": "node tools/prepare-voice.mjs && npm run notices && npm run build:all && npm run native:build:universal -w @genoffice/sheets && npm run native:build:universal -w @genoffice/file-parse && npm run dist:mac -w @genoffice/shell",
+    "dist:win": "node tools/prepare-voice.mjs && npm run notices && npm run build:all && npm run dist:win -w @genoffice/shell",
+    "dist:linux": "node tools/prepare-voice.mjs && npm run notices && npm run build:all && npm run dist:linux -w @genoffice/shell"
   },
   "dependencies": {
     "ws": "^8.21.1"
