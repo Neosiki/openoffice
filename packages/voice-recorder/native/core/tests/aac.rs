@@ -259,6 +259,71 @@ fn the_rate_is_the_one_that_comes_out() {
     }
 }
 
+/// Gives the lower half of a sound, and with the settings of the other kind the
+/// upper half as well, when there is one.
+struct Halves {
+    announced: bool,
+    upper: bool,
+    at: usize,
+}
+
+impl FrameDecoder for Halves {
+    fn put(&mut self, _: &[u8], out: &mut Vec<Piece>) -> Result<(), Failed> {
+        let (rate, per) = if self.announced {
+            (48_000, 2_048)
+        } else {
+            (24_000, 1_024)
+        };
+        let tone = |hz: f32, i: usize| (std::f32::consts::TAU * hz * i as f32 / rate as f32).sin();
+        let samples = (self.at..self.at + per).map(|i| {
+            let upper = if self.announced && self.upper {
+                0.002
+            } else {
+                0.0
+            };
+            0.3 * tone(1_000.0, i) + upper * tone(17_000.0, i)
+        });
+        out.push(Piece {
+            rate,
+            samples: samples.collect(),
+        });
+        self.at += per;
+        Ok(())
+    }
+
+    fn end(&mut self, _: &mut Vec<Piece>) -> Result<(), Failed> {
+        Ok(())
+    }
+}
+
+#[test]
+fn an_upper_half_that_nobody_announced_is_found() {
+    // Bare frames at 24 kHz, which cannot say that there is more.
+    let b = bytes("high.aac");
+    for upper in [true, false] {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let settings = Arc::clone(&seen);
+        let make: Make = Arc::new(move |config: &Config| {
+            settings.lock().unwrap().push(config.settings.clone());
+            let announced = config.settings[0] >> 3 == 5;
+            Some(Box::new(Halves {
+                announced,
+                upper,
+                at: 0,
+            }) as Box<dyn FrameDecoder>)
+        });
+        let sound = Aac::open(source(&b), true, make).unwrap();
+        let (rate, samples) = if upper {
+            (48_000, 73 * 2_048)
+        } else {
+            (24_000, 73 * 1_024)
+        };
+        assert_eq!((sound.rate(), sound.length()), (rate, Some(samples)));
+        // As the encoder wrote them into the file that says so.
+        assert!(seen.lock().unwrap().contains(&vec![0x2b, 0x09, 0x88, 0x00]));
+    }
+}
+
 #[test]
 fn a_decoder_that_hangs_or_says_nothing_ends_the_sound() {
     let b = adts((0..900).map(Some));

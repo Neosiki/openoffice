@@ -27,6 +27,9 @@ const FIRST: usize = 24;
 /// Decoded before a place that is jumped to: half a second, in which the decoder
 /// finds what it needs for the upper half of the sound.
 const WARM: usize = 12;
+/// A decoder that is told of an upper half that is not there leaves it empty.
+const UPPER_SHARE: f64 = 1e-7;
+const HIDDEN_HALF: bool = !cfg!(target_os = "android");
 /// So many frames without an answer, and the decoder is taken for a stuck one.
 const MOST_INSIDE: u64 = 2_000;
 /// Silence handed over at once: a damaged clock can ask for any amount.
@@ -77,6 +80,35 @@ impl Config {
         let rate = mp4::AAC_RATES.get(usize::from(rate)).copied()?;
         // The last number stands for eight.
         Some((rate, if channels == 7 { 8 } else { channels.into() }))
+    }
+
+    /// The same sound, with an upper half announced. `None` when it is announced
+    /// already, or cannot be there: only a low rate is given one.
+    fn with_upper_half(&self) -> Option<Self> {
+        let (kind, rate, channels) = self.plain_kind()?;
+        let hz = *mp4::AAC_RATES.get(usize::from(rate))?;
+        let upper = mp4::AAC_RATES.iter().position(|r| *r == 2 * hz)?;
+        if kind != 2 || hz > 24_000 || self.settings.first()? >> 3 != 2 {
+            return None;
+        }
+        // The kind 5, the lower rate, the channels, the rate with the upper half,
+        // the kind of the lower half, and three zeros: 25 bits.
+        let bits = [
+            (5, 5),
+            (rate, 4),
+            (channels, 4),
+            (upper as u8, 4),
+            (2, 5),
+            (0, 3),
+        ];
+        let all = bits
+            .iter()
+            .fold(0u32, |all, (value, n)| all << n | u32::from(*value));
+        Some(Self {
+            settings: (all << 7).to_be_bytes().to_vec(),
+            rate: 2 * hz,
+            ..self.clone()
+        })
     }
 
     /// The kind, the number of the rate, and the channels, as long as each is one
@@ -246,10 +278,57 @@ impl Aac {
         match self.try_form() {
             Err(Error::Damaged) => {
                 self.config.alone = true;
-                self.try_form()
+                self.try_form()?;
             }
-            other => other,
+            other => other?,
         }
+        // Android's decoder finds an upper half that is not announced.
+        if HIDDEN_HALF {
+            self.find_upper_half()?;
+        }
+        Ok(())
+    }
+
+    /// Looks whether there is an upper half that nobody announced: with one, a
+    /// decoder that is told of it gives something above the lower half.
+    fn find_upper_half(&mut self) -> Result<()> {
+        let Some(config) = self.config.with_upper_half() else {
+            return Ok(());
+        };
+        if self.rate >= config.rate {
+            return Ok(());
+        }
+        // The start may be silent.
+        let parts = self.frames.len() / FIRST;
+        for part in [0, parts / 3, parts * 2 / 3] {
+            let frames: Vec<Frame> = self
+                .frames
+                .iter()
+                .skip(part * FIRST)
+                .take(FIRST)
+                .filter(|f| (1..=MAX_FRAME).contains(&f.size))
+                .copied()
+                .collect();
+            let mut decoder = (self.make)(&config).ok_or(Error::NeedsPlatform)?;
+            let mut x = Vec::new();
+            for frame in frames {
+                let mut pieces = Vec::new();
+                if !self.load(frame)? || decoder.put(&self.bytes, &mut pieces).is_err() {
+                    break;
+                }
+                let upper = pieces.into_iter().filter(|p| p.rate == config.rate);
+                x.extend(upper.flat_map(|p| p.samples));
+            }
+            if upper_share(&x) > UPPER_SHARE {
+                let plain = (self.rate, self.per_frame, self.config.clone());
+                self.config = config;
+                if self.try_form().is_err() {
+                    (self.rate, self.per_frame, self.config) = plain;
+                }
+                return Ok(());
+            }
+        }
+        Ok(())
     }
 
     fn try_form(&mut self) -> Result<()> {
@@ -451,6 +530,33 @@ impl Aac {
         }
         Ok(())
     }
+}
+
+/// How much of the loudness lies above the lower half of the rates, with some
+/// distance to it.
+fn upper_share(x: &[f32]) -> f64 {
+    const TAPS: usize = 63;
+    // A high pass at three tenths of the rate (Blackman).
+    let taps: Vec<f64> = (0..TAPS)
+        .map(|i| {
+            let k = i as f64 - (TAPS / 2) as f64;
+            let turn = std::f64::consts::TAU * i as f64 / (TAPS - 1) as f64;
+            let window = 0.42 - 0.5 * turn.cos() + 0.08 * (2.0 * turn).cos();
+            let low = if k == 0.0 {
+                0.6
+            } else {
+                (0.6 * std::f64::consts::PI * k).sin() / (std::f64::consts::PI * k)
+            };
+            (if k == 0.0 { 1.0 } else { 0.0 } - low) * window
+        })
+        .collect();
+    let (mut upper, mut all) = (0f64, 0f64);
+    for part in x.windows(TAPS) {
+        let y: f64 = part.iter().zip(&taps).map(|(v, t)| f64::from(*v) * t).sum();
+        upper += y * y;
+        all += f64::from(part[TAPS / 2]).powi(2);
+    }
+    if all > 0.0 { upper / all } else { 0.0 }
 }
 
 /// `None`: the sound goes on at a rate that has nothing to do with the first one.

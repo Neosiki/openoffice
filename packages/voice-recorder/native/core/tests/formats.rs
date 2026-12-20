@@ -58,7 +58,9 @@ const AAC: [(&str, Format, u32, u32, i32); 5] = [
 const HIGH_LATE: i32 = 1_686;
 const HIGH_EARLY: i32 = 325;
 
+/// Whether the decoder of a system is here: on phones, and on a Mac when it is asked.
 fn on_a_phone() -> bool {
+    ieum_voice_core::system::decode_on_this_mac();
     !Format::Aac.needs_platform()
 }
 

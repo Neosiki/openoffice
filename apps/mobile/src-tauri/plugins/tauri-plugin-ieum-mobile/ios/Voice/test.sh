@@ -31,50 +31,86 @@ libraries() {
   library "$1" hear ieum_voice_hear ieum_hear
 }
 
-echo "== the loop in Rust on this Mac"
-(cd "$plugin/voice" && env -u IPHONEOS_DEPLOYMENT_TARGET cargo test --locked)
+# Every part runs, also when one before it failed. The script fails at the end.
+failed=()
+part() {
+  local name=$1 code
+  shift
+  echo "== $name"
+  set +e
+  (
+    set -euo pipefail
+    "$@"
+  )
+  code=$?
+  set -e
+  if [[ $code != 0 ]]; then
+    echo "== FAILED: $name"
+    failed+=("$name")
+  fi
+}
+
 # Nearly twice as fast as without; the plugin's build.rs sets the same for the app.
 export TRANSCRIBE_CMAKE_ARGS=-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16
-(cd "$plugin/hear" && env -u IPHONEOS_DEPLOYMENT_TARGET cargo test --locked)
+on_this_mac() {
+  cd "$1"
+  shift
+  env -u IPHONEOS_DEPLOYMENT_TARGET cargo test --locked "$@"
+}
+core=$root/packages/voice-recorder/native
+part "the loop in Rust on this Mac" on_this_mac "$plugin/voice"
+part "writing down in Rust on this Mac" on_this_mac "$plugin/hear"
+# The app on a computer does not use this decoder. The tests ask for it, because it is the iPhone's.
+part "sound files on this Mac, with the decoder of the system" \
+  on_this_mac "$core" -p ieum-voice-core --lib --test aac --test formats -- --nocapture --test-threads=2
 
 echo "== something to hear"
 say -v Samantha -o "$out/said.wav" --data-format=LEI16@22050 \
   "The quick brown fox jumps over the lazy dog. This is the first note that I have ever dictated on a telephone."
 said_ms=$(afinfo "$out/said.wav" | awk '/estimated duration/ { printf "%d", $3 * 1000 }')
 echo "$said_ms ms"
-
-echo "== simulator"
-libraries aarch64-apple-ios-sim
 udid=${IEUM_SIMULATOR:-$(xcrun simctl list devices available -j |
   python3 -c 'import json,sys; print([d["udid"] for r,l in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in l if d["name"].startswith("iPhone")][-1])')}
 
-echo "== sound files, with the decoder of the system"
-xcrun simctl bootstatus "$udid" -b
-(cd "$root/packages/voice-recorder/native" &&
+sound_files() {
+  xcrun simctl bootstatus "$udid" -b
+  cd "$core"
   CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUNNER="xcrun simctl spawn $udid" \
     cargo test --locked --target aarch64-apple-ios-sim -p ieum-voice-core --test aac --test formats -- \
-    --nocapture --test-threads=2)
+    --nocapture --test-threads=2
+}
+part "sound files on a simulator" sound_files
 
-cd "$here"
-xcodebuild -list 2>&1 | tail -8
 notes=$out/notes
-rm -rf "$notes" && mkdir -p "$notes"
-TEST_RUNNER_IEUM_HEAR_SOUND=$out/said.wav TEST_RUNNER_IEUM_HEAR_MS=$said_ms \
-  TEST_RUNNER_IEUM_VOICE_OUT=$notes xcodebuild test -scheme IeumVoice \
-  -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$out/derived" \
-  2>&1 | tee "$out/xcodebuild-test.log" | grep -E "error:|warning: .*IeumVoice|Test Case|Executed|^heard:|\*\* TEST|failed" || true
-grep -q "\*\* TEST SUCCEEDED \*\*" "$out/xcodebuild-test.log"
+recordings() {
+  libraries aarch64-apple-ios-sim
+  cd "$here"
+  xcodebuild -list 2>&1 | tail -8
+  rm -rf "$notes" && mkdir -p "$notes"
+  TEST_RUNNER_IEUM_HEAR_SOUND=$out/said.wav TEST_RUNNER_IEUM_HEAR_MS=$said_ms \
+    TEST_RUNNER_IEUM_VOICE_OUT=$notes xcodebuild test -scheme IeumVoice \
+    -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$out/derived" \
+    2>&1 | tee "$out/xcodebuild-test.log" | grep -E "error:|warning: .*IeumVoice|Test Case|Executed|^heard:|\*\* TEST|failed" || true
+  grep -q "\*\* TEST SUCCEEDED \*\*" "$out/xcodebuild-test.log"
+}
+part "the recorder on a simulator" recordings
+part "what is missing from the notes" "$here/measure.sh" "$notes"
 
-echo "== what is missing from the notes"
-"$here/measure.sh" "$notes"
+real_iphone() {
+  libraries aarch64-apple-ios
+  cd "$here"
+  for configuration in Debug Release; do
+    xcodebuild build -scheme IeumVoice -configuration $configuration \
+      -destination "generic/platform=iOS" -derivedDataPath "$out/derived" \
+      CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$out/xcodebuild-$configuration.log" |
+      grep -E "error:|\*\* BUILD" || true
+    grep -q "\*\* BUILD SUCCEEDED \*\*" "$out/xcodebuild-$configuration.log"
+  done
+}
+part "a real iPhone, build only" real_iphone
 
-echo "== a real iPhone, build only"
-libraries aarch64-apple-ios
-for configuration in Debug Release; do
-  xcodebuild build -scheme IeumVoice -configuration $configuration \
-    -destination "generic/platform=iOS" -derivedDataPath "$out/derived" \
-    CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$out/xcodebuild-$configuration.log" |
-    grep -E "error:|\*\* BUILD" || true
-  grep -q "\*\* BUILD SUCCEEDED \*\*" "$out/xcodebuild-$configuration.log"
-done
+if [[ ${#failed[@]} -gt 0 ]]; then
+  printf '== FAILED: %s\n' "${failed[@]}"
+  exit 1
+fi
 echo "== done"
