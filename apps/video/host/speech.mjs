@@ -1,7 +1,7 @@
 /**
  * Captions from speech, as the editing kit asks for them: in the place of its
  * own "local" service stands the app's, which hears on this computer
- * (`speech-run.mjs`) with a model the shell fetches once (src/main/speech.ts).
+ * (packages/speech) with a model the shell fetches once (src/main/speech.ts).
  * The kit does the rest: what is said is kept beside the media file, cut into
  * caption lines, and put on the film again as clips are cut and moved.
  */
