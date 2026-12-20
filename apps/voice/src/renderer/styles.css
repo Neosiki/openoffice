@@ -517,7 +517,8 @@ h2 {
   height: 28px;
 }
 
-.vn-hearing progress {
+.vn-hearing progress,
+.vn-row progress {
   flex: 1;
   min-width: 0;
   accent-color: var(--accent);

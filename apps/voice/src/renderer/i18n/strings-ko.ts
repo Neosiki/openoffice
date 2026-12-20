@@ -51,6 +51,21 @@ export const strings = {
   failDisk: '디스크에 쓸 수 없어 녹음을 시작하지 않았습니다. 빈 공간을 확인하세요.',
   failNotPossible: '지금은 녹음을 시작할 수 없습니다.',
   failStart: '녹음을 시작하지 못했습니다. 다시 시도하세요.',
+  openSound: '오디오 파일 열기',
+  openingSound: '오디오 파일을 여는 중',
+  openingLong: '긴 파일은 1~2분 걸립니다. 그동안 다른 탭에서 일해도 됩니다.',
+  openAmr: 'AMR 파일은 열 수 없습니다. m4a나 mp3로 바꿔서 여세요.',
+  openUnsupported:
+    '열 수 없는 형식이거나 소리가 없는 파일입니다. m4a, mp3, wav, aac, flac, ogg, opus, webm, mp4 파일을 열 수 있습니다.',
+  openDamaged: '파일이 망가져 소리를 읽을 수 없습니다. 녹음한 기기에서 다시 옮겨 보세요.',
+  openEmpty: '소리가 하나도 들어 있지 않은 파일입니다.',
+  openTooLong: '24시간이 넘는 파일은 열 수 없습니다. 나눠서 여세요.',
+  openDisk: '디스크에 쓸 수 없어 파일을 열지 못했습니다. 빈 공간을 확인하세요.',
+  openGone: '파일을 찾을 수 없습니다. 파일이 있는 드라이브가 연결되어 있는지 확인하세요.',
+  openNoDecoder: '이 PC에서는 m4a나 mp4 같은 AAC 소리를 풀 수 없습니다. mp3나 wav로 바꿔서 여세요.',
+  openNoTool: '파일을 여는 데 필요한 GenOffice의 부품이 없습니다. GenOffice를 다시 설치하세요.',
+  openNotPossible: '이 탭에서는 지금 파일을 열 수 없습니다. 새 녹음 노트에서 여세요.',
+  openFailed: '파일을 열지 못했습니다. 다시 시도하세요.',
 
   // recording
   recording: '녹음 중',
@@ -258,6 +273,7 @@ export const strings = {
   speakers: '화자 {count}명',
   readOnlyNote: '새 버전에서 만든 노트입니다. 읽기만 할 수 있습니다.',
   damaged: '노트 파일의 일부가 망가져 읽을 수 있는 것만 열었습니다.',
+  soundDamaged: '연 오디오 파일의 일부를 읽지 못했습니다. 그 부분은 소리가 없거나 빠져 있습니다.',
   leftOut:
     '이어서 녹음한 소리 하나를 읽지 못해 빼고 열었습니다. 홈의 저장하지 않은 녹음에 남아 있습니다.',
   soundMissing: '원래 파일이 바뀌거나 없어져 앞서 녹음한 소리 일부는 저장하지 못했습니다.',
