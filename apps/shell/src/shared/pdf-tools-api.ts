@@ -458,7 +458,13 @@ export interface PdfToolsWindowApi {
     inputId: string,
   ): Promise<{ ok: true; audit: PdfSpaceAudit } | { ok: false; error: PdfToolError }>
   ocrAvailable(): Promise<{ available: boolean; platform: string }>
-  renderThumbs(inputId: string, startPage: number, endPage: number): Promise<PdfRenderThumbsResult>
+  /** `large`: a single page drawn big enough to read and point at */
+  renderThumbs(
+    inputId: string,
+    startPage: number,
+    endPage: number,
+    large?: boolean,
+  ): Promise<PdfRenderThumbsResult>
   cancelThumbs(): Promise<void>
   onMixStatus(handler: (ev: PdfMixStatusEvent) => void): () => void
   confirmSavePartial(pendingId: string, save: boolean): Promise<PdfToolRunResult>

@@ -1218,10 +1218,13 @@ body {
   gap: 8px;
 }
 
+/* Wide enough to read the page and point at a word; a tall page scrolls with the window. */
 .pt-pii-canvas {
   position: relative;
-  display: inline-block;
-  max-width: 100%;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 760px;
+  min-height: 160px;
   align-self: flex-start;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -1231,8 +1234,7 @@ body {
 
 .pt-pii-canvas img {
   display: block;
-  max-width: 100%;
-  max-height: 420px;
+  width: 100%;
   user-select: none;
   pointer-events: none;
 }
@@ -1240,8 +1242,13 @@ body {
 .pt-pii-drag {
   position: absolute;
   border: 1px dashed var(--accent);
-  background: var(--accent-soft);
+  /* see-through, to check that the box covers all of the stamp under it */
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
   pointer-events: none;
+}
+
+.pt-pii-drawn {
+  border-style: solid;
 }
 
 .pt-pii-run {

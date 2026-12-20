@@ -31,7 +31,7 @@ import {
   type PageChars,
   type Rect4,
 } from './pii-boxes'
-import { compileRoster, findRosterSpans, type Roster } from './pii-roster'
+import { compileRoster, findRosterSpans, readLabelledValue, type Roster } from './pii-roster'
 import {
   matchOffsets,
   scrubAnnotations,
@@ -135,11 +135,10 @@ export interface PiiMarkerTables {
   direct: Map<string, string>
 }
 
-export interface PiiMaskOptions {
+/** What `erasePii` needs: plain data, so it also travels to a job process. */
+export interface PiiEraseOptions {
   /** Which results to build; both when omitted. */
   outputs?: readonly PiiOutput[]
-  /** Session-wide marker tables; fresh per call when omitted. */
-  markers?: PiiMarkerTables
   /**
    * Places of this file the person left unticked. A picked value may still stand there,
    * and only there: without this list the leftover check would fail the file for a
@@ -147,6 +146,21 @@ export interface PiiMaskOptions {
    */
   kept?: readonly PiiCandidate[]
 }
+
+export interface PiiMaskOptions extends PiiEraseOptions {
+  /** Session-wide marker tables; fresh per call when omitted. */
+  markers?: PiiMarkerTables
+}
+
+export type PiiEraseResult =
+  | {
+      ok: true
+      pdf?: Uint8Array
+      /** The page texts as read, for `finishPiiMask`. */
+      texts?: string[]
+      counts: PiiMaskCounts
+    }
+  | PiiMaskFailure
 
 export type PiiMaskResult =
   | {
@@ -156,6 +170,9 @@ export type PiiMaskResult =
       mapping: PiiMappingEntry[]
       counts: PiiMaskCounts
     }
+  | PiiMaskFailure
+
+export type PiiMaskFailure =
   | { ok: false; reason: 'region-cap'; done: number; total: number }
   | { ok: false; reason: 'residual'; values: string[] }
   | { ok: false; reason: 'blocked'; pageIndex: number; rect: Rect4; values: string[] }
@@ -327,14 +344,28 @@ function weakLabelSpans(text: string): RawSpan[] {
   ]
   for (const { re, kind } of labels) {
     for (const match of text.matchAll(re)) {
-      const start = valueStart(text, (match.index ?? 0) + match[0].length)
+      const labelEnd = (match.index ?? 0) + match[0].length
+      const start = valueStart(text, labelEnd)
       if (start >= text.length || text[start] === '\r' || text[start] === '\n') continue
       const end = kind === 'name' ? nameValueEnd(text, start) : addressValueEnd(text, start)
       if (end - start < 2) continue
       const value = text.slice(start, end)
       if (EXAMPLE_VALUE_RE.test(value)) continue
       if (kind === 'address' && !/[가-힣]/.test(value)) continue
-      spans.push({ kind, start, end, weak: true })
+      // A colon or a cell border says a value follows; a bare space also stands in the
+      // middle of a sentence (`보호자 연락은 …`).
+      const reading =
+        kind === 'name' && /^ *$/.test(text.slice(labelEnd, start))
+          ? readLabelledValue(value)
+          : 'name'
+      if (reading === 'word') continue
+      spans.push({
+        kind,
+        start,
+        end,
+        weak: true,
+        ...(reading === 'doubtful' ? { doubtful: true } : {}),
+      })
     }
   }
   return spans.sort((a, b) => a.start - b.start || a.end - b.end)
@@ -765,36 +796,31 @@ function partlyCovered(picked: readonly PiiCandidate[]): PiiCandidate[] {
   return rest
 }
 
+const inReadingOrder = (picked: readonly PiiCandidate[]): PiiCandidate[] =>
+  [...picked].sort((a, b) => a.pageIndex - b.pageIndex || a.start - b.start || a.end - b.end)
+
 /**
- * Write the two results for the picked candidates. The file is re-read first, so a
- * document that changed after finding ends with `moved` and nothing written; then the
- * document-level text is scrubbed, page content is redacted in chunks, and the output
- * is verified clean before it is handed back.
+ * The heavy half of `maskPii`: everything that opens the document. It knows no marker,
+ * so it can run in a job process while the session's marker tables stay where they are.
+ * The file is re-read first, so a document that changed after finding ends with `moved`
+ * and nothing written; then the document-level text is scrubbed, page content is redacted
+ * in chunks, and the output is verified clean before it is handed back.
  */
-export async function maskPii(
+export async function erasePii(
   bytes: Uint8Array,
-  fileId: string,
   picked: readonly PiiCandidate[],
-  options: PiiMaskOptions = {},
-  vault: PseudonymVault,
+  options: PiiEraseOptions = {},
   onProgress?: PiiProgress,
-): Promise<PiiMaskResult> {
+): Promise<PiiEraseResult> {
   const outputs = new Set<PiiOutput>(options.outputs ?? ['pdf', 'text'])
-  const markers = options.markers ?? {
-    classNo: new Map<string, string>(),
-    direct: new Map<string, string>(),
-  }
-  const ordered = [...picked].sort(
-    (a, b) => a.pageIndex - b.pageIndex || a.start - b.start || a.end - b.end,
-  )
+  const ordered = inReadingOrder(picked)
   const values = distinctValues(ordered)
 
   if (ordered.length === 0) {
     return {
       ok: true,
       ...(outputs.has('pdf') ? { pdf: bytes } : {}),
-      ...(outputs.has('text') ? { text: pseudonymText([], [], vault, markers, []) } : {}),
-      mapping: [],
+      ...(outputs.has('text') ? { texts: [] } : {}),
       counts: zeroCounts(),
     }
   }
@@ -871,18 +897,54 @@ export async function maskPii(
     }
   }
 
-  const mapping: PiiMappingEntry[] = []
-  const text = outputs.has('text')
-    ? pseudonymText(read.texts, ordered, vault, markers, mapping)
-    : undefined
-
   return {
     ok: true,
     ...(pdf ? { pdf } : {}),
-    ...(text ? { text } : {}),
-    mapping,
+    ...(outputs.has('text') ? { texts: read.texts } : {}),
     counts,
   }
+}
+
+/**
+ * The light half of `maskPii`: put the markers into the page texts `erasePii` read.
+ * It registers values in the session's tables, so it runs where the session lives.
+ */
+export function finishPiiMask(
+  erased: PiiEraseResult,
+  picked: readonly PiiCandidate[],
+  vault: PseudonymVault,
+  markers: PiiMarkerTables,
+): PiiMaskResult {
+  if (!erased.ok) return erased
+  const mapping: PiiMappingEntry[] = []
+  const text = erased.texts
+    ? pseudonymText(erased.texts, inReadingOrder(picked), vault, markers, mapping)
+    : undefined
+  return {
+    ok: true,
+    ...(erased.pdf ? { pdf: erased.pdf } : {}),
+    ...(text ? { text } : {}),
+    mapping,
+    counts: erased.counts,
+  }
+}
+
+/** Write the two results for the picked candidates, both halves in one process. */
+export async function maskPii(
+  bytes: Uint8Array,
+  fileId: string,
+  picked: readonly PiiCandidate[],
+  options: PiiMaskOptions = {},
+  vault: PseudonymVault,
+  onProgress?: PiiProgress,
+): Promise<PiiMaskResult> {
+  const { markers, ...erase } = options
+  return finishPiiMask(
+    await erasePii(bytes, picked, erase, onProgress),
+    picked,
+    vault,
+    markers ?? { classNo: new Map<string, string>(), direct: new Map<string, string>() },
+  )
 }
 
 // ── 3. the review table's partial cover ──────────────────────────────────────

@@ -634,6 +634,73 @@ describe('the personal information card', () => {
     expect(rowChecked(el, '김○○')).toBe(false)
   })
 
+  it('draws the page large above the table and keeps a drawn area on it while picked', async () => {
+    const after = sampleState()
+    after.files[0]!.candidates.push({
+      id: 'r1',
+      fileId: 'f1',
+      kind: 'custom',
+      page: 1,
+      shown: '',
+      context: '',
+      weak: false,
+      occurrences: 1,
+      group: 'g9',
+      picked: true,
+      direct: true,
+      rectOnly: true,
+    } as (typeof after.files)[number]['candidates'][number])
+    const api = makeMockApi({
+      renderThumbs: vi.fn().mockResolvedValue({
+        ok: true,
+        pageCount: 3,
+        thumbs: [{ page: 1, widthPt: 200, heightPt: 400, rotation: 0, thumb: 'data:image/png;,' }],
+      }),
+      piiAddRegion: vi.fn().mockResolvedValue({ ok: true, state: after }),
+    })
+    const el = await openPii(await mountTools(api))
+    await click(buttonWith(el, 'Choose PDF') ?? el.querySelector('.pt-pii-files .pt-btn'))
+    await find(el)
+    await click(
+      [...el.querySelectorAll('button')].find((b) => b.hasAttribute('aria-expanded')) ?? null,
+    )
+    expect(api.renderThumbs).toHaveBeenCalledWith('in-1', 1, 1, true)
+    const canvas = el.querySelector<HTMLElement>('.pt-pii-canvas')!
+    const table = el.querySelector('.pt-pii-table')!
+    expect(canvas.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    canvas.getBoundingClientRect = () => new DOMRect(0, 0, 400, 800)
+    const point = (type: string, clientX: number, clientY: number) =>
+      act(async () => {
+        canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX, clientY }))
+      })
+    await point('pointerdown', 40, 80)
+    await point('pointermove', 100, 200)
+    await point('pointerup', 120, 240)
+    expect(api.piiAddRegion).toHaveBeenCalledTimes(1)
+    const box = el.querySelector<HTMLElement>('.pt-pii-drawn')!
+    expect([box.style.left, box.style.top].map((v) => Math.round(parseFloat(v)))).toEqual([10, 10])
+
+    const last = [...el.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]')].at(-1)!
+    await click(last)
+    expect(el.querySelector('.pt-pii-drawn')).toBeNull()
+  })
+
+  it('offers the manual area for a file where nothing was found', async () => {
+    const state = sampleState()
+    state.files[0]!.candidates = []
+    const api = makeMockApi({ piiFind: vi.fn().mockResolvedValue({ ok: true, state }) })
+    const el = await openPii(await mountTools(api))
+    await click(buttonWith(el, 'Choose PDF') ?? el.querySelector('.pt-pii-files .pt-btn'))
+    await find(el)
+    await click(fileRow(el, 'Class.pdf'))
+    expect(el.querySelector('.pt-pii-table')).toBeNull()
+    await click(
+      [...el.querySelectorAll('button')].find((b) => b.hasAttribute('aria-expanded')) ?? null,
+    )
+    expect(el.querySelector('.pt-pii-canvas')).not.toBeNull()
+  })
+
   it('takes files dropped on the screen, not only through the dialog', async () => {
     const api = makeMockApi({
       dropInputs: vi.fn().mockResolvedValue({

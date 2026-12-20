@@ -99,7 +99,7 @@ export function renderPageThumbs(
 ): RenderThumbsResult {
   const pageCount = m._FPDF_GetPageCount(doc)
   if (pageCount <= 0) return { pageCount: 0, thumbs: [] }
-  const longSide = Math.max(16, Math.min(options.longSide ?? 200, 1024))
+  const longSide = Math.max(16, Math.min(options.longSide ?? 200, 2048))
   const start = Math.max(1, Math.min(Math.floor(options.startPage), pageCount))
   const end = Math.max(start, Math.min(Math.floor(options.endPage), pageCount))
   const total = end - start + 1
