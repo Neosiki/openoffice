@@ -381,9 +381,14 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
     mountScan(host, {
       ...store.env,
       checkCapability: async () => ANDROID_CAP,
+      listDrafts: async () => [],
       launchScanner,
       discardSession,
     })
+    await flush()
+
+    // Entry opens scan home first; tapping [Document] shows the Android first-use ML Kit notice.
+    clickEl(byTestId('scan-home-doc'))
     await flush()
 
     expect(byTestId('scan-notice-sheet')).not.toBeNull()
@@ -428,10 +433,14 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
     mountScan(host, {
       ...store.env,
       checkCapability: async () => ANDROID_CAP,
+      listDrafts: async () => [],
       launchScanner,
       buildOutput,
       pickPhotos: async () => [photo],
     })
+    await flush()
+
+    clickEl(byTestId('scan-home-doc'))
     await flush()
 
     clickEl(byTestId('scan-notice-import'))
@@ -463,9 +472,13 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
     mountScan(host, {
       ...store.env,
       checkCapability: async () => IOS15_CAP,
+      listDrafts: async () => [],
       launchScanner,
       discardSession: async () => ({ ok: true }),
     })
+    await flush()
+
+    clickEl(byTestId('scan-home-doc'))
     await flush()
 
     expect(byTestId('scan-notice-sheet')).toBeNull()
@@ -485,8 +498,12 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
         scannerSupported: false,
         unavailableReason: 'permissionDenied',
       }),
+      listDrafts: async () => [],
       pickPhotos: async () => [photo],
     })
+    await flush()
+
+    clickEl(byTestId('scan-home-doc'))
     await flush()
 
     expect(byTestId('scan-unavailable-view')?.getAttribute('data-reason')).toBe('permissionDenied')
@@ -522,10 +539,14 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
     mountScan(host, {
       ...store.env,
       checkCapability: async () => IOS16_CAP,
+      listDrafts: async () => [],
       launchScanner,
       discardSession: async () => ({ ok: true }),
       buildOutput,
     })
+    await flush()
+
+    clickEl(byTestId('scan-home-doc'))
     await flush()
 
     expect(document.querySelectorAll('.scan-thumb-btn')).toHaveLength(2)
@@ -586,6 +607,7 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
     mountScan(host, {
       ...store.env,
       checkCapability: async () => IOS16_CAP,
+      listDrafts: async () => [],
       launchScanner: async () => ({
         sessionId: 'sess-off',
         pages: [{ pageId: 'page-001.jpg', width: 1000, height: 1400, thumbBase64: '' }],
@@ -593,6 +615,9 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
       discardSession: async () => ({ ok: true }),
       buildOutput,
     })
+    await flush()
+
+    clickEl(byTestId('scan-home-doc'))
     await flush()
 
     clickEl(byTestId('scan-review-create'))
@@ -666,6 +691,7 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
     const { host } = makeFakeHost()
     mountScan(host, {
       checkCapability: async () => IOS16_CAP,
+      listDrafts: async () => [],
       launchScanner: async () => {
         throw new MobileCommandError({
           code: 'NETWORK_ERROR',
@@ -674,6 +700,8 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
         })
       },
     })
+    await flush()
+    clickEl(byTestId('scan-home-doc'))
     await flush()
     expect(byTestId('scan-unavailable-view')?.getAttribute('data-reason')).toBe('offlineScanner')
     expect(byTestId('scan-fallback-retry')).not.toBeNull()
@@ -690,6 +718,7 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
     const env: ScanEnv = {
       ...store.env,
       checkCapability,
+      listDrafts: async () => [],
       launchScanner,
       discardSession: async () => ({ ok: true }),
     }
@@ -708,6 +737,8 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
         </MobileLocaleProvider>,
       )
     })
+    await flush()
+    clickEl(byTestId('scan-home-doc'))
     await flush()
     expect(checkCapability).toHaveBeenCalledTimes(1)
     expect(launchScanner).toHaveBeenCalledTimes(1)
@@ -765,6 +796,7 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
     mountScan(host, {
       ...store.env,
       checkCapability: async () => IOS16_CAP,
+      listDrafts: async () => [],
       launchScanner: async () => ({
         sessionId: 'sess-race',
         pages: [{ pageId: 'page-001.jpg', width: 1000, height: 1400, thumbBase64: '' }],
@@ -772,6 +804,9 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
       discardSession: async () => ({ ok: true }),
       buildOutput,
     })
+    await flush()
+
+    clickEl(byTestId('scan-home-doc'))
     await flush()
 
     // Start first build.
@@ -839,9 +874,12 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
     mountScan(host, {
       ...store.env,
       checkCapability: async () => IOS16_CAP,
+      listDrafts: async () => [],
       launchScanner,
       discardSession,
     })
+    await flush()
+    clickEl(byTestId('scan-home-doc'))
     await flush()
     expect(launchScanner).toHaveBeenCalledTimes(1)
 
@@ -982,6 +1020,7 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
       {
         ...store.env,
         checkCapability: async () => IOS16_CAP,
+        listDrafts: async () => [],
         launchScanner: async () => ({
           sessionId: 'sess-review-back',
           pages: [{ pageId: 'page-001.jpg', width: 1000, height: 1400, thumbBase64: '' }],
@@ -992,12 +1031,19 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
     )
     await flush()
 
+    clickEl(byTestId('scan-home-doc'))
+    await flush()
+
+    // Back from review releases lock, keeps draft, and returns to scan home; Back on home closes.
     clickEl(byTestId('scan-back-btn'))
     await flush()
     expect(byTestId('scan-discard-confirm')).toBeNull()
     expect(byTestId('scan-discard-draft-confirm')).toBeNull()
     expect(store.spies.closeDraft).toHaveBeenCalledTimes(1)
     expect(store.spies.deleteDraft).not.toHaveBeenCalled()
+    expect(byTestId('scan-home-step')).not.toBeNull()
+    clickEl(byTestId('scan-back-btn'))
+    await flush()
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
@@ -1009,6 +1055,7 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
     mountScan(host, {
       ...store.env,
       checkCapability: async () => IOS16_CAP,
+      listDrafts: async () => [],
       launchScanner: async () => ({
         sessionId: 'sess-txt-offline',
         pages: [{ pageId: 'page-001.jpg', width: 1000, height: 1400, thumbBase64: '' }],
@@ -1016,6 +1063,9 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
       discardSession: async () => ({ ok: true }),
       buildOutput,
     })
+    await flush()
+
+    clickEl(byTestId('scan-home-doc'))
     await flush()
 
     for (const fmtId of ['scan-format-txt', 'scan-format-md'] as const) {
@@ -1040,6 +1090,7 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
     mountScan(host, {
       ...store.env,
       checkCapability: async () => IOS16_CAP,
+      listDrafts: async () => [],
       launchScanner: async () => ({
         sessionId: 'sess-zip-draft',
         pages: [
@@ -1051,6 +1102,9 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
       saveCopy,
       share,
     })
+    await flush()
+
+    clickEl(byTestId('scan-home-doc'))
     await flush()
 
     clickEl(byTestId('scan-format-jpeg'))
@@ -1097,9 +1151,13 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
     mountScan(host, {
       ...store.env,
       checkCapability: async () => ANDROID_CAP,
+      listDrafts: async () => [],
       launchScanner,
       discardSession: async () => ({ ok: true }),
     })
+    await flush()
+
+    clickEl(byTestId('scan-home-doc'))
     await flush()
 
     expect(launchScanner).toHaveBeenCalledWith(host, {})

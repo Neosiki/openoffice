@@ -1,3 +1,25 @@
 import type { zh } from './zh'
 
-export const ar = {} as const satisfies Record<keyof typeof zh, string>
+export const ar = {
+  scanHomeActionDocument: 'مستند',
+  scanHomeActionBook: 'كتاب',
+  scanHomeActionPhotos: 'استيراد من الصور',
+  scanHomeDraftsHeading: 'عمليات مسح قيد التقدم',
+  scanHomeDraftPages: '{n} صفحة',
+  scanHomeDraftExported: 'تم التصدير',
+  scanHomeDraftMenu: 'قائمة {name}',
+  scanHomeDraftDelete: 'حذف',
+  scanHomeDraftDeleteConfirm: 'هل تريد حذف "{name}" نهائياً؟ لا يمكن التراجع عن ذلك.',
+  scanHomeDraftDeletedToast: 'تم حذف حزمة المسح.',
+  scanHomeEmptyTitle: 'لا توجد عمليات مسح قيد التقدم.',
+  scanHomeEmptyBody: 'ابدأ مسح مستند أو استورد صوراً من الأعلى وسيتم حفظ عملك هنا.',
+  scanHomeMlKitDeclinedHint:
+    'تم رفض إشعار ماسح Google: خيار "مستند" يستورد الصور والتعرف على النص متوقف.',
+  scanStorageTitle: 'عمليات مسح قيد التقدم',
+  scanStorageSummary: '{count} حزم · {size}',
+  scanStorageDeleteAll: 'حذف الكل',
+  scanStorageDeleteAllAria: 'حذف جميع عمليات المسح قيد التقدم',
+  scanStorageDeleteAllTitle: 'حذف جميع عمليات المسح قيد التقدم؟',
+  scanStorageDeleteAllBody:
+    'سيتم حذف {count} حزمة مسح محفوظة ({size}) نهائياً. لا يمكن التراجع عن ذلك.',
+} as const satisfies Record<keyof typeof zh, string>

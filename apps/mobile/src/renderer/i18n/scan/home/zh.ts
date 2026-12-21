@@ -1,2 +1,22 @@
 // Strings of the scan "home" area, owned by T6. zh defines the keys.
-export const zh = {} as const
+export const zh = {
+  scanHomeActionDocument: '文档',
+  scanHomeActionBook: '书籍',
+  scanHomeActionPhotos: '从相册导入',
+  scanHomeDraftsHeading: '进行中的扫描',
+  scanHomeDraftPages: '{n}页',
+  scanHomeDraftExported: '已导出',
+  scanHomeDraftMenu: '{name} 菜单',
+  scanHomeDraftDelete: '删除',
+  scanHomeDraftDeleteConfirm: '确定要永久删除“{name}”吗？此操作无法撤销。',
+  scanHomeDraftDeletedToast: '已删除扫描组。',
+  scanHomeEmptyTitle: '暂无进行中的扫描。',
+  scanHomeEmptyBody: '在上方开始文档扫描或导入照片后，进度会保存在这里。',
+  scanHomeMlKitDeclinedHint: '您已拒绝 Google 扫描仪提示：“文档”将改为导入照片，文字识别已关闭。',
+  scanStorageTitle: '进行中的扫描',
+  scanStorageSummary: '{count} 组 · {size}',
+  scanStorageDeleteAll: '全部删除',
+  scanStorageDeleteAllAria: '删除全部进行中的扫描',
+  scanStorageDeleteAllTitle: '要删除全部进行中的扫描吗？',
+  scanStorageDeleteAllBody: '将永久删除 {count} 组已保存的扫描（{size}）。此操作无法撤销。',
+} as const

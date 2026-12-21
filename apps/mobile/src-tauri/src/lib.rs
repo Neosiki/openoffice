@@ -2,6 +2,7 @@ pub mod ai;
 pub mod commands;
 pub mod error;
 pub mod hwp;
+pub mod scan_ffi;
 pub mod search;
 pub mod secrets;
 pub mod sheets;
@@ -292,6 +293,7 @@ pub fn run() {
             commands::scan::mobile_scan_draft_delete,
             commands::scan::mobile_scan_draft_delete_all,
             commands::scan::mobile_scan_draft_storage_usage,
+            commands::scan::mobile_scan_book_camera_launch,
 
             // Multi-document folder search
             commands::search::mobile_doc_search_start,
