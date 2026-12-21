@@ -66,15 +66,27 @@ class IeumSoundsPlugin(activity: Activity) : Plugin(activity) {
     private fun say(invoke: Invoke, text: String) = invoke.resolve(JSObject().put("text", text))
 
     private fun answer(invoke: Invoke, question: (IVoiceSounds) -> String) {
+        val asked = System.currentTimeMillis()
         val text = try {
             link.ask(question)
         } catch (e: NoAnswer) {
-            // A file that ended the process is a broken one. A process that did not come says
-            // nothing about the file.
-            if (e.ended) """{"why":"damaged"}""" else """{"why":"failed"}"""
+            """{"why":"${if (e.ended) whyEnded(asked) else "failed"}"}"""
         }
         say(invoke, text)
     }
+
+    /**
+     * The process ended over the question. When it broke inside, the file broke it. The system may
+     * also have wanted its memory, or ended it for something else; neither says anything about the
+     * file. Before Android 11 the system does not tell, and the file is taken for the cause, as it
+     * mostly is.
+     */
+    private fun whyEnded(asked: Long): String =
+        when (ProcessEnds.why(app, HEARING, asked, WAIT_MS)) {
+            ProcessEnds.Why.MEMORY -> "memory"
+            ProcessEnds.Why.OTHER -> "failed"
+            ProcessEnds.Why.CRASH, ProcessEnds.Why.UNKNOWN -> "damaged"
+        }
 
     @Command
     fun ready(invoke: Invoke) {
@@ -132,5 +144,13 @@ class IeumSoundsPlugin(activity: Activity) : Plugin(activity) {
             }
             invoke.resolve()
         }
+    }
+
+    private companion object {
+        /** Where sound files are opened (`VoiceSoundsService`). */
+        const val HEARING = ":hearing"
+
+        /** The system notes down an end a moment after it. */
+        const val WAIT_MS = 2_000L
     }
 }

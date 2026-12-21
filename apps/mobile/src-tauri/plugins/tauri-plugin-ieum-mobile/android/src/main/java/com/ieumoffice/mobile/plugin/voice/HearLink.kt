@@ -25,6 +25,9 @@ internal class HearLink(private val context: Context, private val changed: () ->
     /** What the service did when it was last heard of, to know what its death has ended. */
     private var last: JSONObject? = null
 
+    /** When the service was last attached to (wall clock), to find its end among the system's. */
+    private var since = 0L
+
     private val watcher = object : IVoiceWatcher.Stub() {
         override fun told(line: String) {
             main.post {
@@ -38,6 +41,7 @@ internal class HearLink(private val context: Context, private val changed: () ->
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val connected = IVoiceHearing.Stub.asInterface(service) ?: return
             hearing = connected
+            since = System.currentTimeMillis()
             ask { connected.watch(watcher) }
             report()
             changed()
@@ -100,6 +104,9 @@ internal class HearLink(private val context: Context, private val changed: () ->
         val notes = listOfNotNull(before.optJSONObject("current")) +
             (0 until waiting.length()).map(waiting::getJSONObject)
         val told = ends.peek()
+        // The system may have wanted the memory, which the person can do something about. The main
+        // thread does not wait for the system to note it down.
+        val why = if (ProcessEnds.why(context, HEARING, since) == ProcessEnds.Why.MEMORY) "memory" else "died"
         for (note in notes) {
             // It had its text before, and nobody waits for the rest.
             if (note.optBoolean("quiet")) continue
@@ -108,7 +115,7 @@ internal class HearLink(private val context: Context, private val changed: () ->
             if (told.any { it.optString("session") == session && it.optBoolean("redo") == redo }) continue
             ends.put(
                 JSONObject().put("type", "ended").put("session", session).put("redo", redo)
-                    .put("why", "died"),
+                    .put("why", why),
             )
         }
     }
@@ -122,5 +129,6 @@ internal class HearLink(private val context: Context, private val changed: () ->
 
     private companion object {
         const val LOG_TAG = "IeumVoice"
+        const val HEARING = ":hearing"
     }
 }
