@@ -1,5 +1,19 @@
 # 풀리지 않은 문제
 
+## 모바일 Rust 시험: `formats_tests`의 큰 파일 시험이 병렬 실행에서 가끔 실패한다
+
+- **조건.** `cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml`을 기본 병렬 스레드 수로 실행한다(`apps/mobile/src-tauri/tests/formats_tests.rs`의 32 MiB 초과 DOCX 거절 시험 `docx_read_refuses_an_oversized_file_before_returning_bytes`와 18 MiB 텍스트 범위 읽기 시험 `text_probe_and_read_range_open_large_md_and_txt_without_size_refusal`).
+- **보이는 것.** 다른 큰 메모리·임시 파일 시험들과 동시에 돌 때 가끔 실패하며, `-- --test-threads=1`로 직렬 실행하면 통과한다.
+- **왜 중요한가.** 관련 없는 모바일 Rust 변경을 검증할 때 거짓 실패로 보여 원인을 오인하거나 재실행 비용이 든다.
+- **지금 못 푸는 이유.** 병렬 실행 시 메모리 압박·임시 파일 I/O 경합이 겹치는지, 테스트 픽스처 크기나 격리 구조를 줄여도 검증 범위가 유지되는지 따로 좁혀야 한다. 문서 정리 작업(T16) 범위 밖이라 우회 실행(`-- --test-threads=1`)과 함께 남긴다.
+
+## 모바일 웹뷰 시험: `home-layer.test.tsx`가 많은 시험을 함께 돌릴 때 가끔 시간 초과로 실패한다
+
+- **조건.** `apps/mobile`에서 전체 Vitest 시험 묶음을 병렬 워커로 한꺼번에 실행한다(`apps/mobile/tests/home-layer.test.tsx`).
+- **보이는 것.** CPU 부하가 몰릴 때 전체 앱 트리를 띄우는 일부 케이스가 기본 시험 제한 시간을 넘어 시간 초과로 실패하며, 해당 파일만 단독 실행하면 통과한다.
+- **왜 중요한가.** 전체 모바일 시험 통과 여부를 판정할 때 간헐적 실패로 혼선을 준다.
+- **지금 못 푸는 이유.** `MobileApp` 전체 마운트·비동기 효과 대기 비용과 Vitest 병렬 부하가 겹친 결과로, 개별 케이스 분해나 시간 예산 조정은 시험 코드 수정이 필요해 문서 정리 작업 범위에서 미뤘다.
+
 ## 엑셀: AI 묶음은 적은 순서대로 적용되지 않는다
 
 - **조건.** AI가 한 번의 제안(`propose_operations`)에 칸 쓰기와, 칸을 읽는 범위 작업(값으로 바꾸기, 복사·옮기기, 피벗, 필터 조건)을 함께 넣는다. PC와 모바일이 같은 코드다.
