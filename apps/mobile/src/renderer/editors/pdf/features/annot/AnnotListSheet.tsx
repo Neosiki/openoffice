@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { EmptyState, IconButton, LinearProgress, iconPx } from '../../../../ds'
 import { Sheet } from '../../../../components/Sheet'
-import { IconPdfTextBox } from '../../edit/icons'
+import { IconInkTextBox } from '../ink/icons'
 import type { EditSnapshot, PdfFeatureContext } from '../../edit/types'
 import type { PdfOpenedDocument } from '../../view'
 import {
@@ -142,7 +142,7 @@ export function AnnotListSheet(props: AnnotListSheetProps) {
 
   const chipGlyph = (row: AnnotListRow, memoChip: boolean) => {
     if (memoChip) return <IconAnnotNote size={iconPx('m')} />
-    if (row.kind === 'freetext') return <IconPdfTextBox size={iconPx('m')} />
+    if (row.kind === 'freetext') return <IconInkTextBox size={iconPx('m')} />
     if (row.kind === 'note') return null
     return <SlotGlyph kind={row.kind} color={row.color} sample={t('pdfAnnotSlotSample')} />
   }
