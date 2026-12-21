@@ -30,14 +30,6 @@
   overflow: visible;
 }
 
-/* a saved markup that the next save removes (PDF.js still paints it) */
-.m-pdf-annot-removed {
-  position: absolute;
-  pointer-events: none;
-  outline: 1px dashed var(--text-secondary);
-  outline-offset: 1px;
-}
-
 /* the highlighter tool's gesture surface: vertical swipes still scroll. It sits above
    the PDF.js text layer (its spans have z-index 1, view/pdfView.css), or a press on
    glyphs would go to the text layer; it stays below the link layer (z-index 3). Only

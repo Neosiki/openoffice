@@ -4,6 +4,11 @@
 import { useEffect, useRef } from 'react'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { AnnotationMode, TextLayer } from './pdfjs'
+import {
+  hiddenAnnotIdsKey,
+  planHiddenAnnotRender,
+  withHiddenAnnots,
+} from '../../../../../../pdf/src/renderer/hidden-annots'
 
 /**
  * Pixel budget of one page bitmap. iOS web views refuse canvases above ~16.7M
@@ -36,6 +41,11 @@ export interface PdfPageCanvasProps {
    * `AnnotationMode.ENABLE_FORMS` like the PC editor, or values are drawn twice.
    */
   readonly annotationMode?: number
+  /**
+   * PDF.js ids ("123R") of saved annotations to leave out of the bitmap: the ones a
+   * pending delete, rewrite or move holds (`hiddenAnnotIdsByPage`, spec S12 "who draws")
+   */
+  readonly hiddenAnnotIds?: readonly string[]
 }
 
 /** Zero a canvas's backing store: iOS WebKit frees canvas memory only on GC otherwise. */
@@ -55,8 +65,11 @@ export function PdfPageCanvas({
   rotationDelta = 0,
   rendered,
   annotationMode = AnnotationMode.ENABLE,
+  hiddenAnnotIds,
 }: PdfPageCanvasProps) {
   const holderRef = useRef<HTMLDivElement>(null)
+  // a stable dependency for the render effect; the list itself is read through the key
+  const hiddenKey = hiddenAnnotIdsKey(hiddenAnnotIds)
   useEffect(() => {
     const holder = holderRef.current
     if (!holder) return
@@ -78,12 +91,24 @@ export function PdfPageCanvas({
         canvas.height = Math.floor(viewport.height * dpr)
         canvas.style.width = `${Math.floor(viewport.width)}px`
         canvas.style.height = `${Math.floor(viewport.height)}px`
-        renderTask = page.render({
-          canvas,
-          viewport,
+        const plan = await planHiddenAnnotRender(
+          doc,
+          page,
+          hiddenKey ? hiddenKey.split(',') : [],
           annotationMode,
-          transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
-        })
+        ).catch(() => ({ annotationMode, storageIds: [] }))
+        if (cancelled) {
+          releaseCanvas(canvas)
+          return
+        }
+        renderTask = withHiddenAnnots(doc.annotationStorage, plan.storageIds, () =>
+          page.render({
+            canvas,
+            viewport,
+            annotationMode: plan.annotationMode,
+            transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined,
+          }),
+        )
         try {
           await renderTask.promise
         } catch {
@@ -112,6 +137,13 @@ export function PdfPageCanvas({
       cancelled = true
       renderTask?.cancel()
     }
-  }, [doc, pageNo, scale, rotationDelta, rendered, annotationMode])
-  return <div ref={holderRef} className="m-pdf-page-content" data-rendered={rendered} />
+  }, [doc, pageNo, scale, rotationDelta, rendered, annotationMode, hiddenKey])
+  return (
+    <div
+      ref={holderRef}
+      className="m-pdf-page-content"
+      data-rendered={rendered}
+      data-hidden-annots={hiddenKey || undefined}
+    />
+  )
 }

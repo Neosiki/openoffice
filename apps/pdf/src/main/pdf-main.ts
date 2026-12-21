@@ -2327,6 +2327,21 @@ function registerPdfIpc(): void {
     return readAnnotSubjects(await viewDocumentBytes(e.sender.id, path))
   })
 
+  // only the view's own files: the ink tools' editable saved annotations of the asked
+  // pages (spec S12), read from the file (or the view's recovery copy), never written
+  ipcMain.handle(PDF_CHANNELS.savedAnnots, async (e, request: unknown) => {
+    const r = (request ?? {}) as { path?: unknown; pages?: unknown; password?: unknown }
+    if (!pdfPathGranted(e.sender.id, r.path)) {
+      throw new Error('pdf: path not granted to this view')
+    }
+    if (!Array.isArray(r.pages)) throw new Error('pdf: malformed saved-annots request')
+    const pages = r.pages.filter((n): n is number => Number.isInteger(n) && n >= 0)
+    const { readEditableAnnots } = await import('./read-editable-annots')
+    return readEditableAnnots(await viewDocumentBytes(e.sender.id, r.path), pages, {
+      ...(typeof r.password === 'string' ? { password: r.password } : {}),
+    })
+  })
+
   ipcMain.handle(PDF_CHANNELS.listStaticFormFills, async (e, path: unknown) => {
     if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
       throw new Error('pdf: path not granted to this view')

@@ -18,6 +18,7 @@ import type {
   TextEditValidation,
   TextInsertFailure,
 } from '../../../../../../pdf/src/shared/ipc'
+import type { SavedPageAnnots } from '../../../../../../pdf/src/shared/saved-annots'
 import { ensureWasm } from './assets'
 import { ensureBundledFonts } from './fonts'
 import { SAVE_SINK_DIR, vfsDelete, vfsGet } from './node-shims/vfs'
@@ -182,6 +183,22 @@ export const pdfEngineCore = {
     const { stripCommentAnnotsBytes } = await import('../../../../../../pdf/src/main/annot-strip')
     const out = await stripCommentAnnotsBytes(bytes)
     return { bytes: ownBytes(out.bytes), removed: out.removed }
+  },
+
+  /**
+   * PC `readEditableAnnots` (the `pdf:saved-annots` channel): the editable saved pen,
+   * shape and text-box annotations and the margin record of the asked pages of the
+   * original bytes (spec S12). `password` is the session's user password of a
+   * protected file. Reading only (pdf-lib; no PDFium, no fonts).
+   */
+  async readSavedAnnots(
+    bytes: Uint8Array,
+    pages: number[],
+    password?: string,
+  ): Promise<SavedPageAnnots[]> {
+    const { readEditableAnnots } =
+      await import('../../../../../../pdf/src/main/read-editable-annots')
+    return readEditableAnnots(bytes, pages, password !== undefined ? { password } : {})
   },
 }
 

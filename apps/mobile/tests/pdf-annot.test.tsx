@@ -1131,7 +1131,15 @@ describe('annot feature in the frame', () => {
     expect(edits.markups[0]!.quads).toEqual(
       (edits.annotDeletes[0]!.annot as { quads: number[][] }).quads,
     )
-    await settle(() => q(host, 'pdf-annot-removed') !== null)
+    // the old highlight leaves the page bitmap (spec S12 "who draws"), no outline stays
+    const oldId = `${edits.annotDeletes[0]!.annot.objNum}R`
+    await settle(
+      () =>
+        host
+          .querySelector('.m-pdf-page-content[data-hidden-annots]')
+          ?.getAttribute('data-hidden-annots') === oldId,
+    )
+    expect(host.querySelector('.m-pdf-annot-removed')).toBeNull()
 
     act(() => void edit.store.undo())
     await settle(() => {

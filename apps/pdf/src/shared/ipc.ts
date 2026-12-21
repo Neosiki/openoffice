@@ -2,6 +2,7 @@ import type { AiPanelPrefs, AutoSaveDefault } from '@genoffice/ui'
 import type { Lang } from '@genoffice/i18n'
 import type { AiSettings, AiStreamChunk, AiStreamRequest } from '@genoffice/ai-provider'
 import type { SubscriptionApi } from './subscription-api'
+import type { SavedAnnotsRequest, SavedPageAnnots } from './saved-annots'
 import type { PrintLayoutBridge } from '@genoffice/electron-utils/print-layout-bridge'
 import type { PrintDuplex, PrintJobOptions, PrinterInfo } from '@genoffice/electron-utils/print-job'
 export type { PrintDuplex, PrintJobOptions, PrinterInfo }
@@ -149,6 +150,8 @@ export const PDF_CHANNELS = {
   removeSignature: 'pdf:remove-signature',
   getUsername: 'pdf:get-username',
   annotSubjects: 'pdf:annot-subjects',
+  // the ink tools' editable saved annotations of a granted file (spec S12): reading only
+  savedAnnots: 'pdf:saved-annots',
   // the note of each PDF (reading-assist 4.9): the view's own PDF, no path from the renderer
   noteOpen: 'pdf:note-open',
   noteInsert: 'pdf:note-insert',
@@ -2280,6 +2283,10 @@ export interface PdfApi {
   getUsername(): Promise<string>
   /** The /Subj of the markup annotations in a granted file (accepted AI highlights' categories) */
   annotSubjects(path: string): Promise<PdfAnnotSubject[]>
+  /** The editable saved pen, shape and text-box annotations and the margin record of the
+      asked pages of a granted file, read from its bytes on disk (or the view's recovery
+      copy), not from pending edits (spec S12; ../shared/saved-annots.ts) */
+  savedAnnots(request: SavedAnnotsRequest): Promise<SavedPageAnnots[]>
   /** open (or first make) the Markdown note linked to this view's PDF in a Markdown tab */
   noteOpen(request?: PdfNoteOpenRequest): Promise<PdfNoteResult>
   /** put text at the end of that note's open tab (never written to the file directly) */

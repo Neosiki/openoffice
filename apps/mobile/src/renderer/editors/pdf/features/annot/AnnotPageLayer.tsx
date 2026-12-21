@@ -366,9 +366,8 @@ export function AnnotPageLayer(props: AnnotPageLayerProps) {
     )
   }
 
-  const removedSaved = edits.annotDeletes.filter(
-    (d) => d.annot.pageIndex === pageIndex && 'quads' in d.annot,
-  )
+  // a saved markup the next save removes is left out of the page bitmap
+  // (hiddenAnnotIdsByPage, spec S12 "who draws"): nothing to draw for it here
   const roots = props.showPins ? pageThreads(edits, pageIndex, saved?.notes ?? []) : []
 
   return (
@@ -377,18 +376,6 @@ export function AnnotPageLayer(props: AnnotPageLayerProps) {
         markups={edits.markups.filter((m) => m.pageIndex === pageIndex)}
         page={page}
       />
-      {removedSaved.flatMap((d) =>
-        'quads' in d.annot
-          ? d.annot.quads.map((q, i) => (
-              <div
-                key={`${d.id}-${i}`}
-                className="m-pdf-annot-removed"
-                style={pdfRectToCss(geom, quadToRect(q), scale)}
-                data-testid="pdf-annot-removed"
-              />
-            ))
-          : [],
-      )}
       {preview && (
         <PendingMarkups
           markups={[{ id: 'preview', pageIndex, ...preview, quads: [...preview.quads] }]}

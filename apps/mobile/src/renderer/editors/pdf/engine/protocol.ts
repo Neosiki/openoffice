@@ -20,6 +20,7 @@ export const PDF_ENGINE_OPS = [
   'validateTextEdits',
   'flattenAnnots',
   'stripCommentAnnots',
+  'readSavedAnnots',
 ] as const satisfies readonly PdfEngineOp[]
 
 // Compile-time check that the list names every operation of the core
