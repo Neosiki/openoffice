@@ -22,22 +22,94 @@ $package = Join-Path $Output "IeumOffice-$msixVersion-x64.msix"
 # python-docx reads default.docx. Its expanded duplicate contains OPC relationship
 # paths (_rels/*.rels) that MakeAppx rejects as package metadata (0x8007007b).
 $templates = 'resources\python\Lib\site-packages\docx\templates'
-$manifest = [IO.Path]::GetTempFileName()
-$mapping = [IO.Path]::GetTempFileName()
+# MakePri reads its configuration and the manifest only from files named *.xml.
+$work = Join-Path ([IO.Path]::GetTempPath()) "IeumOffice-msix-$([guid]::NewGuid())"
+$null = New-Item -ItemType Directory -Path $work
+$manifest = Join-Path $work 'AppxManifest.xml'
+$mapping = Join-Path $work 'mapping.txt'
+$priConfig = Join-Path $work 'priconfig.xml'
+$pri = Join-Path $work 'resources.pri'
+$assetRoot = Join-Path $work 'assets'
+# Explorer asks a file type's logo at these target sizes (16 for lists, 256 for
+# large icons). The installer's .ico files hold every one of them as a PNG.
+$logoSizes = 16, 24, 32, 48, 256
+
+# Writes each PNG frame of an .ico (tools/gen-file-association-icons.mjs stores
+# them as PNG) as <name>.targetsize-<px>.png and its unplated twin, the form
+# Explorer looks for first, so the icon is drawn as is and not on a color plate.
+function Export-IcoFrames([string]$Ico, [string]$Folder, [string]$Name) {
+    $bytes = [IO.File]::ReadAllBytes($Ico)
+    $found = @()
+    for ($i = 0; $i -lt [BitConverter]::ToUInt16($bytes, 4); $i++) {
+        $entry = 6 + 16 * $i
+        $px = if ($bytes[$entry] -eq 0) { 256 } else { [int]$bytes[$entry] }
+        $length = [BitConverter]::ToInt32($bytes, $entry + 8)
+        $offset = [BitConverter]::ToInt32($bytes, $entry + 12)
+        if ($bytes[$offset] -ne 0x89 -or $bytes[$offset + 1] -ne 0x50) { throw "$Ico frame $px is not a PNG" }
+        $png = [byte[]]::new($length)
+        [Array]::Copy($bytes, $offset, $png, 0, $length)
+        foreach ($suffix in '', '_altform-unplated') {
+            [IO.File]::WriteAllBytes((Join-Path $Folder "$Name.targetsize-$px$suffix.png"), $png)
+        }
+        $found += $px
+    }
+    $missing = $logoSizes | Where-Object { $_ -notin $found }
+    if ($missing) { throw "$Ico has no $($missing -join ', ') px frame" }
+}
+
 try {
     $xml = [IO.File]::ReadAllText("$assets/AppxManifest.xml").Replace('__VERSION__', $msixVersion.ToString())
     [IO.File]::WriteAllText($manifest, $xml, [Text.UTF8Encoding]::new($false))
+    # The package's images, laid out as they sit in the package: the Store logos
+    # as they are, and each file type's logo cut from the icon the installer
+    # registers for it (StoreAssets\FileTypes\<icon>.png -> build\<icon>.ico).
+    $fileTypes = Join-Path $assetRoot 'StoreAssets\FileTypes'
+    $null = New-Item -ItemType Directory -Force -Path $fileTypes
+    Copy-Item "$assets/StoreAssets/*.png" (Join-Path $assetRoot 'StoreAssets')
+    $icons = [regex]::Matches($xml, '<uap:Logo>StoreAssets\\FileTypes\\([a-z0-9]+)\.png</uap:Logo>') |
+        ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+    if (!$icons) { throw 'The manifest names no file type logo' }
+    foreach ($icon in $icons) {
+        Export-IcoFrames (Resolve-Path "$assets/../$icon.ico").Path $fileTypes $icon
+    }
+    # The resource index that resolves StoreAssets\FileTypes\docx.png to the
+    # target size Explorer asks for. No <packaging> section: one resources.pri.
+    [IO.File]::WriteAllText($priConfig, @'
+<?xml version="1.0" encoding="utf-8"?>
+<resources targetOsVersion="10.0.0" majorVersion="1">
+  <index root="\" startIndexAt="\">
+    <default>
+      <qualifier name="Language" value="en-US" />
+      <qualifier name="Contrast" value="standard" />
+      <qualifier name="Scale" value="100" />
+      <qualifier name="HomeRegion" value="001" />
+      <qualifier name="TargetSize" value="256" />
+      <qualifier name="LayoutDirection" value="LTR" />
+      <qualifier name="Theme" value="dark" />
+      <qualifier name="AlternateForm" value="" />
+      <qualifier name="DXFeatureLevel" value="DX9" />
+      <qualifier name="Configuration" value="" />
+      <qualifier name="DeviceFamily" value="Universal" />
+      <qualifier name="Custom" value="" />
+    </default>
+    <indexer-config type="folder" foldernameAsQualifier="true" filenameAsQualifier="true" qualifierDelimiter="." />
+  </index>
+</resources>
+'@, [Text.UTF8Encoding]::new($false))
+    & (Join-Path $tool.DirectoryName 'makepri.exe') new /pr $assetRoot /cf $priConfig /mn $manifest /of $pri /o
+    if ($LASTEXITCODE -ne 0) { throw "MakePri failed ($LASTEXITCODE)" }
     # Map the unpacked build without changing the NSIS staging directory.
     $lines = @(
         '[Files]'
         '"{0}" "AppxManifest.xml"' -f $manifest
-        foreach ($logo in Get-ChildItem "$assets/StoreAssets/*.png") {
-            '"{0}" "StoreAssets\{1}"' -f $logo.FullName, $logo.Name
+        '"{0}" "resources.pri"' -f $pri
+        foreach ($image in Get-ChildItem -LiteralPath $assetRoot -Recurse -File) {
+            '"{0}" "{1}"' -f $image.FullName, $image.FullName.Substring($assetRoot.Length + 1)
         }
         foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
             $relative = $file.FullName.Substring($root.Length + 1)
             if ($relative.StartsWith("$templates\default-docx-template\", [StringComparison]::OrdinalIgnoreCase)) { continue }
-            if ($relative -in 'resources\app-update.yml','AppxManifest.xml' -or $relative -like 'StoreAssets\*') { continue }
+            if ($relative -in 'resources\app-update.yml','AppxManifest.xml','resources.pri' -or $relative -like 'StoreAssets\*') { continue }
             '"{0}" "{1}"' -f $file.FullName, $relative
         }
     )
@@ -47,12 +119,12 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead($package)
     try {
-        foreach ($path in 'IeumOffice.exe','resources/app.asar','AppxManifest.xml','AppxBlockMap.xml','StoreAssets/Logo50.png','resources/python/Lib/site-packages/docx/templates/default.docx') {
+        foreach ($path in 'IeumOffice.exe','resources/app.asar','AppxManifest.xml','AppxBlockMap.xml','StoreAssets/Logo50.png','resources.pri','StoreAssets/FileTypes/hwp.targetsize-16_altform-unplated.png','resources/python/Lib/site-packages/docx/templates/default.docx') {
             if (!$zip.GetEntry($path)) { throw "Missing MSIX file: $path" }
         }
         if ($zip.GetEntry('resources/app-update.yml')) { throw 'Unexpected updater feed in MSIX' }
     } finally { $zip.Dispose() }
     Get-FileHash -LiteralPath $package
 } finally {
-    Remove-Item -LiteralPath $mapping, $manifest -Force
+    Remove-Item -LiteralPath $work -Recurse -Force
 }

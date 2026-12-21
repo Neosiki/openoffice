@@ -57,3 +57,69 @@ test('the associations belong to the app the package starts', () => {
   assert.ok(app, 'Application element missing')
   assert.match(app[0], /<Extensions>[\s\S]*windows\.fileTypeAssociation[\s\S]*<\/Extensions>/)
 })
+
+// The icon the installer shows for an extension: the `icon` of its entry in
+// electron-builder.cjs, or the DefaultIcon of the ProgId installer.nsh writes
+// for it (.odt has no electron-builder entry).
+function installerIcons() {
+  const builder = read('../apps/shell/electron-builder.cjs')
+  const icons = new Map()
+  for (const chunk of builder.split(/\bext: '/).slice(1)) {
+    const ext = /^([a-z0-9]+)'/.exec(chunk)?.[1]
+    const icon = /\bicon: '([a-z0-9]+)'/.exec(chunk)?.[1]
+    if (ext && icon) icons.set(ext, icon)
+  }
+  for (const progId of nsis.matchAll(/!define (GENOFFICE_\w+_PROGID) "([^"]+)"/g)) {
+    const progIdIcon = new RegExp(
+      `Classes\\\\\\$\\{${progId[1]}\\}\\\\DefaultIcon" "" "\\$INSTDIR\\\\resources\\\\([a-z0-9]+)\\.ico"`,
+    ).exec(nsis)?.[1]
+    const ext = new RegExp(
+      `Classes\\\\\\.([a-z0-9]+)\\\\OpenWithProgids" "\\$\\{${progId[1]}\\}"`,
+    ).exec(nsis)?.[1]
+    if (ext && progIdIcon && !icons.has(ext)) icons.set(ext, progIdIcon)
+  }
+  return icons
+}
+
+// The frame sizes of an .ico whose frames are PNG (tools/gen-file-association-icons.mjs).
+function icoPngSizes(path) {
+  const ico = readFileSync(new URL(path, import.meta.url))
+  const sizes = []
+  for (let i = 0; i < ico.readUInt16LE(4); i++) {
+    const entry = 6 + 16 * i
+    const offset = ico.readUInt32LE(entry + 12)
+    if (ico.readUInt32BE(offset) === 0x89504e47) sizes.push(ico[entry] || 256)
+  }
+  return sizes
+}
+
+test('each file type shows the icon the installer shows for it', () => {
+  const xml = manifest.replace(/<!--[\s\S]*?-->/g, '')
+  const associations = [
+    ...xml.matchAll(/<uap:FileTypeAssociation [\s\S]*?<\/uap:FileTypeAssociation>/g),
+  ]
+  const expected = installerIcons()
+  assert.ok(associations.length > 0)
+  for (const [association] of associations) {
+    const logo = /<uap:Logo>StoreAssets\\FileTypes\\([a-z0-9]+)\.png<\/uap:Logo>/.exec(association)
+    assert.ok(logo, `no file type logo in ${association.slice(0, 80)}`)
+    for (const [, ext] of association.matchAll(/<uap:FileType>\.([a-z0-9]+)<\/uap:FileType>/g)) {
+      assert.equal(logo[1], expected.get(ext), `.${ext}`)
+    }
+  }
+})
+
+test('every file type logo can be cut from its .ico at the sizes Explorer asks for', () => {
+  const icons = new Set(
+    [...manifest.matchAll(/<uap:Logo>StoreAssets\\FileTypes\\([a-z0-9]+)\.png<\/uap:Logo>/g)].map(
+      (m) => m[1],
+    ),
+  )
+  const script = read('./package-msstore.ps1')
+  const wanted = /\$logoSizes = ([\d, ]+)/.exec(script)[1].split(',').map(Number)
+  assert.deepEqual(wanted, [16, 24, 32, 48, 256])
+  for (const icon of icons) {
+    const sizes = icoPngSizes(`../apps/shell/build/${icon}.ico`)
+    for (const size of wanted) assert.ok(sizes.includes(size), `${icon}.ico has no ${size} px PNG`)
+  }
+})
