@@ -50,6 +50,7 @@ import {
 import { bytesToBase64 } from '@genoffice/mobile-bridge/pdf-tools'
 import { isMobileCommandError, type MobileDocFormat } from '@genoffice/mobile-bridge/transport'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { clearMobileAiPanelRequest, requestMobileAiPanelOnNextDocument } from '../../ai/runState'
 import { IconBack } from '../../components/MobileIcons'
 import { ScanWarningIcon } from '../../components/icons/scanReview'
 import { Button, EmptyState, IconButton, LinearProgress, Spinner, iconPx } from '../../ds'
@@ -95,7 +96,6 @@ type HostWithCopy = HomeHost & {
     format: MobileDocFormat
     name: string
     bytesBase64: string
-    openAi?: boolean
   }): Promise<boolean | void>
 }
 
@@ -1324,13 +1324,23 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
         bytesToOpen = baked.bytes
       }
 
-      const opened = await open.call(copyHost, {
-        format: fmt,
-        name: file.name,
-        bytesBase64: bytesToBase64(bytesToOpen),
-        openAi: true,
-      })
-      if (opened !== false && mountedRef.current) {
+      requestMobileAiPanelOnNextDocument()
+      let opened: boolean | void = false
+      try {
+        opened = await open.call(copyHost, {
+          format: fmt,
+          name: file.name,
+          bytesBase64: bytesToBase64(bytesToOpen),
+        })
+      } catch (err) {
+        clearMobileAiPanelRequest()
+        throw err
+      }
+      if (opened === false) {
+        clearMobileAiPanelRequest()
+        return
+      }
+      if (mountedRef.current) {
         await recordExportSuccess()
         closeCleanly()
       }

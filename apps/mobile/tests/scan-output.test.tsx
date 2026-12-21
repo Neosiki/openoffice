@@ -21,6 +21,7 @@ import { MobileLocaleProvider } from '../src/renderer/i18n'
 import { ScanEnvProvider, type ScanEnv } from '../src/renderer/tools/scan'
 import ScanFlowScreen from '../src/renderer/tools/scan/ScanFlow'
 import { resetOpenScanDraftRegistryForTest } from '../src/renderer/tools/scan/draftLockRegistry'
+import { clearMobileAiPanelRequest, consumeMobileAiPanelRequest } from '../src/renderer/ai/runState'
 import {
   DEFAULT_SCAN_OUTPUT_PREFS,
   SCAN_OUTPUT_PREFS_KEY,
@@ -181,6 +182,7 @@ function clickEl(el: HTMLElement | null) {
 beforeEach(() => {
   resetHomePrefsForTest()
   resetOpenScanDraftRegistryForTest()
+  clearMobileAiPanelRequest()
   window.localStorage.removeItem(SCAN_OUTPUT_PREFS_KEY)
 })
 
@@ -555,21 +557,55 @@ describe('T5 result sheet: copy all text, Ask AI, post-export delete prompt, exp
     expect(byTestId('scan-result-sheet')).not.toBeNull()
     expect(byTestId('scan-result-ask-ai')).not.toBeNull()
 
+    let requestPendingDuringOpen = false
+    openUntitledCopy.mockImplementationOnce(async () => {
+      requestPendingDuringOpen = consumeMobileAiPanelRequest()
+      return true
+    })
+
     clickEl(byTestId('scan-result-ask-ai'))
     await flush()
 
     expect(buildOutput).toHaveBeenCalledTimes(1)
-    expect(openUntitledCopy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        format: 'pdf',
-        name: 'scan.pdf',
-        openAi: true,
-      }),
-    )
+    expect(requestPendingDuringOpen).toBe(true)
+    expect(openUntitledCopy).toHaveBeenCalledWith({
+      format: 'pdf',
+      name: 'scan.pdf',
+      bytesBase64: expect.any(String),
+    })
     expect(markDraftExported).toHaveBeenCalledWith(host, draft.id, draft.name)
     expect(byTestId('scan-delete-after-export-confirm')).toBeNull()
     expect(deleteDraft).not.toHaveBeenCalled()
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('[Ask AI] clears the pending AI panel request when openUntitledCopy fails or returns false', async () => {
+    const { host, openUntitledCopy } = makeFakeHost()
+    await updateHomePrefs({ aiEnabled: true, editorsOff: [] }, host.client)
+    const draft = makeDraft(1)
+    openUntitledCopy.mockResolvedValueOnce(false)
+
+    mountScan(host, {
+      initialPhase: 'result',
+      initialCapability: IOS16_CAP,
+      initialDraft: draft,
+      initialResults: [{ name: 'notes.txt', mime: 'text/plain', bytes: new Uint8Array([65]) }],
+      listRecentNames: async () => [],
+      thumbnailDraftPage: async () => ({ bytesBase64: '', width: 100, height: 140 }),
+    })
+    await flush()
+
+    clickEl(byTestId('scan-result-ask-ai'))
+    await flush()
+    expect(openUntitledCopy).toHaveBeenCalledTimes(1)
+    expect(consumeMobileAiPanelRequest()).toBe(false)
+
+    // Also clears when openUntitledCopy rejects
+    openUntitledCopy.mockRejectedValueOnce(new Error('open failed'))
+    clickEl(byTestId('scan-result-ask-ai'))
+    await flush()
+    expect(openUntitledCopy).toHaveBeenCalledTimes(2)
+    expect(consumeMobileAiPanelRequest()).toBe(false)
   })
 
   it('asks "Delete this bundle?" only after Share/Save/ZIP succeed, marks exported, and handles Keep vs Delete', async () => {
