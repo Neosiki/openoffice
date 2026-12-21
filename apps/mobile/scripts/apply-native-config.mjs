@@ -162,15 +162,22 @@ function applyV2TestLabel(androidAppDir, enabled) {
     mkdirSync(valuesDir, { recursive: true })
     writeFileSync(join(valuesDir, 'strings.xml'), V2_TEST_STRINGS, 'utf8')
   }
-  // Keep static app-icon shortcuts pointing at the side-by-side v2 test applicationId.
+  // Keep static app-icon shortcuts pointing at the side-by-side v2 test applicationId
+  // while leaving android:targetClass on the unchanged Kotlin namespace (com.ieumoffice.mobile).
   const shortcutsSrc = join(NATIVE_CONFIG, 'android', 'res', 'xml', 'ieum_shortcuts.xml')
   if (existsSync(shortcutsSrc)) {
     const overlayXmlDir = join(overlayDir, 'res', 'xml')
     mkdirSync(overlayXmlDir, { recursive: true })
-    const v2Shortcuts = readFileSync(shortcutsSrc, 'utf8').replace(
+    const rawShortcuts = readFileSync(shortcutsSrc, 'utf8')
+    const v2Shortcuts = rawShortcuts.replace(
       /android:targetPackage="com\.ieumoffice\.mobile"/g,
       'android:targetPackage="com.ieumoffice.mobile.v2test"',
     )
+    if (v2Shortcuts === rawShortcuts) {
+      throw new Error(
+        'Could not rewrite android:targetPackage in ieum_shortcuts.xml for the v2 test app.',
+      )
+    }
     writeFileSync(join(overlayXmlDir, 'ieum_shortcuts.xml'), v2Shortcuts, 'utf8')
   }
 }
