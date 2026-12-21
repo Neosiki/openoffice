@@ -11,7 +11,29 @@ fn host_scan_bridge_defaults_to_unsupported_desktop() {
     assert!(!cap.scanner_supported);
     assert!(!cap.ocr_supported);
     assert!(!cap.uses_ml_kit);
+    assert!(!cap.has_camera);
     assert_eq!(cap.unavailable_reason.as_deref(), Some("unsupportedPlatform"));
+}
+
+#[test]
+fn scan_capability_serializes_has_camera_and_defaults_false_when_omitted() {
+    let cap = ScanCapability {
+        platform: "android".into(),
+        scanner_supported: false,
+        ocr_supported: false,
+        korean_ocr_supported: false,
+        uses_ml_kit: true,
+        has_camera: true,
+        unavailable_reason: Some("noGooglePlayServices".into()),
+    };
+    let json = serde_json::to_value(&cap).unwrap();
+    assert_eq!(json["hasCamera"], serde_json::json!(true));
+
+    let legacy: ScanCapability = serde_json::from_str(
+        r#"{"platform":"ios","scannerSupported":true,"ocrSupported":true,"koreanOcrSupported":true,"usesMlKit":false}"#,
+    )
+    .unwrap();
+    assert!(!legacy.has_camera);
 }
 
 #[test]
@@ -25,6 +47,7 @@ fn host_scan_bridge_writes_pages_and_runs_ocr() {
         ocr_supported: true,
         korean_ocr_supported: true,
         uses_ml_kit: true,
+        has_camera: true,
         unavailable_reason: None,
     });
     bridge.push_scanner_result(Ok(vec![

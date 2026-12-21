@@ -33,6 +33,7 @@ public final class IeumScanPlugin: Plugin, VNDocumentCameraViewControllerDelegat
 
     @objc public func checkCapability(_ invoke: Invoke) {
         let auth = AVCaptureDevice.authorizationStatus(for: .video)
+        let hasCamera = AVCaptureDevice.default(for: .video) != nil
         let cameraSupported = VNDocumentCameraViewController.isSupported
         var unavailableReason: String? = nil
         if auth == .denied || auth == .restricted {
@@ -54,6 +55,7 @@ public final class IeumScanPlugin: Plugin, VNDocumentCameraViewControllerDelegat
             "ocrSupported": true,
             "koreanOcrSupported": koreanSupported,
             "usesMlKit": false,
+            "hasCamera": hasCamera,
         ]
         if let reason = unavailableReason {
             payload["unavailableReason"] = reason
