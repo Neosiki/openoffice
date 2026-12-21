@@ -1,13 +1,27 @@
 /**
  * Diagnostic page flag badge and one-line explanation bar (spec section 6.4).
  *
- * Phase 1 renders produce no flags, so badges stay hidden until synthetic diagnostics (tests)
- * or Phase 2 book processing (T10/T14) attach flags to a page.
+ * Maps real engine render diagnostics (`dewarpFailed`, `splitFailed`, `fingerOverText`) and
+ * capture diagnostics (`possibleDuplicate`) onto thumbnail indicators and plain-language
+ * explanations, recomputing flags whenever a page or its source settings are edited.
  */
-import type { ScanPageFlag } from '@genoffice/mobile-bridge/scan'
+import type {
+  ScanDraftPage,
+  ScanDraftSource,
+  ScanPageFlag,
+  ScanRenderDiagnostics,
+  ScanSourceDiagnostics,
+} from '@genoffice/mobile-bridge/scan'
 import { ScanWarningIcon } from '../../components/icons/scanReview'
 import { InlineNotice, iconPx } from '../../ds'
 import { useMobileLocale, type MobileStringKey } from '../../i18n'
+
+export const SCAN_PAGE_FLAG_ORDER: readonly ScanPageFlag[] = [
+  'dewarpFailed',
+  'splitFailed',
+  'fingerOverText',
+  'possibleDuplicate',
+]
 
 export interface ScanFlagCopy {
   readonly title: MobileStringKey
@@ -37,6 +51,53 @@ export function scanFlagCopy(flag: ScanPageFlag): ScanFlagCopy {
   return FLAG_COPY[flag]
 }
 
+export function diagnosticsToPageFlags(
+  diagnostics:
+    | Pick<
+        ScanSourceDiagnostics,
+        'dewarpFailed' | 'splitFailed' | 'fingerOverText' | 'possibleDuplicate'
+      >
+    | null
+    | undefined,
+): ScanPageFlag[] {
+  if (!diagnostics) return []
+  const out: ScanPageFlag[] = []
+  if (diagnostics.dewarpFailed) out.push('dewarpFailed')
+  if (diagnostics.splitFailed) out.push('splitFailed')
+  if (diagnostics.fingerOverText) out.push('fingerOverText')
+  if (diagnostics.possibleDuplicate) out.push('possibleDuplicate')
+  return out
+}
+
+/**
+ * Resolves the active diagnostic flags for a page in canonical order.
+ * When live `renderDiagnostics` from `scan-engine` is present for the page's current settings,
+ * engine-computed flags (`dewarpFailed`, `splitFailed`, `fingerOverText`) come directly from it
+ * so edits immediately recompute or clear stale flags.
+ */
+export function resolvePageFlags(
+  page: Pick<ScanDraftPage, 'flags' | 'damaged'>,
+  source?: Pick<ScanDraftSource, 'diagnostics'> | null,
+  renderDiagnostics?: ScanRenderDiagnostics | null,
+): ScanPageFlag[] {
+  if (page.damaged) return []
+  const active = new Set<ScanPageFlag>()
+  if (renderDiagnostics) {
+    for (const flag of diagnosticsToPageFlags(renderDiagnostics)) {
+      active.add(flag)
+    }
+    if (page.flags.includes('possibleDuplicate') || source?.diagnostics.possibleDuplicate) {
+      active.add('possibleDuplicate')
+    }
+  } else {
+    for (const flag of page.flags) active.add(flag)
+    for (const flag of diagnosticsToPageFlags(source?.diagnostics)) {
+      active.add(flag)
+    }
+  }
+  return SCAN_PAGE_FLAG_ORDER.filter((flag) => active.has(flag))
+}
+
 export interface ScanPageFlagBadgeProps {
   readonly flags: readonly ScanPageFlag[]
   readonly pageIndex: number
@@ -58,6 +119,7 @@ export function ScanPageFlagBadge({ flags, pageIndex, active, onToggle }: ScanPa
       aria-label={`${t('scanFlagBadgeLabel')}: ${label}`}
       aria-expanded={active}
       title={label}
+      data-flags={flags.join(',')}
       data-testid={`scan-page-flag-${pageIndex}`}
       onClick={(e) => {
         e.stopPropagation()

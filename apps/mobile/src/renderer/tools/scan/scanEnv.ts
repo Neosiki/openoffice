@@ -3,9 +3,12 @@
  * so `tools/scan/index.ts` can lazily code-split `ScanFlow.tsx`.
  */
 import type {
+  BookCameraLaunchOptions,
+  BookCameraLaunchResult,
   ScanBatchPageOp,
   ScanCapability,
   ScanDraftDetail,
+  ScanDraftIngestResult,
   ScanDraftMutationResult,
   ScanDraftOpenResult,
   ScanDraftRecognizeResult,
@@ -20,6 +23,7 @@ import type {
   ScanPageSettingsPatch,
   ScanQuality,
   ScanResultPayload,
+  ScanSourceSettings,
   ScanStagedPageResult,
   ScanZipPageEntry,
 } from '@genoffice/mobile-bridge/scan'
@@ -135,6 +139,21 @@ export interface ScanEnv {
     pageId: string,
     patch: ScanPageSettingsPatch,
   ) => Promise<ScanDraftDetail>
+  readonly updateSourceSettings?: (
+    host: HomeHost,
+    draftId: string,
+    sourceId: string,
+    settings: ScanSourceSettings,
+  ) => Promise<ScanDraftDetail>
+  readonly launchBookCamera?: (
+    host: HomeHost,
+    options?: BookCameraLaunchOptions,
+  ) => Promise<BookCameraLaunchResult>
+  readonly ingestDraftIncoming?: (
+    host: HomeHost,
+    draftId: string,
+    options?: { readonly defaultName?: string; readonly hidden?: boolean },
+  ) => Promise<ScanDraftIngestResult>
   readonly batchUpdatePages?: (
     host: HomeHost,
     draftId: string,
