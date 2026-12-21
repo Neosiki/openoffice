@@ -14,6 +14,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import type { MobileClient, MobileDocSession } from '@genoffice/mobile-bridge/transport'
 import { loadSavedAnnots } from '../../pdf/src/renderer/annotation-catalog'
+import {
+  FREETEXT_RECT,
+  FREETEXT_TEXT,
+  SECOND_FREETEXT_TEXT,
+  inkKindsPdf,
+} from '../../pdf/tests/helpers/ink-kinds-pdf'
 import { DEFAULT_HIGHLIGHT_PENS } from '../../pdf/src/renderer/selection-colors'
 import type { EditorHost } from '../src/renderer/editors/editorKind'
 import { startPdfEditDocument, type PdfEditDocument } from '../src/renderer/editors/pdf/edit'
@@ -545,4 +551,178 @@ describe('annotation list loading (spec 3.7)', () => {
       'underline',
     ])
   }, 60_000)
+})
+
+// ── text boxes (ink spec S15) ───────────────────────────────────────────────
+
+/** A pending text box (the text box tool's drawing). */
+const newBox = (pageIndex: number, text: string, rect: [number, number, number, number]) =>
+  ({
+    op: 'addDrawing',
+    drawing: {
+      kind: 'freetext',
+      pageIndex,
+      rect,
+      text,
+      fontSize: 12,
+      color: [0, 0, 0],
+      bold: false,
+      font: 'arial',
+    },
+  }) as const
+
+/** The saved FreeText annotations of a page as PDF.js reads them. */
+async function savedBoxes(model: PdfOpenedDocument, pageIndex: number) {
+  const page = await model.proxy.getPage(pageIndex + 1)
+  const annots = (await page.getAnnotations()) as {
+    id: string
+    subtype: string
+    contentsObj?: { str: string }
+  }[]
+  return annots
+    .filter((a) => a.subtype === 'FreeText')
+    .map((a) => ({ objNum: Number(/^(\d+)R$/.exec(a.id)![1]), text: a.contentsObj?.str ?? '' }))
+}
+
+describe('annotation list text boxes (ink spec S15)', () => {
+  it('lists saved and pending text boxes by their first line, never pen strokes', async () => {
+    const { doc, edit } = await startDoc(await inkKindsPdf())
+    expect(
+      edit.services.dispatch([newBox(0, '\n  New box  \nmore', [50, 450, 200, 480])] as never)
+        .failures,
+    ).toEqual([])
+    const host = mount(doc, 'view')
+    await openList(host)
+    expect(listShape()).toEqual([
+      `# ${t('pdfViewPageLabel', { page: 1 })}`,
+      'freetext',
+      'highlight',
+      'note',
+      'freetext',
+      `# ${t('pdfViewPageLabel', { page: 2 })}`,
+      'freetext',
+    ])
+    const rows = listRows()
+    expect(rows[0]!.textContent).toContain('New box')
+    expect(rows[0]!.textContent).not.toContain('more')
+    expect(rows[0]!.textContent).toContain(t('pdfEditTextBox'))
+    expect(rows[3]!.textContent).toContain('First line')
+    expect(rows[3]!.textContent).not.toContain('Second line')
+    expect(q(rows[3]!, 'pdf-annot-list-meta')?.textContent).toBe('Lee')
+    expect(rows[4]!.textContent).toContain(SECOND_FREETEXT_TEXT)
+  })
+
+  it('shows a blank text box by its kind', async () => {
+    const { doc, edit } = await startDoc(await textPdf(['Hello world']))
+    expect(edit.services.dispatch([newBox(0, '  ', [50, 50, 200, 90])] as never).failures).toEqual(
+      [],
+    )
+    const host = mount(doc, 'view')
+    await openList(host)
+    expect(listRows().map((r) => r.dataset.kind)).toEqual(['freetext'])
+    expect(q(listRows()[0]!, 'pdf-annot-list-go')!.textContent).toContain(t('pdfEditTextBox'))
+  })
+
+  it('a tap on a text box goes to its page', async () => {
+    const { doc } = await startDoc(await inkKindsPdf())
+    const host = mount(doc, 'view')
+    await settle(() => host.querySelectorAll('.m-pdf-page').length === 2)
+    await openList(host)
+    const margin = listRows().find((r) => r.textContent?.includes(SECOND_FREETEXT_TEXT))!
+    click(q(margin, 'pdf-annot-list-go'))
+    expect(sheet()).toBeNull()
+    const pages = host.querySelectorAll<HTMLElement>('.m-pdf-page')
+    await settle(() => q(pages[1]!, 'pdf-annot-list-flash') !== null)
+  })
+
+  it('deletes a saved text box from the file while editing', async () => {
+    const { doc, edit } = await startDoc(await inkKindsPdf())
+    const [box] = await savedBoxes(edit.getModel(), 0)
+    const host = mount(doc, 'edit')
+    await openList(host)
+    const row = listRows().find((r) => r.textContent?.includes('First line'))!
+    click(q(row, 'pdf-annot-list-delete'))
+    expect(listRows().some((r) => r.textContent?.includes('First line'))).toBe(false)
+    const deletes = edit.services.getEdits().annotDeletes
+    expect(deletes).toHaveLength(1)
+    expect(deletes[0]!.annot).toEqual({
+      pageIndex: 0,
+      objNum: box!.objNum,
+      type: 'freetext',
+      rect: FREETEXT_RECT,
+      contents: FREETEXT_TEXT,
+    })
+    expect(await edit.services.saveNow()).toBe(true)
+    // only the text box left the file: the pens, the highlight and the note stay
+    const model = edit.getModel()
+    expect(await savedBoxes(model, 0)).toEqual([])
+    expect(await savedBoxes(model, 1)).toHaveLength(1)
+    const page = await model.proxy.getPage(1)
+    const kinds = ((await page.getAnnotations()) as { subtype: string }[]).map((a) => a.subtype)
+    expect(kinds.sort()).toEqual(['Highlight', 'Ink', 'Ink', 'Ink', 'Text'])
+  }, 60_000)
+
+  it('drops a pending move before deleting a moved saved text box', async () => {
+    const { doc, edit } = await startDoc(await inkKindsPdf())
+    const [box] = await savedBoxes(edit.getModel(), 0)
+    const annot = {
+      pageIndex: 0,
+      objNum: box!.objNum,
+      type: 'freetext',
+      rect: FREETEXT_RECT,
+      contents: FREETEXT_TEXT,
+    }
+    expect(
+      edit.services.dispatch([{ op: 'moveSavedAnnot', annot, dx: 0, dy: 200 }] as never).failures,
+    ).toEqual([])
+    const host = mount(doc, 'edit')
+    await openList(host)
+    // moved up 200: now above the highlight
+    expect(listShape().slice(0, 3)).toEqual([
+      `# ${t('pdfViewPageLabel', { page: 1 })}`,
+      'freetext',
+      'highlight',
+    ])
+    click(q(listRows()[0]!, 'pdf-annot-list-delete'))
+    const edits = edit.services.getEdits()
+    expect(edits.annotMoves ?? []).toEqual([])
+    expect(edits.annotDeletes.map((d) => d.annot.objNum)).toEqual([box!.objNum])
+    expect(listRows().some((r) => r.textContent?.includes('First line'))).toBe(false)
+  })
+
+  it("deletes a pending text box, a rewrite's new box included, and undo brings it back", async () => {
+    const { doc, edit } = await startDoc(await inkKindsPdf())
+    const [box] = await savedBoxes(edit.getModel(), 0)
+    expect(
+      edit.services.dispatch([
+        {
+          op: 'rewriteSavedAnnot',
+          id: 'rw1',
+          annot: {
+            pageIndex: 0,
+            objNum: box!.objNum,
+            type: 'freetext',
+            rect: FREETEXT_RECT,
+            contents: FREETEXT_TEXT,
+          },
+          drawings: [newBox(0, 'Rewritten', FREETEXT_RECT).drawing],
+        },
+      ] as never).failures,
+    ).toEqual([])
+    const host = mount(doc, 'edit')
+    await openList(host)
+    // the rewritten box shows once, with its new text
+    const boxes = () => listRows().filter((r) => r.dataset.kind === 'freetext')
+    expect(boxes().map((r) => r.textContent?.includes('Rewritten'))).toEqual([true, false])
+    click(q(boxes()[0]!, 'pdf-annot-list-delete'))
+    expect(boxes()).toHaveLength(1)
+    const edits = edit.services.getEdits()
+    expect(edits.drawings.filter((d) => d.input.kind === 'freetext')).toEqual([])
+    // the rewrite's delete stays: the old box goes on save
+    expect(edits.annotDeletes.map((d) => d.annot.objNum)).toEqual([box!.objNum])
+    await act(async () => {
+      await edit.store.undo()
+    })
+    expect(boxes().map((r) => r.textContent?.includes('Rewritten'))).toEqual([true, false])
+  })
 })
