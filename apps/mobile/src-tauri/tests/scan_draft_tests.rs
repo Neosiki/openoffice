@@ -699,7 +699,8 @@ fn handles_unknown_format_version_missing_source_and_corrupt_json() {
     fs::write(salvage_dir.join("draft.json"), "{ broken").unwrap();
     fs::write(salvage_dir.join("sources").join("src-1.jpg"), &jpg).unwrap();
     let salvaged = store.open("corrupt-salvage", None, None).unwrap();
-    assert!(salvaged.draft.has_damaged_pages);
+    assert!(!salvaged.draft.has_damaged_pages);
+    assert!(salvaged.draft.damaged_page_ids.is_empty());
     assert_eq!(salvaged.draft.pages.len(), 1);
     assert!(!salvaged.draft.pages[0].damaged);
     store.close("corrupt-salvage", Some(&salvaged.lock_token), None).unwrap();
@@ -955,7 +956,8 @@ fn salvaged_corrupt_draft_persists_backup_and_supports_render_update_delete() {
     fs::write(salvage_dir.join("sources").join("src-2.jpg"), &jpg2).unwrap();
 
     let first_open = store.open("corrupt-usable", Some("owner-1"), None).unwrap();
-    assert!(first_open.draft.has_damaged_pages);
+    assert!(!first_open.draft.has_damaged_pages);
+    assert!(first_open.draft.damaged_page_ids.is_empty());
     assert_eq!(first_open.draft.pages.len(), 2);
     let p1 = first_open.draft.pages[0].id.clone();
     let p2 = first_open.draft.pages[1].id.clone();
@@ -1437,4 +1439,237 @@ fn concurrent_render_does_not_block_other_draft_operations() {
 
     let rendered = handle.join().unwrap();
     assert!(!rendered.bytes_base64.is_empty());
+}
+
+#[test]
+fn ingest_crash_recovery_preserves_pages_at_every_stage_and_recovers_orphan_sources() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app_data = tmp.path().to_path_buf();
+    let store = ScanDraftStore::new(app_data.clone(), None);
+
+    let img1 = make_jpeg(64, 80, [220, 230, 240]);
+    let img2 = make_jpeg(72, 90, [210, 220, 230]);
+    let img3 = make_jpeg(80, 96, [200, 215, 225]);
+
+    // Stage A: Crash after copying incoming/cap-001.jpg to sources/src-partial.jpg,
+    // BEFORE draft.json was written and before incoming/ was cleaned.
+    let target_a = store.prepare_incoming(None).unwrap();
+    let dir_a = app_data.join("scan-drafts").join(&target_a.draft_id);
+    fs::create_dir_all(&target_a.incoming_dir).unwrap();
+    fs::create_dir_all(dir_a.join("sources")).unwrap();
+    fs::write(target_a.incoming_dir.join("cap-001.jpg"), &img1).unwrap();
+    fs::write(
+        target_a.incoming_dir.join("cap-001.meta.json"),
+        serde_json::json!({
+            "origin": "book-camera",
+            "settings": {
+                "formatVersion": 1,
+                "kind": "book",
+                "layout": "single",
+                "finger": true,
+                "order": "left-first"
+            },
+            "possibleDuplicate": false
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(dir_a.join("sources").join("src-partial.jpg"), &img1).unwrap();
+
+    let opened_a = store.open(&target_a.draft_id, None, None).unwrap();
+    assert_eq!(
+        opened_a.draft.pages.len(),
+        1,
+        "reopening after crash between copy and draft.json write must not lose or duplicate the shot"
+    );
+    assert_eq!(opened_a.draft.sources[0].origin, DraftSourceOrigin::BookCamera);
+    assert_eq!(opened_a.draft.sources[0].settings.kind, SourceKind::Book);
+    assert_eq!(
+        fs::read_dir(dir_a.join("sources")).unwrap().count(),
+        1,
+        "adopted orphan source must not leave a duplicate file in sources/"
+    );
+    assert_eq!(
+        fs::read_dir(&target_a.incoming_dir).unwrap().count(),
+        0,
+        "incoming/ must be cleaned after recovery"
+    );
+    store
+        .close(&target_a.draft_id, Some(&opened_a.lock_token), None)
+        .unwrap();
+
+    // Stage B: Crash AFTER draft.json was written (with pendingIncomingCleanup),
+    // BEFORE incoming/cap-002.jpg was removed.
+    let created_b = store.add_photo(None, &img1, Some("Crash B"), false, false).unwrap();
+    let dir_b = app_data.join("scan-drafts").join(&created_b.draft.id);
+    let incoming_b = dir_b.join("incoming");
+    fs::create_dir_all(&incoming_b).unwrap();
+    fs::write(incoming_b.join("cap-002.jpg"), &img2).unwrap();
+    let ingested_b = store
+        .ingest_incoming(&created_b.draft.id, None, false)
+        .unwrap();
+    assert_eq!(ingested_b.draft.as_ref().unwrap().pages.len(), 2);
+    // Re-create incoming/cap-002.jpg and record it in pendingIncomingCleanup to simulate
+    // a crash right after draft.json committed and before incoming cleanup ran.
+    fs::write(incoming_b.join("cap-002.jpg"), &img2).unwrap();
+    let mut raw_json: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(dir_b.join("draft.json")).unwrap()).unwrap();
+    let img2_sha = ingested_b.draft.as_ref().unwrap().sources[1].sha256.clone();
+    raw_json["pendingIncomingCleanup"] = serde_json::json!([
+        { "file": "cap-002.jpg", "sha256": img2_sha }
+    ]);
+    fs::write(
+        dir_b.join("draft.json"),
+        serde_json::to_vec_pretty(&raw_json).unwrap(),
+    )
+    .unwrap();
+
+    let opened_b = store.open(&created_b.draft.id, None, None).unwrap();
+    assert_eq!(
+        opened_b.draft.pages.len(),
+        2,
+        "reopening after crash between draft.json write and incoming cleanup must not duplicate"
+    );
+    assert_eq!(fs::read_dir(&incoming_b).unwrap().count(), 0);
+    store
+        .close(&created_b.draft.id, Some(&opened_b.lock_token), None)
+        .unwrap();
+
+    // Stage C: Valid draft.json with 1 page, plus an orphan source file in sources/ not listed
+    // in draft.json (incoming/ already empty) -> open() recovers the orphan into draft.json.
+    let created_c = store.add_photo(None, &img1, Some("Orphan C"), false, false).unwrap();
+    let dir_c = app_data.join("scan-drafts").join(&created_c.draft.id);
+    fs::write(dir_c.join("sources").join("src-orphan2.jpg"), &img2).unwrap();
+
+    let opened_c = store.open(&created_c.draft.id, None, None).unwrap();
+    assert_eq!(
+        opened_c.draft.pages.len(),
+        2,
+        "orphan file in sources/ must be recovered on open()"
+    );
+    assert!(
+        store
+            .render_page(&created_c.draft.id, &opened_c.draft.pages[1].id, Quality::Original)
+            .is_ok()
+    );
+    store
+        .close(&created_c.draft.id, Some(&opened_c.lock_token), None)
+        .unwrap();
+
+    // Stage D: Missing draft.json, empty incoming/, valid orphan in sources/ -> open() recovers it.
+    let dir_d = app_data.join("scan-drafts").join("orphan-no-json");
+    fs::create_dir_all(dir_d.join("sources")).unwrap();
+    fs::write(dir_d.join("sources").join("src-orphan3.jpg"), &img3).unwrap();
+    let opened_d = store.open("orphan-no-json", None, None).unwrap();
+    assert_eq!(opened_d.draft.pages.len(), 1);
+    assert!(!opened_d.draft.has_damaged_pages);
+    store
+        .close("orphan-no-json", Some(&opened_d.lock_token), None)
+        .unwrap();
+}
+
+#[test]
+fn delete_and_delete_all_respect_open_locks_and_active_incoming_temp() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app_data = tmp.path().to_path_buf();
+    let store = ScanDraftStore::new(app_data.clone(), None);
+    let jpg = make_jpeg(48, 48, [220, 220, 220]);
+
+    let d_open = store.add_photo(None, &jpg, Some("Open Draft"), false, false).unwrap();
+    let d_cam = store.add_photo(None, &jpg, Some("Camera Draft"), false, false).unwrap();
+    let d_idle = store.add_photo(None, &jpg, Some("Idle Draft"), false, false).unwrap();
+
+    // Lock d_open and put an active camera temp file in d_cam/incoming/.
+    let opened = store.open(&d_open.draft.id, Some("flow-1"), Some("s1")).unwrap();
+    let cam_incoming = app_data
+        .join("scan-drafts")
+        .join(&d_cam.draft.id)
+        .join("incoming");
+    fs::create_dir_all(&cam_incoming).unwrap();
+    let cam_tmp = cam_incoming.join(".cap-001.jpg.tmp");
+    fs::write(&cam_tmp, b"writing-now").unwrap();
+
+    // Single delete refuses both locked and capturing drafts without touching disk.
+    let err_open = store.delete(&d_open.draft.id).unwrap_err();
+    assert_eq!(err_open.code, MobileErrorCode::InvalidArgument);
+    assert_eq!(err_open.message_key, "mobile.scan.draftAlreadyOpen");
+    assert!(app_data.join("scan-drafts").join(&d_open.draft.id).exists());
+
+    let err_cam = store.delete(&d_cam.draft.id).unwrap_err();
+    assert_eq!(err_cam.code, MobileErrorCode::InvalidArgument);
+    assert_eq!(err_cam.message_key, "mobile.scan.draftBusy");
+    assert!(cam_tmp.exists());
+
+    // delete_all deletes only the idle draft and reports skipped_count = 2.
+    let partial = store.delete_all().unwrap();
+    assert_eq!(partial.deleted_count, 1);
+    assert!(partial.freed_bytes > 0);
+    assert_eq!(partial.skipped_count, 2);
+    assert!(!app_data.join("scan-drafts").join(&d_idle.draft.id).exists());
+    assert!(app_data.join("scan-drafts").join(&d_open.draft.id).exists());
+    assert!(app_data.join("scan-drafts").join(&d_cam.draft.id).exists());
+
+    // Calling delete_all again while both remain busy deletes 0 and skips 2.
+    let all_busy = store.delete_all().unwrap();
+    assert_eq!(all_busy.deleted_count, 0);
+    assert_eq!(all_busy.freed_bytes, 0);
+    assert_eq!(all_busy.skipped_count, 2);
+
+    // Releasing the lock and removing the temp file allows deletion.
+    store
+        .close(&d_open.draft.id, Some(&opened.lock_token), Some("s1"))
+        .unwrap();
+    fs::remove_file(&cam_tmp).unwrap();
+
+    let final_del = store.delete_all().unwrap();
+    assert_eq!(final_del.deleted_count, 2);
+    assert_eq!(final_del.skipped_count, 0);
+    assert!(store.list().unwrap().is_empty());
+}
+
+#[test]
+fn salvaged_corrupt_draft_maintains_has_damaged_pages_and_ids_invariant() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app_data = tmp.path().to_path_buf();
+    let store = ScanDraftStore::new(app_data.clone(), None);
+    let jpg = make_jpeg(64, 80, [225, 225, 225]);
+
+    // Case 1: Corrupt draft.json where ALL source images are readable -> has_damaged_pages=false, damaged_page_ids=[]
+    let clean_dir = app_data.join("scan-drafts").join("salvage-clean");
+    fs::create_dir_all(clean_dir.join("sources")).unwrap();
+    fs::write(clean_dir.join("draft.json"), "{ broken").unwrap();
+    fs::write(clean_dir.join("sources").join("src-1.jpg"), &jpg).unwrap();
+
+    let clean = store.open("salvage-clean", None, None).unwrap();
+    assert_eq!(clean.draft.pages.len(), 1);
+    assert!(!clean.draft.has_damaged_pages);
+    assert!(clean.draft.damaged_page_ids.is_empty());
+    store
+        .close("salvage-clean", Some(&clean.lock_token), None)
+        .unwrap();
+
+    // Case 2: Corrupt draft.json with 1 readable image and 1 broken image -> has_damaged_pages=true
+    // AND damaged_page_ids contains the broken page's ID.
+    let mixed_dir = app_data.join("scan-drafts").join("salvage-mixed");
+    fs::create_dir_all(mixed_dir.join("sources")).unwrap();
+    fs::write(mixed_dir.join("draft.json"), "{ broken").unwrap();
+    fs::write(mixed_dir.join("sources").join("src-1.jpg"), &jpg).unwrap();
+    fs::write(mixed_dir.join("sources").join("src-2.jpg"), b"\xFF\xD8corrupt").unwrap();
+
+    let mixed = store.open("salvage-mixed", None, None).unwrap();
+    assert_eq!(mixed.draft.pages.len(), 2);
+    assert!(mixed.draft.has_damaged_pages);
+    assert_eq!(mixed.draft.damaged_page_ids.len(), 1);
+    let bad_id = mixed.draft.damaged_page_ids[0].clone();
+    assert!(mixed.draft.pages.iter().any(|p| p.id == bad_id && p.damaged));
+    assert!(mixed.draft.pages.iter().any(|p| p.id != bad_id && !p.damaged));
+
+    // Deleting the damaged page clears has_damaged_pages and damaged_page_ids.
+    let cleaned = store.delete_pages("salvage-mixed", &[bad_id]).unwrap();
+    assert!(!cleaned.has_damaged_pages);
+    assert!(cleaned.damaged_page_ids.is_empty());
+    assert_eq!(cleaned.pages.len(), 1);
+    store
+        .close("salvage-mixed", Some(&mixed.lock_token), None)
+        .unwrap();
 }

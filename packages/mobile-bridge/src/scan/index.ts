@@ -466,6 +466,7 @@ export interface ScanDraftRecognizeResult {
 export interface ScanDraftDeleteAllResult {
   readonly deletedCount: number
   readonly freedBytes: number
+  readonly skippedCount?: number
 }
 
 export interface ScanDraftStorageUsage {
@@ -492,6 +493,18 @@ export function isScanDraftAlreadyOpenError(err: unknown): boolean {
     err.code === 'INVALID_ARGUMENT' &&
     err.messageKey === 'mobile.scan.draftAlreadyOpen'
   )
+}
+
+export function isScanDraftBusyError(err: unknown): boolean {
+  return (
+    isMobileCommandError(err) &&
+    err.code === 'INVALID_ARGUMENT' &&
+    err.messageKey === 'mobile.scan.draftBusy'
+  )
+}
+
+export function isScanDraftInUseError(err: unknown): boolean {
+  return isScanDraftAlreadyOpenError(err) || isScanDraftBusyError(err)
 }
 
 export function isScanDraftUnsupportedVersionError(err: unknown): boolean {

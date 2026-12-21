@@ -114,6 +114,14 @@ pub struct DraftPage {
     pub flags: Vec<PageFlag>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PendingIncomingCleanup {
+    file: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sha256: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DraftFile {
@@ -129,6 +137,8 @@ pub struct DraftFile {
     pub sources: Vec<DraftSource>,
     #[serde(default)]
     pub pages: Vec<DraftPage>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pending_incoming_cleanup: Vec<PendingIncomingCleanup>,
 }
 
 /// Page entry returned to the renderer, enriched with runtime integrity and dimension info.
@@ -299,6 +309,7 @@ pub struct DraftRecentNames {
 pub struct DraftDeleteAllResult {
     pub deleted_count: usize,
     pub freed_bytes: u64,
+    pub skipped_count: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -789,8 +800,8 @@ impl ScanDraftStore {
         }
     }
 
-    /// Recovers completed `incoming/` shots left behind without `draft.json` by a prior crash.
-    /// Runs only at app startup when no camera capture can be in progress.
+    /// Recovers completed `incoming/` shots and orphaned `sources/` files left behind without
+    /// `draft.json` by a prior crash. Runs only at app startup when no camera capture can be in progress.
     fn recover_orphaned_incoming_on_startup(&self) {
         let Ok(entries) = fs::read_dir(&self.drafts_root) else {
             return;
@@ -806,8 +817,16 @@ impl ScanDraftStore {
             if validate_opaque_id(id, "draftId").is_err() {
                 continue;
             }
-            if !dir.join(DRAFT_FILE_NAME).exists() && dir.join(INCOMING_SUBDIR).is_dir() {
-                let _ = self.ingest_incoming_locked(id, None, false);
+            if !dir.join(DRAFT_FILE_NAME).exists() {
+                if dir.join(INCOMING_SUBDIR).is_dir() {
+                    let _ = self.ingest_incoming_locked(id, None, false);
+                }
+                if !dir.join(DRAFT_FILE_NAME).exists()
+                    && dir.join(SOURCES_SUBDIR).is_dir()
+                    && let Some(salvaged) = self.salvage_corrupt_draft(&dir)
+                {
+                    let _ = self.write_draft_file(&dir, &salvaged);
+                }
             }
         }
     }
@@ -902,9 +921,28 @@ impl ScanDraftStore {
         Ok(dir.join(SOURCES_SUBDIR).join(file_name))
     }
 
-    /// Fast metadata-only source health check (file exists and size > 0) using persisted
-    /// dimensions from `draft.json`; full pixel decode verification is deferred to render time.
+    /// Returns true if `incoming/` currently holds any in-progress temporary file written by
+    /// an active book camera capture (`.tmp`, `.part`, `.partial`, or dot-prefixed temp files).
+    fn has_active_incoming_temp(dir: &Path) -> bool {
+        let incoming_dir = dir.join(INCOMING_SUBDIR);
+        let Ok(entries) = fs::read_dir(&incoming_dir) else {
+            return false;
+        };
+        entries.flatten().any(|entry| {
+            entry.path().is_file()
+                && entry
+                    .file_name()
+                    .to_str()
+                    .is_some_and(is_incomplete_incoming_name)
+        })
+    }
+
+    /// Fast metadata-only source health check (dimensions > 0, file exists, and size > 0) using
+    /// persisted dimensions from `draft.json`; full pixel decode verification is deferred to render time.
     fn validate_source_health(dir: &Path, source: &DraftSource) -> Option<(u32, u32)> {
+        if source.diagnostics.width == 0 || source.diagnostics.height == 0 {
+            return None;
+        }
         let path = Self::source_path(dir, &source.file).ok()?;
         let meta = fs::metadata(&path).ok()?;
         if !meta.is_file() || meta.len() == 0 {
@@ -957,7 +995,9 @@ impl ScanDraftStore {
         }
     }
 
-    /// Attempts to salvage readable source files from a draft whose `draft.json` was corrupted.
+    /// Attempts to salvage readable source files from a draft whose `draft.json` was corrupted
+    /// or missing. Unreadable files in `sources/` are kept as damaged entries (`width = 0, height = 0`)
+    /// so `has_damaged_pages` and `damaged_page_ids` always remain consistent with the page list.
     fn salvage_corrupt_draft(&self, dir: &Path) -> Option<DraftFile> {
         let sources_dir = dir.join(SOURCES_SUBDIR);
         let Ok(entries) = fs::read_dir(&sources_dir) else {
@@ -974,32 +1014,62 @@ impl ScanDraftStore {
         let now = now_ms();
         let mut sources = Vec::new();
         let mut pages = Vec::new();
+        let mut readable_count = 0usize;
         for file_name in files {
             let path = sources_dir.join(&file_name);
-            let Ok(bytes) = fs::read(&path) else {
-                continue;
-            };
-            let Ok((width, height)) = inspect_image_header(&bytes) else {
-                continue;
-            };
             let source_id = format!("src-{}", Uuid::new_v4().simple());
             let settings = SourceSettings::default();
-            sources.push(DraftSource {
-                id: source_id.clone(),
-                file: file_name,
-                sha256: sha256_hex(&bytes),
-                origin: DraftSourceOrigin::Photo,
-                settings: settings.clone(),
-                diagnostics: SourceDiagnostics {
-                    width,
-                    height,
-                    ..Default::default()
-                },
-            });
-            pages.extend(build_pages_for_source(&source_id, &settings, None, false, false));
+            match fs::read(&path).ok().and_then(|bytes| {
+                let (width, height) = inspect_image_header(&bytes).ok()?;
+                Some((sha256_hex(&bytes), width, height))
+            }) {
+                Some((sha256, width, height)) => {
+                    readable_count += 1;
+                    sources.push(DraftSource {
+                        id: source_id.clone(),
+                        file: file_name,
+                        sha256,
+                        origin: DraftSourceOrigin::Photo,
+                        settings: settings.clone(),
+                        diagnostics: SourceDiagnostics {
+                            width,
+                            height,
+                            ..Default::default()
+                        },
+                    });
+                    pages.extend(build_pages_for_source(
+                        &source_id,
+                        &settings,
+                        None,
+                        false,
+                        false,
+                    ));
+                }
+                None => {
+                    sources.push(DraftSource {
+                        id: source_id.clone(),
+                        file: file_name,
+                        sha256: String::new(),
+                        origin: DraftSourceOrigin::Photo,
+                        settings: settings.clone(),
+                        diagnostics: SourceDiagnostics {
+                            width: 0,
+                            height: 0,
+                            ..Default::default()
+                        },
+                    });
+                    pages.extend(build_pages_for_source(
+                        &source_id,
+                        &settings,
+                        None,
+                        false,
+                        false,
+                    ));
+                }
+            }
         }
 
-        if sources.is_empty() {
+        if readable_count == 0 {
             return None;
         }
         Some(DraftFile {
@@ -1011,7 +1081,101 @@ impl ScanDraftStore {
             hidden: false,
             sources,
             pages,
+            pending_incoming_cleanup: Vec::new(),
         })
+    }
+
+    /// Removes `incoming/` files already committed to `draft.json` before a prior crash.
+    fn flush_pending_incoming_cleanup(dir: &Path, draft: &mut DraftFile) -> bool {
+        if draft.pending_incoming_cleanup.is_empty() {
+            return false;
+        }
+        let incoming_dir = dir.join(INCOMING_SUBDIR);
+        for item in draft.pending_incoming_cleanup.drain(..) {
+            if !is_valid_safe_filename(&item.file) {
+                continue;
+            }
+            let path = incoming_dir.join(&item.file);
+            if !path.is_file() {
+                continue;
+            }
+            let should_remove = match item.sha256.as_deref() {
+                Some(expected_sha) => fs::read(&path)
+                    .ok()
+                    .is_some_and(|bytes| sha256_hex(&bytes) == expected_sha),
+                None => true,
+            };
+            if should_remove {
+                let _ = fs::remove_file(&path);
+            }
+        }
+        true
+    }
+
+    /// Recovers valid image files present in `sources/` that are not referenced by `draft.json`
+    /// (e.g. left behind if a prior capture/import crashed before writing `draft.json`).
+    fn recover_orphaned_sources_locked(
+        &self,
+        dir: &Path,
+        draft: &mut DraftFile,
+    ) -> MobileResult<usize> {
+        let sources_dir = dir.join(SOURCES_SUBDIR);
+        let Ok(entries) = fs::read_dir(&sources_dir) else {
+            return Ok(0);
+        };
+        let referenced: HashSet<String> = draft.sources.iter().map(|s| s.file.clone()).collect();
+        let mut orphans: Vec<String> = entries
+            .flatten()
+            .filter(|e| e.path().is_file())
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|name| {
+                is_valid_safe_filename(name)
+                    && !is_incomplete_incoming_name(name)
+                    && !referenced.contains(name)
+            })
+            .collect();
+        if orphans.is_empty() {
+            return Ok(0);
+        }
+        orphans.sort_by(|a, b| natural_cmp(a, b));
+
+        let mut recovered = 0usize;
+        for file_name in orphans {
+            let path = sources_dir.join(&file_name);
+            let Ok(bytes) = fs::read(&path) else {
+                continue;
+            };
+            if bytes.is_empty() || bytes.len() > MAX_IMPORT_IMAGE_BYTES {
+                continue;
+            }
+            let Ok((width, height)) = inspect_image_header(&bytes) else {
+                continue;
+            };
+            let source_id = format!("src-{}", Uuid::new_v4().simple());
+            let settings = SourceSettings::default();
+            let new_pages = build_pages_for_source(&source_id, &settings, None, false, false);
+            draft.sources.push(DraftSource {
+                id: source_id,
+                file: file_name,
+                sha256: sha256_hex(&bytes),
+                origin: DraftSourceOrigin::Photo,
+                settings,
+                diagnostics: SourceDiagnostics {
+                    width,
+                    height,
+                    ..Default::default()
+                },
+            });
+            draft.pages.extend(new_pages);
+            recovered += 1;
+        }
+
+        if recovered > 0 {
+            draft.updated_at = now_ms();
+            draft.exported_at = None;
+            self.write_draft_file(dir, draft)?;
+        }
+        Ok(recovered)
     }
 
     fn prune_orphaned_ocr(&self, dir: &Path, draft: &DraftFile) {
@@ -1126,21 +1290,30 @@ impl ScanDraftStore {
         let incoming_dir = dir.join(INCOMING_SUBDIR);
         let has_existing_draft = dir.join(DRAFT_FILE_NAME).exists();
 
+        let mut existing_draft = if has_existing_draft {
+            let mut d = self.load_valid_or_err(&dir, draft_id)?;
+            if Self::flush_pending_incoming_cleanup(&dir, &mut d) {
+                self.write_draft_file(&dir, &d)?;
+            }
+            Some(d)
+        } else {
+            None
+        };
+
         if !incoming_dir.is_dir() {
-            if !has_existing_draft {
-                if dir.exists() {
-                    let _ = fs::remove_dir_all(&dir);
-                }
+            if let Some(loaded) = existing_draft {
                 return Ok(DraftIngestResult {
-                    draft: None,
+                    draft: Some(self.build_detail(draft_id, &dir, &loaded)),
                     ingested_sources: 0,
                     discarded_incomplete: 0,
                     added_page_ids: Vec::new(),
                 });
             }
-            let loaded = self.load_valid_or_err(&dir, draft_id)?;
+            if dir.exists() && !dir.join(SOURCES_SUBDIR).is_dir() {
+                let _ = fs::remove_dir_all(&dir);
+            }
             return Ok(DraftIngestResult {
-                draft: Some(self.build_detail(draft_id, &dir, &loaded)),
+                draft: None,
                 ingested_sources: 0,
                 discarded_incomplete: 0,
                 added_page_ids: Vec::new(),
@@ -1216,18 +1389,19 @@ impl ScanDraftStore {
         }
 
         if validated_items.is_empty() {
-            if !has_existing_draft {
-                let _ = fs::remove_dir_all(&dir);
+            if let Some(loaded) = existing_draft {
                 return Ok(DraftIngestResult {
-                    draft: None,
+                    draft: Some(self.build_detail(draft_id, &dir, &loaded)),
                     ingested_sources: 0,
                     discarded_incomplete,
                     added_page_ids: Vec::new(),
                 });
             }
-            let loaded = self.load_valid_or_err(&dir, draft_id)?;
+            if !dir.join(SOURCES_SUBDIR).is_dir() {
+                let _ = fs::remove_dir_all(&dir);
+            }
             return Ok(DraftIngestResult {
-                draft: Some(self.build_detail(draft_id, &dir, &loaded)),
+                draft: None,
                 ingested_sources: 0,
                 discarded_incomplete,
                 added_page_ids: Vec::new(),
@@ -1235,32 +1409,66 @@ impl ScanDraftStore {
         }
 
         let now = now_ms();
-        let mut draft = if has_existing_draft {
-            self.load_valid_or_err(&dir, draft_id)?
-        } else {
-            DraftFile {
-                format_version: DRAFT_FORMAT_VERSION,
-                name: default_draft_name(default_name),
-                created_at: now,
-                updated_at: now,
-                exported_at: None,
-                hidden,
-                sources: Vec::new(),
-                pages: Vec::new(),
-            }
-        };
+        let mut draft = existing_draft.take().unwrap_or(DraftFile {
+            format_version: DRAFT_FORMAT_VERSION,
+            name: default_draft_name(default_name),
+            created_at: now,
+            updated_at: now,
+            exported_at: None,
+            hidden,
+            sources: Vec::new(),
+            pages: Vec::new(),
+            pending_incoming_cleanup: Vec::new(),
+        });
 
         let sources_dir = dir.join(SOURCES_SUBDIR);
         fs::create_dir_all(&sources_dir).map_err(io_err)?;
+
+        // Index any unreferenced files already in `sources/` by SHA-256 so resuming after a crash
+        // between copying to `sources/` and writing `draft.json` reuses them without duplicating.
+        let referenced_files: HashSet<String> =
+            draft.sources.iter().map(|s| s.file.clone()).collect();
+        let mut orphan_by_sha: HashMap<String, Vec<String>> = HashMap::new();
+        if let Ok(entries) = fs::read_dir(&sources_dir) {
+            let mut orphan_names: Vec<String> = entries
+                .flatten()
+                .filter(|e| e.path().is_file())
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter(|name| {
+                    is_valid_safe_filename(name)
+                        && !is_incomplete_incoming_name(name)
+                        && !referenced_files.contains(name)
+                })
+                .collect();
+            orphan_names.sort_by(|a, b| natural_cmp(a, b));
+            for name in orphan_names {
+                if let Ok(b) = fs::read(sources_dir.join(&name)) {
+                    orphan_by_sha
+                        .entry(sha256_hex(&b))
+                        .or_default()
+                        .push(name);
+                }
+            }
+        }
+
         let mut added_page_ids = Vec::new();
         let ingested_sources = validated_items.len();
+        let mut pending_cleanup: Vec<PendingIncomingCleanup> = Vec::new();
 
         for (src_path, sidecar_path, bytes, (width, height), meta) in validated_items {
             let source_id = format!("src-{}", Uuid::new_v4().simple());
-            let (ext, _) = detect_image_ext_and_mime(&bytes);
-            let file_name = format!("{source_id}.{ext}");
-            let dest_path = sources_dir.join(&file_name);
-            write_bytes_atomic(&dest_path, &bytes)?;
+            let sha = sha256_hex(&bytes);
+            let reused_file = orphan_by_sha
+                .get_mut(&sha)
+                .and_then(|list| if list.is_empty() { None } else { Some(list.remove(0)) });
+            let file_name = if let Some(existing_name) = reused_file {
+                existing_name
+            } else {
+                let (ext, _) = detect_image_ext_and_mime(&bytes);
+                let name = format!("{source_id}.{ext}");
+                write_bytes_atomic(&sources_dir.join(&name), &bytes)?;
+                name
+            };
 
             let origin = meta
                 .as_ref()
@@ -1294,7 +1502,7 @@ impl ScanDraftStore {
             draft.sources.push(DraftSource {
                 id: source_id,
                 file: file_name,
-                sha256: sha256_hex(&bytes),
+                sha256: sha.clone(),
                 origin,
                 settings,
                 diagnostics: SourceDiagnostics {
@@ -1307,15 +1515,32 @@ impl ScanDraftStore {
             });
             draft.pages.extend(new_pages);
 
-            let _ = fs::remove_file(&src_path);
-            if let Some(mp) = sidecar_path {
-                let _ = fs::remove_file(&mp);
+            if let Some(name) = src_path.file_name().and_then(|n| n.to_str()) {
+                pending_cleanup.push(PendingIncomingCleanup {
+                    file: name.to_string(),
+                    sha256: Some(sha),
+                });
+            }
+            if let Some(mp) = sidecar_path
+                && let Some(meta_name) = mp.file_name().and_then(|n| n.to_str())
+            {
+                pending_cleanup.push(PendingIncomingCleanup {
+                    file: meta_name.to_string(),
+                    sha256: None,
+                });
             }
         }
 
+        // Persist draft.json BEFORE removing incoming/ files so a crash at any point never
+        // loses a captured shot, and record pending cleanup so resuming never duplicates it.
         draft.updated_at = now_ms();
         draft.exported_at = None;
+        draft.pending_incoming_cleanup = pending_cleanup;
         self.write_draft_file(&dir, &draft)?;
+
+        if Self::flush_pending_incoming_cleanup(&dir, &mut draft) {
+            let _ = self.write_draft_file(&dir, &draft);
+        }
 
         Ok(DraftIngestResult {
             draft: Some(self.build_detail(draft_id, &dir, &draft)),
@@ -1627,10 +1852,9 @@ impl ScanDraftStore {
             }
         };
 
-        let mut salvaged_from_corrupt = false;
         let mut ingested_from_incoming = 0usize;
 
-        let draft = match self.read_draft_file(&dir) {
+        let mut draft = match self.read_draft_file(&dir) {
             Ok(LoadedDraft::Valid(d)) => {
                 if dir.join(INCOMING_SUBDIR).is_dir() {
                     let ingested = self.ingest_incoming_locked(draft_id, None, d.hidden)?;
@@ -1653,7 +1877,6 @@ impl ScanDraftStore {
                     let corrupt_backup = dir.join(DRAFT_CORRUPT_BACKUP_NAME);
                     let _ = fs::copy(&corrupt_src, &corrupt_backup);
                     self.write_draft_file(&dir, &salvaged)?;
-                    salvaged_from_corrupt = true;
                     salvaged
                 } else {
                     return Err(MobileError::with_detail(
@@ -1664,25 +1887,32 @@ impl ScanDraftStore {
                 }
             }
             Err(e) => {
-                // If draft.json was missing but incoming/ holds completed shots, recover them.
+                // If draft.json was missing, recover completed shots from incoming/ and/or orphan sources/.
+                let mut recovered_from_incoming = false;
                 if dir.join(INCOMING_SUBDIR).is_dir() {
                     let ingested = self.ingest_incoming_locked(draft_id, None, false)?;
                     if ingested.ingested_sources > 0 {
                         ingested_from_incoming = ingested.ingested_sources;
-                        self.load_valid_or_err(&dir, draft_id)?
-                    } else {
-                        return Err(e);
+                        recovered_from_incoming = true;
                     }
+                }
+                if recovered_from_incoming {
+                    self.load_valid_or_err(&dir, draft_id)?
+                } else if dir.join(SOURCES_SUBDIR).is_dir()
+                    && let Some(salvaged) = self.salvage_corrupt_draft(&dir)
+                {
+                    self.write_draft_file(&dir, &salvaged)?;
+                    salvaged
                 } else {
                     return Err(e);
                 }
             }
         };
 
-        let mut detail = self.build_detail(draft_id, &dir, &draft);
-        if salvaged_from_corrupt {
-            detail.has_damaged_pages = true;
-        }
+        // Recover any valid source files present in `sources/` that are missing from `draft.json`.
+        let _ = self.recover_orphaned_sources_locked(&dir, &mut draft)?;
+
+        let detail = self.build_detail(draft_id, &dir, &draft);
 
         let token = reused_token.unwrap_or_else(|| Uuid::new_v4().to_string());
         self.open_locks.lock().unwrap_or_else(|p| p.into_inner()).insert(
@@ -1786,6 +2016,7 @@ impl ScanDraftStore {
             hidden: true,
             sources: Vec::new(),
             pages: Vec::new(),
+            pending_incoming_cleanup: Vec::new(),
         };
         self.write_draft_file(&dir, &draft)?;
         let token = Uuid::new_v4().to_string();
@@ -1966,6 +2197,7 @@ impl ScanDraftStore {
                 hidden,
                 sources: Vec::new(),
                 pages: Vec::new(),
+                pending_incoming_cleanup: Vec::new(),
             },
         };
 
@@ -2831,10 +3063,25 @@ impl ScanDraftStore {
         let dir = self.draft_dir(draft_id)?;
         let draft_mutex = self.draft_lock(draft_id);
         let _guard = draft_mutex.lock().unwrap_or_else(|p| p.into_inner());
-        self.open_locks
+        if self
+            .open_locks
             .lock()
             .unwrap_or_else(|p| p.into_inner())
-            .remove(draft_id);
+            .contains_key(draft_id)
+        {
+            return Err(MobileError::with_detail(
+                MobileErrorCode::InvalidArgument,
+                "mobile.scan.draftAlreadyOpen",
+                draft_id.to_string(),
+            ));
+        }
+        if Self::has_active_incoming_temp(&dir) {
+            return Err(MobileError::with_detail(
+                MobileErrorCode::InvalidArgument,
+                "mobile.scan.draftBusy",
+                draft_id.to_string(),
+            ));
+        }
         let res = match fs::remove_dir_all(&dir) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -2844,17 +3091,20 @@ impl ScanDraftStore {
         res
     }
 
-    /// Permanently deletes all visible drafts while keeping `<app_data>/scan-drafts/` intact
-    /// so its iOS backup-exclusion attribute remains preserved.
+    /// Permanently deletes all visible unlocked, non-capturing drafts while keeping
+    /// `<app_data>/scan-drafts/` intact so its iOS backup-exclusion attribute remains preserved.
+    /// Drafts currently open or receiving active book-camera temp files are skipped and counted.
     pub fn delete_all(&self) -> MobileResult<DraftDeleteAllResult> {
         let Ok(entries) = fs::read_dir(&self.drafts_root) else {
             return Ok(DraftDeleteAllResult {
                 deleted_count: 0,
                 freed_bytes: 0,
+                skipped_count: 0,
             });
         };
         let mut deleted_count = 0usize;
         let mut freed_bytes = 0u64;
+        let mut skipped_count = 0usize;
         for entry in entries.flatten() {
             let dir = entry.path();
             if !dir.is_dir() {
@@ -2871,12 +3121,17 @@ impl ScanDraftStore {
             if matches!(self.read_draft_file(&dir), Ok(LoadedDraft::Valid(d)) if d.hidden) {
                 continue;
             }
+            let is_locked = self
+                .open_locks
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .contains_key(id);
+            if is_locked || Self::has_active_incoming_temp(&dir) {
+                skipped_count += 1;
+                continue;
+            }
             let size = dir_size(&dir);
             if fs::remove_dir_all(&dir).is_ok() {
-                self.open_locks
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner())
-                    .remove(id);
                 self.remove_draft_lock_entry(id);
                 deleted_count += 1;
                 freed_bytes = freed_bytes.saturating_add(size);
@@ -2885,6 +3140,7 @@ impl ScanDraftStore {
         Ok(DraftDeleteAllResult {
             deleted_count,
             freed_bytes,
+            skipped_count,
         })
     }
 
