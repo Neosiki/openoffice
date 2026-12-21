@@ -1764,3 +1764,33 @@ fn the_names_other_programs_use() {
             {"type":"not-recording","reason":"call","lengthMs":9}})
     );
 }
+
+#[test]
+fn a_chosen_microphone_the_system_no_longer_lists_is_not_asked_for_beside_others() {
+    let mut s = with_usb();
+    s.event(devices(&["built-in"]));
+    s.lost();
+    assert_eq!(s.opens, [Some("built-in".into())]);
+    // Lost again before it gave sound: the one pulled out is not tried, the rest begins at once.
+    s.lost();
+    assert_eq!(s.opens, [Some("built-in".into())]);
+    assert_eq!(s.m.state(), State::WaitingMicrophone);
+    s.silent(3_100);
+    assert_eq!(s.opens, [Some("built-in".into()), Some("built-in".into())]);
+    s.record(1_000);
+    assert_eq!(s.m.state(), State::Recording);
+}
+
+#[test]
+fn a_stream_opened_again_before_its_sound_gets_the_whole_time_anew() {
+    let mut s = Sim::new(Platform::Computer, Some("usb"));
+    s.event(devices(&["built-in", "usb"]));
+    s.clear();
+    s.silent(7_000);
+    // The system's side opened the same stream again.
+    s.opened("usb");
+    s.silent(7_000);
+    assert!(s.opens.is_empty(), "eight seconds from the second time");
+    s.silent(1_500);
+    assert_eq!(s.opens, [Some("built-in".into())]);
+}

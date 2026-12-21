@@ -418,6 +418,8 @@ pub struct Machine {
     /// No sound of the stream in use has been taken yet.
     fresh: bool,
     trial: Option<Trial>,
+    /// When the stream being opened was opened again by the system's side, before it gave sound.
+    opened_again: Option<i64>,
     hold: Option<Hold>,
     /// What the stream in use was asked for, and the microphone other than the
     /// chosen one that worked last: it comes first when it has to be reopened.
@@ -525,6 +527,7 @@ impl Machine {
             previous: 0,
             fresh: true,
             trial: None,
+            opened_again: None,
             hold: None,
             asked: None,
             worked: None,
@@ -1075,7 +1078,9 @@ impl Machine {
             list.push(self.chosen.clone());
         }
         list.extend(others);
-        if !there {
+        // One the system no longer lists is asked for only when there is no other: it would fail,
+        // and the rest after the last one would only begin then.
+        if !there && list.is_empty() {
             list.push(self.chosen.clone());
         }
         // One that worked is not left for the chosen one unseen. That is tried
@@ -1097,6 +1102,7 @@ impl Machine {
         self.asked.clone_from(&device);
         self.named = false;
         self.mic = Mic::Opening(now.boot_ms);
+        self.opened_again = None;
         self.ask_for(device, false);
     }
 
@@ -1230,7 +1236,7 @@ impl Machine {
         let running = self.mode == Mode::Running;
         match event {
             Event::Devices { devices } => self.set_devices(devices, now),
-            Event::Opened { number, device } if running => self.opened(number, device),
+            Event::Opened { number, device } if running => self.opened(number, device, now),
             Event::OpenFailed { number, why } if running => self.open_failed(number, why, now),
             Event::Lost { number } if running => {
                 if self.trial.as_ref().is_some_and(|t| t.number == number) {
@@ -1321,7 +1327,7 @@ impl Machine {
         }
     }
 
-    fn opened(&mut self, number: u64, device: Device) {
+    fn opened(&mut self, number: u64, device: Device, now: Now) {
         if let Some(trial) = self.trial.as_mut().filter(|t| t.number == number) {
             // Its name only: whether it works, its sound will tell.
             trial.device = Some(device);
@@ -1329,6 +1335,10 @@ impl Machine {
         }
         if number != self.current {
             return;
+        }
+        // Opened again before it gave sound (the system had stopped it): it gets the whole time anew.
+        if let Mic::Opening(_) = self.mic {
+            self.opened_again = Some(now.boot_ms);
         }
         if self.named {
             // The system moved the stream to another microphone.
@@ -1499,7 +1509,10 @@ impl Machine {
                     }
                 }
             }
-            Mic::Opening(since) if now_ms - since > self.limits.open_ms => {
+            Mic::Opening(since)
+                if now_ms - self.opened_again.map_or(since, |t| t.max(since))
+                    > self.limits.open_ms =>
+            {
                 self.begin_break(Reason::Microphone, now);
                 self.try_next(now);
             }
