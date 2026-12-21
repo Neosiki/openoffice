@@ -235,6 +235,8 @@ class IeumFilePlugin(private val activity: Activity) : Plugin(activity) {
         installDarkModeObserver(webView)
         interceptSystemBack(webView)
         inputAccessMonitor.start(webView)
+        // A held pen side button reaches the page as its eraser signal (spec S4).
+        PenButtonEraser.install(activity, webView)
         captureIncomingIntent(activity.intent, notifyWebView = false)
         // The page may not exist yet on the first push; repeat while it loads.
         for (delay in longArrayOf(0, 150, 400, 1500, 3000)) {

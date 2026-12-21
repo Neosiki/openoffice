@@ -14,7 +14,7 @@ import {
   type StrokeBuilder,
   type StrokeStyle,
 } from './drawGeometry'
-import type { PenInputRouter } from '../../../shared/penInput'
+import { isPenEraserSignal, type PenInputRouter } from '../../../shared/penInput'
 
 /** How far (CSS px) from a stroke the eraser still catches it: a fingertip is wider than a pen tip. */
 const ERASE_TOLERANCE_TOUCH = 14
@@ -233,14 +233,18 @@ export function DrawPageLayer({
 
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     if (!active) return
-    if (e.pointerType !== 'touch' && e.button !== 0) return
-    const decision = router.down(e.pointerId, e.pointerType)
+    // the main button only, except a pen's side button / eraser end (it erases, spec S4)
+    if (e.pointerType !== 'touch' && e.button !== 0 && !isPenEraserSignal(e)) return
+    const decision = router.down(e.pointerId, e.pointerType, {
+      button: e.button,
+      buttons: e.buttons,
+    })
     if (decision.abortLive) cancelGesture()
     if (decision.route === 'pass') return
     e.preventDefault()
     if (decision.route === 'block') return
     e.currentTarget.setPointerCapture?.(e.pointerId)
-    if (tool === 'eraser') {
+    if (tool === 'eraser' || decision.eraser === true) {
       eraseSeq += 1
       const gesture: Gesture = {
         kind: 'erase',

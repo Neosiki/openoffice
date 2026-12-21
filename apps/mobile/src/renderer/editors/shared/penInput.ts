@@ -4,7 +4,8 @@
 // "draw with finger too" switch is on. Both facts stay on this device only.
 // While a pen is down, finger contacts (a resting palm) never draw.
 // Also here: the pen's side button / eraser end turns that pen into an eraser while held
-// (`isPenEraserSignal`, `PointerDecision.eraser`, `router.move`), a tool may let fingers draw
+// (`isPenEraserSignal`, `PointerDecision.eraser`, `router.move`; on Android the app reports the
+// held side button itself, `NATIVE_PEN_ERASER_EVENT`), a tool may let fingers draw
 // even after a pen (`fingerAlwaysDraws`), and two/three-finger taps undo/redo
 // (`createFingerTapRecognizer` for the logic, `attachFingerTapGestures` to wire it up).
 
@@ -93,6 +94,51 @@ export function isPenEraserSignal(sample: PenButtonSample): boolean {
   return sample.button === PEN_BARREL_BUTTON || sample.button === PEN_ERASER_BUTTON
 }
 
+// ── native eraser state (Android pen side button) ───────────────────────────
+// On Android a pen with its side button held reaches the webview as a context menu, never as
+// pointer events with button bits. The app (plugin PenButtonEraser.kt) takes the bits off so
+// the pen writes as a plain pen, and reports the held state here instead.
+
+/** Window event the Android app sends when the held state flips; `detail.active` is a boolean. */
+export const NATIVE_PEN_ERASER_EVENT = 'ieum:pen-eraser'
+
+/** Set by the app before each event, so a page that starts listening late reads the state. */
+interface NativePenEraserWindow {
+  __ieumPenEraser?: unknown
+}
+
+let nativeEraserOn = false
+let nativeEraserListening = false
+const nativeEraserListeners = new Set<(active: boolean) => void>()
+
+function listenNativePenEraser() {
+  if (nativeEraserListening || typeof window === 'undefined') return
+  nativeEraserListening = true
+  nativeEraserOn = (window as NativePenEraserWindow).__ieumPenEraser === true
+  window.addEventListener(NATIVE_PEN_ERASER_EVENT, (e) => {
+    const detail = (e as CustomEvent<{ active?: unknown } | null>).detail
+    const next = detail?.active === true
+    if (next === nativeEraserOn) return
+    nativeEraserOn = next
+    for (const listener of [...nativeEraserListeners]) listener(next)
+  })
+}
+
+/** The app reports a pen side button (or eraser end) held right now. False off Android. */
+export function nativePenEraserActive(): boolean {
+  listenNativePenEraser()
+  return nativeEraserOn
+}
+
+/** Calls `listener` whenever the app's held state flips. Returns the unsubscribe function. */
+export function subscribeNativePenEraser(listener: (active: boolean) => void): () => void {
+  listenNativePenEraser()
+  nativeEraserListeners.add(listener)
+  return () => {
+    nativeEraserListeners.delete(listener)
+  }
+}
+
 /**
  * - `draw`: this pointer draws (capture it, no scrolling).
  * - `pass`: not ours; the view scrolls or zooms with it.
@@ -141,11 +187,22 @@ export interface PenInputRouterOptions {
   readonly initial?: PenPrefs
   /** Called with the new prefs whenever they change (remember them, re-render). */
   readonly onChange?: (prefs: PenPrefs) => void
+  /**
+   * The app's held side-button state, read for pen pointers next to the Pointer Events
+   * values; defaults to `nativePenEraserActive` (tests pass their own).
+   */
+  readonly nativeEraser?: () => boolean
 }
 
 /** The pen/finger state machine. One per editor, shared by every page or slide layer. */
 export function createPenInputRouter(options: PenInputRouterOptions = {}): PenInputRouter {
   let prefs = options.initial ?? DEFAULT_PEN_PREFS
+  const nativeEraser = options.nativeEraser ?? nativePenEraserActive
+  // start listening now, so a state the app sends before the first pen down is not missed
+  if (!options.nativeEraser) listenNativePenEraser()
+  /** The web signal or the app's state; only ever asked for pen pointers. */
+  const penErases = (input: PenButtons, pointerType: string) =>
+    isPenEraserSignal({ ...input, pointerType }) || nativeEraser()
   const pens = new Set<number>()
   const touches = new Set<number>()
   /** The pointer that is drawing now, if any, and whether it erases. */
@@ -167,7 +224,7 @@ export function createPenInputRouter(options: PenInputRouterOptions = {}): PenIn
         if (drawing && drawing.type !== 'touch') return decide('block')
         // a palm that landed first was drawing: the pen wins
         const abortLive = drawing !== null
-        const eraser = isPenEraserSignal({ ...input, pointerType })
+        const eraser = penErases(input, pointerType)
         drawing = { id: pointerId, type: pointerType, eraser }
         return decide('draw', abortLive, eraser)
       }
@@ -193,7 +250,7 @@ export function createPenInputRouter(options: PenInputRouterOptions = {}): PenIn
       if (!drawing || drawing.id !== pointerId || drawing.type !== 'pen') {
         return { eraser: false, changed: false }
       }
-      const eraser = isPenEraserSignal({ ...input, pointerType: drawing.type })
+      const eraser = penErases(input, drawing.type)
       const changed = eraser !== drawing.eraser
       drawing.eraser = eraser
       return { eraser, changed }
