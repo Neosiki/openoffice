@@ -24,4 +24,9 @@ export const id = {
   scanStorageDeleteAllBody:
     'Menghapus permanen {count} bundel pindaian tersimpan ({size}). Tindakan ini tidak dapat dibatalkan.',
   scanShortcutDisabledToast: 'Aktifkan Alat PDF di Pengaturan untuk menggunakan pindai dokumen.',
+  scanHomeDraftDeleteBusy: 'Bundel pindaian yang sedang dibuka atau merekam tidak dapat dihapus.',
+  scanStorageDeleteAllPartial:
+    '{size} dibebaskan. {remaining} bundel yang sedang dipakai tetap disimpan.',
+  scanStorageDeleteAllBusy:
+    'Tidak dapat menghapus {remaining} bundel pindaian yang sedang digunakan.',
 } as const satisfies Record<keyof typeof zh, string>

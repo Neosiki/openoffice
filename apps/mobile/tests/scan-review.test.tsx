@@ -21,8 +21,11 @@ import { MobileLocaleProvider } from '../src/renderer/i18n'
 import { ScanEnvProvider, type ScanEnv } from '../src/renderer/tools/scan'
 import ScanFlowScreen from '../src/renderer/tools/scan/ScanFlow'
 import { canShowBookScanAction, ScanReviewStep } from '../src/renderer/tools/scan/ScanReviewStep'
-import { clampQuadPoint } from '../src/renderer/tools/scan/ScanCropOverlay'
-import { resetOpenScanDraftRegistryForTest } from '../src/renderer/tools/scan/draftLockRegistry'
+import { clampQuadPoint, isStrictlyConvexQuad } from '../src/renderer/tools/scan/ScanCropOverlay'
+import {
+  resetOpenScanDraftRegistryForTest,
+  ensureScanDraftSessionAdopted,
+} from '../src/renderer/tools/scan/draftLockRegistry'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -387,7 +390,7 @@ afterEach(() => {
   }
 })
 
-describe('T4 review screen: draft persistence, discard, and edge cases', () => {
+describe('scan review screen: draft persistence, discard, and edge cases', () => {
   it('keeps draft on close without discard confirmation, and deletes draft only via [Discard draft] confirm', async () => {
     const { host } = makeFakeHost()
     const draft = makeDraft('d-keep', [makePage('p1', 's1'), makePage('p2', 's2')])
@@ -789,7 +792,7 @@ describe('T4 review screen: draft persistence, discard, and edge cases', () => {
     const root = createRoot(container)
     roots.push({ root, container })
 
-    // Without onScanBook (T4 default): button stays hidden even on Android with camera.
+    // Without onScanBook: button stays hidden even on Android with camera.
     act(() => {
       root.render(
         <MobileLocaleProvider lang="ko">
@@ -1060,5 +1063,102 @@ describe('T4 review screen: draft persistence, discard, and edge cases', () => {
 
     expect(mock.spies.reorderPages).toHaveBeenCalledWith(host, 'd-ptr-drag', ['p2', 'p3', 'p1'])
     expect(byTestId('scan-page-editor')).toBeNull()
+  })
+
+  it('rejects concave, collinear, and bow-tie crop quads matching scan-engine validate_quad', () => {
+    const rect: ScanQuad = {
+      topLeft: { x: 0.1, y: 0.1 },
+      topRight: { x: 0.9, y: 0.1 },
+      bottomRight: { x: 0.9, y: 0.9 },
+      bottomLeft: { x: 0.1, y: 0.9 },
+    }
+
+    // Concave dart (matches scan-engine engine.rs concave_dart case):
+    // dragging bottomRight inward to (0.4, 0.4) creates a reflex vertex -> must stay at last valid point.
+    const concaveAttempt = clampQuadPoint(rect, 'bottomRight', 0.4, 0.4)
+    expect(concaveAttempt).toEqual(rect)
+
+    // 3 collinear vertices: (0.9, 0.1), (0.5, 0.5), (0.1, 0.9) lie on one line -> must stay at last valid point.
+    const collinearAttempt = clampQuadPoint(rect, 'bottomRight', 0.5, 0.5)
+    expect(collinearAttempt).toEqual(rect)
+
+    // Symmetric bow-tie attempt: dragging topRight across to (0.9, 0.9) or bottomRight to (0.9, 0.1)
+    const bowtieAttempt = clampQuadPoint(rect, 'bottomRight', 0.9, 0.1)
+    expect(bowtieAttempt).toEqual(rect)
+
+    // Asymmetric bow-tie attempt from a valid quad
+    const asymBase: ScanQuad = {
+      topLeft: { x: 0.1, y: 0.1 },
+      topRight: { x: 0.9, y: 0.8 },
+      bottomRight: { x: 0.9, y: 0.95 },
+      bottomLeft: { x: 0.1, y: 0.5 },
+    }
+    const asymBowtieAttempt = clampQuadPoint(asymBase, 'bottomRight', 0.9, 0.1)
+    expect(asymBowtieAttempt).toEqual(asymBase)
+
+    // Valid strictly convex quad update succeeds (matches engine.rs valid quad)
+    const valid = clampQuadPoint(rect, 'topLeft', 0.1, 0.12)
+    expect(valid.topLeft).toEqual({ x: 0.1, y: 0.12 })
+
+    // Direct isStrictlyConvexQuad parity with packages/scan-engine/tests/engine.rs cases
+    expect(
+      isStrictlyConvexQuad({
+        topLeft: { x: 0.1, y: 0.1 },
+        topRight: { x: 0.9, y: 0.9 },
+        bottomRight: { x: 0.9, y: 0.1 },
+        bottomLeft: { x: 0.1, y: 0.9 },
+      }),
+    ).toBe(false)
+    expect(
+      isStrictlyConvexQuad({
+        topLeft: { x: 0.1, y: 0.1 },
+        topRight: { x: 0.9, y: 0.8 },
+        bottomRight: { x: 0.9, y: 0.1 },
+        bottomLeft: { x: 0.1, y: 0.5 },
+      }),
+    ).toBe(false)
+    expect(
+      isStrictlyConvexQuad({
+        topLeft: { x: 0.1, y: 0.1 },
+        topRight: { x: 0.9, y: 0.1 },
+        bottomRight: { x: 0.4, y: 0.4 },
+        bottomLeft: { x: 0.1, y: 0.9 },
+      }),
+    ).toBe(false)
+    expect(
+      isStrictlyConvexQuad({
+        topLeft: { x: 0.1, y: 0.12 },
+        topRight: { x: 0.9, y: 0.1 },
+        bottomRight: { x: 0.92, y: 0.88 },
+        bottomLeft: { x: 0.08, y: 0.9 },
+      }),
+    ).toBe(true)
+  })
+
+  it('retries ensureScanDraftSessionAdopted on the next scan open after a failure', async () => {
+    resetOpenScanDraftRegistryForTest()
+    const seenNonces: string[] = []
+    let calls = 0
+    const adoptFn = vi.fn(async (nonce: string) => {
+      calls += 1
+      seenNonces.push(nonce)
+      if (calls === 1) {
+        throw new Error('transient ipc failure')
+      }
+      return { releasedCount: 1 }
+    })
+
+    // First call fails transiently (swallowed for caller, but must NOT permanently cache failure).
+    await expect(ensureScanDraftSessionAdopted(adoptFn)).resolves.toBeUndefined()
+    expect(adoptFn).toHaveBeenCalledTimes(1)
+
+    // Second call retries with the same renderer session nonce and succeeds.
+    await expect(ensureScanDraftSessionAdopted(adoptFn)).resolves.toBeUndefined()
+    expect(adoptFn).toHaveBeenCalledTimes(2)
+    expect(seenNonces[1]).toBe(seenNonces[0])
+
+    // Third call reuses the succeeded promise without calling adoptFn again.
+    await expect(ensureScanDraftSessionAdopted(adoptFn)).resolves.toBeUndefined()
+    expect(adoptFn).toHaveBeenCalledTimes(2)
   })
 })

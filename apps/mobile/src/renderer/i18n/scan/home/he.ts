@@ -22,4 +22,7 @@ export const he = {
   scanStorageDeleteAllBody:
     'פעולה זו תמחק לצמיתות {count} חבילות סריקה שמורות ({size}). לא ניתן לבטל זאת.',
   scanShortcutDisabledToast: 'הפעל את כלי PDF בהגדרות כדי להשתמש בסריקת מסמכים.',
+  scanHomeDraftDeleteBusy: 'לא ניתן למחוק חבילת סריקה פתוחה או בצילום.',
+  scanStorageDeleteAllPartial: 'פונו {size}. נשמרו {remaining} חבילות שבשימוש.',
+  scanStorageDeleteAllBusy: 'לא ניתן למחוק {remaining} חבילות סריקה שנמצאות כעת בשימוש.',
 } as const satisfies Record<keyof typeof zh, string>

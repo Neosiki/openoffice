@@ -23,4 +23,7 @@ export const ko = {
   scanStorageDeleteAllBody:
     '저장된 스캔 묶음 {count}개({size})를 영구적으로 지워요. 되돌릴 수 없어요.',
   scanShortcutDisabledToast: '설정에서 PDF 도구를 켜면 문서 스캔을 쓸 수 있어요.',
+  scanHomeDraftDeleteBusy: '열려 있거나 촬영 중인 묶음은 지울 수 없어요.',
+  scanStorageDeleteAllPartial: '{size} 비웠어요. 사용 중인 묶음 {remaining}개는 남겼어요.',
+  scanStorageDeleteAllBusy: '사용 중인 묶음 {remaining}개는 지울 수 없어요.',
 } as const satisfies Record<keyof typeof zh, string>

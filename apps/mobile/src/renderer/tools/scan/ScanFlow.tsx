@@ -1,14 +1,13 @@
 /**
  * Full-screen Document Scan layer (mobile v2 track V2, persistent draft architecture).
  *
- * Organized into three clear stages so follow-up tracks plug in cleanly:
- *   1. Start stage (capability check -> Android ML Kit notice / OS scanner / photo import;
- *      T6 plugs the scan home & draft list here)
+ * Organized into three clear stages:
+ *   1. Start stage (capability check, Android ML Kit notice, scan home, and draft list)
  *   2. Review stage (persistent draft editing: drag reorder, multi-select batch ops, full-screen
- *      page editor with re-crop/fine-rotation/look/reset, flag badges, damaged-page handling;
- *      T14 plugs book camera & book source settings here)
- *   3. Processing & Result stage (on-device OCR cache + output build + result sheet;
- *      T5 plugs output settings, recent name chips, copy-all, AI action, and post-export delete)
+ *      page editor with re-crop/fine-rotation/look/reset, flag badges, damaged-page handling,
+ *      book camera continuation, and book source settings)
+ *   3. Processing & Result stage (output settings, recent name chips, on-device OCR cache,
+ *      output build, result sheet, copy-all, AI action, and post-export delete)
  */
 import {
   addPhotoToScanDraft,
@@ -25,6 +24,7 @@ import {
   ingestScanDraftIncoming,
   isScanDraftAlreadyOpenError,
   isScanDraftCorruptError,
+  isScanDraftInUseError,
   isScanDraftUnsupportedVersionError,
   isScanOfflineModelError,
   isScanUnsupportedError,
@@ -1325,9 +1325,10 @@ export default function ScanFlowScreen({
         setDrafts((prev) => prev.filter((item) => item.id !== summary.id))
         hostRef.current.showToast(tRef.current('scanHomeDraftDeletedToast'))
         void refreshDraftList()
-      } catch {
+      } catch (err) {
         if (mountedRef.current && !closedRef.current) {
-          hostRef.current.showToast({ message: tRef.current('scanErrFailed'), tone: 'error' })
+          const msgKey = isScanDraftInUseError(err) ? 'scanHomeDraftDeleteBusy' : 'scanErrFailed'
+          hostRef.current.showToast({ message: tRef.current(msgKey), tone: 'error' })
         }
       } finally {
         if (mountedRef.current) setBusy(false)
@@ -1415,9 +1416,10 @@ export default function ScanFlowScreen({
         }
         setDraft(updated)
         setSelectedIndex((cur) => Math.max(0, Math.min(cur, Math.max(0, updated.pages.length - 1))))
-      } catch {
+      } catch (err) {
         if (mountedRef.current && !closedRef.current) {
-          hostRef.current.showToast({ message: tRef.current('scanErrFailed'), tone: 'error' })
+          const msgKey = isScanDraftInUseError(err) ? 'scanHomeDraftDeleteBusy' : 'scanErrFailed'
+          hostRef.current.showToast({ message: tRef.current(msgKey), tone: 'error' })
         }
       } finally {
         if (mountedRef.current) setBusy(false)
@@ -1523,9 +1525,10 @@ export default function ScanFlowScreen({
             Math.max(0, Math.min(cur, Math.max(0, updated.pages.length - 1))),
           )
         }
-      } catch {
+      } catch (err) {
         if (mountedRef.current && !closedRef.current) {
-          hostRef.current.showToast({ message: tRef.current('scanErrFailed'), tone: 'error' })
+          const msgKey = isScanDraftInUseError(err) ? 'scanHomeDraftDeleteBusy' : 'scanErrFailed'
+          hostRef.current.showToast({ message: tRef.current(msgKey), tone: 'error' })
         }
       } finally {
         if (mountedRef.current) setBusy(false)
@@ -2379,7 +2382,7 @@ export default function ScanFlowScreen({
           />
         )}
 
-        {/* Stage 3: Processing & Result (T5 extends output settings & result actions) */}
+        {/* Stage 3: Processing & Result (output settings & result actions) */}
         {phase === 'processing' && (
           <div className="pdf-tools-running scan-processing" data-testid="scan-processing">
             <p className="pdf-tools-running-label" role="status">

@@ -25,4 +25,7 @@ export const pt = {
     'Exclui permanentemente {count} lotes salvos ({size}). Esta ação não pode ser desfeita.',
   scanShortcutDisabledToast:
     'Ative Ferramentas de PDF em Configurações para digitalizar documentos.',
+  scanHomeDraftDeleteBusy: 'Não é possível excluir um lote de digitalização aberto ou em captura.',
+  scanStorageDeleteAllPartial: '{size} liberados. {remaining} lotes em uso foram mantidos.',
+  scanStorageDeleteAllBusy: 'Não é possível excluir {remaining} lotes de digitalização em uso.',
 } as const satisfies Record<keyof typeof zh, string>

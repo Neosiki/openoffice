@@ -601,4 +601,40 @@ describe('V2 document scan PC parity', () => {
     expect(zip.bytes[0]).toBe(0x50)
     expect(zip.bytes[1]).toBe(0x4b)
   })
+
+  it('stages JPEG pages without reading or re-rotating bytes in JS (rotation belongs solely to scan-engine)', async () => {
+    const readPageBytes = vi.fn(async (p: ScanReviewPage) => pageBytesMap[p.pageId]!)
+    const rotateJpeg = vi.fn(async (bytes: Uint8Array) => bytes)
+    const stageJpeg = vi.fn(async (page: ScanReviewPage) => ({
+      pageId: `staged-${page.pageId}.jpg`,
+      sizeBytes: 1234,
+      sessionId: 'staged-sess-1',
+    }))
+
+    const outcome = await buildScanOutput({
+      baseName: 'rotated-stage',
+      format: 'jpeg',
+      ocrEnabled: false,
+      pages: [
+        {
+          id: 'p1',
+          pageId: 'p1',
+          width: 800,
+          height: 1200,
+          rotation: 90,
+          thumbBase64: '',
+        },
+      ],
+      readPageBytes,
+      recognizePage: async () => [],
+      rotateJpeg,
+      stageJpeg,
+    })
+
+    expect(outcome.ok).toBe(true)
+    expect(readPageBytes).not.toHaveBeenCalled()
+    expect(rotateJpeg).not.toHaveBeenCalled()
+    expect(stageJpeg).toHaveBeenCalledTimes(1)
+    expect(stageJpeg.mock.calls[0]).toHaveLength(1)
+  })
 })

@@ -23,4 +23,7 @@ export const th = {
   scanStorageDeleteAllBody:
     'จะลบชุดสแกนที่บันทึกไว้ {count} ชุด ({size}) อย่างถาวร ไม่สามารถย้อนกลับได้',
   scanShortcutDisabledToast: 'เปิดใช้เครื่องมือ PDF ในการตั้งค่าเพื่อใช้งานการสแกนเอกสาร',
+  scanHomeDraftDeleteBusy: 'ไม่สามารถลบชุดสแกนที่กำลังเปิดอยู่หรือกำลังถ่ายภาพได้',
+  scanStorageDeleteAllPartial: 'เพิ่มพื้นที่แล้ว {size} คงชุดสแกนที่กำลังใช้งานไว้ {remaining} ชุด',
+  scanStorageDeleteAllBusy: 'ไม่สามารถลบชุดสแกนที่กำลังใช้งานอยู่ {remaining} ชุดได้',
 } as const satisfies Record<keyof typeof zh, string>

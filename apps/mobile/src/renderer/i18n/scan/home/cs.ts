@@ -25,4 +25,7 @@ export const cs = {
     'Trvale smaže {count} uložených sad skenů ({size}). Tuto akci nelze vrátit zpět.',
   scanShortcutDisabledToast:
     'Chcete-li používat skenování dokumentů, zapněte v Nastavení Nástroje PDF.',
+  scanHomeDraftDeleteBusy: 'Sadu skenů, která je otevřená nebo se právě snímá, nelze smazat.',
+  scanStorageDeleteAllPartial: 'Uvolněno {size}. Ponecháno {remaining} používaných sad.',
+  scanStorageDeleteAllBusy: 'Nelze smazat {remaining} sad skenů, které se právě používají.',
 } as const satisfies Record<keyof typeof zh, string>

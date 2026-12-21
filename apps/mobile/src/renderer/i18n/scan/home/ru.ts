@@ -25,4 +25,8 @@ export const ru = {
     'Навсегда удалит {count} сохранённых наборов сканов ({size}). Это действие нельзя отменить.',
   scanShortcutDisabledToast:
     'Включите «Инструменты PDF» в настройках, чтобы сканировать документы.',
+  scanHomeDraftDeleteBusy: 'Нельзя удалить открытый или снимаемый набор сканов.',
+  scanStorageDeleteAllPartial: 'Освобождено {size}. Оставлено {remaining} используемых наборов.',
+  scanStorageDeleteAllBusy:
+    'Нельзя удалить {remaining} наборов сканов, которые сейчас используются.',
 } as const satisfies Record<keyof typeof zh, string>

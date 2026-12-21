@@ -124,7 +124,7 @@ afterEach(() => {
   resetHomePrefsForTest()
 })
 
-describe('T6 settings storage: in-progress scan bundles row', () => {
+describe('settings storage: in-progress scan bundles row', () => {
   it('displays draft count and total size, includes bytes in total storage, and deletes all after confirm', async () => {
     let usage = { draftCount: 3, totalBytes: 4096 }
     const fake = makeFakeHost({
@@ -192,6 +192,64 @@ describe('T6 settings storage: in-progress scan bundles row', () => {
     expect(el.querySelector('[data-testid="scan-storage-delete-all"]')).toBeNull()
     expect(el.querySelector('[data-testid="scan-storage-hint"]')?.textContent).toContain(
       '비어 있음',
+    )
+  })
+
+  it('reports remaining count when delete-all skips open or capturing drafts', async () => {
+    let usage = { draftCount: 3, totalBytes: 3072 }
+    const fake = makeFakeHost({
+      mobile_home_storage_usage: () => ({ recoveryBytes: 0, tempBytes: 0, backupBytes: 0 }),
+      mobile_scan_draft_storage_usage: () => usage,
+      mobile_scan_draft_delete_all: () => {
+        usage = { draftCount: 1, totalBytes: 1024 }
+        return { deletedCount: 2, freedBytes: 2048, skippedCount: 1 }
+      },
+    })
+    setHomeRuntime(fake.host)
+
+    const el = renderSettings()
+    await flush()
+
+    click(el.querySelector('[data-testid="scan-storage-delete-all"]'))
+    const dialog = el.querySelector('[data-testid="scan-storage-delete-all-confirm"]')
+    const confirmBtn = Array.from(dialog!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('모두 지우기'),
+    )
+    click(confirmBtn)
+    await flush()
+
+    expect(fake.showToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringMatching(/1개.*남겼/),
+      }),
+    )
+    expect(el.querySelector('[data-testid="scan-storage-hint"]')?.textContent).toContain('1개')
+  })
+
+  it('shows a short error toast when every draft is in use and none can be deleted', async () => {
+    const fake = makeFakeHost({
+      mobile_home_storage_usage: () => ({ recoveryBytes: 0, tempBytes: 0, backupBytes: 0 }),
+      mobile_scan_draft_storage_usage: () => ({ draftCount: 2, totalBytes: 2048 }),
+      mobile_scan_draft_delete_all: () => ({ deletedCount: 0, freedBytes: 0, skippedCount: 2 }),
+    })
+    setHomeRuntime(fake.host)
+
+    const el = renderSettings()
+    await flush()
+
+    click(el.querySelector('[data-testid="scan-storage-delete-all"]'))
+    const dialog = el.querySelector('[data-testid="scan-storage-delete-all-confirm"]')
+    const confirmBtn = Array.from(dialog!.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('모두 지우기'),
+    )
+    click(confirmBtn)
+    await flush()
+
+    expect(fake.showToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tone: 'error',
+        message: expect.stringMatching(/사용 중인 묶음 2개/),
+      }),
     )
   })
 })

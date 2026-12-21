@@ -24,4 +24,10 @@ export const ms = {
   scanStorageDeleteAllBody:
     'Memadam secara kekal {count} himpunan imbasan tersimpan ({size}). Tindakan ini tidak boleh dibuat asal.',
   scanShortcutDisabledToast: 'Hidupkan Alat PDF dalam Tetapan untuk menggunakan imbasan dokumen.',
+  scanHomeDraftDeleteBusy:
+    'Himpunan imbasan yang sedang dibuka atau merakam tidak boleh dipadamkan.',
+  scanStorageDeleteAllPartial:
+    '{size} dikosongkan. {remaining} himpunan yang sedang digunakan dikekalkan.',
+  scanStorageDeleteAllBusy:
+    'Tidak dapat memadamkan {remaining} himpunan imbasan yang sedang digunakan.',
 } as const satisfies Record<keyof typeof zh, string>

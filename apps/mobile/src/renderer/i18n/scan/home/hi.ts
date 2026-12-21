@@ -23,4 +23,8 @@ export const hi = {
   scanStorageDeleteAllBody:
     'यह {count} सहेजे गए स्कैन बंडल ({size}) को स्थायी रूप से हटा देगा। इसे वापस नहीं लाया जा सकता।',
   scanShortcutDisabledToast: 'दस्तावेज़ स्कैन का उपयोग करने के लिए सेटिंग्स में PDF टूल चालू करें।',
+  scanHomeDraftDeleteBusy: 'खुले हुए या कैप्चर हो रहे स्कैन बंडल को हटाया नहीं जा सकता।',
+  scanStorageDeleteAllPartial: '{size} खाली किया गया। उपयोग में चल रहे {remaining} बंडल रखे गए।',
+  scanStorageDeleteAllBusy:
+    'वर्तमान में उपयोग में चल रहे {remaining} स्कैन बंडल हटाए नहीं जा सकते।',
 } as const satisfies Record<keyof typeof zh, string>
