@@ -28,7 +28,9 @@ char *_Nullable ieum_hear_next(uint64_t wait_ms);
 char *_Nullable ieum_hear_now(void);
 
 /// Checks a fetched model and takes it into use. False: it was not the right file and is gone.
-bool ieum_hear_accept(const char *_Nonnull file);
+/// What to do after a fetch: 0 taken, 1 ask the next place, 2 the disk would not take it, 3 the same
+/// place once more from nothing, 4 it came wrong twice. `went_on`: it went on from bytes there before.
+int32_t ieum_hear_accept(const char *_Nonnull file, bool went_on);
 
 bool ieum_hear_remove_models(void);
 

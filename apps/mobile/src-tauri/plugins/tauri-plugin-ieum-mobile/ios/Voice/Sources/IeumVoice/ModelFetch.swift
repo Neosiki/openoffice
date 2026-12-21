@@ -30,7 +30,8 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
     private var at: Int64 = 0
     private var told: Int64 = 0
     private var lastCame = Date()
-    private var refused = 0
+    /// Of the model named `placeOf`: whether what is there now went on from bytes that were there before.
+    private var wentOn = false
     /// Which place of the model named `placeOf` is asked: the first, or the copy when it did not answer.
     private var place = 0
     private var placeOf: String?
@@ -135,6 +136,7 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
         if placeOf != first["file"] as? String {
             placeOf = first["file"] as? String
             place = 0
+            wentOn = number(first["have"]) > 0
         }
         guard !places.isEmpty, let url = URL(string: places[place % places.count]),
             let part = first["part"] as? String, let name = first["file"] as? String
@@ -160,14 +162,20 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
     private func number(_ value: Any?) -> Int64 { (value as? NSNumber)?.int64Value ?? 0 }
 
     private func check(_ model: Model) {
-        if !HearCore.accept(model.file) {
-            // Another file than the one expected: the copy is asked next, as on a computer. Only
-            // when two came wrong does it end.
+        // The core counts, for each model as on a computer, and says what comes next.
+        let next = HearCore.accept(model.file, wentOn: wentOn)
+        wentOn = false
+        switch next {
+        case 0, 3:
+            break
+        case 1:
             place += 1
-            refused += 1
-            if refused == 2 { return end("damaged") }
+        case 2:
+            return end("disk")
+        default:
+            return end("damaged")
         }
-        next()
+        self.next()
     }
 
     private func wait(for what: String) {
@@ -203,6 +211,7 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
         let range = answer.value(forHTTPHeaderField: "Content-Range") ?? ""
         let goesOn = answer.statusCode == 206 && range.hasPrefix("bytes \(at)-")
         guard goesOn || answer.statusCode == 200 else { return completionHandler(.cancel) }
+        if goesOn && at > 0 { wentOn = true }
         do {
             if !goesOn {
                 have -= at

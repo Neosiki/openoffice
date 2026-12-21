@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use crate::engine::Speech;
 use crate::job::Job;
-use crate::models::Models;
+use crate::models::{Accepted, Models};
 use crate::worker::{Rest, Worker};
 
 struct Hearing {
@@ -93,9 +93,9 @@ pub fn now() -> String {
     })
 }
 
-/// Takes a fetched model into use. `false`: it was not the right file and is gone.
-pub fn accept(file: &str) -> bool {
-    with(false, |h| h.models.accept(file))
+/// Takes a fetched model into use, and says what to do next.
+pub fn accept(file: &str, went_on: bool) -> Accepted {
+    with(Accepted::Damaged, |h| h.models.accept(file, went_on))
 }
 
 /// Deletes the models. What is being written down ends, with the word `no-model`.

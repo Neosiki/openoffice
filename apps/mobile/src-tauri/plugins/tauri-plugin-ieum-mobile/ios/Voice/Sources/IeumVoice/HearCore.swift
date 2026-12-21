@@ -20,7 +20,9 @@ enum HearCore {
 
     static func now() -> Json { take(ieum_hear_now()).flatMap(VoiceJson.read) ?? [:] }
 
-    static func accept(_ file: String) -> Bool { ieum_hear_accept(file) }
+    /// What to do after a fetch: 0 taken, 1 ask the next place, 2 the disk would not take it, 3 the
+    /// same place once more from nothing, 4 it came wrong twice.
+    static func accept(_ file: String, wentOn: Bool) -> Int32 { ieum_hear_accept(file, wentOn) }
 
     static func removeModels() -> Bool { ieum_hear_remove_models() }
 

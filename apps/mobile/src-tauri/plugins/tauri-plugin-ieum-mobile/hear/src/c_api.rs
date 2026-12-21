@@ -72,9 +72,9 @@ pub extern "C" fn ieum_hear_now() -> *mut c_char {
 /// # Safety
 /// `file` is a C string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ieum_hear_accept(file: *const c_char) -> bool {
+pub unsafe extern "C" fn ieum_hear_accept(file: *const c_char, went_on: bool) -> i32 {
     // SAFETY: the caller's promise.
-    door::accept(unsafe { text(file) })
+    door::accept(unsafe { text(file) }, went_on) as i32
 }
 
 #[unsafe(no_mangle)]

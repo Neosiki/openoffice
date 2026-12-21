@@ -39,7 +39,9 @@ internal object HearCore {
 
     /** Checks a fetched model and takes it into use. False: it was not the right file and is gone. */
     @JvmStatic
-    external fun accept(file: String): Boolean
+    /** What to do after a fetch: 0 taken, 1 ask the next place, 2 the disk would not take it, 3 the
+     *  same place once more from nothing, 4 it came wrong twice. */
+    external fun accept(file: String, wentOn: Boolean): Int
 
     @JvmStatic
     external fun removeModels(): Boolean

@@ -46,6 +46,9 @@ internal class ModelFetch(
     /** Which place of the model named [placeOf] is asked: the first, or the copy when it did not answer. */
     private var place = 0
     private var placeOf: String? = null
+    /** Of the model named [tally]: whether what is there now went on from bytes that were there before. */
+    private var tally: String? = null
+    private var wentOn = false
 
     private class Ended(val why: String) : Exception()
 
@@ -80,7 +83,6 @@ internal class ModelFetch(
     }
 
     private fun all() {
-        var refused = 0
         while (true) {
             val models = JSONObject(HearCore.now()).getJSONObject("models")
             bytes = models.getLong("bytes")
@@ -90,13 +92,22 @@ internal class ModelFetch(
             if (File(model.getString("part")).parentFile!!.usableSpace < bytes - have + ROOM) {
                 throw Ended("disk")
             }
+            val file = model.getString("file")
+            if (tally != file) {
+                tally = file
+                wentOn = model.getLong("have") > 0
+            }
             val whole = model.getLong("bytes")
             if (model.getLong("have") < whole && !come(model, whole)) continue
-            if (HearCore.accept(model.getString("file"))) continue
-            // Another file than the one expected: the copy is asked next, as on a computer. Only
-            // when two came wrong does it end.
-            place += 1
-            if (++refused == TRIES) throw Ended("damaged")
+            // The core counts, for each model as on a computer, and says what comes next.
+            val next = HearCore.accept(file, wentOn)
+            wentOn = false
+            when (next) {
+                TAKEN, AGAIN -> {}
+                NEXT -> place += 1
+                UNWRITTEN -> throw Ended("disk")
+                else -> throw Ended("damaged")
+            }
         }
     }
 
@@ -123,6 +134,7 @@ internal class ModelFetch(
             if (at > 0) connection.setRequestProperty("Range", "bytes=$at-")
             val begun = connection.responseCode == HttpURLConnection.HTTP_PARTIAL &&
                 connection.getHeaderField("Content-Range").orEmpty().startsWith("bytes $at-")
+            if (begun && at > 0) wentOn = true
             if (!begun) {
                 if (connection.responseCode != HttpURLConnection.HTTP_OK) {
                     throw IOException("HTTP ${connection.responseCode}")
@@ -226,7 +238,11 @@ internal class ModelFetch(
 
         /** Space that stays free beside the models. */
         const val ROOM = 200_000_000L
-        const val TRIES = 2
+        /** What [HearCore.accept] says. */
+        const val TAKEN = 0
+        const val NEXT = 1
+        const val UNWRITTEN = 2
+        const val AGAIN = 3
 
         /** The thread of the last one, which may outlive the service that began it. */
         @Volatile private var newest: Thread? = null
