@@ -279,7 +279,7 @@ EPUB(`.epub`)과 PowerPoint(`.pptx`)를 **읽기만** 한다(고치기는 2판).
 
 ### 녹음 노트의 녹음기
 
-배포 전이다. 공개 스위치는 `voice-release.json`이고, 꺼져 있으면 스토어용 빌드에 마이크 권한, 녹음 서비스, 녹음 라이브러리가 모두 들어가지 않는다(`android/build.gradle.kts`, 플러그인 `build.rs`, `apply-native-config.mjs`가 함께 읽는다). 디버그 빌드에는 늘 들어간다.
+공개 스위치는 `voice-release.json`이고 켜져 있다. 끄면 스토어용 빌드에 마이크 권한, 녹음 서비스, 녹음 라이브러리가 모두 들어가지 않는다(`android/build.gradle.kts`, 플러그인 `build.rs`, `apply-native-config.mjs`가 함께 읽는다). 디버그 빌드에는 늘 들어간다.
 
 - **녹음의 규칙은 `packages/voice-recorder/native/core`에 있다.** 끊김, 묻기, 마이크 바꾸기, 디스크를 Kotlin에서 다시 판단하지 않는다. Kotlin(`android/…/plugin/voice/`)은 마이크를 열고 닫고, 알림을 띄우고, 전화와 장치를 core에 알리기만 한다.
 - **녹음은 `:recorder` 프로세스의 `VoiceRecorderService`가 한다.** 그 프로세스는 작은 라이브러리 하나(`libieum_voice_mobile.so`, 플러그인의 `voice/`)만 올린다. 앱 라이브러리, 웹뷰, 받아쓰기 엔진을 거기 넣지 않는다. 같은 라이브러리에 든 소리 파일 열기(`voice/src/sounds.rs`)도 `:recorder`에서는 부르지 않는다.

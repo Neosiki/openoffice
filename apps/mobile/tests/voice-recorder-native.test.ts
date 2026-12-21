@@ -233,9 +233,11 @@ describe('voice notes in the iPhone project', () => {
 })
 
 describe('the licenses of what writes notes down', () => {
-  it('are left out where there are no voice notes', () => {
-    expect(hasVoiceNotes({})).toBe(false)
-    expect(hasVoiceNotes({ TAURI_ENV_DEBUG: 'false' })).toBe(false)
+  it('come along only where there are voice notes', () => {
+    // Release builds as the switch says, debug builds always.
+    const { released } = JSON.parse(read(__dirname, '../voice-release.json'))
+    expect(hasVoiceNotes({})).toBe(released)
+    expect(hasVoiceNotes({ TAURI_ENV_DEBUG: 'false' })).toBe(released)
     expect(hasVoiceNotes({ TAURI_ENV_DEBUG: 'true' })).toBe(true)
   })
 

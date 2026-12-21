@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyAndroidConfig, applyIosConfig } from '../scripts/apply-native-config.mjs'
+import { applyAndroidConfig, applyIosConfig, hasIosVoice } from '../scripts/apply-native-config.mjs'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -32,6 +32,8 @@ const BASE_ITEM_CONTENT_TYPES = [
   'public.plain-text',
 ]
 const BASE_UT_TYPE_IDS = ['com.hancom.hwp', 'com.hancom.hwpx']
+/** Declared by builds with voice notes only, as a type of the app's own. */
+const VOICE_UT_TYPE_ID = 'com.ieumoffice.voicenote'
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
 const NATIVE_CONFIG = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'native-config')
@@ -151,12 +153,14 @@ function expectIosSlots(plist: string): void {
   expect(plist.indexOf(IOS_SCAN_MARKER)).toBeLessThan(
     plist.indexOf('<!-- IEUM_MOBILE_IOS_PLIST_END -->'),
   )
-  expect(
-    arrayStringsAfterKey(plist, 'LSItemContentTypes').slice(0, BASE_ITEM_CONTENT_TYPES.length),
-  ).toEqual(BASE_ITEM_CONTENT_TYPES)
-  expect(stringsAfterKey(plist, 'UTTypeIdentifier').slice(0, BASE_UT_TYPE_IDS.length)).toEqual(
-    BASE_UT_TYPE_IDS,
+  const opened = arrayStringsAfterKey(plist, 'LSItemContentTypes').filter(
+    (id) => id !== VOICE_UT_TYPE_ID,
   )
+  expect(opened.slice(0, BASE_ITEM_CONTENT_TYPES.length)).toEqual(BASE_ITEM_CONTENT_TYPES)
+  const declared = stringsAfterKey(plist, 'UTTypeIdentifier').filter(
+    (id) => id !== VOICE_UT_TYPE_ID,
+  )
+  expect(declared.slice(0, BASE_UT_TYPE_IDS.length)).toEqual(BASE_UT_TYPE_IDS)
 }
 
 describe('per-track slots in the open-with declarations', () => {
@@ -204,6 +208,9 @@ describe('per-track slots in the open-with declarations', () => {
       const plist = readFileSync(join(iosApp, 'Info.plist'), 'utf8')
       expectIosSlots(plist)
       expect(stringsAfterKey(plist, 'UTTypeIdentifier')).toContain('net.daringfireball.markdown')
+      expect(stringsAfterKey(plist, 'UTTypeIdentifier').includes(VOICE_UT_TYPE_ID)).toBe(
+        hasIosVoice(),
+      )
     } finally {
       rmSync(tmp, { recursive: true, force: true })
     }
