@@ -45,4 +45,5 @@ export const it = {
   pdfInkMoreTools: 'Altri strumenti',
   pdfInkFold: 'Comprimi',
   pdfInkRedrawOthers: 'La scrittura fatta in altre app cambierà leggermente aspetto.',
+  pdfInkHandHighlighterHint: 'Resta salvato su questo dispositivo',
 } as const satisfies Record<keyof typeof zh, string>

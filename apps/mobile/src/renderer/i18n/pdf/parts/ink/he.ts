@@ -45,4 +45,5 @@ export const he = {
   pdfInkMoreTools: 'כלים נוספים',
   pdfInkFold: 'קיפול',
   pdfInkRedrawOthers: 'כתב יד מאפליקציות אחרות ייראה מעט אחרת.',
+  pdfInkHandHighlighterHint: 'נשמר במכשיר הזה',
 } as const satisfies Record<keyof typeof zh, string>

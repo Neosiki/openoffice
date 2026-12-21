@@ -45,4 +45,5 @@ export const zh = {
   pdfInkMoreTools: '更多工具',
   pdfInkFold: '收起',
   pdfInkRedrawOthers: '在其他应用中书写的笔迹外观会略有变化。',
+  pdfInkHandHighlighterHint: '会记在这台设备上',
 } as const

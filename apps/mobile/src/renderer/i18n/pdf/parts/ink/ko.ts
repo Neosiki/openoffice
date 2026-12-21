@@ -45,4 +45,5 @@ export const ko = {
   pdfInkMoreTools: '도구 더 보기',
   pdfInkFold: '접기',
   pdfInkRedrawOthers: '다른 앱에서 쓴 필기는 모양이 조금 바뀝니다.',
+  pdfInkHandHighlighterHint: '이 기기에 기억됩니다',
 } as const satisfies Record<keyof typeof zh, string>

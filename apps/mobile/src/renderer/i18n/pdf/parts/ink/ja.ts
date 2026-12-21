@@ -45,4 +45,5 @@ export const ja = {
   pdfInkMoreTools: 'その他のツール',
   pdfInkFold: '閉じる',
   pdfInkRedrawOthers: '他のアプリで書いた手書きは見た目が少し変わります。',
+  pdfInkHandHighlighterHint: 'この端末に記憶されます',
 } as const satisfies Record<keyof typeof zh, string>

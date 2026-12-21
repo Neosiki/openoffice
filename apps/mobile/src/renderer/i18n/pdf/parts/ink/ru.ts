@@ -45,4 +45,5 @@ export const ru = {
   pdfInkMoreTools: 'Другие инструменты',
   pdfInkFold: 'Свернуть',
   pdfInkRedrawOthers: 'Рукописные записи из других приложений будут выглядеть немного иначе.',
+  pdfInkHandHighlighterHint: 'Сохраняется на этом устройстве',
 } as const satisfies Record<keyof typeof zh, string>

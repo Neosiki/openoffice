@@ -45,4 +45,5 @@ export const hi = {
   pdfInkMoreTools: 'और उपकरण',
   pdfInkFold: 'समेटें',
   pdfInkRedrawOthers: 'दूसरे ऐप में लिखी लिखावट थोड़ी अलग दिखेगी।',
+  pdfInkHandHighlighterHint: 'इस डिवाइस पर याद रखा जाता है',
 } as const satisfies Record<keyof typeof zh, string>

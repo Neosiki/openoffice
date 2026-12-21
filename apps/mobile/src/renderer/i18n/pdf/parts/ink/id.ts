@@ -45,4 +45,5 @@ export const id = {
   pdfInkMoreTools: 'Alat lainnya',
   pdfInkFold: 'Lipat',
   pdfInkRedrawOthers: 'Tulisan tangan dari aplikasi lain akan sedikit berubah tampilannya.',
+  pdfInkHandHighlighterHint: 'Disimpan di perangkat ini',
 } as const satisfies Record<keyof typeof zh, string>

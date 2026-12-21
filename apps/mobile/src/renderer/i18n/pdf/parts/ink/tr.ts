@@ -45,4 +45,5 @@ export const tr = {
   pdfInkMoreTools: 'Daha fazla araç',
   pdfInkFold: 'Daralt',
   pdfInkRedrawOthers: 'Başka uygulamalarda yazılan el yazısı biraz farklı görünecek.',
+  pdfInkHandHighlighterHint: 'Bu cihazda saklanır',
 } as const satisfies Record<keyof typeof zh, string>

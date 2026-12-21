@@ -45,4 +45,5 @@ export const ar = {
   pdfInkMoreTools: 'أدوات أخرى',
   pdfInkFold: 'طي',
   pdfInkRedrawOthers: 'ستبدو الكتابة اليدوية من تطبيقات أخرى مختلفة قليلًا.',
+  pdfInkHandHighlighterHint: 'يُحفظ على هذا الجهاز',
 } as const satisfies Record<keyof typeof zh, string>

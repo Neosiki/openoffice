@@ -45,4 +45,5 @@ export const nl = {
   pdfInkMoreTools: 'Meer hulpmiddelen',
   pdfInkFold: 'Inklappen',
   pdfInkRedrawOthers: 'Handschrift uit andere apps ziet er daarna iets anders uit.',
+  pdfInkHandHighlighterHint: 'Wordt op dit apparaat bewaard',
 } as const satisfies Record<keyof typeof zh, string>

@@ -45,4 +45,5 @@ export const cs = {
   pdfInkMoreTools: 'Další nástroje',
   pdfInkFold: 'Sbalit',
   pdfInkRedrawOthers: 'Rukopis z jiných aplikací bude vypadat trochu jinak.',
+  pdfInkHandHighlighterHint: 'Uloží se v tomto zařízení',
 } as const satisfies Record<keyof typeof zh, string>
