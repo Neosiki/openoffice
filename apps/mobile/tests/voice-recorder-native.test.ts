@@ -325,6 +325,15 @@ describe('the ruler for missing sound', () => {
     }
   })
 
+  // The other app took the microphone just as the recording ended (seen on a simulator).
+  it('does not look for a gap at the very end, but for one before it', () => {
+    const sound = measure(tone(0, 1_000))
+    const atEnd = { durationMs: 1_000, gaps: [{ atMs: 1_000, lengthMs: 113, reason: 'call' }] }
+    expect(compare(atEnd, sound).wrong).toEqual([])
+    const before = { ...atEnd, gaps: [{ atMs: 800, lengthMs: 113, reason: 'call' }] }
+    expect(compare(before, sound).wrong).toMatchObject([{ writtenMs: 113, foundMs: 0 }])
+  })
+
   it('says what it could not measure', () => {
     const sound = join16(tone(0, 4_000), new Int16Array(3 * 16_000))
     const { wrong, unread } = compare({ ...noted([4_000, 700]), durationMs: 7_000 }, measure(sound))

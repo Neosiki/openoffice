@@ -185,9 +185,11 @@ export function compare(session, { jumps, unread }) {
   const dark = unread.filter(
     ({ fromMs, toMs }) => toMs - fromMs > OVER_HOLE_MS || toMs >= session.durationMs - WINDOW_MS,
   )
+  // A gap that ends the recording has no window behind it that could show the jump.
   const isUnread = ({ untilMs, foundMs }) =>
     foundMs === 0 &&
-    dark.some(({ fromMs, toMs }) => untilMs >= fromMs - OVER_HOLE_MS && untilMs <= toMs)
+    (untilMs > session.durationMs - WINDOW_MS ||
+      dark.some(({ fromMs, toMs }) => untilMs >= fromMs - OVER_HOLE_MS && untilMs <= toMs))
   const wrong = places.filter((place) => !isAsWritten(place) && !isUnread(place))
   return { places, wrong, unread: dark }
 }
