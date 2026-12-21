@@ -615,6 +615,29 @@ final class VoiceServiceTests: XCTestCase {
         XCTAssertLessThan(gaps(try finish("reset")).map(\.ms).reduce(0, +), 600)
     }
 
+    /// The sound service is reset while the microphone the core asked for after a break has given no
+    /// sound yet. It was taken for one that does not work, and with no other left there was none for
+    /// seconds.
+    func testOpensAnewWhenTheServiceIsResetBeforeTheFirstSound() throws {
+        input.present = [
+            VoiceMicrophone(id: "headset", name: "Earphones"),
+            VoiceMicrophone(id: "phone", name: "iPhone"),
+        ]
+        try begin("reset-early")
+        record(1)
+        input.present = [VoiceMicrophone(id: "phone", name: "iPhone")]
+        NotificationCenter.default.post(name: AVAudioSession.routeChangeNotification, object: nil)
+        input.firstSoundAfter = 0.5
+        input.breakOff()
+        wait("the phone's own asked for") { input.opened.last == "phone" }
+        input.firstSoundAfter = 0.04
+        NotificationCenter.default.post(
+            name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+        wait("opened again") { input.opened.filter { $0 == "phone" }.count == 2 }
+        record(1)
+        XCTAssertLessThan(gaps(try finish("reset-early")).map(\.ms).reduce(0, +), 1_000)
+    }
+
     private func heard() -> String? {
         (status()?["microphone"] as? [String: Any])?["id"] as? String
     }

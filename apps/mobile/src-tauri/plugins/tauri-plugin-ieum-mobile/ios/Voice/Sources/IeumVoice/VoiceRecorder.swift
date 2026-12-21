@@ -347,10 +347,12 @@ final class VoiceRecorder {
         on(AVAudioSession.interruptionNotification) { $0.interruption($1) }
         on(AVAudioSession.routeChangeNotification) { recorder, _ in recorder.tellDevices() }
         on(AVAudioSession.mediaServicesWereResetNotification) { recorder, _ in
-            // Everything the sound system had given is dead.
+            // Everything the sound system had given is dead. The same stream is opened again, as when
+            // the system stops it. Told as lost, a microphone that had not given sound yet counted as
+            // one that does not work: the next was tried, and with none left nothing for seconds.
             recorder.interrupted = false
             recorder.input.reset()
-            recorder.lost()
+            recorder.reopen()
         }
         // From iOS 27 on, also when no end of an interruption was told. By its name, because the
         // system this is built for does not know it yet.

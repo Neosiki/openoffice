@@ -28,6 +28,8 @@ public final class TestInput: VoiceInput {
     /// iOS gives the microphone to nobody who shares it.
     public var refusesSharing = false
     public var othersPlay = false
+    /// How long a stream that was just opened gives nothing.
+    public var firstSoundAfter: TimeInterval = 0.04
     private var broken = false
     private let listener = Locked<((VoiceSound) -> Void)?>(nil)
 
@@ -70,7 +72,7 @@ public final class TestInput: VoiceInput {
         current = microphone.id
         next = VoiceCore.bootMs * 48
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now() + 0.04, repeating: 0.04)
+        timer.schedule(deadline: .now() + firstSoundAfter, repeating: 0.04)
         timer.setEventHandler { [weak self] in self?.give() }
         timer.resume()
         self.timer = timer
