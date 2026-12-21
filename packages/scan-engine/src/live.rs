@@ -172,10 +172,18 @@ fn compute_temporal_metrics(curr: &LiveFrameState, prev: &LiveFrameState) -> (f6
         let mut max_d_milli = 0u32;
         for (qa, qb) in curr.pages.iter().zip(prev.pages.iter()) {
             for (pa, pb) in qa.corners().iter().zip(qb.corners().iter()) {
-                let dx = ((pa.x - pb.x).abs() * 1000.0).round() as u32;
-                let dy = ((pa.y - pb.y).abs() * 1000.0).round() as u32;
-                // Chebyshev / Manhattan upper bound keeps it pure integer.
-                let d = dx.max(dy);
+                let d = if !pa.x.is_finite()
+                    || !pa.y.is_finite()
+                    || !pb.x.is_finite()
+                    || !pb.y.is_finite()
+                {
+                    1000u32
+                } else {
+                    let dx_f = ((pa.x - pb.x).abs() * 1000.0).min(1000.0);
+                    let dy_f = ((pa.y - pb.y).abs() * 1000.0).min(1000.0);
+                    // Chebyshev upper bound keeps it pure integer and bounded in [0, 1000].
+                    (dx_f.round() as u32).max(dy_f.round() as u32)
+                };
                 if d > max_d_milli {
                     max_d_milli = d;
                 }
@@ -186,8 +194,12 @@ fn compute_temporal_metrics(curr: &LiveFrameState, prev: &LiveFrameState) -> (f6
         1000
     };
 
-    let motion_penalty = ((motion_milli * 1000) / LIVE_STABILITY_MAX_MOTION_MILLI.max(1)).min(1000);
-    let scene_penalty = ((scene_milli * 1000) / LIVE_STABILITY_MAX_SCENE_MILLI.max(1)).min(1000);
+    let motion_penalty = ((u64::from(motion_milli) * 1000)
+        / u64::from(LIVE_STABILITY_MAX_MOTION_MILLI.max(1)))
+    .min(1000) as u32;
+    let scene_penalty = ((u64::from(scene_milli) * 1000)
+        / u64::from(LIVE_STABILITY_MAX_SCENE_MILLI.max(1)))
+    .min(1000) as u32;
     let stability_milli = 1000u32.saturating_sub(motion_penalty.max(scene_penalty));
 
     (
@@ -203,6 +215,9 @@ fn quad_area_pct(q: &Quad) -> u32 {
         let a = c[i];
         let b = c[(i + 1) % 4];
         area2 += a.x * b.y - b.x * a.y;
+    }
+    if !area2.is_finite() {
+        return 0;
     }
     ((area2.abs() * 0.5 * 100.0).round() as u32).min(100)
 }

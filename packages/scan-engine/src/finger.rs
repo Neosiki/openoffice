@@ -35,6 +35,9 @@ pub(crate) fn remove_fingers(src: &RgbBitmap) -> (RgbBitmap, bool) {
     let work = src.downscale_to_max_long_side(FINGER_WORK_MAX_LONG_SIDE);
     let ww = work.width as usize;
     let wh = work.height as usize;
+    if ww < 16 || wh < 16 {
+        return (src.clone(), false);
+    }
 
     // 1. Classify skin pixels in integer YCbCr + warm RGB dominance.
     let mut skin = vec![false; ww * wh];

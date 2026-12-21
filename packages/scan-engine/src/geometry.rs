@@ -25,7 +25,8 @@ pub(crate) fn is_full_frame_quad(quad: &Quad) -> bool {
         .all(|(a, b)| (a.x - b.x).abs() <= EPS && (a.y - b.y).abs() <= EPS)
 }
 
-/// Validates a normalized quad (finite, inside `[0, 1]`, positive signed area).
+/// Validates a normalized quad (finite, inside `[0, 1]`, positive area, and strictly convex
+/// so bow-tie / self-intersecting, concave, and collinear quads are rejected).
 pub(crate) fn validate_quad(quad: &Quad) -> Result<(), ScanError> {
     let c = quad.corners();
     for p in &c {
@@ -50,6 +51,23 @@ pub(crate) fn validate_quad(quad: &Quad) -> Result<(), ScanError> {
     if area2.abs() < 1e-5 {
         return Err(ScanError::InvalidSetting(
             "quad area is degenerate".to_string(),
+        ));
+    }
+
+    // Strict convexity check: all four consecutive edge turns must share the same non-zero sign.
+    // This rejects bow-tie (self-intersecting), concave, and 3-collinear-vertex quads.
+    let mut crosses = [0.0f64; 4];
+    for i in 0..4 {
+        let p0 = c[i];
+        let p1 = c[(i + 1) % 4];
+        let p2 = c[(i + 2) % 4];
+        crosses[i] = (p1.x - p0.x) * (p2.y - p1.y) - (p1.y - p0.y) * (p2.x - p1.x);
+    }
+    let all_pos = crosses.iter().all(|&v| v > 1e-7);
+    let all_neg = crosses.iter().all(|&v| v < -1e-7);
+    if !all_pos && !all_neg {
+        return Err(ScanError::InvalidSetting(
+            "quad must be strictly convex and non-self-intersecting".to_string(),
         ));
     }
     Ok(())
@@ -90,6 +108,12 @@ pub(crate) fn warp_perspective(src: &RgbBitmap, quad: &Quad) -> Result<RgbBitmap
 
     let dst_w = top_len.max(bot_len).max(1);
     let dst_h = left_len.max(right_len).max(1);
+    if dst_w > 20_000 || dst_h > 20_000 || u64::from(dst_w) * u64::from(dst_h) > 100_000_000 {
+        return Err(ScanError::TooLarge {
+            width: dst_w,
+            height: dst_h,
+        });
+    }
 
     // Solve homography mapping destination (u, v) in [0..dst_w-1, 0..dst_h-1] -> source pixel (x, y).
     let dst_corners = [
@@ -111,6 +135,11 @@ pub(crate) fn warp_perspective(src: &RgbBitmap, quad: &Quad) -> Result<RgbBitmap
     let h_f64 = solve_homography(dst_corners, src_corners).ok_or_else(|| {
         ScanError::InvalidSetting("quad corners are collinear or singular".to_string())
     })?;
+    if !h_f64.iter().all(|v| v.is_finite() && v.abs() <= 1e9) {
+        return Err(ScanError::InvalidSetting(
+            "quad homography is ill-conditioned".to_string(),
+        ));
+    }
 
     // Quantize 3x3 homography to i128 fixed-point (Q28) before entering the pixel loop.
     let h: [i128; 9] = [
@@ -227,11 +256,18 @@ fn sin_cos_q24_from_millideg(millidegrees: i32) -> (i128, i128) {
 
 #[inline]
 fn div_round_i128(num: i128, den: i128) -> i128 {
-    let (n, d) = if den < 0 { (-num, -den) } else { (num, den) };
-    if n >= 0 {
-        (n + d / 2) / d
+    if den == 0 {
+        return 0;
+    }
+    let (n, d) = if den < 0 {
+        (num.saturating_neg(), den.saturating_neg())
     } else {
-        (n - d / 2) / d
+        (num, den)
+    };
+    if n >= 0 {
+        n.saturating_add(d / 2) / d
+    } else {
+        n.saturating_sub(d / 2) / d
     }
 }
 

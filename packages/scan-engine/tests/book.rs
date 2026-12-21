@@ -10,10 +10,10 @@ use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
 use image::{ExtendedColorType, ImageEncoder, ImageReader, Rgb, RgbImage};
 use scan_engine::{
-    LiveLayoutHint, Look, PageLayout, PagePart, PageSettings, Point, Quad, Quality, SourceKind,
-    SourceSettings, SplitLine, check_possible_duplicate, classify_page_layout,
-    compare_page_fingerprints, detect_live_preview, detect_live_preview_rgb, detect_spine,
-    page_fingerprint, render, tuning,
+    LiveFrameState, LiveLayoutHint, Look, PageFingerprint, PageLayout, PagePart, PageSettings,
+    Point, Quad, Quality, ScanError, SourceKind, SourceSettings, SplitLine, SpreadOrder,
+    check_possible_duplicate, classify_page_layout, compare_page_fingerprints, detect_live_preview,
+    detect_live_preview_rgb, detect_spine, page_fingerprint, render, thumbnail, tuning,
 };
 use std::io::Cursor;
 use std::time::Instant;
@@ -930,4 +930,180 @@ fn book_pipeline_is_strictly_deterministic() {
     let c1 = classify_page_layout(&bytes).expect("cls 1");
     let c2 = classify_page_layout(&bytes).expect("cls 2");
     assert_eq!(c1, c2);
+}
+
+#[test]
+fn spread_split_failure_refuses_duplicate_secondary_half_in_render() {
+    let single = make_flat_text_page(420, 600, 12, 99);
+    let bytes = encode_png(&single);
+
+    // LeftFirst: Left keeps the whole single page with split_failed = true; Right is rejected.
+    let src_lf = SourceSettings {
+        kind: SourceKind::Book,
+        layout: PageLayout::Spread,
+        split: None,
+        order: SpreadOrder::LeftFirst,
+        ..SourceSettings::default()
+    };
+    let left_lf = render(
+        &bytes,
+        &src_lf,
+        &PageSettings {
+            part: PagePart::Left,
+            ..PageSettings::default()
+        },
+        Quality::Original,
+    )
+    .expect("primary half falls back to whole page");
+    assert!(left_lf.diagnostics.split_failed);
+    assert_eq!(left_lf.diagnostics.width, 420);
+
+    let right_lf = render(
+        &bytes,
+        &src_lf,
+        &PageSettings {
+            part: PagePart::Right,
+            ..PageSettings::default()
+        },
+        Quality::Original,
+    );
+    assert!(
+        matches!(right_lf, Err(ScanError::SplitFailed)),
+        "secondary half must not duplicate the full page on split failure, got {:?}",
+        right_lf.map(|r| r.diagnostics)
+    );
+
+    // RightFirst: Right is primary (keeps whole page); Left is secondary (rejected).
+    let src_rf = SourceSettings {
+        order: SpreadOrder::RightFirst,
+        ..src_lf
+    };
+    let right_rf = render(
+        &bytes,
+        &src_rf,
+        &PageSettings {
+            part: PagePart::Right,
+            ..PageSettings::default()
+        },
+        Quality::Original,
+    )
+    .expect("primary half in right-first keeps whole page");
+    assert!(right_rf.diagnostics.split_failed);
+    assert!(matches!(
+        render(
+            &bytes,
+            &src_rf,
+            &PageSettings {
+                part: PagePart::Left,
+                ..PageSettings::default()
+            },
+            Quality::Original,
+        ),
+        Err(ScanError::SplitFailed)
+    ));
+}
+
+#[test]
+fn thumbnail_pre_downscales_while_matching_book_diagnostics() {
+    // Large curved book page with a finger overlapping text.
+    let flat = make_flat_text_page(1400, 1800, 12, 7);
+    let mut curved = warp_page_with_book_curl(
+        &flat,
+        |u, v| {
+            let spine_t = ((1.0 - u) * 0.5).clamp(0.0, 1.0);
+            -35.0 * (1.0 - u * u) + 55.0 * spine_t * spine_t * spine_t + 16.0 * v * spine_t * spine_t
+        },
+        true,
+    );
+    paint_thumb_on_left_edge(&mut curved, 900, 360, 150);
+    let bytes = encode_jpeg(&curved, 88);
+
+    let src = SourceSettings {
+        kind: SourceKind::Book,
+        layout: PageLayout::Single,
+        finger: true,
+        ..SourceSettings::default()
+    };
+    let page = PageSettings {
+        look: Look::Clear,
+        ..PageSettings::default()
+    };
+
+    let full = render(&bytes, &src, &page, Quality::Original).expect("full render");
+    let thumb = thumbnail(&bytes, &src, &page, 320).expect("thumb render");
+    assert!(thumb.diagnostics.width <= 320 && thumb.diagnostics.height <= 320);
+    assert_eq!(thumb.diagnostics.dewarp_failed, full.diagnostics.dewarp_failed);
+    assert_eq!(thumb.diagnostics.split_failed, full.diagnostics.split_failed);
+    assert_eq!(
+        thumb.diagnostics.finger_over_text,
+        full.diagnostics.finger_over_text
+    );
+}
+
+#[test]
+fn extreme_dimensions_and_untrusted_inputs_never_panic() {
+    // 1. Skinny image (32x4000) downscales below dewarp minimum width -> must not panic.
+    let skinny = RgbImage::from_pixel(32, 4000, Rgb([230, 230, 230]));
+    let skinny_png = encode_png(&skinny);
+    let book_single = SourceSettings {
+        kind: SourceKind::Book,
+        layout: PageLayout::Single,
+        finger: true,
+        ..SourceSettings::default()
+    };
+    let skinny_res = render(
+        &skinny_png,
+        &book_single,
+        &PageSettings::default(),
+        Quality::Original,
+    )
+    .expect("skinny book page must not panic");
+    assert!(skinny_res.diagnostics.dewarp_failed);
+
+    // 2. 1-pixel-wide image in spread mode with explicit split must not panic on clamp(1, 0).
+    let one_px = RgbImage::from_pixel(1, 40, Rgb([200, 200, 200]));
+    let one_px_png = encode_png(&one_px);
+    let spread_src = SourceSettings {
+        kind: SourceKind::Book,
+        layout: PageLayout::Spread,
+        split: Some(SplitLine::vertical(0.5)),
+        ..SourceSettings::default()
+    };
+    let _ = render(
+        &one_px_png,
+        &spread_src,
+        &PageSettings {
+            part: PagePart::Left,
+            ..PageSettings::default()
+        },
+        Quality::Original,
+    );
+
+    // 3. Live preview on tiny 1x1 / 1x64 / 64x1 buffers and extreme prev_frame floats.
+    for (w, h) in [(1u32, 1u32), (1, 64), (64, 1), (16, 16)] {
+        let rgb = vec![128u8; (w * h * 3) as usize];
+        let bad_prev = LiveFrameState {
+            grid_size: 16,
+            luma_grid: vec![0u8; 256],
+            pages: vec![Quad {
+                top_left: Point::new(1e20, -1e20),
+                top_right: Point::new(f64::NAN, f64::INFINITY),
+                bottom_right: Point::new(1e30, 1e30),
+                bottom_left: Point::new(0.0, 0.0),
+            }],
+        };
+        let det = detect_live_preview_rgb(&rgb, w, h, LiveLayoutHint::Auto, Some(&bad_prev))
+            .expect("tiny live preview must not panic");
+        assert!(det.stability.is_finite());
+        assert!(det.scene_change.is_finite());
+    }
+
+    // 4. Malformed huge grid_size in fingerprint comparison must not overflow or panic.
+    let huge_fp = PageFingerprint {
+        grid_size: u32::MAX,
+        contrast_grid: Vec::new(),
+    };
+    let cmp = compare_page_fingerprints(&huge_fp, &huge_fp);
+    assert!(!cmp.is_possible_duplicate);
+    assert_eq!(cmp.similarity, 0.0);
 }

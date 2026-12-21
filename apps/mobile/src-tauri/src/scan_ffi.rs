@@ -14,8 +14,13 @@
 //!     and remain owned by ART.
 //!   - Returned `jstring` payloads are newly allocated JVM strings managed by ART's GC.
 //!
-//! All FFI entry points catch Rust panics via [`std::panic::catch_unwind`] so panics never
-//! unwind across C/Swift or JNI boundaries.
+//! # Panic safety note
+//! The mobile app's release profile sets `panic = "abort"` in `Cargo.toml`, so
+//! [`std::panic::catch_unwind`] cannot intercept panics in release builds (any panic
+//! aborts the process immediately). `catch_unwind` is kept only as a secondary guard
+//! for unwind-enabled debug/test builds; preventing crashes across C/Swift and JNI
+//! boundaries relies on strict input validation and bounds-checked arithmetic inside
+//! this module and `scan-engine`.
 
 use scan_engine::{LiveFrameState, LiveLayoutHint, PageFingerprint};
 use serde::Serialize;
@@ -84,9 +89,12 @@ fn parse_prev_frame_state(prev_json: Option<&str>) -> Result<Option<LiveFrameSta
     if text.trim().is_empty() {
         return Ok(None);
     }
-    serde_json::from_str::<LiveFrameState>(text)
-        .map(Some)
-        .map_err(|e| format!("invalid prevStateJson: {e}"))
+    let state = serde_json::from_str::<LiveFrameState>(text)
+        .map_err(|e| format!("invalid prevStateJson: {e}"))?;
+    if state.grid_size > 256 || state.luma_grid.len() > 65_536 || state.pages.len() > 16 {
+        return Err("prevStateJson exceeds allowed bounds".to_string());
+    }
+    Ok(Some(state))
 }
 
 fn alloc_buffer_from_string(json: String) -> IeumScanBuffer {

@@ -424,25 +424,22 @@ pub enum ScanError {
     UnsupportedFormatVersion(u32),
     #[error("invalid setting: {0}")]
     InvalidSetting(String),
+    #[error("could not detect book spine to split spread")]
+    SplitFailed,
     #[error("failed to encode output JPEG: {0}")]
     EncodeFailed(String),
 }
 
-fn validate_settings(source: &SourceSettings, page: &PageSettings) -> Result<(), ScanError> {
+/// Validates a normalized four-corner crop quadrilateral (finite, inside `[0, 1]`,
+/// non-degenerate area, and strictly convex with no bow-tie self-intersection).
+pub fn validate_quad(quad: &Quad) -> Result<(), ScanError> {
+    geometry::validate_quad(quad)
+}
+
+/// Validates source-level processing settings.
+pub fn validate_source_settings(source: &SourceSettings) -> Result<(), ScanError> {
     if source.format_version != SETTINGS_FORMAT_VERSION {
         return Err(ScanError::UnsupportedFormatVersion(source.format_version));
-    }
-    if page.format_version != SETTINGS_FORMAT_VERSION {
-        return Err(ScanError::UnsupportedFormatVersion(page.format_version));
-    }
-    if !page.fine_rotation.is_finite()
-        || page.fine_rotation < -MAX_FINE_ROTATION_DEG
-        || page.fine_rotation > MAX_FINE_ROTATION_DEG
-    {
-        return Err(ScanError::InvalidSetting(format!(
-            "fineRotation must be within [-{MAX_FINE_ROTATION_DEG}, {MAX_FINE_ROTATION_DEG}], got {}",
-            page.fine_rotation
-        )));
     }
     if let Some(split) = source.split
         && (!split.top_x.is_finite()
@@ -456,18 +453,55 @@ fn validate_settings(source: &SourceSettings, page: &PageSettings) -> Result<(),
             "split line x coordinates must be strictly within (0.0, 1.0)".to_string(),
         ));
     }
+    Ok(())
+}
+
+/// Validates page-level processing settings.
+pub fn validate_page_settings(page: &PageSettings) -> Result<(), ScanError> {
+    if page.format_version != SETTINGS_FORMAT_VERSION {
+        return Err(ScanError::UnsupportedFormatVersion(page.format_version));
+    }
+    if !page.fine_rotation.is_finite()
+        || page.fine_rotation < -MAX_FINE_ROTATION_DEG
+        || page.fine_rotation > MAX_FINE_ROTATION_DEG
+    {
+        return Err(ScanError::InvalidSetting(format!(
+            "fineRotation must be within [-{MAX_FINE_ROTATION_DEG}, {MAX_FINE_ROTATION_DEG}], got {}",
+            page.fine_rotation
+        )));
+    }
     if let Some(quad) = &page.quad {
         geometry::validate_quad(quad)?;
     }
     Ok(())
 }
 
-fn process_pixels(
-    source_bytes: &[u8],
+/// Validates both source and page settings together.
+pub fn validate_settings(source: &SourceSettings, page: &PageSettings) -> Result<(), ScanError> {
+    validate_source_settings(source)?;
+    validate_page_settings(page)?;
+    Ok(())
+}
+
+/// Inspects an encoded JPEG or PNG header and returns EXIF-upright `(width, height)`
+/// without decoding pixel data or copying the input buffer.
+pub fn inspect_dimensions(image_bytes: &[u8]) -> Result<(u32, u32), ScanError> {
+    let header = codec::inspect_header(image_bytes)?;
+    Ok(header.upright_dimensions())
+}
+
+/// Decodes an EXIF-upright JPEG or PNG and encodes it as baseline JPEG at `jpeg_quality`.
+pub fn encode_upright_jpeg(image_bytes: &[u8], jpeg_quality: u8) -> Result<Vec<u8>, ScanError> {
+    let rgb = codec::decode_upright_rgb(image_bytes)?;
+    codec::encode_jpeg_rgb(&rgb, jpeg_quality)
+}
+
+fn process_rgb(
+    mut rgb: RgbBitmap,
     source: &SourceSettings,
     page: &PageSettings,
+    post_extract_max_long_side: Option<u32>,
 ) -> Result<(ProcessedPixels, RenderDiagnostics), ScanError> {
-    let mut rgb = codec::decode_upright_rgb(source_bytes)?;
     let mut diagnostics = RenderDiagnostics::default();
 
     // 1. Spread splitting and/or perspective rectification.
@@ -487,11 +521,26 @@ fn process_pixels(
 
         if let Some(split_line) = effective_split {
             rgb = spine::extract_spread_half(&rgb, page.quad.as_ref(), split_line, page.part)?;
-        } else if let Some(quad) = &page.quad {
-            rgb = geometry::warp_perspective(&rgb, quad)?;
+        } else {
+            // Spec section 7: when splitting fails, leave as a single page rather than
+            // emitting the same full image twice for both spread halves.
+            let secondary_part = match source.order {
+                SpreadOrder::LeftFirst => PagePart::Right,
+                SpreadOrder::RightFirst => PagePart::Left,
+            };
+            if page.part == secondary_part {
+                return Err(ScanError::SplitFailed);
+            }
+            if let Some(quad) = &page.quad {
+                rgb = geometry::warp_perspective(&rgb, quad)?;
+            }
         }
     } else if let Some(quad) = &page.quad {
         rgb = geometry::warp_perspective(&rgb, quad)?;
+    }
+
+    if let Some(limit) = post_extract_max_long_side {
+        rgb = rgb.downscale_to_max_long_side(limit);
     }
 
     // 2. Book-specific processing: finger removal before dewarping so fingers
@@ -526,6 +575,24 @@ fn process_pixels(
         Look::Bw => ProcessedPixels::Luma(looks::apply_bw(&rgb)),
     };
     Ok((processed, diagnostics))
+}
+
+fn process_pixels(
+    source_bytes: &[u8],
+    source: &SourceSettings,
+    page: &PageSettings,
+) -> Result<(ProcessedPixels, RenderDiagnostics), ScanError> {
+    let rgb = codec::decode_upright_rgb(source_bytes)?;
+    process_rgb(rgb, source, page, None)
+}
+
+fn quad_min_span(quad: &Quad) -> f64 {
+    let c = quad.corners();
+    let min_x = c.iter().map(|p| p.x).fold(1.0f64, f64::min);
+    let max_x = c.iter().map(|p| p.x).fold(0.0f64, f64::max);
+    let min_y = c.iter().map(|p| p.y).fold(1.0f64, f64::min);
+    let max_y = c.iter().map(|p| p.y).fold(0.0f64, f64::max);
+    (max_x - min_x).min(max_y - min_y).clamp(0.15, 1.0)
 }
 
 fn encode_processed(processed: &ProcessedPixels, jpeg_quality: u8) -> Result<Vec<u8>, ScanError> {
@@ -615,6 +682,10 @@ pub fn render(
 }
 
 /// Renders an upright JPEG thumbnail bounded by `max_long_side` without upscaling.
+///
+/// Downscales the decoded source before heavy filtering and book resampling while
+/// keeping at least the diagnostic working resolution (`DEWARP_WORK_MAX_LONG_SIDE`
+/// for book pages) so failure diagnostics match [`render`].
 pub fn thumbnail(
     source_bytes: &[u8],
     source: &SourceSettings,
@@ -628,8 +699,28 @@ pub fn thumbnail(
         ));
     }
 
-    let (processed_full, mut diagnostics) = process_pixels(source_bytes, source, page)?;
-    let processed = processed_full.downscale_to_max_long_side(max_long_side);
+    let rgb = codec::decode_upright_rgb(source_bytes)?;
+    let page_work_limit = if source.kind == SourceKind::Book {
+        max_long_side.max(tuning::DEWARP_WORK_MAX_LONG_SIDE)
+    } else {
+        max_long_side.max(320)
+    };
+    let mut pre_extract_limit = if source.layout == PageLayout::Spread && page.part != PagePart::Whole
+    {
+        page_work_limit.saturating_mul(2)
+    } else {
+        page_work_limit
+    };
+    if let Some(quad) = &page.quad {
+        let span = quad_min_span(quad);
+        let boosted = ((f64::from(pre_extract_limit) / span).ceil() as u32).max(pre_extract_limit);
+        pre_extract_limit = boosted;
+    }
+    let work_rgb = rgb.downscale_to_max_long_side(pre_extract_limit);
+
+    let (processed_work, mut diagnostics) =
+        process_rgb(work_rgb, source, page, Some(page_work_limit))?;
+    let processed = processed_work.downscale_to_max_long_side(max_long_side);
     let (width, height) = processed.dimensions();
     let bytes = encode_processed(&processed, THUMBNAIL_JPEG_QUALITY)?;
     diagnostics.passthrough = false;
