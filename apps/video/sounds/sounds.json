@@ -147,7 +147,8 @@
           "start": 0,
           "end": 0.85,
           "fadeOut": 0.1
-        }
+        },
+        "license": "CC0-1.0"
       },
       "durationMs": 723
     },
@@ -188,7 +189,8 @@
         "sha256": "effefd7a40ff61b245e49f036f370caad113f37803ffa9bb57122d0d3090ae94",
         "cut": {
           "start": 0
-        }
+        },
+        "license": "CC0-1.0"
       },
       "durationMs": 435
     },
@@ -267,7 +269,8 @@
           "start": 0,
           "end": 1.15,
           "fadeOut": 0.3
-        }
+        },
+        "license": "CC0-1.0"
       },
       "durationMs": 1148
     },
@@ -310,7 +313,8 @@
           "start": 0,
           "end": 2.5,
           "fadeOut": 1
-        }
+        },
+        "license": "CC0-1.0"
       },
       "durationMs": 2396
     },
@@ -389,7 +393,8 @@
           "start": 0.17,
           "end": 4.17,
           "fadeOut": 0.005
-        }
+        },
+        "license": "CC0-1.0"
       },
       "durationMs": 4007
     },
@@ -450,7 +455,8 @@
           "start": 0,
           "end": 2.6,
           "fadeOut": 0.8
-        }
+        },
+        "license": "CC0-1.0"
       },
       "durationMs": 2607
     },
@@ -475,7 +481,8 @@
           "start": 3.3,
           "end": 5.9,
           "fadeOut": 0.1
-        }
+        },
+        "license": "CC0-1.0"
       },
       "durationMs": 2354
     },
@@ -500,7 +507,8 @@
           "start": 0,
           "end": 5,
           "fadeOut": 0.1
-        }
+        },
+        "license": "CC0-1.0"
       },
       "durationMs": 4792
     },
@@ -525,7 +533,8 @@
           "start": 0,
           "end": 7.5,
           "fadeOut": 1.5
-        }
+        },
+        "license": "CC0-1.0"
       },
       "durationMs": 7498
     },
@@ -550,7 +559,8 @@
           "start": 0,
           "end": 3.7,
           "fadeOut": 0.4
-        }
+        },
+        "license": "CC0-1.0"
       },
       "durationMs": 3707
     },
@@ -575,7 +585,8 @@
           "start": 10.4,
           "end": 14.5,
           "fadeOut": 0.3
-        }
+        },
+        "license": "CC0-1.0"
       },
       "durationMs": 3644
     },
@@ -595,7 +606,8 @@
         "page": "https://bigsoundbank.com/trigger-of-camera-1-s2394.html",
         "author": "Joseph SARDIN",
         "download": "https://bigsoundbank.com/UPLOAD/flac/2394.flac",
-        "sha256": "455ecd33df86b055b6b3370988799c861f8c1b96ed3b900b933876172de05328"
+        "sha256": "455ecd33df86b055b6b3370988799c861f8c1b96ed3b900b933876172de05328",
+        "license": "CC0-1.0"
       },
       "durationMs": 433
     },
@@ -620,7 +632,8 @@
           "start": 0,
           "end": 3.5,
           "fadeOut": 0.08
-        }
+        },
+        "license": "CC0-1.0"
       },
       "durationMs": 3361
     },
@@ -640,7 +653,8 @@
         "page": "https://bigsoundbank.com/pages-that-turn-9-s2216.html",
         "author": "Joseph SARDIN",
         "download": "https://bigsoundbank.com/UPLOAD/flac/2216.flac",
-        "sha256": "45d0776ae6de3b1517234766d6af9936a84e0afea667a4226ba385305cfa23d0"
+        "sha256": "45d0776ae6de3b1517234766d6af9936a84e0afea667a4226ba385305cfa23d0",
+        "license": "CC0-1.0"
       },
       "durationMs": 1287
     },
@@ -664,7 +678,8 @@
         "cut": {
           "start": 3.3,
           "fadeOut": 0.05
-        }
+        },
+        "license": "CC0-1.0"
       },
       "durationMs": 766
     },
@@ -689,7 +704,8 @@
           "start": 1,
           "end": 2.6,
           "fadeOut": 0.1
-        }
+        },
+        "license": "CC0-1.0"
       },
       "durationMs": 1475
     },
@@ -715,7 +731,8 @@
           "end": 15,
           "fadeIn": 0.3,
           "fadeOut": 1.5
-        }
+        },
+        "license": "CC0-1.0"
       },
       "durationMs": 15007
     }
@@ -738,6 +755,8 @@
       "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php",
       "durationMs": 185006,
       "source": {
+        "kind": "cc0",
+        "license": "CC0-1.0",
         "download": "https://raw.githubusercontent.com/0lhi/FreePD/HEAD/Upbeat/City%20Sunshine.mp3",
         "sha256": "e05c1bd683174cff77d492b7ac77262ff4617f99f69d82564b66831cf48352d6"
       },
@@ -764,6 +783,8 @@
       "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php",
       "durationMs": 123331,
       "source": {
+        "kind": "cc0",
+        "license": "CC0-1.0",
         "download": "https://raw.githubusercontent.com/0lhi/FreePD/HEAD/Upbeat/Happy%20Whistling%20Ukulele.mp3",
         "sha256": "ed4059c8fba8673d657e85175ff54eaa32cef9e43f688f164bef585e6e65cf15"
       },
@@ -790,6 +811,8 @@
       "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php",
       "durationMs": 202560,
       "source": {
+        "kind": "cc0",
+        "license": "CC0-1.0",
         "download": "https://raw.githubusercontent.com/0lhi/FreePD/HEAD/Upbeat/Be%20Chillin.mp3",
         "sha256": "1abaa9455ced505f10306b34d1fe569a43be28809ae39e62f422c69f312a74cb"
       },
@@ -816,6 +839,8 @@
       "archive": "https://web.archive.org/web/2026/https://opengameart.org/content/lofi-compilation",
       "durationMs": 168758,
       "source": {
+        "kind": "cc0",
+        "license": "CC0-1.0",
         "download": "https://opengameart.org/sites/default/files/A%20cup%20of%20tea_0.mp3",
         "sha256": "03f8128bfa193e9fee5f0647f189baeb7adbf2a1f7b0fecf849ad57e6355091c"
       },
@@ -842,6 +867,8 @@
       "archive": "https://web.archive.org/web/20220103203404/https://www.freepd.com/romantic.php",
       "durationMs": 95876,
       "source": {
+        "kind": "cc0",
+        "license": "CC0-1.0",
         "download": "https://raw.githubusercontent.com/0lhi/FreePD/HEAD/Romance/Lovely%20Piano%20Song.mp3",
         "sha256": "4c8e8fbda8f2e6cbfa22db6689faa4eb0fd1bb7f3163ade72aff37fdd0fb9388"
       },
@@ -868,6 +895,8 @@
       "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php",
       "durationMs": 138377,
       "source": {
+        "kind": "cc0",
+        "license": "CC0-1.0",
         "download": "https://raw.githubusercontent.com/0lhi/FreePD/HEAD/Upbeat/Inspiration.mp3",
         "sha256": "a254227da398809c79a0c753073a3a92c7341672abc92bb0166b6326e126f0b4"
       },
@@ -894,6 +923,8 @@
       "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php",
       "durationMs": 65678,
       "source": {
+        "kind": "cc0",
+        "license": "CC0-1.0",
         "download": "https://raw.githubusercontent.com/0lhi/FreePD/HEAD/Upbeat/Stereotype%20News.mp3",
         "sha256": "be0c93c2c4d59ec054e8f214eae3ce9bca83005491943ce1f8bf0086f2764d9f"
       },
@@ -920,6 +951,8 @@
       "archive": "https://web.archive.org/web/20231215103623/https://freepd.com/scoring.php",
       "durationMs": 202508,
       "source": {
+        "kind": "cc0",
+        "license": "CC0-1.0",
         "download": "https://raw.githubusercontent.com/0lhi/FreePD/HEAD/Scoring/Funky%20Energy%20Loop.mp3",
         "sha256": "b7990b4287cc345b2f42af743c96e26e126b2b03adfad661961a28640fb94c55"
       },
@@ -946,6 +979,8 @@
       "archive": "https://web.archive.org/web/20231215103726/https://freepd.com/comedy.php",
       "durationMs": 86407,
       "source": {
+        "kind": "cc0",
+        "license": "CC0-1.0",
         "download": "https://raw.githubusercontent.com/0lhi/FreePD/HEAD/Comedy/Busybody.mp3",
         "sha256": "5170e23bc9a24f870b896965832c268e87db18418bd1ca9aa361ef5f52d67f98"
       },
@@ -972,6 +1007,8 @@
       "archive": "https://web.archive.org/web/20220103210534/https://www.freepd.com/epic.php",
       "durationMs": 131873,
       "source": {
+        "kind": "cc0",
+        "license": "CC0-1.0",
         "download": "https://raw.githubusercontent.com/0lhi/FreePD/HEAD/Epic/Emotional%20Blockbuster%202.mp3",
         "sha256": "c852ba17efb6ea4967b60b533fac93770362c369ca9811c50f146cf855350f0d"
       },

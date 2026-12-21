@@ -19,11 +19,12 @@
   - `background-color.mjs`: 한 색 배경의 색을 영상 한 장면의 가장자리에서 읽는다. 사람이 켤 때와 AI의 `remove_color`가 함께 쓴다.
   - `own-words.mjs`: 도구의 화면 글 대신 보일 우리 글.
   - `titles.mjs`: 제목의 꾸밈, 움직임, 글꼴 목록. `film-titles.mjs`: AI의 제목 명령(`add_title`, `edit_title`). 사람이 꾸밈을 눌러 넣은 것과 같은 클립을 만든다.
+  - `film-sounds.mjs`: AI의 효과음·음악 명령(`add_sound`, `lay_music`)과, AI가 읽는 표의 소리 목록과 곡마다의 상태(`soundsTable`). 곡은 사람이 음악 탭에서 넣은 것과 같게 깔고(`music-fit.mjs`의 `lay`), 듣기는 그 단계가 써진 뒤에 시작한다(`laid`). "말할 때 음악 줄이기"는 AI 도구 `dip_music`과 파일 메뉴(`dipVideoMusic` → 서버의 `dipMusic`)가 같은 일을 한다.
   - `film-looks.mjs`: AI의 전환·필터 명령. 계산은 도구의 코드(`out/kit/edit-model.mjs`)가 한다.
   - `speech.mjs`: 도구의 "이 PC의 서비스" 자리에 앱의 받아쓰기를 넣고(`hearWith`), AI의 자막 만들기를 처리한다. 음악을 줄이려고 들은 말(`createSpeechHearing`)은 `.vtt`가 아니라 프로젝트의 `.ieum/speech/`에 둔다. 도구는 `.vtt`가 생기면 자막 트랙을 스스로 만들기 때문이다. 나중에 자막을 시키면 들어 둔 말을 쓴다. `speech-run.mjs`: 실제로 받아 적는 프로세스. 소리를 조용한 곳에서 90초 안쪽으로 나눠 듣는다.
   - `fast-export.mjs`, `frame-check.mjs`: 내보내기. 컷과 자막, 제목만 있는 구간은 FFmpeg가 파일에서 바로 읽고, 효과가 있는 구간은 숨은 창이 그린다. `title-overlays.mjs`: 제목을 영상에서 떼어 내 투명한 그림으로 얹는다. 가만히 있는 동안은 한 장, 움직이는 동안만 프레임마다 한 장이다.
 - `sounds/`: 효과음 목록(`sounds.json`), 효과음 파일과 파형 그림, 음악의 파형 그림. 앱과 함께 실리고(설치본은 `modules/video/sounds`, `IEUM_VIDEO_SOUNDS`) 묶음에는 들지 않는다. 음악 파일은 처음 쓸 때 받아 `<userData>/video/sounds/`(`IEUM_VIDEO_MUSIC`)에 둔다. 묶음 폴더(`video/addon/`) 밖이라 묶음을 새로 받아도 남는다.
-- `src/main/`: 탭, 전용 세션, 서버와 주고받기, 숨은 창(`film-page.ts`), 주소 규칙(`video-guard.ts`), 설정에서 추가한 묶음(`addon.ts`: 받기·확인·풀기·지우기), 서버를 끝낼 때(`linger.ts`), 받아쓰기(`speech.ts`: 묻기·받기·멈추기·지우기, `speech-model.ts`: 모델 파일), 음악 받기(`music-fetch.ts`: 목록에 고정한 우리 GitHub 릴리스 주소에서만, 크기와 SHA-256을 확인). 껍데기 앱의 메인 번들에 함께 묶인다.
+- `src/main/`: 탭, 전용 세션, 서버와 주고받기, 숨은 창(`film-page.ts`), 주소 규칙(`video-guard.ts`), 설정에서 추가한 묶음(`addon.ts`: 받기·확인·풀기·지우기), 서버를 끝낼 때(`linger.ts`), 받아쓰기(`speech.ts`: 묻기·받기·멈추기·지우기, `speech-model.ts`: 모델 파일), 음악 받기(`music-fetch.ts`: 목록에 고정한 우리 GitHub 릴리스 주소에서만, 크기와 SHA-256을 확인. 개발 실행에서만 `IEUM_VIDEO_MUSIC_FROM`이 가리키는 이 PC의 폴더에서 가져온다. 설치본은 이 값을 보지 않는다). 껍데기 앱의 메인 번들에 함께 묶인다.
 - `src/renderer/`: 편집 화면 틀(iframe), 공용 AI 창, 내보내기 상태 줄, 받아쓰기 질문과 진행(`SpeechStatus.tsx`).
 
 ## 지킬 것
