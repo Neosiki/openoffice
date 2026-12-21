@@ -152,11 +152,16 @@ describe('checking options', () => {
       separator: false,
     })
     expect(checkOptions('rotate', { rotation: 45 }, 4).options).toEqual({ rotation: 90 })
-    expect(checkOptions('pageSize', { paper: 'B5' }, 4).options).toEqual({ paper: 'A4' })
+    expect(checkOptions('pageSize', { paper: 'B4' }, 4).options).toEqual({ paper: 'A4' })
+    expect(checkOptions('pageSize', { paper: 'B5' }, 4).options).toEqual({ paper: 'B5' })
     expect(checkOptions('splitPages', { perPage: 3 }, 4).options).toEqual({ perPage: 2 })
-    expect(checkOptions('imagesToPdf', { imagePaper: 'B5', margin: 'huge' }, 1).options).toEqual({
+    expect(checkOptions('imagesToPdf', { imagePaper: 'B4', margin: 'huge' }, 1).options).toEqual({
       imagePaper: 'A4',
       margin: 'small',
+    })
+    expect(checkOptions('imagesToPdf', { imagePaper: 'B5', margin: 'none' }, 1).options).toEqual({
+      imagePaper: 'B5',
+      margin: 'none',
     })
     expect(checkOptions('imagesToPdf', { imagePaper: 'image', margin: 'none' }, 1).options).toEqual(
       { imagePaper: 'image', margin: 'none' },
@@ -443,6 +448,11 @@ describe('running each tool', () => {
     for (const page of doc.getPages()) {
       expect([Math.round(page.getWidth()), Math.round(page.getHeight())]).toEqual([420, 595])
     }
+    const [b5Out] = await runUntouched('pageSize', [await pdf(2)], { paper: 'B5' })
+    const b5Doc = await PDFDocument.load(b5Out!)
+    for (const page of b5Doc.getPages()) {
+      expect([Math.round(page.getWidth()), Math.round(page.getHeight())]).toEqual([516, 729])
+    }
   })
 
   it('cuts each page into pieces', async () => {
@@ -459,6 +469,15 @@ describe('running each tool', () => {
     expect(doc.getPages().map((p) => [p.getWidth(), p.getHeight()])).toEqual([
       [595, 420],
       [420, 595],
+    ])
+    const [b5Out] = await runUntouched('imagesToPdf', [png(40, 20), png(20, 40)], {
+      imagePaper: 'B5',
+      margin: 'none',
+    })
+    const b5Doc = await PDFDocument.load(b5Out!)
+    expect(b5Doc.getPages().map((p) => [p.getWidth(), p.getHeight()])).toEqual([
+      [729, 516],
+      [516, 729],
     ])
   })
 

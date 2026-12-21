@@ -32,8 +32,8 @@ export const PDF_TOOL_IDS = [
 ] as const
 export type PdfToolId = (typeof PDF_TOOL_IDS)[number]
 
-/** Paper sizes "page size" offers (points, portrait), the PDF editor's list */
-export const PDF_TOOL_PAPERS = ['A3', 'A4', 'A5', 'Letter', 'Legal'] as const
+/** Paper sizes "page size" offers (points, portrait), the PDF editor's list plus JIS B5 */
+export const PDF_TOOL_PAPERS = ['A3', 'A4', 'A5', 'B5', 'Letter', 'Legal'] as const
 export type PdfToolPaper = (typeof PDF_TOOL_PAPERS)[number]
 
 /** Which PDFs a tool takes: readable ones, only password-protected ones (decrypt), or damaged ones too (repair) */

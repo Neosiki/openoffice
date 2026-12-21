@@ -329,6 +329,7 @@ describe('page tools', () => {
       ['nup', { perSheet: 4, direction: 'vertical', separator: true }, 'a-4up.pdf'],
       ['nup', { perSheet: 9, direction: 'horizontal', separator: true }, 'a-9up.pdf'],
       ['pageSize', { paper: 'A4' }, 'a-A4.pdf'],
+      ['pageSize', { paper: 'B5' }, 'a-B5.pdf'],
       ['pageSize', { paper: 'Letter' }, 'a-Letter.pdf'],
       ['pageSize', { paper: 'A3' }, 'a-A3.pdf'],
       ['splitPages', { perPage: 2 }, 'a-split.pdf'],
@@ -339,6 +340,14 @@ describe('page tools', () => {
       const [made] = okFiles(await c.run(tool, [file('a.pdf', s.rich)], options))
       same(made!.bytes, (await mirror(tool, [s.rich], options, 8))[0]!)
       expect(made!.name).toBe(name)
+      if (tool === 'pageSize' && options.paper === 'B5') {
+        const doc = await PDFDocument.load(made!.bytes, { updateMetadata: false })
+        for (const page of doc.getPages()) {
+          const rot = ((page.getRotation().angle % 360) + 360) % 360
+          const expected = rot === 90 || rot === 270 ? [729, 516] : [516, 729]
+          expect([Math.round(page.getWidth()), Math.round(page.getHeight())]).toEqual(expected)
+        }
+      }
     }
   })
 
@@ -527,6 +536,7 @@ describe('images to PDF', () => {
       { imagePaper: 'image', margin: 'none' },
       { imagePaper: 'A3', margin: 'small' },
       { imagePaper: 'A5', margin: 'large' },
+      { imagePaper: 'B5', margin: 'none' },
       { imagePaper: 'Letter', margin: 'large' },
       { imagePaper: 'Legal', margin: 'none' },
     ]
@@ -540,6 +550,15 @@ describe('images to PDF', () => {
       same(made!.bytes, (await mirror('imagesToPdf', images, options, 1))[0]!)
       expect(made!.name).toBe('IMG_0.pdf')
       expect(reads).toEqual({ order: ['IMG_0.png', 'IMG_1.jpg', 'IMG_2.png'], most: 1 })
+      if (options.imagePaper === 'B5') {
+        const doc = await PDFDocument.load(made!.bytes, { updateMetadata: false })
+        // pictures(): 40x20 (landscape), 400x300 EXIF 6 (portrait), 300x60 (landscape)
+        expect(doc.getPages().map((p) => [p.getWidth(), p.getHeight()])).toEqual([
+          [729, 516],
+          [516, 729],
+          [729, 516],
+        ])
+      }
     }
   })
 
