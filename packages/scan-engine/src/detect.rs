@@ -25,7 +25,14 @@ struct IPt {
 }
 
 pub(crate) fn detect_document_from_rgb(src: &RgbBitmap) -> DocumentDetection {
-    let work_rgb = src.downscale_to_max_long_side(WORK_MAX_LONG_SIDE);
+    detect_document_from_rgb_with_work_size(src, WORK_MAX_LONG_SIDE)
+}
+
+pub(crate) fn detect_document_from_rgb_with_work_size(
+    src: &RgbBitmap,
+    max_long_side: u32,
+) -> DocumentDetection {
+    let work_rgb = src.downscale_to_max_long_side(max_long_side);
     let gray = work_rgb.to_luma();
     let w = gray.width as usize;
     let h = gray.height as usize;

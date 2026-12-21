@@ -1,22 +1,30 @@
-//! Deterministic on-device document scan processing engine.
+//! Deterministic on-device document and book scan processing engine.
 //!
 //! Phase 1 provides perspective rectification, fine and 90-degree rotation,
 //! EXIF orientation normalization, four look presets (original, clear, gray,
 //! black-and-white), quality-based resizing/JPEG encoding, thumbnail
 //! generation, classical document corner detection, and canonical cache keys.
 //!
-//! Phase 2 source/page settings (`kind = book`, `layout = spread`, `split`,
-//! `finger = true`, `part != whole`) are accepted and serialized cleanly, and
-//! are processed as a single document page until Phase 2 without emitting false
-//! failure diagnostics.
+//! Phase 2 adds book scanning capabilities: real-time preview page boundary
+//! detection with stability tracking, spine detection and two-page spread
+//! splitting, automatic single/spread layout classification, model-free curved
+//! page dewarping via text-line surface fitting, edge finger removal with
+//! text-overlap detection, and duplicate-page detection.
 
 mod bitmap;
 mod codec;
 mod detect;
+mod dewarp;
+mod duplicate;
+mod finger;
 mod geometry;
 mod key;
+mod live;
 mod looks;
+mod spine;
+pub mod tuning;
 
+use crate::bitmap::RgbBitmap;
 use crate::looks::ProcessedPixels;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -323,6 +331,86 @@ pub struct DocumentDetection {
     pub found: bool,
 }
 
+/// Layout hint supplied to real-time viewfinder detection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LiveLayoutHint {
+    Single,
+    Spread,
+    #[default]
+    Auto,
+}
+
+/// Short capture guidance hint produced alongside real-time page detection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LiveGuidance {
+    Ready,
+    #[default]
+    NoPage,
+    MoveFarther,
+    MoveCloser,
+    HoldSteady,
+}
+
+/// Compact per-frame state carried between consecutive [`detect_live_preview`] calls
+/// to measure temporal stability and page-turn scene change.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveFrameState {
+    pub grid_size: u32,
+    pub luma_grid: Vec<u8>,
+    pub pages: Vec<Quad>,
+}
+
+/// Result of [`detect_live_preview`] and [`detect_live_preview_rgb`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveDetection {
+    pub pages: Vec<Quad>,
+    pub spine: Option<SplitLine>,
+    pub detected_layout: PageLayout,
+    pub confidence: f64,
+    pub stability: f64,
+    pub scene_change: f64,
+    pub guidance: LiveGuidance,
+    pub frame_state: LiveFrameState,
+}
+
+/// Result of [`detect_spine`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpineDetection {
+    pub split: Option<SplitLine>,
+    pub confidence: f64,
+    pub found: bool,
+}
+
+/// Result of [`classify_page_layout`] and [`classify_page_layout_rgb`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LayoutClassification {
+    pub layout: PageLayout,
+    pub confidence: f64,
+    pub spine: Option<SplitLine>,
+}
+
+/// Compact illumination-invariant descriptor of a page for duplicate comparison.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageFingerprint {
+    pub grid_size: u32,
+    pub contrast_grid: Vec<i8>,
+}
+
+/// Result of [`compare_page_fingerprints`] and [`check_possible_duplicate`].
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DuplicateCheck {
+    pub is_possible_duplicate: bool,
+    pub similarity: f64,
+}
+
 /// Errors returned by scan engine operations.
 #[derive(Debug, Error)]
 pub enum ScanError {
@@ -376,15 +464,51 @@ fn validate_settings(source: &SourceSettings, page: &PageSettings) -> Result<(),
 
 fn process_pixels(
     source_bytes: &[u8],
-    _source: &SourceSettings,
+    source: &SourceSettings,
     page: &PageSettings,
-) -> Result<ProcessedPixels, ScanError> {
+) -> Result<(ProcessedPixels, RenderDiagnostics), ScanError> {
     let mut rgb = codec::decode_upright_rgb(source_bytes)?;
+    let mut diagnostics = RenderDiagnostics::default();
 
-    if let Some(quad) = &page.quad {
+    // 1. Spread splitting and/or perspective rectification.
+    if source.layout == PageLayout::Spread && page.part != PagePart::Whole {
+        let effective_split = match source.split {
+            Some(line) => Some(line),
+            None => {
+                let det = spine::detect_spine_from_rgb(&rgb);
+                if det.found {
+                    det.split
+                } else {
+                    diagnostics.split_failed = true;
+                    None
+                }
+            }
+        };
+
+        if let Some(split_line) = effective_split {
+            rgb = spine::extract_spread_half(&rgb, page.quad.as_ref(), split_line, page.part)?;
+        } else if let Some(quad) = &page.quad {
+            rgb = geometry::warp_perspective(&rgb, quad)?;
+        }
+    } else if let Some(quad) = &page.quad {
         rgb = geometry::warp_perspective(&rgb, quad)?;
     }
 
+    // 2. Book-specific processing: finger removal before dewarping so fingers
+    //    do not pollute curved text-line tracing.
+    if source.kind == SourceKind::Book {
+        if source.finger {
+            let (cleaned, over_text) = finger::remove_fingers(&rgb);
+            rgb = cleaned;
+            diagnostics.finger_over_text = over_text;
+        }
+
+        let (dewarped, dewarp_failed) = dewarp::dewarp_book_page(&rgb);
+        rgb = dewarped;
+        diagnostics.dewarp_failed = dewarp_failed;
+    }
+
+    // 3. Fine and 90-degree rotations.
     let mdeg = key::quantize_millidegrees(page.fine_rotation);
     if mdeg != 0 {
         rgb = geometry::rotate_fine(&rgb, mdeg);
@@ -394,13 +518,14 @@ fn process_pixels(
         rgb = rgb.rotate90(page.rotation90);
     }
 
+    // 4. Visual look filter (Clear runs after dewarping/finger removal to flatten spine shading).
     let processed = match page.look {
         Look::Original => ProcessedPixels::Rgb(rgb),
         Look::Clear => ProcessedPixels::Rgb(looks::apply_clear(&rgb)),
         Look::Gray => ProcessedPixels::Luma(looks::apply_gray(&rgb)),
         Look::Bw => ProcessedPixels::Luma(looks::apply_bw(&rgb)),
     };
-    Ok(processed)
+    Ok((processed, diagnostics))
 }
 
 fn encode_processed(processed: &ProcessedPixels, jpeg_quality: u8) -> Result<Vec<u8>, ScanError> {
@@ -408,6 +533,34 @@ fn encode_processed(processed: &ProcessedPixels, jpeg_quality: u8) -> Result<Vec
         ProcessedPixels::Rgb(rgb) => codec::encode_jpeg_rgb(rgb, jpeg_quality),
         ProcessedPixels::Luma(luma) => codec::encode_jpeg_luma(luma, jpeg_quality),
     }
+}
+
+fn bitmap_from_raw_rgb(rgb: &[u8], width: u32, height: u32) -> Result<RgbBitmap, ScanError> {
+    if width == 0 || height == 0 {
+        return Err(ScanError::InvalidSetting(
+            "raw RGB image dimensions must be >= 1".to_string(),
+        ));
+    }
+    if width > 20_000 || height > 20_000 || u64::from(width) * u64::from(height) > 100_000_000 {
+        return Err(ScanError::TooLarge { width, height });
+    }
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|n| n.checked_mul(3))
+        .ok_or(ScanError::TooLarge { width, height })?;
+    if rgb.len() != expected {
+        return Err(ScanError::InvalidSetting(format!(
+            "raw RGB buffer length {} does not match {}x{}x3 ({expected})",
+            rgb.len(),
+            width,
+            height
+        )));
+    }
+    Ok(RgbBitmap {
+        width,
+        height,
+        data: rgb.to_vec(),
+    })
 }
 
 /// Renders a page from `source_bytes` according to `source`, `page`, and `quality`.
@@ -440,7 +593,7 @@ pub fn render(
         });
     }
 
-    let mut processed = process_pixels(source_bytes, source, page)?;
+    let (mut processed, mut diagnostics) = process_pixels(source_bytes, source, page)?;
     let jpeg_quality = match quality {
         Quality::Original => ORIGINAL_REENCODE_JPEG_QUALITY,
         Quality::Balanced => {
@@ -455,15 +608,10 @@ pub fn render(
 
     let (width, height) = processed.dimensions();
     let bytes = encode_processed(&processed, jpeg_quality)?;
-    Ok(RenderOutput {
-        bytes,
-        diagnostics: RenderDiagnostics {
-            passthrough: false,
-            width,
-            height,
-            ..RenderDiagnostics::default()
-        },
-    })
+    diagnostics.passthrough = false;
+    diagnostics.width = width;
+    diagnostics.height = height;
+    Ok(RenderOutput { bytes, diagnostics })
 }
 
 /// Renders an upright JPEG thumbnail bounded by `max_long_side` without upscaling.
@@ -480,25 +628,98 @@ pub fn thumbnail(
         ));
     }
 
-    let processed =
-        process_pixels(source_bytes, source, page)?.downscale_to_max_long_side(max_long_side);
+    let (processed_full, mut diagnostics) = process_pixels(source_bytes, source, page)?;
+    let processed = processed_full.downscale_to_max_long_side(max_long_side);
     let (width, height) = processed.dimensions();
     let bytes = encode_processed(&processed, THUMBNAIL_JPEG_QUALITY)?;
-    Ok(RenderOutput {
-        bytes,
-        diagnostics: RenderDiagnostics {
-            passthrough: false,
-            width,
-            height,
-            ..RenderDiagnostics::default()
-        },
-    })
+    diagnostics.passthrough = false;
+    diagnostics.width = width;
+    diagnostics.height = height;
+    Ok(RenderOutput { bytes, diagnostics })
 }
 
 /// Detects the primary document quadrilateral in an image using classical vision.
 pub fn detect_document(image_bytes: &[u8]) -> Result<DocumentDetection, ScanError> {
     let rgb = codec::decode_upright_rgb(image_bytes)?;
     Ok(detect::detect_document_from_rgb(&rgb))
+}
+
+/// Detects page boundaries (1 or 2 quads), book spine line, temporal stability,
+/// scene change, and capture guidance on a preview-sized encoded image.
+pub fn detect_live_preview(
+    image_bytes: &[u8],
+    layout_hint: LiveLayoutHint,
+    prev_frame: Option<&LiveFrameState>,
+) -> Result<LiveDetection, ScanError> {
+    let rgb = codec::decode_upright_rgb(image_bytes)?;
+    Ok(live::detect_live_from_rgb(&rgb, layout_hint, prev_frame))
+}
+
+/// Detects page boundaries, spine, stability, and guidance directly on a packed
+/// 8-bit RGB preview buffer (zero JPEG/PNG decode overhead for camera pipelines).
+pub fn detect_live_preview_rgb(
+    rgb: &[u8],
+    width: u32,
+    height: u32,
+    layout_hint: LiveLayoutHint,
+    prev_frame: Option<&LiveFrameState>,
+) -> Result<LiveDetection, ScanError> {
+    let bitmap = bitmap_from_raw_rgb(rgb, width, height)?;
+    Ok(live::detect_live_from_rgb(&bitmap, layout_hint, prev_frame))
+}
+
+/// Detects the book spine line separating left and right pages in an open spread.
+pub fn detect_spine(image_bytes: &[u8]) -> Result<SpineDetection, ScanError> {
+    let rgb = codec::decode_upright_rgb(image_bytes)?;
+    Ok(spine::detect_spine_from_rgb(&rgb))
+}
+
+/// Automatically classifies a captured image as a single page or two-page spread.
+pub fn classify_page_layout(image_bytes: &[u8]) -> Result<LayoutClassification, ScanError> {
+    let rgb = codec::decode_upright_rgb(image_bytes)?;
+    Ok(spine::classify_layout_from_rgb(&rgb))
+}
+
+/// Automatically classifies a packed 8-bit RGB frame as single page or spread.
+pub fn classify_page_layout_rgb(
+    rgb: &[u8],
+    width: u32,
+    height: u32,
+) -> Result<LayoutClassification, ScanError> {
+    let bitmap = bitmap_from_raw_rgb(rgb, width, height)?;
+    Ok(spine::classify_layout_from_rgb(&bitmap))
+}
+
+/// Computes a compact illumination-invariant page fingerprint for duplicate detection.
+pub fn page_fingerprint(image_bytes: &[u8]) -> Result<PageFingerprint, ScanError> {
+    let rgb = codec::decode_upright_rgb(image_bytes)?;
+    Ok(duplicate::compute_fingerprint_from_rgb(&rgb))
+}
+
+/// Computes a compact page fingerprint directly from a packed 8-bit RGB buffer.
+pub fn page_fingerprint_rgb(
+    rgb: &[u8],
+    width: u32,
+    height: u32,
+) -> Result<PageFingerprint, ScanError> {
+    let bitmap = bitmap_from_raw_rgb(rgb, width, height)?;
+    Ok(duplicate::compute_fingerprint_from_rgb(&bitmap))
+}
+
+/// Compares two [`PageFingerprint`] values to determine if they may be duplicate shots.
+pub fn compare_page_fingerprints(a: &PageFingerprint, b: &PageFingerprint) -> DuplicateCheck {
+    duplicate::compare_fingerprints(a, b)
+}
+
+/// Compares two encoded source images to determine if they may be duplicate shots
+/// of the same page (tolerant to slight hand shake and exposure changes).
+pub fn check_possible_duplicate(
+    image_a: &[u8],
+    image_b: &[u8],
+) -> Result<DuplicateCheck, ScanError> {
+    let fp_a = page_fingerprint(image_a)?;
+    let fp_b = page_fingerprint(image_b)?;
+    Ok(duplicate::compare_fingerprints(&fp_a, &fp_b))
 }
 
 /// Returns the canonical 64-character lowercase hex SHA-256 cache key for OCR
