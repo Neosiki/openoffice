@@ -210,7 +210,7 @@ describe('the notices about voice notes', () => {
 describe('the check of a packed app', () => {
   const check = (dir: string, released: boolean): string => {
     const args = [join(root, 'tools/check-voice-packaged.mjs'), dir]
-    if (released) args.push('--as-released')
+    args.push(released ? '--as-released' : '--as-unreleased')
     try {
       execFileSync(process.execPath, args, { stdio: 'pipe' })
       return ''

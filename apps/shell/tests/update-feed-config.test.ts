@@ -118,7 +118,11 @@ describe('macOS signing (decision 0196)', () => {
     expect(config.mac.identity).toBeUndefined()
     expect(config.mac.hardenedRuntime).toBe(true)
     expect(config.mac.notarize).toBe(true)
-    expect(config.mac.entitlements).toBe('build/entitlements.mac.plist')
+    // the microphone, for the recorder and the processes of the app, once voice notes are released
+    const voice = require(join(SHELL, 'voice-packaging.cjs')).voiceReleased()
+    expect(config.mac.entitlements).toBe(
+      voice ? 'build/entitlements.mac.voice.plist' : 'build/entitlements.mac.plist',
+    )
     expect(config.dmg.sign).toBe(true)
     expect(config.afterAllArtifactBuild).toBe('build/notarize-dmg.js')
   })

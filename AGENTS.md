@@ -52,7 +52,7 @@ openoffice/
 │   │   ├── skills-v2.md           ← 스킬 고도화(만들기·고치기·나누기·스킬 모음) 계획(방향 확정)
 │   │   ├── update-details.md      ← 업데이트 상세 내역 표시 계획(확정)
 │   │   ├── video-editor.md        ← 영상 편집기 계획(들이기로 확정, 배포는 오래 시험한 뒤)
-│   │   └── voice-note.md          ← 녹음 노트(녹음, 화자 나눈 받아쓰기) 계획(PC와 모바일 구현됨, 배포 전, 실기기 확인 남음)
+│   │   └── voice-note.md          ← 녹음 노트(녹음, 화자 나눈 받아쓰기) 계획(PC와 모바일 배포, 실기기 확인 남음)
 │   └── tracking/
 │       ├── status.md              ← 된 것과 남은 것
 │       ├── findings.md            ← 풀리지 않은 문제
@@ -75,7 +75,7 @@ openoffice/
 │   ├── whiteboard/AGENTS.md       ← 화이트보드 편집기(`.whiteboard`, Excalidraw 가져오기, PDF 배경)
 │   ├── image/AGENTS.md            ← 이미지 뷰어와 편집기(배포 전 시험 중, 설치본에서는 꺼짐)
 │   ├── video/AGENTS.md            ← 영상 편집기(배포 전 시험 중, 배포되면 설정에서 추가)
-│   ├── voice/AGENTS.md            ← 녹음 노트 편집기(`.voicenote`, 배포 전, 설치본에서는 꺼짐)
+│   ├── voice/AGENTS.md            ← 녹음 노트 편집기(`.voicenote`, 녹음기와 받아쓰기)
 │   └── mobile/AGENTS.md           ← 모바일 앱(Android·iOS, Tauri 2 Mobile, 한글·마크다운·AI 도우미)
 ├── packages/
 │   ├── mobile-bridge/AGENTS.md    ← 모바일 어댑터(Tauri 전송, 세션 상태, 보기/편집 게이트, HWP·마크다운·AI 브리지)

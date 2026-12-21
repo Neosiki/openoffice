@@ -335,7 +335,7 @@ npm run test -w @genoffice/image-engine             # freshness(소스·WASM SHA
 
 ## 녹음 노트의 프로그램과 엔진 (결정 0255, 0256)
 
-녹음 노트는 설치본에서 꺼져 있다(`apps/voice/release.json`). 개발 실행에서는 켜져 있고, 프로그램과 엔진은 직접 만들어야 한다. Rust와 CMake가 필요하다. Windows에서는 Visual Studio Build Tools에 든 CMake와 Ninja를 빌드 스크립트가 찾아 쓰고, Linux에는 ALSA 헤더(`libasound2-dev`)도 있어야 한다.
+녹음 노트는 켜져 있다(`apps/voice/release.json`). 개발 실행에서는 프로그램과 엔진을 직접 만들어야 한다. Rust와 CMake가 필요하다. Windows에서는 Visual Studio Build Tools에 든 CMake와 Ninja를 빌드 스크립트가 찾아 쓰고, Linux에는 ALSA 헤더(`libasound2-dev`)도 있어야 한다.
 
 ```bash
 export PATH="$HOME/.cargo/bin:$PATH"
@@ -350,13 +350,13 @@ node apps/voice/scripts/check-sounds.mjs            # 실제 Electron에서 소�
 - **설치 프로그램의 시험은 GitHub의 Windows 기계에서만 한다.** 설치·제거 프로그램은 다른 프로그램을 끝낸다. `installer.nsh`를 고쳤으면 `windows-build.yml`을 돌려 "Install over a running app…" 단계를 본다.
 - **휴대폰.** iPhone의 녹음기는 `ci/voice-ios` 가지에 올리면 `voice-ios.yml`이 시뮬레이터에서 시험한다. 나머지는 `apps/mobile/AGENTS.md`에 있다.
 
-켤 때의 순서(저장소 주인이 정한 뒤). 1~6은 한 가지에서 함께 하고, 시험이 모두 통과한 뒤 합친다.
+켤 때의 순서(저장소 주인이 정한 뒤). 1~6은 한 가지에서 함께 하고, 시험이 모두 통과한 뒤 합친다. 2026-12-21에 이 순서로 켰다. 다시 끄려면 그 커밋들을 되돌린다.
 
 1. `apps/voice/release.json`과 `apps/mobile/voice-release.json`을 `true`로 바꾸고, `apps/shell/build/installer.nsh`의 `GENOFFICE_VOICE_RELEASED`를 켠다. 셋이 어긋나면 시험이 실패한다. 휴대폰만 켜면 "PC로 보내 옮기세요"가 없는 기능을 가리킨다.
 2. `packages/agent-core/src/skill-editors.ts`의 `SKILL_EDITORS`에 `'voice'`를 넣는다. 넣지 않으면 `packages/ui/tests/editors-skill-scope.test.ts`가 실패한다.
 3. 켜면 실패하는 시험을 켠 상태에 맞춘다.
    - PC: `apps/shell/tests/voice-notes-on.test.ts`("are not released yet"), `apps/shell/tests/third-party-notices.test.ts`(크레이트 줄이 7에서 8로 늘고, `beforePack`이 녹음기 프로그램을 찾는다), `apps/shell/tests/packaged-cli-version.test.ts`(같은 까닭). 뒤의 둘은 `voiceReleased`를 시험이 넣어 주게 고친다.
-   - 모바일: `home-help`(도움말 행 7개), `track-build`(트랙 11개), `native-config-slots`(`com.ieumoffice.voicenote` 형식), `native-backup-and-name`(iOS 문자열 파일), `voice-recorder-native`의 "are left out where there are no voice notes"(라이선스가 들어감).
+   - 모바일: `home-help`, `track-build`, `native-config-slots`, `native-backup-and-name`, `voice-recorder-native`의 다섯 시험은 이제 `apps/mobile/voice-release.json`을 따라 켜도 꺼도 통과한다. 바꿀 것은 스위치 한 줄이다.
 4. 도움말을 옮긴다. `apps/shell/src/renderer/src/i18n/help/held/voice.*.md`(22개)와 `held/img/voice-*.png`를 `topics/`와 `topics/img/`로 옮긴다. 앱 안에서는 옮기지 않아도 보이지만, 소개 사이트의 질문 도우미는 `topics/`만 읽는다.
 5. "배포 전"과 "on trial" 표시를 지운다. `PRIVACY.md`, `docs/contracts.md`, `docs/architecture.md`, `docs/business-rules.md`, `docs/security.md`, `CLAUDE.md`와 `AGENTS.md`의 목록, `apps/voice/AGENTS.md`, `docs/plans/voice-note.md`, `docs/tracking/status.md`에서 녹음 노트 줄을 찾아 고친다. README의 기능 목록에 녹음 노트를 더한다.
 6. `npm run notices`로 고지를 다시 만들어 녹음 노트 절이 나오는지 본다.
@@ -369,8 +369,9 @@ node apps/voice/scripts/check-sounds.mjs            # 실제 Electron에서 소�
    - Mac 녹음기 시험은 스위치와 상관없이 일회용 작업으로 돌린다. 마지막으로 초록이었던 것은 `3c1da0ec5`(실행 50682119767)이고, 그 뒤 녹음기가 바뀌었으니 켜기 전에 한 번 더 돌린다.
 8. Microsoft Store 판의 업데이트는 NSIS의 "녹음 먼저 마치기"를 거치지 않는다. 스토어 업데이트가 살아 있는 녹음기를 끝내는지, 녹음기가 앱의 작업(job)에서 떨어져 나가는지 확인한다.
 9. 스토어와 사이트를 맞춘다.
-   - Google Play: 포그라운드 서비스 신고 둘(`microphone`, `dataSync`)과 시연 영상, Data safety.
-   - App Store: 개인정보 라벨과 배경 오디오 설명. Microsoft Store: 마이크 선언.
+   - Google Play: 포그라운드 서비스 신고 둘과 시연 영상, Data safety. 신고는 `microphone`(`:recorder`, 녹음 중 알림과 [마치기])과 `dataSync`(`:hearing`, 기기 안 받아쓰기, 하루 6시간 제한)다. 시연 영상은 녹음 시작 → 화면 끄기 → 켜기 → 알림의 [마치기], 그리고 녹음을 마친 뒤 앱을 나가도 알림의 진행률이 오르는 것을 보인다.
+   - App Store: 개인정보 라벨과 배경 오디오 설명. 마이크 문구(`NSMicrophoneUsageDescription`)는 `voice-fragment.plist`(영어)와 21개 `*.lproj/InfoPlist.voice.strings`에 있다. 배경 모드는 `audio` 하나이고 녹음을 이어 가는 데만 쓴다.
+   - Microsoft Store: 마이크 선언.
    - 소개 사이트의 처리방침(마이크, Hugging Face와 사본 주소), `/updates`, 지식베이스.
 10. 새 버전 소식에 실제 기기에서 보지 못한 것(Mac, Linux, iPhone 전체, 갤럭시 S21의 남은 항목, Windows에서 손으로 하지 않은 것)을 그대로 적는다.
 

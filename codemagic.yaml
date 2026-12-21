@@ -57,6 +57,8 @@ workflows:
           fi
           . "$HOME/.cargo/env"
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          # The Opus codec of the voice recorder is built with it.
+          command -v cmake >/dev/null 2>&1 || brew install cmake
           echo "PATH=$HOME/.cargo/bin:$PATH" >> "$CM_ENV"
           rustc --version
 

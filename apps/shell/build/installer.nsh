@@ -191,8 +191,8 @@
   DeleteRegKey SHELL_CONTEXT "Software\Classes\${GENOFFICE_IMAGE_PROGID}"
 !macroend
 
-; Uncomment with the release of voice notes (apps/voice/release.json).
-; !define GENOFFICE_VOICE_RELEASED
+; Voice notes are released (apps/voice/release.json).
+!define GENOFFICE_VOICE_RELEASED
 
 ; The stock check for a running app (electron-builder's
 ; allowOnlyOneInstallerInstance.nsh) ends every program whose path begins with
@@ -239,6 +239,7 @@ Var pid
 ; that outlives the app brings it back. So the recorder is asked first: closing
 ; its hidden window makes it finish the recording. A recorder of another install
 ; (the Store's) is left alone.
+!include "installer-voice-strings.nsh"
 !macro GenOfficeFinishRecording
   StrCpy $R0 0
   ${Do}
@@ -255,8 +256,9 @@ Var pid
     StrCpy $R4 $R4 $R5
     ${If} $R4 == "$INSTDIR\"
       ${IfNot} ${isUpdated}
-        ; the stock question, before anything is ended
-        MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(appRunning)" /SD IDOK IDOK +2
+        ; the question, before anything is ended: it says what becomes of the recording
+        !insertmacro GenOfficeRecordingWarning $R6
+        MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$R6" /SD IDOK IDOK +2
         Quit
       ${EndIf}
       DetailPrint "$(appClosing)"

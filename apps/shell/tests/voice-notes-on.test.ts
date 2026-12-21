@@ -31,8 +31,8 @@ describe('voice notes in the shell', () => {
     expect(isQuickLookSupportedPath('a.voicenote')).toBe(true)
   })
 
-  it('are not released yet', () => {
-    expect(voiceRelease.released).toBe(false)
+  it('are released', () => {
+    expect(voiceRelease.released).toBe(true)
   })
 })
 
