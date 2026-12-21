@@ -33,13 +33,14 @@ const FIRST_WORDS = {
 
 /**
  * The library's tabs that have nothing to show here, by their place in the row
- * (templates, sound effects, music, stickers, effects): the kit fills them from
- * its maker's site, and the app does not connect to it. Media (1), the recorder
- * (2) and text (6) are the person's; filters (8) and transitions (10) are the
- * app's own (`library.mjs`). A tab comes back when the app has something of its
- * own to put in it.
+ * (templates, stickers, effects): the kit fills them from its maker's site, and
+ * the app does not connect to it. Media (1), the recorder (2) and text (6) are
+ * the person's; sound effects (4) and music (5) are the app's own
+ * (`sound-library.mjs`), as are filters (8) and transitions (10)
+ * (`library.mjs`). A tab comes back when the app has something of its own to
+ * put in it.
  */
-const EMPTY_LIBRARY_TABS = [3, 4, 5, 7, 9]
+const EMPTY_LIBRARY_TABS = [3, 7, 9]
 
 /**
  * Buttons that could only fail here. The recorder's tab also holds voices of

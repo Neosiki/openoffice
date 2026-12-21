@@ -146,6 +146,8 @@ const NO_MODELS = {
 }
 const literally = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const PAGE = /^studio\/ui\/dist\/.*\.js$/
+/** the kit's library on its server: what it lists, and where its files are */
+const SOUND_LIBRARY = 'studio/server/library.mjs'
 const HANGUL = '/\\p{Script=Hangul}/u'
 
 /**
@@ -264,6 +266,25 @@ export const CHANGES = [
     name: 'no choice of the other ways',
     find: /[\w$]+\.jsx\([\w$]+,\{label:[\w$]+\("plugin\.cut\.videoEffects\.mode"\),value:[^{}]*?options:\[1,4,2,0,3\]\.map\([\w$]+=>\(\{[^{}]*\{[\w$]+\}[^{}]*\}\)\),onCommit:[\w$]+=>[\w$]+\.commit\(\(\)=>\(\{[^{}]*\}\)\)\}\),/g,
     put: () => '',
+  },
+  {
+    // The app's sound effects and music come with the app, not with this
+    // bundle, so a sound changes without a new pack. The server process sets
+    // `globalThis.ieumSounds` before it loads the kit
+    // (apps/video/host/sound-library.mjs): a place of the sounds is found
+    // there, a file or null; any other place (undefined) as the kit does.
+    name: "the app's sounds, where the library finds a file",
+    where: SOUND_LIBRARY,
+    find: /function located\(\/\*\* @type \{string\} \*\/ rel\) \{\n/g,
+    put: (start) =>
+      `${start}  const ieum = globalThis.ieumSounds?.locate(rel);\n  if (ieum !== undefined) return ieum;\n`,
+  },
+  {
+    // and their groups and things in the index the library reads
+    name: "the app's sounds in the library's index",
+    where: SOUND_LIBRARY,
+    find: /\(read\('index\.json', \{ version: 1, groups: \{\}, items: \[\] \}\)\)/g,
+    put: (read) => `((globalThis.ieumSounds?.index ?? ((own) => own))${read})`,
   },
   {
     // An export draws captions whose words are timed frame by frame, as one
