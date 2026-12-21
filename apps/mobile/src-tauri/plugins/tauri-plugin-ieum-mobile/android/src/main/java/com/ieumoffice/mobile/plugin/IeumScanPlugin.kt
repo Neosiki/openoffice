@@ -59,6 +59,7 @@ class IeumScanPlugin(private val activity: Activity) : Plugin(activity) {
             put("ocrSupported", hasGms)
             put("koreanOcrSupported", hasGms)
             put("usesMlKit", true)
+            put("hasCamera", hasCamera)
             if (unavailableReason != null) {
                 put("unavailableReason", unavailableReason)
             }

@@ -21,6 +21,9 @@ pub struct ScanCapability {
     pub korean_ocr_supported: bool,
     /// True on Android where Google ML Kit is used; false on iOS.
     pub uses_ml_kit: bool,
+    /// True when the device has at least one camera suitable for capture.
+    #[serde(default)]
+    pub has_camera: bool,
     /// Reason when `scanner_supported` is false:
     /// `"permissionDenied" | "noCamera" | "noGooglePlayServices" | "lowMemory" | "unsupportedPlatform"`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -35,6 +38,7 @@ impl Default for ScanCapability {
             ocr_supported: false,
             korean_ocr_supported: false,
             uses_ml_kit: false,
+            has_camera: false,
             unavailable_reason: Some("unsupportedPlatform".to_string()),
         }
     }

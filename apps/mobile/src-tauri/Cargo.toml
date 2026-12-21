@@ -61,6 +61,7 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 # V1 mindmap
 
 # V2 scan
+scan-engine = { path = "../../../packages/scan-engine" }
 
 [target.'cfg(target_os = "android")'.dependencies]
 libc = "0.2"
