@@ -2,7 +2,8 @@ import type { zh } from './zh'
 
 export const pl = {
   inkPen: 'Pióro',
-  inkPenHint: 'Pisz piórem. W ▾ wybierz pióro wieczne lub długopis, grubość i kolor. Pióro wieczne reaguje na nacisk tabletu graficznego',
+  inkPenHint:
+    'Pisz piórem. W ▾ wybierz pióro wieczne lub długopis, grubość i kolor. Pióro wieczne reaguje na nacisk tabletu graficznego',
   inkPenMenu: 'Rodzaj, grubość i kolor pióra',
   inkFountain: 'Pióro wieczne',
   inkBallpoint: 'Długopis',
@@ -10,11 +11,14 @@ export const pl = {
   inkWidth: 'Grubość',
   inkColor: 'Kolor',
   inkHighlighter: 'Zakreślacz odręczny',
-  inkHighlighterHint: 'Rysuj ręcznie półprzezroczystą linię, która nie przyciąga się do tekstu. Zatrzymaj się na końcu, aby była prosta. Prawy przycisk: kolor i grubość',
+  inkHighlighterHint:
+    'Rysuj ręcznie półprzezroczystą linię, która nie przyciąga się do tekstu. Zatrzymaj się na końcu, aby była prosta. Prawy przycisk: kolor i grubość',
   inkTextBox: 'Pole tekstowe adnotacji',
-  inkTextBoxHint: 'Dodaje tekst jako pole tekstowe adnotacji. Inne aplikacje PDF pokazują je jako adnotację, a tekst dokumentu się nie zmienia',
+  inkTextBoxHint:
+    'Dodaje tekst jako pole tekstowe adnotacji. Inne aplikacje PDF pokazują je jako adnotację, a tekst dokumentu się nie zmienia',
   inkEraser: 'Gumka',
-  inkEraserHint: 'Gumka — usuwa też zapisane pismo, kształty i zakreślenia. Podpisy i zakreślenia z notatką pozostają',
+  inkEraserHint:
+    'Gumka — usuwa też zapisane pismo, kształty i zakreślenia. Podpisy i zakreślenia z notatką pozostają',
   inkTextPlaceholder: 'Wpisz tekst',
   inkTextDone: 'Gotowe',
   inkTextBold: 'Pogrubienie',
@@ -22,10 +26,12 @@ export const pl = {
   inkTextSize: 'Rozmiar',
   inkTextColor: 'Kolor tekstu',
   inkSelectSaved: 'Kliknij, aby zaznaczyć',
-  inkTextUndrawable: 'W tej czcionce brakuje niektórych znaków. Wybierz inną czcionkę lub usuń te znaki.',
+  inkTextUndrawable:
+    'W tej czcionce brakuje niektórych znaków. Wybierz inną czcionkę lub usuń te znaki.',
   inkRedrawOthers: 'Pismo z innych aplikacji będzie wyglądać nieco inaczej.',
   inkMemoSkip: 'Aby usunąć zakreślenie z notatką, kliknij je i usuń.',
-  inkRewriteSkipped: 'Nie udało się zapisać zmian pisma na stronie {pages}; pozostawiono je bez zmian',
+  inkRewriteSkipped:
+    'Nie udało się zapisać zmian pisma na stronie {pages}; pozostawiono je bez zmian',
   inkTextBoxSkipped: 'Nie udało się zapisać pól tekstowych adnotacji na stronie {pages}',
   inkMarginSkipped: 'Nie udało się zapisać zmian marginesów na stronie {pages}',
   inkMoveSkipped: 'Nie udało się zapisać przeniesienia adnotacji na stronie {pages}',

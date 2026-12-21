@@ -36,8 +36,7 @@ export function freeTextBox({
   const widest = Math.max(fontSize, ...lineWidths)
   const w = (widest * WIDTH_SLACK + FREETEXT_PADDING * 2 + 2) * unit
   const h =
-    (Math.max(1, lineWidths.length) * fontSize * FREETEXT_LINE_HEIGHT + FREETEXT_PADDING * 2) *
-    unit
+    (Math.max(1, lineWidths.length) * fontSize * FREETEXT_LINE_HEIGHT + FREETEXT_PADDING * 2) * unit
   const [ax, ay] = viewToPdf(geom, at[0], at[1])
   const [bx, by] = viewToPdf(geom, at[0] + w, at[1] + h)
   return [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)]

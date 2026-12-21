@@ -2,7 +2,8 @@ import type { zh } from './zh'
 
 export const cs = {
   inkPen: 'Pero',
-  inkPenHint: 'Pište perem. V ▾ zvolte plnicí pero nebo propisku, tloušťku a barvu. Plnicí pero sleduje přítlak grafického tabletu',
+  inkPenHint:
+    'Pište perem. V ▾ zvolte plnicí pero nebo propisku, tloušťku a barvu. Plnicí pero sleduje přítlak grafického tabletu',
   inkPenMenu: 'Typ, tloušťka a barva pera',
   inkFountain: 'Plnicí pero',
   inkBallpoint: 'Propiska',
@@ -10,11 +11,14 @@ export const cs = {
   inkWidth: 'Tloušťka',
   inkColor: 'Barva',
   inkHighlighter: 'Ruční zvýrazňovač',
-  inkHighlighterHint: 'Kreslete rukou průsvitnou čáru, která se nepřichytává k textu. Na konci se chvíli zastavte a čára bude rovná. Pravým tlačítkem zvolíte barvu a tloušťku',
+  inkHighlighterHint:
+    'Kreslete rukou průsvitnou čáru, která se nepřichytává k textu. Na konci se chvíli zastavte a čára bude rovná. Pravým tlačítkem zvolíte barvu a tloušťku',
   inkTextBox: 'Textové pole poznámky',
-  inkTextBoxHint: 'Přidá text jako textové pole poznámky. Jiné aplikace PDF ho zobrazí jako poznámku a text dokumentu se nezmění',
+  inkTextBoxHint:
+    'Přidá text jako textové pole poznámky. Jiné aplikace PDF ho zobrazí jako poznámku a text dokumentu se nezmění',
   inkEraser: 'Guma',
-  inkEraserHint: 'Guma — maže i uložené psaní, tvary a zvýraznění. Podpisy a zvýraznění s poznámkou nemaže',
+  inkEraserHint:
+    'Guma — maže i uložené psaní, tvary a zvýraznění. Podpisy a zvýraznění s poznámkou nemaže',
   inkTextPlaceholder: 'Napište text',
   inkTextDone: 'Hotovo',
   inkTextBold: 'Tučné',

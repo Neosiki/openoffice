@@ -223,13 +223,16 @@ export function planErase(ctx: EraseContext, trail: readonly number[]): ErasePla
   for (const id of hitMarkups) plan.ops.push({ op: 'removeMarkup', id })
   for (const [ai, touched] of hitSaved) {
     const a = savedAnnots[ai]!
-    const keep =
-      a.type === 'ink' ? a.paths.map((_, i) => i).filter((i) => !touched.has(i)) : []
+    const keep = a.type === 'ink' ? a.paths.map((_, i) => i).filter((i) => !touched.has(i)) : []
     if (a.type !== 'ink' || keep.length === 0 || a.hasReplies) {
       plan.ops.push({ op: 'deleteSavedAnnot', annot: savedDrawnOf(a) })
       continue
     }
-    plan.ops.push({ op: 'rewriteSavedAnnot', annot: savedDrawnOf(a), drawings: [rewriteOf(a, keep)] })
+    plan.ops.push({
+      op: 'rewriteSavedAnnot',
+      annot: savedDrawnOf(a),
+      drawings: [rewriteOf(a, keep)],
+    })
     if (!a.ours) plan.redrawsOthers = true
   }
   for (const mi of hitSavedMarkups) {

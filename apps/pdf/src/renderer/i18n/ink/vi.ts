@@ -2,7 +2,8 @@ import type { zh } from './zh'
 
 export const vi = {
   inkPen: 'Bút',
-  inkPenHint: 'Viết bằng bút. Chọn bút máy hoặc bút bi, độ dày và màu trong ▾. Bút máy thay đổi nét theo lực nhấn của bảng vẽ',
+  inkPenHint:
+    'Viết bằng bút. Chọn bút máy hoặc bút bi, độ dày và màu trong ▾. Bút máy thay đổi nét theo lực nhấn của bảng vẽ',
   inkPenMenu: 'Loại, độ dày và màu bút',
   inkFountain: 'Bút máy',
   inkBallpoint: 'Bút bi',
@@ -10,11 +11,14 @@ export const vi = {
   inkWidth: 'Độ dày',
   inkColor: 'Màu',
   inkHighlighter: 'Bút dạ quang tay',
-  inkHighlighterHint: 'Kẻ tay một đường trong suốt không bám vào chữ. Dừng một chút ở cuối để thành đường thẳng. Nhấp chuột phải để chọn màu và độ dày',
+  inkHighlighterHint:
+    'Kẻ tay một đường trong suốt không bám vào chữ. Dừng một chút ở cuối để thành đường thẳng. Nhấp chuột phải để chọn màu và độ dày',
   inkTextBox: 'Hộp văn bản chú thích',
-  inkTextBoxHint: 'Thêm chữ dưới dạng hộp văn bản chú thích. Các ứng dụng PDF khác hiển thị nó là chú thích, và chữ trong tài liệu không đổi',
+  inkTextBoxHint:
+    'Thêm chữ dưới dạng hộp văn bản chú thích. Các ứng dụng PDF khác hiển thị nó là chú thích, và chữ trong tài liệu không đổi',
   inkEraser: 'Tẩy',
-  inkEraserHint: 'Tẩy — xóa cả nét viết, hình và đánh dấu đã lưu. Không xóa chữ ký và đánh dấu có ghi chú',
+  inkEraserHint:
+    'Tẩy — xóa cả nét viết, hình và đánh dấu đã lưu. Không xóa chữ ký và đánh dấu có ghi chú',
   inkTextPlaceholder: 'Nhập văn bản',
   inkTextDone: 'Xong',
   inkTextBold: 'Đậm',

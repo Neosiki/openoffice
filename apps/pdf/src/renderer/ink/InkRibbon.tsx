@@ -9,7 +9,13 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { cssRgb, type DrawTool } from '../DrawLayer'
 import { RbCaret } from '../icons'
-import { IconBallpoint, IconEraser, IconFountainPen, IconHandHighlighter, IconTextBox } from './ink-icons'
+import {
+  IconBallpoint,
+  IconEraser,
+  IconFountainPen,
+  IconHandHighlighter,
+  IconTextBox,
+} from './ink-icons'
 import {
   HIGHLIGHTER_COLORS,
   HIGHLIGHTER_WIDTHS,

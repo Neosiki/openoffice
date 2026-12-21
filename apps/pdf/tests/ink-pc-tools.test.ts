@@ -376,10 +376,7 @@ describe('eraser', () => {
   })
 
   it('flags a rewrite of another app’s handwriting for the redraw notice', () => {
-    const plan = planErase(
-      eraseCtx({ savedAnnots: [savedInk({ ours: false })] }),
-      swipe(50, 10),
-    )
+    const plan = planErase(eraseCtx({ savedAnnots: [savedInk({ ours: false })] }), swipe(50, 10))
     expect(plan.redrawsOthers).toBe(true)
   })
 
@@ -566,5 +563,42 @@ describe('tool settings', () => {
     expect(loadInkPrefs(storage).penWidth).toBe(3)
     store.set(INK_PREFS_KEY, '{"penKind":"crayon","penWidth":99}')
     expect(loadInkPrefs(storage)).toEqual(DEFAULT_INK_PREFS)
+  })
+})
+
+describe('annotation panel', () => {
+  it('lists unsaved annotation text boxes by their first lines', async () => {
+    const { pendingFreeTextDrafts } = await import('../src/renderer/ink/ink-panel')
+    const t = ((key: string) => key) as unknown as Parameters<typeof pendingFreeTextDrafts>[1]
+    const drafts = pendingFreeTextDrafts(
+      [
+        {
+          id: 'f1',
+          input: {
+            kind: 'freetext',
+            pageIndex: 2,
+            rect: [10, 10, 100, 60],
+            text: 'one\ntwo\nthree',
+            fontSize: 12,
+            color: [0, 0, 0],
+            bold: false,
+            font: 'arial',
+          },
+        },
+        {
+          id: 'r1',
+          input: { kind: 'rect', pageIndex: 0, color: [0, 0, 0], width: 1, rect: [0, 0, 5, 5] },
+        },
+      ],
+      t,
+    )
+    expect(drafts).toHaveLength(1)
+    expect(drafts[0]).toMatchObject({
+      key: 'Ff1',
+      origin: 'unsaved',
+      page: 2,
+      text: 'one\ntwo',
+      memo: 'one\ntwo\nthree',
+    })
   })
 })

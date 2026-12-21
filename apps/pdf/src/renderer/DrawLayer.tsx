@@ -24,7 +24,12 @@ export type DrawTool =
   | 'textbox'
 
 /** Tools whose pointer input the ink layer handles; this layer only shows drawings then */
-export const INK_LAYER_TOOLS: ReadonlySet<DrawTool> = new Set(['pen', 'highlighter', 'eraser', 'textbox'])
+export const INK_LAYER_TOOLS: ReadonlySet<DrawTool> = new Set([
+  'pen',
+  'highlighter',
+  'eraser',
+  'textbox',
+])
 
 /** Opacity of the hand highlighter preview: the saved appearance's /CA (ink-annot.ts) */
 const HIGHLIGHTER_PREVIEW_OPACITY = 0.4

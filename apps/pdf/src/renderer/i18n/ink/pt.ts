@@ -2,7 +2,8 @@ import type { zh } from './zh'
 
 export const pt = {
   inkPen: 'Caneta',
-  inkPenHint: 'Escreva com caneta. Em ▾ escolha caneta-tinteiro ou esferográfica, espessura e cor. A caneta-tinteiro segue a pressão de uma mesa digitalizadora',
+  inkPenHint:
+    'Escreva com caneta. Em ▾ escolha caneta-tinteiro ou esferográfica, espessura e cor. A caneta-tinteiro segue a pressão de uma mesa digitalizadora',
   inkPenMenu: 'Tipo, espessura e cor da caneta',
   inkFountain: 'Caneta-tinteiro',
   inkBallpoint: 'Esferográfica',
@@ -10,11 +11,14 @@ export const pt = {
   inkWidth: 'Espessura',
   inkColor: 'Cor',
   inkHighlighter: 'Marca-texto à mão',
-  inkHighlighterHint: 'Trace à mão uma linha translúcida que não se prende ao texto. Pare um instante no fim para deixá-la reta. Clique com o botão direito para cor e espessura',
+  inkHighlighterHint:
+    'Trace à mão uma linha translúcida que não se prende ao texto. Pare um instante no fim para deixá-la reta. Clique com o botão direito para cor e espessura',
   inkTextBox: 'Caixa de texto de anotação',
-  inkTextBoxHint: 'Adiciona texto como caixa de texto de anotação. Outros apps de PDF a mostram como anotação, e o texto do documento não muda',
+  inkTextBoxHint:
+    'Adiciona texto como caixa de texto de anotação. Outros apps de PDF a mostram como anotação, e o texto do documento não muda',
   inkEraser: 'Borracha',
-  inkEraserHint: 'Borracha — também apaga escrita, formas e marcações salvas. Assinaturas e marcações com nota não são apagadas',
+  inkEraserHint:
+    'Borracha — também apaga escrita, formas e marcações salvas. Assinaturas e marcações com nota não são apagadas',
   inkTextPlaceholder: 'Digite o texto',
   inkTextDone: 'Concluir',
   inkTextBold: 'Negrito',
@@ -25,7 +29,8 @@ export const pt = {
   inkTextUndrawable: 'Esta fonte não tem alguns caracteres. Escolha outra fonte ou remova-os.',
   inkRedrawOthers: 'A escrita feita em outros apps ficará com aparência um pouco diferente.',
   inkMemoSkip: 'Para remover uma marcação com nota, clique nela e exclua.',
-  inkRewriteSkipped: 'Não foi possível salvar as alterações de escrita na página {pages}; elas ficaram como estavam',
+  inkRewriteSkipped:
+    'Não foi possível salvar as alterações de escrita na página {pages}; elas ficaram como estavam',
   inkTextBoxSkipped: 'Não foi possível salvar as caixas de texto de anotação na página {pages}',
   inkMarginSkipped: 'Não foi possível salvar as alterações de margem na página {pages}',
   inkMoveSkipped: 'Não foi possível salvar a movimentação de anotações na página {pages}',

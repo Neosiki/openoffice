@@ -2,7 +2,8 @@ import type { zh } from './zh'
 
 export const ko = {
   inkPen: '펜',
-  inkPenHint: '펜으로 씁니다. ▾에서 만년필·볼펜, 굵기, 색을 고릅니다. 만년필은 펜 태블릿의 누르는 힘에 따라 굵기가 바뀝니다',
+  inkPenHint:
+    '펜으로 씁니다. ▾에서 만년필·볼펜, 굵기, 색을 고릅니다. 만년필은 펜 태블릿의 누르는 힘에 따라 굵기가 바뀝니다',
   inkPenMenu: '펜 종류·굵기·색',
   inkFountain: '만년필',
   inkBallpoint: '볼펜',
@@ -10,11 +11,14 @@ export const ko = {
   inkWidth: '굵기',
   inkColor: '색',
   inkHighlighter: '손 형광펜',
-  inkHighlighterHint: '글자에 붙지 않는 반투명 줄을 손으로 긋습니다. 끝에서 잠깐 멈추면 곧은 줄이 됩니다. 오른쪽 클릭으로 색과 굵기를 고릅니다',
+  inkHighlighterHint:
+    '글자에 붙지 않는 반투명 줄을 손으로 긋습니다. 끝에서 잠깐 멈추면 곧은 줄이 됩니다. 오른쪽 클릭으로 색과 굵기를 고릅니다',
   inkTextBox: '주석 글상자',
-  inkTextBoxHint: '글을 주석 글상자로 넣습니다. 다른 PDF 앱에서도 주석으로 보이고, 문서 글자는 바뀌지 않습니다',
+  inkTextBoxHint:
+    '글을 주석 글상자로 넣습니다. 다른 PDF 앱에서도 주석으로 보이고, 문서 글자는 바뀌지 않습니다',
   inkEraser: '지우개',
-  inkEraserHint: '지우개 — 저장된 펜 글씨·도형·형광펜도 지웁니다. 서명과 메모가 달린 형광펜은 지우지 않습니다',
+  inkEraserHint:
+    '지우개 — 저장된 펜 글씨·도형·형광펜도 지웁니다. 서명과 메모가 달린 형광펜은 지우지 않습니다',
   inkTextPlaceholder: '글을 입력하세요',
   inkTextDone: '완료',
   inkTextBold: '굵게',

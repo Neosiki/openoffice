@@ -81,6 +81,7 @@ import { loadInkPrefs, saveInkPrefs, type InkPrefs } from './ink/ink-prefs'
 import type { InkDrawing } from './ink/ink-stroke'
 import type { FreeTextDrawing } from './ink/ink-text'
 import { useSavedInk } from './ink/useSavedInk'
+import { pendingFreeTextDrafts } from './ink/ink-panel'
 import { hiddenAnnotIdsByPage } from './hidden-annots'
 import type { SavedEditableAnnot } from '../shared/saved-annots'
 import { NoteMarginColumn } from './NoteMargin'
@@ -3573,10 +3574,7 @@ export default function App() {
   })
   /** Saved annotations a pending delete, rewrite or move holds are hidden from the page
       bitmap (spec S12 "who draws"), so an erased or rewritten stroke never shows twice */
-  const hiddenAnnotsByPage = useMemo(
-    () => hiddenAnnotIdsByPage({ annotDeletes }),
-    [annotDeletes],
-  )
+  const hiddenAnnotsByPage = useMemo(() => hiddenAnnotIdsByPage({ annotDeletes }), [annotDeletes])
   useEffect(() => {
     setInkSel(null)
   }, [doc])
@@ -7235,7 +7233,9 @@ export default function App() {
   /** A typed annotation text box; false keeps its editor open */
   const commitInkText = async (origIdx: number, d: FreeTextDrawing): Promise<boolean> => {
     // glyphs no app font has are refused before the box goes in (spec S9)
-    const drawable = await window.pdfApi.canDrawText(d.text, d.font, d.bold, false).catch(() => true)
+    const drawable = await window.pdfApi
+      .canDrawText(d.text, d.font, d.bold, false)
+      .catch(() => true)
     if (!drawable) {
       showNotice(t('inkTextUndrawable'))
       return false
@@ -13091,10 +13091,14 @@ export default function App() {
                 onActivate={activateAnnot}
                 onClose={() => setSidebar(null)}
                 onNotice={showNotice}
-                extraItems={suggestionDrafts(highlightPending, highlightSnap.run, t, (origIdx) => {
-                  const visIdx = visList.indexOf(origIdx)
-                  if (visIdx >= 0) scrollToPage(visIdx + 1)
-                })}
+                extraItems={[
+                  ...suggestionDrafts(highlightPending, highlightSnap.run, t, (origIdx) => {
+                    const visIdx = visList.indexOf(origIdx)
+                    if (visIdx >= 0) scrollToPage(visIdx + 1)
+                  }),
+                  // annotation text boxes typed and not saved yet (ink spec S15)
+                  ...pendingFreeTextDrafts(drawings, t),
+                ]}
                 facets={[categoryFacet(t)]}
                 categoryOf={(m) => aiHighlights.subjects.get(m.objNum)}
                 toolbar={

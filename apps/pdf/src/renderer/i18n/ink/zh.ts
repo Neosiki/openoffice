@@ -9,7 +9,8 @@ export const zh = {
   inkWidth: '粗细',
   inkColor: '颜色',
   inkHighlighter: '手绘荧光笔',
-  inkHighlighterHint: '手绘不吸附文字的半透明线条。在末端稍作停留可画成直线。右键单击可选择颜色和粗细',
+  inkHighlighterHint:
+    '手绘不吸附文字的半透明线条。在末端稍作停留可画成直线。右键单击可选择颜色和粗细',
   inkTextBox: '注释文本框',
   inkTextBoxHint: '以注释文本框的形式添加文字。在其他 PDF 应用中也显示为注释，不会改动文档文字',
   inkEraser: '橡皮擦',

@@ -58,7 +58,6 @@ export function useSavedInk({
       stale = true
     }
     // the key names the pages to read; doc/path/password changes reset byPage first
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [missingKey, doc])
 
   return byPage

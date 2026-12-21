@@ -2,7 +2,8 @@ import type { zh } from './zh'
 
 export const es = {
   inkPen: 'Pluma',
-  inkPenHint: 'Escribe con pluma. En ▾ elige pluma estilográfica o bolígrafo, grosor y color. La estilográfica sigue la presión de una tableta gráfica',
+  inkPenHint:
+    'Escribe con pluma. En ▾ elige pluma estilográfica o bolígrafo, grosor y color. La estilográfica sigue la presión de una tableta gráfica',
   inkPenMenu: 'Tipo, grosor y color de la pluma',
   inkFountain: 'Pluma estilográfica',
   inkBallpoint: 'Bolígrafo',
@@ -10,11 +11,14 @@ export const es = {
   inkWidth: 'Grosor',
   inkColor: 'Color',
   inkHighlighter: 'Resaltador a mano',
-  inkHighlighterHint: 'Traza a mano una línea translúcida que no se ajusta al texto. Detente un momento al final para que quede recta. Clic derecho: color y grosor',
+  inkHighlighterHint:
+    'Traza a mano una línea translúcida que no se ajusta al texto. Detente un momento al final para que quede recta. Clic derecho: color y grosor',
   inkTextBox: 'Cuadro de texto de anotación',
-  inkTextBoxHint: 'Añade texto como cuadro de texto de anotación. Otras aplicaciones PDF lo muestran como anotación y el texto del documento no cambia',
+  inkTextBoxHint:
+    'Añade texto como cuadro de texto de anotación. Otras aplicaciones PDF lo muestran como anotación y el texto del documento no cambia',
   inkEraser: 'Borrador',
-  inkEraserHint: 'Borrador: también borra escritura, formas y resaltados guardados. No borra firmas ni resaltados con nota',
+  inkEraserHint:
+    'Borrador: también borra escritura, formas y resaltados guardados. No borra firmas ni resaltados con nota',
   inkTextPlaceholder: 'Escribe el texto',
   inkTextDone: 'Listo',
   inkTextBold: 'Negrita',
@@ -25,8 +29,10 @@ export const es = {
   inkTextUndrawable: 'A esta fuente le faltan algunos caracteres. Elige otra fuente o quítalos.',
   inkRedrawOthers: 'La escritura hecha en otras aplicaciones cambiará un poco de aspecto.',
   inkMemoSkip: 'Para quitar un resaltado con nota, haz clic en él y elimínalo.',
-  inkRewriteSkipped: 'No se pudieron guardar los cambios de escritura de la página {pages} y quedaron como estaban',
-  inkTextBoxSkipped: 'No se pudieron guardar los cuadros de texto de anotación de la página {pages}',
+  inkRewriteSkipped:
+    'No se pudieron guardar los cambios de escritura de la página {pages} y quedaron como estaban',
+  inkTextBoxSkipped:
+    'No se pudieron guardar los cuadros de texto de anotación de la página {pages}',
   inkMarginSkipped: 'No se pudieron guardar los cambios de margen de la página {pages}',
   inkMoveSkipped: 'No se pudieron guardar los movimientos de anotaciones de la página {pages}',
 } satisfies Record<keyof typeof zh, string>

@@ -22,7 +22,13 @@ import { cssRgb, type DrawTool } from '../DrawLayer'
 import { EDIT_FONTS, type FreeTextFontId } from '../../shared/ipc'
 import type { SavedEditableAnnot } from '../../shared/saved-annots'
 import { savedAnnotKey } from '../edit-state'
-import { buildInkStroke, heldAtEnd, reportsPressure, type InkDrawing, type PenSample } from './ink-stroke'
+import {
+  buildInkStroke,
+  heldAtEnd,
+  reportsPressure,
+  type InkDrawing,
+  type PenSample,
+} from './ink-stroke'
 import { buildFreeText, freeTextBox, type FreeTextDrawing } from './ink-text'
 import {
   HIGHLIGHTER_WIDTHS,
@@ -168,7 +174,8 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     selectedSavedKey,
     labels,
   } = props
-  const inkTool = tool === 'pen' || tool === 'highlighter' || tool === 'eraser' || tool === 'textbox'
+  const inkTool =
+    tool === 'pen' || tool === 'highlighter' || tool === 'eraser' || tool === 'textbox'
   const svgRef = useRef<SVGSVGElement>(null)
   const liveRef = useRef<SVGPolylineElement>(null)
   const cursorRef = useRef<SVGCircleElement>(null)
@@ -295,7 +302,11 @@ export function InkLayer(props: InkLayerProps): ReactElement {
       setDraft({ at: viewAt(e), text: '' })
       return
     }
-    e.currentTarget.setPointerCapture(e.pointerId)
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // a pointer the browser no longer tracks: the press still draws without capture
+    }
     const at = viewAt(e)
     if (tool === 'eraser' || penEraser) {
       const px = e.pointerType === 'mouse' ? ERASER_PX_MOUSE : ERASER_PX_PEN
@@ -362,8 +373,8 @@ export function InkLayer(props: InkLayerProps): ReactElement {
       tool: pen ? prefs.penKind : 'highlighter',
       samples: p.samples,
       width: pen
-        ? PEN_WIDTHS[prefs.penWidth] ?? PEN_WIDTHS[1]
-        : HIGHLIGHTER_WIDTHS[prefs.highlighterWidth] ?? HIGHLIGHTER_WIDTHS[1],
+        ? (PEN_WIDTHS[prefs.penWidth] ?? PEN_WIDTHS[1])
+        : (HIGHLIGHTER_WIDTHS[prefs.highlighterWidth] ?? HIGHLIGHTER_WIDTHS[1]),
       color: pen ? prefs.penColor : prefs.highlighterColor,
       geom,
       scale,
@@ -392,8 +403,8 @@ export function InkLayer(props: InkLayerProps): ReactElement {
   const liveColor = tool === 'pen' ? prefs.penColor : prefs.highlighterColor
   const liveWidth =
     (tool === 'pen'
-      ? PEN_WIDTHS[prefs.penWidth] ?? PEN_WIDTHS[1]
-      : HIGHLIGHTER_WIDTHS[prefs.highlighterWidth] ?? HIGHLIGHTER_WIDTHS[1]) * scale
+      ? (PEN_WIDTHS[prefs.penWidth] ?? PEN_WIDTHS[1])
+      : (HIGHLIGHTER_WIDTHS[prefs.highlighterWidth] ?? HIGHLIGHTER_WIDTHS[1])) * scale
   const fontCss = EDIT_FONTS.find((f) => f.id === prefs.textFont)?.css
   const selected = savedAnnots.find((a) => savedAnnotKey(a) === selectedSavedKey)
 
@@ -514,7 +525,11 @@ export function InkLayer(props: InkLayerProps): ReactElement {
                 />
               ))}
             </span>
-            <button type="button" className="pdf-ink-textbar-done" onClick={() => void commitText()}>
+            <button
+              type="button"
+              className="pdf-ink-textbar-done"
+              onClick={() => void commitText()}
+            >
               {labels.textDone}
             </button>
           </div>

@@ -10,7 +10,8 @@ export const zhTW = {
   inkWidth: '粗細',
   inkColor: '顏色',
   inkHighlighter: '手繪螢光筆',
-  inkHighlighterHint: '手繪不貼附文字的半透明線條。在末端稍作停留可畫成直線。按右鍵可選擇顏色和粗細',
+  inkHighlighterHint:
+    '手繪不貼附文字的半透明線條。在末端稍作停留可畫成直線。按右鍵可選擇顏色和粗細',
   inkTextBox: '註解文字方塊',
   inkTextBoxHint: '以註解文字方塊加入文字。在其他 PDF 應用程式中也會顯示為註解，不會改動文件文字',
   inkEraser: '橡皮擦',
