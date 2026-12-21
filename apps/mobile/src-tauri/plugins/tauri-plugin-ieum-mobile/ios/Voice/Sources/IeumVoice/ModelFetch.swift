@@ -31,6 +31,11 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
     private var told: Int64 = 0
     private var lastCame = Date()
     private var refused = 0
+    /// Which place of the model named `placeOf` is asked: the first, or the copy when it did not answer.
+    private var place = 0
+    private var placeOf: String?
+    /// How many places the model that is coming has.
+    private var places = 1
     private var over = false
     private var inFront: Bool
 
@@ -126,9 +131,15 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
         have = number(models["have"])
         changed()
         guard let first = (models["missing"] as? [Json])?.first else { return end(nil) }
-        guard let url = (first["url"] as? String).flatMap(URL.init(string:)),
+        let places = [first["url"], first["mirror"]].compactMap { $0 as? String }.filter { !$0.isEmpty }
+        if placeOf != first["file"] as? String {
+            placeOf = first["file"] as? String
+            place = 0
+        }
+        guard !places.isEmpty, let url = URL(string: places[place % places.count]),
             let part = first["part"] as? String, let name = first["file"] as? String
         else { return end("damaged") }
+        self.places = places.count
         let model = Model(
             url: url, part: URL(fileURLWithPath: part), file: name, bytes: number(first["bytes"]))
         self.model = model
@@ -231,7 +242,11 @@ final class ModelFetch: NSObject, URLSessionDataDelegate {
         guard !over, task === self.task, let model else { return }
         close()
         if at >= model.bytes { return check(model) }
-        // It broke off, or the server did not give it. What came is in the file.
+        // It broke off, or the server did not give it. What came is in the file. The next place is
+        // asked at once, as on a computer (`packages/speech/src/store.ts`); only when each was asked
+        // is there a pause.
+        place = (place + 1) % max(places, 1)
+        if place != 0 { return next() }
         wait(for: "network")
         if patienceIsOver { return end("no-network") }
         hands.asyncAfter(deadline: .now() + Self.pause) { [weak self] in

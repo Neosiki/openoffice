@@ -22,6 +22,7 @@ fn reads_what_the_library_says() {
         ("disk", SoundRefusal::Disk),
         ("gone", SoundRefusal::Gone),
         ("stopped", SoundRefusal::Stopped),
+        ("memory", SoundRefusal::Memory),
         ("something new", SoundRefusal::Failed),
     ] {
         let text = json!({ "why": word }).to_string();

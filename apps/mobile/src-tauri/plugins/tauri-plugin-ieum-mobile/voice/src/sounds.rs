@@ -353,13 +353,21 @@ fn close_later() {
     let wait = || {
         loop {
             let quiet = lock(&USED).map_or(IDLE, |t| t.elapsed());
-            let Some(left) = IDLE.checked_sub(quiet).filter(|d| !d.is_zero()) else {
-                break;
-            };
-            thread::sleep(left);
+            if let Some(left) = IDLE.checked_sub(quiet).filter(|d| !d.is_zero()) {
+                thread::sleep(left);
+                continue;
+            }
+            // A player that asks meanwhile holds the file and says so first: it
+            // is let go only when that is still a while ago.
+            let mut open = lock(&OPEN);
+            if lock(&USED).is_some_and(|t| t.elapsed() < IDLE) {
+                continue;
+            }
+            // Before the file is free, so that the next player waits for a new one.
+            CLOSING.store(false, Ordering::SeqCst);
+            safely((), || *open = None);
+            break;
         }
-        CLOSING.store(false, Ordering::SeqCst);
-        safely((), close);
     };
     if thread::Builder::new().spawn(wait).is_err() {
         CLOSING.store(false, Ordering::SeqCst);
@@ -378,6 +386,8 @@ fn inside(data: &Path, file: &str) -> Option<PathBuf> {
 /// [`PLAY_RATE`]. What lies behind the end of the sound is left out.
 pub fn play(data: &Path, what: &Stretch, to: &Path) -> Result<(), Why> {
     let mut open = lock(&OPEN);
+    // A player is using it; one that waits to let it go sees this.
+    *lock(&USED) = Some(Instant::now());
     let done = safely(Err(DAMAGED), || {
         let samples = read(data, what, &mut open)?;
         let mut file = File::create(to).map_err(disk)?;

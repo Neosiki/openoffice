@@ -72,6 +72,8 @@ pub enum SoundRefusal {
     Disk,
     Gone,
     Stopped,
+    /// On Android, the system ended the process that opens sound files for its memory.
+    Memory,
     #[serde(other)]
     Failed,
 }
