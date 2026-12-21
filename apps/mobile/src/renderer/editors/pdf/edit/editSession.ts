@@ -598,6 +598,10 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
       return store.dispatch(ops, dispatchOptions)
     },
     getEdits: () => store.getSnapshot(),
+    undo: () => store.undo(),
+    redo: () => store.redo(),
+    canUndo: () => store.canUndo(),
+    canRedo: () => store.canRedo(),
     getModel: () => model,
     getSession: () => docSession,
     saveNow: () => save(docState(), false),

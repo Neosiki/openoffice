@@ -34,6 +34,7 @@ import {
 import { IconPdfLink, IconPdfPages, IconPdfRedact } from './icons'
 import { PdfSaveAsSheet } from './PdfSaveAsSheet'
 import { PdfSignedSaveSheet } from './PdfSignedSaveSheet'
+import { useInkFingerTaps } from './useInkFingerTaps'
 import { usePenDirectWrite } from './usePenDirectWrite'
 import {
   PDF_MORE_FEATURES,
@@ -174,6 +175,12 @@ export function createPdfEditExtension(
     const chromes = usePdfFeatureChromes(features, contextFor)
     // a pen on a page in view mode switches to edit mode and writes (spec S4)
     const penDirect = usePenDirectWrite({ ...ctx, session, ink: inkHandle.state, setActiveTool })
+    // two fingers undo, three redo, while editing with the pen menu's switch on (spec S9)
+    useInkFingerTaps({
+      on: editing && inkHandle.state.fingerTapUndo,
+      services: session.services,
+      router: inkHandle.state.router,
+    })
 
     // the bar turns one tool on (or all off) and tells the feature that answers it
     const selectTool = (tool: PdfToolId | null) => {

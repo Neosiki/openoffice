@@ -11,8 +11,8 @@
 // - A finger drags the box (onto another page too) and its corner handle resizes it.
 // - The strip's bar has the pen slots (three on a phone), the eraser and undo. The eraser and the
 //   pen's side button are the [Eraser] tool's eraser (features/ink/eraser) with its remembered
-//   choices, saved handwriting included. Undo takes back the strip's own last stroke still there
-//   (the feature services have no undo of their own; the app bar's undo works as everywhere).
+//   choices, saved handwriting included. Undo and redo are the app's one history (the same steps
+//   as the app bar's undo and the finger taps).
 // - On a phone the strip takes the bottom bar's place (one bottom bar); a tablet keeps its row.
 // - Leaving edit mode closes it; opening it again puts the box on the page in view.
 //
@@ -103,8 +103,6 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
   const [slot, setSlot] = useState(ink.presetIndex)
   const [tool, setTool] = useState<ZoomStripTool>('pen')
   const [eraserOptions, setEraserOptions] = useState<EraserOptions>(loadEraserOptions)
-  /** Drawings the strip wrote, oldest first (its undo). */
-  const [written, setWritten] = useState<readonly string[]>([])
 
   // leaving edit mode closes the strip
   const { zoomWriting, setZoomWriting } = ink
@@ -119,7 +117,6 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
     setSlot(presetIndex)
     setTool('pen')
     setEraserOptions(loadEraserOptions())
-    setWritten([])
     setPlace(null)
     // only when it opens: a later change of the bar's slot leaves the strip's choice alone
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -185,27 +182,16 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
       const { ctx: c, box: b } = latest.current
       if (!c.editing || !c.ink.zoomWriting) return
       const id = commitWrittenStroke(c, pageIndex, stroke)
-      if (id) setWritten((list) => [...list, id])
       if (!id || !b || b.pageIndex !== pageIndex) return
       if (reachesAdvance(c.pageGeom(pageIndex), b, stroke.ink.paths)) advance()
     },
     [advance],
   )
 
-  const pendingIds = useMemo(() => new Set(edits.drawings.map((d) => d.id)), [edits.drawings])
-  const canUndo = written.some((id) => pendingIds.has(id))
+  // the tool re-renders with every edit step, so this follows the history
+  const canUndo = ctx.services.canUndo()
   const undo = () => {
-    const c = latest.current.ctx
-    const pending = new Set(c.services.getEdits().drawings.map((d) => d.id))
-    const rest = [...written]
-    while (rest.length > 0) {
-      const id = rest.pop()!
-      if (!pending.has(id)) continue
-      const plan = c.services.dispatch([{ op: 'removeDrawing', id }])
-      if (plan.failures.length > 0) c.services.showToast(c.t('pdfDrawRefused'))
-      break
-    }
-    setWritten(rest)
+    latest.current.ctx.services.undo()
   }
 
   const boxPage = box ? box.pageIndex : -1

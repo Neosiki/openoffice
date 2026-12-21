@@ -42,6 +42,7 @@ import {
 import { pdfPageGeom, type PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
 import { openPdfModel } from '../src/renderer/editors/pdf/view/openPdf'
 import { pcUnlockProbe } from '../src/renderer/editors/pdf/view/pcEngineHooks'
+import { FINGER_TAP_PREFS_KEY } from '../src/renderer/editors/shared/penInput'
 import { MobileLocaleProvider } from '../src/renderer/i18n'
 import { BackStackProvider } from '../src/renderer/shell/backStack'
 import { translateMobile } from '../src/renderer/i18n/strings'
@@ -584,6 +585,49 @@ describe('zoom writing strip', () => {
     // back to a pen slot: it writes again
     click('pdf-ink-zoom-slot-1')
     expect(stripWrite()).not.toBeNull()
+  })
+
+  /** Fingers `ids` land together on `el` and lift at once. */
+  function fingerTap(el: Element, ids: number[]) {
+    for (const id of ids) pointer(el, 'pointerdown', id, 'touch', [150 + id, 60])
+    for (const id of ids) pointer(el, 'pointerup', id, 'touch', [150 + id, 60])
+  }
+  // fingers that land just after a pen lifted are a palm (penInput.ts palmGuardMs)
+  const pastPalmGuard = () => new Promise((done) => setTimeout(done, 320))
+
+  it('shares the app history: the strip undo, the bar redo, and finger taps on the strip and page', async () => {
+    const { doc, edit } = await startDoc()
+    mountWorkspace(doc)
+    openZoom()
+    await settle()
+    line(stripWrite(), 1, 'pen', [20, 50], [200, 50])
+    line(stripWrite(), 2, 'pen', [20, 110], [200, 110])
+    expect(inks(edit)).toHaveLength(2)
+    click('pdf-ink-zoom-undo')
+    expect(inks(edit)).toHaveLength(1)
+    // the app's redo brings the strip's stroke back: one history
+    act(() => void edit.store.redo())
+    expect(inks(edit)).toHaveLength(2)
+
+    await pastPalmGuard()
+    fingerTap(q('pdf-ink-zoom-area')!, [11, 12])
+    expect(inks(edit)).toHaveLength(1)
+    fingerTap(document.querySelector('.m-pdf-page')!, [13, 14])
+    expect(inks(edit)).toHaveLength(0)
+    fingerTap(q('pdf-ink-zoom-area')!, [15, 16, 17])
+    expect(inks(edit)).toHaveLength(1)
+  })
+
+  it('leaves finger taps alone when the switch is off', async () => {
+    window.localStorage.setItem(FINGER_TAP_PREFS_KEY, 'false')
+    const { doc, edit } = await startDoc()
+    mountWorkspace(doc)
+    openZoom()
+    await settle()
+    line(stripWrite(), 1, 'pen', [20, 50], [200, 50])
+    await pastPalmGuard()
+    fingerTap(q('pdf-ink-zoom-area')!, [11, 12])
+    expect(inks(edit)).toHaveLength(1)
   })
 
   it('erases with the pen side button in the strip, also while a page tool takes that button', async () => {

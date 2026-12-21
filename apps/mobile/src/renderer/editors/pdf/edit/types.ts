@@ -140,6 +140,11 @@ export interface PdfEditServices {
   dispatch(ops: Op[], options?: PdfDispatchOptions): PlanResult
   /** The pending edits right now. */
   getEdits(): EditSnapshot
+  /** The app's one undo history (the bar's undo and redo, finger taps, the zoom writing strip). */
+  undo(): boolean
+  redo(): boolean
+  canUndo(): boolean
+  canRedo(): boolean
   /** The open document right now (it is replaced after a save or `reopenFromBytes`). */
   getModel(): PdfOpenedDocument
   getSession(): MobileDocSession

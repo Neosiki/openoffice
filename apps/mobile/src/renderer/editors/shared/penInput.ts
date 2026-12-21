@@ -414,6 +414,8 @@ export interface AttachFingerTapOptions extends FingerTapOptions {
   readonly isPenDown?: () => boolean
   /** Clock for the time limits; defaults to `performance.now`. */
   readonly now?: () => number
+  /** Which finger downs count (a host listening on the whole document keeps only its own area). */
+  readonly accept?: (e: PointerEvent) => boolean
 }
 
 export interface FingerTapAttachment {
@@ -444,6 +446,7 @@ export function attachFingerTapGestures(
   })
   const onDown = (e: Event) => {
     const ev = e as PointerEvent
+    if (options.accept && !options.accept(ev)) return
     recognizer.down(sample(ev))
     // a pen on another layer (or a palm the router already blocked) spoils the taps
     if (ev.pointerType === 'touch' && options.isPenDown?.()) recognizer.cancel()
