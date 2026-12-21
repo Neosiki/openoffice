@@ -131,44 +131,6 @@ pulled() {
 }
 part "the earphones pulled out, 30 times" pulled
 
-# Not for merging: the reset test against the old way, which told a reset to the core as a lost stream.
-# It is to fail there, with the time that was lost.
-old_reset() {
-  cd "$here"
-  local file=Sources/IeumVoice/VoiceRecorder.swift i log run waited
-  cp "$file" "$out/VoiceRecorder.swift.kept"
-  perl -0pi -e 's/(recorder\.input\.reset\(\)\n\s*)recorder\.reopen\(\)/${1}recorder.lost()/' "$file"
-  if ! grep -q "recorder.input.reset()" "$file" || ! perl -0ne 'exit !/input\.reset\(\)\n\s*recorder\.lost\(\)/' "$file"; then
-    cp "$out/VoiceRecorder.swift.kept" "$file"
-    echo "the old way was not put back"
-    return 1
-  fi
-  xcodebuild build-for-testing -scheme IeumVoice -destination "platform=iOS Simulator,id=$udid" \
-    -derivedDataPath "$out/derived-old" > "$out/xcodebuild-old-build.log" 2>&1 || true
-  cp "$out/VoiceRecorder.swift.kept" "$file"
-  for i in 1 2 3; do
-    log=$out/xcodebuild-old-$i.log
-    xcodebuild test-without-building -scheme IeumVoice \
-      -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$out/derived-old" \
-      -only-testing:IeumVoiceTests/VoiceServiceTests/testOpensAnewWhenTheServiceIsResetBeforeTheFirstSound \
-      > "$log" 2>&1 &
-    run=$! waited=0
-    while kill -0 "$run" 2>/dev/null && [[ $waited -lt 60 ]]; do
-      sleep 1
-      waited=$((waited + 1))
-    done
-    kill "$run" 2>/dev/null || true
-    wait "$run" 2>/dev/null || true
-    if grep -qE "\*\* TEST (EXECUTE )?SUCCEEDED \*\*" "$log"; then
-      echo "old reset $i: passed (it should not)"
-    else
-      echo "old reset $i: failed"
-      grep -E "error:" "$log" | sed 's/.*error: //' | cut -c1-400 | head -3 || true
-    fi
-  done
-}
-part "the reset test with the old way (not for merging)" old_reset
-
 recordings() {
   libraries $sim
   cd "$here"
