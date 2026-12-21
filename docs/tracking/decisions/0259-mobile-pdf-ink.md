@@ -1,10 +1,10 @@
-# 0258 — 모바일 PDF를 필기 도구로 만들고, 필기는 표준 PDF 주석에 우리 키를 더해 저장한다
+# 0259 — 모바일 PDF를 필기 도구로 만들고, 필기는 표준 PDF 주석에 우리 키를 더해 저장한다
 
 - 날짜: 2026-12-21
 - 상태: 확정(저장소 주인이 설계 대화의 답과 시안 승인으로 정함). 구현됨, 실기기 확인 남음
 - 관련 결정: 0184(모바일 1판 PDF 편집기), 0226(PPT 펜 메모), 0229(모바일 PDF 주석)
 - 계획: `docs/plans/mobile-pdf-ink.md`
-- 번호: 작업 중 0255~0257이 main에서 먼저 쓰였다. 2026-12-21에는 `feat/drawio-design-builtin-skill` 가지도 0258을 쓰고 있다. 합칠 때 번호가 겹치지 않는지 다시 보고, 먼저 합쳐진 쪽이 있으면 이 기록과 이 번호를 가리키는 곳(`index.md`, `status.md`, `findings.md`, `apps/mobile/AGENTS.md`, `apps/pdf/AGENTS.md`, `docs/plans/mobile-pdf-ink.md`)을 다음 번호로 옮긴다.
+- 번호: 작업 중 0255~0257이 main에서 먼저 쓰였고, 2026-12-21에는 `feat/drawio-design-builtin-skill` 가지가 0258을 쓰고 있어 0259로 잡았다. 합칠 때 번호가 겹치지 않는지 다시 보고, 먼저 합쳐진 쪽이 있으면 이 기록과 이 번호를 가리키는 곳(`index.md`, `status.md`, `findings.md`, `apps/mobile/AGENTS.md`, `apps/pdf/AGENTS.md`, `docs/plans/mobile-pdf-ink.md`)을 다음 번호로 옮긴다.
 
 ## 맥락
 
