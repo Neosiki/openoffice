@@ -261,8 +261,13 @@ describe('saving the PDF editor keeps the back history', () => {
     expect(window.history.state).toEqual(editState)
     expect(q('editor-header')).toBe(header)
     // the edit bar is still there for the reloaded document, no tool left on
-    for (const tool of ['pen', 'highlighter', 'textbox', 'sign']) {
-      const icon = q(`pdf-tool-${tool}`)
+    for (const tool of [
+      'pdf-ink-preset-0',
+      'pdf-tool-highlighter',
+      'pdf-tool-textbox',
+      'pdf-tool-sign',
+    ]) {
+      const icon = q(tool)
       expect(icon, tool).not.toBeNull()
       expect(icon!.getAttribute('aria-pressed'), tool).toBe('false')
     }

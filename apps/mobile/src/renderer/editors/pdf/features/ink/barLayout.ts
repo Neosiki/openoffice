@@ -1,0 +1,107 @@
+// Where each entry of the handwriting bar sits (the approved layout, docs/plans/mobile-pdf-ink.md):
+// a tablet (840px and wider) has one row under the app bar; a phone has one bottom bar whose
+// base row holds the most used entries that fit beside [More tools], and whose fold-out rows
+// (inside the same bar) hold the rest. No row scrolls sideways (`inkPhoneRows`).
+import type { PdfToolId } from '../../edit/types'
+
+/** One place in the bar: a pen slot, the pen menu, a tool, the bar's [⋯], or a divider. */
+export type InkBarEntry =
+  | { readonly kind: 'preset'; readonly index: number }
+  | { readonly kind: 'penMenu' }
+  | { readonly kind: 'tool'; readonly tool: Exclude<PdfToolId, 'pen'> }
+  | { readonly kind: 'more' }
+  | { readonly kind: 'separator' }
+
+const preset = (index: number): InkBarEntry => ({ kind: 'preset', index })
+const tool = (id: Exclude<PdfToolId, 'pen'>): InkBarEntry => ({ kind: 'tool', tool: id })
+
+/** The tablet row: the scrolling part, then [Sign] and [⋯] kept at its end. */
+export const INK_BAR_TABLET: {
+  readonly items: readonly InkBarEntry[]
+  readonly trailing: readonly InkBarEntry[]
+} = {
+  items: [
+    preset(0),
+    preset(1),
+    preset(2),
+    preset(3),
+    { kind: 'penMenu' },
+    { kind: 'separator' },
+    tool('handHighlighter'),
+    tool('highlighter'),
+    tool('eraser'),
+    tool('lasso'),
+    tool('textbox'),
+  ],
+  trailing: [{ kind: 'separator' }, tool('sign'), { kind: 'more' }],
+}
+
+/** The phone bar's base row (then [More tools] at its end). */
+export const INK_BAR_PHONE_BASE: readonly InkBarEntry[] = [
+  preset(0),
+  preset(1),
+  tool('handHighlighter'),
+  tool('eraser'),
+  tool('lasso'),
+  tool('textbox'),
+]
+
+/** The phone bar's fold-out row, shown above the base row inside the same bar. */
+export const INK_BAR_PHONE_EXTRA: readonly InkBarEntry[] = [
+  preset(2),
+  preset(3),
+  { kind: 'penMenu' },
+  tool('highlighter'),
+  tool('sign'),
+  { kind: 'more' },
+]
+
+/** From this window width a tablet row shows names beside the tool icons (narrower: icons only). */
+export const INK_BAR_NAMES_MIN_PX = 1000
+
+/** Sizes of a phone bar row (ds/EditBar with the tokens): button, gap, edge padding, CSS px. */
+export const INK_BAR_GEOMETRY = {
+  /** `--m-hit`: one button. */
+  button: 48,
+  /** `--m-space-2`: between buttons, and between the scrolling part and [More tools]. */
+  gap: 8,
+  /** `--m-space-2` on each side of a row (safe-area insets come on top on notched phones). */
+  edge: 8,
+  /** `--m-space-1`: the scrolling part's end margin before [More tools]. */
+  trailingMargin: 4,
+} as const
+
+/** How many buttons fit in one row of `width` CSS px, with `trailing` kept at its end. */
+export function inkRowCapacity(width: number, trailing = 0): number {
+  const { button, gap, edge, trailingMargin } = INK_BAR_GEOMETRY
+  let room = width - 2 * edge
+  if (trailing > 0) room -= trailing * button + trailing * gap + trailingMargin
+  // n buttons take n * button + (n - 1) * gap
+  return Math.max(0, Math.floor((room + gap) / (button + gap)))
+}
+
+export interface InkPhoneRows {
+  /** The base row, before [More tools]. */
+  readonly base: readonly InkBarEntry[]
+  /** The fold-out rows, top to bottom; none scrolls sideways. */
+  readonly extraRows: readonly (readonly InkBarEntry[])[]
+}
+
+/**
+ * The phone bar for a window `width` CSS px wide: no row scrolls sideways. The base row keeps
+ * as many of its entries as fit beside [More tools]; the ones that do not fit move into the
+ * fold-out part from the end of the row (text box first, then lasso, ...), placed before the
+ * fold-out entries in their base order. The fold-out part wraps into as few rows as it needs.
+ */
+export function inkPhoneRows(width: number): InkPhoneRows {
+  const baseFits = Math.max(1, Math.min(INK_BAR_PHONE_BASE.length, inkRowCapacity(width, 1)))
+  const base = INK_BAR_PHONE_BASE.slice(0, baseFits)
+  const extra = [...INK_BAR_PHONE_BASE.slice(baseFits), ...INK_BAR_PHONE_EXTRA]
+  // as few rows as fit, filled evenly (7 entries in two rows: 4 and 3, not 6 and 1)
+  const capacity = Math.max(1, inkRowCapacity(width))
+  const rowCount = Math.ceil(extra.length / capacity)
+  const perRow = Math.ceil(extra.length / rowCount)
+  const rows: InkBarEntry[][] = []
+  for (let i = 0; i < extra.length; i += perRow) rows.push(extra.slice(i, i + perRow))
+  return { base, extraRows: rows }
+}

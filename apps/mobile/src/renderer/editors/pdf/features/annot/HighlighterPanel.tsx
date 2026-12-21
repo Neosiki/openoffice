@@ -1,18 +1,15 @@
-// The highlighter bar (spec 3.2): it takes the edit bar's place at the bottom while the
-// highlighter tool is on. Four pen slots on the left (each a markup type and a palette
-// color, drawn so the type shows), then [Memo], and [Close] at the end. Pressing the
-// chosen slot again opens a small window right above the bar to change its type and
-// color; a press outside it or Back closes it. The bar keeps one height in every state
-// and nothing of it sits over the pages (invariant I1).
-import { useEffect, useRef } from 'react'
-import { ChoiceGroup, EditBar, Swatch, iconPx, type EditBarItem } from '../../../../ds'
+// The text highlighter's window (spec 3.2, S6): the handwriting bar's [Text highlighter], pressed
+// again while it is on, opens this in the bar's window (features/ink/InkBar.tsx). Four pen
+// slots (each a markup type and a palette color, drawn so the type shows) and [Memo] on one row,
+// then the type and color of the chosen slot. The bar owns the window: a press outside it or
+// Back closes it, and nothing of it sits in the pages' flow (invariant I1).
+import { ChoiceGroup, EditBarButton, Swatch, iconPx } from '../../../../ds'
 import { MARKUP_PALETTE } from '../../../../../../../pdf/src/renderer/annotations'
 import { sameColor } from '../../../../../../../pdf/src/renderer/selection-colors'
 import type { MarkupType } from '../../../../../../../pdf/src/shared/ipc'
 import type { MobileStringKey } from '../../../../i18n/strings'
-import { useBackLayer } from '../../../../shell/backStack'
 import type { PdfFeatureContext } from '../../edit/types'
-import { IconAnnotClose, IconAnnotNote } from './icons'
+import { IconAnnotNote } from './icons'
 import type { PenSlot } from './penSlots'
 
 export const MARKUP_LABEL: Readonly<Record<MarkupType, MobileStringKey>> = {
@@ -56,77 +53,57 @@ export function SlotGlyph(props: {
   )
 }
 
-export interface HighlighterBarProps {
+export interface HighlighterPanelProps {
   readonly t: PdfFeatureContext['t']
   readonly slots: readonly PenSlot[]
   readonly selected: number
-  readonly editorOpen: boolean
   readonly memoArmed: boolean
   readonly onSlotPress: (index: number) => void
   readonly onSlotChange: (index: number, slot: PenSlot) => void
-  readonly onEditorClose: () => void
   readonly onMemoPress: () => void
-  readonly onClose: () => void
 }
 
-export function HighlighterBar(props: HighlighterBarProps) {
-  const { t, slots, selected, editorOpen, memoArmed } = props
-  const rootRef = useRef<HTMLDivElement>(null)
-  const closeEditor = useRef(props.onEditorClose)
-  closeEditor.current = props.onEditorClose
-
-  // a press anywhere outside the bar and its window closes the window; the bar's own
-  // buttons decide for themselves
-  useEffect(() => {
-    if (!editorOpen) return
-    const onPointerDown = (e: PointerEvent | MouseEvent) => {
-      const root = rootRef.current
-      if (root && e.target instanceof Node && root.contains(e.target)) return
-      closeEditor.current()
-    }
-    window.addEventListener('pointerdown', onPointerDown, true)
-    return () => window.removeEventListener('pointerdown', onPointerDown, true)
-  }, [editorOpen])
-  useBackLayer(editorOpen, () => closeEditor.current())
-
+export function HighlighterPanel(props: HighlighterPanelProps) {
+  const { t, slots, selected, memoArmed } = props
   const sample = t('pdfAnnotSlotSample')
-  const slotItems = slots.map((slot, i): EditBarItem => ({
-    id: `slot-${i}`,
-    kind: 'toggle',
-    pressed: i === selected,
-    label: t('pdfAnnotSlot', { n: i + 1, kind: t(MARKUP_LABEL[slot.kind]) }),
-    icon: <SlotGlyph kind={slot.kind} color={slot.color} sample={sample} />,
-    onPress: () => props.onSlotPress(i),
-    testId: `pdf-annot-slot-${i}`,
-  }))
-  const items: EditBarItem[] = [
-    ...slotItems,
-    { id: 'sep', kind: 'separator' },
-    {
-      id: 'memo',
-      kind: 'toggle',
-      pressed: memoArmed,
-      label: t('pdfAnnotMemo'),
-      showLabel: true,
-      icon: <IconAnnotNote size={iconPx('m')} />,
-      onPress: props.onMemoPress,
-      testId: 'pdf-annot-memo',
-    },
-  ]
-  const trailing: EditBarItem[] = [
-    {
-      id: 'close',
-      label: t('pdfAnnotCloseBar'),
-      icon: <IconAnnotClose size={iconPx('m')} />,
-      onPress: props.onClose,
-      testId: 'pdf-annot-close',
-    },
-  ]
-
   const current = slots[selected]
   return (
-    <div ref={rootRef} className="m-pdf-annot-bar" data-testid="pdf-annot-bar">
-      {editorOpen && current && (
+    <div
+      className="m-pdf-annot-panel"
+      role="group"
+      aria-label={t('pdfInkToolTextHighlighter')}
+      data-testid="pdf-annot-panel"
+    >
+      <div className="m-pdf-annot-panel-slots">
+        {slots.map((slot, i) => (
+          <EditBarButton
+            key={i}
+            item={{
+              id: `slot-${i}`,
+              kind: 'toggle',
+              pressed: i === selected,
+              label: t('pdfAnnotSlot', { n: i + 1, kind: t(MARKUP_LABEL[slot.kind]) }),
+              icon: <SlotGlyph kind={slot.kind} color={slot.color} sample={sample} />,
+              onPress: () => props.onSlotPress(i),
+              testId: `pdf-annot-slot-${i}`,
+            }}
+          />
+        ))}
+        <span className="m-pdf-annot-panel-sep" role="separator" aria-orientation="vertical" />
+        <EditBarButton
+          item={{
+            id: 'memo',
+            kind: 'toggle',
+            pressed: memoArmed,
+            label: t('pdfAnnotMemo'),
+            showLabel: true,
+            icon: <IconAnnotNote size={iconPx('m')} />,
+            onPress: props.onMemoPress,
+            testId: 'pdf-annot-memo',
+          }}
+        />
+      </div>
+      {current && (
         <div
           className="m-pdf-annot-slot-editor"
           role="group"
@@ -165,7 +142,6 @@ export function HighlighterBar(props: HighlighterBarProps) {
           </div>
         </div>
       )}
-      <EditBar label={t('pdfEditHighlighter')} items={items} trailing={trailing} />
     </div>
   )
 }

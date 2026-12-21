@@ -19,7 +19,7 @@ import {
   type AnnotListPage,
   type AnnotListRow,
 } from './annotList'
-import { MARKUP_LABEL, SlotGlyph } from './HighlighterBar'
+import { MARKUP_LABEL, SlotGlyph } from './HighlighterPanel'
 import { IconAnnotDelete, IconAnnotList, IconAnnotNote } from './icons'
 
 /** How long (ms) the place a row leads to stays marked. Tunable. */

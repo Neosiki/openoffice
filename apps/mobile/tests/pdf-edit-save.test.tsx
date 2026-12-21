@@ -861,7 +861,7 @@ describe('recovery copies', () => {
 // ── the edit bar and the feature slots ──────────────────────────────────────
 
 const barButtons = (host: HTMLElement) =>
-  [...host.querySelectorAll('[data-testid="phone-quick-toolbar"] button')].map(
+  [...host.querySelectorAll('[data-testid="pdf-ink-bar"] button')].map(
     // an icon-only toggle is named by its hidden text, others by aria-label
     (button) => button.getAttribute('aria-label') ?? button.textContent ?? '',
   )
@@ -869,34 +869,38 @@ const barButtons = (host: HTMLElement) =>
 describe('edit bar', () => {
   const t = (key: Parameters<typeof translateMobile>[1]) => translateMobile('ko', key)
 
-  it('shows exactly Pen, Highlighter, Text box, Sign and no AI slot while AI is off', async () => {
+  it('shows the handwriting bar in place of the edit toolbar, with no AI slot while AI is off', async () => {
     const { doc } = await startDoc(await textPdf(['Hello']))
     const host = mountWorkspace(doc, { aiEnabled: false })
+    expect(host.querySelector('[data-testid="phone-quick-toolbar"]')).toBeNull()
     expect(barButtons(host)).toEqual([
-      t('pdfEditPen'),
-      t('pdfEditHighlighter'),
-      t('pdfEditTextBox'),
-      t('pdfEditSign'),
+      expect.stringContaining(t('pdfInkPreset').replace('{n}', '1')),
+      expect.stringContaining(t('pdfInkPreset').replace('{n}', '2')),
+      t('pdfInkToolHandHighlighter'),
+      t('pdfInkToolEraser'),
+      t('pdfInkToolLasso'),
+      // a 390px phone has no room for [Text box] beside [More tools]: it is in the fold-out rows
+      t('pdfInkMoreTools'),
     ])
     expect(host.querySelector('[data-testid="phone-ai-open-btn"]')).toBeNull()
   })
 
-  it('puts the round AI button at the right end when AI is on', async () => {
+  it('keeps AI off the handwriting bar even when AI is on (the approved layout)', async () => {
     const { doc } = await startDoc(await textPdf(['Hello']))
     const host = mountWorkspace(doc, { aiEnabled: true })
-    const buttons = [...host.querySelectorAll('[data-testid="phone-quick-toolbar"] button')]
-    expect(buttons).toHaveLength(5)
-    expect(buttons.at(-1)!.getAttribute('data-testid')).toBe('phone-ai-open-btn')
+    expect(host.querySelector('[data-testid="pdf-ink-bar"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="phone-ai-open-btn"]')).toBeNull()
+    expect(host.querySelector('[data-testid="phone-quick-toolbar"]')).toBeNull()
   })
 
   it('shows Edit and the edit tools for a received PDF', async () => {
     const { doc } = await startDoc(await textPdf(['Hello']), { sessionOver: { writable: false } })
     expect(doc.editSession.getModel().readOnlyReason).toBeNull()
     const view = mountWorkspace(doc, { mode: 'view', canEdit: true })
-    expect(view.querySelector('[data-testid="pdf-tool-pen"]')).toBeNull()
+    expect(view.querySelector('[data-testid="pdf-ink-bar"]')).toBeNull()
     expect(view.querySelector('[data-testid="editor-mode-toggle"]')).not.toBeNull()
     const edit = mountWorkspace(doc, { mode: 'edit', canEdit: true })
-    expect(edit.querySelector('[data-testid="pdf-tool-pen"]')).not.toBeNull()
+    expect(edit.querySelector('[data-testid="pdf-ink-bar"]')).not.toBeNull()
   })
 
   it('offers undo and redo in the app bar and the frame entries in the More sheet', async () => {
@@ -1008,12 +1012,14 @@ describe('feature slots', () => {
     expect(host.querySelector('[data-testid="probe-overlay-0"]')).not.toBeNull()
     expect(host.querySelector('[data-testid="probe-stage"]')?.textContent).toBe('0')
 
-    act(() => host.querySelector<HTMLElement>('[data-testid="pdf-tool-pen"]')!.click())
+    act(() => host.querySelector<HTMLElement>('[data-testid="pdf-ink-preset-0"]')!.click())
     expect(seen.at(-1)!.toolActive).toBe(true)
     expect(seen.at(-1)!.activeTool).toBe('pen')
-    expect(host.querySelector('[data-testid="pdf-tool-pen"]')?.getAttribute('aria-pressed')).toBe(
-      'true',
-    )
+    expect(
+      host.querySelector('[data-testid="pdf-ink-preset-0"]')?.getAttribute('aria-pressed'),
+    ).toBe('true')
+    // every feature sees the handwriting state
+    expect(seen.at(-1)!.ink.preset).toEqual(seen.at(-1)!.ink.presets[0])
     expect(host.querySelector('[data-testid="probe-stage"]')?.textContent).toBe('1')
     act(() => void edit.store.undo())
     expect(host.querySelector('[data-testid="probe-stage"]')?.textContent).toBe('0')

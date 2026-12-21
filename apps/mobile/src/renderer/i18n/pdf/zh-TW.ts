@@ -10,6 +10,12 @@ import { zhTW as pages } from './parts/pages/zh-TW'
 import { zhTW as link } from './parts/link/zh-TW'
 import { zhTW as redact } from './parts/redact/zh-TW'
 import { zhTW as ai } from './parts/ai/zh-TW'
+import { zhTW as ink } from './parts/ink/zh-TW'
+import { zhTW as inkEraser } from './parts/inkEraser/zh-TW'
+import { zhTW as inkLasso } from './parts/inkLasso/zh-TW'
+import { zhTW as inkText } from './parts/inkText/zh-TW'
+import { zhTW as inkZoom } from './parts/inkZoom/zh-TW'
+import { zhTW as inkPages } from './parts/inkPages/zh-TW'
 
 // Each feature of track T2 fills its own part under ./parts; this file only joins them.
 export const zhTW = {
@@ -24,4 +30,10 @@ export const zhTW = {
   ...link,
   ...redact,
   ...ai,
+  ...ink,
+  ...inkEraser,
+  ...inkLasso,
+  ...inkText,
+  ...inkZoom,
+  ...inkPages,
 } as const satisfies Record<keyof typeof zh, string>
