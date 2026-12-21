@@ -128,6 +128,29 @@ describe('fetching', () => {
     expect(await readdir(dir)).toEqual([])
   })
 
+  it('fetches anew from nothing when what it went on from was not the right file', async () => {
+    const copy = { ...WORDS, mirror: 'https://example.com/copy' }
+    // The first place broke off after 300 bytes of something else, and does not answer now.
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'words.gguf.part'), Buffer.alloc(300))
+    const asked: string[] = []
+    const fetch: Fetch = async (url, { headers }) => {
+      const range = (headers as Record<string, string>).Range ?? ''
+      asked.push(`${url} ${range}`)
+      if (url !== copy.mirror) throw new TypeError('offline')
+      const from = Number(/bytes=(\d+)-/.exec(range)?.[1] ?? 0)
+      return new Response(new Uint8Array(wordBytes.subarray(from)), { status: from ? 206 : 200 })
+    }
+    const models = store(fetch)
+    await models.get([copy], { signal })
+    expect(asked).toEqual([
+      `${copy.url} bytes=300-`,
+      `${copy.mirror} bytes=300-`,
+      `${copy.mirror} `,
+    ])
+    expect(await models.missing([copy])).toEqual([])
+  })
+
   it('never uses another file', async () => {
     for (const other of [Buffer.alloc(wordBytes.length), Buffer.concat([wordBytes, wordBytes])]) {
       const fetch: Fetch = async () => new Response(new Uint8Array(other))

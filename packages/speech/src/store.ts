@@ -213,10 +213,8 @@ export class ModelStore {
       const places = [model.url, model.mirror].filter((url) => url !== '')
       for (const [i, url] of places.entries()) {
         try {
-          await fetchTo(part, url, model, this.fetch, going.stop.signal, tell)
-          if ((await hashOf(part, going.stop.signal)) === model.sha256) break
-          await rm(part, REMOVE)
-          throw new SpeechError('wrong-file', 'the file is not the one expected')
+          await fetchChecked(part, url, model, this.fetch, going.stop.signal, tell)
+          break
         } catch (error) {
           // A place that does not answer, or answers with another file, leaves the next to try.
           const last = i === places.length - 1
@@ -231,6 +229,34 @@ export class ModelStore {
 }
 
 const PICKED = 'picked.part'
+
+/**
+ * Fetches a model from one place and checks it. A file that went on from bytes already there and is
+ * not the right one is fetched once more from nothing: those bytes may have come from another place,
+ * or be wrong themselves, and going on from them would fail for ever.
+ */
+async function fetchChecked(
+  part: string,
+  url: string,
+  model: SpeechModel,
+  fetch: Fetch,
+  signal: AbortSignal,
+  tell: (bytes: number) => void,
+): Promise<void> {
+  for (let again = false; ; again = true) {
+    const wentOn = (await sizeOf(part)) > 0
+    try {
+      await fetchTo(part, url, model, fetch, signal, tell)
+      if ((await hashOf(part, signal)) === model.sha256) return
+      await rm(part, REMOVE)
+      throw new SpeechError('wrong-file', 'the file is not the one expected')
+    } catch (error) {
+      const wrong = error instanceof SpeechError && error.code === 'wrong-file'
+      if (!wrong || !wentOn || again) throw error
+      await rm(part, REMOVE)
+    }
+  }
+}
 
 const isTriedElsewhere = (error: unknown): boolean =>
   error instanceof SpeechError && (error.code === 'connection' || error.code === 'wrong-file')
