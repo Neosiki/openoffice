@@ -335,7 +335,7 @@ npm run test -w @genoffice/image-engine             # freshness(소스·WASM SHA
 
 ## 녹음 노트의 프로그램과 엔진 (결정 0255, 0256)
 
-녹음 노트는 설치본에서 꺼져 있다(`apps/voice/release.json`). 개발 실행에서는 켜져 있고, 프로그램과 엔진은 직접 만들어야 한다. Rust와 CMake가 필요하다. Windows에서는 Visual Studio Build Tools에 든 CMake와 Ninja를 빌드 스크립트가 찾아 쓰고, Linux에는 ALSA 헤더(`libasound2-dev`)도 있어야 한다.
+녹음 노트는 켜져 있다(`apps/voice/release.json`). 개발 실행에서는 프로그램과 엔진을 직접 만들어야 한다. Rust와 CMake가 필요하다. Windows에서는 Visual Studio Build Tools에 든 CMake와 Ninja를 빌드 스크립트가 찾아 쓰고, Linux에는 ALSA 헤더(`libasound2-dev`)도 있어야 한다.
 
 ```bash
 export PATH="$HOME/.cargo/bin:$PATH"
@@ -350,7 +350,7 @@ node apps/voice/scripts/check-sounds.mjs            # 실제 Electron에서 소�
 - **설치 프로그램의 시험은 GitHub의 Windows 기계에서만 한다.** 설치·제거 프로그램은 다른 프로그램을 끝낸다. `installer.nsh`를 고쳤으면 `windows-build.yml`을 돌려 "Install over a running app…" 단계를 본다.
 - **휴대폰.** iPhone의 녹음기는 `ci/voice-ios` 가지에 올리면 `voice-ios.yml`이 시뮬레이터에서 시험한다. 나머지는 `apps/mobile/AGENTS.md`에 있다.
 
-켤 때의 순서(저장소 주인이 정한 뒤). 1~6은 한 가지에서 함께 하고, 시험이 모두 통과한 뒤 합친다.
+켤 때의 순서(저장소 주인이 정한 뒤). 1~6은 한 가지에서 함께 하고, 시험이 모두 통과한 뒤 합친다. 2026-12-21에 이 순서로 켰다. 다시 끄려면 그 커밋들을 되돌린다.
 
 1. `apps/voice/release.json`과 `apps/mobile/voice-release.json`을 `true`로 바꾸고, `apps/shell/build/installer.nsh`의 `GENOFFICE_VOICE_RELEASED`를 켠다. 셋이 어긋나면 시험이 실패한다. 휴대폰만 켜면 "PC로 보내 옮기세요"가 없는 기능을 가리킨다.
 2. `packages/agent-core/src/skill-editors.ts`의 `SKILL_EDITORS`에 `'voice'`를 넣는다. 넣지 않으면 `packages/ui/tests/editors-skill-scope.test.ts`가 실패한다.

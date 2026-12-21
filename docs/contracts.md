@@ -333,7 +333,7 @@ draw.io 다이어그램(`.drawio`, `.dio`, `.drawio.svg`, `.drawio.png`)을 읽�
 - 에이전트 모드의 세션 서버에는 두 다이어그램 도구가 없다(도구 목록은 그대로다). 그 서버의 `open_documents`는 다이어그램 탭도 목록에 내고 `read`로 같은 글을 읽는다.
 - `open_documents`의 목록에 화이트보드 탭이 `kind: "whiteboard"`, `type: "whiteboard"`로 나온다(떼어 낸 창도 같다). 앱 안 MCP는 `read_whiteboard`(열린 화이트보드의 읽기 표)·`apply_whiteboard_ops`(연산 묶음 또는 선언형 템플릿 적용, 호출당 실행 취소 1단계)를 제공하고, `get_app_info`의 `families`에 `{ family: "whiteboard", label: "whiteboard", editor: { open: ["whiteboard", "excalidraw", "excalidraw.png", "excalidraw.svg"], save: ["whiteboard"], export: ["png", "svg", "pdf"] } }`가 있다.
 
-- **녹음 노트(배포 전, 결정 0256).** 켜진 앱에서는 `open_documents`의 목록에 `kind: "voice"`, `type: "voice note"`로 나온다. `read`의 `content`는 글, 보이는 화자 이름, 시각, 표시와 메모, 끊긴 자리이고 소리는 없다. 저장은 사람이 편집기에서만 한다(`save`와 `close`의 저장은 거절한다). 녹음 중인 탭은 닫지 못한다. 노트를 만들거나 고치는 도구는 없다. `get_app_info`의 `families`에 `{ family: "voice", label: "voice note", editor: { open: ["voicenote"], save: ["voicenote"], export: [] } }`가 있다. 설치본에서는 이 항목과 탭이 모두 없다. 터미널 명령어는 노트를 다루지 않는다.
+- **녹음 노트(결정 0256).** `open_documents`의 목록에 `kind: "voice"`, `type: "voice note"`로 나온다. `read`의 `content`는 글, 보이는 화자 이름, 시각, 표시와 메모, 끊긴 자리이고 소리는 없다. 저장은 사람이 편집기에서만 한다(`save`와 `close`의 저장은 거절한다). 녹음 중인 탭은 닫지 못한다. 노트를 만들거나 고치는 도구는 없다. `get_app_info`의 `families`에 `{ family: "voice", label: "voice note", editor: { open: ["voicenote"], save: ["voicenote"], export: [] } }`가 있다. 설치본에서는 이 항목과 탭이 모두 없다. 터미널 명령어는 노트를 다루지 않는다.
 
 ## 에이전트 스킬
 
@@ -855,7 +855,7 @@ setCharFormat({ bold: true });
 
 ## 녹음 노트 파일 (`.voicenote`, 결정 0256)
 
-배포 전이다. 설치본과 스토어 판에서는 이 형식을 열지 않는다. 형식은 정해졌고, 바꿀 때는 더하기만 한다. PC와 모바일이 같은 파일을 쓴다. 읽고 쓰는 코드는 `packages/voice-note` 하나다.
+형식은 정해졌고, 바꿀 때는 더하기만 한다. PC와 모바일이 같은 파일을 쓴다. 읽고 쓰는 코드는 `packages/voice-note` 하나다.
 
 ZIP이고, 안에 든 것은 아래와 같다.
 
