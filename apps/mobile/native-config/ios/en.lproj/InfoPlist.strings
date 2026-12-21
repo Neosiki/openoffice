@@ -1,6 +1,6 @@
-/* Home screen quick action title (T6). */
+/* Home screen quick action title. */
 "IEUM_SHORTCUT_SCAN_TITLE" = "Scan";
-/* Book camera UI strings (T13). */
+/* Book camera UI strings. */
 "ieum_book_camera_title" = "Book scan";
 "ieum_book_camera_close" = "Close";
 "ieum_book_camera_done" = "Done";

@@ -1,9 +1,9 @@
 /* Korean home screen name. Must equal productName('ko') in packages/i18n/src/product.ts. */
 "CFBundleDisplayName" = "이음오피스";
 "CFBundleName" = "이음오피스";
-/* Home screen quick action title (T6). */
+/* Home screen quick action title. */
 "IEUM_SHORTCUT_SCAN_TITLE" = "스캔";
-/* Book camera UI strings (T13). */
+/* Book camera UI strings. */
 "ieum_book_camera_title" = "책 스캔";
 "ieum_book_camera_close" = "닫기";
 "ieum_book_camera_done" = "끝내기";

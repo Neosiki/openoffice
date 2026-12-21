@@ -2,11 +2,13 @@ package com.ieumoffice.mobile.plugin
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -20,6 +22,8 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
+import android.view.OrientationEventListener
+import android.view.Surface
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -37,6 +41,7 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.TorchState
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -76,7 +81,8 @@ class BookCameraActivity : AppCompatActivity() {
         /** Result code returned when the user chooses [Import from photos] on the permission screen. */
         const val RESULT_IMPORT_PHOTOS = Activity.RESULT_FIRST_USER + 1
 
-        private const val ANALYSIS_MIN_INTERVAL_MS = 140L
+        private const val STATE_LAST_FINGERPRINT_JSON = "ieum_book_camera_last_fingerprint"
+        private const val ANALYSIS_MIN_INTERVAL_MS = BookCameraTuning.ANALYSIS_MIN_INTERVAL_MS
     }
 
     private enum class CaptureTrigger {
@@ -102,7 +108,9 @@ class BookCameraActivity : AppCompatActivity() {
 
     private val capturedCount = AtomicInteger(0)
     private val isCapturing = AtomicBoolean(false)
+    private val finishRequested = AtomicBoolean(false)
     private val storageBlocked = AtomicBoolean(false)
+    @Volatile private var pendingFinishExplicitCancel: Boolean? = null
 
     private val pageTurnTrigger = PageTurnTrigger()
     @Volatile private var lastFrameStateJson: String? = null
@@ -113,6 +121,14 @@ class BookCameraActivity : AppCompatActivity() {
     private var cameraProvider: ProcessCameraProvider? = null
     private var boundCamera: Camera? = null
     private var imageCapture: ImageCapture? = null
+    private var imageAnalysis: ImageAnalysis? = null
+
+    private var displayManager: DisplayManager? = null
+    private var displayListener: DisplayManager.DisplayListener? = null
+    private var orientationListener: OrientationEventListener? = null
+    @Volatile private var displayRotation: Int = Surface.ROTATION_0
+    @Volatile private var sensorRotation: Int? = null
+    @Volatile private var currentTargetRotation: Int = Surface.ROTATION_0
 
     private var intervalRunning: Boolean = false
     private var intervalPaused: Boolean = false
@@ -191,6 +207,9 @@ class BookCameraActivity : AppCompatActivity() {
         }
         incomingDir = File(incomingPath)
         captureWriter = AtomicCaptureWriter(incomingDir)
+        // Restore committed count from incoming/ so dark-mode or locale recreation never resets to 0.
+        capturedCount.set(captureWriter.countCompletedShots())
+        lastFingerprintJson = savedInstanceState?.getString(STATE_LAST_FINGERPRINT_JSON)
 
         val fallback = BookCameraSettingsState(
             layout = BookCameraSettingsState.normalizeLayout(intent.getStringExtra(EXTRA_INIT_LAYOUT)),
@@ -212,6 +231,7 @@ class BookCameraActivity : AppCompatActivity() {
         buildViews()
         setContentView(rootFrame)
         applyWindowInsets()
+        setupRotationTrackers()
         refreshAllControls()
 
         onBackPressedDispatcher.addCallback(
@@ -232,29 +252,150 @@ class BookCameraActivity : AppCompatActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        lastFingerprintJson?.let { outState.putString(STATE_LAST_FINGERPRINT_JSON, it) }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applySystemBarAppearance()
+        refreshDisplayRotationAndTargets()
+    }
+
     override fun onResume() {
         super.onResume()
+        orientationListener?.enable()
+        refreshDisplayRotationAndTargets()
         if (showingPermissionDenied && hasCameraPermission()) {
             showCameraUiAndStart()
+        } else if (!showingPermissionDenied && boundCamera != null) {
+            syncTorchOnResume()
         }
     }
 
     override fun onPause() {
         super.onPause()
+        orientationListener?.disable()
         if (intervalRunning && !intervalPaused) {
             pauseIntervalCapture()
         }
-        setTorchEnabled(false)
+        setTorchEnabled(false, syncUiOnFailure = false)
     }
 
     override fun onDestroy() {
         stopIntervalCapture()
+        teardownRotationTrackers()
         mainHandler.removeCallbacksAndMessages(null)
-        setTorchEnabled(false)
+        setTorchEnabled(false, syncUiOnFailure = false)
         cameraProvider?.unbindAll()
         analysisExecutor.shutdownNow()
         captureExecutor.shutdown()
         super.onDestroy()
+    }
+
+    private fun setupRotationTrackers() {
+        displayRotation = queryDisplayRotation()
+        currentTargetRotation = resolveEffectiveTargetRotation()
+
+        val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        displayManager = dm
+        if (dm != null) {
+            val listener = object : DisplayManager.DisplayListener {
+                override fun onDisplayAdded(displayId: Int) = Unit
+                override fun onDisplayRemoved(displayId: Int) = Unit
+                override fun onDisplayChanged(displayId: Int) {
+                    refreshDisplayRotationAndTargets()
+                }
+            }
+            displayListener = listener
+            dm.registerDisplayListener(listener, mainHandler)
+        }
+
+        val listener = object : OrientationEventListener(this) {
+            override fun onOrientationChanged(orientation: Int) {
+                if (orientation == ORIENTATION_UNKNOWN) return
+                val mapped = when (orientation) {
+                    in 45 until 135 -> Surface.ROTATION_270
+                    in 135 until 225 -> Surface.ROTATION_180
+                    in 225 until 315 -> Surface.ROTATION_90
+                    else -> Surface.ROTATION_0
+                }
+                if (sensorRotation != mapped) {
+                    sensorRotation = mapped
+                    updateTargetRotations()
+                }
+            }
+        }
+        if (listener.canDetectOrientation()) {
+            orientationListener = listener
+            listener.enable()
+        }
+    }
+
+    private fun teardownRotationTrackers() {
+        orientationListener?.disable()
+        orientationListener = null
+        val dm = displayManager
+        val listener = displayListener
+        if (dm != null && listener != null) {
+            dm.unregisterDisplayListener(listener)
+        }
+        displayListener = null
+        displayManager = null
+    }
+
+    private fun queryDisplayRotation(): Int {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display?.rotation ?: Surface.ROTATION_0
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay?.rotation ?: Surface.ROTATION_0
+            }
+        } catch (_: Exception) {
+            Surface.ROTATION_0
+        }
+    }
+
+    private fun isAutoRotateEnabled(): Boolean {
+        return try {
+            Settings.System.getInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, 1) != 0
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    private fun resolveEffectiveTargetRotation(): Int {
+        // When the display itself is rotated (auto-rotate on, tablet landscape, or explicit user
+        // rotation), follow the display. When rotation lock keeps the display at ROTATION_0, follow
+        // the physical orientation sensor so landscape book captures are still upright.
+        val disp = displayRotation
+        if (disp != Surface.ROTATION_0 || isAutoRotateEnabled()) {
+            return disp
+        }
+        return sensorRotation ?: disp
+    }
+
+    private fun refreshDisplayRotationAndTargets() {
+        val nextDisplay = queryDisplayRotation()
+        val displayChanged = nextDisplay != displayRotation
+        displayRotation = nextDisplay
+        updateTargetRotations(forceOverlayReset = displayChanged)
+    }
+
+    private fun updateTargetRotations(forceOverlayReset: Boolean = false) {
+        val nextTarget = resolveEffectiveTargetRotation()
+        val targetChanged = nextTarget != currentTargetRotation
+        currentTargetRotation = nextTarget
+        imageCapture?.targetRotation = nextTarget
+        imageAnalysis?.targetRotation = nextTarget
+        if (targetChanged || forceOverlayReset) {
+            lastFrameStateJson = null
+            if (::overlayView.isInitialized) {
+                overlayView.clearDetection()
+            }
+        }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
@@ -550,7 +691,7 @@ class BookCameraActivity : AppCompatActivity() {
             expandedChoice = ExpandedChoice.NONE
             settings = settings.copy(flash = !settings.flash)
             // Flash is intentionally never persisted (spec section 5.2).
-            applyFlashToCamera()
+            applyFlashToCamera(syncUiOnFailure = true)
             refreshAllControls()
         }
 
@@ -830,16 +971,29 @@ class BookCameraActivity : AppCompatActivity() {
                         }
                     }
 
+                    displayRotation = queryDisplayRotation()
+                    val initialRotation = resolveEffectiveTargetRotation()
+                    currentTargetRotation = initialRotation
+
                     val preview = Preview.Builder().build().also {
                         it.surfaceProvider = previewView.surfaceProvider
                     }
 
                     val captureResolution = ResolutionSelector.Builder()
-                        .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+                        .setResolutionStrategy(
+                            ResolutionStrategy(
+                                BookCameraTuning.TARGET_CAPTURE_SIZE,
+                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER,
+                            ),
+                        )
+                        .setResolutionFilter { supportedSizes, _ ->
+                            BookCameraTuning.filterCaptureSizes(supportedSizes)
+                        }
                         .build()
                     val capture = ImageCapture.Builder()
                         .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                         .setResolutionSelector(captureResolution)
+                        .setTargetRotation(initialRotation)
                         .setFlashMode(
                             if (settings.flash) ImageCapture.FLASH_MODE_ON
                             else ImageCapture.FLASH_MODE_OFF,
@@ -857,6 +1011,7 @@ class BookCameraActivity : AppCompatActivity() {
                     val analysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .setResolutionSelector(analysisResolution)
+                        .setTargetRotation(initialRotation)
                         .build()
                     analysis.setAnalyzer(analysisExecutor) { proxy ->
                         analyzePreviewFrame(proxy)
@@ -866,7 +1021,8 @@ class BookCameraActivity : AppCompatActivity() {
                     val camera = provider.bindToLifecycle(this, selector, preview, capture, analysis)
                     boundCamera = camera
                     imageCapture = capture
-                    applyFlashToCamera()
+                    imageAnalysis = analysis
+                    applyFlashToCamera(syncUiOnFailure = true)
                 } catch (err: Exception) {
                     Log.w(SCAN_LOG_TAG, "failed to bind CameraX use cases", err)
                     showAlertBanner(
@@ -879,24 +1035,64 @@ class BookCameraActivity : AppCompatActivity() {
         )
     }
 
-    private fun applyFlashToCamera() {
+    private fun syncTorchOnResume() {
+        applyFlashToCamera(syncUiOnFailure = true)
+        refreshSettingChips()
+    }
+
+    private fun applyFlashToCamera(syncUiOnFailure: Boolean = false) {
         imageCapture?.flashMode = if (settings.flash) {
             ImageCapture.FLASH_MODE_ON
         } else {
             ImageCapture.FLASH_MODE_OFF
         }
-        setTorchEnabled(settings.flash)
+        setTorchEnabled(settings.flash, syncUiOnFailure = syncUiOnFailure)
     }
 
-    private fun setTorchEnabled(enabled: Boolean) {
+    private fun setTorchEnabled(enabled: Boolean, syncUiOnFailure: Boolean = false) {
         val cam = boundCamera ?: return
-        if (cam.cameraInfo.hasFlashUnit()) {
-            try {
-                cam.cameraControl.enableTorch(enabled)
-            } catch (_: Exception) {
-                // Ignore torch toggle failures on devices without torch control.
+        if (!cam.cameraInfo.hasFlashUnit()) {
+            if (enabled && syncUiOnFailure) {
+                syncFlashStateToActual(false)
+            }
+            return
+        }
+        try {
+            val future = cam.cameraControl.enableTorch(enabled)
+            if (syncUiOnFailure) {
+                future.addListener(
+                    {
+                        try {
+                            future.get()
+                            val actualOn = cam.cameraInfo.torchState.value == TorchState.ON
+                            if (settings.flash != actualOn) {
+                                syncFlashStateToActual(actualOn)
+                            }
+                        } catch (_: Exception) {
+                            val actualOn = cam.cameraInfo.torchState.value == TorchState.ON
+                            syncFlashStateToActual(actualOn)
+                        }
+                    },
+                    ContextCompat.getMainExecutor(this),
+                )
+            }
+        } catch (_: Exception) {
+            if (syncUiOnFailure) {
+                syncFlashStateToActual(false)
             }
         }
+    }
+
+    private fun syncFlashStateToActual(actualOn: Boolean) {
+        if (isFinishing || isDestroyed) return
+        if (settings.flash == actualOn) return
+        settings = settings.copy(flash = actualOn)
+        imageCapture?.flashMode = if (actualOn) {
+            ImageCapture.FLASH_MODE_ON
+        } else {
+            ImageCapture.FLASH_MODE_OFF
+        }
+        refreshSettingChips()
     }
 
     private fun analyzePreviewFrame(proxy: androidx.camera.core.ImageProxy) {
@@ -904,6 +1100,15 @@ class BookCameraActivity : AppCompatActivity() {
             val nowMs = SystemClock.elapsedRealtime()
             if (nowMs - lastAnalysisMs < ANALYSIS_MIN_INTERVAL_MS) return
             lastAnalysisMs = nowMs
+
+            val cam = boundCamera
+            val analysisRotDeg = ((proxy.imageInfo.rotationDegrees % 360) + 360) % 360
+            val previewRotDeg = try {
+                cam?.cameraInfo?.getSensorRotationDegrees(displayRotation) ?: analysisRotDeg
+            } catch (_: Exception) {
+                analysisRotDeg
+            }
+            val cwDelta = ((previewRotDeg - analysisRotDeg) % 360 + 360) % 360
 
             val rgb = ImageProxyRgbConverter.toUprightRgb(proxy) ?: return
             val layoutHint = when (settings.layout) {
@@ -926,6 +1131,7 @@ class BookCameraActivity : AppCompatActivity() {
                 settings.captureMode == BookCameraSettingsState.MODE_PAGE_TURN &&
                     !storageBlocked.get() &&
                     !isCapturing.get() &&
+                    !finishRequested.get() &&
                     pageTurnTrigger.onFrame(det, nowMs)
 
             mainHandler.post {
@@ -936,6 +1142,7 @@ class BookCameraActivity : AppCompatActivity() {
                     ready = det.guidance == "ready",
                     frameWidth = rgb.width,
                     frameHeight = rgb.height,
+                    rotationDeltaDegrees = cwDelta,
                 )
                 updateGuidanceUi()
                 if (shouldAutoCapture) {
@@ -950,7 +1157,7 @@ class BookCameraActivity : AppCompatActivity() {
     }
 
     private fun triggerCapture(trigger: CaptureTrigger) {
-        if (showingPermissionDenied || isFinishing || isDestroyed) return
+        if (showingPermissionDenied || isFinishing || isDestroyed || finishRequested.get()) return
         val capture = imageCapture ?: return
         if (!isCapturing.compareAndSet(false, true)) return
 
@@ -972,11 +1179,17 @@ class BookCameraActivity : AppCompatActivity() {
             pageTurnTrigger.onManualCapture(SystemClock.elapsedRealtime())
         }
 
+        // Ensure ImageCapture uses the latest target rotation right before taking the picture.
+        val rotationForShot = resolveEffectiveTargetRotation()
+        currentTargetRotation = rotationForShot
+        capture.targetRotation = rotationForShot
+
         val currentSettings = settings
         val liveSnapshot = latestLiveDetection
         val slot = captureWriter.allocateSlot()
 
         mainHandler.post {
+            refreshTopBar()
             performCaptureHaptic()
             overlayView.triggerCaptureFlash()
         }
@@ -988,36 +1201,45 @@ class BookCameraActivity : AppCompatActivity() {
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                     try {
-                        val jpegBytes = if (slot.tempJpeg.isFile) slot.tempJpeg.readBytes() else ByteArray(0)
-                        if (jpegBytes.isEmpty()) {
+                        if (!slot.tempJpeg.isFile || slot.tempJpeg.length() <= 0L) {
                             captureWriter.cleanupTemp(slot)
                             return
                         }
 
+                        // Decode once into a downscaled upright RGB frame for both auto-layout and
+                        // duplicate checks instead of decoding the full-resolution JPEG twice.
+                        val analysisRgb = CaptureImageDecoder.decodeDownscaledUprightRgb(slot.tempJpeg)
+
                         // Resolve auto layout into concrete "single" or "spread" per spec section 3 & 5.
                         val (resolvedLayout, splitLine) = resolveLayoutForCapture(
-                            jpegBytes = jpegBytes,
+                            analysisRgb = analysisRgb,
                             selectedLayout = currentSettings.layout,
                             liveDetection = liveSnapshot,
                         )
 
-                        // Duplicate detection applies to page-turn & interval modes (spec section 11).
-                        val currentFpJson = ScanEngineJson.parseFingerprintDataJson(
-                            ScanEngineNative.pageFingerprintEncoded(jpegBytes),
-                        )
+                        // Duplicate badge applies only when this shot was triggered automatically
+                        // (page-turn auto or interval auto), not on manual shutter/tap/volume shots.
+                        val currentFpJson = if (analysisRgb != null) {
+                            ScanEngineJson.parseFingerprintDataJson(
+                                ScanEngineNative.pageFingerprintRgb(
+                                    analysisRgb.bytes,
+                                    analysisRgb.width,
+                                    analysisRgb.height,
+                                ),
+                            )
+                        } else {
+                            null
+                        }
                         val prevFpJson = lastFingerprintJson
-                        val checkDuplicate =
-                            currentSettings.captureMode == BookCameraSettingsState.MODE_PAGE_TURN ||
-                                currentSettings.captureMode == BookCameraSettingsState.MODE_INTERVAL
-                        val possibleDuplicate = if (checkDuplicate && prevFpJson != null && currentFpJson != null) {
+                        val isAutoTrigger =
+                            trigger == CaptureTrigger.AUTO_PAGE_TURN ||
+                                trigger == CaptureTrigger.AUTO_INTERVAL
+                        val possibleDuplicate = if (isAutoTrigger && prevFpJson != null && currentFpJson != null) {
                             ScanEngineJson.parseIsPossibleDuplicate(
                                 ScanEngineNative.comparePageFingerprints(prevFpJson, currentFpJson),
                             )
                         } else {
                             false
-                        }
-                        if (currentFpJson != null) {
-                            lastFingerprintJson = currentFpJson
                         }
 
                         val metaJson = CaptureMetadataBuilder.buildSidecarJson(
@@ -1028,7 +1250,10 @@ class BookCameraActivity : AppCompatActivity() {
                             possibleDuplicate = possibleDuplicate,
                         )
                         if (captureWriter.commit(slot, metaJson)) {
-                            capturedCount.incrementAndGet()
+                            if (currentFpJson != null) {
+                                lastFingerprintJson = currentFpJson
+                            }
+                            capturedCount.set(captureWriter.countCompletedShots())
                             mainHandler.post {
                                 if (!isFinishing && !isDestroyed) {
                                     refreshTopBar()
@@ -1040,21 +1265,34 @@ class BookCameraActivity : AppCompatActivity() {
                         Log.w(SCAN_LOG_TAG, "failed to finalize captured book page", err)
                         captureWriter.cleanupTemp(slot)
                     } finally {
-                        isCapturing.set(false)
+                        onCaptureSettled()
                     }
                 }
 
                 override fun onError(exception: ImageCaptureException) {
                     Log.w(SCAN_LOG_TAG, "CameraX capture failed", exception)
                     captureWriter.cleanupTemp(slot)
-                    isCapturing.set(false)
+                    onCaptureSettled()
                 }
             },
         )
     }
 
+    private fun onCaptureSettled() {
+        isCapturing.set(false)
+        mainHandler.post {
+            val pendingCancel = pendingFinishExplicitCancel
+            if (finishRequested.get() && pendingCancel != null) {
+                pendingFinishExplicitCancel = null
+                completeFinish(pendingCancel)
+            } else if (!isFinishing && !isDestroyed) {
+                refreshTopBar()
+            }
+        }
+    }
+
     private fun resolveLayoutForCapture(
-        jpegBytes: ByteArray,
+        analysisRgb: RgbFrame?,
         selectedLayout: String,
         liveDetection: LivePreviewResult?,
     ): Pair<String, NormalizedSpine?> {
@@ -1063,9 +1301,17 @@ class BookCameraActivity : AppCompatActivity() {
             BookCameraSettingsState.LAYOUT_SPREAD ->
                 BookCameraSettingsState.LAYOUT_SPREAD to liveDetection?.spine
             else -> {
-                val classified = ScanEngineJson.parseClassifyLayout(
-                    ScanEngineNative.classifyPageLayoutEncoded(jpegBytes),
-                )
+                val classified = if (analysisRgb != null) {
+                    ScanEngineJson.parseClassifyLayout(
+                        ScanEngineNative.classifyPageLayoutRgb(
+                            analysisRgb.bytes,
+                            analysisRgb.width,
+                            analysisRgb.height,
+                        ),
+                    )
+                } else {
+                    null
+                }
                 if (classified != null) {
                     classified.layout to classified.spine
                 } else {
@@ -1135,6 +1381,9 @@ class BookCameraActivity : AppCompatActivity() {
         val count = capturedCount.get()
         countText.text = getString(R.string.ieum_book_camera_captured_count, count)
         val hasShots = count > 0
+        val busy = isCapturing.get() || finishRequested.get()
+        doneButton.isEnabled = !busy
+        doneButton.alpha = if (busy) 0.5f else 1f
         doneButton.setTextColor(
             tokenColor(if (hasShots) R.color.ieum_token_on_primary else R.color.ieum_token_text_primary),
         )
@@ -1370,7 +1619,21 @@ class BookCameraActivity : AppCompatActivity() {
     }
 
     private fun finishWithCaptures(explicitCancel: Boolean) {
-        val count = capturedCount.get()
+        if (!finishRequested.compareAndSet(false, true)) return
+        stopIntervalCapture()
+        if (isCapturing.get()) {
+            // Wait for the in-flight capture and atomic sidecar commit to complete before finishing.
+            pendingFinishExplicitCancel = explicitCancel
+            refreshTopBar()
+            return
+        }
+        completeFinish(explicitCancel)
+    }
+
+    private fun completeFinish(explicitCancel: Boolean) {
+        if (isFinishing || isDestroyed) return
+        val count = captureWriter.countCompletedShots()
+        capturedCount.set(count)
         val data = Intent().apply {
             putExtra(EXTRA_CAPTURED_COUNT, count)
             putExtra(EXTRA_CANCELLED, if (count > 0) false else explicitCancel)

@@ -163,7 +163,7 @@ function applyV2TestLabel(androidAppDir, enabled) {
     writeFileSync(join(valuesDir, 'strings.xml'), V2_TEST_STRINGS, 'utf8')
   }
   // Keep static app-icon shortcuts pointing at the side-by-side v2 test applicationId
-  // while leaving android:targetClass on the unchanged Kotlin namespace (com.ieumoffice.mobile).
+  // while leaving android:targetClass on the unchanged com.ieumoffice.mobile.plugin trampoline.
   const shortcutsSrc = join(NATIVE_CONFIG, 'android', 'res', 'xml', 'ieum_shortcuts.xml')
   if (existsSync(shortcutsSrc)) {
     const overlayXmlDir = join(overlayDir, 'res', 'xml')

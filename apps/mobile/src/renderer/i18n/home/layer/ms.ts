@@ -22,7 +22,7 @@ export const ms = {
   homeAccessFoldersBody: 'Tab Folder hanya memaparkan folder yang anda pautkan.',
   homeAccessCamera: 'Kamera',
   homeAccessCameraAndroid:
-    'Dalam mod halaman tunggal Imbas Dokumen, pengimbas Google menggunakan kamera pada skrinnya sendiri. Apabila anda menggunakan mod buku buat kali pertama, GenOffice meminta kebenaran kamera. Foto yang diambil tidak pernah keluar daripada peranti anda.',
+    'Apabila mengimbas dengan [Dokumen], pengimbas Google menggunakan kamera pada skrinnya sendiri. Apabila anda menggunakan [Buku] buat kali pertama, GenOffice meminta kebenaran kamera. Foto yang diambil tidak pernah keluar daripada peranti anda.',
   homeAccessCameraIos:
     'Kamera digunakan apabila anda mengimbas dokumen. iOS mungkin meminta kebenaran kamera pada imbasan pertama. Foto yang diambil tidak pernah keluar daripada peranti anda.',
   homeAccessCameraBody: 'Kamera digunakan apabila anda mengimbas dokumen.',

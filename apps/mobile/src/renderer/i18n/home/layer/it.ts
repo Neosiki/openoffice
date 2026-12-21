@@ -22,7 +22,7 @@ export const it = {
   homeAccessFoldersBody: 'La scheda Cartelle mostra solo le cartelle che colleghi.',
   homeAccessCamera: 'Fotocamera',
   homeAccessCameraAndroid:
-    'Nella modalità pagina singola della scansione documenti, lo scanner di Google usa la fotocamera nella sua schermata. La prima volta che usi la modalità libro, GenOffice chiede l’autorizzazione alla fotocamera. Le foto scattate non lasciano mai il tuo dispositivo.',
+    'Quando acquisisci con [Documento], lo scanner di Google usa la fotocamera nella sua schermata. La prima volta che usi [Libro], GenOffice chiede l’autorizzazione alla fotocamera. Le foto scattate non lasciano mai il tuo dispositivo.',
   homeAccessCameraIos:
     'La fotocamera viene usata quando scansioni documenti. iOS può chiedere l’autorizzazione alla fotocamera alla prima scansione. Le foto scattate non lasciano mai il tuo dispositivo.',
   homeAccessCameraBody: 'La fotocamera viene usata per scansionare i documenti.',

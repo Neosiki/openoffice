@@ -150,6 +150,9 @@ describe('T6 app icon scan shortcuts native config', () => {
     )
     expect(shortcutsXml).toContain('android:shortcutId="ieum_scan"')
     expect(shortcutsXml).toContain('android:action="com.ieumoffice.mobile.action.SCAN"')
+    expect(shortcutsXml).toContain(
+      'android:targetClass="com.ieumoffice.mobile.plugin.ScanShortcutActivity"',
+    )
     expect(shortcutsXml).toContain('android:shortcutShortLabel="@string/ieum_shortcut_scan_short"')
     expect(shortcutsXml).toContain('android:shortcutLongLabel="@string/ieum_shortcut_scan_long"')
     expect(shortcutsXml).toContain('android:icon="@drawable/ic_shortcut_scan"')
@@ -248,7 +251,7 @@ describe('T6 app icon scan shortcuts native config', () => {
     }
 
     // Side-by-side v2 test app overrides targetPackage in its overlay shortcuts xml while
-    // keeping targetClass on the unchanged com.ieumoffice.mobile Kotlin namespace.
+    // keeping targetClass on the unchanged com.ieumoffice.mobile.plugin trampoline class.
     process.env.IEUM_ANDROID_V2_TEST = '1'
     writeFileSync(join(tmp, 'android', 'app', 'build.gradle.kts'), 'android {\n}\n', 'utf8')
     expect(applyAndroidConfig(tmp).applied).toBe(true)
@@ -258,10 +261,38 @@ describe('T6 app icon scan shortcuts native config', () => {
     )
     expect(v2Shortcuts).toContain('android:targetPackage="com.ieumoffice.mobile.v2test"')
     expect(v2Shortcuts).not.toContain('android:targetPackage="com.ieumoffice.mobile"')
-    expect(v2Shortcuts).toContain('android:targetClass="com.ieumoffice.mobile.MainActivity"')
+    expect(v2Shortcuts).toContain(
+      'android:targetClass="com.ieumoffice.mobile.plugin.ScanShortcutActivity"',
+    )
   })
 
-  it('wires scan shortcut delivery in IeumFilePlugin.kt and IeumFilePlugin.swift', () => {
+  it('wires scan shortcut delivery via transparent trampoline Activity in Android and quick actions in iOS', () => {
+    const manifest = readFileSync(join(PLUGIN_ROOT, 'android/src/main/AndroidManifest.xml'), 'utf8')
+    expect(manifest).toMatch(
+      /<activity[\s\S]*?com\.ieumoffice\.mobile\.plugin\.ScanShortcutActivity[\s\S]*?android:exported="true"[\s\S]*?\/>/,
+    )
+    expect(manifest).toMatch(
+      /<activity[\s\S]*?ScanShortcutActivity[\s\S]*?android:taskAffinity=""[\s\S]*?\/>/,
+    )
+    expect(manifest).toMatch(
+      /<activity[\s\S]*?ScanShortcutActivity[\s\S]*?android:excludeFromRecents="true"[\s\S]*?\/>/,
+    )
+    expect(manifest).toMatch(
+      /<activity[\s\S]*?ScanShortcutActivity[\s\S]*?android:noHistory="true"[\s\S]*?\/>/,
+    )
+
+    const trampolinePath = join(
+      PLUGIN_ROOT,
+      'android/src/main/java/com/ieumoffice/mobile/plugin/ScanShortcutActivity.kt',
+    )
+    expect(existsSync(trampolinePath), `missing ${trampolinePath}`).toBe(true)
+    const trampolineKt = readFileSync(trampolinePath, 'utf8')
+    const trampolineCode = trampolineKt.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
+    expect(trampolineCode).toContain('com.ieumoffice.mobile.MainActivity')
+    expect(trampolineCode).toContain('Intent.FLAG_ACTIVITY_NEW_TASK')
+    expect(trampolineCode).not.toContain('FLAG_ACTIVITY_CLEAR_TASK')
+    expect(trampolineCode).not.toContain('FLAG_ACTIVITY_CLEAR_TOP')
+
     const kt = readFileSync(
       join(PLUGIN_ROOT, 'android/src/main/java/com/ieumoffice/mobile/plugin/IeumFilePlugin.kt'),
       'utf8',

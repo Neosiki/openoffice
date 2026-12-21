@@ -23,7 +23,7 @@ export const nl = {
   homeAccessFoldersBody: 'Het tabblad Mappen toont alleen de mappen die je koppelt.',
   homeAccessCamera: 'Camera',
   homeAccessCameraAndroid:
-    'In de modus voor losse pagina’s van Documenten scannen gebruikt de Google-scanner de camera in zijn eigen scherm. Wanneer je de boekmodus voor het eerst gebruikt, vraagt GenOffice om cameratoestemming. Gemaakte foto’s verlaten je apparaat niet.',
+    'Wanneer je scant met [Document], gebruikt de Google-scanner de camera in zijn eigen scherm. Wanneer je [Boek] voor het eerst gebruikt, vraagt GenOffice om cameratoestemming. Gemaakte foto’s verlaten je apparaat niet.',
   homeAccessCameraIos:
     'De camera wordt gebruikt wanneer je documenten scant. iOS kan bij de eerste scan om cameratoestemming vragen. Gemaakte foto’s verlaten je apparaat niet.',
   homeAccessCameraBody: 'De camera wordt gebruikt om documenten te scannen.',

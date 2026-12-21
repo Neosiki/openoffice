@@ -1,7 +1,40 @@
 import CoreGraphics
+import CoreMedia
 import CoreVideo
 import Darwin
 import Foundation
+import ImageIO
+
+/// Centralized tunable parameters for iOS book camera capture and on-device analysis
+/// (spec section 14).
+internal enum BookCameraTuning {
+    /// Cap still-capture resolution around 12 MP (covers standard 4032x3024 sensors while avoiding 48 MP).
+    static let maxCapturePixels: Int64 = 12_500_000
+
+    /// Long-edge pixel cap for single-pass downscaled decode used by layout and duplicate checks.
+    static let captureAnalysisMaxLongSide: Int = 1024
+
+    /// Long-edge pixel cap for real-time live preview frame analysis.
+    static let livePreviewMaxLongSide: Int = 320
+
+    /// Minimum interval between live preview frame analyses (ms).
+    static let analysisMinIntervalMs: Int64 = 140
+
+    /// Picks the highest supported photo dimensions at or below `maxCapturePixels`, falling back
+    /// to the smallest reported dimensions if every option exceeds the cap.
+    static func selectMaxPhotoDimensions(from supported: [CMVideoDimensions]) -> CMVideoDimensions? {
+        guard !supported.isEmpty else { return nil }
+        let withinCap = supported.filter { Int64($0.width) * Int64($0.height) <= maxCapturePixels }
+        if let bestWithin = withinCap.max(by: {
+            Int64($0.width) * Int64($0.height) < Int64($1.width) * Int64($1.height)
+        }) {
+            return bestWithin
+        }
+        return supported.min(by: {
+            Int64($0.width) * Int64($0.height) < Int64($1.width) * Int64($1.height)
+        })
+    }
+}
 
 internal struct BookCameraNormalizedPoint {
     let x: CGFloat
@@ -442,6 +475,11 @@ internal final class BookCameraAtomicCaptureWriter {
         try? FileManager.default.removeItem(at: slot.tempMeta)
     }
 
+    /// Counts completed `shot-NNNN.(jpg|jpeg|png)` captures currently committed in `incoming/`.
+    func countCompletedShots() -> Int {
+        return Self.countCompletedShots(in: incomingDir)
+    }
+
     private func ensureIncomingDir() {
         let fm = FileManager.default
         if !fm.fileExists(atPath: incomingDir.path) {
@@ -490,6 +528,23 @@ internal final class BookCameraAtomicCaptureWriter {
         }
     }
 
+    private static func countCompletedShots(in dir: URL) -> Int {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path),
+              let regex = shotRegex
+        else {
+            return 0
+        }
+        var count = 0
+        for name in names {
+            let ns = name as NSString
+            let range = NSRange(location: 0, length: ns.length)
+            if regex.firstMatch(in: name, options: [], range: range) != nil {
+                count += 1
+            }
+        }
+        return count
+    }
+
     private static func scanStartingIndex(in dir: URL) -> Int {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path),
               let regex = shotRegex
@@ -514,10 +569,80 @@ internal final class BookCameraAtomicCaptureWriter {
     }
 }
 
+/// Decodes a captured JPEG once into a downscaled, EXIF-upright packed 8-bit RGB buffer so
+/// auto-layout classification and duplicate fingerprinting share a single lightweight decode instead
+/// of decoding a full-resolution photo twice.
+internal enum BookCameraImageDecoder {
+    static func decodeDownscaledUprightRgb(
+        jpegData: Data,
+        maxLongSide: Int = BookCameraTuning.captureAnalysisMaxLongSide
+    ) -> BookCameraRgbFrame? {
+        guard !jpegData.isEmpty, maxLongSide > 0,
+              let source = CGImageSourceCreateWithData(jpegData as CFData, nil)
+        else {
+            return nil
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxLongSide,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        let width = cgImage.width
+        let height = cgImage.height
+        guard width > 0, height > 0 else { return nil }
+
+        let bytesPerRow = width * 4
+        var rgba = Data(count: height * bytesPerRow)
+        let rendered: Bool = rgba.withUnsafeMutableBytes { rawBuf in
+            guard let base = rawBuf.baseAddress else { return false }
+            let colorSpace = CGColorSpaceCreateDeviceRGB()
+            let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+            guard let ctx = CGContext(
+                data: base,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: bytesPerRow,
+                space: colorSpace,
+                bitmapInfo: bitmapInfo
+            ) else {
+                return false
+            }
+            ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard rendered else { return nil }
+
+        var rgb = Data(count: width * height * 3)
+        rgba.withUnsafeBytes { srcRaw in
+            rgb.withUnsafeMutableBytes { dstRaw in
+                guard let src = srcRaw.bindMemory(to: UInt8.self).baseAddress,
+                      let dst = dstRaw.bindMemory(to: UInt8.self).baseAddress
+                else { return }
+                let pixelCount = width * height
+                var s = 0
+                var d = 0
+                for _ in 0..<pixelCount {
+                    dst[d] = src[s]
+                    dst[d + 1] = src[s + 1]
+                    dst[d + 2] = src[s + 2]
+                    s += 4
+                    d += 3
+                }
+            }
+        }
+        return BookCameraRgbFrame(data: rgb, width: width, height: height)
+    }
+}
+
 /// Converts a 32-bit BGRA `CVPixelBuffer` from `AVCaptureVideoDataOutput` into a downscaled
 /// upright packed 8-bit RGB buffer for `ScanEngineBridge.detectLivePreviewRgb`.
 internal enum BookCameraPixelBufferConverter {
-    private static let maxPreviewLongSide = 320
+    private static let maxPreviewLongSide = BookCameraTuning.livePreviewMaxLongSide
 
     static func toRgbFrame(pixelBuffer: CVPixelBuffer) -> BookCameraRgbFrame? {
         guard CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_32BGRA else {

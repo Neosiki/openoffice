@@ -9,6 +9,6 @@
         <intent
             android:action="com.ieumoffice.mobile.action.SCAN"
             android:targetPackage="com.ieumoffice.mobile"
-            android:targetClass="com.ieumoffice.mobile.MainActivity" />
+            android:targetClass="com.ieumoffice.mobile.plugin.ScanShortcutActivity" />
     </shortcut>
 </shortcuts>

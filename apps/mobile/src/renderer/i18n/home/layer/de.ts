@@ -23,7 +23,7 @@ export const de = {
   homeAccessFoldersBody: 'Unter „Ordner“ erscheinen nur Ordner, die du verknüpfst.',
   homeAccessCamera: 'Kamera',
   homeAccessCameraAndroid:
-    'Im Einzelseitenmodus des Dokumentenscanners verwendet der Google-Scanner die Kamera in seiner eigenen Ansicht. Wenn du den Buchmodus zum ersten Mal nutzt, fragt GenOffice nach der Kameraberechtigung. Aufgenommene Fotos verlassen dein Gerät nicht.',
+    'Beim Scannen mit [Dokument] verwendet der Google-Scanner die Kamera in seiner eigenen Ansicht. Wenn du [Buch] zum ersten Mal nutzt, fragt GenOffice nach der Kameraberechtigung. Aufgenommene Fotos verlassen dein Gerät nicht.',
   homeAccessCameraIos:
     'Beim Scannen von Dokumenten wird die Kamera verwendet. Beim ersten Scan kann iOS nach deiner Erlaubnis für die Kamera fragen. Aufgenommene Fotos verlassen dein Gerät nicht.',
   homeAccessCameraBody: 'Beim Scannen eines Dokuments wird die Kamera verwendet.',

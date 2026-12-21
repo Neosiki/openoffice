@@ -124,14 +124,16 @@ describe('side-by-side test app (Android)', () => {
     expect(on.label).toContain(`<string name="app_name">"${TEST_APP_LABEL}"</string>`)
     expect(on.label).toContain(`<string name="main_activity_title">"${TEST_APP_LABEL}"</string>`)
     // values-ko overrides Korean labels, and xml overrides ieum_shortcuts.xml so the static
-    // app-icon scan shortcut targets com.ieumoffice.mobile.v2test while keeping MainActivity's
-    // unchanged com.ieumoffice.mobile Kotlin class name.
+    // app-icon scan shortcut targets com.ieumoffice.mobile.v2test while keeping the trampoline
+    // Activity on the unchanged com.ieumoffice.mobile.plugin Kotlin class name.
     expect(on.overlayEntries).toEqual(['values', 'values-ko', 'xml'])
     expect(on.labelKo).toBe(on.label)
     expect(on.labelKo).not.toContain('"이음오피스"')
     expect(on.shortcuts).toContain('android:targetPackage="com.ieumoffice.mobile.v2test"')
     expect(on.shortcuts).not.toContain('android:targetPackage="com.ieumoffice.mobile"')
-    expect(on.shortcuts).toContain('android:targetClass="com.ieumoffice.mobile.MainActivity"')
+    expect(on.shortcuts).toContain(
+      'android:targetClass="com.ieumoffice.mobile.plugin.ScanShortcutActivity"',
+    )
     expect(on.shortcuts).toContain('android:action="com.ieumoffice.mobile.action.SCAN"')
     expect(on.manifest).toContain('android:authorities="${applicationId}.fileprovider"')
   })

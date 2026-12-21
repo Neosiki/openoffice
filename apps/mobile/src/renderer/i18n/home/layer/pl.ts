@@ -21,7 +21,7 @@ export const pl = {
   homeAccessFoldersBody: 'Karta Foldery pokazuje tylko foldery, które połączysz.',
   homeAccessCamera: 'Aparat',
   homeAccessCameraAndroid:
-    'W trybie pojedynczej strony skanowania dokumentów skaner Google korzysta z aparatu na własnym ekranie. Przy pierwszym użyciu trybu książki GenOffice poprosi o uprawnienie do aparatu. Zrobione zdjęcia nie opuszczają urządzenia.',
+    'Podczas skanowania opcją [Dokument] skaner Google korzysta z aparatu na własnym ekranie. Przy pierwszym użyciu opcji [Książka] GenOffice poprosi o uprawnienie do aparatu. Zrobione zdjęcia nie opuszczają urządzenia.',
   homeAccessCameraIos:
     'Aparat jest używany podczas skanowania dokumentów. Przy pierwszym skanowaniu iOS może poprosić o dostęp do aparatu. Zrobione zdjęcia nie opuszczają urządzenia.',
   homeAccessCameraBody: 'Aparat jest używany podczas skanowania dokumentów.',
