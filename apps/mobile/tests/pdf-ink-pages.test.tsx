@@ -10,7 +10,16 @@ import { join, resolve } from 'node:path'
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef, StandardFonts } from 'pdf-lib'
+import {
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFNumber,
+  PDFRef,
+  PDFString,
+  StandardFonts,
+} from 'pdf-lib'
 import type { MobileClient, MobileDocSession } from '@genoffice/mobile-bridge/transport'
 import {
   growPageMargin,
@@ -32,6 +41,7 @@ import { setEngineAssetLoader } from '../src/renderer/editors/pdf/engine/assets'
 import { setSharedPdfEngine } from '../src/renderer/editors/pdf/engine'
 import { createInThreadPdfEngine } from '../src/renderer/editors/pdf/engine/inThread'
 import {
+  countedKinds,
   growMarginOps,
   MARGIN_STEPS,
   marginAmountForStep,
@@ -64,7 +74,13 @@ async function textPdf(pages: string[], size: [number, number] = [400, 500]): Pr
 
 /** Two 400×500 pages; the first grown on the right by 200 points with things in its margin. */
 async function grownPdf(
-  opts: { ink?: boolean; stamp?: boolean; changeBox?: boolean } = {},
+  opts: {
+    ink?: boolean
+    stamp?: boolean
+    link?: boolean
+    widget?: boolean
+    changeBox?: boolean
+  } = {},
 ): Promise<Uint8Array> {
   const doc = await PDFDocument.load(await textPdf(['A', 'B']))
   const page = doc.getPage(0)
@@ -89,6 +105,33 @@ async function grownPdf(
     annots.push(
       doc.context.register(
         doc.context.obj({ Type: 'Annot', Subtype: 'Stamp', Rect: [450, 100, 550, 150], F: 4 }),
+      ),
+    )
+  }
+  if (opts.link) {
+    annots.push(
+      doc.context.register(
+        doc.context.obj({
+          Type: 'Annot',
+          Subtype: 'Link',
+          Rect: [460, 200, 540, 220],
+          Border: [0, 0, 0],
+          A: { S: 'URI', URI: PDFString.of('https://example.com/') },
+        }),
+      ),
+    )
+  }
+  if (opts.widget) {
+    annots.push(
+      doc.context.register(
+        doc.context.obj({
+          Type: 'Annot',
+          Subtype: 'Widget',
+          FT: 'Sig',
+          T: PDFString.of('Signature1'),
+          Rect: [450, 300, 550, 340],
+          F: 4,
+        }),
       ),
     )
   }
@@ -499,16 +542,82 @@ describe('margin ops', () => {
     ])
     expect(plan.blocked.size).toBe(0)
 
-    const stamped = savedPage({
-      marginAnnots: [{ objNum: 20, subtype: 'Stamp', rect: [450, 100, 550, 150] }],
+    // a picture signature, a link, another app's annotation and a pen the edit read did not
+    // list go with the margin too (spec S11), in one batch: one undo step
+    const others = savedPage({
+      marginAnnots: [
+        { objNum: 20, subtype: 'Stamp', rect: [450, 100, 550, 150] },
+        { objNum: 21, subtype: 'Link', rect: [460, 200, 540, 220] },
+        { objNum: 22, subtype: 'FileAttachment', rect: [470, 230, 490, 250] },
+        { objNum: 23, subtype: 'Ink', rect: [480, 260, 500, 280] },
+      ],
     })
+    const taken = planMarginRemoval(
+      [0],
+      edits,
+      () => facts(others),
+      () => [0, 0, 600, 500],
+    )
+    expect(taken.ops).toEqual([
+      {
+        op: 'deleteSavedAnnot',
+        annot: { pageIndex: 0, objNum: 20, type: 'stamp', rect: [450, 100, 550, 150] },
+      },
+      {
+        op: 'deleteSavedAnnot',
+        annot: { pageIndex: 0, objNum: 21, type: 'link', rect: [460, 200, 540, 220] },
+      },
+      {
+        op: 'deleteSavedAnnot',
+        annot: { pageIndex: 0, objNum: 22, type: 'fileattachment', rect: [470, 230, 490, 250] },
+      },
+      {
+        op: 'deleteSavedAnnot',
+        annot: { pageIndex: 0, objNum: 23, type: 'ink', rect: [480, 260, 500, 280] },
+      },
+      { op: 'setPageMargin', margin: { pageIndex: 0, remove: true } },
+    ])
+    expect(countedKinds(taken.counts)).toEqual([
+      { kind: 'pen', n: 1 },
+      { kind: 'signature', n: 1 },
+      { kind: 'link', n: 1 },
+      { kind: 'other', n: 1 },
+    ])
+    expect(taken.blocked.size).toBe(0)
+    const s = store(1)
+    s.dispatch([...taken.ops])
+    expect(s.getSnapshot().annotDeletes.map((d) => d.annot.type)).toEqual([
+      'stamp',
+      'link',
+      'fileattachment',
+      'ink',
+    ])
+    expect(s.getSnapshot().margins?.get(0)).toEqual({ pageIndex: 0, remove: true })
+    s.undo()
+    expect(s.getSnapshot().annotDeletes).toEqual([])
+    expect(s.getSnapshot().margins?.size ?? 0).toBe(0)
+
+    // a form field (a signature field too) is not an annotation the save deletes, and an
+    // annotation without an object number cannot be addressed: the margin stays
     const blocked = planMarginRemoval(
       [0],
       edits,
-      () => facts(stamped),
+      () =>
+        facts(
+          savedPage({
+            marginAnnots: [
+              { objNum: 20, subtype: 'Stamp', rect: [450, 100, 550, 150] },
+              { objNum: 30, subtype: 'Widget', rect: [450, 300, 550, 340] },
+              { objNum: null, subtype: 'Stamp', rect: [450, 400, 550, 440] },
+            ],
+          }),
+        ),
       () => [0, 0, 600, 500],
     )
-    expect([...blocked.blocked]).toEqual([['signature', 1]])
+    expect(countedKinds(blocked.blocked)).toEqual([
+      { kind: 'signature', n: 1 },
+      { kind: 'formField', n: 1 },
+    ])
   })
 
   it('does not offer removal where another app changed the box, or twice', () => {
@@ -708,17 +817,65 @@ describe('remove margin', () => {
       host.remove()
     }
 
-    const stamped = await startDoc(await grownPdf({ stamp: true }))
-    mountWorkspace(stamped.doc)
+    // a form field in the margin (here a signature field) is not deleted: the margin stays
+    const field = await startDoc(await grownPdf({ widget: true }))
+    mountWorkspace(field.doc)
     openOrganizer()
     click('pdf-pages-margin')
     await settle(() => q('pdf-ink-margin-remove') !== null)
     click('pdf-ink-margin-remove')
-    await settle(() => stamped.toasts.length > 0)
-    expect(stamped.toasts.at(-1)).toBe(
-      tk('pdfInkPagesRemoveBlocked', { list: tk('pdfInkPagesCountSignature', { n: 1 }) }),
+    await settle(() => field.toasts.length > 0)
+    expect(field.toasts.at(-1)).toBe(
+      tk('pdfInkPagesRemoveBlocked', { list: tk('pdfInkPagesCountFormField', { n: 1 }) }),
     )
-    expect(stamped.edit.store.getSnapshot().margins?.size ?? 0).toBe(0)
+    expect(q('pdf-ink-margin-remove-dialog')).toBeNull()
+    expect(field.edit.store.getSnapshot().margins?.size ?? 0).toBe(0)
+    expect(field.edit.store.getSnapshot().annotDeletes).toEqual([])
+  }, 60_000)
+
+  it('lists a picture signature and a link in the margin and deletes them with it', async () => {
+    const { doc, edit, fake, toasts } = await startDoc(
+      await grownPdf({ ink: true, stamp: true, link: true }),
+    )
+    mountWorkspace(doc)
+    openOrganizer()
+    click('pdf-pages-margin')
+    await settle(() => q('pdf-ink-margin-remove') !== null)
+    click('pdf-ink-margin-remove')
+    await settle(() => q('pdf-ink-margin-remove-dialog') !== null)
+    const list = [
+      tk('pdfInkPagesCountPen', { n: 1 }),
+      tk('pdfInkPagesCountSignature', { n: 1 }),
+      tk('pdfInkPagesCountLink', { n: 1 }),
+    ].join(tk('pdfInkPagesListJoin'))
+    expect(q('pdf-ink-margin-remove-message')?.textContent).toBe(
+      tk('pdfInkPagesRemoveAsk', { list }),
+    )
+
+    // cancel changes nothing
+    click('pdf-ink-margin-remove-cancel')
+    expect(q('pdf-ink-margin-remove-dialog')).toBeNull()
+    expect(edit.store.getSnapshot().annotDeletes).toEqual([])
+    expect(edit.store.getSnapshot().margins?.size ?? 0).toBe(0)
+
+    click('pdf-ink-margin-remove')
+    await settle(() => q('pdf-ink-margin-remove-dialog') !== null)
+    click('pdf-ink-margin-remove-confirm')
+    const snap = edit.store.getSnapshot()
+    expect(snap.annotDeletes.map((d) => d.annot.type)).toEqual(['ink', 'stamp', 'link'])
+    expect(snap.margins?.get(0)).toEqual({ pageIndex: 0, remove: true })
+
+    // one undo takes back the deletes and the margin together
+    act(() => void edit.store.undo())
+    expect(edit.store.getSnapshot().annotDeletes).toEqual([])
+    expect(edit.store.getSnapshot().margins?.size ?? 0).toBe(0)
+    act(() => void edit.store.redo())
+
+    await act(async () => {
+      expect(await edit.services.saveNow(), toasts.join('\n')).toBe(true)
+    })
+    const boxes = await pageBoxes(fake.saved.at(-1)!)
+    expect(boxes[0]).toEqual({ mediaBox: [0, 0, 400, 500], original: false, subtypes: [] })
   }, 60_000)
 
   it('hides the removal where another app changed the page size', async () => {

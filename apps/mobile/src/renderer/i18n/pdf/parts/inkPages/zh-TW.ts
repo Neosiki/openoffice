@@ -25,6 +25,7 @@ export const zhTW = {
   pdfInkPagesCountSignature: '簽名與印章 {n} 個',
   pdfInkPagesCountLink: '連結 {n} 個',
   pdfInkPagesCountOther: '其他註釋 {n} 個',
+  pdfInkPagesCountFormField: '表單欄位 {n} 個',
   pdfInkPagesRemovePending: '儲存後將移除此頁邊',
   pdfInkPagesReadFailed: '無法讀取頁邊中的內容。',
   pdfInkPagesReading: '正在檢查頁邊',

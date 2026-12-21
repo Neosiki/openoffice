@@ -25,6 +25,7 @@ export const ko = {
   pdfInkPagesCountSignature: '서명·도장 {n}개',
   pdfInkPagesCountLink: '링크 {n}개',
   pdfInkPagesCountOther: '그 밖의 주석 {n}개',
+  pdfInkPagesCountFormField: '양식 칸 {n}개',
   pdfInkPagesRemovePending: '저장하면 이 여백이 없어집니다',
   pdfInkPagesReadFailed: '여백 안의 것을 읽지 못했습니다.',
   pdfInkPagesReading: '여백을 살피는 중',

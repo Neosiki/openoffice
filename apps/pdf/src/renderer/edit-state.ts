@@ -16,7 +16,9 @@ import type {
   PageImageRef,
   PageMarginInput,
   SavedDrawnSubtype,
+  SavedOtherSubtype,
 } from '../shared/ipc'
+import { SAVED_OTHER_SUBTYPE_BY_NAME } from '../shared/ipc'
 
 /** Shared pdf.js subtype mapping for saved markups and their comments. */
 export { PDFJS_MARKUP_TYPE_BY_ANNOT as MARKUP_TYPE_BY_ANNOT } from './note-threads'
@@ -62,10 +64,24 @@ export interface SavedDrawnAnnot {
   contents?: string
 }
 
-/** Pending deletion of a saved markup, note or drawn annotation */
+/**
+ * Identity of a saved annotation of another kind (a Stamp, a Link, another app's
+ * annotation): only "remove margin" deletes these, with the margin (spec S11).
+ * Nothing else edits them.
+ */
+export interface SavedOtherAnnot {
+  pageIndex: number
+  /** PDF object number */
+  objNum: number
+  type: SavedOtherSubtype
+  /** /Rect in the file, PDF user space */
+  rect: [number, number, number, number]
+}
+
+/** Pending deletion of a saved markup, note, drawn or other annotation */
 export interface LocalAnnotDelete {
   id: string
-  annot: SavedMarkupAnnot | SavedNoteAnnot | SavedDrawnAnnot
+  annot: SavedMarkupAnnot | SavedNoteAnnot | SavedDrawnAnnot | SavedOtherAnnot
   /** Set when the delete is half of a rewrite (op rewriteSavedAnnot): the pending
       drawings whose input carries `replaces` equal to this key replace the annotation */
   replaceKey?: string
@@ -92,6 +108,14 @@ export const SAVED_DRAWN_SUBTYPES: readonly SavedDrawnSubtype[] = [
 
 export const isSavedDrawnAnnot = (annot: LocalAnnotDelete['annot']): annot is SavedDrawnAnnot =>
   (SAVED_DRAWN_SUBTYPES as readonly string[]).includes(annot.type)
+
+/** Every SavedOtherSubtype, for telling those annotations from markups and notes */
+export const SAVED_OTHER_SUBTYPES: readonly SavedOtherSubtype[] = Object.values(
+  SAVED_OTHER_SUBTYPE_BY_NAME,
+)
+
+export const isSavedOtherAnnot = (annot: LocalAnnotDelete['annot']): annot is SavedOtherAnnot =>
+  (SAVED_OTHER_SUBTYPES as readonly string[]).includes(annot.type)
 
 /** Identity of a saved annotation for the "already taken" rule: object number + subtype */
 export const savedAnnotKey = (a: { objNum: number; type: string }): string =>

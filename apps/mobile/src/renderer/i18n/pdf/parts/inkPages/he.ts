@@ -25,6 +25,7 @@ export const he = {
   pdfInkPagesCountSignature: 'חתימות וחותמות: {n}',
   pdfInkPagesCountLink: 'קישורים: {n}',
   pdfInkPagesCountOther: 'הערות אחרות: {n}',
+  pdfInkPagesCountFormField: 'שדות טופס: {n}',
   pdfInkPagesRemovePending: 'השוליים האלה יוסרו בשמירה',
   pdfInkPagesReadFailed: 'לא ניתן לקרוא את מה שבשוליים.',
   pdfInkPagesReading: 'בודקים את השוליים',

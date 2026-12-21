@@ -26,6 +26,7 @@ export const ru = {
   pdfInkPagesCountSignature: 'подписи и печати: {n}',
   pdfInkPagesCountLink: 'ссылки: {n}',
   pdfInkPagesCountOther: 'другие примечания: {n}',
+  pdfInkPagesCountFormField: 'поля формы: {n}',
   pdfInkPagesRemovePending: 'Это поле исчезнет при сохранении',
   pdfInkPagesReadFailed: 'Не удалось прочитать содержимое поля.',
   pdfInkPagesReading: 'Проверка поля',

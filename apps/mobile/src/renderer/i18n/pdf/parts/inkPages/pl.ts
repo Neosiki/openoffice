@@ -26,6 +26,7 @@ export const pl = {
   pdfInkPagesCountSignature: 'podpisy i pieczątki: {n}',
   pdfInkPagesCountLink: 'łącza: {n}',
   pdfInkPagesCountOther: 'inne adnotacje: {n}',
+  pdfInkPagesCountFormField: 'pola formularza: {n}',
   pdfInkPagesRemovePending: 'Ten margines zniknie po zapisaniu',
   pdfInkPagesReadFailed: 'Nie udało się odczytać zawartości marginesu.',
   pdfInkPagesReading: 'Sprawdzanie marginesu',

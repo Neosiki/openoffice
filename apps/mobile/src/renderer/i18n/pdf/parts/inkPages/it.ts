@@ -26,6 +26,7 @@ export const it = {
   pdfInkPagesCountSignature: 'firme e timbri: {n}',
   pdfInkPagesCountLink: 'link: {n}',
   pdfInkPagesCountOther: 'altre annotazioni: {n}',
+  pdfInkPagesCountFormField: 'campi modulo: {n}',
   pdfInkPagesRemovePending: 'Questo margine sparirà al salvataggio',
   pdfInkPagesReadFailed: 'Impossibile leggere il contenuto del margine.',
   pdfInkPagesReading: 'Controllo del margine',

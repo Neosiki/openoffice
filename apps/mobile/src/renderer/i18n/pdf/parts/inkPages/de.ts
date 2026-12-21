@@ -26,6 +26,7 @@ export const de = {
   pdfInkPagesCountSignature: 'Unterschriften und Stempel: {n}',
   pdfInkPagesCountLink: 'Links: {n}',
   pdfInkPagesCountOther: 'Andere Anmerkungen: {n}',
+  pdfInkPagesCountFormField: 'Formularfelder: {n}',
   pdfInkPagesRemovePending: 'Dieser Rand entfällt beim Speichern',
   pdfInkPagesReadFailed: 'Der Inhalt des Rands konnte nicht gelesen werden.',
   pdfInkPagesReading: 'Rand wird geprüft',

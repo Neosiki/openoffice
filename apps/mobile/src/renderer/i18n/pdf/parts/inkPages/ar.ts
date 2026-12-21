@@ -25,6 +25,7 @@ export const ar = {
   pdfInkPagesCountSignature: 'التواقيع والأختام: {n}',
   pdfInkPagesCountLink: 'الروابط: {n}',
   pdfInkPagesCountOther: 'تعليقات توضيحية أخرى: {n}',
+  pdfInkPagesCountFormField: 'حقول النماذج: {n}',
   pdfInkPagesRemovePending: 'سيُزال هذا الهامش عند الحفظ',
   pdfInkPagesReadFailed: 'تعذرت قراءة ما في الهامش.',
   pdfInkPagesReading: 'جارٍ فحص الهامش',

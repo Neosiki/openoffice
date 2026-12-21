@@ -4,10 +4,16 @@
 // "Add margin" grows a page on the side it is shown on (right or bottom) by a share of its
 // shown size; "remove margin" puts the original size back and first deletes, in the same
 // batch (one undo step), everything that would be left outside the page: saved annotations
-// the file lists in the margin and pending drawings there.
+// the file lists in the margin (picture signatures, links and other apps' annotations too)
+// and pending drawings there. Form fields are not deleted: a margin with one stays.
 import type { PageGeom } from '../../../../../../../../pdf/src/shared/page-geom'
 import { geomDispSize } from '../../../../../../../../pdf/src/shared/page-geom'
-import type { DrawingInput, NotePaper } from '../../../../../../../../pdf/src/shared/ipc'
+import {
+  savedOtherSubtypeOf,
+  type DrawingInput,
+  type NotePaper,
+  type SavedDrawnSubtype,
+} from '../../../../../../../../pdf/src/shared/ipc'
 import type {
   PdfRect,
   SavedEditableAnnot,
@@ -112,6 +118,7 @@ export const MARGIN_ITEM_KINDS = [
   'signature',
   'link',
   'other',
+  'formField',
 ] as const
 export type MarginItemKind = (typeof MARGIN_ITEM_KINDS)[number]
 
@@ -264,10 +271,24 @@ function subtypeKind(subtype: string): MarginItemKind {
       return 'signature'
     case 'Link':
       return 'link'
+    case 'Widget':
+      return 'formField'
     default:
       return 'other'
   }
 }
+
+/** Pen, shape and text-box subtypes by PDF name: one the edit read did not list is still
+    deleted by its object number, subtype and /Rect. */
+const DRAWN_BY_NAME: ReadonlyMap<string, SavedDrawnSubtype> = new Map([
+  ['Ink', 'ink'],
+  ['Square', 'square'],
+  ['Circle', 'circle'],
+  ['Line', 'line'],
+  ['Polygon', 'polygon'],
+  ['PolyLine', 'polyline'],
+  ['FreeText', 'freetext'],
+])
 
 /** The request identity of a saved drawn annotation (contents only for text boxes). */
 const savedDrawnOf = (a: SavedEditableAnnot): SavedDrawnAnnot => ({
@@ -286,8 +307,9 @@ export interface MarginRemovalPlan {
   /** What the deletes remove, by kind */
   readonly counts: ReadonlyMap<MarginItemKind, number>
   /**
-   * Saved annotations in the margin this app cannot delete (the save addresses only markups,
-   * notes, pen, shape and text-box annotations): the margin must stay while they are there.
+   * Saved annotations in the margin this app cannot delete (form fields, annotations without
+   * an object number, markups and notes the pdf.js read did not list, kinds the save does not
+   * know): the margin must stay while they are there.
    */
   readonly blocked: ReadonlyMap<MarginItemKind, number>
 }
@@ -348,6 +370,17 @@ export function planMarginRemoval(
         if (markup || note) {
           deletes.push({ op: 'deleteSavedAnnot', annot: markup ?? note })
           bump(counts, markup ? 'highlighter' : 'note')
+          continue
+        }
+        // a picture signature, a link, another app's annotation (spec S11), or a pen, shape
+        // or text box the edit read did not list: addressed by number, subtype and /Rect
+        const type = savedOtherSubtypeOf(m.subtype) ?? DRAWN_BY_NAME.get(m.subtype)
+        if (m.objNum !== null && type) {
+          deletes.push({
+            op: 'deleteSavedAnnot',
+            annot: { pageIndex: page, objNum: m.objNum, type, rect: [...m.rect] },
+          })
+          bump(counts, subtypeKind(m.subtype))
           continue
         }
         bump(blocked, subtypeKind(m.subtype))

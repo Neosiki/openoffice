@@ -26,6 +26,7 @@ export const fr = {
   pdfInkPagesCountSignature: 'signatures et tampons : {n}',
   pdfInkPagesCountLink: 'liens : {n}',
   pdfInkPagesCountOther: 'autres annotations : {n}',
+  pdfInkPagesCountFormField: 'champs de formulaire : {n}',
   pdfInkPagesRemovePending: 'Cette marge disparaîtra à l’enregistrement',
   pdfInkPagesReadFailed: 'Impossible de lire le contenu de la marge.',
   pdfInkPagesReading: 'Vérification de la marge',

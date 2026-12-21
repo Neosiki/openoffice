@@ -35,12 +35,16 @@ import type {
   LocalFormField,
   SavedDrawnAnnot,
   SavedMarkupAnnot,
+  SavedOtherAnnot,
   StampConfig,
 } from '../edit-state'
 import { SAVED_DRAWN_SUBTYPES, isSavedDrawnAnnot, savedAnnotKey } from '../edit-state'
 import { GuidedError, lookup, register, type Op, type OpContext } from './registry'
 
 type Rect = [number, number, number, number]
+
+/** What deleteSavedAnnot takes: a saved markup, note, pen/shape/text box or other annotation */
+type SavedAnnotToDelete = SavedMarkupAnnot | SavedNoteAnnot | SavedDrawnAnnot | SavedOtherAnnot
 
 const str = (v: unknown, field: string): string => {
   if (typeof v !== 'string' || v.length === 0)
@@ -176,17 +180,17 @@ register({
   touches: ['annotDeletes', 'noteEdits'],
   additive: true,
   validate(op, ctx) {
-    const a = obj<SavedMarkupAnnot | SavedNoteAnnot | SavedDrawnAnnot>(op.annot, 'annot')
+    const a = obj<SavedAnnotToDelete>(op.annot, 'annot')
     pageIndex(a.pageIndex, ctx, 'annot.pageIndex')
     if (typeof a.objNum !== 'number') throw new GuidedError('annot.objNum must be a number')
     if (isSavedDrawnAnnot(a)) notInUse(a, ctx)
   },
   advance(op, ctx) {
-    const a = op.annot as SavedMarkupAnnot | SavedNoteAnnot | SavedDrawnAnnot
+    const a = op.annot as SavedAnnotToDelete
     return isSavedDrawnAnnot(a) ? taking(a, ctx) : {}
   },
   apply(op, s) {
-    const annot = op.annot as SavedMarkupAnnot | SavedNoteAnnot | SavedDrawnAnnot
+    const annot = op.annot as SavedAnnotToDelete
     return {
       annotDeletes: [...s.annotDeletes, { id: id(op), annot }],
       noteEdits: s.noteEdits.filter((e) => e.annot.objNum !== annot.objNum),
