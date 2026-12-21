@@ -8,7 +8,6 @@ import VisionKit
 struct LaunchScannerArgs: Decodable {
     let destDir: String
     let startIndex: Int
-    let maxPages: Int?
 }
 
 struct RecognizeTextArgs: Decodable {
@@ -31,7 +30,6 @@ public final class IeumScanPlugin: Plugin, VNDocumentCameraViewControllerDelegat
     private var pendingInvoke: Invoke?
     private var pendingDestDir: String?
     private var pendingStartIndex: Int = 1
-    private var pendingMaxPages: Int?
 
     @objc public func checkCapability(_ invoke: Invoke) {
         let auth = AVCaptureDevice.authorizationStatus(for: .video)
@@ -119,7 +117,6 @@ public final class IeumScanPlugin: Plugin, VNDocumentCameraViewControllerDelegat
             self.pendingInvoke = invoke
             self.pendingDestDir = args.destDir
             self.pendingStartIndex = max(1, args.startIndex)
-            self.pendingMaxPages = args.maxPages
 
             let controller = VNDocumentCameraViewController()
             controller.delegate = self
@@ -155,12 +152,11 @@ public final class IeumScanPlugin: Plugin, VNDocumentCameraViewControllerDelegat
     ) {
         let destDir = pendingDestDir ?? ""
         let startIndex = pendingStartIndex
-        let maxPages = pendingMaxPages
         let invoke = takePendingInvoke()
 
         controller.dismiss(animated: true) {
             guard let invoke else { return }
-            let count = min(scan.pageCount, maxPages ?? scan.pageCount)
+            let count = scan.pageCount
             guard count > 0 else {
                 invoke.reject("USER_CANCELLED: no pages scanned")
                 return
@@ -284,7 +280,6 @@ public final class IeumScanPlugin: Plugin, VNDocumentCameraViewControllerDelegat
         pendingInvoke = nil
         pendingDestDir = nil
         pendingStartIndex = 1
-        pendingMaxPages = nil
         return current
     }
 

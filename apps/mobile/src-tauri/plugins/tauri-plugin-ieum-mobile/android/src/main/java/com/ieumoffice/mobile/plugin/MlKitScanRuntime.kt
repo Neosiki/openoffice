@@ -65,6 +65,30 @@ internal object MlKitScanRuntime {
         }
     }
 
+    internal enum class OcrScript {
+        KOREAN_LATIN,
+    }
+
+    /**
+     * Selects the on-device ML Kit text recognizer script for the requested BCP-47 language hints.
+     *
+     * Currently only the Korean+Latin v2 module is shipped, so every hint resolves to
+     * [OcrScript.KOREAN_LATIN]. When additional script modules are added later, dispatch here
+     * from the normalized primary language subtag in priority order.
+     */
+    internal fun selectOcrScript(preferredLangs: List<String>): OcrScript {
+        for (rawTag in preferredLangs) {
+            val lang = rawTag.trim().lowercase(Locale.US).substringBefore('-').substringBefore('_')
+            if (lang.isEmpty()) continue
+            return OcrScript.KOREAN_LATIN
+        }
+        return OcrScript.KOREAN_LATIN
+    }
+
+    private fun getRecognizer(script: OcrScript): TextRecognizer = when (script) {
+        OcrScript.KOREAN_LATIN -> getKoreanRecognizer()
+    }
+
     private fun getKoreanRecognizer(): TextRecognizer {
         val existing = koreanRecognizer
         if (existing != null) return existing
@@ -82,7 +106,6 @@ internal object MlKitScanRuntime {
         ioExecutor: ExecutorService,
         destDir: String,
         startIndex: Int,
-        maxPages: Int?,
         invoke: Invoke,
     ) {
         val componentActivity = activity as? ComponentActivity
@@ -102,9 +125,6 @@ internal object MlKitScanRuntime {
             .setGalleryImportAllowed(true)
             .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
             .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
-        if (maxPages != null && maxPages > 0) {
-            optionsBuilder.setPageLimit(maxPages)
-        }
 
         val scanner = GmsDocumentScanning.getClient(optionsBuilder.build())
         scanner.getStartScanIntent(activity)
@@ -187,6 +207,7 @@ internal object MlKitScanRuntime {
         context: Context,
         ioExecutor: ExecutorService,
         imagePath: String,
+        preferredLangs: List<String> = emptyList(),
         invoke: Invoke,
     ) {
         ioExecutor.execute {
@@ -201,7 +222,7 @@ internal object MlKitScanRuntime {
                 val rot = inputImage.rotationDegrees
                 val displayW = if (rot == 90 || rot == 270) inputImage.height else inputImage.width
                 val displayH = if (rot == 90 || rot == 270) inputImage.width else inputImage.height
-                val recognizer = getKoreanRecognizer()
+                val recognizer = getRecognizer(selectOcrScript(preferredLangs))
                 recognizer.process(inputImage)
                     .addOnSuccessListener { visionText ->
                         val lines = JSArray()

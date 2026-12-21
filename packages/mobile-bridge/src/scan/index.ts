@@ -117,11 +117,10 @@ export function checkScanCapability(client: MobileClient): Promise<ScanCapabilit
 /** Launches the OS document scanner, creating a new temp session or appending to `sessionId`. */
 export function launchDocumentScanner(
   client: MobileClient,
-  options?: { readonly sessionId?: string; readonly maxPages?: number },
+  options?: { readonly sessionId?: string },
 ): Promise<ScanLaunchResult> {
   const args: Record<string, unknown> = {}
   if (options?.sessionId !== undefined) args.sessionId = options.sessionId
-  if (options?.maxPages !== undefined) args.maxPages = options.maxPages
   return invokeMobileCommand<ScanLaunchResult>(client.transport, 'mobile_scan_launch', args)
 }
 

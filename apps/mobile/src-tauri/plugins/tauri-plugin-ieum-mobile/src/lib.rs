@@ -763,8 +763,6 @@ mod mobile_bridge {
     struct LaunchScannerArgs<'a> {
         dest_dir: &'a str,
         start_index: u32,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        max_pages: Option<u32>,
     }
 
     #[derive(Deserialize)]
@@ -827,7 +825,6 @@ mod mobile_bridge {
             &self,
             dest_dir: &Path,
             start_index: u32,
-            max_pages: Option<u32>,
         ) -> Result<Vec<ScannedPageFile>, NativeScanError> {
             let dest_dir = dest_dir.to_str().ok_or_else(|| {
                 NativeScanError::new(NativeScanErrorKind::IoError, "non-UTF-8 scan directory path")
@@ -839,7 +836,6 @@ mod mobile_bridge {
                     LaunchScannerArgs {
                         dest_dir,
                         start_index,
-                        max_pages,
                     },
                 )
                 .map_err(map_scan_invoke_err)?;

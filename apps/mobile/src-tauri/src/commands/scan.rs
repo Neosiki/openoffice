@@ -347,11 +347,10 @@ pub fn launch_scan_impl(
     state: &MobileScanState,
     scan_bridge: &dyn NativeScanBridge,
     session_id: Option<&str>,
-    max_pages: Option<u32>,
 ) -> MobileResult<ScanLaunchResult> {
     let created_new = session_id.is_none();
     let (id, dir, start_index) = state.ensure_session(session_id)?;
-    let scanned = match scan_bridge.launch_scanner(&dir, start_index, max_pages) {
+    let scanned = match scan_bridge.launch_scanner(&dir, start_index) {
         Ok(pages) => pages,
         Err(err) => {
             if created_new || !state.has_session(&id) {
@@ -819,14 +818,11 @@ pub async fn mobile_scan_launch<R: Runtime>(
     app: AppHandle<R>,
     state: State<'_, std::sync::Arc<MobileScanState>>,
     session_id: Option<String>,
-    max_pages: Option<u32>,
 ) -> MobileResult<ScanLaunchResult> {
     let scan_bridge = resolve_scan_bridge(&app);
     let state = state.inner().clone();
-    run_blocking(move || {
-        launch_scan_impl(state.as_ref(), scan_bridge.as_ref(), session_id.as_deref(), max_pages)
-    })
-    .await
+    run_blocking(move || launch_scan_impl(state.as_ref(), scan_bridge.as_ref(), session_id.as_deref()))
+        .await
 }
 
 #[tauri::command]
@@ -1049,12 +1045,11 @@ mod tests {
             confidence: Some(0.97),
         }]));
 
-        let first = launch_scan_impl(&state, &scan_bridge, None, Some(10)).unwrap();
+        let first = launch_scan_impl(&state, &scan_bridge, None).unwrap();
         assert_eq!(first.pages.len(), 1);
         assert_eq!(first.pages[0].page_id, "page-001.jpg");
 
-        let second =
-            launch_scan_impl(&state, &scan_bridge, Some(&first.session_id), Some(10)).unwrap();
+        let second = launch_scan_impl(&state, &scan_bridge, Some(&first.session_id)).unwrap();
         assert_eq!(second.session_id, first.session_id);
         assert_eq!(second.pages[0].page_id, "page-002.jpg");
 
@@ -1066,11 +1061,14 @@ mod tests {
             &scan_bridge,
             &first.session_id,
             "page-001.jpg",
-            &["ko-KR".into()],
+            &["ko-KR".into(), "en-US".into()],
         )
         .unwrap();
         assert_eq!(ocr.lines.len(), 1);
         assert_eq!(ocr.lines[0].text, "스캔 테스트");
+        let calls = scan_bridge.recorded_ocr_calls();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].1, vec!["ko-KR".to_string(), "en-US".to_string()]);
 
         let session_dir = tmp.path().join("ieum-tmp/scan").join(&first.session_id);
         assert!(session_dir.exists());
@@ -1115,7 +1113,7 @@ mod tests {
             "cancelled",
         )));
 
-        let err = launch_scan_impl(&state, &scan_bridge, None, None).unwrap_err();
+        let err = launch_scan_impl(&state, &scan_bridge, None).unwrap_err();
         assert_eq!(err.code, MobileErrorCode::UserCancelled);
         assert_eq!(err.message_key, "mobile.scan.cancelled");
         let entries: Vec<_> = fs::read_dir(&root).unwrap().collect();
@@ -1191,7 +1189,6 @@ mod tests {
             &self,
             dest_dir: &std::path::Path,
             start_index: u32,
-            _max_pages: Option<u32>,
         ) -> Result<Vec<ScannedPageFile>, NativeScanError> {
             // Simulate ScanFlow closing while continue-scan is active.
             self.state.discard_session(&self.session_id).unwrap();
@@ -1230,7 +1227,7 @@ mod tests {
             thumb_base64: "AQID".into(),
         }]));
 
-        let first = launch_scan_impl(state.as_ref(), &host_bridge, None, Some(10)).unwrap();
+        let first = launch_scan_impl(state.as_ref(), &host_bridge, None).unwrap();
         let session_dir = root.join(&first.session_id);
         assert!(session_dir.exists());
 
@@ -1238,13 +1235,8 @@ mod tests {
             state: state.clone(),
             session_id: first.session_id.clone(),
         };
-        let err = launch_scan_impl(
-            state.as_ref(),
-            &race_bridge,
-            Some(&first.session_id),
-            Some(10),
-        )
-        .unwrap_err();
+        let err = launch_scan_impl(state.as_ref(), &race_bridge, Some(&first.session_id))
+            .unwrap_err();
         assert_eq!(err.code, MobileErrorCode::UserCancelled);
         assert!(!session_dir.exists(), "recreated session dir must be removed");
 
@@ -1274,7 +1266,7 @@ mod tests {
             thumb_base64: "AQ==".into(),
         }]));
 
-        let launched = launch_scan_impl(&state, &scan_bridge, None, Some(10)).unwrap();
+        let launched = launch_scan_impl(&state, &scan_bridge, None).unwrap();
 
         // Unrotated page stays in place with zero copy.
         let staged1 = stage_scan_jpeg_output_impl(

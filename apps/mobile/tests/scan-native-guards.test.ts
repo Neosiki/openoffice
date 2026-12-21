@@ -51,3 +51,29 @@ describe('iOS IeumScanPlugin presentation guard (source contract)', () => {
     expect(swift).toContain('unable to present document scanner')
   })
 })
+
+describe('Scan plugin contract cleanup (maxPages removal and Android OCR language hint)', () => {
+  it('omits unused maxPages across Android, iOS, and mobile Rust plugin bindings', () => {
+    const pluginKt = readFileSync(resolve(ANDROID_PLUGIN_DIR, 'IeumScanPlugin.kt'), 'utf8')
+    const runtimeKt = readFileSync(resolve(ANDROID_PLUGIN_DIR, 'MlKitScanRuntime.kt'), 'utf8')
+    const swift = readFileSync(IOS_PLUGIN_PATH, 'utf8')
+    const pluginLibRs = readFileSync(resolve(PLUGIN_ROOT, 'src/lib.rs'), 'utf8')
+
+    expect(pluginKt).not.toContain('maxPages')
+    expect(runtimeKt).not.toContain('maxPages')
+    expect(runtimeKt).not.toContain('setPageLimit')
+    expect(swift).not.toContain('maxPages')
+    expect(swift).not.toContain('pendingMaxPages')
+    expect(pluginLibRs).not.toContain('max_pages')
+  })
+
+  it('forwards preferredLangs to MlKitScanRuntime and selects recognizer via selectOcrScript', () => {
+    const pluginKt = readFileSync(resolve(ANDROID_PLUGIN_DIR, 'IeumScanPlugin.kt'), 'utf8')
+    const runtimeKt = readFileSync(resolve(ANDROID_PLUGIN_DIR, 'MlKitScanRuntime.kt'), 'utf8')
+
+    expect(pluginKt).toContain('preferredLangs = args.preferredLangs')
+    expect(runtimeKt).toContain('internal fun selectOcrScript(preferredLangs: List<String>)')
+    expect(runtimeKt).toContain('preferredLangs: List<String>')
+    expect(runtimeKt).toContain('getRecognizer(selectOcrScript(preferredLangs))')
+  })
+})
