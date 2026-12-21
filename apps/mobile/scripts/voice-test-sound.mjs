@@ -110,6 +110,18 @@ function capturedAt(samples, at, expected) {
   return fit(samples, at, ms) > 0.95 ? ms : null
 }
 
+/** Places in order, those that touch as one. */
+function joined(places) {
+  const all = [...places].sort((a, b) => a.fromMs - b.fromMs)
+  const out = []
+  for (const { fromMs, toMs } of all) {
+    const last = out.at(-1)
+    if (last && fromMs <= last.toMs) last.toMs = Math.max(last.toMs, toMs)
+    else out.push({ fromMs, toMs })
+  }
+  return out
+}
+
 /**
  * The jumps of the captured time against the note's time, in milliseconds, and `unread`: where no
  * tone was found, so that nothing can be said about it.
@@ -143,11 +155,13 @@ export function measure(samples) {
       ;[ahead, maybe] = [now, null]
     }
   }
-  if (maybe) jumps.push({ atMs: maybe.noteMs, missingMs: Math.round(apart(maybe.ahead, ahead)) })
+  // No window after it agrees. A short piece between holes there can be read whole periods of the tone
+  // off (seen at the end of a recording: 16 and 20 ms, 9 and 11 periods): nothing can be said of it.
+  if (maybe) unread.push({ fromMs: maybe.noteMs, toMs: maybe.noteMs + WINDOW_MS })
   const read = Math.floor(samples.length / WINDOW) * WINDOW_MS
   const end = (samples.length * 1000) / RATE
   if (end > read) skipped(read, end)
-  return { jumps, unread }
+  return { jumps, unread: joined(unread) }
 }
 
 /** A hole is found within this time of the place that session.json has for it. */

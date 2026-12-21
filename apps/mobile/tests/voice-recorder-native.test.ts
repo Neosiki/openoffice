@@ -334,6 +334,19 @@ describe('the ruler for missing sound', () => {
     expect(compare(before, sound).wrong).toMatchObject([{ writtenMs: 113, foundMs: 0 }])
   })
 
+  // A piece between two holes at the end was read 16 and 20 ms off, whole periods of the tone, though
+  // the clock showed that just the gaps written down were missing.
+  it('takes a jump that no window after it agrees with for one it could not read', () => {
+    const sound = join16(tone(0, 1_000), tone(1_500, 100))
+    const measured = measure(sound)
+    expect(measured.jumps).toEqual([])
+    expect(measured.unread).toEqual([{ fromMs: 1_000, toMs: 1_100 }])
+    expect(compare({ durationMs: 1_100, gaps: [] }, measured).wrong).toEqual([])
+    // One that the next window agrees with is a jump.
+    const longer = measure(join16(tone(0, 1_000), tone(1_500, 200)))
+    expect(longer.jumps).toEqual([{ atMs: 1_000, missingMs: 500 }])
+  })
+
   it('says what it could not measure', () => {
     const sound = join16(tone(0, 4_000), new Int16Array(3 * 16_000))
     const { wrong, unread } = compare({ ...noted([4_000, 700]), durationMs: 7_000 }, measure(sound))
