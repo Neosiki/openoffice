@@ -22,7 +22,7 @@ export const tr = {
   homeAccessFoldersBody: 'Klasörler sekmesinde yalnızca bağladığınız klasörler görünür.',
   homeAccessCamera: 'Kamera',
   homeAccessCameraAndroid:
-    'Belge taramanın tek sayfa modunda Google’ın tarayıcısı kamerayı kendi ekranında kullanır. Kitap modunu ilk kez kullandığınızda GenOffice kamera izni ister. Çekilen fotoğraflar cihazınızdan dışarı çıkmaz.',
+    '[Belge] ile tararken Google’ın tarayıcısı kamerayı kendi ekranında kullanır. [Kitap] seçeneğini ilk kez kullandığınızda GenOffice kamera izni ister. Çekilen fotoğraflar cihazınızdan dışarı çıkmaz.',
   homeAccessCameraIos:
     'Belge tararken kamera kullanılır. iOS ilk taramada kamera izni isteyebilir. Çekilen fotoğraflar cihazınızdan dışarı çıkmaz.',
   homeAccessCameraBody: 'Belge tararken kamera kullanılır.',

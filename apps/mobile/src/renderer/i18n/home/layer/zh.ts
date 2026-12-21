@@ -19,7 +19,7 @@ export const zh = {
   homeAccessFoldersBody: '“文件夹”标签页只显示你连接的文件夹。',
   homeAccessCamera: '相机',
   homeAccessCameraAndroid:
-    '文档扫描的单页模式由 Google 扫描器在自己的界面中使用相机。首次使用书籍模式时，GenOffice 会请求相机权限。拍摄的照片不会传出设备。',
+    '使用[文档]拍摄时，Google 扫描器会在其自有界面中使用相机。首次使用[书籍]时，GenOffice 会请求相机权限。拍摄的照片不会传出设备。',
   homeAccessCameraIos:
     '扫描文档时会使用相机。首次扫描时，iOS 可能会请求相机权限。拍摄的照片不会传出设备。',
   homeAccessCameraBody: '扫描文档时会使用相机。',

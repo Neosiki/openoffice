@@ -21,7 +21,7 @@ export const ja = {
   homeAccessFoldersBody: '「フォルダー」タブには連携したフォルダーだけが表示されます。',
   homeAccessCamera: 'カメラ',
   homeAccessCameraAndroid:
-    '書類スキャンの単ページモードでは、Google のスキャナーが専用画面でカメラを使います。書籍モードを初めて使うときに GenOffice がカメラの権限を求めます。撮影した写真は端末の外に送信されません。',
+    '[文書]で撮影するときは、Google のスキャナーが専用画面でカメラを使います。[書籍]を初めて使うときに GenOffice がカメラの権限を求めます。撮影した写真は端末の外に送信されません。',
   homeAccessCameraIos:
     '書類をスキャンするときにカメラを使います。初回のスキャン時に、iOS がカメラの許可を求める場合があります。撮影した写真は端末の外に送信されません。',
   homeAccessCameraBody: '書類をスキャンするときにカメラを使います。',

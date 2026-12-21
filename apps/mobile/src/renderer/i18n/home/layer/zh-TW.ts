@@ -20,7 +20,7 @@ export const zhTW = {
   homeAccessFoldersBody: '「資料夾」分頁只顯示你連結的資料夾。',
   homeAccessCamera: '相機',
   homeAccessCameraAndroid:
-    '文件掃描的單頁模式由 Google 掃描器在自己的畫面中使用相機。首次使用書籍模式時，GenOffice 會要求相機權限。拍攝的照片不會傳出裝置。',
+    '使用[文件]拍攝時，Google 掃描器會在自己的畫面中使用相機。首次使用[書籍]時，GenOffice 會要求相機權限。拍攝的照片不會傳出裝置。',
   homeAccessCameraIos:
     '掃描文件時會使用相機。第一次掃描時，iOS 可能會要求相機權限。拍攝的照片不會傳出裝置。',
   homeAccessCameraBody: '掃描文件時會使用相機。',

@@ -1,6 +1,6 @@
-/* Home screen quick action title (T6). */
+/* Home screen quick action title. */
 "IEUM_SHORTCUT_SCAN_TITLE" = "Numériser";
-/* Book camera UI strings (T13). */
+/* Book camera UI strings. */
 "ieum_book_camera_title" = "Numérisation de livre";
 "ieum_book_camera_close" = "Fermer";
 "ieum_book_camera_done" = "Terminer";

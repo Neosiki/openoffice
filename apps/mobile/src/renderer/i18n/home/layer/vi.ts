@@ -21,7 +21,7 @@ export const vi = {
   homeAccessFoldersBody: 'Thẻ Thư mục chỉ hiển thị những thư mục bạn đã liên kết.',
   homeAccessCamera: 'Máy ảnh',
   homeAccessCameraAndroid:
-    'Ở chế độ trang rời của tính năng quét tài liệu, trình quét của Google dùng máy ảnh trên màn hình riêng. Khi bạn dùng chế độ sách lần đầu, GenOffice sẽ xin quyền dùng máy ảnh. Ảnh chụp không bao giờ rời khỏi thiết bị của bạn.',
+    'Khi chụp bằng [Tài liệu], trình quét của Google dùng máy ảnh trên màn hình riêng. Khi bạn dùng [Sách] lần đầu, GenOffice sẽ xin quyền dùng máy ảnh. Ảnh chụp không bao giờ rời khỏi thiết bị của bạn.',
   homeAccessCameraIos:
     'Máy ảnh được dùng khi bạn quét tài liệu. iOS có thể xin quyền dùng máy ảnh vào lần quét đầu tiên. Ảnh chụp không bao giờ rời khỏi thiết bị của bạn.',
   homeAccessCameraBody: 'Máy ảnh được dùng khi bạn quét tài liệu.',

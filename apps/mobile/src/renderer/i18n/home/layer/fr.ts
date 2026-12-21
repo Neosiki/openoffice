@@ -22,7 +22,7 @@ export const fr = {
   homeAccessFoldersBody: 'L’onglet Dossiers affiche uniquement les dossiers que vous liez.',
   homeAccessCamera: 'Caméra',
   homeAccessCameraAndroid:
-    'En mode page unique de la numérisation de documents, le scanner de Google utilise la caméra sur son propre écran. Lors de la première utilisation du mode livre, GenOffice demande l’autorisation d’accéder à la caméra. Les photos prises ne quittent pas votre appareil.',
+    'Lorsque vous numérisez avec [Document], le scanner de Google utilise la caméra sur son propre écran. Lors de la première utilisation de [Livre], GenOffice demande l’autorisation d’accéder à la caméra. Les photos prises ne quittent pas votre appareil.',
   homeAccessCameraIos:
     'La caméra est utilisée lors de la numérisation de documents. iOS peut demander l’autorisation d’accéder à la caméra lors de la première numérisation. Les photos prises ne quittent pas votre appareil.',
   homeAccessCameraBody: 'La caméra est utilisée pour numériser un document.',

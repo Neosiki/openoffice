@@ -22,7 +22,7 @@ export const id = {
   homeAccessFoldersBody: 'Tab Folder hanya menampilkan folder yang Anda tautkan.',
   homeAccessCamera: 'Kamera',
   homeAccessCameraAndroid:
-    'Pada mode halaman tunggal Pindai Dokumen, pemindai Google memakai kamera di layarnya sendiri. Saat pertama kali menggunakan mode buku, GenOffice meminta izin kamera. Foto yang diambil tidak pernah keluar dari perangkat Anda.',
+    'Saat memindai dengan [Dokumen], pemindai Google memakai kamera di layarnya sendiri. Saat pertama kali menggunakan [Buku], GenOffice meminta izin kamera. Foto yang diambil tidak pernah keluar dari perangkat Anda.',
   homeAccessCameraIos:
     'Kamera digunakan saat Anda memindai dokumen. iOS mungkin meminta izin kamera saat Anda memindai untuk pertama kalinya. Foto yang diambil tidak pernah keluar dari perangkat Anda.',
   homeAccessCameraBody: 'Kamera digunakan saat Anda memindai dokumen.',

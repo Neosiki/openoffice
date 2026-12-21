@@ -20,7 +20,7 @@ export const ko = {
   homeAccessFoldersBody: '[폴더] 탭에는 연결한 폴더만 보여요.',
   homeAccessCamera: '카메라',
   homeAccessCameraAndroid:
-    '문서 스캔의 낱장 모드는 Google 스캐너가 자기 화면에서 카메라를 써요. 책 모드를 처음 쓸 때 GenOffice가 카메라 권한을 물어요. 찍은 사진은 기기 밖으로 나가지 않아요.',
+    '[문서]로 찍을 때는 Google 스캐너가 자기 화면에서 카메라를 써요. [책]을 처음 쓸 때 GenOffice가 카메라 권한을 물어요. 찍은 사진은 기기 밖으로 나가지 않아요.',
   homeAccessCameraIos:
     '문서를 스캔할 때 카메라를 써요. 처음 스캔할 때 iOS가 카메라 허용을 물을 수 있어요. 찍은 사진은 기기 밖으로 나가지 않아요.',
   homeAccessCameraBody: '문서를 스캔할 때 카메라를 써요.',
