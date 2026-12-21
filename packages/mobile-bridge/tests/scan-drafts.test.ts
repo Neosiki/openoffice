@@ -209,13 +209,28 @@ describe('mobile-bridge scan draft commands', () => {
             width: 100,
             height: 200,
           },
+          flags: [],
         }
       }
       if (cmd === 'mobile_scan_draft_read_source') {
         return { bytesBase64: '/9j/2Q==', mime: 'image/jpeg', width: 100, height: 200 }
       }
       if (cmd === 'mobile_scan_draft_thumbnail') {
-        return { bytesBase64: 'AQID', width: 80, height: 160 }
+        return {
+          bytesBase64: 'AQID',
+          width: 80,
+          height: 160,
+          diagnostics: {
+            dewarpFailed: true,
+            splitFailed: false,
+            fingerOverText: false,
+            possibleDuplicate: false,
+            passthrough: false,
+            width: 80,
+            height: 160,
+          },
+          flags: ['dewarpFailed'],
+        }
       }
       if (cmd === 'mobile_scan_draft_read_ocr') {
         return { cacheKey: 'k1', hit: true, lines: [] }
@@ -228,6 +243,7 @@ describe('mobile-bridge scan draft commands', () => {
 
     const rendered = await renderScanDraftPage(client, 'd-1', 'p-1', 'balanced')
     expect(rendered.bytes).toEqual(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]))
+    expect(rendered.flags).toEqual([])
     expect(invoke).toHaveBeenCalledWith('mobile_scan_draft_render_page', {
       draftId: 'd-1',
       pageId: 'p-1',
@@ -243,6 +259,8 @@ describe('mobile-bridge scan draft commands', () => {
 
     const thumb = await thumbnailScanDraftPage(client, 'd-1', 'p-1', 256)
     expect(thumb.width).toBe(80)
+    expect(thumb.diagnostics?.dewarpFailed).toBe(true)
+    expect(thumb.flags).toEqual(['dewarpFailed'])
     expect(invoke).toHaveBeenCalledWith('mobile_scan_draft_thumbnail', {
       draftId: 'd-1',
       pageId: 'p-1',

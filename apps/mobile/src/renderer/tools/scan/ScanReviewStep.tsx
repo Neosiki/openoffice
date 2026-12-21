@@ -41,21 +41,21 @@ import {
   type ChoiceOption,
 } from '../../ds'
 import { useMobileLocale, type MobileStringKey } from '../../i18n'
-import { isBookScanAvailable } from './bookAvailability'
+import { isBookScanAvailable, type BookScanAvailabilityOptions } from './bookAvailability'
 import { ScanPageFlagBadge, ScanPageFlagExplainBar } from './ScanPageFlagBadge'
 import type { ScanOutputFormat } from './scanEngine'
 import './scan-review.css'
 
 /**
  * Single visibility gate for the [Continue scanning - Book] button.
- * Hidden whenever book scan is unavailable on this device OR no book capture handler
- * (wired in T14) is attached, ensuring an inert button is never rendered.
+ * Follows `isBookScanAvailable(capability)` whenever a book capture handler is attached.
  */
 export function canShowBookScanAction(
   capability: ScanCapability | null | undefined,
   onScanBook: (() => void) | undefined,
+  options?: BookScanAvailabilityOptions,
 ): boolean {
-  return Boolean(onScanBook) && isBookScanAvailable(capability)
+  return Boolean(onScanBook) && isBookScanAvailable(capability, options)
 }
 
 export interface ScanReviewStepProps {

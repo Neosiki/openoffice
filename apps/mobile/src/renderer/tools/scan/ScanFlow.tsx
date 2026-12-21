@@ -19,11 +19,13 @@ import {
   deleteScanDraft,
   deleteScanDraftPages,
   discardScanSession,
+  ingestScanDraftIncoming,
   isScanDraftAlreadyOpenError,
   isScanDraftCorruptError,
   isScanDraftUnsupportedVersionError,
   isScanOfflineModelError,
   isScanUnsupportedError,
+  launchBookCamera,
   launchDocumentScanner,
   listScanDrafts,
   listScanRecentNames,
@@ -38,6 +40,7 @@ import {
   shareScanResult,
   thumbnailScanDraftPage,
   updateScanDraftPageSettings,
+  updateScanDraftSourceSettings,
   type ScanCapability,
   type ScanDraftDetail,
   type ScanDraftPage,
@@ -45,9 +48,12 @@ import {
   type ScanDraftSummary,
   type ScanLook,
   type ScanOcrLine,
+  type ScanPageFlag,
   type ScanPageSettingsPatch,
   type ScanQuality,
+  type ScanRenderDiagnostics,
   type ScanRotation90,
+  type ScanSourceSettings,
 } from '@genoffice/mobile-bridge/scan'
 import { bytesToBase64 } from '@genoffice/mobile-bridge/pdf-tools'
 import { isMobileCommandError, type MobileDocFormat } from '@genoffice/mobile-bridge/transport'
@@ -74,9 +80,11 @@ import { ScanHomeStep } from './ScanHomeStep'
 import { ScanNoticeSheet } from './ScanNoticeSheet'
 import { ScanOutputOptions } from './ScanOutputOptions'
 import { ScanPageEditor } from './ScanPageEditor'
+import { resolvePageFlags } from './ScanPageFlagBadge'
 import { ScanResultSheet } from './ScanResultSheet'
 import { ScanReviewStep } from './ScanReviewStep'
 import { ScanUnavailableView, type ScanFallbackKind } from './ScanUnavailableView'
+import { openBookCamera } from './openBookCamera'
 import {
   buildScanOutput,
   defaultScanBaseName,
@@ -683,7 +691,38 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     }
   }, [initialDraftId, openExistingDraft, refreshDraftList])
 
+  const applyPageDiagnosticsToDraft = useCallback(
+    (
+      pageId: string,
+      flags?: readonly ScanPageFlag[],
+      diagnostics?: ScanRenderDiagnostics | null,
+    ) => {
+      if (flags === undefined && !diagnostics) return
+      setDraft((prev) => {
+        if (!prev) return prev
+        const idx = prev.pages.findIndex((p) => p.id === pageId)
+        if (idx < 0) return prev
+        const page = prev.pages[idx]!
+        const src = prev.sources.find((s) => s.id === page.sourceId)
+        const nextFlags =
+          flags !== undefined ? [...flags] : resolvePageFlags(page, src, diagnostics ?? null)
+        if (
+          nextFlags.length === page.flags.length &&
+          nextFlags.every((f, i) => f === page.flags[i])
+        ) {
+          return prev
+        }
+        const nextPages = prev.pages.slice()
+        nextPages[idx] = { ...page, flags: nextFlags }
+        return { ...prev, pages: nextPages }
+      })
+    },
+    [],
+  )
+
   // Fetch / refresh thumbnails whenever draft pages or their settings change.
+  // The Rust thumbnail command runs `scan_engine::thumbnail`, persists updated flags in
+  // `draft.json`, and returns them here so we never run a second render pass for diagnostics.
   useEffect(() => {
     if (!draft || draft.pages.length === 0) return
     if (draft.id === 'legacy-preview-draft') return
@@ -709,6 +748,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
           if (cancelled || !mountedRef.current) return
           thumbSigByPageRef.current[page.id] = sig
           setThumbCache((prev) => ({ ...prev, [page.id]: thumb.bytesBase64 }))
+          applyPageDiagnosticsToDraft(page.id, thumb.flags, thumb.diagnostics)
         } catch {
           // Thumbnail failure is non-fatal; placeholder or previous thumb stays visible.
         }
@@ -718,7 +758,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     return () => {
       cancelled = true
     }
-  }, [draft])
+  }, [applyPageDiagnosticsToDraft, draft])
 
   // Render high-resolution preview for the currently open page editor.
   const editingPageIndex = useMemo(() => {
@@ -733,8 +773,11 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
   )
   const editingSig = editingPage ? pageRenderSignature(editingPage, editingSource) : null
 
+  const editingDraftId = draft?.id ?? null
+  const activeEditingPageId = editingPage?.id ?? null
+
   useEffect(() => {
-    if (!draft || !editingPage || !editingSig) {
+    if (!editingDraftId || !activeEditingPageId || !editingSig) {
       setEditorPreview(null)
       setLoadingEditorPreview(false)
       return
@@ -746,12 +789,13 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
       envRef.current.renderDraftPage ??
       ((h, did, pid, quality) => renderScanDraftPage(h.client, did, pid, quality))
 
-    void renderFn(hostRef.current, draft.id, editingPage.id, 'balanced')
+    void renderFn(hostRef.current, editingDraftId, activeEditingPageId, 'balanced')
       .then((rendered) => {
         if (cancelled || !mountedRef.current) return
         const created = bytesToImageUrl(rendered.bytes, 'image/jpeg')
         revoke = created.revoke
         setEditorPreview({ sig: editingSig, url: created.url })
+        applyPageDiagnosticsToDraft(activeEditingPageId, rendered.flags, rendered.diagnostics)
       })
       .catch(() => {
         // Keep thumbnail fallback visible if preview render fails.
@@ -764,7 +808,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
       cancelled = true
       revoke?.()
     }
-  }, [draft, editingPage, editingSig])
+  }, [activeEditingPageId, applyPageDiagnosticsToDraft, editingDraftId, editingSig])
 
   const ocrAllowed = Boolean(capability?.ocrSupported) && !mlKitBypassed
   const canScanMore = Boolean(capability?.scannerSupported) && !mlKitBypassed
@@ -928,7 +972,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     void startNativeScan(capability, false)
   }, [capability, mlKitBypassed, openPhotoPicker, startNativeScan])
 
-  const handleHomeBook = useCallback(() => {
+  const handleHomeBook = useCallback(async () => {
     const tipsSeen = getHomePrefs().tipsSeen
     const effectiveBypass =
       mlKitBypassed ||
@@ -936,9 +980,57 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     if (effectiveBypass) {
       setMlKitBypassed(true)
       setOcrEnabled(false)
+      setFormat((cur) => (cur === 'txt' || cur === 'md' ? 'pdf' : cur))
     }
-    envRef.current.onScanBook?.({ mlKitBypassed: effectiveBypass })
-  }, [capability, mlKitBypassed])
+    if (envRef.current.onScanBook) {
+      envRef.current.onScanBook({ mlKitBypassed: effectiveBypass })
+      return
+    }
+
+    const defaultName = defaultScanBaseName(tRef.current('scanDefaultNamePrefix'))
+    setPhase('scanning')
+    const curHost = hostRef.current
+    const launchOverride = envRef.current.launchBookCamera
+    const ingestOverride = envRef.current.ingestDraftIncoming
+
+    const outcome = await openBookCamera({
+      client: curHost.client,
+      defaultName,
+      bridge: {
+        launchBookCamera: launchOverride
+          ? (opts) => launchOverride(curHost, opts)
+          : (opts) => launchBookCamera(curHost.client, opts),
+        ingestIncoming: ingestOverride
+          ? (did, opts) => ingestOverride(curHost, did, opts)
+          : (did, opts) => ingestScanDraftIncoming(curHost.client, did, opts),
+      },
+    })
+    if (!mountedRef.current || closedRef.current) return
+
+    if (outcome.kind === 'captured') {
+      draftIdRef.current = outcome.draft.id
+      setDraft(outcome.draft)
+      setFileName(outcome.draft.name)
+      setSelectedIndex(0)
+      setReviewError(null)
+      setResults(null)
+      setPhase('review')
+      void acquireLockIfNeeded(outcome.draft.id)
+      return
+    }
+    if (outcome.kind === 'permission-denied') {
+      setFallbackReason('permissionDenied')
+      setPhase('unavailable')
+      return
+    }
+    if (outcome.kind === 'unsupported' || outcome.kind === 'failed') {
+      hostRef.current.showToast({ message: tRef.current('scanErrFailed'), tone: 'error' })
+      setPhase('home')
+      return
+    }
+    // Cancelled or 0 shots: do not create a draft, stay on scan home (spec section 11).
+    setPhase('home')
+  }, [acquireLockIfNeeded, capability, mlKitBypassed])
 
   const handleHomeImportPhotos = useCallback(() => {
     const tipsSeen = getHomePrefs().tipsSeen
@@ -1083,6 +1175,125 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
     },
     [editingPageId, runDraftMutation],
   )
+
+  const handleUpdateSourceSettings = useCallback(
+    async (sourceId: string, nextSettings: ScanSourceSettings) => {
+      const activeDraft = draftRef.current
+      if (!activeDraft) return
+      const updateSourceFn =
+        envRef.current.updateSourceSettings ??
+        ((h, did, sid, settings) => updateScanDraftSourceSettings(h.client, did, sid, settings))
+      setBusy(true)
+      try {
+        const updated = await updateSourceFn(
+          hostRef.current,
+          activeDraft.id,
+          sourceId,
+          nextSettings,
+        )
+        if (!mountedRef.current || closedRef.current) return
+
+        // Drop stale cached thumbnails for pages removed when layout shrinks (spec 11).
+        const liveIds = new Set(updated.pages.map((p) => p.id))
+        for (const id of Object.keys(thumbSigByPageRef.current)) {
+          if (!liveIds.has(id)) delete thumbSigByPageRef.current[id]
+        }
+        setThumbCache((prev) => {
+          const next: Record<string, string> = {}
+          for (const [id, b64] of Object.entries(prev)) {
+            if (liveIds.has(id)) next[id] = b64
+          }
+          return next
+        })
+
+        setDraft(updated)
+
+        // Keep the page editor open on the surviving page if the edited page was dropped
+        // when collapsing a spread back to a single page, or follow its new index if reordered.
+        if (editingPageId) {
+          const stillIdx = updated.pages.findIndex((p) => p.id === editingPageId)
+          if (stillIdx >= 0) {
+            setSelectedIndex(stillIdx)
+          } else {
+            const survivingIdx = updated.pages.findIndex(
+              (p) => p.sourceId === sourceId && !p.damaged,
+            )
+            if (survivingIdx >= 0) {
+              setEditingPageId(updated.pages[survivingIdx]!.id)
+              setSelectedIndex(survivingIdx)
+            } else {
+              setEditingPageId(null)
+              setSelectedIndex((cur) =>
+                Math.max(0, Math.min(cur, Math.max(0, updated.pages.length - 1))),
+              )
+            }
+          }
+        } else {
+          setSelectedIndex((cur) =>
+            Math.max(0, Math.min(cur, Math.max(0, updated.pages.length - 1))),
+          )
+        }
+      } catch {
+        if (mountedRef.current && !closedRef.current) {
+          hostRef.current.showToast({ message: tRef.current('scanErrFailed'), tone: 'error' })
+        }
+      } finally {
+        if (mountedRef.current) setBusy(false)
+      }
+    },
+    [editingPageId],
+  )
+
+  const handleContinueBookScan = useCallback(async () => {
+    const activeDraft = draftRef.current
+    if (!activeDraft) return
+    const prevCount = activeDraft.pages.length
+    setPhase('scanning')
+    const curHost = hostRef.current
+    const launchOverride = envRef.current.launchBookCamera
+    const ingestOverride = envRef.current.ingestDraftIncoming
+
+    const outcome = await openBookCamera({
+      client: curHost.client,
+      draftId: activeDraft.id,
+      defaultName: fileNameRef.current,
+      bridge: {
+        launchBookCamera: launchOverride
+          ? (opts) => launchOverride(curHost, opts)
+          : (opts) => launchBookCamera(curHost.client, opts),
+        ingestIncoming: ingestOverride
+          ? (did, opts) => ingestOverride(curHost, did, opts)
+          : (did, opts) => ingestScanDraftIncoming(curHost.client, did, opts),
+      },
+    })
+    if (!mountedRef.current || closedRef.current) return
+
+    if (outcome.kind === 'captured') {
+      draftIdRef.current = outcome.draft.id
+      setDraft(outcome.draft)
+      setFileName(outcome.draft.name)
+      setSelectedIndex(prevCount)
+      setReviewError(null)
+      setResults(null)
+      setPhase('review')
+      return
+    }
+    if (outcome.kind === 'permission-denied') {
+      hostRef.current.showToast({
+        message: tRef.current('scanBookErrPermissionDenied'),
+        tone: 'error',
+      })
+      setPhase('review')
+      return
+    }
+    if (outcome.kind === 'unsupported' || outcome.kind === 'failed') {
+      hostRef.current.showToast({ message: tRef.current('scanErrFailed'), tone: 'error' })
+      setPhase('review')
+      return
+    }
+    // Cancelled or 0 shots: preserve the existing open draft as-is (spec section 11).
+    setPhase('review')
+  }, [])
 
   const handleApplyLookToAll = useCallback(
     async (look: ScanLook) => {
@@ -1693,7 +1904,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
             busy={busy}
             bookCameraReady={env.bookCameraReady}
             onScanDocument={handleHomeDocument}
-            onScanBook={env.onScanBook ? handleHomeBook : undefined}
+            onScanBook={() => void handleHomeBook()}
             onImportPhotos={handleHomeImportPhotos}
             onOpenDraft={handleHomeOpenDraft}
             onDeleteDraft={(summary) => void handleHomeDeleteDraft(summary)}
@@ -1703,7 +1914,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
         {phase === 'unavailable' && (
           <ScanUnavailableView
             reason={fallbackReason}
-            onImportPhotos={() => void openPhotoPicker(false)}
+            onImportPhotos={() => void openPhotoPicker(mlKitBypassed)}
             onRetry={
               capability
                 ? () => void startNativeScan(capability, (draft?.pages.length ?? 0) > 0)
@@ -1743,7 +1954,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
           </div>
         )}
 
-        {/* Stage 2: Review (persistent draft + page editor; T14 attaches book controls) */}
+        {/* Stage 2: Review (persistent draft + page editor + book controls) */}
         {(phase === 'review' || phase === 'result') && draft && (
           <ScanReviewStep
             draft={draft}
@@ -1773,6 +1984,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
             onBatchRotatePages={handleBatchRotatePages}
             onBatchSetLook={handleBatchSetLook}
             onScanMore={() => capability && void startNativeScan(capability, true)}
+            onScanBook={() => void handleContinueBookScan()}
             onImportPhotos={() => void openPhotoPicker(mlKitBypassed)}
             onDiscardDraft={() => setConfirm({ kind: 'discard-draft' })}
             onChangeFileName={handleChangeFileName}
@@ -1842,6 +2054,7 @@ export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFl
           busy={busy}
           loadSourceImage={loadSourceForEditor}
           onUpdatePage={handleUpdateEditingPage}
+          onUpdateSource={handleUpdateSourceSettings}
           onApplyLookToAll={handleApplyLookToAll}
           onClose={() => setEditingPageId(null)}
         />

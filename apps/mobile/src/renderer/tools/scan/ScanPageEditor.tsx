@@ -19,11 +19,14 @@ import type {
   ScanPageSettingsPatch,
   ScanQuad,
   ScanRotation90,
+  ScanSourceSettings,
+  ScanSplitLine,
 } from '@genoffice/mobile-bridge/scan'
 import { useEffect, useState, type ReactNode } from 'react'
 import { IconBack } from '../../components/MobileIcons'
 import { ScanRotateIcon } from '../../components/icons/scan'
 import {
+  ScanBookIcon,
   ScanCropIcon,
   ScanFineRotateIcon,
   ScanLookIcon,
@@ -40,10 +43,12 @@ import {
 } from '../../ds'
 import { useMobileLocale } from '../../i18n'
 import { useBackLayer } from '../../shell/backStack'
+import { ScanBookSourceControls } from './ScanBookSourceControls'
 import { FULL_FRAME_QUAD, ScanCropOverlay } from './ScanCropOverlay'
 import { ScanPageFlagExplainBar } from './ScanPageFlagBadge'
+import { ScanSplitLineOverlay } from './ScanSplitLineOverlay'
 
-export type ScanEditorTool = 'crop' | 'rotate' | 'look'
+export type ScanEditorTool = 'crop' | 'rotate' | 'look' | 'book' | 'split'
 
 const FINE_ROTATION_MIN = -45
 const FINE_ROTATION_MAX = 45
@@ -90,9 +95,10 @@ export interface ScanPageEditorProps {
   readonly busy: boolean
   readonly loadSourceImage: (sourceId: string) => Promise<ScanDraftSourceImage>
   readonly onUpdatePage: (patch: ScanPageSettingsPatch) => Promise<void>
+  readonly onUpdateSource?: (sourceId: string, settings: ScanSourceSettings) => Promise<void>
   readonly onApplyLookToAll: (look: ScanLook) => Promise<void>
   readonly onClose: () => void
-  /** Extension slot for T14 book source controls (kind, layout, split line, finger removal). */
+  /** Extension slot for additional source controls. */
   readonly renderBookSection?: () => ReactNode
 }
 
@@ -106,6 +112,7 @@ export function ScanPageEditor({
   busy,
   loadSourceImage,
   onUpdatePage,
+  onUpdateSource,
   onApplyLookToAll,
   onClose,
   renderBookSection,
@@ -125,12 +132,16 @@ export function ScanPageEditor({
       setActiveTool('look')
       return
     }
+    if (activeTool === 'split') {
+      setActiveTool('book')
+      return
+    }
     onClose()
   })
 
-  // Load untouched original source bytes on demand when entering re-crop mode.
+  // Load untouched original source bytes on demand when entering re-crop or split-line mode.
   useEffect(() => {
-    if (activeTool !== 'crop') return
+    if (activeTool !== 'crop' && activeTool !== 'split') return
     let cancelled = false
     let revoke: (() => void) | undefined
     setLoadingSource(true)
@@ -158,6 +169,8 @@ export function ScanPageEditor({
     }
   }, [activeTool, loadSourceImage, page.sourceId])
 
+  const hasSourceControls = Boolean(source && onUpdateSource)
+  const isFullOverlay = activeTool === 'crop' || activeTool === 'split'
   const atDefault = isPageAtDefaultSettings(page, source)
 
   const lookOptions: readonly ChoiceOption<ScanLook>[] = [
@@ -172,6 +185,12 @@ export function ScanPageEditor({
   const handleApplyCrop = async (quad: ScanQuad) => {
     await onUpdatePage({ quad })
     setActiveTool('look')
+  }
+
+  const handleApplySplitLine = async (split: ScanSplitLine) => {
+    if (!source || !onUpdateSource) return
+    await onUpdateSource(source.id, { ...source.settings, split })
+    setActiveTool('book')
   }
 
   return (
@@ -221,6 +240,23 @@ export function ScanPageEditor({
               onCancel={() => setActiveTool('look')}
             />
           )
+        ) : activeTool === 'split' && source ? (
+          loadingSource || !sourcePreview || sourcePreview.sourceId !== page.sourceId ? (
+            <div className="scan-editor-loading">
+              <Spinner label={t('scanBookSplitLabel')} />
+            </div>
+          ) : (
+            <ScanSplitLineOverlay
+              key={`${source.id}-${JSON.stringify(source.settings.split ?? 'center')}`}
+              imageUrl={sourcePreview.url}
+              imageWidth={sourcePreview.width}
+              imageHeight={sourcePreview.height}
+              initialSplit={source.settings.split}
+              disabled={busy}
+              onApply={(split) => void handleApplySplitLine(split)}
+              onCancel={() => setActiveTool('book')}
+            />
+          )
         ) : (
           <div className="scan-editor-preview-wrap">
             {previewUrl ? (
@@ -246,7 +282,7 @@ export function ScanPageEditor({
         {renderBookSection?.()}
       </div>
 
-      {activeTool !== 'crop' && (
+      {!isFullOverlay && (
         <div className="scan-editor-panel" data-testid="scan-editor-panel">
           {activeTool === 'rotate' && (
             <div className="scan-editor-tool-content" data-testid="scan-editor-rotate-controls">
@@ -316,7 +352,21 @@ export function ScanPageEditor({
             </div>
           )}
 
-          <div className="scan-editor-tab-bar" role="tablist" aria-label={t('scanEditPage')}>
+          {activeTool === 'book' && source && onUpdateSource && (
+            <ScanBookSourceControls
+              source={source}
+              busy={busy}
+              onUpdateSource={(next) => onUpdateSource(source.id, next)}
+              onOpenSplitLine={() => setActiveTool('split')}
+            />
+          )}
+
+          <div
+            className="scan-editor-tab-bar"
+            role="tablist"
+            aria-label={t('scanEditPage')}
+            data-tabs={hasSourceControls ? '4' : '3'}
+          >
             <button
               type="button"
               role="tab"
@@ -353,6 +403,20 @@ export function ScanPageEditor({
               <ScanLookIcon size={iconPx('m')} />
               <span>{t('scanEditorTabLook')}</span>
             </button>
+            {hasSourceControls && (
+              <button
+                type="button"
+                role="tab"
+                className="scan-editor-tab-btn"
+                aria-selected={activeTool === 'book'}
+                disabled={busy}
+                onClick={() => setActiveTool('book')}
+                data-testid="scan-editor-tab-book"
+              >
+                <ScanBookIcon size={iconPx('m')} />
+                <span>{t('scanBookTabSource')}</span>
+              </button>
+            )}
           </div>
         </div>
       )}
