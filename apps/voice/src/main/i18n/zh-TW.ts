@@ -43,6 +43,7 @@ export const zhTW = {
 
   noAnswerMsg:
     '錄音程式沒有回應，因此錄音還沒有結束。到目前為止的聲音保存在這台電腦上。請稍後重試。',
+  endedUnsettledMsg: '錄音已結束。聲音在這台電腦的未儲存錄音清單中。',
 
   settleMsg: '要儲存錄音嗎？',
   settleDetail: '選擇［稍後］會留在這台電腦的未儲存錄音清單中。',

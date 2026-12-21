@@ -43,6 +43,7 @@ export const ko = {
 
   noAnswerMsg:
     '녹음기가 답하지 않아 아직 마치지 못했습니다. 지금까지의 소리는 이 PC에 남아 있습니다. 잠시 뒤 다시 해 보세요.',
+  endedUnsettledMsg: '녹음은 마쳤습니다. 소리는 이 PC의 저장하지 않은 녹음 목록에 있습니다.',
 
   settleMsg: '녹음을 저장할까요?',
   settleDetail: '[나중에]를 누르면 이 PC의 저장하지 않은 녹음 목록에 남습니다.',

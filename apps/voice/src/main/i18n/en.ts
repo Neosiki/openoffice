@@ -45,6 +45,8 @@ export const en = {
 
   noAnswerMsg:
     'The recorder does not answer, so the recording is not finished yet. The sound so far is on this computer. Try again in a moment.',
+  endedUnsettledMsg:
+    'The recording is finished. The sound is in the list of unsaved recordings on this computer.',
 
   settleMsg: 'Save the recording?',
   settleDetail: 'If you choose Later, it stays in the list of unsaved recordings on this computer.',

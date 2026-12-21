@@ -45,6 +45,8 @@ export const id = {
 
   noAnswerMsg:
     'Program perekam tidak menjawab, jadi perekaman belum diakhiri. Suara sejauh ini ada di komputer ini. Coba lagi sebentar lagi.',
+  endedUnsettledMsg:
+    'Perekaman sudah diakhiri. Suaranya ada di daftar rekaman yang belum disimpan di komputer ini.',
 
   settleMsg: 'Simpan rekaman?',
   settleDetail:

@@ -47,6 +47,8 @@ export const fr = {
 
   noAnswerMsg:
     'L’enregistreur ne répond pas, l’enregistrement n’est donc pas encore terminé. Le son obtenu jusqu’ici est sur cet ordinateur. Réessayez dans un instant.',
+  endedUnsettledMsg:
+    'L’enregistrement est terminé. Le son se trouve dans la liste des enregistrements non sauvegardés de cet ordinateur.',
 
   settleMsg: 'Conserver cet enregistrement dans un fichier ?',
   settleDetail:

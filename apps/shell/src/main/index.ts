@@ -185,6 +185,7 @@ import {
   type EditorItemId,
 } from '../shared/editor-choice'
 import { startMcpHub } from './mcp-client/hub-app'
+import { refuseMicrophoneEverywhere } from './microphone-gate'
 import type { McpHub } from './mcp-client/hub'
 import { freeAiInUse, solarFreeTrains } from './drive/drive-consent'
 import { registerOutboundIpc } from './outbound-confirm'
@@ -11744,6 +11745,9 @@ function openLaunchPaths(paths: readonly string[]): void {
     if (!opened) tabManager?.openHomeTab()
   })
 }
+
+// Pages ask for the microphone only in a session that says they may (spec 12 of voice notes).
+refuseMicrophoneEverywhere(app)
 
 // On macOS a file opened from Finder is not in argv; it arrives via the open-file event (before ready).
 // If another instance already holds the lock, this process exits, and the path must ride along in
