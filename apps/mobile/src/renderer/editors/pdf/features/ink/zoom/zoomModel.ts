@@ -187,14 +187,14 @@ export function advancePlace(
 }
 
 /** The box dragged by (dx, dy) view units from where the drag began, kept on the page. */
-export function dragPlace(
-  start: ZoomBox,
-  dx: number,
-  dy: number,
-  page: ZoomSize,
-): ZoomPlace {
+export function dragPlace(start: ZoomBox, dx: number, dy: number, page: ZoomSize): ZoomPlace {
   const x = clamp(start.x + dx, 0, page.width - start.w)
-  return { pageIndex: start.pageIndex, x, y: clamp(start.y + dy, 0, page.height - start.h), lineStartX: x }
+  return {
+    pageIndex: start.pageIndex,
+    x,
+    y: clamp(start.y + dy, 0, page.height - start.h),
+    lineStartX: x,
+  }
 }
 
 /**
@@ -236,7 +236,9 @@ export function loadZoom(): number {
     const raw = window.localStorage.getItem(ZOOM_WRITING_PREFS_KEY)
     if (!raw) return ZOOM_DEFAULT
     const zoom = Number((JSON.parse(raw) as { zoom?: unknown }).zoom)
-    return Number.isFinite(zoom) && zoom > 0 ? Math.min(Math.max(zoom, ZOOM_MIN), ZOOM_MAX) : ZOOM_DEFAULT
+    return Number.isFinite(zoom) && zoom > 0
+      ? Math.min(Math.max(zoom, ZOOM_MIN), ZOOM_MAX)
+      : ZOOM_DEFAULT
   } catch {
     return ZOOM_DEFAULT
   }

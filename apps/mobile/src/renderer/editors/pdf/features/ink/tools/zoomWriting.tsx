@@ -10,8 +10,9 @@
 //   to the next page. [Next] does the same at once.
 // - A finger drags the box (onto another page too) and its corner handle resizes it.
 // - The strip's bar has the pen slots (three on a phone), the eraser and undo. The eraser and the
-//   pen's side button remove pending strokes, as the page eraser does until T13 replaces it.
-//   Undo takes back the strip's own last stroke (the feature services have no undo of their own).
+//   pen's side button are the [Eraser] tool's eraser (features/ink/eraser) with its remembered
+//   choices, saved handwriting included. Undo takes back the strip's own last stroke still there
+//   (the feature services have no undo of their own; the app bar's undo works as everywhere).
 // - On a phone the strip takes the bottom bar's place (one bottom bar); a tablet keeps its row.
 // - Leaving edit mode closes it; opening it again puts the box on the page in view.
 //
@@ -26,6 +27,9 @@ import { MOBILE_WINDOW_MEDIUM_PX, useViewportLayout } from '../../../../../shell
 import { fingerDrawsWith } from '../../../../shared/penInput'
 import type { PdfFeatureContext, PdfFeaturePage } from '../../../edit/types'
 import { isStrokeDrawing } from '../../draw/drawGeometry'
+import type { EraserOptions } from '../eraser/erasePlan'
+import { loadEraserOptions } from '../eraser/eraserPrefs'
+import { useInkEraser } from '../eraser/useInkEraser'
 import {
   canvasInkItems,
   commitWrittenStroke,
@@ -90,6 +94,7 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
   // the same line the handwriting bar draws between its phone bar and its tablet row
   const phone = windowWidth < MOBILE_WINDOW_MEDIUM_PX
   const inkLayer = useInkLayer(ctx)
+  const eraser = useInkEraser(ctx)
   useInkEngine(open)
 
   const [zoom, setZoom] = useState(loadZoom)
@@ -97,6 +102,7 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
   const [place, setPlace] = useState<ZoomPlace | null>(null)
   const [slot, setSlot] = useState(ink.presetIndex)
   const [tool, setTool] = useState<ZoomStripTool>('pen')
+  const [eraserOptions, setEraserOptions] = useState<EraserOptions>(loadEraserOptions)
   /** Drawings the strip wrote, oldest first (its undo). */
   const [written, setWritten] = useState<readonly string[]>([])
 
@@ -112,6 +118,7 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
     if (!open) return
     setSlot(presetIndex)
     setTool('pen')
+    setEraserOptions(loadEraserOptions())
     setWritten([])
     setPlace(null)
     // only when it opens: a later change of the bar's slot leaves the strip's choice alone
@@ -156,8 +163,7 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
     const { ctx: c, box: b, place: p, pageSize: size } = latest.current
     if (!b || !p || !size) return
     const nextIndex = b.pageIndex + 1
-    const nextPage =
-      nextIndex < c.model.pages.length ? pageViewSize(c.pageGeom(nextIndex)) : null
+    const nextPage = nextIndex < c.model.pages.length ? pageViewSize(c.pageGeom(nextIndex)) : null
     const step = advancePlace(b, p.lineStartX, size, { page: nextPage })
     if (step.kind === 'none') return
     setPlace(step.place)
@@ -185,16 +191,6 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
     },
     [advance],
   )
-
-  const onErase = useCallback((ids: string[], gestureKey: string) => {
-    const c = latest.current.ctx
-    if (!c.editing) return
-    const pending = new Set(c.services.getEdits().drawings.map((d) => d.id))
-    const ops = ids.filter((id) => pending.has(id)).map((id) => ({ op: 'removeDrawing', id }))
-    if (ops.length === 0) return
-    const plan = c.services.dispatch(ops, { coalesceKey: gestureKey })
-    if (plan.failures.length > 0) c.services.showToast(c.t('pdfDrawRefused'))
-  }, [])
 
   const pendingIds = useMemo(() => new Set(edits.drawings.map((d) => d.id)), [edits.drawings])
   const canUndo = written.some((id) => pendingIds.has(id))
@@ -261,7 +257,8 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
       fingerDraws: fingerDrawsWith(ink.penPrefs),
       router: ink.router,
       onStroke,
-      onErase,
+      eraser,
+      eraserOptions,
     }
   }
 
@@ -333,7 +330,11 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
           setSlot(index)
           setTool('pen')
         }}
-        onEraser={() => setTool('eraser')}
+        onEraser={() => {
+          // the eraser's choices as last set in its window
+          setEraserOptions(loadEraserOptions())
+          setTool('eraser')
+        }}
         canUndo={canUndo}
         onUndo={undo}
         onNext={advance}

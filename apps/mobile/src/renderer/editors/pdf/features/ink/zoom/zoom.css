@@ -80,8 +80,8 @@
 .m-pdf-zoom-body {
   display: flex;
   gap: 0;
-  margin: 0 calc(var(--m-space-2) + var(--m-safe-right)) calc(var(--m-space-2) + var(--m-safe-bottom))
-    calc(var(--m-space-2) + var(--m-safe-left));
+  margin: 0 calc(var(--m-space-2) + var(--m-safe-right))
+    calc(var(--m-space-2) + var(--m-safe-bottom)) calc(var(--m-space-2) + var(--m-safe-left));
   border: 1px solid var(--border);
   border-radius: var(--m-radius-card);
   overflow: hidden;

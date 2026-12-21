@@ -4,8 +4,10 @@
 // stays above, on a phone the strip takes the bottom bar's place (the module says so).
 //
 // The writing area stacks what a page box stacks: the page picture (ZoomPicture), the settled
-// strokes (the ink layer's InkPageCanvas), the pending shapes and the eraser (the draw layer), and
-// the pen surface (the ink layer's InkWriteLayer). They all take a "page" whose geometry starts at
+// strokes (the ink layer's InkPageCanvas), the pending shapes (the draw layer, shown only), and
+// the pen surface (the ink layer's InkWriteLayer) or the [Eraser] tool's surface (InkEraseLayer,
+// with the eraser's remembered choices). The pen's side button erases inside the pen surface; the
+// page-only side-button path (eraser/penButtonEraser.tsx) never sees the strip, which is no page. They all take a "page" whose geometry starts at
 // the box's corner and whose scale is the zoom (zoomModel `zoomSubGeom`), so what is written here
 // is written on the box's page, at the page's own size.
 import type { SmoothingStrength } from '@genoffice/ink-engine'
@@ -19,6 +21,9 @@ import type { MobileStringKey } from '../../../../../i18n/strings'
 import type { PdfFeaturePage } from '../../../edit/types'
 import type { PenInputRouter } from '../../../../shared/penInput'
 import { DrawPageLayer } from '../../draw/DrawPageLayer'
+import type { EraserOptions } from '../eraser/erasePlan'
+import { InkEraseLayer } from '../eraser/InkEraseLayer'
+import type { InkEraser } from '../eraser/useInkEraser'
 import { IconInkEraser } from '../icons'
 import { InkPageCanvas, InkWriteLayer, type InkStrokeItem, type WrittenStroke } from '../layer'
 import type { InkPenStyle } from '../layer'
@@ -73,10 +78,12 @@ export interface ZoomStripView {
   readonly fingerDraws: boolean
   readonly router: PenInputRouter
   readonly onStroke: (pageIndex: number, stroke: WrittenStroke) => void
-  readonly onErase: (ids: string[], gestureKey: string) => void
+  readonly eraser: InkEraser
+  readonly eraserOptions: EraserOptions
 }
 
 const noCommit = () => {}
+const noErase = () => {}
 
 function measure(el: HTMLElement): ZoomSize {
   const r = el.getBoundingClientRect()
@@ -117,26 +124,24 @@ export function ZoomStrip(props: ZoomStripProps) {
 
   const slots = presets.slice(0, phone ? 3 : presets.length)
   const items: EditBarItem[] = [
-    ...slots.map(
-      (preset, index): EditBarItem => ({
-        id: `slot-${index}`,
-        kind: 'toggle',
-        pressed: tool === 'pen' && slot === index,
-        label: presetLabel(t, index, preset),
-        icon: (
-          <span className="m-pdf-ink-preset-glyph" aria-hidden="true">
-            <InkKindIcon kind={preset.kind} size={iconPx('m')} />
-            <span
-              className="m-pdf-ink-preset-line"
-              // the slot's document color and width, as it will write
-              style={{ background: cssRgb(preset.color), height: inkWidthSamplePx(preset.width) }}
-            />
-          </span>
-        ),
-        onPress: () => props.onSlot(index),
-        testId: `pdf-ink-zoom-slot-${index}`,
-      }),
-    ),
+    ...slots.map((preset, index): EditBarItem => ({
+      id: `slot-${index}`,
+      kind: 'toggle',
+      pressed: tool === 'pen' && slot === index,
+      label: presetLabel(t, index, preset),
+      icon: (
+        <span className="m-pdf-ink-preset-glyph" aria-hidden="true">
+          <InkKindIcon kind={preset.kind} size={iconPx('m')} />
+          <span
+            className="m-pdf-ink-preset-line"
+            // the slot's document color and width, as it will write
+            style={{ background: cssRgb(preset.color), height: inkWidthSamplePx(preset.width) }}
+          />
+        </span>
+      ),
+      onPress: () => props.onSlot(index),
+      testId: `pdf-ink-zoom-slot-${index}`,
+    })),
     { id: 'sep', kind: 'separator' },
     {
       id: 'eraser',
@@ -207,18 +212,20 @@ export function ZoomStrip(props: ZoomStripProps) {
             items={view.painted}
           />
         )}
-        <DrawPageLayer
-          page={page}
-          drawings={view.drawings}
-          active={tool === 'eraser'}
-          tool="eraser"
-          style={{ color: view.pen.color, width: view.pen.width }}
-          fingerDraws={view.fingerDraws}
-          router={view.router}
-          onCommit={noCommit}
-          onErase={view.onErase}
-        />
-        {tool === 'pen' && (
+        {view.drawings.some((d) => d.input.kind !== 'ink') && (
+          <DrawPageLayer
+            page={page}
+            drawings={view.drawings}
+            active={false}
+            tool="ink"
+            style={{ color: view.pen.color, width: view.pen.width }}
+            fingerDraws={view.fingerDraws}
+            router={view.router}
+            onCommit={noCommit}
+            onErase={noErase}
+          />
+        )}
+        {tool === 'pen' ? (
           <InkWriteLayer
             page={page}
             pen={view.pen}
@@ -227,9 +234,16 @@ export function ZoomStrip(props: ZoomStripProps) {
             straight="off"
             fingerDraws={view.fingerDraws}
             router={view.router}
-            drawings={view.drawings}
             onStroke={view.onStroke}
-            onErase={view.onErase}
+            eraser={view.eraser}
+          />
+        ) : (
+          <InkEraseLayer
+            page={page}
+            eraser={view.eraser}
+            options={view.eraserOptions}
+            fingerErases={view.fingerDraws}
+            router={view.router}
           />
         )}
       </>
