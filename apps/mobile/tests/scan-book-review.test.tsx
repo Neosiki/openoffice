@@ -165,11 +165,47 @@ function makeBookDraftEnv(
     ingestedFromIncoming: 0,
   }))
   const closeDraft = vi.fn(async () => ({ ok: true }))
-  const thumbnailDraftPage = vi.fn(async (_h: HomeHost, _did: string, pageId: string) => ({
-    bytesBase64: btoa(`thumb-${pageId}`),
-    width: 200,
-    height: 280,
-  }))
+  const computeDiagnostics = (page: ScanDraftPage, source: ScanDraftSource) => {
+    const custom = options?.diagnosticsForPage
+      ? options.diagnosticsForPage(page, source)
+      : undefined
+    const diagnostics: ScanRenderDiagnostics = {
+      dewarpFailed: false,
+      splitFailed: false,
+      fingerOverText: false,
+      possibleDuplicate: false,
+      passthrough: false,
+      width: 1000,
+      height: 1400,
+      ...custom,
+    }
+    const flags = resolvePageFlags(page, source, diagnostics)
+    return { diagnostics, flags }
+  }
+
+  const thumbnailDraftPage = vi.fn(async (_h: HomeHost, _did: string, pageId: string) => {
+    const page = current.pages.find((p) => p.id === pageId)
+    const source = page ? current.sources.find((s) => s.id === page.sourceId) : undefined
+    if (page && source && options?.diagnosticsForPage) {
+      const { diagnostics, flags } = computeDiagnostics(page, source)
+      current = {
+        ...current,
+        pages: current.pages.map((p) => (p.id === pageId ? { ...p, flags } : p)),
+      }
+      return {
+        bytesBase64: btoa(`thumb-${pageId}`),
+        width: 200,
+        height: 280,
+        diagnostics,
+        flags,
+      }
+    }
+    return {
+      bytesBase64: btoa(`thumb-${pageId}`),
+      width: 200,
+      height: 280,
+    }
+  })
   const readDraftSource = vi.fn(async () => ({
     bytes: TINY_JPEG,
     mime: 'image/jpeg',
@@ -179,23 +215,32 @@ function makeBookDraftEnv(
   const renderDraftPage = vi.fn(async (_h: HomeHost, _did: string, pageId: string) => {
     const page = current.pages.find((p) => p.id === pageId)
     const source = page ? current.sources.find((s) => s.id === page.sourceId) : undefined
-    const custom =
-      page && source && options?.diagnosticsForPage
-        ? options.diagnosticsForPage(page, source)
-        : undefined
+    const { diagnostics, flags } =
+      page && source
+        ? computeDiagnostics(page, source)
+        : {
+            diagnostics: {
+              dewarpFailed: false,
+              splitFailed: false,
+              fingerOverText: false,
+              possibleDuplicate: false,
+              passthrough: false,
+              width: 1000,
+              height: 1400,
+            },
+            flags: [] as ScanPageFlag[],
+          }
+    if (page && source && options?.diagnosticsForPage) {
+      current = {
+        ...current,
+        pages: current.pages.map((p) => (p.id === pageId ? { ...p, flags } : p)),
+      }
+    }
     return {
       bytes: TINY_JPEG,
       cacheKey: `ck-${pageId}`,
-      diagnostics: {
-        dewarpFailed: false,
-        splitFailed: false,
-        fingerOverText: false,
-        possibleDuplicate: false,
-        passthrough: false,
-        width: 1000,
-        height: 1400,
-        ...custom,
-      },
+      diagnostics,
+      flags,
     }
   })
 
@@ -693,6 +738,8 @@ describe('T14 review screen book features', () => {
       'dewarpFailed,splitFailed,fingerOverText,possibleDuplicate',
     )
     expect(byTestId('scan-page-flag-1')).toBeNull()
+    // Review screen hydrates flags from thumbnail/draft without triggering a second compact render pass.
+    expect(mock.spies.renderDraftPage).not.toHaveBeenCalled()
 
     // Tap badge -> one-line explanation covers all 4 flags
     clickEl(badge0)

@@ -757,3 +757,86 @@ fn startup_ieum_tmp_cleanup_preserves_drafts_and_marks_ios_backup_exclusion() {
     store.delete_all().unwrap();
     assert!(drafts_root.is_dir());
 }
+
+#[test]
+fn thumbnail_returns_diagnostics_persists_flags_and_preserves_possible_duplicate() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app_data = tmp.path().to_path_buf();
+    let store = ScanDraftStore::new(app_data.clone(), None);
+
+    // A blank flat white image has no text lines and no spine shadow, so in Book + Spread
+    // without a manual split line `scan_engine::thumbnail` emits `dewarp_failed` & `split_failed`.
+    let blank_jpg = make_jpeg(160, 120, [245, 245, 245]);
+    let target = store.prepare_incoming(None).unwrap();
+    fs::create_dir_all(&target.incoming_dir).unwrap();
+    fs::write(target.incoming_dir.join("cap-001.jpg"), &blank_jpg).unwrap();
+    fs::write(
+        target.incoming_dir.join("cap-001.meta.json"),
+        serde_json::json!({
+            "origin": "book-camera",
+            "settings": {
+                "formatVersion": 1,
+                "kind": "book",
+                "layout": "spread",
+                "finger": true,
+                "order": "left-first"
+            },
+            "possibleDuplicate": true
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let ingested = store
+        .ingest_incoming(&target.draft_id, Some("Book Flags"), false)
+        .unwrap();
+    let draft = ingested.draft.unwrap();
+    let p0_id = draft.pages[0].id.clone();
+    let src_id = draft.sources[0].id.clone();
+    assert_eq!(draft.pages[0].flags, vec![PageFlag::PossibleDuplicate]);
+
+    // Mark exported first so we also verify thumbnail flag hydration does not wipe exported_at.
+    let exported = store.mark_exported(&draft.id, Some("Book Flags")).unwrap();
+    assert!(exported.exported_at.is_some());
+
+    // Calling thumbnail computes engine diagnostics in one pass and persists flags to draft.json.
+    let thumb = store.thumbnail(&draft.id, &p0_id, Some(200)).unwrap();
+    assert!(thumb.diagnostics.dewarp_failed);
+    assert!(thumb.diagnostics.split_failed);
+    assert!(thumb.flags.contains(&PageFlag::DewarpFailed));
+    assert!(thumb.flags.contains(&PageFlag::SplitFailed));
+    assert!(thumb.flags.contains(&PageFlag::PossibleDuplicate));
+
+    // Reopening from a fresh store instance reads the persisted flags straight from draft.json.
+    let fresh = ScanDraftStore::new(app_data, None);
+    let reopened = fresh.open(&draft.id, None).unwrap();
+    assert!(reopened.draft.exported_at.is_some());
+    assert!(reopened.draft.pages[0].flags.contains(&PageFlag::DewarpFailed));
+    assert!(reopened.draft.pages[0].flags.contains(&PageFlag::SplitFailed));
+    assert!(
+        reopened.draft.pages[0]
+            .flags
+            .contains(&PageFlag::PossibleDuplicate)
+    );
+    fresh.close(&draft.id, Some(&reopened.lock_token)).unwrap();
+
+    // Switching back to Document + Single clears dewarp/split flags on the next thumbnail pass.
+    fresh
+        .update_source_settings(
+            &draft.id,
+            &src_id,
+            SourceSettings {
+                kind: SourceKind::Document,
+                layout: PageLayout::Single,
+                split: None,
+                finger: false,
+                order: SpreadOrder::LeftFirst,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let thumb_doc = fresh.thumbnail(&draft.id, &p0_id, Some(200)).unwrap();
+    assert!(!thumb_doc.diagnostics.dewarp_failed);
+    assert!(!thumb_doc.diagnostics.split_failed);
+    assert!(thumb_doc.flags.is_empty());
+}

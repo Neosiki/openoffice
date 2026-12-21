@@ -414,6 +414,7 @@ export interface ScanDraftRenderedPage {
   readonly bytes: Uint8Array
   readonly cacheKey: string
   readonly diagnostics: ScanRenderDiagnostics
+  readonly flags?: readonly ScanPageFlag[]
 }
 
 export interface ScanDraftSourceImage {
@@ -427,6 +428,8 @@ export interface ScanDraftThumbnail {
   readonly bytesBase64: string
   readonly width: number
   readonly height: number
+  readonly diagnostics?: ScanRenderDiagnostics
+  readonly flags?: readonly ScanPageFlag[]
 }
 
 export interface ScanDraftOcrCacheRead {
@@ -708,11 +711,13 @@ export async function renderScanDraftPage(
     bytesBase64: string
     cacheKey: string
     diagnostics: ScanRenderDiagnostics
+    flags?: readonly ScanPageFlag[]
   }>(client.transport, 'mobile_scan_draft_render_page', args)
   return {
     bytes: base64ToBytes(res.bytesBase64),
     cacheKey: res.cacheKey,
     diagnostics: res.diagnostics,
+    ...(res.flags !== undefined ? { flags: res.flags } : {}),
   }
 }
 
