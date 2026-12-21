@@ -192,7 +192,7 @@ describe('sheets opened from the More sheet', () => {
     click(q('editor-more-pdfEdit-pages'))
     await settle()
     expect(q('pdf-pages-sheet')).not.toBeNull()
-    expect(q('pdf-tool-pen')).not.toBeNull()
+    expect(q('pdf-ink-bar')).not.toBeNull()
 
     const goBack = async () => {
       act(() => window.history.back())
@@ -200,9 +200,9 @@ describe('sheets opened from the More sheet', () => {
     }
     await goBack()
     expect(q('pdf-pages-sheet')).toBeNull()
-    expect(q('pdf-tool-pen')).not.toBeNull()
+    expect(q('pdf-ink-bar')).not.toBeNull()
     await goBack()
-    expect(q('pdf-tool-pen')).toBeNull()
+    expect(q('pdf-ink-bar')).toBeNull()
     expect(window.history.state).toEqual(viewState)
   })
 

@@ -1,0 +1,140 @@
+/* The handwriting bar and its windows (spec S3, docs/plans/mobile-pdf-ink.md).
+   Chrome colors come from the design tokens; a pen slot's line is its document color, set inline. */
+
+/* One dock in the stage column. A tablet row sits above the pages (order), present for the whole
+   edit mode; a phone bar sits after them. Its windows are out of the flow, so nothing moves. */
+.m-pdf-ink-dock {
+  position: relative;
+  flex-shrink: 0;
+  z-index: var(--m-z-toolbar);
+  background: var(--surface);
+}
+
+.m-pdf-ink-dock[data-layout='top'] {
+  order: -1;
+}
+
+/* the fold-out row of the phone bar: same bar, no second bottom inset */
+.m-pdf-ink-extra-row > .ds-edit-bar {
+  padding-bottom: var(--m-space-1);
+}
+
+/* a pen slot: the pen picture over a line in the slot's color and width */
+.m-pdf-ink-preset-glyph {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--m-space-half);
+}
+
+.m-pdf-ink-preset-line {
+  display: block;
+  width: var(--m-icon-m);
+  border-radius: var(--m-radius-full);
+  /* a thin outline keeps a black line visible on the dark bar (like a swatch) */
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+/* a small window by the bar: under it on a tablet, over it on a phone */
+.m-pdf-ink-window {
+  position: absolute;
+  inset-inline-start: calc(var(--m-space-2) + var(--m-safe-left));
+  inset-inline-end: calc(var(--m-space-2) + var(--m-safe-right));
+  max-inline-size: calc(var(--m-measure) * 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-2);
+  padding: var(--m-space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--m-radius-card);
+  background: var(--m-surface-raised);
+  box-shadow: var(--m-elev-2);
+}
+
+.m-pdf-ink-dock[data-layout='top'] .m-pdf-ink-window {
+  top: calc(100% + var(--m-space-2));
+}
+
+.m-pdf-ink-dock[data-layout='bottom'] .m-pdf-ink-window {
+  bottom: calc(100% + var(--m-space-2));
+}
+
+.m-pdf-ink-menu-window {
+  max-inline-size: var(--m-measure);
+}
+
+.m-pdf-ink-window-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--m-space-3);
+}
+
+.m-pdf-ink-window-title {
+  font-size: var(--m-text-body);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.m-pdf-ink-window-hint,
+.m-pdf-ink-label {
+  font-size: var(--m-text-body-s);
+  color: var(--text-secondary);
+}
+
+.m-pdf-ink-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--m-space-2);
+}
+
+.m-pdf-ink-window .ds-choice,
+.m-pdf-ink-menu .ds-choice {
+  flex-direction: column;
+  gap: var(--m-space-1);
+}
+
+.m-pdf-ink-width-tile {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--m-space-1);
+}
+
+.m-pdf-ink-width-bar {
+  display: block;
+  width: var(--m-icon-l);
+  border-radius: var(--m-radius-full);
+  background: currentColor;
+}
+
+.m-pdf-ink-width-name {
+  font-size: var(--m-text-caption);
+  line-height: var(--m-line-tight);
+}
+
+/* the pen menu: one column in the phone sheet, two in the tablet window */
+.m-pdf-ink-menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-2);
+}
+
+.m-pdf-ink-menu[data-columns='2'] {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--m-space-6);
+}
+
+.m-pdf-ink-menu-column {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-2);
+}
+
+.m-pdf-ink-switches .ds-switch-row {
+  padding-inline: 0;
+}

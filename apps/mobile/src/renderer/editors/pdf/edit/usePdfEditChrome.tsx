@@ -1,7 +1,8 @@
-// The edit frame on top of the PDF viewer (spec 3.3, design system 5.6): the edit
-// bar [Pen][Highlighter][Text box][Sign] (the shell adds the round [AI] at its right
-// end only when AI is on), undo/redo in the app bar, the frame's More-sheet entries,
-// the Save As sheet, and the seven feature slots joined in.
+// The edit frame on top of the PDF viewer (spec 3.3, S3, design system 5.6): the handwriting bar
+// (features/ink/InkBar.tsx: pen slots, pen menu, hand and text highlighters, eraser, lasso, text
+// box, sign, [⋯]) in the approved layout of docs/plans/mobile-pdf-ink.md, undo/redo in the app
+// bar, the frame's More-sheet entries, the Save As sheet, and the feature slots joined in. The
+// bar replaces the shell's edit toolbar; AI is not on it (the approved layout).
 import { iconPx } from '../../../ds'
 import './pdfEdit.css'
 import {
@@ -20,6 +21,8 @@ import type { EditorQuickActionItem } from '../../../shell/EditorShell'
 import { pdfPageGeom, type PdfWorkspaceChrome, type PdfWorkspaceContext } from '../view'
 import type { PdfSelectionOptions } from '../view/PdfTextSelection'
 import { hiddenAnnotIdsByPage } from '../../../../../../pdf/src/renderer/hidden-annots'
+import { useViewportLayout } from '../../../shell/useViewportLayout'
+import { INK_BAR_NAMES_MIN_PX, InkBar, isInkToolId, useInkState } from '../features/ink'
 import type { PdfEditSession } from './editSession'
 import {
   PDF_FEATURE_ORDER,
@@ -27,20 +30,13 @@ import {
   usePdfFeatureChromes,
   type PdfFeatureSet,
 } from './features'
-import {
-  IconPdfHighlighter,
-  IconPdfLink,
-  IconPdfPages,
-  IconPdfPen,
-  IconPdfRedact,
-  IconPdfSign,
-  IconPdfTextBox,
-} from './icons'
+import { IconPdfLink, IconPdfPages, IconPdfRedact } from './icons'
 import { PdfSaveAsSheet } from './PdfSaveAsSheet'
 import { PdfSignedSaveSheet } from './PdfSignedSaveSheet'
 import {
   PDF_MORE_FEATURES,
   PDF_TOOL_FEATURES,
+  PDF_TOOLS_WITHOUT_TEXT_SELECTION,
   type PdfAnnotationChoice,
   type PdfFeatureContext,
   type PdfFeatureId,
@@ -52,16 +48,6 @@ import {
 interface FrameEntry {
   readonly label: MobileStringKey
   readonly Icon: (props: IconProps) => ReactNode
-}
-
-/** The bar, in order (design system 5.6: these four and [AI] only). */
-const TOOLS: readonly PdfToolId[] = ['pen', 'highlighter', 'textbox', 'sign']
-
-const TOOL_ENTRIES: Readonly<Record<PdfToolId, FrameEntry>> = {
-  pen: { label: 'pdfEditPen', Icon: IconPdfPen },
-  highlighter: { label: 'pdfEditHighlighter', Icon: IconPdfHighlighter },
-  textbox: { label: 'pdfEditTextBox', Icon: IconPdfTextBox },
-  sign: { label: 'pdfEditSign', Icon: IconPdfSign },
 }
 
 const MORE_ENTRIES: Readonly<Record<PdfMoreFeatureId, FrameEntry>> = {
@@ -85,6 +71,8 @@ export function createPdfEditExtension(
     const { model, mode, canEdit, lang, t, viewer } = ctx
     const edits = useSyncExternalStore(session.store.subscribe, session.store.getSnapshot)
     const editing = mode === 'edit' && canEdit
+    const { isTablet, width } = useViewportLayout()
+    const inkHandle = useInkState()
     const [activeTool, setActiveTool] = useState<PdfToolId | null>(null)
     useEffect(() => {
       if (!editing) setActiveTool(null)
@@ -170,28 +158,31 @@ export function createPdfEditExtension(
       enterEdit: ctx.enterEdit,
       pageGeom,
       services: session.services,
+      ink: inkHandle.state,
     })
     const chromes = usePdfFeatureChromes(features, contextFor)
 
+    // the bar turns one tool on (or all off) and tells the feature that answers it
+    const selectTool = (tool: PdfToolId | null) => {
+      if (tool === activeTool) return
+      const previous = activeTool
+      setActiveTool(tool)
+      if (tool !== null) {
+        if (isInkToolId(tool)) inkHandle.actions.rememberTool(tool)
+        chromes[PDF_TOOL_FEATURES[tool]].onToolPress?.(true, tool)
+      } else if (previous !== null) {
+        chromes[PDF_TOOL_FEATURES[previous]].onToolPress?.(false, previous)
+      }
+    }
+    const toolPanel =
+      activeTool === null
+        ? null
+        : (PDF_FEATURE_ORDER.map((id) => chromes[id].toolPanel).find((p) => p !== undefined) ??
+          null)
+
+    // the tools live in the handwriting bar; only undo and redo go to the app bar
     const quickActions: EditorQuickActionItem[] = editing
       ? [
-          ...TOOLS.map((tool): EditorQuickActionItem => {
-            const { label, Icon } = TOOL_ENTRIES[tool]
-            const on = activeTool === tool
-            return {
-              id: `pdfTool-${tool}`,
-              label: t(label),
-              icon: <Icon size={iconPx('m')} />,
-              // icon and short name together (spec 3.1)
-              showLabel: true,
-              pressed: on,
-              testId: `pdf-tool-${tool}`,
-              onPress: () => {
-                setActiveTool(on ? null : tool)
-                chromes[PDF_TOOL_FEATURES[tool]].onToolPress?.(!on)
-              },
-            }
-          }),
           { id: 'undo', label: t('undo'), onPress: () => void session.store.undo() },
           { id: 'redo', label: t('redo'), onPress: () => void session.store.redo() },
         ]
@@ -244,6 +235,9 @@ export function createPdfEditExtension(
     const hideDefaultEditToolbar = PDF_FEATURE_ORDER.some(
       (id) => chromes[id].hideDefaultEditToolbar,
     )
+    // one bottom bar on a phone: a feature's own bar (the text style bar, redaction) takes the
+    // handwriting bar's place there; a tablet keeps its row under the app bar, so the pages stay
+    const showInkBar = editing && (isTablet || !hideDefaultEditToolbar)
     const replacingFeature = PDF_FEATURE_ORDER.find((id) => chromes[id].replaceTextSelectionActions)
     const onNoTextAtHold = PDF_FEATURE_ORDER.map((id) => chromes[id].onNoTextAtHold).find(
       (fn) => fn !== undefined,
@@ -271,10 +265,25 @@ export function createPdfEditExtension(
 
     return {
       quickActions,
-      showDefaultEditToolbar: hideDefaultEditToolbar ? false : undefined,
+      // the shell's own edit toolbar never shows: the handwriting bar is the edit bar (the
+      // tablet's is empty and hides itself, which keeps the page chip)
+      showDefaultEditToolbar: hideDefaultEditToolbar || (editing && !isTablet) ? false : undefined,
       moreItems,
       stageExtras: (
         <>
+          {showInkBar && (
+            <InkBar
+              t={t}
+              layout={isTablet ? 'top' : 'bottom'}
+              showNames={isTablet && width >= INK_BAR_NAMES_MIN_PX}
+              activeTool={activeTool}
+              ink={inkHandle.state}
+              actions={inkHandle.actions}
+              toolPanel={toolPanel}
+              moreItems={moreItems}
+              onTool={selectTool}
+            />
+          )}
           {PDF_FEATURE_ORDER.map((id) =>
             chromes[id].stageExtras ? (
               <Fragment key={id}>{chromes[id].stageExtras}</Fragment>
@@ -312,8 +321,7 @@ export function createPdfEditExtension(
       textSelection: {
         modeKey: `${mode}:${activeTool ?? ''}:${hideDefaultEditToolbar ? 'custom' : ''}:${replacingFeature ?? ''}`,
         enabled:
-          activeTool !== 'pen' &&
-          activeTool !== 'sign' &&
+          (activeTool === null || !PDF_TOOLS_WITHOUT_TEXT_SELECTION.has(activeTool)) &&
           !PDF_FEATURE_ORDER.some((id) => chromes[id].blocksTextSelection),
         ...selectionMenu,
         onNoTextAtHold,

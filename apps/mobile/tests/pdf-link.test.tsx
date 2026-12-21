@@ -512,10 +512,11 @@ describe('placing mode and view mode', () => {
     expect(q('[data-testid="pdf-link-placing"]')).toBeNull()
 
     await openInsertLink()
-    click('[data-testid="pdf-tool-pen"]')
+    click('[data-testid="pdf-ink-preset-0"]')
     expect(q('[data-testid="pdf-link-placing"]')).toBeNull()
-    // the pen bar takes the edit bar's place; its [Close] turns the pen off again
-    click('[data-testid="pdf-draw-close"]')
+    // the pen stays in the same bar; a tool without a window turns off when pressed twice
+    click('[data-testid="pdf-tool-lasso"]')
+    click('[data-testid="pdf-tool-lasso"]')
 
     await openInsertLink()
     click('[data-testid="pdf-link-placing-cancel"]')
