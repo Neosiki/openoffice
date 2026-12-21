@@ -7,6 +7,8 @@ import type { ImportState, VoiceBridge } from '@genoffice/mobile-bridge/voice'
 import type { PhoneFolders } from './folders'
 
 const LOOK_MS = 400
+/** While nothing has come yet the person is still choosing, perhaps for long. */
+const CHOOSING_LOOK_MS = 2_000
 
 export interface OpenedSound {
   readonly session: string
@@ -32,7 +34,21 @@ export class SoundOpening {
     const whole: FolderNote = { ...note, kind: 'import' }
     const session = await folders.create({ ...whole, gone: true })
     this.session = session
-    const look = setInterval(() => void bridge.importState().then(told, () => {}), LOOK_MS)
+    // The picker of Android hides the page; an iPhone's lies over it.
+    let lastMs = 0
+    let begun = false
+    const look = setInterval(() => {
+      const every = begun ? LOOK_MS : CHOOSING_LOOK_MS
+      if (document.visibilityState === 'hidden' || Date.now() - lastMs < every) return
+      lastMs = Date.now()
+      void bridge.importState().then(
+        (state) => {
+          begun ||= state.done > 0
+          told(state)
+        },
+        () => {},
+      )
+    }, LOOK_MS)
     try {
       const picked = this.stopped ? null : await bridge.importSound(session)
       const made = picked && !this.stopped ? await bridge.prepareSound(session) : null
