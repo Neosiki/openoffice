@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 // @ts-expect-error plain JavaScript of the build, without types
 import { withChanges } from '../../../vendor/video-kit/bundle.mjs'
 // @ts-expect-error plain JavaScript of the host, without types
-import { fitSteps, knowOwnEdits, ownSteps } from '../host/editor-page.mjs'
+import { fitSteps, knowOwnEdits, ownSteps, stepsInTurn } from '../host/editor-page.mjs'
 // @ts-expect-error plain JavaScript of the host, without types
 import { holdMusic, musicGroups } from '../host/film-sound.mjs'
 import {
@@ -557,6 +557,91 @@ describe("the page's step of an edit the music was fitted in", () => {
   })
 })
 
+describe("the page's undo pressed while the edit before it is written", () => {
+  const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
+  const win = () => {
+    const page = { setTimeout: (f: () => void, ms: number) => setTimeout(f, ms) } as Record<
+      string,
+      unknown
+    >
+    fitSteps(page)
+    stepsInTurn(page, 300)
+    return page as Record<string, (...args: unknown[]) => unknown>
+  }
+  const film = (at: number) => ({ tracks: [{ clips: [{ id: 'v', src: 'assets/a.mp4', at }] }] })
+
+  it('waits for the write, then for the film written to be shown, then takes that step', async () => {
+    const page = win()
+    const step: Record<string, unknown> = { undo: ['kit'] }
+    const steps = { done: [step] as unknown[], undone: [] as unknown[] }
+    let shown = film(0)
+    let written!: () => void
+    const queue = { current: new Promise<void>((done) => (written = done)) }
+    let taken: unknown = 'not yet'
+    const ready = (
+      page.ieumStepReady(
+        queue,
+        'undo',
+        () => steps,
+        () => ({ value: shown }),
+      ) as Promise<unknown>
+    ).then((one) => (taken = one))
+    await sleep(20)
+    expect(taken).toBe('not yet')
+    // the write is answered: the step is worked out from the film written, which the page shows a moment later
+    page.ieumStepWritten(step, {
+      record: 'do',
+      done: { value: film(1), ieumBefore: film(0) },
+      before: film(0),
+      ops: [],
+      inverse: () => ['ours'],
+    })
+    written()
+    // a dip of the app's own is written meanwhile: it is not what the key was pressed for
+    steps.done.push({ undo: [], outside: {} })
+    await sleep(60)
+    expect(taken).toBe('not yet')
+    shown = film(1)
+    await ready
+    expect(taken).toBe(step)
+    expect(step.undo).toEqual(['ours'])
+  })
+
+  it('goes on after a while when another write is shown, at once for a step of the app', async () => {
+    const page = win()
+    const queue = { current: Promise.resolve() }
+    const step = { ieumShown: JSON.stringify(film(1)) }
+    const started = Date.now()
+    const steps = () => ({ done: [step], undone: [] })
+    expect(await page.ieumStepReady(queue, 'undo', steps, () => ({ value: film(2) }))).toBe(step)
+    expect(Date.now() - started).toBeGreaterThanOrEqual(250)
+    const app = { undo: [] }
+    const again = Date.now()
+    const redo = () => ({ done: [], undone: [app] })
+    expect(await page.ieumStepReady(queue, 'redo', redo, () => ({ value: film(2) }))).toBe(app)
+    expect(Date.now() - again).toBeLessThan(100)
+  })
+
+  it('takes nothing when the step was taken or left out meanwhile, or there was none', async () => {
+    const page = win()
+    const step = { undo: [] }
+    const steps = { done: [step] as unknown[], undone: [] as unknown[] }
+    let written!: () => void
+    const queue = { current: new Promise<void>((done) => (written = done)) }
+    const ready = page.ieumStepReady(
+      queue,
+      'undo',
+      () => steps,
+      () => ({ value: film(0) }),
+    )
+    steps.done = []
+    written()
+    expect(await ready).toBeNull()
+    const none = () => ({ done: [], undone: [] })
+    expect(await page.ieumStepReady(queue, 'undo', none, () => null)).toBeNull()
+  })
+})
+
 describe("the kit's code for it", () => {
   it("fits the music in the write of the person's edit", () => {
     const kit = 'const value = applyOps(start, ops);\n'
@@ -586,6 +671,17 @@ describe("the kit's code for it", () => {
     expect(server).toBe(
       'return { ieumBefore: done.current.value ?? null, text: done.text, rev: done.rev, view: rebased ? 1 : 2 };',
     )
+  })
+
+  it("has the page's undo and redo wait for the writes going on, and take the step asked for", () => {
+    const kit =
+      'const mt=U.current;if(!mt||!je.length)return Promise.resolve(null);x();const Te=Q.current.then(async()=>{const Qe=await je.outside[Ie]()});y();ne=f.useCallback(()=>{Y.current(()=>{const je=SS(G.current,"undo");return je?Z(je,"undo"):void 0})},[Z]),ge=f.useCallback(()=>{Y.current(()=>{const je=SS(G.current,"redo");return je?Z(je,"redo"):void 0})},[Z])'
+    const code = withChanges('studio/ui/dist/assets/page.js', kit)
+    for (const kind of ['undo', 'redo']) {
+      expect(code).toContain(
+        `Y.current(async()=>{const je=window.ieumStepReady?await window.ieumStepReady(Q,"${kind}",()=>G.current,()=>U.current):SS(G.current,"${kind}");return je?Z(je,"${kind}"):void 0})`,
+      )
+    }
   })
 
   it("gives the page each project's history to keep the app's steps in", () => {

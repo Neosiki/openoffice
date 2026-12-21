@@ -123,6 +123,9 @@ const EXPORT_BUTTON = '[data-titlebar] button[aria-haspopup="dialog"]:has(svg.lu
 /** the name of a step of music dipped once speech was heard, in the page's history (own-words.mjs) */
 const DIP_STEP = 'ieum.music.dipStep'
 
+/** ms an undo waits for the film its step wrote to be shown (stepsInTurn) */
+const STEP_PATIENCE = 2000
+
 /** how many of the films the app made last are known */
 const OWN_FILMS = 20
 
@@ -168,8 +171,11 @@ export function fitSteps(page) {
     const written = done?.value
     if (!written) return
     page.ieumOwnFilm?.(written)
+    // the film the step's next undo or redo starts from (ieumStepReady)
+    if (record === 'undo' && one) one.ieumShown = JSON.stringify(written)
     const made = record === 'do' ? step : record === 'redo' ? one : null
     if (!made) return
+    made.ieumShown = JSON.stringify(written)
     const over = done.ieumBefore ?? before
     const was = rows(over)
     const now = rows(written)
@@ -181,6 +187,31 @@ export function fitSteps(page) {
     } catch {
       /* the undo the page worked out stays: the server fits the music again as it is undone */
     }
+  }
+}
+
+/**
+ * The page's undo and redo: the step to take is the one next when the key was pressed (`kind`: 'undo' takes the
+ * last of `steps().done`, 'redo' of `undone`). They wait for the writes going on (`queue`), so the step has the undo
+ * worked out from the film the server wrote (fitSteps), and for that film to be the one the page shows (`shown`):
+ * the page takes a written film once it is drawn, within PRESENT_WITHIN_MS (a second) of the kit. A film another
+ * write put there since is never the step's own: after `patience` it goes on, and the kit says when the step cannot
+ * be taken. A step of the app's own (ownSteps) put on the list meanwhile is not taken in its place: the person did
+ * not see it when they pressed the key. Null: nothing to take.
+ * vendor/video-kit/bundle.mjs (CHANGES) calls this. Runs in the page: nothing outside of the function is there.
+ */
+export function stepsInTurn(page, patience) {
+  const listOf = (steps, kind) => (kind === 'undo' ? steps.done : steps.undone) ?? []
+  page.ieumStepReady = async (queue, kind, steps, shown) => {
+    const asked = listOf(steps(), kind).at(-1) ?? null
+    await queue.current
+    const want = asked?.ieumShown
+    const until = Date.now() + patience
+    while (want && JSON.stringify(shown()?.value) !== want && Date.now() < until) {
+      await new Promise((done) => page.setTimeout(done, 40))
+    }
+    // taken meanwhile (or left out, as a step that could not be taken): nothing more to do for this key
+    return asked && listOf(steps(), kind).includes(asked) ? asked : null
   }
 }
 
@@ -269,6 +300,7 @@ addEventListener('keydown', (event) => {
 }, true)
 if (window !== parent) (${knowOwnEdits})(window, ${OWN_FILMS})
 ;(${fitSteps})(window)
+;(${stepsInTurn})(window, ${STEP_PATIENCE})
 if (window !== parent) (${ownSteps})(window, ${escaped(DIP_STEP)})
 ;(${askBackground})(window, 6000)
 </script>
