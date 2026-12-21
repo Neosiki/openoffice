@@ -11,6 +11,21 @@ const MEDIA_START_RE = /<(?:img|svg|video|audio|canvas|iframe|picture|object|emb
 const NBSP_RE = /&nbsp;|&#160;/iy
 
 /**
+ * Whether a `<` followed by this character opens markup. The browser reads one as a tag, a
+ * comment or a declaration only before a letter, `/`, `!` or `?`; before anything else, or at
+ * the end of the file, it is the character itself and the page shows it.
+ */
+function opensMarkup(next: number): boolean {
+  return (
+    (next >= 97 && next <= 122) /* a-z */ ||
+    (next >= 65 && next <= 90) /* A-Z */ ||
+    next === 47 /* / */ ||
+    next === 33 /* ! */ ||
+    next === 63 /* ? */
+  )
+}
+
+/**
  * True when the page has nothing visible yet: no body text and no media, so the AI
  * panel offers generation instead of edits. Scans forward without allocating
  * full-document regex copies and exits immediately on the first visible content.
@@ -21,6 +36,8 @@ export function isDocEmpty(text: string): boolean {
   while (i < len) {
     const ch = text.charCodeAt(i)
     if (ch === 60 /* < */) {
+      // `<<img src=a.png>` is a visible `<` and then a picture, not one long tag
+      if (!opensMarkup(text.charCodeAt(i + 1))) return false
       if (text.startsWith('<!--', i)) {
         const end = text.indexOf('-->', i + 4)
         if (end >= 0) {

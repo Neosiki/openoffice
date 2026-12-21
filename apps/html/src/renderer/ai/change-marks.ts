@@ -1,4 +1,4 @@
-import { ancestorsOf, elementCovering, type ParseMap } from '../document/parse-map'
+import { ancestorsOf, elementCovering, isSortedByStart, type ParseMap } from '../document/parse-map'
 
 /**
  * Where the preview marks what the AI changed. The source pane marks source
@@ -41,10 +41,15 @@ export function changedElements(
     if (!entry || NOT_DRAWN.has(entry.tag)) return false
     return !ancestorsOf(map, sid).some((a) => HIDDEN_INSIDE.has(a.tag))
   }
-  const textStart = source.search(/\S/)
-  const textEnd = source.trimEnd().length
+  let textStart = 0
+  while (textStart < source.length && /\s/.test(source[textStart]!)) textStart++
+  if (textStart >= source.length) textStart = -1
+  let textEnd = source.length
+  while (textEnd > 0 && /\s/.test(source[textEnd - 1]!)) textEnd--
   const picked = new Set<number>()
   let complete = true
+  const els = map.elements
+  const sorted = isSortedByStart(map)
   for (const range of ranges) {
     let [from, to] = range
     // a range's edge whitespace belongs to no element
@@ -56,13 +61,31 @@ export function changedElements(
       complete = false
       continue
     }
-    const inside = map.elements.filter(
-      (e) => e.range[0] >= from && e.range[1] <= to && drawn(e.sid),
-    )
-    if (inside.length > 0) {
-      for (const e of inside) picked.add(e.sid)
-      continue
+    // In a start-ordered map the elements that begin inside the range are one run, found by
+    // binary search. Markup the parser has to move (a `<p>` straight inside a `<table>`) leaves
+    // the map out of order, and then every element is looked at, as before.
+    let lo = 0
+    if (sorted) {
+      let hi = els.length
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1
+        if (els[mid]!.range[0] < from) lo = mid + 1
+        else hi = mid
+      }
     }
+    let foundInside = false
+    for (let i = lo; i < els.length; i++) {
+      const e = els[i]!
+      if (e.range[0] > to) {
+        if (sorted) break
+        continue
+      }
+      if (e.range[0] >= from && e.range[1] <= to && drawn(e.sid)) {
+        picked.add(e.sid)
+        foundInside = true
+      }
+    }
+    if (foundInside) continue
     const covering = elementCovering(map, from, to)
     if (covering && drawn(covering.sid)) picked.add(covering.sid)
     else complete = false

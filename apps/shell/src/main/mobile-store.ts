@@ -14,7 +14,7 @@ interface MobileStoreDeps {
   lang: () => string
 }
 
-/** Home card and Settings → About row for the phone app (decisions 0231, 0252) */
+/** Home card and Settings → About row for the phone app (decisions 0231, 0256) */
 export function registerMobileStoreIpc(deps: MobileStoreDeps): void {
   const read = (): MobileStoreState =>
     mobileStoreState(

@@ -7,6 +7,7 @@ export const ar = {
   failEditor: 'تعذّر بدء محرر الفيديو.',
   btnRetry: 'إعادة المحاولة',
   menuOpenProject: 'فتح مشروع فيديو…',
+  menuUpdate: 'تحديث محرر الفيديو…',
   menuExport: 'تصدير إلى MP4…',
   exportFailed: 'فشل التصدير: {error}',
   exporting: 'جارٍ التصدير… {percent}%',

@@ -155,7 +155,8 @@ export const zh = {
     '本应用中的 AI 在你的 ChatGPT 套餐内运行。断开连接只影响本应用，这台电脑上的其他程序不受影响。',
   actionContinueWithChatGpt: '使用 ChatGPT 继续',
   actionManageUsage: '管理用量',
-  browserPageDoneBody: '可以关闭此标签页并返回应用。',
+  browserPageDoneTitle: '正在应用中完成',
+  browserPageDoneBody: '请关闭此标签页并返回应用。应用会完成连接并显示结果。',
   browserPageFailedTitle: '未能完成连接',
   browserPageFailedBody: '请返回应用后重试。',
   cardOff: '已在本应用中关闭',
@@ -177,7 +178,7 @@ export const zh = {
     '在 AI 面板和智能体模式中通过官方 Antigravity CLI ACP 协议运行。根据 Google 条款，Google 员工和承包商可能会查看往来内容，这些内容也可能用于改进 Google 产品，因此请勿发送机密资料。是否用于改进可在 Antigravity 设置中更改。仅限 18 岁及以上用户。从本应用运行时，即使超出套餐限额也不会消耗 AI 点数。',
   errChatOnly: '{provider} 连接只能在 AI 对话中使用。此任务请在“设置 → AI”中选择其他 AI。',
   freeSolarDesc:
-    '无需登录或 API 密钥，每天最多免费对话 100 次。仅在开启时使用，不会从其他 AI 自动切换过来。',
+    '无需登录或 API 密钥，每天最多免费对话 100 次。较长的任务可能会计为多次。仅在开启时使用，不会从其他 AI 自动切换过来。',
   freeSolarTurnOn: '开启',
   freeSolarTurnOff: '关闭',
   freeSolarOn: '已开启',
@@ -204,7 +205,8 @@ export const zh = {
   errSolarFailed: '无法处理该请求。',
   errSolarUnavailable: '发生临时错误，请稍后再试。',
   errSolarUnreachable: '无法连接到Solar Free 服务，请检查网络连接。',
-  errSolarOffTopic: 'Solar Free 仅用于本应用的文档工作。请改为发送与文档相关的请求。',
+  errSolarOffTopic:
+    'Solar Free 仅用于本应用的文档工作。如果您的请求与文档有关，请加上“在这个文档中”后重新发送。',
   connectFreeSolarTitle: 'Solar Free 已关闭',
   connectFreeSolarBody: '在 设置 → AI 中开启Solar Free，无需登录即可立即使用。也可以选择其他 AI。',
   freeSolarQuotaLine: '今日免费对话剩余 {remaining}/{limit} 次',
@@ -227,7 +229,7 @@ export const zh = {
   freeSolarExhausted: '今日可用的 Solar Free 对话 {limit} 次已用完。从 {time} 起可再次免费使用。',
   freeSolarStartTitle: '用 Solar Free 开始',
   freeSolarStartBody:
-    '无需密钥和注册，每天最多免费对话 100 次。发送给 AI 的内容会传送到 Upstage；如不作可选同意，不会保存对话内容。',
+    '无需密钥和注册，每天最多免费对话 100 次。较长的任务可能会计为多次。发送给 AI 的内容会传送到 Upstage；如不作可选同意，不会保存对话内容。',
   guideOtherFreeTitle: '连接其他免费 AI',
   guideOtherFreeBody: '连接 OpenRouter 或 Google Gemini。',
   freeSolarSectionTitle: '免费使用',
@@ -235,7 +237,7 @@ export const zh = {
   freeSolarProvidedBy: '由 Upstage 提供的免费 AI',
   freeSolarOfferTitle: '现在用 Solar Free 发送吗？',
   freeSolarOfferBody:
-    '无需登录，每天最多免费对话 100 次。发送的内容会传给 Upstage；如不作可选同意，不会保存对话内容。',
+    '无需登录，每天最多免费对话 100 次。较长的任务可能会计为多次。发送的内容会传给 Upstage；如不作可选同意，不会保存对话内容。',
   freeSolarOfferSend: '用 Solar Free 发送',
   freeSolarOfferOther: '连接其他 AI',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

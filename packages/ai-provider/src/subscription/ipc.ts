@@ -3,6 +3,8 @@
  * channel, wired to whatever the caller injects. Nothing here imports Electron,
  * so an app passes its `ipcMain` and the tests pass a stand-in.
  */
+import { join } from 'node:path'
+
 import { PRODUCT_NAME } from '@genoffice/i18n'
 import {
   createChatGptConnection,
@@ -11,6 +13,7 @@ import {
   type ChatGptSignInResult,
 } from '../chatgpt/connection'
 import { createChatGptConnectionFileStore } from '../chatgpt/credentials'
+import { CHATGPT_SIGN_IN_LOG_FILE, appendChatGptSignInFailure } from '../chatgpt/sign-in-log'
 import type { FreeConnectPage } from '../free-connect'
 import { codexImageGenerationAvailable } from '../image-backend'
 import { isSubscriptionProvider } from '../provider-selection'
@@ -242,6 +245,8 @@ export interface SubscriptionIpcSetup {
     ((provider: AiSubscriptionCliId, off: boolean) => void | Promise<void>) | undefined
   /** the app's userData directory: the metered acceptance record is kept here */
   dataDir: string
+  /** the app's version, recorded with a failed ChatGPT sign-in so a report names its build */
+  appVersion?: string | undefined
   broadcast?: ((channel: string, payload: SubscriptionStatusMap) => void) | undefined
   /** stand-in for tests; `detectSubscriptionLogin` when absent */
   detect?: SubscriptionDetector | undefined
@@ -331,6 +336,7 @@ export function createSubscriptionIpcDeps(setup: SubscriptionIpcSetup): Subscrip
   })
   const logins = new Map<AiSubscriptionProviderId, PendingLogin>()
   const platform = setup.platform ?? process.platform
+  const signInLogFile = join(setup.dataDir, CHATGPT_SIGN_IN_LOG_FILE)
 
   /** The app's own browser sign-in; a press while one runs leaves it running */
   const launchChatGptLogin = async (): Promise<SubscriptionLaunchResult> => {
@@ -349,13 +355,21 @@ export function createSubscriptionIpcDeps(setup: SubscriptionIpcSetup): Subscrip
         if (logins.get('chatgpt') !== login) return
         logins.delete('chatgpt')
         service.setSigningIn('chatgpt', undefined)
-        // a sign-in nobody finished, or one that failed: the card says why and offers it again
+        // a sign-in nobody finished, or one that failed: the card says why and offers it again.
+        // It also goes to a file: the reason used to live only in memory, and the record it
+        // left behind could not tell the failing step once the app restarted.
         if (!result.ok && result.reason !== 'cancelled') {
-          service.setLoginUnfinished('chatgpt', true, {
+          const failure = {
             reason: result.reason,
             ...(result.step ? { step: result.step } : {}),
             ...(result.httpStatus !== undefined ? { httpStatus: result.httpStatus } : {}),
             ...(result.oauthError ? { oauthError: result.oauthError } : {}),
+          }
+          service.setLoginUnfinished('chatgpt', true, failure)
+          appendChatGptSignInFailure(signInLogFile, {
+            failure,
+            appVersion: setup.appVersion,
+            platform,
           })
         }
         void service.check(['chatgpt'], { fresh: true }).catch(() => undefined)

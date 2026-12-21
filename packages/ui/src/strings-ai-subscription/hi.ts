@@ -175,7 +175,8 @@ export const hi = {
     'इस ऐप में AI आपके ChatGPT प्लान पर चलता है। डिस्कनेक्ट करने पर यह केवल इस ऐप के लिए बंद होगा; इस PC के दूसरे प्रोग्राम साइन इन रहेंगे।',
   actionContinueWithChatGpt: 'ChatGPT के साथ जारी रखें',
   actionManageUsage: 'उपयोग प्रबंधित करें',
-  browserPageDoneBody: 'आप यह टैब बंद करके ऐप पर लौट सकते हैं।',
+  browserPageDoneTitle: 'ऐप में पूरा हो रहा है',
+  browserPageDoneBody: 'यह टैब बंद करके ऐप पर लौटें। ऐप कनेक्शन पूरा करके आपको नतीजा दिखाएगा।',
   browserPageFailedTitle: 'कनेक्शन नहीं हो सका',
   browserPageFailedBody: 'ऐप पर लौटें और फिर से कोशिश करें।',
   cardOff: 'इस ऐप में बंद',
@@ -200,7 +201,7 @@ export const hi = {
   errChatOnly:
     '{provider} कनेक्शन केवल AI चैट में काम करता है। इस काम के लिए सेटिंग्स → AI में दूसरा AI चुनें।',
   freeSolarDesc:
-    'बिना साइन-इन और बिना API कुंजी के रोज़ 100 तक मुफ़्त बातचीत। यह तभी इस्तेमाल होता है जब चालू हो, और कोई दूसरा AI अपने-आप इस पर नहीं आता।',
+    'बिना साइन-इन और बिना API कुंजी के रोज़ 100 तक मुफ़्त बातचीत। लंबा काम कई बातचीत के बराबर गिना जा सकता है। यह तभी इस्तेमाल होता है जब चालू हो, और कोई दूसरा AI अपने-आप इस पर नहीं आता।',
   freeSolarTurnOn: 'चालू करें',
   freeSolarTurnOff: 'बंद करें',
   freeSolarOn: 'चालू',
@@ -231,7 +232,7 @@ export const hi = {
   errSolarUnavailable: 'एक अस्थायी त्रुटि हुई। थोड़ी देर में फिर कोशिश करें।',
   errSolarUnreachable: 'Solar Free से जुड़ नहीं सका। इंटरनेट कनेक्शन जाँचें।',
   errSolarOffTopic:
-    'Solar Free केवल इस ऐप में दस्तावेज़ के काम के लिए है। अपने दस्तावेज़ से जुड़ा अनुरोध भेजें।',
+    'Solar Free केवल इस ऐप में दस्तावेज़ के काम के लिए है। अगर आपका अनुरोध दस्तावेज़ के बारे में था, तो उसमें “इस दस्तावेज़ में” जोड़कर फिर से भेजें।',
   connectFreeSolarTitle: 'Solar Free बंद है',
   connectFreeSolarBody:
     'बिना साइन-इन तुरंत इस्तेमाल करने के लिए सेटिंग → AI में Solar Free चालू करें। आप कोई दूसरा AI भी चुन सकते हैं।',
@@ -256,7 +257,7 @@ export const hi = {
     'आज की {limit} Solar Free बातचीत खत्म हो गईं। {time} से फिर मुफ़्त इस्तेमाल कर सकते हैं।',
   freeSolarStartTitle: 'Solar Free के साथ शुरू करें',
   freeSolarStartBody:
-    'न कुंजी, न साइन-अप, रोज़ 100 बातचीत तक मुफ़्त। AI को भेजी गई सामग्री Upstage को जाती है; वैकल्पिक सहमति न देने पर बातचीत सहेजी नहीं जाती।',
+    'न कुंजी, न साइन-अप, रोज़ 100 बातचीत तक मुफ़्त। लंबा काम कई बातचीत के बराबर गिना जा सकता है। AI को भेजी गई सामग्री Upstage को जाती है; वैकल्पिक सहमति न देने पर बातचीत सहेजी नहीं जाती।',
   guideOtherFreeTitle: 'दूसरा मुफ़्त AI जोड़ें',
   guideOtherFreeBody: 'OpenRouter या Google Gemini जोड़ें।',
   freeSolarSectionTitle: 'मुफ़्त में इस्तेमाल करें',
@@ -265,7 +266,7 @@ export const hi = {
   freeSolarProvidedBy: 'Upstage द्वारा दिया गया मुफ़्त AI',
   freeSolarOfferTitle: 'क्या अभी Solar Free से भेजें?',
   freeSolarOfferBody:
-    'बिना साइन इन के दिन में 100 बातचीत तक मुफ़्त। भेजी गई सामग्री Upstage को जाती है; वैकल्पिक सहमति न देने पर बातचीत सहेजी नहीं जाती।',
+    'बिना साइन इन के दिन में 100 बातचीत तक मुफ़्त। लंबा काम कई बातचीत के बराबर गिना जा सकता है। भेजी गई सामग्री Upstage को जाती है; वैकल्पिक सहमति न देने पर बातचीत सहेजी नहीं जाती।',
   freeSolarOfferSend: 'Solar Free से भेजें',
   freeSolarOfferOther: 'दूसरा AI जोड़ें',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

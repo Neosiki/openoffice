@@ -180,7 +180,9 @@ export const nl = {
     'AI in deze app draait op je ChatGPT-abonnement. Als je de verbinding verbreekt, geldt dat alleen voor deze app; andere programma’s op deze pc blijven aangemeld.',
   actionContinueWithChatGpt: 'Doorgaan met ChatGPT',
   actionManageUsage: 'Gebruik beheren',
-  browserPageDoneBody: 'Je kunt dit tabblad sluiten en teruggaan naar de app.',
+  browserPageDoneTitle: 'Wordt afgerond in de app',
+  browserPageDoneBody:
+    'Sluit dit tabblad en ga terug naar de app. De app rondt de verbinding af en laat je het resultaat zien.',
   browserPageFailedTitle: 'De verbinding is niet gelukt',
   browserPageFailedBody: 'Ga terug naar de app en probeer het opnieuw.',
   cardOff: 'Uit in deze app',
@@ -205,7 +207,7 @@ export const nl = {
   errChatOnly:
     'De verbinding met {provider} werkt alleen in de AI-chat. Kies voor deze taak een andere AI in Instellingen → AI.',
   freeSolarDesc:
-    'Tot 100 gratis gesprekken per dag, zonder inloggen en zonder API-sleutel. Het wordt alleen gebruikt zolang het aanstaat, en geen andere AI schakelt er vanzelf naar over.',
+    'Tot 100 gratis gesprekken per dag, zonder inloggen en zonder API-sleutel. Een lange taak kan als meerdere gesprekken tellen. Het wordt alleen gebruikt zolang het aanstaat, en geen andere AI schakelt er vanzelf naar over.',
   freeSolarTurnOn: 'Aanzetten',
   freeSolarTurnOff: 'Uitzetten',
   freeSolarOn: 'Aan',
@@ -244,7 +246,7 @@ export const nl = {
   errSolarUnavailable: 'Er is een tijdelijke fout opgetreden. Probeer het zo opnieuw.',
   errSolarUnreachable: 'Solar Free was niet bereikbaar. Controleer je internetverbinding.',
   errSolarOffTopic:
-    'Solar Free is alleen voor documentwerk in deze app. Stuur in plaats daarvan een verzoek over je document.',
+    'Solar Free is alleen voor documentwerk in deze app. Ging je verzoek over het document, zet er dan “in dit document” bij en stuur het opnieuw.',
   connectFreeSolarTitle: 'Solar Free staat uit',
   connectFreeSolarBody:
     'Zet Solar Free aan via Instellingen → AI om het meteen te gebruiken, zonder inloggen. Je kunt ook een andere AI kiezen.',
@@ -271,7 +273,7 @@ export const nl = {
     'De {limit} Solar Free-gesprekken van vandaag zijn op. Vanaf {time} kun je het weer gratis gebruiken.',
   freeSolarStartTitle: 'Beginnen met Solar Free',
   freeSolarStartBody:
-    'Zonder sleutel en zonder aanmelden, tot 100 gratis gesprekken per dag. Wat je naar de AI stuurt, gaat naar Upstage; zonder de optionele toestemming worden je gesprekken niet opgeslagen.',
+    'Zonder sleutel en zonder aanmelden, tot 100 gratis gesprekken per dag. Een lange taak kan als meerdere gesprekken tellen. Wat je naar de AI stuurt, gaat naar Upstage; zonder de optionele toestemming worden je gesprekken niet opgeslagen.',
   guideOtherFreeTitle: 'Andere gratis AI verbinden',
   guideOtherFreeBody: 'OpenRouter of Google Gemini verbinden.',
   freeSolarSectionTitle: 'Gratis gebruiken',
@@ -280,7 +282,7 @@ export const nl = {
   freeSolarProvidedBy: 'Gratis AI aangeboden door Upstage',
   freeSolarOfferTitle: 'Nu met Solar Free versturen?',
   freeSolarOfferBody:
-    'Tot 100 gesprekken per dag gratis, zonder inloggen. Wat je verstuurt gaat naar Upstage; zonder de optionele toestemming worden je gesprekken niet opgeslagen.',
+    'Tot 100 gesprekken per dag gratis, zonder inloggen. Een lange taak kan als meerdere gesprekken tellen. Wat je verstuurt gaat naar Upstage; zonder de optionele toestemming worden je gesprekken niet opgeslagen.',
   freeSolarOfferSend: 'Versturen met Solar Free',
   freeSolarOfferOther: 'Andere AI koppelen',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

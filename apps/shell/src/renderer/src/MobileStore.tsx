@@ -6,7 +6,7 @@ import { mobileStoreText } from './i18n/strings-mobile-store'
 import type { MobileStoreApi, MobileStoreId, MobileStoreState } from '../../shared/mobile-store'
 import './mobile-store.css'
 
-// Where to get the phone app (decisions 0231, 0252). The home card shows until it
+// Where to get the phone app (decisions 0231, 0256). The home card shows until it
 // is closed or a store button is used; the Settings → About row stays. Each store
 // appears only where it offers the app. A QR picture encodes its store's address
 // and ships with the app.

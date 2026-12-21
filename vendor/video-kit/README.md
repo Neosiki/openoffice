@@ -8,6 +8,7 @@
 | `LICENSE`     | 도구의 MIT 라이선스 원문                                                                                            |
 | `bundle.mjs`  | 내려받기, 해시 확인, 빼기, 이름 바꾸기, 대역 모듈 쓰기                                                              |
 | `prepare.mjs` | 빌드 단계. 결과를 `apps/video/out/kit/`에 놓는다                                                                    |
+| `pack.mjs`    | 사람이 설정에서 추가하는 묶음을 만든다(결정 0254). 이 도구와 `vendor/ffmpeg`를 tar.zst 하나로                       |
 | `.cache/`     | 내려받은 묶음. git에 넣지 않는다                                                                                    |
 
 `npm run build -w @genoffice/video`가 `prepare.mjs`를 부른다. 같은 설정으로 만든 결과가 있으면 아무것도 하지 않는다. 해시가 다르면 빌드가 실패한다.

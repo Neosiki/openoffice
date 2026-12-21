@@ -40,7 +40,7 @@ Em **Avançado ▸ Mídia e busca de IA**, a chave e o URL base de um fornecedor
 
 ## Solar Free (IA grátis)
 
-- Toque em **Ligar** no cartão do Solar Free, no topo de **Configurações** ▸ **IA**, para usar sem login e sem chave de API. É oferecido pela Upstage, grátis até 100 conversas por dia, e reinicia à meia-noite, horário da Coreia.
+- Toque em **Ligar** no cartão do Solar Free, no topo de **Configurações** ▸ **IA**, para usar sem login e sem chave de API. É oferecido pela Upstage, grátis até 100 conversas por dia, e reinicia à meia-noite, horário da Coreia. Uma tarefa longa pode contar como várias conversas.
 - A tela em que você o liga informa o que a Upstage coleta automaticamente (informações de conexão (IP), o token de instalação do app e os registros de uso do serviço, mantidos por 1 ano). Suas conversas só são guardadas se você marcar os dois consentimentos opcionais; caso contrário, são usadas apenas para gerar as respostas e não são guardadas. Você pode desmarcá-los no cartão a qualquer momento: depois disso nada mais é guardado, e os dados originais guardados são apagados após 5 dias. Tocar no botão de início significa concordar com os termos de serviço da Upstage.
 - Um pedido costuma ser uma conversa. Mas resumir uma conversa longa, verificar de novo após uma correção e criar slides (cada slide) gastam uma conversa a mais cada um. Um pedido que usa muitas ferramentas pode baixar o saldo em 2 ou mais de uma vez.
 - Para continuar depois que as conversas de hoje acabarem, toque em **Usar minha própria chave da Upstage** no cartão e informe uma chave de API da Upstage. Os pedidos com essa chave são cobrados na sua conta da Upstage.

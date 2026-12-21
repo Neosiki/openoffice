@@ -183,7 +183,9 @@ export const de = {
     'Die KI in dieser App läuft über Ihren ChatGPT-Tarif. Wenn Sie die Verbindung trennen, gilt das nur für diese App; andere Programme auf diesem PC bleiben angemeldet.',
   actionContinueWithChatGpt: 'Mit ChatGPT fortfahren',
   actionManageUsage: 'Nutzung verwalten',
-  browserPageDoneBody: 'Sie können diesen Tab schließen und zur App zurückkehren.',
+  browserPageDoneTitle: 'Wird in der App abgeschlossen',
+  browserPageDoneBody:
+    'Schließen Sie diesen Tab und kehren Sie zur App zurück. Die App schließt die Verbindung ab und zeigt Ihnen das Ergebnis.',
   browserPageFailedTitle: 'Die Verbindung wurde nicht hergestellt',
   browserPageFailedBody: 'Kehren Sie zur App zurück und versuchen Sie es erneut.',
   cardOff: 'In dieser App aus',
@@ -208,7 +210,7 @@ export const de = {
   errChatOnly:
     'Die Verbindung zu {provider} funktioniert nur im KI-Chat. Wählen Sie für diese Aufgabe unter Einstellungen → KI eine andere KI.',
   freeSolarDesc:
-    'Bis zu 100 kostenlose Unterhaltungen pro Tag, ohne Anmeldung und ohne API-Schlüssel. Es wird nur genutzt, solange es eingeschaltet ist, und keine andere KI wechselt von selbst dorthin.',
+    'Bis zu 100 kostenlose Unterhaltungen pro Tag, ohne Anmeldung und ohne API-Schlüssel. Eine lange Aufgabe kann als mehrere Unterhaltungen zählen. Es wird nur genutzt, solange es eingeschaltet ist, und keine andere KI wechselt von selbst dorthin.',
   freeSolarTurnOn: 'Einschalten',
   freeSolarTurnOff: 'Ausschalten',
   freeSolarOn: 'Ein',
@@ -249,7 +251,7 @@ export const de = {
     'Ein vorübergehender Fehler ist aufgetreten. Versuchen Sie es gleich noch einmal.',
   errSolarUnreachable: 'Solar Free war nicht erreichbar. Prüfen Sie Ihre Internetverbindung.',
   errSolarOffTopic:
-    'Solar Free ist nur für die Dokumentarbeit in dieser App gedacht. Senden Sie stattdessen eine Anfrage zu Ihrem Dokument.',
+    'Solar Free ist nur für die Dokumentarbeit in dieser App gedacht. Wenn es um das Dokument ging, ergänzen Sie „in diesem Dokument“ und senden Sie die Anfrage erneut.',
   connectFreeSolarTitle: 'Solar Free ist ausgeschaltet',
   connectFreeSolarBody:
     'Schalten Sie Solar Free unter Einstellungen → KI ein, um es sofort ohne Anmeldung zu nutzen. Sie können auch eine andere KI wählen.',
@@ -276,7 +278,7 @@ export const de = {
     'Die {limit} Solar-Free-Unterhaltungen für heute sind aufgebraucht. Ab {time} können Sie es wieder kostenlos nutzen.',
   freeSolarStartTitle: 'Mit Solar Free starten',
   freeSolarStartBody:
-    'Ohne Schlüssel und ohne Anmeldung, bis zu 100 Unterhaltungen pro Tag kostenlos. Was Sie an die KI senden, geht an Upstage; ohne die optionale Einwilligung werden Ihre Unterhaltungen nicht gespeichert.',
+    'Ohne Schlüssel und ohne Anmeldung, bis zu 100 Unterhaltungen pro Tag kostenlos. Eine lange Aufgabe kann als mehrere Unterhaltungen zählen. Was Sie an die KI senden, geht an Upstage; ohne die optionale Einwilligung werden Ihre Unterhaltungen nicht gespeichert.',
   guideOtherFreeTitle: 'Andere kostenlose KI verbinden',
   guideOtherFreeBody: 'OpenRouter oder Google Gemini verbinden.',
   freeSolarSectionTitle: 'Kostenlos nutzen',
@@ -285,7 +287,7 @@ export const de = {
   freeSolarProvidedBy: 'Kostenlose KI, bereitgestellt von Upstage',
   freeSolarOfferTitle: 'Jetzt mit Solar Free senden?',
   freeSolarOfferBody:
-    'Ohne Anmeldung bis zu 100 Unterhaltungen am Tag kostenlos. Was Sie senden, geht an Upstage; ohne die optionale Einwilligung werden Ihre Unterhaltungen nicht gespeichert.',
+    'Ohne Anmeldung bis zu 100 Unterhaltungen am Tag kostenlos. Eine lange Aufgabe kann als mehrere Unterhaltungen zählen. Was Sie senden, geht an Upstage; ohne die optionale Einwilligung werden Ihre Unterhaltungen nicht gespeichert.',
   freeSolarOfferSend: 'Mit Solar Free senden',
   freeSolarOfferOther: 'Andere KI verbinden',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

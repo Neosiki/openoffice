@@ -177,7 +177,9 @@ export const vi = {
     'AI trong ứng dụng này chạy bằng gói ChatGPT của bạn. Ngắt kết nối chỉ có tác dụng với ứng dụng này; các chương trình khác trên máy tính này vẫn giữ trạng thái đăng nhập.',
   actionContinueWithChatGpt: 'Tiếp tục với ChatGPT',
   actionManageUsage: 'Quản lý mức sử dụng',
-  browserPageDoneBody: 'Bạn có thể đóng thẻ này và quay lại ứng dụng.',
+  browserPageDoneTitle: 'Đang hoàn tất trong ứng dụng',
+  browserPageDoneBody:
+    'Hãy đóng thẻ này và quay lại ứng dụng. Ứng dụng sẽ hoàn tất kết nối và cho bạn biết kết quả.',
   browserPageFailedTitle: 'Không kết nối được',
   browserPageFailedBody: 'Hãy quay lại ứng dụng và thử lại.',
   cardOff: 'Đã tắt trong ứng dụng này',
@@ -201,7 +203,7 @@ export const vi = {
   errChatOnly:
     'Kết nối {provider} chỉ dùng được trong trò chuyện AI. Với việc này, hãy chọn AI khác trong Cài đặt → AI.',
   freeSolarDesc:
-    'Tối đa 100 cuộc trò chuyện miễn phí mỗi ngày, không cần đăng nhập hay khóa API. Chỉ được dùng khi đang bật, và không AI nào khác tự chuyển sang nó.',
+    'Tối đa 100 cuộc trò chuyện miễn phí mỗi ngày, không cần đăng nhập hay khóa API. Một tác vụ dài có thể được tính là nhiều cuộc trò chuyện. Chỉ được dùng khi đang bật, và không AI nào khác tự chuyển sang nó.',
   freeSolarTurnOn: 'Bật',
   freeSolarTurnOff: 'Tắt',
   freeSolarOn: 'Đang bật',
@@ -234,7 +236,7 @@ export const vi = {
   errSolarUnavailable: 'Đã xảy ra lỗi tạm thời. Hãy thử lại sau giây lát.',
   errSolarUnreachable: 'Không kết nối được tới Solar Free. Hãy kiểm tra kết nối Internet.',
   errSolarOffTopic:
-    'Solar Free chỉ dùng cho công việc tài liệu trong ứng dụng này. Hãy gửi yêu cầu liên quan đến tài liệu của bạn.',
+    'Solar Free chỉ dùng cho công việc tài liệu trong ứng dụng này. Nếu yêu cầu của bạn là về tài liệu, hãy thêm “trong tài liệu này” rồi gửi lại.',
   connectFreeSolarTitle: 'Solar Free đang tắt',
   connectFreeSolarBody:
     'Bật Solar Free trong Cài đặt → AI để dùng ngay mà không cần đăng nhập. Bạn cũng có thể chọn AI khác.',
@@ -260,7 +262,7 @@ export const vi = {
     'Đã dùng hết {limit} cuộc trò chuyện Solar Free hôm nay. Bạn có thể dùng miễn phí lại từ {time}.',
   freeSolarStartTitle: 'Bắt đầu với Solar Free',
   freeSolarStartBody:
-    'Không cần khóa, không cần đăng ký, miễn phí tới 100 cuộc trò chuyện mỗi ngày. Nội dung gửi cho AI được chuyển tới Upstage; nếu không đồng ý tùy chọn, nội dung trò chuyện sẽ không được lưu.',
+    'Không cần khóa, không cần đăng ký, miễn phí tới 100 cuộc trò chuyện mỗi ngày. Một tác vụ dài có thể được tính là nhiều cuộc trò chuyện. Nội dung gửi cho AI được chuyển tới Upstage; nếu không đồng ý tùy chọn, nội dung trò chuyện sẽ không được lưu.',
   guideOtherFreeTitle: 'Kết nối AI miễn phí khác',
   guideOtherFreeBody: 'Kết nối OpenRouter hoặc Google Gemini.',
   freeSolarSectionTitle: 'Dùng miễn phí',
@@ -269,7 +271,7 @@ export const vi = {
   freeSolarProvidedBy: 'AI miễn phí do Upstage cung cấp',
   freeSolarOfferTitle: 'Gửi ngay bằng Solar Free?',
   freeSolarOfferBody:
-    'Miễn phí tối đa 100 cuộc trò chuyện mỗi ngày, không cần đăng nhập. Nội dung bạn gửi được chuyển đến Upstage; nếu không đồng ý tùy chọn, nội dung trò chuyện sẽ không được lưu.',
+    'Miễn phí tối đa 100 cuộc trò chuyện mỗi ngày, không cần đăng nhập. Một tác vụ dài có thể được tính là nhiều cuộc trò chuyện. Nội dung bạn gửi được chuyển đến Upstage; nếu không đồng ý tùy chọn, nội dung trò chuyện sẽ không được lưu.',
   freeSolarOfferSend: 'Gửi bằng Solar Free',
   freeSolarOfferOther: 'Kết nối AI khác',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

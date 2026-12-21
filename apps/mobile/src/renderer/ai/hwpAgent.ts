@@ -14,6 +14,7 @@
  */
 import { createI18n, type Lang } from '@genoffice/i18n'
 import type { AgentSkill } from '@genoffice/agent-core'
+import type { AiProviderId } from '@genoffice/ai-provider/browser'
 import type { AiChangeLine } from '@genoffice/ui'
 import type { AgentBridge } from '../../../../hwp/src/renderer/ai/agent-bridge'
 import {
@@ -27,9 +28,11 @@ import {
   hwpChangeLine,
   undoOutcome,
 } from '../../../../hwp/src/renderer/ai/run-changes'
+import { toolDrawerMode, withToolDrawers } from '../../../../hwp/src/renderer/ai/tool-drawers'
 import { aiLangDirective } from '../../../../hwp/src/renderer/i18n/locale'
 import { strings } from '../../../../hwp/src/renderer/i18n/strings'
 import type { HwpApi } from '../../../../hwp/src/shared/ipc'
+import type { EditorAiRequest } from '../editors/editorKind'
 import {
   getMobileAiTools,
   isMobileAiToolError,
@@ -63,6 +66,17 @@ export interface MobileHwpAgent {
   begin(): Promise<void>
   /** What the message is about: the selection tools act on it, and the model reads it. */
   setSelection(selection: HwpSelection | null): void
+  /**
+   * After `begin` and `setSelection`: fixes the rules and tools this request needs (decision
+   * 0237). Without it every tool and the whole text go, as on the command line.
+   */
+  prepare(request: EditorAiRequest): void
+  /** Lays the prepared request out around the composed skill (EditorAiRun.layOut). */
+  readonly layOut: (composed: AgentSkill) => AgentSkill
+  /** The reply language of a prepared request, behind the rules `layOut` adds. */
+  readonly systemSuffix: () => string
+  /** Tells the loop when edits bring the document back to where it was. */
+  readonly documentState: () => string | undefined
   /** After a run: what it changed, or null when it changed nothing. */
   finish(): MobileHwpRunChanges | null
 }
@@ -280,13 +294,15 @@ export function createMobileHwpAgent(call: PluginCall, lang: () => Lang): Mobile
             .attachments()
             .map((photo) => photo.name)
         : [],
+    savesSkills: false,
   })
   const pc = hwp.skill
   const skill: AgentSkill = {
     id: pc.id,
-    // the PC adds the reply language in its panel; here the skill carries it
+    // the PC adds the reply language in its panel; here the skill carries it, and once a
+    // request is prepared `systemSuffix` puts it at the very end, behind the rules added there
     get systemPrompt() {
-      return pc.systemPrompt + aiLangDirective(lang())
+      return hwp.toolPlan() ? pc.systemPrompt : pc.systemPrompt + aiLangDirective(lang())
     },
     get tools() {
       return pc.tools
@@ -301,6 +317,15 @@ export function createMobileHwpAgent(call: PluginCall, lang: () => Lang): Mobile
     skill,
     editTools: HWP_EDIT_TOOLS,
     setSelection: (selection) => hwp.setSelection(selection),
+    prepare: ({ text, attachments, provider }) =>
+      hwp.prepareRun({
+        request: text,
+        attachments,
+        toolDrawers: toolDrawerMode(provider ? { provider: provider as AiProviderId } : null),
+      }),
+    layOut: (composed) => withToolDrawers(composed, hwp),
+    systemSuffix: () => (hwp.toolPlan() ? aiLangDirective(lang()) : ''),
+    documentState: () => hwp.documentState(),
     async begin() {
       changes = []
       // the marks show what the last run did; a new run starts without them, as on the PC

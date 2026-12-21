@@ -84,6 +84,10 @@ export const de = {
     'Ein KI-Assistent, anfangs ausgeschaltet, der mit einem API-Schlüssel oder einer kostenlosen Verbindung arbeitet.',
   homeHelpNew010Mobile:
     'Dateien teilen und empfangen, Leseansicht für HWP, Einführung, Speicherverwaltung und Bildschirm bleibt beim Lesen an.',
+  homeHelpNew107IosExcel:
+    'iPhone und iPad: Excel-Dateien ließen sich nicht öffnen. Das ist behoben.',
+  homeHelpNew107Redact:
+    'PDF: Wurden mehrere Stellen einer Seite auf einmal geschwärzt, konnte der gelöschte Text in der Datei verbleiben. Das ist behoben. Bitte schwärzen Sie solche Dateien ausgehend vom Original erneut.',
   homeHelpNew106Ai:
     'Der KI-Bereich zeigt Schritte und Antwort sofort, und Sie können jede geänderte Stelle einzeln ansehen. Unterhaltungen bleiben pro Dokument auf diesem Gerät.',
   homeHelpNew106Settings:

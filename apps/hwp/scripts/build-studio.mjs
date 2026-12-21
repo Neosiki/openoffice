@@ -31,6 +31,7 @@ import {
   AGENT_PLUGIN_MODULE,
   CLIPBOARD_HTML_MODULE,
   FORMAT_COPY_MODULE,
+  HANGUL_FACES_MODULE,
   HANCOM_KEYS_MODULE,
   HEADER_FOOTER_CELLS_MODULE,
   IOS_INPUT_MODULE,
@@ -104,6 +105,7 @@ const IOS_INPUT = join(PLUGIN_DIR, 'ios-input.mjs')
 const FORMAT_COPY = join(PLUGIN_DIR, 'format-copy.mjs')
 const CLIPBOARD_HTML = join(PLUGIN_DIR, 'clipboard-html.mjs')
 const PC_FONTS = join(PLUGIN_DIR, 'pc-fonts.mjs')
+const HANGUL_FACES = join(PLUGIN_DIR, 'hangul-faces.mjs')
 const NOTE_TEXT = join(PLUGIN_DIR, 'note-text.mjs')
 const TEXTBOX_EDIT = join(PLUGIN_DIR, 'textbox-edit.mjs')
 const RULER_MARKS = join(PLUGIN_DIR, 'ruler-marks.mjs')
@@ -270,6 +272,7 @@ async function buildStudio() {
         [FORMAT_COPY_MODULE]: FORMAT_COPY,
         [CLIPBOARD_HTML_MODULE]: CLIPBOARD_HTML,
         [PC_FONTS_MODULE]: PC_FONTS,
+        [HANGUL_FACES_MODULE]: HANGUL_FACES,
         [NOTE_TEXT_MODULE]: NOTE_TEXT,
         [TEXTBOX_EDIT_MODULE]: TEXTBOX_EDIT,
         [RULER_MARKS_MODULE]: RULER_MARKS,

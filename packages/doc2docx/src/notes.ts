@@ -15,6 +15,7 @@ import type { FibInfo } from './fib'
 import type { PieceTable } from './clx'
 import type { FormattedParagraph, NoteMark } from './formatting'
 import type { StoryFormatter } from './headers'
+import { isDeletedAt } from './deletions'
 import { decodeWordDocumentRange, mapWordControlChars } from './text'
 
 export type NoteKind = 'footnote' | 'endnote'
@@ -143,6 +144,8 @@ function parseKind(
     const id = index + 1
     const custom = view.getUint16(frdStart + index * 2, true) === 0
     const refCp = refCps[index]!
+    // the note goes with its deleted reference
+    if (refCp < fib.ccpText && isDeletedAt({ wordDocument, pieces }, refCp)) continue
     if (refCp < fib.ccpText) marks.push({ cp: refCp, kind, id, role: 'reference', custom })
     else
       warnings.push(

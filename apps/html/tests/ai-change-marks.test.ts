@@ -81,6 +81,44 @@ describe('the elements a change marks', () => {
     const whole = changedElements(map, PAGE, [[0, PAGE.length]])
     expect(whole).toEqual({ sids: [], complete: false })
   })
+
+  it('marks the elements a range wrote when the parser moved markup out of order', () => {
+    // The stray <p> is moved in front of the table, so the map lists it before elements that
+    // start earlier in the source: the element list is not in start order.
+    const html = '<body><table><tr><td>cell</td></tr><p>moved</p></table><p>after</p></body>'
+    const map = buildParseMap(html, 1, null)
+    const starts = map.elements.map((e) => e.range[0])
+    expect(starts).not.toEqual([...starts].sort((a, b) => a - b))
+
+    // from the row's start tag to the end of its cell: the cell is what lies wholly inside
+    const from = html.indexOf('<tr>')
+    const to = html.indexOf('</tr>')
+    expect(tagsOf(map, changedElements(map, html, [[from, to]]).sids)).toEqual(['td'])
+
+    // every element's own range still marks that element
+    for (const e of map.elements) {
+      if (e.tag === 'body') continue
+      expect(changedElements(map, html, [[e.range[0], e.range[1]]]).sids).toContain(e.sid)
+    }
+  })
+
+  it('marks the same elements whether it searches the list or walks all of it', () => {
+    const map = buildParseMap(PAGE, 1, null)
+    // The same elements listed backwards: out of start order, so every one is looked at.
+    const walked: ParseMap = { ...map, elements: [...map.elements].reverse() }
+    const marked = (m: ParseMap, from: number, to: number) => {
+      const result = changedElements(m, PAGE, [[from, to]])
+      return { sids: [...result.sids].sort((a, b) => a - b), complete: result.complete }
+    }
+    let compared = 0
+    for (let from = 0; from < PAGE.length; from += 3) {
+      for (let to = from + 1; to <= PAGE.length; to += 5) {
+        expect(marked(map, from, to)).toEqual(marked(walked, from, to))
+        compared += 1
+      }
+    }
+    expect(compared).toBeGreaterThan(1000)
+  })
 })
 
 describe('the frame boxes over the changed elements', () => {

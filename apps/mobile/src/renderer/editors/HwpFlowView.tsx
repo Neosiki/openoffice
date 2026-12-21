@@ -25,6 +25,7 @@ import { createInputGate, type ClosedInput } from './inputGate'
 import { findInRenderedText, paintFindHighlights } from './markdownFind'
 import { pickFlowMatchIndex } from './hwpSearchJump'
 import { attachPinchZoom } from './pinchZoom'
+import { attachWheelPan } from './wheelScroll'
 import { captureFlowZoomAnchor, type FlowZoomAnchor } from './flowZoomAnchor'
 import type { FlowEngineDocument } from './rhwpEngine'
 
@@ -135,6 +136,7 @@ export const HwpFlowView = forwardRef<HwpFlowViewHandle, HwpFlowViewProps>(funct
   const docRef = useRef<EngineDocument | null>(null)
   const editorRef = useRef<FlowEditor | null>(null)
   const pinchDisposeRef = useRef<(() => void) | null>(null)
+  const wheelPanRef = useRef<(() => void) | null>(null)
   const unwatchRef = useRef<(() => void) | null>(null)
   const floating = useFloatingReporter()
   const { reservedPx } = useFloatingRow()
@@ -194,6 +196,8 @@ export const HwpFlowView = forwardRef<HwpFlowViewHandle, HwpFlowViewProps>(funct
       cancelled = true
       unwatchRef.current?.()
       unwatchRef.current = null
+      wheelPanRef.current?.()
+      wheelPanRef.current = null
       pinchDisposeRef.current?.()
       pinchDisposeRef.current = null
       // input closed for this stays so until the next frame is there
@@ -238,6 +242,10 @@ export const HwpFlowView = forwardRef<HwpFlowViewHandle, HwpFlowViewProps>(funct
     syncBottomPad()
     unwatchRef.current?.()
     unwatchRef.current = floating.attach(frameDoc)
+    // The reading view scrolls inside this frame's own viewport; WebKit on iPad does not always
+    // hand a two-finger vertical gesture to it, so the frame's wheels are panned here.
+    wheelPanRef.current?.()
+    wheelPanRef.current = attachWheelPan(frameDoc)
     pinchDisposeRef.current?.()
     // The text under the fingers when the pinch began, kept there as the text re-flows.
     let anchor: FlowZoomAnchor | null = null
@@ -290,6 +298,8 @@ export const HwpFlowView = forwardRef<HwpFlowViewHandle, HwpFlowViewProps>(funct
     () => () => {
       unwatchRef.current?.()
       unwatchRef.current = null
+      wheelPanRef.current?.()
+      wheelPanRef.current = null
       detachGateRef.current?.()
       detachGateRef.current = null
       pinchDisposeRef.current?.()

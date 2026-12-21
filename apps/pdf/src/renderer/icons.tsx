@@ -487,6 +487,15 @@ export const IconBlankPages = () => (
     <path d="M17.8 16.8 L20.2 19.2" />
   </Icon>
 )
+/** Redact personal information: a page whose lines are blacked out */
+export const IconPiiMask = () => (
+  <Icon>
+    <rect x="4.5" y="4.5" width="15" height="15" rx="1" />
+    <path d="M8.5 9.6 H15.5 M8.5 13.9 H15.5" />
+    <rect x="7.6" y="8.5" width="8.8" height="2.3" rx="0.5" fill="currentColor" stroke="none" />
+    <rect x="7.6" y="12.8" width="8.8" height="2.3" rx="0.5" fill="currentColor" stroke="none" />
+  </Icon>
+)
 /** Make smaller: a page pressed in from both sides */
 export const IconCompress = () => (
   <Icon>

@@ -173,7 +173,8 @@ export const th = {
     'AI ในแอปนี้ทำงานตามแพ็กเกจ ChatGPT ของคุณ การยกเลิกการเชื่อมต่อมีผลกับแอปนี้เท่านั้น โปรแกรมอื่นในคอมพิวเตอร์เครื่องนี้ยังคงเข้าสู่ระบบอยู่',
   actionContinueWithChatGpt: 'ดำเนินการต่อด้วย ChatGPT',
   actionManageUsage: 'จัดการการใช้งาน',
-  browserPageDoneBody: 'ปิดแท็บนี้แล้วกลับไปที่แอปได้เลย',
+  browserPageDoneTitle: 'กำลังทำให้เสร็จในแอป',
+  browserPageDoneBody: 'ปิดแท็บนี้แล้วกลับไปที่แอป แอปจะเชื่อมต่อให้เสร็จแล้วบอกผลให้คุณทราบ',
   browserPageFailedTitle: 'เชื่อมต่อไม่สำเร็จ',
   browserPageFailedBody: 'กลับไปที่แอปแล้วลองอีกครั้ง',
   cardOff: 'ปิดไว้ในแอปนี้',
@@ -197,7 +198,7 @@ export const th = {
   errChatOnly:
     'การเชื่อมต่อ {provider} ใช้ได้เฉพาะในแชต AI สำหรับงานนี้ให้เลือก AI อื่นที่ การตั้งค่า → AI',
   freeSolarDesc:
-    'สนทนาฟรีได้สูงสุดวันละ 100 ครั้ง โดยไม่ต้องลงชื่อเข้าใช้และไม่ต้องใช้คีย์ API ใช้เฉพาะเมื่อเปิดไว้ และไม่มี AI อื่นสลับมาใช้เองโดยอัตโนมัติ',
+    'สนทนาฟรีได้สูงสุดวันละ 100 ครั้ง โดยไม่ต้องลงชื่อเข้าใช้และไม่ต้องใช้คีย์ API งานที่ยาวอาจนับเป็นหลายครั้ง ใช้เฉพาะเมื่อเปิดไว้ และไม่มี AI อื่นสลับมาใช้เองโดยอัตโนมัติ',
   freeSolarTurnOn: 'เปิด',
   freeSolarTurnOff: 'ปิด',
   freeSolarOn: 'เปิดอยู่',
@@ -226,7 +227,8 @@ export const th = {
   errSolarFailed: 'ไม่สามารถประมวลผลคำขอได้',
   errSolarUnavailable: 'เกิดข้อผิดพลาดชั่วคราว โปรดลองอีกครั้งในอีกสักครู่',
   errSolarUnreachable: 'ไม่สามารถเชื่อมต่อกับ Solar Free ได้ โปรดตรวจสอบการเชื่อมต่ออินเทอร์เน็ต',
-  errSolarOffTopic: 'Solar Free ใช้ได้เฉพาะงานเอกสารในแอปนี้ โปรดส่งคำขอที่เกี่ยวกับเอกสารของคุณ',
+  errSolarOffTopic:
+    'Solar Free ใช้ได้เฉพาะงานเอกสารในแอปนี้ หากคำขอของคุณเกี่ยวกับเอกสาร โปรดเพิ่มคำว่า “ในเอกสารนี้” แล้วส่งอีกครั้ง',
   connectFreeSolarTitle: 'Solar Free ปิดอยู่',
   connectFreeSolarBody:
     'เปิด Solar Free ใน การตั้งค่า → AI เพื่อใช้ได้ทันทีโดยไม่ต้องลงชื่อเข้าใช้ หรือจะเลือก AI อื่นก็ได้',
@@ -251,7 +253,7 @@ export const th = {
     'ใช้บทสนทนา Solar Free {limit} ครั้งของวันนี้หมดแล้ว ใช้ฟรีได้อีกครั้งตั้งแต่ {time}',
   freeSolarStartTitle: 'เริ่มใช้ด้วย Solar Free',
   freeSolarStartBody:
-    'ไม่ต้องใช้คีย์และไม่ต้องสมัคร สนทนาฟรีได้สูงสุดวันละ 100 ครั้ง เนื้อหาที่ส่งให้ AI จะถูกส่งไปยัง Upstage และหากไม่ให้ความยินยอมที่เป็นทางเลือก จะไม่เก็บบทสนทนา',
+    'ไม่ต้องใช้คีย์และไม่ต้องสมัคร สนทนาฟรีได้สูงสุดวันละ 100 ครั้ง งานที่ยาวอาจนับเป็นหลายครั้ง เนื้อหาที่ส่งให้ AI จะถูกส่งไปยัง Upstage และหากไม่ให้ความยินยอมที่เป็นทางเลือก จะไม่เก็บบทสนทนา',
   guideOtherFreeTitle: 'เชื่อมต่อ AI ฟรีอื่น',
   guideOtherFreeBody: 'เชื่อมต่อ OpenRouter หรือ Google Gemini',
   freeSolarSectionTitle: 'ใช้ฟรี',
@@ -259,7 +261,7 @@ export const th = {
   freeSolarProvidedBy: 'AI ฟรีที่ให้บริการโดย Upstage',
   freeSolarOfferTitle: 'ส่งด้วย Solar Free เลยไหม',
   freeSolarOfferBody:
-    'สนทนาฟรีได้วันละสูงสุด 100 ครั้งโดยไม่ต้องลงชื่อเข้าใช้ เนื้อหาที่ส่งจะไปที่ Upstage และหากไม่ให้ความยินยอมที่เป็นทางเลือก จะไม่เก็บบทสนทนา',
+    'สนทนาฟรีได้วันละสูงสุด 100 ครั้งโดยไม่ต้องลงชื่อเข้าใช้ งานที่ยาวอาจนับเป็นหลายครั้ง เนื้อหาที่ส่งจะไปที่ Upstage และหากไม่ให้ความยินยอมที่เป็นทางเลือก จะไม่เก็บบทสนทนา',
   freeSolarOfferSend: 'ส่งด้วย Solar Free',
   freeSolarOfferOther: 'เชื่อมต่อ AI อื่น',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

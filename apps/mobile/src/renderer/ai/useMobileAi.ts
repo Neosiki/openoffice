@@ -834,6 +834,13 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
           },
           getLang: () => optionsRef.current.getLang(),
           getSelection: () => scope ?? null,
+          request: {
+            // the earlier requests too: "do the same below" needs the tools they needed
+            text: [...history.filter((m) => m.role === 'user').map((m) => m.text), sent].join('\n'),
+            attachments: photos.map((photo) => photo.name),
+            provider:
+              mobileCurrentModel(aiSettingsRef.current, chatgptStatusRef.current)?.provider ?? null,
+          },
         })
       } catch (err) {
         if (isMobileAiBlocked(err)) blocked = true
@@ -850,8 +857,9 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
         inlineQuestionsRef.current.askQuestionsSkill,
       ])
       // the address check reads the loop's whole history, tool results included
+      const watched = watchBlocked(composed, markBlocked)
       const skill = guardMobileOutbound(
-        watchBlocked(composed, markBlocked),
+        run.layOut?.(watched) ?? watched,
         outbound,
         () => loop?.messages ?? [],
       )
@@ -870,6 +878,9 @@ export function useMobileAi(options: UseMobileAiOptions): MobileAi {
           skill,
           // a run that ends without a word would leave what was asked unanswered
           askForReply: true,
+          // edits that undo each other bring the document back: no progress, the loop ends the run
+          documentState: () => run?.documentState?.(),
+          systemSuffix: () => run?.systemSuffix?.() ?? '',
           formatUserMessage: (instruction, context) =>
             [sentAfterUndo ? REVERTED_NOTE : '', instruction, SENT_WITH_DOCUMENT, context]
               .filter(Boolean)

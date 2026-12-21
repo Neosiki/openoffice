@@ -179,7 +179,9 @@ export const pl = {
     'AI w tej aplikacji działa w ramach Twojego planu ChatGPT. Rozłączenie dotyczy tylko tej aplikacji; inne programy na tym komputerze pozostają zalogowane.',
   actionContinueWithChatGpt: 'Kontynuuj z ChatGPT',
   actionManageUsage: 'Zarządzaj użyciem',
-  browserPageDoneBody: 'Możesz zamknąć tę kartę i wrócić do aplikacji.',
+  browserPageDoneTitle: 'Dokańczanie w aplikacji',
+  browserPageDoneBody:
+    'Zamknij tę kartę i wróć do aplikacji. Aplikacja dokończy połączenie i pokaże wynik.',
   browserPageFailedTitle: 'Nie udało się połączyć',
   browserPageFailedBody: 'Wróć do aplikacji i spróbuj ponownie.',
   cardOff: 'Wyłączone w tej aplikacji',
@@ -204,7 +206,7 @@ export const pl = {
   errChatOnly:
     'Połączenie {provider} działa tylko w czacie AI. Do tego zadania wybierz inną AI w Ustawienia → AI.',
   freeSolarDesc:
-    'Do 100 darmowych rozmów dziennie, bez logowania i bez klucza API. Jest używany tylko wtedy, gdy jest włączony, i żadna inna AI nie przełącza się na niego sama.',
+    'Do 100 darmowych rozmów dziennie, bez logowania i bez klucza API. Długie zadanie może liczyć się jako kilka rozmów. Jest używany tylko wtedy, gdy jest włączony, i żadna inna AI nie przełącza się na niego sama.',
   freeSolarTurnOn: 'Włącz',
   freeSolarTurnOff: 'Wyłącz',
   freeSolarOn: 'Włączony',
@@ -240,7 +242,7 @@ export const pl = {
   errSolarUnavailable: 'Wystąpił chwilowy błąd. Spróbuj za moment.',
   errSolarUnreachable: 'Nie udało się połączyć z Solar Free. Sprawdź połączenie z internetem.',
   errSolarOffTopic:
-    'Solar Free służy tylko do pracy z dokumentami w tej aplikacji. Wyślij prośbę dotyczącą dokumentu.',
+    'Solar Free służy tylko do pracy z dokumentami w tej aplikacji. Jeśli prośba dotyczyła dokumentu, dopisz „w tym dokumencie” i wyślij ją ponownie.',
   connectFreeSolarTitle: 'Solar Free jest wyłączony',
   connectFreeSolarBody:
     'Włącz Solar Free w Ustawienia → AI, aby od razu z niego korzystać bez logowania. Możesz też wybrać inną AI.',
@@ -266,7 +268,7 @@ export const pl = {
     'Dzisiejsze {limit} rozmów Solar Free się skończyło. Znów za darmo od {time}.',
   freeSolarStartTitle: 'Zacznij z Solar Free',
   freeSolarStartBody:
-    'Bez klucza i rejestracji, do 100 darmowych rozmów dziennie. To, co wysyłasz do AI, trafia do Upstage; bez opcjonalnej zgody rozmowy nie są zapisywane.',
+    'Bez klucza i rejestracji, do 100 darmowych rozmów dziennie. Długie zadanie może liczyć się jako kilka rozmów. To, co wysyłasz do AI, trafia do Upstage; bez opcjonalnej zgody rozmowy nie są zapisywane.',
   guideOtherFreeTitle: 'Połącz inną darmową AI',
   guideOtherFreeBody: 'Połącz OpenRouter lub Google Gemini.',
   freeSolarSectionTitle: 'Korzystaj za darmo',
@@ -275,7 +277,7 @@ export const pl = {
   freeSolarProvidedBy: 'Darmowa AI udostępniana przez Upstage',
   freeSolarOfferTitle: 'Wysłać teraz przez Solar Free?',
   freeSolarOfferBody:
-    'Za darmo do 100 rozmów dziennie, bez logowania. To, co wyślesz, trafia do Upstage; bez opcjonalnej zgody rozmowy nie są zapisywane.',
+    'Za darmo do 100 rozmów dziennie, bez logowania. Długie zadanie może liczyć się jako kilka rozmów. To, co wyślesz, trafia do Upstage; bez opcjonalnej zgody rozmowy nie są zapisywane.',
   freeSolarOfferSend: 'Wyślij przez Solar Free',
   freeSolarOfferOther: 'Połącz inną AI',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

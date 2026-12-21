@@ -40,7 +40,7 @@ Trong **Nâng cao ▸ Phương tiện AI & Tìm kiếm**, khóa và URL cơ sở
 
 ## Solar Free (AI miễn phí)
 
-- Nhấn **Bật** trên thẻ Solar Free ở đầu **Cài đặt** ▸ **AI** để dùng mà không cần đăng nhập hay khóa API. Dịch vụ do Upstage cung cấp, miễn phí tối đa 100 cuộc trò chuyện mỗi ngày và đặt lại lúc nửa đêm giờ Hàn Quốc.
+- Nhấn **Bật** trên thẻ Solar Free ở đầu **Cài đặt** ▸ **AI** để dùng mà không cần đăng nhập hay khóa API. Dịch vụ do Upstage cung cấp, miễn phí tối đa 100 cuộc trò chuyện mỗi ngày và đặt lại lúc nửa đêm giờ Hàn Quốc. Một tác vụ dài có thể được tính là nhiều cuộc trò chuyện.
 - Màn hình bật dịch vụ ghi rõ những gì Upstage tự động thu thập (thông tin kết nối (IP), mã cài đặt ứng dụng và lịch sử sử dụng dịch vụ, lưu 1 năm). Nội dung trò chuyện chỉ được lưu khi bạn chọn cả hai mục đồng ý tùy chọn; nếu không, nội dung chỉ dùng để tạo câu trả lời và không được lưu. Bạn có thể bỏ chọn trên thẻ bất cứ lúc nào: từ đó sẽ không lưu nữa, và dữ liệu gốc đã lưu sẽ bị xóa sau 5 ngày. Nhấn nút bắt đầu nghĩa là bạn đồng ý với Điều khoản dịch vụ của Upstage.
 - Thường mỗi yêu cầu là một cuộc trò chuyện. Nhưng tóm tắt cuộc trò chuyện dài, kiểm tra lại sau khi sửa và tạo trang chiếu (mỗi trang) đều dùng thêm một cuộc trò chuyện. Yêu cầu dùng nhiều công cụ có thể làm số còn lại giảm 2 hoặc hơn trong một lần.
 - Để tiếp tục sau khi đã dùng hết cuộc trò chuyện hôm nay, nhấn **Dùng khóa Upstage của tôi** trên thẻ và nhập khóa API Upstage. Yêu cầu dùng khóa đó sẽ tính phí vào tài khoản Upstage của bạn.

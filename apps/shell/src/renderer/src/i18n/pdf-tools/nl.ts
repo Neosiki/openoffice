@@ -361,4 +361,102 @@ export const nl = {
   errMixFailed: 'Verwijder mislukte bestanden vóór het samenvoegen.',
   errEmptyOrganize: 'Behoud ten minste één pagina voor het opslaan.',
   rejectUnsupportedDoc: '{name}: dit bestandsformaat wordt niet ondersteund voor PDF-conversie.',
+  toolPiiMask: 'Persoonsgegevens zwart maken',
+  descPiiMask:
+    'Zoekt persoonsgegevens in PDF’s en verwijdert alleen wat u goedkeurt, zonder AI en zonder netwerk',
+  piiFindKinds: 'Wat te zoeken',
+  piiKindRrn: 'Nationaal identificatienummer (RRN)',
+  piiKindPhone: 'Telefoon (mobiel en vast)',
+  piiKindEmail: 'E-mailadres',
+  piiKindCard: 'Kaartnummer',
+  piiKindAccount: 'Rekeningnummer',
+  piiKindBizno: 'Handelsregisternummer',
+  piiKindName: 'Naam',
+  piiKindAddress: 'Adres',
+  piiKindOtherId: 'Andere identificatienummers',
+  piiKindClassNo: 'Jaarlaag, klas en nummer',
+  piiKindDirect: 'Zelf getekend',
+  piiLevelLabel: 'Overeenkomst',
+  piiLevelStandard: 'Standaard',
+  piiLevelStrict: 'Streng',
+  piiRosterLabel: 'Namen om zwart te maken',
+  piiRosterHint: 'Eén naam per regel. Een naam die niet in deze lijst staat, wordt niet gevonden.',
+  piiRosterImport: 'Uit bestand laden',
+  piiLimitNote:
+    'Namen worden ook zonder achternaam gevonden en wanneer een regeleinde ze splitst. Er kan iets gemist worden, dus loop elke vondst na voordat u de bestanden maakt.',
+  piiGivenName: 'Zonder achternaam',
+  piiDoubtfulNote:
+    'Namen die niet zijn aangevinkt omdat het gewone woorden kunnen zijn: {n}. Lees de tekst eromheen en kies.',
+  piiFind: 'Zoeken',
+  piiFinding: 'Persoonsgegevens zoeken… bestand {fileDone}/{fileTotal} · pagina {done}/{total}',
+  piiCancelFind: 'Zoeken stoppen',
+  piiFoundSummary: '{count} plaatsen op {pages} pagina’s',
+  piiPageNoText: 'Pagina {n} is alleen een afbeelding, daar is niets gevonden',
+  piiNoCandidates:
+    'Geen kandidaten gevonden. Een pagina kan al zwart gemaakt zijn of alleen een afbeelding bevatten; zie nul niet als bewijs dat het document schoon is.',
+  piiColumnPage: 'Pagina',
+  piiColumnKind: 'Soort',
+  piiColumnValue: 'Waarde',
+  piiColumnNote: 'Opmerking',
+  piiNeedCheck: 'Na te kijken',
+  piiPickAllThisValue: 'Deze waarde helemaal',
+  piiShowValue: 'Waarde tonen',
+  piiOccurrences: 'Dezelfde waarde op {n} plaatsen',
+  piiSelectFileAll: 'Alles in dit bestand aanvinken',
+  piiSelectFileNone: 'Alles in dit bestand uitvinken',
+  piiSelectAllFiles: 'Alles in alle bestanden aanvinken',
+  piiSelectNoneFiles: 'Alles in alle bestanden uitvinken',
+  piiSelectAllFilesConfirm:
+    'Hiermee vinkt u elke kandidaat in elk bestand aan, ook degenen die nagekeken moeten worden. Doorgaan?',
+  piiReviewHint:
+    'Alleen wat aangevinkt blijft, wordt zwart gemaakt. Om een gemiste plek toe te voegen, sleept u met **Meer markeren** een rechthoek op de pagina.',
+  piiAddRegion: 'Meer markeren',
+  piiOutRedacted: 'PDF zonder de persoonsgegevens',
+  piiOutRedactedDesc: 'Een kopie waarin de persoonsgegevens definitief zijn afgedekt',
+  piiOutPseudonym: 'Tekst met pseudoniemen',
+  piiOutPseudonymDesc:
+    'Een TXT-bestand waarin elke waarde een markering wordt zoals {{성명1}}. De oorspronkelijke waarden staan alleen in de koppeltabel',
+  piiRun: 'Bestanden maken',
+  piiRunProgress: 'Bestanden maken… bestand {fileDone}/{fileTotal} · pagina {done}/{total}',
+  piiCancelRun: 'Maken stoppen',
+  piiResultLine: '{name}: {redacted} plaatsen verwijderd · {pseudonym} plaatsen in de tekst',
+  piiResultPdf: '{name}: {redacted} plaatsen verwijderd in de PDF',
+  piiResultText: '{name}: {pseudonym} plaatsen in de tekst',
+  piiShownRectOnly: 'Alleen in de PDF',
+  piiRectOnlyNeedsPdf:
+    'Een zelf getekende rechthoek komt alleen in de zwartgemaakte PDF. Vink ook de zwartgemaakte PDF aan.',
+  piiErrOverlap:
+    'Dit overlapt een al gevonden plek. Vink die rij aan of teken de rechthoek opnieuw zonder overlap.',
+  piiFileFailed: '{name}: niet gemaakt — {reason}',
+  piiResidualRemoved:
+    'Ook tekst in documentinformatie ({info}), bladwijzers ({outlines}) en bijlagen ({attachments}) is verwijderd',
+  piiErrHasForm:
+    'Een PDF met formuliervelden kan hier niet zwart worden gemaakt. Verwijder eerst de formuliervelden.',
+  piiErrEncrypted: '{name}: deze PDF heeft een wachtwoord. Verwijder eerst het wachtwoord.',
+  piiErrScanned:
+    '{n} pagina’s waren alleen afbeeldingen en zijn niet doorzocht. Gescande documenten kan dit gereedschap niet zwart maken.',
+  piiErrRegionCap:
+    'U hebt {n} plaatsen aangevinkt, meer dan de {max} die een bestand in één keer aankan. Deel het paginabereik op.',
+  piiErrBlocked:
+    'Een plek om zwart te maken raakt een gedeelde afbeelding of een formulierveld, dus dit bestand is niet gemaakt. Maak het met de hand zwart in de editor.',
+  piiErrVerify:
+    'Verwijderde tekst staat nog in het resultaat, dus er is niets opgeslagen. Het oorspronkelijke bestand is ongewijzigd.',
+  piiErrMoved:
+    '{name}: het bestand is na het zoeken veranderd, dus het is niet gemaakt. Zoek opnieuw en maak daarna de bestanden.',
+  piiMappingWarn:
+    'Wie dit bestand heeft, kan de pseudoniemen terugzetten naar de oorspronkelijke waarden. Bewaar het niet naast de resultaten.',
+  piiMappingSave: 'Koppeltabel opslaan',
+  piiMappingDontSave: 'Niet opslaan',
+  piiUnmaskTitle: 'Pseudoniemen terugzetten',
+  piiUnmaskHint:
+    'Voeg de tekst met pseudoniemen en de koppeltabel toe. Waarden die de tabel kent, worden teruggezet.',
+  piiUnknownCount: '{n} markeringen stonden niet in de tabel en zijn zo gelaten',
+  piiFilePages: '{n} pagina’s',
+  piiFileCandidates: '{n} kandidaten',
+  piiStatusFinding: 'Bezig met zoeken…',
+  piiStatusHasItems: 'Heeft kandidaten',
+  piiStatusRejected: 'Geweigerd',
+  piiStatusFailed: 'Mislukt',
+  piiAddMoreFiles: 'Meer bestanden toevoegen',
+  piiNewJob: 'Nieuwe taak',
 } satisfies Record<keyof typeof zh, string>

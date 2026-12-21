@@ -171,7 +171,9 @@ export const ko = {
     '이 앱에서 쓰는 AI는 ChatGPT 요금제 안에서 처리됩니다. 연결을 끊으면 이 앱에서만 끊기고, 이 PC의 다른 프로그램은 그대로입니다.',
   actionContinueWithChatGpt: 'ChatGPT로 계속',
   actionManageUsage: '사용량 관리',
-  browserPageDoneBody: '이 탭을 닫고 앱으로 돌아가세요.',
+  browserPageDoneTitle: '앱에서 마무리하는 중',
+  browserPageDoneBody:
+    '이 탭을 닫고 앱으로 돌아가세요. 앱에서 연결을 마무리하고 결과를 알려 드립니다.',
   browserPageFailedTitle: '연결하지 못했습니다',
   browserPageFailedBody: '앱으로 돌아가 다시 시도하세요.',
   cardOff: '이 앱에서 꺼 둠',
@@ -195,7 +197,7 @@ export const ko = {
   errChatOnly:
     '{provider} 연결은 AI 대화에서만 쓸 수 있습니다. 이 작업에는 설정 → AI에서 다른 AI를 고르세요.',
   freeSolarDesc:
-    '로그인이나 API 키 없이 하루 대화 100회까지 무료로 씁니다. 켜야만 쓰이고, 다른 AI에서 저절로 넘어가지 않습니다.',
+    '로그인이나 API 키 없이 하루 대화 100회까지 무료로 씁니다. 긴 작업은 여러 번으로 셀 수 있습니다. 켜야만 쓰이고, 다른 AI에서 저절로 넘어가지 않습니다.',
   freeSolarTurnOn: '켜기',
   freeSolarTurnOff: '끄기',
   freeSolarOn: '켜짐',
@@ -225,7 +227,7 @@ export const ko = {
   errSolarUnavailable: '일시적인 오류가 발생했습니다. 잠시 후 다시 시도하세요.',
   errSolarUnreachable: 'Solar Free 서비스에 연결하지 못했습니다. 인터넷 연결을 확인하세요.',
   errSolarOffTopic:
-    'Solar Free는 이 앱의 문서 작업에만 쓸 수 있습니다. 문서와 관련된 요청으로 다시 보내 주세요.',
+    'Solar Free는 이 앱의 문서 작업에만 쓸 수 있습니다. 문서에 관한 요청이었다면 “이 문서에서”를 넣어 다시 보내 주세요.',
   connectFreeSolarTitle: 'Solar Free가 꺼져 있습니다',
   connectFreeSolarBody:
     '설정 → AI에서 Solar Free를 켜면 로그인 없이 바로 쓸 수 있습니다. 다른 AI를 골라도 됩니다.',
@@ -250,7 +252,7 @@ export const ko = {
     '오늘 쓸 수 있는 Solar Free 대화 {limit}회를 다 썼습니다. {time}부터 다시 무료로 쓸 수 있습니다.',
   freeSolarStartTitle: 'Solar Free로 시작',
   freeSolarStartBody:
-    '키도 가입도 필요 없고, 하루 대화 100회까지 무료입니다. AI에 보낸 내용은 Upstage로 전송되며, 선택 동의를 하지 않으면 대화 내용을 저장하지 않습니다.',
+    '키도 가입도 필요 없고, 하루 대화 100회까지 무료입니다. 긴 작업은 여러 번으로 셀 수 있습니다. AI에 보낸 내용은 Upstage로 전송되며, 선택 동의를 하지 않으면 대화 내용을 저장하지 않습니다.',
   guideOtherFreeTitle: '다른 무료 AI 연결',
   guideOtherFreeBody: 'OpenRouter나 Google Gemini를 연결합니다.',
   freeSolarSectionTitle: '무료로 쓰기',
@@ -259,7 +261,7 @@ export const ko = {
   freeSolarProvidedBy: 'Upstage가 제공하는 무료 AI',
   freeSolarOfferTitle: 'Solar Free로 바로 보낼까요?',
   freeSolarOfferBody:
-    '로그인 없이 하루 대화 100회까지 무료입니다. 보낸 내용은 Upstage로 전송되며, 선택 동의를 하지 않으면 대화 내용을 저장하지 않습니다.',
+    '로그인 없이 하루 대화 100회까지 무료입니다. 긴 작업은 여러 번으로 셀 수 있습니다. 보낸 내용은 Upstage로 전송되며, 선택 동의를 하지 않으면 대화 내용을 저장하지 않습니다.',
   freeSolarOfferSend: 'Solar Free로 보내기',
   freeSolarOfferOther: '다른 AI 연결',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

@@ -179,7 +179,9 @@ export const ms = {
     'AI dalam aplikasi ini berjalan pada pelan ChatGPT anda. Memutuskan sambungan hanya menamatkannya untuk aplikasi ini; program lain pada PC ini kekal log masuk.',
   actionContinueWithChatGpt: 'Teruskan dengan ChatGPT',
   actionManageUsage: 'Urus penggunaan',
-  browserPageDoneBody: 'Anda boleh menutup tab ini dan kembali ke aplikasi.',
+  browserPageDoneTitle: 'Diselesaikan dalam aplikasi',
+  browserPageDoneBody:
+    'Tutup tab ini dan kembali ke aplikasi. Aplikasi menyelesaikan sambungan dan menunjukkan hasilnya.',
   browserPageFailedTitle: 'Sambungan tidak berjaya',
   browserPageFailedBody: 'Kembali ke aplikasi dan cuba lagi.',
   cardOff: 'Dimatikan dalam aplikasi ini',
@@ -203,7 +205,7 @@ export const ms = {
   errChatOnly:
     'Sambungan {provider} hanya berfungsi dalam sembang AI. Untuk tugas ini, pilih AI lain di Tetapan → AI.',
   freeSolarDesc:
-    'Sehingga 100 perbualan percuma sehari, tanpa log masuk dan tanpa kunci API. Ia hanya digunakan semasa dihidupkan, dan tiada AI lain bertukar kepadanya dengan sendiri.',
+    'Sehingga 100 perbualan percuma sehari, tanpa log masuk dan tanpa kunci API. Tugasan panjang boleh dikira sebagai beberapa perbualan. Ia hanya digunakan semasa dihidupkan, dan tiada AI lain bertukar kepadanya dengan sendiri.',
   freeSolarTurnOn: 'Hidupkan',
   freeSolarTurnOff: 'Matikan',
   freeSolarOn: 'Hidup',
@@ -240,7 +242,7 @@ export const ms = {
   errSolarUnavailable: 'Ralat sementara berlaku. Cuba lagi sebentar lagi.',
   errSolarUnreachable: 'Solar Free tidak dapat dihubungi. Semak sambungan internet anda.',
   errSolarOffTopic:
-    'Solar Free hanya untuk kerja dokumen dalam aplikasi ini. Hantar permintaan tentang dokumen anda.',
+    'Solar Free hanya untuk kerja dokumen dalam aplikasi ini. Jika permintaan anda tentang dokumen, tambah “dalam dokumen ini” dan hantar semula.',
   connectFreeSolarTitle: 'Solar Free dimatikan',
   connectFreeSolarBody:
     'Hidupkan Solar Free di Tetapan → AI untuk terus menggunakannya tanpa log masuk. Anda juga boleh memilih AI lain.',
@@ -266,7 +268,7 @@ export const ms = {
     '{limit} perbualan Solar Free hari ini sudah habis. Anda boleh menggunakannya secara percuma semula mulai {time}.',
   freeSolarStartTitle: 'Mula dengan Solar Free',
   freeSolarStartBody:
-    'Tanpa kunci dan tanpa daftar, percuma sehingga 100 perbualan sehari. Apa yang anda hantar kepada AI dihantar ke Upstage; tanpa persetujuan pilihan, perbualan anda tidak disimpan.',
+    'Tanpa kunci dan tanpa daftar, percuma sehingga 100 perbualan sehari. Tugasan panjang boleh dikira sebagai beberapa perbualan. Apa yang anda hantar kepada AI dihantar ke Upstage; tanpa persetujuan pilihan, perbualan anda tidak disimpan.',
   guideOtherFreeTitle: 'Sambung AI percuma lain',
   guideOtherFreeBody: 'Sambung OpenRouter atau Google Gemini.',
   freeSolarSectionTitle: 'Guna secara percuma',
@@ -275,7 +277,7 @@ export const ms = {
   freeSolarProvidedBy: 'AI percuma yang disediakan oleh Upstage',
   freeSolarOfferTitle: 'Hantar sekarang dengan Solar Free?',
   freeSolarOfferBody:
-    'Percuma sehingga 100 perbualan sehari tanpa log masuk. Apa yang anda hantar pergi ke Upstage; tanpa persetujuan pilihan, perbualan anda tidak disimpan.',
+    'Percuma sehingga 100 perbualan sehari tanpa log masuk. Tugasan panjang boleh dikira sebagai beberapa perbualan. Apa yang anda hantar pergi ke Upstage; tanpa persetujuan pilihan, perbualan anda tidak disimpan.',
   freeSolarOfferSend: 'Hantar dengan Solar Free',
   freeSolarOfferOther: 'Sambungkan AI lain',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

@@ -354,6 +354,21 @@ describe('the stored connection', () => {
     ).toBeUndefined()
   })
 
+  it('keeps the host id from before the first sign-in, and never over an existing file', async () => {
+    const file = join(dir, CHATGPT_CONNECTION_FILE)
+    const first = createChatGptConnectionFileStore(dir)
+    await first.keepHost!()
+    const { hostId } = await first.read()
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ hostId })
+    // the app was restarted: still the same host
+    const second = createChatGptConnectionFileStore(dir)
+    await second.keepHost!()
+    expect((await second.read()).hostId).toBe(hostId)
+    await writeFile(file, 'not json')
+    await second.keepHost!()
+    expect(await readFile(file, 'utf8')).toBe('not json')
+  })
+
   it('reads tokens it cannot open, or a broken file, as no session', async () => {
     setAiSecretCodec({ seal: () => null, open: () => null })
     const path = join(dir, CHATGPT_CONNECTION_FILE)
@@ -551,11 +566,114 @@ describe('the connection', { timeout: 20_000 }, () => {
     expect(result).toEqual({
       ok: false,
       reason: 'denied',
-      step: 'token-refused',
+      step: 'token-refused-again',
       httpStatus: 400,
       oauthError: 'invalid_grant',
     })
     expect(JSON.stringify(result)).not.toContain('abc-123')
+  })
+
+  // Reported from macOS in 2026-11: ChatGPT listed the app as connected, the token endpoint
+  // answered 400 invalid_grant, and every new try registered the app anew and met the same.
+  describe('a code refused as invalid_grant', () => {
+    const refused = (): Response => json({ error: 'invalid_grant' }, 400)
+
+    async function signInWith(
+      answers: Array<(nonce: string) => Response>,
+      store = createChatGptConnectionMemoryStore(),
+      pages?: number,
+    ) {
+      let nonce = ''
+      const openai = fakeOpenAi(() => (answers.shift() ?? refused)(nonce))
+      const browser = browserReturning((authorize): Record<string, string> => {
+        nonce = authorize.searchParams.get('nonce')!
+        const n = browser.opened.length
+        const state = authorize.searchParams.get('state')!
+        // only a new registration's callback is sure to bring the id
+        return n === 1
+          ? { code: 'code-1', state, client_id: 'oaiapp_1' }
+          : { code: `code-${n}`, state }
+      })
+      const connection = createChatGptConnection({
+        store,
+        agentName: 'IeumOffice',
+        fetch: openai.fetch,
+        now: () => NOW,
+      })
+      const openBrowser = async (url: string): Promise<boolean> => {
+        // past `pages`, the page opens and nobody finishes it
+        if (pages !== undefined && browser.opened.length >= pages) return true
+        return browser.open(url)
+      }
+      const result = await connection.signIn({ openBrowser, pages: PAGES, timeoutMs: 400 })
+      const exchanges = openai.calls.filter((call) => call.url === CHATGPT_TOKEN_URL)
+      return { result, store, opened: browser.opened.map((url) => url.searchParams), exchanges }
+    }
+
+    it('signs in again at once with the issued client id, all else fresh', async () => {
+      const { result, store, opened, exchanges } = await signInWith([refused, signedInTokens])
+      expect(result).toEqual({ ok: true })
+      const [first, second] = opened
+      expect(opened).toHaveLength(2)
+      expect(first!.get('client_id')).toBe(CHATGPT_DYNAMIC_CLIENT_ID)
+      expect(second!.get('client_id')).toBe('oaiapp_1')
+      expect(second!.has('agent_name_hint')).toBe(false)
+      expect(second!.get('ext_agent_host_id')).toBe(first!.get('ext_agent_host_id'))
+      expect(new URL(second!.get('redirect_uri')!).pathname).toBe('/auth/callback')
+      for (const key of ['state', 'nonce', 'code_challenge'])
+        expect(second!.get(key)).not.toBe(first!.get(key))
+      // the refused code is never sent again
+      expect(exchanges.map((call) => call.body!.get('code'))).toEqual(['code-1', 'code-2'])
+      expect(exchanges.map((call) => call.body!.get('client_id'))).toEqual(['oaiapp_1', 'oaiapp_1'])
+      expect(store.current()).toMatchObject({
+        clientId: 'oaiapp_1',
+        callbackPath: '/auth/callback',
+      })
+    })
+
+    it('stops after the second refusal, and registers anew the next time', async () => {
+      const { result, store, opened } = await signInWith([])
+      expect(result).toMatchObject({ reason: 'denied', step: 'token-refused-again' })
+      expect(opened).toHaveLength(2)
+      expect(store.current().clientId).toBeUndefined()
+    })
+
+    it('lets go of a stored client id that is refused twice, keeping the host', async () => {
+      const hostId = 'urn:uuid:00000000-0000-4000-8000-000000000001'
+      const { store } = await signInWith(
+        [],
+        createChatGptConnectionMemoryStore({ hostId, clientId: 'oaiapp_1', callbackPath: '/x' }),
+      )
+      expect(store.current()).toEqual({ hostId })
+    })
+
+    it('leaves the session in use alone when signing in again is refused', async () => {
+      const session = { accessToken: 'a', refreshToken: 'r', expiresAt: NOW + 1e6, scopes: [] }
+      const record = {
+        hostId: 'urn:uuid:00000000-0000-4000-8000-000000000001',
+        clientId: 'oaiapp_1',
+        callbackPath: '/auth/callback',
+        session,
+      }
+      const { store } = await signInWith([], createChatGptConnectionMemoryStore(record))
+      expect(store.current()).toEqual(record)
+    })
+
+    it('reports the refusal when nobody finishes the second page', async () => {
+      const { result } = await signInWith([], undefined, 1)
+      expect(result).toMatchObject({ reason: 'denied', step: 'token-refused' })
+    })
+
+    it('opens one page for any other failure', async () => {
+      for (const answer of [
+        () => json({ error: 'invalid_client' }, 400),
+        () => json({ error: 'server_error' }, 500),
+      ]) {
+        const { result, opened } = await signInWith([answer])
+        expect(result.ok).toBe(false)
+        expect(opened).toHaveLength(1)
+      }
+    })
   })
 
   it('drops an OAuth error that is not an identifier, and reads a 5xx as unreachable', async () => {

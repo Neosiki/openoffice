@@ -158,7 +158,8 @@ export const zhTW = {
     '此應用程式中的 AI 在你的 ChatGPT 方案內執行。中斷連線只影響此應用程式，這台電腦上的其他程式仍會保持登入。',
   actionContinueWithChatGpt: '使用 ChatGPT 繼續',
   actionManageUsage: '管理用量',
-  browserPageDoneBody: '可以關閉此分頁並返回應用程式。',
+  browserPageDoneTitle: '正在應用程式中完成',
+  browserPageDoneBody: '請關閉此分頁並返回應用程式。應用程式會完成連線並顯示結果。',
   browserPageFailedTitle: '未能完成連線',
   browserPageFailedBody: '請返回應用程式後再試一次。',
   cardOff: '已在本應用程式中關閉',
@@ -180,7 +181,7 @@ export const zhTW = {
     '在 AI 面板與代理模式中透過官方 Antigravity CLI ACP 協定運作。依 Google 條款，Google 員工與承包商可能會檢視往來內容，這些內容也可能用於改善 Google 產品，因此請勿傳送機密資料。是否用於改善可在 Antigravity 設定中變更。僅限 18 歲以上使用者。從本應用程式執行時，即使超過方案上限也不會使用 AI 點數。',
   errChatOnly: '{provider} 連線只能在 AI 對話中使用。此工作請在「設定 → AI」中選擇其他 AI。',
   freeSolarDesc:
-    '無需登入或 API 金鑰，每天最多免費對話 100 次。僅在開啟時使用，不會從其他 AI 自動切換過來。',
+    '無需登入或 API 金鑰，每天最多免費對話 100 次。較長的工作可能會計為多次。僅在開啟時使用，不會從其他 AI 自動切換過來。',
   freeSolarTurnOn: '開啟',
   freeSolarTurnOff: '關閉',
   freeSolarOn: '已開啟',
@@ -207,7 +208,8 @@ export const zhTW = {
   errSolarFailed: '無法處理此請求。',
   errSolarUnavailable: '發生暫時性錯誤，請稍後再試。',
   errSolarUnreachable: '無法連線到Solar Free 服務，請檢查網路連線。',
-  errSolarOffTopic: 'Solar Free 只用於本應用程式的文件工作。請改為傳送與文件相關的請求。',
+  errSolarOffTopic:
+    'Solar Free 只用於本應用程式的文件工作。如果您的請求與文件有關，請加上「在這份文件中」後重新傳送。',
   connectFreeSolarTitle: 'Solar Free 已關閉',
   connectFreeSolarBody: '在 設定 → AI 中開啟Solar Free，無需登入即可立即使用。也可以選擇其他 AI。',
   freeSolarQuotaLine: '今日免費對話剩餘 {remaining}/{limit} 次',
@@ -230,7 +232,7 @@ export const zhTW = {
   freeSolarExhausted: '今日可用的 Solar Free 對話 {limit} 次已用完。從 {time} 起可再次免費使用。',
   freeSolarStartTitle: '用 Solar Free 開始',
   freeSolarStartBody:
-    '無需金鑰和註冊，每天最多免費對話 100 次。傳給 AI 的內容會傳送到 Upstage；若未做選擇性同意，不會儲存對話內容。',
+    '無需金鑰和註冊，每天最多免費對話 100 次。較長的工作可能會計為多次。傳給 AI 的內容會傳送到 Upstage；若未做選擇性同意，不會儲存對話內容。',
   guideOtherFreeTitle: '連線其他免費 AI',
   guideOtherFreeBody: '連線 OpenRouter 或 Google Gemini。',
   freeSolarSectionTitle: '免費使用',
@@ -238,7 +240,7 @@ export const zhTW = {
   freeSolarProvidedBy: '由 Upstage 提供的免費 AI',
   freeSolarOfferTitle: '現在用 Solar Free 傳送嗎？',
   freeSolarOfferBody:
-    '不需登入，每天最多免費對話 100 次。傳送的內容會傳給 Upstage；若未做選擇性同意，不會儲存對話內容。',
+    '不需登入，每天最多免費對話 100 次。較長的工作可能會計為多次。傳送的內容會傳給 Upstage；若未做選擇性同意，不會儲存對話內容。',
   freeSolarOfferSend: '用 Solar Free 傳送',
   freeSolarOfferOther: '連接其他 AI',
   // Solar Free's start screens: the collection notice, the two optional consents and the terms line (wording version FREE_PARTNER_CONSENT_VERSION)

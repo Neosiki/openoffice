@@ -15,6 +15,7 @@ import {
   normalizeSectionMarks,
   textFromRaw,
 } from './text'
+import { blankDeletedText, isDeletedAt } from './deletions'
 import { readFormatting, readFormattingDetailed, type FormattedParagraph } from './formatting'
 import {
   readResolvedFormatting,
@@ -196,6 +197,9 @@ export interface LegacyDoc {
   text: string
   /** mapped paragraphs (the final paragraph mark leaves a trailing empty one) */
   paragraphs: string[]
+  /** characters left out because tracked changes mark them as deleted */
+  deletedCharacters: number
+  mergedStarts: Map<number, number>
   /** other OLE2 streams by name (the Data stream is needed for sprmPHugePapx) */
   stream(name: string): Uint8Array | undefined
 }
@@ -206,10 +210,10 @@ export interface LegacyDoc {
  */
 export function openLegacyDoc(bytes: Uint8Array): LegacyDoc {
   const compound = openCompoundFile(bytes)
-  const wordDocument = compound.stream('WordDocument')
-  if (!wordDocument)
+  const stored = compound.stream('WordDocument')
+  if (!stored)
     throw new LegacyDocError('missing_stream', 'the OLE2 container has no WordDocument stream')
-  const fib = parseFib(wordDocument)
+  const fib = parseFib(stored)
 
   const table = compound.stream(fib.tableStream)
   if (!table)
@@ -220,7 +224,13 @@ export function openLegacyDoc(bytes: Uint8Array): LegacyDoc {
   validateFibTableRanges(fib, table.length)
   const pieces = parseClx(table, fib.fcClx, fib.lcbClx, {
     ccpText: fib.ccpText,
-    wordDocumentLength: wordDocument.length,
+    wordDocumentLength: stored.length,
+  })
+  const { wordDocument, deletedCharacters, mergedStarts } = blankDeletedText({
+    fib,
+    pieces,
+    wordDocument: stored,
+    table,
   })
   const body = extractBodyText(wordDocument, pieces, fib.ccpText)
   const normalized = normalizeSectionMarks(body.rawText, sectionMarkCps(fib, table))
@@ -231,6 +241,8 @@ export function openLegacyDoc(bytes: Uint8Array): LegacyDoc {
     wordDocument,
     table,
     ...extracted,
+    deletedCharacters,
+    mergedStarts,
     stream: (name) => compound.stream(name),
   }
 }
@@ -422,7 +434,7 @@ function layoutOf(doc: LegacyDoc, stories: Stories): LegacyDocLayout {
     doc,
     sections,
     stories.formatter,
-    stories.drawings.header,
+    stories.drawings.header.filter((drawing) => !isDeletedAt(doc, headerStart + drawing.cp)),
     images?.images.map((image) => ({ ...image, cp: image.cp - headerStart })),
   )
   const defaultTabStopTwips = defaultTabStopOf(doc)
@@ -461,7 +473,7 @@ function bodyOf(
     images: images.images,
     lists,
     fields,
-    drawings: stories.drawings.body,
+    drawings: stories.drawings.body.filter((drawing) => !isDeletedAt(doc, drawing.cp)),
     noteMarks: notes.marks,
     comments: comments.comments,
   })
@@ -470,6 +482,11 @@ function bodyOf(
     warnings: [
       ...new Set([
         ...warnings,
+        ...(doc.deletedCharacters > 0
+          ? [
+              'text that tracked changes mark as deleted was left out; the converted copy has no change history',
+            ]
+          : []),
         ...body.warnings,
         ...images.warnings,
         ...lists.warnings,

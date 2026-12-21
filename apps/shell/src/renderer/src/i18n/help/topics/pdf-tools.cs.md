@@ -17,7 +17,7 @@ Okno pro běžné úlohy s PDF, uspořádané podle činnosti. Výsledek se vžd
 | Zdobení                | Přidat pozadí                                                                                                                                     |
 | Úklid                  | Odebrat poznámky                                                                                                                                  |
 | Převést                | Obrázky do PDF, Dokumenty do PDF, Exportovat obrázky, Převodník PDF, Uložit jako text, OCR naskenovaného PDF                                      |
-| Velikost a zabezpečení | Zmenšit, Přidat heslo, Odebrat heslo, Opravit soubor                                                                                              |
+| Velikost a zabezpečení | Zmenšit, Přidat heslo, Odebrat heslo, Opravit soubor, Začernit osobní údaje                                                                       |
 | V editoru PDF          | Vodoznak a záhlaví/zápatí, Oříznout stránky, Úpravy, podpis, začernění                                                                            |
 
 Karty ve skupině **V editoru PDF** otevřou vybrané PDF na kartě editoru. Příkaz pak zvolte na pásu karet.
@@ -35,6 +35,18 @@ Karty ve skupině **V editoru PDF** otevřou vybrané PDF na kartě editoru. Př
 - **Odebrat prázdné stránky** pouze navrhne kandidáty. Odstraní se jen zaškrtnuté stránky a stránka s byť jediným znakem není nikdy navržena.
 - **Odebrat poznámky** zachová pole formulářů a odkazy smaže jen při zaškrtnutí. Obsah odstraněných poznámek v novém souboru nezůstane.
 - **Rozdělit PDF** umí dělit podle vlastních rozsahů (i sloučit do jednoho souboru), počtu stran, záložek nebo maximální velikosti souboru, s volbou názvů a podsložky.
+
+## Hledání a začernění osobních údajů
+
+**Začernit osobní údaje** najde osobní údaje v PDF s textovou vrstvou, nechá vás projít každý nález a potom zapíše začerněné PDF a textový soubor s pseudonymy. Pracuje jen na tomto počítači a nepoužívá AI ani síť.
+
+- Vyberte druhy, které chcete hledat, a úroveň shody. Jména, která se objevují bez popisku, třeba v záhlaví stránky, nejprve vložte do **Jména k začernění**.
+- Korejská jména ze seznamu se najdou i bez příjmení a také když je rozdělí konec řádku nebo mezery. Jména, která jsou zároveň běžnými slovy, například 지원 nebo 하늘, se zobrazí nezaškrtnutá s okolním textem, abyste mohli rozhodnout. Jednoslabičné křestní jméno se samostatně nehledá.
+- **Hledat** projde každou stránku každého souboru. Soubor, který nelze přečíst, zůstane jako neúspěšný a ostatní pokračují.
+- Kontrolní tabulka ukazuje stranu, druh, hodnotu a poznámku. Jména a adresy jsou označeny jako **Ke kontrole**. **Zobrazit hodnotu** ukáže jednu hodnotu a **Celá tato hodnota** označí nebo odznačí každé místo, kde se vyskytuje.
+- Nic se nezačerní samo: odstraní se jen to, co zůstane označené. **Označit další** vám umožní přetáhnout obdélník přes to, co hledání minulo.
+- Začerněné PDF nelze vrátit a textový soubor nahradí každou hodnotu značkou jako `{{성명1}}`. Tabulka přiřazení zůstává v paměti, dokud nestisknete **Uložit tabulku**, a nikdy se nezapisuje vedle výsledků.
+- Vyčistí se také informace o dokumentu, záložky a přílohy a výsledek se před uložením zkontroluje. Stranu, která je jen obrázek, prohledat nelze a nástroj to řekne, místo aby výsledek označil za čistý.
 
 ## Vyzkoušejte pro
 

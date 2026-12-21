@@ -40,7 +40,7 @@ Under **Advanced ▸ AI Media & Search**, a provider's key and base URL are ente
 
 ## Solar Free (free AI)
 
-- Press **Turn on** on the Solar Free card at the top of **Settings** ▸ **AI** to use it with no sign-in and no API key. It is provided by Upstage, free for up to 100 conversations a day, and resets at midnight Korea time.
+- Press **Turn on** on the Solar Free card at the top of **Settings** ▸ **AI** to use it with no sign-in and no API key. It is provided by Upstage, free for up to 100 conversations a day, and resets at midnight Korea time. A long task can count as several conversations.
 - The screen where you turn it on lists what Upstage collects automatically (connection information (IP), the app install token and service usage records, kept for 1 year). Your conversations are stored only if you tick both optional consents; otherwise they are used only to produce answers and are not stored. You can untick them on the card at any time: from then on nothing is stored, and the stored original data is deleted after 5 days. Pressing the start button means you agree to Upstage's Terms of Service.
 - One request is usually one conversation. Summarizing a long conversation, checking again after a fix, and making slides (each slide) each use one more conversation. A request that uses many tools can lower the count by 2 or more at once.
 - To keep going after today's conversations are used up, press **Use my own Upstage key** on the card and enter an Upstage API key. Requests on that key are billed to your Upstage account.

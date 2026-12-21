@@ -83,6 +83,10 @@ export const ms = {
     'Pembantu AI, dimatikan pada mulanya, yang berfungsi dengan kunci API atau sambungan percuma.',
   homeHelpNew010Mobile:
     'Berkongsi dan menerima fail, paparan bacaan untuk HWP, panduan selamat datang, pengurusan storan, dan memastikan skrin kekal hidup semasa membaca.',
+  homeHelpNew107IosExcel:
+    'iPhone dan iPad: fail Excel tidak dapat dibuka. Masalah ini telah dibaiki.',
+  homeHelpNew107Redact:
+    'PDF: memadam kekal beberapa tempat pada satu halaman serentak boleh meninggalkan teks yang dipadam di dalam fail. Masalah ini telah dibaiki. Sila padam semula fail sedemikian daripada fail asal.',
   homeHelpNew106Ai:
     'Panel AI terus menunjukkan langkah dan jawapannya, dan anda boleh melihat setiap tempat yang diubah. Perbualan kekal pada peranti ini bagi setiap dokumen.',
   homeHelpNew106Settings:

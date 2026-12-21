@@ -1,4 +1,4 @@
-// Where to get the phone and tablet app (decisions 0231, 0252). Two stores carry
+// Where to get the phone and tablet app (decisions 0231, 0256). Two stores carry
 // it: the App Store and Google Play. Each store's picture and button appear only
 // where that store offers the app. The home card is shown until it is closed or
 // a store button is used; the Settings → About row stays. Nothing is fetched:

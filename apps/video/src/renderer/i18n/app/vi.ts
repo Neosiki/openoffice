@@ -7,6 +7,7 @@ export const vi = {
   failEditor: 'Không thể khởi động trình chỉnh sửa video.',
   btnRetry: 'Thử lại',
   menuOpenProject: 'Mở dự án video…',
+  menuUpdate: 'Cập nhật trình chỉnh sửa video…',
   menuExport: 'Xuất sang MP4…',
   exportFailed: 'Xuất không thành công: {error}',
   exporting: 'Đang xuất… {percent}%',

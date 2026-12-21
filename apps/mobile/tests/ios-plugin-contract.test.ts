@@ -107,6 +107,20 @@ describe('iOS IeumFilePlugin contracts', () => {
     )
   })
 
+  it('compares app folders by their real paths, so a copy still to be written counts as inside', () => {
+    // A real iPhone spells the container /private/var (Rust) and /var (FileManager); the behaviour
+    // itself is checked on a Mac by ios/Checks/main.swift.
+    const rule = source.slice(
+      source.indexOf('private func appLocalFile('),
+      source.indexOf('public func copyUriToFile('),
+    )
+    expect(rule).toContain('AppLocalPath.file(path, inside: [')
+    expect(rule).not.toContain('hasPrefix')
+    const helper = readFileSync(resolve(dirname(SWIFT_PLUGIN), 'AppLocalPath.swift'), 'utf8')
+    expect(helper).toContain('realpath(existing.path, nil)')
+    expect(helper).toContain('real.hasPrefix(realPath($0) + "/")')
+  })
+
   it('pins WKWebView scrollView offset across KVO and iOS keyboard notifications', () => {
     expect(source).toContain('scrollView.contentInsetAdjustmentBehavior = .never')
     expect(source).toContain('scrollView.layer.removeAnimation(forKey: "bounds")')

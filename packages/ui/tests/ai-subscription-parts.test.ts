@@ -879,7 +879,7 @@ describe('AiBlockedNotice', () => {
   it("words free Solar's documents-only answer as its own notice, with nothing to continue on", () => {
     render({ kind: 'free-ai', provider: 'upstage-free', freeCode: 'off_topic', statuses: both })
     expect(reason()).toBe(
-      'Solar Free works only for document work in this app. Send a request about your document instead.',
+      'Solar Free works only for document work in this app. If your request was about the document, say “in this document” and send it again.',
     )
     // sending again, or on another AI, is not the way out of this one
     expect(button()).toBeNull()

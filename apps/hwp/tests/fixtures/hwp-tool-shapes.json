@@ -149,6 +149,24 @@
       },
       "occurrence": {
         "type": "integer"
+      },
+      "more_edits": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "find": {
+              "type": "string"
+            },
+            "replace": {
+              "type": "string"
+            },
+            "occurrence": {
+              "type": "integer"
+            }
+          },
+          "required": ["find", "replace"]
+        }
       }
     },
     "required": ["find", "replace"]

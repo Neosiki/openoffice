@@ -19,6 +19,11 @@ import type {
   PdfStructureFailure,
   PdfStructuredTextPage,
 } from '../../../../pdf/src/shared/ipc'
+import type {
+  PiiCandidate,
+  PiiEraseOptions,
+  PiiFindOptions,
+} from '../../../../pdf/src/main/pii-mask'
 
 /** the document a job reads */
 export interface JobSource {
@@ -65,6 +70,10 @@ export type StructureJob =
   | { op: 'fingerprints'; source: JobSource }
   /** the PDF tools window's blank-page candidates (apps/pdf/src/main/blank-pages.ts) */
   | { op: 'blankPages'; source: JobSource }
+  /** the PDF tools window's personal-information candidates (apps/pdf/src/main/pii-mask.ts) */
+  | { op: 'piiFind'; source: JobSource; options: PiiFindOptions }
+  /** erase the rows the person picked; the markers stay in the main process (same file) */
+  | { op: 'piiErase'; source: JobSource; picked: PiiCandidate[]; options: PiiEraseOptions }
   /** the PDF tools window's add password, remove password and repair (apps/pdf/src/main/qpdf.ts, repair.ts) */
   | { op: 'encrypt'; source: JobSource; userPassword: string; ownerPassword?: string }
   | { op: 'decrypt'; source: JobSource; password: string }
@@ -181,6 +190,8 @@ export interface RenderThumbsJobValue {
     page: number
     widthPt: number
     heightPt: number
+    /** 0, 90, 180 or 270: the turned size above already includes it */
+    rotation: number
     width: number
     height: number
     bgra: Uint8Array
@@ -263,6 +274,8 @@ const OPS: ReadonlySet<string> = new Set<StructureOp>([
   'fingerprints',
   'writeBack',
   'blankPages',
+  'piiFind',
+  'piiErase',
   'encrypt',
   'decrypt',
   'repair',

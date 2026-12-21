@@ -66,6 +66,9 @@ export const zh = {
   homeHelpNew010Ai: 'AI 助手（默认关闭）：用 API 密钥或免费连接使用。',
   homeHelpNew010Mobile:
     '分享与接收文件、HWP 阅读视图、入门引导、存储空间管理、阅读时保持屏幕常亮。',
+  homeHelpNew107IosExcel: 'iPhone 和 iPad：修复了无法打开 Excel 文件的问题。',
+  homeHelpNew107Redact:
+    'PDF：修复了在同一页一次遮盖多处时，已删除的文字可能仍留在文件中的问题。以前这样遮盖过的文件，请用原文件重新遮盖。',
   homeHelpNew106Ai: 'AI 面板会立即显示处理步骤和回答，并可逐处查看修改。对话按文档保存在本设备上。',
   homeHelpNew106Settings: '设置分为简短的首页和分组的子页面，更容易查找。',
   homeHelpNew106Hwp: 'HWP 文档：连续输入的文字可一次撤销，输入时也不再丢失段落下方的间距。',
