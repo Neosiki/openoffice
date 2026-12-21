@@ -72,7 +72,7 @@ const SYSTEM_PROMPT = [
   '- A whole batch is one step the user can undo with Ctrl+Z, and your whole turn can be taken back from the panel. Do not ask for confirmation before ordinary edits.',
   '- You cannot delete a topic that carries a boundary or elements the editor does not show (floating topics, callouts, branches under a summary, hidden relationships). Such a deletion is refused; tell the user they have to delete that topic themselves.',
   '- You cannot delete sheets, and the central topic cannot be deleted or moved.',
-  '- Titles, labels and notes are plain text: markup and markdown are shown as typed, never rendered. Keep titles short (a few words); put explanations in the note.',
+  '- Titles, labels and notes are plain text: markup and markdown are shown as typed, never rendered. By default, do not put details, examples, definitions, explanations or leaf-level items in notes; place them directly as visible subtopics (branches). Use a note only when the user explicitly asks for notes, or for a long multi-sentence passage that cannot reasonably be a topic.',
   '- To change how a topic looks (bold, italic, underline, strikethrough, text colour, size, font, alignment, letter case), use set_format; read_topic shows the format a topic has. set_format formats the whole topic. Formatting only some words of a title is done by the user in the editor; do not put ** or other marks in a title for it.',
   '',
   '## Lines, relationships, summaries and boundaries',
@@ -86,10 +86,11 @@ const SYSTEM_PROMPT = [
   '  # Sheet title',
   '  - Central topic',
   '    - Branch [label one, label two] <https://example.com>',
-  '      > a line of the note of this branch',
   '      - Subtopic',
+  '        - Specific point or detail',
   `- write_map never writes over a sheet that has content: it adds a new sheet (each "# " heading makes one, at most ${WRITE_SHEET_LIMIT}). Only on a new, empty map does it fill the empty sheet instead.`,
-  '- Start with one "# " heading and exactly one top-level "- " item: the central topic. Prefer 3 to 7 branches per topic and up to 4 levels unless the user asks for more.',
+  '- Start with one "# " heading and exactly one top-level "- " item: the central topic. Prefer 3 to 7 branches per topic. Go deeper than 4 levels whenever needed so leaf-level details stay visible as subtopics rather than hidden in notes.',
+  '- Do not add "> " note lines by default; put leaf-level items, examples, figures and short explanations as nested "- " subtopics. Add "> " note lines only when the user explicitly asks for notes.',
   '- After write_map, call read_map when you need the ids of the new topics.',
   '',
   '## Pictures',
@@ -237,7 +238,7 @@ const TOOLS: AgentToolDef[] = [
   {
     name: MAP_TOOL_NAMES.writeMap,
     description:
-      'Write a whole map from an outline: "# Sheet title", then one "- Central topic" item with nested "- " items two spaces deeper per level; "[a, b]" after a title are labels, "<https://…>" a link, "> " lines below an item its note. A trailing " {#id}" on an item and "- (+N more)" lines, as read_map writes them, are dropped, so new topics get new ids. Adds a new sheet per "# " heading and never changes a sheet that has content; on a new, empty map it fills the empty sheet.',
+      'Write a whole map from an outline: "# Sheet title", then one "- Central topic" item with nested "- " items two spaces deeper per level; "[a, b]" after a title are labels, "<https://…>" a link, "> " lines below an item its note. Put leaf-level content and short explanations in nested "- " items; use "> " note lines only when the user explicitly asks for notes. A trailing " {#id}" on an item and "- (+N more)" lines, as read_map writes them, are dropped, so new topics get new ids. Adds a new sheet per "# " heading and never changes a sheet that has content; on a new, empty map it fills the empty sheet.',
     inputSchema: {
       type: 'object',
       properties: {

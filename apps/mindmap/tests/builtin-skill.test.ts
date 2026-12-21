@@ -50,8 +50,8 @@ describe('the built-in mindmap skill', () => {
       expect(subtopics(topic).length, topic.title).not.toBe(1)
       expect(topic.title.split(/\s+/).length, topic.title).toBeLessThanOrEqual(5)
     }
-    // the example shows a note, a label and a link the way the outline writes them
-    expect(all.some((topic) => topic.notes?.plain?.content)).toBe(true)
+    // the example keeps detail as visible subtopics (no default notes) and shows labels and a link
+    expect(all.some((topic) => topic.notes?.plain?.content)).toBe(false)
     expect(all.some((topic) => topic.labels?.includes('open'))).toBe(true)
     expect(all.some((topic) => topic.href === 'https://example.com/launch')).toBe(true)
   })
