@@ -25,7 +25,8 @@ jobs:
   recorder:
     # The arm64 Macs are often not to be had (see mac-build.yml).
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    # Rust builds slowly on these.
+    timeout-minutes: 90
     steps:
       - name: Which runner, after how long
         env:

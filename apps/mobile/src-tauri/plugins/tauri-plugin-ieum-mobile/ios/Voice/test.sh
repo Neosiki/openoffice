@@ -87,7 +87,7 @@ part "sound files on a simulator" sound_files
 
 notes=$out/notes
 rm -rf "$notes" && mkdir -p "$notes"
-# Pulling the earphones out takes another way now and then: 10 times, each in its own run with at most
+# Pulling the earphones out takes another way now and then: 30 times, each in its own run with at most
 # 60 s, one line each as it ends. Each note is kept (pulled, pulled-2, ...) and measured below.
 pulled() {
   libraries $sim
@@ -96,7 +96,7 @@ pulled() {
   xcodebuild build-for-testing -scheme IeumVoice -destination "platform=iOS Simulator,id=$udid" \
     -derivedDataPath "$derived" > "$out/xcodebuild-pulled-build.log" 2>&1 ||
     { grep -E "error:" "$out/xcodebuild-pulled-build.log" | head -20; return 1; }
-  for i in $(seq 1 10); do
+  for i in $(seq 1 30); do
     log=$out/xcodebuild-pulled-$i.log
     TEST_RUNNER_IEUM_VOICE_OUT=$notes xcodebuild test-without-building -scheme IeumVoice \
       -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$derived" \
@@ -119,7 +119,7 @@ pulled() {
       continue
     fi
     wait "$run" 2>/dev/null || true
-    if grep -q "\*\* TEST SUCCEEDED \*\*" "$log"; then
+    if grep -qE "\*\* TEST (EXECUTE )?SUCCEEDED \*\*" "$log"; then
       echo "pulled $i: passed in about $waited s"
     else
       echo "pulled $i: failed after about $waited s"
@@ -129,7 +129,7 @@ pulled() {
   done
   return $bad
 }
-part "the earphones pulled out, 10 times" pulled
+part "the earphones pulled out, 30 times" pulled
 
 recordings() {
   libraries $sim

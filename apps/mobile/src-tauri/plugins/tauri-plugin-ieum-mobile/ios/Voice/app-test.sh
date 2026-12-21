@@ -14,6 +14,11 @@ target=aarch64-sim
 [[ $(uname -m) == x86_64 ]] && target=x86_64
 [ -d src-tauri/gen/apple ] || npx --yes @tauri-apps/cli@2 ios init --ci
 IEUM_IOS_VOICE_TEST=1 node scripts/apply-native-config.mjs ios
+# The generated project leaves Intel simulators out. This test builds for the Mac it runs on.
+if [[ $target == x86_64 ]]; then
+  sed -i '' '/EXCLUDED_ARCHS.*x86_64/d' src-tauri/gen/apple/project.yml \
+    src-tauri/gen/apple/*.xcodeproj/project.pbxproj
+fi
 npx --yes @tauri-apps/cli@2 ios build --debug --target $target --no-sign --ci \
   -c '{"build":{"beforeBuildCommand":"","frontendDist":"gen/web"}}' > "$out/tauri-build.log" 2>&1 ||
   { grep -E "error|undefined|Undefined" "$out/tauri-build.log" | head -40; tail -40 "$out/tauri-build.log"; exit 1; }
