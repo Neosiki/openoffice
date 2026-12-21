@@ -41,4 +41,13 @@ export const pl = {
   inkTextBoxTarget:
     'Kliknij, aby zaznaczyć · przeciągnij, aby przenieść · kliknij dwukrotnie, aby edytować tekst',
   inkTextBoxResize: 'Przeciągnij, aby zmienić szerokość pola',
+  inkColorBlack: 'Czarny',
+  inkColorBlue: 'Niebieski',
+  inkColorRed: 'Czerwony',
+  inkColorGreen: 'Zielony',
+  inkColorYellow: 'Żółty',
+  inkColorPink: 'Różowy',
+  inkColorOrange: 'Pomarańczowy',
+  inkEngineLoading:
+    'Narzędzia pisma odręcznego wciąż się przygotowują. Spróbuj ponownie za chwilę.',
 } satisfies Record<keyof typeof zh, string>

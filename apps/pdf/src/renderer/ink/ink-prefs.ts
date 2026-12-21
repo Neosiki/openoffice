@@ -19,8 +19,33 @@ export const HIGHLIGHTER_WIDTHS = [8, 12, 18] as const
 /** Text box font sizes in points */
 export const TEXT_SIZES = [8, 10, 12, 14, 16, 18, 24, 32] as const
 
+/** The names of the colour chips; the chips are labelled with `inkColorNames` */
+export type InkColorName = 'black' | 'blue' | 'red' | 'green' | 'yellow' | 'pink' | 'orange'
+
+/** The UI string key of each colour name (i18n/ink) */
+export const INK_COLOR_KEYS = {
+  black: 'inkColorBlack',
+  blue: 'inkColorBlue',
+  red: 'inkColorRed',
+  green: 'inkColorGreen',
+  yellow: 'inkColorYellow',
+  pink: 'inkColorPink',
+  orange: 'inkColorOrange',
+} as const satisfies Record<InkColorName, string>
+
+export type InkColorKey = (typeof INK_COLOR_KEYS)[InkColorName]
+
+/** Every colour chip's name in the UI language */
+export function inkColorNames(t: (key: InkColorKey) => string): Record<InkColorName, string> {
+  const out = {} as Record<InkColorName, string>
+  for (const name of Object.keys(INK_COLOR_KEYS) as InkColorName[]) {
+    out[name] = t(INK_COLOR_KEYS[name])
+  }
+  return out
+}
+
 /** Pen colours: document data written into the file, not themed chrome */
-export const PEN_COLORS: readonly { name: string; rgb: Rgb }[] = [
+export const PEN_COLORS: readonly { name: InkColorName; rgb: Rgb }[] = [
   { name: 'black', rgb: [0.12, 0.12, 0.14] },
   { name: 'blue', rgb: [0.11, 0.3, 0.85] },
   { name: 'red', rgb: [0.84, 0.16, 0.16] },
@@ -29,7 +54,7 @@ export const PEN_COLORS: readonly { name: string; rgb: Rgb }[] = [
 ]
 
 /** Highlighter colours: light marker tones, also document data */
-export const HIGHLIGHTER_COLORS: readonly { name: string; rgb: Rgb }[] = [
+export const HIGHLIGHTER_COLORS: readonly { name: InkColorName; rgb: Rgb }[] = [
   { name: 'yellow', rgb: [1, 0.87, 0.2] },
   { name: 'green', rgb: [0.55, 0.88, 0.4] },
   { name: 'blue', rgb: [0.45, 0.78, 1] },

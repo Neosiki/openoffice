@@ -977,6 +977,7 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
           saved={catalog.saved(page.pageIndex)}
           runs={catalog.runs(page.pageIndex)}
           surface={surface}
+          router={ctx.ink.router}
           showPins={showPins}
           preview={previewOf(page.pageIndex)}
           ensureSaved={ensureSaved}

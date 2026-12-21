@@ -38,4 +38,12 @@ export const cs = {
     'U textového pole s odpověďmi nelze měnit text ani formát. Lze ho jen přesunout nebo smazat.',
   inkTextBoxTarget: 'Kliknutím vyberete · přetažením přesunete · dvojklikem upravíte text',
   inkTextBoxResize: 'Přetažením změníte šířku pole',
+  inkColorBlack: 'Černá',
+  inkColorBlue: 'Modrá',
+  inkColorRed: 'Červená',
+  inkColorGreen: 'Zelená',
+  inkColorYellow: 'Žlutá',
+  inkColorPink: 'Růžová',
+  inkColorOrange: 'Oranžová',
+  inkEngineLoading: 'Nástroje pro ruční psaní se ještě připravují. Zkuste to za chvíli znovu.',
 } satisfies Record<keyof typeof zh, string>

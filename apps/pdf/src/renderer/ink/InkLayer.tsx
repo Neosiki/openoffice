@@ -5,7 +5,10 @@
  * shape annotations of the page as click targets (to pick and delete), and every
  * annotation text box, pending or saved, to pick, drag, widen by its right edge
  * and open again for its text and style (double click, or a click with the text
- * box tool; spec S9).
+ * box tool; spec S9). Signatures (a signature mark, or bound to a signature field)
+ * are never offered to that pick (spec S12 "signature", S14), and a pen, highlighter
+ * or eraser press before the handwriting engine is ready is refused with a notice
+ * (`onEngineNotReady`) instead of vanishing on release.
  *
  * Coordinates: the layer is the page box in CSS pixels; samples are kept in view
  * units at 100% (pixels / zoom) and the pure modules map them to PDF space. The
@@ -13,6 +16,7 @@
  * React render per pointer move (spec S5 "performance").
  */
 import { useEffect, useRef, useState } from 'react'
+import { isInkEngineReady } from '@genoffice/ink-engine'
 import type {
   KeyboardEvent as ReactKeyboardEvent,
   PointerEvent as ReactPointerEvent,
@@ -48,6 +52,7 @@ import {
   PEN_WIDTHS,
   TEXT_SIZES,
   sameRgb,
+  type InkColorName,
   type InkPrefs,
 } from './ink-prefs'
 
@@ -74,6 +79,8 @@ export interface InkLayerLabels {
   selectSaved: string
   textBoxTarget: string
   textBoxResize: string
+  /** The colour chips' names (ink-prefs.ts `inkColorNames`) */
+  colorNames: Record<InkColorName, string>
 }
 
 export interface InkLayerProps {
@@ -98,6 +105,8 @@ export interface InkLayerProps {
   selectedSavedKey: string | null
   labels: InkLayerLabels
   onStroke: (d: InkDrawing, startMs: number, endMs: number) => void
+  /** A pen, highlighter or eraser press came before the handwriting engine was ready */
+  onEngineNotReady: () => void
   /** One stretch of the eraser trail (PDF space [x, y, r, …]); `gesture` names the press */
   onErase: (trail: number[], gesture: string) => void
   /** A finished text box; resolves false to keep the editor open (text it cannot draw) */
@@ -113,6 +122,13 @@ export interface InkLayerProps {
     next: { text: string; rect: [number, number, number, number]; style: TextBoxStyle },
   ) => Promise<boolean>
 }
+
+/** A signature the no-tool pick leaves alone (spec S12 "signature") */
+const isSignature = (a: SavedEditableAnnot): boolean => a.signature
+
+/** A text box the no-tool pick may take: not a saved signature */
+const pickableTextBox = (b: TextBoxItem): boolean =>
+  b.source.kind !== 'saved' || !isSignature(b.source.annot)
 
 const pointsAttr = (geom: PageGeom, scale: number, flat: readonly number[]): string => {
   const out: string[] = []
@@ -395,13 +411,21 @@ export function InkLayer(props: InkLayerProps): ReactElement {
         return
       }
       const at = viewAt(e)
-      // a click on a box opens it; anywhere else starts a new one
-      const hit = [...textBoxes].reverse().find((b) => {
-        const r = freeTextViewBox(b.rect, geom)
-        return at[0] >= r.x && at[0] <= r.x + r.w && at[1] >= r.y && at[1] <= r.y + r.h
-      })
+      // a click on a box opens it (never a signature); anywhere else starts a new one
+      const hit = textBoxes
+        .filter(pickableTextBox)
+        .reverse()
+        .find((b) => {
+          const r = freeTextViewBox(b.rect, geom)
+          return at[0] >= r.x && at[0] <= r.x + r.w && at[1] >= r.y && at[1] <= r.y + r.h
+        })
       if (hit) openEditor(hit)
       else setDraft({ at, text: '', style: prefsStyle(), target: null, widthPt: null })
+      return
+    }
+    // strokes and the eraser need the engine; it loads when a tool is armed
+    if (!isInkEngineReady()) {
+      props.onEngineNotReady()
       return
     }
     try {
@@ -595,23 +619,25 @@ export function InkLayer(props: InkLayerProps): ReactElement {
       >
         {!inkTool &&
           selectable &&
-          savedAnnots.map((a) => (
-            <g
-              key={savedAnnotKey(a)}
-              className="pdf-ink-hit"
-              style={{ pointerEvents: 'stroke' }}
-              onPointerDown={(e) => {
-                if (e.button !== 0) return
-                // a press on a saved stroke selects it instead of starting a text selection
-                e.preventDefault()
-                e.stopPropagation()
-                props.onSelectSaved(a, e.clientX, e.clientY)
-              }}
-            >
-              <title>{labels.selectSaved}</title>
-              {savedTarget(a, geom, scale)}
-            </g>
-          ))}
+          savedAnnots
+            .filter((a) => !isSignature(a))
+            .map((a) => (
+              <g
+                key={savedAnnotKey(a)}
+                className="pdf-ink-hit"
+                style={{ pointerEvents: 'stroke' }}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return
+                  // a press on a saved stroke selects it instead of starting a text selection
+                  e.preventDefault()
+                  e.stopPropagation()
+                  props.onSelectSaved(a, e.clientX, e.clientY)
+                }}
+              >
+                <title>{labels.selectSaved}</title>
+                {savedTarget(a, geom, scale)}
+              </g>
+            ))}
         {textBoxes.map((b) =>
           b.drawnByLayer && draft?.target?.key !== b.key ? (
             <FreeTextSvg
@@ -625,7 +651,7 @@ export function InkLayer(props: InkLayerProps): ReactElement {
           ) : null,
         )}
         {textTargets &&
-          textBoxes.map((b) => {
+          textBoxes.filter(pickableTextBox).map((b) => {
             const r = viewBox(b.rect, geom, scale)
             return (
               <rect
@@ -777,7 +803,7 @@ export function InkLayer(props: InkLayerProps): ReactElement {
                   type="button"
                   className={`pdf-ink-swatch${sameRgb(c.rgb, draftStyle.color) ? ' active' : ''}`}
                   style={{ background: cssRgb(c.rgb) }}
-                  aria-label={c.name}
+                  aria-label={labels.colorNames[c.name]}
                   onClick={() => setDraftStyle({ ...draftStyle, color: c.rgb })}
                 />
               ))}

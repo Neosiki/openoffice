@@ -36,4 +36,12 @@ export const ar = {
   inkTextBoxReplied: 'لا يمكن تغيير نص أو تنسيق مربع نص عليه ردود. يمكن نقله أو حذفه فقط.',
   inkTextBoxTarget: 'انقر للتحديد · اسحب للنقل · انقر نقرًا مزدوجًا لتعديل النص',
   inkTextBoxResize: 'اسحب لتغيير عرض المربع',
+  inkColorBlack: 'أسود',
+  inkColorBlue: 'أزرق',
+  inkColorRed: 'أحمر',
+  inkColorGreen: 'أخضر',
+  inkColorYellow: 'أصفر',
+  inkColorPink: 'وردي',
+  inkColorOrange: 'برتقالي',
+  inkEngineLoading: 'لا تزال أدوات الكتابة اليدوية قيد التجهيز. حاول مرة أخرى بعد لحظة.',
 } satisfies Record<keyof typeof zh, string>

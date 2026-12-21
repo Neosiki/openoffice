@@ -34,4 +34,12 @@ export const zhTW = {
   inkTextBoxReplied: '附有回覆的文字方塊無法修改文字和格式，只能移動或刪除。',
   inkTextBoxTarget: '按一下選取 · 拖曳移動 · 按兩下編輯文字',
   inkTextBoxResize: '拖曳以變更文字方塊寬度',
+  inkColorBlack: '黑色',
+  inkColorBlue: '藍色',
+  inkColorRed: '紅色',
+  inkColorGreen: '綠色',
+  inkColorYellow: '黃色',
+  inkColorPink: '粉紅色',
+  inkColorOrange: '橙色',
+  inkEngineLoading: '手寫工具正在準備中，請稍後再試。',
 } satisfies Record<keyof typeof zh, string>

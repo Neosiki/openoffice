@@ -901,6 +901,47 @@ describe('annot feature in the frame', () => {
     expect(edit.services.getEdits().markups).toEqual([])
   })
 
+  // palm rejection through the shared pen router (spec S4, S16 6)
+  it('keeps a pen paint when a palm lands on the page during it', async () => {
+    const { doc, edit } = await startDoc(await textPdf(['Hello world']))
+    const host = mountWorkspace(doc)
+    const { surface, scale } = await openTool(host)
+    drag(surface, scale, 'pen', [42, 404], [110, 404], false)
+    expect(previews(host).length).toBeGreaterThan(0)
+    // the palm comes down and slides a little: the pen's paint goes on
+    firePointer(surface, 'pointerdown', 'touch', ...client(scale, [200, 200]), 8)
+    expect(previews(host).length).toBeGreaterThan(0)
+    firePointer(surface, 'pointermove', 'touch', ...client(scale, [230, 200]), 8)
+    firePointer(surface, 'pointerup', 'pen', ...client(scale, [110, 404]))
+    firePointer(surface, 'pointerup', 'touch', ...client(scale, [230, 200]), 8)
+    await settle(() => edit.services.getEdits().markups.length === 1)
+    expect(edit.services.getEdits().markups[0]!.type).toBe('highlight')
+  })
+
+  it('lets a pen paint over a palm that landed first', async () => {
+    const { doc, edit } = await startDoc(await textPdf(['Hello world']))
+    const host = mountWorkspace(doc)
+    const { surface, scale } = await openTool(host)
+    // the palm rests on the text first, then the pen draws
+    firePointer(surface, 'pointerdown', 'touch', ...client(scale, [60, 404]), 8)
+    drag(surface, scale, 'pen', [42, 404], [110, 404])
+    firePointer(surface, 'pointerup', 'touch', ...client(scale, [60, 404]), 8)
+    await settle(() => edit.services.getEdits().markups.length === 1)
+    expect(edit.services.getEdits().markups).toHaveLength(1)
+  })
+
+  it('still paints with a finger after a pen was used (the text highlighter takes fingers)', async () => {
+    const { doc, edit } = await startDoc(await textPdf(['Hello world', 'Second page']))
+    const host = mountWorkspace(doc)
+    const { surface, scale } = await openTool(host)
+    drag(surface, scale, 'pen', [42, 404], [110, 404])
+    await settle(() => edit.services.getEdits().markups.length === 1)
+    // a sideways finger drag on the same text line, recolored by another slot, still paints
+    pressButton(inPanel(host, 'pdf-annot-slot-1')!)
+    drag(surface, scale, 'touch', [42, 404], [110, 404])
+    await settle(() => edit.services.getEdits().markups[0]?.color[0] === SLOT_GREEN[0])
+  })
+
   it('never removes or doubles: same color again keeps it, another color recolors it whole', async () => {
     const { doc, edit } = await startDoc(await textPdf(['Hello world']))
     const host = mountWorkspace(doc)

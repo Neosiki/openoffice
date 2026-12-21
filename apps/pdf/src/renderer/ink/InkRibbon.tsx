@@ -22,6 +22,7 @@ import {
   PEN_COLORS,
   PEN_WIDTHS,
   sameRgb,
+  type InkColorName,
   type InkPrefs,
   type PenKind,
 } from './ink-prefs'
@@ -42,6 +43,8 @@ export interface InkRibbonLabels {
   textBoxHint: string
   eraser: string
   eraserHint: string
+  /** The colour chips' names (ink-prefs.ts `inkColorNames`) */
+  colorNames: Record<InkColorName, string>
 }
 
 export function InkRibbon({
@@ -125,7 +128,7 @@ export function InkRibbon({
   )
 
   const colorRow = (
-    colors: readonly { name: string; rgb: [number, number, number] }[],
+    colors: readonly { name: InkColorName; rgb: [number, number, number] }[],
     value: [number, number, number],
     pick: (rgb: [number, number, number]) => void,
   ) => (
@@ -136,7 +139,7 @@ export function InkRibbon({
           type="button"
           role="radio"
           aria-checked={sameRgb(c.rgb, value)}
-          aria-label={c.name}
+          aria-label={labels.colorNames[c.name]}
           className={`pdf-ink-swatch${sameRgb(c.rgb, value) ? ' active' : ''}`}
           style={{ background: cssRgb(c.rgb) }}
           onClick={() => pick(c.rgb)}

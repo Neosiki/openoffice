@@ -40,4 +40,13 @@ export const pt = {
   inkTextBoxTarget:
     'Clique para selecionar · arraste para mover · clique duas vezes para editar o texto',
   inkTextBoxResize: 'Arraste para alterar a largura da caixa',
+  inkColorBlack: 'Preto',
+  inkColorBlue: 'Azul',
+  inkColorRed: 'Vermelho',
+  inkColorGreen: 'Verde',
+  inkColorYellow: 'Amarelo',
+  inkColorPink: 'Rosa',
+  inkColorOrange: 'Laranja',
+  inkEngineLoading:
+    'As ferramentas de escrita à mão ainda estão sendo preparadas. Tente novamente em instantes.',
 } satisfies Record<keyof typeof zh, string>

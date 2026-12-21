@@ -39,4 +39,12 @@ export const en = {
     'A text box with replies cannot have its text or style changed. You can only move or delete it.',
   inkTextBoxTarget: 'Click to select · drag to move · double-click to edit the text',
   inkTextBoxResize: 'Drag to change the box width',
+  inkColorBlack: 'Black',
+  inkColorBlue: 'Blue',
+  inkColorRed: 'Red',
+  inkColorGreen: 'Green',
+  inkColorYellow: 'Yellow',
+  inkColorPink: 'Pink',
+  inkColorOrange: 'Orange',
+  inkEngineLoading: 'The handwriting tools are still getting ready. Try again in a moment.',
 } satisfies Record<keyof typeof zh, string>

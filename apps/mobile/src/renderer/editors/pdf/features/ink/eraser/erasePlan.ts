@@ -36,15 +36,20 @@ import {
   inkOutlineFromWidths,
   type InkDrawing,
 } from '../../../../../../../../pdf/src/renderer/ink/ink-stroke'
-import { findThreadRoot, savedNoteKey } from '../../../../../../../../pdf/src/renderer/note-threads'
 import type { SavedNoteAnnot } from '../../../../../../../../pdf/src/renderer/note-threads'
+import {
+  markupKey,
+  markupsWithMemo as sharedMarkupsWithMemo,
+} from '../../../../../../../../pdf/src/renderer/note-links'
 import type { DrawingInput, InkTool } from '../../../../../../../../pdf/src/shared/ipc'
 import type { SavedEditableAnnot } from '../../../../../../../../pdf/src/shared/saved-annots'
 import type { EditSnapshot, Op } from '../../../edit/types'
-import { findNoteLinks } from '../../annot/noteLink'
 import { pageThreads } from '../../annot/noteOps'
 import type { MarkupMatch } from '../../annot/markupOps'
 import { inkStrokeTargets, type InkStrokeItem } from '../layer/inkItems'
+
+/** The key of a text markup in `EraseWorld.memo` (note-links.ts). */
+export { markupKey }
 
 /** Whole strokes, or only the parts the trail went over. */
 export type EraserMode = 'stroke' | 'part'
@@ -86,13 +91,10 @@ export interface ErasePlan {
   readonly replacedDrawings: readonly { readonly from: DrawingInput; readonly to: DrawingInput }[]
 }
 
-/** The key of a text markup in `EraseWorld.memo`. */
-export const markupKey = (m: MarkupMatch): string =>
-  'pending' in m ? `p:${m.pending.id}` : `s:${m.saved.objNum}`
-
 /**
- * The page's text markups that carry a memo: the markup + note pairs of decision 0229 (6,
- * noteLink.ts), and a saved markup that is itself the root of a comment thread.
+ * The page's text markups that carry a memo (`markupKey` keys): the markup + note pairs of
+ * decision 0229 (6), and a saved markup that is itself the root of a comment thread. The
+ * rule is the PC renderer's (note-links.ts), which the PC eraser uses too.
  */
 export function markupsWithMemo(
   edits: EditSnapshot,
@@ -100,18 +102,12 @@ export function markupsWithMemo(
   savedMarkups: readonly SavedMarkupAnnot[],
   savedNotes: readonly SavedNoteAnnot[],
 ): Set<string> {
-  const out = new Set<string>()
-  const markups: MarkupMatch[] = [
-    ...edits.markups.filter((m) => m.pageIndex === pageIndex).map((m) => ({ pending: m })),
-    ...savedMarkups.map((m) => ({ saved: m })),
-  ]
-  if (markups.length === 0) return out
-  const roots = pageThreads(edits, pageIndex, savedNotes)
-  for (const link of findNoteLinks(markups, roots)) out.add(markupKey(link.markup))
-  for (const m of savedMarkups) {
-    if (findThreadRoot(roots, savedNoteKey(m.objNum)) !== null) out.add(`s:${m.objNum}`)
-  }
-  return out
+  return sharedMarkupsWithMemo(
+    edits.markups,
+    pageIndex,
+    savedMarkups,
+    pageThreads(edits, pageIndex, savedNotes),
+  )
 }
 
 const isHighlighterItem = (item: InkStrokeItem): boolean =>

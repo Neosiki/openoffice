@@ -11,8 +11,10 @@
  *   whole (it cannot be rewritten, spec S13).
  * - Never touched: signatures (marked or bound to a signature field), text boxes,
  *   notes, links, form fields, images and page content. A text highlight with a
- *   memo is skipped and reported (`skippedMemo`), so the editor can say how to
- *   remove it.
+ *   memo, pending or saved, is skipped and reported (`skippedMemo`), so the editor
+ *   can say how to remove it. A memo is what the mobile eraser counts as one
+ *   (note-links.ts `markupsWithMemo`): a markup + note pair, or a saved markup
+ *   rooting a comment thread.
  * - Saved annotations a pending delete, rewrite or move already holds are left out:
  *   they are hidden already, and what replaced them is a pending drawing.
  *
@@ -42,8 +44,11 @@ export interface EraseContext {
   inUse: { has(key: string): boolean }
   /** Object numbers of saved markups and notes pending deletion */
   deletedObjNums: { has(objNum: number): boolean }
-  /** A saved text markup carries a memo (a comment thread) */
-  markupHasMemo: (objNum: number) => boolean
+  /**
+   * The page's text markups that carry a memo, by note-links.ts `markupKey`
+   * (`p:<id>` pending, `s:<objNum>` saved)
+   */
+  memo: { has(key: string): boolean }
 }
 
 export interface ErasePlan {
@@ -220,7 +225,13 @@ export function planErase(ctx: EraseContext, trail: readonly number[]): ErasePla
   for (const i of hitTargets(targets, trail)) owners[i]?.()
 
   for (const id of hitDrawings) plan.ops.push({ op: 'removeDrawing', id })
-  for (const id of hitMarkups) plan.ops.push({ op: 'removeMarkup', id })
+  for (const id of hitMarkups) {
+    if (ctx.memo.has(`p:${id}`)) {
+      plan.skippedMemo = true
+      continue
+    }
+    plan.ops.push({ op: 'removeMarkup', id })
+  }
   for (const [ai, touched] of hitSaved) {
     const a = savedAnnots[ai]!
     const keep = a.type === 'ink' ? a.paths.map((_, i) => i).filter((i) => !touched.has(i)) : []
@@ -237,7 +248,7 @@ export function planErase(ctx: EraseContext, trail: readonly number[]): ErasePla
   }
   for (const mi of hitSavedMarkups) {
     const m = ctx.savedMarkups[mi]!
-    if (ctx.markupHasMemo(m.objNum)) {
+    if (ctx.memo.has(`s:${m.objNum}`)) {
       plan.skippedMemo = true
       continue
     }

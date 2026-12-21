@@ -338,7 +338,7 @@ const eraseCtx = (over: Partial<EraseContext> = {}): EraseContext => ({
   savedMarkups: [],
   inUse: new Set(),
   deletedObjNums: new Set(),
-  markupHasMemo: () => false,
+  memo: new Set(),
   ...over,
 })
 
@@ -465,7 +465,7 @@ describe('eraser', () => {
           { pageIndex: 0, objNum: 40, type: 'highlight', quads, rect: [10, 700, 200, 720] },
           { pageIndex: 0, objNum: 41, type: 'underline', quads, rect: [10, 700, 200, 720] },
         ],
-        markupHasMemo: (objNum) => objNum === 40,
+        memo: new Set(['s:40']),
       }),
       swipe(100, 710),
     )
@@ -476,6 +476,24 @@ describe('eraser', () => {
         annot: { pageIndex: 0, objNum: 41, type: 'underline', quads, rect: [10, 700, 200, 720] },
       },
     ])
+  })
+
+  it('skips a pending text highlight with a memo, like the mobile eraser', () => {
+    const quads = [[10, 720, 200, 720, 10, 700, 200, 700]]
+    const marked: LocalMarkup = {
+      id: 'm1',
+      pageIndex: 0,
+      type: 'highlight',
+      color: [1, 1, 0],
+      quads,
+    }
+    const plain: LocalMarkup = { ...marked, id: 'm2', type: 'underline' }
+    const plan = planErase(
+      eraseCtx({ markups: [marked, plain], memo: new Set(['p:m1']) }),
+      swipe(100, 710),
+    )
+    expect(plan.skippedMemo).toBe(true)
+    expect(plan.ops).toEqual([{ op: 'removeMarkup', id: 'm2' }])
   })
 
   it('removes a pending text highlight', () => {
@@ -558,11 +576,12 @@ describe('notices', () => {
       skippedPageMargins: [{ marginIndex: 0, pageIndex: 1, reason: 'box-changed' }],
       skippedAnnotMoves: [{ moveIndex: 0, pageIndex: 3, objNum: 7, reason: 'not-found' }],
     }
+    // the save's internal reasons (English words) stay out of the translated notice
     expect(inkSaveNotices(result, t)).toEqual([
-      'inkRewriteSkipped:3 — has-replies',
-      'inkTextBoxSkipped:1 — undrawable',
-      'inkMarginSkipped:2 — box-changed',
-      'inkMoveSkipped:4 — not-found',
+      'inkRewriteSkipped:3',
+      'inkTextBoxSkipped:1',
+      'inkMarginSkipped:2',
+      'inkMoveSkipped:4',
     ])
     expect(inkSaveNotices({ ok: true }, t)).toEqual([])
   })

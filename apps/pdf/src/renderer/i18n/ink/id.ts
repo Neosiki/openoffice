@@ -41,4 +41,12 @@ export const id = {
   inkTextBoxTarget:
     'Klik untuk memilih · seret untuk memindahkan · klik dua kali untuk mengedit teks',
   inkTextBoxResize: 'Seret untuk mengubah lebar kotak',
+  inkColorBlack: 'Hitam',
+  inkColorBlue: 'Biru',
+  inkColorRed: 'Merah',
+  inkColorGreen: 'Hijau',
+  inkColorYellow: 'Kuning',
+  inkColorPink: 'Merah muda',
+  inkColorOrange: 'Oranye',
+  inkEngineLoading: 'Alat tulisan tangan masih disiapkan. Coba lagi sebentar lagi.',
 } satisfies Record<keyof typeof zh, string>
