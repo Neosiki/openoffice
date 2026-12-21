@@ -36,4 +36,10 @@ export const nl = {
     'Tekstvakken voor aantekeningen op pagina {pages} konden niet worden opgeslagen',
   inkMarginSkipped: 'Margewijzigingen op pagina {pages} konden niet worden opgeslagen',
   inkMoveSkipped: 'Verplaatste aantekeningen op pagina {pages} konden niet worden opgeslagen',
+  inkTextEdit: 'Tekst bewerken',
+  inkTextBoxReplied:
+    'Bij een tekstvak met antwoorden kunnen tekst en opmaak niet worden gewijzigd. Je kunt het alleen verplaatsen of verwijderen.',
+  inkTextBoxTarget:
+    'Klik om te selecteren · sleep om te verplaatsen · dubbelklik om de tekst te bewerken',
+  inkTextBoxResize: 'Sleep om de breedte van het vak te wijzigen',
 } satisfies Record<keyof typeof zh, string>

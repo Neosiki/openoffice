@@ -32,4 +32,8 @@ export const ar = {
   inkTextBoxSkipped: 'تعذّر حفظ مربعات نص التعليقات في الصفحة {pages}',
   inkMarginSkipped: 'تعذّر حفظ تغييرات الهوامش في الصفحة {pages}',
   inkMoveSkipped: 'تعذّر حفظ نقل التعليقات في الصفحة {pages}',
+  inkTextEdit: 'تعديل النص',
+  inkTextBoxReplied: 'لا يمكن تغيير نص أو تنسيق مربع نص عليه ردود. يمكن نقله أو حذفه فقط.',
+  inkTextBoxTarget: 'انقر للتحديد · اسحب للنقل · انقر نقرًا مزدوجًا لتعديل النص',
+  inkTextBoxResize: 'اسحب لتغيير عرض المربع',
 } satisfies Record<keyof typeof zh, string>

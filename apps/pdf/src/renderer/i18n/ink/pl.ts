@@ -35,4 +35,10 @@ export const pl = {
   inkTextBoxSkipped: 'Nie udało się zapisać pól tekstowych adnotacji na stronie {pages}',
   inkMarginSkipped: 'Nie udało się zapisać zmian marginesów na stronie {pages}',
   inkMoveSkipped: 'Nie udało się zapisać przeniesienia adnotacji na stronie {pages}',
+  inkTextEdit: 'Edytuj tekst',
+  inkTextBoxReplied:
+    'W polu tekstowym z odpowiedziami nie można zmienić tekstu ani formatu. Można je tylko przenieść lub usunąć.',
+  inkTextBoxTarget:
+    'Kliknij, aby zaznaczyć · przeciągnij, aby przenieść · kliknij dwukrotnie, aby edytować tekst',
+  inkTextBoxResize: 'Przeciągnij, aby zmienić szerokość pola',
 } satisfies Record<keyof typeof zh, string>

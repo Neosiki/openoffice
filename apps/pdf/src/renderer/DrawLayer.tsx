@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactElement } from 'react'
 import { pdfToView, viewToPdf } from './annotations'
 import type { PageGeom } from './annotations'
-import { EDIT_FONTS } from '../shared/ipc'
+import { FreeTextSvg } from './ink/FreeTextSvg'
 import type { DrawingInput } from '../shared/ipc'
 
 export type DrawTool =
@@ -33,10 +33,6 @@ export const INK_LAYER_TOOLS: ReadonlySet<DrawTool> = new Set([
 
 /** Opacity of the hand highlighter preview: the saved appearance's /CA (ink-annot.ts) */
 const HIGHLIGHTER_PREVIEW_OPACITY = 0.4
-
-/** Padding and line height of a saved text box's appearance (freetext-annot.ts) */
-const FREETEXT_PAD = 2
-const FREETEXT_LH = 1.2
 
 /** Displayed-pixel box (scaled) */
 interface Box {
@@ -286,29 +282,17 @@ function freeTextShape(
   const width = Math.abs(bx - ax)
   const height = Math.abs(by - ay)
   if (hit) return <rect x={x} y={y} width={width} height={height} fill="transparent" />
-  const unit = geom.userUnit ?? 1
-  const size = d.fontSize * scale * unit
-  const family = EDIT_FONTS.find((f) => f.id === d.font)?.css
   return (
-    <text
-      x={x + FREETEXT_PAD * scale * unit}
-      fill={cssRgb(d.color)}
-      stroke="none"
-      fontSize={size}
-      fontFamily={family}
-      fontWeight={d.bold ? 700 : 400}
-      dominantBaseline="middle"
-    >
-      {d.text.split('\n').map((line, i) => (
-        <tspan
-          key={i}
-          x={x + FREETEXT_PAD * scale * unit}
-          y={y + FREETEXT_PAD * scale * unit + (i + 0.5) * size * FREETEXT_LH}
-        >
-          {line === '' ? '\u00a0' : line}
-        </tspan>
-      ))}
-    </text>
+    <FreeTextSvg
+      rect={d.rect}
+      text={d.text}
+      font={d.font}
+      fontSize={d.fontSize}
+      bold={d.bold}
+      color={d.color}
+      geom={geom}
+      scale={scale}
+    />
   )
 }
 

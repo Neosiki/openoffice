@@ -4,9 +4,10 @@
  * out upright on the screen; on a rotated page the save turns its appearance to
  * match (freetext-annot.ts).
  */
-import { viewToPdf } from '../annotations'
+import { pdfToView, viewToPdf } from '../annotations'
 import type { PageGeom } from '../annotations'
-import type { DrawingInput, FreeTextFontId } from '../../shared/ipc'
+import { wrapTextMeasured } from '../text-wrap'
+import { EDIT_FONTS, type DrawingInput, type FreeTextFontId } from '../../shared/ipc'
 
 export type FreeTextDrawing = Extract<DrawingInput, { kind: 'freetext' }>
 
@@ -63,5 +64,84 @@ export function buildFreeText(d: {
     color: d.color,
     bold: d.bold,
     font: d.font,
+  }
+}
+
+/** Width of a string at the box's size, in points */
+export type TextMeasure = (s: string) => number
+
+/**
+ * The lines the save lays a box's text out in: each paragraph wrapped to the inner
+ * width (wrapTextMeasured, the writer's own rule), an empty paragraph kept as a line.
+ */
+export function freeTextLines(text: string, widthPt: number, measure: TextMeasure): string[] {
+  const inner = Math.max(1, widthPt - 2 * FREETEXT_PADDING)
+  return text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .flatMap((p) => (p.trim() ? wrapTextMeasured(p, inner, measure) : ['']))
+}
+
+/** A box `width` points wide whose top-left is at `at` (view units at 100%), tall enough for `lineCount` lines */
+export function freeTextBoxWithWidth({
+  at,
+  width,
+  lineCount,
+  fontSize,
+  geom,
+}: {
+  at: [number, number]
+  width: number
+  lineCount: number
+  fontSize: number
+  geom: PageGeom
+}): [number, number, number, number] {
+  const unit = geom.userUnit ?? 1
+  const h = (Math.max(1, lineCount) * fontSize * FREETEXT_LINE_HEIGHT + FREETEXT_PADDING * 2) * unit
+  const [ax, ay] = viewToPdf(geom, at[0], at[1])
+  const [bx, by] = viewToPdf(geom, at[0] + width * unit, at[1] + h)
+  return [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)]
+}
+
+/** A box's upright place on screen (view units at 100%) and its width in points */
+export function freeTextViewBox(
+  rect: readonly number[],
+  geom: PageGeom,
+): { x: number; y: number; w: number; h: number; widthPt: number } {
+  const [ax, ay] = pdfToView(geom, rect[0]!, rect[1]!)
+  const [bx, by] = pdfToView(geom, rect[2]!, rect[3]!)
+  const w = Math.abs(bx - ax)
+  return {
+    x: Math.min(ax, bx),
+    y: Math.min(ay, by),
+    w,
+    h: Math.abs(by - ay),
+    widthPt: w / (geom.userUnit ?? 1),
+  }
+}
+
+let measureCtx: CanvasRenderingContext2D | null | undefined
+
+/** Text width in points for a box style: the browser's canvas, or a rough guess without one */
+export function freeTextMeasure(
+  font: FreeTextFontId,
+  bold: boolean,
+  fontSize: number,
+): TextMeasure {
+  if (measureCtx === undefined) {
+    try {
+      measureCtx =
+        typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d')
+    } catch {
+      measureCtx = null
+    }
+  }
+  const ctx = measureCtx
+  if (!ctx) return (s) => [...s].length * fontSize * 0.6
+  const css = EDIT_FONTS.find((f) => f.id === font)?.css ?? 'sans-serif'
+  const spec = `${bold ? 'bold ' : ''}${fontSize}px ${css}`
+  return (s) => {
+    ctx.font = spec
+    return ctx.measureText(s).width
   }
 }

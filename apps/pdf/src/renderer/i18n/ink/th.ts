@@ -33,4 +33,8 @@ export const th = {
   inkTextBoxSkipped: 'บันทึกกล่องข้อความคำอธิบายในหน้า {pages} ไม่ได้',
   inkMarginSkipped: 'บันทึกการเปลี่ยนระยะขอบในหน้า {pages} ไม่ได้',
   inkMoveSkipped: 'บันทึกการย้ายคำอธิบายในหน้า {pages} ไม่ได้',
+  inkTextEdit: 'แก้ไขข้อความ',
+  inkTextBoxReplied: 'กล่องข้อความที่มีการตอบกลับแก้ไขข้อความและรูปแบบไม่ได้ ทำได้เพียงย้ายหรือลบ',
+  inkTextBoxTarget: 'คลิกเพื่อเลือก · ลากเพื่อย้าย · ดับเบิลคลิกเพื่อแก้ไขข้อความ',
+  inkTextBoxResize: 'ลากเพื่อเปลี่ยนความกว้างของกล่อง',
 } satisfies Record<keyof typeof zh, string>

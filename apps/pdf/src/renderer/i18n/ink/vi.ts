@@ -33,4 +33,9 @@ export const vi = {
   inkTextBoxSkipped: 'Không thể lưu hộp văn bản chú thích ở trang {pages}',
   inkMarginSkipped: 'Không thể lưu thay đổi lề ở trang {pages}',
   inkMoveSkipped: 'Không thể lưu việc di chuyển chú thích ở trang {pages}',
+  inkTextEdit: 'Sửa chữ',
+  inkTextBoxReplied:
+    'Hộp văn bản có phản hồi không thể đổi chữ hoặc định dạng. Bạn chỉ có thể di chuyển hoặc xóa nó.',
+  inkTextBoxTarget: 'Nhấp để chọn · kéo để di chuyển · nhấp đúp để sửa chữ',
+  inkTextBoxResize: 'Kéo để đổi độ rộng hộp',
 } satisfies Record<keyof typeof zh, string>

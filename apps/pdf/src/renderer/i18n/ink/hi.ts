@@ -33,4 +33,10 @@ export const hi = {
   inkTextBoxSkipped: 'पृष्ठ {pages} पर एनोटेशन टेक्स्ट बॉक्स सहेजे नहीं जा सके',
   inkMarginSkipped: 'पृष्ठ {pages} पर हाशिये के बदलाव सहेजे नहीं जा सके',
   inkMoveSkipped: 'पृष्ठ {pages} पर एनोटेशन का खिसकाना सहेजा नहीं जा सका',
+  inkTextEdit: 'टेक्स्ट संपादित करें',
+  inkTextBoxReplied:
+    'जिस टेक्स्ट बॉक्स पर जवाब हैं उसका टेक्स्ट या फ़ॉर्मैट नहीं बदला जा सकता। उसे केवल खिसकाया या हटाया जा सकता है।',
+  inkTextBoxTarget:
+    'चुनने के लिए क्लिक करें · खिसकाने के लिए खींचें · टेक्स्ट बदलने के लिए डबल-क्लिक करें',
+  inkTextBoxResize: 'बॉक्स की चौड़ाई बदलने के लिए खींचें',
 } satisfies Record<keyof typeof zh, string>

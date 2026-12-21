@@ -1,9 +1,11 @@
 /**
  * The page layer of the PC ink tools (spec S14): the pen (fountain or ballpoint),
  * the hand highlighter, the eraser and the annotation text box take the pointer
- * here, above the draw layer. With no tool armed it only offers the saved pen,
- * shape and text-box annotations of the page as click targets, so one can be
- * picked and deleted.
+ * here, above the draw layer. With no tool armed it offers the saved pen and
+ * shape annotations of the page as click targets (to pick and delete), and every
+ * annotation text box, pending or saved, to pick, drag, widen by its right edge
+ * and open again for its text and style (double click, or a click with the text
+ * box tool; spec S9).
  *
  * Coordinates: the layer is the page box in CSS pixels; samples are kept in view
  * units at 100% (pixels / zoom) and the pure modules map them to PDF space. The
@@ -29,7 +31,17 @@ import {
   type InkDrawing,
   type PenSample,
 } from './ink-stroke'
-import { buildFreeText, freeTextBox, type FreeTextDrawing } from './ink-text'
+import {
+  buildFreeText,
+  freeTextBox,
+  freeTextBoxWithWidth,
+  freeTextLines,
+  freeTextMeasure,
+  freeTextViewBox,
+  type FreeTextDrawing,
+} from './ink-text'
+import type { TextBoxItem, TextBoxStyle } from './ink-textbox'
+import { FreeTextSvg } from './FreeTextSvg'
 import {
   HIGHLIGHTER_WIDTHS,
   PEN_COLORS,
@@ -46,6 +58,12 @@ const ERASER_PX_MOUSE = 12
 /** PointerEvent.buttons bit of a pen's eraser end */
 const PEN_ERASER_BUTTONS = 32
 
+/** Narrowest a text box can be made by its edge, in points */
+const MIN_TEXT_BOX_WIDTH = 16
+
+/** Two clicks on one text box within this many ms open it for editing */
+const DOUBLE_CLICK_MS = 450
+
 export interface InkLayerLabels {
   textPlaceholder: string
   textDone: string
@@ -54,6 +72,8 @@ export interface InkLayerLabels {
   textSize: string
   textColor: string
   selectSaved: string
+  textBoxTarget: string
+  textBoxResize: string
 }
 
 export interface InkLayerProps {
@@ -64,8 +84,15 @@ export interface InkLayerProps {
   pageHeight: number
   tool: DrawTool | null
   prefs: InkPrefs
-  /** The page's saved pen, shape and text-box annotations no pending change holds */
+  /** The page's saved pen and shape annotations no pending change holds */
   savedAnnots: readonly SavedEditableAnnot[]
+  /** The page's annotation text boxes, pending and saved (ink-textbox.ts) */
+  textBoxes: readonly TextBoxItem[]
+  /** The picked text box (its TextBoxItem key) */
+  selectedTextKey: string | null
+  /** Open this text box's editor (a request from the selection popup) */
+  editTextKey: string | null
+  onEditTextOpened: () => void
   /** Offer the saved annotations as click targets (no tool armed, editable document) */
   selectable: boolean
   selectedSavedKey: string | null
@@ -77,6 +104,14 @@ export interface InkLayerProps {
   onText: (d: FreeTextDrawing) => Promise<boolean>
   onPrefs: (prefs: InkPrefs) => void
   onSelectSaved: (annot: SavedEditableAnnot, clientX: number, clientY: number) => void
+  onSelectText: (item: TextBoxItem, clientX: number, clientY: number) => void
+  /** Drag a text box by (dx, dy) PDF points */
+  onMoveText: (item: TextBoxItem, dx: number, dy: number) => void
+  /** New text, style or box of a text box; resolves false to keep the editor open */
+  onEditText: (
+    item: TextBoxItem,
+    next: { text: string; rect: [number, number, number, number]; style: TextBoxStyle },
+  ) => Promise<boolean>
 }
 
 const pointsAttr = (geom: PageGeom, scale: number, flat: readonly number[]): string => {
@@ -112,20 +147,9 @@ function savedTarget(a: SavedEditableAnnot, geom: PageGeom, scale: number): Reac
       const [x0, y0, x1, y1] = a.points
       return [line([x0!, y0!, x1!, y0!, x1!, y1!, x0!, y1!], 0, true)]
     }
-    case 'freetext': {
-      const r = viewBox(a.rect, geom, scale)
-      return [
-        <rect
-          key={0}
-          x={r.x}
-          y={r.y}
-          width={r.w}
-          height={r.h}
-          fill="transparent"
-          style={{ pointerEvents: 'all' }}
-        />,
-      ]
-    }
+    default:
+      // text boxes have their own targets (textBoxes)
+      return []
   }
 }
 
@@ -140,25 +164,27 @@ function viewBox(rect: readonly number[], geom: PageGeom, scale: number) {
   }
 }
 
-/** Line widths of `text` at `size` points (canvas when there is one, a guess otherwise) */
-function measureLines(text: string, size: number, font: FreeTextFontId, bold: boolean): number[] {
-  const lines = text.split('\n')
-  const css = EDIT_FONTS.find((f) => f.id === font)?.css ?? 'sans-serif'
-  let ctx: CanvasRenderingContext2D | null = null
-  try {
-    ctx = document.createElement('canvas').getContext('2d')
-  } catch {
-    ctx = null
-  }
-  if (!ctx) return lines.map((l) => l.length * size * 0.6)
-  ctx.font = `${bold ? 'bold ' : ''}${size}px ${css}`
-  return lines.map((l) => ctx.measureText(l).width)
-}
-
 interface TextDraft {
   /** Top-left in view units at 100% */
   at: [number, number]
   text: string
+  style: TextBoxStyle
+  /** The box being edited; null for a new one */
+  target: TextBoxItem | null
+  /** The edited box's width in points (it keeps it); null for a new box, sized to its text */
+  widthPt: number | null
+}
+
+const sameStyle = (a: TextBoxStyle, b: TextBoxStyle): boolean =>
+  a.font === b.font && a.fontSize === b.fontSize && a.bold === b.bold && sameRgb(a.color, b.color)
+
+/** A drag on a text box: moving it, or widening it by its right edge */
+interface TextDrag {
+  item: TextBoxItem
+  mode: 'move' | 'resize'
+  pointerId: number
+  from: [number, number]
+  to: [number, number]
 }
 
 export function InkLayer(props: InkLayerProps): ReactElement {
@@ -170,8 +196,11 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     tool,
     prefs,
     savedAnnots,
+    textBoxes,
     selectable,
     selectedSavedKey,
+    selectedTextKey,
+    editTextKey,
     labels,
   } = props
   const inkTool =
@@ -194,6 +223,53 @@ export function InkLayer(props: InkLayerProps): ReactElement {
   const draftRef = useRef(draft)
   draftRef.current = draft
   const textRef = useRef<HTMLTextAreaElement>(null)
+  const [drag, setDrag] = useState<TextDrag | null>(null)
+  const lastClick = useRef<{ key: string; at: number } | null>(null)
+  const unit = geom.userUnit ?? 1
+
+  const prefsStyle = (): TextBoxStyle => ({
+    font: prefs.textFont,
+    fontSize: prefs.textSize,
+    bold: prefs.textBold,
+    color: prefs.textColor,
+  })
+
+  const openEditor = (item: TextBoxItem) => {
+    const box = freeTextViewBox(item.rect, geom)
+    setDraft({
+      at: [box.x, box.y],
+      text: item.text,
+      style: item.style,
+      target: item,
+      widthPt: box.widthPt,
+    })
+  }
+
+  // a request from the selection popup opens the box's editor on its page
+  useEffect(() => {
+    if (!editTextKey) return
+    const item = textBoxes.find((b) => b.key === editTextKey)
+    if (!item) return
+    openEditor(item)
+    props.onEditTextOpened()
+    // the request is the trigger; the items are read as they are now
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editTextKey])
+
+  const setDraftStyle = (style: TextBoxStyle) => {
+    const d = draftRef.current
+    if (!d) return
+    setDraft({ ...d, style })
+    // a new box's style is remembered for the next one; an edited box keeps its own
+    if (!d.target)
+      props.onPrefs({
+        ...prefs,
+        textFont: style.font,
+        textSize: style.fontSize,
+        textBold: style.bold,
+        textColor: style.color,
+      })
+  }
 
   const viewAt = (e: { clientX: number; clientY: number }): [number, number] => {
     const box = svgRef.current!.getBoundingClientRect()
@@ -203,15 +279,34 @@ export function InkLayer(props: InkLayerProps): ReactElement {
   const commitText = async (): Promise<void> => {
     const d = draftRef.current
     if (!d) return
-    const lines = measureLines(d.text.trimEnd(), prefs.textSize, prefs.textFont, prefs.textBold)
+    const measure = freeTextMeasure(d.style.font, d.style.bold, d.style.fontSize)
+    if (d.target) {
+      if (d.text === d.target.text && sameStyle(d.style, d.target.style)) {
+        setDraft(null)
+        return
+      }
+      const width = d.widthPt ?? freeTextViewBox(d.target.rect, geom).widthPt
+      const lines = freeTextLines(d.text.trimEnd(), width, measure)
+      const rect = freeTextBoxWithWidth({
+        at: d.at,
+        width,
+        lineCount: lines.length,
+        fontSize: d.style.fontSize,
+        geom,
+      })
+      if (await props.onEditText(d.target, { text: d.text, rect, style: d.style }))
+        setDraft((cur) => (cur === d ? null : cur))
+      return
+    }
+    const lines = d.text.trimEnd().split('\n').map(measure)
     const drawing = buildFreeText({
       pageIndex: 0,
       text: d.text,
-      rect: freeTextBox({ at: d.at, lineWidths: lines, fontSize: prefs.textSize, geom }),
-      fontSize: prefs.textSize,
-      color: prefs.textColor,
-      bold: prefs.textBold,
-      font: prefs.textFont,
+      rect: freeTextBox({ at: d.at, lineWidths: lines, fontSize: d.style.fontSize, geom }),
+      fontSize: d.style.fontSize,
+      color: d.style.color,
+      bold: d.style.bold,
+      font: d.style.font,
     })
     if (!drawing) {
       setDraft(null)
@@ -222,9 +317,9 @@ export function InkLayer(props: InkLayerProps): ReactElement {
   const commitTextRef = useRef(commitText)
   commitTextRef.current = commitText
 
-  // leaving the text box tool keeps what was typed
+  // arming another tool keeps what was typed
   useEffect(() => {
-    if (tool !== 'textbox' && draftRef.current) void commitTextRef.current()
+    if (tool !== null && tool !== 'textbox' && draftRef.current) void commitTextRef.current()
   }, [tool])
 
   useEffect(() => {
@@ -299,7 +394,14 @@ export function InkLayer(props: InkLayerProps): ReactElement {
         void commitTextRef.current()
         return
       }
-      setDraft({ at: viewAt(e), text: '' })
+      const at = viewAt(e)
+      // a click on a box opens it; anywhere else starts a new one
+      const hit = [...textBoxes].reverse().find((b) => {
+        const r = freeTextViewBox(b.rect, geom)
+        return at[0] >= r.x && at[0] <= r.x + r.w && at[1] >= r.y && at[1] <= r.y + r.h
+      })
+      if (hit) openEditor(hit)
+      else setDraft({ at, text: '', style: prefsStyle(), target: null, widthPt: null })
       return
     }
     try {
@@ -387,6 +489,71 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     if (drawing) props.onStroke(drawing, p.startMs, Date.now())
   }
 
+  const startDrag = (
+    e: ReactPointerEvent<SVGElement>,
+    item: TextBoxItem,
+    mode: TextDrag['mode'],
+  ) => {
+    if (e.button !== 0) return
+    // a press on a box picks or drags it instead of starting a text selection
+    e.preventDefault()
+    e.stopPropagation()
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // without capture the drag still ends on this element's pointerup
+    }
+    const at = viewAt(e)
+    setDrag({ item, mode, pointerId: e.pointerId, from: at, to: at })
+  }
+
+  const moveDrag = (e: ReactPointerEvent<SVGElement>) => {
+    if (drag && e.pointerId === drag.pointerId) setDrag({ ...drag, to: viewAt(e) })
+  }
+
+  const endDrag = (e: ReactPointerEvent<SVGElement>, cancelled: boolean) => {
+    const d = drag
+    if (!d || e.pointerId !== d.pointerId) return
+    setDrag(null)
+    if (cancelled) return
+    const moved = Math.hypot(d.to[0] - d.from[0], d.to[1] - d.from[1]) * scale >= 3
+    if (d.mode === 'resize') {
+      if (!moved) return
+      const box = freeTextViewBox(d.item.rect, geom)
+      const width = Math.max(MIN_TEXT_BOX_WIDTH, (box.w + d.to[0] - d.from[0]) / unit)
+      const { style } = d.item
+      const lines = freeTextLines(
+        d.item.text,
+        width,
+        freeTextMeasure(style.font, style.bold, style.fontSize),
+      )
+      const rect = freeTextBoxWithWidth({
+        at: [box.x, box.y],
+        width,
+        lineCount: lines.length,
+        fontSize: style.fontSize,
+        geom,
+      })
+      void props.onEditText(d.item, { text: d.item.text, rect, style })
+      return
+    }
+    if (!moved) {
+      const now = Date.now()
+      const prev = lastClick.current
+      lastClick.current = { key: d.item.key, at: now }
+      if (prev && prev.key === d.item.key && now - prev.at < DOUBLE_CLICK_MS) {
+        lastClick.current = null
+        openEditor(d.item)
+        return
+      }
+      props.onSelectText(d.item, e.clientX, e.clientY)
+      return
+    }
+    const [ax, ay] = viewToPdf(geom, d.from[0], d.from[1])
+    const [bx, by] = viewToPdf(geom, d.to[0], d.to[1])
+    props.onMoveText(d.item, bx - ax, by - ay)
+  }
+
   const onTextKey = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     // keys typed into the box never reach the editor's shortcuts
     e.stopPropagation()
@@ -405,8 +572,11 @@ export function InkLayer(props: InkLayerProps): ReactElement {
     (tool === 'pen'
       ? (PEN_WIDTHS[prefs.penWidth] ?? PEN_WIDTHS[1])
       : (HIGHLIGHTER_WIDTHS[prefs.highlighterWidth] ?? HIGHLIGHTER_WIDTHS[1])) * scale
-  const fontCss = EDIT_FONTS.find((f) => f.id === prefs.textFont)?.css
+  const draftStyle = draft?.style ?? prefsStyle()
+  const fontCss = EDIT_FONTS.find((f) => f.id === draftStyle.font)?.css
   const selected = savedAnnots.find((a) => savedAnnotKey(a) === selectedSavedKey)
+  const selectedText = textBoxes.find((b) => b.key === selectedTextKey)
+  const textTargets = !inkTool && selectable && !draft
 
   return (
     <>
@@ -442,6 +612,91 @@ export function InkLayer(props: InkLayerProps): ReactElement {
               {savedTarget(a, geom, scale)}
             </g>
           ))}
+        {textBoxes.map((b) =>
+          b.drawnByLayer && draft?.target?.key !== b.key ? (
+            <FreeTextSvg
+              key={`draw-${b.key}`}
+              rect={b.rect}
+              text={b.text}
+              {...b.style}
+              geom={geom}
+              scale={scale}
+            />
+          ) : null,
+        )}
+        {textTargets &&
+          textBoxes.map((b) => {
+            const r = viewBox(b.rect, geom, scale)
+            return (
+              <rect
+                key={`hit-${b.key}`}
+                className="pdf-ink-hit pdf-ink-text-hit"
+                x={r.x}
+                y={r.y}
+                width={r.w}
+                height={r.h}
+                onPointerDown={(e) => startDrag(e, b, 'move')}
+                onPointerMove={moveDrag}
+                onPointerUp={(e) => endDrag(e, false)}
+                onPointerCancel={(e) => endDrag(e, true)}
+              >
+                <title>{labels.textBoxTarget}</title>
+              </rect>
+            )
+          })}
+        {textTargets &&
+          selectedText &&
+          (() => {
+            const r = viewBox(selectedText.rect, geom, scale)
+            return (
+              <>
+                <rect
+                  className="pdf-ink-selected"
+                  x={r.x - 2}
+                  y={r.y - 2}
+                  width={r.w + 4}
+                  height={r.h + 4}
+                />
+                <rect
+                  className="pdf-ink-hit pdf-ink-text-handle"
+                  x={r.x + r.w - 3}
+                  y={r.y + r.h / 2 - 6}
+                  width={8}
+                  height={12}
+                  rx={2}
+                  onPointerDown={(e) => startDrag(e, selectedText, 'resize')}
+                  onPointerMove={moveDrag}
+                  onPointerUp={(e) => endDrag(e, false)}
+                  onPointerCancel={(e) => endDrag(e, true)}
+                >
+                  <title>{labels.textBoxResize}</title>
+                </rect>
+              </>
+            )
+          })()}
+        {drag &&
+          (() => {
+            const r = viewBox(drag.item.rect, geom, scale)
+            const dx = (drag.to[0] - drag.from[0]) * scale
+            const dy = (drag.to[1] - drag.from[1]) * scale
+            return drag.mode === 'move' ? (
+              <rect
+                className="pdf-ink-selected"
+                x={r.x + dx}
+                y={r.y + dy}
+                width={r.w}
+                height={r.h}
+              />
+            ) : (
+              <rect
+                className="pdf-ink-selected"
+                x={r.x}
+                y={r.y}
+                width={Math.max(MIN_TEXT_BOX_WIDTH * unit * scale, r.w + dx)}
+                height={r.h}
+              />
+            )
+          })()}
         {selected &&
           (() => {
             const r = viewBox(selected.rect, geom, scale)
@@ -481,9 +736,9 @@ export function InkLayer(props: InkLayerProps): ReactElement {
           <div className="pdf-ink-textbar" role="toolbar">
             <select
               aria-label={labels.textFont}
-              value={prefs.textFont}
+              value={draftStyle.font}
               onChange={(e) =>
-                props.onPrefs({ ...prefs, textFont: e.target.value as FreeTextFontId })
+                setDraftStyle({ ...draftStyle, font: e.target.value as FreeTextFontId })
               }
             >
               {EDIT_FONTS.map((f) => (
@@ -494,22 +749,24 @@ export function InkLayer(props: InkLayerProps): ReactElement {
             </select>
             <select
               aria-label={labels.textSize}
-              value={prefs.textSize}
-              onChange={(e) => props.onPrefs({ ...prefs, textSize: Number(e.target.value) })}
+              value={draftStyle.fontSize}
+              onChange={(e) => setDraftStyle({ ...draftStyle, fontSize: Number(e.target.value) })}
             >
-              {TEXT_SIZES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
+              {[...new Set([...TEXT_SIZES, draftStyle.fontSize])]
+                .sort((a, b) => a - b)
+                .map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
             </select>
             <button
               type="button"
-              className={`pdf-ink-textbar-bold${prefs.textBold ? ' active' : ''}`}
-              aria-pressed={prefs.textBold}
+              className={`pdf-ink-textbar-bold${draftStyle.bold ? ' active' : ''}`}
+              aria-pressed={draftStyle.bold}
               aria-label={labels.textBold}
               data-tip={labels.textBold}
-              onClick={() => props.onPrefs({ ...prefs, textBold: !prefs.textBold })}
+              onClick={() => setDraftStyle({ ...draftStyle, bold: !draftStyle.bold })}
             >
               B
             </button>
@@ -518,10 +775,10 @@ export function InkLayer(props: InkLayerProps): ReactElement {
                 <button
                   key={c.name}
                   type="button"
-                  className={`pdf-ink-swatch${sameRgb(c.rgb, prefs.textColor) ? ' active' : ''}`}
+                  className={`pdf-ink-swatch${sameRgb(c.rgb, draftStyle.color) ? ' active' : ''}`}
                   style={{ background: cssRgb(c.rgb) }}
                   aria-label={c.name}
-                  onClick={() => props.onPrefs({ ...prefs, textColor: c.rgb })}
+                  onClick={() => setDraftStyle({ ...draftStyle, color: c.rgb })}
                 />
               ))}
             </span>
@@ -535,15 +792,16 @@ export function InkLayer(props: InkLayerProps): ReactElement {
           </div>
           <textarea
             ref={textRef}
-            className="pdf-ink-textarea"
+            className={`pdf-ink-textarea${draft.target ? ' is-edit' : ''}`}
             value={draft.text}
             placeholder={labels.textPlaceholder}
             rows={Math.max(1, draft.text.split('\n').length)}
             style={{
               fontFamily: fontCss,
-              fontSize: prefs.textSize * scale,
-              fontWeight: prefs.textBold ? 700 : 400,
-              color: cssRgb(prefs.textColor),
+              fontSize: draftStyle.fontSize * unit * scale,
+              fontWeight: draftStyle.bold ? 700 : 400,
+              color: cssRgb(draftStyle.color),
+              ...(draft.widthPt !== null ? { width: draft.widthPt * unit * scale } : {}),
             }}
             onChange={(e) => setDraft({ ...draft, text: e.target.value })}
             onKeyDown={onTextKey}

@@ -34,4 +34,9 @@ export const ja = {
   inkTextBoxSkipped: '{pages} ページの注釈テキストボックスを保存できませんでした',
   inkMarginSkipped: '{pages} ページの余白の変更を保存できませんでした',
   inkMoveSkipped: '{pages} ページの注釈の移動を保存できませんでした',
+  inkTextEdit: 'テキストを編集',
+  inkTextBoxReplied:
+    '返信のあるテキストボックスは文字や書式を変更できません。移動か削除のみできます。',
+  inkTextBoxTarget: 'クリックで選択・ドラッグで移動・ダブルクリックで文字を編集',
+  inkTextBoxResize: 'ドラッグしてボックスの幅を変更',
 } satisfies Record<keyof typeof zh, string>

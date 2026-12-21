@@ -31,4 +31,9 @@ export const he = {
   inkTextBoxSkipped: 'לא ניתן היה לשמור את תיבות הטקסט של ההערות בעמוד {pages}',
   inkMarginSkipped: 'לא ניתן היה לשמור את שינויי השוליים בעמוד {pages}',
   inkMoveSkipped: 'לא ניתן היה לשמור את הזזת ההערות בעמוד {pages}',
+  inkTextEdit: 'עריכת טקסט',
+  inkTextBoxReplied:
+    'בתיבת טקסט עם תגובות אי אפשר לשנות טקסט או עיצוב. אפשר רק להזיז או למחוק אותה.',
+  inkTextBoxTarget: 'לחיצה לבחירה · גרירה להזזה · לחיצה כפולה לעריכת הטקסט',
+  inkTextBoxResize: 'גררו כדי לשנות את רוחב התיבה',
 } satisfies Record<keyof typeof zh, string>

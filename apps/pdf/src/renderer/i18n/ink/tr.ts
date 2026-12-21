@@ -35,4 +35,10 @@ export const tr = {
   inkTextBoxSkipped: 'Sayfa {pages} üzerindeki not metin kutuları kaydedilemedi',
   inkMarginSkipped: 'Sayfa {pages} üzerindeki kenar boşluğu değişiklikleri kaydedilemedi',
   inkMoveSkipped: 'Sayfa {pages} üzerindeki not taşımaları kaydedilemedi',
+  inkTextEdit: 'Metni düzenle',
+  inkTextBoxReplied:
+    'Yanıtı olan bir metin kutusunun metni veya biçimi değiştirilemez. Yalnızca taşınabilir veya silinebilir.',
+  inkTextBoxTarget:
+    'Seçmek için tıklayın · taşımak için sürükleyin · metni düzenlemek için çift tıklayın',
+  inkTextBoxResize: 'Kutu genişliğini değiştirmek için sürükleyin',
 } satisfies Record<keyof typeof zh, string>

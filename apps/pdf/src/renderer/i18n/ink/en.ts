@@ -34,4 +34,9 @@ export const en = {
   inkTextBoxSkipped: 'Annotation text boxes on page {pages} could not be saved',
   inkMarginSkipped: 'Margin changes on page {pages} could not be saved',
   inkMoveSkipped: 'Annotation moves on page {pages} could not be saved',
+  inkTextEdit: 'Edit text',
+  inkTextBoxReplied:
+    'A text box with replies cannot have its text or style changed. You can only move or delete it.',
+  inkTextBoxTarget: 'Click to select · drag to move · double-click to edit the text',
+  inkTextBoxResize: 'Drag to change the box width',
 } satisfies Record<keyof typeof zh, string>

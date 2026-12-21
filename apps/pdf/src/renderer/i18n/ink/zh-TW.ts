@@ -30,4 +30,8 @@ export const zhTW = {
   inkTextBoxSkipped: '第 {pages} 頁的註解文字方塊無法儲存',
   inkMarginSkipped: '第 {pages} 頁的頁邊距變更無法儲存',
   inkMoveSkipped: '第 {pages} 頁的註解移動無法儲存',
+  inkTextEdit: '編輯文字',
+  inkTextBoxReplied: '附有回覆的文字方塊無法修改文字和格式，只能移動或刪除。',
+  inkTextBoxTarget: '按一下選取 · 拖曳移動 · 按兩下編輯文字',
+  inkTextBoxResize: '拖曳以變更文字方塊寬度',
 } satisfies Record<keyof typeof zh, string>

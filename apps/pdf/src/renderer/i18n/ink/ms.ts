@@ -34,4 +34,10 @@ export const ms = {
   inkTextBoxSkipped: 'Kotak teks anotasi pada halaman {pages} tidak dapat disimpan',
   inkMarginSkipped: 'Perubahan jidar pada halaman {pages} tidak dapat disimpan',
   inkMoveSkipped: 'Pemindahan anotasi pada halaman {pages} tidak dapat disimpan',
+  inkTextEdit: 'Sunting teks',
+  inkTextBoxReplied:
+    'Kotak teks yang mempunyai balasan tidak boleh diubah teks atau formatnya. Ia hanya boleh dipindahkan atau dipadam.',
+  inkTextBoxTarget:
+    'Klik untuk memilih · seret untuk memindah · klik dua kali untuk menyunting teks',
+  inkTextBoxResize: 'Seret untuk menukar lebar kotak',
 } satisfies Record<keyof typeof zh, string>

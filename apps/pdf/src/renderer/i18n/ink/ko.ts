@@ -33,4 +33,9 @@ export const ko = {
   inkTextBoxSkipped: '{pages}페이지의 주석 글상자를 저장하지 못했습니다',
   inkMarginSkipped: '{pages}페이지의 여백 변경을 저장하지 못했습니다',
   inkMoveSkipped: '{pages}페이지의 주석 옮기기를 저장하지 못했습니다',
+  inkTextEdit: '글 고치기',
+  inkTextBoxReplied:
+    '답글이 달린 글상자는 글과 서식을 고칠 수 없습니다. 옮기거나 지울 수만 있습니다.',
+  inkTextBoxTarget: '눌러서 고르기 · 끌어서 옮기기 · 두 번 눌러 글 고치기',
+  inkTextBoxResize: '끌어서 상자 폭 바꾸기',
 } satisfies Record<keyof typeof zh, string>

@@ -35,4 +35,10 @@ export const de = {
   inkTextBoxSkipped: 'Anmerkungs-Textfelder auf Seite {pages} konnten nicht gespeichert werden',
   inkMarginSkipped: 'Randänderungen auf Seite {pages} konnten nicht gespeichert werden',
   inkMoveSkipped: 'Verschobene Anmerkungen auf Seite {pages} konnten nicht gespeichert werden',
+  inkTextEdit: 'Text bearbeiten',
+  inkTextBoxReplied:
+    'Bei einem Textfeld mit Antworten lassen sich Text und Format nicht ändern. Es kann nur verschoben oder gelöscht werden.',
+  inkTextBoxTarget:
+    'Klicken zum Auswählen · ziehen zum Verschieben · Doppelklick zum Bearbeiten des Texts',
+  inkTextBoxResize: 'Ziehen, um die Breite des Felds zu ändern',
 } satisfies Record<keyof typeof zh, string>

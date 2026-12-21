@@ -35,4 +35,9 @@ export const es = {
     'No se pudieron guardar los cuadros de texto de anotación de la página {pages}',
   inkMarginSkipped: 'No se pudieron guardar los cambios de margen de la página {pages}',
   inkMoveSkipped: 'No se pudieron guardar los movimientos de anotaciones de la página {pages}',
+  inkTextEdit: 'Editar texto',
+  inkTextBoxReplied:
+    'Un cuadro de texto con respuestas no puede cambiar de texto ni de formato. Solo se puede mover o eliminar.',
+  inkTextBoxTarget: 'Clic para seleccionar · arrastra para mover · doble clic para editar el texto',
+  inkTextBoxResize: 'Arrastra para cambiar el ancho del cuadro',
 } satisfies Record<keyof typeof zh, string>

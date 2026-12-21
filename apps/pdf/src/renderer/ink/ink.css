@@ -217,3 +217,26 @@
   resize: none;
   overflow: hidden;
 }
+
+/* an annotation text box opened again: it covers the box it replaces and wraps at its width */
+.pdf-ink-textarea.is-edit {
+  background: var(--surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* pending and saved text boxes: pick, drag, double click to edit */
+.pdf-ink-text-hit {
+  fill: transparent;
+  pointer-events: all;
+  cursor: move;
+}
+
+/* the right edge of a picked text box: drag to change its width */
+.pdf-ink-text-handle {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  pointer-events: all;
+  cursor: ew-resize;
+}

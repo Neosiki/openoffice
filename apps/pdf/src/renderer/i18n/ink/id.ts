@@ -35,4 +35,10 @@ export const id = {
   inkTextBoxSkipped: 'Kotak teks anotasi di halaman {pages} tidak dapat disimpan',
   inkMarginSkipped: 'Perubahan margin di halaman {pages} tidak dapat disimpan',
   inkMoveSkipped: 'Pemindahan anotasi di halaman {pages} tidak dapat disimpan',
+  inkTextEdit: 'Edit teks',
+  inkTextBoxReplied:
+    'Kotak teks yang memiliki balasan tidak dapat diubah teks atau formatnya. Kotak itu hanya bisa dipindahkan atau dihapus.',
+  inkTextBoxTarget:
+    'Klik untuk memilih · seret untuk memindahkan · klik dua kali untuk mengedit teks',
+  inkTextBoxResize: 'Seret untuk mengubah lebar kotak',
 } satisfies Record<keyof typeof zh, string>

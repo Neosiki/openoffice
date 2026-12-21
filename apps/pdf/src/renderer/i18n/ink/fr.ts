@@ -36,4 +36,10 @@ export const fr = {
     'Les zones de texte d’annotation de la page {pages} n’ont pas pu être enregistrées',
   inkMarginSkipped: 'Les changements de marge de la page {pages} n’ont pas pu être enregistrés',
   inkMoveSkipped: 'Les déplacements d’annotations de la page {pages} n’ont pas pu être enregistrés',
+  inkTextEdit: 'Modifier le texte',
+  inkTextBoxReplied:
+    'Une zone de texte avec des réponses ne peut pas changer de texte ni de style. Vous pouvez seulement la déplacer ou la supprimer.',
+  inkTextBoxTarget:
+    'Cliquer pour sélectionner · glisser pour déplacer · double-cliquer pour modifier le texte',
+  inkTextBoxResize: 'Faire glisser pour changer la largeur de la zone',
 } satisfies Record<keyof typeof zh, string>

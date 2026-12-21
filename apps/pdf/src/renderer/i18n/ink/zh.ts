@@ -29,4 +29,8 @@ export const zh = {
   inkTextBoxSkipped: '第 {pages} 页的注释文本框无法保存',
   inkMarginSkipped: '第 {pages} 页的页边距更改无法保存',
   inkMoveSkipped: '第 {pages} 页的注释移动无法保存',
+  inkTextEdit: '编辑文字',
+  inkTextBoxReplied: '带回复的文本框无法修改文字和格式，只能移动或删除。',
+  inkTextBoxTarget: '单击选择 · 拖动移动 · 双击编辑文字',
+  inkTextBoxResize: '拖动以更改文本框宽度',
 }

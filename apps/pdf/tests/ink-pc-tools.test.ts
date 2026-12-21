@@ -10,7 +10,12 @@ import { savedAnnotsInUse, type EditSnapshot } from '../src/renderer/edit-state'
 import type { LocalDrawing } from '../src/renderer/DrawLayer'
 import type { LocalMarkup } from '../src/renderer/annotations'
 import type { DrawingInput, SavePdfResult } from '../src/shared/ipc'
-import type { SavedInkRead, SavedShapeRead, SavedFreeTextRead } from '../src/shared/saved-annots'
+import type {
+  SavedEditableAnnot,
+  SavedInkRead,
+  SavedShapeRead,
+  SavedFreeTextRead,
+} from '../src/shared/saved-annots'
 import type { PageGeom } from '../src/shared/page-geom'
 import {
   buildInkStroke,
@@ -21,7 +26,20 @@ import {
 } from '../src/renderer/ink/ink-stroke'
 import { groupInkForSave, recordInkTiming } from '../src/renderer/ink/ink-group'
 import { planErase, type EraseContext } from '../src/renderer/ink/ink-erase'
-import { buildFreeText, freeTextBox } from '../src/renderer/ink/ink-text'
+import {
+  buildFreeText,
+  freeTextBox,
+  freeTextBoxWithWidth,
+  freeTextLines,
+  freeTextViewBox,
+  type FreeTextDrawing,
+} from '../src/renderer/ink/ink-text'
+import {
+  editTextBoxOps,
+  moveTextBoxOps,
+  savedTextStyle,
+  textBoxesOnPage,
+} from '../src/renderer/ink/ink-textbox'
 import { inkSaveNotices, OncePerDocument } from '../src/renderer/ink/ink-notices'
 import {
   DEFAULT_INK_PREFS,
@@ -600,5 +618,158 @@ describe('annotation panel', () => {
       text: 'one\ntwo',
       memo: 'one\ntwo\nthree',
     })
+  })
+})
+
+describe('editing annotation text boxes', () => {
+  const ours: SavedFreeTextRead = {
+    ...savedBox,
+    objNum: 31,
+    text: 'saved box',
+    ours: { font: 'times', bold: true, fontSize: 16, color: [0.84, 0.16, 0.16] },
+    authorRaw: 'Lee',
+    creationDateRaw: "D:20260301000000+09'00'",
+  }
+  const pendingBox: LocalDrawing = {
+    id: 'f1',
+    input: {
+      kind: 'freetext',
+      pageIndex: 0,
+      rect: [10, 10, 110, 40],
+      text: 'pending',
+      fontSize: 12,
+      color: [0, 0, 0],
+      bold: false,
+      font: 'arial',
+    },
+  }
+
+  const items = (state: EditSnapshot, saved: SavedEditableAnnot[] = [savedBox, ours]) =>
+    textBoxesOnPage({
+      pageIndex: 0,
+      drawings: state.drawings,
+      savedAnnots: saved,
+      annotDeletes: state.annotDeletes,
+      annotMoves: state.annotMoves ?? [],
+    })
+
+  it('lists pending and saved boxes with the style they are shown in', () => {
+    const list = items({ ...empty(), drawings: [pendingBox] })
+    expect(list.map((i) => i.key)).toEqual(['Pf1', 'S30', 'S31'])
+    expect(list[1]!.style).toEqual({ font: 'arial', fontSize: 12, bold: false, color: [0, 0, 0] })
+    expect(list[2]!.style).toEqual(ours.ours)
+    expect(savedTextStyle({ ...savedBox, da: { fontSize: null, color: null } }).fontSize).toBe(12)
+  })
+
+  it('moves a pending box in place and a saved one with an in-place move', () => {
+    let state: EditSnapshot = { ...empty(), drawings: [pendingBox] }
+    const [pending, saved] = items(state)
+    expect(moveTextBoxOps(pending!, 5, -3)).toEqual([
+      { op: 'moveDrawing', id: 'f1', dx: 5, dy: -3 },
+    ])
+    let r = run(state, moveTextBoxOps(saved!, 5, -3))
+    expect(r.plan.failures).toEqual([])
+    state = r.state
+    expect(state.annotMoves).toHaveLength(1)
+    // moved again: the pending move is replaced by the new total
+    const moved = items(state).find((i) => i.key === 'S30')!
+    expect(moved.rect).toEqual([5, 497, 205, 557])
+    expect(moved.drawnByLayer).toBe(true)
+    r = run(state, moveTextBoxOps(moved, 1, 1))
+    expect(r.plan.failures).toEqual([])
+    expect(r.state.annotMoves).toEqual([
+      expect.objectContaining({ dx: 6, dy: -2, annot: expect.objectContaining({ objNum: 30 }) }),
+    ])
+  })
+
+  it('patches a pending box’s text, style and box', () => {
+    const state: EditSnapshot = { ...empty(), drawings: [pendingBox] }
+    const [pending] = items(state)
+    const edit = editTextBoxOps(pending!, {
+      text: 'changed\n',
+      rect: [10, 0, 80, 40],
+      style: { font: 'courier', fontSize: 18, bold: true, color: [0, 0, 1] },
+    })
+    const { plan, state: next } = run(state, edit.ops)
+    expect(plan.failures).toEqual([])
+    expect(next.drawings[0]!.input).toMatchObject({
+      text: 'changed',
+      rect: [10, 0, 80, 40],
+      font: 'courier',
+      fontSize: 18,
+      bold: true,
+      color: [0, 0, 1],
+    })
+  })
+
+  it('rewrites a saved box keeping its author and date, after dropping its pending move', () => {
+    let state = run(empty(), moveTextBoxOps(items(empty())[0]!, 0, 10)).state
+    const ourItem = items(state).find((i) => i.key === 'S31')!
+    const own = editTextBoxOps(ourItem, { text: 'new', rect: [0, 0, 50, 20], style: ourItem.style })
+    expect(own.redrawsOthers).toBe(false)
+    let r = run(state, own.ops)
+    expect(r.plan.failures).toEqual([])
+    const box = r.state.drawings[0]!.input as FreeTextDrawing
+    expect(box).toMatchObject({ text: 'new', authorRaw: 'Lee', font: 'times' })
+    expect(box.creationDateRaw).toBe("D:20260301000000+09'00'")
+
+    const movedOther = items(state).find((i) => i.key === 'S30')!
+    const other = editTextBoxOps(movedOther, {
+      text: 'hello there',
+      rect: movedOther.rect,
+      style: movedOther.style,
+    })
+    expect(other.redrawsOthers).toBe(true)
+    expect(other.ops.map((o) => o.op)).toEqual(['clearSavedAnnotMove', 'rewriteSavedAnnot'])
+    r = run(state, other.ops)
+    expect(r.plan.failures).toEqual([])
+    expect(r.state.annotMoves).toEqual([])
+    state = r.state
+    // the saved box is now held by its rewrite and shows as the pending replacement
+    expect(items(state).map((i) => i.key)).toEqual([`P${state.drawings[0]!.id}`, 'S31'])
+  })
+
+  it('refuses to rewrite a box with replies and deletes a box whose text is emptied', () => {
+    const [, replied] = items(empty(), [
+      { ...savedBox, objNum: 33 },
+      { ...ours, hasReplies: true },
+    ])
+    expect(
+      editTextBoxOps(replied!, { text: 'x', rect: replied!.rect, style: replied!.style }),
+    ).toEqual({ ops: [], redrawsOthers: false, refused: 'has-replies' })
+    const [saved] = items(empty())
+    expect(
+      editTextBoxOps(saved!, { text: '  ', rect: saved!.rect, style: saved!.style }).ops,
+    ).toEqual([
+      {
+        op: 'deleteSavedAnnot',
+        annot: {
+          pageIndex: 0,
+          objNum: 30,
+          type: 'freetext',
+          rect: [0, 500, 200, 560],
+          contents: 'hello',
+        },
+      },
+    ])
+  })
+
+  it('lays the text out like the save and sizes the box from a width', () => {
+    const measure = (s: string) => s.length * 6
+    expect(freeTextLines('aaaa bbbb cccc\n\ndd', 50, measure)).toEqual([
+      'aaaa',
+      'bbbb',
+      'cccc',
+      '',
+      'dd',
+    ])
+    const r = freeTextBoxWithWidth({ at: [100, 100], width: 80, lineCount: 3, fontSize: 10, geom })
+    expect(r[2] - r[0]).toBeCloseTo(80)
+    expect(r[3] - r[1]).toBeCloseTo(3 * 12 + 4)
+    expect(r[3]).toBeCloseTo(700)
+    const back = freeTextViewBox(r, geom)
+    expect(back.x).toBeCloseTo(100)
+    expect(back.y).toBeCloseTo(100)
+    expect(back.widthPt).toBeCloseTo(80)
   })
 })

@@ -33,4 +33,9 @@ export const cs = {
   inkTextBoxSkipped: 'Textová pole poznámek na stránce {pages} nebylo možné uložit',
   inkMarginSkipped: 'Změny okrajů na stránce {pages} nebylo možné uložit',
   inkMoveSkipped: 'Přesunutí poznámek na stránce {pages} nebylo možné uložit',
+  inkTextEdit: 'Upravit text',
+  inkTextBoxReplied:
+    'U textového pole s odpověďmi nelze měnit text ani formát. Lze ho jen přesunout nebo smazat.',
+  inkTextBoxTarget: 'Kliknutím vyberete · přetažením přesunete · dvojklikem upravíte text',
+  inkTextBoxResize: 'Přetažením změníte šířku pole',
 } satisfies Record<keyof typeof zh, string>

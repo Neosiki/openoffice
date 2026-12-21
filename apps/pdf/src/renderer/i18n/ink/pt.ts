@@ -34,4 +34,10 @@ export const pt = {
   inkTextBoxSkipped: 'Não foi possível salvar as caixas de texto de anotação na página {pages}',
   inkMarginSkipped: 'Não foi possível salvar as alterações de margem na página {pages}',
   inkMoveSkipped: 'Não foi possível salvar a movimentação de anotações na página {pages}',
+  inkTextEdit: 'Editar texto',
+  inkTextBoxReplied:
+    'Uma caixa de texto com respostas não pode ter o texto ou o formato alterados. Só é possível movê-la ou excluí-la.',
+  inkTextBoxTarget:
+    'Clique para selecionar · arraste para mover · clique duas vezes para editar o texto',
+  inkTextBoxResize: 'Arraste para alterar a largura da caixa',
 } satisfies Record<keyof typeof zh, string>

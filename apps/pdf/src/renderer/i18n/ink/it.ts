@@ -36,4 +36,10 @@ export const it = {
     'Non è stato possibile salvare le caselle di testo di annotazione a pagina {pages}',
   inkMarginSkipped: 'Non è stato possibile salvare le modifiche dei margini a pagina {pages}',
   inkMoveSkipped: 'Non è stato possibile salvare lo spostamento delle annotazioni a pagina {pages}',
+  inkTextEdit: 'Modifica testo',
+  inkTextBoxReplied:
+    'Una casella di testo con risposte non può cambiare testo o formato. Puoi solo spostarla o eliminarla.',
+  inkTextBoxTarget:
+    'Clic per selezionare · trascina per spostare · doppio clic per modificare il testo',
+  inkTextBoxResize: 'Trascina per cambiare la larghezza della casella',
 } satisfies Record<keyof typeof zh, string>
