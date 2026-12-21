@@ -783,6 +783,7 @@ export function AiPanel({ host, filePath, onCollapse }: ImageAiPanelProps): Reac
     ])
     loopRef.current = new AgentLoop({
       transport: transportRef.current,
+      sentWithDocument: true,
       toolsAllowed: () =>
         settingsRef.current ? localModelCapabilities(settingsRef.current).tools !== false : true,
       skill: composed,
