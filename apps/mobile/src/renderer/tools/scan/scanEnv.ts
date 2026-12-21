@@ -11,6 +11,7 @@ import type {
   ScanDraftRecognizeResult,
   ScanDraftRenderedPage,
   ScanDraftSourceImage,
+  ScanDraftSummary,
   ScanDraftThumbnail,
   ScanImportImagePayload,
   ScanImportImageResult,
@@ -35,8 +36,12 @@ import type {
 /** Recorded in `prefs.tipsSeen` once the user accepts Android's first-use ML Kit notice. */
 export const SCAN_MLKIT_NOTICE_TIP_ID = 'scanMlKitNotice:v1'
 
+/** Recorded in `prefs.tipsSeen` when the user declines Android's first-use ML Kit notice. */
+export const SCAN_MLKIT_DECLINED_TIP_ID = 'scanMlKitNoticeDeclined:v1'
+
 export type ScanPhase =
   | 'checking'
+  | 'home'
   | 'notice'
   | 'scanning'
   | 'unavailable'
@@ -91,7 +96,8 @@ export interface ScanEnv {
       readonly mode: 'save' | 'share'
     },
   ) => Promise<{ name: string }>
-  // Persistent scan draft bridge overrides (T3/T4)
+  // Persistent scan draft bridge overrides (T3/T4/T6)
+  readonly listDrafts?: (host: HomeHost) => Promise<ScanDraftSummary[]>
   readonly openDraft?: (
     host: HomeHost,
     draftId: string,
@@ -170,11 +176,16 @@ export interface ScanEnv {
   ) => Promise<ScanDraftRecognizeResult>
   readonly deleteDraft?: (host: HomeHost, draftId: string) => Promise<{ ok: boolean }>
   readonly onFocusExistingDraft?: (draftId: string) => void
+  /** Book camera launch slot wired by T14 (tested in T6 with `bookCameraReady`). */
+  readonly onScanBook?: (options: { readonly mlKitBypassed: boolean }) => void
+  /** Test override for the scan home [Book] visibility gate. */
+  readonly bookCameraReady?: boolean
   readonly buildOutput?: (options: ScanBuildOptions) => Promise<ScanBuildOutcome>
   readonly pickPhotos?: () => Promise<readonly File[] | null>
   readonly initialPhase?: ScanPhase
   readonly initialCapability?: ScanCapability
   readonly initialDraft?: ScanDraftDetail
+  readonly initialDrafts?: readonly ScanDraftSummary[]
   readonly initialPages?: readonly ScanReviewPage[]
   readonly initialResults?: readonly ScanResultFile[]
   readonly initialFallback?: ScanFallbackKind

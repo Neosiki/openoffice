@@ -6,6 +6,23 @@
  */
 
 const openDraftFocusHandlers = new Map<string, () => void>()
+let activeScanFlowCount = 0
+
+/** Registers a mounted ScanFlow instance so incoming shortcuts avoid opening a second copy. */
+export function registerActiveScanFlow(): () => void {
+  activeScanFlowCount += 1
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    activeScanFlowCount = Math.max(0, activeScanFlowCount - 1)
+  }
+}
+
+/** Returns true while any ScanFlow screen is currently mounted. */
+export function isAnyScanFlowOpen(): boolean {
+  return activeScanFlowCount > 0
+}
 
 /** Registers a focus callback for an open draft and returns its cleanup function. */
 export function registerOpenScanDraft(draftId: string, onFocus: () => void): () => void {
@@ -33,4 +50,5 @@ export function isScanDraftRegistered(draftId: string): boolean {
 /** Clears the registry between unit tests. */
 export function resetOpenScanDraftRegistryForTest(): void {
   openDraftFocusHandlers.clear()
+  activeScanFlowCount = 0
 }
