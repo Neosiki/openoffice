@@ -124,7 +124,8 @@ function joined(places) {
 
 /**
  * The jumps of the captured time against the note's time, in milliseconds, and `unread`: where no
- * tone was found, so that nothing can be said about it.
+ * tone was found, so that nothing can be said about it. `doubtful`: a jump that the last window
+ * shows and no window after it agrees with.
  */
 export function measure(samples) {
   const period = PERIOD_S * 1000
@@ -155,19 +156,24 @@ export function measure(samples) {
       ;[ahead, maybe] = [now, null]
     }
   }
-  // No window after it agrees. A short piece between holes there can be read whole periods of the tone
-  // off (seen at the end of a recording: 16 and 20 ms, 9 and 11 periods): nothing can be said of it.
-  if (maybe) unread.push({ fromMs: maybe.noteMs, toMs: maybe.noteMs + WINDOW_MS })
+  const doubtful = []
+  if (maybe) doubtful.push({ atMs: maybe.noteMs, missingMs: apart(maybe.ahead, ahead) })
   const read = Math.floor(samples.length / WINDOW) * WINDOW_MS
   const end = (samples.length * 1000) / RATE
   if (end > read) skipped(read, end)
-  return { jumps, unread: joined(unread) }
+  return { jumps, unread: joined(unread), doubtful }
 }
 
 /** A hole is found within this time of the place that session.json has for it. */
 const NEAR_MS = 500
 /** One window lies over a small hole. More than that without the tone is no sound to measure. */
 const OVER_HOLE_MS = 2 * WINDOW_MS
+/**
+ * The last window, over small holes that are written down and with no window after it to agree, was
+ * read 16 and 20 ms off where the clock showed just those gaps missing. Up to this much off there it
+ * is taken for not readable. More is told, and so is any jump there without a gap written in it.
+ */
+const MAX_LAST_OFF_MS = 30
 
 /**
  * Holds the gaps of the session against the jumps. Those that lie close together show as one jump, so
@@ -175,14 +181,21 @@ const OVER_HOLE_MS = 2 * WINDOW_MS
  * periods of the tone cannot be told apart. `wrong` are the places where that is not so, `unread`
  * what could not be measured: a gap with nothing to measure behind it is not found there.
  */
-export function compare(session, { jumps, unread }) {
+export function compare(session, { jumps, unread, doubtful = [] }) {
   const period = PERIOD_S * 1000
   const places = []
   const marks = [
     ...session.gaps.map((gap) => ({ atMs: gap.atMs, writtenMs: gap.lengthMs, foundMs: 0 })),
     ...jumps.map((jump) => ({ atMs: jump.atMs, writtenMs: 0, foundMs: jump.missingMs })),
+    ...doubtful.map((jump) => ({
+      atMs: jump.atMs,
+      writtenMs: 0,
+      foundMs: jump.missingMs,
+      last: true,
+    })),
   ].sort((a, b) => a.atMs - b.atMs)
-  for (const { atMs, writtenMs, foundMs } of marks) {
+  const lastWindow = new Map()
+  for (const { atMs, writtenMs, foundMs, last } of marks) {
     let place = places.at(-1)
     if (!place || atMs - place.untilMs > NEAR_MS) {
       place = { atMs, untilMs: atMs, writtenMs: 0, foundMs: 0 }
@@ -191,6 +204,7 @@ export function compare(session, { jumps, unread }) {
     place.untilMs = atMs
     place.writtenMs += writtenMs
     place.foundMs += foundMs
+    if (last) lastWindow.set(place, atMs)
   }
   const isAsWritten = ({ writtenMs, foundMs }) => {
     const apart = Math.abs(writtenMs - foundMs) % period
@@ -204,8 +218,17 @@ export function compare(session, { jumps, unread }) {
     foundMs === 0 &&
     (untilMs > session.durationMs - WINDOW_MS ||
       dark.some(({ fromMs, toMs }) => untilMs >= fromMs - OVER_HOLE_MS && untilMs <= toMs))
-  const wrong = places.filter((place) => !isAsWritten(place) && !isUnread(place))
-  return { places, wrong, unread: dark }
+  const misread = (place) => {
+    const from = lastWindow.get(place)
+    if (from === undefined) return false
+    const holes = session.gaps.some(({ atMs }) => atMs >= from && atMs < from + WINDOW_MS)
+    const apart = (((place.foundMs - place.writtenMs) % period) + period) % period
+    const off = Math.min(apart, period - apart)
+    return holes && off <= MAX_LAST_OFF_MS
+  }
+  const wrong = places.filter((place) => !isAsWritten(place) && !isUnread(place) && !misread(place))
+  const doubted = places.filter((place) => !isAsWritten(place) && misread(place))
+  return { places, wrong, unread: dark, doubted }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
