@@ -3,11 +3,21 @@
  * so `tools/scan/index.ts` can lazily code-split `ScanFlow.tsx`.
  */
 import type {
+  ScanBatchPageOp,
   ScanCapability,
+  ScanDraftDetail,
+  ScanDraftMutationResult,
+  ScanDraftOpenResult,
+  ScanDraftRecognizeResult,
+  ScanDraftRenderedPage,
+  ScanDraftSourceImage,
+  ScanDraftThumbnail,
   ScanImportImagePayload,
   ScanImportImageResult,
   ScanLaunchResult,
   ScanOcrLine,
+  ScanPageSettingsPatch,
+  ScanQuality,
   ScanResultPayload,
   ScanStagedPageResult,
   ScanZipPageEntry,
@@ -26,7 +36,14 @@ import type {
 export const SCAN_MLKIT_NOTICE_TIP_ID = 'scanMlKitNotice:v1'
 
 export type ScanPhase =
-  'checking' | 'notice' | 'scanning' | 'unavailable' | 'review' | 'processing' | 'result'
+  | 'checking'
+  | 'notice'
+  | 'scanning'
+  | 'unavailable'
+  | 'draft-error'
+  | 'review'
+  | 'processing'
+  | 'result'
 
 /** Test / preview dependency injection hooks for ScanFlow. */
 export interface ScanEnv {
@@ -74,10 +91,90 @@ export interface ScanEnv {
       readonly mode: 'save' | 'share'
     },
   ) => Promise<{ name: string }>
+  // Persistent scan draft bridge overrides (T3/T4)
+  readonly openDraft?: (
+    host: HomeHost,
+    draftId: string,
+    options?: { readonly ownerId?: string },
+  ) => Promise<ScanDraftOpenResult>
+  readonly closeDraft?: (
+    host: HomeHost,
+    draftId: string,
+    options?: { readonly lockToken?: string },
+  ) => Promise<{ ok: boolean }>
+  readonly renameDraft?: (host: HomeHost, draftId: string, name: string) => Promise<ScanDraftDetail>
+  readonly addSessionPagesToDraft?: (
+    host: HomeHost,
+    payload: {
+      readonly draftId?: string
+      readonly sessionId: string
+      readonly pageIds: readonly string[]
+      readonly defaultName?: string
+      readonly hidden?: boolean
+    },
+  ) => Promise<ScanDraftMutationResult>
+  readonly addPhotoToDraft?: (
+    host: HomeHost,
+    payload: {
+      readonly draftId?: string
+      readonly bytes: Uint8Array
+      readonly defaultName?: string
+      readonly hidden?: boolean
+      readonly detectQuad?: boolean
+    },
+  ) => Promise<ScanDraftMutationResult>
+  readonly updatePageSettings?: (
+    host: HomeHost,
+    draftId: string,
+    pageId: string,
+    patch: ScanPageSettingsPatch,
+  ) => Promise<ScanDraftDetail>
+  readonly batchUpdatePages?: (
+    host: HomeHost,
+    draftId: string,
+    pageIds: readonly string[],
+    op: ScanBatchPageOp,
+  ) => Promise<ScanDraftDetail>
+  readonly reorderPages?: (
+    host: HomeHost,
+    draftId: string,
+    pageIds: readonly string[],
+  ) => Promise<ScanDraftDetail>
+  readonly deletePages?: (
+    host: HomeHost,
+    draftId: string,
+    pageIds: readonly string[],
+  ) => Promise<ScanDraftDetail>
+  readonly renderDraftPage?: (
+    host: HomeHost,
+    draftId: string,
+    pageId: string,
+    quality?: ScanQuality,
+  ) => Promise<ScanDraftRenderedPage>
+  readonly readDraftSource?: (
+    host: HomeHost,
+    draftId: string,
+    sourceId: string,
+  ) => Promise<ScanDraftSourceImage>
+  readonly thumbnailDraftPage?: (
+    host: HomeHost,
+    draftId: string,
+    pageId: string,
+    maxLongSide?: number,
+  ) => Promise<ScanDraftThumbnail>
+  readonly recognizeDraftPage?: (
+    host: HomeHost,
+    draftId: string,
+    pageId: string,
+    preferredLangs?: readonly string[],
+  ) => Promise<ScanDraftRecognizeResult>
+  readonly deleteDraft?: (host: HomeHost, draftId: string) => Promise<{ ok: boolean }>
+  readonly onFocusExistingDraft?: (draftId: string) => void
   readonly buildOutput?: (options: ScanBuildOptions) => Promise<ScanBuildOutcome>
   readonly pickPhotos?: () => Promise<readonly File[] | null>
   readonly initialPhase?: ScanPhase
   readonly initialCapability?: ScanCapability
+  readonly initialDraft?: ScanDraftDetail
   readonly initialPages?: readonly ScanReviewPage[]
   readonly initialResults?: readonly ScanResultFile[]
   readonly initialFallback?: ScanFallbackKind
@@ -91,6 +188,8 @@ export interface ScanEnv {
 export interface ScanFlowProps {
   readonly host: HomeHost
   readonly onClose: () => void
+  /** Optional persistent draft ID to open directly into the review stage (used by T6). */
+  readonly initialDraftId?: string
 }
 
 const ScanEnvContext = createContext<ScanEnv>({})

@@ -1,33 +1,54 @@
 /**
- * Full-screen Document Scan layer (mobile v2 track V2, design doc 3.2).
+ * Full-screen Document Scan layer (mobile v2 track V2, persistent draft architecture).
  *
- * Orchestrates capability check -> optional Android first-use ML Kit notice -> OS document
- * scanner (or photo import fallback) -> review & output options -> processing (on-device OCR
- * + PDF/JPEG/text creation with screen kept awake) -> result sheet, with every layer wired to
- * `useBackLayer` and immediate temporary-session cleanup on close.
+ * Organized into three clear stages so follow-up tracks plug in cleanly:
+ *   1. Start stage (capability check -> Android ML Kit notice / OS scanner / photo import;
+ *      T6 plugs the scan home & draft list here)
+ *   2. Review stage (persistent draft editing: drag reorder, multi-select batch ops, full-screen
+ *      page editor with re-crop/fine-rotation/look/reset, flag badges, damaged-page handling;
+ *      T14 plugs book camera & book source settings here)
+ *   3. Processing & Result stage (on-device OCR cache + output build + result sheet;
+ *      T5 plugs output settings, recent name chips, copy-all, AI action, and post-export delete)
  */
 import {
+  addPhotoToScanDraft,
+  addSessionPagesToScanDraft,
+  batchUpdateScanDraftPages,
   checkScanCapability,
+  closeScanDraft,
+  deleteScanDraft,
+  deleteScanDraftPages,
   discardScanSession,
-  exportScanPagesZip,
-  importScanImage,
+  isScanDraftAlreadyOpenError,
+  isScanDraftCorruptError,
+  isScanDraftUnsupportedVersionError,
   isScanOfflineModelError,
   isScanUnsupportedError,
   launchDocumentScanner,
-  readScanPage,
-  recognizeScanPageText,
-  saveScanPageCopy,
+  openScanDraft,
+  readScanDraftSource,
+  recognizeScanDraftPage,
+  renderScanDraftPage,
+  renameScanDraft,
+  reorderScanDraftPages,
   saveScanResultCopy,
-  shareScanPage,
   shareScanResult,
-  stageScanJpegOutput,
+  thumbnailScanDraftPage,
+  updateScanDraftPageSettings,
   type ScanCapability,
+  type ScanDraftDetail,
+  type ScanDraftPage,
+  type ScanDraftSource,
+  type ScanLook,
+  type ScanPageSettingsPatch,
+  type ScanRotation90,
 } from '@genoffice/mobile-bridge/scan'
 import { bytesToBase64 } from '@genoffice/mobile-bridge/pdf-tools'
 import { isMobileCommandError, type MobileDocFormat } from '@genoffice/mobile-bridge/transport'
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { IconBack } from '../../components/MobileIcons'
-import { Button, IconButton, LinearProgress, Spinner, iconPx } from '../../ds'
+import { ScanWarningIcon } from '../../components/icons/scanReview'
+import { Button, EmptyState, IconButton, LinearProgress, Spinner, iconPx } from '../../ds'
 import type { HomeHost } from '../../home/homeHost'
 import { useKeepScreenOn } from '../../home/keepScreenOn'
 import { getHomePrefs, updateHomePrefs } from '../../home/prefsStore'
@@ -36,19 +57,19 @@ import { useBackLayer } from '../../shell/backStack'
 import { useEditorOpens } from '../env'
 import { readScanImageInfo } from '../engine/scanOps'
 import { ConfirmDialog } from '../flow/ConfirmDialog'
+import { focusOpenScanDraft, registerOpenScanDraft } from './draftLockRegistry'
 import { ScanNoticeSheet } from './ScanNoticeSheet'
+import { ScanPageEditor } from './ScanPageEditor'
 import { ScanResultSheet } from './ScanResultSheet'
 import { ScanReviewStep } from './ScanReviewStep'
 import { ScanUnavailableView, type ScanFallbackKind } from './ScanUnavailableView'
 import {
   buildScanOutput,
   defaultScanBaseName,
-  sanitizeBaseName,
   zipScanFiles,
   type ScanOutputFormat,
   type ScanResultFile,
   type ScanReviewPage,
-  type ScanRotation,
 } from './scanEngine'
 import { SCAN_MLKIT_NOTICE_TIP_ID, useScanEnv, type ScanFlowProps, type ScanPhase } from './scanEnv'
 import './scan.css'
@@ -62,10 +83,11 @@ type HostWithCopy = HomeHost & {
 }
 
 type ConfirmState =
-  | { readonly kind: 'stop' }
-  | { readonly kind: 'discard-close' }
-  | { readonly kind: 'discard-open'; readonly index: number }
-  | { readonly kind: 'offline-ocr' }
+  { readonly kind: 'stop' } | { readonly kind: 'discard-draft' } | { readonly kind: 'offline-ocr' }
+
+type DraftErrorKind = 'unsupportedVersion' | 'corrupt'
+
+let nextOwnerSeq = 1
 
 const isCancelled = (err: unknown) => isMobileCommandError(err) && err.code === 'USER_CANCELLED'
 const isPermissionDenied = (err: unknown) =>
@@ -95,6 +117,21 @@ function preferredOcrLangsFor(uiLang: string): string[] {
   return langs
 }
 
+function isSupportedNativeImageBytes(bytes: Uint8Array): boolean {
+  const isJpeg = bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xd8
+  const isPng =
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  return isJpeg || isPng
+}
+
+/**
+ * Normalizes a picked image file to JPEG (used by photo helpers and non-JPEG/PNG conversion).
+ * Preserved as a named export for compatibility with existing photo-orientation tests.
+ */
 export async function prepareImportedPhoto(
   file: File,
 ): Promise<{ bytes: Uint8Array; width: number; height: number; thumbBase64: string }> {
@@ -155,8 +192,15 @@ export async function prepareImportedPhoto(
   }
 }
 
-function nextRotation(rot: ScanRotation): ScanRotation {
-  return ((rot + 90) % 360) as ScanRotation
+async function readOriginalPhotoBytes(file: File): Promise<Uint8Array> {
+  const raw = new Uint8Array(await file.arrayBuffer())
+  if (isSupportedNativeImageBytes(raw)) return raw
+  const converted = await prepareImportedPhoto(file)
+  return converted.bytes
+}
+
+function nextRotation90(rot: ScanRotation90): ScanRotation90 {
+  return ((rot + 90) % 360) as ScanRotation90
 }
 
 function formatOfResultFile(file: ScanResultFile): MobileDocFormat | null {
@@ -166,12 +210,91 @@ function formatOfResultFile(file: ScanResultFile): MobileDocFormat | null {
   return null
 }
 
-export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
+function pageRenderSignature(page: ScanDraftPage, source: ScanDraftSource | undefined): string {
+  return JSON.stringify([
+    page.id,
+    page.settings.part,
+    page.settings.quad ?? null,
+    page.settings.fineRotation,
+    page.settings.rotation90,
+    page.settings.look,
+    source?.settings ?? null,
+  ])
+}
+
+function bytesToImageUrl(bytes: Uint8Array, mime: string): { url: string; revoke?: () => void } {
+  if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    const copy = new Uint8Array(bytes.byteLength)
+    copy.set(bytes)
+    const blob = new Blob([copy], { type: mime })
+    const url = URL.createObjectURL(blob)
+    return { url, revoke: () => URL.revokeObjectURL(url) }
+  }
+  return { url: `data:${mime};base64,${bytesToBase64(bytes)}` }
+}
+
+/** Synthesizes a minimal in-memory draft when a test supplies legacy `initialPages`. */
+function draftFromLegacyPages(pages: readonly ScanReviewPage[], name: string): ScanDraftDetail {
+  const sources: ScanDraftSource[] = pages.map((p) => ({
+    id: `src-${p.id}`,
+    file: `${p.id}.jpg`,
+    sha256: `legacy-${p.id}`,
+    origin: 'document-scanner',
+    settings: {
+      formatVersion: 1,
+      kind: 'document',
+      layout: 'single',
+      split: null,
+      finger: false,
+      order: 'left-first',
+    },
+    diagnostics: {
+      dewarpFailed: false,
+      splitFailed: false,
+      fingerOverText: false,
+      possibleDuplicate: false,
+      width: p.width,
+      height: p.height,
+    },
+  }))
+  const draftPages: ScanDraftPage[] = pages.map((p) => ({
+    id: p.pageId,
+    sourceId: `src-${p.id}`,
+    part: 'whole',
+    settings: {
+      formatVersion: 1,
+      part: 'whole',
+      quad: null,
+      fineRotation: 0,
+      rotation90: p.rotation,
+      look: 'original',
+    },
+    flags: [],
+    damaged: false,
+    width: p.width,
+    height: p.height,
+  }))
+  return {
+    id: 'legacy-preview-draft',
+    formatVersion: 1,
+    name,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    hidden: false,
+    sources,
+    pages: draftPages,
+    hasDamagedPages: false,
+    damagedPageIds: [],
+  }
+}
+
+export default function ScanFlowScreen({ host, onClose, initialDraftId }: ScanFlowProps) {
   const { t, lang } = useMobileLocale()
   const env = useScanEnv()
   const editorOpens = useEditorOpens()
   const copyHost = host as HostWithCopy
 
+  const ownerIdRef = useRef(`scan-flow-${nextOwnerSeq++}`)
   const mountedRef = useRef(true)
   const closedRef = useRef(false)
   const hostRef = useRef(host)
@@ -183,21 +306,49 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
   const tRef = useRef(t)
   tRef.current = t
 
-  const sessionIdRef = useRef<string | null>(null)
-  const nextPageKeyRef = useRef(1)
+  const lockTokenRef = useRef<string | null>(null)
+  const draftIdRef = useRef<string | null>(env.initialDraft?.id ?? null)
   const abortRef = useRef<AbortController | null>(null)
   const photoInputRef = useRef<HTMLInputElement | null>(null)
   const pendingPhotoModeRef = useRef<{ bypassMlKit: boolean } | null>(null)
+  const renameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const initialDefaultName = useMemo(
+    () => env.initialDraft?.name ?? defaultScanBaseName(t('scanDefaultNamePrefix')),
+    // Computed once for initial state; subsequent draft opens replace fileName.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
 
   const [phase, setPhase] = useState<ScanPhase>(env.initialPhase ?? 'checking')
   const [capability, setCapability] = useState<ScanCapability | null>(env.initialCapability ?? null)
   const [fallbackReason, setFallbackReason] = useState<ScanFallbackKind>(
     env.initialFallback ?? 'unsupportedPlatform',
   )
+  const [draftErrorKind, setDraftErrorKind] = useState<DraftErrorKind | null>(null)
   const [mlKitBypassed, setMlKitBypassed] = useState(false)
-  const [pages, setPages] = useState<readonly ScanReviewPage[]>(env.initialPages ?? [])
+  const [draft, setDraft] = useState<ScanDraftDetail | null>(() => {
+    if (env.initialDraft) return env.initialDraft
+    if (env.initialPages) return draftFromLegacyPages(env.initialPages, initialDefaultName)
+    return null
+  })
+  const [thumbCache, setThumbCache] = useState<Readonly<Record<string, string>>>(() => {
+    if (!env.initialPages) return {}
+    const initial: Record<string, string> = {}
+    for (const p of env.initialPages) {
+      if (p.thumbBase64) initial[p.pageId] = p.thumbBase64
+    }
+    return initial
+  })
+  const thumbSigByPageRef = useRef<Record<string, string>>({})
   const [selectedIndex, setSelectedIndex] = useState(0)
-  const [fileName, setFileName] = useState(() => defaultScanBaseName(t('scanDefaultNamePrefix')))
+  const [editingPageId, setEditingPageId] = useState<string | null>(null)
+  const [editorPreview, setEditorPreview] = useState<{
+    readonly sig: string
+    readonly url: string
+  } | null>(null)
+  const [loadingEditorPreview, setLoadingEditorPreview] = useState(false)
+  const [fileName, setFileName] = useState(initialDefaultName)
   const [format, setFormat] = useState<ScanOutputFormat>('pdf')
   const [ocrEnabled, setOcrEnabled] = useState(true)
   const [reviewError, setReviewError] = useState<MobileStringKey | null>(null)
@@ -209,19 +360,36 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
   const [results, setResults] = useState<readonly ScanResultFile[] | null>(
     env.initialResults ?? null,
   )
-  const [handled, setHandled] = useState<ReadonlySet<number>>(new Set())
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
 
+  const draftRef = useRef(draft)
+  draftRef.current = draft
+  const fileNameRef = useRef(fileName)
+  fileNameRef.current = fileName
+
   useKeepScreenOn(host.client, phase === 'processing')
 
-  const cleanupSession = useCallback(() => {
-    const sid = sessionIdRef.current
-    sessionIdRef.current = null
-    if (!sid) return
-    const curHost = hostRef.current
-    const discard = envRef.current.discardSession ?? ((h, id) => discardScanSession(h.client, id))
-    void discard(curHost, sid).catch(() => undefined)
+  // Register open draft so duplicate open attempts focus this view (spec section 11).
+  useEffect(() => {
+    const id = draft?.id
+    if (!id) return
+    return registerOpenScanDraft(id, () => {
+      setEditingPageId(null)
+      setConfirm(null)
+      setPhase('review')
+    })
+  }, [draft?.id])
+
+  const releaseDraftLock = useCallback(() => {
+    const id = draftIdRef.current
+    const token = lockTokenRef.current
+    draftIdRef.current = null
+    lockTokenRef.current = null
+    if (!id || !token) return
+    const closeFn =
+      envRef.current.closeDraft ?? ((h, did, opts) => closeScanDraft(h.client, did, opts))
+    void closeFn(hostRef.current, id, { lockToken: token }).catch(() => undefined)
   }, [])
 
   useEffect(() => {
@@ -230,92 +398,189 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
     return () => {
       mountedRef.current = false
       closedRef.current = true
+      if (renameTimerRef.current) {
+        clearTimeout(renameTimerRef.current)
+        renameTimerRef.current = null
+      }
       abortRef.current?.abort()
-      cleanupSession()
+      releaseDraftLock()
     }
-  }, [cleanupSession])
+  }, [releaseDraftLock])
 
   const closeCleanly = useCallback(() => {
     closedRef.current = true
+    if (renameTimerRef.current) {
+      clearTimeout(renameTimerRef.current)
+      renameTimerRef.current = null
+    }
     abortRef.current?.abort()
-    cleanupSession()
+    releaseDraftLock()
     onCloseRef.current()
-  }, [cleanupSession])
+  }, [releaseDraftLock])
 
-  const pagesRef = useRef(pages)
-  pagesRef.current = pages
+  const acquireLockIfNeeded = useCallback(async (targetDraftId: string) => {
+    if (lockTokenRef.current && draftIdRef.current === targetDraftId) return
+    const openFn = envRef.current.openDraft ?? ((h, id, opts) => openScanDraft(h.client, id, opts))
+    try {
+      const opened = await openFn(hostRef.current, targetDraftId, { ownerId: ownerIdRef.current })
+      if (!mountedRef.current || closedRef.current) {
+        const closeFn =
+          envRef.current.closeDraft ?? ((h, did, opts) => closeScanDraft(h.client, did, opts))
+        void closeFn(hostRef.current, targetDraftId, { lockToken: opened.lockToken }).catch(
+          () => undefined,
+        )
+        return
+      }
+      draftIdRef.current = opened.draft.id
+      lockTokenRef.current = opened.lockToken
+    } catch {
+      draftIdRef.current = targetDraftId
+    }
+  }, [])
+
+  const openExistingDraft = useCallback(
+    async (draftId: string) => {
+      const openFn =
+        envRef.current.openDraft ?? ((h, id, opts) => openScanDraft(h.client, id, opts))
+      try {
+        const opened = await openFn(hostRef.current, draftId, { ownerId: ownerIdRef.current })
+        if (!mountedRef.current || closedRef.current) {
+          const closeFn =
+            envRef.current.closeDraft ?? ((h, did, opts) => closeScanDraft(h.client, did, opts))
+          void closeFn(hostRef.current, draftId, { lockToken: opened.lockToken }).catch(
+            () => undefined,
+          )
+          return
+        }
+        draftIdRef.current = opened.draft.id
+        lockTokenRef.current = opened.lockToken
+        setDraft(opened.draft)
+        setFileName(opened.draft.name)
+        setSelectedIndex(0)
+        setReviewError(null)
+        setDraftErrorKind(null)
+        setPhase('review')
+      } catch (err) {
+        if (!mountedRef.current || closedRef.current) return
+        if (isScanDraftAlreadyOpenError(err)) {
+          envRef.current.onFocusExistingDraft?.(draftId)
+          focusOpenScanDraft(draftId)
+          hostRef.current.showToast(tRef.current('scanDraftAlreadyOpenToast'))
+          closeCleanly()
+          return
+        }
+        if (isScanDraftUnsupportedVersionError(err)) {
+          setDraftErrorKind('unsupportedVersion')
+          setPhase('draft-error')
+          return
+        }
+        if (isScanDraftCorruptError(err)) {
+          setDraftErrorKind('corrupt')
+          setPhase('draft-error')
+          return
+        }
+        hostRef.current.showToast({ message: tRef.current('scanErrFailed'), tone: 'error' })
+        closeCleanly()
+      }
+    },
+    [closeCleanly],
+  )
 
   const startNativeScan = useCallback(
     async (cap: ScanCapability, append: boolean) => {
+      const currentPages = draftRef.current?.pages ?? []
       if (!cap.scannerSupported) {
         setFallbackReason(cap.unavailableReason ?? 'unsupportedPlatform')
-        setPhase(pagesRef.current.length > 0 ? 'review' : 'unavailable')
+        setPhase(currentPages.length > 0 ? 'review' : 'unavailable')
         return
       }
       setPhase('scanning')
       const curHost = hostRef.current
       const launch =
         envRef.current.launchScanner ?? ((h, opts) => launchDocumentScanner(h.client, opts))
+      const discard = envRef.current.discardSession ?? ((h, id) => discardScanSession(h.client, id))
       try {
-        const res = await launch(curHost, {
-          ...(append && sessionIdRef.current ? { sessionId: sessionIdRef.current } : {}),
-        })
+        const res = await launch(curHost, {})
         if (!mountedRef.current || closedRef.current) {
-          const discard =
-            envRef.current.discardSession ?? ((h, id) => discardScanSession(h.client, id))
           void discard(hostRef.current, res.sessionId).catch(() => undefined)
           return
         }
-        sessionIdRef.current = res.sessionId
-        const added: ScanReviewPage[] = res.pages.map((p) => ({
-          id: `scan-p-${nextPageKeyRef.current++}`,
-          pageId: p.pageId,
-          width: p.width,
-          height: p.height,
-          rotation: 0,
-          thumbBase64: p.thumbBase64,
-        }))
-        if (added.length === 0) {
-          if (pagesRef.current.length === 0) closeCleanly()
+        if (res.pages.length === 0) {
+          void discard(hostRef.current, res.sessionId).catch(() => undefined)
+          if (currentPages.length === 0) closeCleanly()
           else setPhase('review')
           return
         }
-        setPages((prev) => (append ? [...prev, ...added] : added))
-        setSelectedIndex(append ? pagesRef.current.length : 0)
+
+        const addFromSession =
+          envRef.current.addSessionPagesToDraft ??
+          ((h, payload) => addSessionPagesToScanDraft(h.client, payload))
+        const prevCount = currentPages.length
+        const existingDraftId = append ? (draftIdRef.current ?? undefined) : undefined
+        const mutated = await addFromSession(curHost, {
+          ...(existingDraftId ? { draftId: existingDraftId } : {}),
+          sessionId: res.sessionId,
+          pageIds: res.pages.map((p) => p.pageId),
+          defaultName: fileNameRef.current,
+        })
+        // Temp OS scanner session has been copied into the persistent draft; clean it up immediately.
+        void discard(hostRef.current, res.sessionId).catch(() => undefined)
+
+        if (!mountedRef.current || closedRef.current) return
+
+        // Seed thumbnails from OS scanner response when provided, before async engine thumbnails load.
+        const seededThumbs: Record<string, string> = {}
+        mutated.addedPageIds.forEach((pid, idx) => {
+          const thumb = res.pages[idx]?.thumbBase64
+          if (thumb) seededThumbs[pid] = thumb
+        })
+        if (Object.keys(seededThumbs).length > 0) {
+          setThumbCache((prev) => ({ ...seededThumbs, ...prev }))
+        }
+
+        const isNewDraft = !existingDraftId
+        draftIdRef.current = mutated.draft.id
+        setDraft(mutated.draft)
+        setFileName(mutated.draft.name)
+        setSelectedIndex(append ? prevCount : 0)
         setReviewError(null)
         setResults(null)
         setPhase('review')
+
+        if (isNewDraft) {
+          void acquireLockIfNeeded(mutated.draft.id)
+        }
       } catch (err) {
         if (!mountedRef.current) return
         if (isCancelled(err)) {
-          if (pagesRef.current.length === 0) closeCleanly()
+          if (currentPages.length === 0) closeCleanly()
           else setPhase('review')
           return
         }
         if (isPermissionDenied(err)) {
           setFallbackReason('permissionDenied')
-          setPhase(pagesRef.current.length > 0 ? 'review' : 'unavailable')
+          setPhase(currentPages.length > 0 ? 'review' : 'unavailable')
           return
         }
         if (isScanOfflineModelError(err)) {
           setFallbackReason('offlineScanner')
-          setPhase(pagesRef.current.length > 0 ? 'review' : 'unavailable')
+          setPhase(currentPages.length > 0 ? 'review' : 'unavailable')
           return
         }
         if (isScanUnsupportedError(err)) {
           setFallbackReason(cap.unavailableReason ?? 'unsupportedPlatform')
-          setPhase(pagesRef.current.length > 0 ? 'review' : 'unavailable')
+          setPhase(currentPages.length > 0 ? 'review' : 'unavailable')
           return
         }
         hostRef.current.showToast({ message: tRef.current('scanErrFailed'), tone: 'error' })
-        if (pagesRef.current.length === 0) closeCleanly()
+        if (currentPages.length === 0) closeCleanly()
         else setPhase('review')
       }
     },
-    [closeCleanly],
+    [acquireLockIfNeeded, closeCleanly],
   )
 
-  // Initial capability check runs once per mount unless a preview/test supplied an initial phase.
+  // Stage 1: Initial capability check & start routing (open existing draft OR start new scan).
   useEffect(() => {
     if (envRef.current.initialPhase) return
     let cancelled = false
@@ -325,6 +590,10 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
         if (cancelled || !mountedRef.current) return
         setCapability(cap)
         setOcrEnabled(cap.ocrSupported)
+        if (initialDraftId) {
+          void openExistingDraft(initialDraftId)
+          return
+        }
         const seenNotice = getHomePrefs().tipsSeen.includes(SCAN_MLKIT_NOTICE_TIP_ID)
         if (cap.usesMlKit && !seenNotice) {
           setPhase('notice')
@@ -339,13 +608,100 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
       })
       .catch(() => {
         if (cancelled || !mountedRef.current) return
+        if (initialDraftId) {
+          void openExistingDraft(initialDraftId)
+          return
+        }
         setFallbackReason('unsupportedPlatform')
         setPhase('unavailable')
       })
     return () => {
       cancelled = true
     }
-  }, [startNativeScan])
+  }, [initialDraftId, openExistingDraft, startNativeScan])
+
+  // Fetch / refresh thumbnails whenever draft pages or their settings change.
+  useEffect(() => {
+    if (!draft || draft.pages.length === 0) return
+    if (draft.id === 'legacy-preview-draft') return
+    let cancelled = false
+    const thumbFn =
+      envRef.current.thumbnailDraftPage ??
+      ((h, did, pid, maxLongSide) => thumbnailScanDraftPage(h.client, did, pid, maxLongSide))
+    const sourceById = new Map(draft.sources.map((s) => [s.id, s]))
+
+    const pending = draft.pages.filter((page) => {
+      if (page.damaged) return false
+      const sig = pageRenderSignature(page, sourceById.get(page.sourceId))
+      return thumbSigByPageRef.current[page.id] !== sig
+    })
+    if (pending.length === 0) return
+
+    void (async () => {
+      for (const page of pending) {
+        if (cancelled || !mountedRef.current) return
+        const sig = pageRenderSignature(page, sourceById.get(page.sourceId))
+        try {
+          const thumb = await thumbFn(hostRef.current, draft.id, page.id, 320)
+          if (cancelled || !mountedRef.current) return
+          thumbSigByPageRef.current[page.id] = sig
+          setThumbCache((prev) => ({ ...prev, [page.id]: thumb.bytesBase64 }))
+        } catch {
+          // Thumbnail failure is non-fatal; placeholder or previous thumb stays visible.
+        }
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [draft])
+
+  // Render high-resolution preview for the currently open page editor.
+  const editingPageIndex = useMemo(() => {
+    if (!draft || !editingPageId) return -1
+    return draft.pages.findIndex((p) => p.id === editingPageId && !p.damaged)
+  }, [draft, editingPageId])
+  const editingPage = editingPageIndex >= 0 && draft ? draft.pages[editingPageIndex] : undefined
+  const editingSource = useMemo(
+    () =>
+      editingPage && draft ? draft.sources.find((s) => s.id === editingPage.sourceId) : undefined,
+    [draft, editingPage],
+  )
+  const editingSig = editingPage ? pageRenderSignature(editingPage, editingSource) : null
+
+  useEffect(() => {
+    if (!draft || !editingPage || !editingSig) {
+      setEditorPreview(null)
+      setLoadingEditorPreview(false)
+      return
+    }
+    let cancelled = false
+    let revoke: (() => void) | undefined
+    setLoadingEditorPreview(true)
+    const renderFn =
+      envRef.current.renderDraftPage ??
+      ((h, did, pid, quality) => renderScanDraftPage(h.client, did, pid, quality))
+
+    void renderFn(hostRef.current, draft.id, editingPage.id, 'balanced')
+      .then((rendered) => {
+        if (cancelled || !mountedRef.current) return
+        const created = bytesToImageUrl(rendered.bytes, 'image/jpeg')
+        revoke = created.revoke
+        setEditorPreview({ sig: editingSig, url: created.url })
+      })
+      .catch(() => {
+        // Keep thumbnail fallback visible if preview render fails.
+      })
+      .finally(() => {
+        if (!cancelled && mountedRef.current) setLoadingEditorPreview(false)
+      })
+
+    return () => {
+      cancelled = true
+      revoke?.()
+    }
+  }, [draft, editingPage, editingSig])
 
   const ocrAllowed = Boolean(capability?.ocrSupported) && !mlKitBypassed
   const canScanMore = Boolean(capability?.scannerSupported) && !mlKitBypassed
@@ -354,8 +710,9 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
 
   const ingestPickedPhotos = useCallback(
     async (files: readonly File[], bypassMlKit: boolean) => {
+      const currentPages = draftRef.current?.pages ?? []
       if (files.length === 0) {
-        if (pagesRef.current.length === 0 && phase === 'notice') closeCleanly()
+        if (currentPages.length === 0 && phase === 'notice') closeCleanly()
         return
       }
       const nextBypass = mlKitBypassed || bypassMlKit
@@ -364,65 +721,50 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
         setOcrEnabled(false)
         setFormat((cur) => (cur === 'txt' || cur === 'md' ? 'pdf' : cur))
       }
-      const canUseNativeSession = Boolean(capability?.ocrSupported) && !nextBypass
-      const importFn = env.importImage ?? ((h, payload) => importScanImage(h.client, payload))
-      const added: ScanReviewPage[] = []
+
+      const addPhotoFn =
+        envRef.current.addPhotoToDraft ?? ((h, payload) => addPhotoToScanDraft(h.client, payload))
+      const prevLen = currentPages.length
+      let activeDraftId = draftIdRef.current ?? undefined
+      let latestDraft: ScanDraftDetail | null = null
+      let createdNewDraft = false
+
       try {
         for (const file of files) {
           if (!mountedRef.current || closedRef.current) return
-          const prepared = await prepareImportedPhoto(file)
+          const bytes = await readOriginalPhotoBytes(file)
           if (!mountedRef.current || closedRef.current) return
-          if (canUseNativeSession) {
-            const imported = await importFn(host, {
-              ...(sessionIdRef.current ? { sessionId: sessionIdRef.current } : {}),
-              bytes: prepared.bytes,
-              width: prepared.width,
-              height: prepared.height,
-              thumbBase64: prepared.thumbBase64,
-            })
-            if (!mountedRef.current || closedRef.current) {
-              const discard =
-                envRef.current.discardSession ?? ((h, id) => discardScanSession(h.client, id))
-              void discard(hostRef.current, imported.sessionId).catch(() => undefined)
-              return
-            }
-            sessionIdRef.current = imported.sessionId
-            added.push({
-              id: `scan-p-${nextPageKeyRef.current++}`,
-              pageId: imported.page.pageId,
-              width: imported.page.width,
-              height: imported.page.height,
-              rotation: 0,
-              thumbBase64: imported.page.thumbBase64,
-            })
-          } else {
-            const localId = `inline-${nextPageKeyRef.current++}.jpg`
-            added.push({
-              id: `scan-p-${nextPageKeyRef.current++}`,
-              pageId: localId,
-              width: prepared.width,
-              height: prepared.height,
-              rotation: 0,
-              thumbBase64: prepared.thumbBase64,
-              inlineBytes: prepared.bytes,
-            })
-          }
+          const mutated = await addPhotoFn(hostRef.current, {
+            ...(activeDraftId ? { draftId: activeDraftId } : {}),
+            bytes,
+            defaultName: fileNameRef.current,
+            detectQuad: true,
+          })
+          if (!activeDraftId) createdNewDraft = true
+          activeDraftId = mutated.draft.id
+          latestDraft = mutated.draft
         }
       } catch {
         if (mountedRef.current && !closedRef.current) {
-          host.showToast({ message: t('scanErrImportFailed'), tone: 'error' })
+          hostRef.current.showToast({ message: tRef.current('scanErrImportFailed'), tone: 'error' })
         }
         return
       }
-      if (!mountedRef.current || closedRef.current || added.length === 0) return
-      const prevLen = pagesRef.current.length
-      setPages((prev) => [...prev, ...added])
+
+      if (!mountedRef.current || closedRef.current || !latestDraft) return
+      draftIdRef.current = latestDraft.id
+      setDraft(latestDraft)
+      setFileName(latestDraft.name)
       setSelectedIndex(prevLen)
       setReviewError(null)
       setResults(null)
       setPhase('review')
+
+      if (createdNewDraft) {
+        void acquireLockIfNeeded(latestDraft.id)
+      }
     },
-    [capability?.ocrSupported, closeCleanly, env.importImage, host, mlKitBypassed, phase, t],
+    [acquireLockIfNeeded, closeCleanly, mlKitBypassed, phase],
   )
 
   const openPhotoPicker = useCallback(
@@ -431,7 +773,7 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
         const picked = await env.pickPhotos()
         if (!mountedRef.current) return
         if (!picked || picked.length === 0) {
-          if (pagesRef.current.length === 0 && phase === 'notice') closeCleanly()
+          if ((draftRef.current?.pages.length ?? 0) === 0 && phase === 'notice') closeCleanly()
           return
         }
         await ingestPickedPhotos(picked, bypassMlKit)
@@ -474,10 +816,188 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
     void startNativeScan(cap, false)
   }, [capability, host.client, startNativeScan])
 
+  // Stage 2: Draft mutation handlers
+  const runDraftMutation = useCallback(async (op: () => Promise<ScanDraftDetail>) => {
+    setBusy(true)
+    try {
+      const updated = await op()
+      if (!mountedRef.current || closedRef.current) return
+      setDraft(updated)
+      setSelectedIndex((cur) => Math.max(0, Math.min(cur, Math.max(0, updated.pages.length - 1))))
+    } catch {
+      if (mountedRef.current && !closedRef.current) {
+        hostRef.current.showToast({ message: tRef.current('scanErrFailed'), tone: 'error' })
+      }
+    } finally {
+      if (mountedRef.current) setBusy(false)
+    }
+  }, [])
+
+  const handleReorderPages = useCallback(
+    (pageIds: readonly string[]) => {
+      const activeDraft = draftRef.current
+      if (!activeDraft) return
+      const reorderFn =
+        envRef.current.reorderPages ?? ((h, did, ids) => reorderScanDraftPages(h.client, did, ids))
+      void runDraftMutation(() => reorderFn(hostRef.current, activeDraft.id, pageIds))
+    },
+    [runDraftMutation],
+  )
+
+  const handleRotatePage = useCallback(
+    (pageId: string) => {
+      const activeDraft = draftRef.current
+      const target = activeDraft?.pages.find((p) => p.id === pageId)
+      if (!activeDraft || !target || target.damaged) return
+      const updateFn =
+        envRef.current.updatePageSettings ??
+        ((h, did, pid, patch) => updateScanDraftPageSettings(h.client, did, pid, patch))
+      void runDraftMutation(() =>
+        updateFn(hostRef.current, activeDraft.id, pageId, {
+          rotation90: nextRotation90(target.settings.rotation90),
+        }),
+      )
+    },
+    [runDraftMutation],
+  )
+
+  const handleDeletePages = useCallback(
+    (pageIds: readonly string[]) => {
+      const activeDraft = draftRef.current
+      if (!activeDraft || pageIds.length === 0) return
+      const deleteFn =
+        envRef.current.deletePages ?? ((h, did, ids) => deleteScanDraftPages(h.client, did, ids))
+      void runDraftMutation(async () => {
+        const updated = await deleteFn(hostRef.current, activeDraft.id, pageIds)
+        if (editingPageId && pageIds.includes(editingPageId)) {
+          setEditingPageId(null)
+        }
+        return updated
+      })
+    },
+    [editingPageId, runDraftMutation],
+  )
+
+  const handleBatchRotatePages = useCallback(
+    (pageIds: readonly string[]) => {
+      const activeDraft = draftRef.current
+      if (!activeDraft || pageIds.length === 0) return
+      const batchFn =
+        envRef.current.batchUpdatePages ??
+        ((h, did, ids, op) => batchUpdateScanDraftPages(h.client, did, ids, op))
+      void runDraftMutation(() =>
+        batchFn(hostRef.current, activeDraft.id, pageIds, { kind: 'rotateCw90' }),
+      )
+    },
+    [runDraftMutation],
+  )
+
+  const handleBatchSetLook = useCallback(
+    (pageIds: readonly string[], look: ScanLook) => {
+      const activeDraft = draftRef.current
+      if (!activeDraft || pageIds.length === 0) return
+      const batchFn =
+        envRef.current.batchUpdatePages ??
+        ((h, did, ids, op) => batchUpdateScanDraftPages(h.client, did, ids, op))
+      void runDraftMutation(() =>
+        batchFn(hostRef.current, activeDraft.id, pageIds, { kind: 'setLook', look }),
+      )
+    },
+    [runDraftMutation],
+  )
+
+  const handleUpdateEditingPage = useCallback(
+    async (patch: ScanPageSettingsPatch) => {
+      const activeDraft = draftRef.current
+      if (!activeDraft || !editingPageId) return
+      const updateFn =
+        envRef.current.updatePageSettings ??
+        ((h, did, pid, p) => updateScanDraftPageSettings(h.client, did, pid, p))
+      await runDraftMutation(() => updateFn(hostRef.current, activeDraft.id, editingPageId, patch))
+    },
+    [editingPageId, runDraftMutation],
+  )
+
+  const handleApplyLookToAll = useCallback(
+    async (look: ScanLook) => {
+      const activeDraft = draftRef.current
+      if (!activeDraft) return
+      const readableIds = activeDraft.pages.filter((p) => !p.damaged).map((p) => p.id)
+      if (readableIds.length === 0) return
+      const batchFn =
+        envRef.current.batchUpdatePages ??
+        ((h, did, ids, op) => batchUpdateScanDraftPages(h.client, did, ids, op))
+      await runDraftMutation(() =>
+        batchFn(hostRef.current, activeDraft.id, readableIds, { kind: 'setLook', look }),
+      )
+      if (mountedRef.current && !closedRef.current) {
+        hostRef.current.showToast(tRef.current('scanLookAppliedAllToast'))
+      }
+    },
+    [runDraftMutation],
+  )
+
+  const persistFileNameNow = useCallback((nextName: string) => {
+    const activeDraft = draftRef.current
+    const trimmed = nextName.trim()
+    if (!activeDraft || !trimmed || activeDraft.id === 'legacy-preview-draft') return
+    if (trimmed === activeDraft.name) return
+    const renameFn =
+      envRef.current.renameDraft ?? ((h, did, name) => renameScanDraft(h.client, did, name))
+    void renameFn(hostRef.current, activeDraft.id, trimmed)
+      .then((updated) => {
+        if (mountedRef.current && !closedRef.current) setDraft(updated)
+      })
+      .catch(() => undefined)
+  }, [])
+
+  const handleChangeFileName = useCallback(
+    (nextName: string) => {
+      setFileName(nextName)
+      if (renameTimerRef.current) clearTimeout(renameTimerRef.current)
+      renameTimerRef.current = setTimeout(() => {
+        renameTimerRef.current = null
+        persistFileNameNow(nextName)
+      }, 300)
+    },
+    [persistFileNameNow],
+  )
+
+  const handleDiscardDraftConfirm = useCallback(async () => {
+    setConfirm(null)
+    const id = draftIdRef.current
+    const token = lockTokenRef.current
+    draftIdRef.current = null
+    lockTokenRef.current = null
+    if (id && id !== 'legacy-preview-draft') {
+      const closeFn =
+        envRef.current.closeDraft ?? ((h, did, opts) => closeScanDraft(h.client, did, opts))
+      const deleteFn = envRef.current.deleteDraft ?? ((h, did) => deleteScanDraft(h.client, did))
+      if (token) {
+        await closeFn(hostRef.current, id, { lockToken: token }).catch(() => undefined)
+      }
+      await deleteFn(hostRef.current, id).catch(() => undefined)
+    }
+    if (mountedRef.current) {
+      closedRef.current = true
+      onCloseRef.current()
+    }
+  }, [])
+
+  // Stage 3: Processing & Result
   const runBuild = useCallback(
     async (overrideOcrEnabled?: boolean) => {
-      if (pages.length === 0) return
+      const activeDraft = draftRef.current
+      const readable = activeDraft?.pages.filter((p) => !p.damaged) ?? []
+      if (!activeDraft || readable.length === 0) return
       if (abortRef.current && !abortRef.current.signal.aborted) return
+
+      if (renameTimerRef.current) {
+        clearTimeout(renameTimerRef.current)
+        renameTimerRef.current = null
+      }
+      persistFileNameNow(fileName)
+
       const controller = new AbortController()
       abortRef.current = controller
       setReviewError(null)
@@ -488,55 +1008,42 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
           : format === 'txt' || format === 'md'
             ? true
             : format === 'pdf' && ocrAllowed && ocrEnabled
-      setProgress({ stage: effectiveOcr ? 'ocr' : 'build', done: 0, total: pages.length })
+      setProgress({ stage: effectiveOcr ? 'ocr' : 'build', done: 0, total: readable.length })
       setPhase('processing')
 
-      const envReadPage = env.readPage
-      const envRecognizePage = env.recognizePage
-      const envBuildOutput = env.buildOutput
-      const readFn = envReadPage ?? ((h, sid, pid) => readScanPage(h.client, sid, pid))
-      const ocrFn =
-        envRecognizePage ??
-        ((h, sid, pid, langs) => recognizeScanPageText(h.client, sid, pid, langs))
-      const builder = envBuildOutput ?? buildScanOutput
+      const renderFn =
+        env.renderDraftPage ??
+        ((h, did, pid, quality) => renderScanDraftPage(h.client, did, pid, quality))
+      const recognizeFn =
+        env.recognizeDraftPage ??
+        ((h, did, pid, langs) => recognizeScanDraftPage(h.client, did, pid, langs))
+      const builder = env.buildOutput ?? buildScanOutput
 
-      const stageJpegFn =
-        env.stageJpegOutput ?? ((h, payload) => stageScanJpegOutput(h.client, payload))
-      const canStageJpeg =
-        format === 'jpeg' &&
-        Boolean(sessionIdRef.current) &&
-        (Boolean(env.stageJpegOutput) || (!env.saveCopy && !env.share))
+      // Rendered draft pages already apply quad, fine rotation, 90° rotation, and look,
+      // so `buildScanOutput` receives rotation=0 to avoid double-rotating images or OCR boxes.
+      const buildPages: ScanReviewPage[] = readable.map((p) => ({
+        id: p.id,
+        pageId: p.id,
+        width: p.width,
+        height: p.height,
+        rotation: 0,
+        thumbBase64: thumbCache[p.id] ?? '',
+      }))
 
       const outcome = await builder({
         baseName: fileName,
         format,
         ocrEnabled: effectiveOcr,
-        pages,
+        pages: buildPages,
         preferredLangs: preferredOcrLangsFor(lang),
         readPageBytes: async (page) => {
-          if (page.inlineBytes) return page.inlineBytes
-          const sid = sessionIdRef.current
-          if (!sid) throw new Error('missing scan session')
-          return readFn(host, sid, page.pageId)
+          const rendered = await renderFn(host, activeDraft.id, page.pageId, 'original')
+          return rendered.bytes
         },
         recognizePage: async (page, preferredLangs) => {
-          if (page.inlineBytes) return []
-          const sid = sessionIdRef.current
-          if (!sid) return []
-          return ocrFn(host, sid, page.pageId, preferredLangs)
+          const res = await recognizeFn(host, activeDraft.id, page.pageId, preferredLangs)
+          return res.lines
         },
-        ...(canStageJpeg
-          ? {
-              stageJpeg: async (page, rotatedBytes) => {
-                const sid = sessionIdRef.current
-                if (!sid) throw new Error('missing scan session')
-                return stageJpegFn(host, {
-                  sessionId: sid,
-                  ...(rotatedBytes ? { bytes: rotatedBytes } : { sourcePageId: page.pageId }),
-                })
-              },
-            }
-          : {}),
         isOfflineOcrError: isScanOfflineModelError,
         onProgress: (stage, done, total) => {
           if (
@@ -557,7 +1064,6 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
 
       if (outcome.ok) {
         setResults(outcome.files)
-        setHandled(new Set())
         setPhase('result')
         return
       }
@@ -582,11 +1088,8 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
       setReviewError(outcome.reason === 'too-large' ? 'scanErrTooLarge' : 'scanErrFailed')
       setPhase('review')
     },
-    [env, fileName, format, host, lang, ocrAllowed, ocrEnabled, pages],
+    [env, fileName, format, host, lang, ocrAllowed, ocrEnabled, persistFileNameNow, thumbCache],
   )
-
-  const unhandledCount = () =>
-    results ? results.filter((_, index) => !handled.has(index)).length : 0
 
   const canOpenResult = (file: ScanResultFile) => {
     const fmt = formatOfResultFile(file)
@@ -612,37 +1115,11 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
     }
   }
 
-  const askOpenResult = (index: number) => {
-    const otherUnhandled = results?.some((_, i) => i !== index && !handled.has(i)) ?? false
-    if (otherUnhandled) setConfirm({ kind: 'discard-open', index })
-    else void openResult(index)
-  }
-
-  const markHandled = (indices: readonly number[]) => {
-    setHandled((prev) => {
-      const next = new Set(prev)
-      for (const i of indices) next.add(i)
-      return next
-    })
-  }
-
-  const handleShare = async (file: ScanResultFile, indices: readonly number[]) => {
+  const handleShare = async (file: ScanResultFile) => {
     setBusy(true)
     try {
-      const sid = sessionIdRef.current
-      if (file.stagedPageId && sid) {
-        const sharePageFn = env.sharePage ?? ((h, payload) => shareScanPage(h.client, payload))
-        const res = await sharePageFn(host, {
-          sessionId: sid,
-          pageId: file.stagedPageId,
-          name: file.name,
-        })
-        if (res.ok !== false) markHandled(indices)
-      } else {
-        const shareFn = env.share ?? ((h, payload) => shareScanResult(h.client, payload))
-        const res = await shareFn(host, file)
-        if (res.ok !== false) markHandled(indices)
-      }
+      const shareFn = env.share ?? ((h, payload) => shareScanResult(h.client, payload))
+      await shareFn(host, file)
     } catch (err) {
       if (!isCancelled(err)) host.showToast({ message: t('scanErrShareFailed'), tone: 'error' })
     } finally {
@@ -650,22 +1127,11 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
     }
   }
 
-  const handleSave = async (file: ScanResultFile, indices: readonly number[]) => {
+  const handleSave = async (file: ScanResultFile) => {
     setBusy(true)
     try {
-      const sid = sessionIdRef.current
-      if (file.stagedPageId && sid) {
-        const savePageFn = env.savePageCopy ?? ((h, payload) => saveScanPageCopy(h.client, payload))
-        await savePageFn(host, {
-          sessionId: sid,
-          pageId: file.stagedPageId,
-          name: file.name,
-        })
-      } else {
-        const saveFn = env.saveCopy ?? ((h, payload) => saveScanResultCopy(h.client, payload))
-        await saveFn(host, file)
-      }
-      markHandled(indices)
+      const saveFn = env.saveCopy ?? ((h, payload) => saveScanResultCopy(h.client, payload))
+      await saveFn(host, file)
       host.showToast(t('scanSavedToast'))
     } catch (err) {
       if (!isCancelled(err)) host.showToast({ message: t('scanErrSaveFailed'), tone: 'error' })
@@ -674,59 +1140,20 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
     }
   }
 
-  const makeZip = async (): Promise<ScanResultFile | null> => {
-    if (!results) return null
+  const handleZipExport = async (mode: 'save' | 'share') => {
+    if (!results || results.length === 0) return
     setBusy(true)
+    let zip: ScanResultFile | null = null
     try {
-      return await zipScanFiles(results, fileName)
+      zip = await zipScanFiles(results, fileName)
     } catch {
       host.showToast({ message: t('scanErrFailed'), tone: 'error' })
-      return null
     } finally {
       if (mountedRef.current) setBusy(false)
     }
-  }
-
-  const handleZipExport = async (mode: 'save' | 'share') => {
-    if (!results || results.length === 0) return
-    const sid = sessionIdRef.current
-    if (sid && results.every((f) => Boolean(f.stagedPageId))) {
-      setBusy(true)
-      try {
-        const exportZipFn =
-          env.exportPagesZip ?? ((h, payload) => exportScanPagesZip(h.client, payload))
-        const zipName = `${sanitizeBaseName(fileName, 'Scan')}.zip`
-        await exportZipFn(host, {
-          sessionId: sid,
-          entries: results.map((f) => ({ pageId: f.stagedPageId!, entryName: f.name })),
-          name: zipName,
-          mode,
-        })
-        markHandled(allIndices())
-        if (mode === 'save') host.showToast(t('scanSavedToast'))
-      } catch (err) {
-        if (!isCancelled(err)) {
-          host.showToast({
-            message: t(mode === 'save' ? 'scanErrSaveFailed' : 'scanErrShareFailed'),
-            tone: 'error',
-          })
-        }
-      } finally {
-        if (mountedRef.current) setBusy(false)
-      }
-      return
-    }
-    const zip = await makeZip()
     if (!zip) return
-    if (mode === 'save') await handleSave(zip, allIndices())
-    else await handleShare(zip, allIndices())
-  }
-
-  const allIndices = () => (results ? results.map((_, idx) => idx) : [])
-
-  const requestCloseResult = () => {
-    if (unhandledCount() > 0) setConfirm({ kind: 'discard-close' })
-    else closeCleanly()
+    if (mode === 'save') await handleSave(zip)
+    else await handleShare(zip)
   }
 
   const handleAppBarBack = () => {
@@ -735,45 +1162,34 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
       return
     }
     if (phase === 'result') {
-      requestCloseResult()
+      setResults(null)
+      setPhase('review')
       return
     }
-    if (phase === 'review' && pagesRef.current.length > 0) {
-      setConfirm({ kind: 'discard-close' })
-      return
-    }
+    // Closing review preserves the persistent draft on disk without a discard prompt (spec 4.2).
     closeCleanly()
   }
 
   useBackLayer(true, handleAppBarBack)
 
-  const movePage = (from: number, to: number) => {
-    if (from === to || to < 0 || to >= pages.length) return
-    setPages((prev) => {
-      const copy = [...prev]
-      const [moved] = copy.splice(from, 1)
-      if (!moved) return prev
-      copy.splice(to, 0, moved)
-      return copy
-    })
-    setSelectedIndex(to)
-  }
-
-  const rotatePage = (index: number) => {
-    setPages((prev) =>
-      prev.map((page, i) =>
-        i === index ? { ...page, rotation: nextRotation(page.rotation) } : page,
-      ),
-    )
-  }
-
-  const deletePage = (index: number) => {
-    setPages((prev) => prev.filter((_, i) => i !== index))
-    setSelectedIndex((cur) => Math.max(0, Math.min(cur, pages.length - 2)))
-  }
+  const loadSourceForEditor = useCallback(async (sourceId: string) => {
+    const activeDraft = draftRef.current
+    if (!activeDraft) throw new Error('missing active scan draft')
+    const readSourceFn =
+      envRef.current.readDraftSource ?? ((h, did, sid) => readScanDraftSource(h.client, did, sid))
+    return readSourceFn(hostRef.current, activeDraft.id, sourceId)
+  }, [])
 
   const pct =
     progress.total > 0 ? Math.min(100, Math.round((progress.done / progress.total) * 100)) : 0
+
+  const editorFallbackUrl = editingPage
+    ? editorPreview && editorPreview.sig === editingSig
+      ? editorPreview.url
+      : thumbCache[editingPage.id]
+        ? `data:image/jpeg;base64,${thumbCache[editingPage.id]}`
+        : null
+    : null
 
   return (
     <div className="pdf-tools-flow scan-flow" data-testid="scan-flow">
@@ -799,6 +1215,7 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
       </header>
 
       <main className="pdf-tools-flow-body scan-flow-body">
+        {/* Stage 1: Start (T6 attaches the scan home & draft list here) */}
         {(phase === 'checking' || phase === 'scanning') && (
           <div className="scan-loading" data-testid="scan-loading">
             <Spinner label={t('scanTitle')} />
@@ -810,14 +1227,50 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
             reason={fallbackReason}
             onImportPhotos={() => void openPhotoPicker(false)}
             onRetry={
-              capability ? () => void startNativeScan(capability, pages.length > 0) : undefined
+              capability
+                ? () => void startNativeScan(capability, (draft?.pages.length ?? 0) > 0)
+                : undefined
             }
           />
         )}
 
-        {(phase === 'review' || phase === 'result') && (
+        {phase === 'draft-error' && draftErrorKind && (
+          <div
+            className="scan-draft-error"
+            data-testid="scan-draft-error-view"
+            data-error-kind={draftErrorKind}
+          >
+            <EmptyState
+              icon={<ScanWarningIcon size={iconPx('xl')} />}
+              title={t(
+                draftErrorKind === 'unsupportedVersion'
+                  ? 'scanErrUnsupportedVersionTitle'
+                  : 'scanErrDraftCorruptTitle',
+              )}
+              body={t(
+                draftErrorKind === 'unsupportedVersion'
+                  ? 'scanErrUnsupportedVersionBody'
+                  : 'scanErrDraftCorruptBody',
+              )}
+              action={
+                <Button
+                  variant="primary"
+                  onClick={closeCleanly}
+                  data-testid="scan-draft-error-close"
+                >
+                  {t('scanClose')}
+                </Button>
+              }
+            />
+          </div>
+        )}
+
+        {/* Stage 2: Review (persistent draft + page editor; T14 attaches book controls) */}
+        {(phase === 'review' || phase === 'result') && draft && (
           <ScanReviewStep
-            pages={pages}
+            draft={draft}
+            thumbnails={thumbCache}
+            capability={capability}
             selectedIndex={selectedIndex}
             fileName={fileName}
             format={format}
@@ -826,14 +1279,26 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
             ios15LatinOnly={ios15LatinOnly}
             mlKitBypassed={mlKitBypassed}
             canScanMore={canScanMore}
+            busy={busy}
             errorKey={reviewError}
             onSelectPage={setSelectedIndex}
-            onMovePage={movePage}
-            onRotatePage={rotatePage}
-            onDeletePage={deletePage}
+            onOpenPageEditor={(idx) => {
+              const target = draft.pages[idx]
+              if (target && !target.damaged) {
+                setSelectedIndex(idx)
+                setEditingPageId(target.id)
+              }
+            }}
+            onReorderPages={handleReorderPages}
+            onRotatePage={handleRotatePage}
+            onDeletePages={handleDeletePages}
+            onBatchRotatePages={handleBatchRotatePages}
+            onBatchSetLook={handleBatchSetLook}
             onScanMore={() => capability && void startNativeScan(capability, true)}
             onImportPhotos={() => void openPhotoPicker(mlKitBypassed)}
-            onChangeFileName={setFileName}
+            onDiscardDraft={() => setConfirm({ kind: 'discard-draft' })}
+            onChangeFileName={handleChangeFileName}
+            onBlurFileName={() => persistFileNameNow(fileName)}
             onChangeFormat={(next) => {
               setFormat(next)
               setReviewError(null)
@@ -844,6 +1309,7 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
           />
         )}
 
+        {/* Stage 3: Processing & Result (T5 extends output settings & result actions) */}
         {phase === 'processing' && (
           <div className="pdf-tools-running scan-processing" data-testid="scan-processing">
             <p className="pdf-tools-running-label" role="status">
@@ -868,6 +1334,22 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
         )}
       </main>
 
+      {phase === 'review' && draft && editingPage && (
+        <ScanPageEditor
+          page={editingPage}
+          source={editingSource}
+          pageIndex={editingPageIndex}
+          totalPages={draft.pages.length}
+          previewUrl={editorFallbackUrl}
+          loadingPreview={loadingEditorPreview}
+          busy={busy}
+          loadSourceImage={loadSourceForEditor}
+          onUpdatePage={handleUpdateEditingPage}
+          onApplyLookToAll={handleApplyLookToAll}
+          onClose={() => setEditingPageId(null)}
+        />
+      )}
+
       <ScanNoticeSheet
         open={phase === 'notice'}
         onStartScan={() => void handleNoticeStart()}
@@ -881,16 +1363,16 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
           busy={busy}
           canScanMore={canScanMore}
           canOpen={canOpenResult}
-          onOpen={askOpenResult}
-          onShare={(index) => void handleShare(results[index]!, [index])}
-          onSave={(index) => void handleSave(results[index]!, [index])}
+          onOpen={(index) => void openResult(index)}
+          onShare={(index) => void handleShare(results[index]!)}
+          onSave={(index) => void handleSave(results[index]!)}
           onZipShare={() => void handleZipExport('share')}
           onZipSave={() => void handleZipExport('save')}
           onScanMore={() => {
             setResults(null)
             if (capability) void startNativeScan(capability, true)
           }}
-          onClose={requestCloseResult}
+          onClose={closeCleanly}
         />
       )}
 
@@ -912,19 +1394,15 @@ export default function ScanFlowScreen({ host, onClose }: ScanFlowProps) {
         />
       )}
 
-      {(confirm?.kind === 'discard-close' || confirm?.kind === 'discard-open') && (
+      {confirm?.kind === 'discard-draft' && (
         <ConfirmDialog
-          testId="scan-discard-confirm"
-          message={t('scanDiscardConfirm')}
+          testId="scan-discard-draft-confirm"
+          message={t('scanDiscardDraftConfirm')}
           cancelLabel={t('scanNoticeCancel')}
-          actionLabel={t('scanDiscardClose')}
+          actionLabel={t('scanDiscardDraftAction')}
           danger
           onCancel={() => setConfirm(null)}
-          onAction={() => {
-            setConfirm(null)
-            if (confirm.kind === 'discard-open') void openResult(confirm.index)
-            else closeCleanly()
-          }}
+          onAction={() => void handleDiscardDraftConfirm()}
         />
       )}
 
