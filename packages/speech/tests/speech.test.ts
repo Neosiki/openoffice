@@ -43,6 +43,9 @@ const PATIENT = { timeout: 20_000 }
 let dir = ''
 let setup: SpeechSetup
 let pids: number[] = []
+/** Told, once, when the next process has been started. */
+let onStart: (() => void)[] = []
+const nextStart = () => new Promise<void>((started) => onStart.push(started))
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), 'speech-'))
   await makeKit(join(dir, 'kit'))
@@ -56,6 +59,7 @@ beforeAll(async () => {
     start: (script) => {
       const host = nodeHost(script)
       pids.push(host.pid()!)
+      for (const started of onStart.splice(0)) started()
       return host
     },
   }
@@ -73,6 +77,7 @@ const models = async (how: { words?: object; voices?: object } = {}) => {
 }
 beforeEach(async () => {
   pids = []
+  onStart = []
   await models()
 })
 
@@ -311,8 +316,11 @@ describe('the words of a sound alone', () => {
     const job = await note([0, 310, 320])
     const texts: string[] = []
     const places: number[] = []
+    const started = nextStart()
     const first = hear(speech, job)
-    await vi.waitFor(() => expect(pids).toHaveLength(1), PATIENT)
+    // Its first process can end only after this, so the first job is still running.
+    await started
+    expect(pids).toHaveLength(1)
     await speech.hearWords(job, {
       signal: new AbortController().signal,
       onPlace: (ahead) => places.push(ahead),
