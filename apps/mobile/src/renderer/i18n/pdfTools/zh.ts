@@ -26,6 +26,8 @@ export const zh = {
   pdfToolsDescRotate: pc.descRotate,
   pdfToolsToolBlankPages: pc.toolBlankPages,
   pdfToolsDescBlankPages: pc.descBlankPages,
+  pdfToolsToolOcr: pc.toolOcr,
+  pdfToolsDescOcr: pc.descOcr,
   pdfToolsToolImagesToPdf: pc.toolImagesToPdf,
   pdfToolsDescImagesToPdf: pc.descImagesToPdf,
   pdfToolsToolToText: pc.toolToText,
@@ -171,6 +173,8 @@ export const zh = {
   pdfToolsOptBackgroundPage: pc.optBackgroundPage,
   pdfToolsOptApplyPages: pc.optApplyPages,
   pdfToolsNoteOverlay: pc.noteOverlay,
+  pdfToolsOptReocrExisting: pc.optReocrExisting,
+  pdfToolsErrNoOcrChanges: pc.errNoOcrChanges,
   // Blank-page review (PC text)
   pdfToolsFindBlank: pc.findBlank,
   pdfToolsFindingBlank: pc.findingBlank,
@@ -193,8 +197,12 @@ export const zh = {
   // Result sheet (PC text)
   pdfToolsDoneOne: pc.doneOne,
   pdfToolsDoneMany: pc.doneMany,
+  pdfToolsDoneOcr: pc.doneOcr,
   pdfToolsClose: pc.close,
   // Mobile-only text
+  pdfToolsOcrOffline: '首次使用需要连接互联网以下载文字识别模型。',
+  pdfToolsOcrMlKitDeclined: '未同意 Google ML Kit 说明，无法使用此工具。',
+  pdfToolsOcrUnavailable: '此设备不支持本地文字识别。',
   pdfToolsDeviceNote: '这些工具只在本设备上处理，不使用 AI。',
   pdfToolsEditCard: '编辑、签名',
   pdfToolsEditCardDesc: '在 PDF 编辑器中打开 PDF，进行修改或签名',

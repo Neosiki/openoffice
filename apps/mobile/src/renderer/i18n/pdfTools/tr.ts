@@ -27,6 +27,8 @@ export const tr = {
   pdfToolsDescRotate: pc.descRotate,
   pdfToolsToolBlankPages: pc.toolBlankPages,
   pdfToolsDescBlankPages: pc.descBlankPages,
+  pdfToolsToolOcr: pc.toolOcr,
+  pdfToolsDescOcr: pc.descOcr,
   pdfToolsToolImagesToPdf: pc.toolImagesToPdf,
   pdfToolsDescImagesToPdf: pc.descImagesToPdf,
   pdfToolsToolToText: pc.toolToText,
@@ -172,6 +174,8 @@ export const tr = {
   pdfToolsOptBackgroundPage: pc.optBackgroundPage,
   pdfToolsOptApplyPages: pc.optApplyPages,
   pdfToolsNoteOverlay: pc.noteOverlay,
+  pdfToolsOptReocrExisting: pc.optReocrExisting,
+  pdfToolsErrNoOcrChanges: pc.errNoOcrChanges,
   // Blank-page review (PC text)
   pdfToolsFindBlank: pc.findBlank,
   pdfToolsFindingBlank: pc.findingBlank,
@@ -194,8 +198,12 @@ export const tr = {
   // Result sheet (PC text)
   pdfToolsDoneOne: pc.doneOne,
   pdfToolsDoneMany: pc.doneMany,
+  pdfToolsDoneOcr: pc.doneOcr,
   pdfToolsClose: pc.close,
   // Mobile-only text
+  pdfToolsOcrOffline: 'Metin tanıma modelini ilk kez indirmek için internet bağlantısı gerekir.',
+  pdfToolsOcrMlKitDeclined: 'Google ML Kit bildirimi kabul edilmeden bu araç kullanılamaz.',
+  pdfToolsOcrUnavailable: 'Bu cihazda cihaz içi metin tanıma kullanılamıyor.',
   pdfToolsDeviceNote: 'Bu araçlar yalnızca bu cihazda çalışır ve AI kullanmaz.',
   pdfToolsEditCard: 'Düzenle, imzala',
   pdfToolsEditCardDesc: 'PDF’i değiştirmek veya imzalamak için PDF düzenleyicide açar',

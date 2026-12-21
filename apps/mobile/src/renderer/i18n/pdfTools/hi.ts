@@ -27,6 +27,8 @@ export const hi = {
   pdfToolsDescRotate: pc.descRotate,
   pdfToolsToolBlankPages: pc.toolBlankPages,
   pdfToolsDescBlankPages: pc.descBlankPages,
+  pdfToolsToolOcr: pc.toolOcr,
+  pdfToolsDescOcr: pc.descOcr,
   pdfToolsToolImagesToPdf: pc.toolImagesToPdf,
   pdfToolsDescImagesToPdf: pc.descImagesToPdf,
   pdfToolsToolToText: pc.toolToText,
@@ -172,6 +174,8 @@ export const hi = {
   pdfToolsOptBackgroundPage: pc.optBackgroundPage,
   pdfToolsOptApplyPages: pc.optApplyPages,
   pdfToolsNoteOverlay: pc.noteOverlay,
+  pdfToolsOptReocrExisting: pc.optReocrExisting,
+  pdfToolsErrNoOcrChanges: pc.errNoOcrChanges,
   // Blank-page review (PC text)
   pdfToolsFindBlank: pc.findBlank,
   pdfToolsFindingBlank: pc.findingBlank,
@@ -194,8 +198,13 @@ export const hi = {
   // Result sheet (PC text)
   pdfToolsDoneOne: pc.doneOne,
   pdfToolsDoneMany: pc.doneMany,
+  pdfToolsDoneOcr: pc.doneOcr,
   pdfToolsClose: pc.close,
   // Mobile-only text
+  pdfToolsOcrOffline: 'टेक्स्ट पहचान मॉडल डाउनलोड करने के लिए पहली बार इंटरनेट कनेक्शन आवश्यक है।',
+  pdfToolsOcrMlKitDeclined:
+    'Google ML Kit सूचना को स्वीकार किए बिना इस टूल का उपयोग नहीं किया जा सकता।',
+  pdfToolsOcrUnavailable: 'इस डिवाइस पर ऑन-डिवाइस टेक्स्ट पहचान उपलब्ध नहीं है।',
   pdfToolsDeviceNote: 'ये टूल केवल इसी डिवाइस पर काम करते हैं और AI का उपयोग नहीं करते।',
   pdfToolsEditCard: 'संपादन, हस्ताक्षर',
   pdfToolsEditCardDesc: 'PDF को PDF एडिटर में खोलकर बदलें या हस्ताक्षर करें',

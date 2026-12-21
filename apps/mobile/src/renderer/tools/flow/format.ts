@@ -89,6 +89,10 @@ export function failureKey(
       return 'pdfToolsErrNoBookmarks'
     case 'wrong-password':
       return 'pdfToolsErrWrongPassword'
+    case 'no-ocr-changes':
+      return 'pdfToolsErrNoOcrChanges'
+    case 'offline-ocr':
+      return 'pdfToolsOcrOffline'
     case 'repair-failed':
       return 'pdfToolsRepairFailed'
     case 'too-large':

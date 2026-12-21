@@ -27,6 +27,8 @@ export const th = {
   pdfToolsDescRotate: pc.descRotate,
   pdfToolsToolBlankPages: pc.toolBlankPages,
   pdfToolsDescBlankPages: pc.descBlankPages,
+  pdfToolsToolOcr: pc.toolOcr,
+  pdfToolsDescOcr: pc.descOcr,
   pdfToolsToolImagesToPdf: pc.toolImagesToPdf,
   pdfToolsDescImagesToPdf: pc.descImagesToPdf,
   pdfToolsToolToText: pc.toolToText,
@@ -172,6 +174,8 @@ export const th = {
   pdfToolsOptBackgroundPage: pc.optBackgroundPage,
   pdfToolsOptApplyPages: pc.optApplyPages,
   pdfToolsNoteOverlay: pc.noteOverlay,
+  pdfToolsOptReocrExisting: pc.optReocrExisting,
+  pdfToolsErrNoOcrChanges: pc.errNoOcrChanges,
   // Blank-page review (PC text)
   pdfToolsFindBlank: pc.findBlank,
   pdfToolsFindingBlank: pc.findingBlank,
@@ -194,8 +198,12 @@ export const th = {
   // Result sheet (PC text)
   pdfToolsDoneOne: pc.doneOne,
   pdfToolsDoneMany: pc.doneMany,
+  pdfToolsDoneOcr: pc.doneOcr,
   pdfToolsClose: pc.close,
   // Mobile-only text
+  pdfToolsOcrOffline: 'ต้องเชื่อมต่ออินเทอร์เน็ตในครั้งแรกเพื่อดาวน์โหลดโมเดลรู้จำข้อความ',
+  pdfToolsOcrMlKitDeclined: 'ไม่สามารถใช้เครื่องมือนี้ได้หากไม่ยอมรับประกาศของ Google ML Kit',
+  pdfToolsOcrUnavailable: 'อุปกรณ์นี้ไม่รองรับการรู้จำข้อความบนอุปกรณ์',
   pdfToolsDeviceNote: 'เครื่องมือเหล่านี้ทำงานบนอุปกรณ์นี้เท่านั้นและไม่ใช้ AI',
   pdfToolsEditCard: 'แก้ไข ลงนาม',
   pdfToolsEditCardDesc: 'เปิด PDF ในตัวแก้ไข PDF เพื่อแก้ไขหรือลงนาม',
