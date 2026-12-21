@@ -18,8 +18,9 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     arch: { type: 'string', default: process.arch },
-    // for the test of this check
+    // for the test of this check, whatever apps/voice/release.json says
     'as-released': { type: 'boolean', default: false },
+    'as-unreleased': { type: 'boolean', default: false },
   },
 })
 const dir = resolve(positionals[0] ?? '')
@@ -28,7 +29,8 @@ const { arch } = values
 const exe = platform === 'win32' ? '.exe' : ''
 const released =
   values['as-released'] ||
-  JSON.parse(readFileSync(join(ROOT, 'apps/voice/release.json'), 'utf8')).released
+  (!values['as-unreleased'] &&
+    JSON.parse(readFileSync(join(ROOT, 'apps/voice/release.json'), 'utf8')).released)
 
 const fail = (message) => {
   console.error(`::error::voice notes: ${message}`)
