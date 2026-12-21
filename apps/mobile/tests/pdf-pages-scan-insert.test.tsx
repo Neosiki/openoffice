@@ -1071,4 +1071,109 @@ describe('PDF editor Organize pages: Scan to insert flow', () => {
     expect(q('scan-review-create')).not.toBeNull()
     expect(tracker.addHiddenFlags[0]).toBeFalsy()
   })
+
+  it('reuses ScanReviewStep in insert mode so T14 book camera and book source controls work inside temp drafts', async () => {
+    const tracker = createFakeDraftTracker()
+    const bytes = await multiSizePdf([{ text: 'P1', size: [400, 600] }])
+    const { doc } = await startPdfDoc(bytes, tracker)
+    const ingestHiddenFlags: Array<boolean | undefined> = []
+    const bookLaunchDraftIds: Array<string | undefined> = []
+
+    const env: ScanEnv = {
+      ...tracker.makeEnv({ capability: ANDROID_CAP }),
+      launchBookCamera: vi.fn(async (_h, opts) => {
+        bookLaunchDraftIds.push(opts?.draftId)
+        return {
+          draftId: opts?.draftId ?? 'fallback-book-draft',
+          capturedCount: 1,
+          cancelled: false,
+        }
+      }),
+      ingestDraftIncoming: vi.fn(async (_h, draftId, opts) => {
+        ingestHiddenFlags.push(opts?.hidden)
+        const existing = tracker.drafts.get(draftId)
+        const bookSource: ScanDraftSource = {
+          id: 'src-book-1',
+          file: 'src-book-1.jpg',
+          sha256: 'sha-book-1',
+          origin: 'book-camera',
+          settings: {
+            formatVersion: 1,
+            kind: 'book',
+            layout: 'single',
+            split: null,
+            finger: true,
+            order: 'left-first',
+          },
+          diagnostics: {
+            dewarpFailed: false,
+            splitFailed: false,
+            fingerOverText: false,
+            possibleDuplicate: false,
+            width: 800,
+            height: 1200,
+          },
+        }
+        const bookPage: ScanDraftPage = {
+          id: 'p-book-1',
+          sourceId: bookSource.id,
+          part: 'whole',
+          settings: {
+            formatVersion: 1,
+            part: 'whole',
+            quad: null,
+            fineRotation: 0,
+            rotation90: 0,
+            look: 'clear',
+          },
+          flags: [],
+          damaged: false,
+          width: 800,
+          height: 1200,
+        }
+        const updated: ScanDraftDetail = {
+          id: draftId,
+          formatVersion: 1,
+          name: existing?.name ?? 'Scan',
+          createdAt: existing?.createdAt ?? 1_700_000_000_000,
+          updatedAt: 1_700_000_001_000,
+          hidden: Boolean(opts?.hidden ?? existing?.hidden),
+          sources: [...(existing?.sources ?? []), bookSource],
+          pages: [...(existing?.pages ?? []), bookPage],
+          hasDamagedPages: false,
+          damagedPageIds: [],
+        }
+        tracker.drafts.set(draftId, updated)
+        return {
+          draft: updated,
+          ingestedSources: 1,
+          discardedIncomplete: 0,
+          addedPageIds: [bookPage.id],
+        }
+      }),
+    }
+
+    mountWorkspace(doc, env)
+
+    openOrganizer()
+    click('pdf-pages-scan-insert')
+    await settle(() => q('scan-insert-start-step') !== null)
+    click('scan-home-book')
+    await settle(() => q('scan-insert-review-step') !== null)
+
+    // Book capture targeted the hidden temp draft with hidden: true
+    expect(bookLaunchDraftIds[0]).toBe(tracker.createdTempIds[0])
+    expect(ingestHiddenFlags).toEqual([true])
+    // Shared ScanReviewStep renders [Scan more - Book] and insert controls without normal output fields
+    expect(q('scan-add-book')).not.toBeNull()
+    expect(q('scan-insert-confirm')).not.toBeNull()
+    expect(q('scan-filename-input')).toBeNull()
+    expect(q('scan-discard-draft')).toBeNull()
+
+    // Tapping the page opens ScanPageEditor with T14's Book source settings tab
+    click('scan-thumb-0')
+    await settle(() => q('scan-editor-tab-book') !== null)
+    click('scan-editor-tab-book')
+    expect(q('scan-editor-tab-book')?.getAttribute('aria-selected')).toBe('true')
+  })
 })

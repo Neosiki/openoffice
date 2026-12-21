@@ -213,7 +213,7 @@ afterEach(() => {
 })
 
 describe('T6 scan home screen and draft list', () => {
-  it('renders scan home actions, empty state, and hides [Book] until T14 unlocks the gate', async () => {
+  it('renders scan home actions, empty state, and shows [Book] according to bookAvailability', async () => {
     const { host } = makeFakeHost()
     mount(
       <ScanEnvProvider
@@ -231,14 +231,15 @@ describe('T6 scan home screen and draft list', () => {
     expect(byTestId('scan-home-doc')).not.toBeNull()
     expect(byTestId('scan-home-photos')).not.toBeNull()
     expect(byTestId('scan-home-empty')).not.toBeNull()
-    // Default compile-time gate keeps [Book] hidden even when Android reports a camera.
-    expect(SCAN_HOME_BOOK_CAMERA_READY).toBe(false)
-    expect(byTestId('scan-home-book')).toBeNull()
+    // Book camera bridge is wired: Android with camera shows [Book] via bookAvailability.
+    expect(SCAN_HOME_BOOK_CAMERA_READY).toBe(true)
+    expect(byTestId('scan-home-book')).not.toBeNull()
   })
 
   it('controls [Book] visibility from one gate across Android, iOS flag, and camera capability', () => {
     const onBook = vi.fn()
-    expect(canShowScanHomeBookAction(ANDROID_CAP, onBook)).toBe(false)
+    expect(canShowScanHomeBookAction(ANDROID_CAP, onBook)).toBe(true)
+    expect(canShowScanHomeBookAction(ANDROID_CAP, onBook, { bookCameraReady: false })).toBe(false)
     expect(canShowScanHomeBookAction(ANDROID_CAP, onBook, { bookCameraReady: true })).toBe(true)
     expect(
       canShowScanHomeBookAction({ ...ANDROID_CAP, hasCamera: false }, onBook, {

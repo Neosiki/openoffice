@@ -221,6 +221,7 @@ pub struct DraftRenderedPage {
     pub bytes_base64: String,
     pub cache_key: String,
     pub diagnostics: RenderDiagnostics,
+    pub flags: Vec<PageFlag>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -238,6 +239,8 @@ pub struct DraftThumbnail {
     pub bytes_base64: String,
     pub width: u32,
     pub height: u32,
+    pub diagnostics: RenderDiagnostics,
+    pub flags: Vec<PageFlag>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -458,6 +461,26 @@ fn dir_size(path: &Path) -> u64 {
         return 0;
     };
     entries.flatten().map(|e| dir_size(&e.path())).sum()
+}
+
+fn merge_page_flags_from_diagnostics(
+    existing: &[PageFlag],
+    diag: &RenderDiagnostics,
+) -> Vec<PageFlag> {
+    let mut flags = Vec::with_capacity(4);
+    if diag.dewarp_failed {
+        flags.push(PageFlag::DewarpFailed);
+    }
+    if diag.split_failed {
+        flags.push(PageFlag::SplitFailed);
+    }
+    if diag.finger_over_text {
+        flags.push(PageFlag::FingerOverText);
+    }
+    if diag.possible_duplicate || existing.contains(&PageFlag::PossibleDuplicate) {
+        flags.push(PageFlag::PossibleDuplicate);
+    }
+    flags
 }
 
 fn default_look_for_source(kind: SourceKind) -> Look {
@@ -1147,25 +1170,49 @@ impl ScanDraftStore {
         }
     }
 
+    fn sync_page_flags_locked(
+        &self,
+        dir: &Path,
+        draft: &mut DraftFile,
+        page_id: &str,
+        diag: &RenderDiagnostics,
+    ) -> MobileResult<Vec<PageFlag>> {
+        let page = draft
+            .pages
+            .iter_mut()
+            .find(|p| p.id == page_id)
+            .ok_or_else(|| {
+                MobileError::with_detail(
+                    MobileErrorCode::InvalidArgument,
+                    "mobile.scan.pageNotFound",
+                    page_id.to_string(),
+                )
+            })?;
+        let next_flags = merge_page_flags_from_diagnostics(&page.flags, diag);
+        if page.flags != next_flags {
+            page.flags = next_flags.clone();
+            self.write_draft_file(dir, draft)?;
+        }
+        Ok(next_flags)
+    }
+
     fn render_thumbnail_locked(
         &self,
         dir: &Path,
         source: &DraftSource,
         page: &DraftPage,
         max_long_side: u32,
-    ) -> MobileResult<DraftThumbnail> {
+    ) -> MobileResult<(String, u32, u32, RenderDiagnostics)> {
         let clamped = max_long_side.clamp(32, 1024);
         let ckey = scan_engine::cache_key(&source.sha256, &source.settings, &page.settings);
         let cache_dir = dir.join(CACHE_SUBDIR);
         let thumb_path = cache_dir.join(format!("thumb-{ckey}-{clamped}.jpg"));
-        if let Ok(cached) = fs::read(&thumb_path)
+        let diag_path = cache_dir.join(format!("thumb-{ckey}-{clamped}.diag.json"));
+        if let (Ok(cached), Ok(diag_str)) = (fs::read(&thumb_path), fs::read_to_string(&diag_path))
+            && let Ok(diag) = serde_json::from_str::<RenderDiagnostics>(&diag_str)
             && let Ok((width, height)) = inspect_image_header(&cached)
         {
-            return Ok(DraftThumbnail {
-                bytes_base64: B64.encode(cached),
-                width,
-                height,
-            });
+            return Ok((B64.encode(cached), width, height, diag));
         }
         let src_path = Self::source_path(dir, &source.file)?;
         let src_bytes = fs::read(&src_path).map_err(|e| {
@@ -1178,11 +1225,15 @@ impl ScanDraftStore {
         let out = scan_engine::thumbnail(&src_bytes, &source.settings, &page.settings, clamped)
             .map_err(map_engine_error)?;
         let _ = write_bytes_atomic(&thumb_path, &out.bytes);
-        Ok(DraftThumbnail {
-            bytes_base64: B64.encode(&out.bytes),
-            width: out.diagnostics.width,
-            height: out.diagnostics.height,
-        })
+        if let Ok(diag_json) = serde_json::to_vec(&out.diagnostics) {
+            let _ = write_bytes_atomic(&diag_path, &diag_json);
+        }
+        Ok((
+            B64.encode(&out.bytes),
+            out.diagnostics.width,
+            out.diagnostics.height,
+            out.diagnostics,
+        ))
     }
 
     fn first_page_thumb(&self, dir: &Path, draft: &DraftFile) -> (Option<String>, Option<String>) {
@@ -1196,7 +1247,7 @@ impl ScanDraftStore {
         let thumb = self
             .render_thumbnail_locked(dir, src, first, DEFAULT_THUMB_MAX_LONG_SIDE)
             .ok()
-            .map(|t| t.bytes_base64);
+            .map(|(b64, _, _, _)| b64);
         (Some(first_id), thumb)
     }
 
@@ -2083,14 +2134,19 @@ impl ScanDraftStore {
     ) -> MobileResult<DraftRenderedPage> {
         let dir = self.draft_dir(draft_id)?;
         let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
-        let draft = self.load_valid_or_err(&dir, draft_id)?;
-        let (page, source) = Self::find_page_and_source(&draft, page_id)?;
-        let (bytes, cache_key, diagnostics, _) =
-            self.render_page_bytes_locked(&dir, source, page, quality)?;
+        let mut draft = self.load_valid_or_err(&dir, draft_id)?;
+        let (bytes, cache_key, diagnostics) = {
+            let (page, source) = Self::find_page_and_source(&draft, page_id)?;
+            let (bytes, cache_key, diagnostics, _) =
+                self.render_page_bytes_locked(&dir, source, page, quality)?;
+            (bytes, cache_key, diagnostics)
+        };
+        let flags = self.sync_page_flags_locked(&dir, &mut draft, page_id, &diagnostics)?;
         Ok(DraftRenderedPage {
             bytes_base64: B64.encode(bytes),
             cache_key,
             diagnostics,
+            flags,
         })
     }
 
@@ -2136,14 +2192,24 @@ impl ScanDraftStore {
     ) -> MobileResult<DraftThumbnail> {
         let dir = self.draft_dir(draft_id)?;
         let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
-        let draft = self.load_valid_or_err(&dir, draft_id)?;
-        let (page, source) = Self::find_page_and_source(&draft, page_id)?;
-        self.render_thumbnail_locked(
-            &dir,
-            source,
-            page,
-            max_long_side.unwrap_or(DEFAULT_THUMB_MAX_LONG_SIDE),
-        )
+        let mut draft = self.load_valid_or_err(&dir, draft_id)?;
+        let (bytes_base64, width, height, diagnostics) = {
+            let (page, source) = Self::find_page_and_source(&draft, page_id)?;
+            self.render_thumbnail_locked(
+                &dir,
+                source,
+                page,
+                max_long_side.unwrap_or(DEFAULT_THUMB_MAX_LONG_SIDE),
+            )?
+        };
+        let flags = self.sync_page_flags_locked(&dir, &mut draft, page_id, &diagnostics)?;
+        Ok(DraftThumbnail {
+            bytes_base64,
+            width,
+            height,
+            diagnostics,
+            flags,
+        })
     }
 
     pub fn read_ocr(&self, draft_id: &str, page_id: &str) -> MobileResult<DraftOcrCacheRead> {

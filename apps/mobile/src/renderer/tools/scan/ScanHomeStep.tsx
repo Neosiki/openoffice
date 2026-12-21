@@ -21,10 +21,9 @@ import './scan-home.css'
 
 /**
  * Single compile-time gate for the [Book] button on the scan home screen.
- * T14 flips this to `true` once the book camera bridge is wired so an inert button
- * is never exposed before book capture exists.
+ * Enabled once the book camera bridge is wired so visibility follows `isBookScanAvailable`.
  */
-export const SCAN_HOME_BOOK_CAMERA_READY = false
+export const SCAN_HOME_BOOK_CAMERA_READY = true
 
 export interface ScanHomeBookGateOptions extends BookScanAvailabilityOptions {
   /** Test override for `SCAN_HOME_BOOK_CAMERA_READY`. */
