@@ -48,6 +48,7 @@ import { VideoAddon, type VideoPack } from './addon'
 import { registerVideoAiIpc } from './ai-attachments'
 import { rendererResponse } from './renderer-files'
 import { createLinger } from './linger'
+import { createMusicFetcher, musicFilesIn, musicSource, type MusicFetchResult } from './music-fetch'
 import { closeFilmPages, filmPageRequest } from './film-page'
 import {
   answerSpeech,
@@ -218,6 +219,21 @@ export function videoMusicDir(): string {
   return join(app.getPath('userData'), 'video', 'sounds')
 }
 
+let musicFetcher: ((slug: unknown) => Promise<MusicFetchResult>) | null = null
+/**
+ * Fetches a piece of the app's music into the music folder, asked by the
+ * server when the person first hears or adds it (music-fetch.ts).
+ */
+function fetchMusic(slug: unknown): Promise<MusicFetchResult> {
+  musicFetcher ??= createMusicFetcher({
+    dir: videoMusicDir(),
+    files: musicFilesIn(join(runtime!.hostDir, '..', 'sounds', 'sounds.json')),
+    fetch: (url, init) => net.fetch(url, init),
+    from: musicSource({ isPackaged: app.isPackaged, env: process.env }),
+  })
+  return musicFetcher(slug)
+}
+
 function serverEnv(kit: string): NodeJS.ProcessEnv {
   const home = join(app.getPath('userData'), 'video')
   const guard = join(runtime!.hostDir, 'guard.cjs').replace(/\\/g, '/')
@@ -311,6 +327,7 @@ async function answer(
     } else if (ask.op === 'hearSpeech') {
       value = await hearSpeech(Number(ask.args.run), String(ask.args.samples))
     } else if (ask.op === 'stopSpeech') stopSpeech(Number(ask.args.run))
+    else if (ask.op === 'fetchMusic') value = await fetchMusic(ask.args.slug)
     else {
       // the film is served for this one export on a port of its own
       if (ask.op === 'page.open') {

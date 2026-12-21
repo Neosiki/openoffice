@@ -17,11 +17,6 @@ import { SOUNDS_DIR } from './sounds.mjs'
 import { createSpeechCaptions, hearWith } from './speech.mjs'
 
 const kit = process.env.IEUM_VIDEO_KIT
-// the app's sound effects and music, which the kit's library asks for (set before it loads)
-globalThis.ieumSounds = soundLibrary({
-  soundsDir: process.env.IEUM_VIDEO_SOUNDS || SOUNDS_DIR,
-  musicDir: process.env.IEUM_VIDEO_MUSIC || null,
-})
 const port = process.parentPort
 const kitFile = (path) => join(kit, path)
 const fromKit = (path) => import(pathToFileURL(kitFile(path)).href)
@@ -35,6 +30,13 @@ const askShell = (op, args = {}) =>
     waiting.set(id, { resolve, reject })
     port.postMessage({ type: 'ask', id, op, args })
   })
+// the app's sound effects and music, which the kit's library asks for (set before it loads);
+// a piece of music not here yet is fetched by the app, as this process has no outside connection
+globalThis.ieumSounds = soundLibrary({
+  soundsDir: process.env.IEUM_VIDEO_SOUNDS || SOUNDS_DIR,
+  musicDir: process.env.IEUM_VIDEO_MUSIC || null,
+  fetchMusic: (slug) => askShell('fetchMusic', { slug }),
+})
 /** development only: each step of an export on stderr, with the time since the process started */
 const trace = process.env.IEUM_VIDEO_TRACE
   ? (what) => process.stderr.write(`[video-trace] ${process.uptime().toFixed(1)}s ${what}\n`)

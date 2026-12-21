@@ -77,12 +77,27 @@ const COLOR_KEY = {
   },
 }
 
+/**
+ * What the library says when a thing could not be fetched. Here the only such
+ * things are the app's music (src/main/music-fetch.ts): a piece is fetched the
+ * first time it is heard or put in, and the person's own file always works.
+ */
+const NOT_FETCHED = {
+  ko: '인터넷에 연결되지 않아 받지 못했습니다. 내 음악 파일을 가져와 쓸 수 있습니다.',
+  en: "It couldn't be downloaded without an internet connection. You can import a music file of your own.",
+  ja: 'インターネットに接続できないため、ダウンロードできませんでした。お手持ちの音楽ファイルを読み込んで使えます。',
+  'zh-CN': '未连接到互联网，无法下载。你可以导入自己的音乐文件来使用。',
+  es: 'No se ha podido descargar porque no hay conexión a internet. Puedes importar un archivo de música propio.',
+}
+
 /** The words for a language of the kit, by the kit's full keys. */
-export const ownWords = (language) =>
-  Object.fromEntries(
+export const ownWords = (language) => ({
+  ...Object.fromEntries(
     Object.entries(COLOR_KEY[language] ?? COLOR_KEY.en).map(([key, words]) => [
       `${effects}${key}`,
       words,
     ]),
-  )
-export const OWN_WORDS = { COLOR_KEY }
+  ),
+  'assetDrawer.networkRetry': NOT_FETCHED[language] ?? NOT_FETCHED.en,
+})
+export const OWN_WORDS = { COLOR_KEY, NOT_FETCHED }

@@ -230,6 +230,14 @@ describe('a background of one color', () => {
     ]
     expect(edgeColor(picture((x, y) => colors[(x * 7 + y * 3) % 6]!))).toBeNull()
   })
+  it("says a piece of music could not be fetched, and that one of the person's own can be used", () => {
+    expect(ownWords('ko')['assetDrawer.networkRetry']).toBe(
+      '인터넷에 연결되지 않아 받지 못했습니다. 내 음악 파일을 가져와 쓸 수 있습니다.',
+    )
+    expect(ownWords('en')['assetDrawer.networkRetry']).toMatch(/internet/i)
+    // a language the page does not have reads English, as the page itself does
+    expect(ownWords('tr')).toEqual(ownWords('en'))
+  })
   it('has the same words in every language of the page', () => {
     const keys = Object.keys(ownWords('en')).sort()
     for (const lang of ['ko', 'ja', 'zh-CN', 'es'])

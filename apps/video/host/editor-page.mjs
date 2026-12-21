@@ -103,6 +103,20 @@ const ACCENT_RULES = [
   accentRule('dark', ':root[data-theme=dark][data-theme], [data-theme=dark][data-theme]'),
 ].join('\n')
 
+/**
+ * A sound's row in the library: its name, its group, its length, and the
+ * buttons that show when it is pointed at. Beside the list of groups the row
+ * is narrow, and the kit gives the name what is left, which was nothing. The
+ * name comes first here: the group gives way before it, and the buttons take
+ * no room until they show.
+ */
+const SOUND_ROW = '[data-library-audio].grid > span:last-child > span:first-child'
+const SOUND_ROW_RULES = [
+  `${SOUND_ROW} > span:first-child { flex-shrink: 1; min-width: 2em; }`,
+  `${SOUND_ROW} > span:nth-child(2) { flex-shrink: 1000; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }`,
+  `[data-library-audio].grid:not(:hover):not(:focus-within) > span:last-child > span:first-child > span:last-child > .invisible { display: none; }`,
+].join('\n')
+
 /** The kit's Export button: the app exports in its place (`App.tsx` hears the message). */
 const EXPORT_BUTTON = '[data-titlebar] button[aria-haspopup="dialog"]:has(svg.lucide-upload)'
 
@@ -187,7 +201,8 @@ if (window !== parent) (${knowOwnEdits})(window, ${OWN_FILMS})
 ;(${askBackground})(window, 6000)
 </script>
 <style>${HIDDEN.join(',')} { display: none !important; }
-${ACCENT_RULES}</style>`
+${ACCENT_RULES}
+${SOUND_ROW_RULES}</style>`
 
 /** Makes the page's folder and returns it. Call again with another look: the next opening has it. */
 export function editorPage({ kit, home, look, canHear = false }) {

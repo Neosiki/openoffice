@@ -180,10 +180,79 @@ describe("the kit's library, as the build changes it", () => {
         expect(kitLibrary.libraryFile(wave)).toBe(library.locate(wave))
         expect(kitLibrary.libraryFile(firstEffect)).toBe(library.locate(firstEffect))
         expect(await kitLibrary.libraryFileFetched(firstMusic)).toBeNull()
+        // music not here yet is fetched before it is put in; an effect comes with the app
+        expect(kitLibrary.partsOf({ id: firstMusic })).toEqual([firstMusic])
+        expect(kitLibrary.partsOf({ id: firstEffect })).toEqual([])
+        expect(kitLibrary.notHere([firstMusic, firstEffect])).toEqual([firstMusic])
+        expect(await kitLibrary.fetchItem(firstMusic)).toBe(false)
         expect(kitLibrary.libraryFile('ieum-sounds/../sounds.json')).toBeNull()
       } finally {
         ;(globalThis as { ieumSounds?: object }).ieumSounds = was
       }
     },
   )
+})
+
+describe('a piece of music not here yet', () => {
+  const fetchDir = join(scratch, 'fetched')
+  mkdirSync(fetchDir)
+  const slug = slugOf(firstMusic)
+  /** an app that writes the file when asked, after a moment */
+  const appOf = (writes: boolean) => {
+    const asked: unknown[] = []
+    const fetchMusic = async (what: unknown) => {
+      asked.push(what)
+      await new Promise((later) => setTimeout(later, 5))
+      if (writes) writeFileSync(join(fetchDir, `${slug}.ogg`), 'ogg')
+      return writes ? { ok: true } : { ok: false, reason: 'offline' }
+    }
+    return {
+      asked,
+      sounds: soundLibrary({ soundsDir: SOUNDS_DIR, musicDir: fetchDir, fetchMusic }),
+    }
+  }
+
+  it('is one the kit fetches before it is put in; an effect or a waveform is not', () => {
+    expect(library.fetches(firstMusic)).toBe(true)
+    for (const rel of [
+      firstEffect,
+      firstMusic.replace(/([^/]+)\.ogg$/, 'waves/$1.png'),
+      'ieum-music/../x.ogg',
+      'ieum-music/a/b.ogg',
+      'voices/a/b.m4a',
+      'community/x',
+      7,
+    ])
+      expect(library.fetches(rel), String(rel)).toBe(false)
+  })
+
+  it('is fetched by the app, once for two asking at once, then found in its folder', async () => {
+    const { asked, sounds } = appOf(true)
+    try {
+      const [one, two] = await Promise.all([sounds.fetch(firstMusic), sounds.fetch(firstMusic)])
+      expect(one).toBe(join(fetchDir, `${slug}.ogg`))
+      expect(two).toBe(one)
+      expect(asked).toEqual([slug])
+      // here now: not asked again
+      expect(await sounds.fetch(firstMusic)).toBe(one)
+      expect(asked).toEqual([slug])
+    } finally {
+      rmSync(join(fetchDir, `${slug}.ogg`), { force: true })
+    }
+  })
+
+  it('is no file when the app could not fetch it, and is asked again next time', async () => {
+    const { asked, sounds } = appOf(false)
+    expect(await sounds.fetch(firstMusic)).toBeNull()
+    expect(await sounds.fetch(firstMusic)).toBeNull()
+    expect(asked).toEqual([slug, slug])
+  })
+
+  it('is no file where the app cannot fetch, and nothing is asked for any other place', async () => {
+    expect(await library.fetch(firstMusic)).toBeNull()
+    const { asked, sounds } = appOf(true)
+    for (const rel of [firstEffect, 'voices/a/b.m4a', 'ieum-music/../x.ogg', 'text/text'])
+      expect(sounds.fetch(rel), rel).toBeUndefined()
+    expect(asked).toEqual([])
+  })
 })
