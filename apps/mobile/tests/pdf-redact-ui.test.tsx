@@ -311,16 +311,38 @@ afterAll(() => {
 })
 
 describe('V7 PDF redaction UI', () => {
+  it('hands the phone bottom bar to the redaction bar and takes it back after', async () => {
+    const before = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
+    try {
+      await mountDoc(await richPdf())
+      await settle()
+      expect(q('pdf-ink-dock')?.getAttribute('data-layout')).toBe('bottom')
+      enterRedactMode()
+      await settle()
+      // one bottom bar at a time
+      expect(q('pdf-redact-bar')).not.toBeNull()
+      expect(q('pdf-ink-bar')).toBeNull()
+      click(q('pdf-redact-close'))
+      await settle()
+      expect(q('pdf-redact-bar')).toBeNull()
+      expect(q('pdf-ink-bar')).not.toBeNull()
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: before, configurable: true })
+    }
+  }, 60_000)
+
   it('enters redaction mode from More sheet, hides default 4-tool bar, draws/selects/deletes a box, and prompts on leave', async () => {
     await mountDoc(await richPdf())
-    expect(q('pdf-tool-pen')).not.toBeNull()
+    expect(q('pdf-ink-bar')).not.toBeNull()
 
     enterRedactMode()
     await settle()
 
-    // Dedicated work bar replaces default 4-tool edit bar.
+    // Dedicated work bar at the bottom; this wide window keeps the handwriting row under the
+    // app bar (a phone would hand the bottom bar over to it), so the pages do not move.
     expect(q('pdf-redact-bar')).not.toBeNull()
-    expect(q('pdf-tool-pen')).toBeNull()
+    expect(q('pdf-ink-dock')?.getAttribute('data-layout')).toBe('top')
     expect(q('pdf-redact-count')?.textContent).toBe('표시 없음')
     expect((q('pdf-redact-apply') as HTMLButtonElement).disabled).toBe(true)
 
@@ -350,7 +372,7 @@ describe('V7 PDF redaction UI', () => {
     click(q('pdf-redact-close'))
     await settle()
     expect(q('pdf-redact-bar')).toBeNull()
-    expect(q('pdf-tool-pen')).not.toBeNull()
+    expect(q('pdf-ink-bar')).not.toBeNull()
   }, 60_000)
 
   it('finds all matches, marks them, shows proactive Q2 residual warnings on Confirm sheet, and applies redaction', async () => {

@@ -14,4 +14,8 @@ export const pdfBuild: TrackBuild = {
   // The PDF engine worker (editors/pdf/engine/worker.ts) runs the PC save code and splits into
   // lazy chunks (PDFium, fonts), so it gets the same Node stand-in plugin merged with other tracks.
   workerPlugins: () => [pdfEngineNodeShims()],
+  // The handwriting engine (@genoffice/ink-engine) needs no bundle setting: Vite emits its
+  // WASM and the app loads it with initInkEngine(). jsdom cannot fetch it, so the tests load
+  // it from the committed file first.
+  testSetupFiles: ['tests/pdf-ink-engine.setup.ts'],
 }

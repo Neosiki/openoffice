@@ -1,6 +1,5 @@
-/* Mobile PDF drawing layer and the pen bar (track T2, PDF-T6, spec 3.8).
-   Chrome colors come from the design tokens; stroke and swatch colors are document
-   colors set inline. */
+/* Mobile PDF drawing layer (track T2, PDF-T6, spec 3.8). Stroke colors are document colors
+   set inline; the handwriting bar is styled in features/ink/ink.css. */
 
 .m-pdf-draw-layer {
   position: absolute;
@@ -17,72 +16,4 @@
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-}
-
-.m-pdf-draw-swatch-dot {
-  display: block;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--m-radius-full);
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-
-.m-pdf-draw-width-bar {
-  display: block;
-  width: 24px;
-  border-radius: var(--m-radius-full);
-  background: currentColor;
-}
-
-/* The pen bar and its small windows: one dock in the stage column after the pages, in
-   the edit bar's place (no order, so nothing shows above the pages). */
-.m-pdf-pen-dock {
-  position: relative;
-  flex-shrink: 0;
-  z-index: var(--m-z-toolbar);
-}
-
-/* a small window over the bar; out of the flow, so opening it moves no page */
-.m-pdf-pen-pop {
-  position: absolute;
-  bottom: calc(100% + var(--m-space-2));
-  left: calc(var(--m-space-2) + var(--m-safe-left));
-  right: calc(var(--m-space-2) + var(--m-safe-right));
-  display: flex;
-  flex-direction: column;
-  gap: var(--m-space-2);
-  padding: var(--m-space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--m-radius-card);
-  background: var(--m-surface-raised);
-  box-shadow: var(--m-elev-2);
-}
-
-.m-pdf-pen-pop-shape {
-  right: auto;
-  max-width: calc(100% - var(--m-space-4));
-}
-
-.m-pdf-pen-pop-shape .ds-choice {
-  flex-direction: column;
-}
-
-.m-pdf-pen-pop-label {
-  font-size: var(--m-text-body-s);
-  color: var(--text-secondary);
-}
-
-.m-pdf-pen-colors {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--m-space-1);
-}
-
-.m-pdf-pen-pop .ds-switch-row {
-  padding-inline: 0;
-}
-
-/* a wide window keeps its toolbar under the header; the page chip clears this bar */
-.m-pdf-stage:has(.m-pdf-pen-dock) .ds-page-indicator {
-  margin-bottom: var(--m-toolbar-h);
 }

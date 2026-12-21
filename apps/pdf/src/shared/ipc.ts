@@ -2,6 +2,7 @@ import type { AiPanelPrefs, AutoSaveDefault } from '@genoffice/ui'
 import type { Lang } from '@genoffice/i18n'
 import type { AiSettings, AiStreamChunk, AiStreamRequest } from '@genoffice/ai-provider'
 import type { SubscriptionApi } from './subscription-api'
+import type { SavedAnnotsRequest, SavedPageAnnots } from './saved-annots'
 import type { PrintLayoutBridge } from '@genoffice/electron-utils/print-layout-bridge'
 import type { PrintDuplex, PrintJobOptions, PrinterInfo } from '@genoffice/electron-utils/print-job'
 export type { PrintDuplex, PrintJobOptions, PrinterInfo }
@@ -149,6 +150,8 @@ export const PDF_CHANNELS = {
   removeSignature: 'pdf:remove-signature',
   getUsername: 'pdf:get-username',
   annotSubjects: 'pdf:annot-subjects',
+  // the ink tools' editable saved annotations of a granted file (spec S12): reading only
+  savedAnnots: 'pdf:saved-annots',
   // the note of each PDF (reading-assist 4.9): the view's own PDF, no path from the renderer
   noteOpen: 'pdf:note-open',
   noteInsert: 'pdf:note-insert',
@@ -495,14 +498,72 @@ export type PdfNoteResult =
       message?: string
     }
 
+/** Saved pen, shape and text-box annotations the ink tools can erase, move or rewrite
+    (spec S13 "editing saved annotations"): Ink, Square, Circle, Line, Polygon,
+    PolyLine and FreeText, by their lower-case subtype. */
+export type SavedDrawnSubtype =
+  'ink' | 'square' | 'circle' | 'line' | 'polygon' | 'polyline' | 'freetext'
+
+/** The other saved annotation kinds a delete addresses, by their lower-case PDF
+    subtype: what "remove margin" deletes with the margin (spec S11: a picture
+    signature, a link, another app's annotation). Not Widget (a form field is not an
+    annotation the delete removes: the margin stays while one is there) nor Popup (it
+    goes with its parent). */
+export type SavedOtherSubtype =
+  | 'stamp'
+  | 'link'
+  | 'caret'
+  | 'fileattachment'
+  | 'sound'
+  | 'movie'
+  | 'screen'
+  | 'printermark'
+  | 'trapnet'
+  | 'watermark'
+  | '3d'
+  | 'richmedia'
+  | 'redact'
+
+/** PDF /Subtype name → SavedOtherSubtype */
+export const SAVED_OTHER_SUBTYPE_BY_NAME: Readonly<Record<string, SavedOtherSubtype>> = {
+  Stamp: 'stamp',
+  Link: 'link',
+  Caret: 'caret',
+  FileAttachment: 'fileattachment',
+  Sound: 'sound',
+  Movie: 'movie',
+  Screen: 'screen',
+  PrinterMark: 'printermark',
+  TrapNet: 'trapnet',
+  Watermark: 'watermark',
+  '3D': '3d',
+  RichMedia: 'richmedia',
+  Redact: 'redact',
+}
+
+/** The SavedOtherSubtype of a PDF /Subtype name; null for any other name */
+export const savedOtherSubtypeOf = (name: string): SavedOtherSubtype | null =>
+  Object.prototype.hasOwnProperty.call(SAVED_OTHER_SUBTYPE_BY_NAME, name)
+    ? SAVED_OTHER_SUBTYPE_BY_NAME[name]!
+    : null
+
 /** Delete an annotation already saved in the file. Object number is only a lookup
     hint; subtype + rect guard against (and recover from) object renumbering by a rewrite.
-    'note' targets Text (comment) annotations, 'polygon' Polygon shape annotations. */
+    'note' targets Text (comment) annotations, 'polygon' Polygon shape annotations;
+    the other drawn subtypes are the ink tools' targets (spec S13), the
+    SavedOtherSubtype ones what "remove margin" takes with the margin (spec S11). */
 export interface AnnotDeleteInput {
   pageIndex: number
   /** PDF object number (pdf.js annotation id "123R" → 123) */
   objNum: number
-  subtype: MarkupType | 'note' | 'polygon'
+  subtype: MarkupType | 'note' | SavedDrawnSubtype | SavedOtherSubtype
+  /**
+   * Rewrite key (spec S13 "a rewrite is one unit"): set when this delete is the
+   * first half of rewriting the annotation. The drawings carrying the same
+   * `replaces` key are written only when this delete succeeded, so the old and
+   * the new annotation never both stay. Absent → a plain delete.
+   */
+  replaceKey?: string
   /** Text-markup geometry when rect reflects a synthesized viewer appearance. */
   quadPoints?: number[]
   /** Annotation /Rect in PDF user space, for fallback matching */
@@ -540,6 +601,66 @@ export interface NoteEditInput {
   contents: string
 }
 
+/** Move an annotation saved in the file without rewriting it (spec S13 "in-place
+    move"): /Rect, the coordinate key (/InkList, /L, /Vertices) and /GenOfficeInk /FP
+    shift by (dx, dy); the appearance stream, stacking order, author, /NM and /Popup
+    stay. Matched like AnnotDeleteInput (object number + subtype + rect, and contents
+    when given); an annotation that no longer matches is skipped and reported. */
+export interface AnnotMoveInput {
+  pageIndex: number
+  /** PDF object number (pdf.js annotation id "123R" → 123) */
+  objNum: number
+  subtype: SavedDrawnSubtype
+  /** /Rect in the file now, PDF user space, for matching */
+  rect: [number, number, number, number]
+  /** /Contents to match (FreeText) */
+  contents?: string
+  /** Shift in PDF user space points (y up) */
+  dx: number
+  dy: number
+}
+
+/** The edge a page margin grows on, as the page is displayed (after /Rotate). */
+export type PageMarginSide = 'right' | 'bottom'
+
+/**
+ * Margin of one page (spec S11, S13 "margins"). `pageIndex` is an original page
+ * index (pending blank pages included). Grow: the page box gains `amount` points on
+ * the displayed `side`, and the original boxes are kept in /GenOfficeOriginalBox.
+ * Remove: the boxes recorded in /GenOfficeOriginalBox come back and the key goes.
+ */
+export type PageMarginInput =
+  { pageIndex: number; side: PageMarginSide; amount: number } | { pageIndex: number; remove: true }
+
+/** Pen tools of a new-format Ink annotation (spec S13 "/GenOfficeInk /Tool"). */
+export type InkTool = 'fountain' | 'ballpoint' | 'highlighter'
+
+/** /GenOfficeInk /Tool names of each ink tool. */
+export const INK_TOOL_NAMES: Readonly<Record<InkTool, 'Fountain' | 'Ballpoint' | 'Highlighter'>> = {
+  fountain: 'Fountain',
+  ballpoint: 'Ballpoint',
+  highlighter: 'Highlighter',
+}
+
+/** Fonts of an annotation text box: the edit-font ids of the text tool (mobile
+    textModel.ts `TextFontId`; on the phone each one is an app font). */
+export type FreeTextFontId = 'arial' | 'times' | 'courier'
+
+/** /GenOfficeText /Font name of each text-box font (spec S13 key table). */
+export const FREETEXT_FONT_NAMES: Readonly<Record<FreeTextFontId, 'Sans' | 'Serif' | 'Mono'>> = {
+  arial: 'Sans',
+  times: 'Serif',
+  courier: 'Mono',
+}
+
+/** Document keys this app writes for the ink tools (spec S13 key table). */
+export const GENOFFICE_INK_KEYS = {
+  ink: 'GenOfficeInk',
+  text: 'GenOfficeText',
+  signature: 'GenOfficeSignature',
+  originalBox: 'GenOfficeOriginalBox',
+} as const
+
 /** Drawing annotations (all coords in PDF user space, y up).
     One union member per kind; a union-literal kind would break TS narrowing. */
 interface DrawBase {
@@ -548,6 +669,21 @@ interface DrawBase {
   width: number
   /** AcroForm field explicitly associated with a visual Ink signature. */
   formFieldName?: string
+  /** Rewrite key of a saved annotation this drawing replaces (AnnotDeleteInput.replaceKey):
+      written only when that delete succeeded. Absent → an ordinary new drawing. */
+  replaces?: string
+  /**
+   * Rewrite only (`replaces` set): the old annotation's /T text, copied unchanged.
+   * Absent on a rewrite → the old one had no /T and none is written. Ignored on a
+   * new drawing, which keeps the request's annotationAuthor (spec S13).
+   */
+  authorRaw?: string
+  /**
+   * Rewrite only (`replaces` set): the old annotation's /CreationDate string as
+   * stored (e.g. "D:20260810120000+08'00'"), copied unchanged — never rebuilt from a
+   * time. Absent on a rewrite → none is written. /M is always the save time.
+   */
+  creationDateRaw?: string
 }
 
 export type DrawingInput =
@@ -555,6 +691,23 @@ export type DrawingInput =
       kind: 'ink'
       /** Each stroke as [x1,y1,x2,y2,...] */
       paths: number[][]
+      /**
+       * New-format ink (spec S13 "pen writing", "hand highlighter"): written with
+       * /GenOfficeInk. Absent → the old plain Ink, byte-identical to before.
+       */
+      tool?: InkTool
+      /** Fountain pen only: width in points of each point, widths[i][j] for point j
+          of paths[i] (paths[i].length / 2 entries). `width` stays the base width. */
+      widths?: number[][]
+      /**
+       * The closed outline of each path, outlines[i] for paths[i], as a flat
+       * [x1,y1,x2,y2,...] polygon in PDF user space (same layout as `paths`, not
+       * repeating the first point). Computed by the screen (the save runs without
+       * the ink engine) and used as-is for the fountain pen's filled appearance.
+       */
+      outlines?: number[][]
+      /** A hand-drawn signature: written with /GenOfficeSignature true (spec S13) */
+      signature?: true
     })
   | (DrawBase & { kind: 'rect'; rect: [number, number, number, number] })
   | (DrawBase & { kind: 'ellipse'; rect: [number, number, number, number] })
@@ -608,6 +761,28 @@ export type DrawingInput =
       rect: [number, number, number, number]
       /** AcroForm field explicitly associated with a visual image signature. */
       formFieldName?: string
+    }
+  | {
+      /**
+       * Annotation text box (spec S9, S13 "text box"): a FreeText annotation with
+       * /GenOfficeText and an appearance drawn in the app font.
+       */
+      kind: 'freetext'
+      pageIndex: number
+      /** PDF user space [x1,y1,x2,y2] */
+      rect: [number, number, number, number]
+      text: string
+      /** Points */
+      fontSize: number
+      color: [number, number, number]
+      bold: boolean
+      font: FreeTextFontId
+      /** Rewrite key, as DrawBase.replaces */
+      replaces?: string
+      /** Rewrite only: the old /T text, as DrawBase.authorRaw */
+      authorRaw?: string
+      /** Rewrite only: the old /CreationDate string, as DrawBase.creationDateRaw */
+      creationDateRaw?: string
     }
   | {
       kind: 'note'
@@ -991,7 +1166,13 @@ export interface BlankPageInput {
   pageIndex: number
   width: number
   height: number
+  /** Note page paper (spec S11, S13 "note pages"): light grey lines or grid drawn in
+      the page content. Absent → the plain blank page, as before. */
+  paper?: NotePaper
 }
+
+/** Paper of a note page */
+export type NotePaper = 'blank' | 'lined' | 'grid'
 
 /** What a reader may do with a protected document (§7.6.3.2 Table 24, grouped) */
 export interface PdfPermissions {
@@ -1059,6 +1240,8 @@ export interface SavePdfRequest {
   annotationAuthor?: string
   /** Saved markup annotations to remove (applied before every other stage) */
   annotDeletes?: AnnotDeleteInput[]
+  /** Saved drawn annotations to move in place, in the same PDFium stage as annotDeletes */
+  annotMoves?: AnnotMoveInput[]
   drawings: DrawingInput[]
   /** In-place content edits of saved note comments. Applied after `drawings`, so
       replies in the same request still match their /IRT parent by its old contents. */
@@ -1081,6 +1264,8 @@ export interface SavePdfRequest {
   formFields?: FormFieldInput[]
   /** Blank pages appended (in pageIndex order) before every page-addressed stage runs */
   blankPages?: BlankPageInput[]
+  /** Page margins to grow or remove (original page indices; rotations apply first) */
+  pageMargins?: PageMarginInput[]
   /** Page rotation deltas (original page index → multiple of 90 clockwise) */
   rotations?: { pageIndex: number; delta: number }[]
   /** Pages to delete (original page indices) */
@@ -1137,12 +1322,59 @@ export interface PdfAutoRenameResult {
   name?: string
 }
 
+/** An in-place move of a saved annotation the save could not apply (spec S13):
+    the annotation was not found by object number + subtype + rect; it stays put. */
+export interface AnnotMoveFailure {
+  /** Position in the request's annotMoves */
+  moveIndex: number
+  pageIndex: number
+  objNum: number
+  reason: string
+}
+
+/** A rewrite of a saved annotation the save did not do (spec S13): neither the delete
+    nor the replacing drawings were written, so the old annotation stays as it was. */
+export interface AnnotRewriteFailure {
+  /** AnnotDeleteInput.replaceKey / DrawBase.replaces */
+  replaceKey: string
+  pageIndex: number
+  objNum: number
+  /** not-found: no match for the delete; has-replies: an /IRT reply points at it;
+      undrawable: a replacing drawing could not be written, so the delete was not run */
+  reason: 'not-found' | 'has-replies' | 'undrawable'
+}
+
+/** An annotation text box the save could not write (nothing of it is in the file) */
+export interface FreeTextFailure {
+  /** Position in the request's drawings */
+  drawingIndex: number
+  pageIndex: number
+  /** invalid: malformed box; empty-text: only whitespace; undrawable: a char no
+      available face draws; embed-failed: the face could not be subset or embedded */
+  reason: 'invalid' | 'empty-text' | 'undrawable' | 'embed-failed'
+}
+
+/** A page margin entry the save did not apply; the page keeps its boxes */
+export interface PageMarginFailure {
+  /** Position in the request's pageMargins */
+  marginIndex: number
+  pageIndex: number
+  /** not-found: no such page; not-expanded: nothing to remove; box-changed: another
+      app resized the page since the grow; invalid: a grow with a bad side or amount */
+  reason: 'not-found' | 'not-expanded' | 'box-changed' | 'invalid'
+}
+
 export type SavePdfResult =
   | {
       ok: true
       skippedTextEdits?: TextEditFailure[]
       skippedTextInserts?: TextInsertFailure[]
       skippedImageEdits?: ImageEditFailure[]
+      /** Filled by the save stage of the ink tools (spec S13) */
+      skippedAnnotMoves?: AnnotMoveFailure[]
+      skippedRewrites?: AnnotRewriteFailure[]
+      skippedFreeTexts?: FreeTextFailure[]
+      skippedPageMargins?: PageMarginFailure[]
     }
   | { ok: false; error: string }
 
@@ -2095,6 +2327,10 @@ export interface PdfApi {
   getUsername(): Promise<string>
   /** The /Subj of the markup annotations in a granted file (accepted AI highlights' categories) */
   annotSubjects(path: string): Promise<PdfAnnotSubject[]>
+  /** The editable saved pen, shape and text-box annotations and the margin record of the
+      asked pages of a granted file, read from its bytes on disk (or the view's recovery
+      copy), not from pending edits (spec S12; ../shared/saved-annots.ts) */
+  savedAnnots(request: SavedAnnotsRequest): Promise<SavedPageAnnots[]>
   /** open (or first make) the Markdown note linked to this view's PDF in a Markdown tab */
   noteOpen(request?: PdfNoteOpenRequest): Promise<PdfNoteResult>
   /** put text at the end of that note's open tab (never written to the file directly) */

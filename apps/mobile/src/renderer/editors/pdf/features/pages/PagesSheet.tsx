@@ -53,6 +53,17 @@ export interface PagesSheetProps {
   readonly onImport: (() => void) | null
   /** Null when scan-to-insert is unavailable (no file writer or home runtime). */
   readonly onScanInsert?: (() => void) | null
+  /** More actions after the page actions (the handwriting tools' margin and note page). */
+  readonly extraActions?: readonly PagesSheetExtraAction[]
+}
+
+/** An action another feature adds to the organizer. */
+export interface PagesSheetExtraAction {
+  readonly id: string
+  readonly label: string
+  readonly icon: ReactNode
+  readonly onPress: () => void
+  readonly testId: string
 }
 
 interface DragState {
@@ -303,6 +314,16 @@ export function PagesSheet(props: PagesSheetProps) {
               testId="pdf-pages-scan-insert"
             />
           ) : null}
+          {props.extraActions?.map((action) => (
+            <Action
+              key={action.id}
+              label={action.label}
+              icon={action.icon}
+              disabled={busy}
+              onPress={action.onPress}
+              testId={action.testId}
+            />
+          ))}
         </div>
       </div>
     </Sheet>

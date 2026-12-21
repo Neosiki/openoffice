@@ -44,7 +44,11 @@ import {
 import { createPptxEditorKind } from '../src/renderer/editors/readers/pptx/pptxKind'
 import { RedactionMarkError } from '../src/renderer/editors/readers/pptx/pptxRedaction'
 import { readPptxForAi } from '../src/renderer/editors/readers/pptx/pptxAiText'
-import { PEN_PREFS_KEY } from '../src/renderer/editors/shared/penInput'
+import {
+  FINGER_TAP_PREFS_KEY,
+  PEN_PREFS_KEY,
+  saveFingerTapEnabled,
+} from '../src/renderer/editors/shared/penInput'
 import { MobileLocaleProvider, translateMobile } from '../src/renderer/i18n'
 import { BackStackProvider } from '../src/renderer/shell/backStack'
 import { EditorLayer } from '../src/renderer/shell/EditorLayer'
@@ -220,6 +224,7 @@ function dispatchPointer(
     clientX: number
     clientY: number
     button?: number
+    buttons?: number
     coalesced?: Array<{ clientX: number; clientY: number }>
   },
 ) {
@@ -231,6 +236,7 @@ function dispatchPointer(
     clientX: init.clientX,
     clientY: init.clientY,
     button: init.button ?? 0,
+    buttons: init.buttons ?? 0,
   })
   if (init.coalesced) {
     Object.defineProperty(ev, 'getCoalescedEvents', {
@@ -258,6 +264,7 @@ let urlSeq = 0
 
 beforeEach(() => {
   window.localStorage.removeItem(PEN_PREFS_KEY)
+  window.localStorage.removeItem(FINGER_TAP_PREFS_KEY)
   URL.createObjectURL = () => `blob:ink-test/${++urlSeq}`
   URL.revokeObjectURL = () => {}
   Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true, writable: true })
@@ -1162,6 +1169,184 @@ describe('PPTX ink UI flow, non-modal sheet, gestures, and tablet layout', () =>
       expect(stage.getAttribute('data-zoomed')).toBeNull()
       wheel(120)
       expect(byTestId('pptx-position')!.textContent).toBe('2 / 5')
+    },
+    SLOW,
+  )
+
+  const fingerTap = (target: Element, ids: readonly number[]) => {
+    ids.forEach((pointerId, i) =>
+      dispatchPointer(target, 'pointerdown', { pointerId, clientX: 60 + i * 60, clientY: 150 }),
+    )
+    ids.forEach((pointerId, i) =>
+      dispatchPointer(target, 'pointerup', { pointerId, clientX: 60 + i * 60, clientY: 150 }),
+    )
+  }
+  const drawFingerStroke = (layer: Element, pointerId: number) => {
+    dispatchPointer(layer, 'pointerdown', { pointerId, clientX: 60, clientY: 60 })
+    dispatchPointer(layer, 'pointermove', { pointerId, clientX: 160, clientY: 110 })
+    dispatchPointer(layer, 'pointerup', { pointerId, clientX: 160, clientY: 110 })
+  }
+  /** Nodes of the slide on screen (the mocked SlideThumb reports them); ink adds one each. */
+  const slideNodes = (): number =>
+    Number(
+      byTestId('pptx-stage')!
+        .querySelector('[data-testid="slide-thumb"]')!
+        .getAttribute('data-nodes'),
+    )
+
+  it(
+    'undoes with a two-finger tap and redoes with a three-finger tap, unless switched off',
+    async () => {
+      await mountPptx('edit')
+      const layer = byTestId('pptx-ink-layer')!
+      const base = slideNodes()
+      drawFingerStroke(layer, 1)
+      expect(slideNodes()).toBe(base + 1)
+
+      fingerTap(layer, [11, 12])
+      expect(byTestId('pptx-ink-live-stroke')).toBeNull()
+      expect(slideNodes()).toBe(base)
+
+      fingerTap(layer, [13, 14, 15])
+      expect(slideNodes()).toBe(base + 1)
+
+      // switched off on the device (the PDF pen menu owns the switch): taps do nothing
+      saveFingerTapEnabled(false, window.localStorage)
+      fingerTap(layer, [16, 17])
+      expect(slideNodes()).toBe(base + 1)
+    },
+    SLOW,
+  )
+
+  it(
+    'erases while the pen side button is held, and goes back to the pen when it is let go',
+    async () => {
+      await mountPptx('edit')
+      const layer = byTestId('pptx-ink-layer')!
+      const base = slideNodes()
+      drawFingerStroke(layer, 1)
+      expect(slideNodes()).toBe(base + 1)
+
+      // side button held as the pen lands: erases across the stroke, draws nothing
+      dispatchPointer(layer, 'pointerdown', {
+        pointerId: 20,
+        pointerType: 'pen',
+        clientX: 100,
+        clientY: 80,
+        buttons: 3,
+      })
+      expect(byTestId('pptx-ink-live-stroke')).toBeNull()
+      expect(layer.getAttribute('data-erasing')).toBe('true')
+      dispatchPointer(layer, 'pointermove', {
+        pointerId: 20,
+        pointerType: 'pen',
+        clientX: 120,
+        clientY: 90,
+        button: -1,
+        buttons: 3,
+      })
+      dispatchPointer(layer, 'pointerup', {
+        pointerId: 20,
+        pointerType: 'pen',
+        clientX: 120,
+        clientY: 90,
+      })
+      expect(layer.getAttribute('data-erasing')).toBeNull()
+      expect(slideNodes()).toBe(base)
+      // the tool is still the pen
+      expect(byTestId('pptx-tool-pen')!.getAttribute('aria-pressed')).toBe('true')
+
+      // two fingers right after the pen lifted are a palm, not an undo
+      fingerTap(layer, [28, 29])
+      expect(slideNodes()).toBe(base)
+      // a moment later they undo the erase
+      const realNow = performance.now.bind(performance)
+      vi.spyOn(performance, 'now').mockImplementation(() => realNow() + 1000)
+      fingerTap(layer, [30, 31])
+      expect(slideNodes()).toBe(base + 1)
+
+      // the eraser end does the same
+      dispatchPointer(layer, 'pointerdown', {
+        pointerId: 21,
+        pointerType: 'pen',
+        clientX: 100,
+        clientY: 80,
+        button: 5,
+        buttons: 32,
+      })
+      dispatchPointer(layer, 'pointerup', {
+        pointerId: 21,
+        pointerType: 'pen',
+        clientX: 100,
+        clientY: 80,
+      })
+      expect(slideNodes()).toBe(base)
+
+      // a plain pen draws; pressing the button mid-stroke keeps what was drawn and erases on
+      dispatchPointer(layer, 'pointerdown', {
+        pointerId: 22,
+        pointerType: 'pen',
+        clientX: 20,
+        clientY: 150,
+        buttons: 1,
+      })
+      dispatchPointer(layer, 'pointermove', {
+        pointerId: 22,
+        pointerType: 'pen',
+        clientX: 80,
+        clientY: 150,
+        button: -1,
+        buttons: 1,
+      })
+      expect(byTestId('pptx-ink-live-stroke')).not.toBeNull()
+      dispatchPointer(layer, 'pointermove', {
+        pointerId: 22,
+        pointerType: 'pen',
+        clientX: 82,
+        clientY: 150,
+        button: 2,
+        buttons: 3,
+      })
+      expect(byTestId('pptx-ink-live-stroke')).toBeNull()
+      expect(layer.getAttribute('data-erasing')).toBe('true')
+      // let go mid-stroke: drawing again from here
+      dispatchPointer(layer, 'pointermove', {
+        pointerId: 22,
+        pointerType: 'pen',
+        clientX: 84,
+        clientY: 190,
+        button: 2,
+        buttons: 1,
+      })
+      expect(layer.getAttribute('data-erasing')).toBeNull()
+      dispatchPointer(layer, 'pointermove', {
+        pointerId: 22,
+        pointerType: 'pen',
+        clientX: 140,
+        clientY: 190,
+        button: -1,
+        buttons: 1,
+      })
+      expect(byTestId('pptx-ink-live-stroke')).not.toBeNull()
+      dispatchPointer(layer, 'pointerup', {
+        pointerId: 22,
+        pointerType: 'pen',
+        clientX: 140,
+        clientY: 190,
+      })
+      // the part before the button and the part after it are two strokes
+      expect(slideNodes()).toBe(base + 2)
+      // a mouse right button still does nothing
+      dispatchPointer(layer, 'pointerdown', {
+        pointerId: 23,
+        pointerType: 'mouse',
+        clientX: 20,
+        clientY: 20,
+        button: 2,
+        buttons: 2,
+      })
+      expect(layer.getAttribute('data-erasing')).toBeNull()
+      expect(byTestId('pptx-ink-live-stroke')).toBeNull()
     },
     SLOW,
   )

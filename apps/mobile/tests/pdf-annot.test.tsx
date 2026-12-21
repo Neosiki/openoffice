@@ -347,6 +347,29 @@ function cssRule(file: string, selector: string): Record<string, string> {
 const q = <T extends Element = HTMLElement>(root: ParentNode, testId: string) =>
   root.querySelector<T & HTMLElement>(`[data-testid="${testId}"]`)
 
+/** A handwriting bar button, unfolding the phone bar when it sits in the fold-out row. */
+function barButton(host: HTMLElement, testId: string): HTMLElement | null {
+  if (!q(host, testId) && q(host, 'pdf-ink-expand')) {
+    act(() => q(host, 'pdf-ink-expand')!.click())
+  }
+  return q(host, testId)
+}
+/** Clicks a handwriting bar button (the fold-out row is opened first, outside this click). */
+function pressBar(host: HTMLElement, testId: string) {
+  const button = barButton(host, testId)!
+  act(() => button.click())
+}
+/** A part of the text highlighter's window, opening the window (the tool pressed again) if closed. */
+function inPanel(host: HTMLElement, testId: string): HTMLElement | null {
+  if (!q(host, 'pdf-annot-panel')) pressBar(host, 'pdf-tool-highlighter')
+  return q(host, testId)
+}
+/** Turns the tool off from the bar: another tool straight away, then that one off. */
+function toolOff(host: HTMLElement) {
+  pressBar(host, 'pdf-tool-lasso')
+  pressBar(host, 'pdf-tool-lasso')
+}
+
 function touch(target: Element, type: string, x: number, y: number) {
   const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y })
   Object.defineProperty(e, 'pointerType', { value: 'touch' })
@@ -616,7 +639,7 @@ describe('annot feature in the frame', () => {
   })
 
   async function openTool(host: HTMLElement) {
-    act(() => q(host, 'pdf-tool-highlighter')!.click())
+    pressBar(host, 'pdf-tool-highlighter')
     // the page text loads in the background once the tool is on
     await settle(() => q(host, 'pdf-annot-surface-0')?.dataset.runs === 'ready')
     const page = host.querySelector<HTMLElement>('.m-pdf-page')!
@@ -691,60 +714,58 @@ describe('annot feature in the frame', () => {
   const AREA_KIND_NOTICE = translateMobile('ko', 'pdfAnnotAreaKindNotice')
   const countOf = (list: string[], text: string) => list.filter((m) => m === text).length
 
-  it('shows the edit bar tools with their names', async () => {
+  it('shows the handwriting tools by name, with the text highlighter among them', async () => {
     const { doc } = await startDoc(await textPdf(['Hello world']))
     const host = mountWorkspace(doc)
     for (const [tool, name] of [
-      ['pen', '펜'],
-      ['highlighter', '형광펜'],
+      ['handHighlighter', '손 형광펜'],
+      ['highlighter', '글자 형광펜'],
+      ['eraser', '지우개'],
+      ['lasso', '올가미'],
       ['textbox', '글상자'],
       ['sign', '서명'],
     ] as const) {
-      const label = q(host, `pdf-tool-${tool}`)!.querySelector('.ds-edit-bar-label')
-      expect(label?.textContent, tool).toBe(name)
+      expect(barButton(host, `pdf-tool-${tool}`)!.textContent, tool).toBe(name)
     }
   })
-
-  it('swaps the edit bar for the highlighter bar: four slots, [Memo], [Close], nothing over the pages', async () => {
+  it('keeps one bar and opens the slots, [Memo] and the slot editor in the tool window, nothing over the pages', async () => {
     const { doc } = await startDoc(await textPdf(['Hello world']))
     const host = mountWorkspace(doc)
-    expect(q(host, 'phone-quick-toolbar')).not.toBeNull()
-    await openTool(host)
     expect(q(host, 'phone-quick-toolbar')).toBeNull()
-    const bar = q(host, 'pdf-annot-bar')!
-    expect(bar.parentElement).toBe(q(host, 'pdf-stage'))
-    expect(bar.closest('[data-testid="pdf-scroll"]')).toBeNull()
-    for (const i of [0, 1, 2, 3]) expect(q(bar, `pdf-annot-slot-${i}`)).not.toBeNull()
-    expect(q(bar, 'pdf-annot-slot-0')!.getAttribute('aria-pressed')).toBe('true')
-    expect(kindOf(q(bar, 'pdf-annot-slot-0')!)).toBe('highlight')
-    expect(kindOf(q(bar, 'pdf-annot-slot-2')!)).toBe('underline')
-    expect(kindOf(q(bar, 'pdf-annot-slot-3')!)).toBe('strikeout')
-    expect(q(bar, 'pdf-annot-memo')!.textContent).toContain('메모')
-    expect(q(bar, 'pdf-annot-close')).not.toBeNull()
+    expect(q(host, 'pdf-ink-bar')).not.toBeNull()
+    await openTool(host)
+    // the same bar stays; the window opens only when the tool is pressed again
+    expect(q(host, 'pdf-ink-bar')).not.toBeNull()
+    expect(q(host, 'pdf-annot-panel')).toBeNull()
+    pressBar(host, 'pdf-tool-highlighter')
+    const panel = q(host, 'pdf-annot-panel')!
+    expect(panel.closest('[data-testid="pdf-ink-dock"]')).not.toBeNull()
+    expect(panel.closest('[data-testid="pdf-scroll"]')).toBeNull()
+    for (const i of [0, 1, 2, 3]) expect(q(panel, `pdf-annot-slot-${i}`)).not.toBeNull()
+    expect(q(panel, 'pdf-annot-slot-0')!.getAttribute('aria-pressed')).toBe('true')
+    expect(kindOf(q(panel, 'pdf-annot-slot-0')!)).toBe('highlight')
+    expect(kindOf(q(panel, 'pdf-annot-slot-2')!)).toBe('underline')
+    expect(kindOf(q(panel, 'pdf-annot-slot-3')!)).toBe('strikeout')
+    expect(q(panel, 'pdf-annot-memo')!.textContent).toContain('메모')
+    expect(q(panel, 'pdf-annot-slot-popover')).not.toBeNull()
     // no mode choice or hint over the document any more (3.9 P3)
     expect(host.querySelector('.m-pdf-annot-hint')).toBeNull()
-    expect(q(host, 'pdf-annot-mode-note')).toBeNull()
+    expect(q(host, 'pdf-annot-mode-note')).toBeNull() // pressed once more with its window open: the window closes and the tool goes off
+    pressBar(host, 'pdf-tool-highlighter')
+    expect(q(host, 'pdf-annot-panel')).toBeNull()
+    expect(barButton(host, 'pdf-tool-highlighter')!.getAttribute('aria-pressed')).toBe('false')
+    expect(q(host, 'pdf-annot-surface-0')).toBeNull()
   })
-
   it('keeps the pages still through every highlighter action (I1, structural)', async () => {
     const { doc, edit } = await startDoc(await textPdf(['Hello world']))
     const host = mountWorkspace(doc)
     const orderOf = (el: HTMLElement): number => {
-      for (const c of el.classList) {
-        try {
-          const order = cssRule('features/annot/annot.css', `.${c}`).order
-          if (order !== undefined) return Number(order)
-        } catch {
-          // a class without a rule there
-        }
-      }
+      if (el.getAttribute('data-layout') === 'top') return -1
       return Number.parseInt(el.style.order || '0', 10)
     }
     const above = () => stageItemsAbovePages(host, { orderOf }).map((i) => i.testId ?? i.className)
     const baseline = above()
     const spy = spyScrollTop(host)
-    const barButtons = () =>
-      q(host, 'pdf-annot-bar')!.querySelectorAll('.ds-edit-bar button').length
     const check = (step: string) => {
       expect(above(), step).toEqual(baseline)
       expect(spy.writes, step).toEqual([])
@@ -752,8 +773,6 @@ describe('annot feature in the frame', () => {
 
     const { surface, scale } = await openTool(host)
     check('tool on')
-    const buttons = barButtons()
-    expect(buttons).toBe(6)
 
     drag(surface, scale, 'touch', [42, 404], [110, 404], false)
     check('dragging')
@@ -761,43 +780,46 @@ describe('annot feature in the frame', () => {
     await settle(() => edit.services.getEdits().markups.length === 1)
     check('released')
 
-    pressButton(q(host, 'pdf-annot-slot-1')!)
+    pressButton(inPanel(host, 'pdf-annot-slot-1')!)
     check('slot chosen')
-    pressButton(q(host, 'pdf-annot-slot-1')!)
     expect(q(host, 'pdf-annot-slot-popover')).not.toBeNull()
-    check('popover open')
-    expect(barButtons()).toBe(buttons)
-    act(() => q(host, 'pdf-annot-kind-underline')!.click())
-    act(() => q(host, 'pdf-annot-color-3')!.click())
+    {
+      const target = inPanel(host, 'pdf-annot-kind-underline')!
+      act(() => target.click())
+    }
+    {
+      const target = inPanel(host, 'pdf-annot-color-3')!
+      act(() => target.click())
+    }
     check('slot changed')
     firePointer(document.body, 'pointerdown', 'touch', 5, 5)
-    expect(q(host, 'pdf-annot-slot-popover')).toBeNull()
-    check('popover closed')
+    expect(q(host, 'pdf-annot-panel')).toBeNull()
+    check('window closed')
 
-    pressButton(q(host, 'pdf-annot-memo')!)
+    pressButton(inPanel(host, 'pdf-annot-memo')!)
     check('memo armed')
-    expect(barButtons()).toBe(buttons)
-    pressButton(q(host, 'pdf-annot-memo')!)
+    pressButton(inPanel(host, 'pdf-annot-memo')!)
 
-    pressButton(q(host, 'pdf-annot-close')!)
-    expect(q(host, 'pdf-annot-bar')).toBeNull()
-    expect(q(host, 'phone-quick-toolbar')).not.toBeNull()
+    toolOff(host)
+    expect(q(host, 'pdf-annot-panel')).toBeNull()
+    expect(q(host, 'pdf-ink-bar')).not.toBeNull()
     check('tool off')
   })
-
-  it('keeps the top toolbar on wide windows and adds the bar at the bottom of the stage', async () => {
+  it('keeps the tablet row under the app bar while the text highlighter and its window are used', async () => {
     Object.defineProperty(window, 'innerWidth', { value: 1024, configurable: true })
     const { doc } = await startDoc(await textPdf(['Hello world']))
     const host = mountWorkspace(doc)
-    await settle(() => q(host, 'tablet-toolbar') !== null)
-    const above = () => stageItemsAbovePages(host).map((i) => i.testId ?? i.className)
+    await settle(() => q(host, 'pdf-ink-bar') !== null)
+    const orderOf = (el: HTMLElement) => (el.getAttribute('data-layout') === 'top' ? -1 : 0)
+    const above = () => stageItemsAbovePages(host, { orderOf }).map((i) => i.testId ?? i.className)
     const baseline = above()
+    expect(baseline).toEqual(['pdf-ink-dock'])
     await openTool(host)
-    expect(q(host, 'tablet-toolbar')).not.toBeNull()
-    expect(q(host, 'pdf-annot-bar')!.parentElement).toBe(q(host, 'pdf-stage'))
+    pressBar(host, 'pdf-tool-highlighter')
+    expect(q(host, 'pdf-annot-panel')).not.toBeNull()
+    expect(q(host, 'tablet-toolbar')).toBeNull()
     expect(above()).toEqual(baseline)
   })
-
   it('paints the chosen slot over text on a sideways drag, previewed while dragging', async () => {
     const { doc, edit } = await startDoc(await textPdf(['Hello world']))
     const host = mountWorkspace(doc)
@@ -823,7 +845,7 @@ describe('annot feature in the frame', () => {
     // no strip or sheet after painting, and the tool stays on
     expect(q(document, 'pdf-annot-strip')).toBeNull()
     expect(q(host, 'pdf-annot-surface-0')).not.toBeNull()
-    expect(q(host, 'pdf-annot-bar')).not.toBeNull()
+    expect(barButton(host, 'pdf-tool-highlighter')!.getAttribute('aria-pressed')).toBe('true')
   })
 
   it('lets a vertical finger drag scroll; a mouse or pen paints from text in any direction', async () => {
@@ -856,7 +878,7 @@ describe('annot feature in the frame', () => {
     expect(edit.services.getEdits().markups[0]!.type).toBe('highlight')
 
     // a pen too, with the underline slot
-    pressButton(q(host, 'pdf-annot-slot-2')!)
+    pressButton(inPanel(host, 'pdf-annot-slot-2')!)
     drag(surface, scale, 'pen', [42, 405], [90, 330])
     await settle(() => edit.services.getEdits().markups.length === 2)
     expect(edit.services.getEdits().markups[1]).toMatchObject({
@@ -879,6 +901,47 @@ describe('annot feature in the frame', () => {
     expect(edit.services.getEdits().markups).toEqual([])
   })
 
+  // palm rejection through the shared pen router (spec S4, S16 6)
+  it('keeps a pen paint when a palm lands on the page during it', async () => {
+    const { doc, edit } = await startDoc(await textPdf(['Hello world']))
+    const host = mountWorkspace(doc)
+    const { surface, scale } = await openTool(host)
+    drag(surface, scale, 'pen', [42, 404], [110, 404], false)
+    expect(previews(host).length).toBeGreaterThan(0)
+    // the palm comes down and slides a little: the pen's paint goes on
+    firePointer(surface, 'pointerdown', 'touch', ...client(scale, [200, 200]), 8)
+    expect(previews(host).length).toBeGreaterThan(0)
+    firePointer(surface, 'pointermove', 'touch', ...client(scale, [230, 200]), 8)
+    firePointer(surface, 'pointerup', 'pen', ...client(scale, [110, 404]))
+    firePointer(surface, 'pointerup', 'touch', ...client(scale, [230, 200]), 8)
+    await settle(() => edit.services.getEdits().markups.length === 1)
+    expect(edit.services.getEdits().markups[0]!.type).toBe('highlight')
+  })
+
+  it('lets a pen paint over a palm that landed first', async () => {
+    const { doc, edit } = await startDoc(await textPdf(['Hello world']))
+    const host = mountWorkspace(doc)
+    const { surface, scale } = await openTool(host)
+    // the palm rests on the text first, then the pen draws
+    firePointer(surface, 'pointerdown', 'touch', ...client(scale, [60, 404]), 8)
+    drag(surface, scale, 'pen', [42, 404], [110, 404])
+    firePointer(surface, 'pointerup', 'touch', ...client(scale, [60, 404]), 8)
+    await settle(() => edit.services.getEdits().markups.length === 1)
+    expect(edit.services.getEdits().markups).toHaveLength(1)
+  })
+
+  it('still paints with a finger after a pen was used (the text highlighter takes fingers)', async () => {
+    const { doc, edit } = await startDoc(await textPdf(['Hello world', 'Second page']))
+    const host = mountWorkspace(doc)
+    const { surface, scale } = await openTool(host)
+    drag(surface, scale, 'pen', [42, 404], [110, 404])
+    await settle(() => edit.services.getEdits().markups.length === 1)
+    // a sideways finger drag on the same text line, recolored by another slot, still paints
+    pressButton(inPanel(host, 'pdf-annot-slot-1')!)
+    drag(surface, scale, 'touch', [42, 404], [110, 404])
+    await settle(() => edit.services.getEdits().markups[0]?.color[0] === SLOT_GREEN[0])
+  })
+
   it('never removes or doubles: same color again keeps it, another color recolors it whole', async () => {
     const { doc, edit } = await startDoc(await textPdf(['Hello world']))
     const host = mountWorkspace(doc)
@@ -893,7 +956,7 @@ describe('annot feature in the frame', () => {
     expect(edit.services.getEdits().markups).toEqual([first])
 
     // another color over part of it recolors the whole mark
-    pressButton(q(host, 'pdf-annot-slot-1')!)
+    pressButton(inPanel(host, 'pdf-annot-slot-1')!)
     drag(surface, scale, 'touch', [42, 404], [70, 404])
     await settle(() => edit.services.getEdits().markups[0]?.color[0] === SLOT_GREEN[0])
     const edits = edit.services.getEdits()
@@ -924,7 +987,7 @@ describe('annot feature in the frame', () => {
     ])
     const host = mountWorkspace(doc)
     const { surface, scale } = await openTool(host)
-    pressButton(q(host, 'pdf-annot-slot-1')!)
+    pressButton(inPanel(host, 'pdf-annot-slot-1')!)
     drag(surface, scale, 'touch', [42, 404], [100, 404])
     await settle(() => edit.services.getEdits().annotDeletes.length === 1)
     const edits = edit.services.getEdits()
@@ -986,7 +1049,7 @@ describe('annot feature in the frame', () => {
     const { doc, edit, toasts } = await startDoc(await textPdf(['Hello world']))
     const host = mountWorkspace(doc)
     const { surface, scale } = await openTool(host)
-    pressButton(q(host, 'pdf-annot-slot-2')!)
+    pressButton(inPanel(host, 'pdf-annot-slot-2')!)
     drag(surface, scale, 'touch', [200, 250], [300, 180])
     await settle(() => edit.services.getEdits().markups.length === 1)
     expect(edit.services.getEdits().markups[0]).toMatchObject({
@@ -1000,37 +1063,42 @@ describe('annot feature in the frame', () => {
     expect(countOf(toasts, AREA_KIND_NOTICE)).toBe(1)
   })
 
-  it('chooses a slot, opens its editor on the second press, and remembers every change', async () => {
+  it('chooses a slot in the tool window, changes it there, and remembers every change', async () => {
     const { doc } = await startDoc(await textPdf(['Hello world']))
     const host = mountWorkspace(doc, 'edit', { backStack: true })
     await openTool(host)
-    const slot1 = () => q(host, 'pdf-annot-slot-1')!
+    const slot1 = () => inPanel(host, 'pdf-annot-slot-1')!
     const popover = () => q(host, 'pdf-annot-slot-popover')
 
+    // the press that opens the window does not close it (I2)
+    pressButton(barButton(host, 'pdf-tool-highlighter')!)
+    expect(popover()).not.toBeNull()
     pressButton(slot1())
     expect(slot1().getAttribute('aria-pressed')).toBe('true')
-    expect(q(host, 'pdf-annot-slot-0')!.getAttribute('aria-pressed')).toBe('false')
+    expect(inPanel(host, 'pdf-annot-slot-0')!.getAttribute('aria-pressed')).toBe('false')
     expect(window.localStorage.getItem(PEN_SLOT_SELECTED_KEY)).toBe('1')
-    expect(popover()).toBeNull()
-
-    // the press that opens the editor does not close it (I2)
-    pressButton(slot1())
     expect(popover()).not.toBeNull()
-    act(() => q(host, 'pdf-annot-kind-squiggly')!.click())
+    {
+      const target = inPanel(host, 'pdf-annot-kind-squiggly')!
+      act(() => target.click())
+    }
     expect(popover()).not.toBeNull()
     expect(kindOf(slot1())).toBe('squiggly')
-    act(() => q(host, 'pdf-annot-color-3')!.click())
+    {
+      const target = inPanel(host, 'pdf-annot-color-3')!
+      act(() => target.click())
+    }
     const stored = JSON.parse(window.localStorage.getItem(PEN_SLOTS_KEY)!) as {
       kind: string
       color: number[]
     }[]
     expect(stored[1]).toEqual({ kind: 'squiggly', color: [0.169, 0.4, 1] })
-    expect(q(host, 'pdf-annot-color-3')!.getAttribute('aria-pressed')).toBe('true')
+    expect(inPanel(host, 'pdf-annot-color-3')!.getAttribute('aria-pressed')).toBe('true')
 
     // a press outside closes it; so does Back
     firePointer(document.body, 'pointerdown', 'touch', 5, 5)
     expect(popover()).toBeNull()
-    pressButton(slot1())
+    pressButton(barButton(host, 'pdf-tool-highlighter')!)
     expect(popover()).not.toBeNull()
     // the history step of the window closed above lands first
     await wait(30)
@@ -1038,18 +1106,17 @@ describe('annot feature in the frame', () => {
     await settle(() => popover() === null)
 
     // the tool comes back with the last slot chosen
-    pressButton(q(host, 'pdf-annot-close')!)
-    expect(q(host, 'pdf-annot-bar')).toBeNull()
+    toolOff(host)
+    expect(q(host, 'pdf-annot-panel')).toBeNull()
     await openTool(host)
     expect(slot1().getAttribute('aria-pressed')).toBe('true')
     expect(kindOf(slot1())).toBe('squiggly')
   })
-
   it('places one memo after [Memo], then goes back to painting; [Memo] again or [Close] cancels', async () => {
     const { doc, edit } = await startDoc(await textPdf(['Hello world']))
     const host = mountWorkspace(doc)
     const { surface, scale } = await openTool(host)
-    const memo = () => q(host, 'pdf-annot-memo')!
+    const memo = () => inPanel(host, 'pdf-annot-memo')!
 
     pressButton(memo())
     expect(memo().getAttribute('aria-pressed')).toBe('true')
@@ -1068,10 +1135,10 @@ describe('annot feature in the frame', () => {
     pressButton(memo())
     expect(memo().getAttribute('aria-pressed')).toBe('false')
     pressButton(memo())
-    pressButton(q(host, 'pdf-annot-close')!)
-    expect(q(host, 'pdf-annot-bar')).toBeNull()
+    toolOff(host)
+    expect(q(host, 'pdf-annot-panel')).toBeNull()
     expect(q(host, 'pdf-annot-surface-0')).toBeNull()
-    expect(q(host, 'pdf-tool-highlighter')!.getAttribute('aria-pressed')).toBe('false')
+    expect(barButton(host, 'pdf-tool-highlighter')!.getAttribute('aria-pressed')).toBe('false')
   })
 
   it('takes the first two slot colors from pens changed on the device', async () => {
@@ -1131,7 +1198,15 @@ describe('annot feature in the frame', () => {
     expect(edits.markups[0]!.quads).toEqual(
       (edits.annotDeletes[0]!.annot as { quads: number[][] }).quads,
     )
-    await settle(() => q(host, 'pdf-annot-removed') !== null)
+    // the old highlight leaves the page bitmap (spec S12 "who draws"), no outline stays
+    const oldId = `${edits.annotDeletes[0]!.annot.objNum}R`
+    await settle(
+      () =>
+        host
+          .querySelector('.m-pdf-page-content[data-hidden-annots]')
+          ?.getAttribute('data-hidden-annots') === oldId,
+    )
+    expect(host.querySelector('.m-pdf-annot-removed')).toBeNull()
 
     act(() => void edit.store.undo())
     await settle(() => {
@@ -1148,7 +1223,10 @@ describe('annot feature in the frame', () => {
     const { doc, edit } = await startDoc(await textPdf(['Hello world']))
     const host = mountWorkspace(doc)
     const { surface, scale } = await openTool(host)
-    act(() => q(host, 'pdf-annot-memo')!.click())
+    {
+      const target = inPanel(host, 'pdf-annot-memo')!
+      act(() => target.click())
+    }
     pointer(surface, 'pointerdown', 100 * scale, 200 * scale)
     pointer(surface, 'pointerup', 100 * scale, 200 * scale)
     await settle(() => q(document, 'pdf-annot-note-text') !== null)
@@ -1260,9 +1338,9 @@ describe('annot feature in the frame', () => {
     expect(surface.closest('.m-pdf-page')).not.toBeNull()
 
     // other modes: no surface, so links and text keep their presses
-    act(() => q(host, 'pdf-annot-close')!.click())
+    toolOff(host)
     expect(q(host, 'pdf-annot-surface-0')).toBeNull()
-    expect(q(host, 'pdf-annot-bar')).toBeNull()
+    expect(q(host, 'pdf-annot-panel')).toBeNull()
   })
 
   it('changes nothing while viewing: no tool surface, read-only threads', async () => {
@@ -1277,9 +1355,9 @@ describe('annot feature in the frame', () => {
       }),
     ])
     const host = mountWorkspace(doc, 'view')
-    expect(q(host, 'pdf-tool-highlighter')).toBeNull()
+    expect(q(host, 'pdf-ink-bar')).toBeNull()
     expect(q(host, 'pdf-annot-surface-0')).toBeNull()
-    expect(q(host, 'pdf-annot-bar')).toBeNull()
+    expect(q(host, 'pdf-annot-panel')).toBeNull()
     const { notes } = await loadSavedAnnots(edit.getModel().proxy, 0)
     const key = `S${notes[0]!.objNum}`
     await settle(() => q(host, `pdf-annot-pin-${key}`) !== null)
@@ -1355,7 +1433,7 @@ describe('a press that opens a window leaves it open', () => {
   }
 
   async function openTool(host: HTMLElement) {
-    act(() => q(host, 'pdf-tool-highlighter')!.click())
+    pressBar(host, 'pdf-tool-highlighter')
     await settle(() => q(host, 'pdf-annot-surface-0') !== null)
     const page = host.querySelector<HTMLElement>('.m-pdf-page')!
     const scale = parseFloat(page.style.width) / 400
@@ -1388,7 +1466,10 @@ describe('a press that opens a window leaves it open', () => {
     const { doc } = await startDoc(await textPdf(['Hello world']))
     const host = mountWorkspace(doc)
     const { surface, scale } = await openTool(host)
-    act(() => q(host, 'pdf-annot-memo')!.click())
+    {
+      const target = inPanel(host, 'pdf-annot-memo')!
+      act(() => target.click())
+    }
     press(surface, 'touch', 100 * scale, 200 * scale)
     expect(q(document, 'pdf-annot-note-sheet')).not.toBeNull()
     expect(q(document, 'pdf-annot-note-text')).not.toBeNull()
@@ -1517,7 +1598,7 @@ describe('tapping a markup: the edit strip and the read-only memo', () => {
   it('with the highlighter on, recolors a saved markup keeping its /Subj and closes', async () => {
     const { doc, edit } = await startSavedDoc([highlightOp({ subject: 'Key' })])
     const { host } = mountSwitchable(doc)
-    act(() => q(host, 'pdf-tool-highlighter')!.click())
+    pressBar(host, 'pdf-tool-highlighter')
     await settle(() => q(host, 'pdf-annot-surface-0')?.dataset.runs === 'ready')
     const strip = await openStrip(host, 'mouse')
     act(() => q(strip, 'pdf-annot-strip-color-1')!.click())
@@ -1713,7 +1794,8 @@ describe('tapping a markup: the edit strip and the read-only memo', () => {
       const { doc, edit } = await startDoc(await textPdf(['Hello world']))
       edit.services.dispatch([highlightOp()])
       const { host } = mountSwitchable(doc)
-      act(() => q(host, `pdf-tool-${tool}`)!.click())
+      const id = tool === 'pen' ? 'pdf-ink-preset-0' : `pdf-tool-${tool}`
+      pressBar(host, id)
       for (let i = 0; i < 5; i++) {
         tapPage(host, ON_QUADS)
         await wait(10)
@@ -1925,16 +2007,16 @@ describe('the long-press menu (spec 3.4)', () => {
       expect(markup).toMatchObject({ pageIndex: 0, type: id, color })
       expect(markup!.quads).toHaveLength(1)
       // edit mode, no tool on, the pages where they were (I1)
-      expect(q(host, 'pdf-tool-highlighter')).not.toBeNull()
-      expect(q(host, 'pdf-tool-highlighter')!.getAttribute('aria-pressed')).toBe('false')
-      expect(q(host, 'pdf-annot-bar')).toBeNull()
+      expect(q(host, 'pdf-ink-bar')).not.toBeNull()
+      expect(barButton(host, 'pdf-tool-highlighter')!.getAttribute('aria-pressed')).toBe('false')
+      expect(q(host, 'pdf-annot-panel')).toBeNull()
       expect(spy.writes).toEqual([])
       expect(above()).toEqual(baseline)
 
       // undo takes back only the paint
       await act(async () => edit.store.undo())
       expect(edit.services.getEdits().markups).toEqual([])
-      expect(q(host, 'pdf-tool-highlighter')).not.toBeNull()
+      expect(q(host, 'pdf-ink-bar')).not.toBeNull()
       expect(entered).toHaveLength(1)
     },
   )
@@ -1950,7 +2032,7 @@ describe('the long-press menu (spec 3.4)', () => {
     act(() => q(document, 'pdf-annot-note-add')!.click())
     expect(edit.services.getEdits().markups).toHaveLength(1)
     expect(edit.services.getEdits().drawings).toHaveLength(1)
-    expect(q(host, 'pdf-tool-highlighter')).not.toBeNull()
+    expect(q(host, 'pdf-ink-bar')).not.toBeNull()
   })
 
   function typeNote(value: string) {

@@ -34,9 +34,12 @@ import {
   PdfViewer,
   type PdfPageHits,
   type PdfPageOverlayContext,
+  type PdfPenDirect,
   type PdfViewerHandle,
   type PdfViewState,
 } from './PdfViewer'
+import type { PageGrowth } from './pageGrowth'
+import type { PdfPageSlots } from './pendingPages'
 import type { PdfReadOnlyReason } from './readOnly'
 import type { PdfSelectionOptions } from './PdfTextSelection'
 
@@ -68,10 +71,18 @@ export interface PdfWorkspaceChrome {
   readonly renderPageOverlay?: (page: PdfPageOverlayContext) => ReactNode
   /** Unsaved page rotations (clockwise degrees) by 0-based page. */
   readonly rotationDeltas?: ReadonlyMap<number, number>
+  /** Unsaved page margins by 0-based page (spec S11; see PdfViewer). */
+  readonly pageGrowth?: ReadonlyMap<number, PageGrowth>
+  /** Pages added while editing and where they show (spec S11 "note pages"; see PdfViewer). */
+  readonly pageSlots?: PdfPageSlots
   /** PDF.js annotation mode of the page bitmaps (see PdfPageCanvas). */
   readonly annotationMode?: number
+  /** Saved annotations to leave out of each page's bitmap, by 0-based page (see PdfPageCanvas). */
+  readonly hiddenAnnotIds?: ReadonlyMap<number, readonly string[]>
   readonly hideFastScrollbar?: boolean
   readonly textSelection?: Omit<PdfSelectionOptions, 'lang'>
+  /** View mode: a pen on a page writes at once (spec S4); left out, a pen scrolls like a finger. */
+  readonly penDirect?: PdfPenDirect
 }
 
 export interface PdfDocumentOptions {
@@ -324,7 +335,10 @@ export function startPdfDocument(
       [t, fitToWidth, fitted],
     )
 
-    const pageCount = model.pages.length
+    // the indicator and Go to page count the pages shown, added ones included
+    const shownOrder = chrome.pageSlots?.order
+    const pageCount = shownOrder?.length ?? model.pages.length
+    const shownPage = shownOrder ? Math.max(0, shownOrder.indexOf(currentPage)) : currentPage
     if (lost) {
       return (
         <EditorShell
@@ -396,16 +410,28 @@ export function startPdfDocument(
             onOpenExternalUrl={handleOpenExternalUrl}
             hits={hits ?? undefined}
             rotationDeltas={chrome.rotationDeltas}
+            pageGrowth={chrome.pageGrowth}
+            pageSlots={chrome.pageSlots}
             annotationMode={chrome.annotationMode}
+            hiddenAnnotIds={chrome.hiddenAnnotIds}
             hideFastScrollbar={chrome.hideFastScrollbar}
             renderPageOverlay={chrome.renderPageOverlay}
-            textSelection={{ enabled: true, modeKey: mode, ...chrome.textSelection, lang }}
+            penDirect={mode === 'view' ? chrome.penDirect : undefined}
+            textSelection={{
+              enabled: true,
+              modeKey: mode,
+              // view mode: a pen held still on text picks it, as a finger does (spec S4)
+              pen: mode === 'view',
+              onPenHold: mode === 'view' ? chrome.penDirect?.holdResult : undefined,
+              ...chrome.textSelection,
+              lang,
+            }}
             labels={labels}
           />
           {pageCount > 0 && chrome.showDefaultEditToolbar !== false && (
             <PageIndicator
-              text={`${currentPage + 1} / ${pageCount}`}
-              label={t('pdfViewPageIndicator', { page: currentPage + 1, count: pageCount })}
+              text={`${shownPage + 1} / ${pageCount}`}
+              label={t('pdfViewPageIndicator', { page: shownPage + 1, count: pageCount })}
               onPress={() => setGoToOpen(true)}
               testId="pdf-page-chip"
             />
@@ -423,9 +449,9 @@ export function startPdfDocument(
         <PdfGoToPageSheet
           open={goToOpen}
           pageCount={pageCount}
-          currentPage={currentPage}
+          currentPage={shownPage}
           t={t}
-          onGo={(index) => viewerRef.current?.scrollToPage(index)}
+          onGo={(index) => viewerRef.current?.scrollToPage(shownOrder?.[index] ?? index)}
           onClose={() => setGoToOpen(false)}
         />
       </EditorShell>

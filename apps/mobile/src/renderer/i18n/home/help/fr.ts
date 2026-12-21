@@ -61,6 +61,34 @@ export const fr = {
   homeHelpAiBody3:
     'Le contenu n’est envoyé au service d’IA choisi que lorsque vous demandez quelque chose à l’IA. Désactivez-la de nouveau et tous les boutons d’IA disparaissent. Dans les documents Word et PPT, les livres EPUB et les cartes mentales, l’IA lit et répond, mais ne peut pas encore modifier le document.',
 
+  homeHelpInkTitle: 'Écrire à la main sur les PDF',
+  homeHelpInkBody1:
+    'Touchez [Modifier] sur un PDF pour afficher la barre d’écriture. Sur une tablette ou une fenêtre d’au moins 600 px de large, c’est une ligne en haut ; sur un téléphone, c’est la barre du bas. Les outils qui n’y tiennent pas sont sous [Plus d’outils].',
+  homeHelpInkBody2:
+    'Il y a deux stylos : [Stylo plume] et [Stylo bille]. Le stylo plume s’épaissit quand vous appuyez plus fort ; le stylo bille garde toujours la même épaisseur. La barre a quatre emplacements de stylo, chacun avec un type, une couleur et une épaisseur. Touchez à nouveau l’emplacement choisi pour ouvrir sa fenêtre ; vos changements y restent enregistrés.',
+  homeHelpInkBody3:
+    'Le [Surligneur à main levée] trace un trait transparent où vous voulez, sans suivre le texte. Touchez-le à nouveau pour choisir sa couleur et son épaisseur ; ce choix reste sur cet appareil. Le [Surligneur de texte] colore le texte du document.',
+  homeHelpInkBody4:
+    'Touchez à nouveau [Gomme] pour choisir comment et quoi effacer. [Traits entiers] (par défaut) efface chaque trait touché ; [Parties] n’efface que l’endroit touché. Choisissez [Tout], [Stylos seulement] ou [Surligneurs seulement].',
+  homeHelpInkBody5:
+    'La gomme n’efface jamais les notes, zones de texte, signatures, liens, champs de formulaire ni le contenu propre de la page. Elle ignore aussi les surlignages qui portent une note : touchez-les pour les supprimer. Si votre stylet a un bouton latéral, il sert de gomme tant que vous le maintenez.',
+  homeHelpInkBody6:
+    'Entourez l’écriture avec le [Lasso] pour la sélectionner. Faites glisser la sélection pour la déplacer et utilisez ses poignées pour la redimensionner ou la faire pivoter. Son menu change la couleur et l’épaisseur, et propose Copier, Couper, Coller et Supprimer.',
+  homeHelpInkBody7:
+    'Avec [Zone de texte] activé, touchez un endroit vide pour ajouter une zone de texte d’annotation. Faites-la glisser pour la déplacer et touchez-la pour la modifier. Toucher le texte du document le modifie sur place. Si une autre application modifie une zone et la redessine avec sa propre police, le texte dans un alphabet non latin, comme le coréen ou le chinois, peut devenir illisible.',
+  homeHelpInkBody8:
+    '[Écrire en zoom], dans la barre, ouvre une grande bande d’écriture pour un cadre de la page ; touchez-le de nouveau pour la fermer. Ce que vous y écrivez entre dans le cadre en plus petit, et [Emplacement suivant] passe à l’endroit où continuer.',
+  homeHelpInkBody9:
+    '[Formes] dessine la dernière forme utilisée (un rectangle au début) ; touchez-le de nouveau pour choisir rectangle, cercle, ligne ou flèche. Dans le [Menu du stylo], activez [Formes nettes] : une forme dessinée est redressée quand vous marquez une pause à la fin. Activez [Annuler en tapotant] pour annuler d’un tapotement à deux doigts et rétablir à trois doigts.',
+  homeHelpInkBody10:
+    'Vous pouvez aussi écrire en lecture : posez le stylet sur une page et il écrit avec votre dernier outil. Les doigts font toujours défiler et zoomer. Un appui court du stylet ouvre un lien, ou commence à remplir un champ de formulaire ; un appui long sélectionne du texte. Les documents signés par certificat ne reçoivent pas l’écriture directe : touchez d’abord [Modifier].',
+  homeHelpInkBody11:
+    '[⋯] > [Organiser les pages] > [Ajouter une marge] fait de la place pour écrire à droite ou en bas d’une page, en trois tailles ([Étroite], [Moyenne], [Large]), sur [Cette page] ou [Toutes les pages]. [Supprimer la marge] demande d’abord si quelque chose est écrit dans la marge.',
+  homeHelpInkBody12:
+    '[Organiser les pages] > [Insérer une page de notes après] ajoute après la page actuelle une page de même taille, sur papier [Vierge], [Lignée] ou [Quadrillée]. Elle apparaît tout de suite et on peut y écrire aussitôt.',
+  homeHelpInkBody13:
+    'L’écriture est enregistrée dans le fichier quand vous touchez [Terminer]. L’écriture faite dans d’autres apps se modifie aussi, mais après un changement de couleur ou d’épaisseur ou un effacement partiel, elle est redessinée et peut paraître un peu différente.',
+
   homeHelpFeedbackTitle: 'Envoyer un commentaire',
   homeHelpFeedbackBody:
     "Le questionnaire s'ouvre dans votre navigateur. Les informations ci-dessous sont copiées dans le presse-papiers pour que vous puissiez les coller dans le questionnaire. L'application n'envoie rien elle-même et le contenu des documents n'est jamais inclus.",

@@ -184,7 +184,7 @@ describe('the help pages', () => {
     for (const id of ['home-help-access', 'home-help-replay']) {
       expect(byTestId(id)).not.toBeNull()
     }
-    expect(HELP_ARTICLES).toHaveLength(6)
+    expect(HELP_ARTICLES).toHaveLength(7)
     for (const article of HELP_ARTICLES) {
       await click(byTestId(`home-help-article-${article.id}`))
       const sheet = byTestId('home-help-article-sheet')
