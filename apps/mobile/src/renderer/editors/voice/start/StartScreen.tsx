@@ -6,7 +6,7 @@ import { Button, ChoiceGroup, iconPx, LinearProgress, ListRow } from '../../../d
 import { useMobileLocale, type MobileStringKey } from '../../../i18n'
 import type { ImportState } from '@genoffice/mobile-bridge/voice'
 import type { VoiceDocument } from '../document'
-import { languageName, partOf, percentText } from '../format'
+import { languageName, partOf, percentText, sizeText } from '../format'
 import type { VoiceService } from '../host/service'
 import { remember, remembered } from '../remembered'
 import { VoiceFrame } from '../VoiceFrame'
@@ -96,6 +96,10 @@ export function StartScreen({
             <b className="voice-grow" role="status">
               {t('voiceOpeningSound')}{' '}
               {part !== null && <span className="voice-num">{percentText(part, lang)}</span>}
+              {/* A copy does not know how much there will be, only how much is there. */}
+              {step === 'copying' && done > 0 && (
+                <span className="voice-num">{sizeText(done, lang)}</span>
+              )}
             </b>
             <Button onClick={() => doc.stopOpening()} data-testid="voice-opening-stop">
               {t('cancel')}

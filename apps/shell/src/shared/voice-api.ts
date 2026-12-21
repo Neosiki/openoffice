@@ -16,6 +16,8 @@ export interface UnsavedRecordingEntry {
   addedTo: string | null
   /** Some of its sound could not be read; it is in no note. */
   unread: boolean
+  /** the name of the audio file it was made of, or null for a recording */
+  name: string | null
 }
 
 type Stop = () => void
