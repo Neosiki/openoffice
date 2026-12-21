@@ -1,6 +1,6 @@
 # 모바일 문서 스캔 고도화 계획
 
-상태: **구현됨(2026-12-22), 사람 확인 남음: Android 실기기, iOS 시험 빌드, 실물 책 사진으로 조율** · 결정 [0259](../tracking/decisions/0259-mobile-scan-bundles-and-book-camera.md) · 바탕 설계: [mobile-v2/scan.md](mobile-v2/scan.md), [mobile-scope.md](mobile-scope.md), [mobile-design-system.md](mobile-design-system.md), [결정 0194](../tracking/decisions/0194-mobile-v2-track-owner-decisions.md).
+상태: **구현됨(2026-12-22), 사람 확인 남음: Android 실기기, iOS 시험 빌드, 실물 책 사진으로 조율** · 결정 [0260](../tracking/decisions/0260-mobile-scan-bundles-and-book-camera.md) · 바탕 설계: [mobile-v2/scan.md](mobile-v2/scan.md), [mobile-scope.md](mobile-scope.md), [mobile-design-system.md](mobile-design-system.md), [결정 0194](../tracking/decisions/0194-mobile-v2-track-owner-decisions.md).
 
 ---
 
@@ -201,7 +201,7 @@ Android에 카메라 권한(`android.permission.CAMERA`, 책 모드 전용)을 �
 
 ## 10. 결정과 까닭
 
-코드만 읽어서는 알 수 없는 설계 판단은 다음과 같다(자세한 대안 비교는 [결정 0259](../tracking/decisions/0259-mobile-scan-bundles-and-book-camera.md)).
+코드만 읽어서는 알 수 없는 설계 판단은 다음과 같다(자세한 대안 비교는 [결정 0260](../tracking/decisions/0260-mobile-scan-bundles-and-book-camera.md)).
 
 - **낱장은 OS 스캐너, 책만 기기용 카메라**: 낱장 품질은 OS 스캐너가 충분하고, 책의 두 쪽 나누기·휜 쪽 펴기·손가락 지우기는 OS 스캐너로 할 수 없다.
 - **카메라 화면은 기기용으로**: 앱 안 웹 화면 카메라는 최고 화질 촬영·초점·플래시 제어가 약해 두 플랫폼에 각각 만드는 비용을 감수한다.
