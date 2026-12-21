@@ -192,3 +192,54 @@ fn book_camera_launch_maps_native_errors() {
     assert_eq!(err.code, MobileErrorCode::PermissionDenied);
     assert_eq!(err.message_key, "mobile.scan.permissionDenied");
 }
+
+#[test]
+fn book_camera_sidecar_meta_json_format_ingests_auto_layout_and_duplicate_flag() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = ScanDraftStore::new(tmp.path().to_path_buf(), None);
+    let bridge = HostScanBridge::new();
+    let jpeg = tiny_jpeg_bytes();
+
+    // Matches the exact JSON emitted by Android CaptureMetadataBuilder.buildSidecarJson().
+    let spread_meta = br#"{"origin":"book-camera","settings":{"formatVersion":1,"kind":"book","layout":"spread","split":{"topX":0.49,"bottomX":0.51},"finger":true,"order":"right-first"},"possibleDuplicate":false}"#.to_vec();
+    let single_dup_meta = br#"{"origin":"book-camera","settings":{"formatVersion":1,"kind":"book","layout":"single","split":null,"finger":false,"order":"left-first"},"possibleDuplicate":true}"#.to_vec();
+
+    bridge.push_book_camera_result(Ok(MockBookCameraOutcome {
+        captured_count: 2,
+        cancelled: false,
+        files: vec![
+            ("shot-0001.meta.json".into(), spread_meta),
+            ("shot-0001.jpg".into(), jpeg.clone()),
+            ("shot-0002.meta.json".into(), single_dup_meta),
+            ("shot-0002.jpg".into(), jpeg),
+            // Leftover incomplete temp file from a simulated mid-capture crash must be discarded.
+            (".shot-0003.jpg.tmp".into(), vec![0xFF, 0xD8]),
+        ],
+    }));
+
+    let launched = launch_book_camera_impl(&store, &bridge, None, None).unwrap();
+    let ingested = store.ingest_incoming(&launched.draft_id, Some("Book"), false).unwrap();
+    assert_eq!(ingested.ingested_sources, 2);
+    assert_eq!(ingested.discarded_incomplete, 1);
+
+    let draft = ingested.draft.expect("draft should be created");
+    assert_eq!(draft.sources.len(), 2);
+    // First source: spread with right-first order -> 2 pages (right, then left), no duplicate flag.
+    assert_eq!(draft.sources[0].settings.kind, scan_engine::SourceKind::Book);
+    assert_eq!(draft.sources[0].settings.layout, scan_engine::PageLayout::Spread);
+    assert_eq!(draft.sources[0].settings.order, scan_engine::SpreadOrder::RightFirst);
+    assert!(draft.sources[0].settings.finger);
+    assert_eq!(draft.sources[0].settings.split.unwrap().top_x, 0.49);
+    // Second source: single page with finger=false and possibleDuplicate=true -> 1 page with PossibleDuplicate flag.
+    assert_eq!(draft.sources[1].settings.layout, scan_engine::PageLayout::Single);
+    assert!(!draft.sources[1].settings.finger);
+    assert!(draft.sources[1].diagnostics.possible_duplicate);
+
+    assert_eq!(draft.pages.len(), 3);
+    assert_eq!(draft.pages[0].part, scan_engine::PagePart::Right);
+    assert_eq!(draft.pages[1].part, scan_engine::PagePart::Left);
+    assert_eq!(draft.pages[2].part, scan_engine::PagePart::Whole);
+    assert_eq!(draft.pages[0].settings.look, scan_engine::Look::Clear);
+    assert!(draft.pages[0].flags.is_empty());
+    assert_eq!(draft.pages[2].flags, vec![ieumoffice_mobile_lib::commands::scan::PageFlag::PossibleDuplicate]);
+}
