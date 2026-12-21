@@ -37,6 +37,4 @@ export const ru = {
   pdfInkPagesPaperGrid: 'В клетку',
   pdfInkPagesNoteWhere: 'Вставляет страницу того же размера после страницы {n}.',
   pdfInkPagesNoteInsert: 'Вставить',
-  pdfInkPagesNoteAdded:
-    'Страница для заметок вставлена после страницы {n}. Сохраните, чтобы писать на ней.',
 } as const satisfies Record<keyof typeof zh, string>

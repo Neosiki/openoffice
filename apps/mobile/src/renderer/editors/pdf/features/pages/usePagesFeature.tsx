@@ -2,12 +2,14 @@
 // rotate, delete, reorder and blank pages are pending edits through the PC ops; pages
 // from another PDF are written into the file at once after the edits are saved.
 //
-// The viewer still draws the pages in file order, pending deletions included: each
-// page pending deletion gets a cover saying so, and a moved page says where it goes.
+// The viewer still draws the document's pages in file order, pending deletions included: each
+// page pending deletion gets a cover saying so, and a moved page says where it goes. Added
+// blank and note pages show in their place among them (edit/shownPages.ts).
 import './pages.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Params } from '@genoffice/i18n'
 import type { MobileStringKey } from '../../../../i18n/strings'
+import { shownPageSlots } from '../../edit/shownPages'
 import type { Op, PdfFeatureChrome, PdfFeatureContext, PdfFeaturePage } from '../../edit/types'
 import { ImportSheet, type ImportDraft } from './ImportSheet'
 import {
@@ -41,6 +43,12 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   const documentPages = model.pages.length
   const visible = useMemo(() => visiblePages(edits, documentPages), [edits, documentPages])
   const selected = useMemo(() => inVisibleOrder(visible, picked), [visible, picked])
+  // where each page shows in the viewer (added pages in place); a page shown where it will
+  // be after the save carries no "moved" mark
+  const shownOrder = useMemo(
+    () => shownPageSlots(edits, documentPages)?.order ?? null,
+    [edits, documentPages],
+  )
   const writer = fileWriterOf(services)
 
   useEffect(() => {
@@ -188,7 +196,8 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     }
     if (edits.order === null) return null
     const pos = visible.indexOf(page.pageIndex)
-    if (pos < 0 || pos === page.pageIndex) return null
+    const shownAt = shownOrder ? shownOrder.indexOf(page.pageIndex) : page.pageIndex
+    if (pos < 0 || pos === shownAt) return null
     return (
       <div className="m-pdf-pages-moved" data-testid={`pdf-pages-moved-${page.pageIndex}`}>
         {t('pdfPagesMovedLabel', { n: pos + 1 })}

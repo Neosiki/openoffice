@@ -37,5 +37,4 @@ export const it = {
   pdfInkPagesPaperGrid: 'A quadretti',
   pdfInkPagesNoteWhere: 'Inserisce una pagina della stessa dimensione dopo la pagina {n}.',
   pdfInkPagesNoteInsert: 'Inserisci',
-  pdfInkPagesNoteAdded: 'Pagina di note inserita dopo la pagina {n}. Salva per scriverci sopra.',
 } as const satisfies Record<keyof typeof zh, string>

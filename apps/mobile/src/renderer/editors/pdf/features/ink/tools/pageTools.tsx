@@ -5,7 +5,8 @@
 //   is pending;
 // - `usePageToolSheets` (hosted by the pages feature) adds the organizer's two actions and
 //   their sheets: Add margin (side, scope, width; Remove margin with its question) and Insert
-//   a note page after (blank, lined or squared paper).
+//   a note page after (blank, lined or squared paper). The viewer shows a new note page in its
+//   place at once, with its paper, and scrolls to it; it is written on like any other page.
 // Both change the page structure, so pending redaction marks block them (pdfRedactStructureBlocked).
 import '../pageTools/pageTools.css'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -188,6 +189,13 @@ export function usePageToolSheets(
   } | null>(null)
   const editingRef = useRef(editing)
   editingRef.current = editing
+  // the note page just inserted: scrolled to once the viewer shows it
+  const [scrollTo, setScrollTo] = useState<number | null>(null)
+  useEffect(() => {
+    if (scrollTo === null) return
+    setScrollTo(null)
+    ctx.viewer?.scrollToPage(scrollTo)
+  }, [scrollTo, ctx.viewer])
 
   useEffect(() => {
     if (editing) return
@@ -293,11 +301,11 @@ export function usePageToolSheets(
 
   const insertNote = () => {
     if (!editingRef.current || anchor === null || blockedByRedactions()) return
-    const { op } = blankPageOp(edits, documentPages, ctx.pageGeom, anchor, 'after')
+    const { op, pageIndex } = blankPageOp(edits, documentPages, ctx.pageGeom, anchor, 'after')
     if (!dispatchOrSay([{ ...op, paper }])) return
     saveNotePaper(paper)
     setNoteOpen(false)
-    services.showToast(t('pdfInkPagesNoteAdded', { n: visible.indexOf(anchor) + 1 }))
+    setScrollTo(pageIndex)
   }
 
   const actions: PageToolAction[] = [

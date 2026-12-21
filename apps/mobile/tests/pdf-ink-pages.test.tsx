@@ -3,7 +3,8 @@
 // pages grow on the side they are shown on), the unsaved preview (a bigger page box), the saved
 // record that lets "Remove margin" work after reopening, the question listing what lies in the
 // margin (deleted with the margin as one undo step), no removal where another app changed the
-// box, the three note papers, and the block while redaction marks are pending.
+// box, the three note papers, the unsaved note page shown in its place and written on before
+// the save (decided 2026-12-21), and the block while redaction marks are pending.
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
@@ -282,6 +283,73 @@ async function settle(until: () => boolean, rounds = 300) {
   expect(until()).toBe(true)
 }
 
+/** Original page indices of the shown pages, top to bottom. */
+function shownPages(): string[] {
+  return [...document.querySelectorAll<HTMLElement>('.m-pdf-page')]
+    .sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top))
+    .map((p) => p.dataset.page!)
+}
+
+const pageEl = (page: number) =>
+  document.querySelector<HTMLElement>(`.m-pdf-page[data-page="${page}"]`)!
+
+function insertNote(paper: 'blank' | 'lined' | 'grid') {
+  openOrganizer()
+  click('pdf-pages-note')
+  click(`pdf-ink-note-paper-${paper}`)
+  click('pdf-ink-note-insert')
+}
+
+/** Presses a bar entry, unfolding the phone bar when it is in the folded row. */
+function pressTool(testId: string) {
+  if (!q(testId)) click('pdf-ink-expand')
+  click(testId)
+}
+
+/** Turns the pen on with slot `index`. */
+const choosePreset = (index: number) => pressTool(`pdf-ink-preset-${index}`)
+
+/** `n` steps from `a` to `b`, both ends included. */
+function line(a: [number, number], b: [number, number], n = 20): [number, number][] {
+  return Array.from({ length: n + 1 }, (_, i): [number, number] => [
+    a[0] + ((b[0] - a[0]) * i) / n,
+    a[1] + ((b[1] - a[1]) * i) / n,
+  ])
+}
+
+/** A pen press through `points`; `sideButton` holds the pen's eraser button the whole time. */
+function penStroke(el: Element, points: [number, number][], sideButton = false, id = 7) {
+  const send = (type: string, [x, y]: [number, number]) =>
+    act(() => {
+      el.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          pointerId: id,
+          pointerType: 'pen',
+          clientX: x,
+          clientY: y,
+          pressure: 0.5,
+          button: type === 'pointermove' ? -1 : sideButton ? 2 : 0,
+          buttons: type === 'pointerup' ? 0 : sideButton ? 2 : 1,
+        }),
+      )
+    })
+  send('pointerdown', points[0]!)
+  for (const p of points.slice(1)) send('pointermove', p)
+  send('pointerup', points.at(-1)!)
+}
+
+/** The pen layers paint on 2D canvases: give those a context that does nothing. */
+function inkCanvases() {
+  const noop = new Proxy({}, { get: (_t, key) => (key === 'canvas' ? undefined : () => {}) })
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+    this: HTMLCanvasElement,
+  ) {
+    return this.classList.contains('m-pdf-ink-canvas') ? noop : null
+  } as never)
+}
+
 function pageBoxSize(host: HTMLElement, page: number) {
   const el = host.querySelector<HTMLElement>(`.m-pdf-page[data-page="${page}"]`)!
   return { width: parseFloat(el.style.width), height: parseFloat(el.style.height) }
@@ -298,6 +366,7 @@ beforeAll(() => {
     }
     throw new Error(`asset not used by these tests: ${asset}`)
   })
+  if (!Element.prototype.setPointerCapture) Element.prototype.setPointerCapture = () => {}
 })
 
 afterAll(() => {
@@ -911,7 +980,16 @@ describe('note pages', () => {
       { pageIndex: 2, width: 400, height: 500, paper: 'grid' },
     ])
     expect(snap.order).toEqual([0, 2, 1])
-    expect(toasts.at(-1)).toBe(tk('pdfInkPagesNoteAdded', { n: 1 }))
+    // no "save to write on it": the page shows at once, in its place, with its paper
+    expect(toasts).toEqual([])
+    expect(shownPages()).toEqual(['0', '2', '1'])
+    const note = pageEl(2)
+    expect(note.dataset.pending).toBe('true')
+    expect(note.querySelector<HTMLElement>('[data-testid="pdf-note-paper"]')?.dataset.paper).toBe(
+      'grid',
+    )
+    expect(note.querySelectorAll('line').length).toBeGreaterThan(0)
+    expect(pageBoxSize(document.body, 2)).toEqual(pageBoxSize(document.body, 0))
     // remembered on this device
     openOrganizer()
     click('pdf-pages-note')
@@ -919,6 +997,127 @@ describe('note pages', () => {
     click('pdf-ink-note-paper-blank')
     click('pdf-ink-note-insert')
     expect(edit.store.getSnapshot().blankPages.map((b) => b.input.paper)).toEqual(['grid', 'blank'])
+    // the second one went after the current page too, before the first one
+    expect(shownPages()).toEqual(['0', '3', '2', '1'])
+    expect(pageEl(3).querySelector('[data-testid="pdf-note-paper"] svg')).toBeNull()
+  }, 60_000)
+
+  it('is written on with the pen before the save, and the save puts the Ink on that page', async () => {
+    inkCanvases()
+    const { doc, edit, fake, toasts } = await startDoc(await textPdf(['A', 'B']))
+    mountWorkspace(doc)
+    insertNote('lined')
+    expect(shownPages()).toEqual(['0', '2', '1'])
+    choosePreset(2)
+    const layer = q('pdf-ink-write-layer-2')!
+    expect(layer).not.toBeNull()
+    penStroke(layer, [
+      [40, 60],
+      [90, 80],
+      [140, 55],
+      [190, 85],
+    ])
+    const drawings = edit.store.getSnapshot().drawings.map((d) => d.input)
+    expect(drawings).toHaveLength(1)
+    expect(drawings[0]).toMatchObject({ kind: 'ink', pageIndex: 2 })
+    await act(async () => {
+      expect(await edit.services.saveNow(), toasts.join('\n')).toBe(true)
+    })
+    // the note page is the second page of the file, with its lines and the Ink on it
+    const boxes = await pageBoxes(fake.saved.at(-1)!)
+    expect(boxes.map((b) => b.subtypes)).toEqual([[], ['Ink'], []])
+    expect(boxes[1]!.mediaBox).toEqual([0, 0, 400, 500])
+    const saved = await PDFDocument.load(fake.saved.at(-1)!, { updateMetadata: false })
+    const ink = saved.getPage(1).node.lookup(PDFName.of('Annots'), PDFArray).lookup(0, PDFDict)
+    const rect = ink.lookup(PDFName.of('Rect'), PDFArray).asArray()
+    // written near the top of the page (PDF y up): the stroke stayed where it was drawn
+    expect((rect[3] as PDFNumber).asNumber()).toBeGreaterThan(300)
+    // after the reload the page is an ordinary page of the file
+    await settle(() => !document.querySelector('.m-pdf-page[data-pending]'))
+    expect(shownPages()).toEqual(['0', '1', '2'])
+  }, 60_000)
+
+  it('takes the eraser, the pen’s side button and the lasso like any page', async () => {
+    const { doc, edit } = await startDoc(await textPdf(['A', 'B']))
+    mountWorkspace(doc)
+    insertNote('grid')
+    const drawings = () => edit.store.getSnapshot().drawings
+    const writeTwo = () => {
+      choosePreset(2)
+      const layer = q('pdf-ink-write-layer-2')!
+      penStroke(layer, line([40, 60], [240, 60]), false, 1)
+      penStroke(layer, line([40, 160], [240, 160]), false, 2)
+      expect(drawings().map((d) => d.input.pageIndex)).toEqual([2, 2])
+    }
+    writeTwo()
+    // the eraser tool on the note page takes the first stroke
+    pressTool('pdf-tool-eraser')
+    const eraser = q('pdf-ink-erase-layer-2')!
+    expect(eraser).not.toBeNull()
+    penStroke(eraser, line([140, 30], [140, 100]), false, 3)
+    expect(drawings()).toHaveLength(1)
+    act(() => void edit.store.undo())
+    expect(drawings()).toHaveLength(2)
+    // the pen with its side button held erases there too, then writes again
+    choosePreset(2)
+    const layer = q('pdf-ink-write-layer-2')!
+    penStroke(layer, line([140, 130], [140, 190]), true, 4)
+    await settle(() => drawings().length === 1)
+    penStroke(layer, line([40, 260], [240, 260]), false, 5)
+    expect(drawings()).toHaveLength(2)
+    // the lasso picks strokes of the note page
+    pressTool('pdf-tool-lasso')
+    const lasso = q('pdf-ink-lasso-layer-2')!
+    expect(lasso).not.toBeNull()
+    const loop: [number, number][] = [
+      [20, 20],
+      [300, 20],
+      [300, 300],
+      [20, 300],
+      [20, 20],
+    ]
+    penStroke(
+      lasso,
+      loop.flatMap((pt, i) => (i === 0 ? [pt] : line(loop[i - 1]!, pt, 8).slice(1))),
+      false,
+      6,
+    )
+    expect(q('pdf-ink-lasso-frame-2')).not.toBeNull()
+  }, 90_000)
+
+  it('moves and deletes like any page in the organizer, and undo takes it away', async () => {
+    // a tablet keeps the page indicator while editing
+    Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true })
+    const { doc, edit } = await startDoc(await textPdf(['A', 'B', 'C']))
+    mountWorkspace(doc)
+    insertNote('grid')
+    expect(shownPages()).toEqual(['0', '3', '1', '2'])
+    // the page indicator counts the shown pages
+    expect(q('pdf-page-chip')?.textContent).toBe('1 / 4')
+    // no page says it moved: each shows where it will be
+    expect(document.querySelector('[data-testid^="pdf-pages-moved-"]')).toBeNull()
+    act(() => {
+      edit.services.dispatch([{ op: 'setPageOrder', order: [0, 1, 2, 3] }])
+    })
+    expect(shownPages()).toEqual(['0', '1', '2', '3'])
+    expect(document.querySelector('[data-testid^="pdf-pages-moved-"]')).toBeNull()
+    act(() => {
+      edit.services.dispatch([{ op: 'setPageOrder', order: [3, 0, 1, 2] }])
+    })
+    expect(shownPages()).toEqual(['3', '0', '1', '2'])
+    act(() => {
+      edit.services.dispatch([{ op: 'deletePage', pageIndex: 3 }])
+    })
+    expect(shownPages()).toEqual(['0', '1', '2'])
+    act(() => void edit.store.undo())
+    expect(shownPages()).toEqual(['3', '0', '1', '2'])
+    act(() => void edit.store.undo())
+    act(() => void edit.store.undo())
+    expect(shownPages()).toEqual(['0', '3', '1', '2'])
+    act(() => void edit.store.undo())
+    expect(edit.store.getSnapshot().blankPages).toEqual([])
+    expect(shownPages()).toEqual(['0', '1', '2'])
+    expect(document.querySelector('.m-pdf-page[data-pending]')).toBeNull()
   }, 60_000)
 
   it('takes the size of a page with a pending margin, and every paper reaches the save', async () => {

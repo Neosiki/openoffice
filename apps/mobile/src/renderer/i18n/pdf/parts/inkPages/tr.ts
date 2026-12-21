@@ -37,5 +37,4 @@ export const tr = {
   pdfInkPagesPaperGrid: 'Kareli',
   pdfInkPagesNoteWhere: '{n}. sayfanın arkasına aynı boyutta bir sayfa ekler.',
   pdfInkPagesNoteInsert: 'Ekle',
-  pdfInkPagesNoteAdded: '{n}. sayfanın arkasına not sayfası eklendi. Üzerine yazmak için kaydedin.',
 } as const satisfies Record<keyof typeof zh, string>

@@ -37,6 +37,4 @@ export const id = {
   pdfInkPagesPaperGrid: 'Berpetak',
   pdfInkPagesNoteWhere: 'Menyisipkan satu halaman berukuran sama sesudah halaman {n}.',
   pdfInkPagesNoteInsert: 'Sisipkan',
-  pdfInkPagesNoteAdded:
-    'Halaman catatan disisipkan sesudah halaman {n}. Simpan untuk menulis di sana.',
 } as const satisfies Record<keyof typeof zh, string>
