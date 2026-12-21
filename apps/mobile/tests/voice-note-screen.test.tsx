@@ -640,6 +640,26 @@ describe('an audio file', () => {
     expect(byId('voice-home-unsaved')!.textContent).toContain('면담')
   })
 
+  it('rests while the person chooses, and while the picker hides the app', async () => {
+    let close = () => {}
+    phone.choosing = new Promise((done) => (close = done))
+    await openApp()
+    await newNote()
+    await press('voice-open-sound')
+    await settle(3_100)
+    expect(command('mobile_voice_import_state').length).toBeLessThanOrEqual(2)
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    const before = command('mobile_voice_import_state').length
+    await settle(2_500)
+    expect(command('mobile_voice_import_state').length).toBe(before)
+    Reflect.deleteProperty(document, 'visibilityState')
+    phone.choosing = null
+    await act(async () => close())
+    await until(() => phone.reading)
+    await act(async () => phone.reading!.done())
+    await until(() => byId('editor-header')?.textContent?.includes('면담.voicenote'))
+  })
+
   it('stays with the start screen when no file was chosen', async () => {
     phone.picks = null
     await openApp()

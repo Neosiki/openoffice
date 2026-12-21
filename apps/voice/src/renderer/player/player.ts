@@ -57,6 +57,8 @@ export class Player {
   private waitingMs: number | null = null
   /** Counts the sounds that had to be made first; only the last one that was wanted is opened. */
   private wanted = 0
+  /** A sound is being made, and nothing is heard until it comes. */
+  private asking = false
   private stopAtMs: number | null = null
   /** Told when the stretch that is played is over, or left before that. */
   private ended: ((whole: boolean) => void) | null = null
@@ -127,6 +129,12 @@ export class Player {
   }
 
   private stop(whole: boolean): void {
+    // What is still being made comes too late: it is asked for anew when it is wanted again.
+    if (this.asking) {
+      this.wanted++
+      this.asking = false
+      this.current = this.waitingMs = null
+    }
     this.audio.pause()
     cancelAnimationFrame(this.frame)
     this.set({ playing: false, failed: false })
@@ -159,10 +167,16 @@ export class Player {
     this.audio.pause()
     const still = () => this.current === sound && this.wanted === asked
     const asked = ++this.wanted
+    this.asking = true
     url().then(
-      (made) => void (still() && this.open(made)),
+      (made) => {
+        if (!still()) return
+        this.asking = false
+        this.open(made)
+      },
       () => {
         if (!still()) return
+        this.asking = false
         // It is asked for anew the next time.
         this.current = null
         this.set({ playing: false, failed: true })

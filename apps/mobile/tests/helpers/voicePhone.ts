@@ -122,6 +122,8 @@ export class VoicePhone {
   /** The name of the file that is chosen next; null: the person backs out. */
   picks: string | null = '면담.m4a'
   importing: ImportState = { step: 'copying', done: 0, whole: 0 }
+  /** While this is set the picker stays open; calling it closes it. */
+  choosing: Promise<void> | null = null
   reading: {
     session: string
     done: (damaged?: boolean) => void
@@ -470,6 +472,7 @@ export class VoicePhone {
       }
       case 'mobile_voice_import': {
         const session = args.session as string
+        if (this.choosing) return this.choosing.then(() => this.answer(command, args))
         if (!this.json(`${session}/note.json`)) throw 'gone'
         if (!this.picks) return null
         this.files.set(`voice/sessions/${session}/audio/picked`, new Uint8Array(6_000).fill(7))
