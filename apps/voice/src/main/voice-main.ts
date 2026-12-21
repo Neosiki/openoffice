@@ -825,6 +825,8 @@ async function command(order: RecordingCommand): Promise<boolean> {
 async function startMeter(view: View, microphone: string | null): Promise<void> {
   stopMeter(view)
   const tellPage = (event: MeterEvent): void => send(view, VOICE_CHANNELS.meter, event)
+  // The recorder may need its microphone back, and some systems give it to one program only.
+  if (voice().desk.busy) return tellPage({ type: 'failed', why: 'recording' })
   let meter: MicrophoneMeter
   try {
     meter = await MicrophoneMeter.start(withProgram(await voice().recorder()), microphone)
@@ -1184,6 +1186,12 @@ export async function requestVoiceClose(contents: WebContents): Promise<boolean>
   if (answer === 'save') return voiceTriggerSave(contents)
   view.mayDrop = true
   return true
+}
+
+/** "Don't Save" for a tab that MCP or the AI closes without saving: its changes go with it. */
+export function voiceDiscardOnClose(contents: WebContents): void {
+  const view = views.get(contents.id)
+  if (view && !(view.session && voice().desk.isLive(view.session))) view.mayDrop = true
 }
 
 /**

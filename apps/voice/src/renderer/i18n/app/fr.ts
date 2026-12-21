@@ -29,6 +29,8 @@ export const fr = {
   microphoneNotAllowed:
     'GenOffice n’a pas accès au microphone. Autorisez-le dans les paramètres du système.',
   microphoneFailed: 'Impossible d’ouvrir le microphone. Vérifiez le branchement et réessayez.',
+  microphoneRecording:
+    'Un autre onglet enregistre, le micro lui reste donc réservé. Appuyez sur Démarrer l’enregistrement pour y aller.',
   microphoneNone: 'Aucun microphone n’est branché. Branchez-en un.',
   openSettings: 'Ouvrir les paramètres',
   tryAgain: 'Réessayer',

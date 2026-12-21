@@ -5,6 +5,7 @@ import {
   alikeGroups,
   dismissAlike,
   draftOf,
+  mergeSpeakers,
   renameSpeaker,
   withRedo,
   type HeardRecord,
@@ -162,6 +163,32 @@ describe('the question which voices are one person', () => {
     expect(computer.compared).toBe(2)
   })
 
+  it('keeps a voice whose speaker a person merged away before the answer came', async () => {
+    const computer = new Computer()
+    computer.words = (_order, told) =>
+      tell(told, [
+        start('run'),
+        voices('1@0-3000 2@3000-6000 3@6000-10000'),
+        piece(0, 10_000, '하나.@0-2900 둘.@3000-5900 셋.@6000-9900'),
+      ])
+    const { doc } = await comparing(computer)
+    // The third voice is the first person, says the person, and the text goes into the file.
+    await doc.save(draftOf(mergeSpeakers(doc.saved, 'run-s3', 'run-s1')), PATH)
+    await doc.close()
+    computer.compare = (told) => tell(told, [{ kind: 'alike', groups: [[2, 3]] }])
+    const again = await computer.open()
+    again.goOn()
+    await vi.waitFor(() => expect(computer.folders.size).toBe(0))
+    const note = await computer.inFile()
+    // Whoever has the third voice's words now is asked about, and nobody is merged by it.
+    expect(alikeGroups(note).map((group) => [...group].sort())).toEqual([['run-s1', 'run-s2']])
+    expect(note.transcript.turns.map(({ speaker }) => speaker)).toEqual([
+      'run-s1',
+      'run-s2',
+      'run-s1',
+    ])
+  })
+
   it('is not asked twice in one opening when no answer comes', async () => {
     const computer = new Computer()
     computer.compare = nothing
@@ -269,32 +296,64 @@ describe('it is never asked', () => {
 })
 
 describe('"transcribe again"', () => {
-  it('asks before the words, and goes on after an interruption with what is known', async () => {
+  it('asks after the words, once the new text is the note’s, and again when that failed', async () => {
     const { computer, doc } = await comparing()
-    const first = [start('again'), TEXT[0], { kind: 'alike', groups: [[1, 2]] }] as HeardRecord[]
-    computer.words = (_order, told) => tell(told, first.slice(0, 2))
+    const said = [start('again'), TEXT[0]] as HeardRecord[]
+    computer.words = (_order, told) => tell(told, said)
     await doc.hearAgain('ko')
     await vi.waitFor(() => expect(computer.orders).toHaveLength(3))
-    expect(computer.orders[2]).toMatchObject({ known: 'nothing', alike: 'first' })
+    expect(computer.orders[2]).toMatchObject({ known: 'nothing' })
+    expect(computer.orders[2]).not.toHaveProperty('alike')
     await rest()
-    computer.words = (_order, told) => tell(told, first.slice(2))
-    doc.goOn()
-    await rest()
-    expect(computer.orders[3]).toMatchObject({ known: 'voices', alike: 'first' })
-    expect(computer.orders[3]!.stretches).toHaveLength(2)
     computer.words = (_order, told) => tell(told, TEXT.slice(1))
     doc.goOn()
     await rest()
-    expect(computer.orders[4]).not.toHaveProperty('alike')
+    expect(computer.orders[3]).toMatchObject({ known: 'voices' })
+    expect(computer.orders[3]).not.toHaveProperty('alike')
 
-    // The old text was never compared to the end, and now nobody asks about it any more.
+    // The text comes without waiting for anything else, and asks nothing yet.
     const taken = withRedo(doc.saved, doc.redo!)
-    expect(alikeGroups(taken)).toEqual(SUGGESTED)
+    expect(alikeGroups(taken)).toEqual([])
+    computer.compare = () => Promise.reject(new Error('no answer'))
     await doc.keepDraft(draftOf(taken), true)
+    await rest()
+    expect(computer.orders[4]).toMatchObject({ alike: 'only', known: 'voices' })
+    expect(computer.orders[4]!.stretches).toHaveLength(2)
+    expect(doc.redo).toBeNull()
+    expect(doc.heard?.run).toBe('again')
+
+    // It failed. The voices stay beside the saved note, and the next opening asks again.
+    computer.compare = (told) => tell(told, [{ kind: 'alike', groups: [[1, 2]] }])
     await doc.save(draftOf(taken), PATH, true)
     await rest()
-    expect([computer.compared, computer.folders.size]).toEqual([1, 0])
-    expect(alikeGroups(await computer.inFile())).toEqual(SUGGESTED)
+    expect(computer.folders.size).toBe(1)
+    await doc.close()
+    const again = await computer.open()
+    again.goOn()
+    await vi.waitFor(() => expect(computer.folders.size).toBe(0))
+    expect(alikeGroups(await computer.inFile())).toEqual([['run-s1', 'run-s2']])
+  })
+
+  it('that cannot become the note’s result yet keeps its folder, and asks when it can', async () => {
+    const { computer, doc } = await comparing()
+    computer.words = (_order, told) => tell(told, [start('again'), ...TEXT] as HeardRecord[])
+    await doc.hearAgain('ko')
+    doc.goOn()
+    await vi.waitFor(() => expect(doc.redo?.nextMs).toBe(10_000))
+    computer.adoptFails = true
+    await doc.save(draftOf(withRedo(doc.saved, doc.redo!)), PATH, true)
+    await doc.close()
+    await rest()
+    expect([...computer.folders.values()].map((folder) => Object.keys(folder))).toEqual([
+      ['note', 'redo.json'],
+    ])
+    computer.adoptFails = false
+    const again = await computer.open()
+    // The text is the note's already: it is not taken a second time.
+    expect(again.redo).toBeNull()
+    again.goOn()
+    await vi.waitFor(() => expect(computer.folders.size).toBe(0))
+    expect(alikeGroups(await computer.inFile())).toEqual([['run-s1', 'run-s2']])
   })
 
   it('that is stopped leaves the old text, about which it is still asked', async () => {

@@ -118,6 +118,15 @@ describe('closing the window', () => {
     expect(window!.state).toBe('shown')
   })
 
+  it('brings it back from the Dock while the recording goes on', async () => {
+    voice.recording = { paused: false, contents: null }
+    voice.answer = 'hide'
+    expect(await shell.mayCloseDespiteRecording(window as never)).toBe(false)
+    expect(window!.state).toBe('hidden')
+    shell.windowsComeBack()
+    expect(window!.state).toBe('shown')
+  })
+
   it('does not ask when the recording has a window of its own', () => {
     detached.set(5, new FakeWindow())
     voice.recording = { paused: false, contents: { id: 5 } }

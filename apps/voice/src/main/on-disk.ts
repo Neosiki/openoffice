@@ -1,7 +1,13 @@
 /** Work folders, note files, the sound tool and the speech engine of this computer, as an open note asks for them. */
 import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
-import type { Hearer, NoteFiles, OutsideSound, SoundTool } from '@genoffice/voice-note'
+import {
+  isSoundName,
+  type Hearer,
+  type NoteFiles,
+  type OutsideSound,
+  type SoundTool,
+} from '@genoffice/voice-note'
 import {
   DIARIZE_MODEL,
   SpeechError,
@@ -41,7 +47,11 @@ export const noteFiles = (folders: WorkFolders): NoteFiles => ({
   read: readNoteFile,
   write: (order) => writeNoteFile({ ...order, sounds: areFiles(order.sounds) }),
   contentsOf,
-  sound: (folder, file) => FileBytes.of(folders.file(folder, ...file.split('/'))),
+  // A note made elsewhere names its sound: never anything outside the folder.
+  sound: (folder, file) =>
+    isSoundName(file)
+      ? FileBytes.of(folders.file(folder, ...file.split('/')))
+      : Promise.reject(new Error('not a sound of the note')),
   holdsSound: (opened, sounds) => holdsSound(opened, areFiles(sounds)),
   findSounds: (opened, sounds) => findSounds(opened, sounds.map(isFile)),
 })

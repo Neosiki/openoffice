@@ -350,12 +350,29 @@ node apps/voice/scripts/check-sounds.mjs            # 실제 Electron에서 소�
 - **설치 프로그램의 시험은 GitHub의 Windows 기계에서만 한다.** 설치·제거 프로그램은 다른 프로그램을 끝낸다. `installer.nsh`를 고쳤으면 `windows-build.yml`을 돌려 "Install over a running app…" 단계를 본다.
 - **휴대폰.** iPhone의 녹음기는 `ci/voice-ios` 가지에 올리면 `voice-ios.yml`이 시뮬레이터에서 시험한다. 나머지는 `apps/mobile/AGENTS.md`에 있다.
 
-켤 때의 순서(저장소 주인이 정한 뒤):
+켤 때의 순서(저장소 주인이 정한 뒤). 1~6은 한 가지에서 함께 하고, 시험이 모두 통과한 뒤 합친다.
 
-1. `apps/voice/release.json`과 `apps/mobile/voice-release.json`을 `true`로 바꾸고, `apps/shell/build/installer.nsh`의 `GENOFFICE_VOICE_RELEASED`를 켠다. 앞의 것과 `installer.nsh`가 어긋나면 시험이 실패한다.
-2. 세 운영체제의 설치 파일 빌드를 돌린다. `tools/prepare-voice.mjs`가 프로그램과 엔진을 만들고, `tools/check-voice-packaged.mjs`가 모두 들어갔는지 본다. 꺼져 있으면 하나도 없는지 본다.
-3. `npm run notices`로 고지를 다시 만들어 녹음 노트 절이 나오는지 본다.
-4. `PRIVACY.md`의 "on trial" 표시를 지우고, 소개 사이트의 처리방침과 두 스토어의 개인정보 양식을 맞춘다.
+1. `apps/voice/release.json`과 `apps/mobile/voice-release.json`을 `true`로 바꾸고, `apps/shell/build/installer.nsh`의 `GENOFFICE_VOICE_RELEASED`를 켠다. 셋이 어긋나면 시험이 실패한다. 휴대폰만 켜면 "PC로 보내 옮기세요"가 없는 기능을 가리킨다.
+2. `packages/agent-core/src/skill-editors.ts`의 `SKILL_EDITORS`에 `'voice'`를 넣는다. 넣지 않으면 `packages/ui/tests/editors-skill-scope.test.ts`가 실패한다.
+3. 켜면 실패하는 시험을 켠 상태에 맞춘다.
+   - PC: `apps/shell/tests/voice-notes-on.test.ts`("are not released yet"), `apps/shell/tests/third-party-notices.test.ts`(크레이트 줄이 7에서 8로 늘고, `beforePack`이 녹음기 프로그램을 찾는다), `apps/shell/tests/packaged-cli-version.test.ts`(같은 까닭). 뒤의 둘은 `voiceReleased`를 시험이 넣어 주게 고친다.
+   - 모바일: `home-help`(도움말 행 7개), `track-build`(트랙 11개), `native-config-slots`(`com.ieumoffice.voicenote` 형식), `native-backup-and-name`(iOS 문자열 파일), `voice-recorder-native`의 "are left out where there are no voice notes"(라이선스가 들어감).
+4. 도움말을 옮긴다. `apps/shell/src/renderer/src/i18n/help/held/voice.*.md`(22개)와 `held/img/voice-*.png`를 `topics/`와 `topics/img/`로 옮긴다. 앱 안에서는 옮기지 않아도 보이지만, 소개 사이트의 질문 도우미는 `topics/`만 읽는다.
+5. "배포 전"과 "on trial" 표시를 지운다. `PRIVACY.md`, `docs/contracts.md`, `docs/architecture.md`, `docs/business-rules.md`, `docs/security.md`, `CLAUDE.md`와 `AGENTS.md`의 목록, `apps/voice/AGENTS.md`, `docs/plans/voice-note.md`, `docs/tracking/status.md`에서 녹음 노트 줄을 찾아 고친다. README의 기능 목록에 녹음 노트를 더한다.
+6. `npm run notices`로 고지를 다시 만들어 녹음 노트 절이 나오는지 본다.
+7. 세 운영체제의 설치 파일 빌드를 돌린다. `tools/prepare-voice.mjs`가 프로그램과 엔진을 만들고, `tools/check-voice-packaged.mjs`가 모두 들어갔는지 본다. 꺼져 있으면 하나도 없는지 본다.
+   - Codemagic `mac-desktop`에는 CMake를 설치하는 단계가 없다(iOS 워크플로에만 있다). opus를 빌드하려면 먼저 더한다.
+   - Mac: universal 프로그램(`lipo`)과 두 프로그램의 `audio-input` 권한을 본다. 서명된 앱 안의 utilityProcess에서 엔진 라이브러리가 라이브러리 검증을 통과하는지 본다(`check-voice-packaged`는 보통 Node로만 엔진을 돌린다).
+   - Linux: 녹음기를 앱 데이터 폴더로 옮겨 쓰는 것(`packages/voice-recorder/src/program.ts`)을 본다.
+   - Windows: VC 런타임 DLL이 들어갔는지 본다.
+   - Windows: 녹음 중에 손으로 설치하면 설치 프로그램이 기본 문구(`$(appRunning)`)만 보인다. 확인을 누르면 녹음이 저장되고 끝난다는 문구를 `installer.nsh`에 언어마다 넣는다. 설치 프로그램은 경고를 오류로 보므로 빠진 언어가 있으면 빌드가 멈춘다. `windows-build.yml`로 확인한다.
+   - Mac 녹음기 시험은 스위치와 상관없이 일회용 작업으로 돌린다. 마지막으로 초록이었던 것은 `3c1da0ec5`(실행 50682119767)이고, 그 뒤 녹음기가 바뀌었으니 켜기 전에 한 번 더 돌린다.
+8. Microsoft Store 판의 업데이트는 NSIS의 "녹음 먼저 마치기"를 거치지 않는다. 스토어 업데이트가 살아 있는 녹음기를 끝내는지, 녹음기가 앱의 작업(job)에서 떨어져 나가는지 확인한다.
+9. 스토어와 사이트를 맞춘다.
+   - Google Play: 포그라운드 서비스 신고 둘(`microphone`, `dataSync`)과 시연 영상, Data safety.
+   - App Store: 개인정보 라벨과 배경 오디오 설명. Microsoft Store: 마이크 선언.
+   - 소개 사이트의 처리방침(마이크, Hugging Face와 사본 주소), `/updates`, 지식베이스.
+10. 새 버전 소식에 실제 기기에서 보지 못한 것(Mac, Linux, iPhone 전체, 갤럭시 S21의 남은 항목, Windows에서 손으로 하지 않은 것)을 그대로 적는다.
 
 ## draw.io 판 올리기
 

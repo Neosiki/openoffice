@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   addSpeaker,
+  alikeGroups,
   appendSound,
   mergeSpeakers,
   NoteHistory,
@@ -207,14 +208,16 @@ describe('transcribing again', () => {
     expect(merged.transcript.speakers).toEqual([{ id: A, name: null }])
   })
 
-  it('drops a nameless speaker nobody matches, and adds a voice that was not there', () => {
+  it('keeps a speaker whom one voice also spoke for, asks about them, and adds a new voice', () => {
     const records = [
       start('redo'),
       voices('1@0-4900 2@4900-5600 1@5600-9900'),
       piece(0, 10_000, '새@0-4900 글@4900-5600 셋@5700-9900'),
     ]
-    const { transcript } = withRedo(first, heardFrom(records))
-    expect(transcript.speakers.map(({ id }) => id)).toEqual([A, 'redo-s2'])
+    const note = withRedo(first, heardFrom(records))
+    expect(note.transcript.speakers.map(({ id }) => id)).toEqual([A, B, 'redo-s2'])
+    expect(lines(note)).toEqual(['A: 새', 'C: 글', 'B: 셋'])
+    expect(alikeGroups(note).map((group) => [...group].sort())).toEqual([[A, B]])
   })
 
   it('changes nothing before it has heard everything', () => {

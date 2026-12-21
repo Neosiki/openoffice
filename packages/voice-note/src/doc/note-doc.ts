@@ -69,6 +69,7 @@ interface Built {
   heard: Heard | null
   redo: Heard | null
   again: boolean
+  unadopted: Heard | null
 }
 
 type Origin = { path: string; disk?: NoteOnDisk } | { root: WorkFolder }
@@ -105,6 +106,11 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   edited: VoiceNote | null = null
   heard: Heard | null = null
   redo: Heard | null = null
+  /**
+   * A redo whose text the note has, while its file could not become `heard.json`
+   * yet. It is tried again, and until then its folder is kept.
+   */
+  private unadopted: Heard | null = null
   /** The person has changed something that is not saved. */
   dirty = false
   readonly hearing: Hearing<Code>
@@ -178,6 +184,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   async load(key: NoteKey): Promise<this> {
     const from = 'path' in key ? { path: key.path } : await this.whereIs(key.session)
     this.become(await this.build(from))
+    await this.adopt()
     return this
   }
 
@@ -294,7 +301,11 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     // One that lags behind the note, or begins after it, cannot be gone on with.
     const { nextMs } = saved.transcript
     const goesOn = heard && heard.fromMs <= nextMs && heard.nextMs >= nextMs
-    const redo = work && (await folders.readHeard(work.name, 'redo.json'))
+    const found = work && (await folders.readHeard(work.name, 'redo.json'))
+    // Taken into the text before, and not yet the note's result: never taken again.
+    const inText =
+      found && (edited ?? saved).transcript.turns.some(({ id }) => id.startsWith(`${found.run}-`))
+    const redo = inText ? null : found
     return {
       path: 'path' in from ? from.path : null,
       ...{ opened, stamp, root, texts, added, leftOut, work, outside, notMeasured, stopped, redo },
@@ -303,6 +314,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       madeOn: last(drafts)?.madeOn ?? null,
       heard: goesOn ? heard : null,
       again: redo !== null,
+      unadopted: inText ? found : null,
     }
   }
 
@@ -665,7 +677,10 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   }
 
   private comparing(heard: Heard | null, only: boolean): Pick<HearingOrder, 'alike' | 'stretches'> {
-    if (this.host.hearer.cannotCompare || heard?.alike || !(only || this.again)) return {}
+    if (this.host.hearer.cannotCompare || heard?.alike) return {}
+    // The words of a redo come first: once it is the note's text, it is compared as any other.
+    const first = this.again && !this.host.folders.adoptRedo
+    if (!only && !first) return {}
     const { stretches } = heard ?? {}
     return { alike: only ? 'only' : 'first', ...(stretches && { stretches }) }
   }
@@ -732,6 +747,32 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     })
   }
 
+  /** The text heard again is the note's: its voices are compared as those of any result. */
+  private async takeRedo(): Promise<void> {
+    const { redo, work } = this
+    if (!redo || !work || !this.host.folders.adoptRedo) return this.forgetRedo()
+    this.again = false
+    this.redo = null
+    this.unadopted = redo
+    await this.adopt()
+  }
+
+  /** Never fails: what is not done now is tried at the next save or opening. */
+  private async adopt(): Promise<void> {
+    const { unadopted: redo, work } = this
+    const { folders } = this.host
+    if (!redo || !work || !folders.adoptRedo) return
+    try {
+      await folders.adoptRedo(work.name)
+    } catch {
+      return
+    }
+    this.unadopted = null
+    this.heard = redo
+    work.note = { ...work.note, comparedIn: 0 }
+    await folders.writeNote(work.name, work.note)
+  }
+
   private async forgetRedo(): Promise<void> {
     this.again = false
     this.redo = null
@@ -762,7 +803,10 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
         madeOn: this.madeOn,
         ...(own && { own }),
       })
-      if (tookRedo && this.redoIsComplete) await this.forgetRedo()
+      if (tookRedo && this.redoIsComplete) {
+        await this.takeRedo()
+        this.compare()
+      }
     })
   }
 
@@ -855,6 +899,8 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
         return { soundMissing: before.some(({ segment }) => !there.has(segment.file)) }
       } finally {
         goOn()
+        // A redo that was taken with this save is compared now.
+        this.compare()
       }
     })
   }
@@ -1015,7 +1061,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
       await this.removeDrafts()
       await this.keepText()
       const { work } = this
-      if (work?.note.kind === 'transcribe' && !this.heard && !this.again) {
+      if (work?.note.kind === 'transcribe' && !this.heard && !this.again && !this.unadopted) {
         await this.host.folders.removeText(work.name)
       }
     })
@@ -1042,7 +1088,7 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
   /** The file has all that was heard, so it is not kept beside it, but for the voices while they are needed. */
   private async forgetText(): Promise<void> {
     const { work, heard } = this
-    if (!work || !heard || work.note.kind !== 'transcribe' || this.again) return
+    if (!work || !heard || work.note.kind !== 'transcribe' || this.again || this.unadopted) return
     if (this.saved.transcript.state !== 'done') return
     if (this.notCompared) return this.keepOnlyVoices(work, heard)
     this.work = this.heard = null
@@ -1087,13 +1133,18 @@ export class NoteDoc<Code extends string = string> extends Listeners<DocEvents<C
     await this.pointAdded(path, () => ({ fileStamp: disk.stamp, contents }))
     const all = this.folders()
     const unfinished = disk.opened.note.transcript.state !== 'done'
-    if (tookRedo) await this.forgetRedo().catch(() => {})
+    if (tookRedo) await this.takeRedo().catch(() => {})
+    else await this.adopt().catch(() => {})
     this.path = path
     this.opened = disk.opened
     this.stamp = disk.stamp
     this.saved = disk.opened.note
     this.edited = this.madeOn = null
-    const keepText = (unfinished && this.heard !== null) || this.again || this.notCompared
+    const keepText =
+      (unfinished && this.heard !== null) ||
+      this.again ||
+      this.unadopted !== null ||
+      this.notCompared
     this.notMeasured = false
     this.outside = new Map()
     this.root = this.ownId = null

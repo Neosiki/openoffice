@@ -28,6 +28,8 @@ export const tr = {
   microphoneOpening: 'Mikrofon açılıyor',
   microphoneNotAllowed: 'GenOffice mikrofonu kullanamıyor. Sistem ayarlarından izin verin.',
   microphoneFailed: 'Mikrofon açılamadı. Bağlantıyı denetleyip yeniden deneyin.',
+  microphoneRecording:
+    'Başka bir sekme kayıt yapıyor, bu yüzden mikrofon onda kalıyor. Oraya gitmek için Ses kaydını başlat’a basın.',
   microphoneNone: 'Bağlı mikrofon yok. Bir mikrofon bağlayın.',
   openSettings: 'Ayarları aç',
   tryAgain: 'Yeniden dene',

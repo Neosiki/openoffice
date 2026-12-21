@@ -277,11 +277,14 @@ export class OpenNote {
   /** The whole sound was heard again: that replaces the text, as one edit. */
   private takeRedo(): void {
     if (!this.redo || this.view.readOnly) return
-    const next = withRedo(this.history.note, this.redo)
+    const taken = this.redo
+    const next = withRedo(this.history.note, taken)
     if (next === this.history.note) return
     this.redo = null
     this.tookRedo = true
     this.history.edit(next)
     this.stepped()
+    // It is the note's result from now on: which of its voices are one person comes to `heard.json`.
+    this.show({ heard: taken })
   }
 }

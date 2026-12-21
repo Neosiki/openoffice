@@ -28,6 +28,8 @@ export const ko = {
   microphoneOpening: '마이크를 여는 중',
   microphoneNotAllowed: 'GenOffice가 마이크를 쓸 수 없습니다. 시스템 설정에서 허락해 주세요.',
   microphoneFailed: '마이크를 열지 못했습니다. 연결을 확인하고 다시 시도하세요.',
+  microphoneRecording:
+    '다른 탭에서 녹음하고 있어 마이크는 그쪽이 씁니다. [녹음 시작]을 누르면 그 녹음으로 갑니다.',
   microphoneNone: '연결된 마이크가 없습니다. 마이크를 연결하세요.',
   openSettings: '설정 열기',
   tryAgain: '다시 시도',
