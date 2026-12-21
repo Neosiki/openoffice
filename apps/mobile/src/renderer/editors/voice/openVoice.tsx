@@ -23,7 +23,7 @@ export async function openVoiceNote(request: EditorOpenRequest): Promise<EditorO
         opensInView: true,
         Workspace: (props) => <VoiceWorkspace doc={doc} {...props} />,
         save: (_active, forceSaveAs) => doc.save(forceSaveAs),
-        share: async () => void (await doc.share({ sound: true, items: true })),
+        share: () => Promise.resolve(doc.askToShare()),
         aiStart: voiceAiStart(doc),
         keepsAiChat: true,
         readAiSelection: selectedInNote,

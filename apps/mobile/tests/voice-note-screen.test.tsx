@@ -356,6 +356,17 @@ describe('giving it away', () => {
     await until(() => !isOpen('voice-export'))
   })
 
+  it('chooses the note file on [Share], and sends only its text until more is chosen', async () => {
+    await openFromComputer()
+    await press('editor-share-btn')
+    await until(() => isOpen('voice-export'))
+    await press('voice-export-make')
+    await until(() => phone.shared.length === 1)
+    expect(phone.shared[0]!.name).toBe('회의.voicenote')
+    const sent = await openNote(bytesSource(phone.shared[0]!.bytes))
+    expect([sent.sounds.size, sent.note.notes.items.length]).toEqual([0, 0])
+  })
+
   it('gives a copy without the sound unless the person wants it', async () => {
     await openFromComputer()
     await press('editor-share-btn')
