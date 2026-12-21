@@ -57,7 +57,7 @@ function shell({
 } = {}) {
   const asked: string[] = []
   const heard: string[] = []
-  const askShell = async (op: string, args: { samples?: string }) => {
+  const askShell = async (op: string, _args: { samples?: string }) => {
     asked.push(op)
     if (op === 'readySpeech') {
       if (answer === 'no') throw new Error(`${DECLINED}The model is needed.`)
