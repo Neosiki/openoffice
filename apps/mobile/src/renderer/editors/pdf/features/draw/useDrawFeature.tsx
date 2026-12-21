@@ -3,16 +3,21 @@
 // drawing layer; strokes become PC `addDrawing` ops and the eraser `removeDrawing` ops, written
 // only through the frame's dispatch in edit mode. The bar itself lives in the edit frame.
 //
-// A module that still uses the existing layer (DrawPageLayer.tsx) says so with `legacyDraw`:
-// for now [Pen] draws a stroke or the pen menu's shape (once, then back to strokes) in the chosen
-// slot's color and width, and [Eraser] removes drawings that are not saved yet. Strokes and
-// shapes already in the file stay until the eraser module takes over (T13).
+// Pen strokes live on the ink layer (features/ink/layer): every page in the render window gets a
+// canvas of its settled strokes (pending ones, and saved ones moved in place), and [Pen] and
+// [Hand highlighter] put their writing surface over it. The shape layer (DrawPageLayer.tsx) shows
+// pending shapes. A module that still uses that layer says so with `legacyDraw`: [Pen] draws the
+// pen menu's shape there (once, then back to strokes), and [Eraser] removes drawings that are not
+// saved yet until the eraser module takes over (T13). The saved annotations of a page are read
+// (visible pages and their neighbours) while the eraser or the lasso is on, or when a saved one
+// was moved and this layer draws it.
 import './draw.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { LocalDrawing } from '../../../../../../../pdf/src/renderer/DrawLayer'
 import type { DrawingInput } from '../../../../../../../pdf/src/shared/ipc'
 import type { PdfFeatureChrome, PdfFeatureContext, PdfFeaturePage } from '../../edit/types'
 import { useInkToolModules } from '../ink/tools'
+import { canvasInkItems, InkPageCanvas, useInkLayer } from '../ink/layer'
 import { DrawPageLayer } from './DrawPageLayer'
 import { isStrokeDrawing } from './drawGeometry'
 import { fingerDrawsWith } from '../../../shared/penInput'
@@ -21,10 +26,23 @@ export { PEN_FIRST_HINT_KEY } from '../ink/tools/penWriting'
 
 const NO_DRAWINGS: readonly LocalDrawing[] = []
 
+/** Asks for the saved annotations of its page (and the neighbours) once it is in the render window. */
+function SavedInkReader({
+  pageIndex,
+  read,
+}: {
+  pageIndex: number
+  read: (pages: readonly number[]) => void
+}) {
+  useEffect(() => read([pageIndex]), [pageIndex, read])
+  return null
+}
+
 export function useDrawFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   const { editing, edits, ink } = ctx
   const router = ink.router
   const tools = useInkToolModules(ctx)
+  const inkLayer = useInkLayer(ctx)
   const legacy = editing ? tools.legacyDraw : null
   const active = legacy !== null
 
@@ -78,6 +96,13 @@ export function useDrawFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     return map
   }, [edits.drawings])
 
+  // pages whose saved annotations this layer must know: a saved one moved in place is drawn here
+  const movedPages = useMemo(
+    () => new Set((edits.annotMoves ?? []).map((m) => m.annot.pageIndex)),
+    [edits.annotMoves],
+  )
+  const picksSaved = editing && (ctx.activeTool === 'eraser' || ctx.activeTool === 'lasso')
+
   const fingerDraws = fingerDrawsWith(ink.penPrefs)
   const color = legacy?.color ?? ink.preset.color
   const width = legacy?.width ?? ink.preset.width
@@ -95,20 +120,26 @@ export function useDrawFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
       // a page marked for deletion takes no new drawings (the PC op would refuse them)
       const pageActive = active && !edits.deleted.has(page.pageIndex)
       const extra = tools.renderPageOverlay?.(page)
-      if (!pageActive && drawings.length === 0) return extra ?? null
+      const painted = page.rendered ? canvasInkItems(inkLayer.strokesOn(page.pageIndex)) : []
       return (
         <>
-          <DrawPageLayer
-            page={page}
-            drawings={drawings}
-            active={pageActive}
-            tool={tool}
-            style={style}
-            fingerDraws={fingerDraws}
-            router={router}
-            onCommit={onCommit}
-            onErase={onErase}
-          />
+          {page.rendered && (picksSaved || movedPages.has(page.pageIndex)) && (
+            <SavedInkReader pageIndex={page.pageIndex} read={inkLayer.readSaved} />
+          )}
+          {painted.length > 0 && <InkPageCanvas page={page} items={painted} />}
+          {(pageActive || drawings.some((d) => d.input.kind !== 'ink')) && (
+            <DrawPageLayer
+              page={page}
+              drawings={drawings}
+              active={pageActive}
+              tool={tool}
+              style={style}
+              fingerDraws={fingerDraws}
+              router={router}
+              onCommit={onCommit}
+              onErase={onErase}
+            />
+          )}
           {extra}
         </>
       )

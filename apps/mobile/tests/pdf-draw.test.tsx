@@ -227,6 +227,9 @@ function mountWorkspace(doc: PdfEditDocument, mode: 'view' | 'edit' = 'edit'): H
 
 const layerOf = (host: HTMLElement, page = 0) =>
   host.querySelector<SVGSVGElement>(`[data-testid="pdf-draw-layer-${page}"]`)
+/** The pens' writing surface on a page (the ink layer, features/ink/layer). */
+const writeLayerOf = (host: HTMLElement, page = 0) =>
+  host.querySelector<SVGSVGElement>(`[data-testid="pdf-ink-write-layer-${page}"]`)
 /** CSS px per PDF unit of the 400×500 test page. */
 const scaleOf = (layer: SVGSVGElement) => Number(layer.getAttribute('width')) / 400
 const click = (selector: string) =>
@@ -517,7 +520,7 @@ describe('drawings match the PC DrawLayer', () => {
     })
   }
 
-  it('drops a click-and-release exactly like the PC', () => {
+  it('drops a click-and-release of a shape exactly like the PC, and keeps a tap of ink as a dot', () => {
     const { geom, scale } = GEOMS[0]!
     const taps: Record<DrawShapeTool, [number, number][]> = {
       ink: [
@@ -540,7 +543,9 @@ describe('drawings match the PC DrawLayer', () => {
     }
     for (const tool of Object.keys(taps) as DrawShapeTool[]) {
       expect(pcRecord(tool, geom, scale, taps[tool])).toEqual([])
-      expect(mobileRecord(tool, geom, scale, taps[tool])).toEqual([])
+      // spec S4 "dots": a short pen touch stays on the page (the PC's old pen drops it)
+      if (tool === 'ink') expect(mobileRecord(tool, geom, scale, taps[tool])).toHaveLength(1)
+      else expect(mobileRecord(tool, geom, scale, taps[tool])).toEqual([])
     }
   })
 
@@ -637,7 +642,7 @@ describe('drawing in the editor', () => {
     expect(q('pdf-ink-preset-0')!.textContent).toBe(
       `${tr('pdfInkPreset').replace('{n}', '1')}: ${tr('pdfInkFountain')}, ${tr('pdfDrawColorBlack')}, ${tr('pdfInkWidthMedium')}`,
     )
-    expect(layerOf(host)!.getAttribute('data-active')).toBe('true')
+    expect(writeLayerOf(host)).not.toBeNull()
     expect(document.querySelector('.mobile-sheet')).toBeNull()
 
     // another tool straight from the bar: no [Close] in between
@@ -729,7 +734,7 @@ describe('drawing in the editor', () => {
       [20, 20],
       [120, 220],
     ])
-    stroke(layerOf(host)!, 2, 'pen', [
+    stroke(writeLayerOf(host)!, 2, 'pen', [
       [30, 300],
       [60, 320],
       [90, 340],
@@ -742,7 +747,7 @@ describe('drawing in the editor', () => {
     click('[data-testid="pdf-ink-shape-rect"]')
     // the chosen slot brings the pen back from a shape
     choosePreset(host, 2)
-    stroke(layerOf(host)!, 3, 'pen', [
+    stroke(writeLayerOf(host)!, 3, 'pen', [
       [30, 400],
       [60, 420],
       [90, 440],
@@ -776,8 +781,8 @@ describe('drawing in the editor', () => {
     press(q('pdf-ink-kind-ballpoint')!)
     expect(q('pdf-ink-preset-window')).not.toBeNull()
     // a tap outside (on the page) closes it; the pen stays on
-    pointer(layerOf(host)!, 'pointerdown', 8, 'mouse', 300, 300)
-    pointer(layerOf(host)!, 'pointerup', 8, 'mouse', 300, 300)
+    pointer(writeLayerOf(host)!, 'pointerdown', 8, 'mouse', 300, 300)
+    pointer(writeLayerOf(host)!, 'pointerup', 8, 'mouse', 300, 300)
     expect(q('pdf-ink-preset-window')).toBeNull()
     expect(q('pdf-ink-preset-0')!.getAttribute('aria-pressed')).toBe('true')
 
@@ -904,7 +909,7 @@ describe('drawing in the editor', () => {
     const { doc, edit } = await startDoc()
     const host = mountWorkspace(doc)
     pressPen(host)
-    const layer = layerOf(host)!
+    const layer = writeLayerOf(host)!
     const scale = scaleOf(layer)
     expect(layer.style.touchAction).toBe('none')
 
@@ -914,15 +919,24 @@ describe('drawing in the editor', () => {
       [90, 75],
     ])
     expect(edit.store.getSnapshot().drawings).toHaveLength(1)
-    expect(edit.store.getSnapshot().drawings[0]!.input).toEqual({
+    // slot 2 is the red 2 pt ballpoint: a new-format ink stroke from the first to the last point
+    const first = edit.store.getSnapshot().drawings[0]!.input as Extract<
+      DrawingInput,
+      { kind: 'ink' }
+    >
+    expect(first).toMatchObject({
       kind: 'ink',
       pageIndex: 0,
       color: [0.86, 0.22, 0.18],
       width: 2,
-      paths: [
-        [30 / scale, 500 - 30 / scale, 60 / scale, 500 - 45 / scale, 90 / scale, 500 - 75 / scale],
-      ],
+      tool: 'ballpoint',
     })
+    expect(first.widths).toBeUndefined()
+    const path = first.paths[0]!
+    expect(path[0]).toBeCloseTo(30 / scale, 1)
+    expect(path[1]).toBeCloseTo(500 - 30 / scale, 1)
+    expect(path.at(-2)).toBeCloseTo(90 / scale, 1)
+    expect(path.at(-1)).toBeCloseTo(500 - 75 / scale, 1)
     expect(window.localStorage.getItem(PEN_PREFS_KEY)).toBeNull()
 
     stroke(layer, 2, 'pen', [
@@ -932,7 +946,7 @@ describe('drawing in the editor', () => {
     ])
     expect(edit.store.getSnapshot().drawings).toHaveLength(2)
     expect(loadPenPrefs()).toEqual({ penSeen: true, fingerDraws: false })
-    expect(layerOf(host)!.style.touchAction).toBe('pan-x pan-y')
+    expect(writeLayerOf(host)!.style.touchAction).toBe('pan-x pan-y')
 
     // the finger now moves the view: not captured, not prevented, nothing drawn
     const down = pointer(layer, 'pointerdown', 3, 'touch', 30, 230)
@@ -947,7 +961,7 @@ describe('drawing in the editor', () => {
     expect(toggle.checked).toBe(false)
     act(() => toggle.click())
     expect(loadPenPrefs()).toEqual({ penSeen: true, fingerDraws: true })
-    expect(layerOf(host)!.style.touchAction).toBe('none')
+    expect(writeLayerOf(host)!.style.touchAction).toBe('none')
     stroke(layer, 4, 'touch', [
       [30, 330],
       [60, 345],
@@ -961,7 +975,7 @@ describe('drawing in the editor', () => {
     const { doc, edit } = await startDoc()
     const host = mountWorkspace(doc)
     pressPen(host)
-    const layer = layerOf(host)!
+    const layer = writeLayerOf(host)!
     expect(layer.style.touchAction).toBe('pan-x pan-y')
     stroke(layer, 1, 'touch', [
       [30, 30],
@@ -977,7 +991,7 @@ describe('drawing in the editor', () => {
     const { doc, edit } = await startDoc()
     const host = mountWorkspace(doc)
     pressPen(host)
-    const layer = layerOf(host)!
+    const layer = writeLayerOf(host)!
 
     pointer(layer, 'pointerdown', 1, 'pen', 30, 30)
     // the palm's touches can neither draw nor scroll nor start a zoom
@@ -995,8 +1009,10 @@ describe('drawing in the editor', () => {
 
     const drawings = edit.store.getSnapshot().drawings
     expect(drawings).toHaveLength(1)
+    // only the pen's samples: the stroke stays in the pen's corner, nothing toward the palm
     const ink = drawings[0]!.input as Extract<DrawingInput, { kind: 'ink' }>
-    expect(ink.paths[0]).toHaveLength(6)
+    const xs = ink.paths[0]!.filter((_, i) => i % 2 === 0)
+    expect(Math.max(...xs) * scaleOf(layer)).toBeLessThan(100)
 
     // with no pen down, touches are the finger's again
     const free = new TouchEvent('touchstart', { bubbles: true, cancelable: true })
@@ -1008,7 +1024,7 @@ describe('drawing in the editor', () => {
     const { doc, edit } = await startDoc()
     const host = mountWorkspace(doc)
     pressPen(host)
-    const layer = layerOf(host)!
+    const layer = writeLayerOf(host)!
 
     pointer(layer, 'pointerdown', 1, 'touch', 200, 200)
     pointer(layer, 'pointermove', 1, 'touch', 220, 220)
@@ -1148,7 +1164,7 @@ describe('drawing in the editor', () => {
     const { doc, edit, fake } = await startDoc()
     const host = mountWorkspace(doc)
     pressPen(host)
-    stroke(layerOf(host)!, 1, 'touch', [
+    stroke(writeLayerOf(host)!, 1, 'touch', [
       [30, 30],
       [60, 45],
       [90, 75],
@@ -1170,7 +1186,7 @@ describe('drawing in the editor', () => {
     const host = mountWorkspace(doc)
     pressPen(host)
     edit.store.setLocked(true)
-    stroke(layerOf(host)!, 1, 'touch', [
+    stroke(writeLayerOf(host)!, 1, 'touch', [
       [30, 30],
       [60, 45],
       [90, 75],
@@ -1249,7 +1265,7 @@ describe('handwriting bar', () => {
     expect(slot.textContent).toContain(tr('pdfDrawColorGreen'))
     expect(slot.textContent).toContain(tr('pdfInkWidthHeavy'))
     choosePreset(nextHost, 1)
-    stroke(layerOf(nextHost)!, 1, 'touch', [
+    stroke(writeLayerOf(nextHost)!, 1, 'touch', [
       [30, 30],
       [60, 45],
       [90, 75],

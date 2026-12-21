@@ -44,4 +44,5 @@ export const en = {
   pdfInkMore: 'More',
   pdfInkMoreTools: 'More tools',
   pdfInkFold: 'Fold',
+  pdfInkRedrawOthers: 'Handwriting from other apps will look slightly different.',
 } as const satisfies Record<keyof typeof zh, string>
