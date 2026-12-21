@@ -75,7 +75,7 @@ export const fr = {
   homeHelpInkBody6:
     'Entourez l’écriture avec le [Lasso] pour la sélectionner. Faites glisser la sélection pour la déplacer et utilisez ses poignées pour la redimensionner ou la faire pivoter. Son menu change la couleur et l’épaisseur, et propose Copier, Couper, Coller et Supprimer.',
   homeHelpInkBody7:
-    'Avec [Zone de texte] activé, touchez un endroit vide pour ajouter une zone de texte d’annotation. Faites-la glisser pour la déplacer et touchez-la pour la modifier. Toucher le texte du document le modifie sur place.',
+    'Avec [Zone de texte] activé, touchez un endroit vide pour ajouter une zone de texte d’annotation. Faites-la glisser pour la déplacer et touchez-la pour la modifier. Toucher le texte du document le modifie sur place. Si une autre application modifie une zone et la redessine avec sa propre police, le texte dans un alphabet non latin, comme le coréen ou le chinois, peut devenir illisible.',
   homeHelpInkBody8:
     '[Écrire en zoom], dans la barre, ouvre une grande bande d’écriture pour un cadre de la page ; touchez-le de nouveau pour la fermer. Ce que vous y écrivez entre dans le cadre en plus petit, et [Emplacement suivant] passe à l’endroit où continuer.',
   homeHelpInkBody9:

@@ -76,7 +76,7 @@ export const pl = {
   homeHelpInkBody6:
     'Otocz pismo narzędziem [Lasso], aby je zaznaczyć. Przeciągnij zaznaczenie, by je przesunąć, a uchwytami zmień rozmiar lub obróć. Menu zmienia kolor i grubość oraz ma Kopiuj, Wytnij, Wklej i Usuń.',
   homeHelpInkBody7:
-    'Gdy [Pole tekstowe] jest włączone, stuknij puste miejsce, aby dodać pole tekstowe adnotacji. Przeciągnij pole, by je przesunąć, i stuknij, by je edytować. Stuknięcie tekstu dokumentu pozwala poprawić go na miejscu.',
+    'Gdy [Pole tekstowe] jest włączone, stuknij puste miejsce, aby dodać pole tekstowe adnotacji. Przeciągnij pole, by je przesunąć, i stuknij, by je edytować. Stuknięcie tekstu dokumentu pozwala poprawić go na miejscu. Jeśli inna aplikacja zmieni pole i narysuje je od nowa własną czcionką, polskie znaki, takie jak ą czy ł, oraz pisma niełacińskie mogą wyświetlać się błędnie.',
   homeHelpInkBody8:
     '[Pisanie w powiększeniu] na pasku otwiera duży pasek do pisania dla ramki na stronie; kolejne stuknięcie go zamyka. To, co tam napiszesz, trafia do ramki w mniejszym rozmiarze, a [Następne miejsce] przechodzi tam, gdzie piszesz dalej.',
   homeHelpInkBody9:

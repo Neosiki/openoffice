@@ -75,7 +75,7 @@ export const tr = {
   homeHelpInkBody6:
     'El yazısını seçmek için [Kement] ile çevresini çizin. Seçimi taşımak için sürükleyin; boyutunu değiştirmek veya döndürmek için tutamaçları kullanın. Menüsü rengi ve kalınlığı değiştirir; Kopyala, Kes, Yapıştır ve Sil de içerir.',
   homeHelpInkBody7:
-    '[Metin kutusu] açıkken boş bir yere dokunarak not metin kutusu ekleyin. Kutuyu taşımak için sürükleyin, düzenlemek için dokunun. Belgenin kendi metnine dokunmak o metni yerinde düzenler.',
+    '[Metin kutusu] açıkken boş bir yere dokunarak not metin kutusu ekleyin. Kutuyu taşımak için sürükleyin, düzenlemek için dokunun. Belgenin kendi metnine dokunmak o metni yerinde düzenler. Başka bir uygulama kutuyu düzenleyip kendi yazı tipiyle yeniden çizerse ğ, ş, ı gibi Türkçe harfler ve Latin dışı yazılar bozuk görünebilir.',
   homeHelpInkBody8:
     'Çubuktaki [Büyüterek yaz], sayfadaki bir çerçeve için büyük bir yazma şeridi açar; yeniden dokunursanız kapanır. Oraya yazdıklarınız çerçeveye küçülerek girer; [Sonraki yer] yazmaya devam edeceğiniz yere geçer.',
   homeHelpInkBody9:

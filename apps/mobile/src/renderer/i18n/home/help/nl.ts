@@ -75,7 +75,7 @@ export const nl = {
   homeHelpInkBody6:
     'Omcirkel handschrift met [Lasso] om het te selecteren. Sleep de selectie om haar te verplaatsen en gebruik de grepen om het formaat te wijzigen of te draaien. Het menu wijzigt kleur en dikte en heeft Kopiëren, Knippen, Plakken en Verwijderen.',
   homeHelpInkBody7:
-    'Met [Tekstvak] aan tik je op een lege plek om een tekstvak voor een aantekening toe te voegen. Sleep een vak om het te verplaatsen en tik erop om het te bewerken. Tikken op de tekst van het document bewerkt die ter plekke.',
+    'Met [Tekstvak] aan tik je op een lege plek om een tekstvak voor een aantekening toe te voegen. Sleep een vak om het te verplaatsen en tik erop om het te bewerken. Tikken op de tekst van het document bewerkt die ter plekke. Als een andere app een vak bewerkt en het met een eigen lettertype opnieuw tekent, kan tekst in een niet-Latijns schrift, zoals Koreaans of Chinees, onleesbaar worden.',
   homeHelpInkBody8:
     '[Vergroot schrijven] in de balk opent een grote schrijfstrook voor een kader op de pagina; tik er nog eens op om hem te sluiten. Wat je daar schrijft, komt verkleind in het kader, en [Volgende plek] schuift door naar waar je verdergaat.',
   homeHelpInkBody9:

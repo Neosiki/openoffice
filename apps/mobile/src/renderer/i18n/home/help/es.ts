@@ -76,7 +76,7 @@ export const es = {
   homeHelpInkBody6:
     'Rodea la escritura con el [Lazo] para seleccionarla. Arrastra la selección para moverla y usa sus tiradores para cambiar el tamaño o girarla. Su menú cambia el color y el grosor, y tiene Copiar, Cortar, Pegar y Eliminar.',
   homeHelpInkBody7:
-    'Con [Cuadro de texto] activado, toca un lugar vacío para añadir un cuadro de texto de anotación. Arrástralo para moverlo y tócalo para editarlo. Tocar el texto del documento lo edita en su sitio.',
+    'Con [Cuadro de texto] activado, toca un lugar vacío para añadir un cuadro de texto de anotación. Arrástralo para moverlo y tócalo para editarlo. Tocar el texto del documento lo edita en su sitio. Si otra app edita un cuadro y lo vuelve a dibujar con su propia fuente, el texto en alfabetos no latinos, como el coreano o el chino, puede verse ilegible.',
   homeHelpInkBody8:
     '[Escribir ampliado], en la barra, abre una franja grande de escritura para un recuadro de la página; tócalo otra vez para cerrarla. Lo que escribes ahí entra en el recuadro en tamaño reducido, y [Siguiente espacio] avanza a donde sigues escribiendo.',
   homeHelpInkBody9:

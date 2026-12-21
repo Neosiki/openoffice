@@ -54,7 +54,7 @@ Karta Anotace má čtyři nástroje pro psaní rukou: **Pero ▾**, **Ruční zv
 
 - **Pero**: v ▾ vyberte **Plnicí pero** nebo **Propiska**, tloušťku a barvu. Plnicí pero mění tloušťku podle přítlaku na grafickém tabletu; propiska píše pořád stejně silně.
 - **Ruční zvýrazňovač**: táhne rukou průsvitnou čáru nezávislou na textu. Když se na konci chvíli zastavíte, čára se narovná. Pravým tlačítkem vyberete barvu a tloušťku.
-- **Textové pole poznámky**: kliknutím na stránku umístíte pole a můžete psát. Vybrat lze písmo, velikost, barvu textu a tučné. Pole přetažením posunete, tažením pravého okraje změníte šířku a dvojím kliknutím upravíte text. Jiné PDF aplikace ho zobrazí jako poznámku a text dokumentu se nezmění. Je to jiný nástroj než **Přidat text**, který vkládá text do dokumentu. Pole s odpověďmi lze jen posunout nebo smazat.
+- **Textové pole poznámky**: kliknutím na stránku umístíte pole a můžete psát. Vybrat lze písmo, velikost, barvu textu a tučné. Pole přetažením posunete, tažením pravého okraje změníte šířku a dvojím kliknutím upravíte text. Jiné PDF aplikace ho zobrazí jako poznámku a text dokumentu se nezmění. Je to jiný nástroj než **Přidat text**, který vkládá text do dokumentu. Pole s odpověďmi lze jen posunout nebo smazat. Když jiná aplikace pole upraví a překreslí vlastním písmem, mohou se písmena s diakritikou, například č nebo ř, i nelatinková písma zobrazit chybně.
 - **Guma**: maže celé tahy, kterých se dotkne, i ručně psaný text, tvary a zvýraznění už uložené v souboru. Nikdy nemaže podpisy a přeskakuje zvýraznění s poznámkou; ta smažete kliknutím.
 - Když smažete jen některé tahy písma z jiné aplikace, zbytek se překreslí způsobem této aplikace a může vypadat trochu jinak.
 
