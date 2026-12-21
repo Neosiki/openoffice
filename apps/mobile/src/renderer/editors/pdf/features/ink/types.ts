@@ -84,6 +84,8 @@ export interface InkToolChrome {
   /** Extra [⋯] rows. */
   readonly moreItems?: readonly EditorQuickActionItem[]
   readonly blocksTextSelection?: boolean
+  /** Its own bar takes the bottom bar's place on a phone (the zoom writing strip). */
+  readonly hideDefaultEditToolbar?: boolean
   /** Its bar tool was turned on or off (only for a module whose `tool` is answered by the draw feature). */
   readonly onToolPress?: (active: boolean) => void
   /**
