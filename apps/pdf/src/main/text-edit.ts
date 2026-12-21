@@ -338,7 +338,7 @@ const EDIT_FONT_PATHS: Record<string, Record<EditFontStyle, string[]>> = {
 
 const editFontCache = new Map<string, Buffer | null>()
 
-function loadEditFont(id: string, style: EditFontStyle = 'regular'): Buffer | null {
+export function loadEditFont(id: string, style: EditFontStyle = 'regular'): Buffer | null {
   const key = `${id}#${style}`
   let cached = editFontCache.get(key)
   if (cached === undefined) {

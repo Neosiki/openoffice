@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { setEngineAssetLoader, type EngineAsset } from '../src/renderer/editors/pdf/engine/assets'
 import type { PdfEngine } from '../src/renderer/editors/pdf/engine/client'
 import { createInThreadPdfEngine } from '../src/renderer/editors/pdf/engine/inThread'
+import { requestNeedsFonts, requestNeedsPdfium } from '../src/renderer/editors/pdf/engine/core'
 import { BUNDLED_FONTS } from '../src/renderer/editors/pdf/engine/fontTable'
 import { setRandomSource } from '../src/renderer/editors/pdf/engine/node-shims/crypto'
 import { NOT_ON_MOBILE } from '../src/renderer/editors/pdf/engine/node-shims/unsupported'
@@ -26,7 +27,7 @@ import {
   type ParityOutcome,
 } from './pdf-engine/cases'
 import { deterministicRandom, installFixedClock } from './pdf-engine/deterministic'
-import { EXPECTED_VALUES, buildSamples } from './pdf-engine/samples'
+import { EXPECTED_VALUES, NEW_FORMAT_CASES, buildSamples } from './pdf-engine/samples'
 
 const MOBILE_ROOT = resolve(__dirname, '..')
 const REPO_ROOT = resolve(MOBILE_ROOT, '../..')
@@ -162,7 +163,9 @@ describe('mobile engine writes the PC bytes', () => {
     expect([...new Set(stages)].sort()).toEqual([
       'annot-delete',
       'annot-flatten',
+      'annot-rewrite',
       'annot-strip',
+      'freetext-annot',
       'image-edit',
       'text-edit',
     ])
@@ -208,6 +211,7 @@ describe('mobile engine writes the PC bytes', () => {
     'can draw: rare Hangul',
     'can draw: Hanja',
     'can draw: circled digit',
+    ...NEW_FORMAT_CASES,
   ])('%s', (name) => {
     const pc = pcResults[name]
     const mobile = mobileResults.get(name)
@@ -237,6 +241,36 @@ describe('mobile engine writes the PC bytes', () => {
   })
 })
 
+/**
+ * The PC results pinned to the hashes recorded before the ink/freetext/margin
+ * save contract (spec S13 "byte-identical baseline"): these requests use none of
+ * the new fields, so their bytes must never change. Recorded on origin/main
+ * e390b15bf; a mismatch means an existing save result changed. Record on
+ * unchanged code only: PDF_ENGINE_BASELINE_WRITE=1 npx vitest run tests/pdf-engine-parity.test.ts
+ */
+describe('PC results keep the recorded baseline', () => {
+  const baselineFile = join(__dirname, 'pdf-engine', 'baseline.sha256.json')
+  const textSha = (text: string) => sha(new TextEncoder().encode(text))
+  const outcomeKey = (outcome: ParityOutcome): string => {
+    if (!outcome.ok) return `failed:${textSha(outcome.message)}`
+    const bytes = outcome.bytesFile ? sha(readFileSync(join(runDir, outcome.bytesFile))) : '-'
+    return `${bytes}:${textSha(JSON.stringify(outcome.value ?? null))}`
+  }
+
+  it('matches every recorded case', () => {
+    // the ink-tool cases use the new request fields: not part of this baseline
+    const now = Object.fromEntries(
+      cases
+        .filter((c) => !NEW_FORMAT_CASES.includes(c.name))
+        .map((c) => [c.name, outcomeKey(pcResults[c.name]!)] as const),
+    )
+    if (process.env.PDF_ENGINE_BASELINE_WRITE === '1')
+      writeFileSync(baselineFile, `${JSON.stringify(now, null, 2)}\n`)
+    const recorded = JSON.parse(readFileSync(baselineFile, 'utf8')) as Record<string, string>
+    expect(now).toEqual(recorded)
+  })
+})
+
 describe('what the phone does not do', () => {
   it('refuses file writes outside the in-memory save sink', async () => {
     const { writePdfAtomically } = await import('../../pdf/src/main/atomic-write')
@@ -250,5 +284,41 @@ describe('what the phone does not do', () => {
   it('refuses Electron', async () => {
     const { nativeImage } = await import('../src/renderer/editors/pdf/engine/node-shims/electron')
     expect(() => nativeImage.createFromBuffer()).toThrow(`${NOT_ON_MOBILE}: electron.nativeImage`)
+  })
+})
+
+describe('what each request loads before the PC save runs', () => {
+  // The in-thread run above keeps PDFium and the fonts once any case loaded them,
+  // so a missing load here would not show there: the checks are pinned directly
+  const empty = { path: 'x.pdf', markups: [], drawings: [], formValues: [], stamps: [] }
+  const box = {
+    kind: 'freetext' as const,
+    pageIndex: 0,
+    rect: [0, 0, 10, 10] as [number, number, number, number],
+    text: 'a',
+    fontSize: 12,
+    color: [0, 0, 0] as [number, number, number],
+    bold: false,
+    font: 'arial' as const,
+  }
+  const move = {
+    pageIndex: 0,
+    objNum: 5,
+    subtype: 'ink' as const,
+    rect: [0, 0, 10, 10] as [number, number, number, number],
+    dx: 1,
+    dy: 0,
+  }
+
+  it('loads the fonts for annotation text boxes', () => {
+    expect(requestNeedsFonts(empty)).toBe(false)
+    expect(requestNeedsFonts({ ...empty, drawings: [box] })).toBe(true)
+    expect(requestNeedsPdfium({ ...empty, drawings: [box] })).toBe(false)
+  })
+
+  it('loads PDFium for in-place moves alone', () => {
+    expect(requestNeedsPdfium(empty)).toBe(false)
+    expect(requestNeedsPdfium({ ...empty, annotMoves: [move] })).toBe(true)
+    expect(requestNeedsFonts({ ...empty, annotMoves: [move] })).toBe(false)
   })
 })

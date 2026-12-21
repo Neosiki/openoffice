@@ -30,14 +30,6 @@
   overflow: visible;
 }
 
-/* a saved markup that the next save removes (PDF.js still paints it) */
-.m-pdf-annot-removed {
-  position: absolute;
-  pointer-events: none;
-  outline: 1px dashed var(--text-secondary);
-  outline-offset: 1px;
-}
-
 /* the highlighter tool's gesture surface: vertical swipes still scroll. It sits above
    the PDF.js text layer (its spans have z-index 1, view/pdfView.css), or a press on
    glyphs would go to the text layer; it stays below the link layer (z-index 3). Only
@@ -79,19 +71,25 @@
   box-shadow: var(--m-elev-1);
 }
 
-/* ── the highlighter bar, in the edit bar's place ── */
-/* At the end of the stage's column, after the pages (never above them), as tall as the
-   edit bar it replaces: turning the tool on or off, painting, choosing a slot or opening
-   its window never moves the pages (invariant I1). */
-.m-pdf-annot-bar {
-  position: relative;
-  flex-shrink: 0;
-  z-index: var(--m-z-toolbar);
+/* ── the text highlighter's window, inside the handwriting bar's window (ink.css) ── */
+.m-pdf-annot-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-3);
 }
 
-/* a wide window keeps its toolbar under the header; the page chip clears this bar */
-.m-pdf-stage:has(.m-pdf-annot-bar) .ds-page-indicator {
-  margin-bottom: var(--m-toolbar-h);
+.m-pdf-annot-panel-slots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--m-space-2);
+}
+
+.m-pdf-annot-panel-sep {
+  flex-shrink: 0;
+  width: 1px;
+  height: var(--m-space-6);
+  background: var(--border);
 }
 
 /* a slot's look: a color bar (highlight) or a sample letter marked under / through */
@@ -147,21 +145,11 @@
   vector-effect: non-scaling-stroke;
 }
 
-/* the chosen slot's window, right above the bar and over the pages (out of the flow) */
+/* the chosen slot's type and color, under the slots */
 .m-pdf-annot-slot-editor {
-  position: absolute;
-  bottom: calc(100% + var(--m-space-2));
-  inset-inline-start: calc(var(--m-space-2) + var(--m-safe-left));
-  inset-inline-end: calc(var(--m-space-2) + var(--m-safe-right));
-  max-inline-size: var(--m-measure);
   display: flex;
   flex-direction: column;
   gap: var(--m-space-2);
-  padding: var(--m-space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--m-radius-card);
-  background: var(--surface);
-  box-shadow: var(--m-elev-2);
 }
 
 .m-pdf-annot-slot-label {

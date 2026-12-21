@@ -48,6 +48,16 @@ Başvuru:
 
   Hata mı yaptınız? İşaretleri temizle düğmesi geçerli işaretleri siler, böylece yeniden çizebilirsiniz.
 
+## Kalem ve el yazısı (Açıklama)
+
+Açıklama sekmesinde elle yazmak için dört araç vardır: **Kalem ▾**, **Serbest vurgulayıcı**, **Not metin kutusu** ve **Silgi**. Seçtiğiniz kalem ve ayarlar bu bilgisayarda hatırlanır; yazdıklarınız kaydettiğinizde dosyaya girer.
+
+- **Kalem**: ▾ içinden **Dolma kalem** veya **Tükenmez kalem**, kalınlık ve renk seçin. Dolma kalem, kalem tabletindeki baskıya göre kalınlaşır ya da incelir; tükenmez kalem hep aynı kalınlıkta yazar.
+- **Serbest vurgulayıcı**: metne bağlı olmadan elle yarı saydam bir çizgi çeker. Sonunda kısa bir an durursanız çizgi düzleşir. Renk ve kalınlığı sağ tıklayarak seçersiniz.
+- **Not metin kutusu**: kutu yerleştirmek için sayfaya tıklayın ve yazın. Yazı tipi, boyut, metin rengi ve kalın seçilebilir. Kutuyu taşımak için sürükleyin, genişliğini değiştirmek için sağ kenarını sürükleyin, metni düzenlemek için çift tıklayın. Diğer PDF uygulamaları onu açıklama olarak gösterir ve belgenin metni değişmez. Belgeye metin koyan **Metin ekle** aracından farklıdır. Yanıtı olan bir kutu yalnızca taşınabilir veya silinebilir. Başka bir uygulama kutuyu düzenleyip kendi yazı tipiyle yeniden çizerse ğ, ş, ı gibi Türkçe harfler ve Latin dışı yazılar bozuk görünebilir.
+- **Silgi**: dokunduğu çizgileri tamamen siler; dosyaya kaydedilmiş el yazısı, şekiller ve vurgular da buna dahildir. İmzaları asla silmez ve notu olan vurguları atlar; bunları silmek için üzerlerine tıklayın.
+- Başka bir uygulamada yazılmış el yazısının yalnızca bazı çizgilerini silerseniz kalanı bu uygulamanın yöntemiyle yeniden çizilir ve biraz farklı görünebilir.
+
 ## Yapışkan notlar ve açıklama dizileri
 
 - **Not aracı** bir iğne bırakır ve metin için kenar boşluğunda bir kart açar (yazar adı ayarlanabilir); onaylamak onu standart bir PDF Metin açıklaması olarak kaydeder.

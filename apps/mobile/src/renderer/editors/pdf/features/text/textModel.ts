@@ -21,6 +21,7 @@ import {
   wrapText,
 } from '../../../../../../../pdf/src/renderer/text-wrap'
 import type { TextEditInput, TextInsertInput } from '../../../../../../../pdf/src/shared/ipc'
+import type { FreeTextDraft } from './freeTextModel'
 import { keepsStandardFace } from './pageFonts'
 
 export { isScannedText }
@@ -129,7 +130,8 @@ export interface EditDraft {
   readonly tapLine?: BlockLine
 }
 
-export type TextDraft = InsertDraft | EditDraft
+/** A pending page-text insert, document text, or an annotation text box being typed in. */
+export type TextDraft = InsertDraft | EditDraft | FreeTextDraft
 
 export const blockGeometry = (block: TextBlock): BlockGeometry => ({
   leftPt: block.rect[0],

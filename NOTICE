@@ -48,6 +48,106 @@ packages/agent-core/tests/fixtures/a2ui-v1_0 holds copies of the A2UI v1.0
 JSON schemas from the same commit; they are used only by tests and are not
 shipped in the application.
 
+Image filters
+
+The brightness and contrast, hue and saturation, mosaic, sepia and sharpen
+filters in packages/image-engine/rust/src/filters.rs follow the arithmetic of
+ImageFilters.js (https://github.com/arahaya/ImageFilters.js), and
+packages/image-engine/rust/tests/golden.json records results of that library.
+ImageFilters.js is distributed under the MIT License:
+
+  Copyright (c) 2011 ARAKI Hayato
+
+  Permission is hereby granted, free of charge, to any person obtaining
+  a copy of this software and associated documentation files (the
+  "Software"), to deal in the Software without restriction, including
+  without limitation the rights to use, copy, modify, merge, publish,
+  distribute, sublicense, and/or sell copies of the Software, and to
+  permit persons to whom the Software is furnished to do so, subject to
+  the following conditions:
+
+  The above copyright notice and this permission notice shall be
+  included in all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+  EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+  MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+  LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+  OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+  WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Face detection model
+
+packages/image-engine/rust/model/face_detection_yunet_2023mar.onnx is YuNet
+(https://github.com/ShiqiYu/libfacedetection.train), unchanged from OpenCV Zoo
+(https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet),
+SHA-256 8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4. It was
+trained on the WIDER FACE dataset, which is not part of this project. The model
+is distributed under the MIT License:
+
+  Copyright (c) 2020 Shiqi Yu <shiqi.yu@gmail.com>
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+Handwriting engine
+
+packages/ink-engine compiles into its WebAssembly build the crate
+ink-stroke-modeler-rs 0.1.0 (https://github.com/flxzt/ink-stroke-modeler-rs),
+Copyright (c) 2025 The ink-stroke-modeler-rs Authors, an unofficial Rust
+rewrite of Google's ink-stroke-modeler
+(https://github.com/google/ink-stroke-modeler, Apache License 2.0). It is used
+unchanged and is licensed under either the Apache License, Version 2.0 or the
+MIT License; this project takes it under the MIT License below.
+
+packages/ink-engine/rust/src/shape.rs is ported from
+crates/paint/src/shape_recognition.rs of PaperCraft
+(https://github.com/Alyx-Labs/PaperCraft), simplify_indices in
+packages/ink-engine/rust/src/simplify.rs is ported from rdp_indices in
+crates/geom/src/lib.rs of the same project, and the partial eraser in
+packages/ink-engine/rust/src/erase.rs and distance_to_segment in
+packages/ink-engine/rust/src/geom.rs follow crates/paint/src/eraser.rs and
+crates/geom/src/lib.rs of the same project. PaperCraft is Copyright (c) 2026
+Alyx Labs and the PaperCraft contributors and is licensed under either the MIT
+License or the Apache License, Version 2.0; this project takes it under the MIT
+License below. The PaperCraft names and brand assets are not used.
+
+Both are distributed under the MIT License:
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
 IeumOffice brand artwork
 
 The IeumOffice app icon, logo lockup and AI button mark are original
@@ -226,6 +326,48 @@ packages/ui/ui-fonts/README.md records the license evidence and exact source.
 
 - Pretendard Variable 1.309 (release v1.3.9), SIL OFL 1.1 with Reserved Font
   Name "Pretendard", https://github.com/orioncactus/pretendard
+
+Video title fonts
+
+apps/video/library/text/text/files/fonts holds the typefaces of the video
+editor's titles. The editor is on trial and is not in the installer. Each is
+the TrueType file of https://github.com/google/fonts with all of its glyphs,
+compressed to WOFF2, under the SIL Open Font License 1.1, whose text is beside
+it. None of the four has a Reserved Font Name.
+
+- Black Han Sans 1.001, https://github.com/zesstype/Black-Han-Sans
+- Jua 1.001, https://github.com/google/fonts/tree/main/ofl/jua
+- Gowun Batang Bold 2.000, https://github.com/yangheeryu/Gowun-Batang
+- Gaegu Bold 1.00, https://github.com/google/fonts/tree/main/ofl/gaegu
+
+Video editor sounds
+
+apps/video/sounds holds the video editor's sound effects, and the editor
+fetches its music the first time it is used. Every recording is dedicated to
+the public domain under CC0 1.0 by its author; no credit is required, and the
+authors are named here as thanks. The remaining effects are made by
+tools/video-sounds/synth.mjs. apps/video/sounds/sounds.json records each
+sound's page and the SHA-256 of the file it was made from.
+
+Sound effects:
+- DenisChardonnet (bigsoundbank.com): cheer
+- Joseph SARDIN (bigsoundbank.com): whoosh, swish, impact, ding, tick, applause, camera, typing, page-turn, knock, coins, rain
+- Kinoton (freesound.org): laugh
+- SamuelGremaud (freesound.org): slide-down
+- SimonLacelle (bigsoundbank.com): rimshot
+- kirbydx (freesound.org): sad-trombone
+
+Music:
+- "City Sunshine" by Kevin MacLeod, https://freepd.com/upbeat.php
+- "Happy Whistling Ukulele" by Rafael Krux, https://freepd.com/upbeat.php
+- "Be Chillin" by Alexander Nakarada, https://freepd.com/upbeat.php
+- "A cup of tea" by Snabisch, https://opengameart.org/content/lofi-compilation
+- "Lovely Piano Song" by Rafael Krux, https://freepd.com/romantic.php
+- "Inspiration" by Rafael Krux, https://freepd.com/upbeat.php
+- "Stereotype News" by Rafael Krux, https://freepd.com/upbeat.php
+- "Funky Energy Loop" by Kevin MacLeod, https://freepd.com/scoring.php
+- "Busybody" by Bryan Teoh, https://freepd.com/comedy.php
+- "Emotional Blockbuster 2" by Rafael Krux, https://freepd.com/epic.php
 
 Built-in skills
 

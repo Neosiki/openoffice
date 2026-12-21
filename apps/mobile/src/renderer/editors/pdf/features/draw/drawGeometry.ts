@@ -4,8 +4,10 @@
 // made on the phone is the same `DrawingInput` the PC would record for the same
 // pointer path: ink keeps every point as [x1,y1,x2,y2,…] in PDF space, rect/ellipse
 // are normalized boxes, line/arrow carry from/to (and the PC's empty label), and the
-// PC rules drop a click-and-release (ink under 3 points, boxes under 3 units, lines
-// under 4 units).
+// PC rules drop a click-and-release of a shape (boxes under 3 units, lines under 4
+// units). Ink differs from the PC on purpose: a tap is kept as a dot (spec S4 "dots").
+// The pens themselves write on the ink layer (features/ink/layer); this builder serves
+// the bar's [Shapes].
 import { pdfToView } from '../../../../../../../pdf/src/renderer/annotations'
 import type { PageGeom } from '../../../../../../../pdf/src/renderer/annotations'
 import type { LocalDrawing } from '../../../../../../../pdf/src/renderer/DrawLayer'
@@ -56,7 +58,7 @@ export interface StrokeBuilder {
   move(at: Point): void
   /** The shape as drawn so far (null until it has a size). */
   live(): DrawingInput | null
-  /** The finished shape, or null when the PC would drop it as a mere click. */
+  /** The finished shape, or null when the PC would drop it as a mere click (a dot of ink stays). */
   finish(): DrawingInput | null
 }
 
@@ -64,14 +66,15 @@ export interface StrokeBuilder {
 export function startStroke(tool: DrawShapeTool, at: Point, style: StrokeStyle): StrokeBuilder {
   const { color, width } = style
   const start = at
-  let ink: number[] = [at[0], at[1]]
+  const ink: number[] = [at[0], at[1]]
   let live: DrawingInput | null =
     tool === 'ink' ? { kind: 'ink', pageIndex: 0, color, width, paths: [ink] } : null
 
   return {
     move(next) {
       if (tool === 'ink') {
-        ink = [...ink, next[0], next[1]]
+        // grows in place: copying every point on each move made long strokes slow (spec S5)
+        ink.push(next[0], next[1])
         live = { kind: 'ink', pageIndex: 0, color, width, paths: [ink] }
       } else if (tool === 'rect' || tool === 'ellipse') {
         const [sx, sy] = start
@@ -104,7 +107,8 @@ export function startStroke(tool: DrawShapeTool, at: Point, style: StrokeStyle):
     finish() {
       const pending = live
       if (!pending) return null
-      if (pending.kind === 'ink' && (pending.paths[0]?.length ?? 0) < 6) return null
+      // a tap is a dot: kept (spec S4)
+      if (pending.kind === 'ink') return { ...pending, paths: [[...pending.paths[0]!]] }
       if (pending.kind === 'rect' || pending.kind === 'ellipse') {
         const [x1, y1, x2, y2] = pending.rect
         if (x2 - x1 < 3 && y2 - y1 < 3) return null

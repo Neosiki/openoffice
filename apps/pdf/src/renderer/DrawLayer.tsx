@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactElement } from 'react'
 import { pdfToView, viewToPdf } from './annotations'
 import type { PageGeom } from './annotations'
+import { FreeTextSvg } from './ink/FreeTextSvg'
 import type { DrawingInput } from '../shared/ipc'
 
 export type DrawTool =
@@ -16,6 +17,22 @@ export type DrawTool =
   | 'link'
   | 'caret'
   | 'polygon'
+  // the PC ink tools (spec S14): their own layer (ink/InkLayer.tsx) takes the pointer
+  | 'pen'
+  | 'highlighter'
+  | 'eraser'
+  | 'textbox'
+
+/** Tools whose pointer input the ink layer handles; this layer only shows drawings then */
+export const INK_LAYER_TOOLS: ReadonlySet<DrawTool> = new Set([
+  'pen',
+  'highlighter',
+  'eraser',
+  'textbox',
+])
+
+/** Opacity of the hand highlighter preview: the saved appearance's /CA (ink-annot.ts) */
+const HIGHLIGHTER_PREVIEW_OPACITY = 0.4
 
 /** Displayed-pixel box (scaled) */
 interface Box {
@@ -125,11 +142,35 @@ function drawingShape(
       />
     )
   }
+  if (d.kind === 'freetext') return freeTextShape(d, geom, scale, hit)
   const stroke = hit ? 'transparent' : cssRgb(d.color)
   const w = hit ? Math.max(16, d.width * scale * 4) : d.width * scale
   if (d.kind === 'ink') {
+    // the fountain pen fills the outline its save appearance fills (spec S13)
+    if (!hit && d.tool === 'fountain' && d.outlines?.length === d.paths.length) {
+      return (
+        <path
+          d={d.outlines
+            .map((o) => {
+              const pts: string[] = []
+              for (let j = 0; j + 1 < o.length; j += 2) {
+                const [vx, vy] = toView(geom, scale, o[j]!, o[j + 1]!)
+                pts.push(`${vx} ${vy}`)
+              }
+              return pts.length > 0 ? `M${pts.join(' L')} Z` : ''
+            })
+            .join(' ')}
+          fill={cssRgb(d.color)}
+          fillRule="nonzero"
+        />
+      )
+    }
+    const highlighter = !hit && d.tool === 'highlighter'
     return (
-      <>
+      <g
+        opacity={highlighter ? HIGHLIGHTER_PREVIEW_OPACITY : undefined}
+        style={highlighter ? { mixBlendMode: 'multiply' } : undefined}
+      >
         {d.paths.map((path, i) => {
           const pts: string[] = []
           for (let j = 0; j < path.length; j += 2) {
@@ -148,7 +189,7 @@ function drawingShape(
             />
           )
         })}
-      </>
+      </g>
     )
   }
   if (d.kind === 'rect' || d.kind === 'ellipse') {
@@ -224,6 +265,34 @@ function drawingShape(
       <line x1={fx} y1={fy} x2={tx} y2={ty} stroke={stroke} strokeWidth={w} strokeLinecap="round" />
       {head}
     </>
+  )
+}
+
+/** A pending annotation text box, upright on screen like its saved appearance */
+function freeTextShape(
+  d: Extract<DrawingInput, { kind: 'freetext' }>,
+  geom: PageGeom,
+  scale: number,
+  hit: boolean,
+): ReactElement {
+  const [ax, ay] = toView(geom, scale, d.rect[0], d.rect[1])
+  const [bx, by] = toView(geom, scale, d.rect[2], d.rect[3])
+  const x = Math.min(ax, bx)
+  const y = Math.min(ay, by)
+  const width = Math.abs(bx - ax)
+  const height = Math.abs(by - ay)
+  if (hit) return <rect x={x} y={y} width={width} height={height} fill="transparent" />
+  return (
+    <FreeTextSvg
+      rect={d.rect}
+      text={d.text}
+      font={d.font}
+      fontSize={d.fontSize}
+      bold={d.bold}
+      color={d.color}
+      geom={geom}
+      scale={scale}
+    />
   )
 }
 
@@ -335,7 +404,7 @@ export function DrawLayer({
   }, [poly])
 
   const onPointerDown = (e: ReactPointerEvent) => {
-    if (!tool || e.button !== 0) return
+    if (!tool || e.button !== 0 || INK_LAYER_TOOLS.has(tool)) return
     e.preventDefault()
     const at = toPdf(e)
     if (tool === 'note') {
@@ -566,7 +635,11 @@ export function DrawLayer({
               onPointerUp={shapeUp}
               onPointerCancel={() => setDrag(null)}
               style={{
-                pointerEvents: tool ? 'none' : d.input.kind === 'image' ? 'auto' : 'stroke',
+                pointerEvents: tool
+                  ? 'none'
+                  : d.input.kind === 'image' || d.input.kind === 'freetext'
+                    ? 'auto'
+                    : 'stroke',
               }}
             >
               <title>{selectTitle}</title>

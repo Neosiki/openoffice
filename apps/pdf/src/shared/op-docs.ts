@@ -35,7 +35,22 @@ export const OP_DOCS: Record<string, OpDoc> = {
     aiCallable: false,
   },
   deleteSavedAnnot: {
-    sig: '{annot:{pageIndex,objNum,type,rect,…}} — a markup or note already saved in the file; use delete_markup / delete_note',
+    sig: '{annot:{pageIndex,objNum,type,rect,…}} — a markup, note, pen, shape or text box already saved in the file; use delete_markup / delete_note',
+    group: 'annotate',
+    aiCallable: false,
+  },
+  rewriteSavedAnnot: {
+    sig: '{annot:{pageIndex,objNum,type:"ink"|"square"|"circle"|"line"|"polygon"|"polyline"|"freetext",rect,contents?},drawings:[…]} — replace a saved pen, shape or text box with new drawings as one unit (written only if the delete succeeds)',
+    group: 'annotate',
+    aiCallable: false,
+  },
+  moveSavedAnnot: {
+    sig: '{annot:{pageIndex,objNum,type,rect,contents?},dx,dy} — move a saved pen, shape or text box in place, keeping its appearance; one move per annotation',
+    group: 'annotate',
+    aiCallable: false,
+  },
+  clearSavedAnnotMove: {
+    sig: '{annot:{pageIndex,objNum,type,rect}} — drop the pending in-place move of a saved annotation',
     group: 'annotate',
     aiCallable: false,
   },
@@ -45,7 +60,7 @@ export const OP_DOCS: Record<string, OpDoc> = {
     aiCallable: false,
   },
   addDrawing: {
-    sig: '{drawing:{kind:"ink"|"rect"|"ellipse"|"line"|"arrow"|"polygon"|"caret"|"image"|"note",pageIndex,…},formWidgetId?} — geometry payload; use add_note for comments',
+    sig: '{drawing:{kind:"ink"|"rect"|"ellipse"|"line"|"arrow"|"polygon"|"caret"|"image"|"note"|"freetext",pageIndex,…},formWidgetId?} — geometry payload; use add_note for comments',
     group: 'annotate',
     aiCallable: false,
   },
@@ -65,8 +80,13 @@ export const OP_DOCS: Record<string, OpDoc> = {
     group: 'annotate',
     aiCallable: false,
   },
+  patchFreeText: {
+    sig: '{id,patch:{text?,fontSize?,color?,bold?,font?,rect?}} — change a pending annotation text box',
+    group: 'annotate',
+    aiCallable: false,
+  },
   setDrawingRect: {
-    sig: '{id,rect:[x1,y1,x2,y2]} — resize a pending image stamp',
+    sig: '{id,rect:[x1,y1,x2,y2]} — resize a pending image stamp or annotation text box',
     group: 'annotate',
     aiCallable: false,
   },
@@ -162,7 +182,17 @@ export const OP_DOCS: Record<string, OpDoc> = {
 
   // ── page ──────────────────────────────────────────────────────────────
   insertBlankPage: {
-    sig: '{after:pageIndex|null,pageIndex,width,height} — add a blank page after `after` (null = first); pageIndex must be the next page index; use insert_blank_page',
+    sig: '{after:pageIndex|null,pageIndex,width,height,paper?:"blank"|"lined"|"grid"} — add a blank page after `after` (null = first); pageIndex must be the next page index; paper makes it a note page; use insert_blank_page',
+    group: 'page',
+    aiCallable: false,
+  },
+  setPageMargin: {
+    sig: '{margin:{pageIndex,side:"right"|"bottom",amount}|{pageIndex,remove:true}} — grow a page on its displayed side, or remove a margin this app saved',
+    group: 'page',
+    aiCallable: false,
+  },
+  clearPageMargin: {
+    sig: '{pageIndex} — drop the pending margin change of a page',
     group: 'page',
     aiCallable: false,
   },

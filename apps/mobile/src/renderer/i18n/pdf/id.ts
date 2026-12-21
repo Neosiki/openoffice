@@ -10,6 +10,12 @@ import { id as pages } from './parts/pages/id'
 import { id as link } from './parts/link/id'
 import { id as redact } from './parts/redact/id'
 import { id as ai } from './parts/ai/id'
+import { id as ink } from './parts/ink/id'
+import { id as inkEraser } from './parts/inkEraser/id'
+import { id as inkLasso } from './parts/inkLasso/id'
+import { id as inkText } from './parts/inkText/id'
+import { id as inkZoom } from './parts/inkZoom/id'
+import { id as inkPages } from './parts/inkPages/id'
 
 // Each feature of track T2 fills its own part under ./parts; this file only joins them.
 export const id = {
@@ -24,4 +30,10 @@ export const id = {
   ...link,
   ...redact,
   ...ai,
+  ...ink,
+  ...inkEraser,
+  ...inkLasso,
+  ...inkText,
+  ...inkZoom,
+  ...inkPages,
 } as const satisfies Record<keyof typeof zh, string>

@@ -18,10 +18,11 @@ scripts/drivers/driver.*.mjs
 packages/*/src/vendor/
 vendor/rhwp-core/
 
-# Prebuilt wasm-pack output (tools/build-hwp5-wasm.mjs, tools/build-print-layout-wasm.mjs, tools/build-image-engine.mjs), kept verbatim.
+# Prebuilt wasm-pack output (tools/build-hwp5-wasm.mjs, tools/build-print-layout-wasm.mjs, tools/build-image-engine.mjs, tools/build-ink-engine.mjs), kept verbatim.
 packages/hwp5-wasm/pkg/
 packages/print-layout/wasm/pkg/
 packages/image-engine/pkg/
+packages/ink-engine/pkg/
 
 # Recorded filter results, one case per line.
 packages/image-engine/rust/tests/golden.json
