@@ -39,7 +39,7 @@ pub const DIARIZE: Model = Model {
 pub const DETECT: Model = Model {
     file: "silero-vad-v6.2-F32.gguf",
     place: "silero-vad-v6.2-gguf/resolve/a9b2d61c20ae4ddf3644edb34969e8185a485448",
-    mirrored: false,
+    mirrored: true,
     bytes: 1_241_056,
     sha256: "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6",
 };
@@ -238,7 +238,7 @@ mod tests {
         let mirrors: Vec<&str> = (0..3)
             .map(|i| state["missing"][i]["mirror"].as_str().unwrap())
             .collect();
-        assert_eq!(mirrors[0], "");
+        assert!(mirrors[0].ends_with("/voice-models-1/silero-vad-v6.2-F32.gguf"));
         assert!(mirrors[1].ends_with("/voice-models-1/Nemotron-3-Diarization-Q8_0.gguf"));
         assert!(
             mirrors[2]
