@@ -1,3 +1,5 @@
 /* Korean home screen name. Must equal productName('ko') in packages/i18n/src/product.ts. */
 "CFBundleDisplayName" = "이음오피스";
 "CFBundleName" = "이음오피스";
+/* Home screen quick action title (T6). */
+"IEUM_SHORTCUT_SCAN_TITLE" = "스캔";

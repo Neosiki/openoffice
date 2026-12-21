@@ -26,7 +26,9 @@ import { setActiveDocKey, setHomeRuntime } from './homeRuntime'
 import {
   incomingStartup,
   subscribeIncomingBatches,
+  subscribeIncomingShortcut,
   receiveIncomingDocument,
+  takePendingShortcut,
   takeQueuedIncomingBatch,
   type IncomingStartup,
 } from './incoming'
@@ -37,11 +39,14 @@ import { TipLayer } from './layer/TipLayer'
 import {
   ensureLoaded,
   getHomePrefs,
+  PDF_TOOLS_ID,
   setEditorOn,
   updateHomePrefs,
   useHomePrefs,
 } from './prefsStore'
 import { cancelStaleDocSearchesOnAttach } from '../search/searchStore'
+import { ScanFlow } from '../tools/scan'
+import { isAnyScanFlowOpen } from '../tools/scan/draftLockRegistry'
 
 export type HomeAppScreen = 'home' | 'editor' | 'settings'
 
@@ -73,7 +78,7 @@ export function HomeAppLayer({
 }: HomeAppLayerProps) {
   const { t } = useMobileLocale()
   const homeShown = screen === 'home' && !settingsTabOpen
-  const { prefs, loaded } = useHomePrefs()
+  const { prefs, loaded, isEditorOn } = useHomePrefs()
   const client = host.client
   const info = useAppInfo(client)
   const hostRef = useRef(host)
@@ -191,6 +196,21 @@ export function HomeAppLayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openSessionId])
 
+  // --- app-icon shortcut ("Scan") -----------------------------------------------------------
+  const [shortcutScanOpen, setShortcutScanOpen] = useState(false)
+  const isEditorOnRef = useRef(isEditorOn)
+  isEditorOnRef.current = isEditorOn
+  useEffect(() => {
+    const consumeShortcut = () => {
+      const action = takePendingShortcut()
+      if (action === 'scan' && isEditorOnRef.current(PDF_TOOLS_ID) && !isAnyScanFlowOpen()) {
+        setShortcutScanOpen(true)
+      }
+    }
+    consumeShortcut()
+    return subscribeIncomingShortcut(consumeShortcut)
+  }, [])
+
   // --- first run (spec 3.13) --------------------------------------------------------------
   // closed in this run even if saving fails; opens again when Help sets the field back to false
   const [firstRunClosed, setFirstRunClosed] = useState(false)
@@ -209,6 +229,7 @@ export function HomeAppLayer({
     !firstRunClosed &&
     batch === null &&
     ask === null &&
+    !shortcutScanOpen &&
     startup !== 'pending' &&
     (startup === 'none' || leftHomeSinceStart)
   const finishFirstRun = useCallback(() => {
@@ -284,6 +305,7 @@ export function HomeAppLayer({
       {screen === 'home' && <OpeningOverlay />}
       <TipLayer active={tipsActive} mode={mode} client={client} />
       {batch && <ReceiveScreen key={batch.id} batch={batch} host={host} onClose={closeBatch} />}
+      {shortcutScanOpen && <ScanFlow host={host} onClose={() => setShortcutScanOpen(false)} />}
       {showFirstRun && <FirstRunOverlay host={host} onFinish={finishFirstRun} />}
       <WhatsNewSheet
         open={whatsNew !== null && homeShown}
