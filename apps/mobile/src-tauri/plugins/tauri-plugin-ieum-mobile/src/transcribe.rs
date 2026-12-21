@@ -322,3 +322,18 @@ pub fn drop_heard(data: &Path, session: &str, redo: bool) -> Result<(), HearRefu
         _ => Ok(()),
     }
 }
+
+/// `redo.json` takes the place of `heard.json`: the text heard again is the note's now, and its
+/// voices are compared later like those of any result. Refused as `in-use` while the engine holds
+/// the note, and as `disk` when there is no `redo.json`: the app tries again at the next opening.
+pub fn adopt_redo(data: &Path, session: &str) -> Result<(), HearRefusal> {
+    let redo = heard_file(data, session, true)?;
+    let heard = heard_file(data, session, false)?;
+    let folder = redo.parent().ok_or(HearRefusal::Damaged)?;
+    let _held = held::hold(folder, &[Who::Engine]).map_err(|e| match e {
+        Refused::InUse => HearRefusal::InUse,
+        Refused::Disk(_) => HearRefusal::Disk,
+    })?;
+    // One step, which replaces what was there: never a note without either.
+    fs::rename(redo, heard).map_err(|_| HearRefusal::Disk)
+}

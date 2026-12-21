@@ -7,8 +7,8 @@ use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_ieum_mobile::recorder::is_session_id;
 use tauri_plugin_ieum_mobile::resolve_hearing_bridge;
 use tauri_plugin_ieum_mobile::transcribe::{
-    FetchModels, HearNote, HearRefusal, HeardText, HearingState, NativeHearingBridge, drop_heard,
-    read_heard,
+    FetchModels, HearNote, HearRefusal, HeardText, HearingState, NativeHearingBridge, adopt_redo,
+    drop_heard, read_heard,
 };
 
 type Answer<T> = Result<T, HearRefusal>;
@@ -97,4 +97,14 @@ pub async fn mobile_voice_heard_drop<R: Runtime>(
 ) -> Answer<()> {
     let data = data(&app)?;
     blocking(move || drop_heard(&data, &session, redo)).await
+}
+
+/// `redo.json` becomes the note's `heard.json` (see `adopt_redo`).
+#[tauri::command]
+pub async fn mobile_voice_heard_adopt<R: Runtime>(
+    app: AppHandle<R>,
+    session: String,
+) -> Answer<()> {
+    let data = data(&app)?;
+    blocking(move || adopt_redo(&data, &session)).await
 }

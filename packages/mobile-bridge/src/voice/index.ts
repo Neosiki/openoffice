@@ -258,6 +258,8 @@ export function voiceBridge(transport: MobileTransport) {
       }),
     dropHeard: (session: string, redo: boolean) =>
       ask<null>(transport, 'mobile_voice_heard_drop', { session, redo }),
+    /** `redo.json` becomes `heard.json`; refused with `in-use` while the engine holds the note. */
+    adoptHeard: (session: string) => ask<null>(transport, 'mobile_voice_heard_adopt', { session }),
 
     folders: () => file<VoiceFolder[]>('mobile_voice_folders'),
     readFolder: (name: string, what: VoiceFolderFile) =>
