@@ -160,7 +160,13 @@ function ghostPaths(sel: LassoSelection, page: PdfFeaturePage): GhostPath[] {
     const pts: number[] = []
     for (let i = 0; i + 1 < s.points.length; i += 2)
       pts.push(...pdfToView(page.geom, s.points[i]!, s.points[i + 1]!))
-    out.push({ points: pts, closed: false, color: cssRgb(s.color), width: s.width * unit, box: false })
+    out.push({
+      points: pts,
+      closed: false,
+      color: cssRgb(s.color),
+      width: s.width * unit,
+      box: false,
+    })
   }
   for (const b of sel.boxes) {
     const [x0, y0] = pdfToView(page.geom, b.rect[0], b.rect[1])

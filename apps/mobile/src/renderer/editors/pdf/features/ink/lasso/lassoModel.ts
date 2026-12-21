@@ -29,7 +29,10 @@ import {
 } from '../../../../../../../../pdf/src/renderer/annotations'
 import type { LocalDrawing } from '../../../../../../../../pdf/src/renderer/DrawLayer'
 import type { Op, PlanResult } from '../../../../../../../../pdf/src/renderer/edit-ops'
-import { savedAnnotKey, type LocalAnnotMove } from '../../../../../../../../pdf/src/renderer/edit-state'
+import {
+  savedAnnotKey,
+  type LocalAnnotMove,
+} from '../../../../../../../../pdf/src/renderer/edit-state'
 import { savedDrawnOf } from '../../../../../../../../pdf/src/renderer/ink/ink-erase'
 import { inkOutlineFromWidths } from '../../../../../../../../pdf/src/renderer/ink/ink-stroke'
 import {
@@ -101,8 +104,7 @@ export const isTranslation = (m: Affine): boolean =>
 export const keepsAxes = (m: Affine): boolean => near(m[1], 0) && near(m[2], 0)
 
 /** Leaves a box a box: keeps the page's axes or swaps them (a quarter turn). */
-export const keepsBoxes = (m: Affine): boolean =>
-  keepsAxes(m) || (near(m[0], 0) && near(m[3], 0))
+export const keepsBoxes = (m: Affine): boolean => keepsAxes(m) || (near(m[0], 0) && near(m[3], 0))
 
 // ── what is on the page ─────────────────────────────────────────────────────
 
@@ -225,7 +227,9 @@ export function selectionBounds(sel: LassoSelection, geom: PageGeom): ViewBox | 
 // ── drawings as they are now ────────────────────────────────────────────────
 
 /** The fields a drawing keeps through any change: page, look, rewrite key, author and date. */
-function baseOf(d: DrawingInput): Pick<
+function baseOf(
+  d: DrawingInput,
+): Pick<
   InkDrawing,
   'pageIndex' | 'color' | 'width' | 'replaces' | 'authorRaw' | 'creationDateRaw'
 > {
@@ -394,7 +398,12 @@ export function mapDrawing(d: DrawingInput, f: PdfMap, o: MapOptions): DrawingIn
       if (!o.turned) return { ...d, rect: normRect(mapFlat([...d.rect], f)) }
       if (d.kind === 'rect')
         return { ...baseOf(d), kind: 'polygon', vertices: pairsOf(mapFlat(rectCorners(d.rect), f)) }
-      return { ...baseOf(d), kind: 'ink', paths: [mapFlat(ellipseFlat(d.rect), f)], tool: 'ballpoint' }
+      return {
+        ...baseOf(d),
+        kind: 'ink',
+        paths: [mapFlat(ellipseFlat(d.rect), f)],
+        tool: 'ballpoint',
+      }
     }
     case 'line':
     case 'arrow':
@@ -402,7 +411,9 @@ export function mapDrawing(d: DrawingInput, f: PdfMap, o: MapOptions): DrawingIn
     case 'polygon':
       return { ...d, vertices: d.vertices.map(([x, y]) => f(x, y)) }
     case 'freetext': {
-      const size = o.fontScale ? Math.max(1, Math.round(d.fontSize * o.fontScale * 2) / 2) : d.fontSize
+      const size = o.fontScale
+        ? Math.max(1, Math.round(d.fontSize * o.fontScale * 2) / 2)
+        : d.fontSize
       return { ...d, rect: normRect(mapFlat([...d.rect], f)), fontSize: size }
     }
     default:
@@ -588,8 +599,17 @@ function planChange(page: LassoPage, sel: LassoSelection, change: Change): Lasso
     let pickedPart: DrawingInput
     if (annot.type === 'ink') {
       const byPath = new Map(o.items.map((s) => [s.pathIndex, s]))
-      if (keptIdx.length > 0) drawings.push(savedInk(annot, keptIdx.map((i) => byPath.get(i)!)))
-      pickedPart = savedInk(annot, pickedIdx.map((i) => byPath.get(i)!))
+      if (keptIdx.length > 0)
+        drawings.push(
+          savedInk(
+            annot,
+            keptIdx.map((i) => byPath.get(i)!),
+          ),
+        )
+      pickedPart = savedInk(
+        annot,
+        pickedIdx.map((i) => byPath.get(i)!),
+      )
     } else if (annot.type === 'freetext') {
       continue
     } else {
@@ -760,7 +780,8 @@ export function planPaste(clip: LassoClip, pageIndex: number, geom: PageGeom): L
   let y1 = -Infinity
   for (const d of clip.drawings) {
     const flat = drawingPoints(d)
-    const pad = d.kind === 'freetext' ? 0 : (('width' in d ? d.width : 0) * (geom.userUnit ?? 1)) / 2
+    const pad =
+      d.kind === 'freetext' ? 0 : (('width' in d ? d.width : 0) * (geom.userUnit ?? 1)) / 2
     for (let i = 0; i + 1 < flat.length; i += 2) {
       const [vx, vy] = pdfToView(clip.geom, flat[i]!, flat[i + 1]!)
       x0 = Math.min(x0, vx - pad)
