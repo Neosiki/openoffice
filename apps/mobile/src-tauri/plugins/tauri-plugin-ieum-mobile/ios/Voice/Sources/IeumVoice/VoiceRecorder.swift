@@ -373,8 +373,10 @@ final class VoiceRecorder {
         switch info["AVAudioSessionInterruptionReasonKey"] as? UInt {
         case 1, 4:
             // The app had been stopped for a while, or the microphone's route is gone. Nobody else
-            // has the microphone, and no word will come that it is free.
-            lost()
+            // has the microphone, and no word will come that it is free. Opened again at once, as after
+            // a reset: told as lost while the microphone had given no sound yet, it would count as one
+            // that does not work. In a call it is lost as before: reopen() waits for the call.
+            if interrupted { lost() } else { reopen() }
         case let reason:
             interrupted = true
             taken = true

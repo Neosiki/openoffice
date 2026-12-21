@@ -53,7 +53,14 @@ public final class TestInput: VoiceInput {
 
     public func share() { alone.append(false) }
 
-    public func reset() { close() }
+    /// The sound service is gone, and with it what was captured and not given yet: AVAudioEngine drops
+    /// the buffer it was filling.
+    public func reset() {
+        guard isOpen else { return }
+        isOpen = false
+        timer?.cancel()
+        timer = nil
+    }
 
     public func open(
         _ id: String?, _ texts: VoiceTexts, alone: Bool
