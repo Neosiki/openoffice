@@ -159,6 +159,65 @@ const HANGUL = '/\\p{Script=Hangul}/u'
  */
 export const CHANGES = [
   {
+    // The app's music follows the picture (apps/video/host/music-fit.mjs). A
+    // person's edit is fitted in the same write, so the film is never written
+    // without its music fitted, and one step holds both.
+    name: "the app's music, fitted in the person's edit",
+    where: 'plugins/film/server/film.mjs',
+    find: /const value = applyOps\(start, ops\);\n/g,
+    put: () =>
+      'const value = (globalThis.ieumFilmEdit ?? ((_root, _before, edited) => edited))(root, current.value, applyOps(start, ops), { undo });\n',
+  },
+  {
+    // and the server says what film the edit was made on, as it wrote it:
+    // with the fitting, and with what another write had put there first
+    name: 'the film an edit was written over',
+    where: 'plugins/film/server/film.mjs',
+    find: /return \{ text: done\.text, rev: done\.rev, view: rebased/g,
+    put: () =>
+      'return { ieumBefore: done.current.value ?? null, text: done.text, rev: done.rev, view: rebased',
+  },
+  {
+    // The page works out how to undo an edit from the ops it sent; what the
+    // server fitted with them (above) was not in them. Once the edit is
+    // written, the step it made (or made again) is made to undo the film the
+    // server wrote, back to the one it wrote it over
+    // (`window.ieumStepWritten`, apps/video/host/editor-page.mjs).
+    name: "the person's step undoes what was fitted with it",
+    find: /(const ([\w$]+)=\{undo:([\w$]+)\(([\w$]+),([\w$]+),([\w$]+)\),redo:\6,label:[\w$]+,at:Date\.now\(\),[^;]*;[\w$]+\([\w$]+=>([\w$]+)==="do"\?[\w$]+\([\w$]+,\2\):([\w$]+)\?[\s\S]{0,600}?typeof ([\w$]+)\?\.rev!="string"[\s\S]{0,1600}?,[\w$]+=[\w$]+\.current===0\?\9\.value:null;)/g,
+    put: (all, _head, step, inverse, before, _after, ops, record, one, done) =>
+      `${all}window.ieumStepWritten?.(${step},{record:${record},one:${one},done:${done},before:${before},ops:${ops},inverse:${inverse}});`,
+  },
+  {
+    // An undo pressed while the edit before it is still being written would
+    // take the step as the page worked it out from its ops, on the film as
+    // the page had it, not as the server wrote it with the music fitted. The
+    // page's undo and redo wait for the writes going on, and for the film
+    // written to be the one shown, then take the step that was next when the
+    // key was pressed (`window.ieumStepReady`, editor-page.mjs).
+    name: "undo and redo after the edit's write",
+    find: /(const [\w$]+=([\w$]+)\.current;if\(![\w$]+\|\|![\w$]+\.length\)return Promise\.resolve\(null\);[\s\S]{0,4000}?([\w$]+)\.current\.then\(async\(\)=>\{const [\w$]+=await [\w$]+\.outside\[[\s\S]{0,3000}?)([\w$]+)\.current\(\(\)=>\{(const ([\w$]+)=([\w$]+)\(([\w$]+)\.current,"undo"\);return \6\?[\w$]+\(\6,"undo"\):void 0)\}\)(\},\[[\w$]+\]\),[\w$]+=[\w$]+\.useCallback\(\(\)=>\{)\4\.current\(\(\)=>\{(const ([\w$]+)=\7\(\8\.current,"redo"\);return \11\?[\w$]+\(\11,"redo"\):void 0)\}\)/g,
+    put: (_all, head, shown, queue, turn, undo, _u, next, steps, between, redo) => {
+      // the step taken is the one that was next when the key was pressed: an app's step written meanwhile waits
+      const ready = (body, kind) =>
+        body.replace(
+          `=${next}(${steps}.current,"${kind}");`,
+          `=window.ieumStepReady?await window.ieumStepReady(${queue},"${kind}",()=>${steps}.current,()=>${shown}.current):${next}(${steps}.current,"${kind}");`,
+        )
+      return `${head}${turn}.current(async()=>{${ready(undo, 'undo')}})${between}${turn}.current(async()=>{${ready(redo, 'redo')}})`
+    },
+  },
+  {
+    // A step of the app's own (music dipped once speech was heard) goes into
+    // the page's history, so the page's undo takes it back as well. The
+    // history keeps such steps of other files (`record`); the page finds a
+    // project's by its id (editor-page.mjs).
+    name: "the app's own steps in the page's history",
+    find: /(function [\w$]+\(([\w$]+),[\w$]+,[\w$]+,[\w$]+,\{presentOnDraw:[\s\S]{0,20000}?)(return\{film:[\w$]+\?\.value\?\?null,rev:[\w$]+\?\.rev\?\?null,[\s\S]{0,200}?record:([\w$]+),)/g,
+    put: (_all, head, project, ret, record) =>
+      `${head}(window.ieumRecords??={})[${project}]=${record};${ret}`,
+  },
+  {
     // The page takes any save of the film by others as a program writing over
     // the person's edits: a clip that no longer starts where an edit put it
     // counts as an edit undone, and the page offers to put it back. The app's

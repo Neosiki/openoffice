@@ -120,6 +120,12 @@ const SOUND_ROW_RULES = [
 /** The kit's Export button: the app exports in its place (`App.tsx` hears the message). */
 const EXPORT_BUTTON = '[data-titlebar] button[aria-haspopup="dialog"]:has(svg.lucide-upload)'
 
+/** the name of a step of music dipped once speech was heard, in the page's history (own-words.mjs) */
+const DIP_STEP = 'ieum.music.dipStep'
+
+/** ms an undo waits for the film its step wrote to be shown (stepsInTurn) */
+const STEP_PATIENCE = 2000
+
 /** how many of the films the app made last are known */
 const OWN_FILMS = 20
 
@@ -141,6 +147,101 @@ export function knowOwnEdits(page, kept) {
     if (films.length > kept) films.shift()
   })
   page.ieumOwnEdit = (film) => making > 0 || films.includes(JSON.stringify(film))
+  /* a film the server wrote for the person's own edit, its music fitted with it (fitSteps) */
+  page.ieumOwnFilm = (film) => {
+    films.push(JSON.stringify(film))
+    if (films.length > kept) films.shift()
+  }
+}
+
+/**
+ * The page's step of an edit undoes what the server wrote for it. The server fits the app's music in the same write
+ * (music-fit.mjs), which the ops the page sent do not say, and may have written them over a film the page had not
+ * shown yet (the app's own write a moment before). Undone as the page works it out from those ops, the edit would be
+ * taken back and the music left as it was fitted to it, or the undo refused. So once the edit is written (or made
+ * again), its undo is worked out anew: from the film the server wrote it over (`ieumBefore`, vendor/video-kit
+ * CHANGES) to the one it wrote, every clip that differs among those it touched. Each film the server writes for the
+ * person's edits is theirs, not another program's write over them. vendor/video-kit/bundle.mjs (CHANGES) calls this.
+ * Runs in the page: nothing outside of the function is there.
+ */
+export function fitSteps(page) {
+  const rows = (film) =>
+    new Map((film?.tracks ?? []).flatMap((t) => t.clips.map((c) => [c.id, JSON.stringify(c)])))
+  page.ieumStepWritten = (step, { record, one, done, before, ops, inverse }) => {
+    const written = done?.value
+    if (!written) return
+    page.ieumOwnFilm?.(written)
+    // the film the step's next undo or redo starts from (ieumStepReady)
+    if (record === 'undo' && one) one.ieumShown = JSON.stringify(written)
+    const made = record === 'do' ? step : record === 'redo' ? one : null
+    if (!made) return
+    made.ieumShown = JSON.stringify(written)
+    const over = done.ieumBefore ?? before
+    const was = rows(over)
+    const now = rows(written)
+    const touched = [...new Set([...was.keys(), ...now.keys()])]
+      .filter((id) => was.get(id) !== now.get(id))
+      .map((clip) => ({ op: 'fields', clip, fields: {} }))
+    try {
+      made.undo = inverse(over, written, [...ops, ...touched])
+    } catch {
+      /* the undo the page worked out stays: the server fits the music again as it is undone */
+    }
+  }
+}
+
+/**
+ * The page's undo and redo: the step to take is the one next when the key was pressed (`kind`: 'undo' takes the
+ * last of `steps().done`, 'redo' of `undone`). They wait for the writes going on (`queue`), so the step has the undo
+ * worked out from the film the server wrote (fitSteps), and for that film to be the one the page shows (`shown`):
+ * the page takes a written film once it is drawn, within PRESENT_WITHIN_MS (a second) of the kit. A film another
+ * write put there since is never the step's own: after `patience` it goes on, and the kit says when the step cannot
+ * be taken. A step of the app's own (ownSteps) put on the list meanwhile is not taken in its place: the person did
+ * not see it when they pressed the key. Null: nothing to take.
+ * vendor/video-kit/bundle.mjs (CHANGES) calls this. Runs in the page: nothing outside of the function is there.
+ */
+export function stepsInTurn(page, patience) {
+  const listOf = (steps, kind) => (kind === 'undo' ? steps.done : steps.undone) ?? []
+  page.ieumStepReady = async (queue, kind, steps, shown) => {
+    const asked = listOf(steps(), kind).at(-1) ?? null
+    await queue.current
+    const want = asked?.ieumShown
+    const until = Date.now() + patience
+    while (want && JSON.stringify(shown()?.value) !== want && Date.now() < until) {
+      await new Promise((done) => page.setTimeout(done, 40))
+    }
+    // taken meanwhile (or left out, as a step that could not be taken): nothing more to do for this key
+    return asked && listOf(steps(), kind).includes(asked) ? asked : null
+  }
+}
+
+/**
+ * Steps of the app's own (music dipped once speech was heard, music-fit.mjs) in the page's history: the frame's
+ * parent (`App.tsx`) says one was made, and the page's undo and redo of it ask the parent to do them. The history
+ * keeps such a step as one of another file; vendor/video-kit/bundle.mjs (CHANGES) gives each project's
+ * (`ieumRecords`). Runs in the page: nothing outside of the function is there.
+ */
+export function ownSteps(page, label) {
+  let asked = 0
+  const ask = (kind, token) =>
+    new Promise((answer) => {
+      const id = ++asked
+      const hear = (event) => {
+        if (event.source !== page.parent || event.data?.ieumStepAnswer?.id !== id) return
+        page.removeEventListener('message', hear)
+        answer(event.data.ieumStepAnswer.why ?? null)
+      }
+      page.addEventListener('message', hear)
+      page.parent.postMessage({ ieumStepAsk: { id, kind, token } }, '*')
+    })
+  page.addEventListener('message', (event) => {
+    const made = event.data?.ieumOwnStep
+    if (!made || event.source !== page.parent) return
+    page.ieumRecords?.[made.project]?.(label, {
+      undo: () => ask('undo', made.token),
+      redo: () => ask('redo', made.token),
+    })
+  })
 }
 
 /**
@@ -198,6 +299,9 @@ addEventListener('keydown', (event) => {
   if (window !== parent && plain && event.code === 'KeyM') exportByApp(event)
 }, true)
 if (window !== parent) (${knowOwnEdits})(window, ${OWN_FILMS})
+;(${fitSteps})(window)
+;(${stepsInTurn})(window, ${STEP_PATIENCE})
+if (window !== parent) (${ownSteps})(window, ${escaped(DIP_STEP)})
 ;(${askBackground})(window, 6000)
 </script>
 <style>${HIDDEN.join(',')} { display: none !important; }

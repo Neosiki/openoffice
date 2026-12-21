@@ -90,6 +90,15 @@ const NOT_FETCHED = {
   es: 'No se ha podido descargar porque no hay conexión a internet. Puedes importar un archivo de música propio.',
 }
 
+/** The step of the page's history in which the app dipped music once speech was heard (editor-page.mjs). */
+const DIP_STEP = {
+  ko: '말할 때 음악 줄이기',
+  en: 'Lower music under speech',
+  ja: '話す間は音楽を下げる',
+  'zh-CN': '说话时调低音乐',
+  es: 'Bajar la música al hablar',
+}
+
 /** The words for a language of the kit, by the kit's full keys. */
 export const ownWords = (language) => ({
   ...Object.fromEntries(
@@ -99,5 +108,6 @@ export const ownWords = (language) => ({
     ]),
   ),
   'assetDrawer.networkRetry': NOT_FETCHED[language] ?? NOT_FETCHED.en,
+  'ieum.music.dipStep': DIP_STEP[language] ?? DIP_STEP.en,
 })
-export const OWN_WORDS = { COLOR_KEY, NOT_FETCHED }
+export const OWN_WORDS = { COLOR_KEY, NOT_FETCHED, DIP_STEP }

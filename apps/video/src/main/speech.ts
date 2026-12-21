@@ -55,6 +55,9 @@ function refuse(tab: SpeechTab, why: string): never {
 
 let fetching: Promise<void> | null = null
 
+/** Whether the model is on this computer (music then hears new footage without asking). */
+export const speechModelHere = (): Promise<boolean> => hasModel(modelPath())
+
 /** Deletes the model when the person says so, and ends what is using it. */
 export async function askToRemoveModel(window: BrowserWindow): Promise<void> {
   const size = await modelSize(modelPath())

@@ -32,4 +32,9 @@ export const fr = {
     'Supprimer le modèle vocal ({size} Mo) ? Les sous-titres déjà créés sont conservés. Il sera téléchargé à nouveau la prochaine fois que vous créerez des sous-titres à partir de la voix.',
   speechRemoveYes: 'Supprimer',
   speechNone: 'Aucun modèle vocal n’a été téléchargé.',
+  musicDip: 'Baisser la musique quand on parle',
+  musicNone: 'Cette vidéo n’a pas de musique ajustée par l’application.',
+  musicNoSpeech: 'Aucun clip ne contient de parole : il n’y a rien sous quoi baisser la musique.',
+  musicDipFailed: 'Impossible de baisser la musique pendant la parole. {reason}',
+  musicStepChanged: 'La vidéo a changé depuis : cette étape ne peut être ni annulée ni rétablie.',
 } satisfies Record<keyof typeof zh, string>

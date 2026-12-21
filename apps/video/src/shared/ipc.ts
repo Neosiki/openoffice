@@ -10,6 +10,8 @@ export const VIDEO_CHANNELS = {
   read: 'video:read',
   apply: 'video:apply',
   undo: 'video:undo',
+  redo: 'video:redo',
+  musicStep: 'video:music-step',
   background: 'video:background',
   exportRequest: 'video:export-request',
   exportRun: 'video:export-run',
@@ -85,6 +87,21 @@ export interface VideoUndoResult {
   film?: string
 }
 
+export interface VideoRedoResult {
+  redone: boolean
+  /** as in `VideoApplyResult` */
+  film?: string
+}
+
+/** A step of the app's own (music dipped once speech was heard), for the page's history. */
+export interface VideoMusicStep {
+  token: string
+  /** as in `VideoApplyResult` */
+  film: string
+  /** the project it is in, by the editor's id */
+  project: string
+}
+
 /** Captions made from what is said in the video, and how to take them back. */
 export interface VideoSpeechResult {
   ok: boolean
@@ -105,6 +122,8 @@ export type VideoSpeechState =
   | { kind: 'ask'; megabytes: number }
   | { kind: 'getting'; done: number }
   | { kind: 'hearing'; done: number }
+  /** something to say once, about music that could not be dipped */
+  | { kind: 'note'; text: string }
 
 /** How an export ended: the file's name, or that the person gave no place for it or stopped it. */
 export type VideoExportOutcome = { saved: string } | { cancelled: true }
@@ -117,6 +136,10 @@ export interface VideoCoreApi {
   readVideo(): Promise<string>
   applyVideoOps(ops: unknown[]): Promise<VideoApplyResult>
   undoVideoStep(token: string): Promise<VideoUndoResult>
+  /** makes a step of the app's own again after its undo */
+  redoVideoStep(token: string): Promise<VideoRedoResult>
+  /** the app dipped music as a step of its own */
+  onMusicStep(handler: (step: VideoMusicStep) => void): () => void
   /** the color of the plain background in a clip's picture, as #rrggbb; null when it has none */
   backgroundOf(clip: string): Promise<string | null>
   /** writes down what is said and puts it on the film as captions; `replace` those there already */
