@@ -48,7 +48,7 @@ export class VoiceService {
     this.folders = new PhoneFolders(this.bridge)
     this.files = new PhoneFiles(this.bridge, () => this.changed())
     this.board = new HearingBoard(this.bridge)
-    this.desk = new RecordingDesk(this.bridge, this.folders)
+    this.desk = new RecordingDesk(this.bridge, this.folders, this.language)
     this.tool = phoneSoundTool(this.bridge)
     this.unsaved = new UnsavedRecordings({
       folders: this.folders,

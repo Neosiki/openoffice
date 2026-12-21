@@ -60,6 +60,8 @@ describe('recordings that are in no file', () => {
     durationMs: 3_845_000,
     bytes: 11 * 1024 * 1024,
     addedTo: null,
+    unread: false,
+    name: null,
   }
 
   it('are not mentioned when there are none', async () => {
@@ -89,6 +91,13 @@ describe('recordings that are in no file', () => {
     expect(host.textContent).toContain('확인하는 중')
     expect(host.textContent).toContain('회의.voicenote에 이어서 녹음')
     expect(button('지우기')).toBeUndefined()
+  })
+
+  it('say when some of their sound could not be read, and have the name of a file they were made of', async () => {
+    api.unsaved.mockResolvedValue([{ ...entry, unread: true, name: '면담' }])
+    await render(createElement(UnsavedRecordings))
+    expect(host.textContent).toContain('읽지 못한 소리 있음')
+    expect(host.textContent).toContain('면담')
   })
 
   it('have a length that reads like a clock', () => {

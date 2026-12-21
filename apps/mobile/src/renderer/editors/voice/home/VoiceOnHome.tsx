@@ -199,7 +199,7 @@ function Unsaved({ service, host }: { readonly service: VoiceService; readonly h
           </li>
         ))}
         {list.map((recording) => {
-          const { session, createdAt, durationMs, bytes, parts, addedTo, unread } = recording
+          const { session, createdAt, durationMs, bytes, parts, addedTo, unread, name } = recording
           const about = [
             durationMs === null ? t('voiceHomeBeingLooked') : lengthText(durationMs, t),
             sizeText(bytes, lang),
@@ -214,7 +214,7 @@ function Unsaved({ service, host }: { readonly service: VoiceService; readonly h
                   <DocTypeIcon format="voicenote" size={iconPx('l')} />
                   <span className="voice-home-what">
                     <span className="mobile-list-name">
-                      {t('voiceRecordingName', { when: recordingWhen(createdAt) })}
+                      {name ?? t('voiceRecordingName', { when: recordingWhen(createdAt) })}
                     </span>
                     <span className="voice-caption">{about.join(' · ')}</span>
                   </span>

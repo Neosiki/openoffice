@@ -51,44 +51,46 @@ export function UnsavedRecordings() {
     <section className="unsaved-recordings" aria-label={voiceText(lang, 'unsavedTitle')}>
       <div className="quick-group-label">{voiceText(lang, 'unsavedTitle')}</div>
       <ul className="unsaved-recordings-list">
-        {entries.map(({ session, createdAt, durationMs, bytes, addedTo, unread }) => {
-          const when = new Date(createdAt).toLocaleString(dateLocale, {
-            dateStyle: 'medium',
-            timeStyle: 'short',
-          })
-          const name = voiceText(lang, 'recordedOn', { when })
-          const length =
-            durationMs === null ? voiceText(lang, 'checking') : formatLength(durationMs)
-          return (
-            <li key={session} className="unsaved-recording">
-              <div className="unsaved-recording-text">
-                <div className="unsaved-recording-name">{name}</div>
-                <div className="unsaved-recording-meta">
-                  <span>{length}</span>
-                  <span>{formatStoreSize(bytes, dateLocale)}</span>
-                  {addedTo && <span>{voiceText(lang, 'addedTo', { name: addedTo })}</span>}
-                  {unread && <span>{voiceText(lang, 'unread')}</span>}
+        {entries.map(
+          ({ session, createdAt, durationMs, bytes, addedTo, unread, name: fileName }) => {
+            const when = new Date(createdAt).toLocaleString(dateLocale, {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            })
+            const name = fileName ?? voiceText(lang, 'recordedOn', { when })
+            const length =
+              durationMs === null ? voiceText(lang, 'checking') : formatLength(durationMs)
+            return (
+              <li key={session} className="unsaved-recording">
+                <div className="unsaved-recording-text">
+                  <div className="unsaved-recording-name">{name}</div>
+                  <div className="unsaved-recording-meta">
+                    <span>{length}</span>
+                    <span>{formatStoreSize(bytes, dateLocale)}</span>
+                    {addedTo && <span>{voiceText(lang, 'addedTo', { name: addedTo })}</span>}
+                    {unread && <span>{voiceText(lang, 'unread')}</span>}
+                  </div>
                 </div>
-              </div>
-              <button
-                className="selection-action"
-                aria-label={voiceText(lang, 'openOne', { name })}
-                onClick={() => window.aiOfficeVoice?.openUnsaved(session)}
-              >
-                {voiceText(lang, 'open')}
-              </button>
-              {durationMs !== null && (
                 <button
-                  className="selection-action danger"
-                  aria-label={voiceText(lang, 'deleteOne', { name })}
-                  onClick={() => void window.aiOfficeVoice?.deleteUnsaved(session)}
+                  className="selection-action"
+                  aria-label={voiceText(lang, 'openOne', { name })}
+                  onClick={() => window.aiOfficeVoice?.openUnsaved(session)}
                 >
-                  {voiceText(lang, 'delete')}
+                  {voiceText(lang, 'open')}
                 </button>
-              )}
-            </li>
-          )
-        })}
+                {durationMs !== null && (
+                  <button
+                    className="selection-action danger"
+                    aria-label={voiceText(lang, 'deleteOne', { name })}
+                    onClick={() => void window.aiOfficeVoice?.deleteUnsaved(session)}
+                  >
+                    {voiceText(lang, 'delete')}
+                  </button>
+                )}
+              </li>
+            )
+          },
+        )}
       </ul>
     </section>
   )

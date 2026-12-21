@@ -63,6 +63,25 @@ describe('a sound that has to be made first', () => {
     player.close()
   })
 
+  it('says nothing of an answer that comes after a person stopped it, and asks anew', async () => {
+    for (const answer of [null, 'blob:a']) {
+      const player = make()
+      player.play(0)
+      player.pause()
+      give.get('a')!(answer)
+      await settled()
+      expect(player.getState(), String(answer)).toEqual({ playing: false, failed: false })
+      expect(FakeAudio.last.src).not.toBe('blob:a')
+      asked.length = 0
+      player.play(4_000)
+      expect(asked).toEqual(['a'])
+      give.get('a')!('blob:a2')
+      await settled()
+      expect(FakeAudio.last).toMatchObject({ src: 'blob:a2', currentTime: 4, paused: false })
+      player.close()
+    }
+  })
+
   it('does not begin after a person stopped it', async () => {
     const player = make()
     player.play(0)

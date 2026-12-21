@@ -39,6 +39,8 @@ describe('recording', () => {
 
     await press('voice-start')
     await until(() => byId('voice-finish'))
+    // Its notification speaks the app's language, not the one the note is spoken in.
+    expect(command('mobile_voice_begin')[0]!.args.what).toMatchObject({ language: 'ko' })
     // The microphone is the recorder's now.
     expect(command('mobile_voice_meter').at(-1)!.args.on).toBe(false)
     await act(async () => phone.record(3_000))

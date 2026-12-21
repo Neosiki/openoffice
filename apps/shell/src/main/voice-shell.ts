@@ -146,8 +146,8 @@ function registerIpc(): void {
   handle(VOICE_SHELL_CHANNELS.showRecording, undefined, () => showVoiceRecording())
   handle(VOICE_SHELL_CHANNELS.unsaved, [], async () =>
     (await listUnsavedRecordings()).map(
-      ({ session, createdAt, durationMs, bytes, addedTo, unread }) => ({
-        ...{ session, createdAt, durationMs, bytes, addedTo, unread },
+      ({ session, createdAt, durationMs, bytes, addedTo, unread, name }) => ({
+        ...{ session, createdAt, durationMs, bytes, addedTo, unread, name },
       }),
     ),
   )

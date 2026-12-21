@@ -601,8 +601,10 @@ describe('an audio file', () => {
 
   it('leaves nothing when it is stopped, left or refused', async () => {
     await openSound()
-    phone.importing = { step: 'copying', done: 10, whole: 0 }
+    phone.importing = { step: 'copying', done: 3 << 20, whole: 0 }
     await until(() => isOpen('voice-opening-stop'))
+    // How much is there, as nobody knows how much there will be.
+    await until(() => byId('voice-opening')!.textContent!.includes('3MB'))
     await press('voice-opening-stop')
     await until(() => isOpen('voice-start') && phone.folders.length === 0)
 
@@ -616,6 +618,46 @@ describe('an audio file', () => {
     await until(() => phone.reading && isOpen('voice-opening'))
     await press('voice-back')
     await until(() => byId('mobile-home-screen') && phone.folders.length === 0)
+  })
+
+  it('says why it cannot be opened while a recording is made, and leaves nothing', async () => {
+    // An iPhone refuses it: the recorder has the sound of the phone to itself.
+    phone.refuse.set('mobile_voice_import', 'recording')
+    await openApp()
+    await newNote()
+    await press('voice-open-sound')
+    await until(() => text().includes('녹음하는 동안에는 파일을 열 수 없습니다.'))
+    expect(phone.folders).toEqual([])
+    expect(byId('voice-start')!.hasAttribute('disabled')).toBe(false)
+  })
+
+  it('is listed by its name while it is not saved', async () => {
+    await openSound()
+    await act(async () => phone.reading!.done())
+    await until(() => byId('editor-header')?.textContent?.includes('면담.voicenote'))
+    await press('editor-back-btn')
+    await until(() => byId('voice-home-unsaved'))
+    expect(byId('voice-home-unsaved')!.textContent).toContain('면담')
+  })
+
+  it('rests while the person chooses, and while the picker hides the app', async () => {
+    let close = () => {}
+    phone.choosing = new Promise((done) => (close = done))
+    await openApp()
+    await newNote()
+    await press('voice-open-sound')
+    await settle(3_100)
+    expect(command('mobile_voice_import_state').length).toBeLessThanOrEqual(2)
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    const before = command('mobile_voice_import_state').length
+    await settle(2_500)
+    expect(command('mobile_voice_import_state').length).toBe(before)
+    Reflect.deleteProperty(document, 'visibilityState')
+    phone.choosing = null
+    await act(async () => close())
+    await until(() => phone.reading)
+    await act(async () => phone.reading!.done())
+    await until(() => byId('editor-header')?.textContent?.includes('면담.voicenote'))
   })
 
   it('stays with the start screen when no file was chosen', async () => {
