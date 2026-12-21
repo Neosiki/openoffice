@@ -292,7 +292,13 @@ pub struct Break {
     /// When it really began, if a moment of sound lay in between.
     counts_from: Option<i64>,
     told_long: bool,
+    /// Up to this long it was no break: the stamps of a stream started again are no more exact.
+    least_ms: u64,
 }
+
+/// A stream the system started again without missing anything still shows a millisecond or two
+/// between its stamps. Below the 12 ms a ruler for missing sound can tell.
+const RESTARTED_LEAST_MS: u64 = 10;
 
 impl Break {
     /// How long nobody who was there has heard of it.
@@ -983,6 +989,7 @@ impl Machine {
             person_at: None,
             counts_from: None,
             told_long: false,
+            least_ms: 0,
         };
         // No sound since the last break: it is the same one.
         if let Some(last) = self.gaps.pop_if(|g| g.at == open.at) {
@@ -1010,7 +1017,7 @@ impl Machine {
                 length_ms,
             });
         }
-        if length_ms > 0 {
+        if length_ms > open.least_ms {
             self.gaps.push(ClosedBreak {
                 at: open.at,
                 length_ms,
@@ -1361,8 +1368,11 @@ impl Machine {
         }
         // What the stream lost while it was stopped is a break like any other, from its last sound
         // to its first one again, by its own stamps.
-        if restarted && self.mic == Mic::Live {
+        if restarted && self.mic == Mic::Live && self.open.is_none() {
             self.begin_break(Reason::Microphone, now);
+            if let Some(open) = &mut self.open {
+                open.least_ms = RESTARTED_LEAST_MS;
+            }
             self.fresh = true;
         }
         if self.named {

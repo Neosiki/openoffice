@@ -1878,3 +1878,17 @@ fn a_stream_started_again_writes_down_what_it_lost_meanwhile() {
     s.record(1_000);
     assert!(s.gaps().is_empty());
 }
+
+#[test]
+fn a_stream_started_again_without_missing_anything_is_no_break() {
+    let mut s = Sim::computer();
+    s.event(Event::Opened {
+        number: s.number,
+        device: device("built-in"),
+        restarted: true,
+    });
+    s.t += 103;
+    assert!(s.piece());
+    s.record(1_000);
+    assert!(s.gaps().is_empty(), "3 ms is how exact the stamps are");
+}
