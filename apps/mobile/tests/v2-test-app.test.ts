@@ -60,14 +60,20 @@ describe('side-by-side test app (Android)', () => {
     const app = join(tmp, 'android', 'app')
     const label = join(app, 'src', 'ieum-v2test', 'res', 'values', 'strings.xml')
     const labelKo = join(app, 'src', 'ieum-v2test', 'res', 'values-ko', 'strings.xml')
+    const shortcuts = join(app, 'src', 'ieum-v2test', 'res', 'xml', 'ieum_shortcuts.xml')
     const overlayRes = join(app, 'src', 'ieum-v2test', 'res')
     return {
       manifest: readFileSync(join(app, 'src', 'main', 'AndroidManifest.xml'), 'utf8'),
       strings: readFileSync(join(app, 'src', 'main', 'res', 'values', 'strings.xml'), 'utf8'),
       gradle: readFileSync(join(app, 'build.gradle.kts'), 'utf8'),
       stringsKo: readFileSync(join(app, 'src', 'main', 'res', 'values-ko', 'strings.xml'), 'utf8'),
+      mainShortcuts: readFileSync(
+        join(app, 'src', 'main', 'res', 'xml', 'ieum_shortcuts.xml'),
+        'utf8',
+      ),
       label: existsSync(label) ? readFileSync(label, 'utf8') : null,
       labelKo: existsSync(labelKo) ? readFileSync(labelKo, 'utf8') : null,
+      shortcuts: existsSync(shortcuts) ? readFileSync(shortcuts, 'utf8') : null,
       overlayEntries: existsSync(overlayRes) ? readdirSync(overlayRes).sort() : null,
       overlayDir: existsSync(join(app, 'src', 'ieum-v2test')),
     }
@@ -93,6 +99,9 @@ describe('side-by-side test app (Android)', () => {
     expect(off.strings).toBe(TEMPLATE_STRINGS)
     expect(off.overlayDir).toBe(false)
     expect(off.labelKo).toBeNull()
+    expect(off.shortcuts).toBeNull()
+    expect(off.mainShortcuts).toContain('android:targetPackage="com.ieumoffice.mobile"')
+    expect(off.mainShortcuts).not.toContain('v2test')
     // The main project's Korean name comes from the shared native config, not the overlay.
     expect(off.stringsKo).toContain('<string name="app_name">"이음오피스"</string>')
     expect(off.manifest).not.toMatch(/v2test/i)
@@ -114,10 +123,16 @@ describe('side-by-side test app (Android)', () => {
     }
     expect(on.label).toContain(`<string name="app_name">"${TEST_APP_LABEL}"</string>`)
     expect(on.label).toContain(`<string name="main_activity_title">"${TEST_APP_LABEL}"</string>`)
-    // values-ko as well, so Korean devices do not fall back to the main project's values-ko.
-    expect(on.overlayEntries).toEqual(['values', 'values-ko'])
+    // values-ko overrides Korean labels, and xml overrides ieum_shortcuts.xml so the static
+    // app-icon scan shortcut targets com.ieumoffice.mobile.v2test while keeping MainActivity's
+    // unchanged com.ieumoffice.mobile Kotlin class name.
+    expect(on.overlayEntries).toEqual(['values', 'values-ko', 'xml'])
     expect(on.labelKo).toBe(on.label)
     expect(on.labelKo).not.toContain('"이음오피스"')
+    expect(on.shortcuts).toContain('android:targetPackage="com.ieumoffice.mobile.v2test"')
+    expect(on.shortcuts).not.toContain('android:targetPackage="com.ieumoffice.mobile"')
+    expect(on.shortcuts).toContain('android:targetClass="com.ieumoffice.mobile.MainActivity"')
+    expect(on.shortcuts).toContain('android:action="com.ieumoffice.mobile.action.SCAN"')
     expect(on.manifest).toContain('android:authorities="${applicationId}.fileprovider"')
   })
 

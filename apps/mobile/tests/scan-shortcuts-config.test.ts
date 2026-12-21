@@ -247,7 +247,8 @@ describe('T6 app icon scan shortcuts native config', () => {
       expect(pbx1).toContain(`path = "ieumoffice-mobile_iOS/${locale}.lproj/InfoPlist.strings";`)
     }
 
-    // Side-by-side v2 test app overrides targetPackage in its overlay shortcuts xml
+    // Side-by-side v2 test app overrides targetPackage in its overlay shortcuts xml while
+    // keeping targetClass on the unchanged com.ieumoffice.mobile Kotlin namespace.
     process.env.IEUM_ANDROID_V2_TEST = '1'
     writeFileSync(join(tmp, 'android', 'app', 'build.gradle.kts'), 'android {\n}\n', 'utf8')
     expect(applyAndroidConfig(tmp).applied).toBe(true)
@@ -256,6 +257,8 @@ describe('T6 app icon scan shortcuts native config', () => {
       'utf8',
     )
     expect(v2Shortcuts).toContain('android:targetPackage="com.ieumoffice.mobile.v2test"')
+    expect(v2Shortcuts).not.toContain('android:targetPackage="com.ieumoffice.mobile"')
+    expect(v2Shortcuts).toContain('android:targetClass="com.ieumoffice.mobile.MainActivity"')
   })
 
   it('wires scan shortcut delivery in IeumFilePlugin.kt and IeumFilePlugin.swift', () => {
