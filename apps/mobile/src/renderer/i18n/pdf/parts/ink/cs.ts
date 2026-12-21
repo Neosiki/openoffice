@@ -49,4 +49,5 @@ export const cs = {
   pdfInkDirectHintOk: 'Rozumím',
   pdfInkDirectSigned:
     'Tento dokument má podpis certifikátem, proto pero nepíše hned. Chcete-li psát, klepněte na [Upravit].',
+  pdfInkHandHighlighterHint: 'Uloží se v tomto zařízení',
 } as const satisfies Record<keyof typeof zh, string>

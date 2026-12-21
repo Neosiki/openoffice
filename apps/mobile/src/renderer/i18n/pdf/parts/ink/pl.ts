@@ -49,4 +49,5 @@ export const pl = {
   pdfInkDirectHintOk: 'Rozumiem',
   pdfInkDirectSigned:
     'Ten dokument ma podpis certyfikatem, więc pióro nie pisze od razu. Aby pisać, stuknij [Edytuj].',
+  pdfInkHandHighlighterHint: 'Zapamiętane na tym urządzeniu',
 } as const satisfies Record<keyof typeof zh, string>

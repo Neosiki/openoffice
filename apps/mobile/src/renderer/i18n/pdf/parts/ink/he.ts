@@ -49,4 +49,5 @@ export const he = {
   pdfInkDirectHintOk: 'הבנתי',
   pdfInkDirectSigned:
     'המסמך חתום באישור דיגיטלי, ולכן העט לא כותב מיד. כדי לכתוב, הקישו על [ערוך].',
+  pdfInkHandHighlighterHint: 'נשמר במכשיר הזה',
 } as const satisfies Record<keyof typeof zh, string>

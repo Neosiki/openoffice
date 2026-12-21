@@ -60,6 +60,13 @@
   bottom: calc(100% + var(--m-space-2));
 }
 
+/* the hand highlighter's tool window body (inside the window the bar places) */
+.m-pdf-ink-hand-highlighter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--m-space-2);
+}
+
 .m-pdf-ink-menu-window {
   max-inline-size: var(--m-measure);
 }

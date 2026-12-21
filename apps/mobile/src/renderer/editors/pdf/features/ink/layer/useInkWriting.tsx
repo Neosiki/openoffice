@@ -9,17 +9,14 @@
 // stroke by stroke); its writing time is remembered so the save request joins strokes written in
 // a row into one Ink annotation (edit/saveRequest.ts, `groupInkForSave`).
 import { initInkEngine } from '@genoffice/ink-engine'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import type { LocalDrawing } from '../../../../../../../../pdf/src/renderer/DrawLayer'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { recordInkTiming } from '../../../../../../../../pdf/src/renderer/ink/ink-group'
 import type { PdfFeatureContext, PdfFeaturePage } from '../../../edit/types'
 import { fingerDrawsWith } from '../../../../shared/penInput'
-import { isStrokeDrawing } from '../../draw/drawGeometry'
+import { useInkEraser } from '../eraser/useInkEraser'
 import type { InkToolChrome } from '../types'
 import type { InkPenStyle } from './inkStroke'
 import { InkWriteLayer, type WrittenStroke } from './InkWriteLayer'
-
-const NO_DRAWINGS: readonly LocalDrawing[] = []
 
 export interface InkWritingSpec {
   /** The bar tool that writes. */
@@ -79,28 +76,10 @@ export function useInkWriting(ctx: PdfFeatureContext, spec: InkWritingSpec): Ink
     commitWrittenStroke(current, pageIndex, stroke)
   }, [])
 
-  const onErase = useCallback((ids: string[], gestureKey: string) => {
-    const current = ctxRef.current
-    if (!current.editing || !onRef.current) return
-    const pending = new Set(current.services.getEdits().drawings.map((d) => d.id))
-    const ops = ids.filter((id) => pending.has(id)).map((id) => ({ op: 'removeDrawing', id }))
-    if (ops.length === 0) return
-    const plan = current.services.dispatch(ops, { coalesceKey: gestureKey })
-    if (plan.failures.length > 0) current.services.showToast(current.t('pdfDrawRefused'))
-  }, [])
+  // the pen's side button erases with the eraser tool's eraser (spec S4)
+  const eraser = useInkEraser(ctx)
 
   const { edits, ink } = ctx
-  const byPage = useMemo(() => {
-    const map = new Map<number, LocalDrawing[]>()
-    if (!on) return map
-    for (const d of edits.drawings) {
-      if (!isStrokeDrawing(d)) continue
-      const list = map.get(d.input.pageIndex)
-      if (list) list.push(d)
-      else map.set(d.input.pageIndex, [d])
-    }
-    return map
-  }, [on, edits.drawings])
 
   const { pen } = spec
   if (!on || !pen) return {}
@@ -118,9 +97,8 @@ export function useInkWriting(ctx: PdfFeatureContext, spec: InkWritingSpec): Ink
           straight={spec.straight}
           fingerDraws={fingerDraws}
           router={ink.router}
-          drawings={byPage.get(page.pageIndex) ?? NO_DRAWINGS}
           onStroke={onStroke}
-          onErase={onErase}
+          eraser={eraser}
         />
       ),
   }

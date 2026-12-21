@@ -49,4 +49,5 @@ export const ru = {
   pdfInkDirectHintOk: 'Понятно',
   pdfInkDirectSigned:
     'Документ подписан сертификатом, поэтому перо не пишет сразу. Чтобы писать, нажмите [Изменить].',
+  pdfInkHandHighlighterHint: 'Сохраняется на этом устройстве',
 } as const satisfies Record<keyof typeof zh, string>

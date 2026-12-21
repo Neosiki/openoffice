@@ -49,4 +49,5 @@ export const nl = {
   pdfInkDirectHintOk: 'Begrepen',
   pdfInkDirectSigned:
     'Dit document heeft een certificaathandtekening, dus de pen schrijft niet meteen. Tik op [Bewerken] om te schrijven.',
+  pdfInkHandHighlighterHint: 'Wordt op dit apparaat bewaard',
 } as const satisfies Record<keyof typeof zh, string>

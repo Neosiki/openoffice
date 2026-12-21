@@ -50,4 +50,5 @@ export const tr = {
   pdfInkDirectHintOk: 'Anladım',
   pdfInkDirectSigned:
     'Bu belgede sertifika imzası var, bu yüzden kalem hemen yazmaz. Yazmak için [Düzenle] öğesine dokunun.',
+  pdfInkHandHighlighterHint: 'Bu cihazda saklanır',
 } as const satisfies Record<keyof typeof zh, string>

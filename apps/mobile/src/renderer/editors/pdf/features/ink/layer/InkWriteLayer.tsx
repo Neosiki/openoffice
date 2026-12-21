@@ -7,8 +7,8 @@
 //   it resembles (when "shape snap" is on), a hand highlighter stroke to a straight line. Moving
 //   on undoes the snap. "Always straight" makes every highlighter stroke straight.
 // - The prediction of the smoother is drawn ahead of the pen and never saved.
-// - A pen whose side button or eraser end is held erases instead (penInput `eraser`): pending
-//   drawings under it go, as the draw layer's eraser does, until the eraser tool (T13) takes over.
+// - A pen whose side button or eraser end is held erases instead (penInput `eraser`) with the
+//   [Eraser] tool's eraser and its remembered choices (features/ink/eraser); let go, it writes.
 import {
   initInkEngine,
   isInkEngineReady,
@@ -18,11 +18,13 @@ import {
 } from '@genoffice/ink-engine'
 import { useEffect, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { pdfToView } from '../../../../../../../../pdf/src/renderer/annotations'
-import { cssRgb, type LocalDrawing } from '../../../../../../../../pdf/src/renderer/DrawLayer'
+import { cssRgb } from '../../../../../../../../pdf/src/renderer/DrawLayer'
 import type { DrawingInput } from '../../../../../../../../pdf/src/shared/ipc'
 import type { PdfFeaturePage } from '../../../edit/types'
 import { isPenEraserSignal, type PenInputRouter } from '../../../../shared/penInput'
-import { erasedIds } from '../../draw/drawGeometry'
+import { loadEraserOptions } from '../eraser/eraserPrefs'
+import { erasePoint, eraseRadius, eraserRadiusPx } from '../eraser/InkEraseLayer'
+import type { InkEraseGesture, InkEraser } from '../eraser/useInkEraser'
 import { pendingInkItems, INK_HIGHLIGHTER_OPACITY } from './inkItems'
 import {
   INK_HOLD_MS,
@@ -34,9 +36,6 @@ import {
   type InkPenStyle,
   type InkSample,
 } from './inkStroke'
-
-/** How far (CSS px) from a stroke the pen-button eraser catches it (the draw layer's pen value). */
-const ERASE_TOLERANCE_PEN = 8
 
 /** One finished stroke, handed to the tool module to write. */
 export interface WrittenStroke {
@@ -58,11 +57,9 @@ export interface InkWriteLayerProps {
   readonly straight: 'off' | 'hold' | 'always'
   readonly fingerDraws: boolean
   readonly router: PenInputRouter
-  /** The page's pending strokes and shapes (what the pen-button eraser may remove). */
-  readonly drawings: readonly LocalDrawing[]
   readonly onStroke: (pageIndex: number, stroke: WrittenStroke) => void
-  /** Remove these pending drawings; one press shares one key (one undo step). */
-  readonly onErase: (ids: string[], gestureKey: string) => void
+  /** What the pen's side button erases with (one press is one undo step). */
+  readonly eraser: InkEraser
 }
 
 type Gesture =
@@ -81,11 +78,8 @@ type Gesture =
   | {
       readonly kind: 'erase'
       readonly pointerId: number
-      readonly key: string
-      readonly removed: Set<string>
+      readonly press: InkEraseGesture
     }
-
-let eraseSeq = 0
 
 type FrameHandle = { cancel(): void }
 function nextFrame(run: () => void): FrameHandle {
@@ -379,28 +373,23 @@ export function InkWriteLayer(props: InkWriteLayerProps) {
   // ── the pen-button eraser ─────────────────────────────────────────────────
 
   const startErase = (pointerId: number) => {
-    eraseSeq += 1
     gestureRef.current = {
       kind: 'erase',
       pointerId,
-      key: `pdf-ink-erase-${eraseSeq}`,
-      removed: new Set(),
+      press: propsRef.current.eraser.begin(pageIndex, loadEraserOptions()),
     }
   }
 
-  const eraseAt = (g: Extract<Gesture, { kind: 'erase' }>, clientX: number, clientY: number) => {
+  /** Erases through these client points (one pointer event and its coalesced ones). */
+  const eraseAt = (
+    g: Extract<Gesture, { kind: 'erase' }>,
+    points: readonly { clientX: number; clientY: number }[],
+  ) => {
+    const { page: p, eraser } = propsRef.current
     const b = box()
-    const { drawings, page: p } = propsRef.current
-    const hit = erasedIds(
-      drawings,
-      p.geom,
-      p.scale,
-      [clientX - b.left, clientY - b.top],
-      ERASE_TOLERANCE_PEN,
-    ).filter((id) => !g.removed.has(id))
-    if (hit.length === 0) return
-    for (const id of hit) g.removed.add(id)
-    propsRef.current.onErase(hit, g.key)
+    const xy: number[] = []
+    for (const pt of points) xy.push(...erasePoint(p, b, pt.clientX, pt.clientY))
+    eraser.eraseTo(g.press, xy, eraseRadius(p, eraserRadiusPx('pen')))
   }
 
   // ── pointers ──────────────────────────────────────────────────────────────
@@ -424,7 +413,7 @@ export function InkWriteLayer(props: InkWriteLayerProps) {
     if (decision.eraser === true) {
       startErase(e.pointerId)
       const g = gestureRef.current
-      if (g?.kind === 'erase') eraseAt(g, e.clientX, e.clientY)
+      if (g?.kind === 'erase') eraseAt(g, [e])
       return
     }
     startStroke(e.pointerId, e.pointerType, sampleOf(e.nativeEvent, box()))
@@ -449,7 +438,7 @@ export function InkWriteLayer(props: InkWriteLayerProps) {
     const coalesced = e.nativeEvent.getCoalescedEvents?.() ?? []
     const events = coalesced.length > 0 ? coalesced : [e.nativeEvent]
     if (g.kind === 'erase') {
-      for (const ev of events) eraseAt(g, ev.clientX, ev.clientY)
+      eraseAt(g, events)
       return
     }
     const b = box()
