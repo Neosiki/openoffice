@@ -1,6 +1,7 @@
-// The drawing layer of one page: shows the page's pending strokes and shapes, and
-// while the [Pen] tool is on it turns pointers into drawings (or erases them) by the
-// pen/finger rule of penInput.ts.
+// The shape layer of one page: shows the page's pending shapes (pen strokes are painted by the
+// ink layer's canvas, features/ink/layer), and while a tool module hands it the page
+// (`legacyDraw`: the pen menu's shape, the eraser until T13) it turns pointers into drawings (or
+// erases them) by the pen/finger rule of penInput.ts.
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { pdfToView, viewToPdf } from '../../../../../../../pdf/src/renderer/annotations'
 import type { PageGeom } from '../../../../../../../pdf/src/renderer/annotations'
@@ -309,7 +310,8 @@ export function DrawPageLayer({
     >
       {drawings.map((d) => (
         <g key={d.id} data-drawing-id={d.id}>
-          <DrawingShape d={d.input} geom={geom} scale={scale} />
+          {/* pen strokes are painted by the ink layer's page canvas (features/ink/layer) */}
+          {d.input.kind !== 'ink' && <DrawingShape d={d.input} geom={geom} scale={scale} />}
         </g>
       ))}
       {live && <DrawingShape d={live} geom={geom} scale={scale} />}

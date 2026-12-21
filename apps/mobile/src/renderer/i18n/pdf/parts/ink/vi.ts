@@ -44,4 +44,5 @@ export const vi = {
   pdfInkMore: 'Thêm',
   pdfInkMoreTools: 'Thêm công cụ',
   pdfInkFold: 'Thu gọn',
+  pdfInkRedrawOthers: 'Nét viết tay từ ứng dụng khác sẽ trông hơi khác.',
 } as const satisfies Record<keyof typeof zh, string>

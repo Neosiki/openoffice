@@ -44,4 +44,5 @@ export const he = {
   pdfInkMore: 'עוד',
   pdfInkMoreTools: 'כלים נוספים',
   pdfInkFold: 'קיפול',
+  pdfInkRedrawOthers: 'כתב יד מאפליקציות אחרות ייראה מעט אחרת.',
 } as const satisfies Record<keyof typeof zh, string>

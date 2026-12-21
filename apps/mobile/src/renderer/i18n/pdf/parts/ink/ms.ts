@@ -44,4 +44,5 @@ export const ms = {
   pdfInkMore: 'Lagi',
   pdfInkMoreTools: 'Lagi alat',
   pdfInkFold: 'Lipat',
+  pdfInkRedrawOthers: 'Tulisan tangan daripada aplikasi lain akan kelihatan sedikit berbeza.',
 } as const satisfies Record<keyof typeof zh, string>

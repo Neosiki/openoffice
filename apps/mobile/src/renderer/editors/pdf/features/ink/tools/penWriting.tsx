@@ -1,9 +1,10 @@
-// Ink tool module "penWriting" (T12 fills it): [Pen] with the chosen slot, and the pen menu's
-// shapes. For now it hands the pen to the existing draw layer (features/draw/DrawPageLayer.tsx):
-// a stroke or the picked shape in the slot's color and width, written through the PC
-// `addDrawing` op. T12 replaces `legacyDraw` with its own writing layer (pressure, smoothing,
-// dots, shape snap) and the hint below stays.
+// Ink tool module "penWriting": [Pen] with the chosen slot (spec S5). The slot's pen writes on the
+// ink layer (features/ink/layer): the fountain pen follows pressure, the ballpoint keeps one
+// width, tremor smoothing at the pen menu's strength, a tap leaves a dot, and a stroke held still
+// at its end snaps to a shape while "shape snap" is on. A shape picked in the pen menu is still
+// drawn once by the shape layer (features/draw/DrawPageLayer.tsx), then the pen writes again.
 import type { PdfFeatureContext } from '../../../edit/types'
+import { useInkWriting } from '../layer/useInkWriting'
 import type { InkToolChrome, InkToolModule } from '../types'
 
 /** localStorage key: the "one finger draws, two fingers move" notice was shown (device only). */
@@ -23,9 +24,17 @@ function takeFirstHint(): boolean {
 
 function usePenWriting(ctx: PdfFeatureContext): InkToolChrome {
   const on = ctx.editing && ctx.activeTool === 'pen'
-  const { preset, shape } = ctx.ink
+  const { preset, shape, settings } = ctx.ink
+  const writing = useInkWriting(ctx, {
+    tool: 'pen',
+    pen: shape === null ? { tool: preset.kind, color: preset.color, width: preset.width } : null,
+    shapeSnap: settings.shapeSnap,
+    straight: 'off',
+  })
   return {
-    legacyDraw: on ? { tool: shape ?? 'ink', color: preset.color, width: preset.width } : undefined,
+    ...writing,
+    legacyDraw:
+      on && shape !== null ? { tool: shape, color: preset.color, width: preset.width } : undefined,
     onToolPress: (active) => {
       if (active && takeFirstHint()) ctx.services.showToast(ctx.t('pdfDrawFirstHint'))
     },

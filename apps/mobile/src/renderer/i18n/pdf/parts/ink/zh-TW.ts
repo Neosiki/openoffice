@@ -44,4 +44,5 @@ export const zhTW = {
   pdfInkMore: '更多',
   pdfInkMoreTools: '更多工具',
   pdfInkFold: '收合',
+  pdfInkRedrawOthers: '在其他應用程式中書寫的筆跡外觀會略有變化。',
 } as const satisfies Record<keyof typeof zh, string>

@@ -44,4 +44,5 @@ export const id = {
   pdfInkMore: 'Lainnya',
   pdfInkMoreTools: 'Alat lainnya',
   pdfInkFold: 'Lipat',
+  pdfInkRedrawOthers: 'Tulisan tangan dari aplikasi lain akan sedikit berubah tampilannya.',
 } as const satisfies Record<keyof typeof zh, string>

@@ -2,6 +2,7 @@
 // built the way the PC editor builds it (App.tsx `editsPayload`, `staticFormFills`,
 // `visList`), and the PC main-process guards of annotation handling (pdf-main.ts).
 import { drawnAnnotDeleteInput } from '../../../../../../pdf/src/renderer/edit-state'
+import { groupInkForSave } from '../../../../../../pdf/src/renderer/ink/ink-group'
 import type { EditSnapshot } from '../../../../../../pdf/src/renderer/edit-state'
 import type {
   AnnotDeleteInput,
@@ -90,7 +91,15 @@ export function buildSavePdfRequest(
       oldContents: e.annot.contents,
       contents: e.contents,
     })),
-    drawings: edits.drawings.map((d) => d.input),
+    // pen strokes written in a row share one Ink annotation (spec S13 "groups"); a request with
+    // no such strokes is the same list as before (ink-group.ts)
+    drawings: groupInkForSave(
+      edits.drawings.map((d) => d.input),
+      (pageIndex) => {
+        const page = model.pages[pageIndex]
+        return page ? [page.width, page.height] : [595, 842]
+      },
+    ),
     textEdits: edits.textEdits.map((e) => e.input),
     textInserts: edits.textInserts.map((insert) => insert.input),
     imageEdits: edits.imageEdits.map((e) => e.input),
