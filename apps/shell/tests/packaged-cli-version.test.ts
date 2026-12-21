@@ -70,7 +70,7 @@ function loadConfig(opts: {
                 `${PRODUCT_NAME} — Third-Party Software Notices`,
                 '@embedpdf/pdfium\nCopyright 2014 PDFium Authors\nApache License',
                 // one section more once the voice programs are released
-                '1 crates, all under permissive terms:\n'.repeat(8),
+                '1 crates, all under permissive terms:\n'.repeat(10),
               ].join('\n')
             }
             return require('node:fs').readFileSync(path, encoding as BufferEncoding)

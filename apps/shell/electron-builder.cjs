@@ -494,9 +494,10 @@ const PDFIUM_NOTICE_TERMS = ['@embedpdf/pdfium', 'Copyright 2014 PDFium Authors'
 // tools/gen-third-party-notices.mjs writes this header after the repo NOTICE,
 // and one crate-count line per Rust component (xlsx-sidecar, rhwp_bg.wasm,
 // ieum-parse-sidecar, hwp5_bg.wasm, print_layout_bg.wasm, whiteboard_engine_bg.wasm,
-// image_engine_bg.wasm, and the voice programs once they are released)
+// the mobile app's Tauri backend, image_engine_bg.wasm, ink_engine_bg.wasm, and
+// the voice programs once they are released)
 const NOTICE_HEADER = `${PRODUCT_NAME} — Third-Party Software Notices`
-const RUST_COMPONENTS = VOICE_RELEASED ? 8 : 7
+const RUST_COMPONENTS = VOICE_RELEASED ? 10 : 9
 const CRATE_COUNT_LINE = /^[1-9]\d* crates, all under permissive terms:$/gm
 
 /**
