@@ -541,6 +541,14 @@ describe('a recording', () => {
     expect(await tab.ask('command', { type: 'finish' })).toBe(true)
   })
 
+  it('that the recorder is silent about is still shown as recording beside the clock', async () => {
+    const { recorder } = await recording()
+    recorder.emit('stalled', true)
+    expect(main.recordingTrayEntry()).toMatchObject({ tooltip: '녹음 중' })
+    recorder.emit('interrupted')
+    expect(main.recordingTrayEntry()).toMatchObject({ tooltip: '녹음 잠시 멈춤' })
+  })
+
   it('is only steered by its own tab', async () => {
     const { recorder } = await recording()
     const other = new Tab()
@@ -774,6 +782,18 @@ describe('closing the window or ending the app', () => {
     expect(FakeRecording.running).toBeNull()
     expect(main.recordingTrayEntry()).toBeNull()
     expect(await main.listUnsavedRecordings()).toHaveLength(1)
+  })
+
+  it('stays when the recording cannot be finished, so that it is not recorded on unseen', async () => {
+    const { recorder } = await recording()
+    // The recorder lives on and holds its folder, and the app cannot reach it.
+    silent.recorder = true
+    recorder.emit('lost', 'internal')
+    electron.answers = ['녹음 마치고 닫기']
+    expect(await main.requestVoiceWindowClose(window)).toBe('stay')
+    expect(electron.questions.at(-1)).toContain('아직 마치지 못했습니다')
+    expect(FakeRecording.running).toBe(recorder)
+    expect(main.recordingTrayEntry()).not.toBeNull()
   })
 
   it('on purpose tells the recorder not to start the app again', async () => {

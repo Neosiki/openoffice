@@ -47,6 +47,8 @@ export const de = {
 
   noAnswerMsg:
     'Das Aufnahmeprogramm antwortet nicht, deshalb ist die Aufnahme noch nicht beendet. Der bisherige Ton ist auf diesem Computer. Versuche es gleich noch einmal.',
+  endedUnsettledMsg:
+    'Die Aufnahme ist beendet. Der Ton ist in der Liste der nicht gespeicherten Aufnahmen auf diesem Computer.',
 
   settleMsg: 'Aufnahme speichern?',
   settleDetail:

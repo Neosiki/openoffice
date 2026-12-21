@@ -47,6 +47,8 @@ export const nl = {
 
   noAnswerMsg:
     'Het opnameprogramma antwoordt niet, dus de opname is nog niet beëindigd. Het geluid tot nu toe staat op deze computer. Probeer het zo opnieuw.',
+  endedUnsettledMsg:
+    'De opname is beëindigd. Het geluid staat in de lijst met niet-opgeslagen opnamen op deze computer.',
 
   settleMsg: 'De opname opslaan?',
   settleDetail:

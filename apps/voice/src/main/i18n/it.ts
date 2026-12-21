@@ -46,6 +46,8 @@ export const it = {
 
   noAnswerMsg:
     'Il programma di registrazione non risponde, quindi la registrazione non è ancora terminata. Il suono registrato finora è su questo computer. Riprova tra poco.',
+  endedUnsettledMsg:
+    'La registrazione è terminata. Il suono è nell’elenco delle registrazioni non salvate su questo computer.',
 
   settleMsg: 'Salvare la registrazione?',
   settleDetail:

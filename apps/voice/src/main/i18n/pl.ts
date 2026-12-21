@@ -47,6 +47,8 @@ export const pl = {
 
   noAnswerMsg:
     'Program nagrywający nie odpowiada, więc nagrywanie jeszcze się nie zakończyło. Dotychczasowy dźwięk jest na tym komputerze. Spróbuj ponownie za chwilę.',
+  endedUnsettledMsg:
+    'Nagrywanie się zakończyło. Dźwięk jest na liście niezapisanych nagrań na tym komputerze.',
 
   settleMsg: 'Zapisać nagranie?',
   settleDetail:

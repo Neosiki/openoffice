@@ -41,6 +41,7 @@ export const zh = {
 
   noAnswerMsg:
     '录音程序没有回应，因此录音还没有结束。到目前为止的声音保存在这台电脑上。请稍后重试。',
+  endedUnsettledMsg: '录音已结束。声音在这台电脑的未保存录音列表中。',
 
   settleMsg: '要保存录音吗？',
   settleDetail: '选择［稍后］会留在这台电脑的未保存录音列表中。',

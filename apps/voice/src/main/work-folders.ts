@@ -197,6 +197,25 @@ export class WorkFolders implements Folders {
     return sizes.reduce((sum, size) => sum + size, 0)
   }
 
+  /**
+   * Whether every sound file is an Opus file that holds no sound: a whole head,
+   * and pages that end where the sound would begin. Anything else, a damaged
+   * head too, may hold sound that a person can hear.
+   */
+  async holdsNoSound(name: string): Promise<boolean> {
+    const dir = this.file(name, 'audio')
+    const names = await readdir(dir).catch((error) => {
+      if (isMissing(error)) return []
+      throw error
+    })
+    for (const file of names) {
+      const path = join(dir, file)
+      if ((await stat(path)).size > EMPTY_OPUS_BYTES) return false
+      if (!isEmptyOpus(await readFile(path))) return false
+    }
+    return true
+  }
+
   /** The length of a recording that ended as it should; any other has to be measured first. */
   async finishedLength(name: string): Promise<number | null> {
     const session = parse<{ state?: string; durationMs?: number }>(
@@ -289,3 +308,30 @@ export class WorkFolders implements Folders {
 }
 
 const byFile = (a: { file: string }, b: { file: string }): number => a.file.localeCompare(b.file)
+
+/** An Opus file this long holds sound, whatever it is. */
+const EMPTY_OPUS_BYTES = 4_096
+
+/** An Ogg Opus file whose pages all end at or before its pre-skip: no sound came in. */
+export function isEmptyOpus(bytes: Uint8Array): boolean {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const named = (at: number, name: string): boolean =>
+    String.fromCharCode(...bytes.subarray(at, at + name.length)) === name
+  let preSkip = -1
+  for (let page = 0, at = 0; at < bytes.length; page++) {
+    if (at + 27 > bytes.length || !named(at, 'OggS')) return false
+    const segments = bytes[at + 26]!
+    const start = at + 27 + segments
+    if (start > bytes.length) return false
+    const end = bytes.subarray(at + 27, start).reduce((sum, size) => sum + size, start)
+    if (end > bytes.length) return false
+    if (page === 0) {
+      if (end - start < 19 || !named(start, 'OpusHead')) return false
+      preSkip = view.getUint16(start + 10, true)
+    } else if (page === 1) {
+      if (!named(start, 'OpusTags')) return false
+    } else if (view.getBigInt64(at + 6, true) > BigInt(preSkip)) return false
+    at = end
+  }
+  return preSkip >= 0
+}

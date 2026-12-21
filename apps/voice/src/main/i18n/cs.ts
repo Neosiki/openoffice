@@ -44,6 +44,7 @@ export const cs = {
 
   noAnswerMsg:
     'Nahrávací program neodpovídá, takže nahrávání ještě neskončilo. Dosavadní zvuk je v tomto počítači. Za chvíli to zkuste znovu.',
+  endedUnsettledMsg: 'Nahrávání skončilo. Zvuk je v seznamu neuložených nahrávek v tomto počítači.',
 
   settleMsg: 'Uložit nahrávku?',
   settleDetail: 'Po volbě Později zůstane v seznamu neuložených nahrávek v tomto počítači.',
