@@ -50,4 +50,6 @@ export const ms = {
   pdfInkDirectSigned:
     'Dokumen ini mempunyai tandatangan sijil, jadi pen tidak terus menulis. Untuk menulis, ketik [Sunting].',
   pdfInkHandHighlighterHint: 'Disimpan pada peranti ini',
+  pdfInkSaveSkipped:
+    'Sebahagian perubahan tulisan tangan, kotak teks atau jidar pada halaman {pages} tidak dapat disimpan.',
 } as const satisfies Record<keyof typeof zh, string>

@@ -7,7 +7,7 @@
 // canvas of its settled strokes (pending ones, and saved ones moved in place), and [Pen] and
 // [Hand highlighter] put their writing surface over it. The shape layer (DrawPageLayer.tsx) shows
 // pending shapes. A module that still uses that layer says so with `legacyDraw`: [Pen] draws the
-// pen menu's shape there (once, then back to strokes); [Eraser] has its own surface
+// shape of the bar's [Shapes] there (once, then back to strokes); [Eraser] has its own surface
 // (features/ink/eraser). The saved annotations of a page are read
 // (visible pages and their neighbours) while the eraser or the lasso is on, or when a saved one
 // was moved and this layer draws it.
@@ -71,7 +71,7 @@ export function useDrawFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     // PC App `commitDrawing`: the layer's drawing with its page
     const plan = current.services.dispatch([{ op: 'addDrawing', drawing: { ...input, pageIndex } }])
     if (plan.failures.length > 0) current.services.showToast(current.t('pdfDrawRefused'))
-    // a shape from the pen menu is drawn once, then the pen writes strokes again
+    // a shape from [Shapes] is drawn once, then the pen writes strokes again
     else if (input.kind !== 'ink' && current.ink.shape !== null) current.ink.setShape(null)
   }, [])
 

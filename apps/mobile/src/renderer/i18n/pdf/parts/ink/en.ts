@@ -50,4 +50,6 @@ export const en = {
   pdfInkDirectSigned:
     'This document has a certificate signature, so the pen does not write right away. To write, tap [Edit].',
   pdfInkHandHighlighterHint: 'Kept on this device',
+  pdfInkSaveSkipped:
+    'Some handwriting, text box or margin changes on page {pages} could not be saved.',
 } as const satisfies Record<keyof typeof zh, string>

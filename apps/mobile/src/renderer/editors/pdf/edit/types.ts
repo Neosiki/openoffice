@@ -25,8 +25,9 @@ export type PdfFeatureId = 'annot' | 'draw' | 'sign' | 'form' | 'text' | 'pages'
 
 /**
  * The tools of the handwriting bar (spec S3, the approved layout in docs/plans/mobile-pdf-ink.md):
- * [Pen] (the pen slots and the pen menu's shapes), [Hand highlighter], [Text highlighter]
- * (`highlighter`, the markup tool of decision 0229), [Eraser], [Lasso], [Text box] and [Sign].
+ * [Pen] (the pen slots, and [Shapes]: the pen drawing a shape), [Hand highlighter],
+ * [Text highlighter] (`highlighter`, the markup tool of decision 0229), [Eraser], [Lasso],
+ * [Text box] and [Sign].
  * Where each sits in the bar is features/ink/barLayout.ts.
  */
 export type PdfToolId =

@@ -50,4 +50,6 @@ export const nl = {
   pdfInkDirectSigned:
     'Dit document heeft een certificaathandtekening, dus de pen schrijft niet meteen. Tik op [Bewerken] om te schrijven.',
   pdfInkHandHighlighterHint: 'Wordt op dit apparaat bewaard',
+  pdfInkSaveSkipped:
+    'Sommige wijzigingen in handschrift, tekstvakken of marges op pagina {pages} konden niet worden opgeslagen.',
 } as const satisfies Record<keyof typeof zh, string>

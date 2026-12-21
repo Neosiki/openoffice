@@ -50,4 +50,6 @@ export const pl = {
   pdfInkDirectSigned:
     'Ten dokument ma podpis certyfikatem, więc pióro nie pisze od razu. Aby pisać, stuknij [Edytuj].',
   pdfInkHandHighlighterHint: 'Zapamiętane na tym urządzeniu',
+  pdfInkSaveSkipped:
+    'Nie udało się zapisać części zmian pisma odręcznego, pól tekstowych lub marginesów na stronie {pages}.',
 } as const satisfies Record<keyof typeof zh, string>

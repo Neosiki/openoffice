@@ -2,8 +2,8 @@
 // it is held the pen is the eraser, whatever tool is chosen, and let go the tool works again. The
 // pens and the hand highlighter switch inside their own writing surface (layer/InkWriteLayer.tsx,
 // which also follows a button pressed in the middle of a stroke); [Eraser] erases anyway. For
-// every other tool (lasso, text box, text highlighter, sign, a shape of the pen menu) this path
-// takes the press before the tool's own layer sees it: a window listener in the capture phase
+// every other tool (lasso, text box, text highlighter, sign, the pen drawing a [Shapes] shape)
+// this path takes the press before the tool's own layer sees it: a window listener in the capture phase
 // catches a pen press with the eraser signal on a page, keeps the whole press (moves, release
 // and the click after it) from the tool, and erases with the eraser tool's eraser and choices.
 // Each page carries an empty anchor so the listener knows the page under the pen.

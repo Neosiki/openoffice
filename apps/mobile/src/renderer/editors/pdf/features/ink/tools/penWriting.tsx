@@ -1,7 +1,7 @@
 // Ink tool module "penWriting": [Pen] with the chosen slot (spec S5). The slot's pen writes on the
 // ink layer (features/ink/layer): the fountain pen follows pressure, the ballpoint keeps one
 // width, tremor smoothing at the pen menu's strength, a tap leaves a dot, and a stroke held still
-// at its end snaps to a shape while "shape snap" is on. A shape picked in the pen menu is still
+// at its end snaps to a shape while "shape snap" is on. A shape picked with the bar's [Shapes] is
 // drawn once by the shape layer (features/draw/DrawPageLayer.tsx), then the pen writes again.
 import type { PdfFeatureContext } from '../../../edit/types'
 import { useInkWriting } from '../layer/useInkWriting'

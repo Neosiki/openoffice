@@ -50,4 +50,5 @@ export const vi = {
   pdfInkDirectSigned:
     'Tài liệu này có chữ ký chứng thư số nên bút không viết ngay. Để viết, hãy chạm [Chỉnh sửa].',
   pdfInkHandHighlighterHint: 'Được ghi nhớ trên thiết bị này',
+  pdfInkSaveSkipped: 'Không thể lưu một số thay đổi nét viết, hộp văn bản hoặc lề ở trang {pages}.',
 } as const satisfies Record<keyof typeof zh, string>

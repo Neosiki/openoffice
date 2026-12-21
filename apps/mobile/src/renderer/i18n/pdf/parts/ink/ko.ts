@@ -49,4 +49,5 @@ export const ko = {
   pdfInkDirectHintOk: '알겠어요',
   pdfInkDirectSigned: '인증서로 서명된 문서라 펜으로 바로 쓰지 않습니다. 쓰려면 [편집]을 누르세요.',
   pdfInkHandHighlighterHint: '이 기기에 기억됩니다',
+  pdfInkSaveSkipped: '{pages}쪽에서 바꾼 필기·글상자·여백 일부를 저장하지 못했습니다.',
 } as const satisfies Record<keyof typeof zh, string>

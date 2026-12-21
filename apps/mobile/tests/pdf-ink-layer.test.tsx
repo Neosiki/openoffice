@@ -754,6 +754,22 @@ describe('saved strokes', () => {
     expect(store.get(6)).toEqual([])
   })
 
+  it('reads a file locked by an owner password alone with the empty password', async () => {
+    const read = vi.fn(async () => [])
+    const plain = (encrypted: boolean, password: string | null) =>
+      ({
+        originalBytes: new Uint8Array([1]),
+        encrypted,
+        password,
+        pages: [{}],
+      }) as unknown as PdfOpenedDocument
+    createSavedInkStore(plain(true, null), read).request([0])
+    createSavedInkStore(plain(true, 'secret'), read).request([0])
+    createSavedInkStore(plain(false, null), read).request([0])
+    await Promise.resolve()
+    expect(read.mock.calls.map((call) => (call as unknown[])[2])).toEqual(['', 'secret', undefined])
+  })
+
   it('draws a saved stroke moved in place on its page (PDF.js leaves it out)', async () => {
     const bytes = await pdfWithSavedInk()
     const [page] = await createInThreadPdfEngine().readSavedAnnots(bytes.slice(), [0])

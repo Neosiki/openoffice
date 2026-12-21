@@ -51,4 +51,6 @@ export const id = {
   pdfInkDirectSigned:
     'Dokumen ini memiliki tanda tangan sertifikat, jadi pena tidak langsung menulis. Untuk menulis, ketuk [Edit].',
   pdfInkHandHighlighterHint: 'Disimpan di perangkat ini',
+  pdfInkSaveSkipped:
+    'Sebagian perubahan tulisan tangan, kotak teks, atau margin di halaman {pages} tidak dapat disimpan.',
 } as const satisfies Record<keyof typeof zh, string>

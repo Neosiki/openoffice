@@ -181,10 +181,12 @@ async function startDoc(bytes: Uint8Array) {
 
 const roots: { root: Root; host: HTMLElement }[] = []
 let currentMode: 'view' | 'edit' = 'view'
+let setHarnessMode: (mode: 'view' | 'edit') => void = () => {}
 
 function Harness({ doc, canEdit }: { doc: PdfEditDocument; canEdit: boolean }) {
   const [mode, setMode] = useState<'view' | 'edit'>('view')
   currentMode = mode
+  setHarnessMode = setMode
   const Workspace = doc.Workspace
   return (
     <Workspace
@@ -327,6 +329,38 @@ describe('a pen in view mode', () => {
     expect(path[1]!).toBeCloseTo(200, 0)
     expect(path.at(-2)!).toBeCloseTo(200, 0)
     expect(path.at(-1)!).toBeCloseTo(190, 0)
+  })
+
+  it('writes strokes again after edit mode was left with a shape picked', async () => {
+    const { doc, edit } = await startDoc(await pdf())
+    mountView(doc)
+    await settle()
+    const write = (id: number, from: [number, number]) => {
+      pointer(page0(), 'pointerdown', id, 'pen', from, 0.4)
+      for (let i = 1; i <= 4; i++)
+        pointer(page0(), 'pointermove', id, 'pen', [from[0] + 25 * i, from[1] + 5 * i], 0.5)
+      pointer(page0(), 'pointerup', id, 'pen', [from[0] + 100, from[1] + 20], 0.5)
+    }
+    write(1, [40, 300])
+    await settle()
+    expect(currentMode).toBe('edit')
+    expect(inks(edit)).toHaveLength(1)
+    // [Shapes] picked, then edit mode left without drawing it ([Done])
+    const shapes = () => q('pdf-ink-shapes')
+    if (!shapes()) act(() => q('pdf-ink-expand')!.click())
+    act(() => shapes()!.click())
+    // the bar folds after a pick: open it again to see [Shapes] on
+    if (!shapes()) act(() => q('pdf-ink-expand')!.click())
+    expect(shapes()!.getAttribute('aria-pressed')).toBe('true')
+    act(() => setHarnessMode('view'))
+    await settle()
+    // the pen from view mode writes a stroke again, its first stroke whole
+    write(2, [40, 200])
+    await settle()
+    expect(currentMode).toBe('edit')
+    const written = inks(edit)
+    expect(written).toHaveLength(2)
+    expect(written[1]!.kind).toBe('ink')
   })
 
   it('writes with the last writing tool and leaves a dot for a tap', async () => {

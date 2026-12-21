@@ -51,4 +51,6 @@ export const fr = {
   pdfInkDirectSigned:
     'Ce document porte une signature par certificat : le stylet n’écrit pas directement. Pour écrire, touchez [Modifier].',
   pdfInkHandHighlighterHint: 'Conservé sur cet appareil',
+  pdfInkSaveSkipped:
+    'Certaines modifications d’écriture, de zones de texte ou de marges de la page {pages} n’ont pas pu être enregistrées.',
 } as const satisfies Record<keyof typeof zh, string>

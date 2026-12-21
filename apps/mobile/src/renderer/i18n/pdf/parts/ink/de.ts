@@ -51,4 +51,6 @@ export const de = {
   pdfInkDirectSigned:
     'Dieses Dokument ist mit einem Zertifikat signiert, daher schreibt der Stift nicht sofort. Tippen Sie zum Schreiben auf [Bearbeiten].',
   pdfInkHandHighlighterHint: 'Wird auf diesem Gerät gespeichert',
+  pdfInkSaveSkipped:
+    'Einige Änderungen an Handschrift, Textfeldern oder Rändern auf Seite {pages} konnten nicht gespeichert werden.',
 } as const satisfies Record<keyof typeof zh, string>

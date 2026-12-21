@@ -2,6 +2,7 @@
 // file through the engine worker's `readSavedAnnots` (T9). Only pages someone asks for are read,
 // in one batch: the pages in the render window and their neighbours. One store per opened
 // document object, so a save's reload (a new document object) reads the written file again.
+import { documentReadPassword } from '../../../edit/readPassword'
 import type { PdfEngine } from '../../../engine'
 import type { PdfOpenedDocument } from '../../../view'
 import type { SavedEditableAnnot } from '../../../../../../../../pdf/src/shared/saved-annots'
@@ -34,7 +35,7 @@ export function savedInkStoreFor(model: PdfOpenedDocument, engine: () => PdfEngi
 }
 
 export function createSavedInkStore(
-  model: Pick<PdfOpenedDocument, 'originalBytes' | 'password' | 'pages'>,
+  model: Pick<PdfOpenedDocument, 'originalBytes' | 'encrypted' | 'password' | 'pages'>,
   read: ReadSaved,
 ): SavedInkStore {
   const pages = new Map<number, readonly SavedEditableAnnot[]>()
@@ -55,7 +56,7 @@ export function createSavedInkStore(
     const list = queued.sort((a, b) => a - b)
     queued = []
     if (list.length === 0) return
-    void read(model.originalBytes, list, model.password ?? undefined)
+    void read(model.originalBytes, list, documentReadPassword(model))
       .then((answer) => settle(list, new Map(answer.map((p) => [p.pageIndex, p.annots]))))
       // an unreadable file offers nothing to pick; the pages are not asked again
       .catch(() => settle(list, new Map()))

@@ -1,6 +1,6 @@
 // The shape layer of one page: shows the page's pending shapes (pen strokes are painted by the
 // ink layer's canvas, features/ink/layer), and while a tool module hands it the page
-// (`legacyDraw`: the pen menu's shape, the eraser until T13) it turns pointers into drawings (or
+// (`legacyDraw`: the shape of the bar's [Shapes]) it turns pointers into drawings (or
 // erases them) by the pen/finger rule of penInput.ts.
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { pdfToView, viewToPdf } from '../../../../../../../pdf/src/renderer/annotations'

@@ -7,7 +7,7 @@
 // PC rules drop a click-and-release of a shape (boxes under 3 units, lines under 4
 // units). Ink differs from the PC on purpose: a tap is kept as a dot (spec S4 "dots").
 // The pens themselves write on the ink layer (features/ink/layer); this builder serves
-// the pen menu's shapes.
+// the bar's [Shapes].
 import { pdfToView } from '../../../../../../../pdf/src/renderer/annotations'
 import type { PageGeom } from '../../../../../../../pdf/src/renderer/annotations'
 import type { LocalDrawing } from '../../../../../../../pdf/src/renderer/DrawLayer'

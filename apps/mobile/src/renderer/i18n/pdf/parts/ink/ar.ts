@@ -49,4 +49,5 @@ export const ar = {
   pdfInkDirectHintOk: 'حسنًا',
   pdfInkDirectSigned: 'هذا المستند موقّع بشهادة، لذا لا يكتب القلم مباشرة. للكتابة، اضغط [تحرير].',
   pdfInkHandHighlighterHint: 'يُحفظ على هذا الجهاز',
+  pdfInkSaveSkipped: 'تعذّر حفظ بعض تغييرات الكتابة أو مربعات النص أو الهوامش في الصفحة {pages}.',
 } as const satisfies Record<keyof typeof zh, string>

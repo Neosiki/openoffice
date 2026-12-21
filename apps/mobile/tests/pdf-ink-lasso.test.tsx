@@ -813,6 +813,32 @@ describe('the lasso on the page', () => {
     expect(q('pdf-ink-lasso-frame-0')).not.toBeNull()
   }, 60_000)
 
+  it('keeps the clipboard when a cut is refused', async () => {
+    const { doc, edit } = await startDoc(1)
+    mountWorkspace(doc)
+    add(edit, pen([[50, 400, 150, 400]]))
+    click('pdf-tool-lasso')
+    await settle()
+    const layer = q('pdf-ink-lasso-layer-0')!
+    const loop: [number, number][] = [
+      [-5, -5],
+      [2000, -5],
+      [2000, 2000],
+      [-5, 2000],
+      [-5, -5],
+    ]
+    pointer(layer, 'pointerdown', 1, 'pen', ...loop[0]!)
+    for (const p of loop.slice(1)) pointer(layer, 'pointermove', 1, 'pen', ...p)
+    pointer(layer, 'pointerup', 1, 'pen', ...loop.at(-1)!)
+    expect(q('pdf-ink-lasso-menu')).not.toBeNull()
+    vi.spyOn(edit.services, 'dispatch').mockReturnValue({
+      failures: [{ index: 0, error: 'locked' }],
+    } as never)
+    click('pdf-ink-lasso-cut')
+    expect(drawings(edit)).toHaveLength(1)
+    expect(lassoClipboard.get()).toBeNull()
+  }, 60_000)
+
   it('says by the bar what the lasso does until something is picked (no toast)', async () => {
     const { doc, edit, fake } = await startDoc(1)
     mountWorkspace(doc)
