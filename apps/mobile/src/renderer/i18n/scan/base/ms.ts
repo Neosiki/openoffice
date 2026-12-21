@@ -67,8 +67,6 @@ export const ms = {
   scanZipShareAll: 'Kongsi semua sebagai ZIP',
   scanZipSaveAll: 'Simpan semua sebagai ZIP',
   scanClose: 'Tutup',
-  scanDiscardConfirm: 'Hasil imbasan yang belum disimpan akan dibuang.',
-  scanDiscardClose: 'Buang',
   scanSavedToast: 'Disimpan.',
   scanErrNoText: 'Tiada teks ditemui dalam imbasan ini.',
   scanErrFailed: 'Tidak dapat mencipta fail imbasan.',

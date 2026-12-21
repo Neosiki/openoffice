@@ -67,8 +67,6 @@ export const cs = {
   scanZipShareAll: 'Sdílet vše jako ZIP',
   scanZipSaveAll: 'Uložit vše jako ZIP',
   scanClose: 'Zavřít',
-  scanDiscardConfirm: 'Neuložené výsledky skenování budou zahozeny.',
-  scanDiscardClose: 'Zahodit',
   scanSavedToast: 'Uloženo.',
   scanErrNoText: 'V tomto skenu nebyl nalezen žádný text.',
   scanErrFailed: 'Soubor skenu se nepodařilo vytvořit.',

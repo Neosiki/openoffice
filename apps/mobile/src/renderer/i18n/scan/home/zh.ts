@@ -19,4 +19,5 @@ export const zh = {
   scanStorageDeleteAllAria: '删除全部进行中的扫描',
   scanStorageDeleteAllTitle: '要删除全部进行中的扫描吗？',
   scanStorageDeleteAllBody: '将永久删除 {count} 组已保存的扫描（{size}）。此操作无法撤销。',
+  scanShortcutDisabledToast: '请在设置中开启 PDF 工具以使用文档扫描。',
 } as const

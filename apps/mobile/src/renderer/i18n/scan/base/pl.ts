@@ -67,8 +67,6 @@ export const pl = {
   scanZipShareAll: 'Udostępnij wszystko jako ZIP',
   scanZipSaveAll: 'Zapisz wszystko jako ZIP',
   scanClose: 'Zamknij',
-  scanDiscardConfirm: 'Niezapisane wyniki skanowania zostaną utracone.',
-  scanDiscardClose: 'Odrzuć',
   scanSavedToast: 'Zapisano.',
   scanErrNoText: 'Nie znaleziono tekstu w tym skanie.',
   scanErrFailed: 'Nie udało się utworzyć pliku skanu.',

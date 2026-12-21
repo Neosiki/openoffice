@@ -67,8 +67,6 @@ export const de = {
   scanZipShareAll: 'Alle als ZIP teilen',
   scanZipSaveAll: 'Alle als ZIP speichern',
   scanClose: 'Schließen',
-  scanDiscardConfirm: 'Nicht gespeicherte Scan-Ergebnisse gehen verloren.',
-  scanDiscardClose: 'Verwerfen',
   scanSavedToast: 'Gespeichert.',
   scanErrNoText: 'In diesem Scan wurde kein Text gefunden.',
   scanErrFailed: 'Die Scan-Datei konnte nicht erstellt werden.',

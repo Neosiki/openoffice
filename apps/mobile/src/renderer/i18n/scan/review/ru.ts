@@ -15,7 +15,6 @@ export const ru = {
   scanBatchRotate: 'Повернуть на 90°',
   scanBatchLook: 'Вид',
   scanBatchDelete: 'Удалить',
-  scanDragReorderHint: 'Перетащите для изменения порядка',
   scanEditPage: 'Увеличить и изменить',
   scanEditorTitle: 'Страница {n} из {total}',
   scanEditorReset: 'Сбросить',

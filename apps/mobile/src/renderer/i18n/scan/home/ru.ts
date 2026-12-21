@@ -23,4 +23,6 @@ export const ru = {
   scanStorageDeleteAllTitle: 'Удалить все незавершённые сканы?',
   scanStorageDeleteAllBody:
     'Навсегда удалит {count} сохранённых наборов сканов ({size}). Это действие нельзя отменить.',
+  scanShortcutDisabledToast:
+    'Включите «Инструменты PDF» в настройках, чтобы сканировать документы.',
 } as const satisfies Record<keyof typeof zh, string>

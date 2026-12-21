@@ -66,8 +66,6 @@ export const ja = {
   scanZipShareAll: 'ZIP にまとめて共有',
   scanZipSaveAll: 'ZIP にまとめて保存',
   scanClose: '閉じる',
-  scanDiscardConfirm: '保存していないスキャン結果は破棄されます。',
-  scanDiscardClose: '破棄',
   scanSavedToast: '保存しました。',
   scanErrNoText: 'このスキャンから文字を検出できませんでした。',
   scanErrFailed: 'スキャンファイルを作成できませんでした。',

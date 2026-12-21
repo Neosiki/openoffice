@@ -24,4 +24,5 @@ export const fr = {
   scanStorageDeleteAllTitle: 'Supprimer toutes les numérisations en cours ?',
   scanStorageDeleteAllBody:
     'Supprime définitivement {count} lots enregistrés ({size}). Cette action est irréversible.',
+  scanShortcutDisabledToast: 'Activez Outils PDF dans les paramètres pour numériser des documents.',
 } as const satisfies Record<keyof typeof zh, string>

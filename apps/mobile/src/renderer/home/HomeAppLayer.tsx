@@ -200,16 +200,24 @@ export function HomeAppLayer({
   const [shortcutScanOpen, setShortcutScanOpen] = useState(false)
   const isEditorOnRef = useRef(isEditorOn)
   isEditorOnRef.current = isEditorOn
+  const tRef = useRef(t)
+  tRef.current = t
   useEffect(() => {
+    if (!loaded) return
     const consumeShortcut = () => {
       const action = takePendingShortcut()
-      if (action === 'scan' && isEditorOnRef.current(PDF_TOOLS_ID) && !isAnyScanFlowOpen()) {
+      if (action !== 'scan') return
+      if (!isEditorOnRef.current(PDF_TOOLS_ID)) {
+        hostRef.current.showToast(tRef.current('scanShortcutDisabledToast'))
+        return
+      }
+      if (!isAnyScanFlowOpen()) {
         setShortcutScanOpen(true)
       }
     }
     consumeShortcut()
     return subscribeIncomingShortcut(consumeShortcut)
-  }, [])
+  }, [loaded])
 
   // --- first run (spec 3.13) --------------------------------------------------------------
   // closed in this run even if saving fails; opens again when Help sets the field back to false

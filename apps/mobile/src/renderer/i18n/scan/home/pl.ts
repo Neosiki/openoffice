@@ -23,4 +23,5 @@ export const pl = {
   scanStorageDeleteAllTitle: 'Usunąć wszystkie skany w toku?',
   scanStorageDeleteAllBody:
     'Trwale usunie {count} zapisanych pakietów skanów ({size}). Tej operacji nie można cofnąć.',
+  scanShortcutDisabledToast: 'Włącz Narzędzia PDF w Ustawieniach, aby skanować dokumenty.',
 } as const satisfies Record<keyof typeof zh, string>

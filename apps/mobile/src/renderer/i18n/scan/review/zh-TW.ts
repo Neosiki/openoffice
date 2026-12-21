@@ -14,7 +14,6 @@ export const zhTW = {
   scanBatchRotate: '旋轉 90°',
   scanBatchLook: '外觀樣式',
   scanBatchDelete: '刪除',
-  scanDragReorderHint: '拖曳以調整順序',
   scanEditPage: '檢視大圖與編輯',
   scanEditorTitle: '第 {n} / {total} 頁',
   scanEditorReset: '恢復預設',

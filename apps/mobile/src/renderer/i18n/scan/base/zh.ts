@@ -59,8 +59,6 @@ export const zh = {
   scanZipShareAll: '打包为 ZIP 分享全部',
   scanZipSaveAll: '打包为 ZIP 保存全部',
   scanClose: '关闭',
-  scanDiscardConfirm: '未保存的扫描结果将会丢失。',
-  scanDiscardClose: '放弃',
   scanSavedToast: '已保存。',
   scanErrNoText: '未在此扫描中识别到文字。',
   scanErrFailed: '无法生成扫描文件。',

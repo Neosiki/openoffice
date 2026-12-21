@@ -66,8 +66,6 @@ export const hi = {
   scanZipShareAll: 'सभी को ZIP के रूप में साझा करें',
   scanZipSaveAll: 'सभी को ZIP के रूप में सहेजें',
   scanClose: 'बंद करें',
-  scanDiscardConfirm: 'बिना सहेजे स्कैन परिणाम हटा दिए जाएंगे।',
-  scanDiscardClose: 'छोड़ें',
   scanSavedToast: 'सहेजा गया।',
   scanErrNoText: 'इस स्कैन में कोई टेक्स्ट नहीं मिला।',
   scanErrFailed: 'स्कैन फ़ाइल नहीं बनाई जा सकी।',

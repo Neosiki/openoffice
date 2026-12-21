@@ -24,4 +24,6 @@ export const de = {
   scanStorageDeleteAllTitle: 'Alle laufenden Scans löschen?',
   scanStorageDeleteAllBody:
     'Löscht {count} gespeicherte Scan-Stapel ({size}) dauerhaft. Dies kann nicht rückgängig gemacht werden.',
+  scanShortcutDisabledToast:
+    'Aktiviere PDF-Werkzeuge in den Einstellungen, um Dokumente zu scannen.',
 } as const satisfies Record<keyof typeof zh, string>

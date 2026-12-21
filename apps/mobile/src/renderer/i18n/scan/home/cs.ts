@@ -23,4 +23,6 @@ export const cs = {
   scanStorageDeleteAllTitle: 'Smazat všechny rozpracované skeny?',
   scanStorageDeleteAllBody:
     'Trvale smaže {count} uložených sad skenů ({size}). Tuto akci nelze vrátit zpět.',
+  scanShortcutDisabledToast:
+    'Chcete-li používat skenování dokumentů, zapněte v Nastavení Nástroje PDF.',
 } as const satisfies Record<keyof typeof zh, string>

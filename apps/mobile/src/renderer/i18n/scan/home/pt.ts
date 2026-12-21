@@ -23,4 +23,6 @@ export const pt = {
   scanStorageDeleteAllTitle: 'Excluir todas as digitalizações em andamento?',
   scanStorageDeleteAllBody:
     'Exclui permanentemente {count} lotes salvos ({size}). Esta ação não pode ser desfeita.',
+  scanShortcutDisabledToast:
+    'Ative Ferramentas de PDF em Configurações para digitalizar documentos.',
 } as const satisfies Record<keyof typeof zh, string>

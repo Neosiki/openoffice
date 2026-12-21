@@ -13,7 +13,6 @@ export const zh = {
   scanBatchRotate: '旋转 90°',
   scanBatchLook: '外观样式',
   scanBatchDelete: '删除',
-  scanDragReorderHint: '拖动以调整顺序',
   scanEditPage: '查看大图和编辑',
   scanEditorTitle: '第 {n} / {total} 页',
   scanEditorReset: '恢复默认',

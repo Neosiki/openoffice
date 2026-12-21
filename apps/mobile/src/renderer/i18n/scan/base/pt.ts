@@ -67,8 +67,6 @@ export const pt = {
   scanZipShareAll: 'Compartilhar tudo em ZIP',
   scanZipSaveAll: 'Salvar tudo em ZIP',
   scanClose: 'Fechar',
-  scanDiscardConfirm: 'Os resultados não salvos serão descartados.',
-  scanDiscardClose: 'Descartar',
   scanSavedToast: 'Salvo.',
   scanErrNoText: 'Nenhum texto foi encontrado nesta digitalização.',
   scanErrFailed: 'Não foi possível criar o arquivo digitalizado.',

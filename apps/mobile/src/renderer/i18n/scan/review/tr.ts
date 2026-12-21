@@ -14,7 +14,6 @@ export const tr = {
   scanBatchRotate: '90° döndür',
   scanBatchLook: 'Görünüm',
   scanBatchDelete: 'Sil',
-  scanDragReorderHint: 'Sıralamak için sürükleyin',
   scanEditPage: 'Büyüt ve düzenle',
   scanEditorTitle: 'Sayfa {n} / {total}',
   scanEditorReset: 'Sıfırla',

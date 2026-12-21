@@ -61,8 +61,6 @@ export const zhTW = {
   scanZipShareAll: '打包成 ZIP 全部共分享',
   scanZipSaveAll: '打包成 ZIP 全部儲存',
   scanClose: '關閉',
-  scanDiscardConfirm: '未儲存的掃描結果將會遺失。',
-  scanDiscardClose: '捨棄',
   scanSavedToast: '已儲存。',
   scanErrNoText: '此掃描中找不到任何文字。',
   scanErrFailed: '無法建立掃描檔案。',

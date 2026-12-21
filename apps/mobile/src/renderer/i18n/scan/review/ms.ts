@@ -15,7 +15,6 @@ export const ms = {
   scanBatchRotate: 'Putar 90°',
   scanBatchLook: 'Paparan',
   scanBatchDelete: 'Padam',
-  scanDragReorderHint: 'Seret untuk susun semula',
   scanEditPage: 'Besarkan dan sunting',
   scanEditorTitle: 'Halaman {n} daripada {total}',
   scanEditorReset: 'Tetapkan semula',
