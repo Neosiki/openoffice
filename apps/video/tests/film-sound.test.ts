@@ -5,6 +5,7 @@ import {
   FADE_OUT,
   MUSIC_LEVEL,
   SEAM_FADE,
+  canHoldSpeech,
   dipMusic,
   followMusic,
   holdMusic,
@@ -33,6 +34,7 @@ interface Track {
   captions?: { src: string; kind: string }
   locked?: boolean
   muted?: boolean
+  hidden?: boolean
 }
 interface Value {
   stage: { w: number; h: number }
@@ -366,16 +368,35 @@ describe('following the length of the film', () => {
     expect(followMusic(value).tracks).toHaveLength(3)
   })
 
-  it('leaves a locked track as it is', () => {
+  it('leaves a song on a locked track as it is, but for cutting it at the end of the picture', () => {
     const value = fitted()
     value.tracks.at(-1)!.locked = true
-    value.tracks[1]!.clips.pop()
     expect(followMusic(value)).toEqual(value)
-    expect(musicGroups(value)[0]).toMatchObject({
+    value.tracks[1]!.clips.pop()
+    const after = followMusic(value)
+    expect(shape(after)).toEqual([{ at: 0, time: [0, 20], fade: [FADE_IN, FADE_OUT] }])
+    expect(after.tracks.at(-1)!.locked).toBe(true)
+    expect(musicGroups(after)[0]).toMatchObject({
       follows: false,
       dips: false,
       stoppedBy: ['locked'],
     })
+    // nothing else is done to it: its dips stay as they were, and it is steady from then on
+    expect(followMusic(after)).toEqual(after)
+    expect(dipMusic(after, [[1, 3]])).toEqual(after)
+  })
+
+  it('never lets a song on a locked track reach past the picture when another goes in', () => {
+    const value = fitted()
+    value.tracks.at(-1)!.locked = true
+    value.tracks[1]!.clips.pop()
+    const { value: added } = add(value, { playhead: 0, fileLength: 300 })
+    const locked = added.tracks.find((t) => t.locked)!
+    expect(locked.clips.map((c) => c.time)).toEqual([[0, 20]])
+    expect(musicGroups(added).map((g: { stoppedBy: string[] }) => g.stoppedBy)).toEqual([
+      ['locked'],
+      [],
+    ])
   })
 })
 
@@ -546,6 +567,53 @@ describe('where people speak', () => {
       [3, 4],
       [10.5, 11.5],
     ])
+  })
+
+  it('hears every kind of video and sound, and never a muted clip, a hidden track or an effect', () => {
+    const value = film([10], false)
+    const sound = (id: string, src: string, extra: Partial<Clip> = {}): Track => ({
+      clips: [{ id, src, time: [0, 10], ...extra }],
+    })
+    value.tracks.push(
+      sound('old', 'assets/old.ogv'),
+      sound('mac', 'assets/mac.aif'),
+      sound('hushed', 'assets/hushed.wav', { muted: true }),
+      { ...sound('hid', 'assets/hid.wav'), hidden: true },
+      sound('fx', 'assets/whoosh.ogg'),
+      sound('zero', 'assets/zero.wav', { volume: 0 }),
+    )
+    const heard = Object.fromEntries(
+      ['old.ogv', 'mac.aif', 'hushed.wav', 'hid.wav', 'whoosh.ogg', 'zero.wav'].map((name, i) => [
+        `assets/${name}`,
+        [[i, i + 0.5]],
+      ]),
+    )
+    expect(spokenInFilm(value, heard)).toEqual([
+      [0, 0.5],
+      [1, 1.5],
+    ])
+  })
+
+  it('is one rule of which clips can hold speech', () => {
+    const can = (clip: Partial<Clip>, track: Partial<Track> = {}) =>
+      canHoldSpeech({ id: 'c', src: 'assets/talk.mp4', ...clip }, { clips: [], ...track })
+    expect(can({})).toBe(true)
+    expect(can({ src: 'assets/talk.m4a' })).toBe(true)
+    expect(can({ src: 'assets/old.ogv' })).toBe(true)
+    expect(can({ src: 'assets/photo.png' })).toBe(false)
+    expect(can({ src: 'assets/page.html' })).toBe(false)
+    expect(can({ src: 'assets/notes.txt' })).toBe(false)
+    expect(can({ disabled: true })).toBe(false)
+    expect(can({ muted: true })).toBe(false)
+    expect(can({ volume: 0 })).toBe(false)
+    expect(can({ volume: 0.2 })).toBe(true)
+    expect(can({}, { muted: true })).toBe(false)
+    expect(can({}, { hidden: true })).toBe(false)
+    expect(can({}, { captions: { src: 'c.vtt', kind: 'captions' } })).toBe(false)
+    expect(can({}, { locked: true })).toBe(true)
+    expect(can({ src: 'assets/whoosh.ogg' })).toBe(false)
+    expect(can({ src: 'assets/city-sunshine.ogg' })).toBe(false)
+    expect(can({ attrs: { 'data-ieum-music': '1' } })).toBe(false)
   })
 
   it('never hears the managed music', () => {

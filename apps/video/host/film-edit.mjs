@@ -12,6 +12,7 @@ import { applyFilmOps, filmTable } from './film-ops.mjs'
 import { soundsAsked } from './film-sounds.mjs'
 import { TITLE_ITEM } from './film-titles.mjs'
 import { readWaits } from './music-fit.mjs'
+import { srcFile } from './speech.mjs'
 
 const CAPTIONS = 'captions.vtt'
 /** how many steps can be taken back */
@@ -177,29 +178,65 @@ export function createFilmEditor({
 
   /**
    * The app's sounds the ops name, taken into the project as the kit's library takes one (a song fetched first):
-   * library id -> the project's file, null when it could not be had.
+   * library id -> the project's file, null when it could not be had. `made`: the files this put there, which were
+   * not there before (the kit reuses a file that is the same).
    */
-  async function takeSounds(k, path, ops) {
+  async function takeSounds(k, path, asked, made) {
     const taken = new Map()
-    for (const id of soundsAsked(ops)) {
+    for (const id of asked) {
       const got = await k.takeSaved(path, `${BUILT_IN}/${id}`).catch(() => null)
       taken.set(id, typeof got?.path === 'string' ? got.path : null)
+      if (typeof got?.path === 'string' && got.reused === false) made.push(got.path)
     }
     return taken
   }
 
+  /** what a step that was refused took in, taken away again; a file the film names by now is left */
+  async function untake(k, path, made) {
+    if (!made.length) return
+    const film = (await k.readProjectFilm(path).catch(() => null))?.value
+    const named = new Set((film?.tracks ?? []).flatMap((t) => t.clips.map((c) => c.src)))
+    for (const file of made) {
+      const at = srcFile(path, file)
+      if (at && !named.has(file)) await rm(at, { force: true }).catch(() => {})
+    }
+  }
+
   async function apply({ path, ops: asked, seen }) {
     const ops = await withColors(path, asked)
-    const taken = await takeSounds(await load(), path, ops)
     const { k, before, src, vtt, state } = await open(path)
+    state.playhead = playheadOf(seen, state.fps)
+    const sounds = soundsAsked(ops)
+    // the ops tried first as if every sound were had, on a copy: ops refused for another reason take nothing in,
+    // and fetch no song
+    if (sounds.length) {
+      const trial = {
+        ...state,
+        value: structuredClone(state.value),
+        cues: state.cues && structuredClone(state.cues),
+        media: new Map(state.media),
+        taken: new Map(sounds.map((id) => [id, `assets/${id.split('/').pop()}`])),
+      }
+      const tried = applyFilmOps(trial, ops, {
+        ...k,
+        layMusic: lay ? (value, args) => lay(path, value, args) : undefined,
+      })
+      if (!tried.ok) return { ok: false, results: tried.results }
+    }
+    const made = []
+    const taken = await takeSounds(k, path, sounds, made)
     // a sound just taken in is among the media, however many files the project has
-    for (const file of taken.values()) {
-      if (!file || state.media.has(file)) continue
-      const facts = await k.mediaFacts(join(path, decodeURI(file)))
-      state.media.set(file, { kind: k.clipKind(file), ...(facts ?? {}) })
+    try {
+      for (const file of taken.values()) {
+        if (!file || state.media.has(file)) continue
+        const facts = await k.mediaFacts(join(path, decodeURI(file)))
+        state.media.set(file, { kind: k.clipKind(file), ...(facts ?? {}) })
+      }
+    } catch (error) {
+      await untake(k, path, made)
+      throw error
     }
     state.taken = taken
-    state.playhead = playheadOf(seen, state.fps)
     const plain = new Map((state.cues ?? []).map((c) => [c.label, c.text]))
     const waits = []
     const layMusic = lay
@@ -210,7 +247,10 @@ export function createFilmEditor({
         }
       : undefined
     const done = applyFilmOps(state, ops, { ...k, layMusic })
-    if (!done.ok) return { ok: false, results: done.results }
+    if (!done.ok) {
+      await untake(k, path, made)
+      return { ok: false, results: done.results }
+    }
     // the music follows what the AI did to the picture, in this one step
     state.value = fit(path, before.film, state.value)
     let captionFile = src
@@ -261,6 +301,7 @@ export function createFilmEditor({
         .catch(async (error) => {
           if (ownLines && src) await writeFile(join(path, decodeURI(src)), before.captionText)
           else if (ownLines) await rm(join(path, captionFile), { force: true })
+          await untake(k, path, made)
           throw error
         })
       // captions of what is said move with the cuts: here, as a part of this step, or the
