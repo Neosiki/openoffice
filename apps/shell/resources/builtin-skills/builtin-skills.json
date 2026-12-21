@@ -172,13 +172,24 @@
     "modified": false
   },
   {
+    "name": "drawio-design",
+    "source": "MitchStares/drawio-design",
+    "path": "skills/drawio-design",
+    "commit": "980162d60d5d87c0b67308e0fabfcd3ff7f24b1e",
+    "license": "MIT",
+    "agentOnly": false,
+    "modified": true,
+    "basicBody": "ieumoffice-basic.md"
+  },
+  {
     "name": "diagram",
     "source": "ieumoffice",
     "path": "",
     "commit": "",
     "license": "Apache-2.0",
     "agentOnly": false,
-    "modified": false
+    "modified": false,
+    "fallbackFor": "drawio-design"
   },
   {
     "name": "whiteboard",

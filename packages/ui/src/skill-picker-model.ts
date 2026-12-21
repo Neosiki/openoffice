@@ -220,12 +220,13 @@ export function skillNameBeside(skill: {
 }
 
 /**
- * Editors whose basic AI window has the app's own build tool for a builtin made
- * for that window (`basicReady`): the Hangul editor's `build_document`
- * (decision 0234). There the app does the scripts' work, so the "scripts run
- * only in the agent window" notice would be wrong.
+ * Editors whose basic AI window handles a builtin made for that window
+ * (`basicReady`) without needing external scripts: the Hangul editor's
+ * `build_document` (decision 0234) and the diagram editor's `drawio-design`
+ * guide over `apply_diagram_ops` (decision 0258). There the "scripts run only
+ * in the agent window" notice would be wrong.
  */
-const BASIC_BUILD_EDITORS: ReadonlySet<string> = new Set(['hwp'])
+const BASIC_BUILD_EDITORS: ReadonlySet<string> = new Set(['hwp', 'diagram'])
 
 function scriptsDoneByApp(
   view: Record<string, unknown>,
