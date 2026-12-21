@@ -12,11 +12,15 @@
  *       both back. A film fitted already comes back as it was.
  *   music.lay(root, value, { src, at, kind, fileLength })   sync, inside a step too: puts a song in as the music tab
  *       does (`kind: 'background'` for a sound of the person's the AI is told to lay under the film).
- *       → { value, group } (group null: there is no picture to put it under)
+ *       → { value, group, wait } (group null: there is no picture to put it under). Nothing is kept of it yet: the
+ *       step may still be refused, and a hearing started before it is written would take the song for one gone.
+ *   music.laid(root, waits)   once the step that laid songs is written: what they wait for (`wait` of each lay) is
+ *       kept, and the hearing settles it.
  *   music.settle(root)   hears what songs put in are waiting for, and dips them as a step of their own (see below).
  *   music.dipNow(root, { clips })   the menu's "dip the music while people speak": the songs among `clips`, even
  *       ones stopped by hand, else every song that still dips; asks for the model whatever was said before.
- *       → { kind: 'dipped' | 'unchanged' | 'noMusic' | 'none' | 'declined' | 'off' | 'failed' | 'stopped', reason? }
+ *       → { kind: 'dipped' | 'unchanged' | 'noMusic' | 'none' | 'declined' | 'off' | 'failed' | 'stopped', reason?,
+ *         token?, film? }   (`token`, `film`: the dip's step, when it is 'dipped')
  *
  * What is waited for is kept outside the film, in the project (MUSIC_FILE): a song put in before its speech was
  * heard is `pending` there until it is dipped (`done`), the person said no to the model (`declined`) or hearing
@@ -201,10 +205,16 @@ export function createMusicFitting({
    * else it waits for the hearing (`pending`) and is laid without dips: what was heard of some files would dip it
    * only in part.
    */
-  function put(root, value, { src, at, kind, fileLength }, heard) {
+  function put(root, value, { src, at, kind, fileLength }, heard, { kept = true } = {}) {
     const waits = !allHeard(value, heard)
     const spoken = !waits && heard.size > 0 ? spokenInFilm(value, heard) : undefined
     const done = insertMusic(value, { src, fileLength, playhead: at ?? 0, kind, spoken })
+    // laid by the AI: kept once its step is written (laid)
+    if (!kept) {
+      const wait =
+        done.group === null ? null : { group: done.group, src, state: waits ? 'pending' : 'done' }
+      return { ...done, wait }
+    }
     if (done.group !== null) {
       setWaits(root, (dips) => ({
         ...dips,
@@ -297,7 +307,19 @@ export function createMusicFitting({
   }
 
   function lay(root, value, { src, at = 0, kind = 'library', fileLength }) {
-    return put(root, value, { src, at, kind, fileLength }, heardSoFar(root))
+    return put(root, value, { src, at, kind, fileLength }, heardSoFar(root), { kept: false })
+  }
+
+  /** the waits of songs laid by a step now written, kept; then what they wait for is settled */
+  function laid(root, waits) {
+    const list = (waits ?? []).filter(Boolean)
+    if (list.length) {
+      setWaits(root, (dips) => {
+        for (const { group, src, state } of list) dips[group] = { src, state }
+        return dips
+      })
+    }
+    return settle(root)
   }
 
   /* ── hearing, then a step of its own ───────────────────────────────────── */
@@ -433,8 +455,9 @@ export function createMusicFitting({
       }
       return dips
     })
-    return { kind: done ? 'dipped' : 'unchanged' }
+    // the step's token: the AI's panel takes it back as the page's undo does
+    return done ? { kind: 'dipped', token: done.token, film: done.film } : { kind: 'unchanged' }
   }
 
-  return { fit, lay, settle, dipNow }
+  return { fit, lay, laid, settle, dipNow }
 }

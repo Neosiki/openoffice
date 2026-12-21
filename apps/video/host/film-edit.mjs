@@ -9,7 +9,9 @@ import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { backgroundColor } from './background-color.mjs'
 import { applyFilmOps, filmTable } from './film-ops.mjs'
+import { soundsAsked } from './film-sounds.mjs'
 import { TITLE_ITEM } from './film-titles.mjs'
+import { readWaits } from './music-fit.mjs'
 
 const CAPTIONS = 'captions.vtt'
 /** how many steps can be taken back */
@@ -29,6 +31,17 @@ export function shownClip({ value, cues }, block) {
   return (line !== undefined && cues?.find((cue) => cue.id === line)?.label) || null
 }
 
+/** where the kit's own library is, as `takeSaved` names a thing of it */
+const BUILT_IN = 'openfilm'
+
+/** The playhead in film seconds from what the editor shows (`seen.clock`: hours, minutes, seconds, frames); null: not known. */
+function playheadOf(seen, fps) {
+  const [h, m, s, f] = (seen?.clock ?? []).map(Number)
+  return f === undefined || ![h, m, s, f].every(Number.isFinite)
+    ? null
+    : h * 3600 + m * 60 + s + Math.round((f / fps) * 100) / 100
+}
+
 /** the kit's planner of transitions and filters (vendor/video-kit); without it an AI only has the other ops */
 const EDIT_MODEL = '../../edit-model.mjs'
 /** the kit's files for ordinary video color, by the names a project keeps them under */
@@ -36,8 +49,16 @@ const STANDARD_COLORS = ['in-rec709.ctf', 'out-rec709.ctf']
 
 /**
  * `fit(root, before, value)`: the app's music fitted to a film the AI changed (music-fit.mjs), in the same step.
+ * `lay(root, value, args)`: a song the AI lays, fitted (music-fit.mjs `lay`); `laid(root, waits)`: what the songs
+ * laid wait for, kept and taken up once the step is written. Without them an AI cannot lay music.
  */
-export function createFilmEditor({ fromKit, kitFile, fit = (_root, _before, value) => value }) {
+export function createFilmEditor({
+  fromKit,
+  kitFile,
+  fit = (_root, _before, value) => value,
+  lay = null,
+  laid = () => {},
+}) {
   let kit
   const load = () =>
     (kit ??= Promise.all([
@@ -124,10 +145,8 @@ export function createFilmEditor({ fromKit, kitFile, fit = (_root, _before, valu
 
   async function read({ path, name, seen }) {
     const { k, state } = await open(path)
-    // the editor's clock reads hours, minutes, seconds and frames
-    const [h, m, s, f] = (seen?.clock ?? []).map(Number)
-    const playhead =
-      f === undefined ? null : h * 3600 + m * 60 + s + Math.round((f / state.fps) * 100) / 100
+    state.waits = readWaits(path)
+    const playhead = playheadOf(seen, state.fps)
     const clips = (seen?.clips ?? []).map((block) => shownClip(state, block)).filter(Boolean)
     return { text: filmTable(state, k, { name, seen: seen && { clips, playhead } }) }
   }
@@ -156,11 +175,41 @@ export function createFilmEditor({ fromKit, kitFile, fit = (_root, _before, valu
       }),
     )
 
-  async function apply({ path, ops: asked }) {
+  /**
+   * The app's sounds the ops name, taken into the project as the kit's library takes one (a song fetched first):
+   * library id -> the project's file, null when it could not be had.
+   */
+  async function takeSounds(k, path, ops) {
+    const taken = new Map()
+    for (const id of soundsAsked(ops)) {
+      const got = await k.takeSaved(path, `${BUILT_IN}/${id}`).catch(() => null)
+      taken.set(id, typeof got?.path === 'string' ? got.path : null)
+    }
+    return taken
+  }
+
+  async function apply({ path, ops: asked, seen }) {
     const ops = await withColors(path, asked)
+    const taken = await takeSounds(await load(), path, ops)
     const { k, before, src, vtt, state } = await open(path)
+    // a sound just taken in is among the media, however many files the project has
+    for (const file of taken.values()) {
+      if (!file || state.media.has(file)) continue
+      const facts = await k.mediaFacts(join(path, decodeURI(file)))
+      state.media.set(file, { kind: k.clipKind(file), ...(facts ?? {}) })
+    }
+    state.taken = taken
+    state.playhead = playheadOf(seen, state.fps)
     const plain = new Map((state.cues ?? []).map((c) => [c.label, c.text]))
-    const done = applyFilmOps(state, ops, k)
+    const waits = []
+    const layMusic = lay
+      ? (value, args) => {
+          const done = lay(path, value, args)
+          waits.push(done.wait)
+          return done
+        }
+      : undefined
+    const done = applyFilmOps(state, ops, { ...k, layMusic })
     if (!done.ok) return { ok: false, results: done.results }
     // the music follows what the AI did to the picture, in this one step
     state.value = fit(path, before.film, state.value)
@@ -222,6 +271,9 @@ export function createFilmEditor({ fromKit, kitFile, fit = (_root, _before, valu
       }
     }
     const after = { film: (await k.readProjectFilm(path)).value, captionText }
+    // a song laid waits for the speech to be heard only now that it is in the film: a dip that comes of it is a
+    // step of its own, after this one (and taken back with it: undo)
+    if (waits.length) void laid(path, waits)
     const token = randomUUID()
     steps.set(token, { path, before, after, captionFile })
     if (steps.size > KEPT_STEPS) steps.delete(steps.keys().next().value)
@@ -342,7 +394,32 @@ export function createFilmEditor({ fromKit, kitFile, fit = (_root, _before, valu
     return { token, film: JSON.stringify(film) }
   }
 
-  /** Takes a step back; false when the film is not as that step left it. */
+  /**
+   * The app's own steps written over an AI's step since (a dip once the speech was heard, of a song it laid), each
+   * as it left the film or as its undo did, back to the film the AI's step left: the newest first. Null when the
+   * film is not that, as when the person changed it in between.
+   */
+  function ownOver(token, step, film) {
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+    const all = [...steps.entries()]
+    const later = all.slice(all.findIndex(([t]) => t === token) + 1)
+    const taken = []
+    let now = film
+    for (const [t, own] of later.reverse()) {
+      if (same(now, step.after.film)) break
+      if (!own.back || own.path !== step.path) continue
+      if (same(now, own.undone ?? own.after.film)) {
+        now = own.before.film
+        taken.push(t)
+      }
+    }
+    return same(now, step.after.film) ? taken : null
+  }
+
+  /**
+   * Takes a step back; false when the film is not as that step left it. An AI's step is also taken back over the
+   * app's own steps that came after it alone (ownOver), in one write: those are gone with it.
+   */
   async function undo({ token }) {
     const step = steps.get(token)
     if (!step || step.undone) return { undone: false }
@@ -351,10 +428,12 @@ export function createFilmEditor({ fromKit, kitFile, fit = (_root, _before, valu
     const file = captionFile && join(path, decodeURI(captionFile))
     const now = file ? await readFile(file, 'utf8').catch(() => null) : null
     const same = (await k.readProjectFilm(path)).value
-    if (now !== after.captionText || JSON.stringify(same) !== JSON.stringify(after.film))
-      return { undone: false }
+    const asLeft = JSON.stringify(same) === JSON.stringify(after.film)
+    const over = back ? (asLeft ? [] : null) : ownOver(token, step, same)
+    if (now !== after.captionText || !over) return { undone: false }
+    for (const t of over) steps.delete(t)
     const restored = back ? back(structuredClone(before.film ?? k.EMPTY_FILM)) : before.film
-    if (JSON.stringify(restored) !== JSON.stringify(after.film)) {
+    if (JSON.stringify(restored) !== JSON.stringify(same)) {
       await k.changeProjectFilm(
         path,
         // a film without keyframes says so, or the writer keeps the ones it finds
