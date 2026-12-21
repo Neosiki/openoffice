@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -7,6 +15,7 @@ import {
   applyAndroidConfig,
   applyApplicationAttributes,
   applyIosConfig,
+  hasIosVoice,
 } from '../scripts/apply-native-config.mjs'
 import { productName } from '../../../packages/i18n/src/product'
 
@@ -316,16 +325,27 @@ describe('iOS localized name wiring', () => {
     const pbx = readFileSync(pbxPath, 'utf8')
     expect(pbx).toBe(first)
 
+    // Builds with voice notes also say why the microphone is asked for.
+    const strings = ['InfoPlist.strings', ...(hasIosVoice() ? ['InfoPlist.voice.strings'] : [])]
     expect(readFileSync(join(iosApp, 'ko.lproj', 'InfoPlist.strings'), 'utf8')).toBe(
-      readNative('ios', 'ko.lproj', 'InfoPlist.strings'),
+      strings.map((name) => readNative('ios', 'ko.lproj', name)).join('\n'),
     )
+    // Every language that has something to say in this build, before the ones the project had.
+    const withStrings = readdirSync(join(NATIVE_CONFIG, 'ios'))
+      .filter((name) => name.endsWith('.lproj'))
+      .map((name) => name.slice(0, -'.lproj'.length))
+      .filter((language) =>
+        strings.some((name) => existsSync(join(NATIVE_CONFIG, 'ios', `${language}.lproj`, name))),
+      )
+      .sort()
     const regions = /knownRegions = \(([^)]*)\);/.exec(pbx)?.[1] ?? ''
     expect(
       regions
         .split(',')
-        .map((r) => r.trim())
+        // Names like zh-Hans stand in quotes.
+        .map((r) => r.trim().replace(/^"(.*)"$/, '$1'))
         .filter(Boolean),
-    ).toEqual(['ko', 'en', 'Base'])
+    ).toEqual([...withStrings.filter((language) => language !== 'en'), 'en', 'Base'])
 
     const variant =
       /\/\* Begin PBXVariantGroup section \*\/([\s\S]*?)\/\* End PBXVariantGroup section \*\//.exec(
