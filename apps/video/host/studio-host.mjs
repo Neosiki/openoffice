@@ -12,9 +12,16 @@ import { pathToFileURL } from 'node:url'
 import { createFastExporter } from './fast-export.mjs'
 import { captionsName, editorPage } from './editor-page.mjs'
 import { createFilmEditor } from './film-edit.mjs'
+import { soundLibrary } from './sound-library.mjs'
+import { SOUNDS_DIR } from './sounds.mjs'
 import { createSpeechCaptions, hearWith } from './speech.mjs'
 
 const kit = process.env.IEUM_VIDEO_KIT
+// the app's sound effects and music, which the kit's library asks for (set before it loads)
+globalThis.ieumSounds = soundLibrary({
+  soundsDir: process.env.IEUM_VIDEO_SOUNDS || SOUNDS_DIR,
+  musicDir: process.env.IEUM_VIDEO_MUSIC || null,
+})
 const port = process.parentPort
 const kitFile = (path) => join(kit, path)
 const fromKit = (path) => import(pathToFileURL(kitFile(path)).href)

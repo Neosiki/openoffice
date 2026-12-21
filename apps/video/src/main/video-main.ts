@@ -210,6 +210,14 @@ export function videoLibraryDir(): string {
   return dir
 }
 
+/**
+ * Where music of the app's sound library is kept once fetched: outside the
+ * added pack's folder (`video/addon`), so a new pack leaves it as it is.
+ */
+export function videoMusicDir(): string {
+  return join(app.getPath('userData'), 'video', 'sounds')
+}
+
 function serverEnv(kit: string): NodeJS.ProcessEnv {
   const home = join(app.getPath('userData'), 'video')
   const guard = join(runtime!.hostDir, 'guard.cjs').replace(/\\/g, '/')
@@ -233,6 +241,10 @@ function serverEnv(kit: string): NodeJS.ProcessEnv {
     IEUM_VIDEO_LANGUAGE: getUiLang(),
     IEUM_VIDEO_THEME: runtime?.theme() ?? 'system',
     IEUM_VIDEO_SPEECH: canHearSpeech() ? '1' : '',
+    // the app's sounds come with it, beside the server's files (dev: apps/video/sounds,
+    // installed: modules/video/sounds), and are no part of the pack
+    IEUM_VIDEO_SOUNDS: join(runtime!.hostDir, '..', 'sounds'),
+    IEUM_VIDEO_MUSIC: videoMusicDir(),
   }
 }
 
