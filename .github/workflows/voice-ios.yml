@@ -40,6 +40,7 @@ jobs:
           path: |
             ${{ runner.temp }}/voice/*.log
             ${{ runner.temp }}/voice/notes/**/session.json
+            ${{ runner.temp }}/voice/notes/**/audio/*.opus
           retention-days: 7
 
   app:
