@@ -1292,8 +1292,29 @@ export interface AnnotRewriteFailure {
   replaceKey: string
   pageIndex: number
   objNum: number
-  /** not-found: no match for the delete; has-replies: an /IRT reply points at it */
-  reason: 'not-found' | 'has-replies'
+  /** not-found: no match for the delete; has-replies: an /IRT reply points at it;
+      undrawable: a replacing drawing could not be written, so the delete was not run */
+  reason: 'not-found' | 'has-replies' | 'undrawable'
+}
+
+/** An annotation text box the save could not write (nothing of it is in the file) */
+export interface FreeTextFailure {
+  /** Position in the request's drawings */
+  drawingIndex: number
+  pageIndex: number
+  /** invalid: malformed box; empty-text: only whitespace; undrawable: a char no
+      available face draws; embed-failed: the face could not be subset or embedded */
+  reason: 'invalid' | 'empty-text' | 'undrawable' | 'embed-failed'
+}
+
+/** A page margin entry the save did not apply; the page keeps its boxes */
+export interface PageMarginFailure {
+  /** Position in the request's pageMargins */
+  marginIndex: number
+  pageIndex: number
+  /** not-found: no such page; not-expanded: nothing to remove; box-changed: another
+      app resized the page since the grow; invalid: a grow with a bad side or amount */
+  reason: 'not-found' | 'not-expanded' | 'box-changed' | 'invalid'
 }
 
 export type SavePdfResult =
@@ -1305,6 +1326,8 @@ export type SavePdfResult =
       /** Filled by the save stage of the ink tools (spec S13) */
       skippedAnnotMoves?: AnnotMoveFailure[]
       skippedRewrites?: AnnotRewriteFailure[]
+      skippedFreeTexts?: FreeTextFailure[]
+      skippedPageMargins?: PageMarginFailure[]
     }
   | { ok: false; error: string }
 

@@ -7,7 +7,11 @@
  * (PDFium, harfbuzz, the bundled fonts), then calls the PC function.
  */
 import type {
+  AnnotMoveFailure,
+  AnnotRewriteFailure,
+  FreeTextFailure,
   ImageEditFailure,
+  PageMarginFailure,
   SavePdfRequest,
   TextEditFailure,
   TextEditInput,
@@ -27,25 +31,36 @@ export interface PdfSaveResult {
   skippedTextEdits: TextEditFailure[]
   skippedTextInserts: TextInsertFailure[]
   skippedImageEdits: ImageEditFailure[]
+  /** The ink-tool stages' skips, present only when something was skipped */
+  skippedAnnotMoves?: AnnotMoveFailure[]
+  skippedRewrites?: AnnotRewriteFailure[]
+  skippedFreeTexts?: FreeTextFailure[]
+  skippedPageMargins?: PageMarginFailure[]
 }
 
 const some = (list: readonly unknown[] | undefined) => (list?.length ?? 0) > 0
 
-/** Requests whose PC stages call PDFium (text, image and annotation-delete stages, flatten) */
+/** Requests whose PC stages call PDFium (text, image, annotation delete and move stages, flatten) */
 export function requestNeedsPdfium(request: SavePdfRequest): boolean {
   return (
     some(request.textEdits) ||
     some(request.textInserts) ||
     some(request.imageEdits) ||
     some(request.annotDeletes) ||
+    some(request.annotMoves) ||
     some(request.redactions) ||
     request.annotations === 'flatten'
   )
 }
 
-/** Requests whose PC stages draw text with a rebuilt font (fonts and harfbuzz) */
+/** Requests whose PC stages draw text with a rebuilt font (fonts and harfbuzz): text
+    edits and inserts, and annotation text boxes (their appearance is a font subset) */
 export function requestNeedsFonts(request: SavePdfRequest): boolean {
-  return some(request.textEdits) || some(request.textInserts)
+  return (
+    some(request.textEdits) ||
+    some(request.textInserts) ||
+    (request.drawings ?? []).some((d) => d.kind === 'freetext')
+  )
 }
 
 async function ensurePdfium(): Promise<void> {

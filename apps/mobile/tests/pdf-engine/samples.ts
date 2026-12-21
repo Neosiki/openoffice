@@ -144,6 +144,68 @@ async function annotatedDocument(): Promise<Uint8Array> {
   return doc.save({ useObjectStreams: false })
 }
 
+/** Object numbers of the annotations in drawnDocument, in /Annots order */
+interface DrawnDocument {
+  bytes: Uint8Array
+  ink: number
+  square: number
+}
+
+/** One page with another app's two-stroke Ink and a Square, each with its own appearance */
+async function drawnDocument(): Promise<DrawnDocument> {
+  const doc = await PDFDocument.create()
+  const page = doc.addPage([595, 842])
+  const form = (content: string, bbox: number[]) =>
+    doc.context.register(
+      doc.context.stream(content, { Type: 'XObject', Subtype: 'Form', BBox: bbox }),
+    )
+  const ink = doc.context.register(
+    doc.context.obj({
+      Type: 'Annot',
+      Subtype: 'Ink',
+      Rect: [90, 90, 220, 160],
+      InkList: [
+        [100, 100, 150, 130, 200, 110],
+        [120, 140, 180, 150],
+      ],
+      C: [0.1, 0.2, 0.3],
+      BS: { W: 2 },
+      T: PDFString.of('Other App'),
+      CreationDate: PDFString.of("D:20190101120000+09'00'"),
+      AP: { N: form('100 100 m 150 130 l 200 110 l S 120 140 m 180 150 l S', [90, 90, 220, 160]) },
+    }),
+  )
+  const square = doc.context.register(
+    doc.context.obj({
+      Type: 'Annot',
+      Subtype: 'Square',
+      Rect: [300, 300, 360, 340],
+      C: [1, 0, 0],
+      BS: { W: 1 },
+      AP: { N: form('300 300 60 40 re S', [300, 300, 360, 340]) },
+    }),
+  )
+  page.node.set(PDFName.of('Annots'), doc.context.obj([ink, square]))
+  return {
+    bytes: await doc.save({ useObjectStreams: false }),
+    ink: ink.objectNumber,
+    square: square.objectNumber,
+  }
+}
+
+/**
+ * Cases using the request fields of the ink tools (spec S13). They are not in the
+ * recorded baseline, which pins requests without those fields; they still must
+ * give the PC bytes on the phone.
+ */
+export const NEW_FORMAT_CASES: readonly string[] = [
+  'ink tools: pens, highlighter and signature',
+  'ink tools: text boxes',
+  'ink tools: margins and note pages',
+  'ink tools: rewrite and move saved annotations',
+  'has edits: margin only',
+]
+
 export interface Samples {
   /** File name → bytes, written into the run folder */
   files: Record<string, Uint8Array>
@@ -153,10 +215,12 @@ export interface Samples {
 export async function buildSamples(): Promise<Samples> {
   const { bytes: base, runs } = await baseDocument()
   const annotated = await annotatedDocument()
+  const drawn = await drawnDocument()
   const fixture = (name: string) => new Uint8Array(readFileSync(join(PC_FIXTURES, name)))
   const files: Record<string, Uint8Array> = {
     'base.pdf': base,
     'annotated.pdf': annotated,
+    'drawn.pdf': drawn.bytes,
     'enc256.pdf': fixture('enc256.pdf'),
     'enc128.pdf': fixture('enc128.pdf'),
     'encrc4.pdf': fixture('encrc4.pdf'),
@@ -424,6 +488,143 @@ export async function buildSamples(): Promise<Samples> {
     { name: 'can draw: rare Hangul', kind: 'canDraw', text: '뷁', font: 'arial' },
     { name: 'can draw: Hanja', kind: 'canDraw', text: '漢字', font: 'arial' },
     { name: 'can draw: circled digit', kind: 'canDraw', text: '①', font: 'courier' },
+    save('ink tools: pens, highlighter and signature', 'base.pdf', {
+      annotationAuthor: 'Pen tester',
+      drawings: [
+        {
+          kind: 'ink',
+          tool: 'fountain',
+          pageIndex: 0,
+          color: [0, 0, 0],
+          width: 2,
+          paths: [[100, 100, 110, 120, 130, 125]],
+          widths: [[1.5, 2.25, 1]],
+          outlines: [[99, 99, 111, 121, 131, 126, 129, 124, 109, 119, 101, 101]],
+        },
+        {
+          kind: 'ink',
+          tool: 'ballpoint',
+          pageIndex: 0,
+          color: [0.1, 0.2, 0.9],
+          width: 1.5,
+          paths: [
+            [200, 200, 250, 260],
+            [260, 200, 300, 240],
+            [320, 220],
+          ],
+        },
+        {
+          kind: 'ink',
+          tool: 'highlighter',
+          pageIndex: 1,
+          color: [1, 0.9, 0],
+          width: 12,
+          paths: [[50, 700, 300, 700]],
+        },
+        {
+          kind: 'ink',
+          pageIndex: 2,
+          color: [0, 0, 0.5],
+          width: 1.5,
+          paths: [[60, 120, 90, 140, 120, 110]],
+          signature: true,
+        },
+      ],
+    }),
+    save('ink tools: text boxes', 'base.pdf', {
+      drawings: [
+        {
+          kind: 'freetext',
+          pageIndex: 0,
+          rect: [300, 600, 540, 680],
+          text: '글상자 한 줄\nSecond line',
+          fontSize: 14,
+          color: [0.8, 0.1, 0.2],
+          bold: false,
+          font: 'arial',
+        },
+        {
+          kind: 'freetext',
+          pageIndex: 1,
+          rect: [60, 300, 300, 340],
+          text: '굵은 명조',
+          fontSize: 12,
+          color: [0, 0, 0],
+          bold: true,
+          font: 'times',
+        },
+        {
+          kind: 'freetext',
+          pageIndex: 1,
+          rect: [60, 200, 300, 240],
+          text: '漢字',
+          fontSize: 12,
+          color: [0, 0, 0],
+          bold: false,
+          font: 'courier',
+        },
+      ],
+    }),
+    save('ink tools: margins and note pages', 'base.pdf', {
+      rotations: [{ pageIndex: 1, delta: 90 }],
+      pageMargins: [
+        { pageIndex: 0, side: 'right', amount: 150 },
+        { pageIndex: 1, side: 'bottom', amount: 80 },
+        { pageIndex: 2, remove: true },
+      ],
+      blankPages: [
+        { pageIndex: 3, width: 595, height: 842, paper: 'lined' },
+        { pageIndex: 4, width: 595, height: 842, paper: 'grid' },
+        { pageIndex: 5, width: 595, height: 842, paper: 'blank' },
+      ],
+    }),
+    save('ink tools: rewrite and move saved annotations', 'drawn.pdf', {
+      annotDeletes: [
+        {
+          pageIndex: 0,
+          objNum: drawn.ink,
+          subtype: 'ink',
+          rect: [90, 90, 220, 160],
+          replaceKey: 'k1',
+        },
+      ],
+      annotMoves: [
+        {
+          pageIndex: 0,
+          objNum: drawn.square,
+          subtype: 'square',
+          rect: [300, 300, 360, 340],
+          dx: 25,
+          dy: -40,
+        },
+        { pageIndex: 0, objNum: 999, subtype: 'square', rect: [1, 1, 2, 2], dx: 1, dy: 1 },
+      ],
+      drawings: [
+        {
+          kind: 'ink',
+          tool: 'ballpoint',
+          pageIndex: 0,
+          color: [0.1, 0.2, 0.3],
+          width: 2,
+          paths: [[120, 140, 180, 150]],
+          replaces: 'k1',
+        },
+        {
+          kind: 'ink',
+          tool: 'ballpoint',
+          pageIndex: 0,
+          color: [0, 0, 0],
+          width: 1,
+          paths: [[400, 400, 420, 420]],
+          replaces: 'no-such-delete',
+        },
+      ],
+    }),
+    {
+      name: 'has edits: margin only',
+      kind: 'hasEdits',
+      request: request({ pageMargins: [{ pageIndex: 0, side: 'right', amount: 10 }] }),
+    },
   ]
   return { files, cases }
 }
@@ -432,6 +633,23 @@ export async function buildSamples(): Promise<Samples> {
 export const EXPECTED_VALUES: Readonly<Record<string, unknown>> = {
   'has edits: empty request': false,
   'has edits: one markup': true,
+  'has edits: margin only': true,
+  // the text boxes the fonts draw are written; only the Hanja one is skipped
+  'ink tools: text boxes': {
+    skippedTextEdits: [],
+    skippedTextInserts: [],
+    skippedImageEdits: [],
+    skippedFreeTexts: [{ drawingIndex: 2, pageIndex: 1, reason: 'undrawable' }],
+  },
+  'ink tools: rewrite and move saved annotations': {
+    skippedTextEdits: [],
+    skippedTextInserts: [],
+    skippedImageEdits: [],
+    skippedAnnotMoves: [{ moveIndex: 1, pageIndex: 0, objNum: 999, reason: 'not-found' }],
+    skippedRewrites: [
+      { replaceKey: 'no-such-delete', pageIndex: 0, objNum: 0, reason: 'not-found' },
+    ],
+  },
   'can draw: common Hangul in Sans': true,
   'can draw: common Hangul in Serif bold': true,
   'can draw: common Hangul without a font': true,
