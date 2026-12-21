@@ -414,6 +414,16 @@ the Google APIs Terms of Service and Google ML Kit Terms & Privacy
 (https://developers.google.com/ml-kit/terms). They are not included in the
 desktop or iOS builds.
 
+AndroidX CameraX (IeumOffice Mobile for Android)
+
+The Android build of IeumOffice Mobile includes AndroidX CameraX
+(`androidx.camera:camera-core:1.4.2`, `androidx.camera:camera-camera2:1.4.2`,
+`androidx.camera:camera-lifecycle:1.4.2`, and
+`androidx.camera:camera-view:1.4.2`), licensed under the Apache License,
+Version 2.0 (Copyright The Android Open Source Project). It is used for the
+Book mode camera screen of Document Scan. It is not included in the desktop or
+iOS builds.
+
 Trademarks
 
 IeumOffice is not affiliated with, sponsored by or endorsed by Microsoft

@@ -23,9 +23,9 @@ export const nl = {
   homeAccessFoldersBody: 'Het tabblad Mappen toont alleen de mappen die je koppelt.',
   homeAccessCamera: 'Camera',
   homeAccessCameraAndroid:
-    'Op Android gebruikt de documentscanner van Google de camera in zijn eigen scherm. GenOffice vraagt geen cameratoegang.',
+    'In de modus voor losse pagina’s van Documenten scannen gebruikt de Google-scanner de camera in zijn eigen scherm. Wanneer je de boekmodus voor het eerst gebruikt, vraagt GenOffice om cameratoestemming. Gemaakte foto’s verlaten je apparaat niet.',
   homeAccessCameraIos:
-    'Op iOS gebruikt de documentscanner van Apple de camera. iOS kan bij de eerste scan om toestemming vragen.',
+    'De camera wordt gebruikt wanneer je documenten scant. iOS kan bij de eerste scan om cameratoestemming vragen. Gemaakte foto’s verlaten je apparaat niet.',
   homeAccessCameraBody: 'De camera wordt gebruikt om documenten te scannen.',
   homeAccessInternetBody:
     'De app maakt verbinding als je AI gebruikt of HTML met online inhoud opent. Ook vraagt de app je appwinkel of er een nieuwe versie is; dat kun je uitzetten in Instellingen.',
