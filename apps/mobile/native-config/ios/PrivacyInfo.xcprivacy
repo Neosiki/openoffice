@@ -91,6 +91,24 @@
         <string>DDA9.1</string>
       </array>
     </dict>
+    <dict>
+      <key>NSPrivacyAccessedAPIType</key>
+      <string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+      <key>NSPrivacyAccessedAPITypeReasons</key>
+      <array>
+        <!-- On-device book camera capture settings persisted across sessions (BookCameraPrefs.swift). -->
+        <string>CA92.1</string>
+      </array>
+    </dict>
+    <dict>
+      <key>NSPrivacyAccessedAPIType</key>
+      <string>NSPrivacyAccessedAPICategoryDiskSpace</string>
+      <key>NSPrivacyAccessedAPITypeReasons</key>
+      <array>
+        <!-- Pre-capture low-storage guard before writing full-resolution book scan originals (BookCameraLogic.swift). -->
+        <string>85F4.1</string>
+      </array>
+    </dict>
   </array>
 </dict>
 </plist>
