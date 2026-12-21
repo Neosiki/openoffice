@@ -1,6 +1,7 @@
 /**
- * Fixed outside inputs for byte-baseline tests: a frozen clock and UTC as the
- * local time zone (save-pdf.ts writes note dates with the local offset).
+ * Fixed outside inputs for byte-baseline tests: a frozen clock, UTC as the
+ * local time zone (save-pdf.ts writes note dates with the local offset) and a
+ * seeded random byte stream (the protection writer's salts, keys and IVs).
  * Mirrors apps/mobile/tests/pdf-engine/deterministic.ts.
  */
 
@@ -25,5 +26,25 @@ export function installFixedClock(ms: number = FIXED_TIME_MS): () => void {
     globalThis.Date = RealDate
     if (realTz === undefined) delete process.env.TZ
     else process.env.TZ = realTz
+  }
+}
+
+/**
+ * A byte stream fixed by `seed` (splitmix32, as the mobile parity test uses):
+ * every call continues the stream.
+ */
+export function deterministicRandom(seed: number): (length: number) => Uint8Array {
+  let state = seed >>> 0
+  const next = (): number => {
+    state = (state + 0x9e3779b9) >>> 0
+    let z = state
+    z = Math.imul(z ^ (z >>> 16), 0x85ebca6b) >>> 0
+    z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35) >>> 0
+    return (z ^ (z >>> 16)) >>> 0
+  }
+  return (length: number) => {
+    const out = new Uint8Array(length)
+    for (let i = 0; i < length; i++) out[i] = next() & 0xff
+    return out
   }
 }

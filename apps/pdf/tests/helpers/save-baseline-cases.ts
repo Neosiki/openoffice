@@ -9,9 +9,13 @@
  * input it is measured on. Nothing here reads OS fonts: text that needs a system
  * face is covered by the mobile parity baseline, which runs on bundled fonts.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   PDFDict,
   PDFDocument,
+  StandardFonts,
+  rgb,
   PDFHexString,
   PDFName,
   PDFRef,
@@ -19,6 +23,33 @@ import {
   type PDFContext,
 } from 'pdf-lib'
 import type { SavePdfRequest } from '../../src/shared/ipc'
+
+/** 2x2 opaque PNG (same as tests/stroke-ctm.test.ts) */
+export const PNG_2X2 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGP4z8DwHwyBNBAAAFRNB/8GxGIYAAAAAElFTkSuQmCC'
+
+const ALL_PERMISSIONS = { printing: true, modifying: true, annotating: true, copying: true }
+const NO_MODIFY = { printing: true, modifying: false, annotating: true, copying: true }
+
+/** The repo's encrypted fixtures (password s3cret), as in tests/pdf-crypt.test.ts */
+const fixture = (name: string): Uint8Array =>
+  new Uint8Array(readFileSync(join(__dirname, '..', 'fixtures', name)))
+
+/** One page of Helvetica text with two placed pictures, for redaction and image edits */
+async function textAndPicturesPdf(): Promise<Uint8Array> {
+  const doc = await PDFDocument.create()
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  const page = doc.addPage([595, 842])
+  page.drawText('Confidential name: Hong Gildong', { x: 50, y: 760, size: 14, font })
+  page.drawText('Account 123-456-789', { x: 50, y: 730, size: 14, font })
+  page.drawText('Public paragraph stays.', { x: 50, y: 600, size: 12, font })
+  page.drawRectangle({ x: 300, y: 300, width: 120, height: 40, color: rgb(0.9, 0.9, 0.9) })
+  // two separate image objects: redaction refuses to cut a shared one
+  page.drawImage(await doc.embedPng(PNG_2X2), { x: 100, y: 400, width: 80, height: 60 })
+  page.drawImage(await doc.embedPng(TINY_PNG), { x: 300, y: 450, width: 50, height: 50 })
+  page.drawText('Text over the second picture', { x: 290, y: 470, size: 10, font })
+  return doc.save({ useObjectStreams: false })
+}
 
 /** 1x1 red pixel PNG (same as tests/save-pdf.test.ts) */
 export const TINY_PNG =
@@ -160,6 +191,7 @@ export async function buildBaselineCases(): Promise<BaselineCase[]> {
   const twiceIds = await widgetIds(form, 'twice')
   const [nameId] = await widgetIds(form, 'user.name')
   const [agreeId] = await widgetIds(form, 'user.agree')
+  const pictures = await textAndPicturesPdf()
 
   return [
     { name: 'empty request', source: one, request: request() },
@@ -533,6 +565,145 @@ export async function buildBaselineCases(): Promise<BaselineCase[]> {
           { id: 'f2', kind: 'cross', pageIndex: 2, rect: [30, 30, 40, 40] },
         ],
         deletedPages: [1],
+      }),
+    },
+    // ── stamps (watermark / header-footer layer), image edits, redaction, protection ──
+    {
+      name: 'stamp layer on every page with rotation and deletion',
+      source: three,
+      request: request({
+        rotations: [{ pageIndex: 1, delta: 90 }],
+        deletedPages: [2],
+        stamps: [
+          { pageIndex: 0, image: TINY_PNG, rect: [10, 10, 90, 30], opacity: 0.5 },
+          { pageIndex: 1, image: TINY_PNG, rect: [0, 0, 200, 200], opacity: 0.2 },
+          { pageIndex: 1, image: PNG_2X2, rect: [20, 170, 180, 190] },
+        ],
+      }),
+    },
+    {
+      name: 'image edits: insert, transform, replace and delete',
+      source: pictures,
+      request: request({
+        imageEdits: [
+          {
+            kind: 'insertImage',
+            pageIndex: 0,
+            image: PNG_2X2,
+            rect: [415, 110, 485, 170],
+            layer: 'belowText',
+            rotate: 0,
+          },
+          {
+            kind: 'insertImage',
+            pageIndex: 0,
+            image: TINY_PNG,
+            rect: [100, 200, 180, 220],
+            layer: 'aboveText',
+          },
+          {
+            kind: 'transformImage',
+            pageIndex: 0,
+            oldRect: [100, 400, 180, 460],
+            rect: [120, 380, 180, 460],
+            quarterTurns: 1,
+          },
+          {
+            kind: 'replaceImage',
+            pageIndex: 0,
+            oldRect: [300, 450, 350, 500],
+            rect: [300, 450, 350, 500],
+            image: TINY_PNG,
+            layer: 'belowText',
+          },
+        ],
+      }),
+    },
+    {
+      name: 'image edit: delete a picture',
+      source: pictures,
+      request: request({
+        imageEdits: [{ kind: 'deleteImage', pageIndex: 0, oldRect: [100, 400, 180, 460] }],
+      }),
+    },
+    {
+      name: 'permanent redaction',
+      source: pictures,
+      request: request({
+        redactions: [
+          { pageIndex: 0, rect: [40, 720, 400, 780] },
+          { pageIndex: 0, rect: [90, 390, 200, 470] },
+        ],
+      }),
+    },
+    {
+      name: 'protected save keeps the source protection (AES-256)',
+      source: fixture('enc-r5-aes256.pdf'),
+      request: request({
+        decryption: { userPassword: 's3cret' },
+        protectionDirty: false,
+        encryption: {
+          userPassword: 's3cret',
+          ownerPassword: 's3cret',
+          permissions: ALL_PERMISSIONS,
+        },
+        markups: [
+          {
+            pageIndex: 0,
+            type: 'highlight',
+            color: [1, 0.87, 0.35],
+            quads: [[10, 100, 60, 100, 10, 88, 60, 88]],
+          },
+        ],
+      }),
+    },
+    {
+      name: 'protected save keeps legacy protection (AES-128)',
+      source: fixture('enc-r4-aes128.pdf'),
+      request: request({
+        decryption: { userPassword: 's3cret' },
+        protectionDirty: false,
+        encryption: { userPassword: 's3cret', ownerPassword: 's3cret', permissions: NO_MODIFY },
+        stamps: [{ pageIndex: 0, image: TINY_PNG, rect: [40, 40, 80, 80] }],
+      }),
+    },
+    {
+      name: 'protected RC4 save',
+      source: fixture('enc-r3-rc4.pdf'),
+      request: request({
+        encryption: {
+          userPassword: 's3cret',
+          ownerPassword: 's3cret',
+          permissions: ALL_PERMISSIONS,
+        },
+      }),
+    },
+    {
+      name: 'new protection on a plain file',
+      source: one,
+      request: request({
+        protectionDirty: true,
+        encryption: { userPassword: 'fresh-pw', ownerPassword: 'owner-pw', permissions: NO_MODIFY },
+        drawings: [{ kind: 'note', pageIndex: 0, color: [1, 0, 0], at: [50, 700], contents: 'x' }],
+      }),
+    },
+    {
+      name: 'protection removed (decryption only)',
+      source: fixture('enc-r5-aes256.pdf'),
+      request: request({ decryption: { userPassword: 's3cret' } }),
+    },
+    {
+      name: 'redaction on a protected document',
+      source: fixture('enc-r5-aes256.pdf'),
+      request: request({
+        decryption: { userPassword: 's3cret' },
+        protectionDirty: false,
+        encryption: {
+          userPassword: 's3cret',
+          ownerPassword: 's3cret',
+          permissions: ALL_PERMISSIONS,
+        },
+        redactions: [{ pageIndex: 0, rect: [40, 40, 300, 160] }],
       }),
     },
   ]

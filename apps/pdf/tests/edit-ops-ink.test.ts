@@ -18,6 +18,7 @@ import {
 import {
   drawnAnnotDeleteInput,
   isSavedDrawnAnnot,
+  savedAnnotsInUse,
   type EditSnapshot,
   type SavedDrawnAnnot,
 } from '../src/renderer/edit-state'
@@ -53,7 +54,9 @@ const ctx = (over: Partial<OpContext> = {}): OpContext => ({
 
 let n = 0
 const newId = () => `id${++n}`
-const run = (state: EditSnapshot, ops: Op[], c = ctx()) => runEditOps(state, ops, c, newId)
+/** Plans against the state's own held saved annotations, as the editors do */
+const run = (state: EditSnapshot, ops: Op[], c = ctx()) =>
+  runEditOps(state, ops, { savedAnnotsInUse: savedAnnotsInUse(state), ...c }, newId)
 
 const savedInk = (objNum = 12): SavedDrawnAnnot => ({
   pageIndex: 0,
@@ -215,7 +218,10 @@ describe('rewriting a saved annotation is one unit', () => {
       {
         op: 'rewriteSavedAnnot',
         annot: savedInk(),
-        drawings: [pen({ author: 'Other App', createdMs: 1000 }), pen({ color: [1, 0, 0] })],
+        drawings: [
+          pen({ authorRaw: 'Other App', creationDateRaw: "D:20260810120000+08'00'" }),
+          pen({ color: [1, 0, 0] }),
+        ],
       },
     ])
     expect(plan.failures).toEqual([])
@@ -225,6 +231,12 @@ describe('rewriting a saved annotation is one unit', () => {
     expect(state.drawings.every((d) => 'replaces' in d.input && d.input.replaces === key)).toBe(
       true,
     )
+    // the old /T and /CreationDate travel as stored; the second piece had none to carry
+    expect(state.drawings[0]!.input).toMatchObject({
+      authorRaw: 'Other App',
+      creationDateRaw: "D:20260810120000+08'00'",
+    })
+    expect(state.drawings[1]!.input).not.toHaveProperty('creationDateRaw')
     expect(drawnAnnotDeleteInput(state.annotDeletes[0]!)).toEqual({
       pageIndex: 0,
       objNum: 12,
@@ -281,22 +293,16 @@ describe('rewriting a saved annotation is one unit', () => {
 })
 
 describe('moving a saved annotation in place', () => {
-  it('adds repeated moves into one entry and drops it when back at the start', () => {
+  it('records one move; moving again clears it and moves by the new total in one batch', () => {
     let s = run(empty(), [{ op: 'moveSavedAnnot', annot: savedInk(), dx: 5, dy: 1 }]).state
-    s = run(s, [{ op: 'moveSavedAnnot', annot: savedInk(), dx: 2, dy: -3 }]).state
-    expect(s.annotMoves).toHaveLength(1)
-    expect(s.annotMoves![0]).toMatchObject({ annot: savedInk(), dx: 7, dy: -2 })
-    s = run(s, [{ op: 'moveSavedAnnot', annot: savedInk(), dx: -7, dy: 2 }]).state
-    expect(s.annotMoves).toEqual([])
-  })
-
-  it('a delete or rewrite of the same annotation drops its move', () => {
-    const moved = run(empty(), [{ op: 'moveSavedAnnot', annot: savedInk(), dx: 5, dy: 1 }]).state
-    expect(run(moved, [{ op: 'deleteSavedAnnot', annot: savedInk() }]).state.annotMoves).toEqual([])
-    expect(
-      run(moved, [{ op: 'rewriteSavedAnnot', annot: savedInk(), drawings: [pen()] }]).state
-        .annotMoves,
-    ).toEqual([])
+    expect(s.annotMoves).toEqual([expect.objectContaining({ annot: savedInk(), dx: 5, dy: 1 })])
+    const again = run(s, [
+      { op: 'clearSavedAnnotMove', annot: savedInk() },
+      { op: 'moveSavedAnnot', annot: savedInk(), dx: 7, dy: -2 },
+    ])
+    expect(again.plan.failures).toEqual([])
+    s = again.state
+    expect(s.annotMoves).toEqual([expect.objectContaining({ annot: savedInk(), dx: 7, dy: -2 })])
   })
 
   it('rejects non-finite shifts', () => {
@@ -304,6 +310,68 @@ describe('moving a saved annotation in place', () => {
       { op: 'moveSavedAnnot', annot: savedInk(), dx: Number.NaN, dy: 0 },
     ])
     expect(plan.failures).toHaveLength(1)
+  })
+
+  it('clearSavedAnnotMove refuses an annotation without a pending move', () => {
+    const deleted = run(empty(), [{ op: 'deleteSavedAnnot', annot: savedInk() }]).state
+    expect(
+      run(deleted, [{ op: 'clearSavedAnnotMove', annot: savedInk() }]).plan.failures,
+    ).toHaveLength(1)
+    expect(
+      run(empty(), [{ op: 'clearSavedAnnotMove', annot: savedInk() }]).plan.failures,
+    ).toHaveLength(1)
+  })
+})
+
+describe('a saved annotation takes one delete, rewrite or move (spec S13)', () => {
+  const ops: Record<string, Op> = {
+    delete: { op: 'deleteSavedAnnot', annot: savedInk() },
+    rewrite: { op: 'rewriteSavedAnnot', annot: savedInk(), drawings: [pen()] },
+    move: { op: 'moveSavedAnnot', annot: savedInk(), dx: 3, dy: 3 },
+  }
+  for (const [firstName, first] of Object.entries(ops)) {
+    for (const [secondName, second] of Object.entries(ops)) {
+      it(`${secondName} after a pending ${firstName} is refused`, () => {
+        const held = run(empty(), [first]).state
+        const { plan, state } = run(held, [second])
+        expect(plan.failures[0]!.error).toContain('already has a pending delete, rewrite or move')
+        expect(state).toBe(held)
+      })
+
+      it(`${secondName} after ${firstName} in the same batch is refused`, () => {
+        const { plan } = run(empty(), [first, second])
+        expect(plan.failures).toHaveLength(1)
+        expect(plan.failures[0]!.index).toBe(1)
+      })
+    }
+  }
+
+  it('the same object number under another subtype is another annotation', () => {
+    const held = run(empty(), [ops.delete!]).state
+    const { plan } = run(held, [
+      { op: 'deleteSavedAnnot', annot: { ...savedInk(), type: 'square' } },
+    ])
+    expect(plan.failures).toEqual([])
+  })
+
+  it('markups and notes keep the old rule (no check)', () => {
+    const highlight = {
+      pageIndex: 0,
+      objNum: 4,
+      type: 'highlight',
+      quads: [],
+      rect: [0, 0, 1, 1],
+    }
+    const held = run(empty(), [{ op: 'deleteSavedAnnot', annot: highlight }]).state
+    expect(run(held, [{ op: 'deleteSavedAnnot', annot: highlight }]).plan.failures).toEqual([])
+  })
+
+  it('undoing the first change frees the annotation again', () => {
+    const before = empty()
+    const held = run(before, [ops.move!]).state
+    expect(run(held, [ops.rewrite!]).plan.failures).toHaveLength(1)
+    // undo restores the earlier snapshot; planning against it sees nothing held
+    expect(run(before, [ops.rewrite!]).plan.failures).toEqual([])
   })
 })
 

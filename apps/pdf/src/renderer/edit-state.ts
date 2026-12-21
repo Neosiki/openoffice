@@ -93,6 +93,23 @@ export const SAVED_DRAWN_SUBTYPES: readonly SavedDrawnSubtype[] = [
 export const isSavedDrawnAnnot = (annot: LocalAnnotDelete['annot']): annot is SavedDrawnAnnot =>
   (SAVED_DRAWN_SUBTYPES as readonly string[]).includes(annot.type)
 
+/** Identity of a saved annotation for the "already taken" rule: object number + subtype */
+export const savedAnnotKey = (a: { objNum: number; type: string }): string =>
+  `${a.objNum}:${a.type}`
+
+/**
+ * Saved drawn annotations a pending delete, rewrite or in-place move already holds
+ * (spec S13: such an annotation takes no second one; later edits go to the pending
+ * drawings a rewrite made). Feeds OpContext.savedAnnotsInUse.
+ */
+export function savedAnnotsInUse(s: EditSnapshot): Map<string, 'delete' | 'move'> {
+  const keys = new Map<string, 'delete' | 'move'>()
+  for (const d of s.annotDeletes)
+    if (isSavedDrawnAnnot(d.annot)) keys.set(savedAnnotKey(d.annot), 'delete')
+  for (const m of s.annotMoves ?? []) keys.set(savedAnnotKey(m.annot), 'move')
+  return keys
+}
+
 /**
  * The save request entry of a pending delete of a saved drawn annotation (rewrite key
  * and FreeText contents included); null for markups and notes, whose entries the

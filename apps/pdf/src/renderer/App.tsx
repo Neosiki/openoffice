@@ -499,7 +499,7 @@ import type { LocalTextEdit, LocalTextInsert, TextDraft } from './text-edit-prev
 import { buildOcrBakeInserts } from './ocr-bake'
 import { planEditOps, reduceBucket } from './edit-ops'
 import type { Bucket, Op, OpContext, PlanResult } from './edit-ops'
-import { drawnAnnotDeleteInput, isSavedDrawnAnnot, rectsNear } from './edit-state'
+import { drawnAnnotDeleteInput, isSavedDrawnAnnot, rectsNear, savedAnnotsInUse } from './edit-state'
 import { usePanDrag } from './pan-drag'
 import { useRibbonScroll } from './ribbon-scroll'
 import { useDragEdgeScroll } from './thumb-drag-scroll'
@@ -3190,6 +3190,8 @@ export default function App() {
         .map((f) => f.name),
       ...formFieldsRef.current.filter((f) => f.input.kind === 'radio').map((f) => f.input.name),
     ]),
+    // saved pen/shape/text-box annotations already held by a pending delete (spec S13)
+    savedAnnotsInUse: savedAnnotsInUse(snapshot()),
   })
 
   /**

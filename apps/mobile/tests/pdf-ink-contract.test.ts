@@ -5,7 +5,7 @@
  * their old shape, and the phone's AI op list stays as it was.
  */
 import { describe, expect, it } from 'vitest'
-import type { SavedDrawnAnnot } from '../../pdf/src/renderer/edit-state'
+import { savedAnnotsInUse, type SavedDrawnAnnot } from '../../pdf/src/renderer/edit-state'
 import { callableOpNames } from '../../pdf/src/shared/op-docs'
 import type { DrawingInput } from '../../pdf/src/shared/ipc'
 import { MOBILE_APPLY_OPS } from '../src/renderer/editors/pdf/ai/applyOps'
@@ -29,6 +29,7 @@ const store = () =>
       pageCount: 3 + s.blankPages.length,
       deleted: s.deleted,
       claimedImages: new Set(),
+      savedAnnotsInUse: savedAnnotsInUse(s),
     }),
   })
 
@@ -41,8 +42,8 @@ const pen: DrawingInput = {
   width: 2,
   paths: [[10, 10, 20, 20]],
   tool: 'ballpoint',
-  author: 'Other App',
-  createdMs: 1_700_000_000_000,
+  authorRaw: 'Other App',
+  creationDateRaw: "D:20260810120000+08'00'",
 }
 
 describe('the phone AI op list does not change', () => {
@@ -106,6 +107,18 @@ describe('the new buckets', () => {
     expect(edits.getSnapshot().annotDeletes).toEqual([])
     expect(edits.getSnapshot().drawings).toEqual([])
     expect(edits.canUndo()).toBe(false)
+  })
+
+  it('refuses a second change to a saved annotation, and allows it again after undo', () => {
+    const edits = store()
+    expect(
+      edits.dispatch([{ op: 'moveSavedAnnot', annot: savedInk, dx: 4, dy: 0 }]).failures,
+    ).toEqual([])
+    const refused = edits.dispatch([{ op: 'deleteSavedAnnot', annot: savedInk }])
+    expect(refused.failures[0]!.error).toContain('already has a pending delete, rewrite or move')
+    expect(edits.getSnapshot().annotDeletes).toEqual([])
+    edits.undo()
+    expect(edits.dispatch([{ op: 'deleteSavedAnnot', annot: savedInk }]).failures).toEqual([])
   })
 
   it('margins for every page are one undo step', () => {

@@ -30,6 +30,9 @@ export interface OpContext {
   fieldNames?: ReadonlySet<string>
   /** Names that are radio groups (saved or pending): a new radio button may join them */
   radioGroups?: ReadonlySet<string>
+  /** savedAnnotKey → what holds that saved drawn annotation: a pending delete (or
+      rewrite) or an in-place move (edit-state.ts savedAnnotsInUse); absent = none */
+  savedAnnotsInUse?: ReadonlyMap<string, 'delete' | 'move'>
 }
 
 export interface OpRecord {

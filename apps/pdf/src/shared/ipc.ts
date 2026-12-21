@@ -625,11 +625,18 @@ interface DrawBase {
   /** Rewrite key of a saved annotation this drawing replaces (AnnotDeleteInput.replaceKey):
       written only when that delete succeeded. Absent → an ordinary new drawing. */
   replaces?: string
-  /** Author (/T); omitted → the request's annotationAuthor. A rewrite carries the old one. */
-  author?: string
-  /** Creation time (ms since epoch) → /CreationDate; omitted → save time. A rewrite
-      carries the old one (/M is always the save time). */
-  createdMs?: number
+  /**
+   * Rewrite only (`replaces` set): the old annotation's /T text, copied unchanged.
+   * Absent on a rewrite → the old one had no /T and none is written. Ignored on a
+   * new drawing, which keeps the request's annotationAuthor (spec S13).
+   */
+  authorRaw?: string
+  /**
+   * Rewrite only (`replaces` set): the old annotation's /CreationDate string as
+   * stored (e.g. "D:20260810120000+08'00'"), copied unchanged — never rebuilt from a
+   * time. Absent on a rewrite → none is written. /M is always the save time.
+   */
+  creationDateRaw?: string
 }
 
 export type DrawingInput =
@@ -725,10 +732,10 @@ export type DrawingInput =
       font: FreeTextFontId
       /** Rewrite key, as DrawBase.replaces */
       replaces?: string
-      /** Author (/T); omitted → the request's annotationAuthor */
-      author?: string
-      /** Creation time (ms since epoch); omitted → save time */
-      createdMs?: number
+      /** Rewrite only: the old /T text, as DrawBase.authorRaw */
+      authorRaw?: string
+      /** Rewrite only: the old /CreationDate string, as DrawBase.creationDateRaw */
+      creationDateRaw?: string
     }
   | {
       kind: 'note'
@@ -1268,12 +1275,36 @@ export interface PdfAutoRenameResult {
   name?: string
 }
 
+/** An in-place move of a saved annotation the save could not apply (spec S13):
+    the annotation was not found by object number + subtype + rect; it stays put. */
+export interface AnnotMoveFailure {
+  /** Position in the request's annotMoves */
+  moveIndex: number
+  pageIndex: number
+  objNum: number
+  reason: string
+}
+
+/** A rewrite of a saved annotation the save did not do (spec S13): neither the delete
+    nor the replacing drawings were written, so the old annotation stays as it was. */
+export interface AnnotRewriteFailure {
+  /** AnnotDeleteInput.replaceKey / DrawBase.replaces */
+  replaceKey: string
+  pageIndex: number
+  objNum: number
+  /** not-found: no match for the delete; has-replies: an /IRT reply points at it */
+  reason: 'not-found' | 'has-replies'
+}
+
 export type SavePdfResult =
   | {
       ok: true
       skippedTextEdits?: TextEditFailure[]
       skippedTextInserts?: TextInsertFailure[]
       skippedImageEdits?: ImageEditFailure[]
+      /** Filled by the save stage of the ink tools (spec S13) */
+      skippedAnnotMoves?: AnnotMoveFailure[]
+      skippedRewrites?: AnnotRewriteFailure[]
     }
   | { ok: false; error: string }
 

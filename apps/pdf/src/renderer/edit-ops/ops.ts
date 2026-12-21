@@ -37,7 +37,7 @@ import type {
   SavedMarkupAnnot,
   StampConfig,
 } from '../edit-state'
-import { SAVED_DRAWN_SUBTYPES } from '../edit-state'
+import { SAVED_DRAWN_SUBTYPES, isSavedDrawnAnnot, savedAnnotKey } from '../edit-state'
 import { GuidedError, lookup, register, type Op, type OpContext } from './registry'
 
 type Rect = [number, number, number, number]
@@ -173,19 +173,23 @@ register({
 
 register({
   name: 'deleteSavedAnnot',
-  touches: ['annotDeletes', 'noteEdits', 'annotMoves'],
+  touches: ['annotDeletes', 'noteEdits'],
   additive: true,
   validate(op, ctx) {
     const a = obj<SavedMarkupAnnot | SavedNoteAnnot | SavedDrawnAnnot>(op.annot, 'annot')
     pageIndex(a.pageIndex, ctx, 'annot.pageIndex')
     if (typeof a.objNum !== 'number') throw new GuidedError('annot.objNum must be a number')
+    if (isSavedDrawnAnnot(a)) notInUse(a, ctx)
+  },
+  advance(op, ctx) {
+    const a = op.annot as SavedMarkupAnnot | SavedNoteAnnot | SavedDrawnAnnot
+    return isSavedDrawnAnnot(a) ? taking(a, ctx) : {}
   },
   apply(op, s) {
     const annot = op.annot as SavedMarkupAnnot | SavedNoteAnnot | SavedDrawnAnnot
     return {
       annotDeletes: [...s.annotDeletes, { id: id(op), annot }],
       noteEdits: s.noteEdits.filter((e) => e.annot.objNum !== annot.objNum),
-      ...withoutMovesOf(s.annotMoves, annot),
     }
   },
 })
@@ -202,17 +206,23 @@ const savedDrawn = (v: unknown, ctx: OpContext): SavedDrawnAnnot => {
   return a
 }
 
-const sameSaved = (a: SavedDrawnAnnot, b: { pageIndex: number; objNum: number }): boolean =>
-  a.pageIndex === b.pageIndex && a.objNum === b.objNum
-
-/** The pending moves without the ones of `annot`; nothing when there are none to drop. */
-function withoutMovesOf(
-  moves: LocalAnnotMove[] | undefined,
-  annot: { pageIndex: number; objNum: number },
-): { annotMoves?: LocalAnnotMove[] } {
-  if (!moves?.some((m) => sameSaved(m.annot, annot))) return {}
-  return { annotMoves: moves.filter((m) => !sameSaved(m.annot, annot)) }
+/** Spec S13: a saved annotation a pending delete, rewrite or move already holds takes
+    no second one (edits after a rewrite go to the pending drawings it made). */
+function notInUse(a: SavedDrawnAnnot, ctx: OpContext): void {
+  if (ctx.savedAnnotsInUse?.has(savedAnnotKey(a)))
+    throw new GuidedError(
+      `Saved annotation ${a.objNum} (${a.type}) already has a pending delete, rewrite or move; edit the drawings that replace it, or undo that change first`,
+    )
 }
+
+/** The context after an op takes `a`: later ops of the same batch see it as held */
+const taking = (
+  a: SavedDrawnAnnot,
+  ctx: OpContext,
+  by: 'delete' | 'move' = 'delete',
+): Partial<OpContext> => ({
+  savedAnnotsInUse: new Map(ctx.savedAnnotsInUse ?? []).set(savedAnnotKey(a), by),
+})
 
 /** Drawing kinds a saved annotation may be rewritten as */
 const REWRITE_KINDS: readonly DrawingInput['kind'][] = [
@@ -233,10 +243,10 @@ register({
    * plain delete.
    */
   name: 'rewriteSavedAnnot',
-  touches: ['annotDeletes', 'drawings', 'annotMoves'],
+  touches: ['annotDeletes', 'drawings'],
   additive: true,
   validate(op, ctx) {
-    savedDrawn(op.annot, ctx)
+    notInUse(savedDrawn(op.annot, ctx), ctx)
     if (!Array.isArray(op.drawings))
       throw new GuidedError('"drawings" must list the drawings that replace the annotation')
     const add = lookup('addDrawing')
@@ -246,6 +256,9 @@ register({
         throw new GuidedError(`drawings[${i}].kind must be ${REWRITE_KINDS.join(' | ')}`)
       add.validate({ op: 'addDrawing', drawing }, ctx)
     })
+  },
+  advance(op, ctx) {
+    return taking(op.annot as SavedDrawnAnnot, ctx)
   },
   apply(op, s) {
     const key = id(op)
@@ -265,32 +278,55 @@ register({
           input: { ...d, replaces: key } as DrawingInput,
         })),
       ],
-      ...withoutMovesOf(s.annotMoves, annot),
     }
   },
 })
 
 register({
-  /** Move a saved drawn annotation in place (spec S13): repeated moves add up into one entry */
+  /**
+   * Move a saved drawn annotation in place (spec S13). One move per annotation: to
+   * move it again, batch clearSavedAnnotMove with a move by the new total.
+   */
   name: 'moveSavedAnnot',
   touches: ['annotMoves'],
   additive: true,
   validate(op, ctx) {
-    savedDrawn(op.annot, ctx)
+    notInUse(savedDrawn(op.annot, ctx), ctx)
     point([op.dx, op.dy], 'dx/dy')
   },
+  advance(op, ctx) {
+    return taking(op.annot as SavedDrawnAnnot, ctx, 'move')
+  },
   apply(op, s) {
-    const annot = op.annot as SavedDrawnAnnot
-    const moves = s.annotMoves ?? []
-    const prev = moves.find((m) => sameSaved(m.annot, annot))
-    const dx = (prev?.dx ?? 0) + (op.dx as number)
-    const dy = (prev?.dy ?? 0) + (op.dy as number)
-    const rest = moves.filter((m) => m !== prev)
-    // moved back to where it was: nothing left to write
-    if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) return { annotMoves: rest }
-    return {
-      annotMoves: [...rest, { id: prev?.id ?? id(op), annot: prev?.annot ?? annot, dx, dy }],
+    const move: LocalAnnotMove = {
+      id: id(op),
+      annot: op.annot as SavedDrawnAnnot,
+      dx: op.dx as number,
+      dy: op.dy as number,
     }
+    return { annotMoves: [...(s.annotMoves ?? []), move] }
+  },
+})
+
+register({
+  /** Drop the pending in-place move of a saved annotation (frees it for the next op of the batch) */
+  name: 'clearSavedAnnotMove',
+  touches: ['annotMoves'],
+  validate(op, ctx) {
+    const a = savedDrawn(op.annot, ctx)
+    if (ctx.savedAnnotsInUse?.get(savedAnnotKey(a)) !== 'move')
+      throw new GuidedError(`Saved annotation ${a.objNum} (${a.type}) has no pending move`)
+  },
+  advance(op, ctx) {
+    const keys = new Map(ctx.savedAnnotsInUse ?? [])
+    keys.delete(savedAnnotKey(op.annot as SavedDrawnAnnot))
+    return { savedAnnotsInUse: keys }
+  },
+  apply(op, s) {
+    const key = savedAnnotKey(op.annot as SavedDrawnAnnot)
+    const moves = s.annotMoves ?? []
+    if (!moves.some((m) => savedAnnotKey(m.annot) === key)) return {}
+    return { annotMoves: moves.filter((m) => savedAnnotKey(m.annot) !== key) }
   },
 })
 

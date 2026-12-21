@@ -10,6 +10,7 @@ import type { MobileDocSession } from '@genoffice/mobile-bridge/transport'
 import { isMobileCommandError } from '@genoffice/mobile-bridge/transport'
 import type { ActiveDocState } from '@genoffice/mobile-bridge/session-state'
 import { imageRectKey } from '../../../../../../pdf/src/renderer/ImageEditLayer'
+import { savedAnnotsInUse } from '../../../../../../pdf/src/renderer/edit-state'
 import type { EditSnapshot } from '../../../../../../pdf/src/renderer/edit-state'
 import type { OpContext } from '../../../../../../pdf/src/renderer/edit-ops'
 import type { MobileStringKey } from '../../../i18n/strings'
@@ -184,6 +185,7 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
       ),
       fieldNames,
       radioGroups,
+      savedAnnotsInUse: savedAnnotsInUse(s),
     }
   }
 

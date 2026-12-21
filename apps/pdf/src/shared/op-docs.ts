@@ -45,7 +45,12 @@ export const OP_DOCS: Record<string, OpDoc> = {
     aiCallable: false,
   },
   moveSavedAnnot: {
-    sig: '{annot:{pageIndex,objNum,type,rect,contents?},dx,dy} — move a saved pen, shape or text box in place, keeping its appearance',
+    sig: '{annot:{pageIndex,objNum,type,rect,contents?},dx,dy} — move a saved pen, shape or text box in place, keeping its appearance; one move per annotation',
+    group: 'annotate',
+    aiCallable: false,
+  },
+  clearSavedAnnotMove: {
+    sig: '{annot:{pageIndex,objNum,type,rect}} — drop the pending in-place move of a saved annotation',
     group: 'annotate',
     aiCallable: false,
   },
