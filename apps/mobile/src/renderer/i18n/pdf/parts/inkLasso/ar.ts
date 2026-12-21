@@ -1,7 +1,8 @@
 import type { zh } from './zh'
 
 export const ar = {
-  pdfInkLassoHint: 'ارسم حول العناصر بالقلم لتحديدها',
+  pdfInkLassoHint:
+    'أحِط بخط اليد بالقلم لتحديده، ثم انقله أو غيّر حجمه أو دوّره أو غيّر لونه أو انسخه',
   pdfInkLassoMenu: 'الكتابة المحددة',
   pdfInkLassoFrame: 'التحديد، اسحب للنقل',
   pdfInkLassoResize: 'تغيير الحجم',

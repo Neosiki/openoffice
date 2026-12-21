@@ -1,7 +1,7 @@
 import type { zh } from './zh'
 
 export const zhTW = {
-  pdfInkLassoHint: '用筆圈出要選取的內容',
+  pdfInkLassoHint: '用筆圈住手寫內容，即可移動、縮放、旋轉、換色或複製',
   pdfInkLassoMenu: '所選筆跡',
   pdfInkLassoFrame: '所選內容，拖曳以移動',
   pdfInkLassoResize: '調整大小',

@@ -1,7 +1,8 @@
 import type { zh } from './zh'
 
 export const hi = {
-  pdfInkLassoHint: 'चुनने के लिए पेन से घेरा बनाएँ',
+  pdfInkLassoHint:
+    'लिखावट को पेन से घेरें, फिर उसे खिसकाएँ, आकार बदलें, घुमाएँ, रंग बदलें या कॉपी करें',
   pdfInkLassoMenu: 'चुनी गई लिखावट',
   pdfInkLassoFrame: 'चयन, खिसकाने के लिए खींचें',
   pdfInkLassoResize: 'आकार बदलें',

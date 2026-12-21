@@ -73,9 +73,9 @@ export const en = {
   homeHelpInkBody7:
     "With [Text box] on, tap an empty spot to add an annotation text box. Drag a box to move it and tap it to edit it. Tapping the document's own text edits that text in place.",
   homeHelpInkBody8:
-    '[Zoom writing] in the [Pen menu] opens a large writing strip for a box on the page. What you write there goes into the box at a smaller size, and [Next spot] moves on to where you continue.',
+    '[Zoom writing] on the bar opens a large writing strip for a box on the page; tap it again to close it. What you write there goes into the box at a smaller size, and [Next spot] moves on to where you continue.',
   homeHelpInkBody9:
-    'In the [Pen menu], turn on [Shape snap] and a shape you draw is straightened when you pause at the end. Turn on [Undo with finger taps] to undo with a two-finger tap and redo with a three-finger tap.',
+    '[Shapes] draws the shape you used last (a rectangle at first); tap it again to choose a rectangle, circle, line or arrow. In the [Pen menu], turn on [Shape snap] and a shape you draw is straightened when you pause at the end. Turn on [Undo with finger taps] to undo with a two-finger tap and redo with a three-finger tap.',
   homeHelpInkBody10:
     'You can write in reading mode too: put the pen on a page and it writes with your last tool. Fingers still scroll and zoom. A short pen press on a link opens it, and on a form field starts filling it in; a long press selects text. Documents signed with a certificate are not written on directly; tap [Edit] first.',
   homeHelpInkBody11:

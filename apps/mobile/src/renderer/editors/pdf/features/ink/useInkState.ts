@@ -1,7 +1,14 @@
 // The handwriting state of one document's edit frame: the pen slots and the pen menu, read from
-// and written to the device (prefs.ts, penInput.ts), plus the one pen/finger router every page
-// layer shares. The frame calls this once and hands `state` to every feature as `ctx.ink`.
-import { useMemo, useState } from 'react'
+// and written to the device (prefs.ts, penInput.ts), the colors the bar's tool pictures show (the
+// hand highlighter's style, the text highlighter's slot), plus the one pen/finger router every
+// page layer shares. The frame calls this once and hands `state` to every feature as `ctx.ink`.
+import { useCallback, useMemo, useState } from 'react'
+import { loadPenSlots, loadSelectedPenSlot } from '../annot/prefs'
+import {
+  loadHandHighlighter,
+  saveHandHighlighter,
+  type HandHighlighterStyle,
+} from './handHighlighterPrefs'
 import {
   createPenInputRouter,
   loadFingerTapEnabled,
@@ -12,6 +19,7 @@ import {
   type PenPrefs,
 } from '../../../shared/penInput'
 import {
+  DEFAULT_LAST_INK_SHAPE,
   loadInkPresets,
   loadInkSettings,
   saveInkPresets,
@@ -19,7 +27,24 @@ import {
   type InkPresetMemory,
   type InkSettingsMemory,
 } from './prefs'
-import type { InkPreset, InkSettings, InkShape, InkToolId, PdfInkState } from './types'
+import type {
+  InkPreset,
+  InkSettings,
+  InkShape,
+  InkTextHighlighterLook,
+  InkToolId,
+  PdfInkState,
+} from './types'
+
+/** The text highlighter's chosen slot as remembered on the device (what the bar shows first). */
+function loadTextHighlighterLook(): InkTextHighlighterLook {
+  const slots = loadPenSlots()
+  const slot = slots[loadSelectedPenSlot()] ?? slots[0]!
+  return { kind: slot.kind, color: [...slot.color] }
+}
+
+const sameLook = (a: InkTextHighlighterLook, b: InkTextHighlighterLook) =>
+  a.kind === b.kind && a.color.every((v, i) => Math.abs(v - b.color[i]!) < 1e-6)
 
 /** What the bar may change (features only read `state`). */
 export interface InkStateActions {
@@ -50,8 +75,32 @@ export function useInkState(): InkStateHandle {
       },
     }),
   )
-  const [shape, setShape] = useState<InkShape | null>(null)
+  const [shape, setShapeState] = useState<InkShape | null>(null)
   const [zoomWriting, setZoomWriting] = useState(false)
+  const [handHighlighter, setHandHighlighterState] =
+    useState<HandHighlighterStyle>(loadHandHighlighter)
+  const [textHighlighter, setTextHighlighter] =
+    useState<InkTextHighlighterLook>(loadTextHighlighterLook)
+
+  const setShape = useCallback((next: InkShape | null) => {
+    setShapeState(next)
+    if (next === null) return
+    setSettingsMemory((prev) => {
+      if (prev.lastShape === next) return prev
+      const memory = { ...prev, lastShape: next }
+      saveInkSettings(memory)
+      return memory
+    })
+  }, [])
+  const setHandHighlighter = useCallback((style: HandHighlighterStyle) => {
+    setHandHighlighterState(style)
+    saveHandHighlighter(style)
+  }, [])
+  const showTextHighlighter = useCallback(
+    (look: InkTextHighlighterLook) =>
+      setTextHighlighter((prev) => (sameLook(prev, look) ? prev : look)),
+    [],
+  )
 
   const actions = useMemo<InkStateActions>(
     () => ({
@@ -98,16 +147,34 @@ export function useInkState(): InkStateHandle {
       presetIndex: presetMemory.selected,
       preset: presetMemory.presets[presetMemory.selected]!,
       shape,
+      lastShape: settingsMemory.lastShape ?? DEFAULT_LAST_INK_SHAPE,
       settings: settingsMemory.settings,
       penPrefs,
       fingerTapUndo,
       lastTool: settingsMemory.lastTool,
       zoomWriting,
+      handHighlighter,
+      textHighlighter,
       router,
       setShape,
       setZoomWriting,
+      setHandHighlighter,
+      showTextHighlighter,
     }),
-    [presetMemory, settingsMemory, penPrefs, fingerTapUndo, shape, zoomWriting, router],
+    [
+      presetMemory,
+      settingsMemory,
+      penPrefs,
+      fingerTapUndo,
+      shape,
+      zoomWriting,
+      handHighlighter,
+      textHighlighter,
+      router,
+      setShape,
+      setHandHighlighter,
+      showTextHighlighter,
+    ],
   )
   return { state, actions }
 }

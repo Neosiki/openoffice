@@ -1,7 +1,7 @@
 import type { zh } from './zh'
 
 export const he = {
-  pdfInkLassoHint: 'הקיפו בעט את מה שברצונכם לבחור',
+  pdfInkLassoHint: 'הקיפו כתב יד בעט כדי להזיז, לשנות גודל, לסובב, לשנות צבע או להעתיק',
   pdfInkLassoMenu: 'כתב היד שנבחר',
   pdfInkLassoFrame: 'הבחירה, גררו כדי להזיז',
   pdfInkLassoResize: 'שינוי גודל',

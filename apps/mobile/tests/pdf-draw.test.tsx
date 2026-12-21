@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { PDFArray, PDFDict, PDFDocument, PDFName, StandardFonts } from 'pdf-lib'
 import type { MobileClient, MobileDocSession } from '@genoffice/mobile-bridge/transport'
 import type { PageGeom } from '../../pdf/src/renderer/annotations'
-import { pdfToView } from '../../pdf/src/renderer/annotations'
+import { MARKUP_PALETTE, pdfToView } from '../../pdf/src/renderer/annotations'
 import { DrawLayer, type DrawTool } from '../../pdf/src/renderer/DrawLayer'
 import type { DrawingInput } from '../../pdf/src/shared/ipc'
 import type { EditorHost } from '../src/renderer/editors/editorKind'
@@ -42,6 +42,8 @@ import {
   inkPhoneRows,
   inkRowCapacity,
 } from '../src/renderer/editors/pdf/features/ink'
+import { HAND_HIGHLIGHTER_KEY } from '../src/renderer/editors/pdf/features/ink/handHighlighterPrefs'
+import { DEFAULT_PEN_SLOTS } from '../src/renderer/editors/pdf/features/annot/penSlots'
 import { FINGER_TAP_PREFS_KEY } from '../src/renderer/editors/shared/penInput'
 import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
 import { openPdfModel } from '../src/renderer/editors/pdf/view/openPdf'
@@ -255,11 +257,27 @@ function fingerSwitch(): HTMLInputElement {
   openPenMenu()
   return q('pdf-ink-switch-finger') as HTMLInputElement
 }
-/** Picks a shape from the pen menu. */
+/** Shows the phone's fold-out row when `testId` is not in the base row. */
+function reach(testId: string) {
+  if (!q(testId)) click('[data-testid="pdf-ink-expand"]')
+}
+/** Draws `shape` next: [Shapes] on, then its window when another shape is drawn now. */
 function pickShape(shape: Exclude<DrawShapeTool, 'ink'>) {
-  openPenMenu()
+  reach('pdf-ink-shapes')
+  if (q('pdf-ink-shapes')!.getAttribute('aria-pressed') !== 'true') {
+    click('[data-testid="pdf-ink-shapes"]')
+  }
+  reach('pdf-ink-shapes')
+  if (q('pdf-ink-shapes')!.querySelector(`[data-picture="shapes-${shape}"]`)) return
+  click('[data-testid="pdf-ink-shapes"]')
   click(`[data-testid="pdf-ink-shape-${shape}"]`)
 }
+/** The spoken name of a bar button that is named by its contents. */
+const spokenName = (el: HTMLElement) =>
+  el.getAttribute('aria-label') ?? el.querySelector('.mobile-sr-only')?.textContent ?? ''
+/** The document color a bar button's picture shows. */
+const pictureColor = (el: HTMLElement) =>
+  el.querySelector('[data-ink-color]')?.getAttribute('data-ink-color') ?? null
 /** The test ids of a bar row's buttons, in order. */
 const rowIds = (row: HTMLElement) =>
   [...row.querySelectorAll('button')].map((b) => b.getAttribute('data-testid'))
@@ -639,9 +657,10 @@ describe('drawing in the editor', () => {
     // a pen slot turns the pen on; its spoken name says kind, color and width
     choosePreset(host, 0)
     expect(q('pdf-ink-preset-0')!.getAttribute('aria-pressed')).toBe('true')
-    expect(q('pdf-ink-preset-0')!.textContent).toBe(
+    expect(spokenName(q('pdf-ink-preset-0')!)).toBe(
       `${tr('pdfInkPreset').replace('{n}', '1')}: ${tr('pdfInkFountain')}, ${tr('pdfDrawColorBlack')}, ${tr('pdfInkWidthMedium')}`,
     )
+    expect(q('pdf-ink-preset-0')!.title).toBe(spokenName(q('pdf-ink-preset-0')!))
     expect(writeLayerOf(host)).not.toBeNull()
     expect(document.querySelector('.mobile-sheet')).toBeNull()
 
@@ -662,9 +681,9 @@ describe('drawing in the editor', () => {
     expect(q('pdf-ink-bar')).not.toBeNull()
   })
 
-  it('puts one row under the app bar on a tablet, with names when wide and icons only when narrower', async () => {
+  it('puts one row under the app bar on a tablet, with names when wide and pictures only when narrower', async () => {
     const before = window.innerWidth
-    Object.defineProperty(window, 'innerWidth', { value: 1138, configurable: true })
+    Object.defineProperty(window, 'innerWidth', { value: 1317, configurable: true })
     try {
       const { doc } = await startDoc()
       mountWorkspace(doc)
@@ -686,12 +705,36 @@ describe('drawing in the editor', () => {
         'pdf-tool-lasso',
         'pdf-tool-textbox',
         'pdf-tool-sign',
+        'pdf-ink-shapes',
+        'pdf-ink-zoom',
         'pdf-ink-more',
       ])
+      // three groups set apart (pens and pen menu / highlighters, eraser, lasso / text box,
+      // sign, shapes, zoom), [⋯] kept at the end
+      const groups: string[][] = [[]]
+      for (const el of bar.querySelector('.ds-edit-bar-scroll')!.children) {
+        if (el.classList.contains('ds-edit-bar-separator')) groups.push([])
+        else groups.at(-1)!.push(el.getAttribute('data-testid')!)
+      }
+      expect(groups).toEqual([
+        [
+          'pdf-ink-preset-0',
+          'pdf-ink-preset-1',
+          'pdf-ink-preset-2',
+          'pdf-ink-preset-3',
+          'pdf-ink-pen-menu',
+        ],
+        ['pdf-tool-handHighlighter', 'pdf-tool-highlighter', 'pdf-tool-eraser', 'pdf-tool-lasso'],
+        ['pdf-tool-textbox', 'pdf-tool-sign', 'pdf-ink-shapes', 'pdf-ink-zoom'],
+      ])
+      expect(q('pdf-ink-more')!.parentElement).toBe(bar)
       expect(q('pdf-ink-expand')).toBeNull()
       // names beside the tools, not beside the slots
       expect(q('pdf-tool-eraser')!.querySelector('.ds-edit-bar-label')?.textContent).toBe(
         tr('pdfInkToolEraser'),
+      )
+      expect(q('pdf-ink-shapes')!.querySelector('.ds-edit-bar-label')?.textContent).toBe(
+        tr('pdfInkShapes'),
       )
       expect(q('pdf-ink-preset-0')!.querySelector('.ds-edit-bar-label')).toBeNull()
       // the page chip stays on a tablet
@@ -725,51 +768,172 @@ describe('drawing in the editor', () => {
     }
   })
 
-  it('picks a shape in the pen menu, draws it once, then the pen writes strokes again', async () => {
+  it('draws the last shape from [Shapes], opens the shape window on a second press, and remembers the choice', async () => {
     const { doc, edit } = await startDoc()
     const host = mountWorkspace(doc)
     pressPen(host)
-    openPenMenu()
-    const sheet = q('pdf-ink-pen-menu-sheet')!
-    expect(sheet).not.toBeNull()
+    // the phone keeps [Shapes] and [Zoom writing] in the fold-out row; the base row is as before
+    expect(q('pdf-ink-shapes')).toBeNull()
+    reach('pdf-ink-shapes')
+    const shapes = q('pdf-ink-shapes')!
+    expect(shapes.getAttribute('aria-pressed')).toBe('false')
+    // first press: the pen draws the last shape (first: a rectangle), the slot steps back
+    expect(shapes.querySelector('[data-picture="shapes-rect"]')).not.toBeNull()
+    click('[data-testid="pdf-ink-shapes"]')
+    reach('pdf-ink-shapes')
+    expect(q('pdf-ink-shapes')!.getAttribute('aria-pressed')).toBe('true')
+    expect(q('pdf-ink-preset-2')!.getAttribute('aria-pressed')).toBe('false')
+    expect(q('pdf-ink-shapes-window')).toBeNull()
+    stroke(layerOf(host)!, 1, 'pen', [
+      [20, 20],
+      [120, 220],
+    ])
+    expect(edit.store.getSnapshot().drawings.map((d) => d.input.kind)).toEqual(['rect'])
+    // a shape is drawn once: then the pen writes strokes again and [Shapes] is off
+    reach('pdf-ink-shapes')
+    expect(q('pdf-ink-shapes')!.getAttribute('aria-pressed')).toBe('false')
+    expect(q('pdf-ink-preset-2')!.getAttribute('aria-pressed')).toBe('true')
+
+    // on, a second press opens the shape window with the four shapes
+    click('[data-testid="pdf-ink-shapes"]')
+    reach('pdf-ink-shapes')
+    click('[data-testid="pdf-ink-shapes"]')
+    const win = q('pdf-ink-shapes-window')!
+    expect(win.closest('[data-testid="pdf-ink-dock"]')).toBe(q('pdf-ink-dock'))
     expect(
-      [...sheet.querySelectorAll('[data-testid^="pdf-ink-shape-"]')].map((b) => b.textContent),
+      [...win.querySelectorAll('[data-testid^="pdf-ink-shape-"]')].map((b) => b.textContent),
     ).toEqual(
       (
         ['pdfInkShapeRect', 'pdfInkShapeEllipse', 'pdfInkShapeLine', 'pdfInkShapeArrow'] as const
       ).map((key) => tr(key)),
     )
+    expect(q('pdf-ink-shape-rect')!.getAttribute('aria-checked')).toBe('true')
     click('[data-testid="pdf-ink-shape-arrow"]')
-    // choosing closes the menu; the pen stays on with its slot
-    expect(q('pdf-ink-pen-menu-sheet')).toBeNull()
-    expect(q('pdf-ink-bar')).not.toBeNull()
-    stroke(layerOf(host)!, 1, 'pen', [
-      [20, 20],
-      [120, 220],
+    expect(q('pdf-ink-shapes-window')).toBeNull()
+    stroke(layerOf(host)!, 2, 'pen', [
+      [20, 300],
+      [120, 400],
     ])
-    stroke(writeLayerOf(host)!, 2, 'pen', [
+    stroke(writeLayerOf(host)!, 3, 'pen', [
       [30, 300],
       [60, 320],
       [90, 340],
     ])
-    expect(edit.store.getSnapshot().drawings.map((d) => d.input.kind)).toEqual(['arrow', 'ink'])
-    // the menu shows the shape chosen while it is on
-    pickShape('rect')
-    openPenMenu()
-    expect(q('pdf-ink-shape-rect')!.getAttribute('aria-checked')).toBe('true')
-    click('[data-testid="pdf-ink-shape-rect"]')
-    // the chosen slot brings the pen back from a shape
-    choosePreset(host, 2)
-    stroke(writeLayerOf(host)!, 3, 'pen', [
-      [30, 400],
-      [60, 420],
-      [90, 440],
-    ])
     expect(edit.store.getSnapshot().drawings.map((d) => d.input.kind)).toEqual([
+      'rect',
       'arrow',
       'ink',
-      'ink',
     ])
+    // the choice is remembered on the device: the next press (and the next document) draws it
+    expect(loadInkSettings().lastShape).toBe('arrow')
+    reach('pdf-ink-shapes')
+    expect(q('pdf-ink-shapes')!.querySelector('[data-picture="shapes-arrow"]')).not.toBeNull()
+    const next = await startDoc()
+    const nextHost = mountWorkspace(next.doc)
+    const inNext = (id: string) => nextHost.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+    const reachNext = (id: string) => {
+      if (!inNext(id)) act(() => inNext('pdf-ink-expand')!.click())
+      return inNext(id)!
+    }
+    pressPen(nextHost)
+    expect(
+      reachNext('pdf-ink-shapes').querySelector('[data-picture="shapes-arrow"]'),
+    ).not.toBeNull()
+    // on, then its window, then off (the pen off too, like any tool pressed a third time)
+    act(() => reachNext('pdf-ink-shapes').click())
+    expect(reachNext('pdf-ink-shapes').getAttribute('aria-pressed')).toBe('true')
+    act(() => reachNext('pdf-ink-shapes').click())
+    expect(inNext('pdf-ink-shapes-window')).not.toBeNull()
+    act(() => reachNext('pdf-ink-shapes').click())
+    expect(inNext('pdf-ink-shapes-window')).toBeNull()
+    expect(reachNext('pdf-ink-shapes').getAttribute('aria-pressed')).toBe('false')
+    expect(inNext('pdf-ink-preset-2')!.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('turns zoom writing on and off from its own bar button', async () => {
+    const { doc } = await startDoc()
+    mountWorkspace(doc)
+    reach('pdf-ink-zoom')
+    expect(q('pdf-ink-zoom')!.getAttribute('aria-pressed')).toBe('false')
+    expect(q('pdf-ink-zoom')!.getAttribute('title')).toBe(tr('pdfInkToolZoomWriting'))
+    click('[data-testid="pdf-ink-zoom"]')
+    expect(q('pdf-ink-zoom-box')).not.toBeNull()
+  })
+
+  it('keeps only tremor smoothing and the four switches in the pen menu', async () => {
+    const { doc } = await startDoc()
+    mountWorkspace(doc)
+    openPenMenu()
+    const body = q('pdf-ink-pen-menu-body')!
+    expect(body.querySelector('[data-testid^="pdf-ink-shape-"]')).toBeNull()
+    expect(body.querySelector('[data-testid="pdf-ink-zoom-writing"]')).toBeNull()
+    expect(body.textContent).not.toContain(tr('pdfInkToolZoomWriting'))
+    expect(
+      [...body.querySelectorAll('[data-testid^="pdf-ink-switch-"]')].map((el) =>
+        el.getAttribute('data-testid'),
+      ),
+    ).toEqual([
+      'pdf-ink-switch-finger',
+      'pdf-ink-switch-snap',
+      'pdf-ink-switch-straight',
+      'pdf-ink-switch-tap',
+    ])
+    expect(body.querySelectorAll('[data-testid^="pdf-ink-smoothing-"]')).toHaveLength(3)
+  })
+
+  it('draws every bar tool as a picture; pen slots and both highlighters show their color', async () => {
+    window.localStorage.setItem(
+      HAND_HIGHLIGHTER_KEY,
+      JSON.stringify({ color: [0.847, 0.106, 0.376], width: 12 }),
+    )
+    const { doc } = await startDoc()
+    const host = mountWorkspace(doc)
+    click('[data-testid="pdf-ink-expand"]')
+    // the pens: the slot's kind and its document color on the band and the tip
+    const rgb = (c: readonly number[]) => `rgb(${c.map((v) => Math.round(v * 255)).join(', ')})`
+    DEFAULT_INK_PRESETS.forEach((preset, i) => {
+      const slot = q(`pdf-ink-preset-${i}`)!
+      const pic = slot.querySelector<SVGElement>('[data-picture]')!
+      expect(pic.getAttribute('data-picture')).toBe(`pen-${preset.kind}`)
+      expect(pictureColor(slot)).toBe(rgb(preset.color))
+      const fills = [...pic.querySelectorAll<SVGElement>('[style]')].map((el) => el.style.fill)
+      expect(fills.length).toBeGreaterThanOrEqual(2)
+      expect(new Set(fills)).toEqual(new Set([rgb(preset.color)]))
+      // the width (PDF points) at the lower end, out of the spoken name
+      expect(slot.querySelector('.m-pdf-ink-slot-width')!.textContent).toBe(String(preset.width))
+    })
+    // the hand highlighter shows its remembered color, the text highlighter its chosen slot's
+    expect(pictureColor(q('pdf-tool-handHighlighter')!)).toBe(rgb([0.847, 0.106, 0.376]))
+    expect(pictureColor(q('pdf-tool-highlighter')!)).toBe(rgb(DEFAULT_PEN_SLOTS[0]!.color))
+    // a change shows at once: the hand highlighter's window, then the text highlighter's slot
+    click('[data-testid="pdf-tool-handHighlighter"]')
+    click('[data-testid="pdf-tool-handHighlighter"]')
+    click('[data-testid="pdf-ink-hand-highlighter-color-1"]')
+    expect(pictureColor(q('pdf-tool-handHighlighter')!)).toBe(rgb(MARKUP_PALETTE[1]!.color))
+    reach('pdf-tool-highlighter')
+    click('[data-testid="pdf-tool-highlighter"]')
+    reach('pdf-tool-highlighter')
+    click('[data-testid="pdf-tool-highlighter"]')
+    click('[data-testid="pdf-annot-slot-1"]')
+    reach('pdf-tool-highlighter')
+    expect(pictureColor(q('pdf-tool-highlighter')!)).toBe(rgb(DEFAULT_PEN_SLOTS[1]!.color))
+    // every tool button carries a picture, never an emoji or an image
+    for (const id of [
+      'pdf-ink-pen-menu',
+      'pdf-tool-eraser',
+      'pdf-tool-lasso',
+      'pdf-tool-textbox',
+      'pdf-tool-sign',
+      'pdf-ink-shapes',
+      'pdf-ink-zoom',
+    ]) {
+      const el = q(id)
+      if (!el) continue
+      expect(el.querySelector('svg[data-picture]'), id).not.toBeNull()
+      expect(el.querySelector('img'), id).toBeNull()
+      expect(spokenName(el) || el.title, id).not.toBe('')
+    }
+    void host
   })
 
   it('opens a slot window by pressing the chosen slot again, keeps it for the opening press, closes it outside or on Back, and turns the pen off on the next press', async () => {
@@ -1233,7 +1397,6 @@ describe('handwriting bar', () => {
     expect(checked('pdf-ink-switch-straight')).toBe(false)
     expect(checked('pdf-ink-switch-tap')).toBe(true)
     expect(q('pdf-ink-smoothing-medium')!.getAttribute('aria-checked')).toBe('true')
-    expect(q('pdf-ink-zoom-writing')).not.toBeNull()
   })
 
   it('remembers the slots, the chosen slot, the switches and the last tool on this device', async () => {
@@ -1266,6 +1429,7 @@ describe('handwriting bar', () => {
       handHighlighterStraight: true,
       smoothing: 'high',
       lastTool: 'eraser',
+      lastShape: 'rect',
     })
     expect(window.localStorage.getItem(FINGER_TAP_PREFS_KEY)).toBe('false')
     expect(loadPenPrefs().fingerDraws).toBe(true)
@@ -1297,7 +1461,11 @@ describe('handwriting bar', () => {
     window.localStorage.setItem(INK_PRESETS_KEY, '{"presets":[{"kind":"brush"}],"selected":9}')
     window.localStorage.setItem(INK_SETTINGS_KEY, 'not json')
     expect(loadInkPresets()).toEqual({ presets: DEFAULT_INK_PRESETS, selected: 0 })
-    expect(loadInkSettings()).toEqual({ settings: DEFAULT_INK_SETTINGS, lastTool: 'pen' })
+    expect(loadInkSettings()).toEqual({
+      settings: DEFAULT_INK_SETTINGS,
+      lastTool: 'pen',
+      lastShape: 'rect',
+    })
   })
 
   it('unfolds the phone bar inside itself and folds it after a choice', async () => {
@@ -1310,16 +1478,18 @@ describe('handwriting bar', () => {
     const extra = q('pdf-ink-extra-row')!
     // the same dock grows: the fold-out rows sit right above the base row
     expect(extra.closest('[data-testid="pdf-ink-dock"]')).toBe(q('pdf-ink-dock'))
-    // 390px: [Text box] moved out of the base row, seven entries in two even rows
+    // 390px: [Text box] moved out of the base row, nine entries in two even rows
     expect(rowIds(extra)).toEqual([
       'pdf-tool-textbox',
       'pdf-ink-preset-2',
       'pdf-ink-preset-3',
       'pdf-ink-pen-menu',
+      'pdf-tool-highlighter',
     ])
     expect(rowIds(q('pdf-ink-extra-row-1')!)).toEqual([
-      'pdf-tool-highlighter',
       'pdf-tool-sign',
+      'pdf-ink-shapes',
+      'pdf-ink-zoom',
       'pdf-ink-more',
     ])
     expect(q('pdf-ink-expand')!.getAttribute('aria-expanded')).toBe('true')
@@ -1352,20 +1522,23 @@ describe('handwriting bar', () => {
       360: {
         base: ['preset-0', 'preset-1', 'handHighlighter', 'eraser', 'lasso'],
         extra: [
-          ['textbox', 'preset-2', 'preset-3', 'penMenu'],
-          ['highlighter', 'sign', 'more'],
+          ['textbox', 'preset-2', 'preset-3', 'penMenu', 'highlighter'],
+          ['sign', 'shapes', 'zoom', 'more'],
         ],
       },
       390: {
         base: ['preset-0', 'preset-1', 'handHighlighter', 'eraser', 'lasso'],
         extra: [
-          ['textbox', 'preset-2', 'preset-3', 'penMenu'],
-          ['highlighter', 'sign', 'more'],
+          ['textbox', 'preset-2', 'preset-3', 'penMenu', 'highlighter'],
+          ['sign', 'shapes', 'zoom', 'more'],
         ],
       },
       412: {
         base: ['preset-0', 'preset-1', 'handHighlighter', 'eraser', 'lasso', 'textbox'],
-        extra: [['preset-2', 'preset-3', 'penMenu', 'highlighter', 'sign', 'more']],
+        extra: [
+          ['preset-2', 'preset-3', 'penMenu', 'highlighter'],
+          ['sign', 'shapes', 'zoom', 'more'],
+        ],
       },
     } as const
     for (const [w, want] of Object.entries(expected)) {
@@ -1406,7 +1579,7 @@ describe('handwriting bar', () => {
         const rows = [
           ...document.querySelectorAll<HTMLElement>('[data-testid^="pdf-ink-extra-row"]'),
         ]
-        expect(rows.length).toBe(width < 412 ? 2 : 1)
+        expect(rows.length).toBe(2)
         for (const row of rows) {
           expect(rowWidth(row.querySelectorAll('button').length, false)).toBeLessThanOrEqual(width)
         }
@@ -1424,6 +1597,8 @@ describe('handwriting bar', () => {
           'pdf-tool-lasso',
           'pdf-tool-textbox',
           'pdf-tool-sign',
+          'pdf-ink-shapes',
+          'pdf-ink-zoom',
           'pdf-ink-more',
         ]) {
           expect(all, id).toContain(id)

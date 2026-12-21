@@ -355,10 +355,10 @@ const click = (testId: string) => act(() => q(testId)!.click())
 const inks = (edit: PdfEditDocument['editSession']) =>
   edit.store.getSnapshot().drawings.map((d) => d.input) as Ink[]
 
+/** Turns [Zoom writing] on from the bar (its own button since 2026-12-22). */
 function openZoom() {
-  if (!q('pdf-ink-pen-menu')) click('pdf-ink-expand')
-  click('pdf-ink-pen-menu')
-  click('pdf-ink-zoom-writing')
+  if (!q('pdf-ink-zoom')) click('pdf-ink-expand')
+  click('pdf-ink-zoom')
 }
 
 /** The box as the overlay says it (view units) and the page scale (CSS px per view unit). */

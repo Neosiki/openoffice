@@ -1,7 +1,8 @@
 import type { zh } from './zh'
 
 export const pl = {
-  pdfInkLassoHint: 'Obrysuj piórem to, co chcesz zaznaczyć',
+  pdfInkLassoHint:
+    'Obrysuj pismo piórem, aby je przenieść, zmienić rozmiar, obrócić, zmienić kolor lub skopiować',
   pdfInkLassoMenu: 'Zaznaczone pismo',
   pdfInkLassoFrame: 'Zaznaczenie, przeciągnij, aby przenieść',
   pdfInkLassoResize: 'Zmień rozmiar',

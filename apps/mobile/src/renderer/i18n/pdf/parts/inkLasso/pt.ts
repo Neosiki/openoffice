@@ -1,7 +1,8 @@
 import type { zh } from './zh'
 
 export const pt = {
-  pdfInkLassoHint: 'Contorne com a caneta o que quer selecionar',
+  pdfInkLassoHint:
+    'Contorne a escrita com a caneta para mover, redimensionar, girar, mudar a cor ou copiar',
   pdfInkLassoMenu: 'Escrita selecionada',
   pdfInkLassoFrame: 'Seleção, arraste para mover',
   pdfInkLassoResize: 'Redimensionar',

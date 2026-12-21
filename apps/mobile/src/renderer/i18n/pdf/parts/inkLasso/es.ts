@@ -1,7 +1,8 @@
 import type { zh } from './zh'
 
 export const es = {
-  pdfInkLassoHint: 'Rodea con el lápiz lo que quieras seleccionar',
+  pdfInkLassoHint:
+    'Rodea la escritura con el lápiz para moverla, cambiar su tamaño, girarla, cambiarle el color o copiarla',
   pdfInkLassoMenu: 'Escritura seleccionada',
   pdfInkLassoFrame: 'Selección, arrastra para mover',
   pdfInkLassoResize: 'Cambiar tamaño',

@@ -1,11 +1,17 @@
-// The handwriting bar (spec S3, docs/plans/mobile-pdf-ink.md "approved layout"; pictures 01-06).
+// The handwriting bar (spec S3, docs/plans/mobile-pdf-ink.md "approved layout"; pictures 01-06,
+// changed 2026-12-22).
 //
 // One bar holds every edit tool; a press switches tools at once (no [Close] in between). On a
 // medium window (600px and wider, a tablet held upright too) it is one row under the app bar,
-// with names beside the tool icons only when there is room. On a phone it is the one bottom bar: a base row and, behind [More
-// tools], a fold-out row inside the same bar. A pen slot pressed again opens its window (tablet:
-// under the bar; phone: over it); the pen menu opens as a window on a tablet and as a sheet on a
-// phone; the bar's [⋯] opens the document entries in a sheet.
+// packed in the middle in groups, with names beside the tool pictures only when there is room. On
+// a phone it is the one bottom bar: a base row and, behind [More tools], fold-out rows inside the
+// same bar. The tools are drawn as tool pictures that show their color (toolPictures.tsx).
+//
+// A pen slot pressed again opens its window (tablet: under the bar; phone: over it); [Shapes]
+// draws the last shape and, pressed again, opens the shape window; [Zoom writing] turns the zoom
+// writing box on and off; the pen menu opens as a window on a tablet and as a sheet on a phone;
+// the bar's [⋯] opens the document entries in a sheet. A tool may put a one-line hint by the bar
+// (the lasso, while nothing is picked).
 //
 // Nothing here sits in the pages' flow: the bar is one dock in the stage column (above the pages
 // on a tablet, after them on a phone) that keeps its height while tools change, and its windows
@@ -14,48 +20,64 @@
 import { ActionList, EditBar, iconPx, type ActionItem, type EditBarItem } from '../../../../ds'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Params } from '@genoffice/i18n'
-import { cssRgb } from '../../../../../../../pdf/src/renderer/DrawLayer'
 import { Sheet } from '../../../../components/Sheet'
 import type { MobileStringKey } from '../../../../i18n/strings'
 import { useBackLayer } from '../../../../shell/backStack'
 import type { EditorQuickActionItem } from '../../../../shell/EditorShell'
 import type { PdfToolId } from '../../edit/types'
 import { INK_BAR_TABLET, inkPhoneRows, type InkBarEntry } from './barLayout'
-import {
-  IconInkCollapse,
-  IconInkEraser,
-  IconInkExpand,
-  IconInkHandHighlighter,
-  IconInkLasso,
-  IconInkMore,
-  IconInkPenMenu,
-  IconInkSign,
-  IconInkTextBox,
-  IconInkTextHighlighter,
-} from './icons'
+import { IconInkCollapse, IconInkExpand, IconInkMore } from './icons'
 import { PenMenu } from './PenMenu'
-import { InkKindIcon, inkWidthSamplePx, presetLabel, PresetWindow } from './PresetWindow'
+import { presetLabel, PresetWindow } from './PresetWindow'
+import { ShapesWindow } from './ShapesWindow'
+import {
+  EraserPicture,
+  HandHighlighterPicture,
+  LassoPicture,
+  PenMenuPicture,
+  PenPicture,
+  ShapesPicture,
+  SignPicture,
+  TextBoxPicture,
+  TextHighlighterPicture,
+  ZoomWritingPicture,
+} from './toolPictures'
 import type { PdfInkState } from './types'
 import type { InkStateActions } from './useInkState'
-import type { IconProps } from '../../../../components/icons/svgIcon'
 
 type T = (key: MobileStringKey, params?: Params) => string
 
-/** Which window of the bar is open: the chosen slot's, the pen menu, the tool's own, or [⋯]. */
-export type InkWindow = 'preset' | 'menu' | 'tool' | 'more' | null
+/**
+ * Which window of the bar is open: the chosen slot's, the shape choice, the pen menu, the tool's
+ * own, or [⋯].
+ */
+export type InkWindow = 'preset' | 'shapes' | 'menu' | 'tool' | 'more' | null
 
-const TOOL_ENTRIES: Readonly<
-  Record<
-    Exclude<PdfToolId, 'pen'>,
-    { readonly label: MobileStringKey; readonly Icon: (props: IconProps) => ReactNode }
-  >
-> = {
-  handHighlighter: { label: 'pdfInkToolHandHighlighter', Icon: IconInkHandHighlighter },
-  highlighter: { label: 'pdfInkToolTextHighlighter', Icon: IconInkTextHighlighter },
-  eraser: { label: 'pdfInkToolEraser', Icon: IconInkEraser },
-  lasso: { label: 'pdfInkToolLasso', Icon: IconInkLasso },
-  textbox: { label: 'pdfInkToolTextBox', Icon: IconInkTextBox },
-  sign: { label: 'pdfInkToolSign', Icon: IconInkSign },
+const TOOL_LABELS: Readonly<Record<Exclude<PdfToolId, 'pen'>, MobileStringKey>> = {
+  handHighlighter: 'pdfInkToolHandHighlighter',
+  highlighter: 'pdfInkToolTextHighlighter',
+  eraser: 'pdfInkToolEraser',
+  lasso: 'pdfInkToolLasso',
+  textbox: 'pdfInkToolTextBox',
+  sign: 'pdfInkToolSign',
+}
+
+/** The picture of a bar tool; the two highlighters show the color they write with. */
+function toolPicture(tool: Exclude<PdfToolId, 'pen'>, ink: PdfInkState): ReactNode {
+  switch (tool) {
+    case 'handHighlighter':
+      return <HandHighlighterPicture color={ink.handHighlighter.color} />
+    case 'highlighter':
+      return <TextHighlighterPicture color={ink.textHighlighter.color} />
+    case 'eraser':
+      return <EraserPicture />
+    case 'lasso':
+      return <LassoPicture />
+    case 'textbox':
+      return <TextBoxPicture />
+    case 'sign':
+      return <SignPicture />
+  }
 }
 
 export interface InkBarProps {
@@ -73,6 +95,8 @@ export interface InkBarProps {
   readonly toolPanel: ReactNode | null
   /** The document entries of the bar's [⋯]. */
   readonly moreItems: readonly EditorQuickActionItem[]
+  /** A one-line hint of the tool that is on, shown by the bar while no window is open. */
+  readonly toolHint?: string | null
   /** Turns a tool on, or every tool off (the frame tells the feature). */
   onTool(tool: PdfToolId | null): void
 }
@@ -84,15 +108,22 @@ export function InkBar(props: InkBarProps) {
   const dockRef = useRef<HTMLDivElement | null>(null)
   const phone = layout === 'bottom'
   // the pen menu and [⋯] are sheets on a phone ([⋯] on a tablet too); the rest float by the bar
-  const inlineOpen = open === 'preset' || open === 'tool' || (open === 'menu' && !phone)
+  const inlineOpen =
+    open === 'preset' || open === 'shapes' || open === 'tool' || (open === 'menu' && !phone)
+  // [Shapes] is on while the pen draws a shape instead of strokes
+  const shapesOn = activeTool === 'pen' && ink.shape !== null
 
   // a tool changed by anyone (a feature turning itself off) closes the window of the old one
   const lastTool = useRef(activeTool)
   useEffect(() => {
     if (lastTool.current === activeTool) return
     lastTool.current = activeTool
-    setOpen((prev) => (prev === 'preset' || prev === 'tool' ? null : prev))
+    setOpen((prev) => (prev === 'preset' || prev === 'shapes' || prev === 'tool' ? null : prev))
   }, [activeTool])
+  // a drawn shape turns [Shapes] off (the pen writes strokes again): its window goes too
+  useEffect(() => {
+    if (!shapesOn) setOpen((prev) => (prev === 'shapes' ? null : prev))
+  }, [shapesOn])
   // a tool window without content (its feature has none now) is not left open
   useEffect(() => {
     if (open === 'tool' && toolPanel === null) setOpen(null)
@@ -142,6 +173,30 @@ export function InkBar(props: InkBarProps) {
     onTool('pen')
   }
 
+  // [Shapes] draws the last shape; pressed again it opens the shape window, once more it turns
+  // the pen off like any tool
+  const pressShapes = () => {
+    if (shapesOn) {
+      if (open !== 'shapes') setOpen('shapes')
+      else {
+        setOpen(null)
+        ink.setShape(null)
+        onTool(null)
+      }
+      return
+    }
+    ink.setShape(ink.lastShape)
+    setOpen(null)
+    fold()
+    onTool('pen')
+  }
+
+  const pressZoom = () => {
+    setOpen(null)
+    fold()
+    ink.setZoomWriting(!ink.zoomWriting)
+  }
+
   const pressTool = (tool: Exclude<PdfToolId, 'pen'>) => {
     if (activeTool === tool) {
       if (toolPanel !== null && open !== 'tool') setOpen('tool')
@@ -162,20 +217,17 @@ export function InkBar(props: InkBarProps) {
         return { id: 'sep', kind: 'separator' }
       case 'preset': {
         const preset = ink.presets[entry.index]!
-        const on = activeTool === 'pen' && ink.presetIndex === entry.index
+        const on = activeTool === 'pen' && !shapesOn && ink.presetIndex === entry.index
         return {
           id: `preset-${entry.index}`,
           kind: 'toggle',
           pressed: on,
           label: presetLabel(t, entry.index, preset),
           icon: (
-            <span className="m-pdf-ink-preset-glyph" aria-hidden="true">
-              <InkKindIcon kind={preset.kind} size={iconPx('m')} />
-              <span
-                className="m-pdf-ink-preset-line"
-                // the slot's document color and width, as it will write
-                style={{ background: cssRgb(preset.color), height: inkWidthSamplePx(preset.width) }}
-              />
+            // the pen in the slot's color; its width (PDF points) at the lower end
+            <span className="m-pdf-ink-slot" aria-hidden="true">
+              <PenPicture kind={preset.kind} color={preset.color} />
+              <span className="m-pdf-ink-slot-width">{preset.width}</span>
             </span>
           ),
           onPress: () => pressPreset(entry.index),
@@ -188,26 +240,46 @@ export function InkBar(props: InkBarProps) {
           kind: 'disclosure',
           expanded: open === 'menu',
           label: t('pdfInkPenMenu'),
-          icon: <IconInkPenMenu size={iconPx('m')} />,
+          icon: <PenMenuPicture />,
           onPress: () => {
             if (phone) fold()
             toggle('menu')
           },
           testId: 'pdf-ink-pen-menu',
         }
-      case 'tool': {
-        const { label, Icon } = TOOL_ENTRIES[entry.tool]
+      case 'tool':
         return {
           id: entry.tool,
           kind: 'toggle',
           pressed: activeTool === entry.tool,
-          label: t(label),
-          icon: <Icon size={iconPx('m')} />,
+          label: t(TOOL_LABELS[entry.tool]),
+          icon: toolPicture(entry.tool, ink),
           showLabel: showNames,
           onPress: () => pressTool(entry.tool),
           testId: `pdf-tool-${entry.tool}`,
         }
-      }
+      case 'shapes':
+        return {
+          id: 'shapes',
+          kind: 'toggle',
+          pressed: shapesOn,
+          label: t('pdfInkShapes'),
+          icon: <ShapesPicture shape={ink.shape ?? ink.lastShape} />,
+          showLabel: showNames,
+          onPress: pressShapes,
+          testId: 'pdf-ink-shapes',
+        }
+      case 'zoom':
+        return {
+          id: 'zoom',
+          kind: 'toggle',
+          pressed: ink.zoomWriting,
+          label: t('pdfInkToolZoomWriting'),
+          icon: <ZoomWritingPicture />,
+          showLabel: showNames,
+          onPress: pressZoom,
+          testId: 'pdf-ink-zoom',
+        }
       case 'more':
         return {
           id: 'more',
@@ -241,6 +313,16 @@ export function InkBar(props: InkBarProps) {
           onChange={(preset) => actions.changePreset(index, preset)}
         />
       )}
+      {open === 'shapes' && ink.shape !== null && (
+        <ShapesWindow
+          t={t}
+          shape={ink.shape}
+          onShape={(shape) => {
+            ink.setShape(shape)
+            setOpen(null)
+          }}
+        />
+      )}
       {open === 'tool' && toolPanel !== null && (
         <div className="m-pdf-ink-window" data-testid="pdf-ink-tool-window">
           {toolPanel}
@@ -260,6 +342,11 @@ export function InkBar(props: InkBarProps) {
           {menuBody(2)}
         </div>
       )}
+      {open === null && props.toolHint && (
+        <div className="m-pdf-ink-hint" role="status" data-testid="pdf-ink-hint">
+          {props.toolHint}
+        </div>
+      )}
     </>
   )
 
@@ -268,22 +355,12 @@ export function InkBar(props: InkBarProps) {
       <PenMenu
         t={t}
         columns={columns}
-        shape={activeTool === 'pen' ? ink.shape : null}
         settings={ink.settings}
         fingerDraws={ink.penPrefs.fingerDraws}
         fingerTapUndo={ink.fingerTapUndo}
-        onShape={(shape) => {
-          ink.setShape(shape)
-          setOpen(null)
-          onTool('pen')
-        }}
         onSetting={actions.setSetting}
         onFingerDraws={actions.setFingerDraws}
         onFingerTapUndo={actions.setFingerTapUndo}
-        onZoomWriting={() => {
-          setOpen(null)
-          ink.setZoomWriting(true)
-        }}
       />
     )
   }

@@ -3,16 +3,12 @@
 // does not get darker where one stroke crosses itself. A stroke held still at its end becomes a
 // straight line; the pen menu's "always straight" switch makes every stroke straight. Pressing
 // the tool again opens its window: a color from the text highlighter's palette and one of three
-// widths, remembered on this device (handHighlighterPrefs.ts).
-import { useMemo, useState } from 'react'
+// widths, remembered on this device (handHighlighterPrefs.ts). The style lives in `ctx.ink` so the
+// bar's picture shows the color.
+import { useMemo } from 'react'
 import type { PdfFeatureContext } from '../../../edit/types'
 import { HandHighlighterWindow } from '../HandHighlighterWindow'
-import {
-  DEFAULT_HAND_HIGHLIGHTER,
-  loadHandHighlighter,
-  saveHandHighlighter,
-  type HandHighlighterStyle,
-} from '../handHighlighterPrefs'
+import { DEFAULT_HAND_HIGHLIGHTER } from '../handHighlighterPrefs'
 import type { InkPenStyle } from '../layer/inkStroke'
 import { useInkWriting } from '../layer/useInkWriting'
 import type { InkToolChrome, InkToolModule } from '../types'
@@ -25,7 +21,7 @@ export const HAND_HIGHLIGHTER_PEN: InkPenStyle = {
 }
 
 function useHandHighlighter(ctx: PdfFeatureContext): InkToolChrome {
-  const [style, setStyle] = useState<HandHighlighterStyle>(() => loadHandHighlighter())
+  const style = ctx.ink.handHighlighter
   const pen = useMemo<InkPenStyle>(
     () => ({ tool: 'highlighter', color: style.color, width: style.width }),
     [style],
@@ -41,14 +37,7 @@ function useHandHighlighter(ctx: PdfFeatureContext): InkToolChrome {
   return {
     ...writing,
     toolPanel: (
-      <HandHighlighterWindow
-        t={ctx.t}
-        style={style}
-        onChange={(next) => {
-          setStyle(next)
-          saveHandHighlighter(next)
-        }}
-      />
+      <HandHighlighterWindow t={ctx.t} style={style} onChange={ctx.ink.setHandHighlighter} />
     ),
   }
 }

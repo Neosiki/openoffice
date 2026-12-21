@@ -3,11 +3,11 @@
 // into a document or over the network. The finger switches keep their own keys in penInput.ts.
 import { DRAW_COLORS } from '../../../../../../../pdf/src/renderer/DrawLayer'
 import { DRAW_WIDTHS, type Rgb } from '../draw/drawGeometry'
-import type { InkPenKind, InkPreset, InkSettings, InkSmoothing, InkToolId } from './types'
+import type { InkPenKind, InkPreset, InkSettings, InkShape, InkSmoothing, InkToolId } from './types'
 
 /** localStorage key of the pen slots and the chosen slot. */
 export const INK_PRESETS_KEY = 'ieum-mobile-pdf-ink-presets'
-/** localStorage key of the pen menu switches and the last writing tool. */
+/** localStorage key of the pen menu switches, the last writing tool and the last shape. */
 export const INK_SETTINGS_KEY = 'ieum-mobile-pdf-ink-settings'
 
 /** How many pen slots the bar shows (spec S19: 4, tunable). */
@@ -53,6 +53,10 @@ export const DEFAULT_INK_SETTINGS: InkSettings = {
   handHighlighterStraight: false,
   smoothing: 'medium',
 }
+
+/** The shapes of [Shapes], in its window's order. */
+export const INK_SHAPES: readonly InkShape[] = ['rect', 'ellipse', 'line', 'arrow']
+export const DEFAULT_LAST_INK_SHAPE: InkShape = 'rect'
 
 const INK_TOOLS: readonly InkToolId[] = ['pen', 'handHighlighter', 'highlighter', 'eraser', 'lasso']
 export const DEFAULT_LAST_INK_TOOL: InkToolId = 'pen'
@@ -146,6 +150,8 @@ export function saveInkPresets(
 export interface InkSettingsMemory {
   readonly settings: InkSettings
   readonly lastTool: InkToolId
+  /** The last shape of [Shapes] (left out: the first one, rect). */
+  readonly lastShape?: InkShape
 }
 
 export function loadInkSettings(storage: PrefsStorage | null = deviceStorage()): InkSettingsMemory {
@@ -164,6 +170,9 @@ export function loadInkSettings(storage: PrefsStorage | null = deviceStorage()):
     lastTool: INK_TOOLS.includes(r?.lastTool as InkToolId)
       ? (r!.lastTool as InkToolId)
       : DEFAULT_LAST_INK_TOOL,
+    lastShape: INK_SHAPES.includes(r?.lastShape as InkShape)
+      ? (r!.lastShape as InkShape)
+      : DEFAULT_LAST_INK_SHAPE,
   }
 }
 
@@ -171,7 +180,11 @@ export function saveInkSettings(
   memory: InkSettingsMemory,
   storage: PrefsStorage | null = deviceStorage(),
 ): void {
-  writeJson(storage, INK_SETTINGS_KEY, { ...memory.settings, lastTool: memory.lastTool })
+  writeJson(storage, INK_SETTINGS_KEY, {
+    ...memory.settings,
+    lastTool: memory.lastTool,
+    lastShape: memory.lastShape,
+  })
 }
 
 /** Whether a bar tool is a writing tool (remembered as the last tool). */

@@ -78,9 +78,9 @@ export const pt = {
   homeHelpInkBody7:
     'Com [Caixa de texto] ligada, toque num espaço vazio para adicionar uma caixa de texto de anotação. Arraste a caixa para movê-la e toque nela para editar. Tocar no texto do documento edita esse texto no lugar.',
   homeHelpInkBody8:
-    '[Escrever ampliado], no [Menu da caneta], abre uma faixa grande de escrita para um quadro da página. O que você escreve ali entra no quadro em tamanho menor, e [Próximo espaço] avança para onde você continua.',
+    '[Escrever ampliado], na barra, abre uma faixa grande de escrita para um quadro da página; toque de novo para fechar. O que você escreve ali entra no quadro em tamanho menor, e [Próximo espaço] avança para onde você continua.',
   homeHelpInkBody9:
-    'No [Menu da caneta], ligue [Ajustar formas] e uma forma desenhada fica certinha quando você pausa no fim. Ligue [Desfazer tocando com os dedos] para desfazer com dois dedos e refazer com três.',
+    '[Formas] desenha a última forma usada (no começo, um retângulo); toque de novo para escolher retângulo, círculo, linha ou seta. No [Menu da caneta], ligue [Ajustar formas] e uma forma desenhada fica certinha quando você pausa no fim. Ligue [Desfazer tocando com os dedos] para desfazer com dois dedos e refazer com três.',
   homeHelpInkBody10:
     'Também dá para escrever no modo de leitura: encoste a caneta na página e ela escreve com sua última ferramenta. Os dedos continuam rolando e ampliando. Um toque curto da caneta abre um link ou começa a preencher um campo de formulário; um toque longo seleciona texto. Documentos assinados com certificado não recebem escrita direta; toque antes em [Editar].',
   homeHelpInkBody11:

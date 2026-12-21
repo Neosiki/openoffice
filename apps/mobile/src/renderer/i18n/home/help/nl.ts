@@ -77,9 +77,9 @@ export const nl = {
   homeHelpInkBody7:
     'Met [Tekstvak] aan tik je op een lege plek om een tekstvak voor een aantekening toe te voegen. Sleep een vak om het te verplaatsen en tik erop om het te bewerken. Tikken op de tekst van het document bewerkt die ter plekke.',
   homeHelpInkBody8:
-    '[Vergroot schrijven] in het [Penmenu] opent een grote schrijfstrook voor een kader op de pagina. Wat je daar schrijft, komt verkleind in het kader, en [Volgende plek] schuift door naar waar je verdergaat.',
+    '[Vergroot schrijven] in de balk opent een grote schrijfstrook voor een kader op de pagina; tik er nog eens op om hem te sluiten. Wat je daar schrijft, komt verkleind in het kader, en [Volgende plek] schuift door naar waar je verdergaat.',
   homeHelpInkBody9:
-    'Zet in het [Penmenu] [Vormen rechtzetten] aan, dan wordt een getekende vorm rechtgezet als je aan het eind even stilhoudt. Zet [Ongedaan maken met vingertikken] aan om met twee vingers ongedaan te maken en met drie opnieuw te doen.',
+    '[Vormen] tekent de vorm die je het laatst gebruikte (eerst een rechthoek); tik er nog eens op om rechthoek, cirkel, lijn of pijl te kiezen. Zet in het [Penmenu] [Vormen rechtzetten] aan, dan wordt een getekende vorm rechtgezet als je aan het eind even stilhoudt. Zet [Ongedaan maken met vingertikken] aan om met twee vingers ongedaan te maken en met drie opnieuw te doen.',
   homeHelpInkBody10:
     'Ook in de leesmodus kun je schrijven: zet de pen op een pagina en hij schrijft met je laatste hulpmiddel. Vingers blijven scrollen en zoomen. Een korte druk met de pen opent een link of begint met het invullen van een formulierveld; een lange druk selecteert tekst. In documenten die met een certificaat zijn ondertekend, schrijf je niet direct; tik eerst op [Bewerken].',
   homeHelpInkBody11:

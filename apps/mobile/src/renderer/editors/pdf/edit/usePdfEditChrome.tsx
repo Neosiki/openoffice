@@ -199,6 +199,10 @@ export function createPdfEditExtension(
         ? null
         : (PDF_FEATURE_ORDER.map((id) => chromes[id].toolPanel).find((p) => p !== undefined) ??
           null)
+    const toolHint =
+      activeTool === null
+        ? null
+        : (PDF_FEATURE_ORDER.map((id) => chromes[id].toolHint).find((h) => h !== undefined) ?? null)
 
     // the tools live in the handwriting bar; only undo and redo go to the app bar
     const quickActions: EditorQuickActionItem[] = editing
@@ -301,6 +305,7 @@ export function createPdfEditExtension(
               ink={inkHandle.state}
               actions={inkHandle.actions}
               toolPanel={toolPanel}
+              toolHint={toolHint}
               moreItems={moreItems}
               onTool={selectTool}
             />

@@ -77,9 +77,9 @@ export const fr = {
   homeHelpInkBody7:
     'Avec [Zone de texte] activé, touchez un endroit vide pour ajouter une zone de texte d’annotation. Faites-la glisser pour la déplacer et touchez-la pour la modifier. Toucher le texte du document le modifie sur place.',
   homeHelpInkBody8:
-    '[Écrire en zoom], dans le [Menu du stylo], ouvre une grande bande d’écriture pour un cadre de la page. Ce que vous y écrivez entre dans le cadre en plus petit, et [Emplacement suivant] passe à l’endroit où continuer.',
+    '[Écrire en zoom], dans la barre, ouvre une grande bande d’écriture pour un cadre de la page ; touchez-le de nouveau pour la fermer. Ce que vous y écrivez entre dans le cadre en plus petit, et [Emplacement suivant] passe à l’endroit où continuer.',
   homeHelpInkBody9:
-    'Dans le [Menu du stylo], activez [Formes nettes] : une forme dessinée est redressée quand vous marquez une pause à la fin. Activez [Annuler en tapotant] pour annuler d’un tapotement à deux doigts et rétablir à trois doigts.',
+    '[Formes] dessine la dernière forme utilisée (un rectangle au début) ; touchez-le de nouveau pour choisir rectangle, cercle, ligne ou flèche. Dans le [Menu du stylo], activez [Formes nettes] : une forme dessinée est redressée quand vous marquez une pause à la fin. Activez [Annuler en tapotant] pour annuler d’un tapotement à deux doigts et rétablir à trois doigts.',
   homeHelpInkBody10:
     'Vous pouvez aussi écrire en lecture : posez le stylet sur une page et il écrit avec votre dernier outil. Les doigts font toujours défiler et zoomer. Un appui court du stylet ouvre un lien, ou commence à remplir un champ de formulaire ; un appui long sélectionne du texte. Les documents signés par certificat ne reçoivent pas l’écriture directe : touchez d’abord [Modifier].',
   homeHelpInkBody11:

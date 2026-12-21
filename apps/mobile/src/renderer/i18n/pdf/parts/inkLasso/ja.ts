@@ -1,7 +1,7 @@
 import type { zh } from './zh'
 
 export const ja = {
-  pdfInkLassoHint: 'ペンで囲んで選択します',
+  pdfInkLassoHint: 'ペンで手書きを囲むと、移動・サイズ変更・回転・色の変更・コピーができます',
   pdfInkLassoMenu: '選択した手書き',
   pdfInkLassoFrame: '選択範囲、ドラッグで移動',
   pdfInkLassoResize: 'サイズ変更',

@@ -62,10 +62,7 @@ export function lassoWidthFor(step: number, highlighter: boolean): number {
 
 /** The color every picked thing shares, or null. */
 function sharedColor(sel: LassoSelection): Rgb | null {
-  const colors = [
-    ...sel.strokes.map((s) => s.color),
-    ...sel.boxes.map((b) => b.style.color as Rgb),
-  ]
+  const colors = [...sel.strokes.map((s) => s.color), ...sel.boxes.map((b) => b.style.color as Rgb)]
   const first = colors[0]
   if (!first) return null
   return colors.every((c) => c.every((v, i) => Math.abs(v - first[i]!) < 1e-6)) ? first : null
@@ -78,7 +75,11 @@ function useLasso(ctx: PdfFeatureContext): InkToolChrome {
   const { services, t, edits, ink } = ctx
   const [picked, setPicked] = useState<Picked | null>(null)
   const [pasteSpot, setPasteSpot] = useState<PasteSpot | null>(null)
-  const clip = useSyncExternalStore(lassoClipboard.subscribe, lassoClipboard.get, lassoClipboard.get)
+  const clip = useSyncExternalStore(
+    lassoClipboard.subscribe,
+    lassoClipboard.get,
+    lassoClipboard.get,
+  )
 
   const pageOf = (pageIndex: number): LassoPage => {
     const saved = layer.savedOn(pageIndex) ?? []
@@ -167,14 +168,12 @@ function useLasso(ctx: PdfFeatureContext): InkToolChrome {
     run(planPaste(copied, target, ctx.pageGeom(target)), target)
   }
 
-  const onToolPress = (active: boolean) => {
-    if (active) services.showToast({ message: t('pdfInkLassoHint'), tone: 'info' })
-  }
   const fingerDraws = fingerDrawsWith(ink.penPrefs)
-  if (!on) return { onToolPress }
+  if (!on) return {}
   return {
     blocksTextSelection: true,
-    onToolPress,
+    // what the lasso does, said by the bar until something is picked (spec S3, 2026-12-22)
+    toolHint: current === null && pasteSpot === null ? t('pdfInkLassoHint') : undefined,
     renderPageOverlay: (page: PdfFeaturePage) => {
       if (edits.deleted.has(page.pageIndex)) return null
       const sel = selectionOn(page.pageIndex)

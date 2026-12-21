@@ -31,6 +31,8 @@ export interface InkToolsChrome {
   readonly renderPageOverlay: ((page: PdfFeaturePage) => ReactNode) | undefined
   readonly stageExtras: ReactNode
   readonly toolPanel: ReactNode | undefined
+  /** The hint of the module whose tool is on. */
+  readonly toolHint: string | undefined
   readonly moreItems: readonly EditorQuickActionItem[]
   readonly blocksTextSelection: boolean
   readonly hideDefaultEditToolbar: boolean
@@ -75,6 +77,11 @@ export function useInkToolModules(
         ? undefined
         : chromes.find(({ module, chrome }) => module.tool === activeTool && chrome.toolPanel)
             ?.chrome.toolPanel,
+    toolHint:
+      activeTool === null
+        ? undefined
+        : chromes.find(({ module, chrome }) => module.tool === activeTool && chrome.toolHint)
+            ?.chrome.toolHint,
     moreItems: chromes.flatMap(({ chrome }) => chrome.moreItems ?? []),
     blocksTextSelection: chromes.some(({ chrome }) => chrome.blocksTextSelection),
     hideDefaultEditToolbar: chromes.some(({ chrome }) => chrome.hideDefaultEditToolbar),

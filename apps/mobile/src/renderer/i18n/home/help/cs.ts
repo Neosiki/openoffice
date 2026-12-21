@@ -76,9 +76,9 @@ export const cs = {
   homeHelpInkBody7:
     'Se zapnutým [Textové pole] klepněte na prázdné místo a přidáte textové pole poznámky. Pole přetažením posunete a klepnutím upravíte. Klepnutím na text dokumentu ho upravíte přímo na místě.',
   homeHelpInkBody8:
-    '[Psaní ve zvětšení] v [Nabídka pera] otevře velký pruh pro psaní k rámečku na stránce. Co do něj napíšete, se zmenšené vloží do rámečku, a [Další místo] posune psaní dál.',
+    '[Psaní ve zvětšení] na liště otevře velký pruh pro psaní k rámečku na stránce a dalším klepnutím ho zavře. Co do něj napíšete, se zmenšené vloží do rámečku, a [Další místo] posune psaní dál.',
   homeHelpInkBody9:
-    'V [Nabídka pera] zapněte [Zarovnání tvarů] a nakreslený tvar se srovná, když se na konci zastavíte. Zapněte [Zpět klepnutím prstů] a krok vrátíte klepnutím dvěma prsty, třemi prsty ho zopakujete.',
+    '[Tvary] kreslí naposledy použitý tvar (nejdřív obdélník); dalším klepnutím vyberete obdélník, kruh, čáru nebo šipku. V [Nabídka pera] zapněte [Zarovnání tvarů] a nakreslený tvar se srovná, když se na konci zastavíte. Zapněte [Zpět klepnutím prstů] a krok vrátíte klepnutím dvěma prsty, třemi prsty ho zopakujete.',
   homeHelpInkBody10:
     'Psát můžete i v režimu čtení: přiložte pero ke stránce a začne psát naposledy použitým nástrojem. Prsty dál posouvají a zvětšují. Krátký stisk perem otevře odkaz nebo začne vyplňovat pole formuláře, dlouhý stisk vybere text. Do dokumentů podepsaných certifikátem se přímo nepíše; nejprve klepněte na [Upravit].',
   homeHelpInkBody11:

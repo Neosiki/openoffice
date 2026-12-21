@@ -76,9 +76,9 @@ export const id = {
   homeHelpInkBody7:
     'Saat [Kotak teks] aktif, ketuk tempat kosong untuk menambahkan kotak teks anotasi. Seret kotak untuk memindahkannya dan ketuk untuk mengeditnya. Mengetuk teks dokumen akan mengedit teks itu di tempat.',
   homeHelpInkBody8:
-    '[Menulis diperbesar] di [Menu pena] membuka jalur tulis besar untuk sebuah kotak di halaman. Yang Anda tulis di sana masuk ke kotak dalam ukuran kecil, dan [Tempat berikutnya] berpindah ke tempat Anda melanjutkan.',
+    '[Menulis diperbesar] di bilah membuka jalur tulis besar untuk sebuah kotak di halaman; ketuk lagi untuk menutupnya. Yang Anda tulis di sana masuk ke kotak dalam ukuran kecil, dan [Tempat berikutnya] berpindah ke tempat Anda melanjutkan.',
   homeHelpInkBody9:
-    'Di [Menu pena], aktifkan [Rapikan bentuk] agar bentuk yang digambar dirapikan saat Anda berhenti sejenak di akhir. Aktifkan [Urungkan dengan ketukan jari] untuk mengurungkan dengan ketukan dua jari dan mengulang dengan tiga jari.',
+    '[Bentuk] menggambar bentuk yang terakhir Anda pakai (awalnya persegi); ketuk lagi untuk memilih persegi, lingkaran, garis, atau panah. Di [Menu pena], aktifkan [Rapikan bentuk] agar bentuk yang digambar dirapikan saat Anda berhenti sejenak di akhir. Aktifkan [Urungkan dengan ketukan jari] untuk mengurungkan dengan ketukan dua jari dan mengulang dengan tiga jari.',
   homeHelpInkBody10:
     'Anda juga bisa menulis di mode baca: tempelkan pena ke halaman dan pena langsung menulis dengan alat terakhir. Jari tetap untuk menggulir dan memperbesar. Tekanan singkat pena membuka tautan atau mulai mengisi kolom formulir; tekanan lama memilih teks. Dokumen yang ditandatangani dengan sertifikat tidak bisa langsung ditulisi; ketuk [Edit] dulu.',
   homeHelpInkBody11:

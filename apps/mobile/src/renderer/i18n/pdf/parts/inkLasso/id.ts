@@ -1,7 +1,8 @@
 import type { zh } from './zh'
 
 export const id = {
-  pdfInkLassoHint: 'Lingkari dengan pena untuk memilih',
+  pdfInkLassoHint:
+    'Lingkari tulisan tangan dengan pena untuk memindahkan, mengubah ukuran, memutar, mengganti warna, atau menyalinnya',
   pdfInkLassoMenu: 'Tulisan tangan terpilih',
   pdfInkLassoFrame: 'Pilihan, seret untuk memindahkan',
   pdfInkLassoResize: 'Ubah ukuran',
