@@ -250,3 +250,4 @@
 | [0256](0256-pc-notice-both-stores.md)                         | PC 앱의 모바일 안내에 Google Play를 더하고, 앱을 받을 수 있는 나라에서 모두 보인다                                | 2026-12-20 |
 | [0257](0257-video-sounds.md)                                  | 영상 편집기의 효과음은 앱에 넣고, 음악은 처음 쓸 때 받으며, 넣으면 저절로 맞춘다                                  | 2026-12-21 |
 | [0258](0258-drawio-design-builtin-and-diagram-fallback.md)    | drawio-design을 다이어그램 편집기 기본 스킬로 싣고, 기존 diagram 스킬을 대체용으로 물린다                         | 2026-12-21 |
+| [0260](0260-mobile-scan-bundles-and-book-camera.md)           | 스캔을 묶음으로 기기에 남기고, 책 모드는 앱의 카메라 화면과 기기 안 처리 엔진 하나로 한다                         | 2026-12-22 |

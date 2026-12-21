@@ -49,6 +49,7 @@ openoffice/
 │   │   ├── pdf-tools.md           ← PDF 도구 모음 계획(초안)
 │   │   ├── print-upgrade.md       ← 인쇄 기능 고도화 계획(구현됨, 사람 확인 남음)
 │   │   ├── project-folder.md      ← 프로젝트 폴더(AI 맥락을 폴더 단위로) 계획(확정)
+│   │   ├── scan-upgrade.md        ← 모바일 문서 스캔 고도화(묶음·보정·책 스캔·엔진) 계획(구현됨, 사람 확인 남음)
 │   │   ├── skills-v2.md           ← 스킬 고도화(만들기·고치기·나누기·스킬 모음) 계획(방향 확정)
 │   │   ├── update-details.md      ← 업데이트 상세 내역 표시 계획(확정)
 │   │   └── video-editor.md        ← 영상 편집기 계획(들이기로 확정, 배포는 오래 시험한 뒤)
@@ -99,6 +100,7 @@ openoffice/
 │   ├── drawio-model/AGENTS.md     ← 다이어그램 파일 모델(읽기 표, 연산)
 │   ├── whiteboard-engine/AGENTS.md ← 화이트보드 핵심 엔진(Rust WASM: `.whiteboard` ZIP, 편집 계획, 템플릿, Excalidraw 가져오기)
 │   ├── image-engine/AGENTS.md    ← 사진·그림 편집 엔진(Rust WASM: 레이어, 편집 명령, 되돌리기, 필터, 파일 읽기·쓰기)
+│   ├── scan-engine/AGENTS.md     ← 문서·책 스캔 처리 엔진(순수 Rust: 원근·회전·보기 모양·책 펴기·손가락 지우기, 모바일·WASM 공용)
 │   ├── doc-rules/AGENTS.md        ← 행정문서 형식 규칙(자료)과 순수 판정 함수
 │   ├── file-parse/AGENTS.md       ← 첨부·검색용 파일 읽기(`ieum-parse-sidecar` Rust), 다른 파일로 읽을 때의 가리기
 │   ├── hwp5-wasm/AGENTS.md        ← HWP 5 OLE2 컨테이너·레코드 처리(Rust WASM)
