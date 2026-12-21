@@ -78,9 +78,9 @@ export const it = {
   homeHelpInkBody7:
     'Con [Casella di testo] attiva, tocca un punto vuoto per aggiungere una casella di testo di annotazione. Trascinala per spostarla e toccala per modificarla. Toccare il testo del documento lo modifica sul posto.',
   homeHelpInkBody8:
-    '[Scrivi ingrandito], nel [Menu penna], apre una grande striscia di scrittura per un riquadro della pagina. Quello che scrivi lì entra nel riquadro in piccolo, e [Spazio successivo] passa al punto in cui continui.',
+    '[Scrivi ingrandito], nella barra, apre una grande striscia di scrittura per un riquadro della pagina; toccalo di nuovo per chiuderla. Quello che scrivi lì entra nel riquadro in piccolo, e [Spazio successivo] passa al punto in cui continui.',
   homeHelpInkBody9:
-    'Nel [Menu penna] attiva [Correggi forme]: una forma disegnata si raddrizza quando ti fermi un attimo alla fine. Attiva [Annulla toccando con le dita] per annullare con due dita e ripetere con tre.',
+    '[Forme] disegna l’ultima forma usata (all’inizio un rettangolo); toccalo di nuovo per scegliere rettangolo, cerchio, linea o freccia. Nel [Menu penna] attiva [Correggi forme]: una forma disegnata si raddrizza quando ti fermi un attimo alla fine. Attiva [Annulla toccando con le dita] per annullare con due dita e ripetere con tre.',
   homeHelpInkBody10:
     "Puoi scrivere anche in lettura: appoggia la penna su una pagina e scrive con l'ultimo strumento usato. Le dita continuano a scorrere e ingrandire. Una pressione breve della penna apre un link o avvia la compilazione di un campo modulo; una pressione lunga seleziona il testo. Sui documenti firmati con certificato non si scrive direttamente: tocca prima [Modifica].",
   homeHelpInkBody11:

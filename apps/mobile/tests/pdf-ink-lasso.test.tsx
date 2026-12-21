@@ -225,7 +225,9 @@ function pageOf(edit: Edit, saved: readonly SavedEditableAnnot[] = [], pageIndex
     boxes: freeTextBoxesOn(
       pageIndex,
       s,
-      saved.filter((a): a is SavedFreeTextRead => a.type === 'freetext' && a.pageIndex === pageIndex),
+      saved.filter(
+        (a): a is SavedFreeTextRead => a.type === 'freetext' && a.pageIndex === pageIndex,
+      ),
     ),
     drawings: s.drawings,
     annotMoves: s.annotMoves ?? [],
@@ -356,7 +358,13 @@ describe('moving', () => {
   it('moves a pending drawing in place, one undo step, and keeps it picked', async () => {
     const { edit } = await startDoc()
     const id = add(edit, pen([[50, 400, 150, 400]]))
-    const rectId = add(edit, { kind: 'rect', pageIndex: 0, color: [0, 0, 0], width: 2, rect: [10, 10, 30, 30] })
+    const rectId = add(edit, {
+      kind: 'rect',
+      pageIndex: 0,
+      color: [0, 0, 0],
+      width: 2,
+      rect: [10, 10, 30, 30],
+    })
     const page = pageOf(edit)
     const sel = lassoSelection(page, new Set(pickLasso(page, ALL)))
     const steps = undoSteps(edit)
@@ -453,8 +461,20 @@ describe('resizing and turning', () => {
 
   it('turns a box into a polygon and an ellipse into a stroke; a saved square too', async () => {
     const { edit } = await startDoc()
-    add(edit, { kind: 'rect', pageIndex: 0, color: [0, 0, 0], width: 2, rect: [100, 300, 200, 400] })
-    add(edit, { kind: 'ellipse', pageIndex: 0, color: [0, 0, 0], width: 2, rect: [100, 300, 200, 400] })
+    add(edit, {
+      kind: 'rect',
+      pageIndex: 0,
+      color: [0, 0, 0],
+      width: 2,
+      rect: [100, 300, 200, 400],
+    })
+    add(edit, {
+      kind: 'ellipse',
+      pageIndex: 0,
+      color: [0, 0, 0],
+      width: 2,
+      rect: [100, 300, 200, 400],
+    })
     const saved = [savedSquare()]
     const sel = pick(edit, saved, ALL)
     expect(canRotateSelection(sel)).toBe(true)
@@ -496,7 +516,10 @@ describe('resizing and turning', () => {
     expect(corner[3]).toBeCloseTo(1.84)
     expect([corner[1], corner[2], corner[4], corner[5]]).toEqual([0, 0, 0, 0])
     // an edge stretches one way, and never flips
-    const edge = gestureTransform({ ...g, kind: 'scale', handle: [1, 0], start: [100, 25] }, [-50, 0])
+    const edge = gestureTransform(
+      { ...g, kind: 'scale', handle: [1, 0], start: [100, 25] },
+      [-50, 0],
+    )
     expect(edge[0]).toBeCloseTo(0.1)
     expect(edge[3]).toBe(1)
     // near a quarter turn snaps to it
@@ -788,5 +811,39 @@ describe('the lasso on the page', () => {
     click('pdf-ink-lasso-paste')
     expect(drawings(edit)).toHaveLength(2)
     expect(q('pdf-ink-lasso-frame-0')).not.toBeNull()
+  }, 60_000)
+
+  it('says by the bar what the lasso does until something is picked (no toast)', async () => {
+    const { doc, edit, fake } = await startDoc(1)
+    mountWorkspace(doc)
+    add(edit, pen([[50, 400, 150, 400]]))
+    expect(q('pdf-ink-hint')).toBeNull()
+    click('pdf-tool-lasso')
+    await settle()
+    const hint = q('pdf-ink-hint')!
+    expect(hint.textContent).toBe(translateMobile('ko', 'pdfInkLassoHint'))
+    // a quiet line in the bar's dock, not a toast
+    expect(hint.closest('[data-testid="pdf-ink-dock"]')).not.toBeNull()
+    expect(fake.toasts).not.toContain(translateMobile('ko', 'pdfInkLassoHint'))
+
+    const layer = q('pdf-ink-lasso-layer-0')!
+    const loop: [number, number][] = [
+      [-5, -5],
+      [2000, -5],
+      [2000, 2000],
+      [-5, 2000],
+      [-5, -5],
+    ]
+    pointer(layer, 'pointerdown', 1, 'pen', ...loop[0]!)
+    for (const p of loop.slice(1)) pointer(layer, 'pointermove', 1, 'pen', ...p)
+    pointer(layer, 'pointerup', 1, 'pen', ...loop.at(-1)!)
+    expect(q('pdf-ink-lasso-frame-0')).not.toBeNull()
+    // something is picked: the hint goes
+    expect(q('pdf-ink-hint')).toBeNull()
+    click('pdf-ink-lasso-delete')
+    expect(q('pdf-ink-hint')).not.toBeNull()
+    // another tool: no lasso hint
+    click('pdf-tool-eraser')
+    expect(q('pdf-ink-hint')).toBeNull()
   }, 60_000)
 })

@@ -1,7 +1,8 @@
 import type { zh } from './zh'
 
 export const tr = {
-  pdfInkLassoHint: 'Seçmek için kalemle etrafını çizin',
+  pdfInkLassoHint:
+    'El yazısının etrafını kalemle çizerek taşıyın, boyutlandırın, döndürün, rengini değiştirin veya kopyalayın',
   pdfInkLassoMenu: 'Seçili el yazısı',
   pdfInkLassoFrame: 'Seçim, taşımak için sürükleyin',
   pdfInkLassoResize: 'Yeniden boyutlandır',

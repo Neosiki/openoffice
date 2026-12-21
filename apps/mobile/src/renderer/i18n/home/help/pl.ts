@@ -78,9 +78,9 @@ export const pl = {
   homeHelpInkBody7:
     'Gdy [Pole tekstowe] jest włączone, stuknij puste miejsce, aby dodać pole tekstowe adnotacji. Przeciągnij pole, by je przesunąć, i stuknij, by je edytować. Stuknięcie tekstu dokumentu pozwala poprawić go na miejscu.',
   homeHelpInkBody8:
-    '[Pisanie w powiększeniu] w [Menu pióra] otwiera duży pasek do pisania dla ramki na stronie. To, co tam napiszesz, trafia do ramki w mniejszym rozmiarze, a [Następne miejsce] przechodzi tam, gdzie piszesz dalej.',
+    '[Pisanie w powiększeniu] na pasku otwiera duży pasek do pisania dla ramki na stronie; kolejne stuknięcie go zamyka. To, co tam napiszesz, trafia do ramki w mniejszym rozmiarze, a [Następne miejsce] przechodzi tam, gdzie piszesz dalej.',
   homeHelpInkBody9:
-    'W [Menu pióra] włącz [Wyrównywanie kształtów], a narysowany kształt zostanie wyprostowany, gdy na końcu się zatrzymasz. Włącz [Cofanie stuknięciem palców], aby cofać stuknięciem dwoma palcami i ponawiać trzema.',
+    '[Kształty] rysuje ostatnio użyty kształt (na początku prostokąt); stuknij ponownie, aby wybrać prostokąt, koło, linię lub strzałkę. W [Menu pióra] włącz [Wyrównywanie kształtów], a narysowany kształt zostanie wyprostowany, gdy na końcu się zatrzymasz. Włącz [Cofanie stuknięciem palców], aby cofać stuknięciem dwoma palcami i ponawiać trzema.',
   homeHelpInkBody10:
     'Pisać można też w trybie czytania: przyłóż rysik do strony, a zacznie pisać ostatnio używanym narzędziem. Palce nadal przewijają i powiększają. Krótkie naciśnięcie rysikiem otwiera link lub zaczyna wypełnianie pola formularza, a długie zaznacza tekst. W dokumentach podpisanych certyfikatem nie pisze się bezpośrednio — najpierw stuknij [Edytuj].',
   homeHelpInkBody11:

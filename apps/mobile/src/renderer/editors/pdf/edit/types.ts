@@ -229,6 +229,8 @@ export interface PdfFeatureChrome {
    * highlighter's slots, later the eraser's options). Return it only while its tool is on.
    */
   readonly toolPanel?: ReactNode
+  /** A one-line hint by the handwriting bar while its tool is on (the lasso with nothing picked). */
+  readonly toolHint?: string
   /** Its More-sheet entry was pressed (pages: Organize pages, link: Insert link). */
   readonly onMorePress?: () => void
   /** Extra [⋯] rows, after the frame's own. */

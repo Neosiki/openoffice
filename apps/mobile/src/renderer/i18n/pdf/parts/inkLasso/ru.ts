@@ -1,7 +1,8 @@
 import type { zh } from './zh'
 
 export const ru = {
-  pdfInkLassoHint: 'Обведите пером то, что нужно выделить',
+  pdfInkLassoHint:
+    'Обведите рукописный текст пером, чтобы переместить, изменить размер, повернуть, перекрасить или скопировать его',
   pdfInkLassoMenu: 'Выделенный рукописный текст',
   pdfInkLassoFrame: 'Выделение, перетащите, чтобы переместить',
   pdfInkLassoResize: 'Изменить размер',

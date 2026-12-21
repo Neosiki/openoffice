@@ -1,7 +1,7 @@
 import type { zh } from './zh'
 
 export const ko = {
-  pdfInkLassoHint: '펜으로 둘레를 그려 고르세요',
+  pdfInkLassoHint: '펜으로 필기를 둘러 고르면 옮기기·크기·돌리기·색 바꾸기·복사를 할 수 있습니다',
   pdfInkLassoMenu: '고른 필기',
   pdfInkLassoFrame: '고른 것, 끌어서 옮기기',
   pdfInkLassoResize: '크기 바꾸기',

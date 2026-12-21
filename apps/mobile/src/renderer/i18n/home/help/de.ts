@@ -79,9 +79,9 @@ export const de = {
   homeHelpInkBody7:
     'Ist [Textfeld] an, tippen Sie auf eine leere Stelle, um ein Anmerkungs-Textfeld einzufügen. Ziehen Sie es zum Verschieben, tippen Sie es zum Bearbeiten an. Tippen auf den Text des Dokuments bearbeitet diesen an Ort und Stelle.',
   homeHelpInkBody8:
-    '[Vergrößert schreiben] im [Stiftmenü] öffnet einen großen Schreibstreifen für einen Rahmen auf der Seite. Was Sie dort schreiben, landet verkleinert im Rahmen, und [Nächste Stelle] rückt dorthin weiter, wo Sie fortfahren.',
+    '[Vergrößert schreiben] in der Leiste öffnet einen großen Schreibstreifen für einen Rahmen auf der Seite; ein weiteres Tippen schließt ihn. Was Sie dort schreiben, landet verkleinert im Rahmen, und [Nächste Stelle] rückt dorthin weiter, wo Sie fortfahren.',
   homeHelpInkBody9:
-    'Schalten Sie im [Stiftmenü] [Formen glätten] ein, wird eine gezeichnete Form begradigt, wenn Sie am Ende kurz innehalten. Mit [Mit Fingertippen rückgängig] machen Sie mit zwei Fingern rückgängig und stellen mit drei Fingern wieder her.',
+    '[Formen] zeichnet die zuletzt verwendete Form (anfangs ein Rechteck); tippen Sie erneut, um Rechteck, Kreis, Linie oder Pfeil zu wählen. Schalten Sie im [Stiftmenü] [Formen glätten] ein, wird eine gezeichnete Form begradigt, wenn Sie am Ende kurz innehalten. Mit [Mit Fingertippen rückgängig] machen Sie mit zwei Fingern rückgängig und stellen mit drei Fingern wieder her.',
   homeHelpInkBody10:
     'Auch in der Leseansicht können Sie schreiben: Setzen Sie den Stift auf eine Seite, schreibt er mit dem zuletzt benutzten Werkzeug. Finger blättern und zoomen weiter. Ein kurzer Stiftdruck öffnet einen Link oder beginnt das Ausfüllen eines Formularfelds, ein langer wählt Text aus. In mit Zertifikat signierte Dokumente schreibt der Stift nicht direkt; tippen Sie zuerst auf [Bearbeiten].',
   homeHelpInkBody11:

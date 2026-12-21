@@ -1,7 +1,8 @@
 import type { zh } from './zh'
 
 export const cs = {
-  pdfInkLassoHint: 'Obkreslete perem, co chcete vybrat',
+  pdfInkLassoHint:
+    'Obkreslete rukopis perem a pak ho můžete přesunout, změnit velikost, otočit, přebarvit nebo zkopírovat',
   pdfInkLassoMenu: 'Vybraný rukopis',
   pdfInkLassoFrame: 'Výběr, přetažením přesunete',
   pdfInkLassoResize: 'Změnit velikost',

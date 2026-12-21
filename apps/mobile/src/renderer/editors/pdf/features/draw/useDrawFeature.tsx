@@ -112,6 +112,7 @@ export function useDrawFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   return {
     onToolPress: tools.onToolPress,
     toolPanel: tools.toolPanel,
+    toolHint: tools.toolHint,
     moreItems: tools.moreItems,
     blocksTextSelection: tools.blocksTextSelection || undefined,
     hideDefaultEditToolbar: tools.hideDefaultEditToolbar || undefined,

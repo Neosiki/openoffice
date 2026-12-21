@@ -1,7 +1,7 @@
 import type { zh } from './zh'
 
 export const th = {
-  pdfInkLassoHint: 'วาดล้อมรอบด้วยปากกาเพื่อเลือก',
+  pdfInkLassoHint: 'วาดล้อมรอบลายมือด้วยปากกาเพื่อย้าย ปรับขนาด หมุน เปลี่ยนสี หรือคัดลอก',
   pdfInkLassoMenu: 'ลายมือที่เลือก',
   pdfInkLassoFrame: 'ส่วนที่เลือก ลากเพื่อย้าย',
   pdfInkLassoResize: 'ปรับขนาด',

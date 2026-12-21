@@ -1,7 +1,8 @@
 import type { zh } from './zh'
 
 export const en = {
-  pdfInkLassoHint: 'Draw around strokes with the pen to select them',
+  pdfInkLassoHint:
+    'Draw around handwriting with the pen to move, resize, rotate, recolor or copy it',
   pdfInkLassoMenu: 'Selected handwriting',
   pdfInkLassoFrame: 'Selection, drag to move',
   pdfInkLassoResize: 'Resize',

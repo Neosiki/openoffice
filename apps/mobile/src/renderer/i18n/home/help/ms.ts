@@ -78,9 +78,9 @@ export const ms = {
   homeHelpInkBody7:
     'Dengan [Kotak teks] dihidupkan, ketik tempat kosong untuk menambah kotak teks anotasi. Seret kotak untuk mengalihkannya dan ketik untuk menyuntingnya. Mengetik teks dokumen menyunting teks itu di tempatnya.',
   homeHelpInkBody8:
-    '[Tulis dengan zum] dalam [Menu pen] membuka jalur tulisan besar untuk satu kotak pada halaman. Apa yang anda tulis di situ masuk ke dalam kotak dalam saiz kecil, dan [Tempat seterusnya] beralih ke tempat anda menyambung.',
+    '[Tulis dengan zum] pada bar membuka jalur tulisan besar untuk satu kotak pada halaman; ketik sekali lagi untuk menutupnya. Apa yang anda tulis di situ masuk ke dalam kotak dalam saiz kecil, dan [Tempat seterusnya] beralih ke tempat anda menyambung.',
   homeHelpInkBody9:
-    'Dalam [Menu pen], hidupkan [Kemaskan bentuk] dan bentuk yang dilukis akan diluruskan apabila anda berhenti seketika di hujung. Hidupkan [Buat asal dengan ketikan jari] untuk buat asal dengan ketikan dua jari dan buat semula dengan tiga jari.',
+    '[Bentuk] melukis bentuk yang terakhir anda gunakan (mula-mula segi empat); ketik sekali lagi untuk memilih segi empat, bulatan, garisan atau anak panah. Dalam [Menu pen], hidupkan [Kemaskan bentuk] dan bentuk yang dilukis akan diluruskan apabila anda berhenti seketika di hujung. Hidupkan [Buat asal dengan ketikan jari] untuk buat asal dengan ketikan dua jari dan buat semula dengan tiga jari.',
   homeHelpInkBody10:
     'Anda juga boleh menulis dalam mod bacaan: letakkan pen pada halaman dan ia terus menulis dengan alat terakhir anda. Jari masih menatal dan mengezum. Tekanan pendek pen membuka pautan atau mula mengisi medan borang; tekanan lama memilih teks. Dokumen yang ditandatangani dengan sijil tidak boleh terus ditulis; ketik [Sunting] dahulu.',
   homeHelpInkBody11:

@@ -641,6 +641,11 @@ export function useAnnotFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   ) : undefined
 
   const slot = slots[selectedSlot]
+  // the bar's [Text highlighter] picture shows the slot it writes with
+  const { showTextHighlighter } = ctx.ink
+  useEffect(() => {
+    if (slot) showTextHighlighter({ kind: slot.kind, color: slot.color })
+  }, [slot, showTextHighlighter])
   const previewOf = (pageIndex: number): AnnotPreview | null => {
     // the light highlight a new linked memo adds (only where nothing marks the text yet),
     // shown while its window is open so the chosen text stays marked

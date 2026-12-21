@@ -78,9 +78,9 @@ export const es = {
   homeHelpInkBody7:
     'Con [Cuadro de texto] activado, toca un lugar vacío para añadir un cuadro de texto de anotación. Arrástralo para moverlo y tócalo para editarlo. Tocar el texto del documento lo edita en su sitio.',
   homeHelpInkBody8:
-    '[Escribir ampliado], en el [Menú del bolígrafo], abre una franja grande de escritura para un recuadro de la página. Lo que escribes ahí entra en el recuadro en tamaño reducido, y [Siguiente espacio] avanza a donde sigues escribiendo.',
+    '[Escribir ampliado], en la barra, abre una franja grande de escritura para un recuadro de la página; tócalo otra vez para cerrarla. Lo que escribes ahí entra en el recuadro en tamaño reducido, y [Siguiente espacio] avanza a donde sigues escribiendo.',
   homeHelpInkBody9:
-    'En el [Menú del bolígrafo], activa [Ajustar formas] y una forma que dibujes se endereza al hacer una pausa al final. Activa [Deshacer tocando con los dedos] para deshacer con dos dedos y rehacer con tres.',
+    '[Formas] dibuja la última forma que usaste (al principio, un rectángulo); tócalo otra vez para elegir rectángulo, círculo, línea o flecha. En el [Menú del bolígrafo], activa [Ajustar formas] y una forma que dibujes se endereza al hacer una pausa al final. Activa [Deshacer tocando con los dedos] para deshacer con dos dedos y rehacer con tres.',
   homeHelpInkBody10:
     'También puedes escribir en modo lectura: apoya el lápiz en una página y escribe con tu última herramienta. Los dedos siguen desplazando y ampliando. Una pulsación corta del lápiz abre un enlace o empieza a rellenar un campo de formulario; una pulsación larga selecciona texto. En los documentos firmados con certificado no se escribe directamente; toca primero [Editar].',
   homeHelpInkBody11:

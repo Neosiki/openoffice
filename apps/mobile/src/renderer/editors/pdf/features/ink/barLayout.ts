@@ -1,14 +1,21 @@
-// Where each entry of the handwriting bar sits (the approved layout, docs/plans/mobile-pdf-ink.md):
-// a medium window (600px and wider, a tablet held upright too) has one row under the app bar; a
-// phone has one bottom bar whose base row holds the most used entries that fit beside [More
-// tools], and whose fold-out rows
-// (inside the same bar) hold the rest. No row scrolls sideways (`inkPhoneRows`).
+// Where each entry of the handwriting bar sits (the approved layout, docs/plans/mobile-pdf-ink.md,
+// changed 2026-12-22): a medium window (600px and wider, a tablet held upright too) has one row
+// under the app bar, packed in the middle in three groups (pens and the pen menu / highlighters,
+// eraser and lasso / text box, sign, shapes and zoom writing) with [⋯] at its end; a phone has one
+// bottom bar whose base row holds the most used entries that fit beside [More tools], and whose
+// fold-out rows (inside the same bar) hold the rest. No phone row scrolls sideways
+// (`inkPhoneRows`).
 import type { PdfToolId } from '../../edit/types'
 
-/** One place in the bar: a pen slot, the pen menu, a tool, the bar's [⋯], or a divider. */
+/**
+ * One place in the bar: a pen slot, the pen menu, a tool, [Shapes] (the pen drawing a shape),
+ * [Zoom writing], the bar's [⋯], or the space between two groups.
+ */
 export type InkBarEntry =
   | { readonly kind: 'preset'; readonly index: number }
   | { readonly kind: 'penMenu' }
+  | { readonly kind: 'shapes' }
+  | { readonly kind: 'zoom' }
   | { readonly kind: 'tool'; readonly tool: Exclude<PdfToolId, 'pen'> }
   | { readonly kind: 'more' }
   | { readonly kind: 'separator' }
@@ -16,7 +23,7 @@ export type InkBarEntry =
 const preset = (index: number): InkBarEntry => ({ kind: 'preset', index })
 const tool = (id: Exclude<PdfToolId, 'pen'>): InkBarEntry => ({ kind: 'tool', tool: id })
 
-/** The tablet row: the scrolling part, then [Sign] and [⋯] kept at its end. */
+/** The tablet row: the groups (the separators set them apart), then [⋯] kept at its end. */
 export const INK_BAR_TABLET: {
   readonly items: readonly InkBarEntry[]
   readonly trailing: readonly InkBarEntry[]
@@ -32,9 +39,13 @@ export const INK_BAR_TABLET: {
     tool('highlighter'),
     tool('eraser'),
     tool('lasso'),
+    { kind: 'separator' },
     tool('textbox'),
+    tool('sign'),
+    { kind: 'shapes' },
+    { kind: 'zoom' },
   ],
-  trailing: [{ kind: 'separator' }, tool('sign'), { kind: 'more' }],
+  trailing: [{ kind: 'more' }],
 }
 
 /** The phone bar's base row (then [More tools] at its end). */
@@ -54,11 +65,17 @@ export const INK_BAR_PHONE_EXTRA: readonly InkBarEntry[] = [
   { kind: 'penMenu' },
   tool('highlighter'),
   tool('sign'),
+  { kind: 'shapes' },
+  { kind: 'zoom' },
   { kind: 'more' },
 ]
 
-/** From this window width a tablet row shows names beside the tool icons (narrower: icons only). */
-export const INK_BAR_NAMES_MIN_PX = 1000
+/**
+ * From this window width a tablet row shows names beside the tool pictures (narrower: pictures
+ * only). Eight named tools need about 1280px in Korean (a tablet on its side is about 1320px);
+ * longer names scroll the row rather than squeeze it.
+ */
+export const INK_BAR_NAMES_MIN_PX = 1280
 
 /** Sizes of a phone bar row (ds/EditBar with the tokens): button, gap, edge padding, CSS px. */
 export const INK_BAR_GEOMETRY = {

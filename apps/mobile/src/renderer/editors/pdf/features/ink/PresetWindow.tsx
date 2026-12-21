@@ -1,10 +1,12 @@
-// The pen slot window (approved layout, picture 05): pressing the chosen slot again opens it to
-// change that slot's pen kind, color and width. A change is kept in the slot on this device.
-import { ChoiceGroup, Swatch, iconPx } from '../../../../ds'
+// The pen slot window (approved layout, picture 05; order changed 2026-12-22): pressing the chosen
+// slot again opens it to change that slot's pen kind (the two pens as pictures, side by side, at
+// the top), width and color. A change is kept in the slot on this device.
+import { ChoiceGroup, Swatch } from '../../../../ds'
 import type { Params } from '@genoffice/i18n'
 import { cssRgb } from '../../../../../../../pdf/src/renderer/DrawLayer'
 import type { MobileStringKey } from '../../../../i18n/strings'
 import { IconInkBallpoint, IconInkFountain } from './icons'
+import { PenKindPicture } from './toolPictures'
 import {
   INK_COLOR_NAMES,
   INK_PEN_KINDS,
@@ -68,6 +70,28 @@ export interface PresetWindowProps {
 
 export function PresetWindow({ t, index, preset, onChange }: PresetWindowProps) {
   const colorName = inkColorName(preset.color)
+  const widths = (
+    <>
+      <span className="m-pdf-ink-label">{t('pdfInkWidth')}</span>
+      <ChoiceGroup
+        label={t('pdfInkWidth')}
+        tiles="quarters"
+        value={String(preset.width)}
+        onChange={(v) => onChange({ ...preset, width: Number(v) })}
+        options={INK_WIDTHS.map((w) => ({
+          value: String(w),
+          ariaLabel: t(inkWidthLabel(w)),
+          testId: `pdf-ink-width-${w}`,
+          label: (
+            <span className="m-pdf-ink-width-tile">
+              <span className="m-pdf-ink-width-bar" style={{ height: inkWidthSamplePx(w) }} />
+              <span className="m-pdf-ink-width-name">{t(inkWidthLabel(w))}</span>
+            </span>
+          ),
+        }))}
+      />
+    </>
+  )
   return (
     <div
       className="m-pdf-ink-window m-pdf-ink-preset-window"
@@ -88,10 +112,11 @@ export function PresetWindow({ t, index, preset, onChange }: PresetWindowProps) 
         options={INK_PEN_KINDS.map((kind) => ({
           value: kind,
           label: t(INK_KIND_LABELS[kind]),
-          icon: <InkKindIcon kind={kind} size={iconPx('m')} />,
+          icon: <PenKindPicture kind={kind} color={preset.color} />,
           testId: `pdf-ink-kind-${kind}`,
         }))}
       />
+      {widths}
       <span className="m-pdf-ink-label">{t('pdfInkColor')}</span>
       <div className="m-pdf-ink-colors" role="group" aria-label={t('pdfInkColor')}>
         {INK_COLOR_NAMES.map((name) => (
@@ -105,24 +130,6 @@ export function PresetWindow({ t, index, preset, onChange }: PresetWindowProps) 
           />
         ))}
       </div>
-      <span className="m-pdf-ink-label">{t('pdfInkWidth')}</span>
-      <ChoiceGroup
-        label={t('pdfInkWidth')}
-        tiles="quarters"
-        value={String(preset.width)}
-        onChange={(v) => onChange({ ...preset, width: Number(v) })}
-        options={INK_WIDTHS.map((w) => ({
-          value: String(w),
-          ariaLabel: t(inkWidthLabel(w)),
-          testId: `pdf-ink-width-${w}`,
-          label: (
-            <span className="m-pdf-ink-width-tile">
-              <span className="m-pdf-ink-width-bar" style={{ height: inkWidthSamplePx(w) }} />
-              <span className="m-pdf-ink-width-name">{t(inkWidthLabel(w))}</span>
-            </span>
-          ),
-        }))}
-      />
     </div>
   )
 }

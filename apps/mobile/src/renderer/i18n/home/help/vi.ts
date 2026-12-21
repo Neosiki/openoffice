@@ -72,9 +72,9 @@ export const vi = {
   homeHelpInkBody7:
     'Khi bật [Hộp văn bản], chạm vào chỗ trống để thêm hộp văn bản chú thích. Kéo hộp để di chuyển và chạm để sửa. Chạm vào chữ của tài liệu sẽ sửa chữ đó tại chỗ.',
   homeHelpInkBody8:
-    '[Viết phóng to] trong [Menu bút] mở một dải viết lớn cho một khung trên trang. Những gì bạn viết ở đó đi vào khung với cỡ nhỏ hơn, và [Chỗ tiếp theo] chuyển đến chỗ viết tiếp.',
+    '[Viết phóng to] trên thanh công cụ mở một dải viết lớn cho một khung trên trang; chạm lần nữa để đóng. Những gì bạn viết ở đó đi vào khung với cỡ nhỏ hơn, và [Chỗ tiếp theo] chuyển đến chỗ viết tiếp.',
   homeHelpInkBody9:
-    'Trong [Menu bút], bật [Nắn hình] để hình vẽ được nắn thẳng khi bạn dừng lại một chút ở cuối. Bật [Hoàn tác bằng chạm ngón tay] để hoàn tác bằng chạm hai ngón và làm lại bằng chạm ba ngón.',
+    '[Hình] vẽ hình bạn dùng gần nhất (lúc đầu là hình chữ nhật); chạm lần nữa để chọn hình chữ nhật, hình tròn, đường thẳng hoặc mũi tên. Trong [Menu bút], bật [Nắn hình] để hình vẽ được nắn thẳng khi bạn dừng lại một chút ở cuối. Bật [Hoàn tác bằng chạm ngón tay] để hoàn tác bằng chạm hai ngón và làm lại bằng chạm ba ngón.',
   homeHelpInkBody10:
     'Bạn cũng có thể viết ở chế độ đọc: đặt bút lên trang và bút sẽ viết bằng công cụ dùng gần nhất. Ngón tay vẫn cuộn và thu phóng. Ấn bút ngắn lên liên kết sẽ mở liên kết, lên trường biểu mẫu sẽ bắt đầu điền; ấn giữ lâu sẽ chọn chữ. Tài liệu được ký bằng chứng thư thì không viết trực tiếp được; hãy chạm [Chỉnh sửa] trước.',
   homeHelpInkBody11:
