@@ -31,4 +31,9 @@ export const tr = {
     'Konuşma modeli ({size} MB) silinsin mi? Yapılmış altyazılar olduğu gibi kalır. Konuşmadan yeniden altyazı yaptığınızda tekrar indirilir.',
   speechRemoveYes: 'Sil',
   speechNone: 'İndirilmiş bir konuşma modeli yok.',
+  musicDip: 'Konuşurken müziği kıs',
+  musicNone: 'Bu videoda uygulamanın uyarladığı müzik yok.',
+  musicNoSpeech: 'Konuşma içeren klip yok, bu yüzden müziğin kısılacağı bir yer yok.',
+  musicDipFailed: 'Konuşma sırasında müzik kısılamadı. {reason}',
+  musicStepChanged: 'Video o zamandan beri değişti, bu yüzden geri alınamadı.',
 } satisfies Record<keyof typeof zh, string>

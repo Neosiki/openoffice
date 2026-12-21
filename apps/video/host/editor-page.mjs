@@ -120,6 +120,9 @@ const SOUND_ROW_RULES = [
 /** The kit's Export button: the app exports in its place (`App.tsx` hears the message). */
 const EXPORT_BUTTON = '[data-titlebar] button[aria-haspopup="dialog"]:has(svg.lucide-upload)'
 
+/** the name of a step of music dipped once speech was heard, in the page's history (own-words.mjs) */
+const DIP_STEP = 'ieum.music.dipStep'
+
 /** how many of the films the app made last are known */
 const OWN_FILMS = 20
 
@@ -141,6 +144,68 @@ export function knowOwnEdits(page, kept) {
     if (films.length > kept) films.shift()
   })
   page.ieumOwnEdit = (film) => making > 0 || films.includes(JSON.stringify(film))
+  /* a film the server wrote for the person's own edit, its music fitted with it (fitSteps) */
+  page.ieumOwnFilm = (film) => {
+    films.push(JSON.stringify(film))
+    if (films.length > kept) films.shift()
+  }
+}
+
+/**
+ * The page's step of an edit undoes what the server wrote for it. The server fits the app's music in the same write
+ * (music-fit.mjs), which the ops the page sent do not say: the page's undo, worked out from those ops, would take the
+ * edit back and leave the music as it was fitted to it. Once the edit is written, its undo is worked out again from
+ * the film written, with every clip the fitting changed among those it touched. The film written is the person's
+ * own, not another program's write over theirs. vendor/video-kit/bundle.mjs (CHANGES) calls this.
+ * Runs in the page: nothing outside of the function is there.
+ */
+export function fitSteps(page) {
+  const rows = (film) =>
+    new Map((film?.tracks ?? []).flatMap((t) => t.clips.map((c) => [c.id, JSON.stringify(c)])))
+  page.ieumStepWritten = (step, { record, before, after, theirs, rebased, ops, inverse }) => {
+    if (record !== 'do' || !theirs || rebased) return
+    if (JSON.stringify(theirs) === JSON.stringify(after)) return
+    const was = rows(after)
+    const now = rows(theirs)
+    const fitted = [...new Set([...was.keys(), ...now.keys()])]
+      .filter((id) => was.get(id) !== now.get(id))
+      .map((clip) => ({ op: 'fields', clip, fields: {} }))
+    try {
+      step.undo = inverse(before, theirs, [...ops, ...fitted])
+    } catch {
+      /* the undo the page worked out stays: the server fits the music again as it is undone */
+    }
+    page.ieumOwnFilm?.(theirs)
+  }
+}
+
+/**
+ * Steps of the app's own (music dipped once speech was heard, music-fit.mjs) in the page's history: the frame's
+ * parent (`App.tsx`) says one was made, and the page's undo and redo of it ask the parent to do them. The history
+ * keeps such a step as one of another file; vendor/video-kit/bundle.mjs (CHANGES) gives each project's
+ * (`ieumRecords`). Runs in the page: nothing outside of the function is there.
+ */
+export function ownSteps(page, label) {
+  let asked = 0
+  const ask = (kind, token) =>
+    new Promise((answer) => {
+      const id = ++asked
+      const hear = (event) => {
+        if (event.source !== page.parent || event.data?.ieumStepAnswer?.id !== id) return
+        page.removeEventListener('message', hear)
+        answer(event.data.ieumStepAnswer.why ?? null)
+      }
+      page.addEventListener('message', hear)
+      page.parent.postMessage({ ieumStepAsk: { id, kind, token } }, '*')
+    })
+  page.addEventListener('message', (event) => {
+    const made = event.data?.ieumOwnStep
+    if (!made || event.source !== page.parent) return
+    page.ieumRecords?.[made.project]?.(label, {
+      undo: () => ask('undo', made.token),
+      redo: () => ask('redo', made.token),
+    })
+  })
 }
 
 /**
@@ -198,6 +263,8 @@ addEventListener('keydown', (event) => {
   if (window !== parent && plain && event.code === 'KeyM') exportByApp(event)
 }, true)
 if (window !== parent) (${knowOwnEdits})(window, ${OWN_FILMS})
+;(${fitSteps})(window)
+if (window !== parent) (${ownSteps})(window, ${escaped(DIP_STEP)})
 ;(${askBackground})(window, 6000)
 </script>
 <style>${HIDDEN.join(',')} { display: none !important; }

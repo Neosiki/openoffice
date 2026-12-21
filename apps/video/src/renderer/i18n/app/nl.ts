@@ -31,4 +31,10 @@ export const nl = {
     'Het spraakmodel ({size} MB) verwijderen? Ondertitels die al zijn gemaakt, blijven staan. Het wordt opnieuw gedownload als u weer ondertitels van spraak maakt.',
   speechRemoveYes: 'Verwijderen',
   speechNone: 'Er is geen spraakmodel gedownload.',
+  musicDip: 'Muziek zachter bij spraak',
+  musicNone: 'Deze video heeft geen muziek die de app aanpast.',
+  musicNoSpeech:
+    'Geen enkele clip bevat spraak, dus er is geen plek om de muziek zachter te zetten.',
+  musicDipFailed: 'De muziek kon bij spraak niet zachter worden gezet. {reason}',
+  musicStepChanged: 'De video is sindsdien gewijzigd, dus dit kon niet ongedaan worden gemaakt.',
 } satisfies Record<keyof typeof zh, string>

@@ -39,6 +39,16 @@ export function SpeechStatus(): ReactElement | null {
       </div>
     )
   }
+  if (state.kind === 'note') {
+    return (
+      <div className="vd-export" role="status">
+        <span>{state.text}</span>
+        <button type="button" className="vd-button" onClick={() => setState({ kind: 'idle' })}>
+          {t('btnClose')}
+        </button>
+      </div>
+    )
+  }
   const percent = Math.floor(state.done * 100)
   return (
     <div className="vd-export" role="status">

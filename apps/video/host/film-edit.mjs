@@ -34,7 +34,10 @@ const EDIT_MODEL = '../../edit-model.mjs'
 /** the kit's files for ordinary video color, by the names a project keeps them under */
 const STANDARD_COLORS = ['in-rec709.ctf', 'out-rec709.ctf']
 
-export function createFilmEditor({ fromKit, kitFile }) {
+/**
+ * `fit(root, before, value)`: the app's music fitted to a film the AI changed (music-fit.mjs), in the same step.
+ */
+export function createFilmEditor({ fromKit, kitFile, fit = (_root, _before, value) => value }) {
   let kit
   const load = () =>
     (kit ??= Promise.all([
@@ -159,6 +162,8 @@ export function createFilmEditor({ fromKit, kitFile }) {
     const plain = new Map((state.cues ?? []).map((c) => [c.label, c.text]))
     const done = applyFilmOps(state, ops, k)
     if (!done.ok) return { ok: false, results: done.results }
+    // the music follows what the AI did to the picture, in this one step
+    state.value = fit(path, before.film, state.value)
     let captionFile = src
     let captionText = before.captionText
     // lines as they were made of what is said are made again of it below: moved here, they would
@@ -294,29 +299,92 @@ export function createFilmEditor({ fromKit, kitFile }) {
     }
   }
 
+  /** The film as it is once the writes going on are done (null: none yet, or one that does not read). */
+  async function latest(path) {
+    const k = await load()
+    let value = null
+    // the kit writes a project's film one write at a time: this waits for its turn, and writes nothing
+    await k.changeProjectFilm(path, (_value, current) => {
+      value = current.value ?? null
+      return null
+    })
+    return value
+  }
+
+  /**
+   * A change of the app's own (music dipped once speech was heard): `change(value)` returns the film it makes, or
+   * null for none. One step, taken back as the AI's are; `back(film)`: what an undo writes in place of the film
+   * before it. Null when nothing changed.
+   */
+  async function step({ path, change, back }) {
+    const k = await load()
+    let was = null
+    const done = await k.changeProjectFilm(path, (value, current) => {
+      const next = change(value)
+      if (!next || JSON.stringify(next) === JSON.stringify(current.value)) return null
+      const { doc, problems } = k.readFilm(next)
+      if (!doc) throw new Error(problems.join('\n'))
+      was = current.value
+      return { value: next }
+    })
+    if (!done) return null
+    const film = (await k.readProjectFilm(path)).value
+    const token = randomUUID()
+    const kept = { captionText: null }
+    steps.set(token, {
+      path,
+      before: { film: was, ...kept },
+      after: { film, ...kept },
+      captionFile: null,
+      back,
+    })
+    if (steps.size > KEPT_STEPS) steps.delete(steps.keys().next().value)
+    return { token, film: JSON.stringify(film) }
+  }
+
   /** Takes a step back; false when the film is not as that step left it. */
   async function undo({ token }) {
     const step = steps.get(token)
-    if (!step) return { undone: false }
+    if (!step || step.undone) return { undone: false }
     const k = await load()
-    const { path, before, after, captionFile } = step
+    const { path, before, after, captionFile, back } = step
     const file = captionFile && join(path, decodeURI(captionFile))
     const now = file ? await readFile(file, 'utf8').catch(() => null) : null
     const same = (await k.readProjectFilm(path)).value
     if (now !== after.captionText || JSON.stringify(same) !== JSON.stringify(after.film))
       return { undone: false }
-    if (JSON.stringify(before.film) !== JSON.stringify(after.film)) {
+    const restored = back ? back(structuredClone(before.film ?? k.EMPTY_FILM)) : before.film
+    if (JSON.stringify(restored) !== JSON.stringify(after.film)) {
       await k.changeProjectFilm(
         path,
         // a film without keyframes says so, or the writer keeps the ones it finds
-        () => ({ value: { keyframes: {}, ...structuredClone(before.film ?? k.EMPTY_FILM) } }),
+        () => ({ value: { keyframes: {}, ...structuredClone(restored ?? k.EMPTY_FILM) } }),
         { undo: true },
       )
     }
     if (file && before.captionText !== null) await writeFile(file, before.captionText)
-    steps.delete(token)
-    return { undone: true, film: JSON.stringify((await k.readProjectFilm(path)).value) }
+    const film = (await k.readProjectFilm(path)).value
+    // a step of the app's own can be made again (the page's redo); the AI's are not
+    if (back) step.undone = film
+    else steps.delete(token)
+    return { undone: true, film: JSON.stringify(film) }
   }
 
-  return { read, apply, undo, captionsFromSpeech, backgroundOf }
+  /** Makes a step of the app's own again, after its undo; false when the film changed since. */
+  async function redo({ token }) {
+    const step = steps.get(token)
+    if (!step?.undone) return { redone: false }
+    const k = await load()
+    const now = (await k.readProjectFilm(step.path)).value
+    if (JSON.stringify(now) !== JSON.stringify(step.undone)) return { redone: false }
+    await k.changeProjectFilm(step.path, () => ({
+      value: { keyframes: {}, ...structuredClone(step.after.film) },
+    }))
+    const film = (await k.readProjectFilm(step.path)).value
+    step.after = { ...step.after, film }
+    step.undone = null
+    return { redone: true, film: JSON.stringify(film) }
+  }
+
+  return { read, apply, undo, redo, step, latest, captionsFromSpeech, backgroundOf }
 }

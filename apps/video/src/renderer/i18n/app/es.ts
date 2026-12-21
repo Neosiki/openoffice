@@ -31,4 +31,9 @@ export const es = {
     '¿Eliminar el modelo de voz ({size} MB)? Los subtítulos ya creados se conservan. Se descargará de nuevo la próxima vez que crees subtítulos a partir de la voz.',
   speechRemoveYes: 'Eliminar',
   speechNone: 'No se ha descargado ningún modelo de voz.',
+  musicDip: 'Bajar la música al hablar',
+  musicNone: 'Este vídeo no tiene música que ajuste la aplicación.',
+  musicNoSpeech: 'Ningún clip tiene voz, así que no hay dónde bajar la música.',
+  musicDipFailed: 'No se ha podido bajar la música al hablar. {reason}',
+  musicStepChanged: 'El vídeo ha cambiado desde entonces, así que no se ha podido deshacer.',
 } satisfies Record<keyof typeof zh, string>

@@ -1,0 +1,464 @@
+// The app's music on the film as it changes (host/music-fit.mjs): put in from the music tab, fitted in the same
+// write as every edit, dipped after hearing as a step of its own, and the page's undo of both.
+import { existsSync, readFileSync } from 'node:fs'
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+// @ts-expect-error plain JavaScript of the build, without types
+import { withChanges } from '../../../vendor/video-kit/bundle.mjs'
+// @ts-expect-error plain JavaScript of the host, without types
+import { fitSteps, knowOwnEdits, ownSteps } from '../host/editor-page.mjs'
+// @ts-expect-error plain JavaScript of the host, without types
+import { holdMusic, musicGroups } from '../host/film-sound.mjs'
+import {
+  createMusicFitting,
+  heardSoFar,
+  MUSIC_FILE,
+  readWaits,
+  // @ts-expect-error plain JavaScript of the host, without types
+} from '../host/music-fit.mjs'
+// @ts-expect-error plain JavaScript of the host, without types
+import { HEARD_DIR } from '../host/speech.mjs'
+
+type Clip = {
+  id: string
+  src: string
+  at?: number
+  time?: [number, number]
+  volume?: number
+  overrides?: { fade?: [number, number]; volume?: number[][] }[]
+  attrs?: Record<string, string>
+}
+type Film = { stage: { w: number; h: number }; tracks: { clips: Clip[] }[] }
+type Heard = { kind: string; spans?: Map<string, [number, number][]>; reason?: string }
+
+const TUNE = 'assets/city-sunshine.ogg'
+
+/** the talk the trial uses: 48 s of picture, people speaking in it */
+const talk = (): Film => ({
+  stage: { w: 1280, h: 720 },
+  tracks: [
+    {
+      clips: [
+        { id: 'one', src: 'assets/talk.mp4', time: [0, 20] },
+        { id: 'rocks', src: 'assets/rocks.mp4', at: 20, time: [0, 3] },
+        { id: 'two', src: 'assets/talk.mp4', at: 23, time: [20, 45] },
+      ],
+    },
+  ],
+})
+/** as the kit puts a piece of the music tab in: the whole file, at the playhead */
+const withKitTune = (film: Film, at = 0): Film => ({
+  ...film,
+  tracks: [
+    ...film.tracks,
+    { clips: [{ id: 'city-sunshine', src: TUNE, ...(at ? { at } : {}), time: [0, 185.006] }] },
+  ],
+})
+const music = (film: Film) => film.tracks.flatMap((t) => t.clips).filter((c) => c.src === TUNE)
+const lineOf = (clip: Clip) => clip.overrides?.find((o) => o.volume)?.volume ?? null
+const endOf = (clip: Clip) => (clip.at ?? 0) + clip.time![1] - clip.time![0]
+
+let base = ''
+beforeAll(async () => {
+  base = await mkdtemp(join(tmpdir(), 'music-fit-'))
+})
+afterAll(() => rm(base, { recursive: true, force: true }))
+
+let projects = 0
+/** a project with the talk's files, and what was heard in them so far (file seconds) */
+async function project(heard: Record<string, [number, number][]> = {}): Promise<string> {
+  const root = join(base, `p${++projects}`)
+  await mkdir(join(root, 'assets'), { recursive: true })
+  for (const name of ['talk.mp4', 'rocks.mp4']) {
+    await writeFile(join(root, 'assets', name), `the picture of ${name}`)
+  }
+  let n = 0
+  for (const [src, spans] of Object.entries(heard)) {
+    const now = await stat(join(root, src))
+    const words = spans.map(([start, end]) => ({ token: 'word', start, end }))
+    await mkdir(join(root, HEARD_DIR), { recursive: true })
+    await writeFile(
+      join(root, HEARD_DIR, `kept${++n}.json`),
+      JSON.stringify({ src, size: now.size, mtimeMs: now.mtimeMs, text: 'words', words }),
+    )
+  }
+  return root
+}
+
+/** the server around the fitting: the film on disk, its steps, the hearing and what the shell is told */
+function server(root: string, film: Film | null, heard: () => Heard = () => ({ kind: 'none' })) {
+  const state = { film, asked: [] as { explicit: boolean }[], told: [] as [string, unknown][] }
+  const steps: { before: Film; after: Film; back: (f: Film) => Film }[] = []
+  const fitting = createMusicFitting({
+    heardSpeech: async (_root: string, { explicit }: { explicit: boolean }) => {
+      state.asked.push({ explicit })
+      return heard()
+    },
+    latest: async () => state.film,
+    step: async ({
+      change,
+      back,
+    }: {
+      change: (v: Film) => Film | null
+      back: (f: Film) => Film
+    }) => {
+      const next = change(structuredClone(state.film!))
+      if (!next) return null
+      steps.push({ before: state.film!, after: next, back })
+      state.film = next
+      return { token: `t${steps.length}`, film: JSON.stringify(next) }
+    },
+    tell: (op: string, args: unknown) => state.told.push([op, args]),
+    hasModel: async () => true,
+    showsProject: async () => true,
+  })
+  /** an edit written, the music fitted in it, as the kit's write does */
+  const edit = (next: Film, { undo = false } = {}) => {
+    state.film = fitting.fit(root, state.film, next, { undo })
+    return state.film!
+  }
+  return { fitting, state, steps, edit }
+}
+
+describe('a piece of the music tab, put in', () => {
+  it('becomes a song of the app in the same write: to the end of the picture, faded, laid low', async () => {
+    const root = await project()
+    const { edit } = server(root, talk())
+    const film = edit(withKitTune(talk()))
+    const [clip, ...more] = music(film)
+    expect(more).toEqual([])
+    expect(clip.id).toBe('city-sunshine')
+    expect(clip.time).toEqual([0, 48])
+    expect(clip.volume).toBe(0.35)
+    expect(clip.overrides?.[0].fade).toEqual([1, 2])
+    expect(clip.attrs?.['data-ieum-music']).toBe('1')
+    // the picture is where it was: the music never makes the film longer
+    expect(Math.max(...film.tracks.flatMap((t) => t.clips).map(endOf))).toBe(48)
+  })
+
+  it('starts where it was put, and from the start when that is the end of the film', async () => {
+    const root = await project()
+    expect(music(server(root, talk()).edit(withKitTune(talk(), 10)))[0].at).toBe(10)
+    expect(music(server(root, talk()).edit(withKitTune(talk(), 47.5)))[0].at).toBeUndefined()
+  })
+
+  it('waits for the speech to be heard, outside the film, when it was not yet', async () => {
+    const root = await project()
+    const { edit } = server(root, talk())
+    const film = edit(withKitTune(talk()))
+    expect(lineOf(music(film)[0])).toBeNull()
+    expect(readWaits(root)).toEqual({ 1: { src: TUNE, state: 'pending' } })
+    expect(JSON.stringify(film)).not.toContain('pending')
+  })
+
+  it('dips at once, in the same write, when all the speech was heard already', async () => {
+    const root = await project({ 'assets/talk.mp4': [[5, 10]], 'assets/rocks.mp4': [] })
+    const { edit } = server(root, talk())
+    const film = edit(withKitTune(talk()))
+    expect(lineOf(music(film)[0])).not.toBeNull()
+    expect(readWaits(root)).toEqual({ 1: { src: TUNE, state: 'done' } })
+  })
+
+  it("leaves the person's own sound files and other sounds as they are", async () => {
+    const root = await project()
+    const own = withKitTune(talk())
+    own.tracks[1].clips[0] = { id: 'mine', src: 'assets/mine.mp3', time: [0, 100] }
+    expect(server(root, talk()).edit(own)).toEqual(own)
+    expect(existsSync(join(root, MUSIC_FILE))).toBe(false)
+  })
+
+  it('is not made one of the app when an undo puts it back', async () => {
+    const root = await project()
+    const back = withKitTune(talk())
+    expect(server(root, talk()).edit(back, { undo: true })).toEqual(back)
+  })
+})
+
+describe('an edit of the picture', () => {
+  it('has the music follow it in the same write, its dips at the speech heard', async () => {
+    const root = await project({ 'assets/talk.mp4': [[22, 30]], 'assets/rocks.mp4': [] })
+    const { edit } = server(root, talk())
+    const added = edit(withKitTune(talk()))
+    const cut = structuredClone(added)
+    cut.tracks[0].clips.pop()
+    const film = edit(cut)
+    expect(music(film)[0].time).toEqual([0, 23])
+    expect(music(film)[0].overrides?.[0].fade).toEqual([1, 2])
+    // the speech at 22 s of the file was in the clip taken out: no dip is left there
+    expect(lineOf(music(film)[0])).toBeNull()
+    // the film as it was before the cut, written again by an undo, is fitted already: nothing changes
+    expect(edit(structuredClone(added), { undo: true })).toEqual(added)
+  })
+
+  it('changes nothing in a film fitted already', async () => {
+    const root = await project({ 'assets/talk.mp4': [[5, 10]], 'assets/rocks.mp4': [] })
+    const { edit } = server(root, talk())
+    const added = edit(withKitTune(talk()))
+    expect(edit(structuredClone(added))).toEqual(added)
+  })
+
+  it('keeps the dips of a song whose volume the person changed, and follows its length', async () => {
+    const root = await project({ 'assets/talk.mp4': [[5, 10]], 'assets/rocks.mp4': [] })
+    const { edit } = server(root, talk())
+    const louder = edit(withKitTune(talk()))
+    music(louder)[0].volume = 0.6
+    music(louder)[0].overrides = [{ fade: [1, 2] }]
+    edit(louder)
+    const cut = structuredClone(louder)
+    cut.tracks[0].clips.pop()
+    const film = edit(cut)
+    expect(music(film)[0].time).toEqual([0, 23])
+    expect(music(film)[0].volume).toBe(0.6)
+    expect(lineOf(music(film)[0])).toBeNull()
+  })
+
+  it('reads only what was heard from the files as they are now', async () => {
+    const root = await project({ 'assets/talk.mp4': [[1, 2]] })
+    expect(heardSoFar(root)).toEqual(new Map([['assets/talk.mp4', [[1, 2]]]]))
+    await writeFile(join(root, 'assets', 'talk.mp4'), 'another recording')
+    expect(heardSoFar(root)).toEqual(new Map())
+  })
+})
+
+describe('the dip once speech is heard', () => {
+  it('is a step of its own, told to the page, and the wait is over', async () => {
+    const root = await project()
+    const spans = new Map([['assets/talk.mp4', [[5, 10]] as [number, number][]]])
+    const { edit, fitting, state, steps } = server(root, talk(), () => ({ kind: 'heard', spans }))
+    const added = edit(withKitTune(talk()))
+    await fitting.settle(root)
+    expect(steps).toHaveLength(1)
+    expect(steps[0].before).toEqual(added)
+    expect(lineOf(music(state.film!)[0])).not.toBeNull()
+    expect(state.told.map(([op]) => op)).toEqual(['musicStep'])
+    expect(state.asked).toEqual([{ explicit: false }])
+    expect(readWaits(root)['1'].state).toBe('done')
+  })
+
+  it('survives a stop of the server and is made when the project opens again', async () => {
+    const root = await project()
+    const first = server(root, talk(), () => ({ kind: 'stopped' }))
+    const added = first.edit(withKitTune(talk()))
+    await first.fitting.settle(root)
+    expect(readWaits(root)['1'].state).toBe('pending')
+    const spans = new Map([['assets/talk.mp4', [[5, 10]] as [number, number][]]])
+    const again = server(root, added, () => ({ kind: 'heard', spans }))
+    await again.fitting.settle(root)
+    expect(again.steps).toHaveLength(1)
+    expect(readWaits(root)['1'].state).toBe('done')
+  })
+
+  it('is dropped for a song taken out (or its putting in undone) while it was heard', async () => {
+    const root = await project()
+    const { edit, fitting, state, steps } = server(root, talk(), () => ({
+      kind: 'heard',
+      spans: new Map([['assets/talk.mp4', [[5, 10]] as [number, number][]]]),
+    }))
+    edit(withKitTune(talk()))
+    state.film = talk()
+    await fitting.settle(root)
+    expect(steps).toHaveLength(0)
+    expect(state.asked).toEqual([])
+    expect(readWaits(root)).toEqual({})
+  })
+
+  it('undone, stops that song dipping: later edits do not dip it again', async () => {
+    const root = await project()
+    const spans = new Map([['assets/talk.mp4', [[5, 10]] as [number, number][]]])
+    const { edit, fitting, state, steps } = server(root, talk(), () => ({ kind: 'heard', spans }))
+    edit(withKitTune(talk()))
+    await fitting.settle(root)
+    state.film = steps[0].back(structuredClone(steps[0].before))
+    expect(musicGroups(state.film)[0].stoppedBy).toEqual(['volume'])
+    // the speech is heard by now: a cut would dip a song that still dips
+    await mkdir(join(root, HEARD_DIR), { recursive: true })
+    const now = await stat(join(root, 'assets/talk.mp4'))
+    await writeFile(
+      join(root, HEARD_DIR, 'kept.json'),
+      JSON.stringify({
+        src: 'assets/talk.mp4',
+        size: now.size,
+        mtimeMs: now.mtimeMs,
+        words: [{ start: 5, end: 10 }],
+      }),
+    )
+    const cut = structuredClone(state.film)
+    cut.tracks[0].clips.pop()
+    const film = edit(cut)
+    expect(music(film)[0].time).toEqual([0, 23])
+    expect(lineOf(music(film)[0])).toBeNull()
+  })
+
+  it('marks a no to the model, and says a failure once', async () => {
+    const root = await project()
+    let answer: Heard = { kind: 'declined' }
+    const { edit, fitting, state } = server(root, talk(), () => answer)
+    edit(withKitTune(talk()))
+    await fitting.settle(root)
+    expect(readWaits(root)['1'].state).toBe('declined')
+    answer = { kind: 'failed', reason: 'no engine' }
+    edit(withKitTune(state.film!, 10))
+    await fitting.settle(root)
+    edit(withKitTune(state.film!, 20))
+    await fitting.settle(root)
+    expect(state.told).toEqual([['musicNote', { root, reason: 'no engine' }]])
+  })
+})
+
+describe("the menu's dip", () => {
+  const spans = new Map([['assets/talk.mp4', [[5, 10]] as [number, number][]]])
+
+  it('says there is no music of the app to dip', async () => {
+    const root = await project()
+    const { fitting, state } = server(root, talk())
+    expect(await fitting.dipNow(root, { clips: [] })).toEqual({ kind: 'noMusic' })
+    expect(state.asked).toEqual([])
+  })
+
+  it('dips a picked song though it was stopped by hand, and asks for the model whatever was said', async () => {
+    const root = await project()
+    const { edit, fitting, state } = server(root, talk(), () => ({ kind: 'heard', spans }))
+    state.film = holdMusic(edit(withKitTune(talk())), '1', 'volume')
+    expect(await fitting.dipNow(root, { clips: ['city-sunshine'] })).toEqual({ kind: 'dipped' })
+    expect(state.asked.at(-1)).toEqual({ explicit: true })
+    expect(musicGroups(state.film)[0].dips).toBe(true)
+    expect(lineOf(music(state.film!)[0])).not.toBeNull()
+  })
+
+  it('without a pick, dips only the songs that still dip', async () => {
+    const root = await project()
+    const { edit, fitting, state } = server(root, talk(), () => ({ kind: 'heard', spans }))
+    state.film = holdMusic(edit(withKitTune(talk())), '1', 'volume')
+    expect(await fitting.dipNow(root, { clips: ['one'] })).toEqual({ kind: 'unchanged' })
+    expect(lineOf(music(state.film!)[0])).toBeNull()
+  })
+
+  it('tells what came of the hearing', async () => {
+    const root = await project()
+    const { edit, fitting } = server(root, talk(), () => ({ kind: 'none' }))
+    edit(withKitTune(talk()))
+    expect(await fitting.dipNow(root, { clips: [] })).toEqual({ kind: 'none' })
+  })
+})
+
+describe("the page's step of an edit the music was fitted in", () => {
+  /** the page, its parent and the messages between them */
+  const page = () => {
+    const heard: ((event: { source: unknown; data: unknown }) => void)[] = []
+    const posted: unknown[] = []
+    const win = {
+      parent: { postMessage: (data: unknown) => posted.push(data) },
+      addEventListener: (_type: string, handler: (typeof heard)[number]) => heard.push(handler),
+      removeEventListener: (_type: string, handler: (typeof heard)[number]) =>
+        heard.splice(heard.indexOf(handler), 1),
+    } as Record<string, unknown> & { parent: object }
+    knowOwnEdits(win, 5)
+    fitSteps(win)
+    ownSteps(win, 'dip-label')
+    const tell = (data: unknown) => [...heard].forEach((h) => h({ source: win.parent, data }))
+    return { win, posted, tell }
+  }
+  const clip = (id: string, at: number) => ({ id, src: 'assets/a.mp4', at })
+
+  it('undoes the film the server wrote, the clips it fitted among those it touched', () => {
+    const { win } = page()
+    const before = { tracks: [{ clips: [clip('v', 0), clip('m', 0)] }] }
+    const after = { tracks: [{ clips: [clip('v', 1), clip('m', 0)] }] }
+    const theirs = { tracks: [{ clips: [clip('v', 1), clip('m', 5), clip('m-2', 9)] }] }
+    const ops = [{ op: 'props', edits: [{ clip: 'v', prop: 'at', value: 1 }] }]
+    const step = { undo: ['kit'] as unknown[] }
+    const asked: unknown[] = []
+    const inverse = (...args: unknown[]) => (asked.push(args), ['ours'])
+    const written = win.ieumStepWritten as (s: unknown, w: unknown) => void
+    written(step, { record: 'do', before, after, theirs, rebased: false, ops, inverse })
+    expect(step.undo).toEqual(['ours'])
+    expect(asked).toEqual([
+      [
+        before,
+        theirs,
+        [
+          ...ops,
+          { op: 'fields', clip: 'm', fields: {} },
+          { op: 'fields', clip: 'm-2', fields: {} },
+        ],
+      ],
+    ])
+    // the server's film is the person's own: not a program's write over their edits
+    expect((win.ieumOwnEdit as (f: unknown) => boolean)(theirs)).toBe(true)
+  })
+
+  it('stays as the page made it when nothing was fitted, for an undo, or after another write', () => {
+    const { win } = page()
+    const film = { tracks: [{ clips: [clip('v', 1)] }] }
+    const other = { tracks: [{ clips: [clip('v', 2)] }] }
+    const written = win.ieumStepWritten as (s: unknown, w: unknown) => void
+    const inverse = () => ['ours']
+    for (const w of [
+      { record: 'do', after: film, theirs: structuredClone(film), rebased: false },
+      { record: 'undo', after: film, theirs: other, rebased: false },
+      { record: 'do', after: film, theirs: other, rebased: true },
+      { record: 'do', after: film, theirs: null, rebased: false },
+    ]) {
+      const step = { undo: ['kit'] }
+      written(step, { ...w, before: film, ops: [], inverse })
+      expect(step.undo).toEqual(['kit'])
+    }
+  })
+
+  it("keeps the app's dip in the project's history, its undo and redo asked of the parent", async () => {
+    const { win, posted, tell } = page()
+    const kept: [string, { undo: () => Promise<string | null> }][] = []
+    win.ieumRecords = {
+      p1: (label: string, outside: (typeof kept)[number][1]) => kept.push([label, outside]),
+    }
+    tell({ ieumOwnStep: { token: 't1', project: 'p1' } })
+    tell({ ieumOwnStep: { token: 't2', project: 'another' } })
+    expect(kept.map(([label]) => label)).toEqual(['dip-label'])
+    const undone = kept[0][1].undo()
+    expect(posted).toEqual([{ ieumStepAsk: { id: 1, kind: 'undo', token: 't1' } }])
+    tell({ ieumStepAnswer: { id: 1, why: null } })
+    expect(await undone).toBeNull()
+  })
+})
+
+describe("the kit's code for it", () => {
+  it("fits the music in the write of the person's edit", () => {
+    const kit = 'const value = applyOps(start, ops);\n'
+    const code = withChanges('plugins/film/server/film.mjs', kit)
+    const run = (fit?: unknown) =>
+      new Function(
+        'globalThis',
+        `const root='r',current={value:'old'},start='s',ops=[1],undo=false,applyOps=(s,o)=>s+o;${code}return value`,
+      )({ ieumFilmEdit: fit })
+    expect(run()).toBe('s1')
+    expect(run((root: string, before: string, value: string) => `${root}${before}${value}`)).toBe(
+      'rolds1',
+    )
+  })
+
+  it("has the page's step learn of the film written", () => {
+    const kit =
+      'const gt={undo:fB(Nt,qe,je),redo:je,label:Te,at:Date.now(),...Dt?{outside:Dt}:{}};B(Be=>Ie==="do"?MS(Be,gt):Be);x=1;const pe={...st,rev:Be.view??Be.rev},Ce=P.current===0?Be.value:null;if(Ce){}'
+    const code = withChanges('studio/ui/dist/assets/page.js', kit)
+    expect(code).toContain(
+      'window.ieumStepWritten?.(gt,{record:Ie,before:Nt,after:qe,theirs:Ce,rebased:Be.rebased,ops:je,inverse:fB});if(Ce)',
+    )
+  })
+
+  it("gives the page each project's history to keep the app's steps in", () => {
+    const kit =
+      'function aE(e,t,s,r,{presentOnDraw:a=!1}={}){const Le=1;return{film:l?.value??null,rev:l?.rev??null,edit:fe,record:Le,undo:ne}}'
+    const code = withChanges('studio/ui/dist/assets/page.js', kit)
+    expect(code).toContain('(window.ieumRecords??={})[e]=Le;return{film:')
+  })
+})
+
+it('keeps what songs wait for in one small file of the project', async () => {
+  const root = await project()
+  server(root, talk()).edit(withKitTune(talk()))
+  expect(JSON.parse(readFileSync(join(root, MUSIC_FILE), 'utf8'))).toEqual({
+    dips: { 1: { src: TUNE, state: 'pending' } },
+  })
+})

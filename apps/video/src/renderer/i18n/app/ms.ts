@@ -31,4 +31,10 @@ export const ms = {
     'Padam model pertuturan ({size} MB)? Sari kata yang sudah dibuat kekal. Model akan dimuat turun semula apabila anda membuat sari kata daripada pertuturan lagi.',
   speechRemoveYes: 'Padam',
   speechNone: 'Tiada model pertuturan yang dimuat turun.',
+  musicDip: 'Perlahankan muzik semasa bercakap',
+  musicNone: 'Video ini tiada muzik yang dilaraskan oleh aplikasi.',
+  musicNoSpeech:
+    'Tiada klip yang mengandungi pertuturan, jadi tiada tempat untuk memperlahankan muzik.',
+  musicDipFailed: 'Muzik tidak dapat diperlahankan semasa bercakap. {reason}',
+  musicStepChanged: 'Video telah berubah sejak itu, jadi ini tidak dapat dibuat asal.',
 } satisfies Record<keyof typeof zh, string>

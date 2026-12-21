@@ -159,6 +159,36 @@ const HANGUL = '/\\p{Script=Hangul}/u'
  */
 export const CHANGES = [
   {
+    // The app's music follows the picture (apps/video/host/music-fit.mjs). A
+    // person's edit is fitted in the same write, so the film is never written
+    // without its music fitted, and one step holds both.
+    name: "the app's music, fitted in the person's edit",
+    where: 'plugins/film/server/film.mjs',
+    find: /const value = applyOps\(start, ops\);\n/g,
+    put: () =>
+      'const value = (globalThis.ieumFilmEdit ?? ((_root, _before, edited) => edited))(root, current.value, applyOps(start, ops), { undo });\n',
+  },
+  {
+    // The page works out how to undo an edit from the ops it sent; what the
+    // server fitted with them (above) was not in them. Once the edit is
+    // written, the step is made to undo the film the server wrote
+    // (`window.ieumStepWritten`, apps/video/host/editor-page.mjs).
+    name: "the person's step undoes what was fitted with it",
+    find: /(const ([\w$]+)=\{undo:([\w$]+)\(([\w$]+),([\w$]+),([\w$]+)\),redo:\6,label:[\w$]+,at:Date\.now\(\),[^;]*;[\w$]+\([\w$]+=>([\w$]+)==="do"\?[\s\S]{0,1600}?,([\w$]+)=[\w$]+\.current===0\?([\w$]+)\.value:null;)/g,
+    put: (all, _head, step, inverse, before, after, ops, record, theirs, done) =>
+      `${all}window.ieumStepWritten?.(${step},{record:${record},before:${before},after:${after},theirs:${theirs},rebased:${done}.rebased,ops:${ops},inverse:${inverse}});`,
+  },
+  {
+    // A step of the app's own (music dipped once speech was heard) goes into
+    // the page's history, so the page's undo takes it back as well. The
+    // history keeps such steps of other files (`record`); the page finds a
+    // project's by its id (editor-page.mjs).
+    name: "the app's own steps in the page's history",
+    find: /(function [\w$]+\(([\w$]+),[\w$]+,[\w$]+,[\w$]+,\{presentOnDraw:[\s\S]{0,20000}?)(return\{film:[\w$]+\?\.value\?\?null,rev:[\w$]+\?\.rev\?\?null,[\s\S]{0,200}?record:([\w$]+),)/g,
+    put: (_all, head, project, ret, record) =>
+      `${head}(window.ieumRecords??={})[${project}]=${record};${ret}`,
+  },
+  {
     // The page takes any save of the film by others as a program writing over
     // the person's edits: a clip that no longer starts where an edit put it
     // counts as an edit undone, and the page offers to put it back. The app's

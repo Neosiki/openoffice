@@ -31,4 +31,9 @@ export const cs = {
     'Smazat model řeči ({size} MB)? Už vytvořené titulky zůstanou. Při příštím vytváření titulků z řeči se stáhne znovu.',
   speechRemoveYes: 'Smazat',
   speechNone: 'Žádný model řeči není stažený.',
+  musicDip: 'Ztišit hudbu při řeči',
+  musicNone: 'Toto video nemá hudbu, kterou aplikace přizpůsobuje.',
+  musicNoSpeech: 'Žádný klip neobsahuje řeč, takže není kde hudbu ztišit.',
+  musicDipFailed: 'Hudbu se při řeči nepodařilo ztišit. {reason}',
+  musicStepChanged: 'Video se mezitím změnilo, proto to nejde vrátit zpět.',
 } satisfies Record<keyof typeof zh, string>

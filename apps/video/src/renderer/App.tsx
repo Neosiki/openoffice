@@ -63,6 +63,40 @@ export default function App(): ReactElement {
     return () => window.removeEventListener('message', hear)
   }, [])
 
+  // A dip of the app's own (music-fit.mjs) goes into the editing page's history; the page's undo and redo of it
+  // come back here (editor-page.mjs ownSteps)
+  useEffect(() => {
+    const send = (message: unknown): void => {
+      const target = frame.current
+      if (target) target.contentWindow?.postMessage(message, new URL(target.src).origin)
+    }
+    const stop = window.videoApi.onMusicStep(({ token, film, project }) => {
+      send({ ieumVideoEdit: { film } })
+      send({ ieumOwnStep: { token, project } })
+    })
+    const hear = (event: MessageEvent): void => {
+      const asked = (
+        event.data as { ieumStepAsk?: { id: number; kind: string; token: string } } | null
+      )?.ieumStepAsk
+      if (!asked || event.source !== frame.current?.contentWindow) return
+      const answer = (done: { film?: string; ok: boolean }): void => {
+        if (done.film) send({ ieumVideoEdit: { film: done.film } })
+        send({ ieumStepAnswer: { id: asked.id, why: done.ok ? null : t('musicStepChanged') } })
+      }
+      const run =
+        asked.kind === 'undo'
+          ? window.videoApi.undoVideoStep(asked.token).then((r) => ({ ...r, ok: r.undone }))
+          : window.videoApi.redoVideoStep(asked.token).then((r) => ({ ...r, ok: r.redone }))
+      send({ ieumVideoEdit: { begun: true } })
+      run.then(answer, () => answer({ ok: false })).finally(() => send({ ieumVideoEdit: {} }))
+    }
+    window.addEventListener('message', hear)
+    return () => {
+      stop()
+      window.removeEventListener('message', hear)
+    }
+  }, [t])
+
   const host = useMemo<VideoAiHost>(() => {
     // the editing page offers to put back what others' saves undo; these are not others' (editor-page.mjs)
     const tell = (edit: { begun: true } | { film?: string }): void => {

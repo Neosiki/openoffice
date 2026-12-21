@@ -29,4 +29,9 @@ export const zhTW = {
     '要刪除語音模型（{size} MB）嗎？已產生的字幕會保留。下次依語音產生字幕時會重新下載。',
   speechRemoveYes: '刪除',
   speechNone: '尚未下載語音模型。',
+  musicDip: '說話時調低音樂',
+  musicNone: '這部影片沒有應用程式自動調整的音樂。',
+  musicNoSpeech: '沒有含說話聲的片段，無需調低音樂。',
+  musicDipFailed: '無法在說話時調低音樂。{reason}',
+  musicStepChanged: '影片之後已有變更，無法復原。',
 } satisfies Record<keyof typeof zh, string>
