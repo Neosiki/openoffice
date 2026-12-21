@@ -28,6 +28,8 @@ export function emptyEditSnapshot(): EditSnapshot {
     deleted: new Set(),
     order: null,
     metadata: null,
+    margins: new Map(),
+    annotMoves: [],
   }
 }
 
@@ -52,7 +54,9 @@ export function snapshotHasEdits(s: EditSnapshot): boolean {
     s.rotations.size > 0 ||
     s.deleted.size > 0 ||
     s.order !== null ||
-    s.metadata !== null
+    s.metadata !== null ||
+    (s.margins?.size ?? 0) > 0 ||
+    (s.annotMoves?.length ?? 0) > 0
   )
 }
 

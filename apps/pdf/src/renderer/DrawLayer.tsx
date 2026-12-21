@@ -125,6 +125,8 @@ function drawingShape(
       />
     )
   }
+  // annotation text boxes are drawn by the ink tools' own layer (spec S9), not here
+  if (d.kind === 'freetext') return null
   const stroke = hit ? 'transparent' : cssRgb(d.color)
   const w = hit ? Math.max(16, d.width * scale * 4) : d.width * scale
   if (d.kind === 'ink') {

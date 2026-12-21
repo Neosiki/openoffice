@@ -499,7 +499,7 @@ import type { LocalTextEdit, LocalTextInsert, TextDraft } from './text-edit-prev
 import { buildOcrBakeInserts } from './ocr-bake'
 import { planEditOps, reduceBucket } from './edit-ops'
 import type { Bucket, Op, OpContext, PlanResult } from './edit-ops'
-import { rectsNear } from './edit-state'
+import { drawnAnnotDeleteInput, isSavedDrawnAnnot, rectsNear, savedAnnotsInUse } from './edit-state'
 import { usePanDrag } from './pan-drag'
 import { useRibbonScroll } from './ribbon-scroll'
 import { useDragEdgeScroll } from './thumb-drag-scroll'
@@ -3190,6 +3190,8 @@ export default function App() {
         .map((f) => f.name),
       ...formFieldsRef.current.filter((f) => f.input.kind === 'radio').map((f) => f.input.name),
     ]),
+    // saved pen/shape/text-box annotations already held by a pending delete (spec S13)
+    savedAnnotsInUse: savedAnnotsInUse(snapshot()),
   })
 
   /**
@@ -6432,16 +6434,20 @@ export default function App() {
   ) => ({
     markups: markups.map(({ id: _id, ...rest }) => rest),
     ...(noteAuthor ? { annotationAuthor: noteAuthor } : {}),
-    annotDeletes: annotDeletes.map((d): AnnotDeleteInput => ({
-      pageIndex: d.annot.pageIndex,
-      objNum: d.annot.objNum,
-      subtype: d.annot.type,
-      rect: d.annot.rect,
-      // A note thread's comments all share the root's rect; contents disambiguates
-      ...('contents' in d.annot
-        ? { contents: d.annot.contents, quadPoints: d.annot.quadPoints }
-        : {}),
-    })),
+    annotDeletes: annotDeletes.map(
+      (d): AnnotDeleteInput =>
+        // saved pen, shape and text-box annotations (spec S13): rewrite key, FreeText contents
+        drawnAnnotDeleteInput(d) ?? {
+          pageIndex: d.annot.pageIndex,
+          objNum: d.annot.objNum,
+          subtype: d.annot.type,
+          rect: d.annot.rect,
+          // A note thread's comments all share the root's rect; contents disambiguates
+          ...(!isSavedDrawnAnnot(d.annot) && 'contents' in d.annot
+            ? { contents: d.annot.contents, quadPoints: d.annot.quadPoints }
+            : {}),
+        },
+    ),
     noteEdits: (noteFlush?.noteEdits ?? noteEdits).map((e): NoteEditInput => ({
       pageIndex: e.annot.pageIndex,
       objNum: e.annot.objNum,
@@ -8109,7 +8115,7 @@ export default function App() {
       number,
       {
         rects: [number, number, number, number][]
-        annots: (SavedMarkupAnnot | SavedNoteAnnot)[]
+        annots: LocalAnnotDelete['annot'][]
         text: { probe: TextEditInput; rect: [number, number, number, number] }[]
       }
     >()
@@ -8207,7 +8213,13 @@ export default function App() {
         objNum: a.objNum,
         subtype: a.type,
         rect: a.rect,
-        ...('contents' in a ? { contents: a.contents, quadPoints: a.quadPoints } : {}),
+        ...(isSavedDrawnAnnot(a)
+          ? a.contents !== undefined
+            ? { contents: a.contents }
+            : {}
+          : 'contents' in a
+            ? { contents: a.contents, quadPoints: a.quadPoints }
+            : {}),
       }))
       const annotKey = excludedAnnots
         .map((a) => `${a.objNum}:${a.subtype}:${imageRectKey(a.rect)}`)

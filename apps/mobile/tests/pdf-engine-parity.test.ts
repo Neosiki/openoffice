@@ -237,6 +237,33 @@ describe('mobile engine writes the PC bytes', () => {
   })
 })
 
+/**
+ * The PC results pinned to the hashes recorded before the ink/freetext/margin
+ * save contract (spec S13 "byte-identical baseline"): these requests use none of
+ * the new fields, so their bytes must never change. Recorded on origin/main
+ * e390b15bf; a mismatch means an existing save result changed. Record on
+ * unchanged code only: PDF_ENGINE_BASELINE_WRITE=1 npx vitest run tests/pdf-engine-parity.test.ts
+ */
+describe('PC results keep the recorded baseline', () => {
+  const baselineFile = join(__dirname, 'pdf-engine', 'baseline.sha256.json')
+  const textSha = (text: string) => sha(new TextEncoder().encode(text))
+  const outcomeKey = (outcome: ParityOutcome): string => {
+    if (!outcome.ok) return `failed:${textSha(outcome.message)}`
+    const bytes = outcome.bytesFile ? sha(readFileSync(join(runDir, outcome.bytesFile))) : '-'
+    return `${bytes}:${textSha(JSON.stringify(outcome.value ?? null))}`
+  }
+
+  it('matches every recorded case', () => {
+    const now = Object.fromEntries(
+      cases.map((c) => [c.name, outcomeKey(pcResults[c.name]!)] as const),
+    )
+    if (process.env.PDF_ENGINE_BASELINE_WRITE === '1')
+      writeFileSync(baselineFile, `${JSON.stringify(now, null, 2)}\n`)
+    const recorded = JSON.parse(readFileSync(baselineFile, 'utf8')) as Record<string, string>
+    expect(now).toEqual(recorded)
+  })
+})
+
 describe('what the phone does not do', () => {
   it('refuses file writes outside the in-memory save sink', async () => {
     const { writePdfAtomically } = await import('../../pdf/src/main/atomic-write')

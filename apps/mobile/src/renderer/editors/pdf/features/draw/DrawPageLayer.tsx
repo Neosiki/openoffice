@@ -56,6 +56,8 @@ function view(geom: PageGeom, scale: number, x: number, y: number): [number, num
 /** The same picture the PC `DrawLayer` draws for a pending stroke or shape. */
 function DrawingShape({ d, geom, scale }: { d: DrawingInput; geom: PageGeom; scale: number }) {
   if (d.kind === 'note' || d.kind === 'link' || d.kind === 'image') return null
+  // annotation text boxes are drawn by the text-box tool (spec S9), not this layer
+  if (d.kind === 'freetext') return null
   const stroke = cssRgb(d.color)
   if (d.kind === 'caret') {
     const [vx, vy] = view(geom, scale, d.point[0], d.point[1])
