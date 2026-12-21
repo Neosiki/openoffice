@@ -1,6 +1,8 @@
-// Mobile PDF Text box tool (track T2, PDF-T9; spec 2.3, 3.7): new text (PC textInserts)
-// and document text edits (PC textEdits) through the edit frame, the app-font coverage
-// gates, the scanned-page notice, and a save through the engine read back with PDF.js.
+// Mobile PDF Text box tool (track T2, PDF-T9; spec 2.3, 3.7, S9): document text edits (PC
+// textEdits) and pending page-text inserts (PC textInserts, made by the AI) through the edit
+// frame, the app-font coverage gates, the scanned-page notice, and a save through the engine
+// read back with PDF.js. New text typed on empty area is an annotation text box: see
+// pdf-text-box.test.tsx.
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
@@ -306,6 +308,21 @@ async function pageText(bytes: Uint8Array): Promise<string> {
   return content.items.map((it) => ('str' in it ? it.str : '')).join(' ')
 }
 
+/** A pending page-text insert at view (200, 300), 14 pt, as the AI's op adds one. */
+function addInsert(edit: PdfEditDocument['editSession'], text: string) {
+  const geom = { pw: 400, ph: 500, rot: 0 }
+  const draft = insertDraftAt(0, geom, 200, 300, {
+    fontSize: 14,
+    color: '#111111',
+    font: 'arial',
+    bold: false,
+  })
+  const input = insertInputOf({ ...draft, value: text }, geom)
+  act(() => {
+    edit.services.dispatch([{ op: 'addTextInsert', id: edit.services.newId(), input }])
+  })
+}
+
 let recorder: ReturnType<typeof recordingEngine>
 
 beforeAll(() => {
@@ -523,23 +540,27 @@ describe('Text box tool', () => {
     expect(edit.edit.store.hasEdits()).toBe(false)
     pressTextTool(host)
     expect(q(host, 'pdf-text-catcher-0')).not.toBeNull()
-    expect(edit.toasts.at(-1)).toBe(ko('pdfTextHint'))
+    expect(edit.toasts.at(-1)).toBe(ko('pdfInkTextHint'))
     pressTextTool(host)
     expect(q(host, 'pdf-text-catcher-0')).toBeNull()
     expect(edit.edit.store.hasEdits()).toBe(false)
   })
 
-  it('blocks an insert with characters no app font draws and names them', async () => {
+  it('blocks a pending insert reopened with characters no app font draws and names them', async () => {
     const { doc, edit, toasts } = await startDoc(await textPdf())
     const host = mountWorkspace(doc)
     pressTextTool(host)
-    tap(host, 200, 300)
+    addInsert(edit, 'Hi')
+    act(() => {
+      pointer(q(host, 'pdf-text-insert-preview')!, 'pointerdown', 0, 0)
+      pointer(q(host, 'pdf-text-insert-preview')!, 'pointerup', 0, 0)
+    })
     const box = await waitFor(() => draftBox(host), 'the insert box')
     expect(box.dataset.kind).toBe('insert')
     typeInto(box, 'Hi 뷁 漢')
     click(host, 'pdf-text-confirm')
     await waitFor(() => toasts.includes(ko('pdfTextCannotDraw', { chars: '뷁 漢' })), 'the refusal')
-    expect(edit.store.getSnapshot().textInserts).toHaveLength(0)
+    expect(edit.store.getSnapshot().textInserts[0]!.input.text).toBe('Hi')
     // the box stays open with the text so it can be fixed
     expect(draftBox(host)?.value).toBe('Hi 뷁 漢')
   }, 60_000)
@@ -549,21 +570,24 @@ describe('Text box tool', () => {
     const host = mountWorkspace(doc)
     pressTextTool(host)
     tap(host, 40, 200)
-    typeInto(await waitFor(() => draftBox(host), 'the insert box'), '열린 상자')
+    typeInto(await waitFor(() => draftBox(host), 'the new box'), '열린 상자')
     // nothing confirmed yet, but [Done] / save must not lose what is being typed
-    expect(edit.store.getSnapshot().textInserts).toHaveLength(0)
+    expect(edit.store.getSnapshot().drawings).toHaveLength(0)
     expect(await doc.save!(docState(s), false)).toBe(true)
-    expect(recorder.requests.at(-1)?.textInserts).toHaveLength(1)
+    expect(recorder.requests.at(-1)?.drawings).toMatchObject([
+      { kind: 'freetext', text: '열린 상자' },
+    ])
     expect(fake.saved).toHaveLength(1)
-    expect((await pageText(fake.saved[0]!)).replace(/\s+/g, '')).toContain('열린상자')
+    const [page] = await recorder.inner.readSavedAnnots(fake.saved[0]!, [0])
+    expect(page!.annots).toMatchObject([{ type: 'freetext', text: '열린 상자' }])
   }, 60_000)
 
-  it('adds new text with the PC insert shape, then reopens, moves and deletes it', async () => {
+  it('styles a new box with the bar, and reopens, moves and deletes a pending insert', async () => {
     const { doc, edit } = await startDoc(await textPdf())
     const host = mountWorkspace(doc)
     pressTextTool(host)
     tap(host, 200, 300)
-    const box = await waitFor(() => draftBox(host), 'the insert box')
+    const box = await waitFor(() => draftBox(host), 'the new box')
     typeInto(box, '안녕 Hello\n둘째 줄')
     click(host, 'pdf-text-bold')
     click(host, 'pdf-text-size-up')
@@ -588,25 +612,25 @@ describe('Text box tool', () => {
         .click(),
     )
     click(host, 'pdf-text-confirm')
-    const inserts = await waitFor(
-      () =>
-        edit.store.getSnapshot().textInserts.length === 1 && edit.store.getSnapshot().textInserts,
-      'the insert',
+    const drawings = await waitFor(
+      () => edit.store.getSnapshot().drawings.length === 1 && edit.store.getSnapshot().drawings,
+      'the text box',
     )
-    const input = inserts[0]!.input
-    expect(input).toEqual({
+    expect(drawings[0]!.input).toMatchObject({
+      kind: 'freetext',
       pageIndex: 0,
-      origin: [200, 500 - (300 + 14)],
       text: '안녕 Hello\n둘째 줄',
       fontSize: 16,
-      color: [43, 102, 255],
       font: 'times',
       bold: true,
-      lineLeading: 16 * 1.2,
-      lineXOffsets: [0, 0],
-      align: 'left',
-      rotate: 0,
     })
+    expect(edit.store.getSnapshot().textInserts).toHaveLength(0)
+    act(() => {
+      edit.store.undo()
+    })
+
+    // a pending page-text insert (the AI's) previews, moves and reopens the PC way
+    addInsert(edit, '안녕 Hello\n둘째 줄')
     expect(draftBox(host)).toBeNull()
     const preview = await waitFor(() => q(host, 'pdf-text-insert-preview'), 'the preview')
     expect(preview.textContent).toBe('안녕 Hello\n둘째 줄')
@@ -743,17 +767,17 @@ describe('Text box tool', () => {
     expect(baselines.get('MORE TEXT HERE')).toBeCloseTo(383, 0)
   }, 120_000)
 
-  it('tells the person a scanned page has no text and only inserts there', async () => {
+  it('tells the person a scanned page has no text and only adds text boxes there', async () => {
     const { doc, edit, toasts } = await startDoc(await scannedPdf())
     const host = mountWorkspace(doc)
     pressTextTool(host)
     tap(host, 100, 100)
     await waitFor(() => toasts.includes(ko('pdfTextScannedPage')), 'the scanned-page notice')
-    const box = await waitFor(() => draftBox(host), 'the insert box')
-    expect(box.dataset.kind).toBe('insert')
+    const box = await waitFor(() => draftBox(host), 'the new box')
+    expect(box.dataset.kind).toBe('freetext')
     typeInto(box, '메모')
     click(host, 'pdf-text-confirm')
-    await waitFor(() => edit.store.getSnapshot().textInserts.length === 1, 'the insert')
+    await waitFor(() => edit.store.getSnapshot().drawings.length === 1, 'the text box')
     expect(edit.store.getSnapshot().textEdits).toHaveLength(0)
   }, 60_000)
 
@@ -767,10 +791,8 @@ describe('Text box tool', () => {
     click(host, 'pdf-text-confirm')
     await waitFor(() => edit.store.getSnapshot().textEdits.length === 1, 'the edit')
 
-    tap(host, 40, 200)
-    typeInto(await waitFor(() => draftBox(host), 'the insert box'), '안녕 Hello')
-    click(host, 'pdf-text-confirm')
-    await waitFor(() => edit.store.getSnapshot().textInserts.length === 1, 'the insert')
+    // the AI's insert is page text (spec S9): the save writes it into the page
+    addInsert(edit, '안녕 Hello')
 
     const before = edit.getModel()
     expect(await doc.save!(docState(s), false)).toBe(true)
@@ -788,7 +810,7 @@ describe('Text box tool', () => {
     // the reloaded document starts with no tool on
     await waitFor(() => q(host, 'pdf-ink-bar'), 'the edit bar')
     if (!q(host, 'pdf-text-catcher-0')) pressTextTool(host)
-    tap(host, 50, 209)
+    tap(host, 210, 309)
     const box = await waitFor(
       () => draftBox(host)?.dataset.kind === 'edit' && draftBox(host),
       'the edit box',
