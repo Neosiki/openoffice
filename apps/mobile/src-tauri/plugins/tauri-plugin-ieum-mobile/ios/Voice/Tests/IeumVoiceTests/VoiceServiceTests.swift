@@ -49,7 +49,12 @@ final class VoiceServiceTests: XCTestCase {
         if let kept = ProcessInfo.processInfo.environment["IEUM_VOICE_OUT"] {
             let sessions = root.appendingPathComponent("sessions")
             for name in (try? FileManager.default.contentsOfDirectory(atPath: sessions.path)) ?? [] {
-                let to = URL(fileURLWithPath: kept).appendingPathComponent(name)
+                // A test run again keeps each of its notes.
+                var (to, again) = (URL(fileURLWithPath: kept).appendingPathComponent(name), 1)
+                while FileManager.default.fileExists(atPath: to.path) {
+                    again += 1
+                    to = URL(fileURLWithPath: kept).appendingPathComponent("\(name)-\(again)")
+                }
                 try? FileManager.default.copyItem(at: sessions.appendingPathComponent(name), to: to)
             }
         }
@@ -263,7 +268,9 @@ final class VoiceServiceTests: XCTestCase {
         wait("opened anew") { input.opened.count > 3 }
         wait("no longer kept awake") { awake.value == 0 }
         XCTAssertFalse(input.alone.contains(true), "\(input.alone)")
-        XCTAssertEqual(board.notes["stopped"]?.after, VoiceRecorder.stoppedAfter)
+        XCTAssertEqual(
+            board.notes["stopped"]?.after, VoiceRecorder.stoppedAfter,
+            "opened \(input.opened), told \(news), now \(status() ?? [:])")
         _ = try finish("pulled")
     }
 

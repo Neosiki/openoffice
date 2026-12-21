@@ -45,11 +45,12 @@ step() {
 # Launches for a step and waits, up to two minutes, until the page has left in the sessions folder what
 # the step makes (or a failed-<step> folder). A fixed sleep is not enough: on a cold simulator the
 # page once showed nothing for the whole 14 s, so the step never asked to record and ran a launch late.
+# Counts its own seconds: the runner's clock has jumped by minutes, which ended the wait at once.
 until_seen() { # <step> <test>
-  local started=$SECONDS
+  local waited=0
   xcrun simctl launch "$udid" $app
   until eval "$2" || ls "$voice/sessions" 2>/dev/null | grep -q "^failed-$1"; do
-    if ((SECONDS - started > 120)); then
+    if ((++waited > 120)); then
       echo "step $1: the page left nothing in two minutes"
       xcrun simctl io "$udid" screenshot "$out/step-$1.png" 2>/dev/null || true
       echo "== what the recorder has"; ls -lR "$voice" || true
@@ -66,7 +67,7 @@ OR subsystem BEGINSWITH 'com.apple.BackBoard' OR category == 'ProcessSuspension'
     fi
     sleep 1
   done
-  echo "step $1: seen after $((SECONDS - started)) s"
+  echo "step $1: seen after about $waited s"
 }
 until_seen 0 '[ -f "$voice/sessions/app-ended/session.json" ]'
 # The page records 4 s more and looks at the state; what it found shows on the screen.

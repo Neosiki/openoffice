@@ -94,6 +94,16 @@ recordings() {
   grep -q "\*\* TEST SUCCEEDED \*\*" "$out/xcodebuild-test.log"
 }
 part "the recorder on a simulator" recordings
+# Pulling the earphones out takes another way now and then. Each of its notes is measured below.
+pulled() {
+  cd "$here"
+  TEST_RUNNER_IEUM_VOICE_OUT=$notes xcodebuild test -scheme IeumVoice \
+    -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$out/derived" \
+    -only-testing:IeumVoiceTests/VoiceServiceTests/testGoesOnSharingAfterAnyOtherBreak -test-iterations 25 \
+    2>&1 | tee "$out/xcodebuild-pulled.log" | grep -E "error:|Executed|\*\* TEST" || true
+  grep -q "\*\* TEST SUCCEEDED \*\*" "$out/xcodebuild-pulled.log"
+}
+part "the earphones pulled out, 25 times" pulled
 part "what is missing from the notes" "$here/measure.sh" "$notes"
 
 real_iphone() {
