@@ -1,6 +1,7 @@
 // Where each entry of the handwriting bar sits (the approved layout, docs/plans/mobile-pdf-ink.md):
-// a tablet (840px and wider) has one row under the app bar; a phone has one bottom bar whose
-// base row holds the most used entries that fit beside [More tools], and whose fold-out rows
+// a medium window (600px and wider, a tablet held upright too) has one row under the app bar; a
+// phone has one bottom bar whose base row holds the most used entries that fit beside [More
+// tools], and whose fold-out rows
 // (inside the same bar) hold the rest. No row scrolls sideways (`inkPhoneRows`).
 import type { PdfToolId } from '../../edit/types'
 

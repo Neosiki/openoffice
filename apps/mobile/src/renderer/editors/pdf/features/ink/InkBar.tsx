@@ -1,8 +1,8 @@
 // The handwriting bar (spec S3, docs/plans/mobile-pdf-ink.md "approved layout"; pictures 01-06).
 //
 // One bar holds every edit tool; a press switches tools at once (no [Close] in between). On a
-// tablet (840px and wider) it is one row under the app bar, with names beside the tool icons
-// only when there is room. On a phone it is the one bottom bar: a base row and, behind [More
+// medium window (600px and wider, a tablet held upright too) it is one row under the app bar,
+// with names beside the tool icons only when there is room. On a phone it is the one bottom bar: a base row and, behind [More
 // tools], a fold-out row inside the same bar. A pen slot pressed again opens its window (tablet:
 // under the bar; phone: over it); the pen menu opens as a window on a tablet and as a sheet on a
 // phone; the bar's [⋯] opens the document entries in a sheet.
