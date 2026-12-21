@@ -38,13 +38,30 @@ export interface PdfOpenedDocument {
   destroy(): Promise<void>
 }
 
+/** Geometry of the pages added while editing, by document (see `setPendingPageGeometry`). */
+const pendingGeometry = new WeakMap<object, (index: number) => PageGeometry | undefined>()
+
+/**
+ * Lets `pdfPageGeom` answer for pages added while editing and not in the file yet (spec S11
+ * "note pages"): `lookup` gives the geometry of such a page by its original index (past the
+ * document's pages), live, from the edit session that owns `doc`. Null forgets it.
+ */
+export function setPendingPageGeometry(
+  doc: object,
+  lookup: ((index: number) => PageGeometry | undefined) | null,
+): void {
+  if (lookup) pendingGeometry.set(doc, lookup)
+  else pendingGeometry.delete(doc)
+}
+
 /** PC `pageGeom`: the page's unrotated size, origin, user unit and total display rotation. */
 export function pdfPageGeom(
   doc: Pick<PdfOpenedDocument, 'pages'>,
   index: number,
   rotationDelta = 0,
 ): PageGeom {
-  const page = doc.pages[index] ?? {
+  const page = doc.pages[index] ??
+    (index >= doc.pages.length ? pendingGeometry.get(doc)?.(index) : undefined) ?? {
     width: 595,
     height: 842,
     rotate: 0,

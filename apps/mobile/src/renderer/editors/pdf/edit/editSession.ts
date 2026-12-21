@@ -17,12 +17,13 @@ import type { MobileStringKey } from '../../../i18n/strings'
 import type { EditorHost, EditorPdfExportResult } from '../../editorKind'
 import { getPdfEngine, type PdfEngine, type PdfSaveResult } from '../engine'
 import type { PdfUnlockProbe } from '../openTypes'
-import type { PdfOpenedDocument } from '../view/model'
+import { setPendingPageGeometry, type PdfOpenedDocument } from '../view/model'
 import { openPdfModel } from '../view/openPdf'
 import { sharePdfOriginal } from '../view/startPdfDocument'
 import { createPdfEditStore, newEditId, type PdfEditStore } from './editStore'
 import { pickPdfFile } from './pickPdfFile'
 import { createRecoveryGate } from './recoveryGate'
+import { pendingPageGeometry } from './shownPages'
 import { hasIntactSignature } from './signatureRisk'
 import {
   assertAnnotationChoice,
@@ -193,6 +194,10 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
   }
 
   const store = createPdfEditStore({ context: opContext, newId: newEditId })
+  // pages added while editing have a geometry before the save writes them (spec S11 "note
+  // pages"): every `pdfPageGeom` of this session's documents answers for them, live
+  const blankGeometry = (index: number) => pendingPageGeometry(store.getSnapshot(), index)
+  setPendingPageGeometry(model, blankGeometry)
   /** Open inputs a feature has not committed yet (a text box being typed in). */
   const drafts = new Set<() => Promise<void>>()
   // a restored recovery copy is unsaved until it is written somewhere; an open draft is unsaved too
@@ -216,6 +221,7 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
     const previous = model
     if (previous === next) return
     model = next
+    setPendingPageGeometry(next, blankGeometry)
     notifyModelListeners()
     options.onModelReplaced?.(next, previous)
     if (!replaceOptions?.previousAlreadyDestroyed) {

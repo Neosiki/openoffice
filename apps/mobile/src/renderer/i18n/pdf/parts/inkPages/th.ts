@@ -36,5 +36,4 @@ export const th = {
   pdfInkPagesPaperGrid: 'ตาราง',
   pdfInkPagesNoteWhere: 'แทรกหนึ่งหน้าขนาดเดียวกันหลังหน้า {n}',
   pdfInkPagesNoteInsert: 'แทรก',
-  pdfInkPagesNoteAdded: 'แทรกหน้าโน้ตหลังหน้า {n} แล้ว บันทึกเพื่อเขียนบนหน้านั้น',
 } as const satisfies Record<keyof typeof zh, string>

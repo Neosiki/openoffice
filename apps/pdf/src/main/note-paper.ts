@@ -8,29 +8,22 @@
  */
 import { PDFArray, PDFName, PDFNumber, PDFStream, type PDFPage, type PDFRef } from 'pdf-lib'
 import type { NotePaper } from '../shared/ipc'
+import {
+  NOTE_PAPER_COLOR,
+  NOTE_PAPER_LINE_WIDTH,
+  notePaperLines,
+  type NotePaperOptions,
+} from '../shared/note-paper-lines'
 
-/** Ruled line spacing (spec S19 default) */
-export const NOTE_LINE_SPACING_MM = 8
-/** Grid spacing (spec S19 default) */
-export const NOTE_GRID_SPACING_MM = 5
-/** Light grey, as RGB 0..1 */
-export const NOTE_PAPER_COLOR: readonly [number, number, number] = [0.8, 0.8, 0.8]
-/** Stroke width in points */
-export const NOTE_PAPER_LINE_WIDTH = 0.5
-
-/** Smallest spacing drawn, in points: anything denser is a caller mistake */
-const MIN_SPACING = 1
-
-export interface NotePaperOptions {
-  /** Distance between lines in points; defaults to 8mm (lined) or 5mm (grid) */
-  spacing?: number
-  /** Stroke color, RGB 0..1 */
-  color?: readonly [number, number, number]
-  /** Stroke width in points */
-  lineWidth?: number
-}
-
-export const mmToPt = (mm: number): number => (mm * 72) / 25.4
+// the line placement is shared with the phone's unsaved note page preview
+export {
+  mmToPt,
+  NOTE_GRID_SPACING_MM,
+  NOTE_LINE_SPACING_MM,
+  NOTE_PAPER_COLOR,
+  NOTE_PAPER_LINE_WIDTH,
+  type NotePaperOptions,
+} from '../shared/note-paper-lines'
 
 /** Number text for content streams: at most two decimals, no trailing zeros */
 function fmt(v: number): string {
@@ -52,52 +45,12 @@ export function notePaperOperators(
   rotation: number,
   options: NotePaperOptions = {},
 ): string | null {
-  if (paper !== 'lined' && paper !== 'grid') return null
-  const spacing =
-    options.spacing ?? mmToPt(paper === 'lined' ? NOTE_LINE_SPACING_MM : NOTE_GRID_SPACING_MM)
-  if (!(Number.isFinite(spacing) && spacing >= MIN_SPACING))
-    throw new Error(`Note paper spacing must be at least ${MIN_SPACING}pt`)
+  const lines = notePaperLines(paper, box, rotation, options)
+  if (lines === null) return null
   const [r, g, b] = options.color ?? NOTE_PAPER_COLOR
   const lineWidth = options.lineWidth ?? NOTE_PAPER_LINE_WIDTH
-
-  const x1 = Math.min(box[0], box[2])
-  const y1 = Math.min(box[1], box[3])
-  const x2 = Math.max(box[0], box[2])
-  const y2 = Math.max(box[1], box[3])
-  const quarter = (((Math.round(rotation / 90) % 4) + 4) % 4) as 0 | 1 | 2 | 3
-  // The box corner shown at the top left, and which way "down" and "right" run in page space
-  const corner = (
-    [
-      { x: x1, y: y2, dx: 1, dy: -1 }, // 0
-      { x: x1, y: y1, dx: 1, dy: 1 }, // 90: left edge on top, bottom edge on the left
-      { x: x2, y: y1, dx: -1, dy: 1 }, // 180
-      { x: x2, y: y2, dx: -1, dy: -1 }, // 270: right edge on top, top edge on the left
-    ] as const
-  )[quarter]
-  const turned = quarter % 2 === 1
-
   const out: string[] = ['q', `${fmt(r!)} ${fmt(g!)} ${fmt(b!)} RG`, `${fmt(lineWidth)} w`]
-  // Lines of constant y (page space) at y = corner.y + dy·k·spacing
-  const constantY = (): void => {
-    for (let k = 1; k * spacing < y2 - y1; k++) {
-      const y = fmt(corner.y + corner.dy * k * spacing)
-      out.push(`${fmt(x1)} ${y} m ${fmt(x2)} ${y} l`)
-    }
-  }
-  const constantX = (): void => {
-    for (let k = 1; k * spacing < x2 - x1; k++) {
-      const x = fmt(corner.x + corner.dx * k * spacing)
-      out.push(`${x} ${fmt(y1)} m ${x} ${fmt(y2)} l`)
-    }
-  }
-  if (paper === 'lined') {
-    // Shown-horizontal lines are page-vertical on a quarter-turned page
-    if (turned) constantX()
-    else constantY()
-  } else {
-    constantY()
-    constantX()
-  }
+  for (const l of lines) out.push(`${fmt(l.x1)} ${fmt(l.y1)} m ${fmt(l.x2)} ${fmt(l.y2)} l`)
   out.push('S', 'Q')
   return `${out.join('\n')}\n`
 }

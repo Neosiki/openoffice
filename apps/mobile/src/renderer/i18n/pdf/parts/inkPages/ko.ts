@@ -36,5 +36,4 @@ export const ko = {
   pdfInkPagesPaperGrid: '모눈',
   pdfInkPagesNoteWhere: '{n}쪽 다음에 같은 크기로 한 쪽 넣습니다.',
   pdfInkPagesNoteInsert: '넣기',
-  pdfInkPagesNoteAdded: '{n}쪽 다음에 노트 쪽을 넣었습니다. 저장하면 그 쪽에 쓸 수 있습니다.',
 } as const satisfies Record<keyof typeof zh, string>

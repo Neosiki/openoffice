@@ -19,6 +19,7 @@ export interface SavedInkStore {
 type ReadSaved = PdfEngine['readSavedAnnots']
 
 const stores = new WeakMap<PdfOpenedDocument, SavedInkStore>()
+const NO_SAVED: readonly SavedEditableAnnot[] = []
 
 /** The store of one opened document (created on first use). */
 export function savedInkStoreFor(model: PdfOpenedDocument, engine: () => PdfEngine): SavedInkStore {
@@ -61,7 +62,8 @@ export function createSavedInkStore(
   }
 
   return {
-    get: (pageIndex) => pages.get(pageIndex),
+    // a page added while editing is not in the file: nothing saved on it
+    get: (pageIndex) => (pageIndex >= model.pages.length ? NO_SAVED : pages.get(pageIndex)),
     request(wanted) {
       for (const p of wanted) {
         for (const q of [p - 1, p, p + 1]) {

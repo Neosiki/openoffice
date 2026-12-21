@@ -37,5 +37,4 @@ export const pl = {
   pdfInkPagesPaperGrid: 'W kratkę',
   pdfInkPagesNoteWhere: 'Wstawia stronę tego samego rozmiaru za stroną {n}.',
   pdfInkPagesNoteInsert: 'Wstaw',
-  pdfInkPagesNoteAdded: 'Wstawiono stronę notatek za stroną {n}. Zapisz, aby na niej pisać.',
 } as const satisfies Record<keyof typeof zh, string>

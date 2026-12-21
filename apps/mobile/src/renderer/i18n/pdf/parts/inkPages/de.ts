@@ -37,6 +37,4 @@ export const de = {
   pdfInkPagesPaperGrid: 'Kariert',
   pdfInkPagesNoteWhere: 'Fügt nach Seite {n} eine Seite gleicher Größe ein.',
   pdfInkPagesNoteInsert: 'Einfügen',
-  pdfInkPagesNoteAdded:
-    'Notizseite nach Seite {n} eingefügt. Speichern Sie, um darauf zu schreiben.',
 } as const satisfies Record<keyof typeof zh, string>

@@ -37,6 +37,4 @@ export const ja = {
   pdfInkPagesPaperGrid: '方眼',
   pdfInkPagesNoteWhere: '{n} ページの後ろに同じサイズのページを 1 枚挿入します。',
   pdfInkPagesNoteInsert: '挿入',
-  pdfInkPagesNoteAdded:
-    '{n} ページの後ろにノートページを挿入しました。保存するとそのページに書き込めます。',
 } as const satisfies Record<keyof typeof zh, string>

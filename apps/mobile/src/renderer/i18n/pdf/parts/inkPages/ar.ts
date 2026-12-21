@@ -36,5 +36,4 @@ export const ar = {
   pdfInkPagesPaperGrid: 'مربعات',
   pdfInkPagesNoteWhere: 'يُدرج صفحة بالحجم نفسه بعد الصفحة {n}.',
   pdfInkPagesNoteInsert: 'إدراج',
-  pdfInkPagesNoteAdded: 'أُدرجت صفحة ملاحظات بعد الصفحة {n}. احفظ للكتابة عليها.',
 } as const satisfies Record<keyof typeof zh, string>

@@ -37,5 +37,4 @@ export const ms = {
   pdfInkPagesPaperGrid: 'Petak',
   pdfInkPagesNoteWhere: 'Menyisip satu halaman bersaiz sama selepas halaman {n}.',
   pdfInkPagesNoteInsert: 'Sisip',
-  pdfInkPagesNoteAdded: 'Halaman nota disisip selepas halaman {n}. Simpan untuk menulis padanya.',
 } as const satisfies Record<keyof typeof zh, string>

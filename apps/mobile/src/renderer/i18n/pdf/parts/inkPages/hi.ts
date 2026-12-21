@@ -37,5 +37,4 @@ export const hi = {
   pdfInkPagesPaperGrid: 'ग्रिड',
   pdfInkPagesNoteWhere: 'पेज {n} के बाद उसी आकार का एक पेज डालता है।',
   pdfInkPagesNoteInsert: 'डालें',
-  pdfInkPagesNoteAdded: 'पेज {n} के बाद नोट पेज डाला गया। उस पर लिखने के लिए सहेजें।',
 } as const satisfies Record<keyof typeof zh, string>

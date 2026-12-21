@@ -37,5 +37,4 @@ export const nl = {
   pdfInkPagesPaperGrid: 'Geruit',
   pdfInkPagesNoteWhere: 'Voegt na pagina {n} een pagina van dezelfde grootte in.',
   pdfInkPagesNoteInsert: 'Invoegen',
-  pdfInkPagesNoteAdded: 'Notitiepagina ingevoegd na pagina {n}. Sla op om erop te schrijven.',
 } as const satisfies Record<keyof typeof zh, string>

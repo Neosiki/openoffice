@@ -36,5 +36,4 @@ export const zhTW = {
   pdfInkPagesPaperGrid: '方格',
   pdfInkPagesNoteWhere: '在第 {n} 頁後插入一頁相同大小的頁面。',
   pdfInkPagesNoteInsert: '插入',
-  pdfInkPagesNoteAdded: '已在第 {n} 頁後插入筆記頁。儲存後即可在該頁書寫。',
 } as const satisfies Record<keyof typeof zh, string>

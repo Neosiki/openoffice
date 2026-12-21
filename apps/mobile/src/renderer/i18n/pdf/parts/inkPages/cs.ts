@@ -37,6 +37,4 @@ export const cs = {
   pdfInkPagesPaperGrid: 'Čtverečkovaný',
   pdfInkPagesNoteWhere: 'Vloží za stránku {n} stránku stejné velikosti.',
   pdfInkPagesNoteInsert: 'Vložit',
-  pdfInkPagesNoteAdded:
-    'Za stránku {n} byla vložena stránka na poznámky. Uložte, abyste na ni mohli psát.',
 } as const satisfies Record<keyof typeof zh, string>

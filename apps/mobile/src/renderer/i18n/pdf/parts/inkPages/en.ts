@@ -37,5 +37,4 @@ export const en = {
   pdfInkPagesPaperGrid: 'Grid',
   pdfInkPagesNoteWhere: 'Inserts one page of the same size after page {n}.',
   pdfInkPagesNoteInsert: 'Insert',
-  pdfInkPagesNoteAdded: 'Inserted a note page after page {n}. Save to write on it.',
 } as const satisfies Record<keyof typeof zh, string>

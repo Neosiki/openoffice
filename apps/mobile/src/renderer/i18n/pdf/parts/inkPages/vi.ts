@@ -36,5 +36,4 @@ export const vi = {
   pdfInkPagesPaperGrid: 'Kẻ ô',
   pdfInkPagesNoteWhere: 'Chèn một trang cùng kích thước sau trang {n}.',
   pdfInkPagesNoteInsert: 'Chèn',
-  pdfInkPagesNoteAdded: 'Đã chèn trang ghi chú sau trang {n}. Lưu để viết lên trang đó.',
 } as const satisfies Record<keyof typeof zh, string>

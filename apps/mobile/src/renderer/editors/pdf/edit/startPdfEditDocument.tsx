@@ -3,6 +3,7 @@
 // edit session. A save reloads the document from the written bytes; the Workspace
 // then shows the new document model in place of the old one, at the same position,
 // without remounting the shell or the sheets (they hold back-stack entries).
+import { useMemo, useSyncExternalStore } from 'react'
 import type { DocumentJumpTarget } from '@genoffice/mobile-bridge/search'
 import type { MobileDocSession } from '@genoffice/mobile-bridge/transport'
 import type { EditorDocument, EditorHost } from '../../editorKind'
@@ -18,6 +19,7 @@ import {
 } from '../view'
 import { createPdfEditSession, type PdfEditSession } from './editSession'
 import type { PdfFeatureSet } from './features'
+import { shownPageSlots } from './shownPages'
 import { createPdfEditExtension } from './usePdfEditChrome'
 import type { PdfEngine } from '../engine'
 
@@ -61,7 +63,16 @@ export function startPdfEditDocument(
   let viewerHandle: PdfViewerHandle | null = null
   const useExtension = (ctx: PdfWorkspaceContext): PdfWorkspaceChrome => {
     if (ctx.viewer) viewerHandle = ctx.viewer
-    return editExtension(ctx)
+    const chrome = editExtension(ctx)
+    // pages added while editing show in their place at once (spec S11 "note pages")
+    const edits = useSyncExternalStore(editSession.store.subscribe, editSession.store.getSnapshot)
+    const documentPages = ctx.model.pages.length
+    const { blankPages, order, deleted } = edits
+    const pageSlots = useMemo(
+      () => shownPageSlots({ blankPages, order, deleted }, documentPages),
+      [blankPages, order, deleted, documentPages],
+    )
+    return pageSlots ? { ...chrome, pageSlots } : chrome
   }
   const keptView = createKeptView()
   // one viewer Workspace for every model of the session: a save swaps the document
