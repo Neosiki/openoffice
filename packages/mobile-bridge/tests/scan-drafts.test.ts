@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   addPhotoToScanDraft,
   addSessionPagesToScanDraft,
+  adoptScanDraftSession,
   batchUpdateScanDraftPages,
   closeScanDraft,
   createTempScanDraft,
@@ -25,6 +26,7 @@ import {
   renameScanDraft,
   renderScanDraftPage,
   reorderScanDraftPages,
+  stageScanDraftJpegOutput,
   thumbnailScanDraftPage,
   updateScanDraftPageSettings,
   updateScanDraftSourceSettings,
@@ -350,5 +352,86 @@ describe('mobile-bridge scan draft commands', () => {
     expect(isScanDraftCorruptError(corrupt)).toBe(true)
     expect(isScanDraftCorruptError(damaged)).toBe(true)
     expect(isScanDraftCorruptError(alreadyOpen)).toBe(false)
+  })
+
+  it('adopts renderer session nonce, forwards sessionNonce on open/close/temp, and stages draft JPEG output', async () => {
+    const { client, invoke } = fakeClient(async (cmd) => {
+      if (cmd === 'mobile_scan_draft_adopt_session') return { releasedCount: 2 }
+      if (cmd === 'mobile_scan_draft_open' || cmd === 'mobile_scan_draft_create_temp') {
+        return { lockToken: 'tok-9', draft: SAMPLE_DETAIL, ingestedFromIncoming: 0 }
+      }
+      if (cmd === 'mobile_scan_draft_delete_pages') {
+        return { ...SAMPLE_DETAIL, draftDeleted: true }
+      }
+      if (cmd === 'mobile_scan_draft_stage_jpeg_output') {
+        return {
+          sessionId: 'sess-exp',
+          pageId: 'out-1.jpg',
+          sizeBytes: 2048,
+          cacheKey: 'rk-1',
+          diagnostics: {
+            dewarpFailed: false,
+            splitFailed: false,
+            fingerOverText: false,
+            possibleDuplicate: false,
+            passthrough: false,
+            width: 1200,
+            height: 1600,
+          },
+          flags: [],
+        }
+      }
+      return { ok: true }
+    })
+
+    const adopted = await adoptScanDraftSession(client, 'nonce-abc')
+    expect(adopted).toEqual({ releasedCount: 2 })
+    expect(invoke).toHaveBeenLastCalledWith('mobile_scan_draft_adopt_session', {
+      sessionNonce: 'nonce-abc',
+    })
+
+    await openScanDraft(client, 'd-1', { ownerId: 'screen-1', sessionNonce: 'nonce-abc' })
+    expect(invoke).toHaveBeenLastCalledWith('mobile_scan_draft_open', {
+      draftId: 'd-1',
+      ownerId: 'screen-1',
+      sessionNonce: 'nonce-abc',
+    })
+
+    await closeScanDraft(client, 'd-1', { lockToken: 'tok-9', sessionNonce: 'nonce-abc' })
+    expect(invoke).toHaveBeenLastCalledWith('mobile_scan_draft_close', {
+      draftId: 'd-1',
+      lockToken: 'tok-9',
+      sessionNonce: 'nonce-abc',
+    })
+
+    await createTempScanDraft(client, {
+      defaultName: 'Insert',
+      ownerId: 'pdf-insert',
+      sessionNonce: 'nonce-abc',
+    })
+    expect(invoke).toHaveBeenLastCalledWith('mobile_scan_draft_create_temp', {
+      defaultName: 'Insert',
+      ownerId: 'pdf-insert',
+      sessionNonce: 'nonce-abc',
+    })
+
+    const delRes = await deleteScanDraftPages(client, 'd-1', ['p-1'])
+    expect(delRes.draftDeleted).toBe(true)
+
+    const staged = await stageScanDraftJpegOutput(client, {
+      draftId: 'd-1',
+      pageId: 'p-1',
+      quality: 'balanced',
+      sessionId: 'sess-exp',
+    })
+    expect(staged.sessionId).toBe('sess-exp')
+    expect(staged.pageId).toBe('out-1.jpg')
+    expect(staged.sizeBytes).toBe(2048)
+    expect(invoke).toHaveBeenLastCalledWith('mobile_scan_draft_stage_jpeg_output', {
+      draftId: 'd-1',
+      pageId: 'p-1',
+      quality: 'balanced',
+      sessionId: 'sess-exp',
+    })
   })
 })

@@ -369,6 +369,20 @@ export interface ScanDraftDetail {
   readonly pages: readonly ScanDraftPage[]
   readonly hasDamagedPages: boolean
   readonly damagedPageIds: readonly string[]
+  readonly draftDeleted?: boolean
+}
+
+export interface ScanDraftAdoptSessionResult {
+  readonly releasedCount: number
+}
+
+export interface ScanDraftStagedJpegResult {
+  readonly sessionId: string
+  readonly pageId: string
+  readonly sizeBytes: number
+  readonly cacheKey: string
+  readonly diagnostics: ScanRenderDiagnostics
+  readonly flags: readonly ScanPageFlag[]
 }
 
 export interface ScanDraftSummary {
@@ -503,14 +517,27 @@ export function listScanDrafts(client: MobileClient): Promise<ScanDraftSummary[]
   return invokeMobileCommand<ScanDraftSummary[]>(client.transport, 'mobile_scan_draft_list')
 }
 
+/** Adopts a renderer session nonce, dropping any open locks held by prior renderer sessions. */
+export function adoptScanDraftSession(
+  client: MobileClient,
+  sessionNonce: string,
+): Promise<ScanDraftAdoptSessionResult> {
+  return invokeMobileCommand<ScanDraftAdoptSessionResult>(
+    client.transport,
+    'mobile_scan_draft_adopt_session',
+    { sessionNonce },
+  )
+}
+
 /** Opens a scan draft with an exclusive lock, ingesting any completed `incoming/` shots. */
 export function openScanDraft(
   client: MobileClient,
   draftId: string,
-  options?: { readonly ownerId?: string },
+  options?: { readonly ownerId?: string; readonly sessionNonce?: string },
 ): Promise<ScanDraftOpenResult> {
   const args: Record<string, unknown> = { draftId }
   if (options?.ownerId !== undefined) args.ownerId = options.ownerId
+  if (options?.sessionNonce !== undefined) args.sessionNonce = options.sessionNonce
   return invokeMobileCommand<ScanDraftOpenResult>(client.transport, 'mobile_scan_draft_open', args)
 }
 
@@ -518,21 +545,27 @@ export function openScanDraft(
 export function closeScanDraft(
   client: MobileClient,
   draftId: string,
-  options?: { readonly lockToken?: string },
+  options?: { readonly lockToken?: string; readonly sessionNonce?: string },
 ): Promise<{ ok: boolean }> {
   const args: Record<string, unknown> = { draftId }
   if (options?.lockToken !== undefined) args.lockToken = options.lockToken
+  if (options?.sessionNonce !== undefined) args.sessionNonce = options.sessionNonce
   return invokeMobileCommand<{ ok: boolean }>(client.transport, 'mobile_scan_draft_close', args)
 }
 
 /** Creates a hidden temporary draft (`hidden: true`) for ephemeral insert flows. */
 export function createTempScanDraft(
   client: MobileClient,
-  options?: { readonly defaultName?: string; readonly ownerId?: string },
+  options?: {
+    readonly defaultName?: string
+    readonly ownerId?: string
+    readonly sessionNonce?: string
+  },
 ): Promise<ScanDraftOpenResult> {
   const args: Record<string, unknown> = {}
   if (options?.defaultName !== undefined) args.defaultName = options.defaultName
   if (options?.ownerId !== undefined) args.ownerId = options.ownerId
+  if (options?.sessionNonce !== undefined) args.sessionNonce = options.sessionNonce
   return invokeMobileCommand<ScanDraftOpenResult>(
     client.transport,
     'mobile_scan_draft_create_temp',
@@ -719,6 +752,29 @@ export async function renderScanDraftPage(
     diagnostics: res.diagnostics,
     ...(res.flags !== undefined ? { flags: res.flags } : {}),
   }
+}
+
+/** Renders a draft page as JPEG and stages it on disk for per-page save/share and ZIP export. */
+export function stageScanDraftJpegOutput(
+  client: MobileClient,
+  payload: {
+    readonly draftId: string
+    readonly pageId: string
+    readonly quality?: ScanQuality
+    readonly sessionId?: string
+  },
+): Promise<ScanDraftStagedJpegResult> {
+  const args: Record<string, unknown> = {
+    draftId: payload.draftId,
+    pageId: payload.pageId,
+  }
+  if (payload.quality !== undefined) args.quality = payload.quality
+  if (payload.sessionId !== undefined) args.sessionId = payload.sessionId
+  return invokeMobileCommand<ScanDraftStagedJpegResult>(
+    client.transport,
+    'mobile_scan_draft_stage_jpeg_output',
+    args,
+  )
 }
 
 /** Reads the untouched original source image bytes for re-cropping. */
