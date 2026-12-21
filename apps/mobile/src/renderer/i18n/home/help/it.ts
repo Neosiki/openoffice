@@ -62,6 +62,34 @@ export const it = {
   homeHelpAiBody3:
     'I contenuti vanno al servizio di IA che hai scelto solo quando chiedi qualcosa all’IA. Disattivala di nuovo e tutti i pulsanti dell’IA spariscono. Nei documenti Word e PPT, nei libri EPUB e nelle mappe mentali, l’IA legge e risponde, ma non può ancora modificare il documento.',
 
+  homeHelpInkTitle: 'Scrivere a mano sui PDF',
+  homeHelpInkBody1:
+    'Tocca [Modifica] su un PDF e compare la barra di scrittura. Su un tablet o in una finestra larga almeno 600 px è una riga in alto; sul telefono è la barra in basso. Gli strumenti che non ci stanno sono in [Altri strumenti].',
+  homeHelpInkBody2:
+    'Le penne sono due: [Stilografica] e [Penna a sfera]. La stilografica scrive più spessa quanto più premi; la penna a sfera mantiene sempre lo stesso spessore. La barra ha quattro posti penna, ognuno con tipo, colore e spessore. Tocca di nuovo il posto scelto per aprirne la finestra; ciò che cambi lì resta in quel posto.',
+  homeHelpInkBody3:
+    "L'[Evidenziatore a mano] traccia una linea trasparente dove vuoi, senza seguire il testo. Toccalo di nuovo per sceglierne colore e spessore; la scelta resta su questo dispositivo. L'[Evidenziatore di testo] colora il testo del documento.",
+  homeHelpInkBody4:
+    'Tocca di nuovo [Gomma] per scegliere come e cosa cancella. [Tratti interi] (predefinito) toglie ogni tratto toccato; [Parti] cancella solo dove tocca. Scegli [Tutto], [Solo penne] o [Solo evidenziatori].',
+  homeHelpInkBody5:
+    'La gomma non cancella mai note, caselle di testo, firme, link, campi modulo né il contenuto proprio della pagina. Salta anche le evidenziazioni con una nota: toccale per rimuoverle. Se la penna ha un tasto laterale, fa da gomma finché lo tieni premuto.',
+  homeHelpInkBody6:
+    'Circonda la scrittura con il [Lazo] per selezionarla. Trascina la selezione per spostarla e usa le maniglie per ridimensionarla o ruotarla. Il menu cambia colore e spessore e offre Copia, Taglia, Incolla ed Elimina.',
+  homeHelpInkBody7:
+    'Con [Casella di testo] attiva, tocca un punto vuoto per aggiungere una casella di testo di annotazione. Trascinala per spostarla e toccala per modificarla. Toccare il testo del documento lo modifica sul posto.',
+  homeHelpInkBody8:
+    '[Scrivi ingrandito], nel [Menu penna], apre una grande striscia di scrittura per un riquadro della pagina. Quello che scrivi lì entra nel riquadro in piccolo, e [Spazio successivo] passa al punto in cui continui.',
+  homeHelpInkBody9:
+    'Nel [Menu penna] attiva [Correggi forme]: una forma disegnata si raddrizza quando ti fermi un attimo alla fine. Attiva [Annulla toccando con le dita] per annullare con due dita e ripetere con tre.',
+  homeHelpInkBody10:
+    "Puoi scrivere anche in lettura: appoggia la penna su una pagina e scrive con l'ultimo strumento usato. Le dita continuano a scorrere e ingrandire. Una pressione breve della penna apre un link o avvia la compilazione di un campo modulo; una pressione lunga seleziona il testo. Sui documenti firmati con certificato non si scrive direttamente: tocca prima [Modifica].",
+  homeHelpInkBody11:
+    "[⋯] > [Organizza pagine] > [Aggiungi margine] fa spazio per scrivere a destra o in basso nella pagina, in tre misure ([Stretto], [Medio], [Largo]), su [Questa pagina] o [Tutte le pagine]. [Rimuovi margine] chiede prima se nel margine c'è qualcosa.",
+  homeHelpInkBody12:
+    '[Organizza pagine] > [Inserisci pagina di note dopo] aggiunge dopo la pagina attuale una pagina della stessa misura, su carta [Bianca], [A righe] o [A quadretti]. Si vede subito e ci si può scrivere subito.',
+  homeHelpInkBody13:
+    "La scrittura viene salvata nel file quando tocchi [Fine]. Anche la scrittura fatta in altre app si può modificare, ma dopo un cambio di colore o spessore o una cancellazione parziale viene ridisegnata e può sembrare un po' diversa.",
+
   homeHelpFeedbackTitle: 'Invia feedback',
   homeHelpFeedbackBody:
     "Il sondaggio si apre nel browser. I dati qui sotto vengono copiati negli appunti per poterli incollare nel sondaggio. L'app non invia nulla da sola e il contenuto dei documenti non viene mai incluso.",

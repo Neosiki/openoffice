@@ -48,6 +48,16 @@ Outils de dessin : **Dessin, Rectangle, Ellipse, Ligne, Flèche, Note**, plus le
 
   Une erreur ? Le bouton effacer les marques supprime les marques actuelles pour vous permettre de redessiner.
 
+## Stylo et écriture manuscrite (Annoter)
+
+L’onglet Annoter propose quatre outils pour écrire à la main : **Stylo ▾**, **Surligneur libre**, **Zone de texte d’annotation** et **Gomme**. Le stylo et les réglages choisis restent sur ce PC, et ce que vous écrivez entre dans le fichier à l’enregistrement.
+
+- **Stylo** : choisissez **Stylo-plume** ou **Stylo à bille**, l’épaisseur et la couleur dans ▾. Le stylo-plume s’épaissit ou s’affine selon la pression sur une tablette graphique ; le stylo à bille garde toujours la même épaisseur.
+- **Surligneur libre** : trace à main levée un trait transparent, indépendant du texte. Marquez une pause à la fin pour obtenir un trait droit. Un clic droit choisit la couleur et l’épaisseur.
+- **Zone de texte d’annotation** : cliquez sur la page pour placer une zone et tapez. Vous pouvez choisir la police, la taille, la couleur du texte et le gras. Faites-la glisser pour la déplacer, tirez son bord droit pour changer sa largeur et double-cliquez pour modifier le texte. Les autres applications PDF l’affichent comme une annotation, et le texte du document ne change pas. C’est un outil distinct de **Ajouter du texte**, qui met du texte dans le document. Une zone qui a des réponses peut seulement être déplacée ou supprimée.
+- **Gomme** : efface en entier les traits qu’elle touche, y compris l’écriture, les formes et les surlignages déjà enregistrés dans le fichier. Elle n’efface jamais les signatures et ignore les surlignages qui portent une note ; cliquez dessus pour les supprimer.
+- Si vous n’effacez que certains traits d’une écriture faite dans une autre application, le reste est redessiné à la manière de cette application et peut paraître un peu différent.
+
 ## Pense-bêtes et fils de commentaires
 
 - L’**outil Note** pose une épingle et ouvre une carte en marge pour ce texte (nom d’auteur configurable) ; une fois validé, elle est enregistrée comme annotation de texte PDF standard.

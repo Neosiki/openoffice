@@ -1,7 +1,7 @@
 // The short how-to articles of Settings > Help (track T6, spec 3.11), in the order shown.
 import type { MobileStringKey } from '../../i18n'
 
-export type HelpArticleId = 'open' | 'edit' | 'recovery' | 'share' | 'flow' | 'ai'
+export type HelpArticleId = 'open' | 'edit' | 'recovery' | 'share' | 'flow' | 'ink' | 'ai'
 
 export interface HelpArticle {
   readonly id: HelpArticleId
@@ -40,6 +40,25 @@ export const HELP_ARTICLES: readonly HelpArticle[] = [
     id: 'flow',
     titleKey: 'homeHelpFlowTitle',
     bodyKeys: ['homeHelpFlowBody1', 'homeHelpFlowBody2', 'homeHelpFlowBody3'],
+  },
+  {
+    id: 'ink',
+    titleKey: 'homeHelpInkTitle',
+    bodyKeys: [
+      'homeHelpInkBody1',
+      'homeHelpInkBody2',
+      'homeHelpInkBody3',
+      'homeHelpInkBody4',
+      'homeHelpInkBody5',
+      'homeHelpInkBody6',
+      'homeHelpInkBody7',
+      'homeHelpInkBody8',
+      'homeHelpInkBody9',
+      'homeHelpInkBody10',
+      'homeHelpInkBody11',
+      'homeHelpInkBody12',
+      'homeHelpInkBody13',
+    ],
   },
   {
     id: 'ai',

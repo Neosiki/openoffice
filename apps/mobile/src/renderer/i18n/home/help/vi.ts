@@ -56,6 +56,34 @@ export const vi = {
   homeHelpAiBody3:
     'Nội dung chỉ được gửi đến dịch vụ AI bạn đã chọn khi bạn nhờ AI làm gì đó. Tắt AI lại thì mọi nút AI đều biến mất. Với tài liệu Word, PPT, sách EPUB và sơ đồ tư duy, AI đọc và trả lời, nhưng chưa thể tự sửa tài liệu.',
 
+  homeHelpInkTitle: 'Viết tay trên PDF',
+  homeHelpInkBody1:
+    'Chạm vào [Chỉnh sửa] trong PDF để hiện thanh viết. Trên máy tính bảng hoặc cửa sổ rộng từ 600px trở lên, thanh là một hàng ở trên cùng; trên điện thoại, đó là thanh dưới cùng. Những công cụ không vừa thanh điện thoại nằm trong [Thêm công cụ].',
+  homeHelpInkBody2:
+    'Có hai loại bút: [Bút máy] và [Bút bi]. Bút máy viết đậm hơn khi bạn ấn mạnh hơn; bút bi luôn viết cùng một độ dày. Thanh có bốn ô bút, mỗi ô giữ loại bút, màu và độ dày. Chạm lại ô đã chọn để mở cửa sổ của nó; thay đổi ở đó được lưu vào ô ấy.',
+  homeHelpInkBody3:
+    '[Bút dạ quang tay] kẻ một đường trong suốt ở bất cứ đâu, không bám theo chữ. Chạm lại để chọn màu và độ dày; lựa chọn được nhớ trên thiết bị này. [Bút dạ quang chữ] tô màu chữ của tài liệu.',
+  homeHelpInkBody4:
+    'Chạm lại [Tẩy] để chọn cách tẩy và thứ cần tẩy. [Cả nét] (mặc định) xóa cả nét bị chạm; [Một phần] chỉ xóa chỗ bị chạm. Chọn [Tất cả], [Chỉ bút] hoặc [Chỉ bút đánh dấu].',
+  homeHelpInkBody5:
+    'Tẩy không bao giờ xóa ghi chú, hộp văn bản, chữ ký, liên kết, trường biểu mẫu hay nội dung gốc của trang. Nó cũng bỏ qua phần tô sáng có ghi chú; hãy chạm vào đó để xóa. Nếu bút có nút bên, bút sẽ thành tẩy khi bạn giữ nút.',
+  homeHelpInkBody6:
+    'Khoanh quanh chữ viết bằng [Dây thòng lọng] để chọn. Kéo vùng chọn để di chuyển, dùng tay cầm để đổi kích thước hoặc xoay. Menu của nó đổi màu và độ dày, và có Sao chép, Cắt, Dán, Xóa.',
+  homeHelpInkBody7:
+    'Khi bật [Hộp văn bản], chạm vào chỗ trống để thêm hộp văn bản chú thích. Kéo hộp để di chuyển và chạm để sửa. Chạm vào chữ của tài liệu sẽ sửa chữ đó tại chỗ.',
+  homeHelpInkBody8:
+    '[Viết phóng to] trong [Menu bút] mở một dải viết lớn cho một khung trên trang. Những gì bạn viết ở đó đi vào khung với cỡ nhỏ hơn, và [Chỗ tiếp theo] chuyển đến chỗ viết tiếp.',
+  homeHelpInkBody9:
+    'Trong [Menu bút], bật [Nắn hình] để hình vẽ được nắn thẳng khi bạn dừng lại một chút ở cuối. Bật [Hoàn tác bằng chạm ngón tay] để hoàn tác bằng chạm hai ngón và làm lại bằng chạm ba ngón.',
+  homeHelpInkBody10:
+    'Bạn cũng có thể viết ở chế độ đọc: đặt bút lên trang và bút sẽ viết bằng công cụ dùng gần nhất. Ngón tay vẫn cuộn và thu phóng. Ấn bút ngắn lên liên kết sẽ mở liên kết, lên trường biểu mẫu sẽ bắt đầu điền; ấn giữ lâu sẽ chọn chữ. Tài liệu được ký bằng chứng thư thì không viết trực tiếp được; hãy chạm [Chỉnh sửa] trước.',
+  homeHelpInkBody11:
+    '[⋯] > [Sắp xếp trang] > [Thêm lề] tạo chỗ viết ở bên phải hoặc bên dưới trang, với ba mức ([Hẹp], [Vừa], [Rộng]), cho [Trang này] hoặc [Tất cả các trang]. [Bỏ lề] sẽ hỏi trước nếu trong lề có gì đó.',
+  homeHelpInkBody12:
+    '[Sắp xếp trang] > [Chèn trang ghi chú phía sau] thêm một trang cùng cỡ sau trang hiện tại, với giấy [Trống], [Kẻ dòng] hoặc [Kẻ ô]. Trang mới hiện ra ngay và viết lên được ngay.',
+  homeHelpInkBody13:
+    'Chữ viết tay được lưu vào tệp khi bạn chạm [Xong]. Chữ viết từ ứng dụng khác cũng sửa được, nhưng sau khi đổi màu, độ dày hoặc tẩy một phần, nó được vẽ lại và có thể trông hơi khác.',
+
   homeHelpFeedbackTitle: 'Gửi phản hồi',
   homeHelpFeedbackBody:
     'Bảng hỏi mở trong trình duyệt. Thông tin bên dưới được sao chép vào bộ nhớ tạm để bạn dán vào bảng hỏi. Ứng dụng không tự gửi gì và không bao giờ kèm nội dung tài liệu.',

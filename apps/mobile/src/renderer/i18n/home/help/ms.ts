@@ -62,6 +62,34 @@ export const ms = {
   homeHelpAiBody3:
     'Kandungan dihantar kepada perkhidmatan AI yang anda pilih hanya apabila anda meminta sesuatu daripada AI. Matikan AI semula dan semua butang AI akan hilang. Dalam dokumen Word, PPT, buku EPUB dan peta minda, AI membaca dan menjawab, tetapi belum boleh mengubah dokumen itu.',
 
+  homeHelpInkTitle: 'Tulisan tangan pada PDF',
+  homeHelpInkBody1:
+    'Ketik [Sunting] pada PDF dan bar tulisan muncul. Pada tablet atau tetingkap selebar 600 px atau lebih, bar ini satu baris di atas; pada telefon, ia bar di bawah. Alat yang tidak muat dalam bar telefon ada di bawah [Lagi alat].',
+  homeHelpInkBody2:
+    'Ada dua pen: [Pen dakwat] dan [Pen mata bulat]. Pen dakwat menjadi lebih tebal apabila anda menekan lebih kuat; pen mata bulat sentiasa menulis dengan ketebalan yang sama. Bar ada empat slot pen, setiap satu dengan jenis, warna dan ketebalan. Ketik slot yang dipilih sekali lagi untuk membuka tetingkapnya; perubahan di situ disimpan dalam slot itu.',
+  homeHelpInkBody3:
+    '[Penyerlah tangan] melukis garisan lut sinar di mana-mana, tanpa mengikut teks. Ketik sekali lagi untuk memilih warna dan ketebalan; pilihan disimpan pada peranti ini. [Penyerlah teks] mewarnakan teks dokumen.',
+  homeHelpInkBody4:
+    'Ketik [Pemadam] sekali lagi untuk memilih cara dan apa yang dipadam. [Lakaran penuh] (lalai) memadam setiap lakaran yang disentuh; [Sebahagian] hanya memadam bahagian yang disentuh. Pilih [Semua], [Pen sahaja] atau [Penyerlah sahaja].',
+  homeHelpInkBody5:
+    'Pemadam tidak pernah memadam nota, kotak teks, tandatangan, pautan, medan borang atau kandungan asal halaman. Serlahan yang ada nota juga dilangkau; ketik serlahan itu untuk membuangnya. Jika pen anda ada butang sisi, ia menjadi pemadam selagi butang ditekan.',
+  homeHelpInkBody6:
+    'Bulatkan tulisan dengan [Laso] untuk memilihnya. Seret pilihan untuk mengalihkannya, dan guna pemegangnya untuk mengubah saiz atau memutar. Menunya menukar warna dan ketebalan, dan ada Salin, Potong, Tampal dan Padam.',
+  homeHelpInkBody7:
+    'Dengan [Kotak teks] dihidupkan, ketik tempat kosong untuk menambah kotak teks anotasi. Seret kotak untuk mengalihkannya dan ketik untuk menyuntingnya. Mengetik teks dokumen menyunting teks itu di tempatnya.',
+  homeHelpInkBody8:
+    '[Tulis dengan zum] dalam [Menu pen] membuka jalur tulisan besar untuk satu kotak pada halaman. Apa yang anda tulis di situ masuk ke dalam kotak dalam saiz kecil, dan [Tempat seterusnya] beralih ke tempat anda menyambung.',
+  homeHelpInkBody9:
+    'Dalam [Menu pen], hidupkan [Kemaskan bentuk] dan bentuk yang dilukis akan diluruskan apabila anda berhenti seketika di hujung. Hidupkan [Buat asal dengan ketikan jari] untuk buat asal dengan ketikan dua jari dan buat semula dengan tiga jari.',
+  homeHelpInkBody10:
+    'Anda juga boleh menulis dalam mod bacaan: letakkan pen pada halaman dan ia terus menulis dengan alat terakhir anda. Jari masih menatal dan mengezum. Tekanan pendek pen membuka pautan atau mula mengisi medan borang; tekanan lama memilih teks. Dokumen yang ditandatangani dengan sijil tidak boleh terus ditulis; ketik [Sunting] dahulu.',
+  homeHelpInkBody11:
+    '[⋯] > [Susun halaman] > [Tambah jidar] memberi ruang menulis di kanan atau bawah halaman, dalam tiga saiz ([Sempit], [Sederhana], [Lebar]), untuk [Halaman ini] atau [Semua halaman]. [Buang jidar] bertanya dahulu jika ada sesuatu dalam jidar.',
+  homeHelpInkBody12:
+    '[Susun halaman] > [Sisip halaman nota selepasnya] menambah halaman sama saiz selepas halaman semasa, dengan kertas [Kosong], [Bergaris] atau [Petak]. Halaman itu terus kelihatan dan terus boleh ditulis.',
+  homeHelpInkBody13:
+    'Tulisan tangan disimpan ke fail apabila anda mengetik [Selesai]. Tulisan daripada apl lain juga boleh disunting, tetapi selepas warna atau ketebalan ditukar atau dipadam sebahagian, ia dilukis semula dan mungkin kelihatan sedikit berbeza.',
+
   homeHelpFeedbackTitle: 'Hantar maklum balas',
   homeHelpFeedbackBody:
     'Tinjauan dibuka dalam pelayar. Butiran di bawah disalin ke papan keratan supaya anda boleh menampalnya dalam tinjauan. Aplikasi tidak menghantar apa-apa sendiri, dan kandungan dokumen tidak pernah disertakan.',

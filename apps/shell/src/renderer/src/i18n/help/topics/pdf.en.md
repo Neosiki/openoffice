@@ -48,6 +48,16 @@ Drawing tools include **ink, rectangle, ellipse, line, arrow, note**, plus the *
 
   Made a mistake? The clear-marks button wipes the current marks so you can redraw.
 
+## Pen and handwriting (Annotate)
+
+The Annotate tab has four tools for writing by hand: **Pen ▾**, **Hand highlighter**, **Annotation text box** and **Eraser**. Your pen and settings are remembered on this PC, and what you write goes into the file when you save.
+
+- **Pen**: choose **Fountain pen** or **Ballpoint**, the width and the color from ▾. The fountain pen gets thicker or thinner with the pressure on a pen tablet; the ballpoint always writes at the same width.
+- **Hand highlighter**: draws a see-through line by hand, not tied to the text. Pause at the end to make it a straight line. Right-click it to choose the color and width.
+- **Annotation text box**: click the page to place a box and type. You can pick the font, size, text color and bold. Drag a box to move it, drag its right edge to change its width, and double-click it to edit the text. Other PDF apps show it as an annotation, and the document's own text does not change. It is a different tool from **Add text**, which puts text into the document. A box with replies can only be moved or deleted.
+- **Eraser**: removes whole strokes it touches, including pen writing, shapes and highlighters already saved in the file. It never erases signatures, and it skips highlights that have a note; click those to delete them.
+- When you erase only some strokes of handwriting made in another app, the rest is redrawn this app's way and may look slightly different.
+
 ## Sticky notes and comment threads
 
 - The **note tool** drops a pin and opens a margin card for the text (author name configurable); confirming saves it as a standard PDF Text annotation.
