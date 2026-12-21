@@ -16,7 +16,7 @@ import { mkdir, open, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 
 /** Where every piece is fetched from: the app's releases on GitHub. */
-export const MUSIC_RELEASE = 'https://github.com/pblsketch/openoffice/releases/download/'
+export const MUSIC_RELEASE = 'https://github.com/pblsketch/ieumoffice/releases/download/'
 const RELEASE = new URL(MUSIC_RELEASE)
 
 /**

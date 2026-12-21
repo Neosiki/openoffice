@@ -50,7 +50,7 @@ const channelsOf = (file) =>
   )
 /** the release the music is published to; its files are named `<slug>.ogg` */
 export const MUSIC_RELEASE =
-  'https://github.com/pblsketch/openoffice/releases/download/video-music-1'
+  'https://github.com/pblsketch/ieumoffice/releases/download/video-music-1'
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 

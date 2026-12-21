@@ -151,11 +151,11 @@ describe('fetching a piece of music', () => {
       `${MUSIC_RELEASE}../../other/releases/download/x/tune.ogg`,
       `${MUSIC_RELEASE}video-music-1/%2e%2e/%2e%2e/tune.ogg`,
       `${MUSIC_RELEASE}video-music-1/..%2f..%2ftune.ogg`,
-      'https://github.com.example.org/pblsketch/openoffice/releases/download/v/tune.ogg',
-      'https://someone@github.com/pblsketch/openoffice/releases/download/v/tune.ogg',
-      'http://github.com/pblsketch/openoffice/releases/download/v/tune.ogg',
-      'https://github.com:8443/pblsketch/openoffice/releases/download/v/tune.ogg',
-      'https://github.com/pblsketch/openoffice/releases/download',
+      'https://github.com.example.org/pblsketch/ieumoffice/releases/download/v/tune.ogg',
+      'https://someone@github.com/pblsketch/ieumoffice/releases/download/v/tune.ogg',
+      'http://github.com/pblsketch/ieumoffice/releases/download/v/tune.ogg',
+      'https://github.com:8443/pblsketch/ieumoffice/releases/download/v/tune.ogg',
+      'https://github.com/pblsketch/ieumoffice/releases/download',
       'not an address',
     ]) {
       const result = await fetcherOf(fetch, { tune: file(TUNE, url) })('tune')
