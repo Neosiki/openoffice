@@ -1,0 +1,508 @@
+{
+  "groups": {
+    "sound": [
+      {
+        "id": "transition",
+        "name": {
+          "en": "Transitions",
+          "ko": "전환",
+          "ja": "トランジション",
+          "zh-CN": "转场",
+          "es": "Transiciones"
+        }
+      },
+      {
+        "id": "accent",
+        "name": { "en": "Accents", "ko": "강조", "ja": "強調", "zh-CN": "强调", "es": "Acentos" }
+      },
+      {
+        "id": "quiz",
+        "name": {
+          "en": "Quiz and alerts",
+          "ko": "정답·알림",
+          "ja": "クイズ・通知",
+          "zh-CN": "答题与提示",
+          "es": "Concurso y avisos"
+        }
+      },
+      {
+        "id": "reaction",
+        "name": {
+          "en": "Reactions",
+          "ko": "반응",
+          "ja": "リアクション",
+          "zh-CN": "反应",
+          "es": "Reacciones"
+        }
+      },
+      {
+        "id": "life",
+        "name": {
+          "en": "Everyday",
+          "ko": "생활",
+          "ja": "生活音",
+          "zh-CN": "生活",
+          "es": "Cotidianos"
+        }
+      }
+    ],
+    "music": [
+      {
+        "id": "bright",
+        "name": { "en": "Bright", "ko": "밝은", "ja": "明るい", "zh-CN": "明快", "es": "Alegre" }
+      },
+      {
+        "id": "calm",
+        "name": { "en": "Calm", "ko": "잔잔한", "ja": "穏やか", "zh-CN": "舒缓", "es": "Tranquila" }
+      },
+      {
+        "id": "moving",
+        "name": { "en": "Moving", "ko": "감동", "ja": "感動", "zh-CN": "感人", "es": "Emotiva" }
+      },
+      {
+        "id": "info",
+        "name": {
+          "en": "Talks and news",
+          "ko": "발표·정보",
+          "ja": "発表・情報",
+          "zh-CN": "演讲与资讯",
+          "es": "Charlas y noticias"
+        }
+      },
+      {
+        "id": "groove",
+        "name": {
+          "en": "Upbeat",
+          "ko": "신나는",
+          "ja": "ノリのいい",
+          "zh-CN": "动感",
+          "es": "Movida"
+        }
+      },
+      {
+        "id": "playful",
+        "name": {
+          "en": "Playful",
+          "ko": "장난스러운",
+          "ja": "コミカル",
+          "zh-CN": "俏皮",
+          "es": "Juguetona"
+        }
+      },
+      {
+        "id": "epic",
+        "name": { "en": "Epic", "ko": "웅장한", "ja": "壮大", "zh-CN": "宏大", "es": "Épica" }
+      }
+    ]
+  },
+  "effects": [
+    {
+      "slug": "whoosh",
+      "group": "transition",
+      "name": { "en": "Whoosh", "ko": "휙", "ja": "シュッ", "zh-CN": "嗖", "es": "Zas" },
+      "tags": ["fast cut", "transition", "swipe"]
+    },
+    {
+      "slug": "whoosh-long",
+      "group": "transition",
+      "name": {
+        "en": "Long whoosh",
+        "ko": "휘이익",
+        "ja": "ヒューン",
+        "zh-CN": "长嗖声",
+        "es": "Zas largo"
+      },
+      "tags": ["slow transition", "fly in"]
+    },
+    {
+      "slug": "swish",
+      "group": "transition",
+      "name": { "en": "Swish", "ko": "쓱", "ja": "サッ", "zh-CN": "唰", "es": "Roce" },
+      "tags": ["light", "slide", "text in"]
+    },
+    {
+      "slug": "suck-in",
+      "group": "transition",
+      "name": {
+        "en": "Reverse swoosh",
+        "ko": "빨려 들기",
+        "ja": "吸い込み",
+        "zh-CN": "吸入",
+        "es": "Absorción"
+      },
+      "tags": ["build up", "before a cut"]
+    },
+    {
+      "slug": "pop",
+      "group": "accent",
+      "name": { "en": "Pop", "ko": "뿅", "ja": "ポン", "zh-CN": "啵", "es": "Pop" },
+      "tags": ["appear", "text", "sticker"]
+    },
+    {
+      "slug": "dun-dun",
+      "group": "accent",
+      "name": { "en": "Dun dun", "ko": "두둥", "ja": "ドドン", "zh-CN": "咚咚", "es": "Tan tan" },
+      "tags": ["reveal", "tension", "entrance"]
+    },
+    {
+      "slug": "impact",
+      "group": "accent",
+      "name": { "en": "Hit", "ko": "쿵", "ja": "ドン", "zh-CN": "咚", "es": "Golpe" },
+      "tags": ["impact", "emphasis", "boom"]
+    },
+    {
+      "slug": "sparkle",
+      "group": "accent",
+      "name": {
+        "en": "Sparkle",
+        "ko": "뾰로롱",
+        "ja": "キラキラ",
+        "zh-CN": "闪亮",
+        "es": "Destello"
+      },
+      "tags": ["magic", "shine", "change"]
+    },
+    {
+      "slug": "ding",
+      "group": "accent",
+      "name": { "en": "Ding", "ko": "띠링", "ja": "チーン", "zh-CN": "叮", "es": "Ding" },
+      "tags": ["idea", "notification", "bell"]
+    },
+    {
+      "slug": "correct",
+      "group": "quiz",
+      "name": {
+        "en": "Correct",
+        "ko": "딩동댕",
+        "ja": "ピンポン",
+        "zh-CN": "答对了",
+        "es": "Correcto"
+      },
+      "tags": ["right answer", "success"]
+    },
+    {
+      "slug": "wrong",
+      "group": "quiz",
+      "name": {
+        "en": "Wrong",
+        "ko": "땡",
+        "ja": "ブッブー",
+        "zh-CN": "答错了",
+        "es": "Incorrecto"
+      },
+      "tags": ["wrong answer", "fail", "buzzer"]
+    },
+    {
+      "slug": "bleep",
+      "group": "quiz",
+      "name": { "en": "Bleep", "ko": "삐", "ja": "ピー", "zh-CN": "哔", "es": "Pitido" },
+      "tags": ["censor", "beep"]
+    },
+    {
+      "slug": "tick",
+      "group": "quiz",
+      "name": {
+        "en": "Ticking",
+        "ko": "째깍째깍",
+        "ja": "チクタク",
+        "zh-CN": "嘀嗒",
+        "es": "Tictac"
+      },
+      "tags": ["clock", "waiting", "time"]
+    },
+    {
+      "slug": "countdown",
+      "group": "quiz",
+      "name": {
+        "en": "Countdown",
+        "ko": "카운트다운",
+        "ja": "カウントダウン",
+        "zh-CN": "倒计时",
+        "es": "Cuenta atrás"
+      },
+      "tags": ["three two one", "start"]
+    },
+    {
+      "slug": "boing",
+      "group": "reaction",
+      "name": { "en": "Boing", "ko": "띠용", "ja": "ビヨーン", "zh-CN": "嘣", "es": "Boing" },
+      "tags": ["surprise", "silly", "spring"]
+    },
+    {
+      "slug": "rimshot",
+      "group": "reaction",
+      "name": {
+        "en": "Ba dum tss",
+        "ko": "두둥탁",
+        "ja": "バダム・ツッ",
+        "zh-CN": "咚咚嚓",
+        "es": "Ba dum tss"
+      },
+      "tags": ["joke", "punchline", "drum"]
+    },
+    {
+      "slug": "slide-down",
+      "group": "reaction",
+      "name": {
+        "en": "Slide whistle down",
+        "ko": "또르르",
+        "ja": "ヒュルル",
+        "zh-CN": "滑哨下降",
+        "es": "Silbato descendente"
+      },
+      "tags": ["fall", "awkward", "fail"]
+    },
+    {
+      "slug": "sad-trombone",
+      "group": "reaction",
+      "name": {
+        "en": "Sad trombone",
+        "ko": "뿌우",
+        "ja": "残念トロンボーン",
+        "zh-CN": "悲伤长号",
+        "es": "Trombón triste"
+      },
+      "tags": ["fail", "disappointed"]
+    },
+    {
+      "slug": "applause",
+      "group": "life",
+      "name": { "en": "Applause", "ko": "박수", "ja": "拍手", "zh-CN": "掌声", "es": "Aplausos" },
+      "tags": ["clap", "audience", "praise"]
+    },
+    {
+      "slug": "cheer",
+      "group": "life",
+      "name": { "en": "Cheering", "ko": "환호", "ja": "歓声", "zh-CN": "欢呼", "es": "Vítores" },
+      "tags": ["crowd", "celebrate"]
+    },
+    {
+      "slug": "laugh",
+      "group": "life",
+      "name": { "en": "Laughter", "ko": "웃음", "ja": "笑い声", "zh-CN": "笑声", "es": "Risas" },
+      "tags": ["audience", "funny"]
+    },
+    {
+      "slug": "camera",
+      "group": "life",
+      "name": {
+        "en": "Camera shutter",
+        "ko": "카메라 찰칵",
+        "ja": "シャッター",
+        "zh-CN": "快门",
+        "es": "Obturador"
+      },
+      "tags": ["photo", "snap", "freeze frame"]
+    },
+    {
+      "slug": "typing",
+      "group": "life",
+      "name": {
+        "en": "Typing",
+        "ko": "타자",
+        "ja": "タイピング",
+        "zh-CN": "打字",
+        "es": "Teclear"
+      },
+      "tags": ["keyboard", "computer", "text appearing"]
+    },
+    {
+      "slug": "page-turn",
+      "group": "life",
+      "name": {
+        "en": "Page turn",
+        "ko": "종이 넘기기",
+        "ja": "ページめくり",
+        "zh-CN": "翻页",
+        "es": "Pasar página"
+      },
+      "tags": ["paper", "book", "next"]
+    },
+    {
+      "slug": "knock",
+      "group": "life",
+      "name": {
+        "en": "Knock",
+        "ko": "문 두드리기",
+        "ja": "ノック",
+        "zh-CN": "敲门",
+        "es": "Llamar a la puerta"
+      },
+      "tags": ["door", "arrival"]
+    },
+    {
+      "slug": "coins",
+      "group": "life",
+      "name": { "en": "Coins", "ko": "동전", "ja": "コイン", "zh-CN": "硬币", "es": "Monedas" },
+      "tags": ["money", "price", "cash"]
+    },
+    {
+      "slug": "rain",
+      "group": "life",
+      "name": { "en": "Rain", "ko": "빗소리", "ja": "雨音", "zh-CN": "雨声", "es": "Lluvia" },
+      "tags": ["weather", "ambience", "calm"]
+    }
+  ],
+  "music": [
+    {
+      "slug": "city-sunshine",
+      "group": "bright",
+      "name": {
+        "en": "City Sunshine",
+        "ko": "도시의 햇살",
+        "ja": "シティ・サンシャイン",
+        "zh-CN": "城市阳光",
+        "es": "Sol de ciudad"
+      },
+      "tags": ["upbeat", "happy", "vlog", "travel"],
+      "title": "City Sunshine",
+      "author": "Kevin MacLeod",
+      "page": "https://freepd.com/upbeat.php",
+      "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php"
+    },
+    {
+      "slug": "happy-whistling-ukulele",
+      "group": "bright",
+      "name": {
+        "en": "Happy Whistling Ukulele",
+        "ko": "휘파람 우쿨렐레",
+        "ja": "口笛とウクレレ",
+        "zh-CN": "口哨尤克里里",
+        "es": "Ukelele silbado"
+      },
+      "tags": ["cheerful", "ukulele", "whistle", "daily life"],
+      "title": "Happy Whistling Ukulele",
+      "author": "Rafael Krux",
+      "page": "https://freepd.com/upbeat.php",
+      "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php"
+    },
+    {
+      "slug": "be-chillin",
+      "group": "calm",
+      "name": {
+        "en": "Be Chillin",
+        "ko": "느긋하게",
+        "ja": "のんびり",
+        "zh-CN": "悠闲",
+        "es": "Con calma"
+      },
+      "tags": ["chill", "relaxed", "background"],
+      "title": "Be Chillin",
+      "author": "Alexander Nakarada",
+      "page": "https://freepd.com/upbeat.php",
+      "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php"
+    },
+    {
+      "slug": "cup-of-tea",
+      "group": "calm",
+      "name": {
+        "en": "A Cup of Tea",
+        "ko": "차 한 잔",
+        "ja": "一杯のお茶",
+        "zh-CN": "一杯茶",
+        "es": "Una taza de té"
+      },
+      "tags": ["lofi", "cozy", "study", "cafe"],
+      "title": "A cup of tea",
+      "author": "Snabisch",
+      "page": "https://opengameart.org/content/lofi-compilation",
+      "archive": "https://web.archive.org/web/2026/https://opengameart.org/content/lofi-compilation"
+    },
+    {
+      "slug": "lovely-piano",
+      "group": "moving",
+      "name": {
+        "en": "Lovely Piano Song",
+        "ko": "사랑스러운 피아노",
+        "ja": "やさしいピアノ",
+        "zh-CN": "可爱钢琴曲",
+        "es": "Piano encantador"
+      },
+      "tags": ["piano", "tender", "memories", "family"],
+      "title": "Lovely Piano Song",
+      "author": "Rafael Krux",
+      "page": "https://freepd.com/romantic.php",
+      "archive": "https://web.archive.org/web/20220103203404/https://www.freepd.com/romantic.php"
+    },
+    {
+      "slug": "inspiration",
+      "group": "info",
+      "name": {
+        "en": "Inspiration",
+        "ko": "영감",
+        "ja": "インスピレーション",
+        "zh-CN": "灵感",
+        "es": "Inspiración"
+      },
+      "tags": ["corporate", "presentation", "hopeful"],
+      "title": "Inspiration",
+      "author": "Rafael Krux",
+      "page": "https://freepd.com/upbeat.php",
+      "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php"
+    },
+    {
+      "slug": "stereotype-news",
+      "group": "info",
+      "name": {
+        "en": "Stereotype News",
+        "ko": "뉴스",
+        "ja": "ニュース",
+        "zh-CN": "新闻",
+        "es": "Noticias"
+      },
+      "tags": ["news", "report", "intro"],
+      "title": "Stereotype News",
+      "author": "Rafael Krux",
+      "page": "https://freepd.com/upbeat.php",
+      "archive": "https://web.archive.org/web/20231215103416/https://freepd.com/upbeat.php"
+    },
+    {
+      "slug": "funky-energy",
+      "group": "groove",
+      "name": {
+        "en": "Funky Energy Loop",
+        "ko": "펑키 에너지",
+        "ja": "ファンキー・エナジー",
+        "zh-CN": "放克能量",
+        "es": "Energía funky"
+      },
+      "tags": ["funk", "energetic", "dance", "loop"],
+      "title": "Funky Energy Loop",
+      "author": "Kevin MacLeod",
+      "page": "https://freepd.com/scoring.php",
+      "archive": "https://web.archive.org/web/20231215103623/https://freepd.com/scoring.php"
+    },
+    {
+      "slug": "busybody",
+      "group": "playful",
+      "name": {
+        "en": "Busybody",
+        "ko": "바쁘다 바빠",
+        "ja": "せわしない",
+        "zh-CN": "忙忙碌碌",
+        "es": "Entrometido"
+      },
+      "tags": ["comedy", "quirky", "sneaky"],
+      "title": "Busybody",
+      "author": "Bryan Teoh",
+      "page": "https://freepd.com/comedy.php",
+      "archive": "https://web.archive.org/web/20231215103726/https://freepd.com/comedy.php"
+    },
+    {
+      "slug": "emotional-blockbuster",
+      "group": "epic",
+      "name": {
+        "en": "Emotional Blockbuster",
+        "ko": "감동 블록버스터",
+        "ja": "感動の大作",
+        "zh-CN": "感人大片",
+        "es": "Superproducción emotiva"
+      },
+      "tags": ["cinematic", "orchestra", "trailer", "dramatic"],
+      "title": "Emotional Blockbuster 2",
+      "author": "Rafael Krux",
+      "page": "https://freepd.com/epic.php",
+      "archive": "https://web.archive.org/web/20220103210534/https://www.freepd.com/epic.php"
+    }
+  ]
+}
