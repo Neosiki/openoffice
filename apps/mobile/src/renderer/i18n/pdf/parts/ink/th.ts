@@ -49,4 +49,5 @@ export const th = {
   pdfInkDirectHintOk: 'เข้าใจแล้ว',
   pdfInkDirectSigned:
     'เอกสารนี้มีลายเซ็นใบรับรอง ปากกาจึงไม่เขียนทันที หากต้องการเขียน ให้แตะ [แก้ไข]',
+  pdfInkHandHighlighterHint: 'จดจำไว้ในอุปกรณ์นี้',
 } as const satisfies Record<keyof typeof zh, string>

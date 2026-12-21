@@ -50,4 +50,5 @@ export const id = {
   pdfInkDirectHintOk: 'Mengerti',
   pdfInkDirectSigned:
     'Dokumen ini memiliki tanda tangan sertifikat, jadi pena tidak langsung menulis. Untuk menulis, ketuk [Edit].',
+  pdfInkHandHighlighterHint: 'Disimpan di perangkat ini',
 } as const satisfies Record<keyof typeof zh, string>
