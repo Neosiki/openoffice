@@ -84,6 +84,8 @@ export const BUCKETS: Bucket[] = [
   'deleted',
   'order',
   'metadata',
+  'margins',
+  'annotMoves',
 ]
 
 export interface OpFailure {

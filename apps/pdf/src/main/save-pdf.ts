@@ -676,6 +676,7 @@ function addDrawing(
 ): void {
   if (d.kind === 'image') return // handled by addImageStamp (needs async embed)
   if (d.kind === 'link') return // handled by addLinkAnnot (needs the page list)
+  if (d.kind === 'freetext') return // the annotation text-box stage (spec S13) is not wired yet
   const [r, g, b] = d.color
 
   if (d.kind === 'note') {

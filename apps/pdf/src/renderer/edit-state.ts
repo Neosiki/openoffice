@@ -5,6 +5,7 @@ import type { SavedNoteAnnot } from './note-threads'
 import type { HeaderFooterConfig, WatermarkConfig } from './stamps'
 import type { LocalTextEdit, LocalTextInsert } from './text-edit-preview'
 import type {
+  AnnotDeleteInput,
   BlankPageInput,
   FormFieldInput,
   FormWidgetEditInput,
@@ -13,6 +14,8 @@ import type {
   MetadataInput,
   OutlineEntryInput,
   PageImageRef,
+  PageMarginInput,
+  SavedDrawnSubtype,
 } from '../shared/ipc'
 
 /** Shared pdf.js subtype mapping for saved markups and their comments. */
@@ -42,10 +45,70 @@ export interface SavedMarkupAnnot {
   color?: [number, number, number]
 }
 
-/** Pending deletion of a saved markup or note annotation */
+/**
+ * Identity of a pen, shape or text-box annotation saved in the file (Ink, Square,
+ * Circle, Line, Polygon, PolyLine, FreeText): what a delete, rewrite or in-place
+ * move needs to find it again at save time. The reader of saved ink (T9) may hand a
+ * richer object; these fields are the ones the save request uses.
+ */
+export interface SavedDrawnAnnot {
+  pageIndex: number
+  /** PDF object number (pdf.js id "123R" → 123) */
+  objNum: number
+  type: SavedDrawnSubtype
+  /** /Rect in the file, PDF user space */
+  rect: [number, number, number, number]
+  /** /Contents in the file, matched when present (FreeText) */
+  contents?: string
+}
+
+/** Pending deletion of a saved markup, note or drawn annotation */
 export interface LocalAnnotDelete {
   id: string
-  annot: SavedMarkupAnnot | SavedNoteAnnot
+  annot: SavedMarkupAnnot | SavedNoteAnnot | SavedDrawnAnnot
+  /** Set when the delete is half of a rewrite (op rewriteSavedAnnot): the pending
+      drawings whose input carries `replaces` equal to this key replace the annotation */
+  replaceKey?: string
+}
+
+/** Pending in-place move of a saved drawn annotation; dx/dy add up over repeated moves */
+export interface LocalAnnotMove {
+  id: string
+  annot: SavedDrawnAnnot
+  dx: number
+  dy: number
+}
+
+/** Every SavedDrawnSubtype, for telling drawn annotations from markups and notes */
+export const SAVED_DRAWN_SUBTYPES: readonly SavedDrawnSubtype[] = [
+  'ink',
+  'square',
+  'circle',
+  'line',
+  'polygon',
+  'polyline',
+  'freetext',
+]
+
+export const isSavedDrawnAnnot = (annot: LocalAnnotDelete['annot']): annot is SavedDrawnAnnot =>
+  (SAVED_DRAWN_SUBTYPES as readonly string[]).includes(annot.type)
+
+/**
+ * The save request entry of a pending delete of a saved drawn annotation (rewrite key
+ * and FreeText contents included); null for markups and notes, whose entries the
+ * PC and mobile request builders keep writing as before.
+ */
+export function drawnAnnotDeleteInput(d: LocalAnnotDelete): AnnotDeleteInput | null {
+  const a = d.annot
+  if (!isSavedDrawnAnnot(a)) return null
+  return {
+    pageIndex: a.pageIndex,
+    objNum: a.objNum,
+    subtype: a.type,
+    rect: a.rect,
+    ...(a.contents !== undefined ? { contents: a.contents } : {}),
+    ...(d.replaceKey !== undefined ? { replaceKey: d.replaceKey } : {}),
+  }
 }
 
 /** Pending in-place content edit of a note comment saved in the file.
@@ -86,6 +149,13 @@ export interface EditSnapshot {
   deleted: Set<number>
   order: number[] | null
   metadata: MetadataInput | null
+  /**
+   * Mobile-only buckets (spec S11, S13): page margins by original page index and
+   * in-place moves of saved drawn annotations. The PC editor has neither tool and
+   * leaves them absent; the ops treat absent as empty and add them only when used.
+   */
+  margins?: Map<number, PageMarginInput>
+  annotMoves?: LocalAnnotMove[]
 }
 
 /** What a running save wrote, captured when the save starts. The post-save reload

@@ -10,6 +10,13 @@ const SUBTYPE_CODE: Record<AnnotDeleteInput['subtype'], number> = {
   strikeout: 12,
   note: 1, // FPDF_ANNOT_TEXT (sticky-note comments)
   polygon: 7, // FPDF_ANNOT_POLYGON
+  // The ink tools' targets (spec S13); matching rules are the same as above
+  ink: 15, // FPDF_ANNOT_INK
+  square: 5, // FPDF_ANNOT_SQUARE
+  circle: 6, // FPDF_ANNOT_CIRCLE
+  line: 4, // FPDF_ANNOT_LINE
+  polyline: 8, // FPDF_ANNOT_POLYLINE
+  freetext: 3, // FPDF_ANNOT_FREETEXT
 }
 
 /** Match tolerance for the rect fallback (float32 round-trips only; rects travel unchanged) */
