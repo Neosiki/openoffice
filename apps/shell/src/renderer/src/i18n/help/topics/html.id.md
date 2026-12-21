@@ -10,6 +10,18 @@ Editor HTML membuka .html / .htm dengan dua mode: **Pratinjau** (halaman yang su
 - **Zoom**: ctrl+roda / cubit untuk memperbesar pratinjau; ctrl+Z di dalam pratinjau membatalkan penyuntingan terakhir.
 - **Sembunyikan dari AI**: pada mode sumber, klik kanan sebuah seleksi — isi elemen, nilai atribut, string skrip — dan model melihat penampung; halaman yang dirender tak pernah berubah (rincian di bab panel AI).
 
+## Menyunting slide
+
+Daftar slide di sebelah kiri adalah kerangka presentasi itu sendiri: setiap gambar mini digambar oleh halaman, dan slide yang sedang ditampilkan disorot di daftar.
+
+- **Berpindah antar-slide**: klik sebuah gambar mini, lalu gunakan tombol panah (atau Page Up/Page Down, Home/End) untuk menampilkan slide sebelumnya, berikutnya, pertama, atau terakhir. Fokus bergerak bersama daftar, dan daftar menggulir agar gambar mini saat ini tetap terlihat.
+- **Menambah, menyalin, dan menghapus**: klik kanan sebuah gambar mini (atau tekan Shift+F10 atau tombol menu) untuk Slide baru, Duplikat, Pindah ke atas, Pindah ke bawah, dan Hapus. Tindakan yang sama punya tombol pintas: Ctrl/Cmd+M atau Enter menambah slide setelah slide saat ini, Ctrl/Cmd+D menduplikasinya, Delete atau Backspace menghapusnya, dan Ctrl/Cmd+Shift+panah atas/bawah memindahkannya. Anda juga dapat menyeret gambar mini ke posisi baru; sebuah garis menandai tempat jatuhnya, dan Escape membatalkan seretan. Slide terakhir tidak dapat dihapus.
+- **Menggeser slide yang diperbesar**: slide digambar pada ukurannya sendiri lalu diskalakan agar muat. Setelah diperbesar, gulir, atau tahan Space (atau tombol tengah mouse) dan seret untuk menggeser tampilan. Menahan Space menampilkan kursor tangan; ketukan Space singkat di halaman biasa tetap menggulir ke bawah.
+- **Menyunting teks dan elemen**: klik dua kali teks slide untuk menyuntingnya di tempat; Enter (atau Shift+Enter) menyisipkan pemisah baris (`<br>`). Elemen dapat disalin, dipotong, ditempel, dan diduplikasi dengan Ctrl/Cmd+C/X/V/D; bila tidak ada yang dipilih, isi yang ditempel masuk ke dalam slide yang ditampilkan. Panel gaya terbuka sebagai kolom di samping slide sehingga tidak pernah menutupinya.
+- **Mencari dan membatalkan**: Ctrl/Cmd+F mencari di sumber dan berpindah ke slide yang memuat hasilnya; menutup pencarian mengembalikan tampilan seperti semula. Batalkan dan ulangi juga berpindah ke slide yang diubahnya.
+- **Catatan pembicara**: strip di bawah slide memuat catatan slide yang ditampilkan. Catatan disimpan di tempat catatan milik halaman sendiri (`data-notes` atau elemen `aside.notes`, seperti yang sudah dipakai presentasi), dan disimpan saat Anda mengklik di tempat lain atau menekan Ctrl/Cmd+Enter. Strip dapat dilipat dan tingginya diubah dari tepi atasnya.
+- **Mempresentasikan**: F5 memulai presentasi layar penuh dari slide yang ditampilkan, Ctrl+F5 atau Shift+F5 mempresentasikannya di dalam tab, dan Escape atau F5 mengakhirinya. Tombolnya langsung bekerja tanpa mengklik slide terlebih dahulu.
+
 ## Bilah alat
 
 Klik elemen apa pun di pratinjau dan sebuah bilah alat melayang di atasnya:

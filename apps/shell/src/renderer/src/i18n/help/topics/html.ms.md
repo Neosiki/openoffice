@@ -10,6 +10,18 @@ Editor HTML membuka fail .html dan .htm dengan dua mod: **pratonton** untuk hala
 - **Zum**: ctrl dan roda tetikus, atau mencubit dengan dua jari, akan menukar skala pratonton, dan ctrl+Z di dalam pratonton membatalkan suntingan terakhir.
 - **Sembunyi daripada AI**: dalam mod sumber, klik kanan pada pemilihan — kandungan elemen, nilai atribut, rentetan skrip — dan model nampak pemegang tempat; halaman terterjemah tidak pernah berubah (butiran dalam bab panel AI).
 
+## Menyunting slaid
+
+Senarai slaid di sebelah kiri ialah garis kasar persembahan itu sendiri: setiap lakaran kecil dilukis oleh halaman, dan slaid yang dipaparkan ditonjolkan dalam senarai.
+
+- **Bergerak antara slaid**: klik lakaran kecil, kemudian gunakan kekunci anak panah (atau Page Up/Page Down, Home/End) untuk memaparkan slaid sebelumnya, seterusnya, pertama atau terakhir. Fokus bergerak bersama senarai, dan senarai menatal supaya lakaran kecil semasa kekal kelihatan.
+- **Menambah, menyalin dan memadam**: klik kanan lakaran kecil (atau tekan Shift+F10 atau kekunci menu) untuk Slaid baharu, Pendua, Alih ke atas, Alih ke bawah dan Padam. Tindakan yang sama juga mempunyai kekunci: Ctrl/Cmd+M atau Enter menambah slaid selepas slaid semasa, Ctrl/Cmd+D menduplikasikannya, Delete atau Backspace memadamnya, dan Ctrl/Cmd+Shift+anak panah atas/bawah mengalihkannya. Anda juga boleh menyeret lakaran kecil ke tempat baharu; satu garisan menandakan tempat ia akan jatuh, dan Escape membatalkan seretan. Slaid terakhir tidak boleh dipadam.
+- **Menganjur slaid yang dizum**: slaid dilukis pada saiznya sendiri dan diskalakan supaya muat. Selepas dizum, tatal, atau tahan Space (atau butang tengah tetikus) dan seret untuk menggerakkan paparan. Menahan Space menunjukkan kursor tangan; tekanan ringan Space pada halaman biasa masih menatal ke bawah.
+- **Menyunting teks dan elemen**: klik dua kali teks slaid untuk menyuntingnya di tempat; Enter (atau Shift+Enter) menyisipkan pemisah baris (`<br>`). Elemen boleh disalin, dipotong, ditampal dan diduplikasi dengan Ctrl/Cmd+C/X/V/D; apabila tiada apa dipilih, kandungan yang ditampal masuk ke dalam slaid yang dipaparkan. Panel gaya dibuka sebagai lajur di sebelah slaid, jadi ia tidak pernah menutupinya.
+- **Mencari dan membatalkan**: Ctrl/Cmd+F mencari dalam sumber dan beralih ke slaid yang mengandungi padanan; menutup carian mengembalikan paparan seperti sebelumnya. Batalkan dan buat semula juga beralih ke slaid yang diubahnya.
+- **Nota penyampai**: jalur di bawah slaid memegang nota slaid yang dipaparkan. Nota disimpan di tempat nota halaman itu sendiri (`data-notes` atau elemen `aside.notes`, seperti yang sudah digunakan oleh persembahan), dan disimpan apabila anda mengklik di tempat lain atau menekan Ctrl/Cmd+Enter. Jalur boleh dilipat dan ketinggiannya diubah dari tepi atasnya.
+- **Mempersembahkan**: F5 memulakan persembahan skrin penuh dari slaid yang dipaparkan, Ctrl+F5 atau Shift+F5 mempersembahkannya dalam tab, dan Escape atau F5 menamatkannya. Kekunci berfungsi serta-merta tanpa mengklik slaid terlebih dahulu.
+
 ## Bar alat
 
 Klik pada mana-mana elemen dalam pratonton, dan satu bar alat akan muncul di atasnya:
