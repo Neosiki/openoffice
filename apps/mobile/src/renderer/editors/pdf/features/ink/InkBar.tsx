@@ -20,12 +20,7 @@ import type { MobileStringKey } from '../../../../i18n/strings'
 import { useBackLayer } from '../../../../shell/backStack'
 import type { EditorQuickActionItem } from '../../../../shell/EditorShell'
 import type { PdfToolId } from '../../edit/types'
-import {
-  INK_BAR_PHONE_BASE,
-  INK_BAR_PHONE_EXTRA,
-  INK_BAR_TABLET,
-  type InkBarEntry,
-} from './barLayout'
+import { INK_BAR_TABLET, inkPhoneRows, type InkBarEntry } from './barLayout'
 import {
   IconInkCollapse,
   IconInkEraser,
@@ -69,6 +64,8 @@ export interface InkBarProps {
   readonly layout: 'top' | 'bottom'
   /** Names beside the tool icons (a wide tablet row). */
   readonly showNames: boolean
+  /** The window width, CSS px: a phone bar puts in each row only what fits. */
+  readonly width: number
   readonly activeTool: PdfToolId | null
   readonly ink: PdfInkState
   readonly actions: InkStateActions
@@ -81,7 +78,7 @@ export interface InkBarProps {
 }
 
 export function InkBar(props: InkBarProps) {
-  const { t, layout, showNames, activeTool, ink, actions, toolPanel, onTool } = props
+  const { t, layout, showNames, width, activeTool, ink, actions, toolPanel, onTool } = props
   const [open, setOpen] = useState<InkWindow>(null)
   const [expanded, setExpanded] = useState(false)
   const dockRef = useRef<HTMLDivElement | null>(null)
@@ -233,6 +230,7 @@ export function InkBar(props: InkBarProps) {
     )
 
   const index = ink.presetIndex
+  const phoneRows = inkPhoneRows(width)
   const windows = (
     <>
       {open === 'preset' && (
@@ -349,18 +347,19 @@ export function InkBar(props: InkBarProps) {
     <>
       <div className="m-pdf-ink-dock" data-layout="bottom" ref={dockRef} data-testid="pdf-ink-dock">
         {windows}
-        {expanded && (
-          <div className="m-pdf-ink-extra-row">
-            <EditBar
-              label={t('pdfInkMoreTools')}
-              items={itemsOf(INK_BAR_PHONE_EXTRA, 'extra')}
-              testId="pdf-ink-extra-row"
-            />
-          </div>
-        )}
+        {expanded &&
+          phoneRows.extraRows.map((row, r) => (
+            <div key={r} className="m-pdf-ink-extra-row">
+              <EditBar
+                label={t('pdfInkMoreTools')}
+                items={itemsOf(row, `extra${r}`)}
+                testId={r === 0 ? 'pdf-ink-extra-row' : `pdf-ink-extra-row-${r}`}
+              />
+            </div>
+          ))}
         <EditBar
           label={t('pdfInkBar')}
-          items={itemsOf(INK_BAR_PHONE_BASE, 'base')}
+          items={itemsOf(phoneRows.base, 'base')}
           trailing={[
             {
               id: 'expand',

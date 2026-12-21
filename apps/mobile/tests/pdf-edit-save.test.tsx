@@ -879,7 +879,7 @@ describe('edit bar', () => {
       t('pdfInkToolHandHighlighter'),
       t('pdfInkToolEraser'),
       t('pdfInkToolLasso'),
-      t('pdfInkToolTextBox'),
+      // a 390px phone has no room for [Text box] beside [More tools]: it is in the fold-out rows
       t('pdfInkMoreTools'),
     ])
     expect(host.querySelector('[data-testid="phone-ai-open-btn"]')).toBeNull()

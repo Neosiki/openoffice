@@ -34,10 +34,13 @@ import { DrawPageLayer } from '../src/renderer/editors/pdf/features/draw/DrawPag
 import {
   DEFAULT_INK_PRESETS,
   DEFAULT_INK_SETTINGS,
+  INK_BAR_GEOMETRY,
   INK_PRESETS_KEY,
   INK_SETTINGS_KEY,
   loadInkPresets,
   loadInkSettings,
+  inkPhoneRows,
+  inkRowCapacity,
 } from '../src/renderer/editors/pdf/features/ink'
 import { FINGER_TAP_PREFS_KEY } from '../src/renderer/editors/shared/penInput'
 import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
@@ -619,7 +622,6 @@ describe('drawing in the editor', () => {
       'pdf-tool-handHighlighter',
       'pdf-tool-eraser',
       'pdf-tool-lasso',
-      'pdf-tool-textbox',
       'pdf-ink-expand',
     ])
     // the bar sits after the pages in the stage, its windows in the same dock
@@ -1277,12 +1279,16 @@ describe('handwriting bar', () => {
     expect(expand.getAttribute('aria-label')).toBe(tr('pdfInkMoreTools'))
     click('[data-testid="pdf-ink-expand"]')
     const extra = q('pdf-ink-extra-row')!
-    // the same dock grows: the fold-out row sits right above the base row
+    // the same dock grows: the fold-out rows sit right above the base row
     expect(extra.closest('[data-testid="pdf-ink-dock"]')).toBe(q('pdf-ink-dock'))
+    // 390px: [Text box] moved out of the base row, seven entries in two even rows
     expect(rowIds(extra)).toEqual([
+      'pdf-tool-textbox',
       'pdf-ink-preset-2',
       'pdf-ink-preset-3',
       'pdf-ink-pen-menu',
+    ])
+    expect(rowIds(q('pdf-ink-extra-row-1')!)).toEqual([
       'pdf-tool-highlighter',
       'pdf-tool-sign',
       'pdf-ink-more',
@@ -1291,8 +1297,113 @@ describe('handwriting bar', () => {
     expect(q('pdf-ink-expand')!.getAttribute('aria-label')).toBe(tr('pdfInkFold'))
     choosePreset(host, 3)
     expect(q('pdf-ink-extra-row')).toBeNull()
+    expect(q('pdf-ink-extra-row-1')).toBeNull()
     expect(q('pdf-ink-expand')!.getAttribute('aria-expanded')).toBe('false')
+    // a tool moved out of the base row works from the fold-out rows
+    click('[data-testid="pdf-ink-expand"]')
+    click('[data-testid="pdf-tool-textbox"]')
+    expect(q('pdf-ink-extra-row')).toBeNull()
+    click('[data-testid="pdf-ink-expand"]')
+    expect(q('pdf-tool-textbox')!.getAttribute('aria-pressed')).toBe('true')
   })
+
+  // what a row of n buttons takes in a ds/EditBar, with [More tools] at its end or not
+  const rowWidth = (n: number, trailing: boolean) => {
+    const { button, gap, edge, trailingMargin } = INK_BAR_GEOMETRY
+    const buttons = n + (trailing ? 1 : 0)
+    return 2 * edge + buttons * button + (buttons - 1) * gap + (trailing ? trailingMargin : 0)
+  }
+
+  it('fits every phone row in its width without sideways scrolling (360, 390, 412px)', () => {
+    const ids = (row: readonly { kind: string; index?: number; tool?: string }[]) =>
+      row.map((e) =>
+        e.kind === 'preset' ? `preset-${e.index}` : e.kind === 'tool' ? e.tool : e.kind,
+      )
+    const expected = {
+      360: {
+        base: ['preset-0', 'preset-1', 'handHighlighter', 'eraser', 'lasso'],
+        extra: [
+          ['textbox', 'preset-2', 'preset-3', 'penMenu'],
+          ['highlighter', 'sign', 'more'],
+        ],
+      },
+      390: {
+        base: ['preset-0', 'preset-1', 'handHighlighter', 'eraser', 'lasso'],
+        extra: [
+          ['textbox', 'preset-2', 'preset-3', 'penMenu'],
+          ['highlighter', 'sign', 'more'],
+        ],
+      },
+      412: {
+        base: ['preset-0', 'preset-1', 'handHighlighter', 'eraser', 'lasso', 'textbox'],
+        extra: [['preset-2', 'preset-3', 'penMenu', 'highlighter', 'sign', 'more']],
+      },
+    } as const
+    for (const [w, want] of Object.entries(expected)) {
+      const width = Number(w)
+      const rows = inkPhoneRows(width)
+      expect(ids(rows.base), `${width} base`).toEqual(want.base)
+      expect(rows.extraRows.map(ids), `${width} fold-out`).toEqual(want.extra)
+      expect(rowWidth(rows.base.length, true), `${width} base width`).toBeLessThanOrEqual(width)
+      for (const row of rows.extraRows) {
+        expect(rowWidth(row.length, false), `${width} fold-out width`).toBeLessThanOrEqual(width)
+      }
+      // one more button in the base row would not fit
+      if (rows.base.length < 6) expect(rowWidth(rows.base.length + 1, true)).toBeGreaterThan(width)
+    }
+    // narrower still: the base row gives up its tools from the end, lasso after text box
+    expect(ids(inkPhoneRows(320).base)).toEqual([
+      'preset-0',
+      'preset-1',
+      'handHighlighter',
+      'eraser',
+    ])
+    expect(inkRowCapacity(320, 1)).toBe(4)
+  })
+
+  for (const width of [360, 390, 412]) {
+    it(`draws the ${width}px phone bar with rows that fit and every tool reachable`, async () => {
+      const before = window.innerWidth
+      Object.defineProperty(window, 'innerWidth', { value: width, configurable: true })
+      try {
+        const { doc } = await startDoc()
+        mountWorkspace(doc)
+        await settle()
+        const base = q('pdf-ink-bar')!
+        expect(rowWidth(base.querySelectorAll('button').length - 1, true)).toBeLessThanOrEqual(
+          width,
+        )
+        click('[data-testid="pdf-ink-expand"]')
+        const rows = [
+          ...document.querySelectorAll<HTMLElement>('[data-testid^="pdf-ink-extra-row"]'),
+        ]
+        expect(rows.length).toBe(width < 412 ? 2 : 1)
+        for (const row of rows) {
+          expect(rowWidth(row.querySelectorAll('button').length, false)).toBeLessThanOrEqual(width)
+        }
+        // every tool of the bar is somewhere in the bar
+        const all = [base, ...rows].flatMap((row) => rowIds(row))
+        for (const id of [
+          'pdf-ink-preset-0',
+          'pdf-ink-preset-1',
+          'pdf-ink-preset-2',
+          'pdf-ink-preset-3',
+          'pdf-ink-pen-menu',
+          'pdf-tool-handHighlighter',
+          'pdf-tool-highlighter',
+          'pdf-tool-eraser',
+          'pdf-tool-lasso',
+          'pdf-tool-textbox',
+          'pdf-tool-sign',
+          'pdf-ink-more',
+        ]) {
+          expect(all, id).toContain(id)
+        }
+      } finally {
+        Object.defineProperty(window, 'innerWidth', { value: before, configurable: true })
+      }
+    })
+  }
 
   it('lists the document entries under the bar [⋯] and opens them from there', async () => {
     const { doc } = await startDoc()

@@ -276,6 +276,7 @@ export function createPdfEditExtension(
               t={t}
               layout={isTablet ? 'top' : 'bottom'}
               showNames={isTablet && width >= INK_BAR_NAMES_MIN_PX}
+              width={width}
               activeTool={activeTool}
               ink={inkHandle.state}
               actions={inkHandle.actions}

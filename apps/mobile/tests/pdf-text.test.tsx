@@ -231,6 +231,11 @@ const q = <T extends Element = HTMLElement>(host: ParentNode, testId: string) =>
   host.querySelector<T>(`[data-testid="${testId}"]`)
 
 function pressTextTool(host: HTMLElement) {
+  // a narrow phone keeps [Text box] in the bar's fold-out rows: unfold them first
+  if (!q(host, 'pdf-tool-textbox')) {
+    const expand = q<HTMLElement>(host, 'pdf-ink-expand')!
+    act(() => expand.click())
+  }
   const icon = q(host, 'pdf-tool-textbox')!
   act(() => icon.closest('button')!.click())
 }
@@ -781,7 +786,7 @@ describe('Text box tool', () => {
     // after the save the inserted text is document text: tap it and edit it the same way
     await waitFor(() => edit.getModel() !== before && !edit.store.hasEdits(), 'the reload')
     // the reloaded document starts with no tool on
-    await waitFor(() => q(host, 'pdf-tool-textbox'), 'the edit bar')
+    await waitFor(() => q(host, 'pdf-ink-bar'), 'the edit bar')
     if (!q(host, 'pdf-text-catcher-0')) pressTextTool(host)
     tap(host, 50, 209)
     const box = await waitFor(

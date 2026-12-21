@@ -23,7 +23,11 @@ export {
   INK_BAR_NAMES_MIN_PX,
   INK_BAR_PHONE_BASE,
   INK_BAR_PHONE_EXTRA,
+  INK_BAR_GEOMETRY,
   INK_BAR_TABLET,
+  inkPhoneRows,
+  inkRowCapacity,
   type InkBarEntry,
+  type InkPhoneRows,
 } from './barLayout'
 export type * from './types'
