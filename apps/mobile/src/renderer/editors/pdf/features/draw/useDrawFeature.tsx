@@ -7,8 +7,8 @@
 // canvas of its settled strokes (pending ones, and saved ones moved in place), and [Pen] and
 // [Hand highlighter] put their writing surface over it. The shape layer (DrawPageLayer.tsx) shows
 // pending shapes. A module that still uses that layer says so with `legacyDraw`: [Pen] draws the
-// pen menu's shape there (once, then back to strokes), and [Eraser] removes drawings that are not
-// saved yet until the eraser module takes over (T13). The saved annotations of a page are read
+// pen menu's shape there (once, then back to strokes); [Eraser] has its own surface
+// (features/ink/eraser). The saved annotations of a page are read
 // (visible pages and their neighbours) while the eraser or the lasso is on, or when a saved one
 // was moved and this layer draws it.
 import './draw.css'

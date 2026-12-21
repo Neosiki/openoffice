@@ -26,6 +26,12 @@ export function recordInkTiming(d: DrawingInput, startMs: number, endMs: number)
   timings.set(d, { startMs, endMs })
 }
 
+/** A drawing that stands for another (what an eraser left of it) keeps its writing time */
+export function copyInkTiming(from: DrawingInput, to: DrawingInput): void {
+  const time = timings.get(from)
+  if (time) timings.set(to, { ...time })
+}
+
 const groupable = (d: DrawingInput): d is InkDrawing =>
   d.kind === 'ink' &&
   d.tool !== undefined &&
