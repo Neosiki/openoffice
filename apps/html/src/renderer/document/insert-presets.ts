@@ -63,21 +63,34 @@ export interface InsertOptions {
   cols?: number
 }
 
+export interface PresetFontPx {
+  heading: number
+  body: number
+}
+
 /** markup for a starter element; text placeholders come from the UI language */
 export function insertPresetHtml(
   kind: InsertKind,
   labels: InsertLabels,
-  opts: { imageSrc?: string; tableBodyRows?: number } = {},
+  opts: {
+    imageSrc?: string
+    tableBodyRows?: number
+    /** inline text sizes for a slide deck (covers); omitted, no size is written */
+    fontPx?: PresetFontPx
+  } = {},
 ): string {
+  const font = opts.fontPx
+  const headingStyle = font ? ` style="font-size: ${font.heading}px;"` : ''
+  const bodyStyle = font ? ` style="font-size: ${font.body}px;"` : ''
   switch (kind) {
     case 'heading':
-      return `<h2>${esc(labels.heading)}</h2>`
+      return `<h2${headingStyle}>${esc(labels.heading)}</h2>`
     case 'paragraph':
-      return `<p>${esc(labels.paragraph)}</p>`
+      return `<p${bodyStyle}>${esc(labels.paragraph)}</p>`
     case 'list':
-      return `<ul>\n  <li>${esc(labels.listItem)}</li>\n  <li>${esc(labels.listItem)}</li>\n  <li>${esc(labels.listItem)}</li>\n</ul>`
+      return `<ul${bodyStyle}>\n  <li>${esc(labels.listItem)}</li>\n  <li>${esc(labels.listItem)}</li>\n  <li>${esc(labels.listItem)}</li>\n</ul>`
     case 'button':
-      return `<button type="button">${esc(labels.button)}</button>`
+      return `<button type="button"${bodyStyle}>${esc(labels.button)}</button>`
     case 'image':
       return `<img src="${esc(opts.imageSrc ?? '')}" alt="${esc(labels.imageAlt)}" style="max-width: 100%;">`
     case 'table': {
@@ -89,15 +102,22 @@ export function insertPresetHtml(
         { length: Math.max(1, opts.tableBodyRows ?? 2) },
         () => `    <tr>${td}</tr>`,
       )
+      const tableStyle = font
+        ? `width: 100%; border-collapse: collapse; font-size: ${font.body}px;`
+        : 'width: 100%; border-collapse: collapse;'
       return [
-        '<table style="width: 100%; border-collapse: collapse;">',
+        `<table style="${tableStyle}">`,
         `  <thead>\n    <tr>${th}</tr>\n  </thead>`,
         `  <tbody>\n${body.join('\n')}\n  </tbody>`,
         '</table>',
       ].join('\n')
     }
-    case 'section':
-      return `<section style="padding: 32px 24px;">\n  <h2>${esc(labels.sectionTitle)}</h2>\n  <p>${esc(labels.sectionBody)}</p>\n</section>`
+    case 'section': {
+      const sectionStyle = font
+        ? `padding: 32px 24px; font-size: ${font.body}px;`
+        : 'padding: 32px 24px;'
+      return `<section style="${sectionStyle}">\n  <h2${headingStyle}>${esc(labels.sectionTitle)}</h2>\n  <p${bodyStyle}>${esc(labels.sectionBody)}</p>\n</section>`
+    }
     case 'divider':
       return '<hr>'
   }
@@ -111,17 +131,42 @@ const insideHead = (map: ParseMap, e: ElementEntry): boolean => {
   return false
 }
 
+/** whether `ancestorSid` is a proper ancestor of `sid` */
+function isAncestorOf(map: ParseMap, ancestorSid: number, sid: number): boolean {
+  const seen = new Set<number>([sid])
+  let cur = map.bySid.get(sid)
+  while (cur && cur.parentSid !== null) {
+    if (cur.parentSid === ancestorSid) return true
+    if (seen.has(cur.parentSid)) return false
+    seen.add(cur.parentSid)
+    cur = map.bySid.get(cur.parentSid)
+  }
+  return false
+}
+
 /**
  * Where a new element goes: right after the selected element; else at the end
  * of <main> / <body>; else — documents with an implied body — after the last
  * top-level content element, or after <head>. `null` only when the document has
  * no element to anchor to.
+ *
+ * `slideSid`: the shown slide of a deck. Used when nothing is selected, or when
+ * the selection is the slide itself or an ancestor of it: then the element is
+ * appended INSIDE that slide.
  */
 export function insertOp(
   map: ParseMap,
   selected: ElementEntry | undefined,
   html: string,
+  slideSid?: number,
 ): HtmlOp | null {
+  const slide = slideSid !== undefined ? map.bySid.get(slideSid) : undefined
+  if (
+    slide &&
+    (!selected || selected.sid === slide.sid || isAncestorOf(map, selected.sid, slide.sid))
+  ) {
+    return { op: 'insert_html', sid: slide.sid, position: 'append', html: `${html}\n` }
+  }
   if (selected && !STRUCTURAL.has(selected.tag)) {
     // a block between two <li>s or <td>s is parsed out of its list / table: land after the whole thing
     let anchor = selected

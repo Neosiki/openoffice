@@ -13,6 +13,8 @@ export type ToInspector =
   | { type: 'gx:setMode'; mode: InspectorMode }
   | { type: 'gx:beginTextEdit'; sid: number }
   | { type: 'gx:theme'; dark: boolean }
+  /** the frame's effective css scale: 1 on ordinary pages, the canvas scale when drawn smaller */
+  | { type: 'gx:chromeScale'; scale: number }
   /** poke inline styles for a live preview; the host commits them to the source as one set_style op */
   | { type: 'gx:previewStyle'; sid: number; styles: Record<string, string | null> }
   /** the mouse button went up over the host chrome: a reorder drag in the frame ends without a drop */
@@ -145,6 +147,18 @@ export type FromInspectorBody =
         | 'zoomReset'
         | 'moveUp'
         | 'moveDown'
+        | 'slidePrev'
+        | 'slideNext'
+        | 'slideFirst'
+        | 'slideLast'
+        | 'present'
+        | 'presentHere'
+        | 'find'
+        | 'replace'
+        | 'copy'
+        | 'cut'
+        | 'paste'
+        | 'duplicate'
     }
   /** ctrl/meta + wheel inside the frame (mouse notch or trackpad pinch); the host owns the
    * zoom level. deltaMode (0 pixels, 1 lines, 2 pages) is absent from older frames. */
@@ -163,6 +177,10 @@ export type FromInspectorBody =
   | { type: 'gx:pageReport' }
   /** the slides the page shows one at a time (or a screen each) and the one in view; read with readSlideReport */
   | { type: 'gx:slides' }
+  /** a gx:goToSlide has finished (also when it could not move) */
+  | { type: 'gx:landed'; index: number }
+  /** a pan drag in the stage; dx/dy are pointer travel since the last message, SCREEN px */
+  | { type: 'gx:pan'; phase: 'start' | 'move' | 'end'; dx: number; dy: number }
 
 /** Message tags the instrumented inspector can emit; anything else is forged. */
 const KNOWN_FROM_INSPECTOR = new Set([
@@ -187,6 +205,8 @@ const KNOWN_FROM_INSPECTOR = new Set([
   'gx:paged',
   'gx:pageReport',
   'gx:slides',
+  'gx:landed',
+  'gx:pan',
 ])
 
 export function isFromInspector(data: unknown): data is FromInspector {
@@ -240,6 +260,11 @@ export interface SlideReport {
   current: number
   width: number
   height: number
+  /** source id of each slide element, null for one the page's script made */
+  sids: Array<number | null>
+  /** size one slide is laid out at: px when the deck fixes it, 'viewport' when a slide just fills
+   *  the window, null when the page is not shown one slide at a time (it scrolls) */
+  canvas: { width: number; height: number } | 'viewport' | null
 }
 
 /** a deck longer than this is not one anyone pages through by hand */
@@ -247,10 +272,52 @@ const MAX_SLIDES = 500
 
 /** The frame is untrusted: counts and sizes pass only as small whole numbers. */
 export function readSlideReport(msg: object): SlideReport | null {
-  const { count, current, width, height } = msg as Record<string, unknown>
+  const { count, current, width, height, sids, canvas } = msg as Record<string, unknown>
   const whole = (v: unknown, max: number): v is number =>
     typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max
   if (!whole(count, MAX_SLIDES) || !whole(current, MAX_SLIDES)) return null
   if (!whole(width, 20_000) || !whole(height, 20_000) || width === 0 || height === 0) return null
-  return { count, current: Math.min(current, Math.max(count - 1, 0)), width, height }
+  return {
+    count,
+    current: Math.min(current, Math.max(count - 1, 0)),
+    width,
+    height,
+    sids: readSlideSids(sids, count),
+    canvas: readDeckCanvas(canvas),
+  }
+}
+
+function readSlideSids(sids: unknown, count: number): Array<number | null> {
+  if (!Array.isArray(sids) || sids.length !== count) return new Array(count).fill(null)
+  const out: Array<number | null> = []
+  for (const sid of sids) {
+    if (sid === null) out.push(null)
+    else if (typeof sid === 'number' && Number.isInteger(sid) && sid >= 0) out.push(sid)
+    else return new Array(count).fill(null)
+  }
+  return out
+}
+
+function readDeckCanvas(canvas: unknown): { width: number; height: number } | 'viewport' | null {
+  if (canvas === 'viewport') return 'viewport'
+  if (typeof canvas !== 'object' || canvas === null) return null
+  const { width, height } = canvas as Record<string, unknown>
+  const side = (v: unknown): v is number =>
+    typeof v === 'number' && Number.isInteger(v) && v >= 100 && v <= 8000
+  return side(width) && side(height) ? { width, height } : null
+}
+
+const PAN_PHASES = new Set(['start', 'move', 'end'])
+const MAX_PAN_TRAVEL = 10_000
+
+/** a gx:pan drag message; the frame is untrusted, so only small finite travel passes */
+export function readPanMessage(
+  msg: object,
+): { phase: 'start' | 'move' | 'end'; dx: number; dy: number } | null {
+  const { phase, dx, dy } = msg as Record<string, unknown>
+  if (typeof phase !== 'string' || !PAN_PHASES.has(phase)) return null
+  const finite = (v: unknown): v is number =>
+    typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= MAX_PAN_TRAVEL
+  if (!finite(dx) || !finite(dy)) return null
+  return { phase: phase as 'start' | 'move' | 'end', dx, dy }
 }

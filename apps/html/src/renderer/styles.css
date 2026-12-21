@@ -2689,7 +2689,31 @@ button.status-item[aria-pressed='true'] {
   background: var(--canvas);
 }
 
-/* thumbnail rail of the paper preview: the printed pages, small, down the side of the stage */
+/* the stage column: the stage with the deck's speaker notes strip beneath it, in one stable
+   wrapper so the frame survives rail, dock and notes changes */
+.preview-main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.preview-main .preview-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* the pane holding the stage and the deck dock is the query basis for the dock overlay */
+.pane-preview.with-deck {
+  position: relative;
+  flex-direction: row;
+  container-type: inline-size;
+}
+
+/* thumbnail rail of the paper preview and the deck: thumbnails down the side of the stage */
 .pane-preview.with-rail {
   flex-direction: row;
 }
