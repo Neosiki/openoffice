@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <!-- V2 scan permissions -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
     <!-- Optional "All files access" (Android 11+, decision 0218): lets the Folders tab list every
          document on this device. The app asks only when the person taps the allow button and
          works the same without it. -->
@@ -9,6 +13,11 @@
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
     <application>
+        <activity
+            android:name="com.ieumoffice.mobile.plugin.BookCameraActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:exported="false"
+            android:theme="@style/IeumBookCameraTheme" />
         <!-- Photo picker pictures for the web view, as copies (PickedPictures.kt) -->
         <provider
             android:name="com.ieumoffice.mobile.plugin.PickedPictureProvider"
