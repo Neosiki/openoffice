@@ -1342,6 +1342,7 @@ function AiPanelInner({
     })
     loopRef.current = new AgentLoop<ProseMirrorNode>({
       transport: transportRef.current,
+      sentWithDocument: true,
       systemSuffix: aiLangDirective,
       // a local model that reported no tool support answers in text only
       toolsAllowed: () => localModelCapabilities(settingsRef.current).tools !== false,

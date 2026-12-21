@@ -13,6 +13,7 @@ import {
 import {
   AgentLoop,
   composeSkills,
+  SENT_WITH_DOCUMENT_NOTE,
   type AgentImage,
   type AgentMessage,
   type AgentRunStop,
@@ -112,7 +113,7 @@ const BLOCKED_TOOL_OUTPUT =
  * their bare words, without the document they were about; Solar Free, which answers
  * document work only, then refused the follow-up questions ("summarize this", 2026-12).
  */
-const SENT_WITH_DOCUMENT = '(Sent from the editor with the document open.)'
+const SENT_WITH_DOCUMENT = SENT_WITH_DOCUMENT_NOTE
 /**
  * Goes before the message that follows a run the person took back: the conversation still says
  * the run did its work, and the model did it again with the next request.

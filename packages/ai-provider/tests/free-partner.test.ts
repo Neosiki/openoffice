@@ -37,7 +37,8 @@ import {
   solvePowOffThread,
 } from '../src/free-partner/index'
 import { NETWORK_PAUSE_MS } from '../src/free-partner/client'
-import { streamFreePartner, withoutImages } from '../src/free-partner/stream'
+import { createStreamWatchdog } from '../src/watchdog'
+import { chatFreePartner, streamFreePartner, withoutImages } from '../src/free-partner/stream'
 import { isKeyProviderConfigured, selectAiProvider } from '../src/provider-selection'
 import { sanitizeAiSettings } from '../src/ai-settings-guard'
 import { withStoredMainFields } from '../src/key-model-refresh'
@@ -538,7 +539,24 @@ describe('the stream', () => {
     expect(JSON.stringify(body)).not.toContain('image_url')
     expect(body.model).toBe('solar-free')
     expect(body.max_tokens).toBe(4096)
+    expect(body.reasoning_effort).toBe('low')
     expect(out).toEqual({ text: 'hello', truncated: true })
+  })
+
+  it('asks for low reasoning on a one-shot answer too', async () => {
+    const service = fakeService({
+      '/v1/chat/completions': [
+        () => json(200, { choices: [{ message: { role: 'assistant', content: 'ok' } }] }),
+      ],
+    })
+    const c = client(service)
+    await c.setEnabled(true)
+    setFreePartnerClient(c)
+    const wd = createStreamWatchdog(new AbortController().signal)
+    await chatFreePartner(wd, { apiKey: '', model: '' }, 'sys', 'title this')
+    const body = JSON.parse(service.calls[0]!.init.body as string)
+    expect(body.reasoning_effort).toBe('low')
+    expect(body.max_tokens).toBe(4096)
   })
 
   it('fits a long editing run under the 200-message cap before sending it', async () => {
