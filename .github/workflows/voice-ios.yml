@@ -55,8 +55,9 @@ jobs:
           retention-days: 7
 
   app:
-    # The arm64 Macs are often not to be had (see mac-build.yml).
-    runs-on: macos-15-intel
+    # Tauri builds the app for an Intel simulator against the iPhone SDK, where ring does not compile:
+    # this one waits for an arm64 Mac, and says how long.
+    runs-on: macos-15
     timeout-minutes: 75
     steps:
       - name: Which runner, after how long
