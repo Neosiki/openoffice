@@ -27,6 +27,8 @@ export const ms = {
   pdfToolsDescRotate: pc.descRotate,
   pdfToolsToolBlankPages: pc.toolBlankPages,
   pdfToolsDescBlankPages: pc.descBlankPages,
+  pdfToolsToolOcr: pc.toolOcr,
+  pdfToolsDescOcr: pc.descOcr,
   pdfToolsToolImagesToPdf: pc.toolImagesToPdf,
   pdfToolsDescImagesToPdf: pc.descImagesToPdf,
   pdfToolsToolToText: pc.toolToText,
@@ -172,6 +174,8 @@ export const ms = {
   pdfToolsOptBackgroundPage: pc.optBackgroundPage,
   pdfToolsOptApplyPages: pc.optApplyPages,
   pdfToolsNoteOverlay: pc.noteOverlay,
+  pdfToolsOptReocrExisting: pc.optReocrExisting,
+  pdfToolsErrNoOcrChanges: pc.errNoOcrChanges,
   // Blank-page review (PC text)
   pdfToolsFindBlank: pc.findBlank,
   pdfToolsFindingBlank: pc.findingBlank,
@@ -194,8 +198,14 @@ export const ms = {
   // Result sheet (PC text)
   pdfToolsDoneOne: pc.doneOne,
   pdfToolsDoneMany: pc.doneMany,
+  pdfToolsDoneOcr: pc.doneOcr,
   pdfToolsClose: pc.close,
   // Mobile-only text
+  pdfToolsOcrOffline:
+    'Sambungan internet diperlukan sekali pada mulanya untuk memuat turun model pengecaman teks.',
+  pdfToolsOcrMlKitDeclined:
+    'Alat ini tidak boleh digunakan tanpa bersetuju dengan notis Google ML Kit.',
+  pdfToolsOcrUnavailable: 'Pengecaman teks pada peranti tidak tersedia pada peranti ini.',
   pdfToolsDeviceNote: 'Alat ini berfungsi pada peranti ini sahaja dan tidak menggunakan AI.',
   pdfToolsEditCard: 'Edit, tandatangan',
   pdfToolsEditCardDesc: 'Buka PDF dalam editor PDF untuk mengubah atau menandatanganinya',

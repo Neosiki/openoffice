@@ -27,6 +27,8 @@ export const cs = {
   pdfToolsDescRotate: pc.descRotate,
   pdfToolsToolBlankPages: pc.toolBlankPages,
   pdfToolsDescBlankPages: pc.descBlankPages,
+  pdfToolsToolOcr: pc.toolOcr,
+  pdfToolsDescOcr: pc.descOcr,
   pdfToolsToolImagesToPdf: pc.toolImagesToPdf,
   pdfToolsDescImagesToPdf: pc.descImagesToPdf,
   pdfToolsToolToText: pc.toolToText,
@@ -172,6 +174,8 @@ export const cs = {
   pdfToolsOptBackgroundPage: pc.optBackgroundPage,
   pdfToolsOptApplyPages: pc.optApplyPages,
   pdfToolsNoteOverlay: pc.noteOverlay,
+  pdfToolsOptReocrExisting: pc.optReocrExisting,
+  pdfToolsErrNoOcrChanges: pc.errNoOcrChanges,
   // Blank-page review (PC text)
   pdfToolsFindBlank: pc.findBlank,
   pdfToolsFindingBlank: pc.findingBlank,
@@ -194,8 +198,13 @@ export const cs = {
   // Result sheet (PC text)
   pdfToolsDoneOne: pc.doneOne,
   pdfToolsDoneMany: pc.doneMany,
+  pdfToolsDoneOcr: pc.doneOcr,
   pdfToolsClose: pc.close,
   // Mobile-only text
+  pdfToolsOcrOffline:
+    'Pro první stažení modelu rozpoznávání textu je potřeba připojení k internetu.',
+  pdfToolsOcrMlKitDeclined: 'Tento nástroj nelze použít bez přijetí oznámení Google ML Kit.',
+  pdfToolsOcrUnavailable: 'Rozpoznávání textu v zařízení není na tomto zařízení k dispozici.',
   pdfToolsDeviceNote: 'Tyto nástroje pracují jen v tomto zařízení a nepoužívají AI.',
   pdfToolsEditCard: 'Úpravy, podpis',
   pdfToolsEditCardDesc: 'Otevře PDF v editoru PDF, kde ho upravíte nebo podepíšete',

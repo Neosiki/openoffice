@@ -10,7 +10,7 @@
  * Keeping the screen on while a tool runs is wired via T6's
  * `useKeepScreenOn(host.client, phase === 'running')`.
  */
-import { Button, EmptyState, IconButton, StickyActions, iconPx } from '../../ds'
+import { Button, EmptyState, IconButton, Spinner, StickyActions, iconPx } from '../../ds'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   checkOptions,
@@ -23,11 +23,14 @@ import {
   savePdfToolResultCopy,
   sharePdfToolResult,
 } from '@genoffice/mobile-bridge/pdf-tools'
+import { checkScanCapability, type ScanCapability } from '@genoffice/mobile-bridge/scan'
 import { isMobileCommandError, type MobileDocFormat } from '@genoffice/mobile-bridge/transport'
 import { pdfToolsIcons } from '../../components/icons/pdfTools'
 import { IconBack } from '../../components/MobileIcons'
+import { Sheet } from '../../components/Sheet'
 import type { HomeHost } from '../../home/homeHost'
 import { useKeepScreenOn } from '../../home/keepScreenOn'
+import { getHomePrefs, updateHomePrefs } from '../../home/prefsStore'
 import { useMobileLocale, type MobileStringKey } from '../../i18n'
 import { useBackLayer } from '../../shell/backStack'
 import { BlankReview, initialBlankChoice } from '../blank'
@@ -43,7 +46,9 @@ import type {
 } from '../engine/types'
 import { useEditorOpens, usePdfToolsEnv } from '../env'
 import type { PdfToolsFlowProps } from '../link'
+import { createClientOcrDeps, preferredOcrLangsFor, runOcrPdfTool } from '../ocr/runOcrTool'
 import { initialToolOptions, ToolOptionsForm, type ToolOptionsError } from '../options'
+import { SCAN_MLKIT_NOTICE_TIP_ID } from '../scan/scanEnv'
 import { ToolsList } from '../ToolsList'
 import { ConfirmDialog } from './ConfirmDialog'
 import { FilesStep, type FileEntry } from './FilesStep'
@@ -63,13 +68,16 @@ type HostWithCopy = HomeHost & {
 }
 
 const BlankIcon = pdfToolsIcons.blankPages
+const OcrIcon = pdfToolsIcons.ocr
 
 type Phase = 'files' | 'options' | 'running' | 'review' | 'result'
+type OcrGate = 'idle' | 'checking' | 'notice' | 'declined' | 'unavailable' | 'ready'
 
 interface Results {
   readonly files: readonly ToolResultFile[]
   readonly sizeBefore?: number
   readonly oversizedPages?: readonly number[]
+  readonly ocrSummary?: { readonly ocredPages: number; readonly skippedPages: number }
 }
 
 interface BlankFound {
@@ -128,7 +136,7 @@ function useStableHandler<A extends unknown[]>(fn: (...args: A) => void): (...ar
 }
 
 export default function PdfToolsFlowScreen({ host, start, onClose }: PdfToolsFlowProps) {
-  const { t } = useMobileLocale()
+  const { t, lang } = useMobileLocale()
   const env = usePdfToolsEnv()
   const editorOpens = useEditorOpens()
   const copyHost = host as HostWithCopy
@@ -167,7 +175,14 @@ export default function PdfToolsFlowScreen({ host, start, onClose }: PdfToolsFlo
   const [handled, setHandled] = useState<ReadonlySet<number>>(new Set())
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState<Confirm | null>(null)
+  const [ocrGate, setOcrGate] = useState<OcrGate>(() => (firstTool === 'ocr' ? 'checking' : 'idle'))
+  const [ocrCap, setOcrCap] = useState<ScanCapability | null>(null)
   const zipRef = useRef<ToolResultFile | null>(null)
+  const ocrAbortRef = useRef<AbortController | null>(null)
+  const hostRef = useRef(host)
+  hostRef.current = host
+  const envRef = useRef(env)
+  envRef.current = env
 
   // one engine per screen, made on first use and let go when the screen closes
   const engineRef = useRef<PdfToolsEngine | null>(null)
@@ -183,6 +198,8 @@ export default function PdfToolsFlowScreen({ host, start, onClose }: PdfToolsFlo
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      ocrAbortRef.current?.abort()
+      ocrAbortRef.current = null
       engineRef.current?.dispose()
       engineRef.current = null
       // StrictMode mounts twice in development: the disposed engine's inspection
@@ -191,6 +208,42 @@ export default function PdfToolsFlowScreen({ host, start, onClose }: PdfToolsFlo
       setInspecting(false)
     }
   }, [])
+
+  // Check on-device OCR capability and Android first-use ML Kit consent when entering the ocr tool
+  useEffect(() => {
+    if (tool !== 'ocr') {
+      setOcrGate('idle')
+      setOcrCap(null)
+      return
+    }
+    let cancelled = false
+    setOcrGate('checking')
+    const checkCap =
+      envRef.current.ocr?.checkCapability ?? ((h: HomeHost) => checkScanCapability(h.client))
+    void checkCap(hostRef.current)
+      .then((cap) => {
+        if (cancelled || !mountedRef.current) return
+        setOcrCap(cap)
+        if (!cap.ocrSupported) {
+          setOcrGate('unavailable')
+          return
+        }
+        const seenNotice = getHomePrefs().tipsSeen.includes(SCAN_MLKIT_NOTICE_TIP_ID)
+        if (cap.usesMlKit && !seenNotice) {
+          setOcrGate('notice')
+          return
+        }
+        setOcrGate('ready')
+      })
+      .catch(() => {
+        if (cancelled || !mountedRef.current) return
+        setOcrCap(null)
+        setOcrGate('unavailable')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [tool])
 
   const titleRef = useRef<HTMLHeadingElement | null>(null)
   useEffect(() => {
@@ -269,6 +322,8 @@ export default function PdfToolsFlowScreen({ host, start, onClose }: PdfToolsFlo
   const optionsError = attempted && validated && !validated.ok ? validated.error : null
 
   const resetTool = (next: MobilePdfToolId | null) => {
+    ocrAbortRef.current?.abort()
+    ocrAbortRef.current = null
     setTool(next)
     setEntries([])
     setBackgroundEntry(null)
@@ -345,13 +400,52 @@ export default function PdfToolsFlowScreen({ host, start, onClose }: PdfToolsFlo
     setFinding(false)
     setProgress(null)
     setPhase('running')
-    const runFiles =
-      tool === 'overlay' && backgroundEntry && usable[0]
-        ? [usable[0].file, backgroundEntry.file]
-        : usable.map((entry) => entry.file)
-    const outcome = await getEngine().run(tool, runFiles, options, (done, total) => {
+    const onProgress = (done: number, total: number) => {
       if (mountedRef.current) setProgress({ done, total })
-    })
+    }
+    let outcome: ToolRunOutcome
+    if (tool === 'ocr') {
+      const sourceFile = usable[0]?.file
+      if (!sourceFile) {
+        endedWithout('failed', backTo)
+        return
+      }
+      const controller = new AbortController()
+      ocrAbortRef.current = controller
+      const customRun = env.ocr?.runOcr
+      if (customRun) {
+        outcome = await customRun(getEngine(), sourceFile, options, onProgress, controller.signal)
+      } else {
+        const baseDeps = createClientOcrDeps(host.client)
+        const ocrEnv = env.ocr
+        outcome = await runOcrPdfTool(
+          getEngine(),
+          sourceFile,
+          options,
+          preferredOcrLangsFor(lang),
+          {
+            ...baseDeps,
+            ...(ocrEnv?.importImage ? { importImage: (p) => ocrEnv.importImage!(host, p) } : {}),
+            ...(ocrEnv?.recognizePage
+              ? { recognizePage: (sid, pid, langs) => ocrEnv.recognizePage!(host, sid, pid, langs) }
+              : {}),
+            ...(ocrEnv?.discardSession
+              ? { discardSession: (sid) => ocrEnv.discardSession!(host, sid) }
+              : {}),
+            ...(ocrEnv?.bakePdfText ? { bakePdfText: ocrEnv.bakePdfText } : {}),
+          },
+          onProgress,
+          controller.signal,
+        )
+      }
+      if (ocrAbortRef.current === controller) ocrAbortRef.current = null
+    } else {
+      const runFiles =
+        tool === 'overlay' && backgroundEntry && usable[0]
+          ? [usable[0].file, backgroundEntry.file]
+          : usable.map((entry) => entry.file)
+      outcome = await getEngine().run(tool, runFiles, options, onProgress)
+    }
     if (!mountedRef.current) return
     setRaw(withoutPasswords)
     setAttempted(false)
@@ -366,6 +460,7 @@ export default function PdfToolsFlowScreen({ host, start, onClose }: PdfToolsFlo
       files: outcome.files,
       ...(outcome.sizeBefore !== undefined ? { sizeBefore: outcome.sizeBefore } : {}),
       ...(outcome.oversizedPages ? { oversizedPages: outcome.oversizedPages } : {}),
+      ...(outcome.ocrSummary ? { ocrSummary: outcome.ocrSummary } : {}),
     })
     setPhase('result')
   }
@@ -417,8 +512,24 @@ export default function PdfToolsFlowScreen({ host, start, onClose }: PdfToolsFlo
 
   const stopNow = () => {
     setConfirm(null)
+    ocrAbortRef.current?.abort()
     getEngine().stop()
   }
+
+  const acceptOcrNotice = async () => {
+    const prefs = getHomePrefs()
+    if (!prefs.tipsSeen.includes(SCAN_MLKIT_NOTICE_TIP_ID)) {
+      await updateHomePrefs(
+        { tipsSeen: [...prefs.tipsSeen, SCAN_MLKIT_NOTICE_TIP_ID] },
+        host.client,
+      ).catch(() => undefined)
+    }
+    if (mountedRef.current) setOcrGate('ready')
+  }
+
+  const declineOcrNotice = useStableHandler(() => {
+    setOcrGate('declined')
+  })
 
   // ---- results
 
@@ -532,9 +643,43 @@ export default function PdfToolsFlowScreen({ host, start, onClose }: PdfToolsFlo
 
   const title = tool ? t(toolNameKey(tool)) : t('pdfToolsWindowTitle')
 
+  const ios15LatinOnly =
+    tool === 'ocr' &&
+    ocrCap?.platform === 'ios' &&
+    ocrCap.ocrSupported &&
+    !ocrCap.koreanOcrSupported
+
   let body
   if (tool === null) {
     body = <ToolsList host={host} onPickTool={resetTool} onLeave={onClose} />
+  } else if (tool === 'ocr' && ocrGate === 'checking') {
+    body = (
+      <div className="pdf-tools-running" data-testid="pdf-tools-ocr-checking">
+        <Spinner label={t('pdfToolsToolOcr')} />
+      </div>
+    )
+  } else if (tool === 'ocr' && ocrGate === 'notice') {
+    body = null
+  } else if (tool === 'ocr' && ocrGate === 'declined') {
+    body = (
+      <div className="pdf-tools-files" data-testid="pdf-tools-ocr-declined">
+        <EmptyState
+          plain
+          icon={<OcrIcon size={iconPx('xl')} />}
+          title={t('pdfToolsOcrMlKitDeclined')}
+        />
+      </div>
+    )
+  } else if (tool === 'ocr' && ocrGate === 'unavailable') {
+    body = (
+      <div className="pdf-tools-files" data-testid="pdf-tools-ocr-unavailable">
+        <EmptyState
+          plain
+          icon={<OcrIcon size={iconPx('xl')} />}
+          title={t('pdfToolsOcrUnavailable')}
+        />
+      </div>
+    )
   } else if (phase === 'running') {
     body = <RunningStep finding={finding} progress={progress} onStop={stopNow} />
   } else if (phase === 'review' && blank) {
@@ -616,6 +761,37 @@ export default function PdfToolsFlowScreen({ host, start, onClose }: PdfToolsFlo
       </header>
       <main className="pdf-tools-flow-body">{body}</main>
 
+      {tool === 'ocr' && ocrGate === 'notice' && (
+        <Sheet
+          open
+          title={t('scanNoticeTitle')}
+          closeLabel={t('pdfToolsCancel')}
+          onClose={declineOcrNotice}
+          initialDetent="auto"
+          testId="pdf-tools-ocr-notice-sheet"
+        >
+          <div className="pdf-tools-result">
+            <p className="pdf-tools-confirm-text">{t('scanNoticeBody')}</p>
+            <div className="pdf-tools-step-actions">
+              <Button
+                variant="secondary"
+                onClick={declineOcrNotice}
+                data-testid="pdf-tools-ocr-notice-decline"
+              >
+                {t('pdfToolsCancel')}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => void acceptOcrNotice()}
+                data-testid="pdf-tools-ocr-notice-accept"
+              >
+                {t('pdfToolsContinue')}
+              </Button>
+            </div>
+          </div>
+        </Sheet>
+      )}
+
       {tool !== null && phase === 'options' && (
         <OptionsSheet
           title={title}
@@ -640,6 +816,7 @@ export default function PdfToolsFlowScreen({ host, start, onClose }: PdfToolsFlo
               error={optionsError}
             />
           )}
+          {ios15LatinOnly && <p className="mobile-muted">{t('scanOcrHintIos15')}</p>}
         </OptionsSheet>
       )}
 
@@ -648,6 +825,7 @@ export default function PdfToolsFlowScreen({ host, start, onClose }: PdfToolsFlo
           files={results.files}
           {...(results.sizeBefore !== undefined ? { sizeBefore: results.sizeBefore } : {})}
           {...(results.oversizedPages ? { oversizedPages: results.oversizedPages } : {})}
+          {...(results.ocrSummary ? { ocrSummary: results.ocrSummary } : {})}
           busy={busy}
           canOpen={canOpen}
           onOpen={askOpen}

@@ -73,6 +73,8 @@ export function initialToolOptions(tool: PdfToolId): Record<string, unknown> {
       return { perPage: 2 }
     case 'overlay':
       return { layer: 'behind', backgroundPage: 1, applyPages: '' }
+    case 'ocr':
+      return { applyPages: '', reocrExisting: false }
     default:
       return {}
   }

@@ -27,6 +27,8 @@ export const he = {
   pdfToolsDescRotate: pc.descRotate,
   pdfToolsToolBlankPages: pc.toolBlankPages,
   pdfToolsDescBlankPages: pc.descBlankPages,
+  pdfToolsToolOcr: pc.toolOcr,
+  pdfToolsDescOcr: pc.descOcr,
   pdfToolsToolImagesToPdf: pc.toolImagesToPdf,
   pdfToolsDescImagesToPdf: pc.descImagesToPdf,
   pdfToolsToolToText: pc.toolToText,
@@ -172,6 +174,8 @@ export const he = {
   pdfToolsOptBackgroundPage: pc.optBackgroundPage,
   pdfToolsOptApplyPages: pc.optApplyPages,
   pdfToolsNoteOverlay: pc.noteOverlay,
+  pdfToolsOptReocrExisting: pc.optReocrExisting,
+  pdfToolsErrNoOcrChanges: pc.errNoOcrChanges,
   // Blank-page review (PC text)
   pdfToolsFindBlank: pc.findBlank,
   pdfToolsFindingBlank: pc.findingBlank,
@@ -194,8 +198,12 @@ export const he = {
   // Result sheet (PC text)
   pdfToolsDoneOne: pc.doneOne,
   pdfToolsDoneMany: pc.doneMany,
+  pdfToolsDoneOcr: pc.doneOcr,
   pdfToolsClose: pc.close,
   // Mobile-only text
+  pdfToolsOcrOffline: 'נדרש חיבור לאינטרנט בפעם הראשונה כדי להוריד את מודל זיהוי הטקסט.',
+  pdfToolsOcrMlKitDeclined: 'לא ניתן להשתמש בכלי זה ללא הסכמה להודעה של Google ML Kit.',
+  pdfToolsOcrUnavailable: 'זיהוי טקסט במכשיר אינו זמין במכשיר זה.',
   pdfToolsDeviceNote: 'הכלים האלה פועלים רק במכשיר הזה ולא משתמשים בבינה מלאכותית.',
   pdfToolsEditCard: 'עריכה, חתימה',
   pdfToolsEditCardDesc: 'פותח את ה-PDF בעורך ה-PDF כדי לשנות או לחתום עליו',

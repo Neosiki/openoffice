@@ -86,6 +86,8 @@ function formBody(props: ToolOptionsFormProps) {
       return <SplitPagesForm {...props} />
     case 'overlay':
       return <OverlayForm {...props} />
+    case 'ocr':
+      return <OcrForm {...props} />
     case 'repair':
       return <RepairNote />
     default:
@@ -302,6 +304,27 @@ function ImagesForm({ raw, onChange }: ToolOptionsFormProps) {
 function RepairNote() {
   const { t } = useMobileLocale()
   return <Note>{t('pdfToolsNoteRepair')}</Note>
+}
+
+function OcrForm({ pageCount, raw, onChange, error }: ToolOptionsFormProps) {
+  const { t } = useMobileLocale()
+  return (
+    <>
+      <TextField
+        label={t('pdfToolsOptApplyPages')}
+        value={str(raw.applyPages)}
+        placeholder={`1-${pageCount}`}
+        hint={pageCountText(t, pageCount)}
+        error={error === 'range' ? error : null}
+        onChange={(applyPages) => onChange({ ...raw, applyPages })}
+      />
+      <ToggleRow
+        label={t('pdfToolsOptReocrExisting')}
+        checked={raw.reocrExisting === true}
+        onChange={(reocrExisting) => onChange({ ...raw, reocrExisting })}
+      />
+    </>
+  )
 }
 
 const NUP_PER_SHEET = [2, 4, 6, 8, 9, 16] as const
