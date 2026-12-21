@@ -25,6 +25,7 @@ import {
   type ImportPlace,
 } from './pageOps'
 import { PagesSheet } from './PagesSheet'
+import { usePageToolSheets } from '../ink/tools/pageTools'
 
 export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   const { model, edits, editing, t, services, pageGeom } = ctx
@@ -195,6 +196,13 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
     )
   }
 
+  // the handwriting tools' Add margin and Insert a note page after (spec S11)
+  const pageTools = usePageToolSheets(ctx, {
+    anchorPage: () =>
+      selected[selected.length - 1] ?? ctx.viewer?.getCurrentPage() ?? visible[0] ?? null,
+    closeOrganizer: () => setOpen(false),
+  })
+
   const pendingMarks = edits.deleted.size > 0 || edits.order !== null
 
   return {
@@ -236,7 +244,9 @@ export function usePagesFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
           onMove={onMove}
           onBlank={onBlank}
           onImport={writer ? () => void startImport() : null}
+          extraActions={pageTools.actions}
         />
+        {pageTools.sheets}
         <ImportSheet
           draft={editing ? draft : null}
           t={t}

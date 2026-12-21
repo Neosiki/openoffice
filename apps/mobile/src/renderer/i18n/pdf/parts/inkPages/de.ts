@@ -1,3 +1,41 @@
 import type { zh } from './zh'
 
-export const de = {} as const satisfies Record<keyof typeof zh, string>
+export const de = {
+  pdfInkPagesMarginAdd: 'Rand hinzufügen',
+  pdfInkPagesSide: 'Seite',
+  pdfInkPagesSideRight: 'Rechts',
+  pdfInkPagesSideBottom: 'Unten',
+  pdfInkPagesScope: 'Bereich',
+  pdfInkPagesScopeCurrent: 'Diese Seite',
+  pdfInkPagesScopeAll: 'Alle Seiten',
+  pdfInkPagesWidth: 'Breite',
+  pdfInkPagesStepNarrow: 'Schmal',
+  pdfInkPagesStepMedium: 'Mittel',
+  pdfInkPagesStepWide: 'Breit',
+  pdfInkPagesMarginRemove: 'Rand entfernen',
+  pdfInkPagesRemoveAsk: 'Im Rand: {list}. Mitlöschen und Seite verkleinern?',
+  pdfInkPagesRemoveConfirm: 'Löschen und verkleinern',
+  pdfInkPagesRemoveBlocked:
+    'Im Rand liegen Elemente, die hier nicht gelöscht werden können ({list}). Der Rand bleibt.',
+  pdfInkPagesListJoin: ', ',
+  pdfInkPagesCountPen: 'Handschrift: {n}',
+  pdfInkPagesCountHighlighter: 'Markierungen: {n}',
+  pdfInkPagesCountNote: 'Notizen: {n}',
+  pdfInkPagesCountTextBox: 'Textfelder: {n}',
+  pdfInkPagesCountShape: 'Formen: {n}',
+  pdfInkPagesCountSignature: 'Unterschriften und Stempel: {n}',
+  pdfInkPagesCountLink: 'Links: {n}',
+  pdfInkPagesCountOther: 'Andere Anmerkungen: {n}',
+  pdfInkPagesRemovePending: 'Dieser Rand entfällt beim Speichern',
+  pdfInkPagesReadFailed: 'Der Inhalt des Rands konnte nicht gelesen werden.',
+  pdfInkPagesReading: 'Rand wird geprüft',
+  pdfInkPagesNoteAdd: 'Notizseite danach einfügen',
+  pdfInkPagesPaper: 'Papier',
+  pdfInkPagesPaperBlank: 'Leer',
+  pdfInkPagesPaperLined: 'Liniert',
+  pdfInkPagesPaperGrid: 'Kariert',
+  pdfInkPagesNoteWhere: 'Fügt nach Seite {n} eine Seite gleicher Größe ein.',
+  pdfInkPagesNoteInsert: 'Einfügen',
+  pdfInkPagesNoteAdded:
+    'Notizseite nach Seite {n} eingefügt. Speichern Sie, um darauf zu schreiben.',
+} as const satisfies Record<keyof typeof zh, string>

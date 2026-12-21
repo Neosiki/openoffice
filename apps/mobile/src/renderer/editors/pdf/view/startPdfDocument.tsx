@@ -37,6 +37,7 @@ import {
   type PdfViewerHandle,
   type PdfViewState,
 } from './PdfViewer'
+import type { PageGrowth } from './pageGrowth'
 import type { PdfReadOnlyReason } from './readOnly'
 import type { PdfSelectionOptions } from './PdfTextSelection'
 
@@ -68,6 +69,8 @@ export interface PdfWorkspaceChrome {
   readonly renderPageOverlay?: (page: PdfPageOverlayContext) => ReactNode
   /** Unsaved page rotations (clockwise degrees) by 0-based page. */
   readonly rotationDeltas?: ReadonlyMap<number, number>
+  /** Unsaved page margins by 0-based page (spec S11; see PdfViewer). */
+  readonly pageGrowth?: ReadonlyMap<number, PageGrowth>
   /** PDF.js annotation mode of the page bitmaps (see PdfPageCanvas). */
   readonly annotationMode?: number
   /** Saved annotations to leave out of each page's bitmap, by 0-based page (see PdfPageCanvas). */
@@ -398,6 +401,7 @@ export function startPdfDocument(
             onOpenExternalUrl={handleOpenExternalUrl}
             hits={hits ?? undefined}
             rotationDeltas={chrome.rotationDeltas}
+            pageGrowth={chrome.pageGrowth}
             annotationMode={chrome.annotationMode}
             hiddenAnnotIds={chrome.hiddenAnnotIds}
             hideFastScrollbar={chrome.hideFastScrollbar}

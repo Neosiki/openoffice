@@ -50,6 +50,17 @@ export interface PagesSheetProps {
   readonly onBlank: (side: 'before' | 'after') => void
   /** Null when the frame cannot write pages into the file (the entry is left out). */
   readonly onImport: (() => void) | null
+  /** More actions after the page actions (the handwriting tools' margin and note page). */
+  readonly extraActions?: readonly PagesSheetExtraAction[]
+}
+
+/** An action another feature adds to the organizer. */
+export interface PagesSheetExtraAction {
+  readonly id: string
+  readonly label: string
+  readonly icon: ReactNode
+  readonly onPress: () => void
+  readonly testId: string
 }
 
 interface DragState {
@@ -291,6 +302,16 @@ export function PagesSheet(props: PagesSheetProps) {
               testId="pdf-pages-import"
             />
           ) : null}
+          {props.extraActions?.map((action) => (
+            <Action
+              key={action.id}
+              label={action.label}
+              icon={action.icon}
+              disabled={busy}
+              onPress={action.onPress}
+              testId={action.testId}
+            />
+          ))}
         </div>
       </div>
     </Sheet>

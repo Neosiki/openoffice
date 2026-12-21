@@ -1,3 +1,41 @@
 import type { zh } from './zh'
 
-export const cs = {} as const satisfies Record<keyof typeof zh, string>
+export const cs = {
+  pdfInkPagesMarginAdd: 'Přidat okraj',
+  pdfInkPagesSide: 'Strana',
+  pdfInkPagesSideRight: 'Vpravo',
+  pdfInkPagesSideBottom: 'Dole',
+  pdfInkPagesScope: 'Rozsah',
+  pdfInkPagesScopeCurrent: 'Tato stránka',
+  pdfInkPagesScopeAll: 'Všechny stránky',
+  pdfInkPagesWidth: 'Šířka',
+  pdfInkPagesStepNarrow: 'Úzký',
+  pdfInkPagesStepMedium: 'Střední',
+  pdfInkPagesStepWide: 'Široký',
+  pdfInkPagesMarginRemove: 'Odebrat okraj',
+  pdfInkPagesRemoveAsk: 'Na okraji: {list}. Smazat je a stránku zmenšit?',
+  pdfInkPagesRemoveConfirm: 'Smazat a zmenšit',
+  pdfInkPagesRemoveBlocked:
+    'Na okraji jsou položky, které zde nelze smazat ({list}), takže okraj zůstává.',
+  pdfInkPagesListJoin: ', ',
+  pdfInkPagesCountPen: 'ručně psané: {n}',
+  pdfInkPagesCountHighlighter: 'zvýraznění: {n}',
+  pdfInkPagesCountNote: 'poznámky: {n}',
+  pdfInkPagesCountTextBox: 'textová pole: {n}',
+  pdfInkPagesCountShape: 'tvary: {n}',
+  pdfInkPagesCountSignature: 'podpisy a razítka: {n}',
+  pdfInkPagesCountLink: 'odkazy: {n}',
+  pdfInkPagesCountOther: 'jiné anotace: {n}',
+  pdfInkPagesRemovePending: 'Tento okraj se při uložení odebere',
+  pdfInkPagesReadFailed: 'Obsah okraje se nepodařilo načíst.',
+  pdfInkPagesReading: 'Kontroluje se okraj',
+  pdfInkPagesNoteAdd: 'Vložit stránku na poznámky za',
+  pdfInkPagesPaper: 'Papír',
+  pdfInkPagesPaperBlank: 'Prázdný',
+  pdfInkPagesPaperLined: 'Linkovaný',
+  pdfInkPagesPaperGrid: 'Čtverečkovaný',
+  pdfInkPagesNoteWhere: 'Vloží za stránku {n} stránku stejné velikosti.',
+  pdfInkPagesNoteInsert: 'Vložit',
+  pdfInkPagesNoteAdded:
+    'Za stránku {n} byla vložena stránka na poznámky. Uložte, abyste na ni mohli psát.',
+} as const satisfies Record<keyof typeof zh, string>

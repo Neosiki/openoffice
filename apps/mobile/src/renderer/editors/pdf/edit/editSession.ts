@@ -102,6 +102,9 @@ const STRUCTURAL_OPS = new Set<Op['op']>([
   'deletePage',
   'setPageOrder',
   'insertBlankPage',
+  // page margins change the page box (spec S11)
+  'setPageMargin',
+  'clearPageMargin',
 ])
 
 function regionsValidForPageCount(regions: readonly RedactionInput[], pageCount: number): boolean {
