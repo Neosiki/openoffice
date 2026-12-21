@@ -168,6 +168,47 @@ describe('rhwp mobile section selection patch', () => {
   })
 })
 
+describe('rhwp 문자표 grid patch', () => {
+  // the shape of rhwp-studio v0.9.1 src/style.css: @imports first, then its own rules
+  const source = [
+    "@import './styles/find-dialog.css';",
+    "@import './styles/symbols-dialog.css';",
+    "@import './styles/theme-oldschool.css';",
+    '',
+    ':root.rhwp-busy,',
+    ':root.rhwp-busy * { cursor: wait !important; }',
+    '',
+  ].join('\r\n')
+
+  it('gives every block the same cell size, after every @import', () => {
+    const patched = applyPatch('studio-symbols-grid', source)
+    const added = patched.slice(patched.indexOf('cursor: wait !important; }'))
+    // the columns no longer grow to a cell's content, and the rows no longer fill the box
+    expect(added).toContain('.sym-dialog .sym-char-grid {')
+    expect(added).toContain('grid-template-columns: repeat(16, minmax(0, 1fr));')
+    expect(added).toContain('align-content: start;')
+    expect(added).toContain('overflow-x: hidden;')
+    expect(added).toContain('.sym-dialog .sym-char-grid .sym-cell {')
+    expect(added).toContain('min-width: 0;')
+    // CSS drops an @import that follows a rule
+    expect(patched.lastIndexOf('@import')).toBeLessThan(patched.indexOf('.sym-dialog'))
+    // the Windows checkout's line ends survive
+    expect(
+      patched.split('\n').every((line, i, all) => i === all.length - 1 || line.endsWith('\r')),
+    ).toBe(true)
+    expect(STUDIO_PATCHES).toContain('studio-symbols-grid')
+  })
+
+  it('stops when the studio no longer loads the dialog sheet', () => {
+    expect(() =>
+      applyPatch(
+        'studio-symbols-grid',
+        source.replace("@import './styles/symbols-dialog.css';\r\n", ''),
+      ),
+    ).toThrow(/studio-symbols-grid/)
+  })
+})
+
 describe('rhwp plugin-allow patch', () => {
   it('lets the studio load the app plugin, and nothing else new', () => {
     const source = [
@@ -985,6 +1026,7 @@ describe('the studio source the build fetched', () => {
     'src/ui/style-dialog.ts',
     'src/ui/para-shape-dialog.ts',
     'src/ui/symbols-dialog.ts',
+    'src/style.css',
     'src/ui/toolbar.ts',
     'src/command/registry.ts',
     'src/i18n/locales/ko.ts',
@@ -1012,6 +1054,8 @@ describe('the studio source the build fetched', () => {
     'names nothing its file does not declare or import',
     () => {
       for (const file of files) {
+        // a style sheet names no script binding
+        if (file.endsWith('.css')) continue
         const names = STUDIO_PATCHES.filter((name) => patchTargets(name, file))
         if (names.length === 0 || !existsSync(file)) continue
         const before = readFileSync(file, 'utf8')
