@@ -1,3 +1,12 @@
 import type { zh } from './zh'
 
-export const ar = {} as const satisfies Record<keyof typeof zh, string>
+export const ar = {
+  pdfInkEraserMode: 'طريقة المسح',
+  pdfInkEraserModeStroke: 'الخطوط كاملة',
+  pdfInkEraserModePart: 'أجزاء',
+  pdfInkEraserFilter: 'ما يُمسح',
+  pdfInkEraserFilterAll: 'الكل',
+  pdfInkEraserFilterPen: 'الأقلام فقط',
+  pdfInkEraserFilterHighlighter: 'أقلام التمييز فقط',
+  pdfInkEraserMemoSkipped: 'لحذف تمييز عليه ملاحظة، المسه',
+} as const satisfies Record<keyof typeof zh, string>

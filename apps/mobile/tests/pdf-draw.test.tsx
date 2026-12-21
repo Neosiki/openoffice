@@ -649,7 +649,8 @@ describe('drawing in the editor', () => {
     click('[data-testid="pdf-tool-eraser"]')
     expect(q('pdf-tool-eraser')!.getAttribute('aria-pressed')).toBe('true')
     expect(q('pdf-ink-preset-0')!.getAttribute('aria-pressed')).toBe('false')
-    expect(layerOf(host)!.getAttribute('data-active')).toBe('true')
+    // the eraser has its own surface (features/ink/eraser), not the old draw layer
+    expect(q('pdf-ink-erase-layer-0')).not.toBeNull()
     click('[data-testid="pdf-tool-lasso"]')
     expect(q('pdf-tool-lasso')!.getAttribute('aria-pressed')).toBe('true')
     expect(q('pdf-tool-eraser')!.getAttribute('aria-pressed')).toBe('false')
@@ -1142,10 +1143,10 @@ describe('drawing in the editor', () => {
     const host = mountWorkspace(doc)
     click('[data-testid="pdf-tool-eraser"]')
     expect(q('pdf-tool-eraser')!.getAttribute('aria-pressed')).toBe('true')
-    // the eraser says what it can erase when chosen
-    expect(fake.toasts.at(-1)).toBe(tr('pdfDrawEraserHint'))
-    const layer = layerOf(host)!
-    expect(layer.querySelectorAll('[data-drawing-id]')).toHaveLength(3)
+    // it erases saved drawings too now: no "unsaved ones only" notice
+    expect(fake.toasts).not.toContain(tr('pdfDrawEraserHint'))
+    expect(layerOf(host)!.querySelectorAll('[data-drawing-id]')).toHaveLength(3)
+    const layer = host.querySelector<SVGSVGElement>('[data-testid="pdf-ink-erase-layer-0"]')!
     const scale = scaleOf(layer)
     const geom: PageGeom = { pw: 400, ph: 500, rot: 0, x0: 0, y0: 0, userUnit: 1 }
     const at = (x: number, y: number): [number, number] => {
