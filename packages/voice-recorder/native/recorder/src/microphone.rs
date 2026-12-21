@@ -114,7 +114,11 @@ impl Microphones {
                     s.sound = Some(sound);
                     s.device = Some(device.clone());
                 }
-                vec![Event::Opened { number, device }]
+                vec![Event::Opened {
+                    number,
+                    device,
+                    restarted: false,
+                }]
             }
             News::Failed { number, why } => {
                 self.streams.retain(|s| s.number != number);

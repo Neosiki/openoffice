@@ -210,6 +210,7 @@ impl Sim {
         self.event(Event::Opened {
             number: self.number,
             device: device(id),
+            restarted: false,
         });
     }
 
@@ -1088,6 +1089,7 @@ fn late_news_about_an_older_stream_changes_nothing() {
         Event::Opened {
             number: old,
             device: device("ghost"),
+            restarted: false,
         },
     ] {
         s.event(e);
@@ -1366,6 +1368,7 @@ fn nothing_yet(chosen: Option<&str>) -> Sim {
     s.event(Event::Opened {
         number: s.number,
         device: device("a"),
+        restarted: false,
     });
     s.clear();
     s.zero = true;
@@ -1457,6 +1460,7 @@ fn a_notice_about_one_microphone_is_not_held_against_the_next() {
     s.event(Event::Opened {
         number: s.number,
         device: device("b"),
+        restarted: false,
     });
     assert!(!s.m.no_sound());
     s.clear();
@@ -1849,4 +1853,28 @@ fn a_chosen_microphone_the_system_leaves_out_is_asked_for_after_a_rest() {
     s.opened("usb");
     s.record(1_000);
     assert_eq!(s.m.state(), State::Recording);
+}
+
+#[test]
+fn a_stream_started_again_writes_down_what_it_lost_meanwhile() {
+    let mut s = Sim::computer();
+    // The system stopped the stream and it was started again, and 43 ms of sound are gone.
+    s.event(Event::Opened {
+        number: s.number,
+        device: device("built-in"),
+        restarted: true,
+    });
+    s.t += 143;
+    assert!(s.piece());
+    s.record(1_000);
+    assert_eq!(s.gaps(), [(5_000, 43, Reason::Microphone)]);
+    // Said again of a stream that only moved, nothing is written.
+    let mut s = Sim::computer();
+    s.event(Event::Opened {
+        number: s.number,
+        device: device("built-in"),
+        restarted: false,
+    });
+    s.record(1_000);
+    assert!(s.gaps().is_empty());
 }

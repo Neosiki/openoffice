@@ -688,6 +688,7 @@ fn whatever_happens_the_files_and_the_account_agree() {
                     11 => Some(Event::Opened {
                         number,
                         device: device("b"),
+                        restarted: false,
                     }),
                     _ => None,
                 };

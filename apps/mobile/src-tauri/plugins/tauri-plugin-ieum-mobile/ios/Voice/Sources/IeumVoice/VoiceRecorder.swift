@@ -299,7 +299,7 @@ final class VoiceRecorder {
         do {
             let microphone = try input.open(device, texts, alone: alone)
             fresh.value = .nothing
-            core.tell("opened", ["number": current, "device": microphone.json])
+            core.tell("opened", ["number": current, "device": microphone.json, "restarted": true])
         } catch {
             lost()
         }

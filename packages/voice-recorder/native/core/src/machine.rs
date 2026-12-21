@@ -113,10 +113,13 @@ pub enum Event {
         devices: Vec<Device>,
     },
     /// The microphone that was opened. Say it again when the system moves the
-    /// stream to another one.
+    /// stream to another one. `restarted`: the system had stopped the stream and
+    /// it was started again, so sound may be missing in between.
     Opened {
         number: u64,
         device: Device,
+        #[serde(default)]
+        restarted: bool,
     },
     OpenFailed {
         number: u64,
@@ -1245,7 +1248,11 @@ impl Machine {
         let running = self.mode == Mode::Running;
         match event {
             Event::Devices { devices } => self.set_devices(devices, now),
-            Event::Opened { number, device } if running => self.opened(number, device, now),
+            Event::Opened {
+                number,
+                device,
+                restarted,
+            } if running => self.opened(number, device, restarted, now),
             Event::OpenFailed { number, why } if running => self.open_failed(number, why, now),
             Event::Lost { number } if running => {
                 if self.trial.as_ref().is_some_and(|t| t.number == number) {
@@ -1336,7 +1343,7 @@ impl Machine {
         }
     }
 
-    fn opened(&mut self, number: u64, device: Device, now: Now) {
+    fn opened(&mut self, number: u64, device: Device, restarted: bool, now: Now) {
         if let Some(trial) = self.trial.as_mut().filter(|t| t.number == number) {
             // Its name only: whether it works, its sound will tell.
             trial.device = Some(device);
@@ -1351,6 +1358,12 @@ impl Machine {
             && let Mic::Opening(_) = self.mic
         {
             self.opened_again = Some(now.boot_ms);
+        }
+        // What the stream lost while it was stopped is a break like any other, from its last sound
+        // to its first one again, by its own stamps.
+        if restarted && self.mic == Mic::Live {
+            self.begin_break(Reason::Microphone, now);
+            self.fresh = true;
         }
         if self.named {
             // The system moved the stream to another microphone.
