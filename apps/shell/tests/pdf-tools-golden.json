@@ -57,7 +57,7 @@
         "decrypt",
         "repair"
       ],
-      "PDF_TOOL_PAPERS": ["A3", "A4", "A5", "Letter", "Legal"],
+      "PDF_TOOL_PAPERS": ["A3", "A4", "A5", "B5", "Letter", "Legal"],
       "PDF_TOOL_MARGINS": ["none", "small", "large"],
       "PDF_TOOL_SHEET_PAGES": [1, 2, 4, 6, 8, 9, 16],
       "PDF_TOOL_ANNOT_KINDS": ["comments", "highlights", "drawings", "stamps", "links", "other"]
@@ -610,7 +610,7 @@
         "tool": "pageSize",
         "raw": { "paper": "B5" },
         "pageCount": 8,
-        "result": { "ok": true, "options": { "paper": "A4" } }
+        "result": { "ok": true, "options": { "paper": "B5" } }
       },
       {
         "tool": "splitPages",
@@ -658,7 +658,7 @@
         "tool": "imagesToPdf",
         "raw": { "imagePaper": "B5", "margin": "huge" },
         "pageCount": 1,
-        "result": { "ok": true, "options": { "imagePaper": "A4", "margin": "small" } }
+        "result": { "ok": true, "options": { "imagePaper": "B5", "margin": "small" } }
       },
       {
         "tool": "toText",
@@ -1964,6 +1964,14 @@
         {
           "sha256": "e8791b462b4a13fcf4f66988ed5d07869456f84a6a38e00295c4019e9c0a4ea9",
           "size": 15463
+        }
+      ]
+    },
+    "run/page-size/B5": {
+      "files": [
+        {
+          "sha256": "29b620cfb5cb9d22178aab8bd9a69f27660d20df5faeb1323c5374c7f4cae615",
+          "size": 15493
         }
       ]
     },

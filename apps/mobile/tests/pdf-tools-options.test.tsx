@@ -610,12 +610,18 @@ describe('stripAnnots and imagesToPdf', () => {
       'A3',
       'A4',
       'A5',
+      'B5',
       'Letter',
       'Legal',
       en('pdfToolsOptImageSize'),
     ])
     expect(control(form.el, 'A4').checked).toBe(true)
     expect(control(form.el, en('pdfToolsOptMarginSmall')).checked).toBe(true)
+    await click(control(form.el, 'B5'))
+    expect(checkOptions('imagesToPdf', form.raw(), 1)).toEqual({
+      ok: true,
+      options: { imagePaper: 'B5', margin: 'small' },
+    })
     await click(control(form.el, 'Letter'))
     await click(control(form.el, en('pdfToolsOptMarginLarge')))
     expect(checkOptions('imagesToPdf', form.raw(), 1)).toEqual({
@@ -693,17 +699,20 @@ describe('print prep and overlay', () => {
     })
   })
 
-  it('pageSize: offers the five standard paper sizes, A4 first chosen', async () => {
+  it('pageSize: offers the six standard paper sizes, A4 first chosen', async () => {
     const form = await renderForm({ tool: 'pageSize', pageCount: 3 })
     const papers = radiosOf(form.el, en('pdfToolsOptPaper'))
     expect([...papers.querySelectorAll('label')].map((l) => l.textContent?.trim())).toEqual([
       'A3',
       'A4',
       'A5',
+      'B5',
       'Letter',
       'Legal',
     ])
     expect(control(form.el, 'A4').checked).toBe(true)
+    await click(control(form.el, 'B5'))
+    expect(form.checked()).toEqual({ ok: true, options: { paper: 'B5' } })
     await click(control(form.el, 'Letter'))
     expect(form.checked()).toEqual({ ok: true, options: { paper: 'Letter' } })
   })
