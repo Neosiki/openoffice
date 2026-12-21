@@ -195,7 +195,11 @@ export async function startHttp(opts: HttpServeOptions): Promise<HttpHandle> {
       try {
         body = await readJson(req)
       } catch (error) {
-        if (!(error instanceof SyntaxError) || !claimsModernHttp(req)) throw error
+        if (!(error instanceof SyntaxError)) throw error
+        if (!claimsModernHttp(req)) {
+          rpcError(res, 400, -32700, 'Parse error')
+          return
+        }
         // A marked request remains modern even if the JSON cannot be decoded.
       }
     }
