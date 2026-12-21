@@ -603,9 +603,9 @@ export const TOOLS: ToolSpec[] = [
     verb: 'read',
     readOnly: true,
     description:
-      'Cells of one worksheet as raw values (0.25, date serials) with formulas keyed by A1 address, plus sheet features (panes, filter, charts, tables). Defaults to the active sheet and up to 500x100 cells; the result says when it truncated. stats for counts and the sheet list, formats for styling, column widths and row heights, where to list only cells of one kind.',
+      'Cells of one worksheet as raw values (0.25, date serials) with formulas keyed by A1 address, plus sheet features (panes, filter, charts, tables). Defaults to the active sheet and up to 500x100 cells; the result says when it truncated. stats for counts and the sheet list, formats for styling, column widths and row heights, where to list only cells of one kind. notes lists cell notes and threaded comments (sheet, A1 address, author, text; threads add id, parentId, date, done).',
     positionals: [{ key: 'file', description: 'path of the .xlsx' }],
-    options: ['sheet', 'range', 'cols', 'max-rows', 'where', 'stats', 'formats'],
+    options: ['sheet', 'range', 'cols', 'max-rows', 'where', 'stats', 'formats', 'notes'],
   },
   {
     name: 'sheet_apply',
