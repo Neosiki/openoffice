@@ -408,6 +408,16 @@ export class VoicePhone {
         this.files.delete(`voice/sessions/${session}/${redo ? 'redo' : 'heard'}.json`)
         return null
       }
+      case 'mobile_voice_heard_adopt': {
+        const { session } = args as { session: string }
+        if (this.hearing?.session === session) throw 'in-use'
+        const folder = `voice/sessions/${session}`
+        const redo = this.files.get(`${folder}/redo.json`)
+        if (!redo) throw 'disk'
+        this.files.set(`${folder}/heard.json`, redo)
+        this.files.delete(`${folder}/redo.json`)
+        return null
+      }
 
       case 'mobile_voice_folders':
         return this.folders.map((name) => {

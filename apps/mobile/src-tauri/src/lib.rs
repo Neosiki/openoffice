@@ -153,6 +153,7 @@ pub fn run() {
             commands::voice_hear::mobile_voice_models_remove,
             commands::voice_hear::mobile_voice_heard,
             commands::voice_hear::mobile_voice_heard_drop,
+            commands::voice_hear::mobile_voice_heard_adopt,
             commands::voice_notes::mobile_voice_folders,
             commands::voice_notes::mobile_voice_folder_read,
             commands::voice_notes::mobile_voice_folder_write,

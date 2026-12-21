@@ -2,7 +2,7 @@ use serde_json::json;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use tauri_plugin_ieum_mobile::transcribe::{
-    HearNote, HearRefusal, HearStep, HearingState, drop_heard, read_heard,
+    HearNote, HearRefusal, HearStep, HearingState, adopt_redo, drop_heard, read_heard,
 };
 
 #[test]
@@ -96,6 +96,33 @@ fn what_was_heard_is_read_as_it_comes() {
         read_heard(&data, "../a", false, 0),
         Err(HearRefusal::Damaged)
     );
+    fs::remove_dir_all(&data).unwrap();
+}
+
+#[test]
+fn the_text_heard_again_becomes_the_notes() {
+    let data = std::env::temp_dir().join(format!("ieum-adopt-{}", std::process::id()));
+    let folder = data.join("voice/sessions/a");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("heard.json"), "{\"old\":1}\n").unwrap();
+    // Nothing heard again yet: nothing changes, and the app tries again later.
+    assert_eq!(adopt_redo(&data, "a"), Err(HearRefusal::Disk));
+    fs::write(folder.join("redo.json"), "{\"new\":1}\n").unwrap();
+
+    // Not while the engine is at it.
+    let held = File::create(folder.join("hearing.lock")).unwrap();
+    held.lock().unwrap();
+    assert_eq!(adopt_redo(&data, "a"), Err(HearRefusal::InUse));
+    assert!(folder.join("redo.json").exists());
+    drop(held);
+
+    adopt_redo(&data, "a").unwrap();
+    assert_eq!(
+        read_heard(&data, "a", false, 0).unwrap().text,
+        "{\"new\":1}\n"
+    );
+    assert!(!folder.join("redo.json").exists());
+    assert_eq!(adopt_redo(&data, "../a"), Err(HearRefusal::Damaged));
     fs::remove_dir_all(&data).unwrap();
 }
 
