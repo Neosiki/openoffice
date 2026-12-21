@@ -21,6 +21,7 @@
     "@genoffice/html2docx": "*",
     "@genoffice/ai-provider": "*",
     "@genoffice/i18n": "*",
+    "@genoffice/ink-engine": "*",
     "@genoffice/mobile-bridge": "*",
     "@genoffice/pdf-ops": "*",
     "@embedpdf/pdfium": "^2.15.1",
