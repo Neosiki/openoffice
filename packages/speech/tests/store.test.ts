@@ -151,6 +151,22 @@ describe('fetching', () => {
     expect(await models.missing([copy])).toEqual([])
   })
 
+  it('does not fetch again what a server gave whole though it was asked to go on', async () => {
+    const copy = { ...WORDS, mirror: 'https://example.com/copy' }
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'words.gguf.part'), Buffer.alloc(300))
+    const asked: string[] = []
+    const fetch: Fetch = async (url) => {
+      asked.push(url)
+      if (url !== copy.mirror) throw new TypeError('offline')
+      return new Response(new Uint8Array(Buffer.alloc(wordBytes.length)), { status: 200 })
+    }
+    await expect(store(fetch).get([copy], { signal })).rejects.toMatchObject({
+      code: 'wrong-file',
+    })
+    expect(asked).toEqual([copy.url, copy.mirror])
+  })
+
   it('never uses another file', async () => {
     for (const other of [Buffer.alloc(wordBytes.length), Buffer.concat([wordBytes, wordBytes])]) {
       const fetch: Fetch = async () => new Response(new Uint8Array(other))

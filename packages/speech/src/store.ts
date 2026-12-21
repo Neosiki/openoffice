@@ -244,17 +244,10 @@ async function fetchChecked(
   tell: (bytes: number) => void,
 ): Promise<void> {
   for (let again = false; ; again = true) {
-    const wentOn = (await sizeOf(part)) > 0
-    try {
-      await fetchTo(part, url, model, fetch, signal, tell)
-      if ((await hashOf(part, signal)) === model.sha256) return
-      await rm(part, REMOVE)
-      throw new SpeechError('wrong-file', 'the file is not the one expected')
-    } catch (error) {
-      const wrong = error instanceof SpeechError && error.code === 'wrong-file'
-      if (!wrong || !wentOn || again) throw error
-      await rm(part, REMOVE)
-    }
+    const wentOn = await fetchTo(part, url, model, fetch, signal, tell)
+    if ((await hashOf(part, signal)) === model.sha256) return
+    await rm(part, REMOVE)
+    if (!wentOn || again) throw new SpeechError('wrong-file', 'the file is not the one expected')
   }
 }
 
@@ -279,7 +272,11 @@ async function hashOf(path: string, signal: AbortSignal): Promise<string> {
   return hash.digest('hex')
 }
 
-/** Adds what is missing of a file, and leaves what came when the connection breaks. */
+/**
+ * Adds what is missing of a file, and leaves what came when the connection breaks. Says whether what
+ * is there now went on from bytes that were there before: not when the server gave the whole file.
+ * One that came too long is left for the check.
+ */
 async function fetchTo(
   part: string,
   url: string,
@@ -287,14 +284,14 @@ async function fetchTo(
   fetch: Fetch,
   signal: AbortSignal,
   tell: (bytes: number) => void,
-): Promise<void> {
+): Promise<boolean> {
   let have = Math.max(0, await sizeOf(part))
   if (have > model.bytes) {
     await rm(part, REMOVE)
     have = 0
   }
   tell(have)
-  if (have === model.bytes) return
+  if (have === model.bytes) return true
   const broken = (why: string, cause?: unknown) => {
     signal.throwIfAborted()
     return new SpeechError('connection', why, { cause })
@@ -306,6 +303,7 @@ async function fetchTo(
   if (!response.ok || !response.body) throw broken(`HTTP ${response.status}`)
   // A server that gives the whole file again is taken from its start.
   if (response.status !== 206) have = 0
+  const wentOn = have > 0
   const out = await open(part, have > 0 ? 'a' : 'w')
   const body = response.body.getReader()
   try {
@@ -325,8 +323,5 @@ async function fetchTo(
     void body.cancel().catch(() => {})
   }
   if (have < model.bytes) throw broken('the connection ended early')
-  if (have > model.bytes) {
-    await rm(part, REMOVE)
-    throw new SpeechError('wrong-file', 'the file is not the one expected')
-  }
+  return wentOn
 }
