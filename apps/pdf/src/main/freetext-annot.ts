@@ -15,8 +15,8 @@
  * hb-subset.wasm must be loaded, exactly as for text inserts (engine/core.ts
  * `ensureTextSupport`, before the first font read: text-edit.ts caches misses).
  *
- * Not wired into the save yet: save-pdf.ts calls `writeFreeTextAnnots` in its
- * drawing stage (T8).
+ * The save (save-pdf.ts) calls `writeFreeTextAnnots` once per request, after
+ * its other drawings, with every text box of the request.
  */
 import {
   PDFArray,
@@ -29,6 +29,7 @@ import {
   PDFString,
 } from 'pdf-lib'
 import type { PDFDocument, PDFObject, PDFPage } from 'pdf-lib'
+import { appendAnnot, pdfDateString, stringAsRead } from './annot-write'
 import { fontCoversText, mappedGlyph } from './font-cmap'
 import { isTruetype } from './font-locate'
 import { identityCffCharset, subsetTtf } from './font-subset'
@@ -304,25 +305,6 @@ function n(v: number): string {
 
 const round2 = (v: number) => Math.round(v * 100) / 100
 
-/** Epoch ms → PDF date string (save-pdf.ts pdfDateString, the /M of every edit) */
-function pdfDateString(ms: number): string {
-  const d = new Date(ms)
-  const p = (v: number) => String(v).padStart(2, '0')
-  const off = -d.getTimezoneOffset()
-  const sign = off >= 0 ? '+' : '-'
-  const abs = Math.abs(off)
-  return (
-    `D:${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}` +
-    `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}` +
-    `${sign}${p(Math.floor(abs / 60))}'${p(abs % 60)}'`
-  )
-}
-
-/** A string copied as read: a plain literal when it needs no escaping, else UTF-16 hex */
-function stringAsRead(s: string): PDFString | PDFHexString {
-  return /^[\x20-\x7e]*$/.test(s) && !/[()\\]/.test(s) ? PDFString.of(s) : PDFHexString.fromText(s)
-}
-
 function validBox(d: FreeTextDrawing): boolean {
   const finite = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
   if (!Array.isArray(d.rect) || d.rect.length !== 4 || !d.rect.every(finite)) return false
@@ -411,12 +393,6 @@ function appearanceOps(
   })
   ops.push('ET', 'Q')
   return ops.join('\n')
-}
-
-function appendAnnot(pdfDoc: PDFDocument, page: PDFPage, ref: PDFRef): void {
-  const existing = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray)
-  if (existing) existing.push(ref)
-  else page.node.set(PDFName.of('Annots'), pdfDoc.context.obj([ref]))
 }
 
 /**

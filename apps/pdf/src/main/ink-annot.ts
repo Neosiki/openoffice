@@ -25,14 +25,10 @@ import {
   type PDFObject,
   type PDFPage,
 } from 'pdf-lib'
-import {
-  GENOFFICE_INK_KEYS,
-  INK_TOOL_NAMES,
-  VISUAL_SIGNATURE_CONTENT_PREFIX,
-  type DrawingInput,
-  type InkTool,
-} from '../shared/ipc'
+import { GENOFFICE_INK_KEYS, INK_TOOL_NAMES, type DrawingInput, type InkTool } from '../shared/ipc'
 import { inkFingerprint, roundInkCoord } from '../shared/ink-fingerprint'
+import { appendAnnot, pdfDateString, setVisualSignatureMetadata, stringAsRead } from './annot-write'
+import { markSignature } from './signature-mark'
 
 /** The ink member of the drawing union. */
 export type InkDrawingInput = Extract<DrawingInput, { kind: 'ink' }>
@@ -57,20 +53,6 @@ export interface InkWriteOptions {
 }
 
 const fmt = (value: number): string => String(roundInkCoord(value))
-
-/** Epoch ms → PDF date string in local time, as save-pdf.ts writes it. */
-function pdfDateString(ms: number): string {
-  const d = new Date(ms)
-  const p = (n: number) => String(n).padStart(2, '0')
-  const off = -d.getTimezoneOffset()
-  const sign = off >= 0 ? '+' : '-'
-  const abs = Math.abs(off)
-  return (
-    `D:${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}` +
-    `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}` +
-    `${sign}${p(Math.floor(abs / 60))}'${p(abs % 60)}'`
-  )
-}
 
 /** One path ready to write, with the request entries that belong to it. */
 interface PreparedPath {
@@ -225,12 +207,6 @@ function appearanceOps(
   return ops.join('\n')
 }
 
-function appendAnnot(pdfDoc: PDFDocument, page: PDFPage, annotRef: PDFRef): void {
-  const existing = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray)
-  if (existing) existing.push(annotRef)
-  else page.node.set(PDFName.of('Annots'), pdfDoc.context.obj([annotRef]))
-}
-
 /**
  * Writes one new-format Ink annotation on the page: every path of `d` (one stroke
  * or a group) as one /InkList entry, rounded the way the fingerprint reads it.
@@ -300,7 +276,7 @@ export function addInkAnnot(
   if (d.replaces !== undefined) {
     if (d.authorRaw !== undefined) annot.set(PDFName.of('T'), PDFHexString.fromText(d.authorRaw))
     if (d.creationDateRaw !== undefined) {
-      annot.set(PDFName.of('CreationDate'), PDFString.of(d.creationDateRaw))
+      annot.set(PDFName.of('CreationDate'), stringAsRead(d.creationDateRaw))
     }
     annot.set(PDFName.of('M'), PDFString.of(pdfDateString(options.nowMs ?? Date.now())))
   } else {
@@ -314,14 +290,8 @@ export function addInkAnnot(
   genInk.set(PDFName.of('FP'), PDFString.of(inkFingerprint(inkList)))
   annot.set(PDFName.of(GENOFFICE_INK_KEYS.ink), genInk)
 
-  if (d.signature) annot.set(PDFName.of(GENOFFICE_INK_KEYS.signature), PDFBool.True)
-  if (d.formFieldName) {
-    annot.set(PDFName.of('GenOfficeFormField'), PDFHexString.fromText(d.formFieldName))
-    annot.set(
-      PDFName.of('Contents'),
-      PDFHexString.fromText(`${VISUAL_SIGNATURE_CONTENT_PREFIX}${d.formFieldName}`),
-    )
-  }
+  if (d.signature) markSignature(annot)
+  setVisualSignatureMetadata(annot, d.formFieldName)
 
   const ref = context.register(annot)
   appendAnnot(pdfDoc, page, ref)

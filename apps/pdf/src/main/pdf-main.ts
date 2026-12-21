@@ -1997,6 +1997,7 @@ function registerPdfIpc(): void {
       if (
         request.markups.length ||
         request.annotDeletes?.length ||
+        request.annotMoves?.length ||
         request.drawings.length ||
         request.noteEdits?.length ||
         request.formValues.length ||
@@ -2005,6 +2006,7 @@ function registerPdfIpc(): void {
         request.textInserts?.length ||
         request.imageEdits?.length ||
         request.rotations?.length ||
+        request.pageMargins?.length ||
         request.deletedPages?.length ||
         request.pageOrder?.length ||
         request.metadata
@@ -2021,13 +2023,16 @@ function registerPdfIpc(): void {
     const restoredSource = recovery.viewBytes(e.sender.id, path)
     try {
       // Refresh the record for the written bytes (writeOwnFile does, watcher included)
-      const { skippedTextEdits, skippedTextInserts, skippedImageEdits } = await writeOwnFile(
-        e.sender.id,
-        target,
-        () =>
-          restoredSource
-            ? savePdfBytesToPath(restoredSource, target, request)
-            : savePdfToPath(path, target, request),
+      const {
+        skippedTextEdits,
+        skippedTextInserts,
+        skippedImageEdits,
+        skippedAnnotMoves,
+        skippedRewrites,
+      } = await writeOwnFile(e.sender.id, target, () =>
+        restoredSource
+          ? savePdfBytesToPath(restoredSource, target, request)
+          : savePdfToPath(path, target, request),
       )
       // a save in place changed the document's hash: its note link follows (spec 5.4)
       if (target === path && request.redactions === undefined) void noteLinks.afterSave(path)
@@ -2062,6 +2067,8 @@ function registerPdfIpc(): void {
         ...(skippedTextEdits.length > 0 ? { skippedTextEdits } : {}),
         ...(skippedTextInserts.length > 0 ? { skippedTextInserts } : {}),
         ...(skippedImageEdits.length > 0 ? { skippedImageEdits } : {}),
+        ...(skippedAnnotMoves?.length ? { skippedAnnotMoves } : {}),
+        ...(skippedRewrites?.length ? { skippedRewrites } : {}),
       }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }

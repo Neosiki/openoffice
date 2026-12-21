@@ -19,7 +19,6 @@ import {
   rgb,
 } from 'pdf-lib'
 import type { PDFPage } from 'pdf-lib'
-import { VISUAL_SIGNATURE_CONTENT_PREFIX } from '../shared/ipc'
 import {
   decryptDocument,
   encryptDocument,
@@ -28,6 +27,8 @@ import {
 } from './pdf-crypt'
 import { applyAttachments } from './pdf-attachments'
 import type {
+  AnnotMoveFailure,
+  AnnotRewriteFailure,
   BlankPageInput,
   DrawingInput,
   OutlineEntryInput,
@@ -46,6 +47,13 @@ import type {
 } from '../shared/ipc'
 import { writePdfAtomically } from './atomic-write'
 import { redactPdf } from './redaction'
+import { appendAnnot, pdfDateString, setVisualSignatureMetadata, stringAsRead } from './annot-write'
+import type { AnnotDeletesOutcome } from './annot-delete'
+import type { FreeTextDrawing, FreeTextSkipReason } from './freetext-annot'
+import { addInkAnnot } from './ink-annot'
+import { drawNotePaper } from './note-paper'
+import { applyPageMargin } from './page-margin'
+import { markSignature } from './signature-mark'
 
 const num = (v: number) => Math.round(v * 100) / 100
 const STATIC_FORM_FILLS_KEY = PDFName.of('GenOfficeStaticFormFills')
@@ -108,15 +116,6 @@ function resultingStaticFormFills(
     const pageIndex = newPageIndex.get(record.pageIndex)
     return pageIndex === undefined ? [] : [{ ...record, pageIndex }]
   })
-}
-
-function setVisualSignatureMetadata(annot: PDFDict, fieldName: string | undefined): void {
-  if (!fieldName) return
-  annot.set(PDFName.of('GenOfficeFormField'), PDFHexString.fromText(fieldName))
-  annot.set(
-    PDFName.of('Contents'),
-    PDFHexString.fromText(`${VISUAL_SIGNATURE_CONTENT_PREFIX}${fieldName}`),
-  )
 }
 
 const quadBounds = (q: number[]) => {
@@ -253,15 +252,6 @@ function markupSubject(m: MarkupInput): string | null {
   // by code point: a cut never leaves half of a surrogate pair
   const text = Array.from(m.subject.trim()).slice(0, MAX_SUBJECT_CHARS).join('')
   return text === '' ? null : text
-}
-
-function appendAnnot(pdfDoc: PDFDocument, page: PDFPage, annotRef: PDFRef): void {
-  const existing = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray)
-  if (existing) {
-    existing.push(annotRef)
-  } else {
-    page.node.set(PDFName.of('Annots'), pdfDoc.context.obj([annotRef]))
-  }
 }
 
 /**
@@ -509,20 +499,6 @@ function addLinkAnnot(
   appendAnnot(pdfDoc, page, pdfDoc.context.register(annot))
 }
 
-/** Epoch ms → PDF date string, e.g. D:20260812175959+08'00' */
-function pdfDateString(ms: number): string {
-  const d = new Date(ms)
-  const p = (n: number) => String(n).padStart(2, '0')
-  const off = -d.getTimezoneOffset()
-  const sign = off >= 0 ? '+' : '-'
-  const abs = Math.abs(off)
-  return (
-    `D:${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}` +
-    `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}` +
-    `${sign}${p(Math.floor(abs / 60))}'${p(abs % 60)}'`
-  )
-}
-
 const NOTE_RECT_TOL = 2
 
 /** Top-left anchors within tolerance — the only note identity that survives pdf.js
@@ -659,6 +635,27 @@ function noteAppearance(
 const CARET_HALF_WIDTH = 8
 const CARET_DEPTH = 6
 
+/**
+ * /T and dates of a drawn annotation. A new drawing gets /T `author` and no dates.
+ * A rewrite of a saved annotation (`replaces`, spec S13) copies the old /T and
+ * /CreationDate text as the delete stage read them, writes neither when the old
+ * one had none, and stamps /M with the save time (as ink-annot.ts does).
+ */
+function setDrawingAuthor(annot: PDFDict, d: DrawingInput, author: string): void {
+  const rewrite = 'replaces' in d && d.replaces !== undefined ? d : null
+  if (!rewrite) {
+    annot.set(PDFName.of('T'), PDFHexString.fromText(author))
+    return
+  }
+  if (rewrite.authorRaw !== undefined) {
+    annot.set(PDFName.of('T'), PDFHexString.fromText(rewrite.authorRaw))
+  }
+  if (rewrite.creationDateRaw !== undefined) {
+    annot.set(PDFName.of('CreationDate'), stringAsRead(rewrite.creationDateRaw))
+  }
+  annot.set(PDFName.of('M'), PDFString.of(pdfDateString(Date.now())))
+}
+
 /** Drawing annots: hand-written AP for every shape (Ink/Square/Circle/Line, Caret,
  *  Polygon); notes get an AP icon so Preview (Quartz) draws them instead of nothing.
  *  The AP is what makes a saved shape visible: pdf.js has no default appearance for
@@ -676,7 +673,7 @@ function addDrawing(
 ): void {
   if (d.kind === 'image') return // handled by addImageStamp (needs async embed)
   if (d.kind === 'link') return // handled by addLinkAnnot (needs the page list)
-  if (d.kind === 'freetext') return // the annotation text-box stage (spec S13) is not wired yet
+  if (d.kind === 'freetext') return // handled by writeFreeTextAnnots (needs async font embed)
   const [r, g, b] = d.color
 
   if (d.kind === 'note') {
@@ -770,7 +767,7 @@ function addDrawing(
       BS: { W: d.width },
       AP: { N: pdfDoc.context.register(ap) },
     })
-    annot.set(PDFName.of('T'), PDFHexString.fromText(author))
+    setDrawingAuthor(annot, d, author)
     appendAnnot(pdfDoc, page, pdfDoc.context.register(annot))
     return
   }
@@ -876,8 +873,12 @@ function addDrawing(
     annot.set(PDFName.of('L'), pdfDoc.context.obj([...d.from, ...d.to]))
     annot.set(PDFName.of('Contents'), PDFHexString.fromText(d.label))
   }
-  annot.set(PDFName.of('T'), PDFHexString.fromText(author))
-  if (d.kind === 'ink') setVisualSignatureMetadata(annot, d.formFieldName)
+  setDrawingAuthor(annot, d, author)
+  if (d.kind === 'ink') {
+    setVisualSignatureMetadata(annot, d.formFieldName)
+    // a hand-drawn signature saved as plain ink (spec S13 "signature mark")
+    if (d.signature) markSignature(annot)
+  }
   appendAnnot(pdfDoc, page, pdfDoc.context.register(annot))
 }
 
@@ -1506,6 +1507,36 @@ export interface SavePdfSkips {
   skippedTextEdits: TextEditFailure[]
   skippedTextInserts: TextInsertFailure[]
   skippedImageEdits: ImageEditFailure[]
+  /*
+   * The ink-tool stages' reports (spec S13). Each is present only when something
+   * was skipped, so a request without the new fields reports exactly as before.
+   */
+  /** In-place moves of saved annotations not applied; those annotations stay put */
+  skippedAnnotMoves?: AnnotMoveFailure[]
+  /** Rewrites not done: neither the delete nor the replacing drawings were written */
+  skippedRewrites?: AnnotRewriteFailure[]
+  /** Annotation text boxes not written */
+  skippedFreeTexts?: FreeTextFailure[]
+  /** Page margins not grown or removed */
+  skippedPageMargins?: PageMarginFailure[]
+}
+
+/** An annotation text box the save could not write (nothing of it is in the file) */
+export interface FreeTextFailure {
+  /** Position in the request's drawings */
+  drawingIndex: number
+  pageIndex: number
+  reason: FreeTextSkipReason
+}
+
+/** A page margin entry the save did not apply; the page keeps its boxes */
+export interface PageMarginFailure {
+  /** Position in the request's pageMargins */
+  marginIndex: number
+  pageIndex: number
+  /** not-found: no such page; not-expanded / box-changed: removePageMargin's refusal;
+      invalid: a grow the margin writer refused (side or amount) */
+  reason: 'not-found' | 'not-expanded' | 'box-changed' | 'invalid'
 }
 
 /** Original page index → index in the saved file (after this request's deletions/reorder);
@@ -1664,6 +1695,7 @@ export function saveRequestHasEdits(request: SavePdfRequest): boolean {
   return (
     some(request.markups) ||
     some(request.annotDeletes) ||
+    some(request.annotMoves) ||
     some(request.drawings) ||
     some(request.noteEdits) ||
     some(request.formValues) ||
@@ -1675,6 +1707,7 @@ export function saveRequestHasEdits(request: SavePdfRequest): boolean {
     some(request.formWidgetEdits) ||
     some(request.formFields) ||
     some(request.blankPages) ||
+    some(request.pageMargins) ||
     some(request.rotations) ||
     some(request.deletedPages) ||
     some(request.pageOrder) ||
@@ -1726,13 +1759,10 @@ export async function pdfBytesWithEditsFrom(
   return bytes
 }
 
-export interface AppliedSaveRequest {
+/** `bytes` holds the request minus what the skip lists name (text edits that could
+    not be matched, image operations likewise, and the ink-tool stages' skips) */
+export interface AppliedSaveRequest extends SavePdfSkips {
   bytes: Uint8Array
-  /** Text edits that could not be matched to the document; the rest of the request is in `bytes` */
-  skippedTextEdits: TextEditFailure[]
-  skippedTextInserts: TextInsertFailure[]
-  /** Same, for content-stream image operations */
-  skippedImageEdits: ImageEditFailure[]
 }
 
 async function appendBlankPages(bytes: Uint8Array, blanks: BlankPageInput[]): Promise<Uint8Array> {
@@ -1745,9 +1775,49 @@ async function appendBlankPages(bytes: Uint8Array, blanks: BlankPageInput[]): Pr
     }
     if (!(blank.width > 0) || !(blank.height > 0))
       throw new Error('Blank page needs a positive size')
-    doc.addPage([blank.width, blank.height])
+    const page = doc.addPage([blank.width, blank.height])
+    // note paper (spec S13 "note pages"): blank paper or none leaves the page as before
+    drawNotePaper(page, blank.paper)
   }
   return doc.save({ useObjectStreams: false })
+}
+
+/**
+ * The drawings this save writes, with their positions in the request (spec S13 "a
+ * rewrite is one unit"): a drawing whose `replaces` key did not succeed in the delete
+ * stage is dropped, and a key no delete of the request carries is reported as a
+ * failed rewrite instead of being dropped silently. Without rewrites every drawing
+ * passes through as the same object.
+ */
+async function drawingsToWrite(
+  request: SavePdfRequest,
+  outcome: Pick<AnnotDeletesOutcome, 'succeededReplaceKeys' | 'rewriteOrigins'> | null,
+  failures: AnnotRewriteFailure[],
+): Promise<{ drawing: DrawingInput; index: number }[]> {
+  const drawings = request.drawings ?? []
+  const replacesOf = (d: DrawingInput) => ('replaces' in d ? d.replaces : undefined)
+  if (!drawings.some((d) => replacesOf(d) !== undefined)) {
+    return drawings.map((drawing, index) => ({ drawing, index }))
+  }
+  const { selectRewriteDrawings } = await import('./annot-rewrite')
+  const deleteKeys = new Set(
+    (request.annotDeletes ?? []).flatMap((d) => (d.replaceKey === undefined ? [] : [d.replaceKey])),
+  )
+  const reported = new Set(failures.map((f) => f.replaceKey))
+  for (const d of drawings) {
+    const key = replacesOf(d)
+    if (key === undefined || deleteKeys.has(key) || reported.has(key)) continue
+    reported.add(key)
+    // no delete names this key, so no saved annotation is known (object number 0)
+    failures.push({ replaceKey: key, pageIndex: d.pageIndex, objNum: 0, reason: 'not-found' })
+  }
+  const selection = outcome ?? {
+    succeededReplaceKeys: new Set<string>(),
+    rewriteOrigins: new Map(),
+  }
+  return drawings.flatMap((d, index) =>
+    selectRewriteDrawings([d], selection).map((drawing) => ({ drawing, index })),
+  )
 }
 
 /** Apply markups + form values + page ops, returning new bytes. Original objects are not reordered (pdf-lib keeps untouched objects). */
@@ -1781,11 +1851,33 @@ export async function applySaveRequest(
   let skippedTextEdits: TextEditFailure[] = []
   let skippedTextInserts: TextInsertFailure[] = []
   let skippedImageEdits: ImageEditFailure[] = []
+  const skippedRewrites: AnnotRewriteFailure[] = []
+  let skippedAnnotMoves: AnnotMoveFailure[] = []
+  let skippedFreeTexts: FreeTextFailure[] = []
+  const skippedPageMargins: PageMarginFailure[] = []
+  let rewriteOutcome: Pick<AnnotDeletesOutcome, 'succeededReplaceKeys' | 'rewriteOrigins'> | null =
+    null
   if (request.annotDeletes && request.annotDeletes.length > 0) {
     // First stage: the object numbers address the on-disk bytes; later pdfium
-    // rewrites (text/image edits) may renumber objects
-    const { applyAnnotDeletes } = await import('./annot-delete')
-    bytes = await applyAnnotDeletes(bytes, request.annotDeletes)
+    // rewrites (text/image edits) may renumber objects. Deletes without a rewrite
+    // key run exactly as applyAnnotDeletes; a keyed one reports whether its
+    // replacing drawings may be written.
+    const { applyAnnotDeletesWithRewrites } = await import('./annot-delete')
+    const outcome = await applyAnnotDeletesWithRewrites(bytes, request.annotDeletes)
+    bytes = outcome.bytes
+    rewriteOutcome = outcome
+    skippedRewrites.push(...outcome.rewriteFailures)
+  }
+  if (request.annotMoves && request.annotMoves.length > 0) {
+    // Same addressing as the deletes (object numbers of the bytes on disk), so it
+    // runs right after them, before any stage that may renumber objects
+    const { applyAnnotMoves } = await import('./annot-rewrite')
+    const moved = await applyAnnotMoves(bytes, request.annotMoves)
+    bytes = moved.bytes
+    skippedAnnotMoves = moved.failures
+    for (const f of skippedAnnotMoves) {
+      console.warn(`[pdf] annotation move skipped on page ${f.pageIndex + 1}: ${f.reason}`)
+    }
   }
   if (request.blankPages && request.blankPages.length > 0) {
     // Blank pages exist before any stage that addresses pages, so edits made on them
@@ -1826,6 +1918,22 @@ export async function applySaveRequest(
     const page = pages[r.pageIndex]
     if (page) page.setRotation(degrees((page.getRotation().angle + r.delta) % 360))
   }
+  // Margins after the rotations: the side grows as shown with the final /Rotate
+  for (const [marginIndex, m] of (request.pageMargins ?? []).entries()) {
+    const page = pages[m.pageIndex]
+    const fail = (reason: PageMarginFailure['reason']) =>
+      skippedPageMargins.push({ marginIndex, pageIndex: m.pageIndex, reason })
+    if (!page) {
+      fail('not-found')
+      continue
+    }
+    try {
+      const applied = applyPageMargin(page, m)
+      if (!applied.ok) fail(applied.reason)
+    } catch {
+      fail('invalid')
+    }
+  }
   if (request.formWidgetEdits && request.formWidgetEdits.length > 0) {
     applyFormWidgetEdits(pdfDoc, request.formWidgetEdits)
   }
@@ -1841,16 +1949,36 @@ export async function applySaveRequest(
   // the measure label's font: standard-14 Helvetica, no bytes to embed — but
   // only when a measure drawing is actually written, so saves without one
   // leave the document's font dict untouched
-  const drawings = request.drawings ?? []
-  const measureFontRef = drawings.some((d) => d.kind === 'measure')
+  const drawings = await drawingsToWrite(request, rewriteOutcome, skippedRewrites)
+  for (const f of skippedRewrites) {
+    console.warn(`[pdf] annotation rewrite skipped on page ${f.pageIndex + 1}: ${f.reason}`)
+  }
+  const measureFontRef = drawings.some(({ drawing }) => drawing.kind === 'measure')
     ? (await pdfDoc.embedFont(StandardFonts.Helvetica)).ref
     : undefined
-  for (const d of drawings) {
+  const freeTexts: { index: number; page: PDFPage; drawing: FreeTextDrawing }[] = []
+  for (const { drawing: d, index } of drawings) {
     const page = pages[d.pageIndex]
     if (!page) continue
     if (d.kind === 'image') await addImageStamp(pdfDoc, page, d, author)
     else if (d.kind === 'link') addLinkAnnot(pdfDoc, pages, page, d)
+    else if (d.kind === 'freetext') freeTexts.push({ index, page, drawing: d })
+    // new-format ink of the ink tools; tool-less ink keeps the old writer's bytes
+    else if (d.kind === 'ink' && d.tool !== undefined) addInkAnnot(pdfDoc, page, d, { author })
     else addDrawing(pdfDoc, page, d, noteRefs, measureFontRef, author)
+  }
+  if (freeTexts.length > 0) {
+    // Text boxes go after the other drawings: each face is embedded once for all of them
+    const { writeFreeTextAnnots } = await import('./freetext-annot')
+    const written = await writeFreeTextAnnots(pdfDoc, freeTexts, { author })
+    skippedFreeTexts = written.skipped.map((s) => ({
+      drawingIndex: freeTexts[s.index]!.index,
+      pageIndex: s.pageIndex,
+      reason: s.reason,
+    }))
+    for (const f of skippedFreeTexts) {
+      console.warn(`[pdf] text box skipped on page ${f.pageIndex + 1}: ${f.reason}`)
+    }
   }
   // Note content edits go after the drawings: replies added above locate their /IRT
   // parent by its old contents, which an earlier in-place rewrite would break. An
@@ -1969,6 +2097,10 @@ export async function applySaveRequest(
     skippedTextEdits,
     skippedTextInserts,
     skippedImageEdits,
+    ...(skippedAnnotMoves.length > 0 ? { skippedAnnotMoves } : {}),
+    ...(skippedRewrites.length > 0 ? { skippedRewrites } : {}),
+    ...(skippedFreeTexts.length > 0 ? { skippedFreeTexts } : {}),
+    ...(skippedPageMargins.length > 0 ? { skippedPageMargins } : {}),
   }
 }
 
