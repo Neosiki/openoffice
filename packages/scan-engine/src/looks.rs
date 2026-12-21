@@ -267,6 +267,21 @@ fn map_coord_q8(i: usize, src_len: usize, dst_len: usize) -> i64 {
 /// Pietikainen 2000) backed by 64-bit summed-area tables (`O(W * H)` time).
 pub(crate) fn apply_bw(src: &RgbBitmap) -> LumaBitmap {
     let gray = src.to_luma();
+    let ink = binarize_sauvola_mask(&gray);
+    let data = ink
+        .into_iter()
+        .map(|is_ink| if is_ink { 0u8 } else { 255u8 })
+        .collect();
+    LumaBitmap {
+        width: gray.width,
+        height: gray.height,
+        data,
+    }
+}
+
+/// Computes a deterministic integer Sauvola ink mask (`true` = dark foreground ink)
+/// backed by 64-bit integral images. Shared by `Look::Bw` and book text-line tracing.
+pub(crate) fn binarize_sauvola_mask(gray: &LumaBitmap) -> Vec<bool> {
     let w = gray.width as usize;
     let h = gray.height as usize;
 
@@ -297,7 +312,7 @@ pub(crate) fn apply_bw(src: &RgbBitmap) -> LumaBitmap {
     const K_DEN: i64 = 100;
     const R_Q8: i64 = 128 * 256;
 
-    let mut out = vec![255u8; w * h];
+    let mut out = vec![false; w * h];
     for y in 0..h {
         let y0 = y.saturating_sub(radius);
         let y1 = (y + radius).min(h - 1);
@@ -329,14 +344,9 @@ pub(crate) fn apply_bw(src: &RgbBitmap) -> LumaBitmap {
             let v_q8 = (v * 256) as i64;
 
             // Solid very-dark fills (where local std is near 0) still stay black.
-            let is_black = v_q8 < thresh_q8 || (v <= 38 && mean_i <= 55 * 256);
-            out[y * w + x] = if is_black { 0 } else { 255 };
+            out[y * w + x] = v_q8 < thresh_q8 || (v <= 38 && mean_i <= 55 * 256);
         }
     }
 
-    LumaBitmap {
-        width: gray.width,
-        height: gray.height,
-        data: out,
-    }
+    out
 }
