@@ -155,7 +155,7 @@ describe('the suggestion in a note', () => {
   })
 })
 
-describe('two people told apart', () => {
+describe('two people of the old text that a new result hears as one voice', () => {
   // The new result hears the first and the third person as one voice.
   const redo = heardFrom([
     start('redo'),
@@ -178,9 +178,51 @@ describe('two people told apart', () => {
     expect(transcript.notAlike).toEqual([[A, C]])
   })
 
-  it('who were not told apart become one, as the new result hears them', () => {
-    const { transcript } = withRedo(plain, redo)
-    expect(transcript.turns.filter(({ speaker }) => speaker === A)).toHaveLength(2)
+  it('who were not told apart are not made one either, but asked about', () => {
+    const note = withRedo(plain, redo)
+    expect(lines(note)).toEqual(['A: 하나.', 'B: 둘.', 'C: 셋.', 'D: 넷.'])
+    expect(alikeGroups(note).map((group) => [...group].sort())).toEqual([[A, C]])
+    // Joined only when the person says so.
+    const joined = joinAlike(note, alikeGroups(note)[0]!)
+    expect(lines(joined)).toEqual(['A: 하나.', 'B: 둘.', 'A: 셋.', 'C: 넷.'])
+  })
+})
+
+describe('a new text of the whole sound', () => {
+  const redoOf = (line: string, words: string) =>
+    heardFrom([start('redo'), voices(line), piece(0, 10_000, words)])
+
+  it('keeps the old division where one voice spans two people, and asks about them', () => {
+    const note = withRedo(
+      plain,
+      redoOf(
+        '5@0-1000 6@1000-7000 5@7000-9000 8@9000-10000',
+        '하나.@0-900 둘.@1000-6900 셋.@7000-8900 넷.@9000-9900',
+      ),
+    )
+    expect(lines(note)).toEqual(['A: 하나.', 'B: 둘.', 'C: 셋.', 'D: 넷.'])
+    expect(alikeGroups(note).map((group) => [...group].sort())).toContainEqual([A, B])
+  })
+
+  it('opens whole after a save, though a person of the old text says nothing in it', async () => {
+    for (const note of [dismissAlike(suggested([1, 3]), [A, C]), plain]) {
+      const said = withRedo(
+        note,
+        redoOf(
+          '5@0-4000 6@4000-7000 9@7000-9000 8@9000-10000',
+          '하나.@0-3900 둘.@4000-6900 넷.@9000-9900',
+        ),
+      )
+      const out = sink()
+      await writeNote({
+        note: said,
+        sounds: new Map([['audio/0001.opus', source(new Uint8Array(900))]]),
+        sink: out,
+      })
+      const opened = await openNote(source(out.bytes()))
+      expect(opened.issues).toEqual({ manifest: null, transcript: null, notes: null })
+      expect(opened.note.transcript.speakers.map(({ id }) => id)).toEqual([A, B, D])
+    }
   })
 })
 

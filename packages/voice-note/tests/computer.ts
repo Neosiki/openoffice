@@ -60,6 +60,8 @@ export class Computer {
   compare: (told: HearingTold) => Promise<void> = (told) =>
     tell(told, [{ kind: 'alike', groups: [[1, 2]] }])
   cannotCompare?: true
+  /** `redo.json` cannot become `heard.json` now. */
+  adoptFails = false
   /** The engine's failures are not gone on from without being asked. */
   isFinal = false
   /** Files in every `audio` folder beside the one that is read. */
@@ -114,6 +116,7 @@ export class Computer {
           later(void (of(name)[file] = (of(name)[file] ?? '') + heardLine(record))),
         removeHeard: (name: string, file: HeardFile) => later(void delete of(name)[file]),
         adoptRedo: (name: string) => {
+          if (this.adoptFails) return Promise.reject(new Error('held by another program'))
           const folder = of(name)
           folder['heard.json'] = folder['redo.json']
           delete folder['redo.json']

@@ -416,7 +416,7 @@ describe('the rest of what can be done', () => {
     expect(phone.hearing).toMatchObject({ redo: true, alike: 'first' })
     expect(phone.hearing).not.toHaveProperty('stretches')
     await act(async () => phone.hear([SAID[0]!, { ...SAID[1]!, endMs: 40_000 } as HeardRecord]))
-    await until(() => said().includes('시작합시다.'))
+    await until(() => said().join(' ').includes('시작합시다.'))
     await press('editor-mode-toggle')
     await press(document.querySelector('[aria-label="실행취소"]'))
     expect(said()).toContain('예산부터 보겠습니다.')

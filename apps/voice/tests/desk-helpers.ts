@@ -59,6 +59,10 @@ export class FakeSpeech implements SpeechForNotes {
   running = 0
   absent: string[] = []
   word = 'w'
+  /** How many voices take turns, a second each. One: nobody is asked about. */
+  voices = 1
+  /** What comparing the voices finds. */
+  alike: number[][] = []
   private allowed = 0
   /** Runs that wait for a piece to be allowed. */
   private readonly waiting = new Set<() => void>()
@@ -74,6 +78,8 @@ export class FakeSpeech implements SpeechForNotes {
     this.allowed = 0
     this.absent = []
     this.word = 'w'
+    this.voices = 1
+    this.alike = []
   }
   available(): boolean {
     return true
@@ -87,12 +93,18 @@ export class FakeSpeech implements SpeechForNotes {
     this.asked.push(note)
     this.running++
     try {
+      if (note.alike === 'only') return await onRecord({ kind: 'alike', groups: this.alike })
       if (note.known === 'nothing') await onRecord(heardStart(note.fromMs, MODELS))
       if (note.known !== 'voices') {
         onProgress?.({ step: 'voices', atMs: 0 })
-        const stretches = [{ voice: 0, startMs: 0, endMs: note.durationMs }]
+        const stretches = Array.from({ length: Math.ceil(note.durationMs / 1_000) }, (_, i) => ({
+          voice: this.voices === 1 ? 0 : (i % this.voices) + 1,
+          startMs: i * 1_000,
+          endMs: Math.min((i + 1) * 1_000, note.durationMs),
+        }))
         await onRecord({ kind: 'voices', stretches })
       }
+      if (note.alike === 'first') await onRecord({ kind: 'alike', groups: this.alike })
       for (let at = note.fromMs; at < note.durationMs; at += 1_000) {
         while (this.allowed === 0) {
           signal.throwIfAborted()

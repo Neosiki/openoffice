@@ -334,6 +334,28 @@ describe('"transcribe again"', () => {
     expect(alikeGroups(await computer.inFile())).toEqual([['run-s1', 'run-s2']])
   })
 
+  it('that cannot become the note’s result yet keeps its folder, and asks when it can', async () => {
+    const { computer, doc } = await comparing()
+    computer.words = (_order, told) => tell(told, [start('again'), ...TEXT] as HeardRecord[])
+    await doc.hearAgain('ko')
+    doc.goOn()
+    await vi.waitFor(() => expect(doc.redo?.nextMs).toBe(10_000))
+    computer.adoptFails = true
+    await doc.save(draftOf(withRedo(doc.saved, doc.redo!)), PATH, true)
+    await doc.close()
+    await rest()
+    expect([...computer.folders.values()].map((folder) => Object.keys(folder))).toEqual([
+      ['note', 'redo.json'],
+    ])
+    computer.adoptFails = false
+    const again = await computer.open()
+    // The text is the note's already: it is not taken a second time.
+    expect(again.redo).toBeNull()
+    again.goOn()
+    await vi.waitFor(() => expect(computer.folders.size).toBe(0))
+    expect(alikeGroups(await computer.inFile())).toEqual([['run-s1', 'run-s2']])
+  })
+
   it('that is stopped leaves the old text, about which it is still asked', async () => {
     const { computer, doc } = await comparing()
     computer.words = (_order, told) => forever(told)

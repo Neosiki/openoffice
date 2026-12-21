@@ -23,6 +23,7 @@
 import { randomUUID } from 'node:crypto'
 import { appendFile, lstat, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { setTimeout as pause } from 'node:timers/promises'
 import { atomicWriteFile, writeJsonAtomic } from '@genoffice/electron-utils/atomic-write'
 import {
   heardLine,
@@ -43,6 +44,9 @@ const REMOVE = { force: true, recursive: true, maxRetries: 10, retryDelay: 100 }
 /** Opened sound files, decoded for the engine. */
 const DECODED = /^sound16k[\w-]*\.tmp$/
 const KINDS = ['recording', 'import', 'append', 'transcribe']
+
+const ADOPT_TRIES = 20
+const ADOPT_AGAIN_MS = 100
 
 const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === 'ENOENT'
 
@@ -162,8 +166,19 @@ export class WorkFolders implements Folders {
     return rm(this.file(name, file), REMOVE)
   }
 
-  adoptRedo(name: string): Promise<void> {
-    return rename(this.file(name, 'redo.json'), this.file(name, 'heard.json'))
+  /** Another program, a virus scanner above all, may hold `heard.json` for a moment. */
+  async adoptRedo(name: string): Promise<void> {
+    for (let tries = 1; ; tries++) {
+      try {
+        return await rename(this.file(name, 'redo.json'), this.file(name, 'heard.json'))
+      } catch (error) {
+        const held = ['EPERM', 'EBUSY', 'EACCES'].includes(
+          (error as NodeJS.ErrnoException).code ?? '',
+        )
+        if (!held || tries >= ADOPT_TRIES) throw error
+        await pause(ADOPT_AGAIN_MS)
+      }
+    }
   }
 
   async readDraft(name: string): Promise<KeptDraft | null> {

@@ -49,15 +49,36 @@ export function withRedo(note: VoiceNote, redo: Heard): VoiceNote {
   if (durationMs === 0 || redo.nextMs < durationMs) return note
   const emptied = { ...transcript, state: 'partial', nextMs: 0, turns: [], lanes: [] } as const
   const empty = withGroups(emptied, [])
-  const next = bringIn({ ...note, transcript: empty }, redo, transcript.turns, false)
+  const together: Together = new Map()
+  const next = bringIn({ ...note, transcript: empty }, redo, transcript.turns, false, together)
   const speaking = new Set(next.transcript.turns.map((turn) => turn.speaker))
   const speakers = next.transcript.speakers.filter(
     ({ id, name }) => name !== null || speaking.has(id),
   )
   const listed = new Set(speakers.map(({ id }) => id))
-  const told = { ...next.transcript, speakers }
+  // A speaker who is left without words takes the stretches the new result gave them along.
+  const lanes = next.transcript.lanes.filter(({ speaker }) => listed.has(speaker))
+  const told = { ...next.transcript, speakers, lanes }
   const written = { ...next, transcript: regroup(told, (id) => (listed.has(id) ? id : null)) }
-  return withSuggestion(written, redo, transcript.turns)
+  const suggested = withSuggestion(written, redo, transcript.turns)
+  const heardAsOne = [...together.values()].map((group) =>
+    [...group].filter((id) => listed.has(id)),
+  )
+  return withAsked(suggested, heardAsOne)
+}
+
+/** Who a voice of a new result spoke for, where the old text had several people. */
+type Together = Map<number, Set<string>>
+
+/** Adds groups to ask about, past what the person already answered. */
+function withAsked(note: VoiceNote, groups: readonly (readonly string[])[]): VoiceNote {
+  const { transcript } = note
+  const { alike = [] } = transcript
+  const key = (group: readonly string[]) => JSON.stringify([...group].sort())
+  const known = new Set(alike.map(key))
+  const asked = stillOpen(transcript, groups).filter((group) => !known.has(key(group)))
+  if (asked.length === 0) return note
+  return { ...note, transcript: withGroups(transcript, [...alike, ...asked]) }
 }
 
 /**
@@ -93,6 +114,7 @@ function bringIn(
   heard: Heard,
   old: readonly Turn[],
   growLast: boolean,
+  together?: Together,
 ): VoiceNote {
   const { manifest, transcript } = note
   const { durationMs } = manifest
@@ -123,8 +145,13 @@ function bringIn(
   const said = fresh.map(({ word, voice }): SaidWord => {
     const overlap = isOverlapped(word, voices, (other) => people.find(other) ?? `voice ${other}`)
     // A word belongs where most of it is.
-    const parts = apart(people.find(voice)!, word)
-    const most = parts.reduce((a, b) => (b.endMs - b.startMs > a.endMs - a.startMs ? b : a))
+    const speaker = people.find(voice)!
+    const parts = apart(speaker, word)
+    const most = parts.length === 1 ? parts[0]! : mostOf(parts, speaker, old)
+    if (most.speaker !== speaker && together) {
+      const group = together.get(voice) ?? new Set([speaker])
+      together.set(voice, group.add(most.speaker))
+    }
     return { word, speaker: most.speaker, overlap }
   })
   const { turns } = transcript
@@ -166,28 +193,61 @@ function bringIn(
   }
 }
 
+/**
+ * The part of a word that most of it belongs to. Only time in somebody's old
+ * turns counts, as the gap between two turns is nobody's; even, the old text wins.
+ */
+function mostOf<T extends Span & { speaker: string }>(
+  parts: readonly T[],
+  heardAs: string,
+  old: readonly Turn[],
+): T {
+  const own = (part: T): number => {
+    if (part.speaker !== heardAs) return part.endMs - part.startMs
+    let time = 0
+    const first = Math.max(0, firstFrom(old.length, (k) => old[k]!.startMs >= part.startMs) - 1)
+    for (let i = first; i < old.length && old[i]!.startMs < part.endMs; i++) {
+      const turn = old[i]!
+      if (turn.speaker !== heardAs) continue
+      time += Math.max(0, Math.min(part.endMs, turn.endMs) - Math.max(part.startMs, turn.startMs))
+    }
+    return time
+  }
+  let best = parts[0]!
+  for (const part of parts.slice(1)) {
+    const [mine, theirs] = [own(part), own(best)]
+    if (mine > theirs || (mine === theirs && best.speaker === heardAs)) best = part
+  }
+  return best
+}
+
 const middle = ({ startMs, endMs }: { startMs: number; endMs: number }): number =>
   (startMs + endMs) / 2
 
 type Span = { startMs: number; endMs: number }
 
 /**
- * Two people the person said are not the same stay apart, whatever a new result
- * hears: where the old text gave one of them a stretch, the one the new result
- * gives it to cannot be the other. The rest goes to whom the result says.
+ * A new result never makes one person of two people of the old text: they are
+ * only asked about (`Together`). Where the old text gave somebody a stretch, a
+ * voice the new result gives to another person of the old text leaves it to them.
+ * A voice that is somebody new may take a part of anyone's stretch: that splits,
+ * and splitting is not merging.
  */
 function keptApart(
-  { notAlike = [] }: Transcript,
+  { speakers }: Transcript,
   old: readonly Turn[],
 ): (speaker: string, span: Span) => (Span & { speaker: string })[] {
-  const isApart = (a: string, b: string): boolean =>
-    a !== b && notAlike.some((pair) => pair.includes(a) && pair.includes(b))
+  const before = new Set(speakers.map(({ id }) => id))
+  const isApart = (a: string, b: string): boolean => a !== b && before.has(a) && before.has(b)
   return (speaker, { startMs, endMs }) => {
     const out: (Span & { speaker: string })[] = []
     let at = startMs
-    for (const turn of notAlike.length === 0 ? [] : old) {
-      if (turn.endMs <= at || !isApart(speaker, turn.speaker)) continue
+    // The turn before the first one that begins in the span may still reach into it.
+    const first = Math.max(0, firstFrom(old.length, (k) => old[k]!.startMs >= startMs) - 1)
+    for (let i = before.has(speaker) ? first : old.length; i < old.length; i++) {
+      const turn = old[i]!
       if (turn.startMs >= endMs) break
+      if (turn.endMs <= at || !isApart(speaker, turn.speaker)) continue
       const from = Math.max(at, turn.startMs)
       const to = Math.min(endMs, turn.endMs)
       if (from > at) out.push({ speaker, startMs: at, endMs: from })
