@@ -48,7 +48,9 @@ export const PdfNotePaper = memo(function PdfNotePaper({
             {lines.map((l, k) => {
               const [ax, ay] = pdfToView(geom, l.x1, l.y1)
               const [bx, by] = pdfToView(geom, l.x2, l.y2)
-              return <line key={k} x1={ax * scale} y1={ay * scale} x2={bx * scale} y2={by * scale} />
+              return (
+                <line key={k} x1={ax * scale} y1={ay * scale} x2={bx * scale} y2={by * scale} />
+              )
             })}
           </g>
         </svg>

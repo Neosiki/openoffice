@@ -62,12 +62,12 @@ export function pdfPageGeom(
 ): PageGeom {
   const page = doc.pages[index] ??
     (index >= doc.pages.length ? pendingGeometry.get(doc)?.(index) : undefined) ?? {
-    width: 595,
-    height: 842,
-    rotate: 0,
-    origin: [0, 0],
-    userUnit: 1,
-  }
+      width: 595,
+      height: 842,
+      rotate: 0,
+      origin: [0, 0],
+      userUnit: 1,
+    }
   return {
     pw: page.width,
     ph: page.height,

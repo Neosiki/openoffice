@@ -428,8 +428,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, PdfViewerProps>(function Pd
       const l = layoutRef.current
       if (!el || l.tops.length === 0) return
       // a page outside the column (out of range) clamps to the nearest end, as before
-      const page =
-        slotsRef.current.slotOf.get(pageIndex) ?? (pageIndex < 0 ? 0 : l.tops.length - 1)
+      const page = slotsRef.current.slotOf.get(pageIndex) ?? (pageIndex < 0 ? 0 : l.tops.length - 1)
       floating.programScroll()
       el.scrollTop = Math.max(0, l.tops[page]! - PDF_PAGE_GAP)
       setScrollTop(el.scrollTop)

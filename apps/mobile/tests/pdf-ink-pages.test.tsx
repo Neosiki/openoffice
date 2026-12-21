@@ -300,26 +300,38 @@ function insertNote(paper: 'blank' | 'lined' | 'grid') {
   click('pdf-ink-note-insert')
 }
 
-/** Turns the pen on with slot `index` (unfolding the phone bar when needed). */
-function choosePreset(index: number) {
-  if (!q(`pdf-ink-preset-${index}`)) click('pdf-ink-expand')
-  click(`pdf-ink-preset-${index}`)
+/** Presses a bar entry, unfolding the phone bar when it is in the folded row. */
+function pressTool(testId: string) {
+  if (!q(testId)) click('pdf-ink-expand')
+  click(testId)
 }
 
-function penStroke(el: Element, points: [number, number][]) {
+/** Turns the pen on with slot `index`. */
+const choosePreset = (index: number) => pressTool(`pdf-ink-preset-${index}`)
+
+/** `n` steps from `a` to `b`, both ends included. */
+function line(a: [number, number], b: [number, number], n = 20): [number, number][] {
+  return Array.from({ length: n + 1 }, (_, i): [number, number] => [
+    a[0] + ((b[0] - a[0]) * i) / n,
+    a[1] + ((b[1] - a[1]) * i) / n,
+  ])
+}
+
+/** A pen press through `points`; `sideButton` holds the pen's eraser button the whole time. */
+function penStroke(el: Element, points: [number, number][], sideButton = false, id = 7) {
   const send = (type: string, [x, y]: [number, number]) =>
     act(() => {
       el.dispatchEvent(
         new PointerEvent(type, {
           bubbles: true,
           cancelable: true,
-          pointerId: 7,
+          pointerId: id,
           pointerType: 'pen',
           clientX: x,
           clientY: y,
           pressure: 0.5,
-          button: type === 'pointermove' ? -1 : 0,
-          buttons: type === 'pointerup' ? 0 : 1,
+          button: type === 'pointermove' ? -1 : sideButton ? 2 : 0,
+          buttons: type === 'pointerup' ? 0 : sideButton ? 2 : 1,
         }),
       )
     })
@@ -1016,10 +1028,7 @@ describe('note pages', () => {
     expect(boxes.map((b) => b.subtypes)).toEqual([[], ['Ink'], []])
     expect(boxes[1]!.mediaBox).toEqual([0, 0, 400, 500])
     const saved = await PDFDocument.load(fake.saved.at(-1)!, { updateMetadata: false })
-    const ink = saved
-      .getPage(1)
-      .node.lookup(PDFName.of('Annots'), PDFArray)
-      .lookup(0, PDFDict)
+    const ink = saved.getPage(1).node.lookup(PDFName.of('Annots'), PDFArray).lookup(0, PDFDict)
     const rect = ink.lookup(PDFName.of('Rect'), PDFArray).asArray()
     // written near the top of the page (PDF y up): the stroke stayed where it was drawn
     expect((rect[3] as PDFNumber).asNumber()).toBeGreaterThan(300)
@@ -1027,6 +1036,54 @@ describe('note pages', () => {
     await settle(() => !document.querySelector('.m-pdf-page[data-pending]'))
     expect(shownPages()).toEqual(['0', '1', '2'])
   }, 60_000)
+
+  it('takes the eraser, the pen’s side button and the lasso like any page', async () => {
+    const { doc, edit } = await startDoc(await textPdf(['A', 'B']))
+    mountWorkspace(doc)
+    insertNote('grid')
+    const drawings = () => edit.store.getSnapshot().drawings
+    const writeTwo = () => {
+      choosePreset(2)
+      const layer = q('pdf-ink-write-layer-2')!
+      penStroke(layer, line([40, 60], [240, 60]), false, 1)
+      penStroke(layer, line([40, 160], [240, 160]), false, 2)
+      expect(drawings().map((d) => d.input.pageIndex)).toEqual([2, 2])
+    }
+    writeTwo()
+    // the eraser tool on the note page takes the first stroke
+    pressTool('pdf-tool-eraser')
+    const eraser = q('pdf-ink-erase-layer-2')!
+    expect(eraser).not.toBeNull()
+    penStroke(eraser, line([140, 30], [140, 100]), false, 3)
+    expect(drawings()).toHaveLength(1)
+    act(() => void edit.store.undo())
+    expect(drawings()).toHaveLength(2)
+    // the pen with its side button held erases there too, then writes again
+    choosePreset(2)
+    const layer = q('pdf-ink-write-layer-2')!
+    penStroke(layer, line([140, 130], [140, 190]), true, 4)
+    await settle(() => drawings().length === 1)
+    penStroke(layer, line([40, 260], [240, 260]), false, 5)
+    expect(drawings()).toHaveLength(2)
+    // the lasso picks strokes of the note page
+    pressTool('pdf-tool-lasso')
+    const lasso = q('pdf-ink-lasso-layer-2')!
+    expect(lasso).not.toBeNull()
+    const loop: [number, number][] = [
+      [20, 20],
+      [300, 20],
+      [300, 300],
+      [20, 300],
+      [20, 20],
+    ]
+    penStroke(
+      lasso,
+      loop.flatMap((pt, i) => (i === 0 ? [pt] : line(loop[i - 1]!, pt, 8).slice(1))),
+      false,
+      6,
+    )
+    expect(q('pdf-ink-lasso-frame-2')).not.toBeNull()
+  }, 90_000)
 
   it('moves and deletes like any page in the organizer, and undo takes it away', async () => {
     // a tablet keeps the page indicator while editing

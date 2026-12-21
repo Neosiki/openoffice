@@ -131,7 +131,12 @@ describe('note paper lines', () => {
     ops
       .split('\n')
       .filter((l) => l.endsWith(' l'))
-      .map((l) => l.split(' ').filter((t) => t !== 'm' && t !== 'l').map(Number))
+      .map((l) =>
+        l
+          .split(' ')
+          .filter((t) => t !== 'm' && t !== 'l')
+          .map(Number),
+      )
 
   it('places the lines exactly where the save draws them, on every rotation', () => {
     for (const paper of ['lined', 'grid'] as const) {
