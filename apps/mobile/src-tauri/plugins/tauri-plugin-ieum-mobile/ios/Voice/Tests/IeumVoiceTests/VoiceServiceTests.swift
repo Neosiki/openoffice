@@ -638,6 +638,25 @@ final class VoiceServiceTests: XCTestCase {
         XCTAssertLessThan(gaps(try finish("reset-early")).map(\.ms).reduce(0, +), 1_000)
     }
 
+    /// The last piece of the engine that a reset ended comes after the stream was opened again. It is
+    /// older than the opening and left out: taken as the new stream's first sound it closed the break at
+    /// once, and the sound lost while the engine started was not written down.
+    func testALatePieceOfAnEngineThatIsGoneIsLeftOut() throws {
+        try begin("late-piece")
+        record(1)
+        input.lateLastPiece = true
+        input.openTakes = 0.15
+        NotificationCenter.default.post(
+            name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+        wait("opened again") { input.opened.count == 2 }
+        record(1)
+        input.lateLastPiece = false
+        input.openTakes = 0
+        let lost = gaps(try finish("late-piece")).map(\.ms).reduce(0, +)
+        XCTAssertGreaterThanOrEqual(lost, 140, "the time the engine took to start")
+        XCTAssertLessThan(lost, 600)
+    }
+
     private func heard() -> String? {
         (status()?["microphone"] as? [String: Any])?["id"] as? String
     }

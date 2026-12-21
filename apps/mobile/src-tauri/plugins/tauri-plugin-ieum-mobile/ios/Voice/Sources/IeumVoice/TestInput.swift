@@ -30,6 +30,12 @@ public final class TestInput: VoiceInput {
     public var othersPlay = false
     /// How long a stream that was just opened gives nothing.
     public var firstSoundAfter: TimeInterval = 0.04
+    /// How long opening takes. Nothing is captured meanwhile.
+    public var openTakes: TimeInterval = 0
+    /// A reset leaves the engine's last piece to come after the next opening, as a tap callback that
+    /// was under way may, instead of dropping it.
+    public var lateLastPiece = false
+    private var late: VoiceSound?
     private var broken = false
     private let listener = Locked<((VoiceSound) -> Void)?>(nil)
 
@@ -60,6 +66,7 @@ public final class TestInput: VoiceInput {
         isOpen = false
         timer?.cancel()
         timer = nil
+        if lateLastPiece { late = queue.sync { due() } }
     }
 
     public func open(
@@ -74,6 +81,7 @@ public final class TestInput: VoiceInput {
         guard let microphone = present.first(where: { id == nil || $0.id == id }) else {
             throw VoiceInputError.missing
         }
+        if openTakes > 0 { Thread.sleep(forTimeInterval: openTakes) }
         isOpen = true
         broken = false
         current = microphone.id
@@ -83,18 +91,26 @@ public final class TestInput: VoiceInput {
         timer.setEventHandler { [weak self] in self?.give() }
         timer.resume()
         self.timer = timer
+        if let piece = late {
+            late = nil
+            queue.asyncAfter(deadline: .now() + 0.01) { [weak self] in self?.heard?(piece) }
+        }
         return microphone
     }
 
     /// Everything that is due by now, however late the timer is.
     private func give() {
+        if let sound = due() { heard?(sound) }
+    }
+
+    private func due() -> VoiceSound? {
         let now = VoiceCore.bootMs
         let count = Int(now * 48 - next)
-        guard count > 0 else { return }
+        guard count > 0 else { return nil }
         let silent = current == dead
         let samples = (0..<count).map { silent ? 0 : Self.value(next + Int64($0)) }
         next += Int64(count)
-        heard?(VoiceSound(samples: samples, rate: UInt32(Self.rate), channels: 1, bootMs: now))
+        return VoiceSound(samples: samples, rate: UInt32(Self.rate), channels: 1, bootMs: now)
     }
 
     private static func value(_ sample: Int64) -> Int16 {

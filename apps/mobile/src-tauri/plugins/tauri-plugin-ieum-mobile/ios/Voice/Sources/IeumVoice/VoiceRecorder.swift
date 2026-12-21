@@ -28,6 +28,10 @@ final class VoiceRecorder {
     /// chosen microphone is given a try. The core expects the old one to run on beside it, which an
     /// iPhone cannot do. So what the new one hears counts for both, and nothing is lost meanwhile.
     private let numbers = Locked<[UInt64]>([])
+    /// When the microphone was last opened. What was captured before that came from an engine that is
+    /// gone: its last piece may come after the new one was opened, and taken as the new stream's first
+    /// sound it would close the break at once.
+    private let openedAt = Locked<Int64>(0)
     private var device: String?
     /// The microphone to go back to when the try fails.
     private var before: String??
@@ -93,7 +97,9 @@ final class VoiceRecorder {
         let core = self.core
         let numbers = self.numbers
         let fresh = self.fresh
+        let openedAt = self.openedAt
         input.heard = { [weak self] sound in
+            guard sound.bootMs > openedAt.value else { return }
             let all = numbers.value
             // Zeros of a new microphone are no sound of the old one, but a break.
             let heard = all.count > 1 && sound.isSilent ? all.suffix(1) : all[...]
@@ -208,6 +214,7 @@ final class VoiceRecorder {
             input.close()
         }
         do {
+            openedAt.value = VoiceCore.bootMs
             let microphone = try trying ? input.open(id, texts, alone: alone) : open(id)
             device = id
             fresh.value = .nothing
@@ -297,6 +304,7 @@ final class VoiceRecorder {
         guard let current = numbers.value.last, !interrupted else { return }
         seek()
         do {
+            openedAt.value = VoiceCore.bootMs
             let microphone = try input.open(device, texts, alone: alone)
             fresh.value = .nothing
             core.tell("opened", ["number": current, "device": microphone.json, "restarted": true])
