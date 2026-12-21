@@ -1,7 +1,8 @@
 /**
  * Reading the saved annotations of a whole document for the annotation panel
  * (reading-assist spec 4.3): markups with the text under them, /Text notes,
- * and every other user-visible annotation by its kind. Straight from PDF.js;
+ * and every other user-visible annotation by its kind (a text box with its
+ * text). Straight from PDF.js;
  * the page's text content is read only when the page has markups.
  */
 import type { PDFDocumentProxy } from 'pdfjs-dist'
@@ -115,6 +116,8 @@ export async function scanPageAnnots(
       rect: rectOf(a.rect),
       color: rgbOf(a.color),
       createdMs: parsePdfDate(a.creationDate) ?? parsePdfDate(a.modificationDate),
+      // a text box lists its text (ink spec S15); other kinds keep none
+      ...(subtype === 'FreeText' && a.contentsObj?.str ? { contents: a.contentsObj.str } : {}),
     })
   }
   const runs = markupAnnots.length > 0 ? await loadPageTextRuns(doc, origIdx) : []

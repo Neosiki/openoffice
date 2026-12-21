@@ -9608,6 +9608,7 @@ export default function App() {
     let deletedMarkups = 0
     for (const d of annotDeletes) {
       if (deleted.has(d.annot.pageIndex)) continue // its whole page is already excluded
+      if (isSavedDrawnAnnot(d.annot)) continue // a pen, shape or text box: not counted here
       if ('inReplyTo' in d.annot && d.annot.inReplyTo === null) deletedThreads++
       if (d.annot.type !== 'note') deletedMarkups++
     }

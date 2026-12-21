@@ -21,6 +21,7 @@ import { createI18n } from '@genoffice/i18n'
 import type { MobileClient, MobileDocSession } from '@genoffice/mobile-bridge/transport'
 import type { DocumentMode } from '@genoffice/mobile-bridge/view-edit-gate'
 import { strings as pcStrings } from '../../pdf/src/renderer/i18n/strings'
+import { inkKindsPdf } from '../../pdf/tests/helpers/ink-kinds-pdf'
 import type { EditorAiContext, EditorAiRun, EditorHost } from '../src/renderer/editors/editorKind'
 import {
   buildSavePdfRequest,
@@ -123,10 +124,10 @@ function fakeHost() {
 const opened: PdfOpenedDocument[] = []
 const docs: PdfEditDocument[] = []
 
-async function startDoc() {
+async function startDoc(bytes?: Uint8Array) {
   const { host, toasts } = fakeHost()
   const model = await openPdfModel({
-    bytes: await samplePdf(),
+    bytes: bytes ?? (await samplePdf()),
     fileName: 'report.pdf',
     writable: true,
     isUntitled: false,
@@ -483,6 +484,65 @@ describe('a scripted run', () => {
     const run = await doc.createAiRun!(fake.ctx)
     await runScript(run, [[call('read_pages', { start: 1 })]])
     expect(fake.undo).toBeNull()
+  })
+})
+
+// ── the ink tools' annotation kinds (ink spec S15) ──────────────────────────
+
+describe('a file with pens, hand highlighters, text boxes and margins', () => {
+  /** Object numbers of a page's saved annotations by /Subtype. */
+  async function objNums(doc: PdfEditDocument, pageIndex: number, subtype: string) {
+    const page = await doc.editSession.getModel().proxy.getPage(pageIndex + 1)
+    const annots = (await page.getAnnotations()) as { id: string; subtype: string }[]
+    return annots.filter((a) => a.subtype === subtype).map((a) => Number(/^(\d+)R$/.exec(a.id)![1]))
+  }
+
+  it('reads its notes and markups and passes the rest by without an error', async () => {
+    const { doc, store } = await startDoc(await inkKindsPdf())
+    const run = await doc.createAiRun!(fakeCtx().ctx)
+    const { results } = await runScript(run, [
+      [call('read_annotations', {}), call('read_pages', { start: 1, end: 2 })],
+      [call('delete_markup', { page: 1 })],
+    ])
+    expect(results.filter((r) => r.isError)).toEqual([])
+    const read = results.find((r) => r.name === 'read_annotations')!.output
+    expect(read).toContain('[Page 1]')
+    expect(read).toContain('"Look here"')
+    expect(read).toMatch(/Markup S\d+: highlight on "Hello"/)
+    expect(read).not.toContain('[Page 2]')
+    expect(read).not.toMatch(/Ink|FreeText|First line/)
+    // "remove every markup of the page" took the highlight alone
+    const [highlight] = await objNums(doc, 0, 'Highlight')
+    expect(store.getSnapshot().annotDeletes.map((d) => [d.annot.type, d.annot.objNum])).toEqual([
+      ['highlight', highlight],
+    ])
+  })
+
+  it('does not count a pending pen or text box delete as a removed markup', async () => {
+    const { doc } = await startDoc(await inkKindsPdf())
+    const run = await doc.createAiRun!(fakeCtx().ctx)
+    const summary = 'The document has 1 note thread(s) and 1 text markup(s)'
+    const context = () => run.skill.buildContext?.() ?? ''
+    for (let i = 0; i < 200 && !context().includes(summary); i++) {
+      await new Promise((r) => setTimeout(r, 5))
+    }
+    expect(context()).toContain(summary)
+    // the eraser took a pen stroke group; the list deleted a text box
+    const [ink] = await objNums(doc, 0, 'Ink')
+    const [box] = await objNums(doc, 0, 'FreeText')
+    const plan = doc.editSession.services.dispatch([
+      {
+        op: 'deleteSavedAnnot',
+        annot: { pageIndex: 0, objNum: ink, type: 'ink', rect: [0, 0, 1, 1] },
+      },
+      {
+        op: 'deleteSavedAnnot',
+        annot: { pageIndex: 0, objNum: box, type: 'freetext', rect: [0, 0, 1, 1], contents: '' },
+      },
+    ] as never)
+    expect(plan.failures).toEqual([])
+    expect(context()).toContain(summary)
+    run.finish?.()
   })
 })
 
