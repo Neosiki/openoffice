@@ -88,8 +88,17 @@ pub fn run() {
             )));
 
             // V2 scan state
+            let scan_file_bridge = resolve_file_bridge(app.handle());
+            let scan_app_data_dir = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| std::env::temp_dir().join("ieumoffice-mobile"));
             app.manage(Arc::new(commands::scan::MobileScanState::for_bridge(
-                resolve_file_bridge(app.handle()).as_ref(),
+                scan_file_bridge.as_ref(),
+            )));
+            app.manage(Arc::new(commands::scan::ScanDraftStore::new(
+                scan_app_data_dir,
+                Some(scan_file_bridge.as_ref()),
             )));
 
             Ok(())
@@ -257,6 +266,32 @@ pub fn run() {
             commands::scan::mobile_scan_save_page_copy,
             commands::scan::mobile_scan_share_page,
             commands::scan::mobile_scan_export_pages_zip,
+            commands::scan::mobile_scan_draft_list,
+            commands::scan::mobile_scan_draft_open,
+            commands::scan::mobile_scan_draft_close,
+            commands::scan::mobile_scan_draft_create_temp,
+            commands::scan::mobile_scan_draft_rename,
+            commands::scan::mobile_scan_draft_add_from_session,
+            commands::scan::mobile_scan_draft_add_photo,
+            commands::scan::mobile_scan_draft_prepare_incoming,
+            commands::scan::mobile_scan_draft_ingest_incoming,
+            commands::scan::mobile_scan_draft_update_source_settings,
+            commands::scan::mobile_scan_draft_update_page_settings,
+            commands::scan::mobile_scan_draft_batch_update_pages,
+            commands::scan::mobile_scan_draft_reorder_pages,
+            commands::scan::mobile_scan_draft_delete_pages,
+            commands::scan::mobile_scan_draft_render_page,
+            commands::scan::mobile_scan_draft_read_source,
+            commands::scan::mobile_scan_draft_thumbnail,
+            commands::scan::mobile_scan_draft_read_ocr,
+            commands::scan::mobile_scan_draft_write_ocr,
+            commands::scan::mobile_scan_draft_recognize_page,
+            commands::scan::mobile_scan_draft_mark_exported,
+            commands::scan::mobile_scan_draft_recent_names,
+            commands::scan::mobile_scan_draft_record_recent_name,
+            commands::scan::mobile_scan_draft_delete,
+            commands::scan::mobile_scan_draft_delete_all,
+            commands::scan::mobile_scan_draft_storage_usage,
 
             // Multi-document folder search
             commands::search::mobile_doc_search_start,

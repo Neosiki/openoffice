@@ -7,6 +7,19 @@
 //! Save-copy and share commands use `NativeFileBridge` directly and never touch the active
 //! document session, recent documents list, or recovery copies.
 
+pub mod draft_commands;
+pub mod draft_store;
+
+pub use draft_commands::*;
+pub use draft_store::{
+    BatchPageOp, DRAFT_FORMAT_VERSION, DraftDeleteAllResult, DraftDetail, DraftFile,
+    DraftIncomingTarget, DraftIngestResult, DraftMutationResult, DraftOcrCacheRead,
+    DraftOcrCacheWrite, DraftOpenResult, DraftPage, DraftPageView, DraftRecentNames,
+    DraftRecognizeResult, DraftRenderedPage, DraftSource, DraftSourceBytes, DraftSourceOrigin,
+    DraftStorageUsage, DraftSummary, DraftThumbnail, MAX_RECENT_EXPORT_NAMES, PageFlag,
+    PageSettingsPatch, SCAN_DRAFTS_DIR_NAME, ScanDraftStore, SourceDiagnostics,
+};
+
 use crate::commands::files::OkResult;
 use crate::error::{MobileError, MobileErrorCode, MobileResult};
 use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
@@ -31,7 +44,7 @@ use uuid::Uuid;
 pub const SCAN_TEMP_RELATIVE_DIR: &str = "ieum-tmp/scan";
 
 /// Maximum imported image payload (30 MiB) to guard WebView/IPC memory.
-const MAX_IMPORT_IMAGE_BYTES: usize = 30 * 1024 * 1024;
+pub(in crate::commands::scan) const MAX_IMPORT_IMAGE_BYTES: usize = 30 * 1024 * 1024;
 
 /// Allowed output MIME types for document scan results.
 pub const SCAN_ALLOWED_MIMES: [&str; 5] = [
@@ -116,7 +129,11 @@ impl MobileScanState {
         }
     }
 
-    fn resolve_page_path(&self, session_id: &str, page_id: &str) -> MobileResult<PathBuf> {
+    pub(in crate::commands::scan) fn resolve_page_path(
+        &self,
+        session_id: &str,
+        page_id: &str,
+    ) -> MobileResult<PathBuf> {
         validate_opaque_id(session_id, "sessionId")?;
         validate_page_file_name(page_id)?;
         let dir = {
@@ -218,7 +235,7 @@ pub struct ScanZipPageEntry {
     pub entry_name: String,
 }
 
-fn validate_opaque_id(value: &str, field: &str) -> MobileResult<()> {
+pub(in crate::commands::scan) fn validate_opaque_id(value: &str, field: &str) -> MobileResult<()> {
     let valid = !value.is_empty()
         && value.len() <= 128
         && value
@@ -253,7 +270,7 @@ fn validate_page_file_name(page_id: &str) -> MobileResult<()> {
     Ok(())
 }
 
-fn map_scan_error(err: NativeScanError) -> MobileError {
+pub(in crate::commands::scan) fn map_scan_error(err: NativeScanError) -> MobileError {
     match err.kind {
         NativeScanErrorKind::UserCancelled => {
             MobileError::with_detail(MobileErrorCode::UserCancelled, "mobile.scan.cancelled", err.detail)
@@ -789,7 +806,7 @@ pub fn export_scan_pages_zip(
     }
 }
 
-async fn run_blocking<T, F>(op: F) -> MobileResult<T>
+pub(in crate::commands::scan) async fn run_blocking<T, F>(op: F) -> MobileResult<T>
 where
     T: Send + 'static,
     F: FnOnce() -> MobileResult<T> + Send + 'static,

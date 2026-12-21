@@ -35,11 +35,13 @@ describe('mobile-bridge scan module', () => {
       ocrSupported: true,
       koreanOcrSupported: true,
       usesMlKit: true,
+      hasCamera: true,
     }))
     const cap = await checkScanCapability(client)
     expect(invoke).toHaveBeenCalledWith('mobile_scan_capability', undefined)
     expect(cap.platform).toBe('android')
     expect(cap.usesMlKit).toBe(true)
+    expect(cap.hasCamera).toBe(true)
   })
 
   it('launches scanner with optional sessionId and no maxPages field', async () => {
