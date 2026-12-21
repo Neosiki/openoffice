@@ -295,8 +295,53 @@ public final class IeumScanPlugin: Plugin, VNDocumentCameraViewControllerDelegat
             invoke.reject("INVALID_ARGUMENT: incomingDir is required")
             return
         }
-        // Entry placeholder; the AVFoundation book camera screen lands in T13.
-        invoke.reject("UNSUPPORTED: iOS book camera UI is not implemented yet")
+        guard AVCaptureDevice.default(for: .video) != nil else {
+            invoke.reject("UNSUPPORTED: device has no camera")
+            return
+        }
+
+        let incomingUrl = URL(fileURLWithPath: args.incomingDir, isDirectory: true)
+        let initialSettings = BookCameraSettingsState(args: args.settings)
+
+        DispatchQueue.main.async {
+            guard self.pendingInvoke == nil else {
+                invoke.reject("INTERNAL_ERROR: a document scan is already active")
+                return
+            }
+            guard let root = self.manager.viewController else {
+                invoke.reject("INTERNAL_ERROR: no active view controller")
+                return
+            }
+            let presenter = self.topmostPresenter(from: root)
+            guard presenter.presentedViewController == nil, presenter.view.window != nil else {
+                invoke.reject("INTERNAL_ERROR: unable to present book camera while another screen is transitioning")
+                return
+            }
+            self.pendingInvoke = invoke
+
+            let controller = BookCameraViewController(
+                incomingDir: incomingUrl,
+                initialSettings: initialSettings
+            ) { [weak self] completion in
+                guard let pending = self?.takePendingInvoke() else { return }
+                switch completion {
+                case .importPhotos:
+                    pending.reject("PERMISSION_DENIED: import_photos")
+                case .finished(let capturedCount, let cancelled):
+                    let count = max(0, capturedCount)
+                    pending.resolve([
+                        "capturedCount": count,
+                        "cancelled": count > 0 ? false : cancelled,
+                    ])
+                }
+            }
+            presenter.present(controller, animated: true)
+
+            if presenter.presentedViewController !== controller {
+                let stale = self.takePendingInvoke()
+                stale?.reject("INTERNAL_ERROR: unable to present book camera")
+            }
+        }
     }
 
     private static func resizeImage(_ image: UIImage, maxLongEdge: CGFloat) -> UIImage {
