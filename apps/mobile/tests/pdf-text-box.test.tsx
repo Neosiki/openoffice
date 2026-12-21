@@ -27,6 +27,7 @@ import {
   freeTextRectOf,
   newFreeTextDrawing,
 } from '../src/renderer/editors/pdf/features/text/freeTextModel'
+import { takeRedrawNotice } from '../src/renderer/editors/pdf/features/ink/layer'
 import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
 import { openPdfModel } from '../src/renderer/editors/pdf/view/openPdf'
 import { pcUnlockProbe } from '../src/renderer/editors/pdf/view/pcEngineHooks'
@@ -592,6 +593,20 @@ describe('[Text box] writes annotation text boxes', () => {
     expect(deletes).toHaveLength(1)
     expect(deletes[0]!.replaceKey).toBeUndefined()
     expect(deletes[0]!.annot).toMatchObject({ type: 'freetext', objNum: after[0]!.objNum })
+  }, 120_000)
+
+  it('keeps quiet about a redrawn box when the handwriting tools already said it for the document', async () => {
+    const { doc, edit, toasts } = await startDoc(await otherAppPdf())
+    // the eraser or the lasso told this document that other apps' handwriting is redrawn
+    expect(takeRedrawNotice(edit.services)).toBe(true)
+    const host = mountWorkspace(doc)
+    pressTextTool(host)
+    const a = await waitFor(() => boxWithText(host, 'Box A'), 'box A')
+    drag(host, a, 0, 0)
+    typeInto(await waitFor(() => draftBox(host), 'box A opened'), 'Box A2')
+    click(host, 'pdf-text-confirm')
+    await waitFor(() => edit.store.getSnapshot().drawings.length === 1, 'the rewrite of A')
+    expect(toasts.filter((m) => m === ko('pdfInkTextRedrawOthers'))).toHaveLength(0)
   }, 120_000)
 
   it("redraws other apps' boxes with one notice per document, and only moves or deletes a box with replies", async () => {

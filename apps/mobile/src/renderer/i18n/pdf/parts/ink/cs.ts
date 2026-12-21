@@ -50,4 +50,6 @@ export const cs = {
   pdfInkDirectSigned:
     'Tento dokument má podpis certifikátem, proto pero nepíše hned. Chcete-li psát, klepněte na [Upravit].',
   pdfInkHandHighlighterHint: 'Uloží se v tomto zařízení',
+  pdfInkSaveSkipped:
+    'Některé změny psaní, textových polí nebo okrajů na stránce {pages} nebylo možné uložit.',
 } as const satisfies Record<keyof typeof zh, string>

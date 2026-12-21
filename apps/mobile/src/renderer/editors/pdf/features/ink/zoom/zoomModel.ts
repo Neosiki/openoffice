@@ -145,13 +145,14 @@ export interface ZoomStep {
  * The box moves on (spec S10): to the right by the advance share of its width, so what was
  * written past the line shows at the strip's left. At the end of the line it first reaches the
  * page's right edge, then goes down one box height to the line start. Below the last line it goes
- * to the next page's top, or stays at the bottom of the last page.
+ * to the next page's top, or stays at the bottom of the last page. The next page is the one after
+ * the box's in the order shown (`zoomNextPage`): `next.pageIndex` names it with its size.
  */
 export function advancePlace(
   box: ZoomBox,
   lineStartX: number,
   page: ZoomSize,
-  next: { readonly page: ZoomSize | null; readonly ratio?: number },
+  next: { readonly page: ZoomSize | null; readonly pageIndex?: number; readonly ratio?: number },
 ): ZoomStep {
   const ratio = next.ratio ?? ZOOM_ADVANCE_RATIO
   const eps = 1e-6
@@ -175,7 +176,7 @@ export function advancePlace(
     const nextStart = clamp(lineStartX, 0, next.page.width - box.w)
     return {
       place: {
-        pageIndex: box.pageIndex + 1,
+        pageIndex: next.pageIndex ?? box.pageIndex + 1,
         x: nextStart,
         y: clamp(next.page.height * ZOOM_TOP_MARGIN, 0, next.page.height - box.h),
         lineStartX: nextStart,
@@ -184,6 +185,37 @@ export function advancePlace(
     }
   }
   return at({ pageIndex: box.pageIndex, x: box.x, y: box.y }, 'none')
+}
+
+/**
+ * The page after `pageIndex` the box moves on to: the next one in the order the pages are shown
+ * (unsaved note pages in their place, the pending page order), passing the pages marked for
+ * deletion; null at the end or for a page not shown.
+ */
+export function zoomNextPage(
+  shown: readonly number[],
+  deleted: ReadonlySet<number>,
+  pageIndex: number,
+): number | null {
+  const at = shown.indexOf(pageIndex)
+  if (at < 0) return null
+  for (let i = at + 1; i < shown.length; i++) if (!deleted.has(shown[i]!)) return shown[i]!
+  return null
+}
+
+/**
+ * The page the box opens on: the page in view, or the nearest one shown after it (then before it)
+ * when that one is marked for deletion; null when no page takes writing.
+ */
+export function zoomStartPage(
+  shown: readonly number[],
+  deleted: ReadonlySet<number>,
+  current: number,
+): number | null {
+  const at = Math.max(0, shown.indexOf(current))
+  for (let i = at; i < shown.length; i++) if (!deleted.has(shown[i]!)) return shown[i]!
+  for (let i = at - 1; i >= 0; i--) if (!deleted.has(shown[i]!)) return shown[i]!
+  return null
 }
 
 /** The box dragged by (dx, dy) view units from where the drag began, kept on the page. */

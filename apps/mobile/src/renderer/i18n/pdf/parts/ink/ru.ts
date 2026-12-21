@@ -50,4 +50,6 @@ export const ru = {
   pdfInkDirectSigned:
     'Документ подписан сертификатом, поэтому перо не пишет сразу. Чтобы писать, нажмите [Изменить].',
   pdfInkHandHighlighterHint: 'Сохраняется на этом устройстве',
+  pdfInkSaveSkipped:
+    'Не удалось сохранить часть изменений рукописных записей, текстовых полей или полей страницы {pages}.',
 } as const satisfies Record<keyof typeof zh, string>

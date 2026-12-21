@@ -50,4 +50,6 @@ export const th = {
   pdfInkDirectSigned:
     'เอกสารนี้มีลายเซ็นใบรับรอง ปากกาจึงไม่เขียนทันที หากต้องการเขียน ให้แตะ [แก้ไข]',
   pdfInkHandHighlighterHint: 'จดจำไว้ในอุปกรณ์นี้',
+  pdfInkSaveSkipped:
+    'บันทึกการเปลี่ยนแปลงลายมือ กล่องข้อความ หรือระยะขอบบางส่วนในหน้า {pages} ไม่ได้',
 } as const satisfies Record<keyof typeof zh, string>

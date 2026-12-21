@@ -90,6 +90,12 @@ export function createPdfEditExtension(
       setToolModel(model)
       setActiveTool(null)
     }
+    // [Shapes] is a way of the pen: another tool, the tools off or edit mode left puts it away,
+    // so the pen writes strokes when it comes back (a pen from view mode included)
+    const { shape: inkShape, setShape: setInkShape } = inkHandle.state
+    useEffect(() => {
+      if (activeTool !== 'pen' && inkShape !== null) setInkShape(null)
+    }, [activeTool, inkShape, setInkShape])
 
     // Save As asks here while the Workspace is mounted
     const [askOpen, setAskOpen] = useState(false)
@@ -175,7 +181,7 @@ export function createPdfEditExtension(
     const chromes = usePdfFeatureChromes(features, contextFor)
     // a pen on a page in view mode switches to edit mode and writes (spec S4)
     const penDirect = usePenDirectWrite({ ...ctx, session, ink: inkHandle.state, setActiveTool })
-    // two fingers undo, three redo, while editing with the pen menu's switch on (spec S9)
+    // two fingers undo, three redo, while editing with the pen menu's switch on (decision 0259)
     useInkFingerTaps({
       on: editing && inkHandle.state.fingerTapUndo,
       services: session.services,

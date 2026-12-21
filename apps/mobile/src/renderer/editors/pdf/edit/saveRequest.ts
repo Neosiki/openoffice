@@ -13,6 +13,7 @@ import type {
   StaticFormFillRecord,
 } from '../../../../../../pdf/src/shared/ipc'
 import type { PdfOpenedDocument } from '../view'
+import { pendingPageGeometry } from './shownPages'
 import type { PdfAnnotationChoice, PdfRequestExtras } from './types'
 
 /** Visible pages in order (PC `visList`): original indices, pending blank pages included, deleted left out. */
@@ -96,7 +97,8 @@ export function buildSavePdfRequest(
     drawings: groupInkForSave(
       edits.drawings.map((d) => d.input),
       (pageIndex) => {
-        const page = model.pages[pageIndex]
+        // a note page added while editing is not in the file: its size is the pending page's
+        const page = model.pages[pageIndex] ?? pendingPageGeometry(edits, pageIndex)
         return page ? [page.width, page.height] : [595, 842]
       },
     ),

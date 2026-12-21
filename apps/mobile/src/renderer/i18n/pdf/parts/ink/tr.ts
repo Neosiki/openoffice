@@ -51,4 +51,6 @@ export const tr = {
   pdfInkDirectSigned:
     'Bu belgede sertifika imzası var, bu yüzden kalem hemen yazmaz. Yazmak için [Düzenle] öğesine dokunun.',
   pdfInkHandHighlighterHint: 'Bu cihazda saklanır',
+  pdfInkSaveSkipped:
+    'Sayfa {pages} üzerindeki el yazısı, metin kutusu veya kenar boşluğu değişikliklerinin bir kısmı kaydedilemedi.',
 } as const satisfies Record<keyof typeof zh, string>

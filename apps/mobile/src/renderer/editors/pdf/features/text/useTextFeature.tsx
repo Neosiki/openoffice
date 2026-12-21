@@ -21,7 +21,9 @@ import { joinBlockLines, spliceBlockText } from '../../../../../../../pdf/src/re
 import type { TextEditInput } from '../../../../../../../pdf/src/shared/ipc'
 import type { SavedFreeTextRead } from '../../../../../../../pdf/src/shared/saved-annots'
 import { useBackLayer } from '../../../../shell/backStack'
+import { documentReadPassword } from '../../edit/readPassword'
 import type { Op, PdfFeatureChrome, PdfFeatureContext, PdfFeaturePage } from '../../edit/types'
+import { takeRedrawNotice } from '../ink/layer/savedInk'
 import type { PdfSelectedText } from '../../view/textSelectionModel'
 import {
   freeTextBoxesOn,
@@ -120,8 +122,6 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   })
   /** Scanned pages already told about, per document. */
   const scannedToldRef = useRef(new Set<number>())
-  /** The "other apps' boxes are redrawn" notice was shown for this document (spec S12). */
-  const redrawToldRef = useRef(false)
 
   // The file's own text boxes, read once per document when the tool first needs them: to pick
   // and change them, and to draw one a pending move took off the page bitmap
@@ -135,7 +135,7 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
       if (!stale) setSavedBoxes({ model, byPage })
     }
     const pages = model.pages.map((_, i) => i)
-    const password = model.encrypted ? (model.password ?? '') : undefined
+    const password = documentReadPassword(model)
     void Promise.resolve()
       .then(() => services.engine().readSavedAnnots(model.originalBytes, pages, password))
       .then((answer) => {
@@ -160,7 +160,6 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
   pageTextRef.current = pageText
   useEffect(() => {
     scannedToldRef.current = new Set()
-    redrawToldRef.current = false
     setDraft(null)
   }, [model, setDraft])
 
@@ -507,10 +506,8 @@ export function useTextFeature(ctx: PdfFeatureContext): PdfFeatureChrome {
         return true
       }
       if (!dispatch(edit.ops)) return false
-      if (edit.redrawsOthers && !redrawToldRef.current) {
-        redrawToldRef.current = true
-        toast(t('pdfInkTextRedrawOthers'))
-      }
+      // counted with the eraser's and the lasso's notice: once per document in all
+      if (edit.redrawsOthers && takeRedrawNotice(services)) toast(t('pdfInkTextRedrawOthers'))
       setDraft(null)
       return true
     },

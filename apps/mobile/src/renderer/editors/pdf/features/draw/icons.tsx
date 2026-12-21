@@ -1,4 +1,4 @@
-// Line icons of the pen menu shapes (shared SvgIcon frame).
+// Line icons of the shapes of the bar's [Shapes] (shared SvgIcon frame).
 import { SvgIcon, type IconProps } from '../../../../components/icons/svgIcon'
 
 export function IconDrawRect(props: IconProps) {

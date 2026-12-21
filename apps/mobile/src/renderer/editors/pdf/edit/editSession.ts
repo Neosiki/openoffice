@@ -247,15 +247,26 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
       unlockProbe,
     })
 
-  const noticeSkipped = (result: PdfSaveResult) => {
-    const skipped = [
+  /** What a save had to leave out, by page (null when nothing): the text and image edits, then
+      the ink tools' changes (rewrites, text boxes, margins, moves: skipped and said, decision 0259) */
+  const skippedNotice = (result: PdfSaveResult): string | null => {
+    const pagesOf = (skipped: readonly { pageIndex: number }[]) =>
+      [...new Set(skipped.map((s) => s.pageIndex + 1))].sort((a, b) => a - b).join(', ')
+    const edits = [
       ...result.skippedTextEdits,
       ...result.skippedTextInserts,
       ...result.skippedImageEdits,
     ]
-    if (skipped.length === 0) return
-    const pages = [...new Set(skipped.map((s) => s.pageIndex + 1))].sort((a, b) => a - b)
-    host.showToast(t('pdfEditSaveSkipped', { pages: pages.join(', ') }))
+    const ink = [
+      ...(result.skippedRewrites ?? []),
+      ...(result.skippedFreeTexts ?? []),
+      ...(result.skippedPageMargins ?? []),
+      ...(result.skippedAnnotMoves ?? []),
+    ]
+    const parts: string[] = []
+    if (edits.length > 0) parts.push(t('pdfEditSaveSkipped', { pages: pagesOf(edits) }))
+    if (ink.length > 0) parts.push(t('pdfInkSaveSkipped', { pages: pagesOf(ink) }))
+    return parts.length > 0 ? parts.join(' ') : null
   }
 
   const reportSaveError = (err: unknown) => {
@@ -357,6 +368,7 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
     store.setLocked(true)
     try {
       let bytes: Uint8Array
+      let skipped: string | null = null
       try {
         if (!hasEdits && annotations === 'keep') {
           // a clean copy is the source bytes (PC `copyOnly`)
@@ -368,7 +380,7 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
             annotations === 'keep' ? request : { ...request, annotations },
           )
           bytes = result.bytes
-          noticeSkipped(result)
+          skipped = skippedNotice(result)
         }
       } catch (err) {
         reportSaveError(err)
@@ -377,7 +389,8 @@ export function createPdfEditSession(options: PdfEditSessionOptions): PdfEditSes
       const session = await writeBytes(doc, bytes, saveAs)
       if (!session) return false
       await reloadAfterWrite(bytes, session, false)
-      host.showToast(t('savedNotice'))
+      // one toast at a time: what the save left out says more than "saved", so it comes last
+      host.showToast(skipped ?? t('savedNotice'))
       await host.refreshHome().catch(() => {})
       return true
     } finally {

@@ -32,6 +32,8 @@ import { setEngineAssetLoader } from '../src/renderer/editors/pdf/engine/assets'
 import { setSharedPdfEngine, type PdfEngine } from '../src/renderer/editors/pdf/engine'
 import { hasIntactSignature } from '../src/renderer/editors/pdf/edit/signatureRisk'
 import { createInThreadPdfEngine } from '../src/renderer/editors/pdf/engine/inThread'
+import type { PdfSaveResult } from '../src/renderer/editors/pdf/engine/core'
+import { recordInkTiming } from '../../pdf/src/renderer/ink/ink-group'
 import { createPdfEditorKind } from '../src/renderer/editors/pdf/kind'
 import type { PdfOpenedDocument } from '../src/renderer/editors/pdf/view/model'
 import { openPdfModel } from '../src/renderer/editors/pdf/view/openPdf'
@@ -211,13 +213,18 @@ function recordingEngine() {
   const inner = createInThreadPdfEngine()
   const requests: SavePdfRequest[] = []
   const applied: SavePdfRequest[] = []
-  const control = { failSave: null as Error | null }
+  const control = {
+    failSave: null as Error | null,
+    /** Skips the save reports on top of what the engine wrote */
+    skips: null as Partial<PdfSaveResult> | null,
+  }
   const engine: PdfEngine = {
     ...inner,
     saveBytes: async (source, request) => {
       requests.push(request)
       if (control.failSave) throw control.failSave
-      return inner.saveBytes(source, request)
+      const result = await inner.saveBytes(source, request)
+      return control.skips ? { ...result, ...control.skips } : result
     },
     applyEdits: async (source, request) => {
       applied.push(request)
@@ -461,6 +468,62 @@ describe('save', () => {
     expect(edit.store.hasEdits()).toBe(true)
     expect(edit.getModel()).toBe(model)
     expect(log.toasts.at(-1)).toBe(translateMobile('ko', 'pdfEditSaveFailed'))
+  })
+
+  it('says which pages lost ink-tool changes, as the last word of the save', async () => {
+    const { doc, edit, log, s } = await startDoc(await textPdf(['Hello', 'World', 'Again']))
+    edit.services.dispatch([rectOp()])
+    recorder.control.skips = {
+      skippedFreeTexts: [{ drawingIndex: 0, pageIndex: 2, reason: 'embed-failed' }],
+      skippedRewrites: [{ replaceKey: 'k', pageIndex: 0, objNum: 9, reason: 'not-found' }],
+      skippedAnnotMoves: [{ moveIndex: 0, pageIndex: 0, objNum: 7, reason: 'not-found' }],
+      skippedPageMargins: [{ marginIndex: 0, pageIndex: 1, reason: 'box-changed' }],
+    } as unknown as Partial<PdfSaveResult>
+    expect(await doc.save!(docState(s), false)).toBe(true)
+    // the notice is not covered by the "saved" toast right after it
+    expect(log.toasts.at(-1)).toBe(translateMobile('ko', 'pdfInkSaveSkipped', { pages: '1, 2, 3' }))
+  })
+
+  it('joins a skipped text edit and skipped ink-tool changes in one notice', async () => {
+    const { doc, edit, log, s } = await startDoc(await textPdf(['Hello', 'World']))
+    edit.services.dispatch([rectOp()])
+    recorder.control.skips = {
+      skippedTextEdits: [{ pageIndex: 1, oldText: 'World', reason: 'not-found' }],
+      skippedAnnotMoves: [{ moveIndex: 0, pageIndex: 0, objNum: 7, reason: 'not-found' }],
+    } as unknown as Partial<PdfSaveResult>
+    expect(await doc.save!(docState(s), false)).toBe(true)
+    const last = log.toasts.at(-1)!
+    expect(last).toContain(translateMobile('ko', 'pdfEditSaveSkipped', { pages: '2' }))
+    expect(last).toContain(translateMobile('ko', 'pdfInkSaveSkipped', { pages: '1' }))
+  })
+
+  it('groups pen strokes on a note page by that page’s own size', () => {
+    // two strokes 60pt apart on a 200 x 200 note page: past 20% of its side, so two annotations
+    // (an A4-sized guess would have joined them)
+    const stroke = (x: number) => ({
+      kind: 'ink' as const,
+      pageIndex: 1,
+      color: [0, 0, 0] as [number, number, number],
+      width: 2,
+      tool: 'ballpoint' as const,
+      paths: [[x, 100, x + 10, 110]],
+    })
+    const a = stroke(20)
+    const b = stroke(90)
+    recordInkTiming(a, 0, 100)
+    recordInkTiming(b, 200, 300)
+    const request = buildSavePdfRequest(
+      {
+        ...emptyEditSnapshot(),
+        blankPages: [{ id: 'p', input: { pageIndex: 1, width: 200, height: 200, paper: 'blank' } }],
+        drawings: [
+          { id: 'a', input: a },
+          { id: 'b', input: b },
+        ],
+      } as never,
+      { pages: [{ width: 400, height: 500 }], encrypted: false, password: null } as never,
+    )
+    expect(request.drawings).toHaveLength(2)
   })
 
   it('blocks edits while a save is writing', async () => {

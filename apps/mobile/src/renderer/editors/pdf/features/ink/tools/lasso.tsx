@@ -116,18 +116,19 @@ function useLasso(ctx: PdfFeatureContext): InkToolChrome {
     setPasteSpot(null)
   })
 
-  /** Runs one action's batch (one undo step) and picks what it left. */
-  const run = (plan: LassoPlan, pageIndex: number) => {
+  /** Runs one action's batch (one undo step) and picks what it left; whether it changed anything. */
+  const run = (plan: LassoPlan, pageIndex: number): boolean => {
     if (plan.refused > 0) services.showToast({ message: t('pdfInkLassoHasReplies'), tone: 'info' })
-    if (plan.ops.length === 0) return
+    if (plan.ops.length === 0) return false
     const result = services.dispatch(plan.ops)
     if (result.failures.length > 0) {
       services.showToast(t('pdfDrawRefused'))
-      return
+      return false
     }
     if (plan.redrawsOthers) layer.noticeRedrawOthers()
     const keys = selectedAfter(plan, result)
     setPicked(keys.length > 0 ? { pageIndex, keys: new Set(keys) } : null)
+    return true
   }
 
   const withSelection = (act: (page: LassoPage, sel: LassoSelection) => void) => () => {
@@ -224,9 +225,9 @@ function useLasso(ctx: PdfFeatureContext): InkToolChrome {
                       services.showToast({ message: t('pdfInkLassoCopied'), tone: 'info' })
                     })}
                     onCut={withSelection((p, s) => {
+                      // the copy is kept only when the things really left the page
                       const cut = planCut(p, s)
-                      lassoClipboard.set(cut.clip)
-                      run(cut.plan, p.pageIndex)
+                      if (run(cut.plan, p.pageIndex)) lassoClipboard.set(cut.clip)
                     })}
                     onPaste={onPaste}
                     onDelete={withSelection((p, s) => run(planDelete(p, s), p.pageIndex))}

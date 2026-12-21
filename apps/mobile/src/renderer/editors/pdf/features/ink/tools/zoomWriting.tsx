@@ -1,13 +1,14 @@
-// Ink tool module "zoomWriting": [Zoom writing] from the pen menu (spec S10, approved layout
-// pictures 09 and 10). The pen menu sets `ctx.ink.zoomWriting`; while it is on in edit mode a box
-// sits on a page and a writing strip under the pages shows that box `zoom` times larger (2.5 at
+// Ink tool module "zoomWriting": the handwriting bar's [Zoom writing] (spec S10, approved layout
+// pictures 09 and 10). The bar's button sets `ctx.ink.zoomWriting`; while it is on in edit mode a
+// box sits on a page and a writing strip under the pages shows that box `zoom` times larger (2.5 at
 // first; the box's corner handle changes it, and the device keeps it). What is written in the strip
 // goes into the box at the page's own size, as a stroke of that page (one undo step each, joined
 // with its neighbours on save like any pen stroke).
 //
 // - Writing past the advance line (80% of the strip) moves the box on when the pen lifts: to the
 //   right by that share, then at the end of the line down one box to where the line started, then
-//   to the next page. [Next] does the same at once.
+//   to the next page in the order shown (an unsaved note page too; a page marked for deletion is
+//   passed). [Next] does the same at once.
 // - A finger drags the box (onto another page too) and its corner handle resizes it.
 // - The strip's bar has the pen slots (three on a phone), the eraser and undo. The eraser and the
 //   pen's side button are the [Eraser] tool's eraser (features/ink/eraser) with its remembered
@@ -25,6 +26,7 @@ import { hiddenAnnotIdsByPage } from '../../../../../../../../pdf/src/renderer/h
 import { useBackLayer } from '../../../../../shell/backStack'
 import { MOBILE_WINDOW_MEDIUM_PX, useViewportLayout } from '../../../../../shell/useViewportLayout'
 import { fingerDrawsWith } from '../../../../shared/penInput'
+import { shownPageSlots } from '../../../edit/shownPages'
 import type { PdfFeatureContext, PdfFeaturePage } from '../../../edit/types'
 import { isStrokeDrawing } from '../../draw/drawGeometry'
 import type { EraserOptions } from '../eraser/erasePlan'
@@ -54,6 +56,8 @@ import {
   zoomLabel,
   zoomSubGeom,
   ZOOM_ADVANCE_RATIO,
+  zoomNextPage,
+  zoomStartPage,
   type ZoomBox,
   type ZoomPlace,
   type ZoomSize,
@@ -124,8 +128,17 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
 
   useBackLayer(open, () => setZoomWriting(false))
 
+  // the pages as shown: unsaved note pages in their place (their geometry comes from pageGeom too)
   const pageCount = model.pages.length
-  const at = place && place.pageIndex < pageCount ? place : null
+  const { blankPages, order, deleted } = edits
+  const shown = useMemo(
+    () =>
+      shownPageSlots({ blankPages, order, deleted }, pageCount)?.order ??
+      Array.from({ length: pageCount }, (_, i) => i),
+    [blankPages, order, deleted, pageCount],
+  )
+  const at =
+    place && shown.includes(place.pageIndex) && !deleted.has(place.pageIndex) ? place : null
   const geom = at ? ctx.pageGeom(at.pageIndex) : null
   const pageSize = geom ? pageViewSize(geom) : null
   const z = strip && pageSize ? clampZoom(zoom, strip, pageSize) : zoom
@@ -135,8 +148,9 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
   const pageGeomOf = ctx.pageGeom
   const viewer = ctx.viewer
   useEffect(() => {
-    if (!open || !strip || at || pageCount === 0) return
-    const current = Math.min(Math.max(viewer?.getCurrentPage() ?? 0, 0), pageCount - 1)
+    if (!open || !strip || at) return
+    const current = zoomStartPage(shown, deleted, viewer?.getCurrentPage() ?? 0)
+    if (current === null) return
     const size = pageViewSize(pageGeomOf(current))
     const zz = clampZoom(zoom, strip, size)
     setPlace(
@@ -147,21 +161,24 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
         visibleTopOf(current, size.height),
       ),
     )
-  }, [open, strip, at, pageCount, viewer, pageGeomOf, zoom])
+  }, [open, strip, at, shown, deleted, viewer, pageGeomOf, zoom])
 
   // the latest state for strokes and drags that outlive a render
-  const latest = useRef({ ctx, box, place: at, strip, zoom: z, pageSize })
+  const latest = useRef({ ctx, box, place: at, strip, zoom: z, pageSize, shown, deleted })
   useLayoutEffect(() => {
-    latest.current = { ctx, box, place: at, strip, zoom: z, pageSize }
+    latest.current = { ctx, box, place: at, strip, zoom: z, pageSize, shown, deleted }
   })
 
   /** The box moves on (spec S10); a new page is brought into view. */
   const advance = useCallback(() => {
     const { ctx: c, box: b, place: p, pageSize: size } = latest.current
     if (!b || !p || !size) return
-    const nextIndex = b.pageIndex + 1
-    const nextPage = nextIndex < c.model.pages.length ? pageViewSize(c.pageGeom(nextIndex)) : null
-    const step = advancePlace(b, p.lineStartX, size, { page: nextPage })
+    const nextIndex = zoomNextPage(latest.current.shown, latest.current.deleted, b.pageIndex)
+    const nextPage = nextIndex !== null ? pageViewSize(c.pageGeom(nextIndex)) : null
+    const step = advancePlace(b, p.lineStartX, size, {
+      page: nextPage,
+      ...(nextIndex !== null ? { pageIndex: nextIndex } : {}),
+    })
     if (step.kind === 'none') return
     setPlace(step.place)
     if (step.kind === 'page' && c.viewer) {
@@ -261,9 +278,11 @@ function useZoomWriting(ctx: PdfFeatureContext): InkToolChrome {
     if (size) setPlace(dragPlace(start, dx, dy, size))
   }
   const onDrop = (clientX: number, clientY: number, gx: number, gy: number) => {
-    const { ctx: c, box: b, strip: s } = latest.current
+    const { ctx: c, box: b, strip: s, shown: list, deleted: gone } = latest.current
     const hit = pageAt(clientX, clientY)
-    if (!hit || !b || !s || hit.index === b.pageIndex || hit.index >= c.model.pages.length) return
+    if (!hit || !b || !s || hit.index === b.pageIndex) return
+    // a note page takes the box too; a page marked for deletion takes no writing
+    if (!list.includes(hit.index) || gone.has(hit.index)) return
     const size = pageViewSize(c.pageGeom(hit.index))
     const scale = hit.rect.width / Math.max(size.width, 1e-6)
     const moved = zoomBox(

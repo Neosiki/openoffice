@@ -50,4 +50,6 @@ export const ja = {
   pdfInkDirectSigned:
     '証明書で署名された文書のため、ペンですぐには書きません。書くには[編集]をタップしてください。',
   pdfInkHandHighlighterHint: 'この端末に記憶されます',
+  pdfInkSaveSkipped:
+    '{pages} ページの手書き・テキストボックス・余白の変更の一部を保存できませんでした。',
 } as const satisfies Record<keyof typeof zh, string>

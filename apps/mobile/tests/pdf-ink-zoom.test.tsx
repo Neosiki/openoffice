@@ -33,6 +33,8 @@ import {
   stripToPdf,
   zoomBox,
   zoomLabel,
+  zoomNextPage,
+  zoomStartPage,
   zoomSubGeom,
   ZOOM_ADVANCE_RATIO,
   ZOOM_DEFAULT,
@@ -135,6 +137,28 @@ describe('zoom model', () => {
     // a last line that does not fit whole is the bottom of the page
     const low: ZoomBox = { ...bottom, y: 700 }
     expect(advancePlace(low, 48, page, { page: null }).place).toMatchObject({ x: 48, y: 736 })
+  })
+
+  it('goes to the page the order shown names, and opens on a page that takes writing', () => {
+    const bottom: ZoomBox = { pageIndex: 2, x: 440, y: 736, w: 160, h: 64 }
+    const step = advancePlace(bottom, 48, page, {
+      page: { width: 500, height: 700 },
+      pageIndex: 7,
+    })
+    expect(step.place.pageIndex).toBe(7)
+    // shown: 0, the note page 4, 1, 2, 3; page 2 is marked for deletion
+    const shown = [0, 4, 1, 2, 3]
+    const deleted = new Set([2])
+    expect(zoomNextPage(shown, deleted, 0)).toBe(4)
+    expect(zoomNextPage(shown, deleted, 4)).toBe(1)
+    expect(zoomNextPage(shown, deleted, 1)).toBe(3)
+    expect(zoomNextPage(shown, deleted, 3)).toBeNull()
+    expect(zoomNextPage(shown, deleted, 9)).toBeNull()
+    // the note page in view is where the box opens; a deleted one gives the next shown page
+    expect(zoomStartPage(shown, deleted, 4)).toBe(4)
+    expect(zoomStartPage(shown, deleted, 2)).toBe(3)
+    expect(zoomStartPage([0, 1], new Set([1]), 1)).toBe(0)
+    expect(zoomStartPage([0], new Set([0]), 0)).toBeNull()
   })
 
   it('says when a stroke reaches past the advance line', () => {
@@ -527,6 +551,33 @@ describe('zoom writing strip', () => {
     expect(next.pageIndex).toBe(1)
     expect(next.x).toBeCloseTo(start.x, 6)
     expect(next.y).toBeCloseTo(500 * 0.06, 6)
+  })
+
+  it('goes on in the shown order: to an unsaved note page, past a page marked for deletion', async () => {
+    const { doc, edit } = await startDoc(3)
+    // a note page after page 0 (shown 0, 3, 1, 2), and page 1 marked for deletion
+    const plan = edit.services.dispatch([
+      { op: 'insertBlankPage', after: 0, pageIndex: 3, width: 300, height: 400 },
+      { op: 'deletePage', pageIndex: 1 },
+    ] as never)
+    expect(plan.failures).toEqual([])
+    mountWorkspace(doc)
+    openZoom()
+    await settle()
+    const start = boxNow()
+    expect(start.pageIndex).toBe(0)
+    for (let i = 0; i < 40 && boxNow().pageIndex === 0; i++) click('pdf-ink-zoom-next')
+    const onNote = boxNow()
+    expect(onNote.pageIndex).toBe(3)
+    // placed on the note page by its own size (300 x 400)
+    expect(onNote.y).toBeCloseTo(400 * 0.06, 6)
+    expect(onNote.x + onNote.w).toBeLessThanOrEqual(300 + 1e-6)
+    // written on there as a stroke of that page
+    line(stripWrite(), 1, 'pen', [40, 80], [120, 80])
+    expect(inks(edit).at(-1)!.pageIndex).toBe(3)
+    for (let i = 0; i < 40 && boxNow().pageIndex === 3; i++) click('pdf-ink-zoom-next')
+    // page 1 goes away on save: the box skips it
+    expect(boxNow().pageIndex).toBe(2)
   })
 
   it('drags the box with a finger and resizes it by its corner, kept on this device', async () => {

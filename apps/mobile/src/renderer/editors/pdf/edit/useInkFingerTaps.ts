@@ -1,6 +1,7 @@
-// Two fingers tapped together undo and three redo (spec S9) while a document is being edited and
-// the pen menu's switch is on. The taps count on the pages and in the zoom writing strip; the
-// recognizer (editors/shared/penInput.ts) leaves zooms, scrolls and a pen on the page alone.
+// Two fingers tapped together undo and three redo (decision 0259) while a document is being
+// edited and the pen menu's switch is on. The taps count on the pages and in the zoom writing
+// strip; the recognizer (editors/shared/penInput.ts) leaves zooms, scrolls and a pen on the page
+// alone.
 import { useEffect } from 'react'
 import { attachFingerTapGestures, type PenInputRouter } from '../../shared/penInput'
 import type { PdfEditServices } from './types'

@@ -107,6 +107,8 @@ export function usePenDirectWrite(input: PenDirectInput): PenDirectChrome {
       startWriting() {
         const { enterEdit, setActiveTool, ink } = latest.current
         const tool = penDirectTool(ink.lastTool)
+        // a pen from view mode writes strokes: a shape left picked would take the first one
+        ink.setShape(null)
         enterEdit()
         setActiveTool(tool)
         return tool

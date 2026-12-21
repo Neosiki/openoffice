@@ -4,6 +4,7 @@
 // deletes need. A save reloads the document (a new model), which starts a new read.
 import { loadSavedAnnots } from '../../../../../../../../pdf/src/renderer/annotation-catalog'
 import type { SavedPageAnnots } from '../../../../../../../../pdf/src/shared/saved-annots'
+import { documentReadPassword } from '../../../edit/readPassword'
 import type { PdfEditServices } from '../../../edit/types'
 import type { PdfOpenedDocument } from '../../../view'
 import type { PageMarginFacts } from './marginPlan'
@@ -24,11 +25,7 @@ export function loadSavedMargins(
     const pages = model.pages.map((_, i) => i)
     read = services
       .engine()
-      .readSavedAnnots(
-        model.originalBytes,
-        pages,
-        model.encrypted ? (model.password ?? '') : undefined,
-      )
+      .readSavedAnnots(model.originalBytes, pages, documentReadPassword(model))
       .then((list) => {
         const byPage = new Map(list.map((p) => [p.pageIndex, p]))
         known.set(model, byPage)

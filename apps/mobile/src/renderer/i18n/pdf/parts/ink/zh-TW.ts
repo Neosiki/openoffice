@@ -49,4 +49,5 @@ export const zhTW = {
   pdfInkDirectHintOk: '知道了',
   pdfInkDirectSigned: '這是以憑證簽署的文件，筆不會直接書寫。要書寫，請點按[編輯]。',
   pdfInkHandHighlighterHint: '會記在這部裝置上',
+  pdfInkSaveSkipped: '第 {pages} 頁的部分筆跡、文字方塊或頁邊距變更無法儲存。',
 } as const satisfies Record<keyof typeof zh, string>
