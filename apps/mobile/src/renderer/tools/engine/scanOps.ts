@@ -12,9 +12,24 @@ import {
   readImageInfo,
   type ImageInfo,
   type ImageRotation,
+  type PdfToolPaper,
 } from '@genoffice/pdf-ops'
 
-export type { ImageInfo, ImageRotation }
+export type { ImageInfo, ImageRotation, PdfToolPaper }
+
+/** PDF paper choices for Document Scan (spec section 6.5). */
+export type ScanPdfPaper = 'image' | PdfToolPaper
+
+/** Ordered paper options offered in scan output settings. */
+export const SCAN_PDF_PAPERS: readonly ScanPdfPaper[] = [
+  'image',
+  'A4',
+  'A3',
+  'A5',
+  'B5',
+  'Letter',
+  'Legal',
+]
 
 export interface PageImagePlacement {
   readonly pageW: number
@@ -25,28 +40,46 @@ export interface PageImagePlacement {
   readonly boxH: number
 }
 
-const SCAN_PAPER = PAPER_POINTS.A4
 const SCAN_MARGIN_PT = MARGIN_POINTS.none
+/** Matches `packages/pdf-ops/src/images.ts` (96 dpi = 0.75 pt/px, max 14,400 pt). */
+const PT_PER_PX = 0.75
+const MAX_PAGE_PT = 14_400
 
 export function readScanImageInfo(bytes: Uint8Array): ImageInfo | null {
   return readImageInfo(bytes)
 }
 
+function paperPointsFor(paper: ScanPdfPaper): { w: number; h: number } | null {
+  if (paper === 'image') return null
+  return PAPER_POINTS[paper]
+}
+
 /**
- * Computes the exact A4 page size and centered image box that `@genoffice/pdf-ops`
- * `imagesToPdfFrom` produces for `paper: PAPER_POINTS.A4, marginPt: 0, orientation: 'auto'`.
+ * Computes the exact PDF page size and centered image box that `@genoffice/pdf-ops`
+ * `imagesToPdfFrom` produces for the selected paper (or image size when `paper === 'image'`),
+ * zero margin, and `orientation: 'auto'`.
  */
-export function computeA4ImagePlacement(
+export function computeScanImagePlacement(
   info: ImageInfo,
   extraRotation: ImageRotation,
+  paper: ScanPdfPaper = 'A4',
 ): PageImagePlacement {
   const effectiveOrientation = composeRotationWithExif(info.orientation, extraRotation)
   const quarter = effectiveOrientation >= 5
   const shownW = quarter ? info.height : info.width
   const shownH = quarter ? info.width : info.height
+  const paperPts = paperPointsFor(paper)
+
+  if (!paperPts) {
+    const scale = Math.min(PT_PER_PX, MAX_PAGE_PT / shownW, MAX_PAGE_PT / shownH)
+    const pageW = shownW * scale
+    const pageH = shownH * scale
+    return { pageW, pageH, boxX: 0, boxY: 0, boxW: pageW, boxH: pageH }
+  }
+
   const useLandscape = shownW > shownH
-  const pageW = useLandscape ? SCAN_PAPER.h : SCAN_PAPER.w
-  const pageH = useLandscape ? SCAN_PAPER.w : SCAN_PAPER.h
+  const pageW = useLandscape ? paperPts.h : paperPts.w
+  const pageH = useLandscape ? paperPts.w : paperPts.h
   const margin = Math.max(0, Math.min(SCAN_MARGIN_PT, pageW / 4, pageH / 4))
   const roomW = pageW - margin * 2
   const roomH = pageH - margin * 2
@@ -58,13 +91,25 @@ export function computeA4ImagePlacement(
   return { pageW, pageH, boxX, boxY, boxW, boxH }
 }
 
-/** Streams JPEG/PNG pages into an A4-fit, zero-margin PDF identical to PC `imagesToPdfBytes`. */
+/**
+ * Computes the exact A4 page size and centered image box that `@genoffice/pdf-ops`
+ * `imagesToPdfFrom` produces for `paper: PAPER_POINTS.A4, marginPt: 0, orientation: 'auto'`.
+ */
+export function computeA4ImagePlacement(
+  info: ImageInfo,
+  extraRotation: ImageRotation,
+): PageImagePlacement {
+  return computeScanImagePlacement(info, extraRotation, 'A4')
+}
+
+/** Streams JPEG/PNG pages into a zero-margin PDF identical to PC `imagesToPdfBytes`. */
 export function buildScanImagePdf(
   images: AsyncIterable<Uint8Array>,
   rotations: readonly ImageRotation[],
+  paper: ScanPdfPaper = 'A4',
 ): Promise<Uint8Array> {
   return imagesToPdfFrom(images, {
-    paper: SCAN_PAPER,
+    paper: paperPointsFor(paper),
     marginPt: SCAN_MARGIN_PT,
     orientation: 'auto',
     rotations,

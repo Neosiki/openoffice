@@ -17,7 +17,25 @@ const IDLE: MobileAiRunState = { running: false, queued: 0 }
 
 let state: MobileAiRunState = IDLE
 let stopper: (() => void) | null = null
+let pendingPanelOpenOnNextDoc = false
 const listeners = new Set<() => void>()
+
+/** Requests opening the AI panel once when the next document opens (e.g. scan [Ask AI]). */
+export function requestMobileAiPanelOnNextDocument(): void {
+  pendingPanelOpenOnNextDoc = true
+}
+
+/** Clears any pending next-document AI panel open request (e.g. when opening fails or cancels). */
+export function clearMobileAiPanelRequest(): void {
+  pendingPanelOpenOnNextDoc = false
+}
+
+/** Consumes and returns whether a one-shot next-document AI panel open request was pending. */
+export function consumeMobileAiPanelRequest(): boolean {
+  if (!pendingPanelOpenOnNextDoc) return false
+  pendingPanelOpenOnNextDoc = false
+  return true
+}
 
 /** The current state (the same object until it changes, for useSyncExternalStore). */
 export function mobileAiRunState(): MobileAiRunState {
