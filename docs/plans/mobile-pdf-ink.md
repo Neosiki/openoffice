@@ -34,5 +34,5 @@
 **코드 자리.**
 
 - 숨길 목록: `apps/pdf/src/renderer/hidden-annots.ts`의 `hiddenAnnotIdsByPage(snapshot)`. 편집 상태의 지우기 전부(글자 표시·메모·저장된 그리기, 다시 쓰기는 열쇠 달린 지우기)와 제자리 옮기기에서 쪽마다 PDF.js id 목록을 만든다.
-- 그리기: 모바일 `view/PdfPageCanvas.tsx`와 PC `PdfPage.tsx`가 `hiddenAnnotIds`를 받는다. 모바일은 `usePdfEditChrome`이 목록을 만들어 보기 화면에 넘긴다. 그래서 지울 예정인 저장된 글자 표시가 점선 테두리로 남던 문제(결정 0229 findings)도 함께 없어졌다. PC는 받는 자리만 있고, 지금은 지우기 미리보기(PDFium 그림)가 숨김을 맡는다.
+- 그리기: 모바일 `view/PdfPageCanvas.tsx`와 PC `PdfPage.tsx`가 `hiddenAnnotIds`를 받는다. 모바일은 `usePdfEditChrome`이 목록을 만들어 보기 화면에 넘긴다. 그래서 지울 예정인 저장된 글자 표시가 점선 테두리로 남던 문제(결정 0229 findings)도 함께 없어졌다. PC도 `App.tsx`가 쪽마다 목록을 넘겨, 지우개로 지우거나 다시 쓴 저장된 필기가 PDFium 미리보기를 기다리지 않고 곧바로 쪽 그림에서 빠진다(같은 획이 두 번 보이지 않음).
 - 저장된 주석 읽기: `apps/pdf/src/main/read-editable-annots.ts`(`readEditableAnnots`), 모양은 `apps/pdf/src/shared/saved-annots.ts`. PC는 `pdf:saved-annots` 채널, 모바일은 엔진 워커의 `readSavedAnnots` 연산으로 부른다.
