@@ -91,7 +91,23 @@ private final class BookCameraPillButton: UIControl {
 
     override var isHighlighted: Bool {
         didSet {
-            alpha = isHighlighted ? 0.72 : 1.0
+            updateAlpha()
+        }
+    }
+
+    override var isEnabled: Bool {
+        didSet {
+            updateAlpha()
+        }
+    }
+
+    private func updateAlpha() {
+        if !isEnabled {
+            alpha = 0.5
+        } else if isHighlighted {
+            alpha = 0.72
+        } else {
+            alpha = 1.0
         }
     }
 
@@ -143,9 +159,10 @@ internal final class BookCameraViewController: UIViewController,
         let slot: BookCameraCaptureSlot
         let settings: BookCameraSettingsState
         let liveSnapshot: BookCameraLivePreviewResult?
+        let trigger: CaptureTrigger
     }
 
-    private static let analysisMinIntervalMs: Int64 = 140
+    private static let analysisMinIntervalMs: Int64 = BookCameraTuning.analysisMinIntervalMs
 
     private let incomingDir: URL
     private let captureWriter: BookCameraAtomicCaptureWriter
@@ -170,11 +187,14 @@ internal final class BookCameraViewController: UIViewController,
     private var isCapturing: Bool = false
     private var storageBlocked: Bool = false
     private var isClosing: Bool = false
+    private var pendingCompletionOutcome: BookCameraCompletion?
     private var lastFrameStateJson: String?
     private var latestLiveDetection: BookCameraLivePreviewResult?
     private var lastAnalysisMs: Int64 = 0
     private var lastFingerprintJson: String?
     private var inFlightCaptures: [Int64: CaptureContext] = [:]
+    private var currentPreviewAngleDeg: Int = 90
+    private var currentCaptureAngleDeg: Int = 90
 
     private let pageTurnTrigger = BookCameraPageTurnTrigger()
     private let captureHaptic = UIImpactFeedbackGenerator(style: .medium)
@@ -185,6 +205,11 @@ internal final class BookCameraViewController: UIViewController,
     private var videoDevice: AVCaptureDevice?
     private var sessionConfigured: Bool = false
     private var previewLayer: AVCaptureVideoPreviewLayer?
+    private var rotationCoordinator: AnyObject?
+    private var previewRotationObservation: NSKeyValueObservation?
+    private var captureRotationObservation: NSKeyValueObservation?
+    private var lastValidDeviceOrientation: AVCaptureVideoOrientation?
+    private var generatingDeviceOrientation: Bool = false
 
     private var intervalTimer: Timer?
     private var intervalRunning: Bool = false
@@ -256,6 +281,7 @@ internal final class BookCameraViewController: UIViewController,
         self.captureWriter = BookCameraAtomicCaptureWriter(incomingDir: incomingDir)
         let loaded = BookCameraPrefs.load(fallback: initialSettings)
         self.settings = loaded
+        self.capturedCount = self.captureWriter.countCompletedShots()
         self.intervalRemainingSec = loaded.intervalSec
         self.onComplete = onComplete
         super.init(nibName: nil, bundle: nil)
@@ -267,8 +293,13 @@ internal final class BookCameraViewController: UIViewController,
     }
 
     deinit {
+        previewRotationObservation?.invalidate()
+        captureRotationObservation?.invalidate()
         NotificationCenter.default.removeObserver(self)
         intervalTimer?.invalidate()
+        if generatingDeviceOrientation {
+            UIDevice.current.endGeneratingDeviceOrientationNotifications()
+        }
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
@@ -291,15 +322,23 @@ internal final class BookCameraViewController: UIViewController,
         super.viewWillAppear(animated)
         previousIdleTimerDisabled = UIApplication.shared.isIdleTimerDisabled
         UIApplication.shared.isIdleTimerDisabled = true
+        if !generatingDeviceOrientation {
+            UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+            generatingDeviceOrientation = true
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled
+        if generatingDeviceOrientation {
+            UIDevice.current.endGeneratingDeviceOrientationNotifications()
+            generatingDeviceOrientation = false
+        }
         if intervalRunning && !intervalPaused {
             pauseIntervalCapture()
         }
-        setTorchEnabled(false)
+        setTorchEnabled(false, syncUi: false)
     }
 
     override func viewDidLayoutSubviews() {
@@ -345,13 +384,23 @@ internal final class BookCameraViewController: UIViewController,
             name: UIApplication.didBecomeActiveNotification,
             object: nil
         )
+        nc.addObserver(
+            self,
+            selector: #selector(handleDeviceOrientationDidChange),
+            name: UIDevice.orientationDidChangeNotification,
+            object: nil
+        )
+    }
+
+    @objc private func handleDeviceOrientationDidChange() {
+        updateVideoOrientations()
     }
 
     @objc private func handleWillResignActive() {
         if intervalRunning && !intervalPaused {
             pauseIntervalCapture()
         }
-        setTorchEnabled(false)
+        setTorchEnabled(false, syncUi: false)
     }
 
     @objc private func handleDidBecomeActive() {
@@ -359,6 +408,8 @@ internal final class BookCameraViewController: UIViewController,
             AVCaptureDevice.authorizationStatus(for: .video) == .authorized
         {
             showCameraUiAndStart()
+        } else if !showingPermissionDenied {
+            syncTorchOnResume()
         }
     }
 
@@ -957,8 +1008,9 @@ internal final class BookCameraViewController: UIViewController,
             if !self.captureSession.isRunning {
                 self.captureSession.startRunning()
             }
-            self.applyFlashToDevice()
+            self.applyFlashToDevice(syncUi: true)
             DispatchQueue.main.async {
+                self.installRotationCoordinatorIfAvailable()
                 self.updateVideoOrientations()
             }
         }
@@ -967,7 +1019,7 @@ internal final class BookCameraViewController: UIViewController,
     private func stopSession() {
         sessionQueue.async { [weak self] in
             guard let self else { return }
-            self.setTorchOnSessionQueue(false)
+            self.setTorchOnSessionQueue(false, syncUi: false)
             if self.captureSession.isRunning {
                 self.captureSession.stopRunning()
             }
@@ -1018,10 +1070,10 @@ internal final class BookCameraViewController: UIViewController,
         }
         captureSession.addOutput(photoOutput)
         if #available(iOS 16.0, *) {
-            if let bestDim = device.activeFormat.supportedMaxPhotoDimensions.max(by: {
-                Int64($0.width) * Int64($0.height) < Int64($1.width) * Int64($1.height)
-            }) {
-                photoOutput.maxPhotoDimensions = bestDim
+            if let cappedDim = BookCameraTuning.selectMaxPhotoDimensions(
+                from: device.activeFormat.supportedMaxPhotoDimensions
+            ) {
+                photoOutput.maxPhotoDimensions = cappedDim
             }
         } else {
             photoOutput.isHighResolutionCaptureEnabled = true
@@ -1041,7 +1093,34 @@ internal final class BookCameraViewController: UIViewController,
         return true
     }
 
-    private func currentVideoOrientation() -> AVCaptureVideoOrientation {
+    private func installRotationCoordinatorIfAvailable() {
+        if #available(iOS 17.0, *) {
+            guard rotationCoordinator == nil, let device = videoDevice else { return }
+            let coordinator = AVCaptureDevice.RotationCoordinator(
+                device: device,
+                previewLayer: previewLayer
+            )
+            rotationCoordinator = coordinator
+            previewRotationObservation = coordinator.observe(
+                \.videoRotationAngleForHorizonLevelPreview,
+                options: [.new]
+            ) { [weak self] _, _ in
+                DispatchQueue.main.async {
+                    self?.updateVideoOrientations()
+                }
+            }
+            captureRotationObservation = coordinator.observe(
+                \.videoRotationAngleForHorizonLevelCapture,
+                options: [.new]
+            ) { [weak self] _, _ in
+                DispatchQueue.main.async {
+                    self?.updateVideoOrientations()
+                }
+            }
+        }
+    }
+
+    private func currentInterfaceVideoOrientation() -> AVCaptureVideoOrientation {
         let interfaceOrientation = view.window?.windowScene?.interfaceOrientation ?? .portrait
         switch interfaceOrientation {
         case .landscapeLeft:
@@ -1055,53 +1134,196 @@ internal final class BookCameraViewController: UIViewController,
         }
     }
 
-    private func updateVideoOrientations() {
-        let orientation = currentVideoOrientation()
-        if let previewConn = previewLayer?.connection, previewConn.isVideoOrientationSupported {
-            previewConn.videoOrientation = orientation
+    /// Resolves capture orientation from the physical device orientation so landscape book shots
+    /// stay upright even when Portrait Orientation Lock is enabled (iOS 15-16 fallback).
+    private func resolveDeviceCaptureOrientation(
+        fallback: AVCaptureVideoOrientation
+    ) -> AVCaptureVideoOrientation {
+        switch UIDevice.current.orientation {
+        case .portrait:
+            lastValidDeviceOrientation = .portrait
+            return .portrait
+        case .portraitUpsideDown:
+            lastValidDeviceOrientation = .portraitUpsideDown
+            return .portraitUpsideDown
+        case .landscapeLeft:
+            // UIDeviceOrientation.landscapeLeft (top pointing left) maps to landscapeRight video.
+            lastValidDeviceOrientation = .landscapeRight
+            return .landscapeRight
+        case .landscapeRight:
+            // UIDeviceOrientation.landscapeRight (top pointing right) maps to landscapeLeft video.
+            lastValidDeviceOrientation = .landscapeLeft
+            return .landscapeLeft
+        default:
+            // Preserve the last non-flat orientation when aiming straight down at a flat book.
+            return lastValidDeviceOrientation ?? fallback
         }
+    }
+
+    private static func videoOrientationToDegrees(_ orientation: AVCaptureVideoOrientation) -> Int {
+        switch orientation {
+        case .landscapeRight:
+            return 0
+        case .portrait:
+            return 90
+        case .landscapeLeft:
+            return 180
+        case .portraitUpsideDown:
+            return 270
+        @unknown default:
+            return 90
+        }
+    }
+
+    private func updateVideoOrientations() {
+        if #available(iOS 17.0, *),
+           let coordinator = rotationCoordinator as? AVCaptureDevice.RotationCoordinator
+        {
+            let previewAngle = coordinator.videoRotationAngleForHorizonLevelPreview
+            let captureAngle = coordinator.videoRotationAngleForHorizonLevelCapture
+
+            if let previewConn = previewLayer?.connection,
+               previewConn.isVideoRotationAngleSupported(previewAngle)
+            {
+                previewConn.videoRotationAngle = previewAngle
+            }
+
+            let previewDeg = Int(previewAngle.rounded())
+            let captureDeg = Int(captureAngle.rounded())
+            stateLock.lock()
+            let angleChanged =
+                currentPreviewAngleDeg != previewDeg || currentCaptureAngleDeg != captureDeg
+            currentPreviewAngleDeg = previewDeg
+            currentCaptureAngleDeg = captureDeg
+            if angleChanged {
+                lastFrameStateJson = nil
+            }
+            stateLock.unlock()
+
+            if angleChanged {
+                overlayView.clearDetection()
+            }
+
+            sessionQueue.async { [weak self] in
+                guard let self else { return }
+                if let videoConn = self.videoDataOutput.connection(with: .video),
+                   videoConn.isVideoRotationAngleSupported(captureAngle)
+                {
+                    videoConn.videoRotationAngle = captureAngle
+                }
+                if let photoConn = self.photoOutput.connection(with: .video),
+                   photoConn.isVideoRotationAngleSupported(captureAngle)
+                {
+                    photoConn.videoRotationAngle = captureAngle
+                }
+            }
+            return
+        }
+
+        let previewOrientation = currentInterfaceVideoOrientation()
+        let captureOrientation = resolveDeviceCaptureOrientation(fallback: previewOrientation)
+
+        if let previewConn = previewLayer?.connection, previewConn.isVideoOrientationSupported {
+            previewConn.videoOrientation = previewOrientation
+        }
+
+        let previewDeg = Self.videoOrientationToDegrees(previewOrientation)
+        let captureDeg = Self.videoOrientationToDegrees(captureOrientation)
+        stateLock.lock()
+        let angleChanged =
+            currentPreviewAngleDeg != previewDeg || currentCaptureAngleDeg != captureDeg
+        currentPreviewAngleDeg = previewDeg
+        currentCaptureAngleDeg = captureDeg
+        if angleChanged {
+            lastFrameStateJson = nil
+        }
+        stateLock.unlock()
+
+        if angleChanged {
+            overlayView.clearDetection()
+        }
+
         sessionQueue.async { [weak self] in
             guard let self else { return }
             if let videoConn = self.videoDataOutput.connection(with: .video),
                videoConn.isVideoOrientationSupported
             {
-                videoConn.videoOrientation = orientation
+                videoConn.videoOrientation = captureOrientation
             }
             if let photoConn = self.photoOutput.connection(with: .video),
                photoConn.isVideoOrientationSupported
             {
-                photoConn.videoOrientation = orientation
+                photoConn.videoOrientation = captureOrientation
             }
         }
     }
 
-    private func applyFlashToCamera() {
+    private func syncTorchOnResume() {
         sessionQueue.async { [weak self] in
-            self?.applyFlashToDevice()
+            guard let self, self.sessionConfigured else { return }
+            self.applyFlashToDevice(syncUi: true)
         }
     }
 
-    private func applyFlashToDevice() {
+    private func applyFlashToCamera(syncUi: Bool = true) {
+        sessionQueue.async { [weak self] in
+            self?.applyFlashToDevice(syncUi: syncUi)
+        }
+    }
+
+    private func applyFlashToDevice(syncUi: Bool = true) {
         let flashOn = readSettings().flash
-        setTorchOnSessionQueue(flashOn)
+        setTorchOnSessionQueue(flashOn, syncUi: syncUi)
     }
 
-    private func setTorchEnabled(_ enabled: Bool) {
+    private func setTorchEnabled(_ enabled: Bool, syncUi: Bool = false) {
         sessionQueue.async { [weak self] in
-            self?.setTorchOnSessionQueue(enabled)
+            self?.setTorchOnSessionQueue(enabled, syncUi: syncUi)
         }
     }
 
-    private func setTorchOnSessionQueue(_ enabled: Bool) {
-        guard let device = videoDevice, device.hasTorch else { return }
+    private func setTorchOnSessionQueue(_ enabled: Bool, syncUi: Bool) {
+        guard let device = videoDevice else {
+            if syncUi && enabled {
+                syncFlashStateToActual(false)
+            }
+            return
+        }
+        guard device.hasTorch else {
+            if syncUi && enabled {
+                syncFlashStateToActual(false)
+            }
+            return
+        }
         let mode: AVCaptureDevice.TorchMode = enabled ? .on : .off
-        guard device.isTorchModeSupported(mode) else { return }
-        do {
-            try device.lockForConfiguration()
-            device.torchMode = mode
-            device.unlockForConfiguration()
-        } catch {
-            // Ignore torch toggle failures on devices without torch control.
+        if device.isTorchModeSupported(mode) {
+            do {
+                try device.lockForConfiguration()
+                device.torchMode = mode
+                device.unlockForConfiguration()
+            } catch {
+                // Ignore torch toggle failures on devices without torch control.
+            }
+        }
+        if syncUi {
+            let actualOn = device.hasTorch && device.torchMode == .on
+            syncFlashStateToActual(actualOn)
+        }
+    }
+
+    private func syncFlashStateToActual(_ actualOn: Bool) {
+        var changed = false
+        stateLock.lock()
+        if settings.flash != actualOn {
+            settings.flash = actualOn
+            changed = true
+        }
+        stateLock.unlock()
+        if changed {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.readIsClosing() else { return }
+                self.refreshSettingChips()
+            }
         }
     }
 
@@ -1124,7 +1346,11 @@ internal final class BookCameraViewController: UIViewController,
         let prevStateJson = lastFrameStateJson
         let blocked = storageBlocked
         let busy = isCapturing
+        let previewDeg = currentPreviewAngleDeg
+        let captureDeg = currentCaptureAngleDeg
         stateLock.unlock()
+
+        let cwDelta = ((previewDeg - captureDeg) % 360 + 360) % 360
 
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer),
               let rgb = BookCameraPixelBufferConverter.toRgbFrame(pixelBuffer: pixelBuffer)
@@ -1169,7 +1395,8 @@ internal final class BookCameraViewController: UIViewController,
                 detectedSpine: det.spine,
                 ready: det.guidance == "ready",
                 frameWidth: rgb.width,
-                frameHeight: rgb.height
+                frameHeight: rgb.height,
+                rotationDeltaDegrees: cwDelta
             )
             self.updateGuidanceUi()
             if shouldAutoCapture {
@@ -1186,7 +1413,7 @@ internal final class BookCameraViewController: UIViewController,
         }
 
         stateLock.lock()
-        if isCapturing || storageBlocked {
+        if isCapturing || storageBlocked || isClosing {
             stateLock.unlock()
             return
         }
@@ -1220,11 +1447,13 @@ internal final class BookCameraViewController: UIViewController,
         let context = CaptureContext(
             slot: slot,
             settings: currentSettings,
-            liveSnapshot: liveSnapshot
+            liveSnapshot: liveSnapshot,
+            trigger: trigger
         )
 
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            self.refreshTopBar()
             self.captureHaptic.impactOccurred()
             self.captureHaptic.prepare()
             self.overlayView.triggerCaptureFlash()
@@ -1236,6 +1465,29 @@ internal final class BookCameraViewController: UIViewController,
                 self.captureWriter.cleanupTemp(slot)
                 self.releaseCapturingFlag()
                 return
+            }
+
+            if let photoConn = self.photoOutput.connection(with: .video) {
+                if #available(iOS 17.0, *),
+                   let coordinator = self.rotationCoordinator as? AVCaptureDevice.RotationCoordinator
+                {
+                    let captureAngle = coordinator.videoRotationAngleForHorizonLevelCapture
+                    if photoConn.isVideoRotationAngleSupported(captureAngle) {
+                        photoConn.videoRotationAngle = captureAngle
+                    }
+                } else if photoConn.isVideoOrientationSupported {
+                    self.stateLock.lock()
+                    let deg = self.currentCaptureAngleDeg
+                    self.stateLock.unlock()
+                    let orientation: AVCaptureVideoOrientation
+                    switch deg {
+                    case 0: orientation = .landscapeRight
+                    case 180: orientation = .landscapeLeft
+                    case 270: orientation = .portraitUpsideDown
+                    default: orientation = .portrait
+                    }
+                    photoConn.videoOrientation = orientation
+                }
             }
 
             let photoSettings: AVCapturePhotoSettings
@@ -1301,29 +1553,40 @@ internal final class BookCameraViewController: UIViewController,
                 return
             }
 
+            // Decode once into a downscaled upright RGB frame for both auto-layout and duplicate
+            // checks instead of decoding the full-resolution JPEG twice.
+            let analysisRgb = BookCameraImageDecoder.decodeDownscaledUprightRgb(jpegData: jpegData)
+
             // Resolve auto layout into concrete "single" or "spread" per spec sections 3 & 5.
             let (resolvedLayout, splitLine) = self.resolveLayoutForCapture(
-                jpegData: jpegData,
+                analysisRgb: analysisRgb,
                 selectedLayout: context.settings.layout,
                 liveDetection: context.liveSnapshot
             )
 
-            // Duplicate detection applies to page-turn & interval modes (spec section 11).
-            let currentFpJson = BookCameraEngineJson.parseFingerprintDataJson(
-                ScanEngineBridge.pageFingerprintEncoded(imageBytes: jpegData)
-            )
+            // Duplicate badge applies only when this shot was triggered automatically
+            // (page-turn auto or interval auto), not on manual shutter/tap/volume shots.
+            let currentFpJson: String?
+            if let analysisRgb {
+                currentFpJson = BookCameraEngineJson.parseFingerprintDataJson(
+                    ScanEngineBridge.pageFingerprintRgb(
+                        rgb: analysisRgb.data,
+                        width: UInt32(analysisRgb.width),
+                        height: UInt32(analysisRgb.height)
+                    )
+                )
+            } else {
+                currentFpJson = nil
+            }
             self.stateLock.lock()
             let prevFpJson = self.lastFingerprintJson
-            if let currentFpJson {
-                self.lastFingerprintJson = currentFpJson
-            }
             self.stateLock.unlock()
 
-            let checkDuplicate =
-                context.settings.captureMode == BookCameraSettingsState.modePageTurn
-                || context.settings.captureMode == BookCameraSettingsState.modeInterval
+            let isAutoTrigger =
+                context.trigger == .autoPageTurn
+                || context.trigger == .autoInterval
             let possibleDuplicate: Bool
-            if checkDuplicate, let prevFpJson, let currentFpJson {
+            if isAutoTrigger, let prevFpJson, let currentFpJson {
                 possibleDuplicate = BookCameraEngineJson.parseIsPossibleDuplicate(
                     ScanEngineBridge.comparePageFingerprints(
                         aJson: prevFpJson,
@@ -1346,8 +1609,12 @@ internal final class BookCameraViewController: UIViewController,
             }
 
             if self.captureWriter.commit(slot: context.slot, sidecarMetaJson: metaJson) {
+                let committedCount = self.captureWriter.countCompletedShots()
                 self.stateLock.lock()
-                self.capturedCount += 1
+                if let currentFpJson {
+                    self.lastFingerprintJson = currentFpJson
+                }
+                self.capturedCount = committedCount
                 self.stateLock.unlock()
 
                 DispatchQueue.main.async { [weak self] in
@@ -1375,7 +1642,7 @@ internal final class BookCameraViewController: UIViewController,
     }
 
     private func resolveLayoutForCapture(
-        jpegData: Data,
+        analysisRgb: BookCameraRgbFrame?,
         selectedLayout: String,
         liveDetection: BookCameraLivePreviewResult?
     ) -> (String, BookCameraNormalizedSpine?) {
@@ -1385,9 +1652,15 @@ internal final class BookCameraViewController: UIViewController,
         case BookCameraSettingsState.layoutSpread:
             return (BookCameraSettingsState.layoutSpread, liveDetection?.spine)
         default:
-            if let classified = BookCameraEngineJson.parseClassifyLayout(
-                ScanEngineBridge.classifyPageLayoutEncoded(imageBytes: jpegData)
-            ) {
+            if let analysisRgb,
+               let classified = BookCameraEngineJson.parseClassifyLayout(
+                   ScanEngineBridge.classifyPageLayoutRgb(
+                       rgb: analysisRgb.data,
+                       width: UInt32(analysisRgb.width),
+                       height: UInt32(analysisRgb.height)
+                   )
+               )
+            {
                 return (classified.layout, classified.spine)
             }
             let fallbackLayout =
@@ -1497,6 +1770,8 @@ internal final class BookCameraViewController: UIViewController,
         let count = readCapturedCount()
         countLabel.text = BookCameraStrings.capturedCount(count)
         let hasShots = count > 0
+        let busy = readIsCapturingOrClosing()
+        doneButton.isEnabled = !busy
         doneButton.configure(
             fill: hasShots ? BookCameraTokens.primary : BookCameraTokens.surfaceSubtle,
             stroke: hasShots ? BookCameraTokens.primary : BookCameraTokens.border,
@@ -1738,15 +2013,34 @@ internal final class BookCameraViewController: UIViewController,
             return
         }
         isClosing = true
+        let waitingForCapture = isCapturing || !inFlightCaptures.isEmpty
+        if waitingForCapture {
+            pendingCompletionOutcome = outcome
+        }
         stateLock.unlock()
 
         setVolumeShutterEnabled(false)
         stopIntervalCapture()
+        refreshTopBar()
+
+        if waitingForCapture {
+            // Defer stopping the capture session until the in-flight photo callback and atomic
+            // commit finish so the last captured page is never dropped.
+            return
+        }
+        completeDismissal(outcome)
+    }
+
+    private func completeDismissal(_ outcome: BookCameraCompletion) {
         stopSession()
-        UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled
 
         let finalize: () -> Void = {
-            let finalCount = self.readCapturedCount()
+            UIApplication.shared.isIdleTimerDisabled = self.previousIdleTimerDisabled
+            let finalCount = self.captureWriter.countCompletedShots()
+            self.stateLock.lock()
+            self.capturedCount = finalCount
+            self.stateLock.unlock()
+
             let resolvedOutcome: BookCameraCompletion
             switch outcome {
             case .importPhotos:
@@ -1798,6 +2092,12 @@ internal final class BookCameraViewController: UIViewController,
         return isClosing
     }
 
+    private func readIsCapturingOrClosing() -> Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return isCapturing || isClosing
+    }
+
     private func readLatestLiveDetection() -> BookCameraLivePreviewResult? {
         stateLock.lock()
         defer { stateLock.unlock() }
@@ -1807,7 +2107,25 @@ internal final class BookCameraViewController: UIViewController,
     private func releaseCapturingFlag() {
         stateLock.lock()
         isCapturing = false
+        let deferredOutcome: BookCameraCompletion?
+        if isClosing && inFlightCaptures.isEmpty {
+            deferredOutcome = pendingCompletionOutcome
+            pendingCompletionOutcome = nil
+        } else {
+            deferredOutcome = nil
+        }
         stateLock.unlock()
+
+        if let deferredOutcome {
+            DispatchQueue.main.async { [weak self] in
+                self?.completeDismissal(deferredOutcome)
+            }
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.readIsClosing() else { return }
+                self.refreshTopBar()
+            }
+        }
     }
 
     private func monotonicNowMs() -> Int64 {

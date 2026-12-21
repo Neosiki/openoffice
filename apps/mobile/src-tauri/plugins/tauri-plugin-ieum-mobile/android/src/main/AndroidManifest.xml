@@ -6,6 +6,9 @@
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.autofocus"
+        android:required="false" />
     <!-- Optional "All files access" (Android 11+, decision 0218): lets the Folders tab list every
          document on this device. The app asks only when the person taps the allow button and
          works the same without it. -->
@@ -18,6 +21,16 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:exported="false"
             android:theme="@style/IeumBookCameraTheme" />
+        <!-- Transparent trampoline for the static app-icon Scan shortcut: runs in its own empty
+             task affinity so the launcher's FLAG_ACTIVITY_CLEAR_TASK never destroys MainActivity
+             or an open document WebView. -->
+        <activity
+            android:name="com.ieumoffice.mobile.plugin.ScanShortcutActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Photo picker pictures for the web view, as copies (PickedPictures.kt) -->
         <provider
             android:name="com.ieumoffice.mobile.plugin.PickedPictureProvider"

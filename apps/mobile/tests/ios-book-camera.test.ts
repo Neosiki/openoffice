@@ -171,7 +171,8 @@ describe('iOS book camera release gate and native config', () => {
     expect(privacy).toContain('<string>NSPrivacyAccessedAPICategoryUserDefaults</string>')
     expect(privacy).toContain('<string>CA92.1</string>')
     expect(privacy).toContain('<string>NSPrivacyAccessedAPICategoryDiskSpace</string>')
-    expect(privacy).toContain('<string>85F4.1</string>')
+    expect(privacy).toContain('<string>E174.1</string>')
+    expect(privacy).not.toContain('<string>85F4.1</string>')
   })
 })
 
@@ -270,7 +271,11 @@ describe('iOS book camera 22-language strings parity with web camera dictionary'
 
       const stringsPath = join(NATIVE_IOS_DIR, IOS_LPROJ_FOR_LANG[lang], 'InfoPlist.strings')
       expect(existsSync(stringsPath), `missing ${stringsPath}`).toBe(true)
-      const allStrings = parseStringsFile(readFileSync(stringsPath, 'utf8'))
+      const rawStrings = readFileSync(stringsPath, 'utf8')
+      expect(rawStrings, `iOS ${lang} InfoPlist.strings has no internal task IDs`).not.toMatch(
+        /\(T\d+\)/,
+      )
+      const allStrings = parseStringsFile(rawStrings)
       const cameraKeys = Object.keys(allStrings)
         .filter((k) => k.startsWith('ieum_book_camera_'))
         .sort()
@@ -341,11 +346,17 @@ describe('iOS book camera Swift implementation contract', () => {
     expect(logicSwift).toContain('volumeAvailableCapacityForImportantUsageKey')
     expect(logicSwift).toContain('CVPixelBufferLockBaseAddress')
     expect(logicSwift).toContain('BookCameraPageTurnTrigger')
+    expect(logicSwift).toContain('enum BookCameraTuning')
+    expect(logicSwift).toContain('maxCapturePixels')
+    expect(logicSwift).toContain('captureAnalysisMaxLongSide')
+    expect(logicSwift).toContain('func countCompletedShots()')
+    expect(logicSwift).toContain('CGImageSourceCreateThumbnailAtIndex')
 
     const overlaySwift = readFileSync(join(PLUGIN_SWIFT_DIR, 'BookCameraOverlayView.swift'), 'utf8')
     expect(overlaySwift).toContain('BookCameraTokens')
     expect(overlaySwift).toContain('isReduceMotionEnabled')
     expect(overlaySwift).toContain('lineDashPattern')
+    expect(overlaySwift).toContain('rotationDeltaDegrees')
 
     const vcSwift = readFileSync(join(PLUGIN_SWIFT_DIR, 'BookCameraViewController.swift'), 'utf8')
     expect(vcSwift).toContain('AVCaptureSession')
@@ -356,9 +367,22 @@ describe('iOS book camera Swift implementation contract', () => {
     expect(vcSwift).toContain('UIApplication.openSettingsURLString')
     expect(vcSwift).toContain('UIImpactFeedbackGenerator')
     expect(vcSwift).toContain('AVCaptureEventInteraction')
+    expect(vcSwift).toContain('AVCaptureDevice.RotationCoordinator')
+    expect(vcSwift).toContain('UIDevice.orientationDidChangeNotification')
     expect(vcSwift).toContain('ScanEngineBridge.detectLivePreviewRgb')
-    expect(vcSwift).toContain('ScanEngineBridge.classifyPageLayoutEncoded')
-    expect(vcSwift).toContain('ScanEngineBridge.pageFingerprintEncoded')
+    expect(vcSwift).toContain('ScanEngineBridge.classifyPageLayoutRgb')
+    expect(vcSwift).toContain('ScanEngineBridge.pageFingerprintRgb')
     expect(vcSwift).toContain('ScanEngineBridge.comparePageFingerprints')
+    expect(vcSwift).not.toContain('ScanEngineBridge.classifyPageLayoutEncoded')
+    expect(vcSwift).not.toContain('ScanEngineBridge.pageFingerprintEncoded')
+    expect(vcSwift).toContain('pendingCompletionOutcome')
+    expect(vcSwift).toContain('countCompletedShots()')
+    expect(vcSwift).toContain('syncTorchOnResume')
+    // Duplicate badge is decided by the capture trigger, not the mode setting.
+    expect(vcSwift).toContain('context.trigger == .autoPageTurn')
+    expect(vcSwift).toContain('context.trigger == .autoInterval')
+    expect(vcSwift).not.toContain(
+      'context.settings.captureMode == BookCameraSettingsState.modePageTurn',
+    )
   })
 })

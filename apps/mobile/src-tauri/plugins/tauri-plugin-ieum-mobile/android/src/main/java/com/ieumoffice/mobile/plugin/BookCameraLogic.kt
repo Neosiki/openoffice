@@ -1,7 +1,12 @@
 package com.ieumoffice.mobile.plugin
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageFormat
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.os.StatFs
+import android.util.Size
 import androidx.camera.core.ImageProxy
 import org.json.JSONObject
 import java.io.File
@@ -9,6 +14,41 @@ import java.io.FileOutputStream
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
+
+/**
+ * Centralized tunable parameters for Android book camera capture and on-device analysis
+ * (spec section 14).
+ */
+internal object BookCameraTuning {
+    /** Cap still-capture resolution around 12 MP (covers standard 4032x3024 and 4000x3000 sensors). */
+    const val MAX_CAPTURE_PIXELS: Long = 12_500_000L
+
+    /** Preferred still-capture size within the ~12 MP cap. */
+    val TARGET_CAPTURE_SIZE: Size = Size(4032, 3024)
+
+    /** Long-edge pixel cap for single-pass downscaled decode used by layout and duplicate checks. */
+    const val CAPTURE_ANALYSIS_MAX_LONG_SIDE: Int = 1024
+
+    /** Long-edge pixel cap for real-time live preview frame analysis. */
+    const val LIVE_PREVIEW_MAX_LONG_SIDE: Int = 320
+
+    /** Minimum interval between live preview frame analyses (ms). */
+    const val ANALYSIS_MIN_INTERVAL_MS: Long = 140L
+
+    /**
+     * Filters supported CameraX capture sizes to stay at or below [MAX_CAPTURE_PIXELS], preferring
+     * the highest-resolution option within that cap. Falls back to the smallest supported sizes if
+     * every reported size exceeds the cap so camera binding never fails.
+     */
+    fun filterCaptureSizes(supportedSizes: List<Size>): List<Size> {
+        if (supportedSizes.isEmpty()) return supportedSizes
+        val withinCap = supportedSizes
+            .filter { it.width.toLong() * it.height.toLong() <= MAX_CAPTURE_PIXELS }
+            .sortedByDescending { it.width.toLong() * it.height.toLong() }
+        if (withinCap.isNotEmpty()) return withinCap
+        return supportedSizes.sortedBy { it.width.toLong() * it.height.toLong() }
+    }
+}
 
 internal data class NormalizedPoint(val x: Float, val y: Float)
 
@@ -377,6 +417,9 @@ internal class AtomicCaptureWriter(private val incomingDir: File) {
         slot.tempMeta.delete()
     }
 
+    /** Counts completed `shot-NNNN.(jpg|jpeg|png)` captures currently committed in `incoming/`. */
+    fun countCompletedShots(): Int = countCompletedShotsIn(incomingDir)
+
     private fun renameOrCopy(src: File, dest: File): Boolean {
         if (src.renameTo(dest)) return true
         return try {
@@ -398,6 +441,17 @@ internal class AtomicCaptureWriter(private val incomingDir: File) {
     companion object {
         private val SHOT_PATTERN = Regex("^shot-(\\d+)\\.(jpg|jpeg|png)$", RegexOption.IGNORE_CASE)
 
+        fun countCompletedShotsIn(dir: File): Int {
+            val files = dir.listFiles() ?: return 0
+            var count = 0
+            for (file in files) {
+                if (file.isFile && SHOT_PATTERN.matches(file.name)) {
+                    count += 1
+                }
+            }
+            return count
+        }
+
         private fun scanStartingIndex(dir: File): Int {
             val files = dir.listFiles() ?: return 1
             var highest = 0
@@ -412,11 +466,115 @@ internal class AtomicCaptureWriter(private val incomingDir: File) {
 }
 
 /**
+ * Decodes a captured JPEG file once into a downscaled, EXIF-upright packed 8-bit RGB buffer so
+ * auto-layout classification and duplicate fingerprinting share a single lightweight decode instead
+ * of decoding a full-resolution photo twice.
+ */
+internal object CaptureImageDecoder {
+    fun decodeDownscaledUprightRgb(
+        file: File,
+        maxLongSide: Int = BookCameraTuning.CAPTURE_ANALYSIS_MAX_LONG_SIDE,
+    ): RgbFrame? {
+        if (!file.isFile || file.length() <= 0L || maxLongSide <= 0) return null
+        val path = file.absolutePath
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        val rawW = bounds.outWidth
+        val rawH = bounds.outHeight
+        if (rawW <= 0 || rawH <= 0) return null
+
+        val longest = max(rawW, rawH)
+        var sampleSize = 1
+        while (longest / (sampleSize * 2) >= maxLongSide) {
+            sampleSize *= 2
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = BitmapFactory.decodeFile(path, decodeOpts) ?: return null
+        var upright: Bitmap = decoded
+        try {
+            val orientation = try {
+                ExifInterface(path).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL,
+                )
+            } catch (_: Exception) {
+                ExifInterface.ORIENTATION_NORMAL
+            }
+
+            val matrix = Matrix()
+            when (orientation) {
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> {
+                    matrix.setRotate(180f)
+                    matrix.postScale(-1f, 1f)
+                }
+                ExifInterface.ORIENTATION_TRANSPOSE -> {
+                    matrix.setRotate(90f)
+                    matrix.postScale(-1f, 1f)
+                }
+                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+                ExifInterface.ORIENTATION_TRANSVERSE -> {
+                    matrix.setRotate(-90f)
+                    matrix.postScale(-1f, 1f)
+                }
+                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(270f)
+                else -> Unit
+            }
+
+            val decLongest = max(decoded.width, decoded.height)
+            if (decLongest > maxLongSide) {
+                val scale = maxLongSide.toFloat() / decLongest.toFloat()
+                matrix.postScale(scale, scale)
+            }
+
+            if (!matrix.isIdentity) {
+                upright = Bitmap.createBitmap(
+                    decoded,
+                    0,
+                    0,
+                    decoded.width,
+                    decoded.height,
+                    matrix,
+                    true,
+                )
+            }
+
+            val w = upright.width
+            val h = upright.height
+            if (w <= 0 || h <= 0) return null
+
+            val pixels = IntArray(w * h)
+            upright.getPixels(pixels, 0, w, 0, 0, w, h)
+            val rgb = ByteArray(w * h * 3)
+            var outIdx = 0
+            for (px in pixels) {
+                rgb[outIdx] = ((px shr 16) and 0xFF).toByte()
+                rgb[outIdx + 1] = ((px shr 8) and 0xFF).toByte()
+                rgb[outIdx + 2] = (px and 0xFF).toByte()
+                outIdx += 3
+            }
+            return RgbFrame(rgb, w, h)
+        } finally {
+            if (upright !== decoded) {
+                upright.recycle()
+            }
+            decoded.recycle()
+        }
+    }
+}
+
+/**
  * Converts a CameraX YUV_420_888 [ImageProxy] directly into a downscaled upright
  * packed 8-bit RGB buffer for [ScanEngineNative.detectLivePreviewRgb].
  */
 internal object ImageProxyRgbConverter {
-    private const val MAX_PREVIEW_LONG_SIDE = 320
+    private const val MAX_PREVIEW_LONG_SIDE = BookCameraTuning.LIVE_PREVIEW_MAX_LONG_SIDE
 
     fun toUprightRgb(image: ImageProxy): RgbFrame? {
         if (image.format != ImageFormat.YUV_420_888 || image.planes.size < 3) return null

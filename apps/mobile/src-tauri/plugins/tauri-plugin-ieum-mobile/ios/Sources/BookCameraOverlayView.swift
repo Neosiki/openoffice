@@ -14,6 +14,7 @@ internal final class BookCameraOverlayView: UIView {
     private var isReady: Bool = false
     private var previewWidth: Int = 0
     private var previewHeight: Int = 0
+    private var rotationDeltaDegrees: Int = 0
     private var flashHideWorkItem: DispatchWorkItem?
 
     override init(frame: CGRect) {
@@ -62,7 +63,8 @@ internal final class BookCameraOverlayView: UIView {
         detectedSpine: BookCameraNormalizedSpine?,
         ready: Bool,
         frameWidth: Int,
-        frameHeight: Int
+        frameHeight: Int,
+        rotationDeltaDegrees: Int = 0
     ) {
         pages = detectedPages
         spine = detectedSpine
@@ -71,6 +73,7 @@ internal final class BookCameraOverlayView: UIView {
             previewWidth = frameWidth
             previewHeight = frameHeight
         }
+        self.rotationDeltaDegrees = ((rotationDeltaDegrees % 360) + 360) % 360
         redrawPaths()
     }
 
@@ -140,8 +143,9 @@ internal final class BookCameraOverlayView: UIView {
         let vh = bounds.height
         guard vw > 0, vh > 0 else { return .zero }
 
-        let fw = CGFloat(previewWidth)
-        let fh = CGFloat(previewHeight)
+        let rotated = rotationDeltaDegrees == 90 || rotationDeltaDegrees == 270
+        let fw = CGFloat(rotated ? previewHeight : previewWidth)
+        let fh = CGFloat(rotated ? previewWidth : previewHeight)
         guard fw > 0, fh > 0 else {
             return CGRect(x: 0, y: 0, width: vw, height: vh)
         }
@@ -159,6 +163,29 @@ internal final class BookCameraOverlayView: UIView {
             let left = (vw - drawW) * 0.5
             return CGRect(x: left, y: 0, width: drawW, height: vh)
         }
+    }
+
+    private func mapNormalizedPoint(u: CGFloat, v: CGFloat, in rect: CGRect) -> CGPoint {
+        let rx: CGFloat
+        let ry: CGFloat
+        switch rotationDeltaDegrees {
+        case 90:
+            rx = 1.0 - v
+            ry = u
+        case 180:
+            rx = 1.0 - u
+            ry = 1.0 - v
+        case 270:
+            rx = v
+            ry = 1.0 - u
+        default:
+            rx = u
+            ry = v
+        }
+        return CGPoint(
+            x: rect.minX + rx * rect.width,
+            y: rect.minY + ry * rect.height
+        )
     }
 
     private func redrawPaths() {
@@ -184,22 +211,10 @@ internal final class BookCameraOverlayView: UIView {
         } else {
             let combined = UIBezierPath()
             for quad in pages {
-                let tl = CGPoint(
-                    x: rect.minX + quad.topLeft.x * rect.width,
-                    y: rect.minY + quad.topLeft.y * rect.height
-                )
-                let tr = CGPoint(
-                    x: rect.minX + quad.topRight.x * rect.width,
-                    y: rect.minY + quad.topRight.y * rect.height
-                )
-                let br = CGPoint(
-                    x: rect.minX + quad.bottomRight.x * rect.width,
-                    y: rect.minY + quad.bottomRight.y * rect.height
-                )
-                let bl = CGPoint(
-                    x: rect.minX + quad.bottomLeft.x * rect.width,
-                    y: rect.minY + quad.bottomLeft.y * rect.height
-                )
+                let tl = mapNormalizedPoint(u: quad.topLeft.x, v: quad.topLeft.y, in: rect)
+                let tr = mapNormalizedPoint(u: quad.topRight.x, v: quad.topRight.y, in: rect)
+                let br = mapNormalizedPoint(u: quad.bottomRight.x, v: quad.bottomRight.y, in: rect)
+                let bl = mapNormalizedPoint(u: quad.bottomLeft.x, v: quad.bottomLeft.y, in: rect)
                 combined.move(to: tl)
                 combined.addLine(to: tr)
                 combined.addLine(to: br)
@@ -211,13 +226,10 @@ internal final class BookCameraOverlayView: UIView {
         }
 
         if let currentSpine = spine {
-            let topXClamped = CGFloat(max(0.0, min(1.0, currentSpine.topX)))
-            let bottomXClamped = CGFloat(max(0.0, min(1.0, currentSpine.bottomX)))
-            let sx0 = rect.minX + topXClamped * rect.width
-            let sx1 = rect.minX + bottomXClamped * rect.width
-
-            let topY: CGFloat
-            let bottomY: CGFloat
+            let topU = CGFloat(max(0.0, min(1.0, currentSpine.topX)))
+            let bottomU = CGFloat(max(0.0, min(1.0, currentSpine.bottomX)))
+            let topV: CGFloat
+            let bottomV: CGFloat
             if !pages.isEmpty {
                 var minY: CGFloat = 1.0
                 var maxY: CGFloat = 0.0
@@ -225,16 +237,18 @@ internal final class BookCameraOverlayView: UIView {
                     minY = min(minY, min(quad.topLeft.y, quad.topRight.y))
                     maxY = max(maxY, max(quad.bottomLeft.y, quad.bottomRight.y))
                 }
-                topY = rect.minY + minY * rect.height
-                bottomY = rect.minY + maxY * rect.height
+                topV = minY
+                bottomV = maxY
             } else {
-                topY = rect.minY
-                bottomY = rect.maxY
+                topV = 0.0
+                bottomV = 1.0
             }
 
+            let startPt = mapNormalizedPoint(u: topU, v: topV, in: rect)
+            let endPt = mapNormalizedPoint(u: bottomU, v: bottomV, in: rect)
             let spinePath = UIBezierPath()
-            spinePath.move(to: CGPoint(x: sx0, y: topY))
-            spinePath.addLine(to: CGPoint(x: sx1, y: bottomY))
+            spinePath.move(to: startPt)
+            spinePath.addLine(to: endPt)
             spineLayer.path = spinePath.cgPath
         } else {
             spineLayer.path = nil

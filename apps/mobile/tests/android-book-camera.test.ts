@@ -179,10 +179,14 @@ describe('Android book camera manifest and Gradle configuration', () => {
     expect(permMatch).not.toBeNull()
     expect(permMatch!.index).toBeGreaterThan(markerIdx)
 
-    // Keep camera optional so devices without a rear camera can still install the app.
+    // Keep camera and autofocus optional so devices without a rear camera or autofocus can still install.
     expect(manifest).toMatch(
       /<uses-feature[\s\S]*?android:name="android\.hardware\.camera"[\s\S]*?android:required="false"[\s\S]*?\/>/,
     )
+    expect(manifest).toMatch(
+      /<uses-feature[\s\S]*?android:name="android\.hardware\.camera\.autofocus"[\s\S]*?android:required="false"[\s\S]*?\/>/,
+    )
+    expect(manifest.match(/<uses-feature\b/g)?.length).toBe(2)
 
     // BookCameraActivity is internal to the app (not exported).
     expect(manifest).toContain('com.ieumoffice.mobile.plugin.BookCameraActivity')
@@ -347,6 +351,14 @@ describe('Android book camera Kotlin implementation contract', () => {
     expect(logicKt).toContain('"book-camera"')
     expect(logicKt).toContain('possibleDuplicate')
     expect(logicKt).toContain('StatFs')
+    expect(logicKt).toContain('object BookCameraTuning')
+    expect(logicKt).toContain('MAX_CAPTURE_PIXELS')
+    expect(logicKt).toContain('CAPTURE_ANALYSIS_MAX_LONG_SIDE')
+    expect(logicKt).toContain('fun countCompletedShots(')
+    expect(logicKt).toContain('object CaptureImageDecoder')
+
+    const overlayKt = readFileSync(overlayPath, 'utf8')
+    expect(overlayKt).toContain('rotationDeltaDegrees')
 
     const activityKt = readFileSync(activityPath, 'utf8')
     expect(activityKt).toContain('Manifest.permission.CAMERA')
@@ -354,9 +366,55 @@ describe('Android book camera Kotlin implementation contract', () => {
     expect(activityKt).toContain('KEYCODE_VOLUME_UP')
     expect(activityKt).toContain('KEYCODE_VOLUME_DOWN')
     expect(activityKt).toContain('ScanEngineNative.detectLivePreviewRgb')
-    expect(activityKt).toContain('ScanEngineNative.classifyPageLayoutEncoded')
-    expect(activityKt).toContain('ScanEngineNative.pageFingerprintEncoded')
+    expect(activityKt).toContain('ScanEngineNative.classifyPageLayoutRgb')
+    expect(activityKt).toContain('ScanEngineNative.pageFingerprintRgb')
     expect(activityKt).toContain('ScanEngineNative.comparePageFingerprints')
+    expect(activityKt).not.toContain('ScanEngineNative.classifyPageLayoutEncoded')
+    expect(activityKt).not.toContain('ScanEngineNative.pageFingerprintEncoded')
     expect(activityKt).toContain('CAPTURE_MODE_MAXIMIZE_QUALITY')
+    expect(activityKt).not.toContain('HIGHEST_AVAILABLE_STRATEGY')
+    expect(activityKt).toContain('OrientationEventListener')
+    expect(activityKt).toContain('DisplayManager.DisplayListener')
+    expect(activityKt).toContain('imageCapture?.targetRotation')
+    expect(activityKt).toContain('imageAnalysis?.targetRotation')
+    expect(activityKt).toContain('countCompletedShots()')
+    expect(activityKt).toContain('pendingFinishExplicitCancel')
+    expect(activityKt).toContain('syncTorchOnResume')
+    // Duplicate badge is decided by the capture trigger, not the mode setting.
+    expect(activityKt).toContain('trigger == CaptureTrigger.AUTO_PAGE_TURN')
+    expect(activityKt).toContain('trigger == CaptureTrigger.AUTO_INTERVAL')
+    expect(activityKt).not.toContain(
+      'currentSettings.captureMode == BookCameraSettingsState.MODE_PAGE_TURN ||',
+    )
+  })
+
+  it('uses UI button labels [Document]/[Book] in camera docs and removes internal task IDs', async () => {
+    const planDoc = readFileSync(join(REPO_ROOT, 'docs', 'plans', 'scan-upgrade.md'), 'utf8')
+    expect(planDoc).toContain('iOS 17.2')
+
+    const findingsDoc = readFileSync(join(REPO_ROOT, 'docs', 'tracking', 'findings.md'), 'utf8')
+    expect(findingsDoc).not.toContain('(T16)')
+
+    for (const rel of ['README.md', 'README.en.md', 'PRIVACY.md']) {
+      const text = readFileSync(join(REPO_ROOT, rel), 'utf8')
+      expect(text, rel).not.toContain('낱장 모드')
+      expect(text, rel).not.toMatch(/single-page mode/i)
+    }
+
+    const koLayer = readFileSync(
+      join(MOBILE_ROOT, 'src', 'renderer', 'i18n', 'home', 'layer', 'ko.ts'),
+      'utf8',
+    )
+    expect(koLayer).toContain('[문서]')
+    expect(koLayer).toContain('[책]')
+    expect(koLayer).not.toContain('낱장 모드')
+
+    const enLayer = readFileSync(
+      join(MOBILE_ROOT, 'src', 'renderer', 'i18n', 'home', 'layer', 'en.ts'),
+      'utf8',
+    )
+    expect(enLayer).toContain('[Document]')
+    expect(enLayer).toContain('[Book]')
+    expect(enLayer).not.toMatch(/single-page mode/i)
   })
 })

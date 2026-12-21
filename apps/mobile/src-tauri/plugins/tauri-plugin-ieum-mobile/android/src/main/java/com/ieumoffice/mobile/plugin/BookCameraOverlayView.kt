@@ -59,6 +59,7 @@ internal class BookCameraOverlayView @JvmOverloads constructor(
     private var isReady: Boolean = false
     private var previewWidth: Int = 0
     private var previewHeight: Int = 0
+    private var rotationDeltaDegrees: Int = 0
     private var showFlash: Boolean = false
 
     private val clearFlashRunnable = Runnable {
@@ -72,6 +73,7 @@ internal class BookCameraOverlayView @JvmOverloads constructor(
         ready: Boolean,
         frameWidth: Int,
         frameHeight: Int,
+        rotationDeltaDegrees: Int = 0,
     ) {
         pages = detectedPages
         spine = detectedSpine
@@ -80,6 +82,7 @@ internal class BookCameraOverlayView @JvmOverloads constructor(
             previewWidth = frameWidth
             previewHeight = frameHeight
         }
+        this.rotationDeltaDegrees = ((rotationDeltaDegrees % 360) + 360) % 360
         invalidate()
     }
 
@@ -119,8 +122,9 @@ internal class BookCameraOverlayView @JvmOverloads constructor(
             contentRect.set(0f, 0f, 0f, 0f)
             return contentRect
         }
-        val fw = previewWidth.toFloat()
-        val fh = previewHeight.toFloat()
+        val rotated = rotationDeltaDegrees == 90 || rotationDeltaDegrees == 270
+        val fw = (if (rotated) previewHeight else previewWidth).toFloat()
+        val fh = (if (rotated) previewWidth else previewHeight).toFloat()
         if (fw <= 0f || fh <= 0f) {
             contentRect.set(0f, 0f, vw, vh)
             return contentRect
@@ -141,6 +145,26 @@ internal class BookCameraOverlayView @JvmOverloads constructor(
         return contentRect
     }
 
+    private fun mapNormalizedX(u: Float, v: Float, rect: RectF): Float {
+        val rx = when (rotationDeltaDegrees) {
+            90 -> 1f - v
+            180 -> 1f - u
+            270 -> v
+            else -> u
+        }
+        return rect.left + rx * rect.width()
+    }
+
+    private fun mapNormalizedY(u: Float, v: Float, rect: RectF): Float {
+        val ry = when (rotationDeltaDegrees) {
+            90 -> u
+            180 -> 1f - v
+            270 -> 1f - u
+            else -> v
+        }
+        return rect.top + ry * rect.height()
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val rect = computeContentRect()
@@ -149,14 +173,14 @@ internal class BookCameraOverlayView @JvmOverloads constructor(
         fillPaint.color = ColorUtils.setAlphaComponent(accentColor, if (isReady) 32 else 14)
 
         for (quad in pages) {
-            val tlX = rect.left + quad.topLeft.x * rect.width()
-            val tlY = rect.top + quad.topLeft.y * rect.height()
-            val trX = rect.left + quad.topRight.x * rect.width()
-            val trY = rect.top + quad.topRight.y * rect.height()
-            val brX = rect.left + quad.bottomRight.x * rect.width()
-            val brY = rect.top + quad.bottomRight.y * rect.height()
-            val blX = rect.left + quad.bottomLeft.x * rect.width()
-            val blY = rect.top + quad.bottomLeft.y * rect.height()
+            val tlX = mapNormalizedX(quad.topLeft.x, quad.topLeft.y, rect)
+            val tlY = mapNormalizedY(quad.topLeft.x, quad.topLeft.y, rect)
+            val trX = mapNormalizedX(quad.topRight.x, quad.topRight.y, rect)
+            val trY = mapNormalizedY(quad.topRight.x, quad.topRight.y, rect)
+            val brX = mapNormalizedX(quad.bottomRight.x, quad.bottomRight.y, rect)
+            val brY = mapNormalizedY(quad.bottomRight.x, quad.bottomRight.y, rect)
+            val blX = mapNormalizedX(quad.bottomLeft.x, quad.bottomLeft.y, rect)
+            val blY = mapNormalizedY(quad.bottomLeft.x, quad.bottomLeft.y, rect)
 
             quadPath.reset()
             quadPath.moveTo(tlX, tlY)
@@ -171,19 +195,23 @@ internal class BookCameraOverlayView @JvmOverloads constructor(
 
         val currentSpine = spine
         if (currentSpine != null) {
-            val sx0 = rect.left + currentSpine.topX.toFloat().coerceIn(0f, 1f) * rect.width()
-            val sx1 = rect.left + currentSpine.bottomX.toFloat().coerceIn(0f, 1f) * rect.width()
-            val topY = if (pages.isNotEmpty()) {
-                rect.top + pages.minOf { minOf(it.topLeft.y, it.topRight.y) } * rect.height()
+            val topU = currentSpine.topX.toFloat().coerceIn(0f, 1f)
+            val bottomU = currentSpine.bottomX.toFloat().coerceIn(0f, 1f)
+            val topV = if (pages.isNotEmpty()) {
+                pages.minOf { minOf(it.topLeft.y, it.topRight.y) }
             } else {
-                rect.top
+                0f
             }
-            val bottomY = if (pages.isNotEmpty()) {
-                rect.top + pages.maxOf { maxOf(it.bottomLeft.y, it.bottomRight.y) } * rect.height()
+            val bottomV = if (pages.isNotEmpty()) {
+                pages.maxOf { maxOf(it.bottomLeft.y, it.bottomRight.y) }
             } else {
-                rect.bottom
+                1f
             }
-            canvas.drawLine(sx0, topY, sx1, bottomY, spinePaint)
+            val sx0 = mapNormalizedX(topU, topV, rect)
+            val sy0 = mapNormalizedY(topU, topV, rect)
+            val sx1 = mapNormalizedX(bottomU, bottomV, rect)
+            val sy1 = mapNormalizedY(bottomU, bottomV, rect)
+            canvas.drawLine(sx0, sy0, sx1, sy1, spinePaint)
         }
 
         if (showFlash) {

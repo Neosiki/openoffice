@@ -105,8 +105,8 @@
       <string>NSPrivacyAccessedAPICategoryDiskSpace</string>
       <key>NSPrivacyAccessedAPITypeReasons</key>
       <array>
-        <!-- Pre-capture low-storage guard before writing full-resolution book scan originals (BookCameraLogic.swift). -->
-        <string>85F4.1</string>
+        <!-- Check available disk space before writing captured book scan originals (BookCameraLogic.swift). -->
+        <string>E174.1</string>
       </array>
     </dict>
   </array>
