@@ -17,6 +17,7 @@ import { MobileLocaleProvider } from '../src/renderer/i18n'
 import { SCAN_MLKIT_NOTICE_TIP_ID, ScanEnvProvider, type ScanEnv } from '../src/renderer/tools/scan'
 import ScanFlowScreen, { prepareImportedPhoto } from '../src/renderer/tools/scan/ScanFlow'
 import { resetOpenScanDraftRegistryForTest } from '../src/renderer/tools/scan/draftLockRegistry'
+import { SCAN_OUTPUT_PREFS_KEY } from '../src/renderer/tools/scan/scanOutputPrefs'
 import { readScanImageInfo } from '../src/renderer/tools/engine/scanOps'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -356,6 +357,7 @@ function clickEl(el: HTMLElement | null) {
 beforeEach(() => {
   resetHomePrefsForTest()
   resetOpenScanDraftRegistryForTest()
+  window.localStorage.removeItem(SCAN_OUTPUT_PREFS_KEY)
 })
 
 afterEach(() => {

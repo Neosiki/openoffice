@@ -22,10 +22,13 @@ import { BUNDLED_FONTS } from '../src/renderer/editors/pdf/engine/fontTable'
 import { createInThreadPdfEngine } from '../src/renderer/editors/pdf/engine/inThread'
 import { setSharedPdfEngine } from '../src/renderer/editors/pdf/engine/client'
 import {
+  SCAN_PDF_PAPERS,
   buildScanOcrTextInserts,
   buildScanOutput,
   computeA4ImagePlacement,
+  computeScanImagePlacement,
   zipScanFiles,
+  type ScanPdfPaper,
   type ScanReviewPage,
 } from '../src/renderer/tools/scan/scanEngine'
 
@@ -305,6 +308,81 @@ describe('V2 document scan PC parity', () => {
     expect(mobileOutcome.files).toHaveLength(1)
     expect(mobileOutcome.files[0]!.name).toBe('스캔 2026-12-02 14-00.pdf')
     expect(sha256(mobileOutcome.files[0]!.bytes)).toBe(sha256(pcBytes))
+  })
+
+  it('matches PC imagesToPdfBytes SHA-256 across all 7 paper sizes when quality is original and OCR is off', async () => {
+    expect(SCAN_PDF_PAPERS).toEqual(['image', 'A4', 'A3', 'A5', 'B5', 'Letter', 'Legal'])
+    for (const paper of SCAN_PDF_PAPERS) {
+      const mobileOutcome = await buildScanOutput({
+        baseName: `scan-${paper}`,
+        format: 'pdf',
+        paper,
+        quality: 'original',
+        ocrEnabled: false,
+        pages,
+        readPageBytes: async (p) => pageBytesMap[p.pageId]!,
+        recognizePage: async () => [],
+      })
+      expect(mobileOutcome.ok, `mobile build failed for paper=${paper}`).toBe(true)
+      if (!mobileOutcome.ok) continue
+
+      const pcPaper = paper === 'image' ? null : PAPER_POINTS[paper]
+      const pcBytes = await imagesToPdfBytes([jpg1, jpg2], {
+        paper: pcPaper,
+        marginPt: MARGIN_POINTS.none,
+        orientation: 'auto',
+        rotations: [0, 90],
+      })
+      expect(sha256(mobileOutcome.files[0]!.bytes), `SHA-256 mismatch for paper=${paper}`).toBe(
+        sha256(pcBytes),
+      )
+    }
+  })
+
+  it('bakes invisible render-mode-3 OCR layer accurately on image-size and B5 papers', async () => {
+    for (const paper of ['image', 'B5'] as const satisfies readonly ScanPdfPaper[]) {
+      const mobileOutcome = await buildScanOutput({
+        baseName: `scan-ocr-${paper}`,
+        format: 'pdf',
+        paper,
+        quality: 'original',
+        ocrEnabled: true,
+        pages: [pages[0]!],
+        readPageBytes: async (p) => pageBytesMap[p.pageId]!,
+        recognizePage: async (p) => sampleOcr[p.pageId] ?? [],
+      })
+      expect(mobileOutcome.ok).toBe(true)
+      if (!mobileOutcome.ok) continue
+
+      const placement = computeScanImagePlacement(readImageInfo(jpg1)!, 0, paper)
+      const [extracted] = await inspectWithPdfium(mobileOutcome.files[0]!.bytes)
+      expect(extracted).toBeDefined()
+      expect(extracted!.renderModes.length).toBeGreaterThan(0)
+      expect(extracted!.renderModes.every((mode) => mode === 3)).toBe(true)
+      expect(extracted!.text).toContain('이음오피스')
+      expect(extracted!.imageBounds[0]!.right - extracted!.imageBounds[0]!.left).toBeCloseTo(
+        placement.boxW,
+        1,
+      )
+      expect(extracted!.imageBounds[0]!.top - extracted!.imageBounds[0]!.bottom).toBeCloseTo(
+        placement.boxH,
+        1,
+      )
+    }
+  })
+
+  it('returns storage-full reason when reading or writing fails with ENOSPC', async () => {
+    const outcome = await buildScanOutput({
+      baseName: 'disk-full',
+      format: 'pdf',
+      ocrEnabled: false,
+      pages,
+      readPageBytes: async () => {
+        throw new Error('ENOSPC: no space left on device')
+      },
+      recognizePage: async () => [],
+    })
+    expect(outcome).toEqual({ ok: false, reason: 'storage-full' })
   })
 
   it('bakes invisible render-mode-3 OCR layer matching PC applyTextInserts (circular insert-list comparison)', async () => {

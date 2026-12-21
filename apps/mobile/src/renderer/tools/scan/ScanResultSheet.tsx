@@ -1,27 +1,36 @@
 /**
- * Result sheet for Document Scan (design doc 3.2, matching T3 ResultSheet pattern).
+ * Result sheet for Document Scan (spec section 6.6, matching T3 ResultSheet pattern).
  *
- * Single result (PDF / single JPEG / .txt / .md): [Open] [Share] [Save copy] + [Scan more].
- * Multiple JPEGs: [Share all as ZIP] [Save all as ZIP] + per-page rows + [Scan more].
+ * Single result (PDF / single JPEG / .txt / .md): [Open] [Share] [Save copy] +
+ * [Copy all text] + [Ask AI] (when AI is on, result is PDF/.txt/.md, and its editor is on) +
+ * [Scan more].
+ * Multiple JPEGs: [Share all as ZIP] [Save all as ZIP] + per-page rows + [Copy all text] +
+ * [Scan more].
  */
 import { IconFolderOpen, IconSave, IconShare } from '../../components/MobileIcons'
 import { ScanCameraIcon } from '../../components/icons/scan'
+import { ScanAskAiIcon, ScanCopyTextIcon } from '../../components/icons/scanOutput'
 import { Sheet } from '../../components/Sheet'
 import { Button, IconButton, iconPx } from '../../ds'
 import { useMobileLocale } from '../../i18n'
 import { formatBytes } from '../flow/format'
 import type { ScanResultFile } from './scanEngine'
+import './scan-output.css'
 
 export interface ScanResultSheetProps {
   readonly files: readonly ScanResultFile[]
   readonly busy: boolean
   readonly canScanMore: boolean
   readonly canOpen: (file: ScanResultFile) => boolean
+  readonly canCopyText?: boolean
+  readonly canAskAi?: boolean
   readonly onOpen: (index: number) => void
   readonly onShare: (index: number) => void
   readonly onSave: (index: number) => void
   readonly onZipShare: () => void
   readonly onZipSave: () => void
+  readonly onCopyAllText?: () => void
+  readonly onAskAi?: (index: number) => void
   readonly onScanMore: () => void
   readonly onClose: () => void
 }
@@ -31,16 +40,22 @@ export function ScanResultSheet({
   busy,
   canScanMore,
   canOpen,
+  canCopyText = false,
+  canAskAi = false,
   onOpen,
   onShare,
   onSave,
   onZipShare,
   onZipSave,
+  onCopyAllText,
+  onAskAi,
   onScanMore,
   onClose,
 }: ScanResultSheetProps) {
   const { t, lang } = useMobileLocale()
   const single = files.length === 1
+  const showCopy = canCopyText && Boolean(onCopyAllText)
+  const showAskAi = single && canAskAi && Boolean(onAskAi)
 
   return (
     <Sheet
@@ -159,6 +174,33 @@ export function ScanResultSheet({
               })}
             </ul>
           </>
+        )}
+
+        {(showCopy || showAskAi) && (
+          <div className="scan-result-secondary-actions">
+            {showCopy && onCopyAllText && (
+              <Button
+                variant="secondary"
+                icon={<ScanCopyTextIcon size={iconPx('s')} />}
+                disabled={busy}
+                onClick={onCopyAllText}
+                data-testid="scan-result-copy-text"
+              >
+                {t('scanCopyAllText')}
+              </Button>
+            )}
+            {showAskAi && onAskAi && (
+              <Button
+                variant="secondary"
+                icon={<ScanAskAiIcon size={iconPx('s')} />}
+                disabled={busy}
+                onClick={() => onAskAi(0)}
+                data-testid="scan-result-ask-ai"
+              >
+                {t('scanAskAi')}
+              </Button>
+            )}
+          </div>
         )}
 
         {canScanMore && (
