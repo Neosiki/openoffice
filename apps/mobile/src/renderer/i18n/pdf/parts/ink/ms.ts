@@ -49,4 +49,5 @@ export const ms = {
   pdfInkDirectHintOk: 'Faham',
   pdfInkDirectSigned:
     'Dokumen ini mempunyai tandatangan sijil, jadi pen tidak terus menulis. Untuk menulis, ketik [Sunting].',
+  pdfInkHandHighlighterHint: 'Disimpan pada peranti ini',
 } as const satisfies Record<keyof typeof zh, string>

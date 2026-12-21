@@ -49,4 +49,5 @@ export const pt = {
   pdfInkDirectHintOk: 'Entendi',
   pdfInkDirectSigned:
     'Este documento tem assinatura com certificado, por isso a caneta não escreve diretamente. Para escrever, toque em [Editar].',
+  pdfInkHandHighlighterHint: 'Fica salvo neste dispositivo',
 } as const satisfies Record<keyof typeof zh, string>

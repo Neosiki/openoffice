@@ -49,4 +49,5 @@ export const vi = {
   pdfInkDirectHintOk: 'Đã hiểu',
   pdfInkDirectSigned:
     'Tài liệu này có chữ ký chứng thư số nên bút không viết ngay. Để viết, hãy chạm [Chỉnh sửa].',
+  pdfInkHandHighlighterHint: 'Được ghi nhớ trên thiết bị này',
 } as const satisfies Record<keyof typeof zh, string>

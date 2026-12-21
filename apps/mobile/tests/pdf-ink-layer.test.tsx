@@ -28,6 +28,12 @@ import { setSharedPdfEngine } from '../src/renderer/editors/pdf/engine'
 import { createInThreadPdfEngine } from '../src/renderer/editors/pdf/engine/inThread'
 import { saveInkSettings, DEFAULT_INK_SETTINGS } from '../src/renderer/editors/pdf/features/ink'
 import {
+  HAND_HIGHLIGHTER_KEY,
+  HAND_HIGHLIGHTER_PALETTE,
+  loadHandHighlighter,
+  saveHandHighlighter,
+} from '../src/renderer/editors/pdf/features/ink/handHighlighterPrefs'
+import {
   createSavedInkStore,
   isOurSavedAnnot,
   pageInkStrokes,
@@ -505,7 +511,7 @@ describe('hand highlighter', () => {
     act(() => void vi.advanceTimersByTime(600))
     pointer(writeLayer(), 'pointerup', 2, 'pen', [240, 210])
     const [wavy, straight] = inks(edit) as Ink[]
-    expect(wavy).toMatchObject({ tool: 'highlighter', width: 12, color: [1, 0.87, 0.2] })
+    expect(wavy).toMatchObject({ tool: 'highlighter', width: 12, color: [1, 0.87, 0.35] })
     expect(wavy!.paths[0]!.length).toBeGreaterThan(4)
     expect(wavy!.widths).toBeUndefined()
     expect(straight).toMatchObject({ tool: 'highlighter' })
@@ -536,6 +542,80 @@ describe('hand highlighter', () => {
     const pens = q('pdf-ink-canvas-0')!
     expect(marks.classList.contains('m-pdf-ink-canvas-marks')).toBe(true)
     expect(marks.compareDocumentPosition(pens) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+describe('hand highlighter window', () => {
+  const isOn = (testId: string) => {
+    const el = q(testId)!
+    return el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-checked') === 'true'
+  }
+
+  it('opens when the tool is pressed again; the chosen color and width write and save', async () => {
+    const { doc, edit, model } = await startDoc()
+    mountWorkspace(doc)
+    click('pdf-tool-handHighlighter')
+    expect(q('pdf-ink-hand-highlighter-window')).toBeNull()
+    click('pdf-tool-handHighlighter')
+    expect(q('pdf-ink-tool-window')?.contains(q('pdf-ink-hand-highlighter-window'))).toBe(true)
+    // first values: the palette's yellow, the middle width
+    expect(isOn('pdf-ink-hand-highlighter-color-0')).toBe(true)
+    expect(isOn('pdf-ink-hand-highlighter-width-12')).toBe(true)
+    // the text highlighter's palette, three widths
+    expect(
+      document.querySelectorAll('[data-testid^="pdf-ink-hand-highlighter-color-"]'),
+    ).toHaveLength(HAND_HIGHLIGHTER_PALETTE.length)
+    expect(
+      document.querySelectorAll('[data-testid^="pdf-ink-hand-highlighter-width-"]'),
+    ).toHaveLength(3)
+
+    click('pdf-ink-hand-highlighter-color-2')
+    click('pdf-ink-hand-highlighter-width-18')
+    expect(isOn('pdf-ink-hand-highlighter-color-2')).toBe(true)
+    expect(isOn('pdf-ink-hand-highlighter-width-18')).toBe(true)
+    expect(loadHandHighlighter()).toEqual({ color: HAND_HIGHLIGHTER_PALETTE[2]!.color, width: 18 })
+
+    stroke(writeLayer(), 1, 'pen', along(WAVE, 10))
+    const [ink] = inks(edit) as Ink[]
+    expect(ink).toMatchObject({
+      tool: 'highlighter',
+      width: 18,
+      color: HAND_HIGHLIGHTER_PALETTE[2]!.color,
+    })
+    const saved = buildSavePdfRequest(edit.store.getSnapshot(), model).drawings as Ink[]
+    expect(saved).toHaveLength(1)
+    expect(saved[0]).toMatchObject({
+      tool: 'highlighter',
+      width: 18,
+      color: HAND_HIGHLIGHTER_PALETTE[2]!.color,
+    })
+
+    // writing on the page closed the window; pressed again it opens, once more the tool is off
+    expect(q('pdf-ink-hand-highlighter-window')).toBeNull()
+    click('pdf-tool-handHighlighter')
+    expect(q('pdf-ink-hand-highlighter-window')).not.toBeNull()
+    click('pdf-tool-handHighlighter')
+    expect(q('pdf-ink-hand-highlighter-window')).toBeNull()
+  })
+
+  it('writes with what this device remembers, and ignores what it cannot read', async () => {
+    saveHandHighlighter({ color: [...HAND_HIGHLIGHTER_PALETTE[5]!.color], width: 8 })
+    const { doc, edit } = await startDoc()
+    mountWorkspace(doc)
+    click('pdf-tool-handHighlighter')
+    stroke(writeLayer(), 1, 'pen', along(WAVE, 10))
+    expect(inks(edit)[0]).toMatchObject({ width: 8, color: HAND_HIGHLIGHTER_PALETTE[5]!.color })
+    click('pdf-tool-handHighlighter')
+    expect(isOn('pdf-ink-hand-highlighter-color-5')).toBe(true)
+    expect(isOn('pdf-ink-hand-highlighter-width-8')).toBe(true)
+
+    window.localStorage.setItem(
+      HAND_HIGHLIGHTER_KEY,
+      JSON.stringify({ color: [0, 0, 0], width: 5 }),
+    )
+    expect(loadHandHighlighter()).toEqual({ color: HAND_HIGHLIGHTER_PALETTE[0]!.color, width: 12 })
+    window.localStorage.setItem(HAND_HIGHLIGHTER_KEY, '{oops')
+    expect(loadHandHighlighter()).toEqual({ color: HAND_HIGHLIGHTER_PALETTE[0]!.color, width: 12 })
   })
 })
 

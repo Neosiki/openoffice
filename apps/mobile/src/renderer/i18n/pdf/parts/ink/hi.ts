@@ -49,4 +49,5 @@ export const hi = {
   pdfInkDirectHintOk: 'समझ गया',
   pdfInkDirectSigned:
     'यह दस्तावेज़ प्रमाणपत्र से हस्ताक्षरित है, इसलिए पेन सीधे नहीं लिखता। लिखने के लिए [संपादित करें] पर टैप करें।',
+  pdfInkHandHighlighterHint: 'इस डिवाइस पर याद रखा जाता है',
 } as const satisfies Record<keyof typeof zh, string>

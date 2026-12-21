@@ -50,4 +50,5 @@ export const de = {
   pdfInkDirectHintOk: 'Verstanden',
   pdfInkDirectSigned:
     'Dieses Dokument ist mit einem Zertifikat signiert, daher schreibt der Stift nicht sofort. Tippen Sie zum Schreiben auf [Bearbeiten].',
+  pdfInkHandHighlighterHint: 'Wird auf diesem Gerät gespeichert',
 } as const satisfies Record<keyof typeof zh, string>
