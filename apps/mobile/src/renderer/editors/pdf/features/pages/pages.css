@@ -225,3 +225,26 @@
   box-shadow: var(--m-elev-1);
   pointer-events: none;
 }
+
+.m-pdf-pages-scan-preparing {
+  position: fixed;
+  inset: 0;
+  z-index: var(--m-z-sheet);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--m-space-3);
+  padding: calc(var(--m-space-4) + var(--m-safe-top)) calc(var(--m-space-4) + var(--m-safe-right))
+    calc(var(--m-space-4) + var(--m-safe-bottom)) calc(var(--m-space-4) + var(--m-safe-left));
+  background: var(--surface);
+}
+
+.m-pdf-pages-scan-preparing-text {
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font-size: var(--m-text-body);
+  color: var(--text-primary);
+}

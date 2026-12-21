@@ -227,6 +227,32 @@ function makeInMemoryDraftStore() {
       height: 1400,
     },
   }))
+  const stageDraftJpegOutput = vi.fn(
+    async (
+      _h: HomeHost,
+      payload: {
+        readonly draftId: string
+        readonly pageId: string
+        readonly quality?: string
+        readonly sessionId?: string
+      },
+    ) => ({
+      sessionId: payload.sessionId ?? 'staged-mem-sess',
+      pageId: `staged-${payload.pageId}.jpg`,
+      sizeBytes: TINY_JPEG.byteLength,
+      cacheKey: `ck-staged-${payload.pageId}`,
+      diagnostics: {
+        dewarpFailed: false,
+        splitFailed: false,
+        fingerOverText: false,
+        possibleDuplicate: false,
+        passthrough: true,
+        width: 1000,
+        height: 1400,
+      },
+      flags: [] as const,
+    }),
+  )
   const recognizeDraftPage = vi.fn(async () => ({
     cacheKey: 'ocr-mem',
     cached: false,
@@ -251,6 +277,7 @@ function makeInMemoryDraftStore() {
       deletePages,
       thumbnailDraftPage,
       renderDraftPage,
+      stageDraftJpegOutput,
       recognizeDraftPage,
     } satisfies Partial<ScanEnv>,
     spies: {
@@ -265,6 +292,7 @@ function makeInMemoryDraftStore() {
       deletePages,
       thumbnailDraftPage,
       renderDraftPage,
+      stageDraftJpegOutput,
       recognizeDraftPage,
     },
   }
@@ -1081,9 +1109,10 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
     }
   })
 
-  it('renders multi-page JPEG exports from draft storage and zips them for save/share', async () => {
+  it('stages multi-page JPEG exports on disk from draft storage and zips them via native path export', async () => {
     const { host, toasts } = makeFakeHost()
     const store = makeInMemoryDraftStore()
+    const exportPagesZip = vi.fn(async () => ({ name: 'scan.zip' }))
     const saveCopy = vi.fn(async () => ({ name: 'scan.zip' }))
     const share = vi.fn(async () => ({ ok: true }))
 
@@ -1099,6 +1128,7 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
         ],
       }),
       discardSession: async () => ({ ok: true }),
+      exportPagesZip,
       saveCopy,
       share,
     })
@@ -1112,20 +1142,31 @@ describe('V2 ScanFlow UI and flows (draft-backed)', () => {
     clickEl(byTestId('scan-review-create'))
     await flush()
 
-    expect(store.spies.renderDraftPage).toHaveBeenCalledTimes(2)
+    expect(store.spies.stageDraftJpegOutput).toHaveBeenCalledTimes(2)
+    expect(store.spies.renderDraftPage).not.toHaveBeenCalled()
     expect(byTestId('scan-result-sheet')).not.toBeNull()
 
     clickEl(byTestId('scan-result-zip-save'))
-    await waitUntil(() => saveCopy.mock.calls.length > 0)
-    expect(saveCopy).toHaveBeenCalledWith(
+    await waitUntil(() => exportPagesZip.mock.calls.length > 0)
+    expect(exportPagesZip).toHaveBeenCalledWith(
       host,
-      expect.objectContaining({ mime: 'application/zip' }),
+      expect.objectContaining({ sessionId: 'staged-mem-sess', mode: 'save' }),
     )
+    expect(saveCopy).not.toHaveBeenCalled()
     expect(toasts).toContain('저장했습니다.')
 
+    // Dismiss post-export delete prompt (Keep)
+    await waitUntil(() => byTestId('scan-delete-after-export-confirm') !== null)
+    clickEl(byTestId('scan-delete-after-export-confirm')?.querySelectorAll('button')[0] ?? null)
+    await flush()
+
     clickEl(byTestId('scan-result-zip-share'))
-    await waitUntil(() => share.mock.calls.length > 0)
-    expect(share).toHaveBeenCalledWith(host, expect.objectContaining({ mime: 'application/zip' }))
+    await waitUntil(() => exportPagesZip.mock.calls.length > 1)
+    expect(exportPagesZip).toHaveBeenLastCalledWith(
+      host,
+      expect.objectContaining({ sessionId: 'staged-mem-sess', mode: 'share' }),
+    )
+    expect(share).not.toHaveBeenCalled()
   })
 
   it('launches scanner without maxPages and forwards preferredLangs to draft OCR', async () => {

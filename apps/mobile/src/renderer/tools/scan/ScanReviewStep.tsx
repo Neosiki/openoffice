@@ -12,7 +12,14 @@ import type {
   ScanDraftPage,
   ScanLook,
 } from '@genoffice/mobile-bridge/scan'
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react'
 import {
   ScanCameraIcon,
   ScanDeleteIcon,
@@ -30,20 +37,11 @@ import {
   ScanMultiSelectIcon,
   ScanWarningIcon,
 } from '../../components/icons/scanReview'
-import {
-  Button,
-  ChoiceGroup,
-  IconButton,
-  InlineNotice,
-  StickyActions,
-  SwitchRow,
-  iconPx,
-  type ChoiceOption,
-} from '../../ds'
+import { Button, IconButton, InlineNotice, StickyActions, SwitchRow, iconPx } from '../../ds'
 import { useMobileLocale, type MobileStringKey } from '../../i18n'
 import { isBookScanAvailable, type BookScanAvailabilityOptions } from './bookAvailability'
+import { resolveScanOcrSwitchState } from './ScanOutputOptions'
 import { ScanPageFlagBadge, ScanPageFlagExplainBar } from './ScanPageFlagBadge'
-import type { ScanOutputFormat } from './scanEngine'
 import './scan-review.css'
 import './scan-insert.css'
 
@@ -67,8 +65,6 @@ export interface ScanReviewStepProps {
   readonly thumbnails: Readonly<Record<string, string>>
   readonly capability: ScanCapability | null
   readonly selectedIndex: number
-  readonly fileName: string
-  readonly format: ScanOutputFormat
   readonly ocrEnabled: boolean
   /** False when OCR is unavailable on the device or ML Kit was explicitly bypassed. */
   readonly ocrAllowed: boolean
@@ -92,15 +88,23 @@ export interface ScanReviewStepProps {
   readonly onScanBook?: () => void
   readonly onImportPhotos: () => void
   readonly onDiscardDraft: () => void
-  readonly onChangeFileName: (name: string) => void
-  readonly onBlurFileName?: () => void
-  readonly onChangeFormat: (format: ScanOutputFormat) => void
   readonly onChangeOcr: (enabled: boolean) => void
   readonly onCancel: () => void
   readonly onCreate: () => void
-  /** Extension slot for T5 output settings (paper, quality, recent name chips). */
+  /** Output settings panel rendered in normal mode (`ScanOutputOptions`). */
   readonly renderOutputOptions?: () => ReactNode
 }
+
+interface PointerDragState {
+  readonly fromIndex: number
+  readonly pointerId: number
+  readonly startX: number
+  readonly startY: number
+  active: boolean
+  overIndex: number
+}
+
+const POINTER_DRAG_THRESHOLD_PX = 8
 
 const LOOK_ITEMS: readonly { readonly value: ScanLook; readonly labelKey: MobileStringKey }[] = [
   { value: 'original', labelKey: 'scanLookOriginal' },
@@ -123,8 +127,6 @@ export function ScanReviewStep({
   thumbnails,
   capability,
   selectedIndex,
-  fileName,
-  format,
   ocrEnabled,
   ocrAllowed,
   ios15LatinOnly,
@@ -143,9 +145,6 @@ export function ScanReviewStep({
   onScanBook,
   onImportPhotos,
   onDiscardDraft,
-  onChangeFileName,
-  onBlurFileName,
-  onChangeFormat,
   onChangeOcr,
   onCancel,
   onCreate,
@@ -167,6 +166,9 @@ export function ScanReviewStep({
   const [dragFromIndex, setDragFromIndex] = useState<number | null>(null)
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null)
   const dragFromRef = useRef<number | null>(null)
+  const pointerDragRef = useRef<PointerDragState | null>(null)
+  const suppressClickRef = useRef(false)
+  const itemRefs = useRef(new Map<number, HTMLLIElement>())
 
   // Drop stale multi-select IDs and exit multi-select when all pages are removed.
   useEffect(() => {
@@ -225,8 +227,102 @@ export function ScanReviewStep({
     ? pages.find((p) => p.id === explainedFlagPageId && p.flags.length > 0)
     : undefined
 
+  const hitTestItemIndex = (clientX: number, clientY: number): number | null => {
+    let nearestIndex: number | null = null
+    let nearestDistSq = Number.POSITIVE_INFINITY
+    for (let i = 0; i < pages.length; i++) {
+      const el = itemRefs.current.get(i)
+      if (!el) continue
+      const r = el.getBoundingClientRect()
+      if (r.width <= 0 && r.height <= 0) continue
+      if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+        return i
+      }
+      const cx = r.left + r.width / 2
+      const cy = r.top + r.height / 2
+      const dSq = (clientX - cx) ** 2 + (clientY - cy) ** 2
+      if (dSq < nearestDistSq) {
+        nearestDistSq = dSq
+        nearestIndex = i
+      }
+    }
+    return nearestIndex
+  }
+
+  const handlePointerDown = (
+    index: number,
+    startedFromHandle: boolean,
+    e: ReactPointerEvent<HTMLElement>,
+  ) => {
+    if (multiSelectMode || busy || pages.length <= 1) return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (!startedFromHandle && (e.target as HTMLElement | null)?.closest('.scan-flag-badge-btn')) {
+      return
+    }
+    if (startedFromHandle) {
+      e.preventDefault()
+      e.stopPropagation()
+      e.currentTarget.setPointerCapture?.(e.pointerId)
+    }
+    pointerDragRef.current = {
+      fromIndex: index,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      active: startedFromHandle,
+      overIndex: index,
+    }
+    if (startedFromHandle) {
+      setDragFromIndex(index)
+      setDragOverIndex(index)
+    }
+  }
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLElement>) => {
+    const state = pointerDragRef.current
+    if (!state || state.pointerId !== e.pointerId) return
+    if (!state.active) {
+      const dist = Math.hypot(e.clientX - state.startX, e.clientY - state.startY)
+      if (dist < POINTER_DRAG_THRESHOLD_PX) return
+      state.active = true
+      e.currentTarget.setPointerCapture?.(e.pointerId)
+      setDragFromIndex(state.fromIndex)
+    }
+    const hit = hitTestItemIndex(e.clientX, e.clientY)
+    if (hit !== null && hit !== state.overIndex) {
+      state.overIndex = hit
+      setDragOverIndex(hit)
+    }
+  }
+
+  const handlePointerUp = (e: ReactPointerEvent<HTMLElement>) => {
+    const state = pointerDragRef.current
+    if (!state || state.pointerId !== e.pointerId) return
+    pointerDragRef.current = null
+    setDragFromIndex(null)
+    setDragOverIndex(null)
+    if (!state.active) return
+    suppressClickRef.current = true
+    setTimeout(() => {
+      suppressClickRef.current = false
+    }, 0)
+    if (state.overIndex !== state.fromIndex) {
+      const nextIds = reorderIdList(pages, state.fromIndex, state.overIndex)
+      onReorderPages(nextIds)
+      onSelectPage(state.overIndex)
+    }
+  }
+
+  const handlePointerCancel = (e: ReactPointerEvent<HTMLElement>) => {
+    const state = pointerDragRef.current
+    if (!state || state.pointerId !== e.pointerId) return
+    pointerDragRef.current = null
+    setDragFromIndex(null)
+    setDragOverIndex(null)
+  }
+
   const handleDragStart = (index: number, e: DragEvent<HTMLLIElement>) => {
-    if (multiSelectMode || busy) {
+    if (multiSelectMode || busy || pointerDragRef.current?.active) {
       e.preventDefault()
       return
     }
@@ -271,45 +367,14 @@ export function ScanReviewStep({
     onSelectPage(target)
   }
 
-  const formatOptions: readonly ChoiceOption<ScanOutputFormat>[] = [
-    { value: 'pdf', label: t('scanFormatPdf'), testId: 'scan-format-pdf' },
-    { value: 'jpeg', label: t('scanFormatJpeg'), testId: 'scan-format-jpeg' },
-    {
-      value: 'txt',
-      label: t('scanFormatTxt'),
-      disabled: !ocrAllowed,
-      testId: 'scan-format-txt',
-    },
-    {
-      value: 'md',
-      label: t('scanFormatMd'),
-      disabled: !ocrAllowed,
-      testId: 'scan-format-md',
-    },
-  ]
-
-  const ocrSwitchChecked =
-    format === 'jpeg'
-      ? false
-      : format === 'txt' || format === 'md'
-        ? true
-        : ocrAllowed && ocrEnabled
-  const ocrSwitchDisabled = !ocrAllowed || format === 'jpeg' || format === 'txt' || format === 'md'
-
-  let ocrHint: string
-  if (!ocrAllowed) {
-    ocrHint = t(mlKitBypassed ? 'scanOcrHintMlKitSkipped' : 'scanOcrHintJpeg')
-  } else if (isInsertMode) {
-    ocrHint = ios15LatinOnly ? t('scanOcrHintIos15') : t('scanOcrHintPdf')
-  } else if (format === 'jpeg') {
-    ocrHint = t('scanOcrHintJpeg')
-  } else if (format === 'txt' || format === 'md') {
-    ocrHint = ios15LatinOnly ? t('scanOcrHintIos15') : t('scanOcrHintRequired')
-  } else if (ios15LatinOnly) {
-    ocrHint = t('scanOcrHintIos15')
-  } else {
-    ocrHint = t('scanOcrHintPdf')
-  }
+  const insertOcrSwitch = resolveScanOcrSwitchState({
+    format: 'pdf',
+    ocrEnabled,
+    ocrAllowed,
+    ios15LatinOnly,
+    mlKitBypassed,
+    insertMode: true,
+  })
 
   return (
     <div
@@ -394,8 +459,16 @@ export function ScanReviewStep({
             return (
               <li
                 key={page.id}
+                ref={(el) => {
+                  if (el) itemRefs.current.set(index, el)
+                  else itemRefs.current.delete(index)
+                }}
                 className={itemClasses.join(' ')}
                 draggable={!multiSelectMode && !busy}
+                onPointerDown={(e) => handlePointerDown(index, false, e)}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerCancel}
                 onDragStart={(e) => handleDragStart(index, e)}
                 onDragOver={(e) => handleDragOver(index, e)}
                 onDrop={(e) => handleDrop(index, e)}
@@ -415,6 +488,10 @@ export function ScanReviewStep({
                   )}
                   data-damaged={page.damaged ? 'true' : undefined}
                   onClick={() => {
+                    if (suppressClickRef.current) {
+                      suppressClickRef.current = false
+                      return
+                    }
                     if (multiSelectMode) {
                       togglePageSelected(page.id)
                       return
@@ -453,12 +530,21 @@ export function ScanReviewStep({
                     )}
                   </span>
                   <span className="scan-thumb-caption">{t('scanPageLabel', { n: pageNo })}</span>
-                  {!multiSelectMode && pages.length > 1 && (
-                    <span className="scan-thumb-drag-handle" aria-hidden="true">
-                      <ScanDragHandleIcon size={iconPx('s')} />
-                    </span>
-                  )}
                 </button>
+
+                {!multiSelectMode && pages.length > 1 && (
+                  <span
+                    className="scan-thumb-drag-handle"
+                    aria-hidden="true"
+                    onPointerDown={(e) => handlePointerDown(index, true, e)}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerCancel}
+                    data-testid={`scan-thumb-drag-handle-${index}`}
+                  >
+                    <ScanDragHandleIcon size={iconPx('s')} />
+                  </span>
+                )}
 
                 {!multiSelectMode && !page.damaged && page.flags.length > 0 && (
                   <ScanPageFlagBadge
@@ -594,9 +680,9 @@ export function ScanReviewStep({
             <div className="mobile-set-card">
               <SwitchRow
                 title={t('scanOcrTitle')}
-                hint={ocrHint}
-                checked={ocrAllowed && ocrEnabled}
-                disabled={!ocrAllowed || busy}
+                hint={t(insertOcrSwitch.hintKey)}
+                checked={insertOcrSwitch.checked}
+                disabled={insertOcrSwitch.disabled || busy}
                 onChange={onChangeOcr}
                 testId="scan-ocr-switch"
               />
@@ -606,49 +692,8 @@ export function ScanReviewStep({
               {t('scanInsertPageSizeHint')}
             </p>
           </>
-        ) : renderOutputOptions ? (
-          renderOutputOptions()
         ) : (
-          <>
-            <div className="scan-field">
-              <label htmlFor="scan-file-name-input" className="scan-field-label">
-                {t('scanFileNameLabel')}
-              </label>
-              <input
-                id="scan-file-name-input"
-                type="text"
-                className="mobile-input scan-filename-input"
-                value={fileName}
-                onChange={(e) => onChangeFileName(e.target.value)}
-                onBlur={onBlurFileName}
-                data-testid="scan-filename-input"
-              />
-            </div>
-
-            <div className="scan-field">
-              <span className="scan-field-label">{t('scanFormatLabel')}</span>
-              <ChoiceGroup
-                label={t('scanFormatLabel')}
-                options={formatOptions}
-                value={format}
-                onChange={onChangeFormat}
-                layout="grid"
-                tiles="normal"
-                testId="scan-format-group"
-              />
-            </div>
-
-            <div className="mobile-set-card">
-              <SwitchRow
-                title={t('scanOcrTitle')}
-                hint={ocrHint}
-                checked={ocrSwitchChecked}
-                disabled={ocrSwitchDisabled}
-                onChange={onChangeOcr}
-                testId="scan-ocr-switch"
-              />
-            </div>
-          </>
+          renderOutputOptions?.()
         )}
 
         {errorKey && (

@@ -1176,4 +1176,46 @@ describe('PDF editor Organize pages: Scan to insert flow', () => {
     click('scan-editor-tab-book')
     expect(q('scan-editor-tab-book')?.getAttribute('aria-selected')).toBe('true')
   })
+
+  it('shows preparing progress screen while OCR runs after confirming scan insert, and hides it when done', async () => {
+    saveScanOutputPrefs({ ...DEFAULT_SCAN_OUTPUT_PREFS, ocrEnabled: true })
+    const tracker = createFakeDraftTracker()
+    const bytes = await multiSizePdf([{ text: 'P1', size: [400, 600] }])
+    const { doc, toasts } = await startPdfDoc(bytes, tracker)
+    let resolveOcr!: (res: { cacheKey: string; cached: boolean; lines: ScanOcrLine[] }) => void
+    const baseEnv = tracker.makeEnv()
+    mountWorkspace(doc, {
+      ...baseEnv,
+      recognizeDraftPage: vi.fn(
+        () =>
+          new Promise<{ cacheKey: string; cached: boolean; lines: ScanOcrLine[] }>((resolve) => {
+            resolveOcr = resolve
+          }),
+      ),
+    })
+
+    openOrganizer()
+    click('pdf-pages-scan-insert')
+    await settle(() => q('scan-insert-start-step') !== null)
+    click('scan-home-doc')
+    await settle(() => q('scan-insert-review-step') !== null)
+    click('scan-insert-confirm')
+    await settle(() => q('pdf-pages-import-sheet') !== null)
+    click('pdf-pages-import-confirm')
+
+    // ImportSheet closes and preparing screen appears with scanInsertPreparing text while OCR runs
+    await settle(() => q('pdf-pages-scan-preparing') !== null)
+    expect(q('pdf-pages-import-sheet')).toBeNull()
+    expect(q('pdf-pages-scan-preparing')?.textContent).toContain(tk('scanInsertPreparing'))
+
+    act(() => {
+      resolveOcr({
+        cacheKey: 'ocr-prep',
+        cached: false,
+        lines: [{ text: 'OCR Ready', box: { x0: 0.1, y0: 0.4, x1: 0.9, y1: 0.55 } }],
+      })
+    })
+    await settle(() => toasts.includes(tk('pdfPagesImportDone', { n: 1 })))
+    expect(q('pdf-pages-scan-preparing')).toBeNull()
+  }, 60_000)
 })

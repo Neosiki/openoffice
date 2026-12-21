@@ -60,6 +60,8 @@ export interface ScanResultFile {
   readonly sizeBytes?: number
   /** Active scan session page id holding this file on disk. */
   readonly stagedPageId?: string
+  /** Active scan staging session id owning `stagedPageId` on disk. */
+  readonly stagedSessionId?: string
 }
 
 export type ScanBuildOutcome =
@@ -91,7 +93,11 @@ export interface ScanBuildOptions {
   readonly stageJpeg?: (
     page: ScanReviewPage,
     rotatedBytes?: Uint8Array,
-  ) => Promise<{ readonly pageId: string; readonly sizeBytes: number }>
+  ) => Promise<{
+    readonly pageId: string
+    readonly sizeBytes: number
+    readonly sessionId?: string
+  }>
   readonly isOfflineOcrError?: (err: unknown) => boolean
   readonly isStorageFullError?: (err: unknown) => boolean
   readonly onProgress?: (stage: 'ocr' | 'build', done: number, total: number) => void
@@ -406,6 +412,7 @@ export async function buildScanOutput(options: ScanBuildOptions): Promise<ScanBu
             bytes: new Uint8Array(0),
             sizeBytes: staged.sizeBytes,
             stagedPageId: staged.pageId,
+            ...(staged.sessionId ? { stagedSessionId: staged.sessionId } : {}),
           })
         } else {
           const raw = await options.readPageBytes(page)

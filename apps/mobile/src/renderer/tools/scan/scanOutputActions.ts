@@ -32,6 +32,28 @@ export interface LastBuildMeta {
   readonly ocrLinesByPage: Readonly<Record<string, readonly ScanOcrLine[]>>
 }
 
+export type ScanBuildFailureReason =
+  'cancelled' | 'no-text' | 'offline-ocr' | 'too-large' | 'storage-full' | 'failed'
+
+/** Maps a scan/insert build failure reason to its localized user-facing message key. */
+export function scanBuildFailureErrorKey(
+  reason: ScanBuildFailureReason,
+  fallback: MobileStringKey = 'scanErrFailed',
+): MobileStringKey {
+  switch (reason) {
+    case 'no-text':
+      return 'scanErrNoText'
+    case 'offline-ocr':
+      return 'scanOfflineOcrMessage'
+    case 'storage-full':
+      return 'scanErrStorageFull'
+    case 'too-large':
+      return 'scanErrTooLarge'
+    default:
+      return fallback
+  }
+}
+
 export function classifyScanExportError(err: unknown, fallback: MobileStringKey): MobileStringKey {
   if (isScanStorageFullError(err)) return 'scanErrStorageFull'
   if (isScanOutOfMemoryError(err)) return 'scanErrTooLarge'
@@ -163,15 +185,7 @@ export async function buildSearchablePdfForAi(params: {
     isStorageFullError: isScanStorageFullError,
   })
   if (!outcome.ok) {
-    const errorKey: MobileStringKey =
-      outcome.reason === 'offline-ocr'
-        ? 'scanOfflineOcrMessage'
-        : outcome.reason === 'storage-full'
-          ? 'scanErrStorageFull'
-          : outcome.reason === 'too-large'
-            ? 'scanErrTooLarge'
-            : 'scanErrFailed'
-    return { ok: false, errorKey }
+    return { ok: false, errorKey: scanBuildFailureErrorKey(outcome.reason) }
   }
   return { ok: true, bytes: outcome.files[0]!.bytes }
 }

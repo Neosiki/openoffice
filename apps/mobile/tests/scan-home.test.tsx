@@ -12,7 +12,11 @@ import type {
 import type { HomeHost } from '../src/renderer/home/homeHost'
 import { HomeAppLayer } from '../src/renderer/home/HomeAppLayer'
 import { resetIncomingForTest } from '../src/renderer/home/incoming'
-import { resetHomePrefsForTest, updateHomePrefs } from '../src/renderer/home/prefsStore'
+import {
+  PDF_TOOLS_ID,
+  resetHomePrefsForTest,
+  updateHomePrefs,
+} from '../src/renderer/home/prefsStore'
 import { MobileLocaleProvider } from '../src/renderer/i18n'
 import {
   SCAN_MLKIT_DECLINED_TIP_ID,
@@ -128,7 +132,7 @@ function makeDraftDetail(id: string, name = `스캔 묶음 ${id}`): ScanDraftDet
 
 function makeFakeHost() {
   const toasts: string[] = []
-  const setAppPrefs = vi.fn(async (patch: Record<string, unknown>) => ({
+  let storedPrefs: Record<string, unknown> = {
     lang: 'ko',
     theme: 'light',
     hwpDefaultFormat: 'hwpx',
@@ -139,18 +143,14 @@ function makeFakeHost() {
     keepScreenOnWhileReading: true,
     firstRunDone: true,
     tipsSeen: [],
-    ...patch,
-  }))
+  }
+  const setAppPrefs = vi.fn(async (patch: Record<string, unknown>) => {
+    storedPrefs = { ...storedPrefs, ...patch }
+    return { ...storedPrefs }
+  })
   const client = {
     transport: { invoke: vi.fn(async () => ({ ok: true })), listen: async () => () => {} },
-    getAppPrefs: vi.fn(async () => ({
-      lang: 'ko',
-      theme: 'light',
-      hwpDefaultFormat: 'hwpx',
-      aiEnabled: false,
-      firstRunDone: true,
-      tipsSeen: [],
-    })),
+    getAppPrefs: vi.fn(async () => ({ ...storedPrefs })),
     setAppPrefs,
     consumePendingOpenIntent: vi.fn(async () => null),
   } as unknown as MobileClient
@@ -516,5 +516,160 @@ describe('T6 scan home screen and draft list', () => {
     })
     await flush(50)
     expect(byTestId('scan-home-step')).toBeNull()
+  })
+
+  it('shows a short toast when app icon "scan" shortcut arrives while PDF tools are turned off', async () => {
+    const { host, toasts } = makeFakeHost()
+    await updateHomePrefs({ firstRunDone: true, editorsOff: [PDF_TOOLS_ID] }, host.client)
+
+    mount(
+      <ScanEnvProvider
+        value={{
+          checkCapability: async () => IOS16_CAP,
+          listDrafts: async () => [],
+        }}
+      >
+        <HomeAppLayer host={host} screen="home" activeDoc={null} mode="view" />
+      </ScanEnvProvider>,
+    )
+    await flush()
+
+    act(() => {
+      ;(window as { __ieumPendingShortcut?: unknown }).__ieumPendingShortcut = {
+        action: 'scan',
+        seq: 1,
+      }
+      window.dispatchEvent(new CustomEvent('ieum:shortcut', { detail: { action: 'scan', seq: 1 } }))
+    })
+    await flush(50)
+
+    expect(byTestId('scan-home-step')).toBeNull()
+    expect(toasts.some((msg) => msg.includes('PDF 도구'))).toBe(true)
+  })
+
+  it('shows Android ML Kit notice first for undecided users on [Book] and [Import from photos], then resumes the original action', async () => {
+    const { host, setAppPrefs } = makeFakeHost()
+    await updateHomePrefs({ tipsSeen: [] }, host.client)
+    setAppPrefs.mockClear()
+
+    const onScanBook = vi.fn()
+    const photo = new File([TINY_JPEG], 'undecided.jpg', { type: 'image/jpeg' })
+    const addPhotoToDraft = vi.fn(async () => ({
+      draft: makeDraftDetail('d-undecided'),
+      addedSourceIds: ['src-u'],
+      addedPageIds: ['p-u-1'],
+    }))
+
+    // 1. Undecided Android user taps [Book] -> shows notice first; Cancel records neither accept nor decline
+    mount(
+      <ScanEnvProvider
+        value={{
+          checkCapability: async () => ANDROID_CAP,
+          listDrafts: async () => [],
+          onScanBook,
+          bookCameraReady: true,
+        }}
+      >
+        <ScanFlowScreen host={host} onClose={vi.fn()} />
+      </ScanEnvProvider>,
+    )
+    await flush()
+
+    clickEl(byTestId('scan-home-book'))
+    await flush()
+    expect(byTestId('scan-notice-sheet')).not.toBeNull()
+    expect(onScanBook).not.toHaveBeenCalled()
+    expect(setAppPrefs).not.toHaveBeenCalled()
+
+    clickEl(byTestId('scan-notice-cancel'))
+    await flush()
+    expect(byTestId('scan-notice-sheet')).toBeNull()
+    expect(setAppPrefs).not.toHaveBeenCalled()
+
+    // Tap [Book] again -> accept -> records notice accepted and resumes [Book] with OCR enabled (mlKitBypassed: false)
+    clickEl(byTestId('scan-home-book'))
+    await flush()
+    expect(byTestId('scan-notice-sheet')).not.toBeNull()
+    clickEl(byTestId('scan-notice-start'))
+    await flush()
+    expect(setAppPrefs).toHaveBeenCalledWith(
+      expect.objectContaining({ tipsSeen: expect.arrayContaining([SCAN_MLKIT_NOTICE_TIP_ID]) }),
+    )
+    expect(onScanBook).toHaveBeenCalledWith({ mlKitBypassed: false })
+
+    // 2. Fresh undecided Android user taps [Book] -> declines -> records declined and resumes [Book] with OCR off
+    for (const { root, container } of roots.splice(0)) {
+      act(() => root.unmount())
+      container.remove()
+    }
+    resetHomePrefsForTest()
+    const { host: host2, setAppPrefs: setAppPrefs2 } = makeFakeHost()
+    await updateHomePrefs({ tipsSeen: [] }, host2.client)
+    const onScanBook2 = vi.fn()
+    mount(
+      <ScanEnvProvider
+        value={{
+          checkCapability: async () => ANDROID_CAP,
+          listDrafts: async () => [],
+          onScanBook: onScanBook2,
+          bookCameraReady: true,
+        }}
+      >
+        <ScanFlowScreen host={host2} onClose={vi.fn()} />
+      </ScanEnvProvider>,
+    )
+    await flush()
+    clickEl(byTestId('scan-home-book'))
+    await flush()
+    expect(byTestId('scan-notice-sheet')).not.toBeNull()
+    clickEl(byTestId('scan-notice-import'))
+    await flush()
+    expect(setAppPrefs2).toHaveBeenCalledWith(
+      expect.objectContaining({ tipsSeen: expect.arrayContaining([SCAN_MLKIT_DECLINED_TIP_ID]) }),
+    )
+    expect(onScanBook2).toHaveBeenCalledWith({ mlKitBypassed: true })
+
+    // 3. Fresh undecided Android user taps [Import from photos] -> shows notice -> accepts -> imports photo with OCR enabled
+    for (const { root, container } of roots.splice(0)) {
+      act(() => root.unmount())
+      container.remove()
+    }
+    resetHomePrefsForTest()
+    const { host: host3, setAppPrefs: setAppPrefs3 } = makeFakeHost()
+    await updateHomePrefs({ tipsSeen: [] }, host3.client)
+    mount(
+      <ScanEnvProvider
+        value={{
+          checkCapability: async () => ANDROID_CAP,
+          listDrafts: async () => [],
+          pickPhotos: async () => [photo],
+          addPhotoToDraft,
+          openDraft: async () => ({
+            lockToken: 'tok-u',
+            draft: makeDraftDetail('d-undecided'),
+            ingestedFromIncoming: 0,
+          }),
+          closeDraft: async () => ({ ok: true }),
+          thumbnailDraftPage: async () => ({ bytesBase64: '', width: 100, height: 140 }),
+        }}
+      >
+        <ScanFlowScreen host={host3} onClose={vi.fn()} />
+      </ScanEnvProvider>,
+    )
+    await flush()
+    clickEl(byTestId('scan-home-photos'))
+    await flush()
+    expect(byTestId('scan-notice-sheet')).not.toBeNull()
+    expect(addPhotoToDraft).not.toHaveBeenCalled()
+
+    clickEl(byTestId('scan-notice-start'))
+    await flush()
+    expect(setAppPrefs3).toHaveBeenCalledWith(
+      expect.objectContaining({ tipsSeen: expect.arrayContaining([SCAN_MLKIT_NOTICE_TIP_ID]) }),
+    )
+    expect(addPhotoToDraft).toHaveBeenCalledTimes(1)
+    expect(byTestId('scan-review-step')).not.toBeNull()
+    expect(byTestId('scan-ocr-switch')).toHaveProperty('disabled', false)
+    expect(byTestId('scan-ocr-switch')).toHaveProperty('checked', true)
   })
 })

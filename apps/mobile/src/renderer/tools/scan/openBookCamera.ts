@@ -46,6 +46,7 @@ export type OpenBookCameraOutcome =
     }
   | { readonly kind: 'empty'; readonly draftId: string }
   | { readonly kind: 'cancelled' }
+  | { readonly kind: 'import-photos' }
   | { readonly kind: 'permission-denied' }
   | { readonly kind: 'unsupported' }
   | { readonly kind: 'failed'; readonly error: unknown }
@@ -55,6 +56,15 @@ const isCancelledError = (err: unknown) =>
 
 const isPermissionDeniedError = (err: unknown) =>
   isMobileCommandError(err) && err.code === 'PERMISSION_DENIED'
+
+const isPermissionImportPhotosError = (err: unknown): boolean => {
+  if (!isPermissionDeniedError(err)) return false
+  const detail = (err as { readonly detail?: string }).detail ?? ''
+  const message = err instanceof Error ? err.message : ''
+  return /(?:^|[^a-z0-9_])(import_photos|importPhotos)(?:$|[^a-z0-9_])/i.test(
+    `${detail} ${message}`,
+  )
+}
 
 /**
  * Opens the native book camera and ingests any completed originals written into the draft's
@@ -81,6 +91,7 @@ export async function openBookCamera(
     })
   } catch (err) {
     if (isCancelledError(err)) return { kind: 'cancelled' }
+    if (isPermissionImportPhotosError(err)) return { kind: 'import-photos' }
     if (isPermissionDeniedError(err)) return { kind: 'permission-denied' }
     if (isScanUnsupportedError(err)) return { kind: 'unsupported' }
     return { kind: 'failed', error: err }
