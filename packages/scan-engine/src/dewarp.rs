@@ -57,6 +57,9 @@ pub(crate) fn dewarp_book_page(src: &RgbBitmap) -> (RgbBitmap, bool) {
     let gray = work_rgb.to_luma();
     let w = gray.width as usize;
     let h = gray.height as usize;
+    if w < 32 || h < 32 {
+        return (src.clone(), true);
+    }
 
     let mut ink = binarize_sauvola_mask(&gray);
     clean_text_ink_mask(&mut ink, w, h);

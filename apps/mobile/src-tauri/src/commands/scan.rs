@@ -14,12 +14,13 @@ pub mod draft_store;
 pub use book::*;
 pub use draft_commands::*;
 pub use draft_store::{
-    BatchPageOp, DRAFT_FORMAT_VERSION, DraftDeleteAllResult, DraftDetail, DraftFile,
-    DraftIncomingTarget, DraftIngestResult, DraftMutationResult, DraftOcrCacheRead,
+    BatchPageOp, DRAFT_FORMAT_VERSION, DraftAdoptSessionResult, DraftDeleteAllResult, DraftDetail,
+    DraftFile, DraftIncomingTarget, DraftIngestResult, DraftMutationResult, DraftOcrCacheRead,
     DraftOcrCacheWrite, DraftOpenResult, DraftPage, DraftPageView, DraftRecentNames,
     DraftRecognizeResult, DraftRenderedPage, DraftSource, DraftSourceBytes, DraftSourceOrigin,
-    DraftStorageUsage, DraftSummary, DraftThumbnail, MAX_RECENT_EXPORT_NAMES, PageFlag,
-    PageSettingsPatch, SCAN_DRAFTS_DIR_NAME, ScanDraftStore, SourceDiagnostics,
+    DraftStagedJpegResult, DraftStorageUsage, DraftSummary, DraftThumbnail,
+    MAX_RECENT_EXPORT_NAMES, PageFlag, PageSettingsPatch, SCAN_DRAFTS_DIR_NAME, ScanDraftStore,
+    SourceDiagnostics,
 };
 
 use crate::commands::files::OkResult;
@@ -87,8 +88,11 @@ impl MobileScanState {
         Self::new(root)
     }
 
-    fn ensure_session(&self, session_id: Option<&str>) -> MobileResult<(String, PathBuf, u32)> {
-        let mut guard = self.sessions.lock().unwrap();
+    pub(in crate::commands::scan) fn ensure_session(
+        &self,
+        session_id: Option<&str>,
+    ) -> MobileResult<(String, PathBuf, u32)> {
+        let mut guard = self.sessions.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(id) = session_id {
             validate_opaque_id(id, "sessionId")?;
             let entry = guard.get(id).ok_or_else(|| {
@@ -116,13 +120,13 @@ impl MobileScanState {
         Ok((id, dir, 1))
     }
 
-    fn has_session(&self, session_id: &str) -> bool {
-        let guard = self.sessions.lock().unwrap();
+    pub(in crate::commands::scan) fn has_session(&self, session_id: &str) -> bool {
+        let guard = self.sessions.lock().unwrap_or_else(|p| p.into_inner());
         guard.contains_key(session_id)
     }
 
     fn advance_session(&self, session_id: &str, added: u32) -> bool {
-        let mut guard = self.sessions.lock().unwrap();
+        let mut guard = self.sessions.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(entry) = guard.get_mut(session_id) {
             entry.next_page_index = entry.next_page_index.saturating_add(added);
             true
@@ -139,7 +143,7 @@ impl MobileScanState {
         validate_opaque_id(session_id, "sessionId")?;
         validate_page_file_name(page_id)?;
         let dir = {
-            let guard = self.sessions.lock().unwrap();
+            let guard = self.sessions.lock().unwrap_or_else(|p| p.into_inner());
             guard
                 .get(session_id)
                 .map(|entry| entry.dir.clone())
@@ -171,7 +175,7 @@ impl MobileScanState {
     pub fn discard_session(&self, session_id: &str) -> MobileResult<()> {
         validate_opaque_id(session_id, "sessionId")?;
         let dir = {
-            let mut guard = self.sessions.lock().unwrap();
+            let mut guard = self.sessions.lock().unwrap_or_else(|p| p.into_inner());
             guard
                 .remove(session_id)
                 .map(|entry| entry.dir)

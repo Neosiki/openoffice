@@ -73,9 +73,11 @@ pub(crate) fn compute_fingerprint_from_rgb(src: &RgbBitmap) -> PageFingerprint {
 
 /// Compares two [`PageFingerprint`] values using integer multi-shift NCC.
 pub(crate) fn compare_fingerprints(a: &PageFingerprint, b: &PageFingerprint) -> DuplicateCheck {
+    let expected_len = (a.grid_size as usize).checked_mul(a.grid_size as usize);
     if a.grid_size == 0
+        || a.grid_size > 256
         || a.grid_size != b.grid_size
-        || a.contrast_grid.len() != (a.grid_size as usize * a.grid_size as usize)
+        || expected_len != Some(a.contrast_grid.len())
         || b.contrast_grid.len() != a.contrast_grid.len()
     {
         return DuplicateCheck {

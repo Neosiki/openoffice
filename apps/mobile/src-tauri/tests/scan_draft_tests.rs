@@ -2,7 +2,8 @@ use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use flate2::{Compression, write::ZlibEncoder};
 use ieumoffice_mobile_lib::commands::scan::{
     BatchPageOp, DraftSourceOrigin, MobileScanState, PageFlag, PageSettingsPatch, ScanDraftStore,
-    import_scan_image_impl,
+    ScanZipPageEntry, export_scan_pages_zip, import_scan_image_impl, save_scan_page_copy,
+    share_scan_page,
 };
 use ieumoffice_mobile_lib::error::MobileErrorCode;
 use ieumoffice_mobile_lib::storage::MobileFileService;
@@ -265,24 +266,24 @@ fn draft_locking_prevents_concurrent_open() {
     let jpg = make_jpeg(48, 48, [200, 200, 200]);
     let created = store.add_photo(None, &jpg, Some("Locked"), false, false).unwrap();
 
-    let first = store.open(&created.draft.id, Some("screen-a")).unwrap();
+    let first = store.open(&created.draft.id, Some("screen-a"), None).unwrap();
     assert!(store.list().unwrap()[0].is_open);
 
     // A different owner cannot open the same draft concurrently.
-    let conflict = store.open(&created.draft.id, Some("screen-b")).unwrap_err();
+    let conflict = store.open(&created.draft.id, Some("screen-b"), None).unwrap_err();
     assert_eq!(conflict.code, MobileErrorCode::InvalidArgument);
     assert_eq!(conflict.message_key, "mobile.scan.draftAlreadyOpen");
 
     // Re-opening with the same owner succeeds.
-    let same_owner = store.open(&created.draft.id, Some("screen-a")).unwrap();
+    let same_owner = store.open(&created.draft.id, Some("screen-a"), None).unwrap();
     assert_eq!(same_owner.lock_token, first.lock_token);
 
     // Closing releases the lock so another caller can open it.
-    store.close(&created.draft.id, Some(&first.lock_token)).unwrap();
+    store.close(&created.draft.id, Some(&first.lock_token), None).unwrap();
     assert!(!store.list().unwrap()[0].is_open);
-    let second = store.open(&created.draft.id, Some("screen-b")).unwrap();
+    let second = store.open(&created.draft.id, Some("screen-b"), None).unwrap();
     assert_ne!(second.lock_token, first.lock_token);
-    store.close(&created.draft.id, Some(&second.lock_token)).unwrap();
+    store.close(&created.draft.id, Some(&second.lock_token), None).unwrap();
 }
 
 #[test]
@@ -296,7 +297,7 @@ fn hidden_temp_draft_excluded_from_list_and_deleted_on_close_and_startup() {
     let visible = store.add_photo(None, &jpg, Some("Keep Me"), false, false).unwrap();
 
     // Hidden temp draft #1: deleted immediately on close.
-    let temp1 = store.create_temp(Some("Insert Temp"), None).unwrap();
+    let temp1 = store.create_temp(Some("Insert Temp"), None, None).unwrap();
     store
         .add_photo(Some(&temp1.draft.id), &jpg, None, true, false)
         .unwrap();
@@ -304,11 +305,11 @@ fn hidden_temp_draft_excluded_from_list_and_deleted_on_close_and_startup() {
     assert_eq!(store.list().unwrap().len(), 1);
     assert_eq!(store.storage_usage().unwrap().draft_count, 1);
 
-    store.close(&temp1.draft.id, Some(&temp1.lock_token)).unwrap();
+    store.close(&temp1.draft.id, Some(&temp1.lock_token), None).unwrap();
     assert!(!app_data.join("scan-drafts").join(&temp1.draft.id).exists());
 
     // Hidden temp draft #2: left unclosed (simulating app crash) -> deleted on next startup.
-    let temp2 = store.create_temp(Some("Crash Temp"), None).unwrap();
+    let temp2 = store.create_temp(Some("Crash Temp"), None, None).unwrap();
     store
         .add_photo(Some(&temp2.draft.id), &jpg, None, true, false)
         .unwrap();
@@ -645,7 +646,7 @@ fn handles_unknown_format_version_missing_source_and_corrupt_json() {
         r#"{"formatVersion":99,"name":"Future","createdAt":1,"updatedAt":2,"hidden":false,"sources":[],"pages":[]}"#,
     )
     .unwrap();
-    let err = store.open("future-draft", None).unwrap_err();
+    let err = store.open("future-draft", None, None).unwrap_err();
     assert_eq!(err.message_key, "mobile.scan.draftUnsupportedVersion");
 
     // 2. Missing source file for one page lets open succeed with damaged flag and allows deleting it.
@@ -665,7 +666,7 @@ fn handles_unknown_format_version_missing_source_and_corrupt_json() {
     )
     .unwrap();
 
-    let opened = store.open(&c.draft.id, None).unwrap();
+    let opened = store.open(&c.draft.id, None, None).unwrap();
     assert!(opened.draft.has_damaged_pages);
     assert_eq!(opened.draft.damaged_page_ids, vec![broken_page_id.clone()]);
     assert!(!opened.draft.pages[0].damaged);
@@ -682,13 +683,13 @@ fn handles_unknown_format_version_missing_source_and_corrupt_json() {
     let cleaned = store.delete_pages(&c.draft.id, &[broken_page_id]).unwrap();
     assert!(!cleaned.has_damaged_pages);
     assert_eq!(cleaned.pages.len(), 1);
-    store.close(&c.draft.id, Some(&opened.lock_token)).unwrap();
+    store.close(&c.draft.id, Some(&opened.lock_token), None).unwrap();
 
     // 3. Unparseable draft.json with no salvageable images fails with CorruptContainer.
     let broken_dir = app_data.join("scan-drafts").join("corrupt-empty");
     fs::create_dir_all(&broken_dir).unwrap();
     fs::write(broken_dir.join("draft.json"), "{ not valid json").unwrap();
-    let corrupt_err = store.open("corrupt-empty", None).unwrap_err();
+    let corrupt_err = store.open("corrupt-empty", None, None).unwrap_err();
     assert_eq!(corrupt_err.code, MobileErrorCode::CorruptContainer);
     assert_eq!(corrupt_err.message_key, "mobile.scan.draftCorrupt");
 
@@ -697,11 +698,11 @@ fn handles_unknown_format_version_missing_source_and_corrupt_json() {
     fs::create_dir_all(salvage_dir.join("sources")).unwrap();
     fs::write(salvage_dir.join("draft.json"), "{ broken").unwrap();
     fs::write(salvage_dir.join("sources").join("src-1.jpg"), &jpg).unwrap();
-    let salvaged = store.open("corrupt-salvage", None).unwrap();
+    let salvaged = store.open("corrupt-salvage", None, None).unwrap();
     assert!(salvaged.draft.has_damaged_pages);
     assert_eq!(salvaged.draft.pages.len(), 1);
     assert!(!salvaged.draft.pages[0].damaged);
-    store.close("corrupt-salvage", Some(&salvaged.lock_token)).unwrap();
+    store.close("corrupt-salvage", Some(&salvaged.lock_token), None).unwrap();
 
     // List contains all drafts with accurate unsupported/damaged flags.
     let listed = store.list().unwrap();
@@ -793,7 +794,12 @@ fn thumbnail_returns_diagnostics_persists_flags_and_preserves_possible_duplicate
     let draft = ingested.draft.unwrap();
     let p0_id = draft.pages[0].id.clone();
     let src_id = draft.sources[0].id.clone();
-    assert_eq!(draft.pages[0].flags, vec![PageFlag::PossibleDuplicate]);
+    // Blank spread image fails spine detection on ingest -> falls back to 1 Single page with SplitFailed + PossibleDuplicate.
+    assert_eq!(draft.pages.len(), 1);
+    assert_eq!(draft.sources[0].settings.layout, PageLayout::Single);
+    assert!(draft.sources[0].diagnostics.split_failed);
+    assert!(draft.pages[0].flags.contains(&PageFlag::SplitFailed));
+    assert!(draft.pages[0].flags.contains(&PageFlag::PossibleDuplicate));
 
     // Mark exported first so we also verify thumbnail flag hydration does not wipe exported_at.
     let exported = store.mark_exported(&draft.id, Some("Book Flags")).unwrap();
@@ -809,7 +815,7 @@ fn thumbnail_returns_diagnostics_persists_flags_and_preserves_possible_duplicate
 
     // Reopening from a fresh store instance reads the persisted flags straight from draft.json.
     let fresh = ScanDraftStore::new(app_data, None);
-    let reopened = fresh.open(&draft.id, None).unwrap();
+    let reopened = fresh.open(&draft.id, None, None).unwrap();
     assert!(reopened.draft.exported_at.is_some());
     assert!(reopened.draft.pages[0].flags.contains(&PageFlag::DewarpFailed));
     assert!(reopened.draft.pages[0].flags.contains(&PageFlag::SplitFailed));
@@ -818,9 +824,11 @@ fn thumbnail_returns_diagnostics_persists_flags_and_preserves_possible_duplicate
             .flags
             .contains(&PageFlag::PossibleDuplicate)
     );
-    fresh.close(&draft.id, Some(&reopened.lock_token)).unwrap();
+    fresh
+        .close(&draft.id, Some(&reopened.lock_token), None)
+        .unwrap();
 
-    // Switching back to Document + Single clears dewarp/split flags on the next thumbnail pass.
+    // Switching back to Document + Single clears dewarp/split flags while preserving PossibleDuplicate.
     fresh
         .update_source_settings(
             &draft.id,
@@ -838,5 +846,595 @@ fn thumbnail_returns_diagnostics_persists_flags_and_preserves_possible_duplicate
     let thumb_doc = fresh.thumbnail(&draft.id, &p0_id, Some(200)).unwrap();
     assert!(!thumb_doc.diagnostics.dewarp_failed);
     assert!(!thumb_doc.diagnostics.split_failed);
-    assert!(thumb_doc.flags.is_empty());
+    assert!(!thumb_doc.flags.contains(&PageFlag::DewarpFailed));
+    assert!(!thumb_doc.flags.contains(&PageFlag::SplitFailed));
+    assert!(thumb_doc.flags.contains(&PageFlag::PossibleDuplicate));
+}
+
+/// Generates a synthetic open book spread with a clear dark vertical spine gutter so
+/// `scan_engine::detect_spine` succeeds.
+fn make_detectable_spread_png(w: u32, h: u32) -> Vec<u8> {
+    let center = w / 2;
+    let bx0 = w / 16;
+    let bx1 = w - bx0;
+    let by0 = h / 12;
+    let by1 = h - by0;
+    make_png(w, h, |x, y| {
+        if x < bx0 || x >= bx1 || y < by0 || y >= by1 {
+            return [32, 36, 42];
+        }
+        let dist = x.abs_diff(center) as i32;
+        let gutter = (w as i32 / 18).max(8);
+        if dist < gutter {
+            let shade = (110 + (dist * 130) / gutter).min(242) as u8;
+            return [shade, shade.saturating_sub(2), shade.saturating_sub(4)];
+        }
+        [242, 240, 236]
+    })
+}
+
+#[test]
+fn spread_without_split_detects_spine_or_falls_back_to_single_on_ingest_and_update() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = ScanDraftStore::new(tmp.path().to_path_buf(), None);
+
+    // 1. Ingest with Spread + split=None on an image with a detectable spine -> saves split & creates 2 pages.
+    let spread_png = make_detectable_spread_png(480, 320);
+    let target = store.prepare_incoming(None).unwrap();
+    fs::create_dir_all(&target.incoming_dir).unwrap();
+    fs::write(target.incoming_dir.join("shot-1.png"), &spread_png).unwrap();
+    fs::write(
+        target.incoming_dir.join("shot-1.meta.json"),
+        serde_json::json!({
+            "origin": "book-camera",
+            "settings": {
+                "formatVersion": 1,
+                "kind": "book",
+                "layout": "spread",
+                "split": null,
+                "finger": true,
+                "order": "left-first"
+            },
+            "possibleDuplicate": false
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let ok_ingest = store
+        .ingest_incoming(&target.draft_id, Some("Detectable Spread"), false)
+        .unwrap()
+        .draft
+        .unwrap();
+    assert_eq!(ok_ingest.pages.len(), 2);
+    assert_eq!(ok_ingest.sources[0].settings.layout, PageLayout::Spread);
+    assert!(ok_ingest.sources[0].settings.split.is_some());
+    assert!(!ok_ingest.sources[0].diagnostics.split_failed);
+
+    // 2. update_source_settings with Spread + split=None on a blank image (no spine) -> falls back to Single + SplitFailed.
+    let blank_jpg = make_jpeg(160, 120, [240, 240, 240]);
+    let created = store
+        .add_photo(None, &blank_jpg, Some("No Spine"), false, false)
+        .unwrap();
+    let draft_id = created.draft.id;
+    let src_id = created.draft.sources[0].id.clone();
+
+    let updated = store
+        .update_source_settings(
+            &draft_id,
+            &src_id,
+            SourceSettings {
+                kind: SourceKind::Book,
+                layout: PageLayout::Spread,
+                split: None,
+                finger: false,
+                order: SpreadOrder::LeftFirst,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(updated.pages.len(), 1);
+    assert_eq!(updated.pages[0].part, PagePart::Whole);
+    assert_eq!(updated.sources[0].settings.layout, PageLayout::Single);
+    assert!(updated.sources[0].settings.split.is_none());
+    assert!(updated.sources[0].diagnostics.split_failed);
+    assert!(updated.pages[0].flags.contains(&PageFlag::SplitFailed));
+}
+
+#[test]
+fn salvaged_corrupt_draft_persists_backup_and_supports_render_update_delete() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app_data = tmp.path().to_path_buf();
+    let store = ScanDraftStore::new(app_data.clone(), None);
+    let jpg1 = make_jpeg(64, 80, [220, 225, 230]);
+    let jpg2 = make_jpeg(64, 80, [210, 215, 220]);
+
+    let salvage_dir = app_data.join("scan-drafts").join("corrupt-usable");
+    fs::create_dir_all(salvage_dir.join("sources")).unwrap();
+    fs::write(salvage_dir.join("draft.json"), "{ corrupted payload").unwrap();
+    fs::write(salvage_dir.join("sources").join("src-1.jpg"), &jpg1).unwrap();
+    fs::write(salvage_dir.join("sources").join("src-2.jpg"), &jpg2).unwrap();
+
+    let first_open = store.open("corrupt-usable", Some("owner-1"), None).unwrap();
+    assert!(first_open.draft.has_damaged_pages);
+    assert_eq!(first_open.draft.pages.len(), 2);
+    let p1 = first_open.draft.pages[0].id.clone();
+    let p2 = first_open.draft.pages[1].id.clone();
+
+    // Original corrupt draft.json is backed up as draft.json.corrupt, and draft.json is rewritten validly.
+    let backup = fs::read_to_string(salvage_dir.join("draft.json.corrupt")).unwrap();
+    assert_eq!(backup, "{ corrupted payload");
+
+    // Reopening returns identical stable page IDs.
+    store
+        .close("corrupt-usable", Some(&first_open.lock_token), None)
+        .unwrap();
+    let second_open = store.open("corrupt-usable", Some("owner-1"), None).unwrap();
+    assert_eq!(second_open.draft.pages[0].id, p1);
+    assert_eq!(second_open.draft.pages[1].id, p2);
+
+    // Render, update, and delete all succeed on the salvaged draft.
+    let rendered = store
+        .render_page("corrupt-usable", &p1, Quality::Original)
+        .unwrap();
+    assert!(!rendered.bytes_base64.is_empty());
+
+    let updated = store
+        .update_page_settings(
+            "corrupt-usable",
+            &p1,
+            PageSettingsPatch {
+                look: Some(Look::Gray),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(updated.pages[0].settings.look, Look::Gray);
+
+    let after_del = store.delete_pages("corrupt-usable", &[p2]).unwrap();
+    assert_eq!(after_del.pages.len(), 1);
+    assert_eq!(after_del.pages[0].id, p1);
+    store
+        .close("corrupt-usable", Some(&second_open.lock_token), None)
+        .unwrap();
+}
+
+#[test]
+fn metadata_health_defers_decode_until_render_and_flags_empty_or_missing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app_data = tmp.path().to_path_buf();
+    let store = ScanDraftStore::new(app_data.clone(), None);
+    let jpg = make_jpeg(64, 80, [230, 230, 230]);
+
+    let created = store
+        .add_photo(None, &jpg, Some("Lazy Decode"), false, false)
+        .unwrap();
+    let draft_id = created.draft.id.clone();
+    let page_id = created.draft.pages[0].id.clone();
+    let src_file = app_data
+        .join("scan-drafts")
+        .join(&draft_id)
+        .join("sources")
+        .join(&created.draft.sources[0].file);
+
+    // Overwrite source with non-empty garbage bytes: metadata still sees size > 0 and stored dims,
+    // deferring full decode until render_page().
+    fs::write(&src_file, b"not-a-valid-image-but-non-empty").unwrap();
+    let listed = store.list().unwrap();
+    assert_eq!(listed.len(), 1);
+    assert!(!listed[0].damaged);
+
+    let opened = store.open(&draft_id, None, None).unwrap();
+    assert!(!opened.draft.has_damaged_pages);
+    assert_eq!(opened.draft.pages[0].width, 64);
+    assert_eq!(opened.draft.pages[0].height, 80);
+
+    // Render catches the corrupt content.
+    let render_err = store
+        .render_page(&draft_id, &page_id, Quality::Original)
+        .unwrap_err();
+    assert_eq!(render_err.code, MobileErrorCode::InvalidArgument);
+
+    // Truncating to 0 bytes IS flagged damaged by metadata check immediately.
+    fs::write(&src_file, b"").unwrap();
+    let listed_empty = store.list().unwrap();
+    assert!(listed_empty[0].damaged);
+    store
+        .close(&draft_id, Some(&opened.lock_token), None)
+        .unwrap();
+}
+
+#[test]
+fn adopt_session_clears_stale_locks_and_close_requires_matching_token() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app_data = tmp.path().to_path_buf();
+    let store = ScanDraftStore::new(app_data.clone(), None);
+    let jpg = make_jpeg(48, 48, [215, 215, 215]);
+    let created = store
+        .add_photo(None, &jpg, Some("Session Lock"), false, false)
+        .unwrap();
+
+    // Open in renderer session "nonce-1".
+    let open1 = store
+        .open(&created.draft.id, Some("flow-1"), Some("nonce-1"))
+        .unwrap();
+
+    // Close without token or with wrong token or wrong session must fail and keep lock intact.
+    assert_eq!(
+        store.close(&created.draft.id, None, None).unwrap_err().message_key,
+        "mobile.scan.invalidLockToken"
+    );
+    assert_eq!(
+        store
+            .close(&created.draft.id, Some("wrong-token"), Some("nonce-1"))
+            .unwrap_err()
+            .message_key,
+        "mobile.scan.invalidLockToken"
+    );
+    assert_eq!(
+        store
+            .close(&created.draft.id, Some(&open1.lock_token), Some("nonce-2"))
+            .unwrap_err()
+            .message_key,
+        "mobile.scan.invalidLockToken"
+    );
+    assert!(store.list().unwrap()[0].is_open);
+
+    // Also open a hidden temp draft in "nonce-1" and ensure wrong-token close does not delete it.
+    let temp = store
+        .create_temp(Some("Temp"), Some("flow-2"), Some("nonce-1"))
+        .unwrap();
+    assert!(store.close(&temp.draft.id, None, None).is_err());
+    assert!(app_data.join("scan-drafts").join(&temp.draft.id).exists());
+
+    // Simulate renderer reload adopting "nonce-2": stale "nonce-1" locks are released and temp draft cleaned up.
+    let adopted = store.adopt_session("nonce-2").unwrap();
+    assert_eq!(adopted.released_count, 2);
+    assert!(!store.list().unwrap()[0].is_open);
+    assert!(!app_data.join("scan-drafts").join(&temp.draft.id).exists());
+
+    // Now session "nonce-2" can open the draft, and a repeated adopt("nonce-2") keeps its lock.
+    let open2 = store
+        .open(&created.draft.id, Some("flow-1"), Some("nonce-2"))
+        .unwrap();
+    let keep = store.adopt_session("nonce-2").unwrap();
+    assert_eq!(keep.released_count, 0);
+    assert!(store.list().unwrap()[0].is_open);
+
+    // Matching token + session closes cleanly.
+    store
+        .close(&created.draft.id, Some(&open2.lock_token), Some("nonce-2"))
+        .unwrap();
+    assert!(!store.list().unwrap()[0].is_open);
+}
+
+#[test]
+fn editing_page_prunes_stale_render_and_thumbnail_cache_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app_data = tmp.path().to_path_buf();
+    let store = ScanDraftStore::new(app_data.clone(), None);
+    let jpg = make_jpeg(80, 100, [235, 235, 235]);
+
+    let created = store
+        .add_photo(None, &jpg, Some("Cache Prune"), false, false)
+        .unwrap();
+    let draft_id = created.draft.id;
+    let page_id = created.draft.pages[0].id.clone();
+    let cache_dir = app_data.join("scan-drafts").join(&draft_id).join("cache");
+
+    // Generate both a full render (non-passthrough Balanced) and a thumbnail.
+    let r1 = store
+        .render_page(&draft_id, &page_id, Quality::Balanced)
+        .unwrap();
+    let _t1 = store.thumbnail(&draft_id, &page_id, Some(160)).unwrap();
+    let old_render_file = cache_dir.join(format!("{}.jpg", r1.cache_key));
+    assert!(old_render_file.exists());
+    let before_count = fs::read_dir(&cache_dir).unwrap().count();
+    assert!(before_count >= 4, "expected render + thumb + diag files");
+
+    // Change page look -> previous render and thumb cache files are pruned.
+    store
+        .update_page_settings(
+            &draft_id,
+            &page_id,
+            PageSettingsPatch {
+                look: Some(Look::Gray),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert!(
+        !old_render_file.exists(),
+        "stale render cache must be removed on page edit"
+    );
+    assert_eq!(
+        fs::read_dir(&cache_dir).unwrap().count(),
+        0,
+        "all obsolete cache files for the edited page must be removed"
+    );
+}
+
+#[test]
+fn incoming_files_are_sorted_by_numeric_order() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = ScanDraftStore::new(tmp.path().to_path_buf(), None);
+    let target = store.prepare_incoming(None).unwrap();
+    fs::create_dir_all(&target.incoming_dir).unwrap();
+
+    // Distinct widths so we can verify exact ingestion order.
+    let img_2 = make_jpeg(40, 60, [200, 200, 200]);
+    let img_10 = make_jpeg(50, 60, [205, 205, 205]);
+    let img_9999 = make_jpeg(60, 60, [210, 210, 210]);
+    let img_10000 = make_jpeg(70, 60, [215, 215, 215]);
+
+    fs::write(target.incoming_dir.join("shot-10000.jpg"), &img_10000).unwrap();
+    fs::write(target.incoming_dir.join("shot-9999.jpg"), &img_9999).unwrap();
+    fs::write(target.incoming_dir.join("shot-10.jpg"), &img_10).unwrap();
+    fs::write(target.incoming_dir.join("shot-2.jpg"), &img_2).unwrap();
+
+    let draft = store
+        .ingest_incoming(&target.draft_id, Some("Ordered"), false)
+        .unwrap()
+        .draft
+        .unwrap();
+    let widths: Vec<u32> = draft.pages.iter().map(|p| p.width).collect();
+    assert_eq!(widths, vec![40, 50, 60, 70]);
+}
+
+#[test]
+fn update_page_settings_rejects_bowtie_quad_via_shared_engine_validator() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = ScanDraftStore::new(tmp.path().to_path_buf(), None);
+    let jpg = make_jpeg(80, 100, [230, 230, 230]);
+    let created = store
+        .add_photo(None, &jpg, Some("Bowtie"), false, false)
+        .unwrap();
+
+    let bowtie = Quad {
+        top_left: Point::new(0.1, 0.1),
+        top_right: Point::new(0.9, 0.8),
+        bottom_right: Point::new(0.9, 0.1),
+        bottom_left: Point::new(0.1, 0.5),
+    };
+    let err = store
+        .update_page_settings(
+            &created.draft.id,
+            &created.draft.pages[0].id,
+            PageSettingsPatch {
+                quad: Some(Some(bowtie)),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+    assert_eq!(err.code, MobileErrorCode::InvalidArgument);
+    assert_eq!(err.message_key, "mobile.scan.invalidSetting");
+}
+
+#[test]
+fn list_does_not_ingest_active_incoming_or_delete_camera_tmp_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = ScanDraftStore::new(tmp.path().to_path_buf(), None);
+    let target = store.prepare_incoming(None).unwrap();
+    fs::create_dir_all(&target.incoming_dir).unwrap();
+
+    let tmp_shot = target.incoming_dir.join(".shot-0001.jpg.tmp");
+    fs::write(&tmp_shot, b"camera-writing-in-progress").unwrap();
+
+    // list() while camera is writing must leave the incoming dir and .tmp file untouched.
+    let listed = store.list().unwrap();
+    assert!(listed.is_empty());
+    assert!(
+        tmp_shot.exists(),
+        "list() must never delete an active camera .tmp file"
+    );
+    assert!(target.incoming_dir.is_dir());
+}
+
+#[test]
+fn deleting_last_page_removes_draft_and_startup_cleans_zero_page_drafts() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app_data = tmp.path().to_path_buf();
+    let store = ScanDraftStore::new(app_data.clone(), None);
+    let jpg = make_jpeg(48, 48, [225, 225, 225]);
+
+    let created = store
+        .add_photo(None, &jpg, Some("One Page"), false, false)
+        .unwrap();
+    let draft_id = created.draft.id.clone();
+    let page_id = created.draft.pages[0].id.clone();
+    let _opened = store.open(&draft_id, Some("flow"), Some("s1")).unwrap();
+
+    let res = store.delete_pages(&draft_id, &[page_id]).unwrap();
+    assert!(res.draft_deleted);
+    assert!(res.pages.is_empty());
+    assert!(!app_data.join("scan-drafts").join(&draft_id).exists());
+    assert!(store.list().unwrap().is_empty());
+
+    // Pre-existing 0-page valid draft is hidden from list() and swept on startup,
+    // while unsupported-version drafts are preserved.
+    let zero_dir = app_data.join("scan-drafts").join("zero-page-draft");
+    fs::create_dir_all(&zero_dir).unwrap();
+    fs::write(
+        zero_dir.join("draft.json"),
+        r#"{"formatVersion":1,"name":"Empty","createdAt":1,"updatedAt":2,"hidden":false,"sources":[],"pages":[]}"#,
+    )
+    .unwrap();
+    let future_dir = app_data.join("scan-drafts").join("future-keep");
+    fs::create_dir_all(&future_dir).unwrap();
+    fs::write(
+        future_dir.join("draft.json"),
+        r#"{"formatVersion":99,"name":"Future","createdAt":1,"updatedAt":2,"hidden":false,"sources":[],"pages":[]}"#,
+    )
+    .unwrap();
+
+    let listed = store.list().unwrap();
+    assert!(!listed.iter().any(|d| d.id == "zero-page-draft"));
+    assert!(listed.iter().any(|d| d.id == "future-keep"));
+
+    let restarted = ScanDraftStore::new(app_data, None);
+    assert!(!zero_dir.exists(), "startup must sweep 0-page valid drafts");
+    assert!(
+        future_dir.exists(),
+        "startup must not sweep unknown-version drafts"
+    );
+    assert_eq!(restarted.list().unwrap().len(), 1);
+}
+
+#[test]
+fn draft_stage_jpeg_output_chains_into_page_save_share_and_zip_export() {
+    use std::io::Read;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let app_data = tmp.path().join("app-data");
+    let cache = tmp.path().join("cache");
+    let store = ScanDraftStore::new(app_data, None);
+    let session_state = MobileScanState::new(cache.join("ieum-tmp/scan"));
+    let file_bridge = HostFileBridge::new();
+
+    // Page 1: PNG source (tests PNG -> JPEG transcode on Original quality).
+    let png1 = make_png(80, 100, |_, _| [235, 240, 245]);
+    // Page 2: JPEG source with Look::Gray edit.
+    let jpg2 = make_jpeg(100, 80, [220, 210, 200]);
+
+    let c1 = store
+        .add_photo(None, &png1, Some("Export Pack"), false, false)
+        .unwrap();
+    let draft_id = c1.draft.id;
+    let p1 = c1.added_page_ids[0].clone();
+    let c2 = store
+        .add_photo(Some(&draft_id), &jpg2, None, false, false)
+        .unwrap();
+    let p2 = c2.added_page_ids[0].clone();
+    store
+        .update_page_settings(
+            &draft_id,
+            &p2,
+            PageSettingsPatch {
+                look: Some(Look::Gray),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+    // Stage both pages into the same MobileScanState export session.
+    let staged1 = store
+        .stage_jpeg_output(&session_state, &draft_id, &p1, Quality::Original, None)
+        .unwrap();
+    assert!(staged1.size_bytes > 0);
+    let staged2 = store
+        .stage_jpeg_output(
+            &session_state,
+            &draft_id,
+            &p2,
+            Quality::Balanced,
+            Some(&staged1.session_id),
+        )
+        .unwrap();
+    assert_eq!(staged2.session_id, staged1.session_id);
+    assert!(staged2.size_bytes > 0);
+
+    // Individual save and share work on the staged pages.
+    let saved_p1 = save_scan_page_copy(
+        &session_state,
+        &file_bridge,
+        &staged1.session_id,
+        &staged1.page_id,
+        "export-01.jpg",
+    )
+    .unwrap();
+    assert_eq!(saved_p1.name, "export-01.jpg");
+
+    share_scan_page(
+        &session_state,
+        &file_bridge,
+        &staged1.session_id,
+        &staged1.page_id,
+        "export-01.jpg",
+    )
+    .unwrap();
+    let shared_p1 = file_bridge.last_shared_meta().unwrap();
+    assert_eq!(shared_p1.1, "image/jpeg");
+    assert_eq!(
+        &shared_p1.2[..2],
+        &[0xFF, 0xD8],
+        "PNG source staged as JPEG must be valid JPEG bytes"
+    );
+
+    // ZIP export chains directly on the same session_id + staged page IDs.
+    let entries = vec![
+        ScanZipPageEntry {
+            page_id: staged1.page_id.clone(),
+            entry_name: "export-01.jpg".into(),
+        },
+        ScanZipPageEntry {
+            page_id: staged2.page_id.clone(),
+            entry_name: "export-02.jpg".into(),
+        },
+    ];
+    export_scan_pages_zip(
+        &session_state,
+        &file_bridge,
+        &staged1.session_id,
+        &entries,
+        "export.zip",
+        "share",
+    )
+    .unwrap();
+    let shared_zip = file_bridge.last_shared_meta().unwrap();
+    assert_eq!(shared_zip.0, "export.zip");
+    assert_eq!(shared_zip.1, "application/zip");
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&shared_zip.2)).unwrap();
+    assert_eq!(archive.len(), 2);
+    let mut buf1 = Vec::new();
+    archive.by_name("export-01.jpg").unwrap().read_to_end(&mut buf1).unwrap();
+    assert_eq!(&buf1[..2], &[0xFF, 0xD8]);
+    let mut buf2 = Vec::new();
+    archive.by_name("export-02.jpg").unwrap().read_to_end(&mut buf2).unwrap();
+    assert_eq!(&buf2[..2], &[0xFF, 0xD8]);
+
+    session_state.discard_session(&staged1.session_id).unwrap();
+}
+
+#[test]
+fn concurrent_render_does_not_block_other_draft_operations() {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = Arc::new(ScanDraftStore::new(tmp.path().to_path_buf(), None));
+    let large_png = make_png(1200, 1600, |x, y| {
+        let v = if (x + y) % 16 < 4 { 40 } else { 235 };
+        [v, v, v]
+    });
+    let small_jpg = make_jpeg(64, 80, [220, 220, 220]);
+
+    let d1 = store
+        .add_photo(None, &large_png, Some("Heavy"), false, false)
+        .unwrap();
+    let d2 = store
+        .add_photo(None, &small_jpg, Some("Quick"), false, false)
+        .unwrap();
+    let d1_id = d1.draft.id.clone();
+    let p1_id = d1.draft.pages[0].id.clone();
+    let d2_id = d2.draft.id.clone();
+    store
+        .update_page_settings(
+            &d1_id,
+            &p1_id,
+            PageSettingsPatch {
+                look: Some(Look::Clear),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+    let s1 = store.clone();
+    let handle = std::thread::spawn(move || {
+        s1.render_page(&d1_id, &p1_id, Quality::Original).unwrap()
+    });
+
+    // While draft 1 renders, draft 2 rename and recent_names succeed concurrently without deadlock.
+    let renamed = store.rename(&d2_id, "Quick Renamed").unwrap();
+    assert_eq!(renamed.name, "Quick Renamed");
+    let recents = store.record_recent_name("Quick Renamed").unwrap();
+    assert_eq!(recents, vec!["Quick Renamed"]);
+
+    let rendered = handle.join().unwrap();
+    assert!(!rendered.bytes_base64.is_empty());
 }

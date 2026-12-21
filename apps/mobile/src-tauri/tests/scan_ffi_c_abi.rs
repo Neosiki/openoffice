@@ -444,3 +444,53 @@ fn c_abi_fingerprints_and_duplicate_detection() {
     assert!(direct_diff.ok);
     assert!(!direct_diff.data.unwrap().is_possible_duplicate);
 }
+
+#[test]
+fn c_abi_edge_inputs_return_envelopes_without_panicking() {
+    // 1x1 RGB frame with extreme out-of-bounds prevStateJson.
+    let tiny = [128u8, 128, 128];
+    let huge_prev = br#"{"gridSize":9999,"lumaGrid":[],"pages":[]}"#;
+    let buf = unsafe {
+        ieum_scan_detect_live_preview_rgb(
+            tiny.as_ptr(),
+            tiny.len(),
+            1,
+            1,
+            SCAN_LAYOUT_HINT_AUTO,
+            huge_prev.as_ptr(),
+            huge_prev.len(),
+        )
+    };
+    let env: FfiEnvelope<LiveDetection> = serde_json::from_str(&take_json_and_free(buf)).unwrap();
+    assert!(!env.ok, "excessive prevStateJson gridSize must be rejected");
+
+    let valid_tiny_buf = unsafe {
+        ieum_scan_detect_live_preview_rgb(
+            tiny.as_ptr(),
+            tiny.len(),
+            1,
+            1,
+            SCAN_LAYOUT_HINT_AUTO,
+            std::ptr::null(),
+            0,
+        )
+    };
+    let valid_tiny: FfiEnvelope<LiveDetection> =
+        serde_json::from_str(&take_json_and_free(valid_tiny_buf)).unwrap();
+    assert!(valid_tiny.ok);
+
+    // Huge gridSize in fingerprint comparison returns cleanly without overflow.
+    let huge_fp = br#"{"gridSize":4294967295,"contrastGrid":[]}"#;
+    let cmp_buf = unsafe {
+        ieum_scan_compare_page_fingerprints(
+            huge_fp.as_ptr(),
+            huge_fp.len(),
+            huge_fp.as_ptr(),
+            huge_fp.len(),
+        )
+    };
+    let cmp_env: FfiEnvelope<DuplicateCheck> =
+        serde_json::from_str(&take_json_and_free(cmp_buf)).unwrap();
+    assert!(cmp_env.ok);
+    assert!(!cmp_env.data.unwrap().is_possible_duplicate);
+}

@@ -4,7 +4,9 @@ use image::{ColorType, ExtendedColorType, ImageEncoder, ImageReader, Rgb, RgbIma
 use scan_engine::{
     BALANCED_MAX_LONG_SIDE, COMPACT_MAX_LONG_SIDE, Look, PageLayout, PagePart, PageSettings, Point,
     Quad, Quality, Rotation90, SETTINGS_FORMAT_VERSION, ScanError, SourceKind, SourceSettings,
-    SplitLine, SpreadOrder, cache_key, detect_document, render, render_cache_key, thumbnail,
+    SplitLine, SpreadOrder, cache_key, detect_document, encode_upright_jpeg, inspect_dimensions,
+    render, render_cache_key, thumbnail, validate_page_settings, validate_quad, validate_settings,
+    validate_source_settings,
 };
 use std::io::Cursor;
 
@@ -972,4 +974,84 @@ fn png_transparency_composites_onto_white_and_invalid_inputs_rejected() {
         ),
         Err(ScanError::InvalidSetting(_))
     ));
+}
+
+#[test]
+fn inspect_dimensions_and_encode_upright_jpeg_respect_exif_without_full_copy() {
+    let raw = RgbImage::from_pixel(120, 80, Rgb([210, 220, 230]));
+    let jpeg_rot = inject_exif_orientation(&encode_jpeg(&raw, 90), 6); // 90 deg CW -> 80x120
+    assert_eq!(inspect_dimensions(&jpeg_rot).unwrap(), (80, 120));
+
+    let png = encode_png(&raw);
+    assert_eq!(inspect_dimensions(&png).unwrap(), (120, 80));
+    assert!(inspect_dimensions(b"not-an-image").is_err());
+
+    let encoded = encode_upright_jpeg(&png, 90).expect("encode upright jpeg");
+    assert_eq!(&encoded[..2], &[0xFF, 0xD8]);
+    assert_eq!(inspect_dimensions(&encoded).unwrap(), (120, 80));
+}
+
+#[test]
+fn public_validators_reject_bowtie_and_concave_quads() {
+    // Symmetric bow-tie (zero signed area)
+    let symmetric_bowtie = Quad {
+        top_left: Point::new(0.1, 0.1),
+        top_right: Point::new(0.9, 0.9),
+        bottom_right: Point::new(0.9, 0.1),
+        bottom_left: Point::new(0.1, 0.9),
+    };
+    assert!(matches!(
+        validate_quad(&symmetric_bowtie),
+        Err(ScanError::InvalidSetting(_))
+    ));
+
+    // Asymmetric bow-tie (non-zero net signed area, self-intersecting edges)
+    let asymmetric_bowtie = Quad {
+        top_left: Point::new(0.1, 0.1),
+        top_right: Point::new(0.9, 0.8),
+        bottom_right: Point::new(0.9, 0.1),
+        bottom_left: Point::new(0.1, 0.5),
+    };
+    assert!(matches!(
+        validate_quad(&asymmetric_bowtie),
+        Err(ScanError::InvalidSetting(_))
+    ));
+
+    // Concave dart quad (non-convex reflex vertex)
+    let concave_dart = Quad {
+        top_left: Point::new(0.1, 0.1),
+        top_right: Point::new(0.9, 0.1),
+        bottom_right: Point::new(0.4, 0.4),
+        bottom_left: Point::new(0.1, 0.9),
+    };
+    assert!(matches!(
+        validate_quad(&concave_dart),
+        Err(ScanError::InvalidSetting(_))
+    ));
+
+    let valid = Quad {
+        top_left: Point::new(0.1, 0.12),
+        top_right: Point::new(0.9, 0.1),
+        bottom_right: Point::new(0.92, 0.88),
+        bottom_left: Point::new(0.08, 0.9),
+    };
+    assert!(validate_quad(&valid).is_ok());
+    assert!(validate_source_settings(&SourceSettings::default()).is_ok());
+    assert!(
+        validate_page_settings(&PageSettings {
+            quad: Some(valid),
+            ..PageSettings::default()
+        })
+        .is_ok()
+    );
+    assert!(
+        validate_settings(
+            &SourceSettings::default(),
+            &PageSettings {
+                quad: Some(asymmetric_bowtie),
+                ..PageSettings::default()
+            }
+        )
+        .is_err()
+    );
 }

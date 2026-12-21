@@ -541,8 +541,11 @@ pub(crate) fn extract_spread_half(
 
     // Fast exact crop when full frame + vertical split line.
     if quad.is_none() && (split.top_x - split.bottom_x).abs() < 1e-5 {
+        if src.width < 2 {
+            return Ok(src.clone());
+        }
         let sx = ((split.top_x * f64::from(src.width)).round() as u32)
-            .clamp(1, src.width.saturating_sub(1));
+            .clamp(1, src.width - 1);
         let (x0, x1) = match part {
             PagePart::Left => (0, sx),
             PagePart::Right => (sx, src.width),
